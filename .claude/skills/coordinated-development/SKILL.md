@@ -1,6 +1,7 @@
 ---
 name: coordinated-development
-description: Coordinate architecture, implementation, review, and measured optimization roles for complex development work.
+description: Coordinate architecture, implementation, review, and measured 
+  optimization roles for complex development work.
 ---
 
 # Coordinated development

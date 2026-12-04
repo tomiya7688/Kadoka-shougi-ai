@@ -1,6 +1,7 @@
 ---
 name: system-design-implementation
-description: Design and implement a requested system or feature using the existing project's architecture and requirements.
+description: Design and implement a requested system or feature using the 
+  existing project's architecture and requirements.
 ---
 
 # System design and implementation

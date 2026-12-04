@@ -8,3 +8,4 @@ mdit-py-plugins==0.4.2
 cmakelang==0.6.13
 PyYAML==6.0.3
 six==1.17.0
+mdformat-frontmatter==0.4.1

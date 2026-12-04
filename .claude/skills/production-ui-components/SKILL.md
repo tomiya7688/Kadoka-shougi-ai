@@ -1,6 +1,7 @@
 ---
 name: production-ui-components
-description: Design or implement reusable UI components with accessible behavior and appropriate state handling for the project's UI framework.
+description: Design or implement reusable UI components with accessible behavior
+  and appropriate state handling for the project's UI framework.
 ---
 
 # Production UI components

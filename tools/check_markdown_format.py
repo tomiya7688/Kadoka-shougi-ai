@@ -52,6 +52,8 @@ def main() -> int:
             "keep",
             "--extensions",
             "gfm",
+            "--extensions",
+            "frontmatter",
             "--check",
             "--",
             *files,

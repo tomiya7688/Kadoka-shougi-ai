@@ -1,6 +1,7 @@
 ---
 name: production-troubleshooting
-description: Diagnose and fix a reproducible software failure using evidence, boundary checks and project-specific validation.
+description: Diagnose and fix a reproducible software failure using evidence, 
+  boundary checks and project-specific validation.
 ---
 
 # Production troubleshooting

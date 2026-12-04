@@ -1,6 +1,7 @@
 ---
 name: behavior-preserving-refactor
-description: Refactor code while preserving observable behavior and adapting to the project's architecture.
+description: Refactor code while preserving observable behavior and adapting to 
+  the project's architecture.
 ---
 
 # Behavior-preserving refactoring

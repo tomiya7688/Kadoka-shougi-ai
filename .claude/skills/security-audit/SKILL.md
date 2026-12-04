@@ -1,6 +1,10 @@
 ---
 name: security-audit
-description: Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, or pen tests. Run the complete workflow only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts.
+description: Security guidance and vulnerability review for codebases, APIs, 
+  services, CLI tools, libraries, and daemons. Use for security questions, 
+  focused reviews, vulnerability research, security audits, or pen tests. Run 
+  the complete workflow only for explicit codebase audit or pen-test requests, 
+  full/comprehensive/end-to-end reviews, or requested report artifacts.
 ---
 
 # Security Audit
@@ -67,15 +71,15 @@ Each hunter or verifier receives a unique root under `<output-dir>/agents/<agent
 
 Before execution, the parent opens and retains trusted, non-inheritable directory descriptors for the agent's `scratch/` and `artifacts/` roots, and records an allowlist of expected scratch-relative artifact files plus explicit per-file and cumulative byte limits. Never pass those descriptors to the agent or sandbox. After the sandbox and all its processes terminate, trusted parent-side code promotes each allowlisted file separately:
 
-1. Validate the declared relative path: reject absolute, empty, `.`, `..`, or symlinked components.
-2. Walk each parent component from the retained scratch-root descriptor with no-follow directory-relative operations; never reopen by path.
-3. Open the leaf no-follow and nonblocking.
-4. Verify with `fstat` that it is a regular file with link count exactly one and within the recorded per-file and cumulative byte limits.
-5. Enforce those limits again while reading from that descriptor.
-6. Copy exactly the verified size, repeat `fstat`, and reject a changed identity, type, link count, or size.
-7. For the destination, walk every parent component from the retained artifacts-root descriptor with no-follow directory-relative operations; require each existing component to be a real directory, and create any missing directory exclusively before reopening and verifying it no-follow.
-8. Create the leaf exclusively without following links, verify that the opened destination is a regular file with link count exactly one, and copy from the verified source descriptor without reopening either path.
-9. Use equivalent race-safe APIs on non-POSIX systems.
+01. Validate the declared relative path: reject absolute, empty, `.`, `..`, or symlinked components.
+02. Walk each parent component from the retained scratch-root descriptor with no-follow directory-relative operations; never reopen by path.
+03. Open the leaf no-follow and nonblocking.
+04. Verify with `fstat` that it is a regular file with link count exactly one and within the recorded per-file and cumulative byte limits.
+05. Enforce those limits again while reading from that descriptor.
+06. Copy exactly the verified size, repeat `fstat`, and reject a changed identity, type, link count, or size.
+07. For the destination, walk every parent component from the retained artifacts-root descriptor with no-follow directory-relative operations; require each existing component to be a real directory, and create any missing directory exclusively before reopening and verifying it no-follow.
+08. Create the leaf exclusively without following links, verify that the opened destination is a regular file with link count exactly one, and copy from the verified source descriptor without reopening either path.
+09. Use equivalent race-safe APIs on non-POSIX systems.
 10. Never recursively copy or glob scratch, extract an archive into artifacts, or open or promote a symlink, FIFO, socket, device, directory, hard-linked file, changing file, or file that exceeds its bound.
 11. If any check is unavailable, cannot be enforced, or fails, discard the scratch entry; if it is decisive evidence, retain `needs_validation` with the exact promotion blocker.
 
@@ -180,15 +184,15 @@ Do not end the run before one of exactly two terminal states: (a) all Phase 6 ar
 
 ## Anti-patterns
 
-1. Checklist deviations presented as vulnerabilities.
-2. Defense-in-depth advice with no reachable boundary violation.
-3. Live or shared-environment testing where bounded local evidence is insufficient.
-4. Guessing provider, proxy, browser, identity, or deployment behavior not present in source.
-5. Treating intended same-principal authority or self-impact as a cross-boundary result.
-6. Reporting a parser or runtime effect stronger than the observed effect.
-7. Emitting prose-only hunter results that cannot be deduplicated or verified.
-8. Re-reporting carried same-source prior confirmed records or using them as exemplars that anchor the hunt.
-9. Assigning severity to `needs_validation` records.
+01. Checklist deviations presented as vulnerabilities.
+02. Defense-in-depth advice with no reachable boundary violation.
+03. Live or shared-environment testing where bounded local evidence is insufficient.
+04. Guessing provider, proxy, browser, identity, or deployment behavior not present in source.
+05. Treating intended same-principal authority or self-impact as a cross-boundary result.
+06. Reporting a parser or runtime effect stronger than the observed effect.
+07. Emitting prose-only hunter results that cannot be deduplicated or verified.
+08. Re-reporting carried same-source prior confirmed records or using them as exemplars that anchor the hunt.
+09. Assigning severity to `needs_validation` records.
 10. Writing the report before independent verification or letting prose and JSON disagree.
 
 ## Local project operating conventions

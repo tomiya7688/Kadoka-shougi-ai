@@ -1,6 +1,7 @@
 ---
 name: complete-app-development
-description: Design and implement a complete usable application from an explicit product request, adapting to the project's stack and requirements.
+description: Design and implement a complete usable application from an explicit
+  product request, adapting to the project's stack and requirements.
 ---
 
 # Complete application development

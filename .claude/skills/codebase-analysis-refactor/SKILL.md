@@ -1,6 +1,7 @@
 ---
 name: codebase-analysis-refactor
-description: Investigate an unfamiliar codebase and refactor a bounded requested area while preserving behavior.
+description: Investigate an unfamiliar codebase and refactor a bounded requested
+  area while preserving behavior.
 ---
 
 # Codebase analysis and refactoring

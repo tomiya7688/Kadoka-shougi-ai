@@ -1,6 +1,7 @@
 ---
 name: cloud-review
-description: PRを作る前後のレビュー手順。組み込みの /code-review、code-reviewer エージェント、PR後のCodeRabbit結果確認を行い、証跡表をPRコメントに書く。
+description: PRを作る前後のレビュー手順。組み込みの /code-review、code-reviewer 
+  エージェント、PR後のCodeRabbit結果確認を行い、証跡表をPRコメントに書く。
 ---
 
 # クラウドのレビュー手順（PR前→PR後）
@@ -13,12 +14,12 @@ description: PRを作る前後のレビュー手順。組み込みの /code-revi
 
 ## 証跡表（PRコメントに書く）
 
-| 項目 | 実施日時(UTC) | 対象HEADのSHA | 結果 | 備考 |
-| --- | --- | --- | --- | --- |
-| /code-review | | | 実施/省略 | 指摘数・対応 |
-| code-reviewer | | | 実施/省略 | 指摘数・対応 |
-| CodeRabbit | | | 確認済/未着 | 指摘数・対応 |
-| Copilot | - | - | 依頼しない（停止方針） | - |
+| 項目            | 実施日時(UTC) | 対象HEADのSHA | 結果          | 備考     |
+| ------------- | --------- | ---------- | ----------- | ------ |
+| /code-review  |           |            | 実施/省略       | 指摘数・対応 |
+| code-reviewer |           |            | 実施/省略       | 指摘数・対応 |
+| CodeRabbit    |           |            | 確認済/未着      | 指摘数・対応 |
+| Copilot       | -         | -          | 依頼しない（停止方針） | -      |
 
 - 省略する場合は理由を1行書く（枠切れ・未応答・利用不可など）。省略を成功扱いにしない。
 - 証跡が無い項目は「未実施」と報告し、「レビュー済み」と書かない。
