@@ -102,7 +102,8 @@ void parse_only(std::string_view json) {
 
 // {
 //   "責務": {"test_validation": "テンプレート検証の正常系と異常系を確認する"},
-//   "処理": ["有効なテンプレートが問題なしになることを確認する", "項目ごとの不正値が期待する種別で拒否されることを確認する"]
+//   "処理": ["有効なテンプレートが問題なしになることを確認する",
+//   "項目ごとの不正値が期待する種別で拒否されることを確認する"]
 // }
 void test_validation() {
     check(validate_training_template(make_template("ok_template", 1)).empty(), "有効なテンプレートは問題なし");
@@ -182,12 +183,14 @@ void test_validation() {
 
     TrainingTemplate upper_role = make_template("upper_role", 1);
     upper_role.required_dataset_roles = {"Train"};
-    check(error_code_of([&] { require_valid_training_template(upper_role); }) == TemplateRegistryErrorCode::InvalidField,
+    check(error_code_of([&] { require_valid_training_template(upper_role); }) ==
+              TemplateRegistryErrorCode::InvalidField,
           "大文字の役割はInvalidField");
 
     TrainingTemplate dup_role = make_template("dup_role", 1);
     dup_role.required_dataset_roles = {"train", "train"};
-    check(error_code_of([&] { require_valid_training_template(dup_role); }) == TemplateRegistryErrorCode::DuplicateEntry,
+    check(error_code_of([&] { require_valid_training_template(dup_role); }) ==
+              TemplateRegistryErrorCode::DuplicateEntry,
           "重複した役割はDuplicateEntry");
 
     TrainingTemplate many_roles = make_template("many_roles", 1);
@@ -218,12 +221,14 @@ void test_validation() {
     TrainingTemplate schema_order = make_template("schema_order", 1);
     schema_order.compatibility.min_checkpoint_schema = 3;
     schema_order.compatibility.max_checkpoint_schema = 2;
-    check(error_code_of([&] { require_valid_training_template(schema_order); }) == TemplateRegistryErrorCode::OutOfRange,
+    check(error_code_of([&] { require_valid_training_template(schema_order); }) ==
+              TemplateRegistryErrorCode::OutOfRange,
           "checkpoint版の最小が最大を超えるとOutOfRange");
 
     TrainingTemplate no_features = make_template("no_features", 1);
     no_features.compatibility.input_feature_sets.clear();
-    check(error_code_of([&] { require_valid_training_template(no_features); }) == TemplateRegistryErrorCode::InvalidField,
+    check(error_code_of([&] { require_valid_training_template(no_features); }) ==
+              TemplateRegistryErrorCode::InvalidField,
           "入力特徴セットが空ならInvalidField");
 
     TrainingTemplate bad_arch = make_template("bad_arch", 1);
@@ -234,7 +239,8 @@ void test_validation() {
     // 複数の問題がある場合、validateは全件を返し、requireは先頭の問題を送出する。
     TrainingTemplate two_problems = make_template("", 0);
     check(validate_training_template(two_problems).size() >= 2, "validateは問題を全件返す");
-    check(error_code_of([&] { require_valid_training_template(two_problems); }) == TemplateRegistryErrorCode::InvalidField,
+    check(error_code_of([&] { require_valid_training_template(two_problems); }) ==
+              TemplateRegistryErrorCode::InvalidField,
           "requireは先頭の問題の種別を送出する");
 }
 
@@ -263,7 +269,8 @@ void test_registry() {
 
     TrainingTemplate changed = make_template("alpha", 1);
     changed.display_name = "変更後";
-    check(error_code_of([&] { registry.register_template(changed); }) == TemplateRegistryErrorCode::DuplicateTemplateVersion,
+    check(error_code_of([&] { registry.register_template(changed); }) ==
+              TemplateRegistryErrorCode::DuplicateTemplateVersion,
           "同じ識別子と版の再登録はDuplicateTemplateVersion");
     check(registry.find("alpha", 1)->display_name == "テスト表示名", "拒否された変更で既存の内容は変わらない");
 
@@ -277,9 +284,8 @@ void test_registry() {
     const std::vector<TemplateSummary> summaries = registry.list_templates();
     check(summaries.size() == 4 && registry.size() == 4, "一覧とsizeは版ごとに数える");
     check(summaries.size() == 4 && summaries[0].template_id == "alpha" && summaries[0].version == 1 &&
-              summaries[1].template_id == "alpha" && summaries[1].version == 2 &&
-              summaries[2].template_id == "beta" && summaries[2].version == 1 &&
-              summaries[3].template_id == "beta" && summaries[3].version == 2,
+              summaries[1].template_id == "alpha" && summaries[1].version == 2 && summaries[2].template_id == "beta" &&
+              summaries[2].version == 1 && summaries[3].template_id == "beta" && summaries[3].version == 2,
           "一覧は識別子・版の順で決定的");
     check(summaries.size() == 4 && summaries[0].trainer_type == TrainerType::PolicyValue, "要約に学習方式が入る");
 
@@ -302,14 +308,16 @@ void test_persistence() {
 
     const TrainingTemplateRegistry restored = deserialize_training_template_registry(json);
     check(serialize_training_template_registry(restored) == json, "往復後の再シリアライズが一致する");
-    check(restored.find("test_template", 1).has_value() && restored.find("test_template", 1)->display_name == "テスト表示名",
+    check(restored.find("test_template", 1).has_value() &&
+              restored.find("test_template", 1)->display_name == "テスト表示名",
           "復元したテンプレートの表示名が一致する");
     check(restored.find("test_template", 1)->hyperparameters[0].minimum == 1e-5, "小さい数値が完全に往復する");
 
     TrainingTemplateRegistry reference;
     register_reference_training_templates(reference);
     const std::string reference_json = serialize_training_template_registry(reference);
-    check(serialize_training_template_registry(deserialize_training_template_registry(reference_json)) == reference_json,
+    check(serialize_training_template_registry(deserialize_training_template_registry(reference_json)) ==
+              reference_json,
           "参照テンプレートのregistryも往復で一致する");
 
     TrainingTemplateRegistry special;
@@ -318,17 +326,16 @@ void test_persistence() {
     special.register_template(escaped);
     const std::string special_json = serialize_training_template_registry(special);
     const TrainingTemplateRegistry special_restored = deserialize_training_template_registry(special_json);
-    check(special_restored.find("escaped", 1)->display_name == escaped.display_name, "引用符・改行を含む表示名が往復する");
+    check(special_restored.find("escaped", 1)->display_name == escaped.display_name,
+          "引用符・改行を含む表示名が往復する");
 
     const TrainingTemplateRegistry empty_restored =
         deserialize_training_template_registry(serialize_training_template_registry(TrainingTemplateRegistry{}));
     check(empty_restored.size() == 0, "空のregistryも往復できる");
 
     // \u escapeで書かれた日本語も正しくUTF-8に復元される。
-    const std::string escaped_json =
-        replace_once(json, "テスト表示名", "\\u30c6\\u30b9\\u30c8\\u8868\\u793a\\u540d");
-    check(deserialize_training_template_registry(escaped_json).find("test_template", 1)->display_name ==
-              "テスト表示名",
+    const std::string escaped_json = replace_once(json, "テスト表示名", "\\u30c6\\u30b9\\u30c8\\u8868\\u793a\\u540d");
+    check(deserialize_training_template_registry(escaped_json).find("test_template", 1)->display_name == "テスト表示名",
           "\\uエスケープを正しくUTF-8へ復元する");
 }
 
@@ -338,22 +345,17 @@ void test_persistence() {
 // }
 void test_deserialize_errors() {
     const std::string json = base_json();
-    check(error_code_of([&] {
-              parse_only(replace_once(json, "\"schema_version\":1", "\"schema_version\":2"));
-          }) == TemplateRegistryErrorCode::UnsupportedSchemaVersion,
+    check(error_code_of([&] { parse_only(replace_once(json, "\"schema_version\":1", "\"schema_version\":2")); }) ==
+              TemplateRegistryErrorCode::UnsupportedSchemaVersion,
           "未知のschema版はUnsupportedSchemaVersion");
-    check(error_code_of([&] {
-              parse_only(replace_once(json, "\"schema_version\":1", "\"schema_version\":0"));
-          }) == TemplateRegistryErrorCode::UnsupportedSchemaVersion,
+    check(error_code_of([&] { parse_only(replace_once(json, "\"schema_version\":1", "\"schema_version\":0")); }) ==
+              TemplateRegistryErrorCode::UnsupportedSchemaVersion,
           "schema版0もUnsupportedSchemaVersion");
-    check(error_code_of([&] {
-              parse_only(
-                  replace_once(json, "kadoka.training_template_registry", "kadoka.other"));
-          }) == TemplateRegistryErrorCode::UnsupportedSchemaName,
+    check(error_code_of([&] { parse_only(replace_once(json, "kadoka.training_template_registry", "kadoka.other")); }) ==
+              TemplateRegistryErrorCode::UnsupportedSchemaName,
           "未知のschema名はUnsupportedSchemaName");
-    check(error_code_of([&] {
-              parse_only(replace_once(json, "{\"schema\":", "{\"extra\":1,\"schema\":"));
-          }) == TemplateRegistryErrorCode::UnknownField,
+    check(error_code_of([&] { parse_only(replace_once(json, "{\"schema\":", "{\"extra\":1,\"schema\":")); }) ==
+              TemplateRegistryErrorCode::UnknownField,
           "最上位の未知項目はUnknownField");
 
     std::optional<std::string> unknown_field_path;
@@ -362,18 +364,17 @@ void test_deserialize_errors() {
     } catch (const TrainingTemplateRegistryError& error) {
         unknown_field_path = error.field();
     }
-    check(unknown_field_path && *unknown_field_path == "templates[0].extra", "未知項目の項目パスは templates[0] から始まる");
+    check(unknown_field_path && *unknown_field_path == "templates[0].extra",
+          "未知項目の項目パスは templates[0] から始まる");
 
-    check(error_code_of([&] {
-              parse_only(replace_once(json, "\"schema_version\":1,", "\"schema_version\":1,}"));
-          }) == TemplateRegistryErrorCode::MalformedJson,
+    check(error_code_of([&] { parse_only(replace_once(json, "\"schema_version\":1,", "\"schema_version\":1,}")); }) ==
+              TemplateRegistryErrorCode::MalformedJson,
           "末尾カンマは構文不正");
     check(error_code_of([&] { parse_only(json.substr(0, json.size() - 5)); }) ==
               TemplateRegistryErrorCode::MalformedJson,
           "途中で切れたJSONはMalformedJson");
-    check(error_code_of([&] {
-              parse_only(replace_once(json, "テスト表示名", "\\x"));
-          }) == TemplateRegistryErrorCode::MalformedJson,
+    check(error_code_of([&] { parse_only(replace_once(json, "テスト表示名", "\\x")); }) ==
+              TemplateRegistryErrorCode::MalformedJson,
           "不正なエスケープはMalformedJson");
     check(error_code_of([&] {
               parse_only(replace_once(json, "\"default_value\":0.001", "\"default_value\":1e999"));
@@ -383,22 +384,18 @@ void test_deserialize_errors() {
               parse_only(replace_once(json, "\"schema_version\":1", "\"schema\":\"x\",\"schema_version\":1"));
           }) == TemplateRegistryErrorCode::DuplicateEntry,
           "重複したキーはDuplicateEntry");
-    check(error_code_of([&] {
-              parse_only(replace_once(json, "\"version\":1,", "\"version\":\"1\","));
-          }) == TemplateRegistryErrorCode::TypeMismatch,
+    check(error_code_of([&] { parse_only(replace_once(json, "\"version\":1,", "\"version\":\"1\",")); }) ==
+              TemplateRegistryErrorCode::TypeMismatch,
           "版番号が文字列ならTypeMismatch");
-    check(error_code_of([&] {
-              parse_only(replace_once(json, "\"version\":1,", "\"version\":1.5,"));
-          }) == TemplateRegistryErrorCode::InvalidField,
+    check(error_code_of([&] { parse_only(replace_once(json, "\"version\":1,", "\"version\":1.5,")); }) ==
+              TemplateRegistryErrorCode::InvalidField,
           "小数の版番号はInvalidField");
     check(error_code_of([&] {
-              parse_only(replace_once(json, "\"trainer_type\":\"policy_value\"",
-                                                                  "\"trainer_type\":\"reinforce\""));
+              parse_only(replace_once(json, "\"trainer_type\":\"policy_value\"", "\"trainer_type\":\"reinforce\""));
           }) == TemplateRegistryErrorCode::InvalidField,
           "未知の学習方式はInvalidField");
-    check(error_code_of([&] {
-              parse_only(replace_once(json, "\"default_value\":0.001", "\"default_value\":5"));
-          }) == TemplateRegistryErrorCode::OutOfRange,
+    check(error_code_of([&] { parse_only(replace_once(json, "\"default_value\":0.001", "\"default_value\":5")); }) ==
+              TemplateRegistryErrorCode::OutOfRange,
           "JSON内の既定値が範囲外ならOutOfRange");
 
     std::optional<std::string> range_path;
@@ -422,14 +419,13 @@ void test_deserialize_errors() {
         duplicate_code = error.code();
         duplicate_path = error.field();
     }
-    check(duplicate_code == TemplateRegistryErrorCode::DuplicateTemplateVersion, "JSON内の同一版はDuplicateTemplateVersion");
+    check(duplicate_code == TemplateRegistryErrorCode::DuplicateTemplateVersion,
+          "JSON内の同一版はDuplicateTemplateVersion");
     check(duplicate_path && *duplicate_path == "templates[1].version", "重複の項目パスは2件目を指す");
 
     check(error_code_of([] { parse_only("[]"); }) == TemplateRegistryErrorCode::TypeMismatch,
           "ルートが配列ならTypeMismatch");
-    check(error_code_of([] {
-              parse_only(std::string(40, '['));
-          }) == TemplateRegistryErrorCode::MalformedJson,
+    check(error_code_of([] { parse_only(std::string(40, '[')); }) == TemplateRegistryErrorCode::MalformedJson,
           "入れ子が深すぎるJSONはMalformedJson");
     check(std::string(template_registry_error_name(TemplateRegistryErrorCode::UnsupportedSchemaVersion)) ==
               "UnsupportedSchemaVersion",
@@ -444,7 +440,8 @@ int main() {
     test_persistence();
     test_deserialize_errors();
 
-    std::cout << "training_template_registry_test: " << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
+    std::cout << "training_template_registry_test: " << (g_checks - g_failures) << "/" << g_checks
+              << " checks passed\n";
     if (g_failures != 0) {
         std::cout << "FAILED\n";
         return 1;

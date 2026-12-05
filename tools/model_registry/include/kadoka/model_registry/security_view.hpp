@@ -1,12 +1,12 @@
 #pragma once
 
+#include "kadoka/ai_package/integrity_checker.hpp"
+#include "kadoka/ai_package/manifest_permissions.hpp"
+
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "kadoka/ai_package/integrity_checker.hpp"
-#include "kadoka/ai_package/manifest_permissions.hpp"
 
 namespace kadoka::model_registry {
 

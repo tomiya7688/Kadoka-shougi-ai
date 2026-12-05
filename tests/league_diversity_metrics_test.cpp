@@ -44,8 +44,7 @@ bool near(double a, double b, double tolerance = 1e-9) {
   "副作用": { "g_checks": "検証件数を1増やす" },
   "エラー": { "runtime_error": "例外が投げられなかった、または別の例外型だった場合" }
 } */
-template <class Function>
-void expect_invalid(Function&& fn, const char* label) {
+template <class Function> void expect_invalid(Function&& fn, const char* label) {
     ++g_checks;
     try {
         fn();
@@ -109,13 +108,14 @@ void check_metrics_math() {
         check(near(metrics.effective_participants, 1.0), "single participant has effective number 1");
         check(near(metrics.entropy_nats, 0.0) && near(metrics.normalized_entropy, 0.0),
               "single participant has zero entropy");
-        check(near(metrics.max_share, 1.0) && metrics.max_share_warning, "single participant triggers max-share warning");
+        check(near(metrics.max_share, 1.0) && metrics.max_share_warning,
+              "single participant triggers max-share warning");
     }
 
     // 同数2名は有効数2、正規化エントロピー1、最大寄与0.5（閾値と同値なので警告しない）
     {
         const std::vector<LeagueContributionRecord> records{make_record("p-a", std::nullopt, 5),
-                                                             make_record("p-b", std::nullopt, 5)};
+                                                            make_record("p-b", std::nullopt, 5)};
         const auto metrics = compute_league_diversity_metrics(records);
         check(near(metrics.effective_participants, 2.0), "two equal participants have effective number 2");
         check(near(metrics.entropy_nats, std::log(2.0)), "two equal participants have entropy ln2");
@@ -126,8 +126,8 @@ void check_metrics_math() {
     // 同数3名は有効数3、正規化エントロピー1
     {
         const std::vector<LeagueContributionRecord> records{make_record("p-a", std::nullopt, 1),
-                                                             make_record("p-b", std::nullopt, 1),
-                                                             make_record("p-c", std::nullopt, 1)};
+                                                            make_record("p-b", std::nullopt, 1),
+                                                            make_record("p-c", std::nullopt, 1)};
         const auto metrics = compute_league_diversity_metrics(records);
         check(near(metrics.effective_participants, 3.0), "three equal participants have effective number 3");
         check(near(metrics.normalized_entropy, 1.0), "three equal participants are fully normalized");
@@ -136,7 +136,7 @@ void check_metrics_math() {
     // 3:1の偏りは有効数1.6、既知のエントロピー値、最大寄与者p-aを示す
     {
         const std::vector<LeagueContributionRecord> records{make_record("p-b", std::nullopt, 1),
-                                                             make_record("p-a", std::nullopt, 3)};
+                                                            make_record("p-a", std::nullopt, 3)};
         const auto metrics = compute_league_diversity_metrics(records);
         check(near(metrics.effective_participants, 1.6), "3:1 split has inverse Simpson index 1.6");
         check(near(metrics.entropy_nats, 0.5623351446188083), "3:1 split has the documented Shannon entropy");
@@ -150,7 +150,7 @@ void check_metrics_math() {
     // 閾値を0.8にすると0.75は警告にならない
     {
         const std::vector<LeagueContributionRecord> records{make_record("p-a", std::nullopt, 3),
-                                                             make_record("p-b", std::nullopt, 1)};
+                                                            make_record("p-b", std::nullopt, 1)};
         dataset::LeagueDiversityOptions options;
         options.max_share_threshold = 0.8;
         const auto metrics = compute_league_diversity_metrics(records, options);
@@ -161,7 +161,7 @@ void check_metrics_math() {
     // 同率なら参加者ID順で先のp-aを選び、入力順には依存しない
     {
         const std::vector<LeagueContributionRecord> records{make_record("p-b", std::nullopt, 4),
-                                                             make_record("p-a", std::nullopt, 4)};
+                                                            make_record("p-a", std::nullopt, 4)};
         const auto metrics = compute_league_diversity_metrics(records);
         check(metrics.max_share_participant_id == "p-a", "tied max share chooses the smallest participant id");
     }
@@ -169,11 +169,11 @@ void check_metrics_math() {
     // 出力の参加者順はID順になり、入力順を変えても直列化結果は同じになる
     {
         const std::vector<LeagueContributionRecord> ordered{make_record("p-a", std::nullopt, 1),
-                                                             make_record("p-b", std::nullopt, 2),
-                                                             make_record("p-c", std::nullopt, 3)};
+                                                            make_record("p-b", std::nullopt, 2),
+                                                            make_record("p-c", std::nullopt, 3)};
         const std::vector<LeagueContributionRecord> shuffled{make_record("p-c", std::nullopt, 3),
-                                                              make_record("p-a", std::nullopt, 1),
-                                                              make_record("p-b", std::nullopt, 2)};
+                                                             make_record("p-a", std::nullopt, 1),
+                                                             make_record("p-b", std::nullopt, 2)};
         const auto first = compute_league_diversity_metrics(ordered);
         check(first.participants.size() == 3 && first.participants[0].participant_id == "p-a" &&
                   first.participants[2].participant_id == "p-c",
@@ -186,7 +186,7 @@ void check_metrics_math() {
     // サンプル0の参加者は参加者数に含むが寄与率0になる
     {
         const std::vector<LeagueContributionRecord> records{make_record("p-a", std::nullopt, 10),
-                                                             make_record("p-b", std::nullopt, 0)};
+                                                            make_record("p-b", std::nullopt, 0)};
         const auto metrics = compute_league_diversity_metrics(records);
         check(metrics.participant_count == 2 && near(metrics.effective_participants, 1.0) &&
                   near(metrics.participants[1].share, 0.0),
@@ -197,8 +197,8 @@ void check_metrics_math() {
     // 3名中1名がサンプル0なら、正規化はln3で割る
     {
         const std::vector<LeagueContributionRecord> records{make_record("p-a", std::nullopt, 1),
-                                                             make_record("p-b", std::nullopt, 1),
-                                                             make_record("p-c", std::nullopt, 0)};
+                                                            make_record("p-b", std::nullopt, 1),
+                                                            make_record("p-c", std::nullopt, 0)};
         const auto metrics = compute_league_diversity_metrics(records);
         check(near(metrics.normalized_entropy, std::log(2.0) / std::log(3.0)),
               "normalized entropy uses all three participants as the maximum");
@@ -255,14 +255,14 @@ void check_validation() {
     expect_invalid(
         [] {
             const std::vector<LeagueContributionRecord> records{make_record("p-a", std::nullopt, 1),
-                                                                 make_record("p-a", std::nullopt, 2)};
+                                                                make_record("p-a", std::nullopt, 2)};
             (void)compute_league_diversity_metrics(records);
         },
         "duplicate participant id is rejected");
     expect_invalid(
         [] {
             const std::vector<LeagueContributionRecord> records{make_record("p-a", "alpha", 1),
-                                                                 make_record("p-b", std::nullopt, 2)};
+                                                                make_record("p-b", std::nullopt, 2)};
             (void)compute_league_diversity_metrics(records);
         },
         "family given for only some records is rejected");
@@ -306,12 +306,10 @@ void check_family_breakdown() {
     using dataset::compute_league_diversity_metrics;
     using dataset::LeagueContributionRecord;
 
-    const std::vector<LeagueContributionRecord> records{make_record("p-c", "beta", 4),
-                                                         make_record("p-b", "alpha", 1),
-                                                         make_record("p-a", "alpha", 3)};
+    const std::vector<LeagueContributionRecord> records{make_record("p-c", "beta", 4), make_record("p-b", "alpha", 1),
+                                                        make_record("p-a", "alpha", 3)};
     const auto metrics = compute_league_diversity_metrics(records);
-    check(metrics.families.size() == 2 && metrics.families[0].family == "alpha" &&
-              metrics.families[1].family == "beta",
+    check(metrics.families.size() == 2 && metrics.families[0].family == "alpha" && metrics.families[1].family == "beta",
           "families are ordered by name");
     check(metrics.families[0].participant_count == 2 && metrics.families[0].sample_count == 4 &&
               near(metrics.families[0].share, 0.5),
@@ -350,8 +348,7 @@ void check_outcome_summary() {
     check(metrics.outcomes->reported_participants == 2, "both participants are counted as reporting");
 
     const std::vector<LeagueContributionRecord> partial{
-        make_record("p-a", std::nullopt, 1, LeagueOutcomeCounts{3, 0, 0}),
-        make_record("p-b", std::nullopt, 1)};
+        make_record("p-a", std::nullopt, 1, LeagueOutcomeCounts{3, 0, 0}), make_record("p-b", std::nullopt, 1)};
     const auto partial_metrics = compute_league_diversity_metrics(partial);
     check(partial_metrics.outcomes.has_value() && partial_metrics.outcomes->reported_participants == 1 &&
               partial_metrics.outcomes->wins == 3 && near(partial_metrics.outcomes->entropy_nats, 0.0),
@@ -361,8 +358,7 @@ void check_outcome_summary() {
     check(!compute_league_diversity_metrics(silent).outcomes.has_value(),
           "no outcome counts produces no outcome summary");
 
-    const std::vector<LeagueContributionRecord> zero{
-        make_record("p-a", std::nullopt, 1, LeagueOutcomeCounts{0, 0, 0})};
+    const std::vector<LeagueContributionRecord> zero{make_record("p-a", std::nullopt, 1, LeagueOutcomeCounts{0, 0, 0})};
     const auto zero_metrics = compute_league_diversity_metrics(zero);
     check(zero_metrics.outcomes.has_value() && near(zero_metrics.outcomes->entropy_nats, 0.0),
           "all-zero outcome counts give entropy 0 without dividing by zero");
@@ -381,16 +377,16 @@ void check_serialization() {
     using dataset::LeagueContributionRecord;
     using dataset::serialize_league_diversity_metrics;
 
-    const std::vector<LeagueContributionRecord> thirds{make_record("p-a", "alpha", 1),
-                                                        make_record("p-b", "alpha", 1),
-                                                        make_record("p-c", "alpha", 1)};
+    const std::vector<LeagueContributionRecord> thirds{make_record("p-a", "alpha", 1), make_record("p-b", "alpha", 1),
+                                                       make_record("p-c", "alpha", 1)};
     const std::string text = serialize_league_diversity_metrics(compute_league_diversity_metrics(thirds));
     check(text.rfind("{\"schema\":\"kadoka.league_diversity_metrics\",\"version\":1,", 0) == 0,
           "document begins with the schema name and version 1");
     check(text.find("\"effective_participants\":3.000000") != std::string::npos,
           "effective participants is printed with six fixed decimals");
     check(text.find("\"share\":0.333333") != std::string::npos, "one third is rounded to 0.333333");
-    check(text.find("\"max_share_warning\":false") != std::string::npos, "warning flag is serialized as a JSON boolean");
+    check(text.find("\"max_share_warning\":false") != std::string::npos,
+          "warning flag is serialized as a JSON boolean");
 
     const std::vector<LeagueContributionRecord> twothirds{make_record("p-a", "alpha", 2),
                                                           make_record("p-b", "alpha", 1)};
@@ -429,10 +425,9 @@ void check_deserialization() {
     using dataset::LeagueOutcomeCounts;
     using dataset::serialize_league_diversity_metrics;
 
-    const std::vector<LeagueContributionRecord> records{
-        make_record("p-a", "alpha", 3, LeagueOutcomeCounts{1, 0, 1}),
-        make_record("p-b", "beta", 1, LeagueOutcomeCounts{0, 2, 0}),
-        make_record("p-c", "beta", 4)};
+    const std::vector<LeagueContributionRecord> records{make_record("p-a", "alpha", 3, LeagueOutcomeCounts{1, 0, 1}),
+                                                        make_record("p-b", "beta", 1, LeagueOutcomeCounts{0, 2, 0}),
+                                                        make_record("p-c", "beta", 4)};
     const std::string original = serialize_league_diversity_metrics(compute_league_diversity_metrics(records));
 
     const auto restored = deserialize_league_diversity_metrics(original);
@@ -446,14 +441,20 @@ void check_deserialization() {
     check(restored.outcomes.has_value() && restored.outcomes->wins == 1 && restored.outcomes->draws == 2,
           "round trip restores outcome summary");
 
-    expect_invalid([&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"version\":1", "\"version\":2")); },
-                   "unknown version 2 is rejected");
-    expect_invalid([&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"version\":1", "\"version\":0")); },
-                   "version 0 is rejected");
-    expect_invalid([&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"version\":1", "\"version\":\"1\"")); },
-                   "string version is rejected");
-    expect_invalid([&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"version\":1", "\"version\":1.0")); },
-                   "fractional version is rejected");
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"version\":1", "\"version\":2")); },
+        "unknown version 2 is rejected");
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"version\":1", "\"version\":0")); },
+        "version 0 is rejected");
+    expect_invalid(
+        [&] {
+            (void)deserialize_league_diversity_metrics(replace_once(original, "\"version\":1", "\"version\":\"1\""));
+        },
+        "string version is rejected");
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"version\":1", "\"version\":1.0")); },
+        "fractional version is rejected");
     expect_invalid(
         [&] {
             (void)deserialize_league_diversity_metrics(

@@ -100,7 +100,7 @@ struct SandboxPrepareResult {
 //   ]
 // }
 class SandboxBackend {
-public:
+  public:
     // {
     //   "責務": { "~SandboxBackend": "派生クラスを基底ポインタ経由で安全に破棄する" },
     //   "副作用": { "内部状態": "派生クラスの後始末を行う" }
@@ -124,7 +124,9 @@ public:
     //   "戻り値": { "allowed": "既定はfalse。明示の許可を持つ派生クラスだけtrueを返す" },
     //   "補足": ["trueでも受理の結果は accepted_unisolated になり、未隔離であることが残る"]
     // }
-    [[nodiscard]] virtual bool allows_unenforced_policy() const noexcept { return false; }
+    [[nodiscard]] virtual bool allows_unenforced_policy() const noexcept {
+        return false;
+    }
 
     // {
     //   "責務": { "prepare": "ポリシーと起動設定を検査し、起動してよいかを判定する" },
@@ -141,10 +143,7 @@ public:
     //   "戻り値": { "result": "判定の結果、未対応の項目、理由" },
     //   "副作用": { "内部状態": "なし。プロセスは起動しない" }
     // }
-    [[nodiscard]] SandboxPrepareResult prepare(
-        const SandboxPolicy& policy,
-        const SandboxLaunchConfig& launch
-    ) const;
+    [[nodiscard]] SandboxPrepareResult prepare(const SandboxPolicy& policy, const SandboxLaunchConfig& launch) const;
 };
 
 // {
@@ -167,7 +166,7 @@ struct NullSandboxBackendOptions {
 //   "フィールド": { "options": "明示の許可などの設定" }
 // }
 class NullSandboxBackend final : public SandboxBackend {
-public:
+  public:
     // {
     //   "責務": { "NullSandboxBackend": "オプションつきの未隔離backendを作る" },
     //   "引数": { "options": "明示の許可などの設定。既定は全て拒否" },
@@ -193,7 +192,7 @@ public:
     // }
     [[nodiscard]] bool allows_unenforced_policy() const noexcept override;
 
-private:
+  private:
     NullSandboxBackendOptions options_{};
 };
 

@@ -13,8 +13,7 @@ namespace {
 //   "引数": { "function": "検査対象の処理" },
 //   "戻り値": { "issues": "投げられた例外の問題一覧。投げられなければ空（テストは失敗扱い）" }
 // }
-template <class Function>
-std::vector<ManifestIssue> collect_issues(Function&& function) {
+template <class Function> std::vector<ManifestIssue> collect_issues(Function&& function) {
     try {
         function();
     } catch (const ManifestPermissionsError& error) {
@@ -34,7 +33,8 @@ std::vector<ManifestIssue> collect_issues(Function&& function) {
 // }
 bool has_code(const std::vector<ManifestIssue>& issues, ManifestIssueCode code) {
     for (const ManifestIssue& issue : issues) {
-        if (issue.code == code) return true;
+        if (issue.code == code)
+            return true;
     }
     return false;
 }
@@ -88,8 +88,7 @@ int main() {
     // 4. 空の一覧は有効で、往復しても空のまま。
     {
         const ManifestPermissions empty{};
-        const ManifestPermissions restored =
-            deserialize_manifest_permissions(serialize_manifest_permissions(empty));
+        const ManifestPermissions restored = deserialize_manifest_permissions(serialize_manifest_permissions(empty));
         assert(restored.permissions.empty());
         assert(restored.resources.empty());
     }
@@ -115,16 +114,14 @@ int main() {
 
         ManifestPermissions blank_reason;
         blank_reason.permissions = {{PermissionKind::network, "example.com", "   "}};
-        assert(has_code(validate_manifest_permissions(blank_reason),
-                        ManifestIssueCode::missing_reason));
+        assert(has_code(validate_manifest_permissions(blank_reason), ManifestIssueCode::missing_reason));
     }
 
     // 7. 資源の値が範囲外・不正な場合は invalid_resource_value として拒否する。
     {
         ManifestPermissions zero_cpu;
         zero_cpu.resources = {{ResourceKind::cpu_cores, 0, "", "並列探索のため"}};
-        assert(has_code(validate_manifest_permissions(zero_cpu),
-                        ManifestIssueCode::invalid_resource_value));
+        assert(has_code(validate_manifest_permissions(zero_cpu), ManifestIssueCode::invalid_resource_value));
 
         const std::string negative =
             "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":1,"
@@ -132,18 +129,17 @@ int main() {
         assert(has_code(collect_issues([&] { return deserialize_manifest_permissions(negative); }),
                         ManifestIssueCode::invalid_resource_value));
 
-        const std::string bad_runtime =
-            "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":1,"
-            "\"permissions\":[],\"resources\":[{\"kind\":\"runtime\",\"runtime\":\"Bad Name!\",\"reason\":\"推論のため\"}]}";
+        const std::string bad_runtime = "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":1,"
+                                        "\"permissions\":[],\"resources\":[{\"kind\":\"runtime\",\"runtime\":\"Bad "
+                                        "Name!\",\"reason\":\"推論のため\"}]}";
         assert(has_code(collect_issues([&] { return deserialize_manifest_permissions(bad_runtime); }),
                         ManifestIssueCode::invalid_resource_value));
     }
 
     // 8. 未対応の版は unsupported_version、schema違いは unsupported_schema として拒否する。
     {
-        const std::string version2 =
-            "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":2,"
-            "\"permissions\":[],\"resources\":[]}";
+        const std::string version2 = "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":2,"
+                                     "\"permissions\":[],\"resources\":[]}";
         assert(has_code(collect_issues([&] { return deserialize_manifest_permissions(version2); }),
                         ManifestIssueCode::unsupported_version));
 
@@ -171,18 +167,16 @@ int main() {
 
     // 10. 未知の項目、不正なJSON、型の誤りは構造化された問題として返す。
     {
-        const std::string unknown_field =
-            "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":1,"
-            "\"permissions\":[],\"resources\":[],\"hidden\":true}";
+        const std::string unknown_field = "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":1,"
+                                          "\"permissions\":[],\"resources\":[],\"hidden\":true}";
         assert(has_code(collect_issues([&] { return deserialize_manifest_permissions(unknown_field); }),
                         ManifestIssueCode::unknown_field));
 
         assert(has_code(collect_issues([&] { return deserialize_manifest_permissions("{\"schema\":"); }),
                         ManifestIssueCode::invalid_json));
 
-        const std::string wrong_type =
-            "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":\"1\","
-            "\"permissions\":[],\"resources\":[]}";
+        const std::string wrong_type = "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":\"1\","
+                                       "\"permissions\":[],\"resources\":[]}";
         assert(has_code(collect_issues([&] { return deserialize_manifest_permissions(wrong_type); }),
                         ManifestIssueCode::invalid_type));
     }

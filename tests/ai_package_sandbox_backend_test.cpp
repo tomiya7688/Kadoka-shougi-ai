@@ -65,8 +65,7 @@ ManifestPermissions sample_manifest() {
 //   },
 //   "戻り値": { "found": "含まれていればtrue" }
 // }
-template <class T>
-bool contains(const std::vector<T>& values, const T& value) {
+template <class T> bool contains(const std::vector<T>& values, const T& value) {
     return std::find(values.begin(), values.end(), value) != values.end();
 }
 
@@ -80,7 +79,8 @@ bool contains(const std::vector<T>& values, const T& value) {
 // }
 bool issues_contain(const std::vector<ManifestIssue>& issues, ManifestIssueCode code) {
     for (const ManifestIssue& issue : issues) {
-        if (issue.code == code) return true;
+        if (issue.code == code)
+            return true;
     }
     return false;
 }
@@ -91,20 +91,21 @@ bool issues_contain(const std::vector<ManifestIssue>& issues, ManifestIssueCode 
 //   "補足": ["本物のOS backendではない。能力報告と prepare の判定を検査するための見本"]
 // }
 class FixedCapabilityBackend final : public SandboxBackend {
-public:
+  public:
     // {
     //   "責務": { "FixedCapabilityBackend": "強制できる項目の一覧を受け取る" },
     //   "引数": { "features": "強制できると報告する項目" },
     //   "副作用": { "内部状態": "項目の一覧を保持する" }
     // }
-    explicit FixedCapabilityBackend(std::vector<SandboxFeature> features)
-        : features_(std::move(features)) {}
+    explicit FixedCapabilityBackend(std::vector<SandboxFeature> features) : features_(std::move(features)) {}
 
     // {
     //   "責務": { "name": "テスト用の識別名を返す" },
     //   "戻り値": { "name": "fixed-test" }
     // }
-    [[nodiscard]] std::string name() const override { return "fixed-test"; }
+    [[nodiscard]] std::string name() const override {
+        return "fixed-test";
+    }
 
     // {
     //   "責務": { "capabilities": "保持している項目を強制可能として報告する" },
@@ -118,7 +119,7 @@ public:
         return report;
     }
 
-private:
+  private:
     std::vector<SandboxFeature> features_;
 };
 
@@ -259,9 +260,8 @@ int main() {
     {
         const std::vector<SandboxFeature> required = required_enforcement(SandboxPolicy{});
         const std::vector<SandboxFeature> expected = {
-            SandboxFeature::network,         SandboxFeature::filesystem_read,
-            SandboxFeature::filesystem_write, SandboxFeature::child_process,
-            SandboxFeature::native_library,  SandboxFeature::environment,
+            SandboxFeature::network,       SandboxFeature::filesystem_read, SandboxFeature::filesystem_write,
+            SandboxFeature::child_process, SandboxFeature::native_library,  SandboxFeature::environment,
             SandboxFeature::gpu,
         };
         CHECK(required == expected);
@@ -322,11 +322,16 @@ int main() {
     // 23. 全項目を強制できる backend は、要求が満たされた状態で accepted になる
     {
         const FixedCapabilityBackend backend({
-            SandboxFeature::network,         SandboxFeature::filesystem_read,
-            SandboxFeature::filesystem_write, SandboxFeature::child_process,
-            SandboxFeature::native_library,  SandboxFeature::environment,
-            SandboxFeature::gpu,             SandboxFeature::cpu_limit,
-            SandboxFeature::memory_limit,    SandboxFeature::vram_limit,
+            SandboxFeature::network,
+            SandboxFeature::filesystem_read,
+            SandboxFeature::filesystem_write,
+            SandboxFeature::child_process,
+            SandboxFeature::native_library,
+            SandboxFeature::environment,
+            SandboxFeature::gpu,
+            SandboxFeature::cpu_limit,
+            SandboxFeature::memory_limit,
+            SandboxFeature::vram_limit,
         });
         SandboxLaunchConfig launch{};
         launch.executable = "/opt/ai/runner";

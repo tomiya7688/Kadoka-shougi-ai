@@ -150,9 +150,8 @@ struct LeagueDiversityMetrics {
 };
 
 /* {
-  "責務": { "compute_league_diversity_metrics": "参加者の寄与記録からデータセットプールの多様性指標を純粋関数として計算する" },
-  "処理": [
-    "入力と条件を検証する",
+  "責務": { "compute_league_diversity_metrics":
+"参加者の寄与記録からデータセットプールの多様性指標を純粋関数として計算する" }, "処理": [ "入力と条件を検証する",
     "参加者IDの昇順に寄与率を計算する",
     "有効参加者数、エントロピー、正規化エントロピーを計算する",
     "最大寄与率と警告判定を行う",
@@ -166,11 +165,12 @@ struct LeagueDiversityMetrics {
   "戻り値": { "metrics": "計算済みの多様性指標" },
   "副作用": { "なし": "入力を変更せず、外部状態も使わない" },
   "エラー": {
-    "invalid_argument": "記録が空、参加者IDが空または重複、系統の指定が混在・空、総サンプル数が0、オーバーフロー、閾値が範囲外"
+    "invalid_argument":
+"記録が空、参加者IDが空または重複、系統の指定が混在・空、総サンプル数が0、オーバーフロー、閾値が範囲外"
   }
 } */
-[[nodiscard]] LeagueDiversityMetrics compute_league_diversity_metrics(
-    std::span<const LeagueContributionRecord> records, const LeagueDiversityOptions& options = {});
+[[nodiscard]] LeagueDiversityMetrics compute_league_diversity_metrics(std::span<const LeagueContributionRecord> records,
+                                                                      const LeagueDiversityOptions& options = {});
 
 /* {
   "責務": { "serialize_league_diversity_metrics": "多様性指標を決定的なJSON文書へ変換する" },

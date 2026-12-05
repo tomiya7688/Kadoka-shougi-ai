@@ -60,8 +60,7 @@ std::string_view resource_unit(ai_pkg::ResourceKind kind) noexcept {
 //   "戻り値": { "allowed": "許可一覧にあればtrue" }
 // }
 bool is_kind_allowed(const UserSecurityProfile& profile, ai_pkg::PermissionKind kind) noexcept {
-    return std::find(profile.allowed_kinds.begin(), profile.allowed_kinds.end(), kind) !=
-           profile.allowed_kinds.end();
+    return std::find(profile.allowed_kinds.begin(), profile.allowed_kinds.end(), kind) != profile.allowed_kinds.end();
 }
 
 // {
@@ -74,11 +73,10 @@ bool is_kind_allowed(const UserSecurityProfile& profile, ai_pkg::PermissionKind 
 //   },
 //   "戻り値": { "allowed": "一致する組があればtrue" }
 // }
-bool is_target_allowed(const UserSecurityProfile& profile,
-                       ai_pkg::PermissionKind kind,
-                       std::string_view target) {
+bool is_target_allowed(const UserSecurityProfile& profile, ai_pkg::PermissionKind kind, std::string_view target) {
     for (const PermissionGrant& grant : profile.allowed_targets) {
-        if (grant.kind == kind && grant.target == target) return true;
+        if (grant.kind == kind && grant.target == target)
+            return true;
     }
     return false;
 }
@@ -94,7 +92,8 @@ bool is_target_allowed(const UserSecurityProfile& profile,
 // }
 bool is_runtime_allowed(const UserSecurityProfile& profile, std::string_view runtime) {
     for (const std::string& allowed : profile.allowed_runtimes) {
-        if (allowed == runtime) return true;
+        if (allowed == runtime)
+            return true;
     }
     return false;
 }
@@ -135,8 +134,7 @@ std::uint64_t limit_of(const UserSecurityProfile& profile, ai_pkg::ResourceKind 
 //   },
 //   "副作用": { "内部状態": "decision と warnings へ要素を追加する" }
 // }
-void add_integrity_results(const ai_pkg::IntegrityReport& integrity,
-                           SecurityDecision& decision,
+void add_integrity_results(const ai_pkg::IntegrityReport& integrity, SecurityDecision& decision,
                            std::vector<ai_pkg::IntegrityFinding>& warnings) {
     for (const ai_pkg::IntegrityFinding& finding : integrity.findings) {
         if (finding.severity == ai_pkg::IntegritySeverity::Warning) {
@@ -169,8 +167,7 @@ void add_manifest_issues(const ai_pkg::ManifestPermissions& manifest, SecurityDe
         denial.code = DenialCode::manifest_invalid;
         denial.subject = issue.path;
         denial.message = std::string("権限宣言に問題があります（") +
-                         std::string(ai_pkg::manifest_issue_code_name(issue.code)) + "）: " +
-                         issue.message;
+                         std::string(ai_pkg::manifest_issue_code_name(issue.code)) + "）: " + issue.message;
         denial.hint = "配布元に権限宣言の修正を依頼してください。";
         decision.denials.push_back(std::move(denial));
     }
@@ -193,8 +190,7 @@ void add_manifest_issues(const ai_pkg::ManifestPermissions& manifest, SecurityDe
 //   "エラー": { "std::bad_alloc": "一覧や文字列の確保に失敗した場合のみ送出する" }
 // }
 std::vector<DisplayPermission> build_permission_rows(const ai_pkg::ManifestPermissions& manifest,
-                                                     const UserSecurityProfile& profile,
-                                                     SecurityDecision& decision) {
+                                                     const UserSecurityProfile& profile, SecurityDecision& decision) {
     std::vector<ai_pkg::PermissionRequest> sorted = manifest.permissions;
     std::stable_sort(sorted.begin(), sorted.end(),
                      [](const ai_pkg::PermissionRequest& a, const ai_pkg::PermissionRequest& b) {
@@ -218,8 +214,7 @@ std::vector<DisplayPermission> build_permission_rows(const ai_pkg::ManifestPermi
             Denial denial;
             denial.code = DenialCode::permission_kind_not_allowed;
             denial.subject = std::string(ai_pkg::permission_kind_name(request.kind));
-            denial.message = "「" + row.kind_label + "」（" + denial.subject +
-                             "）は利用者の設定で許可されていません。";
+            denial.message = "「" + row.kind_label + "」（" + denial.subject + "）は利用者の設定で許可されていません。";
             denial.hint = "利用者設定で「" + row.kind_label + "」を許可し、対象も許可一覧へ加えてください。";
             decision.denials.push_back(std::move(denial));
             rows.push_back(std::move(row));
@@ -231,8 +226,7 @@ std::vector<DisplayPermission> build_permission_rows(const ai_pkg::ManifestPermi
             Denial denial;
             denial.code = DenialCode::permission_target_not_allowed;
             denial.subject = std::string(ai_pkg::permission_kind_name(request.kind)) + ":" + request.target;
-            denial.message = "「" + row.kind_label + "」の対象「" + request.target +
-                             "」は許可一覧にありません。";
+            denial.message = "「" + row.kind_label + "」の対象「" + request.target + "」は許可一覧にありません。";
             denial.hint = "対象が本当に必要か確認し、必要な場合のみ許可一覧へ加えてください。";
             decision.denials.push_back(std::move(denial));
             rows.push_back(std::move(row));
@@ -264,8 +258,7 @@ std::vector<DisplayPermission> build_permission_rows(const ai_pkg::ManifestPermi
 //   "エラー": { "std::bad_alloc": "一覧や文字列の確保に失敗した場合のみ送出する" }
 // }
 std::vector<DisplayResource> build_resource_rows(const ai_pkg::ManifestPermissions& manifest,
-                                                 const UserSecurityProfile& profile,
-                                                 SecurityDecision& decision,
+                                                 const UserSecurityProfile& profile, SecurityDecision& decision,
                                                  ResourceRequirements& requirements) {
     std::vector<ai_pkg::ResourceRequest> sorted = manifest.resources;
     std::stable_sort(sorted.begin(), sorted.end(),
@@ -306,9 +299,8 @@ std::vector<DisplayResource> build_resource_rows(const ai_pkg::ManifestPermissio
                 denial.code = DenialCode::resource_over_limit;
                 denial.subject = std::string(ai_pkg::resource_kind_name(request.kind));
                 denial.message = "「" + row.kind_label + "」の要求 " + std::to_string(request.amount) + " " +
-                                 std::string(resource_unit(request.kind)) + " は利用者の上限 " +
-                                 std::to_string(limit) + " " + std::string(resource_unit(request.kind)) +
-                                 " を超えています。";
+                                 std::string(resource_unit(request.kind)) + " は利用者の上限 " + std::to_string(limit) +
+                                 " " + std::string(resource_unit(request.kind)) + " を超えています。";
                 denial.hint = "上限を引き上げるか、配布元に要求量の引き下げを依頼してください。";
                 decision.denials.push_back(std::move(denial));
             }
@@ -435,9 +427,8 @@ std::string_view resource_kind_label(ai_pkg::ResourceKind kind) noexcept {
 //   "エラー": { "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する" },
 //   "補足": ["manifestが不正でも表示用の一覧は作る", "既定の利用者方針では、資源を要求するパッケージは拒否される"]
 // }
-SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest,
-                                const ai_pkg::IntegrityReport& integrity,
-                                const UserSecurityProfile& profile) {
+SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest, const ai_pkg::IntegrityReport& integrity,
+                                 const UserSecurityProfile& profile) {
     SecurityView view;
 
     add_integrity_results(integrity, view.decision, view.warnings);
@@ -478,8 +469,8 @@ std::string format_security_view(const SecurityView& view) {
         append_line(text, "要求する権限:");
         for (const DisplayPermission& row : view.permissions) {
             const std::string target = row.target.empty() ? "既定デバイス" : row.target;
-            append_line(text, "- " + row.kind_label + " 対象: " + target +
-                                  " 理由: " + row.reason + " （" + (row.allowed ? "許可" : "不許可") + "）");
+            append_line(text, "- " + row.kind_label + " 対象: " + target + " 理由: " + row.reason + " （" +
+                                  (row.allowed ? "許可" : "不許可") + "）");
         }
     }
 
@@ -488,12 +479,12 @@ std::string format_security_view(const SecurityView& view) {
         for (const DisplayResource& row : view.resources) {
             const std::string status = row.allowed ? "許可" : "不許可";
             if (row.kind == ai_pkg::ResourceKind::runtime) {
-                append_line(text, "- " + row.kind_label + ": " + row.runtime + " 理由: " + row.reason +
-                                      " （" + status + "）");
+                append_line(text, "- " + row.kind_label + ": " + row.runtime + " 理由: " + row.reason + " （" + status +
+                                      "）");
             } else {
                 append_line(text, "- " + row.kind_label + ": " + std::to_string(row.amount) + " " +
-                                      std::string(resource_unit(row.kind)) + " 理由: " + row.reason +
-                                      " （" + status + "）");
+                                      std::string(resource_unit(row.kind)) + " 理由: " + row.reason + " （" + status +
+                                      "）");
             }
         }
     }

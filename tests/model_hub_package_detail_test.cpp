@@ -110,9 +110,8 @@ MachineSpec make_machine() {
 //   "戻り値": { "finding": "HashMismatch の Error 指摘" }
 // }
 ai_pkg::IntegrityFinding make_error_finding() {
-    return ai_pkg::IntegrityFinding{ai_pkg::IntegrityFindingCode::HashMismatch,
-                                    ai_pkg::IntegritySeverity::Error, "model.bin",
-                                    "配布物のハッシュが宣言と一致しません"};
+    return ai_pkg::IntegrityFinding{ai_pkg::IntegrityFindingCode::HashMismatch, ai_pkg::IntegritySeverity::Error,
+                                    "model.bin", "配布物のハッシュが宣言と一致しません"};
 }
 
 // {
@@ -120,9 +119,8 @@ ai_pkg::IntegrityFinding make_error_finding() {
 //   "戻り値": { "finding": "UndeclaredFile の Warning 指摘" }
 // }
 ai_pkg::IntegrityFinding make_warning_finding() {
-    return ai_pkg::IntegrityFinding{ai_pkg::IntegrityFindingCode::UndeclaredFile,
-                                    ai_pkg::IntegritySeverity::Warning, "notes.txt",
-                                    "マニフェストに宣言されていないファイルです"};
+    return ai_pkg::IntegrityFinding{ai_pkg::IntegrityFindingCode::UndeclaredFile, ai_pkg::IntegritySeverity::Warning,
+                                    "notes.txt", "マニフェストに宣言されていないファイルです"};
 }
 
 // {
@@ -162,9 +160,9 @@ int main() {
     // SHA-256 の形式判定
     {
         EXPECT(is_well_formed_sha256(valid_hash('b')));
-        EXPECT(!is_well_formed_sha256(std::string(64, 'B')));   // 大文字は不可
-        EXPECT(!is_well_formed_sha256(std::string(63, 'a')));   // 短い
-        EXPECT(!is_well_formed_sha256(std::string(64, 'g')));   // 16進以外
+        EXPECT(!is_well_formed_sha256(std::string(64, 'B'))); // 大文字は不可
+        EXPECT(!is_well_formed_sha256(std::string(63, 'a'))); // 短い
+        EXPECT(!is_well_formed_sha256(std::string(64, 'g'))); // 16進以外
     }
 
     // 資源の判定ラベル
@@ -210,8 +208,7 @@ int main() {
         MachineSpec small = make_machine();
         small.limits.ram_mb = 512;
         small.runtimes = {};
-        const PackageDetailView view =
-            build_package_detail(make_record(std::nullopt), make_profile(), small);
+        const PackageDetailView view = build_package_detail(make_record(std::nullopt), make_profile(), small);
         EXPECT(view.resources[1].fit == ResourceFit::exceeds);
         EXPECT(view.resources[3].fit == ResourceFit::exceeds);
         EXPECT(view.resources[0].fit == ResourceFit::fits);
@@ -228,7 +225,7 @@ int main() {
     {
         PackageRecord record = make_record(std::nullopt);
         record.manifest = make_manifest(0, 0, 0);
-        record.manifest.resources.pop_back();  // runtime の要求を外す
+        record.manifest.resources.pop_back(); // runtime の要求を外す
         const PackageDetailView view = build_package_detail(record, make_profile(), make_machine());
         EXPECT(view.resources[0].fit == ResourceFit::not_required);
         EXPECT(view.resources[2].fit == ResourceFit::not_required);
@@ -252,8 +249,9 @@ int main() {
         const PackageDetailView none = build_package_detail(make_record(std::nullopt), make_profile(), std::nullopt);
         EXPECT(none.signature.status == SignatureStatus::missing);
         EXPECT(none.signature.signer_id.empty());
-        const PackageDetailView bad = build_package_detail(
-            make_record(SignatureEvidence{"signer:lab", SignatureVerification::invalid, true}), make_profile(), std::nullopt);
+        const PackageDetailView bad =
+            build_package_detail(make_record(SignatureEvidence{"signer:lab", SignatureVerification::invalid, true}),
+                                 make_profile(), std::nullopt);
         EXPECT(bad.signature.status == SignatureStatus::invalid);
         EXPECT(bad.signature.status_label == "署名が無効");
     }
@@ -319,8 +317,9 @@ int main() {
 
     // 署名の状態は判定を変えない（表示のみ）
     {
-        const PackageDetailView view = build_package_detail(
-            make_record(SignatureEvidence{"signer:other", SignatureVerification::invalid, false}), make_profile(), make_machine());
+        const PackageDetailView view =
+            build_package_detail(make_record(SignatureEvidence{"signer:other", SignatureVerification::invalid, false}),
+                                 make_profile(), make_machine());
         EXPECT(view.signature.status == SignatureStatus::invalid);
         EXPECT(view.security.decision.allowed);
     }

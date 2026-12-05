@@ -207,7 +207,8 @@ struct IntegrityReport {
   "戻り値": {"report": "入力順に並んだ指摘一覧と合否判定"},
   "副作用": {"なし": "入力を変更せず、ファイルや外部状態を読み書きしない"},
   "エラー": {"std::bad_alloc": "指摘の記録にメモリが足りない場合のみ送出する"},
-  "補足": ["実行時サンドボックスではなく、インストール時の静的検査である", "SHA-256の計算は行わず、与えられた16進文字列を比較する"]
+  "補足": ["実行時サンドボックスではなく、インストール時の静的検査である",
+"SHA-256の計算は行わず、与えられた16進文字列を比較する"]
 }
 */
 [[nodiscard]] IntegrityReport check_package_integrity(const IntegrityPackageInput& input);
@@ -232,4 +233,4 @@ struct IntegrityReport {
 */
 [[nodiscard]] std::string_view to_string(IntegritySeverity severity) noexcept;
 
-}  // namespace kadoka::shogi::ai_package
+} // namespace kadoka::shogi::ai_package

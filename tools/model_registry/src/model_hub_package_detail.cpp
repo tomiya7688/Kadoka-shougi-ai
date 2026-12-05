@@ -66,8 +66,10 @@ std::string_view resource_unit(ai_pkg::ResourceKind kind) noexcept {
 //   "戻り値": { "fit": "判定の種類" }
 // }
 ResourceFit compare_amount(std::uint64_t required, const std::optional<std::uint64_t>& machine) noexcept {
-    if (required == 0) return ResourceFit::not_required;
-    if (!machine.has_value()) return ResourceFit::unknown;
+    if (required == 0)
+        return ResourceFit::not_required;
+    if (!machine.has_value())
+        return ResourceFit::unknown;
     return required <= *machine ? ResourceFit::fits : ResourceFit::exceeds;
 }
 
@@ -84,12 +86,13 @@ ResourceFit compare_amount(std::uint64_t required, const std::optional<std::uint
 //   },
 //   "戻り値": { "fit": "判定の種類" }
 // }
-ResourceFit compare_runtime(std::string_view required,
-                            const std::optional<std::vector<std::string>>& machine) {
-    if (required.empty()) return ResourceFit::not_required;
-    if (!machine.has_value()) return ResourceFit::unknown;
-    const bool supported = std::any_of(machine->begin(), machine->end(),
-                                       [required](const std::string& name) { return name == required; });
+ResourceFit compare_runtime(std::string_view required, const std::optional<std::vector<std::string>>& machine) {
+    if (required.empty())
+        return ResourceFit::not_required;
+    if (!machine.has_value())
+        return ResourceFit::unknown;
+    const bool supported =
+        std::any_of(machine->begin(), machine->end(), [required](const std::string& name) { return name == required; });
     return supported ? ResourceFit::fits : ResourceFit::exceeds;
 }
 
@@ -107,8 +110,7 @@ ResourceFit compare_runtime(std::string_view required,
 //   },
 //   "戻り値": { "row": "比較行" }
 // }
-DetailResource make_resource_row(ai_pkg::ResourceKind kind,
-                                 const ResourceRequirements& requirements,
+DetailResource make_resource_row(ai_pkg::ResourceKind kind, const ResourceRequirements& requirements,
                                  const std::optional<MachineSpec>& machine) {
     DetailResource row;
     row.kind = kind;
@@ -116,23 +118,27 @@ DetailResource make_resource_row(ai_pkg::ResourceKind kind,
     switch (kind) {
     case ai_pkg::ResourceKind::cpu_cores:
         row.required_amount = requirements.cpu_cores;
-        if (machine) row.machine_amount = machine->limits.cpu_cores;
+        if (machine)
+            row.machine_amount = machine->limits.cpu_cores;
         row.fit = compare_amount(row.required_amount, row.machine_amount);
         break;
     case ai_pkg::ResourceKind::ram_mb:
         row.required_amount = requirements.ram_mb;
-        if (machine) row.machine_amount = machine->limits.ram_mb;
+        if (machine)
+            row.machine_amount = machine->limits.ram_mb;
         row.fit = compare_amount(row.required_amount, row.machine_amount);
         break;
     case ai_pkg::ResourceKind::vram_mb:
         row.required_amount = requirements.vram_mb;
-        if (machine) row.machine_amount = machine->limits.vram_mb;
+        if (machine)
+            row.machine_amount = machine->limits.vram_mb;
         row.fit = compare_amount(row.required_amount, row.machine_amount);
         break;
     case ai_pkg::ResourceKind::runtime: {
         row.required_runtime = requirements.runtime;
         std::optional<std::vector<std::string>> runtimes;
-        if (machine) runtimes = machine->runtimes;
+        if (machine)
+            runtimes = machine->runtimes;
         row.fit = compare_runtime(row.required_runtime, runtimes);
         break;
     }
@@ -245,7 +251,8 @@ std::string_view resource_fit_label(ResourceFit fit) noexcept {
 //   "戻り値": { "well_formed": "形式が正しければtrue" }
 // }
 bool is_well_formed_sha256(std::string_view hash) noexcept {
-    if (hash.size() != 64) return false;
+    if (hash.size() != 64)
+        return false;
     return std::all_of(hash.begin(), hash.end(), is_hex_lower);
 }
 
@@ -260,7 +267,8 @@ bool is_well_formed_sha256(std::string_view hash) noexcept {
 //   "戻り値": { "status": "表示する署名の状態" }
 // }
 SignatureStatus classify_signature(const std::optional<SignatureEvidence>& signature) noexcept {
-    if (!signature.has_value()) return SignatureStatus::missing;
+    if (!signature.has_value())
+        return SignatureStatus::missing;
     if (signature->signer_id.empty() || signature->verification != SignatureVerification::valid) {
         return SignatureStatus::invalid;
     }
@@ -268,8 +276,8 @@ SignatureStatus classify_signature(const std::optional<SignatureEvidence>& signa
 }
 
 // {
-//   "責務": { "build_package_detail": "パッケージの記録、利用者の許可方針、申告した機器情報から詳細画面の view model を作る" },
-//   "処理": [
+//   "責務": { "build_package_detail": "パッケージの記録、利用者の許可方針、申告した機器情報から詳細画面の view model
+//   を作る" }, "処理": [
 //     "1: 識別情報と SHA-256 の形式を確認する",
 //     "2: build_security_view で #64 の判定・権限一覧・資源の合計を作る",
 //     "3: 署名の記録から署名の状態と補足を決める",
@@ -285,8 +293,7 @@ SignatureStatus classify_signature(const std::optional<SignatureEvidence>& signa
 //   "エラー": { "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する" },
 //   "補足": ["申告値が無い資源は unknown とし、判定を推測しない"]
 // }
-PackageDetailView build_package_detail(const PackageRecord& record,
-                                       const UserSecurityProfile& profile,
+PackageDetailView build_package_detail(const PackageRecord& record, const UserSecurityProfile& profile,
                                        const std::optional<MachineSpec>& machine) {
     PackageDetailView view;
 
@@ -299,7 +306,8 @@ PackageDetailView build_package_detail(const PackageRecord& record,
 
     view.signature.status = classify_signature(record.signature);
     view.signature.status_label = std::string(signature_status_label(view.signature.status));
-    if (record.signature.has_value()) view.signature.signer_id = record.signature->signer_id;
+    if (record.signature.has_value())
+        view.signature.signer_id = record.signature->signer_id;
     view.signature.note = signature_note(view.signature.status);
 
     const ResourceRequirements& requirements = view.security.requirements;
@@ -332,8 +340,8 @@ std::string format_package_detail(const PackageDetailView& view) {
 
     // 1: 識別情報。空のIDは未設定と表示する。
     append_line(text, "■ 識別情報");
-    append_line(text, "- パッケージID: " + (view.identity.package_id.empty() ? std::string("（未設定）")
-                                                                              : view.identity.package_id));
+    append_line(text, "- パッケージID: " +
+                          (view.identity.package_id.empty() ? std::string("（未設定）") : view.identity.package_id));
     append_line(text, "- 版: " + (view.identity.package_version.empty() ? std::string("（未設定）")
                                                                         : view.identity.package_version));
     append_line(text, "- ハッシュ（SHA-256）: " + view.identity.content_sha256);
@@ -349,9 +357,10 @@ std::string format_package_detail(const PackageDetailView& view) {
     } else {
         append_line(text, "- 結果: 拒否（インストール・起動できません）");
         for (const Denial& denial : view.security.decision.denials) {
-            append_line(text, "- 拒否理由 [" + std::string(denial_code_name(denial.code)) + "] " +
-                                  denial.subject + ": " + denial.message);
-            if (!denial.hint.empty()) append_line(text, "  対応: " + denial.hint);
+            append_line(text, "- 拒否理由 [" + std::string(denial_code_name(denial.code)) + "] " + denial.subject +
+                                  ": " + denial.message);
+            if (!denial.hint.empty())
+                append_line(text, "  対応: " + denial.hint);
         }
     }
 
@@ -363,8 +372,7 @@ std::string format_package_detail(const PackageDetailView& view) {
     }
     for (const DisplayPermission& permission : view.security.permissions) {
         append_line(text, "- " + permission.kind_label + " 対象: " + permission.target +
-                              " / 理由: " + permission.reason +
-                              " / " + (permission.allowed ? "許可" : "不許可"));
+                              " / 理由: " + permission.reason + " / " + (permission.allowed ? "許可" : "不許可"));
     }
 
     // 4: 署名。状態のラベルと署名者、補足を示す。
@@ -392,7 +400,8 @@ std::string format_package_detail(const PackageDetailView& view) {
         append_line(text, "■ 警告");
         for (const ai_pkg::IntegrityFinding& finding : view.security.warnings) {
             std::string line = "- [" + std::string(ai_pkg::to_string(finding.code)) + "] ";
-            if (!finding.path.empty()) line += finding.path + ": ";
+            if (!finding.path.empty())
+                line += finding.path + ": ";
             line += finding.message;
             append_line(text, line);
         }

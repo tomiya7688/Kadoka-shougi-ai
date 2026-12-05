@@ -54,8 +54,7 @@ void check(const bool condition, const char* message) {
 //   "副作用": { "状態変更": "検査件数を増やす" },
 //   "エラー": { "runtime_error": "投げない、または別の問題種類で投げた場合に投げる" }
 // }
-template <typename Action>
-void expect_code(const SecurityProfileErrorCode code, Action&& action, const char* message) {
+template <typename Action> void expect_code(const SecurityProfileErrorCode code, Action&& action, const char* message) {
     ++g_assertions;
     try {
         action();
@@ -162,10 +161,12 @@ int run_all_tests() {
     check(store.list_profiles().size() == 4, "利用者プロファイルを加えると一覧は4件になるべきです");
     store.set_default_profile("lab");
     check(store.default_profile_name() == "lab", "既定を lab に変更できるべきです");
-    expect_code(SecurityProfileErrorCode::unknown_profile, [&store]() { store.set_default_profile("missing"); },
-                "未登録の名前を既定にすると unknown_profile であるべきです");
-    expect_code(SecurityProfileErrorCode::unknown_profile, [&store]() { (void)store.get_profile("missing"); },
-                "未登録の名前の取得は unknown_profile であるべきです");
+    expect_code(
+        SecurityProfileErrorCode::unknown_profile, [&store]() { store.set_default_profile("missing"); },
+        "未登録の名前を既定にすると unknown_profile であるべきです");
+    expect_code(
+        SecurityProfileErrorCode::unknown_profile, [&store]() { (void)store.get_profile("missing"); },
+        "未登録の名前の取得は unknown_profile であるべきです");
 
     // reset
     store.set_profile([&store]() {
@@ -181,9 +182,11 @@ int run_all_tests() {
     check(store.default_profile_name() == "lab", "組み込みの reset は既定を変えないべきです");
     store.reset_profile("lab");
     check(store.list_profiles().size() == 3, "利用者プロファイルの reset は削除であるべきです");
-    check(store.default_profile_name() == "standard", "既定の利用者プロファイルを削除すると既定は standard に戻るべきです");
-    expect_code(SecurityProfileErrorCode::unknown_profile, [&store]() { store.reset_profile("nope"); },
-                "未登録の名前の reset は unknown_profile であるべきです");
+    check(store.default_profile_name() == "standard",
+          "既定の利用者プロファイルを削除すると既定は standard に戻るべきです");
+    expect_code(
+        SecurityProfileErrorCode::unknown_profile, [&store]() { store.reset_profile("nope"); },
+        "未登録の名前の reset は unknown_profile であるべきです");
     store.set_profile(make_uniform("tmp", SecurityDecision::deny));
     store.set_default_profile("tmp");
     store.reset_all();
@@ -191,37 +194,43 @@ int run_all_tests() {
           "reset_all は工場出荷時の状態に戻すべきです");
 
     // 不正な入力（型付きAPI）
-    expect_code(SecurityProfileErrorCode::unknown_permission,
-                [&store]() {
-                    auto profile = make_uniform("bad", SecurityDecision::allow);
-                    profile.decisions[static_cast<PermissionKind>(42)] = SecurityDecision::allow;
-                    store.set_profile(profile);
-                },
-                "未知の権限種別は unknown_permission であるべきです");
-    expect_code(SecurityProfileErrorCode::invalid_decision,
-                [&store]() {
-                    auto profile = make_uniform("bad", SecurityDecision::allow);
-                    profile.decisions[PermissionKind::network] = static_cast<SecurityDecision>(9);
-                    store.set_profile(profile);
-                },
-                "無効な判断値は invalid_decision であるべきです");
-    expect_code(SecurityProfileErrorCode::incomplete_profile,
-                [&store]() {
-                    SecurityProfile profile;
-                    profile.name = "partial";
-                    profile.decisions[PermissionKind::network] = SecurityDecision::allow;
-                    store.set_profile(profile);
-                },
-                "権限種別が欠けたプロファイルは incomplete_profile であるべきです");
-    expect_code(SecurityProfileErrorCode::invalid_value,
-                [&store]() { store.set_profile(make_uniform("bad name", SecurityDecision::allow)); },
-                "空白を含む名前は invalid_value であるべきです");
-    expect_code(SecurityProfileErrorCode::invalid_value,
-                [&store]() { store.set_profile(make_uniform("-leading", SecurityDecision::allow)); },
-                "記号で始まる名前は invalid_value であるべきです");
-    expect_code(SecurityProfileErrorCode::invalid_value,
-                [&store]() { store.set_profile(make_uniform(std::string(65, 'a'), SecurityDecision::allow)); },
-                "65文字の名前は invalid_value であるべきです");
+    expect_code(
+        SecurityProfileErrorCode::unknown_permission,
+        [&store]() {
+            auto profile = make_uniform("bad", SecurityDecision::allow);
+            profile.decisions[static_cast<PermissionKind>(42)] = SecurityDecision::allow;
+            store.set_profile(profile);
+        },
+        "未知の権限種別は unknown_permission であるべきです");
+    expect_code(
+        SecurityProfileErrorCode::invalid_decision,
+        [&store]() {
+            auto profile = make_uniform("bad", SecurityDecision::allow);
+            profile.decisions[PermissionKind::network] = static_cast<SecurityDecision>(9);
+            store.set_profile(profile);
+        },
+        "無効な判断値は invalid_decision であるべきです");
+    expect_code(
+        SecurityProfileErrorCode::incomplete_profile,
+        [&store]() {
+            SecurityProfile profile;
+            profile.name = "partial";
+            profile.decisions[PermissionKind::network] = SecurityDecision::allow;
+            store.set_profile(profile);
+        },
+        "権限種別が欠けたプロファイルは incomplete_profile であるべきです");
+    expect_code(
+        SecurityProfileErrorCode::invalid_value,
+        [&store]() { store.set_profile(make_uniform("bad name", SecurityDecision::allow)); },
+        "空白を含む名前は invalid_value であるべきです");
+    expect_code(
+        SecurityProfileErrorCode::invalid_value,
+        [&store]() { store.set_profile(make_uniform("-leading", SecurityDecision::allow)); },
+        "記号で始まる名前は invalid_value であるべきです");
+    expect_code(
+        SecurityProfileErrorCode::invalid_value,
+        [&store]() { store.set_profile(make_uniform(std::string(65, 'a'), SecurityDecision::allow)); },
+        "65文字の名前は invalid_value であるべきです");
     check(store.list_profiles().size() == 3, "失敗した set は状態を変えないべきです");
 
     // 件数上限
@@ -229,9 +238,10 @@ int run_all_tests() {
     for (std::size_t index = 0; index < 61; ++index)
         full.set_profile(make_uniform("p" + std::to_string(index), SecurityDecision::ask));
     check(full.list_profiles().size() == 64, "件数上限の直前までは登録できるべきです");
-    expect_code(SecurityProfileErrorCode::too_many_profiles,
-                [&full]() { full.set_profile(make_uniform("overflow", SecurityDecision::ask)); },
-                "件数上限を超えると too_many_profiles であるべきです");
+    expect_code(
+        SecurityProfileErrorCode::too_many_profiles,
+        [&full]() { full.set_profile(make_uniform("overflow", SecurityDecision::ask)); },
+        "件数上限を超えると too_many_profiles であるべきです");
 
     // 直列化と復元（JSONの検査）
     const std::string json = store.serialize();
@@ -252,9 +262,9 @@ int run_all_tests() {
                            SecurityProfileErrorCode::invalid_decision, "未知の判断値は拒否されるべきです");
     expect_error_from_json(replace_once(json, "\"network\": \"allow\"", "\"network\": 1"),
                            SecurityProfileErrorCode::invalid_type, "判断の非文字列は拒否されるべきです");
-    expect_error_from_json(replace_once(json, "\"environment\": \"allow\",\n        \"gpu\": \"allow\"\n",
-                                        "\"environment\": \"allow\"\n"),
-                           SecurityProfileErrorCode::missing_field, "権限種別の欠落は拒否されるべきです");
+    expect_error_from_json(
+        replace_once(json, "\"environment\": \"allow\",\n        \"gpu\": \"allow\"\n", "\"environment\": \"allow\"\n"),
+        SecurityProfileErrorCode::missing_field, "権限種別の欠落は拒否されるべきです");
     expect_error_from_json(replace_once(json, "\"name\": \"permissive\"", "\"name\": \"standard\""),
                            SecurityProfileErrorCode::duplicate_entry, "同名のプロファイルは拒否されるべきです");
     expect_error_from_json(replace_once(json, "\"gpu\": \"allow\"", "\"gpu\": \"allow\", \"network\": \"allow\""),
@@ -269,7 +279,8 @@ int run_all_tests() {
 
     // 誤りの場所が分かること
     try {
-        (void)SecurityProfileStore::deserialize(replace_once(json, "\"network\": \"allow\"", "\"clipboard\": \"allow\""));
+        (void)SecurityProfileStore::deserialize(
+            replace_once(json, "\"network\": \"allow\"", "\"clipboard\": \"allow\""));
         check(false, "未知の権限種別は例外になるべきです");
     } catch (const SecurityProfileError& error) {
         check(error.path().find("clipboard") != std::string::npos, "エラーの場所に問題の項目名が含まれるべきです");

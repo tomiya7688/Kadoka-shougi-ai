@@ -121,8 +121,8 @@ struct CapturedStream {
 };
 
 // {
-//   "責務": { "ProcessSession": "起動済みの子プロセス1件を操作する抽象インターフェース（起動後の読み取り・待機・強制終了）" },
-//   "処理": [
+//   "責務": { "ProcessSession":
+//   "起動済みの子プロセス1件を操作する抽象インターフェース（起動後の読み取り・待機・強制終了）" }, "処理": [
 //     "drain_output で、前回から溜まった出力を取り出す（待たない）",
 //     "wait_for_exit で、最長 slice の間だけ終了を待つ",
 //     "request_kill で強制終了を要求する（終了は wait_for_exit で確認する）"
@@ -130,7 +130,7 @@ struct CapturedStream {
 //   "補足": ["テストでは偽実装を使い、実プロセスを生成しない。時間の進みは wait_for_exit の slice で表す"]
 // }
 class ProcessSession {
-public:
+  public:
     // {
     //   "責務": { "~ProcessSession": "派生クラスを基底ポインタ経由で安全に破棄する" },
     //   "副作用": { "内部状態": "派生クラスの後始末（パイプの解放など）を行う" }
@@ -168,7 +168,7 @@ public:
 //   "補足": ["本番では OS の子プロセス生成を行う派生クラス、テストでは偽の派生クラスを使う"]
 // }
 class ProcessLauncher {
-public:
+  public:
     // {
     //   "責務": { "~ProcessLauncher": "派生クラスを基底ポインタ経由で安全に破棄する" },
     //   "副作用": { "内部状態": "派生クラスの後始末を行う" }
@@ -184,10 +184,8 @@ public:
     //   "戻り値": { "session": "起動できた子プロセスの操作口。失敗時は空" },
     //   "副作用": { "プロセス": "子プロセスを生成する", "内部状態": "失敗時は error に理由を書く" }
     // }
-    [[nodiscard]] virtual std::unique_ptr<ProcessSession> launch(
-        const SandboxLaunchConfig& launch,
-        std::string& error
-    ) = 0;
+    [[nodiscard]] virtual std::unique_ptr<ProcessSession> launch(const SandboxLaunchConfig& launch,
+                                                                 std::string& error) = 0;
 };
 
 // {
@@ -198,8 +196,9 @@ public:
 //     "stdout_limit_bytes": "標準出力の捕捉上限（バイト）",
 //     "stderr_limit_bytes": "標準エラーの捕捉上限（バイト）",
 //     "kill_grace_polls": "強制終了後に終了を確認する回数",
-//     "allow_unisolated": "隔離が必要な方針でも、隔離を提供しない backend で未隔離のまま起動することを許すか。既定は拒否",
-//     "cancel_requested": "呼ばれるたびに中止要求の有無を返す関数。空なら中止しない"
+//     "allow_unisolated": "隔離が必要な方針でも、隔離を提供しない backend
+//     で未隔離のまま起動することを許すか。既定は拒否", "cancel_requested":
+//     "呼ばれるたびに中止要求の有無を返す関数。空なら中止しない"
 //   },
 //   "補足": ["既定値は保守的な値で、呼び出し側が必要に応じて変える"]
 // }
@@ -272,14 +271,11 @@ struct SandboxedRunnerExitReport {
 //     "exited・killed・failed からは遷移しない"
 //   ]
 // }
-[[nodiscard]] bool sandboxed_runner_transition_allowed(
-    SandboxedRunnerState from,
-    SandboxedRunnerState to
-) noexcept;
+[[nodiscard]] bool sandboxed_runner_transition_allowed(SandboxedRunnerState from, SandboxedRunnerState to) noexcept;
 
 // {
-//   "責務": { "SandboxedRunner": "manifest から方針を作り、backend の判定を経てから AI プロセスを起動・監視・報告する" },
-//   "処理": [
+//   "責務": { "SandboxedRunner": "manifest から方針を作り、backend の判定を経てから AI プロセスを起動・監視・報告する"
+//   }, "処理": [
 //     "オプションと起動設定を検査し、不正なら起動せず failed にする",
 //     "PolicyBuilder で方針を作り、SandboxBackend::prepare で判定する",
 //     "隔離が必要な方針で隔離を提供しない backend なら、明示の許可が無い限り起動しない",
@@ -289,7 +285,7 @@ struct SandboxedRunnerExitReport {
 //   "補足": ["1つの runner につき run は1回だけ呼べる。2回目は std::logic_error"]
 // }
 class SandboxedRunner {
-public:
+  public:
     // {
     //   "責務": { "SandboxedRunner": "実行に必要な依存と設定を受け取り、未実行の runner を作る" },
     //   "引数": {
@@ -301,13 +297,8 @@ public:
     //   },
     //   "副作用": { "内部状態": "依存と設定を保持し、状態を created にする" }
     // }
-    SandboxedRunner(
-        const SandboxBackend& backend,
-        ProcessLauncher& launcher,
-        ManifestPermissions manifest,
-        SandboxLaunchConfig launch,
-        SandboxedRunnerOptions options = {}
-    );
+    SandboxedRunner(const SandboxBackend& backend, ProcessLauncher& launcher, ManifestPermissions manifest,
+                    SandboxLaunchConfig launch, SandboxedRunnerOptions options = {});
 
     // {
     //   "責務": { "run": "方針の作成・判定・起動・監視・報告を一度だけ行い、最終結果を返す" },
@@ -328,7 +319,7 @@ public:
     // }
     [[nodiscard]] SandboxedRunnerState state() const noexcept;
 
-private:
+  private:
     // {
     //   "責務": { "transition_to": "進行段階を遷移させ、許されない遷移なら例外にする" },
     //   "引数": { "next": "移る先の段階" },
@@ -343,11 +334,8 @@ private:
     //   "戻り値": { "report": "失敗として確定した報告" },
     //   "副作用": { "内部状態": "state_ を failed にする" }
     // }
-    [[nodiscard]] SandboxedRunnerExitReport finish_failed(
-        SandboxedRunnerExitReport report,
-        RunnerOutcome outcome,
-        std::string message
-    );
+    [[nodiscard]] SandboxedRunnerExitReport finish_failed(SandboxedRunnerExitReport report, RunnerOutcome outcome,
+                                                          std::string message);
 
     // {
     //   "責務": { "drive": "起動済みの子プロセスを、終了・timeout・キャンセルまで監視する" },
@@ -359,10 +347,7 @@ private:
     //   ],
     //   "副作用": { "プロセス": "必要なら子プロセスを強制終了する", "内部状態": "状態を進める" }
     // }
-    [[nodiscard]] SandboxedRunnerExitReport drive(
-        ProcessSession& session,
-        SandboxedRunnerExitReport report
-    );
+    [[nodiscard]] SandboxedRunnerExitReport drive(ProcessSession& session, SandboxedRunnerExitReport report);
 
     // {
     //   "責務": { "stop": "子プロセスを強制終了し、grace の間だけ終了を確認して報告を確定する" },
@@ -375,12 +360,8 @@ private:
     //   "戻り値": { "report": "強制終了後の報告" },
     //   "副作用": { "プロセス": "終了シグナルを送る", "内部状態": "状態を killed にする" }
     // }
-    [[nodiscard]] SandboxedRunnerExitReport stop(
-        ProcessSession& session,
-        SandboxedRunnerExitReport report,
-        RunnerOutcome outcome,
-        std::string message
-    );
+    [[nodiscard]] SandboxedRunnerExitReport stop(ProcessSession& session, SandboxedRunnerExitReport report,
+                                                 RunnerOutcome outcome, std::string message);
 
     const SandboxBackend& backend_;
     ProcessLauncher& launcher_;
@@ -392,8 +373,8 @@ private:
 };
 
 // {
-//   "責務": { "summarize_sandboxed_runner_report": "報告の要約を、固定の順序のJSON文字列へ変換する（捕捉した本文は含めない）" },
-//   "引数": { "report": "要約する報告" },
+//   "責務": { "summarize_sandboxed_runner_report":
+//   "報告の要約を、固定の順序のJSON文字列へ変換する（捕捉した本文は含めない）" }, "引数": { "report": "要約する報告" },
 //   "戻り値": { "json": "state・outcome・終了情報・出力の大きさ・理由を持つJSON文字列" },
 //   "処理": [
 //     "文字列は JSON の規則に従ってエスケープする",

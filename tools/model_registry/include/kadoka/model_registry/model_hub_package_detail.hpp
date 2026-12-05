@@ -4,15 +4,15 @@
 // 識別情報・権限（#64 の表示 API）・署名状態・計算資源の比較を、機械可読な構造体と日本語テキストの両方で返す。
 // ファイル入出力・時刻・乱数には依存せず、同じ入力には常に同じ結果を返す。
 
+#include "kadoka/ai_package/integrity_checker.hpp"
+#include "kadoka/ai_package/manifest_permissions.hpp"
+#include "kadoka/model_registry/security_view.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "kadoka/ai_package/integrity_checker.hpp"
-#include "kadoka/ai_package/manifest_permissions.hpp"
-#include "kadoka/model_registry/security_view.hpp"
 
 namespace kadoka::model_registry {
 
@@ -226,8 +226,8 @@ struct PackageDetailView {
 [[nodiscard]] SignatureStatus classify_signature(const std::optional<SignatureEvidence>& signature) noexcept;
 
 // {
-//   "責務": { "build_package_detail": "パッケージの記録、利用者の許可方針、申告した機器情報から詳細画面の view model を作る" },
-//   "処理": [
+//   "責務": { "build_package_detail": "パッケージの記録、利用者の許可方針、申告した機器情報から詳細画面の view model
+//   を作る" }, "処理": [
 //     "1: 識別情報と SHA-256 の形式を確認する",
 //     "2: build_security_view で #64 の判定・権限一覧・資源の合計を作る",
 //     "3: 署名の記録から署名の状態と補足を決める",
@@ -243,8 +243,7 @@ struct PackageDetailView {
 //   "エラー": { "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する" },
 //   "補足": ["申告値が無い資源は unknown とし、判定を推測しない"]
 // }
-[[nodiscard]] PackageDetailView build_package_detail(const PackageRecord& record,
-                                                     const UserSecurityProfile& profile,
+[[nodiscard]] PackageDetailView build_package_detail(const PackageRecord& record, const UserSecurityProfile& profile,
                                                      const std::optional<MachineSpec>& machine);
 
 // {

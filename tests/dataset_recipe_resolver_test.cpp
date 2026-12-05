@@ -78,8 +78,7 @@ std::size_t count_errors(const DatasetResolveResult& result, DatasetResolveError
 }
 
 // 関数が std::invalid_argument を送出した場合に true を返す
-template <typename Fn>
-bool throws_invalid(Fn fn) {
+template <typename Fn> bool throws_invalid(Fn fn) {
     try {
         fn();
     } catch (const std::invalid_argument&) {
@@ -141,9 +140,11 @@ int main() {
 
     // 固定digestの一致と不一致
     {
-        const auto matched = resolve_dataset_recipe(recipe_of({source("a", 1.0, DatasetRole::training, "digest-a")}), catalog);
+        const auto matched =
+            resolve_dataset_recipe(recipe_of({source("a", 1.0, DatasetRole::training, "digest-a")}), catalog);
         CHECK(matched.ok());
-        const auto mismatch = resolve_dataset_recipe(recipe_of({source("a", 1.0, DatasetRole::training, "other")}), catalog);
+        const auto mismatch =
+            resolve_dataset_recipe(recipe_of({source("a", 1.0, DatasetRole::training, "other")}), catalog);
         CHECK(!mismatch.ok() && has_error(mismatch, DatasetResolveErrorCode::digest_mismatch, "a"));
         SplitPolicy pinned{DatasetRole::training, true};
         const auto unpinned = resolve_dataset_recipe(recipe_of({source("a", 1.0)}, pinned), catalog);
@@ -154,7 +155,8 @@ int main() {
     {
         const auto missing = resolve_dataset_recipe(recipe_of({source("zz", 1.0)}), catalog);
         CHECK(!missing.plan.has_value() && has_error(missing, DatasetResolveErrorCode::missing_source, "zz"));
-        const auto split_mismatch = resolve_dataset_recipe(recipe_of({source("a", 1.0)}, {DatasetRole::validation, false}), catalog);
+        const auto split_mismatch =
+            resolve_dataset_recipe(recipe_of({source("a", 1.0)}, {DatasetRole::validation, false}), catalog);
         CHECK(has_error(split_mismatch, DatasetResolveErrorCode::role_mismatch, "a"));
         const auto catalog_mismatch = resolve_dataset_recipe(
             recipe_of({source("a", 1.0, DatasetRole::validation)}, {DatasetRole::validation, false}), catalog);
@@ -172,8 +174,7 @@ int main() {
             CHECK(!result.plan.has_value());
         }
         // 個々は有限でも合計が溢れる場合は重み合計の誤り
-        const auto overflow = resolve_dataset_recipe(
-            recipe_of({source("a", 1e308), source("b", 1e308)}), catalog);
+        const auto overflow = resolve_dataset_recipe(recipe_of({source("a", 1e308), source("b", 1e308)}), catalog);
         CHECK(has_error(overflow, DatasetResolveErrorCode::invalid_weight_sum));
         CHECK(!overflow.ok());
     }
@@ -189,13 +190,16 @@ int main() {
     {
         DatasetRecipeSource low = source("a", 1.0);
         low.filter.min_record_count = 200;
-        CHECK(has_error(resolve_dataset_recipe(recipe_of({low}), catalog), DatasetResolveErrorCode::filter_rejected, "a"));
+        CHECK(has_error(resolve_dataset_recipe(recipe_of({low}), catalog), DatasetResolveErrorCode::filter_rejected,
+                        "a"));
         DatasetRecipeSource high = source("b", 1.0);
         high.filter.max_record_count = 250;
-        CHECK(has_error(resolve_dataset_recipe(recipe_of({high}), catalog), DatasetResolveErrorCode::filter_rejected, "b"));
+        CHECK(has_error(resolve_dataset_recipe(recipe_of({high}), catalog), DatasetResolveErrorCode::filter_rejected,
+                        "b"));
         DatasetRecipeSource inverted = source("a", 1.0);
         inverted.filter = {50, 10};
-        CHECK(has_error(resolve_dataset_recipe(recipe_of({inverted}), catalog), DatasetResolveErrorCode::filter_rejected, "a"));
+        CHECK(has_error(resolve_dataset_recipe(recipe_of({inverted}), catalog),
+                        DatasetResolveErrorCode::filter_rejected, "a"));
         DatasetRecipeSource unlimited = source("b", 1.0);
         unlimited.filter = {300, 0};
         CHECK(resolve_dataset_recipe(recipe_of({unlimited}), catalog).ok());
@@ -204,7 +208,8 @@ int main() {
     // recipe全体・pool側の異常
     {
         CHECK(has_error(resolve_dataset_recipe(recipe_of({}), catalog), DatasetResolveErrorCode::empty_recipe));
-        CHECK(has_error(resolve_dataset_recipe(recipe_of({source("", 1.0)}), catalog), DatasetResolveErrorCode::invalid_identifier));
+        CHECK(has_error(resolve_dataset_recipe(recipe_of({source("", 1.0)}), catalog),
+                        DatasetResolveErrorCode::invalid_identifier));
 
         std::vector<DatasetCatalogEntry> duplicated = catalog;
         duplicated.push_back(entry("a", "digest-a2", DatasetRole::training, 5));
@@ -213,10 +218,12 @@ int main() {
         CHECK(!has_error(dup, DatasetResolveErrorCode::missing_source, "a"));
 
         std::vector<DatasetCatalogEntry> blank_digest = {entry("c", "", DatasetRole::training, 1)};
-        CHECK(has_error(resolve_dataset_recipe(recipe_of({source("c", 1.0)}), blank_digest), DatasetResolveErrorCode::invalid_identifier));
+        CHECK(has_error(resolve_dataset_recipe(recipe_of({source("c", 1.0)}), blank_digest),
+                        DatasetResolveErrorCode::invalid_identifier));
 
-        std::vector<DatasetCatalogEntry> huge = {entry("a", "d", DatasetRole::training, std::numeric_limits<std::uint64_t>::max()),
-                                                 entry("b", "e", DatasetRole::training, 1)};
+        std::vector<DatasetCatalogEntry> huge = {
+            entry("a", "d", DatasetRole::training, std::numeric_limits<std::uint64_t>::max()),
+            entry("b", "e", DatasetRole::training, 1)};
         CHECK(has_error(resolve_dataset_recipe(recipe_of({source("a", 1.0), source("b", 1.0)}), huge),
                         DatasetResolveErrorCode::record_count_overflow));
     }
@@ -253,8 +260,11 @@ int main() {
     }
 
     // 未対応の版・schemaは拒否する
-    CHECK(throws_invalid([] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"version\":1", "\"version\":2")); }));
-    CHECK(throws_invalid([] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "kadoka.dataset_resolved_plan", "other")); }));
+    CHECK(throws_invalid(
+        [] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"version\":1", "\"version\":2")); }));
+    CHECK(throws_invalid([] {
+        (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "kadoka.dataset_resolved_plan", "other"));
+    }));
     {
         ResolvedDatasetPlan future = plan;
         future.schema_version = 2;
@@ -263,12 +273,26 @@ int main() {
 
     // 形式・整合性違反は拒否する
     CHECK(throws_invalid([] { (void)deserialize_dataset_resolved_plan(kGoldenJson.substr(0, 40)); }));
-    CHECK(throws_invalid([] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"total_weight\":4", "\"total_weight\":4,\"total_weight\":4")); }));
-    CHECK(throws_invalid([] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"total_weight\":4,", "\"total_weight\":4,\"extra\":1,")); }));
-    CHECK(throws_invalid([] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"total_record_count\":400", "\"total_record_count\":401")); }));
-    CHECK(throws_invalid([] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"dataset_id\":\"a\"", "\"dataset_id\":\"c\"")); }));
-    CHECK(throws_invalid([] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"weight\":3", "\"weight\":0")); }));
-    CHECK(throws_invalid([] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"training\"", "\"unknown\"")); }));
+    CHECK(throws_invalid([] {
+        (void)deserialize_dataset_resolved_plan(
+            replace_all(kGoldenJson, "\"total_weight\":4", "\"total_weight\":4,\"total_weight\":4"));
+    }));
+    CHECK(throws_invalid([] {
+        (void)deserialize_dataset_resolved_plan(
+            replace_all(kGoldenJson, "\"total_weight\":4,", "\"total_weight\":4,\"extra\":1,"));
+    }));
+    CHECK(throws_invalid([] {
+        (void)deserialize_dataset_resolved_plan(
+            replace_all(kGoldenJson, "\"total_record_count\":400", "\"total_record_count\":401"));
+    }));
+    CHECK(throws_invalid([] {
+        (void)deserialize_dataset_resolved_plan(
+            replace_all(kGoldenJson, "\"dataset_id\":\"a\"", "\"dataset_id\":\"c\""));
+    }));
+    CHECK(throws_invalid(
+        [] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"weight\":3", "\"weight\":0")); }));
+    CHECK(throws_invalid(
+        [] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"training\"", "\"unknown\"")); }));
     CHECK(throws_invalid([] { (void)serialize_dataset_resolved_plan(ResolvedDatasetPlan{}); }));
 
     std::cout << "dataset_recipe_resolver_test: " << g_checks << " checks, " << g_failures << " failures\n";

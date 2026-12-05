@@ -111,7 +111,8 @@ void check_finite(std::vector<GateIssue>& issues, const std::string& field, doub
 // {
 //   責務: [check_summary: 1モデルの評価結果の識別子・数値・対局数の整合を検査する]
 //   引数: [issues: 問題の追加先] [prefix: 項目の接頭辞] [summary: 検査する評価結果]
-//   処理: [1: モデルIDとversionを検査する] [2: ratingと安全指標の有限性を検査する] [3: 勝敗内訳が対局数と一致するか検査する]
+//   処理: [1: モデルIDとversionを検査する] [2: ratingと安全指標の有限性を検査する] [3:
+//   勝敗内訳が対局数と一致するか検査する]
 // }
 void check_summary(std::vector<GateIssue>& issues, const std::string& prefix, const EvaluationSummary& summary) {
     check_identifier(issues, prefix + ".model.id", summary.model.id);
@@ -313,11 +314,10 @@ std::string decision_to_json(const GateDecision& decision) {
         {"champion", summary_to_json(decision.champion)},
         {"candidate", summary_to_json(decision.candidate)},
         {"thresholds", thresholds_to_json(decision.thresholds)},
-        {"policy",
-         json_object({
-             {"rule", json_string(promotion_rule_name(decision.policy.rule))},
-             {"require_safety_metrics", decision.policy.require_safety_metrics ? "true" : "false"},
-         })},
+        {"policy", json_object({
+                       {"rule", json_string(promotion_rule_name(decision.policy.rule))},
+                       {"require_safety_metrics", decision.policy.require_safety_metrics ? "true" : "false"},
+                   })},
         {"criteria", json_array(criteria)},
     });
 }
@@ -379,7 +379,8 @@ class JsonParser {
     //   副作用: [pos_を進める]
     // }
     void skip_whitespace() {
-        while (pos_ < text_.size() && (text_[pos_] == ' ' || text_[pos_] == '\t' || text_[pos_] == '\n' || text_[pos_] == '\r'))
+        while (pos_ < text_.size() &&
+               (text_[pos_] == ' ' || text_[pos_] == '\t' || text_[pos_] == '\n' || text_[pos_] == '\r'))
             ++pos_;
     }
 
@@ -485,7 +486,7 @@ class JsonParser {
     //   処理: [1: 通常文字と制御文字を判定する] [2: エスケープを1文字ずつ解決する] [3: 結果のUTF-8を検査する]
     // }
     std::string parse_string() {
-        ++pos_;  // 開きの引用符を読み飛ばす
+        ++pos_; // 開きの引用符を読み飛ばす
         std::string out;
         while (true) {
             if (pos_ >= text_.size())
@@ -507,16 +508,35 @@ class JsonParser {
                 fail("エスケープが途中で終わっています");
             const char esc = text_[pos_++];
             switch (esc) {
-            case '"': out += '"'; break;
-            case '\\': out += '\\'; break;
-            case '/': out += '/'; break;
-            case 'b': out += '\b'; break;
-            case 'f': out += '\f'; break;
-            case 'n': out += '\n'; break;
-            case 'r': out += '\r'; break;
-            case 't': out += '\t'; break;
-            case 'u': append_unicode_escape(out); break;
-            default: fail("不正なエスケープです");
+            case '"':
+                out += '"';
+                break;
+            case '\\':
+                out += '\\';
+                break;
+            case '/':
+                out += '/';
+                break;
+            case 'b':
+                out += '\b';
+                break;
+            case 'f':
+                out += '\f';
+                break;
+            case 'n':
+                out += '\n';
+                break;
+            case 'r':
+                out += '\r';
+                break;
+            case 't':
+                out += '\t';
+                break;
+            case 'u':
+                append_unicode_escape(out);
+                break;
+            default:
+                fail("不正なエスケープです");
             }
         }
         if (!is_valid_utf8(out))
@@ -568,7 +588,7 @@ class JsonParser {
     //   エラー: [std::runtime_error: 区切り・閉じ括弧の欠落]
     // }
     JsonValue parse_array(std::size_t depth) {
-        ++pos_;  // 開きの角括弧
+        ++pos_; // 開きの角括弧
         JsonValue value;
         value.kind = JsonValue::Kind::array;
         skip_whitespace();
@@ -601,7 +621,7 @@ class JsonParser {
     //   エラー: [std::runtime_error: キー・コロン・区切りの不正、重複キー]
     // }
     JsonValue parse_object(std::size_t depth) {
-        ++pos_;  // 開きの波括弧
+        ++pos_; // 開きの波括弧
         JsonValue value;
         value.kind = JsonValue::Kind::object;
         skip_whitespace();
@@ -758,7 +778,8 @@ const std::vector<JsonValue>& as_array(const JsonValue& value, std::string_view 
 //   処理: [1: 対応表を先頭から照合する] [2: 無ければ未知の値として拒否する]
 // }
 template <typename E>
-E parse_enum(std::string_view text, std::initializer_list<std::pair<std::string_view, E>> table, std::string_view where) {
+E parse_enum(std::string_view text, std::initializer_list<std::pair<std::string_view, E>> table,
+             std::string_view where) {
     for (const auto& [name, value] : table) {
         if (name == text)
             return value;
@@ -773,7 +794,8 @@ E parse_enum(std::string_view text, std::initializer_list<std::pair<std::string_
 //   エラー: [std::runtime_error: 形の不一致・型の不一致]
 // }
 EvaluationSummary summary_from(const JsonValue& value, const std::string& where) {
-    require_object(value, where, {"model_id", "model_version", "games", "wins", "losses", "draws", "rating", "metrics"});
+    require_object(value, where,
+                   {"model_id", "model_version", "games", "wins", "losses", "draws", "rating", "metrics"});
     EvaluationSummary summary;
     summary.model.id = as_string(object_field(value, "model_id"), where + ".model_id");
     summary.model.version = as_string(object_field(value, "model_version"), where + ".model_version");
@@ -796,7 +818,8 @@ EvaluationSummary summary_from(const JsonValue& value, const std::string& where)
 //   引数: [root: kadoka.champion_gate_decision のJSON値]
 //   戻り値: [検証済みの決定]
 //   エラー: [std::runtime_error: 形式名・版・型・構造の不正、入力の不正、再計算結果との不一致]
-//   処理: [1: 形式名と版を確認する] [2: 各項目を型付きで復元する] [3: 入力を再検証し、同じ入力から再計算した決定と比べる]
+//   処理: [1: 形式名と版を確認する] [2: 各項目を型付きで復元する] [3:
+//   入力を再検証し、同じ入力から再計算した決定と比べる]
 // }
 GateDecision decision_from_value(const JsonValue& root) {
     require_object(root, "decision",
@@ -809,12 +832,11 @@ GateDecision decision_from_value(const JsonValue& root) {
         throw std::runtime_error("未対応の決定version: " + std::to_string(version));
 
     GateDecision decision;
-    decision.decision = parse_enum<GateDecisionKind>(
-        as_string(object_field(root, "decision"), "decision"),
-        {{"promote", GateDecisionKind::promote},
-         {"keep_champion", GateDecisionKind::keep_champion},
-         {"needs_more_games", GateDecisionKind::needs_more_games}},
-        "decision");
+    decision.decision = parse_enum<GateDecisionKind>(as_string(object_field(root, "decision"), "decision"),
+                                                     {{"promote", GateDecisionKind::promote},
+                                                      {"keep_champion", GateDecisionKind::keep_champion},
+                                                      {"needs_more_games", GateDecisionKind::needs_more_games}},
+                                                     "decision");
     decision.primary_passed = as_bool(object_field(root, "primary_passed"), "primary_passed");
     decision.safety_passed = as_bool(object_field(root, "safety_passed"), "safety_passed");
     decision.games_sufficient = as_bool(object_field(root, "games_sufficient"), "games_sufficient");
@@ -823,20 +845,25 @@ GateDecision decision_from_value(const JsonValue& root) {
 
     // 閾値の復元
     const JsonValue& thresholds = object_field(root, "thresholds");
-    require_object(thresholds, "thresholds",
-                   {"min_games_champion", "min_games_candidate", "min_score_rate", "min_rating_margin", "safety_rules"});
-    decision.thresholds.min_games_champion = as_uint(object_field(thresholds, "min_games_champion"), "min_games_champion");
-    decision.thresholds.min_games_candidate = as_uint(object_field(thresholds, "min_games_candidate"), "min_games_candidate");
+    require_object(
+        thresholds, "thresholds",
+        {"min_games_champion", "min_games_candidate", "min_score_rate", "min_rating_margin", "safety_rules"});
+    decision.thresholds.min_games_champion =
+        as_uint(object_field(thresholds, "min_games_champion"), "min_games_champion");
+    decision.thresholds.min_games_candidate =
+        as_uint(object_field(thresholds, "min_games_candidate"), "min_games_candidate");
     decision.thresholds.min_score_rate = as_double(object_field(thresholds, "min_score_rate"), "min_score_rate");
-    decision.thresholds.min_rating_margin = as_double(object_field(thresholds, "min_rating_margin"), "min_rating_margin");
+    decision.thresholds.min_rating_margin =
+        as_double(object_field(thresholds, "min_rating_margin"), "min_rating_margin");
     for (const auto& rule : as_array(object_field(thresholds, "safety_rules"), "safety_rules")) {
         require_object(rule, "safety_rules[]", {"metric", "direction", "max_regression"});
         SafetyMetricRule parsed;
         parsed.metric = as_string(object_field(rule, "metric"), "safety_rules[].metric");
-        parsed.direction = parse_enum<MetricDirection>(
-            as_string(object_field(rule, "direction"), "safety_rules[].direction"),
-            {{"higher_is_better", MetricDirection::higher_is_better}, {"lower_is_better", MetricDirection::lower_is_better}},
-            "safety_rules[].direction");
+        parsed.direction =
+            parse_enum<MetricDirection>(as_string(object_field(rule, "direction"), "safety_rules[].direction"),
+                                        {{"higher_is_better", MetricDirection::higher_is_better},
+                                         {"lower_is_better", MetricDirection::lower_is_better}},
+                                        "safety_rules[].direction");
         parsed.max_regression = as_double(object_field(rule, "max_regression"), "safety_rules[].max_regression");
         decision.thresholds.safety_rules.push_back(std::move(parsed));
     }
@@ -844,28 +871,28 @@ GateDecision decision_from_value(const JsonValue& root) {
     // 方針の復元
     const JsonValue& policy = object_field(root, "policy");
     require_object(policy, "policy", {"rule", "require_safety_metrics"});
-    decision.policy.rule = parse_enum<PromotionRule>(
-        as_string(object_field(policy, "rule"), "policy.rule"),
-        {{"score_rate", PromotionRule::score_rate},
-         {"rating_margin", PromotionRule::rating_margin},
-         {"score_rate_and_rating_margin", PromotionRule::score_rate_and_rating_margin},
-         {"score_rate_or_rating_margin", PromotionRule::score_rate_or_rating_margin}},
-        "policy.rule");
-    decision.policy.require_safety_metrics = as_bool(object_field(policy, "require_safety_metrics"), "policy.require_safety_metrics");
+    decision.policy.rule =
+        parse_enum<PromotionRule>(as_string(object_field(policy, "rule"), "policy.rule"),
+                                  {{"score_rate", PromotionRule::score_rate},
+                                   {"rating_margin", PromotionRule::rating_margin},
+                                   {"score_rate_and_rating_margin", PromotionRule::score_rate_and_rating_margin},
+                                   {"score_rate_or_rating_margin", PromotionRule::score_rate_or_rating_margin}},
+                                  "policy.rule");
+    decision.policy.require_safety_metrics =
+        as_bool(object_field(policy, "require_safety_metrics"), "policy.require_safety_metrics");
 
     // 判定項目の復元
     for (const auto& item : as_array(object_field(root, "criteria"), "criteria")) {
         require_object(item, "criteria[]", {"name", "kind", "passed", "measured", "threshold", "comparison", "reason"});
         CriterionResult criterion;
         criterion.name = as_string(object_field(item, "name"), "criteria[].name");
-        criterion.kind = parse_enum<CriterionKind>(
-            as_string(object_field(item, "kind"), "criteria[].kind"),
-            {{"champion_min_games", CriterionKind::champion_min_games},
-             {"candidate_min_games", CriterionKind::candidate_min_games},
-             {"score_rate", CriterionKind::score_rate},
-             {"rating_margin", CriterionKind::rating_margin},
-             {"safety_metric", CriterionKind::safety_metric}},
-            "criteria[].kind");
+        criterion.kind = parse_enum<CriterionKind>(as_string(object_field(item, "kind"), "criteria[].kind"),
+                                                   {{"champion_min_games", CriterionKind::champion_min_games},
+                                                    {"candidate_min_games", CriterionKind::candidate_min_games},
+                                                    {"score_rate", CriterionKind::score_rate},
+                                                    {"rating_margin", CriterionKind::rating_margin},
+                                                    {"safety_metric", CriterionKind::safety_metric}},
+                                                   "criteria[].kind");
         criterion.passed = as_bool(object_field(item, "passed"), "criteria[].passed");
         const JsonValue& measured = object_field(item, "measured");
         if (measured.kind != JsonValue::Kind::null_value)
@@ -882,7 +909,8 @@ GateDecision decision_from_value(const JsonValue& root) {
     if (!issues.empty())
         throw std::runtime_error("決定の入力が不正です: " + issues.front().message);
     const GateEvaluation recomputed = evaluate_champion_gate(input);
-    if (!recomputed.decision || serialize_champion_gate_decision(*recomputed.decision) != serialize_champion_gate_decision(decision))
+    if (!recomputed.decision ||
+        serialize_champion_gate_decision(*recomputed.decision) != serialize_champion_gate_decision(decision))
         throw std::runtime_error("決定が入力から再計算した結果と一致しません");
     return decision;
 }
@@ -907,38 +935,52 @@ const GateDecision* ChampionGateHistory::latest() const noexcept {
 
 std::string_view decision_kind_name(GateDecisionKind kind) noexcept {
     switch (kind) {
-    case GateDecisionKind::promote: return "promote";
-    case GateDecisionKind::keep_champion: return "keep_champion";
-    case GateDecisionKind::needs_more_games: return "needs_more_games";
+    case GateDecisionKind::promote:
+        return "promote";
+    case GateDecisionKind::keep_champion:
+        return "keep_champion";
+    case GateDecisionKind::needs_more_games:
+        return "needs_more_games";
     }
     return "invalid";
 }
 
 std::string_view promotion_rule_name(PromotionRule rule) noexcept {
     switch (rule) {
-    case PromotionRule::score_rate: return "score_rate";
-    case PromotionRule::rating_margin: return "rating_margin";
-    case PromotionRule::score_rate_and_rating_margin: return "score_rate_and_rating_margin";
-    case PromotionRule::score_rate_or_rating_margin: return "score_rate_or_rating_margin";
+    case PromotionRule::score_rate:
+        return "score_rate";
+    case PromotionRule::rating_margin:
+        return "rating_margin";
+    case PromotionRule::score_rate_and_rating_margin:
+        return "score_rate_and_rating_margin";
+    case PromotionRule::score_rate_or_rating_margin:
+        return "score_rate_or_rating_margin";
     }
     return "invalid";
 }
 
 std::string_view metric_direction_name(MetricDirection direction) noexcept {
     switch (direction) {
-    case MetricDirection::higher_is_better: return "higher_is_better";
-    case MetricDirection::lower_is_better: return "lower_is_better";
+    case MetricDirection::higher_is_better:
+        return "higher_is_better";
+    case MetricDirection::lower_is_better:
+        return "lower_is_better";
     }
     return "invalid";
 }
 
 std::string_view criterion_kind_name(CriterionKind kind) noexcept {
     switch (kind) {
-    case CriterionKind::champion_min_games: return "champion_min_games";
-    case CriterionKind::candidate_min_games: return "candidate_min_games";
-    case CriterionKind::score_rate: return "score_rate";
-    case CriterionKind::rating_margin: return "rating_margin";
-    case CriterionKind::safety_metric: return "safety_metric";
+    case CriterionKind::champion_min_games:
+        return "champion_min_games";
+    case CriterionKind::candidate_min_games:
+        return "candidate_min_games";
+    case CriterionKind::score_rate:
+        return "score_rate";
+    case CriterionKind::rating_margin:
+        return "rating_margin";
+    case CriterionKind::safety_metric:
+        return "safety_metric";
     }
     return "invalid";
 }
@@ -983,7 +1025,8 @@ std::vector<GateIssue> validate_gate_input(const GateInput& input) {
 
     const GateThresholds& thresholds = input.thresholds;
     check_finite(issues, "thresholds.min_score_rate", thresholds.min_score_rate);
-    if (std::isfinite(thresholds.min_score_rate) && (thresholds.min_score_rate < 0.0 || thresholds.min_score_rate > 1.0))
+    if (std::isfinite(thresholds.min_score_rate) &&
+        (thresholds.min_score_rate < 0.0 || thresholds.min_score_rate > 1.0))
         issues.push_back({GateIssueCode::out_of_range, "thresholds.min_score_rate", "得点率の下限は0以上1以下です"});
     check_finite(issues, "thresholds.min_rating_margin", thresholds.min_rating_margin);
 
@@ -997,7 +1040,8 @@ std::vector<GateIssue> validate_gate_input(const GateInput& input) {
         if (std::isfinite(rule.max_regression) && rule.max_regression < 0.0)
             issues.push_back({GateIssueCode::out_of_range, field + ".max_regression", "許容する悪化幅は0以上です"});
         if (!seen.insert(rule.metric).second)
-            issues.push_back({GateIssueCode::duplicate_metric, field + ".metric", "同じ安全指標の規則が重複しています"});
+            issues.push_back(
+                {GateIssueCode::duplicate_metric, field + ".metric", "同じ安全指標の規則が重複しています"});
     }
     return issues;
 }
@@ -1022,8 +1066,8 @@ GateEvaluation evaluate_champion_gate(const GateInput& input) {
     // 対局数の判定
     const CriterionResult champion_games = min_games_criterion("champion_min_games", CriterionKind::champion_min_games,
                                                                champion.games, thresholds.min_games_champion);
-    const CriterionResult candidate_games = min_games_criterion("candidate_min_games", CriterionKind::candidate_min_games,
-                                                                candidate.games, thresholds.min_games_candidate);
+    const CriterionResult candidate_games = min_games_criterion(
+        "candidate_min_games", CriterionKind::candidate_min_games, candidate.games, thresholds.min_games_candidate);
     decision.criteria.push_back(champion_games);
     decision.criteria.push_back(candidate_games);
     decision.games_sufficient = champion_games.passed && candidate_games.passed;
@@ -1043,7 +1087,8 @@ GateEvaluation evaluate_champion_gate(const GateInput& input) {
     // rating差の判定（候補から公式を引いた差）
     const double margin = candidate.rating - champion.rating;
     if (!std::isfinite(margin)) {
-        evaluation.issues.push_back({GateIssueCode::non_finite_value, "candidate.rating", "rating差が有限値になりません"});
+        evaluation.issues.push_back(
+            {GateIssueCode::non_finite_value, "candidate.rating", "rating差が有限値になりません"});
         return evaluation;
     }
     CriterionResult rating;
@@ -1075,8 +1120,8 @@ GateEvaluation evaluate_champion_gate(const GateInput& input) {
                                           ? champion_it->second - candidate_it->second
                                           : candidate_it->second - champion_it->second;
             if (!std::isfinite(regression)) {
-                evaluation.issues.push_back(
-                    {GateIssueCode::non_finite_value, "metrics." + rule.metric, "安全指標の悪化幅が有限値になりません"});
+                evaluation.issues.push_back({GateIssueCode::non_finite_value, "metrics." + rule.metric,
+                                             "安全指標の悪化幅が有限値になりません"});
                 return evaluation;
             }
             item.measured = regression;
@@ -1093,10 +1138,18 @@ GateEvaluation evaluate_champion_gate(const GateInput& input) {
     const bool rating_ok = rating.passed;
     bool primary = false;
     switch (policy.rule) {
-    case PromotionRule::score_rate: primary = score_ok; break;
-    case PromotionRule::rating_margin: primary = rating_ok; break;
-    case PromotionRule::score_rate_and_rating_margin: primary = score_ok && rating_ok; break;
-    case PromotionRule::score_rate_or_rating_margin: primary = score_ok || rating_ok; break;
+    case PromotionRule::score_rate:
+        primary = score_ok;
+        break;
+    case PromotionRule::rating_margin:
+        primary = rating_ok;
+        break;
+    case PromotionRule::score_rate_and_rating_margin:
+        primary = score_ok && rating_ok;
+        break;
+    case PromotionRule::score_rate_or_rating_margin:
+        primary = score_ok || rating_ok;
+        break;
     }
     decision.primary_passed = primary;
 

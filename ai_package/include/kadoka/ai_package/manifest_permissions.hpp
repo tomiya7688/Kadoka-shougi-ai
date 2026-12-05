@@ -13,8 +13,7 @@ namespace kadoka::shogi::ai_package {
 //   "責務": { "kManifestPermissionsSchema": "AI Package manifestの権限・resource宣言のschema名を保持する" },
 //   "補足": ["schema名は固定で、version 1 のみを受け付ける"]
 // }
-inline constexpr std::string_view kManifestPermissionsSchema =
-    "kadoka.ai_package_manifest_permissions";
+inline constexpr std::string_view kManifestPermissionsSchema = "kadoka.ai_package_manifest_permissions";
 
 // {
 //   "責務": { "kManifestPermissionsVersion": "このschemaが対応する版番号を保持する" },
@@ -134,7 +133,7 @@ struct ManifestPermissions {
 //   "フィールド": { "issues": "見つかった問題の一覧（場所・種類・説明）" }
 // }
 class ManifestPermissionsError : public std::runtime_error {
-public:
+  public:
     // {
     //   "責務": { "ManifestPermissionsError": "メッセージと問題一覧から例外を作る" },
     //   "引数": {
@@ -154,7 +153,7 @@ public:
         return issues_;
     }
 
-private:
+  private:
     std::vector<ManifestIssue> issues_;
 };
 
@@ -191,8 +190,7 @@ private:
 //   ],
 //   "補足": ["gpuの対象は空でもよい。それ以外の権限の対象は必須"]
 // }
-[[nodiscard]] std::vector<ManifestIssue> validate_manifest_permissions(
-    const ManifestPermissions& manifest);
+[[nodiscard]] std::vector<ManifestIssue> validate_manifest_permissions(const ManifestPermissions& manifest);
 
 // {
 //   "責務": { "serialize_manifest_permissions": "検証済みのmanifestを固定の順序のJSONへ変換する" },

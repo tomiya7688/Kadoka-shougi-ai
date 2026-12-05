@@ -173,7 +173,7 @@ struct TemplateValidationIssue {
 //   "補足": ["what()は日本語の説明を返す"]
 // }
 class TrainingTemplateRegistryError : public std::runtime_error {
-public:
+  public:
     // {
     //   "責務": {"TrainingTemplateRegistryError": "構造化例外を生成する"},
     //   "処理": ["種別・項目パス・説明をメンバーへ保存し、説明をruntime_errorへ渡す"],
@@ -204,7 +204,7 @@ public:
     // }
     [[nodiscard]] const std::string& field() const noexcept;
 
-private:
+  private:
     // 失敗種別。code()で返す。
     TemplateRegistryErrorCode code_;
     // 失敗した項目パス。field()で返す。
@@ -227,12 +227,11 @@ private:
 [[nodiscard]] std::vector<TemplateValidationIssue> validate_training_template(const TrainingTemplate& tmpl);
 
 // {
-//   "責務": {"require_valid_training_template": "テンプレートが有効であることを保証し、無効なら最初の問題を例外で送出する"},
-//   "処理": ["validate_training_templateを実行する", "問題があれば先頭の問題を種別つきで送出する"],
-//   "引数": {"tmpl": "検証対象のテンプレート"},
-//   "戻り値": {"void": "有効なら何も返さない"},
-//   "副作用": {},
-//   "エラー": {"TrainingTemplateRegistryError": "1件でも問題があるとき。種別と項目パスは先頭の問題に一致する"}
+//   "責務": {"require_valid_training_template":
+//   "テンプレートが有効であることを保証し、無効なら最初の問題を例外で送出する"}, "処理":
+//   ["validate_training_templateを実行する", "問題があれば先頭の問題を種別つきで送出する"], "引数": {"tmpl":
+//   "検証対象のテンプレート"}, "戻り値": {"void": "有効なら何も返さない"}, "副作用": {}, "エラー":
+//   {"TrainingTemplateRegistryError": "1件でも問題があるとき。種別と項目パスは先頭の問題に一致する"}
 // }
 void require_valid_training_template(const TrainingTemplate& tmpl);
 
@@ -248,16 +247,16 @@ struct TemplateSummary {
 };
 
 // {
-//   "責務": {"TrainingTemplateRegistry": "テンプレートを識別子と版で保持し、登録・参照・列挙を提供する（不変・メモリ内のみ）"},
-//   "フィールド": {"templates_": "識別子ごとに版番号順のテンプレートを保持する内部表"},
-//   "処理": [
+//   "責務": {"TrainingTemplateRegistry":
+//   "テンプレートを識別子と版で保持し、登録・参照・列挙を提供する（不変・メモリ内のみ）"}, "フィールド": {"templates_":
+//   "識別子ごとに版番号順のテンプレートを保持する内部表"}, "処理": [
 //     "登録時に検証し、同じ識別子と版の既存エントリは上書きせず拒否する",
 //     "参照はコピーを返し、登録済みのテンプレートを外部から変更させない"
 //   ],
 //   "補足": ["テンプレートの更新・削除の操作は提供しない。変更は新しい版の登録で行う", "ファイルシステムには触れない"]
 // }
 class TrainingTemplateRegistry {
-public:
+  public:
     // {
     //   "責務": {"register_template": "検証済みのテンプレートを新しい識別子と版の組として登録する"},
     //   "処理": [
@@ -269,7 +268,8 @@ public:
     //   "戻り値": {"void": "登録が完了したら何も返さない"},
     //   "副作用": {"templates_": "新しい版を1件追加する。失敗時は変更しない"},
     //   "エラー": {
-    //     "TrainingTemplateRegistryError": "検証失敗、または同じ識別子と版が既に登録済みのとき（DuplicateTemplateVersion）"
+    //     "TrainingTemplateRegistryError":
+    //     "検証失敗、または同じ識別子と版が既に登録済みのとき（DuplicateTemplateVersion）"
     //   }
     // }
     void register_template(TrainingTemplate tmpl);
@@ -324,7 +324,7 @@ public:
     // }
     [[nodiscard]] std::size_t size() const;
 
-private:
+  private:
     // 識別子から「版番号 -> テンプレート」の表への対応。透過比較で文字列参照を許す。
     std::map<std::string, std::map<std::uint32_t, TrainingTemplate>, std::less<>> templates_{};
 };
@@ -353,7 +353,9 @@ private:
 //   "戻り値": {"TrainingTemplateRegistry": "復元したregistry"},
 //   "副作用": {},
 //   "エラー": {
-//     "TrainingTemplateRegistryError": "構文不正（MalformedJson）、未知のschema名（UnsupportedSchemaName）、未知のschema版（UnsupportedSchemaVersion）、未知項目、型違い、値域外、重複などの各種別。項目パスは templates[i] から始まる"
+//     "TrainingTemplateRegistryError":
+//     "構文不正（MalformedJson）、未知のschema名（UnsupportedSchemaName）、未知のschema版（UnsupportedSchemaVersion）、未知項目、型違い、値域外、重複などの各種別。項目パスは
+//     templates[i] から始まる"
 //   }
 // }
 [[nodiscard]] TrainingTemplateRegistry deserialize_training_template_registry(std::string_view json);

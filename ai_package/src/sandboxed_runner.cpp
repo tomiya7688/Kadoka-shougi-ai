@@ -86,8 +86,7 @@ std::string optional_int_text(const std::optional<int>& value) {
 //   "処理": ["総バイト数・保持したバイト数・打ち切りの有無だけを書く"]
 // }
 std::string stream_text(const CapturedStream& stream) {
-    return "{\"bytes\":" + std::to_string(stream.total_bytes) +
-           ",\"kept\":" + std::to_string(stream.text.size()) +
+    return "{\"bytes\":" + std::to_string(stream.total_bytes) + ",\"kept\":" + std::to_string(stream.text.size()) +
            ",\"truncated\":" + bool_text(stream.truncated) + "}";
 }
 
@@ -103,10 +102,8 @@ std::string stream_text(const CapturedStream& stream) {
 //     "作業ディレクトリが空でないことを確認する"
 //   ]
 // }
-std::optional<std::string> find_option_problem(
-    const SandboxedRunnerOptions& options,
-    const SandboxLaunchConfig& launch
-) {
+std::optional<std::string> find_option_problem(const SandboxedRunnerOptions& options,
+                                               const SandboxLaunchConfig& launch) {
     const std::chrono::milliseconds zero{0};
     if (options.timeout <= zero) {
         return std::string("timeout は正の値が必要です");
@@ -218,10 +215,7 @@ std::string_view runner_outcome_name(RunnerOutcome outcome) noexcept {
 //   "責務": { "sandboxed_runner_transition_allowed": "進行段階の遷移が許されるかを判定する（状態機械の定義）" },
 //   "戻り値": { "allowed": "許される遷移なら true" }
 // }
-bool sandboxed_runner_transition_allowed(
-    SandboxedRunnerState from,
-    SandboxedRunnerState to
-) noexcept {
+bool sandboxed_runner_transition_allowed(SandboxedRunnerState from, SandboxedRunnerState to) noexcept {
     switch (from) {
     case SandboxedRunnerState::created:
         return to == SandboxedRunnerState::prepared || to == SandboxedRunnerState::failed;
@@ -243,17 +237,9 @@ bool sandboxed_runner_transition_allowed(
 //   "責務": { "SandboxedRunner::SandboxedRunner": "依存と設定を保持し、未実行の runner を作る" },
 //   "副作用": { "内部状態": "依存と設定を保持し、状態を created にする" }
 // }
-SandboxedRunner::SandboxedRunner(
-    const SandboxBackend& backend,
-    ProcessLauncher& launcher,
-    ManifestPermissions manifest,
-    SandboxLaunchConfig launch,
-    SandboxedRunnerOptions options
-)
-    : backend_(backend),
-      launcher_(launcher),
-      manifest_(std::move(manifest)),
-      launch_(std::move(launch)),
+SandboxedRunner::SandboxedRunner(const SandboxBackend& backend, ProcessLauncher& launcher, ManifestPermissions manifest,
+                                 SandboxLaunchConfig launch, SandboxedRunnerOptions options)
+    : backend_(backend), launcher_(launcher), manifest_(std::move(manifest)), launch_(std::move(launch)),
       options_(std::move(options)) {}
 
 // {
@@ -272,9 +258,8 @@ SandboxedRunnerState SandboxedRunner::state() const noexcept {
 // }
 void SandboxedRunner::transition_to(SandboxedRunnerState next) {
     if (!sandboxed_runner_transition_allowed(state_, next)) {
-        throw std::logic_error(
-            std::string("不正な状態遷移です: ") + std::string(sandboxed_runner_state_name(state_)) +
-            " -> " + std::string(sandboxed_runner_state_name(next)));
+        throw std::logic_error(std::string("不正な状態遷移です: ") + std::string(sandboxed_runner_state_name(state_)) +
+                               " -> " + std::string(sandboxed_runner_state_name(next)));
     }
     state_ = next;
 }
@@ -285,11 +270,8 @@ void SandboxedRunner::transition_to(SandboxedRunnerState next) {
 //   "戻り値": { "report": "失敗として確定した報告" },
 //   "副作用": { "内部状態": "state_ を failed にする" }
 // }
-SandboxedRunnerExitReport SandboxedRunner::finish_failed(
-    SandboxedRunnerExitReport report,
-    RunnerOutcome outcome,
-    std::string message
-) {
+SandboxedRunnerExitReport SandboxedRunner::finish_failed(SandboxedRunnerExitReport report, RunnerOutcome outcome,
+                                                         std::string message) {
     transition_to(SandboxedRunnerState::failed);
     report.state = state_;
     report.outcome = outcome;
@@ -331,10 +313,8 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
     try {
         policy = PolicyBuilder{}.build(manifest_);
     } catch (const SandboxPolicyError& error) {
-        return finish_failed(
-            std::move(report),
-            RunnerOutcome::policy_rejected,
-            std::string("manifest から方針を作れませんでした: ") + error.what());
+        return finish_failed(std::move(report), RunnerOutcome::policy_rejected,
+                             std::string("manifest から方針を作れませんでした: ") + error.what());
     }
 
     // 3. backend に起動前の判定を求める。拒否なら起動しない
@@ -345,12 +325,9 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
     }
 
     // 4. 隔離が必要な方針を、隔離を提供しない backend で起動しない（明示の許可が無い限り）
-    if (!required_enforcement(policy).empty() && !capabilities.provides_isolation &&
-        !options_.allow_unisolated) {
-        return finish_failed(
-            std::move(report),
-            RunnerOutcome::refused_unisolated,
-            "隔離が必要な方針ですが、隔離を提供しない backend のため起動を拒否しました");
+    if (!required_enforcement(policy).empty() && !capabilities.provides_isolation && !options_.allow_unisolated) {
+        return finish_failed(std::move(report), RunnerOutcome::refused_unisolated,
+                             "隔離が必要な方針ですが、隔離を提供しない backend のため起動を拒否しました");
     }
 
     // 5. 判定を通った後だけ起動する
@@ -359,8 +336,7 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
     std::string error;
     std::unique_ptr<ProcessSession> session = launcher_.launch(launch_, error);
     if (!session) {
-        return finish_failed(std::move(report), RunnerOutcome::launch_failed,
-                             "プロセスの起動に失敗しました: " + error);
+        return finish_failed(std::move(report), RunnerOutcome::launch_failed, "プロセスの起動に失敗しました: " + error);
     }
     transition_to(SandboxedRunnerState::running);
 
@@ -378,18 +354,14 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
 //   ],
 //   "副作用": { "プロセス": "必要なら子プロセスを強制終了する", "内部状態": "状態を進める" }
 // }
-SandboxedRunnerExitReport SandboxedRunner::drive(
-    ProcessSession& session,
-    SandboxedRunnerExitReport report
-) {
+SandboxedRunnerExitReport SandboxedRunner::drive(ProcessSession& session, SandboxedRunnerExitReport report) {
     const std::chrono::milliseconds slice = options_.poll_interval;
     for (;;) {
         collect_output(session, report);
 
         // キャンセル要求は待つ前に確認する
         if (options_.cancel_requested && options_.cancel_requested()) {
-            return stop(session, std::move(report), RunnerOutcome::cancelled,
-                        "中止要求により強制終了しました");
+            return stop(session, std::move(report), RunnerOutcome::cancelled, "中止要求により強制終了しました");
         }
 
         // 論理時間は待った分だけ進める（実時計を読まない）
@@ -415,8 +387,7 @@ SandboxedRunnerExitReport SandboxedRunner::drive(
         }
 
         if (report.elapsed >= options_.timeout) {
-            return stop(session, std::move(report), RunnerOutcome::timed_out,
-                        "制限時間を超えたため強制終了しました");
+            return stop(session, std::move(report), RunnerOutcome::timed_out, "制限時間を超えたため強制終了しました");
         }
     }
 }
@@ -432,12 +403,8 @@ SandboxedRunnerExitReport SandboxedRunner::drive(
 //   "戻り値": { "report": "強制終了後の報告" },
 //   "副作用": { "プロセス": "終了シグナルを送る", "内部状態": "状態を killed にする" }
 // }
-SandboxedRunnerExitReport SandboxedRunner::stop(
-    ProcessSession& session,
-    SandboxedRunnerExitReport report,
-    RunnerOutcome outcome,
-    std::string message
-) {
+SandboxedRunnerExitReport SandboxedRunner::stop(ProcessSession& session, SandboxedRunnerExitReport report,
+                                                RunnerOutcome outcome, std::string message) {
     transition_to(SandboxedRunnerState::killed);
     session.request_kill();
 
@@ -460,8 +427,8 @@ SandboxedRunnerExitReport SandboxedRunner::stop(
 }
 
 // {
-//   "責務": { "summarize_sandboxed_runner_report": "報告の要約を、固定の順序のJSON文字列へ変換する（捕捉した本文は含めない）" },
-//   "引数": { "report": "要約する報告" },
+//   "責務": { "summarize_sandboxed_runner_report":
+//   "報告の要約を、固定の順序のJSON文字列へ変換する（捕捉した本文は含めない）" }, "引数": { "report": "要約する報告" },
 //   "戻り値": { "json": "state・outcome・終了情報・出力の大きさ・理由を持つJSON文字列" },
 //   "処理": [
 //     "文字列は JSON の規則に従ってエスケープする",

@@ -69,8 +69,7 @@ TrustRecord make_record(std::string id, std::string version, char hash_char, Tru
   "処理": ["TrustStoreError 以外の例外、または例外なしは false とする"]
 }
 */
-template <typename Fn>
-bool throws_code(Fn&& fn, TrustStoreErrorCode expected) {
+template <typename Fn> bool throws_code(Fn&& fn, TrustStoreErrorCode expected) {
     try {
         fn();
     } catch (const TrustStoreError& error) {
@@ -206,12 +205,10 @@ void test_revoke_and_relock() {
     EXPECT(store.list(TrustLevel::blocked).size() == 1);
 
     // 遮断済みの版は、同じ版では verified へ戻せない。
-    EXPECT(throws_code(
-        [&] { store.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::verified)); },
-        TrustStoreErrorCode::revoked_locked));
-    EXPECT(throws_code(
-        [&] { store.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified)); },
-        TrustStoreErrorCode::revoked_locked));
+    EXPECT(throws_code([&] { store.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::verified)); },
+                       TrustStoreErrorCode::revoked_locked));
+    EXPECT(throws_code([&] { store.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified)); },
+                       TrustStoreErrorCode::revoked_locked));
 
     // 遮断のまま理由だけ更新するのは許す。
     TrustRecord still_blocked = make_record("candidate-a", "1.0.0", 'a', TrustLevel::blocked);
@@ -283,8 +280,9 @@ void load(std::string_view json) {
 
 /*
 {
-  "責務": {"test_strict_deserialize": "未対応の版・未知の信頼状態・構造の不備を、構造化されたコードで拒否することを確認する"},
-  "処理": ["正しいJSONから1か所だけ壊し、期待するエラーコードで拒否されるかを確認する"]
+  "責務": {"test_strict_deserialize":
+"未対応の版・未知の信頼状態・構造の不備を、構造化されたコードで拒否することを確認する"}, "処理":
+["正しいJSONから1か所だけ壊し、期待するエラーコードで拒否されるかを確認する"]
 }
 */
 void test_strict_deserialize() {
@@ -296,26 +294,17 @@ void test_strict_deserialize() {
                        TrustStoreErrorCode::unsupported_version));
     EXPECT(throws_code([&] { load(replace_once(valid, "\"version\": 1", "\"version\": \"1\"")); },
                        TrustStoreErrorCode::invalid_type));
-    EXPECT(throws_code([&] {
-               load(
-                   replace_once(valid, "kadoka.model_hub_trust_store", "kadoka.other_store"));
-           },
+    EXPECT(throws_code([&] { load(replace_once(valid, "kadoka.model_hub_trust_store", "kadoka.other_store")); },
                        TrustStoreErrorCode::unsupported_schema));
-    EXPECT(throws_code([&] {
-               load(replace_once(valid, "\"trust_level\": \"unverified\"",
-                                                            "\"trust_level\": \"trusted\""));
-           },
-                       TrustStoreErrorCode::unknown_trust_level));
-    EXPECT(throws_code([&] {
-               load(replace_once(valid, "\"version\": 1,", "\"version\": 1,\n  \"extra\": 0,"));
-           },
+    EXPECT(throws_code(
+        [&] { load(replace_once(valid, "\"trust_level\": \"unverified\"", "\"trust_level\": \"trusted\"")); },
+        TrustStoreErrorCode::unknown_trust_level));
+    EXPECT(throws_code([&] { load(replace_once(valid, "\"version\": 1,", "\"version\": 1,\n  \"extra\": 0,")); },
                        TrustStoreErrorCode::unknown_field));
     EXPECT(throws_code([&] { load(replace_once(valid, "  \"records\"", "  \"other\"")); },
                        TrustStoreErrorCode::unknown_field));
-    EXPECT(throws_code([&] { load(replace_once(valid, "\"version\": 1,", "")); },
-                       TrustStoreErrorCode::missing_field));
-    EXPECT(throws_code([&] { load(valid.substr(0, valid.size() - 5)); },
-                       TrustStoreErrorCode::invalid_json));
+    EXPECT(throws_code([&] { load(replace_once(valid, "\"version\": 1,", "")); }, TrustStoreErrorCode::missing_field));
+    EXPECT(throws_code([&] { load(valid.substr(0, valid.size() - 5)); }, TrustStoreErrorCode::invalid_json));
     EXPECT(throws_code([&] { load(valid + "x"); }, TrustStoreErrorCode::invalid_json));
 
     // 同じ版のレコードが2回あれば拒否する。
@@ -325,8 +314,7 @@ void test_strict_deserialize() {
     const std::string one_record = valid.substr(begin, end - begin);
     std::string duplicated = valid;
     duplicated.insert(begin, one_record.substr(0, one_record.size() - 1) + ",\n");
-    EXPECT(throws_code([&] { load(duplicated); },
-                       TrustStoreErrorCode::duplicate_record));
+    EXPECT(throws_code([&] { load(duplicated); }, TrustStoreErrorCode::duplicate_record));
 
     // 正しいJSONは同じ内容として復元できる。
     EXPECT(ModelHubTrustStore::deserialize(valid).get("candidate-a", "1.0.0").has_value());
@@ -348,7 +336,7 @@ void test_trust_level_names() {
     EXPECT(!parse_trust_level("Trusted").has_value());
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     test_set_get_list();

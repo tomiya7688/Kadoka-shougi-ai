@@ -47,10 +47,7 @@ bool SandboxCapabilityReport::can_enforce(SandboxFeature feature) const noexcept
 //   "戻り値": { "result": "判定の結果、未対応の項目、理由" },
 //   "副作用": { "内部状態": "なし。プロセスは起動しない" }
 // }
-SandboxPrepareResult SandboxBackend::prepare(
-    const SandboxPolicy& policy,
-    const SandboxLaunchConfig& launch
-) const {
+SandboxPrepareResult SandboxBackend::prepare(const SandboxPolicy& policy, const SandboxLaunchConfig& launch) const {
     SandboxPrepareResult result{};
 
     // 実行ファイルが無い起動は、どの隔離方式でも意味がないので最初に拒否する
@@ -93,8 +90,7 @@ SandboxPrepareResult SandboxBackend::prepare(
 //   "引数": { "options": "明示の許可などの設定。既定は全て拒否" },
 //   "副作用": { "内部状態": "オプションを保持する" }
 // }
-NullSandboxBackend::NullSandboxBackend(NullSandboxBackendOptions options)
-    : options_(options) {}
+NullSandboxBackend::NullSandboxBackend(NullSandboxBackendOptions options) : options_(options) {}
 
 // {
 //   "責務": { "name": "backendの識別名（null-sandbox）を返す" },

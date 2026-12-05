@@ -39,9 +39,8 @@ void check(bool condition, const char* label) {
 // }
 UserSecurityProfile make_full_profile() {
     UserSecurityProfile profile;
-    profile.allowed_kinds = {PermissionKind::network, PermissionKind::filesystem,
-                             PermissionKind::child_process, PermissionKind::native_library,
-                             PermissionKind::environment, PermissionKind::gpu};
+    profile.allowed_kinds = {PermissionKind::network,        PermissionKind::filesystem,  PermissionKind::child_process,
+                             PermissionKind::native_library, PermissionKind::environment, PermissionKind::gpu};
     profile.allowed_targets = {
         {PermissionKind::network, "api.example.com"},
         {PermissionKind::gpu, ""},
@@ -80,7 +79,8 @@ ManifestPermissions make_valid_manifest() {
 // }
 bool has_denial(const SecurityDecision& decision, DenialCode code) {
     for (const Denial& denial : decision.denials) {
-        if (denial.code == code) return true;
+        if (denial.code == code)
+            return true;
     }
     return false;
 }
@@ -117,7 +117,8 @@ int main() {
 
     // 2. 空の権限・資源は、何も要求しないので許可される
     {
-        const SecurityView view = build_security_view(ManifestPermissions{}, make_clean_report(), UserSecurityProfile{});
+        const SecurityView view =
+            build_security_view(ManifestPermissions{}, make_clean_report(), UserSecurityProfile{});
         check(view.decision.allowed, "empty manifest is allowed under default profile");
         check(view.permissions.empty() && view.resources.empty(), "empty manifest yields empty display lists");
     }
@@ -125,8 +126,8 @@ int main() {
     // 3. 整合性検査のErrorは拒否理由になる
     {
         IntegrityReport report;
-        report.findings.push_back({IntegrityFindingCode::HashMismatch, IntegritySeverity::Error, "model.bin",
-                                   "ハッシュが一致しません"});
+        report.findings.push_back(
+            {IntegrityFindingCode::HashMismatch, IntegritySeverity::Error, "model.bin", "ハッシュが一致しません"});
         const SecurityView view = build_security_view(make_valid_manifest(), report, make_full_profile());
         check(!view.decision.allowed, "integrity error denies");
         check(has_denial(view.decision, DenialCode::integrity_error), "integrity error yields integrity_error");
@@ -212,7 +213,8 @@ int main() {
         // 種類の列挙順は network, filesystem, ..., gpu。同じ network 内は対象の昇順。
         check(view.permissions.size() == 4 && view.permissions[0].kind == PermissionKind::network &&
                   view.permissions[0].target == "a.example" && view.permissions[1].target == "b.example" &&
-                  view.permissions[2].kind == PermissionKind::filesystem && view.permissions[3].kind == PermissionKind::gpu,
+                  view.permissions[2].kind == PermissionKind::filesystem &&
+                  view.permissions[3].kind == PermissionKind::gpu,
               "permissions are sorted by kind then target");
         check(view.permissions[0].reason == "理由A", "display keeps reason with its target");
     }
@@ -248,7 +250,8 @@ int main() {
     {
         ManifestPermissions manifest;
         manifest.resources = {{ResourceKind::cpu_cores, 16, "", "全コアを使うため"}};
-        const std::string text = format_security_view(build_security_view(manifest, make_clean_report(), make_full_profile()));
+        const std::string text =
+            format_security_view(build_security_view(manifest, make_clean_report(), make_full_profile()));
         check(text.find("判定: 拒否") != std::string::npos, "format shows denied decision");
         check(text.find("[resource_over_limit]") != std::string::npos, "format shows denial code");
     }

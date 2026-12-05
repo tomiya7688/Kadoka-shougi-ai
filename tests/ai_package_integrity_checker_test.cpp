@@ -172,7 +172,7 @@ IntegrityPackageInput clean_input() {
     return input;
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     // 1: 正常系
@@ -295,8 +295,8 @@ int main() {
     EXPECT(to_string(IntegritySeverity::Error) == "Error");
 
     if (g_failures != 0) {
-        std::cerr << "ai_package_integrity_checker_test: " << g_failures << " of "
-                  << g_assertions << " assertions failed\n";
+        std::cerr << "ai_package_integrity_checker_test: " << g_failures << " of " << g_assertions
+                  << " assertions failed\n";
         return 1;
     }
     std::cout << "ai_package_integrity_checker_test: " << g_assertions << " assertions passed\n";

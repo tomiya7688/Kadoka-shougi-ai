@@ -204,7 +204,9 @@ struct DatasetResolveResult {
       "戻り値": { "ok": "エラーが無く計画があればtrue" }
     }
     */
-    [[nodiscard]] bool ok() const noexcept { return errors.empty() && plan.has_value(); }
+    [[nodiscard]] bool ok() const noexcept {
+        return errors.empty() && plan.has_value();
+    }
 };
 
 /*

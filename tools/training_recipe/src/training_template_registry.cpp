@@ -88,9 +88,8 @@ bool is_identifier(std::string_view text) {
         return false;
     if (text.front() < 'a' || text.front() > 'z')
         return false;
-    return std::all_of(text.begin() + 1, text.end(), [](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
-    });
+    return std::all_of(text.begin() + 1, text.end(),
+                       [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
 }
 
 // {
@@ -103,9 +102,8 @@ bool is_slug(std::string_view text) {
         return false;
     if (text.front() < 'a' || text.front() > 'z')
         return false;
-    return std::all_of(text.begin() + 1, text.end(), [](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
-    });
+    return std::all_of(text.begin() + 1, text.end(),
+                       [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
 }
 
 // {
@@ -188,9 +186,8 @@ void validate_name_list(const std::vector<std::string>& names, const std::string
 // }
 void validate_display_name(const std::string& name, std::vector<TemplateValidationIssue>& issues) {
     // 空文字もここで空白のみとして扱う。
-    const bool blank = std::all_of(name.begin(), name.end(), [](char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-    });
+    const bool blank =
+        std::all_of(name.begin(), name.end(), [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; });
     if (blank)
         add_issue(issues, TemplateRegistryErrorCode::InvalidField, "display_name", "空白のみの表示名は使えません");
     if (name.size() > kMaxDisplayNameBytes)
@@ -322,7 +319,7 @@ struct JsonValue {
 //   "補足": ["入れ子はkMaxJsonDepthまで受け付ける", "ファイルやネットワークには触れない"]
 // }
 class JsonParser {
-public:
+  public:
     // {
     //   "責務": {"JsonParser": "入力文字列を保持して解析の準備をする"},
     //   "処理": ["入力を保存し、読み取り位置を先頭にする"],
@@ -348,7 +345,7 @@ public:
         return root;
     }
 
-private:
+  private:
     // {
     //   "責務": {"fail": "構文不正を理由と位置つきでMalformedJsonとして送出する"},
     //   "引数": {"reason": "日本語の理由"},
@@ -385,8 +382,8 @@ private:
     //   "副作用": {"pos_": "空白の分だけ進める"}
     // }
     void skip_whitespace() {
-        while (pos_ < text_.size() && (text_[pos_] == ' ' || text_[pos_] == '\t' || text_[pos_] == '\n' ||
-                                       text_[pos_] == '\r'))
+        while (pos_ < text_.size() &&
+               (text_[pos_] == ' ' || text_[pos_] == '\t' || text_[pos_] == '\n' || text_[pos_] == '\r'))
             ++pos_;
     }
 
@@ -584,16 +581,35 @@ private:
             }
             const char esc = next_char();
             switch (esc) {
-            case '"': out.push_back('"'); break;
-            case '\\': out.push_back('\\'); break;
-            case '/': out.push_back('/'); break;
-            case 'b': out.push_back('\b'); break;
-            case 'f': out.push_back('\f'); break;
-            case 'n': out.push_back('\n'); break;
-            case 'r': out.push_back('\r'); break;
-            case 't': out.push_back('\t'); break;
-            case 'u': append_utf8(out, parse_hex4()); break;
-            default: fail("不正なエスケープです");
+            case '"':
+                out.push_back('"');
+                break;
+            case '\\':
+                out.push_back('\\');
+                break;
+            case '/':
+                out.push_back('/');
+                break;
+            case 'b':
+                out.push_back('\b');
+                break;
+            case 'f':
+                out.push_back('\f');
+                break;
+            case 'n':
+                out.push_back('\n');
+                break;
+            case 'r':
+                out.push_back('\r');
+                break;
+            case 't':
+                out.push_back('\t');
+                break;
+            case 'u':
+                append_utf8(out, parse_hex4());
+                break;
+            default:
+                fail("不正なエスケープです");
             }
         }
     }
@@ -842,9 +858,8 @@ HardwareHints parse_hardware(const JsonValue& value, const std::string& path) {
 // }
 CompatibilityMetadata parse_compatibility(const JsonValue& value, const std::string& path) {
     require_kind(value, JsonKind::Object, path, "オブジェクト");
-    reject_unknown_members(value, {"architecture_id", "min_checkpoint_schema", "max_checkpoint_schema",
-                                   "input_feature_sets"},
-                           path);
+    reject_unknown_members(
+        value, {"architecture_id", "min_checkpoint_schema", "max_checkpoint_schema", "input_feature_sets"}, path);
     CompatibilityMetadata compat;
     compat.architecture_id = string_member(value, "architecture_id", path);
     compat.min_checkpoint_schema =
@@ -860,7 +875,8 @@ CompatibilityMetadata parse_compatibility(const JsonValue& value, const std::str
 //   "処理": ["未知項目を拒否する", "各項目を型に従って取り出す", "学習方式名を列挙値へ変換する"],
 //   "引数": {"value": "JSONオブジェクト", "path": "項目パス"},
 //   "戻り値": {"TrainingTemplate": "復元したテンプレート"},
-//   "エラー": {"UnknownField": "未知の項目", "InvalidField": "必須項目なし・未知の学習方式", "TypeMismatch": "型が違う"}
+//   "エラー": {"UnknownField": "未知の項目", "InvalidField": "必須項目なし・未知の学習方式", "TypeMismatch":
+//   "型が違う"}
 // }
 TrainingTemplate parse_template(const JsonValue& value, const std::string& path) {
     require_kind(value, JsonKind::Object, path, "オブジェクト");
@@ -881,11 +897,13 @@ TrainingTemplate parse_template(const JsonValue& value, const std::string& path)
 
     const JsonValue& ranges = array_member(value, "hyperparameters", path);
     for (std::size_t i = 0; i < ranges.items.size(); ++i)
-        tmpl.hyperparameters.push_back(parse_hyperparameter(ranges.items[i], indexed(child(path, "hyperparameters"), i)));
+        tmpl.hyperparameters.push_back(
+            parse_hyperparameter(ranges.items[i], indexed(child(path, "hyperparameters"), i)));
     tmpl.required_dataset_roles = string_array_member(value, "required_dataset_roles", path);
     tmpl.required_checkpoint_fields = string_array_member(value, "required_checkpoint_fields", path);
     tmpl.hardware = parse_hardware(require_member(value, "hardware", path), child(path, "hardware"));
-    tmpl.compatibility = parse_compatibility(require_member(value, "compatibility", path), child(path, "compatibility"));
+    tmpl.compatibility =
+        parse_compatibility(require_member(value, "compatibility", path), child(path, "compatibility"));
     return tmpl;
 }
 
@@ -1018,9 +1036,12 @@ void append_template(std::string& out, const TrainingTemplate& tmpl) {
 // }
 std::string_view trainer_type_name(TrainerType type) {
     switch (type) {
-    case TrainerType::Supervised: return "supervised";
-    case TrainerType::PolicyValue: return "policy_value";
-    case TrainerType::TemporalDifference: return "temporal_difference";
+    case TrainerType::Supervised:
+        return "supervised";
+    case TrainerType::PolicyValue:
+        return "policy_value";
+    case TrainerType::TemporalDifference:
+        return "temporal_difference";
     }
     // 列挙範囲外の値は空文字にし、検証側で未知として扱わせる。
     return "";
@@ -1033,7 +1054,8 @@ std::string_view trainer_type_name(TrainerType type) {
 //   "戻り値": {"optional<TrainerType>": "既知の値ならその学習方式。未知ならstd::nullopt"}
 // }
 std::optional<TrainerType> parse_trainer_type(std::string_view name) {
-    for (const TrainerType type : {TrainerType::Supervised, TrainerType::PolicyValue, TrainerType::TemporalDifference}) {
+    for (const TrainerType type :
+         {TrainerType::Supervised, TrainerType::PolicyValue, TrainerType::TemporalDifference}) {
         if (trainer_type_name(type) == name)
             return type;
     }
@@ -1048,16 +1070,26 @@ std::optional<TrainerType> parse_trainer_type(std::string_view name) {
 // }
 std::string_view template_registry_error_name(TemplateRegistryErrorCode code) {
     switch (code) {
-    case TemplateRegistryErrorCode::InvalidField: return "InvalidField";
-    case TemplateRegistryErrorCode::OutOfRange: return "OutOfRange";
-    case TemplateRegistryErrorCode::UnknownField: return "UnknownField";
-    case TemplateRegistryErrorCode::DuplicateEntry: return "DuplicateEntry";
-    case TemplateRegistryErrorCode::DuplicateTemplateVersion: return "DuplicateTemplateVersion";
-    case TemplateRegistryErrorCode::NotFound: return "NotFound";
-    case TemplateRegistryErrorCode::TypeMismatch: return "TypeMismatch";
-    case TemplateRegistryErrorCode::MalformedJson: return "MalformedJson";
-    case TemplateRegistryErrorCode::UnsupportedSchemaName: return "UnsupportedSchemaName";
-    case TemplateRegistryErrorCode::UnsupportedSchemaVersion: return "UnsupportedSchemaVersion";
+    case TemplateRegistryErrorCode::InvalidField:
+        return "InvalidField";
+    case TemplateRegistryErrorCode::OutOfRange:
+        return "OutOfRange";
+    case TemplateRegistryErrorCode::UnknownField:
+        return "UnknownField";
+    case TemplateRegistryErrorCode::DuplicateEntry:
+        return "DuplicateEntry";
+    case TemplateRegistryErrorCode::DuplicateTemplateVersion:
+        return "DuplicateTemplateVersion";
+    case TemplateRegistryErrorCode::NotFound:
+        return "NotFound";
+    case TemplateRegistryErrorCode::TypeMismatch:
+        return "TypeMismatch";
+    case TemplateRegistryErrorCode::MalformedJson:
+        return "MalformedJson";
+    case TemplateRegistryErrorCode::UnsupportedSchemaName:
+        return "UnsupportedSchemaName";
+    case TemplateRegistryErrorCode::UnsupportedSchemaVersion:
+        return "UnsupportedSchemaVersion";
     }
     return "Unknown";
 }
@@ -1119,11 +1151,11 @@ std::vector<TemplateValidationIssue> validate_training_template(const TrainingTe
 }
 
 // {
-//   "責務": {"require_valid_training_template": "テンプレートが有効であることを保証し、無効なら最初の問題を例外で送出する"},
-//   "処理": ["validate_training_templateを実行する", "問題があれば先頭の問題を種別つきで送出する"],
-//   "引数": {"tmpl": "検証対象のテンプレート"},
-//   "戻り値": {"void": "有効なら何も返さない"},
-//   "エラー": {"TrainingTemplateRegistryError": "1件でも問題があるとき。種別と項目パスは先頭の問題に一致する"}
+//   "責務": {"require_valid_training_template":
+//   "テンプレートが有効であることを保証し、無効なら最初の問題を例外で送出する"}, "処理":
+//   ["validate_training_templateを実行する", "問題があれば先頭の問題を種別つきで送出する"], "引数": {"tmpl":
+//   "検証対象のテンプレート"}, "戻り値": {"void": "有効なら何も返さない"}, "エラー": {"TrainingTemplateRegistryError":
+//   "1件でも問題があるとき。種別と項目パスは先頭の問題に一致する"}
 // }
 void require_valid_training_template(const TrainingTemplate& tmpl) {
     const std::vector<TemplateValidationIssue> issues = validate_training_template(tmpl);
@@ -1252,7 +1284,8 @@ std::string serialize_training_template_registry(const TrainingTemplateRegistry&
         const auto tmpl = registry.find(summary.template_id, summary.version);
         // 一覧から取った識別子と版は必ず存在するが、念のため欠落は飛ばさず例外にする。
         if (!tmpl)
-            throw_registry_error(TemplateRegistryErrorCode::NotFound, summary.template_id, "一覧にある版が見つかりません");
+            throw_registry_error(TemplateRegistryErrorCode::NotFound, summary.template_id,
+                                 "一覧にある版が見つかりません");
         if (!first)
             out.push_back(',');
         first = false;
@@ -1272,7 +1305,8 @@ std::string serialize_training_template_registry(const TrainingTemplateRegistry&
 //   "引数": {"json": "読み込むJSON文字列"},
 //   "戻り値": {"TrainingTemplateRegistry": "復元したregistry"},
 //   "エラー": {
-//     "TrainingTemplateRegistryError": "構文不正（MalformedJson）、未知のschema名（UnsupportedSchemaName）、未知のschema版（UnsupportedSchemaVersion）、未知項目、型違い、値域外、重複など。項目パスはtemplates[i]から始まる"
+//     "TrainingTemplateRegistryError":
+//     "構文不正（MalformedJson）、未知のschema名（UnsupportedSchemaName）、未知のschema版（UnsupportedSchemaVersion）、未知項目、型違い、値域外、重複など。項目パスはtemplates[i]から始まる"
 //   }
 // }
 TrainingTemplateRegistry deserialize_training_template_registry(std::string_view json) {
@@ -1285,8 +1319,7 @@ TrainingTemplateRegistry deserialize_training_template_registry(std::string_view
     const std::string root_path{};
     const JsonValue& schema = require_member(root, "schema", root_path);
     if (schema.kind != JsonKind::String || schema.text != kTrainingTemplateRegistrySchemaName)
-        throw_registry_error(TemplateRegistryErrorCode::UnsupportedSchemaName, "schema",
-                             "未対応のschema名です");
+        throw_registry_error(TemplateRegistryErrorCode::UnsupportedSchemaName, "schema", "未対応のschema名です");
 
     const std::uint32_t version = as_uint32(require_member(root, "schema_version", root_path), "schema_version");
     if (version != kTrainingTemplateRegistrySchemaVersion)
@@ -1302,8 +1335,7 @@ TrainingTemplateRegistry deserialize_training_template_registry(std::string_view
             registry.register_template(std::move(tmpl));
         } catch (const TrainingTemplateRegistryError& error) {
             // 登録時の項目パスに配列の位置を付けて、どのテンプレートの問題かを分かるようにする。
-            throw_registry_error(error.code(), error.field().empty() ? path : path + "." + error.field(),
-                                 error.what());
+            throw_registry_error(error.code(), error.field().empty() ? path : path + "." + error.field(), error.what());
         }
     }
     return registry;

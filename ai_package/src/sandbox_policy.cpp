@@ -103,7 +103,8 @@ void apply_resource(ResourceLimits& limits, const ResourceRequest& request) {
 //   "副作用": { "required": "denied が true のとき項目を末尾へ加える" }
 // }
 void add_if_required(std::vector<SandboxFeature>& required, SandboxFeature feature, bool denied) {
-    if (denied) required.push_back(feature);
+    if (denied)
+        required.push_back(feature);
 }
 
 } // namespace
@@ -127,14 +128,14 @@ SandboxPolicy PolicyBuilder::build(const ManifestPermissions& manifest) const {
     std::vector<ManifestIssue> unknown;
     for (std::size_t i = 0; i < manifest.permissions.size(); ++i) {
         if (permission_kind_name(manifest.permissions[i].kind).empty()) {
-            unknown.push_back(unknown_kind_issue(
-                "$.permissions[" + std::to_string(i) + "].kind", ManifestIssueCode::unknown_permission));
+            unknown.push_back(unknown_kind_issue("$.permissions[" + std::to_string(i) + "].kind",
+                                                 ManifestIssueCode::unknown_permission));
         }
     }
     for (std::size_t i = 0; i < manifest.resources.size(); ++i) {
         if (resource_kind_name(manifest.resources[i].kind).empty()) {
-            unknown.push_back(unknown_kind_issue(
-                "$.resources[" + std::to_string(i) + "].kind", ManifestIssueCode::unknown_resource));
+            unknown.push_back(
+                unknown_kind_issue("$.resources[" + std::to_string(i) + "].kind", ManifestIssueCode::unknown_resource));
         }
     }
     if (!unknown.empty()) {

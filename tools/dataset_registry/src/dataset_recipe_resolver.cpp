@@ -16,13 +16,15 @@
 namespace kadoka::dataset {
 namespace {
 
-/* { "責務": { "is_positive_finite": "値が有限かつ0より大きいかを判定する" }, "戻り値": { "result": "有限かつ正ならtrue" } } */
+/* { "責務": { "is_positive_finite": "値が有限かつ0より大きいかを判定する" }, "戻り値": { "result": "有限かつ正ならtrue"
+ * } } */
 bool is_positive_finite(double value) noexcept {
     // NaNは比較が常に偽になるため有限性の判定と併用する
     return std::isfinite(value) && value > 0.0;
 }
 
-/* { "責務": { "sum_weights": "エントリ列の重みを先頭から順に加算する" }, "処理": ["順序を固定し直列化と読み戻しの合計を一致させる"] } */
+/* { "責務": { "sum_weights": "エントリ列の重みを先頭から順に加算する" }, "処理":
+ * ["順序を固定し直列化と読み戻しの合計を一致させる"] } */
 double sum_weights(const std::vector<ResolvedDatasetEntry>& entries) {
     double total = 0.0;
     for (const auto& entry : entries) {
@@ -60,8 +62,7 @@ void validate_plan(const ResolvedDatasetPlan& plan) {
         if (!is_positive_finite(entry.weight)) {
             throw std::invalid_argument("重みは有限かつ正である必要があります");
         }
-        if (!std::isfinite(entry.normalized_weight) || entry.normalized_weight < 0.0 ||
-            entry.normalized_weight > 1.0) {
+        if (!std::isfinite(entry.normalized_weight) || entry.normalized_weight < 0.0 || entry.normalized_weight > 1.0) {
             throw std::invalid_argument("正規化重みは0以上1以下である必要があります");
         }
         // 昇順かつ重複なしであることを確認する
@@ -81,7 +82,8 @@ void validate_plan(const ResolvedDatasetPlan& plan) {
     }
 }
 
-/* { "責務": { "json_quote": "文字列をJSONの文字列リテラルに変換する" }, "処理": ["二重引用符と反斜線と制御文字を退避する"] } */
+/* { "責務": { "json_quote": "文字列をJSONの文字列リテラルに変換する" }, "処理":
+ * ["二重引用符と反斜線と制御文字を退避する"] } */
 std::string json_quote(std::string_view text) {
     std::string out = "\"";
     for (const char c : text) {
@@ -108,7 +110,8 @@ std::string json_quote(std::string_view text) {
     return out;
 }
 
-/* { "責務": { "format_double": "実数を読み戻しで同じ値になる十進表記にする" }, "処理": ["17桁の有効数字で書式化する"] } */
+/* { "責務": { "format_double": "実数を読み戻しで同じ値になる十進表記にする" }, "処理": ["17桁の有効数字で書式化する"] }
+ */
 std::string format_double(double value) {
     char buf[64];
     std::snprintf(buf, sizeof buf, "%.17g", value);
@@ -176,7 +179,8 @@ class JsonParser {
   private:
     static constexpr std::size_t kMaxDepth = 32;
 
-    /* { "責務": { "parse_value": "次の位置のJSON値を先頭文字で振り分けて解析する" }, "引数": { "depth": "現在のネストの深さ" } } */
+    /* { "責務": { "parse_value": "次の位置のJSON値を先頭文字で振り分けて解析する" }, "引数": { "depth":
+     * "現在のネストの深さ" } } */
     JsonValue parse_value(std::size_t depth) {
         if (depth > kMaxDepth) {
             fail("ネストが深すぎます");
@@ -212,11 +216,12 @@ class JsonParser {
         fail("値の先頭文字が不正です");
     }
 
-    /* { "責務": { "parse_object": "オブジェクトを解析し重複キーを拒否する" }, "引数": { "depth": "現在のネストの深さ" } } */
+    /* { "責務": { "parse_object": "オブジェクトを解析し重複キーを拒否する" }, "引数": { "depth": "現在のネストの深さ" }
+     * } */
     JsonValue parse_object(std::size_t depth) {
         JsonValue value;
         value.kind = JsonValue::Kind::object;
-        ++pos_;  // '{' を読み飛ばす
+        ++pos_; // '{' を読み飛ばす
         skip_ws();
         if (peek() == '}') {
             ++pos_;
@@ -255,7 +260,7 @@ class JsonParser {
     JsonValue parse_array(std::size_t depth) {
         JsonValue value;
         value.kind = JsonValue::Kind::array;
-        ++pos_;  // '[' を読み飛ばす
+        ++pos_; // '[' を読み飛ばす
         skip_ws();
         if (peek() == ']') {
             ++pos_;
@@ -285,7 +290,7 @@ class JsonParser {
     }
     */
     std::string parse_string() {
-        ++pos_;  // 開きの二重引用符を読み飛ばす
+        ++pos_; // 開きの二重引用符を読み飛ばす
         std::string out;
         while (true) {
             if (pos_ >= text_.size()) {
@@ -365,7 +370,8 @@ class JsonParser {
         return code;
     }
 
-    /* { "責務": { "append_utf8": "BMPのコードポイントをUTF-8にして追加する" }, "副作用": { "out": "UTF-8のバイト列を追加する" } } */
+    /* { "責務": { "append_utf8": "BMPのコードポイントをUTF-8にして追加する" }, "副作用": { "out":
+     * "UTF-8のバイト列を追加する" } } */
     static void append_utf8(std::string& out, std::uint32_t code) {
         if (code < 0x80) {
             out.push_back(static_cast<char>(code));
@@ -379,7 +385,8 @@ class JsonParser {
         }
     }
 
-    /* { "責務": { "parse_number": "JSONの数値文法に従う文字列を切り出し元の表記を保持する" }, "エラー": { "文法違反": "std::invalid_argumentを送出する" } } */
+    /* { "責務": { "parse_number": "JSONの数値文法に従う文字列を切り出し元の表記を保持する" }, "エラー": { "文法違反":
+     * "std::invalid_argumentを送出する" } } */
     JsonValue parse_number() {
         const std::size_t start = pos_;
         if (peek() == '-') {
@@ -418,7 +425,8 @@ class JsonParser {
         return pos_ > start;
     }
 
-    /* { "責務": { "parse_literal": "true、false、nullのいずれかを読む" }, "引数": { "word": "期待する語", "kind": "値の種類", "boolean": "真偽値" } } */
+    /* { "責務": { "parse_literal": "true、false、nullのいずれかを読む" }, "引数": { "word": "期待する語", "kind":
+     * "値の種類", "boolean": "真偽値" } } */
     JsonValue parse_literal(std::string_view word, JsonValue::Kind kind, bool boolean) {
         if (text_.substr(pos_, word.size()) != word) {
             fail("未知のリテラルです");
@@ -430,8 +438,11 @@ class JsonParser {
         return value;
     }
 
-    /* { "責務": { "peek": "現在位置の文字を返す。末尾では終端記号を返す" }, "戻り値": { "c": "現在の文字、末尾なら'\\0'" } } */
-    char peek() const noexcept { return pos_ < text_.size() ? text_[pos_] : '\0'; }
+    /* { "責務": { "peek": "現在位置の文字を返す。末尾では終端記号を返す" }, "戻り値": { "c":
+     * "現在の文字、末尾なら'\\0'" } } */
+    char peek() const noexcept {
+        return pos_ < text_.size() ? text_[pos_] : '\0';
+    }
 
     /* { "責務": { "skip_ws": "JSONの空白文字を読み飛ばす" }, "副作用": { "pos_": "空白の分だけ進める" } } */
     void skip_ws() {
@@ -441,17 +452,18 @@ class JsonParser {
         }
     }
 
-    /* { "責務": { "fail": "位置付きの構文エラーを送出する" }, "エラー": { "常に": "std::invalid_argumentを送出する" } } */
+    /* { "責務": { "fail": "位置付きの構文エラーを送出する" }, "エラー": { "常に": "std::invalid_argumentを送出する" } }
+     */
     [[noreturn]] void fail(const char* message) const {
-        throw std::invalid_argument(std::string("JSON解析エラー: ") + message +
-                                    " 位置=" + std::to_string(pos_));
+        throw std::invalid_argument(std::string("JSON解析エラー: ") + message + " 位置=" + std::to_string(pos_));
     }
 
     std::string_view text_;
     std::size_t pos_{0};
 };
 
-/* { "責務": { "required_member": "オブジェクトから必須キーの値を取り出す" }, "エラー": { "キーが無い": "std::invalid_argumentを送出する" } } */
+/* { "責務": { "required_member": "オブジェクトから必須キーの値を取り出す" }, "エラー": { "キーが無い":
+ * "std::invalid_argumentを送出する" } } */
 const JsonValue& required_member(const JsonValue& object, std::string_view key) {
     for (std::size_t i = 0; i < object.keys.size(); ++i) {
         if (object.keys[i] == key) {
@@ -461,7 +473,8 @@ const JsonValue& required_member(const JsonValue& object, std::string_view key) 
     throw std::invalid_argument("必須キーがありません: " + std::string(key));
 }
 
-/* { "責務": { "expect_object": "値がオブジェクトで、許可外のキーが無いことを確認する" }, "エラー": { "型違い・未知のキー": "std::invalid_argumentを送出する" } } */
+/* { "責務": { "expect_object": "値がオブジェクトで、許可外のキーが無いことを確認する" }, "エラー": {
+ * "型違い・未知のキー": "std::invalid_argumentを送出する" } } */
 void expect_object(const JsonValue& value, std::initializer_list<std::string_view> allowed) {
     if (value.kind != JsonValue::Kind::object) {
         throw std::invalid_argument("オブジェクトである必要があります");
@@ -473,7 +486,8 @@ void expect_object(const JsonValue& value, std::initializer_list<std::string_vie
     }
 }
 
-/* { "責務": { "as_string": "JSON値が文字列であることを確認して取り出す" }, "エラー": { "型違い": "std::invalid_argumentを送出する" } } */
+/* { "責務": { "as_string": "JSON値が文字列であることを確認して取り出す" }, "エラー": { "型違い":
+ * "std::invalid_argumentを送出する" } } */
 const std::string& as_string(const JsonValue& value, std::string_view name) {
     if (value.kind != JsonValue::Kind::string) {
         throw std::invalid_argument(std::string(name) + "は文字列である必要があります");
@@ -481,7 +495,8 @@ const std::string& as_string(const JsonValue& value, std::string_view name) {
     return value.text;
 }
 
-/* { "責務": { "as_uint64": "JSON数値を非負の整数として完全に読む" }, "エラー": { "整数でない・範囲外": "std::invalid_argumentを送出する" } } */
+/* { "責務": { "as_uint64": "JSON数値を非負の整数として完全に読む" }, "エラー": { "整数でない・範囲外":
+ * "std::invalid_argumentを送出する" } } */
 std::uint64_t as_uint64(const JsonValue& value, std::string_view name) {
     std::uint64_t number = 0;
     const char* first = value.text.data();
@@ -496,7 +511,8 @@ std::uint64_t as_uint64(const JsonValue& value, std::string_view name) {
     return number;
 }
 
-/* { "責務": { "as_double": "JSON数値を有限の実数として完全に読む" }, "エラー": { "範囲外・型違い": "std::invalid_argumentを送出する" } } */
+/* { "責務": { "as_double": "JSON数値を有限の実数として完全に読む" }, "エラー": { "範囲外・型違い":
+ * "std::invalid_argumentを送出する" } } */
 double as_double(const JsonValue& value, std::string_view name) {
     double number = 0.0;
     const char* first = value.text.data();
@@ -661,7 +677,7 @@ DatasetResolveResult resolve_dataset_recipe(const DatasetRecipe& recipe, std::sp
     for (const auto* source : representatives) {
         const std::string& id = source->dataset_id;
         if (!is_positive_finite(source->weight)) {
-            continue;  // 重みの誤りは上で報告済み
+            continue; // 重みの誤りは上で報告済み
         }
         if (source->role != recipe.split_policy.role) {
             add_error(DatasetResolveErrorCode::role_mismatch, id, "recipeの用途が分割方針と一致しません");
@@ -670,7 +686,7 @@ DatasetResolveResult resolve_dataset_recipe(const DatasetRecipe& recipe, std::sp
             add_error(DatasetResolveErrorCode::digest_unpinned, id, "分割方針によりdigestの固定が必要です");
         }
         if (ambiguous.contains(id)) {
-            continue;  // poolの重複は上で報告済み
+            continue; // poolの重複は上で報告済み
         }
         const auto found = index.find(id);
         if (found == index.end()) {
@@ -696,8 +712,8 @@ DatasetResolveResult resolve_dataset_recipe(const DatasetRecipe& recipe, std::sp
         }
         // この宣言に新しいエラーが無ければ採用する
         if (errors.size() == before) {
-            entries.push_back(ResolvedDatasetEntry{id, entry.digest, entry.role, entry.record_count,
-                                                   source->weight, 0.0});
+            entries.push_back(
+                ResolvedDatasetEntry{id, entry.digest, entry.role, entry.record_count, source->weight, 0.0});
         }
     }
 
@@ -712,13 +728,12 @@ DatasetResolveResult resolve_dataset_recipe(const DatasetRecipe& recipe, std::sp
     }
 
     // エラーを dataset_id と種別の順に並べ、結果を決定的にする
-    std::stable_sort(errors.begin(), errors.end(),
-                     [](const DatasetResolveError& lhs, const DatasetResolveError& rhs) {
-                         if (lhs.dataset_id != rhs.dataset_id) {
-                             return lhs.dataset_id < rhs.dataset_id;
-                         }
-                         return lhs.code < rhs.code;
-                     });
+    std::stable_sort(errors.begin(), errors.end(), [](const DatasetResolveError& lhs, const DatasetResolveError& rhs) {
+        if (lhs.dataset_id != rhs.dataset_id) {
+            return lhs.dataset_id < rhs.dataset_id;
+        }
+        return lhs.code < rhs.code;
+    });
 
     DatasetResolveResult result;
     if (errors.empty()) {

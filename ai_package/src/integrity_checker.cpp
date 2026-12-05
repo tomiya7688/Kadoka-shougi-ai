@@ -60,9 +60,7 @@ bool is_absolute_path(std::string_view path) noexcept {
     if (!path.empty() && path.front() == '/') {
         return true;
     }
-    return path.size() >= 2
-        && std::isalpha(static_cast<unsigned char>(path[0])) != 0
-        && path[1] == ':';
+    return path.size() >= 2 && std::isalpha(static_cast<unsigned char>(path[0])) != 0 && path[1] == ':';
 }
 
 /*
@@ -182,9 +180,8 @@ bool is_sha256_hex(std::string_view value) noexcept {
     if (value.size() != kSha256HexLength) {
         return false;
     }
-    return std::all_of(value.begin(), value.end(), [](char c) {
-        return std::isxdigit(static_cast<unsigned char>(c)) != 0;
-    });
+    return std::all_of(value.begin(), value.end(),
+                       [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; });
 }
 
 /*
@@ -212,9 +209,9 @@ std::string to_lower_ascii(std::string_view value) {
     "3: 実要素を積み、その位置がシンボリックリンクなら参照先で置き換えて先頭へ差し込む",
     "4: 参照先が絶対パスなら、または辿る回数が上限を超えたら、ルート外とみなす"
   ],
-  "引数": {"pending": "解決する要素の列（親ディレクトリと必要ならリンク参照先）", "links": "シンボリックリンクの対応表"},
-  "戻り値": {"escapes": "ルート外に出る経路ならtrue"},
-  "補足": ["スタックにはシンボリックリンクを残さないため、循環は回数上限で打ち切る"]
+  "引数": {"pending": "解決する要素の列（親ディレクトリと必要ならリンク参照先）", "links":
+"シンボリックリンクの対応表"}, "戻り値": {"escapes": "ルート外に出る経路ならtrue"}, "補足":
+["スタックにはシンボリックリンクを残さないため、循環は回数上限で打ち切る"]
 }
 */
 bool escapes_root(std::deque<std::string> pending, const SymlinkTable& links) {
@@ -257,7 +254,7 @@ bool escapes_root(std::deque<std::string> pending, const SymlinkTable& links) {
     return false;
 }
 
-}  // namespace
+} // namespace
 
 /*
 {
@@ -267,12 +264,9 @@ bool escapes_root(std::deque<std::string> pending, const SymlinkTable& links) {
 }
 */
 std::size_t IntegrityReport::error_count() const noexcept {
-    return static_cast<std::size_t>(std::count_if(
-        findings.begin(),
-        findings.end(),
-        [](const IntegrityFinding& finding) {
-            return finding.severity == IntegritySeverity::Error;
-        }));
+    return static_cast<std::size_t>(
+        std::count_if(findings.begin(), findings.end(),
+                      [](const IntegrityFinding& finding) { return finding.severity == IntegritySeverity::Error; }));
 }
 
 /*
@@ -295,10 +289,8 @@ bool IntegrityReport::passed() const noexcept {
 }
 */
 bool IntegrityReport::contains(IntegrityFindingCode code) const noexcept {
-    return std::any_of(
-        findings.begin(),
-        findings.end(),
-        [code](const IntegrityFinding& finding) { return finding.code == code; });
+    return std::any_of(findings.begin(), findings.end(),
+                       [code](const IntegrityFinding& finding) { return finding.code == code; });
 }
 
 /*
@@ -325,26 +317,18 @@ bool IntegrityReport::contains(IntegrityFindingCode code) const noexcept {
 */
 IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
     IntegrityReport report;
-    const auto add = [&report](IntegrityFindingCode code,
-                               IntegritySeverity severity,
-                               const std::string& path,
+    const auto add = [&report](IntegrityFindingCode code, IntegritySeverity severity, const std::string& path,
                                std::string message) {
         report.findings.push_back(IntegrityFinding{code, severity, path, std::move(message)});
     };
 
     // 1: APIバージョンは完全一致のみ許可する
     if (input.api_version != input.supported_api_version) {
-        add(IntegrityFindingCode::ApiVersionMismatch,
-            IntegritySeverity::Error,
-            "",
-            "APIバージョンが一致しません: パッケージ=" + input.api_version
-                + ", ホスト=" + input.supported_api_version);
+        add(IntegrityFindingCode::ApiVersionMismatch, IntegritySeverity::Error, "",
+            "APIバージョンが一致しません: パッケージ=" + input.api_version + ", ホスト=" + input.supported_api_version);
     }
     if (input.entries.size() > input.limits.max_entries) {
-        add(IntegrityFindingCode::SizeLimitExceeded,
-            IntegritySeverity::Error,
-            "",
-            "エントリ数が上限を超えています");
+        add(IntegrityFindingCode::SizeLimitExceeded, IntegritySeverity::Error, "", "エントリ数が上限を超えています");
     }
 
     // 2: 字句検査・重複検出・シンボリックリンク表の作成
@@ -359,9 +343,7 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
         }
         // 同じパスの2件目以降は検査対象から外し、重複として記録する
         if (!seen_entries.insert(entry.path).second) {
-            add(IntegrityFindingCode::DuplicatePath,
-                IntegritySeverity::Error,
-                entry.path,
+            add(IntegrityFindingCode::DuplicatePath, IntegritySeverity::Error, entry.path,
                 "同じパスのエントリが複数あります");
             continue;
         }
@@ -384,8 +366,7 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
     bool total_exceeded = false;
     for (std::size_t i = 0; i < input.entries.size(); ++i) {
         const auto& entry = input.entries[i];
-        if (usable_index.find(entry.path) == usable_index.end()
-            || usable_index.at(entry.path) != i) {
+        if (usable_index.find(entry.path) == usable_index.end() || usable_index.at(entry.path) != i) {
             continue;
         }
         // 親ディレクトリの経路（ルートからの実要素）
@@ -394,9 +375,7 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
 
         if (entry.kind == IntegrityEntryKind::Symlink) {
             if (is_absolute_path(entry.symlink_target)) {
-                add(IntegrityFindingCode::SymlinkEscape,
-                    IntegritySeverity::Error,
-                    entry.path,
+                add(IntegrityFindingCode::SymlinkEscape, IntegritySeverity::Error, entry.path,
                     "絶対パスを参照するシンボリックリンクです: " + entry.symlink_target);
                 continue;
             }
@@ -404,25 +383,19 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
             const auto target = split_components(entry.symlink_target);
             pending.insert(pending.end(), target.begin(), target.end());
             if (escapes_root(std::move(pending), links)) {
-                add(IntegrityFindingCode::SymlinkEscape,
-                    IntegritySeverity::Error,
-                    entry.path,
+                add(IntegrityFindingCode::SymlinkEscape, IntegritySeverity::Error, entry.path,
                     "参照先がルートの外に出るシンボリックリンクです: " + entry.symlink_target);
                 continue;
             }
             // ルート内を指すリンクは許可し、記録のみ残す
-            add(IntegrityFindingCode::SymlinkInsideRoot,
-                IntegritySeverity::Warning,
-                entry.path,
+            add(IntegrityFindingCode::SymlinkInsideRoot, IntegritySeverity::Warning, entry.path,
                 "ルート内を参照するシンボリックリンクです: " + entry.symlink_target);
             continue;
         }
 
         // 通常ファイルとディレクトリは、親経路にルート外へ出るリンクが無いことを求める
         if (escapes_root(std::deque<std::string>(parent.begin(), parent.end()), links)) {
-            add(IntegrityFindingCode::SymlinkEscape,
-                IntegritySeverity::Error,
-                entry.path,
+            add(IntegrityFindingCode::SymlinkEscape, IntegritySeverity::Error, entry.path,
                 "親ディレクトリがシンボリックリンク経由でルートの外に出ます");
             continue;
         }
@@ -432,9 +405,7 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
 
         // 通常ファイルのサイズを、1件の上限と合計の上限の両方で検査する
         if (entry.size_bytes > input.limits.max_entry_bytes) {
-            add(IntegrityFindingCode::SizeLimitExceeded,
-                IntegritySeverity::Error,
-                entry.path,
+            add(IntegrityFindingCode::SizeLimitExceeded, IntegritySeverity::Error, entry.path,
                 "ファイルサイズが1件の上限を超えています");
         }
         if (!total_exceeded) {
@@ -445,15 +416,11 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
             }
         }
         if (!is_sha256_hex(entry.sha256_hex)) {
-            add(IntegrityFindingCode::InvalidDigest,
-                IntegritySeverity::Error,
-                entry.path,
+            add(IntegrityFindingCode::InvalidDigest, IntegritySeverity::Error, entry.path,
                 "エントリのSHA-256形式が不正です");
         }
         if (manifest_paths.find(entry.path) == manifest_paths.end()) {
-            add(IntegrityFindingCode::UndeclaredFile,
-                IntegritySeverity::Error,
-                entry.path,
+            add(IntegrityFindingCode::UndeclaredFile, IntegritySeverity::Error, entry.path,
                 "マニフェストに宣言されていないファイルです");
         }
     }
@@ -466,55 +433,41 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
             continue;
         }
         if (!seen_manifest.insert(declared.path).second) {
-            add(IntegrityFindingCode::DuplicatePath,
-                IntegritySeverity::Error,
-                declared.path,
+            add(IntegrityFindingCode::DuplicatePath, IntegritySeverity::Error, declared.path,
                 "マニフェストに同じパスが複数あります");
             continue;
         }
         const bool declared_digest_ok = is_sha256_hex(declared.sha256_hex);
         if (!declared_digest_ok) {
-            add(IntegrityFindingCode::InvalidDigest,
-                IntegritySeverity::Error,
-                declared.path,
+            add(IntegrityFindingCode::InvalidDigest, IntegritySeverity::Error, declared.path,
                 "マニフェストのSHA-256形式が不正です");
         }
         const auto found = usable_index.find(declared.path);
         if (found == usable_index.end()) {
-            add(IntegrityFindingCode::MissingFile,
-                IntegritySeverity::Error,
-                declared.path,
+            add(IntegrityFindingCode::MissingFile, IntegritySeverity::Error, declared.path,
                 "マニフェストに宣言されたファイルがアーカイブにありません");
             continue;
         }
         const auto& entry = input.entries[found->second];
         if (entry.kind != IntegrityEntryKind::Regular) {
-            add(IntegrityFindingCode::KindMismatch,
-                IntegritySeverity::Error,
-                declared.path,
+            add(IntegrityFindingCode::KindMismatch, IntegritySeverity::Error, declared.path,
                 "マニフェストは通常ファイルとして宣言していますが、アーカイブ内の種別が異なります");
             continue;
         }
-        if (declared_digest_ok && is_sha256_hex(entry.sha256_hex)
-            && to_lower_ascii(declared.sha256_hex) != to_lower_ascii(entry.sha256_hex)) {
-            add(IntegrityFindingCode::HashMismatch,
-                IntegritySeverity::Error,
-                declared.path,
+        if (declared_digest_ok && is_sha256_hex(entry.sha256_hex) &&
+            to_lower_ascii(declared.sha256_hex) != to_lower_ascii(entry.sha256_hex)) {
+            add(IntegrityFindingCode::HashMismatch, IntegritySeverity::Error, declared.path,
                 "SHA-256がマニフェストと一致しません");
         }
         if (entry.size_bytes != declared.size_bytes) {
-            add(IntegrityFindingCode::SizeMismatch,
-                IntegritySeverity::Error,
-                declared.path,
+            add(IntegrityFindingCode::SizeMismatch, IntegritySeverity::Error, declared.path,
                 "バイト数がマニフェストと一致しません");
         }
     }
 
     // 6: 合計サイズ
     if (total_exceeded) {
-        add(IntegrityFindingCode::SizeLimitExceeded,
-            IntegritySeverity::Error,
-            "",
+        add(IntegrityFindingCode::SizeLimitExceeded, IntegritySeverity::Error, "",
             "通常ファイルの合計サイズが上限を超えています");
     }
     return report;
@@ -530,20 +483,34 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
 */
 std::string_view to_string(IntegrityFindingCode code) noexcept {
     switch (code) {
-        case IntegrityFindingCode::HashMismatch: return "HashMismatch";
-        case IntegrityFindingCode::SizeMismatch: return "SizeMismatch";
-        case IntegrityFindingCode::MissingFile: return "MissingFile";
-        case IntegrityFindingCode::UndeclaredFile: return "UndeclaredFile";
-        case IntegrityFindingCode::KindMismatch: return "KindMismatch";
-        case IntegrityFindingCode::PathTraversal: return "PathTraversal";
-        case IntegrityFindingCode::AbsolutePath: return "AbsolutePath";
-        case IntegrityFindingCode::UnsafePath: return "UnsafePath";
-        case IntegrityFindingCode::SymlinkEscape: return "SymlinkEscape";
-        case IntegrityFindingCode::SymlinkInsideRoot: return "SymlinkInsideRoot";
-        case IntegrityFindingCode::SizeLimitExceeded: return "SizeLimitExceeded";
-        case IntegrityFindingCode::ApiVersionMismatch: return "ApiVersionMismatch";
-        case IntegrityFindingCode::DuplicatePath: return "DuplicatePath";
-        case IntegrityFindingCode::InvalidDigest: return "InvalidDigest";
+    case IntegrityFindingCode::HashMismatch:
+        return "HashMismatch";
+    case IntegrityFindingCode::SizeMismatch:
+        return "SizeMismatch";
+    case IntegrityFindingCode::MissingFile:
+        return "MissingFile";
+    case IntegrityFindingCode::UndeclaredFile:
+        return "UndeclaredFile";
+    case IntegrityFindingCode::KindMismatch:
+        return "KindMismatch";
+    case IntegrityFindingCode::PathTraversal:
+        return "PathTraversal";
+    case IntegrityFindingCode::AbsolutePath:
+        return "AbsolutePath";
+    case IntegrityFindingCode::UnsafePath:
+        return "UnsafePath";
+    case IntegrityFindingCode::SymlinkEscape:
+        return "SymlinkEscape";
+    case IntegrityFindingCode::SymlinkInsideRoot:
+        return "SymlinkInsideRoot";
+    case IntegrityFindingCode::SizeLimitExceeded:
+        return "SizeLimitExceeded";
+    case IntegrityFindingCode::ApiVersionMismatch:
+        return "ApiVersionMismatch";
+    case IntegrityFindingCode::DuplicatePath:
+        return "DuplicatePath";
+    case IntegrityFindingCode::InvalidDigest:
+        return "InvalidDigest";
     }
     return "Unknown";
 }
@@ -558,10 +525,12 @@ std::string_view to_string(IntegrityFindingCode code) noexcept {
 */
 std::string_view to_string(IntegritySeverity severity) noexcept {
     switch (severity) {
-        case IntegritySeverity::Warning: return "Warning";
-        case IntegritySeverity::Error: return "Error";
+    case IntegritySeverity::Warning:
+        return "Warning";
+    case IntegritySeverity::Error:
+        return "Error";
     }
     return "Unknown";
 }
 
-}  // namespace kadoka::shogi::ai_package
+} // namespace kadoka::shogi::ai_package

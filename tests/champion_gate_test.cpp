@@ -51,8 +51,7 @@ void check(bool condition, const char* label) {
 //   副作用: [g_checks・g_failuresを更新する]
 //   処理: [1: 関数を呼ぶ] [2: 例外型が一致すれば成功、送出されなければ失敗として記録する]
 // }
-template <typename E, typename F>
-void expect_throw(F&& fn, const char* label) {
+template <typename E, typename F> void expect_throw(F&& fn, const char* label) {
     bool thrown = false;
     try {
         fn();
@@ -70,8 +69,7 @@ void expect_throw(F&& fn, const char* label) {
 //   戻り値: [評価結果]
 // }
 EvaluationSummary make_summary(const std::string& id, std::uint64_t games, std::uint64_t wins, std::uint64_t losses,
-                               std::uint64_t draws, double rating,
-                               std::map<std::string, double> metrics = {}) {
+                               std::uint64_t draws, double rating, std::map<std::string, double> metrics = {}) {
     EvaluationSummary summary;
     summary.model = ArtifactReference{id, "1.0.0"};
     summary.games = games;
@@ -130,7 +128,8 @@ GateDecision decide(const GateInput& input) {
 //   副作用: [g_checks・g_failuresを更新する]
 // }
 void test_scoring_and_tally() {
-    check(kadoka::best::score_rate(make_summary("a", 10, 6, 2, 2, 1500.0)) == 0.7, "得点率は勝ち+引き分けの半分を対局数で割る");
+    check(kadoka::best::score_rate(make_summary("a", 10, 6, 2, 2, 1500.0)) == 0.7,
+          "得点率は勝ち+引き分けの半分を対局数で割る");
     check(kadoka::best::score_rate(make_summary("a", 0, 0, 0, 0, 1500.0)) == 0.0, "対局数0の得点率は0");
 
     // 先手・後手の視点変換を含む集計
@@ -156,7 +155,8 @@ void test_input_validation() {
     auto nan_input = make_base_input();
     nan_input.candidate.rating = std::numeric_limits<double>::quiet_NaN();
     auto nan_issues = kadoka::best::validate_gate_input(nan_input);
-    check(nan_issues.size() == 1 && nan_issues[0].code == GateIssueCode::non_finite_value, "NaNのratingは非有限値として拒否");
+    check(nan_issues.size() == 1 && nan_issues[0].code == GateIssueCode::non_finite_value,
+          "NaNのratingは非有限値として拒否");
 
     auto inf_input = make_base_input();
     inf_input.thresholds.min_rating_margin = std::numeric_limits<double>::infinity();
@@ -174,20 +174,24 @@ void test_input_validation() {
 
     auto range_input = make_base_input();
     range_input.thresholds.min_score_rate = 1.5;
-    check(kadoka::best::validate_gate_input(range_input)[0].code == GateIssueCode::out_of_range, "得点率の下限は0から1");
+    check(kadoka::best::validate_gate_input(range_input)[0].code == GateIssueCode::out_of_range,
+          "得点率の下限は0から1");
 
     auto regression_input = make_base_input();
     regression_input.thresholds.safety_rules.push_back({"illegal", MetricDirection::lower_is_better, -0.1});
-    check(kadoka::best::validate_gate_input(regression_input)[0].code == GateIssueCode::out_of_range, "悪化幅の許容は負にできない");
+    check(kadoka::best::validate_gate_input(regression_input)[0].code == GateIssueCode::out_of_range,
+          "悪化幅の許容は負にできない");
 
     auto dup_input = make_base_input();
     dup_input.thresholds.safety_rules.push_back({"illegal", MetricDirection::lower_is_better, 0.1});
     dup_input.thresholds.safety_rules.push_back({"illegal", MetricDirection::higher_is_better, 0.2});
-    check(kadoka::best::validate_gate_input(dup_input)[0].code == GateIssueCode::duplicate_metric, "同じ安全指標の規則の重複は拒否");
+    check(kadoka::best::validate_gate_input(dup_input)[0].code == GateIssueCode::duplicate_metric,
+          "同じ安全指標の規則の重複は拒否");
 
     auto empty_input = make_base_input();
     empty_input.candidate.model.id = "";
-    check(kadoka::best::validate_gate_input(empty_input)[0].code == GateIssueCode::empty_identifier, "空のモデルIDは拒否");
+    check(kadoka::best::validate_gate_input(empty_input)[0].code == GateIssueCode::empty_identifier,
+          "空のモデルIDは拒否");
 
     auto control_input = make_base_input();
     control_input.candidate.model.id = std::string("bad\x01id");
@@ -241,7 +245,8 @@ void test_promotion_rules() {
 
     auto low_rating = make_base_input();
     low_rating.candidate.rating = 1505.0;
-    check(decide(low_rating).decision == GateDecisionKind::keep_champion, "rating差が足りなければ据え置き（既定はand条件）");
+    check(decide(low_rating).decision == GateDecisionKind::keep_champion,
+          "rating差が足りなければ据え置き（既定はand条件）");
 
     // 方針を変えると同じ入力でも結果が変わる
     auto or_policy = weak;
@@ -262,7 +267,8 @@ void test_promotion_rules() {
     short_and_weak.candidate.wins = 5;
     short_and_weak.candidate.losses = 10;
     short_and_weak.candidate.draws = 5;
-    check(decide(short_and_weak).decision == GateDecisionKind::needs_more_games, "対局数不足は据え置きより優先して追加対局");
+    check(decide(short_and_weak).decision == GateDecisionKind::needs_more_games,
+          "対局数不足は据え置きより優先して追加対局");
 
     // 同じ入力は何度評価しても同じ結果になる
     const auto first = kadoka::best::serialize_champion_gate_decision(decide(weak));
@@ -302,9 +308,11 @@ void test_safety_metrics() {
     missing.thresholds.safety_rules.push_back({"unknown_metric", MetricDirection::lower_is_better, 0.1});
     const auto missing_decision = decide(missing);
     const auto* missing_item = find_criterion(missing_decision, "safety:unknown_metric");
-    check(missing_decision.decision == GateDecisionKind::keep_champion && missing_item != nullptr && !missing_item->passed,
+    check(missing_decision.decision == GateDecisionKind::keep_champion && missing_item != nullptr &&
+              !missing_item->passed,
           "欠落した安全指標は方針どおり不合格");
-    check(missing_item != nullptr && !missing_item->measured.has_value() && missing_item->kind == CriterionKind::safety_metric,
+    check(missing_item != nullptr && !missing_item->measured.has_value() &&
+              missing_item->kind == CriterionKind::safety_metric,
           "欠落の判定項目は実測値を持たない");
 
     auto lenient = missing;
@@ -324,7 +332,8 @@ void test_serialization() {
 
     const auto restored = kadoka::best::deserialize_champion_gate_decision(json);
     check(kadoka::best::serialize_champion_gate_decision(restored) == json, "保存と復元で文書内容が変わらない");
-    check(restored.decision == GateDecisionKind::promote && restored.criteria.size() == 4, "復元した決定の内容が一致する");
+    check(restored.decision == GateDecisionKind::promote && restored.criteria.size() == 4,
+          "復元した決定の内容が一致する");
 
     // 文字列のエスケープと小数の往復を確かめる
     auto tricky = make_base_input();
@@ -354,10 +363,12 @@ void test_serialization() {
     expect_throw<std::runtime_error>([&] { return kadoka::best::deserialize_champion_gate_decision(tampered); },
                                      "改ざんされた決定は再計算で拒否する");
 
-    expect_throw<std::runtime_error>([&] { return kadoka::best::deserialize_champion_gate_decision(json.substr(0, 40)); },
-                                     "途中で切れたJSONは拒否する");
-    expect_throw<std::runtime_error>([&] { return kadoka::best::deserialize_champion_gate_decision("{\"a\":1,\"a\":2}"); },
-                                     "重複したキーは拒否する");
+    expect_throw<std::runtime_error>(
+        [&] { return kadoka::best::deserialize_champion_gate_decision(json.substr(0, 40)); },
+        "途中で切れたJSONは拒否する");
+    expect_throw<std::runtime_error>(
+        [&] { return kadoka::best::deserialize_champion_gate_decision("{\"a\":1,\"a\":2}"); },
+        "重複したキーは拒否する");
 
     std::string nan_token = json;
     nan_token.replace(nan_token.find("\"rating\":1530"), 13, "\"rating\":NaN");
@@ -413,7 +424,8 @@ void test_history_and_names() {
               kadoka::best::decision_kind_name(GateDecisionKind::keep_champion) == "keep_champion" &&
               kadoka::best::decision_kind_name(GateDecisionKind::needs_more_games) == "needs_more_games",
           "決定種別の文字列名は仕様どおり");
-    check(kadoka::best::promotion_rule_name(PromotionRule::score_rate_or_rating_margin) == "score_rate_or_rating_margin" &&
+    check(kadoka::best::promotion_rule_name(PromotionRule::score_rate_or_rating_margin) ==
+                  "score_rate_or_rating_margin" &&
               kadoka::best::criterion_kind_name(CriterionKind::safety_metric) == "safety_metric",
           "方針と判定項目の文字列名は仕様どおり");
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "kadoka/ai_package/manifest_permissions.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -9,8 +11,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "kadoka/ai_package/manifest_permissions.hpp"
 
 namespace kadoka::model_registry {
 
@@ -41,7 +41,8 @@ inline constexpr std::size_t kMaxSecurityProfileJsonBytes = std::size_t{64} * 10
 //   "責務": { "PermissionKind": "AI Packageの権限種別を再利用し、本機能でも同じ6種を扱う" },
 //   "補足": [
 //     "定義は ai_package の manifest_permissions.hpp にあり、本ヘッダではエイリアスとして使う",
-//     "JSON上の名前は permission_kind_key で network / filesystem / child_process / native_library / environment / gpu に変換する"
+//     "JSON上の名前は permission_kind_key で network / filesystem / child_process / native_library / environment / gpu
+//     に変換する"
 //   ]
 // }
 using PermissionKind = kadoka::shogi::ai_package::PermissionKind;
@@ -176,9 +177,8 @@ struct SecurityProfile {
 
 // {
 //   "責務": { "permission_kind_key": "権限種別をJSON上のキー名へ変換する" },
-//   "処理": ["1: network / filesystem / child_process / native_library / environment / gpu のいずれかを返す", "2: 未知の値は空文字を返す"],
-//   "引数": { "kind": "権限種別" },
-//   "戻り値": { "key": "JSON上のキー名、未知の値は空文字" },
+//   "処理": ["1: network / filesystem / child_process / native_library / environment / gpu のいずれかを返す", "2:
+//   未知の値は空文字を返す"], "引数": { "kind": "権限種別" }, "戻り値": { "key": "JSON上のキー名、未知の値は空文字" },
 //   "副作用": { "なし": "読み取りのみを行う" },
 //   "エラー": { "なし": "例外を投げない" }
 // }
@@ -205,12 +205,9 @@ struct SecurityProfile {
 [[nodiscard]] const std::vector<PermissionKind>& all_permission_kinds() noexcept;
 
 // {
-//   "責務": { "is_builtin_security_profile": "名前が組み込みプロファイル（strict / standard / permissive）かを判定する" },
-//   "処理": ["1: 3つの組み込み名と完全一致するかを返す"],
-//   "引数": { "name": "プロファイル名" },
-//   "戻り値": { "builtin": "組み込みならtrue" },
-//   "副作用": { "なし": "読み取りのみを行う" },
-//   "エラー": { "なし": "例外を投げない" }
+//   "責務": { "is_builtin_security_profile": "名前が組み込みプロファイル（strict / standard / permissive）かを判定する"
+//   }, "処理": ["1: 3つの組み込み名と完全一致するかを返す"], "引数": { "name": "プロファイル名" }, "戻り値": {
+//   "builtin": "組み込みならtrue" }, "副作用": { "なし": "読み取りのみを行う" }, "エラー": { "なし": "例外を投げない" }
 // }
 [[nodiscard]] bool is_builtin_security_profile(std::string_view name) noexcept;
 
@@ -272,8 +269,8 @@ void validate_security_profile_name(std::string_view name);
 void validate_security_profile(const SecurityProfile& profile);
 
 // {
-//   "責務": { "SecurityProfileStore": "複数の名前つきプロファイルと既定の選択を保持し、取得・設定・初期化・JSON保存を行う" },
-//   "フィールド": {
+//   "責務": { "SecurityProfileStore":
+//   "複数の名前つきプロファイルと既定の選択を保持し、取得・設定・初期化・JSON保存を行う" }, "フィールド": {
 //     "profiles_": "名前からプロファイルへの写像（名前順に並ぶ）",
 //     "default_name_": "既定プロファイルの名前"
 //   },
@@ -351,11 +348,9 @@ class SecurityProfileStore {
 
     // {
     //   "責務": { "reset_all": "全体を工場出荷時の状態（組み込み3種・既定 standard）に戻す" },
-    //   "処理": ["1: 利用者作成のプロファイルを消す", "2: 組み込み3種を工場出荷時の内容に戻す", "3: 既定を standard にする"],
-    //   "引数": {},
-    //   "戻り値": {},
-    //   "副作用": { "状態変更": "ストア全体を初期化する" },
-    //   "エラー": { "なし": "例外を投げない" }
+    //   "処理": ["1: 利用者作成のプロファイルを消す", "2: 組み込み3種を工場出荷時の内容に戻す", "3: 既定を standard
+    //   にする"], "引数": {}, "戻り値": {}, "副作用": { "状態変更": "ストア全体を初期化する" }, "エラー": { "なし":
+    //   "例外を投げない" }
     // }
     void reset_all();
 

@@ -10,8 +10,8 @@
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <system_error>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -470,14 +470,30 @@ class JsonParser {
                 fail("unterminated escape");
             const char escape = text_[pos_++];
             switch (escape) {
-            case '"': result += '"'; break;
-            case '\\': result += '\\'; break;
-            case '/': result += '/'; break;
-            case 'b': result += '\b'; break;
-            case 'f': result += '\f'; break;
-            case 'n': result += '\n'; break;
-            case 'r': result += '\r'; break;
-            case 't': result += '\t'; break;
+            case '"':
+                result += '"';
+                break;
+            case '\\':
+                result += '\\';
+                break;
+            case '/':
+                result += '/';
+                break;
+            case 'b':
+                result += '\b';
+                break;
+            case 'f':
+                result += '\f';
+                break;
+            case 'n':
+                result += '\n';
+                break;
+            case 'r':
+                result += '\r';
+                break;
+            case 't':
+                result += '\t';
+                break;
             case 'u': {
                 // 4桁の16進数を読み、ASCII範囲だけを受け付ける
                 if (pos_ + 4 > text_.size())
@@ -696,9 +712,8 @@ std::optional<std::string> optional_string(const JsonValue& value) {
 } // namespace
 
 /* {
-  "責務": { "compute_league_diversity_metrics": "参加者の寄与記録からデータセットプールの多様性指標を純粋関数として計算する" },
-  "処理": [
-    "入力と条件を検証する",
+  "責務": { "compute_league_diversity_metrics":
+"参加者の寄与記録からデータセットプールの多様性指標を純粋関数として計算する" }, "処理": [ "入力と条件を検証する",
     "参加者IDの昇順に寄与率を計算する",
     "有効参加者数、エントロピー、正規化エントロピーを計算する",
     "最大寄与率と警告判定を行う",
@@ -712,7 +727,8 @@ std::optional<std::string> optional_string(const JsonValue& value) {
   "戻り値": { "metrics": "計算済みの多様性指標" },
   "副作用": { "なし": "入力を変更せず、外部状態も使わない" },
   "エラー": {
-    "invalid_argument": "記録が空、参加者IDが空または重複、系統の指定が混在・空、総サンプル数が0、オーバーフロー、閾値が範囲外"
+    "invalid_argument":
+"記録が空、参加者IDが空または重複、系統の指定が混在・空、総サンプル数が0、オーバーフロー、閾値が範囲外"
   }
 } */
 LeagueDiversityMetrics compute_league_diversity_metrics(std::span<const LeagueContributionRecord> records,

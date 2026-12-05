@@ -104,7 +104,7 @@ struct TrustRecord {
 //   "補足": ["what() は人が読むための日本語の説明を返す"]
 // }
 class TrustStoreError : public std::runtime_error {
-public:
+  public:
     // {
     //   "責務": { "TrustStoreError": "コード・場所・説明から例外を作る" },
     //   "引数": {
@@ -133,7 +133,7 @@ public:
         return path_;
     }
 
-private:
+  private:
     TrustStoreErrorCode code_;
     std::string path_;
 };
@@ -172,7 +172,7 @@ private:
 //   "補足": ["ファイルには触れない。永続化は呼び出し側が文字列を読み書きして行う"]
 // }
 class ModelHubTrustStore {
-public:
+  public:
     // {
     //   "責務": { "ModelHubTrustStore": "空の信頼状態ストアを作る" },
     //   "副作用": { "内部状態": "空の表を用意する" }
@@ -210,8 +210,7 @@ public:
     //   "戻り値": { "record": "見つかった信頼状態。無ければ std::nullopt" },
     //   "補足": ["例外は投げない。不正な識別子は見つからないものとして扱う"]
     // }
-    [[nodiscard]] std::optional<TrustRecord> get(std::string_view package_id,
-                                                 std::string_view package_version) const;
+    [[nodiscard]] std::optional<TrustRecord> get(std::string_view package_id, std::string_view package_version) const;
 
     // {
     //   "責務": { "list": "信頼状態の一覧を、キー順で返す" },
@@ -286,7 +285,7 @@ public:
     // }
     [[nodiscard]] static ModelHubTrustStore deserialize(std::string_view json);
 
-private:
+  private:
     // {
     //   "責務": { "Key": "信頼状態の表のキー（package_id と package_version の組）を表す" },
     //   "補足": ["std::pair の比較により、package_id、次に package_version の順に並ぶ"]
@@ -300,4 +299,4 @@ private:
     std::map<Key, TrustRecord> records_{};
 };
 
-}  // namespace kadoka::model_registry
+} // namespace kadoka::model_registry

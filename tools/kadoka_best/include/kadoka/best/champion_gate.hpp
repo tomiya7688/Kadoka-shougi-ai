@@ -144,7 +144,8 @@ struct GatePolicy {
 
 // {
 //   責務: [GateInput: 昇格ゲートへの入力一式を保持する]
-//   フィールド: [champion: 公式モデルの評価 / candidate: 候補モデルの評価 / thresholds: 数値条件 / policy: 条件の組み合わせ]
+//   フィールド: [champion: 公式モデルの評価 / candidate: 候補モデルの評価 / thresholds: 数値条件 / policy:
+//   条件の組み合わせ]
 // }
 struct GateInput {
     EvaluationSummary champion;
@@ -274,8 +275,8 @@ class ChampionGateHistory {
 //   処理: [1: 先手・後手の視点を評価対象の勝敗へ変換する] [2: 勝ち・負け・引き分けを数える]
 // }
 [[nodiscard]] EvaluationSummary tally_match_results(const ArtifactReference& model,
-                                                   const std::vector<MatchOutcome>& outcomes, double rating,
-                                                   const std::map<std::string, double>& metrics = {});
+                                                    const std::vector<MatchOutcome>& outcomes, double rating,
+                                                    const std::map<std::string, double>& metrics = {});
 
 // {
 //   責務: [validate_gate_input: 昇格ゲートの入力を検査し、問題を構造化して返す]

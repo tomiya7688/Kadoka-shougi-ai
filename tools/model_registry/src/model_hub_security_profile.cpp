@@ -276,8 +276,7 @@ class JsonParser {
     // }
     JsonValue parse_value(const std::string& path, const std::size_t depth) {
         if (depth > kMaxJsonDepth)
-            throw SecurityProfileError(SecurityProfileErrorCode::invalid_json, path,
-                                       "JSONの入れ子が深すぎます。");
+            throw SecurityProfileError(SecurityProfileErrorCode::invalid_json, path, "JSONの入れ子が深すぎます。");
         skip_space();
         if (at_end())
             fail_syntax("値がありません。");
@@ -405,16 +404,35 @@ class JsonParser {
                 fail_syntax("エスケープが途中で終わっています。");
             const char escaped = input_[position_++];
             switch (escaped) {
-            case '"': text.push_back('"'); break;
-            case '\\': text.push_back('\\'); break;
-            case '/': text.push_back('/'); break;
-            case 'b': text.push_back('\b'); break;
-            case 'f': text.push_back('\f'); break;
-            case 'n': text.push_back('\n'); break;
-            case 'r': text.push_back('\r'); break;
-            case 't': text.push_back('\t'); break;
-            case 'u': text.push_back(read_ascii_unicode_escape()); break;
-            default: fail_syntax("未対応のエスケープです。");
+            case '"':
+                text.push_back('"');
+                break;
+            case '\\':
+                text.push_back('\\');
+                break;
+            case '/':
+                text.push_back('/');
+                break;
+            case 'b':
+                text.push_back('\b');
+                break;
+            case 'f':
+                text.push_back('\f');
+                break;
+            case 'n':
+                text.push_back('\n');
+                break;
+            case 'r':
+                text.push_back('\r');
+                break;
+            case 't':
+                text.push_back('\t');
+                break;
+            case 'u':
+                text.push_back(read_ascii_unicode_escape());
+                break;
+            default:
+                fail_syntax("未対応のエスケープです。");
             }
         }
     }
@@ -463,8 +481,7 @@ class JsonParser {
         std::size_t digits = 0;
         while (!at_end() && input_[position_] >= '0' && input_[position_] <= '9') {
             if (++digits > 9)
-                throw SecurityProfileError(SecurityProfileErrorCode::invalid_value, path,
-                                           "整数の桁数が大きすぎます。");
+                throw SecurityProfileError(SecurityProfileErrorCode::invalid_value, path, "整数の桁数が大きすぎます。");
             value.number = value.number * 10U + static_cast<std::uint64_t>(input_[position_] - '0');
             ++position_;
         }
@@ -493,7 +510,9 @@ class JsonParser {
     //   "副作用": { "なし": "判定のみを行う" },
     //   "エラー": { "なし": "例外を投げない" }
     // }
-    [[nodiscard]] bool at_end() const noexcept { return position_ >= input_.size(); }
+    [[nodiscard]] bool at_end() const noexcept {
+        return position_ >= input_.size();
+    }
 
     // {
     //   "責務": { "consume": "指定文字が次にあれば読み進める" },
@@ -565,19 +584,22 @@ class JsonParser {
 // }
 SecurityProfile parse_profile(const JsonValue& value, const std::string& path) {
     if (value.kind != JsonValue::Kind::object)
-        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path, "プロファイルはobjectで指定してください。");
+        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path,
+                                   "プロファイルはobjectで指定してください。");
     check_known_keys(value, {"name", "decisions"}, path);
 
     const JsonValue* name = find_member(value, "name");
     if (name == nullptr)
         throw SecurityProfileError(SecurityProfileErrorCode::missing_field, path + ".name", "nameは必須です。");
     if (name->kind != JsonValue::Kind::string)
-        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path + ".name", "nameは文字列で指定してください。");
+        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path + ".name",
+                                   "nameは文字列で指定してください。");
     check_profile_name(name->text, path + ".name");
 
     const JsonValue* decisions = find_member(value, "decisions");
     if (decisions == nullptr)
-        throw SecurityProfileError(SecurityProfileErrorCode::missing_field, path + ".decisions", "decisionsは必須です。");
+        throw SecurityProfileError(SecurityProfileErrorCode::missing_field, path + ".decisions",
+                                   "decisionsは必須です。");
     if (decisions->kind != JsonValue::Kind::object)
         throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path + ".decisions",
                                    "decisionsはobjectで指定してください。");
@@ -604,8 +626,7 @@ SecurityProfile parse_profile(const JsonValue& value, const std::string& path) {
     for (const auto& entry : kPermissionKeys) {
         if (profile.decisions.find(entry.kind) == profile.decisions.end())
             throw SecurityProfileError(SecurityProfileErrorCode::missing_field,
-                                       path + ".decisions." + std::string(entry.key),
-                                       "権限種別の判断が欠けています。");
+                                       path + ".decisions." + std::string(entry.key), "権限種別の判断が欠けています。");
     }
     return profile;
 }
@@ -662,9 +683,12 @@ const std::string& SecurityProfileError::path() const noexcept {
 // }
 std::string_view decision_name(const SecurityDecision decision) noexcept {
     switch (decision) {
-    case SecurityDecision::allow: return "allow";
-    case SecurityDecision::deny: return "deny";
-    case SecurityDecision::ask: return "ask";
+    case SecurityDecision::allow:
+        return "allow";
+    case SecurityDecision::deny:
+        return "deny";
+    case SecurityDecision::ask:
+        return "ask";
     }
     return "";
 }
@@ -729,19 +753,16 @@ std::optional<PermissionKind> parse_permission_kind(const std::string_view text)
 // }
 const std::vector<PermissionKind>& all_permission_kinds() noexcept {
     static const std::vector<PermissionKind> kinds{
-        PermissionKind::network, PermissionKind::filesystem, PermissionKind::child_process,
+        PermissionKind::network,        PermissionKind::filesystem,  PermissionKind::child_process,
         PermissionKind::native_library, PermissionKind::environment, PermissionKind::gpu,
     };
     return kinds;
 }
 
 // {
-//   "責務": { "is_builtin_security_profile": "名前が組み込みプロファイル（strict / standard / permissive）かを判定する" },
-//   "処理": ["1: 3つの組み込み名と完全一致するかを返す"],
-//   "引数": { "name": "プロファイル名" },
-//   "戻り値": { "builtin": "組み込みならtrue" },
-//   "副作用": { "なし": "読み取りのみを行う" },
-//   "エラー": { "なし": "例外を投げない" }
+//   "責務": { "is_builtin_security_profile": "名前が組み込みプロファイル（strict / standard / permissive）かを判定する"
+//   }, "処理": ["1: 3つの組み込み名と完全一致するかを返す"], "引数": { "name": "プロファイル名" }, "戻り値": {
+//   "builtin": "組み込みならtrue" }, "副作用": { "なし": "読み取りのみを行う" }, "エラー": { "なし": "例外を投げない" }
 // }
 bool is_builtin_security_profile(const std::string_view name) noexcept {
     return std::any_of(kBuiltins.begin(), kBuiltins.end(),
@@ -769,7 +790,8 @@ SecurityProfile make_builtin_security_profile(const std::string_view name) {
             profile.decisions.emplace(kPermissionKeys[index].kind, entry.decisions[index]);
         return profile;
     }
-    throw SecurityProfileError(SecurityProfileErrorCode::unknown_profile, "name", "組み込みプロファイルではありません。");
+    throw SecurityProfileError(SecurityProfileErrorCode::unknown_profile, "name",
+                               "組み込みプロファイルではありません。");
 }
 
 // {
@@ -782,20 +804,34 @@ SecurityProfile make_builtin_security_profile(const std::string_view name) {
 // }
 std::string_view security_profile_error_name(const SecurityProfileErrorCode code) noexcept {
     switch (code) {
-    case SecurityProfileErrorCode::invalid_json: return "invalid_json";
-    case SecurityProfileErrorCode::unsupported_schema: return "unsupported_schema";
-    case SecurityProfileErrorCode::unsupported_version: return "unsupported_version";
-    case SecurityProfileErrorCode::unknown_field: return "unknown_field";
-    case SecurityProfileErrorCode::unknown_permission: return "unknown_permission";
-    case SecurityProfileErrorCode::invalid_decision: return "invalid_decision";
-    case SecurityProfileErrorCode::invalid_value: return "invalid_value";
-    case SecurityProfileErrorCode::invalid_type: return "invalid_type";
-    case SecurityProfileErrorCode::missing_field: return "missing_field";
-    case SecurityProfileErrorCode::incomplete_profile: return "incomplete_profile";
-    case SecurityProfileErrorCode::duplicate_entry: return "duplicate_entry";
-    case SecurityProfileErrorCode::unknown_profile: return "unknown_profile";
-    case SecurityProfileErrorCode::too_many_profiles: return "too_many_profiles";
-    case SecurityProfileErrorCode::too_large: return "too_large";
+    case SecurityProfileErrorCode::invalid_json:
+        return "invalid_json";
+    case SecurityProfileErrorCode::unsupported_schema:
+        return "unsupported_schema";
+    case SecurityProfileErrorCode::unsupported_version:
+        return "unsupported_version";
+    case SecurityProfileErrorCode::unknown_field:
+        return "unknown_field";
+    case SecurityProfileErrorCode::unknown_permission:
+        return "unknown_permission";
+    case SecurityProfileErrorCode::invalid_decision:
+        return "invalid_decision";
+    case SecurityProfileErrorCode::invalid_value:
+        return "invalid_value";
+    case SecurityProfileErrorCode::invalid_type:
+        return "invalid_type";
+    case SecurityProfileErrorCode::missing_field:
+        return "missing_field";
+    case SecurityProfileErrorCode::incomplete_profile:
+        return "incomplete_profile";
+    case SecurityProfileErrorCode::duplicate_entry:
+        return "duplicate_entry";
+    case SecurityProfileErrorCode::unknown_profile:
+        return "unknown_profile";
+    case SecurityProfileErrorCode::too_many_profiles:
+        return "too_many_profiles";
+    case SecurityProfileErrorCode::too_large:
+        return "too_large";
     }
     return "unknown";
 }
@@ -842,8 +878,7 @@ void validate_security_profile(const SecurityProfile& profile) {
                                        "未知の権限種別が含まれています。");
         if (!is_known_decision(decision))
             throw SecurityProfileError(SecurityProfileErrorCode::invalid_decision,
-                                       "decisions." + std::string(permission_kind_key(kind)),
-                                       "判断値が不正です。");
+                                       "decisions." + std::string(permission_kind_key(kind)), "判断値が不正です。");
     }
     for (const auto kind : all_permission_kinds()) {
         if (profile.decisions.find(kind) == profile.decisions.end())
@@ -987,7 +1022,8 @@ void SecurityProfileStore::reset_all() {
 // }
 void SecurityProfileStore::set_default_profile(const std::string_view name) {
     if (profiles_.find(name) == profiles_.end())
-        throw SecurityProfileError(SecurityProfileErrorCode::unknown_profile, "name", "既定にするプロファイルが見つかりません。");
+        throw SecurityProfileError(SecurityProfileErrorCode::unknown_profile, "name",
+                                   "既定にするプロファイルが見つかりません。");
     default_name_ = std::string(name);
 }
 
@@ -1099,23 +1135,28 @@ SecurityProfileStore SecurityProfileStore::deserialize(const std::string_view js
     if (schema == nullptr)
         throw SecurityProfileError(SecurityProfileErrorCode::missing_field, "$.schema", "schemaは必須です。");
     if (schema->kind != JsonValue::Kind::string)
-        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, "$.schema", "schemaは文字列で指定してください。");
+        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, "$.schema",
+                                   "schemaは文字列で指定してください。");
     if (schema->text != kSecurityProfileSchema)
-        throw SecurityProfileError(SecurityProfileErrorCode::unsupported_schema, "$.schema", "対応していないschemaです。");
+        throw SecurityProfileError(SecurityProfileErrorCode::unsupported_schema, "$.schema",
+                                   "対応していないschemaです。");
 
     const JsonValue* version = find_member(root, "version");
     if (version == nullptr)
         throw SecurityProfileError(SecurityProfileErrorCode::missing_field, "$.version", "versionは必須です。");
     if (version->kind != JsonValue::Kind::integer)
-        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, "$.version", "versionは整数で指定してください。");
+        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, "$.version",
+                                   "versionは整数で指定してください。");
     if (version->number != static_cast<std::uint64_t>(kSecurityProfileVersion))
-        throw SecurityProfileError(SecurityProfileErrorCode::unsupported_version, "$.version", "対応していないversionです。");
+        throw SecurityProfileError(SecurityProfileErrorCode::unsupported_version, "$.version",
+                                   "対応していないversionです。");
 
     check_known_keys(root, {"schema", "version", "default_profile", "profiles"}, "$");
 
     const JsonValue* default_profile = find_member(root, "default_profile");
     if (default_profile == nullptr)
-        throw SecurityProfileError(SecurityProfileErrorCode::missing_field, "$.default_profile", "default_profileは必須です。");
+        throw SecurityProfileError(SecurityProfileErrorCode::missing_field, "$.default_profile",
+                                   "default_profileは必須です。");
     if (default_profile->kind != JsonValue::Kind::string)
         throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, "$.default_profile",
                                    "default_profileは文字列で指定してください。");
@@ -1124,7 +1165,8 @@ SecurityProfileStore SecurityProfileStore::deserialize(const std::string_view js
     if (profiles == nullptr)
         throw SecurityProfileError(SecurityProfileErrorCode::missing_field, "$.profiles", "profilesは必須です。");
     if (profiles->kind != JsonValue::Kind::array)
-        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, "$.profiles", "profilesは配列で指定してください。");
+        throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, "$.profiles",
+                                   "profilesは配列で指定してください。");
     if (profiles->items.size() > kMaxSecurityProfiles)
         throw SecurityProfileError(SecurityProfileErrorCode::too_many_profiles, "$.profiles",
                                    "プロファイルの件数が上限を超えています。");

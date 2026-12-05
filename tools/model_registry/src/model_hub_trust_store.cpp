@@ -29,8 +29,8 @@ constexpr std::string_view kFieldVersion = "version";
 constexpr std::string_view kFieldRecords = "records";
 constexpr std::array<std::string_view, 3> kRootFields{kFieldSchema, kFieldVersion, kFieldRecords};
 constexpr std::array<std::string_view, 8> kRecordFields{
-    "package_id", "package_version", "content_sha256", "trust_level",
-    "publisher_ref", "signature_ref", "reason", "updated_at",
+    "package_id",    "package_version", "content_sha256", "trust_level",
+    "publisher_ref", "signature_ref",   "reason",         "updated_at",
 };
 
 // {
@@ -189,9 +189,7 @@ bool is_timestamp(std::string_view value) {
         if (expected == 'd' ? !is_digit(value[index]) : value[index] != expected)
             return false;
     }
-    const auto two = [&value](std::size_t index) {
-        return (value[index] - '0') * 10 + (value[index + 1] - '0');
-    };
+    const auto two = [&value](std::size_t index) { return (value[index] - '0') * 10 + (value[index + 1] - '0'); };
     const int month = two(5);
     const int day = two(8);
     const int hour = two(11);
@@ -303,8 +301,7 @@ void validate_record(const TrustRecord& record, const std::string& path) {
                               "内容のSHA-256は小文字の16進64桁で指定してください");
     validate_reason(record.reason, path + ".reason");
     validate_timestamp(record.updated_at, path + ".updated_at");
-    const bool needs_publisher =
-        record.level == TrustLevel::official || record.level == TrustLevel::verified;
+    const bool needs_publisher = record.level == TrustLevel::official || record.level == TrustLevel::verified;
     validate_reference(record.publisher_ref, path + ".publisher_ref", needs_publisher,
                        TrustStoreErrorCode::missing_publisher_reference);
     validate_reference(record.signature_ref, path + ".signature_ref", record.level == TrustLevel::official,
@@ -346,30 +343,30 @@ std::string json_string(std::string_view value) {
     for (const char raw : value) {
         const auto c = static_cast<unsigned char>(raw);
         switch (c) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            case '\r':
-                out += "\\r";
-                break;
-            case '\t':
-                out += "\\t";
-                break;
-            default:
-                if (c < 0x20U) {
-                    out += "\\u00";
-                    out.push_back(hex[c >> 4U]);
-                    out.push_back(hex[c & 0x0FU]);
-                } else {
-                    out.push_back(raw);
-                }
-                break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
+        default:
+            if (c < 0x20U) {
+                out += "\\u00";
+                out.push_back(hex[c >> 4U]);
+                out.push_back(hex[c & 0x0FU]);
+            } else {
+                out.push_back(raw);
+            }
+            break;
         }
     }
     out.push_back('"');
@@ -385,7 +382,7 @@ std::string json_string(std::string_view value) {
 //   "補足": ["数値は整数の字句だけを受け付ける。小数・指数・負の版は型の検査で拒否する"]
 // }
 class JsonParser {
-public:
+  public:
     // {
     //   "責務": { "JsonParser": "入力文字列を読む準備をする" },
     //   "引数": { "text": "読み込むJSON文字列" },
@@ -408,7 +405,7 @@ public:
         return root;
     }
 
-private:
+  private:
     // {
     //   "責務": { "fail": "構文エラーを、読み取り位置つきで投げる" },
     //   "引数": { "message": "問題の説明" },
@@ -554,36 +551,36 @@ private:
                 fail("escape の途中で終わっています");
             const char escaped = text_[pos_++];
             switch (escaped) {
-                case '"':
-                case '\\':
-                case '/':
-                    out.push_back(escaped);
-                    break;
-                case 'b':
-                    out.push_back('\b');
-                    break;
-                case 'f':
-                    out.push_back('\f');
-                    break;
-                case 'n':
-                    out.push_back('\n');
-                    break;
-                case 'r':
-                    out.push_back('\r');
-                    break;
-                case 't':
-                    out.push_back('\t');
-                    break;
-                case 'u': {
-                    const std::uint32_t codepoint = parse_hex4();
-                    // サロゲートは単独では正しいUTF-8にならないため拒否する。
-                    if (codepoint >= 0xD800U && codepoint <= 0xDFFFU)
-                        fail("サロゲート文字の escape は使えません");
-                    append_utf8(out, codepoint);
-                    break;
-                }
-                default:
-                    fail("不正な escape です");
+            case '"':
+            case '\\':
+            case '/':
+                out.push_back(escaped);
+                break;
+            case 'b':
+                out.push_back('\b');
+                break;
+            case 'f':
+                out.push_back('\f');
+                break;
+            case 'n':
+                out.push_back('\n');
+                break;
+            case 'r':
+                out.push_back('\r');
+                break;
+            case 't':
+                out.push_back('\t');
+                break;
+            case 'u': {
+                const std::uint32_t codepoint = parse_hex4();
+                // サロゲートは単独では正しいUTF-8にならないため拒否する。
+                if (codepoint >= 0xD800U && codepoint <= 0xDFFFU)
+                    fail("サロゲート文字の escape は使えません");
+                append_utf8(out, codepoint);
+                break;
+            }
+            default:
+                fail("不正な escape です");
             }
         }
     }
@@ -607,8 +604,7 @@ private:
                 fail("キーは文字列である必要があります");
             std::string key = parse_string();
             if (std::find(value.keys.begin(), value.keys.end(), key) != value.keys.end())
-                throw TrustStoreError(TrustStoreErrorCode::duplicate_field, "$",
-                                      "同じ項目が2回書かれています: " + key);
+                throw TrustStoreError(TrustStoreErrorCode::duplicate_field, "$", "同じ項目が2回書かれています: " + key);
             skip_spaces();
             if (!consume(':'))
                 fail("':' がありません");
@@ -682,8 +678,7 @@ const JsonValue* find_member(const JsonValue& object, std::string_view name) {
 const JsonValue& require_member(const JsonValue& object, std::string_view name, const std::string& path) {
     const JsonValue* value = find_member(object, name);
     if (value == nullptr)
-        throw TrustStoreError(TrustStoreErrorCode::missing_field, path,
-                              "必須項目がありません: " + std::string(name));
+        throw TrustStoreError(TrustStoreErrorCode::missing_field, path, "必須項目がありません: " + std::string(name));
     return *value;
 }
 
@@ -725,8 +720,7 @@ void require_exact_fields(const JsonValue& object, const std::array<std::string_
                           const std::string& path) {
     for (const std::string& key : object.keys) {
         if (std::find(allowed.begin(), allowed.end(), std::string_view(key)) == allowed.end())
-            throw TrustStoreError(TrustStoreErrorCode::unknown_field, path + "." + key,
-                                  "未知の項目です: " + key);
+            throw TrustStoreError(TrustStoreErrorCode::unknown_field, path + "." + key, "未知の項目です: " + key);
     }
     for (const std::string_view name : allowed) {
         if (find_member(object, name) == nullptr)
@@ -811,7 +805,7 @@ void append_field(std::string& out, std::string_view name, std::string_view valu
     out += '\n';
 }
 
-}  // namespace
+} // namespace
 
 // {
 //   "責務": { "trust_level_name": "信頼状態をJSONに書く固定の名前へ変換する" },
@@ -820,14 +814,14 @@ void append_field(std::string& out, std::string_view name, std::string_view valu
 // }
 std::string_view trust_level_name(TrustLevel level) noexcept {
     switch (level) {
-        case TrustLevel::official:
-            return "official";
-        case TrustLevel::verified:
-            return "verified";
-        case TrustLevel::unverified:
-            return "unverified";
-        case TrustLevel::blocked:
-            return "blocked";
+    case TrustLevel::official:
+        return "official";
+    case TrustLevel::verified:
+        return "verified";
+    case TrustLevel::unverified:
+        return "unverified";
+    case TrustLevel::blocked:
+        return "blocked";
     }
     return "";
 }
@@ -856,46 +850,46 @@ std::optional<TrustLevel> parse_trust_level(std::string_view name) noexcept {
 // }
 std::string_view trust_store_error_code_name(TrustStoreErrorCode code) noexcept {
     switch (code) {
-        case TrustStoreErrorCode::invalid_package_id:
-            return "invalid_package_id";
-        case TrustStoreErrorCode::invalid_package_version:
-            return "invalid_package_version";
-        case TrustStoreErrorCode::invalid_content_hash:
-            return "invalid_content_hash";
-        case TrustStoreErrorCode::invalid_timestamp:
-            return "invalid_timestamp";
-        case TrustStoreErrorCode::invalid_text:
-            return "invalid_text";
-        case TrustStoreErrorCode::missing_reason:
-            return "missing_reason";
-        case TrustStoreErrorCode::missing_publisher_reference:
-            return "missing_publisher_reference";
-        case TrustStoreErrorCode::missing_signature_reference:
-            return "missing_signature_reference";
-        case TrustStoreErrorCode::content_hash_mismatch:
-            return "content_hash_mismatch";
-        case TrustStoreErrorCode::revoked_locked:
-            return "revoked_locked";
-        case TrustStoreErrorCode::not_found:
-            return "not_found";
-        case TrustStoreErrorCode::invalid_json:
-            return "invalid_json";
-        case TrustStoreErrorCode::unsupported_schema:
-            return "unsupported_schema";
-        case TrustStoreErrorCode::unsupported_version:
-            return "unsupported_version";
-        case TrustStoreErrorCode::unknown_trust_level:
-            return "unknown_trust_level";
-        case TrustStoreErrorCode::unknown_field:
-            return "unknown_field";
-        case TrustStoreErrorCode::duplicate_field:
-            return "duplicate_field";
-        case TrustStoreErrorCode::missing_field:
-            return "missing_field";
-        case TrustStoreErrorCode::invalid_type:
-            return "invalid_type";
-        case TrustStoreErrorCode::duplicate_record:
-            return "duplicate_record";
+    case TrustStoreErrorCode::invalid_package_id:
+        return "invalid_package_id";
+    case TrustStoreErrorCode::invalid_package_version:
+        return "invalid_package_version";
+    case TrustStoreErrorCode::invalid_content_hash:
+        return "invalid_content_hash";
+    case TrustStoreErrorCode::invalid_timestamp:
+        return "invalid_timestamp";
+    case TrustStoreErrorCode::invalid_text:
+        return "invalid_text";
+    case TrustStoreErrorCode::missing_reason:
+        return "missing_reason";
+    case TrustStoreErrorCode::missing_publisher_reference:
+        return "missing_publisher_reference";
+    case TrustStoreErrorCode::missing_signature_reference:
+        return "missing_signature_reference";
+    case TrustStoreErrorCode::content_hash_mismatch:
+        return "content_hash_mismatch";
+    case TrustStoreErrorCode::revoked_locked:
+        return "revoked_locked";
+    case TrustStoreErrorCode::not_found:
+        return "not_found";
+    case TrustStoreErrorCode::invalid_json:
+        return "invalid_json";
+    case TrustStoreErrorCode::unsupported_schema:
+        return "unsupported_schema";
+    case TrustStoreErrorCode::unsupported_version:
+        return "unsupported_version";
+    case TrustStoreErrorCode::unknown_trust_level:
+        return "unknown_trust_level";
+    case TrustStoreErrorCode::unknown_field:
+        return "unknown_field";
+    case TrustStoreErrorCode::duplicate_field:
+        return "duplicate_field";
+    case TrustStoreErrorCode::missing_field:
+        return "missing_field";
+    case TrustStoreErrorCode::invalid_type:
+        return "invalid_type";
+    case TrustStoreErrorCode::duplicate_record:
+        return "duplicate_record";
     }
     return "unknown";
 }
@@ -975,8 +969,8 @@ std::vector<TrustRecord> ModelHubTrustStore::list(std::optional<TrustLevel> leve
 //   "副作用": { "内部状態": "該当する版の level・reason・updated_at を変える" },
 //   "エラー": { "not_found / missing_reason / invalid_timestamp など": {} }
 // }
-void ModelHubTrustStore::revoke(std::string_view package_id, std::string_view package_version,
-                                std::string_view reason, std::string_view updated_at) {
+void ModelHubTrustStore::revoke(std::string_view package_id, std::string_view package_version, std::string_view reason,
+                                std::string_view updated_at) {
     validate_key(package_id, package_version, "$");
     validate_reason(reason, "$.reason");
     validate_timestamp(updated_at, "$.updated_at");
@@ -1048,8 +1042,7 @@ ModelHubTrustStore ModelHubTrustStore::deserialize(std::string_view json) {
     const std::string root_path{"$"};
     const std::string& schema = require_string(root, kFieldSchema, root_path);
     if (schema != kModelHubTrustStoreSchema)
-        throw TrustStoreError(TrustStoreErrorCode::unsupported_schema, "$.schema",
-                              "未対応の schema です: " + schema);
+        throw TrustStoreError(TrustStoreErrorCode::unsupported_schema, "$.schema", "未対応の schema です: " + schema);
     check_version(require_member(root, kFieldVersion, root_path));
 
     const JsonValue& records = require_member(root, kFieldRecords, root_path);
@@ -1063,10 +1056,9 @@ ModelHubTrustStore ModelHubTrustStore::deserialize(std::string_view json) {
         validate_record(record, path);
         const Key key{record.package_id, record.package_version};
         if (!store.records_.emplace(key, record).second)
-            throw TrustStoreError(TrustStoreErrorCode::duplicate_record, path,
-                                  "同じ版のレコードが2回書かれています");
+            throw TrustStoreError(TrustStoreErrorCode::duplicate_record, path, "同じ版のレコードが2回書かれています");
     }
     return store;
 }
 
-}  // namespace kadoka::model_registry
+} // namespace kadoka::model_registry

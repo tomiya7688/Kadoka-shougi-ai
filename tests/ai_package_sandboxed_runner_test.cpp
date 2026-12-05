@@ -1,6 +1,6 @@
-#include "kadoka/ai_package/sandboxed_runner.hpp"
 #include "kadoka/ai_package/sandbox_backend.hpp"
 #include "kadoka/ai_package/sandbox_policy.hpp"
+#include "kadoka/ai_package/sandboxed_runner.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -88,14 +88,13 @@ struct FakeScript {
 //   }
 // }
 class FakeSession final : public ProcessSession {
-public:
+  public:
     // {
     //   "責務": { "FakeSession": "スクリプトと記録先から偽の子プロセスを作る" },
     //   "引数": { "script": "振る舞いのスクリプト", "stats": "記録先" },
     //   "副作用": { "内部状態": "スクリプトを保持する" }
     // }
-    FakeSession(FakeScript script, FakeStats& stats)
-        : script_(std::move(script)), stats_(stats) {}
+    FakeSession(FakeScript script, FakeStats& stats) : script_(std::move(script)), stats_(stats) {}
 
     // {
     //   "責務": { "drain_output": "現在の待機回数に予約された出力を1回だけ返す" },
@@ -140,7 +139,7 @@ public:
         killed_ = true;
     }
 
-private:
+  private:
     FakeScript script_;
     FakeStats& stats_;
     std::size_t polls_{0};
@@ -160,7 +159,7 @@ private:
 //   }
 // }
 class FakeLauncher final : public ProcessLauncher {
-public:
+  public:
     // {
     //   "責務": { "FakeLauncher": "振る舞いと記録先を受け取り、偽の launcher を作る" },
     //   "引数": {
@@ -179,10 +178,8 @@ public:
     //   "戻り値": { "session": "偽の子プロセス。失敗時は空" },
     //   "副作用": { "内部状態": "起動回数と最後の起動設定を記録する" }
     // }
-    [[nodiscard]] std::unique_ptr<ProcessSession> launch(
-        const SandboxLaunchConfig& launch,
-        std::string& error
-    ) override {
+    [[nodiscard]] std::unique_ptr<ProcessSession> launch(const SandboxLaunchConfig& launch,
+                                                         std::string& error) override {
         ++stats_.launches;
         stats_.last_launch = launch;
         if (fail_launch_) {
@@ -192,7 +189,7 @@ public:
         return std::make_unique<FakeSession>(script_, stats_);
     }
 
-private:
+  private:
     FakeScript script_;
     FakeStats& stats_;
     bool fail_launch_{false};
@@ -203,20 +200,21 @@ private:
 //   "フィールド": { "features_": "強制できると報告する項目の一覧" }
 // }
 class FakeIsolatedBackend final : public SandboxBackend {
-public:
+  public:
     // {
     //   "責務": { "FakeIsolatedBackend": "強制できる項目の一覧から偽の backend を作る" },
     //   "引数": { "features": "強制できると報告する項目" },
     //   "副作用": { "内部状態": "項目の一覧を保持する" }
     // }
-    explicit FakeIsolatedBackend(std::vector<SandboxFeature> features)
-        : features_(std::move(features)) {}
+    explicit FakeIsolatedBackend(std::vector<SandboxFeature> features) : features_(std::move(features)) {}
 
     // {
     //   "責務": { "name": "偽 backend の識別名を返す" },
     //   "戻り値": { "name": "fake-isolated" }
     // }
-    [[nodiscard]] std::string name() const override { return "fake-isolated"; }
+    [[nodiscard]] std::string name() const override {
+        return "fake-isolated";
+    }
 
     // {
     //   "責務": { "capabilities": "隔離を提供すると報告し、強制できる項目を返す" },
@@ -230,7 +228,7 @@ public:
         return report;
     }
 
-private:
+  private:
     std::vector<SandboxFeature> features_;
 };
 
@@ -240,11 +238,10 @@ private:
 // }
 std::vector<SandboxFeature> all_features() {
     return {
-        SandboxFeature::network,       SandboxFeature::filesystem_read,
-        SandboxFeature::filesystem_write, SandboxFeature::child_process,
-        SandboxFeature::native_library, SandboxFeature::environment,
-        SandboxFeature::gpu,            SandboxFeature::cpu_limit,
-        SandboxFeature::memory_limit,   SandboxFeature::vram_limit,
+        SandboxFeature::network,       SandboxFeature::filesystem_read, SandboxFeature::filesystem_write,
+        SandboxFeature::child_process, SandboxFeature::native_library,  SandboxFeature::environment,
+        SandboxFeature::gpu,           SandboxFeature::cpu_limit,       SandboxFeature::memory_limit,
+        SandboxFeature::vram_limit,
     };
 }
 
@@ -296,13 +293,9 @@ ManifestPermissions network_manifest() {
 //   },
 //   "戻り値": { "report": "実行の最終報告" }
 // }
-SandboxedRunnerExitReport run_case(
-    const SandboxBackend& backend,
-    ProcessLauncher& launcher,
-    ManifestPermissions manifest,
-    SandboxedRunnerOptions options = sample_options(),
-    SandboxLaunchConfig launch = sample_launch()
-) {
+SandboxedRunnerExitReport run_case(const SandboxBackend& backend, ProcessLauncher& launcher,
+                                   ManifestPermissions manifest, SandboxedRunnerOptions options = sample_options(),
+                                   SandboxLaunchConfig launch = sample_launch()) {
     SandboxedRunner runner(backend, launcher, std::move(manifest), std::move(launch), std::move(options));
     return runner.run();
 }

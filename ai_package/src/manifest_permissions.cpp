@@ -18,7 +18,7 @@ namespace {
 constexpr std::size_t kMaxTextBytes = 512;
 constexpr std::size_t kMaxRuntimeNameBytes = 64;
 constexpr std::uint64_t kMaxCpuCores = 4096;
-constexpr std::uint64_t kMaxMemoryMb = 16777216;  // 16 TiB を MB で表した値
+constexpr std::uint64_t kMaxMemoryMb = 16777216; // 16 TiB を MB で表した値
 constexpr int kMaxNestingDepth = 32;
 
 // {
@@ -71,7 +71,7 @@ ManifestPermissionsError invalid_json_error(std::size_t offset, const std::strin
 //   "処理": ["空白を読み飛ばす", "値を型ごとに解析する", "末尾に余分な文字がないことを確認する"]
 // }
 class JsonParser {
-public:
+  public:
     explicit JsonParser(std::string_view input) : input_(input) {}
 
     // {
@@ -90,7 +90,7 @@ public:
         return value;
     }
 
-private:
+  private:
     // {
     //   "責務": { "fail": "現在位置で構文エラーを投げる" },
     //   "引数": { "message": "誤りの説明" },
@@ -107,7 +107,8 @@ private:
     void skip_ws() {
         while (pos_ < input_.size()) {
             const char ch = input_[pos_];
-            if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') break;
+            if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r')
+                break;
             ++pos_;
         }
     }
@@ -133,7 +134,8 @@ private:
     //   "エラー": { "invalid_json": "一致しない" }
     // }
     void expect(char expected) {
-        if (!consume(expected)) fail("unexpected token");
+        if (!consume(expected))
+            fail("unexpected token");
     }
 
     // {
@@ -144,9 +146,11 @@ private:
     //   "エラー": { "invalid_json": "値として不正、または入れ子が深すぎる" }
     // }
     JsonValue parse_value(int depth) {
-        if (depth > kMaxNestingDepth) fail("nesting is too deep");
+        if (depth > kMaxNestingDepth)
+            fail("nesting is too deep");
         skip_ws();
-        if (pos_ >= input_.size()) fail("missing value");
+        if (pos_ >= input_.size())
+            fail("missing value");
 
         const char ch = input_[pos_];
         switch (ch) {
@@ -167,7 +171,8 @@ private:
         case '[':
             return parse_array(depth);
         default:
-            if (ch == '-' || is_digit(ch)) return parse_number();
+            if (ch == '-' || is_digit(ch))
+                return parse_number();
             fail("unknown value");
         }
     }
@@ -183,7 +188,8 @@ private:
     //   "エラー": { "invalid_json": "字句が一致しない" }
     // }
     JsonValue parse_literal(std::string_view literal, JsonValue::Kind kind, bool boolean) {
-        if (input_.substr(pos_, literal.size()) != literal) fail("invalid literal");
+        if (input_.substr(pos_, literal.size()) != literal)
+            fail("invalid literal");
         pos_ += literal.size();
         JsonValue value;
         value.kind = kind;
@@ -209,25 +215,32 @@ private:
     JsonValue parse_number() {
         const std::size_t start = pos_;
         consume('-');
-        if (pos_ >= input_.size()) fail("invalid number");
+        if (pos_ >= input_.size())
+            fail("invalid number");
         if (input_[pos_] == '0') {
             ++pos_;
         } else if (input_[pos_] >= '1' && input_[pos_] <= '9') {
-            while (pos_ < input_.size() && is_digit(input_[pos_])) ++pos_;
+            while (pos_ < input_.size() && is_digit(input_[pos_]))
+                ++pos_;
         } else {
             fail("invalid number");
         }
         // 小数部：ドットの後には必ず数字が必要。
         if (consume('.')) {
-            if (pos_ >= input_.size() || !is_digit(input_[pos_])) fail("invalid fraction");
-            while (pos_ < input_.size() && is_digit(input_[pos_])) ++pos_;
+            if (pos_ >= input_.size() || !is_digit(input_[pos_]))
+                fail("invalid fraction");
+            while (pos_ < input_.size() && is_digit(input_[pos_]))
+                ++pos_;
         }
         // 指数部：e/E の後に任意の符号と数字が必要。
         if (pos_ < input_.size() && (input_[pos_] == 'e' || input_[pos_] == 'E')) {
             ++pos_;
-            if (pos_ < input_.size() && (input_[pos_] == '+' || input_[pos_] == '-')) ++pos_;
-            if (pos_ >= input_.size() || !is_digit(input_[pos_])) fail("invalid exponent");
-            while (pos_ < input_.size() && is_digit(input_[pos_])) ++pos_;
+            if (pos_ < input_.size() && (input_[pos_] == '+' || input_[pos_] == '-'))
+                ++pos_;
+            if (pos_ >= input_.size() || !is_digit(input_[pos_]))
+                fail("invalid exponent");
+            while (pos_ < input_.size() && is_digit(input_[pos_]))
+                ++pos_;
         }
         JsonValue value;
         value.kind = JsonValue::Kind::Number;
@@ -242,7 +255,8 @@ private:
     //   "エラー": { "invalid_json": "4桁の16進数でない" }
     // }
     std::uint32_t parse_hex4() {
-        if (input_.size() - pos_ < 4) fail("short unicode escape");
+        if (input_.size() - pos_ < 4)
+            fail("short unicode escape");
         std::uint32_t value = 0;
         for (int index = 0; index < 4; ++index) {
             const char ch = input_[pos_++];
@@ -290,33 +304,54 @@ private:
     // {
     //   "責務": { "parse_string": "JSON文字列を読み、エスケープを復元して返す" },
     //   "戻り値": { "text": "復元したUTF-8文字列" },
-    //   "処理": ["通常の文字を追加する", "エスケープを対応する文字に置き換える", "サロゲートペアを1つのコードポイントにする"],
-    //   "エラー": { "invalid_json": "閉じていない、制御文字がある、エスケープが不正、サロゲートが不正" }
+    //   "処理": ["通常の文字を追加する", "エスケープを対応する文字に置き換える",
+    //   "サロゲートペアを1つのコードポイントにする"], "エラー": { "invalid_json":
+    //   "閉じていない、制御文字がある、エスケープが不正、サロゲートが不正" }
     // }
     std::string parse_string() {
         expect('"');
         std::string result;
         while (true) {
-            if (pos_ >= input_.size()) fail("unterminated string");
+            if (pos_ >= input_.size())
+                fail("unterminated string");
             const auto ch = static_cast<unsigned char>(input_[pos_++]);
-            if (ch == '"') break;
-            if (ch < 0x20U) fail("control character in string");
+            if (ch == '"')
+                break;
+            if (ch < 0x20U)
+                fail("control character in string");
             if (ch != '\\') {
                 result.push_back(static_cast<char>(ch));
                 continue;
             }
 
-            if (pos_ >= input_.size()) fail("unterminated escape");
+            if (pos_ >= input_.size())
+                fail("unterminated escape");
             const char escaped = input_[pos_++];
             switch (escaped) {
-            case '"': result.push_back('"'); break;
-            case '\\': result.push_back('\\'); break;
-            case '/': result.push_back('/'); break;
-            case 'b': result.push_back('\b'); break;
-            case 'f': result.push_back('\f'); break;
-            case 'n': result.push_back('\n'); break;
-            case 'r': result.push_back('\r'); break;
-            case 't': result.push_back('\t'); break;
+            case '"':
+                result.push_back('"');
+                break;
+            case '\\':
+                result.push_back('\\');
+                break;
+            case '/':
+                result.push_back('/');
+                break;
+            case 'b':
+                result.push_back('\b');
+                break;
+            case 'f':
+                result.push_back('\f');
+                break;
+            case 'n':
+                result.push_back('\n');
+                break;
+            case 'r':
+                result.push_back('\r');
+                break;
+            case 't':
+                result.push_back('\t');
+                break;
             case 'u': {
                 std::uint32_t cp = parse_hex4();
                 // 上位サロゲートは直後に下位サロゲートが必要。単独のサロゲートは不正。
@@ -326,7 +361,8 @@ private:
                     }
                     pos_ += 2;
                     const std::uint32_t low = parse_hex4();
-                    if (low < 0xDC00U || low > 0xDFFFU) fail("invalid surrogate pair");
+                    if (low < 0xDC00U || low > 0xDFFFU)
+                        fail("invalid surrogate pair");
                     cp = 0x10000U + ((cp - 0xD800U) << 10U) + (low - 0xDC00U);
                 } else if (cp >= 0xDC00U && cp <= 0xDFFFU) {
                     fail("lone surrogate");
@@ -352,7 +388,8 @@ private:
         JsonValue value;
         value.kind = JsonValue::Kind::Object;
         skip_ws();
-        if (consume('}')) return value;
+        if (consume('}'))
+            return value;
         while (true) {
             skip_ws();
             std::string key = parse_string();
@@ -364,7 +401,8 @@ private:
                 fail("duplicate key");
             }
             skip_ws();
-            if (consume(',')) continue;
+            if (consume(','))
+                continue;
             expect('}');
             break;
         }
@@ -382,11 +420,13 @@ private:
         JsonValue value;
         value.kind = JsonValue::Kind::Array;
         skip_ws();
-        if (consume(']')) return value;
+        if (consume(']'))
+            return value;
         while (true) {
             value.array.push_back(parse_value(depth + 1));
             skip_ws();
-            if (consume(',')) continue;
+            if (consume(','))
+                continue;
             expect(']');
             break;
         }
@@ -420,19 +460,26 @@ bool is_valid_utf8(std::string_view value) {
         } else {
             return false;
         }
-        if (value.size() - offset <= followers) return false;
+        if (value.size() - offset <= followers)
+            return false;
 
         // 2byte目だけは、過剰な符号化・サロゲート・範囲外を避けるため個別に範囲を決める。
         const auto second = static_cast<unsigned char>(value[offset + 1]);
-        if (second < 0x80U || second > 0xBFU) return false;
-        if (lead == 0xE0U && second < 0xA0U) return false;
-        if (lead == 0xEDU && second > 0x9FU) return false;
-        if (lead == 0xF0U && second < 0x90U) return false;
-        if (lead == 0xF4U && second > 0x8FU) return false;
+        if (second < 0x80U || second > 0xBFU)
+            return false;
+        if (lead == 0xE0U && second < 0xA0U)
+            return false;
+        if (lead == 0xEDU && second > 0x9FU)
+            return false;
+        if (lead == 0xF0U && second < 0x90U)
+            return false;
+        if (lead == 0xF4U && second > 0x8FU)
+            return false;
 
         for (std::size_t index = 2; index <= followers; ++index) {
             const auto continuation = static_cast<unsigned char>(value[offset + index]);
-            if (continuation < 0x80U || continuation > 0xBFU) return false;
+            if (continuation < 0x80U || continuation > 0xBFU)
+                return false;
         }
         offset += followers + 1;
     }
@@ -447,7 +494,8 @@ bool is_valid_utf8(std::string_view value) {
 bool has_control_character(std::string_view value) {
     for (const char ch : value) {
         const auto byte = static_cast<unsigned char>(ch);
-        if (byte < 0x20U || byte == 0x7FU) return true;
+        if (byte < 0x20U || byte == 0x7FU)
+            return true;
     }
     return false;
 }
@@ -459,7 +507,8 @@ bool has_control_character(std::string_view value) {
 // }
 bool is_blank(std::string_view value) {
     for (const char ch : value) {
-        if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') return false;
+        if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r')
+            return false;
     }
     return true;
 }
@@ -470,9 +519,7 @@ bool is_blank(std::string_view value) {
 //   "戻り値": { "valid": "UTF-8で、制御文字がなく、上限長以内ならtrue" }
 // }
 bool is_valid_text(std::string_view value) {
-    return value.size() <= kMaxTextBytes
-        && is_valid_utf8(value)
-        && !has_control_character(value);
+    return value.size() <= kMaxTextBytes && is_valid_utf8(value) && !has_control_character(value);
 }
 
 // {
@@ -481,11 +528,13 @@ bool is_valid_text(std::string_view value) {
 //   "戻り値": { "valid": "1文字以上64文字以下で、英小文字・数字・._- のみならtrue" }
 // }
 bool is_runtime_name(std::string_view value) {
-    if (value.empty() || value.size() > kMaxRuntimeNameBytes) return false;
+    if (value.empty() || value.size() > kMaxRuntimeNameBytes)
+        return false;
     for (const char ch : value) {
-        const bool allowed = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
-            || ch == '.' || ch == '_' || ch == '-';
-        if (!allowed) return false;
+        const bool allowed =
+            (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' || ch == '-';
+        if (!allowed)
+            return false;
     }
     return true;
 }
@@ -500,15 +549,18 @@ bool is_runtime_name(std::string_view value) {
 //   "副作用": { "value": "成功した場合のみ変換結果を書き込む" }
 // }
 bool parse_unsigned_integer(std::string_view text, std::uint64_t& value) {
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     for (const char ch : text) {
-        if (ch < '0' || ch > '9') return false;
+        if (ch < '0' || ch > '9')
+            return false;
     }
     std::uint64_t parsed = 0;
     const char* first = text.data();
     const char* last = text.data() + text.size();
     const auto result = std::from_chars(first, last, parsed);
-    if (result.ec != std::errc{} || result.ptr != last) return false;
+    if (result.ec != std::errc{} || result.ptr != last)
+        return false;
     value = parsed;
     return true;
 }
@@ -523,7 +575,8 @@ bool parse_unsigned_integer(std::string_view text, std::uint64_t& value) {
 // }
 const JsonValue* find_member(const JsonValue& object, std::string_view key) {
     const auto found = object.object.find(std::string(key));
-    if (found == object.object.end()) return nullptr;
+    if (found == object.object.end())
+        return nullptr;
     return &found->second;
 }
 
@@ -534,15 +587,12 @@ const JsonValue* find_member(const JsonValue& object, std::string_view key) {
 // }
 std::optional<PermissionKind> permission_kind_from_name(std::string_view name) {
     constexpr PermissionKind kinds[] = {
-        PermissionKind::network,
-        PermissionKind::filesystem,
-        PermissionKind::child_process,
-        PermissionKind::native_library,
-        PermissionKind::environment,
-        PermissionKind::gpu,
+        PermissionKind::network,        PermissionKind::filesystem,  PermissionKind::child_process,
+        PermissionKind::native_library, PermissionKind::environment, PermissionKind::gpu,
     };
     for (const PermissionKind kind : kinds) {
-        if (permission_kind_name(kind) == name) return kind;
+        if (permission_kind_name(kind) == name)
+            return kind;
     }
     return std::nullopt;
 }
@@ -560,7 +610,8 @@ std::optional<ResourceKind> resource_kind_from_name(std::string_view name) {
         ResourceKind::runtime,
     };
     for (const ResourceKind kind : kinds) {
-        if (resource_kind_name(kind) == name) return kind;
+        if (resource_kind_name(kind) == name)
+            return kind;
     }
     return std::nullopt;
 }
@@ -579,13 +630,27 @@ void append_json_string(std::string& out, std::string_view value) {
     for (const char ch : value) {
         const auto byte = static_cast<unsigned char>(ch);
         switch (ch) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\b': out += "\\b"; break;
-        case '\f': out += "\\f"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\b':
+            out += "\\b";
+            break;
+        case '\f':
+            out += "\\f";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
         default:
             if (byte < 0x20U) {
                 out += "\\u00";
@@ -622,11 +687,9 @@ ManifestIssue make_issue(ManifestIssueCode code, std::string path, std::string m
 //   },
 //   "副作用": { "issues": "問題があれば1件追加する" }
 // }
-void validate_reason(const std::string& reason, const std::string& path,
-                     std::vector<ManifestIssue>& issues) {
+void validate_reason(const std::string& reason, const std::string& path, std::vector<ManifestIssue>& issues) {
     if (is_blank(reason)) {
-        issues.push_back(make_issue(ManifestIssueCode::missing_reason, path + ".reason",
-                                    "権限・資源の理由は必須です"));
+        issues.push_back(make_issue(ManifestIssueCode::missing_reason, path + ".reason", "権限・資源の理由は必須です"));
     } else if (!is_valid_text(reason)) {
         issues.push_back(make_issue(ManifestIssueCode::invalid_text, path + ".reason",
                                     "理由はUTF-8かつ制御文字なしで、上限長以内にしてください"));
@@ -647,8 +710,8 @@ void validate_permission(const PermissionRequest& request, const std::string& pa
                          std::vector<ManifestIssue>& issues) {
     if (request.target.empty()) {
         if (request.kind != PermissionKind::gpu) {
-            issues.push_back(make_issue(ManifestIssueCode::invalid_target, path + ".target",
-                                        "この権限の対象は必須です"));
+            issues.push_back(
+                make_issue(ManifestIssueCode::invalid_target, path + ".target", "この権限の対象は必須です"));
         }
     } else if (!is_valid_text(request.target)) {
         issues.push_back(make_issue(ManifestIssueCode::invalid_text, path + ".target",
@@ -666,8 +729,7 @@ void validate_permission(const PermissionRequest& request, const std::string& pa
 //   },
 //   "副作用": { "issues": "問題があれば追加する" }
 // }
-void validate_resource(const ResourceRequest& request, const std::string& path,
-                       std::vector<ManifestIssue>& issues) {
+void validate_resource(const ResourceRequest& request, const std::string& path, std::vector<ManifestIssue>& issues) {
     switch (request.kind) {
     case ResourceKind::cpu_cores:
         if (request.amount < 1 || request.amount > kMaxCpuCores) {
@@ -715,8 +777,7 @@ void validate_resource(const ResourceRequest& request, const std::string& path,
 std::optional<PermissionRequest> parse_permission(const JsonValue& node, const std::string& path,
                                                   std::vector<ManifestIssue>& issues) {
     if (node.kind != JsonValue::Kind::Object) {
-        issues.push_back(make_issue(ManifestIssueCode::invalid_type, path,
-                                    "権限要求はobjectである必要があります"));
+        issues.push_back(make_issue(ManifestIssueCode::invalid_type, path, "権限要求はobjectである必要があります"));
         return std::nullopt;
     }
     for (const auto& member : node.object) {
@@ -728,13 +789,12 @@ std::optional<PermissionRequest> parse_permission(const JsonValue& node, const s
 
     const JsonValue* kind_node = find_member(node, "kind");
     if (kind_node == nullptr) {
-        issues.push_back(make_issue(ManifestIssueCode::missing_field, path + ".kind",
-                                    "権限の種類は必須です"));
+        issues.push_back(make_issue(ManifestIssueCode::missing_field, path + ".kind", "権限の種類は必須です"));
         return std::nullopt;
     }
     if (kind_node->kind != JsonValue::Kind::String) {
-        issues.push_back(make_issue(ManifestIssueCode::invalid_type, path + ".kind",
-                                    "権限の種類は文字列である必要があります"));
+        issues.push_back(
+            make_issue(ManifestIssueCode::invalid_type, path + ".kind", "権限の種類は文字列である必要があります"));
         return std::nullopt;
     }
     const std::optional<PermissionKind> kind = permission_kind_from_name(kind_node->text);
@@ -748,16 +808,16 @@ std::optional<PermissionRequest> parse_permission(const JsonValue& node, const s
     request.kind = *kind;
     if (const JsonValue* target = find_member(node, "target")) {
         if (target->kind != JsonValue::Kind::String) {
-            issues.push_back(make_issue(ManifestIssueCode::invalid_type, path + ".target",
-                                        "対象は文字列である必要があります"));
+            issues.push_back(
+                make_issue(ManifestIssueCode::invalid_type, path + ".target", "対象は文字列である必要があります"));
         } else {
             request.target = target->text;
         }
     }
     if (const JsonValue* reason = find_member(node, "reason")) {
         if (reason->kind != JsonValue::Kind::String) {
-            issues.push_back(make_issue(ManifestIssueCode::invalid_type, path + ".reason",
-                                        "理由は文字列である必要があります"));
+            issues.push_back(
+                make_issue(ManifestIssueCode::invalid_type, path + ".reason", "理由は文字列である必要があります"));
         } else {
             request.reason = reason->text;
         }
@@ -779,20 +839,18 @@ std::optional<PermissionRequest> parse_permission(const JsonValue& node, const s
 std::optional<ResourceRequest> parse_resource(const JsonValue& node, const std::string& path,
                                               std::vector<ManifestIssue>& issues) {
     if (node.kind != JsonValue::Kind::Object) {
-        issues.push_back(make_issue(ManifestIssueCode::invalid_type, path,
-                                    "資源要求はobjectである必要があります"));
+        issues.push_back(make_issue(ManifestIssueCode::invalid_type, path, "資源要求はobjectである必要があります"));
         return std::nullopt;
     }
 
     const JsonValue* kind_node = find_member(node, "kind");
     if (kind_node == nullptr) {
-        issues.push_back(make_issue(ManifestIssueCode::missing_field, path + ".kind",
-                                    "資源の種類は必須です"));
+        issues.push_back(make_issue(ManifestIssueCode::missing_field, path + ".kind", "資源の種類は必須です"));
         return std::nullopt;
     }
     if (kind_node->kind != JsonValue::Kind::String) {
-        issues.push_back(make_issue(ManifestIssueCode::invalid_type, path + ".kind",
-                                    "資源の種類は文字列である必要があります"));
+        issues.push_back(
+            make_issue(ManifestIssueCode::invalid_type, path + ".kind", "資源の種類は文字列である必要があります"));
         return std::nullopt;
     }
     const std::optional<ResourceKind> kind = resource_kind_from_name(kind_node->text);
@@ -806,11 +864,10 @@ std::optional<ResourceRequest> parse_resource(const JsonValue& node, const std::
     const bool is_runtime = *kind == ResourceKind::runtime;
     for (const auto& member : node.object) {
         const std::string& key = member.first;
-        const bool allowed = key == "kind" || key == "reason"
-            || (is_runtime ? key == "runtime" : key == "amount");
+        const bool allowed = key == "kind" || key == "reason" || (is_runtime ? key == "runtime" : key == "amount");
         if (!allowed) {
-            issues.push_back(make_issue(ManifestIssueCode::unknown_field, path + "." + key,
-                                        "この資源の種類では使えない項目です"));
+            issues.push_back(
+                make_issue(ManifestIssueCode::unknown_field, path + "." + key, "この資源の種類では使えない項目です"));
         }
     }
 
@@ -819,8 +876,8 @@ std::optional<ResourceRequest> parse_resource(const JsonValue& node, const std::
     if (is_runtime) {
         const JsonValue* runtime = find_member(node, "runtime");
         if (runtime == nullptr) {
-            issues.push_back(make_issue(ManifestIssueCode::missing_field, path + ".runtime",
-                                        "runtime の実行環境名は必須です"));
+            issues.push_back(
+                make_issue(ManifestIssueCode::missing_field, path + ".runtime", "runtime の実行環境名は必須です"));
         } else if (runtime->kind != JsonValue::Kind::String) {
             issues.push_back(make_issue(ManifestIssueCode::invalid_type, path + ".runtime",
                                         "実行環境名は文字列である必要があります"));
@@ -830,11 +887,10 @@ std::optional<ResourceRequest> parse_resource(const JsonValue& node, const std::
     } else {
         const JsonValue* amount = find_member(node, "amount");
         if (amount == nullptr) {
-            issues.push_back(make_issue(ManifestIssueCode::missing_field, path + ".amount",
-                                        "数量は必須です"));
+            issues.push_back(make_issue(ManifestIssueCode::missing_field, path + ".amount", "数量は必須です"));
         } else if (amount->kind != JsonValue::Kind::Number) {
-            issues.push_back(make_issue(ManifestIssueCode::invalid_type, path + ".amount",
-                                        "数量は数値である必要があります"));
+            issues.push_back(
+                make_issue(ManifestIssueCode::invalid_type, path + ".amount", "数量は数値である必要があります"));
         } else if (!parse_unsigned_integer(amount->text, request.amount)) {
             // 小数・負数・64bit超えは、数量としての意味を持たないため値の不正として扱う。
             issues.push_back(make_issue(ManifestIssueCode::invalid_resource_value, path + ".amount",
@@ -844,8 +900,8 @@ std::optional<ResourceRequest> parse_resource(const JsonValue& node, const std::
 
     if (const JsonValue* reason = find_member(node, "reason")) {
         if (reason->kind != JsonValue::Kind::String) {
-            issues.push_back(make_issue(ManifestIssueCode::invalid_type, path + ".reason",
-                                        "理由は文字列である必要があります"));
+            issues.push_back(
+                make_issue(ManifestIssueCode::invalid_type, path + ".reason", "理由は文字列である必要があります"));
         } else {
             request.reason = reason->text;
         }
@@ -904,12 +960,18 @@ void write_resource(std::string& out, const ResourceRequest& request) {
 // }
 std::string_view permission_kind_name(PermissionKind kind) noexcept {
     switch (kind) {
-    case PermissionKind::network: return "network";
-    case PermissionKind::filesystem: return "filesystem";
-    case PermissionKind::child_process: return "child_process";
-    case PermissionKind::native_library: return "native_library";
-    case PermissionKind::environment: return "environment";
-    case PermissionKind::gpu: return "gpu";
+    case PermissionKind::network:
+        return "network";
+    case PermissionKind::filesystem:
+        return "filesystem";
+    case PermissionKind::child_process:
+        return "child_process";
+    case PermissionKind::native_library:
+        return "native_library";
+    case PermissionKind::environment:
+        return "environment";
+    case PermissionKind::gpu:
+        return "gpu";
     }
     return "";
 }
@@ -922,10 +984,14 @@ std::string_view permission_kind_name(PermissionKind kind) noexcept {
 // }
 std::string_view resource_kind_name(ResourceKind kind) noexcept {
     switch (kind) {
-    case ResourceKind::cpu_cores: return "cpu_cores";
-    case ResourceKind::ram_mb: return "ram_mb";
-    case ResourceKind::vram_mb: return "vram_mb";
-    case ResourceKind::runtime: return "runtime";
+    case ResourceKind::cpu_cores:
+        return "cpu_cores";
+    case ResourceKind::ram_mb:
+        return "ram_mb";
+    case ResourceKind::vram_mb:
+        return "vram_mb";
+    case ResourceKind::runtime:
+        return "runtime";
     }
     return "";
 }
@@ -937,19 +1003,32 @@ std::string_view resource_kind_name(ResourceKind kind) noexcept {
 // }
 std::string_view manifest_issue_code_name(ManifestIssueCode code) noexcept {
     switch (code) {
-    case ManifestIssueCode::invalid_json: return "invalid_json";
-    case ManifestIssueCode::unsupported_schema: return "unsupported_schema";
-    case ManifestIssueCode::unsupported_version: return "unsupported_version";
-    case ManifestIssueCode::unknown_field: return "unknown_field";
-    case ManifestIssueCode::unknown_permission: return "unknown_permission";
-    case ManifestIssueCode::unknown_resource: return "unknown_resource";
-    case ManifestIssueCode::missing_field: return "missing_field";
-    case ManifestIssueCode::invalid_type: return "invalid_type";
-    case ManifestIssueCode::missing_reason: return "missing_reason";
-    case ManifestIssueCode::invalid_target: return "invalid_target";
-    case ManifestIssueCode::invalid_text: return "invalid_text";
-    case ManifestIssueCode::invalid_resource_value: return "invalid_resource_value";
-    case ManifestIssueCode::duplicate_entry: return "duplicate_entry";
+    case ManifestIssueCode::invalid_json:
+        return "invalid_json";
+    case ManifestIssueCode::unsupported_schema:
+        return "unsupported_schema";
+    case ManifestIssueCode::unsupported_version:
+        return "unsupported_version";
+    case ManifestIssueCode::unknown_field:
+        return "unknown_field";
+    case ManifestIssueCode::unknown_permission:
+        return "unknown_permission";
+    case ManifestIssueCode::unknown_resource:
+        return "unknown_resource";
+    case ManifestIssueCode::missing_field:
+        return "missing_field";
+    case ManifestIssueCode::invalid_type:
+        return "invalid_type";
+    case ManifestIssueCode::missing_reason:
+        return "missing_reason";
+    case ManifestIssueCode::invalid_target:
+        return "invalid_target";
+    case ManifestIssueCode::invalid_text:
+        return "invalid_text";
+    case ManifestIssueCode::invalid_resource_value:
+        return "invalid_resource_value";
+    case ManifestIssueCode::duplicate_entry:
+        return "duplicate_entry";
     }
     return "";
 }
@@ -972,8 +1051,8 @@ std::vector<ManifestIssue> validate_manifest_permissions(const ManifestPermissio
         const PermissionRequest& request = manifest.permissions[index];
         const std::string path = "$.permissions[" + std::to_string(index) + "]";
         if (!seen_permissions.insert({request.kind, request.target}).second) {
-            issues.push_back(make_issue(ManifestIssueCode::duplicate_entry, path,
-                                        "同じ種類と対象の権限が重複しています"));
+            issues.push_back(
+                make_issue(ManifestIssueCode::duplicate_entry, path, "同じ種類と対象の権限が重複しています"));
         }
         validate_permission(request, path, issues);
     }
@@ -984,8 +1063,7 @@ std::vector<ManifestIssue> validate_manifest_permissions(const ManifestPermissio
         const ResourceRequest& request = manifest.resources[index];
         const std::string path = "$.resources[" + std::to_string(index) + "]";
         if (!seen_resources.insert(request.kind).second) {
-            issues.push_back(make_issue(ManifestIssueCode::duplicate_entry, path,
-                                        "同じ種類の資源が重複しています"));
+            issues.push_back(make_issue(ManifestIssueCode::duplicate_entry, path, "同じ種類の資源が重複しています"));
         }
         validate_resource(request, path, issues);
     }
@@ -1012,13 +1090,15 @@ std::string serialize_manifest_permissions(const ManifestPermissions& manifest) 
 
     out += ",\"permissions\":[";
     for (std::size_t index = 0; index < manifest.permissions.size(); ++index) {
-        if (index > 0) out.push_back(',');
+        if (index > 0)
+            out.push_back(',');
         write_permission(out, manifest.permissions[index]);
     }
 
     out += "],\"resources\":[";
     for (std::size_t index = 0; index < manifest.resources.size(); ++index) {
-        if (index > 0) out.push_back(',');
+        if (index > 0)
+            out.push_back(',');
         write_resource(out, manifest.resources[index]);
     }
     out += "]}";
@@ -1050,22 +1130,19 @@ ManifestPermissions deserialize_manifest_permissions(std::string_view json) {
     // schema名と版は、中身を解釈する前に確認する。未対応の形式を部分的に読まないため。
     const JsonValue* schema = find_member(root, "schema");
     if (schema == nullptr || schema->kind != JsonValue::Kind::String) {
-        throw ManifestPermissionsError(
-            "schema must be a string",
-            {make_issue(ManifestIssueCode::missing_field, "$.schema", "schemaは文字列で必須です")});
+        throw ManifestPermissionsError("schema must be a string", {make_issue(ManifestIssueCode::missing_field,
+                                                                              "$.schema", "schemaは文字列で必須です")});
     }
     if (schema->text != kManifestPermissionsSchema) {
         throw ManifestPermissionsError(
             "unsupported schema",
-            {make_issue(ManifestIssueCode::unsupported_schema, "$.schema",
-                        "未対応のschemaです: " + schema->text)});
+            {make_issue(ManifestIssueCode::unsupported_schema, "$.schema", "未対応のschemaです: " + schema->text)});
     }
 
     const JsonValue* version = find_member(root, "version");
     if (version == nullptr) {
-        throw ManifestPermissionsError(
-            "version is required",
-            {make_issue(ManifestIssueCode::missing_field, "$.version", "versionは整数で必須です")});
+        throw ManifestPermissionsError("version is required", {make_issue(ManifestIssueCode::missing_field, "$.version",
+                                                                          "versionは整数で必須です")});
     }
     if (version->kind != JsonValue::Kind::Number) {
         throw ManifestPermissionsError(
@@ -1081,16 +1158,15 @@ ManifestPermissions deserialize_manifest_permissions(std::string_view json) {
     if (parsed_version != static_cast<std::uint64_t>(kManifestPermissionsVersion)) {
         throw ManifestPermissionsError(
             "unsupported version",
-            {make_issue(ManifestIssueCode::unsupported_version, "$.version",
-                        "未対応のversionです: " + version->text)});
+            {make_issue(ManifestIssueCode::unsupported_version, "$.version", "未対応のversionです: " + version->text)});
     }
 
     std::vector<ManifestIssue> issues;
     for (const auto& member : root.object) {
         const std::string& key = member.first;
         if (key != "schema" && key != "version" && key != "permissions" && key != "resources") {
-            issues.push_back(make_issue(ManifestIssueCode::unknown_field, "$." + key,
-                                        "manifestに未知の項目があります"));
+            issues.push_back(
+                make_issue(ManifestIssueCode::unknown_field, "$." + key, "manifestに未知の項目があります"));
         }
     }
 
@@ -1099,11 +1175,10 @@ ManifestPermissions deserialize_manifest_permissions(std::string_view json) {
     // 配列は必須。型が違う場合は要素を読まずに問題として記録する。
     const JsonValue* permissions = find_member(root, "permissions");
     if (permissions == nullptr) {
-        issues.push_back(make_issue(ManifestIssueCode::missing_field, "$.permissions",
-                                    "permissionsは必須です"));
+        issues.push_back(make_issue(ManifestIssueCode::missing_field, "$.permissions", "permissionsは必須です"));
     } else if (permissions->kind != JsonValue::Kind::Array) {
-        issues.push_back(make_issue(ManifestIssueCode::invalid_type, "$.permissions",
-                                    "permissionsは配列である必要があります"));
+        issues.push_back(
+            make_issue(ManifestIssueCode::invalid_type, "$.permissions", "permissionsは配列である必要があります"));
     } else {
         for (std::size_t index = 0; index < permissions->array.size(); ++index) {
             const std::string path = "$.permissions[" + std::to_string(index) + "]";
@@ -1115,11 +1190,10 @@ ManifestPermissions deserialize_manifest_permissions(std::string_view json) {
 
     const JsonValue* resources = find_member(root, "resources");
     if (resources == nullptr) {
-        issues.push_back(make_issue(ManifestIssueCode::missing_field, "$.resources",
-                                    "resourcesは必須です"));
+        issues.push_back(make_issue(ManifestIssueCode::missing_field, "$.resources", "resourcesは必須です"));
     } else if (resources->kind != JsonValue::Kind::Array) {
-        issues.push_back(make_issue(ManifestIssueCode::invalid_type, "$.resources",
-                                    "resourcesは配列である必要があります"));
+        issues.push_back(
+            make_issue(ManifestIssueCode::invalid_type, "$.resources", "resourcesは配列である必要があります"));
     } else {
         for (std::size_t index = 0; index < resources->array.size(); ++index) {
             const std::string path = "$.resources[" + std::to_string(index) + "]";

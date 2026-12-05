@@ -13,7 +13,8 @@ namespace kadoka::shogi::ai_package {
 
 // {
 //   "責務": { "SandboxFeature": "サンドボックスが強制すべき項目（拒否または制限）の種類を表す" },
-//   "処理": ["ネットワーク・ファイル読み書き・子プロセス・ネイティブライブラリ・環境変数・GPUの拒否と、CPU・RAM・VRAMの上限を区別する"]
+//   "処理":
+//   ["ネットワーク・ファイル読み書き・子プロセス・ネイティブライブラリ・環境変数・GPUの拒否と、CPU・RAM・VRAMの上限を区別する"]
 // }
 enum class SandboxFeature {
     network,
@@ -157,7 +158,7 @@ struct SandboxPolicy {
 //   "フィールド": { "issues": "見つかった問題の一覧（場所・種類・説明）" }
 // }
 class SandboxPolicyError : public std::runtime_error {
-public:
+  public:
     // {
     //   "責務": { "SandboxPolicyError": "メッセージと問題一覧から例外を作る" },
     //   "引数": {
@@ -177,7 +178,7 @@ public:
         return issues_;
     }
 
-private:
+  private:
     std::vector<ManifestIssue> issues_;
 };
 
@@ -191,7 +192,7 @@ private:
 //   "補足": ["filesystem の対象は読み取りとして扱う。書き込みの宣言は manifest に無い"]
 // }
 class PolicyBuilder {
-public:
+  public:
     // {
     //   "責務": { "build": "manifestの権限と資源の要求から、既定拒否のポリシーを作る" },
     //   "処理": [
