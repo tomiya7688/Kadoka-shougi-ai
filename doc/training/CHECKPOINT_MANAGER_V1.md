@@ -1,5 +1,7 @@
 # Training Checkpoint Manager v1
 
+- 最終確認日: 2026-12-05
+
 ## 目的
 
 `CheckpointManager` は checkpoint core が保存する immutable snapshotを使ってlatest、periodic、bestの参照を管理します。モデルやoptimizer stateの解釈は行いません。

@@ -1,5 +1,8 @@
 # Wire Compatibility Fixtures
 
+- 状態: 現行（v1）
+- 最終確認日: 2026-12-05
+
 ## 目的
 
 Player API、GameHistory、AI Package parser の wire compatibility を

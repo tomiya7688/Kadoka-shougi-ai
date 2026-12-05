@@ -1,5 +1,9 @@
 # Headless Match Runtime（ヘッドレス対局 Runtime）
 
+- 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
+- 状態: 現行仕様です。
+- 最終確認日: 2026-12-05
+
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
 
 この文書の日本語版が正本です。

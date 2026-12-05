@@ -1,5 +1,9 @@
 # 常駐AI通信の状況
 
+- 目的: 常駐型AIバックエンドの通信について、CIで確認済みの項目を記録します。
+- 状態: 2026-09-16時点の確認結果です。
+- 最終確認日: 2026-12-05
+
 2026-09-16時点で、Kadoka Shougi AI は `PersistentProcessAIBackend` を通じて、常駐型の `external_process` と `script` の Runtime バックエンドに対応しています。
 
 CIで確認済みの項目は次のとおりです。

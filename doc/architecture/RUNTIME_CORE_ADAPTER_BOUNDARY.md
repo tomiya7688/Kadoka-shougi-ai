@@ -1,5 +1,7 @@
 # Runtime / Core / Adapter依存境界
 
+> **最終確認日**: 2026-12-05
+
 ## 目的
 
 本書は、将棋Core、Runtime、AI実装・Adapter、Protocol、Creator/Training/Analysisの依存方向を固定します。対象は設計と依存レビューを行う開発者です。新しいbackend、headless実行経路、学習・評価ツールを追加するときは、依存方向と状態更新の権威がこの契約に沿っていることを確認してください。
@@ -18,7 +20,7 @@
 
 矢印は「左側が右側を利用できる」ことを示します。
 
-~~~text
+```text
 Protocol / UI ───────────────→ Runtime ──→ Core
 AI Package / Observation Adapter ──→ Runtime
 Native Adapter ────────────────→ Runtime backend契約 / Engine API
@@ -29,36 +31,36 @@ Creator / Training / Analysis ──→ Core
 Creator / Training / Analysis ──→ Runtime（self-play、headless評価、公開された対局履歴・Player記録の解析時）
 
 Tests ──→ 検証対象の各層
-~~~
+```
 
-| 利用側 | 利用してよい契約 | 利用してはいけない依存 |
-| --- | --- | --- |
-| Core（engine/） | standard library、Core内の型・規則 | Runtime、具体的AI、Protocol/UI、学習・データ変換、process/network transport |
-| Engine API / AI実装 | CoreのPosition・合法手等、必要なモデル/inference code | GUI実装、Creator画面、対局履歴保存先、具体的transport process管理 |
-| Runtime（runtime/） | CoreとEngine API、Runtime内部のclock・history・backend境界 | UI、Protocol固有処理、AI Package、Creator/Training/Analysis、ファイル形式ごとの学習ロジック |
-| AI Package（ai_package/） | RuntimeのPlayer契約、Coreの公開型。観測形式からAI内部状態への変換 | Runtime/CoreからAI Packageへの逆依存、canonical stateの直接更新 |
-| Adapter / Transport | Runtimeのbackend/Player契約、Engine API、必要なtransport library | Core状態の直接書換え、Coreの合法性を迂回する経路 |
-| Protocol / UI | RuntimeのPlayer/Match API、表示に必要なCore read-only情報 | 自前の合法判定を最終権威にする処理、AI実装内への直接依存 |
-| Creator / Training / Analysis | Core/Runtimeの公開API、Dataset/Model/Training契約 | Runtime/Coreから上位toolingへの逆依存 |
+| 利用側                           | 利用してよい契約                                                 | 利用してはいけない依存                                                          |
+| ----------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| Core（engine/）                 | standard library、Core内の型・規則                              | Runtime、具体的AI、Protocol/UI、学習・データ変換、process/network transport         |
+| Engine API / AI実装             | CoreのPosition・合法手等、必要なモデル/inference code                 | GUI実装、Creator画面、対局履歴保存先、具体的transport process管理                       |
+| Runtime（runtime/）             | CoreとEngine API、Runtime内部のclock・history・backend境界        | UI、Protocol固有処理、AI Package、Creator/Training/Analysis、ファイル形式ごとの学習ロジック |
+| AI Package（ai_package/）       | RuntimeのPlayer契約、Coreの公開型。観測形式からAI内部状態への変換               | Runtime/CoreからAI Packageへの逆依存、canonical stateの直接更新                   |
+| Adapter / Transport           | Runtimeのbackend/Player契約、Engine API、必要なtransport library | Core状態の直接書換え、Coreの合法性を迂回する経路                                         |
+| Protocol / UI                 | RuntimeのPlayer/Match API、表示に必要なCore read-only情報          | 自前の合法判定を最終権威にする処理、AI実装内への直接依存                                        |
+| Creator / Training / Analysis | Core/Runtimeの公開API、Dataset/Model/Training契約              | Runtime/Coreから上位toolingへの逆依存                                         |
 
 この表は、既存のビルド依存を列挙するだけでなく、新規コードの設計規則も示します。既存の便宜的なAPIが規則に反する場合は、利用範囲を限定し、新しい機能で依存を拡大しないでください。
 
 ## 現行ツリーとの対応
 
-| 境界 | 現行の主な位置 | 状態・注意 |
-| --- | --- | --- |
-| Core state / rules | [engine/include/kadoka/position.hpp](../../engine/include/kadoka/position.hpp)、[engine/include/kadoka/movegen.hpp](../../engine/include/kadoka/movegen.hpp) | canonical positionと規則判定を所有 |
-| Engine API | [engine/include/kadoka/engine.hpp](../../engine/include/kadoka/engine.hpp) | Engine、SearchLimits、SearchResultを定義。提案のみを返す |
-| Runtime backend / turn | [runtime/include/kadoka/runtime/ai_backend.hpp](../../runtime/include/kadoka/runtime/ai_backend.hpp)、[runtime/include/kadoka/runtime/turn_runner.hpp](../../runtime/include/kadoka/runtime/turn_runner.hpp) | native/共通backend境界と合法手検証を提供 |
-| Native adapter | NativeEngineBackend（ai_backend.hpp） | 既存のin-process Engineを共通Runtime経路へ接続 |
-| External / script process | [runtime/include/kadoka/runtime/process_ai_backend.hpp](../../runtime/include/kadoka/runtime/process_ai_backend.hpp) | persistent process transport。scriptもこの境界を使える。processの応答はRuntimeが検証 |
-| Dynamic library / network | AIBackendKindの列挙値 | 種類名の予約があることは、具体的transport実装の存在を意味しない |
-| Player API | [runtime/include/kadoka/runtime/player_api.hpp](../../runtime/include/kadoka/runtime/player_api.hpp) | 観測、行動、結果の変換と検証境界 |
-| Headless match | [runtime/include/kadoka/runtime/headless_match.hpp](../../runtime/include/kadoka/runtime/headless_match.hpp) | GUIなし対局とmatch-level policyを調整 |
-| Protocol / CLI | [protocol/cli/main.cpp](../../protocol/cli/main.cpp) | 現行mainはbootstrap表示。完成したGUI/対局画面の存在を示さない |
-| AI Package / observation | [ai_package/include/kadoka/ai_package/board_recognition.hpp](../../ai_package/include/kadoka/ai_package/board_recognition.hpp)、[json_player_observation_parser.hpp](../../ai_package/include/kadoka/ai_package/json_player_observation_parser.hpp) | 現行CMake target kadoka_shogi_ai_packageはRuntimeに依存。逆方向は不可 |
-| Training Parser | [tools/training_parser/include/kadoka/training/parser.hpp](../../tools/training_parser/include/kadoka/training/parser.hpp) | 現行CMake target kadoka_shogi_training_parserはRuntimeに依存し、学習用入力を処理 |
-| Metadata / developer tools | [doc/specifications/AI_MODEL_METADATA.md](../specifications/AI_MODEL_METADATA.md)、tools/family_metadata/、tools/context_route.py | metadata検証や開発補助。Runtime/Coreはtoolingへ依存しない |
+| 境界                         | 現行の主な位置                                                                                                                                                                                                                                            | 状態・注意                                                              |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Core state / rules         | [engine/include/kadoka/position.hpp](../../engine/include/kadoka/position.hpp)、[engine/include/kadoka/movegen.hpp](../../engine/include/kadoka/movegen.hpp)                                                                                        | canonical positionと規則判定を所有                                         |
+| Engine API                 | [engine/include/kadoka/engine.hpp](../../engine/include/kadoka/engine.hpp)                                                                                                                                                                         | Engine、SearchLimits、SearchResultを定義。提案のみを返す                        |
+| Runtime backend / turn     | [runtime/include/kadoka/runtime/ai_backend.hpp](../../runtime/include/kadoka/runtime/ai_backend.hpp)、[runtime/include/kadoka/runtime/turn_runner.hpp](../../runtime/include/kadoka/runtime/turn_runner.hpp)                                        | native/共通backend境界と合法手検証を提供                                        |
+| Native adapter             | NativeEngineBackend（ai_backend.hpp）                                                                                                                                                                                                                | 既存のin-process Engineを共通Runtime経路へ接続                                |
+| External / script process  | [runtime/include/kadoka/runtime/process_ai_backend.hpp](../../runtime/include/kadoka/runtime/process_ai_backend.hpp)                                                                                                                               | persistent process transport。scriptもこの境界を使える。processの応答はRuntimeが検証 |
+| Dynamic library / network  | AIBackendKindの列挙値                                                                                                                                                                                                                                  | 種類名の予約があることは、具体的transport実装の存在を意味しない                               |
+| Player API                 | [runtime/include/kadoka/runtime/player_api.hpp](../../runtime/include/kadoka/runtime/player_api.hpp)                                                                                                                                               | 観測、行動、結果の変換と検証境界                                                   |
+| Headless match             | [runtime/include/kadoka/runtime/headless_match.hpp](../../runtime/include/kadoka/runtime/headless_match.hpp)                                                                                                                                       | GUIなし対局とmatch-level policyを調整                                      |
+| Protocol / CLI             | [protocol/cli/main.cpp](../../protocol/cli/main.cpp)                                                                                                                                                                                               | 現行mainはbootstrap表示。完成したGUI/対局画面の存在を示さない                            |
+| AI Package / observation   | [ai_package/include/kadoka/ai_package/board_recognition.hpp](../../ai_package/include/kadoka/ai_package/board_recognition.hpp)、[json_player_observation_parser.hpp](../../ai_package/include/kadoka/ai_package/json_player_observation_parser.hpp) | 現行CMake target kadoka_shogi_ai_packageはRuntimeに依存。逆方向は不可           |
+| Training Parser            | [tools/training_parser/include/kadoka/training/parser.hpp](../../tools/training_parser/include/kadoka/training/parser.hpp)                                                                                                                         | 現行CMake target kadoka_shogi_training_parserはRuntimeに依存し、学習用入力を処理   |
+| Metadata / developer tools | [doc/specifications/AI_MODEL_METADATA.md](../specifications/AI_MODEL_METADATA.md)、tools/family_metadata/、tools/context_route.py                                                                                                                    | metadata検証や開発補助。Runtime/Coreはtoolingへ依存しない                         |
 
 現行Runtimeはbackend契約とnative/process実装を同じruntime/ CMake targetに持ち、独立したtop-level adapters/ targetはありません。AI PackageとTraining Parserは別targetでRuntimeに依存します。CMakeに具体的なEngineファミリーtargetは定義されていません。実装配置の変更は可能ですが、依存方向とCoreの権威は維持してください。
 
@@ -68,7 +70,7 @@ Tests ──→ 検証対象の各層
 
 AIBackendを使う経路とPlayerActionを使う経路は、別のRuntime APIです。
 
-~~~text
+```text
 Engine → NativeEngineBackend ─┐
 外部process / script backend ─┴→ run_ai_turn(AIBackend&, Position)
                                   → backend.decide() の SearchResult
@@ -80,18 +82,18 @@ PlayerAction → apply_player_action(Position, PlayerAction)
              → NativeActionApplication（ActionResult、next_position等）
 
 Position / PlayerClock → make_player_observation() → PlayerObservation
-~~~
+```
 
 PlayerObservationの生成は行動の適用とは別の呼び出しです。違法な移動や不正なActionは盤面を変更しません。NativeEngineBackend、外部process、scriptの違いで合法性検証を分岐させません。Adapterは候補を正規化してRuntimeへ渡し、最終判断をCoreに委譲します。
 
 ### headless対局
 
-~~~text
+```text
 Black Engine ──┐
                ├→ Headless Match Runtime → TurnRunner → Core
 White Engine ──┘                              ↑           │
              retry / clock / match result ────┴───────────┘
-~~~
+```
 
 一手の合法性はTurnRunner/Core、手番交代・clock・安全停止・対局結果の集約はHeadless Match Runtimeが担当します。headless用の上限や安全停止を将棋規則の裁定として扱いません。詳細は[Headless Match Runtime仕様](../specifications/HEADLESS_MATCH_RUNTIME.md)を参照してください。
 
