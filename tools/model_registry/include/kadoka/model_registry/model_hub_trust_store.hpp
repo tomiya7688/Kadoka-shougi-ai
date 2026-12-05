@@ -39,6 +39,19 @@ inline constexpr int kModelHubTrustStoreVersion = 1;
 /*
 {
   "責務": {
+    "kMaxModelHubTrustStoreJsonBytes": "信頼状態ストアのJSON入力サイズ上限（64KiB）を保持する"
+  },
+  "補足": [
+    "解析の前に大きさを確認し、超過は too_large で拒否する",
+    "値は security profile の kMaxSecurityProfileJsonBytes と揃えている"
+  ]
+}
+*/
+inline constexpr std::size_t kMaxModelHubTrustStoreJsonBytes = std::size_t{64} * 1024U;
+
+/*
+{
+  "責務": {
     "TrustLevel": "AI Packageの版ごとの信頼状態を表す"
   },
   "処理": [
@@ -91,6 +104,7 @@ enum class TrustStoreErrorCode : std::uint8_t {
     missing_field,
     invalid_type,
     duplicate_record,
+    too_large,
 };
 
 /*

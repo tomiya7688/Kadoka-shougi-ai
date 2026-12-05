@@ -403,6 +403,148 @@ void test_trust_level_names() {
     EXPECT(!parse_trust_level("Trusted").has_value());
 }
 
+/*
+{
+  "責務": {
+    "test_calendar_timestamp": "更新時刻が暦上に存在する日付だけを受け付けることを確認する"
+  },
+  "処理": [
+    "存在しない日（月ごとの日数超過、平年の2月29日、100年の倍数の非うるう年）は invalid_timestamp で拒否し、うるう年の2月29日は受け付ける"
+  ]
+}
+*/
+void test_calendar_timestamp() {
+    const auto timestamp_rejected = [](const char* updated_at) {
+        ModelHubTrustStore store;
+        TrustRecord record = make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified);
+        record.updated_at = updated_at;
+        return throws_code([&] { store.set(record); }, TrustStoreErrorCode::invalid_timestamp);
+    };
+    EXPECT(timestamp_rejected("2026-02-31T09:30:00Z"));
+    EXPECT(timestamp_rejected("2026-04-31T09:30:00Z"));
+    EXPECT(timestamp_rejected("2025-02-29T09:30:00Z"));
+    EXPECT(timestamp_rejected("1900-02-29T00:00:00Z"));
+    EXPECT(timestamp_rejected("2026-02-00T09:30:00Z"));
+
+    ModelHubTrustStore store;
+    TrustRecord leap = make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified);
+    leap.updated_at = "2024-02-29T09:30:00Z";
+    store.set(leap);
+    TrustRecord leap400 = make_record("candidate-a", "2.0.0", 'b', TrustLevel::unverified);
+    leap400.updated_at = "2000-02-29T00:00:00Z";
+    store.set(leap400);
+    TrustRecord year_end = make_record("candidate-a", "3.0.0", 'c', TrustLevel::unverified);
+    year_end.updated_at = "2026-12-31T23:59:59Z";
+    store.set(year_end);
+    EXPECT(store.size() == 3);
+}
+
+/*
+{
+  "責務": {
+    "test_leading_zero_integer": "整数の字句で先頭ゼロを拒否し、単独の0は受け付けることを確認する"
+  },
+  "処理": [
+    "version を 01 や -01 にすると invalid_json で拒否し、0 は構文として通り unsupported_version になることを確認する"
+  ]
+}
+*/
+void test_leading_zero_integer() {
+    ModelHubTrustStore store;
+    store.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified));
+    const std::string valid = store.serialize();
+
+    EXPECT(throws_code([&] { load(replace_once(valid, "\"version\": 1,", "\"version\": 01,")); },
+                       TrustStoreErrorCode::invalid_json));
+    EXPECT(throws_code([&] { load(replace_once(valid, "\"version\": 1,", "\"version\": -01,")); },
+                       TrustStoreErrorCode::invalid_json));
+    // 0 は単独の整数として構文上は正しいため、版の検査で拒否される。
+    EXPECT(throws_code([&] { load(replace_once(valid, "\"version\": 1,", "\"version\": 0,")); },
+                       TrustStoreErrorCode::unsupported_version));
+}
+
+/*
+{
+  "責務": {
+    "test_reason_text_rules": "理由と参照の文字列の拒否規則（不正なUTF-8・U+202E・NUL・不可視文字）を確認する"
+  },
+  "処理": [
+    "不正な文字列ごとに invalid_text で拒否されることを確認し、通常の日本語は受け付けることを確認する"
+  ]
+}
+*/
+void test_reason_text_rules() {
+    ModelHubTrustStore store;
+
+    TrustRecord invalid_utf8 = make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified);
+    invalid_utf8.reason = "壊れた\xC3\x28文字";
+    EXPECT(throws_code([&] { store.set(invalid_utf8); }, TrustStoreErrorCode::invalid_text));
+
+    TrustRecord rlo = make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified);
+    rlo.reason = "表示を偽装\xE2\x80\xAE文字";
+    EXPECT(throws_code([&] { store.set(rlo); }, TrustStoreErrorCode::invalid_text));
+
+    TrustRecord nul_reason = make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified);
+    nul_reason.reason = std::string("途中") + std::string(1, '\0') + "で切れる";
+    EXPECT(throws_code([&] { store.set(nul_reason); }, TrustStoreErrorCode::invalid_text));
+
+    // 双方向制御文字・ゼロ幅文字・BOM は理由で拒否する（範囲の両端を含む）。
+    const char* invisible[] = {"\xE2\x80\x8B", "\xE2\x80\x8F", "\xE2\x80\xAA", "\xE2\x80\xAE",
+                               "\xE2\x81\xA6", "\xE2\x81\xA9", "\xEF\xBB\xBF"};
+    for (const char* mark : invisible) {
+        TrustRecord record = make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified);
+        record.reason = std::string("理由") + mark + "の続き";
+        EXPECT(throws_code([&] { store.set(record); }, TrustStoreErrorCode::invalid_text));
+    }
+
+    // 発行元参照にも同じ規則を適用する。
+    TrustRecord bidi_publisher = make_record("verified-y", "1.0.0", 'e', TrustLevel::verified);
+    bidi_publisher.publisher_ref = std::string("publisher\xE2\x80\xAE") + "lab";
+    EXPECT(throws_code([&] { store.set(bidi_publisher); }, TrustStoreErrorCode::invalid_text));
+
+    // 通常の日本語と記号は受け付ける（範囲外の近い符号位置）。
+    TrustRecord normal = make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified);
+    normal.reason = "確認済み・脆弱性なし（\xE2\x80\x8A細字空白は可）";
+    store.set(normal);
+    EXPECT(store.get("candidate-a", "1.0.0").has_value());
+
+    // 復元時も同じ規則で拒否する（ルートの重複キーもここで確認する）。
+    store.set(make_record("candidate-b", "1.0.0", 'b', TrustLevel::unverified));
+    const std::string valid = store.serialize();
+    EXPECT(throws_code([&] { load(replace_once(valid, "\"reason\": \"配布物", "\"reason\": \"\xE2\x80\xAE配布物")); },
+                       TrustStoreErrorCode::invalid_text));
+    EXPECT(throws_code([&] { load(replace_once(valid, "\"version\": 1,", "\"version\": 1,\n  \"version\": 1,")); },
+                       TrustStoreErrorCode::duplicate_field));
+}
+
+/*
+{
+  "責務": {
+    "test_input_size_limit": "信頼状態ストアのJSON入力サイズ上限を、境界と超過の両方で確認する"
+  },
+  "処理": [
+    "上限ちょうどの入力（末尾の空白で埋める）は読み、1byte超過は読まずに too_large で拒否する"
+  ]
+}
+*/
+void test_input_size_limit() {
+    ModelHubTrustStore store;
+    store.set(make_record("candidate-a", "1.0.0", 'a', TrustLevel::unverified));
+    const std::string valid = store.serialize();
+    EXPECT(valid.size() < kMaxModelHubTrustStoreJsonBytes);
+
+    const std::string at_limit = valid + std::string(kMaxModelHubTrustStoreJsonBytes - valid.size(), ' ');
+    EXPECT(at_limit.size() == kMaxModelHubTrustStoreJsonBytes);
+    EXPECT(!throws_code([&] { load(at_limit); }, TrustStoreErrorCode::too_large));
+    EXPECT(ModelHubTrustStore::deserialize(at_limit).get("candidate-a", "1.0.0").has_value());
+
+    const std::string over_limit = at_limit + " ";
+    EXPECT(throws_code([&] { load(over_limit); }, TrustStoreErrorCode::too_large));
+    EXPECT(throws_code([&] { load(std::string(kMaxModelHubTrustStoreJsonBytes + 1, ' ') + "{}"); },
+                       TrustStoreErrorCode::too_large));
+    EXPECT(std::string(trust_store_error_code_name(TrustStoreErrorCode::too_large)) == "too_large");
+}
+
 } // namespace
 
 int main() {
@@ -412,6 +554,10 @@ int main() {
     test_round_trip();
     test_strict_deserialize();
     test_trust_level_names();
+    test_calendar_timestamp();
+    test_leading_zero_integer();
+    test_reason_text_rules();
+    test_input_size_limit();
 
     if (g_failures != 0) {
         std::cerr << g_failures << " of " << g_assertions << " assertions failed\n";

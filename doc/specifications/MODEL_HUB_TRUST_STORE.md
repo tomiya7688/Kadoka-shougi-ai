@@ -56,8 +56,8 @@ JSON の値は小文字の文字列で書きます。それ以外の文字列は
 
 ### 理由と時刻
 
-- 理由（`reason`）は必須です。空または空白だけの理由は `missing_reason` で拒否します。理由は1行で、制御文字を含めず、512バイト以内にします。
-- 更新時刻（`updated_at`）は UTC の `YYYY-MM-DDTHH:MM:SSZ` 形式にします。形式が違う場合は `invalid_timestamp` で拒否します。
+- 理由（`reason`）は必須です。空または空白だけの理由は `missing_reason` で拒否します。理由は1行で、制御文字を含めず、512バイト以内にします。双方向制御文字（U+202A〜U+202E、U+2066〜U+2069）とゼロ幅文字・BOM（U+200B〜U+200F、U+FEFF）も含めません。この制限は発行元参照・署名参照にも同じく適用します。
+- 更新時刻（`updated_at`）は UTC の `YYYY-MM-DDTHH:MM:SSZ` 形式にします。形式が違う場合、または暦上に存在しない日時（例: `2026-02-31`、平年の `2025-02-29`）の場合は `invalid_timestamp` で拒否します。うるう年は、4で割れて100で割れない年、または400で割れる年です。
 
 ## JSON 形式
 
@@ -86,12 +86,13 @@ JSON の値は小文字の文字列で書きます。それ以外の文字列は
 
 ### 読み込みの規則
 
-1. JSON の構文を厳格に読みます。重複したキーと、末尾の余分な文字は拒否します（`invalid_json` または `duplicate_field`）。
-2. 未知の項目は `unknown_field`、必須項目の欠落は `missing_field` で拒否します。
-3. `schema` が `kadoka.model_hub_trust_store` でなければ `unsupported_schema` で拒否します。
-4. `version` が 1 でなければ `unsupported_version` で拒否します。整数でなければ `invalid_type` です。
-5. 各レコードの `trust_level` が4種類以外なら `unknown_trust_level` で拒否します。
-6. 各レコードは `set` と同じ規則で検査します。同じ版が2回出てくれば `duplicate_record` で拒否します。
+1. 入力が 64 KiB（65536 バイト）以下であることを確認します。超えれば `too_large` で拒否します。
+2. JSON の構文を厳格に読みます。重複したキーと、末尾の余分な文字は拒否します（`invalid_json` または `duplicate_field`）。整数は `0` 以外で先頭に `0` を付けられません（`01` は `invalid_json`）。
+3. 未知の項目は `unknown_field`、必須項目の欠落は `missing_field` で拒否します。
+4. `schema` が `kadoka.model_hub_trust_store` でなければ `unsupported_schema` で拒否します。
+5. `version` が 1 でなければ `unsupported_version` で拒否します。整数でなければ `invalid_type` です。
+6. 各レコードの `trust_level` が4種類以外なら `unknown_trust_level` で拒否します。
+7. 各レコードは `set` と同じ規則で検査します。同じ版が2回出てくれば `duplicate_record` で拒否します。
 
 ## エラー
 

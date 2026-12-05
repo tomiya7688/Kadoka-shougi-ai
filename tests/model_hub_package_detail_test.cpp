@@ -398,13 +398,39 @@ int main() {
         EXPECT(contains_text(format_package_detail(view), "ハッシュの形式が不正"));
     }
 
-    // 署名の状態は判定を変えない（表示のみ）
+    // 署名の状態は判定を変えない（表示のみ）。
+    // invalid の署名があっても、署名なしと同じ判定になり、署名は表示だけに出る。
     {
-        const PackageDetailView view =
+        const PackageDetailView unsigned_view =
+            build_package_detail(make_record(std::nullopt), make_profile(), make_machine());
+        const PackageDetailView invalid_view =
             build_package_detail(make_record(SignatureEvidence{"signer:other", SignatureVerification::invalid, false}),
                                  make_profile(), make_machine());
-        EXPECT(view.signature.status == SignatureStatus::invalid);
-        EXPECT(view.security.decision.allowed);
+        EXPECT(invalid_view.signature.status == SignatureStatus::invalid);
+        EXPECT(invalid_view.security.decision.allowed);
+        EXPECT(invalid_view.security.decision.allowed == unsigned_view.security.decision.allowed);
+        EXPECT(invalid_view.security.decision.denials.size() == unsigned_view.security.decision.denials.size());
+        const std::string text = format_package_detail(invalid_view);
+        EXPECT(contains_text(text, "結果: 許可"));
+        EXPECT(contains_text(text, "署名が無効"));
+    }
+
+    // 拒否の判定は、署名が invalid でも覆らない（拒否理由は整合性のまま）
+    {
+        ai_pkg::IntegrityReport integrity;
+        integrity.findings = {make_error_finding()};
+        PackageRecord valid_signed = make_record(SignatureEvidence{"signer:lab", SignatureVerification::valid, true});
+        valid_signed.integrity = integrity;
+        PackageRecord invalid_signed =
+            make_record(SignatureEvidence{"signer:other", SignatureVerification::invalid, false});
+        invalid_signed.integrity = integrity;
+        const PackageDetailView valid_view = build_package_detail(valid_signed, make_profile(), make_machine());
+        const PackageDetailView invalid_view = build_package_detail(invalid_signed, make_profile(), make_machine());
+        EXPECT(!invalid_view.security.decision.allowed);
+        EXPECT(invalid_view.security.decision.allowed == valid_view.security.decision.allowed);
+        EXPECT(invalid_view.security.decision.denials.size() == 1);
+        EXPECT(invalid_view.security.decision.denials[0].code == DenialCode::integrity_error);
+        EXPECT(contains_text(format_package_detail(invalid_view), "結果: 拒否"));
     }
 
     // 同じ入力からは同じ view が得られる

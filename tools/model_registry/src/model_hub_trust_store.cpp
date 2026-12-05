@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -150,6 +151,43 @@ bool is_blank(std::string_view value) noexcept {
 /*
 {
   "責務": {
+    "has_invisible_format_char": "画面で見分けにくい双方向制御文字・ゼロ幅文字を含むかを判定する"
+  },
+  "引数": {
+    "value": "正しいUTF-8と確認済みの文字列"
+  },
+  "戻り値": {
+    "found": "U+200B〜U+200F・U+202A〜U+202E・U+2066〜U+2069・U+FEFF のいずれかを含めば true"
+  },
+  "処理": [
+    "3byteの符号化だけを復号し、対象の符号位置の範囲と照合する"
+  ]
+}
+*/
+bool has_invisible_format_char(std::string_view value) noexcept {
+    for (std::size_t offset = 0; offset + 2 < value.size(); ++offset) {
+        const auto lead = static_cast<unsigned char>(value[offset]);
+        // 対象の符号位置はすべて3byte（先頭が E2 か EF）で表される。
+        if (lead != 0xE2U && lead != 0xEFU)
+            continue;
+        const auto second = static_cast<unsigned char>(value[offset + 1]);
+        const auto third = static_cast<unsigned char>(value[offset + 2]);
+        const std::uint32_t codepoint = (static_cast<std::uint32_t>(lead & 0x0FU) << 12U) |
+                                        (static_cast<std::uint32_t>(second & 0x3FU) << 6U) |
+                                        static_cast<std::uint32_t>(third & 0x3FU);
+        const bool zero_width = codepoint >= 0x200BU && codepoint <= 0x200FU;
+        const bool bidi_embedding = codepoint >= 0x202AU && codepoint <= 0x202EU;
+        const bool bidi_isolate = codepoint >= 0x2066U && codepoint <= 0x2069U;
+        const bool byte_order_mark = codepoint == 0xFEFFU;
+        if (zero_width || bidi_embedding || bidi_isolate || byte_order_mark)
+            return true;
+    }
+    return false;
+}
+
+/*
+{
+  "責務": {
     "is_safe_text": "1行の人が読む文字列として安全かを検査する"
   },
   "引数": {
@@ -157,10 +195,10 @@ bool is_blank(std::string_view value) noexcept {
     "max_bytes": "許すbyte数の上限"
   },
   "戻り値": {
-    "safe": "上限以内、正しいUTF-8、制御文字なしなら true"
+    "safe": "上限以内、正しいUTF-8、制御文字なし、双方向制御・ゼロ幅文字なしなら true"
   },
   "処理": [
-    "長さ、UTF-8、制御文字（0x00-0x1F と 0x7F）の順に確認する"
+    "長さ、UTF-8、制御文字（0x00-0x1F と 0x7F）、不可視の書式文字の順に確認する"
   ]
 }
 */
@@ -172,7 +210,7 @@ bool is_safe_text(std::string_view value, std::size_t max_bytes) {
         if (c < 0x20U || c == 0x7FU)
             return false;
     }
-    return true;
+    return !has_invisible_format_char(value);
 }
 
 /*
@@ -234,7 +272,45 @@ bool is_sha256_hex(std::string_view value) noexcept {
 /*
 {
   "責務": {
-    "is_timestamp": "更新時刻がUTCの YYYY-MM-DDTHH:MM:SSZ 形式かを判定する"
+    "is_leap_year": "グレゴリオ暦のうるう年かを判定する"
+  },
+  "引数": {
+    "year": "西暦"
+  },
+  "戻り値": {
+    "leap": "うるう年なら true（4で割れて100で割れない年、または400で割れる年）"
+  }
+}
+*/
+bool is_leap_year(int year) noexcept {
+    return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+}
+
+/*
+{
+  "責務": {
+    "days_in_month": "年と月から、その月の日数（うるう年の2月を含む）を返す"
+  },
+  "引数": {
+    "year": "西暦",
+    "month": "月（1〜12。範囲外は呼び出し側で除外する）"
+  },
+  "戻り値": {
+    "days": "その月の日数（28〜31）"
+  }
+}
+*/
+int days_in_month(int year, int month) noexcept {
+    constexpr std::array<int, 12> kDays{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (month == 2 && is_leap_year(year))
+        return 29;
+    return kDays[static_cast<std::size_t>(month - 1)];
+}
+
+/*
+{
+  "責務": {
+    "is_timestamp": "更新時刻がUTCの YYYY-MM-DDTHH:MM:SSZ 形式で、暦上も存在する時刻かを判定する"
   },
   "引数": {
     "value": "検査する時刻文字列"
@@ -256,12 +332,15 @@ bool is_timestamp(std::string_view value) {
             return false;
     }
     const auto two = [&value](std::size_t index) { return (value[index] - '0') * 10 + (value[index + 1] - '0'); };
+    const int year = two(0) * 100 + two(2);
     const int month = two(5);
     const int day = two(8);
     const int hour = two(11);
     const int minute = two(14);
     const int second = two(17);
-    return month >= 1 && month <= 12 && day >= 1 && day <= 31 && hour <= 23 && minute <= 59 && second <= 59;
+    // 月は先に確認し、days_in_month の添字を範囲内に保つ。
+    return month >= 1 && month <= 12 && day >= 1 && day <= days_in_month(year, month) && hour <= 23 && minute <= 59 &&
+           second <= 59;
 }
 
 /*
@@ -523,17 +602,21 @@ class JsonParser {
         "parse_document": "ルート値を読み、末尾に余分な文字がないことを確認する"
       },
       "処理": [
-        "空白を読み飛ばし、値を読み、残りが空白だけかを確認する"
+        "入力サイズを確認し、空白を読み飛ばし、値を読み、残りが空白だけかを確認する"
       ],
       "戻り値": {
         "root": "ルートの値"
       },
       "エラー": {
+        "too_large": "入力が kMaxModelHubTrustStoreJsonBytes を超える",
         "invalid_json": "構文が不正、または末尾に余分な文字がある"
       }
     }
     */
     JsonValue parse_document() {
+        // 解析の前に入力サイズを確認し、大きすぎる入力は読まずに拒否する。
+        if (text_.size() > kMaxModelHubTrustStoreJsonBytes)
+            throw TrustStoreError(TrustStoreErrorCode::too_large, "$", "入力が大きすぎます。");
         skip_spaces();
         JsonValue root = parse_value(0);
         skip_spaces();
@@ -688,8 +771,15 @@ class JsonParser {
         consume('-');
         if (pos_ >= text_.size() || !is_digit(text_[pos_]))
             fail("数字が必要です");
-        while (pos_ < text_.size() && is_digit(text_[pos_]))
+        if (text_[pos_] == '0') {
+            // 0 は単独でだけ書ける。01 のような先頭ゼロは JSON の整数ではないため拒否する。
             ++pos_;
+            if (pos_ < text_.size() && is_digit(text_[pos_]))
+                fail("先頭に0を付けた数は書けません");
+        } else {
+            while (pos_ < text_.size() && is_digit(text_[pos_]))
+                ++pos_;
+        }
         JsonValue value;
         value.kind = JsonKind::Number;
         value.text = std::string(text_.substr(start, pos_ - start));
@@ -812,12 +902,14 @@ class JsonParser {
         skip_spaces();
         if (consume('}'))
             return value;
+        // 読んだキーの集合。重複の確認を対数時間で行うために使う。
+        std::set<std::string> seen_keys;
         while (true) {
             skip_spaces();
             if (pos_ >= text_.size() || text_[pos_] != '"')
                 fail("キーは文字列である必要があります");
             std::string key = parse_string();
-            if (std::find(value.keys.begin(), value.keys.end(), key) != value.keys.end())
+            if (!seen_keys.insert(key).second)
                 throw TrustStoreError(TrustStoreErrorCode::duplicate_field, "$", "同じ項目が2回書かれています: " + key);
             skip_spaces();
             if (!consume(':'))
@@ -1180,6 +1272,8 @@ std::string_view trust_store_error_code_name(TrustStoreErrorCode code) noexcept 
         return "invalid_type";
     case TrustStoreErrorCode::duplicate_record:
         return "duplicate_record";
+    case TrustStoreErrorCode::too_large:
+        return "too_large";
     }
     return "unknown";
 }
@@ -1374,7 +1468,8 @@ std::string ModelHubTrustStore::serialize() const {
   },
   "エラー": {
     "invalid_json / unsupported_schema / unsupported_version / unknown_trust_level": {},
-    "unknown_field / missing_field / duplicate_field / invalid_type / duplicate_record": {}
+    "unknown_field / missing_field / duplicate_field / invalid_type / duplicate_record": {},
+    "too_large": "入力が kMaxModelHubTrustStoreJsonBytes（64KiB）を超える"
   }
 }
 */

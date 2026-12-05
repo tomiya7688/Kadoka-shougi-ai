@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -388,6 +389,54 @@ int run_all_tests() {
           "空白のない入力も読めるべきです");
     check(SecurityProfileStore::deserialize(compact_store.serialize()).serialize() == compact_store.serialize(),
           "読み直した状態の直列化は安定しているべきです");
+
+    // 組み込み名のエントリは、保存内容で組み込みを置き換える（判定に反映され、reset で戻る）
+    const std::string override_json =
+        R"({"schema":"kadoka.model_hub_security_profile","version":1,"default_profile":"strict","profiles":[)"
+        R"({"name":"strict","decisions":{"network":"allow","filesystem":"allow","child_process":"allow",)"
+        R"("native_library":"allow","environment":"allow","gpu":"allow"}}]})";
+    const auto overridden = SecurityProfileStore::deserialize(override_json);
+    check(overridden.get_profile("strict").decisions.at(PermissionKind::network) == SecurityDecision::allow,
+          "組み込み名のエントリは保存内容で置き換えられるべきです");
+    check(overridden.default_profile_name() == "strict", "上書きした組み込みを既定に選べるべきです");
+    check(overridden.list_profiles().size() == 3, "組み込みの上書きで件数は増えないべきです");
+    check(overridden.get_profile("standard").decisions.at(PermissionKind::network) == SecurityDecision::ask,
+          "上書きしていない組み込みは工場出荷時の内容のままであるべきです");
+    SecurityProfileStore reset_copy = overridden;
+    reset_copy.reset_profile("strict");
+    check(reset_copy.get_profile("strict").decisions.at(PermissionKind::network) == SecurityDecision::deny,
+          "上書きした組み込みは reset_profile で工場出荷時の内容に戻るべきです");
+
+    // 件数上限は組み込みを含む総数で数える（set_profile と deserialize の基準を揃える）
+    const auto profiles_json = [](const std::vector<std::string>& names) {
+        std::string text = R"({"schema":"kadoka.model_hub_security_profile","version":1,"default_profile":"standard",)"
+                           R"("profiles":[)";
+        for (std::size_t index = 0; index < names.size(); ++index) {
+            if (index > 0)
+                text += ",";
+            text += R"({"name":")" + names[index] +
+                    R"(","decisions":{"network":"ask","filesystem":"ask","child_process":"ask",)"
+                    R"("native_library":"ask","environment":"ask","gpu":"ask"}})";
+        }
+        return text + "]}";
+    };
+    std::vector<std::string> names;
+    for (std::size_t index = 0; index < 61; ++index)
+        names.push_back("p" + std::to_string(index));
+    check(SecurityProfileStore::deserialize(profiles_json(names)).list_profiles().size() == 64,
+          "組み込み3種と合わせて64件なら読み込めるべきです");
+    std::vector<std::string> overrides_plus_new = names;
+    overrides_plus_new.insert(overrides_plus_new.begin(), {"strict", "standard", "permissive"});
+    check(SecurityProfileStore::deserialize(profiles_json(overrides_plus_new)).list_profiles().size() == 64,
+          "組み込みの上書きを含めて総数64件なら読み込めるべきです");
+    names.push_back("p61");
+    expect_error_from_json(profiles_json(names), SecurityProfileErrorCode::too_many_profiles,
+                           "組み込み3種を含めて65件になると too_many_profiles であるべきです");
+    std::vector<std::string> sixty_four = {};
+    for (std::size_t index = 0; index < 64; ++index)
+        sixty_four.push_back("q" + std::to_string(index));
+    expect_error_from_json(profiles_json(sixty_four), SecurityProfileErrorCode::too_many_profiles,
+                           "利用者プロファイルだけ64件でも組み込みと合わせて超えるなら拒否されるべきです");
 
     return g_assertions;
 }

@@ -1680,7 +1680,8 @@ std::string SecurityProfileStore::serialize() const {
     "2: JSON構文を読み、重複キーを拒否する",
     "3: schema と version を確認する",
     "4: 未知の項目・未知の権限種別・判断値・型・必須項目を検査する",
-    "5: 名前の重複・件数上限・既定の存在を確認する"
+    "5: 名前の重複・件数上限（組み込み3種を含む総数で64件まで）・既定の存在を確認する",
+    "補足: 組み込み名（strict / standard / permissive）のエントリがあれば、その内容で組み込みを置き換える。reset_profile で工場出荷時に戻せる"
   ],
   "引数": {
     "json": "serialize で作られたJSON文字列"
@@ -1770,6 +1771,10 @@ SecurityProfileStore SecurityProfileStore::deserialize(const std::string_view js
                                        "プロファイル名が重複しています。");
         loaded[profile.name] = std::move(profile);
     }
+    // 件数は組み込みを含む全体で数える。set_profile と同じ基準で、上限 kMaxSecurityProfiles を超えたら拒否する。
+    if (loaded.size() > kMaxSecurityProfiles)
+        throw SecurityProfileError(SecurityProfileErrorCode::too_many_profiles, "$.profiles",
+                                   "プロファイルの件数が上限を超えています。");
 
     if (loaded.find(default_profile->text) == loaded.end())
         throw SecurityProfileError(SecurityProfileErrorCode::unknown_profile, "$.default_profile",
