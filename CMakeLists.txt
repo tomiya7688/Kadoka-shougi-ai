@@ -143,7 +143,9 @@ target_link_libraries(kadoka_shogi_checkpoint_manager PUBLIC kadoka_shogi_checkp
 
 # { 責務: [kadoka_shogi_model_registry: model manifest の保存と実行互換判定を提供する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_model_registry tools/model_registry/src/model_registry.cpp
-                              tools/model_registry/src/security_view.cpp)
+                              tools/model_registry/src/security_view.cpp
+                              tools/model_registry/src/model_hub_trust_store.cpp
+                              tools/model_registry/src/model_hub_security_profile.cpp)
 
 add_dependencies(kadoka_shogi_model_registry kadoka_rule_check)
 
@@ -288,6 +290,14 @@ add_test(NAME player_api_test COMMAND player_api_test)
 add_executable(ai_package_json_observation_parser_test tests/ai_package_json_observation_parser_test.cpp)
 target_link_libraries(ai_package_json_observation_parser_test PRIVATE kadoka_shogi_ai_package)
 add_test(NAME ai_package_json_observation_parser_test COMMAND ai_package_json_observation_parser_test)
+
+add_executable(model_hub_trust_store_test tests/model_hub_trust_store_test.cpp)
+target_link_libraries(model_hub_trust_store_test PRIVATE kadoka_shogi_model_registry)
+add_test(NAME model_hub_trust_store_test COMMAND model_hub_trust_store_test)
+
+add_executable(model_hub_security_profile_test tests/model_hub_security_profile_test.cpp)
+target_link_libraries(model_hub_security_profile_test PRIVATE kadoka_shogi_model_registry)
+add_test(NAME model_hub_security_profile_test COMMAND model_hub_security_profile_test)
 
 add_executable(model_hub_security_view_test tests/model_hub_security_view_test.cpp)
 target_link_libraries(model_hub_security_view_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
