@@ -1,28 +1,36 @@
-# Match Clock and Time Forfeit
+# 対局時計と時間切れ負け
 
-## Purpose
+> **この文書は日本語正本（canonical document）です。** 対局時計と時間切れ負けの仕様については、この日本語版を正として扱います。
 
-The Headless Match Runtime owns the official match clock. Search configuration and game-clock adjudication are intentionally separate concepts.
+## 要約
+
+ヘッドレス対局ランタイムは、公式の対局時計を管理します。探索の設定と、対局時計による裁定は、意図的に別の概念として扱います。
+
+探索の `time_limit` は 1 回の判断に対する助言的な予算です。公式の対局時計が設定されている場合にのみ、ランタイムは AI の実際の判断時間を計測し、エンジンの協力に依存せずに時間切れ負けを裁定します。
+
+## 目的
+
+Headless Match Runtime は、公式の対局時計を管理します。探索の設定と対局時計による裁定は、意図的に別の概念として分けています。
 
 ```text
 SearchLimits.time_limit
-    = advisory budget passed to an AI for one decision
+    = 1 回の判断のために AI へ渡す助言的な予算
 
 PlayerTimeControl
-    = official main time + byoyomi used to adjudicate the game
+    = 対局を裁定するために使う公式の持ち時間と秒読み
 ```
 
-An engine may return after its advisory search limit. That is not automatically a game loss unless an official match clock is configured. When a match clock is configured, Runtime measures the actual AI decision duration and adjudicates time forfeit independently of engine cooperation.
+エンジンは、助言的な探索の上限を過ぎてから返すことがあります。ただし、公式の対局時計が設定されていない場合、それは自動的に負けにはなりません。対局時計が設定されている場合、ランタイムは AI の実際の判断時間を計測し、エンジンの協力に依存せずに時間切れ負けを裁定します。
 
-## Rule basis
+## 規則の基礎
 
-Japan Shogi Association rule Article 10 treats failure to complete a move within the allotted main time and byoyomi as an immediate loss.
+日本将棋連盟の対局規則第 10 条は、割り当てられた持ち時間と秒読みの中で指し手を完了できなかった場合を、直ちに負けとして扱います。
 
-The association also permits organizers to define detailed time-control procedures. Kadoka therefore provides the reusable clock primitive here while leaving event-specific recording conventions, pauses, and clock adjustments above the base Headless Runtime.
+連盟は、主催者が詳細な時間制御の手続きを定めることも認めています。そのため、Kadoka は再利用可能な時計の基本部品をここで提供し、大会固有の記録の方法、考慮時間、時計の調整は、ベースのヘッドレス・ランタイムより上の層に任せます。
 
-## Configuration
+## 設定
 
-Each side can independently enable a clock:
+各側は、対局時計を独立して有効にできます。
 
 ```cpp
 MatchLimits limits;
@@ -36,121 +44,121 @@ limits.white_time_control = PlayerTimeControl{
 };
 ```
 
-An empty optional means that side has no official match clock.
+空の optional は、その側に公式の対局時計がないことを意味します。
 
-Different controls are allowed for testing, handicaps, adapters, or tournament simulation.
+テスト、ハンデ、アダプター、大会のシミュレーションのために、異なる時間制御を使うことができます。
 
-## Accounting
+## 計時の対象
 
-Only time spent inside `AIBackend::decide()` is charged to the player clock.
+`AIBackend::decide()` の内部で費やされた時間だけを、プレイヤーの時計に計上します。
 
-Core work is excluded:
+コアの処理は計上されません。
 
-- legal move generation
-- move validation
-- canonical `Position` transition
-- repetition adjudication
-- impasse adjudication
+- 合法手の生成
+- 手の検証
+- 正規の `Position` の遷移
+- 千日手の裁定
+- 持将棋の裁定
 
-For process/script/network-style backends, transport/serialization/waiting performed inside `decide()` is part of the backend's response time and is therefore charged.
+プロセス、スクリプト、ネットワーク形式のバックエンドでは、`decide()` の内部で行われる転送、シリアライズ、待機は、バックエンドの応答時間の一部です。そのため計上されます。
 
-The monotonic `std::chrono::steady_clock` is used so wall-clock adjustments cannot move a player's clock backwards.
+モノトニック（単調増加）な `std::chrono::steady_clock` を使います。これにより、壁時計の調整によって、プレイヤーの時計が逆戻りすることを防ぎます。
 
-## Main time and byoyomi
+## 持ち時間と秒読み
 
-For one player turn:
+1 回の手番について次のように扱います。
 
-1. main time is consumed first.
-2. once main time reaches zero, the current turn consumes byoyomi.
-3. byoyomi resets when that player's next turn begins.
-4. main time never replenishes.
+1. 持ち時間を最初に消費します。
+2. 持ち時間が 0 になると、現在の手番は秒読みを消費します。
+3. 秒読みは、その側の次の手番が始まるときにリセットされます。
+4. 持ち時間は補充されません。
 
-A decision is on time when cumulative charged time for the turn is less than or equal to:
+手番の累積計上時間が次の値以下であれば、時間内の着手とみなします。
 
 ```text
-remaining main time + byoyomi
+残りの持ち時間 + 秒読み
 ```
 
-Exceeding that allowance yields:
+この許容時間を超えると、次の結果になります。
 
 ```text
-result = opponent win
+result = 相手の勝ち
 reason = TimeForfeit
-winner = opponent
-loser = timed-out side
+winner = 相手
+loser = 時間切れになった側
 ```
 
-## Illegal-output retries
+## 不正な出力による再試行
 
-Kadoka character/external engines may be retried after an illegal move output. Clock accounting does not reset between those attempts.
+Kadoka の文字・外部エンジンは、不正な手を出力した後に再試行されることがあります。これらの試行の間で、時計の計算はリセットされません。
 
-Example:
+例:
 
 ```text
-byoyomi = 1000 ms
-attempt 1 illegal: 400 ms
-attempt 2 illegal: 350 ms
-attempt 3 legal:   300 ms
-total:            1050 ms -> time forfeit
+秒読み = 1000 ms
+試行 1（不正）: 400 ms
+試行 2（不正）: 350 ms
+試行 3（合法）: 300 ms
+合計: 1050 ms -> 時間切れ負け
 ```
 
-This prevents retries from creating free thinking time.
+これにより、再試行によって思考時間が無料になることを防ぎます。
 
-Only a completed player turn resets byoyomi for that side.
+完了したプレイヤーの手番だけが、その側の秒読みをリセットします。
 
-## Search budget propagation
+## 探索の予算の伝播
 
-Before each engine call, Runtime computes the remaining official allowance for the current turn.
+各エンジンの呼び出しの前に、ランタイムは現在の手番について、残りの公式の許容時間を計算します。
 
-The engine receives:
+エンジンは次の値を受け取ります。
 
 ```text
-effective time_limit =
-    min(configured SearchLimits.time_limit, remaining official allowance)
+実効的な time_limit =
+    min(設定された SearchLimits.time_limit, 残りの公式の許容時間)
 ```
 
-when both exist.
+両方が存在する場合にのみ、この値を使います。
 
-This helps cooperative engines stop before flagging while retaining Runtime as the final authority.
+これにより、協力的なエンジンは、時間切れになる前に停止しやすくなります。ただし、最終的な権限はランタイムが持ちます。
 
-The official clock is measured independently, so exceeding the propagated limit can still be detected even when the engine ignores it.
+公式の時計は独立して計測されるため、エンジンが伝播された上限を無視しても、超過を検出できます。
 
-## Terminal actions
+## 終了時の行動
 
-Time accounting happens before semantic terminal actions are adjudicated.
+semantic な終了行動を裁定する前に、時間の計算を行います。
 
-Therefore an engine that returns `Resign` or `DeclareEnteringKing` only after its clock has expired loses by `TimeForfeit`; the late action does not override the clock result.
+したがって、時計が切れた後にのみ `Resign` や `DeclareEnteringKing` を返したエンジンは、`TimeForfeit` で負けになります。遅れた行動は、時計の結果を覆しません。
 
-For a timely entering-king declaration, Runtime then invokes the Core declaration adjudicator.
+時間内に入玉宣言が行われた場合、ランタイムはその後、コアの宣言の裁定関数を呼び出します。
 
-## Result diagnostics
+## 結果の診断
 
-`MatchResult::clock` records:
+`MatchResult::clock` には次を記録します。
 
-- remaining Black main time when enabled
-- remaining White main time when enabled
-- measured total Black AI decision time
-- measured total White AI decision time
+- 有効な場合の先手の残り持ち時間
+- 有効な場合の後手の残り持ち時間
+- 先手の AI の判断時間の合計（計測値）
+- 後手の AI の判断時間の合計（計測値）
 
-This is suitable for dataset provenance, benchmark diagnostics, and later GUI clock display.
+これは、データセットの来歴、ベンチマークの診断、後の GUI の時計表示に適しています。
 
-## Scope and deferred policies
+## 対象範囲と後回しにする方針
 
-This first clock contract supports continuous-duration main time plus per-move byoyomi.
+この最初の時計の規定は、連続的な時間で表す持ち時間と、手ごとの秒読みをサポートします。
 
-Still policy-specific and deferred:
+次の項目は、主催者ごとの方針に依存するため、後回しにしています。
 
-- organizer-specific whole-minute accounting conventions
-- Fischer increment / delay clocks
-- adjournments and pauses
-- arbiter clock corrections
-- transport failure vs timeout classification
-- replay-game clock inheritance after repetition/impasse
-- GUI clock presentation
+- 主催者ごとの、分単位の端数の計算方法
+- フィッシャー方式の加算時間（increment）や遅延（delay）方式の時計
+- 中断や一時停止
+- 審判による時計の補正
+- 転送の失敗とタイムアウトの分類
+- 千日手や持将棋の後の指し直し対局での時計の引き継ぎ
+- GUI の時計の表示
 
-Those should build on the clock state rather than altering Core game rules.
+これらは、コアの対局規則を変更するのではなく、時計の状態の上に構築するべきです。
 
-## Rule reference
+## 規則の参照先
 
-Japan Shogi Association, 対局規則, Article 10:
+日本将棋連盟「対局規則」第 10 条:
 https://www.shogi.or.jp/match/taikyoku_rules/

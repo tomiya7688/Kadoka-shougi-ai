@@ -1,8 +1,14 @@
-# AI Runtime Backend Boundary
+# AI Runtime バックエンド境界
 
-## Purpose
+> **日本語正本**: 本ページは日本語の正本（canonical document）です。
 
-All AI implementations enter the match Runtime through one proposal boundary. The Runtime owns legality validation and state transition; AI implementations never mutate the authoritative `Position`.
+## 要約
+
+すべてのAI実装は、単一の提案境界を通して対局のRuntimeに入ります。Runtimeは合法性の検証と状態遷移を担当し、AI実装が権威ある `Position` を変更することはありません。持続型の外部プロセス/スクリプトでは、子プロセスを一度だけ起動して、以降の判断で再利用します。
+
+## 目的
+
+すべてのAI実装は、単一の提案境界を通して対局のRuntimeに入ります。Runtimeは合法性の検証と状態遷移を担当し、AI実装が権威ある `Position` を変更することはありません。
 
 ```text
 Position + SearchLimits
@@ -18,9 +24,9 @@ legal move validation
  next Position / rejection
 ```
 
-## Canonical backend kinds
+## 正規のバックエンド種別
 
-`AIBackendKind` uses the Kadoka AI sibling-project vocabulary:
+`AIBackendKind` は、Kadoka AI の兄弟プロジェクトで使われる語彙を使います:
 
 - `native`
 - `dynamic_library`
@@ -28,11 +34,11 @@ legal move validation
 - `script`
 - `network`
 
-These names describe execution/transport, not game logic or model architecture.
+これらの名前は、実行方式と通信方式を表します。ゲームロジックやモデル構造を表すものではありません。
 
-## Native backend
+## ネイティブバックエンド
 
-Existing `Engine` implementations remain the native engine contract. `NativeEngineBackend` adapts them to `AIBackend` without moving engine/search responsibilities into Runtime.
+既存の `Engine` 実装は、ネイティブエンジンの契約として残ります。`NativeEngineBackend` は、エンジンや探索の責務をRuntimeへ移さずに、それらを `AIBackend` へ適合させます。
 
 ```text
 Engine::search()
@@ -42,13 +48,13 @@ NativeEngineBackend
  run_ai_turn()
 ```
 
-Native search/evaluation does not pass through serialization, process I/O or script machinery.
+ネイティブの探索・評価は、シリアライズ、プロセスI/O、スクリプト機構を経由しません。
 
-## Persistent external process / script backend
+## 持続型の外部プロセス/スクリプトバックエンド
 
-`PersistentProcessAIBackend` implements both `external_process` and `script` backend kinds.
+`PersistentProcessAIBackend` は、`external_process` と `script` の両方のバックエンド種別を実装します。
 
-The child process is started once when the backend is created and is reused for all following decisions:
+子プロセスは、バックエンドの作成時に一度だけ起動され、以降のすべての判断で再利用されます:
 
 ```text
 create backend
@@ -59,9 +65,9 @@ create backend
   -> destroy backend / close stdin
 ```
 
-No per-move process spawn or temporary request/response file is used.
+判断ごとのプロセス起動や、一時的なリクエスト/レスポンスファイルは使用しません。
 
-External executable example:
+外部実行ファイルの例:
 
 ```cpp
 PersistentProcessBackendConfig config;
@@ -70,7 +76,7 @@ config.executable = "my_shogi_ai.exe";
 PersistentProcessAIBackend backend(config);
 ```
 
-Script example:
+スクリプトの例:
 
 ```cpp
 PersistentProcessBackendConfig config;
@@ -80,13 +86,13 @@ config.arguments = {"my_shogi_ai.py"};
 PersistentProcessAIBackend backend(config);
 ```
 
-Runtime appends `--kadoka-session` to the child command line.
+Runtimeは、子プロセスのコマンドラインの末尾に `--kadoka-session` を追加します。
 
-## Persistent wire protocol
+## 持続型のワイヤプロトコル
 
-The position is transferred as SFEN. The transport does not invent a second board representation.
+局面はSFENで転送されます。転送層は、独自の第二の盤面表現を作りません。
 
-Request:
+リクエスト:
 
 ```text
 request 1
@@ -97,9 +103,9 @@ depth 6
 end
 ```
 
-`-1` means the corresponding optional search limit is not set.
+`-1` は、対応する省略可能な探索制限が設定されていないことを意味します。
 
-Response for a normal move:
+通常の指し手に対するレスポンス:
 
 ```text
 result 1
@@ -111,9 +117,9 @@ info example search info
 end
 ```
 
-The last value of `move normal` is promotion: `0` or `1`.
+`move normal` の最後の値は成りの有無で、`0` または `1` です。
 
-Response for a drop:
+打つ手に対するレスポンス:
 
 ```text
 result 2
@@ -124,60 +130,60 @@ depth 4
 end
 ```
 
-Drop piece codes are:
+打つ駒の記号は次のとおりです:
 
 ```text
 P L N S G B R
 ```
 
-for pawn, lance, knight, silver, gold, bishop and rook.
+それぞれ、歩、香、桂、銀、金、角、飛を表します。
 
-Required response records are:
+必須のレスポンス要素は次のとおりです:
 
-- matching `result <request_id>`;
-- exactly one `move ...`;
-- terminating `end`.
+- 一致する `result <request_id>`;
+- ちょうど1つの `move ...`;
+- 終端の `end`。
 
-`score_cp`, `nodes`, `depth` and `info` are optional. Unknown or malformed records are rejected rather than silently ignored.
+`score_cp`、`nodes`、`depth`、`info` は省略可能です。未知の要素や不正な要素は、無視されずに拒否されます。
 
-## Failure behavior
+## 障害時の挙動
 
-The Runtime reports an error when:
+Runtimeは、次の場合にエラーを報告します:
 
-- the child process cannot start;
-- the process closes stdin/stdout unexpectedly;
-- the process exits before a response completes;
-- a response exceeds the configured timeout;
-- the response request ID is wrong;
-- a move or metadata record is malformed.
+- 子プロセスを起動できない;
+- プロセスが stdin/stdout を予期せず閉じる;
+- レスポンスが完了する前にプロセスが終了する;
+- レスポンスが設定されたタイムアウトを超える;
+- レスポンスのリクエストIDが誤っている;
+- 指し手またはメタデータの要素が不正である。
 
-Closing/destroying a backend closes the child's stdin. A cooperative child exits on EOF; Runtime terminates a child that does not stop promptly.
+バックエンドを閉じる/破棄すると、子プロセスの stdin が閉じられます。協調的な子プロセスは EOF で終了します。Runtimeは、速やかに停止しない子プロセスを強制終了します。
 
-Each backend owns its child process. Headless/dataset workers should therefore own separate backend instances instead of sharing one global process behind a lock.
+各バックエンドは自分の子プロセスを所有します。そのため、ヘッドレス/データセットのワーカーは、1つのグローバルなプロセスをロックで共有するのではなく、それぞれ別のバックエンドインスタンスを所有すべきです。
 
-## Transport adapters
+## 転送アダプタ
 
-`FunctionAIBackend` remains a small integration adapter for dynamic-library/network or other transports implemented elsewhere. Any transport that returns a `SearchResult` can enter the same `run_ai_turn()` path.
+`FunctionAIBackend` は、他の場所で実装されたダイナミックライブラリ/ネットワークなどの転送方式向けの、小さな統合アダプタとして残ります。`SearchResult` を返す任意の転送方式は、同じ `run_ai_turn()` の経路に入れます。
 
-Transport code must not be placed in the Core. Persistent process/session management, script runtimes, DLL loading and network clients belong to Runtime/adapter modules.
+転送用のコードはCoreに置いてはいけません。持続プロセス/セッションの管理、スクリプト実行環境、DLLの読み込み、ネットワーククライアントは、Runtimeまたはアダプタのモジュールに置きます。
 
-## Authority rule
+## 権威の規則
 
-A backend result is always non-authoritative.
+バックエンドの結果は、常に非権威的です。
 
-- Runner generates the authoritative legal-move list.
-- Backend proposes one move.
-- Runner compares the proposal against legal moves.
-- Illegal output does not mutate the current Position.
-- If no legal move exists, the backend is not called.
+- Runnerが、権威ある合法手の一覧を生成する。
+- バックエンドは1手を提案する。
+- Runnerが、提案を合法手の一覧と照合する。
+- 不正な出力は、現在の `Position` を変更しない。
+- 合法手が存在しない場合、バックエンドは呼び出されない。
 
-This rule applies equally to native, process and script implementations.
+この規則は、ネイティブ、プロセス、スクリプトのいずれの実装にも同様に適用されます。
 
-## Performance rule
+## 性能の規則
 
-Do not force slow transport onto native models. The common boundary costs one Runtime-level dispatch per decision; search/evaluation hot loops stay inside the backend.
+ネイティブモデルに、遅い転送方式を強制してはいけません。共通の境界では、判断ごとにRuntimeレベルの呼び出しが1回発生します。探索や評価のホットループは、バックエンドの内部に留めます。
 
-Preferred execution order when the same model can support several runtimes is roughly:
+同じモデルが複数のRuntimeを扱える場合の、優先する実行順序は概ね次のとおりです:
 
 ```text
 native / in-process
@@ -186,24 +192,24 @@ native / in-process
 -> one-shot compatibility transport, if ever required
 ```
 
-Process serialization is an external-backend cost and must not leak into native search hot paths.
+プロセス間のシリアライズは外部バックエンドのコストであり、ネイティブの探索のホットパスに持ち込んではいけません。
 
-## Tests
+## テスト
 
-`process_ai_backend_test` validates:
+`process_ai_backend_test` は次を検証します:
 
-- an external executable is reused for multiple requests;
-- a real Python script uses the same Runner boundary;
-- illegal output leaves the canonical Position unchanged;
-- malformed output is rejected;
-- process exit is detected;
-- timeout is detected;
-- no-legal-move positions do not invoke the backend decision path.
+- 外部実行ファイルが、複数のリクエストで再利用される;
+- 実際のPythonスクリプトが、同じRunnerの境界を使う;
+- 不正な出力は、正規の `Position` を変更しない;
+- 不正な出力は拒否される;
+- プロセスの終了が検出される;
+- タイムアウトが検出される;
+- 合法手が存在しない局面では、バックエンドの判断経路が呼ばれない。
 
-## Sibling-project mapping
+## 兄弟プロジェクトとの対応
 
-- Othello: `IAIEngine` + persistent package transport -> authoritative `Game::play`
-- Shogi: `AIBackend` -> `TurnRunner` -> authoritative `Position::after_move`
-- Tetris: observation -> AI adapter/backend -> semantic command -> authoritative game core
+- Othello: `IAIEngine` + 持続型パッケージ転送 -> 権威ある `Game::play`
+- Shogi: `AIBackend` -> `TurnRunner` -> 権威ある `Position::after_move`
+- Tetris: 観測 -> AIアダプタ/バックエンド -> 意味的なコマンド -> 権威あるゲームコア
 
-The games do not share move/state binary types. They share the boundary semantics, persistent-transport policy and backend vocabulary.
+各ゲームは、手や状態のバイナリ型を共有しません。共有するのは、境界の意味、持続型転送の方針、バックエンドの語彙です。

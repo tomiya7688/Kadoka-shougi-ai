@@ -1,44 +1,50 @@
-# Codex Workflow
+# Codex ワークフロー
 
-## When to use Codex
+> **日本語正本**: 本ページは日本語の正本（canonical document）です。
 
-The repository is ready for Codex-driven implementation once the rules-core interfaces and documentation layout are stable. PR #2 established that baseline. New work should normally be given to Codex as a narrow task with explicit acceptance criteria.
+## 要約
 
-## Task shape
+Codexに実装を任せる場面、タスクの形、リポジトリの境界、レビューの観点、性能の規則をまとめます。新しい作業は、通常は狭いタスクとして、明示的な受け入れ条件とともにCodexへ渡します。正しさのテストが存在する前に、ルールの経路を最適化してはいけません。
 
-A good Codex task should contain:
+## Codexを使う場面
 
-1. the target subsystem and files
-2. the specification file under `doc/specifications/`
-3. exact behavior to add or change
-4. tests that must be added or updated
-5. explicitly deferred behavior
-6. a request not to refactor unrelated code
+rules-coreのインターフェースと文書構成が安定すると、リポジトリはCodexによる実装を受け入れられる状態になります。その基準線はPR #2で確立されました。新しい作業は、通常は狭いタスクとして、明示的な受け入れ条件とともにCodexへ渡します。
 
-Example:
+## タスクの形
 
-> Implement pawn-drop mate rejection in the legal move layer. Read `doc/specifications/MOVE_GENERATION.md` and `doc/specifications/LEGAL_MOVE_GENERATION.md`. Keep pseudo-legal generation unchanged except where strictly necessary. Add focused SFEN regression tests. Do not implement repetition or search changes.
+良いCodexタスクには、次を含めます:
 
-## Repository boundaries
+1. 対象のサブシステムとファイル
+2. `doc/specifications/` 配下の仕様ファイル
+3. 追加または変更する正確な挙動
+4. 追加または更新すべきテスト
+5. 明示的に延期する挙動
+6. 無関係なコードをリファクタリングしないという依頼
 
-- `engine/` owns authoritative shogi state and rules.
-- `engines/` owns AI implementations.
-- `protocol/` owns CLI/USI adapters.
-- `tools/` owns training, self-play, benchmarks, and conversion utilities.
-- `tests/` mirrors functional behavior and regression cases.
-- `doc/` owns detailed documentation. Keep only the project-level `README.md` at repository root.
+例:
 
-## Review checklist
+> 合法手レイヤーに打ち歩詰めの拒否を実装してください。`doc/specifications/MOVE_GENERATION.md` と `doc/specifications/LEGAL_MOVE_GENERATION.md` を読んでください。必要な場合を除き、疑似合法手の生成は変えないでください。SFENを使った焦点を絞った回帰テストを追加してください。繰り返し判定と探索の変更は実装しないでください。
 
-Before accepting a Codex PR:
+## リポジトリの境界
 
-- the change is limited to the requested subsystem
-- new behavior has regression tests
-- rule behavior is documented when the contract changes
-- deferred behavior remains explicitly deferred
-- no engine personality or AI policy leaks into the authoritative rules core
-- no unrelated refactor is mixed into the task
+- `engine/` は、権威ある将棋の状態とルールを所有します。
+- `engines/` は、AI実装を所有します。
+- `protocol/` は、CLI/USIアダプタを所有します。
+- `tools/` は、学習、自己対局、ベンチマーク、変換ユーティリティを所有します。
+- `tests/` は、機能の挙動と回帰ケースを対応させます。
+- `doc/` は、詳細な文書を所有します。プロジェクト全体の `README.md` だけを、リポジトリのルートに置きます。
 
-## Performance rule
+## レビューのチェックリスト
 
-Do not optimize a rules path before correctness tests exist. Copy-based position transitions are acceptable during early development. Introduce make/unmake, hashing, bitboards, SIMD, or C-specific hot paths only behind tested behavior boundaries.
+Codex PRを受け入れる前に、次を確認します:
+
+- 変更は、依頼されたサブシステムに限られている
+- 新しい挙動には回帰テストがある
+- 契約が変わる場合は、ルールの挙動が文書化されている
+- 延期した挙動は、明示的に延期されたままである
+- エンジンの個性やAIの方針が、権威あるルールのコアに漏れていない
+- 無関係なリファクタリングが混ざっていない
+
+## 性能の規則
+
+正しさのテストが存在する前に、ルールの経路を最適化してはいけません。初期開発では、局面遷移のコピーによる方式で問題ありません。make/unmake、ハッシュ、ビットボード、SIMD、C固有のホットパスは、テスト済みの挙動の境界の背後でのみ導入します。

@@ -1,17 +1,25 @@
-# Repetition Adjudication
+# 千日手の裁定
 
-## Scope
+> **この文書は日本語正本（canonical document）です。** 千日手の裁定の仕様については、この日本語版を正として扱います。
 
-Repetition is an authoritative shogi-rule decision, but it is not a property of one move in isolation. It therefore lives in the Core as history adjudication rather than inside pseudo-legal/legal move generation.
+## 要約
 
-The implementation follows the Japan Shogi Association rule definition:
+千日手は、権威ある将棋の規則に基づく判定ですが、1 手だけの性質ではありません。そのため、合法手の生成の中ではなく、コアの履歴に基づく裁定として扱います。
 
-- an identical position is the same board arrangement, both players' hands, and side to move
-- the fourth occurrence establishes repetition
-- if, throughout the sequence bounded by those occurrences, all moves by one player are checks, the continuously checking player loses
-- otherwise the repetition is treated as ordinary repetition/draw at the single-game runtime level
+API `adjudicate_repetition()` は、局面の履歴を受け取り、最新の局面が四回目の出現かどうかを判定します。その結果は、連続王手による反則負けか、通常の千日手による引き分けか、継続かのいずれかです。
 
-The move/ply number is not part of repetition identity.
+## 範囲
+
+千日手は、権威ある将棋の規則に基づく判定です。ただし、1 手だけの性質ではありません。そのため、疑似合法手や合法手の生成の内部ではなく、コアで履歴に基づく裁定として扱います。
+
+実装は、日本将棋連盟の千日手の定義に従います。
+
+- 同一局面とは、盤面の配置、両者の持ち駒、手番が同じであることです。
+- 四回目の出現で千日手が成立します。
+- 千日手の対象となる一連の手の範囲内で、一方のプレイヤーのすべての手が王手である場合、連続して王手をかけていた側が負けます。
+- それ以外の場合、単一の対局のランタイムレベルでは、通常の千日手または引き分けとして扱います。
+
+手数（ply）は、千日手の同一性の一部ではありません。
 
 ## API
 
@@ -19,82 +27,82 @@ The move/ply number is not part of repetition identity.
 RepetitionResult adjudicate_repetition(std::span<const Position> history);
 ```
 
-`history` is chronological and contains:
+`history` は時系列順で、次を含みます。
 
-1. the initial canonical position
-2. every canonical position after an accepted legal move
+1. 最初の正規の局面
+2. 受理された合法手の後のすべての正規の局面
 
-Rejected AI intentions must never be inserted into this history.
+拒否された AI の意図は、この履歴に決して挿入してはなりません。
 
-The current implementation adjudicates the latest position. Callers should invoke it after each accepted move and stop or otherwise apply match policy when the result is not `None`.
+現在の実装は、最新の局面を裁定します。呼び出し側は、受理された手の後ごとにこれを呼び出し、結果が `None` でない場合には、対局を終了するか、その他の対局方針を適用します。
 
-## Results
+## 結果
 
 ### `None`
 
-The latest canonical position has occurred fewer than four times.
+最新の正規の局面は、四回未満しか出現していません。
 
 ### `Draw`
 
-The latest position is the fourth occurrence and neither player is the unique continuous checker through the repetition sequence.
+最新の局面が四回目の出現であり、どちらのプレイヤーも、千日手の一連の手を通じて唯一の連続王手をかけた側ではありません。
 
-At tournament level, ordinary shogi repetition may lead to a replay with sides exchanged. The Core result here describes the termination of the current game only; series/tournament replay policy belongs above the game runtime.
+大会レベルでは、通常の将棋の千日手により、先後を入れ替えた指し直しになることがあります。ここでのコアの結果は、現在の対局の終了だけを表します。シリーズや大会の指し直しの方針は、対局ランタイムより上の層に属します。
 
 ### `BlackLosesPerpetualCheck`
 
-Black made a checking move on every Black move in the four-occurrence sequence. Black is the losing side.
+四回の出現の一連の手において、先手は先手の手のすべてで王手をかけていました。先手が負ける側です。
 
 ### `WhiteLosesPerpetualCheck`
 
-White made a checking move on every White move in the four-occurrence sequence. White is the losing side.
+四回の出現の一連の手において、後手は後手の手のすべてで王手をかけていました。後手が負ける側です。
 
-## Position identity
+## 局面の同一性
 
-A repetition comparison uses:
-
-```text
-board piece types/colors
-+ Black hand
-+ White hand
-+ side to move
-```
-
-It intentionally ignores `Position::ply()`.
-
-This correctness-first implementation compares canonical state directly. A future Zobrist/repetition hash may accelerate lookup, but hash equality must remain an optimization of this semantic rule rather than redefine it.
-
-## Continuous-check detection
-
-For each post-move position in the repetition interval:
-
-- the mover is the opposite of `side_to_move()`
-- if the mover is the candidate continuous checker, the new side to move must be in check
-- one non-checking move by that candidate makes the sequence ordinary repetition rather than a perpetual-check loss for that player
-
-The implementation derives check status from the authoritative attack/check functions instead of trusting AI metadata or move annotations.
-
-## Runtime integration
-
-The Headless Match Runtime stores canonical position history and asks the Core for repetition adjudication after every accepted move.
-
-Mapping:
+千日手の比較では、次を使います。
 
 ```text
-Core None                         -> continue
-Core Draw                         -> MatchEndReason::RepetitionDraw
-Core Black/White loses by checks  -> MatchEndReason::PerpetualCheckLoss
+駒の種類と色の盤面
++ 先手の持ち駒
++ 後手の持ち駒
++ 手番側
 ```
 
-For perpetual check, `MatchResult::losing_side` identifies the checking side. `stopped_side` remains reserved for operational termination such as no legal move or exhausted engine attempts.
+`Position::ply()` は、意図的に無視します。
 
-## Regression requirements
+この正しさを優先した実装は、正規の状態を直接比較します。将来、Zobrist 形式の千日手ハッシュで検索を高速化することはあり得ます。ただし、ハッシュの一致は、この規則の意味を再定義するものではなく、その意味を速くするための最適化にとどまらなければなりません。
 
-Tests must cover at least:
+## 連続王手の検出
 
-- fewer than four identical positions -> `None`
-- fourfold quiet repetition -> `Draw`
-- Black continuous-check repetition -> Black loses
-- White continuous-check repetition -> White loses
-- same board/turn but different hand state -> not identical
-- Headless Runtime termination for ordinary repetition
-- Headless Runtime termination with the correct perpetual-check losing side
+千日手の区間にある、手の後の局面ごとに次を確認します。
+
+- 手を指した側は、`side_to_move()` の反対側です。
+- 手を指した側が連続王手の候補である場合、新しい手番側は王手されていなければなりません。
+- 候補の側が王手ではない手を一度でも指すと、その列は、その側の連続王手による反則負けではなく、通常の千日手になります。
+
+実装は、AI のメタデータや手の注釈を信頼せず、権威ある利き・王手の関数から王手の状態を導きます。
+
+## ランタイムとの統合
+
+ヘッドレス対局ランタイムは、正規の局面の履歴を保存し、受理された手ごとにコアへ千日手の裁定を依頼します。
+
+対応関係は次のとおりです。
+
+```text
+コアの None                         -> 継続
+コアの Draw                         -> MatchEndReason::RepetitionDraw
+コアの先手/後手が王手で負け          -> MatchEndReason::PerpetualCheckLoss
+```
+
+連続王手による反則負けの場合、`MatchResult::losing_side` は王手をかけていた側を示します。`stopped_side` は、合法手がない場合やエンジンの試行を使い切った場合など、運用上の終了のために予約されています。
+
+## 回帰テストの要件
+
+テストは、少なくとも次を対象としなければなりません。
+
+- 同一局面が四回未満 -> `None`
+- 四連続の静かな千日手 -> `Draw`
+- 先手の連続王手による千日手 -> 先手の負け
+- 後手の連続王手による千日手 -> 後手の負け
+- 盤面と手番が同じでも、持ち駒の状態が異なる -> 同一ではない
+- 通常の千日手によるヘッドレス・ランタイムの終了
+- 連続王手による反則負けで、正しい負けの側を示すヘッドレス・ランタイムの終了

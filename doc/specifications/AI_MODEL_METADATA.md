@@ -1,12 +1,16 @@
-# AI Model Metadata
+# AIモデルメタデータ
 
-Japanese canonical specification: [AIモデルメタデータ](AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md).
+> **正本は [AIモデルメタデータ](AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) です。** 本ページは同じ仕様の要約と対応表で、内容が食い違う場合は正本を優先します。
 
-Kadoka Shougi AI adopts the sibling-project metadata format `kadoka.ai_metadata.v1` shared with Kadoka Othello AI and Kadoka Tetris AI.
+## 要約
 
-This is a cross-project **metadata** contract, not the shogi runtime model binary format. Shogi-specific search, evaluation, NN, opening-book, or training assets remain free to use formats appropriate for shogi.
+Kadoka Shougi AI は、姉妹プロジェクト Kadoka Othello AI および Kadoka Tetris AI と共通のメタデータ形式 `kadoka.ai_metadata.v1` を採用します。
 
-## Required fields
+この形式は**メタデータ**の共通契約であり、将棋ランタイムのモデルバイナリ形式ではありません。将棋固有の探索、評価、NN、定跡、学習の資産は、将棋に適した形式を引き続き使えます。
+
+同じ仕様の既存の日本語ページは [AIモデルメタデータ](AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) です。
+
+## 必須フィールド
 
 ```json
 {
@@ -20,20 +24,20 @@ This is a cross-project **metadata** contract, not the shogi runtime model binar
 }
 ```
 
-Required meanings:
+各フィールドの意味は次のとおりです。
 
-- `format`: exactly `kadoka.ai_metadata.v1`
-- `model_id`: stable machine-readable identity
-- `model_name`: display name
-- `model_version`: model/package version
-- `architecture`: high-level model family
-- `game`: `shogi`
-- `license`: string or object. Use an object when technical/model/character licensing differs.
+- `format`: 必ず `kadoka.ai_metadata.v1` とします。
+- `model_id`: 機械が読む安定した識別子です。
+- `model_name`: 表示名です。
+- `model_version`: モデルまたはパッケージのバージョンです。
+- `architecture`: 大まかなモデルの系統です。
+- `game`: `shogi` とします。
+- `license`: 文字列またはオブジェクトです。技術的なライセンスとモデル・キャラクターのライセンスが異なる場合はオブジェクトを使います。
 
-## Shared optional fields
+## 共通の任意フィールド
 
 - `format_version`
-- `variant` (`base`, `pretrained`, `user_trained`, `external_base`, `character`, ...)
+- `variant`（`base`、`pretrained`、`user_trained`、`external_base`、`character` など）
 - `runtime_requirements`
 - `search_config`
 - `training_recipe`
@@ -44,15 +48,15 @@ Required meanings:
 - `distribution`
 - `created_at`
 
-These names have the same meaning in all three sibling projects. Unknown fields are allowed for shogi-specific metadata.
+これらのフィールド名は、3つの姉妹プロジェクトすべてで同じ意味を持ちます。将棋固有のメタデータには、未知のフィールドを追加できます。
 
-## Relation to Issue #10
+## Issue #10との関係
 
-This format provides the common metadata layer for bundled, downloaded, user-trained, and external-base models described by #10. It does not by itself implement download management or training templates.
+この形式は、#10 で説明されている同梱モデル、ダウンロードモデル、ユーザー学習モデル、外部ベースモデルに共通のメタデータ層を提供します。ダウンロード管理や学習テンプレートの実装そのものは、この形式には含まれません。
 
-The local registration contract and compatibility API are specified in [Model Registry v1](../model_hub/MODEL_REGISTRY_V1.md).
+ローカルでの登録契約と互換性 API は [Model Registry v1](../model_hub/MODEL_REGISTRY_V1.md) で規定しています。
 
-Recommended `distribution` examples:
+`distribution` の推奨例は次のとおりです。
 
 ```json
 {"kind":"bundled"}
@@ -67,7 +71,7 @@ Recommended `distribution` examples:
 }
 ```
 
-Recommended provenance:
+推奨する provenance は次のとおりです。
 
 ```json
 "dataset_provenance": [
@@ -79,24 +83,23 @@ Recommended provenance:
 ]
 ```
 
-## Rules
+## 規則
 
-1. Runtime/package manifests remain authoritative for execution.
-2. Metadata must not contain large weights, datasets, secrets, or machine-local absolute paths.
-3. Model identity/version should match the runtime package when both exist.
-4. Benchmark entries need enough configuration/hardware context to avoid invalid comparisons.
-5. External model source, hash, license, and redistribution constraints should be retained.
-6. Character licensing must remain distinguishable from technical model/code licensing.
+1. 実行に関しては、ランタイムやパッケージのマニフェストが引き続き正です。
+2. メタデータには、大きな重み、データセット、秘密情報、マシン固有の絶対パスを含めてはいけません。
+3. 両方が存在する場合、モデルの識別子とバージョンはランタイムのパッケージと一致させます。
+4. ベンチマーク結果には、無効な比較を避けるための設定とハードウェアの情報を十分に含めます。
+5. 外部モデルの配布元、ハッシュ、ライセンス、再配布の制約は保持します。
+6. キャラクターのライセンスは、技術的なモデルやコードのライセンスと区別できる状態を保ちます。
 
-See `models/examples/family_metadata.json` for a validated example.
+検証済みの例は `models/examples/family_metadata.json` を参照してください。
 
+## 姉妹プロジェクトの実装対応表
 
-## Sibling project implementation map
+| プロジェクト       | 仕様                                 | 例と検証スクリプト                                                                                  | ゲーム固有のパッケージとの関係                                             |
+| ------------ | ---------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| 将棋（Shougi）   | `doc/specifications/AIモデルメタデータ.md` | `models/examples/family_metadata.json`、`tools/family_metadata/script/validate_metadata.py` | メタデータは、ランタイムやパッケージのマニフェストとは別に管理します。                         |
+| オセロ（Othello） | `doc/family-model-metadata.md`     | パッケージの `metadata.json` ファイル、`tools/family_metadata/script/validate_metadata.py`            | パッケージの `manifest.json` がメタデータを参照します。モデルのバイナリはゲームごとに固有のままです。 |
+| テトリス（Tetris） | `docs/AIモデルメタデータ.md`               | `models/examples/family_metadata.json`、`tools/family_metadata/script/validate_metadata.py` | メタデータは、Python の設定や将来の C++ ランタイム形式から独立したままです。                |
 
-| Project | Specification | Example and validator | Game-specific package relation |
-| --- | --- | --- | --- |
-| Shougi | `doc/specifications/AIモデルメタデータ.md` | `models/examples/family_metadata.json`; `tools/family_metadata/script/validate_metadata.py` | Metadata is separate from runtime/package manifests. |
-| Othello | `doc/family-model-metadata.md` | Package `metadata.json` files; `tools/family_metadata/script/validate_metadata.py` | Package `manifest.json` refers to metadata; model binaries remain game-specific. |
-| Tetris | `docs/AIモデルメタデータ.md` | `models/examples/family_metadata.json`; `tools/family_metadata/script/validate_metadata.py` | Metadata remains independent of Python settings and future C++ runtime formats. |
-
-The three validators use the same format identifier, required identity fields, and supported game values. Othello additionally checks benchmark numbers for finite values. Each game keeps its own runtime/package manifest and model format; this metadata contract does not replace them.
+3つの検証スクリプトは、同じ形式識別子、必須の識別フィールド、対応するゲームの値を使います。オセロでは、ベンチマークの数値が有限であるかも追加で確認します。各ゲームは、固有のランタイムやパッケージのマニフェストとモデル形式を保持します。このメタデータ契約は、それらを置き換えるものではありません。

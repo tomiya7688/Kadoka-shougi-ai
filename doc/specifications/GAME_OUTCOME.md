@@ -1,10 +1,14 @@
-# Game Outcome Contract
+# 対局結果契約
 
-## Purpose
+> **この文書は日本語正本（canonical document）です。** 対局結果の仕様については、この日本語版を正として扱います。
 
-Kadoka Shougi AI uses one explicit match-outcome value for headless play, future GUI play, league evaluation, benchmarks, and dataset provenance.
+## 要約
 
-A result and the reason for that result are different facts and must not be collapsed into one enum.
+Kadoka Shougi AI は、ヘッドレス対局、将来の GUI 対局、リーグ評価、ベンチマーク、データセットの来歴（provenance）で、明示的な単一の対局結果値 `GameOutcome` を使います。
+
+結果（result）と、その結果に至った理由（reason）は別の事実であり、1 つの enum にまとめてはなりません。たとえば `loss` だけでは、詰み、千日手による反則負け、時間切れ、投了、持将棋の裁定のどれが原因かが分かりません。そのため、`result`、`reason`、勝者・敗者を分けて保持します。
+
+## 目的
 
 ```cpp
 struct GameOutcome {
@@ -15,43 +19,43 @@ struct GameOutcome {
 };
 ```
 
-This avoids ambiguous records such as `loss` without knowing whether the cause was checkmate, perpetual check, timeout, resignation, or impasse adjudication.
+これにより、`loss` だけで原因が分からない曖昧な記録を避けます。
 
-## Result values
+## 結果の値
 
 ### `BlackWin` / `WhiteWin`
 
-The game has an identified winner and loser.
+対局に勝者と敗者が特定されている状態です。
 
-`winner` and `loser` must both be present and must be opposite colors.
+`winner` と `loser` は両方とも存在しなければならず、色は互いに反対でなければなりません。
 
 ### `Draw`
 
-The completed game is scored as a draw by the applicable match policy.
+完了した対局が、適用される対局方針によって引き分けとして採点される状態です。
 
-No current core rule emits this value yet. It is reserved for rules or tournament policies that genuinely score a completed game as a draw.
+現在のコアルールではまだこの値を出力しません。実際に完了した対局を引き分けとして採点するルールやトーナメント方針のために予約されています。
 
 ### `ReplayRequired`
 
-The current game does not produce a winner and the applicable shogi rule requires a restart/replay.
+現在の対局が勝者を生まず、適用される将棋のルールにより指し直し（replay）が必要な状態です。
 
-Ordinary fourfold repetition and replay-result impasse map here. This is intentionally not called `Draw`: under the Japan Shogi Association rules, these cases normally cause a replay and are not treated as a completed scored draw.
+通常の四連続同一局面（千日手）と、指し直しとなる持将棋の結果はこの値に対応します。これは意図的に `Draw` とは呼びません。日本将棋連盟の対局規則では、これらのケースは通常指し直しになり、採点される引き分けの完了対局としては扱われないためです。
 
 ### `Unresolved`
 
-The runtime stopped without an official shogi winner/draw/replay result.
+実行が、公式の将棋の勝者・引き分け・指し直しのいずれの結果にも至らずに停止した状態です。
 
-Examples currently include:
+現在の例は次のとおりです。
 
-- engine attempt limit
-- safety ply limit
-- a malformed/non-standard position with no legal moves but no checkmate fact
+- エンジンの試行回数の上限
+- 安全上の手数上限
+- 詰みの事実がないまま合法手がない、不正または非標準の局面
 
-Runtime/tooling policy may later convert some of these into a forfeit, retry, adapter error, or discarded sample, but the base runtime does not invent a game result.
+ランタイムやツールの方針により、これらの一部を後から没収負け、再試行、アダプターエラー、破棄されたサンプルに変換することはあり得ます。ただし、基盤となるランタイムは対局結果を捏造しません。
 
-## End reasons
+## 終了理由
 
-`GameEndReason` currently defines:
+`GameEndReason` が現在定義している値は次のとおりです。
 
 - `Checkmate`
 - `Repetition`
@@ -63,111 +67,111 @@ Runtime/tooling policy may later convert some of these into a forfeit, retry, ad
 - `EngineAttemptLimit`
 - `PlyLimit`
 
-`Impasse` now covers entering-king declaration, mutually agreed point adjudication, and the automatic 500-move impasse rule. Detailed impasse facts should be preserved separately when needed for dataset or tournament diagnostics.
+`Impasse` は、入玉宣言、相互合意による点数による裁定、500 手による自動の持将棋の規則をカバーするようになりました。持将棋の詳細な事実は、必要に応じてデータセットや大会の診断のために別途保持すべきです。
 
-`Resignation` is emitted when an AI returns `EngineAction::Resign`. `TimeForfeit` is emitted by the Headless Match Runtime when a configured official match clock is exceeded.
+`Resignation` は、AI が `EngineAction::Resign` を返したときに出力されます。`TimeForfeit` は、設定された公式の対局時計を超過したときに、ヘッドレス対局ランタイムが出力します。
 
-## Current mappings
+## 現在の対応関係
 
-| Runtime/Core fact | Result | Reason | Winner/loser |
-| --- | --- | --- | --- |
-| side to move is checkmated | opponent win | `Checkmate` | present |
-| ordinary fourfold repetition | replay required | `Repetition` | absent |
-| Black continuous-check repetition | White win | `PerpetualCheckViolation` | White / Black |
-| White continuous-check repetition | Black win | `PerpetualCheckViolation` | Black / White |
-| valid entering-king declaration with 31+ points | declarer win | `Impasse` | present |
-| valid entering-king declaration with 24-30 points | replay required | `Impasse` | absent |
-| failed entering-king declaration | opponent win | `Impasse` | present |
-| explicitly accepted 24-point impasse, both 24+ | replay required | `Impasse` | absent |
-| explicitly accepted point adjudication, one side below threshold | opponent win | `Impasse` | present |
-| automatic 500-move impasse | replay required | `Impasse` | absent |
-| engine resignation | opponent win | `Resignation` | present |
-| official match clock exceeded | opponent win | `TimeForfeit` | present |
-| engine fails retry policy | unresolved | `EngineAttemptLimit` | absent |
-| safety ply guard reached | unresolved | `PlyLimit` | absent |
-| no legal move without checkmate fact | unresolved | `NoLegalMoves` | absent |
+| ランタイム / コアの事実                | 結果     | 理由                        | 勝者 / 敗者 |
+| ---------------------------- | ------ | ------------------------- | ------- |
+| 手番側が詰まされている                  | 相手の勝ち  | `Checkmate`               | あり      |
+| 通常の四連続同一局面（千日手）              | 指し直し   | `Repetition`              | なし      |
+| 先手の連続王手による千日手                | 後手の勝ち  | `PerpetualCheckViolation` | 後手 / 先手 |
+| 後手の連続王手による千日手                | 先手の勝ち  | `PerpetualCheckViolation` | 先手 / 後手 |
+| 31 点以上の有効な入玉宣言               | 宣言側の勝ち | `Impasse`                 | あり      |
+| 24 〜 30 点の有効な入玉宣言            | 指し直し   | `Impasse`                 | なし      |
+| 入玉宣言の失敗                      | 相手の勝ち  | `Impasse`                 | あり      |
+| 両者 24 点以上で明示的に合意された 24 点の持将棋 | 指し直し   | `Impasse`                 | なし      |
+| 明示的に合意された点数による裁定で、一方が基準未満    | 相手の勝ち  | `Impasse`                 | あり      |
+| 自動の 500 手持将棋                 | 指し直し   | `Impasse`                 | なし      |
+| エンジンの投了                      | 相手の勝ち  | `Resignation`             | あり      |
+| 公式の対局時計の超過                   | 相手の勝ち  | `TimeForfeit`             | あり      |
+| エンジンが再試行ポリシーを使い切った           | 未解決    | `EngineAttemptLimit`      | なし      |
+| 安全のための手数ガードに到達した             | 未解決    | `PlyLimit`                | なし      |
+| 詰みの事実がないまま合法手がない             | 未解決    | `NoLegalMoves`            | なし      |
 
-## Core vs Runtime responsibility
+## コアとランタイムの責務
 
-Single-position and history-dependent rule facts belong to the authoritative Core.
+単一局面に基づく規則の事実と、局面の履歴に依存する規則の事実は、権威あるコア（Core）が担当します。
 
-Core adjudicators include:
+コアの裁定関数には次のものがあります。
 
-- `adjudicate_terminal_position()` for checkmate/no-legal-move facts
-- `adjudicate_repetition()` for fourfold repetition and continuous-check repetition
-- `adjudicate_entering_king_declaration()` for declaration attempts
-- `adjudicate_mutual_impasse_points()` for 24/27-point material adjudication
-- `adjudicate_500_move_impasse()` for the automatic 500-move rule
+- `adjudicate_terminal_position()`：詰みと合法手がない事実の判定
+- `adjudicate_repetition()`：四連続同一局面と連続王手による千日手の判定
+- `adjudicate_entering_king_declaration()`：入玉宣言の判定
+- `adjudicate_mutual_impasse_points()`：24 点・27 点による点数の判定
+- `adjudicate_500_move_impasse()`：500 手の自動持将棋の判定
 
-The Runtime combines authoritative rule facts with execution facts such as engine retry exhaustion or a safety ply limit and produces a `GameOutcome`.
+ランタイムは、権威ある規則の事実と、エンジンの再試行の使い切りや安全上の手数上限のような実行上の事実を組み合わせ、`GameOutcome` を生成します。
 
 ```text
-Position / position history
+局面 / 局面の履歴
         ↓
-Authoritative Core adjudication
+権威あるコアによる裁定
         ↓
-Runtime execution policy
+ランタイムの実行ポリシー
         ↓
 GameOutcome
         ↓
-League / Dataset / GUI / Benchmark
+リーグ / データセット / GUI / ベンチマーク
 ```
 
-## Checkmate
+## 詰み
 
-The Japan Shogi Association defines the objective as checkmating the opponent king and states that the game ends at checkmate. The runtime therefore converts a no-legal-move result into a win only when the Core also confirms that the side to move is in check.
+日本将棋連盟は、対局の目的を相手玉を詰ませることと定め、詰みで対局が終了することを示しています。そのため、ランタイムは、手番側に合法手がないことを、手番側が王手されているとコアが確認した場合にのみ勝ちに変換します。
 
-A synthetic or malformed position that has no legal moves but is not in check is not silently awarded to the opponent.
+合成された、または不正な局面で合法手がなく、王手もされていない場合は、黙って相手に勝ちを与えません。
 
-## Repetition
+## 千日手
 
-Ordinary fourfold repetition uses `ReplayRequired + Repetition`.
+通常の四連続同一局面は `ReplayRequired + Repetition` を使います。
 
-Continuous-check repetition uses a normal win/loss result with `PerpetualCheckViolation`, because the continuously checking player loses under the rules.
+連続王手による千日手は、通常の勝敗結果と `PerpetualCheckViolation` を使います。連続して王手をかけていた側が規則上負けになるためです。
 
-See `REPETITION_ADJUDICATION.md` for position-history semantics.
+局面の履歴に関する意味は `REPETITION_ADJUDICATION.md` を参照してください。
 
-## Impasse
+## 持将棋
 
-Impasse uses the same result/reason separation:
+持将棋も、結果と理由を分けるという同じ方式を使います。
 
-- a successful 31+ entering-king declaration is a win
-- a 24-30 declaration is replay-required
-- an invalid declaration attempt is a loss by the declarer
-- mutually agreed 24-point impasse can be replay-required or a point-threshold loss
-- optional 27-point tournament policy can use replay or White-win treatment for a 27-27 tie
-- the automatic 500-move rule is replay-required and ignores point totals
+- 31 点以上の入玉宣言が成功した場合は勝ちです。
+- 24 〜 30 点の宣言は指し直しです。
+- 無効な宣言の試みは、宣言側の負けです。
+- 相互に合意した 24 点の持将棋は、指し直しまたは点数基準による負けになり得ます。
+- 任意の 27 点トーナメント方針では、27 対 27 の同点を指し直しまたは後手の勝ちとして扱えます。
+- 500 手の自動持将棋は指し直しで、点数の合計は無視されます。
 
-See `IMPASSE_ADJUDICATION.md` for point scope, declaration conditions, and the 500-move continuous-check exception.
+点数の範囲、宣言の条件、500 手の連続王手の例外については `IMPASSE_ADJUDICATION.md` を参照してください。
 
-## Dataset and league rules
+## データセットとリーグの規則
 
-Persist both `result` and `reason`.
+`result` と `reason` の両方を保存します。
 
-Do not reduce all non-wins to a single `draw` flag. In particular:
+すべての非勝利を、単一の `draw` フラグにまとめてはなりません。特に次の点に注意してください。
 
-- repetition replay must remain distinguishable from a scored draw
-- impasse replay must remain distinguishable from a scored draw
-- infrastructure stops must remain distinguishable from rule results
-- perpetual-check losses must remain distinguishable from checkmate losses
-- declaration losses should remain distinguishable from checkmate losses through impasse diagnostics
-- timeout and resignation outcomes must retain their reason
+- 千日手による指し直しは、採点される引き分けと区別できる必要があります。
+- 持将棋による指し直しは、採点される引き分けと区別できる必要があります。
+- インフラ上の停止は、規則上の結果と区別できる必要があります。
+- 連続王手による敗北は、詰みによる敗北と区別できる必要があります。
+- 宣言による敗北は、持将棋の診断を通じて、詰みによる敗北と区別できることが望まれます。
+- 時間切れと投了の結果は、それぞれの理由を保持しなければなりません。
 
-When tournament-selectable impasse rules are used, persist the selected policy as match configuration/provenance.
+トーナメントで選択可能な持将棋の規則を使う場合は、選択された方針を対局の設定と来歴（provenance）として保存します。
 
-This distinction is required for trustworthy training filters, benchmark statistics, rating policy, debugging, and model provenance.
+この区別は、学習データのフィルタ、ベンチマークの統計、レーティングの方針、デバッグ、モデルの来歴の信頼性に必要です。
 
-## Sibling-project alignment
+## 兄弟プロジェクトとの整合
 
-Othello and Tetris do not need the same C++ enum names or game-specific reasons, but the Kadoka AI family should align on the conceptual schema:
+Othello と Tetris は、C++ の enum 名やゲーム固有の理由を同じにする必要はありません。ただし、Kadoka AI のファミリーでは、概念的なスキーマを揃えるべきです。
 
 ```text
-result + reason + winner/loser (when known)
+result + reason + winner/loser（判明している場合）
 ```
 
-Dataset, league, and Model Hub formats should preserve this separation across games.
+データセット、リーグ、Model Hub の形式は、ゲームをまたいでこの区別を保持するべきです。
 
-## Rule reference
+## 規則の参照先
 
-Japan Shogi Association, `対局規則`:
+日本将棋連盟「対局規則」:
 https://www.shogi.or.jp/match/taikyoku_rules/
