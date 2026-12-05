@@ -1,6 +1,7 @@
 #include "kadoka/dataset/league_diversity_metrics.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
@@ -269,6 +270,47 @@ void check_metrics_math() {
         const auto metrics = compute_league_diversity_metrics(records);
         check(metrics.effective_participants >= 1.0 && metrics.effective_participants <= 5.0,
               "effective participants stay within [1, participant count]");
+    }
+
+    // 一様分布: 有効数は参加者数、エントロピーはln n、正規化エントロピーは1になる
+    {
+        const std::vector<LeagueContributionRecord> records{
+            make_record("p-1", std::nullopt, 5), make_record("p-2", std::nullopt, 5),
+            make_record("p-3", std::nullopt, 5), make_record("p-4", std::nullopt, 5)};
+        const auto metrics = compute_league_diversity_metrics(records);
+        check(near(metrics.effective_participants, 4.0, 1e-9), "uniform four participants have effective number 4");
+        check(near(metrics.entropy_nats, std::log(4.0), 1e-9), "uniform four participants have entropy ln4");
+        check(near(metrics.normalized_entropy, 1.0, 1e-9), "uniform four participants are fully normalized");
+    }
+
+    // 偏りのある分布: 期待値は (総和)^2 / 二乗和 と -sum(p ln p) から独立に計算し、許容誤差1e-9で比べる
+    {
+        const std::vector<std::uint64_t> counts{1, 2, 3, 4, 100};
+        std::vector<LeagueContributionRecord> records;
+        for (std::size_t i = 0; i < counts.size(); ++i)
+            records.push_back(make_record("p-" + std::to_string(i + 1), std::nullopt, counts[i]));
+        const auto metrics = compute_league_diversity_metrics(records);
+
+        double total = 0.0;
+        double squares = 0.0;
+        for (const std::uint64_t count : counts) {
+            total += static_cast<double>(count);
+            squares += static_cast<double>(count) * static_cast<double>(count);
+        }
+        double expected_entropy = 0.0;
+        for (const std::uint64_t count : counts) {
+            const double p = static_cast<double>(count) / total;
+            expected_entropy -= p * std::log(p);
+        }
+        const double expected_effective = total * total / squares;
+        check(near(metrics.effective_participants, expected_effective, 1e-9),
+              "skewed distribution has inverse Simpson index (sum)^2 / sum of squares");
+        check(near(metrics.entropy_nats, expected_entropy, 1e-9),
+              "skewed distribution has Shannon entropy -sum(p ln p)");
+        check(near(metrics.normalized_entropy, expected_entropy / std::log(5.0), 1e-9),
+              "skewed distribution normalizes entropy by ln(participant count)");
+        check(metrics.effective_participants > 1.0 && metrics.effective_participants < 2.0,
+              "a dominant participant keeps the effective number well below the participant count");
     }
 
     // 桁あふれする合計と、0になる合計は拒否する
@@ -544,6 +586,52 @@ void check_deserialization() {
     expect_invalid([&] { (void)deserialize_league_diversity_metrics(original + "x"); },
                    "trailing characters are rejected");
     expect_invalid([] { (void)deserialize_league_diversity_metrics("[]"); }, "non-object root is rejected");
+
+    // 内容だけを改ざんした文書は、型が正しくても整合検査で拒否する
+    // 改ざん対象の文字列が原文書にあることを先に確かめ、置換が空振りしないようにする
+    const std::string share_text = "\"share\":0.375000";
+    const std::string total_text = "\"total_samples\":8";
+    const std::string count_text = "\"participant_count\":3,\"effective_participants\"";
+    const std::string threshold_text = "\"max_share_threshold\":0.500000";
+    const std::string id_text = "\"participant_id\":\"p-b\"";
+    const std::string max_id_text = "\"max_share_participant_id\":\"p-c\"";
+    check(original.find(share_text) != std::string::npos && original.find(total_text) != std::string::npos &&
+              original.find(count_text) != std::string::npos && original.find(threshold_text) != std::string::npos &&
+              original.find(id_text) != std::string::npos && original.find(max_id_text) != std::string::npos,
+          "改ざん対象の文字列が原文書に含まれる");
+
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_once(original, share_text, "\"share\":-0.375000")); },
+        "negative participant share is rejected");
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_once(original, share_text, "\"share\":1.375000")); },
+        "participant share above 1 is rejected");
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_once(original, total_text, "\"total_samples\":9")); },
+        "total_samples that differs from the participant sum is rejected");
+    expect_invalid(
+        [&] {
+            (void)deserialize_league_diversity_metrics(
+                replace_once(original, count_text, "\"participant_count\":4,\"effective_participants\""));
+        },
+        "participant_count that differs from the participant list is rejected");
+    expect_invalid(
+        [&] {
+            (void)deserialize_league_diversity_metrics(
+                replace_once(original, threshold_text, "\"max_share_threshold\":0.200000"));
+        },
+        "warning false while max share exceeds the threshold is rejected");
+    expect_invalid(
+        [&] {
+            (void)deserialize_league_diversity_metrics(replace_once(original, id_text, "\"participant_id\":\"p-a\""));
+        },
+        "duplicate participant id is rejected");
+    expect_invalid(
+        [&] {
+            (void)deserialize_league_diversity_metrics(
+                replace_once(original, max_id_text, "\"max_share_participant_id\":\"p-z\""));
+        },
+        "max share participant that is not listed is rejected");
 }
 
 } // namespace

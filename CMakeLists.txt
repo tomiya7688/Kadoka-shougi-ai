@@ -112,6 +112,8 @@ add_dependencies(kadoka_shogi_training_recipe kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_training_recipe
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/training_recipe/include)
+# 必須の役割をDatasetRoleの名前で検査するため、dataset_registryの解析関数へリンクする
+target_link_libraries(kadoka_shogi_training_recipe PUBLIC kadoka_shogi_dataset_recipe_resolver)
 
 add_executable(training_recipe_test tests/training_recipe_test.cpp)
 target_link_libraries(training_recipe_test PRIVATE kadoka_shogi_training_recipe)

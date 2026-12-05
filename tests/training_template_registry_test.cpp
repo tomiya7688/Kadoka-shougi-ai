@@ -1,3 +1,4 @@
+#include "kadoka/dataset/dataset_recipe_resolver.hpp"
 #include "kadoka/training/training_template_registry.hpp"
 
 #include <cstddef>
@@ -96,7 +97,7 @@ TrainingTemplate make_template(std::string id, std::uint32_t version) {
     tmpl.display_name = "テスト表示名";
     tmpl.trainer_type = TrainerType::PolicyValue;
     tmpl.hyperparameters = {{"learning_rate", 1e-5, 1e-1, 0.001, false}, {"batch_size", 16, 4096, 256, true}};
-    tmpl.required_dataset_roles = {"train", "validation"};
+    tmpl.required_dataset_roles = {"training", "validation"};
     tmpl.required_checkpoint_fields = {"weights", "generation"};
     tmpl.hardware = {false, true, 4096, "fp32"};
     tmpl.compatibility = {"policy_value_resnet", 1, 2, {"board_planes_v1"}};
@@ -180,6 +181,14 @@ void test_validation() {
         check(validate_training_template(ref).empty(), "参照テンプレートはすべて有効");
     check(reference_training_templates().size() == 3, "参照テンプレートは3種類");
 
+    // 参照テンプレートの必須役割は、すべてDatasetRoleの名前で宣言されている
+    for (const TrainingTemplate& ref : reference_training_templates()) {
+        for (const std::string& role : ref.required_dataset_roles)
+            check(kadoka::dataset::parse_dataset_role(role).has_value() &&
+                      kadoka::dataset::dataset_role_name(*kadoka::dataset::parse_dataset_role(role)) == role,
+                  "参照テンプレートの役割はDatasetRoleの名前と一致する");
+    }
+
     check(trainer_type_name(TrainerType::Supervised) == "supervised", "教師あり方策の文字列");
     check(parse_trainer_type("policy_value") == TrainerType::PolicyValue, "Policy-Valueの文字列を解析できる");
     check(parse_trainer_type("temporal_difference") == TrainerType::TemporalDifference, "TDの文字列を解析できる");
@@ -256,10 +265,27 @@ void test_validation() {
           "大文字の役割はInvalidField");
 
     TrainingTemplate dup_role = make_template("dup_role", 1);
-    dup_role.required_dataset_roles = {"train", "train"};
+    dup_role.required_dataset_roles = {"training", "training"};
     check(error_code_of([&] { require_valid_training_template(dup_role); }) ==
               TemplateRegistryErrorCode::DuplicateEntry,
           "重複した役割はDuplicateEntry");
+
+    // 必須の役割はDatasetRoleの名前だけを許す。旧名や生成元の種類は用途ではないため拒否する
+    TrainingTemplate legacy_train = make_template("legacy_train", 1);
+    legacy_train.required_dataset_roles = {"train", "validation"};
+    check(error_code_of([&] { require_valid_training_template(legacy_train); }) ==
+              TemplateRegistryErrorCode::InvalidField,
+          "DatasetRoleではない旧名trainはInvalidField");
+
+    TrainingTemplate source_role = make_template("source_role", 1);
+    source_role.required_dataset_roles = {"training", "self_play"};
+    check(error_code_of([&] { require_valid_training_template(source_role); }) ==
+              TemplateRegistryErrorCode::InvalidField,
+          "生成元の種類self_playを役割にするとInvalidField");
+
+    TrainingTemplate all_roles = make_template("all_roles", 1);
+    all_roles.required_dataset_roles = {"training", "validation", "benchmark", "league_eval"};
+    check(validate_training_template(all_roles).empty(), "DatasetRoleの4種類はすべて役割として受理する");
 
     TrainingTemplate many_roles = make_template("many_roles", 1);
     many_roles.required_dataset_roles.clear();

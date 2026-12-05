@@ -146,7 +146,7 @@ struct CompatibilityMetadata {
     "display_name": "表示名（UTF-8、空白のみ不可）",
     "trainer_type": "学習方式",
     "hyperparameters": "ハイパーパラメータの範囲と既定値（既定の設定に相当）",
-    "required_dataset_roles": "学習時に必要なdatasetの役割（例: train, validation）",
+    "required_dataset_roles": "学習時に必要なdatasetの用途。DatasetRoleの名前（training, validation, benchmark, league_eval）で宣言する",
     "required_checkpoint_fields": "checkpointに必須の項目名",
     "hardware": "ハードウェアの推奨と要件",
     "compatibility": "アーキテクチャと互換範囲"

@@ -255,6 +255,7 @@ int main() {
         odd.entries[0].dataset_id = "a\"b\\c\n";
         odd.total_record_count = 100;
         odd.total_weight = 1.0;
+        odd.entries[0].normalized_weight = 1.0;
         const auto text = serialize_dataset_resolved_plan(odd);
         CHECK(deserialize_dataset_resolved_plan(text).entries[0].dataset_id == "a\"b\\c\n");
     }
@@ -293,6 +294,31 @@ int main() {
         [] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"weight\":3", "\"weight\":0")); }));
     CHECK(throws_invalid(
         [] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"training\"", "\"unknown\"")); }));
+
+    // 正規化重みは weight / total_weight と一致し、合計1になる必要がある（改ざんは拒否）
+    // 合計は1のまま、各値だけを一様な0.5へ改ざんした文書は重みと一致しないため拒否する
+    CHECK(throws_invalid([] {
+        (void)deserialize_dataset_resolved_plan(
+            replace_all(replace_all(kGoldenJson, "\"normalized_weight\":0.25", "\"normalized_weight\":0.5"),
+                        "\"normalized_weight\":0.75", "\"normalized_weight\":0.5"));
+    }));
+    // 1件だけの改ざんは、合計1の検査と個別の照合の両方で拒否する
+    CHECK(throws_invalid([] {
+        (void)deserialize_dataset_resolved_plan(
+            replace_all(kGoldenJson, "\"normalized_weight\":0.75", "\"normalized_weight\":0.7"));
+    }));
+    // 許容誤差1e-9より十分小さな丸め差は受理する
+    CHECK(deserialize_dataset_resolved_plan(
+              replace_all(kGoldenJson, "\"normalized_weight\":0.25", "\"normalized_weight\":0.2500000000001"))
+              .entries[0]
+              .normalized_weight > 0.25);
+    // 正規化重みを計画から直接改ざんした場合も検証関数で拒否する
+    {
+        ResolvedDatasetPlan tampered = plan;
+        tampered.entries[0].normalized_weight = 0.5;
+        tampered.entries[1].normalized_weight = 0.5;
+        CHECK(throws_invalid([&tampered] { (void)serialize_dataset_resolved_plan(tampered); }));
+    }
     CHECK(throws_invalid([] { (void)serialize_dataset_resolved_plan(ResolvedDatasetPlan{}); }));
 
     std::cout << "dataset_recipe_resolver_test: " << g_checks << " checks, " << g_failures << " failures\n";

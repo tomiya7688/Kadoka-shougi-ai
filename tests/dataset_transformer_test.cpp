@@ -657,6 +657,19 @@ int run_checks() {
           "serialized schema name and version");
     check(kadoka::dataset::serialize_provenance(kadoka::dataset::parse_provenance(json)) == json,
           "provenance round trip");
+    // JSONの整数は先頭に0を付けられない。01・00は版番号として読み込みを拒否する
+    check(throws_invalid([&json] {
+              (void)kadoka::dataset::parse_provenance(replace_once(json, "\"version\":1", "\"version\":01"));
+          }),
+          "integer with a leading zero (01) is rejected");
+    check(throws_invalid([&json] {
+              (void)kadoka::dataset::parse_provenance(replace_once(json, "\"version\":1", "\"version\":00"));
+          }),
+          "integer with a leading zero (00) is rejected");
+    check(throws_invalid([&json] {
+              (void)kadoka::dataset::parse_provenance(replace_once(json, "\"version\":1", "\"version\":-01"));
+          }),
+          "negative integer with a leading zero (-01) is rejected");
     DatasetProvenance escaped = sample;
     escaped.parameters = {{"value", "a\"b\\c\n"}};
     const std::string escaped_json = kadoka::dataset::serialize_provenance(escaped);

@@ -275,9 +275,142 @@ void test_input_validation() {
     check(kadoka::best::validate_gate_input(utf8_input)[0].code == GateIssueCode::invalid_identifier,
           "不正なUTF-8のIDは拒否");
 
+    // 対局数の下限0は対局0の候補を昇格しうるため拒否する
+    auto zero_candidate = make_base_input();
+    zero_candidate.thresholds.min_games_candidate = 0;
+    auto zero_issues = kadoka::best::validate_gate_input(zero_candidate);
+    check(zero_issues.size() == 1 && zero_issues[0].code == GateIssueCode::out_of_range &&
+              zero_issues[0].field == "thresholds.min_games_candidate",
+          "候補の対局数の下限0は構造化された問題として拒否");
+    auto zero_champion = make_base_input();
+    zero_champion.thresholds.min_games_champion = 0;
+    auto zero_champion_issues = kadoka::best::validate_gate_input(zero_champion);
+    check(zero_champion_issues.size() == 1 && zero_champion_issues[0].field == "thresholds.min_games_champion",
+          "公式の対局数の下限0は構造化された問題として拒否");
+
+    auto empty_candidate = make_base_input();
+    empty_candidate.candidate = make_summary("kadoka.shogi.candidate", 0, 0, 0, 0, 1530.0);
+    empty_candidate.thresholds.min_games_candidate = 0;
+    check(!kadoka::best::evaluate_champion_gate(empty_candidate).decision,
+          "対局0の候補は下限0の入力でも昇格判定に進まない");
+
     // 検証に失敗した入力では決定を返さない
     auto evaluation = kadoka::best::evaluate_champion_gate(nan_input);
     check(!evaluation.decision && !evaluation.issues.empty(), "不正な入力では決定を作らず問題を返す");
+}
+
+/*
+{
+  "責務": {
+    "criterion_passed": "決定の判定項目を名前で引き、合格かどうかを返す（項目が無ければ不合格）"
+  },
+  "引数": {
+    "decision": "探索対象の決定",
+    "name": "判定項目名"
+  },
+  "戻り値": [
+    "項目が存在し合格なら真"
+  ]
+}
+*/
+bool criterion_passed(const GateDecision& decision, const std::string& name) {
+    const auto* item = find_criterion(decision, name);
+    return item != nullptr && item->passed;
+}
+
+/*
+{
+  "責務": {
+    "test_boundary_conditions": "各判定の等号はちょうどの値で合格し、わずかに下回ると不合格になることを検証する"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新する"
+  ]
+}
+*/
+void test_boundary_conditions() {
+    // 対局数: 下限ちょうどは充足し、1局少ないと不足になる
+    auto candidate_at_min = make_base_input();
+    candidate_at_min.candidate = make_summary("kadoka.shogi.candidate", 50, 30, 15, 5, 1530.0);
+    check(criterion_passed(decide(candidate_at_min), "candidate_min_games"), "候補の対局数が下限ちょうどなら合格");
+
+    auto candidate_one_short = make_base_input();
+    candidate_one_short.candidate = make_summary("kadoka.shogi.candidate", 49, 30, 14, 5, 1530.0);
+    check(!criterion_passed(decide(candidate_one_short), "candidate_min_games"),
+          "候補の対局数が下限より1局少なければ不合格");
+
+    auto champion_at_min = make_base_input();
+    champion_at_min.champion = make_summary("kadoka.shogi.champion", 50, 20, 20, 10, 1500.0);
+    check(criterion_passed(decide(champion_at_min), "champion_min_games"), "公式の対局数が下限ちょうどなら合格");
+
+    auto champion_one_short = make_base_input();
+    champion_one_short.champion = make_summary("kadoka.shogi.champion", 49, 20, 20, 9, 1500.0);
+    check(!criterion_passed(decide(champion_one_short), "champion_min_games"),
+          "公式の対局数が下限より1局少なければ不合格");
+
+    // 得点率: 下限ちょうど（55勝45敗、得点率0.55）は合格し、わずかに上の下限では不合格
+    auto score_exact = make_base_input();
+    score_exact.candidate = make_summary("kadoka.shogi.candidate", 100, 55, 45, 0, 1530.0);
+    score_exact.thresholds.min_score_rate = 0.55;
+    check(criterion_passed(decide(score_exact), "score_rate"), "得点率が下限ちょうどなら合格");
+
+    auto score_just_below = score_exact;
+    score_just_below.thresholds.min_score_rate = std::nextafter(0.55, 1.0);
+    check(!criterion_passed(decide(score_just_below), "score_rate"), "得点率が下限をわずかに下回ると不合格");
+
+    auto score_one_win_short = make_base_input();
+    score_one_win_short.candidate = make_summary("kadoka.shogi.candidate", 100, 54, 46, 0, 1530.0);
+    score_one_win_short.thresholds.min_score_rate = 0.55;
+    check(!criterion_passed(decide(score_one_win_short), "score_rate"), "1勝少ない得点率0.54は下限0.55で不合格");
+
+    // rating差: 下限ちょうど（差10）は合格し、わずかに下回ると不合格
+    auto rating_exact = make_base_input();
+    rating_exact.candidate = make_summary("kadoka.shogi.candidate", 100, 55, 30, 15, 1510.0);
+    rating_exact.thresholds.min_rating_margin = 10.0;
+    check(criterion_passed(decide(rating_exact), "rating_margin"), "rating差が下限ちょうどなら合格");
+
+    auto rating_just_below = rating_exact;
+    rating_just_below.candidate.rating = 1509.9;
+    check(!criterion_passed(decide(rating_just_below), "rating_margin"), "rating差が下限をわずかに下回ると不合格");
+
+    // 安全指標: 悪化幅がちょうど許容値なら合格し、わずかに超えると不合格
+    auto safety_exact = make_base_input();
+    safety_exact.champion = make_summary("kadoka.shogi.champion", 100, 40, 40, 20, 1500.0, {{"loss", 0.25}});
+    safety_exact.candidate = make_summary("kadoka.shogi.candidate", 100, 55, 30, 15, 1530.0, {{"loss", 0.5}});
+    safety_exact.thresholds.safety_rules.push_back({"loss", MetricDirection::lower_is_better, 0.25});
+    check(criterion_passed(decide(safety_exact), "safety:loss"), "悪化幅が許容値ちょうどなら合格");
+
+    auto safety_just_over = safety_exact;
+    safety_just_over.thresholds.safety_rules[0].max_regression = std::nextafter(0.25, 0.0);
+    check(!criterion_passed(decide(safety_just_over), "safety:loss"), "悪化幅が許容値をわずかに超えると不合格");
+}
+
+/*
+{
+  "責務": {
+    "test_history_append_validation": "履歴への追記が改ざんされた決定と不正な入力を拒否することを検証する"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新する"
+  ]
+}
+*/
+void test_history_append_validation() {
+    ChampionGateHistory history;
+
+    // decisionだけ書き換えた決定は入力からの再計算と一致しないので拒否する
+    auto tampered = decide(make_base_input());
+    tampered.decision = GateDecisionKind::keep_champion;
+    expect_throw<std::invalid_argument>([&] { history.append(tampered); }, "再計算と一致しない決定の追記は拒否する");
+    check(history.entries().empty(), "拒否した決定は履歴に残さない");
+
+    // 入力が不正な決定（対局数の下限0）も拒否する
+    auto invalid = decide(make_base_input());
+    invalid.thresholds.min_games_candidate = 0;
+    expect_throw<std::invalid_argument>([&] { history.append(invalid); }, "入力が不正な決定の追記は拒否する");
+    check(history.entries().empty(), "入力が不正な決定も履歴に残さない");
+
+    check(history.append(decide(make_base_input())) == 1, "正しい決定は追記できる");
 }
 
 /*
@@ -549,6 +682,8 @@ int main() {
     test_safety_metrics();
     test_serialization();
     test_history_and_names();
+    test_boundary_conditions();
+    test_history_append_validation();
 
     if (g_failures != 0) {
         std::cerr << "champion_gate_test: " << g_failures << " 件失敗 / " << g_checks << " チェック\n";

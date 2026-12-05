@@ -42,7 +42,8 @@ double sum_weights(const std::vector<ResolvedDatasetEntry>& entries) {
     "版が1であることを確認する",
     "エントリが空でなく、識別子と重みと正規化重みが妥当か確認する",
     "dataset_idが昇順で重複しないことを確認する",
-    "合計件数と合計重みをエントリから再計算した値と照合する"
+    "合計件数と合計重みをエントリから再計算した値と照合する",
+    "正規化重みが weight / total_weight と誤差1e-9以内で一致し、合計が1になることを確認する"
   ],
   "引数": {
     "plan": "検証する計画"
@@ -85,6 +86,21 @@ void validate_plan(const ResolvedDatasetPlan& plan) {
     }
     if (sum_weights(plan.entries) != plan.total_weight) {
         throw std::invalid_argument("total_weightがentriesの合計と一致しません");
+    }
+
+    // 正規化重みは weight / total_weight と一致し、全体の合計が1になる必要がある。
+    // 改ざんされた重みを通さないため、各値を再計算して許容誤差1e-9で照合する
+    constexpr double kNormalizedWeightTolerance = 1e-9;
+    double normalized_sum = 0.0;
+    for (const auto& entry : plan.entries) {
+        const double expected = entry.weight / plan.total_weight;
+        if (!(std::fabs(entry.normalized_weight - expected) <= kNormalizedWeightTolerance)) {
+            throw std::invalid_argument("正規化重みがweight/total_weightと一致しません");
+        }
+        normalized_sum += entry.normalized_weight;
+    }
+    if (!(std::fabs(normalized_sum - 1.0) <= kNormalizedWeightTolerance)) {
+        throw std::invalid_argument("正規化重みの合計が1になりません");
     }
 }
 

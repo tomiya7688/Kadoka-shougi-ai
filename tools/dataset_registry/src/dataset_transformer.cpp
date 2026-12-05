@@ -803,7 +803,7 @@ class JsonParser {
         "pos_": "数字の末尾まで進める"
       },
       "エラー": {
-        "std::invalid_argument": "数字がない、範囲外、小数点や指数が続く場合"
+        "std::invalid_argument": "数字がない、範囲外、先頭に0が続く（01、007など）、小数点や指数が続く場合"
       }
     }
     */
@@ -818,6 +818,10 @@ class JsonParser {
         }
         if (pos_ == digits_begin) {
             throw std::invalid_argument("JSONの整数がありません");
+        }
+        // JSONでは0以外の数字で始まる整数だけを許すため、先頭の0に続く数字を拒否する
+        if (text_[digits_begin] == '0' && pos_ - digits_begin > 1) {
+            throw std::invalid_argument("JSONの整数に先頭の0は使えません");
         }
         std::int64_t number = 0;
         const char* last = text_.data() + pos_;

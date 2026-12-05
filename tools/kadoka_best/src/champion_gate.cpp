@@ -1315,6 +1315,16 @@ GateDecision decision_from_value(const JsonValue& root) {
 // 以下は公開APIの実装です。
 
 std::uint64_t ChampionGateHistory::append(GateDecision decision) {
+    // 読み込みと同じく、入力を再検証して同じ入力から再計算した決定と一致する時だけ追記する
+    const GateInput input{decision.champion, decision.candidate, decision.thresholds, decision.policy};
+    const auto issues = validate_gate_input(input);
+    if (!issues.empty())
+        throw std::invalid_argument("決定の入力が不正です: " + issues.front().message);
+    const GateEvaluation recomputed = evaluate_champion_gate(input);
+    if (!recomputed.decision ||
+        serialize_champion_gate_decision(*recomputed.decision) != serialize_champion_gate_decision(decision))
+        throw std::invalid_argument("決定が入力から再計算した結果と一致しません");
+
     // 追記専用のため、末尾へ積むだけにする
     entries_.push_back(std::move(decision));
     return static_cast<std::uint64_t>(entries_.size());
@@ -1419,6 +1429,13 @@ std::vector<GateIssue> validate_gate_input(const GateInput& input) {
         issues.push_back({GateIssueCode::same_model, "candidate.model.id", "候補と公式が同じモデルIDです"});
 
     const GateThresholds& thresholds = input.thresholds;
+    // 対局数の下限が0だと、対局0の候補が得点率0のまま規則次第で昇格しうるため、1以上に限る
+    if (thresholds.min_games_champion == 0)
+        issues.push_back(
+            {GateIssueCode::out_of_range, "thresholds.min_games_champion", "公式の対局数の下限は1以上です"});
+    if (thresholds.min_games_candidate == 0)
+        issues.push_back(
+            {GateIssueCode::out_of_range, "thresholds.min_games_candidate", "候補の対局数の下限は1以上です"});
     check_finite(issues, "thresholds.min_score_rate", thresholds.min_score_rate);
     if (std::isfinite(thresholds.min_score_rate) &&
         (thresholds.min_score_rate < 0.0 || thresholds.min_score_rate > 1.0))

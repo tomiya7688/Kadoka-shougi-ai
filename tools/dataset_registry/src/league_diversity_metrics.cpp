@@ -1256,16 +1256,111 @@ std::string serialize_league_diversity_metrics(const LeagueDiversityMetrics& met
     return out;
 }
 
+namespace {
+
+// 小数6桁で丸めた文書の値を比べるときの許容誤差です（丸めの半単位より大きく取る）
+constexpr double kRoundedDocumentTolerance = 1e-6;
+
 /*
 {
   "責務": {
-    "deserialize_league_diversity_metrics": "schemaとversionを検証してJSON文書から多様性指標を復元する"
+    "validate_document_contents": "復元した指標が計算規則と整合するかを検証し、整合しない文書を拒否する"
+  },
+  "引数": {
+    "metrics": "内容を検証する復元済みの指標"
+  },
+  "処理": [
+    "1: 小数値が有限で、寄与率と閾値が仕様の範囲内かを確認する",
+    "2: 参加者の空・重複、参加者数との一致、total_samplesとの合計の一致を確認する",
+    "3: 系統別内訳の件数・サンプル数の合計と寄与率の範囲を確認する",
+    "4: 最大寄与率の参加者と値、警告フラグが閾値と整合するかを確認する"
+  ],
+  "エラー": {
+    "invalid_argument": "上記のいずれかの規則に違反する文書"
+  },
+  "補足": [
+    "文書は小数点以下6桁に丸められているため、警告フラグは閾値との差が許容誤差より大きい時だけ厳密に照合する"
+  ]
+}
+*/
+void validate_document_contents(const LeagueDiversityMetrics& metrics) {
+    // NaNと無限大は再直列化で拒否されるため、読み込み時点で弾く
+    const bool finite = std::isfinite(metrics.effective_participants) && std::isfinite(metrics.entropy_nats) &&
+                        std::isfinite(metrics.normalized_entropy) && std::isfinite(metrics.max_share) &&
+                        std::isfinite(metrics.max_share_threshold);
+    if (!finite)
+        throw std::invalid_argument("metric values must be finite");
+    // NaNも拒否するため、否定形ではなく許容範囲の肯定形で判定する
+    const auto in_unit_range = [](double value) { return value >= 0.0 && value <= 1.0; };
+    if (!(metrics.max_share_threshold > 0.0 && metrics.max_share_threshold <= 1.0))
+        throw std::invalid_argument("max_share_threshold must be in (0, 1]");
+    if (!in_unit_range(metrics.max_share))
+        throw std::invalid_argument("max_share must be in [0, 1]");
+
+    if (metrics.total_samples == 0)
+        throw std::invalid_argument("total_samples must be positive");
+    if (metrics.participants.empty())
+        throw std::invalid_argument("participants must not be empty");
+    if (metrics.participant_count != metrics.participants.size())
+        throw std::invalid_argument("participant_count must match participants size");
+
+    std::set<std::string> ids;
+    std::uint64_t sample_sum = 0;
+    double largest_share = 0.0;
+    for (const ParticipantContribution& entry : metrics.participants) {
+        if (entry.participant_id.empty())
+            throw std::invalid_argument("participant id must not be empty");
+        if (!ids.insert(entry.participant_id).second)
+            throw std::invalid_argument("duplicate participant id");
+        if (!in_unit_range(entry.share))
+            throw std::invalid_argument("participant share must be in [0, 1]");
+        sample_sum = add_checked(sample_sum, entry.sample_count);
+        largest_share = std::max(largest_share, entry.share);
+    }
+    if (sample_sum != metrics.total_samples)
+        throw std::invalid_argument("total_samples must equal the sum of participant sample_count");
+
+    // 最大寄与率は参加者の中の最大値であり、その参加者IDも参加者の中から選ばれている必要がある
+    if (ids.count(metrics.max_share_participant_id) == 0)
+        throw std::invalid_argument("max_share_participant_id must be a listed participant");
+    if (std::fabs(metrics.max_share - largest_share) > kRoundedDocumentTolerance)
+        throw std::invalid_argument("max_share must match the largest participant share");
+
+    // 系統別内訳がある場合は、件数とサンプル数が参加者の合計と一致する必要がある
+    if (!metrics.families.empty()) {
+        std::uint32_t family_participants = 0;
+        std::uint64_t family_samples = 0;
+        for (const FamilyContribution& entry : metrics.families) {
+            if (!in_unit_range(entry.share))
+                throw std::invalid_argument("family share must be in [0, 1]");
+            family_participants += entry.participant_count;
+            family_samples = add_checked(family_samples, entry.sample_count);
+        }
+        if (family_participants != metrics.participant_count || family_samples != metrics.total_samples)
+            throw std::invalid_argument("families must sum to participant_count and total_samples");
+    }
+
+    // 警告は max_share が閾値を超えた時だけ真になる。丸めの誤差内にある時は判定を文書から決められないため許容する
+    const double gap = metrics.max_share - metrics.max_share_threshold;
+    if (gap > kRoundedDocumentTolerance && !metrics.max_share_warning)
+        throw std::invalid_argument("max_share_warning must be true when max_share exceeds the threshold");
+    if (gap < -kRoundedDocumentTolerance && metrics.max_share_warning)
+        throw std::invalid_argument("max_share_warning must be false when max_share is within the threshold");
+}
+
+} // namespace
+
+/*
+{
+  "責務": {
+    "deserialize_league_diversity_metrics": "schemaとversionを検証してJSON文書から多様性指標を復元し、内容の整合も確かめる"
   },
   "処理": [
     "JSONを厳密に構文解析する",
     "schemaがkadoka.league_diversity_metricsであることを確認する",
     "versionが対応版（1）であることを確認する",
-    "各フィールドの型と存在を確認して値を復元する"
+    "各フィールドの型と存在を確認して値を復元する",
+    "復元した内容が計算規則と整合するかを検証する"
   ],
   "引数": {
     "json": "読み込む文書"
@@ -1277,7 +1372,7 @@ std::string serialize_league_diversity_metrics(const LeagueDiversityMetrics& met
     "なし": "外部状態を使わない"
   },
   "エラー": {
-    "invalid_argument": "JSON構文エラー、schemaの不一致、未知のversion、必須フィールドの欠落や型違い"
+    "invalid_argument": "JSON構文エラー、schemaの不一致、未知のversion、必須フィールドの欠落や型違い、寄与率・件数・合計・警告の不整合"
   }
 }
 */
@@ -1335,6 +1430,9 @@ LeagueDiversityMetrics deserialize_league_diversity_metrics(std::string_view jso
         summary.entropy_nats = as_double(require_member(outcomes, "entropy_nats"));
         metrics.outcomes = summary;
     }
+
+    // 型が合っていても内容が計算規則と矛盾する文書は、再直列化の前に拒否する
+    validate_document_contents(metrics);
     return metrics;
 }
 

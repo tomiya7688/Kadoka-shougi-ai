@@ -1,5 +1,7 @@
 #include "kadoka/training/training_template_registry.hpp"
 
+#include "kadoka/dataset/dataset_recipe_resolver.hpp"
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -269,6 +271,35 @@ void validate_name_list(const std::vector<std::string>& names, const std::string
         // 同じ名前が2回現れたら重複として記録する。
         if (!seen.insert(names[i]).second)
             add_issue(issues, TemplateRegistryErrorCode::DuplicateEntry, path, "同じ名前が重複しています");
+    }
+}
+
+/*
+{
+  "責務": {
+    "validate_dataset_role_names": "必須の役割がDatasetRoleの名前（training・validation・benchmark・league_eval）であることを検査する"
+  },
+  "引数": {
+    "names": "検査する役割名の一覧",
+    "field": "問題の経路の基になる項目名",
+    "issues": "問題を追加する一覧"
+  },
+  "処理": [
+    "1: 各名前をDatasetRoleの安定した名前として解析する",
+    "2: 解析できない名前はInvalidFieldとして記録する"
+  ],
+  "副作用": [
+    "issuesへ問題を追加する"
+  ]
+}
+*/
+void validate_dataset_role_names(const std::vector<std::string>& names, const std::string& field,
+                                 std::vector<TemplateValidationIssue>& issues) {
+    // 用途ではない名前（生成元の種類など）を役割として使うと、datasetと結び付かないため拒否する
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (!::kadoka::dataset::parse_dataset_role(names[i]))
+            add_issue(issues, TemplateRegistryErrorCode::InvalidField, indexed(field, i),
+                      "DatasetRoleの名前（training・validation・benchmark・league_eval）ではありません");
     }
 }
 
@@ -1760,6 +1791,7 @@ std::vector<TemplateValidationIssue> validate_training_template(const TrainingTe
         add_issue(issues, TemplateRegistryErrorCode::InvalidField, "trainer_type", "未知の学習方式です");
     validate_hyperparameters(tmpl.hyperparameters, issues);
     validate_name_list(tmpl.required_dataset_roles, "required_dataset_roles", kMaxDatasetRoles, issues);
+    validate_dataset_role_names(tmpl.required_dataset_roles, "required_dataset_roles", issues);
     validate_name_list(tmpl.required_checkpoint_fields, "required_checkpoint_fields", kMaxCheckpointFields, issues);
     validate_hardware(tmpl.hardware, issues);
     validate_compatibility(tmpl.compatibility, issues);
@@ -2072,7 +2104,7 @@ std::vector<TrainingTemplate> reference_training_templates() {
         {"epochs", 1, 100, 10, true},
         {"weight_decay", 0.0, 1e-2, 1e-4, false},
     };
-    supervised.required_dataset_roles = {"train", "validation"};
+    supervised.required_dataset_roles = {"training", "validation"};
     supervised.required_checkpoint_fields = {"weights", "optimizer_state", "generation", "config_hash"};
     supervised.hardware = {false, true, 4096, "fp32"};
     supervised.compatibility = {"policy_cnn_v1", 1, 1, {"board_planes_v1"}};
@@ -2087,7 +2119,7 @@ std::vector<TrainingTemplate> reference_training_templates() {
         {"batch_size", 16, 4096, 256, true},
         {"value_loss_weight", 0.0, 10.0, 1.0, false},
     };
-    policy_value.required_dataset_roles = {"train", "validation", "self_play"};
+    policy_value.required_dataset_roles = {"training", "validation"};
     policy_value.required_checkpoint_fields = {"weights", "optimizer_state", "generation", "config_hash",
                                                "replay_cursor"};
     policy_value.hardware = {false, true, 8192, "bf16"};
@@ -2103,7 +2135,7 @@ std::vector<TrainingTemplate> reference_training_templates() {
         {"discount", 0.5, 1.0, 0.99, false},
         {"trace_decay", 0.0, 1.0, 0.8, false},
     };
-    td.required_dataset_roles = {"train", "external"};
+    td.required_dataset_roles = {"training", "benchmark"};
     td.required_checkpoint_fields = {"weights", "generation", "config_hash"};
     td.hardware = {false, false, 2048, "fp32"};
     td.compatibility = {"value_mlp_v1", 1, 1, {"board_planes_v1"}};
