@@ -345,10 +345,10 @@ class FakeIsolatedBackend final : public SandboxBackend {
 */
 std::vector<SandboxFeature> all_features() {
     return {
-        SandboxFeature::network,       SandboxFeature::filesystem_read, SandboxFeature::filesystem_write,
-        SandboxFeature::child_process, SandboxFeature::native_library,  SandboxFeature::environment,
-        SandboxFeature::gpu,           SandboxFeature::cpu_limit,       SandboxFeature::memory_limit,
-        SandboxFeature::vram_limit,
+        SandboxFeature::network,       SandboxFeature::filesystem_read,    SandboxFeature::filesystem_write,
+        SandboxFeature::child_process, SandboxFeature::native_library,     SandboxFeature::environment,
+        SandboxFeature::gpu,           SandboxFeature::cpu_limit,          SandboxFeature::memory_limit,
+        SandboxFeature::vram_limit,    SandboxFeature::allowlist_contents,
     };
 }
 

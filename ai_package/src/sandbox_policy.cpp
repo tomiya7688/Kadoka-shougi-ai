@@ -235,6 +235,8 @@ std::string_view sandbox_feature_name(SandboxFeature feature) noexcept {
         return "memory_limit";
     case SandboxFeature::vram_limit:
         return "vram_limit";
+    case SandboxFeature::allowlist_contents:
+        return "allowlist_contents";
     }
     return "";
 }
@@ -256,7 +258,7 @@ std::string_view sandbox_feature_name(SandboxFeature feature) noexcept {
     "固定の順序で返す"
   ],
   "補足": [
-    "許可一覧の中身（ホスト名や読み取りパス）の強制は、今後のbackendの責務で、この関数の対象外"
+    "許可一覧の中身は allowlist_contents として要求する（一覧が空なら要求しない）"
   ]
 }
 */
@@ -270,6 +272,13 @@ std::vector<SandboxFeature> required_enforcement(const SandboxPolicy& policy) {
     add_if_required(required, SandboxFeature::native_library, !policy.native_library.allowed);
     add_if_required(required, SandboxFeature::environment, policy.environment.allowlist.empty());
     add_if_required(required, SandboxFeature::gpu, !policy.gpu.allowed);
+    // 許可一覧の中身は、項目ごとに強制できる backend だけが受理できる（一覧が1つでもあれば必要）。
+    // 強制できない backend は、一覧を無視して隔離済みとして受理しないよう、ここで拒否に回す。
+    const bool has_allowlist = !policy.network.allowed_hosts.empty() || !policy.filesystem.read_roots.empty() ||
+                               !policy.filesystem.write_roots.empty() ||
+                               !policy.child_process.allowed_programs.empty() ||
+                               !policy.native_library.libraries.empty() || !policy.environment.allowlist.empty();
+    add_if_required(required, SandboxFeature::allowlist_contents, has_allowlist);
     // 上限の項目（指定されたものだけ強制が必要）
     add_if_required(required, SandboxFeature::cpu_limit, policy.limits.cpu_cores.has_value());
     add_if_required(required, SandboxFeature::memory_limit, policy.limits.memory_mb.has_value());

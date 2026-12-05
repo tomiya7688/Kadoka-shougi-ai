@@ -540,7 +540,7 @@ class SandboxedRunner {
       }
     }
     */
-    [[nodiscard]] SandboxedRunnerExitReport drive(ProcessSession& session, SandboxedRunnerExitReport report);
+    [[nodiscard]] SandboxedRunnerExitReport drive(ProcessSession& session, SandboxedRunnerExitReport& report);
 
     /*
     {

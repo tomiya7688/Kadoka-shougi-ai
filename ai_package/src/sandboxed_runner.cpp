@@ -486,16 +486,16 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
     transition_to(SandboxedRunnerState::running);
 
     // 6. 終了・timeout・キャンセルまで監視する。例外が出た時は子プロセスを止めてから報告する
-    const SandboxedRunnerExitReport snapshot = report;
     try {
-        return drive(*session, std::move(report));
+        return drive(*session, report);
     } catch (const std::exception& failure) {
         try {
             session->request_kill();
         } catch (...) {
             // 強制終了も失敗した場合は、元の例外の報告を優先する。
         }
-        return finish_failed(snapshot, RunnerOutcome::internal_error,
+        // 参照で渡した報告には、例外までに集めた出力と経過時間が残っている
+        return finish_failed(report, RunnerOutcome::internal_error,
                              std::string("監視中に例外が発生しました: ") + failure.what());
     }
 }
@@ -522,7 +522,7 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
   }
 }
 */
-SandboxedRunnerExitReport SandboxedRunner::drive(ProcessSession& session, SandboxedRunnerExitReport report) {
+SandboxedRunnerExitReport SandboxedRunner::drive(ProcessSession& session, SandboxedRunnerExitReport& report) {
     const std::chrono::milliseconds slice = options_.poll_interval;
     for (;;) {
         collect_output(session, report);

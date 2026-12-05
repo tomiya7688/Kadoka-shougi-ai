@@ -451,7 +451,24 @@ void validate_stop_policy_config(const StopPolicyConfig& config) {
 
 namespace {
 
-// base + margin が target 以上かを、溢れさせずに判定する。
+/*
+{
+  "責務": {
+    "reaches_with_margin": "base + margin が target 以上かを、溢れさせずに判定する"
+  },
+  "引数": {
+    "base": "基準の値",
+    "margin": "加算する余裕",
+    "target": "目標の値"
+  },
+  "戻り値": {
+    "bool": "base + margin が target 以上なら true"
+  },
+  "補足": [
+    "加算が溢れる時は十分大きいとみなして true を返す"
+  ]
+}
+*/
 bool reaches_with_margin(std::int64_t base, std::int64_t margin, std::int64_t target) noexcept {
     if (base > std::numeric_limits<std::int64_t>::max() - margin) {
         return true;
@@ -459,7 +476,20 @@ bool reaches_with_margin(std::int64_t base, std::int64_t margin, std::int64_t ta
     return base + margin >= target;
 }
 
-// 開始から現在までの経過（ms）を求める。時計が戻った時は0、溢れる時は最大値を返す。
+/*
+{
+  "責務": {
+    "elapsed_since": "開始から現在までの経過（ms）を求める"
+  },
+  "引数": {
+    "start": "開始時刻（ms）",
+    "now": "現在時刻（ms）"
+  },
+  "戻り値": {
+    "elapsed": "経過（ms）。時計が戻った時は0、溢れる時は最大値"
+  }
+}
+*/
 std::int64_t elapsed_since(std::int64_t start, std::int64_t now) noexcept {
     if (now < start) {
         return 0;

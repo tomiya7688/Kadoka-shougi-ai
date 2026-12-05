@@ -569,6 +569,13 @@ void test_input_size_limit() {
     TrustRecord zero_width = make_record("candidate-zwsp", "1.0.0", 'b', TrustLevel::unverified);
     zero_width.reason = "見えない\xE2\x80\x8B文字";
     EXPECT(throws_code([&] { joiners.set(zero_width); }, TrustStoreErrorCode::invalid_text));
+
+    // 遮断で直列化が上限を超える場合も too_large で拒否し、遮断前の状態を残す
+    const std::string before_revoke = full.serialize();
+    const std::string long_reason(512, 'x');
+    EXPECT(throws_code([&] { full.revoke("pkg-0", "1.0.0", long_reason, "2026-01-01T00:00:00Z"); },
+                       TrustStoreErrorCode::too_large));
+    EXPECT(full.serialize() == before_revoke);
 }
 
 } // namespace

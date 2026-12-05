@@ -385,6 +385,7 @@ int main() {
             SandboxFeature::cpu_limit,
             SandboxFeature::memory_limit,
             SandboxFeature::vram_limit,
+            SandboxFeature::allowlist_contents,
         });
         SandboxLaunchConfig launch{};
         launch.executable = "/opt/ai/runner";
@@ -405,7 +406,7 @@ int main() {
         CHECK(contains(result.unsupported_features, SandboxFeature::child_process));
     }
 
-    // 25. 強制が必要な項目が無いポリシーは、未隔離 backend でも受理される
+    // 25. 許可一覧があれば allowlist_contents が要求され、その項目を強制できない未隔離 backend は拒否する
     {
         const NullSandboxBackend backend{};
         SandboxPolicy open{};
@@ -419,8 +420,8 @@ int main() {
         SandboxLaunchConfig launch{};
         launch.executable = "/opt/ai/runner";
         const SandboxPrepareResult result = backend.prepare(open, launch);
-        CHECK(result.status == SandboxPrepareStatus::accepted);
-        CHECK(required_enforcement(open).empty());
+        CHECK(result.status == SandboxPrepareStatus::refused);
+        CHECK(required_enforcement(open) == std::vector<SandboxFeature>{SandboxFeature::allowlist_contents});
     }
 
     // 26. 資源の上限を要求すると、対応する上限の項目が必要になり、未対応なら拒否される
@@ -434,7 +435,8 @@ int main() {
         limited.environment.allowlist = {"PATH"};
         limited.gpu.allowed = true;
         limited.limits.memory_mb = 1024;
-        CHECK(required_enforcement(limited) == std::vector<SandboxFeature>{SandboxFeature::memory_limit});
+        CHECK(required_enforcement(limited) ==
+              (std::vector<SandboxFeature>{SandboxFeature::allowlist_contents, SandboxFeature::memory_limit}));
         SandboxLaunchConfig launch{};
         launch.executable = "/opt/ai/runner";
         CHECK(NullSandboxBackend{}.prepare(limited, launch).status == SandboxPrepareStatus::refused);

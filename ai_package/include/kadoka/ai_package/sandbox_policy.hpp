@@ -32,6 +32,8 @@ enum class SandboxFeature {
     cpu_limit,
     memory_limit,
     vram_limit,
+    // 許可一覧の中身（ホスト名・読み取りパス・プログラム名・ライブラリ・環境変数名）を項目ごとに強制する
+    allowlist_contents,
 };
 
 /*

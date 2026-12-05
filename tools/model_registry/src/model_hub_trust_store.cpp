@@ -1408,9 +1408,16 @@ void ModelHubTrustStore::revoke(std::string_view package_id, std::string_view pa
     const auto found = records_.find(Key{std::string(package_id), std::string(package_version)});
     if (found == records_.end())
         throw TrustStoreError(TrustStoreErrorCode::not_found, "$", "指定の版は登録されていません");
+    // 変更の前の状態を控え、直列化した結果が読み込み上限を超えるなら取り消す（set と同じ往復の契約）
+    const auto before = records_;
     found->second.level = TrustLevel::blocked;
     found->second.reason = std::string(reason);
     found->second.updated_at = std::string(updated_at);
+    if (serialize().size() > kMaxModelHubTrustStoreJsonBytes) {
+        records_ = before;
+        throw TrustStoreError(TrustStoreErrorCode::too_large, "$",
+                              "信頼状態ストアがJSON上限（64KiB）を超えるため遮断できません");
+    }
 }
 
 /*

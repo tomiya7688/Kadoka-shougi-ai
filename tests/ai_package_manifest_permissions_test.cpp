@@ -250,6 +250,14 @@ int main() {
         const auto issues = validate_manifest_permissions(duplicated);
         assert(issues.size() == 2);
         assert(has_code(issues, ManifestIssueCode::duplicate_entry));
+
+        // gpu は対象が違っても2件目を拒否する（既定デバイスを黙って上書きしない）
+        ManifestPermissions two_gpus;
+        two_gpus.permissions = {
+            {PermissionKind::gpu, "cuda:0", "推論のため"},
+            {PermissionKind::gpu, "cuda:1", "学習のため"},
+        };
+        assert(has_code(validate_manifest_permissions(two_gpus), ManifestIssueCode::duplicate_entry));
     }
 
     // 10. 未知の項目、不正なJSON、型の誤りは構造化された問題として返す。

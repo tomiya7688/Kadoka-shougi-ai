@@ -65,6 +65,19 @@ const BoardStateRecord* find_board(const std::vector<BoardStateRecord>& boards, 
     return found == boards.end() ? nullptr : &*found;
 }
 
+/*
+{
+  "責務": {
+    "validate_player_fixtures": "プレイヤー向けのfixtureを読み、正規形の往復と不正入力の拒否を検査する"
+  },
+  "引数": {
+    "root": "fixtureのあるディレクトリ"
+  },
+  "エラー": {
+    "require 失敗": "検査が1つでも外れた時に例外で終了する"
+  }
+}
+*/
 void validate_player_fixtures(const std::filesystem::path& root) {
     const std::string observation_text = read_text(root / "player_observation.json");
     const PlayerObservation observation = deserialize_player_observation(observation_text);
@@ -128,6 +141,19 @@ void validate_player_fixtures(const std::filesystem::path& root) {
     require(serialize_action_result(illegal) == one_line(illegal_text), "illegal result canonical round-trip changed");
 }
 
+/*
+{
+  "責務": {
+    "validate_history_fixtures": "履歴のfixtureを読み、正規形の往復と不正入力の拒否を検査する"
+  },
+  "引数": {
+    "root": "fixtureのあるディレクトリ"
+  },
+  "エラー": {
+    "require 失敗": "検査が1つでも外れた時に例外で終了する"
+  }
+}
+*/
 void validate_history_fixtures(const std::filesystem::path& root) {
     const std::string board_text = read_text(root / "board_state.jsonl");
     const std::string aux_text = read_text(root / "game_aux.jsonl");
