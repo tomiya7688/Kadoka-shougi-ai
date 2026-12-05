@@ -1,16 +1,22 @@
-# Legal Move Generation
+# 合法手生成
 
-## Scope
+合法手生成は、擬似合法手生成の上に重ねられる層です。擬似合法層は駒の動きや打ちなど盤面だけで決まるルールを扱い、合法層は玉の安全性と打ち歩詰め（`uchi-fuzume`）を扱います。
+繰り返しなどの履歴に依存するルールは、合法手生成ではなく、別の Core 調停層が担当します。
+本文書は、各層の責務、公開 API、必須の動作、打ち歩詰めの実装方針、回帰テストの方針を定めます。
 
-Legal move generation is layered on top of pseudo-legal move generation.
+この文書の日本語版が正本です。
 
-The pseudo-legal layer owns piece movement, occupancy, promotion choices, mandatory promotion, drops, dead-rank restrictions, and nifu.
+## 適用範囲
 
-The legal layer owns king safety and pawn-drop mate (`uchi-fuzume`). A pseudo-legal move is legal only when applying it leaves the moving side's king not in check and, for a checking pawn drop, does not immediately mate the opponent king.
+合法手生成は、擬似合法手生成の上に重ねられる層です。
 
-History-dependent rules such as repetition are intentionally handled by a separate Core adjudication layer; they do not change whether one candidate move is geometrically/legal-state valid at the current position.
+擬似合法層は、駒の動き、占有、成りの選択、必須の成り、打ち、行き所のない駒の制限、二歩を扱います。
 
-## Public API
+合法層は、玉の安全性と打ち歩詰め（`uchi-fuzume`）を扱います。ある擬似合法手は、移動側の玉がその手を適用した後も王手されておらず、かつ王手となる歩打ちが相手玉を直ちに詰ませない場合にのみ合法です。
+
+繰り返しのような履歴に依存するルールは、意図的に別の Core 調停層で扱います。これらは、現在の局面で個々の候補手が幾何学的・合法状態として有効かどうかを変えません。
+
+## 公開 API
 
 ```cpp
 bool is_square_attacked(const Position& position, Square square, Color by_color);
@@ -19,35 +25,37 @@ std::vector<Move> generate_legal_moves(const Position& position);
 Position Position::after_move(const Move& move) const;
 ```
 
-`after_move()` is intentionally immutable/copy-based at this stage. Correctness and a simple contract are preferred over search speed. A later make/unmake implementation may optimize internals without changing callers that only need a derived position.
+`after_move()` は、現段階では意図的に不変かつコピーベースです。探索速度より、正しさと単純な契約を優先しています。後で make/unmake を実装して内部を最適化しても、派生した局面だけを必要とする呼び出し側は変更不要です。
 
-## Required behavior
+## 必須の動作
 
-- attack detection handles every normal and promoted piece
-- sliding attacks stop at the first occupied square
-- king moves into attacked squares are rejected by legal filtering
-- moves that expose the moving king to a slider are rejected
-- moves that resolve check are retained
-- captures add the unpromoted captured piece to the mover's hand
-- drops consume one piece from the mover's hand
-- side-to-move and ply advance after move application
-- a pawn drop that directly checks and leaves the opponent with no king-safe reply is rejected as `uchi-fuzume`
-- a checking pawn drop remains legal when the opponent has at least one legal evasion
+- 利きの判定は、通常の駒と成り駒のすべてを扱います。
+- 飛び利きは、最初の占有マスで止まります。
+- 玉が利きのあるマスへ動く手は、合法性フィルタで除外します。
+- 移動側の玉を飛び駒に晒す手は、除外します。
+- 王手を解消する手は、残します。
+- 駒を取ると、成っていない取った駒が移動側の持ち駒に加わります。
+- 打ちは、持ち駒から 1 枚を消費します。
+- 手を適用した後、手番と ply が進みます。
+- 直接王手となる歩打ちで、相手に玉を安全に逃がす応手がない場合は、`uchi-fuzume` として拒否します。
+- 王手となる歩打ちは、相手に合法な回避手が 1 つ以上ある場合、合法のまま残します。
 
-## Pawn-drop mate implementation
+## 打ち歩詰めの実装
 
-A pawn-drop mate candidate is only considered when the dropped pawn itself directly attacks the opposing king. Because the checking pawn is adjacent to the king, the check cannot be blocked by another drop. The implementation therefore enumerates the defender's pseudo-legal replies and accepts the pawn drop only when at least one reply leaves the defender's king out of check.
+打ち歩詰めの候補は、打たれた歩自体が相手玉に直接利いている場合にだけ考慮します。王手している歩は玉に隣接しているため、他の駒を打って王手を遮ることはできません。
 
-This keeps the rule local to legal move generation and avoids recursive full legal-move generation for every pawn drop.
+そのため実装では、防御側の擬似合法な応手を列挙します。少なくとも 1 つの応手で防御側の玉が王手されない場合にだけ、その歩打ちを受理します。
 
-## History-dependent adjudication
+これにより、このルールは合法手生成の内部に局所化されます。また、歩打ちごとに再帰的な完全な合法手生成を行うことを避けます。
 
-Fourfold repetition and continuous-check repetition are implemented separately in `repetition.hpp` / `repetition.cpp`.
+## 履歴に依存する調停
 
-See `doc/specifications/REPETITION_ADJUDICATION.md`.
+同一局面の四回反復（千日手）と連続王手の反復は、`repetition.hpp` / `repetition.cpp` で個別に実装されています。
 
-## Regression strategy
+詳細は `doc/specifications/REPETITION_ADJUDICATION.md` を参照してください。
 
-Prefer compact SFEN positions that isolate one rule. Tests should state the exact move expected to be present or absent. Avoid large scenario fixtures when a 2-4 piece position proves the same rule.
+## 回帰テストの方針
 
-Pawn-drop mate tests should include both colors and a nearby non-mating checking drop, so direction handling and false-positive rejection are covered.
+1 つのルールだけを分離した、小さな SFEN 局面を優先します。テストでは、存在すべき手、または存在してはいけない手を正確に書きます。2〜4 駒で同じルールを証明できる場合は、大きなシナリオのフィクスチャを避けます。
+
+打ち歩詰めのテストには、両方の手番色と、近くにある非詰みの王手歩打ちを含めます。方向の扱いと、偽陽性の除外を確認するためです。

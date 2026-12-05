@@ -1,37 +1,45 @@
 # Architecture
 
+Kadoka Shougi AI は、単独で使える将棋アプリケーション兼コアであり、複数のエンジンを比較する将棋ラボラトリーでもあります。共有のゲームコアは AI 実装なしで完全に使える必要があります。AI プレイヤーはゲーム境界の任意の利用者であり、ゲーム自体の権威の一部ではありません。本書では、責務境界、依存方向、プレイヤー契約、Obake 規則、直近のマイルストーンを定めます。
+
+この文書の日本語版が正本です。
+
 ## Goal
 
-Kadoka Shougi AI is both a standalone shogi application/core and a multi-engine shogi laboratory. The shared game core must remain fully usable without any AI implementation: human-vs-human play, legal move enforcement, game progression, result adjudication, record/replay, and protocol/front-end use must not require an AI package. AI players are optional consumers of the game boundary, not part of the authority of the game itself.
+Kadoka Shougi AI は、単独で使える将棋アプリケーション兼コアであり、複数のエンジンを比較する将棋ラボラトリーでもあります。共有のゲームコアは AI 実装なしでも完全に使える必要があります。対局（人間同士の対戦）、合法手の強制、対局の進行、結果の判定、棋譜の記録と再生、プロトコルやフロントエンドでの利用には、AI パッケージが必要であってはなりません。AI プレイヤーはゲーム境界の任意の利用者であり、ゲーム自体の権威の一部ではありません。
 
-At the player boundary, the game's job is intentionally narrow: expose information an ordinary player can see or know, accept the player's action, return the result of that action, and emit the completed game history when the match ends. AI-only derived information is not part of this boundary.
+プレイヤー境界では、ゲームの役割を意図的に絞っています。通常のプレイヤーが見たり知ったりできる情報を公開し、プレイヤーの行動を受け付け、その行動の結果を返し、対局終了時に完了した対局履歴を出力します。AI だけが使う派生情報はこの境界に含めません。
 
-A second design goal is implementation clarity for Codex and other contributors: a task should have an obvious directory, a narrow dependency surface, and tests that state the acceptance conditions.
+もう一つの設計目標は、Codex や他の貢献者にとっての実装の明確さです。タスクには明確なディレクトリ、狭い依存面、受け入れ条件を述べたテストがあるべきです。
 
 ## Source layout
 
 ### `engine/`
-Authoritative shogi state and rules.
 
-Responsibilities:
-- board and hand representation
-- SFEN parsing/serialization
-- pseudo-legal and legal move generation
-- check/checkmate legality
-- move make/unmake
-- promotion and drops
-- repetition/perpetual-check handling
-- USI move notation helpers
-- position hashing
+権威を持つ将棋の状態とルールです。
 
-No engine personality, search policy, UI behavior, learned-model behavior, model loading, or AI-package management belongs here.
+責務:
 
-The core may generate legal moves because a complete shogi game needs that capability. This does **not** mean the common game-to-AI API supplies a legal-move list. An AI package that wants legal moves for search is responsible for deriving them from the observed board/game state using its own bundled logic. The core remains the final authority and validates every returned player action before mutating canonical state.
+- 盤面と持ち駒の表現
+- SFEN の解析と直列化
+- 擬似合法手および合法手の生成
+- 王手や詰みの合法性判定
+- 手の make/unmake
+- 成りと駒打ち
+- 千日手と連続王手の扱い
+- USI 手表記のヘルパー
+- 局面のハッシュ化
+
+エンジンの人格、探索方針、UI の振る舞い、学習モデルの振る舞い、モデルの読み込み、AI パッケージの管理は、ここに属しません。
+
+コアは合法手を生成できます。完全な将棋の対局には、その能力が必要だからです。ただし、これは共通のゲームと AI の API が合法手リストを提供することを意味しません。探索のために合法手を必要とする AI パッケージは、観測した盤面やゲーム状態から、自身に同梱したロジックを使って合法手を導出する責任を負います。コアは最終的な権威として残り、正準の状態を変更する前に、返された各プレイヤー行動を検証します。
 
 ### `engines/`
-AI implementations behind the common `Engine` interface.
 
-Planned families:
+共通の `Engine` インターフェースの背後にある AI 実装です。
+
+計画中のファミリー:
+
 - `evaluate`
 - `evaluate_learning`
 - `hyper_fast`
@@ -44,57 +52,66 @@ Planned families:
 - `obake_maru`
 
 ### `ai_package/`
-Reusable AI-package integration code that sits outside the authoritative game/runtime layers.
 
-Responsibilities:
-- parse supported public game observations into package-normalized state
-- define conversion boundaries from observed state into an AI-specific internal board
-- provide reference adapters that can be bundled with models/engines
-- allow API and future screen-recognition inputs to converge before search
+権威あるゲーム/ランタイム層の外側にある、再利用可能な AI パッケージ統合コードです。
 
-AI Package code may depend on Runtime/Core contracts. Runtime/Core must not depend on AI Package code. JSON, image recognition, or other observation transport must not become the mandatory internal search representation.
+責務:
+
+- 対応している公開ゲーム観測を、パッケージで正規化された状態に解析する
+- 観測された状態から AI 固有の内部盤面への変換境界を定義する
+- モデルやエンジンと一緒に同梱できる参照アダプターを提供する
+- 探索の前に、API と将来の画面認識入力を収束させる
+
+AI パッケージのコードは Runtime/Core の契約に依存してよいです。Runtime/Core は AI パッケージのコードに依存してはなりません。JSON、画像認識、その他の観測伝送方式を、必須の内部探索表現にしてはなりません。
 
 ### `runtime/`
-Minimal match-time coordination shared by built-in and external AI adapters.
 
-Responsibilities:
-- connect a player/AI adapter to the game-facing player contract
-- provide ordinary game observations/state needed by a player
-- accept ordinary player actions such as move/resign
-- validate returned actions against authoritative core legality
-- report action results and final game results
-- preserve the current canonical position when an AI returns an illegal move
+組み込み AI と外部 AI のアダプターが共有する、対局時の最小限の調停部分です。
 
-The runtime must stay small. Training, dataset conversion, model analysis, GUI behavior, and transport-specific process management do not belong in the match hot path.
+責務:
+
+- プレイヤーや AI アダプターを、ゲーム向けのプレイヤー契約に接続する
+- プレイヤーに必要な通常のゲーム観測や状態を提供する
+- move や resign などの通常のプレイヤー行動を受け付ける
+- 返された行動を、権威あるコアの合法性で検証する
+- 行動の結果と最終的なゲーム結果を報告する
+- AI が不正な手を返した場合に、現在の正準局面を維持する
+
+ランタイムは小さく保つ必要があります。学習、データセット変換、モデル分析、GUI の振る舞い、転送方式に依存するプロセス管理は、対局のホットパスに属しません。
 
 ### `protocol/`
-Frontends and adapters such as CLI and USI. Protocol code translates external commands into ordinary game observations/actions/results but does not implement shogi rules. AI-specific search features and legal-move candidate lists are not required game-protocol payloads.
 
-Future process/IPC/network adapters should translate their external representation into the common engine/runtime boundary rather than bypassing core validation.
+CLI や USI などのフロントエンドとアダプターです。プロトコル層は外部コマンドを通常のゲーム観測、行動、結果に変換しますが、将棋のルールは実装しません。AI 固有の探索機能や合法手候補リストは、必須のゲームプロトコルのペイロードではありません。
+
+将来のプロセス、IPC、ネットワークのアダプターは、外部表現を共通のエンジン/ランタイム境界に変換する必要があります。コアの検証を迂回してはなりません。
 
 ### `tools/`
-Self-play, training, dataset conversion, benchmarks, tournament runners, and analysis utilities.
 
-Tooling may use runtime for actual games, but heavy conversion, training, and analysis stay outside runtime.
+セルフプレイ、学習、データセット変換、ベンチマーク、トーナメント実行、分析ユーティリティです。
+
+ツールは実際の対局にランタイムを使ってよいです。ただし、重い変換、学習、分析はランタイムの外に置きます。
 
 ### `tests/`
-Correctness and regression tests. Tests should be grouped by the subsystem they lock down. Small SFEN positions are preferred for rule regressions because they make failures reproducible and easy to understand.
+
+正しさと回帰を確認するテストです。テストは、それが固定する subsystem ごとにまとめます。ルールの回帰には、小さな SFEN 局面が好まれます。失敗を再現可能にし、理解しやすくするためです。
 
 ### `doc/`
-Project documentation other than the repository-level `README.md`.
 
-Detailed documents belong in subdirectories:
-- `doc/architecture/` — architecture and dependency decisions
-- `doc/specifications/` — rule/API/file-format specifications
-- `doc/diagrams/` — diagrams, tables, and visual design notes
+リポジトリ直下の `README.md` 以外のプロジェクト文書です。
 
-Add new subdirectories instead of accumulating unrelated documents at the root of `doc/`.
+詳細な文書はサブディレクトリに置きます:
+
+- `doc/architecture/` — アーキテクチャと依存関係の決定
+- `doc/specifications/` — ルール、API、ファイル形式の仕様
+- `doc/diagrams/` — 図、表、視覚的な設計メモ
+
+無関係な文書を `doc/` 直下に蓄積する代わりに、新しいサブディレクトリを追加します。
 
 ## Dependency direction
 
 具体的な依存許可表、現行ソース配置、native/external/script境界、headless経路、seed所有者は[Runtime / Core / Adapter依存境界](RUNTIME_CORE_ADAPTER_BOUNDARY.md)に記載します。
 
-Keep dependencies simple and one-way where practical:
+実用的な範囲で、依存関係は単純で一方向に保ちます:
 
 ```text
           engines / ai_package
@@ -112,33 +129,33 @@ Creator / Training / Analysis
          engine/core
 ```
 
-The shared `engine` layer must not import a concrete AI implementation or runtime behavior. AI implementations may depend on the engine core. Runtime depends on the common engine contract and authoritative legal-move APIs, but not on a concrete AI family. Frontends may depend on runtime and adapters but should not become a second rules engine.
+共有の `engine` 層は、具体的な AI 実装やランタイムの振る舞いを import してはなりません。AI 実装はエンジンコアに依存してかまいません。Runtime は共通のエンジン契約と権威ある合法手 API に依存しますが、具体的な AI ファミリーには依存しません。フロントエンドは runtime とアダプターに依存してよいですが、第二のルールエンジンになってはなりません。
 
-Runtime must not depend upward on Creator/Training/Analysis. This mirrors the sibling-project direction used by Kadoka Othello AI and Kadoka Tetris AI: match-time code stays lightweight, while model creation and heavy data work remain outside the hot path.
+Runtime は、Creator/Training/Analysis に上向きに依存してはなりません。これは兄弟プロジェクトである Kadoka Othello AI や Kadoka Tetris AI で使われている方向と揃えています。対局時のコードは軽量に保ち、モデル作成と重いデータ処理はホットパスの外に置きます。
 
 ## Documentation language
 
-この文書には現時点で日本語版がなく、各節の英語原文が暫定正本です。改定時は[文書言語方針と移行手順](DOCUMENTATION_POLICY.md)に従ってください。節を移行したときは、この案内と該当節に日本語正本へのリンクを追加します。
+本書の日本語版が正本です。英語の文面は残していません。改定時は[文書言語方針と移行手順](DOCUMENTATION_POLICY.md)に従ってください。
 
 ## Codex implementation conventions
 
-When adding a feature:
+機能を追加する時は次に従います:
 
-1. Put the behavior in the narrowest matching subsystem.
-2. Prefer a small explicit API over hidden cross-module state.
-3. Add or update tests in the same change.
-4. Document non-obvious invariants in `doc/` rather than long comments scattered through source files.
-5. Do not combine unrelated refactors with a rule/search/model change.
-6. Keep unfinished rule layers explicit. For example, pseudo-legal generation must not silently claim to implement self-check filtering.
-7. Preserve SFEN-based regression positions whenever fixing a rule bug.
+1. 動作は、最も狭く該当する subsystem に置く。
+2. 隠れたクロスモジュール状態より、小さく明示的な API を優先する。
+3. 同じ変更でテストを追加または更新する。
+4. 自明でない不変条件は、ソースファイルに長いコメントを散らすのではなく `doc/` に記載する。
+5. 無関係なリファクタリングを、ルール、探索、モデルの変更と組み合わせない。
+6. 未完成のルール層は明示的に保つ。例えば、擬似合法手生成は、自己王手の除外を実装済みだと暗黙に主張してはならない。
+7. ルールのバグを修正する時は、SFEN に基づく回帰局面を必ず残す。
 
-A good Codex task should be expressible as: target files/directories, required behavior, acceptance tests, and explicitly out-of-scope behavior.
+良い Codex タスクは、次の形で表現できるべきです: 対象ファイルやディレクトリ、必要な動作、受け入れテスト、明示的にスコープ外とする動作。
 
 ## Game-facing player contract
 
-The public game/AI boundary is intentionally game-shaped rather than search-engine-shaped.
+公開されているゲームと AI の境界は、探索エンジン中心ではなく、ゲーム中心に意図的に設計されています。
 
-Conceptually the game provides only what an ordinary shogi player/client can observe: the current board/game state and normal match context. A player returns a semantic action. The game then returns the action result and, when the match ends, the game result.
+概念的には、ゲームは通常の将棋のプレイヤーやクライアントが観測できるものだけを提供します。現在の盤面やゲーム状態、通常の対局の文脈です。プレイヤーは意味的な行動を返します。ゲームは、その行動の結果と、対局終了時にはゲームの結果を返します。
 
 ```text
 Game observation/state
@@ -152,28 +169,28 @@ Authoritative core validation + state transition
 Action result / game result
 ```
 
-The common boundary does **not** require the game to send a precomputed legal-move list, check flag, repetition history, handcrafted evaluation features, search candidates, policy targets, game ID, or other AI-specific/internal helper data. AI packages may bundle their own board state, move generation, history reconstruction, preprocessing, search, evaluation, and model code so they remain portable to other compatible shogi environments, including environments observed through screen recognition.
+共通の境界では、ゲームが事前計算された合法手リスト、王手フラグ、千日手の履歴、手作業の評価特徴量、探索候補、方策の教師データ、ゲーム ID、その他の AI 固有または内部の補助データを送る必要は**ありません**。AI パッケージは、盤面状態、手生成、履歴の再構成、前処理、探索、評価、モデルのコードを同梱してよく、画面認識で観測される環境を含む、他の互換性のある将棋環境へ移植可能なままにできます。
 
-The core remains authoritative even when an AI contains its own rules implementation: every returned action is validated by the game before canonical state changes.
+AI が独自のルール実装を持つ場合でも、コアは権威を保ちます。正準の状態が変わる前に、返された行動はすべてゲームによって検証されます。
 
-When a match ends, the game emits two JSON history streams keyed by `game_id + ply`: a board-state stream containing the full visible position for that ply, and an auxiliary stream containing actions, action results, visible time information, terminal metadata, and other non-board game facts. Match IDs are output metadata and are not player-visible observation fields. AI search logs, candidate evaluations, and training targets are separate analysis/dataset concerns.
+対局が終了すると、ゲームは `game_id + ply` をキーとする 2 つの JSON 履歴ストリームを出力します。一つは、その ply における完全な可視局面を含む盤面状態のストリームです。もう一つは、行動、行動の結果、可視の時間情報、終局のメタデータ、その他の非盤面のゲーム事実を含む補助ストリームです。対局 ID は出力のメタデータであり、プレイヤーに見える観測フィールドではありません。AI の探索ログ、候補の評価、学習の教師データは、別の分析やデータセットの関心事です。
 
-The existing C++ `Engine::search(Position, SearchLimits)` interface is an internal native-engine convenience layer and must not be treated as the external/public game protocol. Adapters may translate between the game-facing player contract and an engine-specific internal search API.
+既存の C++ `Engine::search(Position, SearchLimits)` インターフェースは、ネイティブエンジン向けの内部的な利便レイヤーであり、外部/公開のゲームプロトコルとして扱ってはなりません。アダプターは、ゲーム向けのプレイヤー契約とエンジン固有の内部探索 API の間を変換してよいです。
 
-See `doc/specifications/ENGINE_RUNTIME.md`.
+`doc/specifications/ENGINE_RUNTIME.md` を参照してください。
 
 ## Obake rule
 
-Obake engines may propose silly or illegal intentions for UI/character purposes, but the authoritative game core never accepts an illegal move. Runtime reports the rejected attempt, leaves the canonical position and side-to-move unchanged, and does not end the game merely because the attempt was illegal. The GUI/CLI may display the rejection and character behavior may react to it. Rejected attempts are excluded from the canonical legal-move sequence, but may be preserved as rejected-action events in the full game-history record for learning/evaluation.
+Obake エンジンは、UI やキャラクターのために、ばかげた意図や不正な意図を提案してもかまいません。ただし、権威あるゲームコアは不正な手を決して受け付けません。ランタイムは拒否された試行を報告し、正準の局面と手番を変えず、不正な試行だったというだけでは対局を終了させません。GUI/CLI は拒否を表示してよく、キャラクターの振る舞いはそれに反応してよいです。拒否された試行は、正準の合法手の列からは除外されますが、学習や評価のために、完全な対局履歴の中で拒否された行動のイベントとして保存してよいです。
 
 ## Near-term milestones
 
-1. Lock board coordinates and SFEN round-tripping.
-2. Implement pseudo-legal movement for every piece, promotion, and basic drop restrictions.
-3. Filter self-check and implement attack/check detection.
-4. Add make/unmake plus position hashing.
-5. Implement pawn-drop mate rejection at the legal-move layer.
-6. Add a validated game-facing player boundary for human/native/external adapters without exposing legal-move lists as a required AI input.
-7. Add repetition/perpetual-check adjudication.
-8. Add USI frontend.
-9. Build the first deliberately weak Obake engine and the first real evaluation engine on the same interface.
+1. 盤の座標と SFEN の往復変換を固定する。
+2. すべての駒、成り、基本的な駒打ちの制限について擬似合法手の移動を実装する。
+3. 自己王手を除外し、利きと王手の検出を実装する。
+4. make/unmake と局面のハッシュ化を追加する。
+5. 合法手の層で、打ち歩詰めの拒否を実装する。
+6. AI への必須入力として合法手リストを公開せずに、人間/ネイティブ/外部アダプター向けの、検証済みのゲーム向けプレイヤー境界を追加する。
+7. 千日手と連続王手の裁定を追加する。
+8. USI フロントエンドを追加する。
+9. 最初の、意図的に弱い Obake エンジンと、最初の実際の評価エンジンを、同じインターフェース上に構築する。

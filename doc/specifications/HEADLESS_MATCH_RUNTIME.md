@@ -1,12 +1,16 @@
-# Headless Match Runtime
+# Headless Match Runtime（ヘッドレス対局 Runtime）
 
-## Scope
+> 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
 
-The headless match runner executes two `Engine` implementations without a GUI while preserving the authoritative shogi-core boundary.
+この文書の日本語版が正本です。
 
-Every AI decision passes through `run_engine_turn()`. Single-position terminal facts, history-dependent repetition facts, and impasse facts come from the Core. Runtime execution failures and tournament policy selection remain Runtime facts.
+## Scope（適用範囲）
 
-The final public result is `MatchResult::outcome`, using the common contract in `GAME_OUTCOME.md`.
+headless match runner は、GUI なしで 2つの `Engine` 実装を実行しつつ、権威ある shogi core の境界を保ちます。
+
+すべての AI の決定は `run_engine_turn()` を通ります。単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。runtime の実行失敗と、トーナメントの方針の選択は、Runtime の事実として扱います。
+
+最終的な公開結果は `MatchResult::outcome` であり、共通の契約である `GAME_OUTCOME.md` に従います。
 
 ## API
 
@@ -19,13 +23,13 @@ MatchResult run_headless_match(
 );
 ```
 
-`MatchLimits` contains per-side internal engine limits, optional `PlayerTimeControl`, optional headless-runner safety limits, and optional tournament/compatibility impasse policy.
+`MatchLimits` は、手番ごとの内部 engine の上限、任意の `PlayerTimeControl`、任意の headless-runner の安全上限、任意のトーナメント/互換の持将棋の方針を含みます。
 
-The normal game itself does not impose an illegal-move retry ceiling. Headless/benchmark tooling may expose explicit safety-stop settings to prevent a broken or rule-unaware engine from running forever, but such a stop is tooling policy rather than a shogi rule or player loss.
+通常の対局そのものには、不正な手の retry 上限を課しません。headless/benchmark のツールは、壊れた、またはルールを知らない engine が永久に動き続けることを防ぐために、明示的な安全停止の設定を公開してもかまいません。ただし、そのような停止はツール側の方針であり、将棋の規則でも、player の敗北でもありません。
 
-## Illegal-output retry
+## Illegal-output retry（不正な出力の再試行）
 
-For one ply:
+1手について次のように処理します。
 
 ```text
 current canonical Position
@@ -37,27 +41,27 @@ run_engine_turn validation
    └─ illegal -> keep same position and retry
 ```
 
-Rejected move outputs increment the per-side illegal-output counter, but they do not enter `accepted_moves`, do not enter canonical rule history, never mutate the canonical position, never change side-to-move, and do not end the game.
+拒否された指し手の出力は、手番ごとの不正出力カウンターを増やします。しかし、`accepted_moves` には入らず、正準の規則上の履歴にも入らず、正準局面を変更せず、手番を変えず、対局を終わらせません。
 
-`EngineAction::Resign` ends the game immediately with a resignation loss. Ordinary illegal move attempts remain retryable without a game-rule limit.
+`EngineAction::Resign` は、即座に投了による敗北として対局を終わらせます。通常の不正な指し手の試行は、対局の規則上の上限なしに再試行可能なままです。
 
-If a headless test/benchmark explicitly configures a safety stop for repeated invalid output, reaching that stop returns an unresolved tooling/runtime result. It is not a shogi loss and is not part of the normal game rules.
+headless のテスト/benchmark が、繰り返される不正な出力に対する安全停止を明示的に設定している場合、その停止に達すると、未解決のツール/runtime の結果を返します。これは将棋の敗北ではなく、通常の対局規則の一部でもありません。
 
-## Match clock and time forfeit
+## Match clock and time forfeit（対局時計と時間切れ）
 
-When a side has `PlayerTimeControl`, Runtime measures only time spent inside the AI backend decision boundary. Core legality generation, canonical state transition, repetition checking, and adjudication are not charged as player thinking time.
+手番に `PlayerTimeControl` がある場合、Runtime は AI backend の決定境界の内側で費やされた時間だけを計測します。Core の合法性の生成、正準状態の遷移、千日手の判定、裁定は、player の思考時間として計上しません。
 
-Before each engine call, the remaining official allowance clamps any advisory engine time budget. If measured decision time exceeds remaining main time plus byoyomi, the opponent wins with `GameEndReason::TimeForfeit`.
+各 engine の呼び出しの前に、残りの公式の持ち時間が、助言的な engine の時間予算を制限します。計測された決定時間が、残りの持ち時間と秒読みの合計を超えると、相手の勝利となり、`GameEndReason::TimeForfeit` になります。
 
-Illegal/rejected attempts consume the same turn clock. A late semantic action cannot override a time forfeit. `MatchResult::clock` exposes remaining main time and total measured decision time. See `MATCH_CLOCK.md`.
+不正な/拒否された試行も、同じ手番の時計を消費します。遅れて届いた意味的な action が、時間切れの結果を覆すことはありません。`MatchResult::clock` は、残りの持ち時間と、計測された決定時間の合計を公開します。詳細は `MATCH_CLOCK.md` を参照してください。
 
-## Checkmate and no-legal-move handling
+## Checkmate and no-legal-move handling（詰みと合法手なしの扱い）
 
-`run_engine_turn()` reports `NoLegalMoves` without assigning a winner.
+`run_engine_turn()` は、勝者を割り当てずに `NoLegalMoves` を報告します。
 
-The Headless Match Runtime then asks the Core `adjudicate_terminal_position()` for the authoritative single-position fact.
+その後、Headless Match Runtime は、単一局面の権威ある事実を Core の `adjudicate_terminal_position()` に問い合わせます。
 
-If the side to move is checkmated:
+手番側が詰まされている場合は、次のようになります。
 
 ```text
 result = opponent win
@@ -66,29 +70,29 @@ winner = opponent
 loser = side to move
 ```
 
-The engine is not called.
+engine は呼び出されません。
 
-If a synthetic/non-standard position has no legal moves but the Core does not establish checkmate, the runtime returns:
+合法手がない合成/非標準の局面で、Core が詰みを認定しない場合、runtime は次を返します。
 
 ```text
 result = Unresolved
 reason = NoLegalMoves
 ```
 
-This prevents malformed positions from silently becoming wins.
+これにより、不正な局面が暗黙のうちに勝敗へ変換されることを防ぎます。
 
-## Repetition
+## Repetition（千日手）
 
-The runner keeps canonical position history consisting of the initial position plus the position after every accepted move. After each accepted move it calls the Core repetition adjudicator.
+runner は、初期局面と、受理されたすべての指し手の後の局面からなる正準の局面履歴を保持します。受理された指し手ごとに、Core の千日手判定器を呼び出します。
 
-Ordinary fourfold repetition maps to:
+通常の四回の千日手は、次のように対応付けます。
 
 ```text
 result = ReplayRequired
 reason = Repetition
 ```
 
-Continuous-check repetition maps to a normal win/loss:
+連続王手による千日手は、通常の勝敗に対応付けます。
 
 ```text
 result = opponent-of-checker win
@@ -96,49 +100,49 @@ reason = PerpetualCheckViolation
 winner/loser = present
 ```
 
-Repetition is checked before automatic impasse after an accepted move, so a continuous-check repetition loss is not hidden by a later result rule.
+受理された指し手の後は、自動的な持将棋より前に千日手を判定します。そのため、連続王手による千日手の敗北が、後続の結果規則によって隠されることはありません。
 
-## Real-world adjudication procedures
+## Real-world adjudication procedures（実世界の裁定手続き）
 
-Entering-king declaration and mutually agreed impasse are real-world/tournament procedures and are not required parts of the normal software-game Player API. The Headless Runtime nevertheless supports them as optional internal/tournament capabilities so rule-complete automated matches can use the authoritative Core adjudicators.
+入玉宣言と合意による持将棋は、実世界/トーナメントの手続きであり、通常のソフトウェア対局の Player API で必須の部分ではありません。それでも Headless Runtime は、規則が完全な自動対局が権威ある Core の裁定器を使えるように、それらを任意の内部/トーナメントの機能として支援します。
 
-`EngineAction::DeclareEnteringKing` invokes Core declaration adjudication. `EngineAction::OfferMutualImpasse` may trigger an explicit opponent acceptance/decline handshake; only acceptance invokes the selected 24/27-point Core policy. Existing engines may decline by default.
+`EngineAction::DeclareEnteringKing` は、Core の宣言の裁定を呼び出します。`EngineAction::OfferMutualImpasse` は、明示的な相手の承諾/拒否の handshake を引き起こしてもかまいません。承諾された場合にのみ、選択された 24/27 点方式の Core 方針を適用します。既存の engine は、既定で拒否してもかまいません。
 
-The normal public Player API remains board observation → player action → validation/result and does not require these procedures. The automatic JSA 500-move impasse rule is likewise a selectable Runtime rule profile rather than information injected into PlayerObservation.
+通常の公開 Player API は、盤面の観察 → player の action → 検証/結果のままであり、これらの手続きを要求しません。JSA の 500手による自動持将棋規則も同様に、選択可能な Runtime の規則プロファイルであり、PlayerObservation に注入される情報ではありません。
 
-## Ply safety guard
+## Ply safety guard（手数の安全ガード）
 
-If `max_plies` is reached before an official result:
+公式の結果に達する前に `max_plies` に到達した場合は、次のようになります。
 
 ```text
 result = Unresolved
 reason = PlyLimit
 ```
 
-This is a runtime safeguard, not a game-rule draw.
+これは runtime の安全装置であり、対局規則上の引き分けではありません。
 
-## MatchResult fields
+## MatchResult fields（MatchResult のフィールド）
 
-`MatchResult` contains `outcome`, `final_position`, `accepted_moves`, per-side illegal-output counts, and optional `stopped_side` for unresolved runtime stops.
+`MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。
 
-Consumers should use `outcome` for scoring and dataset metadata. `stopped_side` is diagnostics only.
+得点とデータセットのメタデータには `outcome` を使うべきです。`stopped_side` は診断専用です。
 
-## Deferred result sources
+## Deferred result sources（保留中の結果の発生源）
 
-External process crash/disconnect policy is also still deferred and should not be conflated with an official game loss unless an explicit match policy says so.
+外部プロセスのクラッシュや切断の方針も、まだ保留中です。明示的な対局方針でそう定めない限り、公式の対局の敗北と混同すべきではありません。
 
-## Dataset and league use
+## Dataset and league use（データセットとリーグでの利用）
 
-League, benchmark, and dataset writers must preserve both `outcome.result` and `outcome.reason`, plus any explicitly selected tournament/compatibility policy when relevant.
+リーグ、benchmark、データセットの書き出しは、`outcome.result` と `outcome.reason` の両方を、関連する場合は明示的に選択されたトーナメント/互換の方針とともに保存しなければなりません。
 
-This keeps checkmate, repetition replay, impasse replay, runtime failure, timeout, resignation, and tournament-specific maximum-move rules distinguishable.
+これにより、詰み、千日手の再試行、持将棋の再試行、runtime の失敗、時間切れ、投了、トーナメント固有の最大手数の規則を区別できる状態を保ちます。
 
-## Sibling-project alignment
+## Sibling-project alignment（兄弟プロジェクトとの整合）
 
-The same conceptual result schema should be used across Kadoka Shougi, Othello, and Tetris even though game-specific reasons differ:
+Kadoka Shougi、Othello、Tetris では、ゲーム固有の理由が異なっていても、同じ概念的な結果スキーマを使うべきです。
 
 ```text
 result + reason + winner/loser when known
 ```
 
-This keeps cross-project league, dataset, Model Hub, and benchmark tooling compatible without forcing identical game-rule implementations.
+これにより、ゲームごとの規則の実装を同一にしなくても、リーグ、データセット、Model Hub、benchmark のツールの互換性を保てます。

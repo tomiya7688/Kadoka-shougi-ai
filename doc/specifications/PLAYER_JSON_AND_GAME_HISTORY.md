@@ -1,8 +1,15 @@
-# Player JSON and Game History v1
+# Player JSON と対局履歴 v1
+
+このドキュメントは、プレイヤー向けの公開 Player API（JSON）と、対局終了時に出力する対局履歴（BoardState / GameAux の JSON Lines）の仕様を定義します。
+Player API は、通常のプレイヤーが見たり知ったりできる情報だけを扱います。合法手一覧などの AI 内部の情報は含みません。
+不正な手は適用前に拒否され、正規の盤面と手番は変わりません。
+対局履歴の 2 つの JSONL は `game_id` と `ply` で結合します。
+
+この文書の日本語版が正本です。
 
 ## Player API JSON
 
-The public player-facing API is JSON. It carries only information an ordinary player can see or know. It is primarily a learning/evaluation/test aid; AI packages must not assume other shogi software provides this API.
+公開されるプレイヤー向け API は JSON です。通常のプレイヤーが見られる、または知っている情報だけを含みます。主に学習・評価・テスト用の補助であり、AI 関連パッケージは、他の将棋ソフトがこの API を提供していると想定してはいけません。
 
 ### PlayerObservation
 
@@ -20,7 +27,7 @@ The public player-facing API is JSON. It carries only information an ordinary pl
 }
 ```
 
-Wire board state uses SFEN. Moves use USI move notation. Time values are integer milliseconds. Unknown optional fields should be ignored for forward compatibility.
+通信データの盤面状態は SFEN を使います。指し手は USI 表記を使います。時間の値は整数のミリ秒です。未知のオプションフィールドは、前方互換性のために無視します。
 
 ### PlayerAction
 
@@ -33,7 +40,7 @@ Wire board state uses SFEN. Moves use USI move notation. Time values are integer
 }
 ```
 
-or:
+または、次のとおりです。
 
 ```json
 {
@@ -53,7 +60,7 @@ or:
 }
 ```
 
-Illegal move:
+不正な手の場合は、次のとおりです。
 
 ```json
 {
@@ -64,19 +71,19 @@ Illegal move:
 }
 ```
 
-An illegal move is rejected before application. Canonical board and side-to-move remain unchanged. It does not end the game, and the same player may act again.
+不正な手は、適用前に拒否されます。正規の盤面と手番は変わりません。対局は終了せず、同じプレイヤーが再び指すことができます。
 
-The Player API does not send legal move lists, check flags, repetition history, game IDs, search limits, evaluation features, or other AI-internal helpers.
+Player API は、合法手一覧、王手フラグ、繰り返し履歴、対局 ID、探索の制限、評価関数の特徴量、その他の AI 内部の補助情報を送信しません。
 
-## Game history output
+## 対局履歴の出力
 
-A completed game produces two UTF-8 JSON Lines streams.
+完了した対局から、2 つの UTF-8 JSON Lines ストリームを出力します。
 
 ### BoardState JSONL
 
-One record per canonical ply, including ply 0.
+正規の手ごとに 1 レコードを出力します。ply 0 も含みます。
 
-Required fields:
+必須フィールドは次のとおりです。
 
 - `schema = "kadoka.board_state"`
 - `version = 1`
@@ -84,13 +91,13 @@ Required fields:
 - `ply`
 - `sfen`
 - `side_to_move`
-- visible clock state
+- プレイヤーに見える持ち時間の状態
 
 ### GameAux JSONL
 
-Stores non-board game facts and events.
+盤面以外の対局の事実とイベントを格納します。
 
-Required core fields:
+必須の中核フィールドは次のとおりです。
 
 - `schema = "kadoka.game_aux"`
 - `version = 1`
@@ -103,22 +110,21 @@ Required core fields:
 - `result`
 - `terminal`
 
-BoardState and GameAux join on `game_id + ply`. `event_index` uniquely orders events when multiple rejected actions happen at the same ply.
+BoardState と GameAux は `game_id + ply` で結合します。同じ ply で不正な手が複数回発生した場合は、`event_index` によってイベントの順序が一意に決まります。
 
-`game_id` uses a ULID string. `ply` counts accepted legal moves only. Illegal moves do not increment `ply`; they are preserved only as GameAux rejected-action events.
+`game_id` は ULID 文字列です。`ply` は、合法と受理された手だけを数えます。不正な手は `ply` を増やしません。不正な手は、GameAux の拒否イベントとしてのみ保存されます。
 
-These JSONL files are canonical easy-to-read source records. Dataset tooling may convert them to compressed, binary, or columnar training formats later.
+これらの JSONL ファイルは、読みやすい正規の元データです。データセット用のツールは、後から圧縮形式、バイナリ形式、列指向の学習用形式へ変換してもかまいません。
 
+## C++ Player API v1 の実装
 
-## C++ Player API v1 implementation
-
-The Runtime implementation is exposed from:
+Runtime の実装は、次のヘッダから公開されます。
 
 ```cpp
 #include "kadoka/runtime/player_api.hpp"
 ```
 
-The public v1 types are:
+公開される v1 の型は、次のとおりです。
 
 - `PlayerObservation`
 - `PlayerClock` / `PlayerClockSide`
@@ -126,7 +132,7 @@ The public v1 types are:
 - `ActionResult`
 - `NativeActionApplication`
 
-The wire codec entry points are:
+wire codec のエントリポイントは、次のとおりです。
 
 ```cpp
 serialize_player_observation(...)
@@ -139,45 +145,35 @@ move_to_usi(...)
 move_from_usi(...)
 ```
 
-`make_player_observation()` converts the canonical `Position` plus visible
-clock information into the public observation. The observation repeats
-`side_to_move` for convenient consumers, but decoding verifies that it agrees
-with the side encoded in SFEN so two contradictory canonical states cannot be
-accepted.
+`make_player_observation()` は、正規の `Position` と、プレイヤーに見える持ち時間の情報を、公開用の observation に変換します。observation は利用者の便宜のために `side_to_move` を繰り返し持ちます。ただし、デコード時には、その値が SFEN に含まれる手番と一致することを検証します。これにより、矛盾する 2 つの正規の状態を受け入れないようにします。
 
-`apply_player_action()` is the native/reference bridge for the ordinary public
-Player API. It accepts only normal move/resign actions:
+`apply_player_action()` は、通常の公開 Player API のための native / reference の橋渡しです。通常の move と resign のアクションだけを受け付けます。
 
-- legal move -> `accepted` and a new canonical Position
-- illegal move -> `illegal / illegal_move`, no new Position
-- resign -> `accepted`, no new Position, `resigned=true`
+- 合法な手: `accepted` と、新しい正規の `Position`
+- 不正な手: `illegal / illegal_move`。新しい `Position` は作りません。
+- resign: `accepted`。新しい `Position` は作りません。`resigned=true` になります。
 
-The input Position is never mutated.
+入力の `Position` は変更されません。
 
-### JSON compatibility
+### JSON の互換性
 
-The v1 decoder:
+v1 のデコーダは、次のように動作します。
 
-- requires exact `schema`
-- requires `version == 1`
-- validates required field types
-- validates SFEN and USI syntax
-- requires clock values to be non-negative integers or `null`
-- ignores unknown fields, including nested object/array values
-- rejects duplicate JSON object keys to avoid ambiguous payloads
+- `schema` が完全に一致することを要求します。
+- `version == 1` を要求します。
+- 必須フィールドの型を検証します。
+- SFEN と USI の構文を検証します。
+- 持ち時間の値は、0 以上の整数または `null` であることを要求します。
+- ネストしたオブジェクトや配列の値を含め、未知のフィールドを無視します。
+- 曖昧なペイロードを避けるため、重複した JSON オブジェクトのキーを拒否します。
 
-Unknown fields are therefore forward-compatible, while malformed required
-fields are rejected.
+したがって、未知のフィールドは前方互換性を保ちます。一方で、形式が不正な必須フィールドは拒否されます。
 
-### Normal Player API vs optional match procedures
+### 通常の Player API と任意の対局手続き
 
-The normal public `PlayerAction` schema intentionally contains only:
+通常の公開 `PlayerAction` スキーマに含まれるのは、次の 2 つだけです。
 
 - `move`
 - `resign`
 
-Entering-king declaration, mutually agreed impasse, league metadata, search
-limits, legal move lists, and other internal/tournament procedures are not part
-of Player API v1. Runtime may support those procedures through separate
-internal or compatibility paths without expanding the ordinary player-facing
-contract.
+入玉宣言、相互合意による持将棋、リーグのメタデータ、探索の制限、合法手一覧、その他の内部・大会用の手続きは、Player API v1 には含まれません。Runtime は、これらの手続きを別の内部経路または互換経路を通じてサポートしてもかまいません。ただし、通常のプレイヤー向けの契約は拡張しません。
