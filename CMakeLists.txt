@@ -312,6 +312,13 @@ add_executable(league_diversity_metrics_test tests/league_diversity_metrics_test
 target_link_libraries(league_diversity_metrics_test PRIVATE kadoka_shogi_league_diversity_metrics)
 add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 
+add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
+target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
+
+add_executable(champion_gate_test tests/champion_gate_test.cpp)
+target_link_libraries(champion_gate_test PRIVATE kadoka_shogi_champion_gate)
+add_test(NAME champion_gate_test COMMAND champion_gate_test)
+
 add_executable(model_hub_security_view_test tests/model_hub_security_view_test.cpp)
 target_link_libraries(model_hub_security_view_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
 add_test(NAME model_hub_security_view_test COMMAND model_hub_security_view_test)
