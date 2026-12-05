@@ -223,7 +223,7 @@ std::string signature_note(SignatureStatus status) {
     case SignatureStatus::missing:
         return "署名が付いていません。配布元の身元を確認できません。";
     case SignatureStatus::invalid:
-        return "署名が一致しないか不正です。改ざんの可能性があるため利用しないでください。";
+        return "署名が一致しないか不正です。改ざんの可能性があります。この状態は判定（許可・拒否）を変えません。";
     }
     return "";
 }

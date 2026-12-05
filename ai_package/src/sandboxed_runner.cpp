@@ -378,7 +378,12 @@ void SandboxedRunner::transition_to(SandboxedRunnerState next) {
 */
 SandboxedRunnerExitReport SandboxedRunner::finish_failed(SandboxedRunnerExitReport report, RunnerOutcome outcome,
                                                          std::string message) {
-    transition_to(SandboxedRunnerState::failed);
+    // killed や exited からは遷移できないため、終端状態から例外中の報告を返す時は直接 failed にする。
+    if (sandboxed_runner_transition_allowed(state_, SandboxedRunnerState::failed)) {
+        transition_to(SandboxedRunnerState::failed);
+    } else {
+        state_ = SandboxedRunnerState::failed;
+    }
     report.state = state_;
     report.outcome = outcome;
     report.message = std::move(message);

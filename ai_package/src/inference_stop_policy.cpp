@@ -500,7 +500,12 @@ StopDecision TimeStopEvaluator::evaluate() {
     return StopDecision::continue_decision();
 }
 
-InferenceCountStopEvaluator::InferenceCountStopEvaluator(InferenceCountStopConfig config) : config_(config) {}
+InferenceCountStopEvaluator::InferenceCountStopEvaluator(InferenceCountStopConfig config) : config_(config) {
+    // 他の評価器と同じ検査を行い、0 の上限で最初の判定が必ず停止する状態を防ぐ。
+    StopPolicyConfig wrapped;
+    wrapped.inference = config_;
+    validate_stop_policy_config(wrapped);
+}
 
 StopDecision InferenceCountStopEvaluator::evaluate(std::uint64_t inference_count) const {
     if (inference_count >= config_.max_inferences) {

@@ -152,6 +152,19 @@ StopPolicyConfig full_config() {
 */
 // 目的: レビューで見つかった境界の不具合（溢れ・設定の未検査・\u の誤読）を回帰として固定する
 void check_review_regressions() {
+    // 推論回数の評価器も上限0を生成時に拒否し、最初の判定で必ず停止しないこと
+    {
+        bool rejected = false;
+        try {
+            InferenceCountStopConfig zero;
+            zero.max_inferences = 0;
+            InferenceCountStopEvaluator evaluator(zero);
+            (void)evaluator;
+        } catch (const InferenceStopPolicyError& error) {
+            rejected = error.code() == InferenceStopPolicyErrorCode::ZeroInferenceLimit;
+        }
+        EXPECT(rejected);
+    }
     // 時計の値が最大付近でも、加算が溢れずに停止と判定すること
     {
         auto [now, clock] = make_clock();
