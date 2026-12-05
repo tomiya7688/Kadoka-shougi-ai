@@ -175,7 +175,8 @@ bool has_invisible_format_char(std::string_view value) noexcept {
         const std::uint32_t codepoint = (static_cast<std::uint32_t>(lead & 0x0FU) << 12U) |
                                         (static_cast<std::uint32_t>(second & 0x3FU) << 6U) |
                                         static_cast<std::uint32_t>(third & 0x3FU);
-        const bool zero_width = codepoint >= 0x200BU && codepoint <= 0x200FU;
+        // ZWNJ（U+200C）と ZWJ（U+200D）は正当な文字の結合に使われるため対象外にする
+        const bool zero_width = codepoint == 0x200BU || (codepoint >= 0x200EU && codepoint <= 0x200FU);
         const bool bidi_embedding = codepoint >= 0x202AU && codepoint <= 0x202EU;
         const bool bidi_isolate = codepoint >= 0x2066U && codepoint <= 0x2069U;
         const bool byte_order_mark = codepoint == 0xFEFFU;
@@ -1314,14 +1315,21 @@ void ModelHubTrustStore::set(const TrustRecord& record) {
             throw TrustStoreError(TrustStoreErrorCode::revoked_locked, "$.trust_level",
                                   "遮断済みの版は再信頼できません。新しい版を登録してください");
     }
+    // 登録の前の状態を控え、直列化した結果が読み込み上限を超えるなら取り消す（serialize と deserialize の往復を保つ）。
+    const auto before = records_;
     // 遮断済みの版への遮断の再登録は、理由だけを更新して参照を残す。
     if (found != records_.end() && found->second.level == TrustLevel::blocked) {
         TrustRecord kept = found->second;
         kept.reason = record.reason;
         records_.insert_or_assign(key, kept);
-        return;
+    } else {
+        records_.insert_or_assign(key, record);
     }
-    records_.insert_or_assign(key, record);
+    if (serialize().size() > kMaxModelHubTrustStoreJsonBytes) {
+        records_ = before;
+        throw TrustStoreError(TrustStoreErrorCode::too_large, "$",
+                              "信頼状態ストアがJSON上限（64KiB）を超えるため登録できません");
+    }
 }
 
 /*

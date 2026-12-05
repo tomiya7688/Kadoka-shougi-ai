@@ -307,6 +307,13 @@ int main() {
         CHECK(!target_is_accepted(PermissionKind::filesystem, "/"));
         CHECK(!target_is_accepted(PermissionKind::filesystem, "../../etc"));
         CHECK(!target_is_accepted(PermissionKind::filesystem, "/models/../../etc"));
+        // 退化した形式（「.」の要素、空の要素、末尾の「/」）は拒否する
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "/."));
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "/./"));
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "//"));
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "/models//shogi"));
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "/models/shogi/"));
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "/models/./shogi"));
         CHECK(!target_is_accepted(PermissionKind::filesystem, "models/shogi"));
         CHECK(target_is_accepted(PermissionKind::filesystem, "/data/..backup"));
 

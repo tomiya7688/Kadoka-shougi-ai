@@ -291,7 +291,7 @@ class ProcessLauncher {
     "stdout_limit_bytes": "標準出力の捕捉上限（バイト）",
     "stderr_limit_bytes": "標準エラーの捕捉上限（バイト）",
     "kill_grace_polls": "強制終了後に終了を確認する回数",
-    "allow_unisolated": "隔離が必要な方針でも、隔離を提供しない backend で未隔離のまま起動することを許すか。既定は拒否",
+    "allow_unisolated": "隔離が必要な方針でも、未隔離で動く起動（隔離を提供しない backend、または強制できない項目を残した受理）を許すか。既定は拒否",
     "cancel_requested": "呼ばれるたびに中止要求の有無を返す関数。空なら中止しない"
   },
   "補足": [

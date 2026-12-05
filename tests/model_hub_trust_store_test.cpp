@@ -543,6 +543,32 @@ void test_input_size_limit() {
     EXPECT(throws_code([&] { load(std::string(kMaxModelHubTrustStoreJsonBytes + 1, ' ') + "{}"); },
                        TrustStoreErrorCode::too_large));
     EXPECT(std::string(trust_store_error_code_name(TrustStoreErrorCode::too_large)) == "too_large");
+
+    // 登録で直列化が上限を超える場合は too_large で拒否し、登録前の状態を残す。
+    // こうして作った店は、serialize した結果を必ず deserialize できる（往復の契約）
+    ModelHubTrustStore full;
+    int accepted = 0;
+    for (int index = 0; index < 2000; ++index) {
+        const std::string id = "pkg-" + std::to_string(index);
+        const TrustRecord record = make_record(id, "1.0.0", 'a', TrustLevel::unverified);
+        if (throws_code([&] { full.set(record); }, TrustStoreErrorCode::too_large))
+            break;
+        ++accepted;
+    }
+    EXPECT(accepted > 0);
+    EXPECT(accepted < 2000);
+    const std::string full_json = full.serialize();
+    EXPECT(full_json.size() <= kMaxModelHubTrustStoreJsonBytes);
+    EXPECT(ModelHubTrustStore::deserialize(full_json).serialize() == full_json);
+
+    // 理由の中の ZWNJ（U+200C）と ZWJ（U+200D）は許可し、ZWSP（U+200B）は拒否する
+    ModelHubTrustStore joiners;
+    TrustRecord joined = make_record("candidate-joined", "1.0.0", 'a', TrustLevel::unverified);
+    joined.reason = "結合\xE2\x80\x8C文字\xE2\x80\x8D確認";
+    EXPECT(!throws_code([&] { joiners.set(joined); }, TrustStoreErrorCode::invalid_text));
+    TrustRecord zero_width = make_record("candidate-zwsp", "1.0.0", 'b', TrustLevel::unverified);
+    zero_width.reason = "見えない\xE2\x80\x8B文字";
+    EXPECT(throws_code([&] { joiners.set(zero_width); }, TrustStoreErrorCode::invalid_text));
 }
 
 } // namespace

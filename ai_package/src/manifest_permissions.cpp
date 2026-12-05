@@ -836,6 +836,9 @@ bool is_valid_absolute_path(std::string_view value) {
         if (element_end == std::string_view::npos)
             element_end = value.size();
         const std::string_view element = value.substr(element_start, element_end - element_start);
+        // 空の要素（「//」や末尾の「/」）と「.」は退化した形式のため拒否する。
+        if (element.empty() || element == ".")
+            return false;
         // 親ディレクトリへの移動は、許可した範囲の外を指すおそれがあるため拒否する。
         if (element == "..")
             return false;

@@ -888,7 +888,19 @@ int main() {
         script.exit_at_poll = 1;
         FakeLauncher launcher(script, stats);
 
-        const SandboxedRunnerExitReport report = run_case(backend, launcher, network_manifest());
+        // 既定の同意（allow_unisolated=false）では、未隔離の受理でも起動しない
+        {
+            FakeStats refused_stats{};
+            FakeLauncher refused_launcher(script, refused_stats);
+            const SandboxedRunnerExitReport refused = run_case(backend, refused_launcher, network_manifest());
+            CHECK(refused.outcome == RunnerOutcome::refused_unisolated);
+            CHECK(refused_stats.launches == 0);
+        }
+
+        // runner の同意を明示した場合だけ、未隔離として起動する
+        SandboxedRunnerOptions options = sample_options();
+        options.allow_unisolated = true;
+        const SandboxedRunnerExitReport report = run_case(backend, launcher, network_manifest(), options);
         CHECK(report.outcome == RunnerOutcome::completed);
         CHECK(report.provides_isolation);
         CHECK(report.unisolated);

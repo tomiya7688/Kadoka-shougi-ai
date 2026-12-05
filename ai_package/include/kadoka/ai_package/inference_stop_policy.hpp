@@ -585,13 +585,12 @@ class InferenceStopPolicy {
     "config": "読み取った設定"
   },
   "エラー": {
-    "InputTooLarge": "入力が1MiBを超える",
+    "InputTooLarge": "入力のJSONが1MiBの上限を超える（構文を読む前に拒否する）",
     "MalformedJson": "構文が不正（キーの重複を含む）",
     "SchemaMismatch": "schemaが違う",
     "UnsupportedVersion": "versionが1以外",
     "UnknownField": "未知の項目",
     "InvalidField": "型が合わない",
-    "InputTooLarge": "入力のJSONが1MiBの上限を超える（構文を読む前に拒否する）",
     "（検査と同じ）": "値が不正"
   },
   "補足": [

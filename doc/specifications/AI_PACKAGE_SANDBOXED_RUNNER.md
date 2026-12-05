@@ -57,7 +57,7 @@ stateDiagram-v2
 1. オプションと起動設定を検査します。`timeout` と `poll_interval` は正の値で、`poll_interval` は `timeout` 以下である必要があります。作業ディレクトリは空であってはいけません。不正なら起動せず `invalid_config` にします。
 2. `PolicyBuilder` で方針を作ります。manifest の検査に失敗したら `policy_rejected` にします。
 3. `backend.prepare(policy, launch)` で判定します。`refused` なら `refused_by_backend` にし、未対応の項目を報告に入れます。
-4. `required_enforcement(policy)` が空でなく、backend が隔離を提供せず、`allow_unisolated` も無ければ、`refused_unisolated` にします。
+4. `required_enforcement(policy)` が空でなく、未隔離で動く起動（backend が隔離を提供しない、または backend が強制できない項目を残したまま `accepted_unisolated` で受理した）で、`allow_unisolated` も無ければ、`refused_unisolated` にします。
 5. 状態を prepared にし、`launcher.launch` を呼びます。失敗なら `launch_failed` にします。
 6. 状態を running にし、監視を始めます。
 

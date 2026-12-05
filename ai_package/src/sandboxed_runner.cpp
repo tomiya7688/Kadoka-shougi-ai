@@ -459,17 +459,20 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
             return finish_failed(std::move(report), RunnerOutcome::refused_by_backend, decision.message);
         }
 
-        // 4. 隔離が必要な方針を、隔離を提供しない backend で起動しない（明示の許可が無い限り）
-        if (!required_enforcement(policy).empty() && !capabilities.provides_isolation && !options_.allow_unisolated) {
-            return finish_failed(std::move(report), RunnerOutcome::refused_unisolated,
-                                 "隔離が必要な方針ですが、隔離を提供しない backend のため起動を拒否しました");
+        // 4. 隔離が必要な方針を、未隔離で動く起動（隔離を提供しない backend、または強制できない項目を残した受理）で起動しない。
+        //    backend の受理と runner の同意は別で、同意は options_.allow_unisolated で明示された場合だけ与える
+        const bool runs_unisolated =
+            !capabilities.provides_isolation || decision.status == SandboxPrepareStatus::accepted_unisolated;
+        if (!required_enforcement(policy).empty() && runs_unisolated && !options_.allow_unisolated) {
+            return finish_failed(
+                std::move(report), RunnerOutcome::refused_unisolated,
+                "隔離が必要な方針ですが、未隔離で起動することを許可されていないため起動を拒否しました");
         }
 
         // 5. 判定を通った後だけ起動する
         transition_to(SandboxedRunnerState::prepared);
         // 隔離を提供しない backend、または強制できない項目を残したまま受理された場合は未隔離として報告する
-        report.unisolated =
-            !capabilities.provides_isolation || decision.status == SandboxPrepareStatus::accepted_unisolated;
+        report.unisolated = runs_unisolated;
         std::string error;
         session = launcher_.launch(launch_, error);
         if (!session) {

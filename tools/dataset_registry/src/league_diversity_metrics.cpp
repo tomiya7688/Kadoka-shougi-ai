@@ -80,8 +80,9 @@ void validate_inputs(std::span<const LeagueContributionRecord> records, const Le
         throw std::invalid_argument("too many participants");
     // NaNも拒否するため、否定形ではなく許容範囲の肯定形で判定する
     const double threshold = options.max_share_threshold;
-    if (!(threshold > 0.0 && threshold <= 1.0))
-        throw std::invalid_argument("max_share_threshold must be in (0, 1]");
+    // 直列化は小数6桁のため、1e-6 未満の閾値は読み込みで 0 になり復元できない
+    if (!(threshold >= 1e-6 && threshold <= 1.0))
+        throw std::invalid_argument("max_share_threshold must be in [1e-6, 1]");
 
     // 先頭記録の系統指定の有無を、全記録が従うべき基準にする
     const bool with_family = records.front().family.has_value();
