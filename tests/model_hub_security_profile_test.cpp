@@ -15,45 +15,70 @@ using kadoka::model_registry::SecurityProfileError;
 using kadoka::model_registry::SecurityProfileErrorCode;
 using kadoka::model_registry::SecurityProfileStore;
 
-// {
-//   "責務": { "g_assertions": "実行した検査の総数を数える" },
-//   "補足": ["テストの件数報告に使う"]
-// }
+/*
+{
+  "責務": {
+    "g_assertions": "実行した検査の総数を数える"
+  },
+  "補足": [
+    "テストの件数報告に使う"
+  ]
+}
+*/
 int g_assertions = 0;
 
-// {
-//   "責務": { "check": "条件が偽ならテスト失敗として例外を投げ、成立したら件数を数える" },
-//   "処理": ["1: 検査件数を1増やす", "2: 偽なら理由つきで例外を投げる"],
-//   "引数": {
-//     "condition": "検査結果",
-//     "message": "失敗時の理由"
-//   },
-//   "戻り値": {},
-//   "副作用": { "状態変更": "検査件数を増やす" },
-//   "エラー": { "runtime_error": "条件が偽の場合に投げる" }
-// }
+/*
+{
+  "責務": {
+    "check": "条件が偽ならテスト失敗として例外を投げ、成立したら件数を数える"
+  },
+  "処理": [
+    "1: 検査件数を1増やす",
+    "2: 偽なら理由つきで例外を投げる"
+  ],
+  "引数": {
+    "condition": "検査結果",
+    "message": "失敗時の理由"
+  },
+  "戻り値": {},
+  "副作用": {
+    "状態変更": "検査件数を増やす"
+  },
+  "エラー": {
+    "runtime_error": "条件が偽の場合に投げる"
+  }
+}
+*/
 void check(const bool condition, const char* message) {
     ++g_assertions;
     if (!condition)
         throw std::runtime_error(message);
 }
 
-// {
-//   "責務": { "expect_code": "関数が指定の問題種類の SecurityProfileError を投げることを検査する" },
-//   "処理": [
-//     "1: 検査件数を1増やす",
-//     "2: 関数を実行する",
-//     "3: 投げられた問題種類が一致するか確認する"
-//   ],
-//   "引数": {
-//     "code": "期待する問題の種類",
-//     "action": "実行する処理",
-//     "message": "失敗時の理由"
-//   },
-//   "戻り値": {},
-//   "副作用": { "状態変更": "検査件数を増やす" },
-//   "エラー": { "runtime_error": "投げない、または別の問題種類で投げた場合に投げる" }
-// }
+/*
+{
+  "責務": {
+    "expect_code": "関数が指定の問題種類の SecurityProfileError を投げることを検査する"
+  },
+  "処理": [
+    "1: 検査件数を1増やす",
+    "2: 関数を実行する",
+    "3: 投げられた問題種類が一致するか確認する"
+  ],
+  "引数": {
+    "code": "期待する問題の種類",
+    "action": "実行する処理",
+    "message": "失敗時の理由"
+  },
+  "戻り値": {},
+  "副作用": {
+    "状態変更": "検査件数を増やす"
+  },
+  "エラー": {
+    "runtime_error": "投げない、または別の問題種類で投げた場合に投げる"
+  }
+}
+*/
 template <typename Action> void expect_code(const SecurityProfileErrorCode code, Action&& action, const char* message) {
     ++g_assertions;
     try {
@@ -67,18 +92,32 @@ template <typename Action> void expect_code(const SecurityProfileErrorCode code,
     throw std::runtime_error(std::string(message) + " 例外が投げられませんでした。");
 }
 
-// {
-//   "責務": { "replace_once": "JSON文字列内の最初の一致を置き換え、無ければテスト失敗にする" },
-//   "処理": ["1: 一致位置を探す", "2: 無ければ例外を投げる", "3: 一致部分を置換する"],
-//   "引数": {
-//     "json": "元のJSON文字列",
-//     "from": "探す文字列",
-//     "to": "置き換える文字列"
-//   },
-//   "戻り値": { "result": "置換後の文字列" },
-//   "副作用": { "なし": "引数を変更せず新しい文字列を返す" },
-//   "エラー": { "runtime_error": "一致しない場合に投げる" }
-// }
+/*
+{
+  "責務": {
+    "replace_once": "JSON文字列内の最初の一致を置き換え、無ければテスト失敗にする"
+  },
+  "処理": [
+    "1: 一致位置を探す",
+    "2: 無ければ例外を投げる",
+    "3: 一致部分を置換する"
+  ],
+  "引数": {
+    "json": "元のJSON文字列",
+    "from": "探す文字列",
+    "to": "置き換える文字列"
+  },
+  "戻り値": {
+    "result": "置換後の文字列"
+  },
+  "副作用": {
+    "なし": "引数を変更せず新しい文字列を返す"
+  },
+  "エラー": {
+    "runtime_error": "一致しない場合に投げる"
+  }
+}
+*/
 std::string replace_once(const std::string& json, const std::string& from, const std::string& to) {
     const auto position = json.find(from);
     if (position == std::string::npos)
@@ -88,17 +127,30 @@ std::string replace_once(const std::string& json, const std::string& from, const
     return result;
 }
 
-// {
-//   "責務": { "make_uniform": "6種すべてを同じ判断にしたプロファイルを作る" },
-//   "処理": ["1: 名前を設定する", "2: 6種すべてに同じ判断を入れる"],
-//   "引数": {
-//     "name": "プロファイル名",
-//     "decision": "全権限に入れる判断"
-//   },
-//   "戻り値": { "profile": "作成したプロファイル" },
-//   "副作用": { "なし": "新しいオブジェクトを返す" },
-//   "エラー": { "なし": "例外を投げない" }
-// }
+/*
+{
+  "責務": {
+    "make_uniform": "6種すべてを同じ判断にしたプロファイルを作る"
+  },
+  "処理": [
+    "1: 名前を設定する",
+    "2: 6種すべてに同じ判断を入れる"
+  ],
+  "引数": {
+    "name": "プロファイル名",
+    "decision": "全権限に入れる判断"
+  },
+  "戻り値": {
+    "profile": "作成したプロファイル"
+  },
+  "副作用": {
+    "なし": "新しいオブジェクトを返す"
+  },
+  "エラー": {
+    "なし": "例外を投げない"
+  }
+}
+*/
 SecurityProfile make_uniform(const std::string& name, const SecurityDecision decision) {
     SecurityProfile profile;
     profile.name = name;
@@ -107,34 +159,55 @@ SecurityProfile make_uniform(const std::string& name, const SecurityDecision dec
     return profile;
 }
 
-// {
-//   "責務": { "expect_error_from_json": "JSON読込が指定の問題種類で失敗することを検査する" },
-//   "処理": ["1: deserialize を実行する", "2: 問題種類が一致するか確認する"],
-//   "引数": {
-//     "json": "読み込ませるJSON",
-//     "code": "期待する問題の種類",
-//     "message": "失敗時の理由"
-//   },
-//   "戻り値": {},
-//   "副作用": { "状態変更": "検査件数を増やす" },
-//   "エラー": { "runtime_error": "期待と異なる結果の場合に投げる" }
-// }
+/*
+{
+  "責務": {
+    "expect_error_from_json": "JSON読込が指定の問題種類で失敗することを検査する"
+  },
+  "処理": [
+    "1: deserialize を実行する",
+    "2: 問題種類が一致するか確認する"
+  ],
+  "引数": {
+    "json": "読み込ませるJSON",
+    "code": "期待する問題の種類",
+    "message": "失敗時の理由"
+  },
+  "戻り値": {},
+  "副作用": {
+    "状態変更": "検査件数を増やす"
+  },
+  "エラー": {
+    "runtime_error": "期待と異なる結果の場合に投げる"
+  }
+}
+*/
 void expect_error_from_json(const std::string& json, const SecurityProfileErrorCode code, const char* message) {
     expect_code(code, [&json]() { (void)SecurityProfileStore::deserialize(json); }, message);
 }
 
-// {
-//   "責務": { "run_all_tests": "全検査を順に実行し、件数を返す" },
-//   "処理": [
-//     "1: 既定・set/get/list/reset の検査を行う",
-//     "2: 不正入力（権限種別・判断値・名前・JSON）の検査を行う",
-//     "3: JSON round-trip の検査を行う"
-//   ],
-//   "引数": {},
-//   "戻り値": { "assertions": "実行した検査の件数" },
-//   "副作用": { "状態変更": "検査件数を増やす" },
-//   "エラー": { "runtime_error": "いずれかの検査が失敗した場合に投げる" }
-// }
+/*
+{
+  "責務": {
+    "run_all_tests": "全検査を順に実行し、件数を返す"
+  },
+  "処理": [
+    "1: 既定・set/get/list/reset の検査を行う",
+    "2: 不正入力（権限種別・判断値・名前・JSON）の検査を行う",
+    "3: JSON round-trip の検査を行う"
+  ],
+  "引数": {},
+  "戻り値": {
+    "assertions": "実行した検査の件数"
+  },
+  "副作用": {
+    "状態変更": "検査件数を増やす"
+  },
+  "エラー": {
+    "runtime_error": "いずれかの検査が失敗した場合に投げる"
+  }
+}
+*/
 int run_all_tests() {
     using kadoka::model_registry::decision_name;
     using kadoka::model_registry::security_profile_error_name;
@@ -321,14 +394,28 @@ int run_all_tests() {
 
 } // namespace
 
-// {
-//   "責務": { "main": "モデルHub Security Profileの検査を実行し、結果の終了コードを返す" },
-//   "処理": ["1: 全検査を実行する", "2: 失敗時は理由を表示して1を返す", "3: 成功時は件数を表示して0を返す"],
-//   "引数": {},
-//   "戻り値": { "exit_code": "成功なら0、失敗なら1" },
-//   "副作用": { "出力": "標準出力と標準エラーへ結果を書く" },
-//   "エラー": { "runtime_error": "検査失敗は捕捉して終了コード1にする" }
-// }
+/*
+{
+  "責務": {
+    "main": "モデルHub Security Profileの検査を実行し、結果の終了コードを返す"
+  },
+  "処理": [
+    "1: 全検査を実行する",
+    "2: 失敗時は理由を表示して1を返す",
+    "3: 成功時は件数を表示して0を返す"
+  ],
+  "引数": {},
+  "戻り値": {
+    "exit_code": "成功なら0、失敗なら1"
+  },
+  "副作用": {
+    "出力": "標準出力と標準エラーへ結果を書く"
+  },
+  "エラー": {
+    "runtime_error": "検査失敗は捕捉して終了コード1にする"
+  }
+}
+*/
 int main() {
     try {
         const int assertions = run_all_tests();

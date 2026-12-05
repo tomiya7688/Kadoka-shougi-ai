@@ -15,12 +15,25 @@ namespace {
 int g_assertions = 0;
 int g_failures = 0;
 
-// {
-//   "責務": { "expect": "条件を1件の検証として数え、失敗を行番号付きで報告する" },
-//   "処理": ["1: 検証件数を増やす", "2: 条件が偽なら失敗件数を増やし、式と行番号を標準エラーへ出す"],
-//   "引数": { "condition": "検証する条件", "text": "条件の文字列", "line": "呼び出し行" },
-//   "副作用": { "標準エラー": "失敗時に診断行を書く" }
-// }
+/*
+{
+  "責務": {
+    "expect": "条件を1件の検証として数え、失敗を行番号付きで報告する"
+  },
+  "処理": [
+    "1: 検証件数を増やす",
+    "2: 条件が偽なら失敗件数を増やし、式と行番号を標準エラーへ出す"
+  ],
+  "引数": {
+    "condition": "検証する条件",
+    "text": "条件の文字列",
+    "line": "呼び出し行"
+  },
+  "副作用": {
+    "標準エラー": "失敗時に診断行を書く"
+  }
+}
+*/
 void expect(bool condition, const char* text, int line) {
     ++g_assertions;
     if (!condition) {
@@ -31,20 +44,37 @@ void expect(bool condition, const char* text, int line) {
 
 #define EXPECT(condition) expect((condition), #condition, __LINE__)
 
-// {
-//   "責務": { "valid_hash": "テスト用の正しい形式のSHA-256文字列を作る" },
-//   "引数": { "c": "64桁を埋める16進小文字1文字" },
-//   "戻り値": { "hash": "64桁の文字列" }
-// }
+/*
+{
+  "責務": {
+    "valid_hash": "テスト用の正しい形式のSHA-256文字列を作る"
+  },
+  "引数": {
+    "c": "64桁を埋める16進小文字1文字"
+  },
+  "戻り値": {
+    "hash": "64桁の文字列"
+  }
+}
+*/
 std::string valid_hash(char c) {
     return std::string(64, c);
 }
 
-// {
-//   "責務": { "make_profile": "網のホストとGPU、資源上限、実行環境を許可する利用者の方針を作る" },
-//   "処理": ["1: 権限の種類と対象の許可を並べる", "2: 上限と実行環境を設定する"],
-//   "戻り値": { "profile": "テスト用の許可方針" }
-// }
+/*
+{
+  "責務": {
+    "make_profile": "網のホストとGPU、資源上限、実行環境を許可する利用者の方針を作る"
+  },
+  "処理": [
+    "1: 権限の種類と対象の許可を並べる",
+    "2: 上限と実行環境を設定する"
+  ],
+  "戻り値": {
+    "profile": "テスト用の許可方針"
+  }
+}
+*/
 UserSecurityProfile make_profile() {
     UserSecurityProfile profile;
     profile.allowed_kinds = {ai_pkg::PermissionKind::network, ai_pkg::PermissionKind::gpu};
@@ -57,12 +87,25 @@ UserSecurityProfile make_profile() {
     return profile;
 }
 
-// {
-//   "責務": { "make_manifest": "権限と資源を宣言するmanifestを作る" },
-//   "処理": ["1: 網とGPUの権限を理由つきで並べる", "2: CPU・RAM・VRAM・実行環境の要求を並べる"],
-//   "引数": { "cpu": "CPUコア数", "ram": "メモリMiB", "vram": "GPUメモリMiB" },
-//   "戻り値": { "manifest": "テスト用のmanifest" }
-// }
+/*
+{
+  "責務": {
+    "make_manifest": "権限と資源を宣言するmanifestを作る"
+  },
+  "処理": [
+    "1: 網とGPUの権限を理由つきで並べる",
+    "2: CPU・RAM・VRAM・実行環境の要求を並べる"
+  ],
+  "引数": {
+    "cpu": "CPUコア数",
+    "ram": "メモリMiB",
+    "vram": "GPUメモリMiB"
+  },
+  "戻り値": {
+    "manifest": "テスト用のmanifest"
+  }
+}
+*/
 ai_pkg::ManifestPermissions make_manifest(std::uint64_t cpu, std::uint64_t ram, std::uint64_t vram) {
     ai_pkg::ManifestPermissions manifest;
     manifest.permissions = {
@@ -78,12 +121,23 @@ ai_pkg::ManifestPermissions make_manifest(std::uint64_t cpu, std::uint64_t ram, 
     return manifest;
 }
 
-// {
-//   "責務": { "make_record": "検査を通るパッケージ記録を作る" },
-//   "処理": ["1: 識別情報と既定の宣言を設定する", "2: 署名の記録は引数のものを使う"],
-//   "引数": { "signature": "署名の記録（無ければ空）" },
-//   "戻り値": { "record": "テスト用のパッケージ記録" }
-// }
+/*
+{
+  "責務": {
+    "make_record": "検査を通るパッケージ記録を作る"
+  },
+  "処理": [
+    "1: 識別情報と既定の宣言を設定する",
+    "2: 署名の記録は引数のものを使う"
+  ],
+  "引数": {
+    "signature": "署名の記録（無ければ空）"
+  },
+  "戻り値": {
+    "record": "テスト用のパッケージ記録"
+  }
+}
+*/
 PackageRecord make_record(std::optional<SignatureEvidence> signature) {
     PackageRecord record;
     record.package_id = "kadoka.model.alpha";
@@ -94,10 +148,16 @@ PackageRecord make_record(std::optional<SignatureEvidence> signature) {
     return record;
 }
 
-// {
-//   "責務": { "make_machine": "利用者が申告する機器情報を作る" },
-//   "戻り値": { "machine": "CPU 4コア、RAM 8192MiB、VRAM 8192MiB、onnxruntime を持つ機器" }
-// }
+/*
+{
+  "責務": {
+    "make_machine": "利用者が申告する機器情報を作る"
+  },
+  "戻り値": {
+    "machine": "CPU 4コア、RAM 8192MiB、VRAM 8192MiB、onnxruntime を持つ機器"
+  }
+}
+*/
 MachineSpec make_machine() {
     MachineSpec machine;
     machine.limits = ResourceLimits{4, 8192, 8192};
@@ -105,30 +165,53 @@ MachineSpec make_machine() {
     return machine;
 }
 
-// {
-//   "責務": { "make_error_finding": "エラーの整合性指摘を作る" },
-//   "戻り値": { "finding": "HashMismatch の Error 指摘" }
-// }
+/*
+{
+  "責務": {
+    "make_error_finding": "エラーの整合性指摘を作る"
+  },
+  "戻り値": {
+    "finding": "HashMismatch の Error 指摘"
+  }
+}
+*/
 ai_pkg::IntegrityFinding make_error_finding() {
     return ai_pkg::IntegrityFinding{ai_pkg::IntegrityFindingCode::HashMismatch, ai_pkg::IntegritySeverity::Error,
                                     "model.bin", "配布物のハッシュが宣言と一致しません"};
 }
 
-// {
-//   "責務": { "make_warning_finding": "警告の整合性指摘を作る" },
-//   "戻り値": { "finding": "UndeclaredFile の Warning 指摘" }
-// }
+/*
+{
+  "責務": {
+    "make_warning_finding": "警告の整合性指摘を作る"
+  },
+  "戻り値": {
+    "finding": "UndeclaredFile の Warning 指摘"
+  }
+}
+*/
 ai_pkg::IntegrityFinding make_warning_finding() {
     return ai_pkg::IntegrityFinding{ai_pkg::IntegrityFindingCode::UndeclaredFile, ai_pkg::IntegritySeverity::Warning,
                                     "notes.txt", "マニフェストに宣言されていないファイルです"};
 }
 
-// {
-//   "責務": { "contains_text": "テキストに部分文字列が含まれるかを返す" },
-//   "処理": ["1: find で部分文字列を探す"],
-//   "引数": { "text": "検索対象", "part": "探す文字列" },
-//   "戻り値": { "found": "含まれていればtrue" }
-// }
+/*
+{
+  "責務": {
+    "contains_text": "テキストに部分文字列が含まれるかを返す"
+  },
+  "処理": [
+    "1: find で部分文字列を探す"
+  ],
+  "引数": {
+    "text": "検索対象",
+    "part": "探す文字列"
+  },
+  "戻り値": {
+    "found": "含まれていればtrue"
+  }
+}
+*/
 bool contains_text(const std::string& text, std::string_view part) {
     return text.find(part) != std::string::npos;
 }

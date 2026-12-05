@@ -15,15 +15,24 @@ namespace {
 int g_checks = 0;
 int g_failures = 0;
 
-// {
-//   "責務": { "check": "1件の条件を検査し、失敗を記録する" },
-//   "処理": ["1: 条件が偽なら失敗件数を増やし、ラベルを表示する"],
-//   "引数": {
-//     "condition": "満たすべき条件",
-//     "label": "失敗時に表示する検査名"
-//   },
-//   "副作用": { "標準出力": "失敗した検査名を表示する", "内部状態": "検査件数と失敗件数を更新する" }
-// }
+/*
+{
+  "責務": {
+    "check": "1件の条件を検査し、失敗を記録する"
+  },
+  "処理": [
+    "1: 条件が偽なら失敗件数を増やし、ラベルを表示する"
+  ],
+  "引数": {
+    "condition": "満たすべき条件",
+    "label": "失敗時に表示する検査名"
+  },
+  "副作用": {
+    "標準出力": "失敗した検査名を表示する",
+    "内部状態": "検査件数と失敗件数を更新する"
+  }
+}
+*/
 void check(bool condition, const char* label) {
     ++g_checks;
     if (!condition) {
@@ -32,11 +41,19 @@ void check(bool condition, const char* label) {
     }
 }
 
-// {
-//   "責務": { "make_full_profile": "全権限・十分な資源・指定の実行環境を許可する利用者方針を作る" },
-//   "処理": ["1: 各権限の種類と対象、上限、実行環境を設定して返す"],
-//   "戻り値": { "profile": "テスト用の許可方針" }
-// }
+/*
+{
+  "責務": {
+    "make_full_profile": "全権限・十分な資源・指定の実行環境を許可する利用者方針を作る"
+  },
+  "処理": [
+    "1: 各権限の種類と対象、上限、実行環境を設定して返す"
+  ],
+  "戻り値": {
+    "profile": "テスト用の許可方針"
+  }
+}
+*/
 UserSecurityProfile make_full_profile() {
     UserSecurityProfile profile;
     profile.allowed_kinds = {PermissionKind::network,        PermissionKind::filesystem,  PermissionKind::child_process,
@@ -50,11 +67,19 @@ UserSecurityProfile make_full_profile() {
     return profile;
 }
 
-// {
-//   "責務": { "make_manifest": "権限と資源を1件ずつ含むmanifestを作る" },
-//   "処理": ["1: 有効な権限2件と資源3件を持つmanifestを返す"],
-//   "戻り値": { "manifest": "有効なテスト用manifest" }
-// }
+/*
+{
+  "責務": {
+    "make_manifest": "権限と資源を1件ずつ含むmanifestを作る"
+  },
+  "処理": [
+    "1: 有効な権限2件と資源3件を持つmanifestを返す"
+  ],
+  "戻り値": {
+    "manifest": "有効なテスト用manifest"
+  }
+}
+*/
 ManifestPermissions make_valid_manifest() {
     ManifestPermissions manifest;
     manifest.permissions = {
@@ -69,14 +94,20 @@ ManifestPermissions make_valid_manifest() {
     return manifest;
 }
 
-// {
-//   "責務": { "has_denial": "判定に指定コードの拒否理由が含まれるかを判定する" },
-//   "引数": {
-//     "decision": "判定結果",
-//     "code": "探す拒否理由のコード"
-//   },
-//   "戻り値": { "found": "1件以上あればtrue" }
-// }
+/*
+{
+  "責務": {
+    "has_denial": "判定に指定コードの拒否理由が含まれるかを判定する"
+  },
+  "引数": {
+    "decision": "判定結果",
+    "code": "探す拒否理由のコード"
+  },
+  "戻り値": {
+    "found": "1件以上あればtrue"
+  }
+}
+*/
 bool has_denial(const SecurityDecision& decision, DenialCode code) {
     for (const Denial& denial : decision.denials) {
         if (denial.code == code)
@@ -85,25 +116,37 @@ bool has_denial(const SecurityDecision& decision, DenialCode code) {
     return false;
 }
 
-// {
-//   "責務": { "make_clean_report": "指摘の無い整合性検査の結果を作る" },
-//   "戻り値": { "report": "空の指摘一覧を持つ検査結果" }
-// }
+/*
+{
+  "責務": {
+    "make_clean_report": "指摘の無い整合性検査の結果を作る"
+  },
+  "戻り値": {
+    "report": "空の指摘一覧を持つ検査結果"
+  }
+}
+*/
 IntegrityReport make_clean_report() {
     return IntegrityReport{};
 }
 
 } // namespace
 
-// {
-//   "責務": { "main": "セキュリティ表示APIの判定・表示・資源要求の回帰検証を実行する" },
-//   "処理": [
-//     "1: 許可・拒否理由・表示順・空入力・整合性由来の拒否を検査する",
-//     "2: 実際の整合性検査器の結果を入力にして、拒否までの流れを検査する",
-//     "3: 失敗件数に応じて終了コードを返す"
-//   ],
-//   "戻り値": { "exit_code": "全検査が成功すれば0、失敗があれば1" }
-// }
+/*
+{
+  "責務": {
+    "main": "セキュリティ表示APIの判定・表示・資源要求の回帰検証を実行する"
+  },
+  "処理": [
+    "1: 許可・拒否理由・表示順・空入力・整合性由来の拒否を検査する",
+    "2: 実際の整合性検査器の結果を入力にして、拒否までの流れを検査する",
+    "3: 失敗件数に応じて終了コードを返す"
+  ],
+  "戻り値": {
+    "exit_code": "全検査が成功すれば0、失敗があれば1"
+  }
+}
+*/
 int main() {
     // 1. 許可されるケース
     {

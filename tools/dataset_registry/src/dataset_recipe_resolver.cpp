@@ -35,15 +35,21 @@ double sum_weights(const std::vector<ResolvedDatasetEntry>& entries) {
 
 /*
 {
-  "責務": { "validate_plan": "解決済み計画の版・値・並び順・合計を検証する" },
+  "責務": {
+    "validate_plan": "解決済み計画の版・値・並び順・合計を検証する"
+  },
   "処理": [
     "版が1であることを確認する",
     "エントリが空でなく、識別子と重みと正規化重みが妥当か確認する",
     "dataset_idが昇順で重複しないことを確認する",
     "合計件数と合計重みをエントリから再計算した値と照合する"
   ],
-  "引数": { "plan": "検証する計画" },
-  "エラー": { "不整合": "std::invalid_argumentを送出する" }
+  "引数": {
+    "plan": "検証する計画"
+  },
+  "エラー": {
+    "不整合": "std::invalid_argumentを送出する"
+  }
 }
 */
 void validate_plan(const ResolvedDatasetPlan& plan) {
@@ -110,8 +116,16 @@ std::string json_quote(std::string_view text) {
     return out;
 }
 
-/* { "責務": { "format_double": "実数を読み戻しで同じ値になる十進表記にする" }, "処理": ["17桁の有効数字で書式化する"] }
- */
+/*
+{
+  "責務": {
+    "format_double": "実数を読み戻しで同じ値になる十進表記にする"
+  },
+  "処理": [
+    "17桁の有効数字で書式化する"
+  ]
+}
+*/
 std::string format_double(double value) {
     char buf[64];
     std::snprintf(buf, sizeof buf, "%.17g", value);
@@ -120,7 +134,9 @@ std::string format_double(double value) {
 
 /*
 {
-  "責務": { "JsonValue": "解析済みJSONの1値を保持する" },
+  "責務": {
+    "JsonValue": "解析済みJSONの1値を保持する"
+  },
   "フィールド": {
     "kind": "値の種類",
     "boolean": "真偽値",
@@ -143,7 +159,9 @@ struct JsonValue {
 
 /*
 {
-  "責務": { "JsonParser": "読み込むJSON文字列を厳格に解析する" },
+  "責務": {
+    "JsonParser": "読み込むJSON文字列を厳格に解析する"
+  },
   "処理": [
     "オブジェクト・配列・文字列・数値・真偽値・nullを解析する",
     "重複キー、末尾の余分な文字、深すぎるネストを拒否する"
@@ -156,14 +174,29 @@ struct JsonValue {
 */
 class JsonParser {
   public:
-    /* { "責務": { "JsonParser": "解析対象を受け取る" }, "引数": { "text": "解析するJSON文字列" } } */
+    /*
+    {
+      "責務": {
+        "JsonParser": "解析対象を受け取る"
+      },
+      "引数": {
+        "text": "解析するJSON文字列"
+      }
+    }
+    */
     explicit JsonParser(std::string_view text) : text_(text) {}
 
     /*
     {
-      "責務": { "parse_document": "文書全体を1つのJSON値として解析する" },
-      "戻り値": { "value": "解析したJSON値" },
-      "エラー": { "構文エラー": "std::invalid_argumentを送出する" }
+      "責務": {
+        "parse_document": "文書全体を1つのJSON値として解析する"
+      },
+      "戻り値": {
+        "value": "解析したJSON値"
+      },
+      "エラー": {
+        "構文エラー": "std::invalid_argumentを送出する"
+      }
     }
     */
     JsonValue parse_document() {
@@ -256,7 +289,16 @@ class JsonParser {
         }
     }
 
-    /* { "責務": { "parse_array": "配列を解析する" }, "引数": { "depth": "現在のネストの深さ" } } */
+    /*
+    {
+      "責務": {
+        "parse_array": "配列を解析する"
+      },
+      "引数": {
+        "depth": "現在のネストの深さ"
+      }
+    }
+    */
     JsonValue parse_array(std::size_t depth) {
         JsonValue value;
         value.kind = JsonValue::Kind::array;
@@ -283,10 +325,20 @@ class JsonParser {
 
     /*
     {
-      "責務": { "parse_string": "二重引用符で囲まれた文字列を解析しUTF-8で返す" },
-      "処理": ["制御文字を拒否する", "エスケープを解釈する", "\\uはBMPのみ受け付けサロゲートは拒否する"],
-      "戻り値": { "text": "解析した文字列" },
-      "エラー": { "不正な文字列": "std::invalid_argumentを送出する" }
+      "責務": {
+        "parse_string": "二重引用符で囲まれた文字列を解析しUTF-8で返す"
+      },
+      "処理": [
+        "制御文字を拒否する",
+        "エスケープを解釈する",
+        "\\uはBMPのみ受け付けサロゲートは拒否する"
+      ],
+      "戻り値": {
+        "text": "解析した文字列"
+      },
+      "エラー": {
+        "不正な文字列": "std::invalid_argumentを送出する"
+      }
     }
     */
     std::string parse_string() {
@@ -347,7 +399,16 @@ class JsonParser {
         }
     }
 
-    /* { "責務": { "parse_hex4": "\\uに続く16進4桁を数値にする" }, "戻り値": { "code": "コードポイント" } } */
+    /*
+    {
+      "責務": {
+        "parse_hex4": "\\uに続く16進4桁を数値にする"
+      },
+      "戻り値": {
+        "code": "コードポイント"
+      }
+    }
+    */
     std::uint32_t parse_hex4() {
         if (pos_ + 4 > text_.size()) {
             fail("\\uの後の16進数が不足しています");
@@ -416,7 +477,16 @@ class JsonParser {
         return value;
     }
 
-    /* { "責務": { "consume_digits": "10進の桁を1つ以上読み進める" }, "戻り値": { "found": "1桁以上読めたらtrue" } } */
+    /*
+    {
+      "責務": {
+        "consume_digits": "10進の桁を1つ以上読み進める"
+      },
+      "戻り値": {
+        "found": "1桁以上読めたらtrue"
+      }
+    }
+    */
     bool consume_digits() {
         const std::size_t start = pos_;
         while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9') {
@@ -444,7 +514,16 @@ class JsonParser {
         return pos_ < text_.size() ? text_[pos_] : '\0';
     }
 
-    /* { "責務": { "skip_ws": "JSONの空白文字を読み飛ばす" }, "副作用": { "pos_": "空白の分だけ進める" } } */
+    /*
+    {
+      "責務": {
+        "skip_ws": "JSONの空白文字を読み飛ばす"
+      },
+      "副作用": {
+        "pos_": "空白の分だけ進める"
+      }
+    }
+    */
     void skip_ws() {
         while (pos_ < text_.size() &&
                (text_[pos_] == ' ' || text_[pos_] == '\t' || text_[pos_] == '\r' || text_[pos_] == '\n')) {
@@ -452,8 +531,16 @@ class JsonParser {
         }
     }
 
-    /* { "責務": { "fail": "位置付きの構文エラーを送出する" }, "エラー": { "常に": "std::invalid_argumentを送出する" } }
-     */
+    /*
+    {
+      "責務": {
+        "fail": "位置付きの構文エラーを送出する"
+      },
+      "エラー": {
+        "常に": "std::invalid_argumentを送出する"
+      }
+    }
+    */
     [[noreturn]] void fail(const char* message) const {
         throw std::invalid_argument(std::string("JSON解析エラー: ") + message + " 位置=" + std::to_string(pos_));
     }

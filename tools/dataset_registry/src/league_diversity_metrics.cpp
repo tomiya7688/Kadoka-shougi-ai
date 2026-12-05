@@ -24,13 +24,27 @@ constexpr std::uint64_t kFixedScale = 1000000ULL;
 // JSON解析の最大ネスト深さ。深すぎる入力で再帰が膨らむのを防ぐ。
 constexpr int kMaxJsonDepth = 32;
 
-/* {
-  "責務": { "add_checked": "2つのサンプル数を桁あふれなく加算する" },
-  "処理": [ "和が表現範囲を超えるか判定する", "超えなければ和を返す" ],
-  "引数": { "lhs": "左辺", "rhs": "右辺" },
-  "戻り値": { "sum": "加算結果" },
-  "エラー": { "invalid_argument": "和がuint64の上限を超える" }
-} */
+/*
+{
+  "責務": {
+    "add_checked": "2つのサンプル数を桁あふれなく加算する"
+  },
+  "処理": [
+    "和が表現範囲を超えるか判定する",
+    "超えなければ和を返す"
+  ],
+  "引数": {
+    "lhs": "左辺",
+    "rhs": "右辺"
+  },
+  "戻り値": {
+    "sum": "加算結果"
+  },
+  "エラー": {
+    "invalid_argument": "和がuint64の上限を超える"
+  }
+}
+*/
 std::uint64_t add_checked(std::uint64_t lhs, std::uint64_t rhs) {
     // 残り容量より大きい加算は桁あふれになるため拒否する
     if (rhs > std::numeric_limits<std::uint64_t>::max() - lhs)
@@ -38,18 +52,27 @@ std::uint64_t add_checked(std::uint64_t lhs, std::uint64_t rhs) {
     return lhs + rhs;
 }
 
-/* {
-  "責務": { "validate_inputs": "寄与記録と計算条件が指標計算の前提を満たすか検証する" },
+/*
+{
+  "責務": {
+    "validate_inputs": "寄与記録と計算条件が指標計算の前提を満たすか検証する"
+  },
   "処理": [
     "記録が空でなく、件数がuint32に収まることを確認する",
     "閾値が0より大きく1以下であることを確認する",
     "参加者IDが空でなく重複しないことを確認する",
     "系統の指定が全記録で揃い、空文字でないことを確認する"
   ],
-  "引数": { "records": "検証する寄与記録", "options": "検証する計算条件" },
+  "引数": {
+    "records": "検証する寄与記録",
+    "options": "検証する計算条件"
+  },
   "戻り値": {},
-  "エラー": { "invalid_argument": "上記のいずれかに違反する" }
-} */
+  "エラー": {
+    "invalid_argument": "上記のいずれかに違反する"
+  }
+}
+*/
 void validate_inputs(std::span<const LeagueContributionRecord> records, const LeagueDiversityOptions& options) {
     if (records.empty())
         throw std::invalid_argument("records must not be empty");
@@ -75,13 +98,26 @@ void validate_inputs(std::span<const LeagueContributionRecord> records, const Le
     }
 }
 
-/* {
-  "責務": { "checked_total": "全記録のサンプル数の合計を求め、0でないことを保証する" },
-  "処理": [ "各記録のサンプル数を桁あふれ検査付きで加算する", "合計が0なら拒否する" ],
-  "引数": { "records": "寄与記録" },
-  "戻り値": { "total": "全参加者のサンプル数の合計（1以上）" },
-  "エラー": { "invalid_argument": "合計が0、または桁あふれする" }
-} */
+/*
+{
+  "責務": {
+    "checked_total": "全記録のサンプル数の合計を求め、0でないことを保証する"
+  },
+  "処理": [
+    "各記録のサンプル数を桁あふれ検査付きで加算する",
+    "合計が0なら拒否する"
+  ],
+  "引数": {
+    "records": "寄与記録"
+  },
+  "戻り値": {
+    "total": "全参加者のサンプル数の合計（1以上）"
+  },
+  "エラー": {
+    "invalid_argument": "合計が0、または桁あふれする"
+  }
+}
+*/
 std::uint64_t checked_total(std::span<const LeagueContributionRecord> records) {
     std::uint64_t total = 0;
     for (const auto& record : records)
@@ -91,13 +127,25 @@ std::uint64_t checked_total(std::span<const LeagueContributionRecord> records) {
     return total;
 }
 
-/* {
-  "責務": { "shannon_entropy": "確率分布のShannonエントロピーを自然対数で求める" },
-  "処理": [ "確率が正の要素だけについて -p * ln(p) を加算する" ],
-  "引数": { "probabilities": "合計1の確率分布（0を含んでよい）" },
-  "戻り値": { "entropy": "エントロピー（nat単位、0以上）" },
-  "補足": [ "0の要素は寄与0とみなすため、対数を取らない" ]
-} */
+/*
+{
+  "責務": {
+    "shannon_entropy": "確率分布のShannonエントロピーを自然対数で求める"
+  },
+  "処理": [
+    "確率が正の要素だけについて -p * ln(p) を加算する"
+  ],
+  "引数": {
+    "probabilities": "合計1の確率分布（0を含んでよい）"
+  },
+  "戻り値": {
+    "entropy": "エントロピー（nat単位、0以上）"
+  },
+  "補足": [
+    "0の要素は寄与0とみなすため、対数を取らない"
+  ]
+}
+*/
 double shannon_entropy(std::span<const double> probabilities) {
     double entropy = 0.0;
     for (const double probability : probabilities) {
@@ -107,13 +155,26 @@ double shannon_entropy(std::span<const double> probabilities) {
     return entropy;
 }
 
-/* {
-  "責務": { "inverse_simpson_index": "寄与率から逆Simpson指数（有効数）を求める" },
-  "処理": [ "寄与率の二乗和を求める", "その逆数を返す" ],
-  "引数": { "shares": "合計1の寄与率" },
-  "戻り値": { "effective": "1 / sum(share^2)。1以上、要素数以下" },
-  "補足": [ "寄与率の合計が正であることを呼び出し側が保証する" ]
-} */
+/*
+{
+  "責務": {
+    "inverse_simpson_index": "寄与率から逆Simpson指数（有効数）を求める"
+  },
+  "処理": [
+    "寄与率の二乗和を求める",
+    "その逆数を返す"
+  ],
+  "引数": {
+    "shares": "合計1の寄与率"
+  },
+  "戻り値": {
+    "effective": "1 / sum(share^2)。1以上、要素数以下"
+  },
+  "補足": [
+    "寄与率の合計が正であることを呼び出し側が保証する"
+  ]
+}
+*/
 double inverse_simpson_index(std::span<const double> shares) {
     double square_sum = 0.0;
     for (const double share : shares)
@@ -121,17 +182,29 @@ double inverse_simpson_index(std::span<const double> shares) {
     return 1.0 / square_sum;
 }
 
-/* {
-  "責務": { "format_fixed6": "非負の有限な小数を小数点以下6桁の固定表記へ丸めて文字列にする" },
+/*
+{
+  "責務": {
+    "format_fixed6": "非負の有限な小数を小数点以下6桁の固定表記へ丸めて文字列にする"
+  },
   "処理": [
     "値を10^6倍し、半数を0から遠い方へ丸める",
     "整数部と小数部を分けて6桁固定で出力する"
   ],
-  "引数": { "value": "出力する非負の有限な小数" },
-  "戻り値": { "text": "例: 0.333333 や 1.000000 の形式の文字列" },
-  "エラー": { "invalid_argument": "値が有限でない、負、または出力範囲を超える" },
-  "補足": [ "ロケールに依存せず、同じ入力から常に同じ文字列を得る" ]
-} */
+  "引数": {
+    "value": "出力する非負の有限な小数"
+  },
+  "戻り値": {
+    "text": "例: 0.333333 や 1.000000 の形式の文字列"
+  },
+  "エラー": {
+    "invalid_argument": "値が有限でない、負、または出力範囲を超える"
+  },
+  "補足": [
+    "ロケールに依存せず、同じ入力から常に同じ文字列を得る"
+  ]
+}
+*/
 std::string format_fixed6(double value) {
     if (!std::isfinite(value) || value < 0.0)
         throw std::invalid_argument("serialized value must be finite and non-negative");
@@ -147,16 +220,24 @@ std::string format_fixed6(double value) {
     return integer_part + "." + fraction_part;
 }
 
-/* {
-  "責務": { "quoted": "文字列をJSONの文字列リテラルへエスケープして囲む" },
+/*
+{
+  "責務": {
+    "quoted": "文字列をJSONの文字列リテラルへエスケープして囲む"
+  },
   "処理": [
     "二重引用符と反斜線を退避する",
     "制御文字を\\u00XXの形式へ変換する",
     "それ以外の文字はそのまま出力する"
   ],
-  "引数": { "value": "エスケープする文字列" },
-  "戻り値": { "literal": "両端に二重引用符を付けたJSON文字列" }
-} */
+  "引数": {
+    "value": "エスケープする文字列"
+  },
+  "戻り値": {
+    "literal": "両端に二重引用符を付けたJSON文字列"
+  }
+}
+*/
 std::string quoted(std::string_view value) {
     constexpr char kHex[] = "0123456789abcdef";
     std::string literal = "\"";
@@ -179,14 +260,29 @@ std::string quoted(std::string_view value) {
     return literal;
 }
 
-/* {
-  "責務": { "put_raw": "JSONオブジェクトへ 'key':value の項目を末尾に追加する" },
-  "処理": [ "直前が開き括弧でなければカンマを付ける", "キーと値を追加する" ],
-  "引数": { "out": "追記先のオブジェクト文字列", "key": "キー名", "raw": "整形済みのJSON値" },
+/*
+{
+  "責務": {
+    "put_raw": "JSONオブジェクトへ 'key':value の項目を末尾に追加する"
+  },
+  "処理": [
+    "直前が開き括弧でなければカンマを付ける",
+    "キーと値を追加する"
+  ],
+  "引数": {
+    "out": "追記先のオブジェクト文字列",
+    "key": "キー名",
+    "raw": "整形済みのJSON値"
+  },
   "戻り値": {},
-  "副作用": { "out": "項目を末尾に追記する" },
-  "補足": [ "キーは固定の英字名だけを渡す前提で、エスケープしない" ]
-} */
+  "副作用": {
+    "out": "項目を末尾に追記する"
+  },
+  "補足": [
+    "キーは固定の英字名だけを渡す前提で、エスケープしない"
+  ]
+}
+*/
 void put_raw(std::string& out, std::string_view key, std::string_view raw) {
     if (out.back() != '{')
         out += ',';
@@ -196,35 +292,67 @@ void put_raw(std::string& out, std::string_view key, std::string_view raw) {
     out += raw;
 }
 
-/* {
-  "責務": { "append_item": "JSON配列へ要素を末尾に追加する" },
-  "処理": [ "直前が開き括弧でなければカンマを付ける", "要素を追加する" ],
-  "引数": { "array": "追記先の配列文字列", "item": "整形済みのJSON要素" },
+/*
+{
+  "責務": {
+    "append_item": "JSON配列へ要素を末尾に追加する"
+  },
+  "処理": [
+    "直前が開き括弧でなければカンマを付ける",
+    "要素を追加する"
+  ],
+  "引数": {
+    "array": "追記先の配列文字列",
+    "item": "整形済みのJSON要素"
+  },
   "戻り値": {},
-  "副作用": { "array": "要素を末尾に追記する" }
-} */
+  "副作用": {
+    "array": "要素を末尾に追記する"
+  }
+}
+*/
 void append_item(std::string& array, std::string_view item) {
     if (array.back() != '[')
         array += ',';
     array += item;
 }
 
-/* {
-  "責務": { "bool_text": "真偽値をJSONのtrue/falseへ変換する" },
-  "処理": [ "真ならtrue、偽ならfalseを返す" ],
-  "引数": { "value": "変換する真偽値" },
-  "戻り値": { "text": "true または false" }
-} */
+/*
+{
+  "責務": {
+    "bool_text": "真偽値をJSONのtrue/falseへ変換する"
+  },
+  "処理": [
+    "真ならtrue、偽ならfalseを返す"
+  ],
+  "引数": {
+    "value": "変換する真偽値"
+  },
+  "戻り値": {
+    "text": "true または false"
+  }
+}
+*/
 std::string_view bool_text(bool value) {
     return value ? "true" : "false";
 }
 
-/* {
-  "責務": { "participant_json": "参加者の寄与をJSONオブジェクトへ変換する" },
-  "処理": [ "参加者ID、系統（無ければnull）、サンプル数、寄与率を固定順で出力する" ],
-  "引数": { "entry": "変換する参加者の寄与" },
-  "戻り値": { "json": "参加者寄与のJSONオブジェクト" }
-} */
+/*
+{
+  "責務": {
+    "participant_json": "参加者の寄与をJSONオブジェクトへ変換する"
+  },
+  "処理": [
+    "参加者ID、系統（無ければnull）、サンプル数、寄与率を固定順で出力する"
+  ],
+  "引数": {
+    "entry": "変換する参加者の寄与"
+  },
+  "戻り値": {
+    "json": "参加者寄与のJSONオブジェクト"
+  }
+}
+*/
 std::string participant_json(const ParticipantContribution& entry) {
     std::string out = "{";
     put_raw(out, "participant_id", quoted(entry.participant_id));
@@ -235,12 +363,22 @@ std::string participant_json(const ParticipantContribution& entry) {
     return out;
 }
 
-/* {
-  "責務": { "family_json": "系統別内訳をJSONオブジェクトへ変換する" },
-  "処理": [ "系統名、参加者数、サンプル数、寄与率を固定順で出力する" ],
-  "引数": { "entry": "変換する系統別内訳" },
-  "戻り値": { "json": "系統別内訳のJSONオブジェクト" }
-} */
+/*
+{
+  "責務": {
+    "family_json": "系統別内訳をJSONオブジェクトへ変換する"
+  },
+  "処理": [
+    "系統名、参加者数、サンプル数、寄与率を固定順で出力する"
+  ],
+  "引数": {
+    "entry": "変換する系統別内訳"
+  },
+  "戻り値": {
+    "json": "系統別内訳のJSONオブジェクト"
+  }
+}
+*/
 std::string family_json(const FamilyContribution& entry) {
     std::string out = "{";
     put_raw(out, "family", quoted(entry.family));
@@ -251,12 +389,22 @@ std::string family_json(const FamilyContribution& entry) {
     return out;
 }
 
-/* {
-  "責務": { "outcome_json": "対局結果の集計をJSONオブジェクトへ変換する" },
-  "処理": [ "勝ち・引き分け・負け・報告参加者数・エントロピーを固定順で出力する" ],
-  "引数": { "summary": "変換する対局結果集計" },
-  "戻り値": { "json": "対局結果集計のJSONオブジェクト" }
-} */
+/*
+{
+  "責務": {
+    "outcome_json": "対局結果の集計をJSONオブジェクトへ変換する"
+  },
+  "処理": [
+    "勝ち・引き分け・負け・報告参加者数・エントロピーを固定順で出力する"
+  ],
+  "引数": {
+    "summary": "変換する対局結果集計"
+  },
+  "戻り値": {
+    "json": "対局結果集計のJSONオブジェクト"
+  }
+}
+*/
 std::string outcome_json(const LeagueOutcomeSummary& summary) {
     std::string out = "{";
     put_raw(out, "wins", std::to_string(summary.wins));
@@ -271,8 +419,11 @@ std::string outcome_json(const LeagueOutcomeSummary& summary) {
 // JSON値の種類。解析結果の型判定に使う。
 enum class JsonKind : std::uint8_t { null_value, boolean, number, string, array, object };
 
-/* {
-  "責務": { "JsonValue": "解析したJSON値を種類ごとに保持する" },
+/*
+{
+  "責務": {
+    "JsonValue": "解析したJSON値を種類ごとに保持する"
+  },
   "フィールド": {
     "kind": "値の種類",
     "boolean": "真偽値（kindがboolean のとき有効）",
@@ -280,7 +431,8 @@ enum class JsonKind : std::uint8_t { null_value, boolean, number, string, array,
     "items": "配列の要素（kindがarrayのとき有効）",
     "keys/values": "オブジェクトのキーと値。同じ添字が対応する"
   }
-} */
+}
+*/
 struct JsonValue {
     JsonKind kind = JsonKind::null_value;
     bool boolean = false;
@@ -290,8 +442,11 @@ struct JsonValue {
     std::vector<JsonValue> values;
 };
 
-/* {
-  "責務": { "JsonParser": "UTF-8のJSON文書を厳密に構文解析する" },
+/*
+{
+  "責務": {
+    "JsonParser": "UTF-8のJSON文書を厳密に構文解析する"
+  },
   "フィールド": {
     "text_": "解析対象の文書",
     "pos_": "現在の読み取り位置"
@@ -301,22 +456,43 @@ struct JsonValue {
     "文書末尾に余分な文字が残ればエラーにする",
     "同じキーが重複するオブジェクトは拒否する"
   ],
-  "補足": [ "数値の妥当性は値を取り出す時点で検査する", "\\uは ASCII 範囲のみ受け付ける" ]
-} */
+  "補足": [
+    "数値の妥当性は値を取り出す時点で検査する",
+    "\\uは ASCII 範囲のみ受け付ける"
+  ]
+}
+*/
 class JsonParser {
   public:
-    // {
-    //   "責務": { "JsonParser": "解析対象の文書を受け取り読み取り位置を先頭にする" },
-    //   "引数": { "text": "解析するJSON文書" }
-    // }
+    /*
+    {
+      "責務": {
+        "JsonParser": "解析対象の文書を受け取り読み取り位置を先頭にする"
+      },
+      "引数": {
+        "text": "解析するJSON文書"
+      }
+    }
+    */
     explicit JsonParser(std::string_view text) : text_(text) {}
 
-    // {
-    //   "責務": { "parse_document": "文書全体を1つのJSON値として解析する" },
-    //   "処理": [ "最上位の値を解析する", "末尾に余分な文字が無いことを確認する" ],
-    //   "戻り値": { "root": "解析した最上位の値" },
-    //   "エラー": { "invalid_argument": "構文エラー、または末尾に余分な文字がある" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_document": "文書全体を1つのJSON値として解析する"
+      },
+      "処理": [
+        "最上位の値を解析する",
+        "末尾に余分な文字が無いことを確認する"
+      ],
+      "戻り値": {
+        "root": "解析した最上位の値"
+      },
+      "エラー": {
+        "invalid_argument": "構文エラー、または末尾に余分な文字がある"
+      }
+    }
+    */
     [[nodiscard]] JsonValue parse_document() {
         JsonValue root = parse_value(0);
         skip_whitespace();
@@ -326,20 +502,36 @@ class JsonParser {
     }
 
   private:
-    // {
-    //   "責務": { "fail": "JSON構文エラーを統一した例外として投げる" },
-    //   "引数": { "message": "エラーの理由" },
-    //   "エラー": { "invalid_argument": "常に投げる" }
-    // }
+    /*
+    {
+      "責務": {
+        "fail": "JSON構文エラーを統一した例外として投げる"
+      },
+      "引数": {
+        "message": "エラーの理由"
+      },
+      "エラー": {
+        "invalid_argument": "常に投げる"
+      }
+    }
+    */
     [[noreturn]] void fail(const char* message) const {
         throw std::invalid_argument(std::string("invalid JSON: ") + message);
     }
 
-    // {
-    //   "責務": { "skip_whitespace": "JSONの空白文字（空白・タブ・改行・復帰）を読み飛ばす" },
-    //   "処理": [ "空白以外の文字に達するまで位置を進める" ],
-    //   "副作用": { "pos_": "空白の末尾へ進む" }
-    // }
+    /*
+    {
+      "責務": {
+        "skip_whitespace": "JSONの空白文字（空白・タブ・改行・復帰）を読み飛ばす"
+      },
+      "処理": [
+        "空白以外の文字に達するまで位置を進める"
+      ],
+      "副作用": {
+        "pos_": "空白の末尾へ進む"
+      }
+    }
+    */
     void skip_whitespace() {
         while (pos_ < text_.size()) {
             const char character = text_[pos_];
@@ -349,27 +541,45 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": { "peek": "次の文字を読み進めずに返す" },
-    //   "戻り値": { "character": "現在位置の文字" },
-    //   "エラー": { "invalid_argument": "文書の末尾に達している" }
-    // }
+    /*
+    {
+      "責務": {
+        "peek": "次の文字を読み進めずに返す"
+      },
+      "戻り値": {
+        "character": "現在位置の文字"
+      },
+      "エラー": {
+        "invalid_argument": "文書の末尾に達している"
+      }
+    }
+    */
     [[nodiscard]] char peek() const {
         if (pos_ >= text_.size())
             fail("unexpected end of document");
         return text_[pos_];
     }
 
-    // {
-    //   "責務": { "parse_value": "現在位置の値を種類に応じて解析する" },
-    //   "処理": [
-    //     "ネスト深さの上限を確認する",
-    //     "先頭文字で種類を判定して対応する解析関数へ渡す"
-    //   ],
-    //   "引数": { "depth": "現在のネスト深さ" },
-    //   "戻り値": { "value": "解析したJSON値" },
-    //   "エラー": { "invalid_argument": "深さ超過、または認識できない文字" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_value": "現在位置の値を種類に応じて解析する"
+      },
+      "処理": [
+        "ネスト深さの上限を確認する",
+        "先頭文字で種類を判定して対応する解析関数へ渡す"
+      ],
+      "引数": {
+        "depth": "現在のネスト深さ"
+      },
+      "戻り値": {
+        "value": "解析したJSON値"
+      },
+      "エラー": {
+        "invalid_argument": "深さ超過、または認識できない文字"
+      }
+    }
+    */
     [[nodiscard]] JsonValue parse_value(int depth) {
         if (depth > kMaxJsonDepth)
             fail("nesting is too deep");
@@ -392,12 +602,23 @@ class JsonParser {
         fail("unexpected character");
     }
 
-    // {
-    //   "責務": { "parse_keyword": "true・false・nullのいずれかを読み取る" },
-    //   "処理": [ "3つの語を順に照合する", "一致した語の値を返し、読み位置を語の末尾へ進める" ],
-    //   "戻り値": { "value": "真偽値またはnullのJSON値" },
-    //   "エラー": { "invalid_argument": "いずれの語にも一致しない" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_keyword": "true・false・nullのいずれかを読み取る"
+      },
+      "処理": [
+        "3つの語を順に照合する",
+        "一致した語の値を返し、読み位置を語の末尾へ進める"
+      ],
+      "戻り値": {
+        "value": "真偽値またはnullのJSON値"
+      },
+      "エラー": {
+        "invalid_argument": "いずれの語にも一致しない"
+      }
+    }
+    */
     [[nodiscard]] JsonValue parse_keyword() {
         JsonValue value;
         if (text_.substr(pos_, 4) == "true") {
@@ -415,12 +636,22 @@ class JsonParser {
         return value;
     }
 
-    // {
-    //   "責務": { "parse_number": "数値の字句を切り出す（値の妥当性は取り出し時に検査する）" },
-    //   "処理": [ "数字・符号・小数点・指数記号が続く範囲を字句として切り出す" ],
-    //   "戻り値": { "value": "字句を保持した数値のJSON値" },
-    //   "エラー": { "invalid_argument": "数値として読める字句が無い" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_number": "数値の字句を切り出す（値の妥当性は取り出し時に検査する）"
+      },
+      "処理": [
+        "数字・符号・小数点・指数記号が続く範囲を字句として切り出す"
+      ],
+      "戻り値": {
+        "value": "字句を保持した数値のJSON値"
+      },
+      "エラー": {
+        "invalid_argument": "数値として読める字句が無い"
+      }
+    }
+    */
     [[nodiscard]] JsonValue parse_number() {
         const std::size_t start = pos_;
         while (pos_ < text_.size()) {
@@ -439,16 +670,24 @@ class JsonParser {
         return value;
     }
 
-    // {
-    //   "責務": { "parse_string": "二重引用符で囲まれた文字列を読み取りエスケープを戻す" },
-    //   "処理": [
-    //     "開き引用符を確認する",
-    //     "エスケープ列を対応する文字へ変換する",
-    //     "閉じ引用符まで読み、生の制御文字は拒否する"
-    //   ],
-    //   "戻り値": { "text": "エスケープを戻した文字列" },
-    //   "エラー": { "invalid_argument": "閉じ引用符が無い、不正なエスケープ、または生の制御文字" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_string": "二重引用符で囲まれた文字列を読み取りエスケープを戻す"
+      },
+      "処理": [
+        "開き引用符を確認する",
+        "エスケープ列を対応する文字へ変換する",
+        "閉じ引用符まで読み、生の制御文字は拒否する"
+      ],
+      "戻り値": {
+        "text": "エスケープを戻した文字列"
+      },
+      "エラー": {
+        "invalid_argument": "閉じ引用符が無い、不正なエスケープ、または生の制御文字"
+      }
+    }
+    */
     [[nodiscard]] std::string parse_string() {
         if (peek() != '"')
             fail("expected a string");
@@ -514,13 +753,26 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": { "parse_array": "角括弧で囲まれた配列を読み取る" },
-    //   "処理": [ "要素を読み、カンマ区切りで続く限り繰り返す", "閉じ括弧で終える" ],
-    //   "引数": { "depth": "配列自身のネスト深さ" },
-    //   "戻り値": { "value": "配列のJSON値" },
-    //   "エラー": { "invalid_argument": "区切り・括弧の不整合" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_array": "角括弧で囲まれた配列を読み取る"
+      },
+      "処理": [
+        "要素を読み、カンマ区切りで続く限り繰り返す",
+        "閉じ括弧で終える"
+      ],
+      "引数": {
+        "depth": "配列自身のネスト深さ"
+      },
+      "戻り値": {
+        "value": "配列のJSON値"
+      },
+      "エラー": {
+        "invalid_argument": "区切り・括弧の不整合"
+      }
+    }
+    */
     [[nodiscard]] JsonValue parse_array(int depth) {
         JsonValue value;
         value.kind = JsonKind::array;
@@ -542,17 +794,27 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": { "parse_object": "波括弧で囲まれたオブジェクトを読み取る" },
-    //   "処理": [
-    //     "キーと値の組を読み、カンマ区切りで続く限り繰り返す",
-    //     "重複キーを拒否する",
-    //     "閉じ括弧で終える"
-    //   ],
-    //   "引数": { "depth": "オブジェクト自身のネスト深さ" },
-    //   "戻り値": { "value": "オブジェクトのJSON値" },
-    //   "エラー": { "invalid_argument": "キーの形式違い、重複キー、区切りの不整合" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_object": "波括弧で囲まれたオブジェクトを読み取る"
+      },
+      "処理": [
+        "キーと値の組を読み、カンマ区切りで続く限り繰り返す",
+        "重複キーを拒否する",
+        "閉じ括弧で終える"
+      ],
+      "引数": {
+        "depth": "オブジェクト自身のネスト深さ"
+      },
+      "戻り値": {
+        "value": "オブジェクトのJSON値"
+      },
+      "エラー": {
+        "invalid_argument": "キーの形式違い、重複キー、区切りの不整合"
+      }
+    }
+    */
     [[nodiscard]] JsonValue parse_object(int depth) {
         JsonValue value;
         value.kind = JsonKind::object;
@@ -588,13 +850,27 @@ class JsonParser {
     std::size_t pos_ = 0;
 };
 
-/* {
-  "責務": { "require_member": "オブジェクトから必須キーの値を取り出す" },
-  "処理": [ "値がオブジェクトであることを確認する", "キーを順に照合して値を返す" ],
-  "引数": { "object": "検索対象のJSON値", "key": "取り出すキー" },
-  "戻り値": { "value": "キーに対応するJSON値" },
-  "エラー": { "invalid_argument": "オブジェクトでない、またはキーが無い" }
-} */
+/*
+{
+  "責務": {
+    "require_member": "オブジェクトから必須キーの値を取り出す"
+  },
+  "処理": [
+    "値がオブジェクトであることを確認する",
+    "キーを順に照合して値を返す"
+  ],
+  "引数": {
+    "object": "検索対象のJSON値",
+    "key": "取り出すキー"
+  },
+  "戻り値": {
+    "value": "キーに対応するJSON値"
+  },
+  "エラー": {
+    "invalid_argument": "オブジェクトでない、またはキーが無い"
+  }
+}
+*/
 const JsonValue& require_member(const JsonValue& object, std::string_view key) {
     if (object.kind != JsonKind::object)
         throw std::invalid_argument("expected a JSON object");
@@ -605,39 +881,76 @@ const JsonValue& require_member(const JsonValue& object, std::string_view key) {
     throw std::invalid_argument("missing required field: " + std::string(key));
 }
 
-/* {
-  "責務": { "as_string": "JSON値を文字列として取り出す" },
-  "処理": [ "文字列であることを確認して本文を返す" ],
-  "引数": { "value": "取り出すJSON値" },
-  "戻り値": { "text": "文字列の本文" },
-  "エラー": { "invalid_argument": "文字列ではない" }
-} */
+/*
+{
+  "責務": {
+    "as_string": "JSON値を文字列として取り出す"
+  },
+  "処理": [
+    "文字列であることを確認して本文を返す"
+  ],
+  "引数": {
+    "value": "取り出すJSON値"
+  },
+  "戻り値": {
+    "text": "文字列の本文"
+  },
+  "エラー": {
+    "invalid_argument": "文字列ではない"
+  }
+}
+*/
 const std::string& as_string(const JsonValue& value) {
     if (value.kind != JsonKind::string)
         throw std::invalid_argument("expected a JSON string");
     return value.text;
 }
 
-/* {
-  "責務": { "as_bool": "JSON値を真偽値として取り出す" },
-  "処理": [ "真偽値であることを確認して返す" ],
-  "引数": { "value": "取り出すJSON値" },
-  "戻り値": { "flag": "真偽値" },
-  "エラー": { "invalid_argument": "真偽値ではない" }
-} */
+/*
+{
+  "責務": {
+    "as_bool": "JSON値を真偽値として取り出す"
+  },
+  "処理": [
+    "真偽値であることを確認して返す"
+  ],
+  "引数": {
+    "value": "取り出すJSON値"
+  },
+  "戻り値": {
+    "flag": "真偽値"
+  },
+  "エラー": {
+    "invalid_argument": "真偽値ではない"
+  }
+}
+*/
 bool as_bool(const JsonValue& value) {
     if (value.kind != JsonKind::boolean)
         throw std::invalid_argument("expected a JSON boolean");
     return value.boolean;
 }
 
-/* {
-  "責務": { "as_uint64": "JSON数値を十進の非負整数として取り出す" },
-  "処理": [ "数値であることを確認する", "字句全体が非負整数として読めることを確認する" ],
-  "引数": { "value": "取り出すJSON値" },
-  "戻り値": { "number": "非負整数の値" },
-  "エラー": { "invalid_argument": "数値ではない、整数でない、負、または範囲外" }
-} */
+/*
+{
+  "責務": {
+    "as_uint64": "JSON数値を十進の非負整数として取り出す"
+  },
+  "処理": [
+    "数値であることを確認する",
+    "字句全体が非負整数として読めることを確認する"
+  ],
+  "引数": {
+    "value": "取り出すJSON値"
+  },
+  "戻り値": {
+    "number": "非負整数の値"
+  },
+  "エラー": {
+    "invalid_argument": "数値ではない、整数でない、負、または範囲外"
+  }
+}
+*/
 std::uint64_t as_uint64(const JsonValue& value) {
     if (value.kind != JsonKind::number)
         throw std::invalid_argument("expected a JSON number");
@@ -650,13 +963,26 @@ std::uint64_t as_uint64(const JsonValue& value) {
     return number;
 }
 
-/* {
-  "責務": { "as_uint32": "JSON数値を32bit範囲の非負整数として取り出す" },
-  "処理": [ "uint64として取り出す", "uint32の範囲内であることを確認する" ],
-  "引数": { "value": "取り出すJSON値" },
-  "戻り値": { "number": "32bit非負整数の値" },
-  "エラー": { "invalid_argument": "整数として不正、またはuint32の範囲外" }
-} */
+/*
+{
+  "責務": {
+    "as_uint32": "JSON数値を32bit範囲の非負整数として取り出す"
+  },
+  "処理": [
+    "uint64として取り出す",
+    "uint32の範囲内であることを確認する"
+  ],
+  "引数": {
+    "value": "取り出すJSON値"
+  },
+  "戻り値": {
+    "number": "32bit非負整数の値"
+  },
+  "エラー": {
+    "invalid_argument": "整数として不正、またはuint32の範囲外"
+  }
+}
+*/
 std::uint32_t as_uint32(const JsonValue& value) {
     const std::uint64_t number = as_uint64(value);
     if (number > std::numeric_limits<std::uint32_t>::max())
@@ -664,13 +990,26 @@ std::uint32_t as_uint32(const JsonValue& value) {
     return static_cast<std::uint32_t>(number);
 }
 
-/* {
-  "責務": { "as_double": "JSON数値を倍精度小数として取り出す" },
-  "処理": [ "数値であることを確認する", "字句全体が有限な倍精度として読めることを確認する" ],
-  "引数": { "value": "取り出すJSON値" },
-  "戻り値": { "number": "倍精度小数の値" },
-  "エラー": { "invalid_argument": "数値ではない、読めない字句、または範囲外" }
-} */
+/*
+{
+  "責務": {
+    "as_double": "JSON数値を倍精度小数として取り出す"
+  },
+  "処理": [
+    "数値であることを確認する",
+    "字句全体が有限な倍精度として読めることを確認する"
+  ],
+  "引数": {
+    "value": "取り出すJSON値"
+  },
+  "戻り値": {
+    "number": "倍精度小数の値"
+  },
+  "エラー": {
+    "invalid_argument": "数値ではない、読めない字句、または範囲外"
+  }
+}
+*/
 double as_double(const JsonValue& value) {
     if (value.kind != JsonKind::number)
         throw std::invalid_argument("expected a JSON number");
@@ -683,26 +1022,51 @@ double as_double(const JsonValue& value) {
     return number;
 }
 
-/* {
-  "責務": { "as_array": "JSON値を配列として参照する" },
-  "処理": [ "配列であることを確認して要素一覧を返す" ],
-  "引数": { "value": "参照するJSON値" },
-  "戻り値": { "items": "配列の要素一覧" },
-  "エラー": { "invalid_argument": "配列ではない" }
-} */
+/*
+{
+  "責務": {
+    "as_array": "JSON値を配列として参照する"
+  },
+  "処理": [
+    "配列であることを確認して要素一覧を返す"
+  ],
+  "引数": {
+    "value": "参照するJSON値"
+  },
+  "戻り値": {
+    "items": "配列の要素一覧"
+  },
+  "エラー": {
+    "invalid_argument": "配列ではない"
+  }
+}
+*/
 const std::vector<JsonValue>& as_array(const JsonValue& value) {
     if (value.kind != JsonKind::array)
         throw std::invalid_argument("expected a JSON array");
     return value.items;
 }
 
-/* {
-  "責務": { "optional_string": "nullなら省略、文字列なら値を持つ任意文字列として取り出す" },
-  "処理": [ "nullならstd::nulloptを返す", "文字列なら本文を格納して返す" ],
-  "引数": { "value": "取り出すJSON値（nullまたは文字列）" },
-  "戻り値": { "text": "任意の文字列" },
-  "エラー": { "invalid_argument": "nullでも文字列でもない" }
-} */
+/*
+{
+  "責務": {
+    "optional_string": "nullなら省略、文字列なら値を持つ任意文字列として取り出す"
+  },
+  "処理": [
+    "nullならstd::nulloptを返す",
+    "文字列なら本文を格納して返す"
+  ],
+  "引数": {
+    "value": "取り出すJSON値（nullまたは文字列）"
+  },
+  "戻り値": {
+    "text": "任意の文字列"
+  },
+  "エラー": {
+    "invalid_argument": "nullでも文字列でもない"
+  }
+}
+*/
 std::optional<std::string> optional_string(const JsonValue& value) {
     if (value.kind == JsonKind::null_value)
         return std::nullopt;
@@ -711,9 +1075,13 @@ std::optional<std::string> optional_string(const JsonValue& value) {
 
 } // namespace
 
-/* {
-  "責務": { "compute_league_diversity_metrics":
-"参加者の寄与記録からデータセットプールの多様性指標を純粋関数として計算する" }, "処理": [ "入力と条件を検証する",
+/*
+{
+  "責務": {
+    "compute_league_diversity_metrics": "参加者の寄与記録からデータセットプールの多様性指標を純粋関数として計算する"
+  },
+  "処理": [
+    "入力と条件を検証する",
     "参加者IDの昇順に寄与率を計算する",
     "有効参加者数、エントロピー、正規化エントロピーを計算する",
     "最大寄与率と警告判定を行う",
@@ -724,13 +1092,17 @@ std::optional<std::string> optional_string(const JsonValue& value) {
     "records": "参加者ごとの寄与記録。空であってはならない",
     "options": "計算条件"
   },
-  "戻り値": { "metrics": "計算済みの多様性指標" },
-  "副作用": { "なし": "入力を変更せず、外部状態も使わない" },
+  "戻り値": {
+    "metrics": "計算済みの多様性指標"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、外部状態も使わない"
+  },
   "エラー": {
-    "invalid_argument":
-"記録が空、参加者IDが空または重複、系統の指定が混在・空、総サンプル数が0、オーバーフロー、閾値が範囲外"
+    "invalid_argument": "記録が空、参加者IDが空または重複、系統の指定が混在・空、総サンプル数が0、オーバーフロー、閾値が範囲外"
   }
-} */
+}
+*/
 LeagueDiversityMetrics compute_league_diversity_metrics(std::span<const LeagueContributionRecord> records,
                                                         const LeagueDiversityOptions& options) {
     validate_inputs(records, options);
@@ -826,20 +1198,30 @@ LeagueDiversityMetrics compute_league_diversity_metrics(std::span<const LeagueCo
     return metrics;
 }
 
-/* {
-  "責務": { "serialize_league_diversity_metrics": "多様性指標を決定的なJSON文書へ変換する" },
+/*
+{
+  "責務": {
+    "serialize_league_diversity_metrics": "多様性指標を決定的なJSON文書へ変換する"
+  },
   "処理": [
     "キー順を固定して出力する",
     "小数は小数点以下6桁へ四捨五入する（半数は0から遠い方へ丸める）",
     "文字列はJSONの規則に従ってエスケープする"
   ],
-  "引数": { "metrics": "出力する指標" },
-  "戻り値": { "json": "schemaとversionを含むUTF-8のJSON文字列" },
-  "副作用": { "なし": "外部状態を使わない" },
+  "引数": {
+    "metrics": "出力する指標"
+  },
+  "戻り値": {
+    "json": "schemaとversionを含むUTF-8のJSON文字列"
+  },
+  "副作用": {
+    "なし": "外部状態を使わない"
+  },
   "エラー": {
     "invalid_argument": "小数値が有限でない、または出力範囲を超える"
   }
-} */
+}
+*/
 std::string serialize_league_diversity_metrics(const LeagueDiversityMetrics& metrics) {
     std::string out = "{";
     put_raw(out, "schema", quoted(kLeagueDiversitySchemaName));
@@ -874,21 +1256,31 @@ std::string serialize_league_diversity_metrics(const LeagueDiversityMetrics& met
     return out;
 }
 
-/* {
-  "責務": { "deserialize_league_diversity_metrics": "schemaとversionを検証してJSON文書から多様性指標を復元する" },
+/*
+{
+  "責務": {
+    "deserialize_league_diversity_metrics": "schemaとversionを検証してJSON文書から多様性指標を復元する"
+  },
   "処理": [
     "JSONを厳密に構文解析する",
     "schemaがkadoka.league_diversity_metricsであることを確認する",
     "versionが対応版（1）であることを確認する",
     "各フィールドの型と存在を確認して値を復元する"
   ],
-  "引数": { "json": "読み込む文書" },
-  "戻り値": { "metrics": "復元した多様性指標" },
-  "副作用": { "なし": "外部状態を使わない" },
+  "引数": {
+    "json": "読み込む文書"
+  },
+  "戻り値": {
+    "metrics": "復元した多様性指標"
+  },
+  "副作用": {
+    "なし": "外部状態を使わない"
+  },
   "エラー": {
     "invalid_argument": "JSON構文エラー、schemaの不一致、未知のversion、必須フィールドの欠落や型違い"
   }
-} */
+}
+*/
 LeagueDiversityMetrics deserialize_league_diversity_metrics(std::string_view json) {
     const JsonValue root = JsonParser(json).parse_document();
     if (root.kind != JsonKind::object)

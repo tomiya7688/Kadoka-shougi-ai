@@ -28,9 +28,28 @@ using kadoka::dataset::TransformOutput;
 int g_checks = 0;
 int g_failures = 0;
 
-// {"責務": {"check": "条件が偽なら失敗として記録する"}, "処理": ["チェック数を増やす",
-// "偽なら失敗名を標準エラーへ出す"], "引数": {"condition": "検査する条件", "name": "失敗時に表示する名前"}, "戻り値":
-// {}, "副作用": {"g_checks・g_failures": "件数を更新する"}, "エラー": {"なし": "例外を投げない"}}
+/*
+{
+  "責務": {
+    "check": "条件が偽なら失敗として記録する"
+  },
+  "処理": [
+    "チェック数を増やす",
+    "偽なら失敗名を標準エラーへ出す"
+  ],
+  "引数": {
+    "condition": "検査する条件",
+    "name": "失敗時に表示する名前"
+  },
+  "戻り値": {},
+  "副作用": {
+    "g_checks・g_failures": "件数を更新する"
+  },
+  "エラー": {
+    "なし": "例外を投げない"
+  }
+}
+*/
 void check(bool condition, const char* name) {
     ++g_checks;
     if (!condition) {
@@ -39,10 +58,29 @@ void check(bool condition, const char* name) {
     }
 }
 
-// {"責務": {"throws_invalid": "操作がstd::invalid_argumentを投げるかを判定する"}, "処理": ["操作を実行する",
-// "invalid_argumentなら真を返す"], "引数": {"action": "検査する操作"}, "戻り値": {"thrown":
-// "invalid_argumentを投げた場合true"}, "副作用": {"なし": "操作の副作用に従う"}, "エラー": {"なし":
-// "他の例外は偽として扱う"}}
+/*
+{
+  "責務": {
+    "throws_invalid": "操作がstd::invalid_argumentを投げるかを判定する"
+  },
+  "処理": [
+    "操作を実行する",
+    "invalid_argumentなら真を返す"
+  ],
+  "引数": {
+    "action": "検査する操作"
+  },
+  "戻り値": {
+    "thrown": "invalid_argumentを投げた場合true"
+  },
+  "副作用": {
+    "なし": "操作の副作用に従う"
+  },
+  "エラー": {
+    "なし": "他の例外は偽として扱う"
+  }
+}
+*/
 template <typename Action> bool throws_invalid(Action action) {
     try {
         action();
@@ -54,10 +92,29 @@ template <typename Action> bool throws_invalid(Action action) {
     return false;
 }
 
-// {"責務": {"throws_runtime": "操作がstd::runtime_errorを投げるかを判定する"}, "処理": ["操作を実行する",
-// "runtime_errorなら真を返す"], "引数": {"action": "検査する操作"}, "戻り値": {"thrown":
-// "runtime_errorを投げた場合true"}, "副作用": {"なし": "操作の副作用に従う"}, "エラー": {"なし":
-// "他の例外は偽として扱う"}}
+/*
+{
+  "責務": {
+    "throws_runtime": "操作がstd::runtime_errorを投げるかを判定する"
+  },
+  "処理": [
+    "操作を実行する",
+    "runtime_errorなら真を返す"
+  ],
+  "引数": {
+    "action": "検査する操作"
+  },
+  "戻り値": {
+    "thrown": "runtime_errorを投げた場合true"
+  },
+  "副作用": {
+    "なし": "操作の副作用に従う"
+  },
+  "エラー": {
+    "なし": "他の例外は偽として扱う"
+  }
+}
+*/
 template <typename Action> bool throws_runtime(Action action) {
     try {
         action();
@@ -69,16 +126,53 @@ template <typename Action> bool throws_runtime(Action action) {
     return false;
 }
 
-// {"責務": {"make_record": "キーとフィールドからレコードを作る"}, "処理": ["引数をレコードへ詰める"], "引数": {"key":
-// "レコードキー", "fields": "フィールド写像"}, "戻り値": {"record": "作成したレコード"}, "副作用": {"なし":
-// "純粋関数"}, "エラー": {"なし": "例外を投げない"}}
+/*
+{
+  "責務": {
+    "make_record": "キーとフィールドからレコードを作る"
+  },
+  "処理": [
+    "引数をレコードへ詰める"
+  ],
+  "引数": {
+    "key": "レコードキー",
+    "fields": "フィールド写像"
+  },
+  "戻り値": {
+    "record": "作成したレコード"
+  },
+  "副作用": {
+    "なし": "純粋関数"
+  },
+  "エラー": {
+    "なし": "例外を投げない"
+  }
+}
+*/
 DatasetRecord make_record(std::string key, std::map<std::string, std::string> fields) {
     return DatasetRecord{std::move(key), std::move(fields)};
 }
 
-// {"責務": {"make_raw": "テスト用のraw Datasetを作る（重複キーと欠落フィールドを含む）"}, "処理":
-// ["training用途のレコード列を組み立てる"], "引数": {}, "戻り値": {"snapshot": "raw Dataset"}, "副作用": {"なし":
-// "純粋関数"}, "エラー": {"なし": "例外を投げない"}}
+/*
+{
+  "責務": {
+    "make_raw": "テスト用のraw Datasetを作る（重複キーと欠落フィールドを含む）"
+  },
+  "処理": [
+    "training用途のレコード列を組み立てる"
+  ],
+  "引数": {},
+  "戻り値": {
+    "snapshot": "raw Dataset"
+  },
+  "副作用": {
+    "なし": "純粋関数"
+  },
+  "エラー": {
+    "なし": "例外を投げない"
+  }
+}
+*/
 DatasetSnapshot make_raw() {
     DatasetSnapshot raw;
     raw.dataset_id = "raw_v1";
@@ -93,39 +187,144 @@ DatasetSnapshot make_raw() {
     return raw;
 }
 
-// {"責務": {"FakeTransformer": "契約と挙動を外から指定できるテスト用変換器"}, "フィールド": {"id_": "変換器ID",
-// "contract_": "返す契約", "output_role_": "出力用途", "flip_": "呼び出しごとに結果を変えるか（非決定の模擬）",
-// "calls_": "呼び出し回数"}, "処理": ["入力レコードをそのまま、または呼び出し回数に応じて変えて返す"]}
+/*
+{
+  "責務": {
+    "FakeTransformer": "契約と挙動を外から指定できるテスト用変換器"
+  },
+  "フィールド": {
+    "id_": "変換器ID",
+    "contract_": "返す契約",
+    "output_role_": "出力用途",
+    "flip_": "呼び出しごとに結果を変えるか（非決定の模擬）",
+    "calls_": "呼び出し回数"
+  },
+  "処理": [
+    "入力レコードをそのまま、または呼び出し回数に応じて変えて返す"
+  ]
+}
+*/
 class FakeTransformer final : public DatasetTransformer {
   public:
-    // {"責務": {"FakeTransformer": "テスト用変換器を組み立てる"}, "引数": {"id": "変換器ID", "contract": "契約",
-    // "output_role": "出力用途", "flip": "非決定の模擬をするか"}, "戻り値": {}, "副作用": {"なし":
-    // "状態は呼び出し回数のみ"}, "エラー": {"なし": "例外を投げない"}}
+    /*
+    {
+      "責務": {
+        "FakeTransformer": "テスト用変換器を組み立てる"
+      },
+      "引数": {
+        "id": "変換器ID",
+        "contract": "契約",
+        "output_role": "出力用途",
+        "flip": "非決定の模擬をするか"
+      },
+      "戻り値": {},
+      "副作用": {
+        "なし": "状態は呼び出し回数のみ"
+      },
+      "エラー": {
+        "なし": "例外を投げない"
+      }
+    }
+    */
     FakeTransformer(std::string id, TransformerContract contract, DatasetRole output_role, bool flip = false)
         : id_(std::move(id)), contract_(std::move(contract)), output_role_(output_role), flip_(flip) {}
 
-    // {"責務": {"id": "テスト用変換器のIDを返す"}, "処理": ["保持しているIDを返す"], "引数": {}, "戻り値": {"id":
-    // "変換器ID"}, "副作用": {"なし": "状態を変更しない"}, "エラー": {"なし": "例外を投げない"}}
+    /*
+    {
+      "責務": {
+        "id": "テスト用変換器のIDを返す"
+      },
+      "処理": [
+        "保持しているIDを返す"
+      ],
+      "引数": {},
+      "戻り値": {
+        "id": "変換器ID"
+      },
+      "副作用": {
+        "なし": "状態を変更しない"
+      },
+      "エラー": {
+        "なし": "例外を投げない"
+      }
+    }
+    */
     std::string id() const override {
         return id_;
     }
 
-    // {"責務": {"version": "テスト用変換器の版を返す"}, "処理": ["固定の版1を返す"], "引数": {}, "戻り値": {"version":
-    // "1"}, "副作用": {"なし": "状態を変更しない"}, "エラー": {"なし": "例外を投げない"}}
+    /*
+    {
+      "責務": {
+        "version": "テスト用変換器の版を返す"
+      },
+      "処理": [
+        "固定の版1を返す"
+      ],
+      "引数": {},
+      "戻り値": {
+        "version": "1"
+      },
+      "副作用": {
+        "なし": "状態を変更しない"
+      },
+      "エラー": {
+        "なし": "例外を投げない"
+      }
+    }
+    */
     std::string version() const override {
         return "1";
     }
 
-    // {"責務": {"contract": "保持している契約を返す"}, "処理": ["契約の写しを返す"], "引数": {}, "戻り値": {"contract":
-    // "変換器の契約"}, "副作用": {"なし": "状態を変更しない"}, "エラー": {"なし": "例外を投げない"}}
+    /*
+    {
+      "責務": {
+        "contract": "保持している契約を返す"
+      },
+      "処理": [
+        "契約の写しを返す"
+      ],
+      "引数": {},
+      "戻り値": {
+        "contract": "変換器の契約"
+      },
+      "副作用": {
+        "なし": "状態を変更しない"
+      },
+      "エラー": {
+        "なし": "例外を投げない"
+      }
+    }
+    */
     TransformerContract contract() const override {
         return contract_;
     }
 
-    // {"責務": {"transform": "入力を複製して返し、非決定モードでは呼び出しごとに1件追加する"}, "処理":
-    // ["入力レコードを複製する", "非決定モードなら呼び出し回数のキーを追加する"], "引数": {"input": "入力Dataset",
-    // "parameters": "未使用"}, "戻り値": {"output": "出力用途とレコード列"}, "副作用": {"calls_":
-    // "呼び出し回数を増やす"}, "エラー": {"なし": "例外を投げない"}}
+    /*
+    {
+      "責務": {
+        "transform": "入力を複製して返し、非決定モードでは呼び出しごとに1件追加する"
+      },
+      "処理": [
+        "入力レコードを複製する",
+        "非決定モードなら呼び出し回数のキーを追加する"
+      ],
+      "引数": {
+        "input": "入力Dataset",
+        "parameters": "未使用"
+      },
+      "戻り値": {
+        "output": "出力用途とレコード列"
+      },
+      "副作用": {
+        "calls_": "呼び出し回数を増やす"
+      },
+      "エラー": {
+        "なし": "例外を投げない"
+      }
+    }
+    */
     TransformOutput transform(const DatasetSnapshot& input, const TransformerParameters&) const override {
         ++calls_;
         TransformOutput output;
@@ -145,9 +344,28 @@ class FakeTransformer final : public DatasetTransformer {
     mutable int calls_ = 0;
 };
 
-// {"責務": {"passthrough_contract": "用途と版に依存しない最小の契約を作る"}, "処理":
-// ["training入力とtraining出力の契約を組み立てる"], "引数": {"output_roles": "出力用途の集合"}, "戻り値": {"contract":
-// "テスト用契約"}, "副作用": {"なし": "純粋関数"}, "エラー": {"なし": "例外を投げない"}}
+/*
+{
+  "責務": {
+    "passthrough_contract": "用途と版に依存しない最小の契約を作る"
+  },
+  "処理": [
+    "training入力とtraining出力の契約を組み立てる"
+  ],
+  "引数": {
+    "output_roles": "出力用途の集合"
+  },
+  "戻り値": {
+    "contract": "テスト用契約"
+  },
+  "副作用": {
+    "なし": "純粋関数"
+  },
+  "エラー": {
+    "なし": "例外を投げない"
+  }
+}
+*/
 TransformerContract passthrough_contract(std::vector<DatasetRole> output_roles) {
     TransformerContract contract;
     contract.input_roles = {DatasetRole::training};
@@ -156,9 +374,26 @@ TransformerContract passthrough_contract(std::vector<DatasetRole> output_roles) 
     return contract;
 }
 
-// {"責務": {"sample_provenance": "直列化テスト用のプロヴェナンスを作る"}, "処理":
-// ["既知の値で1件のプロヴェナンスを組み立てる"], "引数": {}, "戻り値": {"provenance": "テスト用プロヴェナンス"},
-// "副作用": {"なし": "純粋関数"}, "エラー": {"なし": "例外を投げない"}}
+/*
+{
+  "責務": {
+    "sample_provenance": "直列化テスト用のプロヴェナンスを作る"
+  },
+  "処理": [
+    "既知の値で1件のプロヴェナンスを組み立てる"
+  ],
+  "引数": {},
+  "戻り値": {
+    "provenance": "テスト用プロヴェナンス"
+  },
+  "副作用": {
+    "なし": "純粋関数"
+  },
+  "エラー": {
+    "なし": "例外を投げない"
+  }
+}
+*/
 DatasetProvenance sample_provenance() {
     DatasetProvenance provenance;
     provenance.derived_dataset_id = "tactical_v1";
@@ -172,10 +407,31 @@ DatasetProvenance sample_provenance() {
     return provenance;
 }
 
-// {"責務": {"replace_once": "文字列内の最初の一致を置き換えて返す（一致しなければ元の文字列）"}, "処理":
-// ["一致位置を探す", "一致したら置換する"], "引数": {"text": "元の文字列", "from": "探す文字列", "to":
-// "置換後の文字列"}, "戻り値": {"result": "置換後の文字列"}, "副作用": {"なし": "純粋関数"}, "エラー": {"なし":
-// "例外を投げない"}}
+/*
+{
+  "責務": {
+    "replace_once": "文字列内の最初の一致を置き換えて返す（一致しなければ元の文字列）"
+  },
+  "処理": [
+    "一致位置を探す",
+    "一致したら置換する"
+  ],
+  "引数": {
+    "text": "元の文字列",
+    "from": "探す文字列",
+    "to": "置換後の文字列"
+  },
+  "戻り値": {
+    "result": "置換後の文字列"
+  },
+  "副作用": {
+    "なし": "純粋関数"
+  },
+  "エラー": {
+    "なし": "例外を投げない"
+  }
+}
+*/
 std::string replace_once(std::string text, const std::string& from, const std::string& to) {
     const std::size_t at = text.find(from);
     if (at != std::string::npos) {
@@ -184,10 +440,26 @@ std::string replace_once(std::string text, const std::string& from, const std::s
     return text;
 }
 
-// {"責務": {"run_checks": "全テストを実行し、チェック数と失敗数を表示する"}, "処理":
-// ["SHA-256・ダイジェスト・検証・変換器・レジストリ・パイプライン・プロヴェナンスの順に検査する"], "引数": {},
-// "戻り値": {"failures": "失敗件数"}, "副作用": {"標準出力": "結果を表示する"}, "エラー": {"なし":
-// "検査中の例外は失敗として扱う"}}
+/*
+{
+  "責務": {
+    "run_checks": "全テストを実行し、チェック数と失敗数を表示する"
+  },
+  "処理": [
+    "SHA-256・ダイジェスト・検証・変換器・レジストリ・パイプライン・プロヴェナンスの順に検査する"
+  ],
+  "引数": {},
+  "戻り値": {
+    "failures": "失敗件数"
+  },
+  "副作用": {
+    "標準出力": "結果を表示する"
+  },
+  "エラー": {
+    "なし": "検査中の例外は失敗として扱う"
+  }
+}
+*/
 int run_checks() {
     // SHA-256 の既知解答（標準ベクタと hashlib による値）
     check(kadoka::dataset::sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -422,9 +694,27 @@ int run_checks() {
 
 } // namespace
 
-// {"責務": {"main": "dataset_transformer_test の全チェックを実行し、失敗があれば非0で終了する"}, "処理": ["run_checks
-// を呼ぶ", "失敗件数を終了コードにする"], "引数": {}, "戻り値": {"exit_code": "0で成功、非0で失敗"}, "副作用":
-// {"標準出力": "件数と結果を表示する"}, "エラー": {"std::exception": "想定外の例外は報告して非0で終了する"}}
+/*
+{
+  "責務": {
+    "main": "dataset_transformer_test の全チェックを実行し、失敗があれば非0で終了する"
+  },
+  "処理": [
+    "run_checks を呼ぶ",
+    "失敗件数を終了コードにする"
+  ],
+  "引数": {},
+  "戻り値": {
+    "exit_code": "0で成功、非0で失敗"
+  },
+  "副作用": {
+    "標準出力": "件数と結果を表示する"
+  },
+  "エラー": {
+    "std::exception": "想定外の例外は報告して非0で終了する"
+  }
+}
+*/
 int main() {
     try {
         const int failures = run_checks();

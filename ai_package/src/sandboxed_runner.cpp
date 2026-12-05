@@ -14,15 +14,23 @@ namespace kadoka::shogi::ai_package {
 
 namespace {
 
-// {
-//   "責務": { "json_escape": "文字列をJSONの文字列リテラルの中身として安全な形へ変換する" },
-//   "引数": { "text": "変換する文字列（UTF-8 の多バイト文字はそのまま通す）" },
-//   "戻り値": { "escaped": "引用符や制御文字をエスケープした文字列" },
-//   "処理": [
-//     "引用符・バックスラッシュ・改行・タブ・復帰を2文字の表記へ変える",
-//     "その他の制御文字（0x20未満）は \\u00XX の形にする"
-//   ]
-// }
+/*
+{
+  "責務": {
+    "json_escape": "文字列をJSONの文字列リテラルの中身として安全な形へ変換する"
+  },
+  "引数": {
+    "text": "変換する文字列（UTF-8 の多バイト文字はそのまま通す）"
+  },
+  "戻り値": {
+    "escaped": "引用符や制御文字をエスケープした文字列"
+  },
+  "処理": [
+    "引用符・バックスラッシュ・改行・タブ・復帰を2文字の表記へ変える",
+    "その他の制御文字（0x20未満）は \\u00XX の形にする"
+  ]
+}
+*/
 std::string json_escape(std::string_view text) {
     // 16進の桁を表す文字列。\u00XX の下位2桁の変換に使う
     constexpr char kHex[] = "0123456789abcdef";
@@ -61,47 +69,79 @@ std::string json_escape(std::string_view text) {
     return out;
 }
 
-// {
-//   "責務": { "bool_text": "真偽値をJSONの真偽リテラルへ変換する" },
-//   "引数": { "value": "変換する真偽値" },
-//   "戻り値": { "text": "true または false" }
-// }
+/*
+{
+  "責務": {
+    "bool_text": "真偽値をJSONの真偽リテラルへ変換する"
+  },
+  "引数": {
+    "value": "変換する真偽値"
+  },
+  "戻り値": {
+    "text": "true または false"
+  }
+}
+*/
 std::string bool_text(bool value) {
     return value ? "true" : "false";
 }
 
-// {
-//   "責務": { "optional_int_text": "任意の整数をJSONの数値またはnullへ変換する" },
-//   "引数": { "value": "変換する整数。空の場合がある" },
-//   "戻り値": { "text": "値があれば10進数の文字列、無ければ null" }
-// }
+/*
+{
+  "責務": {
+    "optional_int_text": "任意の整数をJSONの数値またはnullへ変換する"
+  },
+  "引数": {
+    "value": "変換する整数。空の場合がある"
+  },
+  "戻り値": {
+    "text": "値があれば10進数の文字列、無ければ null"
+  }
+}
+*/
 std::string optional_int_text(const std::optional<int>& value) {
     return value ? std::to_string(*value) : std::string("null");
 }
 
-// {
-//   "責務": { "stream_text": "捕捉した出力の大きさと打ち切りの有無を、本文を除いたJSONオブジェクトへ変換する" },
-//   "引数": { "stream": "変換する捕捉結果" },
-//   "戻り値": { "json": "bytes・kept・truncated を持つJSONオブジェクト" },
-//   "処理": ["総バイト数・保持したバイト数・打ち切りの有無だけを書く"]
-// }
+/*
+{
+  "責務": {
+    "stream_text": "捕捉した出力の大きさと打ち切りの有無を、本文を除いたJSONオブジェクトへ変換する"
+  },
+  "引数": {
+    "stream": "変換する捕捉結果"
+  },
+  "戻り値": {
+    "json": "bytes・kept・truncated を持つJSONオブジェクト"
+  },
+  "処理": [
+    "総バイト数・保持したバイト数・打ち切りの有無だけを書く"
+  ]
+}
+*/
 std::string stream_text(const CapturedStream& stream) {
     return "{\"bytes\":" + std::to_string(stream.total_bytes) + ",\"kept\":" + std::to_string(stream.text.size()) +
            ",\"truncated\":" + bool_text(stream.truncated) + "}";
 }
 
-// {
-//   "責務": { "find_option_problem": "オプションと起動設定の不備を探し、最初の1件の説明を返す" },
-//   "引数": {
-//     "options": "検査するオプション",
-//     "launch": "検査する起動設定"
-//   },
-//   "戻り値": { "problem": "不備の説明。問題がなければ空" },
-//   "処理": [
-//     "timeout と poll_interval が正の値で、poll_interval が timeout 以下であることを確認する",
-//     "作業ディレクトリが空でないことを確認する"
-//   ]
-// }
+/*
+{
+  "責務": {
+    "find_option_problem": "オプションと起動設定の不備を探し、最初の1件の説明を返す"
+  },
+  "引数": {
+    "options": "検査するオプション",
+    "launch": "検査する起動設定"
+  },
+  "戻り値": {
+    "problem": "不備の説明。問題がなければ空"
+  },
+  "処理": [
+    "timeout と poll_interval が正の値で、poll_interval が timeout 以下であることを確認する",
+    "作業ディレクトリが空でないことを確認する"
+  ]
+}
+*/
 std::optional<std::string> find_option_problem(const SandboxedRunnerOptions& options,
                                                const SandboxLaunchConfig& launch) {
     const std::chrono::milliseconds zero{0};
@@ -120,15 +160,23 @@ std::optional<std::string> find_option_problem(const SandboxedRunnerOptions& opt
     return std::nullopt;
 }
 
-// {
-//   "責務": { "collect_output": "子プロセスの出力を取り出し、流れごとに上限つきで報告へ捕捉する" },
-//   "引数": {
-//     "session": "出力を取り出す子プロセス",
-//     "report": "捕捉先の報告"
-//   },
-//   "処理": ["溜まっている出力のかたまりを発生順に、対応する流れの捕捉器へ渡す"],
-//   "副作用": { "内部状態": "報告の捕捉結果を更新する" }
-// }
+/*
+{
+  "責務": {
+    "collect_output": "子プロセスの出力を取り出し、流れごとに上限つきで報告へ捕捉する"
+  },
+  "引数": {
+    "session": "出力を取り出す子プロセス",
+    "report": "捕捉先の報告"
+  },
+  "処理": [
+    "溜まっている出力のかたまりを発生順に、対応する流れの捕捉器へ渡す"
+  ],
+  "副作用": {
+    "内部状態": "報告の捕捉結果を更新する"
+  }
+}
+*/
 void collect_output(ProcessSession& session, SandboxedRunnerExitReport& report) {
     for (const OutputChunk& chunk : session.drain_output()) {
         if (chunk.stream == StreamKind::standard_output) {
@@ -141,14 +189,18 @@ void collect_output(ProcessSession& session, SandboxedRunnerExitReport& report) 
 
 } // namespace
 
-// {
-//   "責務": { "CapturedStream::append": "出力のかたまりを上限まで取り込み、超えた分は捨てて打ち切りを記録する" },
-//   "処理": [
-//     "総バイト数を必ず加算する",
-//     "上限までの残り容量だけを text へ追加する",
-//     "総バイト数が上限を超えていれば truncated を立てる"
-//   ]
-// }
+/*
+{
+  "責務": {
+    "CapturedStream::append": "出力のかたまりを上限まで取り込み、超えた分は捨てて打ち切りを記録する"
+  },
+  "処理": [
+    "総バイト数を必ず加算する",
+    "上限までの残り容量だけを text へ追加する",
+    "総バイト数が上限を超えていれば truncated を立てる"
+  ]
+}
+*/
 void CapturedStream::append(std::string_view bytes) {
     total_bytes += bytes.size();
     if (text.size() < limit_bytes) {
@@ -159,10 +211,16 @@ void CapturedStream::append(std::string_view bytes) {
     truncated = total_bytes > limit_bytes;
 }
 
-// {
-//   "責務": { "sandboxed_runner_state_name": "進行段階を固定の英小文字の名前へ変換する" },
-//   "戻り値": { "name": "created 等の固定名" }
-// }
+/*
+{
+  "責務": {
+    "sandboxed_runner_state_name": "進行段階を固定の英小文字の名前へ変換する"
+  },
+  "戻り値": {
+    "name": "created 等の固定名"
+  }
+}
+*/
 std::string_view sandboxed_runner_state_name(SandboxedRunnerState state) noexcept {
     switch (state) {
     case SandboxedRunnerState::created:
@@ -181,10 +239,16 @@ std::string_view sandboxed_runner_state_name(SandboxedRunnerState state) noexcep
     return "unknown";
 }
 
-// {
-//   "責務": { "runner_outcome_name": "実行結果の種類を固定の英小文字の名前へ変換する" },
-//   "戻り値": { "name": "completed 等の固定名" }
-// }
+/*
+{
+  "責務": {
+    "runner_outcome_name": "実行結果の種類を固定の英小文字の名前へ変換する"
+  },
+  "戻り値": {
+    "name": "completed 等の固定名"
+  }
+}
+*/
 std::string_view runner_outcome_name(RunnerOutcome outcome) noexcept {
     switch (outcome) {
     case RunnerOutcome::completed:
@@ -213,10 +277,16 @@ std::string_view runner_outcome_name(RunnerOutcome outcome) noexcept {
     return "unknown";
 }
 
-// {
-//   "責務": { "sandboxed_runner_transition_allowed": "進行段階の遷移が許されるかを判定する（状態機械の定義）" },
-//   "戻り値": { "allowed": "許される遷移なら true" }
-// }
+/*
+{
+  "責務": {
+    "sandboxed_runner_transition_allowed": "進行段階の遷移が許されるかを判定する（状態機械の定義）"
+  },
+  "戻り値": {
+    "allowed": "許される遷移なら true"
+  }
+}
+*/
 bool sandboxed_runner_transition_allowed(SandboxedRunnerState from, SandboxedRunnerState to) noexcept {
     switch (from) {
     case SandboxedRunnerState::created:
@@ -235,29 +305,51 @@ bool sandboxed_runner_transition_allowed(SandboxedRunnerState from, SandboxedRun
     return false;
 }
 
-// {
-//   "責務": { "SandboxedRunner::SandboxedRunner": "依存と設定を保持し、未実行の runner を作る" },
-//   "副作用": { "内部状態": "依存と設定を保持し、状態を created にする" }
-// }
+/*
+{
+  "責務": {
+    "SandboxedRunner::SandboxedRunner": "依存と設定を保持し、未実行の runner を作る"
+  },
+  "副作用": {
+    "内部状態": "依存と設定を保持し、状態を created にする"
+  }
+}
+*/
 SandboxedRunner::SandboxedRunner(const SandboxBackend& backend, ProcessLauncher& launcher, ManifestPermissions manifest,
                                  SandboxLaunchConfig launch, SandboxedRunnerOptions options)
     : backend_(backend), launcher_(launcher), manifest_(std::move(manifest)), launch_(std::move(launch)),
       options_(std::move(options)) {}
 
-// {
-//   "責務": { "SandboxedRunner::state": "現在の進行段階を返す" },
-//   "戻り値": { "state": "現在の段階" }
-// }
+/*
+{
+  "責務": {
+    "SandboxedRunner::state": "現在の進行段階を返す"
+  },
+  "戻り値": {
+    "state": "現在の段階"
+  }
+}
+*/
 SandboxedRunnerState SandboxedRunner::state() const noexcept {
     return state_;
 }
 
-// {
-//   "責務": { "SandboxedRunner::transition_to": "進行段階を遷移させ、許されない遷移なら例外にする" },
-//   "引数": { "next": "移る先の段階" },
-//   "エラー": { "std::logic_error": "状態機械で許されない遷移の場合" },
-//   "副作用": { "内部状態": "state_ を更新する" }
-// }
+/*
+{
+  "責務": {
+    "SandboxedRunner::transition_to": "進行段階を遷移させ、許されない遷移なら例外にする"
+  },
+  "引数": {
+    "next": "移る先の段階"
+  },
+  "エラー": {
+    "std::logic_error": "状態機械で許されない遷移の場合"
+  },
+  "副作用": {
+    "内部状態": "state_ を更新する"
+  }
+}
+*/
 void SandboxedRunner::transition_to(SandboxedRunnerState next) {
     if (!sandboxed_runner_transition_allowed(state_, next)) {
         throw std::logic_error(std::string("不正な状態遷移です: ") + std::string(sandboxed_runner_state_name(state_)) +
@@ -266,12 +358,24 @@ void SandboxedRunner::transition_to(SandboxedRunnerState next) {
     state_ = next;
 }
 
-// {
-//   "責務": { "SandboxedRunner::finish_failed": "失敗の結果を報告へ入れて、failed へ遷移させる" },
-//   "引数": { "report": "途中までの報告", "outcome": "失敗の種類", "message": "理由" },
-//   "戻り値": { "report": "失敗として確定した報告" },
-//   "副作用": { "内部状態": "state_ を failed にする" }
-// }
+/*
+{
+  "責務": {
+    "SandboxedRunner::finish_failed": "失敗の結果を報告へ入れて、failed へ遷移させる"
+  },
+  "引数": {
+    "report": "途中までの報告",
+    "outcome": "失敗の種類",
+    "message": "理由"
+  },
+  "戻り値": {
+    "report": "失敗として確定した報告"
+  },
+  "副作用": {
+    "内部状態": "state_ を failed にする"
+  }
+}
+*/
 SandboxedRunnerExitReport SandboxedRunner::finish_failed(SandboxedRunnerExitReport report, RunnerOutcome outcome,
                                                          std::string message) {
     transition_to(SandboxedRunnerState::failed);
@@ -281,17 +385,28 @@ SandboxedRunnerExitReport SandboxedRunner::finish_failed(SandboxedRunnerExitRepo
     return report;
 }
 
-// {
-//   "責務": { "SandboxedRunner::run": "方針の作成・判定・起動・監視・報告を一度だけ行い、最終結果を返す" },
-//   "処理": [
-//     "オプション検査、方針作成、backend の判定、隔離の要否の判定の順に進む",
-//     "判定を通った後だけ起動し、poll_interval ごとに出力を捕捉して終了を確認する",
-//     "timeout・キャンセルでは強制終了し、grace の間だけ終了を待つ"
-//   ],
-//   "戻り値": { "report": "構造化された最終報告。失敗でも必ず返す" },
-//   "エラー": { "std::logic_error": "2回目以降の呼び出し（状態機械の不正な遷移を含む）" },
-//   "副作用": { "プロセス": "判定を通れば子プロセスを起動し、必要なら強制終了する", "内部状態": "状態を進める" }
-// }
+/*
+{
+  "責務": {
+    "SandboxedRunner::run": "方針の作成・判定・起動・監視・報告を一度だけ行い、最終結果を返す"
+  },
+  "処理": [
+    "オプション検査、方針作成、backend の判定、隔離の要否の判定の順に進む",
+    "判定を通った後だけ起動し、poll_interval ごとに出力を捕捉して終了を確認する",
+    "timeout・キャンセルでは強制終了し、grace の間だけ終了を待つ"
+  ],
+  "戻り値": {
+    "report": "構造化された最終報告。失敗でも必ず返す"
+  },
+  "エラー": {
+    "std::logic_error": "2回目以降の呼び出し（状態機械の不正な遷移を含む）"
+  },
+  "副作用": {
+    "プロセス": "判定を通れば子プロセスを起動し、必要なら強制終了する",
+    "内部状態": "状態を進める"
+  }
+}
+*/
 SandboxedRunnerExitReport SandboxedRunner::run() {
     if (started_) {
         throw std::logic_error("SandboxedRunner::run は1つの runner につき1回だけ呼べます");
@@ -365,16 +480,28 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
     }
 }
 
-// {
-//   "責務": { "SandboxedRunner::drive": "起動済みの子プロセスを、終了・timeout・キャンセルまで監視する" },
-//   "引数": { "session": "監視する子プロセス", "report": "途中までの報告" },
-//   "戻り値": { "report": "監視結果を入れた報告" },
-//   "処理": [
-//     "出力を取り出し、キャンセル要求を確認し、poll_interval だけ終了を待つ",
-//     "終了していれば結果を確定し、超えた時間が timeout 以上なら強制終了する"
-//   ],
-//   "副作用": { "プロセス": "必要なら子プロセスを強制終了する", "内部状態": "状態を進める" }
-// }
+/*
+{
+  "責務": {
+    "SandboxedRunner::drive": "起動済みの子プロセスを、終了・timeout・キャンセルまで監視する"
+  },
+  "引数": {
+    "session": "監視する子プロセス",
+    "report": "途中までの報告"
+  },
+  "戻り値": {
+    "report": "監視結果を入れた報告"
+  },
+  "処理": [
+    "出力を取り出し、キャンセル要求を確認し、poll_interval だけ終了を待つ",
+    "終了していれば結果を確定し、超えた時間が timeout 以上なら強制終了する"
+  ],
+  "副作用": {
+    "プロセス": "必要なら子プロセスを強制終了する",
+    "内部状態": "状態を進める"
+  }
+}
+*/
 SandboxedRunnerExitReport SandboxedRunner::drive(ProcessSession& session, SandboxedRunnerExitReport report) {
     const std::chrono::milliseconds slice = options_.poll_interval;
     for (;;) {
@@ -413,17 +540,26 @@ SandboxedRunnerExitReport SandboxedRunner::drive(ProcessSession& session, Sandbo
     }
 }
 
-// {
-//   "責務": { "SandboxedRunner::stop": "子プロセスを強制終了し、grace の間だけ終了を確認して報告を確定する" },
-//   "引数": {
-//     "session": "強制終了する子プロセス",
-//     "report": "途中までの報告",
-//     "outcome": "強制終了の理由（timed_out か cancelled）",
-//     "message": "理由の説明"
-//   },
-//   "戻り値": { "report": "強制終了後の報告" },
-//   "副作用": { "プロセス": "終了シグナルを送る", "内部状態": "状態を killed にする" }
-// }
+/*
+{
+  "責務": {
+    "SandboxedRunner::stop": "子プロセスを強制終了し、grace の間だけ終了を確認して報告を確定する"
+  },
+  "引数": {
+    "session": "強制終了する子プロセス",
+    "report": "途中までの報告",
+    "outcome": "強制終了の理由（timed_out か cancelled）",
+    "message": "理由の説明"
+  },
+  "戻り値": {
+    "report": "強制終了後の報告"
+  },
+  "副作用": {
+    "プロセス": "終了シグナルを送る",
+    "内部状態": "状態を killed にする"
+  }
+}
+*/
 SandboxedRunnerExitReport SandboxedRunner::stop(ProcessSession& session, SandboxedRunnerExitReport report,
                                                 RunnerOutcome outcome, std::string message) {
     transition_to(SandboxedRunnerState::killed);
@@ -447,15 +583,23 @@ SandboxedRunnerExitReport SandboxedRunner::stop(ProcessSession& session, Sandbox
     return report;
 }
 
-// {
-//   "責務": { "summarize_sandboxed_runner_report":
-//   "報告の要約を、固定の順序のJSON文字列へ変換する（捕捉した本文は含めない）" }, "引数": { "report": "要約する報告" },
-//   "戻り値": { "json": "state・outcome・終了情報・出力の大きさ・理由を持つJSON文字列" },
-//   "処理": [
-//     "文字列は JSON の規則に従ってエスケープする",
-//     "捕捉した出力の本文は含めず、バイト数と打ち切りの有無だけを書く"
-//   ]
-// }
+/*
+{
+  "責務": {
+    "summarize_sandboxed_runner_report": "報告の要約を、固定の順序のJSON文字列へ変換する（捕捉した本文は含めない）"
+  },
+  "引数": {
+    "report": "要約する報告"
+  },
+  "戻り値": {
+    "json": "state・outcome・終了情報・出力の大きさ・理由を持つJSON文字列"
+  },
+  "処理": [
+    "文字列は JSON の規則に従ってエスケープする",
+    "捕捉した出力の本文は含めず、バイト数と打ち切りの有無だけを書く"
+  ]
+}
+*/
 std::string summarize_sandboxed_runner_report(const SandboxedRunnerExitReport& report) {
     std::string json = "{";
     json += "\"state\":\"" + std::string(sandboxed_runner_state_name(report.state)) + "\"";

@@ -22,15 +22,22 @@ namespace {
 int g_assertions = 0;
 int g_failures = 0;
 
-// {
-//   "責務": { "check": "条件を1件検査し、失敗なら場所と説明を表示する" },
-//   "引数": {
-//     "ok": "検査する条件の結果",
-//     "expression": "条件の文字列（表示用）",
-//     "line": "検査の行番号"
-//   },
-//   "副作用": { "標準出力": "失敗時に場所を表示する", "内部状態": "件数を加算する" }
-// }
+/*
+{
+  "責務": {
+    "check": "条件を1件検査し、失敗なら場所と説明を表示する"
+  },
+  "引数": {
+    "ok": "検査する条件の結果",
+    "expression": "条件の文字列（表示用）",
+    "line": "検査の行番号"
+  },
+  "副作用": {
+    "標準出力": "失敗時に場所を表示する",
+    "内部状態": "件数を加算する"
+  }
+}
+*/
 void check(bool ok, const char* expression, int line) {
     ++g_assertions;
     if (!ok) {
@@ -41,31 +48,41 @@ void check(bool ok, const char* expression, int line) {
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-// {
-//   "責務": { "FakeStats": "偽の子プロセスが起動・強制終了された回数と、最後の起動設定を記録する" },
-//   "フィールド": {
-//     "launches": "launch が呼ばれた回数",
-//     "kills": "request_kill が呼ばれた回数",
-//     "last_launch": "最後に渡された起動設定"
-//   }
-// }
+/*
+{
+  "責務": {
+    "FakeStats": "偽の子プロセスが起動・強制終了された回数と、最後の起動設定を記録する"
+  },
+  "フィールド": {
+    "launches": "launch が呼ばれた回数",
+    "kills": "request_kill が呼ばれた回数",
+    "last_launch": "最後に渡された起動設定"
+  }
+}
+*/
 struct FakeStats {
     int launches{0};
     int kills{0};
     SandboxLaunchConfig last_launch{};
 };
 
-// {
-//   "責務": { "FakeScript": "偽の子プロセスの振る舞い（いつ終了するか、どの出力をいつ出すか）を定める" },
-//   "フィールド": {
-//     "exit_at_poll": "wait_for_exit が何回目の呼び出しで終了を返すか（1始まり）。空なら自分では終了しない",
-//     "exit_code": "自分で終了するときの終了コード",
-//     "signal": "自分で終了するときのシグナル番号",
-//     "exit_on_kill": "強制終了の要求の後、次の待機で終了シグナル9を返すか",
-//     "output_at_poll": "drain_output が呼ばれたときの待機回数ごとの出力"
-//   },
-//   "補足": ["時間は待機回数で表すので、実時計を使わずに決定的に検査できる"]
-// }
+/*
+{
+  "責務": {
+    "FakeScript": "偽の子プロセスの振る舞い（いつ終了するか、どの出力をいつ出すか）を定める"
+  },
+  "フィールド": {
+    "exit_at_poll": "wait_for_exit が何回目の呼び出しで終了を返すか（1始まり）。空なら自分では終了しない",
+    "exit_code": "自分で終了するときの終了コード",
+    "signal": "自分で終了するときのシグナル番号",
+    "exit_on_kill": "強制終了の要求の後、次の待機で終了シグナル9を返すか",
+    "output_at_poll": "drain_output が呼ばれたときの待機回数ごとの出力"
+  },
+  "補足": [
+    "時間は待機回数で表すので、実時計を使わずに決定的に検査できる"
+  ]
+}
+*/
 struct FakeScript {
     std::optional<std::size_t> exit_at_poll{};
     std::optional<int> exit_code{0};
@@ -74,33 +91,54 @@ struct FakeScript {
     std::map<std::size_t, std::vector<OutputChunk>> output_at_poll{};
 };
 
-// {
-//   "責務": { "FakeSession": "スクリプトに従って振る舞う偽の子プロセス（実プロセスは生成しない）" },
-//   "処理": [
-//     "drain_output は現在の待機回数に予約された出力を1回だけ返す",
-//     "wait_for_exit は待機回数を1増やし、スクリプトの終了点または強制終了後の終了を返す"
-//   ],
-//   "フィールド": {
-//     "script_": "振る舞いのスクリプト",
-//     "stats_": "起動と強制終了の記録（呼び出し側が所有する）",
-//     "polls_": "wait_for_exit が呼ばれた回数",
-//     "killed_": "強制終了が要求されたか"
-//   }
-// }
+/*
+{
+  "責務": {
+    "FakeSession": "スクリプトに従って振る舞う偽の子プロセス（実プロセスは生成しない）"
+  },
+  "処理": [
+    "drain_output は現在の待機回数に予約された出力を1回だけ返す",
+    "wait_for_exit は待機回数を1増やし、スクリプトの終了点または強制終了後の終了を返す"
+  ],
+  "フィールド": {
+    "script_": "振る舞いのスクリプト",
+    "stats_": "起動と強制終了の記録（呼び出し側が所有する）",
+    "polls_": "wait_for_exit が呼ばれた回数",
+    "killed_": "強制終了が要求されたか"
+  }
+}
+*/
 class FakeSession final : public ProcessSession {
   public:
-    // {
-    //   "責務": { "FakeSession": "スクリプトと記録先から偽の子プロセスを作る" },
-    //   "引数": { "script": "振る舞いのスクリプト", "stats": "記録先" },
-    //   "副作用": { "内部状態": "スクリプトを保持する" }
-    // }
+    /*
+    {
+      "責務": {
+        "FakeSession": "スクリプトと記録先から偽の子プロセスを作る"
+      },
+      "引数": {
+        "script": "振る舞いのスクリプト",
+        "stats": "記録先"
+      },
+      "副作用": {
+        "内部状態": "スクリプトを保持する"
+      }
+    }
+    */
     FakeSession(FakeScript script, FakeStats& stats) : script_(std::move(script)), stats_(stats) {}
 
-    // {
-    //   "責務": { "drain_output": "現在の待機回数に予約された出力を1回だけ返す" },
-    //   "戻り値": { "chunks": "予約された出力。無ければ空" },
-    //   "副作用": { "内部状態": "返した予約は削除する" }
-    // }
+    /*
+    {
+      "責務": {
+        "drain_output": "現在の待機回数に予約された出力を1回だけ返す"
+      },
+      "戻り値": {
+        "chunks": "予約された出力。無ければ空"
+      },
+      "副作用": {
+        "内部状態": "返した予約は削除する"
+      }
+    }
+    */
     [[nodiscard]] std::vector<OutputChunk> drain_output() override {
         std::vector<OutputChunk> out;
         const auto it = script_.output_at_poll.find(polls_);
@@ -111,12 +149,22 @@ class FakeSession final : public ProcessSession {
         return out;
     }
 
-    // {
-    //   "責務": { "wait_for_exit": "待機回数を進め、終了点に達していれば終了情報を返す" },
-    //   "引数": { "slice": "待つ時間（偽実装では使わない）" },
-    //   "戻り値": { "exit": "終了していれば終了情報、まだなら空" },
-    //   "副作用": { "内部状態": "待機回数を1増やす" }
-    // }
+    /*
+    {
+      "責務": {
+        "wait_for_exit": "待機回数を進め、終了点に達していれば終了情報を返す"
+      },
+      "引数": {
+        "slice": "待つ時間（偽実装では使わない）"
+      },
+      "戻り値": {
+        "exit": "終了していれば終了情報、まだなら空"
+      },
+      "副作用": {
+        "内部状態": "待機回数を1増やす"
+      }
+    }
+    */
     [[nodiscard]] std::optional<ProcessExit> wait_for_exit(std::chrono::milliseconds) override {
         ++polls_;
         if (killed_ && script_.exit_on_kill) {
@@ -128,10 +176,16 @@ class FakeSession final : public ProcessSession {
         return std::nullopt;
     }
 
-    // {
-    //   "責務": { "request_kill": "強制終了が要求されたことを記録する" },
-    //   "副作用": { "内部状態": "killed_ を立て、記録先の kills を加算する" }
-    // }
+    /*
+    {
+      "責務": {
+        "request_kill": "強制終了が要求されたことを記録する"
+      },
+      "副作用": {
+        "内部状態": "killed_ を立て、記録先の kills を加算する"
+      }
+    }
+    */
     void request_kill() override {
         if (!killed_) {
             ++stats_.kills;
@@ -146,38 +200,59 @@ class FakeSession final : public ProcessSession {
     bool killed_{false};
 };
 
-// {
-//   "責務": { "FakeLauncher": "起動要求を記録し、偽の子プロセスを返す注入用の launcher" },
-//   "処理": [
-//     "起動の失敗を指定されていれば、理由を書いて空を返す",
-//     "そうでなければ FakeSession を作って返す"
-//   ],
-//   "フィールド": {
-//     "script_": "起動される偽の子プロセスの振る舞い",
-//     "stats_": "記録先",
-//     "fail_launch_": "起動を失敗させるか"
-//   }
-// }
+/*
+{
+  "責務": {
+    "FakeLauncher": "起動要求を記録し、偽の子プロセスを返す注入用の launcher"
+  },
+  "処理": [
+    "起動の失敗を指定されていれば、理由を書いて空を返す",
+    "そうでなければ FakeSession を作って返す"
+  ],
+  "フィールド": {
+    "script_": "起動される偽の子プロセスの振る舞い",
+    "stats_": "記録先",
+    "fail_launch_": "起動を失敗させるか"
+  }
+}
+*/
 class FakeLauncher final : public ProcessLauncher {
   public:
-    // {
-    //   "責務": { "FakeLauncher": "振る舞いと記録先を受け取り、偽の launcher を作る" },
-    //   "引数": {
-    //     "script": "起動される偽の子プロセスの振る舞い",
-    //     "stats": "記録先",
-    //     "fail_launch": "起動を失敗させるなら true"
-    //   },
-    //   "副作用": { "内部状態": "振る舞いと設定を保持する" }
-    // }
+    /*
+    {
+      "責務": {
+        "FakeLauncher": "振る舞いと記録先を受け取り、偽の launcher を作る"
+      },
+      "引数": {
+        "script": "起動される偽の子プロセスの振る舞い",
+        "stats": "記録先",
+        "fail_launch": "起動を失敗させるなら true"
+      },
+      "副作用": {
+        "内部状態": "振る舞いと設定を保持する"
+      }
+    }
+    */
     FakeLauncher(FakeScript script, FakeStats& stats, bool fail_launch = false)
         : script_(std::move(script)), stats_(stats), fail_launch_(fail_launch) {}
 
-    // {
-    //   "責務": { "launch": "起動要求を記録し、偽の子プロセスを返す" },
-    //   "引数": { "launch": "起動設定", "error": "失敗時の理由の出力先" },
-    //   "戻り値": { "session": "偽の子プロセス。失敗時は空" },
-    //   "副作用": { "内部状態": "起動回数と最後の起動設定を記録する" }
-    // }
+    /*
+    {
+      "責務": {
+        "launch": "起動要求を記録し、偽の子プロセスを返す"
+      },
+      "引数": {
+        "launch": "起動設定",
+        "error": "失敗時の理由の出力先"
+      },
+      "戻り値": {
+        "session": "偽の子プロセス。失敗時は空"
+      },
+      "副作用": {
+        "内部状態": "起動回数と最後の起動設定を記録する"
+      }
+    }
+    */
     [[nodiscard]] std::unique_ptr<ProcessSession> launch(const SandboxLaunchConfig& launch,
                                                          std::string& error) override {
         ++stats_.launches;
@@ -195,31 +270,57 @@ class FakeLauncher final : public ProcessLauncher {
     bool fail_launch_{false};
 };
 
-// {
-//   "責務": { "FakeIsolatedBackend": "隔離を提供すると報告し、指定の項目だけを強制できる偽の backend" },
-//   "フィールド": { "features_": "強制できると報告する項目の一覧" }
-// }
+/*
+{
+  "責務": {
+    "FakeIsolatedBackend": "隔離を提供すると報告し、指定の項目だけを強制できる偽の backend"
+  },
+  "フィールド": {
+    "features_": "強制できると報告する項目の一覧"
+  }
+}
+*/
 class FakeIsolatedBackend final : public SandboxBackend {
   public:
-    // {
-    //   "責務": { "FakeIsolatedBackend": "強制できる項目の一覧から偽の backend を作る" },
-    //   "引数": { "features": "強制できると報告する項目" },
-    //   "副作用": { "内部状態": "項目の一覧を保持する" }
-    // }
+    /*
+    {
+      "責務": {
+        "FakeIsolatedBackend": "強制できる項目の一覧から偽の backend を作る"
+      },
+      "引数": {
+        "features": "強制できると報告する項目"
+      },
+      "副作用": {
+        "内部状態": "項目の一覧を保持する"
+      }
+    }
+    */
     explicit FakeIsolatedBackend(std::vector<SandboxFeature> features) : features_(std::move(features)) {}
 
-    // {
-    //   "責務": { "name": "偽 backend の識別名を返す" },
-    //   "戻り値": { "name": "fake-isolated" }
-    // }
+    /*
+    {
+      "責務": {
+        "name": "偽 backend の識別名を返す"
+      },
+      "戻り値": {
+        "name": "fake-isolated"
+      }
+    }
+    */
     [[nodiscard]] std::string name() const override {
         return "fake-isolated";
     }
 
-    // {
-    //   "責務": { "capabilities": "隔離を提供すると報告し、強制できる項目を返す" },
-    //   "戻り値": { "report": "provides_isolation=true と指定の項目" }
-    // }
+    /*
+    {
+      "責務": {
+        "capabilities": "隔離を提供すると報告し、強制できる項目を返す"
+      },
+      "戻り値": {
+        "report": "provides_isolation=true と指定の項目"
+      }
+    }
+    */
     [[nodiscard]] SandboxCapabilityReport capabilities() const override {
         SandboxCapabilityReport report{};
         report.backend_name = name();
@@ -232,10 +333,16 @@ class FakeIsolatedBackend final : public SandboxBackend {
     std::vector<SandboxFeature> features_;
 };
 
-// {
-//   "責務": { "all_features": "全ての強制項目の一覧を返す（隔離を全部強制できる backend の模擬に使う）" },
-//   "戻り値": { "features": "SandboxFeature の全種類" }
-// }
+/*
+{
+  "責務": {
+    "all_features": "全ての強制項目の一覧を返す（隔離を全部強制できる backend の模擬に使う）"
+  },
+  "戻り値": {
+    "features": "SandboxFeature の全種類"
+  }
+}
+*/
 std::vector<SandboxFeature> all_features() {
     return {
         SandboxFeature::network,       SandboxFeature::filesystem_read, SandboxFeature::filesystem_write,
@@ -245,10 +352,16 @@ std::vector<SandboxFeature> all_features() {
     };
 }
 
-// {
-//   "責務": { "sample_launch": "テスト用の起動設定を作る" },
-//   "戻り値": { "launch": "実行ファイル・引数・作業ディレクトリ・環境変数を持つ起動設定" }
-// }
+/*
+{
+  "責務": {
+    "sample_launch": "テスト用の起動設定を作る"
+  },
+  "戻り値": {
+    "launch": "実行ファイル・引数・作業ディレクトリ・環境変数を持つ起動設定"
+  }
+}
+*/
 SandboxLaunchConfig sample_launch() {
     SandboxLaunchConfig launch{};
     launch.executable = "/opt/ai/bot";
@@ -258,10 +371,16 @@ SandboxLaunchConfig sample_launch() {
     return launch;
 }
 
-// {
-//   "責務": { "sample_options": "テスト用の既定オプションを作る（timeout 500ms、poll 100ms）" },
-//   "戻り値": { "options": "検査の既定の設定" }
-// }
+/*
+{
+  "責務": {
+    "sample_options": "テスト用の既定オプションを作る（timeout 500ms、poll 100ms）"
+  },
+  "戻り値": {
+    "options": "検査の既定の設定"
+  }
+}
+*/
 SandboxedRunnerOptions sample_options() {
     SandboxedRunnerOptions options{};
     options.timeout = std::chrono::milliseconds(500);
@@ -270,10 +389,16 @@ SandboxedRunnerOptions sample_options() {
     return options;
 }
 
-// {
-//   "責務": { "network_manifest": "ネットワークを1件要求する有効なmanifestを作る" },
-//   "戻り値": { "manifest": "権限を1件含むmanifest" }
-// }
+/*
+{
+  "責務": {
+    "network_manifest": "ネットワークを1件要求する有効なmanifestを作る"
+  },
+  "戻り値": {
+    "manifest": "権限を1件含むmanifest"
+  }
+}
+*/
 ManifestPermissions network_manifest() {
     ManifestPermissions manifest{};
     manifest.permissions = {
@@ -282,17 +407,23 @@ ManifestPermissions network_manifest() {
     return manifest;
 }
 
-// {
-//   "責務": { "run_case": "backend・launcher・manifest・オプションから runner を作って実行する" },
-//   "引数": {
-//     "backend": "判定に使う backend",
-//     "launcher": "起動に使う偽の launcher",
-//     "manifest": "要求する権限と資源",
-//     "options": "実行の設定",
-//     "launch": "起動設定"
-//   },
-//   "戻り値": { "report": "実行の最終報告" }
-// }
+/*
+{
+  "責務": {
+    "run_case": "backend・launcher・manifest・オプションから runner を作って実行する"
+  },
+  "引数": {
+    "backend": "判定に使う backend",
+    "launcher": "起動に使う偽の launcher",
+    "manifest": "要求する権限と資源",
+    "options": "実行の設定",
+    "launch": "起動設定"
+  },
+  "戻り値": {
+    "report": "実行の最終報告"
+  }
+}
+*/
 SandboxedRunnerExitReport run_case(const SandboxBackend& backend, ProcessLauncher& launcher,
                                    ManifestPermissions manifest, SandboxedRunnerOptions options = sample_options(),
                                    SandboxLaunchConfig launch = sample_launch()) {

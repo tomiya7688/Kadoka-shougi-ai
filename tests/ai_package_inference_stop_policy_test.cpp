@@ -18,8 +18,19 @@ int g_assertions = 0;
 int g_failures = 0;
 
 /*
-{"責務": {"expect": "条件を1件の検証として数え、失敗を行番号つきで標準エラーへ出す"}, "引数": {"condition":
-"検証する条件", "text": "条件の文字列", "line": "呼び出し行"}, "副作用": {"標準エラー": "失敗時に診断行を書く"}}
+{
+  "責務": {
+    "expect": "条件を1件の検証として数え、失敗を行番号つきで標準エラーへ出す"
+  },
+  "引数": {
+    "condition": "検証する条件",
+    "text": "条件の文字列",
+    "line": "呼び出し行"
+  },
+  "副作用": {
+    "標準エラー": "失敗時に診断行を書く"
+  }
+}
 */
 void expect(bool condition, const char* text, int line) {
     ++g_assertions;
@@ -32,9 +43,22 @@ void expect(bool condition, const char* text, int line) {
 #define EXPECT(condition) expect((condition), #condition, __LINE__)
 
 /*
-{"責務": {"capture_error": "関数を実行し、投げられた停止方針の例外を値として取り出す"}, "処理": ["1: 関数を実行する",
-"2: InferenceStopPolicyErrorが投げられたら返す", "3: 投げられなければ空を返す"], "引数": {"fn":
-"実行する関数（戻り値は捨てられる）"}, "戻り値": {"error": "投げられた例外（無ければ空）"}}
+{
+  "責務": {
+    "capture_error": "関数を実行し、投げられた停止方針の例外を値として取り出す"
+  },
+  "処理": [
+    "1: 関数を実行する",
+    "2: InferenceStopPolicyErrorが投げられたら返す",
+    "3: 投げられなければ空を返す"
+  ],
+  "引数": {
+    "fn": "実行する関数（戻り値は捨てられる）"
+  },
+  "戻り値": {
+    "error": "投げられた例外（無ければ空）"
+  }
+}
 */
 template <typename Fn> std::optional<InferenceStopPolicyError> capture_error(Fn&& fn) {
     try {
@@ -46,16 +70,33 @@ template <typename Fn> std::optional<InferenceStopPolicyError> capture_error(Fn&
 }
 
 /*
-{"責務": {"has_code": "取り出した例外が期待するコードを持つかを判定する"}, "引数": {"error": "取り出した例外（空も可）",
-"code": "期待するコード"}, "戻り値": {"matched": "一致すればtrue"}}
+{
+  "責務": {
+    "has_code": "取り出した例外が期待するコードを持つかを判定する"
+  },
+  "引数": {
+    "error": "取り出した例外（空も可）",
+    "code": "期待するコード"
+  },
+  "戻り値": {
+    "matched": "一致すればtrue"
+  }
+}
 */
 bool has_code(const std::optional<InferenceStopPolicyError>& error, InferenceStopPolicyErrorCode code) {
     return error.has_value() && error->code() == code;
 }
 
 /*
-{"責務": {"make_clock": "決定的な時計と、その現在値を書き換える共有の箱を作る"}, "戻り値": {"now":
-"現在値（ms）の共有の箱", "clock": "箱の値を返す時計"}}
+{
+  "責務": {
+    "make_clock": "決定的な時計と、その現在値を書き換える共有の箱を作る"
+  },
+  "戻り値": {
+    "now": "現在値（ms）の共有の箱",
+    "clock": "箱の値を返す時計"
+  }
+}
 */
 std::pair<std::shared_ptr<std::int64_t>, MillisecondClock> make_clock() {
     auto now = std::make_shared<std::int64_t>(0);
@@ -63,8 +104,18 @@ std::pair<std::shared_ptr<std::int64_t>, MillisecondClock> make_clock() {
 }
 
 /*
-{"責務": {"budget_config": "予算と余裕だけを指定した時間停止の設定を作る"}, "引数": {"budget_ms": "予算（ms）",
-"margin_ms": "安全余裕（ms）"}, "戻り値": {"config": "時間停止だけ有効な設定"}}
+{
+  "責務": {
+    "budget_config": "予算と余裕だけを指定した時間停止の設定を作る"
+  },
+  "引数": {
+    "budget_ms": "予算（ms）",
+    "margin_ms": "安全余裕（ms）"
+  },
+  "戻り値": {
+    "config": "時間停止だけ有効な設定"
+  }
+}
 */
 StopPolicyConfig budget_config(std::int64_t budget_ms, std::int64_t margin_ms = 0) {
     StopPolicyConfig config;
@@ -76,8 +127,14 @@ StopPolicyConfig budget_config(std::int64_t budget_ms, std::int64_t margin_ms = 
 }
 
 /*
-{"責務": {"full_config": "3種類すべてを有効にした設定を作る"}, "戻り値": {"config":
-"予算1000ms・余裕50ms・上限100回・閾値0.9・連続3回"}}
+{
+  "責務": {
+    "full_config": "3種類すべてを有効にした設定を作る"
+  },
+  "戻り値": {
+    "config": "予算1000ms・余裕50ms・上限100回・閾値0.9・連続3回"
+  }
+}
 */
 StopPolicyConfig full_config() {
     StopPolicyConfig config = budget_config(1000, 50);
@@ -87,7 +144,11 @@ StopPolicyConfig full_config() {
 }
 
 /*
-{"責務": {"check_time_stop": "時間停止の境界（予算・余裕・期限・開始時刻・時計の逆行・予算0）を確認する"}}
+{
+  "責務": {
+    "check_time_stop": "時間停止の境界（予算・余裕・期限・開始時刻・時計の逆行・予算0）を確認する"
+  }
+}
 */
 // 目的: レビューで見つかった境界の不具合（溢れ・設定の未検査・\u の誤読）を回帰として固定する
 void check_review_regressions() {
@@ -177,7 +238,11 @@ void check_time_stop() {
 }
 
 /*
-{"責務": {"check_inference_count_stop": "推論回数停止の境界と理由の文言を確認する"}}
+{
+  "責務": {
+    "check_inference_count_stop": "推論回数停止の境界と理由の文言を確認する"
+  }
+}
 */
 void check_inference_count_stop() {
     const InferenceCountStopEvaluator evaluator(InferenceCountStopConfig{3});
@@ -191,7 +256,11 @@ void check_inference_count_stop() {
 }
 
 /*
-{"責務": {"check_confidence_stop": "確信度停止の連続性・閾値の境界・欠損・NaN・範囲外を確認する"}}
+{
+  "責務": {
+    "check_confidence_stop": "確信度停止の連続性・閾値の境界・欠損・NaN・範囲外を確認する"
+  }
+}
 */
 void check_confidence_stop() {
     {
@@ -241,7 +310,11 @@ void check_confidence_stop() {
 }
 
 /*
-{"責務": {"check_combiner": "3種類の判定を固定の優先順位で結合することを確認する"}}
+{
+  "責務": {
+    "check_combiner": "3種類の判定を固定の優先順位で結合することを確認する"
+  }
+}
 */
 void check_combiner() {
     const auto none = StopDecision::continue_decision();
@@ -258,7 +331,11 @@ void check_combiner() {
 }
 
 /*
-{"責務": {"check_policy_behavior": "停止方針の独立性・確信度更新の継続・時計の扱いを確認する"}}
+{
+  "責務": {
+    "check_policy_behavior": "停止方針の独立性・確信度更新の継続・時計の扱いを確認する"
+  }
+}
 */
 void check_policy_behavior() {
     {
@@ -320,7 +397,11 @@ void check_policy_behavior() {
 }
 
 /*
-{"責務": {"check_validation": "設定の検査で不正入力を拒否し、コードと項目名が正しいことを確認する"}}
+{
+  "責務": {
+    "check_validation": "設定の検査で不正入力を拒否し、コードと項目名が正しいことを確認する"
+  }
+}
 */
 void check_validation() {
     EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(StopPolicyConfig{}); }),
@@ -378,7 +459,11 @@ void check_validation() {
 }
 
 /*
-{"責務": {"check_serialization": "直列化の完全一致・往復・期限指定・版数とschemaの拒否を確認する"}}
+{
+  "責務": {
+    "check_serialization": "直列化の完全一致・往復・期限指定・版数とschemaの拒否を確認する"
+  }
+}
 */
 void check_serialization() {
     const std::string expected = "{\"schema\":\"kadoka.inference_stop_policy\",\"version\":1,"
@@ -431,7 +516,11 @@ void check_serialization() {
 }
 
 /*
-{"責務": {"check_parse_rejections": "JSONの構文・型・値の不正を、対応するコードで拒否することを確認する"}}
+{
+  "責務": {
+    "check_parse_rejections": "JSONの構文・型・値の不正を、対応するコードで拒否することを確認する"
+  }
+}
 */
 void check_parse_rejections() {
     const std::string header = "\"schema\":\"kadoka.inference_stop_policy\",\"version\":1";
@@ -469,7 +558,11 @@ void check_parse_rejections() {
 }
 
 /*
-{"責務": {"check_misc": "指数表記と空白の受理、文字列名の安定性、例外の型、本番時計の単調性を確認する"}}
+{
+  "責務": {
+    "check_misc": "指数表記と空白の受理、文字列名の安定性、例外の型、本番時計の単調性を確認する"
+  }
+}
 */
 void check_misc() {
     {
@@ -504,9 +597,23 @@ void check_misc() {
 
 } // namespace
 
-/* {"責務": {"main": "全検査群を実行し、失敗があれば終了コード1を返す"}, "処理": ["1: 検査群を順に実行する", "2:
- * 失敗件数に応じて結果行を出す"], "戻り値": {"exit_code": "0は成功、1は失敗"}, "副作用": {"標準出力・標準エラー":
- * "結果行を書く"}} */
+/*
+    {
+      "責務": {
+        "main": "全検査群を実行し、失敗があれば終了コード1を返す"
+      },
+      "処理": [
+        "1: 検査群を順に実行する",
+        "2: 失敗件数に応じて結果行を出す"
+      ],
+      "戻り値": {
+        "exit_code": "0は成功、1は失敗"
+      },
+      "副作用": {
+        "標準出力・標準エラー": "結果行を書く"
+      }
+    }
+*/
 int main() {
     check_review_regressions();
     check_time_stop();

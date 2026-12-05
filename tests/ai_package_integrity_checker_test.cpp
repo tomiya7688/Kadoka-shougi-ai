@@ -19,10 +19,21 @@ int g_failures = 0;
 
 /*
 {
-  "責務": {"expect": "条件を1件の検証として数え、失敗を行番号付きで報告する"},
-  "処理": ["1: 検証件数を増やす", "2: 条件が偽なら失敗件数を増やし、式と行番号を標準エラーへ出す"],
-  "引数": {"condition": "検証する条件", "text": "条件の文字列", "line": "呼び出し行"},
-  "副作用": {"標準エラー": "失敗時に診断行を書く"}
+  "責務": {
+    "expect": "条件を1件の検証として数え、失敗を行番号付きで報告する"
+  },
+  "処理": [
+    "1: 検証件数を増やす",
+    "2: 条件が偽なら失敗件数を増やし、式と行番号を標準エラーへ出す"
+  ],
+  "引数": {
+    "condition": "検証する条件",
+    "text": "条件の文字列",
+    "line": "呼び出し行"
+  },
+  "副作用": {
+    "標準エラー": "失敗時に診断行を書く"
+  }
 }
 */
 void expect(bool condition, const char* text, int line) {
@@ -42,10 +53,20 @@ std::string digest(char c) {
 
 /*
 {
-  "責務": {"expand_digest": "フィクスチャのダイジェスト略記を64桁の文字列へ展開する"},
-  "処理": ["1: \"-\"は空文字列にする", "2: \"@x\"は文字xを64桁並べる", "3: それ以外はそのまま使う"],
-  "引数": {"token": "フィクスチャの1トークン"},
-  "戻り値": {"digest": "展開後のダイジェスト文字列"}
+  "責務": {
+    "expand_digest": "フィクスチャのダイジェスト略記を64桁の文字列へ展開する"
+  },
+  "処理": [
+    "1: \"-\"は空文字列にする",
+    "2: \"@x\"は文字xを64桁並べる",
+    "3: それ以外はそのまま使う"
+  ],
+  "引数": {
+    "token": "フィクスチャの1トークン"
+  },
+  "戻り値": {
+    "digest": "展開後のダイジェスト文字列"
+  }
 }
 */
 std::string expand_digest(const std::string& token) {
@@ -60,15 +81,23 @@ std::string expand_digest(const std::string& token) {
 
 /*
 {
-  "責務": {"load_fixture": "テキスト形式の記述フィクスチャを検査入力へ読み込む"},
+  "責務": {
+    "load_fixture": "テキスト形式の記述フィクスチャを検査入力へ読み込む"
+  },
   "処理": [
     "1: __FILEの隣のfixtures/integrityから指定ファイルを開く",
     "2: 行ごとにkeyを読み、api・supported・limit・manifest・file・symlink・dirの形式で値を積む",
     "3: 未知のkeyは記述の誤りとして例外にする"
   ],
-  "引数": {"name": "フィクスチャのファイル名"},
-  "戻り値": {"input": "読み込んだ検査入力"},
-  "エラー": {"std::runtime_error": "ファイルが開けない、または未知の記述がある場合"}
+  "引数": {
+    "name": "フィクスチャのファイル名"
+  },
+  "戻り値": {
+    "input": "読み込んだ検査入力"
+  },
+  "エラー": {
+    "std::runtime_error": "ファイルが開けない、または未知の記述がある場合"
+  }
 }
 */
 IntegrityPackageInput load_fixture(const std::string& name) {
@@ -137,10 +166,20 @@ IntegrityPackageInput load_fixture(const std::string& name) {
 
 /*
 {
-  "責務": {"has_code_at": "指定コードの指摘が指定パスにあるかを返す"},
-  "処理": ["1: findingsを走査し、codeとpathが一致する指摘を探す"],
-  "引数": {"report": "検査結果", "code": "指摘コード", "path": "対象パス"},
-  "戻り値": {"found": "一致する指摘があればtrue"}
+  "責務": {
+    "has_code_at": "指定コードの指摘が指定パスにあるかを返す"
+  },
+  "処理": [
+    "1: findingsを走査し、codeとpathが一致する指摘を探す"
+  ],
+  "引数": {
+    "report": "検査結果",
+    "code": "指摘コード",
+    "path": "対象パス"
+  },
+  "戻り値": {
+    "found": "一致する指摘があればtrue"
+  }
 }
 */
 bool has_code_at(const IntegrityReport& report, IntegrityFindingCode code, const std::string& path) {
@@ -154,8 +193,12 @@ bool has_code_at(const IntegrityReport& report, IntegrityFindingCode code, const
 
 /*
 {
-  "責務": {"clean_input": "すべての検査に合格する最小のインメモリ入力を作る"},
-  "戻り値": {"input": "正常なパッケージの検査入力"}
+  "責務": {
+    "clean_input": "すべての検査に合格する最小のインメモリ入力を作る"
+  },
+  "戻り値": {
+    "input": "正常なパッケージの検査入力"
+  }
 }
 */
 IntegrityPackageInput clean_input() {

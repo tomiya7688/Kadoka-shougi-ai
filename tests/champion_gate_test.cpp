@@ -32,11 +32,20 @@ using kadoka::league::GameResult;
 int g_checks = 0;
 int g_failures = 0;
 
-// {
-//   責務: [check: 1つの検証条件を記録し、不成立なら失敗として報告する]
-//   引数: [condition: 成立を期待する条件] [label: 失敗時に表示する検証名]
-//   副作用: [g_checks・g_failuresを更新し、失敗時は標準エラーへ出力する]
-// }
+/*
+{
+  "責務": {
+    "check": "1つの検証条件を記録し、不成立なら失敗として報告する"
+  },
+  "引数": {
+    "condition": "成立を期待する条件",
+    "label": "失敗時に表示する検証名"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新し、失敗時は標準エラーへ出力する"
+  ]
+}
+*/
 void check(bool condition, const char* label) {
     ++g_checks;
     if (!condition) {
@@ -45,12 +54,24 @@ void check(bool condition, const char* label) {
     }
 }
 
-// {
-//   責務: [expect_throw: 関数が指定した例外型を送出することを検証する]
-//   引数: [fn: 呼び出す関数] [label: 検証名]
-//   副作用: [g_checks・g_failuresを更新する]
-//   処理: [1: 関数を呼ぶ] [2: 例外型が一致すれば成功、送出されなければ失敗として記録する]
-// }
+/*
+{
+  "責務": {
+    "expect_throw": "関数が指定した例外型を送出することを検証する"
+  },
+  "引数": {
+    "fn": "呼び出す関数",
+    "label": "検証名"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新する"
+  ],
+  "処理": [
+    "1: 関数を呼ぶ",
+    "2: 例外型が一致すれば成功、送出されなければ失敗として記録する"
+  ]
+}
+*/
 template <typename E, typename F> void expect_throw(F&& fn, const char* label) {
     bool thrown = false;
     try {
@@ -63,11 +84,22 @@ template <typename E, typename F> void expect_throw(F&& fn, const char* label) {
     check(thrown, label);
 }
 
-// {
-//   責務: [make_summary: テスト用の評価結果を組み立てる]
-//   引数: [id: モデルID] [games・wins・losses・draws: 対局内訳] [rating: rating] [metrics: 安全指標]
-//   戻り値: [評価結果]
-// }
+/*
+{
+  "責務": {
+    "make_summary": "テスト用の評価結果を組み立てる"
+  },
+  "引数": {
+    "id": "モデルID",
+    "games・wins・losses・draws": "対局内訳",
+    "rating": "rating",
+    "metrics": "安全指標"
+  },
+  "戻り値": [
+    "評価結果"
+  ]
+}
+*/
 EvaluationSummary make_summary(const std::string& id, std::uint64_t games, std::uint64_t wins, std::uint64_t losses,
                                std::uint64_t draws, double rating, std::map<std::string, double> metrics = {}) {
     EvaluationSummary summary;
@@ -81,11 +113,20 @@ EvaluationSummary make_summary(const std::string& id, std::uint64_t games, std::
     return summary;
 }
 
-// {
-//   責務: [make_base_input: 昇格するのが標準となるテスト用の入力を組み立てる]
-//   戻り値: [公式の得点率0.5・候補の得点率0.625、rating差30の入力]
-//   処理: [1: 公式と候補の評価を作る] [2: 対局数・得点率・rating差の閾値を設定する]
-// }
+/*
+{
+  "責務": {
+    "make_base_input": "昇格するのが標準となるテスト用の入力を組み立てる"
+  },
+  "戻り値": [
+    "公式の得点率0.5・候補の得点率0.625、rating差30の入力"
+  ],
+  "処理": [
+    "1: 公式と候補の評価を作る",
+    "2: 対局数・得点率・rating差の閾値を設定する"
+  ]
+}
+*/
 GateInput make_base_input() {
     GateInput input;
     input.champion = make_summary("kadoka.shogi.champion", 100, 40, 40, 20, 1500.0);
@@ -97,11 +138,20 @@ GateInput make_base_input() {
     return input;
 }
 
-// {
-//   責務: [find_criterion: 判定項目を名前で探す]
-//   引数: [decision: 探索対象の決定] [name: 判定項目名]
-//   戻り値: [見つかった判定項目、無ければnullptr]
-// }
+/*
+{
+  "責務": {
+    "find_criterion": "判定項目を名前で探す"
+  },
+  "引数": {
+    "decision": "探索対象の決定",
+    "name": "判定項目名"
+  },
+  "戻り値": [
+    "見つかった判定項目、無ければnullptr"
+  ]
+}
+*/
 const kadoka::best::CriterionResult* find_criterion(const GateDecision& decision, const std::string& name) {
     for (const auto& criterion : decision.criteria) {
         if (criterion.name == name)
@@ -110,12 +160,22 @@ const kadoka::best::CriterionResult* find_criterion(const GateDecision& decision
     return nullptr;
 }
 
-// {
-//   責務: [decide: 入力を評価して決定を取り出す（入力が不正なら例外にする）]
-//   引数: [input: 評価する入力]
-//   戻り値: [決定]
-//   エラー: [std::logic_error: 入力検証に失敗した場合]
-// }
+/*
+{
+  "責務": {
+    "decide": "入力を評価して決定を取り出す（入力が不正なら例外にする）"
+  },
+  "引数": {
+    "input": "評価する入力"
+  },
+  "戻り値": [
+    "決定"
+  ],
+  "エラー": {
+    "std": ":logic_error: 入力検証に失敗した場合"
+  }
+}
+*/
 GateDecision decide(const GateInput& input) {
     auto evaluation = kadoka::best::evaluate_champion_gate(input);
     if (!evaluation.decision)
@@ -123,10 +183,16 @@ GateDecision decide(const GateInput& input) {
     return *evaluation.decision;
 }
 
-// {
-//   責務: [test_scoring_and_tally: 得点率と対局結果の集計を検証する]
-//   副作用: [g_checks・g_failuresを更新する]
-// }
+/*
+{
+  "責務": {
+    "test_scoring_and_tally": "得点率と対局結果の集計を検証する"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新する"
+  ]
+}
+*/
 void test_scoring_and_tally() {
     check(kadoka::best::score_rate(make_summary("a", 10, 6, 2, 2, 1500.0)) == 0.7,
           "得点率は勝ち+引き分けの半分を対局数で割る");
@@ -145,10 +211,16 @@ void test_scoring_and_tally() {
     check(tallied.rating == 1510.0 && tallied.metrics.at("x") == 0.1, "集計はratingと安全指標を保持する");
 }
 
-// {
-//   責務: [test_input_validation: 入力検証が非有限値・不整合・識別子の不正を構造化して拒否することを検証する]
-//   副作用: [g_checks・g_failuresを更新する]
-// }
+/*
+{
+  "責務": {
+    "test_input_validation": "入力検証が非有限値・不整合・識別子の不正を構造化して拒否することを検証する"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新する"
+  ]
+}
+*/
 void test_input_validation() {
     check(kadoka::best::validate_gate_input(make_base_input()).empty(), "正常な入力は問題なし");
 
@@ -208,10 +280,16 @@ void test_input_validation() {
     check(!evaluation.decision && !evaluation.issues.empty(), "不正な入力では決定を作らず問題を返す");
 }
 
-// {
-//   責務: [test_promotion_rules: 対局数・得点率・rating差・方針による昇格判定を検証する]
-//   副作用: [g_checks・g_failuresを更新する]
-// }
+/*
+{
+  "責務": {
+    "test_promotion_rules": "対局数・得点率・rating差・方針による昇格判定を検証する"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新する"
+  ]
+}
+*/
 void test_promotion_rules() {
     const auto promoted = decide(make_base_input());
     check(promoted.decision == GateDecisionKind::promote, "両条件を満たせば昇格");
@@ -276,10 +354,16 @@ void test_promotion_rules() {
     check(first == second, "同じ入力は同じ決定文書になる");
 }
 
-// {
-//   責務: [test_safety_metrics: 安全指標の悪化幅・欠落時の扱いを検証する]
-//   副作用: [g_checks・g_failuresを更新する]
-// }
+/*
+{
+  "責務": {
+    "test_safety_metrics": "安全指標の悪化幅・欠落時の扱いを検証する"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新する"
+  ]
+}
+*/
 void test_safety_metrics() {
     auto base = make_base_input();
     base.champion.metrics["illegal_move_rate"] = 0.01;
@@ -320,10 +404,16 @@ void test_safety_metrics() {
     check(decide(lenient).decision == GateDecisionKind::promote, "欠落を許容する方針なら昇格できる");
 }
 
-// {
-//   責務: [test_serialization: 決定文書の形式・往復・改ざん・未知の版の扱いを検証する]
-//   副作用: [g_checks・g_failuresを更新する]
-// }
+/*
+{
+  "責務": {
+    "test_serialization": "決定文書の形式・往復・改ざん・未知の版の扱いを検証する"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新する"
+  ]
+}
+*/
 void test_serialization() {
     const auto decision = decide(make_base_input());
     const std::string json = kadoka::best::serialize_champion_gate_decision(decision);
@@ -386,10 +476,16 @@ void test_serialization() {
                                         "未知の版の決定は出力しない");
 }
 
-// {
-//   責務: [test_history_and_names: 履歴の追記・保存と列挙名の対応を検証する]
-//   副作用: [g_checks・g_failuresを更新する]
-// }
+/*
+{
+  "責務": {
+    "test_history_and_names": "履歴の追記・保存と列挙名の対応を検証する"
+  },
+  "副作用": [
+    "g_checks・g_failuresを更新する"
+  ]
+}
+*/
 void test_history_and_names() {
     ChampionGateHistory history;
     check(history.latest() == nullptr && history.entries().empty(), "空の履歴は最新を持たない");
@@ -432,11 +528,20 @@ void test_history_and_names() {
 
 } // namespace
 
-// {
-//   責務: [main: 昇格ゲートの全検証を実行し、失敗が1つでもあれば非ゼロで終了する]
-//   戻り値: [0は全成功、1は失敗あり]
-//   処理: [1: 各検証グループを実行する] [2: チェック数と失敗数を表示する]
-// }
+/*
+{
+  "責務": {
+    "main": "昇格ゲートの全検証を実行し、失敗が1つでもあれば非ゼロで終了する"
+  },
+  "戻り値": [
+    "0は全成功、1は失敗あり"
+  ],
+  "処理": [
+    "1: 各検証グループを実行する",
+    "2: チェック数と失敗数を表示する"
+  ]
+}
+*/
 int main() {
     test_scoring_and_tally();
     test_input_validation();

@@ -9,11 +9,19 @@ using namespace kadoka::shogi::ai_package;
 
 namespace {
 
-// {
-//   "責務": { "collect_issues": "関数が ManifestPermissionsError を投げたとき、その問題一覧を返す" },
-//   "引数": { "function": "検査対象の処理" },
-//   "戻り値": { "issues": "投げられた例外の問題一覧。投げられなければ空（テストは失敗扱い）" }
-// }
+/*
+{
+  "責務": {
+    "collect_issues": "関数が ManifestPermissionsError を投げたとき、その問題一覧を返す"
+  },
+  "引数": {
+    "function": "検査対象の処理"
+  },
+  "戻り値": {
+    "issues": "投げられた例外の問題一覧。投げられなければ空（テストは失敗扱い）"
+  }
+}
+*/
 template <class Function> std::vector<ManifestIssue> collect_issues(Function&& function) {
     try {
         function();
@@ -24,14 +32,20 @@ template <class Function> std::vector<ManifestIssue> collect_issues(Function&& f
     return {};
 }
 
-// {
-//   "責務": { "has_code": "問題一覧に指定の種類があるかを判定する" },
-//   "引数": {
-//     "issues": "問題一覧",
-//     "code": "探す問題の種類"
-//   },
-//   "戻り値": { "found": "1件以上あればtrue" }
-// }
+/*
+{
+  "責務": {
+    "has_code": "問題一覧に指定の種類があるかを判定する"
+  },
+  "引数": {
+    "issues": "問題一覧",
+    "code": "探す問題の種類"
+  },
+  "戻り値": {
+    "found": "1件以上あればtrue"
+  }
+}
+*/
 bool has_code(const std::vector<ManifestIssue>& issues, ManifestIssueCode code) {
     for (const ManifestIssue& issue : issues) {
         if (issue.code == code)
@@ -40,10 +54,16 @@ bool has_code(const std::vector<ManifestIssue>& issues, ManifestIssueCode code) 
     return false;
 }
 
-// {
-//   "責務": { "sample_manifest": "全種類の権限と資源を含む有効なmanifestを作る" },
-//   "戻り値": { "manifest": "検査を通る見本のmanifest" }
-// }
+/*
+{
+  "責務": {
+    "sample_manifest": "全種類の権限と資源を含む有効なmanifestを作る"
+  },
+  "戻り値": {
+    "manifest": "検査を通る見本のmanifest"
+  }
+}
+*/
 ManifestPermissions sample_manifest() {
     ManifestPermissions manifest;
     manifest.permissions = {

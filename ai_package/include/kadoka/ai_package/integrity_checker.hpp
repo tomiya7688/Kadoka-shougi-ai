@@ -17,8 +17,12 @@ inline constexpr std::size_t kIntegrityDefaultMaxEntries = 4096;
 
 /*
 {
-  "責務": {"IntegrityEntryKind": "アーカイブ内エントリの種別（通常ファイル・シンボリックリンク・ディレクトリ）を表す"},
-  "補足": ["列挙値は検査の入力であり、アーカイブ実体を表さない"]
+  "責務": {
+    "IntegrityEntryKind": "アーカイブ内エントリの種別（通常ファイル・シンボリックリンク・ディレクトリ）を表す"
+  },
+  "補足": [
+    "列挙値は検査の入力であり、アーカイブ実体を表さない"
+  ]
 }
 */
 enum class IntegrityEntryKind : std::uint8_t {
@@ -29,8 +33,13 @@ enum class IntegrityEntryKind : std::uint8_t {
 
 /*
 {
-  "責務": {"IntegritySeverity": "検査指摘の重大度を表す"},
-  "補足": ["Errorが1件でもあればパッケージは不合格とする", "Warningは記録のみで合否に影響しない"]
+  "責務": {
+    "IntegritySeverity": "検査指摘の重大度を表す"
+  },
+  "補足": [
+    "Errorが1件でもあればパッケージは不合格とする",
+    "Warningは記録のみで合否に影響しない"
+  ]
 }
 */
 enum class IntegritySeverity : std::uint8_t {
@@ -40,8 +49,13 @@ enum class IntegritySeverity : std::uint8_t {
 
 /*
 {
-  "責務": {"IntegrityFindingCode": "検査指摘の安定した種別コードを表す"},
-  "補足": ["コードの名前はto_stringで安定した文字列にする", "コードの追加は末尾に限る"]
+  "責務": {
+    "IntegrityFindingCode": "検査指摘の安定した種別コードを表す"
+  },
+  "補足": [
+    "コードの名前はto_stringで安定した文字列にする",
+    "コードの追加は末尾に限る"
+  ]
 }
 */
 enum class IntegrityFindingCode : std::uint8_t {
@@ -63,7 +77,9 @@ enum class IntegrityFindingCode : std::uint8_t {
 
 /*
 {
-  "責務": {"IntegrityArchiveEntry": "アーカイブ内の1エントリを、展開前の事実として表す"},
+  "責務": {
+    "IntegrityArchiveEntry": "アーカイブ内の1エントリを、展開前の事実として表す"
+  },
   "フィールド": {
     "path": "ルートからの相対パス",
     "kind": "エントリの種別",
@@ -71,7 +87,10 @@ enum class IntegrityFindingCode : std::uint8_t {
     "size_bytes": "通常ファイルのバイト数",
     "sha256_hex": "呼び出し側が計算済みのSHA-256の16進文字列（64桁）"
   },
-  "補足": ["SHA-256はこの検査器では計算しない", "ハッシュ文字列は呼び出し側が与える"]
+  "補足": [
+    "SHA-256はこの検査器では計算しない",
+    "ハッシュ文字列は呼び出し側が与える"
+  ]
 }
 */
 struct IntegrityArchiveEntry {
@@ -84,7 +103,9 @@ struct IntegrityArchiveEntry {
 
 /*
 {
-  "責務": {"IntegrityManifestEntry": "マニフェストが宣言する通常ファイル1件を表す"},
+  "責務": {
+    "IntegrityManifestEntry": "マニフェストが宣言する通常ファイル1件を表す"
+  },
   "フィールド": {
     "path": "宣言されたルートからの相対パス",
     "sha256_hex": "期待するSHA-256の16進文字列（64桁）",
@@ -100,7 +121,9 @@ struct IntegrityManifestEntry {
 
 /*
 {
-  "責務": {"IntegrityLimits": "パッケージ全体と個々のエントリに対するサイズ・件数の上限を表す"},
+  "責務": {
+    "IntegrityLimits": "パッケージ全体と個々のエントリに対するサイズ・件数の上限を表す"
+  },
   "フィールド": {
     "max_total_bytes": "通常ファイルの合計バイト数の上限",
     "max_entry_bytes": "通常ファイル1件のバイト数の上限",
@@ -116,7 +139,9 @@ struct IntegrityLimits {
 
 /*
 {
-  "責務": {"IntegrityPackageInput": "検査対象パッケージの、展開前に記述された入力一式を保持する"},
+  "責務": {
+    "IntegrityPackageInput": "検査対象パッケージの、展開前に記述された入力一式を保持する"
+  },
   "フィールド": {
     "entries": "アーカイブ内のエントリ一覧（入力順に検査する）",
     "manifest": "マニフェストが宣言する通常ファイル一覧",
@@ -124,7 +149,9 @@ struct IntegrityLimits {
     "supported_api_version": "ホストが対応するAPIバージョン",
     "limits": "サイズ・件数の上限"
   },
-  "補足": ["入力は値として完結し、ファイルシステムや外部状態を参照しない"]
+  "補足": [
+    "入力は値として完結し、ファイルシステムや外部状態を参照しない"
+  ]
 }
 */
 struct IntegrityPackageInput {
@@ -137,7 +164,9 @@ struct IntegrityPackageInput {
 
 /*
 {
-  "責務": {"IntegrityFinding": "検査で見つかった1件の指摘を構造化して表す"},
+  "責務": {
+    "IntegrityFinding": "検査で見つかった1件の指摘を構造化して表す"
+  },
   "フィールド": {
     "code": "指摘の種別コード",
     "severity": "重大度",
@@ -155,9 +184,15 @@ struct IntegrityFinding {
 
 /*
 {
-  "責務": {"IntegrityReport": "検査結果の指摘一覧と合否判定を保持する"},
-  "フィールド": {"findings": "検査順に並んだ指摘一覧"},
-  "補足": ["指摘の順序は入力順に決まり、同じ入力には同じ結果を返す"]
+  "責務": {
+    "IntegrityReport": "検査結果の指摘一覧と合否判定を保持する"
+  },
+  "フィールド": {
+    "findings": "検査順に並んだ指摘一覧"
+  },
+  "補足": [
+    "指摘の順序は入力順に決まり、同じ入力には同じ結果を返す"
+  ]
 }
 */
 struct IntegrityReport {
@@ -165,28 +200,48 @@ struct IntegrityReport {
 
     /*
     {
-      "責務": {"error_count": "Error重大度の指摘数を数える"},
-      "処理": ["1: findingsを走査し、Errorの件数を数える"],
-      "戻り値": {"count": "Errorの指摘数"}
+      "責務": {
+        "error_count": "Error重大度の指摘数を数える"
+      },
+      "処理": [
+        "1: findingsを走査し、Errorの件数を数える"
+      ],
+      "戻り値": {
+        "count": "Errorの指摘数"
+      }
     }
     */
     [[nodiscard]] std::size_t error_count() const noexcept;
 
     /*
     {
-      "責務": {"passed": "パッケージが検査に合格したかを返す"},
-      "処理": ["1: Errorの指摘が0件かを判定する"],
-      "戻り値": {"passed": "Errorが無ければtrue"}
+      "責務": {
+        "passed": "パッケージが検査に合格したかを返す"
+      },
+      "処理": [
+        "1: Errorの指摘が0件かを判定する"
+      ],
+      "戻り値": {
+        "passed": "Errorが無ければtrue"
+      }
     }
     */
     [[nodiscard]] bool passed() const noexcept;
 
     /*
     {
-      "責務": {"contains": "指定コードの指摘が含まれるかを返す"},
-      "処理": ["1: findingsを走査し、一致するcodeがあるかを調べる"],
-      "引数": {"code": "検索する指摘コード"},
-      "戻り値": {"found": "一致する指摘があればtrue"}
+      "責務": {
+        "contains": "指定コードの指摘が含まれるかを返す"
+      },
+      "処理": [
+        "1: findingsを走査し、一致するcodeがあるかを調べる"
+      ],
+      "引数": {
+        "code": "検索する指摘コード"
+      },
+      "戻り値": {
+        "found": "一致する指摘があればtrue"
+      }
     }
     */
     [[nodiscard]] bool contains(IntegrityFindingCode code) const noexcept;
@@ -194,7 +249,9 @@ struct IntegrityReport {
 
 /*
 {
-  "責務": {"check_package_integrity": "展開前の記述からパッケージの整合性を静的に検査し、構造化された指摘を返す"},
+  "責務": {
+    "check_package_integrity": "展開前の記述からパッケージの整合性を静的に検査し、構造化された指摘を返す"
+  },
   "処理": [
     "1: APIバージョンとエントリ数の上限を検査する",
     "2: 各エントリのパスを字句的に検査し、重複を検出する",
@@ -203,32 +260,58 @@ struct IntegrityReport {
     "5: マニフェストとエントリを突き合わせ、欠落・未宣言・ハッシュ不一致・サイズ不一致を検出する",
     "6: 合計サイズの上限を検査する"
   ],
-  "引数": {"input": "検査対象の入力一式"},
-  "戻り値": {"report": "入力順に並んだ指摘一覧と合否判定"},
-  "副作用": {"なし": "入力を変更せず、ファイルや外部状態を読み書きしない"},
-  "エラー": {"std::bad_alloc": "指摘の記録にメモリが足りない場合のみ送出する"},
-  "補足": ["実行時サンドボックスではなく、インストール時の静的検査である",
-"SHA-256の計算は行わず、与えられた16進文字列を比較する"]
+  "引数": {
+    "input": "検査対象の入力一式"
+  },
+  "戻り値": {
+    "report": "入力順に並んだ指摘一覧と合否判定"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "指摘の記録にメモリが足りない場合のみ送出する"
+  },
+  "補足": [
+    "実行時サンドボックスではなく、インストール時の静的検査である",
+    "SHA-256の計算は行わず、与えられた16進文字列を比較する"
+  ]
 }
 */
 [[nodiscard]] IntegrityReport check_package_integrity(const IntegrityPackageInput& input);
 
 /*
 {
-  "責務": {"to_string(IntegrityFindingCode)": "指摘コードを安定した英字の名前へ変換する"},
-  "処理": ["1: 列挙値に対応する名前を返す"],
-  "引数": {"code": "変換する指摘コード"},
-  "戻り値": {"name": "指摘コードの名前（例: HashMismatch）"}
+  "責務": {
+    "to_string(IntegrityFindingCode)": "指摘コードを安定した英字の名前へ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する名前を返す"
+  ],
+  "引数": {
+    "code": "変換する指摘コード"
+  },
+  "戻り値": {
+    "name": "指摘コードの名前（例: HashMismatch）"
+  }
 }
 */
 [[nodiscard]] std::string_view to_string(IntegrityFindingCode code) noexcept;
 
 /*
 {
-  "責務": {"to_string(IntegritySeverity)": "重大度を英字の名前へ変換する"},
-  "処理": ["1: 列挙値に対応する名前を返す"],
-  "引数": {"severity": "変換する重大度"},
-  "戻り値": {"name": "重大度の名前（Warning または Error）"}
+  "責務": {
+    "to_string(IntegritySeverity)": "重大度を英字の名前へ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する名前を返す"
+  ],
+  "引数": {
+    "severity": "変換する重大度"
+  },
+  "戻り値": {
+    "name": "重大度の名前（Warning または Error）"
+  }
 }
 */
 [[nodiscard]] std::string_view to_string(IntegritySeverity severity) noexcept;

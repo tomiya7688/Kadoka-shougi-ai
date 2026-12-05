@@ -26,8 +26,13 @@ using SymlinkTable = std::map<std::string, std::string, std::less<>>;
 
 /*
 {
-  "責務": {"Problem": "字句検査で見つかった問題の指摘コードと説明を一時的に保持する"},
-  "フィールド": {"code": "指摘コード", "message": "説明文"}
+  "責務": {
+    "Problem": "字句検査で見つかった問題の指摘コードと説明を一時的に保持する"
+  },
+  "フィールド": {
+    "code": "指摘コード",
+    "message": "説明文"
+  }
 }
 */
 struct Problem {
@@ -37,10 +42,18 @@ struct Problem {
 
 /*
 {
-  "責務": {"is_control_char": "制御文字（0x00-0x1Fと0x7F）かを判定する"},
-  "処理": ["1: 符号なし値として範囲を比べる"],
-  "引数": {"c": "判定する1文字"},
-  "戻り値": {"result": "制御文字ならtrue"}
+  "責務": {
+    "is_control_char": "制御文字（0x00-0x1Fと0x7F）かを判定する"
+  },
+  "処理": [
+    "1: 符号なし値として範囲を比べる"
+  ],
+  "引数": {
+    "c": "判定する1文字"
+  },
+  "戻り値": {
+    "result": "制御文字ならtrue"
+  }
 }
 */
 bool is_control_char(char c) noexcept {
@@ -50,10 +63,19 @@ bool is_control_char(char c) noexcept {
 
 /*
 {
-  "責務": {"is_absolute_path": "絶対パス（先頭の/またはドライブ指定）かを判定する"},
-  "処理": ["1: 先頭が/かを調べる", "2: 英字と:の並びによるドライブ指定を調べる"],
-  "引数": {"path": "判定するパス"},
-  "戻り値": {"result": "絶対パスならtrue"}
+  "責務": {
+    "is_absolute_path": "絶対パス（先頭の/またはドライブ指定）かを判定する"
+  },
+  "処理": [
+    "1: 先頭が/かを調べる",
+    "2: 英字と:の並びによるドライブ指定を調べる"
+  ],
+  "引数": {
+    "path": "判定するパス"
+  },
+  "戻り値": {
+    "result": "絶対パスならtrue"
+  }
 }
 */
 bool is_absolute_path(std::string_view path) noexcept {
@@ -65,10 +87,19 @@ bool is_absolute_path(std::string_view path) noexcept {
 
 /*
 {
-  "責務": {"split_components": "スラッシュ区切りのパスを要素の列に分ける"},
-  "処理": ["1: 区切り文字ごとに要素を切り出す", "2: 空の要素も残す（検査で扱うため）"],
-  "引数": {"path": "分割するパス"},
-  "戻り値": {"parts": "要素の列"}
+  "責務": {
+    "split_components": "スラッシュ区切りのパスを要素の列に分ける"
+  },
+  "処理": [
+    "1: 区切り文字ごとに要素を切り出す",
+    "2: 空の要素も残す（検査で扱うため）"
+  ],
+  "引数": {
+    "path": "分割するパス"
+  },
+  "戻り値": {
+    "parts": "要素の列"
+  }
 }
 */
 std::vector<std::string> split_components(std::string_view path) {
@@ -88,10 +119,18 @@ std::vector<std::string> split_components(std::string_view path) {
 
 /*
 {
-  "責務": {"join_components": "要素の列をスラッシュで連結してパスに戻す"},
-  "処理": ["1: 要素を順に / で連結する"],
-  "引数": {"parts": "連結する要素の列"},
-  "戻り値": {"path": "連結したパス"}
+  "責務": {
+    "join_components": "要素の列をスラッシュで連結してパスに戻す"
+  },
+  "処理": [
+    "1: 要素を順に / で連結する"
+  ],
+  "引数": {
+    "parts": "連結する要素の列"
+  },
+  "戻り値": {
+    "path": "連結したパス"
+  }
 }
 */
 std::string join_components(const std::vector<std::string>& parts) {
@@ -107,15 +146,21 @@ std::string join_components(const std::vector<std::string>& parts) {
 
 /*
 {
-  "責務": {"check_entry_path": "エントリまたはマニフェストのパスを字句的に検査する"},
+  "責務": {
+    "check_entry_path": "エントリまたはマニフェストのパスを字句的に検査する"
+  },
   "処理": [
     "1: 空・制御文字・バックスラッシュを拒否する",
     "2: 絶対パスとドライブ指定を拒否する",
     "3: .. を含むパスを走査違反として拒否する",
     "4: 空要素や . を含むパスを拒否する"
   ],
-  "引数": {"path": "検査するパス"},
-  "戻り値": {"problem": "問題があればその指摘、無ければ空"}
+  "引数": {
+    "path": "検査するパス"
+  },
+  "戻り値": {
+    "problem": "問題があればその指摘、無ければ空"
+  }
 }
 */
 std::optional<Problem> check_entry_path(std::string_view path) {
@@ -150,10 +195,19 @@ std::optional<Problem> check_entry_path(std::string_view path) {
 
 /*
 {
-  "責務": {"check_symlink_target_syntax": "シンボリックリンクの参照先文字列の形式を検査する"},
-  "処理": ["1: 空の参照先を拒否する", "2: 制御文字とバックスラッシュを拒否する"],
-  "引数": {"target": "参照先の文字列"},
-  "戻り値": {"problem": "問題があればその指摘、無ければ空"}
+  "責務": {
+    "check_symlink_target_syntax": "シンボリックリンクの参照先文字列の形式を検査する"
+  },
+  "処理": [
+    "1: 空の参照先を拒否する",
+    "2: 制御文字とバックスラッシュを拒否する"
+  ],
+  "引数": {
+    "target": "参照先の文字列"
+  },
+  "戻り値": {
+    "problem": "問題があればその指摘、無ければ空"
+  }
 }
 */
 std::optional<Problem> check_symlink_target_syntax(std::string_view target) {
@@ -170,10 +224,19 @@ std::optional<Problem> check_symlink_target_syntax(std::string_view target) {
 
 /*
 {
-  "責務": {"is_sha256_hex": "SHA-256の16進文字列（64桁）の形式かを判定する"},
-  "処理": ["1: 桁数が64かを確認する", "2: 全桁が16進数字かを確認する"],
-  "引数": {"value": "判定する文字列"},
-  "戻り値": {"result": "形式が正しければtrue"}
+  "責務": {
+    "is_sha256_hex": "SHA-256の16進文字列（64桁）の形式かを判定する"
+  },
+  "処理": [
+    "1: 桁数が64かを確認する",
+    "2: 全桁が16進数字かを確認する"
+  ],
+  "引数": {
+    "value": "判定する文字列"
+  },
+  "戻り値": {
+    "result": "形式が正しければtrue"
+  }
 }
 */
 bool is_sha256_hex(std::string_view value) noexcept {
@@ -186,10 +249,18 @@ bool is_sha256_hex(std::string_view value) noexcept {
 
 /*
 {
-  "責務": {"to_lower_ascii": "ASCIIの大文字を小文字に変換してハッシュ比較を大文字小文字非依存にする"},
-  "処理": ["1: 各文字をASCIIの範囲で小文字化する"],
-  "引数": {"value": "変換する文字列"},
-  "戻り値": {"lower": "小文字化した文字列"}
+  "責務": {
+    "to_lower_ascii": "ASCIIの大文字を小文字に変換してハッシュ比較を大文字小文字非依存にする"
+  },
+  "処理": [
+    "1: 各文字をASCIIの範囲で小文字化する"
+  ],
+  "引数": {
+    "value": "変換する文字列"
+  },
+  "戻り値": {
+    "lower": "小文字化した文字列"
+  }
 }
 */
 std::string to_lower_ascii(std::string_view value) {
@@ -202,16 +273,25 @@ std::string to_lower_ascii(std::string_view value) {
 
 /*
 {
-  "責務": {"escapes_root": "解決すべき経路がシンボリックリンクを辿ってルートの外に出るかを静的に判定する"},
+  "責務": {
+    "escapes_root": "解決すべき経路がシンボリックリンクを辿ってルートの外に出るかを静的に判定する"
+  },
   "処理": [
     "1: 要素を先頭から順に取り出し、.を読み飛ばす",
     "2: ..は直前の実要素を戻し、戻る先が無ければルート外とみなす",
     "3: 実要素を積み、その位置がシンボリックリンクなら参照先で置き換えて先頭へ差し込む",
     "4: 参照先が絶対パスなら、または辿る回数が上限を超えたら、ルート外とみなす"
   ],
-  "引数": {"pending": "解決する要素の列（親ディレクトリと必要ならリンク参照先）", "links":
-"シンボリックリンクの対応表"}, "戻り値": {"escapes": "ルート外に出る経路ならtrue"}, "補足":
-["スタックにはシンボリックリンクを残さないため、循環は回数上限で打ち切る"]
+  "引数": {
+    "pending": "解決する要素の列（親ディレクトリと必要ならリンク参照先）",
+    "links": "シンボリックリンクの対応表"
+  },
+  "戻り値": {
+    "escapes": "ルート外に出る経路ならtrue"
+  },
+  "補足": [
+    "スタックにはシンボリックリンクを残さないため、循環は回数上限で打ち切る"
+  ]
 }
 */
 bool escapes_root(std::deque<std::string> pending, const SymlinkTable& links) {
@@ -258,9 +338,15 @@ bool escapes_root(std::deque<std::string> pending, const SymlinkTable& links) {
 
 /*
 {
-  "責務": {"error_count": "Error重大度の指摘数を数える"},
-  "処理": ["1: findingsを走査し、Errorの件数を数える"],
-  "戻り値": {"count": "Errorの指摘数"}
+  "責務": {
+    "error_count": "Error重大度の指摘数を数える"
+  },
+  "処理": [
+    "1: findingsを走査し、Errorの件数を数える"
+  ],
+  "戻り値": {
+    "count": "Errorの指摘数"
+  }
 }
 */
 std::size_t IntegrityReport::error_count() const noexcept {
@@ -271,9 +357,15 @@ std::size_t IntegrityReport::error_count() const noexcept {
 
 /*
 {
-  "責務": {"passed": "パッケージが検査に合格したかを返す"},
-  "処理": ["1: Errorの指摘が0件かを判定する"],
-  "戻り値": {"passed": "Errorが無ければtrue"}
+  "責務": {
+    "passed": "パッケージが検査に合格したかを返す"
+  },
+  "処理": [
+    "1: Errorの指摘が0件かを判定する"
+  ],
+  "戻り値": {
+    "passed": "Errorが無ければtrue"
+  }
 }
 */
 bool IntegrityReport::passed() const noexcept {
@@ -282,10 +374,18 @@ bool IntegrityReport::passed() const noexcept {
 
 /*
 {
-  "責務": {"contains": "指定コードの指摘が含まれるかを返す"},
-  "処理": ["1: findingsを走査し、一致するcodeがあるかを調べる"],
-  "引数": {"code": "検索する指摘コード"},
-  "戻り値": {"found": "一致する指摘があればtrue"}
+  "責務": {
+    "contains": "指定コードの指摘が含まれるかを返す"
+  },
+  "処理": [
+    "1: findingsを走査し、一致するcodeがあるかを調べる"
+  ],
+  "引数": {
+    "code": "検索する指摘コード"
+  },
+  "戻り値": {
+    "found": "一致する指摘があればtrue"
+  }
 }
 */
 bool IntegrityReport::contains(IntegrityFindingCode code) const noexcept {
@@ -295,7 +395,9 @@ bool IntegrityReport::contains(IntegrityFindingCode code) const noexcept {
 
 /*
 {
-  "責務": {"check_package_integrity": "展開前の記述からパッケージの整合性を静的に検査し、構造化された指摘を返す"},
+  "責務": {
+    "check_package_integrity": "展開前の記述からパッケージの整合性を静的に検査し、構造化された指摘を返す"
+  },
   "処理": [
     "1: APIバージョンとエントリ数の上限を検査する",
     "2: 各エントリのパスを字句的に検査し、重複を検出し、シンボリックリンクの参照先を表に登録する",
@@ -304,10 +406,18 @@ bool IntegrityReport::contains(IntegrityFindingCode code) const noexcept {
     "5: マニフェストとエントリを突き合わせ、欠落・種別不一致・ハッシュ不一致・サイズ不一致を検出する",
     "6: 合計サイズの上限を検査する"
   ],
-  "引数": {"input": "検査対象の入力一式"},
-  "戻り値": {"report": "入力順に並んだ指摘一覧と合否判定"},
-  "副作用": {"なし": "入力を変更せず、ファイルや外部状態を読み書きしない"},
-  "エラー": {"std::bad_alloc": "指摘の記録にメモリが足りない場合のみ送出する"},
+  "引数": {
+    "input": "検査対象の入力一式"
+  },
+  "戻り値": {
+    "report": "入力順に並んだ指摘一覧と合否判定"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "指摘の記録にメモリが足りない場合のみ送出する"
+  },
   "補足": [
     "実行時サンドボックスではなく、インストール時の静的検査である",
     "SHA-256の計算は行わず、与えられた16進文字列を比較する",
@@ -475,10 +585,18 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
 
 /*
 {
-  "責務": {"to_string(IntegrityFindingCode)": "指摘コードを安定した英字の名前へ変換する"},
-  "処理": ["1: 列挙値に対応する名前を返す"],
-  "引数": {"code": "変換する指摘コード"},
-  "戻り値": {"name": "指摘コードの名前（例: HashMismatch）"}
+  "責務": {
+    "to_string(IntegrityFindingCode)": "指摘コードを安定した英字の名前へ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する名前を返す"
+  ],
+  "引数": {
+    "code": "変換する指摘コード"
+  },
+  "戻り値": {
+    "name": "指摘コードの名前（例: HashMismatch）"
+  }
 }
 */
 std::string_view to_string(IntegrityFindingCode code) noexcept {
@@ -517,10 +635,18 @@ std::string_view to_string(IntegrityFindingCode code) noexcept {
 
 /*
 {
-  "責務": {"to_string(IntegritySeverity)": "重大度を英字の名前へ変換する"},
-  "処理": ["1: 列挙値に対応する名前を返す"],
-  "引数": {"severity": "変換する重大度"},
-  "戻り値": {"name": "重大度の名前（Warning または Error）"}
+  "責務": {
+    "to_string(IntegritySeverity)": "重大度を英字の名前へ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する名前を返す"
+  ],
+  "引数": {
+    "severity": "変換する重大度"
+  },
+  "戻り値": {
+    "name": "重大度の名前（Warning または Error）"
+  }
 }
 */
 std::string_view to_string(IntegritySeverity severity) noexcept {

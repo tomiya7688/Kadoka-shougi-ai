@@ -11,32 +11,62 @@ namespace kadoka::model_registry {
 
 namespace {
 
-// {
-//   "責務": { "kind_order": "権限の種類を並べ替え用の番号へ変換する" },
-//   "処理": ["1: 列挙値を整数へ変換する"],
-//   "引数": { "kind": "変換する権限の種類" },
-//   "戻り値": { "order": "列挙の順序を表す番号" }
-// }
+/*
+{
+  "責務": {
+    "kind_order": "権限の種類を並べ替え用の番号へ変換する"
+  },
+  "処理": [
+    "1: 列挙値を整数へ変換する"
+  ],
+  "引数": {
+    "kind": "変換する権限の種類"
+  },
+  "戻り値": {
+    "order": "列挙の順序を表す番号"
+  }
+}
+*/
 int kind_order(ai_pkg::PermissionKind kind) noexcept {
     return static_cast<int>(kind);
 }
 
-// {
-//   "責務": { "resource_order": "資源の種類を並べ替え用の番号へ変換する" },
-//   "処理": ["1: 列挙値を整数へ変換する"],
-//   "引数": { "kind": "変換する資源の種類" },
-//   "戻り値": { "order": "列挙の順序を表す番号" }
-// }
+/*
+{
+  "責務": {
+    "resource_order": "資源の種類を並べ替え用の番号へ変換する"
+  },
+  "処理": [
+    "1: 列挙値を整数へ変換する"
+  ],
+  "引数": {
+    "kind": "変換する資源の種類"
+  },
+  "戻り値": {
+    "order": "列挙の順序を表す番号"
+  }
+}
+*/
 int resource_order(ai_pkg::ResourceKind kind) noexcept {
     return static_cast<int>(kind);
 }
 
-// {
-//   "責務": { "resource_unit": "資源の数量の単位を表示用の文字列で返す" },
-//   "処理": ["1: 種類ごとの単位を返す。runtime は単位なし"],
-//   "引数": { "kind": "単位を調べる資源の種類" },
-//   "戻り値": { "unit": "単位の文字列。runtime では空" }
-// }
+/*
+{
+  "責務": {
+    "resource_unit": "資源の数量の単位を表示用の文字列で返す"
+  },
+  "処理": [
+    "1: 種類ごとの単位を返す。runtime は単位なし"
+  ],
+  "引数": {
+    "kind": "単位を調べる資源の種類"
+  },
+  "戻り値": {
+    "unit": "単位の文字列。runtime では空"
+  }
+}
+*/
 std::string_view resource_unit(ai_pkg::ResourceKind kind) noexcept {
     switch (kind) {
     case ai_pkg::ResourceKind::cpu_cores:
@@ -50,29 +80,45 @@ std::string_view resource_unit(ai_pkg::ResourceKind kind) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "is_kind_allowed": "権限の種類が利用者の許可一覧にあるかを判定する" },
-//   "処理": ["1: allowed_kinds を走査し、一致する種類があるかを調べる"],
-//   "引数": {
-//     "profile": "利用者の許可方針",
-//     "kind": "判定する権限の種類"
-//   },
-//   "戻り値": { "allowed": "許可一覧にあればtrue" }
-// }
+/*
+{
+  "責務": {
+    "is_kind_allowed": "権限の種類が利用者の許可一覧にあるかを判定する"
+  },
+  "処理": [
+    "1: allowed_kinds を走査し、一致する種類があるかを調べる"
+  ],
+  "引数": {
+    "profile": "利用者の許可方針",
+    "kind": "判定する権限の種類"
+  },
+  "戻り値": {
+    "allowed": "許可一覧にあればtrue"
+  }
+}
+*/
 bool is_kind_allowed(const UserSecurityProfile& profile, ai_pkg::PermissionKind kind) noexcept {
     return std::find(profile.allowed_kinds.begin(), profile.allowed_kinds.end(), kind) != profile.allowed_kinds.end();
 }
 
-// {
-//   "責務": { "is_target_allowed": "権限の種類と対象の組が利用者の許可一覧にあるかを判定する" },
-//   "処理": ["1: allowed_targets を走査し、種類と対象が完全一致する組があるかを調べる"],
-//   "引数": {
-//     "profile": "利用者の許可方針",
-//     "kind": "判定する権限の種類",
-//     "target": "判定する対象"
-//   },
-//   "戻り値": { "allowed": "一致する組があればtrue" }
-// }
+/*
+{
+  "責務": {
+    "is_target_allowed": "権限の種類と対象の組が利用者の許可一覧にあるかを判定する"
+  },
+  "処理": [
+    "1: allowed_targets を走査し、種類と対象が完全一致する組があるかを調べる"
+  ],
+  "引数": {
+    "profile": "利用者の許可方針",
+    "kind": "判定する権限の種類",
+    "target": "判定する対象"
+  },
+  "戻り値": {
+    "allowed": "一致する組があればtrue"
+  }
+}
+*/
 bool is_target_allowed(const UserSecurityProfile& profile, ai_pkg::PermissionKind kind, std::string_view target) {
     for (const PermissionGrant& grant : profile.allowed_targets) {
         if (grant.kind == kind && grant.target == target)
@@ -81,15 +127,23 @@ bool is_target_allowed(const UserSecurityProfile& profile, ai_pkg::PermissionKin
     return false;
 }
 
-// {
-//   "責務": { "is_runtime_allowed": "実行環境名が利用者の許可一覧にあるかを判定する" },
-//   "処理": ["1: allowed_runtimes を走査し、名前が完全一致するものがあるかを調べる"],
-//   "引数": {
-//     "profile": "利用者の許可方針",
-//     "runtime": "判定する実行環境名"
-//   },
-//   "戻り値": { "allowed": "許可一覧にあればtrue" }
-// }
+/*
+{
+  "責務": {
+    "is_runtime_allowed": "実行環境名が利用者の許可一覧にあるかを判定する"
+  },
+  "処理": [
+    "1: allowed_runtimes を走査し、名前が完全一致するものがあるかを調べる"
+  ],
+  "引数": {
+    "profile": "利用者の許可方針",
+    "runtime": "判定する実行環境名"
+  },
+  "戻り値": {
+    "allowed": "許可一覧にあればtrue"
+  }
+}
+*/
 bool is_runtime_allowed(const UserSecurityProfile& profile, std::string_view runtime) {
     for (const std::string& allowed : profile.allowed_runtimes) {
         if (allowed == runtime)
@@ -98,15 +152,23 @@ bool is_runtime_allowed(const UserSecurityProfile& profile, std::string_view run
     return false;
 }
 
-// {
-//   "責務": { "limit_of": "数量を持つ資源の上限を利用者の方針から取り出す" },
-//   "処理": ["1: 種類に応じて上限の値を返す。runtime は上限を持たないので0を返す"],
-//   "引数": {
-//     "profile": "利用者の許可方針",
-//     "kind": "上限を調べる資源の種類"
-//   },
-//   "戻り値": { "limit": "上限の値（runtime では意味を持たない0）" }
-// }
+/*
+{
+  "責務": {
+    "limit_of": "数量を持つ資源の上限を利用者の方針から取り出す"
+  },
+  "処理": [
+    "1: 種類に応じて上限の値を返す。runtime は上限を持たないので0を返す"
+  ],
+  "引数": {
+    "profile": "利用者の許可方針",
+    "kind": "上限を調べる資源の種類"
+  },
+  "戻り値": {
+    "limit": "上限の値（runtime では意味を持たない0）"
+  }
+}
+*/
 std::uint64_t limit_of(const UserSecurityProfile& profile, ai_pkg::ResourceKind kind) noexcept {
     switch (kind) {
     case ai_pkg::ResourceKind::cpu_cores:
@@ -121,19 +183,25 @@ std::uint64_t limit_of(const UserSecurityProfile& profile, ai_pkg::ResourceKind 
     return 0;
 }
 
-// {
-//   "責務": { "add_integrity_results": "整合性検査のErrorを拒否理由に、Warningを警告一覧に振り分ける" },
-//   "処理": [
-//     "1: Errorの指摘を入力順に拒否理由へ変換する",
-//     "2: Warningの指摘を警告一覧へ写す"
-//   ],
-//   "引数": {
-//     "integrity": "整合性検査の結果",
-//     "decision": "拒否理由を追加する判定結果",
-//     "warnings": "警告を追加する一覧"
-//   },
-//   "副作用": { "内部状態": "decision と warnings へ要素を追加する" }
-// }
+/*
+{
+  "責務": {
+    "add_integrity_results": "整合性検査のErrorを拒否理由に、Warningを警告一覧に振り分ける"
+  },
+  "処理": [
+    "1: Errorの指摘を入力順に拒否理由へ変換する",
+    "2: Warningの指摘を警告一覧へ写す"
+  ],
+  "引数": {
+    "integrity": "整合性検査の結果",
+    "decision": "拒否理由を追加する判定結果",
+    "warnings": "警告を追加する一覧"
+  },
+  "副作用": {
+    "内部状態": "decision と warnings へ要素を追加する"
+  }
+}
+*/
 void add_integrity_results(const ai_pkg::IntegrityReport& integrity, SecurityDecision& decision,
                            std::vector<ai_pkg::IntegrityFinding>& warnings) {
     for (const ai_pkg::IntegrityFinding& finding : integrity.findings) {
@@ -151,16 +219,26 @@ void add_integrity_results(const ai_pkg::IntegrityReport& integrity, SecurityDec
     }
 }
 
-// {
-//   "責務": { "add_manifest_issues": "manifestの検査で見つかった問題を拒否理由へ変換する" },
-//   "処理": ["1: 問題を見つかった順に拒否理由へ変換する"],
-//   "引数": {
-//     "manifest": "検査したmanifest",
-//     "decision": "拒否理由を追加する判定結果"
-//   },
-//   "副作用": { "内部状態": "decision へ拒否理由を追加する" },
-//   "エラー": { "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する" }
-// }
+/*
+{
+  "責務": {
+    "add_manifest_issues": "manifestの検査で見つかった問題を拒否理由へ変換する"
+  },
+  "処理": [
+    "1: 問題を見つかった順に拒否理由へ変換する"
+  ],
+  "引数": {
+    "manifest": "検査したmanifest",
+    "decision": "拒否理由を追加する判定結果"
+  },
+  "副作用": {
+    "内部状態": "decision へ拒否理由を追加する"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
 void add_manifest_issues(const ai_pkg::ManifestPermissions& manifest, SecurityDecision& decision) {
     for (const ai_pkg::ManifestIssue& issue : ai_pkg::validate_manifest_permissions(manifest)) {
         Denial denial;
@@ -173,22 +251,32 @@ void add_manifest_issues(const ai_pkg::ManifestPermissions& manifest, SecurityDe
     }
 }
 
-// {
-//   "責務": { "build_permission_rows": "権限要求を表示用に並べ、許可の判定と拒否理由を作る" },
-//   "処理": [
-//     "1: 権限要求を種類の順、同じ種類では対象の昇順に並べる（安定ソート）",
-//     "2: 種類が許可されているかを判定し、許可されていなければ種類の拒否理由を作る",
-//     "3: 種類が許可されていれば対象の許可を判定し、なければ対象の拒否理由を作る"
-//   ],
-//   "引数": {
-//     "manifest": "権限要求を含むmanifest",
-//     "profile": "利用者の許可方針",
-//     "decision": "拒否理由を追加する判定結果"
-//   },
-//   "戻り値": { "rows": "表示用の権限要求一覧" },
-//   "副作用": { "内部状態": "decision へ拒否理由を追加する" },
-//   "エラー": { "std::bad_alloc": "一覧や文字列の確保に失敗した場合のみ送出する" }
-// }
+/*
+{
+  "責務": {
+    "build_permission_rows": "権限要求を表示用に並べ、許可の判定と拒否理由を作る"
+  },
+  "処理": [
+    "1: 権限要求を種類の順、同じ種類では対象の昇順に並べる（安定ソート）",
+    "2: 種類が許可されているかを判定し、許可されていなければ種類の拒否理由を作る",
+    "3: 種類が許可されていれば対象の許可を判定し、なければ対象の拒否理由を作る"
+  ],
+  "引数": {
+    "manifest": "権限要求を含むmanifest",
+    "profile": "利用者の許可方針",
+    "decision": "拒否理由を追加する判定結果"
+  },
+  "戻り値": {
+    "rows": "表示用の権限要求一覧"
+  },
+  "副作用": {
+    "内部状態": "decision へ拒否理由を追加する"
+  },
+  "エラー": {
+    "std::bad_alloc": "一覧や文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
 std::vector<DisplayPermission> build_permission_rows(const ai_pkg::ManifestPermissions& manifest,
                                                      const UserSecurityProfile& profile, SecurityDecision& decision) {
     std::vector<ai_pkg::PermissionRequest> sorted = manifest.permissions;
@@ -239,24 +327,34 @@ std::vector<DisplayPermission> build_permission_rows(const ai_pkg::ManifestPermi
     return rows;
 }
 
-// {
-//   "責務": { "build_resource_rows": "資源要求を表示用に並べ、上限と実行環境の判定、必要資源の合計を作る" },
-//   "処理": [
-//     "1: 資源要求を種類の順に並べる（安定ソート）",
-//     "2: 数量の資源は上限を超えていないかを判定し、超えていれば拒否理由を作る",
-//     "3: runtime は許可一覧にあるかを判定し、なければ拒否理由を作る",
-//     "4: 同じ要求を必要資源の合計へ加える"
-//   ],
-//   "引数": {
-//     "manifest": "資源要求を含むmanifest",
-//     "profile": "利用者の許可方針",
-//     "decision": "拒否理由を追加する判定結果",
-//     "requirements": "必要資源の合計を加算する先"
-//   },
-//   "戻り値": { "rows": "表示用の資源要求一覧" },
-//   "副作用": { "内部状態": "decision へ拒否理由を、requirements へ合計を加算する" },
-//   "エラー": { "std::bad_alloc": "一覧や文字列の確保に失敗した場合のみ送出する" }
-// }
+/*
+{
+  "責務": {
+    "build_resource_rows": "資源要求を表示用に並べ、上限と実行環境の判定、必要資源の合計を作る"
+  },
+  "処理": [
+    "1: 資源要求を種類の順に並べる（安定ソート）",
+    "2: 数量の資源は上限を超えていないかを判定し、超えていれば拒否理由を作る",
+    "3: runtime は許可一覧にあるかを判定し、なければ拒否理由を作る",
+    "4: 同じ要求を必要資源の合計へ加える"
+  ],
+  "引数": {
+    "manifest": "資源要求を含むmanifest",
+    "profile": "利用者の許可方針",
+    "decision": "拒否理由を追加する判定結果",
+    "requirements": "必要資源の合計を加算する先"
+  },
+  "戻り値": {
+    "rows": "表示用の資源要求一覧"
+  },
+  "副作用": {
+    "内部状態": "decision へ拒否理由を、requirements へ合計を加算する"
+  },
+  "エラー": {
+    "std::bad_alloc": "一覧や文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
 std::vector<DisplayResource> build_resource_rows(const ai_pkg::ManifestPermissions& manifest,
                                                  const UserSecurityProfile& profile, SecurityDecision& decision,
                                                  ResourceRequirements& requirements) {
@@ -323,16 +421,26 @@ std::vector<DisplayResource> build_resource_rows(const ai_pkg::ManifestPermissio
     return rows;
 }
 
-// {
-//   "責務": { "append_line": "テキストへ1行を改行つきで追加する" },
-//   "処理": ["1: 行の内容と改行を末尾へ連結する"],
-//   "引数": {
-//     "text": "追加先の文字列",
-//     "line": "追加する1行"
-//   },
-//   "副作用": { "内部状態": "text の末尾へ連結する" },
-//   "エラー": { "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する" }
-// }
+/*
+{
+  "責務": {
+    "append_line": "テキストへ1行を改行つきで追加する"
+  },
+  "処理": [
+    "1: 行の内容と改行を末尾へ連結する"
+  ],
+  "引数": {
+    "text": "追加先の文字列",
+    "line": "追加する1行"
+  },
+  "副作用": {
+    "内部状態": "text の末尾へ連結する"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
 void append_line(std::string& text, std::string_view line) {
     text.append(line);
     text.push_back('\n');
@@ -340,12 +448,22 @@ void append_line(std::string& text, std::string_view line) {
 
 } // namespace
 
-// {
-//   "責務": { "denial_code_name": "拒否理由の種類を安定した英字の名前へ変換する" },
-//   "処理": ["1: 列挙値に対応する固定名を返す"],
-//   "引数": { "code": "変換する拒否理由の種類" },
-//   "戻り値": { "name": "integrity_error 等の固定名。未知の値では空文字列" }
-// }
+/*
+{
+  "責務": {
+    "denial_code_name": "拒否理由の種類を安定した英字の名前へ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する固定名を返す"
+  ],
+  "引数": {
+    "code": "変換する拒否理由の種類"
+  },
+  "戻り値": {
+    "name": "integrity_error 等の固定名。未知の値では空文字列"
+  }
+}
+*/
 std::string_view denial_code_name(DenialCode code) noexcept {
     switch (code) {
     case DenialCode::integrity_error:
@@ -364,12 +482,22 @@ std::string_view denial_code_name(DenialCode code) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "permission_kind_label": "権限の種類を利用者向けの日本語名へ変換する" },
-//   "処理": ["1: 列挙値に対応する日本語名を返す"],
-//   "引数": { "kind": "変換する権限の種類" },
-//   "戻り値": { "label": "例: ネットワーク接続。未知の値では空文字列" }
-// }
+/*
+{
+  "責務": {
+    "permission_kind_label": "権限の種類を利用者向けの日本語名へ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する日本語名を返す"
+  ],
+  "引数": {
+    "kind": "変換する権限の種類"
+  },
+  "戻り値": {
+    "label": "例: ネットワーク接続。未知の値では空文字列"
+  }
+}
+*/
 std::string_view permission_kind_label(ai_pkg::PermissionKind kind) noexcept {
     switch (kind) {
     case ai_pkg::PermissionKind::network:
@@ -388,12 +516,22 @@ std::string_view permission_kind_label(ai_pkg::PermissionKind kind) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "resource_kind_label": "資源の種類を利用者向けの日本語名へ変換する" },
-//   "処理": ["1: 列挙値に対応する日本語名を返す"],
-//   "引数": { "kind": "変換する資源の種類" },
-//   "戻り値": { "label": "例: CPUコア数。未知の値では空文字列" }
-// }
+/*
+{
+  "責務": {
+    "resource_kind_label": "資源の種類を利用者向けの日本語名へ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する日本語名を返す"
+  ],
+  "引数": {
+    "kind": "変換する資源の種類"
+  },
+  "戻り値": {
+    "label": "例: CPUコア数。未知の値では空文字列"
+  }
+}
+*/
 std::string_view resource_kind_label(ai_pkg::ResourceKind kind) noexcept {
     switch (kind) {
     case ai_pkg::ResourceKind::cpu_cores:
@@ -408,25 +546,38 @@ std::string_view resource_kind_label(ai_pkg::ResourceKind kind) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "build_security_view": "manifestの権限・資源、整合性検査の結果、利用者の方針から可否と表示情報を作る" },
-//   "処理": [
-//     "1: 整合性検査のErrorを拒否理由にする（入力順）",
-//     "2: manifestの検査問題を拒否理由にする",
-//     "3: 権限を種類と対象の順に並べ、種類と対象の許可を判定する",
-//     "4: 資源を種類の順に並べ、上限と実行環境の許可を判定する",
-//     "5: 拒否理由が無ければ許可とする"
-//   ],
-//   "引数": {
-//     "manifest": "AI Packageの権限・資源の宣言",
-//     "integrity": "整合性検査の結果（指摘の一覧）",
-//     "profile": "利用者の許可方針"
-//   },
-//   "戻り値": { "view": "判定、表示用の権限・資源一覧、必要資源、警告" },
-//   "副作用": { "なし": "入力を変更せず、ファイルや外部状態を読み書きしない" },
-//   "エラー": { "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する" },
-//   "補足": ["manifestが不正でも表示用の一覧は作る", "既定の利用者方針では、資源を要求するパッケージは拒否される"]
-// }
+/*
+{
+  "責務": {
+    "build_security_view": "manifestの権限・資源、整合性検査の結果、利用者の方針から可否と表示情報を作る"
+  },
+  "処理": [
+    "1: 整合性検査のErrorを拒否理由にする（入力順）",
+    "2: manifestの検査問題を拒否理由にする",
+    "3: 権限を種類と対象の順に並べ、種類と対象の許可を判定する",
+    "4: 資源を種類の順に並べ、上限と実行環境の許可を判定する",
+    "5: 拒否理由が無ければ許可とする"
+  ],
+  "引数": {
+    "manifest": "AI Packageの権限・資源の宣言",
+    "integrity": "整合性検査の結果（指摘の一覧）",
+    "profile": "利用者の許可方針"
+  },
+  "戻り値": {
+    "view": "判定、表示用の権限・資源一覧、必要資源、警告"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する"
+  },
+  "補足": [
+    "manifestが不正でも表示用の一覧は作る",
+    "既定の利用者方針では、資源を要求するパッケージは拒否される"
+  ]
+}
+*/
 SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest, const ai_pkg::IntegrityReport& integrity,
                                  const UserSecurityProfile& profile) {
     SecurityView view;
@@ -440,18 +591,30 @@ SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest, co
     return view;
 }
 
-// {
-//   "責務": { "format_security_view": "判定結果を利用者が読む日本語の複数行テキストへ整える" },
-//   "処理": [
-//     "1: 判定（許可・拒否）と拒否理由をコード付きで並べる",
-//     "2: 権限要求を理由つきで並べ、許可の有無を付ける",
-//     "3: 資源要求と警告を並べる"
-//   ],
-//   "引数": { "view": "整形する判定結果" },
-//   "戻り値": { "text": "改行区切りの日本語テキスト" },
-//   "副作用": { "なし": "表示や外部状態へ書き出さない" },
-//   "エラー": { "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する" }
-// }
+/*
+{
+  "責務": {
+    "format_security_view": "判定結果を利用者が読む日本語の複数行テキストへ整える"
+  },
+  "処理": [
+    "1: 判定（許可・拒否）と拒否理由をコード付きで並べる",
+    "2: 権限要求を理由つきで並べ、許可の有無を付ける",
+    "3: 資源要求と警告を並べる"
+  ],
+  "引数": {
+    "view": "整形する判定結果"
+  },
+  "戻り値": {
+    "text": "改行区切りの日本語テキスト"
+  },
+  "副作用": {
+    "なし": "表示や外部状態へ書き出さない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
 std::string format_security_view(const SecurityView& view) {
     std::string text;
 

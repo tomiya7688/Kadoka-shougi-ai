@@ -17,33 +17,65 @@ namespace dataset = kadoka::dataset;
 // 実行した検証の件数。成功した検査だけを数える。
 int g_checks = 0;
 
-/* {
-  "責務": { "check": "1件の検証結果を数え、失敗時は理由付きで例外にする" },
-  "引数": { "condition": "成立を期待する条件", "label": "失敗時に表示する検証名" },
-  "副作用": { "g_checks": "検証件数を1増やす" },
-  "エラー": { "runtime_error": "条件が偽のとき" }
-} */
+/*
+{
+  "責務": {
+    "check": "1件の検証結果を数え、失敗時は理由付きで例外にする"
+  },
+  "引数": {
+    "condition": "成立を期待する条件",
+    "label": "失敗時に表示する検証名"
+  },
+  "副作用": {
+    "g_checks": "検証件数を1増やす"
+  },
+  "エラー": {
+    "runtime_error": "条件が偽のとき"
+  }
+}
+*/
 void check(bool condition, const char* label) {
     ++g_checks;
     if (!condition)
         throw std::runtime_error(std::string("check failed: ") + label);
 }
 
-/* {
-  "責務": { "near": "2つの倍精度値が許容誤差内で等しいか判定する" },
-  "引数": { "a": "比較値", "b": "比較値", "tolerance": "許容誤差" },
-  "戻り値": { "equal": "許容誤差内ならtrue" }
-} */
+/*
+{
+  "責務": {
+    "near": "2つの倍精度値が許容誤差内で等しいか判定する"
+  },
+  "引数": {
+    "a": "比較値",
+    "b": "比較値",
+    "tolerance": "許容誤差"
+  },
+  "戻り値": {
+    "equal": "許容誤差内ならtrue"
+  }
+}
+*/
 bool near(double a, double b, double tolerance = 1e-9) {
     return std::fabs(a - b) <= tolerance;
 }
 
-/* {
-  "責務": { "expect_invalid": "関数がinvalid_argumentを投げることを1件の検証として確認する" },
-  "引数": { "fn": "実行する関数", "label": "失敗時に表示する検証名" },
-  "副作用": { "g_checks": "検証件数を1増やす" },
-  "エラー": { "runtime_error": "例外が投げられなかった、または別の例外型だった場合" }
-} */
+/*
+{
+  "責務": {
+    "expect_invalid": "関数がinvalid_argumentを投げることを1件の検証として確認する"
+  },
+  "引数": {
+    "fn": "実行する関数",
+    "label": "失敗時に表示する検証名"
+  },
+  "副作用": {
+    "g_checks": "検証件数を1増やす"
+  },
+  "エラー": {
+    "runtime_error": "例外が投げられなかった、または別の例外型だった場合"
+  }
+}
+*/
 template <class Function> void expect_invalid(Function&& fn, const char* label) {
     ++g_checks;
     try {
@@ -54,17 +86,25 @@ template <class Function> void expect_invalid(Function&& fn, const char* label) 
     throw std::runtime_error(std::string("expected invalid_argument: ") + label);
 }
 
-/* {
-  "責務": { "make_record": "テスト用の寄与記録を1件作る" },
-  "処理": [ "参加者ID・系統・サンプル数・結果件数を設定する" ],
+/*
+{
+  "責務": {
+    "make_record": "テスト用の寄与記録を1件作る"
+  },
+  "処理": [
+    "参加者ID・系統・サンプル数・結果件数を設定する"
+  ],
   "引数": {
     "id": "参加者ID",
     "family": "系統名（省略可）",
     "samples": "サンプル数",
     "outcomes": "結果件数（省略可）"
   },
-  "戻り値": { "record": "作成した寄与記録" }
-} */
+  "戻り値": {
+    "record": "作成した寄与記録"
+  }
+}
+*/
 dataset::LeagueContributionRecord make_record(std::string id, std::optional<std::string> family, std::uint64_t samples,
                                               std::optional<dataset::LeagueOutcomeCounts> outcomes = std::nullopt) {
     dataset::LeagueContributionRecord record;
@@ -75,12 +115,24 @@ dataset::LeagueContributionRecord make_record(std::string id, std::optional<std:
     return record;
 }
 
-/* {
-  "責務": { "replace_once": "JSON文字列中の1箇所を置き換え、対象が無ければ検証失敗にする" },
-  "引数": { "text": "元の文字列", "from": "探す部分文字列", "to": "置き換える文字列" },
-  "戻り値": { "replaced": "置換後の文字列" },
-  "エラー": { "runtime_error": "探す部分文字列が見つからない" }
-} */
+/*
+{
+  "責務": {
+    "replace_once": "JSON文字列中の1箇所を置き換え、対象が無ければ検証失敗にする"
+  },
+  "引数": {
+    "text": "元の文字列",
+    "from": "探す部分文字列",
+    "to": "置き換える文字列"
+  },
+  "戻り値": {
+    "replaced": "置換後の文字列"
+  },
+  "エラー": {
+    "runtime_error": "探す部分文字列が見つからない"
+  }
+}
+*/
 std::string replace_once(std::string text, const std::string& from, const std::string& to) {
     const std::size_t position = text.find(from);
     if (position == std::string::npos)
@@ -89,14 +141,18 @@ std::string replace_once(std::string text, const std::string& from, const std::s
     return text;
 }
 
-/* {
-  "責務": { "check_metrics_math": "有効数・エントロピー・最大寄与・警告・同率の規則を検証する" },
+/*
+{
+  "責務": {
+    "check_metrics_math": "有効数・エントロピー・最大寄与・警告・同率の規則を検証する"
+  },
   "処理": [
     "参加者1名、同数2名、同数3名、偏り2名の値を検証する",
     "閾値の境界と同率の選択規則を検証する",
     "サンプル0の参加者とオーバーフローを検証する"
   ]
-} */
+}
+*/
 void check_metrics_math() {
     using dataset::compute_league_diversity_metrics;
     using dataset::LeagueContributionRecord;
@@ -232,14 +288,18 @@ void check_metrics_math() {
         "a zero total sample count is rejected");
 }
 
-/* {
-  "責務": { "check_validation": "入力と閾値の拒否条件、境界値の受理を検証する" },
+/*
+{
+  "責務": {
+    "check_validation": "入力と閾値の拒否条件、境界値の受理を検証する"
+  },
   "処理": [
     "空入力、空ID、重複ID、系統の混在・空を拒否する",
     "閾値の範囲外とNaNを拒否する",
     "閾値1.0の境界は受理する"
   ]
-} */
+}
+*/
 void check_validation() {
     using dataset::compute_league_diversity_metrics;
     using dataset::LeagueContributionRecord;
@@ -294,14 +354,18 @@ void check_validation() {
     }
 }
 
-/* {
-  "責務": { "check_family_breakdown": "系統別内訳の集計と系統未指定時の省略を検証する" },
+/*
+{
+  "責務": {
+    "check_family_breakdown": "系統別内訳の集計と系統未指定時の省略を検証する"
+  },
   "処理": [
     "系統をID順ではなく系統名順に並べる",
     "系統別の参加者数・寄与率・有効系統数を検証する",
     "系統が無い入力では内訳を作らない"
   ]
-} */
+}
+*/
 void check_family_breakdown() {
     using dataset::compute_league_diversity_metrics;
     using dataset::LeagueContributionRecord;
@@ -324,14 +388,18 @@ void check_family_breakdown() {
           "no family information produces no family breakdown");
 }
 
-/* {
-  "責務": { "check_outcome_summary": "対局結果件数の集計と欠損時の扱いを検証する" },
+/*
+{
+  "責務": {
+    "check_outcome_summary": "対局結果件数の集計と欠損時の扱いを検証する"
+  },
   "処理": [
     "報告された件数を合算しW/D/Lのエントロピーを検証する",
     "一部だけ報告された場合を検証する",
     "件数の合計が0の場合を検証する"
   ]
-} */
+}
+*/
 void check_outcome_summary() {
     using dataset::compute_league_diversity_metrics;
     using dataset::LeagueContributionRecord;
@@ -364,14 +432,18 @@ void check_outcome_summary() {
           "all-zero outcome counts give entropy 0 without dividing by zero");
 }
 
-/* {
-  "責務": { "check_serialization": "直列化の固定形式、丸め、null表記、エスケープを検証する" },
+/*
+{
+  "責務": {
+    "check_serialization": "直列化の固定形式、丸め、null表記、エスケープを検証する"
+  },
   "処理": [
     "schemaとversionの先頭形式を確認する",
     "6桁の四捨五入と省略時のnullを確認する",
     "制御文字と引用符を含む系統名のエスケープを確認する"
   ]
-} */
+}
+*/
 void check_serialization() {
     using dataset::compute_league_diversity_metrics;
     using dataset::LeagueContributionRecord;
@@ -410,14 +482,18 @@ void check_serialization() {
           "serialization is deterministic for the same metrics");
 }
 
-/* {
-  "責務": { "check_deserialization": "往復一致と、schema・versionの拒否条件を検証する" },
+/*
+{
+  "責務": {
+    "check_deserialization": "往復一致と、schema・versionの拒否条件を検証する"
+  },
   "処理": [
     "直列化した文書を復元し、再直列化して一致を確認する",
     "系統と結果件数が復元されることを確認する",
     "未知のversion、型違い、欠落、schema不一致、構文エラーを拒否する"
   ]
-} */
+}
+*/
 void check_deserialization() {
     using dataset::compute_league_diversity_metrics;
     using dataset::deserialize_league_diversity_metrics;
@@ -472,16 +548,24 @@ void check_deserialization() {
 
 } // namespace
 
-/* {
-  "責務": { "main": "データセットプール多様性指標の計算・検証・直列化・復元を通しで確認する" },
+/*
+{
+  "責務": {
+    "main": "データセットプール多様性指標の計算・検証・直列化・復元を通しで確認する"
+  },
   "処理": [
     "計算規則、入力検証、系統別内訳、結果集計、直列化、復元の検査を順に実行する",
     "検査件数が25件以上であることを確認する",
     "全検査が成功した場合にPASS行を出力する"
   ],
-  "戻り値": { "exit_code": "全検査成功時0、失敗時1" },
-  "エラー": { "runtime_error": "いずれかの検査が失敗した場合は理由を標準エラーへ出力して1を返す" }
-} */
+  "戻り値": {
+    "exit_code": "全検査成功時0、失敗時1"
+  },
+  "エラー": {
+    "runtime_error": "いずれかの検査が失敗した場合は理由を標準エラーへ出力して1を返す"
+  }
+}
+*/
 int main() {
     try {
         check_metrics_math();

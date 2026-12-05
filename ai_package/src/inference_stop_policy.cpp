@@ -22,9 +22,20 @@ constexpr std::size_t kMaxJsonDepth = 8;
 enum class JsonKind : std::uint8_t { Null, Bool, Number, String, Object };
 
 /*
-{"責務": {"JsonValue": "解析したJSON値を、キーの順序を保った木として保持する"}, "フィールド": {"kind": "値の種別",
-"text": "文字列の中身、または数値の原文", "keys": "オブジェクトのキー", "items": "オブジェクトの値（keysと同じ順）"},
-"補足": ["vectorは不完全型を要素にできるため再帰的な木を表せる"]}
+{
+  "責務": {
+    "JsonValue": "解析したJSON値を、キーの順序を保った木として保持する"
+  },
+  "フィールド": {
+    "kind": "値の種別",
+    "text": "文字列の中身、または数値の原文",
+    "keys": "オブジェクトのキー",
+    "items": "オブジェクトの値（keysと同じ順）"
+  },
+  "補足": [
+    "vectorは不完全型を要素にできるため再帰的な木を表せる"
+  ]
+}
 */
 struct JsonValue {
     JsonKind kind{JsonKind::Null};
@@ -34,14 +45,32 @@ struct JsonValue {
 };
 
 /*
-{"責務": {"JsonReader": "JSON文字列を先頭から読み、JsonValueの木へ変換する"}, "フィールド": {"src": "解析対象", "pos":
-"読み取り位置", "depth": "入れ子の深さ"}, "補足":
-["文字列のエスケープは\\\"・\\\\・\\/とASCIIの\\uXXXXだけを受け付ける"]}
+{
+  "責務": {
+    "JsonReader": "JSON文字列を先頭から読み、JsonValueの木へ変換する"
+  },
+  "フィールド": {
+    "src": "解析対象",
+    "pos": "読み取り位置",
+    "depth": "入れ子の深さ"
+  },
+  "補足": [
+    "文字列のエスケープは\\\"・\\\\・\\/とASCIIの\\uXXXXだけを受け付ける"
+  ]
+}
 */
 class JsonReader {
   public:
-    /* {"責務": {"JsonReader()": "解析対象の文字列を受け取る"}, "引数": {"src": "解析対象のJSON文字列（所有しない）"}}
-     */
+    /*
+    {
+      "責務": {
+        "JsonReader()": "解析対象の文字列を受け取る"
+      },
+      "引数": {
+        "src": "解析対象のJSON文字列（所有しない）"
+      }
+    }
+    */
     explicit JsonReader(std::string_view src) : src_(src) {}
 
     /* {"責務": {"read_document": "文字列全体を1つのJSON値として読み、末尾の余分な文字を拒否する"}, "戻り値": {"root":
@@ -49,7 +78,16 @@ class JsonReader {
     [[nodiscard]] JsonValue read_document();
 
   private:
-    /* {"責務": {"skip_ws": "JSONの空白文字を読み飛ばす"}, "副作用": {"pos_": "空白の分だけ進める"}} */
+    /*
+    {
+      "責務": {
+        "skip_ws": "JSONの空白文字を読み飛ばす"
+      },
+      "副作用": {
+        "pos_": "空白の分だけ進める"
+      }
+    }
+    */
     void skip_ws() noexcept;
 
     /* {"責務": {"read_value": "値の先頭を見て、種別ごとの読み取りへ振り分ける"}, "戻り値": {"value": "読み取った値"},
@@ -82,8 +120,19 @@ class JsonReader {
 };
 
 /*
-{"責務": {"make_error": "停止方針の例外を、コード・項目名・説明つきで作る"}, "引数": {"code": "失敗コード", "field":
-"項目名", "message": "説明文"}, "戻り値": {"error": "構造化された例外"}}
+{
+  "責務": {
+    "make_error": "停止方針の例外を、コード・項目名・説明つきで作る"
+  },
+  "引数": {
+    "code": "失敗コード",
+    "field": "項目名",
+    "message": "説明文"
+  },
+  "戻り値": {
+    "error": "構造化された例外"
+  }
+}
 */
 InferenceStopPolicyError make_error(InferenceStopPolicyErrorCode code, const std::string& field,
                                     const std::string& message) {
@@ -91,9 +140,22 @@ InferenceStopPolicyError make_error(InferenceStopPolicyErrorCode code, const std
 }
 
 /*
-{"責務": {"find_member": "オブジェクトから指定キーの値を探す"}, "処理": ["1: 種別がObjectでなければnullptrを返す", "2:
-キーが一致する値へのポインタを返す"], "引数": {"object": "対象の値", "key": "探すキー"}, "戻り値": {"value":
-"見つかった値（無ければnullptr）"}}
+{
+  "責務": {
+    "find_member": "オブジェクトから指定キーの値を探す"
+  },
+  "処理": [
+    "1: 種別がObjectでなければnullptrを返す",
+    "2: キーが一致する値へのポインタを返す"
+  ],
+  "引数": {
+    "object": "対象の値",
+    "key": "探すキー"
+  },
+  "戻り値": {
+    "value": "見つかった値（無ければnullptr）"
+  }
+}
 */
 const JsonValue* find_member(const JsonValue& object, std::string_view key) {
     if (object.kind != JsonKind::Object) {
@@ -108,8 +170,18 @@ const JsonValue* find_member(const JsonValue& object, std::string_view key) {
 }
 
 /*
-{"責務": {"require_object": "値がオブジェクトであることを確かめ、違えばInvalidFieldを投げる"}, "引数": {"value":
-"検査する値", "field": "項目名"}, "エラー": {"InvalidField": "オブジェクトではない"}}
+{
+  "責務": {
+    "require_object": "値がオブジェクトであることを確かめ、違えばInvalidFieldを投げる"
+  },
+  "引数": {
+    "value": "検査する値",
+    "field": "項目名"
+  },
+  "エラー": {
+    "InvalidField": "オブジェクトではない"
+  }
+}
 */
 void require_object(const JsonValue& value, const std::string& field) {
     if (value.kind != JsonKind::Object) {
@@ -118,10 +190,26 @@ void require_object(const JsonValue& value, const std::string& field) {
 }
 
 /*
-{"責務": {"reject_unknown_keys": "許可されていないキーがあればUnknownFieldを投げる"}, "処理": ["1:
-各キーが許可リストにあるかを調べる", "2: 無ければ接頭辞つきの項目名で拒否する"], "引数": {"object":
-"検査するオブジェクト", "allowed": "許可するキー", "prefix": "項目名の接頭辞"}, "エラー": {"UnknownField":
-"未知のキーがある"}, "補足": ["未知の項目を黙って無視すると、書き間違いを見逃すため拒否する"]}
+{
+  "責務": {
+    "reject_unknown_keys": "許可されていないキーがあればUnknownFieldを投げる"
+  },
+  "処理": [
+    "1: 各キーが許可リストにあるかを調べる",
+    "2: 無ければ接頭辞つきの項目名で拒否する"
+  ],
+  "引数": {
+    "object": "検査するオブジェクト",
+    "allowed": "許可するキー",
+    "prefix": "項目名の接頭辞"
+  },
+  "エラー": {
+    "UnknownField": "未知のキーがある"
+  },
+  "補足": [
+    "未知の項目を黙って無視すると、書き間違いを見逃すため拒否する"
+  ]
+}
 */
 void reject_unknown_keys(const JsonValue& object, const std::vector<std::string_view>& allowed,
                          const std::string& prefix) {
@@ -137,10 +225,25 @@ void reject_unknown_keys(const JsonValue& object, const std::vector<std::string_
 }
 
 /*
-{"責務": {"read_int64": "数値を、小数と指数を含まない64ビット整数として読む"}, "処理": ["1:
-種別がNumberで、小数点と指数記号が無いことを確かめる", "2: 64ビット整数へ変換し、失敗すれば拒否する"], "引数": {"value":
-"読む値", "field": "項目名"}, "戻り値": {"number": "読み取った整数"}, "エラー": {"InvalidField":
-"整数でない、または範囲外"}}
+{
+  "責務": {
+    "read_int64": "数値を、小数と指数を含まない64ビット整数として読む"
+  },
+  "処理": [
+    "1: 種別がNumberで、小数点と指数記号が無いことを確かめる",
+    "2: 64ビット整数へ変換し、失敗すれば拒否する"
+  ],
+  "引数": {
+    "value": "読む値",
+    "field": "項目名"
+  },
+  "戻り値": {
+    "number": "読み取った整数"
+  },
+  "エラー": {
+    "InvalidField": "整数でない、または範囲外"
+  }
+}
 */
 std::int64_t read_int64(const JsonValue& value, const std::string& field) {
     if (value.kind != JsonKind::Number || value.text.find_first_of(".eE") != std::string::npos) {
@@ -156,9 +259,25 @@ std::int64_t read_int64(const JsonValue& value, const std::string& field) {
 }
 
 /*
-{"責務": {"read_double": "数値を浮動小数点数として読む"}, "処理": ["1: 種別がNumberかを確かめる", "2:
-原文を変換し、失敗すれば拒否する"], "引数": {"value": "読む値", "field": "項目名"}, "戻り値": {"number":
-"読み取った値"}, "エラー": {"InvalidField": "数値でない、または変換できない"}}
+{
+  "責務": {
+    "read_double": "数値を浮動小数点数として読む"
+  },
+  "処理": [
+    "1: 種別がNumberかを確かめる",
+    "2: 原文を変換し、失敗すれば拒否する"
+  ],
+  "引数": {
+    "value": "読む値",
+    "field": "項目名"
+  },
+  "戻り値": {
+    "number": "読み取った値"
+  },
+  "エラー": {
+    "InvalidField": "数値でない、または変換できない"
+  }
+}
 */
 double read_double(const JsonValue& value, const std::string& field) {
     double number = 0.0;

@@ -14,9 +14,21 @@
 namespace kadoka::shogi::ai_package {
 namespace {
 
-// {"責務": {"remap_index": "詰めた配列の添字で書かれた項目の経路を、元のJSONの添字へ戻す"}, "引数": {"path":
-// "直す項目の経路（変更される）", "prefix": "対象の配列の先頭（例: $.permissions[）", "origin":
-// "詰めた添字から元の添字への対応表"}, "副作用": {"path": "経路を書き換える"}}
+/*
+{
+  "責務": {
+    "remap_index": "詰めた配列の添字で書かれた項目の経路を、元のJSONの添字へ戻す"
+  },
+  "引数": {
+    "path": "直す項目の経路（変更される）",
+    "prefix": "対象の配列の先頭（例: $.permissions[）",
+    "origin": "詰めた添字から元の添字への対応表"
+  },
+  "副作用": {
+    "path": "経路を書き換える"
+  }
+}
+*/
 void remap_index(std::string& path, const std::string& prefix, const std::vector<std::size_t>& origin) {
     if (path.rfind(prefix, 0) != 0) {
         return;
@@ -40,16 +52,20 @@ constexpr std::uint64_t kMaxCpuCores = 4096;
 constexpr std::uint64_t kMaxMemoryMb = 16777216; // 16 TiB を MB で表した値
 constexpr int kMaxNestingDepth = 32;
 
-// {
-//   "責務": { "JsonValue": "解析したJSON値を型つきで保持する" },
-//   "フィールド": {
-//     "kind": "JSON値の種類",
-//     "boolean": "Boolean の値",
-//     "text": "String の内容、または Number の生の字句",
-//     "object": "Object のメンバー（キー順に並ぶ）",
-//     "array": "Array の要素"
-//   }
-// }
+/*
+{
+  "責務": {
+    "JsonValue": "解析したJSON値を型つきで保持する"
+  },
+  "フィールド": {
+    "kind": "JSON値の種類",
+    "boolean": "Boolean の値",
+    "text": "String の内容、または Number の生の字句",
+    "object": "Object のメンバー（キー順に並ぶ）",
+    "array": "Array の要素"
+  }
+}
+*/
 struct JsonValue {
     enum class Kind {
         Null,
@@ -67,38 +83,64 @@ struct JsonValue {
     std::vector<JsonValue> array{};
 };
 
-// {
-//   "責務": { "invalid_json_error": "JSON構文の誤りを構造化された例外として作る" },
-//   "引数": {
-//     "offset": "誤りを見つけたバイト位置",
-//     "message": "誤りの説明"
-//   },
-//   "戻り値": { "error": "invalid_json の問題1件を含む例外" }
-// }
+/*
+{
+  "責務": {
+    "invalid_json_error": "JSON構文の誤りを構造化された例外として作る"
+  },
+  "引数": {
+    "offset": "誤りを見つけたバイト位置",
+    "message": "誤りの説明"
+  },
+  "戻り値": {
+    "error": "invalid_json の問題1件を含む例外"
+  }
+}
+*/
 ManifestPermissionsError invalid_json_error(std::size_t offset, const std::string& message) {
     std::string text = "invalid JSON at byte " + std::to_string(offset) + ": " + message;
     ManifestIssue issue{ManifestIssueCode::invalid_json, "$", message};
     return ManifestPermissionsError(std::move(text), {std::move(issue)});
 }
 
-// {
-//   "責務": { "JsonParser": "UTF-8のJSON文字列を再帰下降で解析する" },
-//   "フィールド": {
-//     "input_": "解析対象の文字列",
-//     "pos_": "現在の読み取り位置（バイト）"
-//   },
-//   "処理": ["空白を読み飛ばす", "値を型ごとに解析する", "末尾に余分な文字がないことを確認する"]
-// }
+/*
+{
+  "責務": {
+    "JsonParser": "UTF-8のJSON文字列を再帰下降で解析する"
+  },
+  "フィールド": {
+    "input_": "解析対象の文字列",
+    "pos_": "現在の読み取り位置（バイト）"
+  },
+  "処理": [
+    "空白を読み飛ばす",
+    "値を型ごとに解析する",
+    "末尾に余分な文字がないことを確認する"
+  ]
+}
+*/
 class JsonParser {
   public:
     explicit JsonParser(std::string_view input) : input_(input) {}
 
-    // {
-    //   "責務": { "parse": "入力全体を1つのJSON値として解析する" },
-    //   "処理": ["前後の空白を読み飛ばす", "値を解析する", "残りが無いことを確認する"],
-    //   "戻り値": { "value": "解析したJSON値" },
-    //   "エラー": { "invalid_json": "構文が不正、または末尾に余分な文字がある" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse": "入力全体を1つのJSON値として解析する"
+      },
+      "処理": [
+        "前後の空白を読み飛ばす",
+        "値を解析する",
+        "残りが無いことを確認する"
+      ],
+      "戻り値": {
+        "value": "解析したJSON値"
+      },
+      "エラー": {
+        "invalid_json": "構文が不正、または末尾に余分な文字がある"
+      }
+    }
+    */
     JsonValue parse() {
         skip_ws();
         JsonValue value = parse_value(0);
@@ -110,19 +152,33 @@ class JsonParser {
     }
 
   private:
-    // {
-    //   "責務": { "fail": "現在位置で構文エラーを投げる" },
-    //   "引数": { "message": "誤りの説明" },
-    //   "エラー": { "invalid_json": "常に投げる" }
-    // }
+    /*
+    {
+      "責務": {
+        "fail": "現在位置で構文エラーを投げる"
+      },
+      "引数": {
+        "message": "誤りの説明"
+      },
+      "エラー": {
+        "invalid_json": "常に投げる"
+      }
+    }
+    */
     [[noreturn]] void fail(const std::string& message) const {
         throw invalid_json_error(pos_, message);
     }
 
-    // {
-    //   "責務": { "skip_ws": "JSONの空白文字（空白・タブ・改行・復帰）を読み飛ばす" },
-    //   "副作用": { "pos_": "空白の後ろまで進める" }
-    // }
+    /*
+    {
+      "責務": {
+        "skip_ws": "JSONの空白文字（空白・タブ・改行・復帰）を読み飛ばす"
+      },
+      "副作用": {
+        "pos_": "空白の後ろまで進める"
+      }
+    }
+    */
     void skip_ws() {
         while (pos_ < input_.size()) {
             const char ch = input_[pos_];
@@ -132,12 +188,22 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": { "consume": "期待する1文字があれば読み進める" },
-    //   "引数": { "expected": "期待する文字" },
-    //   "戻り値": { "matched": "一致して読み進めた場合 true" },
-    //   "副作用": { "pos_": "一致した場合のみ1つ進める" }
-    // }
+    /*
+    {
+      "責務": {
+        "consume": "期待する1文字があれば読み進める"
+      },
+      "引数": {
+        "expected": "期待する文字"
+      },
+      "戻り値": {
+        "matched": "一致して読み進めた場合 true"
+      },
+      "副作用": {
+        "pos_": "一致した場合のみ1つ進める"
+      }
+    }
+    */
     bool consume(char expected) {
         if (pos_ < input_.size() && input_[pos_] == expected) {
             ++pos_;
@@ -146,24 +212,48 @@ class JsonParser {
         return false;
     }
 
-    // {
-    //   "責務": { "expect": "期待する1文字を必ず読む" },
-    //   "引数": { "expected": "期待する文字" },
-    //   "副作用": { "pos_": "一致すれば1つ進める" },
-    //   "エラー": { "invalid_json": "一致しない" }
-    // }
+    /*
+    {
+      "責務": {
+        "expect": "期待する1文字を必ず読む"
+      },
+      "引数": {
+        "expected": "期待する文字"
+      },
+      "副作用": {
+        "pos_": "一致すれば1つ進める"
+      },
+      "エラー": {
+        "invalid_json": "一致しない"
+      }
+    }
+    */
     void expect(char expected) {
         if (!consume(expected))
             fail("unexpected token");
     }
 
-    // {
-    //   "責務": { "parse_value": "次のJSON値を種類ごとに解析する" },
-    //   "引数": { "depth": "現在の入れ子の深さ" },
-    //   "戻り値": { "value": "解析したJSON値" },
-    //   "処理": ["入れ子の深さを確認する", "先頭の文字で種類を決める", "種類ごとの解析へ委ねる"],
-    //   "エラー": { "invalid_json": "値として不正、または入れ子が深すぎる" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_value": "次のJSON値を種類ごとに解析する"
+      },
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "value": "解析したJSON値"
+      },
+      "処理": [
+        "入れ子の深さを確認する",
+        "先頭の文字で種類を決める",
+        "種類ごとの解析へ委ねる"
+      ],
+      "エラー": {
+        "invalid_json": "値として不正、または入れ子が深すぎる"
+      }
+    }
+    */
     JsonValue parse_value(int depth) {
         if (depth > kMaxNestingDepth)
             fail("nesting is too deep");
@@ -196,16 +286,24 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": { "parse_literal": "null・true・false の固定の字句を読む" },
-    //   "引数": {
-    //     "literal": "期待する字句",
-    //     "kind": "作る値の種類",
-    //     "boolean": "Boolean の場合の値"
-    //   },
-    //   "戻り値": { "value": "読んだ字句に対応するJSON値" },
-    //   "エラー": { "invalid_json": "字句が一致しない" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_literal": "null・true・false の固定の字句を読む"
+      },
+      "引数": {
+        "literal": "期待する字句",
+        "kind": "作る値の種類",
+        "boolean": "Boolean の場合の値"
+      },
+      "戻り値": {
+        "value": "読んだ字句に対応するJSON値"
+      },
+      "エラー": {
+        "invalid_json": "字句が一致しない"
+      }
+    }
+    */
     JsonValue parse_literal(std::string_view literal, JsonValue::Kind kind, bool boolean) {
         if (input_.substr(pos_, literal.size()) != literal)
             fail("invalid literal");
@@ -216,21 +314,41 @@ class JsonParser {
         return value;
     }
 
-    // {
-    //   "責務": { "is_digit": "ASCIIの10進数字かを判定する" },
-    //   "引数": { "ch": "判定する文字" },
-    //   "戻り値": { "is_digit": "0から9ならtrue" }
-    // }
+    /*
+    {
+      "責務": {
+        "is_digit": "ASCIIの10進数字かを判定する"
+      },
+      "引数": {
+        "ch": "判定する文字"
+      },
+      "戻り値": {
+        "is_digit": "0から9ならtrue"
+      }
+    }
+    */
     static bool is_digit(char ch) noexcept {
         return ch >= '0' && ch <= '9';
     }
 
-    // {
-    //   "責務": { "parse_number": "JSONの数値の字句を文法どおりに読み、生の字句を保持する" },
-    //   "戻り値": { "value": "Number型で、textに生の字句を入れたJSON値" },
-    //   "処理": ["符号・整数部を読む", "小数部と指数部があれば読む", "生の字句をそのまま保持する"],
-    //   "エラー": { "invalid_json": "数値の文法に合わない" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_number": "JSONの数値の字句を文法どおりに読み、生の字句を保持する"
+      },
+      "戻り値": {
+        "value": "Number型で、textに生の字句を入れたJSON値"
+      },
+      "処理": [
+        "符号・整数部を読む",
+        "小数部と指数部があれば読む",
+        "生の字句をそのまま保持する"
+      ],
+      "エラー": {
+        "invalid_json": "数値の文法に合わない"
+      }
+    }
+    */
     JsonValue parse_number() {
         const std::size_t start = pos_;
         consume('-');
@@ -267,12 +385,22 @@ class JsonParser {
         return value;
     }
 
-    // {
-    //   "責務": { "parse_hex4": "\\uの後の4桁の16進数を読む" },
-    //   "戻り値": { "code_unit": "読んだ16進数の値" },
-    //   "副作用": { "pos_": "4文字進める" },
-    //   "エラー": { "invalid_json": "4桁の16進数でない" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_hex4": "\\uの後の4桁の16進数を読む"
+      },
+      "戻り値": {
+        "code_unit": "読んだ16進数の値"
+      },
+      "副作用": {
+        "pos_": "4文字進める"
+      },
+      "エラー": {
+        "invalid_json": "4桁の16進数でない"
+      }
+    }
+    */
     std::uint32_t parse_hex4() {
         if (input_.size() - pos_ < 4)
             fail("short unicode escape");
@@ -294,14 +422,20 @@ class JsonParser {
         return value;
     }
 
-    // {
-    //   "責務": { "append_utf8": "Unicodeのコードポイントを UTF-8 の byte 列として追加する" },
-    //   "引数": {
-    //     "out": "追加先の文字列",
-    //     "cp": "追加するコードポイント"
-    //   },
-    //   "副作用": { "out": "UTF-8のbyteを末尾に追加する" }
-    // }
+    /*
+    {
+      "責務": {
+        "append_utf8": "Unicodeのコードポイントを UTF-8 の byte 列として追加する"
+      },
+      "引数": {
+        "out": "追加先の文字列",
+        "cp": "追加するコードポイント"
+      },
+      "副作用": {
+        "out": "UTF-8のbyteを末尾に追加する"
+      }
+    }
+    */
     static void append_utf8(std::string& out, std::uint32_t cp) {
         if (cp <= 0x7FU) {
             out.push_back(static_cast<char>(cp));
@@ -320,13 +454,24 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": { "parse_string": "JSON文字列を読み、エスケープを復元して返す" },
-    //   "戻り値": { "text": "復元したUTF-8文字列" },
-    //   "処理": ["通常の文字を追加する", "エスケープを対応する文字に置き換える",
-    //   "サロゲートペアを1つのコードポイントにする"], "エラー": { "invalid_json":
-    //   "閉じていない、制御文字がある、エスケープが不正、サロゲートが不正" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_string": "JSON文字列を読み、エスケープを復元して返す"
+      },
+      "戻り値": {
+        "text": "復元したUTF-8文字列"
+      },
+      "処理": [
+        "通常の文字を追加する",
+        "エスケープを対応する文字に置き換える",
+        "サロゲートペアを1つのコードポイントにする"
+      ],
+      "エラー": {
+        "invalid_json": "閉じていない、制御文字がある、エスケープが不正、サロゲートが不正"
+      }
+    }
+    */
     std::string parse_string() {
         expect('"');
         std::string result;
@@ -396,12 +541,22 @@ class JsonParser {
         return result;
     }
 
-    // {
-    //   "責務": { "parse_object": "JSONオブジェクトを読み、キーの重複を拒否する" },
-    //   "引数": { "depth": "現在の入れ子の深さ" },
-    //   "戻り値": { "value": "Object型のJSON値" },
-    //   "エラー": { "invalid_json": "構文が不正、またはキーが重複する" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_object": "JSONオブジェクトを読み、キーの重複を拒否する"
+      },
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "value": "Object型のJSON値"
+      },
+      "エラー": {
+        "invalid_json": "構文が不正、またはキーが重複する"
+      }
+    }
+    */
     JsonValue parse_object(int depth) {
         expect('{');
         JsonValue value;
@@ -428,12 +583,22 @@ class JsonParser {
         return value;
     }
 
-    // {
-    //   "責務": { "parse_array": "JSON配列を読む" },
-    //   "引数": { "depth": "現在の入れ子の深さ" },
-    //   "戻り値": { "value": "Array型のJSON値" },
-    //   "エラー": { "invalid_json": "構文が不正" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_array": "JSON配列を読む"
+      },
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "value": "Array型のJSON値"
+      },
+      "エラー": {
+        "invalid_json": "構文が不正"
+      }
+    }
+    */
     JsonValue parse_array(int depth) {
         expect('[');
         JsonValue value;
@@ -456,12 +621,23 @@ class JsonParser {
     std::size_t pos_{0};
 };
 
-// {
-//   "責務": { "is_valid_utf8": "バイト列が妥当なUTF-8かを判定する" },
-//   "引数": { "value": "判定する文字列" },
-//   "戻り値": { "valid": "妥当なUTF-8ならtrue（サロゲートや範囲外の符号化は不正）" },
-//   "処理": ["先頭byteから続き byte の数を決める", "続き byte の範囲を確認する"]
-// }
+/*
+{
+  "責務": {
+    "is_valid_utf8": "バイト列が妥当なUTF-8かを判定する"
+  },
+  "引数": {
+    "value": "判定する文字列"
+  },
+  "戻り値": {
+    "valid": "妥当なUTF-8ならtrue（サロゲートや範囲外の符号化は不正）"
+  },
+  "処理": [
+    "先頭byteから続き byte の数を決める",
+    "続き byte の範囲を確認する"
+  ]
+}
+*/
 bool is_valid_utf8(std::string_view value) {
     for (std::size_t offset = 0; offset < value.size();) {
         const auto lead = static_cast<unsigned char>(value[offset]);
@@ -505,11 +681,19 @@ bool is_valid_utf8(std::string_view value) {
     return true;
 }
 
-// {
-//   "責務": { "has_control_character": "文字列に制御文字（0x00-0x1F, 0x7F）が含まれるかを判定する" },
-//   "引数": { "value": "判定する文字列" },
-//   "戻り値": { "found": "制御文字があればtrue" }
-// }
+/*
+{
+  "責務": {
+    "has_control_character": "文字列に制御文字（0x00-0x1F, 0x7F）が含まれるかを判定する"
+  },
+  "引数": {
+    "value": "判定する文字列"
+  },
+  "戻り値": {
+    "found": "制御文字があればtrue"
+  }
+}
+*/
 bool has_control_character(std::string_view value) {
     for (const char ch : value) {
         const auto byte = static_cast<unsigned char>(ch);
@@ -519,11 +703,19 @@ bool has_control_character(std::string_view value) {
     return false;
 }
 
-// {
-//   "責務": { "is_blank": "文字列が空、または ASCII の空白だけかを判定する" },
-//   "引数": { "value": "判定する文字列" },
-//   "戻り値": { "blank": "空白だけならtrue" }
-// }
+/*
+{
+  "責務": {
+    "is_blank": "文字列が空、または ASCII の空白だけかを判定する"
+  },
+  "引数": {
+    "value": "判定する文字列"
+  },
+  "戻り値": {
+    "blank": "空白だけならtrue"
+  }
+}
+*/
 bool is_blank(std::string_view value) {
     for (const char ch : value) {
         if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r')
@@ -532,20 +724,36 @@ bool is_blank(std::string_view value) {
     return true;
 }
 
-// {
-//   "責務": { "is_valid_text": "対象・理由の文字列が保存可能な形かを判定する" },
-//   "引数": { "value": "判定する文字列" },
-//   "戻り値": { "valid": "UTF-8で、制御文字がなく、上限長以内ならtrue" }
-// }
+/*
+{
+  "責務": {
+    "is_valid_text": "対象・理由の文字列が保存可能な形かを判定する"
+  },
+  "引数": {
+    "value": "判定する文字列"
+  },
+  "戻り値": {
+    "valid": "UTF-8で、制御文字がなく、上限長以内ならtrue"
+  }
+}
+*/
 bool is_valid_text(std::string_view value) {
     return value.size() <= kMaxTextBytes && is_valid_utf8(value) && !has_control_character(value);
 }
 
-// {
-//   "責務": { "is_runtime_name": "runtime名が安全な識別子の形式かを判定する" },
-//   "引数": { "value": "判定する実行環境名" },
-//   "戻り値": { "valid": "1文字以上64文字以下で、英小文字・数字・._- のみならtrue" }
-// }
+/*
+{
+  "責務": {
+    "is_runtime_name": "runtime名が安全な識別子の形式かを判定する"
+  },
+  "引数": {
+    "value": "判定する実行環境名"
+  },
+  "戻り値": {
+    "valid": "1文字以上64文字以下で、英小文字・数字・._- のみならtrue"
+  }
+}
+*/
 bool is_runtime_name(std::string_view value) {
     if (value.empty() || value.size() > kMaxRuntimeNameBytes)
         return false;
@@ -558,15 +766,23 @@ bool is_runtime_name(std::string_view value) {
     return true;
 }
 
-// {
-//   "責務": { "parse_unsigned_integer": "10進数の非負整数の字句を、数値に変換する" },
-//   "引数": {
-//     "text": "変換する字句",
-//     "value": "変換結果の格納先"
-//   },
-//   "戻り値": { "ok": "数字だけで、64bitに収まる場合はtrue" },
-//   "副作用": { "value": "成功した場合のみ変換結果を書き込む" }
-// }
+/*
+{
+  "責務": {
+    "parse_unsigned_integer": "10進数の非負整数の字句を、数値に変換する"
+  },
+  "引数": {
+    "text": "変換する字句",
+    "value": "変換結果の格納先"
+  },
+  "戻り値": {
+    "ok": "数字だけで、64bitに収まる場合はtrue"
+  },
+  "副作用": {
+    "value": "成功した場合のみ変換結果を書き込む"
+  }
+}
+*/
 bool parse_unsigned_integer(std::string_view text, std::uint64_t& value) {
     if (text.empty())
         return false;
@@ -584,14 +800,20 @@ bool parse_unsigned_integer(std::string_view text, std::uint64_t& value) {
     return true;
 }
 
-// {
-//   "責務": { "find_member": "JSONオブジェクトから指定キーのメンバーを探す" },
-//   "引数": {
-//     "object": "探す対象のObject型のJSON値",
-//     "key": "探すキー"
-//   },
-//   "戻り値": { "member": "見つかったメンバーへのポインタ。無ければnullptr" }
-// }
+/*
+{
+  "責務": {
+    "find_member": "JSONオブジェクトから指定キーのメンバーを探す"
+  },
+  "引数": {
+    "object": "探す対象のObject型のJSON値",
+    "key": "探すキー"
+  },
+  "戻り値": {
+    "member": "見つかったメンバーへのポインタ。無ければnullptr"
+  }
+}
+*/
 const JsonValue* find_member(const JsonValue& object, std::string_view key) {
     const auto found = object.object.find(std::string(key));
     if (found == object.object.end())
@@ -599,11 +821,19 @@ const JsonValue* find_member(const JsonValue& object, std::string_view key) {
     return &found->second;
 }
 
-// {
-//   "責務": { "permission_kind_from_name": "JSONの権限名を権限の種類へ変換する" },
-//   "引数": { "name": "JSON上の権限名" },
-//   "戻り値": { "kind": "対応する権限の種類。未知の名前ならnullopt" }
-// }
+/*
+{
+  "責務": {
+    "permission_kind_from_name": "JSONの権限名を権限の種類へ変換する"
+  },
+  "引数": {
+    "name": "JSON上の権限名"
+  },
+  "戻り値": {
+    "kind": "対応する権限の種類。未知の名前ならnullopt"
+  }
+}
+*/
 std::optional<PermissionKind> permission_kind_from_name(std::string_view name) {
     constexpr PermissionKind kinds[] = {
         PermissionKind::network,        PermissionKind::filesystem,  PermissionKind::child_process,
@@ -616,11 +846,19 @@ std::optional<PermissionKind> permission_kind_from_name(std::string_view name) {
     return std::nullopt;
 }
 
-// {
-//   "責務": { "resource_kind_from_name": "JSONの資源名を資源の種類へ変換する" },
-//   "引数": { "name": "JSON上の資源名" },
-//   "戻り値": { "kind": "対応する資源の種類。未知の名前ならnullopt" }
-// }
+/*
+{
+  "責務": {
+    "resource_kind_from_name": "JSONの資源名を資源の種類へ変換する"
+  },
+  "引数": {
+    "name": "JSON上の資源名"
+  },
+  "戻り値": {
+    "kind": "対応する資源の種類。未知の名前ならnullopt"
+  }
+}
+*/
 std::optional<ResourceKind> resource_kind_from_name(std::string_view name) {
     constexpr ResourceKind kinds[] = {
         ResourceKind::cpu_cores,
@@ -635,14 +873,20 @@ std::optional<ResourceKind> resource_kind_from_name(std::string_view name) {
     return std::nullopt;
 }
 
-// {
-//   "責務": { "append_json_string": "文字列をJSONの文字列リテラルとして追加する" },
-//   "引数": {
-//     "out": "追加先",
-//     "value": "書き出す文字列（UTF-8）"
-//   },
-//   "副作用": { "out": "ダブルクォートで囲んだエスケープ済みの文字列を末尾に追加する" }
-// }
+/*
+{
+  "責務": {
+    "append_json_string": "文字列をJSONの文字列リテラルとして追加する"
+  },
+  "引数": {
+    "out": "追加先",
+    "value": "書き出す文字列（UTF-8）"
+  },
+  "副作用": {
+    "out": "ダブルクォートで囲んだエスケープ済みの文字列を末尾に追加する"
+  }
+}
+*/
 void append_json_string(std::string& out, std::string_view value) {
     static constexpr char hex[] = "0123456789abcdef";
     out.push_back('"');
@@ -683,29 +927,41 @@ void append_json_string(std::string& out, std::string_view value) {
     out.push_back('"');
 }
 
-// {
-//   "責務": { "issue": "検査の問題1件を作る" },
-//   "引数": {
-//     "code": "問題の種類",
-//     "path": "JSONの場所",
-//     "message": "説明"
-//   },
-//   "戻り値": { "issue": "作成した問題" }
-// }
+/*
+{
+  "責務": {
+    "issue": "検査の問題1件を作る"
+  },
+  "引数": {
+    "code": "問題の種類",
+    "path": "JSONの場所",
+    "message": "説明"
+  },
+  "戻り値": {
+    "issue": "作成した問題"
+  }
+}
+*/
 ManifestIssue make_issue(ManifestIssueCode code, std::string path, std::string message) {
     return ManifestIssue{code, std::move(path), std::move(message)};
 }
 
-// {
-//   "責務": { "validate_reason": "理由の文字列を検査し、空・不正な場合に問題を追加する" },
-//   "引数": {
-//     "value": "検査する文字列",
-//     "path": "JSONの場所",
-//     "field_name": "説明に使うフィールド名",
-//     "issues": "問題の追加先"
-//   },
-//   "副作用": { "issues": "問題があれば1件追加する" }
-// }
+/*
+{
+  "責務": {
+    "validate_reason": "理由の文字列を検査し、空・不正な場合に問題を追加する"
+  },
+  "引数": {
+    "value": "検査する文字列",
+    "path": "JSONの場所",
+    "field_name": "説明に使うフィールド名",
+    "issues": "問題の追加先"
+  },
+  "副作用": {
+    "issues": "問題があれば1件追加する"
+  }
+}
+*/
 void validate_reason(const std::string& reason, const std::string& path, std::vector<ManifestIssue>& issues) {
     if (is_blank(reason)) {
         issues.push_back(make_issue(ManifestIssueCode::missing_reason, path + ".reason", "権限・資源の理由は必須です"));
@@ -715,16 +971,24 @@ void validate_reason(const std::string& reason, const std::string& path, std::ve
     }
 }
 
-// {
-//   "責務": { "validate_permission": "権限要求1件の対象と理由を検査する" },
-//   "引数": {
-//     "request": "検査する権限要求",
-//     "path": "JSONの場所",
-//     "issues": "問題の追加先"
-//   },
-//   "副作用": { "issues": "問題があれば追加する" },
-//   "補足": ["gpuの対象は空でもよい（既定デバイスを指す）"]
-// }
+/*
+{
+  "責務": {
+    "validate_permission": "権限要求1件の対象と理由を検査する"
+  },
+  "引数": {
+    "request": "検査する権限要求",
+    "path": "JSONの場所",
+    "issues": "問題の追加先"
+  },
+  "副作用": {
+    "issues": "問題があれば追加する"
+  },
+  "補足": [
+    "gpuの対象は空でもよい（既定デバイスを指す）"
+  ]
+}
+*/
 void validate_permission(const PermissionRequest& request, const std::string& path,
                          std::vector<ManifestIssue>& issues) {
     if (request.target.empty()) {
@@ -739,15 +1003,21 @@ void validate_permission(const PermissionRequest& request, const std::string& pa
     validate_reason(request.reason, path, issues);
 }
 
-// {
-//   "責務": { "validate_resource": "資源要求1件の数量・実行環境名・理由を検査する" },
-//   "引数": {
-//     "request": "検査する資源要求",
-//     "path": "JSONの場所",
-//     "issues": "問題の追加先"
-//   },
-//   "副作用": { "issues": "問題があれば追加する" }
-// }
+/*
+{
+  "責務": {
+    "validate_resource": "資源要求1件の数量・実行環境名・理由を検査する"
+  },
+  "引数": {
+    "request": "検査する資源要求",
+    "path": "JSONの場所",
+    "issues": "問題の追加先"
+  },
+  "副作用": {
+    "issues": "問題があれば追加する"
+  }
+}
+*/
 void validate_resource(const ResourceRequest& request, const std::string& path, std::vector<ManifestIssue>& issues) {
     switch (request.kind) {
     case ResourceKind::cpu_cores:
@@ -783,16 +1053,24 @@ void validate_resource(const ResourceRequest& request, const std::string& path, 
     validate_reason(request.reason, path, issues);
 }
 
-// {
-//   "責務": { "parse_permission": "JSONの権限要求1件を読み、未知の項目と型を問題として集める" },
-//   "引数": {
-//     "node": "権限要求のObject型のJSON値",
-//     "path": "JSONの場所",
-//     "issues": "問題の追加先"
-//   },
-//   "戻り値": { "request": "復元した権限要求。未知の種類ならnullopt" },
-//   "副作用": { "issues": "問題があれば追加する" }
-// }
+/*
+{
+  "責務": {
+    "parse_permission": "JSONの権限要求1件を読み、未知の項目と型を問題として集める"
+  },
+  "引数": {
+    "node": "権限要求のObject型のJSON値",
+    "path": "JSONの場所",
+    "issues": "問題の追加先"
+  },
+  "戻り値": {
+    "request": "復元した権限要求。未知の種類ならnullopt"
+  },
+  "副作用": {
+    "issues": "問題があれば追加する"
+  }
+}
+*/
 std::optional<PermissionRequest> parse_permission(const JsonValue& node, const std::string& path,
                                                   std::vector<ManifestIssue>& issues) {
     if (node.kind != JsonValue::Kind::Object) {
@@ -844,17 +1122,27 @@ std::optional<PermissionRequest> parse_permission(const JsonValue& node, const s
     return request;
 }
 
-// {
-//   "責務": { "parse_resource": "JSONの資源要求1件を読み、種類ごとの項目と型を問題として集める" },
-//   "引数": {
-//     "node": "資源要求のObject型のJSON値",
-//     "path": "JSONの場所",
-//     "issues": "問題の追加先"
-//   },
-//   "戻り値": { "request": "復元した資源要求。解析できない場合はnullopt" },
-//   "副作用": { "issues": "問題があれば追加する" },
-//   "補足": ["runtime では amount を、それ以外では runtime を未知の項目として扱う"]
-// }
+/*
+{
+  "責務": {
+    "parse_resource": "JSONの資源要求1件を読み、種類ごとの項目と型を問題として集める"
+  },
+  "引数": {
+    "node": "資源要求のObject型のJSON値",
+    "path": "JSONの場所",
+    "issues": "問題の追加先"
+  },
+  "戻り値": {
+    "request": "復元した資源要求。解析できない場合はnullopt"
+  },
+  "副作用": {
+    "issues": "問題があれば追加する"
+  },
+  "補足": [
+    "runtime では amount を、それ以外では runtime を未知の項目として扱う"
+  ]
+}
+*/
 std::optional<ResourceRequest> parse_resource(const JsonValue& node, const std::string& path,
                                               std::vector<ManifestIssue>& issues) {
     if (node.kind != JsonValue::Kind::Object) {
@@ -928,14 +1216,20 @@ std::optional<ResourceRequest> parse_resource(const JsonValue& node, const std::
     return request;
 }
 
-// {
-//   "責務": { "write_permission": "権限要求1件をJSONオブジェクトとして追加する" },
-//   "引数": {
-//     "out": "追加先",
-//     "request": "書き出す権限要求"
-//   },
-//   "副作用": { "out": "固定の順序（kind, target, reason）でJSONを末尾に追加する" }
-// }
+/*
+{
+  "責務": {
+    "write_permission": "権限要求1件をJSONオブジェクトとして追加する"
+  },
+  "引数": {
+    "out": "追加先",
+    "request": "書き出す権限要求"
+  },
+  "副作用": {
+    "out": "固定の順序（kind, target, reason）でJSONを末尾に追加する"
+  }
+}
+*/
 void write_permission(std::string& out, const PermissionRequest& request) {
     out += "{\"kind\":";
     append_json_string(out, permission_kind_name(request.kind));
@@ -946,14 +1240,20 @@ void write_permission(std::string& out, const PermissionRequest& request) {
     out += "}";
 }
 
-// {
-//   "責務": { "write_resource": "資源要求1件をJSONオブジェクトとして追加する" },
-//   "引数": {
-//     "out": "追加先",
-//     "request": "書き出す資源要求"
-//   },
-//   "副作用": { "out": "種類に応じた項目（amount または runtime）と reason をJSONとして末尾に追加する" }
-// }
+/*
+{
+  "責務": {
+    "write_resource": "資源要求1件をJSONオブジェクトとして追加する"
+  },
+  "引数": {
+    "out": "追加先",
+    "request": "書き出す資源要求"
+  },
+  "副作用": {
+    "out": "種類に応じた項目（amount または runtime）と reason をJSONとして末尾に追加する"
+  }
+}
+*/
 void write_resource(std::string& out, const ResourceRequest& request) {
     out += "{\"kind\":";
     append_json_string(out, resource_kind_name(request.kind));
@@ -971,12 +1271,22 @@ void write_resource(std::string& out, const ResourceRequest& request) {
 
 } // namespace
 
-// {
-//   "責務": { "permission_kind_name": "権限の種類をJSONに書く固定の名前へ変換する" },
-//   "引数": { "kind": "変換する権限の種類" },
-//   "戻り値": { "name": "network 等の固定名。未知の値では空文字列" },
-//   "処理": ["各enum値を固定の名前に対応付ける"]
-// }
+/*
+{
+  "責務": {
+    "permission_kind_name": "権限の種類をJSONに書く固定の名前へ変換する"
+  },
+  "引数": {
+    "kind": "変換する権限の種類"
+  },
+  "戻り値": {
+    "name": "network 等の固定名。未知の値では空文字列"
+  },
+  "処理": [
+    "各enum値を固定の名前に対応付ける"
+  ]
+}
+*/
 std::string_view permission_kind_name(PermissionKind kind) noexcept {
     switch (kind) {
     case PermissionKind::network:
@@ -995,12 +1305,22 @@ std::string_view permission_kind_name(PermissionKind kind) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "resource_kind_name": "資源の種類をJSONに書く固定の名前へ変換する" },
-//   "引数": { "kind": "変換する資源の種類" },
-//   "戻り値": { "name": "cpu_cores 等の固定名。未知の値では空文字列" },
-//   "処理": ["各enum値を固定の名前に対応付ける"]
-// }
+/*
+{
+  "責務": {
+    "resource_kind_name": "資源の種類をJSONに書く固定の名前へ変換する"
+  },
+  "引数": {
+    "kind": "変換する資源の種類"
+  },
+  "戻り値": {
+    "name": "cpu_cores 等の固定名。未知の値では空文字列"
+  },
+  "処理": [
+    "各enum値を固定の名前に対応付ける"
+  ]
+}
+*/
 std::string_view resource_kind_name(ResourceKind kind) noexcept {
     switch (kind) {
     case ResourceKind::cpu_cores:
@@ -1015,11 +1335,19 @@ std::string_view resource_kind_name(ResourceKind kind) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "manifest_issue_code_name": "問題の種類を安定したcode文字列へ変換する" },
-//   "引数": { "code": "変換する問題の種類" },
-//   "戻り値": { "name": "invalid_json 等の固定名" }
-// }
+/*
+{
+  "責務": {
+    "manifest_issue_code_name": "問題の種類を安定したcode文字列へ変換する"
+  },
+  "引数": {
+    "code": "変換する問題の種類"
+  },
+  "戻り値": {
+    "name": "invalid_json 等の固定名"
+  }
+}
+*/
 std::string_view manifest_issue_code_name(ManifestIssueCode code) noexcept {
     switch (code) {
     case ManifestIssueCode::invalid_json:
@@ -1052,15 +1380,23 @@ std::string_view manifest_issue_code_name(ManifestIssueCode code) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "validate_manifest_permissions": "権限・資源の宣言を検査し、見つかった問題を全て返す" },
-//   "引数": { "manifest": "検査するmanifest" },
-//   "戻り値": { "issues": "問題一覧。問題がなければ空" },
-//   "処理": [
-//     "権限の対象と理由、重複、UTF-8と制御文字を検査する",
-//     "資源の数量の範囲、runtime名、理由、重複を検査する"
-//   ]
-// }
+/*
+{
+  "責務": {
+    "validate_manifest_permissions": "権限・資源の宣言を検査し、見つかった問題を全て返す"
+  },
+  "引数": {
+    "manifest": "検査するmanifest"
+  },
+  "戻り値": {
+    "issues": "問題一覧。問題がなければ空"
+  },
+  "処理": [
+    "権限の対象と理由、重複、UTF-8と制御文字を検査する",
+    "資源の数量の範囲、runtime名、理由、重複を検査する"
+  ]
+}
+*/
 std::vector<ManifestIssue> validate_manifest_permissions(const ManifestPermissions& manifest) {
     std::vector<ManifestIssue> issues;
 
@@ -1089,13 +1425,26 @@ std::vector<ManifestIssue> validate_manifest_permissions(const ManifestPermissio
     return issues;
 }
 
-// {
-//   "責務": { "serialize_manifest_permissions": "検証済みのmanifestを固定の順序のJSONへ変換する" },
-//   "引数": { "manifest": "JSON化するmanifest" },
-//   "戻り値": { "json": "schema・version・permissions・resources を持つJSON文字列" },
-//   "処理": ["validate_manifest_permissions で検査する", "固定の順序でJSONを組み立てる"],
-//   "エラー": { "ManifestPermissionsError": "検査で問題が見つかった場合" }
-// }
+/*
+{
+  "責務": {
+    "serialize_manifest_permissions": "検証済みのmanifestを固定の順序のJSONへ変換する"
+  },
+  "引数": {
+    "manifest": "JSON化するmanifest"
+  },
+  "戻り値": {
+    "json": "schema・version・permissions・resources を持つJSON文字列"
+  },
+  "処理": [
+    "validate_manifest_permissions で検査する",
+    "固定の順序でJSONを組み立てる"
+  ],
+  "エラー": {
+    "ManifestPermissionsError": "検査で問題が見つかった場合"
+  }
+}
+*/
 std::string serialize_manifest_permissions(const ManifestPermissions& manifest) {
     std::vector<ManifestIssue> issues = validate_manifest_permissions(manifest);
     if (!issues.empty()) {
@@ -1124,20 +1473,28 @@ std::string serialize_manifest_permissions(const ManifestPermissions& manifest) 
     return out;
 }
 
-// {
-//   "責務": { "deserialize_manifest_permissions": "JSONからmanifestを復元し、構造と値を検査する" },
-//   "引数": { "json": "読み込むmanifest JSON" },
-//   "戻り値": { "manifest": "復元して検査済みのmanifest" },
-//   "処理": [
-//     "JSON構文を解析し、ルートがobjectであることを確認する",
-//     "schema名と版番号を確認し、未対応ならすぐに拒否する",
-//     "未知の項目、型、権限・資源の種類を検査しながら復元する",
-//     "復元したmanifestをvalidate_manifest_permissionsで検査する"
-//   ],
-//   "エラー": {
-//     "ManifestPermissionsError": "構文、schema、版、型、値、重複などの問題が1件でもある場合（issuesに全件を入れる）"
-//   }
-// }
+/*
+{
+  "責務": {
+    "deserialize_manifest_permissions": "JSONからmanifestを復元し、構造と値を検査する"
+  },
+  "引数": {
+    "json": "読み込むmanifest JSON"
+  },
+  "戻り値": {
+    "manifest": "復元して検査済みのmanifest"
+  },
+  "処理": [
+    "JSON構文を解析し、ルートがobjectであることを確認する",
+    "schema名と版番号を確認し、未対応ならすぐに拒否する",
+    "未知の項目、型、権限・資源の種類を検査しながら復元する",
+    "復元したmanifestをvalidate_manifest_permissionsで検査する"
+  ],
+  "エラー": {
+    "ManifestPermissionsError": "構文、schema、版、型、値、重複などの問題が1件でもある場合（issuesに全件を入れる）"
+  }
+}
+*/
 ManifestPermissions deserialize_manifest_permissions(std::string_view json) {
     const JsonValue root = JsonParser(json).parse();
     if (root.kind != JsonValue::Kind::Object) {

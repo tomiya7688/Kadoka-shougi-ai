@@ -12,33 +12,66 @@ namespace kadoka::model_registry {
 
 namespace {
 
-// {
-//   "責務": { "append_line": "テキストへ1行を改行つきで追加する" },
-//   "処理": ["1: 行を追加する", "2: 末尾に改行を付ける"],
-//   "引数": { "text": "追加先のテキスト", "line": "追加する1行" },
-//   "副作用": { "内部状態": "text へ文字列を追加する" }
-// }
+/*
+{
+  "責務": {
+    "append_line": "テキストへ1行を改行つきで追加する"
+  },
+  "処理": [
+    "1: 行を追加する",
+    "2: 末尾に改行を付ける"
+  ],
+  "引数": {
+    "text": "追加先のテキスト",
+    "line": "追加する1行"
+  },
+  "副作用": {
+    "内部状態": "text へ文字列を追加する"
+  }
+}
+*/
 void append_line(std::string& text, std::string_view line) {
     text.append(line);
     text.push_back('\n');
 }
 
-// {
-//   "責務": { "is_hex_lower": "文字が 0-9 または a-f かを判定する" },
-//   "処理": ["1: 数字と小文字の16進文字の範囲を調べる"],
-//   "引数": { "c": "判定する文字" },
-//   "戻り値": { "ok": "16進小文字ならtrue" }
-// }
+/*
+{
+  "責務": {
+    "is_hex_lower": "文字が 0-9 または a-f かを判定する"
+  },
+  "処理": [
+    "1: 数字と小文字の16進文字の範囲を調べる"
+  ],
+  "引数": {
+    "c": "判定する文字"
+  },
+  "戻り値": {
+    "ok": "16進小文字ならtrue"
+  }
+}
+*/
 bool is_hex_lower(char c) noexcept {
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
 }
 
-// {
-//   "責務": { "resource_unit": "数量の資源の単位を表示用の文字列で返す" },
-//   "処理": ["1: CPUは コア、メモリとGPUメモリは MiB を返す", "2: runtime は単位を持たないので空を返す"],
-//   "引数": { "kind": "単位を調べる資源の種類" },
-//   "戻り値": { "unit": "単位の文字列" }
-// }
+/*
+{
+  "責務": {
+    "resource_unit": "数量の資源の単位を表示用の文字列で返す"
+  },
+  "処理": [
+    "1: CPUは コア、メモリとGPUメモリは MiB を返す",
+    "2: runtime は単位を持たないので空を返す"
+  ],
+  "引数": {
+    "kind": "単位を調べる資源の種類"
+  },
+  "戻り値": {
+    "unit": "単位の文字列"
+  }
+}
+*/
 std::string_view resource_unit(ai_pkg::ResourceKind kind) noexcept {
     switch (kind) {
     case ai_pkg::ResourceKind::cpu_cores:
@@ -52,19 +85,25 @@ std::string_view resource_unit(ai_pkg::ResourceKind kind) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "compare_amount": "数量の資源について、要求が利用者の申告値に収まるかを判定する" },
-//   "処理": [
-//     "1: 要求が0なら not_required とする",
-//     "2: 申告値が無ければ unknown とする",
-//     "3: 要求が申告値以下なら fits、超えるなら exceeds とする"
-//   ],
-//   "引数": {
-//     "required": "要求する数量",
-//     "machine": "利用者の申告値（無ければ std::nullopt）"
-//   },
-//   "戻り値": { "fit": "判定の種類" }
-// }
+/*
+{
+  "責務": {
+    "compare_amount": "数量の資源について、要求が利用者の申告値に収まるかを判定する"
+  },
+  "処理": [
+    "1: 要求が0なら not_required とする",
+    "2: 申告値が無ければ unknown とする",
+    "3: 要求が申告値以下なら fits、超えるなら exceeds とする"
+  ],
+  "引数": {
+    "required": "要求する数量",
+    "machine": "利用者の申告値（無ければ std::nullopt）"
+  },
+  "戻り値": {
+    "fit": "判定の種類"
+  }
+}
+*/
 ResourceFit compare_amount(std::uint64_t required, const std::optional<std::uint64_t>& machine) noexcept {
     if (required == 0)
         return ResourceFit::not_required;
@@ -73,19 +112,25 @@ ResourceFit compare_amount(std::uint64_t required, const std::optional<std::uint
     return required <= *machine ? ResourceFit::fits : ResourceFit::exceeds;
 }
 
-// {
-//   "責務": { "compare_runtime": "要求する実行環境が利用者の申告一覧にあるかを判定する" },
-//   "処理": [
-//     "1: 要求が空なら not_required とする",
-//     "2: 申告が無ければ unknown とする",
-//     "3: 申告一覧に名前が完全一致すれば fits、無ければ exceeds とする"
-//   ],
-//   "引数": {
-//     "required": "要求する実行環境名",
-//     "machine": "利用者の申告一覧（無ければ std::nullopt）"
-//   },
-//   "戻り値": { "fit": "判定の種類" }
-// }
+/*
+{
+  "責務": {
+    "compare_runtime": "要求する実行環境が利用者の申告一覧にあるかを判定する"
+  },
+  "処理": [
+    "1: 要求が空なら not_required とする",
+    "2: 申告が無ければ unknown とする",
+    "3: 申告一覧に名前が完全一致すれば fits、無ければ exceeds とする"
+  ],
+  "引数": {
+    "required": "要求する実行環境名",
+    "machine": "利用者の申告一覧（無ければ std::nullopt）"
+  },
+  "戻り値": {
+    "fit": "判定の種類"
+  }
+}
+*/
 ResourceFit compare_runtime(std::string_view required, const std::optional<std::vector<std::string>>& machine) {
     if (required.empty())
         return ResourceFit::not_required;
@@ -96,20 +141,26 @@ ResourceFit compare_runtime(std::string_view required, const std::optional<std::
     return supported ? ResourceFit::fits : ResourceFit::exceeds;
 }
 
-// {
-//   "責務": { "make_resource_row": "資源1種類分の要求と申告値の比較行を作る" },
-//   "処理": [
-//     "1: 種類ごとに要求と申告値を取り出す",
-//     "2: 数量なら数量の比較、runtime なら実行環境の比較で判定する",
-//     "3: 判定の日本語ラベルを付ける"
-//   ],
-//   "引数": {
-//     "kind": "資源の種類",
-//     "requirements": "パッケージの資源の合計",
-//     "machine": "利用者の申告機器（無ければ std::nullopt）"
-//   },
-//   "戻り値": { "row": "比較行" }
-// }
+/*
+{
+  "責務": {
+    "make_resource_row": "資源1種類分の要求と申告値の比較行を作る"
+  },
+  "処理": [
+    "1: 種類ごとに要求と申告値を取り出す",
+    "2: 数量なら数量の比較、runtime なら実行環境の比較で判定する",
+    "3: 判定の日本語ラベルを付ける"
+  ],
+  "引数": {
+    "kind": "資源の種類",
+    "requirements": "パッケージの資源の合計",
+    "machine": "利用者の申告機器（無ければ std::nullopt）"
+  },
+  "戻り値": {
+    "row": "比較行"
+  }
+}
+*/
 DetailResource make_resource_row(ai_pkg::ResourceKind kind, const ResourceRequirements& requirements,
                                  const std::optional<MachineSpec>& machine) {
     DetailResource row;
@@ -147,12 +198,22 @@ DetailResource make_resource_row(ai_pkg::ResourceKind kind, const ResourceRequir
     return row;
 }
 
-// {
-//   "責務": { "signature_note": "署名の状態に応じて利用者への補足の文を選ぶ" },
-//   "処理": ["1: 状態ごとの固定の日本語の文を返す"],
-//   "引数": { "status": "署名の状態" },
-//   "戻り値": { "note": "補足の日本語の文" }
-// }
+/*
+{
+  "責務": {
+    "signature_note": "署名の状態に応じて利用者への補足の文を選ぶ"
+  },
+  "処理": [
+    "1: 状態ごとの固定の日本語の文を返す"
+  ],
+  "引数": {
+    "status": "署名の状態"
+  },
+  "戻り値": {
+    "note": "補足の日本語の文"
+  }
+}
+*/
 std::string signature_note(SignatureStatus status) {
     switch (status) {
     case SignatureStatus::verified:
@@ -167,16 +228,24 @@ std::string signature_note(SignatureStatus status) {
     return "";
 }
 
-// {
-//   "責務": { "format_resource_line": "資源の比較行を1行の日本語へ整える" },
-//   "処理": [
-//     "1: 要求の数量または実行環境名を書く",
-//     "2: 申告値があれば申告値と判定を書く",
-//     "3: 申告値が無ければ判定を書く"
-//   ],
-//   "引数": { "row": "整形する比較行" },
-//   "戻り値": { "line": "1行の文字列" }
-// }
+/*
+{
+  "責務": {
+    "format_resource_line": "資源の比較行を1行の日本語へ整える"
+  },
+  "処理": [
+    "1: 要求の数量または実行環境名を書く",
+    "2: 申告値があれば申告値と判定を書く",
+    "3: 申告値が無ければ判定を書く"
+  ],
+  "引数": {
+    "row": "整形する比較行"
+  },
+  "戻り値": {
+    "line": "1行の文字列"
+  }
+}
+*/
 std::string format_resource_line(const DetailResource& row) {
     std::string line = "- " + row.kind_label + ": ";
     if (row.kind == ai_pkg::ResourceKind::runtime) {
@@ -204,12 +273,22 @@ std::string format_resource_line(const DetailResource& row) {
 
 } // namespace
 
-// {
-//   "責務": { "signature_status_label": "署名の状態を日本語のラベルへ変換する" },
-//   "処理": ["1: 列挙値に対応する日本語ラベルを返す"],
-//   "引数": { "status": "変換する署名の状態" },
-//   "戻り値": { "label": "例: 署名検証済み。未知の値では空文字列" }
-// }
+/*
+{
+  "責務": {
+    "signature_status_label": "署名の状態を日本語のラベルへ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する日本語ラベルを返す"
+  ],
+  "引数": {
+    "status": "変換する署名の状態"
+  },
+  "戻り値": {
+    "label": "例: 署名検証済み。未知の値では空文字列"
+  }
+}
+*/
 std::string_view signature_status_label(SignatureStatus status) noexcept {
     switch (status) {
     case SignatureStatus::verified:
@@ -224,12 +303,22 @@ std::string_view signature_status_label(SignatureStatus status) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "resource_fit_label": "資源の判定を日本語のラベルへ変換する" },
-//   "処理": ["1: 列挙値に対応する日本語ラベルを返す"],
-//   "引数": { "fit": "変換する判定" },
-//   "戻り値": { "label": "例: 上限内。未知の値では空文字列" }
-// }
+/*
+{
+  "責務": {
+    "resource_fit_label": "資源の判定を日本語のラベルへ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する日本語ラベルを返す"
+  ],
+  "引数": {
+    "fit": "変換する判定"
+  },
+  "戻り値": {
+    "label": "例: 上限内。未知の値では空文字列"
+  }
+}
+*/
 std::string_view resource_fit_label(ResourceFit fit) noexcept {
     switch (fit) {
     case ResourceFit::not_required:
@@ -244,28 +333,47 @@ std::string_view resource_fit_label(ResourceFit fit) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "is_well_formed_sha256": "文字列がSHA-256の16進小文字64桁の形式かを判定する" },
-//   "処理": ["1: 長さが64であることを確認する", "2: 各文字が 0-9 と a-f であることを確認する"],
-//   "引数": { "hash": "判定する文字列" },
-//   "戻り値": { "well_formed": "形式が正しければtrue" }
-// }
+/*
+{
+  "責務": {
+    "is_well_formed_sha256": "文字列がSHA-256の16進小文字64桁の形式かを判定する"
+  },
+  "処理": [
+    "1: 長さが64であることを確認する",
+    "2: 各文字が 0-9 と a-f であることを確認する"
+  ],
+  "引数": {
+    "hash": "判定する文字列"
+  },
+  "戻り値": {
+    "well_formed": "形式が正しければtrue"
+  }
+}
+*/
 bool is_well_formed_sha256(std::string_view hash) noexcept {
     if (hash.size() != 64)
         return false;
     return std::all_of(hash.begin(), hash.end(), is_hex_lower);
 }
 
-// {
-//   "責務": { "classify_signature": "署名の記録の有無と検証結果から、表示する署名の状態を決める" },
-//   "処理": [
-//     "1: 記録が無ければ missing とする",
-//     "2: 署名者IDが空、または検証が invalid なら invalid とする",
-//     "3: 署名者が信頼されていれば verified、いなければ untrusted とする"
-//   ],
-//   "引数": { "signature": "署名の記録（無ければ空）" },
-//   "戻り値": { "status": "表示する署名の状態" }
-// }
+/*
+{
+  "責務": {
+    "classify_signature": "署名の記録の有無と検証結果から、表示する署名の状態を決める"
+  },
+  "処理": [
+    "1: 記録が無ければ missing とする",
+    "2: 署名者IDが空、または検証が invalid なら invalid とする",
+    "3: 署名者が信頼されていれば verified、いなければ untrusted とする"
+  ],
+  "引数": {
+    "signature": "署名の記録（無ければ空）"
+  },
+  "戻り値": {
+    "status": "表示する署名の状態"
+  }
+}
+*/
 SignatureStatus classify_signature(const std::optional<SignatureEvidence>& signature) noexcept {
     if (!signature.has_value())
         return SignatureStatus::missing;
@@ -275,24 +383,36 @@ SignatureStatus classify_signature(const std::optional<SignatureEvidence>& signa
     return signature->signer_trusted ? SignatureStatus::verified : SignatureStatus::untrusted;
 }
 
-// {
-//   "責務": { "build_package_detail": "パッケージの記録、利用者の許可方針、申告した機器情報から詳細画面の view model
-//   を作る" }, "処理": [
-//     "1: 識別情報と SHA-256 の形式を確認する",
-//     "2: build_security_view で #64 の判定・権限一覧・資源の合計を作る",
-//     "3: 署名の記録から署名の状態と補足を決める",
-//     "4: CPU・RAM・VRAM・実行環境の順に、要求と申告値を比較する"
-//   ],
-//   "引数": {
-//     "record": "パッケージの記録一式",
-//     "profile": "利用者の許可方針",
-//     "machine": "利用者が申告した機器情報。入力が無ければ std::nullopt"
-//   },
-//   "戻り値": { "view": "詳細画面の全セクション" },
-//   "副作用": { "なし": "入力を変更せず、ファイルや外部状態を読み書きしない" },
-//   "エラー": { "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する" },
-//   "補足": ["申告値が無い資源は unknown とし、判定を推測しない"]
-// }
+/*
+{
+  "責務": {
+    "build_package_detail": "パッケージの記録、利用者の許可方針、申告した機器情報から詳細画面の view model を作る"
+  },
+  "処理": [
+    "1: 識別情報と SHA-256 の形式を確認する",
+    "2: build_security_view で #64 の判定・権限一覧・資源の合計を作る",
+    "3: 署名の記録から署名の状態と補足を決める",
+    "4: CPU・RAM・VRAM・実行環境の順に、要求と申告値を比較する"
+  ],
+  "引数": {
+    "record": "パッケージの記録一式",
+    "profile": "利用者の許可方針",
+    "machine": "利用者が申告した機器情報。入力が無ければ std::nullopt"
+  },
+  "戻り値": {
+    "view": "詳細画面の全セクション"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する"
+  },
+  "補足": [
+    "申告値が無い資源は unknown とし、判定を推測しない"
+  ]
+}
+*/
 PackageDetailView build_package_detail(const PackageRecord& record, const UserSecurityProfile& profile,
                                        const std::optional<MachineSpec>& machine) {
     PackageDetailView view;
@@ -321,20 +441,32 @@ PackageDetailView build_package_detail(const PackageRecord& record, const UserSe
     return view;
 }
 
-// {
-//   "責務": { "format_package_detail": "詳細画面の view model を日本語の複数行テキストへ整える" },
-//   "処理": [
-//     "1: 識別情報を並べ、SHA-256 の形式不備があれば注記する",
-//     "2: 判定（許可・拒否）と拒否理由を、コードと対応の案内つきで並べる",
-//     "3: 権限要求を理由つきで並べ、許可の有無を付ける",
-//     "4: 署名の状態を日本語ラベルで示す",
-//     "5: 資源の比較を固定順に並べ、警告を最後に並べる"
-//   ],
-//   "引数": { "view": "整形する詳細画面の view model" },
-//   "戻り値": { "text": "改行区切りの日本語テキスト（同じ入力には同じ文字列を返す）" },
-//   "副作用": { "なし": "表示や外部状態へ書き出さない" },
-//   "エラー": { "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する" }
-// }
+/*
+{
+  "責務": {
+    "format_package_detail": "詳細画面の view model を日本語の複数行テキストへ整える"
+  },
+  "処理": [
+    "1: 識別情報を並べ、SHA-256 の形式不備があれば注記する",
+    "2: 判定（許可・拒否）と拒否理由を、コードと対応の案内つきで並べる",
+    "3: 権限要求を理由つきで並べ、許可の有無を付ける",
+    "4: 署名の状態を日本語ラベルで示す",
+    "5: 資源の比較を固定順に並べ、警告を最後に並べる"
+  ],
+  "引数": {
+    "view": "整形する詳細画面の view model"
+  },
+  "戻り値": {
+    "text": "改行区切りの日本語テキスト（同じ入力には同じ文字列を返す）"
+  },
+  "副作用": {
+    "なし": "表示や外部状態へ書き出さない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
 std::string format_package_detail(const PackageDetailView& view) {
     std::string text;
 

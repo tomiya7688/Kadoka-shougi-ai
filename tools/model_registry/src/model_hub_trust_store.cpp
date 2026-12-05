@@ -33,15 +33,19 @@ constexpr std::array<std::string_view, 8> kRecordFields{
     "publisher_ref", "signature_ref",   "reason",         "updated_at",
 };
 
-// {
-//   "責務": { "JsonValue": "解析したJSON値を型つきで保持する" },
-//   "フィールド": {
-//     "kind": "JSON値の種類",
-//     "text": "String の内容、または Number の生の字句",
-//     "keys": "Object のキー。items と同じ添字で対応する",
-//     "items": "Object の値、または Array の要素"
-//   }
-// }
+/*
+{
+  "責務": {
+    "JsonValue": "解析したJSON値を型つきで保持する"
+  },
+  "フィールド": {
+    "kind": "JSON値の種類",
+    "text": "String の内容、または Number の生の字句",
+    "keys": "Object のキー。items と同じ添字で対応する",
+    "items": "Object の値、または Array の要素"
+  }
+}
+*/
 struct JsonValue {
     enum class Kind : std::uint8_t {
         Null,
@@ -60,21 +64,39 @@ struct JsonValue {
 
 using JsonKind = JsonValue::Kind;
 
-// {
-//   "責務": { "is_digit": "ASCIIの十進数字かを判定する" },
-//   "引数": { "c": "判定する文字" },
-//   "戻り値": { "digit": "0〜9 なら true" }
-// }
+/*
+{
+  "責務": {
+    "is_digit": "ASCIIの十進数字かを判定する"
+  },
+  "引数": {
+    "c": "判定する文字"
+  },
+  "戻り値": {
+    "digit": "0〜9 なら true"
+  }
+}
+*/
 bool is_digit(char c) noexcept {
     return c >= '0' && c <= '9';
 }
 
-// {
-//   "責務": { "valid_utf8": "UTF-8として正しい符号化かを検査する" },
-//   "引数": { "value": "検査するbyte列" },
-//   "戻り値": { "valid": "正しいUTF-8なら true（サロゲートと過長形式は拒否）" },
-//   "処理": ["先頭byteから続き数を決め、続きbyteと第2byteの範囲を確認する"]
-// }
+/*
+{
+  "責務": {
+    "valid_utf8": "UTF-8として正しい符号化かを検査する"
+  },
+  "引数": {
+    "value": "検査するbyte列"
+  },
+  "戻り値": {
+    "valid": "正しいUTF-8なら true（サロゲートと過長形式は拒否）"
+  },
+  "処理": [
+    "先頭byteから続き数を決め、続きbyteと第2byteの範囲を確認する"
+  ]
+}
+*/
 bool valid_utf8(std::string_view value) {
     for (std::size_t offset = 0; offset < value.size();) {
         const auto lead = static_cast<unsigned char>(value[offset]);
@@ -108,24 +130,40 @@ bool valid_utf8(std::string_view value) {
     return true;
 }
 
-// {
-//   "責務": { "is_blank": "空、または空白（半角スペース・タブ・改行）のみかを判定する" },
-//   "引数": { "value": "判定する文字列" },
-//   "戻り値": { "blank": "空白以外の文字がなければ true" }
-// }
+/*
+{
+  "責務": {
+    "is_blank": "空、または空白（半角スペース・タブ・改行）のみかを判定する"
+  },
+  "引数": {
+    "value": "判定する文字列"
+  },
+  "戻り値": {
+    "blank": "空白以外の文字がなければ true"
+  }
+}
+*/
 bool is_blank(std::string_view value) noexcept {
     return value.find_first_not_of(" \t\r\n\f\v") == std::string_view::npos;
 }
 
-// {
-//   "責務": { "is_safe_text": "1行の人が読む文字列として安全かを検査する" },
-//   "引数": {
-//     "value": "検査する文字列",
-//     "max_bytes": "許すbyte数の上限"
-//   },
-//   "戻り値": { "safe": "上限以内、正しいUTF-8、制御文字なしなら true" },
-//   "処理": ["長さ、UTF-8、制御文字（0x00-0x1F と 0x7F）の順に確認する"]
-// }
+/*
+{
+  "責務": {
+    "is_safe_text": "1行の人が読む文字列として安全かを検査する"
+  },
+  "引数": {
+    "value": "検査する文字列",
+    "max_bytes": "許すbyte数の上限"
+  },
+  "戻り値": {
+    "safe": "上限以内、正しいUTF-8、制御文字なしなら true"
+  },
+  "処理": [
+    "長さ、UTF-8、制御文字（0x00-0x1F と 0x7F）の順に確認する"
+  ]
+}
+*/
 bool is_safe_text(std::string_view value, std::size_t max_bytes) {
     if (value.size() > max_bytes || !valid_utf8(value))
         return false;
@@ -137,12 +175,22 @@ bool is_safe_text(std::string_view value, std::size_t max_bytes) {
     return true;
 }
 
-// {
-//   "責務": { "is_identifier": "パッケージIDと版の文字種・長さ・連続dotを検査する" },
-//   "引数": { "value": "検査する識別子" },
-//   "戻り値": { "valid": "英数字で始まり、英数字と . _ - のみで、連続dotがなければ true" },
-//   "処理": ["長さと連続dotを確認し、各文字を許可された文字種と照合する"]
-// }
+/*
+{
+  "責務": {
+    "is_identifier": "パッケージIDと版の文字種・長さ・連続dotを検査する"
+  },
+  "引数": {
+    "value": "検査する識別子"
+  },
+  "戻り値": {
+    "valid": "英数字で始まり、英数字と . _ - のみで、連続dotがなければ true"
+  },
+  "処理": [
+    "長さと連続dotを確認し、各文字を許可された文字種と照合する"
+  ]
+}
+*/
 bool is_identifier(std::string_view value) {
     if (value.empty() || value.size() > kMaxIdentifierBytes || value.find("..") != std::string_view::npos)
         return false;
@@ -159,11 +207,19 @@ bool is_identifier(std::string_view value) {
     return true;
 }
 
-// {
-//   "責務": { "is_sha256_hex": "内容のハッシュが小文字16進64桁かを判定する" },
-//   "引数": { "value": "検査する文字列" },
-//   "戻り値": { "valid": "長さ64で、0-9 と a-f のみなら true" }
-// }
+/*
+{
+  "責務": {
+    "is_sha256_hex": "内容のハッシュが小文字16進64桁かを判定する"
+  },
+  "引数": {
+    "value": "検査する文字列"
+  },
+  "戻り値": {
+    "valid": "長さ64で、0-9 と a-f のみなら true"
+  }
+}
+*/
 bool is_sha256_hex(std::string_view value) noexcept {
     if (value.size() != kSha256HexLength)
         return false;
@@ -175,12 +231,22 @@ bool is_sha256_hex(std::string_view value) noexcept {
     return true;
 }
 
-// {
-//   "責務": { "is_timestamp": "更新時刻がUTCの YYYY-MM-DDTHH:MM:SSZ 形式かを判定する" },
-//   "引数": { "value": "検査する時刻文字列" },
-//   "戻り値": { "valid": "形式と各項目の範囲が正しければ true" },
-//   "処理": ["固定の形と各項目の桁を照合し、月・日・時・分・秒の範囲を確認する"]
-// }
+/*
+{
+  "責務": {
+    "is_timestamp": "更新時刻がUTCの YYYY-MM-DDTHH:MM:SSZ 形式かを判定する"
+  },
+  "引数": {
+    "value": "検査する時刻文字列"
+  },
+  "戻り値": {
+    "valid": "形式と各項目の範囲が正しければ true"
+  },
+  "処理": [
+    "固定の形と各項目の桁を照合し、月・日・時・分・秒の範囲を確認する"
+  ]
+}
+*/
 bool is_timestamp(std::string_view value) {
     if (value.size() != kTimestampPattern.size())
         return false;
@@ -198,19 +264,25 @@ bool is_timestamp(std::string_view value) {
     return month >= 1 && month <= 12 && day >= 1 && day <= 31 && hour <= 23 && minute <= 59 && second <= 59;
 }
 
-// {
-//   "責務": { "validate_key": "パッケージIDと版の組を検査する" },
-//   "引数": {
-//     "package_id": "パッケージID",
-//     "package_version": "パッケージの版",
-//     "path": "問題が起きた場所の表記"
-//   },
-//   "処理": ["IDを確認し、次に版を確認する"],
-//   "エラー": {
-//     "invalid_package_id": "IDの文字種・長さ・連続dotが不正",
-//     "invalid_package_version": "版の文字種・長さ・連続dotが不正"
-//   }
-// }
+/*
+{
+  "責務": {
+    "validate_key": "パッケージIDと版の組を検査する"
+  },
+  "引数": {
+    "package_id": "パッケージID",
+    "package_version": "パッケージの版",
+    "path": "問題が起きた場所の表記"
+  },
+  "処理": [
+    "IDを確認し、次に版を確認する"
+  ],
+  "エラー": {
+    "invalid_package_id": "IDの文字種・長さ・連続dotが不正",
+    "invalid_package_version": "版の文字種・長さ・連続dotが不正"
+  }
+}
+*/
 void validate_key(std::string_view package_id, std::string_view package_version, const std::string& path) {
     if (!is_identifier(package_id))
         throw TrustStoreError(TrustStoreErrorCode::invalid_package_id, path + ".package_id",
@@ -220,18 +292,24 @@ void validate_key(std::string_view package_id, std::string_view package_version,
                               "パッケージの版の形式が不正です");
 }
 
-// {
-//   "責務": { "validate_reason": "監査用の理由を、必須かつ1行の安全な文字列として検査する" },
-//   "引数": {
-//     "reason": "検査する理由",
-//     "path": "問題が起きた場所の表記"
-//   },
-//   "処理": ["空または空白のみを拒否し、次に文字の安全性を確認する"],
-//   "エラー": {
-//     "missing_reason": "理由が空または空白のみ",
-//     "invalid_text": "長さ超過・制御文字・不正なUTF-8"
-//   }
-// }
+/*
+{
+  "責務": {
+    "validate_reason": "監査用の理由を、必須かつ1行の安全な文字列として検査する"
+  },
+  "引数": {
+    "reason": "検査する理由",
+    "path": "問題が起きた場所の表記"
+  },
+  "処理": [
+    "空または空白のみを拒否し、次に文字の安全性を確認する"
+  ],
+  "エラー": {
+    "missing_reason": "理由が空または空白のみ",
+    "invalid_text": "長さ超過・制御文字・不正なUTF-8"
+  }
+}
+*/
 void validate_reason(std::string_view reason, const std::string& path) {
     if (is_blank(reason))
         throw TrustStoreError(TrustStoreErrorCode::missing_reason, path, "理由（監査用）は必須です");
@@ -240,34 +318,47 @@ void validate_reason(std::string_view reason, const std::string& path) {
                               "理由は1行の正しい文字列で、512バイト以内にしてください");
 }
 
-// {
-//   "責務": { "validate_timestamp": "更新時刻の形式を検査する" },
-//   "引数": {
-//     "updated_at": "検査する時刻",
-//     "path": "問題が起きた場所の表記"
-//   },
-//   "エラー": { "invalid_timestamp": "UTCの YYYY-MM-DDTHH:MM:SSZ 形式でない" }
-// }
+/*
+{
+  "責務": {
+    "validate_timestamp": "更新時刻の形式を検査する"
+  },
+  "引数": {
+    "updated_at": "検査する時刻",
+    "path": "問題が起きた場所の表記"
+  },
+  "エラー": {
+    "invalid_timestamp": "UTCの YYYY-MM-DDTHH:MM:SSZ 形式でない"
+  }
+}
+*/
 void validate_timestamp(std::string_view updated_at, const std::string& path) {
     if (!is_timestamp(updated_at))
         throw TrustStoreError(TrustStoreErrorCode::invalid_timestamp, path,
                               "更新時刻は UTC の YYYY-MM-DDTHH:MM:SSZ 形式で指定してください");
 }
 
-// {
-//   "責務": { "validate_reference": "発行元・署名の参照を検査する" },
-//   "引数": {
-//     "value": "検査する参照文字列（空は未指定）",
-//     "path": "問題が起きた場所の表記",
-//     "required": "この信頼状態で必須なら true",
-//     "missing_code": "必須なのに空だった場合のエラーコード"
-//   },
-//   "処理": ["空なら必須かどうかを見る", "空でなければ空白のみと文字の安全性を確認する"],
-//   "エラー": {
-//     "missing_publisher_reference / missing_signature_reference": "必須の参照が空",
-//     "invalid_text": "空白のみ、長さ超過、制御文字、不正なUTF-8"
-//   }
-// }
+/*
+{
+  "責務": {
+    "validate_reference": "発行元・署名の参照を検査する"
+  },
+  "引数": {
+    "value": "検査する参照文字列（空は未指定）",
+    "path": "問題が起きた場所の表記",
+    "required": "この信頼状態で必須なら true",
+    "missing_code": "必須なのに空だった場合のエラーコード"
+  },
+  "処理": [
+    "空なら必須かどうかを見る",
+    "空でなければ空白のみと文字の安全性を確認する"
+  ],
+  "エラー": {
+    "missing_publisher_reference / missing_signature_reference": "必須の参照が空",
+    "invalid_text": "空白のみ、長さ超過、制御文字、不正なUTF-8"
+  }
+}
+*/
 void validate_reference(std::string_view value, const std::string& path, bool required,
                         TrustStoreErrorCode missing_code) {
     if (value.empty()) {
@@ -280,20 +371,26 @@ void validate_reference(std::string_view value, const std::string& path, bool re
                               "参照は空白のみ・制御文字を含まない1行の文字列で、256バイト以内にしてください");
 }
 
-// {
-//   "責務": { "validate_record": "信頼状態1件の全項目を検査する（set と deserialize で共有）" },
-//   "引数": {
-//     "record": "検査する信頼状態",
-//     "path": "問題が起きた場所の表記（例: $ や $.records[0]）"
-//   },
-//   "処理": [
-//     "1: 識別子と版を検査する",
-//     "2: 内容のハッシュを検査する",
-//     "3: 理由と時刻を検査する",
-//     "4: official は発行元と署名、verified は発行元の参照を必須にする"
-//   ],
-//   "エラー": { "各検査の TrustStoreError を、該当するコードで投げる": {} }
-// }
+/*
+{
+  "責務": {
+    "validate_record": "信頼状態1件の全項目を検査する（set と deserialize で共有）"
+  },
+  "引数": {
+    "record": "検査する信頼状態",
+    "path": "問題が起きた場所の表記（例: $ や $.records[0]）"
+  },
+  "処理": [
+    "1: 識別子と版を検査する",
+    "2: 内容のハッシュを検査する",
+    "3: 理由と時刻を検査する",
+    "4: official は発行元と署名、verified は発行元の参照を必須にする"
+  ],
+  "エラー": {
+    "各検査の TrustStoreError を、該当するコードで投げる": {}
+  }
+}
+*/
 void validate_record(const TrustRecord& record, const std::string& path) {
     validate_key(record.package_id, record.package_version, path);
     if (!is_sha256_hex(record.content_sha256))
@@ -308,14 +405,20 @@ void validate_record(const TrustRecord& record, const std::string& path) {
                        TrustStoreErrorCode::missing_signature_reference);
 }
 
-// {
-//   "責務": { "append_utf8": "Unicode の符号位置をUTF-8へ書き足す" },
-//   "引数": {
-//     "out": "書き足す先の文字列",
-//     "codepoint": "符号位置（\\uXXXX の範囲、0xFFFF以下）"
-//   },
-//   "副作用": { "out": "UTF-8の1〜3byteを末尾へ追加する" }
-// }
+/*
+{
+  "責務": {
+    "append_utf8": "Unicode の符号位置をUTF-8へ書き足す"
+  },
+  "引数": {
+    "out": "書き足す先の文字列",
+    "codepoint": "符号位置（\\uXXXX の範囲、0xFFFF以下）"
+  },
+  "副作用": {
+    "out": "UTF-8の1〜3byteを末尾へ追加する"
+  }
+}
+*/
 void append_utf8(std::string& out, std::uint32_t codepoint) {
     if (codepoint < 0x80U) {
         out.push_back(static_cast<char>(codepoint));
@@ -329,12 +432,22 @@ void append_utf8(std::string& out, std::uint32_t codepoint) {
     }
 }
 
-// {
-//   "責務": { "json_string": "文字列をJSONの文字列リテラルへ変換する" },
-//   "引数": { "value": "変換する文字列" },
-//   "戻り値": { "literal": "両端の引用符と必要な escape を付けた文字列" },
-//   "処理": ["引用符・反斜線・制御文字だけを escape し、他のUTF-8はそのまま書く"]
-// }
+/*
+{
+  "責務": {
+    "json_string": "文字列をJSONの文字列リテラルへ変換する"
+  },
+  "引数": {
+    "value": "変換する文字列"
+  },
+  "戻り値": {
+    "literal": "両端の引用符と必要な escape を付けた文字列"
+  },
+  "処理": [
+    "引用符・反斜線・制御文字だけを escape し、他のUTF-8はそのまま書く"
+  ]
+}
+*/
 std::string json_string(std::string_view value) {
     constexpr std::string_view hex = "0123456789abcdef";
     std::string out;
@@ -373,29 +486,53 @@ std::string json_string(std::string_view value) {
     return out;
 }
 
-// {
-//   "責務": { "JsonParser": "厳格なJSON構文を読み、JsonValue の木を作る" },
-//   "フィールド": {
-//     "text_": "読み込む入力",
-//     "pos_": "現在の読み取り位置（バイト）"
-//   },
-//   "補足": ["数値は整数の字句だけを受け付ける。小数・指数・負の版は型の検査で拒否する"]
-// }
+/*
+{
+  "責務": {
+    "JsonParser": "厳格なJSON構文を読み、JsonValue の木を作る"
+  },
+  "フィールド": {
+    "text_": "読み込む入力",
+    "pos_": "現在の読み取り位置（バイト）"
+  },
+  "補足": [
+    "数値は整数の字句だけを受け付ける。小数・指数・負の版は型の検査で拒否する"
+  ]
+}
+*/
 class JsonParser {
   public:
-    // {
-    //   "責務": { "JsonParser": "入力文字列を読む準備をする" },
-    //   "引数": { "text": "読み込むJSON文字列" },
-    //   "副作用": { "内部状態": "読み取り位置を先頭にする" }
-    // }
+    /*
+    {
+      "責務": {
+        "JsonParser": "入力文字列を読む準備をする"
+      },
+      "引数": {
+        "text": "読み込むJSON文字列"
+      },
+      "副作用": {
+        "内部状態": "読み取り位置を先頭にする"
+      }
+    }
+    */
     explicit JsonParser(std::string_view text) : text_(text) {}
 
-    // {
-    //   "責務": { "parse_document": "ルート値を読み、末尾に余分な文字がないことを確認する" },
-    //   "処理": ["空白を読み飛ばし、値を読み、残りが空白だけかを確認する"],
-    //   "戻り値": { "root": "ルートの値" },
-    //   "エラー": { "invalid_json": "構文が不正、または末尾に余分な文字がある" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_document": "ルート値を読み、末尾に余分な文字がないことを確認する"
+      },
+      "処理": [
+        "空白を読み飛ばし、値を読み、残りが空白だけかを確認する"
+      ],
+      "戻り値": {
+        "root": "ルートの値"
+      },
+      "エラー": {
+        "invalid_json": "構文が不正、または末尾に余分な文字がある"
+      }
+    }
+    */
     JsonValue parse_document() {
         skip_spaces();
         JsonValue root = parse_value(0);
@@ -406,20 +543,34 @@ class JsonParser {
     }
 
   private:
-    // {
-    //   "責務": { "fail": "構文エラーを、読み取り位置つきで投げる" },
-    //   "引数": { "message": "問題の説明" },
-    //   "エラー": { "invalid_json": "常に投げる" }
-    // }
+    /*
+    {
+      "責務": {
+        "fail": "構文エラーを、読み取り位置つきで投げる"
+      },
+      "引数": {
+        "message": "問題の説明"
+      },
+      "エラー": {
+        "invalid_json": "常に投げる"
+      }
+    }
+    */
     [[noreturn]] void fail(const std::string& message) const {
         throw TrustStoreError(TrustStoreErrorCode::invalid_json, "$",
                               message + "（バイト位置 " + std::to_string(pos_) + "）");
     }
 
-    // {
-    //   "責務": { "skip_spaces": "JSONの空白（空白・タブ・改行・復帰）を読み飛ばす" },
-    //   "副作用": { "内部状態": "読み取り位置を進める" }
-    // }
+    /*
+    {
+      "責務": {
+        "skip_spaces": "JSONの空白（空白・タブ・改行・復帰）を読み飛ばす"
+      },
+      "副作用": {
+        "内部状態": "読み取り位置を進める"
+      }
+    }
+    */
     void skip_spaces() {
         while (pos_ < text_.size()) {
             const char c = text_[pos_];
@@ -429,12 +580,22 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": { "consume": "指定の1文字があれば読み進める" },
-    //   "引数": { "expected": "期待する文字" },
-    //   "戻り値": { "consumed": "読み進めたら true" },
-    //   "副作用": { "内部状態": "一致した場合だけ読み取り位置を進める" }
-    // }
+    /*
+    {
+      "責務": {
+        "consume": "指定の1文字があれば読み進める"
+      },
+      "引数": {
+        "expected": "期待する文字"
+      },
+      "戻り値": {
+        "consumed": "読み進めたら true"
+      },
+      "副作用": {
+        "内部状態": "一致した場合だけ読み取り位置を進める"
+      }
+    }
+    */
     bool consume(char expected) {
         if (pos_ < text_.size() && text_[pos_] == expected) {
             ++pos_;
@@ -443,12 +604,22 @@ class JsonParser {
         return false;
     }
 
-    // {
-    //   "責務": { "match_literal": "true・false・null の綴りを読む" },
-    //   "引数": { "word": "期待する綴り" },
-    //   "戻り値": { "matched": "一致して読み進めたら true" },
-    //   "副作用": { "内部状態": "一致した場合だけ読み取り位置を進める" }
-    // }
+    /*
+    {
+      "責務": {
+        "match_literal": "true・false・null の綴りを読む"
+      },
+      "引数": {
+        "word": "期待する綴り"
+      },
+      "戻り値": {
+        "matched": "一致して読み進めたら true"
+      },
+      "副作用": {
+        "内部状態": "一致した場合だけ読み取り位置を進める"
+      }
+    }
+    */
     bool match_literal(std::string_view word) {
         if (text_.substr(pos_, word.size()) != word)
             return false;
@@ -456,12 +627,22 @@ class JsonParser {
         return true;
     }
 
-    // {
-    //   "責務": { "parse_value": "次の1つの値を、種類に応じて読む" },
-    //   "引数": { "depth": "現在の入れ子の深さ" },
-    //   "戻り値": { "value": "読んだ値" },
-    //   "エラー": { "invalid_json": "値が無い、深すぎる、または想定外の文字" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_value": "次の1つの値を、種類に応じて読む"
+      },
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "value": "読んだ値"
+      },
+      "エラー": {
+        "invalid_json": "値が無い、深すぎる、または想定外の文字"
+      }
+    }
+    */
     JsonValue parse_value(int depth) {
         if (depth > kMaxJsonDepth)
             fail("入れ子が深すぎます");
@@ -489,11 +670,19 @@ class JsonParser {
         fail("想定外の文字です");
     }
 
-    // {
-    //   "責務": { "parse_number": "整数の字句（任意の - と数字）を読む" },
-    //   "戻り値": { "value": "Number 種類で、text に生の字句を持つ値" },
-    //   "エラー": { "invalid_json": "数字がない" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_number": "整数の字句（任意の - と数字）を読む"
+      },
+      "戻り値": {
+        "value": "Number 種類で、text に生の字句を持つ値"
+      },
+      "エラー": {
+        "invalid_json": "数字がない"
+      }
+    }
+    */
     JsonValue parse_number() {
         const std::size_t start = pos_;
         consume('-');
@@ -507,11 +696,19 @@ class JsonParser {
         return value;
     }
 
-    // {
-    //   "責務": { "parse_hex4": "\\u の後の4桁の16進数を読む" },
-    //   "戻り値": { "codepoint": "読んだ値（0〜0xFFFF）" },
-    //   "エラー": { "invalid_json": "4桁の16進数でない" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_hex4": "\\u の後の4桁の16進数を読む"
+      },
+      "戻り値": {
+        "codepoint": "読んだ値（0〜0xFFFF）"
+      },
+      "エラー": {
+        "invalid_json": "4桁の16進数でない"
+      }
+    }
+    */
     std::uint32_t parse_hex4() {
         if (pos_ + 4 > text_.size())
             fail("\\u の後に4桁の16進数が必要です");
@@ -525,13 +722,19 @@ class JsonParser {
         return codepoint;
     }
 
-    // {
-    //   "責務": { "parse_string": "引用符で囲まれた文字列を、escape を解いて読む" },
-    //   "戻り値": { "text": "解いた文字列（UTF-8）" },
-    //   "エラー": {
-    //     "invalid_json": "閉じ引用符がない、制御文字がある、不正な escape、サロゲート",
-    //   }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_string": "引用符で囲まれた文字列を、escape を解いて読む"
+      },
+      "戻り値": {
+        "text": "解いた文字列（UTF-8）"
+      },
+      "エラー": {
+        "invalid_json": "閉じ引用符がない、制御文字がある、不正な escape、サロゲート"
+      }
+    }
+    */
     std::string parse_string() {
         consume('"');
         std::string out;
@@ -585,12 +788,23 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": { "parse_object": "オブジェクトを読み、キーの重複を拒否する" },
-    //   "引数": { "depth": "現在の入れ子の深さ" },
-    //   "戻り値": { "value": "Object 種類の値。keys と items は同じ順" },
-    //   "エラー": { "duplicate_field": "同じキーが2回ある", "invalid_json": "構文が不正" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_object": "オブジェクトを読み、キーの重複を拒否する"
+      },
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "value": "Object 種類の値。keys と items は同じ順"
+      },
+      "エラー": {
+        "duplicate_field": "同じキーが2回ある",
+        "invalid_json": "構文が不正"
+      }
+    }
+    */
     JsonValue parse_object(int depth) {
         consume('{');
         JsonValue value;
@@ -620,12 +834,22 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": { "parse_array": "配列を読む" },
-    //   "引数": { "depth": "現在の入れ子の深さ" },
-    //   "戻り値": { "value": "Array 種類の値" },
-    //   "エラー": { "invalid_json": "構文が不正" }
-    // }
+    /*
+    {
+      "責務": {
+        "parse_array": "配列を読む"
+      },
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "value": "Array 種類の値"
+      },
+      "エラー": {
+        "invalid_json": "構文が不正"
+      }
+    }
+    */
     JsonValue parse_array(int depth) {
         consume('[');
         JsonValue value;
@@ -649,14 +873,20 @@ class JsonParser {
     std::size_t pos_{0};
 };
 
-// {
-//   "責務": { "find_member": "Objectから指定キーの値を探す" },
-//   "引数": {
-//     "object": "探す対象のObject",
-//     "name": "キー名"
-//   },
-//   "戻り値": { "value": "見つかった値へのポインタ。無ければ nullptr" }
-// }
+/*
+{
+  "責務": {
+    "find_member": "Objectから指定キーの値を探す"
+  },
+  "引数": {
+    "object": "探す対象のObject",
+    "name": "キー名"
+  },
+  "戻り値": {
+    "value": "見つかった値へのポインタ。無ければ nullptr"
+  }
+}
+*/
 const JsonValue* find_member(const JsonValue& object, std::string_view name) {
     for (std::size_t index = 0; index < object.keys.size(); ++index) {
         if (object.keys[index] == name)
@@ -665,16 +895,24 @@ const JsonValue* find_member(const JsonValue& object, std::string_view name) {
     return nullptr;
 }
 
-// {
-//   "責務": { "require_member": "必須項目の値を取り出す" },
-//   "引数": {
-//     "object": "探す対象のObject",
-//     "name": "必須のキー名",
-//     "path": "Objectの場所"
-//   },
-//   "戻り値": { "value": "見つかった値への参照" },
-//   "エラー": { "missing_field": "キーが無い" }
-// }
+/*
+{
+  "責務": {
+    "require_member": "必須項目の値を取り出す"
+  },
+  "引数": {
+    "object": "探す対象のObject",
+    "name": "必須のキー名",
+    "path": "Objectの場所"
+  },
+  "戻り値": {
+    "value": "見つかった値への参照"
+  },
+  "エラー": {
+    "missing_field": "キーが無い"
+  }
+}
+*/
 const JsonValue& require_member(const JsonValue& object, std::string_view name, const std::string& path) {
     const JsonValue* value = find_member(object, name);
     if (value == nullptr)
@@ -682,19 +920,25 @@ const JsonValue& require_member(const JsonValue& object, std::string_view name, 
     return *value;
 }
 
-// {
-//   "責務": { "require_string": "必須の文字列項目を取り出す" },
-//   "引数": {
-//     "object": "探す対象のObject",
-//     "name": "必須のキー名",
-//     "path": "Objectの場所"
-//   },
-//   "戻り値": { "text": "文字列の内容への参照" },
-//   "エラー": {
-//     "missing_field": "キーが無い",
-//     "invalid_type": "値が文字列でない"
-//   }
-// }
+/*
+{
+  "責務": {
+    "require_string": "必須の文字列項目を取り出す"
+  },
+  "引数": {
+    "object": "探す対象のObject",
+    "name": "必須のキー名",
+    "path": "Objectの場所"
+  },
+  "戻り値": {
+    "text": "文字列の内容への参照"
+  },
+  "エラー": {
+    "missing_field": "キーが無い",
+    "invalid_type": "値が文字列でない"
+  }
+}
+*/
 const std::string& require_string(const JsonValue& object, std::string_view name, const std::string& path) {
     const JsonValue& value = require_member(object, name, path);
     if (value.kind != JsonKind::String)
@@ -703,18 +947,22 @@ const std::string& require_string(const JsonValue& object, std::string_view name
     return value.text;
 }
 
-// {
-//   "責務": { "require_exact_fields": "Objectの項目が許された名前だけで、必ず揃っているかを確認する" },
-//   "引数": {
-//     "object": "確認するObject",
-//     "allowed": "許された項目名の一覧",
-//     "path": "Objectの場所"
-//   },
-//   "エラー": {
-//     "unknown_field": "許されていない項目がある",
-//     "missing_field": "必須の項目がない"
-//   }
-// }
+/*
+{
+  "責務": {
+    "require_exact_fields": "Objectの項目が許された名前だけで、必ず揃っているかを確認する"
+  },
+  "引数": {
+    "object": "確認するObject",
+    "allowed": "許された項目名の一覧",
+    "path": "Objectの場所"
+  },
+  "エラー": {
+    "unknown_field": "許されていない項目がある",
+    "missing_field": "必須の項目がない"
+  }
+}
+*/
 template <std::size_t N>
 void require_exact_fields(const JsonValue& object, const std::array<std::string_view, N>& allowed,
                           const std::string& path) {
@@ -729,19 +977,25 @@ void require_exact_fields(const JsonValue& object, const std::array<std::string_
     }
 }
 
-// {
-//   "責務": { "parse_record": "records の1要素を TrustRecord へ変換する（検査は呼び出し側）" },
-//   "引数": {
-//     "item": "1件分のJSON値",
-//     "path": "その要素の場所（例: $.records[0]）"
-//   },
-//   "戻り値": { "record": "読み取った信頼状態" },
-//   "エラー": {
-//     "invalid_type": "要素がObjectでない、または項目が文字列でない",
-//     "unknown_field / missing_field": "項目の名前が合わない",
-//     "unknown_trust_level": "trust_level が official / verified / unverified / blocked 以外"
-//   }
-// }
+/*
+{
+  "責務": {
+    "parse_record": "records の1要素を TrustRecord へ変換する（検査は呼び出し側）"
+  },
+  "引数": {
+    "item": "1件分のJSON値",
+    "path": "その要素の場所（例: $.records[0]）"
+  },
+  "戻り値": {
+    "record": "読み取った信頼状態"
+  },
+  "エラー": {
+    "invalid_type": "要素がObjectでない、または項目が文字列でない",
+    "unknown_field / missing_field": "項目の名前が合わない",
+    "unknown_trust_level": "trust_level が official / verified / unverified / blocked 以外"
+  }
+}
+*/
 TrustRecord parse_record(const JsonValue& item, const std::string& path) {
     if (item.kind != JsonKind::Object)
         throw TrustStoreError(TrustStoreErrorCode::invalid_type, path, "レコードはオブジェクトである必要があります");
@@ -763,14 +1017,20 @@ TrustRecord parse_record(const JsonValue& item, const std::string& path) {
     return record;
 }
 
-// {
-//   "責務": { "check_version": "読み込んだ version が対応版かを確認する" },
-//   "引数": { "version": "version 項目のJSON値" },
-//   "エラー": {
-//     "invalid_type": "数値の字句ではない",
-//     "unsupported_version": "対応していない版番号"
-//   }
-// }
+/*
+{
+  "責務": {
+    "check_version": "読み込んだ version が対応版かを確認する"
+  },
+  "引数": {
+    "version": "version 項目のJSON値"
+  },
+  "エラー": {
+    "invalid_type": "数値の字句ではない",
+    "unsupported_version": "対応していない版番号"
+  }
+}
+*/
 void check_version(const JsonValue& version) {
     if (version.kind != JsonKind::Number)
         throw TrustStoreError(TrustStoreErrorCode::invalid_type, "$.version", "version は整数である必要があります");
@@ -785,16 +1045,22 @@ void check_version(const JsonValue& version) {
                               "未対応の version です: " + version.text);
 }
 
-// {
-//   "責務": { "append_field": "レコードの1項目を、固定の書式で出力へ書き足す" },
-//   "引数": {
-//     "out": "書き足す先",
-//     "name": "項目名",
-//     "value": "項目の値（文字列）",
-//     "last": "レコード内の最後の項目なら true（カンマを付けない）"
-//   },
-//   "副作用": { "out": "インデント・項目・改行を末尾へ追加する" }
-// }
+/*
+{
+  "責務": {
+    "append_field": "レコードの1項目を、固定の書式で出力へ書き足す"
+  },
+  "引数": {
+    "out": "書き足す先",
+    "name": "項目名",
+    "value": "項目の値（文字列）",
+    "last": "レコード内の最後の項目なら true（カンマを付けない）"
+  },
+  "副作用": {
+    "out": "インデント・項目・改行を末尾へ追加する"
+  }
+}
+*/
 void append_field(std::string& out, std::string_view name, std::string_view value, bool last) {
     out += "      ";
     out += json_string(name);
@@ -807,11 +1073,19 @@ void append_field(std::string& out, std::string_view name, std::string_view valu
 
 } // namespace
 
-// {
-//   "責務": { "trust_level_name": "信頼状態をJSONに書く固定の名前へ変換する" },
-//   "引数": { "level": "変換する信頼状態" },
-//   "戻り値": { "name": "official 等の固定名" }
-// }
+/*
+{
+  "責務": {
+    "trust_level_name": "信頼状態をJSONに書く固定の名前へ変換する"
+  },
+  "引数": {
+    "level": "変換する信頼状態"
+  },
+  "戻り値": {
+    "name": "official 等の固定名"
+  }
+}
+*/
 std::string_view trust_level_name(TrustLevel level) noexcept {
     switch (level) {
     case TrustLevel::official:
@@ -826,11 +1100,19 @@ std::string_view trust_level_name(TrustLevel level) noexcept {
     return "";
 }
 
-// {
-//   "責務": { "parse_trust_level": "JSONの文字列を信頼状態へ変換する" },
-//   "引数": { "name": "読み取った文字列" },
-//   "戻り値": { "level": "対応する信頼状態。未知の文字列では std::nullopt" }
-// }
+/*
+{
+  "責務": {
+    "parse_trust_level": "JSONの文字列を信頼状態へ変換する"
+  },
+  "引数": {
+    "name": "読み取った文字列"
+  },
+  "戻り値": {
+    "level": "対応する信頼状態。未知の文字列では std::nullopt"
+  }
+}
+*/
 std::optional<TrustLevel> parse_trust_level(std::string_view name) noexcept {
     if (name == "official")
         return TrustLevel::official;
@@ -843,11 +1125,19 @@ std::optional<TrustLevel> parse_trust_level(std::string_view name) noexcept {
     return std::nullopt;
 }
 
-// {
-//   "責務": { "trust_store_error_code_name": "失敗の種類を安定したコード文字列へ変換する" },
-//   "引数": { "code": "変換する失敗の種類" },
-//   "戻り値": { "name": "invalid_json 等の固定名" }
-// }
+/*
+{
+  "責務": {
+    "trust_store_error_code_name": "失敗の種類を安定したコード文字列へ変換する"
+  },
+  "引数": {
+    "code": "変換する失敗の種類"
+  },
+  "戻り値": {
+    "name": "invalid_json 等の固定名"
+  }
+}
+*/
 std::string_view trust_store_error_code_name(TrustStoreErrorCode code) noexcept {
     switch (code) {
     case TrustStoreErrorCode::invalid_package_id:
@@ -894,18 +1184,28 @@ std::string_view trust_store_error_code_name(TrustStoreErrorCode code) noexcept 
     return "unknown";
 }
 
-// {
-//   "責務": { "set": "版の信頼状態を登録または更新する" },
-//   "処理": [
-//     "1: 識別子・内容のハッシュ・理由・時刻・参照を検査する",
-//     "2: 同じ版が既にあれば内容のハッシュが一致することを確認する",
-//     "3: blocked の版は blocked のままにしか更新しない",
-//     "4: 表へ登録する"
-//   ],
-//   "引数": { "record": "登録する信頼状態（理由は必須）" },
-//   "副作用": { "内部状態": "表の該当キーを置き換える" },
-//   "エラー": { "各検査のコード、content_hash_mismatch、revoked_locked": {} }
-// }
+/*
+{
+  "責務": {
+    "set": "版の信頼状態を登録または更新する"
+  },
+  "処理": [
+    "1: 識別子・内容のハッシュ・理由・時刻・参照を検査する",
+    "2: 同じ版が既にあれば内容のハッシュが一致することを確認する",
+    "3: blocked の版は blocked のままにしか更新しない",
+    "4: 表へ登録する"
+  ],
+  "引数": {
+    "record": "登録する信頼状態（理由は必須）"
+  },
+  "副作用": {
+    "内部状態": "表の該当キーを置き換える"
+  },
+  "エラー": {
+    "各検査のコード、content_hash_mismatch、revoked_locked": {}
+  }
+}
+*/
 void ModelHubTrustStore::set(const TrustRecord& record) {
     validate_record(record, "$");
     const Key key{record.package_id, record.package_version};
@@ -930,14 +1230,20 @@ void ModelHubTrustStore::set(const TrustRecord& record) {
     records_.insert_or_assign(key, record);
 }
 
-// {
-//   "責務": { "get": "版の信頼状態を探す" },
-//   "引数": {
-//     "package_id": "パッケージID",
-//     "package_version": "パッケージの版"
-//   },
-//   "戻り値": { "record": "見つかった信頼状態。無ければ std::nullopt" }
-// }
+/*
+{
+  "責務": {
+    "get": "版の信頼状態を探す"
+  },
+  "引数": {
+    "package_id": "パッケージID",
+    "package_version": "パッケージの版"
+  },
+  "戻り値": {
+    "record": "見つかった信頼状態。無ければ std::nullopt"
+  }
+}
+*/
 std::optional<TrustRecord> ModelHubTrustStore::get(std::string_view package_id,
                                                    std::string_view package_version) const {
     const auto found = records_.find(Key{std::string(package_id), std::string(package_version)});
@@ -946,11 +1252,19 @@ std::optional<TrustRecord> ModelHubTrustStore::get(std::string_view package_id,
     return found->second;
 }
 
-// {
-//   "責務": { "list": "信頼状態の一覧を、キー順で返す" },
-//   "引数": { "level": "指定があればその信頼状態だけを返す" },
-//   "戻り値": { "records": "条件に合う信頼状態の一覧" }
-// }
+/*
+{
+  "責務": {
+    "list": "信頼状態の一覧を、キー順で返す"
+  },
+  "引数": {
+    "level": "指定があればその信頼状態だけを返す"
+  },
+  "戻り値": {
+    "records": "条件に合う信頼状態の一覧"
+  }
+}
+*/
 std::vector<TrustRecord> ModelHubTrustStore::list(std::optional<TrustLevel> level) const {
     std::vector<TrustRecord> out;
     for (const auto& entry : records_) {
@@ -960,22 +1274,30 @@ std::vector<TrustRecord> ModelHubTrustStore::list(std::optional<TrustLevel> leve
     return out;
 }
 
-// {
-//   "責務": { "revoke": "版を blocked にし、理由と時刻を監査用に上書きする" },
-//   "処理": [
-//     "1: 識別子・理由・時刻を検査する",
-//     "2: 版を探し、無ければ not_found で拒否する",
-//     "3: level を blocked にし、理由と時刻を置き換える。内容のハッシュと参照は残す"
-//   ],
-//   "引数": {
-//     "package_id": "パッケージID",
-//     "package_version": "パッケージの版",
-//     "reason": "失効させる理由（必須）",
-//     "updated_at": "更新時刻"
-//   },
-//   "副作用": { "内部状態": "該当する版の level・reason・updated_at を変える" },
-//   "エラー": { "not_found / missing_reason / invalid_timestamp など": {} }
-// }
+/*
+{
+  "責務": {
+    "revoke": "版を blocked にし、理由と時刻を監査用に上書きする"
+  },
+  "処理": [
+    "1: 識別子・理由・時刻を検査する",
+    "2: 版を探し、無ければ not_found で拒否する",
+    "3: level を blocked にし、理由と時刻を置き換える。内容のハッシュと参照は残す"
+  ],
+  "引数": {
+    "package_id": "パッケージID",
+    "package_version": "パッケージの版",
+    "reason": "失効させる理由（必須）",
+    "updated_at": "更新時刻"
+  },
+  "副作用": {
+    "内部状態": "該当する版の level・reason・updated_at を変える"
+  },
+  "エラー": {
+    "not_found / missing_reason / invalid_timestamp など": {}
+  }
+}
+*/
 void ModelHubTrustStore::revoke(std::string_view package_id, std::string_view package_version, std::string_view reason,
                                 std::string_view updated_at) {
     validate_key(package_id, package_version, "$");
@@ -989,11 +1311,19 @@ void ModelHubTrustStore::revoke(std::string_view package_id, std::string_view pa
     found->second.updated_at = std::string(updated_at);
 }
 
-// {
-//   "責務": { "serialize": "信頼状態ストアを決定的なJSON文字列へ変換する" },
-//   "戻り値": { "json": "UTF-8のJSON文字列。末尾は改行1つ" },
-//   "補足": ["同じ内容なら常に同じバイト列になる"]
-// }
+/*
+{
+  "責務": {
+    "serialize": "信頼状態ストアを決定的なJSON文字列へ変換する"
+  },
+  "戻り値": {
+    "json": "UTF-8のJSON文字列。末尾は改行1つ"
+  },
+  "補足": [
+    "同じ内容なら常に同じバイト列になる"
+  ]
+}
+*/
 std::string ModelHubTrustStore::serialize() const {
     std::string out;
     out += "{\n";
@@ -1024,22 +1354,30 @@ std::string ModelHubTrustStore::serialize() const {
     return out;
 }
 
-// {
-//   "責務": { "deserialize": "serialize が出力したJSONから信頼状態ストアを復元する" },
-//   "処理": [
-//     "1: JSON構文を厳格に読む（重複キー・末尾の余分な文字は拒否）",
-//     "2: 未知の項目・必須項目の欠落を確認する",
-//     "3: schema と version を確認する（version は 1 のみ受け付ける）",
-//     "4: 各 records を読み、set と同じ規則で検査する",
-//     "5: 同じキーが2回あれば duplicate_record で拒否する"
-//   ],
-//   "引数": { "json": "読み込むJSON文字列" },
-//   "戻り値": { "store": "復元した信頼状態ストア" },
-//   "エラー": {
-//     "invalid_json / unsupported_schema / unsupported_version / unknown_trust_level": {},
-//     "unknown_field / missing_field / duplicate_field / invalid_type / duplicate_record": {}
-//   }
-// }
+/*
+{
+  "責務": {
+    "deserialize": "serialize が出力したJSONから信頼状態ストアを復元する"
+  },
+  "処理": [
+    "1: JSON構文を厳格に読む（重複キー・末尾の余分な文字は拒否）",
+    "2: 未知の項目・必須項目の欠落を確認する",
+    "3: schema と version を確認する（version は 1 のみ受け付ける）",
+    "4: 各 records を読み、set と同じ規則で検査する",
+    "5: 同じキーが2回あれば duplicate_record で拒否する"
+  ],
+  "引数": {
+    "json": "読み込むJSON文字列"
+  },
+  "戻り値": {
+    "store": "復元した信頼状態ストア"
+  },
+  "エラー": {
+    "invalid_json / unsupported_schema / unsupported_version / unknown_trust_level": {},
+    "unknown_field / missing_field / duplicate_field / invalid_type / duplicate_record": {}
+  }
+}
+*/
 ModelHubTrustStore ModelHubTrustStore::deserialize(std::string_view json) {
     const JsonValue root = JsonParser(json).parse_document();
     if (root.kind != JsonKind::Object)

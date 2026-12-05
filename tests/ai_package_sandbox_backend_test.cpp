@@ -15,15 +15,22 @@ namespace {
 int g_assertions = 0;
 int g_failures = 0;
 
-// {
-//   "責務": { "check": "条件を1件検査し、失敗なら場所と説明を表示する" },
-//   "引数": {
-//     "ok": "検査する条件の結果",
-//     "expression": "条件の文字列（表示用）",
-//     "line": "検査の行番号"
-//   },
-//   "副作用": { "標準出力": "失敗時に場所を表示する", "内部状態": "件数を加算する" }
-// }
+/*
+{
+  "責務": {
+    "check": "条件を1件検査し、失敗なら場所と説明を表示する"
+  },
+  "引数": {
+    "ok": "検査する条件の結果",
+    "expression": "条件の文字列（表示用）",
+    "line": "検査の行番号"
+  },
+  "副作用": {
+    "標準出力": "失敗時に場所を表示する",
+    "内部状態": "件数を加算する"
+  }
+}
+*/
 void check(bool ok, const char* expression, int line) {
     ++g_assertions;
     if (!ok) {
@@ -34,10 +41,16 @@ void check(bool ok, const char* expression, int line) {
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-// {
-//   "責務": { "sample_manifest": "全種類の権限と資源を含む有効なmanifestを作る" },
-//   "戻り値": { "manifest": "検査を通る見本のmanifest" }
-// }
+/*
+{
+  "責務": {
+    "sample_manifest": "全種類の権限と資源を含む有効なmanifestを作る"
+  },
+  "戻り値": {
+    "manifest": "検査を通る見本のmanifest"
+  }
+}
+*/
 ManifestPermissions sample_manifest() {
     ManifestPermissions manifest;
     manifest.permissions = {
@@ -57,26 +70,38 @@ ManifestPermissions sample_manifest() {
     return manifest;
 }
 
-// {
-//   "責務": { "contains": "一覧に指定の要素があるかを判定する" },
-//   "引数": {
-//     "values": "探す対象の一覧",
-//     "value": "探す要素"
-//   },
-//   "戻り値": { "found": "含まれていればtrue" }
-// }
+/*
+{
+  "責務": {
+    "contains": "一覧に指定の要素があるかを判定する"
+  },
+  "引数": {
+    "values": "探す対象の一覧",
+    "value": "探す要素"
+  },
+  "戻り値": {
+    "found": "含まれていればtrue"
+  }
+}
+*/
 template <class T> bool contains(const std::vector<T>& values, const T& value) {
     return std::find(values.begin(), values.end(), value) != values.end();
 }
 
-// {
-//   "責務": { "issues_contain": "問題一覧に指定の種類があるかを判定する" },
-//   "引数": {
-//     "issues": "問題一覧",
-//     "code": "探す問題の種類"
-//   },
-//   "戻り値": { "found": "1件以上あればtrue" }
-// }
+/*
+{
+  "責務": {
+    "issues_contain": "問題一覧に指定の種類があるかを判定する"
+  },
+  "引数": {
+    "issues": "問題一覧",
+    "code": "探す問題の種類"
+  },
+  "戻り値": {
+    "found": "1件以上あればtrue"
+  }
+}
+*/
 bool issues_contain(const std::vector<ManifestIssue>& issues, ManifestIssueCode code) {
     for (const ManifestIssue& issue : issues) {
         if (issue.code == code)
@@ -85,32 +110,60 @@ bool issues_contain(const std::vector<ManifestIssue>& issues, ManifestIssueCode 
     return false;
 }
 
-// {
-//   "責務": { "FixedCapabilityBackend": "テスト用に、強制できる項目を指定できるbackend" },
-//   "フィールド": { "features": "強制できると報告する項目の一覧" },
-//   "補足": ["本物のOS backendではない。能力報告と prepare の判定を検査するための見本"]
-// }
+/*
+{
+  "責務": {
+    "FixedCapabilityBackend": "テスト用に、強制できる項目を指定できるbackend"
+  },
+  "フィールド": {
+    "features": "強制できると報告する項目の一覧"
+  },
+  "補足": [
+    "本物のOS backendではない。能力報告と prepare の判定を検査するための見本"
+  ]
+}
+*/
 class FixedCapabilityBackend final : public SandboxBackend {
   public:
-    // {
-    //   "責務": { "FixedCapabilityBackend": "強制できる項目の一覧を受け取る" },
-    //   "引数": { "features": "強制できると報告する項目" },
-    //   "副作用": { "内部状態": "項目の一覧を保持する" }
-    // }
+    /*
+    {
+      "責務": {
+        "FixedCapabilityBackend": "強制できる項目の一覧を受け取る"
+      },
+      "引数": {
+        "features": "強制できると報告する項目"
+      },
+      "副作用": {
+        "内部状態": "項目の一覧を保持する"
+      }
+    }
+    */
     explicit FixedCapabilityBackend(std::vector<SandboxFeature> features) : features_(std::move(features)) {}
 
-    // {
-    //   "責務": { "name": "テスト用の識別名を返す" },
-    //   "戻り値": { "name": "fixed-test" }
-    // }
+    /*
+    {
+      "責務": {
+        "name": "テスト用の識別名を返す"
+      },
+      "戻り値": {
+        "name": "fixed-test"
+      }
+    }
+    */
     [[nodiscard]] std::string name() const override {
         return "fixed-test";
     }
 
-    // {
-    //   "責務": { "capabilities": "保持している項目を強制可能として報告する" },
-    //   "戻り値": { "report": "隔離ありとして、保持している項目を返す" }
-    // }
+    /*
+    {
+      "責務": {
+        "capabilities": "保持している項目を強制可能として報告する"
+      },
+      "戻り値": {
+        "report": "隔離ありとして、保持している項目を返す"
+      }
+    }
+    */
     [[nodiscard]] SandboxCapabilityReport capabilities() const override {
         SandboxCapabilityReport report{};
         report.backend_name = name();

@@ -14,7 +14,9 @@ namespace kadoka::dataset {
 
 /*
 {
-  "責務": { "DatasetRecipeFilter": "Dataset候補を件数の範囲で採用するかを決める条件を表す" },
+  "責務": {
+    "DatasetRecipeFilter": "Dataset候補を件数の範囲で採用するかを決める条件を表す"
+  },
   "フィールド": {
     "min_record_count": "採用に必要な最小件数",
     "max_record_count": "採用を許す最大件数。0は上限なしを表す"
@@ -28,7 +30,9 @@ struct DatasetRecipeFilter {
 
 /*
 {
-  "責務": { "DatasetRecipeSource": "recipeに含める1つのDataset参照と混合比を表す" },
+  "責務": {
+    "DatasetRecipeSource": "recipeに含める1つのDataset参照と混合比を表す"
+  },
   "フィールド": {
     "dataset_id": "参照するDatasetの安定ID",
     "expected_digest": "固定したい内容digest。空文字は固定しないことを表す",
@@ -48,7 +52,9 @@ struct DatasetRecipeSource {
 
 /*
 {
-  "責務": { "SplitPolicy": "recipeが対象とする分割の用途と固定方針を表す" },
+  "責務": {
+    "SplitPolicy": "recipeが対象とする分割の用途と固定方針を表す"
+  },
   "フィールド": {
     "role": "対象分割の用途。全sourceの用途がこれと一致する必要がある",
     "require_pinned_digest": "trueなら全sourceにexpected_digestが必要"
@@ -62,7 +68,9 @@ struct SplitPolicy {
 
 /*
 {
-  "責務": { "DatasetRecipe": "分割に使うDataset混合の宣言を保持する" },
+  "責務": {
+    "DatasetRecipe": "分割に使うDataset混合の宣言を保持する"
+  },
   "フィールド": {
     "schema_version": "recipe構造の版。現在は1",
     "split_policy": "対象分割の用途と固定方針",
@@ -78,7 +86,9 @@ struct DatasetRecipe {
 
 /*
 {
-  "責務": { "DatasetCatalogEntry": "dataset pool上の1つのDataset実体の情報を表す" },
+  "責務": {
+    "DatasetCatalogEntry": "dataset pool上の1つのDataset実体の情報を表す"
+  },
   "フィールド": {
     "dataset_id": "Datasetの安定ID",
     "digest": "内容の識別子。空文字は不可",
@@ -96,7 +106,9 @@ struct DatasetCatalogEntry {
 
 /*
 {
-  "責務": { "DatasetResolveErrorCode": "recipe解決で起きる構造化エラーの種類を表す" },
+  "責務": {
+    "DatasetResolveErrorCode": "recipe解決で起きる構造化エラーの種類を表す"
+  },
   "処理": [
     "empty_recipeはsourcesが空",
     "invalid_identifierは空のdataset_idまたはdigest",
@@ -130,7 +142,9 @@ enum class DatasetResolveErrorCode : std::uint8_t {
 
 /*
 {
-  "責務": { "DatasetResolveError": "解決失敗の1件を機械可読な形で表す" },
+  "責務": {
+    "DatasetResolveError": "解決失敗の1件を機械可読な形で表す"
+  },
   "フィールド": {
     "code": "エラーの種類",
     "dataset_id": "対象のdataset_id。全体に関わるエラーでは空文字",
@@ -146,7 +160,9 @@ struct DatasetResolveError {
 
 /*
 {
-  "責務": { "ResolvedDatasetEntry": "解決済み計画の1件、具体的なdigestと重みを表す" },
+  "責務": {
+    "ResolvedDatasetEntry": "解決済み計画の1件、具体的なdigestと重みを表す"
+  },
   "フィールド": {
     "dataset_id": "Datasetの安定ID",
     "digest": "poolで確認した具体的な内容digest",
@@ -168,8 +184,13 @@ struct ResolvedDatasetEntry {
 
 /*
 {
-  "責務": { "ResolvedDatasetPlan": "解決済みの学習入力計画を保持する" },
-  "処理": ["dataset_idの昇順に並んだentriesを持つ", "合計件数と合計重みを保持する"],
+  "責務": {
+    "ResolvedDatasetPlan": "解決済みの学習入力計画を保持する"
+  },
+  "処理": [
+    "dataset_idの昇順に並んだentriesを持つ",
+    "合計件数と合計重みを保持する"
+  ],
   "フィールド": {
     "schema_version": "計画の版。現在は1",
     "entries": "dataset_idの昇順に並んだ解決済みエントリ",
@@ -187,7 +208,9 @@ struct ResolvedDatasetPlan {
 
 /*
 {
-  "責務": { "DatasetResolveResult": "解決結果として計画またはエラー一覧を返す" },
+  "責務": {
+    "DatasetResolveResult": "解決結果として計画またはエラー一覧を返す"
+  },
   "フィールド": {
     "plan": "エラーが無い場合だけ存在する解決済み計画",
     "errors": "dataset_idと種別の昇順に並んだエラー一覧"
@@ -200,8 +223,12 @@ struct DatasetResolveResult {
 
     /*
     {
-      "責務": { "ok": "エラーが無く計画が存在するかを返す" },
-      "戻り値": { "ok": "エラーが無く計画があればtrue" }
+      "責務": {
+        "ok": "エラーが無く計画が存在するかを返す"
+      },
+      "戻り値": {
+        "ok": "エラーが無く計画があればtrue"
+      }
     }
     */
     [[nodiscard]] bool ok() const noexcept {
@@ -211,35 +238,57 @@ struct DatasetResolveResult {
 
 /*
 {
-  "責務": { "dataset_role_name": "用途をシリアライズ用の安定した文字列に変換する" },
-  "引数": { "role": "変換する用途" },
-  "戻り値": { "name": "training、validation、benchmark、league_evalのいずれか" }
+  "責務": {
+    "dataset_role_name": "用途をシリアライズ用の安定した文字列に変換する"
+  },
+  "引数": {
+    "role": "変換する用途"
+  },
+  "戻り値": {
+    "name": "training、validation、benchmark、league_evalのいずれか"
+  }
 }
 */
 [[nodiscard]] std::string_view dataset_role_name(DatasetRole role) noexcept;
 
 /*
 {
-  "責務": { "parse_dataset_role": "安定した文字列から用途を復元する" },
-  "引数": { "name": "用途の名前。完全一致のみ受け付ける" },
-  "戻り値": { "role": "一致した用途。未知の名前ならnullopt" },
-  "エラー": { "未知の名前": "nulloptを返し例外は送出しない" }
+  "責務": {
+    "parse_dataset_role": "安定した文字列から用途を復元する"
+  },
+  "引数": {
+    "name": "用途の名前。完全一致のみ受け付ける"
+  },
+  "戻り値": {
+    "role": "一致した用途。未知の名前ならnullopt"
+  },
+  "エラー": {
+    "未知の名前": "nulloptを返し例外は送出しない"
+  }
 }
 */
 [[nodiscard]] std::optional<DatasetRole> parse_dataset_role(std::string_view name) noexcept;
 
 /*
 {
-  "責務": { "dataset_resolve_error_name": "エラー種別を安定したsnake_caseの文字列に変換する" },
-  "引数": { "code": "変換するエラー種別" },
-  "戻り値": { "name": "エラー種別の名前" }
+  "責務": {
+    "dataset_resolve_error_name": "エラー種別を安定したsnake_caseの文字列に変換する"
+  },
+  "引数": {
+    "code": "変換するエラー種別"
+  },
+  "戻り値": {
+    "name": "エラー種別の名前"
+  }
 }
 */
 [[nodiscard]] std::string_view dataset_resolve_error_name(DatasetResolveErrorCode code) noexcept;
 
 /*
 {
-  "責務": { "resolve_dataset_recipe": "recipeをdataset pool catalogと照合し決定的な解決済み計画を作る" },
+  "責務": {
+    "resolve_dataset_recipe": "recipeをdataset pool catalogと照合し決定的な解決済み計画を作る"
+  },
   "処理": [
     "recipeとcatalogの空・重複・識別子の形式を検査する",
     "dataset_idで並べ替えて重複sourceを検出する",
@@ -252,7 +301,9 @@ struct DatasetResolveResult {
     "recipe": "解決対象のrecipe。sourcesの並び順は結果に影響しない",
     "catalog": "dataset pool上のDataset一覧"
   },
-  "戻り値": { "result": "計画またはエラー一覧を持つ結果" },
+  "戻り値": {
+    "result": "計画またはエラー一覧を持つ結果"
+  },
   "エラー": {
     "各種エラー": "errorsに構造化して格納し例外は送出しない",
     "件数の合計オーバーフロー": "record_count_overflowとして格納する"
@@ -273,14 +324,20 @@ inline constexpr std::uint32_t kResolvedPlanSchemaVersion = 1;
 
 /*
 {
-  "責務": { "serialize_dataset_resolved_plan": "解決済み計画を決定的なJSON文字列に変換する" },
+  "責務": {
+    "serialize_dataset_resolved_plan": "解決済み計画を決定的なJSON文字列に変換する"
+  },
   "処理": [
     "計画を検証する",
     "キー順を固定してJSONを組み立てる",
     "実数は17桁で書き、読み戻しで同じ値になるようにする"
   ],
-  "引数": { "plan": "直列化する解決済み計画" },
-  "戻り値": { "json": "schema、version、件数、重み、entriesを持つJSON文字列" },
+  "引数": {
+    "plan": "直列化する解決済み計画"
+  },
+  "戻り値": {
+    "json": "schema、version、件数、重み、entriesを持つJSON文字列"
+  },
   "エラー": {
     "未対応の版・不正な値・並び順の誤り": "std::invalid_argumentを送出する"
   }
@@ -290,15 +347,21 @@ inline constexpr std::uint32_t kResolvedPlanSchemaVersion = 1;
 
 /*
 {
-  "責務": { "deserialize_dataset_resolved_plan": "JSON文字列から解決済み計画を厳格に復元する" },
+  "責務": {
+    "deserialize_dataset_resolved_plan": "JSON文字列から解決済み計画を厳格に復元する"
+  },
   "処理": [
     "JSON構文を解析し、重複キーと未知のキーを拒否する",
     "schemaが kadoka.dataset_resolved_plan であることを確認する",
     "versionが1以外なら拒否する",
     "entriesから合計件数と合計重みを再計算して照合する"
   ],
-  "引数": { "json": "読み込むJSON文字列" },
-  "戻り値": { "plan": "検証を通過した解決済み計画" },
+  "引数": {
+    "json": "読み込むJSON文字列"
+  },
+  "戻り値": {
+    "plan": "検証を通過した解決済み計画"
+  },
   "エラー": {
     "構文エラー": "std::invalid_argumentを送出する",
     "未対応のschemaまたはversion": "std::invalid_argumentを送出する",

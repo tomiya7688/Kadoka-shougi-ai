@@ -30,59 +30,119 @@ constexpr std::uint32_t kMaxTemplateVersion = 1000000;
 constexpr std::size_t kMaxJsonDepth = 32;
 constexpr char kHexDigits[] = "0123456789abcdef";
 
-// {
-//   "責務": {"throw_registry_error": "構造化例外を種別・項目パス・説明つきで送出する"},
-//   "引数": {"code": "失敗種別", "field": "失敗した項目パス", "message": "日本語の説明"},
-//   "戻り値": {"void": "返らない"},
-//   "エラー": {"TrainingTemplateRegistryError": "常に送出する"}
-// }
+/*
+{
+  "責務": {
+    "throw_registry_error": "構造化例外を種別・項目パス・説明つきで送出する"
+  },
+  "引数": {
+    "code": "失敗種別",
+    "field": "失敗した項目パス",
+    "message": "日本語の説明"
+  },
+  "戻り値": {
+    "void": "返らない"
+  },
+  "エラー": {
+    "TrainingTemplateRegistryError": "常に送出する"
+  }
+}
+*/
 [[noreturn]] void throw_registry_error(TemplateRegistryErrorCode code, std::string field, std::string message) {
     throw TrainingTemplateRegistryError(code, std::move(field), std::move(message));
 }
 
-// {
-//   "責務": {"child": "親の項目パスに子の項目名を連結する"},
-//   "処理": ["親が空なら子の名前だけを返す", "そうでなければ「親.子」を返す"],
-//   "引数": {"base": "親の項目パス", "name": "子の項目名"},
-//   "戻り値": {"string": "連結した項目パス"}
-// }
+/*
+{
+  "責務": {
+    "child": "親の項目パスに子の項目名を連結する"
+  },
+  "処理": [
+    "親が空なら子の名前だけを返す",
+    "そうでなければ「親.子」を返す"
+  ],
+  "引数": {
+    "base": "親の項目パス",
+    "name": "子の項目名"
+  },
+  "戻り値": {
+    "string": "連結した項目パス"
+  }
+}
+*/
 std::string child(const std::string& base, std::string_view name) {
     return base.empty() ? std::string(name) : base + "." + std::string(name);
 }
 
-// {
-//   "責務": {"indexed": "項目パスに添字を付ける"},
-//   "引数": {"base": "項目パス", "index": "添字"},
-//   "戻り値": {"string": "「項目[添字]」形式の項目パス"}
-// }
+/*
+{
+  "責務": {
+    "indexed": "項目パスに添字を付ける"
+  },
+  "引数": {
+    "base": "項目パス",
+    "index": "添字"
+  },
+  "戻り値": {
+    "string": "「項目[添字]」形式の項目パス"
+  }
+}
+*/
 std::string indexed(const std::string& base, std::size_t index) {
     return base + "[" + std::to_string(index) + "]";
 }
 
-// {
-//   "責務": {"add_issue": "検証で見つかった問題を一覧へ追加する"},
-//   "引数": {"issues": "追加先", "code": "問題種別", "field": "項目パス", "message": "説明"},
-//   "副作用": {"issues": "1件追加する"}
-// }
+/*
+{
+  "責務": {
+    "add_issue": "検証で見つかった問題を一覧へ追加する"
+  },
+  "引数": {
+    "issues": "追加先",
+    "code": "問題種別",
+    "field": "項目パス",
+    "message": "説明"
+  },
+  "副作用": {
+    "issues": "1件追加する"
+  }
+}
+*/
 void add_issue(std::vector<TemplateValidationIssue>& issues, TemplateRegistryErrorCode code, std::string field,
                std::string message) {
     issues.push_back(TemplateValidationIssue{code, std::move(field), std::move(message)});
 }
 
-// {
-//   "責務": {"is_whole": "数値が整数値かを判定する"},
-//   "引数": {"value": "判定する値（有限値を前提とする）"},
-//   "戻り値": {"bool": "整数値ならtrue"}
-// }
+/*
+{
+  "責務": {
+    "is_whole": "数値が整数値かを判定する"
+  },
+  "引数": {
+    "value": "判定する値（有限値を前提とする）"
+  },
+  "戻り値": {
+    "bool": "整数値ならtrue"
+  }
+}
+*/
 bool is_whole(double value) {
     return std::trunc(value) == value;
 }
 
-// {
-//   "責務": {"is_identifier": "識別子（小文字英字で始まり、英小文字・数字・_のみ、64文字以内）か判定する"},
-//   "引数": {"text": "判定する文字列"},
-//   "戻り値": {"bool": "識別子形式ならtrue"}
-// }
+/*
+{
+  "責務": {
+    "is_identifier": "識別子（小文字英字で始まり、英小文字・数字・_のみ、64文字以内）か判定する"
+  },
+  "引数": {
+    "text": "判定する文字列"
+  },
+  "戻り値": {
+    "bool": "識別子形式ならtrue"
+  }
+}
+*/
 bool is_identifier(std::string_view text) {
     if (text.empty() || text.size() > kMaxIdentifierLength)
         return false;
@@ -92,11 +152,19 @@ bool is_identifier(std::string_view text) {
                        [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
 }
 
-// {
-//   "責務": {"is_slug": "テンプレート識別子・アーキテクチャ識別子の形式（識別子に-を加えたもの）か判定する"},
-//   "引数": {"text": "判定する文字列"},
-//   "戻り値": {"bool": "形式に合えばtrue"}
-// }
+/*
+{
+  "責務": {
+    "is_slug": "テンプレート識別子・アーキテクチャ識別子の形式（識別子に-を加えたもの）か判定する"
+  },
+  "引数": {
+    "text": "判定する文字列"
+  },
+  "戻り値": {
+    "bool": "形式に合えばtrue"
+  }
+}
+*/
 bool is_slug(std::string_view text) {
     if (text.empty() || text.size() > kMaxIdentifierLength)
         return false;
@@ -106,12 +174,22 @@ bool is_slug(std::string_view text) {
                        [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
 }
 
-// {
-//   "責務": {"is_valid_utf8": "バイト列が整形されたUTF-8かを判定する（サロゲートと過長形式は拒否）"},
-//   "処理": ["先頭バイトから系列長を決め、続くバイトの許容範囲を確認する"],
-//   "引数": {"text": "判定するバイト列"},
-//   "戻り値": {"bool": "整形されたUTF-8ならtrue"}
-// }
+/*
+{
+  "責務": {
+    "is_valid_utf8": "バイト列が整形されたUTF-8かを判定する（サロゲートと過長形式は拒否）"
+  },
+  "処理": [
+    "先頭バイトから系列長を決め、続くバイトの許容範囲を確認する"
+  ],
+  "引数": {
+    "text": "判定するバイト列"
+  },
+  "戻り値": {
+    "bool": "整形されたUTF-8ならtrue"
+  }
+}
+*/
 bool is_valid_utf8(std::string_view text) {
     std::size_t i = 0;
     while (i < text.size()) {
@@ -155,12 +233,27 @@ bool is_valid_utf8(std::string_view text) {
     return true;
 }
 
-// {
-//   "責務": {"validate_name_list": "識別子の一覧を空・件数・形式・重複の観点で検証する"},
-//   "処理": ["空でないことと件数上限を確認する", "各要素の識別子形式を確認する", "重複を集合で検出する"],
-//   "引数": {"names": "検証する一覧", "field": "項目パス", "max_count": "件数の上限", "issues": "問題の追加先"},
-//   "副作用": {"issues": "問題を追加する"}
-// }
+/*
+{
+  "責務": {
+    "validate_name_list": "識別子の一覧を空・件数・形式・重複の観点で検証する"
+  },
+  "処理": [
+    "空でないことと件数上限を確認する",
+    "各要素の識別子形式を確認する",
+    "重複を集合で検出する"
+  ],
+  "引数": {
+    "names": "検証する一覧",
+    "field": "項目パス",
+    "max_count": "件数の上限",
+    "issues": "問題の追加先"
+  },
+  "副作用": {
+    "issues": "問題を追加する"
+  }
+}
+*/
 void validate_name_list(const std::vector<std::string>& names, const std::string& field, std::size_t max_count,
                         std::vector<TemplateValidationIssue>& issues) {
     if (names.empty())
@@ -179,11 +272,20 @@ void validate_name_list(const std::vector<std::string>& names, const std::string
     }
 }
 
-// {
-//   "責務": {"validate_display_name": "表示名の空白のみ・長さ・UTF-8・制御文字を検証する"},
-//   "引数": {"name": "表示名", "issues": "問題の追加先"},
-//   "副作用": {"issues": "問題を追加する"}
-// }
+/*
+{
+  "責務": {
+    "validate_display_name": "表示名の空白のみ・長さ・UTF-8・制御文字を検証する"
+  },
+  "引数": {
+    "name": "表示名",
+    "issues": "問題の追加先"
+  },
+  "副作用": {
+    "issues": "問題を追加する"
+  }
+}
+*/
 void validate_display_name(const std::string& name, std::vector<TemplateValidationIssue>& issues) {
     // 空文字もここで空白のみとして扱う。
     const bool blank =
@@ -198,17 +300,26 @@ void validate_display_name(const std::string& name, std::vector<TemplateValidati
         add_issue(issues, TemplateRegistryErrorCode::InvalidField, "display_name", "制御文字は使えません");
 }
 
-// {
-//   "責務": {"validate_hyperparameters": "ハイパーパラメータの名前・有限性・範囲・整数指定・重複を検証する"},
-//   "処理": [
-//     "件数上限を確認する",
-//     "名前の形式と重複を確認する",
-//     "値が有限かを確認し、最小値・最大値・既定値の順序と範囲を確認する",
-//     "整数指定の項目は3つの値がすべて整数であることを確認する"
-//   ],
-//   "引数": {"ranges": "検証する範囲の一覧", "issues": "問題の追加先"},
-//   "副作用": {"issues": "問題を追加する"}
-// }
+/*
+{
+  "責務": {
+    "validate_hyperparameters": "ハイパーパラメータの名前・有限性・範囲・整数指定・重複を検証する"
+  },
+  "処理": [
+    "件数上限を確認する",
+    "名前の形式と重複を確認する",
+    "値が有限かを確認し、最小値・最大値・既定値の順序と範囲を確認する",
+    "整数指定の項目は3つの値がすべて整数であることを確認する"
+  ],
+  "引数": {
+    "ranges": "検証する範囲の一覧",
+    "issues": "問題の追加先"
+  },
+  "副作用": {
+    "issues": "問題を追加する"
+  }
+}
+*/
 void validate_hyperparameters(const std::vector<HyperparameterRange>& ranges,
                               std::vector<TemplateValidationIssue>& issues) {
     if (ranges.size() > kMaxHyperparameters)
@@ -240,11 +351,20 @@ void validate_hyperparameters(const std::vector<HyperparameterRange>& ranges,
     }
 }
 
-// {
-//   "責務": {"validate_hardware": "ハードウェア要件の値域と組み合わせを検証する"},
-//   "引数": {"hw": "検証するハードウェア要件", "issues": "問題の追加先"},
-//   "副作用": {"issues": "問題を追加する"}
-// }
+/*
+{
+  "責務": {
+    "validate_hardware": "ハードウェア要件の値域と組み合わせを検証する"
+  },
+  "引数": {
+    "hw": "検証するハードウェア要件",
+    "issues": "問題の追加先"
+  },
+  "副作用": {
+    "issues": "問題を追加する"
+  }
+}
+*/
 void validate_hardware(const HardwareHints& hw, std::vector<TemplateValidationIssue>& issues) {
     if (hw.min_memory_mb > kMaxMemoryMb)
         add_issue(issues, TemplateRegistryErrorCode::OutOfRange, "hardware.min_memory_mb", "1048576MB以下です");
@@ -259,11 +379,20 @@ void validate_hardware(const HardwareHints& hw, std::vector<TemplateValidationIs
                   "gpu_requiredがtrueのときは必ずtrueが必要です");
 }
 
-// {
-//   "責務": {"validate_compatibility": "互換メタデータの識別子・checkpoint版の範囲・特徴セットを検証する"},
-//   "引数": {"compat": "検証する互換情報", "issues": "問題の追加先"},
-//   "副作用": {"issues": "問題を追加する"}
-// }
+/*
+{
+  "責務": {
+    "validate_compatibility": "互換メタデータの識別子・checkpoint版の範囲・特徴セットを検証する"
+  },
+  "引数": {
+    "compat": "検証する互換情報",
+    "issues": "問題の追加先"
+  },
+  "副作用": {
+    "issues": "問題を追加する"
+  }
+}
+*/
 void validate_compatibility(const CompatibilityMetadata& compat, std::vector<TemplateValidationIssue>& issues) {
     if (!is_slug(compat.architecture_id))
         add_issue(issues, TemplateRegistryErrorCode::InvalidField, "compatibility.architecture_id",
@@ -283,26 +412,38 @@ void validate_compatibility(const CompatibilityMetadata& compat, std::vector<Tem
     validate_name_list(compat.input_feature_sets, "compatibility.input_feature_sets", kMaxFeatureSets, issues);
 }
 
-// {
-//   "責務": {"JsonKind": "構文解析したJSON値の種類を表す"},
-//   "処理": [],
-//   "補足": ["数値は有限の倍精度として扱い、整数かどうかは利用側で判定する"]
-// }
+/*
+{
+  "責務": {
+    "JsonKind": "構文解析したJSON値の種類を表す"
+  },
+  "処理": [],
+  "補足": [
+    "数値は有限の倍精度として扱い、整数かどうかは利用側で判定する"
+  ]
+}
+*/
 enum class JsonKind { Null, Boolean, Number, String, Array, Object };
 
-// {
-//   "責務": {"JsonValue": "構文解析済みのJSON値を木構造で保持する"},
-//   "フィールド": {
-//     "kind": "値の種類",
-//     "boolean": "真偽値",
-//     "number": "数値",
-//     "text": "文字列",
-//     "items": "配列の要素",
-//     "keys": "オブジェクトのキー",
-//     "values": "オブジェクトの値。keysと添字が対応する"
-//   },
-//   "補足": ["重複キーは解析時に拒否する"]
-// }
+/*
+{
+  "責務": {
+    "JsonValue": "構文解析済みのJSON値を木構造で保持する"
+  },
+  "フィールド": {
+    "kind": "値の種類",
+    "boolean": "真偽値",
+    "number": "数値",
+    "text": "文字列",
+    "items": "配列の要素",
+    "keys": "オブジェクトのキー",
+    "values": "オブジェクトの値。keysと添字が対応する"
+  },
+  "補足": [
+    "重複キーは解析時に拒否する"
+  ]
+}
+*/
 struct JsonValue {
     JsonKind kind{JsonKind::Null};
     bool boolean{false};
@@ -313,29 +454,60 @@ struct JsonValue {
     std::vector<JsonValue> values{};
 };
 
-// {
-//   "責務": {"JsonParser": "JSON文字列を再帰下降で解析し、JsonValueの木を作る"},
-//   "フィールド": {"text_": "入力全体", "pos_": "現在の読み取り位置"},
-//   "補足": ["入れ子はkMaxJsonDepthまで受け付ける", "ファイルやネットワークには触れない"]
-// }
+/*
+{
+  "責務": {
+    "JsonParser": "JSON文字列を再帰下降で解析し、JsonValueの木を作る"
+  },
+  "フィールド": {
+    "text_": "入力全体",
+    "pos_": "現在の読み取り位置"
+  },
+  "補足": [
+    "入れ子はkMaxJsonDepthまで受け付ける",
+    "ファイルやネットワークには触れない"
+  ]
+}
+*/
 class JsonParser {
   public:
-    // {
-    //   "責務": {"JsonParser": "入力文字列を保持して解析の準備をする"},
-    //   "処理": ["入力を保存し、読み取り位置を先頭にする"],
-    //   "引数": {"text": "解析する文字列（呼び出し中は生存していること）"},
-    //   "副作用": {},
-    //   "エラー": {}
-    // }
+    /*
+    {
+      "責務": {
+        "JsonParser": "入力文字列を保持して解析の準備をする"
+      },
+      "処理": [
+        "入力を保存し、読み取り位置を先頭にする"
+      ],
+      "引数": {
+        "text": "解析する文字列（呼び出し中は生存していること）"
+      },
+      "副作用": {},
+      "エラー": {}
+    }
+    */
     explicit JsonParser(std::string_view text) : text_(text) {}
 
-    // {
-    //   "責務": {"parse_document": "入力全体を1つのJSON値として解析する"},
-    //   "処理": ["空白を読み飛ばして値を解析する", "末尾に余分な文字がないことを確認する"],
-    //   "戻り値": {"JsonValue": "解析したルート値"},
-    //   "副作用": {"pos_": "読み取り位置を進める"},
-    //   "エラー": {"MalformedJson": "構文が不正なとき"}
-    // }
+    /*
+    {
+      "責務": {
+        "parse_document": "入力全体を1つのJSON値として解析する"
+      },
+      "処理": [
+        "空白を読み飛ばして値を解析する",
+        "末尾に余分な文字がないことを確認する"
+      ],
+      "戻り値": {
+        "JsonValue": "解析したルート値"
+      },
+      "副作用": {
+        "pos_": "読み取り位置を進める"
+      },
+      "エラー": {
+        "MalformedJson": "構文が不正なとき"
+      }
+    }
+    */
     JsonValue parse_document() {
         skip_whitespace();
         JsonValue root = parse_value(0);
@@ -346,55 +518,102 @@ class JsonParser {
     }
 
   private:
-    // {
-    //   "責務": {"fail": "構文不正を理由と位置つきでMalformedJsonとして送出する"},
-    //   "引数": {"reason": "日本語の理由"},
-    //   "戻り値": {"void": "返らない"},
-    //   "エラー": {"MalformedJson": "常に送出する"}
-    // }
+    /*
+    {
+      "責務": {
+        "fail": "構文不正を理由と位置つきでMalformedJsonとして送出する"
+      },
+      "引数": {
+        "reason": "日本語の理由"
+      },
+      "戻り値": {
+        "void": "返らない"
+      },
+      "エラー": {
+        "MalformedJson": "常に送出する"
+      }
+    }
+    */
     [[noreturn]] void fail(const std::string& reason) const {
         throw_registry_error(TemplateRegistryErrorCode::MalformedJson, "",
                              reason + "（位置 " + std::to_string(pos_) + "）");
     }
 
-    // {
-    //   "責務": {"peek": "現在位置の文字を読むが進めない"},
-    //   "戻り値": {"char": "現在の文字。末尾なら終端記号として'\\0'"}
-    // }
+    /*
+    {
+      "責務": {
+        "peek": "現在位置の文字を読むが進めない"
+      },
+      "戻り値": {
+        "char": "現在の文字。末尾なら終端記号として'\\0'"
+      }
+    }
+    */
     [[nodiscard]] char peek() const {
         return pos_ < text_.size() ? text_[pos_] : '\0';
     }
 
-    // {
-    //   "責務": {"next_char": "現在位置の文字を読み、位置を1つ進める"},
-    //   "戻り値": {"char": "読んだ文字"},
-    //   "副作用": {"pos_": "1つ進める"},
-    //   "エラー": {"MalformedJson": "末尾に達しているとき"}
-    // }
+    /*
+    {
+      "責務": {
+        "next_char": "現在位置の文字を読み、位置を1つ進める"
+      },
+      "戻り値": {
+        "char": "読んだ文字"
+      },
+      "副作用": {
+        "pos_": "1つ進める"
+      },
+      "エラー": {
+        "MalformedJson": "末尾に達しているとき"
+      }
+    }
+    */
     char next_char() {
         if (pos_ >= text_.size())
             fail("入力が途中で終わっています");
         return text_[pos_++];
     }
 
-    // {
-    //   "責務": {"skip_whitespace": "JSONの空白文字（空白・タブ・改行・復帰）を読み飛ばす"},
-    //   "副作用": {"pos_": "空白の分だけ進める"}
-    // }
+    /*
+    {
+      "責務": {
+        "skip_whitespace": "JSONの空白文字（空白・タブ・改行・復帰）を読み飛ばす"
+      },
+      "副作用": {
+        "pos_": "空白の分だけ進める"
+      }
+    }
+    */
     void skip_whitespace() {
         while (pos_ < text_.size() &&
                (text_[pos_] == ' ' || text_[pos_] == '\t' || text_[pos_] == '\n' || text_[pos_] == '\r'))
             ++pos_;
     }
 
-    // {
-    //   "責務": {"parse_value": "現在位置の値（オブジェクト・配列・文字列・真偽・null・数値）を解析する"},
-    //   "処理": ["入れ子の深さを確認する", "先頭文字で値の種類を決める"],
-    //   "引数": {"depth": "現在の入れ子の深さ"},
-    //   "戻り値": {"JsonValue": "解析した値"},
-    //   "副作用": {"pos_": "値の末尾まで進める"},
-    //   "エラー": {"MalformedJson": "想定しない文字や深すぎる入れ子のとき"}
-    // }
+    /*
+    {
+      "責務": {
+        "parse_value": "現在位置の値（オブジェクト・配列・文字列・真偽・null・数値）を解析する"
+      },
+      "処理": [
+        "入れ子の深さを確認する",
+        "先頭文字で値の種類を決める"
+      ],
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "JsonValue": "解析した値"
+      },
+      "副作用": {
+        "pos_": "値の末尾まで進める"
+      },
+      "エラー": {
+        "MalformedJson": "想定しない文字や深すぎる入れ子のとき"
+      }
+    }
+    */
     JsonValue parse_value(std::size_t depth) {
         if (depth > kMaxJsonDepth)
             fail("入れ子が深すぎます");
@@ -419,12 +638,22 @@ class JsonParser {
         fail("想定しない文字です");
     }
 
-    // {
-    //   "責務": {"match": "現在位置が指定の語と一致すれば読み進める"},
-    //   "引数": {"word": "照合する語"},
-    //   "戻り値": {"bool": "一致して読み進めたらtrue"},
-    //   "副作用": {"pos_": "一致したとき語の長さだけ進める"}
-    // }
+    /*
+    {
+      "責務": {
+        "match": "現在位置が指定の語と一致すれば読み進める"
+      },
+      "引数": {
+        "word": "照合する語"
+      },
+      "戻り値": {
+        "bool": "一致して読み進めたらtrue"
+      },
+      "副作用": {
+        "pos_": "一致したとき語の長さだけ進める"
+      }
+    }
+    */
     bool match(std::string_view word) {
         if (text_.substr(pos_, word.size()) != word)
             return false;
@@ -432,13 +661,26 @@ class JsonParser {
         return true;
     }
 
-    // {
-    //   "責務": {"parse_keyword": "true・false・nullのいずれかを解析する"},
-    //   "処理": ["3語を順に照合する", "一致しなければ構文不正とする"],
-    //   "戻り値": {"JsonValue": "真偽値またはnullの値"},
-    //   "副作用": {"pos_": "語の末尾まで進める"},
-    //   "エラー": {"MalformedJson": "3語のどれにも一致しないとき"}
-    // }
+    /*
+    {
+      "責務": {
+        "parse_keyword": "true・false・nullのいずれかを解析する"
+      },
+      "処理": [
+        "3語を順に照合する",
+        "一致しなければ構文不正とする"
+      ],
+      "戻り値": {
+        "JsonValue": "真偽値またはnullの値"
+      },
+      "副作用": {
+        "pos_": "語の末尾まで進める"
+      },
+      "エラー": {
+        "MalformedJson": "3語のどれにも一致しないとき"
+      }
+    }
+    */
     JsonValue parse_keyword() {
         JsonValue value;
         if (match("true")) {
@@ -455,26 +697,42 @@ class JsonParser {
         return value;
     }
 
-    // {
-    //   "責務": {"skip_digits": "10進数字が続く限り読み進める"},
-    //   "副作用": {"pos_": "数字の分だけ進める"}
-    // }
+    /*
+    {
+      "責務": {
+        "skip_digits": "10進数字が続く限り読み進める"
+      },
+      "副作用": {
+        "pos_": "数字の分だけ進める"
+      }
+    }
+    */
     void skip_digits() {
         while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9')
             ++pos_;
     }
 
-    // {
-    //   "責務": {"parse_number": "JSONの数値文法に従って数値を解析する"},
-    //   "処理": [
-    //     "符号・整数部・小数部・指数部を文法どおりに読む",
-    //     "読んだ範囲をfrom_charsで倍精度へ変換する",
-    //     "有限値でなければ拒否する"
-    //   ],
-    //   "戻り値": {"JsonValue": "数値の値"},
-    //   "副作用": {"pos_": "数値の末尾まで進める"},
-    //   "エラー": {"MalformedJson": "文法不正・変換不能・無限大になるとき"}
-    // }
+    /*
+    {
+      "責務": {
+        "parse_number": "JSONの数値文法に従って数値を解析する"
+      },
+      "処理": [
+        "符号・整数部・小数部・指数部を文法どおりに読む",
+        "読んだ範囲をfrom_charsで倍精度へ変換する",
+        "有限値でなければ拒否する"
+      ],
+      "戻り値": {
+        "JsonValue": "数値の値"
+      },
+      "副作用": {
+        "pos_": "数値の末尾まで進める"
+      },
+      "エラー": {
+        "MalformedJson": "文法不正・変換不能・無限大になるとき"
+      }
+    }
+    */
     JsonValue parse_number() {
         const std::size_t start = pos_;
         if (peek() == '-')
@@ -512,13 +770,26 @@ class JsonParser {
         return value;
     }
 
-    // {
-    //   "責務": {"parse_hex4": "\\uに続く4桁の16進数を読む"},
-    //   "処理": ["4文字を16進として読む", "サロゲート範囲は未対応として拒否する"],
-    //   "戻り値": {"uint32_t": "コードポイント"},
-    //   "副作用": {"pos_": "4文字の分だけ進める"},
-    //   "エラー": {"MalformedJson": "桁不足・16進でない文字・サロゲートのとき"}
-    // }
+    /*
+    {
+      "責務": {
+        "parse_hex4": "\\uに続く4桁の16進数を読む"
+      },
+      "処理": [
+        "4文字を16進として読む",
+        "サロゲート範囲は未対応として拒否する"
+      ],
+      "戻り値": {
+        "uint32_t": "コードポイント"
+      },
+      "副作用": {
+        "pos_": "4文字の分だけ進める"
+      },
+      "エラー": {
+        "MalformedJson": "桁不足・16進でない文字・サロゲートのとき"
+      }
+    }
+    */
     std::uint32_t parse_hex4() {
         if (pos_ + 4 > text_.size())
             fail("\\uの桁が不足しています");
@@ -541,11 +812,20 @@ class JsonParser {
         return code;
     }
 
-    // {
-    //   "責務": {"append_utf8": "コードポイントをUTF-8バイト列として追記する"},
-    //   "引数": {"out": "追記先", "code": "サロゲートを除くコードポイント"},
-    //   "副作用": {"out": "1〜3バイト追記する"}
-    // }
+    /*
+    {
+      "責務": {
+        "append_utf8": "コードポイントをUTF-8バイト列として追記する"
+      },
+      "引数": {
+        "out": "追記先",
+        "code": "サロゲートを除くコードポイント"
+      },
+      "副作用": {
+        "out": "1〜3バイト追記する"
+      }
+    }
+    */
     static void append_utf8(std::string& out, std::uint32_t code) {
         if (code < 0x80) {
             out.push_back(static_cast<char>(code));
@@ -559,13 +839,27 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": {"parse_string": "開きの引用符から閉じまでのJSON文字列を解析する"},
-    //   "処理": ["通常文字は追記する", "\\で始まる逸脱はエスケープとして変換する", "制御文字は拒否する"],
-    //   "戻り値": {"string": "解析した文字列"},
-    //   "副作用": {"pos_": "閉じの引用符まで進める"},
-    //   "エラー": {"MalformedJson": "閉じていない・不正なエスケープ・制御文字があるとき"}
-    // }
+    /*
+    {
+      "責務": {
+        "parse_string": "開きの引用符から閉じまでのJSON文字列を解析する"
+      },
+      "処理": [
+        "通常文字は追記する",
+        "\\で始まる逸脱はエスケープとして変換する",
+        "制御文字は拒否する"
+      ],
+      "戻り値": {
+        "string": "解析した文字列"
+      },
+      "副作用": {
+        "pos_": "閉じの引用符まで進める"
+      },
+      "エラー": {
+        "MalformedJson": "閉じていない・不正なエスケープ・制御文字があるとき"
+      }
+    }
+    */
     std::string parse_string() {
         ++pos_;
         std::string out;
@@ -614,14 +908,28 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": {"parse_array": "角括弧で囲まれた配列を解析する"},
-    //   "処理": ["要素を順に解析し、区切りのカンマか閉じの角括弧を確認する"],
-    //   "引数": {"depth": "現在の入れ子の深さ"},
-    //   "戻り値": {"JsonValue": "配列の値"},
-    //   "副作用": {"pos_": "閉じの角括弧まで進める"},
-    //   "エラー": {"MalformedJson": "区切りが不正なとき"}
-    // }
+    /*
+    {
+      "責務": {
+        "parse_array": "角括弧で囲まれた配列を解析する"
+      },
+      "処理": [
+        "要素を順に解析し、区切りのカンマか閉じの角括弧を確認する"
+      ],
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "JsonValue": "配列の値"
+      },
+      "副作用": {
+        "pos_": "閉じの角括弧まで進める"
+      },
+      "エラー": {
+        "MalformedJson": "区切りが不正なとき"
+      }
+    }
+    */
     JsonValue parse_array(std::size_t depth) {
         JsonValue value;
         value.kind = JsonKind::Array;
@@ -642,14 +950,31 @@ class JsonParser {
         }
     }
 
-    // {
-    //   "責務": {"parse_object": "波括弧で囲まれたオブジェクトを解析し、重複キーを拒否する"},
-    //   "処理": ["キーを文字列として読む", "既出のキーなら重複として拒否する", "コロンと値を読み、区切りを確認する"],
-    //   "引数": {"depth": "現在の入れ子の深さ"},
-    //   "戻り値": {"JsonValue": "オブジェクトの値"},
-    //   "副作用": {"pos_": "閉じの波括弧まで進める"},
-    //   "エラー": {"MalformedJson": "構文が不正なとき", "DuplicateEntry": "同じキーが2回現れたとき"}
-    // }
+    /*
+    {
+      "責務": {
+        "parse_object": "波括弧で囲まれたオブジェクトを解析し、重複キーを拒否する"
+      },
+      "処理": [
+        "キーを文字列として読む",
+        "既出のキーなら重複として拒否する",
+        "コロンと値を読み、区切りを確認する"
+      ],
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "JsonValue": "オブジェクトの値"
+      },
+      "副作用": {
+        "pos_": "閉じの波括弧まで進める"
+      },
+      "エラー": {
+        "MalformedJson": "構文が不正なとき",
+        "DuplicateEntry": "同じキーが2回現れたとき"
+      }
+    }
+    */
     JsonValue parse_object(std::size_t depth) {
         JsonValue value;
         value.kind = JsonKind::Object;
@@ -686,11 +1011,20 @@ class JsonParser {
     std::size_t pos_{0};
 };
 
-// {
-//   "責務": {"find_member": "オブジェクトから指定キーの値を探す"},
-//   "引数": {"object": "オブジェクト", "name": "キー"},
-//   "戻り値": {"JsonValue*": "見つかれば値への参照。なければnullptr"}
-// }
+/*
+{
+  "責務": {
+    "find_member": "オブジェクトから指定キーの値を探す"
+  },
+  "引数": {
+    "object": "オブジェクト",
+    "name": "キー"
+  },
+  "戻り値": {
+    "JsonValue*": "見つかれば値への参照。なければnullptr"
+  }
+}
+*/
 const JsonValue* find_member(const JsonValue& object, std::string_view name) {
     for (std::size_t i = 0; i < object.keys.size(); ++i) {
         if (object.keys[i] == name)
@@ -699,21 +1033,42 @@ const JsonValue* find_member(const JsonValue& object, std::string_view name) {
     return nullptr;
 }
 
-// {
-//   "責務": {"require_kind": "値の種類が期待どおりか確認する"},
-//   "引数": {"value": "確認する値", "kind": "期待する種類", "path": "項目パス", "expected": "日本語の種類名"},
-//   "エラー": {"TypeMismatch": "種類が一致しないとき"}
-// }
+/*
+{
+  "責務": {
+    "require_kind": "値の種類が期待どおりか確認する"
+  },
+  "引数": {
+    "value": "確認する値",
+    "kind": "期待する種類",
+    "path": "項目パス",
+    "expected": "日本語の種類名"
+  },
+  "エラー": {
+    "TypeMismatch": "種類が一致しないとき"
+  }
+}
+*/
 void require_kind(const JsonValue& value, JsonKind kind, const std::string& path, const char* expected) {
     if (value.kind != kind)
         throw_registry_error(TemplateRegistryErrorCode::TypeMismatch, path, std::string(expected) + "が必要です");
 }
 
-// {
-//   "責務": {"reject_unknown_members": "許可されていないキーを拒否する"},
-//   "引数": {"object": "確認するオブジェクト", "allowed": "許可するキー", "path": "項目パス"},
-//   "エラー": {"UnknownField": "未知のキーがあるとき"}
-// }
+/*
+{
+  "責務": {
+    "reject_unknown_members": "許可されていないキーを拒否する"
+  },
+  "引数": {
+    "object": "確認するオブジェクト",
+    "allowed": "許可するキー",
+    "path": "項目パス"
+  },
+  "エラー": {
+    "UnknownField": "未知のキーがあるとき"
+  }
+}
+*/
 void reject_unknown_members(const JsonValue& object, std::initializer_list<std::string_view> allowed,
                             const std::string& path) {
     for (const std::string& key : object.keys) {
@@ -722,12 +1077,24 @@ void reject_unknown_members(const JsonValue& object, std::initializer_list<std::
     }
 }
 
-// {
-//   "責務": {"require_member": "必須のキーを取り出す"},
-//   "引数": {"object": "オブジェクト", "name": "キー", "path": "オブジェクトの項目パス"},
-//   "戻り値": {"JsonValue": "キーに対応する値への参照"},
-//   "エラー": {"InvalidField": "キーがないとき"}
-// }
+/*
+{
+  "責務": {
+    "require_member": "必須のキーを取り出す"
+  },
+  "引数": {
+    "object": "オブジェクト",
+    "name": "キー",
+    "path": "オブジェクトの項目パス"
+  },
+  "戻り値": {
+    "JsonValue": "キーに対応する値への参照"
+  },
+  "エラー": {
+    "InvalidField": "キーがないとき"
+  }
+}
+*/
 const JsonValue& require_member(const JsonValue& object, std::string_view name, const std::string& path) {
     const JsonValue* value = find_member(object, name);
     if (value == nullptr)
@@ -735,13 +1102,30 @@ const JsonValue& require_member(const JsonValue& object, std::string_view name, 
     return *value;
 }
 
-// {
-//   "責務": {"as_uint32": "数値の値を0以上uint32以下の整数として取り出す"},
-//   "処理": ["数値であることを確認する", "整数であることを確認する", "範囲を確認して変換する"],
-//   "引数": {"value": "変換する値", "path": "項目パス"},
-//   "戻り値": {"uint32_t": "変換した値"},
-//   "エラー": {"TypeMismatch": "数値でないとき", "InvalidField": "整数でないとき", "OutOfRange": "範囲外のとき"}
-// }
+/*
+{
+  "責務": {
+    "as_uint32": "数値の値を0以上uint32以下の整数として取り出す"
+  },
+  "処理": [
+    "数値であることを確認する",
+    "整数であることを確認する",
+    "範囲を確認して変換する"
+  ],
+  "引数": {
+    "value": "変換する値",
+    "path": "項目パス"
+  },
+  "戻り値": {
+    "uint32_t": "変換した値"
+  },
+  "エラー": {
+    "TypeMismatch": "数値でないとき",
+    "InvalidField": "整数でないとき",
+    "OutOfRange": "範囲外のとき"
+  }
+}
+*/
 std::uint32_t as_uint32(const JsonValue& value, const std::string& path) {
     require_kind(value, JsonKind::Number, path, "数値");
     if (!is_whole(value.number))
@@ -751,60 +1135,125 @@ std::uint32_t as_uint32(const JsonValue& value, const std::string& path) {
     return static_cast<std::uint32_t>(value.number);
 }
 
-// {
-//   "責務": {"string_member": "必須の文字列項目を取り出す"},
-//   "引数": {"object": "オブジェクト", "name": "キー", "path": "オブジェクトの項目パス"},
-//   "戻り値": {"string": "文字列の値"},
-//   "エラー": {"InvalidField": "キーがない", "TypeMismatch": "文字列でない"}
-// }
+/*
+{
+  "責務": {
+    "string_member": "必須の文字列項目を取り出す"
+  },
+  "引数": {
+    "object": "オブジェクト",
+    "name": "キー",
+    "path": "オブジェクトの項目パス"
+  },
+  "戻り値": {
+    "string": "文字列の値"
+  },
+  "エラー": {
+    "InvalidField": "キーがない",
+    "TypeMismatch": "文字列でない"
+  }
+}
+*/
 std::string string_member(const JsonValue& object, std::string_view name, const std::string& path) {
     const JsonValue& value = require_member(object, name, path);
     require_kind(value, JsonKind::String, child(path, name), "文字列");
     return value.text;
 }
 
-// {
-//   "責務": {"number_member": "必須の数値項目を取り出す"},
-//   "引数": {"object": "オブジェクト", "name": "キー", "path": "オブジェクトの項目パス"},
-//   "戻り値": {"double": "数値の値"},
-//   "エラー": {"InvalidField": "キーがない", "TypeMismatch": "数値でない"}
-// }
+/*
+{
+  "責務": {
+    "number_member": "必須の数値項目を取り出す"
+  },
+  "引数": {
+    "object": "オブジェクト",
+    "name": "キー",
+    "path": "オブジェクトの項目パス"
+  },
+  "戻り値": {
+    "double": "数値の値"
+  },
+  "エラー": {
+    "InvalidField": "キーがない",
+    "TypeMismatch": "数値でない"
+  }
+}
+*/
 double number_member(const JsonValue& object, std::string_view name, const std::string& path) {
     const JsonValue& value = require_member(object, name, path);
     require_kind(value, JsonKind::Number, child(path, name), "数値");
     return value.number;
 }
 
-// {
-//   "責務": {"bool_member": "必須の真偽値項目を取り出す"},
-//   "引数": {"object": "オブジェクト", "name": "キー", "path": "オブジェクトの項目パス"},
-//   "戻り値": {"bool": "真偽値"},
-//   "エラー": {"InvalidField": "キーがない", "TypeMismatch": "真偽値でない"}
-// }
+/*
+{
+  "責務": {
+    "bool_member": "必須の真偽値項目を取り出す"
+  },
+  "引数": {
+    "object": "オブジェクト",
+    "name": "キー",
+    "path": "オブジェクトの項目パス"
+  },
+  "戻り値": {
+    "bool": "真偽値"
+  },
+  "エラー": {
+    "InvalidField": "キーがない",
+    "TypeMismatch": "真偽値でない"
+  }
+}
+*/
 bool bool_member(const JsonValue& object, std::string_view name, const std::string& path) {
     const JsonValue& value = require_member(object, name, path);
     require_kind(value, JsonKind::Boolean, child(path, name), "真偽値");
     return value.boolean;
 }
 
-// {
-//   "責務": {"array_member": "必須の配列項目への参照を取り出す"},
-//   "引数": {"object": "オブジェクト", "name": "キー", "path": "オブジェクトの項目パス"},
-//   "戻り値": {"JsonValue": "配列の値への参照"},
-//   "エラー": {"InvalidField": "キーがない", "TypeMismatch": "配列でない"}
-// }
+/*
+{
+  "責務": {
+    "array_member": "必須の配列項目への参照を取り出す"
+  },
+  "引数": {
+    "object": "オブジェクト",
+    "name": "キー",
+    "path": "オブジェクトの項目パス"
+  },
+  "戻り値": {
+    "JsonValue": "配列の値への参照"
+  },
+  "エラー": {
+    "InvalidField": "キーがない",
+    "TypeMismatch": "配列でない"
+  }
+}
+*/
 const JsonValue& array_member(const JsonValue& object, std::string_view name, const std::string& path) {
     const JsonValue& value = require_member(object, name, path);
     require_kind(value, JsonKind::Array, child(path, name), "配列");
     return value;
 }
 
-// {
-//   "責務": {"string_array_member": "必須の文字列配列項目を取り出す"},
-//   "引数": {"object": "オブジェクト", "name": "キー", "path": "オブジェクトの項目パス"},
-//   "戻り値": {"vector<string>": "文字列の一覧"},
-//   "エラー": {"InvalidField": "キーがない", "TypeMismatch": "配列でない、または要素が文字列でない"}
-// }
+/*
+{
+  "責務": {
+    "string_array_member": "必須の文字列配列項目を取り出す"
+  },
+  "引数": {
+    "object": "オブジェクト",
+    "name": "キー",
+    "path": "オブジェクトの項目パス"
+  },
+  "戻り値": {
+    "vector<string>": "文字列の一覧"
+  },
+  "エラー": {
+    "InvalidField": "キーがない",
+    "TypeMismatch": "配列でない、または要素が文字列でない"
+  }
+}
+*/
 std::vector<std::string> string_array_member(const JsonValue& object, std::string_view name, const std::string& path) {
     const JsonValue& array = array_member(object, name, path);
     std::vector<std::string> result;
@@ -815,12 +1264,25 @@ std::vector<std::string> string_array_member(const JsonValue& object, std::strin
     return result;
 }
 
-// {
-//   "責務": {"parse_hyperparameter": "ハイパーパラメータ1件のJSONを復元する"},
-//   "引数": {"value": "JSONオブジェクト", "path": "項目パス"},
-//   "戻り値": {"HyperparameterRange": "復元した範囲"},
-//   "エラー": {"UnknownField": "未知の項目", "InvalidField": "必須項目なし", "TypeMismatch": "型が違う"}
-// }
+/*
+{
+  "責務": {
+    "parse_hyperparameter": "ハイパーパラメータ1件のJSONを復元する"
+  },
+  "引数": {
+    "value": "JSONオブジェクト",
+    "path": "項目パス"
+  },
+  "戻り値": {
+    "HyperparameterRange": "復元した範囲"
+  },
+  "エラー": {
+    "UnknownField": "未知の項目",
+    "InvalidField": "必須項目なし",
+    "TypeMismatch": "型が違う"
+  }
+}
+*/
 HyperparameterRange parse_hyperparameter(const JsonValue& value, const std::string& path) {
     require_kind(value, JsonKind::Object, path, "オブジェクト");
     reject_unknown_members(value, {"name", "minimum", "maximum", "default_value", "integer"}, path);
@@ -833,12 +1295,25 @@ HyperparameterRange parse_hyperparameter(const JsonValue& value, const std::stri
     return range;
 }
 
-// {
-//   "責務": {"parse_hardware": "ハードウェア要件のJSONを復元する"},
-//   "引数": {"value": "JSONオブジェクト", "path": "項目パス"},
-//   "戻り値": {"HardwareHints": "復元したハードウェア要件"},
-//   "エラー": {"UnknownField": "未知の項目", "InvalidField": "必須項目なし", "TypeMismatch": "型が違う"}
-// }
+/*
+{
+  "責務": {
+    "parse_hardware": "ハードウェア要件のJSONを復元する"
+  },
+  "引数": {
+    "value": "JSONオブジェクト",
+    "path": "項目パス"
+  },
+  "戻り値": {
+    "HardwareHints": "復元したハードウェア要件"
+  },
+  "エラー": {
+    "UnknownField": "未知の項目",
+    "InvalidField": "必須項目なし",
+    "TypeMismatch": "型が違う"
+  }
+}
+*/
 HardwareHints parse_hardware(const JsonValue& value, const std::string& path) {
     require_kind(value, JsonKind::Object, path, "オブジェクト");
     reject_unknown_members(value, {"gpu_required", "gpu_preferred", "min_memory_mb", "preferred_precision"}, path);
@@ -850,12 +1325,25 @@ HardwareHints parse_hardware(const JsonValue& value, const std::string& path) {
     return hw;
 }
 
-// {
-//   "責務": {"parse_compatibility": "互換メタデータのJSONを復元する"},
-//   "引数": {"value": "JSONオブジェクト", "path": "項目パス"},
-//   "戻り値": {"CompatibilityMetadata": "復元した互換情報"},
-//   "エラー": {"UnknownField": "未知の項目", "InvalidField": "必須項目なし", "TypeMismatch": "型が違う"}
-// }
+/*
+{
+  "責務": {
+    "parse_compatibility": "互換メタデータのJSONを復元する"
+  },
+  "引数": {
+    "value": "JSONオブジェクト",
+    "path": "項目パス"
+  },
+  "戻り値": {
+    "CompatibilityMetadata": "復元した互換情報"
+  },
+  "エラー": {
+    "UnknownField": "未知の項目",
+    "InvalidField": "必須項目なし",
+    "TypeMismatch": "型が違う"
+  }
+}
+*/
 CompatibilityMetadata parse_compatibility(const JsonValue& value, const std::string& path) {
     require_kind(value, JsonKind::Object, path, "オブジェクト");
     reject_unknown_members(
@@ -870,14 +1358,30 @@ CompatibilityMetadata parse_compatibility(const JsonValue& value, const std::str
     return compat;
 }
 
-// {
-//   "責務": {"parse_template": "テンプレート1件のJSONを復元する（値の検証は登録時に行う）"},
-//   "処理": ["未知項目を拒否する", "各項目を型に従って取り出す", "学習方式名を列挙値へ変換する"],
-//   "引数": {"value": "JSONオブジェクト", "path": "項目パス"},
-//   "戻り値": {"TrainingTemplate": "復元したテンプレート"},
-//   "エラー": {"UnknownField": "未知の項目", "InvalidField": "必須項目なし・未知の学習方式", "TypeMismatch":
-//   "型が違う"}
-// }
+/*
+{
+  "責務": {
+    "parse_template": "テンプレート1件のJSONを復元する（値の検証は登録時に行う）"
+  },
+  "処理": [
+    "未知項目を拒否する",
+    "各項目を型に従って取り出す",
+    "学習方式名を列挙値へ変換する"
+  ],
+  "引数": {
+    "value": "JSONオブジェクト",
+    "path": "項目パス"
+  },
+  "戻り値": {
+    "TrainingTemplate": "復元したテンプレート"
+  },
+  "エラー": {
+    "UnknownField": "未知の項目",
+    "InvalidField": "必須項目なし・未知の学習方式",
+    "TypeMismatch": "型が違う"
+  }
+}
+*/
 TrainingTemplate parse_template(const JsonValue& value, const std::string& path) {
     require_kind(value, JsonKind::Object, path, "オブジェクト");
     reject_unknown_members(value,
@@ -907,12 +1411,25 @@ TrainingTemplate parse_template(const JsonValue& value, const std::string& path)
     return tmpl;
 }
 
-// {
-//   "責務": {"append_json_string": "文字列をJSONの文字列リテラルとして追記する"},
-//   "処理": ["引用符と逆スラッシュをエスケープする", "制御文字は\\u00XX形式にする", "それ以外のUTF-8はそのまま書く"],
-//   "引数": {"out": "追記先", "value": "書く文字列"},
-//   "副作用": {"out": "文字列リテラルを追記する"}
-// }
+/*
+{
+  "責務": {
+    "append_json_string": "文字列をJSONの文字列リテラルとして追記する"
+  },
+  "処理": [
+    "引用符と逆スラッシュをエスケープする",
+    "制御文字は\\u00XX形式にする",
+    "それ以外のUTF-8はそのまま書く"
+  ],
+  "引数": {
+    "out": "追記先",
+    "value": "書く文字列"
+  },
+  "副作用": {
+    "out": "文字列リテラルを追記する"
+  }
+}
+*/
 void append_json_string(std::string& out, std::string_view value) {
     out.push_back('"');
     for (const char raw : value) {
@@ -932,11 +1449,20 @@ void append_json_string(std::string& out, std::string_view value) {
     out.push_back('"');
 }
 
-// {
-//   "責務": {"append_unsigned": "符号なし整数を10進数で追記する"},
-//   "引数": {"out": "追記先", "value": "書く整数"},
-//   "副作用": {"out": "数字を追記する"}
-// }
+/*
+{
+  "責務": {
+    "append_unsigned": "符号なし整数を10進数で追記する"
+  },
+  "引数": {
+    "out": "追記先",
+    "value": "書く整数"
+  },
+  "副作用": {
+    "out": "数字を追記する"
+  }
+}
+*/
 void append_unsigned(std::string& out, std::uint64_t value) {
     char buffer[24];
     const auto [ptr, ec] = std::to_chars(buffer, buffer + sizeof(buffer), value);
@@ -944,12 +1470,24 @@ void append_unsigned(std::string& out, std::uint64_t value) {
     out.append(buffer, ptr);
 }
 
-// {
-//   "責務": {"append_double": "有限の倍精度数値を最短の往復可能な表記で追記する"},
-//   "処理": ["shortest形式で文字列化する", "値を復元すると元と同じになる表記を使う"],
-//   "引数": {"out": "追記先", "value": "書く数値（有限値を前提とする）"},
-//   "副作用": {"out": "数値表記を追記する"}
-// }
+/*
+{
+  "責務": {
+    "append_double": "有限の倍精度数値を最短の往復可能な表記で追記する"
+  },
+  "処理": [
+    "shortest形式で文字列化する",
+    "値を復元すると元と同じになる表記を使う"
+  ],
+  "引数": {
+    "out": "追記先",
+    "value": "書く数値（有限値を前提とする）"
+  },
+  "副作用": {
+    "out": "数値表記を追記する"
+  }
+}
+*/
 void append_double(std::string& out, double value) {
     char buffer[64];
     const auto [ptr, ec] = std::to_chars(buffer, buffer + sizeof(buffer), value);
@@ -957,11 +1495,20 @@ void append_double(std::string& out, double value) {
     out.append(buffer, ptr);
 }
 
-// {
-//   "責務": {"append_string_array": "文字列の配列をJSON配列として追記する"},
-//   "引数": {"out": "追記先", "values": "書く文字列の一覧"},
-//   "副作用": {"out": "配列表記を追記する"}
-// }
+/*
+{
+  "責務": {
+    "append_string_array": "文字列の配列をJSON配列として追記する"
+  },
+  "引数": {
+    "out": "追記先",
+    "values": "書く文字列の一覧"
+  },
+  "副作用": {
+    "out": "配列表記を追記する"
+  }
+}
+*/
 void append_string_array(std::string& out, const std::vector<std::string>& values) {
     out.push_back('[');
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -972,11 +1519,20 @@ void append_string_array(std::string& out, const std::vector<std::string>& value
     out.push_back(']');
 }
 
-// {
-//   "責務": {"append_template": "テンプレート1件を固定の項目順でJSONオブジェクトとして追記する"},
-//   "引数": {"out": "追記先", "tmpl": "書くテンプレート"},
-//   "副作用": {"out": "オブジェクト表記を追記する"}
-// }
+/*
+{
+  "責務": {
+    "append_template": "テンプレート1件を固定の項目順でJSONオブジェクトとして追記する"
+  },
+  "引数": {
+    "out": "追記先",
+    "tmpl": "書くテンプレート"
+  },
+  "副作用": {
+    "out": "オブジェクト表記を追記する"
+  }
+}
+*/
 void append_template(std::string& out, const TrainingTemplate& tmpl) {
     out += "{\"template_id\":";
     append_json_string(out, tmpl.template_id);
@@ -1028,12 +1584,22 @@ void append_template(std::string& out, const TrainingTemplate& tmpl) {
 
 } // namespace
 
-// {
-//   "責務": {"trainer_type_name": "TrainerTypeを永続化用の文字列へ変換する"},
-//   "処理": ["列挙値に対応する固定文字列を返す"],
-//   "引数": {"type": "変換対象の学習方式"},
-//   "戻り値": {"string_view": "固定の文字列。寿命は静的記憶域と同じ"}
-// }
+/*
+{
+  "責務": {
+    "trainer_type_name": "TrainerTypeを永続化用の文字列へ変換する"
+  },
+  "処理": [
+    "列挙値に対応する固定文字列を返す"
+  ],
+  "引数": {
+    "type": "変換対象の学習方式"
+  },
+  "戻り値": {
+    "string_view": "固定の文字列。寿命は静的記憶域と同じ"
+  }
+}
+*/
 std::string_view trainer_type_name(TrainerType type) {
     switch (type) {
     case TrainerType::Supervised:
@@ -1047,12 +1613,22 @@ std::string_view trainer_type_name(TrainerType type) {
     return "";
 }
 
-// {
-//   "責務": {"parse_trainer_type": "永続化用の文字列をTrainerTypeへ変換する"},
-//   "処理": ["既知の3文字列と完全一致するかを調べる"],
-//   "引数": {"name": "判定する文字列"},
-//   "戻り値": {"optional<TrainerType>": "既知の値ならその学習方式。未知ならstd::nullopt"}
-// }
+/*
+{
+  "責務": {
+    "parse_trainer_type": "永続化用の文字列をTrainerTypeへ変換する"
+  },
+  "処理": [
+    "既知の3文字列と完全一致するかを調べる"
+  ],
+  "引数": {
+    "name": "判定する文字列"
+  },
+  "戻り値": {
+    "optional<TrainerType>": "既知の値ならその学習方式。未知ならstd::nullopt"
+  }
+}
+*/
 std::optional<TrainerType> parse_trainer_type(std::string_view name) {
     for (const TrainerType type :
          {TrainerType::Supervised, TrainerType::PolicyValue, TrainerType::TemporalDifference}) {
@@ -1062,12 +1638,22 @@ std::optional<TrainerType> parse_trainer_type(std::string_view name) {
     return std::nullopt;
 }
 
-// {
-//   "責務": {"template_registry_error_name": "エラー種別を安定した英字の名前へ変換する"},
-//   "処理": ["列挙値に対応する名前を返す"],
-//   "引数": {"code": "変換対象のエラー種別"},
-//   "戻り値": {"string_view": "エラー種別の名前。寿命は静的記憶域と同じ"}
-// }
+/*
+{
+  "責務": {
+    "template_registry_error_name": "エラー種別を安定した英字の名前へ変換する"
+  },
+  "処理": [
+    "列挙値に対応する名前を返す"
+  ],
+  "引数": {
+    "code": "変換対象のエラー種別"
+  },
+  "戻り値": {
+    "string_view": "エラー種別の名前。寿命は静的記憶域と同じ"
+  }
+}
+*/
 std::string_view template_registry_error_name(TemplateRegistryErrorCode code) {
     switch (code) {
     case TemplateRegistryErrorCode::InvalidField:
@@ -1094,43 +1680,73 @@ std::string_view template_registry_error_name(TemplateRegistryErrorCode code) {
     return "Unknown";
 }
 
-// {
-//   "責務": {"TrainingTemplateRegistryError": "構造化例外を生成する"},
-//   "処理": ["種別・項目パスを保存し、説明をruntime_errorへ渡す"],
-//   "引数": {"code": "失敗種別", "field": "失敗した項目パス", "message": "日本語の説明"},
-//   "副作用": {},
-//   "エラー": {}
-// }
+/*
+{
+  "責務": {
+    "TrainingTemplateRegistryError": "構造化例外を生成する"
+  },
+  "処理": [
+    "種別・項目パスを保存し、説明をruntime_errorへ渡す"
+  ],
+  "引数": {
+    "code": "失敗種別",
+    "field": "失敗した項目パス",
+    "message": "日本語の説明"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
 TrainingTemplateRegistryError::TrainingTemplateRegistryError(TemplateRegistryErrorCode code, std::string field,
                                                              std::string message)
     : std::runtime_error(std::move(message)), code_(code), field_(std::move(field)) {}
 
-// {
-//   "責務": {"code": "失敗種別を返す"},
-//   "戻り値": {"TemplateRegistryErrorCode": "失敗種別"}
-// }
+/*
+{
+  "責務": {
+    "code": "失敗種別を返す"
+  },
+  "戻り値": {
+    "TemplateRegistryErrorCode": "失敗種別"
+  }
+}
+*/
 TemplateRegistryErrorCode TrainingTemplateRegistryError::code() const noexcept {
     return code_;
 }
 
-// {
-//   "責務": {"field": "失敗した項目パスを返す"},
-//   "戻り値": {"string": "項目パス。項目に紐づかない場合は空文字"}
-// }
+/*
+{
+  "責務": {
+    "field": "失敗した項目パスを返す"
+  },
+  "戻り値": {
+    "string": "項目パス。項目に紐づかない場合は空文字"
+  }
+}
+*/
 const std::string& TrainingTemplateRegistryError::field() const noexcept {
     return field_;
 }
 
-// {
-//   "責務": {"validate_training_template": "テンプレートの全項目を検証し、見つかった問題をすべて返す"},
-//   "処理": [
-//     "識別子・版・表示名・学習方式を確認する",
-//     "ハイパーパラメータ・役割・checkpoint項目を確認する",
-//     "ハードウェア要件と互換情報を確認する"
-//   ],
-//   "引数": {"tmpl": "検証対象のテンプレート"},
-//   "戻り値": {"vector<TemplateValidationIssue>": "問題の一覧。空なら有効"}
-// }
+/*
+{
+  "責務": {
+    "validate_training_template": "テンプレートの全項目を検証し、見つかった問題をすべて返す"
+  },
+  "処理": [
+    "識別子・版・表示名・学習方式を確認する",
+    "ハイパーパラメータ・役割・checkpoint項目を確認する",
+    "ハードウェア要件と互換情報を確認する"
+  ],
+  "引数": {
+    "tmpl": "検証対象のテンプレート"
+  },
+  "戻り値": {
+    "vector<TemplateValidationIssue>": "問題の一覧。空なら有効"
+  }
+}
+*/
 std::vector<TemplateValidationIssue> validate_training_template(const TrainingTemplate& tmpl) {
     std::vector<TemplateValidationIssue> issues;
     if (!is_slug(tmpl.template_id))
@@ -1150,13 +1766,26 @@ std::vector<TemplateValidationIssue> validate_training_template(const TrainingTe
     return issues;
 }
 
-// {
-//   "責務": {"require_valid_training_template":
-//   "テンプレートが有効であることを保証し、無効なら最初の問題を例外で送出する"}, "処理":
-//   ["validate_training_templateを実行する", "問題があれば先頭の問題を種別つきで送出する"], "引数": {"tmpl":
-//   "検証対象のテンプレート"}, "戻り値": {"void": "有効なら何も返さない"}, "エラー": {"TrainingTemplateRegistryError":
-//   "1件でも問題があるとき。種別と項目パスは先頭の問題に一致する"}
-// }
+/*
+{
+  "責務": {
+    "require_valid_training_template": "テンプレートが有効であることを保証し、無効なら最初の問題を例外で送出する"
+  },
+  "処理": [
+    "validate_training_templateを実行する",
+    "問題があれば先頭の問題を種別つきで送出する"
+  ],
+  "引数": {
+    "tmpl": "検証対象のテンプレート"
+  },
+  "戻り値": {
+    "void": "有効なら何も返さない"
+  },
+  "エラー": {
+    "TrainingTemplateRegistryError": "1件でも問題があるとき。種別と項目パスは先頭の問題に一致する"
+  }
+}
+*/
 void require_valid_training_template(const TrainingTemplate& tmpl) {
     const std::vector<TemplateValidationIssue> issues = validate_training_template(tmpl);
     if (issues.empty())
@@ -1165,20 +1794,30 @@ void require_valid_training_template(const TrainingTemplate& tmpl) {
     throw TrainingTemplateRegistryError(first.code, first.field, first.message);
 }
 
-// {
-//   "責務": {"register_template": "検証済みのテンプレートを識別子と版の組として登録する"},
-//   "処理": [
-//     "require_valid_training_templateで検証する",
-//     "同じ識別子と版が既にあれば拒否する（既存は変更しない）",
-//     "識別子ごとの版番号表へ格納する"
-//   ],
-//   "引数": {"tmpl": "登録するテンプレート（値渡し）"},
-//   "戻り値": {"void": "登録が完了したら何も返さない"},
-//   "副作用": {"templates_": "新しい版を1件追加する。失敗時は変更しない"},
-//   "エラー": {
-//     "TrainingTemplateRegistryError": "検証失敗、または同じ識別子と版が登録済みのとき（DuplicateTemplateVersion）"
-//   }
-// }
+/*
+{
+  "責務": {
+    "register_template": "検証済みのテンプレートを識別子と版の組として登録する"
+  },
+  "処理": [
+    "require_valid_training_templateで検証する",
+    "同じ識別子と版が既にあれば拒否する（既存は変更しない）",
+    "識別子ごとの版番号表へ格納する"
+  ],
+  "引数": {
+    "tmpl": "登録するテンプレート（値渡し）"
+  },
+  "戻り値": {
+    "void": "登録が完了したら何も返さない"
+  },
+  "副作用": {
+    "templates_": "新しい版を1件追加する。失敗時は変更しない"
+  },
+  "エラー": {
+    "TrainingTemplateRegistryError": "検証失敗、または同じ識別子と版が登録済みのとき（DuplicateTemplateVersion）"
+  }
+}
+*/
 void TrainingTemplateRegistry::register_template(TrainingTemplate tmpl) {
     require_valid_training_template(tmpl);
     // 検証後に識別子の表を作るため、失敗しても空の識別子が残らない。
@@ -1190,12 +1829,24 @@ void TrainingTemplateRegistry::register_template(TrainingTemplate tmpl) {
     versions.emplace(version, std::move(tmpl));
 }
 
-// {
-//   "責務": {"find": "識別子と版を指定して登録済みテンプレートのコピーを返す"},
-//   "処理": ["識別子で表を引き、版番号で検索する", "見つかったものをコピーして返す"],
-//   "引数": {"template_id": "テンプレート識別子", "version": "版番号"},
-//   "戻り値": {"optional<TrainingTemplate>": "見つかればコピー。なければstd::nullopt"}
-// }
+/*
+{
+  "責務": {
+    "find": "識別子と版を指定して登録済みテンプレートのコピーを返す"
+  },
+  "処理": [
+    "識別子で表を引き、版番号で検索する",
+    "見つかったものをコピーして返す"
+  ],
+  "引数": {
+    "template_id": "テンプレート識別子",
+    "version": "版番号"
+  },
+  "戻り値": {
+    "optional<TrainingTemplate>": "見つかればコピー。なければstd::nullopt"
+  }
+}
+*/
 std::optional<TrainingTemplate> TrainingTemplateRegistry::find(std::string_view template_id,
                                                                std::uint32_t version) const {
     const auto id_it = templates_.find(template_id);
@@ -1207,12 +1858,22 @@ std::optional<TrainingTemplate> TrainingTemplateRegistry::find(std::string_view 
     return version_it->second;
 }
 
-// {
-//   "責務": {"latest_version": "識別子の最新版番号を返す"},
-//   "処理": ["版番号表の最大キーを返す"],
-//   "引数": {"template_id": "テンプレート識別子"},
-//   "戻り値": {"optional<uint32_t>": "登録があれば最大の版番号。なければstd::nullopt"}
-// }
+/*
+{
+  "責務": {
+    "latest_version": "識別子の最新版番号を返す"
+  },
+  "処理": [
+    "版番号表の最大キーを返す"
+  ],
+  "引数": {
+    "template_id": "テンプレート識別子"
+  },
+  "戻り値": {
+    "optional<uint32_t>": "登録があれば最大の版番号。なければstd::nullopt"
+  }
+}
+*/
 std::optional<std::uint32_t> TrainingTemplateRegistry::latest_version(std::string_view template_id) const {
     const auto id_it = templates_.find(template_id);
     if (id_it == templates_.end() || id_it->second.empty())
@@ -1220,12 +1881,22 @@ std::optional<std::uint32_t> TrainingTemplateRegistry::latest_version(std::strin
     return id_it->second.rbegin()->first;
 }
 
-// {
-//   "責務": {"list_versions": "識別子に登録されている版番号を昇順で返す"},
-//   "処理": ["版番号表のキーを昇順に集める"],
-//   "引数": {"template_id": "テンプレート識別子"},
-//   "戻り値": {"vector<uint32_t>": "版番号の昇順一覧。未登録なら空"}
-// }
+/*
+{
+  "責務": {
+    "list_versions": "識別子に登録されている版番号を昇順で返す"
+  },
+  "処理": [
+    "版番号表のキーを昇順に集める"
+  ],
+  "引数": {
+    "template_id": "テンプレート識別子"
+  },
+  "戻り値": {
+    "vector<uint32_t>": "版番号の昇順一覧。未登録なら空"
+  }
+}
+*/
 std::vector<std::uint32_t> TrainingTemplateRegistry::list_versions(std::string_view template_id) const {
     std::vector<std::uint32_t> versions;
     const auto id_it = templates_.find(template_id);
@@ -1236,11 +1907,19 @@ std::vector<std::uint32_t> TrainingTemplateRegistry::list_versions(std::string_v
     return versions;
 }
 
-// {
-//   "責務": {"list_templates": "登録済みの全テンプレートの要点を識別子・版の順で返す"},
-//   "処理": ["識別子の辞書順に、版番号の昇順で要約を集める"],
-//   "戻り値": {"vector<TemplateSummary>": "要約の一覧。並び順は決定的"}
-// }
+/*
+{
+  "責務": {
+    "list_templates": "登録済みの全テンプレートの要点を識別子・版の順で返す"
+  },
+  "処理": [
+    "識別子の辞書順に、版番号の昇順で要約を集める"
+  ],
+  "戻り値": {
+    "vector<TemplateSummary>": "要約の一覧。並び順は決定的"
+  }
+}
+*/
 std::vector<TemplateSummary> TrainingTemplateRegistry::list_templates() const {
     std::vector<TemplateSummary> summaries;
     for (const auto& id_entry : templates_) {
@@ -1252,11 +1931,19 @@ std::vector<TemplateSummary> TrainingTemplateRegistry::list_templates() const {
     return summaries;
 }
 
-// {
-//   "責務": {"size": "登録されているテンプレートの総数（版を区別して数える）を返す"},
-//   "処理": ["版番号表ごとの件数を合計する"],
-//   "戻り値": {"size_t": "総数"}
-// }
+/*
+{
+  "責務": {
+    "size": "登録されているテンプレートの総数（版を区別して数える）を返す"
+  },
+  "処理": [
+    "版番号表ごとの件数を合計する"
+  ],
+  "戻り値": {
+    "size_t": "総数"
+  }
+}
+*/
 std::size_t TrainingTemplateRegistry::size() const {
     std::size_t total = 0;
     for (const auto& id_entry : templates_)
@@ -1264,15 +1951,23 @@ std::size_t TrainingTemplateRegistry::size() const {
     return total;
 }
 
-// {
-//   "責務": {"serialize_training_template_registry": "registry全体を決定的なJSON文字列へ変換する"},
-//   "処理": [
-//     "schema名・schema版・テンプレート配列を固定の順序で書き出す",
-//     "テンプレートは識別子と版の順に並べる（list_templatesの順序）"
-//   ],
-//   "引数": {"registry": "変換対象のregistry"},
-//   "戻り値": {"string": "1行のJSON文字列"}
-// }
+/*
+{
+  "責務": {
+    "serialize_training_template_registry": "registry全体を決定的なJSON文字列へ変換する"
+  },
+  "処理": [
+    "schema名・schema版・テンプレート配列を固定の順序で書き出す",
+    "テンプレートは識別子と版の順に並べる（list_templatesの順序）"
+  ],
+  "引数": {
+    "registry": "変換対象のregistry"
+  },
+  "戻り値": {
+    "string": "1行のJSON文字列"
+  }
+}
+*/
 std::string serialize_training_template_registry(const TrainingTemplateRegistry& registry) {
     std::string out = "{\"schema\":";
     append_json_string(out, kTrainingTemplateRegistrySchemaName);
@@ -1295,20 +1990,27 @@ std::string serialize_training_template_registry(const TrainingTemplateRegistry&
     return out;
 }
 
-// {
-//   "責務": {"deserialize_training_template_registry": "JSON文字列からregistryを復元し、すべての項目を検証する"},
-//   "処理": [
-//     "JSONを構文解析し、ルートがオブジェクトであることを確認する",
-//     "未知の最上位項目を拒否し、schema名とschema版を確認する",
-//     "テンプレートを1件ずつ復元し、登録時の検証と重複拒否を通す"
-//   ],
-//   "引数": {"json": "読み込むJSON文字列"},
-//   "戻り値": {"TrainingTemplateRegistry": "復元したregistry"},
-//   "エラー": {
-//     "TrainingTemplateRegistryError":
-//     "構文不正（MalformedJson）、未知のschema名（UnsupportedSchemaName）、未知のschema版（UnsupportedSchemaVersion）、未知項目、型違い、値域外、重複など。項目パスはtemplates[i]から始まる"
-//   }
-// }
+/*
+{
+  "責務": {
+    "deserialize_training_template_registry": "JSON文字列からregistryを復元し、すべての項目を検証する"
+  },
+  "処理": [
+    "JSONを構文解析し、ルートがオブジェクトであることを確認する",
+    "未知の最上位項目を拒否し、schema名とschema版を確認する",
+    "テンプレートを1件ずつ復元し、登録時の検証と重複拒否を通す"
+  ],
+  "引数": {
+    "json": "読み込むJSON文字列"
+  },
+  "戻り値": {
+    "TrainingTemplateRegistry": "復元したregistry"
+  },
+  "エラー": {
+    "TrainingTemplateRegistryError": "構文不正（MalformedJson）、未知のschema名（UnsupportedSchemaName）、未知のschema版（UnsupportedSchemaVersion）、未知項目、型違い、値域外、重複など。項目パスはtemplates[i]から始まる"
+  }
+}
+*/
 TrainingTemplateRegistry deserialize_training_template_registry(std::string_view json) {
     JsonParser parser(json);
     const JsonValue root = parser.parse_document();
@@ -1341,12 +2043,22 @@ TrainingTemplateRegistry deserialize_training_template_registry(std::string_view
     return registry;
 }
 
-// {
-//   "責務": {"reference_training_templates": "基準となる参照テンプレート（教師あり・Policy-Value・TD）を返す"},
-//   "処理": ["3種類の学習方式それぞれの宣言的テンプレートを組み立てて返す"],
-//   "戻り値": {"vector<TrainingTemplate>": "すべて版1の有効なテンプレート"},
-//   "補足": ["学習処理そのものは含まない。値は宣言であり、学習結果の性能を保証しない"]
-// }
+/*
+{
+  "責務": {
+    "reference_training_templates": "基準となる参照テンプレート（教師あり・Policy-Value・TD）を返す"
+  },
+  "処理": [
+    "3種類の学習方式それぞれの宣言的テンプレートを組み立てて返す"
+  ],
+  "戻り値": {
+    "vector<TrainingTemplate>": "すべて版1の有効なテンプレート"
+  },
+  "補足": [
+    "学習処理そのものは含まない。値は宣言であり、学習結果の性能を保証しない"
+  ]
+}
+*/
 std::vector<TrainingTemplate> reference_training_templates() {
     std::vector<TrainingTemplate> templates;
 
@@ -1400,14 +2112,28 @@ std::vector<TrainingTemplate> reference_training_templates() {
     return templates;
 }
 
-// {
-//   "責務": {"register_reference_training_templates": "参照テンプレートをregistryへ一括登録する"},
-//   "処理": ["reference_training_templatesの各要素をregisterする"],
-//   "引数": {"registry": "登録先のregistry"},
-//   "戻り値": {"void": "すべて登録できたら何も返さない"},
-//   "副作用": {"registry": "参照テンプレートを追加する"},
-//   "エラー": {"TrainingTemplateRegistryError": "既に同じ識別子と版が登録されているとき（途中までの登録は残る）"}
-// }
+/*
+{
+  "責務": {
+    "register_reference_training_templates": "参照テンプレートをregistryへ一括登録する"
+  },
+  "処理": [
+    "reference_training_templatesの各要素をregisterする"
+  ],
+  "引数": {
+    "registry": "登録先のregistry"
+  },
+  "戻り値": {
+    "void": "すべて登録できたら何も返さない"
+  },
+  "副作用": {
+    "registry": "参照テンプレートを追加する"
+  },
+  "エラー": {
+    "TrainingTemplateRegistryError": "既に同じ識別子と版が登録されているとき（途中までの登録は残る）"
+  }
+}
+*/
 void register_reference_training_templates(TrainingTemplateRegistry& registry) {
     for (TrainingTemplate& tmpl : reference_training_templates())
         registry.register_template(std::move(tmpl));

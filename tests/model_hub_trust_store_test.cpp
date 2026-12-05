@@ -15,10 +15,21 @@ int g_failures = 0;
 
 /*
 {
-  "責務": {"expect": "条件を1件の検証として数え、失敗を行番号付きで報告する"},
-  "処理": ["1: 検証件数を増やす", "2: 条件が偽なら失敗件数を増やし、式と行番号を標準エラーへ出す"],
-  "引数": {"condition": "検証する条件", "text": "条件の文字列", "line": "呼び出し行"},
-  "副作用": {"標準エラー": "失敗時に診断行を書く"}
+  "責務": {
+    "expect": "条件を1件の検証として数え、失敗を行番号付きで報告する"
+  },
+  "処理": [
+    "1: 検証件数を増やす",
+    "2: 条件が偽なら失敗件数を増やし、式と行番号を標準エラーへ出す"
+  ],
+  "引数": {
+    "condition": "検証する条件",
+    "text": "条件の文字列",
+    "line": "呼び出し行"
+  },
+  "副作用": {
+    "標準エラー": "失敗時に診断行を書く"
+  }
 }
 */
 void expect(bool condition, const char* text, int line) {
@@ -33,14 +44,18 @@ void expect(bool condition, const char* text, int line) {
 
 /*
 {
-  "責務": {"make_record": "テスト用の信頼状態を、level に必要な参照つきで作る"},
+  "責務": {
+    "make_record": "テスト用の信頼状態を、level に必要な参照つきで作る"
+  },
   "引数": {
     "id": "パッケージID",
     "version": "パッケージの版",
     "hash_char": "内容のハッシュを作る16進の1文字",
     "level": "信頼状態"
   },
-  "戻り値": {"record": "検査を通る信頼状態"}
+  "戻り値": {
+    "record": "検査を通る信頼状態"
+  }
 }
 */
 TrustRecord make_record(std::string id, std::string version, char hash_char, TrustLevel level) {
@@ -60,13 +75,19 @@ TrustRecord make_record(std::string id, std::string version, char hash_char, Tru
 
 /*
 {
-  "責務": {"throws_code": "関数を実行し、投げられた TrustStoreError のコードが期待と一致するかを判定する"},
+  "責務": {
+    "throws_code": "関数を実行し、投げられた TrustStoreError のコードが期待と一致するかを判定する"
+  },
   "引数": {
     "fn": "実行する処理",
     "expected": "期待するエラーコード"
   },
-  "戻り値": {"matched": "期待コードの TrustStoreError を投げたら true"},
-  "処理": ["TrustStoreError 以外の例外、または例外なしは false とする"]
+  "戻り値": {
+    "matched": "期待コードの TrustStoreError を投げたら true"
+  },
+  "処理": [
+    "TrustStoreError 以外の例外、または例外なしは false とする"
+  ]
 }
 */
 template <typename Fn> bool throws_code(Fn&& fn, TrustStoreErrorCode expected) {
@@ -82,14 +103,20 @@ template <typename Fn> bool throws_code(Fn&& fn, TrustStoreErrorCode expected) {
 
 /*
 {
-  "責務": {"replace_once": "JSON文字列中の1か所を書き換え、見つからなければテストを失敗させる"},
+  "責務": {
+    "replace_once": "JSON文字列中の1か所を書き換え、見つからなければテストを失敗させる"
+  },
   "引数": {
     "text": "元の文字列",
     "from": "探す文字列",
     "to": "置き換える文字列"
   },
-  "戻り値": {"replaced": "置き換えた文字列"},
-  "副作用": {"標準エラー": "見つからない場合に診断行を書く"}
+  "戻り値": {
+    "replaced": "置き換えた文字列"
+  },
+  "副作用": {
+    "標準エラー": "見つからない場合に診断行を書く"
+  }
 }
 */
 std::string replace_once(std::string text, const std::string& from, const std::string& to) {
@@ -105,8 +132,12 @@ std::string replace_once(std::string text, const std::string& from, const std::s
 
 /*
 {
-  "責務": {"test_set_get_list": "set・get・list の基本動作を確認する"},
-  "処理": ["登録と取得を比べ、一覧の件数と順序、level による絞り込みを確認する"]
+  "責務": {
+    "test_set_get_list": "set・get・list の基本動作を確認する"
+  },
+  "処理": [
+    "登録と取得を比べ、一覧の件数と順序、level による絞り込みを確認する"
+  ]
 }
 */
 void test_set_get_list() {
@@ -136,8 +167,12 @@ void test_set_get_list() {
 
 /*
 {
-  "責務": {"test_audit_and_validation": "理由必須・層ごとの参照必須・識別子・ハッシュ・時刻の拒否を確認する"},
-  "処理": ["不正な入力ごとに期待するエラーコードで拒否されることを確認する"]
+  "責務": {
+    "test_audit_and_validation": "理由必須・層ごとの参照必須・識別子・ハッシュ・時刻の拒否を確認する"
+  },
+  "処理": [
+    "不正な入力ごとに期待するエラーコードで拒否されることを確認する"
+  ]
 }
 */
 void test_audit_and_validation() {
@@ -188,8 +223,12 @@ void test_audit_and_validation() {
 
 /*
 {
-  "責務": {"test_revoke_and_relock": "revoke、遮断後の再信頼の拒否、新しい版での再登録を確認する"},
-  "処理": ["遮断して理由と時刻が残ることを確認し、同じ版の再信頼が拒否され、新しい版は登録できることを確認する"]
+  "責務": {
+    "test_revoke_and_relock": "revoke、遮断後の再信頼の拒否、新しい版での再登録を確認する"
+  },
+  "処理": [
+    "遮断して理由と時刻が残ることを確認し、同じ版の再信頼が拒否され、新しい版は登録できることを確認する"
+  ]
 }
 */
 void test_revoke_and_relock() {
@@ -242,8 +281,12 @@ void test_revoke_and_relock() {
 
 /*
 {
-  "責務": {"test_round_trip": "serialize と deserialize の往復がバイト単位で一致することを確認する"},
-  "処理": ["複数件と特殊文字を含む理由を往復させ、再度直列化して同じ文字列になることを確認する"]
+  "責務": {
+    "test_round_trip": "serialize と deserialize の往復がバイト単位で一致することを確認する"
+  },
+  "処理": [
+    "複数件と特殊文字を含む理由を往復させ、再度直列化して同じ文字列になることを確認する"
+  ]
 }
 */
 void test_round_trip() {
@@ -280,9 +323,15 @@ void test_round_trip() {
 
 /*
 {
-  "責務": {"load": "JSONを復元し、結果を捨てる（例外の有無だけを検査に使う）"},
-  "引数": {"json": "復元するJSON文字列"},
-  "副作用": {"例外": "復元に失敗したら TrustStoreError を外へ投げる"}
+  "責務": {
+    "load": "JSONを復元し、結果を捨てる（例外の有無だけを検査に使う）"
+  },
+  "引数": {
+    "json": "復元するJSON文字列"
+  },
+  "副作用": {
+    "例外": "復元に失敗したら TrustStoreError を外へ投げる"
+  }
 }
 */
 void load(std::string_view json) {
@@ -291,9 +340,12 @@ void load(std::string_view json) {
 
 /*
 {
-  "責務": {"test_strict_deserialize":
-"未対応の版・未知の信頼状態・構造の不備を、構造化されたコードで拒否することを確認する"}, "処理":
-["正しいJSONから1か所だけ壊し、期待するエラーコードで拒否されるかを確認する"]
+  "責務": {
+    "test_strict_deserialize": "未対応の版・未知の信頼状態・構造の不備を、構造化されたコードで拒否することを確認する"
+  },
+  "処理": [
+    "正しいJSONから1か所だけ壊し、期待するエラーコードで拒否されるかを確認する"
+  ]
 }
 */
 void test_strict_deserialize() {
@@ -333,8 +385,12 @@ void test_strict_deserialize() {
 
 /*
 {
-  "責務": {"test_trust_level_names": "信頼状態の名前と変換の対応を確認する"},
-  "処理": ["4種類の名前が往復し、未知の名前は受け付けないことを確認する"]
+  "責務": {
+    "test_trust_level_names": "信頼状態の名前と変換の対応を確認する"
+  },
+  "処理": [
+    "4種類の名前が往復し、未知の名前は受け付けないことを確認する"
+  ]
 }
 */
 void test_trust_level_names() {

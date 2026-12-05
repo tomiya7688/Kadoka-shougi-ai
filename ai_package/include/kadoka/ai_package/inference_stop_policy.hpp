@@ -16,8 +16,15 @@ inline constexpr std::string_view kInferenceStopPolicySchema = "kadoka.inference
 inline constexpr int kInferenceStopPolicyVersion = 1;
 
 /*
-{"責務": {"StopKind": "停止理由の種別（停止しない・時間・推論回数・確信度）を表す"}, "補足":
-["to_stringの文字列は安定させる", "Noneは続行を表す"]}
+{
+  "責務": {
+    "StopKind": "停止理由の種別（停止しない・時間・推論回数・確信度）を表す"
+  },
+  "補足": [
+    "to_stringの文字列は安定させる",
+    "Noneは続行を表す"
+  ]
+}
 */
 enum class StopKind : std::uint8_t {
     None,
@@ -27,8 +34,15 @@ enum class StopKind : std::uint8_t {
 };
 
 /*
-{"責務": {"InferenceStopPolicyErrorCode": "停止方針の入力検査と解析で起きる失敗の種別を表す"}, "補足":
-["to_stringの文字列は安定させる", "コードの追加は末尾に限る"]}
+{
+  "責務": {
+    "InferenceStopPolicyErrorCode": "停止方針の入力検査と解析で起きる失敗の種別を表す"
+  },
+  "補足": [
+    "to_stringの文字列は安定させる",
+    "コードの追加は末尾に限る"
+  ]
+}
 */
 enum class InferenceStopPolicyErrorCode : std::uint8_t {
     NegativeBudget,
@@ -51,8 +65,18 @@ enum class InferenceStopPolicyErrorCode : std::uint8_t {
 };
 
 /*
-{"責務": {"InferenceStopPolicyError": "失敗コードと項目名つきの構造化された例外を伝える"}, "フィールド": {"code":
-"失敗の種別", "field": "原因の項目名（特定できなければ空）"}, "補足": ["std::invalid_argumentを継承する"]}
+{
+  "責務": {
+    "InferenceStopPolicyError": "失敗コードと項目名つきの構造化された例外を伝える"
+  },
+  "フィールド": {
+    "code": "失敗の種別",
+    "field": "原因の項目名（特定できなければ空）"
+  },
+  "補足": [
+    "std::invalid_argumentを継承する"
+  ]
+}
 */
 class InferenceStopPolicyError : public std::invalid_argument {
   public:
@@ -76,20 +100,46 @@ class InferenceStopPolicyError : public std::invalid_argument {
 };
 
 /*
-{"責務": {"to_string": "停止種別を安定した英字の文字列へ変換する"}, "引数": {"kind": "変換する種別"}, "戻り値": {"text":
-"英字の名前（未知の値はunknown）"}}
+{
+  "責務": {
+    "to_string": "停止種別を安定した英字の文字列へ変換する"
+  },
+  "引数": {
+    "kind": "変換する種別"
+  },
+  "戻り値": {
+    "text": "英字の名前（未知の値はunknown）"
+  }
+}
 */
 [[nodiscard]] std::string_view to_string(StopKind kind) noexcept;
 
 /*
-{"責務": {"to_string": "失敗コードを安定した英字の文字列へ変換する"}, "引数": {"code": "変換する失敗コード"}, "戻り値":
-{"text": "英字の名前（未知の値はunknown）"}}
+{
+  "責務": {
+    "to_string": "失敗コードを安定した英字の文字列へ変換する"
+  },
+  "引数": {
+    "code": "変換する失敗コード"
+  },
+  "戻り値": {
+    "text": "英字の名前（未知の値はunknown）"
+  }
+}
 */
 [[nodiscard]] std::string_view to_string(InferenceStopPolicyErrorCode code) noexcept;
 
 /*
-{"責務": {"StopDecision": "1回の判定結果として、続行か停止か、停止なら種別と理由を表す"}, "フィールド": {"stop":
-"停止するならtrue", "kind": "停止理由の種別（続行はNone）", "reason": "人が読める理由（続行は空）"}}
+{
+  "責務": {
+    "StopDecision": "1回の判定結果として、続行か停止か、停止なら種別と理由を表す"
+  },
+  "フィールド": {
+    "stop": "停止するならtrue",
+    "kind": "停止理由の種別（続行はNone）",
+    "reason": "人が読める理由（続行は空）"
+  }
+}
 */
 struct StopDecision {
     bool stop{false};
@@ -106,10 +156,20 @@ struct StopDecision {
 };
 
 /*
-{"責務": {"TimeStopConfig": "時間停止の予算または絶対期限と、安全余裕を保持する"}, "フィールド": {"budget":
-"開始からの予算（ms、0以上）。deadlineと同時指定不可", "deadline": "時計基準の絶対期限（ms）。budgetと同時指定不可",
-"margin": "早めに止めるための余裕（ms、0以上）"}, "補足": ["予算指定ではelapsed + margin >= budgetで停止する",
-"期限指定ではnow + margin >= deadlineで停止する"]}
+{
+  "責務": {
+    "TimeStopConfig": "時間停止の予算または絶対期限と、安全余裕を保持する"
+  },
+  "フィールド": {
+    "budget": "開始からの予算（ms、0以上）。deadlineと同時指定不可",
+    "deadline": "時計基準の絶対期限（ms）。budgetと同時指定不可",
+    "margin": "早めに止めるための余裕（ms、0以上）"
+  },
+  "補足": [
+    "予算指定ではelapsed + margin >= budgetで停止する",
+    "期限指定ではnow + margin >= deadlineで停止する"
+  ]
+}
 */
 struct TimeStopConfig {
     std::optional<std::chrono::milliseconds> budget{};
@@ -118,17 +178,32 @@ struct TimeStopConfig {
 };
 
 /*
-{"責務": {"InferenceCountStopConfig": "推論回数の上限を保持する"}, "フィールド": {"max_inferences":
-"この回数に達したら停止する（1以上）"}}
+{
+  "責務": {
+    "InferenceCountStopConfig": "推論回数の上限を保持する"
+  },
+  "フィールド": {
+    "max_inferences": "この回数に達したら停止する（1以上）"
+  }
+}
 */
 struct InferenceCountStopConfig {
     std::uint64_t max_inferences{1};
 };
 
 /*
-{"責務": {"ConfidenceStopConfig": "確信度の閾値と必要な連続回数を保持する"}, "フィールド": {"threshold":
-"閾値（0以上1以下、NaN不可）", "consecutive_checks": "閾値以上が連続する必要回数（1以上）"}, "補足":
-["確信度が渡されない判定は連続を途切れさせる"]}
+{
+  "責務": {
+    "ConfidenceStopConfig": "確信度の閾値と必要な連続回数を保持する"
+  },
+  "フィールド": {
+    "threshold": "閾値（0以上1以下、NaN不可）",
+    "consecutive_checks": "閾値以上が連続する必要回数（1以上）"
+  },
+  "補足": [
+    "確信度が渡されない判定は連続を途切れさせる"
+  ]
+}
 */
 struct ConfidenceStopConfig {
     double threshold{1.0};
@@ -136,9 +211,19 @@ struct ConfidenceStopConfig {
 };
 
 /*
-{"責務": {"StopPolicyConfig": "3種類の停止条件を独立に有効・無効化して保持する設定"}, "フィールド": {"time":
-"時間停止（無効はnullopt）", "inference": "推論回数停止（無効はnullopt）", "confidence": "確信度停止（無効はnullopt）"},
-"補足": ["少なくとも1種類が有効でなければ拒否する"]}
+{
+  "責務": {
+    "StopPolicyConfig": "3種類の停止条件を独立に有効・無効化して保持する設定"
+  },
+  "フィールド": {
+    "time": "時間停止（無効はnullopt）",
+    "inference": "推論回数停止（無効はnullopt）",
+    "confidence": "確信度停止（無効はnullopt）"
+  },
+  "補足": [
+    "少なくとも1種類が有効でなければ拒否する"
+  ]
+}
 */
 struct StopPolicyConfig {
     std::optional<TimeStopConfig> time{};
@@ -147,8 +232,15 @@ struct StopPolicyConfig {
 };
 
 /*
-{"責務": {"StopObservation": "1回の判定に渡す推論回数と、任意の確信度を表す"}, "フィールド": {"inference_count":
-"これまでの推論回数", "confidence": "今回の確信度（得られなければnullopt）"}}
+{
+  "責務": {
+    "StopObservation": "1回の判定に渡す推論回数と、任意の確信度を表す"
+  },
+  "フィールド": {
+    "inference_count": "これまでの推論回数",
+    "confidence": "今回の確信度（得られなければnullopt）"
+  }
+}
 */
 struct StopObservation {
     std::uint64_t inference_count{0};
@@ -159,27 +251,73 @@ struct StopObservation {
 using MillisecondClock = std::function<std::chrono::milliseconds()>;
 
 /*
-{"責務": {"steady_millisecond_clock": "steady_clockを基にした本番用のミリ秒時計を作る"}, "戻り値": {"clock":
-"呼ぶたびに現在のミリ秒を返す時計"}, "副作用": {"なし": "時計の状態は持たない"}}
+{
+  "責務": {
+    "steady_millisecond_clock": "steady_clockを基にした本番用のミリ秒時計を作る"
+  },
+  "戻り値": {
+    "clock": "呼ぶたびに現在のミリ秒を返す時計"
+  },
+  "副作用": {
+    "なし": "時計の状態は持たない"
+  }
+}
 */
 [[nodiscard]] MillisecondClock steady_millisecond_clock();
 
 /*
-{"責務": {"validate_stop_policy_config": "停止方針の設定が仕様に合うかを検査し、不正なら構造化された例外を投げる"},
-"処理": ["1: 有効な停止条件が1つ以上あるかを確かめる", "2: 時間停止の予算・期限・余裕を検査する", "3:
-推論回数の上限を検査する", "4: 確信度の閾値と連続回数を検査する"], "引数": {"config": "検査する設定"}, "副作用":
-{"なし": "設定は変更しない"}, "エラー": {"NoStopKindEnabled": "3種類すべて無効", "NegativeBudget": "予算が負",
-"NegativeMargin": "余裕が負", "MarginExceedsBudget": "余裕が予算超過", "BudgetAndDeadlineConflict":
-"予算と期限の同時指定", "MissingTimeLimit": "予算も期限も無い", "ZeroInferenceLimit": "上限が0", "InvalidThreshold":
-"閾値がNaNまたは範囲外", "ZeroConsecutiveChecks": "連続回数が0"}}
+{
+  "責務": {
+    "validate_stop_policy_config": "停止方針の設定が仕様に合うかを検査し、不正なら構造化された例外を投げる"
+  },
+  "処理": [
+    "1: 有効な停止条件が1つ以上あるかを確かめる",
+    "2: 時間停止の予算・期限・余裕を検査する",
+    "3: 推論回数の上限を検査する",
+    "4: 確信度の閾値と連続回数を検査する"
+  ],
+  "引数": {
+    "config": "検査する設定"
+  },
+  "副作用": {
+    "なし": "設定は変更しない"
+  },
+  "エラー": {
+    "NoStopKindEnabled": "3種類すべて無効",
+    "NegativeBudget": "予算が負",
+    "NegativeMargin": "余裕が負",
+    "MarginExceedsBudget": "余裕が予算超過",
+    "BudgetAndDeadlineConflict": "予算と期限の同時指定",
+    "MissingTimeLimit": "予算も期限も無い",
+    "ZeroInferenceLimit": "上限が0",
+    "InvalidThreshold": "閾値がNaNまたは範囲外",
+    "ZeroConsecutiveChecks": "連続回数が0"
+  }
+}
 */
 void validate_stop_policy_config(const StopPolicyConfig& config);
 
 /*
-{"責務": {"TimeStopEvaluator": "時間停止を判定し、生成時の時計の値を開始時刻として記録する"}, "フィールド": {"config":
-"時間停止の設定", "clock": "注入された時計", "start": "生成時の時計の値"}, "処理": ["1:
-生成時に時計を1回読み、開始時刻にする", "2: 判定時に現在時刻を読み、期限または経過時間で停止を判断する"], "エラー":
-{"NullClock": "時計が空"}, "補足": ["時計が開始より戻った場合、経過は0とみなす"]}
+{
+  "責務": {
+    "TimeStopEvaluator": "時間停止を判定し、生成時の時計の値を開始時刻として記録する"
+  },
+  "フィールド": {
+    "config": "時間停止の設定",
+    "clock": "注入された時計",
+    "start": "生成時の時計の値"
+  },
+  "処理": [
+    "1: 生成時に時計を1回読み、開始時刻にする",
+    "2: 判定時に現在時刻を読み、期限または経過時間で停止を判断する"
+  ],
+  "エラー": {
+    "NullClock": "時計が空"
+  },
+  "補足": [
+    "時計が開始より戻った場合、経過は0とみなす"
+  ]
+}
 */
 class TimeStopEvaluator {
   public:
@@ -188,9 +326,24 @@ class TimeStopEvaluator {
      * "時計が空"}} */
     TimeStopEvaluator(TimeStopConfig config, MillisecondClock clock);
 
-    /* {"責務": {"evaluate": "現在時刻で時間停止が成立するかを判定する"}, "処理": ["1: 時計を1回読む", "2:
-     * 期限指定なら絶対時刻と余裕の和で判定する", "3: 予算指定なら経過と余裕の和で判定する"], "戻り値": {"decision":
-     * "時間停止の判定"}, "副作用": {"clock": "1回呼ぶ"}} */
+    /*
+        {
+          "責務": {
+            "evaluate": "現在時刻で時間停止が成立するかを判定する"
+          },
+          "処理": [
+            "1: 時計を1回読む",
+            "2: 期限指定なら絶対時刻と余裕の和で判定する",
+            "3: 予算指定なら経過と余裕の和で判定する"
+          ],
+          "戻り値": {
+            "decision": "時間停止の判定"
+          },
+          "副作用": {
+            "clock": "1回呼ぶ"
+          }
+        }
+    */
     [[nodiscard]] StopDecision evaluate();
 
   private:
@@ -200,8 +353,14 @@ class TimeStopEvaluator {
 };
 
 /*
-{"責務": {"InferenceCountStopEvaluator": "推論回数が上限に達したかを判定する"}, "フィールド": {"config":
-"推論回数停止の設定"}}
+{
+  "責務": {
+    "InferenceCountStopEvaluator": "推論回数が上限に達したかを判定する"
+  },
+  "フィールド": {
+    "config": "推論回数停止の設定"
+  }
+}
 */
 class InferenceCountStopEvaluator {
   public:
@@ -219,11 +378,28 @@ class InferenceCountStopEvaluator {
 };
 
 /*
-{"責務": {"ConfidenceStopEvaluator": "確信度が閾値以上の状態が必要回数だけ連続したかを判定し、連続回数を保持する"},
-"フィールド": {"config": "確信度停止の設定", "streak": "現在の閾値以上の連続回数"}, "処理": ["1:
-確信度が無ければ連続を0にして続行を返す", "2: NaNと範囲外は例外にし、状態を変えない", "3:
-閾値以上なら連続を増やし、必要回数に達したら停止を返す", "4: 閾値未満なら連続を0にする"], "副作用": {"streak":
-"判定のたびに更新する"}, "エラー": {"NaNConfidence": "NaN", "ConfidenceOutOfRange": "0から1の範囲外"}}
+{
+  "責務": {
+    "ConfidenceStopEvaluator": "確信度が閾値以上の状態が必要回数だけ連続したかを判定し、連続回数を保持する"
+  },
+  "フィールド": {
+    "config": "確信度停止の設定",
+    "streak": "現在の閾値以上の連続回数"
+  },
+  "処理": [
+    "1: 確信度が無ければ連続を0にして続行を返す",
+    "2: NaNと範囲外は例外にし、状態を変えない",
+    "3: 閾値以上なら連続を増やし、必要回数に達したら停止を返す",
+    "4: 閾値未満なら連続を0にする"
+  ],
+  "副作用": {
+    "streak": "判定のたびに更新する"
+  },
+  "エラー": {
+    "NaNConfidence": "NaN",
+    "ConfidenceOutOfRange": "0から1の範囲外"
+  }
+}
 */
 class ConfidenceStopEvaluator {
   public:
@@ -231,14 +407,44 @@ class ConfidenceStopEvaluator {
      * "確信度停止の設定"}} */
     explicit ConfidenceStopEvaluator(ConfidenceStopConfig config);
 
-    /* {"責務": {"evaluate": "今回の確信度で停止が成立するかを判定し、連続回数を更新する"}, "処理": ["1:
-     * 確信度が無ければ連続を0にする", "2: NaNと範囲外は例外にし、状態を変えない", "3:
-     * 閾値以上なら連続を増やし、必要回数で停止する", "4: 閾値未満なら連続を0にする"], "引数": {"confidence":
-     * "今回の確信度（無ければnullopt）"}, "戻り値": {"decision": "確信度停止の判定"}, "副作用": {"streak":
-     * "連続回数を更新する"}, "エラー": {"NaNConfidence": "NaN", "ConfidenceOutOfRange": "0から1の範囲外"}} */
+    /*
+        {
+          "責務": {
+            "evaluate": "今回の確信度で停止が成立するかを判定し、連続回数を更新する"
+          },
+          "処理": [
+            "1: 確信度が無ければ連続を0にする",
+            "2: NaNと範囲外は例外にし、状態を変えない",
+            "3: 閾値以上なら連続を増やし、必要回数で停止する",
+            "4: 閾値未満なら連続を0にする"
+          ],
+          "引数": {
+            "confidence": "今回の確信度（無ければnullopt）"
+          },
+          "戻り値": {
+            "decision": "確信度停止の判定"
+          },
+          "副作用": {
+            "streak": "連続回数を更新する"
+          },
+          "エラー": {
+            "NaNConfidence": "NaN",
+            "ConfidenceOutOfRange": "0から1の範囲外"
+          }
+        }
+    */
     [[nodiscard]] StopDecision evaluate(const std::optional<double>& confidence);
 
-    /* {"責務": {"streak": "現在の閾値以上の連続回数を返す"}, "戻り値": {"streak": "連続回数"}} */
+    /*
+    {
+      "責務": {
+        "streak": "現在の閾値以上の連続回数を返す"
+      },
+      "戻り値": {
+        "streak": "連続回数"
+      }
+    }
+    */
     [[nodiscard]] std::uint32_t streak() const noexcept {
         return streak_;
     }
@@ -249,19 +455,51 @@ class ConfidenceStopEvaluator {
 };
 
 /*
-{"責務": {"combine_stop_decisions": "3種類の判定から、固定の優先順位で最初に停止する判定を選ぶ"}, "処理": ["1:
-時間が停止ならそれを返す", "2: 推論回数が停止ならそれを返す", "3: 確信度が停止ならそれを返す", "4:
-いずれも停止しなければ続行を返す"], "引数": {"time": "時間停止の判定", "inference": "推論回数停止の判定", "confidence":
-"確信度停止の判定"}, "戻り値": {"decision": "選ばれた判定"}, "補足": ["優先順位は時間、推論回数、確信度の順に固定する"]}
+{
+  "責務": {
+    "combine_stop_decisions": "3種類の判定から、固定の優先順位で最初に停止する判定を選ぶ"
+  },
+  "処理": [
+    "1: 時間が停止ならそれを返す",
+    "2: 推論回数が停止ならそれを返す",
+    "3: 確信度が停止ならそれを返す",
+    "4: いずれも停止しなければ続行を返す"
+  ],
+  "引数": {
+    "time": "時間停止の判定",
+    "inference": "推論回数停止の判定",
+    "confidence": "確信度停止の判定"
+  },
+  "戻り値": {
+    "decision": "選ばれた判定"
+  },
+  "補足": [
+    "優先順位は時間、推論回数、確信度の順に固定する"
+  ]
+}
 */
 [[nodiscard]] StopDecision combine_stop_decisions(const StopDecision& time, const StopDecision& inference,
                                                   const StopDecision& confidence) noexcept;
 
 /*
-{"責務": {"InferenceStopPolicy": "3種類の停止条件を束ね、判定のたびに全条件を更新して優先順位で結論を出す本体"},
-"フィールド": {"time": "有効な時間判定器", "inference": "有効な推論回数判定器", "confidence": "有効な確信度判定器"},
-"処理": ["1: 設定を検査してから有効な判定器だけ作る", "2: 判定のたびに有効な3種類すべてを評価する", "3:
-優先順位で結論を返す"], "補足": ["早期returnをしないのは、確信度の連続回数を正しく更新するためである"]}
+{
+  "責務": {
+    "InferenceStopPolicy": "3種類の停止条件を束ね、判定のたびに全条件を更新して優先順位で結論を出す本体"
+  },
+  "フィールド": {
+    "time": "有効な時間判定器",
+    "inference": "有効な推論回数判定器",
+    "confidence": "有効な確信度判定器"
+  },
+  "処理": [
+    "1: 設定を検査してから有効な判定器だけ作る",
+    "2: 判定のたびに有効な3種類すべてを評価する",
+    "3: 優先順位で結論を返す"
+  ],
+  "補足": [
+    "早期returnをしないのは、確信度の連続回数を正しく更新するためである"
+  ]
+}
 */
 class InferenceStopPolicy {
   public:
@@ -270,10 +508,26 @@ class InferenceStopPolicy {
      * "設定が不正、または時計が無い"}} */
     InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock);
 
-    /* {"責務": {"evaluate": "観測値で3種類を評価し、優先順位に従って結論を返す"}, "処理": ["1:
-     * 時間・推論回数・確信度の判定器をそれぞれ評価する", "2: combine_stop_decisionsで結合する"], "引数":
-     * {"observation": "推論回数と確信度"}, "戻り値": {"decision": "最終的な判定"}, "副作用": {"判定器":
-     * "連続回数などの状態を更新する"}} */
+    /*
+        {
+          "責務": {
+            "evaluate": "観測値で3種類を評価し、優先順位に従って結論を返す"
+          },
+          "処理": [
+            "1: 時間・推論回数・確信度の判定器をそれぞれ評価する",
+            "2: combine_stop_decisionsで結合する"
+          ],
+          "引数": {
+            "observation": "推論回数と確信度"
+          },
+          "戻り値": {
+            "decision": "最終的な判定"
+          },
+          "副作用": {
+            "判定器": "連続回数などの状態を更新する"
+          }
+        }
+    */
     [[nodiscard]] StopDecision evaluate(const StopObservation& observation);
 
     /* {"責務": {"confidence_streak": "確信度の連続回数を返す"}, "戻り値": {"streak":
@@ -287,20 +541,59 @@ class InferenceStopPolicy {
 };
 
 /*
-{"責務": {"serialize_inference_stop_policy": "設定をschemaとversionつきの1行のJSON文字列へ変換する"}, "処理": ["1:
-設定を検査する", "2: schemaとversionを書く", "3: 有効な条件をtime, inference, confidenceの順に書く", "4:
-閾値は往復で同じ値になる最短表記にする"], "引数": {"config": "直列化する設定"}, "戻り値": {"json": "JSON文字列"},
-"エラー": {"（検査と同じ）": "設定が不正なら同じ例外"}}
+{
+  "責務": {
+    "serialize_inference_stop_policy": "設定をschemaとversionつきの1行のJSON文字列へ変換する"
+  },
+  "処理": [
+    "1: 設定を検査する",
+    "2: schemaとversionを書く",
+    "3: 有効な条件をtime, inference, confidenceの順に書く",
+    "4: 閾値は往復で同じ値になる最短表記にする"
+  ],
+  "引数": {
+    "config": "直列化する設定"
+  },
+  "戻り値": {
+    "json": "JSON文字列"
+  },
+  "エラー": {
+    "（検査と同じ）": "設定が不正なら同じ例外"
+  }
+}
 */
 [[nodiscard]] std::string serialize_inference_stop_policy(const StopPolicyConfig& config);
 
 /*
-{"責務": {"parse_inference_stop_policy": "schemaとversionを検査しながら、JSON文字列から設定を読み取る"}, "処理": ["1:
-JSONの構文を解析する", "2: schemaが一致するかを確かめる", "3: versionが1かを確かめる（中身より先に行う）", "4:
-既知の項目だけを型つきで読む", "5: 設定を検証して返す"], "引数": {"json": "解析するJSON文字列"}, "戻り値": {"config":
-"読み取った設定"}, "エラー": {"MalformedJson": "構文が不正", "SchemaMismatch": "schemaが違う", "UnsupportedVersion":
-"versionが1以外", "UnknownField": "未知の項目", "InvalidField": "型が合わない", "（検査と同じ）": "値が不正"}, "補足":
-["未知の項目を拒否するのは、誤設定を黙って無視しないためである"]}
+{
+  "責務": {
+    "parse_inference_stop_policy": "schemaとversionを検査しながら、JSON文字列から設定を読み取る"
+  },
+  "処理": [
+    "1: JSONの構文を解析する",
+    "2: schemaが一致するかを確かめる",
+    "3: versionが1かを確かめる（中身より先に行う）",
+    "4: 既知の項目だけを型つきで読む",
+    "5: 設定を検証して返す"
+  ],
+  "引数": {
+    "json": "解析するJSON文字列"
+  },
+  "戻り値": {
+    "config": "読み取った設定"
+  },
+  "エラー": {
+    "MalformedJson": "構文が不正",
+    "SchemaMismatch": "schemaが違う",
+    "UnsupportedVersion": "versionが1以外",
+    "UnknownField": "未知の項目",
+    "InvalidField": "型が合わない",
+    "（検査と同じ）": "値が不正"
+  },
+  "補足": [
+    "未知の項目を拒否するのは、誤設定を黙って無視しないためである"
+  ]
+}
 */
 [[nodiscard]] StopPolicyConfig parse_inference_stop_policy(std::string_view json);
 

@@ -18,13 +18,28 @@ namespace {
 int g_checks = 0;
 int g_failures = 0;
 
-// {
-//   "責務": {"check": "1件の条件を検証し、失敗時は項目名を標準エラーへ出す"},
-//   "処理": ["検証件数を増やす", "条件が偽なら失敗件数を増やして名前を出す"],
-//   "引数": {"condition": "成功条件", "label": "検証の名前"},
-//   "戻り値": {"void": "なし"},
-//   "副作用": {"g_checks": "件数を増やす", "g_failures": "失敗時に増やす"}
-// }
+/*
+{
+  "責務": {
+    "check": "1件の条件を検証し、失敗時は項目名を標準エラーへ出す"
+  },
+  "処理": [
+    "検証件数を増やす",
+    "条件が偽なら失敗件数を増やして名前を出す"
+  ],
+  "引数": {
+    "condition": "成功条件",
+    "label": "検証の名前"
+  },
+  "戻り値": {
+    "void": "なし"
+  },
+  "副作用": {
+    "g_checks": "件数を増やす",
+    "g_failures": "失敗時に増やす"
+  }
+}
+*/
 void check(bool condition, const char* label) {
     ++g_checks;
     if (!condition) {
@@ -33,12 +48,24 @@ void check(bool condition, const char* label) {
     }
 }
 
-// {
-//   "責務": {"error_code_of": "処理を実行し、送出されたTrainingTemplateRegistryErrorの種別を返す"},
-//   "処理": ["処理を実行する", "構造化例外なら種別を返す", "例外がなければ空を返す"],
-//   "引数": {"function": "実行する処理"},
-//   "戻り値": {"optional<TemplateRegistryErrorCode>": "送出された種別。送出されなければstd::nullopt"}
-// }
+/*
+{
+  "責務": {
+    "error_code_of": "処理を実行し、送出されたTrainingTemplateRegistryErrorの種別を返す"
+  },
+  "処理": [
+    "処理を実行する",
+    "構造化例外なら種別を返す",
+    "例外がなければ空を返す"
+  ],
+  "引数": {
+    "function": "実行する処理"
+  },
+  "戻り値": {
+    "optional<TemplateRegistryErrorCode>": "送出された種別。送出されなければstd::nullopt"
+  }
+}
+*/
 template <class Function> std::optional<TemplateRegistryErrorCode> error_code_of(Function&& function) {
     try {
         function();
@@ -48,11 +75,20 @@ template <class Function> std::optional<TemplateRegistryErrorCode> error_code_of
     return std::nullopt;
 }
 
-// {
-//   "責務": {"make_template": "検証を通るテンプレートを組み立てる"},
-//   "引数": {"id": "テンプレート識別子", "version": "版番号"},
-//   "戻り値": {"TrainingTemplate": "有効なテンプレート"}
-// }
+/*
+{
+  "責務": {
+    "make_template": "検証を通るテンプレートを組み立てる"
+  },
+  "引数": {
+    "id": "テンプレート識別子",
+    "version": "版番号"
+  },
+  "戻り値": {
+    "TrainingTemplate": "有効なテンプレート"
+  }
+}
+*/
 TrainingTemplate make_template(std::string id, std::uint32_t version) {
     TrainingTemplate tmpl;
     tmpl.template_id = std::move(id);
@@ -67,11 +103,21 @@ TrainingTemplate make_template(std::string id, std::uint32_t version) {
     return tmpl;
 }
 
-// {
-//   "責務": {"replace_once": "テキスト中の最初の一致を置き換える（一致しない場合は検証失敗）"},
-//   "引数": {"text": "元の文字列", "from": "探す文字列", "to": "置き換える文字列"},
-//   "戻り値": {"string": "置き換え後の文字列"}
-// }
+/*
+{
+  "責務": {
+    "replace_once": "テキスト中の最初の一致を置き換える（一致しない場合は検証失敗）"
+  },
+  "引数": {
+    "text": "元の文字列",
+    "from": "探す文字列",
+    "to": "置き換える文字列"
+  },
+  "戻り値": {
+    "string": "置き換え後の文字列"
+  }
+}
+*/
 std::string replace_once(std::string text, std::string_view from, std::string_view to) {
     const std::size_t pos = text.find(from);
     check(pos != std::string::npos, "置換対象が見つかること");
@@ -80,31 +126,53 @@ std::string replace_once(std::string text, std::string_view from, std::string_vi
     return text;
 }
 
-// {
-//   "責務": {"base_json": "有効な1件のregistryをシリアライズしたJSONを返す（異常系テストの元にする）"},
-//   "戻り値": {"string": "基準となるJSON文字列"}
-// }
+/*
+{
+  "責務": {
+    "base_json": "有効な1件のregistryをシリアライズしたJSONを返す（異常系テストの元にする）"
+  },
+  "戻り値": {
+    "string": "基準となるJSON文字列"
+  }
+}
+*/
 std::string base_json() {
     TrainingTemplateRegistry registry;
     registry.register_template(make_template("test_template", 1));
     return serialize_training_template_registry(registry);
 }
 
-// {
-//   "責務": {"parse_only": "JSONを復元して結果を捨てる（例外の発生だけを検証する用途）"},
-//   "引数": {"json": "読み込むJSON文字列"},
-//   "戻り値": {"void": "結果は保持しない"},
-//   "エラー": {"TrainingTemplateRegistryError": "復元に失敗したとき（呼び出し元の検証対象）"}
-// }
+/*
+{
+  "責務": {
+    "parse_only": "JSONを復元して結果を捨てる（例外の発生だけを検証する用途）"
+  },
+  "引数": {
+    "json": "読み込むJSON文字列"
+  },
+  "戻り値": {
+    "void": "結果は保持しない"
+  },
+  "エラー": {
+    "TrainingTemplateRegistryError": "復元に失敗したとき（呼び出し元の検証対象）"
+  }
+}
+*/
 void parse_only(std::string_view json) {
     [[maybe_unused]] const TrainingTemplateRegistry registry = deserialize_training_template_registry(json);
 }
 
-// {
-//   "責務": {"test_validation": "テンプレート検証の正常系と異常系を確認する"},
-//   "処理": ["有効なテンプレートが問題なしになることを確認する",
-//   "項目ごとの不正値が期待する種別で拒否されることを確認する"]
-// }
+/*
+{
+  "責務": {
+    "test_validation": "テンプレート検証の正常系と異常系を確認する"
+  },
+  "処理": [
+    "有効なテンプレートが問題なしになることを確認する",
+    "項目ごとの不正値が期待する種別で拒否されることを確認する"
+  ]
+}
+*/
 void test_validation() {
     check(validate_training_template(make_template("ok_template", 1)).empty(), "有効なテンプレートは問題なし");
 
@@ -244,10 +312,18 @@ void test_validation() {
           "requireは先頭の問題の種別を送出する");
 }
 
-// {
-//   "責務": {"test_registry": "registryの登録・参照・列挙と不変性を確認する"},
-//   "処理": ["登録と参照の一致を確認する", "重複登録の拒否と既存の不変性を確認する", "版と一覧の順序を確認する"]
-// }
+/*
+{
+  "責務": {
+    "test_registry": "registryの登録・参照・列挙と不変性を確認する"
+  },
+  "処理": [
+    "登録と参照の一致を確認する",
+    "重複登録の拒否と既存の不変性を確認する",
+    "版と一覧の順序を確認する"
+  ]
+}
+*/
 void test_registry() {
     TrainingTemplateRegistry registry;
     registry.register_template(make_template("alpha", 1));
@@ -297,10 +373,17 @@ void test_registry() {
           "参照テンプレートの二重登録は拒否される");
 }
 
-// {
-//   "責務": {"test_persistence": "JSONの往復と正常な復元を確認する"},
-//   "処理": ["同じ内容の再シリアライズが一致することを確認する", "値と特殊文字が往復で保たれることを確認する"]
-// }
+/*
+{
+  "責務": {
+    "test_persistence": "JSONの往復と正常な復元を確認する"
+  },
+  "処理": [
+    "同じ内容の再シリアライズが一致することを確認する",
+    "値と特殊文字が往復で保たれることを確認する"
+  ]
+}
+*/
 void test_persistence() {
     const std::string json = base_json();
     check(json.rfind("{\"schema\":\"kadoka.training_template_registry\",\"schema_version\":1", 0) == 0,
@@ -339,10 +422,16 @@ void test_persistence() {
           "\\uエスケープを正しくUTF-8へ復元する");
 }
 
-// {
-//   "責務": {"test_deserialize_errors": "不正なJSONとschema項目の拒否を確認する"},
-//   "処理": ["schema名・版・未知項目・構文・型・値域・重複の各異常を確認する"]
-// }
+/*
+{
+  "責務": {
+    "test_deserialize_errors": "不正なJSONとschema項目の拒否を確認する"
+  },
+  "処理": [
+    "schema名・版・未知項目・構文・型・値域・重複の各異常を確認する"
+  ]
+}
+*/
 void test_deserialize_errors() {
     const std::string json = base_json();
     check(error_code_of([&] { parse_only(replace_once(json, "\"schema_version\":1", "\"schema_version\":2")); }) ==
