@@ -145,7 +145,8 @@ target_link_libraries(kadoka_shogi_checkpoint_manager PUBLIC kadoka_shogi_checkp
 add_library(kadoka_shogi_model_registry tools/model_registry/src/model_registry.cpp
                               tools/model_registry/src/security_view.cpp
                               tools/model_registry/src/model_hub_trust_store.cpp
-                              tools/model_registry/src/model_hub_security_profile.cpp)
+                              tools/model_registry/src/model_hub_security_profile.cpp
+                              tools/model_registry/src/model_hub_package_detail.cpp)
 
 add_dependencies(kadoka_shogi_model_registry kadoka_rule_check)
 
@@ -298,6 +299,10 @@ add_test(NAME model_hub_trust_store_test COMMAND model_hub_trust_store_test)
 add_executable(model_hub_security_profile_test tests/model_hub_security_profile_test.cpp)
 target_link_libraries(model_hub_security_profile_test PRIVATE kadoka_shogi_model_registry)
 add_test(NAME model_hub_security_profile_test COMMAND model_hub_security_profile_test)
+
+add_executable(model_hub_package_detail_test tests/model_hub_package_detail_test.cpp)
+target_link_libraries(model_hub_package_detail_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
+add_test(NAME model_hub_package_detail_test COMMAND model_hub_package_detail_test)
 
 add_executable(model_hub_security_view_test tests/model_hub_security_view_test.cpp)
 target_link_libraries(model_hub_security_view_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
