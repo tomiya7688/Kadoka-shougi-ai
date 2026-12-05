@@ -1,0 +1,465 @@
+#include "kadoka/ai_package/inference_stop_policy.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+using namespace kadoka::shogi::ai_package;
+
+namespace {
+
+int g_assertions = 0;
+int g_failures = 0;
+
+/*
+{"責務": {"expect": "条件を1件の検証として数え、失敗を行番号つきで標準エラーへ出す"}, "引数": {"condition": "検証する条件", "text": "条件の文字列", "line": "呼び出し行"}, "副作用": {"標準エラー": "失敗時に診断行を書く"}}
+*/
+void expect(bool condition, const char* text, int line) {
+    ++g_assertions;
+    if (!condition) {
+        ++g_failures;
+        std::cerr << "FAIL line " << line << ": " << text << "\n";
+    }
+}
+
+#define EXPECT(condition) expect((condition), #condition, __LINE__)
+
+/*
+{"責務": {"capture_error": "関数を実行し、投げられた停止方針の例外を値として取り出す"}, "処理": ["1: 関数を実行する", "2: InferenceStopPolicyErrorが投げられたら返す", "3: 投げられなければ空を返す"], "引数": {"fn": "実行する関数（戻り値は捨てられる）"}, "戻り値": {"error": "投げられた例外（無ければ空）"}}
+*/
+template <typename Fn>
+std::optional<InferenceStopPolicyError> capture_error(Fn&& fn) {
+    try {
+        fn();
+    } catch (const InferenceStopPolicyError& error) {
+        return error;
+    }
+    return std::nullopt;
+}
+
+/*
+{"責務": {"has_code": "取り出した例外が期待するコードを持つかを判定する"}, "引数": {"error": "取り出した例外（空も可）", "code": "期待するコード"}, "戻り値": {"matched": "一致すればtrue"}}
+*/
+bool has_code(const std::optional<InferenceStopPolicyError>& error, InferenceStopPolicyErrorCode code) {
+    return error.has_value() && error->code() == code;
+}
+
+/*
+{"責務": {"make_clock": "決定的な時計と、その現在値を書き換える共有の箱を作る"}, "戻り値": {"now": "現在値（ms）の共有の箱", "clock": "箱の値を返す時計"}}
+*/
+std::pair<std::shared_ptr<std::int64_t>, MillisecondClock> make_clock() {
+    auto now = std::make_shared<std::int64_t>(0);
+    return {now, [now]() { return std::chrono::milliseconds{*now}; }};
+}
+
+/*
+{"責務": {"budget_config": "予算と余裕だけを指定した時間停止の設定を作る"}, "引数": {"budget_ms": "予算（ms）", "margin_ms": "安全余裕（ms）"}, "戻り値": {"config": "時間停止だけ有効な設定"}}
+*/
+StopPolicyConfig budget_config(std::int64_t budget_ms, std::int64_t margin_ms = 0) {
+    StopPolicyConfig config;
+    TimeStopConfig time;
+    time.budget = std::chrono::milliseconds{budget_ms};
+    time.margin = std::chrono::milliseconds{margin_ms};
+    config.time = time;
+    return config;
+}
+
+/*
+{"責務": {"full_config": "3種類すべてを有効にした設定を作る"}, "戻り値": {"config": "予算1000ms・余裕50ms・上限100回・閾値0.9・連続3回"}}
+*/
+StopPolicyConfig full_config() {
+    StopPolicyConfig config = budget_config(1000, 50);
+    config.inference = InferenceCountStopConfig{100};
+    config.confidence = ConfidenceStopConfig{0.9, 3};
+    return config;
+}
+
+/*
+{"責務": {"check_time_stop": "時間停止の境界（予算・余裕・期限・開始時刻・時計の逆行・予算0）を確認する"}}
+*/
+void check_time_stop() {
+    {
+        auto [now, clock] = make_clock();
+        TimeStopEvaluator evaluator(TimeStopConfig{std::chrono::milliseconds{1000}, std::nullopt, {}}, clock);
+        *now = 999;
+        EXPECT(!evaluator.evaluate().stop);
+        *now = 1000;
+        const auto decision = evaluator.evaluate();
+        EXPECT(decision.stop);
+        EXPECT(decision.kind == StopKind::Time);
+        EXPECT(decision.reason.find("時間停止") != std::string::npos);
+    }
+    {
+        // 余裕100msを加えると、予算1000msに対して900msで停止する。
+        auto [now, clock] = make_clock();
+        TimeStopEvaluator evaluator(TimeStopConfig{std::chrono::milliseconds{1000}, std::nullopt, std::chrono::milliseconds{100}}, clock);
+        *now = 899;
+        EXPECT(!evaluator.evaluate().stop);
+        *now = 900;
+        EXPECT(evaluator.evaluate().stop);
+    }
+    {
+        // 期限指定は絶対時刻と余裕の和で判定する。
+        auto [now, clock] = make_clock();
+        TimeStopEvaluator evaluator(TimeStopConfig{std::nullopt, std::chrono::milliseconds{500}, std::chrono::milliseconds{50}}, clock);
+        *now = 449;
+        EXPECT(!evaluator.evaluate().stop);
+        *now = 450;
+        EXPECT(evaluator.evaluate().stop);
+    }
+    {
+        // 開始時刻は生成時の時計の値なので、途中から始めた予算もその時点が基準になる。
+        auto [now, clock] = make_clock();
+        *now = 5000;
+        TimeStopEvaluator evaluator(TimeStopConfig{std::chrono::milliseconds{100}, std::nullopt, {}}, clock);
+        *now = 5099;
+        EXPECT(!evaluator.evaluate().stop);
+        *now = 5100;
+        EXPECT(evaluator.evaluate().stop);
+    }
+    {
+        // 時計が開始より戻った場合、経過は0とみなして続行する。
+        auto [now, clock] = make_clock();
+        *now = 100;
+        TimeStopEvaluator evaluator(TimeStopConfig{std::chrono::milliseconds{50}, std::nullopt, {}}, clock);
+        *now = 10;
+        EXPECT(!evaluator.evaluate().stop);
+    }
+    {
+        // 予算0・余裕0は、生成直後の判定で停止する。
+        auto [now, clock] = make_clock();
+        TimeStopEvaluator evaluator(TimeStopConfig{std::chrono::milliseconds{0}, std::nullopt, {}}, clock);
+        EXPECT(evaluator.evaluate().stop);
+    }
+}
+
+/*
+{"責務": {"check_inference_count_stop": "推論回数停止の境界と理由の文言を確認する"}}
+*/
+void check_inference_count_stop() {
+    const InferenceCountStopEvaluator evaluator(InferenceCountStopConfig{3});
+    EXPECT(!evaluator.evaluate(0).stop);
+    EXPECT(!evaluator.evaluate(2).stop);
+    const auto decision = evaluator.evaluate(3);
+    EXPECT(decision.stop);
+    EXPECT(decision.kind == StopKind::InferenceCount);
+    EXPECT(decision.reason.find("推論回数停止") != std::string::npos);
+    EXPECT(evaluator.evaluate(4).stop);
+}
+
+/*
+{"責務": {"check_confidence_stop": "確信度停止の連続性・閾値の境界・欠損・NaN・範囲外を確認する"}}
+*/
+void check_confidence_stop() {
+    {
+        // 閾値0.9に等しい値も数え、閾値未満で連続が切れることを確かめる。
+        ConfidenceStopEvaluator evaluator(ConfidenceStopConfig{0.9, 2});
+        EXPECT(!evaluator.evaluate(0.95).stop);
+        EXPECT(evaluator.streak() == 1);
+        EXPECT(!evaluator.evaluate(0.5).stop);
+        EXPECT(evaluator.streak() == 0);
+        EXPECT(!evaluator.evaluate(0.9).stop);
+        const auto decision = evaluator.evaluate(0.9);
+        EXPECT(decision.stop);
+        EXPECT(decision.kind == StopKind::Confidence);
+    }
+    {
+        // 確信度が渡されない判定は連続を途切れさせる。
+        ConfidenceStopEvaluator evaluator(ConfidenceStopConfig{0.5, 2});
+        EXPECT(!evaluator.evaluate(0.8).stop);
+        EXPECT(!evaluator.evaluate(std::nullopt).stop);
+        EXPECT(evaluator.streak() == 0);
+        EXPECT(!evaluator.evaluate(0.8).stop);
+        EXPECT(evaluator.evaluate(0.8).stop);
+    }
+    {
+        // 連続回数1なら1回で停止し、停止後も連続回数は必要回数を超えて増えない。
+        ConfidenceStopEvaluator evaluator(ConfidenceStopConfig{0.0, 1});
+        EXPECT(evaluator.evaluate(0.0).stop);
+        EXPECT(evaluator.evaluate(1.0).stop);
+        EXPECT(evaluator.streak() == 1);
+    }
+    {
+        // NaNは例外にし、連続回数を変えない。
+        ConfidenceStopEvaluator evaluator(ConfidenceStopConfig{0.5, 3});
+        EXPECT(!evaluator.evaluate(0.8).stop);
+        const auto error = capture_error([&]() { return evaluator.evaluate(std::nan("")); });
+        EXPECT(has_code(error, InferenceStopPolicyErrorCode::NaNConfidence));
+        EXPECT(evaluator.streak() == 1);
+    }
+    {
+        // 0未満と1超過は範囲外として例外にする。
+        ConfidenceStopEvaluator evaluator(ConfidenceStopConfig{0.5, 1});
+        EXPECT(has_code(capture_error([&]() { return evaluator.evaluate(1.5); }), InferenceStopPolicyErrorCode::ConfidenceOutOfRange));
+        EXPECT(has_code(capture_error([&]() { return evaluator.evaluate(-0.1); }), InferenceStopPolicyErrorCode::ConfidenceOutOfRange));
+    }
+}
+
+/*
+{"責務": {"check_combiner": "3種類の判定を固定の優先順位で結合することを確認する"}}
+*/
+void check_combiner() {
+    const auto none = StopDecision::continue_decision();
+    const auto time = StopDecision::stop_decision(StopKind::Time, "t");
+    const auto inference = StopDecision::stop_decision(StopKind::InferenceCount, "i");
+    const auto confidence = StopDecision::stop_decision(StopKind::Confidence, "c");
+
+    EXPECT(combine_stop_decisions(time, inference, confidence).kind == StopKind::Time);
+    EXPECT(combine_stop_decisions(none, inference, confidence).kind == StopKind::InferenceCount);
+    EXPECT(combine_stop_decisions(none, none, confidence).kind == StopKind::Confidence);
+    EXPECT(!combine_stop_decisions(none, none, none).stop);
+    EXPECT(combine_stop_decisions(none, none, none).kind == StopKind::None);
+    EXPECT(combine_stop_decisions(none, none, none).reason.empty());
+}
+
+/*
+{"責務": {"check_policy_behavior": "停止方針の独立性・確信度更新の継続・時計の扱いを確認する"}}
+*/
+void check_policy_behavior() {
+    {
+        // 推論回数だけ有効なら、時計がどれだけ進んでも時間では止まらない。
+        auto [now, clock] = make_clock();
+        StopPolicyConfig config;
+        config.inference = InferenceCountStopConfig{2};
+        InferenceStopPolicy policy(config, clock);
+        *now = 1000000000;
+        StopObservation observation;
+        observation.inference_count = 1;
+        EXPECT(!policy.evaluate(observation).stop);
+        observation.inference_count = 2;
+        EXPECT(policy.evaluate(observation).kind == StopKind::InferenceCount);
+    }
+    {
+        // 時間と確信度が同時に成立したら時間を返すが、確信度の連続回数は更新される。
+        auto [now, clock] = make_clock();
+        StopPolicyConfig config = budget_config(10);
+        config.confidence = ConfidenceStopConfig{0.5, 5};
+        InferenceStopPolicy policy(config, clock);
+        *now = 10;
+        StopObservation observation;
+        observation.confidence = 0.9;
+        EXPECT(policy.evaluate(observation).kind == StopKind::Time);
+        EXPECT(policy.confidence_streak() == 1);
+    }
+    {
+        // 推論回数と確信度が同時に成立したら、推論回数を返す。
+        auto [now, clock] = make_clock();
+        StopPolicyConfig config;
+        config.inference = InferenceCountStopConfig{1};
+        config.confidence = ConfidenceStopConfig{0.5, 1};
+        InferenceStopPolicy policy(config, clock);
+        StopObservation observation;
+        observation.inference_count = 1;
+        observation.confidence = 0.9;
+        EXPECT(policy.evaluate(observation).kind == StopKind::InferenceCount);
+    }
+    {
+        // 確信度停止が無効なら、連続回数は0のまま。
+        auto [now, clock] = make_clock();
+        InferenceStopPolicy policy(budget_config(100), clock);
+        StopObservation observation;
+        observation.confidence = 0.9;
+        EXPECT(!policy.evaluate(observation).stop);
+        EXPECT(policy.confidence_streak() == 0);
+    }
+    {
+        // 予算内は続行し、予算に達した時点で停止する。
+        auto [now, clock] = make_clock();
+        InferenceStopPolicy policy(budget_config(100), clock);
+        StopObservation observation;
+        *now = 50;
+        EXPECT(!policy.evaluate(observation).stop);
+        *now = 100;
+        EXPECT(policy.evaluate(observation).kind == StopKind::Time);
+    }
+}
+
+/*
+{"責務": {"check_validation": "設定の検査で不正入力を拒否し、コードと項目名が正しいことを確認する"}}
+*/
+void check_validation() {
+    EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(StopPolicyConfig{}); }), InferenceStopPolicyErrorCode::NoStopKindEnabled));
+    {
+        const auto error = capture_error([&]() { validate_stop_policy_config(budget_config(-1)); });
+        EXPECT(has_code(error, InferenceStopPolicyErrorCode::NegativeBudget));
+        EXPECT(error.has_value() && error->field() == "time.budget_ms");
+    }
+    EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(budget_config(10, -5)); }), InferenceStopPolicyErrorCode::NegativeMargin));
+    EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(budget_config(10, 11)); }), InferenceStopPolicyErrorCode::MarginExceedsBudget));
+    {
+        StopPolicyConfig both;
+        TimeStopConfig time;
+        time.budget = std::chrono::milliseconds{10};
+        time.deadline = std::chrono::milliseconds{10};
+        both.time = time;
+        EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(both); }), InferenceStopPolicyErrorCode::BudgetAndDeadlineConflict));
+
+        StopPolicyConfig neither;
+        neither.time = TimeStopConfig{};
+        EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(neither); }), InferenceStopPolicyErrorCode::MissingTimeLimit));
+    }
+    {
+        StopPolicyConfig config;
+        config.inference = InferenceCountStopConfig{0};
+        EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(config); }), InferenceStopPolicyErrorCode::ZeroInferenceLimit));
+    }
+    {
+        StopPolicyConfig nan_threshold;
+        nan_threshold.confidence = ConfidenceStopConfig{std::nan(""), 1};
+        EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(nan_threshold); }), InferenceStopPolicyErrorCode::InvalidThreshold));
+
+        StopPolicyConfig high_threshold;
+        high_threshold.confidence = ConfidenceStopConfig{1.5, 1};
+        EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(high_threshold); }), InferenceStopPolicyErrorCode::InvalidThreshold));
+
+        StopPolicyConfig zero_checks;
+        zero_checks.confidence = ConfidenceStopConfig{0.5, 0};
+        EXPECT(has_code(capture_error([&]() { validate_stop_policy_config(zero_checks); }), InferenceStopPolicyErrorCode::ZeroConsecutiveChecks));
+    }
+    // 時間停止が有効なのに時計が無い場合は、方針の生成を拒否する。
+    EXPECT(has_code(capture_error([&]() { return InferenceStopPolicy(budget_config(10), MillisecondClock{}); }), InferenceStopPolicyErrorCode::NullClock));
+    EXPECT(!capture_error([&]() { validate_stop_policy_config(full_config()); }).has_value());
+    EXPECT(!capture_error([&]() { validate_stop_policy_config(budget_config(0, 0)); }).has_value());
+}
+
+/*
+{"責務": {"check_serialization": "直列化の完全一致・往復・期限指定・版数とschemaの拒否を確認する"}}
+*/
+void check_serialization() {
+    const std::string expected =
+        "{\"schema\":\"kadoka.inference_stop_policy\",\"version\":1,"
+        "\"time\":{\"budget_ms\":1000,\"margin_ms\":50},"
+        "\"inference\":{\"max_inferences\":100},"
+        "\"confidence\":{\"threshold\":0.9,\"consecutive_checks\":3}}";
+    EXPECT(serialize_inference_stop_policy(full_config()) == expected);
+
+    {
+        const auto parsed = parse_inference_stop_policy(serialize_inference_stop_policy(full_config()));
+        EXPECT(parsed.time && parsed.time->budget && parsed.time->budget->count() == 1000);
+        EXPECT(parsed.time && parsed.time->margin.count() == 50);
+        EXPECT(parsed.inference && parsed.inference->max_inferences == 100);
+        EXPECT(parsed.confidence && parsed.confidence->threshold == 0.9);
+        EXPECT(parsed.confidence && parsed.confidence->consecutive_checks == 3);
+    }
+    {
+        StopPolicyConfig config;
+        TimeStopConfig time;
+        time.deadline = std::chrono::milliseconds{-7};
+        config.time = time;
+        const auto text = serialize_inference_stop_policy(config);
+        EXPECT(text.find("\"deadline_ms\":-7") != std::string::npos);
+        const auto parsed = parse_inference_stop_policy(text);
+        EXPECT(parsed.time && parsed.time->deadline && parsed.time->deadline->count() == -7);
+        EXPECT(parsed.time && !parsed.time->budget);
+    }
+    EXPECT(has_code(capture_error([&]() { return serialize_inference_stop_policy(StopPolicyConfig{}); }), InferenceStopPolicyErrorCode::NoStopKindEnabled));
+    {
+        StopPolicyConfig config;
+        config.confidence = ConfidenceStopConfig{0.1, 1};
+        EXPECT(serialize_inference_stop_policy(config).find("\"threshold\":0.1,") != std::string::npos);
+    }
+    EXPECT(has_code(capture_error([&]() { return parse_inference_stop_policy("{\"schema\":\"kadoka.inference_stop_policy\",\"version\":2}"); }), InferenceStopPolicyErrorCode::UnsupportedVersion));
+    EXPECT(has_code(capture_error([&]() { return parse_inference_stop_policy("{\"schema\":\"other\",\"version\":1}"); }), InferenceStopPolicyErrorCode::SchemaMismatch));
+    EXPECT(has_code(capture_error([&]() { return parse_inference_stop_policy("{\"version\":1}"); }), InferenceStopPolicyErrorCode::SchemaMismatch));
+    EXPECT(has_code(
+        capture_error([&]() {
+            return parse_inference_stop_policy("{\"schema\":\"kadoka.inference_stop_policy\",\"version\":1,\"inference\":{\"max_inferences\":1},\"extra\":1}");
+        }),
+        InferenceStopPolicyErrorCode::UnknownField
+    ));
+}
+
+/*
+{"責務": {"check_parse_rejections": "JSONの構文・型・値の不正を、対応するコードで拒否することを確認する"}}
+*/
+void check_parse_rejections() {
+    const std::string header = "\"schema\":\"kadoka.inference_stop_policy\",\"version\":1";
+    auto parse_with = [](const std::string& body) {
+        return capture_error([&]() { return parse_inference_stop_policy(body); });
+    };
+
+    EXPECT(has_code(parse_with("{\"schema\":"), InferenceStopPolicyErrorCode::MalformedJson));
+    EXPECT(has_code(parse_with("{" + header + "} x"), InferenceStopPolicyErrorCode::MalformedJson));
+    EXPECT(has_code(parse_with("{" + header + ",\"version\":1}"), InferenceStopPolicyErrorCode::MalformedJson));
+    EXPECT(has_code(parse_with("{" + header + ",\"time\":{\"budget_ms\":1.5}}"), InferenceStopPolicyErrorCode::InvalidField));
+    EXPECT(has_code(parse_with("{" + header + ",\"confidence\":{\"threshold\":\"0.9\"}}"), InferenceStopPolicyErrorCode::InvalidField));
+    EXPECT(has_code(parse_with("{" + header + ",\"inference\":{\"max_inferences\":0}}"), InferenceStopPolicyErrorCode::ZeroInferenceLimit));
+    EXPECT(has_code(parse_with("{" + header + ",\"inference\":{\"max_inferences\":-1}}"), InferenceStopPolicyErrorCode::InvalidField));
+    EXPECT(has_code(parse_with("{\"schema\":\"kadoka.inference_stop_policy\"}"), InferenceStopPolicyErrorCode::InvalidField));
+    EXPECT(has_code(parse_with("[]"), InferenceStopPolicyErrorCode::InvalidField));
+    EXPECT(has_code(parse_with("{\"schema\":\"\\u3042\"}"), InferenceStopPolicyErrorCode::MalformedJson));
+    {
+        // 入れ子が上限を超える入力は、構文エラーとして拒否する。
+        std::string deep = "{" + header + ",\"x\":";
+        for (int i = 0; i < 10; ++i) {
+            deep += "{\"x\":";
+        }
+        deep += "1";
+        for (int i = 0; i < 11; ++i) {
+            deep += "}";
+        }
+        EXPECT(has_code(parse_with(deep), InferenceStopPolicyErrorCode::MalformedJson));
+    }
+}
+
+/*
+{"責務": {"check_misc": "指数表記と空白の受理、文字列名の安定性、例外の型、本番時計の単調性を確認する"}}
+*/
+void check_misc() {
+    {
+        const auto parsed = parse_inference_stop_policy(
+            "{ \"schema\" : \"kadoka.inference_stop_policy\" , \"version\" : 1 ,\n"
+            "  \"confidence\" : { \"threshold\" : 9e-1 , \"consecutive_checks\" : 2 } }"
+        );
+        EXPECT(parsed.confidence && parsed.confidence->threshold == 0.9);
+        EXPECT(parsed.confidence && parsed.confidence->consecutive_checks == 2);
+    }
+    EXPECT(to_string(StopKind::None) == "none");
+    EXPECT(to_string(StopKind::Time) == "time");
+    EXPECT(to_string(StopKind::InferenceCount) == "inference_count");
+    EXPECT(to_string(StopKind::Confidence) == "confidence");
+    EXPECT(to_string(InferenceStopPolicyErrorCode::NaNConfidence) == "NaNConfidence");
+    EXPECT(to_string(InferenceStopPolicyErrorCode::UnsupportedVersion) == "UnsupportedVersion");
+    {
+        bool caught = false;
+        try {
+            validate_stop_policy_config(StopPolicyConfig{});
+        } catch (const std::invalid_argument&) {
+            caught = true;
+        }
+        EXPECT(caught);
+    }
+    {
+        const auto clock = steady_millisecond_clock();
+        const auto first = clock();
+        const auto second = clock();
+        EXPECT(second >= first);
+    }
+}
+
+} // namespace
+
+/* {"責務": {"main": "全検査群を実行し、失敗があれば終了コード1を返す"}, "処理": ["1: 検査群を順に実行する", "2: 失敗件数に応じて結果行を出す"], "戻り値": {"exit_code": "0は成功、1は失敗"}, "副作用": {"標準出力・標準エラー": "結果行を書く"}} */
+int main() {
+    check_time_stop();
+    check_inference_count_stop();
+    check_confidence_stop();
+    check_combiner();
+    check_policy_behavior();
+    check_validation();
+    check_serialization();
+    check_parse_rejections();
+    check_misc();
+
+    if (g_failures != 0) {
+        std::cerr << "FAILED: " << g_failures << " of " << g_assertions << " checks\n";
+        return 1;
+    }
+    std::cout << "PASS: " << g_assertions << " checks\n";
+    return 0;
+}
