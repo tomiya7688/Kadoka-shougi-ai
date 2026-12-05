@@ -51,6 +51,7 @@ enum class RunnerOutcome {
     refused_unisolated,
     launch_failed,
     invalid_config,
+    internal_error,
 };
 
 // {

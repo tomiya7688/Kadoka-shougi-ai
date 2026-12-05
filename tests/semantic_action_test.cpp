@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/headless_match.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 

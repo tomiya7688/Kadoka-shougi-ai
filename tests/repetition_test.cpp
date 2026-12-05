@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/repetition.hpp"
 
 #include <cassert>

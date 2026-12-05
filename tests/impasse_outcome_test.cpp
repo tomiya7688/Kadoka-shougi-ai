@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/impasse.hpp"
 #include "kadoka/runtime/impasse_outcome.hpp"
 

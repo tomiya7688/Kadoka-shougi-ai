@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -260,6 +261,9 @@ MillisecondClock steady_millisecond_clock() {
 
 // ---- 設定の検査 ----
 
+// 時間の値（ms）の上限。約31年を超える予算や期限は受け付けない。
+constexpr std::int64_t kMaxStopMilliseconds = 1'000'000'000'000LL;
+
 void validate_stop_policy_config(const StopPolicyConfig& config) {
     // 有効な停止条件が1つも無い設定は、決して止まらないので拒否する。
     if (!config.time && !config.inference && !config.confidence) {
@@ -280,6 +284,14 @@ void validate_stop_policy_config(const StopPolicyConfig& config) {
         if (time.budget && time.budget->count() < 0) {
             throw make_error(InferenceStopPolicyErrorCode::NegativeBudget, "time.budget_ms",
                              "予算は0以上にしてください");
+        }
+        for (const auto& [field, value] : std::initializer_list<std::pair<const char*, std::chrono::milliseconds>>{
+                 {"time.budget_ms", time.budget ? *time.budget : std::chrono::milliseconds{0}},
+                 {"time.deadline_ms", time.deadline ? *time.deadline : std::chrono::milliseconds{0}},
+                 {"time.margin_ms", time.margin}}) {
+            if (value.count() > kMaxStopMilliseconds) {
+                throw make_error(InferenceStopPolicyErrorCode::InvalidField, field, "時間の値が上限を超えています");
+            }
         }
         if (time.margin.count() < 0) {
             throw make_error(InferenceStopPolicyErrorCode::NegativeMargin, "time.margin_ms",
@@ -312,8 +324,34 @@ void validate_stop_policy_config(const StopPolicyConfig& config) {
 
 // ---- 3種類の判定器 ----
 
+namespace {
+
+// base + margin が target 以上かを、溢れさせずに判定する。
+bool reaches_with_margin(std::int64_t base, std::int64_t margin, std::int64_t target) noexcept {
+    if (base > std::numeric_limits<std::int64_t>::max() - margin) {
+        return true;
+    }
+    return base + margin >= target;
+}
+
+// 開始から現在までの経過（ms）を求める。時計が戻った時は0、溢れる時は最大値を返す。
+std::int64_t elapsed_since(std::int64_t start, std::int64_t now) noexcept {
+    if (now < start) {
+        return 0;
+    }
+    if (start < 0 && now > std::numeric_limits<std::int64_t>::max() + start) {
+        return std::numeric_limits<std::int64_t>::max();
+    }
+    return now - start;
+}
+
+} // namespace
+
 TimeStopEvaluator::TimeStopEvaluator(TimeStopConfig config, MillisecondClock clock)
     : config_(std::move(config)), clock_(std::move(clock)) {
+    StopPolicyConfig wrapped;
+    wrapped.time = config_;
+    validate_stop_policy_config(wrapped);
     if (!clock_) {
         throw make_error(InferenceStopPolicyErrorCode::NullClock, "time", "時計が指定されていません");
     }
@@ -326,23 +364,19 @@ StopDecision TimeStopEvaluator::evaluate() {
     const auto now = clock_();
 
     if (config_.deadline) {
-        if (now + config_.margin >= *config_.deadline) {
+        if (reaches_with_margin(now.count(), config_.margin.count(), config_.deadline->count())) {
             return StopDecision::stop_decision(
                 StopKind::Time, "時間停止: 期限 " + std::to_string(config_.deadline->count()) + " ms に到達しました");
         }
         return StopDecision::continue_decision();
     }
 
-    // 時計が開始より戻った場合は経過を0とみなす。
-    auto elapsed = now - start_;
-    if (elapsed.count() < 0) {
-        elapsed = std::chrono::milliseconds{0};
-    }
+    // 時計が開始より戻った場合は経過を0とみなす。溢れる場合は十分大きい値とみなす。
+    const std::int64_t elapsed = elapsed_since(start_.count(), now.count());
     const auto budget = *config_.budget;
-    if (elapsed + config_.margin >= budget) {
-        return StopDecision::stop_decision(StopKind::Time, "時間停止: 経過 " + std::to_string(elapsed.count()) +
-                                                               " ms が予算 " + std::to_string(budget.count()) +
-                                                               " ms に達しました");
+    if (reaches_with_margin(elapsed, config_.margin.count(), budget.count())) {
+        return StopDecision::stop_decision(StopKind::Time, "時間停止: 経過 " + std::to_string(elapsed) + " ms が予算 " +
+                                                               std::to_string(budget.count()) + " ms に達しました");
     }
     return StopDecision::continue_decision();
 }
@@ -358,7 +392,11 @@ StopDecision InferenceCountStopEvaluator::evaluate(std::uint64_t inference_count
     return StopDecision::continue_decision();
 }
 
-ConfidenceStopEvaluator::ConfidenceStopEvaluator(ConfidenceStopConfig config) : config_(config) {}
+ConfidenceStopEvaluator::ConfidenceStopEvaluator(ConfidenceStopConfig config) : config_(config) {
+    StopPolicyConfig wrapped;
+    wrapped.confidence = config_;
+    validate_stop_policy_config(wrapped);
+}
 
 StopDecision ConfidenceStopEvaluator::evaluate(const std::optional<double>& confidence) {
     // 確信度が無い判定は連続を途切れさせる。
@@ -593,7 +631,7 @@ std::string JsonReader::read_string() {
                 throw syntax_error("\\uの桁が足りません");
             }
             const auto result = std::from_chars(src_.data() + pos_, src_.data() + pos_ + 4, value, 16);
-            if (result.ec != std::errc{} || value >= 0x80) {
+            if (result.ec != std::errc{} || result.ptr != src_.data() + pos_ + 4 || value >= 0x80) {
                 throw syntax_error("\\uのエスケープが不正です");
             }
             out.push_back(static_cast<char>(value));

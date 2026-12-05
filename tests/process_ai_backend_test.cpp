@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/process_ai_backend.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 

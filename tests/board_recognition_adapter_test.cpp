@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/ai_package/board_recognition.hpp"
 #include "kadoka/ai_package/json_player_observation_parser.hpp"
 

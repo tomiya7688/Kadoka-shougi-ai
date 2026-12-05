@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/turn_runner.hpp"
 
 #include <cassert>

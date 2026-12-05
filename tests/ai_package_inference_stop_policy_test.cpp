@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -88,6 +89,35 @@ StopPolicyConfig full_config() {
 /*
 {"責務": {"check_time_stop": "時間停止の境界（予算・余裕・期限・開始時刻・時計の逆行・予算0）を確認する"}}
 */
+// 目的: レビューで見つかった境界の不具合（溢れ・設定の未検査・\u の誤読）を回帰として固定する
+void check_review_regressions() {
+    // 時計の値が最大付近でも、加算が溢れずに停止と判定すること
+    {
+        auto [now, clock] = make_clock();
+        TimeStopEvaluator evaluator(
+            TimeStopConfig{std::nullopt, std::chrono::milliseconds{5000}, std::chrono::milliseconds{100}}, clock);
+        *now = std::numeric_limits<std::int64_t>::max() - 10;
+        EXPECT(evaluator.evaluate().stop);
+    }
+    // 予算も期限も無い時間設定は、生成時に拒否すること
+    {
+        auto [now, clock] = make_clock();
+        (void)now;
+        EXPECT(capture_error([&] { TimeStopEvaluator evaluator(TimeStopConfig{}, clock); }).has_value());
+    }
+    // NaN の閾値は生成時に拒否すること
+    EXPECT(capture_error([] { ConfidenceStopEvaluator evaluator(ConfidenceStopConfig{std::nan(""), 1}); }).has_value());
+    // 上限を超える予算は拒否すること
+    {
+        auto [now, clock] = make_clock();
+        (void)now;
+        EXPECT(capture_error([&] {
+                   TimeStopEvaluator evaluator(
+                       TimeStopConfig{std::chrono::milliseconds{2'000'000'000'000LL}, std::nullopt, {}}, clock);
+               }).has_value());
+    }
+}
+
 void check_time_stop() {
     {
         auto [now, clock] = make_clock();
@@ -478,6 +508,7 @@ void check_misc() {
  * 失敗件数に応じて結果行を出す"], "戻り値": {"exit_code": "0は成功、1は失敗"}, "副作用": {"標準出力・標準エラー":
  * "結果行を書く"}} */
 int main() {
+    check_review_regressions();
     check_time_stop();
     check_inference_count_stop();
     check_confidence_stop();

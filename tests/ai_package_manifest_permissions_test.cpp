@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/ai_package/manifest_permissions.hpp"
 
 #include <cassert>
@@ -102,6 +103,23 @@ int main() {
         const auto issues = collect_issues([&] { return deserialize_manifest_permissions(json); });
         assert(has_code(issues, ManifestIssueCode::unknown_permission));
         assert(issues.front().path == "$.permissions[0].kind");
+    }
+
+    // 不正な要素を除いた後も、値の問題は元のJSONの添字で報告する
+    {
+        const std::string json =
+            "{\"schema\":\"kadoka.ai_package_manifest_permissions\",\"version\":1,"
+            "\"permissions\":[{\"kind\":\"bogus\"},{\"kind\":\"network\",\"target\":\"\",\"reason\":\"x\"}],"
+            "\"resources\":[]}";
+        const auto issues = collect_issues([&] { return deserialize_manifest_permissions(json); });
+        bool found_second = false;
+        for (const auto& issue : issues) {
+            if (issue.path.rfind("$.permissions[1]", 0) == 0) {
+                found_second = true;
+            }
+            assert(issue.path.rfind("$.permissions[0].target", 0) != 0);
+        }
+        assert(found_second);
     }
 
     // 6. 理由が無い、または空白だけの権限は missing_reason として拒否する。

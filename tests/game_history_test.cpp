@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/game_history.hpp"
 
 #include <array>

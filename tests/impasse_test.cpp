@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/impasse.hpp"
 
 #include <cassert>

@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/player_api.hpp"
 
 #include <cassert>

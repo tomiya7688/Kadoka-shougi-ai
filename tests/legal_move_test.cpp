@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/attack.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"

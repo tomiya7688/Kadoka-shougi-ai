@@ -207,6 +207,8 @@ std::string_view runner_outcome_name(RunnerOutcome outcome) noexcept {
         return "launch_failed";
     case RunnerOutcome::invalid_config:
         return "invalid_config";
+    case RunnerOutcome::internal_error:
+        return "internal_error";
     }
     return "unknown";
 }
@@ -317,31 +319,50 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
                              std::string("manifest から方針を作れませんでした: ") + error.what());
     }
 
-    // 3. backend に起動前の判定を求める。拒否なら起動しない
-    const SandboxPrepareResult decision = backend_.prepare(policy, launch_);
-    report.unsupported_features = decision.unsupported_features;
-    if (decision.status == SandboxPrepareStatus::refused) {
-        return finish_failed(std::move(report), RunnerOutcome::refused_by_backend, decision.message);
-    }
+    // 3〜5. backend の判定・起動の途中で例外が出ても、失敗の報告を必ず返す
+    std::unique_ptr<ProcessSession> session;
+    try {
+        // 3. backend に起動前の判定を求める。拒否なら起動しない
+        const SandboxPrepareResult decision = backend_.prepare(policy, launch_);
+        report.unsupported_features = decision.unsupported_features;
+        if (decision.status == SandboxPrepareStatus::refused) {
+            return finish_failed(std::move(report), RunnerOutcome::refused_by_backend, decision.message);
+        }
 
-    // 4. 隔離が必要な方針を、隔離を提供しない backend で起動しない（明示の許可が無い限り）
-    if (!required_enforcement(policy).empty() && !capabilities.provides_isolation && !options_.allow_unisolated) {
-        return finish_failed(std::move(report), RunnerOutcome::refused_unisolated,
-                             "隔離が必要な方針ですが、隔離を提供しない backend のため起動を拒否しました");
-    }
+        // 4. 隔離が必要な方針を、隔離を提供しない backend で起動しない（明示の許可が無い限り）
+        if (!required_enforcement(policy).empty() && !capabilities.provides_isolation && !options_.allow_unisolated) {
+            return finish_failed(std::move(report), RunnerOutcome::refused_unisolated,
+                                 "隔離が必要な方針ですが、隔離を提供しない backend のため起動を拒否しました");
+        }
 
-    // 5. 判定を通った後だけ起動する
-    transition_to(SandboxedRunnerState::prepared);
-    report.unisolated = !capabilities.provides_isolation;
-    std::string error;
-    std::unique_ptr<ProcessSession> session = launcher_.launch(launch_, error);
-    if (!session) {
-        return finish_failed(std::move(report), RunnerOutcome::launch_failed, "プロセスの起動に失敗しました: " + error);
+        // 5. 判定を通った後だけ起動する
+        transition_to(SandboxedRunnerState::prepared);
+        report.unisolated = !capabilities.provides_isolation;
+        std::string error;
+        session = launcher_.launch(launch_, error);
+        if (!session) {
+            return finish_failed(std::move(report), RunnerOutcome::launch_failed,
+                                 "プロセスの起動に失敗しました: " + error);
+        }
+    } catch (const std::exception& failure) {
+        return finish_failed(std::move(report), RunnerOutcome::internal_error,
+                             std::string("起動前の処理で例外が発生しました: ") + failure.what());
     }
     transition_to(SandboxedRunnerState::running);
 
-    // 6. 終了・timeout・キャンセルまで監視する
-    return drive(*session, std::move(report));
+    // 6. 終了・timeout・キャンセルまで監視する。例外が出た時は子プロセスを止めてから報告する
+    const SandboxedRunnerExitReport snapshot = report;
+    try {
+        return drive(*session, std::move(report));
+    } catch (const std::exception& failure) {
+        try {
+            session->request_kill();
+        } catch (...) {
+            // 強制終了も失敗した場合は、元の例外の報告を優先する。
+        }
+        return finish_failed(snapshot, RunnerOutcome::internal_error,
+                             std::string("監視中に例外が発生しました: ") + failure.what());
+    }
 }
 
 // {

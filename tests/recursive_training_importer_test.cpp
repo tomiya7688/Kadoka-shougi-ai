@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/training/parser.hpp"
 #include "kadoka/training/recursive_importer.hpp"
 

@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/training/core_history_parser.hpp"
 #include "kadoka/training/parser.hpp"
 #include "kadoka/training/sfen_lines_parser.hpp"

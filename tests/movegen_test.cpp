@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/movegen.hpp"
 
 #include <cassert>

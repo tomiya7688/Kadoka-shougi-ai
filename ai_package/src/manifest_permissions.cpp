@@ -14,6 +14,25 @@
 namespace kadoka::shogi::ai_package {
 namespace {
 
+// {"責務": {"remap_index": "詰めた配列の添字で書かれた項目の経路を、元のJSONの添字へ戻す"}, "引数": {"path":
+// "直す項目の経路（変更される）", "prefix": "対象の配列の先頭（例: $.permissions[）", "origin":
+// "詰めた添字から元の添字への対応表"}, "副作用": {"path": "経路を書き換える"}}
+void remap_index(std::string& path, const std::string& prefix, const std::vector<std::size_t>& origin) {
+    if (path.rfind(prefix, 0) != 0) {
+        return;
+    }
+    const std::size_t digits_begin = prefix.size();
+    const std::size_t close = path.find(']', digits_begin);
+    if (close == std::string::npos) {
+        return;
+    }
+    const std::size_t compact = std::stoul(path.substr(digits_begin, close - digits_begin));
+    if (compact >= origin.size()) {
+        return;
+    }
+    path = prefix + std::to_string(origin[compact]) + path.substr(close);
+}
+
 // 文字列・名前・数量の上限。値の意味ではなく、異常な入力を早く拒否するための安全側の上限。
 constexpr std::size_t kMaxTextBytes = 512;
 constexpr std::size_t kMaxRuntimeNameBytes = 64;
@@ -1171,6 +1190,9 @@ ManifestPermissions deserialize_manifest_permissions(std::string_view json) {
     }
 
     ManifestPermissions manifest;
+    // 詰めた配列の添字から元のJSONの添字へ戻すための対応表
+    std::vector<std::size_t> permission_origin;
+    std::vector<std::size_t> resource_origin;
 
     // 配列は必須。型が違う場合は要素を読まずに問題として記録する。
     const JsonValue* permissions = find_member(root, "permissions");
@@ -1184,6 +1206,7 @@ ManifestPermissions deserialize_manifest_permissions(std::string_view json) {
             const std::string path = "$.permissions[" + std::to_string(index) + "]";
             if (auto request = parse_permission(permissions->array[index], path, issues)) {
                 manifest.permissions.push_back(std::move(*request));
+                permission_origin.push_back(index);
             }
         }
     }
@@ -1199,12 +1222,17 @@ ManifestPermissions deserialize_manifest_permissions(std::string_view json) {
             const std::string path = "$.resources[" + std::to_string(index) + "]";
             if (auto request = parse_resource(resources->array[index], path, issues)) {
                 manifest.resources.push_back(std::move(*request));
+                resource_origin.push_back(index);
             }
         }
     }
 
     // 構造の問題と値の問題を一緒に返し、利用者が1回で直せるようにする。
     std::vector<ManifestIssue> value_issues = validate_manifest_permissions(manifest);
+    for (ManifestIssue& issue : value_issues) {
+        remap_index(issue.path, "$.permissions[", permission_origin);
+        remap_index(issue.path, "$.resources[", resource_origin);
+    }
     issues.insert(issues.end(), value_issues.begin(), value_issues.end());
     if (!issues.empty()) {
         throw ManifestPermissionsError("manifest permissions are invalid", std::move(issues));

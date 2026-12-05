@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/position.hpp"
 
 #include <cassert>

@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/match_clock.hpp"
 
 #include <cassert>
