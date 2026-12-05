@@ -1,5 +1,7 @@
 # Multi-engine Relabeling v1
 
+> **最終確認日**: 2026-12-05
+
 ## 目的と利用
 
 この機能は、既存のDatasetサンプルが持つ局面を複数のAI backendへ渡し、評価結果を元レコードを保持したまま追記可能なRelabelRecordとして返します。呼び出し側は返されたrecordをGameRecordやDatasetの追記先へ保存します。元サンプルの値を置換・削除しません。

@@ -1,5 +1,8 @@
 # 再評価Priority Sampler v1
 
+> **状態**: v1 仕様
+> **最終確認日**: 2026-12-05
+
 ## 目的と使い方
 
 保存済みのconfidence・uncertaintyとengine disagreementから、再評価する元サンプルを重複なく選びます。低信頼サンプルの優先、中信頼サンプルの混入、高信頼サンプルの無作為監査を、調整可能な重みで実現します。
@@ -10,11 +13,11 @@
 
 既定の帯と重みは次の通りです。
 
-| 帯 | confidenceの範囲 | 基本重み |
-| --- | --- | --- |
-| low | 0以上0.4未満 | 8 |
-| medium | 0.4以上0.8未満 | 3 |
-| high audit | 0.8以上1以下 | 1 |
+| 帯          | confidenceの範囲 | 基本重み |
+| ---------- | ------------- | ---- |
+| low        | 0以上0.4未満      | 8    |
+| medium     | 0.4以上0.8未満    | 3    |
+| high audit | 0.8以上1以下      | 1    |
 
 `low_confidence_threshold`、`high_confidence_threshold`、各帯の基本重み、`disagreement_boost` を設定できます。境界は有限な `[0,1]` 内でlow < highとし、基本重みは少なくとも1帯を正にします。基本重み0の帯は除外し、disagreementでも復活しません。
 

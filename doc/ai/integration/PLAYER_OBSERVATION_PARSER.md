@@ -1,5 +1,8 @@
 # AI Package PlayerObservation Parser
 
+> **状態**: v1 仕様
+> **最終確認日**: 2026-12-05
+
 ## 目的
 
 Kadoka Shougi の通常Player APIが出力する `PlayerObservation` JSONを、

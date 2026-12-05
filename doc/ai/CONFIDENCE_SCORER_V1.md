@@ -1,5 +1,8 @@
 # Confidence / Uncertainty Scorer v1
 
+> **状態**: v1 仕様
+> **最終確認日**: 2026-12-05
+
 ## 目的と利用
 
 Scorerは、保存済みの探索・評価要素から学習サンプルのconfidenceとuncertaintyを再現可能に計算します。ConfidenceInputsは受け取った要素をそのままConfidenceResult.inputsに保持するため、計算結果を保存しても元の根拠を失いません。Scorerは対局のrating計算や、再評価対象の選択は行いません。
@@ -8,17 +11,17 @@ Scorerは、保存済みの探索・評価要素から学習サンプルのconfi
 
 ## 入力契約
 
-| 入力 | 単位・範囲 | confidence根拠 |
-| --- | --- | --- |
-| source_rating | 有限値。符号は問わない | 使わず、出典情報として保持 |
-| source_uncertainty | rating deviation相当、0以上 | 1 / (1 + RD / 350) |
-| search_depth | ply、0以上 | depth / (depth + 8) |
-| search_nodes | node数、0以上 | log1p(nodes) / log1p(1,000,000) |
-| search_time_ms | ミリ秒、0以上 | log1p(time) / log1p(30,000) |
-| candidate_gap_cp | centipawn差、0以上 | gap / (gap + 100) |
-| policy_entropy | 最大entropyで割った正規化値 [0,1] | 1 - entropy |
-| engine_disagreement | disagreementの正規化値 [0,1] | 1 - disagreement |
-| result_consistency | 結果との整合度 [0,1] | その値 |
+| 入力                  | 単位・範囲                   | confidence根拠                    |
+| ------------------- | ----------------------- | ------------------------------- |
+| source_rating       | 有限値。符号は問わない             | 使わず、出典情報として保持                   |
+| source_uncertainty  | rating deviation相当、0以上  | 1 / (1 + RD / 350)              |
+| search_depth        | ply、0以上                 | depth / (depth + 8)             |
+| search_nodes        | node数、0以上               | log1p(nodes) / log1p(1,000,000) |
+| search_time_ms      | ミリ秒、0以上                 | log1p(time) / log1p(30,000)     |
+| candidate_gap_cp    | centipawn差、0以上          | gap / (gap + 100)               |
+| policy_entropy      | 最大entropyで割った正規化値 [0,1] | 1 - entropy                     |
+| engine_disagreement | disagreementの正規化値 [0,1] | 1 - disagreement                |
+| result_consistency  | 結果との整合度 [0,1]           | その値                             |
 
 探索深さ、nodes、時間、gapは基準値を超えても1を超えないよう飽和します。全ての提供根拠を同じ重みで平均し、uncertainty = 1 - confidence とします。根拠が1件だけでも値が1ならconfidenceは1です。指標の組み合わせによって各指標の実質的な重みは変わり、探索量の複数指標は相関し得ます。正規化済みの入力は利用側で算出し、Scorerは生のentropyやengine差の意味を推測しません。
 
