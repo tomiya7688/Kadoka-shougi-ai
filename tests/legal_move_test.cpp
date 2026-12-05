@@ -11,15 +11,13 @@ using namespace kadoka::shogi;
 namespace {
 
 bool has_move(const std::vector<Move>& moves, Square from, Square to) {
-    return std::any_of(moves.begin(), moves.end(), [&](const Move& move) {
-        return move.from.has_value() && *move.from == from && move.to == to;
-    });
+    return std::any_of(moves.begin(), moves.end(),
+                       [&](const Move& move) { return move.from.has_value() && *move.from == from && move.to == to; });
 }
 
 bool has_drop(const std::vector<Move>& moves, PieceType piece, Square to) {
-    return std::any_of(moves.begin(), moves.end(), [&](const Move& move) {
-        return move.is_drop() && move.drop_piece == piece && move.to == to;
-    });
+    return std::any_of(moves.begin(), moves.end(),
+                       [&](const Move& move) { return move.is_drop() && move.drop_piece == piece && move.to == to; });
 }
 
 } // namespace

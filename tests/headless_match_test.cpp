@@ -13,17 +13,14 @@ using namespace kadoka::shogi::runtime;
 namespace {
 
 class SequenceEngine final : public Engine {
-public:
+  public:
     explicit SequenceEngine(std::vector<Move> moves) : moves_(std::move(moves)) {}
 
     [[nodiscard]] std::string name() const override {
         return "sequence-test-engine";
     }
 
-    [[nodiscard]] SearchResult search(
-        const Position&,
-        const SearchLimits&
-    ) override {
+    [[nodiscard]] SearchResult search(const Position&, const SearchLimits&) override {
         ++calls_;
         assert(!moves_.empty());
 
@@ -42,7 +39,7 @@ public:
         return calls_;
     }
 
-private:
+  private:
     std::vector<Move> moves_{};
     std::size_t index_{0};
     unsigned calls_{0};

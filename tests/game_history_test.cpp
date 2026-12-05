@@ -12,8 +12,7 @@ using namespace kadoka::shogi::runtime;
 
 namespace {
 
-template <class Function>
-void assert_invalid(Function&& function) {
+template <class Function> void assert_invalid(Function&& function) {
     bool failed = false;
     try {
         function();
@@ -23,8 +22,7 @@ void assert_invalid(Function&& function) {
     assert(failed);
 }
 
-template <class Function>
-void assert_logic_error(Function&& function) {
+template <class Function> void assert_logic_error(Function&& function) {
     bool failed = false;
     try {
         function();
@@ -58,15 +56,9 @@ int main() {
     assert(!is_valid_ulid("0000000000000000000000000I"));
 
     {
-        const BoardStateRecord record = make_board_state_record(
-            zero_ulid,
-            0,
-            Position::startpos(),
-            sample_clock()
-        );
+        const BoardStateRecord record = make_board_state_record(zero_ulid, 0, Position::startpos(), sample_clock());
         const std::string json = serialize_board_state_record(record);
-        const BoardStateRecord decoded =
-            deserialize_board_state_record(json);
+        const BoardStateRecord decoded = deserialize_board_state_record(json);
 
         assert(decoded.game_id == zero_ulid);
         assert(decoded.ply == 0);
@@ -77,55 +69,34 @@ int main() {
     }
 
     {
-        BoardStateRecord record = make_board_state_record(
-            zero_ulid,
-            0,
-            Position::startpos()
-        );
+        BoardStateRecord record = make_board_state_record(zero_ulid, 0, Position::startpos());
         std::string json = serialize_board_state_record(record);
         assert(json.back() == '}');
         json.pop_back();
         json += R"(,"future":{"nested":[1,true,null,{"x":"y"}]}})";
-        const BoardStateRecord decoded =
-            deserialize_board_state_record(json);
+        const BoardStateRecord decoded = deserialize_board_state_record(json);
         assert(decoded.game_id == zero_ulid);
         assert(decoded.ply == 0);
     }
 
     {
-        BoardStateRecord record = make_board_state_record(
-            zero_ulid,
-            0,
-            Position::startpos()
-        );
+        BoardStateRecord record = make_board_state_record(zero_ulid, 0, Position::startpos());
         record.side_to_move = Color::White;
-        assert_invalid([&] {
-            (void)serialize_board_state_record(record);
-        });
+        assert_invalid([&] { (void)serialize_board_state_record(record); });
     }
 
     {
-        const PlayerAction move =
-            PlayerAction::move_action(move_from_usi("7g7f"));
+        const PlayerAction move = PlayerAction::move_action(move_from_usi("7g7f"));
         const ActionResult accepted{
             ActionResultStatus::Accepted,
             std::nullopt,
         };
 
         const GameAuxRecord action_record{
-            zero_ulid,
-            0,
-            0,
-            GameAuxEventType::Action,
-            Color::Black,
-            move,
-            accepted,
-            std::nullopt,
+            zero_ulid, 0, 0, GameAuxEventType::Action, Color::Black, move, accepted, std::nullopt,
         };
 
-        const GameAuxRecord decoded = deserialize_game_aux_record(
-            serialize_game_aux_record(action_record)
-        );
+        const GameAuxRecord decoded = deserialize_game_aux_record(serialize_game_aux_record(action_record));
         assert(decoded.game_id == zero_ulid);
         assert(decoded.ply == 0);
         assert(decoded.event_index == 0);
@@ -136,25 +107,14 @@ int main() {
         assert(decoded.action->move.has_value());
         assert(move_to_usi(*decoded.action->move) == "7g7f");
         assert(decoded.result.has_value());
-        assert(
-            decoded.result->status
-            == ActionResultStatus::Accepted
-        );
+        assert(decoded.result->status == ActionResultStatus::Accepted);
         assert(!decoded.terminal.has_value());
     }
 
     {
-        const GameOutcome outcome =
-            make_win_outcome(Color::Black, GameEndReason::Resignation);
+        const GameOutcome outcome = make_win_outcome(Color::Black, GameEndReason::Resignation);
         const GameAuxRecord terminal{
-            zero_ulid,
-            120,
-            121,
-            GameAuxEventType::Terminal,
-            std::nullopt,
-            std::nullopt,
-            std::nullopt,
-            outcome,
+            zero_ulid, 120, 121, GameAuxEventType::Terminal, std::nullopt, std::nullopt, std::nullopt, outcome,
         };
 
         std::string json = serialize_game_aux_record(terminal);
@@ -162,20 +122,13 @@ int main() {
         json.pop_back();
         json += R"(,"future":"ignored"})";
 
-        const GameAuxRecord decoded =
-            deserialize_game_aux_record(json);
+        const GameAuxRecord decoded = deserialize_game_aux_record(json);
         assert(decoded.event_type == GameAuxEventType::Terminal);
         assert(decoded.ply == 120);
         assert(decoded.event_index == 121);
         assert(decoded.terminal.has_value());
-        assert(
-            decoded.terminal->result
-            == GameResult::BlackWin
-        );
-        assert(
-            decoded.terminal->reason
-            == GameEndReason::Resignation
-        );
+        assert(decoded.terminal->result == GameResult::BlackWin);
+        assert(decoded.terminal->reason == GameEndReason::Resignation);
         assert(decoded.terminal->winner == Color::Black);
         assert(decoded.terminal->loser == Color::White);
     }
@@ -192,14 +145,10 @@ int main() {
         assert(recorder.board_states().size() == 1);
         assert(recorder.events().empty());
 
-        const std::string initial_sfen =
-            recorder.position().to_sfen();
+        const std::string initial_sfen = recorder.position().to_sfen();
 
-        const ActionResult illegal = recorder.apply_and_record(
-            Color::Black,
-            PlayerAction::move_action(move_from_usi("7g7e")),
-            sample_clock()
-        );
+        const ActionResult illegal =
+            recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7e")), sample_clock());
         assert(illegal.status == ActionResultStatus::Illegal);
         assert(illegal.reason == "illegal_move");
         assert(recorder.ply() == 0);
@@ -207,35 +156,20 @@ int main() {
         assert(recorder.events().size() == 1);
         assert(recorder.events()[0].ply == 0);
         assert(recorder.events()[0].event_index == 0);
-        assert(
-            recorder.position().to_sfen()
-            == initial_sfen
-        );
-        assert(
-            recorder.position().side_to_move()
-            == Color::Black
-        );
+        assert(recorder.position().to_sfen() == initial_sfen);
+        assert(recorder.position().side_to_move() == Color::Black);
 
-        const ActionResult illegal_again = recorder.apply_and_record(
-            Color::Black,
-            PlayerAction::move_action(move_from_usi("2g2e")),
-            sample_clock()
-        );
-        assert(
-            illegal_again.status
-            == ActionResultStatus::Illegal
-        );
+        const ActionResult illegal_again =
+            recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("2g2e")), sample_clock());
+        assert(illegal_again.status == ActionResultStatus::Illegal);
         assert(recorder.ply() == 0);
         assert(recorder.board_states().size() == 1);
         assert(recorder.events().size() == 2);
         assert(recorder.events()[1].ply == 0);
         assert(recorder.events()[1].event_index == 1);
 
-        const ActionResult legal = recorder.apply_and_record(
-            Color::Black,
-            PlayerAction::move_action(move_from_usi("7g7f")),
-            sample_clock()
-        );
+        const ActionResult legal =
+            recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7f")), sample_clock());
         assert(legal.status == ActionResultStatus::Accepted);
         assert(recorder.ply() == 1);
         assert(recorder.board_states().size() == 2);
@@ -243,85 +177,44 @@ int main() {
         assert(recorder.events()[2].ply == 0);
         assert(recorder.events()[2].event_index == 2);
         assert(recorder.board_states()[1].ply == 1);
-        assert(
-            recorder.board_states()[1].side_to_move
-            == Color::White
-        );
+        assert(recorder.board_states()[1].side_to_move == Color::White);
 
-        recorder.record_terminal(
-            make_win_outcome(
-                Color::Black,
-                GameEndReason::Resignation
-            )
-        );
+        recorder.record_terminal(make_win_outcome(Color::Black, GameEndReason::Resignation));
         assert(recorder.events().size() == 4);
-        assert(
-            recorder.events().back().event_type
-            == GameAuxEventType::Terminal
-        );
+        assert(recorder.events().back().event_type == GameAuxEventType::Terminal);
         assert(recorder.events().back().ply == 1);
         assert(recorder.events().back().event_index == 3);
 
-        assert_logic_error([&] {
-            (void)recorder.apply_and_record(
-                Color::White,
-                PlayerAction::resign_action()
-            );
-        });
-        assert_logic_error([&] {
-            recorder.record_terminal(
-                make_unresolved_outcome(
-                    GameEndReason::PlyLimit
-                )
-            );
-        });
+        assert_logic_error([&] { (void)recorder.apply_and_record(Color::White, PlayerAction::resign_action()); });
+        assert_logic_error([&] { recorder.record_terminal(make_unresolved_outcome(GameEndReason::PlyLimit)); });
 
-        const std::string board_jsonl =
-            serialize_board_state_jsonl(
-                recorder.board_states()
-            );
-        const std::string aux_jsonl =
-            serialize_game_aux_jsonl(
-                recorder.events()
-            );
+        const std::string board_jsonl = serialize_board_state_jsonl(recorder.board_states());
+        const std::string aux_jsonl = serialize_game_aux_jsonl(recorder.events());
 
-        const auto board_roundtrip =
-            deserialize_board_state_jsonl(board_jsonl);
-        const auto aux_roundtrip =
-            deserialize_game_aux_jsonl(aux_jsonl);
+        const auto board_roundtrip = deserialize_board_state_jsonl(board_jsonl);
+        const auto aux_roundtrip = deserialize_game_aux_jsonl(aux_jsonl);
         assert(board_roundtrip.size() == 2);
         assert(aux_roundtrip.size() == 4);
 
         // Join contract: accepted/illegal actions at ply 0 join the
         // canonical pre-action BoardState at game_id + ply.
         for (std::size_t index = 0; index < 3; ++index) {
-            assert(
-                aux_roundtrip[index].game_id
-                == board_roundtrip[0].game_id
-            );
+            assert(aux_roundtrip[index].game_id == board_roundtrip[0].game_id);
             assert(aux_roundtrip[index].ply == 0);
             assert(board_roundtrip[0].ply == 0);
         }
-        assert(
-            aux_roundtrip.back().game_id
-            == board_roundtrip[1].game_id
-        );
+        assert(aux_roundtrip.back().game_id == board_roundtrip[1].game_id);
         assert(aux_roundtrip.back().ply == 1);
         assert(board_roundtrip[1].ply == 1);
 
         std::stringstream board_stream;
-        write_board_state_jsonl(
-            board_stream,
-            recorder.board_states()
-        );
-        const auto board_from_stream =
-            read_board_state_jsonl(board_stream);
+        write_board_state_jsonl(board_stream, recorder.board_states());
+        const auto board_from_stream = read_board_state_jsonl(board_stream);
         assert(board_from_stream.size() == 2);
 
         std::stringstream aux_stream;
         write_game_aux_jsonl(aux_stream, recorder.events());
-        const auto aux_from_stream =
-            read_game_aux_jsonl(aux_stream);
+        const auto aux_from_stream = read_game_aux_jsonl(aux_stream);
         assert(aux_from_stream.size() == 4);
     }
 
@@ -331,30 +224,16 @@ int main() {
             {},
             zero_ulid,
         };
-        const ActionResult resign = recorder.apply_and_record(
-            Color::Black,
-            PlayerAction::resign_action()
-        );
+        const ActionResult resign = recorder.apply_and_record(Color::Black, PlayerAction::resign_action());
         assert(resign.status == ActionResultStatus::Accepted);
         assert(recorder.ply() == 0);
         assert(recorder.board_states().size() == 1);
         assert(recorder.events().size() == 1);
 
-        assert_logic_error([&] {
-            (void)recorder.apply_and_record(
-                Color::Black,
-                PlayerAction::move_action(
-                    move_from_usi("7g7f")
-                )
-            );
-        });
+        assert_logic_error(
+            [&] { (void)recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7f"))); });
 
-        recorder.record_terminal(
-            make_win_outcome(
-                Color::White,
-                GameEndReason::Resignation
-            )
-        );
+        recorder.record_terminal(make_win_outcome(Color::White, GameEndReason::Resignation));
         assert(recorder.events().size() == 2);
         assert(recorder.events()[1].ply == 0);
     }

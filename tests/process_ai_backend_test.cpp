@@ -13,21 +13,18 @@ using namespace kadoka::shogi::runtime;
 
 namespace {
 
-PersistentProcessBackendConfig make_external_config(
-    const std::string& executable,
-    const std::string& mode = {}) {
+PersistentProcessBackendConfig make_external_config(const std::string& executable, const std::string& mode = {}) {
     PersistentProcessBackendConfig config;
     config.kind = AIBackendKind::ExternalProcess;
     config.name = "external-test";
     config.executable = executable;
-    if (!mode.empty()) config.arguments.push_back("--mode=" + mode);
+    if (!mode.empty())
+        config.arguments.push_back("--mode=" + mode);
     config.response_timeout = std::chrono::milliseconds(500);
     return config;
 }
 
-PersistentProcessBackendConfig make_script_config(
-    const std::string& python,
-    const std::string& script) {
+PersistentProcessBackendConfig make_script_config(const std::string& python, const std::string& script) {
     PersistentProcessBackendConfig config;
     config.kind = AIBackendKind::Script;
     config.name = "script-test";
@@ -105,9 +102,7 @@ int main(int argc, char** argv) {
     }
 
     {
-        const Position position = Position::from_sfen(
-            "9/PPPPPPPPP/G3K4/9/9/9/9/9/4k4 b 2R2BP 1"
-        );
+        const Position position = Position::from_sfen("9/PPPPPPPPP/G3K4/9/9/9/9/9/4k4 b 2R2BP 1");
         PersistentProcessAIBackend backend(make_external_config(helper, "declare"));
 
         const TurnResult result = run_ai_turn(backend, position);
@@ -130,28 +125,16 @@ int main(int argc, char** argv) {
 
     {
         const Position position = Position::startpos();
-        PersistentProcessAIBackend accept_backend(
-            make_external_config(helper, "accept_impasse")
-        );
-        assert(
-            accept_backend.respond_to_mutual_impasse_offer(position)
-            == MutualImpasseResponse::Accept
-        );
+        PersistentProcessAIBackend accept_backend(make_external_config(helper, "accept_impasse"));
+        assert(accept_backend.respond_to_mutual_impasse_offer(position) == MutualImpasseResponse::Accept);
 
-        PersistentProcessAIBackend decline_backend(
-            make_external_config(helper, "decline_impasse")
-        );
-        assert(
-            decline_backend.respond_to_mutual_impasse_offer(position)
-            == MutualImpasseResponse::Decline
-        );
+        PersistentProcessAIBackend decline_backend(make_external_config(helper, "decline_impasse"));
+        assert(decline_backend.respond_to_mutual_impasse_offer(position) == MutualImpasseResponse::Decline);
     }
 
     {
         const Position position = Position::startpos();
-        PersistentProcessAIBackend backend(
-            make_external_config(helper, "malformed_agreement")
-        );
+        PersistentProcessAIBackend backend(make_external_config(helper, "malformed_agreement"));
         bool failed = false;
         try {
             (void)backend.respond_to_mutual_impasse_offer(position);

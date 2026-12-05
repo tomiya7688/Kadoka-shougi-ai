@@ -1,7 +1,6 @@
 #undef NDEBUG
 #include "kadoka/ai_package/board_recognition.hpp"
 #include "kadoka/ai_package/json_player_observation_parser.hpp"
-
 #include "kadoka/runtime/player_api.hpp"
 
 #include <cassert>
@@ -36,10 +35,8 @@ ObservedGameState sample_state() {
     clock.white.increment_ms = 0;
     clock.per_move_limit_ms = 5000;
 
-    const Position position = Position::from_sfen(
-        "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/"
-        "1B5R1/LNSGKGSNL b Pp 1"
-    );
+    const Position position = Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/"
+                                                  "1B5R1/LNSGKGSNL b Pp 1");
 
     return ObservedGameState{
         position.to_sfen(),
@@ -50,18 +47,13 @@ ObservedGameState sample_state() {
 
 RecognitionConfidence high_confidence() {
     return RecognitionConfidence{
-        0.98,
-        0.99,
-        0.97,
-        0.96,
-        0.92,
+        0.98, 0.99, 0.97, 0.96, 0.92,
     };
 }
 
 class FixedSource final : public ObservationSource {
-public:
-    explicit FixedSource(ObservationCaptureResult result)
-        : result_(std::move(result)) {}
+  public:
+    explicit FixedSource(ObservationCaptureResult result) : result_(std::move(result)) {}
 
     ObservationCaptureResult capture() override {
         ++calls;
@@ -70,25 +62,22 @@ public:
 
     int calls{0};
 
-private:
+  private:
     ObservationCaptureResult result_;
 };
 
 class ThrowingSource final : public ObservationSource {
-public:
+  public:
     ObservationCaptureResult capture() override {
         throw std::runtime_error("capture failed hard");
     }
 };
 
 class FixedRecognition final : public BoardRecognitionAdapter {
-public:
-    explicit FixedRecognition(BoardRecognitionResult result)
-        : result_(std::move(result)) {}
+  public:
+    explicit FixedRecognition(BoardRecognitionResult result) : result_(std::move(result)) {}
 
-    BoardRecognitionResult recognize(
-        const ObservationFrame& frame
-    ) override {
+    BoardRecognitionResult recognize(const ObservationFrame& frame) override {
         ++calls;
         last_width = frame.width;
         return result_;
@@ -97,24 +86,20 @@ public:
     int calls{0};
     std::uint32_t last_width{0};
 
-private:
+  private:
     BoardRecognitionResult result_;
 };
 
 class ThrowingRecognition final : public BoardRecognitionAdapter {
-public:
-    BoardRecognitionResult recognize(
-        const ObservationFrame&
-    ) override {
+  public:
+    BoardRecognitionResult recognize(const ObservationFrame&) override {
         throw std::runtime_error("model crashed");
     }
 };
 
 class CapturingConverter final : public InternalBoardConverter {
-public:
-    void assign_observed_state(
-        const ObservedGameState& state
-    ) override {
+  public:
+    void assign_observed_state(const ObservedGameState& state) override {
         ++calls;
         captured = state;
     }
@@ -124,10 +109,8 @@ public:
 };
 
 class ThrowingConverter final : public InternalBoardConverter {
-public:
-    void assign_observed_state(
-        const ObservedGameState&
-    ) override {
+  public:
+    void assign_observed_state(const ObservedGameState&) override {
         ++calls;
         throw std::runtime_error("conversion failed");
     }
@@ -152,8 +135,7 @@ BoardRecognitionResult successful_recognition() {
     };
 }
 
-template <class Function>
-void assert_invalid_argument(Function&& function) {
+template <class Function> void assert_invalid_argument(Function&& function) {
     bool failed = false;
     try {
         function();
@@ -224,40 +206,19 @@ int main() {
         policy.minimum_side_to_move_confidence = 0.90;
         policy.minimum_clock_confidence = 0.90;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            internal,
-            policy
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, internal, policy);
 
         assert(result.converted());
-        assert(
-            result.status
-            == ObservationPipelineStatus::Converted
-        );
+        assert(result.status == ObservationPipelineStatus::Converted);
         assert(result.state.has_value());
         assert(result.confidence.overall == 0.98);
         assert(source.calls == 1);
         assert(recognition.calls == 1);
         assert(recognition.last_width == 2);
         assert(internal.initialized());
-        assert(
-            internal.position().to_sfen()
-            == sample_state().sfen
-        );
-        assert(
-            internal.position().hand_count(
-                Color::Black,
-                PieceType::Pawn
-            ) == 1
-        );
-        assert(
-            internal.position().hand_count(
-                Color::White,
-                PieceType::Pawn
-            ) == 1
-        );
+        assert(internal.position().to_sfen() == sample_state().sfen);
+        assert(internal.position().hand_count(Color::Black, PieceType::Pawn) == 1);
+        assert(internal.position().hand_count(Color::White, PieceType::Pawn) == 1);
         assert(internal.clock().black.main_ms == 60000);
         assert(internal.clock().per_move_limit_ms == 5000);
     }
@@ -267,34 +228,20 @@ int main() {
         // normalized state and therefore the same internal board.
         const ObservedGameState state = sample_state();
         const Position position = Position::from_sfen(state.sfen);
-        const PlayerObservation observation =
-            make_player_observation(position, state.clock);
+        const PlayerObservation observation = make_player_observation(position, state.clock);
 
         const JsonPlayerObservationParser json_parser;
-        const ReferenceInternalBoard api_board =
-            json_parser.parse_reference(
-                serialize_player_observation(observation)
-            );
+        const ReferenceInternalBoard api_board = json_parser.parse_reference(serialize_player_observation(observation));
 
         FixedSource source{successful_capture()};
         FixedRecognition recognition{successful_recognition()};
         ReferenceInternalBoard screen_board;
-        const ObservationPipelineResult screen_result =
-            observe_into(source, recognition, screen_board);
+        const ObservationPipelineResult screen_result = observe_into(source, recognition, screen_board);
 
         assert(screen_result.converted());
-        assert(
-            screen_board.position().to_sfen()
-            == api_board.position().to_sfen()
-        );
-        assert(
-            screen_board.position().side_to_move()
-            == api_board.position().side_to_move()
-        );
-        assert(
-            screen_board.clock().black.main_ms
-            == api_board.clock().black.main_ms
-        );
+        assert(screen_board.position().to_sfen() == api_board.position().to_sfen());
+        assert(screen_board.position().side_to_move() == api_board.position().side_to_move());
+        assert(screen_board.clock().black.main_ms == api_board.clock().black.main_ms);
     }
 
     {
@@ -306,25 +253,13 @@ int main() {
         FixedRecognition recognition{successful_recognition()};
         CapturingConverter converter;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::CaptureFailed
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter);
+        assert(result.status == ObservationPipelineStatus::CaptureFailed);
         assert(!result.converted());
-        assert(
-            result.capture_failure
-            == ObservationCaptureFailure::PermissionDenied
-        );
+        assert(result.capture_failure == ObservationCaptureFailure::PermissionDenied);
         assert(recognition.calls == 0);
         assert(converter.calls == 0);
-        assert(
-            result.message == "screen capture permission denied"
-        );
+        assert(result.message == "screen capture permission denied");
     }
 
     {
@@ -339,19 +274,9 @@ int main() {
         FixedRecognition recognition{successful_recognition()};
         CapturingConverter converter;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::CaptureFailed
-        );
-        assert(
-            result.capture_failure
-            == ObservationCaptureFailure::InvalidFrame
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter);
+        assert(result.status == ObservationPipelineStatus::CaptureFailed);
+        assert(result.capture_failure == ObservationCaptureFailure::InvalidFrame);
         assert(recognition.calls == 0);
         assert(converter.calls == 0);
     }
@@ -361,19 +286,9 @@ int main() {
         FixedRecognition recognition{successful_recognition()};
         CapturingConverter converter;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::CaptureFailed
-        );
-        assert(
-            result.capture_failure
-            == ObservationCaptureFailure::Other
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter);
+        assert(result.status == ObservationPipelineStatus::CaptureFailed);
+        assert(result.capture_failure == ObservationCaptureFailure::Other);
         assert(recognition.calls == 0);
         assert(converter.calls == 0);
     }
@@ -388,19 +303,9 @@ int main() {
         }};
         CapturingConverter converter;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::RecognitionFailed
-        );
-        assert(
-            result.recognition_failure
-            == BoardRecognitionFailure::BoardNotFound
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter);
+        assert(result.status == ObservationPipelineStatus::RecognitionFailed);
+        assert(result.recognition_failure == BoardRecognitionFailure::BoardNotFound);
         assert(result.message == "board not found");
         assert(converter.calls == 0);
     }
@@ -410,19 +315,9 @@ int main() {
         ThrowingRecognition recognition;
         CapturingConverter converter;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::RecognitionFailed
-        );
-        assert(
-            result.recognition_failure
-            == BoardRecognitionFailure::Other
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter);
+        assert(result.status == ObservationPipelineStatus::RecognitionFailed);
+        assert(result.recognition_failure == BoardRecognitionFailure::Other);
         assert(converter.calls == 0);
     }
 
@@ -434,19 +329,9 @@ int main() {
         FixedRecognition recognition{invalid};
         CapturingConverter converter;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::RecognitionFailed
-        );
-        assert(
-            result.recognition_failure
-            == BoardRecognitionFailure::InvalidState
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter);
+        assert(result.status == ObservationPipelineStatus::RecognitionFailed);
+        assert(result.recognition_failure == BoardRecognitionFailure::InvalidState);
         assert(converter.calls == 0);
     }
 
@@ -458,19 +343,9 @@ int main() {
         FixedRecognition recognition{invalid};
         CapturingConverter converter;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::RecognitionFailed
-        );
-        assert(
-            result.recognition_failure
-            == BoardRecognitionFailure::InvalidState
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter);
+        assert(result.status == ObservationPipelineStatus::RecognitionFailed);
+        assert(result.recognition_failure == BoardRecognitionFailure::InvalidState);
         assert(converter.calls == 0);
     }
 
@@ -482,19 +357,9 @@ int main() {
         FixedRecognition recognition{invalid};
         CapturingConverter converter;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::RecognitionFailed
-        );
-        assert(
-            result.recognition_failure
-            == BoardRecognitionFailure::InvalidState
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter);
+        assert(result.status == ObservationPipelineStatus::RecognitionFailed);
+        assert(result.recognition_failure == BoardRecognitionFailure::InvalidState);
         assert(converter.calls == 0);
     }
 
@@ -508,16 +373,8 @@ int main() {
         RecognitionAcceptancePolicy policy;
         policy.minimum_overall_confidence = 0.80;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter,
-            policy
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::LowConfidence
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter, policy);
+        assert(result.status == ObservationPipelineStatus::LowConfidence);
         assert(result.state.has_value());
         assert(converter.calls == 0);
     }
@@ -532,16 +389,8 @@ int main() {
         RecognitionAcceptancePolicy policy;
         policy.minimum_clock_confidence = 0.50;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter,
-            policy
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::LowConfidence
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter, policy);
+        assert(result.status == ObservationPipelineStatus::LowConfidence);
         assert(converter.calls == 0);
     }
 
@@ -555,16 +404,8 @@ int main() {
         RecognitionAcceptancePolicy policy;
         policy.minimum_hands_confidence = 0.80;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter,
-            policy
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::LowConfidence
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter, policy);
+        assert(result.status == ObservationPipelineStatus::LowConfidence);
         assert(converter.calls == 0);
     }
 
@@ -573,15 +414,8 @@ int main() {
         FixedRecognition recognition{successful_recognition()};
         ThrowingConverter converter;
 
-        const ObservationPipelineResult result = observe_into(
-            source,
-            recognition,
-            converter
-        );
-        assert(
-            result.status
-            == ObservationPipelineStatus::ConversionFailed
-        );
+        const ObservationPipelineResult result = observe_into(source, recognition, converter);
+        assert(result.status == ObservationPipelineStatus::ConversionFailed);
         assert(result.state.has_value());
         assert(converter.calls == 1);
     }
@@ -593,14 +427,7 @@ int main() {
         RecognitionAcceptancePolicy policy;
         policy.minimum_overall_confidence = 1.1;
 
-        assert_invalid_argument([&] {
-            (void)observe_into(
-                source,
-                recognition,
-                converter,
-                policy
-            );
-        });
+        assert_invalid_argument([&] { (void)observe_into(source, recognition, converter, policy); });
         assert(source.calls == 0);
         assert(recognition.calls == 0);
         assert(converter.calls == 0);
@@ -612,9 +439,7 @@ int main() {
 
         ObservedGameState invalid = state;
         invalid.clock.white.byoyomi_ms = -1;
-        assert_invalid_argument([&] {
-            validate_observed_game_state(invalid);
-        });
+        assert_invalid_argument([&] { validate_observed_game_state(invalid); });
     }
 
     return 0;

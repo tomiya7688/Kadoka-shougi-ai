@@ -67,8 +67,7 @@ int main() {
 
         SearchLimits configured;
         configured.time_limit = 50ms;
-        const SearchLimits effective =
-            clock.effective_search_limits(Color::Black, configured);
+        const SearchLimits effective = clock.effective_search_limits(Color::Black, configured);
         assert(effective.time_limit == 50ms);
     }
 
@@ -78,8 +77,7 @@ int main() {
 
         SearchLimits configured;
         configured.time_limit = 25ms;
-        const SearchLimits effective =
-            clock.effective_search_limits(Color::Black, configured);
+        const SearchLimits effective = clock.effective_search_limits(Color::Black, configured);
         assert(effective.time_limit == 25ms);
 
         assert(!clock.charge(Color::Black, 10ms).time_forfeit);

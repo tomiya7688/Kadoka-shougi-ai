@@ -10,7 +10,7 @@ using namespace kadoka::shogi::runtime;
 namespace {
 
 class FixedMoveEngine final : public Engine {
-public:
+  public:
     explicit FixedMoveEngine(Move move) : move_(move) {}
 
     [[nodiscard]] std::string name() const override {
@@ -28,7 +28,7 @@ public:
         return calls_;
     }
 
-private:
+  private:
     Move move_{};
     unsigned calls_{0};
 };

@@ -1,6 +1,5 @@
 #undef NDEBUG
 #include "kadoka/ai_package/json_player_observation_parser.hpp"
-
 #include "kadoka/runtime/player_api.hpp"
 
 #include <cassert>
@@ -14,10 +13,8 @@ using namespace kadoka::shogi::ai_package;
 namespace {
 
 class CapturingConverter final : public InternalBoardConverter {
-public:
-    void assign_observed_state(
-        const ObservedGameState& state
-    ) override {
+  public:
+    void assign_observed_state(const ObservedGameState& state) override {
         assigned = true;
         captured = state;
     }
@@ -27,16 +24,13 @@ public:
 };
 
 class ThrowingConverter final : public InternalBoardConverter {
-public:
-    void assign_observed_state(
-        const ObservedGameState&
-    ) override {
+  public:
+    void assign_observed_state(const ObservedGameState&) override {
         throw std::runtime_error("conversion exploded");
     }
 };
 
-template <class Function>
-void assert_parse_error(Function&& function) {
+template <class Function> void assert_parse_error(Function&& function) {
     bool failed = false;
     try {
         function();
@@ -61,15 +55,11 @@ int main() {
         clock.white.increment_ms = 0;
         clock.per_move_limit_ms = 5000;
 
-        const Position position = Position::from_sfen(
-            "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/"
-            "1B5R1/LNSGKGSNL b Pp 1"
-        );
-        const PlayerObservation observation =
-            make_player_observation(position, clock);
+        const Position position = Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/"
+                                                      "1B5R1/LNSGKGSNL b Pp 1");
+        const PlayerObservation observation = make_player_observation(position, clock);
 
-        const std::string json =
-            serialize_player_observation(observation);
+        const std::string json = serialize_player_observation(observation);
 
         const ObservedGameState parsed = parser.parse(json);
         assert(parsed.sfen == position.to_sfen());
@@ -82,22 +72,11 @@ int main() {
         assert(parsed.clock.white.increment_ms == 0);
         assert(parsed.clock.per_move_limit_ms == 5000);
 
-        const ReferenceInternalBoard reference =
-            parser.parse_reference(json);
+        const ReferenceInternalBoard reference = parser.parse_reference(json);
         assert(reference.initialized());
         assert(reference.position().to_sfen() == position.to_sfen());
-        assert(
-            reference.position().hand_count(
-                Color::Black,
-                PieceType::Pawn
-            ) == 1
-        );
-        assert(
-            reference.position().hand_count(
-                Color::White,
-                PieceType::Pawn
-            ) == 1
-        );
+        assert(reference.position().hand_count(Color::Black, PieceType::Pawn) == 1);
+        assert(reference.position().hand_count(Color::White, PieceType::Pawn) == 1);
         assert(reference.clock().black.main_ms == 120000);
 
         CapturingConverter converter;
@@ -109,46 +88,29 @@ int main() {
 
     {
         // Unknown fields are deliberately tolerated by Player API v1.
-        std::string json = serialize_player_observation(
-            make_player_observation(Position::startpos())
-        );
+        std::string json = serialize_player_observation(make_player_observation(Position::startpos()));
         assert(!json.empty() && json.back() == '}');
         json.pop_back();
         json += R"(,"future":{"vision":{"confidence":0.99},"ignored":[1,true,null]}})";
 
-        const ReferenceInternalBoard reference =
-            parser.parse_reference(json);
+        const ReferenceInternalBoard reference = parser.parse_reference(json);
         assert(reference.initialized());
-        assert(
-            reference.position().to_sfen()
-            == Position::startpos().to_sfen()
-        );
+        assert(reference.position().to_sfen() == Position::startpos().to_sfen());
     }
 
     {
         // Demonstrates the shared post-observation boundary: a future screen
         // recognizer can construct the same ObservedGameState without JSON.
-        const PlayerObservation observation =
-            make_player_observation(Position::startpos());
-        const ObservedGameState normalized =
-            observed_state_from_player_observation(observation);
+        const PlayerObservation observation = make_player_observation(Position::startpos());
+        const ObservedGameState normalized = observed_state_from_player_observation(observation);
 
         ReferenceInternalBoard from_direct_observation;
         from_direct_observation.assign_observed_state(normalized);
 
-        const ReferenceInternalBoard from_json =
-            parser.parse_reference(
-                serialize_player_observation(observation)
-            );
+        const ReferenceInternalBoard from_json = parser.parse_reference(serialize_player_observation(observation));
 
-        assert(
-            from_direct_observation.position().to_sfen()
-            == from_json.position().to_sfen()
-        );
-        assert(
-            from_direct_observation.position().side_to_move()
-            == from_json.position().side_to_move()
-        );
+        assert(from_direct_observation.position().to_sfen() == from_json.position().to_sfen());
+        assert(from_direct_observation.position().side_to_move() == from_json.position().side_to_move());
     }
 
     {
@@ -211,12 +173,7 @@ int main() {
     {
         ThrowingConverter converter;
         assert_parse_error([&] {
-            parser.parse_into(
-                serialize_player_observation(
-                    make_player_observation(Position::startpos())
-                ),
-                converter
-            );
+            parser.parse_into(serialize_player_observation(make_player_observation(Position::startpos())), converter);
         });
     }
 
