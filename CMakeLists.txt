@@ -68,11 +68,17 @@ target_link_libraries(kadoka_shogi_runtime PUBLIC kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_ai_package: AI向け局面観測と経路履歴をライブラリにまとめる], 追加: [path_history.cpp: 現在局面と着手経路の保存形式を提供する] }
 add_library(
-  kadoka_shogi_ai_package ai_package/src/board_recognition.cpp ai_package/src/json_player_observation_parser.cpp
-                          ai_package/src/observation.cpp ai_package/src/path_history.cpp
-                          ai_package/src/integrity_checker.cpp ai_package/src/manifest_permissions.cpp
-                          ai_package/src/sandbox_policy.cpp ai_package/src/sandbox_backend.cpp
-                          ai_package/src/sandboxed_runner.cpp ai_package/src/inference_stop_policy.cpp)
+  kadoka_shogi_ai_package
+  ai_package/src/board_recognition.cpp
+  ai_package/src/json_player_observation_parser.cpp
+  ai_package/src/observation.cpp
+  ai_package/src/path_history.cpp
+  ai_package/src/integrity_checker.cpp
+  ai_package/src/manifest_permissions.cpp
+  ai_package/src/sandbox_policy.cpp
+  ai_package/src/sandbox_backend.cpp
+  ai_package/src/sandboxed_runner.cpp
+  ai_package/src/inference_stop_policy.cpp)
 
 add_dependencies(kadoka_shogi_ai_package kadoka_rule_check)
 
@@ -100,7 +106,7 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
 add_library(kadoka_shogi_training_recipe tools/training_recipe/src/training_recipe.cpp
-                              tools/training_recipe/src/training_template_registry.cpp)
+                                         tools/training_recipe/src/training_template_registry.cpp)
 
 add_dependencies(kadoka_shogi_training_recipe kadoka_rule_check)
 
@@ -144,11 +150,11 @@ target_include_directories(kadoka_shogi_checkpoint_manager
 target_link_libraries(kadoka_shogi_checkpoint_manager PUBLIC kadoka_shogi_checkpoint_store)
 
 # { 責務: [kadoka_shogi_model_registry: model manifest の保存と実行互換判定を提供する], 依存: [kadoka_rule_check] }
-add_library(kadoka_shogi_model_registry tools/model_registry/src/model_registry.cpp
-                              tools/model_registry/src/security_view.cpp
-                              tools/model_registry/src/model_hub_trust_store.cpp
-                              tools/model_registry/src/model_hub_security_profile.cpp
-                              tools/model_registry/src/model_hub_package_detail.cpp)
+add_library(
+  kadoka_shogi_model_registry
+  tools/model_registry/src/model_registry.cpp tools/model_registry/src/security_view.cpp
+  tools/model_registry/src/model_hub_trust_store.cpp tools/model_registry/src/model_hub_security_profile.cpp
+  tools/model_registry/src/model_hub_package_detail.cpp)
 
 add_dependencies(kadoka_shogi_model_registry kadoka_rule_check)
 
@@ -307,21 +313,25 @@ target_link_libraries(model_hub_package_detail_test PRIVATE kadoka_shogi_model_r
 add_test(NAME model_hub_package_detail_test COMMAND model_hub_package_detail_test)
 
 add_library(kadoka_shogi_league_diversity_metrics tools/dataset_registry/src/league_diversity_metrics.cpp)
-target_include_directories(kadoka_shogi_league_diversity_metrics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
+target_include_directories(
+  kadoka_shogi_league_diversity_metrics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include
+                                               ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
 add_executable(league_diversity_metrics_test tests/league_diversity_metrics_test.cpp)
 target_link_libraries(league_diversity_metrics_test PRIVATE kadoka_shogi_league_diversity_metrics)
 add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
-target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
+target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
+                                                             ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
 
 add_executable(champion_gate_test tests/champion_gate_test.cpp)
 target_link_libraries(champion_gate_test PRIVATE kadoka_shogi_champion_gate)
 add_test(NAME champion_gate_test COMMAND champion_gate_test)
 
 add_library(kadoka_shogi_dataset_recipe_resolver STATIC tools/dataset_registry/src/dataset_recipe_resolver.cpp)
-target_include_directories(kadoka_shogi_dataset_recipe_resolver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
+target_include_directories(kadoka_shogi_dataset_recipe_resolver
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 target_compile_features(kadoka_shogi_dataset_recipe_resolver PUBLIC cxx_std_20)
 
 add_executable(dataset_recipe_resolver_test tests/dataset_recipe_resolver_test.cpp)
@@ -333,7 +343,8 @@ target_link_libraries(training_template_registry_test PRIVATE kadoka_shogi_train
 add_test(NAME training_template_registry_test COMMAND training_template_registry_test)
 
 add_library(kadoka_shogi_dataset_transformer STATIC tools/dataset_registry/src/dataset_transformer.cpp)
-target_include_directories(kadoka_shogi_dataset_transformer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
+target_include_directories(kadoka_shogi_dataset_transformer
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 
 add_executable(dataset_transformer_test tests/dataset_transformer_test.cpp)
 target_link_libraries(dataset_transformer_test PRIVATE kadoka_shogi_dataset_transformer)
