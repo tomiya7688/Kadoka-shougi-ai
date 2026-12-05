@@ -71,7 +71,8 @@ add_library(
   kadoka_shogi_ai_package ai_package/src/board_recognition.cpp ai_package/src/json_player_observation_parser.cpp
                           ai_package/src/observation.cpp ai_package/src/path_history.cpp
                           ai_package/src/integrity_checker.cpp ai_package/src/manifest_permissions.cpp
-                          ai_package/src/sandbox_policy.cpp ai_package/src/sandbox_backend.cpp)
+                          ai_package/src/sandbox_policy.cpp ai_package/src/sandbox_backend.cpp
+                          ai_package/src/sandboxed_runner.cpp)
 
 add_dependencies(kadoka_shogi_ai_package kadoka_rule_check)
 
@@ -314,6 +315,10 @@ add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_tes
 add_executable(model_hub_security_view_test tests/model_hub_security_view_test.cpp)
 target_link_libraries(model_hub_security_view_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
 add_test(NAME model_hub_security_view_test COMMAND model_hub_security_view_test)
+
+add_executable(ai_package_sandboxed_runner_test tests/ai_package_sandboxed_runner_test.cpp)
+target_link_libraries(ai_package_sandboxed_runner_test PRIVATE kadoka_shogi_ai_package)
+add_test(NAME ai_package_sandboxed_runner_test COMMAND ai_package_sandboxed_runner_test)
 
 add_executable(ai_package_sandbox_backend_test tests/ai_package_sandbox_backend_test.cpp)
 target_link_libraries(ai_package_sandbox_backend_test PRIVATE kadoka_shogi_ai_package)

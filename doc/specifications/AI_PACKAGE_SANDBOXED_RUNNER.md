@@ -1,0 +1,136 @@
+# AI Package サンドボックス実行 runner（process core）
+
+- 目的: AI Package を manifest の権限から作った隔離方針で判定してから、ゲーム本体とは別プロセスとして起動・監視し、終了・timeout・キャンセル・クラッシュを構造化された報告として返します。
+- 状態: 設計中（process core と偽の launcher によるテストを実装。実プロセスを生成する launcher と OS 固有の隔離 backend は未実装）
+- 最終確認日: 2026-12-05
+
+> **この文書は日本語正本（canonical document）です。** runner の仕様については、この日本語版を正として扱います。
+
+## 要約
+
+`SandboxedRunner` は、AI Package の manifest（`ManifestPermissions`）から既定拒否の方針（`SandboxPolicy`）を作り、`SandboxBackend::prepare` の判定を通った後だけ、注入された `ProcessLauncher` で子プロセスを起動します。起動後は一定の間隔（`poll_interval`）で出力を取り出し、終了・制限時間（`timeout`）・キャンセル要求のいずれかまで監視します。結果は `SandboxedRunnerExitReport` に、最終状態、結果の種類、終了コードまたはシグナル、標準出力と標準エラーの捕捉結果を入れて返します。
+
+隔離を提供しない backend（`NullSandboxBackend` など）は、隔離が必要な方針を明示の許可が無い限り起動しません。この拒否の経路は backend の判定と runner の判定の二段で守ります。
+
+runner の中核は時計とプロセス生成を持ちません。時間は待機回数と `poll_interval` の積で論理的に進め、プロセス生成は `ProcessLauncher` へ閉じ込めます。そのため、テストは偽の launcher で決定的に検査できます。
+
+## 目的と範囲
+
+目的は、AI Package の実行を「判定してから起動し、暴走しても本体を巻き込まない」形で行う process core を定めることです。OS 固有の隔離は `SandboxBackend` の派生クラスに任せ、runner は判定・起動・監視・報告の順序を保証します。
+
+範囲に含むもの:
+
+- 状態機械（created、prepared、running、exited、killed、failed）と遷移の検査
+- manifest からの方針作成（`PolicyBuilder`）と backend の判定（`prepare`）
+- 隔離の要否に基づく拒否の経路
+- 注入可能な起動口（`ProcessLauncher` と `ProcessSession`）
+- timeout、キャンセル、強制終了と grace の確認
+- 標準出力・標準エラーの上限つき捕捉
+- 構造化された終了報告と、本文を含まない要約 JSON
+
+範囲に含まないもの:
+
+- 実プロセスを生成する launcher（OS の fork・exec・パイプ）。本番用の派生クラスは後続で追加します
+- OS 固有の完全隔離（seccomp、job object、namespace、cgroup）。`SandboxBackend` の派生として別途実装します
+- 作業ディレクトリ以外の資源上限の実強制。上限の強制は backend の責務です
+- 許可一覧（ホスト名、読み取りパス）の中身の強制
+
+## 状態
+
+```mermaid
+stateDiagram-v2
+    [*] --> created
+    created --> prepared: backend が受理
+    created --> failed: 設定不正・方針拒否・backend 拒否・隔離拒否
+    prepared --> running: 起動成功
+    prepared --> failed: 起動失敗
+    running --> exited: 子プロセスが終了
+    running --> killed: timeout またはキャンセル
+    running --> failed: 途中の失敗
+```
+
+`exited`、`killed`、`failed` からは遷移しません。`sandboxed_runner_transition_allowed` がこの表を定め、`SandboxedRunner` は表に無い遷移を `std::logic_error` として扱います。
+
+## 実行の流れ
+
+1. オプションと起動設定を検査します。`timeout` と `poll_interval` は正の値で、`poll_interval` は `timeout` 以下である必要があります。作業ディレクトリは空であってはいけません。不正なら起動せず `invalid_config` にします。
+2. `PolicyBuilder` で方針を作ります。manifest の検査に失敗したら `policy_rejected` にします。
+3. `backend.prepare(policy, launch)` で判定します。`refused` なら `refused_by_backend` にし、未対応の項目を報告に入れます。
+4. `required_enforcement(policy)` が空でなく、backend が隔離を提供せず、`allow_unisolated` も無ければ、`refused_unisolated` にします。
+5. 状態を prepared にし、`launcher.launch` を呼びます。失敗なら `launch_failed` にします。
+6. 状態を running にし、監視を始めます。
+
+監視では、次の順序を `poll_interval` ごとに繰り返します。
+
+- 出力を取り出して捕捉する
+- キャンセル要求を確認する。要求があれば強制終了して `cancelled` にする
+- 論理時間を `poll_interval` だけ進め、終了を待つ
+- 終了していれば、残りの出力を取り込み、シグナルなら `crashed`、終了コード0なら `completed`、それ以外は `nonzero_exit` にする
+- 論理時間が `timeout` 以上なら強制終了して `timed_out` にする
+
+強制終了の後は、`kill_grace_polls` の回数だけ終了を確認します。終了できた場合は、そのシグナルや終了コードを報告に入れます。終わらなければ終了情報は空のままにします。
+
+## 出力の捕捉
+
+標準出力と標準エラーは別々に `CapturedStream` で捕捉します。上限（`stdout_limit_bytes`、`stderr_limit_bytes`）までは本文を保持し、超えた分は捨てて `truncated` を立てます。総バイト数（`total_bytes`）は上限を超えても数え続けます。これにより、暴走した出力でもメモリを使い切らず、どれだけ出力されたかを報告できます。
+
+要約 JSON（`summarize_sandboxed_runner_report`）は本文を含めません。バイト数、保持したバイト数、打ち切りの有無だけを書きます。これにより、ログに AI の出力が漏れません。
+
+## 拒否の経路
+
+隔離が必要な方針を隔離しない backend で起動しないよう、判定は二段になっています。
+
+| 段階          | 条件                                   | 結果                              |
+| ----------- | ------------------------------------ | ------------------------------- |
+| backend の判定 | 要求項目を強制できない                          | `refused_by_backend`（未対応の項目を報告） |
+| runner の判定  | 隔離が必要で、隔離を提供せず、`allow_unisolated` が偽 | `refused_unisolated`            |
+
+`NullSandboxBackend` は既定拒否の方針（ネットワーク・子プロセスなどを許可しない）を強制できません。そのため、manifest が空でも既定拒否の項目が強制対象になり、既定では起動を拒否します。明示の許可（backend の `allow_unenforced_policy` と runner の `allow_unisolated` の両方）がある場合だけ、未隔離のまま起動し、報告の `unisolated` を立てます。
+
+## 報告
+
+`SandboxedRunnerExitReport` の主な項目は次のとおりです。
+
+- `state`、`outcome`：最終的な段階と結果の種類
+- `backend_name`、`provides_isolation`、`unisolated`：どの backend で、隔離の有無と未隔離での起動かどうか
+- `unsupported_features`：backend が強制できなかった項目
+- `exit_code`、`signal`：終了の情報。取れなければ空
+- `elapsed`：論理時間。`poll_interval` の積み上げ
+- `standard_output`、`standard_error`：捕捉結果
+- `message`：人が読むための日本語の理由
+
+## 検証
+
+`tests/ai_package_sandboxed_runner_test.cpp` は偽の launcher と偽の session を使い、実プロセスを生成せずに検査します。主な検査は次のとおりです。
+
+- 状態機械の遷移表と、終了後に戻れないこと
+- 空の方針の成功、出力の捕捉、経過時間
+- 隔離 backend の拒否、未隔離の明示許可、runner の隔離拒否
+- timeout による強制終了と、終了シグナルの記録
+- クラッシュ（シグナル）と0以外の終了コードの区別
+- キャンセル、起動失敗、設定不正、方針の拒否
+- 出力の上限と打ち切り、run の二重呼び出しの拒否
+- 要約 JSON の形式と、本文を含まないこと
+
+標準の検査は次のコマンドで行います。
+
+```text
+g++ -std=c++20 -Wall -Wextra -Werror -Iai_package/include \
+    tests/ai_package_sandboxed_runner_test.cpp \
+    ai_package/src/sandboxed_runner.cpp ai_package/src/sandbox_backend.cpp \
+    ai_package/src/sandbox_policy.cpp ai_package/src/manifest_permissions.cpp
+```
+
+## 判断記録
+
+- 時間は実時計ではなく論理時間で進めます。待機回数と `poll_interval` の積で `timeout` を判定するため、テストが時間に依存せず、同じ結果を繰り返せます。
+- 既定拒否の方針は、隔離が無い backend では必ず強制対象になります。そのため、空の manifest でも `NullSandboxBackend` は起動しません。これは既存の `required_enforcement` の定義に従う意図どおりの動きです。
+- 隔離が必要な方針の拒否を backend と runner の二段にしました。backend の実装を誤っても、runner が未隔離の起動を止めます。
+- `run` は1回だけ呼べます。再実行は状態機械の観点で不正な遷移になるため、`std::logic_error` にしました。
+- 要約 JSON は本文を含めません。AI の出力をログへ流さないためです。
+
+## 関連文書
+
+- [AI Package サンドボックス backend 共通インターフェース](AI_PACKAGE_SANDBOX_BACKEND.md)
+- [AI Package manifest 権限](AI_PACKAGE_MANIFEST_PERMISSIONS.md)
+- [AI Package integrity checker](AI_PACKAGE_INTEGRITY_CHECKER.md)
