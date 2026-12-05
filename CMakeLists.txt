@@ -70,7 +70,7 @@ target_link_libraries(kadoka_shogi_runtime PUBLIC kadoka_shogi_core)
 add_library(
   kadoka_shogi_ai_package ai_package/src/board_recognition.cpp ai_package/src/json_player_observation_parser.cpp
                           ai_package/src/observation.cpp ai_package/src/path_history.cpp
-                          ai_package/src/integrity_checker.cpp)
+                          ai_package/src/integrity_checker.cpp ai_package/src/manifest_permissions.cpp)
 
 add_dependencies(kadoka_shogi_ai_package kadoka_rule_check)
 
@@ -285,6 +285,10 @@ add_test(NAME player_api_test COMMAND player_api_test)
 add_executable(ai_package_json_observation_parser_test tests/ai_package_json_observation_parser_test.cpp)
 target_link_libraries(ai_package_json_observation_parser_test PRIVATE kadoka_shogi_ai_package)
 add_test(NAME ai_package_json_observation_parser_test COMMAND ai_package_json_observation_parser_test)
+
+add_executable(ai_package_manifest_permissions_test tests/ai_package_manifest_permissions_test.cpp)
+target_link_libraries(ai_package_manifest_permissions_test PRIVATE kadoka_shogi_ai_package)
+add_test(NAME ai_package_manifest_permissions_test COMMAND ai_package_manifest_permissions_test)
 
 add_executable(ai_package_integrity_checker_test tests/ai_package_integrity_checker_test.cpp)
 target_link_libraries(ai_package_integrity_checker_test PRIVATE kadoka_shogi_ai_package)
