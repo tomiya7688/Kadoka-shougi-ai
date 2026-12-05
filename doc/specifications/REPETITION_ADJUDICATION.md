@@ -3,6 +3,7 @@
 - 目的: 千日手の同一局面の定義と、API `adjudicate_repetition()` による裁定結果を定めます。
 - 状態: 現行
 - 最終確認日: 2026-12-05
+- 関連: [GAME_OUTCOME.md](GAME_OUTCOME.md)、[IMPASSE_ADJUDICATION.md](IMPASSE_ADJUDICATION.md)
 
 > **この文書は日本語正本（canonical document）です。** 千日手の裁定の仕様については、この日本語版を正として扱います。
 
@@ -38,15 +39,19 @@ RepetitionResult adjudicate_repetition(std::span<const Position> history);
 
 拒否された AI の意図は、この履歴に決して挿入してはなりません。
 
-現在の実装は、最新の局面を裁定します。呼び出し側は、受理された手の後ごとにこれを呼び出し、結果が `None` でない場合には、対局を終了するか、その他の対局方針を適用します。
+戻り値の `RepetitionResult` は、判定結果を `status`（型 `RepetitionStatus`）に持ちます。また、四回の出現の範囲を示す `first_occurrence` と `fourth_occurrence`（履歴の添字）を持ちます。
+
+現在の実装は、最新の局面を裁定します。呼び出し側は、受理された手の後ごとにこれを呼び出し、`status` が `RepetitionStatus::None` でない場合には、対局を終了するか、その他の対局方針を適用します。
 
 ## 結果
 
-### `None`
+判定結果は `RepetitionStatus` の値で表します。
+
+### `RepetitionStatus::None`
 
 最新の正規の局面は、四回未満しか出現していません。
 
-### `Draw`
+### `RepetitionStatus::Draw`
 
 最新の局面が四回目の出現であり、どちらのプレイヤーも、千日手の一連の手を通じて唯一の連続王手をかけた側ではありません。
 
@@ -92,8 +97,8 @@ RepetitionResult adjudicate_repetition(std::span<const Position> history);
 対応関係は次のとおりです。
 
 ```text
-コアの None                         -> 継続
-コアの Draw（四連続の千日手）         -> GameOutcome: ReplayRequired + GameEndReason::Repetition
+コアの RepetitionStatus::None       -> 継続
+コアの RepetitionStatus::Draw（四連続の千日手） -> GameOutcome: ReplayRequired + GameEndReason::Repetition
 コアの先手/後手が王手で負け          -> GameOutcome: 相手が勝ち（winner）、王手をかけていた側が loser、GameEndReason::PerpetualCheckViolation
 ```
 
@@ -103,8 +108,8 @@ RepetitionResult adjudicate_repetition(std::span<const Position> history);
 
 テストは、少なくとも次を対象としなければなりません。
 
-- 同一局面が四回未満 -> `None`
-- 四連続の静かな千日手 -> `Draw`
+- 同一局面が四回未満 -> `RepetitionStatus::None`
+- 四連続の静かな千日手 -> `RepetitionStatus::Draw`
 - 先手の連続王手による千日手 -> 先手の負け
 - 後手の連続王手による千日手 -> 後手の負け
 - 盤面と手番が同じでも、持ち駒の状態が異なる -> 同一ではない

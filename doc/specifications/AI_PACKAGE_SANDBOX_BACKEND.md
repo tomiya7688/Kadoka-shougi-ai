@@ -1,7 +1,7 @@
 # AI Package サンドボックス backend 共通インターフェース
 
 - 目的: AI Package の権限要求（manifest）から隔離ポリシーを作り、OS別のサンドボックス実装を同じ境界で差し替えられるようにします。
-- 状態: 設計中（共通インターフェースと null backend を実装。OS固有の backend は未実装）
+- 状態: 一部実装（共通インターフェースと null backend を実装済み。OS固有の backend は未実装）
 - 最終確認日: 2026-12-05
 
 > **この文書は日本語正本（canonical document）です。** サンドボックス backend の仕様については、この日本語版を正として扱います。

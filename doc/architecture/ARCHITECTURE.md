@@ -1,11 +1,13 @@
 # Architecture
 
-> **目的**: Kadoka Shougi AI の責務境界、依存方向、プレイヤー契約、Obake規則、直近のマイルストーンを定めます。
-> **最終確認日**: 2026-12-05
+- 目的: Kadoka Shougi AI の責務境界、依存方向、プレイヤー契約、Obake規則、直近のマイルストーンを定めます。
+- 状態: 現行（`engines/` とマイルストーンの一部は計画中）
+- 最終確認日: 2026-12-05
+- 関連: [Runtime / Core / Adapter依存境界](RUNTIME_CORE_ADAPTER_BOUNDARY.md)、[文書言語方針](DOCUMENTATION_POLICY.md)
 
 Kadoka Shougi AI は、単独で使える将棋アプリケーション兼コアであり、複数のエンジンを比較する将棋ラボラトリーでもあります。共有のゲームコアは AI 実装なしで完全に使える必要があります。AI プレイヤーはゲーム境界の任意の利用者であり、ゲーム自体の権威の一部ではありません。本書では、責務境界、依存方向、プレイヤー契約、Obake 規則、直近のマイルストーンを定めます。
 
-この文書の日本語版が正本です。
+この文書は日本語が正本です。
 
 ## Goal
 
@@ -117,19 +119,19 @@ CLI や USI などのフロントエンドとアダプターです。プロト�
 実用的な範囲で、依存関係は単純で一方向に保ちます:
 
 ```text
-          engines / ai_package
+    engines/（計画中） / ai_package
                     ↓
-engine/core ← runtime ← protocol / headless tools
+engine/（include・src） ← runtime ← protocol / headless tools
      ↑          ↑
      └── tests ─┘
 
 Creator / Training / Analysis
              ↓
-        engines/adapters
+        engines/（計画中）・adapters
              ↓
            runtime
              ↓
-         engine/core
+         engine/（include・src）
 ```
 
 共有の `engine` 層は、具体的な AI 実装やランタイムの振る舞いを import してはなりません。AI 実装はエンジンコアに依存してかまいません。Runtime は共通のエンジン契約と権威ある合法手 API に依存しますが、具体的な AI ファミリーには依存しません。フロントエンドは runtime とアダプターに依存してよいですが、第二のルールエンジンになってはなりません。
@@ -138,7 +140,7 @@ Runtime は、Creator/Training/Analysis に上向きに依存してはなりま�
 
 ## Documentation language
 
-本書の日本語版が正本です。英語の文面は残していません。改定時は[文書言語方針と移行手順](DOCUMENTATION_POLICY.md)に従ってください。
+本書は日本語が正本です。見出しの一部（Goal、Source layout など）には英語表記が残っていますが、内容の正本は日本語です。改定時は[文書言語方針と移行手順](DOCUMENTATION_POLICY.md)に従ってください。
 
 ## Codex implementation conventions
 

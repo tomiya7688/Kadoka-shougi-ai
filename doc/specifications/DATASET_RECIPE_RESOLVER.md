@@ -99,6 +99,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 - entries が空、dataset_id が昇順でない、または重複している
 - 合計件数や合計重みが entries から再計算した値と一致しない
 - 重みが有限かつ正でない、正規化重みが 0 以上 1 以下でない
+- 正規化重みが `weight / total_weight` と誤差 1e-9 以内で一致しない、または正規化重みの合計が 1 から誤差 1e-9 以内にない（改ざんされた重みを通さないための照合）
 
 書き出し（`serialize_dataset_resolved_plan`）も同じ検証を行い、不正な計画を文字列にしません。
 

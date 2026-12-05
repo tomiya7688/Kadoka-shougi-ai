@@ -48,14 +48,21 @@ AI Package は、動作に必要な権限と計算資源を manifest に宣言�
 
 ### 権限（permissions）
 
-| kind             | target の意味 | target          |
-| ---------------- | ---------- | --------------- |
-| `network`        | 接続先のホスト名   | 必須              |
-| `filesystem`     | 対象のパス      | 必須              |
-| `child_process`  | 起動するプログラム名 | 必須              |
-| `native_library` | 読み込むライブラリ名 | 必須              |
-| `environment`    | 参照する環境変数名  | 必須              |
-| `gpu`            | 対象デバイス     | 空可（空は既定デバイスを指す） |
+| kind             | target の意味 | target          | target の形式                                 |
+| ---------------- | ---------- | --------------- | ------------------------------------------ |
+| `network`        | 接続先のホスト名   | 必須              | ホスト名の文法に従う（後述）                             |
+| `filesystem`     | 対象のパス      | 必須              | 絶対パスで、`..` の要素を含まず、`/` そのものではない            |
+| `child_process`  | 起動するプログラム名 | 必須              | パス区切り（`/` `\`）と `=` を含まない名前。`.` と `..` は不可 |
+| `native_library` | 読み込むライブラリ名 | 必須              | `child_process` と同じ名前の規則                   |
+| `environment`    | 参照する環境変数名  | 必須              | 英字かアンダースコアで始まり、英数字とアンダースコアのみ               |
+| `gpu`            | 対象デバイス     | 空可（空は既定デバイスを指す） | 空でなければ英数字と `.` `_` `:` `-` のみ              |
+
+`network` の対象は、次の文法に従うホスト名だけを受け付けます。
+
+- 全体は 253 バイト以下です。
+- ドットで区切ったラベルは、1 から 63 バイトで、英数字とハイフンのみです。
+- ラベルの先頭と末尾はハイフンにできません。空のラベル（連続するドット、先頭や末尾のドット）は拒否します。
+- ワイルドカード（`*`）、CIDR（`/`）、ポート（`:`）、IPv6 は拒否します。
 
 各要素は `kind`、`target`、`reason` を持ちます。`reason` は必須で、空白だけの値は認めません。
 
@@ -86,21 +93,21 @@ AI Package は、動作に必要な権限と計算資源を manifest に宣言�
 
 検査で見つかった問題は、`ManifestIssue` として返します。`ManifestIssue` は、問題の種類（code）、JSON 上の場所（path、例: `$.permissions[0].reason`）、説明（message）を持ちます。
 
-| code                     | 意味                        |
-| ------------------------ | ------------------------- |
-| `invalid_json`           | JSON の構文が不正、またはキーが重複している  |
-| `unsupported_schema`     | schema 名が違う               |
-| `unsupported_version`    | version が 1 でない           |
-| `unknown_field`          | 未知の項目がある                  |
-| `unknown_permission`     | 未知の権限の種類                  |
-| `unknown_resource`       | 未知の資源の種類                  |
-| `missing_field`          | 必須の項目がない                  |
-| `invalid_type`           | 値の型が違う                    |
-| `missing_reason`         | 理由がない、または空白だけ             |
-| `invalid_target`         | 権限の対象が空（gpu 以外）           |
-| `invalid_text`           | UTF-8 でない、制御文字がある、上限を超える  |
-| `invalid_resource_value` | 数量が範囲外、負数・小数、runtime 名が不正 |
-| `duplicate_entry`        | 権限または資源が重複している            |
+| code                     | 意味                                    |
+| ------------------------ | ------------------------------------- |
+| `invalid_json`           | JSON の構文が不正、またはキーが重複している              |
+| `unsupported_schema`     | schema 名が違う                           |
+| `unsupported_version`    | version が 1 でない                       |
+| `unknown_field`          | 未知の項目がある                              |
+| `unknown_permission`     | 未知の権限の種類                              |
+| `unknown_resource`       | 未知の資源の種類                              |
+| `missing_field`          | 必須の項目がない                              |
+| `invalid_type`           | 値の型が違う                                |
+| `missing_reason`         | 理由がない、または空白だけ                         |
+| `invalid_target`         | 権限の対象が空（gpu 以外）、または上の target の形式に合わない |
+| `invalid_text`           | UTF-8 でない、制御文字がある、上限を超える              |
+| `invalid_resource_value` | 数量が範囲外、負数・小数、runtime 名が不正             |
+| `duplicate_entry`        | 権限または資源が重複している                        |
 
 `deserialize_manifest_permissions` は、schema と version を確認した時点で未対応なら即座に拒否します。それ以外の問題は、可能な限り集めて 1 回の例外で返します。`serialize_manifest_permissions` は、検査で問題が見つかった manifest を直列化しません。
 

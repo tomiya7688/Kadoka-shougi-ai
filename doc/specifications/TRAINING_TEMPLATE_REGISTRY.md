@@ -27,28 +27,28 @@ Registryは次の性質を持ちます。
 
 ## 用語
 
-| 用語                 | 意味                                                        |
-| ------------------ | --------------------------------------------------------- |
-| テンプレート             | 学習方式の宣言。版番号を持つ不変のエントリです                                   |
-| 識別子（template_id）   | テンプレートを表す小文字の名前です。例: `supervised_policy`                  |
-| 版（version）         | 1以上の整数です。同じ識別子の中で変更のたびに増やします                              |
-| 学習方式（trainer_type） | `supervised`・`policy_value`・`temporal_difference` のいずれかです |
-| 既定の設定              | 各ハイパーパラメータの既定値です。範囲の `default_value` として持ちます              |
-| 役割（dataset role）   | 学習に必要なdatasetの用途名です。例: `train`、`validation`               |
+| 用語                 | 意味                                                                                                                            |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| テンプレート             | 学習方式の宣言。版番号を持つ不変のエントリです                                                                                                       |
+| 識別子（template_id）   | テンプレートを表す小文字の名前です。例: `supervised_policy`                                                                                      |
+| 版（version）         | 1以上の整数です。同じ識別子の中で変更のたびに増やします                                                                                                  |
+| 学習方式（trainer_type） | `supervised`・`policy_value`・`temporal_difference` のいずれかです                                                                     |
+| 既定の設定              | 各ハイパーパラメータの既定値です。範囲の `default_value` として持ちます                                                                                  |
+| 役割（dataset role）   | 学習に必要なdatasetの用途名です。`training`・`validation`・`benchmark`・`league_eval` のいずれかで、DatasetRoleの名前と一致させます。例: `training`、`validation` |
 
 ## テンプレートの構成
 
-| 項目                           | 型      | 規則                                  |
-| ---------------------------- | ------ | ----------------------------------- |
-| `template_id`                | 文字列    | 小文字英字で始まり、英小文字・数字・`_`・`-` のみ。64文字以内 |
-| `version`                    | 整数     | 1以上1000000以下                        |
-| `display_name`               | 文字列    | 整形されたUTF-8。空白のみ・制御文字は不可。128バイト以内    |
-| `trainer_type`               | 列挙     | 3種類のいずれか                            |
-| `hyperparameters`            | 配列     | 件数は64以下。各要素の規則は次の表                  |
-| `required_dataset_roles`     | 文字列配列  | 1件以上16件以下。識別子形式で重複不可                |
-| `required_checkpoint_fields` | 文字列配列  | 1件以上64件以下。識別子形式で重複不可                |
-| `hardware`                   | オブジェクト | 次の表                                 |
-| `compatibility`              | オブジェクト | 次の表                                 |
+| 項目                           | 型      | 規則                                                                         |
+| ---------------------------- | ------ | -------------------------------------------------------------------------- |
+| `template_id`                | 文字列    | 小文字英字で始まり、英小文字・数字・`_`・`-` のみ。64文字以内                                        |
+| `version`                    | 整数     | 1以上1000000以下                                                               |
+| `display_name`               | 文字列    | 整形されたUTF-8。空白のみ・制御文字は不可。128バイト以内                                           |
+| `trainer_type`               | 列挙     | 3種類のいずれか                                                                   |
+| `hyperparameters`            | 配列     | 件数は64以下。各要素の規則は次の表                                                         |
+| `required_dataset_roles`     | 文字列配列  | 1件以上16件以下。重複不可。DatasetRoleの名前（training・validation・benchmark・league_eval）のみ |
+| `required_checkpoint_fields` | 文字列配列  | 1件以上64件以下。識別子形式で重複不可                                                       |
+| `hardware`                   | オブジェクト | 次の表                                                                        |
+| `compatibility`              | オブジェクト | 次の表                                                                        |
 
 ### ハイパーパラメータの規則
 
@@ -129,11 +129,11 @@ Registryは次の性質を持ちます。
 
 同梱の参照テンプレートは3件です。いずれも版1で、学習方式ごとの代表的な宣言です。
 
-| 識別子                     | 学習方式                  | 役割                               | 特徴                                |
-| ----------------------- | --------------------- | -------------------------------- | --------------------------------- |
-| `supervised_policy`     | `supervised`          | `train`、`validation`             | 学習率・バッチ・エポック・重み減衰を持ちます            |
-| `policy_value_baseline` | `policy_value`        | `train`、`validation`、`self_play` | 価値損失の重みを持ち、リプレイ位置をcheckpointに含みます |
-| `td_value_baseline`     | `temporal_difference` | `train`、`external`               | 割引率と減衰係数を持ち、GPUは任意です              |
+| 識別子                     | 学習方式                  | 役割                      | 特徴                                                                     |
+| ----------------------- | --------------------- | ----------------------- | ---------------------------------------------------------------------- |
+| `supervised_policy`     | `supervised`          | `training`、`validation` | 学習率・バッチ・エポック・重み減衰を持ちます                                                 |
+| `policy_value_baseline` | `policy_value`        | `training`、`validation` | 価値損失の重みを持ち、リプレイ位置をcheckpointに含みます。自己対局データは生成元（source_type）で表し、役割にはしません |
+| `td_value_baseline`     | `temporal_difference` | `training`、`benchmark`  | 割引率と減衰係数を持ち、GPUは任意です                                                   |
 
 これらは宣言であり、学習結果の性能や収束を保証しません。
 

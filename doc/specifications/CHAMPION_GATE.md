@@ -82,6 +82,7 @@
 - 公式と候補が同じモデル識別子。
 - 得点率の下限が0から1の範囲外、または悪化幅の許容が負。
 - 同じ安全指標の規則が重複。
+- 公式または候補の対局数の下限が0。対局数0の候補が規則次第で昇格しうるため、下限は1以上に限ります。
 
 安全指標の値が欠落している場合は入力エラーにしません。方針の `require_safety_metrics` に従い、判定項目を不合格または合格にします。
 
@@ -99,6 +100,8 @@
 数値は往復可能な最短表記で出力します。`measured` は実測値が無い時に `null` です。
 
 履歴の文書は `format`・`version`・`entries` を持ち、`entries` に決定を追加順に並べます。
+
+`ChampionGateHistory::append` は追記時にも読み込みと同じ検証を行います。入力の検証に失敗する決定、または入力から再計算した決定と内容が一致しない決定は `std::invalid_argument` を送出し、履歴に残しません。
 
 ### 読み込み時の検証
 
@@ -141,9 +144,11 @@ flowchart TD
 
 ## 検証
 
-- テスト: `tests/champion_gate_test.cpp`（60チェック）
+- テスト: `tests/champion_gate_test.cpp`（境界値・追記検証・対局数0の拒否を含む）
 - 正常系: 昇格、据え置き、追加対局、各昇格ルール、安全指標の許容内外、欠落時の扱い、履歴の往復。
 - 異常系: NaN・無限大、対局内訳の不整合、同一モデル、範囲外の閾値、重複規則、制御文字、不正な UTF-8、未知の版、形式名の違い、改ざん、壊れた JSON、重複キー、NaN の JSON 値。
+- 境界: 対局数・得点率・rating差・安全指標の悪化幅について、ちょうどの値は合格、わずかに下回る値（または超える値）は不合格。
+- 追記: 改ざんされた決定、対局数の下限0を含む不正な決定の追記は拒否し、履歴を変えない。
 - 確認コマンド: `g++ -std=c++20 -Wall -Wextra -Werror -I tools/kadoka_best/include -I tools/ai_league/include tests/champion_gate_test.cpp tools/kadoka_best/src/champion_gate.cpp`（AddressSanitizer と UBSan でも実行し、問題はありませんでした）
 
 ## 関連資料

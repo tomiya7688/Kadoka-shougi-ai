@@ -43,20 +43,22 @@
 
 不正な入力は、例外 `InferenceStopPolicyError` で拒否します。この例外は `std::invalid_argument` を継承し、`code()` で失敗コード、`field()` で原因の項目名を取り出せます。
 
-| 失敗コード                       | 条件                         |
-| --------------------------- | -------------------------- |
-| `NegativeBudget`            | 予算が負                       |
-| `NegativeMargin`            | 余裕が負                       |
-| `MarginExceedsBudget`       | 予算指定で余裕が予算を超える             |
-| `BudgetAndDeadlineConflict` | 予算と期限を同時に指定                |
-| `MissingTimeLimit`          | 時間停止が有効なのに予算も期限も無い         |
-| `ZeroInferenceLimit`        | 推論回数の上限が0                  |
-| `NaNConfidence`             | 観測された確信度がNaN（状態は変えない）      |
-| `ConfidenceOutOfRange`      | 観測された確信度が0から1の範囲外（状態は変えない） |
-| `InvalidThreshold`          | 閾値がNaNまたは0から1の範囲外          |
-| `ZeroConsecutiveChecks`     | 連続回数が0                     |
-| `NoStopKindEnabled`         | 3種類すべてが無効                  |
-| `NullClock`                 | 時間停止が有効なのに時計が空             |
+| 失敗コード                       | 条件                                                |
+| --------------------------- | ------------------------------------------------- |
+| `NegativeBudget`            | 予算が負                                              |
+| `NegativeMargin`            | 余裕が負                                              |
+| `MarginExceedsBudget`       | 予算指定で余裕が予算を超える                                    |
+| `BudgetAndDeadlineConflict` | 予算と期限を同時に指定                                       |
+| `MissingTimeLimit`          | 時間停止が有効なのに予算も期限も無い                                |
+| `ZeroInferenceLimit`        | 推論回数の上限が0                                         |
+| `NaNConfidence`             | 観測された確信度がNaN（状態は変えない）                             |
+| `ConfidenceOutOfRange`      | 観測された確信度が0から1の範囲外（状態は変えない）                        |
+| `InvalidThreshold`          | 閾値がNaNまたは0から1の範囲外                                 |
+| `ZeroConsecutiveChecks`     | 連続回数が0                                            |
+| `NoStopKindEnabled`         | 3種類すべてが無効                                         |
+| `NullClock`                 | 時間停止が有効なのに時計が空                                    |
+| `MalformedJson`             | JSON の構文が不正、オブジェクト内のキーが重複、入れ子が8を超える               |
+| `InputTooLarge`             | 解析する JSON 文字列が 1 MiB（1048576 バイト）を超える。構文を読む前に拒否する |
 
 確信度が渡されない判定は、エラーにせず連続を途切れさせます。
 
@@ -65,7 +67,8 @@
 - schema は `kadoka.inference_stop_policy`、version は `1` です。
 - 有効な条件だけを `time`、`inference`、`confidence` の順に書きます。
 - 閾値は往復で同じ値に戻る最短の表記で書きます。
-- 解析は次の順に検査します。構文を読み、schema を確かめ、version を確かめ、既知の項目だけを型つきで読み、最後に値を検査します。version が1以外なら、中身を読む前に `UnsupportedVersion` で拒否します。
+- 解析は次の順に検査します。入力が 1 MiB 以下かを確かめ、構文を読み、schema を確かめ、version を確かめ、既知の項目だけを型つきで読み、最後に値を検査します。入力が 1 MiB を超えれば、読む前に `InputTooLarge` で拒否します。version が1以外なら、中身を読む前に `UnsupportedVersion` で拒否します。
+- オブジェクト内のキーの重複は、キーの集合（`std::set`）で検査します。キーが多い入力でも、検査の計算量は O(n log n) です。
 - 未知の項目は `UnknownField` で拒否します。黙って無視すると、設定の書き間違いを見逃すためです。
 - 入れ子の深さは8までです。配列は使いません。
 

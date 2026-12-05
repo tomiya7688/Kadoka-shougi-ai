@@ -1,6 +1,9 @@
 # 対局結果契約
 
+- 目的: 対局の結果（result）と終了理由（reason）を分けて保持する `GameOutcome` の値・対応関係・責務を定めます。
+- 状態: 現行
 - 最終確認日: 2026-12-05
+- 関連: [千日手の裁定](REPETITION_ADJUDICATION.md)、[持将棋と入玉宣言の裁定](IMPASSE_ADJUDICATION.md)
 
 > **この文書は日本語正本（canonical document）です。** 対局結果の仕様については、この日本語版を正として扱います。
 
@@ -10,7 +13,7 @@ Kadoka Shougi AI は、ヘッドレス対局、将来の GUI 対局、リーグ�
 
 結果（result）と、その結果に至った理由（reason）は別の事実であり、1 つの enum にまとめてはなりません。たとえば `loss` だけでは、詰み、千日手による反則負け、時間切れ、投了、持将棋の裁定のどれが原因かが分かりません。そのため、`result`、`reason`、勝者・敗者を分けて保持します。
 
-## 目的
+## 値の構造
 
 ```cpp
 struct GameOutcome {

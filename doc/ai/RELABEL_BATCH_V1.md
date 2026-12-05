@@ -1,8 +1,8 @@
 # 再評価バッチ実行 v1
 
-> **目的**: Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを定義します。
-> **状態**: v1 仕様
-> **最終確認日**: 2026-12-05
+- 目的: Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを定義します。
+- 状態: v1 仕様
+- 最終確認日: 2026-12-05
 
 Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを扱います。
 公開APIは `kadoka/relabel/batch.hpp` と `kadoka/relabel/batch_file_store.hpp`、

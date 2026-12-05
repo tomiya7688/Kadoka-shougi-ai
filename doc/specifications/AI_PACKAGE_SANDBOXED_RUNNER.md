@@ -1,7 +1,7 @@
 # AI Package サンドボックス実行 runner（process core）
 
 - 目的: AI Package を manifest の権限から作った隔離方針で判定してから、ゲーム本体とは別プロセスとして起動・監視し、終了・timeout・キャンセル・クラッシュを構造化された報告として返します。
-- 状態: 設計中（process core と偽の launcher によるテストを実装。実プロセスを生成する launcher と OS 固有の隔離 backend は未実装）
+- 状態: 一部実装（process core と偽の launcher によるテストを実装済み。実プロセスを生成する launcher と OS 固有の隔離 backend は未実装）
 - 最終確認日: 2026-12-05
 
 > **この文書は日本語正本（canonical document）です。** runner の仕様については、この日本語版を正として扱います。
@@ -53,6 +53,7 @@ stateDiagram-v2
 
 ## 実行の流れ
 
+0. backend の名前と能力を取得します。取得中に例外が出たら、`internal_error` にして起動しません。
 1. オプションと起動設定を検査します。`timeout` と `poll_interval` は正の値で、`poll_interval` は `timeout` 以下である必要があります。作業ディレクトリは空であってはいけません。不正なら起動せず `invalid_config` にします。
 2. `PolicyBuilder` で方針を作ります。manifest の検査に失敗したら `policy_rejected` にします。
 3. `backend.prepare(policy, launch)` で判定します。`refused` なら `refused_by_backend` にし、未対応の項目を報告に入れます。
@@ -87,12 +88,17 @@ stateDiagram-v2
 
 `NullSandboxBackend` は既定拒否の方針（ネットワーク・子プロセスなどを許可しない）を強制できません。そのため、manifest が空でも既定拒否の項目が強制対象になり、既定では起動を拒否します。明示の許可（backend の `allow_unenforced_policy` と runner の `allow_unisolated` の両方）がある場合だけ、未隔離のまま起動し、報告の `unisolated` を立てます。
 
+`unisolated` は、次のどちらかの場合に立ちます。
+
+- backend が隔離を提供しない（`provides_isolation` が偽）。
+- backend の判定が `accepted_unisolated` になった。`provides_isolation` が真でも、強制できない項目を残して受理された場合が該当します。
+
 ## 報告
 
 `SandboxedRunnerExitReport` の主な項目は次のとおりです。
 
 - `state`、`outcome`：最終的な段階と結果の種類
-- `backend_name`、`provides_isolation`、`unisolated`：どの backend で、隔離の有無と未隔離での起動かどうか
+- `backend_name`、`provides_isolation`、`unisolated`：どの backend で、隔離の有無と未隔離での起動かどうか（`unisolated` の規則は上の「隔離が必要な方針」の節を参照）
 - `unsupported_features`：backend が強制できなかった項目
 - `exit_code`、`signal`：終了の情報。取れなければ空
 - `elapsed`：論理時間。`poll_interval` の積み上げ

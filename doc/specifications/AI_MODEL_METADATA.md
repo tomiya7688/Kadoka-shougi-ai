@@ -100,10 +100,10 @@ Kadoka Shougi AI は、姉妹プロジェクト Kadoka Othello AI および Kado
 
 ## 姉妹プロジェクトの実装対応表
 
-| プロジェクト       | 仕様                                 | 例と検証スクリプト                                                                                  | ゲーム固有のパッケージとの関係                                             |
-| ------------ | ---------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| 将棋（Shougi）   | `doc/specifications/AIモデルメタデータ.md` | `models/examples/family_metadata.json`、`tools/family_metadata/script/validate_metadata.py` | メタデータは、ランタイムやパッケージのマニフェストとは別に管理します。                         |
-| オセロ（Othello） | `doc/family-model-metadata.md`     | パッケージの `metadata.json` ファイル、`tools/family_metadata/script/validate_metadata.py`            | パッケージの `manifest.json` がメタデータを参照します。モデルのバイナリはゲームごとに固有のままです。 |
-| テトリス（Tetris） | `docs/AIモデルメタデータ.md`               | `models/examples/family_metadata.json`、`tools/family_metadata/script/validate_metadata.py` | メタデータは、Python の設定や将来の C++ ランタイム形式から独立したままです。                |
+| プロジェクト       | 仕様                                                                          | 例と検証スクリプト                                                                                  | ゲーム固有のパッケージとの関係                                             |
+| ------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| 将棋（Shougi）   | `doc/specifications/AIモデルメタデータ.md`                                          | `models/examples/family_metadata.json`、`tools/family_metadata/script/validate_metadata.py` | メタデータは、ランタイムやパッケージのマニフェストとは別に管理します。                         |
+| オセロ（Othello） | `doc/family-model-metadata.md`（別リポジトリ（Kadoka Othello AI）の文書。このリポジトリには存在しない） | パッケージの `metadata.json` ファイル、`tools/family_metadata/script/validate_metadata.py`            | パッケージの `manifest.json` がメタデータを参照します。モデルのバイナリはゲームごとに固有のままです。 |
+| テトリス（Tetris） | `docs/AIモデルメタデータ.md`（別リポジトリ（Kadoka Tetris AI）の文書。このリポジトリには存在しない）            | `models/examples/family_metadata.json`、`tools/family_metadata/script/validate_metadata.py` | メタデータは、Python の設定や将来の C++ ランタイム形式から独立したままです。                |
 
 3つの検証スクリプトは、同じ形式識別子、必須の識別フィールド、対応するゲームの値を使います。オセロでは、ベンチマークの数値が有限であるかも追加で確認します。各ゲームは、固有のランタイムやパッケージのマニフェストとモデル形式を保持します。このメタデータ契約は、それらを置き換えるものではありません。

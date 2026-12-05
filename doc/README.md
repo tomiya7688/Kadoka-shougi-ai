@@ -1,0 +1,124 @@
+# 設計書の目次
+
+- 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
+- 状態: 現行
+- 最終確認日: 2026-12-05
+- 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
+
+## このページの使い方
+
+- まず読む: [全体設計（ARCHITECTURE）](architecture/ARCHITECTURE.md)
+- 機能を変更する: 下の「機能別設計」の表から該当行を選ぶ。
+- 対局ルールを確認する: 「対局とルール」の表から選ぶ。
+- 判断の理由を知る: 「判断記録」の節を見る。
+- 設計書の書き方と検査: [設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
+
+## 正本と更新ルール
+
+- 設計の正本は `doc/` 配下の日本語の文書です。英語の文書は補助翻訳で、食い違う場合は日本語が優先します（[文書言語方針](architecture/DOCUMENTATION_POLICY.md)）。
+- 設計を変えたら、同じ作業でこの目次と該当文書を更新し、最終確認日を直します。
+- 目次の表は、文書の冒頭（目的・状態・最終確認日）と一致させます。
+
+## 全体設計
+
+| 文書                                                                            | 何が分かるか                             |
+| ----------------------------------------------------------------------------- | ---------------------------------- |
+| [ARCHITECTURE](architecture/ARCHITECTURE.md)                                  | 責務境界、依存方向、プレイヤー契約、直近のマイルストーン       |
+| [Runtime / Core / Adapter依存境界](architecture/RUNTIME_CORE_ADAPTER_BOUNDARY.md) | 層ごとの依存許可と、Core・Runtime・Adapter の責務 |
+| [AI Runtime バックエンド境界](ai-runtime-backend.md)                                  | AI実装が対局Runtimeに入る単一の提案境界           |
+| [コンテキストルーティング](architecture/CONTEXT_ROUTING.md)                               | 作業内容ごとに、見るべきソース・テスト・文書             |
+| [兄弟プロジェクトの整合](architecture/SIBLING_PROJECT_ALIGNMENT.md)                      | 兄弟プロジェクトと共有する不変条件と手法               |
+| [手法移植の出典・ライセンス記録](architecture/METHOD_PORTING_PROVENANCE.md)                  | 外部・兄弟プロジェクトからの手法移植の記録形式            |
+| [C++安全性CI](architecture/CPP_SAFETY_CI.md)                                     | プルリクエストごとに実行する C++ の安全性検査          |
+| [図表](diagrams/README.md)                                                      | 設計図の置き場所と図の形式の方針                   |
+
+## 対局とルール
+
+| 文書                                                                           | 何が分かるか                                     |
+| ---------------------------------------------------------------------------- | ------------------------------------------ |
+| [Engine Runtime Contract](specifications/ENGINE_RUNTIME.md)                  | player・runtime・Shogi core の間の1手API と契約     |
+| [指し手生成の仕様](specifications/MOVE_GENERATION.md)                                | 擬似合法手生成の責務と打ちの制限                           |
+| [合法手生成](specifications/LEGAL_MOVE_GENERATION.md)                             | 玉の安全性を扱う合法手生成層と打ち歩詰め                       |
+| [千日手の裁定](specifications/REPETITION_ADJUDICATION.md)                          | 同一局面の定義と連続王手による千日手の判定                      |
+| [持将棋と入玉宣言の裁定](specifications/IMPASSE_ADJUDICATION.md)                        | 入玉宣言、点数による裁定、500手の持将棋                      |
+| [対局結果契約](specifications/GAME_OUTCOME.md)                                     | 結果（result）と理由（reason）を分けた `GameOutcome` の値 |
+| [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                 | 公式の対局時計と時間切れの扱い                            |
+| [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.md)                  | GUIなしで2つのエンジンを対戦させる仕様                      |
+| [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                        |
+| [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                  |
+| [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                              |
+
+## AI パッケージとモデル管理
+
+| 文書                                                                                                             | 何が分かるか                                          |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [AI Package manifest の権限・資源](specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)                                | AI Package が要求する権限と計算資源の schema                 |
+| [AI Package 整合性検査](specifications/AI_PACKAGE_INTEGRITY_CHECKER.md)                                             | アーカイブとマニフェストの照合                                 |
+| [AI Package サンドボックス backend](specifications/AI_PACKAGE_SANDBOX_BACKEND.md)                                     | 隔離ポリシーと、OS別 backend の共通インターフェース                 |
+| [AI Package サンドボックス実行 runner](specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)                                   | 子プロセスの起動・監視・終了報告                                |
+| [AI Package 推論停止方針](specifications/AI_PACKAGE_INFERENCE_STOP_POLICY.md)                                        | 推論ループを止める条件                                     |
+| [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
+| [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
+| [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                        |
+| [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                             |
+| [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                  |
+| [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                    |
+| [Model Hub の信頼状態ストア](specifications/MODEL_HUB_TRUST_STORE.md)                                                  | パッケージ版ごとの信頼状態と監査情報                              |
+| [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
+| [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
+
+## AI リーグと評価
+
+| 文書                                                               | 何が分かるか                              |
+| ---------------------------------------------------------------- | ----------------------------------- |
+| [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                    | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則        |
+| [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)        | データセットプールの偏りを測る指標                   |
+| [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                | リーグに参加する個体の登録                       |
+| [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)          | リーグの対局の組み方と実行順                      |
+| [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)            | Rating と不確実性の更新方式                   |
+| [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md) | 確信度と不確実性の算出                         |
+| [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)      | Kadoka Best の構成の記録形式                |
+| [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                            | 再評価の queue、予算付き実行、再開 cursor         |
+| [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)     | 再評価する局面の優先順位付け                      |
+| [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)   | 複数のAI backend による再評価と RelabelRecord |
+| [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                          |
+| [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                       |
+
+## 学習とデータセット
+
+| 文書                                                                            | 何が分かるか                     |
+| ----------------------------------------------------------------------------- | -------------------------- |
+| [Training Parser v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                 |
+| [公式学習レシピ v1](training/TRAINING_RECIPE_V1.md)                                  | 公式モデルの学習に使った入力と設定の記録形式     |
+| [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式      |
+| [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理 |
+| [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照               |
+| [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み             |
+| [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決        |
+| [派生Dataset変換器（Transformer）契約](specifications/DATASET_TRANSFORMER.md)          | 派生データセットを作る共通境界            |
+| [学習テンプレートRegistry](specifications/TRAINING_TEMPLATE_REGISTRY.md)              | 学習方式の宣言的なテンプレート登録          |
+
+## 開発・リリース
+
+| 文書                                                                | 何が分かるか                |
+| ----------------------------------------------------------------- | --------------------- |
+| [実装からPRマージまで](development/PR_WORKFLOW.md)                         | 実装からPRマージまでの手順と完了条件   |
+| [Codex ワークフロー](development/CODEX_WORKFLOW.md)                     | Codex に実装を任せる場面とタスクの形 |
+| [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                | PRバックログの判断と理由         |
+| [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md) | 証明書関連の更新に対する確認結果      |
+| [コーディング規約（日本語）](development/coding-guidelines.ja.md)              | 実装規約の正本               |
+| [Coding Guidelines（英語・補助）](development/coding-guidelines.md)      | 実装規約の英語版（補助翻訳）        |
+| [常駐AI通信の状況](development/persistent-ai-transport-status.md)        | 常駐型AIバックエンドの通信の確認結果   |
+| [1.0.0 リリース到達条件](release/1.0.0.md)                                | 1.0.0 の判定基準           |
+| [1.0.0 手動リリース確認チェックリスト](release/1.0.0-manual-checklist.md)        | RC成果物を手動で確認する手順       |
+
+## 判断記録
+
+- 判断記録（ADR）は、重要な判断ごとに1ファイルで残します。形式は [ADR_TEMPLATE](../.claude/cloud-rules/ADR_TEMPLATE.md) を使います。
+- 作業単位の判断の記録は、[オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)と[Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md)にあります。
+
+## 検証
+
+- 目次と設計書の検査: `python3 tools/check_docs.py doc`
+- 変更した文書のリンク検査: `python3 tools/check_links.py <変更した文書>`
+- 整形の検査: `BASE_SHA=$(git rev-parse origin/main) HEAD_SHA=HEAD python3 tools/check_markdown_format.py`

@@ -1,5 +1,6 @@
 # Engine Runtime Contract（エンジン実行時の契約）
 
+- 状態: 現行
 - 目的: player、runtime、Shogi core の間の契約（1手API、結果、外部AIとの境界）を定めます。
 - 最終確認日: 2026-12-05
 
