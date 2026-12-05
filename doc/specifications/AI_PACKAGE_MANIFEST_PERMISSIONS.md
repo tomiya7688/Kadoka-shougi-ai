@@ -48,25 +48,25 @@ AI Package は、動作に必要な権限と計算資源を manifest に宣言�
 
 ### 権限（permissions）
 
-| kind | target の意味 | target |
-| --- | --- | --- |
-| `network` | 接続先のホスト名 | 必須 |
-| `filesystem` | 対象のパス | 必須 |
-| `child_process` | 起動するプログラム名 | 必須 |
-| `native_library` | 読み込むライブラリ名 | 必須 |
-| `environment` | 参照する環境変数名 | 必須 |
-| `gpu` | 対象デバイス | 空可（空は既定デバイスを指す） |
+| kind             | target の意味 | target          |
+| ---------------- | ---------- | --------------- |
+| `network`        | 接続先のホスト名   | 必須              |
+| `filesystem`     | 対象のパス      | 必須              |
+| `child_process`  | 起動するプログラム名 | 必須              |
+| `native_library` | 読み込むライブラリ名 | 必須              |
+| `environment`    | 参照する環境変数名  | 必須              |
+| `gpu`            | 対象デバイス     | 空可（空は既定デバイスを指す） |
 
 各要素は `kind`、`target`、`reason` を持ちます。`reason` は必須で、空白だけの値は認めません。
 
 ### 資源（resources）
 
-| kind | 項目 | 範囲 |
-| --- | --- | --- |
-| `cpu_cores` | `amount`（コア数） | 1 以上 4096 以下 |
-| `ram_mb` | `amount`（MB） | 1 以上 16777216 以下 |
-| `vram_mb` | `amount`（MB） | 1 以上 16777216 以下 |
-| `runtime` | `runtime`（実行環境名） | 英小文字・数字・`.` `_` `-` のみ、1 から 64 文字 |
+| kind        | 項目               | 範囲                                |
+| ----------- | ---------------- | --------------------------------- |
+| `cpu_cores` | `amount`（コア数）    | 1 以上 4096 以下                      |
+| `ram_mb`    | `amount`（MB）     | 1 以上 16777216 以下                  |
+| `vram_mb`   | `amount`（MB）     | 1 以上 16777216 以下                  |
+| `runtime`   | `runtime`（実行環境名） | 英小文字・数字・`.` `_` `-` のみ、1 から 64 文字 |
 
 `runtime` の資源は `amount` を持たず、`runtime` 以外の資源は `runtime` を持ちません。どの資源も `reason` は必須です。
 
@@ -86,21 +86,21 @@ AI Package は、動作に必要な権限と計算資源を manifest に宣言�
 
 検査で見つかった問題は、`ManifestIssue` として返します。`ManifestIssue` は、問題の種類（code）、JSON 上の場所（path、例: `$.permissions[0].reason`）、説明（message）を持ちます。
 
-| code | 意味 |
-| --- | --- |
-| `invalid_json` | JSON の構文が不正、またはキーが重複している |
-| `unsupported_schema` | schema 名が違う |
-| `unsupported_version` | version が 1 でない |
-| `unknown_field` | 未知の項目がある |
-| `unknown_permission` | 未知の権限の種類 |
-| `unknown_resource` | 未知の資源の種類 |
-| `missing_field` | 必須の項目がない |
-| `invalid_type` | 値の型が違う |
-| `missing_reason` | 理由がない、または空白だけ |
-| `invalid_target` | 権限の対象が空（gpu 以外） |
-| `invalid_text` | UTF-8 でない、制御文字がある、上限を超える |
+| code                     | 意味                        |
+| ------------------------ | ------------------------- |
+| `invalid_json`           | JSON の構文が不正、またはキーが重複している  |
+| `unsupported_schema`     | schema 名が違う               |
+| `unsupported_version`    | version が 1 でない           |
+| `unknown_field`          | 未知の項目がある                  |
+| `unknown_permission`     | 未知の権限の種類                  |
+| `unknown_resource`       | 未知の資源の種類                  |
+| `missing_field`          | 必須の項目がない                  |
+| `invalid_type`           | 値の型が違う                    |
+| `missing_reason`         | 理由がない、または空白だけ             |
+| `invalid_target`         | 権限の対象が空（gpu 以外）           |
+| `invalid_text`           | UTF-8 でない、制御文字がある、上限を超える  |
 | `invalid_resource_value` | 数量が範囲外、負数・小数、runtime 名が不正 |
-| `duplicate_entry` | 権限または資源が重複している |
+| `duplicate_entry`        | 権限または資源が重複している            |
 
 `deserialize_manifest_permissions` は、schema と version を確認した時点で未対応なら即座に拒否します。それ以外の問題は、可能な限り集めて 1 回の例外で返します。`serialize_manifest_permissions` は、検査で問題が見つかった manifest を直列化しません。
 

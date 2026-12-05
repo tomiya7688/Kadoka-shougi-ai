@@ -37,32 +37,32 @@ struct IntegrityPackageInput {
 
 上限値は次の 3 つです。
 
-| 項目 | 既定値 | 意味 |
-| --- | --- | --- |
-| `max_total_bytes` | 64 MiB | 通常ファイルの合計バイト数 |
+| 項目                | 既定値    | 意味              |
+| ----------------- | ------ | --------------- |
+| `max_total_bytes` | 64 MiB | 通常ファイルの合計バイト数   |
 | `max_entry_bytes` | 16 MiB | 通常ファイル 1 件のバイト数 |
-| `max_entries` | 4096 | エントリ数 |
+| `max_entries`     | 4096   | エントリ数           |
 
 ## 指摘
 
 指摘は `IntegrityFinding` で表します。
 
-| コード | 重大度 | 意味 |
-| --- | --- | --- |
-| `HashMismatch` | Error | エントリの SHA-256 がマニフェストと一致しない |
-| `SizeMismatch` | Error | エントリのバイト数がマニフェストと一致しない |
-| `MissingFile` | Error | マニフェストが宣言したファイルがアーカイブに無い |
-| `UndeclaredFile` | Error | 通常ファイルがマニフェストに宣言されていない |
-| `KindMismatch` | Error | マニフェストは通常ファイルとするが、アーカイブでは別の種別 |
-| `PathTraversal` | Error | パスに `..` を含む |
-| `AbsolutePath` | Error | パスが絶対パス（先頭の `/` やドライブ指定） |
-| `UnsafePath` | Error | 空、制御文字、バックスラッシュ、空要素や `.` を含む |
-| `SymlinkEscape` | Error | シンボリックリンクの参照先、または親経路がルートの外に出る |
-| `SymlinkInsideRoot` | Warning | ルート内を指すシンボリックリンク（許可、記録のみ） |
-| `SizeLimitExceeded` | Error | エントリ数、1 件のサイズ、合計サイズのいずれかが上限を超える |
-| `ApiVersionMismatch` | Error | パッケージとホストの API バージョンが一致しない |
-| `DuplicatePath` | Error | 同じパスのエントリ、またはマニフェストが複数ある |
-| `InvalidDigest` | Error | SHA-256 の文字列が 64 桁の 16 進数ではない |
+| コード                  | 重大度     | 意味                              |
+| -------------------- | ------- | ------------------------------- |
+| `HashMismatch`       | Error   | エントリの SHA-256 がマニフェストと一致しない     |
+| `SizeMismatch`       | Error   | エントリのバイト数がマニフェストと一致しない          |
+| `MissingFile`        | Error   | マニフェストが宣言したファイルがアーカイブに無い        |
+| `UndeclaredFile`     | Error   | 通常ファイルがマニフェストに宣言されていない          |
+| `KindMismatch`       | Error   | マニフェストは通常ファイルとするが、アーカイブでは別の種別   |
+| `PathTraversal`      | Error   | パスに `..` を含む                    |
+| `AbsolutePath`       | Error   | パスが絶対パス（先頭の `/` やドライブ指定）        |
+| `UnsafePath`         | Error   | 空、制御文字、バックスラッシュ、空要素や `.` を含む    |
+| `SymlinkEscape`      | Error   | シンボリックリンクの参照先、または親経路がルートの外に出る   |
+| `SymlinkInsideRoot`  | Warning | ルート内を指すシンボリックリンク（許可、記録のみ）       |
+| `SizeLimitExceeded`  | Error   | エントリ数、1 件のサイズ、合計サイズのいずれかが上限を超える |
+| `ApiVersionMismatch` | Error   | パッケージとホストの API バージョンが一致しない      |
+| `DuplicatePath`      | Error   | 同じパスのエントリ、またはマニフェストが複数ある        |
+| `InvalidDigest`      | Error   | SHA-256 の文字列が 64 桁の 16 進数ではない   |
 
 ## 検査の手順
 
