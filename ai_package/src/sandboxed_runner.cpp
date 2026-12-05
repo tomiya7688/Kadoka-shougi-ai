@@ -529,7 +529,7 @@ SandboxedRunnerExitReport SandboxedRunner::drive(ProcessSession& session, Sandbo
 
         // キャンセル要求は待つ前に確認する
         if (options_.cancel_requested && options_.cancel_requested()) {
-            return stop(session, std::move(report), RunnerOutcome::cancelled, "中止要求により強制終了しました");
+            return stop(session, report, RunnerOutcome::cancelled, "中止要求により強制終了しました");
         }
 
         // 論理時間は待った分だけ進める（実時計を読まない）
@@ -555,7 +555,7 @@ SandboxedRunnerExitReport SandboxedRunner::drive(ProcessSession& session, Sandbo
         }
 
         if (report.elapsed >= options_.timeout) {
-            return stop(session, std::move(report), RunnerOutcome::timed_out, "制限時間を超えたため強制終了しました");
+            return stop(session, report, RunnerOutcome::timed_out, "制限時間を超えたため強制終了しました");
         }
     }
 }

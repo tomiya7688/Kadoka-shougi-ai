@@ -1607,16 +1607,15 @@ std::vector<ManifestIssue> validate_manifest_permissions(const ManifestPermissio
     for (std::size_t index = 0; index < manifest.permissions.size(); ++index) {
         const PermissionRequest& request = manifest.permissions[index];
         const std::string path = "$.permissions[" + std::to_string(index) + "]";
+        // 同じ種類と対象の重複は1件だけ報告する
         if (!seen_permissions.insert({request.kind, request.target}).second) {
             issues.push_back(
                 make_issue(ManifestIssueCode::duplicate_entry, path, "同じ種類と対象の権限が重複しています"));
+        } else if (request.kind == PermissionKind::gpu && gpu_seen) {
+            // gpu の対象は1つの既定デバイスしか表せないため、対象が違う2件目も拒否する（黙って上書きしない）
+            issues.push_back(make_issue(ManifestIssueCode::duplicate_entry, path, "gpu の権限は1件だけ指定できます"));
         }
-        // gpu の対象は1つの既定デバイスしか表せないため、対象が違っても2件目は拒否する（黙って上書きしない）
         if (request.kind == PermissionKind::gpu) {
-            if (gpu_seen) {
-                issues.push_back(
-                    make_issue(ManifestIssueCode::duplicate_entry, path, "gpu の権限は1件だけ指定できます"));
-            }
             gpu_seen = true;
         }
         validate_permission(request, path, issues);

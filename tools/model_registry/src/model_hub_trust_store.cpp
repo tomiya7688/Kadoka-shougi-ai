@@ -1317,18 +1317,22 @@ void ModelHubTrustStore::set(const TrustRecord& record) {
     }
     // 登録の前の状態を控え、直列化した結果が読み込み上限を超えるなら取り消す（serialize と deserialize の往復を保つ）。
     const auto before = records_;
-    // 遮断済みの版への遮断の再登録は、理由だけを更新して参照を残す。
-    if (found != records_.end() && found->second.level == TrustLevel::blocked) {
-        TrustRecord kept = found->second;
-        kept.reason = record.reason;
-        records_.insert_or_assign(key, kept);
-    } else {
-        records_.insert_or_assign(key, record);
-    }
-    if (serialize().size() > kMaxModelHubTrustStoreJsonBytes) {
+    try {
+        // 遮断済みの版への遮断の再登録は、理由だけを更新して参照を残す。
+        if (found != records_.end() && found->second.level == TrustLevel::blocked) {
+            TrustRecord kept = found->second;
+            kept.reason = record.reason;
+            records_.insert_or_assign(key, kept);
+        } else {
+            records_.insert_or_assign(key, record);
+        }
+        if (serialize().size() > kMaxModelHubTrustStoreJsonBytes)
+            throw TrustStoreError(TrustStoreErrorCode::too_large, "$",
+                                  "信頼状態ストアがJSON上限（64KiB）を超えるため登録できません");
+    } catch (...) {
+        // 例外（上限超過や bad_alloc など）の時は、登録の前の状態へ戻す
         records_ = before;
-        throw TrustStoreError(TrustStoreErrorCode::too_large, "$",
-                              "信頼状態ストアがJSON上限（64KiB）を超えるため登録できません");
+        throw;
     }
 }
 
@@ -1410,13 +1414,17 @@ void ModelHubTrustStore::revoke(std::string_view package_id, std::string_view pa
         throw TrustStoreError(TrustStoreErrorCode::not_found, "$", "指定の版は登録されていません");
     // 変更の前の状態を控え、直列化した結果が読み込み上限を超えるなら取り消す（set と同じ往復の契約）
     const auto before = records_;
-    found->second.level = TrustLevel::blocked;
-    found->second.reason = std::string(reason);
-    found->second.updated_at = std::string(updated_at);
-    if (serialize().size() > kMaxModelHubTrustStoreJsonBytes) {
+    try {
+        found->second.level = TrustLevel::blocked;
+        found->second.reason = std::string(reason);
+        found->second.updated_at = std::string(updated_at);
+        if (serialize().size() > kMaxModelHubTrustStoreJsonBytes)
+            throw TrustStoreError(TrustStoreErrorCode::too_large, "$",
+                                  "信頼状態ストアがJSON上限（64KiB）を超えるため遮断できません");
+    } catch (...) {
+        // 例外（上限超過や bad_alloc など）の時は、変更の前の状態へ戻す
         records_ = before;
-        throw TrustStoreError(TrustStoreErrorCode::too_large, "$",
-                              "信頼状態ストアがJSON上限（64KiB）を超えるため遮断できません");
+        throw;
     }
 }
 

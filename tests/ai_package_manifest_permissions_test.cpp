@@ -258,6 +258,14 @@ int main() {
             {PermissionKind::gpu, "cuda:1", "学習のため"},
         };
         assert(has_code(validate_manifest_permissions(two_gpus), ManifestIssueCode::duplicate_entry));
+        assert(validate_manifest_permissions(two_gpus).size() == 1);
+        // 同じ対象の2件は、重複として1件だけ報告する（二重報告しない）
+        ManifestPermissions same_gpu;
+        same_gpu.permissions = {
+            {PermissionKind::gpu, "cuda:0", "推論のため"},
+            {PermissionKind::gpu, "cuda:0", "再推論のため"},
+        };
+        assert(validate_manifest_permissions(same_gpu).size() == 1);
     }
 
     // 10. 未知の項目、不正なJSON、型の誤りは構造化された問題として返す。
