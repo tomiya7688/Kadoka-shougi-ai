@@ -311,7 +311,7 @@ int run_all_tests() {
         R"("profiles":[{"name":"strict","decisions":{"network":"deny","filesystem":"deny",)"
         R"("child_process":"deny","native_library":"deny","environment":"deny","gpu":"ask"}}]})";
     const auto compact_store = SecurityProfileStore::deserialize(compact);
-    check(compact_store.default_profile_name() == "strict" && compact_store.list_profiles().size() == 1,
+    check(compact_store.default_profile_name() == "strict" && compact_store.list_profiles().size() == 3,
           "空白のない入力も読めるべきです");
     check(SecurityProfileStore::deserialize(compact_store.serialize()).serialize() == compact_store.serialize(),
           "読み直した状態の直列化は安定しているべきです");

@@ -215,6 +215,17 @@ void test_revoke_and_relock() {
     still_blocked.reason = "追加の調査結果を記録";
     store.set(still_blocked);
     EXPECT(store.get("candidate-a", "1.0.0")->reason == "追加の調査結果を記録");
+    // 参照は遮断時の値のまま残ること（理由以外は書き換えない）
+    EXPECT(store.get("candidate-a", "1.0.0")->content_sha256 == std::string(64, 'a'));
+    TrustRecord no_refs = make_record("candidate-a", "1.0.0", 'a', TrustLevel::blocked);
+    no_refs.publisher_ref.clear();
+    no_refs.reason = "参照なしで再登録";
+    store.set(no_refs);
+    EXPECT(store.get("candidate-a", "1.0.0")->publisher_ref == "publisher:example-lab");
+    // 空白だけの理由（タブ）は missing_reason として拒否する
+    TrustRecord tab_reason = make_record("candidate-a", "1.0.0", 'a', TrustLevel::blocked);
+    tab_reason.reason = "\t";
+    EXPECT(throws_code([&] { store.set(tab_reason); }, TrustStoreErrorCode::missing_reason));
 
     // 新しい版なら同じパッケージを信頼状態つきで登録できる。
     store.set(make_record("candidate-a", "1.0.1", 'f', TrustLevel::verified));

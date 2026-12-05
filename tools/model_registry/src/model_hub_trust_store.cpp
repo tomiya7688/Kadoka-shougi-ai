@@ -109,12 +109,12 @@ bool valid_utf8(std::string_view value) {
 }
 
 // {
-//   "責務": { "is_blank": "空、または空白（半角スペース）のみかを判定する" },
+//   "責務": { "is_blank": "空、または空白（半角スペース・タブ・改行）のみかを判定する" },
 //   "引数": { "value": "判定する文字列" },
 //   "戻り値": { "blank": "空白以外の文字がなければ true" }
 // }
 bool is_blank(std::string_view value) noexcept {
-    return value.find_first_not_of(' ') == std::string_view::npos;
+    return value.find_first_not_of(" \t\r\n\f\v") == std::string_view::npos;
 }
 
 // {
@@ -919,6 +919,13 @@ void ModelHubTrustStore::set(const TrustRecord& record) {
         if (found->second.level == TrustLevel::blocked && record.level != TrustLevel::blocked)
             throw TrustStoreError(TrustStoreErrorCode::revoked_locked, "$.trust_level",
                                   "遮断済みの版は再信頼できません。新しい版を登録してください");
+    }
+    // 遮断済みの版への遮断の再登録は、理由だけを更新して参照を残す。
+    if (found != records_.end() && found->second.level == TrustLevel::blocked) {
+        TrustRecord kept = found->second;
+        kept.reason = record.reason;
+        records_.insert_or_assign(key, kept);
+        return;
     }
     records_.insert_or_assign(key, record);
 }

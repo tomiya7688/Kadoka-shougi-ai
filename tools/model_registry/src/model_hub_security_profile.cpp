@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <initializer_list>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -1171,14 +1172,18 @@ SecurityProfileStore SecurityProfileStore::deserialize(const std::string_view js
         throw SecurityProfileError(SecurityProfileErrorCode::too_many_profiles, "$.profiles",
                                    "プロファイルの件数が上限を超えています。");
 
+    // 組み込み3種は常に存在させ、保存内容があればそれで上書きする。
     std::map<std::string, SecurityProfile, std::less<>> loaded;
+    for (const char* builtin : {"strict", "standard", "permissive"})
+        loaded.emplace(builtin, make_builtin_security_profile(builtin));
+    std::set<std::string, std::less<>> seen;
     for (std::size_t index = 0; index < profiles->items.size(); ++index) {
         const std::string path = "$.profiles[" + std::to_string(index) + "]";
         SecurityProfile profile = parse_profile(profiles->items[index], path);
-        if (loaded.find(profile.name) != loaded.end())
+        if (!seen.insert(profile.name).second)
             throw SecurityProfileError(SecurityProfileErrorCode::duplicate_entry, path + ".name",
                                        "プロファイル名が重複しています。");
-        loaded.emplace(profile.name, std::move(profile));
+        loaded[profile.name] = std::move(profile);
     }
 
     if (loaded.find(default_profile->text) == loaded.end())
