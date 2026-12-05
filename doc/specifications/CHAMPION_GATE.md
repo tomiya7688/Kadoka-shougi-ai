@@ -149,6 +149,7 @@ flowchart TD
 - 異常系: NaN・無限大、対局内訳の不整合、同一モデル、範囲外の閾値、重複規則、制御文字、不正な UTF-8、未知の版、形式名の違い、改ざん、壊れた JSON、重複キー、NaN の JSON 値。
 - 境界: 対局数・得点率・rating差・安全指標の悪化幅について、ちょうどの値は合格、わずかに下回る値（または超える値）は不合格。
 - 追記: 改ざんされた決定、対局数の下限0を含む不正な決定の追記は拒否し、履歴を変えない。
+- 読み込み: 外部入力の失敗（JSON の不正、改ざん、対局数の下限0を含む不正な入力）は、単体の読み込みでも履歴の読み込みでも `runtime_error` で拒否します。追記の直接呼び出しの不正は `invalid_argument` です。
 - 確認コマンド: `g++ -std=c++20 -Wall -Wextra -Werror -I tools/kadoka_best/include -I tools/ai_league/include tests/champion_gate_test.cpp tools/kadoka_best/src/champion_gate.cpp`（AddressSanitizer と UBSan でも実行し、問題はありませんでした）
 
 ## 関連資料

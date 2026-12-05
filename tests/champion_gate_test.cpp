@@ -598,6 +598,15 @@ void test_serialization() {
     expect_throw<std::runtime_error>([&] { return kadoka::best::deserialize_champion_gate_decision(nan_token); },
                                      "NaNのJSON値は拒否する");
 
+    // 対局数0の決定は、読み込みでも runtime_error で拒否する（追記と同じ入力検査）
+    std::string zero_games_decision = json;
+    const auto zero_key = zero_games_decision.find("\"min_games_champion\":");
+    const auto zero_end = zero_games_decision.find_first_of(",}", zero_key);
+    zero_games_decision.replace(zero_key + 21, zero_end - (zero_key + 21), "0");
+    expect_throw<std::runtime_error>(
+        [&] { return kadoka::best::deserialize_champion_gate_decision(zero_games_decision); },
+        "対局数0の決定は読み込みで拒否する");
+
     // 出力側でも非有限値と未知の版を拒否する
     auto nan_decision = decision;
     nan_decision.candidate.rating = std::numeric_limits<double>::quiet_NaN();
@@ -648,6 +657,15 @@ void test_history_and_names() {
     tampered.replace(tampered.find("\"decision\":\"promote\""), 20, "\"decision\":\"keep_champion\"");
     expect_throw<std::runtime_error>([&] { return kadoka::best::deserialize_champion_gate_history(tampered); },
                                      "履歴内の改ざんされた決定は拒否する");
+
+    // 履歴内の対局数0も、追記の型（invalid_argument）ではなく runtime_error で拒否する
+    std::string zero_games_history = json;
+    const auto history_zero_key = zero_games_history.find("\"min_games_champion\":");
+    const auto history_zero_end = zero_games_history.find_first_of(",}", history_zero_key);
+    zero_games_history.replace(history_zero_key + 21, history_zero_end - (history_zero_key + 21), "0");
+    expect_throw<std::runtime_error>(
+        [&] { return kadoka::best::deserialize_champion_gate_history(zero_games_history); },
+        "履歴内の対局数0は runtime_error で拒否する");
 
     check(kadoka::best::decision_kind_name(GateDecisionKind::promote) == "promote" &&
               kadoka::best::decision_kind_name(GateDecisionKind::keep_champion) == "keep_champion" &&

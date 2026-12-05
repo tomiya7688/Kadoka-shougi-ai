@@ -1588,7 +1588,13 @@ std::string serialize_champion_gate_decision(const GateDecision& decision) {
 }
 
 GateDecision deserialize_champion_gate_decision(std::string_view json) {
-    return decision_from_value(JsonParser(json).parse_document());
+    GateDecision decision = decision_from_value(JsonParser(json).parse_document());
+    // 外部入力の不正（対局数0など）も読み込みで拒否し、失敗の型は runtime_error に統一する
+    const auto issues =
+        validate_gate_input(GateInput{decision.champion, decision.candidate, decision.thresholds, decision.policy});
+    if (!issues.empty())
+        throw std::runtime_error("決定の入力が不正です: " + issues.front().message);
+    return decision;
 }
 
 std::string serialize_champion_gate_history(const ChampionGateHistory& history) {
@@ -1611,8 +1617,14 @@ ChampionGateHistory deserialize_champion_gate_history(std::string_view json) {
     if (version != static_cast<std::uint64_t>(kChampionGateHistoryVersion))
         throw std::runtime_error("未対応の履歴version: " + std::to_string(version));
     ChampionGateHistory history;
-    for (const auto& entry : as_array(object_field(root, "entries"), "entries"))
-        history.append(decision_from_value(entry));
+    for (const auto& entry : as_array(object_field(root, "entries"), "entries")) {
+        // 追記の再検証で出る invalid_argument も、外部入力の失敗として runtime_error に変換する
+        try {
+            history.append(decision_from_value(entry));
+        } catch (const std::invalid_argument& failure) {
+            throw std::runtime_error(failure.what());
+        }
+    }
     return history;
 }
 
