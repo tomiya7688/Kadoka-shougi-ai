@@ -26,7 +26,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 - Dataset の実体の読み書き、ファイルの入出力（呼び出し側が文字列を受け渡す）
 - 重み付きの実抽出（サンプリング）、シード管理、recipe の hash 計算。解決済みの正規化重みを後続の抽出器へ渡す
 - catalog の作成と digest の計算
-- CMake への組み込み（別の作業で行う）
+- CMake への組み込み（登録済み）
 
 ## 入力
 

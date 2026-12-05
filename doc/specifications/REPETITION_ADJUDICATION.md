@@ -10,7 +10,7 @@
 
 千日手は、権威ある将棋の規則に基づく判定ですが、1 手だけの性質ではありません。そのため、合法手の生成の中ではなく、コアの履歴に基づく裁定として扱います。
 
-API `adjudicate_repetition()` は、局面の履歴を受け取り、最新の局面が四回目の出現かどうかを判定します。その結果は、連続王手による反則負けか、通常の千日手による引き分けか、継続かのいずれかです。
+API `adjudicate_repetition()` は、局面の履歴を受け取り、最新の局面が四回目の出現かどうかを判定します。その結果は、連続王手による反則負けか、通常の千日手（指し直し）か、継続かのいずれかです。
 
 ## 範囲
 
@@ -21,7 +21,7 @@ API `adjudicate_repetition()` は、局面の履歴を受け取り、最新の�
 - 同一局面とは、盤面の配置、両者の持ち駒、手番が同じであることです。
 - 四回目の出現で千日手が成立します。
 - 千日手の対象となる一連の手の範囲内で、一方のプレイヤーのすべての手が王手である場合、連続して王手をかけていた側が負けます。
-- それ以外の場合、単一の対局のランタイムレベルでは、通常の千日手または引き分けとして扱います。
+- それ以外の場合、単一の対局のランタイムレベルでは、通常の千日手として扱い、対局結果は指し直し（`GameResult::ReplayRequired`、理由は `GameEndReason::Repetition`）にします。
 
 手数（ply）は、千日手の同一性の一部ではありません。
 
@@ -93,11 +93,11 @@ RepetitionResult adjudicate_repetition(std::span<const Position> history);
 
 ```text
 コアの None                         -> 継続
-コアの Draw                         -> MatchEndReason::RepetitionDraw
-コアの先手/後手が王手で負け          -> MatchEndReason::PerpetualCheckLoss
+コアの Draw（四連続の千日手）         -> GameOutcome: ReplayRequired + GameEndReason::Repetition
+コアの先手/後手が王手で負け          -> GameOutcome: 相手が勝ち（winner）、王手をかけていた側が loser、GameEndReason::PerpetualCheckViolation
 ```
 
-連続王手による反則負けの場合、`MatchResult::losing_side` は王手をかけていた側を示します。`stopped_side` は、合法手がない場合やエンジンの試行を使い切った場合など、運用上の終了のために予約されています。
+連続王手による反則負けの場合、`MatchResult::outcome.loser` は王手をかけていた側を示します。`MatchResult::stopped_side` は、合法手がない場合やエンジンの試行を使い切った場合など、運用上の終了の診断にだけ使い、公式の勝敗は示しません。
 
 ## 回帰テストの要件
 
