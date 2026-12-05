@@ -1,0 +1,5 @@
+# 重複パス: lib/core.txtが2件あり、2件目のハッシュは不一致
+dir lib
+manifest 3 @a lib/core.txt
+file 3 @a lib/core.txt
+file 3 @b lib/core.txt

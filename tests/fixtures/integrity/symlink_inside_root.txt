@@ -1,0 +1,5 @@
+# ルート内のリンク: lib/alias.txt は同じディレクトリのcore.txtを指す（許可、警告のみ）
+dir lib
+manifest 3 @a lib/core.txt
+file 3 @a lib/core.txt
+symlink lib/alias.txt core.txt

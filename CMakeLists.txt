@@ -69,7 +69,8 @@ target_link_libraries(kadoka_shogi_runtime PUBLIC kadoka_shogi_core)
 # { 責務: [kadoka_shogi_ai_package: AI向け局面観測と経路履歴をライブラリにまとめる], 追加: [path_history.cpp: 現在局面と着手経路の保存形式を提供する] }
 add_library(
   kadoka_shogi_ai_package ai_package/src/board_recognition.cpp ai_package/src/json_player_observation_parser.cpp
-                          ai_package/src/observation.cpp ai_package/src/path_history.cpp)
+                          ai_package/src/observation.cpp ai_package/src/path_history.cpp
+                          ai_package/src/integrity_checker.cpp)
 
 add_dependencies(kadoka_shogi_ai_package kadoka_rule_check)
 
@@ -284,6 +285,10 @@ add_test(NAME player_api_test COMMAND player_api_test)
 add_executable(ai_package_json_observation_parser_test tests/ai_package_json_observation_parser_test.cpp)
 target_link_libraries(ai_package_json_observation_parser_test PRIVATE kadoka_shogi_ai_package)
 add_test(NAME ai_package_json_observation_parser_test COMMAND ai_package_json_observation_parser_test)
+
+add_executable(ai_package_integrity_checker_test tests/ai_package_integrity_checker_test.cpp)
+target_link_libraries(ai_package_integrity_checker_test PRIVATE kadoka_shogi_ai_package)
+add_test(NAME ai_package_integrity_checker_test COMMAND ai_package_integrity_checker_test)
 
 add_executable(board_recognition_adapter_test tests/board_recognition_adapter_test.cpp)
 target_link_libraries(board_recognition_adapter_test PRIVATE kadoka_shogi_ai_package)

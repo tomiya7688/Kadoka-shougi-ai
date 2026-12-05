@@ -1,0 +1,4 @@
+# ハッシュ不一致: マニフェストは@a、アーカイブは@b
+dir lib
+manifest 3 @a lib/core.txt
+file 3 @b lib/core.txt

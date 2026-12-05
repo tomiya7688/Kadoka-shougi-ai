@@ -1,0 +1,4 @@
+# 絶対パス: /etc/passwd への書き込みを表す
+manifest 3 @a lib/core.txt
+file 3 @a lib/core.txt
+file 4 @d /etc/passwd

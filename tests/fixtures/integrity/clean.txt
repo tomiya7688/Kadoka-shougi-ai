@@ -1,0 +1,9 @@
+# 形式: api/supported はバージョン、limit は total|entry|count の上限、
+# manifest・file は「サイズ ダイジェスト パス」、symlink は「パス 参照先」、dir は「パス」。
+# ダイジェストの "@x" は x を64桁並べた値の略記（テスト用）。"-" は空。
+# 正常: マニフェストとアーカイブが一致する
+dir lib
+manifest 3 @a lib/core.txt
+file 3 @a lib/core.txt
+manifest 5 @b data/table.txt
+file 5 @b data/table.txt
