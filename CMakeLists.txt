@@ -99,7 +99,8 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
-add_library(kadoka_shogi_training_recipe tools/training_recipe/src/training_recipe.cpp)
+add_library(kadoka_shogi_training_recipe tools/training_recipe/src/training_recipe.cpp
+                              tools/training_recipe/src/training_template_registry.cpp)
 
 add_dependencies(kadoka_shogi_training_recipe kadoka_rule_check)
 
@@ -326,6 +327,10 @@ target_compile_features(kadoka_shogi_dataset_recipe_resolver PUBLIC cxx_std_20)
 add_executable(dataset_recipe_resolver_test tests/dataset_recipe_resolver_test.cpp)
 target_link_libraries(dataset_recipe_resolver_test PRIVATE kadoka_shogi_dataset_recipe_resolver)
 add_test(NAME dataset_recipe_resolver_test COMMAND dataset_recipe_resolver_test)
+
+add_executable(training_template_registry_test tests/training_template_registry_test.cpp)
+target_link_libraries(training_template_registry_test PRIVATE kadoka_shogi_training_recipe)
+add_test(NAME training_template_registry_test COMMAND training_template_registry_test)
 
 add_executable(model_hub_security_view_test tests/model_hub_security_view_test.cpp)
 target_link_libraries(model_hub_security_view_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
