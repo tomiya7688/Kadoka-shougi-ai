@@ -104,19 +104,24 @@ struct IntegrityArchiveEntry {
 /*
 {
   "責務": {
-    "IntegrityManifestEntry": "マニフェストが宣言する通常ファイル1件を表す"
+    "IntegrityManifestEntry": "マニフェストが宣言する通常ファイルまたはシンボリックリンク1件を表す"
   },
   "フィールド": {
     "path": "宣言されたルートからの相対パス",
-    "sha256_hex": "期待するSHA-256の16進文字列（64桁）",
-    "size_bytes": "期待するバイト数"
-  }
+    "sha256_hex": "期待するSHA-256の16進文字列（64桁）。シンボリックリンクでは使わない",
+    "size_bytes": "期待するバイト数。シンボリックリンクでは使わない",
+    "kind": "宣言する種別。通常ファイル（Regular）またはシンボリックリンク（Symlink）のみ有効"
+  },
+  "補足": [
+    "シンボリックリンクの参照先は宣言に含めず、脱出の検査は宣言の有無に関係なく行う"
+  ]
 }
 */
 struct IntegrityManifestEntry {
     std::string path{};
     std::string sha256_hex{};
     std::uint64_t size_bytes{0};
+    IntegrityEntryKind kind{IntegrityEntryKind::Regular};
 };
 
 /*

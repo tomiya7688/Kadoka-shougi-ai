@@ -355,6 +355,136 @@ std::vector<SandboxFeature> all_features() {
 /*
 {
   "責務": {
+    "PartialIsolatedBackend": "隔離を提供するが一部の項目だけ強制でき、未隔離の受理を明示で許す偽 backend を作る"
+  },
+  "引数": {
+    "features": "強制できると報告する項目"
+  },
+  "副作用": {
+    "内部状態": "項目の一覧を保持する"
+  }
+}
+*/
+class PartialIsolatedBackend final : public SandboxBackend {
+  public:
+    explicit PartialIsolatedBackend(std::vector<SandboxFeature> features) : features_(std::move(features)) {}
+
+    /*
+    {
+      "責務": {
+        "name": "偽 backend の識別名を返す"
+      },
+      "戻り値": {
+        "name": "partial-isolated"
+      }
+    }
+    */
+    [[nodiscard]] std::string name() const override {
+        return "partial-isolated";
+    }
+
+    /*
+    {
+      "責務": {
+        "capabilities": "隔離を提供すると報告し、強制できる項目を返す"
+      },
+      "戻り値": {
+        "report": "provides_isolation=true と指定の項目"
+      }
+    }
+    */
+    [[nodiscard]] SandboxCapabilityReport capabilities() const override {
+        SandboxCapabilityReport report{};
+        report.backend_name = name();
+        report.provides_isolation = true;
+        report.enforceable_features = features_;
+        return report;
+    }
+
+    /*
+    {
+      "責務": {
+        "allows_unenforced_policy": "強制できない項目の未隔離での受理を許可する（明示の許可を模擬する）"
+      },
+      "戻り値": {
+        "allowed": "常にtrue"
+      }
+    }
+    */
+    [[nodiscard]] bool allows_unenforced_policy() const noexcept override {
+        return true;
+    }
+
+  private:
+    std::vector<SandboxFeature> features_;
+};
+
+/*
+{
+  "責務": {
+    "ThrowingBackend": "name または capabilities のどちらかで例外を投げる偽 backend を作る"
+  },
+  "引数": {
+    "throw_in_name": "true なら name()、false なら capabilities() で例外を投げる"
+  },
+  "副作用": {
+    "内部状態": "例外を投げる場所を保持する"
+  }
+}
+*/
+class ThrowingBackend final : public SandboxBackend {
+  public:
+    explicit ThrowingBackend(bool throw_in_name) : throw_in_name_(throw_in_name) {}
+
+    /*
+    {
+      "責務": {
+        "name": "名前を返す。throw_in_name のときは例外を投げる"
+      },
+      "戻り値": {
+        "name": "throwing"
+      },
+      "エラー": {
+        "std::runtime_error": "throw_in_name が true の場合"
+      }
+    }
+    */
+    [[nodiscard]] std::string name() const override {
+        if (throw_in_name_)
+            throw std::runtime_error("name が失敗しました");
+        return "throwing";
+    }
+
+    /*
+    {
+      "責務": {
+        "capabilities": "能力を返す。throw_in_name が false のときは例外を投げる"
+      },
+      "戻り値": {
+        "report": "隔離を提供すると報告する能力"
+      },
+      "エラー": {
+        "std::runtime_error": "throw_in_name が false の場合"
+      }
+    }
+    */
+    [[nodiscard]] SandboxCapabilityReport capabilities() const override {
+        if (!throw_in_name_)
+            throw std::runtime_error("capabilities が失敗しました");
+        SandboxCapabilityReport report{};
+        report.backend_name = "throwing";
+        report.provides_isolation = true;
+        report.enforceable_features = all_features();
+        return report;
+    }
+
+  private:
+    bool throw_in_name_;
+};
+
+/*
+{
+  "責務": {
     "sample_launch": "テスト用の起動設定を作る"
   },
   "戻り値": {
@@ -748,6 +878,45 @@ int main() {
         CHECK(json.find("\"unsupported_features\":[\"network\"]") != std::string::npos);
         CHECK(json.find("\"exit_code\":null") != std::string::npos);
         CHECK(json.find("secret-body") == std::string::npos);
+    }
+
+    // 20. 強制できない項目を未隔離で受理した場合（provides_isolation=true でも）、未隔離として報告する
+    {
+        const PartialIsolatedBackend backend({SandboxFeature::gpu});
+        FakeStats stats{};
+        FakeScript script{};
+        script.exit_at_poll = 1;
+        FakeLauncher launcher(script, stats);
+
+        const SandboxedRunnerExitReport report = run_case(backend, launcher, network_manifest());
+        CHECK(report.outcome == RunnerOutcome::completed);
+        CHECK(report.provides_isolation);
+        CHECK(report.unisolated);
+        // 読み取り範囲が空の方針では filesystem_read が必須で、強制できないため未対応の一覧に残る
+        CHECK(std::find(report.unsupported_features.begin(), report.unsupported_features.end(),
+                        SandboxFeature::filesystem_read) != report.unsupported_features.end());
+        CHECK(stats.launches == 1);
+    }
+
+    // 21. backend の name・capabilities が例外を投げても run() は漏らさず、internal_error として報告し、起動しない
+    {
+        for (const bool throw_in_name : {true, false}) {
+            const ThrowingBackend backend(throw_in_name);
+            FakeStats stats{};
+            FakeLauncher launcher(FakeScript{}, stats);
+
+            SandboxedRunnerExitReport report{};
+            bool escaped = false;
+            try {
+                report = run_case(backend, launcher, network_manifest());
+            } catch (const std::exception&) {
+                escaped = true;
+            }
+            CHECK(!escaped);
+            CHECK(report.outcome == RunnerOutcome::internal_error);
+            CHECK(report.state == SandboxedRunnerState::failed);
+            CHECK(stats.launches == 0);
+        }
     }
 
     std::printf("assertions: %d, failures: %d\n", g_assertions, g_failures);

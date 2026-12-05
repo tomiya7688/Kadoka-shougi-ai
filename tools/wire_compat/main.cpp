@@ -176,6 +176,12 @@ void validate_history_fixtures(const std::filesystem::path& root) {
                 events[3].terminal->reason == GameEndReason::Resignation,
             "terminal fixture changed");
 
+    // 以降の逆参照の前に、各イベントの値が入っていることを確かめる（空の optional の逆参照を防ぐ）
+    require(events[0].action.has_value(), "illegal action fixture has no action");
+    require(events[1].action.has_value(), "accepted move fixture has no action");
+    require(events[2].action.has_value(), "resignation fixture has no action");
+    require(events[3].terminal.has_value(), "terminal fixture has no terminal");
+
     // Re-run the action prefix through the authoritative reference bridge.
     GameHistoryRecorder recorder{
         Position::startpos(),

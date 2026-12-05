@@ -62,6 +62,7 @@ enum class InferenceStopPolicyErrorCode : std::uint8_t {
     UnsupportedVersion,
     UnknownField,
     InvalidField,
+    InputTooLarge,
 };
 
 /*
@@ -570,6 +571,7 @@ class InferenceStopPolicy {
     "parse_inference_stop_policy": "schemaとversionを検査しながら、JSON文字列から設定を読み取る"
   },
   "処理": [
+    "0: 入力サイズが1MiB以下かを確かめる（超えれば読まずに拒否する）",
     "1: JSONの構文を解析する",
     "2: schemaが一致するかを確かめる",
     "3: versionが1かを確かめる（中身より先に行う）",
@@ -583,11 +585,13 @@ class InferenceStopPolicy {
     "config": "読み取った設定"
   },
   "エラー": {
-    "MalformedJson": "構文が不正",
+    "InputTooLarge": "入力が1MiBを超える",
+    "MalformedJson": "構文が不正（キーの重複を含む）",
     "SchemaMismatch": "schemaが違う",
     "UnsupportedVersion": "versionが1以外",
     "UnknownField": "未知の項目",
     "InvalidField": "型が合わない",
+    "InputTooLarge": "入力のJSONが1MiBの上限を超える（構文を読む前に拒否する）",
     "（検査と同じ）": "値が不正"
   },
   "補足": [

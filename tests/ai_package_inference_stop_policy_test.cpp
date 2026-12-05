@@ -573,6 +573,43 @@ void check_parse_rejections() {
 /*
 {
   "責務": {
+    "check_parse_limits": "解析の入力サイズ上限と、大きなオブジェクトのキー重複検査を確認する"
+  },
+  "処理": [
+    "1: 上限ちょうどの入力は受理し、上限を1バイト超える入力は読まずに InputTooLarge で拒否する",
+    "2: 多数のキーを持つオブジェクトでも、重複は MalformedJson、重複が無ければ未知の項目として扱う"
+  ]
+}
+*/
+void check_parse_limits() {
+    const std::string header = "\"schema\":\"kadoka.inference_stop_policy\",\"version\":1";
+    // 停止条件を1つ持つ有効な入力（条件が無いと NoStopKindEnabled で拒否される）
+    const std::string valid = "{" + header + ",\"inference\":{\"max_inferences\":10}}";
+    constexpr std::size_t kLimit = 1024 * 1024;
+
+    // 1. 上限ちょうどは受理し、1バイト超えは InputTooLarge で拒否する
+    EXPECT(!capture_error([&]() {
+                return parse_inference_stop_policy(valid + std::string(kLimit - valid.size(), ' '));
+            }).has_value());
+    EXPECT(has_code(capture_error([&]() {
+                        return parse_inference_stop_policy(valid + std::string(kLimit - valid.size() + 1, ' '));
+                    }),
+                    InferenceStopPolicyErrorCode::InputTooLarge));
+
+    // 2. キーが多いオブジェクト：重複があれば MalformedJson、無ければ未知の項目として UnknownField
+    std::string many = "{" + header + ",\"inference\":{\"max_inferences\":10}";
+    for (int i = 0; i < 20000; ++i) {
+        many += ",\"k" + std::to_string(i) + "\":0";
+    }
+    EXPECT(has_code(capture_error([&]() { return parse_inference_stop_policy(many + "}"); }),
+                    InferenceStopPolicyErrorCode::UnknownField));
+    EXPECT(has_code(capture_error([&]() { return parse_inference_stop_policy(many + ",\"k19999\":1}"); }),
+                    InferenceStopPolicyErrorCode::MalformedJson));
+}
+
+/*
+{
+  "責務": {
     "check_misc": "指数表記と空白の受理、文字列名の安定性、例外の型、本番時計の単調性を確認する"
   }
 }
@@ -637,6 +674,7 @@ int main() {
     check_validation();
     check_serialization();
     check_parse_rejections();
+    check_parse_limits();
     check_misc();
 
     if (g_failures != 0) {

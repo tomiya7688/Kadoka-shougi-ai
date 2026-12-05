@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
+#include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -17,6 +18,9 @@ namespace {
 
 // JSONの入れ子の深さの上限。深すぎる入力で再帰が深くなるのを防ぐ。
 constexpr std::size_t kMaxJsonDepth = 8;
+
+// 解析するJSON文字列の上限（バイト）。これを超える入力は、構文を読む前に拒否する。
+constexpr std::size_t kMaxPolicyJsonBytes = 1024 * 1024;
 
 // 解析した JSON 値の種別。このスキーマで必要な型だけを持つ。
 enum class JsonKind : std::uint8_t { Null, Bool, Number, String, Object };
@@ -350,6 +354,8 @@ std::string_view to_string(InferenceStopPolicyErrorCode code) noexcept {
         return "UnknownField";
     case InferenceStopPolicyErrorCode::InvalidField:
         return "InvalidField";
+    case InferenceStopPolicyErrorCode::InputTooLarge:
+        return "InputTooLarge";
     }
     return "unknown";
 }
@@ -692,6 +698,8 @@ JsonValue JsonReader::read_object() {
         --depth_;
         return object;
     }
+    // このオブジェクトで既に現れたキー。重複の検査を O(log n) で行うために使う。
+    std::set<std::string> seen_keys;
     while (true) {
         skip_ws();
         if (pos_ >= src_.size() || src_[pos_] != '"') {
@@ -699,10 +707,8 @@ JsonValue JsonReader::read_object() {
         }
         std::string key = read_string();
         // 重複キーはどちらを採るか曖昧なので拒否する。
-        for (const auto& existing : object.keys) {
-            if (existing == key) {
-                throw make_error(InferenceStopPolicyErrorCode::MalformedJson, key, "キーが重複しています");
-            }
+        if (!seen_keys.insert(key).second) {
+            throw make_error(InferenceStopPolicyErrorCode::MalformedJson, key, "キーが重複しています");
         }
         skip_ws();
         if (pos_ >= src_.size() || src_[pos_] != ':') {
@@ -828,6 +834,11 @@ InferenceStopPolicyError JsonReader::syntax_error(const char* what) const {
 }
 
 StopPolicyConfig parse_inference_stop_policy(std::string_view json) {
+    // 0: 入力サイズを、構文を読む前に確かめる
+    if (json.size() > kMaxPolicyJsonBytes) {
+        throw make_error(InferenceStopPolicyErrorCode::InputTooLarge, "", "入力が1MiBの上限を超えています");
+    }
+
     // 1: JSONの構文を解析する
     JsonReader reader(json);
     const JsonValue root = reader.read_document();

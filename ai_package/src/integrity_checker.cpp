@@ -284,7 +284,7 @@ std::string to_lower_ascii(std::string_view value) {
   ],
   "引数": {
     "pending": "解決する要素の列（親ディレクトリと必要ならリンク参照先）",
-    "links": "シンボリックリンクの対応表"
+    "links": "シンボリックリンクの対応表（キーはASCIIの小文字に正規化したルート相対パス）"
   },
   "戻り値": {
     "escapes": "ルート外に出る経路ならtrue"
@@ -313,7 +313,8 @@ bool escapes_root(std::deque<std::string> pending, const SymlinkTable& links) {
             continue;
         }
         stack.push_back(std::move(part));
-        const auto link = links.find(join_components(stack));
+        // 表のキーは ASCII の小文字に正規化して登録しているため、同じ形で引き当てる
+        const auto link = links.find(to_lower_ascii(join_components(stack)));
         if (link == links.end()) {
             continue;
         }
@@ -441,7 +442,7 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
         add(IntegrityFindingCode::SizeLimitExceeded, IntegritySeverity::Error, "", "エントリ数が上限を超えています");
     }
 
-    // 2: 字句検査・重複検出・シンボリックリンク表の作成
+    // 2: 字句検査・重複検出・シンボリックリンク表の作成。比較のキーはASCIIの小文字に正規化する
     SymlinkTable links;
     std::map<std::string, std::size_t, std::less<>> usable_index;
     std::set<std::string> seen_entries;
@@ -451,10 +452,11 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
             add(problem->code, IntegritySeverity::Error, entry.path, problem->message);
             continue;
         }
-        // 同じパスの2件目以降は検査対象から外し、重複として記録する
-        if (!seen_entries.insert(entry.path).second) {
+        const std::string key = to_lower_ascii(entry.path);
+        // 大文字小文字だけが違うパスも同じパスとみなし、2件目以降は検査対象から外して重複として記録する
+        if (!seen_entries.insert(key).second) {
             add(IntegrityFindingCode::DuplicatePath, IntegritySeverity::Error, entry.path,
-                "同じパスのエントリが複数あります");
+                "同じパスのエントリが複数あります（大文字小文字の違いは区別しません）");
             continue;
         }
         if (entry.kind == IntegrityEntryKind::Symlink) {
@@ -462,21 +464,24 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
                 add(problem->code, IntegritySeverity::Error, entry.path, problem->message);
                 continue;
             }
-            links.emplace(entry.path, entry.symlink_target);
+            links.emplace(key, entry.symlink_target);
         }
-        usable_index.emplace(entry.path, i);
+        usable_index.emplace(key, i);
+    }
+
+    // マニフェストが宣言するパス（種別は問わない）。比較のキーは2と同じ正規化を使う
+    std::set<std::string> manifest_paths;
+    for (const auto& declared : input.manifest) {
+        manifest_paths.insert(to_lower_ascii(declared.path));
     }
 
     // 3〜4: 経路解決・サイズ・ハッシュ形式・未宣言の検査
-    std::set<std::string> manifest_paths;
-    for (const auto& declared : input.manifest) {
-        manifest_paths.insert(declared.path);
-    }
     std::uint64_t total_bytes = 0;
     bool total_exceeded = false;
     for (std::size_t i = 0; i < input.entries.size(); ++i) {
         const auto& entry = input.entries[i];
-        if (usable_index.find(entry.path) == usable_index.end() || usable_index.at(entry.path) != i) {
+        const std::string key = to_lower_ascii(entry.path);
+        if (usable_index.find(key) == usable_index.end() || usable_index.at(key) != i) {
             continue;
         }
         // 親ディレクトリの経路（ルートからの実要素）
@@ -497,7 +502,13 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
                     "参照先がルートの外に出るシンボリックリンクです: " + entry.symlink_target);
                 continue;
             }
-            // ルート内を指すリンクは許可し、記録のみ残す
+            // マニフェストに宣言されていないシンボリックリンクは、ルート内を指していても拒否する
+            if (manifest_paths.find(key) == manifest_paths.end()) {
+                add(IntegrityFindingCode::UndeclaredFile, IntegritySeverity::Error, entry.path,
+                    "マニフェストに宣言されていないシンボリックリンクです");
+                continue;
+            }
+            // 宣言されたシンボリックリンクは、ルート内に収まる限り許可し、記録のみ残す
             add(IntegrityFindingCode::SymlinkInsideRoot, IntegritySeverity::Warning, entry.path,
                 "ルート内を参照するシンボリックリンクです: " + entry.symlink_target);
             continue;
@@ -529,39 +540,50 @@ IntegrityReport check_package_integrity(const IntegrityPackageInput& input) {
             add(IntegrityFindingCode::InvalidDigest, IntegritySeverity::Error, entry.path,
                 "エントリのSHA-256形式が不正です");
         }
-        if (manifest_paths.find(entry.path) == manifest_paths.end()) {
+        if (manifest_paths.find(key) == manifest_paths.end()) {
             add(IntegrityFindingCode::UndeclaredFile, IntegritySeverity::Error, entry.path,
                 "マニフェストに宣言されていないファイルです");
         }
     }
 
-    // 5: マニフェストとの突き合わせ
+    // 5: マニフェストとの突き合わせ（比較は大文字小文字を区別しない）
     std::set<std::string> seen_manifest;
     for (const auto& declared : input.manifest) {
         if (const auto problem = check_entry_path(declared.path)) {
             add(problem->code, IntegritySeverity::Error, declared.path, problem->message);
             continue;
         }
-        if (!seen_manifest.insert(declared.path).second) {
+        const std::string key = to_lower_ascii(declared.path);
+        if (!seen_manifest.insert(key).second) {
             add(IntegrityFindingCode::DuplicatePath, IntegritySeverity::Error, declared.path,
-                "マニフェストに同じパスが複数あります");
+                "マニフェストに同じパスが複数あります（大文字小文字の違いは区別しません）");
             continue;
         }
+        if (declared.kind != IntegrityEntryKind::Regular && declared.kind != IntegrityEntryKind::Symlink) {
+            add(IntegrityFindingCode::KindMismatch, IntegritySeverity::Error, declared.path,
+                "マニフェストで宣言できる種別は通常ファイルかシンボリックリンクです");
+            continue;
+        }
+        // シンボリックリンクの宣言はハッシュとサイズを持たないため、通常ファイルの宣言だけ形式を検査する
+        const bool regular_declaration = declared.kind == IntegrityEntryKind::Regular;
         const bool declared_digest_ok = is_sha256_hex(declared.sha256_hex);
-        if (!declared_digest_ok) {
+        if (regular_declaration && !declared_digest_ok) {
             add(IntegrityFindingCode::InvalidDigest, IntegritySeverity::Error, declared.path,
                 "マニフェストのSHA-256形式が不正です");
         }
-        const auto found = usable_index.find(declared.path);
+        const auto found = usable_index.find(key);
         if (found == usable_index.end()) {
             add(IntegrityFindingCode::MissingFile, IntegritySeverity::Error, declared.path,
                 "マニフェストに宣言されたファイルがアーカイブにありません");
             continue;
         }
         const auto& entry = input.entries[found->second];
-        if (entry.kind != IntegrityEntryKind::Regular) {
+        if (entry.kind != declared.kind) {
             add(IntegrityFindingCode::KindMismatch, IntegritySeverity::Error, declared.path,
-                "マニフェストは通常ファイルとして宣言していますが、アーカイブ内の種別が異なります");
+                "マニフェストの宣言とアーカイブ内の種別が異なります");
+            continue;
+        }
+        if (!regular_declaration) {
             continue;
         }
         if (declared_digest_ok && is_sha256_hex(entry.sha256_hex) &&

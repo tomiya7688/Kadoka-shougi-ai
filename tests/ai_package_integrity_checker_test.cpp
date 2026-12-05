@@ -86,7 +86,7 @@ std::string expand_digest(const std::string& token) {
   },
   "処理": [
     "1: __FILEの隣のfixtures/integrityから指定ファイルを開く",
-    "2: 行ごとにkeyを読み、api・supported・limit・manifest・file・symlink・dirの形式で値を積む",
+    "2: 行ごとにkeyを読み、api・supported・limit・manifest・manifest-symlink・file・symlink・dirの形式で値を積む",
     "3: 未知のkeyは記述の誤りとして例外にする"
   ],
   "引数": {
@@ -139,6 +139,12 @@ IntegrityPackageInput load_fixture(const std::string& name) {
             std::string token;
             row >> entry.size_bytes >> token >> entry.path;
             entry.sha256_hex = expand_digest(token);
+            input.manifest.push_back(entry);
+        } else if (key == "manifest-symlink") {
+            // シンボリックリンクとして宣言する（ハッシュとサイズは持たない）
+            IntegrityManifestEntry entry;
+            entry.kind = IntegrityEntryKind::Symlink;
+            row >> entry.path;
             input.manifest.push_back(entry);
         } else if (key == "file") {
             IntegrityArchiveEntry entry;
@@ -278,6 +284,14 @@ int main() {
         EXPECT(!report.contains(IntegrityFindingCode::SymlinkEscape));
     }
 
+    // 8b: マニフェストに宣言されていないシンボリックリンクは、ルート内を指していても UndeclaredFile（エラー）にする
+    {
+        const auto report = check_package_integrity(load_fixture("symlink_undeclared.txt"));
+        EXPECT(!report.passed());
+        EXPECT(has_code_at(report, IntegrityFindingCode::UndeclaredFile, "lib/alias.txt"));
+        EXPECT(!report.contains(IntegrityFindingCode::SymlinkInsideRoot));
+    }
+
     // 9: サイズ上限（1件と合計）
     {
         const auto report = check_package_integrity(load_fixture("size_limit.txt"));
@@ -331,6 +345,56 @@ int main() {
         const auto first = check_package_integrity(load_fixture("symlink_escape.txt"));
         const auto second = check_package_integrity(load_fixture("symlink_escape.txt"));
         EXPECT(first.findings.size() == second.findings.size());
+    }
+
+    // 14: 大文字小文字だけが違うパスは同じパスとみなし、2件目を重複として報告する
+    {
+        auto input = clean_input();
+        input.entries.push_back({"lib/CORE.txt", IntegrityEntryKind::Regular, "", 3, digest('a')});
+        const auto report = check_package_integrity(input);
+        EXPECT(has_code_at(report, IntegrityFindingCode::DuplicatePath, "lib/CORE.txt"));
+        EXPECT(!report.passed());
+
+        // 大文字小文字だけが違うシンボリックリンクの重複も、同じく重複として報告する
+        auto links = clean_input();
+        links.entries.push_back({"lib/Alias.txt", IntegrityEntryKind::Symlink, "core.txt", 0, ""});
+        links.entries.push_back({"lib/alias.txt", IntegrityEntryKind::Symlink, "core.txt", 0, ""});
+        EXPECT(has_code_at(check_package_integrity(links), IntegrityFindingCode::DuplicatePath, "lib/alias.txt"));
+    }
+
+    // 15: マニフェストとアーカイブのパスの照合は、大文字小文字を区別しない
+    {
+        auto input = clean_input();
+        input.manifest[0].path = "LIB/Core.TXT";
+        const auto report = check_package_integrity(input);
+        EXPECT(report.passed());
+        EXPECT(!report.contains(IntegrityFindingCode::MissingFile));
+        EXPECT(!report.contains(IntegrityFindingCode::UndeclaredFile));
+    }
+
+    // 16: 宣言の種別とアーカイブの種別が違えば KindMismatch にする
+    {
+        auto input = clean_input();
+        input.manifest[0].kind = IntegrityEntryKind::Symlink;
+        EXPECT(has_code_at(check_package_integrity(input), IntegrityFindingCode::KindMismatch, "lib/core.txt"));
+
+        auto not_allowed = clean_input();
+        not_allowed.manifest[0].kind = IntegrityEntryKind::Directory;
+        EXPECT(check_package_integrity(not_allowed).contains(IntegrityFindingCode::KindMismatch));
+    }
+
+    // 17: 宣言されたシンボリックリンクはルート内に収まる限り許可し、宣言が無ければ UndeclaredFile にする
+    {
+        auto input = clean_input();
+        input.entries.push_back({"lib/alias.txt", IntegrityEntryKind::Symlink, "core.txt", 0, ""});
+        const auto undeclared = check_package_integrity(input);
+        EXPECT(has_code_at(undeclared, IntegrityFindingCode::UndeclaredFile, "lib/alias.txt"));
+        EXPECT(!undeclared.passed());
+
+        input.manifest.push_back({"lib/alias.txt", "", 0, IntegrityEntryKind::Symlink});
+        const auto declared = check_package_integrity(input);
+        EXPECT(declared.passed());
+        EXPECT(has_code_at(declared, IntegrityFindingCode::SymlinkInsideRoot, "lib/alias.txt"));
     }
 
     // 13: 指摘の名前は安定した英字になる

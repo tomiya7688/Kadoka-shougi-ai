@@ -769,6 +769,165 @@ bool is_runtime_name(std::string_view value) {
 /*
 {
   "責務": {
+    "is_valid_host_name": "network の対象がホスト名の文法に合うかを判定する"
+  },
+  "引数": {
+    "value": "判定するホスト名"
+  },
+  "戻り値": {
+    "valid": "全体253バイト以下、ラベルは1から63バイトの英数字とハイフンのみで、先頭末尾がハイフンでなければtrue"
+  },
+  "補足": [
+    "ワイルドカード（*）、CIDR（/）、IPv6（:）、末尾のドットは拒否する",
+    "IPアドレスの形をした数字だけのラベルは、ホスト名の文法として許可する"
+  ]
+}
+*/
+bool is_valid_host_name(std::string_view value) {
+    constexpr std::size_t kMaxHostNameBytes = 253;
+    constexpr std::size_t kMaxLabelBytes = 63;
+    if (value.empty() || value.size() > kMaxHostNameBytes)
+        return false;
+    // ラベルごとに文字種と長さを確かめる。区切りのドットで始まる・終わる・連続する場合は空ラベルになり拒否される。
+    std::size_t label_start = 0;
+    while (label_start <= value.size()) {
+        std::size_t label_end = value.find('.', label_start);
+        if (label_end == std::string_view::npos)
+            label_end = value.size();
+        const std::string_view label = value.substr(label_start, label_end - label_start);
+        if (label.empty() || label.size() > kMaxLabelBytes)
+            return false;
+        if (label.front() == '-' || label.back() == '-')
+            return false;
+        for (const char ch : label) {
+            const bool allowed =
+                (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-';
+            if (!allowed)
+                return false;
+        }
+        label_start = label_end + 1;
+    }
+    return true;
+}
+
+/*
+{
+  "責務": {
+    "is_valid_absolute_path": "filesystem の対象が、読み取り範囲として安全な絶対パスかを判定する"
+  },
+  "引数": {
+    "value": "判定するパス"
+  },
+  "戻り値": {
+    "valid": "先頭が/で、..の要素を含まず、/そのものでもなければtrue"
+  },
+  "補足": [
+    "/ そのものは全ファイルシステムを指すため拒否する",
+    "制御文字は呼び出し側の is_valid_text で検査する"
+  ]
+}
+*/
+bool is_valid_absolute_path(std::string_view value) {
+    if (value.size() < 2 || value.front() != '/')
+        return false;
+    std::size_t element_start = 1;
+    while (element_start <= value.size()) {
+        std::size_t element_end = value.find('/', element_start);
+        if (element_end == std::string_view::npos)
+            element_end = value.size();
+        const std::string_view element = value.substr(element_start, element_end - element_start);
+        // 親ディレクトリへの移動は、許可した範囲の外を指すおそれがあるため拒否する。
+        if (element == "..")
+            return false;
+        element_start = element_end + 1;
+    }
+    return true;
+}
+
+/*
+{
+  "責務": {
+    "is_valid_program_name": "child_process・native_library の対象が、パスを含まない名前かを判定する"
+  },
+  "引数": {
+    "value": "判定する名前"
+  },
+  "戻り値": {
+    "valid": "空でなく、/ \\ = を含まず、. や .. でなければtrue"
+  },
+  "補足": [
+    "名前の解決は実行環境に任せ、ここではパス指定と引数の区切りを拒否する"
+  ]
+}
+*/
+bool is_valid_program_name(std::string_view value) {
+    if (value.empty() || value == "." || value == "..")
+        return false;
+    for (const char ch : value) {
+        if (ch == '/' || ch == '\\' || ch == '=')
+            return false;
+    }
+    return true;
+}
+
+/*
+{
+  "責務": {
+    "is_valid_environment_name": "environment の対象が、環境変数名の形式かを判定する"
+  },
+  "引数": {
+    "value": "判定する変数名"
+  },
+  "戻り値": {
+    "valid": "先頭が英字かアンダースコアで、以降が英数字とアンダースコアのみならtrue"
+  }
+}
+*/
+bool is_valid_environment_name(std::string_view value) {
+    if (value.empty())
+        return false;
+    const char first = value.front();
+    const bool first_allowed = (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') || first == '_';
+    if (!first_allowed)
+        return false;
+    for (const char ch : value) {
+        const bool allowed =
+            (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';
+        if (!allowed)
+            return false;
+    }
+    return true;
+}
+
+/*
+{
+  "責務": {
+    "is_valid_gpu_device": "gpu の対象が、デバイス識別子の形式かを判定する（空は既定デバイス）"
+  },
+  "引数": {
+    "value": "判定するデバイス識別子"
+  },
+  "戻り値": {
+    "valid": "英数字と._:-のみならtrue"
+  },
+  "補足": [
+    "空の場合は呼び出し側で既定デバイスとして扱うため、この関数では判定しない"
+  ]
+}
+*/
+bool is_valid_gpu_device(std::string_view value) {
+    for (const char ch : value) {
+        const bool allowed = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                             ch == '.' || ch == '_' || ch == ':' || ch == '-';
+        if (!allowed)
+            return false;
+    }
+    return true;
+}
+
+/*
+{
+  "責務": {
     "parse_unsigned_integer": "10進数の非負整数の字句を、数値に変換する"
   },
   "引数": {
@@ -981,11 +1140,18 @@ void validate_reason(const std::string& reason, const std::string& path, std::ve
     "path": "JSONの場所",
     "issues": "問題の追加先"
   },
+  "処理": [
+    "対象が空なら、gpu以外は必須として拒否する",
+    "対象の文字列としての形（UTF-8・制御文字なし・上限長）を検査する",
+    "種類ごとの形式（パス・ホスト名・名前・デバイス識別子）を検査する",
+    "理由を検査する"
+  ],
   "副作用": {
     "issues": "問題があれば追加する"
   },
   "補足": [
-    "gpuの対象は空でもよい（既定デバイスを指す）"
+    "gpuの対象は空でもよい（既定デバイスを指す）",
+    "形式の規則は doc/specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md の権限の表に従う"
   ]
 }
 */
@@ -999,6 +1165,38 @@ void validate_permission(const PermissionRequest& request, const std::string& pa
     } else if (!is_valid_text(request.target)) {
         issues.push_back(make_issue(ManifestIssueCode::invalid_text, path + ".target",
                                     "対象はUTF-8かつ制御文字なしで、上限長以内にしてください"));
+    } else {
+        // 種類ごとの形式に合わない対象は、実行時に広い範囲へ解釈されないよう拒否する。
+        bool format_ok = true;
+        std::string message;
+        switch (request.kind) {
+        case PermissionKind::network:
+            format_ok = is_valid_host_name(request.target);
+            message =
+                "接続先はホスト名（英数字・ハイフン・ドット）で指定してください。ワイルドカードやCIDRは使えません";
+            break;
+        case PermissionKind::filesystem:
+            format_ok = is_valid_absolute_path(request.target);
+            message = "対象は絶対パスで指定し、..の要素を含めず、/そのものは指定できません";
+            break;
+        case PermissionKind::child_process:
+        case PermissionKind::native_library:
+            format_ok = is_valid_program_name(request.target);
+            message = "名前はパス区切り（/ \\）と = を含まない名前で指定してください";
+            break;
+        case PermissionKind::environment:
+            format_ok = is_valid_environment_name(request.target);
+            message = "環境変数名は英字かアンダースコアで始まり、英数字とアンダースコアのみで指定してください";
+            break;
+        case PermissionKind::gpu:
+            // 空は既定デバイスを指すため、ここでは空以外の値だけを検査する。
+            format_ok = is_valid_gpu_device(request.target);
+            message = "デバイス識別子は英数字と . _ : - のみで指定してください";
+            break;
+        }
+        if (!format_ok) {
+            issues.push_back(make_issue(ManifestIssueCode::invalid_target, path + ".target", message));
+        }
     }
     validate_reason(request.reason, path, issues);
 }

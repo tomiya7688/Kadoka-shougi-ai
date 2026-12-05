@@ -396,6 +396,7 @@ SandboxedRunnerExitReport SandboxedRunner::finish_failed(SandboxedRunnerExitRepo
     "SandboxedRunner::run": "方針の作成・判定・起動・監視・報告を一度だけ行い、最終結果を返す"
   },
   "処理": [
+    "backend の名前と能力を取得する。例外は internal_error として報告する",
     "オプション検査、方針作成、backend の判定、隔離の要否の判定の順に進む",
     "判定を通った後だけ起動し、poll_interval ごとに出力を捕捉して終了を確認する",
     "timeout・キャンセルでは強制終了し、grace の間だけ終了を待つ"
@@ -404,7 +405,8 @@ SandboxedRunnerExitReport SandboxedRunner::finish_failed(SandboxedRunnerExitRepo
     "report": "構造化された最終報告。失敗でも必ず返す"
   },
   "エラー": {
-    "std::logic_error": "2回目以降の呼び出し（状態機械の不正な遷移を含む）"
+    "std::logic_error": "2回目以降の呼び出し（状態機械の不正な遷移を含む）",
+    "internal_error": "backend の名前・能力の取得、または起動前後の処理で例外が出た場合（報告として返す）"
   },
   "副作用": {
     "プロセス": "判定を通れば子プロセスを起動し、必要なら強制終了する",
@@ -421,8 +423,16 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
     SandboxedRunnerExitReport report{};
     report.standard_output.limit_bytes = options_.stdout_limit_bytes;
     report.standard_error.limit_bytes = options_.stderr_limit_bytes;
-    report.backend_name = backend_.name();
-    const SandboxCapabilityReport capabilities = backend_.capabilities();
+
+    // backend の名前と能力の取得も例外を出しうるため、失敗は internal_error として報告する
+    SandboxCapabilityReport capabilities{};
+    try {
+        report.backend_name = backend_.name();
+        capabilities = backend_.capabilities();
+    } catch (const std::exception& failure) {
+        return finish_failed(std::move(report), RunnerOutcome::internal_error,
+                             std::string("backend の情報取得で例外が発生しました: ") + failure.what());
+    }
     report.provides_isolation = capabilities.provides_isolation;
 
     // 1. オプションと起動設定の検査（不正なら何も起動しない）
@@ -457,7 +467,9 @@ SandboxedRunnerExitReport SandboxedRunner::run() {
 
         // 5. 判定を通った後だけ起動する
         transition_to(SandboxedRunnerState::prepared);
-        report.unisolated = !capabilities.provides_isolation;
+        // 隔離を提供しない backend、または強制できない項目を残したまま受理された場合は未隔離として報告する
+        report.unisolated =
+            !capabilities.provides_isolation || decision.status == SandboxPrepareStatus::accepted_unisolated;
         std::string error;
         session = launcher_.launch(launch_, error);
         if (!session) {

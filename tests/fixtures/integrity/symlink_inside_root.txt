@@ -3,3 +3,4 @@ dir lib
 manifest 3 @a lib/core.txt
 file 3 @a lib/core.txt
 symlink lib/alias.txt core.txt
+manifest-symlink lib/alias.txt

@@ -2,12 +2,41 @@
 #include "kadoka/ai_package/manifest_permissions.hpp"
 
 #include <cassert>
+#include <cstdio>
 #include <string>
 #include <vector>
 
 using namespace kadoka::shogi::ai_package;
 
 namespace {
+
+// 失敗した検査の件数。CHECK マクロが加算し、main の戻り値に使う。
+int g_failures = 0;
+
+/*
+{
+  "責務": {
+    "check": "条件を1件検査し、失敗なら場所と説明を表示する"
+  },
+  "引数": {
+    "ok": "検査する条件の結果",
+    "expression": "条件の文字列（表示用）",
+    "line": "検査の行番号"
+  },
+  "副作用": {
+    "標準出力": "失敗時に場所を表示する",
+    "内部状態": "失敗件数を加算する"
+  }
+}
+*/
+void check(bool ok, const char* expression, int line) {
+    if (!ok) {
+        ++g_failures;
+        std::printf("FAILED line %d: %s\n", line, expression);
+    }
+}
+
+#define CHECK(expr) check((expr), #expr, __LINE__)
 
 /*
 {
@@ -52,6 +81,26 @@ bool has_code(const std::vector<ManifestIssue>& issues, ManifestIssueCode code) 
             return true;
     }
     return false;
+}
+
+/*
+{
+  "責務": {
+    "target_is_accepted": "権限1件の対象を検査し、問題がなければtrueを返す"
+  },
+  "引数": {
+    "kind": "権限の種類",
+    "target": "検査する対象"
+  },
+  "戻り値": {
+    "accepted": "対象に関する問題が1件も出なければtrue"
+  }
+}
+*/
+bool target_is_accepted(PermissionKind kind, const std::string& target) {
+    ManifestPermissions manifest;
+    manifest.permissions = {{kind, target, "検査のため"}};
+    return validate_manifest_permissions(manifest).empty();
 }
 
 /*
@@ -251,5 +300,66 @@ int main() {
         assert(restored.permissions[0].reason == "時間短縮");
     }
 
+    // 13. 種類ごとの対象の形式に合わない対象は、invalid_target として拒否する。
+    {
+        // filesystem: 絶対パスのみ。..の要素と / そのものは拒否する。
+        CHECK(target_is_accepted(PermissionKind::filesystem, "/models/shogi"));
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "/"));
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "../../etc"));
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "/models/../../etc"));
+        CHECK(!target_is_accepted(PermissionKind::filesystem, "models/shogi"));
+        CHECK(target_is_accepted(PermissionKind::filesystem, "/data/..backup"));
+
+        // network: ホスト名の文法のみ。ワイルドカード・CIDR・空ラベル・長すぎるラベルは拒否する。
+        CHECK(target_is_accepted(PermissionKind::network, "api.example.com"));
+        CHECK(target_is_accepted(PermissionKind::network, "Host-1.example"));
+        CHECK(!target_is_accepted(PermissionKind::network, "*"));
+        CHECK(!target_is_accepted(PermissionKind::network, "*.example.com"));
+        CHECK(!target_is_accepted(PermissionKind::network, "10.0.0.0/8"));
+        CHECK(!target_is_accepted(PermissionKind::network, "example.com:443"));
+        CHECK(!target_is_accepted(PermissionKind::network, "a..b"));
+        CHECK(!target_is_accepted(PermissionKind::network, "example.com."));
+        CHECK(!target_is_accepted(PermissionKind::network, "-bad.example"));
+        CHECK(!target_is_accepted(PermissionKind::network, "bad-.example"));
+        CHECK(!target_is_accepted(PermissionKind::network, "under_score.example"));
+        CHECK(target_is_accepted(PermissionKind::network, std::string(63, 'a') + ".example"));
+        CHECK(!target_is_accepted(PermissionKind::network, std::string(64, 'a') + ".example"));
+        CHECK(!target_is_accepted(PermissionKind::network, std::string(254, 'a')));
+
+        // child_process / native_library: パス区切りと = を含まない名前のみ。
+        CHECK(target_is_accepted(PermissionKind::child_process, "python3"));
+        CHECK(!target_is_accepted(PermissionKind::child_process, "../bin/sh"));
+        CHECK(!target_is_accepted(PermissionKind::child_process, "bin/python3"));
+        CHECK(!target_is_accepted(PermissionKind::child_process, "C:\\tools\\py"));
+        CHECK(!target_is_accepted(PermissionKind::child_process, "--flag=value"));
+        CHECK(!target_is_accepted(PermissionKind::child_process, ".."));
+        CHECK(target_is_accepted(PermissionKind::native_library, "libonnxruntime.so"));
+        CHECK(!target_is_accepted(PermissionKind::native_library, "lib/../evil.so"));
+
+        // environment: 英字かアンダースコアで始まり、英数字とアンダースコアのみ。
+        CHECK(target_is_accepted(PermissionKind::environment, "CUDA_VISIBLE_DEVICES"));
+        CHECK(target_is_accepted(PermissionKind::environment, "_PRIVATE1"));
+        CHECK(!target_is_accepted(PermissionKind::environment, "1ST"));
+        CHECK(!target_is_accepted(PermissionKind::environment, "A=B"));
+        CHECK(!target_is_accepted(PermissionKind::environment, "PATH VALUE"));
+        CHECK(!target_is_accepted(PermissionKind::environment, "MODEL-DIR"));
+
+        // gpu: 空は既定デバイスとして許可し、空以外は識別子の形式に従う。
+        CHECK(target_is_accepted(PermissionKind::gpu, ""));
+        CHECK(target_is_accepted(PermissionKind::gpu, "cuda:0"));
+        CHECK(!target_is_accepted(PermissionKind::gpu, "all devices/*"));
+
+        // 拒否した場合は、問題の code が invalid_target で、場所が対象のJSONを指す。
+        ManifestPermissions wildcard;
+        wildcard.permissions = {{PermissionKind::network, "*", "取得のため"}};
+        const auto issues = validate_manifest_permissions(wildcard);
+        CHECK(has_code(issues, ManifestIssueCode::invalid_target));
+        CHECK(!issues.empty() && issues.front().path == "$.permissions[0].target");
+    }
+
+    if (g_failures != 0) {
+        std::printf("%d check(s) failed\n", g_failures);
+        return 1;
+    }
     return 0;
 }
