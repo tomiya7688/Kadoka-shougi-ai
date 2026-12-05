@@ -70,7 +70,8 @@ target_link_libraries(kadoka_shogi_runtime PUBLIC kadoka_shogi_core)
 add_library(
   kadoka_shogi_ai_package ai_package/src/board_recognition.cpp ai_package/src/json_player_observation_parser.cpp
                           ai_package/src/observation.cpp ai_package/src/path_history.cpp
-                          ai_package/src/integrity_checker.cpp ai_package/src/manifest_permissions.cpp)
+                          ai_package/src/integrity_checker.cpp ai_package/src/manifest_permissions.cpp
+                          ai_package/src/sandbox_policy.cpp ai_package/src/sandbox_backend.cpp)
 
 add_dependencies(kadoka_shogi_ai_package kadoka_rule_check)
 
@@ -141,11 +142,13 @@ target_include_directories(kadoka_shogi_checkpoint_manager
 target_link_libraries(kadoka_shogi_checkpoint_manager PUBLIC kadoka_shogi_checkpoint_store)
 
 # { 責務: [kadoka_shogi_model_registry: model manifest の保存と実行互換判定を提供する], 依存: [kadoka_rule_check] }
-add_library(kadoka_shogi_model_registry tools/model_registry/src/model_registry.cpp)
+add_library(kadoka_shogi_model_registry tools/model_registry/src/model_registry.cpp
+                              tools/model_registry/src/security_view.cpp)
 
 add_dependencies(kadoka_shogi_model_registry kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_model_registry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/model_registry/include)
+target_link_libraries(kadoka_shogi_model_registry PUBLIC kadoka_shogi_ai_package)
 
 # { 責務: [kadoka_shogi_league_scheduler: 競技個体を組み合わせて再現可能な対局計画を作成する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_league_scheduler tools/ai_league/src/match_scheduler.cpp)
@@ -285,6 +288,14 @@ add_test(NAME player_api_test COMMAND player_api_test)
 add_executable(ai_package_json_observation_parser_test tests/ai_package_json_observation_parser_test.cpp)
 target_link_libraries(ai_package_json_observation_parser_test PRIVATE kadoka_shogi_ai_package)
 add_test(NAME ai_package_json_observation_parser_test COMMAND ai_package_json_observation_parser_test)
+
+add_executable(model_hub_security_view_test tests/model_hub_security_view_test.cpp)
+target_link_libraries(model_hub_security_view_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
+add_test(NAME model_hub_security_view_test COMMAND model_hub_security_view_test)
+
+add_executable(ai_package_sandbox_backend_test tests/ai_package_sandbox_backend_test.cpp)
+target_link_libraries(ai_package_sandbox_backend_test PRIVATE kadoka_shogi_ai_package)
+add_test(NAME ai_package_sandbox_backend_test COMMAND ai_package_sandbox_backend_test)
 
 add_executable(ai_package_manifest_permissions_test tests/ai_package_manifest_permissions_test.cpp)
 target_link_libraries(ai_package_manifest_permissions_test PRIVATE kadoka_shogi_ai_package)
