@@ -34,10 +34,13 @@ CIはsource treeのfixtureパスをverifierへ直接渡さない。
 - `player_observation_unsupported_version.json`
 - `player_action_move.json`
 - `player_action_resign.json`
+- `player_action_unsupported_version.json`
 - `action_result_accepted.json`
 - `action_result_illegal.json`
 - `board_state.jsonl`
+- `board_state_unsupported_version.json`
 - `game_aux.jsonl`
+- `game_aux_unsupported_version.json`
 
 CMake installではこれらを:
 

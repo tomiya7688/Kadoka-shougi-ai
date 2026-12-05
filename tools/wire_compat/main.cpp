@@ -157,6 +157,14 @@ void validate_player_fixtures(const std::filesystem::path& root) {
         "AI package parser accepted unsupported version"
     );
 
+    // 目的: PlayerAction のバージョン検証が未対応版を拒否することを確認する
+    const std::string unsupported_action =
+        read_text(root / "player_action_unsupported_version.json");
+    require_rejected(
+        [&] { (void)deserialize_player_action(unsupported_action); },
+        "PlayerAction unsupported version was accepted"
+    );
+
     const std::string move_text =
         read_text(root / "player_action_move.json");
     const PlayerAction move =
@@ -236,6 +244,24 @@ void validate_history_fixtures(const std::filesystem::path& root) {
     require(
         serialize_game_aux_jsonl(events) == aux_text,
         "GameAux JSONL canonical round-trip changed"
+    );
+
+    // 目的: BoardState と GameAux のバージョン検証が未対応版を拒否することを確認する
+    require_rejected(
+        [&] {
+            (void)deserialize_board_state_record(
+                read_text(root / "board_state_unsupported_version.json")
+            );
+        },
+        "BoardState unsupported version was accepted"
+    );
+    require_rejected(
+        [&] {
+            (void)deserialize_game_aux_record(
+                read_text(root / "game_aux_unsupported_version.json")
+            );
+        },
+        "GameAux unsupported version was accepted"
     );
 
     require(
