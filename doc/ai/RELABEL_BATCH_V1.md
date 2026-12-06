@@ -1,5 +1,9 @@
 # 再評価バッチ実行 v1
 
+- 目的: Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを定義します。
+- 状態: v1 仕様
+- 最終確認日: 2026-12-05
+
 Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursorを扱います。
 公開APIは `kadoka/relabel/batch.hpp` と `kadoka/relabel/batch_file_store.hpp`、
 リンク先は `kadoka_shogi_relabeler` です。
@@ -68,13 +72,13 @@ OS・ストレージの電源断耐久性を保証するfsyncは実装してい�
 
 ## 停止理由
 
-| 値 | 意味 |
-| --- | --- |
-| completed | queue末尾まで保存済み |
-| sample_budget | 今回の保存件数上限 |
-| time_budget | 次sampleへ時間を分配できない |
-| node_budget | 次sampleへnodeを分配できない |
-| unaccounted_nodes | node予算指定中に消費量不明のAIが発生 |
+| 値                  | 意味                     |
+| ------------------ | ---------------------- |
+| completed          | queue末尾まで保存済み          |
+| sample_budget      | 今回の保存件数上限              |
+| time_budget        | 次sampleへ時間を分配できない      |
+| node_budget        | 次sampleへnodeを分配できない    |
+| unaccounted_nodes  | node予算指定中に消費量不明のAIが発生  |
 | persistence_failed | 保存先が確定を拒否、未保存recordを返却 |
 
 最後のsampleを保存してnode不明が判明した場合は `unaccounted_nodes` を優先します。

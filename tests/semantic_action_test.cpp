@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/headless_match.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 
@@ -10,20 +11,15 @@ using namespace kadoka::shogi::runtime;
 namespace {
 
 class FixedActionEngine final : public Engine {
-public:
-    explicit FixedActionEngine(
-        EngineAction action,
-        MutualImpasseResponse response = MutualImpasseResponse::Decline
-    ) : action_(action), response_(response) {}
+  public:
+    explicit FixedActionEngine(EngineAction action, MutualImpasseResponse response = MutualImpasseResponse::Decline)
+        : action_(action), response_(response) {}
 
     [[nodiscard]] std::string name() const override {
         return "fixed-action-test-engine";
     }
 
-    [[nodiscard]] SearchResult search(
-        const Position&,
-        const SearchLimits&
-    ) override {
+    [[nodiscard]] SearchResult search(const Position&, const SearchLimits&) override {
         ++calls_;
         SearchResult result;
         result.action = action_;
@@ -31,9 +27,7 @@ public:
         return result;
     }
 
-    [[nodiscard]] MutualImpasseResponse respond_to_mutual_impasse_offer(
-        const Position&
-    ) override {
+    [[nodiscard]] MutualImpasseResponse respond_to_mutual_impasse_offer(const Position&) override {
         ++response_calls_;
         return response_;
     }
@@ -46,7 +40,7 @@ public:
         return response_calls_;
     }
 
-private:
+  private:
     EngineAction action_{EngineAction::Move};
     MutualImpasseResponse response_{MutualImpasseResponse::Decline};
     unsigned calls_{0};
@@ -54,17 +48,14 @@ private:
 };
 
 class OfferThenMoveEngine final : public Engine {
-public:
+  public:
     explicit OfferThenMoveEngine(Move move) : move_(move) {}
 
     [[nodiscard]] std::string name() const override {
         return "offer-then-move-test-engine";
     }
 
-    [[nodiscard]] SearchResult search(
-        const Position&,
-        const SearchLimits&
-    ) override {
+    [[nodiscard]] SearchResult search(const Position&, const SearchLimits&) override {
         ++calls_;
         SearchResult result;
         if (calls_ == 1) {
@@ -80,7 +71,7 @@ public:
         return calls_;
     }
 
-private:
+  private:
     Move move_{};
     unsigned calls_{0};
 };
@@ -119,9 +110,7 @@ int main() {
     }
 
     {
-        const Position initial = Position::from_sfen(
-            "9/PPPPPPPPP/G3K4/9/9/9/9/9/4k4 b 2R2BP 1"
-        );
+        const Position initial = Position::from_sfen("9/PPPPPPPPP/G3K4/9/9/9/9/9/4k4 b 2R2BP 1");
         FixedActionEngine black{EngineAction::DeclareEnteringKing};
         FixedActionEngine white{EngineAction::Move};
 
@@ -137,9 +126,7 @@ int main() {
     }
 
     {
-        const Position initial = Position::from_sfen(
-            "9/PPPPPPPPP/G3K4/9/9/9/9/9/4k4 b 2RB 1"
-        );
+        const Position initial = Position::from_sfen("9/PPPPPPPPP/G3K4/9/9/9/9/9/4k4 b 2RB 1");
         FixedActionEngine black{EngineAction::DeclareEnteringKing};
         FixedActionEngine white{EngineAction::Move};
 
@@ -169,15 +156,10 @@ int main() {
     }
 
     {
-        const Position mutual = Position::from_sfen(
-            "4K4/9/9/9/9/9/9/9/4k4 b "
-            "RB2G2S2N2L9Prb2g2s2n2l9p 1"
-        );
+        const Position mutual = Position::from_sfen("4K4/9/9/9/9/9/9/9/4k4 b "
+                                                    "RB2G2S2N2L9Prb2g2s2n2l9p 1");
         FixedActionEngine black{EngineAction::OfferMutualImpasse};
-        FixedActionEngine white{
-            EngineAction::Move,
-            MutualImpasseResponse::Accept
-        };
+        FixedActionEngine white{EngineAction::Move, MutualImpasseResponse::Accept};
 
         const TurnResult turn = run_engine_turn(black, mutual);
         assert(turn.status == TurnStatus::MutualImpasseOffered);
@@ -195,21 +177,14 @@ int main() {
     }
 
     {
-        const Position mutual = Position::from_sfen(
-            "4K4/9/9/9/9/9/9/9/4k4 b "
-            "RB2G2S2N2L9Prb2g2s2n2l9p 1"
-        );
+        const Position mutual = Position::from_sfen("4K4/9/9/9/9/9/9/9/4k4 b "
+                                                    "RB2G2S2N2L9Prb2g2s2n2l9p 1");
         FixedActionEngine black{EngineAction::OfferMutualImpasse};
-        FixedActionEngine white{
-            EngineAction::Move,
-            MutualImpasseResponse::Accept
-        };
+        FixedActionEngine white{EngineAction::Move, MutualImpasseResponse::Accept};
 
         MatchLimits limits;
-        limits.mutual_impasse_policy =
-            MutualImpassePolicy::Tournament27PointWhiteWinsTie;
-        const MatchResult result =
-            run_headless_match(black, white, mutual, limits);
+        limits.mutual_impasse_policy = MutualImpassePolicy::Tournament27PointWhiteWinsTie;
+        const MatchResult result = run_headless_match(black, white, mutual, limits);
 
         assert(result.outcome.result == GameResult::WhiteWin);
         assert(result.outcome.reason == GameEndReason::Impasse);
@@ -219,22 +194,14 @@ int main() {
     }
 
     {
-        const Position mutual = Position::from_sfen(
-            "4K4/9/9/9/9/9/9/9/4k4 b "
-            "RB2G2S2N2L9Prb2g2s2n2l9p 1"
-        );
-        OfferThenMoveEngine black{
-            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false}
-        };
-        FixedActionEngine white{
-            EngineAction::Move,
-            MutualImpasseResponse::Decline
-        };
+        const Position mutual = Position::from_sfen("4K4/9/9/9/9/9/9/9/4k4 b "
+                                                    "RB2G2S2N2L9Prb2g2s2n2l9p 1");
+        OfferThenMoveEngine black{Move{Square{5, 1}, Square{4, 1}, PieceType::None, false}};
+        FixedActionEngine white{EngineAction::Move, MutualImpasseResponse::Decline};
 
         MatchLimits limits;
         limits.max_plies = 1;
-        const MatchResult result =
-            run_headless_match(black, white, mutual, limits);
+        const MatchResult result = run_headless_match(black, white, mutual, limits);
 
         assert(result.outcome.result == GameResult::Unresolved);
         assert(result.outcome.reason == GameEndReason::PlyLimit);
@@ -245,18 +212,12 @@ int main() {
 
     {
         const Position initial = Position::startpos();
-        OfferThenMoveEngine black{
-            Move{Square{7, 7}, Square{7, 6}, PieceType::None, false}
-        };
-        FixedActionEngine white{
-            EngineAction::Move,
-            MutualImpasseResponse::Accept
-        };
+        OfferThenMoveEngine black{Move{Square{7, 7}, Square{7, 6}, PieceType::None, false}};
+        FixedActionEngine white{EngineAction::Move, MutualImpasseResponse::Accept};
 
         MatchLimits limits;
         limits.max_plies = 1;
-        const MatchResult result =
-            run_headless_match(black, white, initial, limits);
+        const MatchResult result = run_headless_match(black, white, initial, limits);
 
         assert(result.outcome.result == GameResult::Unresolved);
         assert(result.outcome.reason == GameEndReason::PlyLimit);

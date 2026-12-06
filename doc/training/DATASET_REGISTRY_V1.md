@@ -1,5 +1,8 @@
 # Dataset Registry v1
 
+- 状態: 現行（v1）
+- 最終確認日: 2026-12-05
+
 ## 目的
 
 DatasetをIDで登録し、学習・検証・固定評価・リーグ評価で使うデータの出自を追跡します。対局や学習データの内容自体は保存しません。利用側は登録したIDからメタデータを取得し、実データの置き場所を別途管理します。
@@ -10,18 +13,18 @@ DatasetをIDで登録し、学習・検証・固定評価・リーグ評価で�
 
 ## メタデータ
 
-| 項目 | 意味 |
-| --- | --- |
-| `dataset_id` | 安定ID。小文字英数字、`_`、`-` のみ、最大128文字。WindowsとLinuxで同じ識別結果にするため大文字とWindows予約デバイス名（`con`、`prn`、`aux`、`nul`、`com1`〜`com9`、`lpt1`〜`lpt9`）は使えません。 |
-| `source_type` | `self_play`、`imported`、`derived`、`external` のいずれか。 |
-| `generator_model_id/version` | 生成モデルのIDと版。指定時は対で記録。 |
-| `opponent_model_id/version` | 対戦相手のIDと版。指定時は対で記録。 |
-| `parent_dataset_id` | 派生元Dataset。`derived` の場合に必須。 |
-| `generation` | 親がない場合は0。派生時は親の世代+1。 |
-| `search_config_hash`、`training_config_hash` | 任意の小文字64桁SHA-256。空欄は未記録。 |
-| `created_at` | 秒精度のUTC日時 `YYYY-MM-DDTHH:MM:SSZ`。 |
-| `license` | 利用条件。空欄不可。 |
-| `role` | `training`、`validation`、`benchmark`、`league_eval`。 |
+| 項目                                          | 意味                                                                                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `dataset_id`                                | 安定ID。小文字英数字、`_`、`-` のみ、最大128文字。WindowsとLinuxで同じ識別結果にするため大文字とWindows予約デバイス名（`con`、`prn`、`aux`、`nul`、`com1`〜`com9`、`lpt1`〜`lpt9`）は使えません。 |
+| `source_type`                               | `self_play`、`imported`、`derived`、`external` のいずれか。                                                                                     |
+| `generator_model_id/version`                | 生成モデルのIDと版。指定時は対で記録。                                                                                                                   |
+| `opponent_model_id/version`                 | 対戦相手のIDと版。指定時は対で記録。                                                                                                                    |
+| `parent_dataset_id`                         | 派生元Dataset。`derived` の場合に必須。                                                                                                           |
+| `generation`                                | 親がない場合は0。派生時は親の世代+1。                                                                                                                   |
+| `search_config_hash`、`training_config_hash` | 任意の小文字64桁SHA-256。空欄は未記録。                                                                                                               |
+| `created_at`                                | 秒精度のUTC日時 `YYYY-MM-DDTHH:MM:SSZ`。                                                                                                      |
+| `license`                                   | 利用条件。空欄不可。                                                                                                                             |
+| `role`                                      | `training`、`validation`、`benchmark`、`league_eval`。                                                                                     |
 
 モデル情報と設定hashは出自の記録です。実ファイルやライセンス内容の真偽をRegistryが検証するものではありません。登録時と再読込時に親IDの存在と世代を確認し、子が残る間は親を削除できません。用途は単一値で、`list_by_role` は他用途を返しません。
 

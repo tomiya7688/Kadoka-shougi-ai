@@ -17,3 +17,4 @@ SortIncludes: CaseSensitive
 IncludeBlocks: Regroup
 NamespaceIndentation: None
 FixNamespaceComments: true
+ReflowComments: false

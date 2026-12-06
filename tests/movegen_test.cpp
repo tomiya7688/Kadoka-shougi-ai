@@ -1,13 +1,14 @@
+#undef NDEBUG
 #include "kadoka/movegen.hpp"
 
 #include <cassert>
 #include <cstddef>
 
+using kadoka::shogi::generate_pseudo_legal_moves;
 using kadoka::shogi::Move;
 using kadoka::shogi::PieceType;
 using kadoka::shogi::Position;
 using kadoka::shogi::Square;
-using kadoka::shogi::generate_pseudo_legal_moves;
 
 namespace {
 

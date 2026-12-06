@@ -1,5 +1,9 @@
 # AIリーグRating Store v1
 
+- 目的: `RatingStore` が参加者の初期Ratingを登録し、確定済みの1局結果からRatingと不確実性を更新する方式を定めます。
+- 状態: 実装済み（v1、テスト付き、CMake に登録済み）
+- 最終確認日: 2026-12-05
+
 ## 目的
 
 `RatingStore` は `ParticipantRegistry` に登録済みの参加者を初期Ratingへ登録し、確定済みの1局結果から両者のRatingと不確実性を更新します。対局の実行、結果の収集、Scheduler、対局結果Storeは担当しません。呼び出し側は確定した先手・後手と勝敗を `record_result()` に渡します。

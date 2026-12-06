@@ -1,0 +1,4 @@
+# 走査: ../ でルートの外のファイルを指す
+manifest 3 @a lib/core.txt
+file 3 @a lib/core.txt
+file 4 @d ../outside.txt

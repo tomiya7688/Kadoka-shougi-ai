@@ -1,0 +1,4 @@
+# シンボリックリンクの脱出: lib/up は ../../ でルート外を指し、lib/chain.txt はその先を経由する
+dir lib
+symlink lib/up ../../secret
+symlink lib/chain.txt up/x

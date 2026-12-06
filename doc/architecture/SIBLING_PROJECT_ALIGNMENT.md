@@ -1,43 +1,49 @@
 # Sibling Project Alignment
 
-Kadoka Shougi AI, Kadoka Othello AI and Kadoka Tetris AI are sibling projects. Reuse proven engineering methods across them when the same problem exists, but keep game-specific rules, hot paths and language details local.
+- 状態: 現行
+- 目的: Kadoka Shougi AI と兄弟プロジェクトの間で共有する不変条件、採用した手法、相互に還元する手法、レビューの契機を定めます。
+- 最終確認日: 2026-12-05
+
+Kadoka Shougi AI、Kadoka Othello AI、Kadoka Tetris AI は兄弟プロジェクトです。同じ問題がある場合は、実証済みのエンジニアリング手法を相互に再利用します。ただし、ゲーム固有のルール、ホットパス、言語の詳細は各プロジェクトに閉じて管理します。本書では、共有する不変条件、兄弟プロジェクトから採用した手法、相互に還元する手法、レビューの契機を定めます。
+
+この文書の日本語版が正本です。
 
 ## Shared invariants
 
-- Canonical game state belongs to the authoritative core.
-- AI output is a proposal and must pass the same authoritative validation path as human/protocol input.
-- Correctness before strength.
-- Match-time Runtime stays independent from training, Creator, conversion and rich analysis tooling.
-- Randomness/time-sensitive tests use explicit seeds/limits when practical.
-- Headless/structured validation is preferred before GUI/manual validation.
-- Hot paths may use localized performance exceptions without reversing dependency direction.
+- 正準のゲーム状態は、権威あるコアに属する。
+- AI の出力は提案であり、人間やプロトコルからの入力と同じ権威ある検証経路を通らなければならない。
+- 強さより先に正しさを確保する。
+- 対局時の Runtime は、学習、Creator、変換、詳細な分析ツールから独立したままにする。
+- 乱数や時間に依存するテストは、実用的な範囲で明示的な seed や制限を使う。
+- GUI や手作業による検証より、headless/構造化された検証を優先する。
+- ホットパスは、依存方向を逆転させない範囲で、局所的な性能上の例外を使ってよい。
 
 ## Adopted from siblings
 
 ### Kadoka Othello AI
 
-- Runtime / Creator-tooling dependency boundary
-- compact `AI_CONTEXT.md` and Context Routing
-- mechanically verifiable dependency checker
-- model/package/tooling work kept out of normal inference hot paths
+- Runtime / Creator-tooling の依存境界
+- 小さな `AI_CONTEXT.md` と Context Routing
+- 機械的に検証できる依存関係チェッカー
+- モデル、パッケージ、ツール類の作業を、通常の推論ホットパスの外に置くこと
 
 ### Kadoka Tetris AI
 
-- one-command build expectation
-- Linux source CI plus Windows build/artifact evidence
-- deterministic seed discipline
-- distribution/artifact smoke as separate evidence from source tests
-- never report unperformed GUI/artifact validation as passed
+- 一つのコマンドでビルドできるという期待
+- Linux のソース CI と、Windows のビルド/成果物の証跡
+- 決定的な seed の規律
+- 配布物/成果物のスモークテストを、ソースのテストとは別の証跡として扱うこと
+- 実行していない GUI/成果物の検証を、合格と報告しないこと
 
 ### Kadoka Shougi AI
 
-This repository contributes the following back to the siblings:
+本リポジトリは、兄弟プロジェクトに次を還元します:
 
-- correctness-before-strength as an explicit engine principle
-- engine/AI result is non-authoritative until core validation
-- C++ `.clang-format` / `.clang-tidy` baseline
-- narrow core/runtime/protocol dependency direction
-- small reproducible position-based regression tests
+- エンジンの原則として明示した「強さより先に正しさ」
+- エンジンや AI の結果は、コア検証を経るまで権威を持たないこと
+- C++ の `.clang-format` / `.clang-tidy` の基準
+- 狭いコア/ランタイム/プロトコルの依存方向
+- 小さく再現可能な局面ベースの回帰テスト
 
 ## 手法移植の出典とライセンス
 
@@ -45,14 +51,14 @@ This repository contributes the following back to the siblings:
 
 ## Cross-project review trigger
 
-Inspect sibling implementations before introducing or redesigning:
+次のものを導入または再設計する前に、兄弟プロジェクトの実装を確認します:
 
-- CI/build/release workflows
-- common AI engine protocol
-- Runtime/tooling boundaries
-- deterministic benchmark methodology
-- package/model formats
-- coding-policy automation
-- distribution artifact validation
+- CI/ビルド/リリースのワークフロー
+- 共通の AI エンジンプロトコル
+- Runtime/ツールの境界
+- 決定的なベンチマークの方法論
+- パッケージとモデルの形式
+- コーディング方針の自動化
+- 配布物の成果物検証
 
-Do not copy blindly. Adopt only what fits the local game's semantics and performance constraints.
+機械的にコピーしないでください。ローカルのゲームの意味や性能上の制約に合うものだけを採用します。

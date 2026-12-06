@@ -1,0 +1,5 @@
+# APIバージョン不一致: パッケージは2、ホストは1
+api 2
+supported 1
+manifest 3 @a lib/core.txt
+file 3 @a lib/core.txt

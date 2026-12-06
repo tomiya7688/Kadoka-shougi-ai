@@ -1,5 +1,9 @@
 # Model Registry v1
 
+- 目的: Issue #10 のローカル登録APIの manifest、保存、互換性判定の契約を定めます。
+- 状態: 現行の契約です。
+- 最終確認日: 2026-12-05
+
 Issue #10 のローカル登録APIは `kadoka/model_registry/model_registry.hpp` にあります。
 bundled、downloaded、user_trained、externalのmanifestを同じ形式で保存します。
 download、学習テンプレート、GUI、実行sandboxはこのAPIには含みません。
@@ -9,17 +13,17 @@ download、学習テンプレート、GUI、実行sandboxはこのAPIには含�
 `schema` は `kadoka.model_manifest.v1` 固定です。
 [JSON例](../../models/examples/model_manifest_v1.json) を参照してください。
 
-| フィールド | 内容 |
-| --- | --- |
-| `model_id` / `model_version` | 登録key。IDとversionの組を一意にします |
-| `model_type` | 例: `evaluation_search` |
-| `artifact_format` / `artifact_format_version` | 重み・book等の実際の配布形式と版 |
-| `api_version` | 実行APIの版 |
-| `artifact_sha256` | 配布物のSHA-256、64桁小文字hex |
-| `source_kind` / `source_reference` | 出典の種類と識別子。`source_kind` は `bundled`、`downloaded`、`user_trained`、`external` のいずれか |
-| `license` | 配布物の利用ライセンス |
-| `runtime_id` | 必要なruntime |
-| `min_memory_mb` / `min_threads` | 実行に必要な最小資源 |
+| フィールド                                         | 内容                                                                               |
+| --------------------------------------------- | -------------------------------------------------------------------------------- |
+| `model_id` / `model_version`                  | 登録key。IDとversionの組を一意にします                                                        |
+| `model_type`                                  | 例: `evaluation_search`                                                           |
+| `artifact_format` / `artifact_format_version` | 重み・book等の実際の配布形式と版                                                               |
+| `api_version`                                 | 実行APIの版                                                                          |
+| `artifact_sha256`                             | 配布物のSHA-256、64桁小文字hex                                                            |
+| `source_kind` / `source_reference`            | 出典の種類と識別子。`source_kind` は `bundled`、`downloaded`、`user_trained`、`external` のいずれか |
+| `license`                                     | 配布物の利用ライセンス                                                                      |
+| `runtime_id`                                  | 必要なruntime                                                                       |
+| `min_memory_mb` / `min_threads`               | 実行に必要な最小資源                                                                       |
 
 ID、version、type、artifact format、runtime IDはASCII英数字で始まり、
 以降はASCII英数字、dot、underscore、hyphenのみを許可します。

@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/tree/pure_tree.hpp"
 
 #include <cassert>

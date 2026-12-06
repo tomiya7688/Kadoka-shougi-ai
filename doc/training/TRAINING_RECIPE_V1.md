@@ -1,10 +1,26 @@
-# Official Training Recipe v1
+# 公式学習レシピ v1
 
-This manifest records the inputs and configuration used to produce one official model generation. It is a reproducibility record; it does not run training, resolve datasets, or select a champion.
+- 目的: 1つの公式モデル世代の作成に使った入力と設定を記録する、v1 マニフェストの形式を定めます。
+- 状態: 現行（v1）
+- 最終確認日: 2026-12-05
 
-## JSON shape
+> **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
-The v1 document is UTF-8 JSON with these fields:
+## 要約
+
+このマニフェストは、1つの公式モデル世代を作るために使った入力と設定を記録します。再現性のための記録であり、学習の実行、データセットの解決、チャンピオンの選択は行いません。
+
+v1 の主な内容は次のとおりです。
+
+- 形式は UTF-8 の JSON です。
+- データセットは、リビジョンを固定した内容ダイジェストまたは不変のレジストリスナップショット ID で指定します。
+- 読み取り側と書き込み側は、不正な UTF-8 を拒否します。
+- 検証は、呼び出し側が渡すレジストリのデータに対して行います。データセットのパスは開かず、参照を黙って書き換えることもしません。
+- 直列化は決定的です。プロパティの順序、数値の表記、文字列のエスケープを固定しています。
+
+## JSON の形
+
+v1 の文書は、次のフィールドを持つ UTF-8 の JSON です。
 
 ```json
 {
@@ -32,44 +48,45 @@ The v1 document is UTF-8 JSON with these fields:
 }
 ```
 
-- `schema_version` is exactly `1`; readers reject unsupported versions.
-- `datasets` is a non-empty array. Every entry has a `dataset_id`, an immutable non-empty `dataset_revision`, and a finite positive `weight`. The revision is a content digest or immutable registry snapshot ID and must never be retargeted.
-- `source_weights` records the configured proportions for `self`, `external`, `league`, and `human`. All four keys are required.
-- `architecture_id` and `architecture_version` identify the model architecture.
-- Strings use valid UTF-8; readers and writers reject malformed UTF-8.
-- `effective_config` is the canonical, effective architecture/training configuration object stored in the manifest. It contains the values needed to reproduce the generation.
-- `config_hash` is `sha256:` followed by the lowercase SHA-256 digest of the UTF-8 bytes of canonical `effective_config`. The producer computes the digest; this library validates its spelling and preserves both values so a consumer can verify them.
-- `champion_generation` is an unsigned 64-bit integer in the inclusive range `0` to `18446744073709551615`. Fractions, exponents, negative values, and values above the bound are rejected.
-- `autotune_config_id` and `evaluation_result_id` are nullable references. When present, they identify the exact configuration and result used for this generation.
+各フィールドの意味は次のとおりです。
 
-## Validation
+- `schema_version`: 必ず `1` とします。未対応のバージョンは読み取り側が拒否します。
+- `datasets`: 空でない配列です。各要素は `dataset_id`、不変で空でない `dataset_revision`、有限で正の `weight` を持ちます。リビジョンは内容ダイジェストまたは不変のレジストリスナップショット ID で、付け替えてはいけません。
+- `source_weights`: `self`、`external`、`league`、`human` の設定上の比率を記録します。4つのキーすべてが必要です。
+- `architecture_id` と `architecture_version`: モデルのアーキテクチャを識別します。
+- `effective_config`: マニフェストに保存される、正規化された有効なアーキテクチャと学習の設定オブジェクトです。世代を再現するために必要な値を含みます。
+- `config_hash`: 正規化された `effective_config` の UTF-8 バイト列に対する SHA-256 の小文字の16進表記を、`sha256:` の後ろに付けた値です。ダイジェストは生成側が計算します。このライブラリはその表記を検証し、両方の値を保持するため、利用側が検証できます。
+- `champion_generation`: 範囲 `0` から `18446744073709551615` までの符号なし 64 ビット整数です。小数、指数表記、負の値、この上限を超える値は拒否されます。
+- `autotune_config_id` と `evaluation_result_id`: null を許す参照です。値がある場合は、この世代で使った正確な設定と結果を指します。
 
-A recipe is valid only when:
+## 検証
 
-- required strings and references are non-empty;
-- dataset IDs are unique and every `(dataset_id, dataset_revision)` pair exists in the supplied Dataset Registry view;
-- each revision is pinned and each dataset weight is finite and greater than zero;
-- `effective_config` is a canonical JSON object;
-- JSON object/array nesting is limited to 64 containers, including the root object; deeper input is rejected;
-- `config_hash` has the `sha256:` prefix and exactly 64 lowercase hexadecimal digits. The producer is responsible for computing the digest, which consumers can verify from the stored configuration;
-- each source weight is finite and in `[0, 1]`, and the four source weights sum to one within `1e-9`;
-- `champion_generation` is an unsigned 64-bit integer in the documented range; fractions, exponents, negatives, and overflow are rejected;
-- the schema version is supported.
+レシピは、次の条件をすべて満たす場合にのみ有効です。
 
-Validation resolves references against caller-provided registry data. It does not open dataset paths or silently rewrite references. Duplicate IDs, unknown references, invalid weights, malformed JSON, and unsupported versions are errors.
+- 必須の文字列と参照が空でないこと。
+- データセット ID が一意であり、すべての `(dataset_id, dataset_revision)` の組が、渡された Dataset Registry の参照先に存在すること。
+- 各リビジョンが固定されており、各データセットの weight が有限かつ 0 より大きいこと。
+- `effective_config` が正規化された JSON オブジェクトであること。
+- JSON のオブジェクトと配列のネストが、ルートのオブジェクトを含めて 64 個以下であること。これより深い入力は拒否されます。
+- `config_hash` が `sha256:` の接頭辞を持ち、正確に 64 文字の小文字の16進数字であること。ダイジェストは生成側が計算します。利用側は保存された設定から検証できます。
+- 各 source weight が有限で `[0, 1]` の範囲にあり、4つの source weight の合計が `1e-9` の誤差内で 1 になること。
+- `champion_generation` が、文書に定められた範囲の符号なし 64 ビット整数であること。小数、指数表記、負の値、オーバーフローは拒否されます。
+- スキーマのバージョンが対応しているものであること。
 
-## Deterministic serialization
+ID の重複、未知の参照、不正な weight、不正な形式の JSON、未対応のバージョンは、すべてエラーです。
 
-The v1 writer emits compact UTF-8 JSON with no byte-order mark, insignificant whitespace, or trailing newline. Property order is fixed:
+## 決定的な直列化
 
-- top-level: `schema_version`, `datasets`, `source_weights`, `architecture_id`, `architecture_version`, `effective_config`, `config_hash`, `champion_generation`, `autotune_config_id`, `evaluation_result_id`;
-- datasets: entries in ascending UTF-8 byte order of `dataset_id`;
-- dataset entry: `dataset_id`, `dataset_revision`, `weight`;
-- source weights: `external`, `human`, `league`, `self`;
-- object properties inside `effective_config`: ascending UTF-8 byte order; array elements retain their input order.
+v1 の書き込み側は、コンパクトな UTF-8 の JSON を出力します。BOM、不要な空白、末尾の改行はありません。プロパティの順序は次のとおりに固定します。
 
-Strings use UTF-8. The writer escapes quotation marks as `\"`, backslashes as `\`, and the control characters backspace, form feed, newline, carriage return, and tab as `\b`, `\f`, `\n`, `\r`, and `\t`. Other control bytes use lowercase `\u00hh`. Slash and non-ASCII UTF-8 bytes are emitted without escaping. Null is `null`; booleans are lowercase. Dataset weights and source weights use a locale-independent shortest round-trippable decimal representation. Integer fields use unsigned decimal with no sign, fraction, or exponent.
+- トップレベル: `schema_version`、`datasets`、`source_weights`、`architecture_id`、`architecture_version`、`effective_config`、`config_hash`、`champion_generation`、`autotune_config_id`、`evaluation_result_id`。
+- datasets: 要素は `dataset_id` の UTF-8 バイト列の昇順に並べます。
+- データセットの要素: `dataset_id`、`dataset_revision`、`weight`。
+- source weights: `external`、`human`、`league`、`self`。
+- `effective_config` 内のオブジェクトのプロパティ: UTF-8 バイト列の昇順に並べます。配列の要素は入力された順序を保持します。
 
-`effective_config` must itself use compact JSON, sorted object keys, and the string escaping above. Its numeric token spelling is retained as part of the exact configuration bytes. Serialization rejects a non-canonical in-memory configuration string. The `config_hash` is SHA-256 over those exact canonical UTF-8 bytes.
+文字列は UTF-8 です。書き込み側は、引用符を `\"`、バックスラッシュを `\`、制御文字のバックスペース、フォームフィード、改行、復帰、タブをそれぞれ `\b`、`\f`、`\n`、`\r`、`\t` でエスケープします。その他の制御バイトは小文字の `\u00hh` で表します。スラッシュと非 ASCII の UTF-8 バイトはエスケープしません。null は `null`、真偽値は小文字で表します。データセットの weight と source weights は、ロケールに依存しない、往復して同じ値に戻せる最短の10進表記を使います。整数フィールドは、符号・小数・指数のない符号なし10進数で表します。
 
-The manifest stores source weights and per-dataset multipliers as configured. Training code decides how to apply them; the serializer does not normalize or otherwise change them.
+`effective_config` 自体も、コンパクトな JSON、キーのソート、上記の文字列エスケープを使う必要があります。数値トークンの表記は、正確な設定のバイト列の一部として保持されます。直列化は、メモリ上の正規化されていない設定文字列を拒否します。`config_hash` は、これらの正規化された UTF-8 バイト列に対する SHA-256 です。
+
+マニフェストには、source weights とデータセットごとの倍率を設定どおりに保存します。学習のコードがそれらをどう適用するかを決めます。直列化の処理では、正規化などによる変更は行いません。

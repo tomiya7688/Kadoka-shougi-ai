@@ -1,0 +1,5 @@
+# 欠落: マニフェストが宣言したlib/missing.txtがアーカイブに無い
+dir lib
+manifest 3 @a lib/core.txt
+manifest 5 @b lib/missing.txt
+file 3 @a lib/core.txt

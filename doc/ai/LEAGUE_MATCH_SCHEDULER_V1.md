@@ -1,5 +1,8 @@
 # AIリーグ対局Scheduler v1
 
+- 状態: v1 仕様
+- 最終確認日: 2026-12-05
+
 ## 目的
 
 `create_schedule()` は `ParticipantRegistry` から対局設定の一覧を生成します。対局の実行とRating更新は行いません。参加者はRegistryのID順に読み取るため、総当たりモードは同じ入力から常に同じ順序になります。
