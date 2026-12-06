@@ -592,6 +592,9 @@ void test_serialization() {
     expect_throw<std::runtime_error>(
         [&] { return kadoka::best::deserialize_champion_gate_decision("{\"a\":1,\"a\":2}"); },
         "重複したキーは拒否する");
+    // RFC 8259 では先頭ゼロの整数を受理しない
+    expect_throw<std::runtime_error>([&] { return kadoka::best::deserialize_champion_gate_decision("{\"a\":01}"); },
+                                     "先頭に0を付けた数値は拒否する");
 
     std::string nan_token = json;
     nan_token.replace(nan_token.find("\"rating\":1530"), 13, "\"rating\":NaN");

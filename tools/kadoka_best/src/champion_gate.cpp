@@ -671,6 +671,9 @@ class JsonParser {
             ++pos_;
         if (!digit_at(pos_))
             fail("数値の桁がありません");
+        // RFC 8259 では整数部の先頭ゼロの後に数字を続けられない（例: 01 は不正）
+        if (text_[pos_] == '0' && digit_at(pos_ + 1))
+            fail("先頭に0を付けた数値は不正です");
         while (digit_at(pos_))
             ++pos_;
         if (pos_ < text_.size() && text_[pos_] == '.') {
@@ -792,7 +795,7 @@ class JsonParser {
     /*
     {
       "責務": {
-        "append_unicode_escape": "\\uXXXX の4桁を読み、UTF-8としてbufferへ追加する"
+        "append_unicode_escape": "\\uXXXX の4桁を読み、UTF-8として out へ追加する"
       },
       "引数": {
         "out": "追加先の文字列"
@@ -1304,6 +1307,9 @@ GateDecision decision_from_value(const JsonValue& root) {
     if (!issues.empty())
         throw std::runtime_error("決定の入力が不正です: " + issues.front().message);
     const GateEvaluation recomputed = evaluate_champion_gate(input);
+    // 差分が有限値にならない入力は、再計算の段階で問題として拒否される
+    if (!recomputed.decision && !recomputed.issues.empty())
+        throw std::runtime_error("決定の再計算に失敗しました: " + recomputed.issues.front().message);
     if (!recomputed.decision ||
         serialize_champion_gate_decision(*recomputed.decision) != serialize_champion_gate_decision(decision))
         throw std::runtime_error("決定が入力から再計算した結果と一致しません");
@@ -1321,6 +1327,9 @@ std::uint64_t ChampionGateHistory::append(GateDecision decision) {
     if (!issues.empty())
         throw std::invalid_argument("決定の入力が不正です: " + issues.front().message);
     const GateEvaluation recomputed = evaluate_champion_gate(input);
+    // 差分が有限値にならない入力は、再計算の段階で問題として拒否される
+    if (!recomputed.decision && !recomputed.issues.empty())
+        throw std::invalid_argument("決定の再計算に失敗しました: " + recomputed.issues.front().message);
     if (!recomputed.decision ||
         serialize_champion_gate_decision(*recomputed.decision) != serialize_champion_gate_decision(decision))
         throw std::invalid_argument("決定が入力から再計算した結果と一致しません");
