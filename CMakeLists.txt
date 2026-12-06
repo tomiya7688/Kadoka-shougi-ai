@@ -321,6 +321,7 @@ target_link_libraries(model_hub_package_detail_test PRIVATE kadoka_shogi_model_r
 add_test(NAME model_hub_package_detail_test COMMAND model_hub_package_detail_test)
 
 add_library(kadoka_shogi_league_diversity_metrics tools/dataset_registry/src/league_diversity_metrics.cpp)
+target_link_libraries(kadoka_shogi_league_diversity_metrics PUBLIC kadoka_shogi_json)
 target_include_directories(
   kadoka_shogi_league_diversity_metrics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include
                                                ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
@@ -341,6 +342,7 @@ add_library(kadoka_shogi_dataset_recipe_resolver STATIC tools/dataset_registry/s
 target_include_directories(kadoka_shogi_dataset_recipe_resolver
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 target_compile_features(kadoka_shogi_dataset_recipe_resolver PUBLIC cxx_std_20)
+target_link_libraries(kadoka_shogi_dataset_recipe_resolver PUBLIC kadoka_shogi_json)
 
 add_executable(dataset_recipe_resolver_test tests/dataset_recipe_resolver_test.cpp)
 target_link_libraries(dataset_recipe_resolver_test PRIVATE kadoka_shogi_dataset_recipe_resolver)
@@ -351,6 +353,7 @@ target_link_libraries(training_template_registry_test PRIVATE kadoka_shogi_train
 add_test(NAME training_template_registry_test COMMAND training_template_registry_test)
 
 add_library(kadoka_shogi_dataset_transformer STATIC tools/dataset_registry/src/dataset_transformer.cpp)
+target_link_libraries(kadoka_shogi_dataset_transformer PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_dataset_transformer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 
