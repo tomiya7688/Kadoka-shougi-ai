@@ -129,6 +129,7 @@ add_test(NAME training_recipe_test COMMAND training_recipe_test)
 add_library(kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp
                                        tools/kadoka_best/src/participant_registry.cpp)
 add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
+target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
 # { 責務: [kadoka_shogi_dataset_registry: 出自と用途を検証してDataset recordを保存する], 依存: [kadoka_rule_check] }
@@ -331,6 +332,7 @@ target_link_libraries(league_diversity_metrics_test PRIVATE kadoka_shogi_league_
 add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
+target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
                                                              ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
 

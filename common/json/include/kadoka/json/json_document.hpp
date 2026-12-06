@@ -98,7 +98,8 @@ struct Node {
   "フィールド": {
     "max_depth": "入れ子のコンテナ（配列・オブジェクト）の上限。トップレベルのコンテナを1とする",
     "max_input_bytes": "解析する入力の上限（バイト）。超える場合は構文を読まずに拒否する",
-    "ascii_unicode_escapes_only": "真なら \\uXXXX のうち ASCII（0x00-0x7F）以外を拒否する"
+    "ascii_unicode_escapes_only": "真なら \\uXXXX のうち ASCII（0x00-0x7F）以外を拒否する",
+    "require_valid_utf8": "真なら入力全体の不正な UTF-8 を拒否する（既定は真）"
   },
   "補足": [
     "重複キー・制御文字・先頭0の数値・末尾の余分な文字は、どの版でも常に拒否する"
@@ -109,7 +110,65 @@ struct ParseOptions {
     std::size_t max_depth{64};
     std::size_t max_input_bytes{std::numeric_limits<std::size_t>::max()};
     bool ascii_unicode_escapes_only{false};
+    bool require_valid_utf8{true};
 };
+
+/*
+{
+  "責務": "入力のバイト列が UTF-8 として正しいかを検査し、最初の不正な位置を返す",
+  "引数": {
+    "bytes": "検査するバイト列"
+  },
+  "戻り値": {
+    "offset": "最初に不正なバイトの位置。正しければ std::string_view::npos"
+  },
+  "補足": "過長形式・サロゲート（U+D800-U+DFFF）・U+10FFFF を超える形式を拒否する"
+}
+*/
+inline std::size_t first_invalid_utf8_offset(std::string_view bytes) noexcept {
+    std::size_t index = 0;
+    while (index < bytes.size()) {
+        const auto lead = static_cast<unsigned char>(bytes[index]);
+        if (lead <= 0x7FU) {
+            ++index;
+            continue;
+        }
+        std::size_t length = 0;
+        // 2バイト目の許容範囲。E0・ED・F0・F4 だけは範囲を狭める
+        unsigned char second_low = 0x80U;
+        unsigned char second_high = 0xBFU;
+        if (lead >= 0xC2U && lead <= 0xDFU) {
+            length = 2;
+        } else if (lead >= 0xE0U && lead <= 0xEFU) {
+            length = 3;
+            if (lead == 0xE0U)
+                second_low = 0xA0U;
+            if (lead == 0xEDU)
+                second_high = 0x9FU;
+        } else if (lead >= 0xF0U && lead <= 0xF4U) {
+            length = 4;
+            if (lead == 0xF0U)
+                second_low = 0x90U;
+            if (lead == 0xF4U)
+                second_high = 0x8FU;
+        } else {
+            return index;
+        }
+        if (index + length > bytes.size()) {
+            return index;
+        }
+        for (std::size_t k = 1; k < length; ++k) {
+            const auto byte = static_cast<unsigned char>(bytes[index + k]);
+            const unsigned char low = (k == 1) ? second_low : 0x80U;
+            const unsigned char high = (k == 1) ? second_high : 0xBFU;
+            if (byte < low || byte > high) {
+                return index;
+            }
+        }
+        index += length;
+    }
+    return std::string_view::npos;
+}
 
 /*
 {
@@ -225,6 +284,13 @@ class Parser {
     Node parse() {
         if (input_.size() > options_.max_input_bytes) {
             throw ParseError(0, "input exceeds the size limit");
+        }
+        // 文字列の中だけでなく、入力全体の不正なバイト列を先に拒否する
+        if (options_.require_valid_utf8) {
+            const std::size_t bad = first_invalid_utf8_offset(input_);
+            if (bad != std::string_view::npos) {
+                throw ParseError(bad, "invalid UTF-8 byte sequence");
+            }
         }
         skip_ws();
         Node value = parse_value(0);
