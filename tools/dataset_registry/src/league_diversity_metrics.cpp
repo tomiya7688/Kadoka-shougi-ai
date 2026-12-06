@@ -1270,22 +1270,25 @@ constexpr double kRoundedDocumentTolerance = 1e-6;
 /*
 {
   "責務": {
-    "validate_document_contents": "復元した指標が計算規則と整合するかを検証し、整合しない文書を拒否する"
+    "validate_document_contents": "復元した指標を寄与記録から再計算し、文書の値と照合して整合しない文書を拒否する"
   },
   "引数": {
     "metrics": "内容を検証する復元済みの指標"
   },
   "処理": [
-    "1: 小数値が有限で、寄与率と閾値が仕様の範囲内かを確認する",
-    "2: 参加者の空・重複、参加者数との一致、total_samplesとの合計の一致を確認する",
-    "3: 系統別内訳の件数・サンプル数の合計と寄与率の範囲を確認する",
-    "4: 最大寄与率の参加者と値、警告フラグが閾値と整合するかを確認する"
+    "1: 小数値が有限で、閾値と最大寄与率が仕様の範囲内かを確認する",
+    "2: 参加者の空・重複・系統の混在、参加者数との一致、total_samplesとの合計の一致を確認する",
+    "3: 寄与率を sample_count / total_samples から再計算して照合し、有効参加者数・エントロピー・正規化エントロピーを再計算して照合する",
+    "4: 最大寄与率と、その参加者IDが同率の先頭の参加者であることを照合する",
+    "5: 系統別内訳を参加者から再集計して照合し、有効系統数を再計算して照合する",
+    "6: 勝敗の内訳の報告人数とエントロピーを照合し、最後に警告フラグを閾値と照合する"
   ],
   "エラー": {
     "invalid_argument": "上記のいずれかの規則に違反する文書"
   },
   "補足": [
-    "文書は小数点以下6桁に丸められているため、警告フラグは閾値との差が許容誤差より大きい時だけ厳密に照合する"
+    "文書は小数点以下6桁に丸められているため、再計算値との照合は許容誤差 1e-6 で行う",
+    "警告フラグは閾値との差が許容誤差より大きい時だけ厳密に照合する"
   ]
 }
 */
@@ -1298,6 +1301,10 @@ void validate_document_contents(const LeagueDiversityMetrics& metrics) {
         throw std::invalid_argument("metric values must be finite");
     // NaNも拒否するため、否定形ではなく許容範囲の肯定形で判定する
     const auto in_unit_range = [](double value) { return value >= 0.0 && value <= 1.0; };
+    // 丸めた文書の値と再計算値の照合。許容誤差内なら一致とみなす
+    const auto close = [](double actual, double expected) {
+        return std::fabs(actual - expected) <= kRoundedDocumentTolerance;
+    };
     if (!(metrics.max_share_threshold > 0.0 && metrics.max_share_threshold <= 1.0))
         throw std::invalid_argument("max_share_threshold must be in (0, 1]");
     if (!in_unit_range(metrics.max_share))
@@ -1312,38 +1319,95 @@ void validate_document_contents(const LeagueDiversityMetrics& metrics) {
 
     std::set<std::string> ids;
     std::uint64_t sample_sum = 0;
-    double largest_share = 0.0;
+    std::size_t with_family = 0;
     for (const ParticipantContribution& entry : metrics.participants) {
         if (entry.participant_id.empty())
             throw std::invalid_argument("participant id must not be empty");
         if (!ids.insert(entry.participant_id).second)
             throw std::invalid_argument("duplicate participant id");
-        if (!in_unit_range(entry.share))
-            throw std::invalid_argument("participant share must be in [0, 1]");
+        if (entry.family.has_value()) {
+            if (entry.family->empty())
+                throw std::invalid_argument("family name must not be empty");
+            ++with_family;
+        }
         sample_sum = add_checked(sample_sum, entry.sample_count);
-        largest_share = std::max(largest_share, entry.share);
     }
+    if (with_family != 0 && with_family != metrics.participants.size())
+        throw std::invalid_argument("family must be specified for all participants or for none");
     if (sample_sum != metrics.total_samples)
         throw std::invalid_argument("total_samples must equal the sum of participant sample_count");
 
-    // 最大寄与率は参加者の中の最大値であり、その参加者IDも参加者の中から選ばれている必要がある
-    if (ids.count(metrics.max_share_participant_id) == 0)
-        throw std::invalid_argument("max_share_participant_id must be a listed participant");
-    if (std::fabs(metrics.max_share - largest_share) > kRoundedDocumentTolerance)
+    // 寄与率は sample_count / total_samples から再計算し、参加者の並びで最大の参加者を求める
+    const auto total = static_cast<double>(metrics.total_samples);
+    std::vector<double> shares;
+    shares.reserve(metrics.participants.size());
+    const ParticipantContribution* largest = nullptr;
+    for (const ParticipantContribution& entry : metrics.participants) {
+        const double exact = static_cast<double>(entry.sample_count) / total;
+        if (!close(entry.share, exact))
+            throw std::invalid_argument("participant share must match sample_count / total_samples");
+        shares.push_back(exact);
+        // 同率なら先に現れた（ID順で小さい）参加者を残す。作成時と同じ規則
+        if (largest == nullptr || entry.sample_count > largest->sample_count)
+            largest = &entry;
+    }
+
+    // 最大寄与率は参加者の中の最大値であり、その参加者IDも同率の先頭の参加者である必要がある
+    if (metrics.max_share_participant_id != largest->participant_id)
+        throw std::invalid_argument("max_share_participant_id must be the first participant with the largest share");
+    if (!close(metrics.max_share, static_cast<double>(largest->sample_count) / total))
         throw std::invalid_argument("max_share must match the largest participant share");
 
-    // 系統別内訳がある場合は、件数とサンプル数が参加者の合計と一致する必要がある
-    if (!metrics.families.empty()) {
-        std::uint32_t family_participants = 0;
-        std::uint64_t family_samples = 0;
-        for (const FamilyContribution& entry : metrics.families) {
-            if (!in_unit_range(entry.share))
-                throw std::invalid_argument("family share must be in [0, 1]");
-            family_participants += entry.participant_count;
-            family_samples = add_checked(family_samples, entry.sample_count);
-        }
-        if (family_participants != metrics.participant_count || family_samples != metrics.total_samples)
-            throw std::invalid_argument("families must sum to participant_count and total_samples");
+    // 有効参加者数・エントロピー・正規化エントロピーを寄与率から再計算して照合する
+    if (!close(metrics.effective_participants, inverse_simpson_index(shares)))
+        throw std::invalid_argument("effective_participants must match the recomputed value");
+    const double entropy = shannon_entropy(shares);
+    if (!close(metrics.entropy_nats, entropy))
+        throw std::invalid_argument("entropy_nats must match the recomputed value");
+    // 参加者が1名のときは正規化エントロピーを0とする（作成時と同じ規則）
+    const double normalized = metrics.participant_count <= 1
+                                  ? 0.0
+                                  : std::min(1.0, entropy / std::log(static_cast<double>(metrics.participant_count)));
+    if (!close(metrics.normalized_entropy, normalized))
+        throw std::invalid_argument("normalized_entropy must match the recomputed value");
+
+    // 系統別内訳は参加者の系統から再集計する。系統の指定が無い文書では内訳と有効系統数が無いこと
+    std::map<std::string, FamilyContribution> expected_families;
+    for (const ParticipantContribution& entry : metrics.participants) {
+        if (!entry.family.has_value())
+            continue;
+        FamilyContribution& family = expected_families[*entry.family];
+        family.family = *entry.family;
+        family.participant_count += 1;
+        family.sample_count = add_checked(family.sample_count, entry.sample_count);
+    }
+    if (metrics.families.size() != expected_families.size())
+        throw std::invalid_argument("families must list each participant family exactly once");
+    std::set<std::string> seen_families;
+    std::vector<double> family_shares;
+    family_shares.reserve(metrics.families.size());
+    for (const FamilyContribution& entry : metrics.families) {
+        if (!seen_families.insert(entry.family).second)
+            throw std::invalid_argument("duplicate family in families");
+        const auto found = expected_families.find(entry.family);
+        if (found == expected_families.end())
+            throw std::invalid_argument("families must match the participant families");
+        if (entry.participant_count != found->second.participant_count ||
+            entry.sample_count != found->second.sample_count)
+            throw std::invalid_argument("families must match the participant counts and sample counts");
+        const double exact = static_cast<double>(entry.sample_count) / total;
+        if (!close(entry.share, exact))
+            throw std::invalid_argument("family share must match sample_count / total_samples");
+        family_shares.push_back(exact);
+    }
+    if (expected_families.empty()) {
+        if (metrics.effective_families.has_value())
+            throw std::invalid_argument("effective_families must be null when no family is specified");
+    } else {
+        if (!metrics.effective_families.has_value())
+            throw std::invalid_argument("effective_families must be present when families are specified");
+        if (!close(*metrics.effective_families, inverse_simpson_index(family_shares)))
+            throw std::invalid_argument("effective_families must match the recomputed value");
     }
 
     // 勝敗の内訳がある場合は、報告人数が参加者数以下で、エントロピーが件数から再計算した値と一致する必要がある
@@ -1363,7 +1427,7 @@ void validate_document_contents(const LeagueDiversityMetrics& metrics) {
             };
             expected_entropy = shannon_entropy(distribution);
         }
-        if (std::fabs(outcomes.entropy_nats - expected_entropy) > kRoundedDocumentTolerance)
+        if (!close(outcomes.entropy_nats, expected_entropy))
             throw std::invalid_argument("outcomes entropy_nats must match the recorded wins, draws and losses");
     }
 
@@ -1374,7 +1438,6 @@ void validate_document_contents(const LeagueDiversityMetrics& metrics) {
     if (gap < -kRoundedDocumentTolerance && metrics.max_share_warning)
         throw std::invalid_argument("max_share_warning must be false when max_share is within the threshold");
 }
-
 } // namespace
 
 /*

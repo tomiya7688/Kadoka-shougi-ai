@@ -536,6 +536,41 @@ void check_serialization() {
   ]
 }
 */
+/*
+{
+  "責務": {
+    "replace_json_value": "文書中で最初に現れる \"key\": の値を別の値へ置き換える"
+  },
+  "処理": [
+    "\"key\": を探し、その後ろから , または } までを値とみなして置き換える",
+    "見つからない場合は検証の前提が崩れているため例外を投げる"
+  ],
+  "引数": {
+    "text": "対象の文書",
+    "key": "置き換える値のキー名",
+    "value": "置換後の値の文字列"
+  },
+  "戻り値": {
+    "replaced": "置換後の文書"
+  },
+  "副作用": {
+    "なし": "引数を書き換えない"
+  },
+  "エラー": {
+    "runtime_error": "キーが文書に無い場合"
+  }
+}
+*/
+std::string replace_json_value(const std::string& text, const std::string& key, const std::string& value) {
+    const std::string from = "\"" + key + "\":";
+    const std::size_t start = text.find(from);
+    if (start == std::string::npos)
+        throw std::runtime_error("改ざん対象のキーが原文書に無い: " + key);
+    const std::size_t value_start = start + from.size();
+    const std::size_t value_end = text.find_first_of(",}", value_start);
+    return text.substr(0, value_start) + value + text.substr(value_end);
+}
+
 void check_deserialization() {
     using dataset::compute_league_diversity_metrics;
     using dataset::deserialize_league_diversity_metrics;
@@ -640,6 +675,45 @@ void check_deserialization() {
                 replace_once(original, max_id_text, "\"max_share_participant_id\":\"p-z\""));
         },
         "max share participant that is not listed is rejected");
+    // 導出値（有効参加者数・エントロピー・正規化エントロピー・有効系統数）は寄与記録から再計算して照合する
+    check(original.find("\"effective_participants\":2.461538") != std::string::npos &&
+              original.find("\"effective_families\":1.882353") != std::string::npos,
+          "導出値の改ざん対象が原文書の期待値を持つ");
+    expect_invalid(
+        [&] {
+            (void)deserialize_league_diversity_metrics(
+                replace_json_value(original, "effective_participants", "2.000000"));
+        },
+        "effective_participants that differs from the recomputed value is rejected");
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_json_value(original, "entropy_nats", "0.500000")); },
+        "entropy_nats that differs from the recomputed value is rejected");
+    expect_invalid(
+        [&] {
+            (void)deserialize_league_diversity_metrics(replace_json_value(original, "normalized_entropy", "0.500000"));
+        },
+        "normalized_entropy that differs from the recomputed value is rejected");
+    expect_invalid(
+        [&] {
+            (void)deserialize_league_diversity_metrics(replace_json_value(original, "effective_families", "1.000000"));
+        },
+        "effective_families that differs from the recomputed value is rejected");
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_json_value(original, "effective_families", "null")); },
+        "null effective_families while families are listed is rejected");
+
+    // 同率の最大寄与率は、ID順で先の参加者を指す必要がある
+    const std::vector<LeagueContributionRecord> tied{
+        make_record("p-a", std::nullopt, 2), make_record("p-b", std::nullopt, 2), make_record("p-c", std::nullopt, 1)};
+    const std::string tied_original = serialize_league_diversity_metrics(compute_league_diversity_metrics(tied));
+    check(tied_original.find("\"max_share_participant_id\":\"p-a\"") != std::string::npos,
+          "同率の原文書は先頭の参加者を指す");
+    expect_invalid(
+        [&] {
+            (void)deserialize_league_diversity_metrics(replace_once(
+                tied_original, "\"max_share_participant_id\":\"p-a\"", "\"max_share_participant_id\":\"p-b\""));
+        },
+        "tied max share pointing to a later participant is rejected");
 }
 
 } // namespace
