@@ -1,11 +1,14 @@
 #include "kadoka/model_registry/model_registry.hpp"
 
+#include "kadoka/json/json_document.hpp"
+
 #include <algorithm>
 #include <charconv>
 #include <fstream>
 #include <limits>
 #include <map>
 #include <stdexcept>
+#include <system_error>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -91,201 +94,66 @@ void append_utf8(std::string& output, const std::uint32_t codepoint) {
     }
 }
 
-// {
-//   責務: [JsonReader: v1の平坦なJSON objectを型と重複を保って読む],
-//   フィールド: [input_: 入力JSON] [position_: 次の読取位置]
-// }
-class JsonReader {
-  public:
-    // {
-    //   責務: [JsonReader: 入力文字列と読取位置を保持する],
-    //   処理: [1: 初期位置を0にする],
-    //   引数: [input: JSON文字列],
-    //   戻り値: [reader: 読取器]
-    // }
-    explicit JsonReader(const std::string_view input) : input_(input) {}
-
-    // {
-    //   責務: [parse: 1個の平坦なJSON objectを最後まで読む],
-    //   処理: [1: keyと値を読み重複を拒否する] [2: 末尾の余剰文字を拒否する],
-    //   引数: [],
-    //   戻り値: [fields: 文字列または非負整数の全フィールド]
-    // }
-    [[nodiscard]] std::map<std::string, std::variant<std::string, std::uint64_t>> parse() {
-        std::map<std::string, std::variant<std::string, std::uint64_t>> fields;
-        expect('{');
-        if (!consume('}')) {
-            do {
-                const auto key = read_string();
-                expect(':');
-                skip_space();
-                const auto value = position_ < input_.size() && input_[position_] == '"'
-                                       ? std::variant<std::string, std::uint64_t>(read_string())
-                                       : std::variant<std::string, std::uint64_t>(read_number());
-                if (!fields.emplace(key, value).second)
-                    throw std::invalid_argument("duplicate model manifest field");
-                if (consume('}'))
-                    break;
-                expect(',');
-            } while (true);
+/*
+{
+  "責務": "manifest のJSON文字列を共通コアで読み、平坦なフィールドの対応表にする",
+  "引数": {
+    "input": "解析するJSON文字列"
+  },
+  "戻り値": {
+    "fields": "フィールド名から、文字列または非負整数への対応"
+  },
+  "エラー": {
+    "std::invalid_argument": "構文が不正、キーが重複、値が文字列・非負整数以外、UTF-8が不正、または整数が範囲外"
+  },
+  "補足": "入れ子の値は上限1で拒否し、従来の『文字列か非負整数』のメッセージを返す"
+}
+*/
+std::map<std::string, std::variant<std::string, std::uint64_t>> parse_manifest_fields(const std::string_view input) {
+    constexpr const char* kValueError = "model manifest value must be a string or nonnegative integer";
+    ::kadoka::shogi::json::ParseOptions options;
+    options.max_depth = 1;
+    ::kadoka::shogi::json::Node root;
+    try {
+        root = ::kadoka::shogi::json::parse(input, options);
+    } catch (const ::kadoka::shogi::json::ParseError& error) {
+        switch (error.kind()) {
+        case ::kadoka::shogi::json::ParseErrorKind::DuplicateKey:
+            throw std::invalid_argument("duplicate model manifest field");
+        case ::kadoka::shogi::json::ParseErrorKind::InvalidUtf8:
+            throw std::invalid_argument("invalid model manifest UTF-8");
+        case ::kadoka::shogi::json::ParseErrorKind::NestingTooDeep:
+            throw std::invalid_argument(kValueError);
+        default:
+            throw std::invalid_argument("invalid model manifest JSON: " + error.message());
         }
-        skip_space();
-        if (position_ != input_.size())
-            throw std::invalid_argument("trailing model manifest data");
-        return fields;
     }
-
-  private:
-    // {
-    //   責務: [skip_space: JSONで認める空白だけを飛ばす],
-    //   処理: [1: space、tab、CR、LFを読み飛ばす],
-    //   引数: [],
-    //   戻り値: []
-    // }
-    void skip_space() {
-        while (position_ < input_.size() && (input_[position_] == ' ' || input_[position_] == '\t' ||
-                                             input_[position_] == '\r' || input_[position_] == '\n'))
-            ++position_;
+    if (root.kind != ::kadoka::shogi::json::Kind::Object) {
+        throw std::invalid_argument("invalid model manifest JSON punctuation");
     }
-
-    // {
-    //   責務: [consume: 期待文字があれば1文字読む],
-    //   処理: [1: 空白後の文字を照合する],
-    //   引数: [symbol: 期待文字],
-    //   戻り値: [matched: 一致したか]
-    // }
-    bool consume(const char symbol) {
-        skip_space();
-        if (position_ >= input_.size() || input_[position_] != symbol)
-            return false;
-        ++position_;
-        return true;
-    }
-
-    // {
-    //   責務: [expect: JSON区切り文字を必須として読む],
-    //   処理: [1: 不一致なら例外を投げる],
-    //   引数: [symbol: 必須文字],
-    //   戻り値: []
-    // }
-    void expect(const char symbol) {
-        if (!consume(symbol))
-            throw std::invalid_argument("invalid model manifest JSON punctuation");
-    }
-
-    // {
-    //   責務: [read_hex: Unicode escapeの4桁を読む],
-    //   処理: [1: 4桁の16進値を検証する],
-    //   引数: [],
-    //   戻り値: [value: code unit]
-    // }
-    std::uint32_t read_hex() {
-        if (input_.size() - position_ < 4)
-            throw std::invalid_argument("truncated Unicode escape");
-        std::uint32_t value = 0;
-        for (int index = 0; index < 4; ++index) {
-            const char c = input_[position_++];
-            value <<= 4U;
-            if (c >= '0' && c <= '9')
-                value |= static_cast<std::uint32_t>(c - '0');
-            else if (c >= 'a' && c <= 'f')
-                value |= static_cast<std::uint32_t>(c - 'a' + 10);
-            else if (c >= 'A' && c <= 'F')
-                value |= static_cast<std::uint32_t>(c - 'A' + 10);
-            else
-                throw std::invalid_argument("invalid Unicode escape");
+    std::map<std::string, std::variant<std::string, std::uint64_t>> fields;
+    for (std::size_t index = 0; index < root.keys.size(); ++index) {
+        const auto& value = root.values[index];
+        if (value.kind == ::kadoka::shogi::json::Kind::String) {
+            fields.emplace(root.keys[index], value.text);
+        } else if (value.kind == ::kadoka::shogi::json::Kind::Number) {
+            // 数字だけの非負整数に限る。小数・指数・符号は拒否する
+            if (value.text.empty() || value.text.find_first_not_of("0123456789") != std::string::npos) {
+                throw std::invalid_argument(kValueError);
+            }
+            std::uint64_t number = 0;
+            const char* last = value.text.data() + value.text.size();
+            const auto result = std::from_chars(value.text.data(), last, number);
+            if (result.ec != std::errc() || result.ptr != last) {
+                throw std::invalid_argument("model manifest integer out of range");
+            }
+            fields.emplace(root.keys[index], number);
+        } else {
+            throw std::invalid_argument(kValueError);
         }
-        return value;
     }
-
-    // {
-    //   責務: [read_string: JSON stringをescapeとsurrogateを含めて復元する],
-    //   処理: [1: 制御文字を拒否する] [2: escapeを復号する],
-    //   引数: [],
-    //   戻り値: [value: UTF-8文字列]
-    // }
-    std::string read_string() {
-        expect('"');
-        std::string value;
-        while (position_ < input_.size()) {
-            const char c = input_[position_++];
-            if (c == '"') {
-                if (!valid_utf8(value))
-                    throw std::invalid_argument("invalid model manifest UTF-8");
-                return value;
-            }
-            if (static_cast<unsigned char>(c) < 0x20U)
-                throw std::invalid_argument("unescaped control character");
-            if (c != '\\') {
-                value.push_back(c);
-                continue;
-            }
-            if (position_ >= input_.size())
-                throw std::invalid_argument("truncated JSON escape");
-            const char escaped = input_[position_++];
-            if (escaped == 'u') {
-                std::uint32_t codepoint = read_hex();
-                if (codepoint >= 0xD800U && codepoint <= 0xDBFFU) {
-                    if (input_.size() - position_ < 2)
-                        throw std::invalid_argument("missing low surrogate");
-                    const char slash = input_[position_];
-                    const char marker = input_[position_ + 1];
-                    position_ += 2;
-                    if (slash != '\\' || marker != 'u')
-                        throw std::invalid_argument("missing low surrogate");
-                    const auto low = read_hex();
-                    if (low < 0xDC00U || low > 0xDFFFU)
-                        throw std::invalid_argument("invalid low surrogate");
-                    codepoint = 0x10000U + ((codepoint - 0xD800U) << 10U) + (low - 0xDC00U);
-                } else if (codepoint >= 0xDC00U && codepoint <= 0xDFFFU) {
-                    throw std::invalid_argument("unpaired low surrogate");
-                }
-                append_utf8(value, codepoint);
-            } else if (escaped == '"' || escaped == '\\' || escaped == '/') {
-                value.push_back(escaped);
-            } else if (escaped == 'n') {
-                value.push_back('\n');
-            } else if (escaped == 'r') {
-                value.push_back('\r');
-            } else if (escaped == 't') {
-                value.push_back('\t');
-            } else if (escaped == 'b') {
-                value.push_back('\b');
-            } else if (escaped == 'f') {
-                value.push_back('\f');
-            } else {
-                throw std::invalid_argument("invalid JSON escape");
-            }
-        }
-        throw std::invalid_argument("unterminated JSON string");
-    }
-
-    // {
-    //   責務: [read_number: 非負10進整数だけを読む],
-    //   処理: [1: 桁を確認する] [2: 64bit範囲を検証する],
-    //   引数: [],
-    //   戻り値: [value: 読み取った整数]
-    // }
-    std::uint64_t read_number() {
-        skip_space();
-        const auto start = position_;
-        if (position_ >= input_.size() || input_[position_] < '0' || input_[position_] > '9')
-            throw std::invalid_argument("model manifest value must be a string or nonnegative integer");
-        if (input_[position_] == '0' && position_ + 1 < input_.size() && input_[position_ + 1] >= '0' &&
-            input_[position_ + 1] <= '9')
-            throw std::invalid_argument("leading zero in JSON integer");
-        while (position_ < input_.size() && input_[position_] >= '0' && input_[position_] <= '9')
-            ++position_;
-        std::uint64_t value = 0;
-        const auto result = std::from_chars(input_.data() + start, input_.data() + position_, value);
-        if (result.ec != std::errc{})
-            throw std::invalid_argument("model manifest integer out of range");
-        return value;
-    }
-
-    std::string_view input_;
-    std::size_t position_ = 0;
-};
+    return fields;
+}
 
 using Fields = std::map<std::string, std::variant<std::string, std::uint64_t>>;
 
@@ -428,7 +296,7 @@ std::string manifest_to_json(const ModelManifest& manifest) {
 //   戻り値: [manifest: 復元値]
 // }
 ModelManifest manifest_from_json(const std::string_view json) {
-    const auto fields = JsonReader(json).parse();
+    const auto fields = parse_manifest_fields(json);
     if (fields.size() != 14 || required_string(fields, "schema") != schema)
         throw std::invalid_argument("model manifest schema or field count mismatch");
     ModelManifest manifest;

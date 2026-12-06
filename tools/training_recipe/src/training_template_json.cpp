@@ -1,4 +1,5 @@
 #include "kadoka/dataset/dataset_recipe_resolver.hpp"
+#include "kadoka/json/json_document.hpp"
 #include "kadoka/training/training_template_registry.hpp"
 #include "training_template_internal.hpp"
 
@@ -48,562 +49,89 @@ struct JsonValue {
 
 /*
 {
-  "責務": {
-    "JsonParser": "JSON文字列を再帰下降で解析し、JsonValueの木を作る"
+  "責務": "共通JSONコアの解析結果を、テンプレート登録簿の JsonValue へ変換する",
+  "引数": {
+    "node": "共通コアが返した解析結果"
   },
-  "フィールド": {
-    "text_": "入力全体",
-    "pos_": "現在の読み取り位置"
+  "戻り値": {
+    "value": "同じ内容の JsonValue"
   },
-  "補足": [
-    "入れ子はkMaxJsonDepthまで受け付ける",
-    "ファイルやネットワークには触れない"
-  ]
+  "エラー": {
+    "MalformedJson": "数値が有限の実数として読めない場合に送出する"
+  },
+  "補足": "Object のキーは共通コアが重複を拒否済み。数値は有限の実数として読む"
 }
 */
-class JsonParser {
-  public:
-    /*
-    {
-      "責務": {
-        "JsonParser": "入力文字列を保持して解析の準備をする"
-      },
-      "処理": [
-        "入力を保存し、読み取り位置を先頭にする"
-      ],
-      "引数": {
-        "text": "解析する文字列（呼び出し中は生存していること）"
-      },
-      "副作用": {},
-      "エラー": {}
-    }
-    */
-    explicit JsonParser(std::string_view text) : text_(text) {}
-
-    /*
-    {
-      "責務": {
-        "parse_document": "入力全体を1つのJSON値として解析する"
-      },
-      "処理": [
-        "空白を読み飛ばして値を解析する",
-        "末尾に余分な文字がないことを確認する"
-      ],
-      "戻り値": {
-        "JsonValue": "解析したルート値"
-      },
-      "副作用": {
-        "pos_": "読み取り位置を進める"
-      },
-      "エラー": {
-        "MalformedJson": "構文が不正なとき"
-      }
-    }
-    */
-    JsonValue parse_document() {
-        skip_whitespace();
-        JsonValue root = parse_value(0);
-        skip_whitespace();
-        if (pos_ != text_.size())
-            fail("JSONの末尾に余分な文字があります");
-        return root;
-    }
-
-  private:
-    /*
-    {
-      "責務": {
-        "fail": "構文不正を理由と位置つきでMalformedJsonとして送出する"
-      },
-      "引数": {
-        "reason": "日本語の理由"
-      },
-      "戻り値": {
-        "void": "返らない"
-      },
-      "エラー": {
-        "MalformedJson": "常に送出する"
-      }
-    }
-    */
-    [[noreturn]] void fail(const std::string& reason) const {
-        throw_registry_error(TemplateRegistryErrorCode::MalformedJson, "",
-                             reason + "（位置 " + std::to_string(pos_) + "）");
-    }
-
-    /*
-    {
-      "責務": {
-        "peek": "現在位置の文字を読むが進めない"
-      },
-      "戻り値": {
-        "char": "現在の文字。末尾なら終端記号として'\\0'"
-      }
-    }
-    */
-    [[nodiscard]] char peek() const {
-        return pos_ < text_.size() ? text_[pos_] : '\0';
-    }
-
-    /*
-    {
-      "責務": {
-        "next_char": "現在位置の文字を読み、位置を1つ進める"
-      },
-      "戻り値": {
-        "char": "読んだ文字"
-      },
-      "副作用": {
-        "pos_": "1つ進める"
-      },
-      "エラー": {
-        "MalformedJson": "末尾に達しているとき"
-      }
-    }
-    */
-    char next_char() {
-        if (pos_ >= text_.size())
-            fail("入力が途中で終わっています");
-        return text_[pos_++];
-    }
-
-    /*
-    {
-      "責務": {
-        "skip_whitespace": "JSONの空白文字（空白・タブ・改行・復帰）を読み飛ばす"
-      },
-      "副作用": {
-        "pos_": "空白の分だけ進める"
-      }
-    }
-    */
-    void skip_whitespace() {
-        while (pos_ < text_.size() &&
-               (text_[pos_] == ' ' || text_[pos_] == '\t' || text_[pos_] == '\n' || text_[pos_] == '\r'))
-            ++pos_;
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_value": "現在位置の値（オブジェクト・配列・文字列・真偽・null・数値）を解析する"
-      },
-      "処理": [
-        "入れ子の深さを確認する",
-        "先頭文字で値の種類を決める"
-      ],
-      "引数": {
-        "depth": "現在の入れ子の深さ"
-      },
-      "戻り値": {
-        "JsonValue": "解析した値"
-      },
-      "副作用": {
-        "pos_": "値の末尾まで進める"
-      },
-      "エラー": {
-        "MalformedJson": "想定しない文字や深すぎる入れ子のとき"
-      }
-    }
-    */
-    JsonValue parse_value(std::size_t depth) {
-        if (depth > kMaxJsonDepth)
-            fail("入れ子が深すぎます");
-        skip_whitespace();
-        if (pos_ >= text_.size())
-            fail("値がありません");
-        const char c = text_[pos_];
-        if (c == '{')
-            return parse_object(depth);
-        if (c == '[')
-            return parse_array(depth);
-        if (c == '"') {
-            JsonValue value;
-            value.kind = JsonKind::String;
-            value.text = parse_string();
-            return value;
-        }
-        if (c == 't' || c == 'f' || c == 'n')
-            return parse_keyword();
-        if (c == '-' || (c >= '0' && c <= '9'))
-            return parse_number();
-        fail("想定しない文字です");
-    }
-
-    /*
-    {
-      "責務": {
-        "match": "現在位置が指定の語と一致すれば読み進める"
-      },
-      "引数": {
-        "word": "照合する語"
-      },
-      "戻り値": {
-        "bool": "一致して読み進めたらtrue"
-      },
-      "副作用": {
-        "pos_": "一致したとき語の長さだけ進める"
-      }
-    }
-    */
-    bool match(std::string_view word) {
-        if (text_.substr(pos_, word.size()) != word)
-            return false;
-        pos_ += word.size();
-        return true;
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_keyword": "true・false・nullのいずれかを解析する"
-      },
-      "処理": [
-        "3語を順に照合する",
-        "一致しなければ構文不正とする"
-      ],
-      "戻り値": {
-        "JsonValue": "真偽値またはnullの値"
-      },
-      "副作用": {
-        "pos_": "語の末尾まで進める"
-      },
-      "エラー": {
-        "MalformedJson": "3語のどれにも一致しないとき"
-      }
-    }
-    */
-    JsonValue parse_keyword() {
-        JsonValue value;
-        if (match("true")) {
-            value.kind = JsonKind::Boolean;
-            value.boolean = true;
-        } else if (match("false")) {
-            value.kind = JsonKind::Boolean;
-            value.boolean = false;
-        } else if (match("null")) {
-            value.kind = JsonKind::Null;
-        } else {
-            fail("不正なリテラルです");
-        }
-        return value;
-    }
-
-    /*
-    {
-      "責務": {
-        "skip_digits": "10進数字が続く限り読み進める"
-      },
-      "副作用": {
-        "pos_": "数字の分だけ進める"
-      }
-    }
-    */
-    void skip_digits() {
-        while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9')
-            ++pos_;
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_number": "JSONの数値文法に従って数値を解析する"
-      },
-      "処理": [
-        "符号・整数部・小数部・指数部を文法どおりに読む",
-        "読んだ範囲をfrom_charsで倍精度へ変換する",
-        "有限値でなければ拒否する"
-      ],
-      "戻り値": {
-        "JsonValue": "数値の値"
-      },
-      "副作用": {
-        "pos_": "数値の末尾まで進める"
-      },
-      "エラー": {
-        "MalformedJson": "文法不正・変換不能・無限大になるとき"
-      }
-    }
-    */
-    JsonValue parse_number() {
-        const std::size_t start = pos_;
-        if (peek() == '-')
-            ++pos_;
-        if (!(peek() >= '0' && peek() <= '9'))
-            fail("数値の桁がありません");
-        // 先頭の0の後に数字を続けることはJSONで許されない。
-        if (peek() == '0')
-            ++pos_;
-        else
-            skip_digits();
-        if (peek() == '.') {
-            ++pos_;
-            if (!(peek() >= '0' && peek() <= '9'))
-                fail("小数部の桁がありません");
-            skip_digits();
-        }
-        if (peek() == 'e' || peek() == 'E') {
-            ++pos_;
-            if (peek() == '+' || peek() == '-')
-                ++pos_;
-            if (!(peek() >= '0' && peek() <= '9'))
-                fail("指数部の桁がありません");
-            skip_digits();
-        }
+JsonValue to_json_value(const ::kadoka::shogi::json::Node& node) {
+    JsonValue value;
+    switch (node.kind) {
+    case ::kadoka::shogi::json::Kind::Null:
+        value.kind = JsonKind::Null;
+        break;
+    case ::kadoka::shogi::json::Kind::Boolean:
+        value.kind = JsonKind::Boolean;
+        value.boolean = node.boolean;
+        break;
+    case ::kadoka::shogi::json::Kind::Number: {
         double number = 0.0;
-        const char* first = text_.data() + start;
-        const char* last = text_.data() + pos_;
+        const char* first = node.text.data();
+        const char* last = first + node.text.size();
         const auto [ptr, ec] = std::from_chars(first, last, number);
-        if (ec != std::errc() || ptr != last || !std::isfinite(number))
-            fail("数値を読み取れません");
-        JsonValue value;
+        if (ec != std::errc() || ptr != last || !std::isfinite(number)) {
+            throw_registry_error(TemplateRegistryErrorCode::MalformedJson, "", "数値を読み取れません");
+        }
         value.kind = JsonKind::Number;
         value.number = number;
-        return value;
+        break;
     }
-
-    /*
-    {
-      "責務": {
-        "parse_hex4": "\\uに続く4桁の16進数を読む"
-      },
-      "処理": [
-        "4文字を16進として読む",
-        "サロゲート範囲は未対応として拒否する"
-      ],
-      "戻り値": {
-        "uint32_t": "コードポイント"
-      },
-      "副作用": {
-        "pos_": "4文字の分だけ進める"
-      },
-      "エラー": {
-        "MalformedJson": "桁不足・16進でない文字・サロゲートのとき"
-      }
-    }
-    */
-    std::uint32_t parse_hex4() {
-        if (pos_ + 4 > text_.size())
-            fail("\\uの桁が不足しています");
-        std::uint32_t code = 0;
-        for (int i = 0; i < 4; ++i) {
-            const char h = text_[pos_++];
-            std::uint32_t digit = 0;
-            if (h >= '0' && h <= '9')
-                digit = static_cast<std::uint32_t>(h - '0');
-            else if (h >= 'a' && h <= 'f')
-                digit = static_cast<std::uint32_t>(h - 'a' + 10);
-            else if (h >= 'A' && h <= 'F')
-                digit = static_cast<std::uint32_t>(h - 'A' + 10);
-            else
-                fail("16進数ではありません");
-            code = code * 16 + digit;
-        }
-        if (code >= 0xD800 && code <= 0xDFFF)
-            fail("サロゲート文字は未対応です");
-        return code;
-    }
-
-    /*
-    {
-      "責務": {
-        "append_utf8": "コードポイントをUTF-8バイト列として追記する"
-      },
-      "引数": {
-        "out": "追記先",
-        "code": "サロゲートを除くコードポイント"
-      },
-      "副作用": {
-        "out": "1〜3バイト追記する"
-      }
-    }
-    */
-    static void append_utf8(std::string& out, std::uint32_t code) {
-        if (code < 0x80) {
-            out.push_back(static_cast<char>(code));
-        } else if (code < 0x800) {
-            out.push_back(static_cast<char>(0xC0 | (code >> 6)));
-            out.push_back(static_cast<char>(0x80 | (code & 0x3F)));
-        } else {
-            out.push_back(static_cast<char>(0xE0 | (code >> 12)));
-            out.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3F)));
-            out.push_back(static_cast<char>(0x80 | (code & 0x3F)));
-        }
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_string": "開きの引用符から閉じまでのJSON文字列を解析する"
-      },
-      "処理": [
-        "通常文字は追記する",
-        "\\で始まる逸脱はエスケープとして変換する",
-        "制御文字は拒否する"
-      ],
-      "戻り値": {
-        "string": "解析した文字列"
-      },
-      "副作用": {
-        "pos_": "閉じの引用符まで進める"
-      },
-      "エラー": {
-        "MalformedJson": "閉じていない・不正なエスケープ・制御文字があるとき"
-      }
-    }
-    */
-    std::string parse_string() {
-        ++pos_;
-        std::string out;
-        while (true) {
-            const char c = next_char();
-            if (c == '"')
-                return out;
-            if (static_cast<unsigned char>(c) < 0x20)
-                fail("文字列内の制御文字は使えません");
-            if (c != '\\') {
-                out.push_back(c);
-                continue;
-            }
-            const char esc = next_char();
-            switch (esc) {
-            case '"':
-                out.push_back('"');
-                break;
-            case '\\':
-                out.push_back('\\');
-                break;
-            case '/':
-                out.push_back('/');
-                break;
-            case 'b':
-                out.push_back('\b');
-                break;
-            case 'f':
-                out.push_back('\f');
-                break;
-            case 'n':
-                out.push_back('\n');
-                break;
-            case 'r':
-                out.push_back('\r');
-                break;
-            case 't':
-                out.push_back('\t');
-                break;
-            case 'u':
-                append_utf8(out, parse_hex4());
-                break;
-            default:
-                fail("不正なエスケープです");
-            }
-        }
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_array": "角括弧で囲まれた配列を解析する"
-      },
-      "処理": [
-        "要素を順に解析し、区切りのカンマか閉じの角括弧を確認する"
-      ],
-      "引数": {
-        "depth": "現在の入れ子の深さ"
-      },
-      "戻り値": {
-        "JsonValue": "配列の値"
-      },
-      "副作用": {
-        "pos_": "閉じの角括弧まで進める"
-      },
-      "エラー": {
-        "MalformedJson": "区切りが不正なとき"
-      }
-    }
-    */
-    JsonValue parse_array(std::size_t depth) {
-        JsonValue value;
+    case ::kadoka::shogi::json::Kind::String:
+        value.kind = JsonKind::String;
+        value.text = node.text;
+        break;
+    case ::kadoka::shogi::json::Kind::Array:
         value.kind = JsonKind::Array;
-        ++pos_;
-        skip_whitespace();
-        if (peek() == ']') {
-            ++pos_;
-            return value;
+        for (const auto& child : node.values) {
+            value.items.push_back(to_json_value(child));
         }
-        while (true) {
-            value.items.push_back(parse_value(depth + 1));
-            skip_whitespace();
-            const char c = next_char();
-            if (c == ']')
-                return value;
-            if (c != ',')
-                fail("配列の区切りが不正です");
-        }
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_object": "波括弧で囲まれたオブジェクトを解析し、重複キーを拒否する"
-      },
-      "処理": [
-        "キーを文字列として読む",
-        "既出のキーなら重複として拒否する",
-        "コロンと値を読み、区切りを確認する"
-      ],
-      "引数": {
-        "depth": "現在の入れ子の深さ"
-      },
-      "戻り値": {
-        "JsonValue": "オブジェクトの値"
-      },
-      "副作用": {
-        "pos_": "閉じの波括弧まで進める"
-      },
-      "エラー": {
-        "MalformedJson": "構文が不正なとき",
-        "DuplicateEntry": "同じキーが2回現れたとき"
-      }
-    }
-    */
-    JsonValue parse_object(std::size_t depth) {
-        JsonValue value;
+        break;
+    case ::kadoka::shogi::json::Kind::Object:
         value.kind = JsonKind::Object;
-        ++pos_;
-        skip_whitespace();
-        if (peek() == '}') {
-            ++pos_;
-            return value;
+        value.keys = node.keys;
+        for (const auto& child : node.values) {
+            value.values.push_back(to_json_value(child));
         }
-        // 重複検査は集合で行い、キー数に対して二乗の時間がかからないようにする
-        std::set<std::string> seen_keys;
-        while (true) {
-            skip_whitespace();
-            if (peek() != '"')
-                fail("キーは文字列である必要があります");
-            std::string key = parse_string();
-            if (!seen_keys.insert(key).second)
-                throw_registry_error(TemplateRegistryErrorCode::DuplicateEntry, key, "同じキーが重複しています");
-            value.keys.push_back(key);
-            skip_whitespace();
-            if (next_char() != ':')
-                fail(":がありません");
-            value.values.push_back(parse_value(depth + 1));
-            skip_whitespace();
-            const char c = next_char();
-            if (c == '}')
-                return value;
-            if (c != ',')
-                fail("オブジェクトの区切りが不正です");
-        }
+        break;
     }
+    return value;
+}
 
-    // 解析対象の入力。呼び出し元が寿命を保証する。
-    std::string_view text_{};
-    // 現在の読み取り位置。
-    std::size_t pos_{0};
-};
+/*
+{
+  "責務": "テンプレート登録簿のJSON文字列を共通コアで読み、JsonValue として返す",
+  "引数": {
+    "input": "解析するJSON文字列"
+  },
+  "戻り値": {
+    "value": "解析したJSON値"
+  },
+  "エラー": {
+    "MalformedJson": "構文が不正、入れ子が上限を超える、キーが重複する場合"
+  }
+}
+*/
+JsonValue parse_json_document(std::string_view input) {
+    ::kadoka::shogi::json::ParseOptions options;
+    options.max_depth = static_cast<std::size_t>(kMaxJsonDepth);
+    try {
+        return to_json_value(::kadoka::shogi::json::parse(input, options));
+    } catch (const ::kadoka::shogi::json::ParseError& error) {
+        // 同じキーの重複は DuplicateEntry に対応づける。それ以外の構文の誤りは MalformedJson
+        const auto code = error.kind() == ::kadoka::shogi::json::ParseErrorKind::DuplicateKey
+                              ? TemplateRegistryErrorCode::DuplicateEntry
+                              : TemplateRegistryErrorCode::MalformedJson;
+        throw_registry_error(code, "", error.message() + "（位置 " + std::to_string(error.offset()) + "）");
+    }
+}
 
 /*
 {
@@ -1239,8 +767,7 @@ std::string serialize_training_template_registry(const TrainingTemplateRegistry&
 }
 */
 TrainingTemplateRegistry deserialize_training_template_registry(std::string_view json) {
-    JsonParser parser(json);
-    const JsonValue root = parser.parse_document();
+    const JsonValue root = parse_json_document(json);
     require_kind(root, JsonKind::Object, "", "オブジェクト");
     reject_unknown_members(root, {"schema", "schema_version", "templates"}, "");
 

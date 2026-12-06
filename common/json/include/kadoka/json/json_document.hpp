@@ -46,7 +46,9 @@ enum class Kind : std::uint8_t {
     "boolean": "Boolean の値",
     "text": "String の復号済み文字列、または Number の生の字句",
     "keys": "Object のキー（values と同じ位置に対応する）",
-    "values": "Object の値、または Array の要素"
+    "values": "Object の値、または Array の要素",
+    "begin": "値を読み始めた位置（入力上のバイト位置。直前の空白を含む）",
+    "end": "値の終了位置（入力上のバイト位置。この位置は含まない）"
   },
   "補足": [
     "Array の要素は values に入り、keys は空のままにする",
@@ -60,6 +62,8 @@ struct Node {
     std::string text{};
     std::vector<std::string> keys{};
     std::vector<Node> values{};
+    std::size_t begin{0};
+    std::size_t end{0};
 
     /*
     {
@@ -172,6 +176,26 @@ inline std::size_t first_invalid_utf8_offset(std::string_view bytes) noexcept {
 
 /*
 {
+  "責務": "構文エラーの種類。呼び出し側が自分の版のエラーコードへ対応づけるために使う",
+  "値": {
+    "Syntax": "構文の誤り（既定）",
+    "DuplicateKey": "オブジェクト内のキーの重複",
+    "InputTooLarge": "入力が max_input_bytes を超えた",
+    "NestingTooDeep": "入れ子が max_depth を超えた",
+    "InvalidUtf8": "入力に不正な UTF-8 のバイト列がある"
+  }
+}
+*/
+enum class ParseErrorKind : std::uint8_t {
+    Syntax,
+    DuplicateKey,
+    InputTooLarge,
+    NestingTooDeep,
+    InvalidUtf8,
+};
+
+/*
+{
   "責務": {
     "ParseError": "JSON構文の誤りを、位置と説明つきで報告する例外"
   },
@@ -196,9 +220,22 @@ class ParseError : public std::runtime_error {
       "副作用": "なし"
     }
     */
-    ParseError(std::size_t offset, const std::string& message)
+    ParseError(std::size_t offset, const std::string& message, ParseErrorKind kind = ParseErrorKind::Syntax)
         : std::runtime_error("invalid JSON at byte " + std::to_string(offset) + ": " + message), offset_(offset),
-          message_(message) {}
+          message_(message), kind_(kind) {}
+
+    /*
+    {
+      "責務": "構文エラーの種類を返す",
+      "戻り値": {
+        "kind": "誤りの種類"
+      },
+      "副作用": "なし"
+    }
+    */
+    [[nodiscard]] ParseErrorKind kind() const noexcept {
+        return kind_;
+    }
 
     /*
     {
@@ -229,6 +266,7 @@ class ParseError : public std::runtime_error {
   private:
     std::size_t offset_;
     std::string message_;
+    ParseErrorKind kind_{ParseErrorKind::Syntax};
 };
 
 namespace detail {
@@ -283,13 +321,13 @@ class Parser {
     */
     Node parse() {
         if (input_.size() > options_.max_input_bytes) {
-            throw ParseError(0, "input exceeds the size limit");
+            throw ParseError(0, "input exceeds the size limit", ParseErrorKind::InputTooLarge);
         }
         // 文字列の中だけでなく、入力全体の不正なバイト列を先に拒否する
         if (options_.require_valid_utf8) {
             const std::size_t bad = first_invalid_utf8_offset(input_);
             if (bad != std::string_view::npos) {
-                throw ParseError(bad, "invalid UTF-8 byte sequence");
+                throw ParseError(bad, "invalid UTF-8 byte sequence", ParseErrorKind::InvalidUtf8);
             }
         }
         skip_ws();
@@ -313,8 +351,8 @@ class Parser {
       }
     }
     */
-    [[noreturn]] void fail(const std::string& message) const {
-        throw ParseError(pos_, message);
+    [[noreturn]] void fail(const std::string& message, ParseErrorKind kind = ParseErrorKind::Syntax) const {
+        throw ParseError(pos_, message, kind);
     }
 
     /*
@@ -391,7 +429,41 @@ class Parser {
       }
     }
     */
+    /*
+    {
+      "責務": "次の位置の値を読み、入力上の開始と終了の位置を記録する",
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "value": "読んだ値（begin と end に入力上の範囲を持つ）"
+      },
+      "エラー": {
+        "ParseError": "構文が不正、または上限を超える"
+      }
+    }
+    */
     Node parse_value(std::size_t depth) {
+        const std::size_t start = pos_;
+        skip_ws();
+        Node value = parse_value_body(depth);
+        value.begin = start;
+        value.end = pos_;
+        return value;
+    }
+
+    /*
+    {
+      "責務": "値の本体を、先頭文字で振り分けて読む（範囲の記録は parse_value が行う）",
+      "引数": {
+        "depth": "現在の入れ子の深さ"
+      },
+      "戻り値": {
+        "value": "読んだ値"
+      }
+    }
+    */
+    Node parse_value_body(std::size_t depth) {
         skip_ws();
         if (pos_ >= input_.size()) {
             fail("missing value");
@@ -699,7 +771,7 @@ class Parser {
     */
     Node parse_object(std::size_t depth) {
         if (depth > options_.max_depth) {
-            fail("nesting is too deep");
+            fail("nesting is too deep", ParseErrorKind::NestingTooDeep);
         }
         expect('{');
         Node value;
@@ -717,7 +789,7 @@ class Parser {
             expect(':');
             Node member = parse_value(depth);
             if (!seen_keys.insert(key).second) {
-                fail("duplicate key");
+                fail("duplicate key", ParseErrorKind::DuplicateKey);
             }
             value.keys.push_back(std::move(key));
             value.values.push_back(std::move(member));
@@ -747,7 +819,7 @@ class Parser {
     */
     Node parse_array(std::size_t depth) {
         if (depth > options_.max_depth) {
-            fail("nesting is too deep");
+            fail("nesting is too deep", ParseErrorKind::NestingTooDeep);
         }
         expect('[');
         Node value;

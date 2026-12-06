@@ -537,7 +537,7 @@ JsonValue to_json_value(const kadoka::shogi::json::Node& node) {
 */
 JsonValue parse_json_document(std::string_view text) {
     kadoka::shogi::json::ParseOptions options;
-    options.max_depth = 16;
+    options.max_depth = static_cast<std::size_t>(kMaxJsonDepth);
     options.ascii_unicode_escapes_only = true;
     try {
         return to_json_value(kadoka::shogi::json::parse(text, options));

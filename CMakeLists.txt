@@ -115,6 +115,7 @@ add_library(
   tools/training_recipe/src/training_template_validation.cpp tools/training_recipe/src/training_template_json.cpp)
 
 add_dependencies(kadoka_shogi_training_recipe kadoka_rule_check)
+target_link_libraries(kadoka_shogi_training_recipe PUBLIC kadoka_shogi_json)
 
 target_include_directories(kadoka_shogi_training_recipe
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/training_recipe/include)

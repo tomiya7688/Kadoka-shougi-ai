@@ -1,11 +1,15 @@
 #include "kadoka/model_registry/model_hub_security_profile.hpp"
 
+#include "kadoka/json/json_document.hpp"
+
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstdint>
 #include <initializer_list>
 #include <set>
 #include <string>
+#include <system_error>
 #include <utility>
 
 namespace kadoka::model_registry {
@@ -319,513 +323,93 @@ void check_known_keys(const JsonValue& object, std::initializer_list<std::string
 
 /*
 {
-  "責務": {
-    "JsonParser": "プロファイルJSONを厳格に読み、構文エラーには位置と場所を付ける"
+  "責務": "共通JSONコアの解析結果を、このファイルの JsonValue へ変換する。この版が扱わない値は拒否する",
+  "引数": {
+    "node": "共通コアが返した解析結果"
   },
-  "フィールド": {
-    "input_": "読み込む文字列",
-    "position_": "次に読む位置"
+  "戻り値": {
+    "value": "同じ内容の JsonValue"
   },
-  "補足": [
-    "真偽値・null・負数・小数は型として未対応のため invalid_type にする",
-    "同じキーが2回現れたら duplicate_entry にする"
-  ]
+  "エラー": {
+    "invalid_json": "null・真偽値・整数でない数値・uint64 の範囲外を送出する"
+  }
 }
 */
-class JsonParser {
-  public:
-    /*
-    {
-      "責務": {
-        "JsonParser": "入力文字列を読む準備をする"
-      },
-      "処理": [
-        "1: 入力を保持する",
-        "2: 読取位置を先頭にする"
-      ],
-      "引数": {
-        "input": "読み込むJSON文字列"
-      },
-      "戻り値": {
-        "parser": "読取器"
-      },
-      "副作用": {
-        "なし": "内部状態を作るのみ"
-      },
-      "エラー": {
-        "なし": "例外を投げない"
-      }
-    }
-    */
-    explicit JsonParser(const std::string_view input) : input_(input) {}
-
-    /*
-    {
-      "責務": {
-        "parse_document": "1個のJSON値を読み、末尾に余分な文字が無いことを確認する"
-      },
-      "処理": [
-        "1: 空白を読み飛ばす",
-        "2: 値を読む",
-        "3: 末尾を確認する"
-      ],
-      "引数": {},
-      "戻り値": {
-        "root": "読み込んだ値"
-      },
-      "副作用": {
-        "なし": "内部の読取位置を進めるのみ"
-      },
-      "エラー": {
-        "invalid_json": "構文が不正、または末尾に余分な文字がある場合に投げる",
-        "invalid_type": "未対応の型が現れた場合に投げる",
-        "duplicate_entry": "同じキーが重複した場合に投げる",
-        "invalid_value": "整数が大きすぎる場合に投げる"
-      }
-    }
-    */
-    [[nodiscard]] JsonValue parse_document() {
-        skip_space();
-        JsonValue root = parse_value("$", 0);
-        skip_space();
-        if (position_ != input_.size())
-            fail_syntax("JSONの末尾に余分な文字があります。");
-        return root;
-    }
-
-  private:
-    /*
-    {
-      "責務": {
-        "parse_value": "位置に応じて文字列・整数・配列・objectのいずれかを読む"
-      },
-      "処理": [
-        "1: 入れ子の深さを確認する",
-        "2: 先頭文字で型を判定する",
-        "3: 型ごとの読取り関数へ渡す"
-      ],
-      "引数": {
-        "path": "この値のJSONパス",
-        "depth": "現在の入れ子の深さ"
-      },
-      "戻り値": {
-        "value": "読み込んだ値"
-      },
-      "副作用": {
-        "なし": "読取位置を進めるのみ"
-      },
-      "エラー": {
-        "invalid_json": "深すぎる入れ子や未知の先頭文字の場合に投げる",
-        "invalid_type": "真偽値・null・負数など未対応の型の場合に投げる"
-      }
-    }
-    */
-    JsonValue parse_value(const std::string& path, const std::size_t depth) {
-        if (depth > kMaxJsonDepth)
-            throw SecurityProfileError(SecurityProfileErrorCode::invalid_json, path, "JSONの入れ子が深すぎます。");
-        skip_space();
-        if (at_end())
-            fail_syntax("値がありません。");
-        const char c = input_[position_];
-        if (c == '{')
-            return parse_object(path, depth);
-        if (c == '[')
-            return parse_array(path, depth);
-        if (c == '"') {
-            JsonValue value;
-            value.kind = JsonValue::Kind::string;
-            value.text = parse_string();
-            return value;
+JsonValue to_json_value(const ::kadoka::shogi::json::Node& node) {
+    switch (node.kind) {
+    case ::kadoka::shogi::json::Kind::Null:
+        throw SecurityProfileError(SecurityProfileErrorCode::invalid_json, "$", "null は使えません");
+    case ::kadoka::shogi::json::Kind::Boolean:
+        throw SecurityProfileError(SecurityProfileErrorCode::invalid_json, "$", "真偽値は使えません");
+    case ::kadoka::shogi::json::Kind::Number: {
+        // 非負の整数（数字だけ）に限る。符号・小数・指数表記は拒否する
+        if (node.text.empty() || node.text.find_first_not_of("0123456789") != std::string::npos) {
+            throw SecurityProfileError(SecurityProfileErrorCode::invalid_json, "$", "数値は非負の整数だけ使えます");
         }
-        if (c >= '0' && c <= '9')
-            return parse_integer(path);
-        if (c == 't' || c == 'f' || c == 'n' || c == '-')
-            throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path,
-                                       "真偽値・null・負数・小数は使えません。");
-        fail_syntax("値の始まりが不正です。");
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_object": "{ から } までのobjectを読み、キーの重複を拒否する"
-      },
-      "処理": [
-        "1: 空objectを判定する",
-        "2: キーと値を交互に読む",
-        "3: 既出のキーなら duplicate_entry にする"
-      ],
-      "引数": {
-        "path": "objectのJSONパス",
-        "depth": "現在の入れ子の深さ"
-      },
-      "戻り値": {
-        "object": "読み込んだobject"
-      },
-      "副作用": {
-        "なし": "読取位置を進めるのみ"
-      },
-      "エラー": {
-        "invalid_json": "構文が不正な場合に投げる",
-        "duplicate_entry": "同じキーが重複した場合に投げる"
-      }
-    }
-    */
-    JsonValue parse_object(const std::string& path, const std::size_t depth) {
-        JsonValue object;
-        object.kind = JsonValue::Kind::object;
-        expect('{');
-        skip_space();
-        if (consume('}'))
-            return object;
-        while (true) {
-            skip_space();
-            if (at_end() || input_[position_] != '"')
-                fail_syntax("キーは文字列で指定してください。");
-            std::string key = parse_string();
-            const std::string child_path = path + "." + key;
-            if (std::find(object.keys.begin(), object.keys.end(), key) != object.keys.end())
-                throw SecurityProfileError(SecurityProfileErrorCode::duplicate_entry, child_path,
-                                           "同じキーが重複しています。");
-            skip_space();
-            expect(':');
-            JsonValue value = parse_value(child_path, depth + 1);
-            object.keys.push_back(std::move(key));
-            object.values.push_back(std::move(value));
-            skip_space();
-            if (consume('}'))
-                return object;
-            expect(',');
-        }
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_array": "[ から ] までの配列を読む"
-      },
-      "処理": [
-        "1: 空配列を判定する",
-        "2: 要素を読み、区切りの , または終端 ] を確認する"
-      ],
-      "引数": {
-        "path": "配列のJSONパス",
-        "depth": "現在の入れ子の深さ"
-      },
-      "戻り値": {
-        "array": "読み込んだ配列"
-      },
-      "副作用": {
-        "なし": "読取位置を進めるのみ"
-      },
-      "エラー": {
-        "invalid_json": "構文が不正な場合に投げる"
-      }
-    }
-    */
-    JsonValue parse_array(const std::string& path, const std::size_t depth) {
-        JsonValue array;
-        array.kind = JsonValue::Kind::array;
-        expect('[');
-        skip_space();
-        if (consume(']'))
-            return array;
-        while (true) {
-            const std::string child_path = path + "[" + std::to_string(array.items.size()) + "]";
-            array.items.push_back(parse_value(child_path, depth + 1));
-            skip_space();
-            if (consume(']'))
-                return array;
-            expect(',');
-        }
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_string": "引用符つきの文字列を読み、エスケープを解く"
-      },
-      "処理": [
-        "1: 開始の引用符を確認する",
-        "2: 制御文字を拒否する",
-        "3: \\ 系の標準エスケープを解く（\\u はASCIIの範囲だけ受け付ける）"
-      ],
-      "引数": {},
-      "戻り値": {
-        "text": "解いた文字列"
-      },
-      "副作用": {
-        "なし": "読取位置を進めるのみ"
-      },
-      "エラー": {
-        "invalid_json": "閉じ忘れ・制御文字・不正なエスケープの場合に投げる"
-      }
-    }
-    */
-    std::string parse_string() {
-        expect('"');
-        std::string text;
-        while (true) {
-            if (at_end())
-                fail_syntax("文字列が閉じられていません。");
-            const char c = input_[position_++];
-            if (c == '"')
-                return text;
-            if (static_cast<unsigned char>(c) < 0x20U)
-                fail_syntax("文字列に制御文字は使えません。");
-            if (c != '\\') {
-                text.push_back(c);
-                continue;
-            }
-            if (at_end())
-                fail_syntax("エスケープが途中で終わっています。");
-            const char escaped = input_[position_++];
-            switch (escaped) {
-            case '"':
-                text.push_back('"');
-                break;
-            case '\\':
-                text.push_back('\\');
-                break;
-            case '/':
-                text.push_back('/');
-                break;
-            case 'b':
-                text.push_back('\b');
-                break;
-            case 'f':
-                text.push_back('\f');
-                break;
-            case 'n':
-                text.push_back('\n');
-                break;
-            case 'r':
-                text.push_back('\r');
-                break;
-            case 't':
-                text.push_back('\t');
-                break;
-            case 'u':
-                text.push_back(read_ascii_unicode_escape());
-                break;
-            default:
-                fail_syntax("未対応のエスケープです。");
-            }
-        }
-    }
-
-    /*
-    {
-      "責務": {
-        "read_ascii_unicode_escape": "\\uXXXX のうちASCII範囲の1文字を読む"
-      },
-      "処理": [
-        "1: 16進4桁を読む",
-        "2: 0x7F以下でなければ拒否する"
-      ],
-      "引数": {},
-      "戻り値": {
-        "c": "ASCIIの1文字"
-      },
-      "副作用": {
-        "なし": "読取位置を進めるのみ"
-      },
-      "エラー": {
-        "invalid_json": "桁数不足・非16進・ASCII範囲外の場合に投げる"
-      }
-    }
-    */
-    char read_ascii_unicode_escape() {
-        std::uint32_t codepoint = 0;
-        for (int index = 0; index < 4; ++index) {
-            if (at_end())
-                fail_syntax("\\u の桁数が足りません。");
-            const char digit = input_[position_++];
-            std::uint32_t value = 0;
-            if (digit >= '0' && digit <= '9')
-                value = static_cast<std::uint32_t>(digit - '0');
-            else if (digit >= 'a' && digit <= 'f')
-                value = static_cast<std::uint32_t>(digit - 'a' + 10);
-            else if (digit >= 'A' && digit <= 'F')
-                value = static_cast<std::uint32_t>(digit - 'A' + 10);
-            else
-                fail_syntax("\\u の後は16進数で指定してください。");
-            codepoint = codepoint * 16U + value;
-        }
-        if (codepoint > 0x7FU)
-            fail_syntax("\\u はASCII範囲のみ受け付けます。");
-        return static_cast<char>(codepoint);
-    }
-
-    /*
-    {
-      "責務": {
-        "parse_integer": "非負の10進整数を読み、大きすぎる値を拒否する"
-      },
-      "処理": [
-        "1: 数字を続けて読む",
-        "2: 9桁を超える場合は invalid_value にする"
-      ],
-      "引数": {
-        "path": "値のJSONパス"
-      },
-      "戻り値": {
-        "value": "integer型のJsonValue"
-      },
-      "副作用": {
-        "なし": "読取位置を進めるのみ"
-      },
-      "エラー": {
-        "invalid_value": "9桁を超える場合に投げる"
-      }
-    }
-    */
-    JsonValue parse_integer(const std::string& path) {
         JsonValue value;
         value.kind = JsonValue::Kind::integer;
-        std::size_t digits = 0;
-        while (!at_end() && input_[position_] >= '0' && input_[position_] <= '9') {
-            if (++digits > 9)
-                throw SecurityProfileError(SecurityProfileErrorCode::invalid_value, path, "整数の桁数が大きすぎます。");
-            value.number = value.number * 10U + static_cast<std::uint64_t>(input_[position_] - '0');
-            ++position_;
+        const char* last = node.text.data() + node.text.size();
+        const auto result = std::from_chars(node.text.data(), last, value.number);
+        if (result.ec != std::errc() || result.ptr != last) {
+            throw SecurityProfileError(SecurityProfileErrorCode::invalid_json, "$", "整数が範囲外です");
         }
         return value;
     }
+    case ::kadoka::shogi::json::Kind::String: {
+        JsonValue value;
+        value.kind = JsonValue::Kind::string;
+        value.text = node.text;
+        return value;
+    }
+    case ::kadoka::shogi::json::Kind::Array: {
+        JsonValue value;
+        value.kind = JsonValue::Kind::array;
+        for (const auto& child : node.values) {
+            value.items.push_back(to_json_value(child));
+        }
+        return value;
+    }
+    case ::kadoka::shogi::json::Kind::Object: {
+        JsonValue value;
+        value.kind = JsonValue::Kind::object;
+        value.keys = node.keys;
+        for (const auto& child : node.values) {
+            value.values.push_back(to_json_value(child));
+        }
+        return value;
+    }
+    }
+    throw std::logic_error("未知のJSON値の種類です");
+}
 
-    /*
-    {
-      "責務": {
-        "skip_space": "JSONの空白文字を読み飛ばす"
-      },
-      "処理": [
-        "1: 空白・タブ・改行・復帰を末尾まで進める"
-      ],
-      "引数": {},
-      "戻り値": {},
-      "副作用": {
-        "なし": "読取位置を進めるのみ"
-      },
-      "エラー": {
-        "なし": "例外を投げない"
-      }
+/*
+{
+  "責務": "入力のJSON文字列を共通コアで読み、JsonValue として返す",
+  "引数": {
+    "input": "解析するJSON文字列"
+  },
+  "戻り値": {
+    "value": "解析したJSON値"
+  },
+  "エラー": {
+    "invalid_json": "構文が不正な場合。メッセージに位置を付ける。入れ子は kMaxJsonDepth 段まで、\\u は ASCII のみ"
+  }
+}
+*/
+JsonValue parse_json_document(const std::string_view input) {
+    ::kadoka::shogi::json::ParseOptions options;
+    options.max_depth = kMaxJsonDepth;
+    options.ascii_unicode_escapes_only = true;
+    try {
+        return to_json_value(::kadoka::shogi::json::parse(input, options));
+    } catch (const ::kadoka::shogi::json::ParseError& error) {
+        // 同じキーの重複は duplicate_entry に対応づける。それ以外の構文の誤りは invalid_json
+        const auto code = error.kind() == ::kadoka::shogi::json::ParseErrorKind::DuplicateKey
+                              ? SecurityProfileErrorCode::duplicate_entry
+                              : SecurityProfileErrorCode::invalid_json;
+        throw SecurityProfileError(code, "$", error.message() + " 位置: " + std::to_string(error.offset()));
     }
-    */
-    void skip_space() noexcept {
-        while (!at_end() && (input_[position_] == ' ' || input_[position_] == '\t' || input_[position_] == '\n' ||
-                             input_[position_] == '\r'))
-            ++position_;
-    }
-
-    /*
-    {
-      "責務": {
-        "at_end": "入力の終端に達したかを返す"
-      },
-      "処理": [
-        "1: 読取位置と入力長を比べる"
-      ],
-      "引数": {},
-      "戻り値": {
-        "end": "終端ならtrue"
-      },
-      "副作用": {
-        "なし": "判定のみを行う"
-      },
-      "エラー": {
-        "なし": "例外を投げない"
-      }
-    }
-    */
-    [[nodiscard]] bool at_end() const noexcept {
-        return position_ >= input_.size();
-    }
-
-    /*
-    {
-      "責務": {
-        "consume": "指定文字が次にあれば読み進める"
-      },
-      "処理": [
-        "1: 次の文字を比べる",
-        "2: 一致すれば読取位置を進める"
-      ],
-      "引数": {
-        "c": "期待する文字"
-      },
-      "戻り値": {
-        "matched": "一致して読み進めたならtrue"
-      },
-      "副作用": {
-        "読取位置": "一致時のみ1進める"
-      },
-      "エラー": {
-        "なし": "例外を投げない"
-      }
-    }
-    */
-    bool consume(const char c) noexcept {
-        if (at_end() || input_[position_] != c)
-            return false;
-        ++position_;
-        return true;
-    }
-
-    /*
-    {
-      "責務": {
-        "expect": "指定文字が次に必ず来ることを確認する"
-      },
-      "処理": [
-        "1: consume で確認する",
-        "2: 来なければ構文エラーにする"
-      ],
-      "引数": {
-        "c": "期待する文字"
-      },
-      "戻り値": {},
-      "副作用": {
-        "読取位置": "一致時のみ1進める"
-      },
-      "エラー": {
-        "invalid_json": "一致しない場合に投げる"
-      }
-    }
-    */
-    void expect(const char c) {
-        if (!consume(c))
-            fail_syntax("JSONの構文が不正です。");
-    }
-
-    /*
-    {
-      "責務": {
-        "fail_syntax": "構文エラーを位置つきで投げる"
-      },
-      "処理": [
-        "1: 読取位置を付けた理由文を作る",
-        "2: invalid_json を投げる"
-      ],
-      "引数": {
-        "message": "理由文"
-      },
-      "戻り値": {},
-      "副作用": {
-        "なし": "例外を投げるのみ"
-      },
-      "エラー": {
-        "invalid_json": "常に投げる"
-      }
-    }
-    */
-    [[noreturn]] void fail_syntax(const std::string& message) const {
-        throw SecurityProfileError(SecurityProfileErrorCode::invalid_json, "$",
-                                   message + " 位置: " + std::to_string(position_));
-    }
-
-    std::string_view input_{};
-    std::size_t position_ = 0;
-};
+}
 
 /*
 {
@@ -1714,7 +1298,7 @@ SecurityProfileStore SecurityProfileStore::deserialize(const std::string_view js
     if (json.size() > kMaxSecurityProfileJsonBytes)
         throw SecurityProfileError(SecurityProfileErrorCode::too_large, "$", "入力が大きすぎます。");
 
-    const JsonValue root = JsonParser(json).parse_document();
+    const JsonValue root = parse_json_document(json);
     if (root.kind != JsonValue::Kind::object)
         throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, "$", "ルートはobjectで指定してください。");
 
