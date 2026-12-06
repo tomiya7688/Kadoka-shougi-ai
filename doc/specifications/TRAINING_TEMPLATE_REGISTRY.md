@@ -142,7 +142,10 @@ Registryは次の性質を持ちます。
 | 種類      | パス                                                                             |
 | ------- | ------------------------------------------------------------------------------ |
 | ヘッダー    | `tools/training_recipe/include/kadoka/training/training_template_registry.hpp` |
-| 実装      | `tools/training_recipe/src/training_template_registry.cpp`                     |
+| 実装      | `tools/training_recipe/src/training_template_registry.cpp`（登録簿と参照テンプレート）       |
+| 実装      | `tools/training_recipe/src/training_template_validation.cpp`（検証）               |
+| 実装      | `tools/training_recipe/src/training_template_json.cpp`（JSON の解析と直列化）           |
+| 内部ヘッダー  | `tools/training_recipe/src/training_template_internal.hpp`（翻訳単位間の共有）           |
 | テスト     | `tests/training_template_registry_test.cpp`                                    |
 | 既存の類似仕様 | `tools/training_recipe`（学習recipeの検証と正規化）                                       |
 
