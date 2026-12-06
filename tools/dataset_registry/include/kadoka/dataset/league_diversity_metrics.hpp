@@ -48,7 +48,7 @@ struct LeagueOutcomeCounts {
     "outcomes": "任意の対局結果件数。省略可"
   },
   "補足": [
-    "family未指定の記録が含まれる場合は家系別内訳を作らない",
+    "family未指定の記録が含まれる場合は系統別内訳を作らない",
     "family指定と未指定が混在する入力はinvalid_argumentで拒否する"
   ]
 }

@@ -403,8 +403,8 @@ class JsonParser {
                 break;
             case 'u': {
                 const std::uint32_t code = parse_hex4();
-                if (code >= 0xD800 && code <= 0xDFFF) {
-                    fail("サロゲート文字は受け付けません");
+                if (code >= 0x80) {
+                    fail("\\u のエスケープは ASCII の範囲だけを受け付けます");
                 }
                 append_utf8(out, code);
                 break;
@@ -468,6 +468,10 @@ class JsonParser {
         const std::size_t start = pos_;
         if (peek() == '-') {
             ++pos_;
+        }
+        // RFC 8259 では先頭ゼロの後に数字が続く整数を受け付けない（例: 01、-01）
+        if (peek() == '0' && pos_ + 1 < text_.size() && text_[pos_ + 1] >= '0' && text_[pos_ + 1] <= '9') {
+            fail("先頭に0を付けた数値は不正です");
         }
         if (!consume_digits()) {
             fail("数値の桁がありません");

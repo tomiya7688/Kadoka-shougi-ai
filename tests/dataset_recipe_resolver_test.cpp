@@ -323,6 +323,21 @@ int main() {
         CHECK(deserialize_dataset_resolved_plan(text).entries[0].dataset_id == "a\"b\\c\n");
     }
 
+    // RFC 8259 の文法: 先頭ゼロの整数と ASCII 以外の \u エスケープは拒否する
+    CHECK(throws_invalid(
+        [] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"version\":1", "\"version\":01")); }));
+    CHECK(throws_invalid(
+        [] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"version\":1", "\"version\":-01")); }));
+    // ASCII の \u は受理し、ASCII 以外の \u は拒否する（エスケープの範囲を検査するため、schema の一部に置く）
+    CHECK(!throws_invalid([] {
+        (void)deserialize_dataset_resolved_plan(
+            replace_all(kGoldenJson, "kadoka.dataset_resolved_plan", "\\u006badoka.dataset_resolved_plan"));
+    }));
+    CHECK(throws_invalid([] {
+        (void)deserialize_dataset_resolved_plan(
+            replace_all(kGoldenJson, "kadoka.dataset_resolved_plan", "\\u00e9adoka.dataset_resolved_plan"));
+    }));
+
     // 未対応の版・schemaは拒否する
     CHECK(throws_invalid(
         [] { (void)deserialize_dataset_resolved_plan(replace_all(kGoldenJson, "\"version\":1", "\"version\":2")); }));

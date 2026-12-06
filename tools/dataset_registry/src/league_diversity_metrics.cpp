@@ -665,6 +665,11 @@ class JsonParser {
         }
         if (pos_ == start)
             fail("expected a number");
+        // RFC 8259 では先頭ゼロの後に数字が続く整数を受け付けない（例: 01、-01）
+        const std::size_t digits_start = text_[start] == '-' ? start + 1 : start;
+        if (digits_start + 1 < pos_ && text_[digits_start] == '0' && text_[digits_start + 1] >= '0' &&
+            text_[digits_start + 1] <= '9')
+            fail("先頭に0を付けた数値は不正です");
         JsonValue value;
         value.kind = JsonKind::number;
         value.text = std::string(text_.substr(start, pos_ - start));

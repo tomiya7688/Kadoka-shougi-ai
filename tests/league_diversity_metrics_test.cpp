@@ -586,6 +586,10 @@ void check_deserialization() {
     expect_invalid([&] { (void)deserialize_league_diversity_metrics(original + "x"); },
                    "trailing characters are rejected");
     expect_invalid([] { (void)deserialize_league_diversity_metrics("[]"); }, "non-object root is rejected");
+    // 先頭ゼロの整数は文法違反として拒否する
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"version\":1", "\"version\":01")); },
+        "leading zero in a version number is rejected");
     // 勝敗の件数だけを変えると、記録されたエントロピーと再計算値が食い違うため拒否される
     expect_invalid(
         [&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"draws\":2", "\"draws\":3")); },

@@ -36,7 +36,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 
 | 項目                                   | 内容                                |
 | ------------------------------------ | --------------------------------- |
-| `schema_version`                     | recipe 構造の版。現在は 1                 |
+| `schema_version`                     | recipe 構造の版。現在は 1。復元時には検査しない      |
 | `split_policy.role`                  | 対象分割の用途。全 source の用途がこれと一致する必要がある |
 | `split_policy.require_pinned_digest` | true の場合、全 source に固定 digest が必要  |
 | `sources`                            | 混合に使う source の一覧。並び順は結果に影響しない     |
@@ -56,9 +56,9 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 3. source を dataset_id で並べ替え、同じ ID の宣言を検出します。空の ID は `invalid_identifier`、重複は `duplicate_source` として報告します。
 4. 重複のない source の重みを検査します。有限かつ正でない重みは `invalid_weight` です。1件でも不正なら合計の検査は行いません。
 5. 重みが全て正しい場合、その合計を検査します。合計が有限かつ正でなければ `invalid_weight_sum` です。
-6. source ごとに、用途（分割方針と catalog の両方）、固定 digest の要否と一致、件数範囲、catalog への存在を順に照合します。
+6. source ごとに、用途（分割方針と catalog の両方）、固定 digest の要否と一致、件数範囲、catalog への存在を順に照合します。重みが不正な source（手順4）は、この照合を行いません。
 7. 合計件数をオーバーフロー検査付きで求めます。溢れた場合は `record_count_overflow` です。
-8. エラーを dataset_id と種別の順に並べます。エラーが 1 件も無い場合だけ、計画を作ります。
+8. エラーを dataset_id の順に並べ、同じ ID の中では種別の宣言順に並べます。同じ ID で同じ種別が複数並ぶことがあります。エラーが 1 件も無い場合だけ、計画を作ります。
 
 計画では、エントリは dataset_id の昇順に並びます。正規化重みは、各重みを全エントリの重みの合計で割った値です。
 
@@ -93,11 +93,12 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 
 読み込み（`deserialize_dataset_resolved_plan`）は次を拒否します。
 
-- JSON の構文エラー、重複キー、未知のキー、深すぎるネスト
+- JSON の構文エラー（先頭ゼロの整数と、ASCII 以外の `\u` エスケープを含む）、重複キー、未知のキー、深すぎるネスト
 - schema 名が `kadoka.dataset_resolved_plan` でない
 - version が 1 でない
 - entries が空、dataset_id が昇順でない、または重複している
 - 合計件数や合計重みが entries から再計算した値と一致しない
+- 固定 digest が空
 - 重みが有限かつ正でない、正規化重みが 0 以上 1 以下でない
 - 正規化重みが `weight / total_weight` と誤差 1e-9 以内で一致しない、または正規化重みの合計が 1 から誤差 1e-9 以内にない（改ざんされた重みを通さないための照合）
 
