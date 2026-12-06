@@ -105,10 +105,10 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
-add_library(kadoka_shogi_training_recipe tools/training_recipe/src/training_recipe.cpp
-                                         tools/training_recipe/src/training_template_registry.cpp
-                                         tools/training_recipe/src/training_template_validation.cpp
-                                         tools/training_recipe/src/training_template_json.cpp)
+add_library(
+  kadoka_shogi_training_recipe
+  tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
+  tools/training_recipe/src/training_template_validation.cpp tools/training_recipe/src/training_template_json.cpp)
 
 add_dependencies(kadoka_shogi_training_recipe kadoka_rule_check)
 

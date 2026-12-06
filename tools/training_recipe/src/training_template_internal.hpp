@@ -2,6 +2,7 @@
 
 #include "kadoka/training/training_template_registry.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
