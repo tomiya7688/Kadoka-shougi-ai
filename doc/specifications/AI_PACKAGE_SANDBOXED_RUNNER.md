@@ -51,6 +51,8 @@ stateDiagram-v2
 
 `exited`、`killed`、`failed` からは遷移しません。`sandboxed_runner_transition_allowed` がこの表を定め、`SandboxedRunner` は表に無い遷移を `std::logic_error` として扱います。
 
+ただし、実行中に例外が出て `run` の `catch` へ入った場合の報告確定（`finish_failed`）だけは例外です。この経路では、終端状態（`killed` や `exited`）から `failed` へ直接設定し、報告の状態を `failed` にします。表の遷移として扱わないのは、例外の後始末で再び例外を投げないためです。
+
 ## 実行の流れ
 
 0. backend の名前と能力を取得します。取得中に例外が出たら、`internal_error` にして起動しません。

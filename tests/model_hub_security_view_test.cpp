@@ -1,6 +1,7 @@
 #include "kadoka/model_registry/security_view.hpp"
 
 #include <cstdio>
+#include <limits>
 #include <set>
 #include <string>
 #include <string_view>
@@ -225,6 +226,20 @@ int main() {
         manifest.resources = {{ResourceKind::cpu_cores, 16, "", "全コアを使うため"}};
         const SecurityView view = build_security_view(manifest, make_clean_report(), make_full_profile());
         check(has_denial(view.decision, DenialCode::resource_over_limit), "cpu over limit yields denial");
+    }
+
+    // 8-b. 資源の合計が桁あふれする要求は拒否し、合計へは加えない
+    {
+        ManifestPermissions manifest;
+        const std::uint64_t huge = std::numeric_limits<std::uint64_t>::max() - 1;
+        manifest.resources = {{ResourceKind::cpu_cores, huge, "", "大量の計算のため"},
+                              {ResourceKind::cpu_cores, 2, "", "追加の計算のため"}};
+        UserSecurityProfile profile = make_full_profile();
+        profile.limits = ResourceLimits{std::numeric_limits<std::uint64_t>::max(), 16384, 8192};
+        const SecurityView view = build_security_view(manifest, make_clean_report(), profile);
+        check(has_denial(view.decision, DenialCode::resource_over_limit), "total overflow yields denial");
+        check(!view.decision.allowed, "total overflow denies");
+        check(view.requirements.cpu_cores == huge, "overflowing request is not added to the total");
     }
 
     // 9. 実行環境が許可一覧に無ければ runtime_not_allowed

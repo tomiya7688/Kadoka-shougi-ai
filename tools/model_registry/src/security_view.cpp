@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -402,15 +403,29 @@ std::vector<DisplayResource> build_resource_rows(const ai_pkg::ManifestPermissio
                 denial.hint = "上限を引き上げるか、配布元に要求量の引き下げを依頼してください。";
                 decision.denials.push_back(std::move(denial));
             }
+            // 合計の桁あふれを検査する。あふれる要求は拒否し、合計へは加えない。
+            const auto add_to_total = [&row, &decision, &request](std::uint64_t& total) {
+                if (request.amount > std::numeric_limits<std::uint64_t>::max() - total) {
+                    row.allowed = false;
+                    Denial denial;
+                    denial.code = DenialCode::resource_over_limit;
+                    denial.subject = std::string(ai_pkg::resource_kind_name(request.kind));
+                    denial.message = "「" + row.kind_label + "」の合計が計算できる範囲を超えました。";
+                    denial.hint = "要求量の宣言を見直してください。";
+                    decision.denials.push_back(std::move(denial));
+                    return;
+                }
+                total += request.amount;
+            };
             switch (request.kind) {
             case ai_pkg::ResourceKind::cpu_cores:
-                requirements.cpu_cores += request.amount;
+                add_to_total(requirements.cpu_cores);
                 break;
             case ai_pkg::ResourceKind::ram_mb:
-                requirements.ram_mb += request.amount;
+                add_to_total(requirements.ram_mb);
                 break;
             case ai_pkg::ResourceKind::vram_mb:
-                requirements.vram_mb += request.amount;
+                add_to_total(requirements.vram_mb);
                 break;
             case ai_pkg::ResourceKind::runtime:
                 break;
