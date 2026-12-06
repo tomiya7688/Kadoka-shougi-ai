@@ -1,8 +1,7 @@
 #include "kadoka/ai_package/manifest_permissions.hpp"
 
-#include "kadoka/json/json_document.hpp"
-
 #include "json_text_util.hpp"
+#include "kadoka/json/json_document.hpp"
 
 #include <charconv>
 #include <cstddef>
