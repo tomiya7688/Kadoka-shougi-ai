@@ -397,6 +397,15 @@ void test_registry() {
     check(error_code_of([&] { register_reference_training_templates(reference); }) ==
               TemplateRegistryErrorCode::DuplicateTemplateVersion,
           "参照テンプレートの二重登録は拒否される");
+
+    // 途中で衝突した場合、登録先には1件も追加されない（原子性）
+    TrainingTemplateRegistry partial;
+    partial.register_template(reference_training_templates().front());
+    check(partial.size() == 1, "先に1件だけ登録する");
+    check(error_code_of([&] { register_reference_training_templates(partial); }) ==
+              TemplateRegistryErrorCode::DuplicateTemplateVersion,
+          "衝突する参照テンプレートは拒否される");
+    check(partial.size() == 1, "衝突で失敗した時、登録先は変更されない");
 }
 
 /*
@@ -469,6 +478,9 @@ void test_deserialize_errors() {
     check(error_code_of([&] { parse_only(replace_once(json, "kadoka.training_template_registry", "kadoka.other")); }) ==
               TemplateRegistryErrorCode::UnsupportedSchemaName,
           "未知のschema名はUnsupportedSchemaName");
+    check(error_code_of([&] { parse_only(replace_once(json, "\"kadoka.training_template_registry\"", "1")); }) ==
+              TemplateRegistryErrorCode::TypeMismatch,
+          "schema が文字列でない時はTypeMismatch");
     check(error_code_of([&] { parse_only(replace_once(json, "{\"schema\":", "{\"extra\":1,\"schema\":")); }) ==
               TemplateRegistryErrorCode::UnknownField,
           "最上位の未知項目はUnknownField");

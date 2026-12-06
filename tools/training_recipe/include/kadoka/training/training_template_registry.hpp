@@ -607,7 +607,7 @@ class TrainingTemplateRegistry {
     "registry": "参照テンプレートを追加する"
   },
   "エラー": {
-    "TrainingTemplateRegistryError": "既に同じ識別子と版が登録されているとき（途中までの登録は残る）"
+    "TrainingTemplateRegistryError": "既に同じ識別子と版が登録されているとき（登録先は変更されない）"
   }
 }
 */

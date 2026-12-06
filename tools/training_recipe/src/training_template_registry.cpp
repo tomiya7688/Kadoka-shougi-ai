@@ -1015,12 +1015,14 @@ class JsonParser {
             ++pos_;
             return value;
         }
+        // 重複検査は集合で行い、キー数に対して二乗の時間がかからないようにする
+        std::set<std::string> seen_keys;
         while (true) {
             skip_whitespace();
             if (peek() != '"')
                 fail("キーは文字列である必要があります");
             std::string key = parse_string();
-            if (std::find(value.keys.begin(), value.keys.end(), key) != value.keys.end())
+            if (!seen_keys.insert(key).second)
                 throw_registry_error(TemplateRegistryErrorCode::DuplicateEntry, key, "同じキーが重複しています");
             value.keys.push_back(key);
             skip_whitespace();
@@ -2052,7 +2054,9 @@ TrainingTemplateRegistry deserialize_training_template_registry(std::string_view
     // ルートの項目パスは空文字。参照を返す関数に一時オブジェクトを渡さないよう名前付きで保持する。
     const std::string root_path{};
     const JsonValue& schema = require_member(root, "schema", root_path);
-    if (schema.kind != JsonKind::String || schema.text != kTrainingTemplateRegistrySchemaName)
+    if (schema.kind != JsonKind::String)
+        throw_registry_error(TemplateRegistryErrorCode::TypeMismatch, "schema", "文字列が必要です");
+    if (schema.text != kTrainingTemplateRegistrySchemaName)
         throw_registry_error(TemplateRegistryErrorCode::UnsupportedSchemaName, "schema", "未対応のschema名です");
 
     const std::uint32_t version = as_uint32(require_member(root, "schema_version", root_path), "schema_version");
@@ -2159,16 +2163,19 @@ std::vector<TrainingTemplate> reference_training_templates() {
     "void": "すべて登録できたら何も返さない"
   },
   "副作用": {
-    "registry": "参照テンプレートを追加する"
+    "registry": "参照テンプレートを追加する（すべて成功した時だけ）"
   },
   "エラー": {
-    "TrainingTemplateRegistryError": "既に同じ識別子と版が登録されているとき（途中までの登録は残る）"
+    "TrainingTemplateRegistryError": "既に同じ識別子と版が登録されているとき（登録先は変更されない）"
   }
 }
 */
 void register_reference_training_templates(TrainingTemplateRegistry& registry) {
+    // 途中の失敗で登録先を中途半端にしないため、コピーへ全件を登録し、すべて成功した時だけ差し替える
+    TrainingTemplateRegistry staged = registry;
     for (TrainingTemplate& tmpl : reference_training_templates())
-        registry.register_template(std::move(tmpl));
+        staged.register_template(std::move(tmpl));
+    registry = std::move(staged);
 }
 
 } // namespace kadoka::shogi::training
