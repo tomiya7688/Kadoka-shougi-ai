@@ -702,6 +702,24 @@ bool is_valid_utf8(std::string_view value) {
   }
 }
 */
+/*
+{
+  "責務": "ASCII の大文字を小文字へ変換したコピーを返す",
+  "処理": "英大文字のみを小文字へ変換し、他の文字はそのまま残す",
+  "引数": {"value": "変換する文字列"},
+  "戻り値": "変換した文字列",
+  "副作用": "なし"
+}
+*/
+std::string to_lower_ascii_copy(std::string_view value) {
+    std::string out(value);
+    for (char& c : out) {
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+    }
+    return out;
+}
+
 bool has_control_character(std::string_view value) {
     for (const char ch : value) {
         const auto byte = static_cast<unsigned char>(ch);
@@ -1615,8 +1633,10 @@ std::vector<ManifestIssue> validate_manifest_permissions(const ManifestPermissio
     for (std::size_t index = 0; index < manifest.permissions.size(); ++index) {
         const PermissionRequest& request = manifest.permissions[index];
         const std::string path = "$.permissions[" + std::to_string(index) + "]";
-        // 同じ種類と対象の重複は1件だけ報告する
-        if (!seen_permissions.insert({request.kind, request.target}).second) {
+        // 同じ種類と対象の重複は1件だけ報告する。ネットワークのホスト名は大文字小文字を区別しない
+        const std::string target_key =
+            request.kind == PermissionKind::network ? to_lower_ascii_copy(request.target) : request.target;
+        if (!seen_permissions.insert({request.kind, target_key}).second) {
             issues.push_back(
                 make_issue(ManifestIssueCode::duplicate_entry, path, "同じ種類と対象の権限が重複しています"));
         } else if (request.kind == PermissionKind::gpu && gpu_seen) {

@@ -259,6 +259,13 @@ int main() {
         };
         assert(has_code(validate_manifest_permissions(two_gpus), ManifestIssueCode::duplicate_entry));
         assert(validate_manifest_permissions(two_gpus).size() == 1);
+        // ネットワークのホスト名は大文字小文字だけが違えば重複とみなす
+        ManifestPermissions case_hosts;
+        case_hosts.permissions = {
+            {PermissionKind::network, "API.example.com", "問い合わせのため"},
+            {PermissionKind::network, "api.example.com", "再送のため"},
+        };
+        assert(has_code(validate_manifest_permissions(case_hosts), ManifestIssueCode::duplicate_entry));
         // 同じ対象の2件は、重複として1件だけ報告する（二重報告しない）
         ManifestPermissions same_gpu;
         same_gpu.permissions = {
