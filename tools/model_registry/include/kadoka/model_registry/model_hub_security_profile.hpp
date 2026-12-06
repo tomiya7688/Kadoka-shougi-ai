@@ -57,7 +57,7 @@ using PermissionKind = kadoka::shogi::ai_package::PermissionKind;
 /*
 {
   "責務": {
-    "SecurityDecision": "権限要求1種に対する判断（許可・拒否・都度確認）を表す"
+    "ProfileDecision": "権限要求1種に対する判断（許可・拒否・都度確認）を表す"
   },
   "処理": [
     "allow は要求を自動で許可する",
@@ -66,7 +66,7 @@ using PermissionKind = kadoka::shogi::ai_package::PermissionKind;
   ]
 }
 */
-enum class SecurityDecision {
+enum class ProfileDecision {
     allow,
     deny,
     ask,
@@ -226,7 +226,7 @@ class SecurityProfileError : public std::runtime_error {
 */
 struct SecurityProfile {
     std::string name{};
-    std::map<PermissionKind, SecurityDecision> decisions{};
+    std::map<PermissionKind, ProfileDecision> decisions{};
 };
 
 /*
@@ -252,7 +252,7 @@ struct SecurityProfile {
   }
 }
 */
-[[nodiscard]] std::string_view decision_name(SecurityDecision decision) noexcept;
+[[nodiscard]] std::string_view decision_name(ProfileDecision decision) noexcept;
 
 /*
 {
@@ -277,7 +277,7 @@ struct SecurityProfile {
   }
 }
 */
-[[nodiscard]] std::optional<SecurityDecision> parse_decision(std::string_view text) noexcept;
+[[nodiscard]] std::optional<ProfileDecision> parse_decision(std::string_view text) noexcept;
 
 /*
 {

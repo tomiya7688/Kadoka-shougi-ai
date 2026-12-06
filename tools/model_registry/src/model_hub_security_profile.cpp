@@ -71,7 +71,7 @@ constexpr std::array<PermissionKeyEntry, 6> kPermissionKeys{{
 */
 struct BuiltinEntry {
     std::string_view name;
-    std::array<SecurityDecision, 6> decisions;
+    std::array<ProfileDecision, 6> decisions;
 };
 
 /*
@@ -91,14 +91,14 @@ struct BuiltinEntry {
 */
 constexpr std::array<BuiltinEntry, 3> kBuiltins{{
     {kStrictSecurityProfileName,
-     {SecurityDecision::deny, SecurityDecision::deny, SecurityDecision::deny, SecurityDecision::deny,
-      SecurityDecision::deny, SecurityDecision::ask}},
+     {ProfileDecision::deny, ProfileDecision::deny, ProfileDecision::deny, ProfileDecision::deny, ProfileDecision::deny,
+      ProfileDecision::ask}},
     {kStandardSecurityProfileName,
-     {SecurityDecision::ask, SecurityDecision::ask, SecurityDecision::deny, SecurityDecision::ask,
-      SecurityDecision::ask, SecurityDecision::allow}},
+     {ProfileDecision::ask, ProfileDecision::ask, ProfileDecision::deny, ProfileDecision::ask, ProfileDecision::ask,
+      ProfileDecision::allow}},
     {kPermissiveSecurityProfileName,
-     {SecurityDecision::allow, SecurityDecision::allow, SecurityDecision::ask, SecurityDecision::ask,
-      SecurityDecision::allow, SecurityDecision::allow}},
+     {ProfileDecision::allow, ProfileDecision::allow, ProfileDecision::ask, ProfileDecision::ask,
+      ProfileDecision::allow, ProfileDecision::allow}},
 }};
 
 /*
@@ -215,7 +215,7 @@ bool is_known_kind(const PermissionKind kind) noexcept {
   }
 }
 */
-bool is_known_decision(const SecurityDecision decision) noexcept {
+bool is_known_decision(const ProfileDecision decision) noexcept {
     return !decision_name(decision).empty();
 }
 
@@ -1009,13 +1009,13 @@ const std::string& SecurityProfileError::path() const noexcept {
   }
 }
 */
-std::string_view decision_name(const SecurityDecision decision) noexcept {
+std::string_view decision_name(const ProfileDecision decision) noexcept {
     switch (decision) {
-    case SecurityDecision::allow:
+    case ProfileDecision::allow:
         return "allow";
-    case SecurityDecision::deny:
+    case ProfileDecision::deny:
         return "deny";
-    case SecurityDecision::ask:
+    case ProfileDecision::ask:
         return "ask";
     }
     return "";
@@ -1044,13 +1044,13 @@ std::string_view decision_name(const SecurityDecision decision) noexcept {
   }
 }
 */
-std::optional<SecurityDecision> parse_decision(const std::string_view text) noexcept {
+std::optional<ProfileDecision> parse_decision(const std::string_view text) noexcept {
     if (text == "allow")
-        return SecurityDecision::allow;
+        return ProfileDecision::allow;
     if (text == "deny")
-        return SecurityDecision::deny;
+        return ProfileDecision::deny;
     if (text == "ask")
-        return SecurityDecision::ask;
+        return ProfileDecision::ask;
     return std::nullopt;
 }
 

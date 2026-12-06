@@ -10,7 +10,7 @@
 namespace {
 
 using kadoka::model_registry::PermissionKind;
-using kadoka::model_registry::SecurityDecision;
+using kadoka::model_registry::ProfileDecision;
 using kadoka::model_registry::SecurityProfile;
 using kadoka::model_registry::SecurityProfileError;
 using kadoka::model_registry::SecurityProfileErrorCode;
@@ -152,7 +152,7 @@ std::string replace_once(const std::string& json, const std::string& from, const
   }
 }
 */
-SecurityProfile make_uniform(const std::string& name, const SecurityDecision decision) {
+SecurityProfile make_uniform(const std::string& name, const ProfileDecision decision) {
     SecurityProfile profile;
     profile.name = name;
     for (const auto kind : kadoka::model_registry::all_permission_kinds())
@@ -221,16 +221,16 @@ int run_all_tests() {
           "組み込みプロファイルは名前順に並ぶべきです");
     check(store.default_profile_name() == "standard", "既定プロファイルは standard であるべきです");
     check(store.default_profile().name == "standard", "既定プロファイルの内容が standard であるべきです");
-    check(store.get_profile("strict").decisions.at(PermissionKind::network) == SecurityDecision::deny,
+    check(store.get_profile("strict").decisions.at(PermissionKind::network) == ProfileDecision::deny,
           "strict の network は deny であるべきです");
-    check(store.get_profile("permissive").decisions.at(PermissionKind::gpu) == SecurityDecision::allow,
+    check(store.get_profile("permissive").decisions.at(PermissionKind::gpu) == ProfileDecision::allow,
           "permissive の gpu は allow であるべきです");
-    check(store.get_profile("standard").decisions.at(PermissionKind::child_process) == SecurityDecision::deny,
+    check(store.get_profile("standard").decisions.at(PermissionKind::child_process) == ProfileDecision::deny,
           "standard の child_process は deny であるべきです");
 
     // set / get / list / default
-    store.set_profile(make_uniform("lab", SecurityDecision::ask));
-    check(store.get_profile("lab").decisions.at(PermissionKind::gpu) == SecurityDecision::ask,
+    store.set_profile(make_uniform("lab", ProfileDecision::ask));
+    check(store.get_profile("lab").decisions.at(PermissionKind::gpu) == ProfileDecision::ask,
           "set した利用者プロファイルを get で取得できるべきです");
     check(store.list_profiles().size() == 4, "利用者プロファイルを加えると一覧は4件になるべきです");
     store.set_default_profile("lab");
@@ -245,13 +245,13 @@ int run_all_tests() {
     // reset
     store.set_profile([&store]() {
         auto profile = store.get_profile("standard");
-        profile.decisions[PermissionKind::network] = SecurityDecision::allow;
+        profile.decisions[PermissionKind::network] = ProfileDecision::allow;
         return profile;
     }());
-    check(store.get_profile("standard").decisions.at(PermissionKind::network) == SecurityDecision::allow,
+    check(store.get_profile("standard").decisions.at(PermissionKind::network) == ProfileDecision::allow,
           "変更した組み込みプロファイルは保存されるべきです");
     store.reset_profile("standard");
-    check(store.get_profile("standard").decisions.at(PermissionKind::network) == SecurityDecision::ask,
+    check(store.get_profile("standard").decisions.at(PermissionKind::network) == ProfileDecision::ask,
           "組み込みプロファイルの reset は工場出荷時の値に戻すべきです");
     check(store.default_profile_name() == "lab", "組み込みの reset は既定を変えないべきです");
     store.reset_profile("lab");
@@ -261,7 +261,7 @@ int run_all_tests() {
     expect_code(
         SecurityProfileErrorCode::unknown_profile, [&store]() { store.reset_profile("nope"); },
         "未登録の名前の reset は unknown_profile であるべきです");
-    store.set_profile(make_uniform("tmp", SecurityDecision::deny));
+    store.set_profile(make_uniform("tmp", ProfileDecision::deny));
     store.set_default_profile("tmp");
     store.reset_all();
     check(store.list_profiles().size() == 3 && store.default_profile_name() == "standard",
@@ -271,16 +271,16 @@ int run_all_tests() {
     expect_code(
         SecurityProfileErrorCode::unknown_permission,
         [&store]() {
-            auto profile = make_uniform("bad", SecurityDecision::allow);
-            profile.decisions[static_cast<PermissionKind>(42)] = SecurityDecision::allow;
+            auto profile = make_uniform("bad", ProfileDecision::allow);
+            profile.decisions[static_cast<PermissionKind>(42)] = ProfileDecision::allow;
             store.set_profile(profile);
         },
         "未知の権限種別は unknown_permission であるべきです");
     expect_code(
         SecurityProfileErrorCode::invalid_decision,
         [&store]() {
-            auto profile = make_uniform("bad", SecurityDecision::allow);
-            profile.decisions[PermissionKind::network] = static_cast<SecurityDecision>(9);
+            auto profile = make_uniform("bad", ProfileDecision::allow);
+            profile.decisions[PermissionKind::network] = static_cast<ProfileDecision>(9);
             store.set_profile(profile);
         },
         "無効な判断値は invalid_decision であるべきです");
@@ -289,32 +289,32 @@ int run_all_tests() {
         [&store]() {
             SecurityProfile profile;
             profile.name = "partial";
-            profile.decisions[PermissionKind::network] = SecurityDecision::allow;
+            profile.decisions[PermissionKind::network] = ProfileDecision::allow;
             store.set_profile(profile);
         },
         "権限種別が欠けたプロファイルは incomplete_profile であるべきです");
     expect_code(
         SecurityProfileErrorCode::invalid_value,
-        [&store]() { store.set_profile(make_uniform("bad name", SecurityDecision::allow)); },
+        [&store]() { store.set_profile(make_uniform("bad name", ProfileDecision::allow)); },
         "空白を含む名前は invalid_value であるべきです");
     expect_code(
         SecurityProfileErrorCode::invalid_value,
-        [&store]() { store.set_profile(make_uniform("-leading", SecurityDecision::allow)); },
+        [&store]() { store.set_profile(make_uniform("-leading", ProfileDecision::allow)); },
         "記号で始まる名前は invalid_value であるべきです");
     expect_code(
         SecurityProfileErrorCode::invalid_value,
-        [&store]() { store.set_profile(make_uniform(std::string(65, 'a'), SecurityDecision::allow)); },
+        [&store]() { store.set_profile(make_uniform(std::string(65, 'a'), ProfileDecision::allow)); },
         "65文字の名前は invalid_value であるべきです");
     check(store.list_profiles().size() == 3, "失敗した set は状態を変えないべきです");
 
     // 件数上限
     SecurityProfileStore full;
     for (std::size_t index = 0; index < 61; ++index)
-        full.set_profile(make_uniform("p" + std::to_string(index), SecurityDecision::ask));
+        full.set_profile(make_uniform("p" + std::to_string(index), ProfileDecision::ask));
     check(full.list_profiles().size() == 64, "件数上限の直前までは登録できるべきです");
     expect_code(
         SecurityProfileErrorCode::too_many_profiles,
-        [&full]() { full.set_profile(make_uniform("overflow", SecurityDecision::ask)); },
+        [&full]() { full.set_profile(make_uniform("overflow", ProfileDecision::ask)); },
         "件数上限を超えると too_many_profiles であるべきです");
 
     // 直列化と復元（JSONの検査）
@@ -361,7 +361,7 @@ int run_all_tests() {
     }
     check(security_profile_error_name(SecurityProfileErrorCode::unsupported_version) == "unsupported_version",
           "問題種類の固定名が一致するべきです");
-    check(decision_name(SecurityDecision::ask) == "ask", "判断値の語が一致するべきです");
+    check(decision_name(ProfileDecision::ask) == "ask", "判断値の語が一致するべきです");
 
     // round-trip
     const std::string first = store.serialize();
@@ -369,14 +369,14 @@ int run_all_tests() {
     check(first == second, "既定の状態は直列化と復元の後もバイト単位で同一であるべきです");
 
     SecurityProfileStore custom;
-    custom.set_profile(make_uniform("lab", SecurityDecision::ask));
-    custom.set_profile(make_uniform("kids", SecurityDecision::deny));
+    custom.set_profile(make_uniform("lab", ProfileDecision::ask));
+    custom.set_profile(make_uniform("kids", ProfileDecision::deny));
     custom.set_default_profile("kids");
     const std::string custom_json = custom.serialize();
     const auto restored = SecurityProfileStore::deserialize(custom_json);
     check(restored.serialize() == custom_json, "利用者プロファイルを含む状態はバイト単位で同一であるべきです");
     check(restored.default_profile_name() == "kids", "既定の選択が復元されるべきです");
-    check(restored.get_profile("lab").decisions.at(PermissionKind::gpu) == SecurityDecision::ask,
+    check(restored.get_profile("lab").decisions.at(PermissionKind::gpu) == ProfileDecision::ask,
           "利用者プロファイルの内容が復元されるべきです");
 
     // 空白の違う入力も受理し、保存時は固定形式になること
@@ -396,15 +396,15 @@ int run_all_tests() {
         R"({"name":"strict","decisions":{"network":"allow","filesystem":"allow","child_process":"allow",)"
         R"("native_library":"allow","environment":"allow","gpu":"allow"}}]})";
     const auto overridden = SecurityProfileStore::deserialize(override_json);
-    check(overridden.get_profile("strict").decisions.at(PermissionKind::network) == SecurityDecision::allow,
+    check(overridden.get_profile("strict").decisions.at(PermissionKind::network) == ProfileDecision::allow,
           "組み込み名のエントリは保存内容で置き換えられるべきです");
     check(overridden.default_profile_name() == "strict", "上書きした組み込みを既定に選べるべきです");
     check(overridden.list_profiles().size() == 3, "組み込みの上書きで件数は増えないべきです");
-    check(overridden.get_profile("standard").decisions.at(PermissionKind::network) == SecurityDecision::ask,
+    check(overridden.get_profile("standard").decisions.at(PermissionKind::network) == ProfileDecision::ask,
           "上書きしていない組み込みは工場出荷時の内容のままであるべきです");
     SecurityProfileStore reset_copy = overridden;
     reset_copy.reset_profile("strict");
-    check(reset_copy.get_profile("strict").decisions.at(PermissionKind::network) == SecurityDecision::deny,
+    check(reset_copy.get_profile("strict").decisions.at(PermissionKind::network) == ProfileDecision::deny,
           "上書きした組み込みは reset_profile で工場出荷時の内容に戻るべきです");
 
     // 件数上限は組み込みを含む総数で数える（set_profile と deserialize の基準を揃える）

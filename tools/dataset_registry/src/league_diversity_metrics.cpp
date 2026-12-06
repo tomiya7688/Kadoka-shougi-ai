@@ -1341,6 +1341,27 @@ void validate_document_contents(const LeagueDiversityMetrics& metrics) {
             throw std::invalid_argument("families must sum to participant_count and total_samples");
     }
 
+    // 勝敗の内訳がある場合は、報告人数が参加者数以下で、エントロピーが件数から再計算した値と一致する必要がある
+    if (metrics.outcomes.has_value()) {
+        const auto& outcomes = *metrics.outcomes;
+        if (outcomes.reported_participants > metrics.participant_count)
+            throw std::invalid_argument("outcomes reported_participants must not exceed participant_count");
+        const std::uint64_t games = add_checked(add_checked(outcomes.wins, outcomes.draws), outcomes.losses);
+        double expected_entropy = 0.0;
+        // 件数が0の分布は定義できないため、再計算の値は0とする（集計と同じ規則）
+        if (games > 0) {
+            const auto denominator = static_cast<double>(games);
+            const std::array<double, 3> distribution{
+                static_cast<double>(outcomes.wins) / denominator,
+                static_cast<double>(outcomes.draws) / denominator,
+                static_cast<double>(outcomes.losses) / denominator,
+            };
+            expected_entropy = shannon_entropy(distribution);
+        }
+        if (std::fabs(outcomes.entropy_nats - expected_entropy) > kRoundedDocumentTolerance)
+            throw std::invalid_argument("outcomes entropy_nats must match the recorded wins, draws and losses");
+    }
+
     // 警告は max_share が閾値を超えた時だけ真になる。丸めの誤差内にある時は判定を文書から決められないため許容する
     const double gap = metrics.max_share - metrics.max_share_threshold;
     if (gap > kRoundedDocumentTolerance && !metrics.max_share_warning)

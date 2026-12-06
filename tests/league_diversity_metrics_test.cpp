@@ -586,6 +586,10 @@ void check_deserialization() {
     expect_invalid([&] { (void)deserialize_league_diversity_metrics(original + "x"); },
                    "trailing characters are rejected");
     expect_invalid([] { (void)deserialize_league_diversity_metrics("[]"); }, "non-object root is rejected");
+    // 勝敗の件数だけを変えると、記録されたエントロピーと再計算値が食い違うため拒否される
+    expect_invalid(
+        [&] { (void)deserialize_league_diversity_metrics(replace_once(original, "\"draws\":2", "\"draws\":3")); },
+        "outcome counts that disagree with the recorded entropy are rejected");
 
     // 内容だけを改ざんした文書は、型が正しくても整合検査で拒否する
     // 改ざん対象の文字列が原文書にあることを先に確かめ、置換が空振りしないようにする

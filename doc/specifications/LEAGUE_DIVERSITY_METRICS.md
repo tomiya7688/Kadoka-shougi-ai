@@ -86,6 +86,7 @@
 - `total_samples` は 1 以上で、参加者の `sample_count` の合計と一致します。
 - `max_share_participant_id` は参加者の一覧にあり、`max_share` は参加者の寄与率の最大値と一致します（丸めの許容誤差 1e-6）。
 - 系統別内訳がある時は、系統の `participant_count` と `sample_count` の合計がそれぞれ参加者数と `total_samples` に一致します。
+- 勝敗の内訳（`outcomes`）がある時は、`reported_participants` が参加者数以下で、`entropy_nats` が `wins`・`draws`・`losses` から再計算した値と 1e-6 以内で一致します。件数が 0 の時の再計算値は 0 です。
 - `max_share_warning` は `max_share` が閾値を超えると真、閾値以下なら偽です。文書は小数点以下6桁に丸められているため、閾値との差が 1e-6 以内の時は判定を文書から決められず、どちらの値も受理します。
 
 ## エラー
