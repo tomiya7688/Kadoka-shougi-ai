@@ -1,5 +1,7 @@
 #include "kadoka/ai_package/inference_stop_policy.hpp"
 
+#include "kadoka/json/json_document.hpp"
+
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -51,77 +53,84 @@ struct JsonValue {
 /*
 {
   "責務": {
-    "JsonReader": "JSON文字列を先頭から読み、JsonValueの木へ変換する"
+    "to_policy_value": "共通のJSON木を停止方針の読み取り用の値へ写す。配列は本仕様では不正とする"
   },
-  "フィールド": {
-    "src": "解析対象",
-    "pos": "読み取り位置",
-    "depth": "入れ子の深さ"
+  "引数": {
+    "node": "共通の解析器が作ったJSON木"
   },
-  "補足": [
-    "文字列のエスケープは\\\"・\\\\・\\/とASCIIの\\uXXXXだけを受け付ける"
-  ]
+  "戻り値": {
+    "value": "同じ内容のJSON値"
+  },
+  "エラー": {
+    "InferenceStopPolicyError": "配列を含む場合は InvalidField を投げる"
+  },
+  "副作用": {
+    "なし": "外部状態を使わない"
+  }
 }
 */
-class JsonReader {
-  public:
-    /*
-    {
-      "責務": {
-        "JsonReader()": "解析対象の文字列を受け取る"
-      },
-      "引数": {
-        "src": "解析対象のJSON文字列（所有しない）"
-      }
+JsonValue to_policy_value(const json::Node& node) {
+    JsonValue value;
+    switch (node.kind) {
+    case json::Kind::Null:
+        value.kind = JsonKind::Null;
+        break;
+    case json::Kind::Boolean:
+        value.kind = JsonKind::Bool;
+        value.text = node.boolean ? "true" : "false";
+        break;
+    case json::Kind::Number:
+        value.kind = JsonKind::Number;
+        value.text = node.text;
+        break;
+    case json::Kind::String:
+        value.kind = JsonKind::String;
+        value.text = node.text;
+        break;
+    case json::Kind::Array:
+        // 配列はこのスキーマに無いため、型の不一致として拒否する。
+        throw InferenceStopPolicyError(InferenceStopPolicyErrorCode::InvalidField, "", "配列は使えません");
+    case json::Kind::Object:
+        value.kind = JsonKind::Object;
+        value.keys = node.keys;
+        for (const json::Node& item : node.values) {
+            value.items.push_back(to_policy_value(item));
+        }
+        break;
     }
-    */
-    explicit JsonReader(std::string_view src) : src_(src) {}
+    return value;
+}
 
-    /* {"責務": {"read_document": "文字列全体を1つのJSON値として読み、末尾の余分な文字を拒否する"}, "戻り値": {"root":
-     "読み取った木"}, "エラー": {"MalformedJson": "構文が不正、または末尾に余分な文字がある"}} */
-    [[nodiscard]] JsonValue read_document();
-
-  private:
-    /*
-    {
-      "責務": {
-        "skip_ws": "JSONの空白文字を読み飛ばす"
-      },
-      "副作用": {
-        "pos_": "空白の分だけ進める"
-      }
+/*
+{
+  "責務": {
+    "read_policy_document": "停止方針のJSON文書を共通の解析器で読み、停止方針の値の木を返す"
+  },
+  "引数": {
+    "json": "解析する文字列（大きさの確認は呼び出し側で行う）"
+  },
+  "戻り値": {
+    "value": "解析したJSON値"
+  },
+  "処理": [
+    "入れ子は8まで、\\u は ASCII の範囲だけ受け付ける共通規則で読む",
+    "構文の誤りは MalformedJson の例外へ写す"
+  ],
+  "エラー": {
+    "InferenceStopPolicyError": "構文が不正、入れ子が深すぎる、キーが重複する（配列を含む場合は InvalidField）"
+  }
+}
+*/
+JsonValue read_policy_document(std::string_view json) {
+    json::ParseOptions options;
+    options.max_depth = kMaxJsonDepth;
+    options.ascii_unicode_escapes_only = true;
+    try {
+        return to_policy_value(json::parse(json, options));
+    } catch (const json::ParseError& error) {
+        throw InferenceStopPolicyError(InferenceStopPolicyErrorCode::MalformedJson, "", error.message());
     }
-    */
-    void skip_ws() noexcept;
-
-    /* {"責務": {"read_value": "値の先頭を見て、種別ごとの読み取りへ振り分ける"}, "戻り値": {"value": "読み取った値"},
-     "エラー": {"InvalidField": "配列", "MalformedJson": "想定しない文字"}} */
-    [[nodiscard]] JsonValue read_value();
-
-    /* {"責務": {"read_object": "オブジェクトを読み、キーの重複と入れ子の深さを検査する"}, "戻り値": {"object":
-     "読み取ったオブジェクト"}, "エラー": {"MalformedJson": "構文不正・キー重複・深すぎる入れ子"}} */
-    [[nodiscard]] JsonValue read_object();
-
-    /* {"責務": {"read_string": "開き引用符から始まる文字列を読み、エスケープを解く"}, "戻り値": {"text":
-     "文字列の中身"}, "エラー": {"MalformedJson": "閉じ忘れ・制御文字・未対応のエスケープ"}} */
-    [[nodiscard]] std::string read_string();
-
-    /* {"責務": {"read_number": "JSONの数値文法に従って数値の原文を読む"}, "戻り値": {"value": "原文を持つ数値の値"},
-     "エラー": {"MalformedJson": "数字の並びが文法に合わない"}} */
-    [[nodiscard]] JsonValue read_number();
-
-    /* {"責務": {"read_literal": "true・false・nullの語を読む"}, "戻り値": {"value": "読み取った値"}, "エラー":
-     {"MalformedJson": "その他の語"}} */
-    [[nodiscard]] JsonValue read_literal();
-
-    /* {"責務": {"syntax_error": "構文エラーの例外を作る"}, "引数": {"what": "説明文"}, "戻り値": {"error":
-     "MalformedJsonの例外"}} */
-    [[nodiscard]] InferenceStopPolicyError syntax_error(const char* what) const;
-
-    std::string_view src_;
-    std::size_t pos_{0};
-    std::size_t depth_{0};
-};
+}
 
 /*
 {
@@ -860,270 +869,8 @@ std::string serialize_inference_stop_policy(const StopPolicyConfig& config) {
 
 /*
 {
-  "責務": "JSON 文書全体を読む",
-  "処理": "先頭の空白を読み飛ばし、値を読んだ後に末尾に余計な文字が無いことを確認する",
-  "戻り値": "読んだ JSON 値",
-  "エラー": "文法違反は InferenceStopPolicyError を投げる"
-}
-*/
-JsonValue JsonReader::read_document() {
-    skip_ws();
-    JsonValue root = read_value();
-    skip_ws();
-    if (pos_ != src_.size()) {
-        throw syntax_error("末尾に余計な文字があります");
-    }
-    return root;
-}
-
-/*
-{
-  "責務": "空白文字を読み飛ばす",
-  "処理": "空白、タブ、改行、復帰の文字が続く限り位置を進める",
-  "副作用": "読み取り位置を進める"
-}
-*/
-void JsonReader::skip_ws() noexcept {
-    while (pos_ < src_.size() &&
-           (src_[pos_] == ' ' || src_[pos_] == '\t' || src_[pos_] == '\n' || src_[pos_] == '\r')) {
-        ++pos_;
-    }
-}
-
-/*
-{
-  "責務": "一つの JSON 値を読む",
-  "処理": "先頭の文字で値の種類を決め、対応する読み取り関数へ渡す",
-  "戻り値": "読んだ JSON 値",
-  "エラー": "値として不正な文字は InferenceStopPolicyError を投げる"
-}
-*/
-JsonValue JsonReader::read_value() {
-    if (pos_ >= src_.size()) {
-        throw syntax_error("値が途中で終わっています");
-    }
-    const char c = src_[pos_];
-    if (c == '{') {
-        return read_object();
-    }
-    if (c == '"') {
-        JsonValue value;
-        value.kind = JsonKind::String;
-        value.text = read_string();
-        return value;
-    }
-    if (c == '-' || (c >= '0' && c <= '9')) {
-        return read_number();
-    }
-    if (c == 't' || c == 'f' || c == 'n') {
-        return read_literal();
-    }
-    if (c == '[') {
-        // 配列はこのスキーマに無いため、型の不一致として拒否する。
-        throw make_error(InferenceStopPolicyErrorCode::InvalidField, "", "配列は使えません");
-    }
-    throw syntax_error("想定しない文字があります");
-}
-
-/*
-{
-  "責務": "JSON オブジェクトを読む",
-  "処理": "キーと値の組を順に読み、重複キーを拒否する",
-  "戻り値": "読んだオブジェクト",
-  "エラー": "文法違反や重複キーは InferenceStopPolicyError を投げる"
-}
-*/
-JsonValue JsonReader::read_object() {
-    if (++depth_ > kMaxJsonDepth) {
-        throw syntax_error("入れ子が深すぎます");
-    }
-    JsonValue object;
-    object.kind = JsonKind::Object;
-    ++pos_;
-    skip_ws();
-    if (pos_ < src_.size() && src_[pos_] == '}') {
-        ++pos_;
-        --depth_;
-        return object;
-    }
-    // このオブジェクトで既に現れたキー。重複の検査を O(log n) で行うために使う。
-    std::set<std::string> seen_keys;
-    while (true) {
-        skip_ws();
-        if (pos_ >= src_.size() || src_[pos_] != '"') {
-            throw syntax_error("キーは文字列である必要があります");
-        }
-        std::string key = read_string();
-        // 重複キーはどちらを採るか曖昧なので拒否する。
-        if (!seen_keys.insert(key).second) {
-            throw make_error(InferenceStopPolicyErrorCode::MalformedJson, key, "キーが重複しています");
-        }
-        skip_ws();
-        if (pos_ >= src_.size() || src_[pos_] != ':') {
-            throw syntax_error("':' が必要です");
-        }
-        ++pos_;
-        skip_ws();
-        object.keys.push_back(std::move(key));
-        object.items.push_back(read_value());
-        skip_ws();
-        if (pos_ < src_.size() && src_[pos_] == ',') {
-            ++pos_;
-            continue;
-        }
-        if (pos_ < src_.size() && src_[pos_] == '}') {
-            ++pos_;
-            break;
-        }
-        throw syntax_error("',' または '}' が必要です");
-    }
-    --depth_;
-    return object;
-}
-
-/*
-{
-  "責務": "JSON 文字列を読む",
-  "処理": "エスケープを解釈し、制御文字と不正な UTF-8 を拒否する",
-  "戻り値": "読んだ文字列",
-  "エラー": "不正な文字列は InferenceStopPolicyError を投げる"
-}
-*/
-std::string JsonReader::read_string() {
-    ++pos_;
-    std::string out;
-    while (pos_ < src_.size()) {
-        const char c = src_[pos_++];
-        if (c == '"') {
-            return out;
-        }
-        if (static_cast<unsigned char>(c) < 0x20) {
-            throw syntax_error("文字列に制御文字が含まれています");
-        }
-        if (c != '\\') {
-            out.push_back(c);
-            continue;
-        }
-        if (pos_ >= src_.size()) {
-            break;
-        }
-        const char e = src_[pos_++];
-        if (e == '"' || e == '\\' || e == '/') {
-            out.push_back(e);
-        } else if (e == 'u') {
-            // \uXXXX はASCIIの範囲だけ受け付ける。
-            unsigned value = 0;
-            if (pos_ + 4 > src_.size()) {
-                throw syntax_error("\\uの桁が足りません");
-            }
-            const auto result = std::from_chars(src_.data() + pos_, src_.data() + pos_ + 4, value, 16);
-            if (result.ec != std::errc{} || result.ptr != src_.data() + pos_ + 4 || value >= 0x80) {
-                throw syntax_error("\\uのエスケープが不正です");
-            }
-            out.push_back(static_cast<char>(value));
-            pos_ += 4;
-        } else {
-            throw syntax_error("未対応のエスケープです");
-        }
-    }
-    throw syntax_error("文字列が閉じられていません");
-}
-
-/*
-{
-  "責務": "JSON の数値を読む",
-  "処理": "JSON の文法に従って数値の文字列を読み、値へ変換する",
-  "戻り値": "読んだ数値",
-  "エラー": "文法違反や範囲外の値は InferenceStopPolicyError を投げる"
-}
-*/
-JsonValue JsonReader::read_number() {
-    // -?整数部(.小数部)?(e符号?指数部)? の文法で原文を切り出す。
-    const std::size_t start = pos_;
-    auto digits = [&]() {
-        const std::size_t before = pos_;
-        while (pos_ < src_.size() && src_[pos_] >= '0' && src_[pos_] <= '9') {
-            ++pos_;
-        }
-        return pos_ > before;
-    };
-    if (pos_ < src_.size() && src_[pos_] == '-') {
-        ++pos_;
-    }
-    // 整数部は0だけか、0以外で始まる必要がある（先頭0の "01" は文法違反）
-    if (pos_ + 1 < src_.size() && src_[pos_] == '0' && src_[pos_ + 1] >= '0' && src_[pos_ + 1] <= '9') {
-        throw syntax_error("先頭に0を付けた数値は不正です");
-    }
-    if (!digits()) {
-        throw syntax_error("数字が必要です");
-    }
-    if (pos_ < src_.size() && src_[pos_] == '.') {
-        ++pos_;
-        if (!digits()) {
-            throw syntax_error("小数点の後に数字が必要です");
-        }
-    }
-    if (pos_ < src_.size() && (src_[pos_] == 'e' || src_[pos_] == 'E')) {
-        ++pos_;
-        if (pos_ < src_.size() && (src_[pos_] == '+' || src_[pos_] == '-')) {
-            ++pos_;
-        }
-        if (!digits()) {
-            throw syntax_error("指数部の数字が必要です");
-        }
-    }
-    JsonValue value;
-    value.kind = JsonKind::Number;
-    value.text = std::string(src_.substr(start, pos_ - start));
-    return value;
-}
-
-/*
-{
-  "責務": "true、false、null のリテラルを読む",
-  "処理": "指定された文字列と一致するかを確かめて値を返す",
-  "戻り値": "読んだ値",
-  "エラー": "一致しない場合は InferenceStopPolicyError を投げる"
-}
-*/
-JsonValue JsonReader::read_literal() {
-    JsonValue value;
-    auto match = [&](std::string_view word) {
-        if (src_.substr(pos_, word.size()) == word) {
-            pos_ += word.size();
-            return true;
-        }
-        return false;
-    };
-    if (match("true") || match("false")) {
-        value.kind = JsonKind::Bool;
-        return value;
-    }
-    if (match("null")) {
-        return value;
-    }
-    throw syntax_error("想定しない語です");
-}
-
-/*
-{
-  "責務": "読み取り位置の文法エラーを作る",
-  "処理": "位置と説明を含む例外を作って返す（投げない）",
-  "引数": {
-    "what": "エラーの説明"
-  },
-  "戻り値": "作った例外",
-  "副作用": "なし"
-}
-*/
-InferenceStopPolicyError JsonReader::syntax_error(const char* what) const {
-    return InferenceStopPolicyError(InferenceStopPolicyErrorCode::MalformedJson, "", what);
-}
-
-/*
-{
   "責務": "JSON 文字列から停止方針の設定を読み込む",
-  "処理": "JsonReader で文書を読み、既知の項目を設定へ写し、検査する",
+  "処理": "read_policy_document で文書を読み、既知の項目を設定へ写し、検査する",
   "引数": {
     "json": "JSON 文字列"
   },
@@ -1138,8 +885,7 @@ StopPolicyConfig parse_inference_stop_policy(std::string_view json) {
     }
 
     // 1: JSONの構文を解析する
-    JsonReader reader(json);
-    const JsonValue root = reader.read_document();
+    const JsonValue root = read_policy_document(json);
     if (root.kind != JsonKind::Object) {
         throw make_error(InferenceStopPolicyErrorCode::InvalidField, "", "ルートはオブジェクトが必要です");
     }

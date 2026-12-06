@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 project(kadoka_shougi_ai LANGUAGES CXX)
 
+# すべての解析器が共有するJSON字句解析の核（ヘッダーのみ）
+add_library(kadoka_shogi_json INTERFACE)
+target_include_directories(kadoka_shogi_json INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common/json/include)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -84,7 +88,7 @@ add_dependencies(kadoka_shogi_ai_package kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_ai_package PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ai_package/include)
 
-target_link_libraries(kadoka_shogi_ai_package PUBLIC kadoka_shogi_runtime)
+target_link_libraries(kadoka_shogi_ai_package PUBLIC kadoka_shogi_runtime kadoka_shogi_json)
 
 add_library(
   kadoka_shogi_training_parser
