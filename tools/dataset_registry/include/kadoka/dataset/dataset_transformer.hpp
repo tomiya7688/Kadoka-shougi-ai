@@ -21,12 +21,12 @@ inline constexpr std::string_view kProvenanceSchemaName = "kadoka.dataset_proven
 inline constexpr std::int64_t kProvenanceSchemaVersion = 1;
 
 /* {"責務": {"ParameterKind": "変換パラメータ値の種類を表す"}, "値": {"text": "任意の文字列", "integer":
- * "符号付き10進整数", "boolean": "true または false"}} */
+ "符号付き10進整数", "boolean": "true または false"}} */
 enum class ParameterKind : std::uint8_t { text, integer, boolean };
 
 /* {"責務": {"ParameterSpec": "変換パラメータ1件の宣言（名前・種類・必須性・許容値）を表す"}, "フィールド": {"name":
- * "パラメータ名。空にできず、同一契約内で一意である必要がある", "kind": "値の種類", "required": "省略不可ならtrue",
- * "allowed_values": "空なら任意の値を許す。空でなければ値はこの中のいずれかに一致する必要がある"}} */
+ "パラメータ名。空にできず、同一契約内で一意である必要がある", "kind": "値の種類", "required": "省略不可ならtrue",
+ "allowed_values": "空なら任意の値を許す。空でなければ値はこの中のいずれかに一致する必要がある"}} */
 struct ParameterSpec {
     std::string name;
     ParameterKind kind = ParameterKind::text;
@@ -38,16 +38,16 @@ struct ParameterSpec {
 using TransformerParameters = std::map<std::string, std::string>;
 
 /* {"責務": {"DatasetRecord": "raw Datasetの1レコード（一意キーと文字列フィールド）を表す"}, "フィールド": {"key":
- * "レコードの一意キー。空にできない", "fields":
- * "フィールド名から値への写像。整列済みのため正規化エンコードが一意に定まる"}} */
+ "レコードの一意キー。空にできない", "fields":
+ "フィールド名から値への写像。整列済みのため正規化エンコードが一意に定まる"}} */
 struct DatasetRecord {
     std::string key;
     std::map<std::string, std::string> fields;
 };
 
 /* {"責務": {"DatasetSnapshot": "変換の入力または出力となるDataset1つ分の内容を表す"}, "フィールド": {"dataset_id":
- * "Datasetの安定ID。DatasetRegistryのIDと同じ形式", "role": "学習・検証・評価の用途", "records":
- * "レコード列。並び順もダイジェストに含まれる"}} */
+ "Datasetの安定ID。DatasetRegistryのIDと同じ形式", "role": "学習・検証・評価の用途", "records":
+ "レコード列。並び順もダイジェストに含まれる"}} */
 struct DatasetSnapshot {
     std::string dataset_id;
     DatasetRole role = DatasetRole::training;
@@ -55,9 +55,9 @@ struct DatasetSnapshot {
 };
 
 /* {"責務": {"TransformerContract": "変換器が宣言する入出力と決定性とパラメータ仕様を表す"}, "フィールド":
- * {"input_roles": "受け付ける入力用途の集合。空不可", "output_roles": "出力として返してよい用途の集合。空不可",
- * "deterministic": "同じ入力とパラメータに対して常に同じ出力を返すならtrue", "parameter_schema":
- * "受け付けるパラメータの宣言。名前は一意"}} */
+ {"input_roles": "受け付ける入力用途の集合。空不可", "output_roles": "出力として返してよい用途の集合。空不可",
+ "deterministic": "同じ入力とパラメータに対して常に同じ出力を返すならtrue", "parameter_schema":
+ "受け付けるパラメータの宣言。名前は一意"}} */
 struct TransformerContract {
     std::vector<DatasetRole> input_roles;
     std::vector<DatasetRole> output_roles;
@@ -66,7 +66,7 @@ struct TransformerContract {
 };
 
 /* {"責務": {"TransformOutput": "変換器が返す出力の用途とレコード列を表す"}, "フィールド": {"role":
- * "出力の用途。契約のoutput_rolesに含まれる必要がある", "records": "派生Datasetのレコード列"}} */
+ "出力の用途。契約のoutput_rolesに含まれる必要がある", "records": "派生Datasetのレコード列"}} */
 struct TransformOutput {
     DatasetRole role = DatasetRole::training;
     std::vector<DatasetRecord> records;
@@ -407,12 +407,12 @@ class DatasetTransformer {
 };
 
 /* {"責務": {"DatasetProvenance": "派生Datasetがどの入力から・どの変換器と版・どのパラメータで作られたかを記録する"},
- * "フィールド": {"derived_dataset_id": "派生Datasetの安定ID", "derived_digest":
- * "派生Datasetの内容ダイジェスト（小文字16進64桁）", "input_dataset_ids":
- * "親Datasetの安定ID列（parent_dataset）。入力順に並ぶ", "input_digests":
- * "親Datasetの内容ダイジェスト列。input_dataset_idsと同じ長さ", "transformer_id": "使用した変換器ID",
- * "transformer_version": "使用した変換器の版", "deterministic": "変換器契約の決定性フラグ", "parameters":
- * "実行時に使ったパラメータ"}} */
+ "フィールド": {"derived_dataset_id": "派生Datasetの安定ID", "derived_digest":
+ "派生Datasetの内容ダイジェスト（小文字16進64桁）", "input_dataset_ids":
+ "親Datasetの安定ID列（parent_dataset）。入力順に並ぶ", "input_digests":
+ "親Datasetの内容ダイジェスト列。input_dataset_idsと同じ長さ", "transformer_id": "使用した変換器ID",
+ "transformer_version": "使用した変換器の版", "deterministic": "変換器契約の決定性フラグ", "parameters":
+ "実行時に使ったパラメータ"}} */
 struct DatasetProvenance {
     std::string derived_dataset_id;
     std::string derived_digest;
@@ -623,8 +623,8 @@ class DatasetTransformerRegistry {
 };
 
 /* {"責務": {"PipelineStep": "パイプラインの1手順（変換器の指定・パラメータ・派生Dataset ID）を表す"}, "フィールド":
- * {"transformer_id": "使用する変換器ID", "transformer_version": "使用する変換器の版", "parameters":
- * "変換器に渡すパラメータ", "derived_dataset_id": "この手順が生成する派生DatasetのID"}} */
+ {"transformer_id": "使用する変換器ID", "transformer_version": "使用する変換器の版", "parameters":
+ "変換器に渡すパラメータ", "derived_dataset_id": "この手順が生成する派生DatasetのID"}} */
 struct PipelineStep {
     std::string transformer_id;
     std::string transformer_version;
@@ -633,18 +633,18 @@ struct PipelineStep {
 };
 
 /* {"責務": {"PipelineResult": "パイプライン実行の最終Datasetと手順ごとのプロヴェナンスを表す"}, "フィールド":
- * {"output": "最後の手順が生成したDataset。手順が空なら入力そのもの", "provenance":
- * "手順の順に並んだプロヴェナンス。手順と同じ件数"}} */
+ {"output": "最後の手順が生成したDataset。手順が空なら入力そのもの", "provenance":
+ "手順の順に並んだプロヴェナンス。手順と同じ件数"}} */
 struct PipelineResult {
     DatasetSnapshot output;
     std::vector<DatasetProvenance> provenance;
 };
 
 /* {"責務": {"DatasetTransformerPipeline": "変換器の列を順に適用し、各手順の契約を検査してプロヴェナンスを作る"},
- * "フィールド": {"registry_": "変換器を解決する登録簿（参照のみ）", "verify_determinism_":
- * "決定的と宣言された変換器を2回実行して結果を比較するか"}, "処理": ["手順ごとに変換器を解決し、パラメータを検証する",
- * "入力用途が契約のinput_rolesに含まれるか確認する", "変換後の用途が契約のoutput_rolesに含まれるか確認する",
- * "必要なら決定性を再実行で確認する", "派生Datasetとプロヴェナンスを作って次の手順へ渡す"]} */
+ "フィールド": {"registry_": "変換器を解決する登録簿（参照のみ）", "verify_determinism_":
+ "決定的と宣言された変換器を2回実行して結果を比較するか"}, "処理": ["手順ごとに変換器を解決し、パラメータを検証する",
+ "入力用途が契約のinput_rolesに含まれるか確認する", "変換後の用途が契約のoutput_rolesに含まれるか確認する",
+ "必要なら決定性を再実行で確認する", "派生Datasetとプロヴェナンスを作って次の手順へ渡す"]} */
 class DatasetTransformerPipeline {
   public:
     /*
@@ -702,9 +702,9 @@ class DatasetTransformerPipeline {
 };
 
 /* {"責務": {"DedupeByKeyTransformer": "レコードキーが重複する場合に先頭または末尾の1件だけを残す参照変換器"},
- * "フィールド": {}, "処理": ["keep パラメータ（first または last、既定はfirst）を読む", "入力順に従って重複キーを除く",
- * "残したレコードの相対順序は入力順を保つ"], "補足":
- * ["入力用途と出力用途は同じ用途（学習・検証・評価・リーグのいずれか）を返す"]} */
+ "フィールド": {}, "処理": ["keep パラメータ（first または last、既定はfirst）を読む", "入力順に従って重複キーを除く",
+ "残したレコードの相対順序は入力順を保つ"], "補足":
+ ["入力用途と出力用途は同じ用途（学習・検証・評価・リーグのいずれか）を返す"]} */
 class DedupeByKeyTransformer final : public DatasetTransformer {
   public:
     /*
@@ -804,12 +804,12 @@ class DedupeByKeyTransformer final : public DatasetTransformer {
 };
 
 /* {"責務": {"PredicateOp": "フィルタ条件の比較演算子を表す"}, "値": {"equals": "文字列として等しい", "not_equals":
- * "文字列として等しくない", "at_least": "整数として以上（両辺が整数の場合のみ）", "at_most":
- * "整数として以下（両辺が整数の場合のみ）"}} */
+ "文字列として等しくない", "at_least": "整数として以上（両辺が整数の場合のみ）", "at_most":
+ "整数として以下（両辺が整数の場合のみ）"}} */
 enum class PredicateOp : std::uint8_t { equals, not_equals, at_least, at_most };
 
 /* {"責務": {"FieldPredicate": "1つのフィールド値に対する判定条件（フィールド名・演算子・比較値）を表す"}, "フィールド":
- * {"field": "判定するフィールド名", "op": "比較演算子", "operand": "比較対象の値。整数比較では10進整数として解釈する"}}
+ {"field": "判定するフィールド名", "op": "比較演算子", "operand": "比較対象の値。整数比較では10進整数として解釈する"}}
  */
 struct FieldPredicate {
     std::string field;
@@ -870,8 +870,8 @@ struct FieldPredicate {
 [[nodiscard]] FieldPredicate parse_field_predicate(const TransformerParameters& parameters);
 
 /* {"責務": {"FieldFilterTransformer": "フィールド値の判定条件を満たすレコードだけを残す参照変換器"}, "フィールド": {},
- * "処理": ["field・op・value パラメータから判定条件を組み立てる", "条件を満たすレコードを入力順に残す"], "補足":
- * ["入力用途と出力用途は同じ用途（学習・検証・評価・リーグのいずれか）を返す"]} */
+ "処理": ["field・op・value パラメータから判定条件を組み立てる", "条件を満たすレコードを入力順に残す"], "補足":
+ ["入力用途と出力用途は同じ用途（学習・検証・評価・リーグのいずれか）を返す"]} */
 class FieldFilterTransformer final : public DatasetTransformer {
   public:
     /*

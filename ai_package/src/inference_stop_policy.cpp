@@ -78,7 +78,7 @@ class JsonReader {
     explicit JsonReader(std::string_view src) : src_(src) {}
 
     /* {"責務": {"read_document": "文字列全体を1つのJSON値として読み、末尾の余分な文字を拒否する"}, "戻り値": {"root":
-     * "読み取った木"}, "エラー": {"MalformedJson": "構文が不正、または末尾に余分な文字がある"}} */
+     "読み取った木"}, "エラー": {"MalformedJson": "構文が不正、または末尾に余分な文字がある"}} */
     [[nodiscard]] JsonValue read_document();
 
   private:
@@ -95,27 +95,27 @@ class JsonReader {
     void skip_ws() noexcept;
 
     /* {"責務": {"read_value": "値の先頭を見て、種別ごとの読み取りへ振り分ける"}, "戻り値": {"value": "読み取った値"},
-     * "エラー": {"InvalidField": "配列", "MalformedJson": "想定しない文字"}} */
+     "エラー": {"InvalidField": "配列", "MalformedJson": "想定しない文字"}} */
     [[nodiscard]] JsonValue read_value();
 
     /* {"責務": {"read_object": "オブジェクトを読み、キーの重複と入れ子の深さを検査する"}, "戻り値": {"object":
-     * "読み取ったオブジェクト"}, "エラー": {"MalformedJson": "構文不正・キー重複・深すぎる入れ子"}} */
+     "読み取ったオブジェクト"}, "エラー": {"MalformedJson": "構文不正・キー重複・深すぎる入れ子"}} */
     [[nodiscard]] JsonValue read_object();
 
     /* {"責務": {"read_string": "開き引用符から始まる文字列を読み、エスケープを解く"}, "戻り値": {"text":
-     * "文字列の中身"}, "エラー": {"MalformedJson": "閉じ忘れ・制御文字・未対応のエスケープ"}} */
+     "文字列の中身"}, "エラー": {"MalformedJson": "閉じ忘れ・制御文字・未対応のエスケープ"}} */
     [[nodiscard]] std::string read_string();
 
     /* {"責務": {"read_number": "JSONの数値文法に従って数値の原文を読む"}, "戻り値": {"value": "原文を持つ数値の値"},
-     * "エラー": {"MalformedJson": "数字の並びが文法に合わない"}} */
+     "エラー": {"MalformedJson": "数字の並びが文法に合わない"}} */
     [[nodiscard]] JsonValue read_number();
 
     /* {"責務": {"read_literal": "true・false・nullの語を読む"}, "戻り値": {"value": "読み取った値"}, "エラー":
-     * {"MalformedJson": "その他の語"}} */
+     {"MalformedJson": "その他の語"}} */
     [[nodiscard]] JsonValue read_literal();
 
     /* {"責務": {"syntax_error": "構文エラーの例外を作る"}, "引数": {"what": "説明文"}, "戻り値": {"error":
-     * "MalformedJsonの例外"}} */
+     "MalformedJsonの例外"}} */
     [[nodiscard]] InferenceStopPolicyError syntax_error(const char* what) const;
 
     std::string_view src_;
@@ -296,12 +296,34 @@ double read_double(const JsonValue& value, const std::string& field) {
 
 // ---- 例外と文字列変換 ----
 
+/*
+{
+  "責務": "停止方針の例外を、種別と項目名つきで作る",
+  "処理": "例外文言に種別と項目名（無い場合は (no field)）を付けて基底へ渡し、種別と項目名を保持する",
+  "引数": {
+    "code": "失敗の種別",
+    "field": "原因となった項目名",
+    "message": "利用者向けの説明"
+  },
+  "副作用": "なし"
+}
+*/
 InferenceStopPolicyError::InferenceStopPolicyError(InferenceStopPolicyErrorCode code, std::string field,
                                                    const std::string& message)
     : std::invalid_argument("[" + std::string(to_string(code)) + "] " +
                             (field.empty() ? std::string("(no field)") : field) + ": " + message),
       code_(code), field_(std::move(field)) {}
 
+/*
+{
+  "責務": "停止種別を英字名へ変換する",
+  "処理": "種別ごとの固定の英字名を返す",
+  "引数": {
+    "kind": "停止種別"
+  },
+  "戻り値": "英字名（例: time）"
+}
+*/
 std::string_view to_string(StopKind kind) noexcept {
     // 種別ごとの英字名を返す。
     switch (kind) {
@@ -317,6 +339,16 @@ std::string_view to_string(StopKind kind) noexcept {
     return "unknown";
 }
 
+/*
+{
+  "責務": "例外の種別を英字名へ変換する",
+  "処理": "種別ごとの固定の英字名を返す",
+  "引数": {
+    "code": "例外の種別"
+  },
+  "戻り値": "英字名"
+}
+*/
 std::string_view to_string(InferenceStopPolicyErrorCode code) noexcept {
     // 失敗コードごとの英字名を返す。
     switch (code) {
@@ -362,11 +394,31 @@ std::string_view to_string(InferenceStopPolicyErrorCode code) noexcept {
 
 // ---- StopDecision と時計 ----
 
+/*
+{
+  "責務": "停止しないという判定を作る",
+  "処理": "停止フラグを偽、種別なし、理由なしの既定値を返す",
+  "戻り値": "停止しない判定",
+  "副作用": "なし"
+}
+*/
 StopDecision StopDecision::continue_decision() noexcept {
     // 停止フラグを偽、種別なし、理由なしの既定値を返す。
     return StopDecision{};
 }
 
+/*
+{
+  "責務": "停止するという判定を作る",
+  "処理": "呼び出し側が与えた種別と理由をそのまま保持する",
+  "引数": {
+    "kind": "停止種別",
+    "reason": "停止理由"
+  },
+  "戻り値": "停止する判定",
+  "副作用": "なし"
+}
+*/
 StopDecision StopDecision::stop_decision(StopKind kind, std::string reason) {
     // 呼び出し側が与えた種別と理由をそのまま保持する。
     StopDecision decision;
@@ -376,6 +428,14 @@ StopDecision StopDecision::stop_decision(StopKind kind, std::string reason) {
     return decision;
 }
 
+/*
+{
+  "責務": "単調時計のミリ秒値を返す時計を作る",
+  "処理": "steady_clock の現在値をミリ秒へ変換して返す関数を作る",
+  "戻り値": "ミリ秒を返す時計関数",
+  "副作用": "なし"
+}
+*/
 MillisecondClock steady_millisecond_clock() {
     // steady_clockの現在値をミリ秒へ変換して返す。
     return []() {
@@ -389,6 +449,18 @@ MillisecondClock steady_millisecond_clock() {
 // 時間の値（ms）の上限。約31年を超える予算や期限は受け付けない。
 constexpr std::int64_t kMaxStopMilliseconds = 1'000'000'000'000LL;
 
+/*
+{
+  "責務": "停止方針の設定を検査する",
+  "処理": "有効な停止条件が無い設定、時間の値が範囲外の設定を拒否する",
+  "引数": {
+    "config": "検査する停止方針の設定"
+  },
+  "戻り値": "なし",
+  "エラー": "不正な設定は InferenceStopPolicyError を投げる",
+  "補足": "有効な停止条件が1つも無い設定は、決して止まらないので拒否する"
+}
+*/
 void validate_stop_policy_config(const StopPolicyConfig& config) {
     // 有効な停止条件が1つも無い設定は、決して止まらないので拒否する。
     if (!config.time && !config.inference && !config.confidence) {
@@ -502,6 +574,18 @@ std::int64_t elapsed_since(std::int64_t start, std::int64_t now) noexcept {
 
 } // namespace
 
+/*
+{
+  "責務": "時間停止の評価器を作る",
+  "処理": "設定と時計を検査し、開始時刻を1回だけ記録する",
+  "引数": {
+    "config": "時間停止の設定",
+    "clock": "ミリ秒を返す時計"
+  },
+  "副作用": "開始時刻を内部に記録する",
+  "エラー": "設定が不正な場合、または時計が無い場合は InferenceStopPolicyError を投げる"
+}
+*/
 TimeStopEvaluator::TimeStopEvaluator(TimeStopConfig config, MillisecondClock clock)
     : config_(std::move(config)), clock_(std::move(clock)) {
     StopPolicyConfig wrapped;
@@ -514,6 +598,14 @@ TimeStopEvaluator::TimeStopEvaluator(TimeStopConfig config, MillisecondClock clo
     start_ = clock_();
 }
 
+/*
+{
+  "責務": "現在の時刻で時間停止の判定を行う",
+  "処理": "期限または予算に達したかを、現在時刻を1回だけ読んで判定する",
+  "戻り値": "停止するか否かの判定",
+  "副作用": "時計を1回読む"
+}
+*/
 StopDecision TimeStopEvaluator::evaluate() {
     // 現在時刻は1回だけ読み、この判定の全計算で同じ値を使う。
     const auto now = clock_();
@@ -536,6 +628,16 @@ StopDecision TimeStopEvaluator::evaluate() {
     return StopDecision::continue_decision();
 }
 
+/*
+{
+  "責務": "推論回数停止の評価器を作る",
+  "処理": "設定を検査し、0 の上限で最初の判定が必ず停止する状態を防ぐ",
+  "引数": {
+    "config": "推論回数停止の設定"
+  },
+  "エラー": "設定が不正な場合は InferenceStopPolicyError を投げる"
+}
+*/
 InferenceCountStopEvaluator::InferenceCountStopEvaluator(InferenceCountStopConfig config) : config_(config) {
     // 他の評価器と同じ検査を行い、0 の上限で最初の判定が必ず停止する状態を防ぐ。
     StopPolicyConfig wrapped;
@@ -543,6 +645,17 @@ InferenceCountStopEvaluator::InferenceCountStopEvaluator(InferenceCountStopConfi
     validate_stop_policy_config(wrapped);
 }
 
+/*
+{
+  "責務": "推論回数が上限に達したかを判定する",
+  "処理": "推論回数が上限以上なら停止の判定を返す",
+  "引数": {
+    "inference_count": "これまでの推論回数"
+  },
+  "戻り値": "停止するか否かの判定",
+  "副作用": "なし"
+}
+*/
 StopDecision InferenceCountStopEvaluator::evaluate(std::uint64_t inference_count) const {
     if (inference_count >= config_.max_inferences) {
         return StopDecision::stop_decision(StopKind::InferenceCount,
@@ -552,12 +665,33 @@ StopDecision InferenceCountStopEvaluator::evaluate(std::uint64_t inference_count
     return StopDecision::continue_decision();
 }
 
+/*
+{
+  "責務": "確信度停止の評価器を作る",
+  "処理": "設定を検査する",
+  "引数": {
+    "config": "確信度停止の設定"
+  },
+  "エラー": "設定が不正な場合は InferenceStopPolicyError を投げる"
+}
+*/
 ConfidenceStopEvaluator::ConfidenceStopEvaluator(ConfidenceStopConfig config) : config_(config) {
     StopPolicyConfig wrapped;
     wrapped.confidence = config_;
     validate_stop_policy_config(wrapped);
 }
 
+/*
+{
+  "責務": "確信度が条件を満たし続けたかを判定する",
+  "処理": "確信度が閾値を超えた回数を数え、連続回数が必要数に達したら停止する",
+  "引数": {
+    "confidence": "今回の確信度（無い場合は空）"
+  },
+  "戻り値": "停止するか否かの判定",
+  "副作用": "連続回数の内部状態を更新する"
+}
+*/
 StopDecision ConfidenceStopEvaluator::evaluate(const std::optional<double>& confidence) {
     // 確信度が無い判定は連続を途切れさせる。
     if (!confidence) {
@@ -591,6 +725,18 @@ StopDecision ConfidenceStopEvaluator::evaluate(const std::optional<double>& conf
     return StopDecision::continue_decision();
 }
 
+/*
+{
+  "責務": "時間停止と推論停止の判定を一つにまとめる",
+  "処理": "どちらかが停止を指示していれば停止の判定を返す",
+  "引数": {
+    "time": "時間停止の判定",
+    "inference": "推論停止の判定"
+  },
+  "戻り値": "統合した判定",
+  "副作用": "なし"
+}
+*/
 StopDecision combine_stop_decisions(const StopDecision& time, const StopDecision& inference,
                                     const StopDecision& confidence) noexcept {
     // 固定の優先順位で最初に停止する判定を選ぶ。
@@ -608,6 +754,17 @@ StopDecision combine_stop_decisions(const StopDecision& time, const StopDecision
 
 // ---- 停止方針の本体 ----
 
+/*
+{
+  "責務": "停止方針の評価器を作る",
+  "処理": "設定を検査し、有効な各評価器を作る",
+  "引数": {
+    "config": "停止方針の設定",
+    "clock": "ミリ秒を返す時計"
+  },
+  "エラー": "設定が不正な場合は InferenceStopPolicyError を投げる"
+}
+*/
 InferenceStopPolicy::InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock) {
     validate_stop_policy_config(config);
     if (config.time) {
@@ -621,6 +778,17 @@ InferenceStopPolicy::InferenceStopPolicy(StopPolicyConfig config, MillisecondClo
     }
 }
 
+/*
+{
+  "責務": "観測値から停止の判定を行う",
+  "処理": "有効な各条件を評価し、結果を統合して返す",
+  "引数": {
+    "observation": "推論の観測値"
+  },
+  "戻り値": "停止するか否かの判定",
+  "副作用": "確信度の連続回数を更新する"
+}
+*/
 StopDecision InferenceStopPolicy::evaluate(const StopObservation& observation) {
     // 3種類すべてを評価してから結合する。確信度の連続回数を止めないため、早期returnはしない。
     const StopDecision time_decision = time_ ? time_->evaluate() : StopDecision::continue_decision();
@@ -631,12 +799,31 @@ StopDecision InferenceStopPolicy::evaluate(const StopObservation& observation) {
     return combine_stop_decisions(time_decision, inference_decision, confidence_decision);
 }
 
+/*
+{
+  "責務": "確信度の連続回数を返す",
+  "処理": "内部の連続回数をそのまま返す",
+  "戻り値": "連続回数",
+  "副作用": "なし"
+}
+*/
 std::uint32_t InferenceStopPolicy::confidence_streak() const noexcept {
     return confidence_ ? confidence_->streak() : 0;
 }
 
 // ---- シリアライズ ----
 
+/*
+{
+  "責務": "停止方針の設定を JSON 文字列へ変換する",
+  "処理": "設定の各項目を既定の順序で書き出す",
+  "引数": {
+    "config": "停止方針の設定"
+  },
+  "戻り値": "JSON 文字列",
+  "副作用": "なし"
+}
+*/
 std::string serialize_inference_stop_policy(const StopPolicyConfig& config) {
     validate_stop_policy_config(config);
 
@@ -671,6 +858,14 @@ std::string serialize_inference_stop_policy(const StopPolicyConfig& config) {
 
 // ---- 解析 ----
 
+/*
+{
+  "責務": "JSON 文書全体を読む",
+  "処理": "先頭の空白を読み飛ばし、値を読んだ後に末尾に余計な文字が無いことを確認する",
+  "戻り値": "読んだ JSON 値",
+  "エラー": "文法違反は InferenceStopPolicyError を投げる"
+}
+*/
 JsonValue JsonReader::read_document() {
     skip_ws();
     JsonValue root = read_value();
@@ -681,6 +876,13 @@ JsonValue JsonReader::read_document() {
     return root;
 }
 
+/*
+{
+  "責務": "空白文字を読み飛ばす",
+  "処理": "空白、タブ、改行、復帰の文字が続く限り位置を進める",
+  "副作用": "読み取り位置を進める"
+}
+*/
 void JsonReader::skip_ws() noexcept {
     while (pos_ < src_.size() &&
            (src_[pos_] == ' ' || src_[pos_] == '\t' || src_[pos_] == '\n' || src_[pos_] == '\r')) {
@@ -688,6 +890,14 @@ void JsonReader::skip_ws() noexcept {
     }
 }
 
+/*
+{
+  "責務": "一つの JSON 値を読む",
+  "処理": "先頭の文字で値の種類を決め、対応する読み取り関数へ渡す",
+  "戻り値": "読んだ JSON 値",
+  "エラー": "値として不正な文字は InferenceStopPolicyError を投げる"
+}
+*/
 JsonValue JsonReader::read_value() {
     if (pos_ >= src_.size()) {
         throw syntax_error("値が途中で終わっています");
@@ -715,6 +925,14 @@ JsonValue JsonReader::read_value() {
     throw syntax_error("想定しない文字があります");
 }
 
+/*
+{
+  "責務": "JSON オブジェクトを読む",
+  "処理": "キーと値の組を順に読み、重複キーを拒否する",
+  "戻り値": "読んだオブジェクト",
+  "エラー": "文法違反や重複キーは InferenceStopPolicyError を投げる"
+}
+*/
 JsonValue JsonReader::read_object() {
     if (++depth_ > kMaxJsonDepth) {
         throw syntax_error("入れ子が深すぎます");
@@ -763,6 +981,14 @@ JsonValue JsonReader::read_object() {
     return object;
 }
 
+/*
+{
+  "責務": "JSON 文字列を読む",
+  "処理": "エスケープを解釈し、制御文字と不正な UTF-8 を拒否する",
+  "戻り値": "読んだ文字列",
+  "エラー": "不正な文字列は InferenceStopPolicyError を投げる"
+}
+*/
 std::string JsonReader::read_string() {
     ++pos_;
     std::string out;
@@ -803,6 +1029,14 @@ std::string JsonReader::read_string() {
     throw syntax_error("文字列が閉じられていません");
 }
 
+/*
+{
+  "責務": "JSON の数値を読む",
+  "処理": "JSON の文法に従って数値の文字列を読み、値へ変換する",
+  "戻り値": "読んだ数値",
+  "エラー": "文法違反や範囲外の値は InferenceStopPolicyError を投げる"
+}
+*/
 JsonValue JsonReader::read_number() {
     // -?整数部(.小数部)?(e符号?指数部)? の文法で原文を切り出す。
     const std::size_t start = pos_;
@@ -840,6 +1074,14 @@ JsonValue JsonReader::read_number() {
     return value;
 }
 
+/*
+{
+  "責務": "true、false、null のリテラルを読む",
+  "処理": "指定された文字列と一致するかを確かめて値を返す",
+  "戻り値": "読んだ値",
+  "エラー": "一致しない場合は InferenceStopPolicyError を投げる"
+}
+*/
 JsonValue JsonReader::read_literal() {
     JsonValue value;
     auto match = [&](std::string_view word) {
@@ -859,10 +1101,32 @@ JsonValue JsonReader::read_literal() {
     throw syntax_error("想定しない語です");
 }
 
+/*
+{
+  "責務": "読み取り位置の文法エラーを作る",
+  "処理": "位置と説明を含む例外を作って返す（投げない）",
+  "引数": {
+    "what": "エラーの説明"
+  },
+  "戻り値": "作った例外",
+  "副作用": "なし"
+}
+*/
 InferenceStopPolicyError JsonReader::syntax_error(const char* what) const {
     return InferenceStopPolicyError(InferenceStopPolicyErrorCode::MalformedJson, "", what);
 }
 
+/*
+{
+  "責務": "JSON 文字列から停止方針の設定を読み込む",
+  "処理": "JsonReader で文書を読み、既知の項目を設定へ写し、検査する",
+  "引数": {
+    "json": "JSON 文字列"
+  },
+  "戻り値": "読み込んだ設定",
+  "エラー": "文法違反や不正な設定は InferenceStopPolicyError を投げる"
+}
+*/
 StopPolicyConfig parse_inference_stop_policy(std::string_view json) {
     // 0: 入力サイズを、構文を読む前に確かめる
     if (json.size() > kMaxPolicyJsonBytes) {

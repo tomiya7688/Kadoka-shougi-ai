@@ -121,6 +121,14 @@ ManifestPermissionsError invalid_json_error(std::size_t offset, const std::strin
 */
 class JsonParser {
   public:
+    /*
+    {
+      "責務": "JSON 文字列の読み取り器を作る",
+      "処理": "入力を保持し、読み取り位置を先頭にする",
+      "引数": {"input": "読み取る JSON 文字列（所有しない）"},
+      "副作用": "なし"
+    }
+    */
     explicit JsonParser(std::string_view input) : input_(input) {}
 
     /*

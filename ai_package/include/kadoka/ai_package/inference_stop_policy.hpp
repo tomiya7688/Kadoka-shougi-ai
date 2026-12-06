@@ -82,15 +82,29 @@ enum class InferenceStopPolicyErrorCode : std::uint8_t {
 class InferenceStopPolicyError : public std::invalid_argument {
   public:
     /* {"責務": {"InferenceStopPolicyError": "失敗の種別・項目名・説明文から構造化された例外を作る"}, "引数": {"code":
-     * "失敗の種別", "field": "項目名", "message": "説明文"}} */
+     "失敗の種別", "field": "項目名", "message": "説明文"}} */
     InferenceStopPolicyError(InferenceStopPolicyErrorCode code, std::string field, const std::string& message);
 
-    // 失敗の種別を返す。
+    /*
+    {
+      "責務": "例外の失敗種別を返す",
+      "処理": "保持している種別をそのまま返す",
+      "戻り値": "失敗の種別",
+      "副作用": "なし"
+    }
+    */
     [[nodiscard]] InferenceStopPolicyErrorCode code() const noexcept {
         return code_;
     }
 
-    // 原因となった項目名を返す。
+    /*
+    {
+      "責務": "例外の原因となった項目名を返す",
+      "処理": "保持している項目名への参照を返す",
+      "戻り値": "項目名（無い場合は空）",
+      "副作用": "なし"
+    }
+    */
     [[nodiscard]] const std::string& field() const noexcept {
         return field_;
     }
@@ -148,11 +162,11 @@ struct StopDecision {
     std::string reason{};
 
     /* {"責務": {"continue_decision": "停止しない判定を作る"}, "戻り値": {"decision":
-     * "停止フラグが偽で種別なし・理由なしの判定"}} */
+     "停止フラグが偽で種別なし・理由なしの判定"}} */
     [[nodiscard]] static StopDecision continue_decision() noexcept;
 
     /* {"責務": {"stop_decision": "種別と理由を持つ停止の判定を作る"}, "引数": {"kind": "停止理由の種別", "reason":
-     * "人が読める理由"}, "戻り値": {"decision": "停止の判定"}} */
+     "人が読める理由"}, "戻り値": {"decision": "停止の判定"}} */
     [[nodiscard]] static StopDecision stop_decision(StopKind kind, std::string reason);
 };
 
@@ -323,8 +337,8 @@ void validate_stop_policy_config(const StopPolicyConfig& config);
 class TimeStopEvaluator {
   public:
     /* {"責務": {"TimeStopEvaluator()": "設定と時計を受け取り、時計を1回読んで開始時刻を記録する"}, "引数": {"config":
-     * "時間停止の設定", "clock": "注入された時計"}, "副作用": {"clock": "生成時に1回呼ぶ"}, "エラー": {"NullClock":
-     * "時計が空"}} */
+     "時間停止の設定", "clock": "注入された時計"}, "副作用": {"clock": "生成時に1回呼ぶ"}, "エラー": {"NullClock":
+     "時計が空"}} */
     TimeStopEvaluator(TimeStopConfig config, MillisecondClock clock);
 
     /*
@@ -366,12 +380,12 @@ class TimeStopEvaluator {
 class InferenceCountStopEvaluator {
   public:
     /* {"責務": {"InferenceCountStopEvaluator()": "推論回数停止の設定を受け取る"}, "引数": {"config":
-     * "推論回数停止の設定"}} */
+     "推論回数停止の設定"}} */
     explicit InferenceCountStopEvaluator(InferenceCountStopConfig config);
 
     /* {"責務": {"evaluate": "観測された推論回数が上限以上かを判定する"}, "処理": ["1: 回数が上限以上なら停止を返す",
-     * "2: それ以外は続行を返す"], "引数": {"inference_count": "これまでの推論回数"}, "戻り値": {"decision":
-     * "推論回数停止の判定"}} */
+     "2: それ以外は続行を返す"], "引数": {"inference_count": "これまでの推論回数"}, "戻り値": {"decision":
+     "推論回数停止の判定"}} */
     [[nodiscard]] StopDecision evaluate(std::uint64_t inference_count) const;
 
   private:
@@ -405,7 +419,7 @@ class InferenceCountStopEvaluator {
 class ConfidenceStopEvaluator {
   public:
     /* {"責務": {"ConfidenceStopEvaluator()": "確信度停止の設定を受け取り、連続回数を0で始める"}, "引数": {"config":
-     * "確信度停止の設定"}} */
+     "確信度停止の設定"}} */
     explicit ConfidenceStopEvaluator(ConfidenceStopConfig config);
 
     /*
@@ -505,8 +519,8 @@ class ConfidenceStopEvaluator {
 class InferenceStopPolicy {
   public:
     /* {"責務": {"InferenceStopPolicy()": "設定を検査し、有効な停止条件の判定器を作る"}, "引数": {"config":
-     * "停止方針の設定", "clock": "時計（時間停止が有効なとき必要）"}, "エラー": {"（検査と同じ）":
-     * "設定が不正、または時計が無い"}} */
+     "停止方針の設定", "clock": "時計（時間停止が有効なとき必要）"}, "エラー": {"（検査と同じ）":
+     "設定が不正、または時計が無い"}} */
     InferenceStopPolicy(StopPolicyConfig config, MillisecondClock clock);
 
     /*
@@ -532,7 +546,7 @@ class InferenceStopPolicy {
     [[nodiscard]] StopDecision evaluate(const StopObservation& observation);
 
     /* {"責務": {"confidence_streak": "確信度の連続回数を返す"}, "戻り値": {"streak":
-     * "連続回数（確信度停止が無効なら0）"}} */
+     "連続回数（確信度停止が無効なら0）"}} */
     [[nodiscard]] std::uint32_t confidence_streak() const noexcept;
 
   private:

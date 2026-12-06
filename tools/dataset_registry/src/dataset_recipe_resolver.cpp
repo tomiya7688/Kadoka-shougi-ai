@@ -17,14 +17,14 @@ namespace kadoka::dataset {
 namespace {
 
 /* { "責務": { "is_positive_finite": "値が有限かつ0より大きいかを判定する" }, "戻り値": { "result": "有限かつ正ならtrue"
- * } } */
+ } } */
 bool is_positive_finite(double value) noexcept {
     // NaNは比較が常に偽になるため有限性の判定と併用する
     return std::isfinite(value) && value > 0.0;
 }
 
 /* { "責務": { "sum_weights": "エントリ列の重みを先頭から順に加算する" }, "処理":
- * ["順序を固定し直列化と読み戻しの合計を一致させる"] } */
+ ["順序を固定し直列化と読み戻しの合計を一致させる"] } */
 double sum_weights(const std::vector<ResolvedDatasetEntry>& entries) {
     double total = 0.0;
     for (const auto& entry : entries) {
@@ -105,7 +105,7 @@ void validate_plan(const ResolvedDatasetPlan& plan) {
 }
 
 /* { "責務": { "json_quote": "文字列をJSONの文字列リテラルに変換する" }, "処理":
- * ["二重引用符と反斜線と制御文字を退避する"] } */
+ ["二重引用符と反斜線と制御文字を退避する"] } */
 std::string json_quote(std::string_view text) {
     std::string out = "\"";
     for (const char c : text) {
@@ -229,7 +229,7 @@ class JsonParser {
     static constexpr std::size_t kMaxDepth = 32;
 
     /* { "責務": { "parse_value": "次の位置のJSON値を先頭文字で振り分けて解析する" }, "引数": { "depth":
-     * "現在のネストの深さ" } } */
+     "現在のネストの深さ" } } */
     JsonValue parse_value(std::size_t depth) {
         if (depth > kMaxDepth) {
             fail("ネストが深すぎます");
@@ -266,7 +266,7 @@ class JsonParser {
     }
 
     /* { "責務": { "parse_object": "オブジェクトを解析し重複キーを拒否する" }, "引数": { "depth": "現在のネストの深さ" }
-     * } */
+     } */
     JsonValue parse_object(std::size_t depth) {
         JsonValue value;
         value.kind = JsonValue::Kind::object;
@@ -448,7 +448,7 @@ class JsonParser {
     }
 
     /* { "責務": { "append_utf8": "BMPのコードポイントをUTF-8にして追加する" }, "副作用": { "out":
-     * "UTF-8のバイト列を追加する" } } */
+     "UTF-8のバイト列を追加する" } } */
     static void append_utf8(std::string& out, std::uint32_t code) {
         if (code < 0x80) {
             out.push_back(static_cast<char>(code));
@@ -463,7 +463,7 @@ class JsonParser {
     }
 
     /* { "責務": { "parse_number": "JSONの数値文法に従う文字列を切り出し元の表記を保持する" }, "エラー": { "文法違反":
-     * "std::invalid_argumentを送出する" } } */
+     "std::invalid_argumentを送出する" } } */
     JsonValue parse_number() {
         const std::size_t start = pos_;
         if (peek() == '-') {
@@ -512,7 +512,7 @@ class JsonParser {
     }
 
     /* { "責務": { "parse_literal": "true、false、nullのいずれかを読む" }, "引数": { "word": "期待する語", "kind":
-     * "値の種類", "boolean": "真偽値" } } */
+     "値の種類", "boolean": "真偽値" } } */
     JsonValue parse_literal(std::string_view word, JsonValue::Kind kind, bool boolean) {
         if (text_.substr(pos_, word.size()) != word) {
             fail("未知のリテラルです");
@@ -525,7 +525,7 @@ class JsonParser {
     }
 
     /* { "責務": { "peek": "現在位置の文字を返す。末尾では終端記号を返す" }, "戻り値": { "c":
-     * "現在の文字、末尾なら'\\0'" } } */
+     "現在の文字、末尾なら'\\0'" } } */
     char peek() const noexcept {
         return pos_ < text_.size() ? text_[pos_] : '\0';
     }
@@ -566,7 +566,7 @@ class JsonParser {
 };
 
 /* { "責務": { "required_member": "オブジェクトから必須キーの値を取り出す" }, "エラー": { "キーが無い":
- * "std::invalid_argumentを送出する" } } */
+ "std::invalid_argumentを送出する" } } */
 const JsonValue& required_member(const JsonValue& object, std::string_view key) {
     for (std::size_t i = 0; i < object.keys.size(); ++i) {
         if (object.keys[i] == key) {
@@ -577,7 +577,7 @@ const JsonValue& required_member(const JsonValue& object, std::string_view key) 
 }
 
 /* { "責務": { "expect_object": "値がオブジェクトで、許可外のキーが無いことを確認する" }, "エラー": {
- * "型違い・未知のキー": "std::invalid_argumentを送出する" } } */
+ "型違い・未知のキー": "std::invalid_argumentを送出する" } } */
 void expect_object(const JsonValue& value, std::initializer_list<std::string_view> allowed) {
     if (value.kind != JsonValue::Kind::object) {
         throw std::invalid_argument("オブジェクトである必要があります");
@@ -590,7 +590,7 @@ void expect_object(const JsonValue& value, std::initializer_list<std::string_vie
 }
 
 /* { "責務": { "as_string": "JSON値が文字列であることを確認して取り出す" }, "エラー": { "型違い":
- * "std::invalid_argumentを送出する" } } */
+ "std::invalid_argumentを送出する" } } */
 const std::string& as_string(const JsonValue& value, std::string_view name) {
     if (value.kind != JsonValue::Kind::string) {
         throw std::invalid_argument(std::string(name) + "は文字列である必要があります");
@@ -599,7 +599,7 @@ const std::string& as_string(const JsonValue& value, std::string_view name) {
 }
 
 /* { "責務": { "as_uint64": "JSON数値を非負の整数として完全に読む" }, "エラー": { "整数でない・範囲外":
- * "std::invalid_argumentを送出する" } } */
+ "std::invalid_argumentを送出する" } } */
 std::uint64_t as_uint64(const JsonValue& value, std::string_view name) {
     std::uint64_t number = 0;
     const char* first = value.text.data();
@@ -615,7 +615,7 @@ std::uint64_t as_uint64(const JsonValue& value, std::string_view name) {
 }
 
 /* { "責務": { "as_double": "JSON数値を有限の実数として完全に読む" }, "エラー": { "範囲外・型違い":
- * "std::invalid_argumentを送出する" } } */
+ "std::invalid_argumentを送出する" } } */
 double as_double(const JsonValue& value, std::string_view name) {
     double number = 0.0;
     const char* first = value.text.data();
