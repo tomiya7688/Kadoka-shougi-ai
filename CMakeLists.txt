@@ -68,7 +68,7 @@ add_dependencies(kadoka_shogi_runtime kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/runtime/include)
 
-target_link_libraries(kadoka_shogi_runtime PUBLIC kadoka_shogi_core)
+target_link_libraries(kadoka_shogi_runtime PUBLIC kadoka_shogi_core kadoka_shogi_json)
 
 # { 責務: [kadoka_shogi_ai_package: AI向け局面観測と経路履歴をライブラリにまとめる], 追加: [path_history.cpp: 現在局面と着手経路の保存形式を提供する] }
 add_library(

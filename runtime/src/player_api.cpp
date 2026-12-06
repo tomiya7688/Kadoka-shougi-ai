@@ -1,10 +1,11 @@
 #include "kadoka/runtime/player_api.hpp"
 
 #include "kadoka/movegen.hpp"
+#include "runtime_json_value.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cctype>
+#include <charconv>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -17,320 +18,7 @@
 namespace kadoka::shogi::runtime {
 namespace {
 
-struct JsonValue {
-    enum class Kind {
-        Null,
-        Boolean,
-        Number,
-        String,
-        Object,
-        Array,
-    };
-
-    Kind kind{Kind::Null};
-    bool boolean{false};
-    std::string text{};
-    std::map<std::string, JsonValue> object{};
-    std::vector<JsonValue> array{};
-};
-
-class JsonParser {
-public:
-    explicit JsonParser(std::string_view input) : input_(input) {}
-
-    JsonValue parse() {
-        skip_ws();
-        JsonValue result = parse_value();
-        skip_ws();
-        if (pos_ != input_.size()) {
-            fail("trailing JSON data");
-        }
-        return result;
-    }
-
-private:
-    [[noreturn]] void fail(const char* message) const {
-        throw std::invalid_argument(
-            std::string("invalid JSON at byte ")
-            + std::to_string(pos_)
-            + ": "
-            + message
-        );
-    }
-
-    void skip_ws() {
-        while (pos_ < input_.size()) {
-            const unsigned char ch =
-                static_cast<unsigned char>(input_[pos_]);
-            if (!std::isspace(ch)) break;
-            ++pos_;
-        }
-    }
-
-    char take() {
-        if (pos_ >= input_.size()) fail("unexpected end of input");
-        return input_[pos_++];
-    }
-
-    bool consume(char expected) {
-        if (pos_ < input_.size() && input_[pos_] == expected) {
-            ++pos_;
-            return true;
-        }
-        return false;
-    }
-
-    void expect(char expected) {
-        if (!consume(expected)) fail("unexpected token");
-    }
-
-    JsonValue parse_value() {
-        skip_ws();
-        if (pos_ >= input_.size()) fail("missing value");
-
-        switch (input_[pos_]) {
-        case 'n':
-            return parse_literal("null", JsonValue::Kind::Null, false);
-        case 't':
-            return parse_literal("true", JsonValue::Kind::Boolean, true);
-        case 'f':
-            return parse_literal("false", JsonValue::Kind::Boolean, false);
-        case '"': {
-            JsonValue value;
-            value.kind = JsonValue::Kind::String;
-            value.text = parse_string();
-            return value;
-        }
-        case '{':
-            return parse_object();
-        case '[':
-            return parse_array();
-        default:
-            if (input_[pos_] == '-' || std::isdigit(
-                    static_cast<unsigned char>(input_[pos_]))) {
-                return parse_number();
-            }
-            fail("unknown value");
-        }
-    }
-
-    JsonValue parse_literal(
-        std::string_view literal,
-        JsonValue::Kind kind,
-        bool boolean) {
-        if (input_.substr(pos_, literal.size()) != literal) {
-            fail("invalid literal");
-        }
-        pos_ += literal.size();
-        JsonValue value;
-        value.kind = kind;
-        value.boolean = boolean;
-        return value;
-    }
-
-    static int hex_value(char ch) {
-        if (ch >= '0' && ch <= '9') return ch - '0';
-        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
-        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
-        return -1;
-    }
-
-    std::uint32_t parse_hex4() {
-        if (input_.size() - pos_ < 4) fail("short unicode escape");
-        std::uint32_t value = 0;
-        for (int index = 0; index < 4; ++index) {
-            const int hex = hex_value(input_[pos_++]);
-            if (hex < 0) fail("invalid unicode escape");
-            value = (value << 4U) | static_cast<std::uint32_t>(hex);
-        }
-        return value;
-    }
-
-    static void append_utf8(std::string& out, std::uint32_t cp) {
-        if (cp <= 0x7FU) {
-            out.push_back(static_cast<char>(cp));
-        } else if (cp <= 0x7FFU) {
-            out.push_back(static_cast<char>(0xC0U | (cp >> 6U)));
-            out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
-        } else if (cp <= 0xFFFFU) {
-            out.push_back(static_cast<char>(0xE0U | (cp >> 12U)));
-            out.push_back(static_cast<char>(
-                0x80U | ((cp >> 6U) & 0x3FU)
-            ));
-            out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
-        } else if (cp <= 0x10FFFFU) {
-            out.push_back(static_cast<char>(0xF0U | (cp >> 18U)));
-            out.push_back(static_cast<char>(
-                0x80U | ((cp >> 12U) & 0x3FU)
-            ));
-            out.push_back(static_cast<char>(
-                0x80U | ((cp >> 6U) & 0x3FU)
-            ));
-            out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
-        } else {
-            throw std::invalid_argument("unicode codepoint out of range");
-        }
-    }
-
-    std::string parse_string() {
-        expect('"');
-        std::string result;
-        while (true) {
-            if (pos_ >= input_.size()) fail("unterminated string");
-            const unsigned char ch =
-                static_cast<unsigned char>(take());
-            if (ch == '"') break;
-            if (ch < 0x20U) fail("control character in string");
-
-            if (ch != '\\') {
-                result.push_back(static_cast<char>(ch));
-                continue;
-            }
-
-            const char escaped = take();
-            switch (escaped) {
-            case '"': result.push_back('"'); break;
-            case '\\': result.push_back('\\'); break;
-            case '/': result.push_back('/'); break;
-            case 'b': result.push_back('\b'); break;
-            case 'f': result.push_back('\f'); break;
-            case 'n': result.push_back('\n'); break;
-            case 'r': result.push_back('\r'); break;
-            case 't': result.push_back('\t'); break;
-            case 'u': {
-                std::uint32_t cp = parse_hex4();
-                if (cp >= 0xD800U && cp <= 0xDBFFU) {
-                    if (input_.size() - pos_ < 6
-                        || input_[pos_] != '\\'
-                        || input_[pos_ + 1] != 'u') {
-                        fail("unpaired high surrogate");
-                    }
-                    pos_ += 2;
-                    const std::uint32_t low = parse_hex4();
-                    if (low < 0xDC00U || low > 0xDFFFU) {
-                        fail("invalid low surrogate");
-                    }
-                    cp = 0x10000U
-                        + ((cp - 0xD800U) << 10U)
-                        + (low - 0xDC00U);
-                } else if (cp >= 0xDC00U && cp <= 0xDFFFU) {
-                    fail("unpaired low surrogate");
-                }
-                append_utf8(result, cp);
-                break;
-            }
-            default:
-                fail("invalid string escape");
-            }
-        }
-        return result;
-    }
-
-    JsonValue parse_number() {
-        const std::size_t start = pos_;
-        consume('-');
-
-        if (consume('0')) {
-            if (pos_ < input_.size()
-                && std::isdigit(static_cast<unsigned char>(input_[pos_]))) {
-                fail("leading zero in number");
-            }
-        } else {
-            if (pos_ >= input_.size()
-                || !std::isdigit(static_cast<unsigned char>(input_[pos_]))) {
-                fail("invalid number");
-            }
-            while (pos_ < input_.size()
-                   && std::isdigit(
-                       static_cast<unsigned char>(input_[pos_]))) {
-                ++pos_;
-            }
-        }
-
-        if (consume('.')) {
-            if (pos_ >= input_.size()
-                || !std::isdigit(static_cast<unsigned char>(input_[pos_]))) {
-                fail("invalid fraction");
-            }
-            while (pos_ < input_.size()
-                   && std::isdigit(
-                       static_cast<unsigned char>(input_[pos_]))) {
-                ++pos_;
-            }
-        }
-
-        if (pos_ < input_.size()
-            && (input_[pos_] == 'e' || input_[pos_] == 'E')) {
-            ++pos_;
-            if (pos_ < input_.size()
-                && (input_[pos_] == '+' || input_[pos_] == '-')) {
-                ++pos_;
-            }
-            if (pos_ >= input_.size()
-                || !std::isdigit(static_cast<unsigned char>(input_[pos_]))) {
-                fail("invalid exponent");
-            }
-            while (pos_ < input_.size()
-                   && std::isdigit(
-                       static_cast<unsigned char>(input_[pos_]))) {
-                ++pos_;
-            }
-        }
-
-        JsonValue value;
-        value.kind = JsonValue::Kind::Number;
-        value.text = std::string(input_.substr(start, pos_ - start));
-        return value;
-    }
-
-    JsonValue parse_object() {
-        expect('{');
-        JsonValue value;
-        value.kind = JsonValue::Kind::Object;
-        skip_ws();
-        if (consume('}')) return value;
-
-        while (true) {
-            skip_ws();
-            if (pos_ >= input_.size() || input_[pos_] != '"') {
-                fail("object key must be a string");
-            }
-            std::string key = parse_string();
-            skip_ws();
-            expect(':');
-            skip_ws();
-            JsonValue child = parse_value();
-            const auto [_, inserted] =
-                value.object.emplace(std::move(key), std::move(child));
-            if (!inserted) fail("duplicate object key");
-
-            skip_ws();
-            if (consume('}')) break;
-            expect(',');
-        }
-        return value;
-    }
-
-    JsonValue parse_array() {
-        expect('[');
-        JsonValue value;
-        value.kind = JsonValue::Kind::Array;
-        skip_ws();
-        if (consume(']')) return value;
-
-        while (true) {
-            value.array.push_back(parse_value());
-            skip_ws();
-            if (consume(']')) break;
-            expect(',');
-            skip_ws();
-        }
-        return value;
-    }
-
-    std::string_view input_;
-    std::size_t pos_{0};
-};
+using JsonValue = internal_json::JsonValue;
 
 const JsonValue& require_object(const JsonValue& value, const char* context) {
     if (value.kind != JsonValue::Kind::Object) {
@@ -339,22 +27,16 @@ const JsonValue& require_object(const JsonValue& value, const char* context) {
     return value;
 }
 
-const JsonValue& require_field(
-    const JsonValue& object,
-    std::string_view key) {
+const JsonValue& require_field(const JsonValue& object, std::string_view key) {
     require_object(object, "JSON root");
     const auto found = object.object.find(std::string(key));
     if (found == object.object.end()) {
-        throw std::invalid_argument(
-            "missing JSON field: " + std::string(key)
-        );
+        throw std::invalid_argument("missing JSON field: " + std::string(key));
     }
     return found->second;
 }
 
-const JsonValue* optional_field(
-    const JsonValue& object,
-    std::string_view key) {
+const JsonValue* optional_field(const JsonValue& object, std::string_view key) {
     require_object(object, "JSON object");
     const auto found = object.object.find(std::string(key));
     return found == object.object.end() ? nullptr : &found->second;
@@ -368,8 +50,7 @@ std::string require_string(const JsonValue& value, const char* context) {
 }
 
 std::int64_t require_integer(const JsonValue& value, const char* context) {
-    if (value.kind != JsonValue::Kind::Number
-        || value.text.find_first_of(".eE") != std::string::npos) {
+    if (value.kind != JsonValue::Kind::Number || value.text.find_first_of(".eE") != std::string::npos) {
         throw std::invalid_argument(std::string(context) + " must be integer");
     }
 
@@ -383,30 +64,23 @@ std::int64_t require_integer(const JsonValue& value, const char* context) {
     return result;
 }
 
-std::optional<std::int64_t> require_nullable_nonnegative_integer(
-    const JsonValue& value,
-    const char* context) {
-    if (value.kind == JsonValue::Kind::Null) return std::nullopt;
+std::optional<std::int64_t> require_nullable_nonnegative_integer(const JsonValue& value, const char* context) {
+    if (value.kind == JsonValue::Kind::Null)
+        return std::nullopt;
     const std::int64_t number = require_integer(value, context);
     if (number < 0) {
-        throw std::invalid_argument(
-            std::string(context) + " must be nonnegative or null"
-        );
+        throw std::invalid_argument(std::string(context) + " must be nonnegative or null");
     }
     return number;
 }
 
-void validate_schema(
-    const JsonValue& root,
-    std::string_view expected_schema) {
+void validate_schema(const JsonValue& root, std::string_view expected_schema) {
     require_object(root, "JSON root");
-    const std::string schema =
-        require_string(require_field(root, "schema"), "schema");
+    const std::string schema = require_string(require_field(root, "schema"), "schema");
     if (schema != expected_schema) {
         throw std::invalid_argument("unexpected schema: " + schema);
     }
-    const std::int64_t version =
-        require_integer(require_field(root, "version"), "version");
+    const std::int64_t version = require_integer(require_field(root, "version"), "version");
     if (version != static_cast<std::int64_t>(kPlayerApiSchemaVersion)) {
         throw std::invalid_argument("unsupported schema version");
     }
@@ -417,13 +91,27 @@ void append_json_string(std::string& out, std::string_view value) {
     out.push_back('"');
     for (const unsigned char ch : value) {
         switch (ch) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\b': out += "\\b"; break;
-        case '\f': out += "\\f"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\b':
+            out += "\\b";
+            break;
+        case '\f':
+            out += "\\f";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
         default:
             if (ch < 0x20U) {
                 out += "\\u00";
@@ -437,9 +125,7 @@ void append_json_string(std::string& out, std::string_view value) {
     out.push_back('"');
 }
 
-void append_optional_integer(
-    std::string& out,
-    const std::optional<std::int64_t>& value) {
+void append_optional_integer(std::string& out, const std::optional<std::int64_t>& value) {
     if (value.has_value()) {
         if (*value < 0) {
             throw std::invalid_argument("clock values must be nonnegative");
@@ -455,8 +141,10 @@ const char* color_name(Color color) noexcept {
 }
 
 Color parse_color(std::string_view value) {
-    if (value == "black") return Color::Black;
-    if (value == "white") return Color::White;
+    if (value == "black")
+        return Color::Black;
+    if (value == "white")
+        return Color::White;
     throw std::invalid_argument("side_to_move must be black or white");
 }
 
@@ -483,13 +171,20 @@ std::uint8_t file_from_usi(char file) {
 
 char drop_piece_to_usi(PieceType type) {
     switch (type) {
-    case PieceType::Pawn: return 'P';
-    case PieceType::Lance: return 'L';
-    case PieceType::Knight: return 'N';
-    case PieceType::Silver: return 'S';
-    case PieceType::Gold: return 'G';
-    case PieceType::Bishop: return 'B';
-    case PieceType::Rook: return 'R';
+    case PieceType::Pawn:
+        return 'P';
+    case PieceType::Lance:
+        return 'L';
+    case PieceType::Knight:
+        return 'N';
+    case PieceType::Silver:
+        return 'S';
+    case PieceType::Gold:
+        return 'G';
+    case PieceType::Bishop:
+        return 'B';
+    case PieceType::Rook:
+        return 'R';
     default:
         throw std::invalid_argument("piece cannot be dropped in USI");
     }
@@ -497,42 +192,35 @@ char drop_piece_to_usi(PieceType type) {
 
 PieceType drop_piece_from_usi(char code) {
     switch (code) {
-    case 'P': return PieceType::Pawn;
-    case 'L': return PieceType::Lance;
-    case 'N': return PieceType::Knight;
-    case 'S': return PieceType::Silver;
-    case 'G': return PieceType::Gold;
-    case 'B': return PieceType::Bishop;
-    case 'R': return PieceType::Rook;
+    case 'P':
+        return PieceType::Pawn;
+    case 'L':
+        return PieceType::Lance;
+    case 'N':
+        return PieceType::Knight;
+    case 'S':
+        return PieceType::Silver;
+    case 'G':
+        return PieceType::Gold;
+    case 'B':
+        return PieceType::Bishop;
+    case 'R':
+        return PieceType::Rook;
     default:
         throw std::invalid_argument("invalid USI drop piece");
     }
 }
 
 bool same_move(const Move& lhs, const Move& rhs) {
-    return lhs.from == rhs.from
-        && lhs.to == rhs.to
-        && lhs.drop_piece == rhs.drop_piece
-        && lhs.promote == rhs.promote;
+    return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
 }
 
-PlayerClockSide parse_clock_side(
-    const JsonValue& root,
-    const char* context) {
+PlayerClockSide parse_clock_side(const JsonValue& root, const char* context) {
     require_object(root, context);
     PlayerClockSide side;
-    side.main_ms = require_nullable_nonnegative_integer(
-        require_field(root, "main_ms"),
-        "main_ms"
-    );
-    side.byoyomi_ms = require_nullable_nonnegative_integer(
-        require_field(root, "byoyomi_ms"),
-        "byoyomi_ms"
-    );
-    side.increment_ms = require_nullable_nonnegative_integer(
-        require_field(root, "increment_ms"),
-        "increment_ms"
-    );
+    side.main_ms = require_nullable_nonnegative_integer(require_field(root, "main_ms"), "main_ms");
+    side.byoyomi_ms = require_nullable_nonnegative_integer(require_field(root, "byoyomi_ms"), "byoyomi_ms");
+    side.increment_ms = require_nullable_nonnegative_integer(require_field(root, "increment_ms"), "increment_ms");
     return side;
 }
 
@@ -556,9 +244,7 @@ PlayerAction PlayerAction::resign_action() {
     return PlayerAction{PlayerActionType::Resign, std::nullopt};
 }
 
-PlayerObservation make_player_observation(
-    const Position& position,
-    PlayerClock clock) {
+PlayerObservation make_player_observation(const Position& position, PlayerClock clock) {
     return PlayerObservation{
         position.to_sfen(),
         position.side_to_move(),
@@ -566,9 +252,7 @@ PlayerObservation make_player_observation(
     };
 }
 
-NativeActionApplication apply_player_action(
-    const Position& position,
-    const PlayerAction& action) {
+NativeActionApplication apply_player_action(const Position& position, const PlayerAction& action) {
     if (action.type == PlayerActionType::Resign) {
         return NativeActionApplication{
             ActionResult{ActionResultStatus::Accepted, std::nullopt},
@@ -582,13 +266,8 @@ NativeActionApplication apply_player_action(
     }
 
     const std::vector<Move> legal_moves = generate_legal_moves(position);
-    const bool legal = std::any_of(
-        legal_moves.begin(),
-        legal_moves.end(),
-        [&](const Move& candidate) {
-            return same_move(candidate, *action.move);
-        }
-    );
+    const bool legal = std::any_of(legal_moves.begin(), legal_moves.end(),
+                                   [&](const Move& candidate) { return same_move(candidate, *action.move); });
 
     if (!legal) {
         return NativeActionApplication{
@@ -630,7 +309,8 @@ std::string move_to_usi(const Move& move) {
 
     result.push_back(static_cast<char>('0' + move.to.file));
     result.push_back(rank_to_usi(move.to.rank));
-    if (!move.is_drop() && move.promote) result.push_back('+');
+    if (!move.is_drop() && move.promote)
+        result.push_back('+');
     return result;
 }
 
@@ -659,13 +339,10 @@ Move move_from_usi(std::string_view usi) {
     };
 }
 
-std::string serialize_player_observation(
-    const PlayerObservation& observation) {
+std::string serialize_player_observation(const PlayerObservation& observation) {
     const Position parsed = Position::from_sfen(observation.sfen);
     if (parsed.side_to_move() != observation.side_to_move) {
-        throw std::invalid_argument(
-            "observation side_to_move disagrees with SFEN"
-        );
+        throw std::invalid_argument("observation side_to_move disagrees with SFEN");
     }
 
     std::string out;
@@ -684,49 +361,34 @@ std::string serialize_player_observation(
 }
 
 PlayerObservation deserialize_player_observation(std::string_view json) {
-    const JsonValue root = JsonParser(json).parse();
+    const JsonValue root = internal_json::parse_json_value(json);
     validate_schema(root, "kadoka.player_observation");
 
     const JsonValue& board = require_field(root, "board");
     require_object(board, "board");
-    const std::string sfen =
-        require_string(require_field(board, "sfen"), "board.sfen");
+    const std::string sfen = require_string(require_field(board, "sfen"), "board.sfen");
 
-    const Color side = parse_color(
-        require_string(require_field(root, "side_to_move"), "side_to_move")
-    );
+    const Color side = parse_color(require_string(require_field(root, "side_to_move"), "side_to_move"));
 
     const Position position = Position::from_sfen(sfen);
     if (position.side_to_move() != side) {
-        throw std::invalid_argument(
-            "side_to_move disagrees with SFEN"
-        );
+        throw std::invalid_argument("side_to_move disagrees with SFEN");
     }
 
     const JsonValue& clock = require_field(root, "clock");
     require_object(clock, "clock");
 
     PlayerClock parsed_clock;
-    parsed_clock.black = parse_clock_side(
-        require_field(clock, "black"),
-        "clock.black"
-    );
-    parsed_clock.white = parse_clock_side(
-        require_field(clock, "white"),
-        "clock.white"
-    );
+    parsed_clock.black = parse_clock_side(require_field(clock, "black"), "clock.black");
+    parsed_clock.white = parse_clock_side(require_field(clock, "white"), "clock.white");
     parsed_clock.per_move_limit_ms =
-        require_nullable_nonnegative_integer(
-            require_field(clock, "per_move_limit_ms"),
-            "clock.per_move_limit_ms"
-        );
+        require_nullable_nonnegative_integer(require_field(clock, "per_move_limit_ms"), "clock.per_move_limit_ms");
 
     return PlayerObservation{sfen, side, std::move(parsed_clock)};
 }
 
 std::string serialize_player_action(const PlayerAction& action) {
-    std::string out =
-        "{\"schema\":\"kadoka.player_action\",\"version\":1,\"type\":";
+    std::string out = "{\"schema\":\"kadoka.player_action\",\"version\":1,\"type\":";
     if (action.type == PlayerActionType::Resign) {
         append_json_string(out, "resign");
         out += '}';
@@ -745,25 +407,22 @@ std::string serialize_player_action(const PlayerAction& action) {
 }
 
 PlayerAction deserialize_player_action(std::string_view json) {
-    const JsonValue root = JsonParser(json).parse();
+    const JsonValue root = internal_json::parse_json_value(json);
     validate_schema(root, "kadoka.player_action");
 
-    const std::string type =
-        require_string(require_field(root, "type"), "type");
+    const std::string type = require_string(require_field(root, "type"), "type");
     if (type == "resign") {
         return PlayerAction::resign_action();
     }
     if (type == "move") {
-        const std::string move =
-            require_string(require_field(root, "move"), "move");
+        const std::string move = require_string(require_field(root, "move"), "move");
         return PlayerAction::move_action(move_from_usi(move));
     }
     throw std::invalid_argument("unsupported player action type");
 }
 
 std::string serialize_action_result(const ActionResult& result) {
-    std::string out =
-        "{\"schema\":\"kadoka.action_result\",\"version\":1,\"status\":";
+    std::string out = "{\"schema\":\"kadoka.action_result\",\"version\":1,\"status\":";
     if (result.status == ActionResultStatus::Accepted) {
         append_json_string(out, "accepted");
         if (result.reason.has_value()) {
@@ -776,9 +435,7 @@ std::string serialize_action_result(const ActionResult& result) {
 
     append_json_string(out, "illegal");
     if (!result.reason.has_value() || result.reason->empty()) {
-        throw std::invalid_argument(
-            "illegal action result requires reason"
-        );
+        throw std::invalid_argument("illegal action result requires reason");
     }
     out += ",\"reason\":";
     append_json_string(out, *result.reason);
@@ -787,15 +444,13 @@ std::string serialize_action_result(const ActionResult& result) {
 }
 
 ActionResult deserialize_action_result(std::string_view json) {
-    const JsonValue root = JsonParser(json).parse();
+    const JsonValue root = internal_json::parse_json_value(json);
     validate_schema(root, "kadoka.action_result");
 
-    const std::string status =
-        require_string(require_field(root, "status"), "status");
+    const std::string status = require_string(require_field(root, "status"), "status");
     const JsonValue* reason_value = optional_field(root, "reason");
     std::optional<std::string> reason;
-    if (reason_value != nullptr
-        && reason_value->kind != JsonValue::Kind::Null) {
+    if (reason_value != nullptr && reason_value->kind != JsonValue::Kind::Null) {
         reason = require_string(*reason_value, "reason");
     }
 
@@ -807,9 +462,7 @@ ActionResult deserialize_action_result(std::string_view json) {
     }
     if (status == "illegal") {
         if (!reason.has_value() || reason->empty()) {
-            throw std::invalid_argument(
-                "illegal action result requires reason"
-            );
+            throw std::invalid_argument("illegal action result requires reason");
         }
         return ActionResult{
             ActionResultStatus::Illegal,
