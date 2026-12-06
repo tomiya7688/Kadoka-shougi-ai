@@ -1050,6 +1050,10 @@ JsonValue JsonReader::read_number() {
     if (pos_ < src_.size() && src_[pos_] == '-') {
         ++pos_;
     }
+    // 整数部は0だけか、0以外で始まる必要がある（先頭0の "01" は文法違反）
+    if (pos_ + 1 < src_.size() && src_[pos_] == '0' && src_[pos_ + 1] >= '0' && src_[pos_ + 1] <= '9') {
+        throw syntax_error("先頭に0を付けた数値は不正です");
+    }
     if (!digits()) {
         throw syntax_error("数字が必要です");
     }

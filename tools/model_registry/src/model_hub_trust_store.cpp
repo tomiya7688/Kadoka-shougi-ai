@@ -1318,10 +1318,11 @@ void ModelHubTrustStore::set(const TrustRecord& record) {
     // 登録の前の状態を控え、直列化した結果が読み込み上限を超えるなら取り消す（serialize と deserialize の往復を保つ）。
     const auto before = records_;
     try {
-        // 遮断済みの版への遮断の再登録は、理由だけを更新して参照を残す。
+        // 遮断済みの版への遮断の再登録は、理由と更新時刻を新しい値にし、内容のハッシュと参照を残す。
         if (found != records_.end() && found->second.level == TrustLevel::blocked) {
             TrustRecord kept = found->second;
             kept.reason = record.reason;
+            kept.updated_at = record.updated_at;
             records_.insert_or_assign(key, kept);
         } else {
             records_.insert_or_assign(key, record);

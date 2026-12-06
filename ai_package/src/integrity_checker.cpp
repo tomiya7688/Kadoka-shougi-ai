@@ -1,5 +1,7 @@
 #include "kadoka/ai_package/integrity_checker.hpp"
 
+#include "json_text_util.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
@@ -39,27 +41,6 @@ struct Problem {
     IntegrityFindingCode code{IntegrityFindingCode::UnsafePath};
     std::string message{};
 };
-
-/*
-{
-  "責務": {
-    "is_control_char": "制御文字（0x00-0x1Fと0x7F）かを判定する"
-  },
-  "処理": [
-    "1: 符号なし値として範囲を比べる"
-  ],
-  "引数": {
-    "c": "判定する1文字"
-  },
-  "戻り値": {
-    "result": "制御文字ならtrue"
-  }
-}
-*/
-bool is_control_char(char c) noexcept {
-    const auto value = static_cast<unsigned char>(c);
-    return value < 0x20U || value == 0x7fU;
-}
 
 /*
 {
@@ -168,7 +149,7 @@ std::optional<Problem> check_entry_path(std::string_view path) {
         return Problem{IntegrityFindingCode::UnsafePath, "パスが空です"};
     }
     for (const char c : path) {
-        if (is_control_char(c)) {
+        if (is_control_byte(c)) {
             return Problem{IntegrityFindingCode::UnsafePath, "制御文字を含むパスです"};
         }
     }
@@ -215,7 +196,7 @@ std::optional<Problem> check_symlink_target_syntax(std::string_view target) {
         return Problem{IntegrityFindingCode::UnsafePath, "シンボリックリンクの参照先が空です"};
     }
     for (const char c : target) {
-        if (is_control_char(c) || c == '\\') {
+        if (is_control_byte(c) || c == '\\') {
             return Problem{IntegrityFindingCode::UnsafePath, "参照先に制御文字またはバックスラッシュを含みます"};
         }
     }

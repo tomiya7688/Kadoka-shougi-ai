@@ -43,22 +43,22 @@
 
 不正な入力は、例外 `InferenceStopPolicyError` で拒否します。この例外は `std::invalid_argument` を継承し、`code()` で失敗コード、`field()` で原因の項目名を取り出せます。
 
-| 失敗コード                       | 条件                                                |
-| --------------------------- | ------------------------------------------------- |
-| `NegativeBudget`            | 予算が負                                              |
-| `NegativeMargin`            | 余裕が負                                              |
-| `MarginExceedsBudget`       | 予算指定で余裕が予算を超える                                    |
-| `BudgetAndDeadlineConflict` | 予算と期限を同時に指定                                       |
-| `MissingTimeLimit`          | 時間停止が有効なのに予算も期限も無い                                |
-| `ZeroInferenceLimit`        | 推論回数の上限が0                                         |
-| `NaNConfidence`             | 観測された確信度がNaN（状態は変えない）                             |
-| `ConfidenceOutOfRange`      | 観測された確信度が0から1の範囲外（状態は変えない）                        |
-| `InvalidThreshold`          | 閾値がNaNまたは0から1の範囲外                                 |
-| `ZeroConsecutiveChecks`     | 連続回数が0                                            |
-| `NoStopKindEnabled`         | 3種類すべてが無効                                         |
-| `NullClock`                 | 時間停止が有効なのに時計が空                                    |
-| `MalformedJson`             | JSON の構文が不正、オブジェクト内のキーが重複、入れ子が8を超える               |
-| `InputTooLarge`             | 解析する JSON 文字列が 1 MiB（1048576 バイト）を超える。構文を読む前に拒否する |
+| 失敗コード                       | 条件                                                                |
+| --------------------------- | ----------------------------------------------------------------- |
+| `NegativeBudget`            | 予算が負                                                              |
+| `NegativeMargin`            | 余裕が負                                                              |
+| `MarginExceedsBudget`       | 予算指定で余裕が予算を超える                                                    |
+| `BudgetAndDeadlineConflict` | 予算と期限を同時に指定                                                       |
+| `MissingTimeLimit`          | 時間停止が有効なのに予算も期限も無い                                                |
+| `ZeroInferenceLimit`        | 推論回数の上限が0                                                         |
+| `NaNConfidence`             | 観測された確信度がNaN（状態は変えない）                                             |
+| `ConfidenceOutOfRange`      | 観測された確信度が0から1の範囲外（状態は変えない）                                        |
+| `InvalidThreshold`          | 閾値がNaNまたは0から1の範囲外                                                 |
+| `ZeroConsecutiveChecks`     | 連続回数が0                                                            |
+| `NoStopKindEnabled`         | 3種類すべてが無効                                                         |
+| `NullClock`                 | 時間停止が有効なのに時計が空                                                    |
+| `MalformedJson`             | JSON の構文が不正（整数部に先頭0を付けた `01` や `-01` を含む）、オブジェクト内のキーが重複、入れ子が8を超える |
+| `InputTooLarge`             | 解析する JSON 文字列が 1 MiB（1048576 バイト）を超える。構文を読む前に拒否する                 |
 
 確信度が渡されない判定は、エラーにせず連続を途切れさせます。
 

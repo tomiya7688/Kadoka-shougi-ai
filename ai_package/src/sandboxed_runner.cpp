@@ -1,5 +1,7 @@
 #include "kadoka/ai_package/sandboxed_runner.hpp"
 
+#include "json_text_util.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -26,46 +28,15 @@ namespace {
     "escaped": "引用符や制御文字をエスケープした文字列"
   },
   "処理": [
-    "引用符・バックスラッシュ・改行・タブ・復帰を2文字の表記へ変える",
+    "引用符・バックスラッシュ・バックスペース・改行・復帰・タブ・改ページを2文字の表記へ変える（json_text_util.hpp の append_json_escaped に委譲する）",
     "その他の制御文字（0x20未満）は \\u00XX の形にする"
   ]
 }
 */
 std::string json_escape(std::string_view text) {
-    // 16進の桁を表す文字列。\u00XX の下位2桁の変換に使う
-    constexpr char kHex[] = "0123456789abcdef";
     std::string out;
     out.reserve(text.size());
-    for (const char c : text) {
-        switch (c) {
-        case '"':
-            out += "\\\"";
-            break;
-        case '\\':
-            out += "\\\\";
-            break;
-        case '\n':
-            out += "\\n";
-            break;
-        case '\r':
-            out += "\\r";
-            break;
-        case '\t':
-            out += "\\t";
-            break;
-        default: {
-            const auto code = static_cast<unsigned char>(c);
-            if (code < 0x20) {
-                out += "\\u00";
-                out += kHex[code >> 4];
-                out += kHex[code & 0x0F];
-            } else {
-                out += c;
-            }
-            break;
-        }
-        }
-    }
+    append_json_escaped(out, text);
     return out;
 }
 

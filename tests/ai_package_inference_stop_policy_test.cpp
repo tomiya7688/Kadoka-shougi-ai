@@ -527,6 +527,20 @@ void check_serialization() {
                  InferenceStopPolicyErrorCode::SchemaMismatch));
     EXPECT(has_code(capture_error([&]() { return parse_inference_stop_policy("{\"version\":1}"); }),
                     InferenceStopPolicyErrorCode::SchemaMismatch));
+    // 先頭に0を付けた整数は文法違反として拒否する（"0" と "-0" と "0.5" は受理）
+    EXPECT(has_code(capture_error([&]() {
+                        return parse_inference_stop_policy(
+                            "{\"schema\":\"kadoka.inference_stop_policy\",\"version\":01}");
+                    }),
+                    InferenceStopPolicyErrorCode::MalformedJson));
+    EXPECT(has_code(capture_error([&]() {
+                        return parse_inference_stop_policy("{\"schema\":\"kadoka.inference_stop_policy\",\"version\":1,"
+                                                           "\"inference\":{\"max_inferences\":-01}}");
+                    }),
+                    InferenceStopPolicyErrorCode::MalformedJson));
+    EXPECT(parse_inference_stop_policy("{\"schema\":\"kadoka.inference_stop_policy\",\"version\":1,"
+                                       "\"confidence\":{\"threshold\":0.5,\"consecutive_checks\":1}}")
+               .confidence.has_value());
     EXPECT(has_code(capture_error([&]() {
                         return parse_inference_stop_policy("{\"schema\":\"kadoka.inference_stop_policy\",\"version\":1,"
                                                            "\"inference\":{\"max_inferences\":1},\"extra\":1}");

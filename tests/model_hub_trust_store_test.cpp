@@ -254,7 +254,11 @@ void test_revoke_and_relock() {
     still_blocked.reason = "追加の調査結果を記録";
     store.set(still_blocked);
     EXPECT(store.get("candidate-a", "1.0.0")->reason == "追加の調査結果を記録");
-    // 参照は遮断時の値のまま残ること（理由以外は書き換えない）
+    // 更新時刻は新しい登録の値になること（古い時刻を残さない）
+    still_blocked.updated_at = "2026-12-07T09:00:00Z";
+    store.set(still_blocked);
+    EXPECT(store.get("candidate-a", "1.0.0")->updated_at == "2026-12-07T09:00:00Z");
+    // 参照は遮断時の値のまま残ること（理由と時刻以外は書き換えない）
     EXPECT(store.get("candidate-a", "1.0.0")->content_sha256 == std::string(64, 'a'));
     TrustRecord no_refs = make_record("candidate-a", "1.0.0", 'a', TrustLevel::blocked);
     no_refs.publisher_ref.clear();

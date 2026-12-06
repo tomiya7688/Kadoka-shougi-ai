@@ -1,5 +1,7 @@
 #include "kadoka/ai_package/manifest_permissions.hpp"
 
+#include "json_text_util.hpp"
+
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -691,19 +693,6 @@ bool is_valid_utf8(std::string_view value) {
 
 /*
 {
-  "責務": {
-    "has_control_character": "文字列に制御文字（0x00-0x1F, 0x7F）が含まれるかを判定する"
-  },
-  "引数": {
-    "value": "判定する文字列"
-  },
-  "戻り値": {
-    "found": "制御文字があればtrue"
-  }
-}
-*/
-/*
-{
   "責務": "ASCII の大文字を小文字へ変換したコピーを返す",
   "処理": "英大文字のみを小文字へ変換し、他の文字はそのまま残す",
   "引数": {"value": "変換する文字列"},
@@ -718,15 +707,6 @@ std::string to_lower_ascii_copy(std::string_view value) {
             c = static_cast<char>(c - 'A' + 'a');
     }
     return out;
-}
-
-bool has_control_character(std::string_view value) {
-    for (const char ch : value) {
-        const auto byte = static_cast<unsigned char>(ch);
-        if (byte < 0x20U || byte == 0x7FU)
-            return true;
-    }
-    return false;
 }
 
 /*
@@ -764,7 +744,7 @@ bool is_blank(std::string_view value) {
 }
 */
 bool is_valid_text(std::string_view value) {
-    return value.size() <= kMaxTextBytes && is_valid_utf8(value) && !has_control_character(value);
+    return value.size() <= kMaxTextBytes && is_valid_utf8(value) && !contains_control_byte(value);
 }
 
 /*
@@ -1076,42 +1056,8 @@ std::optional<ResourceKind> resource_kind_from_name(std::string_view name) {
 }
 */
 void append_json_string(std::string& out, std::string_view value) {
-    static constexpr char hex[] = "0123456789abcdef";
     out.push_back('"');
-    for (const char ch : value) {
-        const auto byte = static_cast<unsigned char>(ch);
-        switch (ch) {
-        case '"':
-            out += "\\\"";
-            break;
-        case '\\':
-            out += "\\\\";
-            break;
-        case '\b':
-            out += "\\b";
-            break;
-        case '\f':
-            out += "\\f";
-            break;
-        case '\n':
-            out += "\\n";
-            break;
-        case '\r':
-            out += "\\r";
-            break;
-        case '\t':
-            out += "\\t";
-            break;
-        default:
-            if (byte < 0x20U) {
-                out += "\\u00";
-                out.push_back(hex[(byte >> 4U) & 0xFU]);
-                out.push_back(hex[byte & 0xFU]);
-            } else {
-                out.push_back(ch);
-            }
-        }
-    }
+    append_json_escaped(out, value);
     out.push_back('"');
 }
 
