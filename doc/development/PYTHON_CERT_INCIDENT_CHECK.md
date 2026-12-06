@@ -20,12 +20,12 @@ Issue #151（pip・certifi・uv・sigstore の更新）の確認結果を記録�
 | -------- | ------------- | ---------------------------------- | -------- |
 | pip      | >= 26.2.2     | 26.3（`python3 -m pip`）             | 満たす      |
 | certifi  | >= 2026.10.19 | 2026.11.20                         | 満たす      |
-| uv       | >= 0.13.4     | 0.13.12（`/root/.local/bin/uv` を更新） | 満たす      |
+| uv       | >= 0.13.4     | 0.13.12（`<ホーム>/.local/bin/uv` を更新） | 満たす      |
 | sigstore | >= 4.5.1      | 未インストール・リポジトリで未使用                  | 未使用として記録 |
 
 ## 参照しているCA bundle
 
-- `certifi.where()`: `/root/.local/lib/python3.13/site-packages/certifi/cacert.pem`
+- `certifi.where()`: `<ホーム>/.local/lib/python3.13/site-packages/certifi/cacert.pem`
 - 証明書の数: 113
 - `emSign Root CA - G1`（Issuer・Subject ともに eMudhra Technologies Limited）が含まれている。
 

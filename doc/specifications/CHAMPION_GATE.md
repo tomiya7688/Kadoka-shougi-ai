@@ -3,7 +3,7 @@
 - 目的: 候補モデルを公式モデル（Champion）と比べ、昇格・据え置き・追加対局のどれにするかを純粋関数で決めます。
 - 状態: 実装済み（CMake に登録済みで、CTest で実行します）
 - 最終確認日: 2026-12-05
-- 親ページ: 設計書の目次（doc/README.md は未作成です）
+- 親ページ: 設計書の目次（[doc/README.md](../README.md)）
 - 関連: Issue #50（関連 #14）、[マニフェスト](../../tools/kadoka_best/include/kadoka/best/manifest.hpp)、[レーティング](../../tools/ai_league/include/kadoka/league/rating_store.hpp)
 
 ## 要約
@@ -156,4 +156,4 @@ flowchart TD
 
 - 実装: `tools/kadoka_best/include/kadoka/best/champion_gate.hpp`、`tools/kadoka_best/src/champion_gate.cpp`
 - テスト: `tests/champion_gate_test.cpp`
-- 目次への登録: 未実施です（doc/README.md の作成後に登録します）
+- 目次への登録: 済みです（doc/README.md から参照しています）

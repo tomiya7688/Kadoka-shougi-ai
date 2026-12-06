@@ -46,7 +46,19 @@ void expect(bool condition, const char* text, int line) {
 
 #define EXPECT(condition) expect((condition), #condition, __LINE__)
 
-// 検証用の64桁ダイジェストを作る。
+/*
+{
+  "責務": {
+    "digest": "検証用の64桁のダイジェストを作る"
+  },
+  "引数": {
+    "c": "繰り返す1文字"
+  },
+  "戻り値": {
+    "digest": "同じ文字を64個並べた文字列"
+  }
+}
+*/
 std::string digest(char c) {
     return std::string(64, c);
 }

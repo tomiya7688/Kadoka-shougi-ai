@@ -146,11 +146,10 @@ StopPolicyConfig full_config() {
 /*
 {
   "責務": {
-    "check_time_stop": "時間停止の境界（予算・余裕・期限・開始時刻・時計の逆行・予算0）を確認する"
+    "check_review_regressions": "レビューで見つかった境界の不具合（溢れ・設定の未検査・\\u の誤読）を回帰として固定する"
   }
 }
 */
-// 目的: レビューで見つかった境界の不具合（溢れ・設定の未検査・\u の誤読）を回帰として固定する
 void check_review_regressions() {
     // 推論回数の評価器も上限0を生成時に拒否し、最初の判定で必ず停止しないこと
     {
@@ -192,6 +191,13 @@ void check_review_regressions() {
     }
 }
 
+/*
+{
+  "責務": {
+    "check_time_stop": "時間停止の境界（予算・余裕・期限・開始時刻・時計の逆行・予算0）を確認する"
+  }
+}
+*/
 void check_time_stop() {
     {
         auto [now, clock] = make_clock();

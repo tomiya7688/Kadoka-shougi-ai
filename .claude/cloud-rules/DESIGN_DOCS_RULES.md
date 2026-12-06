@@ -24,7 +24,7 @@
 ## 保守
 
 14. 設計の変更は、コード変更と同じ作業・同じPRで設計書も更新する。最終確認日を更新し、実装とのずれは同じ作業で直す。
-15. 完了前に `python3 tools/check_docs.py doc`（目次・必須見出し・到達性）と、変更した文書を引数にした `python3 tools/check_links.py <文書>`（リンク切れ）を通す。整形は `tools/check_markdown_format.py` で確認する。markdownlint・textlint は、このリポジトリの検査スクリプトには含まれない。通らない指摘は直すか、理由を記録して除外設定に追加する。
+15. 完了前に `python3 tools/check_docs.py doc`（目次・必須見出し・到達性）と、変更した文書を引数にした `python3 tools/check_links.py <文書>`（リンク切れ）を通す。整形は `BASE_SHA=<基点> HEAD_SHA=<先端> python3 tools/check_markdown_format.py` で確認する（両方の指定が必要）。markdownlint・textlint は、このリポジトリの検査スクリプトには含まれない。通らない指摘は直すか、理由を記録して除外設定に追加する。
 
 ## 完了条件
 

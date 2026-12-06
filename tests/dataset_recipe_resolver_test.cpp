@@ -18,6 +18,13 @@ int g_checks = 0;
 int g_failures = 0;
 
 // 条件を1件確認し、失敗時は式の文字列と行番号を表示する
+/*
+{
+  "責務": {
+    "check": "1件の検査を記録し、失敗なら報告する"
+  }
+}
+*/
 void check(bool ok, const char* expression, int line) {
     ++g_checks;
     if (!ok) {
@@ -28,6 +35,13 @@ void check(bool ok, const char* expression, int line) {
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
+/*
+{
+  "責務": {
+    "entry": "カタログの1件を作る"
+  }
+}
+*/
 DatasetCatalogEntry entry(std::string id, std::string digest, DatasetRole role, std::uint64_t count) {
     return DatasetCatalogEntry{std::move(id), std::move(digest), role, count};
 }
@@ -42,6 +56,13 @@ DatasetRecipeSource source(std::string id, double weight, DatasetRole role = Dat
     return out;
 }
 
+/*
+{
+  "責務": {
+    "recipe_of": "データセット計画の入力を作る"
+  }
+}
+*/
 DatasetRecipe recipe_of(std::vector<DatasetRecipeSource> sources, SplitPolicy policy = {}) {
     DatasetRecipe recipe;
     recipe.split_policy = policy;
@@ -49,6 +70,13 @@ DatasetRecipe recipe_of(std::vector<DatasetRecipeSource> sources, SplitPolicy po
     return recipe;
 }
 
+/*
+{
+  "責務": {
+    "standard_catalog": "標準のカタログを作る"
+  }
+}
+*/
 std::vector<DatasetCatalogEntry> standard_catalog() {
     return {
         entry("a", "digest-a", DatasetRole::training, 100),
@@ -58,6 +86,13 @@ std::vector<DatasetCatalogEntry> standard_catalog() {
 }
 
 // 指定した種別・datasetのエラーがあるかを返す。idが空なら種別のみで照合する
+/*
+{
+  "責務": {
+    "has_error": "指定の種別の問題が含まれるかを判定する"
+  }
+}
+*/
 bool has_error(const DatasetResolveResult& result, DatasetResolveErrorCode code, const std::string& id = "") {
     for (const auto& error : result.errors) {
         if (error.code == code && (id.empty() || error.dataset_id == id)) {
@@ -67,6 +102,13 @@ bool has_error(const DatasetResolveResult& result, DatasetResolveErrorCode code,
     return false;
 }
 
+/*
+{
+  "責務": {
+    "count_errors": "指定の種別と識別子の問題の件数を数える"
+  }
+}
+*/
 std::size_t count_errors(const DatasetResolveResult& result, DatasetResolveErrorCode code, const std::string& id) {
     std::size_t count = 0;
     for (const auto& error : result.errors) {
@@ -78,6 +120,13 @@ std::size_t count_errors(const DatasetResolveResult& result, DatasetResolveError
 }
 
 // 関数が std::invalid_argument を送出した場合に true を返す
+/*
+{
+  "責務": {
+    "throws_invalid": "関数が invalid_argument を投げるかを判定する"
+  }
+}
+*/
 template <typename Fn> bool throws_invalid(Fn fn) {
     try {
         fn();
@@ -90,6 +139,13 @@ template <typename Fn> bool throws_invalid(Fn fn) {
 }
 
 // 文字列を全て置換する。JSON改変テストの補助
+/*
+{
+  "責務": {
+    "replace_all": "文字列中の全ての部分文字列を置き換える"
+  }
+}
+*/
 std::string replace_all(std::string text, const std::string& from, const std::string& to) {
     std::size_t pos = 0;
     while ((pos = text.find(from, pos)) != std::string::npos) {
@@ -106,6 +162,13 @@ const std::string kGoldenJson =
     "\"digest\":\"digest-b\",\"role\":\"training\",\"record_count\":300,\"weight\":3,"
     "\"normalized_weight\":0.75}]}";
 
+/*
+{
+  "責務": {
+    "resolved_ab": "解決済みの計画（AとB）を作る"
+  }
+}
+*/
 ResolvedDatasetPlan resolved_ab() {
     const auto result = resolve_dataset_recipe(recipe_of({source("a", 1.0), source("b", 3.0)}), standard_catalog());
     return *result.plan;

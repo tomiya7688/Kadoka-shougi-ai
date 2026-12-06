@@ -4,7 +4,7 @@
 - 状態: 有効（日本語正本。継承の共通規約の節を移行済み）
 - 最終確認日: 2026-12-05
 
-この文書は [Coding Guidelines](coding-guidelines.md) の一部を日本語へ移行した正本です。移行済みの節は「継承の共通規約」です。その他の節は英語原文が暫定正本です。文書言語の扱いは[文書言語方針](../architecture/DOCUMENTATION_POLICY.md)を参照してください。英語版からこの日本語正本へ移動できます。
+この文書は [Coding Guidelines](coding-guidelines.md) の一部を日本語へ移行した正本です。移行済みの節は「継承の共通規約」です。その他の節は、日本語へ移行するまで英語原文を参照してください。文書言語の扱いは[文書言語方針](../architecture/DOCUMENTATION_POLICY.md)に従います。
 
 ## 継承の共通規約（必須・レビュー基準）
 

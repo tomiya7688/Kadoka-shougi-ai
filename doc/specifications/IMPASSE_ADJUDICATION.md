@@ -56,7 +56,7 @@ EnteringKingDeclarationResult adjudicate_entering_king_declaration(
 コアは次を確認します。
 
 1. 宣言側が手番であること
-2. 完了している手数が 500 手未満であること（`Position::ply() <= 500`）
+2. 完了している手数が 500 手以下であること（`Position::ply() <= 500`）
 3. 宣言側の玉が相手の三段以内の陣にあること
 4. 玉以外の宣言側の駒が、その陣に 10 枚以上あること
 5. 宣言側の玉が王手されていないこと
