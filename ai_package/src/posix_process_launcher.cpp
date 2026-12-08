@@ -136,8 +136,8 @@ class PosixProcessSession final : public ProcessSession {
             if (const auto exit = try_reap()) {
                 return exit;
             }
-            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-                deadline - std::chrono::steady_clock::now());
+            const auto remaining =
+                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
             if (remaining.count() <= 0) {
                 return std::nullopt;
             }
