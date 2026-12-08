@@ -77,5 +77,16 @@ jobs:
           path: build/training-smoke
           if-no-files-found: ignore
 
+      - name: Installed user model e2e
+        run: ./build/stage/bin/kadoka_user_model_e2e ./build/stage/share/kadoka/user_model_e2e ./build/user-model-e2e
+
+      - name: Upload user model e2e output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-model-e2e-output
+          path: build/user-model-e2e
+          if-no-files-found: ignore
+
       - name: Installed CLI smoke
         run: ./build/stage/bin/kadoka_shogi

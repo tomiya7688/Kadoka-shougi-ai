@@ -61,6 +61,7 @@
 | [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
 | [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
 | [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                        |
+| [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                        |
 | [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                             |
 | [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                  |
 | [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                    |

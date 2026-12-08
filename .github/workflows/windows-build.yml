@@ -42,6 +42,9 @@ jobs:
       - name: Installed training smoke
         run: build\stage\bin\kadoka_training_smoke.exe build\stage\share\kadoka\training_smoke build\training-smoke
 
+      - name: Installed user model e2e
+        run: build\stage\bin\kadoka_user_model_e2e.exe build\stage\share\kadoka\user_model_e2e build\user-model-e2e
+
       - name: Installed CLI smoke
         shell: cmd
         run: build\stage\bin\kadoka_shogi.exe

@@ -233,6 +233,7 @@ target_link_libraries(kadoka_training_smoke PRIVATE kadoka_shogi_reference_train
 
 install(TARGETS kadoka_shogi kadoka_wire_compat kadoka_training_smoke RUNTIME DESTINATION bin)
 install(DIRECTORY tests/fixtures/training_smoke/ DESTINATION share/kadoka/training_smoke)
+install(DIRECTORY tests/fixtures/user_model_e2e/ DESTINATION share/kadoka/user_model_e2e)
 
 install(DIRECTORY tests/fixtures/wire_v1/ DESTINATION share/kadoka/wire_v1)
 
@@ -453,6 +454,27 @@ target_link_libraries(kadoka_shogi_reference_trainer PUBLIC kadoka_shogi_checkpo
 add_executable(reference_trainer_test tests/reference_trainer_test.cpp)
 target_link_libraries(reference_trainer_test PRIVATE kadoka_shogi_reference_trainer)
 add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
+
+# { 責務: [kadoka_shogi_user_model_e2e: 指し手を採点する線形モデルと、作成・登録・読込のパイプラインを提供する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_reference_trainer, kadoka_shogi_model_registry, kadoka_shogi_runtime, kadoka_shogi_dataset_transformer] }
+add_library(kadoka_shogi_user_model_e2e tools/user_model_e2e/src/linear_model_engine.cpp
+                                        tools/user_model_e2e/src/pipeline.cpp)
+add_dependencies(kadoka_shogi_user_model_e2e kadoka_rule_check)
+target_include_directories(kadoka_shogi_user_model_e2e
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/user_model_e2e/include)
+target_link_libraries(kadoka_shogi_user_model_e2e
+                      PUBLIC kadoka_shogi_reference_trainer kadoka_shogi_model_registry kadoka_shogi_runtime
+                             kadoka_shogi_dataset_transformer)
+
+# { 責務: [kadoka_user_model_e2e: ユーザーモデルの作成・登録・読込・対局・履歴出力を、ビルド成果物で通しで確かめる], 依存: [kadoka_rule_check]
+# [kadoka_shogi_user_model_e2e] }
+add_executable(kadoka_user_model_e2e tools/user_model_e2e/main.cpp)
+add_dependencies(kadoka_user_model_e2e kadoka_rule_check)
+target_link_libraries(kadoka_user_model_e2e PRIVATE kadoka_shogi_user_model_e2e)
+install(TARGETS kadoka_user_model_e2e RUNTIME DESTINATION bin)
+add_test(NAME kadoka_user_model_e2e
+         COMMAND kadoka_user_model_e2e ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/user_model_e2e
+                 ${CMAKE_BINARY_DIR}/user_model_e2e_work)
 
 add_executable(semantic_action_test tests/semantic_action_test.cpp)
 target_link_libraries(semantic_action_test PRIVATE kadoka_shogi_runtime)
