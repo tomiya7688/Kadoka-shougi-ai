@@ -127,6 +127,21 @@ def check_clang_format(files: list[str]) -> Check:
 
 
 # {
+#   責務: [check_cmake_format: 変更された CMake ファイルの整形を検査する（CI と同じ検査）]
+#   引数: [files: 変更されたファイルの一覧]
+#   戻り値: [check: 検査結果]
+# }
+def check_cmake_format(files: list[str]) -> Check:
+    targets = [name for name in files if Path(name).name == "CMakeLists.txt" or name.endswith(".cmake")]
+    if not targets:
+        return Check("CMake整形（cmake-format）", "未実施", "変更された CMake が無い")
+    if shutil.which("cmake-format") is None:
+        return Check("CMake整形（cmake-format）", "未実施", "cmake-format が無い")
+    code, tail = run(["cmake-format", "--check", *targets])
+    return Check("CMake整形（cmake-format）", "成功" if code == 0 else "失敗", f"{len(targets)} ファイル", tail)
+
+
+# {
 #   責務: [check_json_comments: 変更された C++ のJSON風コメントを検査する]
 #   引数: [base: 比較の基点] [head: 比較する版]
 #   戻り値: [check: 検査結果]
@@ -198,6 +213,7 @@ def main(argv: list[str]) -> int:
         check_links(files),
         check_markdown(args.base, args.head),
         check_clang_format(files),
+        check_cmake_format(files),
         check_json_comments(args.base, args.head),
         *check_build_and_tests(args.build_dir),
     ]

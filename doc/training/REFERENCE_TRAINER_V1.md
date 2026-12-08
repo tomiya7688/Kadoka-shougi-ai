@@ -53,9 +53,24 @@ reference trainer は、大規模な学習を行うものではありません�
 | `tools/reference_trainer/include/kadoka/training/reference_trainer.hpp` | `Trainer`、`LinearSgdTrainer` などの宣言 |
 | `tools/reference_trainer/src/reference_trainer.cpp`                     | 学習、符号化、検査の実装                       |
 | `tests/reference_trainer_test.cpp`                                      | 損失の低下、決定性、checkpoint 再開、不正入力の検査    |
+| `tools/reference_trainer/smoke/main.cpp`                                | CI の煙試験（`kadoka_training_smoke`）   |
 
 CTest の `reference_trainer_test` で実行します。
 
+## CI の煙試験（Issue #100）
+
+`kadoka_training_smoke` は、同梱の固定データ（`tests/fixtures/training_smoke/tiny_linear.csv`、15行）で学習器を完走させる煙試験です。CPU だけで数秒で終わり、GPU は使いません。
+
+| 段階     | 検査内容                                         |
+| ------ | -------------------------------------------- |
+| 学習     | 3epoch 学習し、損失が有限で下がること、epoch と step の数が正しいこと |
+| 保存と再読込 | checkpoint を保存し、設定の識別子と dataset 版を付けて読み直すこと  |
+| 推論     | 新しい学習器へ復元し、推論が有限値を返し、学習器の結果と一致すること           |
+
+- 引数は `kadoka_training_smoke <fixture-dir> <work-dir>` です。終了コードは、成功0、失敗1、引数誤り2です。
+- CI（`ci.yml` と `windows-build.yml`）は、インストール済みの `share/kadoka/training_smoke` と `bin/kadoka_training_smoke` で実行します。ビルド成果物に対する検査の原則に従います。
+- Linux の CI は、失敗時に出力ディレクトリ（`build/training-smoke`）を artifact として保存します。
+
 ## 関連
 
-- 後続の候補: 学習の小規模 smoke test を CI へ入れる（Issue #100）。この学習器を、ビルド成果物で完走させる予定です。
+- 関連Issue: [#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43)（共通I/Fと reference trainer）、[#100](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/100)（CI の煙試験）

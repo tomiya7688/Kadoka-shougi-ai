@@ -225,7 +225,14 @@ add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
 target_link_libraries(kadoka_wire_compat PRIVATE kadoka_shogi_ai_package)
 
-install(TARGETS kadoka_shogi kadoka_wire_compat RUNTIME DESTINATION bin)
+# { 責務: [kadoka_training_smoke: 小さな固定データで学習・checkpoint再読込・推論を完走させる煙試験を作る], 依存: [kadoka_rule_check]
+# [kadoka_shogi_reference_trainer] }
+add_executable(kadoka_training_smoke tools/reference_trainer/smoke/main.cpp)
+add_dependencies(kadoka_training_smoke kadoka_rule_check)
+target_link_libraries(kadoka_training_smoke PRIVATE kadoka_shogi_reference_trainer)
+
+install(TARGETS kadoka_shogi kadoka_wire_compat kadoka_training_smoke RUNTIME DESTINATION bin)
+install(DIRECTORY tests/fixtures/training_smoke/ DESTINATION share/kadoka/training_smoke)
 
 install(DIRECTORY tests/fixtures/wire_v1/ DESTINATION share/kadoka/wire_v1)
 

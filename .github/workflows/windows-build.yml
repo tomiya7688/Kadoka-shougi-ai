@@ -39,6 +39,9 @@ jobs:
         shell: cmd
         run: build\stage\bin\kadoka_wire_compat.exe build\stage\share\kadoka\wire_v1
 
+      - name: Installed training smoke
+        run: build\stage\bin\kadoka_training_smoke.exe build\stage\share\kadoka\training_smoke build\training-smoke
+
       - name: Installed CLI smoke
         shell: cmd
         run: build\stage\bin\kadoka_shogi.exe

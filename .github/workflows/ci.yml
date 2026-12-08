@@ -66,5 +66,16 @@ jobs:
       - name: Installed wire compatibility
         run: ./build/stage/bin/kadoka_wire_compat ./build/stage/share/kadoka/wire_v1
 
+      - name: Installed training smoke
+        run: ./build/stage/bin/kadoka_training_smoke ./build/stage/share/kadoka/training_smoke ./build/training-smoke
+
+      - name: Upload training smoke output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: training-smoke-output
+          path: build/training-smoke
+          if-no-files-found: ignore
+
       - name: Installed CLI smoke
         run: ./build/stage/bin/kadoka_shogi
