@@ -286,6 +286,16 @@ add_executable(kadoka_opening_provider_test tests/opening_provider_test.cpp)
 target_link_libraries(kadoka_opening_provider_test PRIVATE kadoka_shogi_opening_provider)
 add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
 
+# { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_score_fusion tools/score_fusion/src/score_fusion.cpp)
+
+target_include_directories(kadoka_shogi_score_fusion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/score_fusion/include)
+
+# { 責務: [kadoka_score_fusion_test: 正規化・信頼度・欠損の扱い・不正入力を検証する], 依存: [kadoka_shogi_score_fusion] }
+add_executable(kadoka_score_fusion_test tests/score_fusion_test.cpp)
+target_link_libraries(kadoka_score_fusion_test PRIVATE kadoka_shogi_score_fusion)
+add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
+
 # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
 add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
 target_link_libraries(kadoka_best_manifest_test PRIVATE kadoka_shogi_best_manifest)
