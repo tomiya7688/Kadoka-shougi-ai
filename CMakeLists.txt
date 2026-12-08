@@ -218,6 +218,15 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
+
+add_dependencies(kadoka_shogi_move_selector kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/move_selector/include)
+
+target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -248,6 +257,11 @@ add_test(NAME kadoka_relabel_batch_test COMMAND kadoka_relabel_batch_test)
 add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
 target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
 add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+
+# { 責務: [kadoka_move_selector_test: Selectorの選択・同点・非有限値・seed再現性・fallbackを検証する], 依存: [kadoka_shogi_move_selector] }
+add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
+target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
+add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
 
 # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
 add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
