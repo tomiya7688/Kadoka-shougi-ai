@@ -21,6 +21,7 @@ DESIGN_ONLY_WORDS = ("v1 仕様", "仕様")
 STATUS_PATTERN = re.compile(r"^- 状態:\s*(.+)$")
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2}
 PRIORITY_IN_TITLE = re.compile(r"\[(P[012])\]")
+TARGET_CHANGED_LINES = 5000
 
 
 # {
@@ -100,11 +101,37 @@ def render(issues: list[dict[str, object]], statuses: list[tuple[str, str]], lim
 
 
 # {
-#   責務: [main: 次の作業候補を表示する]
-#   引数: [argv: 任意の表示件数（省略時 15）]
-#   戻り値: [exit_code: 常に0]
+#   責務: [unit_progress: 作業単位の基点からの累計変更行数を数え、目安に届いたかを表示する]
+#   引数: [since: 作業単位の開始時点のコミット]
+#   戻り値: [reached: 目安（5000行）に届いていれば True]
+# }
+def unit_progress(since: str) -> bool:
+    out = subprocess.run(
+        ["git", "diff", "--numstat", f"{since}...HEAD", "--"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    total = 0
+    for line in out.splitlines():
+        added, removed, _ = line.split("\t", 2)
+        if added.isdigit():
+            total += int(added) + int(removed)
+    reached = total >= TARGET_CHANGED_LINES
+    state = "届いた（完了して報告へ）" if reached else "未達（次の候補へ進む。ここで止まらない）"
+    print(f"## 作業単位の累計: {total} 行 / 目安 {TARGET_CHANGED_LINES} 行 → {state}")
+    return reached
+
+
+# {
+#   責務: [main: 次の作業候補を表示する。--since 指定時は累計の進み具合も表示する]
+#   引数: [argv: 任意の表示件数（省略時 15）、または --since <コミット>]
+#   戻り値: [exit_code: --since 指定時は目安に届いたら0、未達なら1。未指定は0]
 # }
 def main(argv: list[str]) -> int:
+    if len(argv) == 2 and argv[0] == "--since":
+        return 0 if unit_progress(argv[1]) else 1
     limit = int(argv[0]) if argv else 15
     print(render(fetch_open_issues(), doc_statuses(), limit))
     return 0
