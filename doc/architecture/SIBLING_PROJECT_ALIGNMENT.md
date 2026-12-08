@@ -8,7 +8,7 @@ Kadoka Shougi AI、Kadoka Othello AI、Kadoka Tetris AI は兄弟プロジェク
 
 この文書の日本語版が正本です。
 
-## Shared invariants
+## 共有する不変条件
 
 - 正準のゲーム状態は、権威あるコアに属する。
 - AI の出力は提案であり、人間やプロトコルからの入力と同じ権威ある検証経路を通らなければならない。
@@ -18,7 +18,7 @@ Kadoka Shougi AI、Kadoka Othello AI、Kadoka Tetris AI は兄弟プロジェク
 - GUI や手作業による検証より、headless/構造化された検証を優先する。
 - ホットパスは、依存方向を逆転させない範囲で、局所的な性能上の例外を使ってよい。
 
-## Adopted from siblings
+## 兄弟プロジェクトから採用した手法
 
 ### Kadoka Othello AI
 
@@ -49,7 +49,7 @@ Kadoka Shougi AI、Kadoka Othello AI、Kadoka Tetris AI は兄弟プロジェク
 
 兄弟プロジェクトや外部研究から手法を取り込む場合は、出典、対象ごとのライセンス、ゲーム固有の変更、判断理由を[移植記録形式](METHOD_PORTING_PROVENANCE.md)に残します。出典や利用条件が未確認の場合は採用を保留します。
 
-## Cross-project review trigger
+## 兄弟プロジェクトの確認の契機
 
 次のものを導入または再設計する前に、兄弟プロジェクトの実装を確認します:
 
