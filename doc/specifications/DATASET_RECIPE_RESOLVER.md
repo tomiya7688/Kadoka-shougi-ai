@@ -1,7 +1,7 @@
 # Dataset Recipe Resolver v1
 
 - 目的: 学習・検証などの分割で使う Dataset 混合の宣言（recipe）を、dataset pool の catalog と照合し、具体的な digest・重み・件数を持つ決定的な解決済み計画に変換する仕組みを定めます。
-- 状態: 実装中（v1）
+- 状態: 現行（v1）。実装とテスト（`dataset_recipe_resolver_test`）を備えます。
 - 最終確認日: 2026-12-05
 
 > **この文書は日本語正本（canonical document）です。** Dataset Recipe Resolver の仕様については、この日本語版を正として扱います。

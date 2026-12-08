@@ -1,11 +1,11 @@
 # Coding Guidelines
 
-- 目的: Kadoka Shougi AI の既定の実装規約を定めます（英語原文。日本語正本は coding-guidelines.ja.md）。
-- 状態: 暫定（英語原文。継承の共通規約の節のみ日本語正本へ移行済み）
+- 目的: Kadoka Shougi AI の既定の実装規約の英語版（補助翻訳）を定めます。
+- 状態: 補助翻訳（日本語正本は coding-guidelines.ja.md。全節を日本語へ移行済み）
 - 最終確認日: 2026-12-05
 - 行数の理由: 既定の実装規約を全項目1文書にまとめているため。分割は別作業とします。
 
-The Japanese document [コーディング規約](coding-guidelines.ja.md) is canonical for the inheritance section below. This English section is a supplemental translation; all other sections remain the English originals until they are migrated.
+The Japanese document [コーディング規約](coding-guidelines.ja.md) is the canonical text for all sections. This English document is a supplemental translation; if the two differ, the Japanese document governs.
 
 This document defines the default implementation rules for Kadoka Shougi AI. The goal is to keep the codebase easy to extend while preserving direct, low-overhead implementations in performance-critical engine code.
 
