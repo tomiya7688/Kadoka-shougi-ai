@@ -460,11 +460,9 @@ add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
 add_library(kadoka_shogi_user_model_e2e tools/user_model_e2e/src/linear_model_engine.cpp
                                         tools/user_model_e2e/src/pipeline.cpp)
 add_dependencies(kadoka_shogi_user_model_e2e kadoka_rule_check)
-target_include_directories(kadoka_shogi_user_model_e2e
-                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/user_model_e2e/include)
-target_link_libraries(kadoka_shogi_user_model_e2e
-                      PUBLIC kadoka_shogi_reference_trainer kadoka_shogi_model_registry kadoka_shogi_runtime
-                             kadoka_shogi_dataset_transformer)
+target_include_directories(kadoka_shogi_user_model_e2e PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/user_model_e2e/include)
+target_link_libraries(kadoka_shogi_user_model_e2e PUBLIC kadoka_shogi_reference_trainer kadoka_shogi_model_registry
+                                                         kadoka_shogi_runtime kadoka_shogi_dataset_transformer)
 
 # { 責務: [kadoka_user_model_e2e: ユーザーモデルの作成・登録・読込・対局・履歴出力を、ビルド成果物で通しで確かめる], 依存: [kadoka_rule_check]
 # [kadoka_shogi_user_model_e2e] }
