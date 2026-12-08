@@ -296,6 +296,16 @@ add_executable(kadoka_score_fusion_test tests/score_fusion_test.cpp)
 target_link_libraries(kadoka_score_fusion_test PRIVATE kadoka_shogi_score_fusion)
 add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 
+# { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
+
+target_include_directories(kadoka_shogi_risk_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/risk_search/include)
+
+# { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
+add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
+target_link_libraries(kadoka_risk_search_strategy_test PRIVATE kadoka_shogi_risk_search)
+add_test(NAME kadoka_risk_search_strategy_test COMMAND kadoka_risk_search_strategy_test)
+
 # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
 add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
 target_link_libraries(kadoka_best_manifest_test PRIVATE kadoka_shogi_best_manifest)
