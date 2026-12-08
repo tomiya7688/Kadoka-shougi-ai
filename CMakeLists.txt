@@ -434,6 +434,19 @@ add_executable(checkpoint_store_test tests/checkpoint_store_test.cpp)
 target_link_libraries(checkpoint_store_test PRIVATE kadoka_shogi_checkpoint_store)
 add_test(NAME checkpoint_store_test COMMAND checkpoint_store_test)
 
+# { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_checkpoint_store] }
+add_library(kadoka_shogi_reference_trainer tools/reference_trainer/src/reference_trainer.cpp)
+add_dependencies(kadoka_shogi_reference_trainer kadoka_rule_check)
+target_include_directories(kadoka_shogi_reference_trainer
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/reference_trainer/include)
+target_link_libraries(kadoka_shogi_reference_trainer PUBLIC kadoka_shogi_checkpoint_store)
+
+# { 責務: [reference_trainer_test: 学習の収束・決定性・checkpoint再開・不正入力の拒否をCTestに登録する] }
+add_executable(reference_trainer_test tests/reference_trainer_test.cpp)
+target_link_libraries(reference_trainer_test PRIVATE kadoka_shogi_reference_trainer)
+add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
+
 add_executable(semantic_action_test tests/semantic_action_test.cpp)
 target_link_libraries(semantic_action_test PRIVATE kadoka_shogi_runtime)
 add_test(NAME semantic_action_test COMMAND semantic_action_test)
