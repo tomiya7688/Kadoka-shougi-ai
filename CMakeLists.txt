@@ -273,6 +273,19 @@ add_executable(kadoka_tree_search_strategy_test tests/tree_search_strategy_test.
 target_link_libraries(kadoka_tree_search_strategy_test PRIVATE kadoka_shogi_tree_strategy)
 add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 
+# { 責務: [kadoka_shogi_opening_provider: 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続を提供する], 依存: [kadoka_shogi_move_selector] }
+add_library(kadoka_shogi_opening_provider tools/opening_provider/src/opening_provider.cpp)
+
+target_include_directories(kadoka_shogi_opening_provider
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opening_provider/include)
+
+target_link_libraries(kadoka_shogi_opening_provider PUBLIC kadoka_shogi_move_selector)
+
+# { 責務: [kadoka_opening_provider_test: 定跡の登録・優先・fallbackを検証する], 依存: [kadoka_shogi_opening_provider] }
+add_executable(kadoka_opening_provider_test tests/opening_provider_test.cpp)
+target_link_libraries(kadoka_opening_provider_test PRIVATE kadoka_shogi_opening_provider)
+add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
+
 # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
 add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
 target_link_libraries(kadoka_best_manifest_test PRIVATE kadoka_shogi_best_manifest)
