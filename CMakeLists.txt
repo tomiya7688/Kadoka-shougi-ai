@@ -263,6 +263,16 @@ add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
 target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
 add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
 
+# { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_tree_strategy tools/tree_strategy/src/tree_search_strategy.cpp)
+
+target_include_directories(kadoka_shogi_tree_strategy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_strategy/include)
+
+# { 責務: [kadoka_tree_search_strategy_test: backup・UCT・PUCT・不正入力を検証する], 依存: [kadoka_shogi_tree_strategy] }
+add_executable(kadoka_tree_search_strategy_test tests/tree_search_strategy_test.cpp)
+target_link_libraries(kadoka_tree_search_strategy_test PRIVATE kadoka_shogi_tree_strategy)
+add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
+
 # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
 add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
 target_link_libraries(kadoka_best_manifest_test PRIVATE kadoka_shogi_best_manifest)
