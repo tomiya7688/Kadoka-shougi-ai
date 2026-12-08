@@ -169,7 +169,7 @@ def render(checks: list[Check], lines: int, files: int) -> str:
     percent = lines * 100 // TARGET_CHANGED_LINES
     rows.append("")
     rows.append(
-        f"変更: {files} ファイル / {lines} 行（目安 {TARGET_CHANGED_LINES} 行の {percent}%）"
+        f"変更: {files} ファイル / {lines} 行（目安 {TARGET_CHANGED_LINES} 行に対して {percent}%。目安は上限ではない）"
     )
     for check in checks:
         if check.status == "失敗" and check.log_tail:
