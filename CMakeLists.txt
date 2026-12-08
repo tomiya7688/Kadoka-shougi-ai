@@ -82,6 +82,7 @@ add_library(
   ai_package/src/sandbox_policy.cpp
   ai_package/src/sandbox_backend.cpp
   ai_package/src/sandboxed_runner.cpp
+  ai_package/src/posix_process_launcher.cpp
   ai_package/src/inference_stop_policy.cpp)
 
 add_dependencies(kadoka_shogi_ai_package kadoka_rule_check)
@@ -379,6 +380,13 @@ add_test(NAME model_hub_security_view_test COMMAND model_hub_security_view_test)
 add_executable(ai_package_sandboxed_runner_test tests/ai_package_sandboxed_runner_test.cpp)
 target_link_libraries(ai_package_sandboxed_runner_test PRIVATE kadoka_shogi_ai_package)
 add_test(NAME ai_package_sandboxed_runner_test COMMAND ai_package_sandboxed_runner_test)
+
+# { 責務: [posix_process_launcher_test: POSIX launcher の出力分離・作業ディレクトリ・環境・強制終了・起動失敗をCTestに登録する（Windowsでは対象外）] }
+if(NOT WIN32)
+  add_executable(posix_process_launcher_test tests/posix_process_launcher_test.cpp)
+  target_link_libraries(posix_process_launcher_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME posix_process_launcher_test COMMAND posix_process_launcher_test)
+endif()
 
 add_executable(ai_package_inference_stop_policy_test tests/ai_package_inference_stop_policy_test.cpp)
 target_link_libraries(ai_package_inference_stop_policy_test PRIVATE kadoka_shogi_ai_package)
