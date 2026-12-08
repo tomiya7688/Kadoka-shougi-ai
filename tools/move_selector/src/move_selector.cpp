@@ -84,6 +84,51 @@ std::optional<Move> TopKSelector::select(std::span<const ScoredMove> candidates)
     return valid[draw].move;
 }
 
+NearBestRandomizer::NearBestRandomizer(const double threshold, const double rate, const std::uint64_t seed)
+    : threshold_(threshold), rate_(rate), rng_(seed) {
+    if (!std::isfinite(threshold) || threshold < 0.0)
+        throw std::invalid_argument("NearBestRandomizer threshold must be finite and non-negative");
+    if (!std::isfinite(rate) || rate < 0.0 || rate > 1.0)
+        throw std::invalid_argument("NearBestRandomizer rate must be finite and within [0, 1]");
+}
+
+std::string NearBestRandomizer::name() const {
+    return "near_best_randomizer";
+}
+
+std::optional<Move> NearBestRandomizer::select(std::span<const ScoredMove> candidates) {
+    const auto valid = valid_candidates(candidates);
+    if (valid.empty())
+        return std::nullopt;
+
+    double best_score = valid.front().score;
+    for (const auto& candidate : valid)
+        best_score = std::max(best_score, candidate.score);
+
+    // 閾値内の候補を元の順のまま集める。
+    std::vector<Move> near;
+    for (const auto& candidate : valid) {
+        if (candidate.score >= best_score - threshold_)
+            near.push_back(candidate.move);
+    }
+    // 近似候補が1手だけなら明確差なので、乱数を使わず唯一の手を返す（明確差では不発）。
+    if (near.size() == 1)
+        return near.front();
+    // 最高点の手（同点なら先の手）。
+    const auto best_move = std::find_if(valid.begin(), valid.end(), [best_score](const ScoredMove& c) {
+                               return c.score == best_score;
+                           })->move;
+    // 散らす確率が0なら乱数を消費せず最高点を返す（zero mode）。
+    if (rate_ == 0.0)
+        return best_move;
+
+    // 確率の判定と抽選は、標準ライブラリの分布を使わず64bit乱数から直接作る（処理系に依存しないため）。
+    const double roll = static_cast<double>(rng_() >> 11) * 0x1.0p-53;
+    if (roll >= rate_)
+        return best_move;
+    return near[static_cast<std::size_t>(rng_() % near.size())];
+}
+
 FallbackSelector::FallbackSelector(std::unique_ptr<MoveSelector> primary, std::unique_ptr<MoveSelector> fallback)
     : primary_(std::move(primary)), fallback_(std::move(fallback)) {
     if (!primary_ || !fallback_)

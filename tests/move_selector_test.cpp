@@ -249,6 +249,104 @@ void test_fallback_rejects_null() {
     require(thrown, "null selector must be rejected");
 }
 
+// {
+//   責務: [test_randomizer_clear_gap_is_argmax: 明確差（近似候補が1手）では散らさず最高点を返すことを確かめる],
+//   処理: [1: 最高点だけが閾値内に残る候補を渡す] [2: 最高点が返るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_randomizer_clear_gap_is_argmax() {
+    kadoka::move_selector::NearBestRandomizer randomizer(0.05, 1.0, 11);
+    const std::vector<ScoredMove> candidates{{make_move(1, 1), 0.2}, {make_move(2, 2), 0.9}};
+    for (int trial = 0; trial < 50; ++trial) {
+        const auto move = randomizer.select(candidates);
+        require(move.has_value() && same_move(*move, make_move(2, 2)), "clear gap must keep the best move");
+    }
+    require(randomizer.name() == "near_best_randomizer", "randomizer name");
+}
+
+// {
+//   責務: [test_randomizer_zero_rate_is_argmax: 確率0（zero mode）では常に最高点を返すことを確かめる],
+//   処理: [1: 近似候補が複数ある状態で確率0の選択器を使う] [2: 常に最高点が返るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_randomizer_zero_rate_is_argmax() {
+    kadoka::move_selector::NearBestRandomizer randomizer(0.5, 0.0, 3);
+    const std::vector<ScoredMove> candidates{{make_move(1, 1), 0.80}, {make_move(2, 2), 0.82}, {make_move(3, 3), 0.81}};
+    for (int trial = 0; trial < 50; ++trial) {
+        const auto move = randomizer.select(candidates);
+        require(move.has_value() && same_move(*move, make_move(2, 2)), "zero mode must always return the best move");
+    }
+}
+
+// {
+//   責務: [test_randomizer_stays_within_near_set: 散らす場合も近似候補の中からだけ選ぶことを確かめる],
+//   処理: [1: 閾値内の2手と閾値外の1手を置く] [2: 多数回引き、閾値外の手が出ないか確かめる] [3: 両方の近似候補が出るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [範囲外が出た場合やどちらかが出ない場合はruntime_error]
+// }
+void test_randomizer_stays_within_near_set() {
+    kadoka::move_selector::NearBestRandomizer randomizer(0.1, 1.0, 77);
+    const std::vector<ScoredMove> candidates{{make_move(1, 1), 0.95}, {make_move(2, 2), 0.90}, {make_move(3, 3), 0.40}};
+    std::set<std::uint8_t> seen;
+    for (int trial = 0; trial < 300; ++trial) {
+        const auto move = randomizer.select(candidates);
+        require(move.has_value(), "randomizer must return a move");
+        require(move->to.file == 1 || move->to.file == 2, "randomizer must stay within the near set");
+        seen.insert(move->to.file);
+    }
+    require(seen.size() == 2, "randomizer should use both near candidates over many draws");
+}
+
+// {
+//   責務: [test_randomizer_seed_replay: 同じseedと同じ呼び出し順なら同じ手順になることを確かめる],
+//   処理: [1: 同じ条件の2つの選択器で同じ回数引く] [2: 出力列が一致するか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_randomizer_seed_replay() {
+    kadoka::move_selector::NearBestRandomizer first(0.2, 0.7, 2025);
+    kadoka::move_selector::NearBestRandomizer second(0.2, 0.7, 2025);
+    const std::vector<ScoredMove> candidates{{make_move(1, 1), 0.5}, {make_move(2, 2), 0.6}, {make_move(3, 3), 0.55}};
+    for (int trial = 0; trial < 60; ++trial) {
+        const auto a = first.select(candidates);
+        const auto b = second.select(candidates);
+        require(a.has_value() && b.has_value() && same_move(*a, *b), "same seed must replay the same sequence");
+    }
+}
+
+// {
+//   責務: [test_randomizer_rejects_bad_parameters: 閾値と確率の範囲外を拒否することを確かめる],
+//   処理: [1: 負の閾値・範囲外の確率・非有限値で作成を試みる] [2: 全てinvalid_argumentになるか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [例外が出ない場合はruntime_error]
+// }
+void test_randomizer_rejects_bad_parameters() {
+    const auto rejects = [](double threshold, double rate) {
+        try {
+            kadoka::move_selector::NearBestRandomizer invalid(threshold, rate, 1);
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    require(rejects(-0.1, 0.5), "negative threshold must be rejected");
+    require(rejects(0.1, 1.5), "rate above 1 must be rejected");
+    require(rejects(0.1, -0.2), "negative rate must be rejected");
+    require(rejects(std::numeric_limits<double>::infinity(), 0.5), "infinite threshold must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -262,6 +360,11 @@ int main() {
         test_topk_k_zero_rejected();
         test_fallback_used_when_primary_empty();
         test_fallback_rejects_null();
+        test_randomizer_clear_gap_is_argmax();
+        test_randomizer_zero_rate_is_argmax();
+        test_randomizer_stays_within_near_set();
+        test_randomizer_seed_replay();
+        test_randomizer_rejects_bad_parameters();
     } catch (const std::exception& error) {
         std::cerr << "move_selector_test failed: " << error.what() << '\n';
         return 1;
