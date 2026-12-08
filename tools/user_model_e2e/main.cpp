@@ -88,14 +88,16 @@ void run_e2e(const fs::path& fixture_dir, const fs::path& work_dir) {
     require(match.black_illegal_outputs == 0, "the created model must not return illegal moves");
 
     // 3b. Player API の JSON 境界を通して、作成モデルに1手を指させる。
-    const shogi::runtime::PlayerObservation observation = shogi::runtime::make_player_observation(shogi::Position::startpos());
+    const shogi::runtime::PlayerObservation observation =
+        shogi::runtime::make_player_observation(shogi::Position::startpos());
     const std::string observation_json = shogi::runtime::serialize_player_observation(observation);
     require(!observation_json.empty(), "player observation must serialize");
     static_cast<void>(shogi::runtime::deserialize_player_observation(observation_json));
     const shogi::runtime::TurnResult turn = shogi::runtime::run_engine_turn(*engine, shogi::Position::startpos());
     require(turn.status == shogi::runtime::TurnStatus::MoveApplied && turn.search_result.has_value(),
             "the created model must apply one move through the turn runner");
-    const shogi::runtime::PlayerAction action = shogi::runtime::PlayerAction::move_action(turn.search_result->best_move);
+    const shogi::runtime::PlayerAction action =
+        shogi::runtime::PlayerAction::move_action(turn.search_result->best_move);
     const std::string action_json = shogi::runtime::serialize_player_action(action);
     static_cast<void>(shogi::runtime::deserialize_player_action(action_json));
 
