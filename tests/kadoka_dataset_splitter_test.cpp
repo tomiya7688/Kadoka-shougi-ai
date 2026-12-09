@@ -230,6 +230,16 @@ void test_validator_detects_leakage() {
         threw = true;
     }
     require(threw, "validator must detect a duplicate record_id");
+
+    SplitResult out_of_range;
+    out_of_range.assignments = {{"rec-1", "game-a", static_cast<SplitName>(7)}};
+    threw = false;
+    try {
+        validate_split_result(out_of_range);
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    require(threw, "validator must reject an out-of-range split value");
 }
 
 // {

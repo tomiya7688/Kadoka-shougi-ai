@@ -180,6 +180,9 @@ void validate_split_result(const SplitResult& result) {
     std::array<std::size_t, kSplitCount> actual_games{};
 
     for (const auto& assignment : result.assignments) {
+        // 範囲外の分割値は配列の添字として使えないため、先に拒否する
+        if (split_index(assignment.split) >= kSplitCount)
+            throw std::runtime_error("split value is out of range: " + assignment.record_id);
         if (!record_ids.insert(assignment.record_id).second)
             throw std::runtime_error("duplicate record_id in split result: " + assignment.record_id);
         const auto [it, inserted] = game_split.emplace(assignment.game_id, assignment.split);
