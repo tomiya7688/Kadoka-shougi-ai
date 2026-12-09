@@ -91,13 +91,6 @@ std::string read_file_bytes(const std::filesystem::path& path) {
 } // namespace
 
 // {
-//   責務: [load_move_dataset: 指し手特徴量と目標値のCSVを学習データにする],
-//   処理: [1: ヘッダを読み飛ばす] [2: 各行を特徴量6個と目標値1個に分ける] [3: 空のデータは拒否する],
-//   引数: [path: CSVの場所],
-//   戻り値: [data: 学習データ],
-//   エラー: [std::runtime_error: 形式が不正、または行が無い場合]
-// }
-// {
 //   責務: [parse_number: 1つのセルを全文字消費で浮動小数へ変換する],
 //   処理: [1: stod で変換する] [2: 文字が余れば拒否する],
 //   引数: [cell: 数値を表すセル],
@@ -119,6 +112,13 @@ double parse_number(const std::string& cell) {
     return value;
 }
 
+// {
+//   責務: [load_move_dataset: 指し手特徴量と目標値のCSVを学習データにする],
+//   処理: [1: ヘッダを読み飛ばす] [2: 各行を特徴量6個と目標値1個に分ける] [3: 空のデータは拒否する],
+//   引数: [path: CSVの場所],
+//   戻り値: [data: 学習データ],
+//   エラー: [std::runtime_error: 形式が不正、または行が無い場合]
+// }
 std::vector<training::TrainingExample> load_move_dataset(const std::filesystem::path& path) {
     std::ifstream input(path);
     if (!input) {
