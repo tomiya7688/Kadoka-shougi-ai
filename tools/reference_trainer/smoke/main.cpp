@@ -1,0 +1,127 @@
+#include "kadoka/training/checkpoint_store.hpp"
+#include "kadoka/training/reference_trainer.hpp"
+
+#include <cmath>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr int kEpochs = 3;
+constexpr std::uint64_t kSeed = 2026;
+
+// {
+//   責務: [require: 条件が偽なら検査失敗として例外を投げる],
+//   引数: [condition: 検査する条件], [message: 失敗時の説明]
+//   戻り値: []
+// }
+void require(bool condition, const std::string& message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+// {
+//   責務: [load_dataset: 固定のCSV（x1,x2,target）を学習データへ読み込む],
+//   引数: [path: CSVファイル]
+//   戻り値: [data: 学習データ（ヘッダ行を除く）],
+//   エラー: [ファイルが開けない、形式が不正な場合はruntime_error]
+// }
+std::vector<kadoka::training::TrainingExample> load_dataset(const std::filesystem::path& path) {
+    std::ifstream input(path);
+    require(input.is_open(), "training smoke dataset cannot be opened: " + path.string());
+
+    std::vector<kadoka::training::TrainingExample> data;
+    std::string line;
+    std::getline(input, line); // ヘッダ行は読み飛ばす。
+    while (std::getline(input, line)) {
+        std::istringstream fields(line);
+        std::string x1;
+        std::string x2;
+        std::string target;
+        require(std::getline(fields, x1, ',') && std::getline(fields, x2, ',') && std::getline(fields, target),
+                "training smoke dataset row is malformed");
+        kadoka::training::TrainingExample example;
+        example.features = {std::stod(x1), std::stod(x2)};
+        example.target = std::stod(target);
+        data.push_back(example);
+    }
+    require(!data.empty(), "training smoke dataset has no rows");
+    return data;
+}
+
+// {
+//   責務: [run_smoke: 小さな学習を完走させ、checkpointの保存・再読込・推論を確かめる],
+//   引数: [fixture_dir: 同梱の固定データの場所], [work_dir: 出力先（checkpointを書く）]
+//   戻り値: []
+// }
+void run_smoke(const std::filesystem::path& fixture_dir, const std::filesystem::path& work_dir) {
+    const std::vector<kadoka::training::TrainingExample> data = load_dataset(fixture_dir / "tiny_linear.csv");
+
+    kadoka::training::ReferenceTrainerConfig config;
+    config.feature_count = 2;
+    config.learning_rate = 0.05;
+    config.seed = kSeed;
+    config.config_hash = "training-smoke-v1";
+    config.dataset_version = "tiny-linear-v1";
+
+    // 1. 数epochだけ学習し、損失が有限で下がることを確かめる。
+    kadoka::training::LinearSgdTrainer trainer(config);
+    const double first_loss = trainer.train_epoch(data);
+    double last_loss = first_loss;
+    for (int epoch = 1; epoch < kEpochs; ++epoch) {
+        last_loss = trainer.train_epoch(data);
+        require(std::isfinite(last_loss), "training loss is not finite");
+    }
+    require(std::isfinite(first_loss) && last_loss < first_loss, "training loss did not decrease");
+    require(trainer.epoch() == kEpochs && trainer.step() == kEpochs * data.size(), "training counters are wrong");
+
+    // 2. checkpointを保存し、設定の識別子を付けて読み直す。
+    const std::filesystem::path checkpoint = work_dir / "tiny_linear.ckpt";
+    std::filesystem::remove(checkpoint);
+    kadoka::training::save_checkpoint(checkpoint, trainer.save_state({{"loss", last_loss}}));
+    const auto loaded = kadoka::training::load_checkpoint(
+        checkpoint, kadoka::training::CheckpointCompatibility{config.config_hash, config.dataset_version});
+
+    // 3. 新しい学習器へ復元し、推論が有限値を返すことを確かめる。
+    kadoka::training::LinearSgdTrainer restored(config);
+    restored.restore_state(loaded);
+    require(restored.epoch() == kEpochs, "restored epoch is wrong");
+    const double prediction = restored.predict({0.5, -0.5});
+    require(std::isfinite(prediction), "inference returned a non-finite value");
+    require(prediction == trainer.predict({0.5, -0.5}), "restored inference differs from the trained model");
+
+    std::cout << "training smoke: epochs=" << kEpochs << " first_loss=" << first_loss << " last_loss=" << last_loss
+              << " checkpoint=" << checkpoint.string() << '\n';
+}
+
+} // namespace
+
+// {
+//   責務: [main: 引数の固定データと出力先で学習の煙試験を行い、結果を終了コードで返す],
+//   引数: [argv: 固定データのディレクトリと出力先ディレクトリ],
+//   戻り値: [exit_code: 成功0、失敗1、引数誤り2]
+// }
+int main(int argc, char** argv) {
+    if (argc != 3) {
+        std::cerr << "usage: kadoka_training_smoke <fixture-dir> <work-dir>\n";
+        return 2;
+    }
+    try {
+        const std::filesystem::path work_dir{argv[2]};
+        std::filesystem::create_directories(work_dir);
+        run_smoke(argv[1], work_dir);
+        std::cout << "Kadoka training smoke: OK\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "Kadoka training smoke: FAILED: " << error.what() << '\n';
+        return 1;
+    }
+}

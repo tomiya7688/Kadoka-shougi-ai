@@ -61,6 +61,7 @@
 | [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
 | [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
 | [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                        |
+| [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                        |
 | [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                             |
 | [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                  |
 | [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                    |
@@ -87,31 +88,38 @@
 
 ## 学習とデータセット
 
-| 文書                                                                            | 何が分かるか                     |
-| ----------------------------------------------------------------------------- | -------------------------- |
-| [Training Parser v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                 |
-| [公式学習レシピ v1](training/TRAINING_RECIPE_V1.md)                                  | 公式モデルの学習に使った入力と設定の記録形式     |
-| [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式      |
-| [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理 |
-| [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照               |
-| [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み             |
-| [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決        |
-| [派生Dataset変換器（Transformer）契約](specifications/DATASET_TRANSFORMER.md)          | 派生データセットを作る共通境界            |
-| [学習テンプレートRegistry](specifications/TRAINING_TEMPLATE_REGISTRY.md)              | 学習方式の宣言的なテンプレート登録          |
+| 文書                                                                            | 何が分かるか                                            |
+| ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| [Training Parser v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                                        |
+| [公式学習レシピ v1](training/TRAINING_RECIPE_V1.md)                                  | 公式モデルの学習に使った入力と設定の記録形式                            |
+| [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                             |
+| [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                        |
+| [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback） |
+| [探索戦略の交換可能な境界（UCT・PUCT）（v1）](training/TREE_SEARCH_STRATEGY_V1.md)             | 探索木の子選択を差し替える UCT・PUCT の境界と訪問・価値の更新               |
+| [定跡の候補供給（Opening Provider）と探索候補への戻し（v1）](training/OPENING_PROVIDER_V1.md)     | 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続                       |
+| [評価の統合（Score Fusion）の共通I/Fと加重平均（v1）](training/SCORE_FUSION_V1.md)             | ML評価と手書き評価を候補手スコアへ統合する交換可能なFusion                 |
+| [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                      |
+| [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                        |
+| [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                      |
+| [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                    |
+| [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決                               |
+| [派生Dataset変換器（Transformer）契約](specifications/DATASET_TRANSFORMER.md)          | 派生データセットを作る共通境界                                   |
+| [学習テンプレートRegistry](specifications/TRAINING_TEMPLATE_REGISTRY.md)              | 学習方式の宣言的なテンプレート登録                                 |
 
 ## 開発・リリース
 
-| 文書                                                                | 何が分かるか                |
-| ----------------------------------------------------------------- | --------------------- |
-| [実装からPRマージまで](development/PR_WORKFLOW.md)                         | 実装からPRマージまでの手順と完了条件   |
-| [Codex ワークフロー](development/CODEX_WORKFLOW.md)                     | Codex に実装を任せる場面とタスクの形 |
-| [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                | PRバックログの判断と理由         |
-| [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md) | 証明書関連の更新に対する確認結果      |
-| [コーディング規約（日本語）](development/coding-guidelines.ja.md)              | 実装規約の正本               |
-| [Coding Guidelines（英語・補助）](development/coding-guidelines.md)      | 実装規約の英語版（補助翻訳）        |
-| [常駐AI通信の状況](development/persistent-ai-transport-status.md)        | 常駐型AIバックエンドの通信の確認結果   |
-| [1.0.0 リリース到達条件](release/1.0.0.md)                                | 1.0.0 の判定基準           |
-| [1.0.0 手動リリース確認チェックリスト](release/1.0.0-manual-checklist.md)        | RC成果物を手動で確認する手順       |
+| 文書                                                                | 何が分かるか                     |
+| ----------------------------------------------------------------- | -------------------------- |
+| [実装からPRマージまで](development/PR_WORKFLOW.md)                         | 実装からPRマージまでの手順と完了条件        |
+| [作業単位の一括実行（設計から評価まで）](development/DELIVERY_WORKFLOW.md)           | 「次」で設計・実装・評価を一括で行う手順と評価ゲート |
+| [Codex ワークフロー](development/CODEX_WORKFLOW.md)                     | Codex に実装を任せる場面とタスクの形      |
+| [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                | PRバックログの判断と理由              |
+| [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md) | 証明書関連の更新に対する確認結果           |
+| [コーディング規約（日本語）](development/coding-guidelines.ja.md)              | 実装規約の正本                    |
+| [Coding Guidelines（英語・補助）](development/coding-guidelines.md)      | 実装規約の英語版（補助翻訳）             |
+| [常駐AI通信の状況](development/persistent-ai-transport-status.md)        | 常駐型AIバックエンドの通信の確認結果        |
+| [1.0.0 リリース到達条件](release/1.0.0.md)                                | 1.0.0 の判定基準                |
+| [1.0.0 手動リリース確認チェックリスト](release/1.0.0-manual-checklist.md)        | RC成果物を手動で確認する手順            |
 
 ## 判断記録
 

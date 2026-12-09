@@ -82,6 +82,7 @@ add_library(
   ai_package/src/sandbox_policy.cpp
   ai_package/src/sandbox_backend.cpp
   ai_package/src/sandboxed_runner.cpp
+  ai_package/src/posix_process_launcher.cpp
   ai_package/src/inference_stop_policy.cpp)
 
 add_dependencies(kadoka_shogi_ai_package kadoka_rule_check)
@@ -217,6 +218,15 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
+
+add_dependencies(kadoka_shogi_move_selector kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/move_selector/include)
+
+target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -225,7 +235,15 @@ add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
 target_link_libraries(kadoka_wire_compat PRIVATE kadoka_shogi_ai_package)
 
-install(TARGETS kadoka_shogi kadoka_wire_compat RUNTIME DESTINATION bin)
+# { 責務: [kadoka_training_smoke: 小さな固定データで学習・checkpoint再読込・推論を完走させる煙試験を作る], 依存: [kadoka_rule_check]
+# [kadoka_shogi_reference_trainer] }
+add_executable(kadoka_training_smoke tools/reference_trainer/smoke/main.cpp)
+add_dependencies(kadoka_training_smoke kadoka_rule_check)
+target_link_libraries(kadoka_training_smoke PRIVATE kadoka_shogi_reference_trainer)
+
+install(TARGETS kadoka_shogi kadoka_wire_compat kadoka_training_smoke RUNTIME DESTINATION bin)
+install(DIRECTORY tests/fixtures/training_smoke/ DESTINATION share/kadoka/training_smoke)
+install(DIRECTORY tests/fixtures/user_model_e2e/ DESTINATION share/kadoka/user_model_e2e)
 
 install(DIRECTORY tests/fixtures/wire_v1/ DESTINATION share/kadoka/wire_v1)
 
@@ -239,6 +257,54 @@ add_test(NAME kadoka_relabel_batch_test COMMAND kadoka_relabel_batch_test)
 add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
 target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
 add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+
+# { 責務: [kadoka_move_selector_test: Selectorの選択・同点・非有限値・seed再現性・fallbackを検証する], 依存: [kadoka_shogi_move_selector] }
+add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
+target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
+add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
+
+# { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_tree_strategy tools/tree_strategy/src/tree_search_strategy.cpp)
+
+target_include_directories(kadoka_shogi_tree_strategy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_strategy/include)
+
+# { 責務: [kadoka_tree_search_strategy_test: backup・UCT・PUCT・不正入力を検証する], 依存: [kadoka_shogi_tree_strategy] }
+add_executable(kadoka_tree_search_strategy_test tests/tree_search_strategy_test.cpp)
+target_link_libraries(kadoka_tree_search_strategy_test PRIVATE kadoka_shogi_tree_strategy)
+add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
+
+# { 責務: [kadoka_shogi_opening_provider: 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続を提供する], 依存: [kadoka_shogi_move_selector] }
+add_library(kadoka_shogi_opening_provider tools/opening_provider/src/opening_provider.cpp)
+
+target_include_directories(kadoka_shogi_opening_provider
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opening_provider/include)
+
+target_link_libraries(kadoka_shogi_opening_provider PUBLIC kadoka_shogi_move_selector)
+
+# { 責務: [kadoka_opening_provider_test: 定跡の登録・優先・fallbackを検証する], 依存: [kadoka_shogi_opening_provider] }
+add_executable(kadoka_opening_provider_test tests/opening_provider_test.cpp)
+target_link_libraries(kadoka_opening_provider_test PRIVATE kadoka_shogi_opening_provider)
+add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
+
+# { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_score_fusion tools/score_fusion/src/score_fusion.cpp)
+
+target_include_directories(kadoka_shogi_score_fusion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/score_fusion/include)
+
+# { 責務: [kadoka_score_fusion_test: 正規化・信頼度・欠損の扱い・不正入力を検証する], 依存: [kadoka_shogi_score_fusion] }
+add_executable(kadoka_score_fusion_test tests/score_fusion_test.cpp)
+target_link_libraries(kadoka_score_fusion_test PRIVATE kadoka_shogi_score_fusion)
+add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
+
+# { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
+
+target_include_directories(kadoka_shogi_risk_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/risk_search/include)
+
+# { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
+add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
+target_link_libraries(kadoka_risk_search_strategy_test PRIVATE kadoka_shogi_risk_search)
+add_test(NAME kadoka_risk_search_strategy_test COMMAND kadoka_risk_search_strategy_test)
 
 # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
 add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
@@ -372,6 +438,13 @@ add_executable(ai_package_sandboxed_runner_test tests/ai_package_sandboxed_runne
 target_link_libraries(ai_package_sandboxed_runner_test PRIVATE kadoka_shogi_ai_package)
 add_test(NAME ai_package_sandboxed_runner_test COMMAND ai_package_sandboxed_runner_test)
 
+# { 責務: [posix_process_launcher_test: POSIX launcher の出力分離・作業ディレクトリ・環境・強制終了・起動失敗をCTestに登録する（Windowsでは対象外）] }
+if(NOT WIN32)
+  add_executable(posix_process_launcher_test tests/posix_process_launcher_test.cpp)
+  target_link_libraries(posix_process_launcher_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME posix_process_launcher_test COMMAND posix_process_launcher_test)
+endif()
+
 add_executable(ai_package_inference_stop_policy_test tests/ai_package_inference_stop_policy_test.cpp)
 target_link_libraries(ai_package_inference_stop_policy_test PRIVATE kadoka_shogi_ai_package)
 add_test(NAME ai_package_inference_stop_policy_test COMMAND ai_package_inference_stop_policy_test)
@@ -433,6 +506,38 @@ add_test(NAME checkpoint_manager_test COMMAND checkpoint_manager_test)
 add_executable(checkpoint_store_test tests/checkpoint_store_test.cpp)
 target_link_libraries(checkpoint_store_test PRIVATE kadoka_shogi_checkpoint_store)
 add_test(NAME checkpoint_store_test COMMAND checkpoint_store_test)
+
+# { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_checkpoint_store] }
+add_library(kadoka_shogi_reference_trainer tools/reference_trainer/src/reference_trainer.cpp)
+add_dependencies(kadoka_shogi_reference_trainer kadoka_rule_check)
+target_include_directories(kadoka_shogi_reference_trainer
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/reference_trainer/include)
+target_link_libraries(kadoka_shogi_reference_trainer PUBLIC kadoka_shogi_checkpoint_store)
+
+# { 責務: [reference_trainer_test: 学習の収束・決定性・checkpoint再開・不正入力の拒否をCTestに登録する] }
+add_executable(reference_trainer_test tests/reference_trainer_test.cpp)
+target_link_libraries(reference_trainer_test PRIVATE kadoka_shogi_reference_trainer)
+add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
+
+# { 責務: [kadoka_shogi_user_model_e2e: 指し手を採点する線形モデルと、作成・登録・読込のパイプラインを提供する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_reference_trainer, kadoka_shogi_model_registry, kadoka_shogi_runtime, kadoka_shogi_dataset_transformer] }
+add_library(kadoka_shogi_user_model_e2e tools/user_model_e2e/src/linear_model_engine.cpp
+                                        tools/user_model_e2e/src/pipeline.cpp)
+add_dependencies(kadoka_shogi_user_model_e2e kadoka_rule_check)
+target_include_directories(kadoka_shogi_user_model_e2e PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/user_model_e2e/include)
+target_link_libraries(kadoka_shogi_user_model_e2e PUBLIC kadoka_shogi_reference_trainer kadoka_shogi_model_registry
+                                                         kadoka_shogi_runtime kadoka_shogi_dataset_transformer)
+
+# { 責務: [kadoka_user_model_e2e: ユーザーモデルの作成・登録・読込・対局・履歴出力を、ビルド成果物で通しで確かめる], 依存: [kadoka_rule_check]
+# [kadoka_shogi_user_model_e2e] }
+add_executable(kadoka_user_model_e2e tools/user_model_e2e/main.cpp)
+add_dependencies(kadoka_user_model_e2e kadoka_rule_check)
+target_link_libraries(kadoka_user_model_e2e PRIVATE kadoka_shogi_user_model_e2e)
+install(TARGETS kadoka_user_model_e2e RUNTIME DESTINATION bin)
+add_test(NAME kadoka_user_model_e2e
+         COMMAND kadoka_user_model_e2e ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/user_model_e2e
+                 ${CMAKE_BINARY_DIR}/user_model_e2e_work)
 
 add_executable(semantic_action_test tests/semantic_action_test.cpp)
 target_link_libraries(semantic_action_test PRIVATE kadoka_shogi_runtime)

@@ -1,7 +1,7 @@
 # AI Package サンドボックス実行 runner（process core）
 
 - 目的: AI Package を manifest の権限から作った隔離方針で判定してから、ゲーム本体とは別プロセスとして起動・監視し、終了・timeout・キャンセル・クラッシュを構造化された報告として返します。
-- 状態: 一部実装（process core と偽の launcher によるテストを実装済み。実プロセスを生成する launcher と OS 固有の隔離 backend は未実装）
+- 状態: 一部実装（process core、偽の launcher によるテスト、POSIX 用の実プロセス launcher（`PosixProcessLauncher`）を実装済み。OS 固有の隔離 backend は未実装。Windows の launcher は未実装で、起動を失敗として報告します）
 - 最終確認日: 2026-12-05
 
 > **この文書は日本語正本（canonical document）です。** runner の仕様については、この日本語版を正として扱います。
@@ -30,12 +30,14 @@ runner の中核は時計とプロセス生成を持ちません。時間は待�
 
 範囲に含まないもの:
 
-- 実プロセスを生成する launcher（OS の fork・exec・パイプ）。本番用の派生クラスは後続で追加します
+- Windows 向けの実プロセス launcher。POSIX 向けは `PosixProcessLauncher`（fork・exec・パイプ）として実装済みです。Windows では起動を失敗として報告します
 - OS 固有の完全隔離（seccomp、job object、namespace、cgroup）。`SandboxBackend` の派生として別途実装します
 - 作業ディレクトリ以外の資源上限の実強制。上限の強制は backend の責務です
 - 許可一覧（ホスト名、読み取りパス）の中身の強制
 
 ## 状態
+
+`PosixProcessLauncher` は次を守ります。実行ファイルは絶対パスだけを受け付け、PATH は探しません。子の環境変数は設定で渡したものだけにします。標準入力は `/dev/null` にします。exec に失敗した子は終了コード 127 で終わります。
 
 ```mermaid
 stateDiagram-v2
