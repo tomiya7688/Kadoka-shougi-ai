@@ -108,19 +108,19 @@
 
 ## 開発・リリース
 
-| 文書                                                                | 何が分かるか                     |
-| ----------------------------------------------------------------- | -------------------------- |
-| [実装からPRマージまで](development/PR_WORKFLOW.md)                         | 実装からPRマージまでの手順と完了条件        |
-| [作業単位の一括実行（設計から評価まで）](development/DELIVERY_WORKFLOW.md)           | 「次」で設計・実装・評価を一括で行う手順と評価ゲート |
-| [Codex ワークフロー](development/CODEX_WORKFLOW.md)                     | Codex に実装を任せる場面とタスクの形      |
-| [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                | PRバックログの判断と理由              |
-| [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md) | 証明書関連の更新に対する確認結果           |
-| [コーディング規約（日本語）](development/coding-guidelines.ja.md)              | 実装規約の正本                    |
-| [Coding Guidelines（英語・補助）](development/coding-guidelines.md)      | 実装規約の英語版（補助翻訳）             |
-| [常駐AI通信の状況](development/persistent-ai-transport-status.md)        | 常駐型AIバックエンドの通信の確認結果        |
-| [1.0.0 リリース到達条件](release/1.0.0.md)                                | 1.0.0 の判定基準                |
-| [1.0.0 手動リリース確認チェックリスト](release/1.0.0-manual-checklist.md)        | RC成果物を手動で確認する手順            |
-| [リリース前E2E検査](release/RELEASE_E2E.md)                                | 配布成果物を検査し release blocker を判定する |
+| 文書                                                                | 何が分かるか                          |
+| ----------------------------------------------------------------- | ------------------------------- |
+| [実装からPRマージまで](development/PR_WORKFLOW.md)                         | 実装からPRマージまでの手順と完了条件             |
+| [作業単位の一括実行（設計から評価まで）](development/DELIVERY_WORKFLOW.md)           | 「次」で設計・実装・評価を一括で行う手順と評価ゲート      |
+| [Codex ワークフロー](development/CODEX_WORKFLOW.md)                     | Codex に実装を任せる場面とタスクの形           |
+| [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                | PRバックログの判断と理由                   |
+| [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md) | 証明書関連の更新に対する確認結果                |
+| [コーディング規約（日本語）](development/coding-guidelines.ja.md)              | 実装規約の正本                         |
+| [Coding Guidelines（英語・補助）](development/coding-guidelines.md)      | 実装規約の英語版（補助翻訳）                  |
+| [常駐AI通信の状況](development/persistent-ai-transport-status.md)        | 常駐型AIバックエンドの通信の確認結果             |
+| [1.0.0 リリース到達条件](release/1.0.0.md)                                | 1.0.0 の判定基準                     |
+| [1.0.0 手動リリース確認チェックリスト](release/1.0.0-manual-checklist.md)        | RC成果物を手動で確認する手順                 |
+| [リリース前E2E検査](release/RELEASE_E2E.md)                              | 配布成果物を検査し release blocker を判定する |
 
 ## 判断記録
 

@@ -10,14 +10,14 @@
 
 ## 対象と責務
 
-| 責務 | 実装 | 場所 |
-| --- | --- | --- |
-| 配布成果物の配置の確認 | 実行器 | `tools/release_e2e/run_release_e2e.sh` |
-| 互換性（JSON・JSONL の round-trip、未知の任意フィールド、version、game_id+ply の結合） | `kadoka_wire_compat` | `tools/wire_compat/main.cpp` |
-| 学習の煙試験（CI より長い実行は未実装） | `kadoka_training_smoke` | `tools/reference_trainer/smoke` |
-| ユーザーモデルの作成・登録・読込・対局の通し検査 | `kadoka_user_model_e2e` | `tools/user_model_e2e` |
-| CLI の起動確認 | `kadoka_shogi` | `protocol/cli` |
-| 手動実行と報告の保存 | GitHub Actions | `.github/workflows/release-e2e.yml` |
+| 責務                                                              | 実装                      | 場所                                     |
+| --------------------------------------------------------------- | ----------------------- | -------------------------------------- |
+| 配布成果物の配置の確認                                                     | 実行器                     | `tools/release_e2e/run_release_e2e.sh` |
+| 互換性（JSON・JSONL の round-trip、未知の任意フィールド、version、game_id+ply の結合） | `kadoka_wire_compat`    | `tools/wire_compat/main.cpp`           |
+| 学習の煙試験（CI より長い実行は未実装）                                           | `kadoka_training_smoke` | `tools/reference_trainer/smoke`        |
+| ユーザーモデルの作成・登録・読込・対局の通し検査                                        | `kadoka_user_model_e2e` | `tools/user_model_e2e`                 |
+| CLI の起動確認                                                       | `kadoka_shogi`          | `protocol/cli`                         |
+| 手動実行と報告の保存                                                      | GitHub Actions          | `.github/workflows/release-e2e.yml`    |
 
 ## 実行方法
 
