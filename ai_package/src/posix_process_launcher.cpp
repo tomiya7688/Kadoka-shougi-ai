@@ -118,7 +118,9 @@ class PosixProcessSession final : public ProcessSession {
     //   戻り値: [chunks: 取り出した出力]
     // }
     [[nodiscard]] std::vector<OutputChunk> drain_output() override {
+        // wait_for_exit の間に読んで溜めた分を、先に発生順で返す。
         std::vector<OutputChunk> chunks;
+        chunks.swap(pending_);
         read_available(stdout_fd_, StreamKind::standard_output, chunks);
         read_available(stderr_fd_, StreamKind::standard_error, chunks);
         return chunks;
@@ -141,9 +143,14 @@ class PosixProcessSession final : public ProcessSession {
             if (remaining.count() <= 0) {
                 return std::nullopt;
             }
-            // 出力は drain_output で取り出すため、ここでは短く眠って終了だけを確かめる。
+            // pipe が読めるまで待ち、読めた分は取り出し用に溜める。溜めないと子が pipe の容量で止まり、
+            // 正常な子でも timeout になるため。
+            struct pollfd fds[2] = {{stdout_fd_, POLLIN, 0}, {stderr_fd_, POLLIN, 0}};
             const int wait_ms = static_cast<int>(std::min<std::int64_t>(remaining.count(), 10));
-            ::poll(nullptr, 0, wait_ms);
+            if (::poll(fds, 2, wait_ms) > 0) {
+                read_available(stdout_fd_, StreamKind::standard_output, pending_);
+                read_available(stderr_fd_, StreamKind::standard_error, pending_);
+            }
         }
     }
 
@@ -221,6 +228,7 @@ class PosixProcessSession final : public ProcessSession {
     int stdout_fd_;
     int stderr_fd_;
     bool reaped_ = false;
+    std::vector<OutputChunk> pending_;
 };
 
 #endif
@@ -294,6 +302,13 @@ std::unique_ptr<ProcessSession> PosixProcessLauncher::launch(const SandboxLaunch
         }
         ::dup2(out.write_fd, STDOUT_FILENO);
         ::dup2(err.write_fd, STDERR_FILENO);
+        // 親が開いていた記述子（別セッションのソケットや秘密のファイル等）を子に残さない。
+        // 0〜2 は dup2 済みなので、3 以上をすべて閉じる（async-signal-safe な close のみ使う）。
+        const long open_max = ::sysconf(_SC_OPEN_MAX);
+        const int close_limit = static_cast<int>(std::min<long>(open_max > 0 ? open_max : 1024, 65536));
+        for (int fd = STDERR_FILENO + 1; fd < close_limit; ++fd) {
+            ::close(fd);
+        }
         if (!launch.working_directory.empty() && ::chdir(launch.working_directory.c_str()) != 0) {
             ::_exit(127);
         }

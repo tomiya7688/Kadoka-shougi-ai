@@ -29,15 +29,24 @@ TARGET_CHANGED_LINES = 5000
 #   戻り値: [issues: Issue番号、件名、優先度の一覧。取得できない時は空]
 # }
 def fetch_open_issues() -> list[dict[str, object]]:
-    result = subprocess.run(
-        ["gh", "api", f"repos/{REPO}/issues?state=open&per_page=100"],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        return []
+    # 100件ずつページを送り、取得できた全件を使う（100件を超えると候補が欠けるため）。
+    raw_items: list[dict[str, object]] = []
+    page = 1
+    while True:
+        result = subprocess.run(
+            ["gh", "api", f"repos/{REPO}/issues?state=open&per_page=100&page={page}"],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return []
+        batch = json.loads(result.stdout)
+        raw_items.extend(batch)
+        if len(batch) < 100:
+            break
+        page += 1
     issues = []
-    for item in json.loads(result.stdout):
+    for item in raw_items:
         if "pull_request" in item:
             continue
         labels = [label["name"] for label in item.get("labels", [])]

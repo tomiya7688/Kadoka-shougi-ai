@@ -97,6 +97,28 @@ std::string read_file_bytes(const std::filesystem::path& path) {
 //   戻り値: [data: 学習データ],
 //   エラー: [std::runtime_error: 形式が不正、または行が無い場合]
 // }
+// {
+//   責務: [parse_number: 1つのセルを全文字消費で浮動小数へ変換する],
+//   処理: [1: stod で変換する] [2: 文字が余れば拒否する],
+//   引数: [cell: 数値を表すセル],
+//   戻り値: [value: 変換した値],
+//   副作用: [なし],
+//   エラー: [数値でない・末尾に余分な文字がある場合は runtime_error]
+// }
+double parse_number(const std::string& cell) {
+    std::size_t consumed = 0;
+    double value = 0.0;
+    try {
+        value = std::stod(cell, &consumed);
+    } catch (const std::exception&) {
+        throw std::runtime_error("move dataset cell is not a number: " + cell);
+    }
+    if (consumed != cell.size()) {
+        throw std::runtime_error("move dataset cell has trailing characters: " + cell);
+    }
+    return value;
+}
+
 std::vector<training::TrainingExample> load_move_dataset(const std::filesystem::path& path) {
     std::ifstream input(path);
     if (!input) {
@@ -118,12 +140,16 @@ std::vector<training::TrainingExample> load_move_dataset(const std::filesystem::
             if (!std::getline(fields, cell, ',')) {
                 throw std::runtime_error("move dataset row has too few feature columns");
             }
-            example.features.push_back(std::stod(cell));
+            example.features.push_back(parse_number(cell));
         }
         if (!std::getline(fields, cell, ',')) {
             throw std::runtime_error("move dataset row has no target column");
         }
-        example.target = std::stod(cell);
+        example.target = parse_number(cell);
+        // 列が多い行は、列がずれたまま学習されないように拒否する。
+        if (std::getline(fields, cell, ',')) {
+            throw std::runtime_error("move dataset row has too many columns");
+        }
         data.push_back(std::move(example));
     }
     // 3. 空のデータは学習できないので拒否する。

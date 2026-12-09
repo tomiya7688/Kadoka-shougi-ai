@@ -5,6 +5,8 @@
 
 #include "kadoka/ai_package/posix_process_launcher.hpp"
 
+#include <fcntl.h>
+#include <unistd.h>
 #include <chrono>
 #include <csignal>
 #include <iostream>
@@ -159,12 +161,75 @@ void test_rejects_relative_and_missing_executables() {
 
 } // namespace
 
+// {
+//   責務: [test_large_output_with_periodic_drain_is_complete: 1周期に1回だけ取り出す監視でも、大きい出力が欠けず終わることを確かめる],
+//   処理: [1: 約1MiBを出す子を起動する] [2: SandboxedRunner と同じく、待ちの後に1回だけ取り出す] [3: 全量が届き終了コードが0か確かめる],
+//   引数: [なし],
+//   戻り値: []
+// }
+void test_large_output_with_periodic_drain_is_complete() {
+    PosixProcessLauncher launcher;
+    SandboxLaunchConfig config;
+    config.executable = "/bin/sh";
+    config.arguments = {"-c", "head -c 1048576 /dev/zero"};
+    config.working_directory = "/";
+    std::string error;
+    auto session = launcher.launch(config, error);
+    require(session != nullptr, "sh must launch: " + error);
+    std::size_t total = 0;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (const auto exit = session->wait_for_exit(std::chrono::milliseconds(50))) {
+            for (const OutputChunk& chunk : session->drain_output()) {
+                total += chunk.bytes.size();
+            }
+            require(total == 1048576, "all output must be captured");
+            require(exit->exit_code == 0 && !exit->signal.has_value(), "child must exit 0");
+            return;
+        }
+        for (const OutputChunk& chunk : session->drain_output()) {
+            total += chunk.bytes.size();
+        }
+    }
+    throw std::runtime_error("posix launcher check failed: large-output child did not exit in time");
+}
+
+// {
+//   責務: [test_inherited_descriptor_is_not_passed: 親が開いたままの記述子を子に残さないことを確かめる],
+//   処理: [1: 親で継承される記述子を開く] [2: 子で /proc/self/fd を列挙する] [3: その記述子番号が子に無いか確かめる],
+//   引数: [なし],
+//   戻り値: []
+// }
+void test_inherited_descriptor_is_not_passed() {
+    // 子の sh が自分の用途で使いにくい番号（40）へ複製する。dup2 は CLOEXEC を外すので、継承される状態になる。
+    const int opened = ::open("/dev/null", O_RDONLY);
+    require(opened > STDERR_FILENO, "test descriptor must be above 2");
+    const int leak_fd = 40;
+    require(::dup2(opened, leak_fd) == leak_fd, "dup2 must place the descriptor at 40");
+    ::close(opened);
+    PosixProcessLauncher launcher;
+    SandboxLaunchConfig config;
+    config.executable = "/bin/sh";
+    config.arguments = {"-c", "for f in /proc/self/fd/*; do echo ${f##*/}; done"};
+    config.working_directory = "/";
+    std::string error;
+    auto session = launcher.launch(config, error);
+    require(session != nullptr, "sh must launch: " + error);
+    const Collected collected = collect_until_exit(*session, std::chrono::seconds(5));
+    ::close(leak_fd);
+    require(collected.exit.exit_code == 0, "fd listing must exit 0");
+    require(collected.standard_output.find(std::to_string(leak_fd) + "\n") == std::string::npos,
+            "descriptor opened by the parent must not reach the child");
+}
+
 int main() {
     try {
         test_outputs_and_exit_code();
         test_working_directory_and_environment();
         test_kill_reports_signal();
         test_rejects_relative_and_missing_executables();
+        test_large_output_with_periodic_drain_is_complete();
+        test_inherited_descriptor_is_not_passed();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

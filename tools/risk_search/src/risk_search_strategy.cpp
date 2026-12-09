@@ -9,6 +9,9 @@
 namespace kadoka::risk_search {
 namespace {
 
+// 切り上げの件数を求めるときに許す誤差（件数の単位）。
+constexpr double kCountTolerance = 1e-9;
+
 // {
 //   責務: [require_finite: 応手の評価が全て有限であることを確かめる],
 //   処理: [1: 各評価の有限性を検証する],
@@ -53,7 +56,9 @@ std::optional<double> CvarStrategy::aggregate(std::span<const double> replies) c
     std::vector<double> sorted(replies.begin(), replies.end());
     std::sort(sorted.begin(), sorted.end());
     // 悪い側の件数は alpha × 件数 を切り上げ、少なくとも1件にする。
-    const auto count = static_cast<std::size_t>(std::ceil(alpha_ * static_cast<double>(sorted.size())));
+    // 浮動小数の誤差（例: 0.07 × 100 = 7.000000000000001）で1件多くならないよう、わずかに小さく見て切り上げる。
+    const auto count =
+        static_cast<std::size_t>(std::ceil(alpha_ * static_cast<double>(sorted.size()) - kCountTolerance));
     const std::size_t worst = std::max<std::size_t>(count, 1);
     double total = 0.0;
     for (std::size_t i = 0; i < worst; ++i)
