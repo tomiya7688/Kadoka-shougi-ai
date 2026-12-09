@@ -258,6 +258,16 @@ add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.c
 target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
 add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
 
+# { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
+add_library(kadoka_dataset_splitter tools/dataset_split/src/dataset_splitter.cpp)
+
+target_include_directories(kadoka_dataset_splitter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_split/include)
+
+# { 責務: [kadoka_dataset_splitter_test: ゲーム単位のリーク防止・比率・再現性・不正入力・マニフェストを検証する], 依存: [kadoka_dataset_splitter] }
+add_executable(kadoka_dataset_splitter_test tests/kadoka_dataset_splitter_test.cpp)
+target_link_libraries(kadoka_dataset_splitter_test PRIVATE kadoka_dataset_splitter)
+add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
+
 # { 責務: [kadoka_move_selector_test: Selectorの選択・同点・非有限値・seed再現性・fallbackを検証する], 依存: [kadoka_shogi_move_selector] }
 add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
 target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
