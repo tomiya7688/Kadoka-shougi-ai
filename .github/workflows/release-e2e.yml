@@ -1,6 +1,6 @@
-name: Release E2E
+name: Release E2E (Linux)
 
-# 1.0.0 のリリース候補を、配布成果物に対して手動で検査する。通常CIより重い検査を置く場所。
+# 1.0.0 のリリース候補の Linux 配布成果物を、手動で検査する（Windows は対象外）。通常CIより重い検査を置く場所。
 on:
   workflow_dispatch:
 

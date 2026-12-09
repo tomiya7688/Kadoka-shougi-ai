@@ -29,7 +29,7 @@
 
 ## GitHub で実行する
 
-1. GitHub の Actions で `Release E2E` を選び、手動で実行します（`workflow_dispatch`）。
+1. GitHub の Actions で `Release E2E (Linux)` を選び、手動で実行します（`workflow_dispatch`）。
 2. 実行が終わったら、`release-e2e-report` の成果物を取得します。中の `summary.md` から、各検査のログを見られます。
 3. 再実行する時も、成果物は上書きされます。
 
