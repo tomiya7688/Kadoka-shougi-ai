@@ -287,6 +287,9 @@ std::unique_ptr<ProcessSession> PosixProcessLauncher::launch(const SandboxLaunch
     envp.push_back(nullptr);
 
     // 4. fork し、子で入出力と作業ディレクトリを整えてから exec する。
+    // 子で sysconf を呼ぶと fork 後の安全性が保証されないため、上限は fork の前に求める。
+    const long open_max = ::sysconf(_SC_OPEN_MAX);
+    const int close_limit = static_cast<int>(std::min<long>(open_max > 0 ? open_max : 1024, 65536));
     const pid_t pid = ::fork();
     if (pid < 0) {
         error = std::string("fork failed: ") + std::strerror(errno);
@@ -303,9 +306,7 @@ std::unique_ptr<ProcessSession> PosixProcessLauncher::launch(const SandboxLaunch
         ::dup2(out.write_fd, STDOUT_FILENO);
         ::dup2(err.write_fd, STDERR_FILENO);
         // 親が開いていた記述子（別セッションのソケットや秘密のファイル等）を子に残さない。
-        // 0〜2 は dup2 済みなので、3 以上をすべて閉じる（async-signal-safe な close のみ使う）。
-        const long open_max = ::sysconf(_SC_OPEN_MAX);
-        const int close_limit = static_cast<int>(std::min<long>(open_max > 0 ? open_max : 1024, 65536));
+        // 0〜2 は dup2 済みなので、3 以上を fork 前に求めた上限まで閉じる（子では close だけを使う）。
         for (int fd = STDERR_FILENO + 1; fd < close_limit; ++fd) {
             ::close(fd);
         }
