@@ -1,0 +1,41 @@
+name: Release E2E
+
+# 1.0.0 のリリース候補を、配布成果物に対して手動で検査する。通常CIより重い検査を置く場所。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Install release candidate
+        run: cmake --install build --config Release --prefix build/stage
+
+      - name: Run release E2E against installed artifacts
+        run: bash tools/release_e2e/run_release_e2e.sh build/stage build/release-e2e
+
+      - name: Upload release E2E report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-e2e-report
+          path: build/release-e2e
+          if-no-files-found: warn
