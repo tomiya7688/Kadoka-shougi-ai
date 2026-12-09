@@ -19,9 +19,25 @@ fi
 
 stage="$1"
 report="$2"
-mkdir -p "$report"
 summary="$report/summary.md"
 blockers=0
+
+# 報告への書き込みを1回ずつ確かめる。書けない時は合否を出せないので、そのまま終了コード 1 にする。
+put() {
+    printf "$@" >>"$summary" || {
+        echo "報告を書けません: $summary" >&2
+        exit 1
+    }
+}
+
+mkdir -p "$report" || {
+    echo "報告用の場所を作れません: $report" >&2
+    exit 1
+}
+: >"$summary" || {
+    echo "報告を書けません: $summary" >&2
+    exit 1
+}
 
 # 1. 検査の実行と報告。失敗は release blocker として数える。
 run_check() {
@@ -29,48 +45,39 @@ run_check() {
     shift
     local log="$report/${name}.log"
     if "$@" >"$log" 2>&1; then
-        printf '| %s | 成功 | %s |\n' "$name" "$log" >>"$summary"
+        put '| %s | 成功 | %s |\n' "$name" "$log"
     else
         local code=$?
         blockers=$((blockers + 1))
-        printf '| %s | 失敗（終了コード %s） | %s |\n' "$name" "$code" "$log" >>"$summary"
+        put '| %s | 失敗（終了コード %s） | %s |\n' "$name" "$code" "$log"
     fi
 }
 
-{
-    echo "# リリース前E2E報告"
-    echo
-    echo "- 配布成果物: \`$stage\`"
-    echo
-    echo "| 検査 | 結果 | ログ |"
-    echo "| --- | --- | --- |"
-} >"$summary"
+put '# リリース前E2E報告\n\n- 配布成果物: `%s`\n\n| 検査 | 結果 | ログ |\n| --- | --- | --- |\n' "$stage"
 
 # 2. 配布成果物の配置を確かめる。足りなければ以降の検査は意味がない。
 for required in bin share/kadoka/wire_v1 share/kadoka/training_smoke share/kadoka/user_model_e2e; do
     if [ ! -e "$stage/$required" ]; then
         blockers=$((blockers + 1))
-        printf '| 成果物の配置: %s | 失敗（無い） | - |\n' "$required" >>"$summary"
+        put '| 成果物の配置: %s | 失敗（無い） | - |\n' "$required"
     fi
 done
 
 if [ "$blockers" -eq 0 ]; then
+    mkdir -p "$report/training" "$report/user-model" || exit 1
     run_check "wire-compat" "$stage/bin/kadoka_wire_compat" "$stage/share/kadoka/wire_v1"
     run_check "training-smoke" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$report/training"
     run_check "user-model-e2e" "$stage/bin/kadoka_user_model_e2e" "$stage/share/kadoka/user_model_e2e" "$report/user-model"
     run_check "cli-smoke" "$stage/bin/kadoka_shogi"
 fi
 
-{
-    echo
-    if [ "$blockers" -eq 0 ]; then
-        echo "判定: 合格（release blocker は 0 件）"
-    else
-        echo "判定: 不合格（release blocker $blockers 件）"
-    fi
-} >>"$summary"
+if [ "$blockers" -eq 0 ]; then
+    put '\n判定: 合格（release blocker は 0 件）\n'
+else
+    put '\n判定: 不合格（release blocker %s 件）\n' "$blockers"
+fi
 
-cat "$summary"
+cat "$summary" || exit 1
 if [ "$blockers" -ne 0 ]; then
     exit 1
 fi
