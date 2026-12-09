@@ -2,7 +2,7 @@
 
 - 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
 - 状態: 現行
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-09
 - 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
 
 ## このページの使い方
@@ -121,6 +121,7 @@
 | [1.0.0 リリース到達条件](release/1.0.0.md)                                | 1.0.0 の判定基準                     |
 | [1.0.0 手動リリース確認チェックリスト](release/1.0.0-manual-checklist.md)        | RC成果物を手動で確認する手順                 |
 | [リリース前E2E検査](release/RELEASE_E2E.md)                              | 配布成果物を検査し release blocker を判定する |
+| [リリース前E2E検査の実行手順](release/RELEASE_E2E_RUNBOOK.md)                 | 配布成果物の検査を実行し報告を保存する手順           |
 
 ## 判断記録
 
