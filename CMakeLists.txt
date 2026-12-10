@@ -277,6 +277,15 @@ target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools
 add_executable(kadoka_blame_test tests/kadoka_blame_test.cpp)
 target_link_libraries(kadoka_blame_test PRIVATE kadoka_blame)
 add_test(NAME kadoka_blame_test COMMAND kadoka_blame_test)
+# { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
+add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
+
+target_include_directories(kadoka_auto_tuning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/auto_tuning/include)
+
+# { 責務: [kadoka_auto_tuning_test: 格子・乱数の再現性と範囲、不正な空間、最良候補の選択を検証する], 依存: [kadoka_auto_tuning] }
+add_executable(kadoka_auto_tuning_test tests/kadoka_auto_tuning_test.cpp)
+target_link_libraries(kadoka_auto_tuning_test PRIVATE kadoka_auto_tuning)
+add_test(NAME kadoka_auto_tuning_test COMMAND kadoka_auto_tuning_test)
 # { 責務: [kadoka_mistake_collector: 安全判定と後続評価の不一致を再学習候補として収集し優先度を付ける], 依存: [] }
 add_library(kadoka_mistake_collector tools/mistake_collector/src/mistake_collector.cpp)
 
