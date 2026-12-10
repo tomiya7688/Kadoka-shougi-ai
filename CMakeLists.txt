@@ -268,6 +268,16 @@ add_executable(kadoka_dataset_splitter_test tests/kadoka_dataset_splitter_test.c
 target_link_libraries(kadoka_dataset_splitter_test PRIVATE kadoka_dataset_splitter)
 add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 
+# { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）], 依存: [] }
+add_library(kadoka_blame tools/blame/src/blame_assignment.cpp)
+
+target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/blame/include)
+
+# { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否を検証する], 依存: [kadoka_blame] }
+add_executable(kadoka_blame_test tests/kadoka_blame_test.cpp)
+target_link_libraries(kadoka_blame_test PRIVATE kadoka_blame)
+add_test(NAME kadoka_blame_test COMMAND kadoka_blame_test)
+
 # { 責務: [kadoka_move_selector_test: Selectorの選択・同点・非有限値・seed再現性・fallbackを検証する], 依存: [kadoka_shogi_move_selector] }
 add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
 target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
