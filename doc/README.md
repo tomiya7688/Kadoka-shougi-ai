@@ -103,6 +103,7 @@
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                      |
 | [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                    |
 | [Dataset Splitter v1](training/DATASET_SPLITTER_V1.md)                        | ゲーム単位の学習・検証・テスト分割                                 |
+| [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                             |
 | [Mistake Collector v1](training/MISTAKE_COLLECTOR_V1.md)                      | 安全判定と後続評価の不一致の収集と優先度                              |
 | [Auto Tuning Strategy v1](training/AUTO_TUNING_STRATEGY_V1.md)                | 候補生成（格子・乱数）と最良候補選択の交換可能な戦略                        |
 | [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決                               |
