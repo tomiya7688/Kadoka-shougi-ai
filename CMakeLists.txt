@@ -268,6 +268,15 @@ add_executable(kadoka_dataset_splitter_test tests/kadoka_dataset_splitter_test.c
 target_link_libraries(kadoka_dataset_splitter_test PRIVATE kadoka_dataset_splitter)
 add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 
+# { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
+add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
+
+target_include_directories(kadoka_auto_tuning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/auto_tuning/include)
+
+# { 責務: [kadoka_auto_tuning_test: 格子・乱数の再現性と範囲、不正な空間、最良候補の選択を検証する], 依存: [kadoka_auto_tuning] }
+add_executable(kadoka_auto_tuning_test tests/kadoka_auto_tuning_test.cpp)
+target_link_libraries(kadoka_auto_tuning_test PRIVATE kadoka_auto_tuning)
+add_test(NAME kadoka_auto_tuning_test COMMAND kadoka_auto_tuning_test)
 # { 責務: [kadoka_mistake_collector: 安全判定と後続評価の不一致を再学習候補として収集し優先度を付ける], 依存: [] }
 add_library(kadoka_mistake_collector tools/mistake_collector/src/mistake_collector.cpp)
 
