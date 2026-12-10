@@ -62,21 +62,18 @@ BlameResult assign_blame(const std::span<const MoveRecord> moves, const std::spa
     BlameResult result;
 
     for (const auto& event : events) {
-        // 1: 崩壊より前で horizon 手以内の手を集め、距離 d（1 から horizon）に応じた重みを付ける
+        // 1: 崩壊より前で horizon 手以内の手を集め、崩壊に最も近い候補を基準（重み1）にする
         std::vector<std::size_t> window;
-        std::vector<double> weights;
-        double total = 0.0;
+        std::size_t nearest = 0;
         for (std::size_t i = 0; i < moves.size(); ++i) {
             if (moves[i].ply >= event.ply)
                 continue;
             const std::size_t distance = event.ply - moves[i].ply;
             if (distance > config.horizon)
                 continue;
-            // 崩壊の直前の手（d = 1）を重み1とし、遡るごとに discount を掛ける
-            const double weight = std::pow(config.discount, static_cast<double>(distance - 1));
+            if (window.empty() || distance < nearest)
+                nearest = distance;
             window.push_back(i);
-            weights.push_back(weight);
-            total += weight;
         }
 
         if (window.empty()) {
@@ -84,7 +81,16 @@ BlameResult assign_blame(const std::span<const MoveRecord> moves, const std::spa
             continue;
         }
 
-        // 2: 崩壊の深刻度を重みの割合で配り、配った合計が深刻度と一致するようにする
+        // 2: 基準からの距離に応じて重みを付け、重みの割合で深刻度を配る（合計は深刻度と一致する）
+        // 基準の重みは1なので合計は1以上になり、遠い候補の重みが0に潰れても除算は安全
+        std::vector<double> weights;
+        double total = 0.0;
+        for (const std::size_t i : window) {
+            const std::size_t steps_back = event.ply - moves[i].ply - nearest;
+            const double weight = std::pow(config.discount, static_cast<double>(steps_back));
+            weights.push_back(weight);
+            total += weight;
+        }
         for (std::size_t k = 0; k < window.size(); ++k)
             blame[window[k]] += event.severity * weights[k] / total;
     }

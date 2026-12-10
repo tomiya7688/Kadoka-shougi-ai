@@ -98,6 +98,20 @@ void test_horizon_limits_window() {
 }
 
 // {
+//   責務: [test_far_candidates_do_not_underflow: 遠い候補の重みが0に潰れても有限な責任になることを検証する],
+//   処理: [1: 直前の手がない崩壊で、遠い手だけが候補の場合を作る] [2: 責任が有限で合計が深刻度と一致することを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_far_candidates_do_not_underflow() {
+    const std::vector<MoveRecord> moves = {{0, "far"}};
+    const BlameResult result = assign_blame(moves, std::vector<CollapseEvent>{{2000, 0.7}}, BlameConfig{2000, 0.5});
+    expect(result.shares.size() == 1, "the far move must be attributed");
+    expect(std::isfinite(result.shares[0].blame) && near(result.shares[0].blame, 0.7),
+           "blame must be finite and equal the severity");
+}
+
+// {
 //   責務: [test_unattributed_event_is_counted: 遡る手がない崩壊は配らず件数に数えることを検証する],
 //   処理: [1: 手が無い場合に未配分になることを確認する] [2: 崩壊が手より前にしか無い場合も未配分になることを確認する],
 //   引数: [],
@@ -182,6 +196,7 @@ void test_invalid_input_is_rejected() {
 int main() {
     test_single_event_total_equals_severity();
     test_horizon_limits_window();
+    test_far_candidates_do_not_underflow();
     test_unattributed_event_is_counted();
     test_blame_accumulates_across_events();
     test_zero_severity_is_skipped();
