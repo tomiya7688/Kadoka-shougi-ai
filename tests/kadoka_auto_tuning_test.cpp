@@ -1,0 +1,185 @@
+#include "kadoka/tuning/auto_tuning.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <iostream>
+#include <limits>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::tuning::CandidateConfig;
+using kadoka::tuning::GridSearchStrategy;
+using kadoka::tuning::ObjectiveResult;
+using kadoka::tuning::ParameterSpace;
+using kadoka::tuning::ParameterSpec;
+using kadoka::tuning::ParameterValue;
+using kadoka::tuning::RandomSearchStrategy;
+using kadoka::tuning::select_best;
+using kadoka::tuning::validate_space;
+
+// {
+//   責務: [require: Releaseでも回帰条件を評価し、失敗理由を報告する],
+//   処理: [1: 条件が偽なら例外を送出する],
+//   引数: [condition: 期待条件] [message: 失敗理由],
+//   戻り値: [],
+//   エラー: [期待条件が偽ならruntime_error]
+// }
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+// {
+//   責務: [expect_invalid: 処理が不正入力として拒否されることを確認する],
+//   処理: [1: 処理を実行する] [2: invalid_argumentが送出されることを確認する],
+//   引数: [action: 検査する処理] [message: 失敗理由],
+//   戻り値: [],
+//   エラー: [拒否されない場合はruntime_error]
+// }
+template <typename Action> void expect_invalid(const Action& action, const std::string& message) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+    throw std::runtime_error(message);
+}
+
+// {
+//   責務: [make_space: 2パラメータの探索空間を作る],
+//   処理: [1: learning_rate と depth を追加する],
+//   引数: [],
+//   戻り値: [space: 探索空間]
+// }
+ParameterSpace make_space() {
+    ParameterSpace space;
+    space.parameters.push_back(ParameterSpec{"learning_rate", 0.0, 1.0, 3});
+    space.parameters.push_back(ParameterSpec{"depth", 2.0, 4.0, 2});
+    return space;
+}
+
+// {
+//   責務: [test_grid_is_lexicographic: 格子点が辞書順で端点を含むことを検証する],
+//   処理: [1: 3×2の格子を全件生成する] [2: 順番と端点の値を確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_grid_is_lexicographic() {
+    const auto candidates = GridSearchStrategy{}.generate(make_space(), 100, 0);
+    require(candidates.size() == 6, "grid must produce every point");
+    require(candidates[0].values[0].value == 0.0 && candidates[0].values[1].value == 2.0,
+            "first grid point must be the lower corner");
+    require(candidates[1].values[1].value == 4.0 && candidates[1].values[0].value == 0.0,
+            "last parameter must vary fastest");
+    require(candidates[5].values[0].value == 1.0 && candidates[5].values[1].value == 4.0,
+            "last grid point must be the upper corner");
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+        require(candidates[i].index == i, "index must be sequential");
+}
+
+// {
+//   責務: [test_grid_count_limit: 件数上限で先頭から打ち切ることを検証する],
+//   処理: [1: count=2で生成する] [2: 先頭2件だけになることを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_grid_count_limit() {
+    const auto candidates = GridSearchStrategy{}.generate(make_space(), 2, 0);
+    require(candidates.size() == 2, "count must cap the grid");
+    require(candidates[1].values[0].value == 0.0 && candidates[1].values[1].value == 4.0,
+            "capped grid must keep the lexicographic prefix");
+}
+
+// {
+//   責務: [test_random_is_deterministic_and_in_range: 乱数探索が再現でき、範囲内に収まることを検証する],
+//   処理: [1: 同じseedで2回生成して一致を確認する] [2: 値が範囲内にあることを確認する] [3: 別seedで結果が変わることを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_random_is_deterministic_and_in_range() {
+    const auto space = make_space();
+    const auto a = RandomSearchStrategy{}.generate(space, 50, 7);
+    const auto b = RandomSearchStrategy{}.generate(space, 50, 7);
+    require(a.size() == 50, "random must produce count candidates");
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        require(a[i].values.size() == 2, "each candidate must hold every parameter");
+        require(a[i].values[0].value == b[i].values[0].value && a[i].values[1].value == b[i].values[1].value,
+                "same seed must reproduce candidates");
+        require(a[i].values[0].value >= 0.0 && a[i].values[0].value < 1.0, "learning_rate out of range");
+        require(a[i].values[1].value >= 2.0 && a[i].values[1].value <= 4.0, "depth out of range");
+    }
+    const auto c = RandomSearchStrategy{}.generate(space, 50, 8);
+    bool differs = false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        differs = differs || a[i].values[0].value != c[i].values[0].value;
+    require(differs, "different seed must change candidates");
+}
+
+// {
+//   責務: [test_invalid_space_is_rejected: 不正な探索空間を拒否することを検証する],
+//   処理: [1: 空の名前・重複名・逆転した範囲・分割数0を拒否する] [2: 非有限の範囲を拒否する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_invalid_space_is_rejected() {
+    ParameterSpace empty_name;
+    empty_name.parameters.push_back(ParameterSpec{"", 0.0, 1.0, 1});
+    expect_invalid([&] { validate_space(empty_name); }, "empty name");
+
+    ParameterSpace duplicate;
+    duplicate.parameters.push_back(ParameterSpec{"x", 0.0, 1.0, 1});
+    duplicate.parameters.push_back(ParameterSpec{"x", 0.0, 1.0, 1});
+    expect_invalid([&] { validate_space(duplicate); }, "duplicate name");
+
+    ParameterSpace reversed;
+    reversed.parameters.push_back(ParameterSpec{"x", 1.0, 0.0, 1});
+    expect_invalid([&] { validate_space(reversed); }, "reversed range");
+
+    ParameterSpace zero_steps;
+    zero_steps.parameters.push_back(ParameterSpec{"x", 0.0, 1.0, 0});
+    expect_invalid([&] { validate_space(zero_steps); }, "zero steps");
+
+    ParameterSpace non_finite;
+    non_finite.parameters.push_back(ParameterSpec{"x", std::numeric_limits<double>::infinity(), 1.0, 1});
+    expect_invalid([&] { validate_space(non_finite); }, "infinite range");
+}
+
+// {
+//   責務: [test_select_best: 最良の候補を選び、同点は小さいindexを選ぶことを検証する],
+//   処理: [1: 空の結果でnulloptになることを確認する] [2: 最大値を選ぶ] [3: 同点はindexが小さい方を選ぶ]
+//        [4: 非有限値を拒否する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_select_best() {
+    require(!select_best(std::vector<ObjectiveResult>{}).has_value(), "empty results must give nullopt");
+
+    const std::vector<ObjectiveResult> results{{0, 0.2}, {1, 0.9}, {2, 0.5}};
+    require(select_best(results) == std::optional<std::size_t>{1}, "largest objective must win");
+
+    const std::vector<ObjectiveResult> ties{{3, 0.9}, {1, 0.9}, {2, 0.1}};
+    require(select_best(ties) == std::optional<std::size_t>{1}, "tie must go to the smaller index");
+
+    const std::vector<ObjectiveResult> bad{{0, std::numeric_limits<double>::quiet_NaN()}};
+    expect_invalid([&] { select_best(bad); }, "NaN objective must be rejected");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_grid_is_lexicographic();
+        test_grid_count_limit();
+        test_random_is_deterministic_and_in_range();
+        test_invalid_space_is_rejected();
+        test_select_best();
+    } catch (const std::exception& error) {
+        std::cerr << "kadoka_auto_tuning_test: " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
