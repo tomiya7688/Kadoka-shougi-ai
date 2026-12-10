@@ -146,6 +146,11 @@ void test_invalid_space_is_rejected() {
     ParameterSpace non_finite;
     non_finite.parameters.push_back(ParameterSpec{"x", std::numeric_limits<double>::infinity(), 1.0, 1});
     expect_invalid([&] { validate_space(non_finite); }, "infinite range");
+
+    // 有限な端点でも差が無限大になる範囲は、候補値が無限大になるため拒否する
+    ParameterSpace overflow_width;
+    overflow_width.parameters.push_back(ParameterSpec{"x", -1.7e308, 1.7e308, 3});
+    expect_invalid([&] { validate_space(overflow_width); }, "overflowing width");
 }
 
 // {

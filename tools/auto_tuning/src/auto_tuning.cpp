@@ -47,6 +47,9 @@ double parameter_value(const ParameterSpec& spec, const std::size_t digit) {
 std::size_t grid_total(const ParameterSpace& space) {
     std::size_t total = 1;
     for (const auto& spec : space.parameters) {
+        // 0 分割は総数を 0 にして後段の除算を壊すため、先に拒否する
+        if (spec.steps == 0)
+            throw std::invalid_argument("parameter steps must be at least 1: " + spec.name);
         if (spec.steps > std::numeric_limits<std::size_t>::max() / total)
             throw std::length_error("grid size overflows size_t");
         total *= spec.steps;
@@ -65,6 +68,9 @@ void validate_space(const ParameterSpace& space) {
             throw std::invalid_argument("parameter name must be unique: " + spec.name);
         if (!std::isfinite(spec.min) || !std::isfinite(spec.max) || spec.min > spec.max)
             throw std::invalid_argument("parameter range must be finite and ordered: " + spec.name);
+        // 差が無限大になる範囲は、補間で候補値が無限大になるため拒否する
+        if (!std::isfinite(spec.max - spec.min))
+            throw std::invalid_argument("parameter range width must be finite: " + spec.name);
         if (spec.steps == 0)
             throw std::invalid_argument("parameter steps must be at least 1: " + spec.name);
     }
