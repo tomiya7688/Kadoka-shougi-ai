@@ -277,6 +277,15 @@ target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools
 add_executable(kadoka_blame_test tests/kadoka_blame_test.cpp)
 target_link_libraries(kadoka_blame_test PRIVATE kadoka_blame)
 add_test(NAME kadoka_blame_test COMMAND kadoka_blame_test)
+# { 責務: [kadoka_mistake_collector: 安全判定と後続評価の不一致を再学習候補として収集し優先度を付ける], 依存: [] }
+add_library(kadoka_mistake_collector tools/mistake_collector/src/mistake_collector.cpp)
+
+target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
+
+# { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
+add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
+target_link_libraries(kadoka_mistake_collector_test PRIVATE kadoka_mistake_collector)
+add_test(NAME kadoka_mistake_collector_test COMMAND kadoka_mistake_collector_test)
 
 # { 責務: [kadoka_move_selector_test: Selectorの選択・同点・非有限値・seed再現性・fallbackを検証する], 依存: [kadoka_shogi_move_selector] }
 add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
