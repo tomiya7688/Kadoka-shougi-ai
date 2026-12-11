@@ -20,7 +20,10 @@ fi
 stage="$1"
 report="$2"
 summary="$report/summary.md"
+result="$report/result.json"
 blockers=0
+# 機械で読める報告（result.json）の checks 要素を、検査の実行順に溜める。
+checks=()
 
 # 報告への書き込みを1回ずつ確かめる。書けない時は合否を出せないので、終了コード 1 にする。
 put() {
@@ -47,6 +50,9 @@ trap 'rmdir "$report/.lock" 2>/dev/null' EXIT
     exit 1
 }
 
+# 前回の実行で残った result.json は、今回の判定と混ざらないよう消す。
+rm -f "$result"
+
 # 1. 検査の実行と報告。失敗は release blocker として数える。
 # 引数: name（報告の名前）、残りは実行するコマンド。ログは報告先の直下に置き、報告では相対名で示す。
 run_check() {
@@ -55,10 +61,12 @@ run_check() {
     local log="$report/${name}.log"
     if "$@" >"$log" 2>&1; then
         put '| %s | 成功 | %s |\n' "$name" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"pass\",\"exit_code\":0,\"log\":\"${name}.log\"}")
     else
         local code=$?
         blockers=$((blockers + 1))
         put '| %s | 失敗（終了コード %s） | %s |\n' "$name" "$code" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"fail\",\"exit_code\":$code,\"log\":\"${name}.log\"}")
     fi
 }
 
@@ -72,10 +80,36 @@ run_expect_failure() {
     local code=$?
     if [ "$code" -eq 1 ]; then
         put '| %s | 成功（想定どおり終了コード 1 で失敗） | %s |\n' "$name" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"pass\",\"exit_code\":1,\"log\":\"${name}.log\"}")
     else
         blockers=$((blockers + 1))
         put '| %s | 失敗（終了コード %s、想定は 1） | %s |\n' "$name" "$code" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"fail\",\"exit_code\":$code,\"log\":\"${name}.log\"}")
     fi
+}
+
+# 報告 result.json を一時ファイルに書いてから mv で置き換える。途中で壊れたファイルを残さない。
+# 戻り値: 書けた時は 0、書けない時は 1。
+write_result() {
+    local verdict="fail"
+    if [ "$blockers" -eq 0 ]; then
+        verdict="pass"
+    fi
+    # 要素の区切りに , を使う。name・log は固定の文字列で、" や \ を含まない。
+    local joined
+    local IFS=,
+    joined="${checks[*]}"
+    local tmp
+    tmp="$(mktemp "$report/result.json.XXXXXX")" || return 1
+    chmod 644 "$tmp" 2>/dev/null
+    # 置き換え先がディレクトリだと mv は中へ移すだけになるため、先に拒否する。
+    if [ ! -d "$result" ] &&
+        printf '{"verdict":"%s","release_blockers":%s,"checks":[%s]}\n' "$verdict" "$blockers" "$joined" >"$tmp" &&
+        mv -f "$tmp" "$result"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
 }
 
 put '# リリース前E2E報告\n\n- 配布成果物: `%s`\n\n| 検査 | 結果 | ログ |\n| --- | --- | --- |\n' "$stage"
@@ -112,6 +146,12 @@ if [ "$blockers" -eq 0 ]; then
     put '\n判定: 合格（release blocker は 0 件）\n'
 else
     put '\n判定: 不合格（release blocker %s 件）\n' "$blockers"
+fi
+
+# 判定と同じ内容を機械で読める形式でも残す。書けない時は合否を出せないので、終了コード 1 にする。
+if ! write_result; then
+    echo "報告を書けません: $result" >&2
+    exit 1
 fi
 
 cat "$summary" || exit 1
