@@ -68,7 +68,7 @@
 - 実 Training test（CI の煙試験より長い学習）。
 - 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。
 - Model Hub と package の基本フロー。
-- crash の検査（不正入力での信号終了の網羅）。現在は 3 つの失敗入力（存在しない入力、壊れた fixture、切り詰めた fixture）を確かめています。
+- crash の検査（不正入力での信号終了の網羅）。現在は 4 つの失敗入力（存在しない入力、壊れた fixture、切り詰めた fixture、空の fixture）を確かめています。
 
 ## テスト用 target の切り離し（実装済み）
 
