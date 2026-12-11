@@ -159,6 +159,10 @@ if [ "$blockers" -eq 0 ]; then
         blockers=$((blockers + 1))
         put '| error-recovery-empty-fixture | 失敗（作業用の空 fixture を作れない） | - |\n'
     fi
+    # 学習煙試験に存在しない学習データを渡し、検査が正常に失敗（終了コード 1）することを確かめる。
+    run_expect_failure "error-recovery-missing-training-dataset" "$stage/bin/kadoka_training_smoke" "$report/no-such-dataset" "$training_work"
+    # ユーザーモデル E2E に存在しないデータを渡し、検査が正常に失敗（終了コード 1）することを確かめる。
+    run_expect_failure "error-recovery-missing-user-model-dataset" "$stage/bin/kadoka_user_model_e2e" "$report/no-such-dataset" "$user_work"
 fi
 
 if [ "$blockers" -eq 0 ]; then
