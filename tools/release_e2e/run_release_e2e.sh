@@ -88,6 +88,27 @@ run_expect_failure() {
     fi
 }
 
+# 1c. 不正な入力で、終了コード 1 かつ想定の文言（固定文字列）を含むログで失敗すること。
+# 終了コード 1 だけでは別の原因の失敗と区別できないため、ログに text が含まれることも求める。
+# 引数: name（報告の名前）、text（ログに含まれているべき固定文字列）、残りは実行するコマンド。
+# 戻り値: なし（合否は表・checks・blockers に反映する）。
+run_expect_failure_with_text() {
+    local name="$1"
+    local text="$2"
+    shift 2
+    local log="$report/${name}.log"
+    "$@" >"$log" 2>&1
+    local code=$?
+    if [ "$code" -eq 1 ] && grep -F -q -- "$text" "$log"; then
+        put '| %s | 成功（想定どおり終了コード 1 で失敗、想定文言あり） | %s |\n' "$name" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"pass\",\"exit_code\":1,\"log\":\"${name}.log\"}")
+    else
+        blockers=$((blockers + 1))
+        put '| %s | 失敗（終了コード %s、想定は 1、想定文言なし） | %s |\n' "$name" "$code" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"fail\",\"exit_code\":$code,\"log\":\"${name}.log\"}")
+    fi
+}
+
 # 報告 result.json を一時ファイルに書いてから mv で置き換える。途中で壊れたファイルを残さない。
 # 戻り値: 書けた時は 0、書けない時は 1。
 write_result() {
@@ -160,9 +181,9 @@ if [ "$blockers" -eq 0 ]; then
         put '| error-recovery-empty-fixture | 失敗（作業用の空 fixture を作れない） | - |\n'
     fi
     # 学習煙試験に存在しない学習データを渡し、検査が正常に失敗（終了コード 1）することを確かめる。
-    run_expect_failure "error-recovery-missing-training-dataset" "$stage/bin/kadoka_training_smoke" "$report/no-such-dataset" "$training_work"
+    run_expect_failure_with_text "error-recovery-missing-training-dataset" "cannot be opened" "$stage/bin/kadoka_training_smoke" "$report/no-such-dataset" "$training_work"
     # ユーザーモデル E2E に存在しないデータを渡し、検査が正常に失敗（終了コード 1）することを確かめる。
-    run_expect_failure "error-recovery-missing-user-model-dataset" "$stage/bin/kadoka_user_model_e2e" "$report/no-such-dataset" "$user_work"
+    run_expect_failure_with_text "error-recovery-missing-user-model-dataset" "cannot open move dataset" "$stage/bin/kadoka_user_model_e2e" "$report/no-such-dataset" "$user_work"
 fi
 
 if [ "$blockers" -eq 0 ]; then
