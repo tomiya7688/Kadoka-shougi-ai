@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(kadoka_shougi_ai LANGUAGES CXX)
 
+# { 責務: [BUILD_TESTING: テスト専用の実行ファイルを作るか選ぶ。既定はON。OFFでもリリース検査用の実行ファイルは作る], 補足: [include(CTest)を使わないため、標準のoptionをここで宣言する] }
+option(BUILD_TESTING "テスト専用の実行ファイルを作る" ON)
+
 # すべての解析器が共有するJSON字句解析の核（ヘッダーのみ）
 add_library(kadoka_shogi_json INTERFACE)
 target_include_directories(kadoka_shogi_json INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common/json/include)
@@ -123,9 +126,11 @@ target_include_directories(kadoka_shogi_training_recipe
 # 必須の役割をDatasetRoleの名前で検査するため、dataset_registryの解析関数へリンクする
 target_link_libraries(kadoka_shogi_training_recipe PUBLIC kadoka_shogi_dataset_recipe_resolver)
 
-add_executable(training_recipe_test tests/training_recipe_test.cpp)
-target_link_libraries(training_recipe_test PRIVATE kadoka_shogi_training_recipe)
-add_test(NAME training_recipe_test COMMAND training_recipe_test)
+if(BUILD_TESTING)
+  add_executable(training_recipe_test tests/training_recipe_test.cpp)
+  target_link_libraries(training_recipe_test PRIVATE kadoka_shogi_training_recipe)
+  add_test(NAME training_recipe_test COMMAND training_recipe_test)
+endif()
 
 # { 責務: [kadoka_shogi_best_manifest: 3層構成manifestと競技個体Registryを提供する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp
@@ -249,67 +254,81 @@ install(DIRECTORY tests/fixtures/wire_v1/ DESTINATION share/kadoka/wire_v1)
 
 enable_testing()
 
-add_executable(kadoka_relabel_batch_test tests/kadoka_relabel_batch_test.cpp)
-target_link_libraries(kadoka_relabel_batch_test PRIVATE kadoka_shogi_relabeler)
-add_test(NAME kadoka_relabel_batch_test COMMAND kadoka_relabel_batch_test)
+if(BUILD_TESTING)
+  add_executable(kadoka_relabel_batch_test tests/kadoka_relabel_batch_test.cpp)
+  target_link_libraries(kadoka_relabel_batch_test PRIVATE kadoka_shogi_relabeler)
+  add_test(NAME kadoka_relabel_batch_test COMMAND kadoka_relabel_batch_test)
 
-# { 責務: [kadoka_priority_sampler_test: 抽選の再現性と境界を検証する], 依存: [kadoka_shogi_priority_sampler] }
-add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
-target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
-add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+  # { 責務: [kadoka_priority_sampler_test: 抽選の再現性と境界を検証する], 依存: [kadoka_shogi_priority_sampler] }
+  add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
+  target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
+  add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
 add_library(kadoka_dataset_splitter tools/dataset_split/src/dataset_splitter.cpp)
 
 target_include_directories(kadoka_dataset_splitter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_split/include)
 
-# { 責務: [kadoka_dataset_splitter_test: ゲーム単位のリーク防止・比率・再現性・不正入力・マニフェストを検証する], 依存: [kadoka_dataset_splitter] }
-add_executable(kadoka_dataset_splitter_test tests/kadoka_dataset_splitter_test.cpp)
-target_link_libraries(kadoka_dataset_splitter_test PRIVATE kadoka_dataset_splitter)
-add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
+if(BUILD_TESTING)
+  # { 責務: [kadoka_dataset_splitter_test: ゲーム単位のリーク防止・比率・再現性・不正入力・マニフェストを検証する], 依存: [kadoka_dataset_splitter] }
+  add_executable(kadoka_dataset_splitter_test tests/kadoka_dataset_splitter_test.cpp)
+  target_link_libraries(kadoka_dataset_splitter_test PRIVATE kadoka_dataset_splitter)
+  add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
+endif()
 
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）], 依存: [] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp)
 
 target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/blame/include)
 
-# { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否を検証する], 依存: [kadoka_blame] }
-add_executable(kadoka_blame_test tests/kadoka_blame_test.cpp)
-target_link_libraries(kadoka_blame_test PRIVATE kadoka_blame)
-add_test(NAME kadoka_blame_test COMMAND kadoka_blame_test)
 # { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
 add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
 
+if(BUILD_TESTING)
+  # { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否を検証する], 依存: [kadoka_blame] }
+  add_executable(kadoka_blame_test tests/kadoka_blame_test.cpp)
+  target_link_libraries(kadoka_blame_test PRIVATE kadoka_blame)
+  add_test(NAME kadoka_blame_test COMMAND kadoka_blame_test)
+endif()
+
 target_include_directories(kadoka_auto_tuning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/auto_tuning/include)
 
-# { 責務: [kadoka_auto_tuning_test: 格子・乱数の再現性と範囲、不正な空間、最良候補の選択を検証する], 依存: [kadoka_auto_tuning] }
-add_executable(kadoka_auto_tuning_test tests/kadoka_auto_tuning_test.cpp)
-target_link_libraries(kadoka_auto_tuning_test PRIVATE kadoka_auto_tuning)
-add_test(NAME kadoka_auto_tuning_test COMMAND kadoka_auto_tuning_test)
 # { 責務: [kadoka_mistake_collector: 安全判定と後続評価の不一致を再学習候補として収集し優先度を付ける], 依存: [] }
 add_library(kadoka_mistake_collector tools/mistake_collector/src/mistake_collector.cpp)
 
+if(BUILD_TESTING)
+  # { 責務: [kadoka_auto_tuning_test: 格子・乱数の再現性と範囲、不正な空間、最良候補の選択を検証する], 依存: [kadoka_auto_tuning] }
+  add_executable(kadoka_auto_tuning_test tests/kadoka_auto_tuning_test.cpp)
+  target_link_libraries(kadoka_auto_tuning_test PRIVATE kadoka_auto_tuning)
+  add_test(NAME kadoka_auto_tuning_test COMMAND kadoka_auto_tuning_test)
+endif()
+
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
-# { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
-add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
-target_link_libraries(kadoka_mistake_collector_test PRIVATE kadoka_mistake_collector)
-add_test(NAME kadoka_mistake_collector_test COMMAND kadoka_mistake_collector_test)
+if(BUILD_TESTING)
+  # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
+  add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
+  target_link_libraries(kadoka_mistake_collector_test PRIVATE kadoka_mistake_collector)
+  add_test(NAME kadoka_mistake_collector_test COMMAND kadoka_mistake_collector_test)
 
-# { 責務: [kadoka_move_selector_test: Selectorの選択・同点・非有限値・seed再現性・fallbackを検証する], 依存: [kadoka_shogi_move_selector] }
-add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
-target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
-add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
+  # { 責務: [kadoka_move_selector_test: Selectorの選択・同点・非有限値・seed再現性・fallbackを検証する], 依存: [kadoka_shogi_move_selector] }
+  add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
+  target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
+  add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
+endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_tree_strategy tools/tree_strategy/src/tree_search_strategy.cpp)
 
 target_include_directories(kadoka_shogi_tree_strategy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_strategy/include)
 
-# { 責務: [kadoka_tree_search_strategy_test: backup・UCT・PUCT・不正入力を検証する], 依存: [kadoka_shogi_tree_strategy] }
-add_executable(kadoka_tree_search_strategy_test tests/tree_search_strategy_test.cpp)
-target_link_libraries(kadoka_tree_search_strategy_test PRIVATE kadoka_shogi_tree_strategy)
-add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tree_search_strategy_test: backup・UCT・PUCT・不正入力を検証する], 依存: [kadoka_shogi_tree_strategy] }
+  add_executable(kadoka_tree_search_strategy_test tests/tree_search_strategy_test.cpp)
+  target_link_libraries(kadoka_tree_search_strategy_test PRIVATE kadoka_shogi_tree_strategy)
+  add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
+endif()
 
 # { 責務: [kadoka_shogi_opening_provider: 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続を提供する], 依存: [kadoka_shogi_move_selector] }
 add_library(kadoka_shogi_opening_provider tools/opening_provider/src/opening_provider.cpp)
@@ -319,112 +338,118 @@ target_include_directories(kadoka_shogi_opening_provider
 
 target_link_libraries(kadoka_shogi_opening_provider PUBLIC kadoka_shogi_move_selector)
 
-# { 責務: [kadoka_opening_provider_test: 定跡の登録・優先・fallbackを検証する], 依存: [kadoka_shogi_opening_provider] }
-add_executable(kadoka_opening_provider_test tests/opening_provider_test.cpp)
-target_link_libraries(kadoka_opening_provider_test PRIVATE kadoka_shogi_opening_provider)
-add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
+if(BUILD_TESTING)
+  # { 責務: [kadoka_opening_provider_test: 定跡の登録・優先・fallbackを検証する], 依存: [kadoka_shogi_opening_provider] }
+  add_executable(kadoka_opening_provider_test tests/opening_provider_test.cpp)
+  target_link_libraries(kadoka_opening_provider_test PRIVATE kadoka_shogi_opening_provider)
+  add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
+endif()
 
 # { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_score_fusion tools/score_fusion/src/score_fusion.cpp)
 
 target_include_directories(kadoka_shogi_score_fusion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/score_fusion/include)
 
-# { 責務: [kadoka_score_fusion_test: 正規化・信頼度・欠損の扱い・不正入力を検証する], 依存: [kadoka_shogi_score_fusion] }
-add_executable(kadoka_score_fusion_test tests/score_fusion_test.cpp)
-target_link_libraries(kadoka_score_fusion_test PRIVATE kadoka_shogi_score_fusion)
-add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
+if(BUILD_TESTING)
+  # { 責務: [kadoka_score_fusion_test: 正規化・信頼度・欠損の扱い・不正入力を検証する], 依存: [kadoka_shogi_score_fusion] }
+  add_executable(kadoka_score_fusion_test tests/score_fusion_test.cpp)
+  target_link_libraries(kadoka_score_fusion_test PRIVATE kadoka_shogi_score_fusion)
+  add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
+endif()
 
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
 target_include_directories(kadoka_shogi_risk_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/risk_search/include)
 
-# { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
-add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
-target_link_libraries(kadoka_risk_search_strategy_test PRIVATE kadoka_shogi_risk_search)
-add_test(NAME kadoka_risk_search_strategy_test COMMAND kadoka_risk_search_strategy_test)
+if(BUILD_TESTING)
+  # { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
+  add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
+  target_link_libraries(kadoka_risk_search_strategy_test PRIVATE kadoka_shogi_risk_search)
+  add_test(NAME kadoka_risk_search_strategy_test COMMAND kadoka_risk_search_strategy_test)
 
-# { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
-add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
-target_link_libraries(kadoka_best_manifest_test PRIVATE kadoka_shogi_best_manifest)
-add_test(NAME kadoka_best_manifest_test COMMAND kadoka_best_manifest_test)
-# { 責務: [kadoka_participant_registry_test: 競技個体のID・登録・保存復元を検証する], 依存: [kadoka_shogi_best_manifest] }
-add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
-target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
-add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
+  # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
+  add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
+  target_link_libraries(kadoka_best_manifest_test PRIVATE kadoka_shogi_best_manifest)
+  add_test(NAME kadoka_best_manifest_test COMMAND kadoka_best_manifest_test)
+  # { 責務: [kadoka_participant_registry_test: 競技個体のID・登録・保存復元を検証する], 依存: [kadoka_shogi_best_manifest] }
+  add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
+  target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
+  add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
 
-# { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
-add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
-target_link_libraries(kadoka_match_scheduler_test PRIVATE kadoka_shogi_league_scheduler)
-add_test(NAME kadoka_match_scheduler_test COMMAND kadoka_match_scheduler_test)
+  # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
+  add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
+  target_link_libraries(kadoka_match_scheduler_test PRIVATE kadoka_shogi_league_scheduler)
+  add_test(NAME kadoka_match_scheduler_test COMMAND kadoka_match_scheduler_test)
 
-# { 責務: [kadoka_rating_store_test: rating更新と保存復元を検証する], 依存: [kadoka_shogi_rating_store] }
-add_executable(kadoka_rating_store_test tests/kadoka_rating_store_test.cpp)
-target_link_libraries(kadoka_rating_store_test PRIVATE kadoka_shogi_rating_store)
-add_test(NAME kadoka_rating_store_test COMMAND kadoka_rating_store_test)
-# { 責務: [kadoka_model_registry_test: manifest・互換判定・再読込の回帰検証をCTestへ登録する], 依存: [kadoka_shogi_model_registry] }
-add_executable(kadoka_model_registry_test tests/kadoka_model_registry_test.cpp)
-target_link_libraries(kadoka_model_registry_test PRIVATE kadoka_shogi_model_registry)
-add_test(NAME kadoka_model_registry_test COMMAND kadoka_model_registry_test
-                                                 ${CMAKE_CURRENT_SOURCE_DIR}/models/examples/model_manifest_v1.json)
+  # { 責務: [kadoka_rating_store_test: rating更新と保存復元を検証する], 依存: [kadoka_shogi_rating_store] }
+  add_executable(kadoka_rating_store_test tests/kadoka_rating_store_test.cpp)
+  target_link_libraries(kadoka_rating_store_test PRIVATE kadoka_shogi_rating_store)
+  add_test(NAME kadoka_rating_store_test COMMAND kadoka_rating_store_test)
+  # { 責務: [kadoka_model_registry_test: manifest・互換判定・再読込の回帰検証をCTestへ登録する], 依存: [kadoka_shogi_model_registry] }
+  add_executable(kadoka_model_registry_test tests/kadoka_model_registry_test.cpp)
+  target_link_libraries(kadoka_model_registry_test PRIVATE kadoka_shogi_model_registry)
+  add_test(NAME kadoka_model_registry_test COMMAND kadoka_model_registry_test
+                                                   ${CMAKE_CURRENT_SOURCE_DIR}/models/examples/model_manifest_v1.json)
 
-# { 責務: [kadoka_confidence_scorer_test: 信頼度の計算と入力境界を検証する], 依存: [kadoka_shogi_confidence_scorer] }
-add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
-target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
-add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+  # { 責務: [kadoka_confidence_scorer_test: 信頼度の計算と入力境界を検証する], 依存: [kadoka_shogi_confidence_scorer] }
+  add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
+  target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
+  add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
 
-# { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
-add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
-target_link_libraries(kadoka_relabeler_test PRIVATE kadoka_shogi_relabeler)
-add_test(NAME kadoka_relabeler_test COMMAND kadoka_relabeler_test)
+  # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
+  add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
+  target_link_libraries(kadoka_relabeler_test PRIVATE kadoka_shogi_relabeler)
+  add_test(NAME kadoka_relabeler_test COMMAND kadoka_relabeler_test)
 
-add_executable(core_smoke_test tests/core_smoke_test.cpp)
-target_link_libraries(core_smoke_test PRIVATE kadoka_shogi_core)
-add_test(NAME core_smoke_test COMMAND core_smoke_test)
+  add_executable(core_smoke_test tests/core_smoke_test.cpp)
+  target_link_libraries(core_smoke_test PRIVATE kadoka_shogi_core)
+  add_test(NAME core_smoke_test COMMAND core_smoke_test)
 
-add_executable(movegen_test tests/movegen_test.cpp)
-target_link_libraries(movegen_test PRIVATE kadoka_shogi_core)
-add_test(NAME movegen_test COMMAND movegen_test)
+  add_executable(movegen_test tests/movegen_test.cpp)
+  target_link_libraries(movegen_test PRIVATE kadoka_shogi_core)
+  add_test(NAME movegen_test COMMAND movegen_test)
 
-add_executable(legal_move_test tests/legal_move_test.cpp)
-target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
-add_test(NAME legal_move_test COMMAND legal_move_test)
+  add_executable(legal_move_test tests/legal_move_test.cpp)
+  target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
+  add_test(NAME legal_move_test COMMAND legal_move_test)
 
-add_executable(repetition_test tests/repetition_test.cpp)
-target_link_libraries(repetition_test PRIVATE kadoka_shogi_core)
-add_test(NAME repetition_test COMMAND repetition_test)
+  add_executable(repetition_test tests/repetition_test.cpp)
+  target_link_libraries(repetition_test PRIVATE kadoka_shogi_core)
+  add_test(NAME repetition_test COMMAND repetition_test)
 
-add_executable(terminal_test tests/terminal_test.cpp)
-target_link_libraries(terminal_test PRIVATE kadoka_shogi_core)
-add_test(NAME terminal_test COMMAND terminal_test)
+  add_executable(terminal_test tests/terminal_test.cpp)
+  target_link_libraries(terminal_test PRIVATE kadoka_shogi_core)
+  add_test(NAME terminal_test COMMAND terminal_test)
 
-add_executable(impasse_test tests/impasse_test.cpp)
-target_link_libraries(impasse_test PRIVATE kadoka_shogi_core)
-add_test(NAME impasse_test COMMAND impasse_test)
+  add_executable(impasse_test tests/impasse_test.cpp)
+  target_link_libraries(impasse_test PRIVATE kadoka_shogi_core)
+  add_test(NAME impasse_test COMMAND impasse_test)
 
-add_executable(runtime_turn_runner_test tests/runtime_turn_runner_test.cpp)
-target_link_libraries(runtime_turn_runner_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME runtime_turn_runner_test COMMAND runtime_turn_runner_test)
+  add_executable(runtime_turn_runner_test tests/runtime_turn_runner_test.cpp)
+  target_link_libraries(runtime_turn_runner_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME runtime_turn_runner_test COMMAND runtime_turn_runner_test)
 
-add_executable(player_api_test tests/player_api_test.cpp)
-target_link_libraries(player_api_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME player_api_test COMMAND player_api_test)
+  add_executable(player_api_test tests/player_api_test.cpp)
+  target_link_libraries(player_api_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME player_api_test COMMAND player_api_test)
 
-add_executable(ai_package_json_observation_parser_test tests/ai_package_json_observation_parser_test.cpp)
-target_link_libraries(ai_package_json_observation_parser_test PRIVATE kadoka_shogi_ai_package)
-add_test(NAME ai_package_json_observation_parser_test COMMAND ai_package_json_observation_parser_test)
+  add_executable(ai_package_json_observation_parser_test tests/ai_package_json_observation_parser_test.cpp)
+  target_link_libraries(ai_package_json_observation_parser_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME ai_package_json_observation_parser_test COMMAND ai_package_json_observation_parser_test)
 
-add_executable(model_hub_trust_store_test tests/model_hub_trust_store_test.cpp)
-target_link_libraries(model_hub_trust_store_test PRIVATE kadoka_shogi_model_registry)
-add_test(NAME model_hub_trust_store_test COMMAND model_hub_trust_store_test)
+  add_executable(model_hub_trust_store_test tests/model_hub_trust_store_test.cpp)
+  target_link_libraries(model_hub_trust_store_test PRIVATE kadoka_shogi_model_registry)
+  add_test(NAME model_hub_trust_store_test COMMAND model_hub_trust_store_test)
 
-add_executable(model_hub_security_profile_test tests/model_hub_security_profile_test.cpp)
-target_link_libraries(model_hub_security_profile_test PRIVATE kadoka_shogi_model_registry)
-add_test(NAME model_hub_security_profile_test COMMAND model_hub_security_profile_test)
+  add_executable(model_hub_security_profile_test tests/model_hub_security_profile_test.cpp)
+  target_link_libraries(model_hub_security_profile_test PRIVATE kadoka_shogi_model_registry)
+  add_test(NAME model_hub_security_profile_test COMMAND model_hub_security_profile_test)
 
-add_executable(model_hub_package_detail_test tests/model_hub_package_detail_test.cpp)
-target_link_libraries(model_hub_package_detail_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
-add_test(NAME model_hub_package_detail_test COMMAND model_hub_package_detail_test)
+  add_executable(model_hub_package_detail_test tests/model_hub_package_detail_test.cpp)
+  target_link_libraries(model_hub_package_detail_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
+  add_test(NAME model_hub_package_detail_test COMMAND model_hub_package_detail_test)
+endif()
 
 add_library(kadoka_shogi_league_diversity_metrics tools/dataset_registry/src/league_diversity_metrics.cpp)
 target_link_libraries(kadoka_shogi_league_diversity_metrics PUBLIC kadoka_shogi_json)
@@ -432,18 +457,22 @@ target_include_directories(
   kadoka_shogi_league_diversity_metrics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include
                                                ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
-add_executable(league_diversity_metrics_test tests/league_diversity_metrics_test.cpp)
-target_link_libraries(league_diversity_metrics_test PRIVATE kadoka_shogi_league_diversity_metrics)
-add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
+if(BUILD_TESTING)
+  add_executable(league_diversity_metrics_test tests/league_diversity_metrics_test.cpp)
+  target_link_libraries(league_diversity_metrics_test PRIVATE kadoka_shogi_league_diversity_metrics)
+  add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
+endif()
 
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
                                                              ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
 
-add_executable(champion_gate_test tests/champion_gate_test.cpp)
-target_link_libraries(champion_gate_test PRIVATE kadoka_shogi_champion_gate)
-add_test(NAME champion_gate_test COMMAND champion_gate_test)
+if(BUILD_TESTING)
+  add_executable(champion_gate_test tests/champion_gate_test.cpp)
+  target_link_libraries(champion_gate_test PRIVATE kadoka_shogi_champion_gate)
+  add_test(NAME champion_gate_test COMMAND champion_gate_test)
+endif()
 
 add_library(kadoka_shogi_dataset_recipe_resolver STATIC tools/dataset_registry/src/dataset_recipe_resolver.cpp)
 target_include_directories(kadoka_shogi_dataset_recipe_resolver
@@ -451,99 +480,103 @@ target_include_directories(kadoka_shogi_dataset_recipe_resolver
 target_compile_features(kadoka_shogi_dataset_recipe_resolver PUBLIC cxx_std_20)
 target_link_libraries(kadoka_shogi_dataset_recipe_resolver PUBLIC kadoka_shogi_json)
 
-add_executable(dataset_recipe_resolver_test tests/dataset_recipe_resolver_test.cpp)
-target_link_libraries(dataset_recipe_resolver_test PRIVATE kadoka_shogi_dataset_recipe_resolver)
-add_test(NAME dataset_recipe_resolver_test COMMAND dataset_recipe_resolver_test)
+if(BUILD_TESTING)
+  add_executable(dataset_recipe_resolver_test tests/dataset_recipe_resolver_test.cpp)
+  target_link_libraries(dataset_recipe_resolver_test PRIVATE kadoka_shogi_dataset_recipe_resolver)
+  add_test(NAME dataset_recipe_resolver_test COMMAND dataset_recipe_resolver_test)
 
-add_executable(training_template_registry_test tests/training_template_registry_test.cpp)
-target_link_libraries(training_template_registry_test PRIVATE kadoka_shogi_training_recipe)
-add_test(NAME training_template_registry_test COMMAND training_template_registry_test)
+  add_executable(training_template_registry_test tests/training_template_registry_test.cpp)
+  target_link_libraries(training_template_registry_test PRIVATE kadoka_shogi_training_recipe)
+  add_test(NAME training_template_registry_test COMMAND training_template_registry_test)
+endif()
 
 add_library(kadoka_shogi_dataset_transformer STATIC tools/dataset_registry/src/dataset_transformer.cpp)
 target_link_libraries(kadoka_shogi_dataset_transformer PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_dataset_transformer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 
-add_executable(dataset_transformer_test tests/dataset_transformer_test.cpp)
-target_link_libraries(dataset_transformer_test PRIVATE kadoka_shogi_dataset_transformer)
-add_test(NAME dataset_transformer_test COMMAND dataset_transformer_test)
+if(BUILD_TESTING)
+  add_executable(dataset_transformer_test tests/dataset_transformer_test.cpp)
+  target_link_libraries(dataset_transformer_test PRIVATE kadoka_shogi_dataset_transformer)
+  add_test(NAME dataset_transformer_test COMMAND dataset_transformer_test)
 
-add_executable(model_hub_security_view_test tests/model_hub_security_view_test.cpp)
-target_link_libraries(model_hub_security_view_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
-add_test(NAME model_hub_security_view_test COMMAND model_hub_security_view_test)
+  add_executable(model_hub_security_view_test tests/model_hub_security_view_test.cpp)
+  target_link_libraries(model_hub_security_view_test PRIVATE kadoka_shogi_model_registry kadoka_shogi_ai_package)
+  add_test(NAME model_hub_security_view_test COMMAND model_hub_security_view_test)
 
-add_executable(ai_package_sandboxed_runner_test tests/ai_package_sandboxed_runner_test.cpp)
-target_link_libraries(ai_package_sandboxed_runner_test PRIVATE kadoka_shogi_ai_package)
-add_test(NAME ai_package_sandboxed_runner_test COMMAND ai_package_sandboxed_runner_test)
+  add_executable(ai_package_sandboxed_runner_test tests/ai_package_sandboxed_runner_test.cpp)
+  target_link_libraries(ai_package_sandboxed_runner_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME ai_package_sandboxed_runner_test COMMAND ai_package_sandboxed_runner_test)
 
-# { 責務: [posix_process_launcher_test: POSIX launcher の出力分離・作業ディレクトリ・環境・強制終了・起動失敗をCTestに登録する（Windowsでは対象外）] }
-if(NOT WIN32)
-  add_executable(posix_process_launcher_test tests/posix_process_launcher_test.cpp)
-  target_link_libraries(posix_process_launcher_test PRIVATE kadoka_shogi_ai_package)
-  add_test(NAME posix_process_launcher_test COMMAND posix_process_launcher_test)
+  # { 責務: [posix_process_launcher_test: POSIX launcher の出力分離・作業ディレクトリ・環境・強制終了・起動失敗をCTestに登録する（Windowsでは対象外）] }
+  if(NOT WIN32)
+    add_executable(posix_process_launcher_test tests/posix_process_launcher_test.cpp)
+    target_link_libraries(posix_process_launcher_test PRIVATE kadoka_shogi_ai_package)
+    add_test(NAME posix_process_launcher_test COMMAND posix_process_launcher_test)
+  endif()
+
+  add_executable(ai_package_inference_stop_policy_test tests/ai_package_inference_stop_policy_test.cpp)
+  target_link_libraries(ai_package_inference_stop_policy_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME ai_package_inference_stop_policy_test COMMAND ai_package_inference_stop_policy_test)
+
+  add_executable(ai_package_sandbox_backend_test tests/ai_package_sandbox_backend_test.cpp)
+  target_link_libraries(ai_package_sandbox_backend_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME ai_package_sandbox_backend_test COMMAND ai_package_sandbox_backend_test)
+
+  add_executable(ai_package_manifest_permissions_test tests/ai_package_manifest_permissions_test.cpp)
+  target_link_libraries(ai_package_manifest_permissions_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME ai_package_manifest_permissions_test COMMAND ai_package_manifest_permissions_test)
+
+  add_executable(ai_package_integrity_checker_test tests/ai_package_integrity_checker_test.cpp)
+  target_link_libraries(ai_package_integrity_checker_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME ai_package_integrity_checker_test COMMAND ai_package_integrity_checker_test)
+
+  add_executable(board_recognition_adapter_test tests/board_recognition_adapter_test.cpp)
+  target_link_libraries(board_recognition_adapter_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME board_recognition_adapter_test COMMAND board_recognition_adapter_test)
+
+  # { 責務: [path_history_test: 経路識別・保持上限・保存形式の回帰検証を登録する], 依存: [kadoka_shogi_ai_package] }
+  add_executable(path_history_test tests/path_history_test.cpp)
+  target_link_libraries(path_history_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME path_history_test COMMAND path_history_test)
+
+  add_executable(game_history_test tests/game_history_test.cpp)
+  target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME game_history_test COMMAND game_history_test)
+
+  add_executable(pure_tree_test tests/pure_tree_test.cpp)
+  target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
+  add_test(NAME pure_tree_test COMMAND pure_tree_test)
+  if(MSVC)
+    target_compile_options(pure_tree_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_tree_test PRIVATE -UNDEBUG)
+  endif()
+
+  add_executable(training_parser_test tests/training_parser_test.cpp)
+  target_link_libraries(training_parser_test PRIVATE kadoka_shogi_training_parser)
+  add_test(NAME training_parser_test COMMAND training_parser_test)
+
+  add_executable(recursive_training_importer_test tests/recursive_training_importer_test.cpp)
+  target_link_libraries(recursive_training_importer_test PRIVATE kadoka_shogi_training_parser)
+  add_test(NAME recursive_training_importer_test COMMAND recursive_training_importer_test)
+
+  # { 責務: [dataset_registry_test: 登録・再読込・参照整合性の回帰検証をCTestに登録する], 依存: [kadoka_shogi_dataset_registry] }
+  add_executable(dataset_registry_test tests/dataset_registry_test.cpp)
+  target_link_libraries(dataset_registry_test PRIVATE kadoka_shogi_dataset_registry)
+  add_test(NAME dataset_registry_test COMMAND dataset_registry_test)
+
+  # { 責務: [checkpoint_manager_test: pointer公開とretentionの回帰検証をCTestに登録する], 依存: [kadoka_shogi_checkpoint_manager] }
+  add_executable(checkpoint_manager_test tests/checkpoint_manager_test.cpp)
+  target_link_libraries(checkpoint_manager_test PRIVATE kadoka_shogi_checkpoint_manager)
+  add_test(NAME checkpoint_manager_test COMMAND checkpoint_manager_test)
+
+  # { 責務: [checkpoint_store_test: checkpoint形式と破損・上書き拒否の回帰検証を登録する] 引数: [checkpoint_store_test.cpp: 独立した回帰テスト] 戻り値:
+  # [CTestのcheckpoint_store_test] }
+  add_executable(checkpoint_store_test tests/checkpoint_store_test.cpp)
+  target_link_libraries(checkpoint_store_test PRIVATE kadoka_shogi_checkpoint_store)
+  add_test(NAME checkpoint_store_test COMMAND checkpoint_store_test)
 endif()
-
-add_executable(ai_package_inference_stop_policy_test tests/ai_package_inference_stop_policy_test.cpp)
-target_link_libraries(ai_package_inference_stop_policy_test PRIVATE kadoka_shogi_ai_package)
-add_test(NAME ai_package_inference_stop_policy_test COMMAND ai_package_inference_stop_policy_test)
-
-add_executable(ai_package_sandbox_backend_test tests/ai_package_sandbox_backend_test.cpp)
-target_link_libraries(ai_package_sandbox_backend_test PRIVATE kadoka_shogi_ai_package)
-add_test(NAME ai_package_sandbox_backend_test COMMAND ai_package_sandbox_backend_test)
-
-add_executable(ai_package_manifest_permissions_test tests/ai_package_manifest_permissions_test.cpp)
-target_link_libraries(ai_package_manifest_permissions_test PRIVATE kadoka_shogi_ai_package)
-add_test(NAME ai_package_manifest_permissions_test COMMAND ai_package_manifest_permissions_test)
-
-add_executable(ai_package_integrity_checker_test tests/ai_package_integrity_checker_test.cpp)
-target_link_libraries(ai_package_integrity_checker_test PRIVATE kadoka_shogi_ai_package)
-add_test(NAME ai_package_integrity_checker_test COMMAND ai_package_integrity_checker_test)
-
-add_executable(board_recognition_adapter_test tests/board_recognition_adapter_test.cpp)
-target_link_libraries(board_recognition_adapter_test PRIVATE kadoka_shogi_ai_package)
-add_test(NAME board_recognition_adapter_test COMMAND board_recognition_adapter_test)
-
-# { 責務: [path_history_test: 経路識別・保持上限・保存形式の回帰検証を登録する], 依存: [kadoka_shogi_ai_package] }
-add_executable(path_history_test tests/path_history_test.cpp)
-target_link_libraries(path_history_test PRIVATE kadoka_shogi_ai_package)
-add_test(NAME path_history_test COMMAND path_history_test)
-
-add_executable(game_history_test tests/game_history_test.cpp)
-target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME game_history_test COMMAND game_history_test)
-
-add_executable(pure_tree_test tests/pure_tree_test.cpp)
-target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
-add_test(NAME pure_tree_test COMMAND pure_tree_test)
-if(MSVC)
-  target_compile_options(pure_tree_test PRIVATE /UNDEBUG)
-else()
-  target_compile_options(pure_tree_test PRIVATE -UNDEBUG)
-endif()
-
-add_executable(training_parser_test tests/training_parser_test.cpp)
-target_link_libraries(training_parser_test PRIVATE kadoka_shogi_training_parser)
-add_test(NAME training_parser_test COMMAND training_parser_test)
-
-add_executable(recursive_training_importer_test tests/recursive_training_importer_test.cpp)
-target_link_libraries(recursive_training_importer_test PRIVATE kadoka_shogi_training_parser)
-add_test(NAME recursive_training_importer_test COMMAND recursive_training_importer_test)
-
-# { 責務: [dataset_registry_test: 登録・再読込・参照整合性の回帰検証をCTestに登録する], 依存: [kadoka_shogi_dataset_registry] }
-add_executable(dataset_registry_test tests/dataset_registry_test.cpp)
-target_link_libraries(dataset_registry_test PRIVATE kadoka_shogi_dataset_registry)
-add_test(NAME dataset_registry_test COMMAND dataset_registry_test)
-
-# { 責務: [checkpoint_manager_test: pointer公開とretentionの回帰検証をCTestに登録する], 依存: [kadoka_shogi_checkpoint_manager] }
-add_executable(checkpoint_manager_test tests/checkpoint_manager_test.cpp)
-target_link_libraries(checkpoint_manager_test PRIVATE kadoka_shogi_checkpoint_manager)
-add_test(NAME checkpoint_manager_test COMMAND checkpoint_manager_test)
-
-# { 責務: [checkpoint_store_test: checkpoint形式と破損・上書き拒否の回帰検証を登録する] 引数: [checkpoint_store_test.cpp: 独立した回帰テスト] 戻り値:
-# [CTestのcheckpoint_store_test] }
-add_executable(checkpoint_store_test tests/checkpoint_store_test.cpp)
-target_link_libraries(checkpoint_store_test PRIVATE kadoka_shogi_checkpoint_store)
-add_test(NAME checkpoint_store_test COMMAND checkpoint_store_test)
 
 # { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_checkpoint_store] }
@@ -553,10 +586,12 @@ target_include_directories(kadoka_shogi_reference_trainer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/reference_trainer/include)
 target_link_libraries(kadoka_shogi_reference_trainer PUBLIC kadoka_shogi_checkpoint_store)
 
-# { 責務: [reference_trainer_test: 学習の収束・決定性・checkpoint再開・不正入力の拒否をCTestに登録する] }
-add_executable(reference_trainer_test tests/reference_trainer_test.cpp)
-target_link_libraries(reference_trainer_test PRIVATE kadoka_shogi_reference_trainer)
-add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
+if(BUILD_TESTING)
+  # { 責務: [reference_trainer_test: 学習の収束・決定性・checkpoint再開・不正入力の拒否をCTestに登録する] }
+  add_executable(reference_trainer_test tests/reference_trainer_test.cpp)
+  target_link_libraries(reference_trainer_test PRIVATE kadoka_shogi_reference_trainer)
+  add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
+endif()
 
 # { 責務: [kadoka_shogi_user_model_e2e: 指し手を採点する線形モデルと、作成・登録・読込のパイプラインを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_reference_trainer, kadoka_shogi_model_registry, kadoka_shogi_runtime, kadoka_shogi_dataset_transformer] }
@@ -573,38 +608,42 @@ add_executable(kadoka_user_model_e2e tools/user_model_e2e/main.cpp)
 add_dependencies(kadoka_user_model_e2e kadoka_rule_check)
 target_link_libraries(kadoka_user_model_e2e PRIVATE kadoka_shogi_user_model_e2e)
 install(TARGETS kadoka_user_model_e2e RUNTIME DESTINATION bin)
-add_test(NAME kadoka_user_model_e2e
-         COMMAND kadoka_user_model_e2e ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/user_model_e2e
-                 ${CMAKE_BINARY_DIR}/user_model_e2e_work)
+if(BUILD_TESTING)
+  add_test(NAME kadoka_user_model_e2e
+           COMMAND kadoka_user_model_e2e ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/user_model_e2e
+                   ${CMAKE_BINARY_DIR}/user_model_e2e_work)
+endif()
 
-add_executable(semantic_action_test tests/semantic_action_test.cpp)
-target_link_libraries(semantic_action_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME semantic_action_test COMMAND semantic_action_test)
+if(BUILD_TESTING)
+  add_executable(semantic_action_test tests/semantic_action_test.cpp)
+  target_link_libraries(semantic_action_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME semantic_action_test COMMAND semantic_action_test)
 
-add_executable(headless_match_test tests/headless_match_test.cpp)
-target_link_libraries(headless_match_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME headless_match_test COMMAND headless_match_test)
+  add_executable(headless_match_test tests/headless_match_test.cpp)
+  target_link_libraries(headless_match_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME headless_match_test COMMAND headless_match_test)
 
-add_executable(match_clock_test tests/match_clock_test.cpp)
-target_link_libraries(match_clock_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME match_clock_test COMMAND match_clock_test)
+  add_executable(match_clock_test tests/match_clock_test.cpp)
+  target_link_libraries(match_clock_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME match_clock_test COMMAND match_clock_test)
 
-add_executable(time_forfeit_test tests/time_forfeit_test.cpp)
-target_link_libraries(time_forfeit_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME time_forfeit_test COMMAND time_forfeit_test)
+  add_executable(time_forfeit_test tests/time_forfeit_test.cpp)
+  target_link_libraries(time_forfeit_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME time_forfeit_test COMMAND time_forfeit_test)
 
-add_executable(impasse_outcome_test tests/impasse_outcome_test.cpp)
-target_link_libraries(impasse_outcome_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME impasse_outcome_test COMMAND impasse_outcome_test)
+  add_executable(impasse_outcome_test tests/impasse_outcome_test.cpp)
+  target_link_libraries(impasse_outcome_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME impasse_outcome_test COMMAND impasse_outcome_test)
 
-add_executable(headless_impasse_test tests/headless_impasse_test.cpp)
-target_link_libraries(headless_impasse_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME headless_impasse_test COMMAND headless_impasse_test)
+  add_executable(headless_impasse_test tests/headless_impasse_test.cpp)
+  target_link_libraries(headless_impasse_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME headless_impasse_test COMMAND headless_impasse_test)
 
-add_executable(process_ai_backend_helper tests/process_ai_backend_helper.cpp)
+  add_executable(process_ai_backend_helper tests/process_ai_backend_helper.cpp)
 
-add_executable(process_ai_backend_test tests/process_ai_backend_test.cpp)
-target_link_libraries(process_ai_backend_test PRIVATE kadoka_shogi_runtime)
-add_test(NAME process_ai_backend_test
-         COMMAND process_ai_backend_test $<TARGET_FILE:process_ai_backend_helper> ${Python3_EXECUTABLE}
-                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/process_ai_backend_helper.py)
+  add_executable(process_ai_backend_test tests/process_ai_backend_test.cpp)
+  target_link_libraries(process_ai_backend_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME process_ai_backend_test
+           COMMAND process_ai_backend_test $<TARGET_FILE:process_ai_backend_helper> ${Python3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/process_ai_backend_helper.py)
+endif()
