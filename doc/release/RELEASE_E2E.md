@@ -68,5 +68,5 @@
 - 実 Training test（CI の煙試験より長い学習）。
 - 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。
 - Model Hub と package の基本フロー。
-- crash の検査（不正入力での信号終了の網羅）。現在は wire 検査の 2 つの失敗入力だけを確かめています。
+- crash の検査（不正入力での信号終了の網羅）。現在は 3 つの失敗入力（存在しない入力、壊れた fixture、切り詰めた fixture）を確かめています。
 - CMake の test 用 target を `BUILD_TESTING` で囲む作業。現在は、リリース用の build でも test 用 target が作られます。
