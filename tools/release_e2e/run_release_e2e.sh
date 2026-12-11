@@ -140,6 +140,16 @@ if [ "$blockers" -eq 0 ]; then
         blockers=$((blockers + 1))
         put '| error-recovery-corrupt-fixture | 失敗（作業用の複製を作れない） | - |\n'
     fi
+    # 切り詰めた fixture を配布成果物の複製に作り、検査が正常に失敗することを確かめる（配布物本体は変えない）。
+    truncated_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    if cp -r "$stage/share/kadoka/wire_v1" "$truncated_work/wire_v1" 2>/dev/null \
+        && head -c 5 "$truncated_work/wire_v1/player_action_move.json" >"$truncated_work/truncated.tmp" \
+        && mv "$truncated_work/truncated.tmp" "$truncated_work/wire_v1/player_action_move.json"; then
+        run_expect_failure "error-recovery-truncated-fixture" "$stage/bin/kadoka_wire_compat" "$truncated_work/wire_v1"
+    else
+        blockers=$((blockers + 1))
+        put '| error-recovery-truncated-fixture | 失敗（作業用の切り詰め fixture を作れない） | - |\n'
+    fi
 fi
 
 if [ "$blockers" -eq 0 ]; then
