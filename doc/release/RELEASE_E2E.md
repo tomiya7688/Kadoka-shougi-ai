@@ -69,4 +69,7 @@
 - 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。
 - Model Hub と package の基本フロー。
 - crash の検査（不正入力での信号終了の網羅）。現在は wire 検査の 2 つの失敗入力だけを確かめています。
-- CMake の test 用 target を `BUILD_TESTING` で囲む作業。現在は、リリース用の build でも test 用 target が作られます。
+
+## テスト用 target の切り離し（実装済み）
+
+CMake の標準オプション `BUILD_TESTING` で、テスト専用の実行ファイル（`*_test` と補助 target）と `add_test` を囲んでいます。既定は ON で、従来どおり全テストが作られます。`-DBUILD_TESTING=OFF` を指定すると、テスト用の実行ファイルは作られません。リリースの検査が使う `kadoka_wire_compat`、`kadoka_training_smoke`、`kadoka_user_model_e2e`、`kadoka_shogi` と、それらが依存するライブラリは OFF でも作られます。
