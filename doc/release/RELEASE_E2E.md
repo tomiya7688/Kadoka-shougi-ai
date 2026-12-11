@@ -29,6 +29,7 @@
 - 報告は `summary.md` に表で書きます。各検査のログは同じ場所の `<検査名>.log` に置き、報告からは相対名で示します。
 - 成果物の配置（`bin`、`share/kadoka/wire_v1`、`share/kadoka/training_smoke`、`share/kadoka/user_model_e2e`）が1つでも無ければ、release blocker とします。
 - 検査が終了コード 0 以外で終われば、release blocker とします。
+- 不正入力の検査（error recovery）は、終了コード 1 で clean に失敗することを求めます。信号による終了（クラッシュ）や、ほかの終了コードは release blocker とします。対象は、存在しない入力と、壊れた fixture を配布成果物の複製に置いた場合です。配布物本体は変えません。
 - 報告を書けない時も、合格とはせず release blocker とします。
 - 全検査が成功した時だけ「合格（release blocker は 0 件）」とします。
 - 使い方が誤っている時は終了コード 2 とします。
@@ -47,6 +48,7 @@
 
 - 実 Training test（CI の煙試験より長い学習）。
 - 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。
-- Model Hub と package の基本フロー、crash と error recovery の検査。
+- Model Hub と package の基本フロー。
+- crash の検査（不正入力での信号終了の網羅）。現在は wire 検査の 2 つの失敗入力だけを確かめています。
 - 機械で読める報告形式（現在は Markdown の要約とログ）。
 - CMake の test 用 target を `BUILD_TESTING` で囲む作業。現在は、リリース用の build でも test 用 target が作られます。

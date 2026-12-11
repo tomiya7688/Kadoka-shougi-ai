@@ -62,6 +62,22 @@ run_check() {
     fi
 }
 
+# 1b. 不正な入力で、正常な終了コード（1）で失敗すること。クラッシュ（信号による終了）は失敗として数える。
+# 引数: name（報告の名前）、残りは実行するコマンド。
+run_expect_failure() {
+    local name="$1"
+    shift
+    local log="$report/${name}.log"
+    "$@" >"$log" 2>&1
+    local code=$?
+    if [ "$code" -eq 1 ]; then
+        put '| %s | 成功（想定どおり終了コード 1 で失敗） | %s |\n' "$name" "${name}.log"
+    else
+        blockers=$((blockers + 1))
+        put '| %s | 失敗（終了コード %s、想定は 1） | %s |\n' "$name" "$code" "${name}.log"
+    fi
+}
+
 put '# リリース前E2E報告\n\n- 配布成果物: `%s`\n\n| 検査 | 結果 | ログ |\n| --- | --- | --- |\n' "$stage"
 
 # 2. 配布成果物の配置を確かめる。足りなければ以降の検査は意味がない。
@@ -80,6 +96,16 @@ if [ "$blockers" -eq 0 ]; then
     run_check "training-smoke" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_work"
     run_check "user-model-e2e" "$stage/bin/kadoka_user_model_e2e" "$stage/share/kadoka/user_model_e2e" "$user_work"
     run_check "cli-smoke" "$stage/bin/kadoka_shogi"
+    run_expect_failure "error-recovery-missing-input" "$stage/bin/kadoka_wire_compat" "$report/no-such-fixture"
+    # 壊れた fixture を配布成果物の複製に作り、検査が正常に失敗することを確かめる（配布物本体は変えない）。
+    corrupt_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    if cp -r "$stage/share/kadoka/wire_v1" "$corrupt_work/wire_v1" 2>/dev/null; then
+        printf '{}\n' >"$corrupt_work/wire_v1/player_action_move.json"
+        run_expect_failure "error-recovery-corrupt-fixture" "$stage/bin/kadoka_wire_compat" "$corrupt_work/wire_v1"
+    else
+        blockers=$((blockers + 1))
+        put '| error-recovery-corrupt-fixture | 失敗（作業用の複製を作れない） | - |\n'
+    fi
 fi
 
 if [ "$blockers" -eq 0 ]; then
