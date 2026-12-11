@@ -146,9 +146,11 @@ done
 if [ "$blockers" -eq 0 ]; then
     # 検査ごとの作業ディレクトリは、この実行で新しく作る。既存のデータは消さない。
     training_work="$(mktemp -d "$report/training-work.XXXXXX")" || exit 1
+    training_long_work="$(mktemp -d "$report/training-long-work.XXXXXX")" || exit 1
     user_work="$(mktemp -d "$report/user-model-work.XXXXXX")" || exit 1
     run_check "wire-compat" "$stage/bin/kadoka_wire_compat" "$stage/share/kadoka/wire_v1"
     run_check "training-smoke" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_work"
+    run_check "training-long" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_long_work" 30
     run_check "user-model-e2e" "$stage/bin/kadoka_user_model_e2e" "$stage/share/kadoka/user_model_e2e" "$user_work"
     run_check "cli-smoke" "$stage/bin/kadoka_shogi"
     run_expect_failure "error-recovery-missing-input" "$stage/bin/kadoka_wire_compat" "$report/no-such-fixture"

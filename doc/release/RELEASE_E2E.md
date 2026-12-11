@@ -65,7 +65,7 @@
 
 ## 未実装（1.0.0 の完了条件に対して残るもの）
 
-- 実 Training test（CI の煙試験より長い学習）。
+- 実データでの長い学習（実データの学習は未実装。epoch 数を指定した長めの学習は training-long で確かめています）。
 - 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。
 - Model Hub と package の基本フロー。
 - crash の検査（不正入力での信号終了の網羅）。現在は 4 つの wire 入力（存在しない入力、壊れた fixture、切り詰めた fixture、空の fixture）と、学習煙試験・ユーザーモデル E2E の欠損入力 2 つ（計 6 つ）を確かめています。

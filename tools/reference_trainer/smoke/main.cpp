@@ -14,7 +14,11 @@
 
 namespace {
 
+// 既定の epoch 数。第3引数を省いた時に使う。
 constexpr int kEpochs = 3;
+// 第3引数で指定できる epoch 数の上限と下限。
+constexpr int kMinEpochs = 2;
+constexpr int kMaxEpochs = 1000;
 constexpr std::uint64_t kSeed = 2026;
 
 // {
@@ -58,11 +62,30 @@ std::vector<kadoka::training::TrainingExample> load_dataset(const std::filesyste
 }
 
 // {
-//   責務: [run_smoke: 小さな学習を完走させ、checkpointの保存・再読込・推論を確かめる],
-//   引数: [fixture_dir: 同梱の固定データの場所], [work_dir: 出力先（checkpointを書く）]
+//   責務: [parse_epochs: 第3引数の文字列を epoch 数（2以上1000以下の整数）として読む],
+//   引数: [text: 第3引数の文字列]
+//   戻り値: [epochs: 読めた epoch 数]
+//   エラー: [整数として読めない、または範囲外の場合は invalid_argument]
+// }
+int parse_epochs(const std::string& text) {
+    char* end = nullptr;
+    const long value = std::strtol(text.c_str(), &end, 10);
+    if (text.empty() || end == nullptr || *end != '\0') {
+        throw std::invalid_argument("epochs is not an integer: " + text);
+    }
+    if (value < kMinEpochs || value > kMaxEpochs) {
+        throw std::invalid_argument("epochs must be from " + std::to_string(kMinEpochs) + " to " +
+                                    std::to_string(kMaxEpochs) + ": " + text);
+    }
+    return static_cast<int>(value);
+}
+
+// {
+//   責務: [run_smoke: 小さな学習を指定の epoch 数だけ完走させ、checkpointの保存・再読込・推論を確かめる],
+//   引数: [fixture_dir: 同梱の固定データの場所], [work_dir: 出力先（checkpointを書く）], [epochs: 学習する epoch 数]
 //   戻り値: []
 // }
-void run_smoke(const std::filesystem::path& fixture_dir, const std::filesystem::path& work_dir) {
+void run_smoke(const std::filesystem::path& fixture_dir, const std::filesystem::path& work_dir, int epochs) {
     const std::vector<kadoka::training::TrainingExample> data = load_dataset(fixture_dir / "tiny_linear.csv");
 
     kadoka::training::ReferenceTrainerConfig config;
@@ -72,16 +95,17 @@ void run_smoke(const std::filesystem::path& fixture_dir, const std::filesystem::
     config.config_hash = "training-smoke-v1";
     config.dataset_version = "tiny-linear-v1";
 
-    // 1. 数epochだけ学習し、損失が有限で下がることを確かめる。
+    // 1. 指定の epoch 数だけ学習し、損失が有限で下がることを確かめる。
     kadoka::training::LinearSgdTrainer trainer(config);
     const double first_loss = trainer.train_epoch(data);
     double last_loss = first_loss;
-    for (int epoch = 1; epoch < kEpochs; ++epoch) {
+    for (int epoch = 1; epoch < epochs; ++epoch) {
         last_loss = trainer.train_epoch(data);
         require(std::isfinite(last_loss), "training loss is not finite");
     }
     require(std::isfinite(first_loss) && last_loss < first_loss, "training loss did not decrease");
-    require(trainer.epoch() == kEpochs && trainer.step() == kEpochs * data.size(), "training counters are wrong");
+    require(trainer.epoch() == epochs && trainer.step() == static_cast<std::size_t>(epochs) * data.size(),
+            "training counters are wrong");
 
     // 2. checkpointを保存し、設定の識別子を付けて読み直す。
     const std::filesystem::path checkpoint = work_dir / "tiny_linear.ckpt";
@@ -93,31 +117,40 @@ void run_smoke(const std::filesystem::path& fixture_dir, const std::filesystem::
     // 3. 新しい学習器へ復元し、推論が有限値を返すことを確かめる。
     kadoka::training::LinearSgdTrainer restored(config);
     restored.restore_state(loaded);
-    require(restored.epoch() == kEpochs, "restored epoch is wrong");
+    require(restored.epoch() == epochs, "restored epoch is wrong");
     const double prediction = restored.predict({0.5, -0.5});
     require(std::isfinite(prediction), "inference returned a non-finite value");
     require(prediction == trainer.predict({0.5, -0.5}), "restored inference differs from the trained model");
 
-    std::cout << "training smoke: epochs=" << kEpochs << " first_loss=" << first_loss << " last_loss=" << last_loss
+    std::cout << "training smoke: epochs=" << epochs << " first_loss=" << first_loss << " last_loss=" << last_loss
               << " checkpoint=" << checkpoint.string() << '\n';
 }
 
 } // namespace
 
 // {
-//   責務: [main: 引数の固定データと出力先で学習の煙試験を行い、結果を終了コードで返す],
-//   引数: [argv: 固定データのディレクトリと出力先ディレクトリ],
+//   責務: [main: 引数の固定データと出力先、任意の epoch 数で学習の煙試験を行い、結果を終了コードで返す],
+//   引数: [argv: 固定データのディレクトリ、出力先ディレクトリ、任意の epoch 数（2以上1000以下、省略時は3）],
 //   戻り値: [exit_code: 成功0、失敗1、引数誤り2]
 // }
 int main(int argc, char** argv) {
-    if (argc != 3) {
-        std::cerr << "usage: kadoka_training_smoke <fixture-dir> <work-dir>\n";
+    if (argc != 3 && argc != 4) {
+        std::cerr << "usage: kadoka_training_smoke <fixture-dir> <work-dir> [epochs]\n";
         return 2;
+    }
+    int epochs = kEpochs;
+    if (argc == 4) {
+        try {
+            epochs = parse_epochs(argv[3]);
+        } catch (const std::invalid_argument& error) {
+            std::cerr << "Kadoka training smoke: invalid arguments: " << error.what() << '\n';
+            return 2;
+        }
     }
     try {
         const std::filesystem::path work_dir{argv[2]};
         std::filesystem::create_directories(work_dir);
-        run_smoke(argv[1], work_dir);
+        run_smoke(argv[1], work_dir, epochs);
         std::cout << "Kadoka training smoke: OK\n";
         return 0;
     } catch (const std::exception& error) {
