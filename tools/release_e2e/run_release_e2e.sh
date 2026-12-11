@@ -98,8 +98,8 @@ if [ "$blockers" -eq 0 ]; then
     run_check "cli-smoke" "$stage/bin/kadoka_shogi"
     run_expect_failure "error-recovery-missing-input" "$stage/bin/kadoka_wire_compat" "$report/no-such-fixture"
     # 壊れた fixture を配布成果物の複製に作り、検査が正常に失敗することを確かめる（配布物本体は変えない）。
-    corrupt_work="$report/error-recovery-work"
-    if mkdir -p "$corrupt_work" && cp -r "$stage/share/kadoka/wire_v1" "$corrupt_work/wire_v1" 2>/dev/null; then
+    corrupt_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    if cp -r "$stage/share/kadoka/wire_v1" "$corrupt_work/wire_v1" 2>/dev/null; then
         printf '{}\n' >"$corrupt_work/wire_v1/player_action_move.json"
         run_expect_failure "error-recovery-corrupt-fixture" "$stage/bin/kadoka_wire_compat" "$corrupt_work/wire_v1"
     else
