@@ -1,8 +1,8 @@
 # リリース前E2E検査
 
 - 目的: 1.0.0 のリリース候補を、配布成果物（`cmake --install` の結果）に対して検査し、release blocker（リリースを止める失敗）を判定します。
-- 状態: 一部実装です。報告・判定・手動 workflow は実装済みです。長い実 Training test、UI の full profile、Model Hub の基本フローは未実装です。
-- 最終確認日: 2026-12-09
+- 状態: 一部実装です。報告（Markdown と機械で読める result.json）・判定・手動 workflow は実装済みです。長い実 Training test、UI の full profile、Model Hub の基本フローは未実装です。
+- 最終確認日: 2026-12-11
 - 関連文書: [1.0.0 リリース到達条件](1.0.0.md)、[1.0.0 手動リリース確認チェックリスト](1.0.0-manual-checklist.md)、[実行手順](RELEASE_E2E_RUNBOOK.md)、[ADR-0001](../adr/0001-release-e2e-runner.md)
 
 ## 要約
@@ -27,11 +27,30 @@
 ## 報告と判定
 
 - 報告は `summary.md` に表で書きます。各検査のログは同じ場所の `<検査名>.log` に置き、報告からは相対名で示します。
+
+- 同じ内容を `result.json`（同じ報告先）にも書きます。JSON は 1 個で、キーは次のとおりです。
+
+  ```json
+  {"verdict":"pass","release_blockers":0,"checks":[{"name":"wire-compat","status":"pass","exit_code":0,"log":"wire-compat.log"}]}
+  ```
+
+  - `verdict`: `pass`（合格）または `fail`（不合格）です。
+  - `release_blockers`: release blocker の件数です。
+  - `checks`: 検査ごとの要素です。`name` は検査名、`status` は `pass` または `fail`、`exit_code` は終了コード、`log` は報告先からの相対パスです。
+  - `checks` に入るのは、実行した検査（通常の検査と不正入力の検査）だけです。成果物の配置の不足は `release_blockers` に数えますが、`checks` には入りません。
+  - 一時ファイルに書いてから置き換えます。書けない時は終了コード 1 にします。
+  - 実行のたびに、前回の `result.json` を消してから書きます。
+
 - 成果物の配置（`bin`、`share/kadoka/wire_v1`、`share/kadoka/training_smoke`、`share/kadoka/user_model_e2e`）が1つでも無ければ、release blocker とします。
+
 - 検査が終了コード 0 以外で終われば、release blocker とします。
+
 - 不正入力の検査（error recovery）は、終了コード 1 で clean に失敗することを求めます。信号による終了（クラッシュ）や、ほかの終了コードは release blocker とします。対象は、存在しない入力と、壊れた fixture を配布成果物の複製に置いた場合です。配布物本体は変えません。
+
 - 報告を書けない時も、合格とはせず release blocker とします。
+
 - 全検査が成功した時だけ「合格（release blocker は 0 件）」とします。
+
 - 使い方が誤っている時は終了コード 2 とします。
 
 ## 設計判断
@@ -50,5 +69,4 @@
 - 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。
 - Model Hub と package の基本フロー。
 - crash の検査（不正入力での信号終了の網羅）。現在は wire 検査の 2 つの失敗入力だけを確かめています。
-- 機械で読める報告形式（現在は Markdown の要約とログ）。
 - CMake の test 用 target を `BUILD_TESTING` で囲む作業。現在は、リリース用の build でも test 用 target が作られます。
