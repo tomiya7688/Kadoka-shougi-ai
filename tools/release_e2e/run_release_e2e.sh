@@ -70,23 +70,32 @@ run_check() {
     fi
 }
 
-# 1a. 終了コード 0 に加えて、ログ（標準出力と標準エラー出力）に想定の文言（固定文字列）が含まれること。
-# 終了コード 0 だけでは別の出力でも通ってしまうため、text が含まれることも求める。
-# 引数: name（報告の名前）、text（ログに含まれているべき固定文字列）、残りは実行するコマンド。
-# 戻り値: なし（合否は表・checks・blockers に反映する）。
-run_check_with_text() {
+# {
+#   "責務": "終了コード 0 に加えて、標準出力だけに想定の文言（固定文字列）が含まれることを判定する。",
+#   "処理": "標準出力は ${name}.log、標準エラー出力は ${name}.err.log に分けて保存する。標準エラーに出た文言は判定に使わない。",
+#   "引数": {
+#     "name": "報告の名前（ログ名の接頭辞）",
+#     "text": "標準出力のログに含まれているべき固定文字列",
+#     "残り": "実行するコマンドとその引数"
+#   },
+#   "戻り値": "なし（合否は表・checks・blockers に反映する）",
+#   "副作用": "report 配下にログを書き、put・checks・blockers を更新する",
+#   "補足": "標準出力と標準エラーを別のログに分け、標準出力だけを grep する。標準エラーの文言では通らない。"
+# }
+run_check_stdout_with_text() {
     local name="$1"
     local text="$2"
     shift 2
     local log="$report/${name}.log"
-    "$@" >"$log" 2>&1
+    local err_log="$report/${name}.err.log"
+    "$@" >"$log" 2>"$err_log"
     local code=$?
     if [ "$code" -eq 0 ] && grep -F -q -- "$text" "$log"; then
-        put '| %s | 成功（終了コード 0、想定文言あり） | %s |\n' "$name" "${name}.log"
+        put '| %s | 成功（終了コード 0、標準出力に想定文言あり） | %s |\n' "$name" "${name}.log"
         checks+=("{\"name\":\"$name\",\"status\":\"pass\",\"exit_code\":0,\"log\":\"${name}.log\"}")
     else
         blockers=$((blockers + 1))
-        put '| %s | 失敗（終了コード %s、想定は 0、想定文言なし） | %s |\n' "$name" "$code" "${name}.log"
+        put '| %s | 失敗（終了コード %s、想定は 0、標準出力に想定文言なし） | %s |\n' "$name" "$code" "${name}.log"
         checks+=("{\"name\":\"$name\",\"status\":\"fail\",\"exit_code\":$code,\"log\":\"${name}.log\"}")
     fi
 }
@@ -195,7 +204,7 @@ if [ "$blockers" -eq 0 ]; then
     run_check "user-model-e2e" "$stage/bin/kadoka_user_model_e2e" "$stage/share/kadoka/user_model_e2e" "$user_work"
     run_check "cli-smoke" "$stage/bin/kadoka_shogi"
     # CLI の引数の契約: --help は終了コード 0、未知のオプションは使い方を出して終了コード 2。
-    run_check_with_text "cli-help" "usage: kadoka_shogi" "$stage/bin/kadoka_shogi" --help
+    run_check_stdout_with_text "cli-help" "usage: kadoka_shogi" "$stage/bin/kadoka_shogi" --help
     run_expect_usage_error "cli-unknown-option" "$stage/bin/kadoka_shogi" --no-such-option
     run_expect_failure "error-recovery-missing-input" "$stage/bin/kadoka_wire_compat" "$report/no-such-fixture"
     # 壊れた fixture を配布成果物の複製に作り、検査が正常に失敗することを確かめる（配布物本体は変えない）。
