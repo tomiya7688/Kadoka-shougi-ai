@@ -8,10 +8,11 @@
 from __future__ import annotations
 
 import os
+import queue
 import re
-import select
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 # 応答を待つ秒数。正常な応答は即座に返る。
@@ -37,40 +38,83 @@ def resolve_engine_path(argv: list[str]) -> Path | None:
 
 # {
 #   責務: [LineReader: 子プロセスの標準出力を、タイムアウト付きで1行ずつ読む]
-#   フィールド: [fd: 読み取り元の file descriptor], [buffer: 未処理のバイト列]
-#   副作用: [fd: 読み取りで内部バッファが進む]
-#   補足: [select で待つため、Python 側のバッファに残った行を取りこぼさないよう os.read だけを使う]
+#   フィールド: [fd: 読み取り元の file descriptor], [lines: 読んだ行・EOF・例外を順に入れる queue]
+#   副作用: [fd: 起動時に daemon スレッドが読み続ける]
+#   補足: [select はパイプに使えない Windows でも動くよう、読み取りは専用スレッドで行い、本体は queue で待つ]
 # }
 class LineReader:
     # {
-    #   責務: [__init__: 読み取り元を保持する]
+    #   責務: [__init__: 読み取り元を保持し、行を読むスレッドを起動する]
     #   引数: [fd: 読み取り元の file descriptor]
     #   戻り値: [なし]
+    #   副作用: [daemon スレッドを開始する]
     # }
     def __init__(self, fd: int) -> None:
         self.fd = fd
-        self.buffer = bytearray()
+        self.lines: queue.Queue[object] = queue.Queue()
+        # EOF を読んだ後の read_line が待ち続けないよう、状態を持つ。
+        self.closed = False
+        # 子プロセス終了後にテストを止められるよう daemon にする。
+        self.thread = threading.Thread(target=self._pump, daemon=True)
+        self.thread.start()
+
+    # {
+    #   責務: [_pump: 読み取り元から行を切り出し、queue に入れる（スレッド本体）]
+    #   処理: ["os.read で読み足す", "改行ごとに1行を queue に入れる", "EOF では EOF の印を入れて終わる"]
+    #   引数: [なし]
+    #   戻り値: [なし]
+    #   エラー: [UnicodeDecodeError: 行が UTF-8 でない場合は queue に入れて read_line で再送出する]
+    #   補足: [os.read はパイプで Windows でも使える]
+    # }
+    def _pump(self) -> None:
+        buffer = bytearray()
+        while True:
+            try:
+                chunk = os.read(self.fd, 4096)
+            except OSError as error:
+                # 読み取りに失敗したら、その例外を read_line へ渡して終わる。
+                self.lines.put(error)
+                return
+            if not chunk:
+                # 残りの未完成の行は捨て、EOF の印を入れる。
+                self.lines.put(_EOF)
+                return
+            buffer += chunk
+            while b"\n" in buffer:
+                index = buffer.index(b"\n")
+                raw = bytes(buffer[:index])
+                del buffer[: index + 1]
+                try:
+                    self.lines.put(raw.decode("utf-8"))
+                except UnicodeDecodeError as error:
+                    self.lines.put(error)
+                    return
 
     # {
     #   責務: [read_line: 次の1行をタイムアウト付きで読む]
-    #   処理: ["バッファに改行があれば取り出す", "無ければ select で待って読み足す", "時間切れなら例外にする"]
+    #   処理: ["queue から次の項目を制限時間付きで取り出す", "EOF なら EOFError にする", "時間切れなら TimeoutError にする"]
     #   引数: [timeout: 待つ秒数]
     #   戻り値: [line: 改行を除いた1行]
-    #   エラー: [TimeoutError: 制限時間内に1行揃わなかった]
+    #   エラー: [TimeoutError: 制限時間内に1行揃わなかった], [EOFError: 応答前に終了した]
     # }
     def read_line(self, timeout: float) -> str:
-        while b"\n" not in self.buffer:
-            ready, _, _ = select.select([self.fd], [], [], timeout)
-            if not ready:
-                raise TimeoutError("USI エンジンの応答がありません")
-            chunk = os.read(self.fd, 4096)
-            if not chunk:
-                raise EOFError("USI エンジンが応答前に終了しました")
-            self.buffer += chunk
-        index = self.buffer.index(b"\n")
-        line = bytes(self.buffer[:index]).decode("utf-8")
-        del self.buffer[: index + 1]
-        return line
+        if self.closed:
+            raise EOFError("USI エンジンが応答前に終了しました")
+        try:
+            item = self.lines.get(timeout=timeout)
+        except queue.Empty:
+            raise TimeoutError("USI エンジンの応答がありません") from None
+        if item is _EOF:
+            self.closed = True
+            raise EOFError("USI エンジンが応答前に終了しました")
+        if isinstance(item, BaseException):
+            raise item
+        assert isinstance(item, str)
+        return item
+
+
+# 読み取りスレッドが EOF を伝えるための印。
+_EOF = object()
 
 
 # {
