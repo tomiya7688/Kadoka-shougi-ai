@@ -45,7 +45,7 @@
 | [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                 | 公式の対局時計と時間切れの扱い                             |
 | [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.md)                  | GUIなしで2つのエンジンを対戦させる仕様                       |
 | [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                             | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                  |
-| [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件      |
+| [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
 | [Kadoka USI エンジン](specifications/KADOKA_USI_ENGINE.md)                       | 合法手を USI で返す `kadoka_usi_engine` の入出力と未対応範囲 |
 | [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                         |
 | [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                   |
