@@ -41,6 +41,8 @@
   - 一時ファイルに書いてから置き換えます。書けない時は終了コード 1 にします。
   - 実行のたびに、前回の `result.json` を消してから書きます。
 
+- CLI の引数の契約を確かめます。`--help` は使い方を標準出力に出して終了コード 0、未知のオプションは使い方を標準エラーに出して終了コード 2 で終わります。
+
 - 成果物の配置（`bin`、`share/kadoka/wire_v1`、`share/kadoka/training_smoke`、`share/kadoka/user_model_e2e`）が1つでも無ければ、release blocker とします。
 
 - 検査が終了コード 0 以外で終われば、release blocker とします。
