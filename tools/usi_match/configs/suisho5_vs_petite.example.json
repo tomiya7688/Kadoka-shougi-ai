@@ -1,0 +1,24 @@
+{
+  "engines": {
+    "a": {
+      "name": "suisho5",
+      "command": "<ENGINE_DIR>/YaneuraOu-by-gcc",
+      "options": {"EvalDir": "<EVAL_DIR_SUISHO5>", "Threads": 1, "USI_Hash": 256}
+    },
+    "b": {
+      "name": "suisho_petite",
+      "command": "<ENGINE_DIR>/YaneuraOu-by-gcc",
+      "options": {"EvalDir": "<EVAL_DIR_PETITE>", "Threads": 1, "USI_Hash": 256}
+    }
+  },
+  "match": {
+    "games": 100,
+    "seed": 1,
+    "go": {"nodes": 20000},
+    "max_plies": 320,
+    "opening_plies": 8,
+    "jobs": 4,
+    "timeout_margin_ms": 5000,
+    "pass_threshold": 0.55
+  }
+}
