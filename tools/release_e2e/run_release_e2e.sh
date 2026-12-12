@@ -239,6 +239,26 @@ if [ "$blockers" -eq 0 ]; then
     run_expect_failure_with_text "error-recovery-missing-training-dataset" "cannot be opened" "$stage/bin/kadoka_training_smoke" "$report/no-such-dataset" "$training_work"
     # ユーザーモデル E2E に存在しないデータを渡し、検査が正常に失敗（終了コード 1）することを確かめる。
     run_expect_failure_with_text "error-recovery-missing-user-model-dataset" "cannot open move dataset" "$stage/bin/kadoka_user_model_e2e" "$report/no-such-dataset" "$user_work"
+    # 学習煙試験の fixture を「{」だけの内容に差し替えた複製を作り、データが無いとして終了コード 1 で失敗することを確かめる（配布物本体は変えない）。
+    brace_training_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    brace_training_run="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    if cp -r "$stage/share/kadoka/training_smoke" "$brace_training_work/training_smoke" 2>/dev/null \
+        && printf '{' >"$brace_training_work/training_smoke/tiny_linear.csv"; then
+        run_expect_failure_with_text "error-recovery-brace-training-dataset" "training smoke dataset has no rows" "$stage/bin/kadoka_training_smoke" "$brace_training_work/training_smoke" "$brace_training_run"
+    else
+        blockers=$((blockers + 1))
+        put '| error-recovery-brace-training-dataset | 失敗（作業用の「{」fixture を作れない） | - |\n'
+    fi
+    # ユーザーモデル E2E の fixture を「{」だけの内容に差し替えた複製を作り、データが無いとして終了コード 1 で失敗することを確かめる（配布物本体は変えない）。
+    brace_user_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    brace_user_run="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    if cp -r "$stage/share/kadoka/user_model_e2e" "$brace_user_work/user_model_e2e" 2>/dev/null \
+        && printf '{' >"$brace_user_work/user_model_e2e/move_targets.csv"; then
+        run_expect_failure_with_text "error-recovery-brace-user-model-dataset" "move dataset has no rows" "$stage/bin/kadoka_user_model_e2e" "$brace_user_work/user_model_e2e" "$brace_user_run"
+    else
+        blockers=$((blockers + 1))
+        put '| error-recovery-brace-user-model-dataset | 失敗（作業用の「{」fixture を作れない） | - |\n'
+    fi
 fi
 
 if [ "$blockers" -eq 0 ]; then
