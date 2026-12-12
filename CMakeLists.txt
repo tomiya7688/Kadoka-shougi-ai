@@ -647,3 +647,8 @@ if(BUILD_TESTING)
            COMMAND process_ai_backend_test $<TARGET_FILE:process_ai_backend_helper> ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/process_ai_backend_helper.py)
 endif()
+
+if(BUILD_TESTING)
+  add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
+                                       ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
+endif()

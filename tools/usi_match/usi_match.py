@@ -1,0 +1,590 @@
+#!/usr/bin/env python3
+"""外部 USI エンジン 2 つを対局させ、勝率と 95% Wilson 区間を出す CLI。
+
+仕様の正本は doc/specifications/USI_MATCH_RUNNER.md。標準ライブラリだけで動く。
+"""
+
+import argparse
+import concurrent.futures
+import json
+import math
+import os
+import queue
+import random
+import subprocess
+import sys
+import threading
+import time
+
+# 95% 信頼区間の標準正規分布の両側 z 値
+Z_95 = 1.959963984540054
+# 開始局面生成で使う候補数（MultiPV）
+OPENING_MULTIPV = 4
+# 開始局面生成の go nodes
+OPENING_NODES = 1000
+# usi / isready の応答待ち秒数
+HANDSHAKE_TIMEOUT_S = 60.0
+# 標準エラーログを残す最大バイト数（末尾のみ）
+STDERR_TAIL_BYTES = 20000
+# 判定の表記
+VERDICT_PASS = "合格"
+VERDICT_FAIL = "不合格"
+VERDICT_HOLD = "判定保留"
+
+
+# {
+#   "責務": {"ConfigError": "設定ファイルの内容が仕様に合わない時のエラー"}
+# }
+class ConfigError(Exception):
+    pass
+
+
+# {
+#   "責務": {"EngineStartError": "エンジンの起動・初期化に失敗した時のエラー"}
+# }
+class EngineStartError(Exception):
+    pass
+
+
+# {
+#   "責務": {"EngineTimeout": "bestmove が制限時間内に返らなかった時の通知"}
+# }
+class EngineTimeout(Exception):
+    pass
+
+
+# {
+#   "責務": {"EngineCrash": "エンジンが終了・EOF した時の通知"}
+# }
+class EngineCrash(Exception):
+    pass
+
+
+# {
+#   "責務": {"wilson_interval": "得点の 95% Wilson 区間を計算する"},
+#   "処理": ["局数が 0 なら (0, 1) を返す", "Wilson の式で下限と上限を求める"],
+#   "引数": {"score": "得点（勝ち + 0.5 * 引き分け）", "n": "局数"},
+#   "戻り値": ["下限", "上限"]
+# }
+def wilson_interval(score, n):
+    if n <= 0:
+        return 0.0, 1.0
+    p = score / n
+    z2 = Z_95 * Z_95
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    half = Z_95 * math.sqrt(p * (1.0 - p) / n + z2 / (4.0 * n * n)) / denom
+    return max(0.0, center - half), min(1.0, center + half)
+
+
+# {
+#   "責務": {"judge": "区間と閾値から合格・不合格・判定保留を決める"},
+#   "処理": ["下限が閾値以上なら合格", "上限が閾値未満なら不合格", "それ以外は判定保留"],
+#   "引数": {"lower": "区間の下限", "upper": "区間の上限", "threshold": "pass_threshold"},
+#   "戻り値": {"verdict": "判定の文字列"}
+# }
+def judge(lower, upper, threshold):
+    if lower >= threshold:
+        return VERDICT_PASS
+    if upper < threshold:
+        return VERDICT_FAIL
+    return VERDICT_HOLD
+
+
+# {
+#   "責務": {"summarize": "対局結果の一覧から集計と判定を作る"},
+#   "処理": ["勝敗・引き分け・理由を数える", "得点と Wilson 区間を求める", "判定する"],
+#   "引数": {"games": "対局結果の辞書のリスト", "threshold": "pass_threshold"},
+#   "戻り値": {"summary": "summary.json の元になる辞書"}
+# }
+def summarize(games, threshold):
+    a_win = sum(1 for g in games if g["result"] == "a_win")
+    b_win = sum(1 for g in games if g["result"] == "b_win")
+    draw = sum(1 for g in games if g["result"] == "draw")
+    n = len(games)
+    points = a_win + 0.5 * draw
+    score = points / n if n else 0.0
+    lower, upper = wilson_interval(points, n)
+    reasons = {}
+    for g in games:
+        reasons[g["reason"]] = reasons.get(g["reason"], 0) + 1
+    return {
+        "games": n,
+        "a_win": a_win,
+        "b_win": b_win,
+        "draw": draw,
+        "score": score,
+        "wilson_lower": lower,
+        "wilson_upper": upper,
+        "pass_threshold": threshold,
+        "verdict": judge(lower, upper, threshold),
+        "reasons": reasons,
+    }
+
+
+# {
+#   "責務": {"_require_int": "設定値が条件を満たす整数か検証する"},
+#   "処理": ["bool を除く整数か確認する", "下限未満ならエラー"],
+#   "引数": {"obj": "辞書", "key": "キー", "minimum": "許す最小値", "label": "エラー表示名"},
+#   "戻り値": {"value": "検証済みの整数"},
+#   "エラー": {"ConfigError": "整数でない、または下限未満"}
+# }
+def _require_int(obj, key, minimum, label):
+    value = obj.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise ConfigError(f"{label} は {minimum} 以上の整数で指定してください")
+    return value
+
+
+# {
+#   "責務": {"validate_config": "設定辞書を検証し、既定値を補って返す"},
+#   "処理": ["engines の a/b を検証する", "match の各項目を検証する", "go は nodes か byoyomi_ms の一方だけ許す"],
+#   "引数": {"cfg": "JSON から読んだ設定辞書"},
+#   "戻り値": {"cfg": "検証・補完済みの設定辞書"},
+#   "エラー": {"ConfigError": "仕様に合わない設定"},
+#   "補足": ["engines の args（文字列のリスト）は任意で、command の後ろに渡す引数"]
+# }
+def validate_config(cfg):
+    if not isinstance(cfg, dict):
+        raise ConfigError("設定のトップレベルはオブジェクトにしてください")
+    engines = cfg.get("engines")
+    if not isinstance(engines, dict):
+        raise ConfigError("engines がありません")
+    for side in ("a", "b"):
+        eng = engines.get(side)
+        if not isinstance(eng, dict):
+            raise ConfigError(f"engines.{side} がありません")
+        if not isinstance(eng.get("name"), str) or not eng["name"]:
+            raise ConfigError(f"engines.{side}.name は空でない文字列にしてください")
+        if not isinstance(eng.get("command"), str) or not eng["command"]:
+            raise ConfigError(f"engines.{side}.command は空でない文字列にしてください")
+        opts = eng.setdefault("options", {})
+        if not isinstance(opts, dict):
+            raise ConfigError(f"engines.{side}.options はオブジェクトにしてください")
+        args = eng.setdefault("args", [])
+        if not isinstance(args, list) or not all(isinstance(x, str) for x in args):
+            raise ConfigError(f"engines.{side}.args は文字列のリストにしてください")
+    match = cfg.get("match")
+    if not isinstance(match, dict):
+        raise ConfigError("match がありません")
+    games = _require_int(match, "games", 2, "match.games")
+    if games % 2 != 0:
+        raise ConfigError("match.games は偶数にしてください")
+    match.setdefault("seed", 1)
+    _require_int(match, "seed", -(2**63), "match.seed")
+    match.setdefault("max_plies", 320)
+    _require_int(match, "max_plies", 1, "match.max_plies")
+    match.setdefault("opening_plies", 8)
+    _require_int(match, "opening_plies", 0, "match.opening_plies")
+    match.setdefault("jobs", 1)
+    _require_int(match, "jobs", 1, "match.jobs")
+    match.setdefault("timeout_margin_ms", 5000)
+    _require_int(match, "timeout_margin_ms", 1, "match.timeout_margin_ms")
+    match.setdefault("pass_threshold", 0.55)
+    thr = match["pass_threshold"]
+    if isinstance(thr, bool) or not isinstance(thr, (int, float)) or not 0.0 < thr < 1.0:
+        raise ConfigError("match.pass_threshold は 0 より大きく 1 より小さい数にしてください")
+    go = match.get("go")
+    if not isinstance(go, dict):
+        raise ConfigError("match.go がありません")
+    keys = set(go.keys())
+    if keys not in ({"nodes"}, {"byoyomi_ms"}):
+        raise ConfigError("match.go は nodes か byoyomi_ms のどちらか一方だけを指定してください")
+    _require_int(go, next(iter(keys)), 1, "match.go." + next(iter(keys)))
+    return cfg
+
+
+# {
+#   "責務": {"load_config": "設定 JSON を読んで検証する"},
+#   "処理": ["ファイルを読む", "JSON を解析する", "validate_config で検証する"],
+#   "引数": {"path": "設定ファイルのパス"},
+#   "戻り値": {"cfg": "検証済みの設定辞書"},
+#   "エラー": {"ConfigError": "読めない、または内容が不正"}
+# }
+def load_config(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"設定ファイルを読めません: {exc}") from exc
+    return validate_config(cfg)
+
+
+# {
+#   "責務": {"UsiEngine": "外部 USI エンジン 1 プロセスとの入出力を扱う"},
+#   "フィールド": {"proc": "子プロセス", "lines": "標準出力の行キュー", "stderr_path": "標準エラーの保存先"},
+#   "処理": ["起動する", "読み取りスレッドで行をキューへ入れる", "期限付きで行を読む", "終了する"]
+# }
+class UsiEngine:
+    # {
+    #   "責務": {"__init__": "エンジンプロセスを起動し読み取りスレッドを始める"},
+    #   "処理": ["Popen で起動する", "stdout 読み取りスレッドを開始する"],
+    #   "引数": {"spec": "engines.a/b の設定", "stderr_path": "標準エラーの保存先"},
+    #   "戻り値": [],
+    #   "エラー": {"EngineStartError": "起動できない"}
+    # }
+    def __init__(self, spec, stderr_path):
+        self.name = spec["name"]
+        self.stderr_path = stderr_path
+        self.lines = queue.Queue()
+        try:
+            self._err = open(stderr_path, "wb")
+            self.proc = subprocess.Popen(
+                [spec["command"]] + list(spec.get("args", [])),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=self._err,
+            )
+        except OSError as exc:
+            # 起動に失敗したら開いたログファイルを閉じる
+            if getattr(self, "_err", None):
+                self._err.close()
+            raise EngineStartError(f"{self.name} を起動できません: {exc}") from exc
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    # {
+    #   "責務": {"_pump": "標準出力を行ごとにキューへ入れ、EOF で None を入れる"},
+    #   "処理": ["行を読む", "デコードしてキューへ", "EOF で None"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def _pump(self):
+        for raw in self.proc.stdout:
+            self.lines.put(raw.decode("utf-8", errors="replace").rstrip("\r\n"))
+        self.lines.put(None)
+
+    # {
+    #   "責務": {"send": "1 行をエンジンへ送る"},
+    #   "処理": ["改行付きで書く", "flush する"],
+    #   "引数": {"text": "送るコマンド"},
+    #   "戻り値": [],
+    #   "エラー": {"EngineCrash": "パイプが閉じている"}
+    # }
+    def send(self, text):
+        try:
+            self.proc.stdin.write((text + "\n").encode("utf-8"))
+            self.proc.stdin.flush()
+        except (OSError, ValueError) as exc:
+            raise EngineCrash(f"{self.name} へ送信できません") from exc
+
+    # {
+    #   "責務": {"read_line": "期限までに 1 行を読む"},
+    #   "処理": ["キューから待つ", "None なら EOF として crash", "時間切れなら timeout"],
+    #   "引数": {"deadline": "time.monotonic の期限"},
+    #   "戻り値": {"line": "読んだ行"},
+    #   "エラー": {"EngineCrash": "EOF", "EngineTimeout": "期限超過"}
+    # }
+    def read_line(self, deadline):
+        remaining = deadline - time.monotonic()
+        try:
+            line = self.lines.get(timeout=max(remaining, 0.0))
+        except queue.Empty:
+            raise EngineTimeout(self.name) from None
+        if line is None:
+            self.lines.put(None)
+            raise EngineCrash(f"{self.name} が終了しました")
+        return line
+
+    # {
+    #   "責務": {"wait_for": "指定の行が来るまで読み捨てる"},
+    #   "処理": ["行を読む", "一致したら返す"],
+    #   "引数": {"token": "期待する行", "timeout_s": "待ち秒数"},
+    #   "戻り値": [],
+    #   "エラー": {"EngineStartError": "時間切れ・終了"}
+    # }
+    def wait_for(self, token, timeout_s):
+        deadline = time.monotonic() + timeout_s
+        try:
+            while self.read_line(deadline).strip() != token:
+                pass
+        except (EngineTimeout, EngineCrash) as exc:
+            raise EngineStartError(f"{self.name} が {token} を返しませんでした") from exc
+
+    # {
+    #   "責務": {"handshake": "usi / setoption / isready の初期化を行う"},
+    #   "処理": ["usi を送り usiok を待つ", "options を setoption する", "isready を送り readyok を待つ"],
+    #   "引数": {"options": "setoption の辞書"},
+    #   "戻り値": [],
+    #   "エラー": {"EngineStartError": "初期化に失敗"}
+    # }
+    def handshake(self, options):
+        try:
+            self.send("usi")
+            self.wait_for("usiok", HANDSHAKE_TIMEOUT_S)
+            for key, value in options.items():
+                self.send(f"setoption name {key} value {value}")
+            self.send("isready")
+            self.wait_for("readyok", HANDSHAKE_TIMEOUT_S)
+            self.send("usinewgame")
+        except EngineCrash as exc:
+            raise EngineStartError(str(exc)) from exc
+
+    # {
+    #   "責務": {"go": "局面を送って go し、info と bestmove を集める"},
+    #   "処理": ["position を送る", "go を送る", "bestmove まで読む", "multipv ごとの pv 先頭手を集める"],
+    #   "引数": {"moves": "開始局面からの指し手列", "go_args": "go の引数文字列", "wait_s": "待ち秒数"},
+    #   "戻り値": ["bestmove の手", "multipv 順の候補手リスト"],
+    #   "エラー": {"EngineTimeout": "期限超過", "EngineCrash": "終了"}
+    # }
+    def go(self, moves, go_args, wait_s):
+        pos = "position startpos"
+        if moves:
+            pos += " moves " + " ".join(moves)
+        self.send(pos)
+        self.send("go " + go_args)
+        deadline = time.monotonic() + wait_s
+        cands = {}
+        while True:
+            tokens = self.read_line(deadline).split()
+            if not tokens:
+                continue
+            if tokens[0] == "info" and "pv" in tokens:
+                i = tokens.index("pv")
+                if i + 1 < len(tokens):
+                    k = 1
+                    if "multipv" in tokens:
+                        j = tokens.index("multipv")
+                        if j + 1 < len(tokens) and tokens[j + 1].isdigit():
+                            k = int(tokens[j + 1])
+                    cands[k] = tokens[i + 1]
+            elif tokens[0] == "bestmove" and len(tokens) >= 2:
+                return tokens[1], [cands[k] for k in sorted(cands)]
+
+    # {
+    #   "責務": {"close": "エンジンを終了し標準エラーを末尾だけに切り詰める"},
+    #   "処理": ["quit を送る", "待って kill する", "ログを末尾だけ残す"],
+    #   "引数": {},
+    #   "戻り値": [],
+    #   "副作用": {"stderr_path": "長い場合は末尾だけにする"}
+    # }
+    def close(self):
+        try:
+            self.send("quit")
+        except EngineCrash:
+            pass
+        try:
+            self.proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        for stream in (self.proc.stdin, self.proc.stdout, self._err):
+            try:
+                stream.close()
+            except OSError:
+                pass
+        try:
+            size = os.path.getsize(self.stderr_path)
+            if size > STDERR_TAIL_BYTES:
+                with open(self.stderr_path, "rb") as f:
+                    f.seek(size - STDERR_TAIL_BYTES)
+                    tail = f.read()
+                with open(self.stderr_path, "wb") as f:
+                    f.write(tail)
+        except OSError:
+            pass
+
+
+# {
+#   "責務": {"_go_args": "go の引数文字列と待ち秒数を作る"},
+#   "処理": ["nodes か byoyomi を選ぶ", "上限 + timeout_margin_ms を待ち時間にする"],
+#   "引数": {"match": "match 設定"},
+#   "戻り値": ["go の引数文字列", "待ち秒数"]
+# }
+def _go_args(match):
+    go = match["go"]
+    margin = match["timeout_margin_ms"]
+    if "nodes" in go:
+        return f"nodes {go['nodes']}", margin / 1000.0
+    return f"byoyomi {go['byoyomi_ms']}", (go["byoyomi_ms"] + margin) / 1000.0
+
+
+# {
+#   "責務": {"play_game": "1 局を指して結果の辞書を返す"},
+#   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "手番のエンジンへ go し終局を判定する", "エンジンを閉じる"],
+#   "引数": {"cfg": "検証済み設定", "game_no": "局番号", "opening_idx": "開始局面の番号", "a_is_black": "a が先手か", "opening": "開始局面の手列か None", "rng": "開始局面用の乱数", "out_dir": "出力先", "abort": "中断イベント"},
+#   "戻り値": ["結果の辞書", "開始局面の手列"],
+#   "エラー": {"EngineStartError": "起動・初期化・開始局面生成の失敗"}
+# }
+def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abort):
+    match = cfg["match"]
+    go_args, wait_s = _go_args(match)
+    sides = {}
+    engines = {}
+    try:
+        for side in ("a", "b"):
+            path = os.path.join(out_dir, f"engine_stderr_g{game_no}_{side}.log")
+            spec = cfg["engines"][side]
+            engines[side] = UsiEngine(spec, path)
+            engines[side].handshake(spec["options"])
+        sides = {"black": "a" if a_is_black else "b", "white": "b" if a_is_black else "a"}
+        if opening is None:
+            opening = _make_opening(engines, sides, match, rng)
+        moves = list(opening)
+        for e in engines.values():
+            e.send("setoption name MultiPV value 1")
+        result, reason = "draw", "max_plies"
+        while len(moves) < match["max_plies"]:
+            if abort.is_set():
+                raise EngineStartError("他の対局の失敗により中断しました")
+            mover = sides["black"] if len(moves) % 2 == 0 else sides["white"]
+            other = "b" if mover == "a" else "a"
+            try:
+                best, _ = engines[mover].go(moves, go_args, wait_s)
+            except EngineTimeout:
+                result, reason = f"{other}_win", "timeout"
+                break
+            except EngineCrash:
+                result, reason = f"{other}_win", "crash"
+                break
+            if best == "resign":
+                result, reason = f"{other}_win", "resign"
+                break
+            if best == "win":
+                result, reason = f"{mover}_win", "win"
+                break
+            if best == "none":
+                result, reason = f"{other}_win", "none"
+                break
+            moves.append(best)
+        record = {
+            "game": game_no,
+            "opening": opening_idx,
+            "a_is_black": a_is_black,
+            "result": result,
+            "reason": reason,
+            "plies": len(moves),
+            "opening_moves": list(opening),
+        }
+        return record, list(opening)
+    finally:
+        for e in engines.values():
+            e.close()
+
+
+# {
+#   "責務": {"_make_opening": "エンジンの上位候補から乱数で開始局面を作る"},
+#   "処理": ["MultiPV を設定する", "手番エンジンへ go nodes 1000 する", "候補から乱数で 1 手選ぶ", "opening_plies 手まで繰り返す"],
+#   "引数": {"engines": "a/b のエンジン", "sides": "先手・後手の担当", "match": "match 設定", "rng": "乱数"},
+#   "戻り値": {"moves": "開始局面の手列"},
+#   "エラー": {"EngineStartError": "候補が得られない・応答がない・終了"}
+# }
+def _make_opening(engines, sides, match, rng):
+    for e in engines.values():
+        e.send(f"setoption name MultiPV value {OPENING_MULTIPV}")
+    moves = []
+    wait_s = match["timeout_margin_ms"] / 1000.0 + 30.0
+    for _ in range(match["opening_plies"]):
+        mover = sides["black"] if len(moves) % 2 == 0 else sides["white"]
+        try:
+            best, cands = engines[mover].go(moves, f"nodes {OPENING_NODES}", wait_s)
+        except (EngineTimeout, EngineCrash) as exc:
+            raise EngineStartError(f"開始局面の生成中に {mover} が応答しません") from exc
+        if not cands:
+            cands = [best]
+        pick = rng.choice(cands)
+        if pick in ("resign", "win", "none"):
+            raise EngineStartError("開始局面の生成中に指し手が得られませんでした")
+        moves.append(pick)
+    return moves
+
+
+# {
+#   "責務": {"run_pair": "同じ開始局面を先後入れ替えて 2 局指す"},
+#   "処理": ["seed と番号から乱数を作る", "1 局目（a 先手）で開始局面を作る", "2 局目（a 後手）で同じ開始局面を使う", "各局の結果を書き込み関数へ渡す"],
+#   "引数": {"cfg": "設定", "pair_idx": "開始局面の番号", "out_dir": "出力先", "emit": "結果を保存する関数", "abort": "中断イベント"},
+#   "戻り値": {"records": "2 局分の結果"}
+# }
+def run_pair(cfg, pair_idx, out_dir, emit, abort):
+    seed = cfg["match"]["seed"]
+    rng = random.Random(f"{seed}:{pair_idx}")
+    records = []
+    opening = None
+    for k, a_is_black in enumerate((True, False)):
+        rec, opening = play_game(cfg, pair_idx * 2 + k, pair_idx, a_is_black, opening, rng, out_dir, abort)
+        emit(rec)
+        records.append(rec)
+    return records
+
+
+# {
+#   "責務": {"run_match": "設定どおりに全対局を並列実行して集計を書き出す"},
+#   "処理": ["出力先を作る", "ペアを jobs 並列で実行する", "games.jsonl に追記する", "summary.json を書く"],
+#   "引数": {"cfg": "検証済み設定", "out_dir": "出力先", "jobs": "並列数"},
+#   "戻り値": {"summary": "集計辞書"},
+#   "エラー": {"EngineStartError": "いずれかの対局でエンジン起動などに失敗"},
+#   "副作用": {"out_dir": "games.jsonl・summary.json・エンジンの標準エラーを作る"}
+# }
+def run_match(cfg, out_dir, jobs):
+    os.makedirs(out_dir, exist_ok=True)
+    games_path = os.path.join(out_dir, "games.jsonl")
+    lock = threading.Lock()
+    abort = threading.Event()
+    results = []
+    with open(games_path, "w", encoding="utf-8") as fp:
+
+        # 結果を排他しつつ 1 行追記する
+        def emit(rec):
+            with lock:
+                fp.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                fp.flush()
+                results.append(rec)
+
+        pairs = cfg["match"]["games"] // 2
+        error = None
+        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+            futures = [pool.submit(run_pair, cfg, i, out_dir, emit, abort) for i in range(pairs)]
+            for fut in futures:
+                try:
+                    fut.result()
+                except EngineStartError as exc:
+                    if error is None:
+                        error = exc
+                    abort.set()
+        if error is not None:
+            raise error
+    results.sort(key=lambda r: r["game"])
+    summary = summarize(results, cfg["match"]["pass_threshold"])
+    summary["engines"] = {s: cfg["engines"][s]["name"] for s in ("a", "b")}
+    summary["seed"] = cfg["match"]["seed"]
+    summary["openings"] = {}
+    for r in results:
+        summary["openings"][str(r["opening"])] = r["opening_moves"]
+    with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=2)
+    return summary
+
+
+# {
+#   "責務": {"main": "引数を解析して対局を実行し終了コードを返す"},
+#   "処理": ["引数を解析する", "設定を読む", "対局を実行する", "終了コードを決める"],
+#   "引数": {"argv": "コマンドライン引数（None なら sys.argv）"},
+#   "戻り値": {"code": "0 完走 / 1 設定・起動の失敗 / 3 --require-pass で合格以外"}
+# }
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="USI エンジン対局ランナー")
+    parser.add_argument("--config", required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--jobs", type=int, default=None)
+    parser.add_argument("--require-pass", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        cfg = load_config(args.config)
+        jobs = args.jobs if args.jobs is not None else cfg["match"]["jobs"]
+        if jobs < 1:
+            raise ConfigError("--jobs は 1 以上にしてください")
+        summary = run_match(cfg, args.out, jobs)
+    except (ConfigError, EngineStartError) as exc:
+        print(f"エラー: {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"games={summary['games']} W/L/D={summary['a_win']}/{summary['b_win']}/{summary['draw']} "
+        f"score={summary['score']:.4f} "
+        f"CI95=[{summary['wilson_lower']:.4f}, {summary['wilson_upper']:.4f}] 判定={summary['verdict']}"
+    )
+    if args.require_pass and summary["verdict"] != VERDICT_PASS:
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

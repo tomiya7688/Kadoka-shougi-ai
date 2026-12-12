@@ -44,7 +44,7 @@
 | [対局結果契約](specifications/GAME_OUTCOME.md)                                     | 結果（result）と理由（reason）を分けた `GameOutcome` の値 |
 | [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                 | 公式の対局時計と時間切れの扱い                            |
 | [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.md)                  | GUIなしで2つのエンジンを対戦させる仕様                      |
-| [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                              | 外部 USI エンジン同士の勝率と信頼区間を測る仕様               |
+| [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                             | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                 |
 | [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                        |
 | [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                  |
 | [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                              |
