@@ -33,10 +33,40 @@ void require(bool condition, const std::string& message) {
 }
 
 // {
+//   責務: [parse_number: CSVの1セルを数値へ変換し、読めない場合は行番号と列名を示して失敗させる],
+//   引数: [cell: CSVの1セルの文字列], [row: 行番号（ヘッダを1行目として数える）], [column: 列名]
+//   戻り値: [value: 変換できた数値]
+//   エラー: [空、数値として読めない、末尾に余りがある場合は invalid_argument]
+// }
+double parse_number(const std::string& cell, std::size_t row, const std::string& column) {
+    const std::string message =
+        "training smoke dataset row " + std::to_string(row) + " column " + column + " is not a number: " + cell;
+    // 空のセルは数値ではないので不正とする。
+    if (cell.empty()) {
+        throw std::invalid_argument(message);
+    }
+    double value = 0.0;
+    std::size_t pos = 0;
+    try {
+        value = std::stod(cell, &pos);
+    } catch (const std::invalid_argument&) {
+        throw std::invalid_argument(message);
+    } catch (const std::out_of_range&) {
+        throw std::invalid_argument(message);
+    }
+    // 数値の後ろに余りがあれば（例: "1.0abc"）不正とする。
+    if (pos != cell.size()) {
+        throw std::invalid_argument(message);
+    }
+    return value;
+}
+
+// {
 //   責務: [load_dataset: 固定のCSV（x1,x2,target）を学習データへ読み込む],
 //   引数: [path: CSVファイル]
 //   戻り値: [data: 学習データ（ヘッダ行を除く）],
-//   エラー: [ファイルが開けない、形式が不正な場合はruntime_error]
+//   処理: [各行（ヘッダを含む）の末尾の CR（CRLF の '\r'）だけを取り除く],
+//   エラー: [ファイルが開けない、形式が不正な場合はruntime_error。数値に変換できないセルは invalid_argument で行番号と列名を示す]
 // }
 std::vector<kadoka::training::TrainingExample> load_dataset(const std::filesystem::path& path) {
     std::ifstream input(path);
@@ -45,7 +75,18 @@ std::vector<kadoka::training::TrainingExample> load_dataset(const std::filesyste
     std::vector<kadoka::training::TrainingExample> data;
     std::string line;
     std::getline(input, line); // ヘッダ行は読み飛ばす。
+    // 行末の CR（CRLF の '\r'）を取り除く。途中の文字は触らない。
+    if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
+    }
+    // 行番号は、ヘッダを1行目として数える。
+    std::size_t row = 1;
     while (std::getline(input, line)) {
+        // 行末の CR（CRLF の '\r'）を取り除く。途中の文字は触らない。
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        ++row;
         std::istringstream fields(line);
         std::string x1;
         std::string x2;
@@ -53,8 +94,9 @@ std::vector<kadoka::training::TrainingExample> load_dataset(const std::filesyste
         require(std::getline(fields, x1, ',') && std::getline(fields, x2, ',') && std::getline(fields, target),
                 "training smoke dataset row is malformed");
         kadoka::training::TrainingExample example;
-        example.features = {std::stod(x1), std::stod(x2)};
-        example.target = std::stod(target);
+        // 各セルを数値へ変換し、読めなければ行番号と列名を含む例外にする。
+        example.features = {parse_number(x1, row, "x1"), parse_number(x2, row, "x2")};
+        example.target = parse_number(target, row, "target");
         data.push_back(example);
     }
     require(!data.empty(), "training smoke dataset has no rows");
