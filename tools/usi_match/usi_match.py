@@ -579,6 +579,21 @@ def run_match(cfg, out_dir, jobs):
 #   "引数": {"argv": "コマンドライン引数（None なら sys.argv）"},
 #   "戻り値": {"code": "0 完走 / 1 設定・起動の失敗 / 3 --require-pass で合格以外"}
 # }
+# {
+#   "責務": {"_use_utf8_output": "標準出力と標準エラーを UTF-8 にし、日本語の表示で文字コードの例外を起こさない"},
+#   "処理": ["reconfigure が使えるストリームだけ encoding=utf-8 に切り替える", "変換できない文字は ? にする"],
+#   "引数": {},
+#   "戻り値": {},
+#   "副作用": "sys.stdout と sys.stderr の文字コードを変更する",
+#   "補足": "Windows の既定コードページ（cp1252 など）で日本語の出力が失敗するのを防ぐ"
+# }
+def _use_utf8_output():
+    # 標準出力と標準エラーを UTF-8 にする（reconfigure が無い環境では何もしない）
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="USI エンジン対局ランナー")
     parser.add_argument("--config", required=True)
@@ -586,6 +601,7 @@ def main(argv=None):
     parser.add_argument("--jobs", type=int, default=None)
     parser.add_argument("--require-pass", action="store_true")
     args = parser.parse_args(argv)
+    _use_utf8_output()
     try:
         cfg = load_config(args.config)
         jobs = args.jobs if args.jobs is not None else cfg["match"]["jobs"]
