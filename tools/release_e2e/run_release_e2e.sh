@@ -70,6 +70,36 @@ run_check() {
     fi
 }
 
+# {
+#   "責務": "終了コード 0 に加えて、標準出力だけに想定の文言（固定文字列）が含まれることを判定する。",
+#   "処理": "標準出力は ${name}.log、標準エラー出力は ${name}.err.log に分けて保存する。標準エラーに出た文言は判定に使わない。",
+#   "引数": {
+#     "name": "報告の名前（ログ名の接頭辞）",
+#     "text": "標準出力のログに含まれているべき固定文字列",
+#     "残り": "実行するコマンドとその引数"
+#   },
+#   "戻り値": "なし（合否は表・checks・blockers に反映する）",
+#   "副作用": "report 配下にログを書き、put・checks・blockers を更新する",
+#   "補足": "標準出力と標準エラーを別のログに分け、標準出力だけを grep する。標準エラーの文言では通らない。"
+# }
+run_check_stdout_with_text() {
+    local name="$1"
+    local text="$2"
+    shift 2
+    local log="$report/${name}.log"
+    local err_log="$report/${name}.err.log"
+    "$@" >"$log" 2>"$err_log"
+    local code=$?
+    if [ "$code" -eq 0 ] && grep -F -q -- "$text" "$log"; then
+        put '| %s | 成功（終了コード 0、標準出力に想定文言あり） | %s |\n' "$name" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"pass\",\"exit_code\":0,\"log\":\"${name}.log\"}")
+    else
+        blockers=$((blockers + 1))
+        put '| %s | 失敗（終了コード %s、想定は 0、標準出力に想定文言なし） | %s |\n' "$name" "$code" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"fail\",\"exit_code\":$code,\"log\":\"${name}.log\"}")
+    fi
+}
+
 # 1b. 不正な入力で、正常な終了コード（1）で失敗すること。クラッシュ（信号による終了）は失敗として数える。
 # 引数: name（報告の名前）、残りは実行するコマンド。
 run_expect_failure() {
@@ -84,6 +114,47 @@ run_expect_failure() {
     else
         blockers=$((blockers + 1))
         put '| %s | 失敗（終了コード %s、想定は 1） | %s |\n' "$name" "$code" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"fail\",\"exit_code\":$code,\"log\":\"${name}.log\"}")
+    fi
+}
+
+# 1c. 不正な入力で、終了コード 1 かつ想定の文言（固定文字列）を含むログで失敗すること。
+# 終了コード 1 だけでは別の原因の失敗と区別できないため、ログに text が含まれることも求める。
+# 引数: name（報告の名前）、text（ログに含まれているべき固定文字列）、残りは実行するコマンド。
+# 戻り値: なし（合否は表・checks・blockers に反映する）。
+run_expect_failure_with_text() {
+    local name="$1"
+    local text="$2"
+    shift 2
+    local log="$report/${name}.log"
+    "$@" >"$log" 2>&1
+    local code=$?
+    if [ "$code" -eq 1 ] && grep -F -q -- "$text" "$log"; then
+        put '| %s | 成功（想定どおり終了コード 1 で失敗、想定文言あり） | %s |\n' "$name" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"pass\",\"exit_code\":1,\"log\":\"${name}.log\"}")
+    else
+        blockers=$((blockers + 1))
+        put '| %s | 失敗（終了コード %s、想定は 1、想定文言なし） | %s |\n' "$name" "$code" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"fail\",\"exit_code\":$code,\"log\":\"${name}.log\"}")
+    fi
+}
+
+# 1d. 使い方の誤り（未知のオプションなど）で、終了コード 2 かつ使い方の文言（usage: kadoka_shogi）を含むログで失敗すること。
+# 使い方の誤りは終了コード 2 と定める。終了コード 1 や信号による終了は release blocker として数える。
+# 引数: name（報告の名前）、残りは実行するコマンド。
+# 戻り値: なし（合否は表・checks・blockers に反映する）。
+run_expect_usage_error() {
+    local name="$1"
+    shift
+    local log="$report/${name}.log"
+    "$@" >"$log" 2>&1
+    local code=$?
+    if [ "$code" -eq 2 ] && grep -F -q -- "usage: kadoka_shogi" "$log"; then
+        put '| %s | 成功（想定どおり終了コード 2 で失敗、usage あり） | %s |\n' "$name" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"pass\",\"exit_code\":2,\"log\":\"${name}.log\"}")
+    else
+        blockers=$((blockers + 1))
+        put '| %s | 失敗（終了コード %s、想定は 2、usage なし） | %s |\n' "$name" "$code" "${name}.log"
         checks+=("{\"name\":\"$name\",\"status\":\"fail\",\"exit_code\":$code,\"log\":\"${name}.log\"}")
     fi
 }
@@ -125,11 +196,16 @@ done
 if [ "$blockers" -eq 0 ]; then
     # 検査ごとの作業ディレクトリは、この実行で新しく作る。既存のデータは消さない。
     training_work="$(mktemp -d "$report/training-work.XXXXXX")" || exit 1
+    training_long_work="$(mktemp -d "$report/training-long-work.XXXXXX")" || exit 1
     user_work="$(mktemp -d "$report/user-model-work.XXXXXX")" || exit 1
     run_check "wire-compat" "$stage/bin/kadoka_wire_compat" "$stage/share/kadoka/wire_v1"
     run_check "training-smoke" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_work"
+    run_check "training-long" "$stage/bin/kadoka_training_smoke" "$stage/share/kadoka/training_smoke" "$training_long_work" 30
     run_check "user-model-e2e" "$stage/bin/kadoka_user_model_e2e" "$stage/share/kadoka/user_model_e2e" "$user_work"
     run_check "cli-smoke" "$stage/bin/kadoka_shogi"
+    # CLI の引数の契約: --help は終了コード 0、未知のオプションは使い方を出して終了コード 2。
+    run_check_stdout_with_text "cli-help" "usage: kadoka_shogi" "$stage/bin/kadoka_shogi" --help
+    run_expect_usage_error "cli-unknown-option" "$stage/bin/kadoka_shogi" --no-such-option
     run_expect_failure "error-recovery-missing-input" "$stage/bin/kadoka_wire_compat" "$report/no-such-fixture"
     # 壊れた fixture を配布成果物の複製に作り、検査が正常に失敗することを確かめる（配布物本体は変えない）。
     corrupt_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
@@ -139,6 +215,49 @@ if [ "$blockers" -eq 0 ]; then
     else
         blockers=$((blockers + 1))
         put '| error-recovery-corrupt-fixture | 失敗（作業用の複製を作れない） | - |\n'
+    fi
+    # 切り詰めた fixture を配布成果物の複製に作り、検査が正常に失敗することを確かめる（配布物本体は変えない）。
+    truncated_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    if cp -r "$stage/share/kadoka/wire_v1" "$truncated_work/wire_v1" 2>/dev/null \
+        && head -c 5 "$truncated_work/wire_v1/player_action_move.json" >"$truncated_work/truncated.tmp" \
+        && mv "$truncated_work/truncated.tmp" "$truncated_work/wire_v1/player_action_move.json"; then
+        run_expect_failure "error-recovery-truncated-fixture" "$stage/bin/kadoka_wire_compat" "$truncated_work/wire_v1"
+    else
+        blockers=$((blockers + 1))
+        put '| error-recovery-truncated-fixture | 失敗（作業用の切り詰め fixture を作れない） | - |\n'
+    fi
+    # 空の fixture を配布成果物の複製に作り、検査が正常に失敗することを確かめる（配布物本体は変えない）。
+    empty_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    if cp -r "$stage/share/kadoka/wire_v1" "$empty_work/wire_v1" 2>/dev/null \
+        && : >"$empty_work/wire_v1/player_action_move.json"; then
+        run_expect_failure "error-recovery-empty-fixture" "$stage/bin/kadoka_wire_compat" "$empty_work/wire_v1"
+    else
+        blockers=$((blockers + 1))
+        put '| error-recovery-empty-fixture | 失敗（作業用の空 fixture を作れない） | - |\n'
+    fi
+    # 学習煙試験に存在しない学習データを渡し、検査が正常に失敗（終了コード 1）することを確かめる。
+    run_expect_failure_with_text "error-recovery-missing-training-dataset" "cannot be opened" "$stage/bin/kadoka_training_smoke" "$report/no-such-dataset" "$training_work"
+    # ユーザーモデル E2E に存在しないデータを渡し、検査が正常に失敗（終了コード 1）することを確かめる。
+    run_expect_failure_with_text "error-recovery-missing-user-model-dataset" "cannot open move dataset" "$stage/bin/kadoka_user_model_e2e" "$report/no-such-dataset" "$user_work"
+    # 学習煙試験の fixture を「{」だけの内容に差し替えた複製を作り、データが無いとして終了コード 1 で失敗することを確かめる（配布物本体は変えない）。
+    brace_training_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    brace_training_run="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    if cp -r "$stage/share/kadoka/training_smoke" "$brace_training_work/training_smoke" 2>/dev/null \
+        && printf '{' >"$brace_training_work/training_smoke/tiny_linear.csv"; then
+        run_expect_failure_with_text "error-recovery-brace-training-dataset" "training smoke dataset has no rows" "$stage/bin/kadoka_training_smoke" "$brace_training_work/training_smoke" "$brace_training_run"
+    else
+        blockers=$((blockers + 1))
+        put '| error-recovery-brace-training-dataset | 失敗（作業用の「{」fixture を作れない） | - |\n'
+    fi
+    # ユーザーモデル E2E の fixture を「{」だけの内容に差し替えた複製を作り、データが無いとして終了コード 1 で失敗することを確かめる（配布物本体は変えない）。
+    brace_user_work="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    brace_user_run="$(mktemp -d "$report/error-recovery-work.XXXXXX")" || exit 1
+    if cp -r "$stage/share/kadoka/user_model_e2e" "$brace_user_work/user_model_e2e" 2>/dev/null \
+        && printf '{' >"$brace_user_work/user_model_e2e/move_targets.csv"; then
+        run_expect_failure_with_text "error-recovery-brace-user-model-dataset" "move dataset has no rows" "$stage/bin/kadoka_user_model_e2e" "$brace_user_work/user_model_e2e" "$brace_user_run"
+    else
+        blockers=$((blockers + 1))
+        put '| error-recovery-brace-user-model-dataset | 失敗（作業用の「{」fixture を作れない） | - |\n'
     fi
 fi
 

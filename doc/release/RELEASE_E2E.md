@@ -41,6 +41,8 @@
   - 一時ファイルに書いてから置き換えます。書けない時は終了コード 1 にします。
   - 実行のたびに、前回の `result.json` を消してから書きます。
 
+- CLI の引数の契約を確かめます。`--help` は使い方を標準出力に出して終了コード 0、未知のオプションは使い方を標準エラーに出して終了コード 2 で終わります。
+
 - 成果物の配置（`bin`、`share/kadoka/wire_v1`、`share/kadoka/training_smoke`、`share/kadoka/user_model_e2e`）が1つでも無ければ、release blocker とします。
 
 - 検査が終了コード 0 以外で終われば、release blocker とします。
@@ -65,8 +67,11 @@
 
 ## 未実装（1.0.0 の完了条件に対して残るもの）
 
-- 実 Training test（CI の煙試験より長い学習）。
+- 実データでの長い学習（実データの学習は未実装。epoch 数を指定した長めの学習は training-long で確かめています）。
 - 人間対局の基本フロー、複数 AI 対局、UI Analyzer の full profile（UI の完成に依存）。
 - Model Hub と package の基本フロー。
-- crash の検査（不正入力での信号終了の網羅）。現在は wire 検査の 2 つの失敗入力だけを確かめています。
-- CMake の test 用 target を `BUILD_TESTING` で囲む作業。現在は、リリース用の build でも test 用 target が作られます。
+- crash の検査（不正入力での信号終了の網羅）。現在は 4 つの wire 入力（存在しない入力、壊れた fixture、切り詰めた fixture、空の fixture）と、学習煙試験・ユーザーモデル E2E の欠損入力 2 つ（計 6 つ）を確かめています。
+
+## テスト用 target の切り離し（実装済み）
+
+CMake の標準オプション `BUILD_TESTING` で、テスト専用の実行ファイル（`*_test` と補助 target）と `add_test` を囲んでいます。既定は ON で、従来どおり全テストが作られます。`-DBUILD_TESTING=OFF` を指定すると、テスト用の実行ファイルは作られません。リリースの検査が使う `kadoka_wire_compat`、`kadoka_training_smoke`、`kadoka_user_model_e2e`、`kadoka_shogi` と、それらが依存するライブラリは OFF でも作られます。
