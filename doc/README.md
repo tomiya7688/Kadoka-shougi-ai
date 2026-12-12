@@ -138,3 +138,9 @@
 - 目次と設計書の検査: `python3 tools/check_docs.py doc`
 - 変更した文書のリンク検査: `python3 tools/check_links.py <変更した文書>`
 - 整形の検査: `BASE_SHA=$(git rev-parse origin/main) HEAD_SHA=HEAD python3 tools/check_markdown_format.py`
+
+## 判断記録（ADR）
+
+- [ADR-0001: リリース前E2E検査は既存の検査を束ねる実行器にする](adr/0001-release-e2e-runner.md)
+- [ADR-0002: 永続化はファイル（JSON・JSONL）を正とし、DB は導入しない](adr/0002-storage-format.md)
+- [ADR-0003: GUI はブラウザで動く静的な画面にする](adr/0003-gui-technology.md)
