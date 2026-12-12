@@ -51,7 +51,8 @@ add_library(
   engine/src/movegen.cpp
   engine/src/position.cpp
   engine/src/repetition.cpp
-  engine/src/terminal.cpp)
+  engine/src/terminal.cpp
+  engine/src/usi.cpp)
 
 add_dependencies(kadoka_shogi_core kadoka_rule_check)
 
@@ -236,6 +237,11 @@ add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
 
+# { 責務: [kadoka_usi_engine: 合法手を乱数で選ぶ USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_core] }
+add_executable(kadoka_usi_engine tools/usi_engine/main.cpp)
+
+target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core)
+
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
 target_link_libraries(kadoka_wire_compat PRIVATE kadoka_shogi_ai_package)
@@ -409,6 +415,14 @@ if(BUILD_TESTING)
   add_executable(movegen_test tests/movegen_test.cpp)
   target_link_libraries(movegen_test PRIVATE kadoka_shogi_core)
   add_test(NAME movegen_test COMMAND movegen_test)
+
+  add_executable(usi_engine_test tests/usi_engine_test.cpp)
+  target_link_libraries(usi_engine_test PRIVATE kadoka_shogi_core)
+  add_test(NAME usi_engine_test COMMAND usi_engine_test)
+
+  add_test(NAME usi_engine_protocol_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_engine_protocol_test.py
+                   $<TARGET_FILE:kadoka_usi_engine>)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
