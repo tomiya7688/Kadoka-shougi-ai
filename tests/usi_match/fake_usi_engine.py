@@ -17,7 +17,7 @@ POOL = ["7g7f", "2g2f", "6i7h", "5i6h", "3g3f", "1g1f"]
 # }
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", default="play", choices=["play", "resign", "win", "none", "timeout", "crash"])
+    ap.add_argument("--mode", default="play", choices=["play", "resign", "win", "none", "timeout", "crash", "exit_on_setoption"])
     ap.add_argument("--at-ply", type=int, default=0)
     args = ap.parse_args()
     moves = []
@@ -32,9 +32,12 @@ def main():
             print("readyok", flush=True)
         elif cmd == "position":
             moves = tok[tok.index("moves") + 1 :] if "moves" in tok else []
+        elif cmd == "setoption" and args.mode == "exit_on_setoption":
+            # setoption を受けた時点で終了する（MultiPV 設定の送信中に EOF になる状況を作る）
+            sys.exit(1)
         elif cmd == "go":
             n = len(moves)
-            if args.mode != "play" and n >= args.at_ply:
+            if args.mode not in ("play", "exit_on_setoption") and n >= args.at_ply:
                 if args.mode == "crash":
                     sys.exit(1)
                 if args.mode == "timeout":

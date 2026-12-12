@@ -22,6 +22,8 @@ Z_95 = 1.959963984540054
 OPENING_MULTIPV = 4
 # 開始局面生成の go nodes
 OPENING_NODES = 1000
+# 開始局面を作り直す最大回数（途中で終局手が出た場合）
+OPENING_RETRY_MAX = 20
 # usi / isready の応答待ち秒数
 HANDSHAKE_TIMEOUT_S = 60.0
 # 標準エラーログを残す最大バイト数（末尾のみ）
@@ -138,7 +140,7 @@ def _require_int(obj, key, minimum, label):
 
 # {
 #   "責務": {"validate_config": "設定辞書を検証し、既定値を補って返す"},
-#   "処理": ["engines の a/b を検証する", "match の各項目を検証する", "go は nodes か byoyomi_ms の一方だけ許す"],
+#   "処理": ["engines の a/b を検証する", "match の各項目を検証する", "go は nodes か byoyomi_ms の一方だけ許す", "opening_plies は max_plies より小さいか確かめる"],
 #   "引数": {"cfg": "JSON から読んだ設定辞書"},
 #   "戻り値": {"cfg": "検証・補完済みの設定辞書"},
 #   "エラー": {"ConfigError": "仕様に合わない設定"},
@@ -176,6 +178,8 @@ def validate_config(cfg):
     _require_int(match, "max_plies", 1, "match.max_plies")
     match.setdefault("opening_plies", 8)
     _require_int(match, "opening_plies", 0, "match.opening_plies")
+    if match["opening_plies"] >= match["max_plies"]:
+        raise ConfigError("match.opening_plies は match.max_plies より小さくしてください")
     match.setdefault("jobs", 1)
     _require_int(match, "jobs", 1, "match.jobs")
     match.setdefault("timeout_margin_ms", 5000)
@@ -420,8 +424,12 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
         if opening is None:
             opening = _make_opening(engines, sides, match, rng)
         moves = list(opening)
-        for e in engines.values():
-            e.send("setoption name MultiPV value 1")
+        # 送信時の EngineCrash は起動失敗として扱い、中断処理に乗せる
+        try:
+            for e in engines.values():
+                e.send("setoption name MultiPV value 1")
+        except EngineCrash as exc:
+            raise EngineStartError(str(exc)) from exc
         result, reason = "draw", "max_plies"
         while len(moves) < match["max_plies"]:
             if abort.is_set():
@@ -463,29 +471,39 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
 
 # {
 #   "責務": {"_make_opening": "エンジンの上位候補から乱数で開始局面を作る"},
-#   "処理": ["MultiPV を設定する", "手番エンジンへ go nodes 1000 する", "候補から乱数で 1 手選ぶ", "opening_plies 手まで繰り返す"],
-#   "引数": {"engines": "a/b のエンジン", "sides": "先手・後手の担当", "match": "match 設定", "rng": "乱数"},
+#   "処理": ["MultiPV を設定する", "手番エンジンへ go nodes 1000 する", "候補から乱数で 1 手選ぶ", "opening_plies 手まで繰り返す", "終局手が出たら開始局面を作り直す（最大 OPENING_RETRY_MAX 回）"],
+#   "引数": {"engines": "a/b のエンジン", "sides": "先手・後手の担当", "match": "match 設定", "rng": "乱数（作り直しでも同じものを使う）"},
 #   "戻り値": {"moves": "開始局面の手列"},
-#   "エラー": {"EngineStartError": "候補が得られない・応答がない・終了"}
+#   "エラー": {"EngineStartError": "候補が得られない・応答がない・終了・作り直しても終局手しか出ない"}
 # }
 def _make_opening(engines, sides, match, rng):
-    for e in engines.values():
-        e.send(f"setoption name MultiPV value {OPENING_MULTIPV}")
-    moves = []
+    # MultiPV の設定送信中に終了したエンジンは起動失敗として扱う
+    try:
+        for e in engines.values():
+            e.send(f"setoption name MultiPV value {OPENING_MULTIPV}")
+    except EngineCrash as exc:
+        raise EngineStartError(str(exc)) from exc
     wait_s = match["timeout_margin_ms"] / 1000.0 + 30.0
-    for _ in range(match["opening_plies"]):
-        mover = sides["black"] if len(moves) % 2 == 0 else sides["white"]
-        try:
-            best, cands = engines[mover].go(moves, f"nodes {OPENING_NODES}", wait_s)
-        except (EngineTimeout, EngineCrash) as exc:
-            raise EngineStartError(f"開始局面の生成中に {mover} が応答しません") from exc
-        if not cands:
-            cands = [best]
-        pick = rng.choice(cands)
-        if pick in ("resign", "win", "none"):
-            raise EngineStartError("開始局面の生成中に指し手が得られませんでした")
-        moves.append(pick)
-    return moves
+    # 終局手が出た開始局面は捨てて、最大 OPENING_RETRY_MAX 回まで作り直す
+    for _ in range(OPENING_RETRY_MAX):
+        moves = []
+        valid = True
+        for _ in range(match["opening_plies"]):
+            mover = sides["black"] if len(moves) % 2 == 0 else sides["white"]
+            try:
+                best, cands = engines[mover].go(moves, f"nodes {OPENING_NODES}", wait_s)
+            except (EngineTimeout, EngineCrash) as exc:
+                raise EngineStartError(f"開始局面の生成中に {mover} が応答しません") from exc
+            if not cands:
+                cands = [best]
+            pick = rng.choice(cands)
+            if pick in ("resign", "win", "none"):
+                valid = False
+                break
+            moves.append(pick)
+        if valid:
+            return moves
+    raise EngineStartError("開始局面の生成中に指し手が得られませんでした")
 
 
 # {
@@ -511,7 +529,7 @@ def run_pair(cfg, pair_idx, out_dir, emit, abort):
 #   "処理": ["出力先を作る", "ペアを jobs 並列で実行する", "games.jsonl に追記する", "summary.json を書く"],
 #   "引数": {"cfg": "検証済み設定", "out_dir": "出力先", "jobs": "並列数"},
 #   "戻り値": {"summary": "集計辞書"},
-#   "エラー": {"EngineStartError": "いずれかの対局でエンジン起動などに失敗"},
+#   "エラー": {"EngineStartError": "いずれかの対局でエンジン起動などに失敗", "その他の例外": "想定外の失敗も中断して最初の例外をそのまま再送出する"},
 #   "副作用": {"out_dir": "games.jsonl・summary.json・エンジンの標準エラーを作る"}
 # }
 def run_match(cfg, out_dir, jobs):
@@ -536,7 +554,8 @@ def run_match(cfg, out_dir, jobs):
             for fut in futures:
                 try:
                     fut.result()
-                except EngineStartError as exc:
+                except Exception as exc:
+                    # 想定外の例外も含め、他の対局を中断してから最初の例外を伝える
                     if error is None:
                         error = exc
                     abort.set()

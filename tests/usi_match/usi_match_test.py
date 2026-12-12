@@ -3,9 +3,12 @@
 import copy
 import json
 import os
+import random
 import sys
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "usi_match"))
@@ -35,6 +38,27 @@ def make_cfg(a, b, **match):
          "jobs": 1, "timeout_margin_ms": 500, "pass_threshold": 0.55}
     m.update(match)
     return {"engines": {"a": a, "b": b}, "match": m}
+
+
+# {
+#   "責務": {"ScriptEngine": "開始局面生成用に、用意した応答を順に返す偽の手番エンジン"},
+#   "フィールド": {"replies": "先に返す (bestmove, 候補) の列", "default": "列が尽きた後に返す応答", "calls": "go の呼び出し回数"},
+#   "処理": ["send は何もしない", "go は replies を先頭から返し、尽きたら default を返す"]
+# }
+class ScriptEngine:
+    def __init__(self, replies, default):
+        self.replies = list(replies)
+        self.default = default
+        self.calls = 0
+
+    # 送信は記録しないので何もしない
+    def send(self, text):
+        pass
+
+    # 呼び出し回数を数え、次の応答を返す
+    def go(self, moves, go_args, wait_s):
+        self.calls += 1
+        return self.replies.pop(0) if self.replies else self.default
 
 
 # {
@@ -101,6 +125,66 @@ class MatchTest(unittest.TestCase):
             with self.assertRaises(usi_match.EngineStartError):
                 usi_match.run_match(cfg, d, 1)
 
+    # 偽エンジンが setoption の前で終了しても、ハングせず EngineStartError で終わる
+    def test_engine_exit_before_setoption(self):
+        cfg = usi_match.validate_config(make_cfg(engine("a", "exit_on_setoption"), engine("b")))
+        with tempfile.TemporaryDirectory() as d:
+            box = {}
+
+            def target():
+                try:
+                    usi_match.run_match(cfg, d, 1)
+                except BaseException as exc:  # 型を検査するため全て受ける
+                    box["exc"] = exc
+
+            t = threading.Thread(target=target, daemon=True)
+            t.start()
+            t.join(60)
+            self.assertFalse(t.is_alive(), "run_match がハングしました")
+            self.assertIs(type(box.get("exc")), usi_match.EngineStartError)
+
+    # MultiPV の setoption 送信で EngineCrash が出ても EngineStartError に変換される
+    def test_setoption_crash_becomes_start_error(self):
+        real_send = usi_match.UsiEngine.send
+
+        # 指定の接頭辞で始まる送信だけ EngineCrash にする
+        def crashing_send(prefix):
+            def send(self_, text):
+                if text.startswith(prefix):
+                    raise usi_match.EngineCrash("送信できません（試験）")
+                return real_send(self_, text)
+            return send
+
+        cfg = usi_match.validate_config(make_cfg(engine("a"), engine("b")))
+        # 開始局面生成（MultiPV 4）の送信
+        with mock.patch.object(usi_match.UsiEngine, "send", crashing_send("setoption name MultiPV value 4")):
+            with tempfile.TemporaryDirectory() as d:
+                with self.assertRaises(usi_match.EngineStartError):
+                    usi_match.run_match(cfg, d, 1)
+        # 対局中の MultiPV 1 の送信（開始局面は与える）
+        with mock.patch.object(usi_match.UsiEngine, "send", crashing_send("setoption name MultiPV value 1")):
+            with tempfile.TemporaryDirectory() as d:
+                with self.assertRaises(usi_match.EngineStartError):
+                    usi_match.play_game(cfg, 0, 0, True, ["7g7f", "2g2f"], random.Random(1), d, threading.Event())
+
+    # 終局手が出た開始局面は作り直し、有効な局面が出たら採用する
+    def test_opening_retry_then_success(self):
+        cfg = usi_match.validate_config(make_cfg(engine("a"), engine("b"), opening_plies=1))
+        stub = ScriptEngine([("resign", ["resign"])], ("7g7f", ["7g7f"]))
+        moves = usi_match._make_opening({"a": stub, "b": stub}, {"black": "a", "white": "b"},
+                                        cfg["match"], random.Random(1))
+        self.assertEqual(moves, ["7g7f"])
+        self.assertEqual(stub.calls, 2)
+
+    # 作り直しても終局手しか出ない時は、最大回数で EngineStartError
+    def test_opening_retry_gives_up(self):
+        cfg = usi_match.validate_config(make_cfg(engine("a"), engine("b"), opening_plies=1))
+        stub = ScriptEngine([], ("win", ["win"]))
+        with self.assertRaises(usi_match.EngineStartError):
+            usi_match._make_opening({"a": stub, "b": stub}, {"black": "a", "white": "b"},
+                                    cfg["match"], random.Random(1))
+        self.assertEqual(stub.calls, usi_match.OPENING_RETRY_MAX)
+
     def test_wilson_known_values(self):
         lo, hi = usi_match.wilson_interval(50, 100)
         self.assertAlmostEqual(lo, 0.4038, places=3)
@@ -150,6 +234,12 @@ class MatchTest(unittest.TestCase):
         bad(lambda c: c["engines"].pop("b"))
         bad(lambda c: c["engines"]["a"].update(command=""))
         bad(lambda c: c.pop("match"))
+        # opening_plies は max_plies より小さくなければならない（base は max 12, opening 2）
+        bad(lambda c: c["match"].update(opening_plies=12))
+        bad(lambda c: c["match"].update(opening_plies=13))
+        ok = copy.deepcopy(base)
+        ok["match"]["opening_plies"] = 11
+        usi_match.validate_config(ok)
 
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
