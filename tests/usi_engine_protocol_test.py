@@ -60,7 +60,7 @@ class LineReader:
 
     # {
     #   責務: [_pump: 読み取り元から行を切り出し、queue に入れる（スレッド本体）]
-    #   処理: ["os.read で読み足す", "改行ごとに1行を queue に入れる", "EOF では EOF の印を入れて終わる"]
+    #   処理: ["os.read で読み足す", "改行ごとに1行を切り出し、末尾の b\"\\r\" を除く", "1行を queue に入れる", "EOF では EOF の印を入れて終わる"]
     #   引数: [なし]
     #   戻り値: [なし]
     #   エラー: [UnicodeDecodeError: 行が UTF-8 でない場合は queue に入れて read_line で再送出する]
@@ -82,7 +82,8 @@ class LineReader:
             buffer += chunk
             while b"\n" in buffer:
                 index = buffer.index(b"\n")
-                raw = bytes(buffer[:index])
+                # Windows のエンジンは "\r\n" で改行するため、末尾の \r を除いてから比較できるようにする。
+                raw = bytes(buffer[:index]).rstrip(b"\r")
                 del buffer[: index + 1]
                 try:
                     self.lines.put(raw.decode("utf-8"))
