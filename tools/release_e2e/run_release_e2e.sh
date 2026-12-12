@@ -70,6 +70,27 @@ run_check() {
     fi
 }
 
+# 1a. 終了コード 0 に加えて、ログ（標準出力と標準エラー出力）に想定の文言（固定文字列）が含まれること。
+# 終了コード 0 だけでは別の出力でも通ってしまうため、text が含まれることも求める。
+# 引数: name（報告の名前）、text（ログに含まれているべき固定文字列）、残りは実行するコマンド。
+# 戻り値: なし（合否は表・checks・blockers に反映する）。
+run_check_with_text() {
+    local name="$1"
+    local text="$2"
+    shift 2
+    local log="$report/${name}.log"
+    "$@" >"$log" 2>&1
+    local code=$?
+    if [ "$code" -eq 0 ] && grep -F -q -- "$text" "$log"; then
+        put '| %s | 成功（終了コード 0、想定文言あり） | %s |\n' "$name" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"pass\",\"exit_code\":0,\"log\":\"${name}.log\"}")
+    else
+        blockers=$((blockers + 1))
+        put '| %s | 失敗（終了コード %s、想定は 0、想定文言なし） | %s |\n' "$name" "$code" "${name}.log"
+        checks+=("{\"name\":\"$name\",\"status\":\"fail\",\"exit_code\":$code,\"log\":\"${name}.log\"}")
+    fi
+}
+
 # 1b. 不正な入力で、正常な終了コード（1）で失敗すること。クラッシュ（信号による終了）は失敗として数える。
 # 引数: name（報告の名前）、残りは実行するコマンド。
 run_expect_failure() {
@@ -109,7 +130,7 @@ run_expect_failure_with_text() {
     fi
 }
 
-# 1d. 使い方の誤り（未知のオプションなど）で、終了コード 2 かつ使い方の文言（usage）を含むログで失敗すること。
+# 1d. 使い方の誤り（未知のオプションなど）で、終了コード 2 かつ使い方の文言（usage: kadoka_shogi）を含むログで失敗すること。
 # 使い方の誤りは終了コード 2 と定める。終了コード 1 や信号による終了は release blocker として数える。
 # 引数: name（報告の名前）、残りは実行するコマンド。
 # 戻り値: なし（合否は表・checks・blockers に反映する）。
@@ -119,7 +140,7 @@ run_expect_usage_error() {
     local log="$report/${name}.log"
     "$@" >"$log" 2>&1
     local code=$?
-    if [ "$code" -eq 2 ] && grep -F -q -- "usage" "$log"; then
+    if [ "$code" -eq 2 ] && grep -F -q -- "usage: kadoka_shogi" "$log"; then
         put '| %s | 成功（想定どおり終了コード 2 で失敗、usage あり） | %s |\n' "$name" "${name}.log"
         checks+=("{\"name\":\"$name\",\"status\":\"pass\",\"exit_code\":2,\"log\":\"${name}.log\"}")
     else
@@ -174,7 +195,7 @@ if [ "$blockers" -eq 0 ]; then
     run_check "user-model-e2e" "$stage/bin/kadoka_user_model_e2e" "$stage/share/kadoka/user_model_e2e" "$user_work"
     run_check "cli-smoke" "$stage/bin/kadoka_shogi"
     # CLI の引数の契約: --help は終了コード 0、未知のオプションは使い方を出して終了コード 2。
-    run_check "cli-help" "$stage/bin/kadoka_shogi" --help
+    run_check_with_text "cli-help" "usage: kadoka_shogi" "$stage/bin/kadoka_shogi" --help
     run_expect_usage_error "cli-unknown-option" "$stage/bin/kadoka_shogi" --no-such-option
     run_expect_failure "error-recovery-missing-input" "$stage/bin/kadoka_wire_compat" "$report/no-such-fixture"
     # 壊れた fixture を配布成果物の複製に作り、検査が正常に失敗することを確かめる（配布物本体は変えない）。
