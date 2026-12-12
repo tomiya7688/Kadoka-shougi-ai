@@ -34,21 +34,22 @@
 
 ## 対局とルール
 
-| 文書                                                                           | 何が分かるか                                     |
-| ---------------------------------------------------------------------------- | ------------------------------------------ |
-| [Engine Runtime Contract](specifications/ENGINE_RUNTIME.md)                  | player・runtime・Shogi core の間の1手API と契約     |
-| [指し手生成の仕様](specifications/MOVE_GENERATION.md)                                | 擬似合法手生成の責務と打ちの制限                           |
-| [合法手生成](specifications/LEGAL_MOVE_GENERATION.md)                             | 玉の安全性を扱う合法手生成層と打ち歩詰め                       |
-| [千日手の裁定](specifications/REPETITION_ADJUDICATION.md)                          | 同一局面の定義と連続王手による千日手の判定                      |
-| [持将棋と入玉宣言の裁定](specifications/IMPASSE_ADJUDICATION.md)                        | 入玉宣言、点数による裁定、500手の持将棋                      |
-| [対局結果契約](specifications/GAME_OUTCOME.md)                                     | 結果（result）と理由（reason）を分けた `GameOutcome` の値 |
-| [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                 | 公式の対局時計と時間切れの扱い                            |
-| [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.md)                  | GUIなしで2つのエンジンを対戦させる仕様                      |
-| [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                             | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                 |
-| [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件      |
-| [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                        |
-| [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                  |
-| [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                              |
+| 文書                                                                           | 何が分かるか                                      |
+| ---------------------------------------------------------------------------- | ------------------------------------------- |
+| [Engine Runtime Contract](specifications/ENGINE_RUNTIME.md)                  | player・runtime・Shogi core の間の1手API と契約      |
+| [指し手生成の仕様](specifications/MOVE_GENERATION.md)                                | 擬似合法手生成の責務と打ちの制限                            |
+| [合法手生成](specifications/LEGAL_MOVE_GENERATION.md)                             | 玉の安全性を扱う合法手生成層と打ち歩詰め                        |
+| [千日手の裁定](specifications/REPETITION_ADJUDICATION.md)                          | 同一局面の定義と連続王手による千日手の判定                       |
+| [持将棋と入玉宣言の裁定](specifications/IMPASSE_ADJUDICATION.md)                        | 入玉宣言、点数による裁定、500手の持将棋                       |
+| [対局結果契約](specifications/GAME_OUTCOME.md)                                     | 結果（result）と理由（reason）を分けた `GameOutcome` の値  |
+| [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                 | 公式の対局時計と時間切れの扱い                             |
+| [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.md)                  | GUIなしで2つのエンジンを対戦させる仕様                       |
+| [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                             | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                  |
+| [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
+| [Kadoka USI エンジン](specifications/KADOKA_USI_ENGINE.md)                       | 合法手を USI で返す `kadoka_usi_engine` の入出力と未対応範囲 |
+| [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                         |
+| [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                   |
+| [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                               |
 
 ## AI パッケージとモデル管理
 
