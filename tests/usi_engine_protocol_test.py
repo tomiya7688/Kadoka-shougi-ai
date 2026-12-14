@@ -218,7 +218,7 @@ def run_once(engine: Path, commands: list[str]) -> tuple[int, list[str], str]:
 
 
 # {
-#   責務: [run_batch_checks: 一括入力での応答・不正な手の扱い・決定性を確かめる]
+#   責務: [run_batch_checks: 一括入力での応答・不正な手の扱い・探索の設定・決定性・詰み・引数を確かめる]
 #   引数: [engine: 実行ファイルのパス]
 #   戻り値: [なし]
 #   エラー: [AssertionError: 期待と異なる]
@@ -234,16 +234,61 @@ def run_batch_checks(engine: Path) -> None:
     move = bestmove.split(" ", 1)[1]
     assert move[1] in "ghi", move
 
-    # 同じ入力・同じ seed なら、bestmove は毎回同じになる。
+    # 同じ局面なら、同じプロセス内の go も別プロセスの go も bestmove は同じになる。
     script = ["position startpos", "go", "go", "quit"]
     first = run_once(engine, script)[1]
     second = run_once(engine, script)[1]
+    assert first[0] == first[1], first
     assert first == second, (first, second)
+
+    # go nodes N で探索ノード数を指定しても、合法手の USI 文字列を返す。
+    code, lines, _ = run_once(engine, ["position startpos", "go nodes 2000", "quit"])
+    assert code == 0, code
+    assert lines[-1].startswith("bestmove "), lines
+    node_move = lines[-1].split(" ", 1)[1]
+    assert node_move != "resign", "合法手があるのに resign を返しました"
+    assert BESTMOVE_PATTERN.match(node_move), f"不正な bestmove: {node_move!r}"
+    # 返した手を position に適用して合法手であることを確かめる（不正なら標準エラーに出る）。
+    code, lines, stderr = run_once(engine, [f"position startpos moves {node_move}", "go", "quit"])
+    assert code == 0, code
+    assert "合法でない手です" not in stderr, stderr
+    assert lines[-1].startswith("bestmove "), lines
+
+    # setoption name Depth で不正な値を渡すと標準エラーに報告し、探索は続けられる。
+    code, lines, stderr = run_once(
+        engine, ["setoption name Depth value 0", "setoption name Depth value abc", "position startpos", "go", "quit"]
+    )
+    assert code == 0, code
+    assert "Depth の値が不正です: 0" in stderr, stderr
+    assert "Depth の値が不正です: abc" in stderr, stderr
+    assert lines[-1].startswith("bestmove ") and lines[-1] != "bestmove resign", lines
+
+    # 深さ 1 の設定でも合法手を返す。
+    code, lines, _ = run_once(engine, ["setoption name Depth value 1", "position startpos", "go", "quit"])
+    assert code == 0, code
+    assert lines[-1].startswith("bestmove ") and lines[-1] != "bestmove resign", lines
+
+    # 後手番の玉（9a）が詰んでいる局面では合法手が無く、resign を返す（alpha_beta_search_test と同じ局面）。
+    code, lines, _ = run_once(engine, ["position sfen 8k/7G1/7L1/9/9/9/9/9/K8 w - 1", "go", "quit"])
+    assert code == 0, code
+    assert lines[-1] == "bestmove resign", lines
 
     # 先手玉 1i が後手香 1a と後手飛 2a に詰まされた局面では合法手が無く、resign を返す。
     code, lines, _ = run_once(engine, ["position sfen 4k2rl/9/9/9/9/9/9/9/8K b - 1", "go", "quit"])
     assert code == 0, code
     assert lines[-1] == "bestmove resign", lines
+
+    # コマンドライン引数を渡しても起動して正常終了する（引数は無視される）。
+    completed = subprocess.run(
+        [str(engine), "12345"],
+        input=b"usi\nisready\nquit\n",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=EXIT_TIMEOUT_S,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.returncode
+    assert "readyok" in completed.stdout.decode("utf-8").splitlines(), completed.stdout
 
 
 # {

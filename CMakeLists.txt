@@ -237,10 +237,10 @@ add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
 
-# { 責務: [kadoka_usi_engine: 合法手を乱数で選ぶ USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_core] }
+# { 責務: [kadoka_usi_engine: αβ探索で手を選ぶ USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_usi_engine tools/usi_engine/main.cpp)
 
-target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core)
+target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
 
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
