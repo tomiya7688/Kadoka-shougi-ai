@@ -1,35 +1,41 @@
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
 
+#include <charconv>
 #include <cstdint>
 #include <exception>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <optional>
-#include <random>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace {
 
-// 乱数の既定の seed。コマンドライン引数で変更できる。
-constexpr std::uint64_t kDefaultSeed = 1;
+// 探索の既定の深さ。setoption name Depth で変更できる。
+constexpr int kDefaultDepth = 3;
+
+// go nodes の指定が無い時の探索ノード数の上限。
+constexpr std::int64_t kDefaultNodeLimit = 1000000;
 
 /*
 {
-  "責務": { "EngineState": "対局中の局面と、着手選択に使う乱数の状態を保持する" },
+  "責務": { "EngineState": "対局中の局面と、探索の深さの設定を保持する" },
   "フィールド": {
     "position": "現在の局面。既定は平手の開始局面",
-    "rng": "合法手の選択に使う乱数生成器。seed は起動時に固定する"
+    "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる"
   },
-  "副作用": { "rng": "go のたびに状態が進む" }
+  "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる" }
 }
 */
 struct EngineState {
     kadoka::shogi::Position position = kadoka::shogi::Position::startpos();
-    std::mt19937_64 rng{kDefaultSeed};
+    int max_depth = kDefaultDepth;
 };
 
 /*
@@ -43,6 +49,24 @@ struct EngineState {
 std::vector<std::string> split_tokens(const std::string& line) {
     std::istringstream stream(line);
     return std::vector<std::string>(std::istream_iterator<std::string>(stream), std::istream_iterator<std::string>());
+}
+
+/*
+{
+  "責務": { "parse_positive_integer": "語を 1 以上の 10 進整数として読む" },
+  "処理": ["語の全体が 10 進数の並びか確かめる", "int64 の範囲で値を読む", "1 未満の値は読めない扱いにする"],
+  "引数": { "text": "読む語" },
+  "戻り値": { "value": "読めた 1 以上の整数。読めない場合は nullopt" }
+}
+*/
+std::optional<std::int64_t> parse_positive_integer(const std::string& text) {
+    std::int64_t value = 0;
+    const char* last = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), last, value);
+    if (ec != std::errc{} || ptr != last || value < 1) {
+        return std::nullopt;
+    }
+    return value;
 }
 
 /*
@@ -121,50 +145,83 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 
 /*
 {
-  "責務": { "choose_bestmove": "現在の局面の合法手から乱数で1手選び、USI の文字列にする" },
+  "責務": { "apply_setoption": "setoption のうち name Depth value N だけを読み、探索の深さを変える" },
   "処理": [
-    "合法手を生成する",
-    "合法手が無ければ resign を返す",
-    "rng() を合法手の数で割った余りで手を選ぶ"
+    "name Depth value N の形以外の setoption は無視する",
+    "N が 1 以上の整数で int に収まれば深さを変える",
+    "N が不正なら深さは変えず、標準エラーに 1 行出す"
   ],
-  "引数": { "state": "局面と乱数の状態" },
-  "戻り値": { "text": "bestmove に続ける USI 文字列。手が無ければ resign" },
-  "副作用": { "state": "乱数の状態が1つ進む（合法手が有る場合のみ）" }
+  "引数": {
+    "state": "探索の深さを書き込む対象",
+    "tokens": "setoption コマンドの語の列（先頭は setoption）"
+  },
+  "副作用": { "state": "成功時だけ max_depth を置き換える" },
+  "エラー": { "不正な値": "1 以上の整数でない、または int に収まらない N は無視して報告する" }
 }
 */
-std::string choose_bestmove(EngineState& state) {
-    const std::vector<kadoka::shogi::Move> legal = kadoka::shogi::generate_legal_moves(state.position);
-    if (legal.empty()) {
-        return "resign";
+void apply_setoption(EngineState& state, const std::vector<std::string>& tokens) {
+    if (tokens.size() < 5 || tokens[1] != "name" || tokens[2] != "Depth" || tokens[3] != "value") {
+        return;
     }
-    // std::uniform_int_distribution は処理系で結果が変わるため、乱数の剰余で選ぶ。
-    const std::size_t index = static_cast<std::size_t>(state.rng() % legal.size());
-    return kadoka::shogi::move_to_usi(legal[index]);
+    const auto depth = parse_positive_integer(tokens[4]);
+    if (!depth || *depth > std::numeric_limits<int>::max()) {
+        std::cerr << "Depth の値が不正です: " << tokens[4] << '\n';
+        return;
+    }
+    state.max_depth = static_cast<int>(*depth);
 }
 
 /*
 {
-  "責務": { "parse_seed": "コマンドライン引数の seed を読む" },
-  "処理": ["引数が無ければ既定の seed を返す", "引数を符号なし整数として読む"],
-  "引数": { "argc": "引数の数", "argv": "引数の配列" },
-  "戻り値": { "seed": "乱数の seed。読めない場合は nullopt" }
+  "責務": { "read_node_limit": "go の語から nodes の値を読み、無ければ既定のノード数を返す" },
+  "処理": [
+    "nodes の直後の語を 1 以上の整数として読む",
+    "nodes が無い、または値が読めない時は既定のノード数を使う"
+  ],
+  "引数": { "tokens": "go コマンドの語の列（先頭は go）" },
+  "戻り値": { "node_limit": "探索ノード数の上限（1以上）" }
 }
 */
-std::optional<std::uint64_t> parse_seed(int argc, char** argv) {
-    if (argc < 2) {
-        return kDefaultSeed;
-    }
-    try {
-        std::size_t used = 0;
-        const std::string text = argv[1];
-        const auto value = std::stoull(text, &used);
-        if (used != text.size()) {
-            return std::nullopt;
+std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
+    for (std::size_t i = 1; i + 1 < tokens.size(); ++i) {
+        if (tokens[i] == "nodes") {
+            const auto limit = parse_positive_integer(tokens[i + 1]);
+            return limit ? *limit : kDefaultNodeLimit;
         }
-        return value;
-    } catch (const std::exception&) {
-        return std::nullopt;
     }
+    return kDefaultNodeLimit;
+}
+
+/*
+{
+  "責務": { "choose_bestmove": "αβ探索で現在の局面の最善手を求め、USI の文字列にする" },
+  "処理": [
+    "MaterialEvaluator を評価関数として AlphaBetaSearch を作る",
+    "設定の深さと与えたノード数の上限で探索する",
+    "最善手が無ければ resign を返す",
+    "最善手を USI の文字列にする"
+  ],
+  "引数": {
+    "state": "局面と探索の深さ（変更しない）",
+    "node_limit": "探索ノード数の上限（1以上）"
+  },
+  "戻り値": { "text": "bestmove に続ける USI 文字列。手が無ければ resign" },
+  "副作用": { "なし": "局面と設定は変えない" },
+  "エラー": { "探索の設定が不正": "AlphaBetaSearch::search が invalid_argument を投げる（呼び出し側で報告する）" }
+}
+*/
+std::string choose_bestmove(const EngineState& state, std::int64_t node_limit) {
+    const kadoka::alpha_beta::MaterialEvaluator evaluator;
+    const kadoka::alpha_beta::AlphaBetaSearch search(evaluator);
+    kadoka::alpha_beta::SearchOptions options;
+    options.max_depth = state.max_depth;
+    options.node_limit = node_limit;
+
+    const kadoka::alpha_beta::SearchResult result = search.search(state.position, options);
+    if (!result.best_move) {
+        return "resign";
+    }
+    return kadoka::shogi::move_to_usi(*result.best_move);
 }
 
 } // namespace
@@ -173,27 +230,17 @@ std::optional<std::uint64_t> parse_seed(int argc, char** argv) {
 {
   "責務": { "main": "標準入力の USI コマンドを 1 行ずつ処理し、応答を標準出力へ返す" },
   "処理": [
-    "seed 引数を読む",
     "1 行ずつコマンドを読み、対応する応答を出して flush する",
+    "go は αβ探索で手を選ぶ",
     "quit で 0 を返して終了する"
   ],
-  "引数": {
-    "argc": "引数の数",
-    "argv": "引数。省略可能な 1 つ目は乱数の seed"
-  },
-  "戻り値": { "exit_code": "正常終了は 0。seed が読めない場合は 2" },
-  "副作用": { "標準出力": "USI の応答を出す", "標準エラー": "不正な position を報告する" }
+  "引数": { "なし": "コマンドライン引数は読まず、無視する" },
+  "戻り値": { "exit_code": "正常終了は 0" },
+  "副作用": { "標準出力": "USI の応答を出す", "標準エラー": "不正な position・setoption を報告する" }
 }
 */
-int main(int argc, char** argv) {
-    const auto seed = parse_seed(argc, argv);
-    if (!seed) {
-        std::cerr << "seed は符号なし整数で指定してください\n";
-        return 2;
-    }
-
+int main() {
     EngineState state;
-    state.rng.seed(*seed);
 
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -216,11 +263,14 @@ int main(int argc, char** argv) {
         } else if (command == "position") {
             // 不正な position は無視し、直前の局面を保つ。
             apply_position(state, tokens);
+        } else if (command == "setoption") {
+            // 不正な Depth は無視し、直前の設定を保つ。
+            apply_setoption(state, tokens);
         } else if (command == "go") {
             // 内部の例外で終了せず、手を返せないときは resign を返す。
             std::string best = "resign";
             try {
-                best = choose_bestmove(state);
+                best = choose_bestmove(state, read_node_limit(tokens));
             } catch (const std::exception& error) {
                 std::cerr << "着手の生成に失敗しました: " << error.what() << '\n';
             }
@@ -228,7 +278,7 @@ int main(int argc, char** argv) {
         } else if (command == "quit") {
             return 0;
         }
-        // setoption・usinewgame・stop と未知のコマンドは無視する。
+        // usinewgame・stop と未知のコマンドは無視する。
     }
     return 0;
 }
