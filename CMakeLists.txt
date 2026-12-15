@@ -196,8 +196,7 @@ add_library(kadoka_shogi_trainer_v1 tools/trainer_v1/src/trainer_v1.cpp)
 
 add_dependencies(kadoka_shogi_trainer_v1 kadoka_rule_check)
 
-target_include_directories(kadoka_shogi_trainer_v1
-                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trainer_v1/include)
+target_include_directories(kadoka_shogi_trainer_v1 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trainer_v1/include)
 
 target_link_libraries(kadoka_shogi_trainer_v1 PUBLIC kadoka_shogi_training_sample kadoka_shogi_checkpoint_manager)
 
