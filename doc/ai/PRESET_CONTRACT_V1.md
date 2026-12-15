@@ -43,6 +43,44 @@
 - 保存、読み込み、リセット: checkpoint を保存し、読み込み、初期状態に戻せます。
 - 組み合わせ: 複数の Preset を組み合わせた custom AI を作り、AI Pool へ登録できます（USER_REGISTERED_LEAGUE_V1 の登録の流れに従います）。
 
+## Checkpoint（保存、読み込み、リセット）
+
+Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Manager の上に載せます。checkpoint の形式（v1）は変えません。Preset 固有の情報は、checkpoint と同じディレクトリに置く付随の Preset 記録（`preset_record.json`）に書きます。
+
+### 付随の Preset 記録
+
+| 項目             | 内容                                                                                            |
+| -------------- | --------------------------------------------------------------------------------------------- |
+| preset_id      | Technique ID                                                                                  |
+| preset_version | Preset の版                                                                                     |
+| config_hash    | config の hash。Training Checkpoint v1 の training_config_hash と一致させる                            |
+| origin         | `official`（公式 AI）、`official_reference`（公式 AI の設定から書き出した参考 Preset）、`user`（利用者が作った Preset）のいずれか |
+| lineage        | 系統の番号（reset のたびに増えます）                                                                         |
+
+### 保存、読み込み、リセット
+
+| 操作    | 内容                                                                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| save  | 学習が 1 回以上進んだ状態だけを保存します。学習前（未学習の初期状態）の save は拒否します。保存時に Preset 記録も書きます。                                                                      |
+| load  | 読み込み時に、preset_id と preset_version、config_hash、origin を Preset 記録と照合し、一致しない場合は拒否します。                                                         |
+| reset | 現在の系統を捨てず残し、lineage の番号を 1 つ増やして新しい系統を始めます。新しい系統は、新しいディレクトリで、新しい CheckpointManager を使います。latest と best は系統ごとに別々に管理されるため、古い系統の値と比べることはありません。 |
+
+- `learning` が `none` の Preset は save、reset の対象外です。`fixed` の Preset は学習済みの checkpoint だけを読み込み、reset はできません。
+- 参考 Preset の checkpoint は、origin を `official_reference` として記録します。公式 AI の checkpoint と混ざらないように、ディレクトリを分けます。
+
+### 保存先の名前空間
+
+| 出自          | ディレクトリ                                  |
+| ----------- | --------------------------------------- |
+| 公式 AI       | `<root>/official/<ai_id>/lineage-<n>/`  |
+| 利用者の Preset | `<root>/users/<preset_id>/lineage-<n>/` |
+
+- 利用者の Preset は `official/` へ書けません。書き込み先のパスを、origin と照合して検査します。
+- 参考 Preset の書き出し先は `users/` 配下です。公式 AI の checkpoint と、同じディレクトリを共有しません。
+- 保存と読み込みの権限は、AI Package の manifest の filesystem 宣言に従います。
+
+関連: [Training Checkpoint v1](../training/TRAINING_CHECKPOINT_V1.md)、[Checkpoint Manager](../training/CHECKPOINT_MANAGER_V1.md)
+
 ## 公式 AI との関係
 
 - 公式 AI の設定は、参考 Preset（`kind: official_reference`）として書き出せます。
