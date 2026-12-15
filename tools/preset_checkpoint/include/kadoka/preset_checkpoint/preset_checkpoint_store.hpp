@@ -171,11 +171,13 @@ class PresetCheckpointStore {
                                                              const PresetRecord& identity, const std::string& ai_id);
 
     // {
-    //   責務: [open_lineage: 現在の系統のdirectoryとCheckpointManagerを用意する],
-    //   引数: [],
-    //   戻り値: []
+    //   責務: [open_lineage: 指定した系統のdirectoryを決め、名前空間を検査してCheckpointManagerを作り、現在の系統として採用する],
+    //   引数: [identity: 採用する系統を含むPreset記録（lineageが系統番号）],
+    //   戻り値: [],
+    //   エラー: [名前空間違反はnamespace_violation]
+    //   副作用: [失敗時は現在の系統を変えない]
     // }
-    void open_lineage();
+    void open_lineage(PresetRecord identity);
 
     std::filesystem::path root_;
     std::string ai_id_;

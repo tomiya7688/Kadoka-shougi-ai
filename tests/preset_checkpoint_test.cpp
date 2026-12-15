@@ -266,11 +266,95 @@ void test_fixed_allows_load_only(const std::filesystem::path& root) {
           "learningがfixedのsaveは learning_disabled で拒否される");
 }
 
+// {
+//   責務: [test_symlink_into_official_rejected: users/配下のsymlinkがofficial/を指す時、userのopenがnamespace_violationで拒否されることを検査する],
+//   引数: [root: 一時directory],
+//   戻り値: []
+//   補足: [symlinkが作れない環境では作成失敗を明示的に失敗として記録する（検査を省略しない）]
+// }
+void test_symlink_into_official_rejected(const std::filesystem::path& root) {
+    std::filesystem::create_directories(root / "official" / "ai-s");
+    std::filesystem::create_directories(root / "users");
+    std::error_code ec;
+    std::filesystem::create_directory_symlink(root / "official" / "ai-s", root / "users" / "tech-s", ec);
+    if (ec) {
+        check(false, "symlinkを作成できません（テストを無効化できないため失敗とする）: " + ec.message());
+        return;
+    }
+    check(expect_error(
+              PresetCheckpointErrorCode::namespace_violation,
+              [&] {
+                  PresetCheckpointStore store(root, make_manifest("tech-s", LearningMode::trainable), "cfg-s",
+                                              PresetOrigin::user, "", 1);
+              },
+              "user symlink into official"),
+          "users/配下のsymlinkがofficial/を指すuserのopenは namespace_violation で拒否される");
+    check(!std::filesystem::exists(root / "official" / "ai-s" / "lineage-1"),
+          "拒否時にofficial/側へlineageが作られない");
+}
+
+// {
+//   責務: [test_save_rejects_namespace_swap_after_open: 構築後に保存先がofficial/を指すsymlinkへ差し替えられた時、saveが拒否され書込みが起きないことを検査する],
+//   引数: [root: 一時directory],
+//   戻り値: []
+//   補足: [symlinkが作れない環境では作成失敗を明示的に失敗として記録する（検査を省略しない）]
+// }
+void test_save_rejects_namespace_swap_after_open(const std::filesystem::path& root) {
+    PresetCheckpointStore store(root, make_manifest("tech-t", LearningMode::trainable), "cfg-t", PresetOrigin::user, "",
+                                1);
+
+    // 構築後に users/tech-t/lineage-1 を削除し、official/ai-t/lineage-1 を指すsymlinkへ差し替える。
+    const auto official_target = root / "official" / "ai-t" / "lineage-1";
+    std::filesystem::create_directories(official_target);
+    std::filesystem::remove_all(store.directory());
+    std::error_code ec;
+    std::filesystem::create_directory_symlink(official_target, store.directory(), ec);
+    if (ec) {
+        check(false, "symlinkを作成できません（テストを無効化できないため失敗とする）: " + ec.message());
+        return;
+    }
+    check(expect_error(
+              PresetCheckpointErrorCode::namespace_violation, [&] { store.save(make_state("cfg-t"), 1); },
+              "save after swap to official"),
+          "構築後にofficial/を指すsymlinkへ差し替えられたsaveは namespace_violation で拒否される");
+    check(!std::filesystem::exists(official_target / "preset_record.json"),
+          "拒否時にofficial/側へpreset_record.jsonが作られない");
+    check(std::filesystem::is_empty(official_target), "拒否時にofficial/側へcheckpointが作られない");
+}
+
+// {
+//   責務: [test_reset_rollback_on_namespace_violation: resetがnamespace違反で失敗した時、系統番号と保存先が変わらないことを検査する],
+//   引数: [root: 一時directory],
+//   戻り値: []
+//   補足: [symlinkが作れない環境では作成失敗を明示的に失敗として記録する（検査を省略しない）]
+// }
+void test_reset_rollback_on_namespace_violation(const std::filesystem::path& root) {
+    PresetCheckpointStore store(root, make_manifest("tech-r", LearningMode::trainable), "cfg-r", PresetOrigin::user, "",
+                                1);
+    const auto old_directory = store.directory();
+
+    // 構築後に users/tech-r を official/ai-r を指すsymlinkへ差し替え、次の系統が名前空間違反になる状態を作る。
+    std::filesystem::create_directories(root / "official" / "ai-r");
+    std::filesystem::rename(root / "users" / "tech-r", root / "users" / "tech-r-moved");
+    std::error_code ec;
+    std::filesystem::create_directory_symlink(root / "official" / "ai-r", root / "users" / "tech-r", ec);
+    if (ec) {
+        check(false, "symlinkを作成できません（テストを無効化できないため失敗とする）: " + ec.message());
+        return;
+    }
+    check(expect_error(
+              PresetCheckpointErrorCode::namespace_violation, [&] { store.reset(); }, "reset into official"),
+          "resetの候補がofficial/を指す時は namespace_violation で拒否される");
+    check(store.lineage() == 1, "失敗したresetで系統番号が進まない");
+    check(store.directory() == old_directory, "失敗したresetで保存先directoryが変わらない");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Preset checkpointの保存、読込、リセットと拒否規則を検証する],
-//   処理: [1: 未学習save・load照合・名前空間・系統リセット・learning規則を順に検査する],
+//   処理: [1: 未学習save・load照合・名前空間・系統リセット・learning規則を順に検査する]
+//         [2: symlinkを使った名前空間回避と、reset失敗時の系統の保持を検査する],
 //   引数: [],
 //   戻り値: [int: 成功なら0、失敗なら1]
 // }
@@ -283,6 +367,9 @@ int main() {
     test_reset_starts_new_lineage(temp.path / "reset");
     test_none_rejects_save_and_reset(temp.path / "none");
     test_fixed_allows_load_only(temp.path / "fixed");
+    test_symlink_into_official_rejected(temp.path / "symlink");
+    test_save_rejects_namespace_swap_after_open(temp.path / "save-swap");
+    test_reset_rollback_on_namespace_violation(temp.path / "reset-rollback");
 
     if (g_failures != 0) {
         std::fprintf(stderr, "preset_checkpoint_test: %d failure(s)\n", g_failures);

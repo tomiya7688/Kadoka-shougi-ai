@@ -274,18 +274,19 @@ PresetCheckpointStore::PresetCheckpointStore(std::filesystem::path root, const P
                                     "official 以外の Preset は official/ 配下へ書けません");
     }
 
-    open_lineage();
+    open_lineage(identity_);
 }
 
 // {
 //   責務: [save: 学習が1回以上進んだcheckpointと、付随するPreset記録を保存する],
 //   処理: [1: learningがtrainableか検査する] [2: trained_stepsが1以上か検査する]
 //         [3: state.training_config_hashが記録のconfig_hashと一致するか検査する]
-//         [4: Preset記録を書く] [5: CheckpointManager::save_latestでcheckpointを保存する],
+//         [4: 構築後に保存先が名前空間の外へ差し替えられていないかensure_namespaceで検査する]
+//         [5: Preset記録を書く] [6: CheckpointManager::save_latestでcheckpointを保存する],
 //   引数: [state: 保存する学習状態] [trained_steps: これまでに学習が進んだステップ数],
 //   戻り値: [path: 作成したcheckpoint],
 //   エラー: [learningがnone・fixedならlearning_disabled] [trained_steps=0ならuntrained_save]
-//           [config_hash不一致はinvalid_argument]
+//           [config_hash不一致はinvalid_argument] [保存先が名前空間外ならnamespace_violation]
 // }
 std::filesystem::path PresetCheckpointStore::save(const kadoka::training::CheckpointState& state,
                                                   std::uint64_t trained_steps) {
@@ -298,6 +299,9 @@ std::filesystem::path PresetCheckpointStore::save(const kadoka::training::Checkp
     if (state.training_config_hash != identity_.config_hash)
         throw PresetCheckpointError(PresetCheckpointErrorCode::invalid_argument,
                                     "checkpointのtraining_config_hashがPresetのconfig_hashと一致しません");
+
+    // 構築後にsymlinkで保存先が差し替えられても書込み前に検出するため、書く前に名前空間を再検査する。
+    ensure_namespace(directory_);
 
     // 記録を先に書く。checkpointだけ残り記録が無い状態を、load時に不整合として扱えるようにするため。
     write_record(directory_ / kPresetRecordFilename, identity_);
@@ -342,11 +346,11 @@ std::optional<std::filesystem::path> PresetCheckpointStore::load() const {
 
 // {
 //   責務: [reset: 現在の系統を残したまま、lineageを1増やした新しい系統を始める],
-//   処理: [1: learningがtrainableか検査する] [2: 未使用のlineage番号を選ぶ（既存directoryは使わない）]
-//         [3: 新しいdirectoryで新しいCheckpointManagerを作る],
+//   処理: [1: learningがtrainableか検査する] [2: 未使用のlineage番号を候補としてローカルに求める（既存directoryは使わない）]
+//         [3: 候補でopen_lineageを行い、成功した時だけ現在の系統を差し替える],
 //   引数: [],
 //   戻り値: [],
-//   エラー: [learningがnone・fixedならlearning_disabled]
+//   エラー: [learningがnone・fixedならlearning_disabled] [名前空間違反や作成失敗では現在の系統は変わらない]
 //   副作用: [新しい系統のdirectoryを作る。古い系統のfileは変更しない]
 // }
 void PresetCheckpointStore::reset() {
@@ -355,10 +359,12 @@ void PresetCheckpointStore::reset() {
                                     "learningがtrainableでないPresetはリセットできません");
 
     // 既に存在するdirectoryを再利用すると古い系統のlatestが見えてしまうため、未使用の番号まで進める。
+    // 候補はローカルのコピーで進め、identity_ は open_lineage が成功するまで変えない。
+    PresetRecord next = identity_;
     do {
-        ++identity_.lineage;
-    } while (std::filesystem::exists(directory_for(root_, identity_, ai_id_)));
-    open_lineage();
+        ++next.lineage;
+    } while (std::filesystem::exists(directory_for(root_, next, ai_id_)));
+    open_lineage(next);
 }
 
 // {
@@ -366,11 +372,13 @@ void PresetCheckpointStore::reset() {
 //   引数: [directory: 保存先directory],
 //   戻り値: [],
 //   エラー: [officialの系統がofficial配下でない、または利用者・参考Presetがofficial配下を指す場合はnamespace_violation]
+//   補足: [symlinkを解決した実パスで比較する。存在しないdirectoryも扱えるようweakly_canonicalを使う]
 // }
 void PresetCheckpointStore::ensure_namespace(const std::filesystem::path& directory) const {
-    const auto target = directory.lexically_normal();
-    const auto official_root = (root_ / "official").lexically_normal();
-    const auto users_root = (root_ / "users").lexically_normal();
+    // symlinkを解決しないと、users/配下のsymlinkがofficial/を指していても字句比較では通ってしまうため、実パスで比べる。
+    const auto target = std::filesystem::weakly_canonical(directory);
+    const auto official_root = std::filesystem::weakly_canonical(root_ / "official");
+    const auto users_root = std::filesystem::weakly_canonical(root_ / "users");
     if (identity_.origin == PresetOrigin::official) {
         if (!is_under(official_root, target))
             throw PresetCheckpointError(PresetCheckpointErrorCode::namespace_violation,
@@ -397,16 +405,24 @@ std::filesystem::path PresetCheckpointStore::directory_for(const std::filesystem
 }
 
 // {
-//   責務: [open_lineage: 現在の系統のdirectoryを決め、名前空間を検査してCheckpointManagerを作る],
-//   引数: [],
-//   戻り値: []
+//   責務: [open_lineage: 指定した系統のdirectoryを決め、名前空間を検査してCheckpointManagerを作り、現在の系統として採用する],
+//   処理: [1: directoryを求める] [2: 名前空間を検査する] [3: CheckpointManagerを作る]
+//         [4: 成功した時だけlineage・directory・managerを差し替える],
+//   引数: [identity: 採用する系統を含むPreset記録（lineageが系統番号）],
+//   戻り値: [],
 //   エラー: [名前空間違反はnamespace_violation] [directory作成失敗はfilesystem_error]
-//   副作用: [directoryを作り、CheckpointManagerを差し替える]
+//   副作用: [directoryを作る。失敗時は現在の系統（identity_・directory_・manager_）を変えない]
 // }
-void PresetCheckpointStore::open_lineage() {
-    directory_ = directory_for(root_, identity_, ai_id_);
-    ensure_namespace(directory_);
-    manager_.emplace(directory_, 1);
+void PresetCheckpointStore::open_lineage(PresetRecord identity) {
+    const auto directory = directory_for(root_, identity, ai_id_);
+    ensure_namespace(directory);
+    std::optional<kadoka::training::CheckpointManager> manager;
+    manager.emplace(directory, 1);
+
+    // ここまで例外が無ければ、3つの値をまとめて差し替える。
+    identity_.lineage = identity.lineage;
+    directory_ = directory;
+    manager_ = std::move(manager);
 }
 
 } // namespace kadoka::shogi::preset_checkpoint
