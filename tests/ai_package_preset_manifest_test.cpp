@@ -242,6 +242,29 @@ int main() {
         CHECK(has_path(issues, PresetManifestIssueCode::invalid_value, "$.learning"));
     }
 
+    // 異常系: 空文字列の kind は既定値にせず invalid_value で拒否する。
+    {
+        const auto issues =
+            collect_issues([] { parse_discarding(replace_once(kTechniqueJson, "\"technique\"", "\"\"")); });
+        CHECK(has_path(issues, PresetManifestIssueCode::invalid_value, "$.kind"));
+    }
+
+    // 異常系: 空文字列の learning は既定値にせず invalid_value で拒否する。
+    {
+        const auto issues =
+            collect_issues([] { parse_discarding(replace_once(kTechniqueJson, "\"trainable\"", "\"\"")); });
+        CHECK(has_path(issues, PresetManifestIssueCode::invalid_value, "$.learning"));
+    }
+
+    // 異常系: uint64 の範囲を超える schema_version は unsupported_version で拒否する。
+    {
+        const auto issues = collect_issues([] {
+            parse_discarding(
+                replace_once(kTechniqueJson, "\"schema_version\": 1", "\"schema_version\": 99999999999999999999"));
+        });
+        CHECK(has_path(issues, PresetManifestIssueCode::unsupported_version, "$.schema_version"));
+    }
+
     // 異常系: 空の id は invalid_value で拒否する。
     {
         const auto issues =

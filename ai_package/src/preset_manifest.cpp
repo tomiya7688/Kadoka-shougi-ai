@@ -421,6 +421,12 @@ PresetManifest deserialize_preset_manifest(std::string_view input) {
     const std::string& version_text = schema_version->text;
     const auto [end, ec] =
         std::from_chars(version_text.data(), version_text.data() + version_text.size(), parsed_version);
+    // 整数として読めたが uint64 の範囲を超える場合は、版の不一致として unsupported_version にする。
+    if (ec == std::errc::result_out_of_range && end == version_text.data() + version_text.size()) {
+        throw PresetManifestError("unsupported schema_version",
+                                  {make_issue(PresetManifestIssueCode::unsupported_version, "$.schema_version",
+                                              "未対応のschema_versionです: " + version_text)});
+    }
     if (ec != std::errc{} || end != version_text.data() + version_text.size()) {
         throw PresetManifestError("schema_version must be an integer",
                                   {make_issue(PresetManifestIssueCode::invalid_type, "$.schema_version",
@@ -458,9 +464,11 @@ PresetManifest deserialize_preset_manifest(std::string_view input) {
                     manifest.required_capabilities, issues);
 
     // kind と learning は許可された値の一覧で読む。範囲外の文字列は invalid_value として拒否する。
+    // キーが存在し文字列の場合は、空文字列を含めて必ず parse_kind で検査する。
+    const json::Node* kind_node = find_member(root, "kind");
     std::string kind_text;
-    read_text(find_member(root, "kind"), "$.kind", kind_text, issues);
-    if (!kind_text.empty()) {
+    read_text(kind_node, "$.kind", kind_text, issues);
+    if (kind_node != nullptr && kind_node->kind == json::Kind::String) {
         if (const auto kind = parse_kind(kind_text)) {
             manifest.kind = *kind;
         } else {
@@ -469,9 +477,11 @@ PresetManifest deserialize_preset_manifest(std::string_view input) {
         }
     }
 
+    // キーが存在し文字列の場合は、空文字列を含めて必ず parse_learning で検査する。
+    const json::Node* learning_node = find_member(root, "learning");
     std::string learning_text;
-    read_text(find_member(root, "learning"), "$.learning", learning_text, issues);
-    if (!learning_text.empty()) {
+    read_text(learning_node, "$.learning", learning_text, issues);
+    if (learning_node != nullptr && learning_node->kind == json::Kind::String) {
         if (const auto learning = parse_learning(learning_text)) {
             manifest.learning = *learning;
         } else {
