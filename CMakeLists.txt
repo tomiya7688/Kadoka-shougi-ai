@@ -167,6 +167,18 @@ target_include_directories(kadoka_shogi_checkpoint_manager
 
 target_link_libraries(kadoka_shogi_checkpoint_manager PUBLIC kadoka_shogi_checkpoint_store)
 
+# { 責務: [kadoka_shogi_preset_checkpoint: Preset checkpointの名前空間・系統・learning規則つき保存と読込を提供する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_checkpoint_manager kadoka_shogi_ai_package kadoka_shogi_json] }
+add_library(kadoka_shogi_preset_checkpoint tools/preset_checkpoint/src/preset_checkpoint_store.cpp)
+
+add_dependencies(kadoka_shogi_preset_checkpoint kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_preset_checkpoint
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/preset_checkpoint/include)
+
+target_link_libraries(kadoka_shogi_preset_checkpoint
+                      PUBLIC kadoka_shogi_checkpoint_manager kadoka_shogi_ai_package kadoka_shogi_json)
+
 # { 責務: [kadoka_shogi_model_registry: model manifest の保存と実行互換判定を提供する], 依存: [kadoka_rule_check] }
 add_library(
   kadoka_shogi_model_registry
@@ -563,6 +575,11 @@ if(BUILD_TESTING)
   add_executable(ai_package_preset_manifest_test tests/ai_package_preset_manifest_test.cpp)
   target_link_libraries(ai_package_preset_manifest_test PRIVATE kadoka_shogi_ai_package)
   add_test(NAME ai_package_preset_manifest_test COMMAND ai_package_preset_manifest_test)
+
+  # { 責務: [preset_checkpoint_test: Preset checkpointの保存拒否・照合・名前空間・リセット・learning規則をCTestに登録する], 依存: [kadoka_shogi_preset_checkpoint] }
+  add_executable(preset_checkpoint_test tests/preset_checkpoint_test.cpp)
+  target_link_libraries(preset_checkpoint_test PRIVATE kadoka_shogi_preset_checkpoint)
+  add_test(NAME preset_checkpoint_test COMMAND preset_checkpoint_test)
 
   add_executable(ai_package_integrity_checker_test tests/ai_package_integrity_checker_test.cpp)
   target_link_libraries(ai_package_integrity_checker_test PRIVATE kadoka_shogi_ai_package)
