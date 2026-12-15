@@ -56,6 +56,23 @@ class MaterialEvaluator final : public Evaluator {
 };
 
 // {
+//   責務: [KingSafetyEvaluator: 駒の価値に玉の周りの味方の駒の数（玉安全点）を加えて局面を評価する（v1.1の評価関数）],
+//   処理: [1: MaterialEvaluator の値を求める] [2: 手番側の玉安全点を足す] [3: 相手側の玉安全点を引く],
+//   補足: [玉安全点は、玉の隣接8マスにある、玉以外の味方の駒（盤上のみ）の数に30点を掛けた値。玉が盤上に無い側の玉安全点は0]
+// }
+class KingSafetyEvaluator final : public Evaluator {
+  public:
+    // {
+    //   責務: [evaluate: 駒の価値の差と玉安全点の差を、手番側の視点の値として返す],
+    //   引数: [position: 評価する局面（変更しない）],
+    //   戻り値: [score: 手番側の視点のスコア（大きいほど手番側に有利）],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] int evaluate(const shogi::Position& position) const override;
+};
+
+// {
 //   責務: [SearchOptions: 探索の深さとノード数の上限を保持する],
 //   フィールド: [max_depth: 反復深化の最大の深さ（1以上、既定3）] [node_limit: 探索ノード数の上限（1以上、既定1000000）]
 // }
