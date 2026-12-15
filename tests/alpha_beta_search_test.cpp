@@ -9,6 +9,7 @@
 namespace {
 
 using kadoka::alpha_beta::AlphaBetaSearch;
+using kadoka::alpha_beta::KingSafetyEvaluator;
 using kadoka::alpha_beta::kMateScore;
 using kadoka::alpha_beta::MaterialEvaluator;
 using kadoka::alpha_beta::SearchOptions;
@@ -201,6 +202,63 @@ void test_invalid_options_throw() {
     require(thrown, "node_limit 0 must throw invalid_argument");
 }
 
+// {
+//   責務: [test_king_guard_raises_score: 玉の隣に味方の金がある局面が、無い局面より評価が高いことを確かめる],
+//   処理: [1: 金が玉の隣にある局面と遠い局面を用意する] [2: 駒の価値の合計が同じことを確かめる] [3: 評価値の差が玉安全点の30点だけか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_king_guard_raises_score() {
+    const KingSafetyEvaluator king_safety;
+    const MaterialEvaluator material;
+    // 先手玉5九、先手金9九（玉の隣ではない）。後手玉5一。
+    const Position far_gold = Position::from_sfen("4k4/9/9/9/9/9/9/9/G3K4 b - 1");
+    // 先手玉5九、先手金4九（玉の隣）。後手玉5一。
+    const Position near_gold = Position::from_sfen("4k4/9/9/9/9/9/9/9/4KG3 b - 1");
+    require(material.evaluate(far_gold) == material.evaluate(near_gold),
+            "material must be equal when only the gold position differs");
+    const int far_score = king_safety.evaluate(far_gold);
+    const int near_score = king_safety.evaluate(near_gold);
+    require(near_score > far_score, "gold next to the king must raise the score");
+    require(near_score - far_score == 30, "guard difference must be 30 points per adjacent piece");
+}
+
+// {
+//   責務: [test_king_safety_is_antisymmetric: 手番を入れ替えると評価値の符号が反転することを確かめる],
+//   処理: [1: 同じ盤面で先手番と後手番の局面を用意する] [2: 両方を評価する] [3: 符号が反転しているか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_king_safety_is_antisymmetric() {
+    const KingSafetyEvaluator king_safety;
+    const Position black_to_move = Position::from_sfen("4k4/9/9/9/9/9/9/9/4KG3 b - 1");
+    const Position white_to_move = Position::from_sfen("4k4/9/9/9/9/9/9/9/4KG3 w - 1");
+    require(king_safety.evaluate(black_to_move) == -king_safety.evaluate(white_to_move),
+            "swapping the side to move must negate the score");
+}
+
+// {
+//   責務: [test_king_safety_without_king_matches_material: 玉が盤上に無い局面で例外にならず、駒の価値と同じ値を返すことを確かめる],
+//   処理: [1: 先手玉の無い局面を用意する] [2: 玉安全点が0の評価値を確かめる] [3: MaterialEvaluatorと同じ値か確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_king_safety_without_king_matches_material() {
+    const KingSafetyEvaluator king_safety;
+    const MaterialEvaluator material;
+    // 先手玉が無く、先手の金が5九にある。後手玉は5一。
+    const Position no_black_king = Position::from_sfen("4k4/9/9/9/9/9/9/9/4G4 b - 1");
+    require(king_safety.evaluate(no_black_king) == material.evaluate(no_black_king),
+            "without a king the score must equal the material score");
+    require(king_safety.evaluate(no_black_king) == 600, "the lone gold must be worth 600 points");
+}
+
 } // namespace
 
 int main() {
@@ -211,6 +269,9 @@ int main() {
         test_search_is_deterministic();
         test_node_limit_returns_completed_depth();
         test_invalid_options_throw();
+        test_king_guard_raises_score();
+        test_king_safety_is_antisymmetric();
+        test_king_safety_without_king_matches_material();
     } catch (const std::exception& error) {
         std::cerr << "alpha_beta_search_test failed: " << error.what() << '\n';
         return 1;

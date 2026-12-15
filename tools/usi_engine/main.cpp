@@ -196,7 +196,7 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
 {
   "責務": { "choose_bestmove": "αβ探索で現在の局面の最善手を求め、USI の文字列にする" },
   "処理": [
-    "MaterialEvaluator を評価関数として AlphaBetaSearch を作る",
+    "KingSafetyEvaluator（駒の価値と玉安全点）を評価関数として AlphaBetaSearch を作る",
     "設定の深さと与えたノード数の上限で探索する",
     "最善手が無ければ resign を返す",
     "最善手を USI の文字列にする"
@@ -211,7 +211,7 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
 }
 */
 std::string choose_bestmove(const EngineState& state, std::int64_t node_limit) {
-    const kadoka::alpha_beta::MaterialEvaluator evaluator;
+    const kadoka::alpha_beta::KingSafetyEvaluator evaluator;
     const kadoka::alpha_beta::AlphaBetaSearch search(evaluator);
     kadoka::alpha_beta::SearchOptions options;
     options.max_depth = state.max_depth;

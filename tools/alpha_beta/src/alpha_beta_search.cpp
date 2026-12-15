@@ -237,6 +237,69 @@ int MaterialEvaluator::evaluate(const Position& position) const {
     return score;
 }
 
+namespace {
+
+// 玉の隣接8マスにある味方の駒1枚あたりの玉安全点。
+constexpr int kKingGuardPoints = 30;
+
+// {
+//   責務: [find_king: 盤上で指定した色の玉の位置を探す],
+//   処理: [1: 9x9の盤を走査する] [2: 同じ色の玉が見つかればその位置を返す],
+//   引数: [position: 局面（変更しない）] [color: 探す玉の色],
+//   戻り値: [square: 玉の位置（盤上に無ければ空）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::optional<Square> find_king(const Position& position, const Color color) {
+    for (std::uint8_t file = 1; file <= 9; ++file) {
+        for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+            const Square square{file, rank};
+            const auto& piece = position.at(square);
+            if (piece.type == PieceType::King && piece.color == color)
+                return square;
+        }
+    }
+    return std::nullopt;
+}
+
+// {
+//   責務: [king_safety_points: 指定した色の玉安全点を返す],
+//   処理: [1: 玉の位置を探す（盤上に無ければ0点）] [2: 隣接8マスの味方の駒（玉以外）を数える] [3: 駒1枚あたり30点を掛ける],
+//   引数: [position: 局面（変更しない）] [color: 玉安全点を求める側の色],
+//   戻り値: [points: 玉安全点（0以上）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+int king_safety_points(const Position& position, const Color color) {
+    const auto king = find_king(position, color);
+    if (!king)
+        return 0;
+
+    int guards = 0;
+    for (int file_delta = -1; file_delta <= 1; ++file_delta) {
+        for (int rank_delta = -1; rank_delta <= 1; ++rank_delta) {
+            if (file_delta == 0 && rank_delta == 0)
+                continue;
+            const int file = static_cast<int>(king->file) + file_delta;
+            const int rank = static_cast<int>(king->rank) + rank_delta;
+            if (file < 1 || file > 9 || rank < 1 || rank > 9)
+                continue;
+            const auto& piece = position.at(Square{static_cast<std::uint8_t>(file), static_cast<std::uint8_t>(rank)});
+            if (!piece.empty() && piece.color == color && piece.type != PieceType::King)
+                ++guards;
+        }
+    }
+    return guards * kKingGuardPoints;
+}
+
+} // namespace
+
+int KingSafetyEvaluator::evaluate(const Position& position) const {
+    const Color side = position.side_to_move();
+    const int material = MaterialEvaluator{}.evaluate(position);
+    return material + king_safety_points(position, side) - king_safety_points(position, shogi::opposite(side));
+}
+
 AlphaBetaSearch::AlphaBetaSearch(const Evaluator& evaluator) : evaluator_(evaluator) {}
 
 SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptions& options) const {
