@@ -37,6 +37,7 @@
 | 文書                                                                           | 何が分かるか                                      |
 | ---------------------------------------------------------------------------- | ------------------------------------------- |
 | [Engine Runtime Contract](specifications/ENGINE_RUNTIME.md)                  | player・runtime・Shogi core の間の1手API と契約      |
+| [探索要求 Search Request v1](specifications/SEARCH_REQUEST_V1.md)                | 履歴を読み取り専用で渡す探索要求と互換アダプタ                     |
 | [指し手生成の仕様](specifications/MOVE_GENERATION.md)                                | 擬似合法手生成の責務と打ちの制限                            |
 | [合法手生成](specifications/LEGAL_MOVE_GENERATION.md)                             | 玉の安全性を扱う合法手生成層と打ち歩詰め                        |
 | [千日手の裁定](specifications/REPETITION_ADJUDICATION.md)                          | 同一局面の定義と連続王手による千日手の判定                       |
