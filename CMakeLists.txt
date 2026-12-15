@@ -446,6 +446,10 @@ if(BUILD_TESTING)
   target_link_libraries(repetition_test PRIVATE kadoka_shogi_core)
   add_test(NAME repetition_test COMMAND repetition_test)
 
+  add_executable(search_request_test tests/search_request_test.cpp)
+  target_link_libraries(search_request_test PRIVATE kadoka_shogi_core)
+  add_test(NAME search_request_test COMMAND search_request_test)
+
   add_executable(terminal_test tests/terminal_test.cpp)
   target_link_libraries(terminal_test PRIVATE kadoka_shogi_core)
   add_test(NAME terminal_test COMMAND terminal_test)
