@@ -83,6 +83,7 @@ add_library(
   ai_package/src/path_history.cpp
   ai_package/src/integrity_checker.cpp
   ai_package/src/manifest_permissions.cpp
+  ai_package/src/preset_manifest.cpp
   ai_package/src/sandbox_policy.cpp
   ai_package/src/sandbox_backend.cpp
   ai_package/src/sandboxed_runner.cpp
@@ -558,6 +559,10 @@ if(BUILD_TESTING)
   add_executable(ai_package_manifest_permissions_test tests/ai_package_manifest_permissions_test.cpp)
   target_link_libraries(ai_package_manifest_permissions_test PRIVATE kadoka_shogi_ai_package)
   add_test(NAME ai_package_manifest_permissions_test COMMAND ai_package_manifest_permissions_test)
+
+  add_executable(ai_package_preset_manifest_test tests/ai_package_preset_manifest_test.cpp)
+  target_link_libraries(ai_package_preset_manifest_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME ai_package_preset_manifest_test COMMAND ai_package_preset_manifest_test)
 
   add_executable(ai_package_integrity_checker_test tests/ai_package_integrity_checker_test.cpp)
   target_link_libraries(ai_package_integrity_checker_test PRIVATE kadoka_shogi_ai_package)
