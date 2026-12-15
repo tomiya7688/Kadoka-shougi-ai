@@ -48,7 +48,7 @@
 
 ## 関連
 
-- 賢者メリースライムの構成と部品の評価（PR #294 でマージ後にリンクを張る）
+- [賢者メリースライムの構成と部品の評価](SAGE_COMPOSITION_V1.md)
 - [USI 対局ランナー](USI_MATCH_RUNNER.md)
 - [Participant Registry v1](../ai/PARTICIPANT_REGISTRY_V1.md)
 - [AIリーグ対局 Scheduler v1](../ai/LEAGUE_MATCH_SCHEDULER_V1.md)
