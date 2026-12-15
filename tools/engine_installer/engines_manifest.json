@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "engines": [
+    {
+      "id": "tsuyouraou-11micro",
+      "name": "tsuyouraou-11micro",
+      "author": "未確認",
+      "description": "水匠系の NNUE 評価関数（11micro 版）を使う USI エンジンです。評価関数 progress.bin を併せて配置します。",
+      "license": {
+        "engine_spdx": "GPL-3.0",
+        "evaluation_spdx": "MIT"
+      },
+      "fetch_verified": true,
+      "asset_base_url": "https://assets.shogihome.com/yaneuraou/20260904.c1b80eaa/tsuyouraou-11micro/",
+      "files": [
+        {
+          "url": "nn.bin",
+          "install_path": "eval/nn.bin",
+          "sha256": "7f9545dbf73b87acf312146daabf59c4f17d0845c87d587fa19caed51707dddb",
+          "size": 3864610
+        },
+        {
+          "url": "progress.bin",
+          "install_path": "eval/progress.bin",
+          "sha256": "a2d18f0564639c945b5d6469e9b437cd64a526ad4fbcef02ab1d8f547d08e5f1",
+          "size": 1003104
+        }
+      ]
+    },
+    {
+      "id": "tsuyouraou-11mini",
+      "name": "tsuyouraou-11mini",
+      "author": "未確認",
+      "description": "水匠系の NNUE 評価関数（11mini 版）を使う USI エンジンです。評価関数 progress.bin を併せて配置します。",
+      "license": {
+        "engine_spdx": "GPL-3.0",
+        "evaluation_spdx": "MIT"
+      },
+      "fetch_verified": true,
+      "asset_base_url": "https://assets.shogihome.com/yaneuraou/20260904.c1b80eaa/tsuyouraou-11mini/",
+      "files": [
+        {
+          "url": "nn.bin",
+          "install_path": "eval/nn.bin",
+          "sha256": "45323c65135da65d6c2c364eea93a5af6a285c27ebfb07eab4afbe737ef74508",
+          "size": 7711372
+        },
+        {
+          "url": "progress.bin",
+          "install_path": "eval/progress.bin",
+          "sha256": "a2d18f0564639c945b5d6469e9b437cd64a526ad4fbcef02ab1d8f547d08e5f1",
+          "size": 1003104
+        }
+      ]
+    },
+    {
+      "id": "aobannue",
+      "name": "aobannue",
+      "author": "未確認",
+      "description": "aobannue の NNUE 評価関数を使う USI エンジンです。",
+      "license": {
+        "engine_spdx": "GPL-3.0",
+        "evaluation_spdx": "GPL-3.0"
+      },
+      "fetch_verified": true,
+      "asset_base_url": "https://assets.shogihome.com/aobannue/20260927.354f027/",
+      "files": [
+        {
+          "url": "nn.bin",
+          "install_path": "eval/nn.bin",
+          "sha256": "f8ee839ae8c08537036f23345dd5ed0416958b22425476fc60177942903219b5",
+          "size": 192624720
+        }
+      ]
+    },
+    {
+      "id": "yaneuraou-hao",
+      "name": "yaneuraou-hao（tanuki-hao）",
+      "author": "未確認",
+      "description": "やねうら王系の USI エンジンです（tanuki-hao）。評価関数は engine.json の dataFiles どおり tanuki-hao-nn.bin を配置します。取得先は未確認です。",
+      "license": {
+        "engine_spdx": "GPL-3.0",
+        "evaluation_spdx": "GPL-3.0"
+      },
+      "fetch_verified": false,
+      "asset_base_url": "https://assets.shogihome.com/yaneuraou/20260904.c1b80eaa/yaneuraou-hao/",
+      "files": [
+        {
+          "url": "tanuki-hao-nn.bin",
+          "install_path": "tanuki-hao-nn.bin",
+          "sha256": "1141d275bceec911156801f27303dc9ff5beb24f4f59144cc069306c59e80782",
+          "size": 64217066
+        }
+      ]
+    },
+    {
+      "id": "kp256-1sec",
+      "name": "kp256-1sec",
+      "author": "未確認",
+      "description": "KP256 評価関数で 1 秒思考する設定の USI エンジンです。評価関数のライセンスは未確認で、利用時に警告します。取得先は未確認です。",
+      "license": {
+        "engine_spdx": "GPL-3.0",
+        "evaluation_spdx": "unknown"
+      },
+      "fetch_verified": false,
+      "asset_base_url": "https://assets.shogihome.com/yaneuraou/20260904.c1b80eaa/yaneuraou-kp256-1sec/",
+      "files": [
+        {
+          "url": "nn.bin",
+          "install_path": "eval/nn.bin",
+          "sha256": "f75254cdc2742a8e843d5abc22a0cbb4fcd6061eac5e9a63570142688fa808e8",
+          "size": 893936
+        }
+      ]
+    }
+  ]
+}
