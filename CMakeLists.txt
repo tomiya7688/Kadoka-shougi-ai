@@ -179,6 +179,17 @@ target_include_directories(kadoka_shogi_preset_checkpoint
 target_link_libraries(kadoka_shogi_preset_checkpoint PUBLIC kadoka_shogi_checkpoint_manager kadoka_shogi_ai_package
                                                             kadoka_shogi_json)
 
+# { 責務: [kadoka_shogi_training_sample: 経路履歴つき学習sampleの形式・検証・JSON Lines書き出しを提供する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_ai_package kadoka_shogi_json] }
+add_library(kadoka_shogi_training_sample tools/training_sample/src/training_sample.cpp)
+
+add_dependencies(kadoka_shogi_training_sample kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_training_sample
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/training_sample/include)
+
+target_link_libraries(kadoka_shogi_training_sample PUBLIC kadoka_shogi_ai_package kadoka_shogi_json)
+
 # { 責務: [kadoka_shogi_model_registry: model manifest の保存と実行互換判定を提供する], 依存: [kadoka_rule_check] }
 add_library(
   kadoka_shogi_model_registry
@@ -580,6 +591,11 @@ if(BUILD_TESTING)
   add_executable(preset_checkpoint_test tests/preset_checkpoint_test.cpp)
   target_link_libraries(preset_checkpoint_test PRIVATE kadoka_shogi_preset_checkpoint)
   add_test(NAME preset_checkpoint_test COMMAND preset_checkpoint_test)
+
+  # { 責務: [training_sample_test: 学習sampleのround-trip・不正入力拒否・経路識別・exporterをCTestに登録する], 依存: [kadoka_shogi_training_sample] }
+  add_executable(training_sample_test tests/training_sample_test.cpp)
+  target_link_libraries(training_sample_test PRIVATE kadoka_shogi_training_sample)
+  add_test(NAME training_sample_test COMMAND training_sample_test)
 
   add_executable(ai_package_integrity_checker_test tests/ai_package_integrity_checker_test.cpp)
   target_link_libraries(ai_package_integrity_checker_test PRIVATE kadoka_shogi_ai_package)
