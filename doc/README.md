@@ -109,6 +109,7 @@
 | [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                      |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                        |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                      |
+| [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し               |
 | [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                    |
 | [Dataset Splitter v1](training/DATASET_SPLITTER_V1.md)                        | ゲーム単位の学習・検証・テスト分割                                 |
 | [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                             |
