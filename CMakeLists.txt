@@ -190,6 +190,16 @@ target_include_directories(kadoka_shogi_training_sample
 
 target_link_libraries(kadoka_shogi_training_sample PUBLIC kadoka_shogi_ai_package kadoka_shogi_json)
 
+# { 責務: [kadoka_shogi_trainer_v1: path-aware sampleを読み、history-aware・position-only のkeyごとの統計へ集計し checkpoint へ保存する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_training_sample kadoka_shogi_checkpoint_manager] }
+add_library(kadoka_shogi_trainer_v1 tools/trainer_v1/src/trainer_v1.cpp)
+
+add_dependencies(kadoka_shogi_trainer_v1 kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_trainer_v1 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trainer_v1/include)
+
+target_link_libraries(kadoka_shogi_trainer_v1 PUBLIC kadoka_shogi_training_sample kadoka_shogi_checkpoint_manager)
+
 # { 責務: [kadoka_shogi_model_registry: model manifest の保存と実行互換判定を提供する], 依存: [kadoka_rule_check] }
 add_library(
   kadoka_shogi_model_registry
@@ -596,6 +606,11 @@ if(BUILD_TESTING)
   add_executable(training_sample_test tests/training_sample_test.cpp)
   target_link_libraries(training_sample_test PRIVATE kadoka_shogi_training_sample)
   add_test(NAME training_sample_test COMMAND training_sample_test)
+
+  # { 責務: [trainer_v1_test: Trainer v1 のpath-aware key・統計・不正入力拒否・JSON Lines集計・checkpoint保存読込をCTestに登録する], 依存: [kadoka_shogi_trainer_v1] }
+  add_executable(trainer_v1_test tests/trainer_v1_test.cpp)
+  target_link_libraries(trainer_v1_test PRIVATE kadoka_shogi_trainer_v1)
+  add_test(NAME trainer_v1_test COMMAND trainer_v1_test)
 
   add_executable(ai_package_integrity_checker_test tests/ai_package_integrity_checker_test.cpp)
   target_link_libraries(ai_package_integrity_checker_test PRIVATE kadoka_shogi_ai_package)
