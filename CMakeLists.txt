@@ -176,8 +176,8 @@ add_dependencies(kadoka_shogi_preset_checkpoint kadoka_rule_check)
 target_include_directories(kadoka_shogi_preset_checkpoint
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/preset_checkpoint/include)
 
-target_link_libraries(kadoka_shogi_preset_checkpoint
-                      PUBLIC kadoka_shogi_checkpoint_manager kadoka_shogi_ai_package kadoka_shogi_json)
+target_link_libraries(kadoka_shogi_preset_checkpoint PUBLIC kadoka_shogi_checkpoint_manager kadoka_shogi_ai_package
+                                                            kadoka_shogi_json)
 
 # { 責務: [kadoka_shogi_model_registry: model manifest の保存と実行互換判定を提供する], 依存: [kadoka_rule_check] }
 add_library(
