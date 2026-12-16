@@ -441,7 +441,8 @@ add_dependencies(kadoka_shogi_specialty kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_specialty PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/specialty/include)
 
-target_link_libraries(kadoka_shogi_specialty PUBLIC kadoka_shogi_core kadoka_shogi_json kadoka_shogi_score_fusion kadoka_shogi_risk_search)
+target_link_libraries(kadoka_shogi_specialty PUBLIC kadoka_shogi_core kadoka_shogi_json kadoka_shogi_score_fusion
+                                                    kadoka_shogi_risk_search)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_specialty_test: Specialty共通骨組みの範囲検査・config解析とhash・telemetry JSON・対称性Objectiveの決定性を検証する], 依存: [kadoka_shogi_specialty] }
