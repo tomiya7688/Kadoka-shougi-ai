@@ -1,5 +1,7 @@
 #include "kadoka/json/json_document.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/risk_search/risk_search_strategy.hpp"
+#include "kadoka/specialty/fear_transform.hpp"
 #include "kadoka/specialty/flow_objective.hpp"
 #include "kadoka/specialty/flow_state.hpp"
 #include "kadoka/specialty/objective.hpp"
@@ -18,11 +20,15 @@
 
 namespace {
 
+using kadoka::risk_search::CvarStrategy;
+using kadoka::risk_search::WorstCaseStrategy;
 using kadoka::shogi::Move;
 using kadoka::shogi::Position;
 using kadoka::shogi::Square;
 using kadoka::specialty::CandidateContext;
 using kadoka::specialty::EpisodeState;
+using kadoka::specialty::fear_adjusted_score;
+using kadoka::specialty::fear_from_risk;
 using kadoka::specialty::FlowObjective;
 using kadoka::specialty::FlowStateV0;
 using kadoka::specialty::Metric;
@@ -453,6 +459,115 @@ void test_flow_state_and_objective() {
     expect_near(quiet_result.score, 0.0, "non-capture candidate must score 0");
 }
 
+// {
+//   責務: [NanRiskStrategy: 危険度が常に NaN を返す方式を作る（非有限の危険度を検出できるかを確かめるテスト用）],
+//   処理: [1: 応手が空なら nullopt を返す] [2: 空でなければ NaN を返す],
+//   フィールド: [なし（状態を持たない）]
+// }
+class NanRiskStrategy final : public kadoka::risk_search::RiskSearchStrategy {
+  public:
+    // {
+    //   責務: [name: 方式の表示名を返す],
+    //   戻り値: [name: "nan_risk"]
+    // }
+    [[nodiscard]] std::string name() const override {
+        return "nan_risk";
+    }
+
+    // {
+    //   責務: [aggregate: 応手があれば NaN を返す],
+    //   引数: [replies: 応手ごとの評価の列],
+    //   戻り値: [value: NaN。応手が無ければ nullopt],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] std::optional<double> aggregate(std::span<const double> replies) const override {
+        if (replies.empty())
+            return std::nullopt;
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+};
+
+// {
+//   責務: [test_fear_transform: Risk Search 出力から Fear への v0 変換と fear 調整後の評価の範囲・不正入力を検証する],
+//   処理: [1: 最悪ケースで paranoia=0 と1の fear と最小値の添字を確かめる] [2: CVaR(1.0) では危険度が0になることを確かめる] [3: paranoia が大きい時 fear が1.0で頭打ちになることを確かめる] [4: 空の応手と不正な paranoia の扱いを確かめる] [5: fear_adjusted_score の値と範囲外の不正入力を確かめる] [6: 大きい評価の平均がオーバーフローしても paranoia=0 の fear が0になることを確かめる] [7: 非有限の応手評価・危険度・lambda・board_value が invalid_argument になることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_fear_transform() {
+    const WorstCaseStrategy worst_case;
+    const std::vector<double> replies = {0.5, -0.1, 0.3};
+
+    // paranoia=0 なら恐れは0、最も恐ろしい応手は最小値の添字
+    const auto zero = fear_from_risk(replies, worst_case, 0.0);
+    require(zero.has_value(), "fear_from_risk must return a value for non-empty replies");
+    expect_near(zero->fear, 0.0, "paranoia 0 must give fear 0");
+    require(zero->scariest_index == 1, "scariest_index must be the index of the minimum");
+
+    // paranoia=1 なら恐れは平均から最小値を引いた値（mean=0.2333..., min=-0.1）
+    const auto one = fear_from_risk(replies, worst_case, 1.0);
+    require(one.has_value(), "fear_from_risk must return a value with paranoia 1");
+    const double mean = (0.5 - 0.1 + 0.3) / 3.0;
+    expect_near(one->objective_risk, mean - (-0.1), "objective_risk must be mean minus min");
+    expect_near(one->fear, 1.0 / 3.0, "paranoia 1 must give fear = mean - min");
+
+    // 同値の最小値は先頭の添字を返す
+    const std::vector<double> ties = {0.2, -0.1, -0.1};
+    const auto tie = fear_from_risk(ties, worst_case, 1.0);
+    require(tie.has_value() && tie->scariest_index == 1, "ties must select the first minimum");
+
+    // CVaR(1.0) は平均と同じなので危険度は0、恐れも0
+    const CvarStrategy full_mean(1.0);
+    const auto mean_only = fear_from_risk(replies, full_mean, 5.0);
+    require(mean_only.has_value(), "fear_from_risk must return a value for CVaR");
+    expect_near(mean_only->objective_risk, 0.0, "CVaR(1.0) must give objective_risk 0");
+    expect_near(mean_only->fear, 0.0, "CVaR(1.0) must give fear 0");
+
+    // paranoia が大きいと恐れは 1.0 で頭打ちになる
+    const auto capped = fear_from_risk(replies, worst_case, 1000.0);
+    require(capped.has_value(), "fear_from_risk must return a value for large paranoia");
+    expect_near(capped->fear, 1.0, "fear must be capped at 1.0");
+
+    // 空の応手は nullopt、不正な paranoia は invalid_argument
+    const std::vector<double> empty;
+    require(!fear_from_risk(empty, worst_case, 1.0).has_value(), "empty replies must give nullopt");
+    expect_throws([&] { (void)fear_from_risk(replies, worst_case, -1.0); }, "negative paranoia must throw");
+    expect_throws([&] { (void)fear_from_risk(replies, worst_case, std::numeric_limits<double>::quiet_NaN()); },
+                  "NaN paranoia must throw");
+
+    // fear_adjusted_score は board_value - lambda * fear を返し、fear の範囲外は例外
+    expect_near(fear_adjusted_score(0.5, 0.4, 1.0), 0.1, "fear_adjusted_score must subtract lambda * fear");
+    expect_throws([] { (void)fear_adjusted_score(0.5, 1.5, 1.0); }, "fear above 1 must throw");
+
+    // 平均を和で求めると inf になる大きな評価でも、paranoia=0 の fear は有限の0になる
+    const std::vector<double> huge = {1e308, 1e308};
+    const auto huge_zero = fear_from_risk(huge, worst_case, 0.0);
+    require(huge_zero.has_value(), "fear_from_risk must return a value for huge replies");
+    require(std::isfinite(huge_zero->fear), "huge replies with paranoia 0 must give finite fear");
+    expect_near(huge_zero->fear, 0.0, "huge replies with paranoia 0 must give fear 0");
+
+    // 応手評価に NaN が含まれると invalid_argument
+    const std::vector<double> with_nan = {0.5, std::numeric_limits<double>::quiet_NaN()};
+    expect_throws([&] { (void)fear_from_risk(with_nan, worst_case, 1.0); }, "NaN reply must throw");
+
+    // 方式が返す危険度が NaN なら invalid_argument
+    const NanRiskStrategy nan_risk;
+    expect_throws([&] { (void)fear_from_risk(replies, nan_risk, 1.0); }, "NaN strategy risk must throw");
+
+    // fear_adjusted_score の lambda が NaN・負・inf なら invalid_argument
+    expect_throws([] { (void)fear_adjusted_score(0.5, 0.4, std::numeric_limits<double>::quiet_NaN()); },
+                  "NaN lambda must throw");
+    expect_throws([] { (void)fear_adjusted_score(0.5, 0.4, -1.0); }, "negative lambda must throw");
+    expect_throws([] { (void)fear_adjusted_score(0.5, 0.4, std::numeric_limits<double>::infinity()); },
+                  "infinite lambda must throw");
+
+    // fear_adjusted_score の board_value が NaN なら invalid_argument
+    expect_throws([] { (void)fear_adjusted_score(std::numeric_limits<double>::quiet_NaN(), 0.4, 1.0); },
+                  "NaN board_value must throw");
+}
+
 } // namespace
 
 int main() {
@@ -463,6 +578,7 @@ int main() {
         test_piece_symmetry_objective();
         test_score_fusion_adapter();
         test_flow_state_and_objective();
+        test_fear_transform();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
