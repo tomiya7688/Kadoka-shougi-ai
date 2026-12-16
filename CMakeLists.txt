@@ -426,11 +426,8 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] }
-add_library(kadoka_shogi_specialty
-            tools/specialty/src/objective.cpp
-            tools/specialty/src/piece_symmetry_objective.cpp
-            tools/specialty/src/specialty_config.cpp
-            tools/specialty/src/telemetry.cpp)
+add_library(kadoka_shogi_specialty tools/specialty/src/objective.cpp tools/specialty/src/piece_symmetry_objective.cpp
+                                   tools/specialty/src/specialty_config.cpp tools/specialty/src/telemetry.cpp)
 
 add_dependencies(kadoka_shogi_specialty kadoka_rule_check)
 
