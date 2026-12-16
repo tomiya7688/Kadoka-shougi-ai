@@ -425,6 +425,23 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] }
+add_library(kadoka_shogi_specialty tools/specialty/src/objective.cpp tools/specialty/src/piece_symmetry_objective.cpp
+                                   tools/specialty/src/specialty_config.cpp tools/specialty/src/telemetry.cpp)
+
+add_dependencies(kadoka_shogi_specialty kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_specialty PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/specialty/include)
+
+target_link_libraries(kadoka_shogi_specialty PUBLIC kadoka_shogi_core kadoka_shogi_json)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_specialty_test: Specialty共通骨組みの範囲検査・config解析とhash・telemetry JSON・対称性Objectiveの決定性を検証する], 依存: [kadoka_shogi_specialty] }
+  add_executable(kadoka_specialty_test tests/specialty_test.cpp)
+  target_link_libraries(kadoka_specialty_test PRIVATE kadoka_shogi_specialty)
+  add_test(NAME kadoka_specialty_test COMMAND kadoka_specialty_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 

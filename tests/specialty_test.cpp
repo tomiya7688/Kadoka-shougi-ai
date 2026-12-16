@@ -1,0 +1,295 @@
+#include "kadoka/json/json_document.hpp"
+#include "kadoka/position.hpp"
+#include "kadoka/specialty/objective.hpp"
+#include "kadoka/specialty/piece_symmetry_objective.hpp"
+#include "kadoka/specialty/specialty_config.hpp"
+#include "kadoka/specialty/telemetry.hpp"
+#include "kadoka/types.hpp"
+
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::shogi::Move;
+using kadoka::shogi::Position;
+using kadoka::shogi::Square;
+using kadoka::specialty::CandidateContext;
+using kadoka::specialty::EpisodeState;
+using kadoka::specialty::Metric;
+using kadoka::specialty::ObjectiveResult;
+using kadoka::specialty::PieceSymmetryObjective;
+using kadoka::specialty::SpecialtyConfig;
+using kadoka::specialty::SpecialtyPreset;
+using kadoka::specialty::TelemetryRecord;
+
+// {
+//   責務: [require: Releaseでも回帰条件を評価し、失敗理由を報告する],
+//   処理: [1: 条件が偽なら例外を送出する],
+//   引数: [condition: 期待条件] [message: 失敗理由],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待条件が偽ならruntime_error]
+// }
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+// {
+//   責務: [expect_throws: 関数が invalid_argument を送出することを確かめる],
+//   処理: [1: 関数を実行する] [2: invalid_argument が出なければ失敗にする],
+//   引数: [action: 実行する関数] [message: 失敗理由],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [送出されなければruntime_error]
+// }
+template <typename Action> void expect_throws(Action action, const std::string& message) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+    throw std::runtime_error(message);
+}
+
+// {
+//   責務: [move_of: 筋と段で指定した移動の指し手を作る],
+//   処理: [1: 移動元と移動先を作る],
+//   引数: [from_file] [from_rank] [to_file] [to_rank]: 盤上の座標（1..9）,
+//   戻り値: [move: 通常の指し手],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+Move move_of(int from_file, int from_rank, int to_file, int to_rank) {
+    Move move;
+    move.from = Square{static_cast<std::uint8_t>(from_file), static_cast<std::uint8_t>(from_rank)};
+    move.to = Square{static_cast<std::uint8_t>(to_file), static_cast<std::uint8_t>(to_rank)};
+    return move;
+}
+
+// {
+//   責務: [NoopEpisode: 状態を持たない対局状態（stateless な評価の入力に使う）],
+//   処理: [1: 遷移と開始を無視する],
+//   フィールド: [なし],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+class NoopEpisode final : public EpisodeState {
+  public:
+    void on_game_start(const Position&) override {}
+    void on_transition(const Position&, Move, const Position&) override {}
+};
+
+// {
+//   責務: [candidate_after: 初期局面から1手進めた候補の文脈を作る],
+//   処理: [1: 初期局面を作る] [2: 指し手で進めた局面を after に入れる],
+//   引数: [move: 指し手],
+//   戻り値: [context: 候補の文脈（before は与えた局面を指す）],
+//   副作用: [なし],
+//   エラー: [不正な手は Position 側の例外]
+// }
+CandidateContext candidate_after(const Position& before, const Move& move) {
+    CandidateContext context;
+    context.before = &before;
+    context.move = move;
+    context.after = before.after_move(move);
+    return context;
+}
+
+// {
+//   責務: [test_result_range_is_enforced: ObjectiveResult の範囲外と NaN を例外にすることを検証する],
+//   処理: [1: 境界値は通ることを確かめる] [2: 範囲外・NaN・Infを拒否することを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_result_range_is_enforced() {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    kadoka::specialty::validate_objective_result(ObjectiveResult{-1.0, 0.0, {}});
+    kadoka::specialty::validate_objective_result(ObjectiveResult{1.0, 1.0, {Metric{"x", -2.5}}});
+
+    expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{1.5, 0.5, {}}); },
+                  "score above 1 must throw");
+    expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{-1.01, 0.5, {}}); },
+                  "score below -1 must throw");
+    expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{nan, 0.5, {}}); },
+                  "NaN score must throw");
+    expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{inf, 0.5, {}}); },
+                  "Inf score must throw");
+    expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{0.0, 1.1, {}}); },
+                  "confidence above 1 must throw");
+    expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{0.0, -0.1, {}}); },
+                  "negative confidence must throw");
+    expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{0.0, nan, {}}); },
+                  "NaN confidence must throw");
+    expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{0.0, 1.0, {Metric{"x", nan}}}); },
+                  "NaN metric must throw");
+    expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{0.0, 1.0, {Metric{"", 1.0}}}); },
+                  "empty metric key must throw");
+}
+
+// {
+//   責務: [test_config_parse_and_hash: 設定の解析・既定の検査・config hash の決定性と変化を検証する],
+//   処理: [1: 正しい設定を解析する] [2: 同じ入力は同じhashにする] [3: weight を変えるとhashが変わる] [4: 不正な preset と値を拒否する],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_config_parse_and_hash() {
+    const std::string text =
+        R"({"specialty":{"objective_id":"lr_piece_symmetry","objective_version":1,"preset":"pure","weight":1.0,"params":{"b":2,"a":"x"}}})";
+    const SpecialtyConfig config = kadoka::specialty::parse_specialty_config(text);
+    require(config.objective_id == "lr_piece_symmetry", "objective_id must be parsed");
+    require(config.objective_version == 1, "objective_version must be parsed");
+    require(config.preset == SpecialtyPreset::Pure, "preset must be parsed");
+    require(config.params.size() == 2 && config.params[0].key == "a" && config.params[1].key == "b",
+            "params must be sorted by key");
+
+    const SpecialtyConfig again = kadoka::specialty::parse_specialty_config(text);
+    require(kadoka::specialty::specialty_config_hash(config) == kadoka::specialty::specialty_config_hash(again),
+            "same input must give the same hash");
+
+    const std::string heavier =
+        R"({"specialty":{"objective_id":"lr_piece_symmetry","objective_version":1,"preset":"pure","weight":0.5,"params":{"a":"x","b":2}}})";
+    const SpecialtyConfig changed = kadoka::specialty::parse_specialty_config(heavier);
+    require(kadoka::specialty::specialty_config_hash(config) != kadoka::specialty::specialty_config_hash(changed),
+            "weight change must change the hash");
+
+    const std::string integrated =
+        R"({"specialty":{"objective_id":"lr_piece_symmetry","objective_version":1,"preset":"integrated","weight":1.0,"params":{}}})";
+    require(kadoka::specialty::parse_specialty_config(integrated).preset == SpecialtyPreset::Integrated,
+            "integrated preset must be parsed");
+
+    expect_throws(
+        [] {
+            kadoka::specialty::parse_specialty_config(
+                R"({"specialty":{"objective_id":"lr_piece_symmetry","objective_version":1,"preset":"bogus","weight":1.0}})");
+        },
+        "unknown preset must throw");
+    expect_throws(
+        [] {
+            kadoka::specialty::parse_specialty_config(
+                R"({"specialty":{"objective_id":"lr_piece_symmetry","objective_version":1,"preset":"pure","weight":-1}})");
+        },
+        "negative weight must throw");
+    expect_throws(
+        [] {
+            kadoka::specialty::parse_specialty_config(
+                R"({"specialty":{"objective_id":"Bad-Id","objective_version":1,"preset":"pure","weight":1.0}})");
+        },
+        "invalid objective_id must throw");
+    expect_throws(
+        [] {
+            kadoka::specialty::parse_specialty_config(
+                R"({"specialty":{"objective_id":"lr_piece_symmetry","objective_version":0,"preset":"pure","weight":1.0}})");
+        },
+        "objective_version 0 must throw");
+    expect_throws(
+        [] {
+            kadoka::specialty::parse_specialty_config(
+                R"({"specialty":{"objective_id":"lr_piece_symmetry","objective_version":1,"preset":"pure","weight":1.0,"extra":1}})");
+        },
+        "unknown key must throw");
+    expect_throws([] { kadoka::specialty::parse_specialty_config("{\"specialty\":"); }, "broken JSON must throw");
+}
+
+// {
+//   責務: [test_telemetry_line_is_closed_json: 1行JSONが閉じており必須キーを持つことを検証する],
+//   処理: [1: 記録を1行にする] [2: 改行がないことを確かめる] [3: JSONとして解析し必須キーを確かめる] [4: 文字列のエスケープを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_telemetry_line_is_closed_json() {
+    TelemetryRecord record;
+    record.game_id = "game\"1\\x";
+    record.ply = 42;
+    record.participant_id = "p1";
+    record.objective_id = "lr_piece_symmetry";
+    record.candidate = "7g7f";
+    record.specialty_score = 0.61;
+    record.confidence = 1.0;
+    record.metrics = {Metric{"symmetry", 0.9}};
+    record.selected = true;
+
+    const std::string line = kadoka::specialty::telemetry_json_line(record);
+    require(line.find('\n') == std::string::npos, "telemetry line must not contain a newline");
+
+    const auto parsed = kadoka::shogi::json::parse(line);
+    require(parsed.kind == kadoka::shogi::json::Kind::Object, "telemetry line must be a JSON object");
+    for (const char* key : {"schema_version", "game_id", "ply", "participant_id", "objective_id", "candidate",
+                            "specialty_score", "confidence", "metrics", "selected"}) {
+        require(parsed.find(key) != nullptr, std::string("telemetry key missing: ") + key);
+    }
+    require(parsed.find("schema_version")->text == "1", "schema_version must be 1");
+    require(parsed.find("game_id")->text == "game\"1\\x", "game_id must round-trip through escaping");
+    require(parsed.find("selected")->boolean, "selected must be true");
+
+    expect_throws(
+        [] {
+            TelemetryRecord bad;
+            bad.specialty_score = std::numeric_limits<double>::quiet_NaN();
+            kadoka::specialty::telemetry_json_line(bad);
+        },
+        "NaN score in telemetry must throw");
+}
+
+// {
+//   責務: [test_piece_symmetry_objective: 対称な手が非対称な手より高く、範囲内で決定的であることを検証する],
+//   処理: [1: 初期局面から対称に保つ手と崩す手を指す] [2: 対称な方の score が高いことを確かめる] [3: 範囲と有限性を確かめる] [4: 同じ入力で2回呼び結果が同じことを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_piece_symmetry_objective() {
+    const Position start = Position::startpos();
+    const PieceSymmetryObjective objective;
+    const NoopEpisode episode;
+
+    // 5g5f は中央の筋の歩を動かすので左右対称を保つ。7g7f は左右の歩の組を崩す。
+    const CandidateContext symmetric = candidate_after(start, move_of(5, 7, 5, 6));
+    const CandidateContext asymmetric = candidate_after(start, move_of(7, 7, 7, 6));
+
+    const ObjectiveResult symmetric_result = objective.evaluate(symmetric, episode);
+    const ObjectiveResult asymmetric_result = objective.evaluate(asymmetric, episode);
+
+    require(symmetric_result.score > asymmetric_result.score,
+            "symmetric candidate must score higher than asymmetric one");
+    for (const ObjectiveResult* result : {&symmetric_result, &asymmetric_result}) {
+        require(std::isfinite(result->score) && result->score >= -1.0 && result->score <= 1.0,
+                "score must be finite and within [-1, 1]");
+        require(result->confidence == 1.0, "confidence must be 1.0 for the 1-ply symmetry objective");
+        require(result->metrics.size() == 1 && result->metrics[0].key == "symmetry", "metrics must contain symmetry");
+    }
+
+    const ObjectiveResult again = objective.evaluate(symmetric, episode);
+    require(again.score == symmetric_result.score && again.confidence == symmetric_result.confidence &&
+                again.metrics[0].value == symmetric_result.metrics[0].value,
+            "same input must give the same result");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_result_range_is_enforced();
+        test_config_parse_and_hash();
+        test_telemetry_line_is_closed_json();
+        test_piece_symmetry_objective();
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
