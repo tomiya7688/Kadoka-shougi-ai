@@ -73,12 +73,15 @@ class KingSafetyEvaluator final : public Evaluator {
 };
 
 // {
-//   責務: [SearchOptions: 探索の深さとノード数の上限を保持する],
+//   責務: [SearchOptions: 探索の深さ・ノード数・時間の上限を保持する],
 //   フィールド: [max_depth: 反復深化の最大の深さ（1以上、既定3）] [node_limit: 探索ノード数の上限（1以上、既定1000000）]
+//   [time_limit_ms: 探索の時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）],
+//   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある]
 // }
 struct SearchOptions {
     int max_depth = 3;
     std::int64_t node_limit = 1000000;
+    std::optional<std::int64_t> time_limit_ms{};
 };
 
 // {
@@ -112,11 +115,11 @@ class AlphaBetaSearch {
     // {
     //   責務: [search: 局面の最善手と評価値を求める],
     //   処理: [1: max_depthとnode_limitが1以上か確かめる] [2: 合法手を生成する] [3: 深さを1つずつ増やして探索する]
-    //   [4: ノード上限に達した深さの結果は捨てる],
+    //   [4: ノード上限または時間上限に達した深さの結果は捨てる],
     //   引数: [position: 探索する局面（変更しない）] [options: 探索の設定],
     //   戻り値: [result: 最善手・評価値・完了した深さ・ノード数],
     //   副作用: [なし（局面は変更しない）],
-    //   エラー: [max_depthまたはnode_limitが0以下ならinvalid_argument]
+    //   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下ならinvalid_argument]
     // }
     [[nodiscard]] SearchResult search(const shogi::Position& position, const SearchOptions& options) const;
 

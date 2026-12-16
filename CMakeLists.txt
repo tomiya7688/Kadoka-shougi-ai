@@ -274,6 +274,7 @@ target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
 
 # { 責務: [kadoka_usi_engine: αβ探索で手を選ぶ USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_usi_engine tools/usi_engine/main.cpp)
+target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
 
 target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
 
@@ -389,6 +390,12 @@ if(BUILD_TESTING)
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
   target_link_libraries(kadoka_evaluation_terms_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_evaluation_terms_test COMMAND kadoka_evaluation_terms_test)
+
+  # { 責務: [kadoka_usi_go_time_test: go の時間指定（movetime・wtime/btime・byoyomi）の解析を検証する], 依存: [kadoka_shogi_core] }
+  add_executable(kadoka_usi_go_time_test tests/usi_go_time_test.cpp)
+  target_include_directories(kadoka_usi_go_time_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
+  target_link_libraries(kadoka_usi_go_time_test PRIVATE kadoka_shogi_core)
+  add_test(NAME kadoka_usi_go_time_test COMMAND kadoka_usi_go_time_test)
 endif()
 
 # { 責務: [kadoka_shogi_opening_provider: 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続を提供する], 依存: [kadoka_shogi_move_selector] }

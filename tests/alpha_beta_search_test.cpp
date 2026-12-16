@@ -1,6 +1,7 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <chrono>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -259,6 +260,44 @@ void test_king_safety_without_king_matches_material() {
     require(king_safety.evaluate(no_black_king) == 600, "the lone gold must be worth 600 points");
 }
 
+// {
+//   責務: [test_time_limit_stops_early: 時間上限で探索が早く止まり、完了済みの手を返すことを確かめる],
+//   処理: [1: 深さを大きく・ノード上限も大きくして時間上限50msで探索する] [2: 経過時間が大きく超えないことを確かめる]
+//   [3: 手が合法手であることを確かめる] [4: 0以下の時間上限は例外になることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   エラー: [期待条件が偽ならruntime_error]
+// }
+void test_time_limit_stops_early() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    const Position position = Position::startpos();
+
+    SearchOptions options;
+    options.max_depth = 20;
+    options.node_limit = 1000000000;
+    options.time_limit_ms = 50;
+
+    const auto start = std::chrono::steady_clock::now();
+    const SearchResult result = search.search(position, options);
+    const auto elapsed_ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+
+    require(elapsed_ms < 1000, "the search must stop soon after the time limit");
+    require(result.depth_reached < 20, "the search must be cut before the max depth");
+    require(result.best_move.has_value() && is_legal_move(position, *result.best_move),
+            "the time-limited search must return a legal move");
+
+    options.time_limit_ms = 0;
+    bool threw = false;
+    try {
+        (void)search.search(position, options);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    require(threw, "time_limit_ms of 0 must throw");
+}
+
 } // namespace
 
 int main() {
@@ -269,6 +308,7 @@ int main() {
         test_search_is_deterministic();
         test_node_limit_returns_completed_depth();
         test_invalid_options_throw();
+        test_time_limit_stops_early();
         test_king_guard_raises_score();
         test_king_safety_is_antisymmetric();
         test_king_safety_without_king_matches_material();
