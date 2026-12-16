@@ -1,4 +1,5 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/alpha_beta/evaluation_terms.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
@@ -9,8 +10,10 @@
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -28,14 +31,17 @@ constexpr std::int64_t kDefaultNodeLimit = 1000000;
   "責務": { "EngineState": "対局中の局面と、探索の深さの設定を保持する" },
   "フィールド": {
     "position": "現在の局面。既定は平手の開始局面",
-    "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる"
+    "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる",
+    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる"
   },
-  "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる" }
+  "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる", "evaluator": "setoption name EvalTerms が有効な時だけ変わる" }
 }
 */
 struct EngineState {
     kadoka::shogi::Position position = kadoka::shogi::Position::startpos();
     int max_depth = kDefaultDepth;
+    std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
+        kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
 };
 
 /*
@@ -145,21 +151,33 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 
 /*
 {
-  "責務": { "apply_setoption": "setoption のうち name Depth value N だけを読み、探索の深さを変える" },
+  "責務": { "apply_setoption": "setoption のうち name Depth value N と name EvalTerms value SPEC を読み、設定を変える" },
   "処理": [
-    "name Depth value N の形以外の setoption は無視する",
-    "N が 1 以上の整数で int に収まれば深さを変える",
-    "N が不正なら深さは変えず、標準エラーに 1 行出す"
+    "name Depth value N / name EvalTerms value SPEC の形以外の setoption は無視する",
+    "Depth: N が 1 以上の整数で int に収まれば深さを変える。不正なら変えず標準エラーに 1 行出す",
+    "EvalTerms: SPEC を解析して評価関数を作る。不正なら変えず info string でエラーを返す"
   ],
   "引数": {
-    "state": "探索の深さを書き込む対象",
+    "state": "設定を書き込む対象",
     "tokens": "setoption コマンドの語の列（先頭は setoption）"
   },
-  "副作用": { "state": "成功時だけ max_depth を置き換える" },
-  "エラー": { "不正な値": "1 以上の整数でない、または int に収まらない N は無視して報告する" }
+  "副作用": { "state": "成功時だけ max_depth または evaluator を置き換える", "標準出力": "EvalTerms が不正な時だけ info string を出す" },
+  "エラー": { "不正な値": "Depth は標準エラー、EvalTerms は info string で報告し、直前の設定を保つ" }
 }
 */
 void apply_setoption(EngineState& state, const std::vector<std::string>& tokens) {
+    if (tokens.size() >= 4 && tokens[1] == "name" && tokens[2] == "EvalTerms" && tokens[3] == "value") {
+        // spec は空白を含まない 1 語。語が無い・複数ある場合も不正として扱う。
+        try {
+            if (tokens.size() != 5) {
+                throw std::invalid_argument("EvalTerms の値は空白を含まない 1 語で指定してください");
+            }
+            state.evaluator = kadoka::alpha_beta::make_evaluator_from_spec(tokens[4]);
+        } catch (const std::invalid_argument& error) {
+            std::cout << "info string EvalTerms error: " << error.what() << '\n' << std::flush;
+        }
+        return;
+    }
     if (tokens.size() < 5 || tokens[1] != "name" || tokens[2] != "Depth" || tokens[3] != "value") {
         return;
     }
@@ -196,7 +214,7 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
 {
   "責務": { "choose_bestmove": "αβ探索で現在の局面の最善手を求め、USI の文字列にする" },
   "処理": [
-    "KingSafetyEvaluator（駒の価値と玉安全点）を評価関数として AlphaBetaSearch を作る",
+    "state の評価関数（既定は駒の価値と玉安全点）で AlphaBetaSearch を作る",
     "設定の深さと与えたノード数の上限で探索する",
     "最善手が無ければ resign を返す",
     "最善手を USI の文字列にする"
@@ -211,8 +229,7 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
 }
 */
 std::string choose_bestmove(const EngineState& state, std::int64_t node_limit) {
-    const kadoka::alpha_beta::KingSafetyEvaluator evaluator;
-    const kadoka::alpha_beta::AlphaBetaSearch search(evaluator);
+    const kadoka::alpha_beta::AlphaBetaSearch search(*state.evaluator);
     kadoka::alpha_beta::SearchOptions options;
     options.max_depth = state.max_depth;
     options.node_limit = node_limit;
