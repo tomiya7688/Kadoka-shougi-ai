@@ -2,6 +2,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/specialty/objective.hpp"
 #include "kadoka/specialty/piece_symmetry_objective.hpp"
+#include "kadoka/specialty/score_fusion_adapter.hpp"
 #include "kadoka/specialty/specialty_config.hpp"
 #include "kadoka/specialty/telemetry.hpp"
 #include "kadoka/types.hpp"
@@ -134,6 +135,88 @@ void test_result_range_is_enforced() {
                   "NaN metric must throw");
     expect_throws([&] { kadoka::specialty::validate_objective_result(ObjectiveResult{0.0, 1.0, {Metric{"", 1.0}}}); },
                   "empty metric key must throw");
+}
+
+// {
+//   責務: [expect_near: 2つの実数が許容誤差内で一致することを確かめる],
+//   処理: [1: 差の絶対値が許容誤差以下か確かめる],
+//   引数: [actual: 実際の値] [expected: 期待値] [message: 失敗理由],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [一致しなければruntime_error]
+// }
+void expect_near(const double actual, const double expected, const std::string& message) {
+    require(std::fabs(actual - expected) <= 1e-9, message);
+}
+
+// {
+//   責務: [make_config: 指定の preset と weight を持つ Specialty 設定を作る],
+//   処理: [1: objective_id と版を既定値で作る] [2: preset と weight を入れる],
+//   引数: [preset: 合成方法] [weight: 合成時の重み],
+//   戻り値: [config: 設定],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+SpecialtyConfig make_config(const SpecialtyPreset preset, const double weight) {
+    SpecialtyConfig config;
+    config.objective_id = "test_objective";
+    config.preset = preset;
+    config.weight = weight;
+    return config;
+}
+
+// {
+//   責務: [test_score_fusion_adapter: 最終スコアの Pure・Integrated 合成、基準欠損、正規化の範囲、不正入力を検証する],
+//   処理: [1: Pure は基準 cp に影響されず specialty の score になることを確かめる] [2: Integrated は基準と specialty を加重平均することを確かめる]
+//         [3: 基準が無ければ specialty だけになることを確かめる] [4: 基準 cp は ±1 に正規化されることを確かめる] [5: NaN の score を拒否することを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_score_fusion_adapter() {
+    const Position start = Position::startpos();
+    const Move move = move_of(5, 7, 5, 6);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+
+    // Pure: 基準 cp 5000 があっても基準の重みは0なので、specialty の score が最終値になる
+    CandidateContext pure_context = candidate_after(start, move);
+    pure_context.base_score_cp = 5000;
+    const auto pure = kadoka::specialty::final_score(pure_context, ObjectiveResult{0.5, 1.0, {}},
+                                                     make_config(SpecialtyPreset::Pure, 1.0));
+    require(pure.has_value(), "pure final score must exist");
+    expect_near(*pure, 0.5, "pure final score must equal specialty score");
+
+    // Integrated: 基準 0（正規化 0）と specialty 1.0 を等しい重みで平均すると 0.5 になる
+    CandidateContext zero_context = candidate_after(start, move);
+    zero_context.base_score_cp = 0;
+    const auto integrated = kadoka::specialty::final_score(zero_context, ObjectiveResult{1.0, 1.0, {}},
+                                                           make_config(SpecialtyPreset::Integrated, 1.0));
+    require(integrated.has_value(), "integrated final score must exist");
+    expect_near(*integrated, 0.5, "integrated final score must average base and specialty");
+
+    // 基準評価が無ければ基準成分は欠損になり、specialty だけの値になる
+    CandidateContext missing_context = candidate_after(start, move);
+    const auto missing = kadoka::specialty::final_score(missing_context, ObjectiveResult{0.3, 1.0, {}},
+                                                        make_config(SpecialtyPreset::Integrated, 1.0));
+    require(missing.has_value(), "final score without base must exist");
+    expect_near(*missing, 0.3, "missing base must leave only specialty score");
+
+    // 基準 cp 100000 は ±1000cp を超えるので正規化して 1.0 に収まり、平均は 0.5 になる
+    CandidateContext clamped_context = candidate_after(start, move);
+    clamped_context.base_score_cp = 100000;
+    const auto clamped = kadoka::specialty::final_score(clamped_context, ObjectiveResult{0.0, 1.0, {}},
+                                                        make_config(SpecialtyPreset::Integrated, 1.0));
+    require(clamped.has_value(), "clamped final score must exist");
+    expect_near(*clamped, 0.5, "base cp beyond the scale must be clamped to 1");
+
+    // 不正な specialty の score（NaN）は invalid_argument
+    expect_throws(
+        [&] {
+            kadoka::specialty::final_score(zero_context, ObjectiveResult{nan, 1.0, {}},
+                                           make_config(SpecialtyPreset::Integrated, 1.0));
+        },
+        "NaN specialty score must throw");
 }
 
 // {
@@ -287,6 +370,7 @@ int main() {
         test_config_parse_and_hash();
         test_telemetry_line_is_closed_json();
         test_piece_symmetry_objective();
+        test_score_fusion_adapter();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
