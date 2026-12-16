@@ -2,7 +2,7 @@
 
 - 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
 - 状態: 現行
-- 最終確認日: 2026-12-15
+- 最終確認日: 2026-12-16
 - 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
 
 ## このページの使い方
@@ -94,6 +94,12 @@
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                          |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                       |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索             |
+
+## 画面（UI）
+
+| 文書                                                              | 何が分かるか                                  |
+| --------------------------------------------------------------- | --------------------------------------- |
+| [αβ探索プリセット画面 v1](ui/ALPHA_BETA_PRESET_UI_V1.md)               | 評価項目と重みを選び、EvalTerms の USI コマンドを作る画面と配信サーバー |
 
 ## 学習とデータセット
 
