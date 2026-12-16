@@ -30,11 +30,11 @@ struct FearResult {
 
 // {
 //   責務: [fear_from_risk: 応手評価の列と危険度の方式から FearResult を求める],
-//   処理: [1: 応手が空なら nullopt を返す] [2: paranoia が有限かつ0以上かを確かめる] [3: 応手評価が全て有限かを確かめる] [4: 方式で危険度を集約し、集約できなければ nullopt を返す] [5: 平均から危険度を引いた差を objective_risk にする] [6: paranoia を掛けて1.0で頭打ちにし fear にする] [7: 最小値の添字を scariest_index にする],
+//   処理: [1: 応手が空なら nullopt を返す] [2: paranoia が有限かつ0以上かを確かめる] [3: 応手評価が全て有限かを確かめる] [4: 方式で危険度を集約し、集約できなければ nullopt を返す] [5: 危険度が非有限なら invalid_argument を送出する] [6: 各評価を件数で割って逐次加算した平均から危険度を引いた差を objective_risk にする（和を使わずオーバーフローを避ける）] [7: 差が非有限なら invalid_argument を送出し、0以上に丸める] [8: paranoia が0なら fear を0にし、それ以外は paranoia を掛けて1.0で頭打ちにし fear にする] [9: 最小値の添字を scariest_index にする],
 //   引数: [replies: 応手ごとの評価の列（手番側から見て高いほど良い）] [strategy: 危険度を集約する方式] [paranoia: 恐れの強さ（有限で0以上）],
 //   戻り値: [result: 変換の結果。応手が空または方式が値を返さない時は nullopt],
 //   副作用: [なし],
-//   エラー: [paranoia が非有限または負ならinvalid_argument] [非有限の応手評価があればinvalid_argument]
+//   エラー: [paranoia が非有限または負ならinvalid_argument] [非有限の応手評価があればinvalid_argument] [方式の危険度が非有限ならinvalid_argument] [求めた objective_risk が非有限ならinvalid_argument]
 // }
 [[nodiscard]] std::optional<FearResult>
 fear_from_risk(std::span<const double> replies, const risk_search::RiskSearchStrategy& strategy, double paranoia);

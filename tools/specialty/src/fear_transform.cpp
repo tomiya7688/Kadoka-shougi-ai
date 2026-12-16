@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <stdexcept>
 
 namespace kadoka::specialty {
@@ -26,11 +27,11 @@ void require_finite_replies(std::span<const double> replies) {
 
 // {
 //   責務: [fear_from_risk: 応手評価の列と危険度の方式から FearResult を求める],
-//   処理: [1: 応手が空なら nullopt を返す] [2: paranoia が有限かつ0以上かを確かめる] [3: 応手評価が全て有限かを確かめる] [4: 方式で危険度を集約し、集約できなければ nullopt を返す] [5: 平均から危険度を引いた差を objective_risk にする] [6: paranoia を掛けて1.0で頭打ちにし fear にする] [7: 最小値の添字を scariest_index にする],
+//   処理: [1: 応手が空なら nullopt を返す] [2: paranoia が有限かつ0以上かを確かめる] [3: 応手評価が全て有限かを確かめる] [4: 方式で危険度を集約し、集約できなければ nullopt を返す] [5: 危険度が非有限なら invalid_argument を送出する] [6: 各評価を件数で割って逐次加算した平均から危険度を引いた差を objective_risk にする（和を使わずオーバーフローを避ける）] [7: 差が非有限なら invalid_argument を送出し、0以上に丸める] [8: paranoia が0なら fear を0にし、それ以外は paranoia を掛けて1.0で頭打ちにし fear にする] [9: 最小値の添字を scariest_index にする],
 //   引数: [replies: 応手ごとの評価の列（手番側から見て高いほど良い）] [strategy: 危険度を集約する方式] [paranoia: 恐れの強さ（有限で0以上）],
 //   戻り値: [result: 変換の結果。応手が空または方式が値を返さない時は nullopt],
 //   副作用: [なし],
-//   エラー: [paranoia が非有限または負ならinvalid_argument] [非有限の応手評価があればinvalid_argument]
+//   エラー: [paranoia が非有限または負ならinvalid_argument] [非有限の応手評価があればinvalid_argument] [方式の危険度が非有限ならinvalid_argument] [求めた objective_risk が非有限ならinvalid_argument]
 // }
 std::optional<FearResult> fear_from_risk(std::span<const double> replies,
                                          const risk_search::RiskSearchStrategy& strategy, const double paranoia) {
@@ -43,16 +44,24 @@ std::optional<FearResult> fear_from_risk(std::span<const double> replies,
     const std::optional<double> risk_value = strategy.aggregate(replies);
     if (!risk_value)
         return std::nullopt;
+    // NaN を max などで握りつぶさないよう、方式の危険度が有限かを確かめる
+    if (!std::isfinite(*risk_value))
+        throw std::invalid_argument("fear_from_risk: strategy risk must be finite");
 
-    double sum = 0.0;
+    // 和を作らず件数で割ってから加算し、1e308 程度の値でも inf にならないようにする
+    const auto count = static_cast<double>(replies.size());
+    double mean = 0.0;
     for (const double value : replies)
-        sum += value;
-    const double mean = sum / static_cast<double>(replies.size());
+        mean += value / count;
 
     FearResult result;
+    const double raw_risk = mean - *risk_value;
+    if (!std::isfinite(raw_risk))
+        throw std::invalid_argument("fear_from_risk: objective_risk must be finite");
     // 平均より危険度が低い分は危険とみなさず、0以上に丸める
-    result.objective_risk = std::max(0.0, mean - *risk_value);
-    result.fear = std::min(1.0, paranoia * result.objective_risk);
+    result.objective_risk = std::max(0.0, raw_risk);
+    // paranoia=0 の時は、差の値にかかわらず恐れを0にする
+    result.fear = (paranoia == 0.0) ? 0.0 : std::min(1.0, paranoia * result.objective_risk);
 
     // 最小値の添字を先頭から探す（同値なら先頭が残る）
     const auto smallest = std::min_element(replies.begin(), replies.end());
