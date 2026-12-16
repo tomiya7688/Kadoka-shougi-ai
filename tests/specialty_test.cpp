@@ -1,5 +1,7 @@
 #include "kadoka/json/json_document.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/specialty/flow_objective.hpp"
+#include "kadoka/specialty/flow_state.hpp"
 #include "kadoka/specialty/objective.hpp"
 #include "kadoka/specialty/piece_symmetry_objective.hpp"
 #include "kadoka/specialty/score_fusion_adapter.hpp"
@@ -21,6 +23,8 @@ using kadoka::shogi::Position;
 using kadoka::shogi::Square;
 using kadoka::specialty::CandidateContext;
 using kadoka::specialty::EpisodeState;
+using kadoka::specialty::FlowObjective;
+using kadoka::specialty::FlowStateV0;
 using kadoka::specialty::Metric;
 using kadoka::specialty::ObjectiveResult;
 using kadoka::specialty::PieceSymmetryObjective;
@@ -362,6 +366,93 @@ void test_piece_symmetry_objective() {
             "same input must give the same result");
 }
 
+// {
+//   責務: [test_flow_state_and_objective: 流砂の番人の連続駒取り・切れた手数・履歴による評価の違い・決定性を検証する],
+//   処理: [1: 同一局面で履歴の違う状態を比べ score が違うことを確かめる] [2: 別種の状態は score と confidence が0になることを確かめる]
+//         [3: on_game_start で初期化されることを確かめる] [4: 符号の切り替えと手番側視点の評価を確かめる] [5: 駒取りを挟むと連続が切れ turning_ply が記録されることを確かめる] [6: 同じ入力で結果が同じことを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_flow_state_and_objective() {
+    // 先手が 5e の飛で 5h の角を取れる局面（先手番）
+    const Position black_capture = Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1");
+    // 後手が 5h の飛で 5e の飛を取れる局面（後手番）
+    const Position white_capture = Position::from_sfen("k8/9/9/9/4R4/9/9/4r4/K8 w - 1");
+    const Move black_take = move_of(5, 5, 5, 8);
+    const Move black_quiet = move_of(5, 5, 5, 6);
+    const Move white_take = move_of(5, 8, 5, 5);
+    const Position black_after = black_capture.after_move(black_take);
+    const Position black_quiet_after = black_capture.after_move(black_quiet);
+    const Position white_after = white_capture.after_move(white_take);
+    const FlowObjective objective;
+    const NoopEpisode noop;
+
+    // 同一局面・異なる履歴: 先手の駒取りを2回重ねた状態と、初期の状態
+    FlowStateV0 with_streak;
+    with_streak.on_game_start(black_capture);
+    with_streak.on_transition(black_capture, black_take, black_after);
+    with_streak.on_transition(black_capture, black_take, black_after);
+    require(with_streak.capture_streak == 2, "two black captures must give streak 2");
+
+    FlowStateV0 fresh;
+    fresh.on_game_start(black_capture);
+
+    const CandidateContext candidate = candidate_after(black_capture, black_take);
+    const ObjectiveResult streak_result = objective.evaluate(candidate, with_streak);
+    const ObjectiveResult fresh_result = objective.evaluate(candidate, fresh);
+    expect_near(streak_result.score, 0.4, "streak 2 capture must score 2/5 for black");
+    expect_near(fresh_result.score, 0.0, "fresh state must score 0");
+    require(streak_result.score != fresh_result.score, "same position with different history must differ");
+    expect_near(streak_result.confidence, 0.4, "confidence must be |streak|/5");
+
+    // 別種の状態（NoopEpisode）は情報なし
+    const ObjectiveResult other = objective.evaluate(candidate, noop);
+    expect_near(other.score, 0.0, "other episode type must give score 0");
+    expect_near(other.confidence, 0.0, "other episode type must give confidence 0");
+
+    // 決定性: 同じ入力で2回呼ぶと同じ結果
+    const ObjectiveResult again = objective.evaluate(candidate, with_streak);
+    require(again.score == streak_result.score && again.confidence == streak_result.confidence &&
+                again.metrics.size() == 1 && again.metrics[0].value == streak_result.metrics[0].value,
+            "same input must give the same result");
+
+    // on_game_start で全フィールドが初期化される
+    with_streak.on_game_start(black_capture);
+    require(with_streak.capture_streak == 0 && with_streak.turning_ply == 0 && with_streak.ply == 0,
+            "on_game_start must reset all fields");
+
+    // 駒取りを挟むと連続が切れ、切れた手数が記録される（先手の駒取り→静かな手）
+    FlowStateV0 flow;
+    flow.on_game_start(black_capture);
+    flow.on_transition(black_capture, black_take, black_after);
+    require(flow.capture_streak == 1 && flow.ply == 1, "one capture must give streak 1 and ply 1");
+    flow.on_transition(black_capture, black_quiet, black_quiet_after);
+    require(flow.capture_streak == 0, "quiet move must reset streak");
+    require(flow.turning_ply == 1, "quiet move after a streak must record turning_ply");
+    require(flow.ply == 2, "ply must count every adopted move");
+
+    // 符号が変わる駒取りは1から数え直す（先手の連続1 → 後手の駒取りで -1）
+    flow.on_transition(black_capture, black_take, black_after);
+    flow.on_transition(white_capture, white_take, white_after);
+    require(flow.capture_streak == -1, "opposite-side capture must restart streak from -1");
+
+    // 後手の連続2回では、後手を手番側とした評価は正（後手に有利）になる
+    FlowStateV0 white_streak;
+    white_streak.on_game_start(white_capture);
+    white_streak.on_transition(white_capture, white_take, white_after);
+    white_streak.on_transition(white_capture, white_take, white_after);
+    require(white_streak.capture_streak == -2, "two white captures must give streak -2");
+    const ObjectiveResult white_result = objective.evaluate(candidate_after(white_capture, white_take), white_streak);
+    expect_near(white_result.score, 0.4, "white mover must see its own streak as positive");
+    expect_near(white_result.confidence, 0.4, "white streak confidence must be |streak|/5");
+
+    // 駒取りでない候補は score 0（confidence は状態の連続で決まる）
+    const ObjectiveResult quiet_result = objective.evaluate(candidate_after(black_capture, black_quiet), with_streak);
+    expect_near(quiet_result.score, 0.0, "non-capture candidate must score 0");
+}
+
 } // namespace
 
 int main() {
@@ -371,6 +462,7 @@ int main() {
         test_telemetry_line_is_closed_json();
         test_piece_symmetry_objective();
         test_score_fusion_adapter();
+        test_flow_state_and_objective();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

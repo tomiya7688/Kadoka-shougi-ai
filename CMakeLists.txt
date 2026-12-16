@@ -430,6 +430,7 @@ add_library(
   kadoka_shogi_specialty
   tools/specialty/src/objective.cpp tools/specialty/src/piece_symmetry_objective.cpp
   tools/specialty/src/score_fusion_adapter.cpp tools/specialty/src/specialty_config.cpp
+  tools/specialty/src/flow_objective.cpp tools/specialty/src/flow_state.cpp
   tools/specialty/src/telemetry.cpp)
 
 add_dependencies(kadoka_shogi_specialty kadoka_rule_check)
