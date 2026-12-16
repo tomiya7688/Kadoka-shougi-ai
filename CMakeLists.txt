@@ -425,15 +425,16 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
-# { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] }
+# { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] }
 add_library(kadoka_shogi_specialty tools/specialty/src/objective.cpp tools/specialty/src/piece_symmetry_objective.cpp
+                                   tools/specialty/src/score_fusion_adapter.cpp
                                    tools/specialty/src/specialty_config.cpp tools/specialty/src/telemetry.cpp)
 
 add_dependencies(kadoka_shogi_specialty kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_specialty PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/specialty/include)
 
-target_link_libraries(kadoka_shogi_specialty PUBLIC kadoka_shogi_core kadoka_shogi_json)
+target_link_libraries(kadoka_shogi_specialty PUBLIC kadoka_shogi_core kadoka_shogi_json kadoka_shogi_score_fusion)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_specialty_test: Specialty共通骨組みの範囲検査・config解析とhash・telemetry JSON・対称性Objectiveの決定性を検証する], 依存: [kadoka_shogi_specialty] }
