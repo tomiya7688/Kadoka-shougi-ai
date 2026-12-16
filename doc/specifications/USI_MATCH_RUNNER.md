@@ -38,7 +38,10 @@
 ```
 
 - `games` は偶数に限ります。同じ開始局面を先後入れ替えて 2 局指すためです。
-- `go` は `nodes` または `byoyomi_ms` のどちらか一方です。既定は `nodes` で、Threads = 1 のもとでは再現性が高くなります。
+- `go` は時間制を決めます。`time_control` は `per_move`（一手時間制）か `main_time_only`（持ち手制）で、省略時は `main_time_ms` があれば `main_time_only`、なければ `per_move` とみなします。
+  - `per_move` は `nodes` または `byoyomi_ms` のどちらか一方です（`go nodes <n>` / `go byoyomi <ms>`）。既定は `nodes` で、Threads = 1 のもとでは再現性が高くなります。`main_time_ms` は指定できません。
+  - `main_time_only` は `main_time_ms`（1 以上の整数、対局開始時の各手番の持ち時間）が必須です。`nodes` は併用できますが、`byoyomi_ms` は指定できません。`go` には `wtime <白の残り> btime <黒の残り>` を送ります。
+  - 設定例は `tools/usi_match/configs/main_time_only.example.json` です。
 - `jobs` は同時に進める対局数です。
 - エンジンの `args`（文字列のリスト、省略可）は、起動時のコマンドライン引数です。テスト用の偽エンジンにモードを渡すために使い、実エンジンでは通常省略します。
 - `timeout_margin_ms` は、`go` の上限に加えて、エンジンが `bestmove` を返すまでの待ち時間の余裕です。超えた場合はそのエンジンの負けとして記録します。
@@ -59,11 +62,12 @@
   - `bestmove none` を返した場合、そのエンジンの負けです（理由は `none`）。
   - `max_plies` に達した場合は千日手・持将棋とみなさず、引き分けとして記録します。
   - 規定時間内に `bestmove` が返らない場合、または不正な応答（クラッシュ・終了）の場合は、そのエンジンの負けとして理由（`timeout` / `crash`）を記録します。
+  - `main_time_only` では、手番ごとの残り時間から、`go` を送ってから `bestmove` を受けるまでの実測ミリ秒を引きます。残りが 0 以下になった手番の負けとして、理由 `time_forfeit` を記録します。
 - エンジンの千日手・入玉宣言などの判定は、エンジン自身の応答を信じます。ランナーは独自に局面の判定を持ちません。
 
 ## 結果と集計
 
-- 対局ごとに、1 行の JSON を JSONL に追記します。項目は、局番号、開始局面の番号、先後、結果（`a_win` / `b_win` / `draw`）、理由（`resign` / `win` / `max_plies` / `timeout` / `crash`）、手数です。
+- 対局ごとに、1 行の JSON を JSONL に追記します。項目は、局番号、開始局面の番号、先後、結果（`a_win` / `b_win` / `draw`）、理由（`resign` / `win` / `max_plies` / `timeout` / `crash` / `time_forfeit`）、手数です。
 - 集計は、`a` の得点 = (勝ち + 0.5 × 引き分け) / 局数 です。
 - 信頼区間は、得点の 95% Wilson 区間で求めます。
 - 判定は次のとおりです。

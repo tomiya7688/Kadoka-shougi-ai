@@ -241,6 +241,55 @@ class MatchTest(unittest.TestCase):
         ok["match"]["opening_plies"] = 11
         usi_match.validate_config(ok)
 
+    # {
+    #   "責務": {"test_time_control_config": "time_control と go 項目の組み合わせ検証を確かめる"},
+    #   "処理": ["不正な組み合わせを拒否する", "正しい組み合わせを受理する"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_time_control_config(self):
+        base = make_cfg(engine("a"), engine("b"))
+
+        def check(go, ok):
+            cfg = copy.deepcopy(base)
+            cfg["match"]["go"] = go
+            if ok:
+                usi_match.validate_config(cfg)
+            else:
+                with self.assertRaises(usi_match.ConfigError):
+                    usi_match.validate_config(cfg)
+
+        check({"byoyomi_ms": 100}, True)
+        check({"time_control": "per_move", "nodes": 10}, True)
+        check({"time_control": "per_move", "nodes": 10, "main_time_ms": 100}, False)
+        check({"time_control": "per_move", "main_time_ms": 100}, False)
+        check({"main_time_ms": 1000}, True)
+        check({"time_control": "main_time_only", "main_time_ms": 1000, "nodes": 10}, True)
+        check({"time_control": "main_time_only", "main_time_ms": 1000, "byoyomi_ms": 10}, False)
+        check({"time_control": "main_time_only", "nodes": 10}, False)
+        check({"time_control": "main_time_only", "main_time_ms": 0}, False)
+        check({"time_control": "other", "nodes": 10}, False)
+
+    # {
+    #   "責務": {"test_clock_and_go_args": "残り時間の減算・切れ判定と go 引数を確かめる"},
+    #   "処理": ["_consume_clock が手番側だけ減らす", "0 以下で切れ", "_go_args が wtime/btime を作る"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_clock_and_go_args(self):
+        clocks = {"black": 1000, "white": 1000}
+        self.assertFalse(usi_match._consume_clock(clocks, "black", 400))
+        self.assertEqual(clocks, {"black": 600, "white": 1000})
+        self.assertTrue(usi_match._consume_clock(clocks, "black", 600))
+        self.assertTrue(usi_match._consume_clock({"black": 5, "white": 5}, "white", 9))
+        match = {"go": {"main_time_ms": 1000}, "timeout_margin_ms": 500}
+        args, wait = usi_match._go_args(match, {"black": 700, "white": 300}, "white")
+        self.assertEqual(args, "wtime 300 btime 700")
+        self.assertAlmostEqual(wait, 0.8)
+        match["go"]["nodes"] = 10
+        self.assertEqual(usi_match._go_args(match, {"black": 7, "white": 3}, "black")[0], "nodes 10 wtime 3 btime 7")
+        self.assertEqual(usi_match._go_args({"go": {"byoyomi_ms": 100}, "timeout_margin_ms": 500})[0], "byoyomi 100")
+
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
             cfg_path = os.path.join(d, "c.json")

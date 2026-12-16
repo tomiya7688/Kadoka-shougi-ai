@@ -123,6 +123,8 @@ def summarize(games, threshold):
         "reasons": reasons,
     }
 
+TIME_CONTROLS = ("per_move", "main_time_only")
+
 
 # {
 #   "責務": {"_require_int": "設定値が条件を満たす整数か検証する"},
@@ -139,8 +141,36 @@ def _require_int(obj, key, minimum, label):
 
 
 # {
+#   "責務": {"_validate_go": "match.go の時間制と項目の組み合わせを検証する"},
+#   "処理": ["time_control が per_move か main_time_only か確かめる", "省略時は main_time_ms の有無で決める", "per_move は nodes か byoyomi_ms の一方だけ許す", "main_time_only は main_time_ms 必須で nodes は併用可、byoyomi_ms は不可"],
+#   "引数": {"go": "match.go の辞書"},
+#   "戻り値": [],
+#   "エラー": {"ConfigError": "未知の項目・不正な組み合わせ・整数でない値"}
+# }
+def _validate_go(go):
+    mode = go.get("time_control")
+    if mode is None:
+        mode = "main_time_only" if "main_time_ms" in go else "per_move"
+    if mode not in TIME_CONTROLS:
+        raise ConfigError("match.go.time_control は per_move か main_time_only にしてください")
+    keys = set(go.keys()) - {"time_control"}
+    if mode == "per_move":
+        if "main_time_ms" in keys:
+            raise ConfigError("match.go.time_control が per_move のとき main_time_ms は指定できません")
+        if keys not in ({"nodes"}, {"byoyomi_ms"}):
+            raise ConfigError("match.go は nodes か byoyomi_ms のどちらか一方だけを指定してください")
+    else:
+        if "byoyomi_ms" in keys:
+            raise ConfigError("match.go.time_control が main_time_only のとき byoyomi_ms は指定できません")
+        if "main_time_ms" not in keys or not keys <= {"main_time_ms", "nodes"}:
+            raise ConfigError("match.go は main_time_ms（必須）と nodes（任意）だけを指定してください")
+    for key in keys:
+        _require_int(go, key, 1, "match.go." + key)
+
+
+# {
 #   "責務": {"validate_config": "設定辞書を検証し、既定値を補って返す"},
-#   "処理": ["engines の a/b を検証する", "match の各項目を検証する", "go は nodes か byoyomi_ms の一方だけ許す", "opening_plies は max_plies より小さいか確かめる"],
+#   "処理": ["engines の a/b を検証する", "match の各項目を検証する", "go の時間制は _validate_go で検証する", "opening_plies は max_plies より小さいか確かめる"],
 #   "引数": {"cfg": "JSON から読んだ設定辞書"},
 #   "戻り値": {"cfg": "検証・補完済みの設定辞書"},
 #   "エラー": {"ConfigError": "仕様に合わない設定"},
@@ -191,10 +221,7 @@ def validate_config(cfg):
     go = match.get("go")
     if not isinstance(go, dict):
         raise ConfigError("match.go がありません")
-    keys = set(go.keys())
-    if keys not in ({"nodes"}, {"byoyomi_ms"}):
-        raise ConfigError("match.go は nodes か byoyomi_ms のどちらか一方だけを指定してください")
-    _require_int(go, next(iter(keys)), 1, "match.go." + next(iter(keys)))
+    _validate_go(go)
     return cfg
 
 
@@ -390,28 +417,48 @@ class UsiEngine:
 
 # {
 #   "責務": {"_go_args": "go の引数文字列と待ち秒数を作る"},
-#   "処理": ["nodes か byoyomi を選ぶ", "上限 + timeout_margin_ms を待ち時間にする"],
-#   "引数": {"match": "match 設定"},
+#   "処理": ["per_move は nodes か byoyomi を選ぶ", "main_time_only は clocks から wtime btime を作り nodes があれば併記する", "待ち時間は上限（main_time_only は手番側の残り）+ timeout_margin_ms"],
+#   "引数": {"match": "match 設定", "clocks": "main_time_only のときの {\"black\": 残りms, \"white\": 残りms}。per_move では None", "mover_color": "手番の色（black か white）。per_move では未使用"},
 #   "戻り値": ["go の引数文字列", "待ち秒数"]
 # }
-def _go_args(match):
+def _go_args(match, clocks=None, mover_color="black"):
     go = match["go"]
     margin = match["timeout_margin_ms"]
+    if "main_time_ms" in go:
+        text = f"wtime {clocks['white']} btime {clocks['black']}"
+        if "nodes" in go:
+            text = f"nodes {go['nodes']} " + text
+        return text, (max(clocks[mover_color], 0) + margin) / 1000.0
     if "nodes" in go:
         return f"nodes {go['nodes']}", margin / 1000.0
     return f"byoyomi {go['byoyomi_ms']}", (go["byoyomi_ms"] + margin) / 1000.0
 
 
 # {
+#   "責務": {"_consume_clock": "手番側の残り時間から実測の経過を引き、切れたか判定する"},
+#   "処理": ["clocks の手番の色から elapsed_ms を引く", "0 以下なら切れとみなす"],
+#   "引数": {"clocks": "色ごとの残りms（破壊的に更新する）", "color": "手番の色", "elapsed_ms": "経過ミリ秒（整数）"},
+#   "戻り値": {"forfeit": "残りが 0 以下になったら True"},
+#   "副作用": {"clocks": "手番側の残りを更新する"}
+# }
+def _consume_clock(clocks, color, elapsed_ms):
+    clocks[color] -= int(elapsed_ms)
+    return clocks[color] <= 0
+
+
+# {
 #   "責務": {"play_game": "1 局を指して結果の辞書を返す"},
-#   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "手番のエンジンへ go し終局を判定する", "エンジンを閉じる"],
+#   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "手番のエンジンへ go し終局を判定する（main_time_only は手番ごとの残りを減らし time_forfeit を判定）", "エンジンを閉じる"],
 #   "引数": {"cfg": "検証済み設定", "game_no": "局番号", "opening_idx": "開始局面の番号", "a_is_black": "a が先手か", "opening": "開始局面の手列か None", "rng": "開始局面用の乱数", "out_dir": "出力先", "abort": "中断イベント"},
 #   "戻り値": ["結果の辞書", "開始局面の手列"],
 #   "エラー": {"EngineStartError": "起動・初期化・開始局面生成の失敗"}
 # }
 def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abort):
     match = cfg["match"]
-    go_args, wait_s = _go_args(match)
+    go_args, wait_s = _go_args(match, {"black": 0, "white": 0})
+    clocks = None
+    if "main_time_ms" in match["go"]:
+        clocks = {"black": match["go"]["main_time_ms"], "white": match["go"]["main_time_ms"]}
     sides = {}
     engines = {}
     try:
@@ -436,6 +483,10 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
                 raise EngineStartError("他の対局の失敗により中断しました")
             mover = sides["black"] if len(moves) % 2 == 0 else sides["white"]
             other = "b" if mover == "a" else "a"
+            color = "black" if len(moves) % 2 == 0 else "white"
+            if clocks is not None:
+                go_args, wait_s = _go_args(match, clocks, color)
+            started = time.monotonic()
             try:
                 best, _ = engines[mover].go(moves, go_args, wait_s)
             except EngineTimeout:
@@ -443,6 +494,9 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
                 break
             except EngineCrash:
                 result, reason = f"{other}_win", "crash"
+                break
+            if clocks is not None and _consume_clock(clocks, color, (time.monotonic() - started) * 1000.0):
+                result, reason = f"{other}_win", "time_forfeit"
                 break
             if best == "resign":
                 result, reason = f"{other}_win", "resign"
