@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
@@ -116,18 +117,23 @@ void order_moves(const Position& position, std::vector<Move>& moves, const std::
 // {
 //   責務: [SearchState: 1回の探索で共有するノード数と打ち切りの状態を保持する],
 //   フィールド: [evaluator: 葉の評価関数] [nodes: 訪問したノード数の合計] [node_limit: ノード数の上限]
-//   [aborted: 上限に達して結果を捨てる状態になったか]
+//   [aborted: 上限に達して結果を捨てる状態になったか] [deadline: 時間上限の期限（空なら時間制限なし）]
 // }
 struct SearchState {
     const Evaluator& evaluator;
     std::uint64_t nodes = 0;
     std::uint64_t node_limit = 0;
     bool aborted = false;
+    std::optional<std::chrono::steady_clock::time_point> deadline{};
 };
+
+// 時刻を確認するノード数の間隔（2の冪）。確認の頻度を抑える。
+constexpr std::uint64_t kTimeCheckInterval = 1024;
 
 // {
 //   責務: [enter_node: 新しいノードを1つ数える。上限に達していれば打ち切りにする],
-//   処理: [1: ノード数が上限以上なら打ち切りの状態にして偽を返す] [2: そうでなければノード数を1増やして真を返す],
+//   処理: [1: ノード数が上限以上なら打ち切りの状態にして偽を返す] [2: ノード数を1増やす]
+//   [3: 1024ノードごとに時刻を確認し、期限を過ぎていれば打ち切りにして偽を返す] [4: そうでなければ真を返す],
 //   引数: [state: 探索の状態（変更される）],
 //   戻り値: [entered: ノードに入れたならtrue],
 //   副作用: [ノード数または打ち切りの状態が変わる],
@@ -139,6 +145,12 @@ bool enter_node(SearchState& state) {
         return false;
     }
     ++state.nodes;
+    // 一定間隔のノードだけ時刻を確認する。
+    if (state.deadline && state.nodes % kTimeCheckInterval == 0 &&
+        std::chrono::steady_clock::now() >= *state.deadline) {
+        state.aborted = true;
+        return false;
+    }
     return true;
 }
 
@@ -307,8 +319,12 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
         throw std::invalid_argument("max_depth must be 1 or more");
     if (options.node_limit <= 0)
         throw std::invalid_argument("node_limit must be 1 or more");
+    if (options.time_limit_ms && *options.time_limit_ms <= 0)
+        throw std::invalid_argument("time_limit_ms must be 1 or more");
 
     SearchState state{evaluator_, 0, static_cast<std::uint64_t>(options.node_limit), false};
+    if (options.time_limit_ms)
+        state.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*options.time_limit_ms);
     SearchResult result;
 
     // 根も1ノードとして数える。上限が1以上なので必ず入れる。

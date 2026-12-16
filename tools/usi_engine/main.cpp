@@ -1,3 +1,4 @@
+#include "go_time.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
 #include "kadoka/movegen.hpp"
@@ -215,24 +216,27 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
   "責務": { "choose_bestmove": "αβ探索で現在の局面の最善手を求め、USI の文字列にする" },
   "処理": [
     "state の評価関数（既定は駒の価値と玉安全点）で AlphaBetaSearch を作る",
-    "設定の深さと与えたノード数の上限で探索する",
+    "設定の深さと与えたノード数・時間の上限で探索する",
     "最善手が無ければ resign を返す",
     "最善手を USI の文字列にする"
   ],
   "引数": {
     "state": "局面と探索の深さ（変更しない）",
-    "node_limit": "探索ノード数の上限（1以上）"
+    "node_limit": "探索ノード数の上限（1以上）",
+    "time_limit_ms": "1 手の思考時間（ミリ秒）。空なら時間制限なし"
   },
   "戻り値": { "text": "bestmove に続ける USI 文字列。手が無ければ resign" },
   "副作用": { "なし": "局面と設定は変えない" },
   "エラー": { "探索の設定が不正": "AlphaBetaSearch::search が invalid_argument を投げる（呼び出し側で報告する）" }
 }
 */
-std::string choose_bestmove(const EngineState& state, std::int64_t node_limit) {
+std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
+                            std::optional<std::int64_t> time_limit_ms) {
     const kadoka::alpha_beta::AlphaBetaSearch search(*state.evaluator);
     kadoka::alpha_beta::SearchOptions options;
     options.max_depth = state.max_depth;
     options.node_limit = node_limit;
+    options.time_limit_ms = time_limit_ms;
 
     const kadoka::alpha_beta::SearchResult result = search.search(state.position, options);
     if (!result.best_move) {
@@ -287,7 +291,9 @@ int main() {
             // 内部の例外で終了せず、手を返せないときは resign を返す。
             std::string best = "resign";
             try {
-                best = choose_bestmove(state, read_node_limit(tokens));
+                best =
+                    choose_bestmove(state, read_node_limit(tokens),
+                                    kadoka::usi_engine::compute_time_limit_ms(tokens, state.position.side_to_move()));
             } catch (const std::exception& error) {
                 std::cerr << "着手の生成に失敗しました: " << error.what() << '\n';
             }
