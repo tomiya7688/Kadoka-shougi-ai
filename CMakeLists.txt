@@ -64,6 +64,7 @@ add_library(
   runtime/src/game_history.cpp
   runtime/src/headless_match.cpp
   runtime/src/match_clock.cpp
+  runtime/src/time_control_mode.cpp
   runtime/src/player_api.cpp
   runtime/src/process_ai_backend.cpp
   runtime/src/turn_runner.cpp)
@@ -717,6 +718,10 @@ if(BUILD_TESTING)
   add_executable(match_clock_test tests/match_clock_test.cpp)
   target_link_libraries(match_clock_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME match_clock_test COMMAND match_clock_test)
+
+  add_executable(time_control_mode_test tests/time_control_mode_test.cpp)
+  target_link_libraries(time_control_mode_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME time_control_mode_test COMMAND time_control_mode_test)
 
   add_executable(time_forfeit_test tests/time_forfeit_test.cpp)
   target_link_libraries(time_forfeit_test PRIVATE kadoka_shogi_runtime)
