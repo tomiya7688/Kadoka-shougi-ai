@@ -52,6 +52,17 @@ limits.white_time_control = PlayerTimeControl{
 
 テスト、ハンデ、アダプター、大会のシミュレーションのために、異なる時間制御を使うことができます。
 
+## 時計の種類
+
+`make_time_control(TimeControlMode, duration)` で、よく使う 2 種類の時計から `PlayerTimeControl` を作れます。`duration` は 0 より大きい値にします。0 以下は `std::invalid_argument` になります。
+
+| モード                  | 設定の文字列           | 意味                              | `main_time` | `byoyomi`  |
+| -------------------- | ---------------- | ------------------------------- | ----------- | ---------- |
+| `MainTimeOnly`（持ち手制） | `main_time_only` | 対局全体の持ち時間だけを決めます。               | `duration`  | 0          |
+| `PerMove`（一手時間制）     | `per_move`       | 一手ごとの時間だけを決めます。手番の開始ごとに満額へ戻ります。 | 0           | `duration` |
+
+`to_string` と `parse_time_control_mode` で、設定の文字列と相互に変換できます。不明な文字列は `std::nullopt` になります。
+
 ## 計時の対象
 
 `AIBackend::decide()` の内部で費やされた時間だけを、プレイヤーの時計に計上します。
