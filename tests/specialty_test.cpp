@@ -2,6 +2,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/risk_search/risk_search_strategy.hpp"
 #include "kadoka/specialty/fear_components.hpp"
+#include "kadoka/specialty/fear_state.hpp"
 #include "kadoka/specialty/fear_transform.hpp"
 #include "kadoka/specialty/flow_objective.hpp"
 #include "kadoka/specialty/flow_state.hpp"
@@ -12,6 +13,7 @@
 #include "kadoka/specialty/telemetry.hpp"
 #include "kadoka/types.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -32,6 +34,9 @@ using kadoka::specialty::EpisodeState;
 using kadoka::specialty::escape_value;
 using kadoka::specialty::fear_adjusted_score;
 using kadoka::specialty::fear_from_risk;
+using kadoka::specialty::fear_state_v0;
+using kadoka::specialty::FearState;
+using kadoka::specialty::FearStateParams;
 using kadoka::specialty::FlowObjective;
 using kadoka::specialty::FlowStateV0;
 using kadoka::specialty::Metric;
@@ -609,6 +614,76 @@ void test_fear_components() {
                   "NaN reply must throw for escape_value");
 }
 
+// {
+//   責務: [test_fear_state: FearState v0 の式・Panic mode の境界・空の応手・不正入力の伝播を検証する],
+//   処理: [1: paranoia=0 なら perceived_fear=0 で panic=false になることを確かめる] [2: paranoia=1 の perceived_fear を objective_risk と母標準偏差の和で確かめる] [3: paranoia が大きい時 perceived_fear が1.0で頭打ちになり panic=true になることを確かめる] [4: 空の応手は nullopt になり、不正な paranoia と組み合わさっても nullopt になることを確かめる] [5: 不正な paranoia・panic_threshold と NaN の応手が invalid_argument になることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_fear_state() {
+    const WorstCaseStrategy worst_case;
+    const std::vector<double> replies = {0.5, -0.1, 0.3};
+
+    // paranoia=0 なら perceived_fear は0、panic は false、最も恐ろしい応手は最小値の添字
+    const auto zero = fear_state_v0(replies, worst_case, FearStateParams{0.0, 0.9, 0.0, 0.9});
+    require(zero.has_value(), "fear_state_v0 must return a value for non-empty replies");
+    expect_near(zero->perceived_fear, 0.0, "paranoia 0 must give perceived_fear 0");
+    require(!zero->panic, "paranoia 0 must not panic");
+    require(zero->scariest_index == 1, "scariest_index must be the index of the minimum");
+
+    // paranoia=1 では objective_risk = mean - min = (0.2333...) - (-0.1) = 0.3333...、
+    // unknown_fear は母標準偏差（平均からの差の二乗の平均の平方根）、catastrophe_penalty は 0.3333 <= 0.9 で 0、
+    // perceived_fear = min(1, objective_risk + unknown_fear) を期待値とし、0.9 未満なので panic は false
+    const double mean = (0.5 - 0.1 + 0.3) / 3.0;
+    double variance = 0.0;
+    for (const double value : replies)
+        variance += (value - mean) * (value - mean) / 3.0;
+    const double expected_unknown = std::sqrt(variance);
+    const double expected_objective = mean - (-0.1);
+    const auto one = fear_state_v0(replies, worst_case, FearStateParams{1.0, 0.9, 0.0, 0.9});
+    require(one.has_value(), "fear_state_v0 must return a value with paranoia 1");
+    expect_near(one->objective_risk, 1.0 / 3.0, "objective_risk must be mean minus min");
+    expect_near(one->unknown_fear, expected_unknown, "unknown_fear must be the population stddev");
+    expect_near(one->catastrophe_penalty, 0.0, "risk below catastrophe threshold must give penalty 0");
+    expect_near(one->perceived_fear, std::min(1.0, expected_objective + expected_unknown),
+                "perceived_fear must be min(1, objective_risk + unknown_fear)");
+    require(!one->panic, "perceived_fear below panic_threshold must not panic");
+
+    // paranoia が大きいと perceived_fear は 1.0 で頭打ちになり、panic_threshold 以上で panic は true
+    const auto capped = fear_state_v0(replies, worst_case, FearStateParams{1000.0, 0.9, 0.0, 0.5});
+    require(capped.has_value(), "fear_state_v0 must return a value for large paranoia");
+    expect_near(capped->perceived_fear, 1.0, "perceived_fear must be capped at 1.0");
+    require(capped->panic, "perceived_fear 1.0 must panic when panic_threshold is 0.5");
+
+    // 空の応手は nullopt
+    const std::vector<double> empty;
+    require(!fear_state_v0(empty, worst_case, FearStateParams{1.0, 0.9, 0.0, 0.9}).has_value(),
+            "empty replies must give nullopt");
+
+    // 空の応手と不正な paranoia(-1) の組み合わせも、検査より先に空判定が働いて nullopt になる
+    require(!fear_state_v0(empty, worst_case, FearStateParams{-1.0, 0.9, 0.0, 0.9}).has_value(),
+            "empty replies with invalid paranoia must give nullopt");
+
+    // 不正な paranoia と panic_threshold は invalid_argument
+    expect_throws([&] { (void)fear_state_v0(replies, worst_case, FearStateParams{-1.0, 0.9, 0.0, 0.9}); },
+                  "negative paranoia must throw");
+    expect_throws([&] { (void)fear_state_v0(replies, worst_case, FearStateParams{1.0, 0.9, 0.0, 1.5}); },
+                  "panic_threshold above 1 must throw");
+    expect_throws(
+        [&] {
+            (void)fear_state_v0(replies, worst_case,
+                                FearStateParams{1.0, 0.9, 0.0, std::numeric_limits<double>::quiet_NaN()});
+        },
+        "NaN panic_threshold must throw");
+
+    // 応手評価に NaN が含まれると部品の invalid_argument がそのまま伝播する
+    const std::vector<double> with_nan = {0.5, std::numeric_limits<double>::quiet_NaN()};
+    expect_throws([&] { (void)fear_state_v0(with_nan, worst_case, FearStateParams{1.0, 0.9, 0.0, 0.9}); },
+                  "NaN reply must throw");
+}
+
 } // namespace
 
 int main() {
@@ -621,6 +696,7 @@ int main() {
         test_flow_state_and_objective();
         test_fear_transform();
         test_fear_components();
+        test_fear_state();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
