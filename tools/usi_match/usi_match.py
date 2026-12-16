@@ -448,9 +448,9 @@ def _consume_clock(clocks, color, elapsed_ms):
 
 # {
 #   "責務": {"play_game": "1 局を指して結果の辞書を返す"},
-#   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "手番のエンジンへ go し終局を判定する（main_time_only は手番ごとの残りを減らし time_forfeit を判定）", "エンジンを閉じる"],
+#   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "手番のエンジンへ go し、手ごとの消費時間を move_times に記録する（main_time_only は手番ごとの残りを減らし time_forfeit を判定。切れた手も記録する）", "エンジンを閉じる"],
 #   "引数": {"cfg": "検証済み設定", "game_no": "局番号", "opening_idx": "開始局面の番号", "a_is_black": "a が先手か", "opening": "開始局面の手列か None", "rng": "開始局面用の乱数", "out_dir": "出力先", "abort": "中断イベント"},
-#   "戻り値": ["結果の辞書", "開始局面の手列"],
+#   "戻り値": ["結果の辞書（move_times を含む。各要素は ply・color・elapsed_ms・budget_ms・remaining_after_ms）", "開始局面の手列"],
 #   "エラー": {"EngineStartError": "起動・初期化・開始局面生成の失敗"}
 # }
 def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abort):
@@ -478,6 +478,8 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
         except EngineCrash as exc:
             raise EngineStartError(str(exc)) from exc
         result, reason = "draw", "max_plies"
+        # 手ごとの消費時間の記録（ply・color・elapsed_ms・budget_ms・remaining_after_ms）
+        move_times = []
         while len(moves) < match["max_plies"]:
             if abort.is_set():
                 raise EngineStartError("他の対局の失敗により中断しました")
@@ -486,6 +488,8 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
             color = "black" if len(moves) % 2 == 0 else "white"
             if clocks is not None:
                 go_args, wait_s = _go_args(match, clocks, color)
+            # 思考の上限: main_time_only は go 前の手番側の残り、per_move は byoyomi（取れなければ None）
+            budget_ms = clocks[color] if clocks is not None else match["go"].get("byoyomi_ms")
             started = time.monotonic()
             try:
                 best, _ = engines[mover].go(moves, go_args, wait_s)
@@ -495,7 +499,21 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
             except EngineCrash:
                 result, reason = f"{other}_win", "crash"
                 break
-            if clocks is not None and _consume_clock(clocks, color, (time.monotonic() - started) * 1000.0):
+            # 実測の経過ms（整数）。切れた手も記録に残すため、時間切れ判定より前に記録する
+            elapsed_ms = int((time.monotonic() - started) * 1000.0)
+            forfeit = False
+            remaining_after_ms = None
+            if clocks is not None:
+                forfeit = _consume_clock(clocks, color, elapsed_ms)
+                remaining_after_ms = clocks[color]
+            move_times.append({
+                "ply": len(moves) + 1,
+                "color": color,
+                "elapsed_ms": elapsed_ms,
+                "budget_ms": budget_ms,
+                "remaining_after_ms": remaining_after_ms,
+            })
+            if forfeit:
                 result, reason = f"{other}_win", "time_forfeit"
                 break
             if best == "resign":
@@ -516,6 +534,7 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
             "reason": reason,
             "plies": len(moves),
             "opening_moves": list(opening),
+            "move_times": move_times,
         }
         return record, list(opening)
     finally:

@@ -334,6 +334,30 @@ class MatchTest(unittest.TestCase):
         for x in forfeits:
             self.assertEqual(x["result"], "b_win")
 
+    # {
+    #   "責務": {"test_move_times_on_time_forfeit": "時間切れの局で手ごとの消費時間が記録されることを確かめる"},
+    #   "処理": ["遅いエンジン a を持ち時間 300ms で対局する", "time_forfeit の局の最後の手の remaining_after_ms が 0 以下であることを検査する", "全要素の ply 昇順・elapsed_ms の非負整数を検査する", "要素数が plies 以下であることを検査する"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_move_times_on_time_forfeit(self):
+        slow = {"name": "a", "command": sys.executable,
+                "args": [FAKE, "--mode", "play", "--at-ply", "0", "--delay-ms", "150"], "options": {}}
+        _, g = self.run_cfg(make_cfg(slow, engine("b"), games=2, max_plies=12,
+                                     go={"time_control": "main_time_only", "main_time_ms": 300}))
+        forfeits = [x for x in g if x["reason"] == "time_forfeit"]
+        self.assertGreaterEqual(len(forfeits), 1)
+        for x in forfeits:
+            mt = x["move_times"]
+            self.assertLessEqual(mt[-1]["remaining_after_ms"], 0)
+            self.assertEqual([m["ply"] for m in mt], sorted(m["ply"] for m in mt))
+            for m in mt:
+                self.assertIsInstance(m["elapsed_ms"], int)
+                self.assertGreaterEqual(m["elapsed_ms"], 0)
+            # 切れた手は plies に数えないため、要素数は plies + 1 以下（上限は max_plies の 12 手）
+            self.assertLessEqual(len(mt), x["plies"] + 1)
+            self.assertLessEqual(len(mt), 12)
+
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
             cfg_path = os.path.join(d, "c.json")
