@@ -7,7 +7,9 @@
 #include "kadoka/specialty/flow_objective.hpp"
 #include "kadoka/specialty/flow_state.hpp"
 #include "kadoka/specialty/objective.hpp"
+#include "kadoka/specialty/panic_controller.hpp"
 #include "kadoka/specialty/piece_symmetry_objective.hpp"
+#include "kadoka/specialty/scariest_response.hpp"
 #include "kadoka/specialty/score_fusion_adapter.hpp"
 #include "kadoka/specialty/specialty_config.hpp"
 #include "kadoka/specialty/telemetry.hpp"
@@ -41,7 +43,11 @@ using kadoka::specialty::FlowObjective;
 using kadoka::specialty::FlowStateV0;
 using kadoka::specialty::Metric;
 using kadoka::specialty::ObjectiveResult;
+using kadoka::specialty::panic_controller_v0;
+using kadoka::specialty::PanicPolicy;
 using kadoka::specialty::PieceSymmetryObjective;
+using kadoka::specialty::scariest_response;
+using kadoka::specialty::ScariestResponse;
 using kadoka::specialty::SpecialtyConfig;
 using kadoka::specialty::SpecialtyPreset;
 using kadoka::specialty::TelemetryRecord;
@@ -684,6 +690,70 @@ void test_fear_state() {
                   "NaN reply must throw");
 }
 
+// {
+//   責務: [test_scariest_response: 最大危険度の添字・同値時の先頭優先・空入力の nullopt・非有限値の invalid_argument を検証する],
+//   処理: [1: 空の列は nullopt になることを確かめる] [2: 最大値の添字と値を確かめる] [3: 同値なら先に出た添字を返すことを確かめる] [4: NaN と inf が invalid_argument になることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_scariest_response() {
+    // 空の列は nullopt
+    const std::vector<double> empty;
+    require(!scariest_response(empty).has_value(), "empty risks must give nullopt");
+
+    // 最大危険度の添字と値
+    const std::vector<double> risks = {0.2, 0.9, -0.5, 0.4};
+    const auto found = scariest_response(risks);
+    require(found.has_value(), "scariest_response must return a value for non-empty risks");
+    require(found->index == 1, "scariest index must be the index of the maximum");
+    expect_near(found->risk, 0.9, "scariest risk must be the maximum value");
+
+    // 同値なら先に出た添字を返す
+    const std::vector<double> tied = {0.3, 0.7, 0.7, 0.1};
+    const auto first = scariest_response(tied);
+    require(first.has_value() && first->index == 1, "tie must pick the earlier index");
+
+    // NaN と inf は invalid_argument
+    const std::vector<double> with_nan = {0.5, std::numeric_limits<double>::quiet_NaN()};
+    expect_throws([&] { (void)scariest_response(with_nan); }, "NaN risk must throw");
+    const std::vector<double> with_inf = {0.5, std::numeric_limits<double>::infinity()};
+    expect_throws([&] { (void)scariest_response(with_inf); }, "infinite risk must throw");
+}
+
+// {
+//   責務: [test_panic_controller: panic 時と非 panic 時の PanicPolicy の値と、同じ入力で同じ出力になることを検証する],
+//   処理: [1: panic=false の時は既定値の PanicPolicy になることを確かめる] [2: panic=true の時は定数の値になることを確かめる] [3: 同じ入力を2回与えて同じ出力になることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_panic_controller() {
+    // 非 panic 時は既定値
+    FearState calm;
+    calm.panic = false;
+    const PanicPolicy normal = panic_controller_v0(calm);
+    expect_near(normal.safety_weight_multiplier, 1.0, "non-panic safety multiplier must be 1.0");
+    require(normal.extra_escape_candidates == 0, "non-panic extra escape candidates must be 0");
+    require(normal.search_extension_plies == 0, "non-panic search extension must be 0");
+    expect_near(normal.simplification_bonus, 0.0, "non-panic simplification bonus must be 0.0");
+
+    // panic 時は v0 の仮の値
+    FearState alarmed;
+    alarmed.panic = true;
+    const PanicPolicy panic = panic_controller_v0(alarmed);
+    expect_near(panic.safety_weight_multiplier, 1.5, "panic safety multiplier must be 1.5");
+    require(panic.extra_escape_candidates == 2, "panic extra escape candidates must be 2");
+    require(panic.search_extension_plies == 1, "panic search extension must be 1");
+    expect_near(panic.simplification_bonus, 0.1, "panic simplification bonus must be 0.1");
+
+    // 決定性: 同じ入力は同じ出力
+    require(panic_controller_v0(alarmed) == panic, "same panic input must give same policy");
+    require(panic_controller_v0(calm) == normal, "same non-panic input must give same policy");
+}
+
 } // namespace
 
 int main() {
@@ -697,6 +767,8 @@ int main() {
         test_fear_transform();
         test_fear_components();
         test_fear_state();
+        test_scariest_response();
+        test_panic_controller();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
