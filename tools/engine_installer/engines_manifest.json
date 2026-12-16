@@ -109,7 +109,11 @@
           "sha256": "1141d275bceec911156801f27303dc9ff5beb24f4f59144cc069306c59e80782",
           "size": 64217066
         }
-      ]
+      ],
+      "source": {
+        "repo": "https://github.com/yaneurao/YaneuraOu",
+        "commit": "c1b80eaa09fe13d5f12b1599d1ae4d53c224de30"
+      }
     },
     {
       "id": "kp256-1sec",
@@ -129,7 +133,15 @@
           "sha256": "f75254cdc2742a8e843d5abc22a0cbb4fcd6061eac5e9a63570142688fa808e8",
           "size": 893936
         }
-      ]
+      ],
+      "source": {
+        "repo": "https://github.com/yaneurao/YaneuraOu",
+        "commit": "c1b80eaa09fe13d5f12b1599d1ae4d53c224de30"
+      },
+      "build": {
+        "target": "normal",
+        "edition": "YANEURAOU_ENGINE_NNUE_KP256"
+      }
     }
   ]
 }
