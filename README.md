@@ -107,7 +107,7 @@ Repository-level information stays in this README. Detailed documentation should
 This repository uses three license layers. The scope of each layer is listed in [LICENSING.md](LICENSING.md).
 
 - **Apache License 2.0** (`LICENSE`, `NOTICE`) — applies to the open-source part: the GUI tool, the shogi league, and the tools for creating AIs (method parts, data generation, learning pipeline, USI match runner, installer).
-- **KADOKA-RESTRICTED-1.0** (`LICENSE-KADOKA-RESTRICTED.md`) — applies to named official AIs (for example, 賢者メリースライム) and official presets. Source code may be read; use, modification, and redistribution are not permitted. This license is a draft pending legal review.
+- **KADOKA-RESTRICTED-1.0** (`official/LICENSE.md`, folder `official/`) — applies to named official AIs (for example, 賢者メリースライム) and official presets. Source code may be read. Use is limited to personal trial use. Modification is not permitted. Redistribution, commercial or not, requires prior consultation. This license is a draft pending legal review.
 - **Kadoka Shougi AI Character License** (`CHARACTER_LICENSE.md`) — applies to official AI character names and visual character designs and artwork.
 
 Software released before this change under the MIT License remains available under the MIT License.
