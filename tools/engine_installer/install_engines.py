@@ -35,6 +35,7 @@ CHUNK_SIZE = 64 * 1024
 TIMEOUT_SEC = 60
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
 # {
@@ -96,11 +97,12 @@ def _is_safe_relative(text: object) -> bool:
 #     "各エンジンの id を形式と重複の両面で確かめる",
 #     "ライセンス・取得確認フラグ・asset_base_url を確かめる",
 #     "files の url と install_path が安全な相対パスか確かめる",
-#     "sha256 を64桁の16進数、size を0以上の整数として確かめる"
+#     "sha256 を64桁の16進数、size を0以上の整数として確かめる",
+#     "任意項目の source と build があれば、repo・commit・target・edition・target_cpu を確かめる"
 #   ],
 #   "引数": {"data": "json.load で読んだマニフェストの辞書"},
 #   "戻り値": {"engines": "検証済みエンジン辞書の配列"},
-#   "エラー": {"ManifestError": "構造や値が仕様に合わない"}
+#   "エラー": {"ManifestError": "構造や値が仕様に合わない（source・build の不正を含む）"}
 # }
 def validate_manifest(data: object) -> list[dict]:
     if not isinstance(data, dict):
@@ -127,6 +129,26 @@ def validate_manifest(data: object) -> list[dict]:
         _require_str(license_info, "evaluation_spdx", engine_id)
         if entry.get("license_file_url") is not None:
             _require_str(entry, "license_file_url", engine_id)
+        # 任意項目の source（取得元）と build（ビルド情報）は、あれば検査する。
+        if entry.get("source") is not None:
+            source = entry["source"]
+            if not isinstance(source, dict):
+                raise ManifestError(f"{engine_id}: source はオブジェクトである必要があります")
+            repo = source.get("repo")
+            if not isinstance(repo, str) or not repo.startswith("https://"):
+                raise ManifestError(f"{engine_id}: source.repo は https で始まる必要があります")
+            commit = source.get("commit")
+            if not isinstance(commit, str) or not COMMIT_RE.match(commit):
+                raise ManifestError(f"{engine_id}: source.commit は40桁の16進数である必要があります")
+        if entry.get("build") is not None:
+            build = entry["build"]
+            if not isinstance(build, dict):
+                raise ManifestError(f"{engine_id}: build はオブジェクトである必要があります")
+            if build.get("target") != "normal":
+                raise ManifestError(f"{engine_id}: build.target は normal である必要があります")
+            _require_str(build, "edition", engine_id)
+            if build.get("target_cpu") is not None:
+                _require_str(build, "target_cpu", engine_id)
         if not isinstance(entry.get("fetch_verified"), bool):
             raise ManifestError(f"{engine_id}: fetch_verified は真偽値である必要があります")
         base = entry.get("asset_base_url")
