@@ -290,6 +290,50 @@ class MatchTest(unittest.TestCase):
         self.assertEqual(usi_match._go_args(match, {"black": 7, "white": 3}, "black")[0], "nodes 10 wtime 3 btime 7")
         self.assertEqual(usi_match._go_args({"go": {"byoyomi_ms": 100}, "timeout_margin_ms": 500})[0], "byoyomi 100")
 
+    # {
+    #   "責務": {"test_main_time_only_game_plays_to_end": "持ち時間のみの対局が最後まで進むことを確かめる"},
+    #   "処理": ["main_time_only で 2 局対局する", "全局が draw/max_plies で 12 手まで進むことを検査する"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_main_time_only_game_plays_to_end(self):
+        _, g = self.run_cfg(make_cfg(engine("a"), engine("b"), games=2, max_plies=12,
+                                     go={"time_control": "main_time_only", "main_time_ms": 60000}))
+        self.assertEqual(len(g), 2)
+        for x in g:
+            self.assertIn(x["reason"], ("draw", "max_plies"))
+            self.assertEqual(x["plies"], 12)
+
+    # {
+    #   "責務": {"test_per_move_game_plays_to_end": "秒読みの対局が最後まで進むことを確かめる"},
+    #   "処理": ["per_move で 2 局対局する", "全局が draw/max_plies で 12 手まで進むことを検査する"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_per_move_game_plays_to_end(self):
+        _, g = self.run_cfg(make_cfg(engine("a"), engine("b"), games=2, max_plies=12,
+                                     go={"time_control": "per_move", "byoyomi_ms": 1000}))
+        self.assertEqual(len(g), 2)
+        for x in g:
+            self.assertIn(x["reason"], ("draw", "max_plies"))
+            self.assertEqual(x["plies"], 12)
+
+    # {
+    #   "責務": {"test_time_forfeit_is_loss": "時間切れの対局が負けとして記録されることを確かめる"},
+    #   "処理": ["遅いエンジン a を持ち時間 300ms で対局する", "time_forfeit の局が1つ以上あることを検査する", "time_forfeit の局は全て b の勝ちであることを検査する"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_time_forfeit_is_loss(self):
+        slow = {"name": "a", "command": sys.executable,
+                "args": [FAKE, "--mode", "play", "--at-ply", "0", "--delay-ms", "150"], "options": {}}
+        _, g = self.run_cfg(make_cfg(slow, engine("b"), games=2, max_plies=12,
+                                     go={"time_control": "main_time_only", "main_time_ms": 300}))
+        forfeits = [x for x in g if x["reason"] == "time_forfeit"]
+        self.assertGreaterEqual(len(forfeits), 1)
+        for x in forfeits:
+            self.assertEqual(x["result"], "b_win")
+
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
             cfg_path = os.path.join(d, "c.json")

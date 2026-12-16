@@ -19,6 +19,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", default="play", choices=["play", "resign", "win", "none", "timeout", "crash", "exit_on_setoption"])
     ap.add_argument("--at-ply", type=int, default=0)
+    ap.add_argument("--delay-ms", type=int, default=0)
     args = ap.parse_args()
     moves = []
     for line in sys.stdin:
@@ -45,6 +46,9 @@ def main():
                     continue
                 print(f"bestmove {'resign' if args.mode == 'resign' else args.mode}", flush=True)
                 continue
+            # 既定 0 以外なら指定ミリ秒だけ応答を遅らせる（時間切れの試験用）
+            if args.delay_ms > 0:
+                time.sleep(args.delay_ms / 1000.0)
             # 候補を 3 つ返す（MultiPV 想定）
             for k in range(3):
                 print(f"info multipv {k + 1} pv {POOL[(n + k) % len(POOL)]} {POOL[(n + k + 1) % len(POOL)]}", flush=True)
