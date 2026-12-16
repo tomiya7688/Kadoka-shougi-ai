@@ -1,6 +1,7 @@
 #include "kadoka/json/json_document.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/risk_search/risk_search_strategy.hpp"
+#include "kadoka/specialty/fear_components.hpp"
 #include "kadoka/specialty/fear_transform.hpp"
 #include "kadoka/specialty/flow_objective.hpp"
 #include "kadoka/specialty/flow_state.hpp"
@@ -26,7 +27,9 @@ using kadoka::shogi::Move;
 using kadoka::shogi::Position;
 using kadoka::shogi::Square;
 using kadoka::specialty::CandidateContext;
+using kadoka::specialty::catastrophe_penalty;
 using kadoka::specialty::EpisodeState;
+using kadoka::specialty::escape_value;
 using kadoka::specialty::fear_adjusted_score;
 using kadoka::specialty::fear_from_risk;
 using kadoka::specialty::FlowObjective;
@@ -37,6 +40,7 @@ using kadoka::specialty::PieceSymmetryObjective;
 using kadoka::specialty::SpecialtyConfig;
 using kadoka::specialty::SpecialtyPreset;
 using kadoka::specialty::TelemetryRecord;
+using kadoka::specialty::unknown_fear;
 
 // {
 //   責務: [require: Releaseでも回帰条件を評価し、失敗理由を報告する],
@@ -568,6 +572,43 @@ void test_fear_transform() {
                   "NaN board_value must throw");
 }
 
+// {
+//   責務: [test_fear_components: UnknownFear・破滅のペナルティ・EscapeValue の v0 の値・境界・不正入力を検証する],
+//   処理: [1: unknown_fear の空・同値・母標準偏差・大きい値のオーバーフロー・NaN を確かめる] [2: catastrophe_penalty の閾値以下・超過・頭打ち・不正な閾値と危険度を確かめる] [3: escape_value の割合・空・不正な閾値と NaN を確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_fear_components() {
+    // unknown_fear: 空と同値は0、母標準偏差 1.0 は 1.0、大きい同値でもオーバーフローしない
+    expect_near(unknown_fear(std::vector<double>{}), 0.0, "empty replies must give unknown_fear 0");
+    expect_near(unknown_fear(std::vector<double>{0.5, 0.5, 0.5}), 0.0, "equal replies must give unknown_fear 0");
+    expect_near(unknown_fear(std::vector<double>{1.0, -1.0}), 1.0, "population stddev 1.0 must give unknown_fear 1.0");
+    expect_near(unknown_fear(std::vector<double>{1e308, 1e308}), 0.0, "huge equal replies must give unknown_fear 0");
+    expect_throws([] { (void)unknown_fear(std::vector<double>{0.5, std::numeric_limits<double>::quiet_NaN()}); },
+                  "NaN reply must throw for unknown_fear");
+
+    // catastrophe_penalty: 閾値以下は0、超過分は二乗、1.0 で頭打ち
+    expect_near(catastrophe_penalty(0.3, 0.5), 0.0, "risk below threshold must give penalty 0");
+    expect_near(catastrophe_penalty(0.75, 0.5), 0.25, "risk 0.75 with threshold 0.5 must give penalty 0.25");
+    expect_near(catastrophe_penalty(2.0, 0.5), 1.0, "large risk must cap penalty at 1.0");
+    expect_throws([] { (void)catastrophe_penalty(0.5, 1.0); }, "threshold 1.0 must throw");
+    expect_throws([] { (void)catastrophe_penalty(0.5, -0.1); }, "negative threshold must throw");
+    expect_throws([] { (void)catastrophe_penalty(0.5, std::numeric_limits<double>::quiet_NaN()); },
+                  "NaN threshold must throw");
+    expect_throws([] { (void)catastrophe_penalty(std::numeric_limits<double>::quiet_NaN(), 0.5); },
+                  "NaN objective_risk must throw");
+
+    // escape_value: 閾値以上の応手の割合、空は0、不正な閾値と NaN 応手は例外
+    const std::vector<double> escape_replies = {0.5, -0.2, 0.1, 0.0};
+    expect_near(escape_value(escape_replies, 0.0), 0.75, "three of four replies must give escape_value 0.75");
+    expect_near(escape_value(std::vector<double>{}, 0.0), 0.0, "empty replies must give escape_value 0");
+    expect_throws([&] { (void)escape_value(escape_replies, 2.0); }, "safe_threshold above 1 must throw");
+    expect_throws([&] { (void)escape_value(std::vector<double>{0.5, std::numeric_limits<double>::quiet_NaN()}, 0.0); },
+                  "NaN reply must throw for escape_value");
+}
+
 } // namespace
 
 int main() {
@@ -579,6 +620,7 @@ int main() {
         test_score_fusion_adapter();
         test_flow_state_and_objective();
         test_fear_transform();
+        test_fear_components();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

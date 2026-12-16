@@ -435,6 +435,7 @@ add_library(
   tools/specialty/src/flow_objective.cpp
   tools/specialty/src/flow_state.cpp
   tools/specialty/src/fear_transform.cpp
+  tools/specialty/src/fear_components.cpp
   tools/specialty/src/telemetry.cpp)
 
 add_dependencies(kadoka_shogi_specialty kadoka_rule_check)
