@@ -104,11 +104,10 @@ Repository-level information stays in this README. Detailed documentation should
 
 ## License
 
-This repository uses two license layers with a deliberately narrow boundary:
+This repository uses three license layers. The scope of each layer is listed in [LICENSING.md](LICENSING.md).
 
-- **MIT License** (`LICENSE`) — applies to the software and technical AI contents, including source code, algorithms, search/evaluation/learning methods, model implementations, trained weights, parameters, datasets, protocols, tools, tests, and technical documentation unless separately noted.
-- **Kadoka Shougi AI Character License** (`CHARACTER_LICENSE.md`) — applies only to official AI character **names** and **visual character designs / character artwork**.
+- **Apache License 2.0** (`LICENSE`, `NOTICE`) — applies to the open-source part: the GUI tool, the shogi league, and the tools for creating AIs (method parts, data generation, learning pipeline, USI match runner, installer).
+- **KADOKA-RESTRICTED-1.0** (`official/LICENSE.md`, folder `official/`) — applies to named official AIs (for example, 賢者メリースライム) and official presets. Source code may be read. Use is limited to personal trial use. Modification is not permitted. Redistribution, commercial or not, requires prior consultation. This license is a draft pending legal review.
+- **Kadoka Shougi AI Character License** (`CHARACTER_LICENSE.md`) — applies to official AI character names and visual character designs and artwork.
 
-For example, the name and visual appearance of an AI such as **賢者メリースライム** are covered by the character license, while the AI engine itself — including its methods, model, learned weights, parameters, and implementation — is MIT-licensed.
-
-A character name appearing inside MIT-licensed source code or model metadata does not change the license of the technical implementation itself.
+Software released before this change under the MIT License remains available under the MIT License.
