@@ -10,6 +10,15 @@
         "engine_spdx": "GPL-3.0",
         "evaluation_spdx": "MIT"
       },
+      "source": {
+        "repo": "https://github.com/yaneurao/YaneuraOu",
+        "commit": "c1b80eaa09fe13d5f12b1599d1ae4d53c224de30"
+      },
+      "build": {
+        "target": "normal",
+        "target_cpu": "AVX2",
+        "edition": "YANEURAOU_ENGINE_SFNN_ka2_2048_7_64_progress8"
+      },
       "fetch_verified": true,
       "asset_base_url": "https://assets.shogihome.com/yaneuraou/20260904.c1b80eaa/tsuyouraou-11micro/",
       "files": [
@@ -35,6 +44,15 @@
       "license": {
         "engine_spdx": "GPL-3.0",
         "evaluation_spdx": "MIT"
+      },
+      "source": {
+        "repo": "https://github.com/yaneurao/YaneuraOu",
+        "commit": "c1b80eaa09fe13d5f12b1599d1ae4d53c224de30"
+      },
+      "build": {
+        "target": "normal",
+        "target_cpu": "AVX2",
+        "edition": "YANEURAOU_ENGINE_SFNN_ka2_4096_7_64_progress8"
       },
       "fetch_verified": true,
       "asset_base_url": "https://assets.shogihome.com/yaneuraou/20260904.c1b80eaa/tsuyouraou-11mini/",

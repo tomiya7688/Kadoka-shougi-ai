@@ -177,6 +177,27 @@ class ManifestTest(unittest.TestCase):
         with self.assertRaises(ie.ManifestError):
             ie.validate_manifest({"engines": [bad_path]})
 
+    # {
+    #   "責務": {"test_source_and_build_are_checked": "任意項目 source と build の正しい例を通し、不正な commit と空の edition を拒否することを確かめる"},
+    #   "処理": ["同梱の2件目に source と build があるか確かめる", "commit が40桁でない場合を検証する", "build.edition が空の場合を検証する"],
+    #   "エラー": {"ManifestError": "不正な値を検出して例外にする（テストの期待）"}
+    # }
+    def test_source_and_build_are_checked(self):
+        real = ie.load_manifest(ie.DEFAULT_MANIFEST)
+        entry = json.loads(json.dumps(real[0]))
+        self.assertEqual(entry["source"]["commit"], "c1b80eaa09fe13d5f12b1599d1ae4d53c224de30")
+        self.assertEqual(entry["build"]["target"], "normal")
+        self.assertEqual(entry["build"]["target_cpu"], "AVX2")
+        ie.validate_manifest({"engines": [entry]})
+        short_commit = json.loads(json.dumps(entry))
+        short_commit["source"]["commit"] = "c1b80eaa"
+        with self.assertRaises(ie.ManifestError):
+            ie.validate_manifest({"engines": [short_commit]})
+        empty_edition = json.loads(json.dumps(entry))
+        empty_edition["build"]["edition"] = ""
+        with self.assertRaises(ie.ManifestError):
+            ie.validate_manifest({"engines": [empty_edition]})
+
 
 # {
 #   "責務": {"InstallTest": "install の拒否・検証・配置・再利用を確かめる"},
