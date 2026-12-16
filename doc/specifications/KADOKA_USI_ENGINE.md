@@ -4,14 +4,14 @@
 - 状態: 実装済み（αβ探索で手を選びます。評価は駒の価値の合計だけで、強さは限定的です）
 - 最終確認日: 2026-12-14
 
-> 要約: この文書は、既存の合法手生成（`kadoka::shogi`）を USI の標準入出力で公開する `kadoka_usi_engine` の仕様を定めます。局面は `position` で受け取り、`go` では反復深化のαβ探索（`kadoka::alpha_beta`）で最善手を求めて `bestmove` で返します。評価は駒の価値の合計（`MaterialEvaluator`）で行い、探索の深さは `setoption name Depth` で変えられます。同じ局面と同じ設定なら、同じ `bestmove` を返します。時間管理・定跡は未対応です。USI 対局ランナー（[USI 対局ランナー](USI_MATCH_RUNNER.md)）から起動して指せることを目的とし、合法手を正しく返すことを強さより優先します。
+> 要約: この文書は、既存の合法手生成（`kadoka::shogi`）を USI の標準入出力で公開する `kadoka_usi_engine` の仕様を定めます。局面は `position` で受け取り、`go` では反復深化のαβ探索（`kadoka::alpha_beta`）で最善手を求めて `bestmove` で返します。評価は選択式の評価項目の重み付き和で行い（既定は駒の価値と玉安全点）、`setoption name EvalTerms` で項目と重みを変えられます。探索の深さは `setoption name Depth` で変えられます。同じ局面と同じ設定なら、同じ `bestmove` を返します。時間管理・定跡は未対応です。USI 対局ランナー（[USI 対局ランナー](USI_MATCH_RUNNER.md)）から起動して指せることを目的とし、合法手を正しく返すことを強さより優先します。
 
 この文書の日本語版が正本です。
 
 ## 適用範囲
 
 - 対象: USI プロトコルで標準入出力を話す実行ファイル `kadoka_usi_engine` と、その中で使う USI 文字列変換（`engine/include/kadoka/usi.hpp`）、および探索に使う αβ 探索（`tools/alpha_beta/include/kadoka/alpha_beta/alpha_beta_search.hpp`）です。
-- 非対象: 駒の価値以外の評価（玉の安全度・機動力など）、時間管理、定跡、GUI、`info` 行の出力、`setoption` の Depth 以外の設定。
+- 非対象: `usi` 応答での `option` 宣言、時間管理、定跡、GUI、`info` 行の出力、`setoption` の Depth と EvalTerms 以外の設定。
 - 関連: 対局を回すのは [USI 対局ランナー](USI_MATCH_RUNNER.md) です。合法手の規則は [合法手生成](LEGAL_MOVE_GENERATION.md) を参照してください。
 
 ## 指し手の文字列
@@ -31,19 +31,20 @@
 
 標準入力から 1 行に 1 コマンドを読み、標準出力へ応答します。各応答の後に flush します。
 
-| 入力                                 | 応答                                          | 内容                                                                 |
-| ---------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ |
-| `usi`                              | `id name Kadoka`、`id author Tomiya`、`usiok` | 初期化の開始                                                             |
-| `isready`                          | `readyok`                                   | 準備完了の確認                                                            |
-| `setoption name Depth value <N>`   | なし                                          | 探索の深さを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)） |
-| `setoption ...`（上以外）               | なし                                          | 無視                                                                 |
-| `usinewgame`                       | なし                                          | 無視                                                                 |
-| `position startpos [moves ...]`    | なし                                          | 平手の開始局面から指し手を適用                                                    |
-| `position sfen <sfen> [moves ...]` | なし                                          | 指定した局面から指し手を適用                                                     |
-| `go [nodes <N>]`                   | `bestmove <手>`                              | αβ探索で最善手を選ぶ。合法手が無ければ `bestmove resign`                             |
-| `stop`                             | なし                                          | 無視（探索は同期的に終わるため）                                                   |
-| `quit`                             | なし                                          | 終了コード 0 で終了                                                        |
-| 未知のコマンド                            | なし                                          | 無視                                                                 |
+| 入力                                      | 応答                                          | 内容                                                                   |
+| --------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------- |
+| `usi`                                   | `id name Kadoka`、`id author Tomiya`、`usiok` | 初期化の開始                                                               |
+| `isready`                               | `readyok`                                   | 準備完了の確認                                                              |
+| `setoption name Depth value <N>`        | なし                                          | 探索の深さを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)）   |
+| `setoption name EvalTerms value <spec>` | `info string EvalTerms error: ...`（不正な時のみ）  | 評価項目と重みを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)） |
+| `setoption ...`（上以外）                    | なし                                          | 無視                                                                   |
+| `usinewgame`                            | なし                                          | 無視                                                                   |
+| `position startpos [moves ...]`         | なし                                          | 平手の開始局面から指し手を適用                                                      |
+| `position sfen <sfen> [moves ...]`      | なし                                          | 指定した局面から指し手を適用                                                       |
+| `go [nodes <N>]`                        | `bestmove <手>`                              | αβ探索で最善手を選ぶ。合法手が無ければ `bestmove resign`                               |
+| `stop`                                  | なし                                          | 無視（探索は同期的に終わるため）                                                     |
+| `quit`                                  | なし                                          | 終了コード 0 で終了                                                          |
+| 未知のコマンド                                 | なし                                          | 無視                                                                   |
 
 コマンドライン引数は読みません。引数を渡しても起動し、無視します。
 
@@ -57,6 +58,8 @@
 
 - 探索の深さ（`max_depth`）: 既定は 3 です。`setoption name Depth value <N>` で変えられ、`N` は 1 以上の整数です。以後の `go` に効きます。
 - `N` が不正（0 以下、整数でない、int に収まらない）の時は、その `setoption` を無視して直前の深さを保ちます。理由を標準エラーに 1 行出します。
+- 評価項目（`EvalTerms`）: 既定は `material=1,king_safety=1`（駒の価値と玉安全点。従来の評価と同じ値）です。`setoption name EvalTerms value <spec>` で変えられ、`<spec>` は `ID=重み` をカンマで並べた空白なしの 1 語です（例: `material=1,king_safety=1,mobility=2`）。使える ID は `material`、`king_safety`、`mobility`、`piece_square`、`pawn_advance`、`hanging_piece` で、詳細は [αβ探索 v1](../ai/tree/ALPHA_BETA_SEARCH_V1.md) の「評価項目（選択式）」にあります。
+- `<spec>` が不正（空・未知の ID・重みが整数でない・重複・空白を含む）の時は、`info string EvalTerms error: <理由>` を標準出力に 1 行返し、直前の評価関数を保ちます。
 - ノード数の上限（`node_limit`）: `go nodes <N>` の `N` を使います（`N` は 1 以上の整数）。`nodes` が無い、または `N` が読めない時は既定の 1000000 を使います。上限に達した時は、完了した最後の深さの結果を返します。
 - 評価関数は `MaterialEvaluator` です。盤上と持ち駒の駒の価値（歩 100・香 300・桂 400・銀 500・金 600・角 800・飛 1000。成駒は成った後の価値、玉は 0）を、手番側から相手側を引いた値で評価します。
 
