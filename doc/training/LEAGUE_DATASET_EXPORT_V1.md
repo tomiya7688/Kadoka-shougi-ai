@@ -92,6 +92,12 @@ python3 tools/league_dataset/export_games.py <games.jsonl>... \
 
 正常終了は終了コード0です。
 
+## 実測の確認
+
+- 実際の usi_match（hao 対 11mini、持ち手制 10 秒、2 局、`moves` つき）の出力に対して書き出しを実行しました。
+- 結果は 2 局を書き出し、`skipped_count` は 0 でした。各行の `moves` の長さは `plies` と一致し、`games_file_sha256` は書き出したファイルと一致しました。
+- 確認に使った `license` は一時的な値で、リポジトリには残していません。本番の license は利用者が指定します。
+
 ## 未対応
 
 - Dataset Registry への登録は含みません。登録は後続の作業で行います。
