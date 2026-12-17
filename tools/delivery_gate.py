@@ -101,6 +101,17 @@ def check_links(files: list[str]) -> Check:
 
 
 # {
+#   責務: [check_issue_catalog: Issue カタログの網羅性と完了条件の記録を検査する]
+#   処理: [tools/check_issue_catalog.py を --open-list なしで実行する（ネットワークを使わない）]
+#   引数: なし
+#   戻り値: [check: 検査結果]
+# }
+def check_issue_catalog() -> Check:
+    code, tail = run([sys.executable, "tools/check_issue_catalog.py"])
+    return Check("Issue カタログ（check_issue_catalog）", "成功" if code == 0 else "失敗", log_tail=tail)
+
+
+# {
 #   責務: [check_markdown: 変更された Markdown の整形を検査する]
 #   引数: [base: 比較の基点] [head: 比較する版]
 #   戻り値: [check: 検査結果]
@@ -223,6 +234,7 @@ def main(argv: list[str]) -> int:
     checks = [
         check_docs(),
         check_links(files),
+        check_issue_catalog(),
         check_markdown(args.base, args.head),
         check_clang_format(files),
         check_cmake_format(files),
