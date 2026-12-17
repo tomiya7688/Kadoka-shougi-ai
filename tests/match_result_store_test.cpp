@@ -166,6 +166,60 @@ int main() {
         std::filesystem::remove(broken_path);
     }
 
+    // 末尾改行のない1行のファイルへ追記しても、既存行と新行は連結されない
+    {
+        const std::filesystem::path no_newline_path = kScratchDir / "match_result_store_no_newline.jsonl";
+        {
+            std::ofstream out(no_newline_path, std::ios::binary);
+            out << mrs::serialize_match_record(make_record("match-no-newline"));
+        }
+        mrs::MatchResultStore no_newline(no_newline_path);
+        no_newline.append(make_record("match-appended"));
+        const std::vector<mrs::MatchRecord> loaded = no_newline.load();
+        expect(loaded.size() == 2, "append after a line without trailing newline should load two records");
+        expect(loaded[0].match_id == "match-no-newline", "the existing record should be kept first");
+        expect(loaded[1].match_id == "match-appended", "the appended record should follow");
+        std::filesystem::remove(no_newline_path);
+    }
+
+    // 同じ match_id の行が2行あるファイルの load は invalid_argument になる
+    {
+        const std::filesystem::path dup_path = kScratchDir / "match_result_store_duplicate.jsonl";
+        {
+            std::ofstream out(dup_path);
+            const std::string line = mrs::serialize_match_record(make_record("match-dup"));
+            out << line << '\n' << line << '\n';
+        }
+        mrs::MatchResultStore dup(dup_path);
+        expect_invalid([&] { (void)dup.load(); }, "load should reject duplicate match_id lines");
+        std::filesystem::remove(dup_path);
+    }
+
+    // 秒読みと一手時間を両方持つ行は解析で拒否する
+    {
+        const std::string both_kinds =
+            R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":1,"per_move_ms":1},)"
+            R"("result":"draw","record_reference":"r"})";
+        expect_invalid([&] { (void)mrs::parse_match_record(both_kinds); },
+                       "both time kinds should be rejected on parse");
+    }
+
+    // 時間の値は10進の非負整数だけを受け、数値リテラルとして拒否する
+    {
+        const std::vector<std::string> bad_numbers = {"1.5", "1e3", "-1", "01"};
+        for (const std::string& number : bad_numbers) {
+            const std::string bad_main = R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":)" +
+                                         number + R"(,"byoyomi_ms":1},"result":"draw","record_reference":"r"})";
+            expect_invalid([&] { (void)mrs::parse_match_record(bad_main); }, "non-integer main_ms should be rejected");
+
+            const std::string bad_byoyomi =
+                R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":)" + number +
+                R"(},"result":"draw","record_reference":"r"})";
+            expect_invalid([&] { (void)mrs::parse_match_record(bad_byoyomi); },
+                           "non-integer byoyomi_ms should be rejected");
+        }
+    }
+
     std::filesystem::remove(store_path);
     return 0;
 }

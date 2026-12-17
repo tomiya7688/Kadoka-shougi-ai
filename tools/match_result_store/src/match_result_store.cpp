@@ -164,11 +164,11 @@ std::string get_string(const Node& parent, std::string_view key) {
 
 // {
 //   責務: [get_uint: JSONの数値ノードを0以上の整数として読む]
-//   処理: [1: 数値の型か確かめる] [2: 字句が10進の桁だけか確かめる] [3: uint64へ変換する]
+//   処理: [1: 数値の型か確かめる] [2: 字句が10進の桁だけか確かめる] [3: 先頭の0を拒否する] [4: uint64へ変換する]
 //   引数: [node: 数値ノード] [key: エラー表示用のキー名]
 //   戻り値: [変換したuint64の値]
 //   副作用: [なし]
-//   エラー: [std::invalid_argument: 型違い・負数・小数・指数表記・範囲外のとき]
+//   エラー: [std::invalid_argument: 型違い・負数・小数・指数表記・先頭0・範囲外のとき]
 // }
 std::uint64_t get_uint(const Node& node, std::string_view key) {
     if (node.kind != Kind::Number)
@@ -180,6 +180,9 @@ std::uint64_t get_uint(const Node& node, std::string_view key) {
         if (character < '0' || character > '9')
             throw std::invalid_argument("number must be a non-negative integer: " + std::string(key));
     }
+    // "0" は許すが、"01" のような先頭0は保存形式の表記として拒否する
+    if (text.size() > 1 && text.front() == '0')
+        throw std::invalid_argument("number must not have leading zeros: " + std::string(key));
     std::uint64_t value = 0;
     const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
     if (ec != std::errc{} || ptr != text.data() + text.size())
@@ -249,6 +252,29 @@ void serialize_time_config(std::string& out, const TimeConfig& config) {
         out += std::to_string(*config.per_move_ms);
     }
     out += "}";
+}
+
+// {
+//   責務: [needs_leading_newline: 追記の前に改行を補う必要があるか調べる]
+//   処理: [1: ファイルが無い、または空なら不要とする] [2: 末尾1バイトを読む] [3: それが改行でなければ必要とする]
+//   引数: [path: 保存先ファイルのパス]
+//   戻り値: [末尾が改行で終わっていないならtrue]
+//   副作用: [ファイルを読み取りで開く]
+//   エラー: [std::runtime_error: ファイルを開けないか、末尾を読めないとき]
+// }
+bool needs_leading_newline(const std::filesystem::path& path) {
+    if (!std::filesystem::exists(path))
+        return false;
+    if (std::filesystem::file_size(path) == 0)
+        return false;
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::runtime_error("cannot open match result store for tail check: " + path.string());
+    in.seekg(-1, std::ios::end);
+    char last = '\0';
+    if (!in.get(last))
+        throw std::runtime_error("cannot read match result store tail: " + path.string());
+    return last != '\n';
 }
 
 } // namespace
@@ -338,10 +364,10 @@ MatchResultStore::MatchResultStore(std::filesystem::path path) : path_(std::move
 
 // {
 //   責務: [append: 対局レコードを検証して1行追記する]
-//   処理: [1: validate_match_recordで検査する] [2: 既存のmatch_idと重複しないか確かめる] [3: 1行のJSONとして追記する]
+//   処理: [1: validate_match_recordで検査する] [2: 既存のmatch_idと重複しないか確かめる] [3: 末尾が改行で終わらなければ改行を先に書く] [4: 1行のJSONとして追記する]
 //   引数: [record: 追記する対局レコード]
 //   戻り値: [なし]
-//   副作用: [保存先ファイルへ1行追記し、無ければ作る]
+//   副作用: [保存先ファイルへ1行追記し、無ければ作る。末尾改行が無いときは改行を1つ補う]
 //   エラー: [std::invalid_argument: 検査違反、match_id重複、既存内容の形式不正のとき] [std::runtime_error: ファイルを開けないとき]
 // }
 void MatchResultStore::append(const MatchRecord& record) {
@@ -350,9 +376,12 @@ void MatchResultStore::append(const MatchRecord& record) {
         if (existing.match_id == record.match_id)
             throw std::invalid_argument("duplicate match_id: " + record.match_id);
     }
+    const bool needs_newline = needs_leading_newline(path_);
     std::ofstream out(path_, std::ios::app | std::ios::binary);
     if (!out)
         throw std::runtime_error("cannot open match result store for append: " + path_.string());
+    if (needs_newline)
+        out << '\n';
     out << line << '\n';
     out.flush();
     if (!out)
