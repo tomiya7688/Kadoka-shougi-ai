@@ -450,7 +450,7 @@ def _consume_clock(clocks, color, elapsed_ms):
 #   "責務": {"play_game": "1 局を指して結果の辞書を返す"},
 #   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "手番のエンジンへ go し、手ごとの消費時間を move_times に記録する（main_time_only は手番ごとの残りを減らし time_forfeit を判定。切れた手も記録する）", "エンジンを閉じる"],
 #   "引数": {"cfg": "検証済み設定", "game_no": "局番号", "opening_idx": "開始局面の番号", "a_is_black": "a が先手か", "opening": "開始局面の手列か None", "rng": "開始局面用の乱数", "out_dir": "出力先", "abort": "中断イベント"},
-#   "戻り値": ["結果の辞書（move_times を含む。各要素は ply・color・elapsed_ms・budget_ms・remaining_after_ms）", "開始局面の手列"],
+#   "戻り値": ["結果の辞書（moves・move_times を含む。moves は開始局面の手から始まる全手列、move_times の各要素は ply・color・elapsed_ms・budget_ms・remaining_after_ms）", "開始局面の手列"],
 #   "エラー": {"EngineStartError": "起動・初期化・開始局面生成の失敗"}
 # }
 def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abort):
@@ -534,6 +534,8 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
             "reason": reason,
             "plies": len(moves),
             "opening_moves": list(opening),
+            # 開始局面の手から対局中に指した全手（終局手は含めない。len は plies と一致する）
+            "moves": list(moves),
             "move_times": move_times,
         }
         return record, list(opening)
