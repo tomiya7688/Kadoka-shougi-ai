@@ -157,15 +157,20 @@ def main():
 
     if args.open_list:
         wanted = set()
-        with open(args.open_list, encoding="utf-8") as f:
-            for line in f:
-                s = line.strip()
-                if not s:
-                    continue
-                if not s.isdigit():
-                    print(f"番号を読めない行: {s!r}")
-                    return 1
-                wanted.add(int(s))
+        # 読めないファイルは例外で落とさず、理由を出して 1 を返す
+        try:
+            with open(args.open_list, encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s:
+                        continue
+                    if not s.isdigit():
+                        print(f"番号を読めない行: {s!r}")
+                        return 1
+                    wanted.add(int(s))
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"読めないファイル: {args.open_list}（{e}）")
+            return 1
         missing = sorted(wanted - set(found))
         extra = sorted(set(found) - wanted)
         if missing:
