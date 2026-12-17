@@ -2,6 +2,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/risk_search/risk_search_strategy.hpp"
 #include "kadoka/specialty/fear_components.hpp"
+#include "kadoka/specialty/fear_ordering.hpp"
 #include "kadoka/specialty/fear_state.hpp"
 #include "kadoka/specialty/fear_transform.hpp"
 #include "kadoka/specialty/flow_objective.hpp"
@@ -36,6 +37,7 @@ using kadoka::specialty::EpisodeState;
 using kadoka::specialty::escape_value;
 using kadoka::specialty::fear_adjusted_score;
 using kadoka::specialty::fear_from_risk;
+using kadoka::specialty::fear_ordering;
 using kadoka::specialty::fear_state_v0;
 using kadoka::specialty::FearState;
 using kadoka::specialty::FearStateParams;
@@ -43,6 +45,7 @@ using kadoka::specialty::FlowObjective;
 using kadoka::specialty::FlowStateV0;
 using kadoka::specialty::Metric;
 using kadoka::specialty::ObjectiveResult;
+using kadoka::specialty::OpponentReplyFeatures;
 using kadoka::specialty::panic_controller_v0;
 using kadoka::specialty::PanicPolicy;
 using kadoka::specialty::PieceSymmetryObjective;
@@ -754,6 +757,107 @@ void test_panic_controller() {
     require(panic_controller_v0(calm) == normal, "same non-panic input must give same policy");
 }
 
+// {
+//   責務: [test_fear_ordering: 空入力、区分の順、同区分の危険度順、同値の添字順、複数区分の扱い、非有限値の invalid_argument を検証する],
+//   処理: [1: 空入力は空の結果になることを確かめる] [2: 王手から通常までの区分の順に並ぶことを確かめる] [3: 同区分では危険度の降順になることを確かめる] [4: 同値では添字の昇順になることを確かめる] [5: 複数の性質を持つ応手は最初の区分に入ることを確かめる] [6: 非有限の risk・uncertainty・閾値が invalid_argument になることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_fear_ordering() {
+    // 空入力は空の結果（検査より先に返す）
+    const std::vector<OpponentReplyFeatures> none;
+    require(fear_ordering(none, 0.5).empty(), "empty replies must give empty order");
+
+    // 区分の順: 0 通常, 1 王手, 2 強制の取り, 3 犠牲, 4 成り, 5 玉への攻撃, 6 不確かさ（危険度は同じ 0.0）
+    OpponentReplyFeatures normal;
+    OpponentReplyFeatures uncertain;
+    uncertain.uncertainty = 0.9;
+    OpponentReplyFeatures king_attack;
+    king_attack.is_king_attack = true;
+    OpponentReplyFeatures promotion;
+    promotion.is_promotion = true;
+    OpponentReplyFeatures sacrifice;
+    sacrifice.is_sacrifice = true;
+    OpponentReplyFeatures forcing;
+    forcing.is_forcing_capture = true;
+    OpponentReplyFeatures check;
+    check.is_check = true;
+    const std::vector<OpponentReplyFeatures> sections = {normal,    uncertain, king_attack, promotion,
+                                                         sacrifice, forcing,   check};
+    const std::vector<std::size_t> expected_sections = {6, 5, 4, 3, 2, 1, 0};
+    require(fear_ordering(sections, 0.5) == expected_sections,
+            "sections must be ordered check, forcing, sacrifice, promotion, king attack, uncertain, normal");
+
+    // 同じ区分の中は危険度の降順
+    OpponentReplyFeatures low_risk_check;
+    low_risk_check.is_check = true;
+    low_risk_check.risk = 0.1;
+    OpponentReplyFeatures high_risk_check;
+    high_risk_check.is_check = true;
+    high_risk_check.risk = 0.8;
+    OpponentReplyFeatures mid_risk_check;
+    mid_risk_check.is_check = true;
+    mid_risk_check.risk = 0.4;
+    const std::vector<OpponentReplyFeatures> by_risk = {low_risk_check, high_risk_check, mid_risk_check};
+    const std::vector<std::size_t> expected_by_risk = {1, 2, 0};
+    require(fear_ordering(by_risk, 0.5) == expected_by_risk, "same section must be ordered by risk descending");
+
+    // 危険度が同値なら元の添字の昇順
+    OpponentReplyFeatures tie_a;
+    tie_a.risk = 0.5;
+    OpponentReplyFeatures tie_b;
+    tie_b.risk = 0.5;
+    OpponentReplyFeatures tie_c;
+    tie_c.risk = 0.5;
+    const std::vector<OpponentReplyFeatures> ties = {tie_a, tie_b, tie_c};
+    const std::vector<std::size_t> expected_ties = {0, 1, 2};
+    require(fear_ordering(ties, 0.5) == expected_ties, "equal risk must keep index ascending");
+
+    // 複数の性質を持つ応手は最初の区分に入る（王手かつ強制の取りは区分1）
+    OpponentReplyFeatures check_and_forcing;
+    check_and_forcing.is_check = true;
+    check_and_forcing.is_forcing_capture = true;
+    check_and_forcing.is_king_attack = true;
+    check_and_forcing.uncertainty = 0.9;
+    check_and_forcing.risk = 0.1;
+    OpponentReplyFeatures plain_forcing;
+    plain_forcing.is_forcing_capture = true;
+    plain_forcing.risk = 0.9;
+    const std::vector<OpponentReplyFeatures> multi = {plain_forcing, check_and_forcing};
+    const std::vector<std::size_t> expected_multi = {1, 0};
+    require(fear_ordering(multi, 0.5) == expected_multi, "check with forcing capture must be in section 1");
+
+    // 不確かさは閾値以上で区分6（閾値ちょうどを含む）
+    OpponentReplyFeatures at_threshold;
+    at_threshold.uncertainty = 0.5;
+    OpponentReplyFeatures below_threshold;
+    below_threshold.uncertainty = 0.4;
+    const std::vector<OpponentReplyFeatures> thresholds = {below_threshold, at_threshold};
+    const std::vector<std::size_t> expected_thresholds = {1, 0};
+    require(fear_ordering(thresholds, 0.5) == expected_thresholds, "uncertainty at threshold must be section 6");
+
+    // 非有限の risk・uncertainty・閾値は invalid_argument
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    OpponentReplyFeatures nan_risk;
+    nan_risk.risk = nan;
+    OpponentReplyFeatures inf_risk;
+    inf_risk.risk = inf;
+    OpponentReplyFeatures nan_uncertainty;
+    nan_uncertainty.uncertainty = nan;
+    OpponentReplyFeatures finite_reply;
+    const std::vector<OpponentReplyFeatures> with_nan_risk = {finite_reply, nan_risk};
+    const std::vector<OpponentReplyFeatures> with_inf_risk = {inf_risk};
+    const std::vector<OpponentReplyFeatures> with_nan_uncertainty = {nan_uncertainty};
+    expect_throws([&] { (void)fear_ordering(with_nan_risk, 0.5); }, "NaN risk must throw");
+    expect_throws([&] { (void)fear_ordering(with_inf_risk, 0.5); }, "infinite risk must throw");
+    expect_throws([&] { (void)fear_ordering(with_nan_uncertainty, 0.5); }, "NaN uncertainty must throw");
+    expect_throws([&] { (void)fear_ordering(sections, nan); }, "NaN threshold must throw");
+    expect_throws([&] { (void)fear_ordering(sections, inf); }, "infinite threshold must throw");
+}
+
 } // namespace
 
 int main() {
@@ -769,6 +873,7 @@ int main() {
         test_fear_state();
         test_scariest_response();
         test_panic_controller();
+        test_fear_ordering();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
