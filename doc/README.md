@@ -146,6 +146,17 @@
 | [リリース前E2E検査](release/RELEASE_E2E.md)                              | 配布成果物を検査し release blocker を判定する |
 | [リリース前E2E検査の実行手順](release/RELEASE_E2E_RUNBOOK.md)                 | 配布成果物の検査を実行し報告を保存する手順           |
 
+## Issue カタログ（全 Issue の設計と実装漏れ）
+
+| ファイル                                           | 対象 Issue  | 内容                           |
+| ---------------------------------------------- | --------- | ---------------------------- |
+| [ISSUES_428-357](ai_catalog/ISSUES_428-357.md) | #428〜#357 | 分類・目的・完了条件・設計書・実装場所・実装漏れチェック |
+| [ISSUES_356-302](ai_catalog/ISSUES_356-302.md) | #356〜#302 | 同上                           |
+| [ISSUES_301-252](ai_catalog/ISSUES_301-252.md) | #301〜#252 | 同上                           |
+| [ISSUES_251-203](ai_catalog/ISSUES_251-203.md) | #251〜#203 | 同上                           |
+| [ISSUES_202-74](ai_catalog/ISSUES_202-74.md)   | #202〜#74  | 同上                           |
+| [ISSUES_73-6](ai_catalog/ISSUES_73-6.md)       | #73〜#6    | 同上                           |
+
 ## 判断記録
 
 - 判断記録（ADR）は、重要な判断ごとに1ファイルで残します。形式は [ADR_TEMPLATE](../.claude/cloud-rules/ADR_TEMPLATE.md) を使います。
