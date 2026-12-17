@@ -10,9 +10,11 @@ from fractions import Fraction
 from pathlib import Path
 
 # 使える指標。これ以外の指標名はエラーにする（既定値は作らない）。
-METRICS = ("win_rate", "time_forfeit_rate")
+METRICS = ("win_rate", "time_forfeit_rate", "dangerous_move_rate")
 # 指標ごとの向き。True なら低いほど良い。
-LOWER_IS_BETTER = {"win_rate": False, "time_forfeit_rate": True}
+LOWER_IS_BETTER = {"win_rate": False, "time_forfeit_rate": True, "dangerous_move_rate": True}
+# 危険手率の指標名。判定ファイル（--danger-flags-before / --danger-flags-after）を必要とする。
+DANGER_METRIC = "dangerous_move_rate"
 # 終了コード。
 EXIT_ADOPT = 0
 EXIT_REJECT = 1
@@ -143,20 +145,99 @@ def load_side(summary_path: Path) -> dict:
 
 
 # {
+#   "責務": {"load_danger_stats": "危険判定ファイルを読み、危険と判定された手数と手の総数を数える"},
+#   "処理": ["判定ファイルを JSON として読む", "games が配列か検査する", "各局の game が整数で重複しないか検査する", "flags が真偽値の配列か検査する", "games.jsonl の局の集合と一致するか検査する", "各局の flags の長さが plies と一致するか検査する", "危険と判定された手の数と手の総数を集計する"],
+#   "引数": {"folder": "summary.json があるフォルダ（games.jsonl を読む）", "flags_path": "危険判定ファイルのパス"},
+#   "戻り値": {"stats": "danger_flagged（危険と判定された手の数）と danger_moves（手の総数）を持つ辞書"},
+#   "エラー": {"GateError": "判定ファイルが無い、JSON でない、形式が不正、局の集合や手数が games.jsonl と一致しないとき"}
+# }
+def load_danger_stats(folder: Path, flags_path: Path) -> dict:
+    try:
+        with open(flags_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as error:
+        raise GateError(f"危険判定ファイルを読めません: {flags_path} ({error})") from error
+    if not isinstance(data, dict) or not isinstance(data.get("games"), list):
+        raise GateError(f"危険判定ファイルに games の配列がありません: {flags_path}")
+    flags_by_game: dict[int, list] = {}
+    for entry in data["games"]:
+        if not isinstance(entry, dict):
+            raise GateError(f"危険判定ファイルの games に、オブジェクトでない要素があります: {flags_path}")
+        game = entry.get("game")
+        if not isinstance(game, int) or isinstance(game, bool):
+            raise GateError(f"危険判定ファイルの game が整数ではありません: {flags_path}")
+        if game in flags_by_game:
+            raise GateError(f"危険判定ファイルの game 番号が重複しています: {game} ({flags_path})")
+        flags = entry.get("flags")
+        if not isinstance(flags, list) or not all(isinstance(v, bool) for v in flags):
+            raise GateError(f"危険判定ファイルの game {game} の flags が真偽値の配列ではありません: {flags_path}")
+        flags_by_game[game] = flags
+
+    # games.jsonl の局ごとの手数と、局の番号を読む。
+    plies_by_game: dict[int, int] = {}
+    for game in load_games(folder):
+        number = game.get("game")
+        plies = game.get("plies")
+        if not isinstance(number, int) or isinstance(number, bool):
+            raise GateError(f"games.jsonl に整数の game がありません: {folder / GAMES_FILE_NAME}")
+        if not isinstance(plies, int) or isinstance(plies, bool):
+            raise GateError(f"games.jsonl の game {number} に整数の plies がありません: {folder / GAMES_FILE_NAME}")
+        if number in plies_by_game:
+            raise GateError(f"games.jsonl の game 番号が重複しています: {number} ({folder / GAMES_FILE_NAME})")
+        plies_by_game[number] = plies
+
+    # 判定ファイルと games.jsonl の局の集合が違うなら、どちらが正しいか決められないので判定しない。
+    if set(flags_by_game) != set(plies_by_game):
+        raise GateError(
+            f"危険判定ファイルの局の集合が games.jsonl と一致しません: {flags_path} "
+            f"(判定ファイル={sorted(flags_by_game)}, games.jsonl={sorted(plies_by_game)})"
+        )
+    flagged = 0
+    moves = 0
+    for number, flags in flags_by_game.items():
+        if len(flags) != plies_by_game[number]:
+            raise GateError(
+                f"危険判定ファイルの game {number} の flags の長さ {len(flags)} が "
+                f"plies {plies_by_game[number]} と一致しません: {flags_path}"
+            )
+        flagged += sum(1 for v in flags if v)
+        moves += len(flags)
+    return {"danger_flagged": flagged, "danger_moves": moves}
+
+
+# {
 #   "責務": {"metric_value": "指定した指標の値を、有理数の割合として求める"},
-#   "処理": ["指標名が既知か検査する", "局数で割って割合を作る"],
-#   "引数": {"name": "指標名（METRICS のいずれか）", "stats": "load_side が作った辞書（局数が1以上であること）"},
+#   "処理": ["指標名が既知か検査する", "局数または手の総数で割って割合を作る"],
+#   "引数": {"name": "指標名（METRICS のいずれか）", "stats": "load_side と load_danger_stats が作った辞書（局数・手の総数が1以上であること）"},
 #   "戻り値": {"value": "指標の値（Fraction）"},
-#   "エラー": {"GateError": "未知の指標名のとき"}
+#   "エラー": {"GateError": "未知の指標名のとき、または危険手率の分母が 0 のとき"}
 # }
 def metric_value(name: str, stats: dict) -> Fraction:
     if name == "win_rate":
         numerator = stats["a_win"]
     elif name == "time_forfeit_rate":
         numerator = stats["time_forfeit_loss"]
+    elif name == DANGER_METRIC:
+        # 危険手率は局数ではなく、手の総数を分母にする。
+        if stats["danger_moves"] == 0:
+            raise GateError("危険手率の分母（手の総数）が 0 です")
+        return Fraction(stats["danger_flagged"], stats["danger_moves"])
     else:
         raise GateError(f"未知の指標です: {name}")
     return Fraction(numerator, stats["games"])
+
+
+# {
+#   "責務": {"has_metric_stats": "指標の値を求めるための元の数が、統計に揃っているか調べる"},
+#   "処理": ["危険手率なら危険判定ファイルの集計があるか調べる", "それ以外の指標は常に揃っているとみなす"],
+#   "引数": {"name": "指標名", "stats": "統計の辞書"},
+#   "戻り値": {"available": "指標の値を求められるなら True"},
+#   "エラー": {}
+# }
+def has_metric_stats(name: str, stats: dict) -> bool:
+    if name == DANGER_METRIC:
+        return "danger_moves" in stats
+    return True
 
 
 # {
@@ -183,6 +264,9 @@ def describe_others(metric: str, before: dict, after: dict) -> list[str]:
     notes = []
     for name in METRICS:
         if name == metric:
+            continue
+        # 危険判定ファイルを渡していない場合は、危険手率を別の指標として説明しない。
+        if not has_metric_stats(name, before) or not has_metric_stats(name, after):
             continue
         b = metric_value(name, before)
         a = metric_value(name, after)
@@ -221,6 +305,21 @@ def judge(metric: str, min_gain: Fraction, min_games: int, before: dict, after: 
         }
         return result, EXIT_UNDETERMINED
 
+    # 危険手率は手の総数が分母なので、どちらかの手の総数が 0 なら判定しない。
+    if metric == DANGER_METRIC and (before["danger_moves"] == 0 or after["danger_moves"] == 0):
+        result = {
+            "decision": "undetermined",
+            **base,
+            "before_value": None,
+            "after_value": None,
+            "gain": None,
+            "reason": (
+                f"危険手率の分母（手の総数）が 0 のため判定しません（before={before['danger_moves']}、"
+                f"after={after['danger_moves']}）"
+            ),
+        }
+        return result, EXIT_UNDETERMINED
+
     before_value = metric_value(metric, before)
     after_value = metric_value(metric, after)
     gain = improvement(metric, before_value, after_value)
@@ -253,7 +352,7 @@ def judge(metric: str, min_gain: Fraction, min_games: int, before: dict, after: 
 
 # {
 #   "責務": {"build_parser": "adoption_gate の CLI 引数を定義する"},
-#   "処理": ["必須の引数を定義する", "指標は既定値なしで METRICS に限定する", "min-gain と min-games は値を検査する"],
+#   "処理": ["必須の引数を定義する", "指標は既定値なしで METRICS に限定する", "min-gain と min-games は値を検査する", "危険判定ファイルの引数を定義する（指標の組み合わせは main で検査する）"],
 #   "引数": {},
 #   "戻り値": {"parser": "argparse.ArgumentParser"},
 #   "エラー": {}
@@ -267,12 +366,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--metric", required=True, choices=METRICS, help="判定に使う指標（既定値はありません）")
     parser.add_argument("--min-gain", required=True, type=parse_min_gain, help="採用に必要な改善量の下限（0 以上の数）")
     parser.add_argument("--min-games", required=True, type=parse_min_games, help="before と after の両方に必要な最少局数（1 以上）")
+    parser.add_argument("--danger-flags-before", type=Path, metavar="JSON", default=None, help="学習前の危険判定ファイル（dangerous_move_rate のときだけ必須）")
+    parser.add_argument("--danger-flags-after", type=Path, metavar="JSON", default=None, help="学習後の危険判定ファイル（dangerous_move_rate のときだけ必須）")
     return parser
 
 
 # {
 #   "責務": {"main": "CLI を実行し、判定結果の JSON を標準出力へ出して終了コードを返す"},
-#   "処理": ["引数を解析する", "学習前後の統計を読む", "判定する", "判定結果を JSON で出す", "入力の不備や判定不能は標準エラーへ出し終了コード2を返す"],
+#   "処理": ["引数を解析する", "危険判定ファイルは dangerous_move_rate のときだけ必須、他の指標では禁止として検査する", "学習前後の統計を読む", "危険手率のときは危険判定ファイルを読む", "判定する", "判定結果を JSON で出す", "入力の不備や判定不能は標準エラーへ出し終了コード2を返す"],
 #   "引数": {"argv": "コマンドライン引数（None なら sys.argv）"},
 #   "戻り値": {"code": "終了コード（adopt=0、reject=1、判定不能=2）"},
 #   "エラー": {"GateError": "入力の読み込み・検査に失敗したとき（終了コード2）"}
@@ -280,9 +381,18 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    has_danger_flags = args.danger_flags_before is not None or args.danger_flags_after is not None
+    if args.metric == DANGER_METRIC:
+        if args.danger_flags_before is None or args.danger_flags_after is None:
+            parser.error("dangerous_move_rate のときは --danger-flags-before と --danger-flags-after の両方が必要です")
+    elif has_danger_flags:
+        parser.error("--danger-flags-before と --danger-flags-after は dangerous_move_rate のときだけ指定できます")
     try:
         before = load_side(args.before)
         after = load_side(args.after)
+        if args.metric == DANGER_METRIC:
+            before.update(load_danger_stats(args.before.parent, args.danger_flags_before))
+            after.update(load_danger_stats(args.after.parent, args.danger_flags_after))
         result, code = judge(args.metric, args.min_gain, args.min_games, before, after)
     except GateError as error:
         print(f"エラー: {error}", file=sys.stderr)
