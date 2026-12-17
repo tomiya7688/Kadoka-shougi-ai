@@ -791,3 +791,14 @@ if(BUILD_TESTING)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
 endif()
+
+# { 責務: [kadoka_shogi_bad_move_label: 評価急落・駒損・玉の安全度低下から悪手の教師候補を生成する], 依存: [なし（独立）] }
+add_library(kadoka_shogi_bad_move_label tools/bad_move_label/src/bad_move_label.cpp)
+
+target_include_directories(kadoka_shogi_bad_move_label PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/bad_move_label/include)
+
+if(BUILD_TESTING)
+  add_executable(bad_move_label_test tests/bad_move_label_test.cpp)
+  target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
+  add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
+endif()

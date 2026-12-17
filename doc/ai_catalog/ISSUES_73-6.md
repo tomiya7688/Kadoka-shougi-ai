@@ -477,15 +477,15 @@
 - 分類: 強さ以外（根拠: 「評価急落・駒損・王安全度低下等から悪手教師候補を生成する」）
 - 目的: 「評価急落・駒損・王安全度低下等から悪手教師候補を生成する。」
 - 完了条件:
-  - [ ] label generator v1（未実装 / テスト: なし）
-  - [ ] threshold config（未実装 / テスト: なし）
-  - [ ] tests（未実装 / テスト: なし）
+  - [x] label generator v1（実装場所: tools/bad_move_label/include/kadoka/training/bad_move_label.hpp:generate_bad_move_labels / テスト: tests/bad_move_label_test.cpp）
+  - [x] threshold config（実装場所: tools/bad_move_label/include/kadoka/training/bad_move_label.hpp:BadMoveThresholds、validate_thresholds / テスト: tests/bad_move_label_test.cpp）
+  - [x] tests（実装場所: tests/bad_move_label_test.cpp / テスト: tests/bad_move_label_test.cpp）
 - 仕様（要約）:
   - 実装範囲は「label input/output、eval drop、material loss、king safety drop、confidence、provenance」。
   - 非対象は「n-step blame、学習本体」。
 - テスト観点:
   - 評価急落、駒損、王安全度低下から教師候補が出ること。閾値設定が効くこと。
-- 設計書: [MISTAKE_COLLECTOR_V1.md](../training/MISTAKE_COLLECTOR_V1.md)（関連。悪手ラベル生成器の設計書は未作成）
+- 設計書: [BAD_MOVE_LABEL_GENERATOR_V1.md](../training/BAD_MOVE_LABEL_GENERATOR_V1.md)、[MISTAKE_COLLECTOR_V1.md](../training/MISTAKE_COLLECTOR_V1.md)（関連）
 - 実装場所の探し方:
   - (1) 番号参照（tools tests engine）: 該当なし。
   - (2) 「label」「eval drop」の rg -l -i: 該当なし。
