@@ -122,6 +122,7 @@
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                      |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                |
 | [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                       |
+| [League Learning Trigger v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)         | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）         |
 | [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し               |
 | [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込        |
 | [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                    |
