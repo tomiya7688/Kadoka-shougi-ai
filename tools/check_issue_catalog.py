@@ -6,7 +6,7 @@
 処理: カタログの「### #番号」見出しを集め、各 Issue の完了条件（「- [x]」「- [ ]」行）に
       状態（実装場所あり / 未実装 / テストなし）が書かれているかを確認する。
       --issues-json があれば、各 Issue の「- 確認日: YYYY-MM-DD」行を読み、
-      確認日の終わり（その日の 23:59:59.999999 UTC）より後に更新された Issue を「更新あり」とし、
+      更新日（UTC の日付）が確認日以降（>=）の Issue を「更新あり」とし、
       確認日の行が無い Issue を「確認日が無い」とする。
 引数: --open-list 開いている Issue 番号を1行1件で書いたファイル（省略時はカタログ内の番号だけを検査）。
       --issues-json {"番号": "更新日時(ISO8601)"} の JSON ファイル（省略時は更新日時の検査をしない）。
@@ -14,7 +14,7 @@
 副作用: なし（読み取りのみ）。
 エラー: 番号を読めない行、読めないファイル、不正な JSON・日時があれば理由を出して 1 を返す。
 補足: 番号の一覧は GitHub から `gh api` で取得して渡す。CI で使う場合は同じ形式のファイルを渡す。
-      確認日は日付だけなので、同じ日の更新は「更新あり」にしない（日付が確認日より後のものだけ対象）。
+      確認日は日付だけなので時刻が分からない。安全側に倒し、更新日が確認日と同じ日、またはそれ以降なら「更新あり」とする。
 """
 
 import argparse
@@ -23,12 +23,12 @@ import json
 import os
 import re
 import sys
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, timezone
 
 CATALOG_DIR = os.path.join(os.path.dirname(__file__), "..", "doc", "ai_catalog")
 HEADING = re.compile(r"^### #(\d+)\b")
 CONDITION = re.compile(r"^\s*-\s*\[([ xX])\]\s*(.+)$")
-STATUS_MARK = re.compile(r"（[^）]*(実装場所|未実装|テスト)[^）]*）")
+STATUS_MARK = re.compile(r"（[^\n]*(実装場所|未実装|テスト)[^\n]*）\s*$")
 CONFIRM_DATE = re.compile(r"^- 確認日: (\d{4}-\d{2}-\d{2})\s*$")
 
 
@@ -118,15 +118,14 @@ def find_updated_after_confirm(updates, confirm_dates):
 
     引数: updates（{番号: 更新日時 UTC}）、confirm_dates（{番号: 確認日 date または None}）
     戻り値: (更新ありの問題文のリスト, 確認日が無い番号のリスト)
-    処理: 確認日の終わり（その日の 23:59:59.999999 UTC）と更新日時を datetime で比べ、後なら「更新あり」とする。
+    処理: 更新日時を UTC の日付にし、確認日と日付だけで比べる。更新日 >= 確認日なら「更新あり」とする（同じ日の更新を含む）。
     """
     messages = []
     for num in sorted(updates):
         confirm = confirm_dates.get(num)
         if confirm is None:
             continue
-        confirm_end = datetime.combine(confirm, time(23, 59, 59, 999999), tzinfo=timezone.utc)
-        if updates[num] > confirm_end:
+        if updates[num].date() >= confirm:
             messages.append(
                 f"更新あり: #{num}（確認日 {confirm.isoformat()}、更新 {updates[num].date().isoformat()}）"
             )
