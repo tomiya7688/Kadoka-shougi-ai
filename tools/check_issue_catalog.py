@@ -5,8 +5,8 @@
       さらに、Issue の更新日時と各 Issue の確認日を比べ、確認後に更新された Issue を検出する。
 処理: カタログの「### #番号」見出しを集め、各 Issue の完了条件（「- [x]」「- [ ]」行）に
       状態（実装場所あり / 未実装 / テストなし）が書かれているかを確認する。
-      --issues-json があれば、各 Issue の「- 確認日: YYYY-MM-DD」行を読み、
-      更新日（UTC の日付）が確認日以降（>=）の Issue を「更新あり」とし、
+      --issues-json があれば、各 Issue の「- 確認日: YYYY-MM-DD」または「- 確認日: YYYY-MM-DDTHH:MM:SSZ」（UTC）行を読み、
+      更新日時が確認日時以上（>=）の Issue を「更新あり」とし、
       確認日の行が無い Issue を「確認日が無い」とする。
 引数: --open-list 開いている Issue 番号を1行1件で書いたファイル（省略時はカタログ内の番号だけを検査）。
       --issues-json {"番号": "更新日時(ISO8601)"} の JSON ファイル（省略時は更新日時の検査をしない）。
@@ -14,7 +14,8 @@
 副作用: なし（読み取りのみ）。
 エラー: 番号を読めない行、読めないファイル、不正な JSON・日時があれば理由を出して 1 を返す。
 補足: 番号の一覧は GitHub から `gh api` で取得して渡す。CI で使う場合は同じ形式のファイルを渡す。
-      確認日は日付だけなので時刻が分からない。安全側に倒し、更新日が確認日と同じ日、またはそれ以降なら「更新あり」とする。
+      確認日を時刻付き（UTC）で書けば、その時刻より後の更新だけを「更新あり」とする。
+      確認日を日付だけで書いた場合は、その日の 00:00:00 UTC とみなすため、同じ日の更新も「更新あり」になる（安全側）。
 """
 
 import argparse
@@ -23,13 +24,13 @@ import json
 import os
 import re
 import sys
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 CATALOG_DIR = os.path.join(os.path.dirname(__file__), "..", "doc", "ai_catalog")
 HEADING = re.compile(r"^### #(\d+)\b")
 CONDITION = re.compile(r"^\s*-\s*\[([ xX])\]\s*(.+)$")
 STATUS_MARK = re.compile(r"（[^\n]*(実装場所|未実装|テスト)[^\n]*）\s*$")
-CONFIRM_DATE = re.compile(r"^- 確認日: (\d{4}-\d{2}-\d{2})\s*$")
+CONFIRM_DATE = re.compile(r"^- 確認日: (\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}:\d{2})Z)?\s*$")
 
 
 def collect_catalog(paths):
@@ -62,9 +63,10 @@ def collect_confirm_dates(paths):
     """カタログの各 Issue 節から「- 確認日: YYYY-MM-DD」行を集める。
 
     引数: paths（カタログの Markdown パス一覧）
-    戻り値: {番号: 確認日（date）または None（行が無い）}
+    戻り値: {番号: 確認日時（UTC の datetime）または None（行が無い）}
+          時刻付き（YYYY-MM-DDTHH:MM:SSZ）ならその時刻、日付だけ（YYYY-MM-DD）ならその日の 00:00:00 UTC。
     処理: 「### #番号」見出しの後、次の見出しまでの範囲で確認日行を探す。同じ節に複数あれば最初の行を使う。
-    エラー: 確認日の形式が日付として不正な場合は ValueError を送出する（呼び出し側で捕まえる）。
+    エラー: 確認日の形式が日付・時刻として不正な場合は ValueError を送出する（呼び出し側で捕まえる）。
     """
     result = {}
     for path in paths:
@@ -79,7 +81,12 @@ def collect_confirm_dates(paths):
                     continue
                 c = CONFIRM_DATE.match(line)
                 if c and current is not None and result.get(current) is None:
-                    result[current] = date.fromisoformat(c.group(1))
+                    # 日付・時刻の不正は strptime が ValueError を送出する
+                    if c.group(2):
+                        confirm = datetime.strptime(f"{c.group(1)}T{c.group(2)}", "%Y-%m-%dT%H:%M:%S")
+                    else:
+                        confirm = datetime.strptime(c.group(1), "%Y-%m-%d")
+                    result[current] = confirm.replace(tzinfo=timezone.utc)
     return result
 
 
@@ -116,18 +123,23 @@ def load_updates(path):
 def find_updated_after_confirm(updates, confirm_dates):
     """確認日より後に更新された Issue と、確認日の行が無い Issue を探す。
 
-    引数: updates（{番号: 更新日時 UTC}）、confirm_dates（{番号: 確認日 date または None}）
+    引数: updates（{番号: 更新日時 UTC}）、confirm_dates（{番号: 確認日時 UTC または None}）
     戻り値: (更新ありの問題文のリスト, 確認日が無い番号のリスト)
-    処理: 更新日時を UTC の日付にし、確認日と日付だけで比べる。更新日 >= 確認日なら「更新あり」とする（同じ日の更新を含む）。
+    処理: 更新日時と確認日時を datetime 同士で比べ、更新日時 >= 確認日時なら「更新あり」とする。
+          表示は確認日の文字列で、時刻付きならそのまま、日付だけ（00:00:00 UTC）ならその日付にする。
     """
     messages = []
     for num in sorted(updates):
         confirm = confirm_dates.get(num)
         if confirm is None:
             continue
-        if updates[num].date() >= confirm:
+        if updates[num] >= confirm:
+            if confirm.time() == datetime.min.time():
+                shown = confirm.date().isoformat()
+            else:
+                shown = confirm.strftime("%Y-%m-%dT%H:%M:%SZ")
             messages.append(
-                f"更新あり: #{num}（確認日 {confirm.isoformat()}、更新 {updates[num].date().isoformat()}）"
+                f"更新あり: #{num}（確認日 {shown}、更新 {updates[num].strftime('%Y-%m-%dT%H:%M:%SZ')}）"
             )
     no_date = sorted(num for num, d in confirm_dates.items() if d is None)
     return messages, no_date
