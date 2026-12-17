@@ -1,0 +1,97 @@
+# League Learning Adoption Gate v1
+
+- 目的: 学習前後の AI を同じ条件で対局させた結果から、更新を「採用」か「戻す」かを判定する CLI の仕様を定義します。
+- 状態: 現行（v1）
+- 最終確認日: 2026-12-17
+- 関連: [League Dataset Export v1](LEAGUE_DATASET_EXPORT_V1.md)、[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)
+
+## 要約
+
+`tools/league_learning/adoption_gate.py` は、学習前と学習後の usi_match の `summary.json` を比べ、指定した1つの指標が十分に改善していれば `adopt`、そうでなければ `reject` を出力します。判定はツールが行い、人が決めません。対局数が足りない場合は判定せず、`undetermined` を出します。学習の起動、複数指標の総合判定、リアルタイムの判定は含みません。
+
+## 目的と範囲
+
+- 解決する問題: Issue #428 の「学習前後を同じ条件で比べ、指標が改善した更新だけを採用し、下がったら戻す」を、人の判断に頼らず機械的に行います。
+- 対象: 2つの `summary.json` と、その同じフォルダの `games.jsonl` の読み込み、指標の計算、判定、JSON の出力、終了コードの決定。
+- 対象外: 学習の起動、複数指標を組み合わせた総合判定、対局の実行、リアルタイムの判定、採用・巻き戻しの実行（Checkpoint Manager の呼び出し）。
+
+## 入力
+
+- `--before` と `--after` に、usi_match が出した `summary.json` を指定します。
+- 各 `summary.json` と同じフォルダにある `games.jsonl` を読みます。局数と勝ち数は `games.jsonl` から数えます。
+- `summary.json` の `games` と `a_win` が `games.jsonl` の集計と一致しない場合は、判定せず終了コード 2 で終わります。
+
+## 指標の定義
+
+| 指標                  | 定義                                                       | 向き     |
+| ------------------- | -------------------------------------------------------- | ------ |
+| `win_rate`          | `a_win` の局数 ÷ 局数                                         | 高いほど良い |
+| `time_forfeit_rate` | `result` が `b_win` かつ `reason` が `time_forfeit` の局数 ÷ 局数 | 低いほど良い |
+
+使える指標は上の2つだけです。`--metric` は必須で、既定値はありません。
+
+## 判定式
+
+改善量 `gain` を、指標の向きに合わせて次のように求めます。正なら改善、負なら悪化です。
+
+- 高いほど良い指標: `gain = after - before`
+- 低いほど良い指標: `gain = before - after`
+
+次の条件をすべて満たすとき `adopt` にします。それ以外は `reject` です。
+
+1. `gain > 0`（改善していること）
+2. `gain >= --min-gain`
+
+`--metric` で選んだ指標だけを判定に使います。別の指標が悪化していても判定は変わりません。その場合は `reason` にその指標の変化を書きます。
+
+## 判定不能
+
+次のどちらかの場合は判定せず、`decision` を `undetermined` にします。
+
+- before と after のどちらかの局数が `--min-games` 未満。
+- `summary.json` と `games.jsonl` が一致しない、または読めない。
+
+## CLI
+
+```text
+python3 tools/league_learning/adoption_gate.py \
+  --before <学習前の summary.json> --after <学習後の summary.json> \
+  --metric <win_rate|time_forfeit_rate> --min-gain <0以上の数> --min-games <1以上の整数>
+```
+
+| 引数            | 必須  | 内容                                             |
+| ------------- | --- | ---------------------------------------------- |
+| `--before`    | 必須  | 学習前の `summary.json`                            |
+| `--after`     | 必須  | 学習後の `summary.json`                            |
+| `--metric`    | 必須  | `win_rate` または `time_forfeit_rate`。それ以外はエラーです。 |
+| `--min-gain`  | 必須  | 採用に必要な改善量の下限。0 以上の数です。有理数として比較します。             |
+| `--min-games` | 必須  | before と after の両方に必要な最少局数。1 以上の整数です。          |
+
+## 出力
+
+標準出力に、次のキーを持つ JSON を1つ出します。
+
+| キー             | 内容                                    |
+| -------------- | ------------------------------------- |
+| `decision`     | `adopt`、`reject`、`undetermined` のいずれか |
+| `metric`       | 判定に使った指標名                             |
+| `before_value` | 学習前の指標の値（判定不能のときは `null`）             |
+| `after_value`  | 学習後の指標の値（判定不能のときは `null`）             |
+| `gain`         | 改善量（正なら改善。判定不能のときは `null`）            |
+| `games_before` | 学習前の局数                                |
+| `games_after`  | 学習後の局数                                |
+| `reason`       | 判定の理由。別の指標が悪化した場合はその内容も書きます。          |
+
+## 終了コード
+
+| コード | 意味                                                  |
+| --- | --------------------------------------------------- |
+| 0   | `adopt`（採用）                                         |
+| 1   | `reject`（戻す）                                        |
+| 2   | 判定不能、入力の不備、または引数の誤り（`undetermined` のときは JSON も出します） |
+
+## 未対応
+
+- 学習の起動: 学習は行いません。判定結果を見て、呼び出し側が採用または巻き戻しを行います。
+- 複数指標の総合判定: 判定に使う指標は1つだけです。複数の指標を組み合わせる判定は、後続の作業で扱います。
+- リアルタイムの判定: 対局が終わった `summary.json` を読む、バッチの判定だけを扱います。
