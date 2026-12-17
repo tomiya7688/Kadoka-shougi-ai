@@ -19,13 +19,13 @@
 
 入力は games.jsonl です。1行が1局の JSON オブジェクトで、次のキーを使います。
 
-| キー | 用途 |
-| --- | --- |
-| `moves` | 開始局面からの全手（配列） |
-| `result` | 対局結果 |
-| `reason` | 終局理由 |
-| `plies` | 手数（`moves` の長さと一致すること） |
-| `opening_moves` | 定跡手。出力には含めません。 |
+| キー              | 用途                     |
+| --------------- | ---------------------- |
+| `moves`         | 開始局面からの全手（配列）          |
+| `result`        | 対局結果                   |
+| `reason`        | 終局理由                   |
+| `plies`         | 手数（`moves` の長さと一致すること） |
+| `opening_moves` | 定跡手。出力には含めません。         |
 
 ## 対象行の判定
 
@@ -45,15 +45,15 @@ python3 tools/league_dataset/export_games.py <games.jsonl>... \
   [--opponent-id <ID> --opponent-version <版>]
 ```
 
-| 引数 | 必須 | 内容 |
-| --- | --- | --- |
-| 位置引数 | 必須（1個以上） | 入力の games.jsonl のパス |
-| `--out-dir` | 必須 | 出力先。無ければ作成します。 |
-| `--dataset-id` | 必須 | 小文字英数字・`_`・`-` のみ、1〜128文字。Windows の予約デバイス名（`con` など）は不可です。 |
-| `--license` | 必須 | 利用条件。空文字は不可です。既定値は作りません。 |
-| `--role` | 必須 | `training`、`validation`、`benchmark`、`league_eval` のいずれか。 |
-| `--generator-id` / `--generator-version` | 任意 | 対で指定します。 |
-| `--opponent-id` / `--opponent-version` | 任意 | 対で指定します。 |
+| 引数                                       | 必須       | 内容                                                         |
+| ---------------------------------------- | -------- | ---------------------------------------------------------- |
+| 位置引数                                     | 必須（1個以上） | 入力の games.jsonl のパス                                        |
+| `--out-dir`                              | 必須       | 出力先。無ければ作成します。                                             |
+| `--dataset-id`                           | 必須       | 小文字英数字・`_`・`-` のみ、1〜128文字。Windows の予約デバイス名（`con` など）は不可です。 |
+| `--license`                              | 必須       | 利用条件。空文字は不可です。既定値は作りません。                                   |
+| `--role`                                 | 必須       | `training`、`validation`、`benchmark`、`league_eval` のいずれか。   |
+| `--generator-id` / `--generator-version` | 任意       | 対で指定します。                                                   |
+| `--opponent-id` / `--opponent-version`   | 任意       | 対で指定します。                                                   |
 
 ## 出力
 
@@ -63,32 +63,32 @@ python3 tools/league_dataset/export_games.py <games.jsonl>... \
 
 ### `<dataset_id>.manifest.json`
 
-| 項目 | 内容 |
-| --- | --- |
-| `dataset_id` | 指定された ID |
-| `source_type` | 常に `self_play` |
-| `generator_model_id` / `generator_model_version` | 指定された時だけ記録 |
-| `opponent_model_id` / `opponent_model_version` | 指定された時だけ記録 |
-| `generation` | 常に `0` |
-| `created_at` | 作成時刻（UTC、秒精度、`YYYY-MM-DDTHH:MM:SSZ`） |
-| `license` | 指定された利用条件 |
-| `role` | 指定された用途 |
-| `games_file_sha256` | 出力した games.jsonl の SHA-256（小文字64桁） |
-| `game_count` | 書き出した局数 |
-| `skipped_count` | 対象外の行数 |
+| 項目                                               | 内容                                   |
+| ------------------------------------------------ | ------------------------------------ |
+| `dataset_id`                                     | 指定された ID                             |
+| `source_type`                                    | 常に `self_play`                       |
+| `generator_model_id` / `generator_model_version` | 指定された時だけ記録                           |
+| `opponent_model_id` / `opponent_model_version`   | 指定された時だけ記録                           |
+| `generation`                                     | 常に `0`                               |
+| `created_at`                                     | 作成時刻（UTC、秒精度、`YYYY-MM-DDTHH:MM:SSZ`） |
+| `license`                                        | 指定された利用条件                            |
+| `role`                                           | 指定された用途                              |
+| `games_file_sha256`                              | 出力した games.jsonl の SHA-256（小文字64桁）   |
+| `game_count`                                     | 書き出した局数                              |
+| `skipped_count`                                  | 対象外の行数                               |
 
 ## エラー条件
 
-| 条件 | 結果 |
-| --- | --- |
-| `--dataset-id` が規則に合わない | エラー（終了コード1）。ファイルを作りません。 |
-| `--license` が空文字 | エラー（終了コード1） |
-| `--generator-*` または `--opponent-*` の片方だけ | エラー（終了コード1） |
-| `--parent-dataset-id` の指定 | エラー（終了コード1）。未対応です。 |
-| `--role` が規定外 | エラー（終了コード2。argparse の引数エラー） |
-| 全行が対象外 | エラー（終了コード1）。ファイルを作りません。 |
-| 出力先に同名のファイルがある | エラー（終了コード1）。既存の出自を上書きしません。 |
-| JSON として不正な行、読めないファイル | エラー（終了コード1） |
+| 条件                                       | 結果                          |
+| ---------------------------------------- | --------------------------- |
+| `--dataset-id` が規則に合わない                  | エラー（終了コード1）。ファイルを作りません。     |
+| `--license` が空文字                         | エラー（終了コード1）                 |
+| `--generator-*` または `--opponent-*` の片方だけ | エラー（終了コード1）                 |
+| `--parent-dataset-id` の指定                | エラー（終了コード1）。未対応です。          |
+| `--role` が規定外                            | エラー（終了コード2。argparse の引数エラー） |
+| 全行が対象外                                   | エラー（終了コード1）。ファイルを作りません。     |
+| 出力先に同名のファイルがある                           | エラー（終了コード1）。既存の出自を上書きしません。  |
+| JSON として不正な行、読めないファイル                    | エラー（終了コード1）                 |
 
 正常終了は終了コード0です。
 
