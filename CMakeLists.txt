@@ -436,6 +436,7 @@ add_library(
   tools/specialty/src/flow_state.cpp
   tools/specialty/src/fear_transform.cpp
   tools/specialty/src/fear_components.cpp
+  tools/specialty/src/fear_horizon.cpp
   tools/specialty/src/fear_ordering.cpp
   tools/specialty/src/fear_state.cpp
   tools/specialty/src/panic_controller.cpp

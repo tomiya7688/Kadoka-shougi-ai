@@ -2,6 +2,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/risk_search/risk_search_strategy.hpp"
 #include "kadoka/specialty/fear_components.hpp"
+#include "kadoka/specialty/fear_horizon.hpp"
 #include "kadoka/specialty/fear_ordering.hpp"
 #include "kadoka/specialty/fear_state.hpp"
 #include "kadoka/specialty/fear_transform.hpp"
@@ -37,12 +38,14 @@ using kadoka::specialty::EpisodeState;
 using kadoka::specialty::escape_value;
 using kadoka::specialty::fear_adjusted_score;
 using kadoka::specialty::fear_from_risk;
+using kadoka::specialty::fear_horizon_extensions;
 using kadoka::specialty::fear_ordering;
 using kadoka::specialty::fear_state_v0;
 using kadoka::specialty::FearState;
 using kadoka::specialty::FearStateParams;
 using kadoka::specialty::FlowObjective;
 using kadoka::specialty::FlowStateV0;
+using kadoka::specialty::kFearHorizonExtensionPlies;
 using kadoka::specialty::Metric;
 using kadoka::specialty::ObjectiveResult;
 using kadoka::specialty::OpponentReplyFeatures;
@@ -858,6 +861,45 @@ void test_fear_ordering() {
     expect_throws([&] { (void)fear_ordering(sections, inf); }, "infinite threshold must throw");
 }
 
+// {
+//   責務: [test_fear_horizon: 空入力、閾値未満・ちょうど・超過の延長、長さと順、非有限値と負の延長手数の invalid_argument を検証する],
+//   処理: [1: 空入力は空の結果になることを確かめる] [2: 閾値未満は0、閾値ちょうどと超過は延長手数になることを確かめる] [3: 結果の長さと順が入力と一致することを確かめる] [4: 非有限の perceived_fear・閾値と負の延長手数が invalid_argument になることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えばruntime_error]
+// }
+void test_fear_horizon() {
+    // 空入力は空の結果（検査より先に返す）
+    const std::vector<double> none;
+    require(fear_horizon_extensions(none, 0.5, kFearHorizonExtensionPlies).empty(),
+            "empty fears must give empty extensions");
+
+    // 閾値未満は 0、閾値ちょうどと閾値より大きい値は extension_plies
+    const std::vector<double> fears = {0.2, 0.5, 0.9};
+    const std::vector<int> expected = {0, 2, 2};
+    require(fear_horizon_extensions(fears, 0.5, 2) == expected,
+            "below threshold must be 0, at or above threshold must be extension_plies");
+
+    // 結果の長さと順は入力と一致する（怖い応手だけが延長される）
+    const std::vector<double> mixed = {0.9, 0.1, 0.6, 0.3, 0.7};
+    const std::vector<int> expected_mixed = {3, 0, 3, 0, 3};
+    const std::vector<int> actual_mixed = fear_horizon_extensions(mixed, 0.5, 3);
+    require(actual_mixed.size() == mixed.size(), "extensions length must match input length");
+    require(actual_mixed == expected_mixed, "extensions must keep input order");
+
+    // 非有限の perceived_fear・閾値と負の延長手数は invalid_argument
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    const std::vector<double> with_nan = {0.1, nan};
+    const std::vector<double> with_inf = {inf};
+    expect_throws([&] { (void)fear_horizon_extensions(with_nan, 0.5, 2); }, "NaN perceived fear must throw");
+    expect_throws([&] { (void)fear_horizon_extensions(with_inf, 0.5, 2); }, "infinite perceived fear must throw");
+    expect_throws([&] { (void)fear_horizon_extensions(fears, nan, 2); }, "NaN threshold must throw");
+    expect_throws([&] { (void)fear_horizon_extensions(fears, inf, 2); }, "infinite threshold must throw");
+    expect_throws([&] { (void)fear_horizon_extensions(fears, 0.5, -1); }, "negative extension plies must throw");
+}
+
 } // namespace
 
 int main() {
@@ -874,6 +916,7 @@ int main() {
         test_scariest_response();
         test_panic_controller();
         test_fear_ordering();
+        test_fear_horizon();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
