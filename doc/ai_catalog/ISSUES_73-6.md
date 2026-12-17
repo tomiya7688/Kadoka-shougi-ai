@@ -86,15 +86,15 @@
 - 分類: 強さ以外（根拠: 「blunder/punished/king-safety/collapse等を重視する「かたいやつ」用Recipeを定義する」）
 - 目的: 「blunder/punished/king-safety/collapse等を重視する「かたいやつ」用Recipeを定義する。」
 - 完了条件:
-  - [ ] default recipe（未実装 / テスト: なし）
-  - [ ] configurable weights（未実装 / テスト: なし）
-  - [ ] tests（未実装 / テスト: なし）
+  - [x] default recipe（実装場所: tools/training_recipe/include/kadoka/training/katai_recipe.hpp:default_katai_recipe、katai_categories / テスト: tests/katai_recipe_test.cpp）
+  - [x] configurable weights（実装場所: tools/training_recipe/include/kadoka/training/katai_recipe.hpp:configure_katai_recipe / テスト: tests/katai_recipe_test.cpp）
+  - [x] tests（実装場所: tests/katai_recipe_test.cpp / テスト: tests/katai_recipe_test.cpp）
 - 仕様（要約）:
   - 実装範囲は「task-specific dataset categories、weights、recipe validation、provenance」。
   - 汎用の DatasetRecipeWeight（tools/training_recipe/include/kadoka/training/training_recipe.hpp）は存在するが、かたいやつ用の区分と既定値は無い。
 - テスト観点:
   - かたいやつ用の既定 recipe があること。重みを設定で変えられること。
-- 設計書: [TRAINING_RECIPE_V1.md](../training/TRAINING_RECIPE_V1.md)（汎用の文書。かたいやつ用は未作成）
+- 設計書: [KATAI_DATASET_RECIPE_V1.md](../training/KATAI_DATASET_RECIPE_V1.md)、[TRAINING_RECIPE_V1.md](../training/TRAINING_RECIPE_V1.md)（汎用）
 - 実装場所の探し方:
   - (1) 番号参照（tools tests engine）: 該当なし。
   - (2) 「かたいやつ」「katai」の rg -l -i: 該当なし。
