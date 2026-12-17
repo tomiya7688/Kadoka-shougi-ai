@@ -18,6 +18,7 @@
 
 ### #73 賢者メリースライム: ML / handcrafted evaluation Score Fusionを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ（根拠: 「ML評価と手書き評価関数を候補手スコアへ統合する」）
 - 目的: 「ML評価と手書き評価関数を候補手スコアへ統合する交換可能なFusionを実装する。」
 - 完了条件:
@@ -39,6 +40,7 @@
 
 ### #72 かたいやつ: 防御性能Metrics v1を実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ以外（根拠: 「勝率以外の防御性能を評価できるmetricsを実装する」）
 - 目的: 「勝率以外の防御性能を評価できるmetricsを実装する。」
 - 完了条件:
@@ -58,6 +60,7 @@
 
 ### #71 かたいやつ: false negative / false positive収集器を実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ以外（根拠: 「安全判定と後続評価結果の不一致を再学習候補として記録する」）
 - 目的: 「安全判定と後続評価結果の不一致を再学習候補として記録する。」
 - 完了条件:
@@ -79,6 +82,7 @@
 
 ### #70 かたいやつ: 専用Dataset Recipeを追加する
 
+- 確認日: 2026-12-17
 - 分類: 強さ以外（根拠: 「blunder/punished/king-safety/collapse等を重視する「かたいやつ」用Recipeを定義する」）
 - 目的: 「blunder/punished/king-safety/collapse等を重視する「かたいやつ」用Recipeを定義する。」
 - 完了条件:
@@ -99,6 +103,7 @@
 
 ### #69 公式モデル: Self-play→Train→Evaluate→Promote Runnerを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「既存コンポーネントを接続し公式モデル1世代の自動更新フローを実行する」）
 - 目的: 「既存コンポーネントを接続し公式モデル1世代の自動更新フローを実行する。」
 - 完了条件:
@@ -120,6 +125,7 @@
 
 ### #68 Dataset Pool: リーグ多様性Metrics v1を実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ以外（根拠: 「AI群が同じ挙動へ収束していないか測定するmetricsを実装する」）
 - 目的: 「AI群が同じ挙動へ収束していないか測定するmetricsを実装する。」
 - 完了条件:
@@ -140,6 +146,7 @@
 
 ### #67 AI作成ツール: Pipeline Manifestと再実行Orchestratorを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「manifestで保存し再実行できるようにする」）
 - 目的: 「Parser→Preprocess→Split→Trainer→Selectorの構成をmanifestで保存し再実行できるようにする。」
 - 完了条件:
@@ -160,6 +167,7 @@
 
 ### #66 学習基盤: Training Template Registryを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「学習方式をテンプレートとして登録・列挙するRegistryを実装する」）
 - 目的: 「TD/教師あり/Policy-Value等の学習方式をテンプレートとして登録・列挙するRegistryを実装する。」
 - 完了条件:
@@ -182,6 +190,7 @@
 
 ### #65 Script Player transportを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「Game-facing Player API v1 をscript runtime adapterへ接続する」）
 - 目的: 「Game-facing Player API v1 をscript runtime adapterへ接続する。」
 - 完了条件:
@@ -204,6 +213,7 @@
 
 ### #64 Model Hub: Security拒否理由と要求権限表示APIを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「起動拒否時に「何を要求し、何が拒否されたか」を人間向け・機械向け双方で返す」）
 - 目的: 「起動拒否時に「何を要求し、何が拒否されたか」を人間向け・機械向け双方で返す。」
 - 完了条件:
@@ -225,6 +235,7 @@
 
 ### #63 AI Package: Sandboxed AI Runner process coreを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「AI Packageをゲーム本体と別プロセスで起動するRunner coreを実装する」）
 - 目的: 「AI Packageをゲーム本体と別プロセスで起動するRunner coreを実装する。」
 - 完了条件:
@@ -247,6 +258,7 @@
 
 ### #62 AI Package: archive / hash / path の静的Integrity Checkerを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「package install時に静的な整合性・危険pathを検査する」）
 - 目的: 「package install時に静的な整合性・危険pathを検査する。」
 - 完了条件:
@@ -269,6 +281,7 @@
 
 ### #61 AI Package: manifest権限・resource schema v1を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「Security Checkerが読むAI Package側の要求権限・resource宣言をmanifestへ追加する」）
 - 目的: 「Security Checkerが読むAI Package側の要求権限・resource宣言をmanifestへ追加する。」
 - 完了条件:
@@ -290,6 +303,7 @@
 
 ### #60 兄弟プロジェクト: 手法移植時のprovenance / license記録形式を追加する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「出典・license・差分を記録する形式を実装する」）
 - 目的: 「Othello/Tetris/外部研究から手法を移植する際の出典・license・差分を記録する形式を実装する。」
 - 完了条件:
@@ -309,6 +323,7 @@
 
 ### #59 兄弟プロジェクト: Runtime / Core / Adapter依存境界を将棋側docへ固定する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「依存原則を将棋側で具体的な依存ルールとして文書化する」）
 - 目的: 「兄弟プロジェクトで共有するRuntime/Core/Adapterの依存原則を将棋側で具体的な依存ルールとして文書化する。」
 - 完了条件:
@@ -330,6 +345,7 @@
 
 ### #58 湯のみコウモリ: 経路付き学習Sample形式とexporterを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「PathHistoryを失わずDataset Poolへ保存できる学習sample形式を実装する」）
 - 目的: 「PathHistoryを失わずDataset Poolへ保存できる学習sample形式を実装する。」
 - 完了条件:
@@ -350,6 +366,7 @@
 
 ### #57 湯のみコウモリ: Path-aware candidate evaluator最小実装を作る
 
+- 確認日: 2026-12-17
 - 分類: 強さ（根拠: 「current position + PathHistoryを入力に候補手評価を返す最小モデル境界を実装する」）
 - 目的: 「current position + PathHistoryを入力に候補手評価を返す最小モデル境界を実装する。」
 - 完了条件:
@@ -371,6 +388,7 @@
 
 ### #56 賢者メリースライム: time / con / inf 推論停止Policyを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ＋別の目的（根拠: 「time limit・convergence・full inferenceの停止条件を共通化する」。共通化は別の目的）
 - 目的: 「time limit・convergence・full inferenceの停止条件を共通化する。」
 - 完了条件:
@@ -391,6 +409,7 @@
 
 ### #55 賢者メリースライム: 評価値近似候補Randomizerを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ＋別の目的（根拠: 「評価値が閾値内の近似候補だけにランダム性を適用する」。ランダム性は別の目的）
 - 目的: 「評価値が閾値内の近似候補だけにランダム性を適用する。」
 - 完了条件:
@@ -412,6 +431,7 @@
 
 ### #54 かたいやつ: worst-case / CVaR Risk Search Strategyを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ以外（根拠: 「平均値より厳しい応手を重視するrisk-aware探索を交換可能にする」。安全性の観点）
 - 目的: 「平均値より厳しい応手を重視するrisk-aware探索を交換可能にする。」
 - 完了条件:
@@ -432,6 +452,7 @@
 
 ### #53 かたいやつ: n-step collapse blame assignmentを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ以外（根拠: 「数手後の大崩壊から原因候補手へ遡ってblameを付与する」）
 - 目的: 「数手後の大崩壊から原因候補手へ遡ってblameを付与する。」
 - 完了条件:
@@ -452,6 +473,7 @@
 
 ### #52 かたいやつ: 悪手ラベル生成器v1を実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ以外（根拠: 「評価急落・駒損・王安全度低下等から悪手教師候補を生成する」）
 - 目的: 「評価急落・駒損・王安全度低下等から悪手教師候補を生成する。」
 - 完了条件:
@@ -472,6 +494,7 @@
 
 ### #51 公式モデル: Auto Tuning Strategy共通I/Fを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「交換可能なAuto Tuning境界を実装する」）
 - 目的: 「探索・Dataset source weight等のハイパーパラメータ候補を生成する交換可能なAuto Tuning境界を実装する。」
 - 完了条件:
@@ -492,6 +515,7 @@
 
 ### #50 公式モデル: Champion / Candidate 評価ゲートを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ（根拠: 「CandidateをChampionとの評価結果で昇格判定する」）
 - 目的: 「公式モデルを無条件更新せず、CandidateをChampionとの評価結果で昇格判定する。」
 - 完了条件:
@@ -513,6 +537,7 @@
 
 ### #49 Dataset Pool: raw datasetから派生Datasetを生成するTransformer I/Fを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「同じraw dataからtactical/endgame/rare等の派生Datasetを作る共通境界を実装する」）
 - 目的: 「同じraw dataからtactical/endgame/rare等の派生Datasetを作る共通境界を実装する。」
 - 完了条件:
@@ -534,6 +559,7 @@
 
 ### #48 Dataset Pool: Dataset Recipe Resolverを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「複数Dataset IDと混合比から学習用入力ストリームを構成する」）
 - 目的: 「複数Dataset IDと混合比から学習用入力ストリームを構成する。」
 - 完了条件:
@@ -554,6 +580,7 @@
 
 ### #47 Tuned Tree: 探索ログをKadoka Best教師候補形式へ出力する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「探索過程を学習資産として保存できるexporterを実装する」）
 - 目的: 「探索過程を学習資産として保存できるexporterを実装する。」
 - 完了条件:
@@ -574,6 +601,7 @@
 
 ### #46 Tuned Tree: source別統計をノード/エッジへ保持する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「self / league / external / human等の統計を混同せず保持する」）
 - 目的: 「self / league / external / human等の統計を混同せず保持する。」
 - 完了条件:
@@ -595,6 +623,7 @@
 
 ### #45 Tuned Tree: UCT/PUCT交換可能な探索Strategy I/Fを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ（根拠: 「Pure Tree上で探索戦略を交換できるTuned Treeの探索境界を実装する」）
 - 目的: 「Pure Tree上で探索戦略を交換できるTuned Treeの探索境界を実装する。」
 - 完了条件:
@@ -615,6 +644,7 @@
 
 ### #44 AI作成ツール: Move Selector共通I/Fを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ（根拠: 「学習出力から着手へ変換するSelectorを差し替え可能にする」）
 - 目的: 「学習出力から着手へ変換するSelectorを差し替え可能にする。」
 - 完了条件:
@@ -635,6 +665,7 @@
 
 ### #43 AI作成ツール: Trainer共通I/Fとreference trainerを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「学習方式を差し替え可能にするTrainer境界を実装する」）
 - 目的: 「学習方式を差し替え可能にするTrainer境界を実装する。」
 - 完了条件:
@@ -657,6 +688,7 @@
 
 ### #42 AI作成ツール: train/validation/test 分割器を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「前処理済みrecordを再現可能にtrain/validation/testへ分割する」）
 - 目的: 「前処理済みrecordを再現可能にtrain/validation/testへ分割する。」
 - 完了条件:
@@ -677,6 +709,7 @@
 
 ### #41 AI作成ツール: 前処理Pipeline v1を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「ParsedRecordを学習用recordへ変換する前処理pipelineを実装する」）
 - 目的: 「ParsedRecordを学習用recordへ変換する前処理pipelineを実装する。」
 - 完了条件:
@@ -698,6 +731,7 @@
 
 ### #40 Model Hub: モデルdownload / hash検証 / retryを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「Model Registryへ外部モデルを取得するdownload coreを実装する」）
 - 目的: 「Model Registryへ外部モデルを取得するdownload coreを実装する。」
 - 完了条件:
@@ -720,6 +754,7 @@
 
 ### #39 Training Checkpoint: periodic/latest/best 管理を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「checkpoint core上にlatest・定期保存・bestの管理を追加する」）
 - 目的: 「checkpoint core上にlatest・定期保存・bestの管理を追加する。」
 - 完了条件:
@@ -742,6 +777,7 @@
 
 ### #38 Multi-engine Relabeling: バッチ実行と計算予算制御を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「複数sampleの再評価をbatch実行し、上限計算資源内で停止できるようにする」）
 - 目的: 「複数sampleの再評価をbatch実行し、上限計算資源内で停止できるようにする。」
 - 完了条件:
@@ -764,6 +800,7 @@
 
 ### #36 AIリーグ: Match Result Store とGameRecord出力を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「対局結果を保存し、共通GameRecordへ接続する」）
 - 目的: 「対局結果を保存し、共通GameRecordへ接続する。」
 - 完了条件:
@@ -784,6 +821,7 @@
 
 ### #24 AI Package Security Checker: manifest要求権限とPolicyの判定を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「AI Packageの要求権限とユーザーSecurity Policyを照合するSecurity Checkerを実装する」）
 - 目的: 「Model Hub / AI Package Manager側で、AI Packageの要求権限とユーザーSecurity Policyを照合するSecurity Checkerを実装する。」
 - 完了条件:
@@ -808,6 +846,7 @@
 
 ### #22 兄弟プロジェクト共通メタデータ項目を定義し文書化する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「兄弟プロジェクトへ移植可能な契約として文書化する」）
 - 目的: 「Shougi / Othello / TetrisのAI package/model metadataで共通利用する項目を将棋側に定義し、兄弟プロジェクトへ移植可能な契約として文書化する。」
 - 完了条件:
@@ -830,6 +869,7 @@
 
 ### #16 賢者メリースライム: コンポーネント統合I/Fと決定論モードを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ（根拠: 「評価関数・ML・定跡・探索等を交換可能な部品として統合できる最小Engine骨格を実装する」）
 - 目的: 「賢者メリースライムが評価関数・ML・定跡・探索等を交換可能な部品として統合できる最小Engine骨格を実装する。」
 - 完了条件:
@@ -852,6 +892,7 @@
 
 ### #15 かたいやつ: Badness / Risk evaluator 共通I/Fを実装する
 
+- 確認日: 2026-12-17
 - 分類: 強さ以外（根拠: 「危険な手を除外するAI」「破滅する手を消し続ける」。本文の設計原則）
 - 目的: 「公式AI「かたいやつ」の核となる、合法手ごとの Badness / Risk / Collapse を返す交換可能な評価I/Fを実装する。」
 - 完了条件:
@@ -883,6 +924,7 @@
 
 ### #14 公式モデル: Training Recipe / source weight manifest を定義する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「公式モデルが使用したDataset Recipeとsource weightを再現可能なmanifestとして保存する」）
 - 目的: 「Kadoka公式モデルとAI作成ツールの自由設定を分離するため、公式モデルが使用したDataset Recipeとsource weightを再現可能なmanifestとして保存する。」
 - 完了条件:
@@ -906,6 +948,7 @@
 
 ### #11 AI作成ツール: Parser共通I/Fと中間Record形式を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「JSON/TXT/CSV/棋譜等を共通中間表現へ変換できるParser境界を実装する」）
 - 目的: 「AI作成ツールがJSON/TXT/CSV/棋譜等を共通中間表現へ変換できるParser境界を実装する。」
 - 完了条件:
@@ -930,6 +973,7 @@
 
 ### #10 Model Registry: model manifest v1 とローカル登録APIを実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「bundled / downloaded / user-trained modelを同一形式で識別・登録するModel Registryの最小実装を作る」）
 - 目的: 「bundled / downloaded / user-trained modelを同一形式で識別・登録するModel Registryの最小実装を作る。」
 - 完了条件:
@@ -953,6 +997,7 @@
 
 ### #9 Training Checkpoint: 学習状態の save/load/resume を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「長時間学習を停止し、optimizer等を含む同一状態から再開できるcheckpoint coreを実装する」）
 - 目的: 「長時間学習を停止し、optimizer等を含む同一状態から再開できるcheckpoint coreを実装する。」
 - 完了条件:
@@ -975,6 +1020,7 @@
 
 ### #8 Multi-engine Relabeling: 1局面を複数AIへ再評価して結果を追記する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「1つの既存局面を複数AIへ評価依頼し、元データを上書きせず再評価結果として追記する」）
 - 目的: 「1つの既存局面を複数AIへ評価依頼し、元データを上書きせず再評価結果として追記する最小Relabel処理を実装する。」
 - 完了条件:
@@ -997,6 +1043,7 @@
 
 ### #6 共通学習データ: BoardState/GameAux参照型 TrainingRecord schema v1を実装する
 
+- 確認日: 2026-12-17
 - 分類: 基盤・ツール（根拠: 「self-play / league / external gameを学習・評価へ接続する共通TrainingRecord schema v1を実装する」）
 - 目的: 「Game Coreが出力するBoardState JSONL / GameAux JSONLを原本として、self-play / league / external gameを学習・評価へ接続する共通TrainingRecord schema v1を実装する。」
 - 完了条件:
