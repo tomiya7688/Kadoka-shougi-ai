@@ -120,6 +120,7 @@
 | [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                      |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                        |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                      |
+| [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                 |
 | [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し               |
 | [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込        |
 | [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                    |
