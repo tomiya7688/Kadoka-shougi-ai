@@ -108,6 +108,7 @@
 | ----------------------------------------------------------------------------- | ------------------------------------------------- |
 | [Training Parser v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                                        |
 | [公式学習レシピ v1](training/TRAINING_RECIPE_V1.md)                                  | 公式モデルの学習に使った入力と設定の記録形式                            |
+| [かたいやつ用 Dataset Recipe v1](training/KATAI_DATASET_RECIPE_V1.md)               | かたいやつ用の区分と既定重み                                    |
 | [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                       |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                        |
