@@ -1,6 +1,7 @@
 #include "kadoka/match_result_store/match_result_store.hpp"
 
 #include "kadoka/json/json_document.hpp"
+#include "kadoka/runtime/game_history.hpp"
 
 #include <charconv>
 #include <cstdio>
@@ -281,7 +282,7 @@ bool needs_leading_newline(const std::filesystem::path& path) {
 
 // {
 //   責務: [validate_match_record: 対局レコードの必須項目と整合性を検査する]
-//   処理: [1: 必須項目の空を検査する] [2: 先手と後手が異なることを検査する] [3: 持ち時間の種類が一つだけであることを検査する]
+//   処理: [1: 必須項目の空を検査する] [2: 先手と後手が異なることを検査する] [3: 持ち時間の種類が一つだけであることを検査する] [4: record_referenceがGameRecordのgame_id（canonical ULID）であることを検査する]
 //   引数: [record: 検査する対局レコード]
 //   戻り値: [なし: 違反がなければ何もしない]
 //   副作用: [なし]
@@ -291,7 +292,9 @@ void validate_match_record(const MatchRecord& record) {
     require_non_empty(record.match_id, "match_id");
     require_non_empty(record.sente, "sente");
     require_non_empty(record.gote, "gote");
-    require_non_empty(record.record_reference, "record_reference");
+    // 参照は GameRecord の game_id（26文字の canonical ULID）に限る。空や別形式（パスなど）は拒否する
+    if (!kadoka::shogi::runtime::is_valid_ulid(record.record_reference))
+        throw std::invalid_argument("record_reference must be a GameRecord game_id (ULID)");
     if (record.sente == record.gote)
         throw std::invalid_argument("sente and gote must differ");
     // 秒読みと一手時間は、どちらか一方だけを指定する

@@ -1,4 +1,5 @@
 #include "kadoka/match_result_store/match_result_store.hpp"
+#include "kadoka/runtime/game_history.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -10,6 +11,9 @@
 namespace {
 
 namespace mrs = kadoka::match_result_store;
+
+// GameRecord の game_id として有効な固定 ULID（26文字の canonical 形式）
+const std::string kValidGameId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 
 // テスト用の一時ファイルを置く場所
 const std::filesystem::path kScratchDir = std::filesystem::temp_directory_path() / "kadoka_match_result_store_test";
@@ -46,7 +50,7 @@ void expect_invalid(const std::function<void()>& action, const char* message) {
 
 // {
 //   責務: [make_record: 検証の通る基準の対局レコードを作る]
-//   処理: [1: 秒読み設定の対局を組み立てる]
+//   処理: [1: 秒読み設定の対局を組み立てる] [2: record_referenceに有効なGameRecord game_idを入れる]
 //   引数: [match_id: 対局ID]
 //   戻り値: [有効な対局レコード]
 //   副作用: [なし]
@@ -60,7 +64,7 @@ mrs::MatchRecord make_record(const std::string& match_id) {
     record.time_config.main_ms = 600000;
     record.time_config.byoyomi_ms = 1000;
     record.result = mrs::MatchResult::win_sente;
-    record.record_reference = "records/" + match_id + ".json";
+    record.record_reference = kValidGameId;
     return record;
 }
 
@@ -136,20 +140,45 @@ int main() {
         expect_invalid([&] { store.append(same_side); }, "append should reject invalid records");
     }
 
+    // record_reference は GameRecord の game_id（canonical ULID）だけを受け付ける
+    {
+        expect(kadoka::shogi::runtime::is_valid_ulid(kValidGameId), "fixed test game_id should be a valid ULID");
+        mrs::validate_match_record(make_record("match-ref-ok"));
+
+        mrs::MatchRecord path_ref = make_record("match-ref-path");
+        path_ref.record_reference = "records/x.json";
+        expect_invalid([&] { mrs::validate_match_record(path_ref); }, "path-like record_reference should be rejected");
+
+        mrs::MatchRecord empty_ref = make_record("match-ref-empty");
+        empty_ref.record_reference = "";
+        expect_invalid([&] { mrs::validate_match_record(empty_ref); }, "empty record_reference should be rejected");
+
+        mrs::MatchRecord lower_ref = make_record("match-ref-lower");
+        lower_ref.record_reference = "01arz3ndektsv4rrffq69g5fav";
+        expect_invalid([&] { mrs::validate_match_record(lower_ref); }, "lowercase ULID should be rejected");
+
+        mrs::MatchResultStore store(store_path);
+        const std::size_t before = store.load().size();
+        expect_invalid([&] { store.append(path_ref); }, "append should reject a path-like record_reference");
+        expect_invalid([&] { store.append(empty_ref); }, "append should reject an empty record_reference");
+        expect_invalid([&] { store.append(lower_ref); }, "append should reject a lowercase ULID");
+        expect(store.load().size() == before, "rejected record_reference should not change the store");
+    }
+
     // 形式が違う行は解析で拒否する
     {
         const std::string unknown_result =
             R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":1},)"
-            R"("result":"lose_sente","record_reference":"r"})";
+            R"("result":"lose_sente","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
         expect_invalid([&] { (void)mrs::parse_match_record(unknown_result); }, "unknown result should be rejected");
 
         const std::string missing_key = R"({"match_id":"x","sente":"a","time_config":{"main_ms":1,"byoyomi_ms":1},)"
-                                        R"("result":"draw","record_reference":"r"})";
+                                        R"("result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
         expect_invalid([&] { (void)mrs::parse_match_record(missing_key); }, "missing key should be rejected");
 
         const std::string wrong_type =
             R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":"1","byoyomi_ms":1},)"
-            R"("result":"draw","record_reference":"r"})";
+            R"("result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
         expect_invalid([&] { (void)mrs::parse_match_record(wrong_type); }, "wrong value type should be rejected");
     }
 
@@ -159,7 +188,7 @@ int main() {
         {
             std::ofstream out(broken_path);
             out << R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":1},)"
-                << R"("record_reference":"r"})" << '\n';
+                << R"("record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})" << '\n';
         }
         mrs::MatchResultStore broken(broken_path);
         expect_invalid([&] { (void)broken.load(); }, "load should reject a line with a missing key");
@@ -199,7 +228,7 @@ int main() {
     {
         const std::string both_kinds =
             R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":1,"per_move_ms":1},)"
-            R"("result":"draw","record_reference":"r"})";
+            R"("result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
         expect_invalid([&] { (void)mrs::parse_match_record(both_kinds); },
                        "both time kinds should be rejected on parse");
     }
@@ -208,13 +237,14 @@ int main() {
     {
         const std::vector<std::string> bad_numbers = {"1.5", "1e3", "-1", "01"};
         for (const std::string& number : bad_numbers) {
-            const std::string bad_main = R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":)" +
-                                         number + R"(,"byoyomi_ms":1},"result":"draw","record_reference":"r"})";
+            const std::string bad_main =
+                R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":)" + number +
+                R"(,"byoyomi_ms":1},"result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
             expect_invalid([&] { (void)mrs::parse_match_record(bad_main); }, "non-integer main_ms should be rejected");
 
             const std::string bad_byoyomi =
                 R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":)" + number +
-                R"(},"result":"draw","record_reference":"r"})";
+                R"(},"result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
             expect_invalid([&] { (void)mrs::parse_match_record(bad_byoyomi); },
                            "non-integer byoyomi_ms should be rejected");
         }

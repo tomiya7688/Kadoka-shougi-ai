@@ -28,7 +28,8 @@ enum class MatchResult { win_sente, win_gote, draw, incomplete };
 // {
 //   責務: [MatchRecord: 1局の対局結果と、GameRecordへの参照を表す]
 //   フィールド: [match_id: 対局の一意なID] [sente: 先手の参加者ID] [gote: 後手の参加者ID]
-//   [time_config: 持ち時間の設定] [result: 対局結果] [record_reference: GameRecordの参照]
+//   [time_config: 持ち時間の設定] [result: 対局結果] [record_reference: GameRecordのgame_id（26文字のcanonical ULID）]
+//   補足: [record_referenceはis_valid_ulidを満たす必要がある]
 // }
 struct MatchRecord {
     std::string match_id;
@@ -41,7 +42,7 @@ struct MatchRecord {
 
 // {
 //   責務: [validate_match_record: 対局レコードの必須項目と整合性を検査する]
-//   処理: [1: 必須項目の空を検査する] [2: 先手と後手が異なることを検査する] [3: 持ち時間の種類が一つだけであることを検査する]
+//   処理: [1: 必須項目の空を検査する] [2: 先手と後手が異なることを検査する] [3: 持ち時間の種類が一つだけであることを検査する] [4: record_referenceがGameRecordのgame_id（canonical ULID）であることを検査する]
 //   引数: [record: 検査する対局レコード]
 //   戻り値: [なし: 違反がなければ何もしない]
 //   副作用: [なし]

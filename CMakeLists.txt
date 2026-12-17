@@ -792,7 +792,7 @@ if(BUILD_TESTING)
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
 endif()
 
-# { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_rule_check] }
+# { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }
 add_library(kadoka_shogi_match_result_store tools/match_result_store/src/match_result_store.cpp)
 
 add_dependencies(kadoka_shogi_match_result_store kadoka_rule_check)
@@ -800,7 +800,7 @@ add_dependencies(kadoka_shogi_match_result_store kadoka_rule_check)
 target_include_directories(kadoka_shogi_match_result_store
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/match_result_store/include)
 
-target_link_libraries(kadoka_shogi_match_result_store PUBLIC kadoka_shogi_json)
+target_link_libraries(kadoka_shogi_match_result_store PUBLIC kadoka_shogi_json kadoka_shogi_runtime)
 
 if(BUILD_TESTING)
   add_executable(match_result_store_test tests/match_result_store_test.cpp)
