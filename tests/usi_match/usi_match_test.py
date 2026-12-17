@@ -86,6 +86,15 @@ class MatchTest(unittest.TestCase):
         self.assertEqual(len(g[0]["opening_moves"]), 2)
         self.assertEqual(s["draw"], 4)
 
+    def test_moves_start_with_opening_and_match_plies(self):
+        # 結果の moves は opening_moves から始まり、長さが plies と一致する（偽エンジンのみ）
+        _, g = self.run_cfg(make_cfg(engine("a"), engine("b"), games=2, max_plies=12))
+        self.assertEqual(len(g), 2)
+        for x in g:
+            self.assertEqual(x["moves"][:len(x["opening_moves"])], x["opening_moves"])
+            self.assertEqual(len(x["moves"]), x["plies"])
+            self.assertEqual(len(x["moves"]), 12)
+
     def test_opening_reproducible(self):
         _, g1 = self.run_cfg(make_cfg(engine("a"), engine("b"), games=4, seed=7))
         _, g2 = self.run_cfg(make_cfg(engine("a"), engine("b"), games=4, seed=7))

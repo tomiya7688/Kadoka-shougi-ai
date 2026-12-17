@@ -84,6 +84,7 @@ python3 tools/usi_match/usi_match.py --config <設定ファイル> --out <出力
 
 - 終了コード: 0 は対局が完走したことを表します（判定が不合格でも 0）。1 は設定やエンジンの起動の失敗です。`--require-pass` を付けた場合だけ、判定が「合格」以外で 3 を返します。
 - 出力フォルダには、`games.jsonl`、`summary.json`、起動したエンジンの標準エラー（長い場合は末尾だけ）を置きます。
+- `games.jsonl` の 1 局分には、`game`・`opening`・`a_is_black`・`result`・`reason`・`plies`・`opening_moves`・`moves`・`move_times` を含みます。`moves` は開始局面の手から始まる全手列で、長さは `plies` と一致します（学習データの元になります。Issue #428）。
 
 ## 外部エンジンとライセンス
 
