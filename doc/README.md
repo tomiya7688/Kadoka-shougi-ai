@@ -124,6 +124,7 @@
 | [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                       |
 | [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                  |
 | [解析記録の作成 v1](training/ANALYSIS_RECORD_V1.md)                                  | games.jsonl から危険手判定用の解析記録を、外部コマンドの数値で作る           |
+| [USI 評価コマンド v1](training/USI_EVAL_COMMAND_V1.md)                              | USI エンジンで局面を評価し、手番側から見た cp を1つ返す（--eval-cmd 用）    |
 | [Learning Cycle Record v1](training/LEARNING_CYCLE_RECORD_V1.md)              | 1回の学習サイクルの記録（データセット・チェックポイント・採用判定）を作る             |
 | [League Learning Trigger v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)          | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）              |
 | [Learning Profile v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）     |
