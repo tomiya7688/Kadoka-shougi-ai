@@ -802,6 +802,8 @@ if(BUILD_TESTING)
   add_executable(match_result_store_test tests/match_result_store_test.cpp)
   target_link_libraries(match_result_store_test PRIVATE kadoka_shogi_match_result_store)
   add_test(NAME match_result_store_test COMMAND match_result_store_test)
+endif()
+
 # { 責務: [kadoka_shogi_bad_move_label: 評価急落・駒損・玉の安全度低下から悪手の教師候補を生成する], 依存: [なし（独立）] }
 add_library(kadoka_shogi_bad_move_label tools/bad_move_label/src/bad_move_label.cpp)
 
