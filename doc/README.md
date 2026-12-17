@@ -122,6 +122,7 @@
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                      |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                |
 | [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                       |
+| [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                  |
 | [Learning Cycle Record v1](training/LEARNING_CYCLE_RECORD_V1.md)              | 1回の学習サイクルの記録（データセット・チェックポイント・採用判定）を作る             |
 | [League Learning Trigger v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)          | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）              |
 | [Learning Profile v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）     |
