@@ -1,0 +1,171 @@
+#include "kadoka/match_result_store/match_result_store.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+namespace mrs = kadoka::match_result_store;
+
+// テスト用の一時ファイルを置く場所
+const std::filesystem::path kScratchDir = "/tmp/claude-0/s/312296293341/scratchpad";
+
+// {
+//   責務: [expect: 失敗した契約検証を位置と共にテスト失敗へ変換する]
+//   引数: [condition: 成立を期待する条件] [message: 失敗理由]
+//   戻り値: [なし]
+//   副作用: [条件が偽なら例外を投げる]
+//   エラー: [std::runtime_error: 条件が偽のとき]
+// }
+void expect(bool condition, const char* message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+// {
+//   責務: [expect_invalid: 処理がstd::invalid_argumentを投げることを確かめる]
+//   処理: [1: 処理を実行する] [2: invalid_argumentなら成功とする]
+//   引数: [action: 実行する処理] [message: 失敗理由]
+//   戻り値: [なし]
+//   副作用: [処理を1回実行する]
+//   エラー: [std::runtime_error: invalid_argumentが投げられなかったとき]
+// }
+void expect_invalid(const std::function<void()>& action, const char* message) {
+    bool rejected = false;
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, message);
+}
+
+// {
+//   責務: [make_record: 検証の通る基準の対局レコードを作る]
+//   処理: [1: 秒読み設定の対局を組み立てる]
+//   引数: [match_id: 対局ID]
+//   戻り値: [有効な対局レコード]
+//   副作用: [なし]
+//   エラー: [なし]
+// }
+mrs::MatchRecord make_record(const std::string& match_id) {
+    mrs::MatchRecord record;
+    record.match_id = match_id;
+    record.sente = "alpha";
+    record.gote = "beta";
+    record.time_config.main_ms = 600000;
+    record.time_config.byoyomi_ms = 1000;
+    record.result = mrs::MatchResult::win_sente;
+    record.record_reference = "records/" + match_id + ".json";
+    return record;
+}
+
+// {
+//   責務: [same_record: 2つの対局レコードが全項目で一致するか調べる]
+//   引数: [left: 比較元] [right: 比較先]
+//   戻り値: [全項目が一致すればtrue]
+//   副作用: [なし]
+//   エラー: [なし]
+// }
+bool same_record(const mrs::MatchRecord& left, const mrs::MatchRecord& right) {
+    return left.match_id == right.match_id && left.sente == right.sente && left.gote == right.gote &&
+           left.time_config.main_ms == right.time_config.main_ms &&
+           left.time_config.byoyomi_ms == right.time_config.byoyomi_ms &&
+           left.time_config.per_move_ms == right.time_config.per_move_ms && left.result == right.result &&
+           left.record_reference == right.record_reference;
+}
+
+} // namespace
+
+int main() {
+    std::filesystem::create_directories(kScratchDir);
+    const std::filesystem::path store_path = kScratchDir / "match_result_store_test.jsonl";
+    std::filesystem::remove(store_path);
+
+    // 持ち時間の設定（秒読み・一手時間）を両方通す
+    {
+        mrs::MatchRecord byoyomi = make_record("match-1");
+        mrs::MatchRecord per_move = make_record("match-2");
+        per_move.time_config.byoyomi_ms.reset();
+        per_move.time_config.per_move_ms = 5000;
+        per_move.result = mrs::MatchResult::draw;
+        mrs::MatchRecord escaped = make_record("match-\"3\"\n");
+        escaped.result = mrs::MatchResult::incomplete;
+
+        mrs::MatchResultStore store(store_path);
+        store.append(byoyomi);
+        store.append(per_move);
+        store.append(escaped);
+
+        const std::vector<mrs::MatchRecord> loaded = store.load();
+        expect(loaded.size() == 3, "round-trip should load every appended record");
+        expect(same_record(loaded[0], byoyomi), "byoyomi record should round-trip");
+        expect(same_record(loaded[1], per_move), "per_move record should round-trip");
+        expect(same_record(loaded[2], escaped), "escaped match_id should round-trip");
+    }
+
+    // 同じ match_id の二重 append は拒否し、保存内容は変えない
+    {
+        mrs::MatchResultStore store(store_path);
+        expect_invalid([&] { store.append(make_record("match-1")); }, "duplicate match_id should be rejected");
+        expect(store.load().size() == 3, "rejected append should not change the store");
+    }
+
+    // 検証違反は書き込みも解析も invalid_argument になる
+    {
+        mrs::MatchRecord same_side = make_record("match-same");
+        same_side.gote = same_side.sente;
+        expect_invalid([&] { mrs::validate_match_record(same_side); }, "sente equal to gote should be rejected");
+
+        mrs::MatchRecord empty_id = make_record("");
+        expect_invalid([&] { mrs::validate_match_record(empty_id); }, "empty match_id should be rejected");
+
+        mrs::MatchRecord both_time = make_record("match-both");
+        both_time.time_config.per_move_ms = 1000;
+        expect_invalid([&] { mrs::validate_match_record(both_time); }, "both time kinds should be rejected");
+
+        mrs::MatchRecord no_time = make_record("match-none");
+        no_time.time_config.byoyomi_ms.reset();
+        expect_invalid([&] { mrs::validate_match_record(no_time); }, "no time kind should be rejected");
+
+        mrs::MatchResultStore store(store_path);
+        expect_invalid([&] { store.append(same_side); }, "append should reject invalid records");
+    }
+
+    // 形式が違う行は解析で拒否する
+    {
+        const std::string unknown_result =
+            R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":1},)"
+            R"("result":"lose_sente","record_reference":"r"})";
+        expect_invalid([&] { (void)mrs::parse_match_record(unknown_result); }, "unknown result should be rejected");
+
+        const std::string missing_key = R"({"match_id":"x","sente":"a","time_config":{"main_ms":1,"byoyomi_ms":1},)"
+                                        R"("result":"draw","record_reference":"r"})";
+        expect_invalid([&] { (void)mrs::parse_match_record(missing_key); }, "missing key should be rejected");
+
+        const std::string wrong_type =
+            R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":"1","byoyomi_ms":1},)"
+            R"("result":"draw","record_reference":"r"})";
+        expect_invalid([&] { (void)mrs::parse_match_record(wrong_type); }, "wrong value type should be rejected");
+    }
+
+    // キー欠落の行を含むファイルの load は invalid_argument になる
+    {
+        const std::filesystem::path broken_path = kScratchDir / "match_result_store_broken.jsonl";
+        {
+            std::ofstream out(broken_path);
+            out << R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":1},)"
+                << R"("record_reference":"r"})" << '\n';
+        }
+        mrs::MatchResultStore broken(broken_path);
+        expect_invalid([&] { (void)broken.load(); }, "load should reject a line with a missing key");
+        std::filesystem::remove(broken_path);
+    }
+
+    std::filesystem::remove(store_path);
+    return 0;
+}

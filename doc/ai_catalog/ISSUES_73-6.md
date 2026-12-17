@@ -804,15 +804,15 @@
 - 分類: 基盤・ツール（根拠: 「対局結果を保存し、共通GameRecordへ接続する」）
 - 目的: 「対局結果を保存し、共通GameRecordへ接続する。」
 - 完了条件:
-  - [ ] result store（未実装 / テスト: なし。ai_league の RatingStore は別の保存）
-  - [ ] GameRecord link（未実装 / テスト: なし）
-  - [ ] tests（未実装 / テスト: なし）
+  - [x] result store（実装場所: tools/match_result_store/include/kadoka/match_result_store/match_result_store.hpp:MatchResultStore / テスト: tests/match_result_store_test.cpp。ai_league の RatingStore は別の保存）
+  - [x] GameRecord link（実装場所: tools/match_result_store/include/kadoka/match_result_store/match_result_store.hpp:MatchRecord::record_reference / テスト: tests/match_result_store_test.cpp）
+  - [x] tests（実装場所: tests/match_result_store_test.cpp / テスト: tests/match_result_store_test.cpp）
 - 仕様（要約）:
   - 実装範囲は「match id、participants、先後、time config、result、record reference、再読込」。
   - 非対象は「対局実行そのもの」。
 - テスト観点:
   - 対局結果が保存され、再読込で一致すること。GameRecord への参照が残ること。
-- 設計書: 未作成（関連: [GAME_HISTORY_RECORD.md](../specifications/GAME_HISTORY_RECORD.md)）
+- 設計書: [MATCH_RESULT_STORE_V1.md](../specifications/MATCH_RESULT_STORE_V1.md)、[GAME_HISTORY_RECORD.md](../specifications/GAME_HISTORY_RECORD.md)（関連）
 - 実装場所の探し方:
   - (1) 番号参照（tools tests engine）: 該当なし。
   - (2) 「MatchResult」「match_result」の rg -l -i: 該当する Store は無し。
