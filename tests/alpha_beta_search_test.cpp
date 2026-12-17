@@ -321,8 +321,7 @@ void test_root_extension() {
     zero.root_extension = [](const Move&) { return 0; };
     const SearchResult with_zero = search.search(position, zero);
     require(with_zero.nodes == plain.nodes && with_zero.score == plain.score &&
-                with_zero.depth_reached == plain.depth_reached &&
-                same_move(*with_zero.best_move, *plain.best_move),
+                with_zero.depth_reached == plain.depth_reached && same_move(*with_zero.best_move, *plain.best_move),
             "zero extension must not change the result");
 
     // (b) 特定の根手（7筋への手）だけ延長するとノード数が増える。
