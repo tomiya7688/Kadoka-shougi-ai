@@ -157,6 +157,8 @@
 | [ISSUES_202-74](ai_catalog/ISSUES_202-74.md)   | #202〜#74  | 同上                           |
 | [ISSUES_73-6](ai_catalog/ISSUES_73-6.md)       | #73〜#6    | 同上                           |
 
+運用手順は [OPERATION.md](ai_catalog/OPERATION.md)
+
 ## 判断記録
 
 - 判断記録（ADR）は、重要な判断ごとに1ファイルで残します。形式は [ADR_TEMPLATE](../.claude/cloud-rules/ADR_TEMPLATE.md) を使います。
