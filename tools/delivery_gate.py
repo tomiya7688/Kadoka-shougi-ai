@@ -152,6 +152,18 @@ def check_json_comments(base: str, head: str) -> Check:
 
 
 # {
+#   責務: [check_shortcuts: 追加行の仮・後回しのマーカーに Issue 番号があるかを検査する]
+#   引数: [base: 比較の基点] [head: 比較する版]
+#   戻り値: [検査結果]
+#   副作用: [なし（読み取りのみ）]
+#   エラー: [なし]
+# }
+def check_shortcuts(base: str, head: str) -> Check:
+    code, tail = run([sys.executable, "tools/check_shortcuts.py", "--base", base, "--head", head])
+    return Check("手抜き検査（check_shortcuts）", "成功" if code == 0 else "失敗", log_tail=tail)
+
+
+# {
 #   責務: [check_build_and_tests: 指定した build ディレクトリでビルドとテストを実行する]
 #   引数: [build_dir: build ディレクトリ（省略時は未実施）]
 #   戻り値: [checks: ビルドとテストの検査結果]
@@ -215,6 +227,7 @@ def main(argv: list[str]) -> int:
         check_clang_format(files),
         check_cmake_format(files),
         check_json_comments(args.base, args.head),
+        check_shortcuts(args.base, args.head),
         *check_build_and_tests(args.build_dir),
     ]
     print(render(checks, lines, len(files)))
