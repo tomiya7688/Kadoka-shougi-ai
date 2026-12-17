@@ -114,5 +114,6 @@ python3 tools/delivery_gate.py --base origin/main --head HEAD --build-dir build
 ## 関連
 
 - [実装からPRマージまで](PR_WORKFLOW.md)
+- [AI 構築キューと並列担当の手順](AI_BUILD_QUEUE.md)（キューの AI を作る場合の追加手順）
 - [PR テンプレート](../../.github/pull_request_template.md)
 - [コーディング規約（日本語）](coding-guidelines.ja.md)

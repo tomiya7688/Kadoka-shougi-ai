@@ -145,6 +145,7 @@
 | ----------------------------------------------------------------- | ------------------------------- |
 | [実装からPRマージまで](development/PR_WORKFLOW.md)                         | 実装からPRマージまでの手順と完了条件             |
 | [作業単位の一括実行（設計から評価まで）](development/DELIVERY_WORKFLOW.md)           | 「次」で設計・実装・評価を一括で行う手順と評価ゲート      |
+| [AI 構築キューと並列担当の手順](development/AI_BUILD_QUEUE.md)                 | キューの AI を担当ごとに並列で作る手順と完了の定義     |
 | [Codex ワークフロー](development/CODEX_WORKFLOW.md)                     | Codex に実装を任せる場面とタスクの形           |
 | [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                | PRバックログの判断と理由                   |
 | [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md) | 証明書関連の更新に対する確認結果                |
