@@ -247,5 +247,158 @@ class AdoptionGateTest(unittest.TestCase):
         self.assertIn("games.jsonl", err)
 
 
+# 危険手率のテストで使う局結果（10局）と、各局の手数（4手）。
+DANGER_RESULTS = [("a_win", "win")] * 5 + [("b_win", "win")] * 5
+DANGER_PLIES = [4] * 10
+
+
+# {
+#   "責務": {"write_case_with_plies": "game・plies を持つ games.jsonl と summary.json を、フォルダに書き出す"},
+#   "処理": ["局の結果に game 番号と plies を付けて games.jsonl を1局1行で書く", "summary.json を書く"],
+#   "引数": {"folder": "書き出し先フォルダ", "games": "(result, reason) の配列", "plies": "局ごとの手数の配列"},
+#   "戻り値": {"summary_path": "書き出した summary.json のパス"},
+#   "副作用": {"folder": "summary.json と games.jsonl を作る"}
+# }
+def write_case_with_plies(folder: Path, games: list[tuple[str, str]], plies: list[int]) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "games.jsonl", "w", encoding="utf-8") as f:
+        for i, ((r, reason), p) in enumerate(zip(games, plies)):
+            row = {"game": i, "result": r, "reason": reason, "plies": p}
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    summary = {
+        "games": len(games),
+        "a_win": sum(1 for r, _ in games if r == "a_win"),
+        "b_win": sum(1 for r, _ in games if r == "b_win"),
+        "draw": sum(1 for r, _ in games if r == "draw"),
+    }
+    summary_path = folder / "summary.json"
+    with open(summary_path, "w", encoding="utf-8") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=2)
+    return summary_path
+
+
+# {
+#   "責務": {"flags_games": "総数 total_true 個の true を先頭から並べた危険判定の games 配列を作る"},
+#   "処理": ["局ごとに plies 個の真偽値を作る", "先頭から total_true 個だけ true にする"],
+#   "引数": {"total_true": "true にする手の総数", "count": "局数", "plies": "局ごとの手数"},
+#   "戻り値": {"games": "game と flags を持つ辞書の配列"},
+#   "エラー": {}
+# }
+def flags_games(total_true: int, count: int = 10, plies: int = 4) -> list[dict]:
+    return [
+        {"game": i, "flags": [(i * plies + p) < total_true for p in range(plies)]}
+        for i in range(count)
+    ]
+
+
+class DangerousMoveRateTest(unittest.TestCase):
+    # {
+    #   "責務": {"setUp": "各テストで使う一時ディレクトリを用意する"},
+    #   "処理": ["一時ディレクトリを作る"],
+    #   "副作用": {"テスト用ディレクトリ": "tearDown まで残る一時ディレクトリを作る"}
+    # }
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    # {
+    #   "責務": {"tearDown": "一時ディレクトリを削除する"},
+    #   "処理": ["一時ディレクトリを片付ける"],
+    #   "副作用": {"テスト用ディレクトリ": "削除する"}
+    # }
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    # {
+    #   "責務": {"run_danger": "学習前後の対局と危険判定ファイルを書き出し、CLI を実行する"},
+    #   "処理": ["対局フォルダを作る", "危険判定ファイルを書く（文字列ならそのまま書く）", "指定された引数だけで CLI を実行する"],
+    #   "引数": {"before_flags": "学習前の危険判定（配列、または書き出す生の文字列）", "after_flags": "学習後の危険判定（同上）", "plies": "局ごとの手数", "metric": "指標名", "min_gain": "min-gain の文字列", "with_flags": "危険判定ファイルを渡すか"},
+    #   "戻り値": {"result": "(終了コード, 標準出力, 標準エラー)"}
+    # }
+    def run_danger(self, before_flags, after_flags, plies=None, metric="dangerous_move_rate", min_gain="0.05", with_flags=True):
+        plies = plies if plies is not None else DANGER_PLIES
+        b = write_case_with_plies(self.root / "before", DANGER_RESULTS, plies)
+        a = write_case_with_plies(self.root / "after", DANGER_RESULTS, plies)
+        argv = ["--before", str(b), "--after", str(a), "--metric", metric, "--min-gain", min_gain, "--min-games", "10"]
+        if with_flags:
+            paths = []
+            for name, flags in (("before_flags.json", before_flags), ("after_flags.json", after_flags)):
+                path = self.root / name
+                text = flags if isinstance(flags, str) else json.dumps({"games": flags})
+                path.write_text(text, encoding="utf-8")
+                paths.append(path)
+            argv += ["--danger-flags-before", str(paths[0]), "--danger-flags-after", str(paths[1])]
+        return run_cli(argv)
+
+    def test_dangerous_move_rate_decrease_is_adopted(self) -> None:
+        # 危険手率は 8/40 = 0.2 から 4/40 = 0.1 へ下がるので、改善量 0.1 で採用する。
+        code, out, _ = self.run_danger(flags_games(8), flags_games(4))
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual(set(data), RESULT_KEYS)
+        self.assertEqual(data["decision"], "adopt")
+        self.assertEqual(data["metric"], "dangerous_move_rate")
+        self.assertAlmostEqual(data["before_value"], 0.2)
+        self.assertAlmostEqual(data["after_value"], 0.1)
+        self.assertAlmostEqual(data["gain"], 0.1)
+        self.assertEqual(data["games_before"], 10)
+        self.assertEqual(data["games_after"], 10)
+
+    def test_dangerous_move_rate_increase_is_rejected(self) -> None:
+        code, out, _ = self.run_danger(flags_games(4), flags_games(8))
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["decision"], "reject")
+
+    def test_dangerous_move_rate_gain_below_min_gain_is_rejected(self) -> None:
+        # 改善量 0.1 に対して min-gain 0.2 は満たせない。
+        code, out, _ = self.run_danger(flags_games(8), flags_games(4), min_gain="0.2")
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["decision"], "reject")
+
+    def test_missing_danger_flags_is_error(self) -> None:
+        code, _, err = self.run_danger(flags_games(8), flags_games(4), with_flags=False)
+        self.assertEqual(code, 2)
+        self.assertIn("--danger-flags-before", err)
+
+    def test_danger_flags_with_win_rate_is_error(self) -> None:
+        code, _, err = self.run_danger(flags_games(8), flags_games(4), metric="win_rate")
+        self.assertEqual(code, 2)
+        self.assertIn("dangerous_move_rate", err)
+
+    def test_zero_moves_is_undetermined(self) -> None:
+        # 全局の手数が 0 なので、分母が 0 になり判定しない。
+        code, out, _ = self.run_danger(flags_games(0, plies=0), flags_games(0, plies=0), plies=[0] * 10)
+        self.assertEqual(code, 2)
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "undetermined")
+        self.assertIsNone(data["before_value"])
+        self.assertIsNone(data["gain"])
+
+    def test_flags_length_mismatch_is_error(self) -> None:
+        # game 0 の flags を 3 個にして、plies 4 と一致させない。
+        flags = flags_games(8)
+        flags[0]["flags"] = flags[0]["flags"][:3]
+        code, _, err = self.run_danger(flags, flags_games(4))
+        self.assertEqual(code, 2)
+        self.assertIn("plies", err)
+
+    def test_game_set_mismatch_is_error(self) -> None:
+        # 判定ファイルに game 9 が無く、games.jsonl と局の集合が違う。
+        code, _, err = self.run_danger(flags_games(8, count=9), flags_games(4))
+        self.assertEqual(code, 2)
+        self.assertIn("一致しません", err)
+
+    def test_duplicate_game_number_is_error(self) -> None:
+        flags = flags_games(8) + [{"game": 0, "flags": [False] * 4}]
+        code, _, err = self.run_danger(flags, flags_games(4))
+        self.assertEqual(code, 2)
+        self.assertIn("重複", err)
+
+    def test_broken_json_is_error(self) -> None:
+        code, _, err = self.run_danger("{ not json", flags_games(4))
+        self.assertEqual(code, 2)
+        self.assertIn("危険判定ファイル", err)
+
+
 if __name__ == "__main__":
     unittest.main()
