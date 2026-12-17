@@ -248,6 +248,21 @@ void test_non_finite_inputs() {
           "infinite material_loss should be rejected");
 }
 
+// {
+//   責務: [test_overflowing_eval_drop: 差分が桁あふれする評価値の入力が拒否されることを確認する],
+//   処理: [1: 有限だが差が無限大になる eval_before_cp と eval_after_cp を設定する 2: generate が invalid_argument を投げることを確認する],
+//   引数: [なし],
+//   戻り値: []
+// }
+void test_overflowing_eval_drop() {
+    using namespace kadoka::shogi::training;
+    auto overflow = make_input("game-12", 70);
+    overflow.eval_before_cp = 1e308;
+    overflow.eval_after_cp = -1e308;
+    check(throws_invalid_argument([&] { generate_bad_move_labels({overflow}, BadMoveThresholds{}); }),
+          "overflowing eval drop should be rejected");
+}
+
 int main() {
     try {
         test_eval_drop_candidate();
@@ -259,6 +274,7 @@ int main() {
         test_invalid_thresholds();
         test_invalid_confidence();
         test_non_finite_inputs();
+        test_overflowing_eval_drop();
     } catch (const std::exception& error) {
         std::cerr << "bad_move_label_test failed: " << error.what() << '\n';
         return 1;

@@ -52,7 +52,7 @@ BadMoveThresholds validate_thresholds(const BadMoveThresholds& thresholds) {
 //   処理: [1: 閾値を検査する 2: 全入力の評価値・駒損・玉の安全度低下の有限性と信頼度を検査する 3: 急落量・駒損・玉の安全度低下の各条件を判定する 4: いずれかを満たす入力だけをラベル化し入力順を保つ],
 //   引数: [inputs: 悪手候補の入力一覧] [thresholds: 悪手判定の閾値],
 //   戻り値: [std::vector<BadMoveLabel>: 候補になった局面のラベル一覧（入力順）],
-//   エラー: [std::invalid_argument: 閾値が負または非有限、評価値・駒損・玉の安全度低下が非有限、または信頼度が不正の場合]
+//   エラー: [std::invalid_argument: 閾値が負または非有限、評価値・駒損・玉の安全度低下が非有限、評価の急落量（着手前−着手後）が非有限、または信頼度が不正の場合]
 // }
 std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCandidateInput>& inputs,
                                                    const BadMoveThresholds& thresholds) {
@@ -74,6 +74,9 @@ std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCand
     for (const BadMoveCandidateInput& input : inputs) {
         // 評価の急落量は着手前から着手後を引いた値とする（手番の向きは入力側で揃える）。
         const double eval_drop_cp = input.eval_before_cp - input.eval_after_cp;
+        // 有限な評価値同士の差でも桁あふれで無限大になりうるため、差分も検査する。
+        if (!std::isfinite(eval_drop_cp))
+            throw std::invalid_argument("eval drop must be finite");
 
         std::vector<std::string> reasons;
         if (eval_drop_cp >= checked.eval_drop_threshold_cp)
