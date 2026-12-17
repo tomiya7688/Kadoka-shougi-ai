@@ -9,6 +9,7 @@
 #include "kadoka/types.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 
 namespace kadoka::alpha_beta {
@@ -75,13 +76,16 @@ class KingSafetyEvaluator final : public Evaluator {
 // {
 //   責務: [SearchOptions: 探索の深さ・ノード数・時間の上限を保持する],
 //   フィールド: [max_depth: 反復深化の最大の深さ（1以上、既定3）] [node_limit: 探索ノード数の上限（1以上、既定1000000）]
-//   [time_limit_ms: 探索の時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）],
-//   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある]
+//   [time_limit_ms: 探索の時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）]
+//   [root_extension: 根の各合法手に与える追加の延長手数を返す関数。空なら延長0（従来動作）。負値は0として扱う。
+//   延長量は呼び出し側が計算し、探索は評価関数や specialty に依存しない。例外を投げないこと],
+//   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある。延長しても ply・ノード上限・時間上限の扱いは変わらない]
 // }
 struct SearchOptions {
     int max_depth = 3;
     std::int64_t node_limit = 1000000;
     std::optional<std::int64_t> time_limit_ms{};
+    std::function<int(const shogi::Move&)> root_extension{};
 };
 
 // {

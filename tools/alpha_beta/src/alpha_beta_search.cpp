@@ -6,6 +6,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -199,15 +200,16 @@ struct IterationResult {
 // {
 //   責務: [search_depth: 根の全ての手を指定の深さまで探索し、最善手を求める],
 //   処理: [1: 前の深さの最善手を先頭にして手を並べる] [2: 各手を探索し、最大の評価値の手を残す（同点は先の手）]
-//   [3: 途中で打ち切りになったら結果を捨てる],
+//   [3: 途中で打ち切りになったら結果を捨てる] [4: root_extension が空でなければ、子の深さを depth - 1 + 延長にする（延長は0以上に丸める）],
 //   引数: [position: 根の局面] [root_moves: 根の合法手（空でない）] [depth: 探索する深さ]
-//   [pv: 前の深さの最善手（無ければ空）] [state: 探索の状態],
+//   [pv: 前の深さの最善手（無ければ空）] [state: 探索の状態] [root_extension: 根の手ごとの追加の延長手数を返す関数（空なら延長0）],
 //   戻り値: [result: 完了した深さの結果。打ち切りになった時は空],
 //   副作用: [探索状態のノード数や打ち切りの状態が変わる],
-//   エラー: [なし]
+//   エラー: [なし。延長が負値なら0として扱う。延長関数が投げた例外はそのまま伝わる]
 // }
 std::optional<IterationResult> search_depth(const Position& position, const std::vector<Move>& root_moves,
-                                            const int depth, const std::optional<Move>& pv, SearchState& state) {
+                                            const int depth, const std::optional<Move>& pv, SearchState& state,
+                                            const std::function<int(const Move&)>& root_extension) {
     auto moves = root_moves;
     order_moves(position, moves, pv);
 
@@ -215,7 +217,9 @@ std::optional<IterationResult> search_depth(const Position& position, const std:
     int alpha = -kInfinity;
     for (const auto& move : moves) {
         const Position child = position.after_move(move);
-        const int score = -negamax(child, depth - 1, -kInfinity, -alpha, 1, state);
+        // 延長は0以上に丸める（空の関数は延長0）。
+        const int extension = root_extension ? std::max(0, root_extension(move)) : 0;
+        const int score = -negamax(child, depth - 1 + extension, -kInfinity, -alpha, 1, state);
         if (state.aborted)
             return std::nullopt;
         if (!result || score > result->score)
@@ -339,7 +343,7 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
 
     std::optional<Move> pv;
     for (int depth = 1; depth <= options.max_depth; ++depth) {
-        const auto iteration = search_depth(position, root_moves, depth, pv, state);
+        const auto iteration = search_depth(position, root_moves, depth, pv, state, options.root_extension);
         if (!iteration)
             break;
         pv = iteration->best_move;
