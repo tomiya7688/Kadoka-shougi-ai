@@ -44,9 +44,9 @@
 - 分類: 強さ以外（根拠: 「勝率以外の防御性能を評価できるmetricsを実装する」）
 - 目的: 「勝率以外の防御性能を評価できるmetricsを実装する。」
 - 完了条件:
-  - [ ] 3+ metrics（未実装 / テスト: なし）
-  - [ ] aggregate report（未実装 / テスト: なし）
-  - [ ] tests（未実装 / テスト: なし）
+  - [x] 3+ metrics（実装場所: tools/defense_metrics/defense_metrics.py / テスト: tests/defense_metrics_test.py）
+  - [x] aggregate report（実装場所: tools/defense_metrics/defense_metrics.py の aggregate_report / テスト: tests/defense_metrics_test.py）
+  - [x] tests（実装場所: tests/defense_metrics_test.py / テスト: 7 件）
 - 仕様（要約）:
   - 実装範囲は「major blunder rate、catastrophic rate、survival length、draw rateのうち最低3つ」。
 - テスト観点:
