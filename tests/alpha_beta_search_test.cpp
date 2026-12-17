@@ -298,10 +298,63 @@ void test_time_limit_stops_early() {
     require(threw, "time_limit_ms of 0 must throw");
 }
 
+// {
+//   責務: [test_root_extension: 根の延長の仕様（空で不変・特定手の延長でノード増・負値は0扱い）を確かめる],
+//   処理: [1: 延長なしと恒常0の延長で結果が一致するか確かめる] [2: 7筋への手だけ延長するとノード数が増えるか確かめる]
+//   [3: 負値の延長が延長なしと同じ結果になるか確かめる] [4: 延長関数が例外を投げずに探索が終わるか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_root_extension() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    const Position position = Position::startpos();
+
+    SearchOptions base;
+    base.max_depth = 2;
+    const SearchResult plain = search.search(position, base);
+
+    // (a) 延長なし（空・恒常0）で結果が変わらない。
+    SearchOptions zero = base;
+    zero.root_extension = [](const Move&) { return 0; };
+    const SearchResult with_zero = search.search(position, zero);
+    require(with_zero.nodes == plain.nodes && with_zero.score == plain.score &&
+                with_zero.depth_reached == plain.depth_reached &&
+                same_move(*with_zero.best_move, *plain.best_move),
+            "zero extension must not change the result");
+
+    // (b) 特定の根手（7筋への手）だけ延長するとノード数が増える。
+    SearchOptions extended = base;
+    extended.root_extension = [](const Move& move) { return move.to.file == 7 ? 1 : 0; };
+    const SearchResult with_extension = search.search(position, extended);
+    require(with_extension.best_move.has_value() && is_legal_move(position, *with_extension.best_move),
+            "extended search must return a legal move");
+    require(with_extension.nodes > plain.nodes, "extending a root move must increase nodes");
+
+    // 負値は0として扱う。
+    SearchOptions negative = base;
+    negative.root_extension = [](const Move&) { return -5; };
+    const SearchResult with_negative = search.search(position, negative);
+    require(with_negative.nodes == plain.nodes && with_negative.score == plain.score,
+            "negative extension must be treated as zero");
+
+    // (c) 延長関数が例外を投げない（探索が例外なしで完了する）。
+    bool threw = false;
+    try {
+        (void)search.search(position, extended);
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    require(!threw, "root extension search must not throw");
+}
+
 } // namespace
 
 int main() {
     try {
+        test_root_extension();
         test_startpos_returns_legal_move();
         test_mate_has_no_best_move();
         test_prefers_capture();
