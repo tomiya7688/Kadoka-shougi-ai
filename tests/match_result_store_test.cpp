@@ -12,7 +12,7 @@ namespace {
 namespace mrs = kadoka::match_result_store;
 
 // テスト用の一時ファイルを置く場所
-const std::filesystem::path kScratchDir = "/tmp/claude-0/s/312296293341/scratchpad";
+const std::filesystem::path kScratchDir = std::filesystem::temp_directory_path() / "kadoka_match_result_store_test";
 
 // {
 //   責務: [expect: 失敗した契約検証を位置と共にテスト失敗へ変換する]
