@@ -152,7 +152,7 @@ def check_json_comments(base: str, head: str) -> Check:
 
 
 # {
-#   責務: [check_shortcuts: 追加行の仮・後回しのマーカーに Issue 番号があるかを検査する]
+#   責務: [check_shortcuts: 追加行の後回しのマーカーに Issue 番号があるかを検査する]
 #   引数: [base: 比較の基点] [head: 比較する版]
 #   戻り値: [検査結果]
 #   副作用: [なし（読み取りのみ）]
