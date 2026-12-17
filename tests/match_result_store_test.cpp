@@ -169,16 +169,16 @@ int main() {
     {
         const std::string unknown_result =
             R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":1},)"
-            R"("result":"lose_sente","record_reference":"r"})";
+            R"("result":"lose_sente","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
         expect_invalid([&] { (void)mrs::parse_match_record(unknown_result); }, "unknown result should be rejected");
 
         const std::string missing_key = R"({"match_id":"x","sente":"a","time_config":{"main_ms":1,"byoyomi_ms":1},)"
-                                        R"("result":"draw","record_reference":"r"})";
+                                        R"("result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
         expect_invalid([&] { (void)mrs::parse_match_record(missing_key); }, "missing key should be rejected");
 
         const std::string wrong_type =
             R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":"1","byoyomi_ms":1},)"
-            R"("result":"draw","record_reference":"r"})";
+            R"("result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
         expect_invalid([&] { (void)mrs::parse_match_record(wrong_type); }, "wrong value type should be rejected");
     }
 
@@ -188,7 +188,7 @@ int main() {
         {
             std::ofstream out(broken_path);
             out << R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":1},)"
-                << R"("record_reference":"r"})" << '\n';
+                << R"("record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})" << '\n';
         }
         mrs::MatchResultStore broken(broken_path);
         expect_invalid([&] { (void)broken.load(); }, "load should reject a line with a missing key");
@@ -228,7 +228,7 @@ int main() {
     {
         const std::string both_kinds =
             R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":1,"per_move_ms":1},)"
-            R"("result":"draw","record_reference":"r"})";
+            R"("result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
         expect_invalid([&] { (void)mrs::parse_match_record(both_kinds); },
                        "both time kinds should be rejected on parse");
     }
@@ -237,13 +237,14 @@ int main() {
     {
         const std::vector<std::string> bad_numbers = {"1.5", "1e3", "-1", "01"};
         for (const std::string& number : bad_numbers) {
-            const std::string bad_main = R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":)" +
-                                         number + R"(,"byoyomi_ms":1},"result":"draw","record_reference":"r"})";
+            const std::string bad_main =
+                R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":)" + number +
+                R"(,"byoyomi_ms":1},"result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
             expect_invalid([&] { (void)mrs::parse_match_record(bad_main); }, "non-integer main_ms should be rejected");
 
             const std::string bad_byoyomi =
                 R"({"match_id":"x","sente":"a","gote":"b","time_config":{"main_ms":1,"byoyomi_ms":)" + number +
-                R"(},"result":"draw","record_reference":"r"})";
+                R"(},"result":"draw","record_reference":"01ARZ3NDEKTSV4RRFFQ69G5FAV"})";
             expect_invalid([&] { (void)mrs::parse_match_record(bad_byoyomi); },
                            "non-integer byoyomi_ms should be rejected");
         }
