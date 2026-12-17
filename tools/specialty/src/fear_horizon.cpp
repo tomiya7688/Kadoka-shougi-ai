@@ -1,6 +1,7 @@
 #include "kadoka/specialty/fear_horizon.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
 
 namespace kadoka::specialty {
