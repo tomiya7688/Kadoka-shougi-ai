@@ -272,11 +272,14 @@ class MatchTest(unittest.TestCase):
         check({"time_control": "per_move", "nodes": 10}, True)
         check({"time_control": "per_move", "nodes": 10, "main_time_ms": 100}, False)
         check({"time_control": "per_move", "main_time_ms": 100}, False)
-        check({"main_time_ms": 1000}, True)
-        check({"time_control": "main_time_only", "main_time_ms": 1000, "nodes": 10}, True)
-        check({"time_control": "main_time_only", "main_time_ms": 1000, "byoyomi_ms": 10}, False)
-        check({"time_control": "main_time_only", "nodes": 10}, False)
-        check({"time_control": "main_time_only", "main_time_ms": 0}, False)
+        check({"main_time_ms": 1000, "stop_margin_ms": 100}, True)
+        check({"main_time_ms": 1000}, False)
+        check({"time_control": "main_time_only", "main_time_ms": 1000, "stop_margin_ms": 0}, False)
+        check({"time_control": "per_move", "nodes": 10, "stop_margin_ms": 100}, False)
+        check({"time_control": "main_time_only", "main_time_ms": 1000, "stop_margin_ms": 100, "nodes": 10}, True)
+        check({"time_control": "main_time_only", "main_time_ms": 1000, "stop_margin_ms": 100, "byoyomi_ms": 10}, False)
+        check({"time_control": "main_time_only", "nodes": 10, "stop_margin_ms": 100}, False)
+        check({"time_control": "main_time_only", "main_time_ms": 0, "stop_margin_ms": 100}, False)
         check({"time_control": "other", "nodes": 10}, False)
 
     # {
@@ -307,7 +310,7 @@ class MatchTest(unittest.TestCase):
     # }
     def test_main_time_only_game_plays_to_end(self):
         _, g = self.run_cfg(make_cfg(engine("a"), engine("b"), games=2, max_plies=12,
-                                     go={"time_control": "main_time_only", "main_time_ms": 60000}))
+                                     go={"time_control": "main_time_only", "main_time_ms": 60000, "stop_margin_ms": 100}))
         self.assertEqual(len(g), 2)
         for x in g:
             self.assertIn(x["reason"], ("draw", "max_plies"))
@@ -337,7 +340,7 @@ class MatchTest(unittest.TestCase):
         slow = {"name": "a", "command": sys.executable,
                 "args": [FAKE, "--mode", "play", "--at-ply", "0", "--delay-ms", "150"], "options": {}}
         _, g = self.run_cfg(make_cfg(slow, engine("b"), games=2, max_plies=12,
-                                     go={"time_control": "main_time_only", "main_time_ms": 300}))
+                                     go={"time_control": "main_time_only", "main_time_ms": 300, "stop_margin_ms": 50}))
         forfeits = [x for x in g if x["reason"] == "time_forfeit"]
         self.assertGreaterEqual(len(forfeits), 1)
         for x in forfeits:
@@ -353,7 +356,7 @@ class MatchTest(unittest.TestCase):
         slow = {"name": "a", "command": sys.executable,
                 "args": [FAKE, "--mode", "play", "--at-ply", "0", "--delay-ms", "150"], "options": {}}
         _, g = self.run_cfg(make_cfg(slow, engine("b"), games=2, max_plies=12,
-                                     go={"time_control": "main_time_only", "main_time_ms": 300}))
+                                     go={"time_control": "main_time_only", "main_time_ms": 300, "stop_margin_ms": 50}))
         forfeits = [x for x in g if x["reason"] == "time_forfeit"]
         self.assertGreaterEqual(len(forfeits), 1)
         for x in forfeits:
@@ -366,6 +369,66 @@ class MatchTest(unittest.TestCase):
             # 切れた手は plies に数えないため、要素数は plies + 1 以下（上限は max_plies の 12 手）
             self.assertLessEqual(len(mt), x["plies"] + 1)
             self.assertLessEqual(len(mt), 12)
+
+    # {
+    #   "責務": {"test_stop_prevents_time_forfeit": "我々が送る stop で、遅いエンジンの時間切れが防がれることを確かめる"},
+    #   "処理": ["stop に応じる遅いエンジン（応答 2000ms）を持ち時間 600ms・stop_margin_ms 100 で対局する", "時間切れの局が 0 であることを検査する", "全手で elapsed_ms が budget_ms 以内であることを検査する", "stop を送った手があることを検査する", "stop を無視する同じエンジンでは時間切れになることを対照として検査する"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_stop_prevents_time_forfeit(self):
+        def slow(honor):
+            args = [FAKE, "--mode", "play", "--at-ply", "0", "--delay-ms", "2000"]
+            if honor:
+                args.append("--honor-stop")
+            return {"name": "a", "command": sys.executable, "args": args, "options": {}}
+
+        go = {"time_control": "main_time_only", "main_time_ms": 600, "stop_margin_ms": 100}
+        _, g = self.run_cfg(make_cfg(slow(True), engine("b"), games=2, max_plies=12, timeout_margin_ms=3000, go=go))
+        self.assertEqual([x for x in g if x["reason"] == "time_forfeit"], [])
+        stopped = 0
+        for x in g:
+            for m in x["move_times"]:
+                self.assertLessEqual(m["elapsed_ms"], m["budget_ms"])
+                stopped += 1 if m["stopped"] else 0
+        self.assertGreaterEqual(stopped, 1)
+        _, g = self.run_cfg(make_cfg(slow(False), engine("b"), games=2, max_plies=12, timeout_margin_ms=3000, go=go))
+        self.assertGreaterEqual(len([x for x in g if x["reason"] == "time_forfeit"]), 1)
+
+    # {
+    #   "責務": {"test_go_time_matches_clock": "送られた go の時間が、記録した残り時間と整合することを確かめる"},
+    #   "処理": ["go の行を記録する偽エンジンで 2 局対局する", "各 go の自分側の時間が、直前の自分の remaining_after_ms と一致することを検査する", "初手は持ち時間そのものであることを検査する", "byoyomi を送っていないことを検査する"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_go_time_matches_clock(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = os.path.join(d, "go.log")
+            spy = {"name": "a", "command": sys.executable,
+                   "args": [FAKE, "--mode", "play", "--at-ply", "0", "--delay-ms", "30", "--log-go", log], "options": {}}
+            go = {"time_control": "main_time_only", "main_time_ms": 5000, "stop_margin_ms": 100}
+            _, g = self.run_cfg(make_cfg(spy, engine("b"), games=2, max_plies=12, go=go))
+            with open(log, encoding="utf-8") as f:
+                lines = [x.split() for x in f.read().splitlines()]
+        # 開始局面生成の go（nodes 1000 のみ）を除き、対局の go だけを取る。局は順番に実行される
+        game_go = [t for t in lines if "btime" in t]
+        pos = 0
+        for x in g:
+            a_color = "black" if x["a_is_black"] else "white"
+            key = "btime" if x["a_is_black"] else "wtime"
+            mine = [m for m in x["move_times"] if m["color"] == a_color]
+            sent = game_go[pos:pos + len(mine)]
+            pos += len(mine)
+            self.assertEqual(len(sent), len(mine))
+            prev = 5000
+            for t, m in zip(sent, mine):
+                # 自分側の時間は、直前の自分の手の後の残りと一致する（初手は持ち時間そのもの）
+                self.assertEqual(int(t[t.index(key) + 1]), prev)
+                self.assertNotIn("byoyomi", t)
+                self.assertEqual(m["budget_ms"], prev)
+                prev = m["remaining_after_ms"]
+            self.assertLess(prev, 5000)
+        self.assertEqual(pos, len(game_go))
 
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
