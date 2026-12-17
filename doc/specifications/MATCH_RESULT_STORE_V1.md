@@ -15,18 +15,18 @@
 - 保存は UTF-8 の JSON Lines で、1行に1対局です。読み込みで形式が違う行は拒否します。
 - 同じ対局 ID が2回入ったら拒否します。
 
-GameRecord は [GAME_HISTORY_RECORD.md](GAME_HISTORY_RECORD.md) の形式で、ストアは参照（ID または保存先の相対パス）だけを持ちます。
+GameRecord は [GAME_HISTORY_RECORD.md](GAME_HISTORY_RECORD.md) の形式で、ストアは参照（GameRecord の game_id）だけを持ちます。game_id は 26 文字の canonical ULID です。
 
 ## 項目
 
-| 項目               | 型      | 意味                                                            |
-| ---------------- | ------ | ------------------------------------------------------------- |
-| match_id         | 文字列    | 対局の一意な ID（空は不可）                                               |
-| sente            | 文字列    | 先手の参加者 ID（空は不可）                                               |
-| gote             | 文字列    | 後手の参加者 ID（空は不可。sente と異なること）                                  |
-| time_config      | オブジェクト | `main_ms`（持ち時間、0以上）と `byoyomi_ms` または `per_move_ms`（0以上）のいずれか |
-| result           | 文字列    | `win_sente`、`win_gote`、`draw`、`incomplete`                    |
-| record_reference | 文字列    | GameRecord の参照（空は不可）                                          |
+| 項目               | 型      | 意味                                                                           |
+| ---------------- | ------ | ---------------------------------------------------------------------------- |
+| match_id         | 文字列    | 対局の一意な ID（空は不可）                                                              |
+| sente            | 文字列    | 先手の参加者 ID（空は不可）                                                              |
+| gote             | 文字列    | 後手の参加者 ID（空は不可。sente と異なること）                                                 |
+| time_config      | オブジェクト | `main_ms`（持ち時間、0以上）と `byoyomi_ms` または `per_move_ms`（0以上）のいずれか                |
+| result           | 文字列    | `win_sente`、`win_gote`、`draw`、`incomplete`                                   |
+| record_reference | 文字列    | GameRecord の game_id（canonical ULID）。GAME_HISTORY_RECORD.md の game_id と一致させる |
 
 ## 検証
 
@@ -34,6 +34,7 @@ GameRecord は [GAME_HISTORY_RECORD.md](GAME_HISTORY_RECORD.md) の形式で、�
 - 先手と後手が異なること。
 - 持ち時間と秒読み（または一手時間）が 0 以上の有限な整数であること。
 - 結果が上の4つのいずれかであること。
+- record_reference は is_valid_ulid を満たす必要がある（26 文字の canonical ULID。空、パス形式、小文字の ULID は拒否する）。
 - 同じストア内で match_id が重複しないこと。
 
 違反は `invalid_argument`（書き込み時）または読み込みエラーです。
