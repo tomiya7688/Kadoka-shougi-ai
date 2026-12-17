@@ -119,7 +119,8 @@ target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
-  tools/training_recipe/src/training_template_validation.cpp tools/training_recipe/src/training_template_json.cpp)
+  tools/training_recipe/src/training_template_validation.cpp tools/training_recipe/src/training_template_json.cpp
+  tools/training_recipe/src/katai_recipe.cpp)
 
 add_dependencies(kadoka_shogi_training_recipe kadoka_rule_check)
 target_link_libraries(kadoka_shogi_training_recipe PUBLIC kadoka_shogi_json)
@@ -133,6 +134,9 @@ if(BUILD_TESTING)
   add_executable(training_recipe_test tests/training_recipe_test.cpp)
   target_link_libraries(training_recipe_test PRIVATE kadoka_shogi_training_recipe)
   add_test(NAME training_recipe_test COMMAND training_recipe_test)
+  add_executable(katai_recipe_test tests/katai_recipe_test.cpp)
+  target_link_libraries(katai_recipe_test PRIVATE kadoka_shogi_training_recipe)
+  add_test(NAME katai_recipe_test COMMAND katai_recipe_test)
 endif()
 
 # { 責務: [kadoka_shogi_best_manifest: 3層構成manifestと競技個体Registryを提供する], 依存: [kadoka_rule_check] }
