@@ -352,6 +352,17 @@ endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
+# { 責務: [kadoka_trap_nezumi: トラップネズミの相手モデル・安全な搾取・評価集計を提供する], 依存: [] }
+add_library(kadoka_trap_nezumi tools/trap_nezumi/src/trap_nezumi.cpp)
+target_include_directories(kadoka_trap_nezumi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trap_nezumi/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_trap_nezumi_test: 相手モデル・安全条件・取消・同点・永続化・評価集計を検証する], 依存: [kadoka_trap_nezumi] }
+  add_executable(kadoka_trap_nezumi_test tests/trap_nezumi_test.cpp)
+  target_link_libraries(kadoka_trap_nezumi_test PRIVATE kadoka_trap_nezumi)
+  add_test(NAME kadoka_trap_nezumi_test COMMAND kadoka_trap_nezumi_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
@@ -375,6 +386,22 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_tree_search_strategy_test PRIVATE kadoka_shogi_tree_strategy)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
+
+# { 責務: [kadoka_shogi_ego_guitar: エゴギターマシーンの Gumbel 根候補選択・Sequential Halving・PUCT比較・予算配分・バッチ計画・manifest を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_ego_guitar tools/ego_guitar/src/ego_guitar_search.cpp)
+
+target_include_directories(kadoka_shogi_ego_guitar PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ego_guitar/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_ego_guitar_search_test: Gumbel根探索・SH・取消・期限・不正入力・PUCT比較・予算配分・バッチ計画・manifest を検証する], 依存: [kadoka_shogi_ego_guitar] }
+  add_executable(kadoka_ego_guitar_search_test tests/ego_guitar_search_test.cpp)
+  target_link_libraries(kadoka_ego_guitar_search_test PRIVATE kadoka_shogi_ego_guitar)
+  add_test(NAME kadoka_ego_guitar_search_test COMMAND kadoka_ego_guitar_search_test)
+endif()
+
+# { 責務: [kadoka_ego_guitar_synthetic_bench: 合成問題で 10〜256 simulation の Gumbel と PUCT の最善手一致率を出す（実戦強度ではない）], 依存: [kadoka_shogi_ego_guitar] }
+add_executable(kadoka_ego_guitar_synthetic_bench tools/ego_guitar/bench/synthetic_bench.cpp)
+target_link_libraries(kadoka_ego_guitar_synthetic_bench PRIVATE kadoka_shogi_ego_guitar)
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
@@ -821,4 +848,16 @@ if(BUILD_TESTING)
   add_executable(bad_move_label_test tests/bad_move_label_test.cpp)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
+endif()
+
+# { 責務: [kadoka_namida_golem_cfr: 涙のハートゴーレムの CFR / CFR+ / DCFR 参照実装（Kuhn poker）と、artifact・反実仮想記録の検査を提供する], 依存: [] }
+add_library(kadoka_namida_golem_cfr tools/namida_golem/src/cfr_solver.cpp)
+
+target_include_directories(kadoka_namida_golem_cfr
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/namida_golem/include)
+
+if(BUILD_TESTING)
+  add_executable(namida_golem_cfr_test tests/namida_golem_cfr_test.cpp)
+  target_link_libraries(namida_golem_cfr_test PRIVATE kadoka_namida_golem_cfr)
+  add_test(NAME namida_golem_cfr_test COMMAND namida_golem_cfr_test)
 endif()
