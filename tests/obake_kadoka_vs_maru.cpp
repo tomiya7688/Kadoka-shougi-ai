@@ -13,6 +13,7 @@
 #include <iostream>
 #include <optional>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -141,12 +142,70 @@ class MaruHeadless final : public Engine {
   "副作用": { "標準出力": "集計を書く" },
   "補足": ["勝率の数値は実行環境に依存しないが、まるの seed と Kadoka の seed を固定して再現する"]
 } */
+/* {
+  "責務": { "apply_override": "key=value の指定を、かどかの設定の該当項目へ書く（調整の比較用）" },
+  "処理": ["既知の項目名だけを受け付け、値を整数として書く", "未知の項目名は例外にする"],
+  "引数": { "config": "書き換える設定", "key": "項目名", "value": "値（整数。真偽は 0 か 1）" },
+  "エラー": { "std::invalid_argument": "未知の項目名のとき" }
+} */
+void apply_override(KadokaConfig& config, const std::string& key, long long value) {
+    if (key == "occlusion_miss_per_10000") {
+        config.occlusion_miss_per_10000 = static_cast<std::uint32_t>(value);
+    } else if (key == "exploration_per_10000") {
+        config.exploration_per_10000 = static_cast<std::uint32_t>(value);
+    } else if (key == "exploration_budget") {
+        config.exploration_budget = static_cast<std::uint32_t>(value);
+    } else if (key == "candidate_limit") {
+        config.candidate_limit = static_cast<std::uint32_t>(value);
+    } else if (key == "distraction_enabled") {
+        config.distraction_enabled = value != 0;
+    } else if (key == "distraction_rate_per_10000") {
+        config.distraction_rate_per_10000 = static_cast<std::uint32_t>(value);
+    } else if (key == "episode_memory_enabled") {
+        config.episode_memory_enabled = value != 0;
+    } else if (key == "check_awareness_enabled") {
+        config.check_awareness_enabled = value != 0;
+    } else if (key == "mobility_weight") {
+        config.mobility_weight = static_cast<std::int32_t>(value);
+    } else if (key == "capture_weight") {
+        config.capture_weight = static_cast<std::int32_t>(value);
+    } else if (key == "memory_weight") {
+        config.memory_weight = static_cast<std::int32_t>(value);
+    } else if (key == "noise_amplitude") {
+        config.noise_amplitude = static_cast<std::int32_t>(value);
+    } else if (key == "check_bonus") {
+        config.check_bonus = static_cast<std::int32_t>(value);
+    } else if (key == "king_exposure_penalty") {
+        config.king_exposure_penalty = static_cast<std::int32_t>(value);
+    } else if (key == "uchifuzume_penalty") {
+        config.uchifuzume_penalty = static_cast<std::int32_t>(value);
+    } else {
+        throw std::invalid_argument("未知の設定項目: " + key);
+    }
+}
+
 int main(int argc, char** argv) {
     const std::size_t games = argc > 1 ? static_cast<std::size_t>(std::strtoull(argv[1], nullptr, 10)) : 200U;
     // 省略時は既定の遮蔽見落とし確率（KadokaConfig の既定値）を使う
     const bool override_miss = argc > 2;
     const auto miss = static_cast<std::uint32_t>(override_miss ? std::strtoul(argv[2], nullptr, 10) : 0UL);
     // 王手の知覚の切り替え（比較の原因分析用）。省略時は既定値
+    // 4 番目以降は key=value の設定上書き（調整の比較用。既定値は変えない）
+    std::vector<std::pair<std::string, long long>> overrides;
+    // seed_base は両者の seed に加える基点（held-out 測定用。既定 0）。測定前に決めた値だけを使う（#216）
+    std::uint64_t seed_base = 0;
+    for (int index = 4; index < argc; ++index) {
+        const std::string arg = argv[index];
+        const auto eq = arg.find('=');
+        if (eq == std::string::npos) {
+            continue;
+        }
+        if (arg.substr(0, eq) == "seed_base") {
+            seed_base = std::strtoull(arg.substr(eq + 1).c_str(), nullptr, 10);
+            continue;
+        }
+        overrides.emplace_back(arg.substr(0, eq), std::stoll(arg.substr(eq + 1)));
+    }
     const bool override_check = argc > 3;
     const bool check_awareness = override_check ? std::strtoul(argv[3], nullptr, 10) != 0UL : true;
 
@@ -158,6 +217,8 @@ int main(int argc, char** argv) {
     std::size_t losses = 0;
     std::size_t draws = 0;
     std::size_t unresolved_ply_limit = 0;
+    // 千日手・同一局面の再現などで再対局（ReplayRequired）になった局。勝敗に数えない（#216）
+    std::size_t replay_required = 0;
     std::size_t unresolved_kadoka_stopped = 0;
     std::size_t unresolved_maru_stopped = 0;
     std::uint64_t kadoka_illegal = 0;
@@ -170,17 +231,20 @@ int main(int argc, char** argv) {
 
     for (std::size_t game = 0; game < games; ++game) {
         KadokaConfig config{};
-        config.seed = game + 1U;
+        config.seed = game + 1U + seed_base;
         if (override_miss) {
             config.occlusion_miss_per_10000 = miss;
         }
         if (override_check) {
             config.check_awareness_enabled = check_awareness;
         }
+        for (const auto& [key, value] : overrides) {
+            apply_override(config, key, value);
+        }
         KadokaEngine kadoka(config);
         // まるの seed も局ごとに変える（既定 seed の固定を避ける）
         MaruConfig maru_config{};
-        maru_config.seed = game + 1000U;
+        maru_config.seed = game + 1000U + seed_base;
         MaruHeadless maru(maru_config);
 
         // 先後を交互にする。偶数局はかどかが先手
@@ -206,6 +270,8 @@ int main(int argc, char** argv) {
             } else {
                 ++losses;
             }
+        } else if (match.outcome.result == GameResult::ReplayRequired) {
+            ++replay_required;
         } else if (match.outcome.reason == GameEndReason::PlyLimit) {
             ++unresolved_ply_limit;
         } else if (match.stopped_side.has_value()) {
@@ -226,7 +292,8 @@ int main(int argc, char** argv) {
     const double win_rate_attempt_as_loss =
         as_loss_decided == 0U ? 0.0 : static_cast<double>(wins) / static_cast<double>(as_loss_decided);
     std::cout << "obake_kadoka vs obake_maru: games=" << games << " kadoka_wins=" << wins << " kadoka_losses=" << losses
-              << " draws=" << draws << " unresolved_ply_limit=" << unresolved_ply_limit
+              << " draws=" << draws << " seed_base=" << seed_base << " replay_required=" << replay_required
+              << " unresolved_ply_limit=" << unresolved_ply_limit
               << " unresolved_kadoka_attempt_stop=" << unresolved_kadoka_stopped
               << " unresolved_maru_attempt_stop=" << unresolved_maru_stopped << " win_rate_decided=" << win_rate
               << " wilson95_lower_decided=" << wilson_lower(wins, decided)
