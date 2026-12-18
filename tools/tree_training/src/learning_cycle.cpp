@@ -16,6 +16,12 @@ namespace kadoka::tree_training {
 namespace {
 
 // {
+//   責務: [kLeaguePoolEmptySource: リーグの棋譜が空のために own_games に落ちたことを表す、記録上の元の名前],
+//   補足: [effective_sources に理由ごと残す（#323）。own_games の既定の名前とは別の名前にして、落ちたことを区別できるようにする]
+// }
+constexpr const char* kLeaguePoolEmptySource = "own_games:league_pool_empty";
+
+// {
 //   責務: [fnv1a64: 文字列の FNV-1a 64bit ハッシュを返す],
 //   処理: [1: オフセット基底から始める] [2: 各バイトを XOR して素数を掛ける],
 //   引数: [text: ハッシュする文字列],
@@ -82,9 +88,9 @@ void validate_plan(const LearningCyclePlan& plan) {
 }
 
 // {
-//   責務: [select_training_games: 学習データの元の規則で、このイベントで学習する棋譜を選ぶ],
-//   処理: [1: own_games は自分の対局だけ] [2: league_all はリーグの棋譜（無ければ自分の対局）] [3: auto は、自分の対局の累計が閾値未満でリーグの棋譜があれば league_all、そうでなければ own_games] [4: league_random_mix は自分の対局に、リーグの棋譜から seed で無作為に取った mix_ratio 分を混ぜる],
-//   引数: [plan: ループの条件] [own: このイベントの自分の対局] [own_total: これまでに学んだ自分の対局の累計] [seed: 無作為な選択の種] [used: 実際に使った元の名前の出力],
+//   責務: [select_training_games: 学習データの元の規則で、このイベントで学習する棋譜を選ぶ。リーグの棋譜が空なら own_games に落ち、その理由を記録する（#323）],
+//   処理: [1: リーグの棋譜が空で own_games 以外が選ばれていたら、own_games:league_pool_empty と記録して自分の対局を返す（#323 の落ち先）] [2: own_games は自分の対局だけ] [3: league_all はリーグの棋譜] [4: auto は、自分の対局の累計が閾値未満でリーグの棋譜があれば league_all、そうでなければ own_games] [5: league_random_mix は自分の対局に、リーグの棋譜から seed で無作為に取った mix_ratio 分を混ぜる],
+//   引数: [plan: ループの条件] [own: このイベントの自分の対局] [own_total: これまでに学んだ自分の対局の累計] [seed: 無作為な選択の種] [used: 実際に使った元の名前の出力（落ちた時は own_games:league_pool_empty）],
 //   戻り値: [games: 学習する棋譜],
 //   副作用: [なし],
 //   エラー: [なし]
@@ -92,11 +98,16 @@ void validate_plan(const LearningCyclePlan& plan) {
 std::vector<GameRecord> select_training_games(const LeagueLoopPlan& plan, const std::vector<GameRecord>& own,
                                               std::uint64_t own_total, std::uint64_t seed, std::string& used) {
     const bool has_pool = !plan.league_pool.empty();
+    // リーグの棋譜が無い時は、リーグを使う元（league_all・league_random_mix・auto）も自分の対局に落ちる。理由を残すため、名前を分ける（#323）。
+    if (plan.data_source != TrainingDataSource::OwnGames && !has_pool) {
+        used = kLeaguePoolEmptySource;
+        return own;
+    }
     TrainingDataSource source = plan.data_source;
     if (source == TrainingDataSource::Auto)
         source = (own_total < plan.auto_own_games_threshold && has_pool) ? TrainingDataSource::LeagueAll
                                                                          : TrainingDataSource::OwnGames;
-    if (source == TrainingDataSource::OwnGames || !has_pool) {
+    if (source == TrainingDataSource::OwnGames) {
         used = "own_games";
         return own;
     }

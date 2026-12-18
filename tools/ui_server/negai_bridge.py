@@ -46,6 +46,11 @@ class NegaiBridge:
                 if value not in ALLOWED_STRINGS[key]:
                     raise ValueError("%s must be one of %s" % (key, ", ".join(ALLOWED_STRINGS[key])))
                 continue
+            # リーグの棋譜フォルダのパスだけは文字列で通す（#323）。空でなく、長すぎる値は拒否する。
+            if key == "league_games_dir":
+                if not isinstance(value, str) or not value or len(value) > 1024:
+                    raise ValueError("league_games_dir must be a non-empty path of at most 1024 characters")
+                continue
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError("%s must be a number" % key)
         line = json.dumps(payload, separators=(",", ":"))

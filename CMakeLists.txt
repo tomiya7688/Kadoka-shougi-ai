@@ -384,7 +384,8 @@ add_library(kadoka_shogi_tree_training
   tools/tree_training/src/tree_search_compare.cpp
   tools/tree_training/src/tree_search_log.cpp
   tools/tree_training/src/recipe_link.cpp
-  tools/tree_training/src/learning_cycle.cpp)
+  tools/tree_training/src/learning_cycle.cpp
+  tools/tree_training/src/league_pool.cpp)
 
 add_dependencies(kadoka_shogi_tree_training kadoka_rule_check)
 
@@ -393,6 +394,8 @@ target_include_directories(kadoka_shogi_tree_training PUBLIC ${CMAKE_CURRENT_SOU
 target_link_libraries(kadoka_shogi_tree_training PUBLIC kadoka_shogi_core kadoka_shogi_pure_tree
                       kadoka_shogi_tree_strategy kadoka_shogi_dataset_registry kadoka_shogi_dataset_transformer
                       kadoka_shogi_training_recipe)
+# リーグの棋譜（games.jsonl）の解析に JSON の解析器を使う（#323）。
+target_link_libraries(kadoka_shogi_tree_training PRIVATE kadoka_shogi_json)
 
 if(BUILD_TESTING)
   # { 責務: [tree_training_test: 生統計の保持と重み見え方、自己対局の再現性、空木からの取り込み、データ源の分離、パッケージの往復を検証する], 依存: [kadoka_shogi_tree_training] }

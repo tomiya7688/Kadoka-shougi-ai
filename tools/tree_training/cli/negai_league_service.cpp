@@ -4,6 +4,7 @@
 // }
 
 #include "kadoka/tree_strategy/tree_search_strategy.hpp"
+#include "kadoka/tree_training/league_pool.hpp"
 #include "kadoka/tree_training/learning_cycle.hpp"
 #include "kadoka/tree_training/tree_search_compare.hpp"
 
@@ -85,7 +86,7 @@ std::uint32_t bounded(const std::string& json, const std::string& key, std::uint
 
 // {
 //   責務: [LoopJob: 実行中または完了したループ1件の状態を、スレッド間で安全に保持する],
-//   フィールド: [state: idle・running・stopping・done・stopped・failed] [total_rounds: 全ラウンド数] [current_round: 実行中のラウンド（0始まり）] [rounds: 確定したラウンドの記録] [message: 失敗の理由] [stop: 停止の要求] [worker: 実行スレッド] [learn_every_n_games・data_source: 実行中のジョブの N と学習データの元] [last_trigger_count: trigger が前回ジョブを起動した時のリーグの対局数]
+//   フィールド: [state: idle・running・stopping・done・stopped・failed] [total_rounds: 全ラウンド数] [current_round: 実行中のラウンド（0始まり）] [rounds: 確定したラウンドの記録] [message: 失敗の理由] [stop: 停止の要求] [worker: 実行スレッド] [learn_every_n_games・data_source: 実行中のジョブの N と学習データの元] [last_trigger_count: trigger が前回ジョブを起動した時のリーグの対局数] [league_pool_games・league_skipped_rows: 読み込んだリーグの棋譜の局数と、対象外にした行数（#323）]
 // }
 struct LoopJob {
     std::mutex mutex;
@@ -99,6 +100,8 @@ struct LoopJob {
     std::uint32_t learn_every_n_games{0};
     std::string data_source{"own_games"};
     std::uint64_t last_trigger_count{0};
+    std::uint64_t league_pool_games{0};
+    std::uint64_t league_skipped_rows{0};
     kadoka::tree_strategy::PuctStrategy strategy{1.0};
 };
 
@@ -128,7 +131,9 @@ std::string status_json(const LoopJob& job) {
            ",\"rounds_done\":" + std::to_string(job.rounds.size()) +
            ",\"accepted_rounds\":" + std::to_string(accepted) +
            ",\"learn_every_n_games\":" + std::to_string(job.learn_every_n_games) + ",\"data_source\":\"" +
-           job.data_source + "\",\"message\":\"" + job.message + "\"}";
+           job.data_source + "\",\"league_pool_games\":" + std::to_string(job.league_pool_games) +
+           ",\"league_skipped_rows\":" + std::to_string(job.league_skipped_rows) + ",\"message\":\"" + job.message +
+           "\"}";
 }
 
 // {
@@ -156,6 +161,7 @@ void join_if_finished(LoopJob& job) {
 std::string start_job(LoopJob& job, const std::string& request) {
     join_if_finished(job);
     LeagueLoopPlan plan{};
+    kadoka::tree_training::LeaguePoolLoad league_load{};
     try {
         plan.rounds = bounded(request, "rounds", 3, 1, 1000);
         plan.self_play.games = bounded(request, "games", 8, 1, 10000);
@@ -175,6 +181,12 @@ std::string start_job(LoopJob& job, const std::string& request) {
         if (!source)
             throw std::invalid_argument("data_source must be league_all, own_games, auto or league_random_mix");
         plan.data_source = *source;
+        // リーグの棋譜フォルダ（games.jsonl の入った所）。無ければ空のまま（league_all 等は own_games に落ち、記録に残る）（#323）。
+        const std::string league_dir = find_string(request, "league_games_dir");
+        if (!league_dir.empty()) {
+            league_load = kadoka::tree_training::load_league_pool(league_dir);
+            plan.league_pool = league_load.games;
+        }
         if (const auto ratio = find_number(request, "mix_ratio")) {
             if (!(*ratio >= 0.0 && *ratio <= 1.0))
                 throw std::invalid_argument("mix_ratio must be between 0 and 1");
@@ -202,6 +214,8 @@ std::string start_job(LoopJob& job, const std::string& request) {
     job.state = "running";
     job.learn_every_n_games = plan.learn_every_n_games;
     job.data_source = kadoka::tree_training::training_data_source_name(plan.data_source);
+    job.league_pool_games = league_load.games.size();
+    job.league_skipped_rows = league_load.skipped_rows;
     job.total_rounds = plan.rounds;
     job.current_round = 0;
     job.rounds.clear();

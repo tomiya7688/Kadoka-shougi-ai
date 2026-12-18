@@ -180,7 +180,7 @@ struct LeagueLoopPlan {
 
 // {
 //   責務: [LeagueRound: 1ラウンドの記録（棋譜の勝敗と終局理由の内訳・学習の結果・同条件比較・採用）を保持する],
-//   フィールド: [round: ラウンド番号（0始まり）] [champion_before・champion_after: ラウンドの前後の木の識別子] [games・black_wins・white_wins・draws: 自己対局の勝敗] [end_reasons: 終局理由ごとの局数（名前と局数の組）] [learned_games: 木に取り込めた局数] [comparison: 候補を第1側、採用中の木を第2側とした比較（N 局ごとの学習では、ラウンド内の全イベントの合計）] [accepted: ラウンド内で1回でも採用したら真] [learn_every_n_games: 実際に使った N] [data_source: 要求された学習データの元] [effective_sources: 実際に使った元（イベントごとの一意な名前。リーグの棋譜が無い場合は own_games になる）] [learn_events: 学習と判定を行った回数] [accepted_events: 採用した回数]
+//   フィールド: [round: ラウンド番号（0始まり）] [champion_before・champion_after: ラウンドの前後の木の識別子] [games・black_wins・white_wins・draws: 自己対局の勝敗] [end_reasons: 終局理由ごとの局数（名前と局数の組）] [learned_games: 木に取り込めた局数] [comparison: 候補を第1側、採用中の木を第2側とした比較（N 局ごとの学習では、ラウンド内の全イベントの合計）] [accepted: ラウンド内で1回でも採用したら真] [learn_every_n_games: 実際に使った N] [data_source: 要求された学習データの元] [effective_sources: 実際に使った元（イベントごとの一意な名前。リーグの棋譜が空の時は own_games:league_pool_empty に落ち、理由を残す（#323））] [learn_events: 学習と判定を行った回数] [accepted_events: 採用した回数]
 // }
 struct LeagueRound {
     std::uint32_t round{0};

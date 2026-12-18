@@ -167,8 +167,8 @@
 - 初期学習データは必須にしません。必要な場合だけ、呼び出し側が軽量リーグの棋譜を `learn_games` で先に取り込んだ木を `initial` に渡します。木の設計では、初期データは要りません（空の木から始められます）。
 - 既存の `run_learning_cycle`（一様ランダムの棋譜を契機ごとに取り込む）は残します。ループは、棋譜を木自身の対局で作る点が違います。
 - GUI からの実行（D-55）: 常駐プロセス `negai_league_service` が、開始・進捗・停止・結果取得を JSON の1行ずつで受けます（`run_league_loop` の `LeagueLoopControl`）。画面は [願いの大樹 ループ画面](../../ui/NEGAI_LEAGUE_LOOP_UI_V1.md) です。#98・#99 への組み込みは未実装です（#197）。
-- 実装済み（D-56・D-57）: N 局ごとの学習（`learn_every_n_games`。既定 8、仮の値 #197）と、学習データの元の選択（`league_all`・`own_games`・`auto`・`league_random_mix`。既定 `own_games`）、`trigger` 命令。リーグの棋譜が無い間は `own_games` に落ち、記録に残します。
-- 未実装: 公式リーグとの接続、リアルタイムの取り込み、リーグの棋譜の取り込み、AI のリーグ登録と実行の GUI、統合の画面（D-58）への組み込み（#197、#323、#428）。設計は [ループ画面](../../ui/NEGAI_LEAGUE_LOOP_UI_V1.md) に書きました。D-57 の分（ネガイの N の既定 8・仮の値 #197、学習データの元の既定 `own_games`、自動選択の規則、共通の入口の雛形）も同じ文書にあります（N と学習データの選択は実装済み）。軽量リーグの参加者数は固定しません。判定の閾値（`min_score_rate`）は仮の値です（#197）。
+- 実装済み（D-56・D-57）: N 局ごとの学習（`learn_every_n_games`。既定 8、仮の値 #197）と、学習データの元の選択（`league_all`・`own_games`・`auto`・`league_random_mix`。既定 `own_games`）、`trigger` 命令。リーグの棋譜（`league_games_dir` のフォルダの `.jsonl`。usi_match の games.jsonl の形式）を読み、`league_all` などに渡します（#323）。リーグの棋譜が空の間は `own_games` に落ち、`effective_sources` に `own_games:league_pool_empty` と理由を残します。
+- 未実装: 公式リーグとの接続、リアルタイムの取り込み、AI のリーグ登録と実行の GUI、統合の画面（D-58）への組み込み（#197、#323、#428）。設計は [ループ画面](../../ui/NEGAI_LEAGUE_LOOP_UI_V1.md) に書きました。D-57 の分（ネガイの N の既定 8・仮の値 #197、学習データの元の既定 `own_games`、自動選択の規則、共通の入口の雛形）も同じ文書にあります（N と学習データの選択は実装済み）。軽量リーグの参加者数は固定しません。判定の閾値（`min_score_rate`）は仮の値です（#197）。
 
 ### 千日手の扱い（#217、Core に一本化）
 

@@ -6,18 +6,21 @@
 #include "kadoka/position.hpp"
 #include "kadoka/training/training_recipe.hpp"
 #include "kadoka/tree_strategy/tree_search_strategy.hpp"
+#include "kadoka/tree_training/league_pool.hpp"
 #include "kadoka/tree_training/learning_cycle.hpp"
 #include "kadoka/tree_training/negai_package.hpp"
 #include "kadoka/tree_training/recipe_link.hpp"
 #include "kadoka/tree_training/tree_search_compare.hpp"
 #include "kadoka/tree_training/tree_training_base.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -541,8 +544,9 @@ void test_league_loop_every_n() {
     // リーグの棋譜が無い時は、league_all も own_games になり、記録に残る。
     plan.data_source = kadoka::tree_training::TrainingDataSource::LeagueAll;
     outcome = kadoka::tree_training::run_league_loop(initial, plan);
-    require(outcome.rounds[0].data_source == "league_all" && outcome.rounds[0].effective_sources[0] == "own_games",
-            "league_all without league data must fall back to own_games and say so");
+    require(outcome.rounds[0].data_source == "league_all" &&
+                outcome.rounds[0].effective_sources[0] == "own_games:league_pool_empty",
+            "league_all without league data must fall back to own_games and record the reason");
 
     // リーグの棋譜がある時の選択。
     SelfPlayConfig pool_config{};
@@ -571,6 +575,144 @@ void test_league_loop_every_n() {
     require(!kadoka::tree_training::parse_training_data_source("mixed"), "unknown names must be rejected");
 }
 
+// {
+//   責務: [write_league_rows: 棋譜の列を usi_match の games.jsonl と同じ行の形で書き出す（a が先手の局と後手の局を交互にする）],
+//   処理: [1: 局ごとに a_is_black を交互にする] [2: 勝敗を a_win・b_win・draw に直す] [3: 1行1局の JSON として書く],
+//   引数: [file: 書き出し先] [games: 書き出す棋譜],
+//   戻り値: [なし],
+//   副作用: [file を作る・上書きする],
+//   エラー: [書けなければ runtime_error]
+// }
+void write_league_rows(const std::filesystem::path& file, const std::vector<GameRecord>& games) {
+    std::ofstream out(file);
+    require(static_cast<bool>(out), "the test must be able to write the league file");
+    for (std::size_t index = 0; index < games.size(); ++index) {
+        const GameRecord& game = games[index];
+        const bool a_is_black = index % 2 == 0;
+        std::string result = "draw";
+        if (game.result == GameResult::BlackWin)
+            result = a_is_black ? "a_win" : "b_win";
+        else if (game.result == GameResult::WhiteWin)
+            result = a_is_black ? "b_win" : "a_win";
+        out << "{\"game\": " << index << ", \"a_is_black\": " << (a_is_black ? "true" : "false") << ", \"result\": \""
+            << result << "\", \"reason\": \"win\", \"plies\": " << game.moves_usi.size() << ", \"moves\": [";
+        for (std::size_t move = 0; move < game.moves_usi.size(); ++move)
+            out << (move == 0 ? "\"" : ", \"") << game.moves_usi[move] << "\"";
+        out << "]}\n";
+    }
+}
+
+// {
+//   責務: [test_league_pool_loading: リーグの棋譜フォルダを読み、棋譜の結果と由来と対象外の行を確かめる],
+//   処理: [1: 自己対局を usi_match の形で書き出す] [2: フォルダを読み、先後の勝ちが元の結果に戻ることを確かめる] [3: 形式の違う行と .jsonl でないファイルを数える] [4: 無いフォルダは invalid_argument にする],
+//   引数: [なし], 戻り値: [なし], 副作用: [一時フォルダを作って消す], エラー: [失敗は例外]
+// }
+void test_league_pool_loading() {
+    SelfPlayConfig config{};
+    config.seed = 77;
+    config.games = 4;
+    config.max_plies = 16;
+    config.dataset_id = "pool_src";
+    config.game_id_prefix = "ps";
+    const std::vector<GameRecord> generated = kadoka::tree_training::generate_self_play_games(config);
+
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kadoka_league_pool_loading_test";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    write_league_rows(dir / "b_round.jsonl", generated);
+    {
+        // 形式の違う行（JSON でない行、結果が不明な行）は対象外にする。
+        std::ofstream extra(dir / "a_round.jsonl");
+        extra << "not json at all\n";
+        extra << "{\"a_is_black\": true, \"result\": \"unknown\", \"moves\": []}\n";
+    }
+    std::ofstream(dir / "notes.txt") << "{\"moves\": [], \"result\": \"draw\", \"a_is_black\": true}\n";
+
+    const auto load = kadoka::tree_training::load_league_pool(dir);
+    require(load.files == 2, "only the .jsonl files must be read");
+    require(load.skipped_rows == 2, "rows of another format must be skipped and counted");
+    require(load.games.size() == generated.size(), "every valid league row must become a game");
+    for (std::size_t index = 0; index < generated.size(); ++index) {
+        const GameRecord& game = load.games[index];
+        require(game.result == generated[index].result, "the winner must be restored from a_is_black");
+        require(game.moves_usi == generated[index].moves_usi, "the moves must be kept as they are");
+        require(game.source == DataSource::League, "league games must keep the league source");
+        require(game.dataset_id == "league_pool", "league games must use the league dataset id");
+    }
+    // 同じ棋譜を二重に学習しないよう、game_id は一意である。
+    std::vector<std::string> ids;
+    for (const GameRecord& game : load.games)
+        ids.push_back(game.game_id);
+    std::sort(ids.begin(), ids.end());
+    require(std::adjacent_find(ids.begin(), ids.end()) == ids.end(), "league game ids must be unique");
+
+    expect_invalid_argument([&dir]() { (void)kadoka::tree_training::load_league_pool(dir / "missing"); },
+                            "a missing league directory must be rejected");
+    std::filesystem::remove_all(dir);
+}
+
+// {
+//   責務: [test_league_pool_sources: リーグの棋譜を league_all が使うこと、空の時だけ own_games に落ちて理由が残ることを確かめる],
+//   処理: [1: リーグの棋譜フォルダから読んだ棋譜を league_all に渡し、effective_sources と学習した局数を確かめる] [2: 同じ計画で棋譜が空なら own_games:league_pool_empty に落ちることを確かめる] [3: N=2 の2回の学習で、リーグの棋譜を使ったことを記録する],
+//   引数: [なし], 戻り値: [なし], 副作用: [一時フォルダを作って消す], エラー: [失敗は例外]
+// }
+void test_league_pool_sources() {
+    const PuctStrategy strategy(1.0);
+    kadoka::tree_training::LeagueLoopPlan plan{};
+    plan.rounds = 1;
+    plan.self_play.seed = 3;
+    plan.self_play.games = 4;
+    plan.self_play.max_plies = 16;
+    plan.self_play.opening_plies = 4;
+    plan.self_play.simulations = 2;
+    plan.self_play.dataset_id = "src_loop";
+    plan.self_play.game_id_prefix = "sl";
+    plan.side = CompareSide{"loop", &strategy, kadoka::tree_training::all_sources_weight()};
+    plan.compare.seed = 4;
+    plan.compare.pairs = 1;
+    plan.compare.max_plies = 16;
+    plan.compare.opening_plies = 2;
+    plan.compare.simulations = 2;
+    plan.learn_every_n_games = 2;
+    const TreeTrainingBaseModel initial;
+
+    // リーグの棋譜が空: league_all は own_games に落ち、理由が残る。
+    plan.data_source = kadoka::tree_training::TrainingDataSource::LeagueAll;
+    auto outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].effective_sources.size() == 1 &&
+                outcome.rounds[0].effective_sources[0] == "own_games:league_pool_empty",
+            "an empty league pool must fall back to own_games with the reason");
+    require(outcome.rounds[0].learned_games == 4, "the fallback must learn the own games only");
+
+    // リーグの棋譜を読み込んで league_all に渡す。
+    SelfPlayConfig pool_config{};
+    pool_config.seed = 42;
+    pool_config.games = 6;
+    pool_config.max_plies = 16;
+    pool_config.dataset_id = "pool_src";
+    pool_config.game_id_prefix = "pp";
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kadoka_league_pool_sources_test";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    write_league_rows(dir / "games.jsonl", kadoka::tree_training::generate_self_play_games(pool_config));
+    plan.league_pool = kadoka::tree_training::load_league_pool(dir).games;
+    require(plan.league_pool.size() == 6, "the league pool must hold the six games read from the folder");
+
+    outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].effective_sources.size() == 1 && outcome.rounds[0].effective_sources[0] == "league_all",
+            "league_all must use the league pool when it is not empty");
+    require(outcome.rounds[0].learned_games == 12, "league_all must learn the pool at each of the two events");
+    require(outcome.rounds[0].learn_events == 2, "N=2 must run two events");
+
+    // 同じ元でも、リーグの棋譜を読めた時は落ち先の理由が付かない。
+    plan.data_source = kadoka::tree_training::TrainingDataSource::LeagueRandomMix;
+    outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].effective_sources.size() == 1 &&
+                outcome.rounds[0].effective_sources[0] == "league_random_mix",
+            "league_random_mix must not record a fallback when the pool is read");
+    std::filesystem::remove_all(dir);
+}
+
 } // namespace
 
 int main() {
@@ -586,6 +728,8 @@ int main() {
         test_two_model_comparison();
         test_league_loop();
         test_league_loop_every_n();
+        test_league_pool_loading();
+        test_league_pool_sources();
     } catch (const std::exception& error) {
         std::cerr << "tree_learning_cycle_test: " << error.what() << "\n";
         return EXIT_FAILURE;

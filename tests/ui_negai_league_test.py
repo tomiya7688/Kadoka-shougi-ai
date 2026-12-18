@@ -8,6 +8,7 @@ import http.client
 import importlib.util
 import json
 import os
+import tempfile
 import threading
 import time
 import unittest
@@ -110,7 +111,29 @@ class NegaiApiTest(unittest.TestCase):
         _, result = self.post({"cmd": "result"})
         record = result["result"]["rounds"][0]
         self.assertEqual((record["learn_every_n_games"], record["learn_events"], record["data_source"]), (2, 2, "auto"))
-        self.assertEqual(record["effective_sources"], ["own_games"])
+        # リーグの棋譜フォルダが無いので、auto は own_games に落ち、理由が残る（#323）。
+        self.assertEqual(record["effective_sources"], ["own_games:league_pool_empty"])
+
+    def test_league_games_dir_feeds_league_all(self):
+        # リーグの棋譜フォルダを渡すと league_all がその棋譜を使い、無い時は own_games に落ちて理由が残る（#323）。
+        if not self.service:
+            self.skipTest("NEGAI_LEAGUE_SERVICE is not set")
+        small = {"rounds": 1, "games": 2, "learn_every_n_games": 1, "max_plies": 16, "simulations": 2, "compare_pairs": 1, "opening_plies": 2}
+        with tempfile.TemporaryDirectory() as folder:
+            rows = [{"a_is_black": True, "result": "a_win", "moves": []}, {"a_is_black": False, "result": "b_win", "moves": []}, {"result": "unknown"}]
+            Path(folder, "games.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            status, body = self.post(dict(small, cmd="start", data_source="league_all", league_games_dir=folder))
+            self.assertEqual(status, 200)
+            self.assertEqual((body["league_pool_games"], body["league_skipped_rows"]), (2, 1))
+            self.wait_for("done")
+            _, result = self.post({"cmd": "result"})
+            self.assertEqual(result["result"]["rounds"][0]["effective_sources"], ["league_all"])
+            status, _ = self.post(dict(small, cmd="start", data_source="league_all", league_games_dir=str(Path(folder, "missing"))))
+            self.assertEqual(status, 400)
+        self.post(dict(small, cmd="start", data_source="league_all"))
+        self.wait_for("done")
+        _, result = self.post({"cmd": "result"})
+        self.assertEqual(result["result"]["rounds"][0]["effective_sources"], ["own_games:league_pool_empty"])
 
     def test_out_of_range_values_return_400(self):
         if not self.service:
