@@ -12,13 +12,13 @@ from dataclasses import dataclass
 from typing import Optional, Protocol
 
 # 勝ちとみなす値の下限（値域の中点より上）。
-WIN_THRESHOLD = 0.5
+WIN_THRESHOLD = 0.5  # 初期値。実測で決める（#308）
 # 負けとみなす値の上限（値域の中点より下）。
-LOSS_THRESHOLD = -0.5
+LOSS_THRESHOLD = -0.5  # 初期値。実測で決める（#308）
 # 分布の確率和の許容誤差。
 PROBABILITY_SUM_TOLERANCE = 1e-9
 # CVaR の既定の下側の質量（最悪 10% の平均）。
-DEFAULT_CVAR_ALPHA = 0.1
+DEFAULT_CVAR_ALPHA = 0.1  # 初期値。実測で決める（#308）
 
 
 class DistributionError(ValueError):

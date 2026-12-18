@@ -29,12 +29,12 @@ from search_integration import DEFAULT_ANCHOR_SCALE_CP  # noqa: E402
 from usi_match import judge, wilson_interval  # noqa: E402
 
 # 同一計算量の条件（A/B と Pool 対局で共通。#308 で実測後に定める）。
-DEFAULT_DEPTH = 4
-DEFAULT_NODES = 6000
-DEFAULT_MAX_PLIES = 160
+DEFAULT_DEPTH = 4  # 初期値。実測で決める（#308）
+DEFAULT_NODES = 6000  # 初期値。実測で決める（#308）
+DEFAULT_MAX_PLIES = 160  # 初期値。実測で決める（#308）
 DEFAULT_EVAL = "material=1,king_safety=1"
-DEFAULT_MARGIN_CP = 50
-DEFAULT_SEED = 308
+DEFAULT_MARGIN_CP = 50  # 初期値。実測で決める（#308）
+DEFAULT_SEED = 308  # 初期値。実測で決める（#308）
 # Pool の対戦相手。role=training は学習データの対局に近い型、heldout は学習に使っていない評価の型。
 POOL_OPPONENTS = {
     "kadoka_d3_mat": {"depth": 3, "eval": "material=1", "role": "training"},

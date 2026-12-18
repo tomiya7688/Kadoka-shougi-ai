@@ -198,6 +198,18 @@ class ChooseTests(unittest.TestCase):
         for detail in result.details:
             self.assertAlmostEqual(detail["metrics"]["expected_value"], math.tanh(detail["score_cp"] / 600.0), places=3)
 
+    def test_equal_scores_keep_engine_order_under_ev(self) -> None:
+        # 期待値を探索に合わせると、同じ評価値の候補の点数は数値誤差だけが違う。ev 方針では誤差で順序を入れ替えない。
+        lines = [
+            CandidateLine(1, 2, 120, ("7g7f", "3c3d")),
+            CandidateLine(2, 2, 120, ("2g2f", "8c8d")),
+            CandidateLine(3, 2, 120, ("6g6f", "3c3d")),
+            CandidateLine(4, 2, 120, ("5g5f", "4a3b")),
+        ]
+        result = choose_with_distributions(self.model, self.tracker, lines, 60000, margin_cp=0, policy="ev", anchor_scale_cp=600.0)
+        self.assertEqual(result.move, "7g7f")
+        self.assertFalse(result.deviated)
+
     def test_errors(self) -> None:
         with self.assertRaises(IntegrationError):
             choose_with_distributions(self.model, self.tracker, [], 60000)

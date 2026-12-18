@@ -27,29 +27,29 @@ from risk_policy import GameContext, RiskPolicyError, select_policy_name
 from selector import PROVEN_LOSS, PROVEN_WIN, Candidate, SelectionResult, select_move
 
 # 詰みを示す評価値の下限。エンジンの詰み点（約 100 万）から手数を引いた値がこれ以上なら、勝ち（負けは符号反転）。
-MATE_SCORE_THRESHOLD = 900000
+MATE_SCORE_THRESHOLD = 900000  # 初期値。実測で決める（#308）
 # 最善手からこの評価値（cp）以内の候補だけを方針の採点にかける。既定値は #308 の A/B で決める。
-DEFAULT_MARGIN_CP = 50
+DEFAULT_MARGIN_CP = 50  # 初期値。実測で決める（#308）
 # 手数の段階の境界（手数がこの値未満なら序盤・中盤。#308 で実測後に定める）。
-OPENING_PLIES = 30
-MIDDLE_PLIES = 100
+OPENING_PLIES = 30  # 初期値。実測で決める（#308）
+MIDDLE_PLIES = 100  # 初期値。実測で決める（#308）
 # 残り時間が分からない（ノード数だけの指定）時に使う、短時間ではない値（ミリ秒）。
-UNKNOWN_REMAINING_MS = 60000
+UNKNOWN_REMAINING_MS = 60000  # 初期値。実測で決める（#308）
 # 方針の指定値。adaptive は文脈から決める。
 POLICY_ADAPTIVE = "adaptive"
 # 探索の評価値（cp）を期待値へ換算する尺度（tanh(cp / 尺度)）。0 は固定せず、末端の局面の分布をそのまま使う。
 # 既定値は #308 の A/B の結果で決める（初期値の 600 は歩 6 枚分で期待値が約 0.76 になる値）。
-DEFAULT_ANCHOR_SCALE_CP = 600.0
+DEFAULT_ANCHOR_SCALE_CP = 600.0  # 初期値。実測で決める（#308）
 # 傾き付けの探索範囲と、目標の期待値を支持点の端から離す幅。
-_TILT_LIMIT = 80.0
-_TARGET_MARGIN = 1e-3
+_TILT_LIMIT = 80.0  # 初期値。実測で決める（#308）
+_TARGET_MARGIN = 1e-3  # 初期値。実測で決める（#308）
 
 
 # 追加探索の対象にする候補の数と、分散の下限（#308 の A/B で決める初期値）。
-DEFAULT_EXTRA_TOPK = 3
-EXTRA_SEARCH_VARIANCE = 0.25
+DEFAULT_EXTRA_TOPK = 3  # 初期値。実測で決める（#308）
+EXTRA_SEARCH_VARIANCE = 0.25  # 初期値。実測で決める（#308）
 # リスク感応の backup のリスク係数（標準偏差 1 つ分を何点として差し引くか。#308 の A/B で決める初期値）。
-DEFAULT_RISK_LAMBDA = 0.5
+DEFAULT_RISK_LAMBDA = 0.5  # 初期値。実測で決める（#308）
 
 
 class IntegrationError(ValueError):

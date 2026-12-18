@@ -17,15 +17,15 @@ import numpy as np
 import native_kernel
 
 # カテゴリ分布の支持点の数（値域 [-1, 1] を等間隔に分ける。#308 の既定値）
-SUPPORT_SIZE = 9
+SUPPORT_SIZE = 9  # 初期値。実測で決める（#308）
 SUPPORT = np.linspace(-1.0, 1.0, SUPPORT_SIZE)
 # 分位点の数と水準（(i+0.5)/n。QuantileDistribution と同じ定義。#308 の既定値は 9 分位）
-QUANTILE_COUNT = 9
+QUANTILE_COUNT = 9  # 初期値。実測で決める（#308）
 QUANTILE_LEVELS = (np.arange(QUANTILE_COUNT) + 0.5) / QUANTILE_COUNT
 # 学習の既定値（#308 に値が無いため、初期値として置く）
-DEFAULT_EPOCHS = 400
-DEFAULT_LEARNING_RATE = 0.02
-DEFAULT_L2 = 1e-4
+DEFAULT_EPOCHS = 400  # 初期値。実測で決める（#308）
+DEFAULT_LEARNING_RATE = 0.02  # 初期値。実測で決める（#308）
+DEFAULT_L2 = 1e-4  # 初期値。実測で決める（#308）
 DEFAULT_SEED = 308
 # 重みの版の表記（予測の版。校正の版とは別に管理する）
 MODEL_VERSION_PREFIX = "distvalue-linear-v1"

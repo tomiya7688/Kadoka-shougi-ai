@@ -38,6 +38,8 @@
 | `setoption name Depth value <N>`                                          | なし                                          | 探索の深さを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)）                                                                                         |
 | `setoption name EvalTerms value <spec>`                                   | `info string EvalTerms error: ...`（不正な時のみ）  | 評価項目と重みを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)）                                                                                       |
 | `setoption name CandidateReport value <true/false>`                       | なし                                          | 根の全候補手の評価値と読み筋を出す（[候補手ごとの評価値の出力](#%E5%80%99%E8%A3%9C%E6%89%8B%E3%81%94%E3%81%A8%E3%81%AE%E8%A9%95%E4%BE%A1%E5%80%A4%E3%81%AE%E5%87%BA%E5%8A%9B)）。既定は false |
+| `setoption name RiskBackup value <X/off>`                                 | なし                                          | リスク感応の backup 探索へ切り替える（X は -10〜10 のリスク係数。[リスク感応の backup](#%E3%83%AA%E3%82%B9%E3%82%AF%E6%84%9F%E5%BF%9C%E3%81%AE-backup)）。off で通常のαβ探索                     |
+| `setoption name ScoreReport value <true/false>`                           | なし                                          | true なら通常の探索の後に `info depth <深さ> nodes <ノード数> score cp <評価値>` を出す                                                                                          |
 | `setoption name MultiPV value <N>`                                        | なし                                          | N が 2 以上なら根の上位 N 手を出す。既定は 1（出さない）                                                                                                                          |
 | `setoption ...`（上以外）                                                      | なし                                          | 無視                                                                                                                                                         |
 | `usinewgame`                                                              | なし                                          | 無視                                                                                                                                                         |
@@ -87,6 +89,18 @@
 - `pv` の先頭は候補手で、最後に完了した深さまでの読み筋です。`score cp` は手番側の視点で、詰みは約 ±1,000,000 から手数を引いた値のまま出します（`score mate` は使いません）。
 - 既定（false・1）では `info` 行を出さず、従来と同じ動作です。
 
+### リスク感応の backup
+
+`RiskBackup` を指定すると、`go` は `kadoka::alpha_beta::RiskBackupSearch`（枝刈りなしの反復深化）で探索します（[#308](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/308)）。
+
+- 各ノードの値を「平均と標準偏差（cp）」の組で持ちます。葉は、評価関数の値が平均、取る手を 1 手指した後の値の最大の改善幅（床 10）が標準偏差です。
+- 各ノードで、子の分布（符号を反転した平均、同じ標準偏差）のうち、調整点（平均 - リスク係数 × 標準偏差）が最大の子を親へ引き継ぎます。係数 0 は通常の minimax と同じ値になります（単体テストで確認）。正は下振れを避け、負は上振れを取ります。
+- `info multipv` 行は `score cp <平均> std <標準偏差>` を出し、`bestmove` は調整点が最大の手です。枝刈りが無いため、同じノード数では αβ 探索より浅くなります。
+
+### 履歴と終局の判定
+
+`position` の指し手列は Core の `GameJudge` で適用します。`go` の前に履歴から終局を判定し、手番側の負け（詰み・合法手なし・連続王手の反則負けなど）なら `info string judge status <番号>` を出して `bestmove resign` を返します。千日手などの引き分けや相手の負けは、通知だけ出して通常どおり探索します。千日手などで対局が終わった履歴の後に手を足す `position` は、局面を進められないものとして無視します。
+
 ## 未対応
 
 - 時間管理: `go` の深さの指定と `winc`・`binc` は読みません。深さは `setoption name Depth` だけで指定します。対局ランナーから時間を渡す接続は別作業です。
@@ -98,6 +112,8 @@
 
 - 単体テスト `tests/usi_engine_test.cpp`: 通常手・成り・打ちの文字列化、開始局面と成り・打ちを含む局面の全合法手の往復、不正な文字列・非合法手・形式不正の `nullopt` を確かめます。
 
+- リスク感応の探索の単体テスト `tests/risk_backup_search_test.cpp`: 係数 0 で minimax の値と一致、調整点の降順、ノード上限、不正入力を確かめます。
+
 - 探索の単体テスト `tests/alpha_beta_search_test.cpp`: 最善手・詰み・取る手・決定性・ノード上限・不正入力と、候補手ごとの評価値（全合法手を覆う、降順、先頭が最善手、読み筋が合法に連なる）を確かめます。
 
 - 通信テスト `tests/usi_engine_protocol_test.py`: 標準ライブラリだけで `kadoka_usi_engine` を起動します。`usi`、`isready`、`position startpos moves 7g7f`、`go`、`quit` の応答と終了コード 0 を確かめます。次も確かめます。
@@ -107,6 +123,7 @@
   - 合法手が無い局面（後手番の玉が詰んでいる局面、先手玉が詰まされた局面）で `bestmove resign` になること。
   - 不正な手の無視、不正な `Depth` の報告と探索の継続、`Depth 1` での応答。
   - コマンドライン引数を渡しても起動して正常終了すること。
+  - `RiskBackup` の `info multipv` に `std` が付くこと、`ScoreReport` の評価値行、`GameJudge` による詰みの resign と千日手の履歴での探索の継続。
   - `CandidateReport` を true にした時、`info multipv` が全合法手（開始局面で 30 行）を評価値の降順で出し、既定では出さないこと。
 
   実行ファイルのパスは引数、または環境変数 `KADOKA_USI_ENGINE` で渡します。

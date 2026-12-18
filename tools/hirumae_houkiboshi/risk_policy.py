@@ -11,11 +11,11 @@ from dataclasses import dataclass, field
 from typing import Mapping
 
 # 優勢とみなす現局面の期待値の下限（#308 で実測後に定める）。
-ADVANTAGE_HIGH = 0.25
+ADVANTAGE_HIGH = 0.25  # 初期値。実測で決める（#308）
 # 劣勢とみなす現局面の期待値の上限（#308 で実測後に定める）。
-ADVANTAGE_LOW = -0.25
+ADVANTAGE_LOW = -0.25  # 初期値。実測で決める（#308）
 # この残り時間（ミリ秒）未満では分布の計算を省き、期待値方針に固定する（#308 で実測後に定める）。
-SHORT_TIME_MS = 1000
+SHORT_TIME_MS = 1000  # 初期値。実測で決める（#308）
 # 目的の指定値のうち、期待値方針だけを使うもの。
 OBJECTIVE_EV_ONLY = "ev_only"
 OBJECTIVE_NONE = "none"
@@ -91,16 +91,16 @@ class RiskPolicy:
 # 固定の方針。重みは #308 で実測後に定める（現時点の初期値）。
 POLICIES: dict[str, RiskPolicy] = {
     # 期待値だけで採点する。通常の scalar value 相当の比較基準。
-    POLICY_EV: RiskPolicy(POLICY_EV, {"expected_value": 1.0}),
+    POLICY_EV: RiskPolicy(POLICY_EV, {"expected_value": 1.0}),  # 重みは初期値。A/B で決める（#308）
     # 優勢時: 期待値に加えて下側の期待値（CVaR）を重視し、分散と下側確率を避ける。
     POLICY_SAFE: RiskPolicy(
         POLICY_SAFE,
-        {"expected_value": 1.0, "cvar": 0.5, "variance": -0.1, "tail_risk": -0.2},
+        {"expected_value": 1.0, "cvar": 0.5, "variance": -0.1, "tail_risk": -0.2},  # 重みは初期値。A/B で決める（#308）
     ),
     # 劣勢時: 分散と負け局面からの戻り確率を取りにいく。
     POLICY_UPSIDE: RiskPolicy(
         POLICY_UPSIDE,
-        {"expected_value": 1.0, "comeback_probability": 0.3, "variance": 0.1},
+        {"expected_value": 1.0, "comeback_probability": 0.3, "variance": 0.1},  # 重みは初期値。A/B で決める（#308）
     ),
 }
 

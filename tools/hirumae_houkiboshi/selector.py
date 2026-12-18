@@ -17,7 +17,11 @@ from risk_policy import GameContext, get_policy, score_metrics, select_policy_na
 PROVEN_WIN = "win"
 PROVEN_LOSS = "loss"
 # 分散がこの値以上の候補は、追加探索の候補とする（#308 で実測後に定める）。
-EXTRA_SEARCH_VARIANCE = 0.25
+EXTRA_SEARCH_VARIANCE = 0.25  # 初期値。実測で決める（#308）
+
+
+# 点数を同点とみなす差の上限。数値誤差より十分大きく、方針の重みの差より十分小さい値（初期値。#308）。
+SCORE_TIE_EPS = 1e-6
 
 
 class SelectionError(ValueError):
@@ -169,7 +173,8 @@ def select_move(
     scores = _score_candidates(open_candidates, name, cancel_check)
     best_position = 0
     for position in range(1, len(scores)):
-        if scores[position] > scores[best_position]:
+        # 浮動小数の誤差（傾き付けの数値解など）で同点が入れ替わらないよう、差が SCORE_TIE_EPS 以下なら同点とみなす。
+        if scores[position] > scores[best_position] + SCORE_TIE_EPS:
             best_position = position
     chosen = open_indexes[best_position]
     return SelectionResult(

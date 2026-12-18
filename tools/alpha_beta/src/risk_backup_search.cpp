@@ -14,7 +14,7 @@ using shogi::Move;
 using shogi::Position;
 
 // 標準偏差の下限（cp）。0 だと調整点が平均だけになり、リスクの区別が消えるため、葉の見積りに小さな床を置く。
-constexpr double kStdFloor = 10.0;
+constexpr double kStdFloor = 10.0; // 初期値。A/B で決める（#308）
 // 時刻を確認するノード数の間隔（2 の冪）。
 constexpr std::uint64_t kTimeCheckInterval = 1024;
 
