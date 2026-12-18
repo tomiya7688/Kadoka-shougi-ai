@@ -218,7 +218,8 @@ std::string league_loop_to_json(const LeagueLoopOutcome& outcome) {
                 ", \"white_wins\": " + std::to_string(r.white_wins) + ", \"draws\": " + std::to_string(r.draws) +
                 ", \"end_reasons\": {";
         for (std::size_t k = 0; k < r.end_reasons.size(); ++k)
-            json += (k == 0 ? "\"" : ", \"") + r.end_reasons[k].first + "\": " + std::to_string(r.end_reasons[k].second);
+            json +=
+                (k == 0 ? "\"" : ", \"") + r.end_reasons[k].first + "\": " + std::to_string(r.end_reasons[k].second);
         json += "}, \"learned_games\": " + std::to_string(r.learned_games) +
                 ", \"compare_games\": " + std::to_string(r.comparison.games) +
                 ", \"compare_first_wins\": " + std::to_string(r.comparison.first_wins) +

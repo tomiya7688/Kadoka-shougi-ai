@@ -139,7 +139,8 @@ ArmResult run_arm(const TreeTrainingBaseModel& model, const CompareSide& side, c
             const char* reason_name = kadoka::tree_training::game_end_reason_name(record.reason);
             const char* color = record.first_is_black ? "black" : "white";
             lines << "{\"game\":" << record_index++ << ",\"result\":\"" << result_name << "\",\"reason\":\""
-                  << reason_name << "\",\"plies\":" << record.plies << ",\"subject_color\":\"" << color << "\",\"max_position_count\":" << record.max_position_count
+                  << reason_name << "\",\"plies\":" << record.plies << ",\"subject_color\":\"" << color
+                  << "\",\"max_position_count\":" << record.max_position_count
                   << ",\"distinct_positions\":" << record.distinct_positions << ",\"start_sfen\":\""
                   << record.start_sfen << "\"}\n";
             starts.insert(record.start_sfen);
@@ -207,7 +208,8 @@ int main(int argc, char** argv) {
             "{\"train_games\":" + std::to_string(options.train_games) + ",\"pairs\":" + std::to_string(options.pairs) +
             ",\"simulations\":" + std::to_string(options.simulations) +
             ",\"max_plies\":" + std::to_string(options.max_plies) +
-            ",\"opening_plies\":" + std::to_string(options.opening_plies) + ",\"repetition\":" + std::to_string(options.repetition) + ",\"train_max_plies\":" +
+            ",\"opening_plies\":" + std::to_string(options.opening_plies) +
+            ",\"repetition\":" + std::to_string(options.repetition) + ",\"train_max_plies\":" +
             std::to_string(options.train_max_plies != 0 ? options.train_max_plies : options.max_plies) +
             ",\"seed\":" + std::to_string(options.seed) +
             ",\"opponent\":\"empty_tree_uct_1.0\",\"subject\":\"puct_1.0_before_empty_after_learned\"}";

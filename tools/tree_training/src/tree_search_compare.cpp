@@ -2,16 +2,16 @@
 
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
-#include "kadoka/repetition.hpp"
-#include <unordered_map>
 #include <algorithm>
 #include <cstdio>
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace kadoka::tree_training {
@@ -140,8 +140,8 @@ Move choose_move_by_tree(const TreeTrainingBaseModel& model, const Position& pos
 //   エラー: [choose_move_by_tree と同じ]
 // }
 MatchResult play_match_game(const TreeTrainingBaseModel& first_model, const TreeTrainingBaseModel& second_model,
-                            Position position, bool first_is_black, const CompareSide& first,
-                            const CompareSide& second, const ComparePlan& plan) {
+                            Position position, bool first_is_black, const CompareSide& first, const CompareSide& second,
+                            const ComparePlan& plan) {
     std::uint32_t plies = 0;
     // 履歴は千日手の裁定（Core の adjudicate_repetition）と、同一局面の出現回数の記録に使う。
     std::vector<Position> history;
@@ -191,8 +191,7 @@ MatchResult play_match_game(const TreeTrainingBaseModel& first_model, const Tree
                 return finish(MatchOutcome::Draw, GameEndReason::Repetition);
             if (repetition.status == kadoka::shogi::RepetitionStatus::BlackLosesPerpetualCheck ||
                 repetition.status == kadoka::shogi::RepetitionStatus::WhiteLosesPerpetualCheck) {
-                const bool black_loses =
-                    repetition.status == kadoka::shogi::RepetitionStatus::BlackLosesPerpetualCheck;
+                const bool black_loses = repetition.status == kadoka::shogi::RepetitionStatus::BlackLosesPerpetualCheck;
                 // 黒が負けるなら白の勝ち。第1側が黒かどうかで第1側の勝敗に直す。
                 const bool first_wins = black_loses != first_is_black;
                 return finish(first_wins ? MatchOutcome::FirstWin : MatchOutcome::SecondWin,
@@ -367,9 +366,9 @@ ComparisonResult compare_tree_models(const TreeTrainingBaseModel& first_model, c
                 ++result.second_wins;
             else
                 ++result.draws;
-            result.records.push_back(
-                {static_cast<std::uint8_t>(match.outcome), match.reason, match.plies, first_is_black,
-                                      match.max_position_count, match.distinct_positions, start.to_sfen()});
+            result.records.push_back({static_cast<std::uint8_t>(match.outcome), match.reason, match.plies,
+                                      first_is_black, match.max_position_count, match.distinct_positions,
+                                      start.to_sfen()});
         }
     }
     return result;
