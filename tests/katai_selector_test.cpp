@@ -477,6 +477,42 @@ void test_league_schedule() {
     require(first_seen && second_seen, "both katai variants must play in the schedule");
 }
 
+// {
+//   責務: [test_profile_metrics_and_deep_win: 過剰防御・時間・Elo（未測定を含む）と、深い勝ち変換の予算の扱いを確かめる],
+//   処理: [1: 既定の設定で指標を測り、Elo と生存手数が未測定のままか確かめる] [2: 対局結果から Elo を求め、対局が無ければ未測定か確かめる] [3: 予算を1にすると未検出が数えられ、報告に未測定が出ることを確かめる] [4: 深さ3でも詰ませる打ちが強制勝ちか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_profile_metrics_and_deep_win() {
+    const MaterialEvaluator evaluator;
+    const std::vector<kadoka::katai::BenchmarkCase> cases = kadoka::katai::default_benchmark_set();
+    kadoka::katai::ProfileMetrics metrics = kadoka::katai::measure_profile(cases, evaluator, KataiConfig{});
+    require(metrics.over_defense_rate >= 0.0 && metrics.over_defense_rate <= 1.0,
+            "over-defense rate must be in [0, 1]");
+    require(metrics.mean_inference_ms >= 0.0, "inference time must be measured");
+    require(!metrics.elo.has_value() && !metrics.survival_moves.has_value() && !metrics.repetition_rate.has_value(),
+            "without match records these metrics must be unmeasured");
+    kadoka::katai::attach_match_results(metrics, kadoka::katai::MatchTally{6, 4, 0});
+    require(metrics.elo.has_value() && *metrics.elo > 0.0, "a winning record must give a positive elo");
+    kadoka::katai::attach_match_results(metrics, kadoka::katai::MatchTally{0, 0, 0});
+    require(!metrics.elo.has_value(), "no games must stay unmeasured");
+    require(kadoka::katai::regression_report(metrics, metrics, kadoka::katai::GateResult{}).find("未測定") !=
+                std::string::npos,
+            "the report must say unmeasured for missing metrics");
+
+    KataiConfig tight;
+    tight.win_search_budget = 1;
+    const kadoka::katai::ProfileMetrics starved = kadoka::katai::measure_profile(cases, evaluator, tight);
+    require(starved.win_undetermined > 0, "a tiny budget must report undetermined wins");
+
+    KataiConfig deep;
+    deep.win_search_depth = 3;
+    const KataiDecision decision = choose_move(Position::from_sfen("8k/9/7L1/9/9/9/9/9/K8 b G 1"), evaluator, deep);
+    require(decision.reason == "proof_win", "the deeper search must keep the mate in one");
+}
+
 } // namespace
 
 // {
@@ -505,10 +541,11 @@ int main() {
         test_forced_win_and_seed_option();
         test_profile_and_gate();
         test_league_schedule();
+        test_profile_metrics_and_deep_win();
     } catch (const std::exception& error) {
         std::cerr << "katai_selector_test failed: " << error.what() << "\n";
         return 1;
     }
-    std::cout << "katai_selector_test passed (16 tests)\n";
+    std::cout << "katai_selector_test passed (17 tests)\n";
     return 0;
 }

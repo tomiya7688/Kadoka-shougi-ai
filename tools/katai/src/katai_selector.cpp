@@ -32,6 +32,49 @@ bool has_mate_in_one(const shogi::Position& position) {
     return false;
 }
 
+// {
+//   責務: [WinSearch: 勝ち変換の探索の結果（見つかった・見つからなかった・予算を超えた）を表す],
+//   値: [found: 手番側が指定の手数以内に詰ませられる] [not_found: 指定の手数以内では見つからない] [budget_exceeded: 探索の予算を超え、未検出]
+// }
+enum class WinSearch { found, not_found, budget_exceeded };
+
+// {
+//   責務: [forced_win_within: 手番側が plies 手以内（自分の手の数）に相手を詰ませられるかを、ノード予算の内で調べる],
+//   処理: [1: 予算を1つ減らし、尽きたら budget_exceeded] [2: 合法手を順に指し、相手の応手が無ければ found]
+//         [3: plies が1ならその手は駄目] [4: 相手の全応手の後で plies-1 手以内に詰むなら found],
+//   引数: [position: 手番側の局面（変更しない）] [plies: 手番側が指せる手の数（1以上）] [budget: 残りのノード予算（呼び出しで減る）],
+//   戻り値: [result: 探索の結果],
+//   副作用: [budget を減らす],
+//   エラー: [なし]
+// }
+WinSearch forced_win_within(const shogi::Position& position, const int plies, std::int64_t& budget) {
+    if (plies <= 0)
+        return WinSearch::not_found;
+    for (const shogi::Move& move : shogi::generate_legal_moves(position)) {
+        if (--budget < 0)
+            return WinSearch::budget_exceeded;
+        const shogi::Position child = position.after_move(move);
+        const std::vector<shogi::Move> replies = shogi::generate_legal_moves(child);
+        if (replies.empty())
+            return WinSearch::found;
+        if (plies == 1)
+            continue;
+        bool all_lose = true;
+        for (const shogi::Move& reply : replies) {
+            const WinSearch next = forced_win_within(child.after_move(reply), plies - 1, budget);
+            if (next == WinSearch::budget_exceeded)
+                return WinSearch::budget_exceeded;
+            if (next != WinSearch::found) {
+                all_lose = false;
+                break;
+            }
+        }
+        if (all_lose)
+            return WinSearch::found;
+    }
+    return WinSearch::not_found;
+}
+
 // 詰みとみなす探索点の下限の余裕（詰み点 -kMateScore + 手数 が、この手数以内なら証明勝ちとする）。
 constexpr int kProofMateMarginPlies = 100;
 
@@ -106,12 +149,19 @@ CandidateReport evaluate_candidate(const shogi::Position& root, const shogi::Mov
         report.normal = -static_cast<double>(evaluator.evaluate(child));
     }
 
-    // 勝ち変換: 相手の全応手の後に、手番側が詰ませる手を持つなら強制勝ちとする（詰み2手の読み）。
+    // 勝ち変換: 相手の全応手の後に、手番側が win_search_depth 手以内に詰ませられるかを予算内で調べる。
     report.forced_win = report.proof_win;
     if (!report.forced_win && config.detect_forced_win) {
+        std::int64_t budget = config.win_search_budget;
         bool all_lose = true;
         for (const shogi::Move& reply : replies) {
-            if (!has_mate_in_one(child.after_move(reply))) {
+            const WinSearch found = forced_win_within(child.after_move(reply), config.win_search_depth - 1, budget);
+            if (found == WinSearch::budget_exceeded) {
+                report.win_budget_exceeded = true;
+                all_lose = false;
+                break;
+            }
+            if (found != WinSearch::found) {
                 all_lose = false;
                 break;
             }
@@ -242,6 +292,10 @@ void validate_config(const KataiConfig& config) {
         throw std::invalid_argument("katai depth must be 1 or more");
     if (config.node_limit < 1)
         throw std::invalid_argument("katai node_limit must be 1 or more");
+    if (config.win_search_depth < 1)
+        throw std::invalid_argument("katai win_search_depth must be 1 or more");
+    if (config.win_search_budget < 1)
+        throw std::invalid_argument("katai win_search_budget must be 1 or more");
     if (!std::isfinite(config.score_scale) || config.score_scale <= 0.0)
         throw std::invalid_argument("katai score_scale must be a positive finite value");
     if (config.cvar_alpha.has_value()) {

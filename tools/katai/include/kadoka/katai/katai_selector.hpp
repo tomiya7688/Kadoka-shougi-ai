@@ -50,6 +50,9 @@ struct KataiConfig {
     double random_threshold = 0.5; // 仮の値 #200（統合スコアの単位）
     double random_rate = 1.0;
     bool detect_forced_win = true; // 勝ち変換（相手の全応手に、詰ませる手があるか）を探す。既定は有効
+    int win_search_depth =
+        2; // 勝ち変換で探す手数（自分の手の数。2 は詰み2手。既定2）
+    std::int64_t win_search_budget = 20000; // 勝ち変換の探索ノード予算（1以上）。仮の値 #200。超えたら未検出として報告
 };
 
 // {
@@ -68,6 +71,7 @@ struct CandidateReport {
     double fused = 0.0;
     std::size_t pressure = 0;
     bool forced_win = false; // 強制勝ち（証明勝ち、または相手の全応手の後に詰ませる手がある）
+    bool win_budget_exceeded = false; // 勝ち変換の探索が予算を超え、強制勝ちが未検出の手（#200）
 };
 
 // {

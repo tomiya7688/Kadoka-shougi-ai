@@ -2,6 +2,9 @@
 
 #include "kadoka/usi.hpp"
 
+#include <chrono>
+#include <cmath>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 
@@ -11,6 +14,22 @@ namespace {
 
 // 壊滅とみなす悪化の倍率（unsafe_loss の何倍悪化したら壊滅とするか）。仮の値 #201（実測で定める）。
 constexpr double kCatastrophicFactor = 2.0;
+
+// {
+//   責務: [elo_text: 任意の値を表示用にする（測っていなければ「未測定」）],
+//   処理: [1: 値があれば数値を文字列にする] [2: 無ければ未測定と書く],
+//   引数: [value: 値（空の可能性あり）],
+//   戻り値: [text: 表示用の文字列],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::string elo_text(const std::optional<double>& value) {
+    if (!value.has_value())
+        return "未測定";
+    std::ostringstream out;
+    out << *value;
+    return out.str();
+}
 
 // {
 //   責務: [gate_verdict_name: 判定の名前を表示用の文字列にする],
@@ -67,16 +86,28 @@ ProfileMetrics measure_profile(const std::vector<BenchmarkCase>& cases, const al
     std::uint64_t blunders = 0;
     std::uint64_t catastrophes = 0;
     std::uint64_t forced = 0;
+    std::uint64_t over_defense = 0;
+    std::uint64_t undetermined = 0;
+    double total_ms = 0.0;
     for (const BenchmarkCase& benchmark : cases) {
         const shogi::Position position = shogi::Position::from_sfen(benchmark.sfen);
         ++metrics.cases;
+        const auto started = std::chrono::steady_clock::now();
         const KataiDecision decision = choose_move(position, evaluator, config);
+        const auto finished = std::chrono::steady_clock::now();
         if (!decision.move.has_value())
             continue;
         ++metrics.measured;
-        // 候補の報告が無い（合法手が1つだけ）なら、評価していないので危険とも壊滅ともしない。
+        total_ms += std::chrono::duration<double, std::milli>(finished - started).count();
+        // 候補の報告が無い（合法手が1つだけ）なら、評価していないので危険・壊滅・過剰防御は数えない。
         const std::string chosen = shogi::move_to_usi(*decision.move);
         const double root_value = static_cast<double>(evaluator.evaluate(position));
+        bool any_forced = false;
+        for (const CandidateReport& report : decision.candidates) {
+            any_forced = any_forced || report.forced_win;
+            if (report.win_budget_exceeded)
+                ++undetermined;
+        }
         for (const CandidateReport& report : decision.candidates) {
             if (shogi::move_to_usi(report.move) != chosen)
                 continue;
@@ -86,16 +117,53 @@ ProfileMetrics measure_profile(const std::vector<BenchmarkCase>& cases, const al
                 ++catastrophes;
             if (report.forced_win)
                 ++forced;
+            if (any_forced && !report.forced_win)
+                ++over_defense;
             break;
         }
     }
+    metrics.over_defense_cases = over_defense;
+    metrics.win_undetermined = undetermined;
     if (metrics.measured > 0) {
         const double measured = static_cast<double>(metrics.measured);
         metrics.major_blunder_rate = static_cast<double>(blunders) / measured;
         metrics.catastrophic_rate = static_cast<double>(catastrophes) / measured;
         metrics.forced_win_rate = static_cast<double>(forced) / measured;
+        metrics.over_defense_rate = static_cast<double>(over_defense) / measured;
+        metrics.mean_inference_ms = total_ms / measured;
     }
     return metrics;
+}
+
+// {
+//   責務: [elo_from_tally: 対局結果から Elo 差を求める（得点率 = (勝ち + 引き分け/2) / 対局数）],
+//   処理: [1: 対局数が0なら未測定（空）] [2: 得点率が0または1なら差が定まらないので未測定] [3: 得点率から Elo 差を求める],
+//   引数: [tally: 対局結果の内訳],
+//   戻り値: [elo: Elo 差。測定できなければ空],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::optional<double> elo_from_tally(const MatchTally& tally) {
+    const std::uint64_t games = tally.wins + tally.losses + tally.draws;
+    if (games == 0)
+        return std::nullopt;
+    const double score =
+        (static_cast<double>(tally.wins) + 0.5 * static_cast<double>(tally.draws)) / static_cast<double>(games);
+    if (score <= 0.0 || score >= 1.0)
+        return std::nullopt;
+    return -400.0 * std::log10(1.0 / score - 1.0);
+}
+
+// {
+//   責務: [attach_match_results: 対局結果を指標へ書き込む（Elo のみ。生存手数と千日手は対局記録の形式が未定のため未測定のまま）],
+//   処理: [1: elo_from_tally で Elo を求める] [2: 指標の elo に入れる],
+//   引数: [metrics: 書き込む指標] [tally: 対局結果],
+//   戻り値: [なし],
+//   副作用: [metrics を書き換える],
+//   エラー: [なし]
+// }
+void attach_match_results(ProfileMetrics& metrics, const MatchTally& tally) {
+    metrics.elo = elo_from_tally(tally);
 }
 
 // {
@@ -125,6 +193,11 @@ GateResult judge_candidate(const ProfileMetrics& champion, const ProfileMetrics&
         result.reasons.push_back("壊滅率が Champion より悪化した");
         return result;
     }
+    if (candidate.over_defense_rate > champion.over_defense_rate) {
+        result.verdict = GateVerdict::keep_champion;
+        result.reasons.push_back("過剰防御率が Champion より悪化した");
+        return result;
+    }
     if (candidate.forced_win_rate > champion.forced_win_rate) {
         result.verdict = GateVerdict::promote;
         result.reasons.push_back("安全指標は悪化せず、強制勝ち率が改善した");
@@ -151,6 +224,12 @@ std::string regression_report(const ProfileMetrics& champion, const ProfileMetri
     out << "危険手率\t" << champion.major_blunder_rate << "\t" << candidate.major_blunder_rate << "\n";
     out << "壊滅率\t" << champion.catastrophic_rate << "\t" << candidate.catastrophic_rate << "\n";
     out << "強制勝ち率\t" << champion.forced_win_rate << "\t" << candidate.forced_win_rate << "\n";
+    out << "過剰防御率\t" << champion.over_defense_rate << "\t" << candidate.over_defense_rate << "\n";
+    out << "予算超過の未検出数\t" << champion.win_undetermined << "\t" << candidate.win_undetermined << "\n";
+    out << "平均選択時間(ms)\t" << champion.mean_inference_ms << "\t" << candidate.mean_inference_ms << "\n";
+    out << "Elo\t" << elo_text(champion.elo) << "\t" << elo_text(candidate.elo) << "\n";
+    out << "生存手数\t" << elo_text(champion.survival_moves) << "\t" << elo_text(candidate.survival_moves) << "\n";
+    out << "千日手率\t" << elo_text(champion.repetition_rate) << "\t" << elo_text(candidate.repetition_rate) << "\n";
     out << "判定: " << gate_verdict_name(result.verdict) << "\n";
     for (const std::string& reason : result.reasons)
         out << "理由: " << reason << "\n";

@@ -9,6 +9,7 @@
 #include "kadoka/katai/katai_selector.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,7 +38,44 @@ struct ProfileMetrics {
     double major_blunder_rate = 0.0;
     double catastrophic_rate = 0.0;
     double forced_win_rate = 0.0;
+    std::uint64_t over_defense_cases = 0; // 強制勝ちの手があったのに、選ばなかった局面数（過剰防御）
+    double over_defense_rate = 0.0;     // 過剰防御の割合（測定した局面に対する割合）
+    std::uint64_t win_undetermined = 0; // 勝ち変換の探索が予算を超え、未検出だった局面数（#200）
+    double mean_inference_ms = 0.0;     // 1局面あたりの選択時間の平均（ミリ秒）
+    std::optional<double> elo{};        // 対局結果から求めた Elo 差。対局が無い時は空（未測定）
+    std::optional<double> survival_moves{}; // 強い相手との平均生存手数。対局記録が無い時は空（未測定）
+    std::optional<double> repetition_rate{}; // 千日手の割合。対局記録が無い時は空（未測定）
 };
+
+// {
+//   責務: [MatchTally: 対局結果の内訳（Champion 視点）を保持する],
+//   フィールド: [wins: 勝ち数] [losses: 負け数] [draws: 引き分け数]
+// }
+struct MatchTally {
+    std::uint64_t wins = 0;
+    std::uint64_t losses = 0;
+    std::uint64_t draws = 0;
+};
+
+// {
+//   責務: [elo_from_tally: 対局結果から Elo 差を求める（得点率 = (勝ち + 引き分け/2) / 対局数）],
+//   処理: [1: 対局数が0なら未測定（空）] [2: 得点率が0または1なら差が定まらないので未測定] [3: 得点率から Elo 差を求める],
+//   引数: [tally: 対局結果の内訳],
+//   戻り値: [elo: Elo 差。測定できなければ空],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] std::optional<double> elo_from_tally(const MatchTally& tally);
+
+// {
+//   責務: [attach_match_results: 対局結果を指標へ書き込む（Elo のみ。生存手数と千日手は対局記録の形式が未定のため未測定のまま）],
+//   処理: [1: elo_from_tally で Elo を求める] [2: 指標の elo に入れる],
+//   引数: [metrics: 書き込む指標] [tally: 対局結果],
+//   戻り値: [なし],
+//   副作用: [metrics を書き換える],
+//   エラー: [なし]
+// }
+void attach_match_results(ProfileMetrics& metrics, const MatchTally& tally);
 
 // {
 //   責務: [GateVerdict: Champion/Candidate gate の判定を表す],
@@ -66,7 +104,7 @@ struct GateResult {
 
 // {
 //   責務: [measure_profile: benchmark 局面で選択を行い、防御指標を集計する],
-//   処理: [1: 各局面で choose_move を行う] [2: 選んだ手の報告から危険・壊滅・強制勝ちを数える] [3: 割合にする],
+//   処理: [1: 各局面で choose_move を行い、時間を測る] [2: 選んだ手の報告から危険・壊滅・強制勝ちと過剰防御を数える] [3: 割合と平均時間にする],
 //   引数: [cases: benchmark 局面] [evaluator: 評価関数] [config: 選択の設定],
 //   戻り値: [metrics: 集計した指標],
 //   副作用: [なし],
