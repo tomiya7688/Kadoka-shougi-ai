@@ -11,7 +11,7 @@ import re
 from dataclasses import asdict, dataclass
 
 # かどかの版。版の付け方は #216 の設計で未定義のため、仮の値（#216）。
-KADOKA_VERSION = "0.1.0"
+KADOKA_VERSION = "0.1.0"  # 仮の値（#216）
 # 盤の筋・段の数（将棋盤の大きさ。盤の事実）。
 BOARD_SIZE = 9
 # 段の記号（a が 1 段目）。
@@ -19,29 +19,29 @@ RANK_LETTERS = "abcdefghi"
 # 飛び駒の最大距離（盤の大きさから決まる）。遮蔽物は見ないため、盤の端まで届く。
 SLIDE_MAX = BOARD_SIZE - 1
 # 候補の雑音の重み。仮の値（#216: 数値は実測後に決める）。
-NOISE_WEIGHT = 0.3
+NOISE_WEIGHT = 0.3  # 仮の値（#216: 実測後に決める）
 # 中央寄りを少し好む重み。仮の値（#216: 数値は実測後に決める）。
-PREFERENCE_WEIGHT = 0.01
+PREFERENCE_WEIGHT = 0.01  # 仮の値（#216: 実測後に決める）
 # 取れると見えた候補へ足す加点。仮の値（#216: 数値は実測後に決める）。
-CAPTURE_BONUS = 1.0
+CAPTURE_BONUS = 1.0  # 仮の値（#216: 実測後に決める）
 # 「沢山動く」と見なす粗い移動先数の下限。仮の値（#216: 数値は実測後に決める）。
-MANY_PLACES_THRESHOLD = 5
+MANY_PLACES_THRESHOLD = 5  # 仮の値（#216: 実測後に決める）
 # 「沢山動く」駒の候補へ足す加点。仮の値（#216: 数値は実測後に決める）。
-MANY_PLACES_BONUS = 0.2
+MANY_PLACES_BONUS = 0.2  # 仮の値（#216: 実測後に決める）
 # 成功した見立て 1 回あたりの加点。仮の値（#216: 数値は実測後に決める）。
-MEMORY_BONUS = 0.5
+MEMORY_BONUS = 0.5  # 仮の値（#216: 実測後に決める）
 # 拒否された見立て 1 回あたりの減点。仮の値（#216: 数値は実測後に決める）。
-MEMORY_PENALTY = 1.0
+MEMORY_PENALTY = 1.0  # 仮の値（#216: 実測後に決める）
 # 拒否済みの見立てを、減点を外して低確率で再探索する確率。仮の値（#216: 数値は実測後に決める）。
-EXPLORE_RATE = 0.1
+EXPLORE_RATE = 0.1  # 仮の値（#216: 実測後に決める）
 # 1 手番で検討する候補数の上限（探索 budget）。仮の値（#216: 数値は実測後に決める）。
-EXPLORATION_BUDGET = 12
+EXPLORATION_BUDGET = 12  # 仮の値（#216: 実測後に決める）
 # 同一手番の再提出の上限。#84 の runtime 既定 max_engine_attempts_per_turn = 3 に合わせる。
 RETRY_LIMIT = 3
 # 無駄な推論（みかん等）の発生確率。仮の値（#216: 数値は実測後に決める）。
-DISTRACTION_RATE = 0.1
+DISTRACTION_RATE = 0.1  # 仮の値（#216: 実測後に決める）
 # 無駄な推論が 1 回に消費する検討 budget の上限。仮の値（#216: 数値は実測後に決める）。
-MAX_BUDGET_IMPACT = 1
+MAX_BUDGET_IMPACT = 1  # 仮の値（#216: 実測後に決める）
 # 無駄な推論の種類（reason code）。
 DISTRACTION_EVENTS = ("mikan_found", "mikan_eat", "mikan_tasty")
 # 対局結果の種類。
@@ -62,6 +62,14 @@ MOVE_TABLE = {
 }
 # 盤のマス名（例: 7g）の形。
 SQUARE_PATTERN = re.compile(r"^([1-9])([a-i])$")
+# 成れる駒の種類（成ると金と同じ動き、または馬・龍になる）。玉・金は成らない。
+PROMOTABLE = frozenset({"pawn", "lance", "knight", "silver", "bishop", "rook"})
+# 成ると金と同じ動きになる小駒の種類。
+GOLD_LIKE = frozenset({"pawn", "lance", "knight", "silver"})
+# 敵陣の最後の段（自分から見て 1〜3 段目）。成りを選べる範囲の境界。
+ENEMY_ZONE_LAST_RANK = 3
+# 打ちの候補キーに使う駒の記号（SFEN の記号と同じ）。
+HAND_LETTERS = {"pawn": "P", "lance": "L", "knight": "N", "silver": "S", "gold": "G", "bishop": "B", "rook": "R"}
 
 
 # {
@@ -171,18 +179,82 @@ def validate_board(board: object) -> dict:
             raise KadokaError(f"side は self か enemy で指定してください: {square}")
         if piece.get("kind") not in MOVE_TABLE:
             raise KadokaError(f"未知の駒の種類です: {square} {piece.get('kind')!r}")
+        if "promoted" in piece:
+            if not isinstance(piece["promoted"], bool):
+                raise KadokaError(f"promoted は bool で指定してください: {square}")
+            if piece["promoted"] and piece["kind"] not in PROMOTABLE:
+                raise KadokaError(f"この駒は成れません: {square} {piece['kind']!r}")
     return board
 
 
 # {
-#   "責務": {"perceive_candidates": "自分の駒について、粗い移動先の候補を作る（合法性は見ない）"},
-#   "処理": ["自分の駒をマス名順に走査する", "駒の粗い移動を順に当てる", "盤内で自駒以外への移動を候補にする", "取れる見えか（相手駒があるか）を付ける", "移動先数を駒ごとに数える"],
-#   "引数": {"board": "検査済みの盤面"},
-#   "戻り値": {"result": "candidates（候補の一覧）と mobility（マス名から粗い移動先数への辞書）を持つ辞書"},
-#   "副作用": {},
-#   "補足": "遮蔽物は見ないため、飛び駒が他の駒を越えて候補を作る（#216 の許容する誤認）"
+#   "責務": {"validate_hand": "持ち駒（自分・相手の駒の種類ごとの枚数）が正しいか検査する"},
+#   "処理": ["辞書か検査する", "側が self・enemy だけか検査する", "駒の種類が玉以外の既知の種類か検査する", "枚数が 0 以上の整数か検査する"],
+#   "引数": {"hand": "{side: {kind: count}} の辞書（未指定は空の持ち駒として扱う）"},
+#   "戻り値": {"hand": "検査を通った持ち駒（同じ辞書。None のときは空の辞書）"},
+#   "エラー": {"KadokaError": "持ち駒の形、側、駒の種類、枚数が不正なとき"},
+#   "補足": "玉は持ち駒にならないため除く（SFEN の規則と同じ）"
 # }
-def perceive_candidates(board: dict) -> dict:
+def validate_hand(hand: object) -> dict:
+    if hand is None:
+        return {}
+    if not isinstance(hand, dict):
+        raise KadokaError("hand は辞書で指定してください")
+    for side, pieces in hand.items():
+        if side not in SIDES:
+            raise KadokaError(f"hand の側は self か enemy で指定してください: {side!r}")
+        if not isinstance(pieces, dict):
+            raise KadokaError(f"hand.{side} は辞書で指定してください")
+        for kind, count in pieces.items():
+            if kind not in MOVE_TABLE or kind == "king":
+                raise KadokaError(f"持ち駒にできない駒の種類です: {kind!r}")
+            if not _is_int(count) or count < 0:
+                raise KadokaError(f"持ち駒の枚数は 0 以上の整数で指定してください: {kind!r}")
+    return hand
+
+
+# {
+#   "責務": {"_steps": "駒の種類と成りの有無から、移動の一覧（列、行、飛べる距離）を返す"},
+#   "処理": ["成った小駒（歩・香・桂・銀）は金と同じ動きにする", "成った角は角の斜めに加えて縦横一歩を足す", "成った飛車は飛車の縦横に加えて斜め一歩を足す"],
+#   "引数": {"kind": "駒の種類", "promoted": "成っているなら True"},
+#   "戻り値": {"steps": "(列の差, 行の差（前進が正）, 距離) の一覧"}
+# }
+def _steps(kind: str, promoted: bool) -> list[tuple[int, int, int]]:
+    if promoted and kind in GOLD_LIKE:
+        kind = "gold"
+    moves, sliding = MOVE_TABLE[kind]
+    steps = [(df, dr, SLIDE_MAX if sliding else 1) for df, dr in moves]
+    if promoted and kind == "bishop":
+        steps += [(0, 1, 1), (0, -1, 1), (1, 0, 1), (-1, 0, 1)]
+    if promoted and kind == "rook":
+        steps += [(1, 1, 1), (1, -1, 1), (-1, 1, 1), (-1, -1, 1)]
+    return steps
+
+
+# {
+#   "責務": {"_promotion_options": "移動について、成りを選べるかの候補（成らない・成る）を返す"},
+#   "処理": ["成れない駒、または既に成っている駒は成らない一通りだけ返す", "移動の元か先が敵陣（1〜3段目）なら成る候補も足す"],
+#   "引数": {"piece": "自分の駒（kind と promoted を持つ）", "from_rank": "移動元の段", "to_rank": "移動先の段"},
+#   "戻り値": {"options": "成るかどうか（False・True）の一覧"},
+#   "補足": "強制成りや行き所の無い駒の判定は見ない（#216 の許容する誤認）"
+# }
+def _promotion_options(piece: dict, from_rank: int, to_rank: int) -> list[bool]:
+    if piece["kind"] not in PROMOTABLE or piece.get("promoted", False):
+        return [False]
+    if min(from_rank, to_rank) <= ENEMY_ZONE_LAST_RANK:
+        return [False, True]
+    return [False]
+
+
+# {
+#   "責務": {"perceive_candidates": "自分の駒の移動と持ち駒の打ちについて、粗い候補を作る（合法性は見ない）"},
+#   "処理": ["自分の駒をマス名順に走査し、成りの有無で移動を当てる", "盤内で自駒以外への移動を候補にする（成る候補を含む）", "持ち駒ごとに空きマスへの打ちを候補にする", "取れる見えか（相手駒があるか）を付ける", "移動先数を駒・持ち駒ごとに数える"],
+#   "引数": {"board": "検査済みの盤面", "hand": "検査済みの持ち駒（省略可）"},
+#   "戻り値": {"result": "candidates（候補の一覧）と mobility（マス名または hand:駒の種類から粗い移動先数への辞書）を持つ辞書"},
+#   "副作用": {},
+#   "補足": "遮蔽物は見ないため、飛び駒が他の駒を越えて候補を作る（#216 の許容する誤認）。打ちは二歩・打ち歩詰めを見ない（#216）"
+# }
+def perceive_candidates(board: dict, hand: dict | None = None) -> dict:
     candidates: list[dict] = []
     mobility: dict[str, int] = {}
     for square in sorted(board):
@@ -190,11 +262,10 @@ def perceive_candidates(board: dict) -> dict:
         if piece["side"] != "self":
             continue
         file_no, rank_no = parse_square(square)
-        moves, sliding = MOVE_TABLE[piece["kind"]]
+        promoted = piece.get("promoted", False)
         count = 0
-        for df, dr_forward in moves:
+        for df, dr_forward, reach in _steps(piece["kind"], promoted):
             dr = -dr_forward
-            reach = SLIDE_MAX if sliding else 1
             for step in range(1, reach + 1):
                 tf = file_no + df * step
                 tr = rank_no + dr * step
@@ -204,19 +275,43 @@ def perceive_candidates(board: dict) -> dict:
                 target = board.get(target_square)
                 if target is not None and target["side"] == "self":
                     continue
-                direction = f"{piece['kind']}:{_sign(df)},{_sign(dr)}"
-                candidates.append(
-                    {
-                        "from": square,
-                        "to": target_square,
-                        "key": f"{square}{target_square}",
-                        "piece": piece["kind"],
-                        "capture": target is not None,
-                        "direction": direction,
-                    }
-                )
-                count += 1
+                for promote in _promotion_options(piece, rank_no, tr):
+                    direction = f"{piece['kind']}:{_sign(df)},{_sign(dr)}"
+                    if promote:
+                        direction += ":promote"
+                    candidates.append(
+                        {
+                            "from": square,
+                            "to": target_square,
+                            "key": f"{square}{target_square}" + ("+" if promote else ""),
+                            "piece": piece["kind"],
+                            "capture": target is not None,
+                            "direction": direction,
+                            "drop": False,
+                            "promote": promote,
+                        }
+                    )
+                    count += 1
         mobility[square] = count
+    empty = [square_name(f, r) for f in range(1, BOARD_SIZE + 1) for r in range(1, BOARD_SIZE + 1) if square_name(f, r) not in board]
+    for kind, count in sorted((hand or {}).get("self", {}).items()):
+        if count <= 0:
+            continue
+        source = f"hand:{kind}"
+        mobility[source] = len(empty)
+        for square in empty:
+            candidates.append(
+                {
+                    "from": source,
+                    "to": square,
+                    "key": f"{HAND_LETTERS[kind]}*{square}",
+                    "piece": kind,
+                    "capture": False,
+                    "direction": f"drop:{kind}",
+                    "drop": True,
+                    "promote": False,
+                }
+            )
     return {"candidates": candidates, "mobility": mobility}
 
 
@@ -325,7 +420,7 @@ class EpisodeMemory:
 # }
 def score_candidate(candidate: dict, mobility: dict, memory: EpisodeMemory, noise_draw: float, explore_draw: float) -> dict:
     reasons: list[str] = []
-    file_no, _ = parse_square(candidate["from"])
+    file_no, _ = parse_square(candidate["to"] if candidate.get("drop") else candidate["from"])
     score = noise_draw * NOISE_WEIGHT - PREFERENCE_WEIGHT * abs(file_no - 5)
     if candidate["capture"]:
         score += CAPTURE_BONUS
@@ -413,6 +508,7 @@ class KadokaPlayer:
         self._game_id: str | None = None
         self._turn: int | None = None
         self._board: dict | None = None
+        self._hand: dict = {}
         self._rejected: set[str] = set()
         self._attempt = 0
         self._cycle = 0
@@ -445,6 +541,7 @@ class KadokaPlayer:
         self._game_id = game_id
         self._turn = None
         self._board = None
+        self._hand = {}
         self._rejected = set()
         self._attempt = 0
         self._cycle = 0
@@ -465,6 +562,7 @@ class KadokaPlayer:
         if not isinstance(observation, dict) or "board" not in observation:
             raise KadokaError("observation は board を持つ辞書で指定してください")
         self._board = validate_board(observation["board"])
+        self._hand = validate_hand(observation.get("hand"))
         self._turn = turn_no
         self._cycle += 1
         self._rejected = set()
@@ -479,7 +577,7 @@ class KadokaPlayer:
     # {
     #   "責務": {"propose": "拒否済みを除いた候補から 1 つを選び、提案として返す"},
     #   "処理": ["再提出の上限に達していれば None を返す", "粗い候補を作り、拒否済みを除く", "無駄な推論の budget で検討数を絞る", "雑音・見立てを加えて採点し、先頭を選ぶ", "選択の理由（selected_here を含む）を trace に記録する"],
-    #   "戻り値": {"action": "{from, to} の提案。候補が無い・上限に達したときは None"},
+    #   "戻り値": {"action": "{from, to, key} の提案（key は候補の一意な記号）。候補が無い・上限に達したときは None"},
     #   "副作用": {"trace": "提案の記録が増える", "_pending": "判定待ちの提案を保持する"},
     #   "エラー": {"KadokaError": "begin_turn の前に呼ばれたとき"}
     # }
@@ -491,7 +589,7 @@ class KadokaPlayer:
         if self._attempt >= self.config.retry_limit:
             self._record_stop("retry_limit")
             return None
-        perceived = perceive_candidates(self._board)
+        perceived = perceive_candidates(self._board, self._hand)
         candidates, mobility = perceived["candidates"], perceived["mobility"]
         rng = self._rng(f"attempt{self._attempt}")
         draws = [(rng.random(), rng.random()) for _ in candidates]
@@ -507,7 +605,7 @@ class KadokaPlayer:
             "turn": self._turn,
             "decision_cycle": self._cycle,
             "attempt": self._attempt,
-            "candidate": {key: chosen["candidate"][key] for key in ("from", "to", "piece", "capture", "direction")},
+            "candidate": {key: chosen["candidate"][key] for key in ("from", "to", "key", "piece", "capture", "direction", "drop", "promote")},
             "considered": min(len(pool), self._limit_after),
             "candidate_limit_before": self._limit_before,
             "candidate_limit_after": self._limit_after,
@@ -520,7 +618,7 @@ class KadokaPlayer:
         }
         self.trace.append(entry)
         self._pending = entry
-        return {"from": entry["candidate"]["from"], "to": entry["candidate"]["to"]}
+        return {"from": entry["candidate"]["from"], "to": entry["candidate"]["to"], "key": entry["candidate"]["key"]}
 
     # {
     #   "責務": {"report": "Core の判定（受理か IllegalMove か）を受け、記憶と拒否済み候補を更新する"},
@@ -539,7 +637,7 @@ class KadokaPlayer:
         entry["outcome"] = "accepted" if accepted else "illegal"
         entry["memory_update"] = record
         if not accepted:
-            self._rejected.add(f"{entry['candidate']['from']}{entry['candidate']['to']}")
+            self._rejected.add(entry["candidate"]["key"])
         self._attempt += 1
         self._pending = None
         return record
@@ -558,8 +656,23 @@ class KadokaPlayer:
         self.memory.reset()
         self._game_id = None
         self._board = None
+        self._hand = {}
         self._pending = None
         return result
+
+    # {
+    #   "責務": {"end_draw": "引き分けの終局を受け、一局限定の記憶を破棄する（勝敗の判定には使わない）"},
+    #   "処理": ["memory を reset する", "対局中の状態を空にする"],
+    #   "戻り値": {"reason": "draw"},
+    #   "副作用": {"memory": "空になる"}
+    # }
+    def end_draw(self) -> str:
+        self.memory.reset()
+        self._game_id = None
+        self._board = None
+        self._hand = {}
+        self._pending = None
+        return "draw"
 
     # {
     #   "責務": {"_record_stop": "提案を出せなかった理由を trace に残す"},

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -175,7 +176,7 @@ class BrainAndRetryTest(unittest.TestCase):
         for _ in range(player.config.retry_limit):
             action = player.propose()
             self.assertIsNotNone(action)
-            keys.append(f"{action['from']}{action['to']}")
+            keys.append(action["key"])
             player.report(False)
         self.assertEqual(len(keys), len(set(keys)))
         self.assertIsNone(player.propose())
@@ -455,6 +456,179 @@ class BenchmarkTest(unittest.TestCase):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             self.assertEqual(kadoka_benchmark.main(["--decisions", "0"]), 2)
+
+
+# {
+#   "責務": {"ShogiExtensionTest": "持ち駒の打ち・成り・SFEN 変換・Core 接続点・baseline・棋譜の書き出しを確かめる"},
+#   "処理": ["SFEN の解釈と後手番の回転を確かめる", "打ちと成りの候補を確かめる", "拒否後の刺し直しと未接続の接続点を確かめる", "baseline と games.jsonl の形を確かめる"],
+#   "副作用": {}
+# }
+class ShogiExtensionTest(unittest.TestCase):
+    # {
+    #   "責務": {"fake_oracle": "テスト用の判定器。手数を SFEN の末尾に持ち、指定した手だけ受理する"},
+    #   "処理": ["合法手を固定の 3 手にする", "受理は拒否候補を除く全て（再提出の確認用に最初の 1 手だけ拒否する）", "終局は 4 手で draw にする"],
+    #   "補足": "規則の代用であり、本物の Core の判定ではない（テストだけに使う）"
+    # }
+    class FakeOracle:
+        LEGAL = ["7g7f", "2g2f", "9g9f"]
+
+        def __init__(self, reject_first: bool = False) -> None:
+            self.reject_first = reject_first
+            self.judged: list[str] = []
+
+        def legal_moves(self, sfen: str) -> list[str]:
+            return list(self.LEGAL)
+
+        def judge(self, sfen: str, usi: str) -> bool:
+            self.judged.append(usi)
+            if self.reject_first and len(self.judged) == 1:
+                return False
+            return True
+
+        def next_sfen(self, sfen: str, usi: str) -> str:
+            plies = int(sfen.split()[3]) if len(sfen.split()) > 3 else 0
+            return " ".join(sfen.split()[:3]) + f" {plies + 1}"
+
+        def outcome(self, sfen: str) -> str | None:
+            return "draw" if int(sfen.split()[3]) >= 4 else None
+
+    START = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 0"
+
+    # {
+    #   "責務": {"test_sfen_start_position": "初期局面を、盤の駒数と側の対応で読めることを確かめる"},
+    #   "処理": ["初期局面を読む", "先手の玉が自分の側、後手の玉が相手側になることを確かめる"],
+    #   "副作用": {}
+    # }
+    def test_sfen_start_position(self) -> None:
+        from kadoka_sfen import parse_sfen
+
+        parsed = parse_sfen(self.START)
+        self.assertEqual(parsed["side"], "b")
+        self.assertEqual(parsed["board"]["5i"], {"side": "self", "kind": "king"})
+        self.assertEqual(parsed["board"]["5a"], {"side": "enemy", "kind": "king"})
+        self.assertEqual(len(parsed["board"]), 40)
+
+    # {
+    #   "責務": {"test_sfen_white_is_rotated": "後手番は盤を回し、自分の玉が 1 段目側の向きで見えることを確かめる"},
+    #   "処理": ["後手番の初期局面を読む", "自分の玉の位置が 5i に回ることを確かめる", "USI への戻しで元の座標（5a→5b）に戻ることを確かめる"],
+    #   "副作用": {}
+    # }
+    def test_sfen_white_is_rotated(self) -> None:
+        from kadoka_sfen import candidate_to_usi, parse_sfen
+
+        parsed = parse_sfen(self.START.replace(" b ", " w "))
+        self.assertEqual(parsed["board"]["5i"], {"side": "self", "kind": "king"})
+        candidate = {"from": "5i", "to": "5h", "drop": False, "promote": False}
+        self.assertEqual(candidate_to_usi(candidate, "w"), "5a5b")
+
+    # {
+    #   "責務": {"test_hand_and_drop_candidates": "持ち駒の枚数を読み、空きマスへの打ちを候補にすることを確かめる"},
+    #   "処理": ["持ち駒 P を 1 枚持つ局面を読む", "打ちの候補が空きマスの数だけ出ることを確かめる", "打ちは P*マスの記号で、取れるとは見えない"],
+    #   "副作用": {}
+    # }
+    def test_hand_and_drop_candidates(self) -> None:
+        from kadoka_sfen import parse_sfen
+
+        parsed = parse_sfen("4k4/9/9/9/9/9/9/9/4K4 b P 1")
+        self.assertEqual(parsed["hand"], {"self": {"pawn": 1}, "enemy": {}})
+        perceived = perceive_candidates(parsed["board"], parsed["hand"])
+        drops = [c for c in perceived["candidates"] if c["drop"]]
+        self.assertEqual(len(drops), 79)
+        self.assertIn("P*5e", {c["key"] for c in drops})
+        self.assertFalse(any(c["capture"] for c in drops))
+
+    # {
+    #   "責務": {"test_promotion_candidates": "敵陣へ入る移動に成る候補が付き、成った駒は成れないことを確かめる"},
+    #   "処理": ["飛車が 3 段目へ入る移動を見る", "成る候補（+）と成らない候補の両方があることを確かめる", "成った飛車は斜めの一歩を持つことを確かめる"],
+    #   "副作用": {}
+    # }
+    def test_promotion_candidates(self) -> None:
+        from kadoka_core import _steps
+
+        board = {"5i": {"side": "self", "kind": "rook"}, "1a": {"side": "enemy", "kind": "king"}}
+        keys = {c["key"] for c in perceive_candidates(board)["candidates"]}
+        self.assertIn("5i5c", keys)
+        self.assertIn("5i5c+", keys)
+        self.assertNotIn("5i5h+", keys)
+        promoted_board = {"5e": {"side": "self", "kind": "rook", "promoted": True}}
+        promoted_steps = _steps("rook", True)
+        self.assertIn((1, 1, 1), promoted_steps)
+        promoted_keys = {c["key"] for c in perceive_candidates(promoted_board)["candidates"]}
+        self.assertFalse(any(key.endswith("+") for key in promoted_keys))
+
+    # {
+    #   "責務": {"test_play_turn_resubmits_after_rejection": "拒否された候補は同じ手番で再提出されず、受理された手が返ることを確かめる"},
+    #   "処理": ["最初の 1 手を拒否する判定器で 1 手番を指す", "拒否された手と受理された手が違うことを確かめる", "局面が変わらないことを確かめる"],
+    #   "副作用": {}
+    # }
+    def test_play_turn_resubmits_after_rejection(self) -> None:
+        from kadoka_league import play_turn
+
+        player = KadokaPlayer(KadokaConfig(seed=3))
+        player.new_game("g-turn")
+        oracle = self.FakeOracle(reject_first=True)
+        result = play_turn(player, self.START, 0, oracle)
+        self.assertIsNotNone(result["usi"])
+        self.assertEqual(len(oracle.judged), 2)
+        self.assertNotEqual(oracle.judged[0], oracle.judged[1])
+        self.assertEqual(result["attempts"], 2)
+
+    # {
+    #   "責務": {"test_unconnected_core_is_explicit": "Core 未接続の接続点は、判定を求めると明示的に失敗することを確かめる"},
+    #   "処理": ["未接続の判定器で 1 手番を指す", "KadokaError が出ることを確かめる"],
+    #   "副作用": {}
+    # }
+    def test_unconnected_core_is_explicit(self) -> None:
+        from kadoka_league import UnconnectedCore, play_turn
+
+        player = KadokaPlayer(KadokaConfig(seed=1))
+        player.new_game("g-none")
+        with self.assertRaises(KadokaError):
+            play_turn(player, self.START, 0, UnconnectedCore())
+
+    # {
+    #   "責務": {"test_play_game_and_jsonl_rows": "1 局を終局まで進め、games.jsonl の行が usi_match と同じ形で書けることを確かめる"},
+    #   "処理": ["偽の判定器で Kadoka と Random を指させる", "手数が plies と一致することを確かめる", "書き出した行を export_games の判定に通す"],
+    #   "副作用": {"一時ファイル": "テスト用の一時ディレクトリに games.jsonl を作る"}
+    # }
+    def test_play_game_and_jsonl_rows(self) -> None:
+        import tempfile
+
+        import importlib.util
+
+        from kadoka_league import RandomOpponent, play_game, write_games_jsonl
+
+        export_path = REPO_ROOT / "tools" / "league_dataset" / "export_games.py"
+        spec = importlib.util.spec_from_file_location("export_games", export_path)
+        export_games = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(export_games)
+
+        player = KadokaPlayer(KadokaConfig(seed=5))
+        played = play_game(player, RandomOpponent(5), self.FakeOracle(), self.START, True, "g-play", 10)
+        game = played["game"]
+        self.assertEqual(game["plies"], len(game["moves"]))
+        self.assertEqual(game["result"], "draw")
+        self.assertEqual(game["kadoka_result"], "draw")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "games.jsonl"
+            self.assertEqual(write_games_jsonl([game], path), 1)
+            row = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+        self.assertTrue(export_games.is_exportable(row))
+
+    # {
+    #   "責務": {"test_run_baseline_counts_both_opponents": "Random と仮の Maru の両方を、先後を入れ替えて同じ局数で指すことを確かめる"},
+    #   "処理": ["偽の判定器で baseline を回す", "相手ごとの対局数が games と一致することを確かめる", "版の記録が入っていることを確かめる"],
+    #   "副作用": {}
+    # }
+    def test_run_baseline_counts_both_opponents(self) -> None:
+        from kadoka_league import run_baseline
+
+        summary = run_baseline(KadokaConfig(seed=7), self.FakeOracle(), self.START, games=2, max_plies=10)
+        self.assertEqual(set(summary["summary"]), {"random", "maru_standin"})
+        for stats in summary["summary"].values():
+            self.assertEqual(stats["games"], 2)
+            self.assertEqual(stats["win"] + stats["lose"] + stats["draw"], 2)
+        self.assertIn("maru_standin", summary["opponent_versions"])
 
 
 if __name__ == "__main__":
