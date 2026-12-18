@@ -2,8 +2,8 @@
 
 - 目的: 経路履歴（PathHistory）を失わずに、1局面の学習sampleを保存する形式と JSON Lines の書き出しを定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-15
-- 関連: [経路履歴 v1](../ai/mine_learning/PATH_HISTORY_V1.md)、[Dataset Registry v1](DATASET_REGISTRY_V1.md)
+- 最終確認日: 2026-12-18
+- 関連: [経路履歴 v1](../ai/mine_learning/PATH_HISTORY_V1.md)、[Dataset Registry v1](DATASET_REGISTRY_V1.md)、[経路付き候補手評価器 v1](../ai/mine_learning/PATH_EVALUATOR_V1.md)（Issue #57・#58）
 
 ## 要約
 
@@ -12,8 +12,16 @@ Training Sampleは、現在局面・初期局面からの着手列・候補手�
 ## 目的と範囲
 
 - 解決する問題: 学習データから経路の情報が消え、同じ局面の別経路を区別できないことを防ぎます。
-- 対象: sampleの形式、検証規則、JSON Lines への変換と書き出し、PathHistory からの生成。
-- 対象外: Dataset Pool の登録・分割（[Dataset Registry v1](DATASET_REGISTRY_V1.md) の範囲）、着手の合法性の検査、SFENの盤面部分の解釈、学習器の入力変換。
+- 対象: sampleの形式、検証規則、JSON Lines への変換と書き出し、PathHistory からの生成、Dataset Pool への保存と読み直し（#58）。
+- 対象外: Dataset Pool の分割、登録の仕組みそのもの（[Dataset Registry v1](DATASET_REGISTRY_V1.md) の範囲。本書は既存の登録 API を使うだけ）、着手の合法性の検査、SFENの盤面部分の解釈、学習器の入力変換。
+
+## Dataset Pool への保存（#58）
+
+- 保存: `save_samples_to_dataset_pool` が sample を `samples/<dataset_id>.jsonl` に書き出し、読み直して一致を確かめてから Registry へ登録します。登録に失敗すれば書き出したファイルを消します。
+- 読み直し: `load_samples_from_dataset_pool` が登録済みの Dataset の sample を保存時と同じ順で返します。
+- 経路: sample の `moves_usi` を保存するため、経路履歴は失われません。
+- 実装: `tools/training_sample/include/kadoka/training_sample/dataset_pool.hpp`、`tools/training_sample/src/dataset_pool.cpp`
+- テスト: `tests/training_sample_pool_test.cpp`（ctest 名 `training_sample_pool_test`）
 
 ## 実装の場所
 

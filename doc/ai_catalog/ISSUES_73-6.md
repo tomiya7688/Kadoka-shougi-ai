@@ -345,7 +345,7 @@
 
 ### #58 湯のみコウモリ: 経路付き学習Sample形式とexporterを実装する
 
-- 確認日: 2026-12-17
+- 確認日: 2026-12-18
 - 分類: 基盤・ツール（根拠: 「PathHistoryを失わずDataset Poolへ保存できる学習sample形式を実装する」）
 - 目的: 「PathHistoryを失わずDataset Poolへ保存できる学習sample形式を実装する。」
 - 完了条件:
@@ -355,6 +355,7 @@
 - 仕様（要約）:
   - 実装範囲は「position、history、move/candidates、result、model/version、history format version、export」。
   - 経路は from_path_history（ai_package/include/kadoka/ai_package/path_history.hpp の PathHistory）から作る。
+  - Dataset Pool 保存: save_samples_to_dataset_pool / load_samples_from_dataset_pool（tools/training_sample/include/kadoka/training_sample/dataset_pool.hpp）。テスト: tests/training_sample_pool_test.cpp の test_dataset_pool_round_trip。
 - テスト観点:
   - 経路履歴が失われずに往復すること。schema version の検査。
 - 設計書: [TRAINING_SAMPLE_V1.md](../training/TRAINING_SAMPLE_V1.md)、[PATH_HISTORY_V1.md](../ai/mine_learning/PATH_HISTORY_V1.md)
@@ -366,24 +367,24 @@
 
 ### #57 湯のみコウモリ: Path-aware candidate evaluator最小実装を作る
 
-- 確認日: 2026-12-17
+- 確認日: 2026-12-18
 - 分類: 強さ（根拠: 「current position + PathHistoryを入力に候補手評価を返す最小モデル境界を実装する」）
 - 目的: 「current position + PathHistoryを入力に候補手評価を返す最小モデル境界を実装する。」
 - 完了条件:
-  - [ ] evaluator（未実装 / テスト: なし）
-  - [ ] path input（未実装 / テスト: なし）
-  - [ ] fallback（未実装 / テスト: なし）
-  - [ ] tests（未実装 / テスト: なし）
+  - [x] evaluator（実装場所: ai_package/include/kadoka/ai_package/path_evaluator.hpp:CandidateEvaluator / テスト: tests/path_evaluator_test.cpp）
+  - [x] path input（実装場所: ai_package/include/kadoka/ai_package/path_evaluator.hpp:EvaluationRequest / テスト: tests/path_evaluator_test.cpp の test_path_input_reaches_hook）
+  - [x] fallback（実装場所: ai_package/src/path_evaluator.cpp の fallback_result / テスト: tests/path_evaluator_test.cpp の test_fallback_on_empty_model）
+  - [x] tests（テスト: tests/path_evaluator_test.cpp。ctest 名 path_evaluator_test）
 - 仕様（要約）:
   - 実装範囲は「evaluator I/F、history feature hook、empty-model fallback、candidate ranking」。
-  - PathHistory 自体は ai_package/include/kadoka/ai_package/path_history.hpp に存在するが、評価器は無い。
+  - 採用条件（経路寄与・棋力の同一条件の未学習評価）は閾値が「実測後に定義」のため未達。is_adopted の判定関数のみ実装済み（#57）。
 - テスト観点:
   - 経路を入力に候補を順位付けすること。空のモデルで fallback すること。
-- 設計書: [PATH_HISTORY_V1.md](../ai/mine_learning/PATH_HISTORY_V1.md)
+- 設計書: [PATH_EVALUATOR_V1.md](../ai/mine_learning/PATH_EVALUATOR_V1.md)、[PATH_HISTORY_V1.md](../ai/mine_learning/PATH_HISTORY_V1.md)
 - 実装場所の探し方:
   - (1) 番号参照（tools tests engine）: 該当なし。
-  - (2) 「PathHistory」「path_history」の rg -l -i: 経路履歴の実装と試験のみ。評価器は無し。
-  - (3) シンボル rg: PathHistory、FullMovePathHistory（ai_package/include/kadoka/ai_package/path_history.hpp）。評価器のシンボルは無し。
+  - (2) 「CandidateEvaluator」「path_evaluator」の rg -l -i: ai_package/src/path_evaluator.cpp、tests/path_evaluator_test.cpp。
+  - (3) シンボル rg: CandidateEvaluator、TableCandidateEvaluator、make_recent_move_hook、is_adopted。
 - GitHub: https://github.com/tomiya7688/Kadoka-shougi-ai/issues/57
 
 ### #56 賢者メリースライム: time / con / inf 推論停止Policyを実装する
