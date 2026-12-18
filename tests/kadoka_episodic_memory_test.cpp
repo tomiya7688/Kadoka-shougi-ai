@@ -1,4 +1,5 @@
 #include "kadoka/episodic/episodic_memory.hpp"
+#include "kadoka/episodic/memory_io.hpp"
 #include "kadoka/episodic/similarity.hpp"
 
 #include <cmath>
@@ -12,12 +13,14 @@
 
 using kadoka::episodic::AcceptedMemory;
 using kadoka::episodic::BaseEvaluation;
+using kadoka::episodic::deserialize_memory;
 using kadoka::episodic::EpisodicMemoryStore;
 using kadoka::episodic::FusionConfig;
 using kadoka::episodic::ImportanceInputs;
 using kadoka::episodic::MemoryEntry;
 using kadoka::episodic::RetrievalBudget;
 using kadoka::episodic::RetrievalFilter;
+using kadoka::episodic::serialize_memory;
 using kadoka::episodic::ValidatorConfig;
 using kadoka::episodic::Visibility;
 
@@ -527,6 +530,78 @@ void test_merge_redundant() {
 }
 
 // {
+//   責務: [test_checkpoint_roundtrip: 記憶の書き出しと読み戻しで、経験・検索結果・形式違反の拒否が保たれることを検証する],
+//   処理: [
+//     1: 利用実績と隠し情報を含む経験を登録して書き出す,
+//     2: 読み戻した記憶で経験の全項目と検索結果が一致することを確認する,
+//     3: 壊れた入力（版違い・件数違い・余分な項目）を拒否することを確認する
+//   ],
+//   引数: [],
+//   戻り値: []
+// }
+void test_checkpoint_roundtrip() {
+    EpisodicMemoryStore store(3);
+    MemoryEntry a = make_entry(11, 10, {0.3f, -0.4f, 0.8f});
+    a.importance = 0.7;
+    a.visibility = Visibility::PrivateOnly;
+    a.result = -0.25;
+    a.confidence = 0.6;
+    store.add(a);
+    const auto b_id = store.add(make_entry(12, 11, {1.0f, 2.0f, -1.0f}, 9));
+    store.record_outcome(b_id, 1);
+    store.record_outcome(b_id, 2);
+
+    const std::string text = serialize_memory(store);
+    const EpisodicMemoryStore restored = deserialize_memory(text);
+    check(restored.size() == store.size() && restored.dim() == store.dim(), "件数と次元が一致しません");
+    check(!restored.ann_ready(), "読み込み直後の近似索引は無効のはず");
+    for (const MemoryEntry& original : store.entries()) {
+        const MemoryEntry* copy = restored.find(original.id);
+        check(copy != nullptr, "番号が復元されていません");
+        check(copy->state_key == original.state_key && copy->parent_game_id == original.parent_game_id,
+              "局面と親棋譜が一致しません");
+        check(copy->played_action == original.played_action && copy->legal_actions == original.legal_actions,
+              "着手と合法手が一致しません");
+        check(copy->result == original.result && copy->confidence == original.confidence &&
+                  copy->importance == original.importance,
+              "実数の値が往復で変わりました");
+        check(copy->visibility == original.visibility && copy->uses == original.uses &&
+                  copy->helpful == original.helpful && copy->harmful == original.harmful,
+              "可視性と利用実績が一致しません");
+        for (std::size_t d = 0; d < original.embedding.size(); ++d) {
+            check(copy->embedding[d] == original.embedding[d], "埋め込みが往復で変わりました");
+        }
+    }
+    const auto before = store.semantic_search({1.0f, 0.0f, 0.0f}, 5, RetrievalFilter{});
+    const auto after = restored.semantic_search({1.0f, 0.0f, 0.0f}, 5, RetrievalFilter{});
+    check(before.size() == after.size(), "検索結果の件数が一致しません");
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        check(before[i].id == after[i].id && before[i].similarity == after[i].similarity, "検索結果が一致しません");
+    }
+
+    expect_throw<std::invalid_argument>([&] { (void)deserialize_memory("wrong-format 1\n"); },
+                                        "形式名の違いを拒否すべき");
+    // 見出しの次の行（経験の1行目）の終端を求める。0 行目は形式名、1 行目は次元、2 行目は件数。
+    const auto nth_line_end = [&](std::size_t line_index) {
+        std::size_t pos = 0;
+        for (std::size_t i = 0; i <= line_index; ++i) {
+            pos = text.find('\n', pos);
+            check(pos != std::string::npos, "想定の行がありません");
+            ++pos;
+        }
+        return pos - 1;
+    };
+    const std::string short_count = text.substr(0, nth_line_end(2) + 1);
+    expect_throw<std::invalid_argument>([&] { (void)deserialize_memory(short_count); },
+                                        "件数より行が少ないのを拒否すべき");
+    expect_throw<std::invalid_argument>([&] { (void)deserialize_memory(text + "extra 1 2 3\n"); },
+                                        "件数より多い行を拒否すべき");
+    std::string bad = text;
+    bad.insert(nth_line_end(3), " 9");
+    expect_throw<std::invalid_argument>([&] { (void)deserialize_memory(bad); }, "経験の行の余分な項目を拒否すべき");
+}
+
+// {
 //   責務: [main: 埋め込み内積・保存・検索・検証・融合・保存価値の検査を順に実行する],
 //   処理: [1: 各検査を実行する] [2: 失敗があれば終了コード1を返す],
 //   引数: [],
@@ -546,6 +621,7 @@ int main() {
         test_importance();
         test_ann_recall();
         test_merge_redundant();
+        test_checkpoint_roundtrip();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_episodic_memory_test failed: " << error.what() << '\n';
         return 1;

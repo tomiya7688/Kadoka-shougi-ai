@@ -260,6 +260,29 @@ class EpisodicMemoryStore {
     std::size_t merge_redundant(double min_cosine);
 
     // {
+    //   責務: [entries: 保存中の経験の一覧を読み取り専用で返す（保存形式への書き出しに使う）],
+    //   処理: [1: 内部の一覧への参照を返す],
+    //   引数: [],
+    //   戻り値: [経験の一覧（番号順ではなく追加順）],
+    //   副作用: [なし]
+    // }
+    [[nodiscard]] const std::vector<MemoryEntry>& entries() const;
+
+    // {
+    //   責務: [replace_entries: 経験の一覧を丸ごと置き換える（保存形式からの読み込みに使う）],
+    //   処理: [
+    //     1: 各経験の形式・次元・番号（0 と重複を禁止）を検査し、埋め込みを単位長にする,
+    //     2: 番号の続きを最大値の次から設定する,
+    //     3: 連続配置と索引を作り直し、近似索引を無効にする
+    //   ],
+    //   引数: [entries: 置き換える経験の一覧],
+    //   戻り値: [なし],
+    //   副作用: [内部の経験・索引を置き換える。失敗時は変更しない],
+    //   エラー: [形式違反は std::invalid_argument]
+    // }
+    void replace_entries(std::vector<MemoryEntry> entries);
+
+    // {
     //   責務: [size: 保存中の経験数を返す],
     //   処理: [1: 一覧の長さを返す],
     //   引数: [],

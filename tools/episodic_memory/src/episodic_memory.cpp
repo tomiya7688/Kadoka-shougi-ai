@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -369,6 +370,47 @@ std::size_t EpisodicMemoryStore::migrate(std::size_t new_dim, std::uint32_t new_
     dim_ = new_dim;
     rebuild_indexes();
     return entries_.size();
+}
+
+// {
+//   責務: [entries: 保存中の経験の一覧を読み取り専用で返す],
+//   処理: [1: 内部の一覧への参照を返す],
+//   引数: [],
+//   戻り値: [経験の一覧],
+//   副作用: [なし]
+// }
+const std::vector<MemoryEntry>& EpisodicMemoryStore::entries() const {
+    return entries_;
+}
+
+// {
+//   責務: [replace_entries: 経験の一覧を丸ごと置き換える],
+//   処理: [
+//     1: 各経験を検証し、埋め込みを単位長にした新しい一覧を作る（失敗時は変更しない）,
+//     2: 番号の重複と 0 を拒否する,
+//     3: 番号の続きを設定し、連続配置と索引を作り直す
+//   ],
+//   引数: [entries: 置き換える経験の一覧],
+//   戻り値: [なし],
+//   副作用: [内部状態を置き換える],
+//   エラー: [形式違反・番号の重複は std::invalid_argument]
+// }
+void EpisodicMemoryStore::replace_entries(std::vector<MemoryEntry> entries) {
+    std::vector<MemoryEntry> next;
+    next.reserve(entries.size());
+    std::set<std::uint64_t> ids;
+    std::uint64_t max_id = 0;
+    for (MemoryEntry& entry : entries) {
+        validate_entry(entry);
+        require(entry.id != 0, "経験の番号は1以上");
+        require(ids.insert(entry.id).second, "経験の番号が重複しています");
+        entry.embedding = normalized_embedding(entry.embedding, dim_);
+        max_id = std::max(max_id, entry.id);
+        next.push_back(std::move(entry));
+    }
+    entries_ = std::move(next);
+    next_id_ = max_id + 1;
+    rebuild_indexes();
 }
 
 // {

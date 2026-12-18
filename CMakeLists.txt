@@ -245,7 +245,8 @@ target_include_directories(kadoka_shogi_confidence_scorer
 
 # { 責務: [kadoka_shogi_episodic_memory: 経験の保存・完全一致/近似検索・検証・融合・保存価値を提供する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_episodic_memory tools/episodic_memory/src/episodic_memory.cpp
-                                         tools/episodic_memory/src/similarity.cpp)
+                                         tools/episodic_memory/src/similarity.cpp
+                                         tools/episodic_memory/src/memory_io.cpp)
 
 add_dependencies(kadoka_shogi_episodic_memory kadoka_rule_check)
 
