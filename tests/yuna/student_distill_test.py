@@ -127,6 +127,23 @@ class StudentDistillTest(unittest.TestCase):
                 train_student(other, stages, requested_device="cpu", ckpt_dir=tmp / "c")
 
     # {
+    #   "責務": {"test_evaluate_kl_is_nonnegative": "生徒と教師の方策の平均 KL が 0 以上で有限であることを確かめる"},
+    #   "処理": ["toy の shard で KL を計算し、値域を確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_evaluate_kl_is_nonnegative(self):
+        from privileged_distill.distill import evaluate_kl
+
+        torch.manual_seed(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            _, full = _toy_shards(Path(tmp))
+            net = StudentNet(N_IN, POLICY_DIM, width=4, depth=1)
+            kl = evaluate_kl(net, [full])
+        self.assertTrue(np.isfinite(kl))
+        self.assertGreaterEqual(kl, -1e-6)
+
+    # {
     #   "責務": {"test_device_falls_back_to_cpu": "GPU を要求しても無ければ CPU へ落ち、理由が残ることを確かめる"},
     #   "処理": ["gpu を要求し、CUDA が無い環境で cpu になることを確かめる"],
     #   "引数": {},

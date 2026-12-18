@@ -828,8 +828,19 @@ if(BUILD_TESTING)
   add_test(NAME yuna_python_test
            COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuna -p "*_test.py"
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # SIMD 共有ライブラリを Python 側から使わせる（numpy へ黙って落ちないよう、ビルド成果物を環境変数で渡す）
+  set_tests_properties(yuna_python_test PROPERTIES ENVIRONMENT "KADOKA_YUNA_SIMD_LIB=$<TARGET_FILE:kadoka_yuna_simd>")
   # { 責務: [learning_core_python_test: 共通学習基盤（デバイス・資源・塊読み・再開）を unittest で検証する], 依存: [Python3] }
   add_test(NAME learning_core_python_test
            COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_core -p "*_test.py"
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
+
+# { 責務: [kadoka_yuna_simd: ユナの蒸留ホットパスの AVX2 カーネル（スカラー版へ実行時に落ちる）を共有ライブラリにする], 依存: [なし] }
+add_library(kadoka_yuna_simd SHARED tools/privileged_distill/native/yuna_simd.cpp)
+target_include_directories(kadoka_yuna_simd PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/privileged_distill/native)
+if(BUILD_TESTING)
+  add_executable(yuna_simd_test tools/privileged_distill/native/yuna_simd_test.cpp)
+  target_link_libraries(yuna_simd_test PRIVATE kadoka_yuna_simd)
+  add_test(NAME yuna_simd_test COMMAND yuna_simd_test)
 endif()

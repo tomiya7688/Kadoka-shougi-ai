@@ -25,6 +25,7 @@ from learning_core.device import Device, resolve_device  # noqa: E402
 from learning_core.trainer import load_checkpoint, params_digest, save_checkpoint  # noqa: E402
 
 from .dataset import read_student_shard  # noqa: E402
+from .native import dot_rows  # noqa: E402
 from .student import StudentNet  # noqa: E402
 
 CHECKPOINT_NAME = "yuna_student_checkpoint.npz"
@@ -109,6 +110,33 @@ def distill_loss(logits: torch.Tensor, value: torch.Tensor, unc: torch.Tensor, b
     unc_loss = ((unc - batch["unc"]) ** 2).mean()
     total = config.w_policy * policy + config.w_value * value_teacher + config.w_result * value_result + config.w_unc * unc_loss
     return {"total": total, "policy_kl": policy, "value_teacher": value_teacher, "value_result": value_result, "uncertainty": unc_loss}
+
+
+# {
+#   "責務": {"evaluate_kl": "保存済みの shard 群で、生徒の方策と教師の soft policy の平均 KL を計算する"},
+#   "処理": [
+#     "各 shard の入力で生徒の logits を求め、log_softmax を取る",
+#     "KL = sum p log p − sum p log q の第 2 項を SIMD 内積（dot_rows）で計算する",
+#     "全行の平均を返す"
+#   ],
+#   "引数": {"model": "StudentNet", "shard_paths": "shard のパス列"},
+#   "戻り値": {"kl": "平均 KL（行数 0 なら 0.0）"}
+# }
+def evaluate_kl(model: StudentNet, shard_paths: Sequence[Path]) -> float:
+    model.eval()
+    total = 0.0
+    rows = 0
+    for path in shard_paths:
+        arrays = read_student_shard(path)
+        with torch.no_grad():
+            logits, _, _ = model(torch.as_tensor(arrays["x"], dtype=torch.float32))
+            log_q = torch.log_softmax(logits, dim=1).numpy()
+        pi = arrays["pi"].astype(np.float64)
+        entropy_term = (pi * np.log(np.clip(pi, 1e-12, None))).sum(axis=1)
+        cross_term = dot_rows(pi.astype(np.float32), log_q.astype(np.float32)).astype(np.float64)
+        total += float((entropy_term - cross_term).sum())
+        rows += int(pi.shape[0])
+    return 0.0 if rows == 0 else total / rows
 
 
 # {
@@ -238,4 +266,4 @@ def train_student(
     }
 
 
-__all__ = ["DistillConfig", "DistillStage", "distill_loss", "train_student", "CHECKPOINT_NAME"]
+__all__ = ["DistillConfig", "DistillStage", "distill_loss", "train_student", "evaluate_kl", "CHECKPOINT_NAME"]

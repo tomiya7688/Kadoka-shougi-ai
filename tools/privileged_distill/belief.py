@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, Sequence
 
 import numpy as np
 
+from .native import mix_policies
 from .teacher import RichTarget
 
 
@@ -73,7 +74,7 @@ def belief_target(
         raise ValueError("公開観測と整合する隠れ状態がありません")
     w = np.asarray(weights, dtype=np.float64)
     total = w.sum()
-    policy = sum(wi * p for wi, p in zip(w, policies)) / total
+    policy = mix_policies(w, [p.reshape(1, -1) for p in policies])[0].astype(np.float64)
     value = float(np.dot(w, np.asarray(values)) / total)
     ess = float(total**2 / np.dot(w, w))
     return BeliefTarget(soft_policy=policy / policy.sum(), value=value, consistent_count=len(weights), effective_sample_size=ess)
