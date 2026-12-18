@@ -95,8 +95,9 @@
 - 区切り1（完了条件 1: manifest と最小の実行可能 AI、テスト）は実装済みです。実装場所は [SABAKU_OTENBA_V1.md](../../ai/SABAKU_OTENBA_V1.md) の表を参照してください。残りの完了条件は後続の区切りです。
 - 理由: 完了条件ごとに実装が必要です（実行できる AI、guided search、self-play、checkpoint 接続、AI Pool 登録、benchmark、継続改善 loop）。各部品の既存 API 照合と、テスト・CMake 追加を同じ回で完了できませんでした。
 
-## 8. 区切り4・5 の状況（未了）
+## 8. 区切り4・5 の状況
 
-- 区切り4（benchmark）: 未実装。固定条件の対局・探索比較の実装は次の回です（対局の手順を組む API の照合が必要）。時間切れ依存の部分は「依存: リーグ対局の時間切れ（番号未確認）」として残します。
-- 区切り5（継続改善 loop）: 未実装。既存の learning_core が origin/main の tools/ に見つからず、D-54・D-57 も USER_DIRECTIVES.md に無いため、既存 API を確認できませんでした（停止条件 a）。学習 N 局・学習データの元の設定は、learning_core の確認後に入れます。
-- 区切り2（checkpoint）と区切り3（AI Pool）は実装済みです（節 7 の上の記載と、SABAKU_OTENBA_V1.md の表を参照）。
+- 区切り4（benchmark）: 実装済み（run_fixed_benchmark、固定条件。テスト kadoka_sabaku_otenba_test）。時間切れ依存は「依存: リーグ対局の時間切れ（番号未確認）」。
+- 区切り5（継続改善 loop）: 本体（run_loop、LoopSettings、データ元の選択）を実装済み（tools/sabaku_otenba/loop.py、テスト sabaku_otenba_loop_test）。依存: #428（対局の棋譜の符号化と learning_core の train 呼び出し、リーグとの接続）。
+- 統合: origin/claude/integrated-league-1797596983 と origin/claude/learning-core を取り込み済み（CMakeLists.txt の衝突は両方を残した）。
+- D-54・D-57 は USER_DIRECTIVES.md に存在することを確認済み。GUI（D-55・D-56・D-58）は範囲外。

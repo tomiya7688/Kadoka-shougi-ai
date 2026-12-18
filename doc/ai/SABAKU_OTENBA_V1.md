@@ -1,6 +1,6 @@
 # 砂漠のおてんば姫 v1
 
-- 状態: 実装中（区切り1 完了、区切り2 以降は未着手）
+- 状態: 実装中（区切り1〜5 を実装。リーグとの接続は #428 に依存）
 - 最終確認日: 2026-12-18
 - 対象 Issue: [#304](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/304)
 - 欠落リスト: [sabaku.md](../development/gap_lists/sabaku.md)
@@ -17,8 +17,8 @@
 | baseline model/search/training 構成 | 1（search と evaluation）、学習は後続 | tools/sabaku_otenba/src/sabaku_otenba.cpp（choose_move） | 探索・評価は実装済み。training は未実装（依存: #428） |
 | checkpoint pipeline | 2 | tools/sabaku_otenba/src/sabaku_otenba.cpp（save_sabaku_checkpoint / load_sabaku_weights） | 保存・読込と互換性検査は実装済み（テスト: kadoka_sabaku_otenba_test）。重みを評価に使う接続は未実装（依存: #428） |
 | AI Pool 登録 | 3 | tools/sabaku_otenba/src/sabaku_otenba.cpp（build_participant / register_sabaku_otenba） | 実装済み（テスト: kadoka_sabaku_otenba_test）。ai_league には登録表が無いため、kadoka_best の ParticipantRegistry に登録する |
-| benchmark | 後続 | 未実装 | 未着手（同一条件比較は #428 と共通） |
-| 継続改善 loop | 後続 | 未実装 | 未着手（依存: #428） |
+| benchmark | 4 | tools/sabaku_otenba/src/sabaku_otenba.cpp（run_fixed_benchmark） | 固定条件（手数上限・探索深さ・ノード上限、時間制限なし）の対局で実装済み（テスト: kadoka_sabaku_otenba_test）。時間切れ依存は「依存: リーグ対局の時間切れ（番号未確認）」。exploitability 系指標は未実装 |
+| 継続改善 loop | 5 | tools/sabaku_otenba/loop.py（run_loop、select_training_games、LoopSettings） | N局ごとの学習、学習データの元の選択（リーグ全体・自分の対局・自動・ランダム混合）を実装済み（テスト: sabaku_otenba_loop_test）。対局の接続と符号化・learning_core の呼び出しは依存: #428 |
 
 ## 区切り1の仕様
 
@@ -50,3 +50,13 @@
 - 評価関数は KingSafetyEvaluator を使う（MaterialEvaluator より玉安全度を見るため精度が高い側を選ぶ）。
 - manifest の layer は raw。学習重みが無いので model は評価関数の識別子にする。
 - 停止理由は合法手の有無を先に見る。予算切れで深さ1が完了しない時に no_legal_move と誤報告しないため。
+
+## 区切り4・5 の判断記録
+
+- benchmark の比較相手: 駒の価値のみの評価（MaterialEvaluator）を同じ探索深さで指す。精度の比較として固定条件で測る。
+- benchmark の手数上限は引き分け扱い。手が無い側は詰みで負け（将棋に手詰まりは無い）。
+- 継続改善 loop: 入口命令は run_loop（全 AI 共通）。学習 N 局と学習データの元は LoopSettings（AI 固有）。自動選択の閾値 AUTO_OWN_MIN_GAMES は仮値（#304）。
+- 依存: #428（対局の棋譜を学習サンプルへ符号化する処理と、learning_core の train 呼び出し。train_fn と play_games として注入する）。
+- 依存: リーグ対局の時間切れ（番号未確認）。区切り4・5 は時間制限を使わない。
+- 依存: 駒損と玉の安全度のコマンド（番号未確認）。区切り1〜5 では既存の KingSafetyEvaluator を使うため、新しいコマンドには依存しない。
+- GUI（D-55・D-56・D-58、#98・#99・#323）は本区切りの範囲外。

@@ -941,3 +941,8 @@ if(BUILD_TESTING)
   target_link_libraries(namida_golem_cfr_test PRIVATE kadoka_namida_golem_cfr)
   add_test(NAME namida_golem_cfr_test COMMAND namida_golem_cfr_test)
 endif()
+
+if(BUILD_TESTING)
+  # { 責務: [sabaku_otenba_loop_test: 砂漠のおてんば姫の学習loopの設定・データ元の選択・N局ごとの学習をunittestで検証する], 依存: [tools/sabaku_otenba/loop.py] }
+  add_test(NAME sabaku_otenba_loop_test COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/sabaku_otenba_loop_test.py)
+endif()
