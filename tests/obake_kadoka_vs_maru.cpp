@@ -1,3 +1,4 @@
+#include "kadoka/attack.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/obake_kadoka/kadoka_engine.hpp"
@@ -79,6 +80,14 @@ class MaruHeadless final : public Engine {
         return rejections_;
     }
 
+    [[nodiscard]] std::uint64_t rejections_in_check() const noexcept {
+        return rejections_in_check_;
+    }
+
+    [[nodiscard]] std::uint64_t proposals_in_check() const noexcept {
+        return proposals_in_check_;
+    }
+
     [[nodiscard]] std::uint64_t proposals() const noexcept {
         return proposals_;
     }
@@ -87,8 +96,14 @@ class MaruHeadless final : public Engine {
         if (pending_.has_value() && pending_->first.to_sfen() == position.to_sfen()) {
             engine_.report_rejection(pending_->first, pending_->second);
             ++rejections_;
+            if (is_in_check(pending_->first, pending_->first.side_to_move())) {
+                ++rejections_in_check_;
+            }
         }
         ++proposals_;
+        if (is_in_check(position, position.side_to_move())) {
+            ++proposals_in_check_;
+        }
         SearchResult result = engine_.search(position, limits);
         if (result.action == EngineAction::Move) {
             pending_ = std::make_pair(position, result.best_move);
@@ -102,6 +117,8 @@ class MaruHeadless final : public Engine {
     MaruEngine engine_;
     std::optional<std::pair<Position, Move>> pending_{};
     std::uint64_t rejections_{0};
+    std::uint64_t rejections_in_check_{0};
+    std::uint64_t proposals_in_check_{0};
     std::uint64_t proposals_{0};
 };
 
@@ -146,6 +163,8 @@ int main(int argc, char** argv) {
     std::uint64_t kadoka_illegal = 0;
     std::uint64_t maru_illegal = 0;
     std::uint64_t accepted_plies_total = 0;
+    std::uint64_t maru_illegal_in_check = 0;
+    std::uint64_t maru_proposals_in_check = 0;
     std::uint64_t maru_proposals = 0;
     std::uint64_t kadoka_proposals = 0;
 
@@ -172,6 +191,8 @@ int main(int argc, char** argv) {
         const MatchResult match = run_headless_match(black, white, Position::startpos(), limits);
         accepted_plies_total += match.accepted_moves.size();
         maru_illegal += maru.rejections();
+        maru_illegal_in_check += maru.rejections_in_check();
+        maru_proposals_in_check += maru.proposals_in_check();
         maru_proposals += maru.proposals();
         kadoka_illegal += kadoka.stats().illegal;
         kadoka_proposals += kadoka.stats().proposals;
@@ -213,7 +234,8 @@ int main(int argc, char** argv) {
               << " wilson95_lower_attempt_stop_as_loss=" << wilson_lower(wins, as_loss_decided)
               << " kadoka_illegal=" << kadoka_illegal << " kadoka_proposals=" << kadoka_proposals
               << " maru_illegal=" << maru_illegal << " maru_proposals=" << maru_proposals
-              << " accepted_plies_total=" << accepted_plies_total
+              << " accepted_plies_total=" << accepted_plies_total << " maru_illegal_in_check=" << maru_illegal_in_check
+              << " maru_proposals_in_check=" << maru_proposals_in_check
               << " occlusion_miss_per_10000=" << (override_miss ? miss : KadokaConfig{}.occlusion_miss_per_10000)
               << " check_awareness="
               << (override_check ? (check_awareness ? 1 : 0) : (KadokaConfig{}.check_awareness_enabled ? 1 : 0))
