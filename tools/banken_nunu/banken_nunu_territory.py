@@ -120,7 +120,7 @@ class OpeningTerritory:
             raise ValueError("max_opening_ply は 0 以上が必要です")
 
 
-# 縄張りの判定しきい値。仮の値は Issue 番号を同じ行に書く（実測後に定義します）。
+# 縄張りの判定しきい値（#202）。値は実測後に定義する。
 # {
 #   "責務": {"FamiliarityPolicy": "familiarity の score と段階の判定しきい値を保持する"},
 #   "フィールド": {
@@ -130,7 +130,7 @@ class OpeningTerritory:
 #     "min_coverage": "学習データの visit がこの回数以上で coverage の分を 1 にする"
 #   },
 #   "エラー": {"ValueError": "しきい値が 0 から 1 の範囲外、または low が high を超える時"},
-#   "補足": ["既定値はすべて仮の値で、実測後に定義する"]
+#   "補足": ["既定値の仮の値は #202 の実測後に定義する"]
 # }
 @dataclass(frozen=True)
 class FamiliarityPolicy:

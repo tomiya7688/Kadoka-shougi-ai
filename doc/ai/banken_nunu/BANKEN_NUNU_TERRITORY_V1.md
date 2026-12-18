@@ -128,19 +128,25 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 
 コアは局面と着手を不透明な文字列として扱います。将棋の定跡名・合法手生成・SFEN には依存しません。将棋の adapter は後続 Issue で作ります。オセロ等の初動固定が強いゲームへの転用は、同じコアで anchor と経路を与えることで行います。
 
-## 後続 Issue への分割（#202）
+## 後続 Issue への分割（#202）と実装状況
 
-| 分割 | 内容 | 状態 |
+| 分割 | 内容 | 実装 |
 | --- | --- | --- |
-| 1 | OpeningTerritory / TerritoryTracker の I/F | 本仕様と `banken_nunu_territory.py` で実装 |
-| 2 | anchor / route の取り込みと OpeningProvider adapter | 未実装（将棋 adapter が必要） |
-| 3 | anchor-start / deviation self-play generator | 未実装（方式と配分のみ定義） |
-| 4 | Territory Dataset Recipe / provenance | provenance 辞書の検査と採用判定を実装。Recipe 本体は未実装 |
-| 5 | SpecialistModel の学習パイプライン | 未実装 |
-| 6 | familiarity / OOD 境界 | 決定的な scorer と段階を実装 |
-| 7 | Full Engine / fallback 統合 | `choose_move` の部品まで実装。統合は未実装 |
-| 8 | BankenNunu Package / Model Registry | 未実装（machine id `kadoka.shogi.banken_nunu` は未登録） |
-| 9 | 専用 benchmark / Champion gate | 比較の一覧と指標の名前のみ定義 |
+| 1 | OpeningTerritory / TerritoryTracker の I/F | `banken_nunu_territory.py` |
+| 2 | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`。OpeningProvider の実体の呼び出しは caller が渡す） |
+| 3 | anchor-start / deviation self-play 生成計画 | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。対局の実行は既存の対局 runner へ渡す） |
+| 4 | Territory Dataset Recipe / provenance | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト） |
+| 5 | SpecialistModel の学習 | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え） |
+| 6 | familiarity / OOD 境界 | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples` |
+| 7 | Full Engine / fallback 統合 | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録） |
+| 8 | BankenNunu Package | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存。C++ の Model Registry への登録は未接続） |
+| 9 | 専用 benchmark / Champion gate | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate） |
+
+本 v1 の制約:
+
+- 分割 2 の OpeningProvider は、C++ の実体を Python から呼ぶ仕組みが未接続です。caller が関数として渡します。
+- 分割 3 の対局の実行、分割 5 の NN 学習、分割 8 の Model Registry 登録は未接続です。
+- 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
 
 ## 未確定の点
 
