@@ -892,6 +892,9 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_tsumeru_usi PRIVATE kadoka_shogi_tsumeru_search)
   add_executable(kadoka_tsumeru_fixture_gen tools/tsumeru/fixtures/fixture_gen.cpp)
   target_link_libraries(kadoka_tsumeru_fixture_gen PRIVATE kadoka_shogi_tsumeru_search)
+  # { 責務: [kadoka_tsumeru_fixture_scan: 防御側の王手で崩れる非王手の例と、駒捨ての証明済み手が選ばれる例の候補を乱数から作る（#192・#193）], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_fixture_scan tools/tsumeru/fixtures/fixture_scan.cpp)
+  target_link_libraries(kadoka_tsumeru_fixture_scan PRIVATE kadoka_shogi_tsumeru_search)
 
   # { 責務: [kadoka_tsumeru_mate_bench: 固定 SFEN 集合で prove_mate_in と df-pn の結論・展開数・時間を比べる（#191・#195）], 依存: [kadoka_shogi_tsumeru_search] }
   add_executable(kadoka_tsumeru_mate_bench tools/tsumeru/bench/mate_bench.cpp)
