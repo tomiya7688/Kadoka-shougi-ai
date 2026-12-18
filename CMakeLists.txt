@@ -281,6 +281,10 @@ target_include_directories(kadoka_shogi_doors_encoder PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_doors_encoder PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_doors_tool: Doors の符号化・ランダム自己対局を標準入出力で行うコマンド], 依存: [kadoka_shogi_doors_encoder] }
+add_executable(kadoka_doors_tool tools/doors/src/doors_tool.cpp)
+target_link_libraries(kadoka_doors_tool PRIVATE kadoka_shogi_doors_encoder)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -530,6 +534,9 @@ if(BUILD_TESTING)
   add_executable(doors_state_encoder_test tests/doors_state_encoder_test.cpp)
   target_link_libraries(doors_state_encoder_test PRIVATE kadoka_shogi_doors_encoder)
   add_test(NAME doors_state_encoder_test COMMAND doors_state_encoder_test)
+  add_test(NAME doors_pipeline_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/doors/doors_pipeline_test.py
+                   $<TARGET_FILE:kadoka_doors_tool>)
 
   add_executable(usi_engine_test tests/usi_engine_test.cpp)
   target_link_libraries(usi_engine_test PRIVATE kadoka_shogi_core)

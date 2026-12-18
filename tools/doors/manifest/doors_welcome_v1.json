@@ -1,0 +1,38 @@
+{
+  "id": "doors_welcome_v1",
+  "name": "Doorsへようこそ",
+  "issue": 320,
+  "parent_issue": 205,
+  "related_issues": [302, 317, 319],
+  "status": "一部実装（学習・計測は CPU のみ。GPU 未確認）",
+  "input": {
+    "representation": "low_level_tokens_v1",
+    "in_shape": [44, 9, 9],
+    "planes": "駒の one-hot 29 面（空を含む）、持駒の枚数 14 面（18 で割る）、手番 1 面",
+    "semantic_features": false,
+    "history": "未実装（依存 #217）"
+  },
+  "action_space": {
+    "policy_dim": 13689,
+    "board_moves": "移動元 81 × 移動先 81 × 成り 2 = 13122",
+    "drops": "移動先 81 × 持駒 7 種 = 567"
+  },
+  "legal_mask": "generate_legal_moves を使う（評価知識ではない）",
+  "architectures": ["resnet", "transformer", "residual_mlp"],
+  "sizes": {
+    "tiny": {"width": 16, "depth": 2, "heads": 2, "note": "初期値（#320）"},
+    "small": {"width": 32, "depth": 2, "heads": 4, "note": "初期値（#320）"},
+    "standard": {"width": 64, "depth": 4, "heads": 4, "note": "初期値（#320）。GTX1080 での計測は未確認"},
+    "large": {"status": "未計測（依存 #320）"},
+    "experimental": {"status": "未計測（依存 #320）"}
+  },
+  "learning_core": "tools/learning_core（PyTorch 既定、GPU 自動、CPU フォールバック。依存 #428）",
+  "data": "ランダム方策の自己対局のみ（モデル方策の自己対局は未実装。依存 #320）",
+  "pure_technique_ids": [
+    {"id": "pure_end_to_end_policy_value_v1", "issue": 317, "status": "未登録（依存 #317）"},
+    {"id": "pure_giant_neural_evaluator_v1", "issue": 317, "status": "未登録（依存 #317）"}
+  ],
+  "league": {"status": "未登録（依存 #302。既存の参加者 Registry への登録は未実施）"},
+  "expert_interface": {"id": "merry_slime_neural_expert_v1", "issue": 16, "status": "I/F のみ実装（doors_ai.core.expert_output）。依存 #16 の接続は未実施"},
+  "weights": "学習済みの重みは配布しない。公式 AI の配布範囲は official/LICENSE.md に従う"
+}
