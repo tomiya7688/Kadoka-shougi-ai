@@ -90,7 +90,7 @@ def assistant_targets(samples: Sequence[TeacherSample], alpha: float) -> List[Te
 #     "samples": "TeacherSample の列", "own_league_id": "自分のリーグの ID", "work_dir": "作業場所",
 #     "config": "DistillConfig", "epochs_easy": "易しい段のエポック数", "epochs_all": "全体の段のエポック数",
 #     "requested_device": "auto・cpu・gpu", "schema": "省略時は yuna_schema()",
-#     "capacity": "生徒の容量（難易度の上限、既定は仮の値）", "assistant_alpha": "中間教師の混合の重み",
+#     "capacity": "生徒の容量（難易度の上限、既定は仮の値 #316）", "assistant_alpha": "中間教師の混合の重み",
 #     "belief_fn": "TeacherSample を受けて信念 target を返す関数（省略時は教師 target をそのまま使う）"
 #   },
 #   "戻り値": {"report": "学習結果・除外件数・漏洩検査の結果を含む辞書"},
