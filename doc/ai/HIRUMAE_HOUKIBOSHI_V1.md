@@ -1,7 +1,7 @@
 # 真昼のほうき星の設計（v1）
 
 - 目的: 結果分布（Distributional Value）と局面ごとのリスク方針で着手を選ぶ公式 AI「真昼のほうき星」の、学習・評価・選択を定めます。
-- 状態: 一部実装（分布の学習器、表現の比較、校正、局面の分類、方針と選択、C++ の USI エンジン（1 手先）を実装。対局の結果は、同じ計算量の比較で勝率 0.486、相手を変えた対局で 0 勝 100 局でした。αβ の伝播と、学習による方針の選択は未実施です。[欠落リスト](../development/gap_lists/hirumae-houkiboshi.md) 参照）。
+- 状態: 一部実装（分布の学習器、表現の比較、校正、局面の分類、方針と選択、C++ の USI エンジン（1 手先）を実装。v2 の対局（MultiPV の定跡で各 100〜200 局）では、同じ計算量の比較で得点率 0.5125（差は示せず）、相手を変えた対局で根の探索は 0 勝 53 敗、深さ 2 の αβ は 6 勝でした。深さ 2 の αβ は採用しません（5.14）。学習による方針の選択は依存（判断記録 D-5）です。[欠落リスト](../development/gap_lists/hirumae-houkiboshi.md) 参照）。
 - 最終確認日: 2026-12-18
 - Issue: [#308](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/308)（親 #205、関連 #16 #302。#443 の Expert 契約を参照）
 - 親ページ: [Preset と公式 AI の契約（設計案）](PRESET_CONTRACT_V1.md)
@@ -156,15 +156,20 @@
 
 ### 5.8 同一計算量の A/B（scalar 基準との比較）
 
-- 設定: `tools/usi_match` で先後を入れ替えて対局する。`go` は `per_move` の `nodes 10000` の固定とし、時間制は使わない（リーグ対局の時間切れの修正が未完了のため。判断記録 D-1）。開始は 8 手の定跡、`max_plies` は 160、seed は 308。
-- 比較: a は真昼のほうき星（規則的な方針の選択）、b は同じモデルで期待値だけを使う `Policy ev`（scalar の値に相当）。設定は `tools/hirumae_houkiboshi/match_configs/ab_auto_vs_ev.json`。
-- 結果: 109 局（予定の 200 局のうち。実行が 900 秒の上限で止まった）。a の勝率は 0.486（Wilson 95% 区間 [0.394, 0.579]）。方針の切り替えによる差は見えません。要約は `reports/match_auto_vs_ev_summary.json`。
+- 設定: `tools/usi_match` で先後を入れ替えて対局する。`go` は `per_move` の `nodes 10000` の固定とし、時間制は使わない（リーグ対局の時間切れの修正が未完了のため。判断記録 D-1）。開始は 8 手の定跡（MultiPV の候補から生成し、相違を確かめた上で 100 通り）、`max_plies` は 300、seed は 308。設定は `tools/hirumae_houkiboshi/match_configs/` と `reports/` の要約を参照。
+- 比較: a は真昼のほうき星（規則的な方針の選択、根の探索）、b は同じモデルで期待値だけを使う `Policy ev`（scalar の値に相当）。
+- 結果（200 局、`reports/match_v2_root_auto_vs_ev_summary.json`）: a の勝ち 52、b の勝ち 47、引き分け 101。a の得点率は 0.5125（Wilson 95% 区間 [0.444, 0.581]）。区間が 0.5 を含むため、方針の切り替えによる差は示せません。
+- 訂正: 以前の 5.8（109 局、勝率 0.486）と 5.9 の一部は、エンジンに MultiPV が無く定跡が 1 通りに固定されていた実行の結果です。その数値は無効とし、本節の v2 の結果で置き換えます。
 
 ### 5.9 相手をずらした対局（held-out opponent）
 
-- 相手: `kadoka_usi_engine` の深さ 1・`material=1`。学習に使った対局（深さ 3 の material、深さ 2 の pst）とは別の設定です。
-- 結果: a（真昼）は 100 局で 0 勝でした（Wilson 95% 区間 [0.000, 0.037]）。`Policy ev` でも同じく 0 勝 100 敗です（`reports/match_ev_vs_material_d1_summary.json`、`reports/match_auto_vs_material_d1_summary.json`）。
-- 解釈: 同じ計算量の 1 手先の駒得の評価に、線形モデル（駒数と手数の特徴量だけ）が負けています。方針の違いより、モデルの順位付けが原因と見られます。原因の切り分けは未実施です（11 章）。
+- 相手: `kadoka_usi_engine` の深さ 1・`material=1`。学習に使った対局（深さ 3 の material、深さ 2 の pst）とは別の設定です。同じ開始（v2 の定跡 100 通り）、同じ nodes 10000、100 局。
+- 結果（`reports/match_v2_*_material_d1_summary.json`）:
+  - 真昼（根の探索・auto）: 勝ち 0、負け 53、引き分け 47。得点率 0.235（Wilson 95% [0.163, 0.327]）。
+  - `Policy ev`（根の探索）: 勝ち 0、負け 42、引き分け 58。得点率 0.290（[0.210, 0.385]）。
+  - 真昼（ab2・auto）: 勝ち 6、負け 36、引き分け 58。得点率 0.350（[0.264, 0.447]）。
+- 解釈: 以前の「0 勝 100 敗」は、定跡が固定されていた実行の結果です。v2 でも根の探索（1 手先）は 0 勝ですが、負けの多くは相手の応手による負けと見られます（相手の詰みを 1 手先では見られないため）。深さ 2 の αβ は 6 勝を得ました（5.14）。
+- 注意: 深さ 1 の評価は取る手を優遇しない（5.12）ため、対局の強さの差の原因は、この評価の特性にも由来します。
 
 ### 5.10 多層パーセプトロン（NN）との比較
 
@@ -187,12 +192,21 @@
   - 照合: エンジンの報告の期待値と Python の期待値（同じ局面、同じモデル、根の視点）の最大差は 4.8e-11 で、特徴量と反転は一致しています。
   - 取る手（根の駒得が増える手）がある局面は 100 件。その局面で、取る手の期待値は他の手より平均で 0.126 低い。エンジンが取る手を選んだ割合は 33%。
   - 取る手の期待値の順位（0 が最上位、1 が最下位）の平均は 0.507。取る手が期待値の上で優遇されていません。
-- 解釈: 0 勝 100 敗（5.9）の原因は、特徴量の欠落ではなく、線形モデルが深さ 1 の手の差として駒得を優遇しないことと見られます。局面の順位は良いため、深さ 1 の比較（子局面の差）で駒得を重く見ていないことになります。原因を完全に特定するには、学習データの対局が取る手の結果をどう含むかを調べる必要があり、未了です。
+- 解釈: 5.9 で 0 勝だった原因は、特徴量の欠落ではなく、線形モデルが深さ 1 の手の差として駒得を優遇しないことと見られます。局面の順位は良いため、深さ 1 の比較（子局面の差）で駒得を重く見ていないことになります。原因を完全に特定するには、学習データの対局が取る手の結果をどう含むかを調べる必要があり、未了です。
 - 退けた案: 「駒数の特徴量が無いから負ける」という仮説は、駒数の線形結合で既に表せるため、退けます（5.11 の注意）。
 
 ### 5.13 held-out（相手をずらした対局）の再測定
 
-（5.9 と同じ設定を、特徴量を追加した版で再測定します。結果は 5.13 の表に記録します。）
+- 特徴量を追加した版（34 次元、`distvalue-linear-v1-e2b60970e61f`）で、5.9 の設定を再測定しました。結果は 5.9 の表です（`reports/match_v2_root_auto_vs_material_d1_summary.json` ほか）。
+- 特徴量の追加によって、0 勝は解消しませんでした。根の探索の方針（auto と ev）はどちらも勝てず、ab2 の auto だけが勝ちを得ました。
+
+### 5.14 αβ（深さ 2・危険度の伝播）の A/B
+
+- 設定: `Search ab2` の auto（a）と、同じ探索で `Policy ev`（b）。nodes 10000 の固定、先後を入れ替えた 100 局（D-2 の 200 局は時間の都合で未実施。判断の規則は 100 局でも満たせないことを確かめた上で、採否を決めました）。
+- 結果（`reports/match_v2_ab2_auto_vs_ev_summary.json`）: a の勝ち 11、b の勝ち 8、引き分け 81。得点率 0.515（Wilson 95% [0.418, 0.611]）。
+- 判断（D-2）: 採用の条件（得点率 0.52 以上、かつ区間の下限が 0.5 超）を満たさないため、ab2 の auto は採りません。既定は `Search root` のままとします。
+- 相手をずらした対局（5.9）では、ab2 の auto が根の探索より勝ちを得ました（6 勝、対 0 勝）。これは 5.9 の相手での結果で、同じ計算量の直接の比較ではないため、採用の根拠にはしません。
+- 遅延: ab2 は根の探索の約 3.7 倍（中央値 135.5 ms 対 36.5 ms、負荷下）。
 
 ## 判断記録
 
@@ -278,10 +292,9 @@ JSON は 1 行で、次の項目を持ちます（`src/usi_main.cpp` の `candid
 
 ## 11. 未実装（未達）
 
-- リーグ対局（League 実行）による強さの測定。依存: リーグ対局の時間切れの修正（#308）。同じ計算量の A/B（5.8）と相手を変えた対局（5.9）は、固定の nodes で実施済みです。
-- αβ の値の伝播（risk-sensitive backup）と、深さ 2 以上の探索への接続。独立した A/B の後に採否を決めるため未実施です（D-2）。根の 1 手先の選択は C++ エンジンで実装済みです。
+- リーグ対局（League 実行）による強さの測定。依存: リーグ対局の時間切れの修正（#308）。同じ計算量の A/B（5.8）と相手を変えた対局（5.9）は、固定の nodes で実施済みです（v2 の定跡で再実施）。
+- αβ の値の伝播（risk-sensitive backup）は深さ 2 まで C++ に実装し、5.14 の A/B で採否を決めました（不採用。既定は根の 1 手先の探索）。深さ 3 以上への拡張は未実施です。
 - 学習による方針の選択（adaptive risk）。方針ごとの対局結果が要るため未実施です。規則的な選択（`select_policy_name`）だけを C++ と Python で実装しています。
-- risk-sensitive backup の全ノード適用（独立 A/B の後に採否を決める）。
 - AI Pool・League への実登録（設定は manifest にある。実行は全 AI 完了後に主担当が行う）。
 - メリースライムへの実接続。エンジンの `info string hirumae_report` の JSON が入力の形式です（D-4）。
 - NN の採用。5.10 のとおり CPU で学習したが、校正と Brier で線形を上回らず、採用しません。
@@ -295,14 +308,14 @@ JSON は 1 行で、次の項目を持ちます（`src/usi_main.cpp` の `candid
 | 複数distribution representationのbenchmark | `train_value.py`（representations）、`benchmark.py` | 達成 |
 | calibrated win/return distribution | `calibration.py`、`train_value.py`（Platt） | 達成 |
 | adaptive risk decision | `risk_policy.py`（`select_policy_name`）、`src/risk_selector.cpp` | 部分（規則的な選択のみ。学習による選択は未達） |
-| 優勢/互角/劣勢でのrisk policy検証 | `risk_policy.py`、`train_value.py`（局面の分類）、5.8（ev と auto の比較） | 部分（分類は検証。方針の差は 109 局では見えない） |
-| search integration | `src/usi_main.cpp`（根の 1 手先の選択）、`src/risk_selector.cpp` | 部分（根の 1 手先のみ。αβ の伝播は未達） |
-| same-compute scalar baseline A/B | `tools/usi_match`、`match_configs/ab_auto_vs_ev.json`、`reports/match_auto_vs_ev_summary.json` | 部分（109 局。勝率 0.486。予定の 200 局は未完了） |
-| held-out opponent benchmark | `match_configs/ab_auto_vs_material_d1.json`、`reports/match_*_material_d1_summary.json` | 部分（0 勝 100 局で不合格） |
-| latency/memory/strength Pareto評価 | `pareto.py`（`pareto_front`）、`train_value.py`（遅延） | 部分（強さの列は 5.9 の結果のみ。他の候補の強さが無い） |
+| 優勢/互角/劣勢でのrisk policy検証 | `risk_policy.py`、`train_value.py`（局面の分類）、5.8（ev と auto の比較） | 部分（分類は検証。方針の差は 5.8 の 200 局では示せない） |
+| search integration | `src/usi_main.cpp`（根の 1 手先、`Search ab2`）、`src/risk_search.cpp`（深さ 2 の αβ） | 達成（深さ 2 まで。5.14 で ab2 は不採用、既定は root） |
+| same-compute scalar baseline A/B | `tools/usi_match`、`tools/hirumae_houkiboshi/reports/match_v2_root_auto_vs_ev_summary.json`（5.8） | 達成（200 局、得点率 0.5125、区間 [0.444, 0.581]。差は示せず） |
+| held-out opponent benchmark | `tools/hirumae_houkiboshi/reports/match_v2_*_material_d1_summary.json`（5.9） | 部分（100 局。真昼の根は 0 勝 53 敗。ab2 は 6 勝。5.13 で再測定） |
+| latency/memory/strength Pareto評価 | `pareto.py`（`pareto_front`）、5.14（遅延・メモリ・強さ） | 部分（遅延: 根 36.5 ms、ab2 135.5 ms。メモリ約 13 MB。強さ（material d1 に対する得点率）: 根 0.235、ev 0.290、ab2 0.350。同じ条件の比較は 5.9 のみ） |
 | AI Pool / League登録 | `manifest.json` の `league` | 部分（設定のみ。実行は依存: リーグ対局の時間切れの修正（#308）） |
 | checkpoint/versioning | `learner.py`（`save_checkpoint`）、`manifest.py` | 達成 |
-| 賢者メリースライムRisk-aware Expert I/F | `expert_interface.py`（`build_expert_report`）、`src/usi_main.cpp`（`hirumae_report`） | 部分（候補ごとの JSON を出す。メリースライム側の接続は未実施） |
+| 賢者メリースライムRisk-aware Expert I/F | `expert_interface.py`（`build_expert_report`）、`src/usi_main.cpp`（`hirumae_report`）、`report_schema.py` | 部分（報告の形式はテストで固定。依存: 賢者メリースライム Engine（#16）） |
 | 汎用Distributional/Risk Presetとの分離 | `manifest.py`（`validate_manifest`） | 達成 |
 
 - 単体テストは `tests/hirumae_houkiboshi/` にあり、CMake の `hirumae_houkiboshi_python_test` で実行します（`ctest -R hirumae`）。
