@@ -488,6 +488,89 @@ void test_league_loop() {
     require(rejected, "zero rounds must be rejected");
 }
 
+// {
+//   責務: [test_league_loop_every_n: N 局ごとの学習と、学習データの元の選択が記録に残ることを確かめる],
+//   処理: [1: N=1 は局数と同じ回数の学習イベント、N 未指定（0）はラウンド単位で1回] [2: 範囲外の N を拒否する] [3: リーグの棋譜が無い league_all は own_games に落ちて記録される] [4: リーグの棋譜があると league_all・league_random_mix・auto の選択が記録される],
+//   引数: [なし], 戻り値: [なし], 副作用: [なし], エラー: [失敗は例外]
+// }
+void test_league_loop_every_n() {
+    const PuctStrategy strategy(1.0);
+    kadoka::tree_training::LeagueLoopPlan plan{};
+    plan.rounds = 1;
+    plan.self_play.seed = 3;
+    plan.self_play.games = 4;
+    plan.self_play.max_plies = 16;
+    plan.self_play.opening_plies = 4;
+    plan.self_play.simulations = 2;
+    plan.self_play.dataset_id = "loop_n";
+    plan.self_play.game_id_prefix = "ln";
+    plan.side = CompareSide{"loop", &strategy, kadoka::tree_training::all_sources_weight()};
+    plan.compare.seed = 4;
+    plan.compare.pairs = 1;
+    plan.compare.max_plies = 16;
+    plan.compare.opening_plies = 2;
+    plan.compare.simulations = 2;
+    const TreeTrainingBaseModel initial;
+
+    plan.learn_every_n_games = 0;
+    auto outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].learn_events == 1 && outcome.rounds[0].learn_every_n_games == 4,
+            "N unset must behave as one learning per round");
+    require(outcome.rounds[0].data_source == "own_games" && outcome.rounds[0].effective_sources.size() == 1 &&
+                outcome.rounds[0].effective_sources[0] == "own_games",
+            "the default data source must be own_games");
+
+    plan.learn_every_n_games = 1;
+    outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].learn_events == 4 && outcome.rounds[0].comparison.games == 8,
+            "N=1 must learn and compare after every game");
+    plan.learn_every_n_games = 2;
+    outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].learn_events == 2, "N=2 must learn twice for four games");
+
+    plan.learn_every_n_games = 5;
+    bool rejected = false;
+    try {
+        (void)kadoka::tree_training::run_league_loop(initial, plan);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "N above the games per round must be rejected");
+    plan.learn_every_n_games = 2;
+
+    // リーグの棋譜が無い時は、league_all も own_games になり、記録に残る。
+    plan.data_source = kadoka::tree_training::TrainingDataSource::LeagueAll;
+    outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].data_source == "league_all" && outcome.rounds[0].effective_sources[0] == "own_games",
+            "league_all without league data must fall back to own_games and say so");
+
+    // リーグの棋譜がある時の選択。
+    SelfPlayConfig pool_config{};
+    pool_config.seed = 99;
+    pool_config.games = 6;
+    pool_config.max_plies = 16;
+    pool_config.dataset_id = "pool";
+    pool_config.game_id_prefix = "pl";
+    plan.league_pool = kadoka::tree_training::generate_self_play_games(pool_config);
+    outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].effective_sources[0] == "league_all" && outcome.rounds[0].learned_games == 12,
+            "league_all must learn from the league pool");
+    plan.data_source = kadoka::tree_training::TrainingDataSource::LeagueRandomMix;
+    plan.mix_ratio = 0.5;
+    outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].effective_sources[0] == "league_random_mix" && outcome.rounds[0].learned_games == 6,
+            "league_random_mix must add the configured share of the pool to the own games");
+    plan.data_source = kadoka::tree_training::TrainingDataSource::Auto;
+    plan.auto_own_games_threshold = 2;
+    outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds[0].effective_sources.size() == 2 && outcome.rounds[0].effective_sources[0] == "league_all" &&
+                outcome.rounds[0].effective_sources[1] == "own_games",
+            "auto must switch from league_all to own_games once enough own games are learned");
+    const auto parsed = kadoka::tree_training::parse_training_data_source("league_random_mix");
+    require(parsed && *parsed == kadoka::tree_training::TrainingDataSource::LeagueRandomMix, "names must parse");
+    require(!kadoka::tree_training::parse_training_data_source("mixed"), "unknown names must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -502,6 +585,7 @@ int main() {
         test_imported_model_source();
         test_two_model_comparison();
         test_league_loop();
+        test_league_loop_every_n();
     } catch (const std::exception& error) {
         std::cerr << "tree_learning_cycle_test: " << error.what() << "\n";
         return EXIT_FAILURE;

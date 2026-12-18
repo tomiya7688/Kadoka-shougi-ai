@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -125,8 +126,44 @@ struct LearningCycleOutcome {
 [[nodiscard]] std::string learning_cycle_to_json(const LearningCycleReport& report);
 
 // {
+//   責務: [TrainingDataSource: 学習に使う棋譜の元を表す（D-57）],
+//   処理: [1: LeagueAll はリーグ全体の棋譜] [2: OwnGames は自分の対局だけ] [3: Auto は規則で LeagueAll か OwnGames を選ぶ（自分の対局の累計が閾値未満でリーグの棋譜があれば LeagueAll、そうでなければ OwnGames）] [4: LeagueRandomMix は自分の対局に、リーグの棋譜から seed で無作為に取った一部を混ぜる]
+// }
+enum class TrainingDataSource : std::uint8_t {
+    LeagueAll,
+    OwnGames,
+    Auto,
+    LeagueRandomMix,
+};
+
+// {
+//   責務: [training_data_source_name: 学習データの元の名前（league_all・own_games・auto・league_random_mix）を返す],
+//   引数: [source: 元], 戻り値: [name: 固定の名前]
+// }
+[[nodiscard]] const char* training_data_source_name(TrainingDataSource source) noexcept;
+
+// {
+//   責務: [parse_training_data_source: 名前から学習データの元を得る],
+//   引数: [name: 名前], 戻り値: [source: 元。未知の名前なら nullopt]
+// }
+[[nodiscard]] std::optional<TrainingDataSource> parse_training_data_source(const std::string& name);
+
+// {
+//   責務: [kDefaultLearnEveryNGames: ネガイの N（何局ごとに学習するか）の既定値],
+//   補足: [仮の値（#197）。木への取り込みは軽く、同条件比較は1回に組の数×2局かかるため、比較の費用に見合う局数をまとめる]
+// }
+inline constexpr std::uint32_t kDefaultLearnEveryNGames = 8; // 仮の値: #197
+
+// {
+//   責務: [kDefaultMixRatio・kDefaultAutoOwnGamesThreshold: league_random_mix で混ぜる割合と、auto が自分の対局だけへ切り替える局数の既定値],
+//   補足: [どちらも仮の値（#197）]
+// }
+inline constexpr double kDefaultMixRatio = 0.5;                    // 仮の値: #197
+inline constexpr std::uint32_t kDefaultAutoOwnGamesThreshold = 32; // 仮の値: #197
+
+// {
 //   責務: [LeagueLoopPlan: 学習▶対局▶再学習のループの条件を保持する],
-//   フィールド: [rounds: ラウンド数] [self_play: 1ラウンドの自己対局の条件（seed はラウンドごとに加算される）] [side: 自己対局と比較に使う探索方式と重み] [compare: 学習後と学習前の同条件比較の条件] [min_score_rate: 採用に必要な得点率の下限（これを超えた時だけ採用）]
+//   フィールド: [rounds: ラウンド数] [self_play: 1ラウンドの自己対局の条件（seed はラウンドごとに加算される）] [side: 自己対局と比較に使う探索方式と重み] [compare: 学習後と学習前の同条件比較の条件] [min_score_rate: 採用に必要な得点率の下限（これを超えた時だけ採用）] [learn_every_n_games: N。ラウンドの対局の N 局ごとに学習と判定を行う（0 ならラウンド単位。ラウンドの局数以下）] [data_source: 学習データの元] [mix_ratio: league_random_mix で混ぜる、自分の対局に対するリーグの棋譜の割合] [auto_own_games_threshold: auto が自分の対局だけへ切り替える、自分の対局の累計局数] [league_pool: リーグの棋譜（他の参加者の対局を含む。空なら league_all・league_random_mix は自分の対局だけになり、その旨を記録する）]
 // }
 struct LeagueLoopPlan {
     std::uint32_t rounds{0};
@@ -134,11 +171,16 @@ struct LeagueLoopPlan {
     CompareSide side{};
     ComparePlan compare{};
     double min_score_rate{kDefaultMinScoreRate};
+    std::uint32_t learn_every_n_games{0};
+    TrainingDataSource data_source{TrainingDataSource::OwnGames};
+    double mix_ratio{kDefaultMixRatio};
+    std::uint32_t auto_own_games_threshold{kDefaultAutoOwnGamesThreshold};
+    std::vector<GameRecord> league_pool{};
 };
 
 // {
 //   責務: [LeagueRound: 1ラウンドの記録（棋譜の勝敗と終局理由の内訳・学習の結果・同条件比較・採用）を保持する],
-//   フィールド: [round: ラウンド番号（0始まり）] [champion_before・champion_after: ラウンドの前後の木の識別子] [games・black_wins・white_wins・draws: 自己対局の勝敗] [end_reasons: 終局理由ごとの局数（名前と局数の組）] [learned_games: 木に取り込めた局数] [comparison: 候補を第1側、採用中の木を第2側とした比較] [accepted: 採用したら真]
+//   フィールド: [round: ラウンド番号（0始まり）] [champion_before・champion_after: ラウンドの前後の木の識別子] [games・black_wins・white_wins・draws: 自己対局の勝敗] [end_reasons: 終局理由ごとの局数（名前と局数の組）] [learned_games: 木に取り込めた局数] [comparison: 候補を第1側、採用中の木を第2側とした比較（N 局ごとの学習では、ラウンド内の全イベントの合計）] [accepted: ラウンド内で1回でも採用したら真] [learn_every_n_games: 実際に使った N] [data_source: 要求された学習データの元] [effective_sources: 実際に使った元（イベントごとの一意な名前。リーグの棋譜が無い場合は own_games になる）] [learn_events: 学習と判定を行った回数] [accepted_events: 採用した回数]
 // }
 struct LeagueRound {
     std::uint32_t round{0};
@@ -152,6 +194,11 @@ struct LeagueRound {
     std::uint64_t learned_games{0};
     ComparisonResult comparison{};
     bool accepted{false};
+    std::uint32_t learn_every_n_games{0};
+    std::string data_source{};
+    std::vector<std::string> effective_sources{};
+    std::uint32_t learn_events{0};
+    std::uint32_t accepted_events{0};
 };
 
 // {

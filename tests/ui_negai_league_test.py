@@ -82,6 +82,61 @@ class NegaiApiTest(unittest.TestCase):
         _, result = self.post({"cmd": "result"})
         self.assertEqual(len(result["result"]["rounds"]), 2)
 
+    def wait_for(self, state):
+        body = {}
+        for _ in range(120):
+            _, body = self.post({"cmd": "status"})
+            if body["state"] == state:
+                break
+            time.sleep(0.5)
+        self.assertEqual(body["state"], state)
+        return body
+
+    def test_default_n_and_data_source_are_recorded(self):
+        if not self.service:
+            self.skipTest("NEGAI_LEAGUE_SERVICE is not set")
+        small = {"rounds": 1, "max_plies": 16, "simulations": 2, "compare_pairs": 1, "opening_plies": 2}
+        # N 未指定: 既定の 8（局数が 8 より少なければラウンド単位）。data_source の既定は own_games。
+        status, body = self.post(dict(small, cmd="start", games=3))
+        self.assertEqual(status, 200)
+        self.assertEqual((body["learn_every_n_games"], body["data_source"]), (3, "own_games"))
+        self.wait_for("done")
+        status, body = self.post(dict(small, cmd="start", games=10))
+        self.assertEqual(body["learn_every_n_games"], 8)
+        self.wait_for("done")
+        # 指定した N と data_source が、結果の各ラウンドに残る。
+        self.post(dict(small, cmd="start", games=4, learn_every_n_games=2, data_source="auto"))
+        self.wait_for("done")
+        _, result = self.post({"cmd": "result"})
+        record = result["result"]["rounds"][0]
+        self.assertEqual((record["learn_every_n_games"], record["learn_events"], record["data_source"]), (2, 2, "auto"))
+        self.assertEqual(record["effective_sources"], ["own_games"])
+
+    def test_out_of_range_values_return_400(self):
+        if not self.service:
+            self.skipTest("NEGAI_LEAGUE_SERVICE is not set")
+        for extra in ({"learn_every_n_games": 0}, {"learn_every_n_games": 9}, {"data_source": "everyone"}, {"mix_ratio": 2}):
+            status, body = self.post(dict({"cmd": "start", "rounds": 1, "games": 8}, **extra))
+            self.assertEqual(status, 400, extra)
+            self.assertFalse(body["ok"])
+
+    def test_trigger_starts_every_n_league_games(self):
+        if not self.service:
+            self.skipTest("NEGAI_LEAGUE_SERVICE is not set")
+        job = {"cmd": "trigger", "every_games": 10, "rounds": 1, "games": 2, "max_plies": 16, "simulations": 2, "compare_pairs": 1}
+        _, body = self.post(dict(job, league_games=5))
+        self.assertFalse(body["started"])
+        _, body = self.post(dict(job, league_games=10))
+        self.assertTrue(body["started"])
+        self.wait_for("done")
+        _, body = self.post(dict(job, league_games=15))
+        self.assertFalse(body["started"])
+        _, body = self.post(dict(job, league_games=20))
+        self.assertTrue(body["started"])
+        self.wait_for("done")
+        status, _ = self.post({"cmd": "trigger", "every_games": 0, "league_games": 1})
+        self.assertEqual(status, 400)
+
     def test_stop(self):
         if not self.service:
             self.skipTest("NEGAI_LEAGUE_SERVICE is not set")

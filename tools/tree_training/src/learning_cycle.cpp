@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <map>
+#include <random>
 #include <stdexcept>
 
 namespace kadoka::tree_training {
@@ -80,7 +81,69 @@ void validate_plan(const LearningCyclePlan& plan) {
         throw std::invalid_argument("every_n_games must be positive for the N-games trigger");
 }
 
+// {
+//   責務: [select_training_games: 学習データの元の規則で、このイベントで学習する棋譜を選ぶ],
+//   処理: [1: own_games は自分の対局だけ] [2: league_all はリーグの棋譜（無ければ自分の対局）] [3: auto は、自分の対局の累計が閾値未満でリーグの棋譜があれば league_all、そうでなければ own_games] [4: league_random_mix は自分の対局に、リーグの棋譜から seed で無作為に取った mix_ratio 分を混ぜる],
+//   引数: [plan: ループの条件] [own: このイベントの自分の対局] [own_total: これまでに学んだ自分の対局の累計] [seed: 無作為な選択の種] [used: 実際に使った元の名前の出力],
+//   戻り値: [games: 学習する棋譜],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::vector<GameRecord> select_training_games(const LeagueLoopPlan& plan, const std::vector<GameRecord>& own,
+                                              std::uint64_t own_total, std::uint64_t seed, std::string& used) {
+    const bool has_pool = !plan.league_pool.empty();
+    TrainingDataSource source = plan.data_source;
+    if (source == TrainingDataSource::Auto)
+        source = (own_total < plan.auto_own_games_threshold && has_pool) ? TrainingDataSource::LeagueAll
+                                                                         : TrainingDataSource::OwnGames;
+    if (source == TrainingDataSource::OwnGames || !has_pool) {
+        used = "own_games";
+        return own;
+    }
+    if (source == TrainingDataSource::LeagueAll) {
+        used = "league_all";
+        return plan.league_pool;
+    }
+    // league_random_mix: リーグの棋譜から無作為な一部を、自分の対局に混ぜる。
+    used = "league_random_mix";
+    std::vector<GameRecord> mixed = own;
+    std::vector<std::size_t> order(plan.league_pool.size());
+    for (std::size_t index = 0; index < order.size(); ++index)
+        order[index] = index;
+    std::mt19937_64 random(seed);
+    for (std::size_t index = order.size(); index > 1; --index)
+        std::swap(order[index - 1], order[static_cast<std::size_t>(random() % index)]);
+    const std::size_t take =
+        std::min(order.size(), static_cast<std::size_t>(plan.mix_ratio * static_cast<double>(own.size()) + 0.5));
+    for (std::size_t index = 0; index < take; ++index)
+        mixed.push_back(plan.league_pool[order[index]]);
+    return mixed;
+}
+
 } // namespace
+
+const char* training_data_source_name(TrainingDataSource source) noexcept {
+    switch (source) {
+    case TrainingDataSource::LeagueAll:
+        return "league_all";
+    case TrainingDataSource::OwnGames:
+        return "own_games";
+    case TrainingDataSource::Auto:
+        return "auto";
+    case TrainingDataSource::LeagueRandomMix:
+        return "league_random_mix";
+    }
+    return "unknown";
+}
+
+std::optional<TrainingDataSource> parse_training_data_source(const std::string& name) {
+    for (const TrainingDataSource source : {TrainingDataSource::LeagueAll, TrainingDataSource::OwnGames,
+                                            TrainingDataSource::Auto, TrainingDataSource::LeagueRandomMix}) {
+        if (name == training_data_source_name(source))
+            return source;
+    }
+    return std::nullopt;
+}
 
 std::string model_identity(const TreeTrainingBaseModel& model) {
     std::string text = kadoka::shogi::tree::serialize_pure_tree(model.export_pure_tree());
@@ -160,11 +223,16 @@ LeagueLoopOutcome run_league_loop(const TreeTrainingBaseModel& initial, const Le
         throw std::invalid_argument("league loop needs at least one round");
     if (!std::isfinite(plan.min_score_rate))
         throw std::invalid_argument("league loop min_score_rate must be finite");
+    if (plan.learn_every_n_games > plan.self_play.games)
+        throw std::invalid_argument("learn_every_n_games must not exceed the games per round");
+    if (!(plan.mix_ratio >= 0.0 && plan.mix_ratio <= 1.0))
+        throw std::invalid_argument("mix_ratio must be between 0 and 1");
 
     LeagueLoopOutcome outcome{};
     TreeTrainingBaseModel accepted = initial;
     const CompareSide candidate_side{"candidate", plan.side.strategy, plan.side.weights};
     const CompareSide accepted_side{"champion", plan.side.strategy, plan.side.weights};
+    std::uint64_t own_total = 0;
 
     for (std::uint32_t round = 0; round < plan.rounds; ++round) {
         if (control != nullptr && control->stop != nullptr && control->stop->load()) {
@@ -204,15 +272,45 @@ LeagueLoopOutcome run_league_loop(const TreeTrainingBaseModel& initial, const Le
         }
         record.end_reasons.assign(reasons.begin(), reasons.end());
 
-        // 学習: 棋譜を採用中の木の複製へ取り込む。
-        TreeTrainingBaseModel candidate = accepted;
-        record.learned_games = candidate.learn_games(played.games);
+        // 学習と判定: 対局の N 局ごとに、選んだ学習データの元で候補へ学習し、同じ計算量で比べる。
+        // N が 0 ならラウンド単位（ラウンドの全局を1回で学習する）。
+        const std::size_t batch = plan.learn_every_n_games == 0 ? played.games.size() : plan.learn_every_n_games;
+        record.learn_every_n_games = static_cast<std::uint32_t>(batch);
+        record.data_source = training_data_source_name(plan.data_source);
+        record.comparison.first_name = "candidate";
+        record.comparison.second_name = "champion";
+        for (std::size_t begin = 0; begin < played.games.size(); begin += batch) {
+            const std::size_t end = std::min(begin + batch, played.games.size());
+            const std::vector<GameRecord> slice(played.games.begin() + static_cast<std::ptrdiff_t>(begin),
+                                                played.games.begin() + static_cast<std::ptrdiff_t>(end));
+            std::string used;
+            const std::vector<GameRecord> training =
+                select_training_games(plan, slice, own_total, plan.self_play.seed + 104729ULL * round + begin, used);
+            if (std::find(record.effective_sources.begin(), record.effective_sources.end(), used) ==
+                record.effective_sources.end())
+                record.effective_sources.push_back(used);
 
-        // 判定: 同じ計算量で候補（第1側）と採用中の木（第2側）を比べ、改善した時だけ採用する。
-        record.comparison = compare_tree_models(candidate, candidate_side, accepted, accepted_side, plan.compare);
-        record.accepted = record.comparison.first_score_rate() > plan.min_score_rate;
-        if (record.accepted)
-            accepted = std::move(candidate);
+            TreeTrainingBaseModel candidate = accepted;
+            record.learned_games += candidate.learn_games(training);
+            own_total += slice.size();
+
+            ComparePlan compare = plan.compare;
+            compare.seed = plan.compare.seed + 31ULL * (record.learn_events + 1);
+            const ComparisonResult event =
+                compare_tree_models(candidate, candidate_side, accepted, accepted_side, compare);
+            record.comparison.games += event.games;
+            record.comparison.first_wins += event.first_wins;
+            record.comparison.second_wins += event.second_wins;
+            record.comparison.draws += event.draws;
+            record.comparison.records.insert(record.comparison.records.end(), event.records.begin(),
+                                             event.records.end());
+            ++record.learn_events;
+            if (event.first_score_rate() > plan.min_score_rate) {
+                accepted = std::move(candidate);
+                ++record.accepted_events;
+            }
+        }
+        record.accepted = record.accepted_events > 0;
 
         // 再対局: 次のラウンドは、ここで残った採用中の木で指す。
         record.champion_after = model_identity(accepted);
@@ -236,7 +334,14 @@ std::string league_loop_to_json(const LeagueLoopOutcome& outcome) {
         for (std::size_t k = 0; k < r.end_reasons.size(); ++k)
             json +=
                 (k == 0 ? "\"" : ", \"") + r.end_reasons[k].first + "\": " + std::to_string(r.end_reasons[k].second);
-        json += "}, \"learned_games\": " + std::to_string(r.learned_games) +
+        std::string sources;
+        for (std::size_t k = 0; k < r.effective_sources.size(); ++k)
+            sources += (k == 0 ? "\"" : ", \"") + r.effective_sources[k] + "\"";
+        json += "}, \"learn_every_n_games\": " + std::to_string(r.learn_every_n_games) + ", \"data_source\": \"" +
+                r.data_source + "\", \"effective_sources\": [" + sources +
+                "], \"learn_events\": " + std::to_string(r.learn_events) +
+                ", \"accepted_events\": " + std::to_string(r.accepted_events) +
+                ", \"learned_games\": " + std::to_string(r.learned_games) +
                 ", \"compare_games\": " + std::to_string(r.comparison.games) +
                 ", \"compare_first_wins\": " + std::to_string(r.comparison.first_wins) +
                 ", \"compare_second_wins\": " + std::to_string(r.comparison.second_wins) +

@@ -11,35 +11,14 @@
     <main class="page">
       <header class="page-header">
         <h1>願いの大樹: 学習・対局・再学習のループ</h1>
-        <p class="lead">木が自分自身と対局し、棋譜から学習し、改善した時だけ採用して、次のラウンドで再び対局します。ここから開始・停止・結果の確認ができます。</p>
+        <p class="lead">木が自分自身と対局し、棋譜から学習し、改善した時だけ採用して、次のラウンドで再び対局します。開始・停止・結果の確認は、統合の画面に組み込む部品（panel.js）が行います。この入口は、統合の画面ができるまでの確認用の外枠です（D-58、#98・#99・#323）。</p>
       </header>
 
-      <section class="card" aria-labelledby="params-title">
-        <h2 id="params-title">条件</h2>
-        <div class="param-grid" id="params"></div>
-        <p class="muted">採用の下限（得点率）の既定 0.5 は仮の値です（#197）。強さの実測は、リーグの稼働後に行います。</p>
-        <button type="button" id="start-button" class="button">開始</button>
-        <button type="button" id="stop-button" class="button" disabled>停止</button>
-      </section>
-
-      <section class="card" aria-labelledby="status-title">
-        <h2 id="status-title">進捗</h2>
-        <p id="status-text" role="status">未開始</p>
-        <p id="error-text" class="error" role="alert"></p>
-      </section>
-
-      <section class="card" aria-labelledby="result-title">
-        <h2 id="result-title">結果（ラウンドごと）</h2>
-        <table class="result-table">
-          <thead>
-            <tr>
-              <th>ラウンド</th><th>自己対局 先手勝/後手勝/分</th><th>終局理由</th><th>取り込み局数</th><th>同条件比較 勝/負/分</th><th>得点率</th><th>採用</th>
-            </tr>
-          </thead>
-          <tbody id="result-body"></tbody>
-        </table>
-      </section>
+      <div id="negai-panel"></div>
     </main>
-    <script src="app.js"></script>
+    <script src="panel.js"></script>
+    <script>
+      mountNegaiLeaguePanel(document.getElementById("negai-panel"));
+    </script>
   </body>
 </html>

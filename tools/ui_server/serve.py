@@ -128,6 +128,10 @@ class StaticHandler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
             answer = bridge.request(payload)
             status = HTTPStatus.OK
+            # 常駐プロセスが条件の誤りを返した時は 400、実行中の二重起動は 409 にする。
+            if answer.get("ok") is False:
+                running = "already running" in str(answer.get("error", ""))
+                status = HTTPStatus.CONFLICT if running else HTTPStatus.BAD_REQUEST
         except (ValueError, UnicodeDecodeError) as exc:
             answer = {"ok": False, "error": str(exc)}
             status = HTTPStatus.BAD_REQUEST

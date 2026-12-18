@@ -7,6 +7,7 @@
 #include "kadoka/tree_training/learning_cycle.hpp"
 #include "kadoka/tree_training/tree_search_compare.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -84,7 +85,7 @@ std::uint32_t bounded(const std::string& json, const std::string& key, std::uint
 
 // {
 //   責務: [LoopJob: 実行中または完了したループ1件の状態を、スレッド間で安全に保持する],
-//   フィールド: [state: idle・running・stopping・done・stopped・failed] [total_rounds: 全ラウンド数] [current_round: 実行中のラウンド（0始まり）] [rounds: 確定したラウンドの記録] [message: 失敗の理由] [stop: 停止の要求] [worker: 実行スレッド]
+//   フィールド: [state: idle・running・stopping・done・stopped・failed] [total_rounds: 全ラウンド数] [current_round: 実行中のラウンド（0始まり）] [rounds: 確定したラウンドの記録] [message: 失敗の理由] [stop: 停止の要求] [worker: 実行スレッド] [learn_every_n_games・data_source: 実行中のジョブの N と学習データの元] [last_trigger_count: trigger が前回ジョブを起動した時のリーグの対局数]
 // }
 struct LoopJob {
     std::mutex mutex;
@@ -95,6 +96,9 @@ struct LoopJob {
     std::string message;
     std::atomic<bool> stop{false};
     std::thread worker;
+    std::uint32_t learn_every_n_games{0};
+    std::string data_source{"own_games"};
+    std::uint64_t last_trigger_count{0};
     kadoka::tree_strategy::PuctStrategy strategy{1.0};
 };
 
@@ -122,7 +126,9 @@ std::string status_json(const LoopJob& job) {
     return "{\"ok\":true,\"state\":\"" + job.state + "\",\"total_rounds\":" + std::to_string(job.total_rounds) +
            ",\"current_round\":" + std::to_string(job.current_round) +
            ",\"rounds_done\":" + std::to_string(job.rounds.size()) +
-           ",\"accepted_rounds\":" + std::to_string(accepted) + ",\"message\":\"" + job.message + "\"}";
+           ",\"accepted_rounds\":" + std::to_string(accepted) +
+           ",\"learn_every_n_games\":" + std::to_string(job.learn_every_n_games) + ",\"data_source\":\"" +
+           job.data_source + "\",\"message\":\"" + job.message + "\"}";
 }
 
 // {
@@ -159,6 +165,23 @@ std::string start_job(LoopJob& job, const std::string& request) {
         plan.self_play.seed = bounded(request, "seed", 1, 0, 4000000000U);
         plan.self_play.dataset_id = "negai_loop_gui";
         plan.self_play.game_id_prefix = "gui";
+        // N の既定は 8（仮の値: #197）。ラウンドの局数が少なければラウンド単位（局数）にする。範囲外は拒否する。
+        plan.learn_every_n_games = bounded(
+            request, "learn_every_n_games",
+            std::min(kadoka::tree_training::kDefaultLearnEveryNGames, plan.self_play.games), 1, plan.self_play.games);
+        const std::string source_name = find_string(request, "data_source");
+        const auto source =
+            kadoka::tree_training::parse_training_data_source(source_name.empty() ? "own_games" : source_name);
+        if (!source)
+            throw std::invalid_argument("data_source must be league_all, own_games, auto or league_random_mix");
+        plan.data_source = *source;
+        if (const auto ratio = find_number(request, "mix_ratio")) {
+            if (!(*ratio >= 0.0 && *ratio <= 1.0))
+                throw std::invalid_argument("mix_ratio must be between 0 and 1");
+            plan.mix_ratio = *ratio;
+        }
+        plan.auto_own_games_threshold = bounded(request, "auto_own_games_threshold",
+                                                kadoka::tree_training::kDefaultAutoOwnGamesThreshold, 0, 1000000);
         plan.compare.seed = plan.self_play.seed + 1000;
         plan.compare.pairs = bounded(request, "compare_pairs", 8, 1, 1000);
         plan.compare.max_plies = plan.self_play.max_plies;
@@ -177,6 +200,8 @@ std::string start_job(LoopJob& job, const std::string& request) {
         return error_response("a job is already running");
     plan.side = kadoka::tree_training::CompareSide{"loop", &job.strategy, kadoka::tree_training::all_sources_weight()};
     job.state = "running";
+    job.learn_every_n_games = plan.learn_every_n_games;
+    job.data_source = kadoka::tree_training::training_data_source_name(plan.data_source);
     job.total_rounds = plan.rounds;
     job.current_round = 0;
     job.rounds.clear();
@@ -220,6 +245,27 @@ std::string handle_request(LoopJob& job, const std::string& request) {
     const std::string cmd = find_string(request, "cmd");
     if (cmd == "start")
         return start_job(job, request);
+    if (cmd == "trigger") {
+        // リーグの対局数（league_games）が前回の起動から every_games 局以上増え、ジョブが実行中でなければ、start と同じ条件で起動する（yuki_job の trigger と同じ形）。
+        const auto games = find_number(request, "league_games");
+        const auto every = find_number(request, "every_games");
+        if (!games || !every || *every < 1 || *games < 0)
+            return error_response("trigger needs league_games (>= 0) and every_games (>= 1)");
+        join_if_finished(job);
+        {
+            std::lock_guard<std::mutex> lock(job.mutex);
+            const bool running = job.state == "running" || job.state == "stopping";
+            if (running ||
+                static_cast<std::uint64_t>(*games) < job.last_trigger_count + static_cast<std::uint64_t>(*every))
+                return "{\"ok\":true,\"started\":false,\"state\":\"" + job.state + "\"}";
+        }
+        const std::string answer = start_job(job, request);
+        if (answer.rfind("{\"ok\":true", 0) != 0)
+            return answer;
+        std::lock_guard<std::mutex> lock(job.mutex);
+        job.last_trigger_count = static_cast<std::uint64_t>(*games);
+        return "{\"ok\":true,\"started\":true,\"state\":\"" + job.state + "\"}";
+    }
     if (cmd == "status") {
         std::lock_guard<std::mutex> lock(job.mutex);
         return status_json(job);

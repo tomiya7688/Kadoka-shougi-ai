@@ -9,7 +9,9 @@ import subprocess
 import threading
 
 # 画面から送ってよい命令。これ以外は常駐プロセスへ渡さない。
-ALLOWED_COMMANDS = ("start", "status", "stop", "result")
+ALLOWED_COMMANDS = ("start", "status", "stop", "result", "trigger")
+# 数値ではなく文字列を許す条件と、その許す値。
+ALLOWED_STRINGS = {"data_source": ("league_all", "own_games", "auto", "league_random_mix")}
 
 
 # {
@@ -40,6 +42,10 @@ class NegaiBridge:
             if key == "cmd":
                 continue
             # 条件は数値だけを通す（真偽値は数値として扱わない）。
+            if key in ALLOWED_STRINGS:
+                if value not in ALLOWED_STRINGS[key]:
+                    raise ValueError("%s must be one of %s" % (key, ", ".join(ALLOWED_STRINGS[key])))
+                continue
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError("%s must be a number" % key)
         line = json.dumps(payload, separators=(",", ":"))
