@@ -24,6 +24,7 @@
 | [tsumeru.md](gap_lists/tsumeru.md)           | 13     | 14     | 未承認 |
 | [yuki.md](gap_lists/yuki.md)                 | 4      | 21     | 未承認 |
 | [yunomi-bat.md](gap_lists/yunomi-bat.md)     | 5      | 8      | 未承認 |
+| [hirumae-houkiboshi.md](gap_lists/hirumae-houkiboshi.md) | 9 | 14 | 未承認 |
 
 ## 関連
 

@@ -486,7 +486,8 @@ void validate_training_recipe(const OfficialTrainingRecipe& recipe) {
     validate_weight(weights.human, "source_weights.human");
     validate_weight(weights.league, "source_weights.league");
     validate_weight(weights.self, "source_weights.self");
-    const double total = weights.external + weights.human + weights.league + weights.self;
+    validate_weight(weights.imported_model, "source_weights.imported_model");
+    const double total = weights.external + weights.human + weights.league + weights.self + weights.imported_model;
     if (std::abs(total - 1.0) > 1e-9) {
         throw std::invalid_argument("training recipe source weights must sum to one");
     }
@@ -555,6 +556,8 @@ std::string serialize_training_recipe(const OfficialTrainingRecipe& recipe) {
     append_number(output, recipe.source_weights.league);
     output += ",\"self\":";
     append_number(output, recipe.source_weights.self);
+    output += ",\"imported_model\":";
+    append_number(output, recipe.source_weights.imported_model);
     output += "},\"architecture_id\":";
     append_json_string(output, recipe.architecture_id);
     output += ",\"architecture_version\":";
@@ -609,6 +612,9 @@ OfficialTrainingRecipe deserialize_training_recipe(std::string_view json) {
     recipe.source_weights.human = parse_source_weight(source, "human");
     recipe.source_weights.league = parse_source_weight(source, "league");
     recipe.source_weights.self = parse_source_weight(source, "self");
+    // 旧Recipe（imported_model を持たない）は、取り込みなしとして0にする。
+    recipe.source_weights.imported_model =
+        source.object.count("imported_model") == 0 ? 0.0 : parse_source_weight(source, "imported_model");
     recipe.architecture_id = require_string(require_field(root, "architecture_id"), "architecture_id");
     recipe.architecture_version = require_string(require_field(root, "architecture_version"), "architecture_version");
     const JsonValue& effective_config = require_field(root, "effective_config");
