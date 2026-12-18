@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <map>
 #include <stdexcept>
 
 namespace kadoka::tree_training {
@@ -153,6 +154,84 @@ LearningCycleOutcome run_learning_cycle(const TreeTrainingBaseModel& champion, c
     return outcome;
 }
 
+LeagueLoopOutcome run_league_loop(const TreeTrainingBaseModel& initial, const LeagueLoopPlan& plan) {
+    if (plan.rounds == 0)
+        throw std::invalid_argument("league loop needs at least one round");
+    if (!std::isfinite(plan.min_score_rate))
+        throw std::invalid_argument("league loop min_score_rate must be finite");
+
+    LeagueLoopOutcome outcome{};
+    TreeTrainingBaseModel accepted = initial;
+    const CompareSide candidate_side{"candidate", plan.side.strategy, plan.side.weights};
+    const CompareSide accepted_side{"champion", plan.side.strategy, plan.side.weights};
+
+    for (std::uint32_t round = 0; round < plan.rounds; ++round) {
+        LeagueRound record{};
+        record.round = round;
+        record.champion_before = model_identity(accepted);
+
+        // 対局: 採用中の木が自分自身と指す。ラウンドごとに seed を変える。
+        TreeSelfPlayConfig config = plan.self_play;
+        config.seed = plan.self_play.seed + 7919ULL * round;
+        config.game_id_prefix = plan.self_play.game_id_prefix + "r" + std::to_string(round);
+        const TreeSelfPlayResult played = generate_tree_self_play_games(accepted, plan.side, config);
+
+        record.games = played.games.size();
+        std::map<std::string, std::uint64_t> reasons;
+        for (std::size_t index = 0; index < played.games.size(); ++index) {
+            const GameResult result = played.games[index].result;
+            if (result == GameResult::BlackWin)
+                ++record.black_wins;
+            else if (result == GameResult::WhiteWin)
+                ++record.white_wins;
+            else
+                ++record.draws;
+            ++reasons[game_end_reason_name(played.reasons[index])];
+        }
+        record.end_reasons.assign(reasons.begin(), reasons.end());
+
+        // 学習: 棋譜を採用中の木の複製へ取り込む。
+        TreeTrainingBaseModel candidate = accepted;
+        record.learned_games = candidate.learn_games(played.games);
+
+        // 判定: 同じ計算量で候補（第1側）と採用中の木（第2側）を比べ、改善した時だけ採用する。
+        record.comparison = compare_tree_models(candidate, candidate_side, accepted, accepted_side, plan.compare);
+        record.accepted = record.comparison.first_score_rate() > plan.min_score_rate;
+        if (record.accepted)
+            accepted = std::move(candidate);
+
+        // 再対局: 次のラウンドは、ここで残った採用中の木で指す。
+        record.champion_after = model_identity(accepted);
+        outcome.rounds.push_back(std::move(record));
+    }
+    outcome.champion = std::move(accepted);
+    return outcome;
+}
+
+std::string league_loop_to_json(const LeagueLoopOutcome& outcome) {
+    std::string json = "{\n  \"format\": \"kadoka.league_loop\",\n  \"version\": 1,\n  \"rounds\": [\n";
+    for (std::size_t index = 0; index < outcome.rounds.size(); ++index) {
+        const LeagueRound& r = outcome.rounds[index];
+        json += "    {\"round\": " + std::to_string(r.round) + ", \"champion_before\": \"" + r.champion_before +
+                "\", \"champion_after\": \"" + r.champion_after + "\", \"games\": " + std::to_string(r.games) +
+                ", \"black_wins\": " + std::to_string(r.black_wins) +
+                ", \"white_wins\": " + std::to_string(r.white_wins) + ", \"draws\": " + std::to_string(r.draws) +
+                ", \"end_reasons\": {";
+        for (std::size_t k = 0; k < r.end_reasons.size(); ++k)
+            json += (k == 0 ? "\"" : ", \"") + r.end_reasons[k].first + "\": " + std::to_string(r.end_reasons[k].second);
+        json += "}, \"learned_games\": " + std::to_string(r.learned_games) +
+                ", \"compare_games\": " + std::to_string(r.comparison.games) +
+                ", \"compare_first_wins\": " + std::to_string(r.comparison.first_wins) +
+                ", \"compare_second_wins\": " + std::to_string(r.comparison.second_wins) +
+                ", \"compare_draws\": " + std::to_string(r.comparison.draws) +
+                ", \"first_score_rate\": " + format_rate(r.comparison.first_score_rate()) +
+                ", \"accepted\": " + (r.accepted ? "true" : "false") + "}";
+        json += index + 1 == outcome.rounds.size() ? "\n" : ",\n";
+    }
+    json += "  ]\n}\n";
+    return json;
+}
+
 std::string learning_cycle_to_json(const LearningCycleReport& report) {
     std::string json = "{\n"
                        "  \"format\": \"kadoka.learning_cycle\",\n"
@@ -191,12 +270,15 @@ std::string learning_cycle_to_json(const LearningCycleReport& report) {
         // 引き分けの理由別の局数を数える（循環の判定を、手数上限による引き分けと区別するため）。
         std::uint64_t ply_limit_draws = 0;
         std::uint64_t terminal_draws = 0;
+        std::uint64_t repetition_draws = 0;
         std::uint64_t no_legal_move_draws = 0;
         for (const CompareGameRecord& record : event.comparison.records) {
             if (record.outcome != 2)
                 continue;
             if (record.reason == GameEndReason::PlyLimit)
                 ++ply_limit_draws;
+            else if (record.reason == GameEndReason::Repetition)
+                ++repetition_draws;
             else if (record.reason == GameEndReason::TerminalDraw)
                 ++terminal_draws;
             else
@@ -209,6 +291,7 @@ std::string learning_cycle_to_json(const LearningCycleReport& report) {
                 ", \"second_wins\": " + std::to_string(event.comparison.second_wins) +
                 ", \"draws\": " + std::to_string(event.comparison.draws) +
                 ", \"draw_ply_limit\": " + std::to_string(ply_limit_draws) +
+                ", \"draw_repetition\": " + std::to_string(repetition_draws) +
                 ", \"draw_terminal\": " + std::to_string(terminal_draws) +
                 ", \"draw_no_legal_moves\": " + std::to_string(no_legal_move_draws) +
                 ", \"first_score_rate\": " + format_rate(event.comparison.first_score_rate()) +

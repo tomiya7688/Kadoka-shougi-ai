@@ -40,7 +40,7 @@ struct CompareSide {
 
 // {
 //   責務: [ComparePlan: 同条件比較の条件（seed・組の数・手数上限・開始局面の手数・再探索回数）を保持する],
-//   フィールド: [seed: 開始局面の乱数の種] [pairs: 先後を入れ替えた組の数（1組で2局）] [max_plies: 手数上限。超えた局は引き分け] [opening_plies: 開始局面を作る無作為手数] [simulations: 1手あたりの再探索回数（0なら再探索しない）]
+//   フィールド: [seed: 開始局面の乱数の種] [pairs: 先後を入れ替えた組の数（1組で2局）] [max_plies: 手数上限。超えた局は引き分け] [opening_plies: 開始局面を作る無作為手数] [simulations: 1手あたりの再探索回数（0なら再探索しない）] [adjudicate_repetition: 真なら Core の千日手の裁定（同一局面4回の引き分け・連続王手の反則負け）を使う。偽なら裁定しない（手数上限までの旧挙動）]
 // }
 struct ComparePlan {
     std::uint64_t seed{0};
@@ -48,11 +48,12 @@ struct ComparePlan {
     std::uint32_t max_plies{kDefaultSelfPlayMaxPlies};
     std::uint32_t opening_plies{kCompareOpeningPlies};
     std::uint32_t simulations{kDefaultCompareSimulations};
+    bool adjudicate_repetition{true};
 };
 
 // {
 //   責務: [GameEndReason: 1局が終わった理由を表す],
-//   処理: [1: Checkmate は詰み（勝敗あり）] [2: NoLegalMovesWin は合法手なしで勝敗が付いた終局] [3: TerminalDraw は局面判定が勝者なしの終局] [4: PlyLimit は手数上限] [5: NoLegalMovesUnadjudicated は終局判定が進行中なのに合法手が無い場合]
+//   処理: [1: Checkmate は詰み（勝敗あり）] [2: NoLegalMovesWin は合法手なしで勝敗が付いた終局] [3: TerminalDraw は局面判定が勝者なしの終局] [4: PlyLimit は手数上限] [5: NoLegalMovesUnadjudicated は終局判定が進行中なのに合法手が無い場合] [6: Repetition は千日手（同一局面4回、Core の adjudicate_repetition による引き分け）] [7: PerpetualCheckLoss は連続王手の千日手による反則負け]
 // }
 enum class GameEndReason : std::uint8_t {
     Checkmate,
@@ -60,6 +61,8 @@ enum class GameEndReason : std::uint8_t {
     TerminalDraw,
     PlyLimit,
     NoLegalMovesUnadjudicated,
+    Repetition,
+    PerpetualCheckLoss,
 };
 
 // {
@@ -71,13 +74,16 @@ enum class GameEndReason : std::uint8_t {
 
 // {
 //   責務: [GameRecord 相当の1局の記録: 第1側から見た結果・終局理由・手数・先後を保持する],
-//   フィールド: [outcome: 0 は第1側の勝ち、1 は第2側の勝ち、2 は引き分け] [reason: 終局理由] [plies: 指した手数] [first_is_black: 第1側が先手か]
+//   フィールド: [outcome: 0 は第1側の勝ち、1 は第2側の勝ち、2 は引き分け] [reason: 終局理由] [plies: 指した手数] [first_is_black: 第1側が先手か] [max_position_count: 同一局面（盤・持ち駒・手番。手数は無視）の最大出現回数] [distinct_positions: 出現した異なる局面の数] [start_sfen: 開始局面（棋譜の識別）]
 // }
 struct CompareGameRecord {
     std::uint8_t outcome{2};
     GameEndReason reason{GameEndReason::PlyLimit};
     std::uint32_t plies{0};
     bool first_is_black{true};
+    std::uint32_t max_position_count{0};
+    std::uint32_t distinct_positions{0};
+    std::string start_sfen{};
 };
 
 // {
@@ -137,5 +143,41 @@ struct ComparisonResult {
 //   エラー: [なし]
 // }
 [[nodiscard]] std::string comparison_to_json(const ComparisonResult& result, const ComparePlan& plan);
+
+// {
+//   責務: [TreeSelfPlayConfig: 木自身が指す自己対局（学習▶対局▶再学習の「対局」）の条件を保持する],
+//   フィールド: [seed: 乱数の種] [games: 局数] [max_plies: 手数上限] [opening_plies: 局ごとに変える無作為の開始手数（棋譜の多様化）] [simulations: 1手あたりの再探索回数] [dataset_id・game_id_prefix: 棋譜の由来と識別子の接頭辞] [adjudicate_repetition: 千日手を Core の規則で裁定するか]
+// }
+struct TreeSelfPlayConfig {
+    std::uint64_t seed{0};
+    std::uint32_t games{0};
+    std::uint32_t max_plies{kDefaultSelfPlayMaxPlies};
+    std::uint32_t opening_plies{kCompareOpeningPlies};
+    std::uint32_t simulations{kDefaultCompareSimulations};
+    std::string dataset_id{};
+    std::string game_id_prefix{};
+    bool adjudicate_repetition{true};
+};
+
+// {
+//   責務: [TreeSelfPlayResult: 木自身の自己対局の棋譜と、局ごとの終局理由を保持する],
+//   フィールド: [games: 棋譜（moves_usi は無作為の開始手も含む全手順）] [reasons: games と同じ順の終局理由]
+// }
+struct TreeSelfPlayResult {
+    std::vector<GameRecord> games{};
+    std::vector<GameEndReason> reasons{};
+};
+
+// {
+//   責務: [generate_tree_self_play_games: 現在の木で両側を指す自己対局を生成し、学習に取り込める棋譜と終局理由を返す],
+//   処理: [1: 局ごとに平手から無作為手を指して開始局面を変える] [2: 以降は木の再探索（選択・葉の評価・backup）で両側の手を選ぶ] [3: 詰み・合法手なし・手数上限・千日手（Core の adjudicate_repetition）で終える] [4: 勝敗と終局理由を棋譜に付ける],
+//   引数: [model: 指す木（変えない）] [side: 探索方式と重み] [config: 条件],
+//   戻り値: [result: 棋譜と終局理由],
+//   副作用: [なし],
+//   エラー: [局数0・手数上限0・識別子でない dataset_id と接頭辞・探索方式が null は invalid_argument]
+// }
+[[nodiscard]] TreeSelfPlayResult generate_tree_self_play_games(const TreeTrainingBaseModel& model,
+                                                               const CompareSide& side,
+                                                               const TreeSelfPlayConfig& config);
 
 } // namespace kadoka::tree_training

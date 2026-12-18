@@ -422,6 +422,60 @@ void test_two_model_comparison() {
             "the same comparison must give the same result");
 }
 
+// {
+//   責務: [test_league_loop: 学習▶対局▶再学習のループを、棋譜が木の自己対局で作られ、学習され、次のラウンドの対局に使われる構造として確かめる],
+//   処理: [1: 空の木で2ラウンド回す] [2: 棋譜が全局取り込まれ、局数・終局理由の合計が合うことを確かめる] [3: 採用の有無と木の識別子の整合を確かめる] [4: 同じ計画で再現することを確かめる] [5: 不正な計画を拒否する],
+//   引数: [なし], 戻り値: [なし], 副作用: [なし], エラー: [失敗は例外]
+// }
+void test_league_loop() {
+    const PuctStrategy strategy(1.0);
+    kadoka::tree_training::LeagueLoopPlan plan{};
+    plan.rounds = 2;
+    plan.self_play.seed = 5;
+    plan.self_play.games = 3;
+    plan.self_play.max_plies = 24;
+    plan.self_play.opening_plies = 4;
+    plan.self_play.simulations = 4;
+    plan.self_play.dataset_id = "loop_ds";
+    plan.self_play.game_id_prefix = "lp";
+    plan.side = CompareSide{"loop", &strategy, kadoka::tree_training::all_sources_weight()};
+    plan.compare.seed = 9;
+    plan.compare.pairs = 2;
+    plan.compare.max_plies = 24;
+    plan.compare.opening_plies = 2;
+    plan.compare.simulations = 4;
+
+    const TreeTrainingBaseModel initial;
+    const auto outcome = kadoka::tree_training::run_league_loop(initial, plan);
+    require(outcome.rounds.size() == 2, "the loop must run every round");
+    for (const auto& round : outcome.rounds) {
+        require(round.games == 3, "every round must play the configured games");
+        require(round.black_wins + round.white_wins + round.draws == round.games, "results must add up");
+        std::uint64_t reason_total = 0;
+        for (const auto& entry : round.end_reasons)
+            reason_total += entry.second;
+        require(reason_total == round.games, "every game must have an end reason");
+        require(round.learned_games == round.games, "every game must be learned");
+        require(round.comparison.games == 4, "the comparison must use the configured pairs");
+        require(round.accepted || round.champion_before == round.champion_after,
+                "a rejected update must keep the champion");
+    }
+    // 再対局: 2ラウンド目の開始の木は、1ラウンド目の終わりの木と同じ。
+    require(outcome.rounds[1].champion_before == outcome.rounds[0].champion_after,
+            "the next round must play with the champion left by the previous round");
+    const auto again = kadoka::tree_training::run_league_loop(initial, plan);
+    require(kadoka::tree_training::league_loop_to_json(again) == kadoka::tree_training::league_loop_to_json(outcome),
+            "the loop must be reproducible");
+    plan.rounds = 0;
+    bool rejected = false;
+    try {
+        (void)kadoka::tree_training::run_league_loop(initial, plan);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "zero rounds must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -435,6 +489,7 @@ int main() {
         test_recipe_weights_change_views_not_raw_stats();
         test_imported_model_source();
         test_two_model_comparison();
+        test_league_loop();
     } catch (const std::exception& error) {
         std::cerr << "tree_learning_cycle_test: " << error.what() << "\n";
         return EXIT_FAILURE;

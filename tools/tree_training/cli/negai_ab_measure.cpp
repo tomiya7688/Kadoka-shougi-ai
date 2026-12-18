@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -31,7 +32,7 @@ using kadoka::tree_training::TreeTrainingBaseModel;
 
 // {
 //   責務: [CliOptions: 実測の条件（学習局数・組数・探索予算・手数上限・開始局面・seed・出力先）を保持する],
-//   フィールド: [train_games: 学習後の木へ取り込む自己対局の局数] [pairs: 1側あたりの組数（1組で2局。1側の局数は2倍）] [simulations: 1手あたりの再探索回数（両側で同じ）] [max_plies: 手数上限] [opening_plies: 開始局面の無作為手数] [train_max_plies: 学習用の自己対局の手数上限（0なら max_plies と同じ）] [seed: 基準の乱数の種] [out_dir: games.jsonl と summary.json の出力先（必須）]
+//   フィールド: [train_games: 学習後の木へ取り込む自己対局の局数] [pairs: 1側あたりの組数（1組で2局。1側の局数は2倍）] [simulations: 1手あたりの再探索回数（両側で同じ）] [max_plies: 手数上限] [opening_plies: 開始局面の無作為手数] [repetition: 1 なら千日手を Core の規則で裁定、0 なら裁定しない] [train_max_plies: 学習用の自己対局の手数上限（0なら max_plies と同じ）] [seed: 基準の乱数の種] [out_dir: games.jsonl と summary.json の出力先（必須）]
 // }
 struct CliOptions {
     std::uint32_t train_games{200};
@@ -40,6 +41,7 @@ struct CliOptions {
     std::uint32_t max_plies{256};
     std::uint32_t opening_plies{4};
     std::uint32_t train_max_plies{0};
+    std::uint32_t repetition{1};
     std::uint64_t seed{1};
     std::string out_dir{};
 };
@@ -69,6 +71,8 @@ CliOptions parse_options(int argc, char** argv) {
             options.max_plies = static_cast<std::uint32_t>(std::stoul(value));
         else if (key == "--opening-plies")
             options.opening_plies = static_cast<std::uint32_t>(std::stoul(value));
+        else if (key == "--repetition")
+            options.repetition = static_cast<std::uint32_t>(std::stoul(value));
         else if (key == "--train-max-plies")
             options.train_max_plies = static_cast<std::uint32_t>(std::stoul(value));
         else if (key == "--seed")
@@ -87,7 +91,7 @@ CliOptions parse_options(int argc, char** argv) {
 
 // {
 //   責務: [ArmResult: 片側（学習前または学習後）の対局結果を、組ごとの比較結果の合計として保持する],
-//   フィールド: [games: 局数] [a_win: 当該側の勝ち] [b_win: 当該側の負け] [draw: 引き分け] [games_jsonl: 1局ずつの結果行（JSON Lines。終局理由・手数・当該側の先後つき）] [reason_counts: 「終局理由/結果/当該側の先後」ごとの局数]
+//   フィールド: [games: 局数] [a_win: 当該側の勝ち] [b_win: 当該側の負け] [draw: 引き分け] [games_jsonl: 1局ずつの結果行（JSON Lines。終局理由・手数・当該側の先後つき）] [distinct_starts: 異なる開始局面の数] [games_with_repeat: 同一局面が2回以上出た局数] [games_with_fourfold: 同一局面が4回以上出た局数] [reason_counts: 「終局理由/結果/当該側の先後」ごとの局数]
 // }
 struct ArmResult {
     std::uint64_t games{0};
@@ -96,6 +100,9 @@ struct ArmResult {
     std::uint64_t draw{0};
     std::string games_jsonl{};
     std::map<std::string, std::uint64_t> reason_counts{};
+    std::uint64_t distinct_starts{0};
+    std::uint64_t games_with_repeat{0};
+    std::uint64_t games_with_fourfold{0};
 };
 
 // {
@@ -111,6 +118,7 @@ ArmResult run_arm(const TreeTrainingBaseModel& model, const CompareSide& side, c
     ArmResult arm{};
     std::ostringstream lines;
     std::uint64_t record_index = 0;
+    std::set<std::string> starts;
     for (std::uint32_t pair = 0; pair < options.pairs; ++pair) {
         ComparePlan plan{};
         plan.seed = options.seed + 1000 + pair;
@@ -118,6 +126,7 @@ ArmResult run_arm(const TreeTrainingBaseModel& model, const CompareSide& side, c
         plan.max_plies = options.max_plies;
         plan.opening_plies = options.opening_plies;
         plan.simulations = options.simulations;
+        plan.adjudicate_repetition = options.repetition != 0;
         const ComparisonResult result =
             kadoka::tree_training::compare_tree_models(model, side, opponent, opponent_side, plan);
         arm.games += result.games;
@@ -130,11 +139,19 @@ ArmResult run_arm(const TreeTrainingBaseModel& model, const CompareSide& side, c
             const char* reason_name = kadoka::tree_training::game_end_reason_name(record.reason);
             const char* color = record.first_is_black ? "black" : "white";
             lines << "{\"game\":" << record_index++ << ",\"result\":\"" << result_name << "\",\"reason\":\""
-                  << reason_name << "\",\"plies\":" << record.plies << ",\"subject_color\":\"" << color << "\"}\n";
+                  << reason_name << "\",\"plies\":" << record.plies << ",\"subject_color\":\"" << color << "\",\"max_position_count\":" << record.max_position_count
+                  << ",\"distinct_positions\":" << record.distinct_positions << ",\"start_sfen\":\""
+                  << record.start_sfen << "\"}\n";
+            starts.insert(record.start_sfen);
+            if (record.max_position_count >= 2)
+                ++arm.games_with_repeat;
+            if (record.max_position_count >= 4)
+                ++arm.games_with_fourfold;
             ++arm.reason_counts[std::string(reason_name) + "/" + result_name + "/" + color];
         }
     }
     arm.games_jsonl = lines.str();
+    arm.distinct_starts = starts.size();
     return arm;
 }
 
@@ -161,7 +178,9 @@ void write_arm(const std::filesystem::path& dir, const ArmResult& arm, const std
             throw std::runtime_error("cannot write summary.json: " + (dir / "summary.json").string());
         summary << "{\"name\":\"" << name << "\",\"model_identity\":\"" << model_identity << "\","
                 << "\"games\":" << arm.games << ",\"a_win\":" << arm.a_win << ",\"b_win\":" << arm.b_win
-                << ",\"draw\":" << arm.draw << ",\"end_reasons\":{";
+                << ",\"draw\":" << arm.draw << ",\"distinct_starts\":" << arm.distinct_starts
+                << ",\"games_with_repeat\":" << arm.games_with_repeat
+                << ",\"games_with_fourfold\":" << arm.games_with_fourfold << ",\"end_reasons\":{";
         bool first_entry = true;
         for (const auto& [key, count] : arm.reason_counts) {
             summary << (first_entry ? "" : ",") << "\"" << key << "\":" << count;
@@ -176,7 +195,7 @@ void write_arm(const std::filesystem::path& dir, const ArmResult& arm, const std
 // {
 //   責務: [main: 学習前（空の木）と学習後（学習局を取り込んだ木）を、同じ固定相手（空の木・UCT）と同じ条件で対局させ、2つのフォルダに結果を書く],
 //   処理: [1: 引数を読む] [2: 自己対局を生成して学習後の木へ取り込む] [3: 学習前・学習後それぞれを固定相手と同条件で対局させる] [4: 各側を before・after のフォルダに書く],
-//   引数: [argc: 引数の数] [argv: 引数の列]（--train-games --pairs --simulations --max-plies --opening-plies --train-max-plies --seed --out-dir）,
+//   引数: [argc: 引数の数] [argv: 引数の列]（--train-games --pairs --simulations --max-plies --opening-plies --train-max-plies --repetition --seed --out-dir）,
 //   戻り値: [終了コード: 0 は成功、2 は失敗],
 //   副作用: [out_dir/before と out_dir/after に games.jsonl と summary.json を書く],
 //   エラー: [不正な引数・書き出しの失敗は標準エラーに出して 2 を返す]
@@ -188,7 +207,7 @@ int main(int argc, char** argv) {
             "{\"train_games\":" + std::to_string(options.train_games) + ",\"pairs\":" + std::to_string(options.pairs) +
             ",\"simulations\":" + std::to_string(options.simulations) +
             ",\"max_plies\":" + std::to_string(options.max_plies) +
-            ",\"opening_plies\":" + std::to_string(options.opening_plies) + ",\"train_max_plies\":" +
+            ",\"opening_plies\":" + std::to_string(options.opening_plies) + ",\"repetition\":" + std::to_string(options.repetition) + ",\"train_max_plies\":" +
             std::to_string(options.train_max_plies != 0 ? options.train_max_plies : options.max_plies) +
             ",\"seed\":" + std::to_string(options.seed) +
             ",\"opponent\":\"empty_tree_uct_1.0\",\"subject\":\"puct_1.0_before_empty_after_learned\"}";

@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kadoka::tree_training {
@@ -120,5 +121,62 @@ struct LearningCycleOutcome {
 //   エラー: [なし]
 // }
 [[nodiscard]] std::string learning_cycle_to_json(const LearningCycleReport& report);
+
+// {
+//   責務: [LeagueLoopPlan: 学習▶対局▶再学習のループの条件を保持する],
+//   フィールド: [rounds: ラウンド数] [self_play: 1ラウンドの自己対局の条件（seed はラウンドごとに加算される）] [side: 自己対局と比較に使う探索方式と重み] [compare: 学習後と学習前の同条件比較の条件] [min_score_rate: 採用に必要な得点率の下限（これを超えた時だけ採用）]
+// }
+struct LeagueLoopPlan {
+    std::uint32_t rounds{0};
+    TreeSelfPlayConfig self_play{};
+    CompareSide side{};
+    ComparePlan compare{};
+    double min_score_rate{kDefaultMinScoreRate};
+};
+
+// {
+//   責務: [LeagueRound: 1ラウンドの記録（棋譜の勝敗と終局理由の内訳・学習の結果・同条件比較・採用）を保持する],
+//   フィールド: [round: ラウンド番号（0始まり）] [champion_before・champion_after: ラウンドの前後の木の識別子] [games・black_wins・white_wins・draws: 自己対局の勝敗] [end_reasons: 終局理由ごとの局数（名前と局数の組）] [learned_games: 木に取り込めた局数] [comparison: 候補を第1側、採用中の木を第2側とした比較] [accepted: 採用したら真]
+// }
+struct LeagueRound {
+    std::uint32_t round{0};
+    std::string champion_before{};
+    std::string champion_after{};
+    std::uint64_t games{0};
+    std::uint64_t black_wins{0};
+    std::uint64_t white_wins{0};
+    std::uint64_t draws{0};
+    std::vector<std::pair<std::string, std::uint64_t>> end_reasons{};
+    std::uint64_t learned_games{0};
+    ComparisonResult comparison{};
+    bool accepted{false};
+};
+
+// {
+//   責務: [LeagueLoopOutcome: ループの結果（最終の木とラウンドごとの記録）を保持する],
+//   フィールド: [champion: 最終の採用中の木] [rounds: ラウンドの記録]
+// }
+struct LeagueLoopOutcome {
+    TreeTrainingBaseModel champion{};
+    std::vector<LeagueRound> rounds{};
+};
+
+// {
+//   責務: [run_league_loop: 学習▶対局▶再学習のループを回す。各ラウンドで、採用中の木が自分自身と対局して棋譜を作り、候補の木へ学習し、採用中の木と同条件で比べ、改善した時だけ採用する],
+//   処理: [1: 計画を検証する] [2: 採用中の木で自己対局を生成する（再対局は、前のラウンドで採用された木で行う）] [3: 採用中の木の複製へ棋譜を取り込む] [4: 候補と採用中の木を同条件比較する] [5: 得点率が下限を超えたら採用する] [6: 勝敗・終局理由・比較・採用を記録して次のラウンドへ進む],
+//   引数: [initial: 初期の木（空でもよい。初期データが要る場合は呼び出し側が軽量リーグの棋譜を先に取り込む）] [plan: ループの条件],
+//   戻り値: [outcome: 最終の木と記録],
+//   副作用: [なし（引数の木は変えない）],
+//   エラー: [ラウンド数0・自己対局の条件が不正・非有限の下限は invalid_argument]
+//   補足: [強さの実測は、リーグが稼働してから行う（#197）。ここでは循環の構造と記録を確かめる]
+// }
+[[nodiscard]] LeagueLoopOutcome run_league_loop(const TreeTrainingBaseModel& initial, const LeagueLoopPlan& plan);
+
+// {
+//   責務: [league_loop_to_json: ループの記録を JSON 文字列にする],
+//   引数: [outcome: ループの結果],
+//   戻り値: [json: JSON 文字列（ラウンドごとの勝敗・終局理由・比較・採用）]
+// }
+[[nodiscard]] std::string league_loop_to_json(const LeagueLoopOutcome& outcome);
 
 } // namespace kadoka::tree_training

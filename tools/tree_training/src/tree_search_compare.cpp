@@ -5,6 +5,9 @@
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
+#include "kadoka/repetition.hpp"
+#include <unordered_map>
+#include <algorithm>
 #include <cstdio>
 #include <random>
 #include <stdexcept>
@@ -40,6 +43,8 @@ struct MatchResult {
     MatchOutcome outcome{MatchOutcome::Draw};
     GameEndReason reason{GameEndReason::PlyLimit};
     std::uint32_t plies{0};
+    std::uint32_t max_position_count{0};
+    std::uint32_t distinct_positions{0};
 };
 
 // {
@@ -135,26 +140,41 @@ Move choose_move_by_tree(const TreeTrainingBaseModel& model, const Position& pos
 //   エラー: [choose_move_by_tree と同じ]
 // }
 MatchResult play_match_game(const TreeTrainingBaseModel& first_model, const TreeTrainingBaseModel& second_model,
-                            Position position, bool first_is_black, const CompareSide& first, const CompareSide& second,
-                            const ComparePlan& plan) {
+                            Position position, bool first_is_black, const CompareSide& first,
+                            const CompareSide& second, const ComparePlan& plan) {
     std::uint32_t plies = 0;
+    // 履歴は千日手の裁定（Core の adjudicate_repetition）と、同一局面の出現回数の記録に使う。
+    std::vector<Position> history;
+    history.push_back(position);
+    std::unordered_map<std::string, std::uint32_t> counts;
+    std::uint32_t max_count = 0;
+    const auto position_key = [](const Position& value) {
+        std::string sfen = value.to_sfen();
+        // 末尾の手数を除いた文字列を、同一局面の鍵にする。
+        const std::size_t cut = sfen.find_last_of(' ');
+        return cut == std::string::npos ? sfen : sfen.substr(0, cut);
+    };
+    max_count = ++counts[position_key(position)];
+    const auto finish = [&](MatchOutcome outcome, GameEndReason reason) {
+        return MatchResult{outcome, reason, plies, max_count, static_cast<std::uint32_t>(counts.size())};
+    };
     while (true) {
         const auto terminal = kadoka::shogi::adjudicate_terminal_position(position);
         if (terminal.status != TerminalPositionStatus::Ongoing) {
             if (!terminal.winner.has_value())
-                return {MatchOutcome::Draw, GameEndReason::TerminalDraw, plies};
+                return finish(MatchOutcome::Draw, GameEndReason::TerminalDraw);
             const bool black_won = *terminal.winner == Color::Black;
             const GameEndReason reason = terminal.status == TerminalPositionStatus::Checkmate
                                              ? GameEndReason::Checkmate
                                              : GameEndReason::NoLegalMovesWin;
-            return {black_won == first_is_black ? MatchOutcome::FirstWin : MatchOutcome::SecondWin, reason, plies};
+            return finish(black_won == first_is_black ? MatchOutcome::FirstWin : MatchOutcome::SecondWin, reason);
         }
         if (plies >= plan.max_plies)
-            return {MatchOutcome::Draw, GameEndReason::PlyLimit, plies};
+            return finish(MatchOutcome::Draw, GameEndReason::PlyLimit);
 
         const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
         if (legal.empty())
-            return {MatchOutcome::Draw, GameEndReason::NoLegalMovesUnadjudicated, plies};
+            return finish(MatchOutcome::Draw, GameEndReason::NoLegalMovesUnadjudicated);
 
         const bool black_to_move = position.side_to_move() == Color::Black;
         const bool first_to_move = black_to_move == first_is_black;
@@ -163,6 +183,22 @@ MatchResult play_match_game(const TreeTrainingBaseModel& first_model, const Tree
         const Move chosen = choose_move_by_tree(mover_model, position, legal, mover, plan.simulations);
         position = position.after_move(chosen);
         ++plies;
+        history.push_back(position);
+        max_count = std::max(max_count, ++counts[position_key(position)]);
+        if (plan.adjudicate_repetition) {
+            const auto repetition = kadoka::shogi::adjudicate_repetition(history);
+            if (repetition.status == kadoka::shogi::RepetitionStatus::Draw)
+                return finish(MatchOutcome::Draw, GameEndReason::Repetition);
+            if (repetition.status == kadoka::shogi::RepetitionStatus::BlackLosesPerpetualCheck ||
+                repetition.status == kadoka::shogi::RepetitionStatus::WhiteLosesPerpetualCheck) {
+                const bool black_loses =
+                    repetition.status == kadoka::shogi::RepetitionStatus::BlackLosesPerpetualCheck;
+                // 黒が負けるなら白の勝ち。第1側が黒かどうかで第1側の勝敗に直す。
+                const bool first_wins = black_loses != first_is_black;
+                return finish(first_wins ? MatchOutcome::FirstWin : MatchOutcome::SecondWin,
+                              GameEndReason::PerpetualCheckLoss);
+            }
+        }
     }
 }
 
@@ -216,8 +252,85 @@ const char* game_end_reason_name(GameEndReason reason) noexcept {
         return "ply_limit";
     case GameEndReason::NoLegalMovesUnadjudicated:
         return "no_legal_moves_unadjudicated";
+    case GameEndReason::Repetition:
+        return "repetition";
+    case GameEndReason::PerpetualCheckLoss:
+        return "perpetual_check_loss";
     }
     return "unknown";
+}
+
+TreeSelfPlayResult generate_tree_self_play_games(const TreeTrainingBaseModel& model, const CompareSide& side,
+                                                 const TreeSelfPlayConfig& config) {
+    if (config.games == 0 || config.max_plies == 0)
+        throw std::invalid_argument("tree self-play needs positive games and max_plies");
+    if (side.strategy == nullptr)
+        throw std::invalid_argument("tree self-play needs a strategy");
+    if (!is_valid_identifier(config.dataset_id) || !is_valid_identifier(config.game_id_prefix))
+        throw std::invalid_argument("dataset_id and game_id_prefix must be identifiers");
+
+    TreeSelfPlayResult out;
+    std::mt19937_64 random(config.seed);
+    for (std::uint32_t index = 0; index < config.games; ++index) {
+        GameRecord game;
+        game.dataset_id = config.dataset_id;
+        game.game_id = config.game_id_prefix + "-" + std::to_string(index);
+        game.source = DataSource::Self;
+        game.result = GameResult::Draw;
+        GameEndReason reason = GameEndReason::PlyLimit;
+
+        Position position = Position::startpos();
+        std::vector<Position> history{position};
+        while (true) {
+            const auto terminal = kadoka::shogi::adjudicate_terminal_position(position);
+            if (terminal.status != TerminalPositionStatus::Ongoing) {
+                if (terminal.winner.has_value()) {
+                    game.result = *terminal.winner == Color::Black ? GameResult::BlackWin : GameResult::WhiteWin;
+                    reason = terminal.status == TerminalPositionStatus::Checkmate ? GameEndReason::Checkmate
+                                                                                  : GameEndReason::NoLegalMovesWin;
+                } else {
+                    reason = GameEndReason::TerminalDraw;
+                }
+                break;
+            }
+            if (game.moves_usi.size() >= config.max_plies) {
+                reason = GameEndReason::PlyLimit;
+                break;
+            }
+            const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+            if (legal.empty()) {
+                reason = GameEndReason::NoLegalMovesUnadjudicated;
+                break;
+            }
+            // 開始の数手は無作為（棋譜の多様化）、以降は木の再探索で選ぶ。
+            const Move chosen = game.moves_usi.size() < config.opening_plies
+                                    ? legal[static_cast<std::size_t>(random() % legal.size())]
+                                    : choose_move_by_tree(model, position, legal, side, config.simulations);
+            game.moves_usi.push_back(kadoka::shogi::move_to_usi(chosen));
+            position = position.after_move(chosen);
+            history.push_back(position);
+            if (config.adjudicate_repetition) {
+                const auto repetition = kadoka::shogi::adjudicate_repetition(history);
+                if (repetition.status == kadoka::shogi::RepetitionStatus::Draw) {
+                    reason = GameEndReason::Repetition;
+                    break;
+                }
+                if (repetition.status == kadoka::shogi::RepetitionStatus::BlackLosesPerpetualCheck) {
+                    game.result = GameResult::WhiteWin;
+                    reason = GameEndReason::PerpetualCheckLoss;
+                    break;
+                }
+                if (repetition.status == kadoka::shogi::RepetitionStatus::WhiteLosesPerpetualCheck) {
+                    game.result = GameResult::BlackWin;
+                    reason = GameEndReason::PerpetualCheckLoss;
+                    break;
+                }
+            }
+        }
+        out.games.push_back(std::move(game));
+        out.reasons.push_back(reason);
+    }
+    return out;
 }
 
 double ComparisonResult::first_score_rate() const noexcept {
@@ -255,7 +368,8 @@ ComparisonResult compare_tree_models(const TreeTrainingBaseModel& first_model, c
             else
                 ++result.draws;
             result.records.push_back(
-                {static_cast<std::uint8_t>(match.outcome), match.reason, match.plies, first_is_black});
+                {static_cast<std::uint8_t>(match.outcome), match.reason, match.plies, first_is_black,
+                                      match.max_position_count, match.distinct_positions, start.to_sfen()});
         }
     }
     return result;

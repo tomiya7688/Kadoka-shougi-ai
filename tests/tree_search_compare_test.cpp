@@ -102,6 +102,21 @@ void test_compare_is_reproducible() {
                 "ply-limit games must have played exactly max_plies");
     }
     require(record_draws == a.draws, "record draws must match the draw count");
+    for (const auto& record : a.records) {
+        require(record.max_position_count >= 1 && record.distinct_positions >= 1,
+                "every game must record position counts");
+        require(!record.start_sfen.empty(), "every game must record its start position");
+        if (record.reason == kadoka::tree_training::GameEndReason::Repetition)
+            require(record.max_position_count >= 4, "a repetition draw needs four occurrences");
+    }
+    // 千日手の裁定を切ると、同じ条件で旧挙動（手数上限まで）になり、再現できる。
+    ComparePlan no_repetition = plan;
+    no_repetition.adjudicate_repetition = false;
+    const ComparisonResult c = compare_tree_sides(model, first, second, no_repetition);
+    for (const auto& record : c.records)
+        require(record.reason != kadoka::tree_training::GameEndReason::Repetition &&
+                    record.reason != kadoka::tree_training::GameEndReason::PerpetualCheckLoss,
+                "repetition must not be adjudicated when disabled");
     const double mirror =
         (static_cast<double>(a.second_wins) + 0.5 * static_cast<double>(a.draws)) / static_cast<double>(a.games);
     require(std::abs(a.first_score_rate() + mirror - 1.0) < 1e-9, "swapping sides must mirror the score rate");
