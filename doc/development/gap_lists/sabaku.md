@@ -81,9 +81,10 @@
 
 - 実装: `tools/sabaku/`（manifest・個体・checkpoint 保存・benchmark 定義、継続改善 loop と benchmark 集計）、C++ 単体テスト `tests/sabaku_ai_test.cpp`（CTest: `kadoka_sabaku_ai_test`）、Python 単体テスト `tests/sabaku/sabaku_loop_test.py`。
 - 完了条件 1（公式AI manifest）: 実装済み。`build_sabaku_manifest` が `kadoka.best_manifest.v1`（layer full）を作り、検証を通す。
-- 完了条件 2（baseline 構成）: 実装済み（仮値、#304）。guided search・self-play・quota・時間制御の設定を持つ。
+- 完了条件 2（baseline 構成）: 部分（設定値は仮値、#304。guided search と self-play の実行部は未実装、#304）。guided search・self-play・quota・時間制御の設定を持つ。
 - 完了条件 3（checkpoint pipeline）: 実装済み。`save_sabaku_checkpoint` が CheckpointManager へ latest・periodic・best を保存し、training_config_hash を manifest の config_hash に一致させる。
-- 完了条件 4（AI Pool 登録）: 実装済み。`register_sabaku_participant` が登録する。種別は `experimental` の仮置きで、公式 AI 用の種別は承認待ち（#304）。
-- 完了条件 5（benchmark）: 定義・検査・集計を実装済み（`tools/sabaku/benchmark_runner.py`）。実対局は `play_game` の接続点として #428 の対局基盤に任せる。Elo は #428 の rating_store 接続まで未算出。
-- 完了条件 6（継続改善 loop）: 実装済み（`tools/sabaku/continuous_loop.py`）。契機は `learning_trigger`、採否は `adoption_gate` を使う。リーグ棋譜から学習データを作る部分は `train` と `evaluate` の callable として #428 に接続点を置く。
+- 完了条件 4（AI Pool 登録）: 部分（登録は実装済み、公式 AI の種別は承認待ち、#304）。`register_sabaku_participant` が登録する。種別は `experimental` の仮置きで、公式 AI 用の種別は承認待ち（#304）。
+- 完了条件 5（benchmark）: 部分（定義・検査・集計を実装済み（`tools/sabaku/benchmark_runner.py`）。実対局は `play_game` の接続点として #428 の対局基盤に任せる。Elo は #428 の rating_store 接続まで未算出）。
+- 完了条件 6（継続改善 loop）: 部分（`tools/sabaku/continuous_loop.py` の骨組みは実装済み。契機は `learning_trigger`、採否は `adoption_gate` を使う。リーグ棋譜から学習データを作る部分は `train` と `evaluate` の callable として #428 に接続点を置く）。
 - 未承認: 本欠落リストの「承認」欄は未記入のため、仮値と種別は主担当の承認を得るまで確定しない。
+- 追補（#304、2026-12-18）: 完了条件の達成状況（達成 2、部分 4）と本文要素ごとの状態は [砂漠のおてんば姫 v1 設計](../../ai/SABAKU_AI_V1.md) の表を正とします。quota 分配（`split_quota`）と最悪相手層の gate（`worst_population_gate`、`decide_with_population_gate`）を追加しました。guided search・self-play の実行部、実対局の接続（#428）、Elo の算出は未実装です（#304、#428）。

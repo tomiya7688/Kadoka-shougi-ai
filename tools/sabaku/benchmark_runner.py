@@ -73,3 +73,79 @@ def run_benchmark(
         "approx_best_response_score": 1.0 - robustness,
         "elo": None,  # #428 仮の値: Elo は rating_store（tools/ai_league）に結果を渡して求めるまで未算出
     }
+
+
+# 学習の対局 quota の種類（#304 v3: 自己対局・旧世代・異種対戦を別 quota にする）。
+QUOTA_KEYS = ("self_play", "old_generation", "heterogeneous")
+
+
+# {
+#   "責務": {"split_quota": "総対局数を別 quota の種類ごとの対局数に分ける"},
+#   "処理": ["quota の key が QUOTA_KEYS と一致するかを検査する", "割合の合計が1かを検査する", "切り捨て後の余りを小数部の大きい順に1局ずつ配る（合計が総数と一致）"],
+#   "引数": {"total_games": "総対局数（0以上の整数）", "quotas": "種類名から割合（0以上1以下）への dict"},
+#   "戻り値": {"counts": "種類名から対局数への dict（合計は total_games）"},
+#   "エラー": {"ValueError": "key の不一致、割合の範囲外や合計が1でない、total_games が不正な場合"}
+# }
+def split_quota(total_games: int, quotas: dict) -> dict:
+    if (
+        isinstance(total_games, bool)
+        or not isinstance(total_games, int)
+        or total_games < 0
+    ):
+        raise ValueError("total_games は0以上の整数で指定してください")
+    if set(quotas) != set(QUOTA_KEYS):
+        raise ValueError(f"quota の種類は {QUOTA_KEYS} のすべてにしてください")
+    for key in QUOTA_KEYS:
+        value = quotas[key]
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not 0 <= value <= 1
+        ):
+            raise ValueError(f"quota {key} は0以上1以下の数にしてください: {value!r}")
+    if abs(sum(quotas.values()) - 1.0) > 1e-9:
+        raise ValueError("quota の割合の合計は1にしてください")
+    exact = {key: total_games * quotas[key] for key in QUOTA_KEYS}
+    counts = {key: int(exact[key]) for key in QUOTA_KEYS}
+    remainder = total_games - sum(counts.values())
+    # 小数部が大きい種類から1局ずつ配る（同点は QUOTA_KEYS の順）。
+    order = sorted(
+        QUOTA_KEYS, key=lambda k: (-(exact[k] - counts[k]), QUOTA_KEYS.index(k))
+    )
+    for key in order[:remainder]:
+        counts[key] += 1
+    return counts
+
+
+# {
+#   "責務": {"worst_population_gate": "採用候補が既存版より最悪の相手層で退行していないかを判定する"},
+#   "処理": ["両 report の matchup_matrix の相手が一致するかを検査する", "相手ごとの勝率の低下量を求める", "低下量の最大が max_drop を超えたら不合格にする（厳密な exploitability とは呼ばない）"],
+#   "引数": {"before": "既存版の run_benchmark の戻り値", "after": "候補版の run_benchmark の戻り値", "max_drop": "許容する勝率の低下量（0以上1以下）"},
+#   "戻り値": {"gate": "pass（bool）・worst_opponent（最も下がった相手）・worst_drop（その低下量）を持つ dict"},
+#   "エラー": {"ValueError": "相手の集合が一致しない、max_drop が不正な場合"}
+# }
+def worst_population_gate(before: dict, after: dict, max_drop: float) -> dict:
+    if (
+        isinstance(max_drop, bool)
+        or not isinstance(max_drop, (int, float))
+        or not 0 <= max_drop <= 1
+    ):
+        raise ValueError("max_drop は0以上1以下の数で指定してください")
+    before_matrix = before["matchup_matrix"]
+    after_matrix = after["matchup_matrix"]
+    if set(before_matrix) != set(after_matrix):
+        raise ValueError("比較する両 report の相手の集合が一致しません")
+    worst_opponent = None
+    worst_drop = 0.0
+    for opponent in OPPONENT_CLASSES:
+        drop = before_matrix[opponent]["win_rate"] - after_matrix[opponent]["win_rate"]
+        if worst_opponent is None or drop > worst_drop:
+            worst_opponent = opponent
+            worst_drop = drop
+    return {
+        "gate": {
+            "pass": worst_drop <= max_drop,
+            "worst_opponent": worst_opponent,
+            "worst_drop": worst_drop,
+        }
+    }
