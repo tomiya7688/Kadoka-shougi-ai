@@ -1,5 +1,6 @@
 #include "kadoka/katai/katai_profile.hpp"
 
+#include "kadoka/repetition.hpp"
 #include "kadoka/usi.hpp"
 
 #include <chrono>
@@ -7,6 +8,8 @@
 #include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace kadoka::katai {
 
@@ -68,6 +71,13 @@ std::vector<BenchmarkCase> default_benchmark_set() {
         {"only_reply", "受けの一手（合法手が1つ）", "8k/7G1/9/9/9/9/9/9/K8 w - 1"},
         {"mated", "全候補が悪い（合法手なし）", "8k/7G1/7L1/9/9/9/9/9/K8 w - 1"},
         {"opening", "通常局面（平手）", "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"},
+        // 検証: 王手をかける合法手が5件あり、詰みは無い（既存の合法手判定と王手判定で確認）
+        {"king_checks", "王手が続く（王手をかけ続けられる局面）", "8k/6R2/9/9/9/9/9/9/K8 b - 1"},
+        // 検証: 自分の手の直後だけ見ると最大の手（5h5e）が危険で、安全な手（5h4h）を選ぶ（応手の危険度で確認）
+        {"refuted_look", "一見安全だが反駁がある（自分の手だけ見て最大の手が危険）", "4r3k/9/9/9/4g4/9/9/4R4/K8 b - 1"},
+        // 検証: 先手が持ち駒の飛車で勝勢。最大の手（5h5e）が危険で、安全な手（5h4h）を選ぶ（応手の危険度で確認）
+        {"winning_push", "勝勢だが踏み込みに危険（持ち駒の飛車で勝勢。最大の手が危険）",
+         "4r3k/9/9/9/4g4/9/9/4R4/K8 b R 1"},
     };
 }
 
@@ -155,7 +165,7 @@ std::optional<double> elo_from_tally(const MatchTally& tally) {
 }
 
 // {
-//   責務: [attach_match_results: 対局結果を指標へ書き込む（Elo のみ。生存手数と千日手は対局記録の形式が未定のため未測定のまま）],
+//   責務: [attach_match_results: 対局結果の内訳を指標へ書き込む（Elo のみ。生存手数と千日手は GameRecord から attach_game_records で入れる）],
 //   処理: [1: elo_from_tally で Elo を求める] [2: 指標の elo に入れる],
 //   引数: [metrics: 書き込む指標] [tally: 対局結果],
 //   戻り値: [なし],
@@ -164,6 +174,158 @@ std::optional<double> elo_from_tally(const MatchTally& tally) {
 // }
 void attach_match_results(ProfileMetrics& metrics, const MatchTally& tally) {
     metrics.elo = elo_from_tally(tally);
+}
+
+// {
+//   責務: [digest_game: 1局を合法手で再生し、指し手数と千日手の有無を求める],
+//   処理: [1: 開始局面を作る（空なら平手）] [2: 指し手を合法手の中から探して進め、各局面を履歴に積む（見つからなければ拒否）]
+//         [3: 指し手数を数える] [4: shogi::adjudicate_repetition で終局局面の千日手を判定する],
+//   引数: [record: 1局の記録],
+//   戻り値: [digest: 指し手数と千日手の有無],
+//   副作用: [なし],
+//   エラー: [std::invalid_argument: 開始局面が不正、または非合法手を含むとき]
+// }
+GameDigest digest_game(const GameRecord& record) {
+    shogi::Position position =
+        record.start_sfen.empty() ? shogi::Position::startpos() : shogi::Position::from_sfen(record.start_sfen);
+    std::vector<shogi::Position> history{position};
+    for (const std::string& text : record.usi_moves) {
+        const std::optional<shogi::Move> move = shogi::move_from_usi(position, text);
+        if (!move.has_value())
+            throw std::invalid_argument("illegal move in game record: " + text);
+        position = position.after_move(*move);
+        history.push_back(position);
+    }
+    GameDigest digest;
+    digest.plies = static_cast<std::uint64_t>(record.usi_moves.size());
+    digest.repetition = shogi::adjudicate_repetition(history).status != shogi::RepetitionStatus::None;
+    return digest;
+}
+
+// {
+//   責務: [tally_game_records: 評価対象の視点で対局結果の内訳を数える],
+//   処理: [1: 引き分けは draws に数える] [2: 先手の勝ちを評価対象の視点へ直す] [3: 勝ち・負けを数える],
+//   引数: [records: 対局記録の一覧],
+//   戻り値: [tally: 評価対象の勝ち・負け・引き分け],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+MatchTally tally_game_records(const std::vector<GameRecord>& records) {
+    MatchTally tally;
+    for (const GameRecord& record : records) {
+        if (record.result == league::GameResult::draw) {
+            ++tally.draws;
+            continue;
+        }
+        const bool black_won = record.result == league::GameResult::black_win;
+        const bool model_won = record.model_played_black ? black_won : !black_won;
+        if (model_won)
+            ++tally.wins;
+        else
+            ++tally.losses;
+    }
+    return tally;
+}
+
+// {
+//   責務: [attach_game_records: 対局記録から Elo・生存手数・千日手率を指標へ書き込む（記録が無ければ生存手数と千日手率は未測定）],
+//   処理: [1: tally_game_records で内訳を求め、Elo を入れる] [2: 記録が無ければ生存手数と千日手率を空にする]
+//         [3: digest_game で各対局の指し手数と千日手を求め、平均（生存手数）と割合（千日手率）にする],
+//   引数: [metrics: 書き込む指標] [records: 対局記録の一覧（評価対象の視点）],
+//   戻り値: [なし],
+//   副作用: [metrics を書き換える],
+//   エラー: [digest_game と同じ]
+// }
+void attach_game_records(ProfileMetrics& metrics, const std::vector<GameRecord>& records) {
+    attach_match_results(metrics, tally_game_records(records));
+    if (records.empty()) {
+        metrics.survival_moves.reset();
+        metrics.repetition_rate.reset();
+        return;
+    }
+    std::uint64_t total_plies = 0;
+    std::uint64_t repeated = 0;
+    for (const GameRecord& record : records) {
+        const GameDigest digest = digest_game(record);
+        total_plies += digest.plies;
+        if (digest.repetition)
+            ++repeated;
+    }
+    const double games = static_cast<double>(records.size());
+    // 生存手数は、記録した全対局の指し手数の平均（単純平均。勝ち負けで分けない）
+    metrics.survival_moves = static_cast<double>(total_plies) / games;
+    metrics.repetition_rate = static_cast<double>(repeated) / games;
+}
+
+// {
+//   責務: [to_evaluation_summary: 防御 Profile と対局結果から、昇格ゲートの EvaluationSummary を作る],
+//   処理: [1: 対局結果の内訳から対局数を入れる] [2: 測定済みの指標だけを metrics へ入れる（未測定の指標は入れない）] [3: rating を入れる],
+//   引数: [model: 評価対象の ID と version] [metrics: 防御 Profile] [tally: 評価対象の対局結果] [rating: 評価対象の rating（呼び出し側が与える）],
+//   戻り値: [summary: ゲート用の集計],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+kadoka::best::EvaluationSummary to_evaluation_summary(const kadoka::best::ArtifactReference& model,
+                                                      const ProfileMetrics& metrics, const MatchTally& tally,
+                                                      const double rating) {
+    kadoka::best::EvaluationSummary summary;
+    summary.model = model;
+    summary.wins = tally.wins;
+    summary.losses = tally.losses;
+    summary.draws = tally.draws;
+    summary.games = tally.wins + tally.losses + tally.draws;
+    summary.rating = rating;
+    if (metrics.measured > 0) {
+        summary.metrics["major_blunder_rate"] = metrics.major_blunder_rate;
+        summary.metrics["catastrophic_rate"] = metrics.catastrophic_rate;
+        summary.metrics["over_defense_rate"] = metrics.over_defense_rate;
+        summary.metrics["forced_win_rate"] = metrics.forced_win_rate;
+    }
+    if (metrics.repetition_rate.has_value())
+        summary.metrics["repetition_rate"] = *metrics.repetition_rate;
+    return summary;
+}
+
+// {
+//   責務: [make_katai_gate_input: かたいやつの昇格ゲートの入力を作る（得点率を主、重大悪手の悪化を禁止する安全条件）],
+//   処理: [1: 対局数の下限を両者に入れる] [2: 得点率で昇格を決める方針にする] [3: 危険手率・壊滅率は悪化を許さない安全指標にする],
+//   引数: [champion: 公式の集計] [candidate: 候補の集計] [min_games: 両者に要求する最少の対局数（1以上）],
+//   戻り値: [input: 昇格ゲートへの入力],
+//   副作用: [なし],
+//   エラー: [なし（不正な値は evaluate_champion_gate の検証で報告する）]
+// }
+kadoka::best::GateInput make_katai_gate_input(const kadoka::best::EvaluationSummary& champion,
+                                              const kadoka::best::EvaluationSummary& candidate,
+                                              const std::uint64_t min_games) {
+    kadoka::best::GateInput input;
+    input.champion = champion;
+    input.candidate = candidate;
+    input.thresholds.min_games_champion = min_games;
+    input.thresholds.min_games_candidate = min_games;
+    input.thresholds.min_score_rate = 0.5; // 仮の値 #201（実測後に定める）
+    input.thresholds.min_rating_margin = 0.0;
+    // 悪化を許さない指標。過剰防御率と千日手率の上限は、ゲートが絶対値の条件を持たないため未了（#201）
+    input.thresholds.safety_rules = {
+        {"major_blunder_rate", kadoka::best::MetricDirection::lower_is_better, 0.0},
+        {"catastrophic_rate", kadoka::best::MetricDirection::lower_is_better, 0.0},
+    };
+    input.policy.rule = kadoka::best::PromotionRule::score_rate;
+    input.policy.require_safety_metrics = true;
+    return input;
+}
+
+// {
+//   責務: [evaluate_katai_gate: 防御 Profile と対局結果から作った集計を、汎用の昇格ゲートで判定する],
+//   処理: [1: make_katai_gate_input で入力を作る] [2: evaluate_champion_gate で判定する],
+//   引数: [champion: 公式の集計] [candidate: 候補の集計] [min_games: 最少の対局数],
+//   戻り値: [evaluation: 入力の問題点と、問題が無ければ決定],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+kadoka::best::GateEvaluation evaluate_katai_gate(const kadoka::best::EvaluationSummary& champion,
+                                                 const kadoka::best::EvaluationSummary& candidate,
+                                                 const std::uint64_t min_games) {
+    return kadoka::best::evaluate_champion_gate(make_katai_gate_input(champion, candidate, min_games));
 }
 
 // {

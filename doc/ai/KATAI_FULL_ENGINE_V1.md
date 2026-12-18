@@ -62,7 +62,7 @@ Position
 | league participant 化 | 完了（登録 API と対局カード）。league の実対局（USI 起動と結果の集計）は共通部分の依存 | tools/katai/src/katai_package.cpp（register_katai、katai_league_schedule） |
 | deterministic smoke test | 完了（同一入力の決定性、証明勝ち、詰み、least-bad、不正設定、USI 応答） | tests/katai_selector_test.cpp |
 | doc | 完了（本文書） | doc/ai/KATAI_FULL_ENGINE_V1.md |
-| #201 防御性能 Profile・Champion gate | 完了（指標 3 種、固定 benchmark 5 局面、safety 先の gate、regression report）。残件は 6 節 | tools/katai/src/katai_profile.cpp |
+| #201 防御性能 Profile・Champion gate | 一部（指標、固定 benchmark 8 局面、対局記録から Elo・生存手数・千日手率、汎用 gate への接続、regression report）。残件は 6 節 | tools/katai/src/katai_profile.cpp、tools/katai/include/kadoka/katai/katai_profile.hpp |
 | #379 勝ち変換（強制勝ち） | 完了（相手の全応手の後に詰ませる手がある手を強制勝ちとし、辞書順の第2段で優先） | tools/katai/src/katai_selector.cpp（evaluate_candidate、select_lexicographic） |
 | seed の USI 設定 | 完了（setoption name RandomSeed value N／none） | tools/katai/src/katai_usi.cpp |
 
@@ -76,19 +76,40 @@ Position
 - 未了: #201 の防御性能の Profile と Champion 昇格の判定。採用条件の閾値は実測後に定義します（#200）。
 - 第2段で実装: random_seed の抽選（NearBestRandomizer、局面ごとに seed から作り直す）、manifest への保存と復元、USI の RandomSeed。
 - 未承認: #498 の接続仕様レビューは未承認のまま進める。この設計の承認欄は空。
-- 未了（#201）: 千日手率と生存手数は、対局記録（USI の棋譜）の形式が未定のため未測定（空）。Elo は attach_match_results で対局結果を入れると求まる。benchmark の残りの種類（王手が続く、受けの一手は実装済み、一見安全だが反駁がある、勝勢だが踏み込みに危険）は、検証済みの局面を作ってから追加する。gate の閾値（最少測定数・壊滅・過剰防御の倍率）の実測。evaluate_champion_gate との統合は、勝敗の内訳（EvaluationSummary の wins・games）が要るため未了。
+- 完了（#201）: benchmark の種類（王手が続く・一見安全だが反駁がある・勝勢だが踏み込みに危険を追加。各局面は既存の合法手判定と選択結果で確かめる）。
+- 完了（#201）: 対局記録の形式（GameRecord）と、千日手率・生存手数の計算（digest_game、attach_game_records）。定義は 5.1 節。
+- 完了（#201）: evaluate_champion_gate との統合（to_evaluation_summary、make_katai_gate_input、evaluate_katai_gate）。定義は 5.2 節。
+- 未了（#201）: gate の閾値（最少対局数・最少得点率 0.5・最少測定数）の実測。過剰防御率と千日手率の上限（絶対値の条件。汎用 gate は悪化幅しか持たない）。
+- 未了（#201）: 実際の対局を回す league 側（USI の起動と GameRecord の収集）。共通部分の依存。
 - 未了（#379）: 判断圧力の定義の実測。
 - 未了: 仮の値 `unsafe_loss = 300` は #200 の参照。実測で閾値を決めるまで仮です。
+
+### 5.1 対局記録と千日手率・生存手数（#201）
+
+- 記録（GameRecord）: 開始局面（空なら平手）、先手から順の USI の指し手列、先手視点の結果、評価対象が先手だったか。
+- 指し手数: 記録の指し手の数。非合法手を含む記録は拒否します。
+- 千日手: 終局局面が同一局面の4回目なら千日手です（連続王手の反則を含む。shogi::adjudicate_repetition の判定に従う）。
+- 千日手率 = 千日手の対局数 / 対局数。生存手数 = 記録した全対局の指し手数の平均（勝ち負けで分けない単純平均）。
+- 対局数が0なら、両方とも未測定（空）です。Elo は同じ記録の勝ち・負け・引き分けから求めます。
+
+### 5.2 Champion gate との統合（#201）
+
+- 評価対象の集計（EvaluationSummary）は、to_evaluation_summary で作ります。対局数と勝ち・負け・引き分けは対局記録から、指標は測定済みのものだけを入れます（危険手率・壊滅率・過剰防御率・強制勝ち率・千日手率）。
+- rating は呼び出し側が与えます（既定値は仮に置かず、league の rating_store の値を使う）。
+- 判定は make_katai_gate_input の条件で行います。得点率（既定の下限 0.5 は仮の値 #201）を主とし、危険手率と壊滅率は公式より悪化させない安全条件です。
+- 対局数が下限に届かない時は、追加対局（needs_more_games）になります。
+- 未了: 過剰防御率と千日手率は汎用 gate が絶対値の上限を持たないため、安全条件に入れていません（#201）。
 
 ## 6. 検証
 
 - ビルド: `cmake --build <build-dir> --target kadoka_katai_selector_test kadoka_katai`
-- テスト: `kadoka_katai_selector_test`（8件。証明勝ち・合法手なし・安全な取り・least-bad・決定性・不正設定・USI 応答・不正指し手）
+- テスト: `kadoka_katai_selector_test`（19件。証明勝ち・合法手なし・安全な取り・least-bad・決定性・不正設定・USI 応答・不正指し手・Profile と gate・league 対局カード・benchmark の種類・対局記録と gate への接続）
 - 検査: `python3 tools/check_docs.py doc`、`python3 tools/check_links.py AGENTS.md doc/README.md`、`python3 tools/check_shortcuts.py`、`python3 tools/check_directives.py`
 
 ## 7. 変更履歴
 
 - 2026-12-18: 第1段を実装（#200）。残りは欠落リストに記録。
+- 2026-12-18: 第5段（#201）。benchmark に王手が続く・一見安全だが反駁がある・勝勢だが踏み込みに危険を追加。対局記録（GameRecord）から千日手率・生存手数を求め、汎用 gate へ接続（5.1・5.2 節）。
 - 2026-12-18: 第4段（#200、#201）。予算つきの深い勝ち変換（win_search_depth・win_search_budget。予算超過は未検出として報告）、過剰防御率・予算超過数・選択時間、Elo（対局結果が無い時は未測定）。benchmark の残りの種類と evaluate_champion_gate との統合は未了（下記）。
 - 2026-12-18: 第3段（#200、#201）。防御 Profile と gate、強制勝ち、USI の seed、league 対局カード。
 - 2026-12-18: 第2段（#200）。選択を #379 の辞書順（負けにくさ → 勝ち変換 → 判断圧力 → 通常値）にし、seed の抽選と manifest 保存、AI Package、participant 登録、only_move の検証を追加。#201 の Profile は未了。#498 の接続仕様レビューは未承認のまま、この設計で進めた。

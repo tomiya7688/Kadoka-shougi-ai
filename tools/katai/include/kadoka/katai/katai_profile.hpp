@@ -6,7 +6,10 @@
 // }
 
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/best/champion_gate.hpp"
+#include "kadoka/best/manifest.hpp"
 #include "kadoka/katai/katai_selector.hpp"
+#include "kadoka/league/rating_store.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -68,7 +71,7 @@ struct MatchTally {
 [[nodiscard]] std::optional<double> elo_from_tally(const MatchTally& tally);
 
 // {
-//   責務: [attach_match_results: 対局結果を指標へ書き込む（Elo のみ。生存手数と千日手は対局記録の形式が未定のため未測定のまま）],
+//   責務: [attach_match_results: 対局結果の内訳を指標へ書き込む（Elo のみ。生存手数と千日手は GameRecord から attach_game_records で入れる）],
 //   処理: [1: elo_from_tally で Elo を求める] [2: 指標の elo に入れる],
 //   引数: [metrics: 書き込む指標] [tally: 対局結果],
 //   戻り値: [なし],
@@ -76,6 +79,96 @@ struct MatchTally {
 //   エラー: [なし]
 // }
 void attach_match_results(ProfileMetrics& metrics, const MatchTally& tally);
+
+// {
+//   責務: [GameRecord: 1局の記録（開始局面・指し手列・結果・評価対象の手番）を保持する。千日手率・生存手数・勝敗の元データ（#201）],
+//   フィールド: [start_sfen: 開始局面の SFEN（空なら平手）] [usi_moves: 先手から順の USI の指し手列]
+//              [result: 先手視点の対局結果] [model_played_black: 評価対象（Candidate または Champion）が先手だったか]
+//   補足: [非合法手を含む記録は digest_game が std::invalid_argument で拒否する]
+// }
+struct GameRecord {
+    std::string start_sfen;
+    std::vector<std::string> usi_moves;
+    league::GameResult result = league::GameResult::draw;
+    bool model_played_black = true;
+};
+
+// {
+//   責務: [GameDigest: 1局を再生した結果（指し手数と、終局局面が千日手かどうか）を保持する],
+//   フィールド: [plies: 指し手数（生存手数の元データ）] [repetition: 終局局面が同一局面の4回目か（千日手または連続王手の千日手）]
+// }
+struct GameDigest {
+    std::uint64_t plies = 0;
+    bool repetition = false;
+};
+
+// {
+//   責務: [digest_game: 1局を合法手で再生し、指し手数と千日手の有無を求める],
+//   処理: [1: 開始局面を作る（空なら平手）] [2: 指し手を合法手の中から探して進め、各局面を履歴に積む（見つからなければ拒否）]
+//         [3: 指し手数を数える] [4: shogi::adjudicate_repetition で終局局面の千日手を判定する],
+//   引数: [record: 1局の記録],
+//   戻り値: [digest: 指し手数と千日手の有無],
+//   副作用: [なし],
+//   エラー: [std::invalid_argument: 開始局面が不正、または非合法手を含むとき]
+// }
+[[nodiscard]] GameDigest digest_game(const GameRecord& record);
+
+// {
+//   責務: [tally_game_records: 評価対象の視点で対局結果の内訳を数える],
+//   処理: [1: 引き分けは draws に数える] [2: 先手の勝ちを評価対象の視点へ直す] [3: 勝ち・負けを数える],
+//   引数: [records: 対局記録の一覧],
+//   戻り値: [tally: 評価対象の勝ち・負け・引き分け],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] MatchTally tally_game_records(const std::vector<GameRecord>& records);
+
+// {
+//   責務: [attach_game_records: 対局記録から Elo・生存手数・千日手率を指標へ書き込む（記録が無ければ生存手数と千日手率は未測定）],
+//   処理: [1: tally_game_records で内訳を求め、Elo を入れる] [2: 記録が無ければ生存手数と千日手率を空にする]
+//         [3: digest_game で各対局の指し手数と千日手を求め、平均（生存手数）と割合（千日手率）にする],
+//   引数: [metrics: 書き込む指標] [records: 対局記録の一覧（評価対象の視点）],
+//   戻り値: [なし],
+//   副作用: [metrics を書き換える],
+//   エラー: [digest_game と同じ]
+// }
+void attach_game_records(ProfileMetrics& metrics, const std::vector<GameRecord>& records);
+
+// {
+//   責務: [to_evaluation_summary: 防御 Profile と対局結果から、昇格ゲートの EvaluationSummary を作る],
+//   処理: [1: 対局結果の内訳から対局数を入れる] [2: 測定済みの指標だけを metrics へ入れる（未測定の指標は入れない）] [3: rating を入れる],
+//   引数: [model: 評価対象の ID と version] [metrics: 防御 Profile] [tally: 評価対象の対局結果] [rating: 評価対象の rating（呼び出し側が与える）],
+//   戻り値: [summary: ゲート用の集計],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] kadoka::best::EvaluationSummary to_evaluation_summary(const kadoka::best::ArtifactReference& model,
+                                                                    const ProfileMetrics& metrics,
+                                                                    const MatchTally& tally, double rating);
+
+// {
+//   責務: [make_katai_gate_input: かたいやつの昇格ゲートの入力を作る（得点率を主、重大悪手の悪化を禁止する安全条件）],
+//   処理: [1: 対局数の下限を両者に入れる] [2: 得点率で昇格を決める方針にする] [3: 危険手率・壊滅率は悪化を許さない安全指標にする],
+//   引数: [champion: 公式の集計] [candidate: 候補の集計] [min_games: 両者に要求する最少の対局数（1以上）],
+//   戻り値: [input: 昇格ゲートへの入力],
+//   副作用: [なし],
+//   エラー: [なし（不正な値は evaluate_champion_gate の検証で報告する）]
+// }
+[[nodiscard]] kadoka::best::GateInput make_katai_gate_input(const kadoka::best::EvaluationSummary& champion,
+                                                            const kadoka::best::EvaluationSummary& candidate,
+                                                            std::uint64_t min_games);
+
+// {
+//   責務: [evaluate_katai_gate: 防御 Profile と対局結果から作った集計を、汎用の昇格ゲートで判定する],
+//   処理: [1: make_katai_gate_input で入力を作る] [2: evaluate_champion_gate で判定する],
+//   引数: [champion: 公式の集計] [candidate: 候補の集計] [min_games: 最少の対局数],
+//   戻り値: [evaluation: 入力の問題点と、問題が無ければ決定],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] kadoka::best::GateEvaluation evaluate_katai_gate(const kadoka::best::EvaluationSummary& champion,
+                                                               const kadoka::best::EvaluationSummary& candidate,
+                                                               std::uint64_t min_games);
 
 // {
 //   責務: [GateVerdict: Champion/Candidate gate の判定を表す],

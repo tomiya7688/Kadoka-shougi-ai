@@ -17,7 +17,7 @@
 - 基準: origin/main（`git fetch -q origin` 後）。Issue は `gh api repos/tomiya7688/Kadoka-shougi-ai/issues/<番号>` で確認。
 
 - 注記: 下の「実装」は `git grep origin/main` で確認したもの。設計書の対応は `doc/ai_catalog/ISSUES_202-74.md` の記載（2026-12-17 確認）とも照合した。
-- 2026-12-18 更新（#200）: 第1段を実装。RiskSearch（最悪・CVaR）、Score Fusion（汎用 WeightedFusion）、least-bad、USI 統合、決定性検査を接続。設計は [KATAI_FULL_ENGINE_V1](../../ai/KATAI_FULL_ENGINE_V1.md)。未了は下表の「未実装」と「依存」の行。2026-12-18 追記（#200・#201）: 辞書順選択（#379）、強制勝ち、seed の USI と manifest 保存、AI Package、participant 登録と league 対局カード、防御 Profile と gate を実装。#201 の残件と league 実対局は doc/ai/KATAI_FULL_ENGINE_V1.md の 6 節に記録（残件: benchmark の残りの種類、evaluate_champion_gate との統合（勝敗の内訳が要る）、千日手率・生存手数の記録形式）。BadMoveEvaluator（#15）は未実装のため、unsafe_loss（仮の値 #200）で代用。
+- 2026-12-18 更新（#200）: 第1段を実装。RiskSearch（最悪・CVaR）、Score Fusion（汎用 WeightedFusion）、least-bad、USI 統合、決定性検査を接続。設計は [KATAI_FULL_ENGINE_V1](../../ai/KATAI_FULL_ENGINE_V1.md)。未了は下表の「未実装」と「依存」の行。2026-12-18 追記（#200・#201）: 辞書順選択（#379）、強制勝ち、seed の USI と manifest 保存、AI Package、participant 登録と league 対局カード、防御 Profile と gate を実装。2026-12-18 追記（#201・第5段）: benchmark の種類の追加、対局記録（千日手率・生存手数）と汎用 gate への接続を実装。形式と残件は本リストの 6 節と doc/ai/KATAI_FULL_ENGINE_V1.md の 5・6 節。BadMoveEvaluator（#15）は未実装のため、unsafe_loss（仮の値 #200）で代用。
 
 ## 1. #200 完了条件ごとの照合
 
@@ -71,6 +71,18 @@
 - 読了（Issue 本文を確認）: #199・#201・#300・#379 の本文を読んだ。いずれも本文に個別設計書の所在は書かれておらず、個別設計書は未確認のまま。
 - 読了（コード確認）: #15 の「実装済み」部品（RiskSearch・MoveSelector）の呼び出し経路。Katai 向けの呼び出しは無く、RiskSearch は tools/specialty（fear_state）とテストから、MoveSelector は tools/opening_provider から使われている。
 - 学習データの方針（外部棋譜・大量生成・自己対局の配分）は #200 の範囲外。このリストには含めていない。決定事項は `doc/development/USER_DIRECTIVES.md` の D-46〜D-48 を正本とする。
+
+## 6. #201 の残件と決めた形式（2026-12-18）
+
+- 対局記録の形式（決定）: 開始局面（空なら平手）、先手から順の USI の指し手列、先手視点の結果、評価対象が先手だったか（GameRecord）。非合法手は拒否。
+- 千日手率（決定）: 終局局面が同一局面の4回目の対局数 / 対局数（shogi::adjudicate_repetition に従う）。未測定は空。
+- 生存手数（決定）: 記録した全対局の指し手数の単純平均。未測定は空。
+- 勝敗の内訳（決定）: 評価対象の視点で、勝ち・負け・引き分け（MatchTally）。Elo もこの内訳から求める。
+- Champion gate への接続（実装）: to_evaluation_summary（対局数・内訳・測定済みの指標）→ make_katai_gate_input（対局数の下限、得点率を主、危険手率と壊滅率は悪化禁止）→ evaluate_champion_gate。rating は呼び出し側が与える。
+- benchmark の種類（実装）: 王手が続く・一見安全だが反駁がある・勝勢だが踏み込みに危険を追加（計8局面）。各局面は既存の合法手判定と選択結果で確かめ、テストで検査する。
+- 未了（#201）: gate の閾値（最少対局数、最少得点率 0.5、最少測定数）の実測。過剰防御率と千日手率の絶対値の上限（汎用 gate は悪化幅のみ）。
+- 未了（#201）: league 側で GameRecord を集めて回す実対局（USI 起動、時間管理は共通部分の依存）。
+- 依存: #15 の BadMoveEvaluator（unsafe_loss の仮の値 #200 を置き換える）。OS 固有の sandbox backend（ai_package の拒否の強制）。
 
 ## 承認
 

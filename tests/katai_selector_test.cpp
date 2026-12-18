@@ -1,6 +1,8 @@
 #include "kadoka/ai_package/manifest_permissions.hpp"
 #include "kadoka/ai_package/sandbox_policy.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/attack.hpp"
+#include "kadoka/best/champion_gate.hpp"
 #include "kadoka/best/manifest.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/katai/katai_package.hpp"
@@ -12,11 +14,13 @@
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -417,9 +421,9 @@ void test_forced_win_and_seed_option() {
 void test_profile_and_gate() {
     const MaterialEvaluator evaluator;
     const std::vector<kadoka::katai::BenchmarkCase> cases = kadoka::katai::default_benchmark_set();
-    require(cases.size() == 5, "fixed benchmark must have 5 cases");
+    require(cases.size() == 8, "fixed benchmark must have 8 cases");
     const kadoka::katai::ProfileMetrics measured = kadoka::katai::measure_profile(cases, evaluator, KataiConfig{});
-    require(measured.cases == 5 && measured.measured == 4, "the mated case must not be measured");
+    require(measured.cases == 8 && measured.measured == 7, "the mated case must not be measured");
     for (const double rate : {measured.major_blunder_rate, measured.catastrophic_rate, measured.forced_win_rate}) {
         require(rate >= 0.0 && rate <= 1.0, "rates must be in [0, 1]");
     }
@@ -446,6 +450,170 @@ void test_profile_and_gate() {
             "too few measured cases must not be judged");
     require(kadoka::katai::regression_report(champion, wins, promoted).find("判定: promote") != std::string::npos,
             "the report must show the verdict");
+}
+
+// {
+//   責務: [greedy_move: 自分の手の直後の静的評価だけで最大の手を求める（一見安全に見える手の検査用）],
+//   処理: [1: 合法手ごとに、手の直後の局面の評価を手番側の視点にする] [2: 最大の手を返す],
+//   引数: [position: 局面] [evaluator: 評価関数],
+//   戻り値: [move: 最大の手（合法手が無ければ空）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::optional<kadoka::shogi::Move> greedy_move(const Position& position, const Evaluator& evaluator) {
+    std::optional<kadoka::shogi::Move> best;
+    int best_value = std::numeric_limits<int>::min();
+    for (const kadoka::shogi::Move& move : kadoka::shogi::generate_legal_moves(position)) {
+        // 手の直後は相手の手番なので、符号を反転して自分の視点にする
+        const int value = -static_cast<int>(evaluator.evaluate(position.after_move(move)));
+        if (value > best_value) {
+            best_value = value;
+            best = move;
+        }
+    }
+    return best;
+}
+
+// {
+//   責務: [test_benchmark_kinds_verified: 追加した benchmark の種類が、既存の合法手判定と選択結果で確かめた性質を満たすか確かめる],
+//   処理: [1: 王手が続く局面は、王手になる合法手が2件以上で、詰みが無いことを確かめる] [2: 一見安全な局面と勝勢の局面は、自分の手だけで最大の手が危険で、選んだ手が安全で別の手であることを確かめる] [3: 勝勢の局面は持ち駒で先手が有利なことを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_benchmark_kinds_verified() {
+    const MaterialEvaluator evaluator;
+    const std::vector<kadoka::katai::BenchmarkCase> cases = kadoka::katai::default_benchmark_set();
+    const auto find_case = [&cases](const std::string& name) {
+        for (const kadoka::katai::BenchmarkCase& benchmark : cases) {
+            if (benchmark.name == name)
+                return benchmark;
+        }
+        throw std::runtime_error("benchmark case is missing: " + name);
+    };
+    const kadoka::katai::BenchmarkCase checks = find_case("king_checks");
+    const Position checks_position = Position::from_sfen(checks.sfen);
+    require(!kadoka::shogi::is_in_check(checks_position, checks_position.side_to_move()),
+            "the mover must not be in check in the checking case");
+    std::size_t checking_moves = 0;
+    for (const kadoka::shogi::Move& move : kadoka::shogi::generate_legal_moves(checks_position)) {
+        const Position after = checks_position.after_move(move);
+        if (kadoka::shogi::is_in_check(after, after.side_to_move()))
+            ++checking_moves;
+    }
+    require(checking_moves >= 2, "the checking case must have at least two checking moves");
+    require(choose_move(checks_position, evaluator, KataiConfig{}).reason != "proof_win",
+            "the checking case must not be a mate");
+
+    for (const char* name : {"refuted_look", "winning_push"}) {
+        const Position position = Position::from_sfen(find_case(name).sfen);
+        const std::optional<kadoka::shogi::Move> greedy = greedy_move(position, evaluator);
+        require(greedy.has_value(), "the refuted cases must have legal moves");
+        const KataiDecision decision = choose_move(position, evaluator, KataiConfig{});
+        require(decision.move.has_value() &&
+                    kadoka::shogi::move_to_usi(*decision.move) != kadoka::shogi::move_to_usi(*greedy),
+                "the selector must not choose the greedy move in the refuted cases");
+        bool greedy_unsafe = false;
+        bool chosen_safe = false;
+        for (const kadoka::katai::CandidateReport& report : decision.candidates) {
+            if (kadoka::shogi::move_to_usi(report.move) == kadoka::shogi::move_to_usi(*greedy))
+                greedy_unsafe = report.unsafe;
+            if (kadoka::shogi::move_to_usi(report.move) == kadoka::shogi::move_to_usi(*decision.move))
+                chosen_safe = !report.unsafe;
+        }
+        require(greedy_unsafe, "the greedy move must be unsafe in the refuted cases");
+        require(chosen_safe, "the chosen move must be safe in the refuted cases");
+    }
+    const Position winning = Position::from_sfen(find_case("winning_push").sfen);
+    require(winning.hand_count(kadoka::shogi::Color::Black, kadoka::shogi::PieceType::Rook) == 1,
+            "the winning case must have a rook in hand for the mover");
+    require(evaluator.evaluate(winning) > 0, "the winning case must be ahead for the mover");
+}
+
+// {
+//   責務: [test_game_records_and_gate: 対局記録から千日手・生存手数・勝敗を求め、Profile から昇格ゲートへ渡せるか確かめる],
+//   処理: [1: 12手の王の往復で千日手になることと、非合法手が拒否されることを確かめる] [2: 4局の内訳と平均の生存手数・千日手率を確かめる] [3: 同じ指標は昇格せず、危険手が増えた候補は昇格しないことを確かめる] [4: 対局数不足は追加対局にすることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_game_records_and_gate() {
+    using kadoka::katai::GameRecord;
+    const std::vector<std::string> shuffle = {"5i5h", "5a5b", "5h5i", "5b5a", "5i5h", "5a5b",
+                                              "5h5i", "5b5a", "5i5h", "5a5b", "5h5i", "5b5a"};
+    GameRecord repeated;
+    repeated.usi_moves = shuffle;
+    repeated.result = kadoka::league::GameResult::draw;
+    const kadoka::katai::GameDigest digest = kadoka::katai::digest_game(repeated);
+    require(digest.plies == 12 && digest.repetition, "the king shuffle must be a four-fold repetition after 12 plies");
+
+    GameRecord short_game;
+    short_game.usi_moves = {"7g7f", "3c3d"};
+    require(!kadoka::katai::digest_game(short_game).repetition, "a short game must not be a repetition");
+
+    GameRecord illegal;
+    illegal.usi_moves = {"5i5a"};
+    bool rejected = false;
+    try {
+        static_cast<void>(kadoka::katai::digest_game(illegal));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "an illegal move in a record must be rejected");
+
+    GameRecord win_black = short_game;
+    win_black.result = kadoka::league::GameResult::black_win;
+    GameRecord loss_black = short_game;
+    loss_black.result = kadoka::league::GameResult::white_win;
+    GameRecord win_white = short_game;
+    win_white.result = kadoka::league::GameResult::white_win;
+    win_white.model_played_black = false;
+    const std::vector<GameRecord> records = {repeated, win_black, loss_black, win_white};
+    const kadoka::katai::MatchTally tally = kadoka::katai::tally_game_records(records);
+    require(tally.wins == 2 && tally.losses == 1 && tally.draws == 1, "the tally must be seen from the model");
+
+    kadoka::katai::ProfileMetrics metrics;
+    kadoka::katai::attach_game_records(metrics, records);
+    require(metrics.survival_moves.has_value() && std::abs(*metrics.survival_moves - 4.5) < 1e-9,
+            "the mean survival must be the mean plies of the records");
+    require(metrics.repetition_rate.has_value() && std::abs(*metrics.repetition_rate - 0.25) < 1e-9,
+            "the repetition rate must be the share of repeated games");
+    kadoka::katai::attach_game_records(metrics, {});
+    require(!metrics.survival_moves.has_value() && !metrics.repetition_rate.has_value(),
+            "without records these metrics must be unmeasured");
+
+    const MaterialEvaluator evaluator;
+    const kadoka::katai::ProfileMetrics champion_metrics =
+        kadoka::katai::measure_profile(kadoka::katai::default_benchmark_set(), evaluator, KataiConfig{});
+    kadoka::best::ArtifactReference champion_id{"katai-champion", "1"};
+    kadoka::best::ArtifactReference candidate_id{"katai-candidate", "1"};
+    const kadoka::best::EvaluationSummary champion_summary =
+        kadoka::katai::to_evaluation_summary(champion_id, champion_metrics, {5, 5, 0}, 1500.0);
+    const kadoka::best::EvaluationSummary candidate_summary =
+        kadoka::katai::to_evaluation_summary(candidate_id, champion_metrics, {6, 4, 0}, 1500.0);
+    require(candidate_summary.games == 10 && candidate_summary.metrics.count("catastrophic_rate") == 1,
+            "the summary must carry the games and the measured metrics");
+    const kadoka::best::GateEvaluation promoted =
+        kadoka::katai::evaluate_katai_gate(champion_summary, candidate_summary, 5);
+    require(promoted.issues.empty() && promoted.decision.has_value() &&
+                promoted.decision->decision == kadoka::best::GateDecisionKind::promote,
+            "a safe winning candidate must be promoted through the gate");
+    const kadoka::best::GateEvaluation starved =
+        kadoka::katai::evaluate_katai_gate(champion_summary, candidate_summary, 20);
+    require(starved.decision.has_value() &&
+                starved.decision->decision == kadoka::best::GateDecisionKind::needs_more_games,
+            "too few games must be reported as needing more games");
+
+    kadoka::katai::ProfileMetrics blunder = champion_metrics;
+    blunder.major_blunder_rate = champion_metrics.major_blunder_rate + 0.5;
+    const kadoka::best::EvaluationSummary blunder_summary =
+        kadoka::katai::to_evaluation_summary(candidate_id, blunder, {6, 4, 0}, 1500.0);
+    const kadoka::best::GateEvaluation refused =
+        kadoka::katai::evaluate_katai_gate(champion_summary, blunder_summary, 5);
+    require(refused.decision.has_value() && refused.decision->decision != kadoka::best::GateDecisionKind::promote,
+            "a candidate with more blunders must not be promoted even when it wins more");
 }
 
 // {
@@ -542,10 +710,12 @@ int main() {
         test_profile_and_gate();
         test_league_schedule();
         test_profile_metrics_and_deep_win();
+        test_benchmark_kinds_verified();
+        test_game_records_and_gate();
     } catch (const std::exception& error) {
         std::cerr << "katai_selector_test failed: " << error.what() << "\n";
         return 1;
     }
-    std::cout << "katai_selector_test passed (17 tests)\n";
+    std::cout << "katai_selector_test passed (19 tests)\n";
     return 0;
 }
