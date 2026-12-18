@@ -822,3 +822,30 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_obake_kadoka: かどか（盤面を素朴に見て1手を提案する、違法手を出しうる Engine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_runtime（テストのみ）] [kadoka_rule_check] }
+add_library(
+  kadoka_shogi_obake_kadoka
+  engines/obake_kadoka/src/kadoka_brain.cpp
+  engines/obake_kadoka/src/kadoka_candidate_generator.cpp
+  engines/obake_kadoka/src/kadoka_config.cpp
+  engines/obake_kadoka/src/kadoka_distraction.cpp
+  engines/obake_kadoka/src/kadoka_engine.cpp
+  engines/obake_kadoka/src/kadoka_episode_memory.cpp
+  engines/obake_kadoka/src/kadoka_perception.cpp
+  engines/obake_kadoka/src/kadoka_presenter.cpp
+  engines/obake_kadoka/src/kadoka_thought_trace.cpp)
+
+add_dependencies(kadoka_shogi_obake_kadoka kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_obake_kadoka PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engines/obake_kadoka/include)
+
+target_link_libraries(kadoka_shogi_obake_kadoka PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  add_executable(obake_kadoka_test tests/obake_kadoka_test.cpp)
+  target_link_libraries(obake_kadoka_test PRIVATE kadoka_shogi_obake_kadoka kadoka_shogi_runtime)
+  add_test(NAME obake_kadoka_test COMMAND obake_kadoka_test)
+  add_executable(obake_kadoka_bench tests/obake_kadoka_bench.cpp)
+  target_link_libraries(obake_kadoka_bench PRIVATE kadoka_shogi_obake_kadoka)
+endif()
