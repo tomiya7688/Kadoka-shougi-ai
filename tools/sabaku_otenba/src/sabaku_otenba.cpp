@@ -2,8 +2,10 @@
 
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/training/checkpoint_store.hpp"
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -160,6 +162,60 @@ std::vector<std::uint8_t> load_sabaku_weights(const std::filesystem::path& check
     expected.training_config_hash = build_manifest(config).config_hash;
     expected.dataset_version = dataset_version;
     return kadoka::training::load_checkpoint(checkpoint, expected).weights;
+}
+
+// {
+//   責務: [build_participant: 砂漠のおてんば姫をAI Pool（ParticipantRegistry）の個体にする（区切り3、#304）],
+//   処理: [1: 構成manifestからfamilyとmodelを取る] [2: 探索・orchestrator・時間制御のconfig hashを作る] [3: validate_participantで検査する],
+//   引数: [config: 登録する探索予算],
+//   戻り値: [検証を通った個体],
+//   副作用: [なし],
+//   エラー: [個体が検証を通らない場合はinvalid_argument]
+// }
+kadoka::best::Participant build_participant(const SabakuOtenbaConfig& config) {
+    const kadoka::best::KadokaBestManifest manifest = build_manifest(config);
+
+    kadoka::best::Participant participant;
+    // 公式AIの区分は既存の ParticipantKind に無いため、実験個体（experimental）として登録する（判断記録は設計書を参照）。
+    participant.kind = kadoka::best::ParticipantKind::experimental;
+    participant.family = kSabakuOtenbaName;
+    participant.layer = manifest.layer;
+    participant.model_id = manifest.model->id;
+    participant.model_version = manifest.model->version;
+
+    // 探索設定のhash。時間上限はnone（時間制御の未接続は #304 の依存として残す）。
+    const std::map<std::string, std::string> search_config{
+        {"max_depth", std::to_string(config.max_depth)},
+        {"node_limit", std::to_string(config.node_limit)},
+        {"time_limit_ms", config.time_limit_ms.has_value() ? std::to_string(*config.time_limit_ms) : "none"},
+    };
+    participant.search_config_hash = kadoka::best::compute_config_hash(search_config);
+    // orchestratorは区切り1では無い。空の設定のhashを記録する。
+    participant.orchestrator_config_hash = kadoka::best::compute_config_hash({{"orchestrator", "none"}});
+    // 時間制御は区切り1では探索の内部上限のみで、リーグの時間制御は接続していない（依存: リーグ対局の時間切れ、番号未確認）。
+    participant.time_control_config_hash = kadoka::best::compute_config_hash({{"time_control", "search_budget_only"}});
+
+    const std::vector<std::string> problems = kadoka::best::validate_participant(participant);
+    if (!problems.empty())
+        throw std::invalid_argument("sabaku_otenba participant: " + problems.front());
+    return participant;
+}
+
+// {
+//   責務: [register_sabaku_otenba: 砂漠のおてんば姫の個体をAI Poolに登録する（区切り3、#304）],
+//   処理: [1: build_participantで個体を作る] [2: registryへ登録する],
+//   引数: [registry: 登録先のParticipantRegistry] [config: 登録する探索予算],
+//   戻り値: [登録した個体のID],
+//   副作用: [registryに個体を追加する],
+//   エラー: [個体が不正ならinvalid_argument]
+// }
+kadoka::best::ParticipantId register_sabaku_otenba(kadoka::best::ParticipantRegistry& registry,
+                                                   const SabakuOtenbaConfig& config) {
+    kadoka::best::Participant participant = build_participant(config);
+    const kadoka::best::ParticipantId id = kadoka::best::participant_id(participant);
+    participant.id = id;
+    registry.register_participant(participant);
+    return id;
 }
 
 } // namespace kadoka::sabaku

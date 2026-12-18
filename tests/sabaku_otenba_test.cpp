@@ -1,8 +1,10 @@
 #include "kadoka/best/manifest.hpp"
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/sabaku/sabaku_otenba.hpp"
 #include "kadoka/training/checkpoint_manager.hpp"
 
+#include <exception>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -197,6 +199,43 @@ void test_checkpoint_roundtrip() {
     std::filesystem::remove_all(dir);
 }
 
+// {
+//   責務: [test_register_pool_participant: AI Poolへ登録でき、同じ設定の再登録は重複拒否され、探索予算の変更は別IDになることを確かめる],
+//   処理: [1: 登録して個体が見つかることを確かめる] [2: 同じ設定の再登録が重複として拒否されることを確かめる] [3: 探索予算を変えるとIDが変わることを確かめる] [4: 直列化の往復を確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [条件が崩れたらruntime_error]
+// }
+void test_register_pool_participant() {
+    kadoka::best::ParticipantRegistry registry;
+    const SabakuOtenbaConfig config;
+    const kadoka::best::ParticipantId id = kadoka::sabaku::register_sabaku_otenba(registry, config);
+    const kadoka::best::Participant* found = registry.find(id);
+    require(found != nullptr, "registered participant must be found");
+    require(found->family == "sabaku_otenba", "family must be sabaku_otenba");
+    require(found->kind == kadoka::best::ParticipantKind::experimental, "kind must be experimental");
+
+    // 同じ設定の再登録は、Registryの重複拒否により失敗しなければならない（個体IDは設定から決まる）。
+    bool duplicate_rejected = false;
+    try {
+        static_cast<void>(kadoka::sabaku::register_sabaku_otenba(registry, config));
+    } catch (const std::exception&) {
+        duplicate_rejected = true;
+    }
+    require(duplicate_rejected, "same config must be rejected as a duplicate");
+    require(registry.participants().size() == 1, "duplicate must not add a second participant");
+
+    SabakuOtenbaConfig deeper;
+    deeper.max_depth = 4;
+    const kadoka::best::ParticipantId other = kadoka::sabaku::register_sabaku_otenba(registry, deeper);
+    require(!(other == id), "different search budget must give a different participant id");
+
+    const std::string serialized = kadoka::best::serialize_registry(registry);
+    const kadoka::best::ParticipantRegistry restored = kadoka::best::deserialize_registry(serialized);
+    require(restored.participants().size() == 2, "round trip must keep both participants");
+}
+
 } // namespace
 
 int main() {
@@ -208,10 +247,11 @@ int main() {
         test_invalid_config_rejected();
         test_manifest_is_valid_raw();
         test_checkpoint_roundtrip();
+        test_register_pool_participant();
     } catch (const std::exception& error) {
         std::cerr << "sabaku_otenba_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "sabaku_otenba_test: 7 tests passed\n";
+    std::cout << "sabaku_otenba_test: 8 tests passed\n";
     return 0;
 }

@@ -16,7 +16,7 @@
 | 公式 AI manifest | 1 | tools/sabaku_otenba/src/sabaku_otenba.cpp（build_manifest） | 実装済み（テスト: kadoka_sabaku_otenba_test） |
 | baseline model/search/training 構成 | 1（search と evaluation）、学習は後続 | tools/sabaku_otenba/src/sabaku_otenba.cpp（choose_move） | 探索・評価は実装済み。training は未実装（依存: #428） |
 | checkpoint pipeline | 2 | tools/sabaku_otenba/src/sabaku_otenba.cpp（save_sabaku_checkpoint / load_sabaku_weights） | 保存・読込と互換性検査は実装済み（テスト: kadoka_sabaku_otenba_test）。重みを評価に使う接続は未実装（依存: #428） |
-| AI Pool 登録 | 後続 | 未実装 | 未着手 |
+| AI Pool 登録 | 3 | tools/sabaku_otenba/src/sabaku_otenba.cpp（build_participant / register_sabaku_otenba） | 実装済み（テスト: kadoka_sabaku_otenba_test）。ai_league には登録表が無いため、kadoka_best の ParticipantRegistry に登録する |
 | benchmark | 後続 | 未実装 | 未着手（同一条件比較は #428 と共通） |
 | 継続改善 loop | 後続 | 未実装 | 未着手（依存: #428） |
 
@@ -36,6 +36,12 @@
 - 依存: #217（履歴付き局面、千日手の探索統合）。区切り1では履歴を使いません。
 - 依存: #428（リーグ対局からの学習ループ）。学習、checkpoint、継続改善 loop の前提です。
 - 正本: 思想の重なる #219 の内容は、本書を正本とします（#219 側に「正本: #304」を書く作業は未実施）。
+
+## 判断記録（区切り2・3）
+
+- AI Pool の区分: 公式AIの区分は ParticipantKind に無い。精度を変えず既存区分を増やさないため、experimental（実験個体）として登録する。公式区分の追加は設計の変更なので、主担当の承認事項として残す。
+- 同じ設定の再登録は Registry の重複拒否で失敗させる（個体IDは設定から決まるため。黙って上書きしない）。
+- checkpoint: training_config_hash は探索予算から作った manifest の config_hash、dataset_version は呼び出し側が指定する。学習重みは評価に未接続（#428 の学習が必要）。
 
 ## 判断記録
 

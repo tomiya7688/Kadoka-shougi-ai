@@ -7,6 +7,7 @@
 // }
 
 #include "kadoka/best/manifest.hpp"
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/training/checkpoint_manager.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
@@ -114,5 +115,26 @@ struct SabakuOtenbaDecision {
 [[nodiscard]] std::vector<std::uint8_t> load_sabaku_weights(const std::filesystem::path& checkpoint,
                                                             const SabakuOtenbaConfig& config,
                                                             const std::string& dataset_version);
+
+// {
+//   責務: [build_participant: 砂漠のおてんば姫をAI Pool（ParticipantRegistry）の個体にする（区切り3、#304）],
+//   処理: [1: 構成manifestからfamilyとmodelを取る] [2: 探索・orchestrator・時間制御のconfig hashを作る] [3: validate_participantで検査する],
+//   引数: [config: 登録する探索予算],
+//   戻り値: [検証を通った個体],
+//   副作用: [なし],
+//   エラー: [個体が検証を通らない場合はinvalid_argument]
+// }
+[[nodiscard]] kadoka::best::Participant build_participant(const SabakuOtenbaConfig& config);
+
+// {
+//   責務: [register_sabaku_otenba: 砂漠のおてんば姫の個体をAI Poolに登録する（区切り3、#304）],
+//   処理: [1: build_participantで個体を作る] [2: registryへ登録する],
+//   引数: [registry: 登録先のParticipantRegistry] [config: 登録する探索予算],
+//   戻り値: [登録した個体のID],
+//   副作用: [registryに個体を追加する],
+//   エラー: [個体が不正ならinvalid_argument]
+// }
+kadoka::best::ParticipantId register_sabaku_otenba(kadoka::best::ParticipantRegistry& registry,
+                                                   const SabakuOtenbaConfig& config);
 
 } // namespace kadoka::sabaku
