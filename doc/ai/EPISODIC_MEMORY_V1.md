@@ -1,25 +1,37 @@
 # Episodic Memory v1（ピピ、ガガガ...ポカン の基盤）
 
-- 状態: v1 基盤仕様（純粋ロジックのみ。学習・対局統合は未実装）
+- 状態: v1 基盤仕様（記憶・検索・検証・融合・探索の根への接続・同一計算量のA/B検査まで。学習は未実装）
 - 目的: 過去の経験を検索し、安全な範囲だけで基本評価へ再利用する部品の仕様を示す
 - 最終確認日: 2026-12-18
 
 ## 要約
 
-Episodic Memory v1 は、局面と着手と結果を経験（MemoryEntry）として保存し、現在局面に近い経験を検索して、検証を通ったものだけを基本評価（Policy / Value）へ混ぜる部品です。検索しても使えない時は、基本評価をそのまま返します。対局時の検索からは、隠し情報の経験と、学習時に同じ親棋譜の経験を除きます。
+Episodic Memory v1 は、局面と着手と結果を経験（MemoryEntry）として保存し、現在局面に近い経験を検索して、検証を通ったものだけを探索の根の延長へ反映する部品です。検索しても使えない時は、記憶なしの基本探索と同じ結果を返します。対局時の検索からは、隠し情報の経験と、学習時に同じ親棋譜の経験を除きます。
 
-この v1 は Issue #314 の完了条件のうち、経験の形式・検索・検証・融合・保存価値・利用実績・版移行・縮退計画・隠し情報の除外を実装しています。学習（埋め込みの学習、正例・負例の学習）、探索への統合、リーグ登録、公式 AI の manifest、賢者メリースライムとの接続、同一計算量での対局 A/B は未実装です。残件は「完了条件の達成状況」に書きます。
+実装済みの範囲は次のとおりです。
+
+- 経験の形式、完全一致索引、近似索引（IVF）、逐次実装と AVX2 の内積
+- 検証（Retrieval Validator）、基本評価へ戻す融合、保存価値（Memory Writer）
+- 利用価値に基づく削除、冗長な経験の統合、版移行、保存と読み戻し（チェックポイント）
+- 将棋局面の埋め込みと着手番号、探索（alpha-beta）の根の延長への接続、対局ループ
+- 基本AIの自己対局から記憶を作り、記憶あり・なしを同じ node_limit と深さで色を入れ替えて対局させる検査（`kadoka_episodic_ab`）
+- この AI の Preset manifest（#302 の既存の検査規則）
+
+未実装の範囲は「完了条件の達成状況」に書きます。学習（学習された埋め込み、正例・負例の学習）、リーグ登録、公式 AI の manifest、賢者メリースライムとの接続は、外部の学習器やリーグに依存するため残しています。
 
 ## 配置
 
-| 対象               | 場所                                                                             |
-| ---------------- | ------------------------------------------------------------------------------ |
-| 経験・検索・検証・融合・保存価値 | `tools/episodic_memory/include/kadoka/episodic/episodic_memory.hpp`            |
-| 内積（逐次実装と AVX2）   | `tools/episodic_memory/include/kadoka/episodic/similarity.hpp`                 |
-| 検査               | `tests/kadoka_episodic_memory_test.cpp`（CTest 名 `kadoka_episodic_memory_test`） |
-| CMake ターゲット      | `kadoka_shogi_episodic_memory`                                                 |
+| 対象                                | 場所                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------ |
+| 経験・検索・検証・融合・保存価値・削除・統合・版移行        | `tools/episodic_memory/include/kadoka/episodic/episodic_memory.hpp`            |
+| 内積（逐次実装と AVX2）                    | `tools/episodic_memory/include/kadoka/episodic/similarity.hpp`                 |
+| 保存と読み戻し                           | `tools/episodic_memory/include/kadoka/episodic/memory_io.hpp`                  |
+| 将棋の埋め込み・根の助言・Memory Writer・対局・A/B | `tools/episodic_memory/shogi/`（ターゲット `kadoka_shogi_episodic_shogi`）            |
+| 検査（汎用）                            | `tests/kadoka_episodic_memory_test.cpp`（CTest 名 `kadoka_episodic_memory_test`） |
+| 検査（将棋）                            | `tests/kadoka_episodic_shogi_test.cpp`（CTest 名 `kadoka_episodic_shogi_test`）   |
+| A/B の実行                           | `kadoka_episodic_ab`（引数: 学習局数 評価局数 ノード上限）                                      |
 
-汎用の Retrieval / Episodic Memory Preset（#302）とは分けます。この層は将棋向けの経験の形式と判定を持ち、Preset 側の抽象契約には依存しません。
+汎用の Retrieval / Episodic Memory Preset（#302）とは分けます。汎用層（`kadoka_shogi_episodic_memory`）は将棋に依存せず、将棋向けの形式と判定は shogi 層に置きます。
 
 ## MemoryEntry
 
@@ -30,11 +42,11 @@ Episodic Memory v1 は、局面と着手と結果を経験（MemoryEntry）と�
 | parent_game_id                 | 親棋譜の番号。学習時の近傍漏洩の防止に使う                   |
 | embedding                      | 単位長へ正規化した局面埋め込み（次元は記憶ごとに固定）             |
 | legal_actions                  | 合法手（昇順・重複なし）                            |
-| played_action                  | 実際に指された手（合法手に含まれる）                      |
+| played_action                  | 実際に指された手（legal_actions に含まれる）           |
 | result                         | 手番側から見た結果 [-1, 1]                       |
 | confidence                     | 経験そのものの信頼度 [0, 1]                       |
-| importance                     | 保存価値 [0, 1]                             |
-| model_version / schema_version | 作成した AI の版と、経験の形式版                      |
+| importance                     | 保存価値 [0, 1]（Memory Writer が算出）          |
+| model_version / schema_version | 経験を作った AI の版と、経験の形式版                    |
 | visibility                     | DeployAccessible か PrivateOnly（隠し情報を含む） |
 | uses / helpful / harmful       | 検索されて使われた回数と、有益・有害の判定                   |
 
@@ -43,11 +55,15 @@ Episodic Memory v1 は、局面と着手と結果を経験（MemoryEntry）と�
 ## 検索
 
 - 完全一致（exact_lookup）は局面ハッシュの索引で求めます。
-- 近似検索（semantic_search）は、埋め込みの内積（単位長なのでコサイン類似度）を全件について求め、フィルタを通した上位 k 件を返します。同点は番号の小さい順です。
+- 近似検索は次の2通りです。
+  - semantic_search は、全件の内積（単位長なのでコサイン類似度）を求め、フィルタを通した上位 k 件を返す全件走査です。
+  - semantic_search_ann は、IVF 形式の転置索引で候補を絞ってから内積を求めます。索引は build_ann_index で作り、経験を追加・削除・移行すると無効になって全件走査へ戻ります。
+- 索引の作り方は決定的です。seed から中心の初期値を選び、k-means を回します（同点は番号の小さい方）。
+- 検査（fixture: 6 個の中心の周りの 600 件、問い合わせ 60 件、k = 10、12 分割、nprobe = 3）の recall@10 は 0.987 です。全分割（nprobe = 12）は全件走査と件数・順位とも一致します。
 - 内積は AVX2（8要素並列）と逐次実装を持ち、実行時に CPU の対応を確かめて選びます。両者の差は 1e-4 以内を検査します。
 - フィルタは、ゲーム名、隠し情報の可否、除外する親棋譜、類似度の下限を指定できます。
 
-判断: 近似検索は全件走査を採用します。厳密で結果が再現でき、件数が増えた時の ANN 索引は後の段階で追加できるためです。退けた案は HNSW などの ANN 索引（件数が少ない段階では精度と再現性の利点が小さく、実装と検証の費用が大きいため）です。
+判断: 近似索引は IVF（粗い分割）を採用します。実装が単純で決定的に作れ、分割数と nprobe で精度と速度を調整できるためです。退けた案は HNSW（経験の追加・削除のたびに作り直しが必要になりやすく、実装が大きいため）です。
 
 ## 検証（Retrieval Validator）
 
@@ -60,7 +76,7 @@ validate_retrieval は、1件の検索結果について次を求めます。
 
 採用条件は、類似度が閾値以上かつ合法かつ適用可能性が閾値以上です。類似度が高くても合法でなければ採用しません（類似と正しさは別）。
 
-初期値（閾値 0.80、適用可能性 0.50、半減期 20 版、融合上限 0.5）は提案で、実測による定義は #498 で行います。
+初期値（閾値 0.80、適用可能性 0.50、半減期 20 版）は提案で、実測による定義は #498 で行います。
 
 ## 融合と安全な戻し（Safe Fallback）
 
@@ -83,41 +99,96 @@ compute_importance は、新奇性・重大さ・不確実性・未被覆（1 - 
 
 判断: 保存は、重要度が高い経験の上書きだけを行い、同一の局面と着手は 1 件にまとめます。退けた案は全局面の保存（記憶が際限なく増えるため）です。
 
-## 利用実績、有害率、整理、版移行
+## 利用実績、有害率、整理、圧縮、版移行
 
-- record_outcome で、検索された経験の有益・有害・中立を記録します。
+- record_outcome で、検索された経験が有益・有害・中立だったかを記録します。
 - harmful_rate は、有益・有害の判定の合計に対する有害の割合です。
 - prune は、利用価値（(有益 + 1) / (判定 + 2) * 重要度、ラプラス平滑化）の低い順に超過分を削除し、同点は番号の大きい方から削除します。
+- merge_redundant は、同じゲーム・同じ着手で埋め込みのコサイン類似度が閾値（既定 0.995）以上の経験を1件にまとめます。残す経験は重要度の高い方で、利用実績は合算します。これが圧縮です（量子化は行いません）。
 - migrate は、埋め込みを新しい次元と版へ移行します。再埋め込みが1件でも失敗した時は、内部状態を変えません。
+
+判断: 圧縮は、近い経験の統合にします。埋め込みの量子化は精度を下げ、検索結果の再現性も変わるため、統合の方を先に採ります。
+
+## チェックポイント（保存と読み戻し）
+
+serialize_memory は、経験の全項目を1行ずつテキストにします。実数は16進浮動小数点（%a）で書くため、読み戻しで値が変わりません。deserialize_memory は、版・件数・行の形式を検査し、経験を replace_entries で検証してから記憶を作ります。近似索引は保存せず、読み込み後に build_ann_index で作り直します。
+
+判断: テキスト形式を採用します。差分の確認と検査がしやすく、実数は %a で正確に戻せるためです。退けた案はバイナリ形式（検査と互換性の管理がしにくいため）です。
 
 ## 隠し情報と近傍漏洩の防止
 
 - 対局時（include_private = false）の検索は、PrivateOnly の経験を必ず除外します。
 - 学習時は、exclude_parent_game_id で同じ親棋譜の経験を除外できます。これで、同じ対局の近い局面が学習と評価の両方に入ることを防ぎます。
 
+## 将棋への接続
+
+### 局面の埋め込みと着手番号
+
+encode_position は、205 次元の手作りの埋め込みを作ります。内訳は、盤の色別占有 162、持ち駒の色別・種類別 14、盤上の色別駒種 28、手番 1 です。手作りのため学習はしていません（学習された埋め込みは #498）。
+
+action_id は、移動元（打ちは専用の値）・移動先・成り・打つ駒を1つの整数にします。同じ着手は同じ番号になり、異なる着手は異なる番号になります（検査あり）。局面ハッシュは SFEN の FNV-1a です。
+
+### 探索の根への接続
+
+MemoryRootAdvisor は、局面の埋め込みで経験を検索し、検証と融合を行います。融合で確率が基本（一様）より上がった合法手に、探索の根の延長を1手与えます（SearchOptions::root_extension）。経験が採用されなければ延長を与えず、記憶なしの探索と同じ結果になります。
+
+延長の大きさ（1手）、融合の上限（0.5）、検索件数（8）、分割探索数（4）は提案の初期値です。締切は既定 50 ms で、1手あたりの検索時間の仮値です。実測による定義は #498 で行い、#314 の残件です。
+
+判断: 記憶は評価値を直接変えず、根の延長だけに使います。評価関数を書き換えると誤った経験が局面評価を歪めるためです。退けた案は根の候補への加点（延長より効果の方向が読みにくいため）です。
+
+### 対局と Memory Writer
+
+play_game は開始局面から、2人の探索で手を指し切ります。終局は詰み、指す手が無い、千日手（連続王手の反則を含む）、手数上限で判定します。手数上限に達した局は引き分けです。
+
+write_memory は、対局の各局面を経験にして、既存の記憶での最も近い経験との類似度から、新奇性・被覆・冗長を求めます。重大さは負けた側の手を重くします（1.0、引き分け 0.5、勝ち 0.25）。探索の不確実性は v1 では使わず 0 とします。重要度が保存の下限（0.3、提案）以上の経験だけを記憶へ入れます。
+
+### 同一計算量の A/B 検査
+
+run_shogi_ab は次の順に行います。
+
+1. 基本AI同士の自己対局（学習局数 20）を指し、Memory Writer で記憶へ書く。各局は親棋譜として番号を付ける。
+2. 記憶を統合（merge_redundant、閾値 0.995）し、近似索引を作る。
+3. 評価局（20）ごとに色を入れ替え、記憶あり（根の延長）と基本の探索を同じ node_limit（1000）と深さ（3）で対局させる。序盤は局ごとに seed から決まる乱数の手（6手）で始める。手数上限は 100 手。
+
+同一計算量の意味は、両者の node_limit と深さを同じにすることです。実際に使ったノード数は記録して比べます。
+
+#### 結果（既定条件、`kadoka_episodic_ab 20 20 1000`）
+
+| 項目         | 値                                |
+| ---------- | -------------------------------- |
+| 記憶の件数（統合後） | 17（統合 0 件）                       |
+| 評価局数       | 20（記憶あり側の勝ち 2、負け 2、引き分け 16）      |
+| 記憶あり側の得点率  | 0.50（95% Wilson 区間 0.30 から 0.70） |
+| 探索ノードの合計   | 記憶あり 644,142 / 基本 649,762        |
+| 手数の合計      | 記憶あり 659 / 基本 660                |
+| 記憶を使った手    | 36 手（13 局）。その局のうち記憶あり側が負けたのは 1 局 |
+
+結論: この条件では、記憶ありが基本より強いとは言えません。区間が 0.5 を含み、局数も少ないためです。引き分けが多いのは、手数上限 100 手に達した局が多いためです。記憶の件数も 17 と少なく、使われた手は 36 手にとどまります。検査は同一の条件で再現できますが、有意な差を見るには局数と記憶の件数を大きくする必要があります。それには長い実行時間がかかるため、#498 の学習と合わせて行います。
+
 ## 完了条件の達成状況（Issue #314）
 
-| 完了条件                                       | 状態       | 根拠                                                 |
-| ------------------------------------------ | -------- | -------------------------------------------------- |
-| 公式 AI manifest                             | 未達       | 公式 AI の登録と manifest は未実装。依存: #428, #205            |
-| Episodic Memory schema                     | 達成       | MemoryEntry（検査あり）                                  |
-| exact + semantic retrieval                 | 達成       | exact_lookup と semantic_search（ANN 索引は未実装。全件走査で代替） |
-| learned / validated position embedding     | 一部（検証のみ） | 埋め込みの形式検証と正規化は実装。学習された埋め込みは未実装。依存: #498            |
-| Retrieval Validator                        | 達成       | validate_retrieval                                 |
-| safe Base fallback                         | 達成       | fuse_memory と plan_retrieval。基本評価と完全一致することを検査      |
-| Memory Writer / importance                 | 達成       | compute_importance と重複時の上書き。保存判断の閾値は呼び出し側          |
-| positive / negative retrieval training     | 未達       | 学習器が無い。依存: #498, #500                              |
-| search integration                         | 未達       | 探索の根へ候補を追加する接続は未実装。融合は policy と value のみ           |
-| harmful retrieval 監視                       | 達成（記録のみ） | record_outcome と harmful_rate。自動停止の判断は未実装          |
-| pruning / compression / version migration  | 一部       | pruning と migrate は達成。圧縮（量子化・クラスタ統合）は未実装           |
-| deadline-aware path                        | 達成       | plan_retrieval（全量・半減・省略）                           |
-| hidden-information leakage test            | 達成       | 隠し情報の除外と同一親棋譜の除外を検査                                |
-| same-compute Base A/B                      | 未達       | 対局による A/B は未実装。依存: #302, #205                      |
-| AI Pool / League 登録                        | 未達       | 依存: #205                                           |
-| 賢者メリースライム Memory Expert I/F                | 未達       | 依存: #16                                            |
-| 汎用 Retrieval / Episodic Memory Preset との分離 | 一部       | 将棋向けの形式を分離。Preset 側の契約との接続は未実装。依存: #302            |
+| 完了条件                                       | 状態             | 根拠                                                                                                                               |
+| ------------------------------------------ | -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 公式 AI manifest                             | 未達             | 公式 AI の登録と manifest は未実装。依存: #428, #205                                                                                          |
+| Episodic Memory schema                     | 達成             | MemoryEntry（検査あり）。保存形式は memory_io                                                                                                |
+| exact + semantic retrieval                 | 達成             | exact_lookup、semantic_search（全件走査）、semantic_search_ann（IVF。recall@10 は 0.987）                                                    |
+| learned / validated position embedding     | 一部（検証と手作り埋め込み） | 埋め込みの検証と正規化、将棋の手作り埋め込み（205 次元）は実装。学習された埋め込みは未実装。依存: #498                                                                         |
+| Retrieval Validator                        | 達成             | validate_retrieval                                                                                                               |
+| safe Base fallback                         | 達成             | fuse_memory と plan_retrieval。採用なし・不正な基本評価は基本評価と完全一致。探索は記憶なしと同じ                                                                   |
+| Memory Writer / importance                 | 達成             | compute_importance、write_memory。保存の閾値（0.3）は提案で #498                                                                              |
+| positive / negative retrieval training     | 未達             | 学習器が無い。依存: #498, #500                                                                                                            |
+| search integration                         | 達成             | 探索の根の延長（SearchOptions::root_extension）へ接続                                                                                        |
+| harmful retrieval 監視                       | 一部             | record_outcome と harmful_rate は実装。対局から per-entry の有益・有害を記録する処理は未実装（局単位の集計は A/B の出力）                                              |
+| pruning / compression / version migration  | 達成             | prune、merge_redundant（圧縮）、migrate。いずれも検査あり                                                                                       |
+| deadline-aware path                        | 達成             | plan_retrieval（全量・半減・省略）。探索の根への予算（既定 50 ms は仮値、#498 で実測）                                                                         |
+| hidden-information leakage test            | 達成             | 隠し情報の除外と同一親棋譜の除外を検査                                                                                                              |
+| same-compute Base A/B                      | 達成（結果は有意差なし）   | 同じ node_limit と深さで色を入れ替えて対局する harness。既定条件の結果は上の表                                                                                |
+| AI Pool / League 登録                        | 未達             | リーグ（AI Pool）への登録は外部のリーグ仕組みに依存する。依存: #205                                                                                         |
+| 賢者メリースライム Memory Expert I/F                | 未達             | 依存: #16                                                                                                                          |
+| 汎用 Retrieval / Episodic Memory Preset との分離 | 一部             | 将棋向けの形式は分離。Preset は ai_package の PresetManifest（#302 の既存型）として作り、validate_preset_manifest で検査する（達成）。GUI・CLI からの作成と組み合わせは #302 の残件 |
 
 ## 検査
 
-- `kadoka_episodic_memory_test` は、AVX2 と逐次実装の一致、重複と完全一致、形式違反の拒否、近似検索の順位と同点、隠し情報・親棋譜の除外、検証の golden 値、融合の golden 値と fallback、縮退計画、有害率、整理と版移行の失敗時の不変性、保存価値を検査します。
-- 追加した CMake ターゲットは `kadoka_shogi_episodic_memory` です。
+- `kadoka_episodic_memory_test`: AVX2 と逐次実装の一致、重複と完全一致、形式違反の拒否、近似検索の順位と同点、近似索引の recall と全分割の一致、索引の無効化、重複統合の利用実績の合算、隠し情報と親棋譜の除外、検証の golden 値、融合の golden 値と fallback、縮退計画、有害率、整理と版移行の失敗時の不変性、保存価値、保存と読み戻し（値の往復と壊れた入力の拒否）。
+- `kadoka_episodic_shogi_test`: 埋め込みの次元、着手番号の一意性、合法でない着手の拒否、記憶なし・記憶あり・隠し情報・索引無しの助言、対局の決定性、書き込みの保存基準、Preset manifest の検査、A/B 集計の整合。
+- 追加した CMake ターゲット: `kadoka_shogi_episodic_memory`、`kadoka_shogi_episodic_shogi`、`kadoka_episodic_ab`。
