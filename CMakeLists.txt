@@ -376,6 +376,25 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_tree_training: 空の木からの自己対局・データ源別統計・願いの大樹の配布パッケージを提供する], 依存: [kadoka_shogi_core, kadoka_shogi_pure_tree] }
+add_library(kadoka_shogi_tree_training
+  tools/tree_training/src/source_stats.cpp
+  tools/tree_training/src/tree_training_base.cpp
+  tools/tree_training/src/negai_package.cpp)
+
+add_dependencies(kadoka_shogi_tree_training kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_tree_training PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_training/include)
+
+target_link_libraries(kadoka_shogi_tree_training PUBLIC kadoka_shogi_core kadoka_shogi_pure_tree)
+
+if(BUILD_TESTING)
+  # { 責務: [tree_training_test: 生統計の保持と重み見え方、自己対局の再現性、空木からの取り込み、データ源の分離、パッケージの往復を検証する], 依存: [kadoka_shogi_tree_training] }
+  add_executable(tree_training_test tests/tree_training_test.cpp)
+  target_link_libraries(tree_training_test PRIVATE kadoka_shogi_tree_training)
+  add_test(NAME tree_training_test COMMAND tree_training_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
