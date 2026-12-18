@@ -828,8 +828,8 @@ if(BUILD_TESTING)
   add_test(NAME yuna_python_test
            COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuna -p "*_test.py"
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-  # SIMD 共有ライブラリを Python 側から使わせる（numpy へ黙って落ちないよう、ビルド成果物を環境変数で渡す）
-  set_tests_properties(yuna_python_test PROPERTIES ENVIRONMENT "KADOKA_YUNA_SIMD_LIB=$<TARGET_FILE:kadoka_yuna_simd>")
+  # SIMD 共有ライブラリと Kadoka の USI エンジン（教師の専門家）を Python 側から使わせる（numpy へ黙って落ちないよう、ビルド成果物を環境変数で渡す）
+  set_tests_properties(yuna_python_test PROPERTIES ENVIRONMENT "KADOKA_YUNA_SIMD_LIB=$<TARGET_FILE:kadoka_yuna_simd>;KADOKA_USI_ENGINE=$<TARGET_FILE:kadoka_usi_engine>")
   # { 責務: [learning_core_python_test: 共通学習基盤（デバイス・資源・塊読み・再開）を unittest で検証する], 依存: [Python3] }
   add_test(NAME learning_core_python_test
            COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_core -p "*_test.py"
