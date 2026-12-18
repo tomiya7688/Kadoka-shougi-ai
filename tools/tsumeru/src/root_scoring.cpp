@@ -1,8 +1,11 @@
 #include "kadoka/tsumeru/root_scoring.hpp"
 
 #include "kadoka/attack.hpp"
+#include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <limits>
+#include <vector>
 
 namespace kadoka::tsumeru {
 
@@ -57,8 +60,28 @@ RootScorer make_tsumeru_scorer(const ScoringConfig config, const alpha_beta::Eva
                 tier = ScoreTier::MateThreat;
             }
         }
-        // after の手番は防御側なので、その視点の値を反転して根の手番側の値にする
-        const int material = -evaluator.evaluate(after);
+        int material = 0;
+        switch (config.material_mode) {
+        case MaterialMode::None:
+            break;
+        case MaterialMode::AfterMove:
+            // after の手番は防御側なので、その視点の値を反転して根の手番側の値にする
+            material = -evaluator.evaluate(after);
+            break;
+        case MaterialMode::WorstReply: {
+            // 防御側の各応手の後の局面を攻め側の視点で評価し、最も不利な値を使う（応手が無ければ1手先の値）
+            material = -evaluator.evaluate(after);
+            const std::vector<shogi::Move> replies = shogi::generate_legal_moves(after);
+            if (!replies.empty()) {
+                int worst = std::numeric_limits<int>::max();
+                for (const shogi::Move& reply : replies) {
+                    worst = std::min(worst, evaluator.evaluate(after.after_move(reply)));
+                }
+                material = worst;
+            }
+            break;
+        }
+        }
         return tier_score(tier, material);
     };
 }

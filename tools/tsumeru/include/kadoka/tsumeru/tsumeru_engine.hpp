@@ -30,10 +30,10 @@ namespace kadoka::tsumeru {
   }
 } */
 struct TsumeruEngineConfig {
-    std::uint64_t seed = 1;
+    std::uint64_t seed = 1; // 仮の値 #196（既定 seed）
     std::string version = "tsumeru-v1";
-    unsigned mate_moves = 3;
-    std::uint64_t node_limit = 2000;
+    unsigned mate_moves = 3;         // 仮の値 #193（N=3）
+    std::uint64_t node_limit = 2000; // 仮の値 #196（Engine のノード上限）
     ProofBudget proof_budget{};
 };
 

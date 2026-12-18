@@ -36,18 +36,35 @@ enum class ScoreTier : std::uint8_t {
   "責務": { "kTierWidth": "層の幅。駒の価値の差がこの幅を超えないように clamp する" },
   "補足": ["仮の値 #193（比較実験で決める）"]
 } */
-inline constexpr int kTierWidth = 10000000;
+inline constexpr int kTierWidth = 10000000; // 仮の値 #193（層の幅）
 
 /* {
-  "責務": { "ScoringConfig": "根の手の評価の設定（詰みまでの手数・証明の予算）を保持する" },
+  "責務": { "MaterialMode": "層の中で駒の価値の差をどの局面で測るかを表す（重みの比較実験 #193 で選ぶ）" },
+  "値": {
+    "None": "駒の価値を使わない（層だけで比べ、同点は探索の seed で解消する）",
+    "AfterMove": "根の手を指した直後の局面の駒の差（1手先）",
+    "WorstReply": "根の手の後、防御側の全応手のうち攻め側に最も不利な局面の駒の差（2手先の最悪値）"
+  },
+  "補足": ["正の重みを掛けるだけでは同じ手が選ばれるため（argmax が変わらない）、重みの候補はこの3つの測り方で比べる"]
+} */
+enum class MaterialMode : std::uint8_t {
+    None,
+    AfterMove,
+    WorstReply,
+};
+
+/* {
+  "責務": { "ScoringConfig": "根の手の評価の設定（詰みまでの手数・証明の予算・駒の測り方）を保持する" },
   "フィールド": {
     "mate_moves": "詰みまでの攻め側の手数 N（既定 3。仮の値 #193）",
-    "budget": "1回の証明探索のノード上限"
+    "budget": "1回の証明探索のノード上限",
+    "material_mode": "駒の価値の測り方（既定 WorstReply。#193 の比較実験の結果で選ぶ）"
   }
 } */
 struct ScoringConfig {
-    unsigned mate_moves = 3;
+    unsigned mate_moves = 3; // 仮の値 #193（N=3）
     ProofBudget budget{};
+    MaterialMode material_mode = MaterialMode::WorstReply;
 };
 
 /* {

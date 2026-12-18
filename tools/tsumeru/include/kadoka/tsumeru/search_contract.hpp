@@ -26,7 +26,7 @@ namespace kadoka::tsumeru {
   "責務": { "kDefaultNodeLimit": "ノード上限の既定値を表す" },
   "補足": ["仮の値 #190（実測後に設定で決める。初期値は設定化する）"]
 } */
-inline constexpr std::uint64_t kDefaultNodeLimit = 100000;
+inline constexpr std::uint64_t kDefaultNodeLimit = 100000; // 仮の値 #196（Engine の探索予算。既定は未測定）
 
 /* {
   "責務": { "StopReason": "探索が止まった理由を表す" },

@@ -1,5 +1,9 @@
 #include "kadoka/tsumeru/label_dataset.hpp"
 
+#include "kadoka/movegen.hpp"
+#include "kadoka/usi.hpp"
+
+#include <cstddef>
 #include <stdexcept>
 #include <utility>
 
@@ -64,6 +68,7 @@ LabelRecord label_position(const shogi::Position& position, const unsigned mate_
         if (result.proof && verify_mate_proof(position, *result.proof, mate_moves)) {
             record.label = TsumeLabel::Positive;
             record.verification = VerificationState::Verified;
+            record.proof_tree = serialize_mate_proof(*result.proof);
         } else {
             record.label = TsumeLabel::Unknown;
             record.verification = VerificationState::Failed;
@@ -74,6 +79,93 @@ LabelRecord label_position(const shogi::Position& position, const unsigned mate_
         record.label = TsumeLabel::Unknown;
     }
     return record;
+}
+
+/* {
+  "責務": { "serialize_node": "証明木の1節を文字列にする（再帰）" },
+  "処理": ["攻め側の手を書き、( の中に 防御応手:子の節 を , で並べる"],
+  "引数": { "node": "節" },
+  "戻り値": { "text": "節の文字列" },
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::string serialize_node(const MateProof& node) {
+    std::string text = shogi::move_to_usi(node.attacker_move) + "(";
+    for (std::size_t index = 0; index < node.branches.size(); ++index) {
+        if (index != 0) {
+            text += ",";
+        }
+        text +=
+            shogi::move_to_usi(node.branches[index].defender_move) + ":" + serialize_node(node.branches[index].next);
+    }
+    return text + ")";
+}
+
+/* {
+  "責務": { "ParseCursor": "文字列の読み取り位置を保持する" },
+  "フィールド": { "text": "読む文字列", "index": "次に読む位置" }
+} */
+struct ParseCursor {
+    std::string_view text{};
+    std::size_t index = 0;
+};
+
+/* {
+  "責務": { "read_until": "区切り文字の直前までの文字列を読み、区切り文字を読み飛ばす" },
+  "引数": { "cursor": "読み取り位置", "delimiter": "区切り文字" },
+  "戻り値": { "token": "読んだ文字列。区切りが無ければ空を返す" },
+  "副作用": "cursor.index を進める",
+  "エラー": "なし"
+} */
+std::string read_until(ParseCursor& cursor, const char delimiter) {
+    const std::size_t end = cursor.text.find(delimiter, cursor.index);
+    if (end == std::string_view::npos) {
+        return "";
+    }
+    std::string token(cursor.text.substr(cursor.index, end - cursor.index));
+    cursor.index = end + 1;
+    return token;
+}
+
+/* {
+  "責務": { "parse_node": "文字列から証明木の1節を読む（再帰）" },
+  "処理": [
+    "攻め側の手を、局面の合法手として USI から読む",
+    "( から ) までの防御応手と子の節を読む"
+  ],
+  "引数": { "position": "節の局面（攻め側の手番）", "cursor": "読み取り位置" },
+  "戻り値": { "node": "読めた節。形式が崩れていれば空" },
+  "副作用": "cursor.index を進める",
+  "エラー": "なし"
+} */
+std::optional<MateProof> parse_node(const shogi::Position& position, ParseCursor& cursor) {
+    const std::string attacker_text = read_until(cursor, '(');
+    const std::optional<shogi::Move> attacker = shogi::move_from_usi(position, attacker_text);
+    if (!attacker.has_value()) {
+        return std::nullopt;
+    }
+    MateProof node{*attacker, {}};
+    const shogi::Position after = position.after_move(*attacker);
+    while (cursor.index < cursor.text.size() && cursor.text[cursor.index] != ')') {
+        const std::string reply_text = read_until(cursor, ':');
+        const std::optional<shogi::Move> reply = shogi::move_from_usi(after, reply_text);
+        if (!reply.has_value()) {
+            return std::nullopt;
+        }
+        std::optional<MateProof> next = parse_node(after.after_move(*reply), cursor);
+        if (!next.has_value()) {
+            return std::nullopt;
+        }
+        node.branches.push_back(DefenseBranch{*reply, std::move(*next)});
+        if (cursor.index < cursor.text.size() && cursor.text[cursor.index] == ',') {
+            ++cursor.index;
+        }
+    }
+    if (cursor.index >= cursor.text.size()) {
+        return std::nullopt;
+    }
+    ++cursor.index;
+    return node;
 }
 
 /* {
@@ -120,6 +212,41 @@ std::vector<LabelRecord> collect_verification_failures(const std::vector<LabelRe
         }
     }
     return failures;
+}
+
+/* {
+  "責務": { "serialize_mate_proof": "証明木を1行の文字列にする（#194 の証明木の記録）" },
+  "処理": ["根の節から serialize_node で書く"],
+  "引数": { "proof": "記録する証明木" },
+  "戻り値": { "text": "証明木の文字列" },
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::string serialize_mate_proof(const MateProof& proof) {
+    return serialize_node(proof);
+}
+
+/* {
+  "責務": { "parse_mate_proof": "serialize_mate_proof の文字列を証明木に戻す（局面は根の手番の局面）" },
+  "処理": [
+    "根の節を parse_node で読む",
+    "最後まで読み切れなければ空を返す"
+  ],
+  "引数": {
+    "root": "根の局面（攻め側の手番）",
+    "text": "serialize_mate_proof の文字列"
+  },
+  "戻り値": { "proof": "読めた証明木。形式が崩れていれば空" },
+  "副作用": "なし",
+  "エラー": "なし（形式の誤りは空で返す）"
+} */
+std::optional<MateProof> parse_mate_proof(const shogi::Position& root, std::string_view text) {
+    ParseCursor cursor{text, 0};
+    std::optional<MateProof> proof = parse_node(root, cursor);
+    if (!proof.has_value() || cursor.index != text.size()) {
+        return std::nullopt;
+    }
+    return proof;
 }
 
 } // namespace kadoka::tsumeru

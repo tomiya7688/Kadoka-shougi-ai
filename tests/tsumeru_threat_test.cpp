@@ -1,3 +1,5 @@
+#include "kadoka/attack.hpp"
+#include "kadoka/movegen.hpp"
 #include "kadoka/tsumeru/threat_classifier.hpp"
 
 #include <cstdint>
@@ -81,9 +83,60 @@ void test_all_non_check_moves_are_classified() {
     require(found_threat, "詰めろになる非王手の手が1つ以上あるべき");
 }
 
+// 既知の局面（fixed_sfen_v1.txt と同じ）
+const char* const kHirate = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+// 固定 SFEN 集合 mate5_3。3c6c+ は N=3 で循環により判定できない
+const char* const kCycleThreat = "9/pk7/6R2/9/S8/4K4/4R4/9/9 b - 1";
+// 固定 SFEN 集合 po20_3。4h4g は防御側に王手の応手があり、必至にも詰めろにもならない（反撃で受かる）
+const char* const kCounterAttack = "ln1g1gbn1/2rsks2l/p2pp1ppp/1pp6/5p3/P1PP1P3/1P2P1PPP/LB1R1KG2/1NS1G1SNL b - 21";
+
+void test_quiet_move_is_inevitable_in_three() {
+    // 非王手の寄せ: 1b2b は N=3 で全防御応手に対して詰むので必至
+    const Position root = Position::from_sfen(kMateInOne);
+    const ThreatVerdict verdict = kadoka::tsumeru::classify_non_check_move(root, make_move(1, 2, 2, 2), 3);
+    require(verdict.kind == ThreatKind::Inevitable, "1b2b は N=3 で必至のはず（非王手の正解）");
+}
+
+void test_quiet_move_is_threat_in_three() {
+    // 詰めろだが必至ではない例: 8c7b は防御側がパスすれば N=3 で詰むが、防御側の応手で詰みが外れる
+    const Position root = Position::from_sfen(kMateInOne);
+    const ThreatVerdict verdict = kadoka::tsumeru::classify_non_check_move(root, make_move(8, 3, 7, 2), 3);
+    require(verdict.kind == ThreatKind::MateThreat, "8c7b は N=3 で詰めろのはず");
+}
+
+void test_counterattack_defense_is_none() {
+    // 反撃で受かる例: 防御側に王手の応手があるため、必至にも詰めろにもならない
+    const Position root = Position::from_sfen(kCounterAttack);
+    const ThreatVerdict verdict = kadoka::tsumeru::classify_non_check_move(root, make_move(4, 8, 4, 7), 3);
+    require(verdict.kind == ThreatKind::None, "4h4g は反撃の王手があるため None のはず");
+    const Position after = root.after_move(verdict.move);
+    bool counter = false;
+    for (const kadoka::shogi::Move& reply : kadoka::shogi::generate_legal_moves(after)) {
+        const Position next = after.after_move(reply);
+        if (kadoka::shogi::is_in_check(next, next.side_to_move())) {
+            counter = true;
+            break;
+        }
+    }
+    require(counter, "防御側に王手の応手があることを確かめるべき");
+}
+
+void test_promoted_check_with_cycle_is_unknown() {
+    // 未確定の fixture: 3c6c+ は防御側の応手の先で循環し、N=3 の判定が Unknown になる（詰めろにも必至にも決めない）
+    const Position root = Position::from_sfen(kCycleThreat);
+    Move move = make_move(3, 3, 6, 3);
+    move.promote = true;
+    const ThreatVerdict verdict = kadoka::tsumeru::classify_non_check_move(root, move, 3);
+    require(verdict.kind == ThreatKind::Unknown, "3c6c+ は N=3 で未確定のはず");
+}
+
 } // namespace
 
 int main() {
+    test_quiet_move_is_inevitable_in_three();
+    test_quiet_move_is_threat_in_three();
+    test_counterattack_defense_is_none();
+    test_promoted_check_with_cycle_is_unknown();
     test_king_step_is_a_mate_threat();
     test_king_step_is_inevitable_in_two();
     test_check_move_is_rejected();

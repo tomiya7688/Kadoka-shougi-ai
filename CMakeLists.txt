@@ -828,13 +828,20 @@ add_library(
   kadoka_shogi_tsumeru_search
   tools/tsumeru/src/search_contract.cpp
   tools/tsumeru/src/mate_proof.cpp
+  tools/tsumeru/src/df_pn.cpp
   tools/tsumeru/src/threat_classifier.cpp
   tools/tsumeru/src/root_scoring.cpp
   tools/tsumeru/src/label_dataset.cpp
   tools/tsumeru/src/attack_metrics.cpp
-  tools/tsumeru/src/tsumeru_engine.cpp)
+  tools/tsumeru/src/tsumeru_engine.cpp
+  tools/tsumeru/src/tsumeru_usi.cpp)
 
 add_dependencies(kadoka_shogi_tsumeru_search kadoka_rule_check)
+
+# { 責務: [kadoka_shogi_tsumeru_dataset: つめるやつの Dataset Recipe と Dataset Registry 登録用 metadata を提供する（#194）], 依存: [kadoka_shogi_tsumeru_search] [kadoka_shogi_training_recipe] [kadoka_shogi_dataset_registry] }
+add_library(kadoka_shogi_tsumeru_dataset tools/tsumeru/src/tsumeru_dataset.cpp tools/tsumeru/src/tsumeru_participant.cpp)
+target_include_directories(kadoka_shogi_tsumeru_dataset PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru/include)
+target_link_libraries(kadoka_shogi_tsumeru_dataset PUBLIC kadoka_shogi_tsumeru_search kadoka_shogi_training_recipe kadoka_shogi_dataset_registry kadoka_shogi_best_manifest kadoka_shogi_dataset_transformer)
 
 target_include_directories(kadoka_shogi_tsumeru_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru/include)
 
@@ -869,4 +876,27 @@ if(BUILD_TESTING)
   add_executable(kadoka_tsumeru_engine_match_test tests/tsumeru_engine_match_test.cpp)
   target_link_libraries(kadoka_tsumeru_engine_match_test PRIVATE kadoka_shogi_tsumeru_search)
   add_test(NAME kadoka_tsumeru_engine_match_test COMMAND kadoka_tsumeru_engine_match_test)
+  # { 責務: [kadoka_tsumeru_fixture_test: 3手詰・5手詰・循環の fixture、df-pn との一致、証明木の記録と読み戻し、固定 SFEN 集合を検証する（#191・#194・#195）], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_fixture_test tests/tsumeru_fixture_test.cpp)
+  target_link_libraries(kadoka_tsumeru_fixture_test PRIVATE kadoka_shogi_tsumeru_search)
+  target_compile_definitions(kadoka_tsumeru_fixture_test PRIVATE KADOKA_TSUMERU_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru/fixtures")
+  add_test(NAME kadoka_tsumeru_fixture_test COMMAND kadoka_tsumeru_fixture_test)
+  # { 責務: [kadoka_tsumeru_usi_test: USI の応答・合法な bestmove・共通 Registry への登録と復元・Dataset Recipe と Registry 登録を検証する（#194・#196）], 依存: [kadoka_shogi_tsumeru_dataset] }
+  add_executable(kadoka_tsumeru_usi_test tests/tsumeru_usi_test.cpp)
+  target_link_libraries(kadoka_tsumeru_usi_test PRIVATE kadoka_shogi_tsumeru_dataset)
+  add_test(NAME kadoka_tsumeru_usi_test COMMAND kadoka_tsumeru_usi_test)
+
+  # { 責務: [kadoka_tsumeru_fixture_gen: 王手限定の最短詰み・循環の局面と、固定 SFEN 集合の候補を乱数から作る（#191・#195）], 依存: [kadoka_shogi_tsumeru_search] }
+  # { 責務: [kadoka_tsumeru_usi: つめるやつを USI エンジンとして標準入出力で動かす（#196）], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_usi tools/tsumeru/usi/main.cpp)
+  target_link_libraries(kadoka_tsumeru_usi PRIVATE kadoka_shogi_tsumeru_search)
+  add_executable(kadoka_tsumeru_fixture_gen tools/tsumeru/fixtures/fixture_gen.cpp)
+  target_link_libraries(kadoka_tsumeru_fixture_gen PRIVATE kadoka_shogi_tsumeru_search)
+
+  # { 責務: [kadoka_tsumeru_mate_bench: 固定 SFEN 集合で prove_mate_in と df-pn の結論・展開数・時間を比べる（#191・#195）], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_mate_bench tools/tsumeru/bench/mate_bench.cpp)
+  target_link_libraries(kadoka_tsumeru_mate_bench PRIVATE kadoka_shogi_tsumeru_search)
+  # { 責務: [kadoka_tsumeru_weight_bench: 駒の価値の測り方を3手先の基準との後悔値で比べる（#193）], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_weight_bench tools/tsumeru/bench/weight_bench.cpp)
+  target_link_libraries(kadoka_tsumeru_weight_bench PRIVATE kadoka_shogi_tsumeru_search)
 endif()

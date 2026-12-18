@@ -13,7 +13,9 @@
 #include "kadoka/tsumeru/mate_proof.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kadoka::tsumeru {
@@ -55,7 +57,8 @@ enum class VerificationState : std::uint8_t {
     "label": "ラベル",
     "mate_moves": "判定に使った攻め側の手数 N",
     "proof_nodes": "証明に展開した局面の数",
-    "verification": "再検証の状態"
+    "verification": "再検証の状態",
+    "proof_tree": "Positive のときだけ、証明木を serialize_mate_proof で書いた文字列（それ以外は空）"
   }
 } */
 struct LabelRecord {
@@ -66,7 +69,37 @@ struct LabelRecord {
     unsigned mate_moves = 0;
     std::uint64_t proof_nodes = 0;
     VerificationState verification = VerificationState::NotApplicable;
+    std::string proof_tree{};
 };
+
+/* {
+  "責務": { "serialize_mate_proof": "証明木を1行の文字列にする（#194 の証明木の記録）" },
+  "処理": [
+    "節は 攻め側の手(USI) に続けて ( 防御応手(USI):子の節 を , で区切ったもの ) と書く",
+    "防御側に応手が無い節（詰み）は空の括弧 () と書く"
+  ],
+  "引数": { "proof": "記録する証明木" },
+  "戻り値": { "text": "証明木の文字列" },
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+[[nodiscard]] std::string serialize_mate_proof(const MateProof& proof);
+
+/* {
+  "責務": { "parse_mate_proof": "serialize_mate_proof の文字列を証明木に戻す（局面は根の手番の局面）" },
+  "処理": [
+    "各節の手を、その節の局面の合法手として USI から読む",
+    "形式が崩れていれば失敗を返す（証明木の内容の正しさは verify_mate_proof で別に確かめる）"
+  ],
+  "引数": {
+    "root": "根の局面（攻め側の手番）",
+    "text": "serialize_mate_proof の文字列"
+  },
+  "戻り値": { "proof": "読めた証明木。形式が崩れていれば空" },
+  "副作用": "なし",
+  "エラー": "なし（形式の誤りは空で返す）"
+} */
+[[nodiscard]] std::optional<MateProof> parse_mate_proof(const shogi::Position& root, std::string_view text);
 
 /* {
   "責務": { "DatasetSplit": "対局単位で分けた学習・検証・テストの教師データを保持する" },

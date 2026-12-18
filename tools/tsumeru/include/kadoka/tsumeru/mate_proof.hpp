@@ -23,7 +23,7 @@ namespace kadoka::tsumeru {
   "責務": { "kDefaultProofNodeLimit": "詰み証明探索のノード上限の既定値を表す" },
   "補足": ["仮の値 #191（fixture と比較実験で決める。初期値は設定化する）"]
 } */
-inline constexpr std::uint64_t kDefaultProofNodeLimit = 200000;
+inline constexpr std::uint64_t kDefaultProofNodeLimit = 200000; // 仮の値 #191（比較実験の後に決める）
 
 /* {
   "責務": { "ProofStatus": "証明探索の結果の状態を表す" },
