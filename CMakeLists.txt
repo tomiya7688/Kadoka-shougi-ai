@@ -272,6 +272,15 @@ target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_doors_encoder: 局面を低水準トークンと合法マスクへ変換する（評価知識を含まない）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_doors_encoder tools/doors/src/state_encoder.cpp)
+
+add_dependencies(kadoka_shogi_doors_encoder kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_doors_encoder PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/doors/include)
+
+target_link_libraries(kadoka_shogi_doors_encoder PUBLIC kadoka_shogi_core)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -517,6 +526,10 @@ if(BUILD_TESTING)
   add_executable(movegen_test tests/movegen_test.cpp)
   target_link_libraries(movegen_test PRIVATE kadoka_shogi_core)
   add_test(NAME movegen_test COMMAND movegen_test)
+
+  add_executable(doors_state_encoder_test tests/doors_state_encoder_test.cpp)
+  target_link_libraries(doors_state_encoder_test PRIVATE kadoka_shogi_doors_encoder)
+  add_test(NAME doors_state_encoder_test COMMAND doors_state_encoder_test)
 
   add_executable(usi_engine_test tests/usi_engine_test.cpp)
   target_link_libraries(usi_engine_test PRIVATE kadoka_shogi_core)
