@@ -100,3 +100,11 @@ JSON の項目は上の順に書きます。未知の項目は拒否します。
 - 未知の版の sample は読みません。版を上げるときは、読込側で旧版を扱うか、変換の手順を別に用意します。
 - 書き出しに失敗した場合、既存ファイルは残ります。公開は同じファイルシステム内の rename で行うため、読み手には未完成のファイルが見えません。
 - 電源断時の媒体への永続化は保証しません。
+
+## 対局記録からの生成（#58）
+
+`kadoka_yunomi_sample_builder`（`tools/yunomi_kobato/sample_builder.cpp`）は、平手からの指し手列（1行1局）を読み、各局面の sample を作って上の exporter で書き出します。1行は「先手視点の結果（1・-1・0）と指し手の列」です。`tools/yunomi_kobato/games_to_lines.py` は `usi_match` の `games.jsonl` をこの行の形式に直します。候補手は合法手のすべてを入れ、評価値は 0 にします（学習の統計は選んだ手と結果だけを使うため）。`--model` を付けると、既存モデルの経路つき・局面のみの統計で、各局面が使われる割合を数えます。
+
+## Dataset Pool への保存について（#58 の判断）
+
+Dataset Registry（[Dataset Registry v1](DATASET_REGISTRY_V1.md)）は実データを保存せず、メタデータだけを扱います。したがって「Dataset Poolへ保存できる」は、sample を JSON Lines で書き出せる形式で満たします。Registry へ登録して出自を記録する処理は既存の範囲で、#58 の完了条件（sample schema・exporter・round-trip tests）には含まれないため、対象外とします。

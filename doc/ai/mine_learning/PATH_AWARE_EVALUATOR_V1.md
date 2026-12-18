@@ -1,13 +1,13 @@
 # 経路つき候補評価 v1
 
-- 目的: 湯のみコウモリ（Issue #57）の最小評価器について、入力・情報源の順・空モデルの退避・評価値・検証規則を定めます。
-- 状態: v1 実装（最小モデル境界）
+- 目的: 湯のみコウモリ（Issue #57）の評価器について、入力・情報源の順・空モデルの退避・評価値・USI への接続・採用条件の測定と閾値を定めます。
+- 状態: v1 実装（USI エンジンに接続済み。採用条件は未達）
 - 最終確認日: 2026-12-18
 - 関連: [経路履歴 v1](PATH_HISTORY_V1.md)、[Training Sample v1](../../training/TRAINING_SAMPLE_V1.md)、[TrainerV1](../../training/TRAINER_V1.md)、[湯のみコウモリ v1](YUNOMI_KOBATO_V1.md)
 
 ## 要約
 
-現在局面と経路履歴（PathHistory）を入力に、合法な候補手を評価値の降順に並べます。評価値は、学習器（TrainerV1）の統計から求めた平滑化した選択頻度です。経路つきの統計があればそれを使い、無ければ局面のみの統計、どちらも無ければ空モデルとして入力順のまま返します。学習器を持たない空の評価器でも動きます。
+現在局面と経路履歴（PathHistory）を入力に、合法な候補手を評価値の降順に並べます。評価値は、学習器（TrainerV1）の統計から求めた平滑化した選択頻度です。経路つきの統計があればそれを使い、無ければ局面のみの統計、どちらも無ければ空モデルとして退避します。USI エンジン `kadoka_yunomi_kobato` は、学習済みモデルの統計があればその手を指し、無ければ αβ 探索で指します。採用条件は、同一条件の未学習版との対局で測り、今回は満たしませんでした。
 
 ## 入力
 
@@ -24,7 +24,7 @@
 | 2 | `trainer_position` | 局面のみの TrainerV1 | 1 が無く、現在局面の統計が件数1以上あるとき |
 | - | `empty` | なし | どちらも無いとき。全候補の評価値は 0 |
 
-`TrainerModelSource` は TrainerV1 の `make_key` で学習時と同じ keyを作ってから統計を引きます。
+`TrainerModelSource` は TrainerV1 の `make_key` で学習時と同じ key を作ってから統計を引きます。
 
 ## 評価値
 
@@ -34,12 +34,14 @@
 score(m) = (c(m) + s) / (n + s * k)
 ```
 
-- `n`: その局面の取り込み件数。
-- `c(m)`: 候補 m が選ばれた件数。
-- `k`: 候補数。
-- `s`: 平滑化の係数。既定値は 1.0 です。これは仮の値で、実測後に定義します（[#57](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/57)）。
+- `n`: その局面の取り込み件数。`c(m)`: 候補 m が選ばれた件数。`k`: 候補数。
+- `s`: 平滑化の係数。既定値は 1.0 です（仮の値。#57）。
 
 評価値は降順に並べます。同点は入力の並び順を保ちます（安定ソート）。空モデルでは全候補が 0 になり、入力順のまま残ります。
+
+### 平滑化の係数 s の決め方（#57）
+
+同じ局面の中では `n` と `k` が全候補で同じなので、順位は `c(m)` だけで決まり、`s` の値に依存しません。`s` が効くのは評価値の大きさだけです。したがって、今の指し手の選択では `s` を実測で決める必要はありません。`s` を実測で決めるのは、評価値を αβ 探索の点数など他の評価と混ぜる時で、その混ぜる重みを対局で測って決めます（#57）。それまで `s` は 1.0 のままにします（仮の値。#57）。
 
 ## 検証規則
 
@@ -53,23 +55,62 @@ score(m) = (c(m) + s) / (n + s * k)
 
 候補が空のときは、順位が空で `source` が `empty` の結果を返します（例外にしません）。
 
+## USI エンジンへの接続
+
+`kadoka_yunomi_kobato`（`tools/yunomi_kobato/main.cpp`）は USI で動きます。対応するコマンドは次のとおりです。
+
+- `setoption name SampleFile value <path>`: 経路つき sample の JSON Lines からモデルを作る。失敗時は `info string SampleFile error` を返し、前のモデルを保ちます。
+- `setoption name Depth value N`: αβ 探索の深さ（既定 3）。
+- `setoption name MultiPV value K`: K が 2 以上なら、go の時に合法手を `info multipv` で列挙します（開始局面の多様化用。手の良し悪しは見ません）。
+- `position`: 平手または sfen から、moves を合法性つきで適用し、経路を記録します。不正なら前の局面と経路を保ちます。
+- `go`: 学習済みモデルの統計があれば評価値の最も高い手、無ければ αβ 探索の手を指します。`info string source <名前>` の後に `bestmove` を返します。
+
+ロジックは `kadoka_shogi_yunomi_kobato`（`tools/yunomi_kobato/src/yunomi_kobato.cpp`）にあり、テストは `tests/yunomi_kobato_test.cpp`（ctest `yunomi_kobato_test`）と `tests/yunomi_kobato_protocol_test.py`（ctest `yunomi_kobato_protocol_test`、実エンジンの対話）です。
+
+## 学習sampleの生成
+
+`kadoka_yunomi_sample_builder`（`tools/yunomi_kobato/sample_builder.cpp`）は対局記録から経路つき sample を作ります。手順は、`usi_match` の `games.jsonl` を `tools/yunomi_kobato/games_to_lines.py` で行に直し、builder に渡すことです。
+
+## 採用条件の測定（#57）
+
+### 方法
+
+- 学習データ: 未学習の `kadoka_yunomi_kobato`（αβ 深さ3、`go nodes 2000`）の自己対局 60 局（`usi_match`、seed 7、開始局面は 8 手の乱数）。結果は先手勝ち 8・後手勝ち 8・引き分け 44 でした。これを sample にすると 15,490 件（手番視点の結果: 勝ち 710・負け 700・引き分け 14,080）になり、TrainerV1 の統計を作りました。
+- 設定: `tools/yunomi_kobato/configs/` の例（`<ENGINE_DIR>` と `<SAMPLE_FILE>` は仮の値。実行時に実際のパスへ置き換える）。
+- 測定: 学習済み（`SampleFile` を設定した版を `a`）と未学習（`b`）を、`usi_match` で 100 局（seed 1、先後入れ替えの 50 組、開始局面 8 手、`go nodes 2000`、`max_plies` 320、同一の設定）。
+- 経路寄与: 測定対局の全局面（26,714 局面）で、経路つき統計が使えた割合と、局面のみの統計だけが使えた割合を数えました（`kadoka_yunomi_sample_builder --model`）。
+
+### 結果
+
+| 項目 | 結果 |
+| --- | --- |
+| 棋力（学習済み a 対 未学習 b） | 12 勝・12 敗・76 引き分け。スコア 0.5000、95% Wilson 区間 [0.4038, 0.5962]。判定は保留 |
+| 経路寄与（経路つき統計が使えた局面） | 338 局面（1.3%） |
+| 経路寄与（局面のみの統計だけが使えた局面） | 704 局面（2.6%） |
+
+### 閾値（測定の後に定めたもので、事前の登録ではありません）
+
+- 棋力: 95% 区間の下限が 0.5 以上なら合格、上限が 0.5 未満なら不合格、その間は保留（`usi_match` の既存の判定）。理由: 下限で見れば、ノイズによる誤った採用を防げるため。退けた案: 勝率だけで判定する（100 局では区間の幅が約 ±0.1 あり、誤判定が多い）。例の設定値 0.55 も退けた（100 局では下限が届きにくい）。
+- 経路寄与: 経路つき統計が使える局面の割合が 5% 以上（仮の値。#57）。理由: これ未満だと、経路の効果が勝率に現れる余地が小さいため。退けた案: 閾値を置かない（採用条件を満たせるかを判定できないため）。
+
+### 判定
+
+- 棋力: 保留（区間が 0.5 をまたぐ。学習の差は測れていない）。
+- 経路寄与: 不足（1.3% で、閾値 5% に届かない）。
+- 採用条件（同一条件の未学習評価で固有目的が改善し、既存制約を満たす）は、今回は満たしていません。学習データの量が少なく（60 局、経路が一致する局面が少ない）、学習器（[#428](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/428)）による本格的な学習は依存として残しています。
+
 ## 実装の場所
 
 | 部品 | 場所 |
 | --- | --- |
 | 評価器・情報源・結果の型 | `tools/path_evaluator/include/kadoka/path_evaluator/path_evaluator.hpp`（`PathAwareEvaluator`、`PathFeatureSource`、`TrainerModelSource`） |
-| 実装 | `tools/path_evaluator/src/path_evaluator.cpp` |
-| 実行口（CLI） | `tools/path_evaluator/main.cpp`（ターゲット `kadoka_path_evaluator`） |
-| CMake | `kadoka_shogi_path_evaluator`（依存: `kadoka_shogi_ai_package`、`kadoka_shogi_trainer_v1`） |
-| テスト | `tests/path_evaluator_test.cpp`（ctest 名 `path_evaluator_test`） |
-
-CLI の使い方は次のとおりです。学習sample（JSON Lines）を省くと空モデルになります。
-
-```text
-kadoka_path_evaluator --samples <file.jsonl> [--initial <sfen|startpos>] [--moves "<usi ...>"] --candidates "<usi ...>"
-```
-
-出力は `source: <名前>` の行、その後に `rank`・`move`・`score` の表（タブ区切り）です。着手は CLI で合法性を確かめてから履歴に記録します。
+| 評価器の実装 | `tools/path_evaluator/src/path_evaluator.cpp` |
+| 評価の CLI | `tools/path_evaluator/main.cpp`（ターゲット `kadoka_path_evaluator`） |
+| USI エンジンの対局ロジック | `tools/yunomi_kobato/include/kadoka/yunomi_kobato/yunomi_kobato.hpp`、`tools/yunomi_kobato/src/yunomi_kobato.cpp` |
+| USI エンジン | `tools/yunomi_kobato/main.cpp`（ターゲット `kadoka_yunomi_kobato`） |
+| 学習sampleの生成 | `tools/yunomi_kobato/sample_builder.cpp`（ターゲット `kadoka_yunomi_sample_builder`）、`tools/yunomi_kobato/games_to_lines.py` |
+| CMake | `kadoka_shogi_path_evaluator`、`kadoka_shogi_yunomi_kobato`（依存: `kadoka_shogi_ai_package`、`kadoka_shogi_trainer_v1`、`kadoka_shogi_alpha_beta`） |
+| テスト | `tests/path_evaluator_test.cpp`、`tests/yunomi_kobato_test.cpp`、`tests/yunomi_kobato_protocol_test.py` |
 
 ## テスト観点
 
@@ -83,9 +124,10 @@ kadoka_path_evaluator --samples <file.jsonl> [--initial <sfen|startpos>] [--move
 - 候補が空のとき、空の順位と `empty` を返すこと。
 - 同点の候補が入力順を保つこと。
 
-## 未了と残件
+`tests/yunomi_kobato_test.cpp` と `tests/yunomi_kobato_protocol_test.py` は、未学習時の αβ 退避、経路つきモデルでの学習手、経路が違う時の退避、不正な手で状態を保つこと、存在しないモデルの報告を確認します。
 
-- 採用条件（[#57](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/57)）: 「同一条件の未学習評価で固有目的が改善」の比較は、まだ実施していません。閾値は実測後に定義します（#57）。経路寄与・棋力の測定は次の作業です（#57）。
-- 平滑化の係数 1.0 は仮の値です（#57）。
-- 評価器は USI のエンジンへ接続していません。今回は局面と経路から候補を順位づける最小の境界だけです（#57）。実際の指し手選択への組み込みは次の作業です（#57）。
-- 学習の入口（学習データの選び方、N局ごとの学習）は、この v1 の範囲外です。
+## 残件
+
+- #57 採用条件: 今回の測定では未達（棋力は保留、経路寄与は 1.3%）。学習データを増やすことと、学習器（#428）による本格的な学習が必要です。
+- #57 閾値（経路寄与 5%）は仮の値です。測定の後に定めたものなので、次の測定で見直します。
+- 学習の入口（学習データの選び方、N局ごとの学習、リーグからの学習）は、学習器（#428）の範囲で、この v1 の範囲外です。

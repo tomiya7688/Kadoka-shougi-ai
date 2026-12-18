@@ -62,10 +62,12 @@
 
 ## 5. 実装後の更新（2026-12-18）
 
-- #57: 完了条件 4 項目（evaluator・path input・fallback・tests）を最小実装した。場所は [経路つき候補評価 v1](../../ai/mine_learning/PATH_AWARE_EVALUATOR_V1.md) と [湯のみコウモリ v1](../../ai/mine_learning/YUNOMI_KOBATO_V1.md) の対応表を参照。
-- #57 の残件: 採用条件の実測と閾値（実測後に定義）、平滑化の係数（仮の値。#57）、USI エンジンへの接続（#57）。上の「2」「3」の節の #57 項目は、この更新で一部解消した。
-- #58: 完了条件 3 項目は既存実装を確認し、`training_sample_test` が成功することを確かめた。Dataset Pool への登録は完了条件に無いため対象外（#58）。
-- 依存: 共通部分（リーグ対局の時間切れ、駒損と玉の安全度のコマンド）には依存しない。評価器は局面・経路・学習器だけで動く。
+- #57: 完了条件 4 項目（evaluator・path input・fallback・tests）を実装した。場所は [経路つき候補評価 v1](../../ai/mine_learning/PATH_AWARE_EVALUATOR_V1.md) と [湯のみコウモリ v1](../../ai/mine_learning/YUNOMI_KOBATO_V1.md) の対応表を参照。
+- #57 USI 接続: `kadoka_yunomi_kobato`（`tools/yunomi_kobato/`）で、学習済みモデルがあれば経路つきの手、無ければ αβ 探索で指す。`usi_match` で対局できる。
+- #57 採用条件: 未学習版との 100 局（`usi_match`）で測定。棋力は保留（12 勝 12 敗 76 分、95% 区間 [0.4038, 0.5962]）、経路の統計が使えた局面は 1.3%。採用条件は未達。閾値と判定の理由は設計書に書いた。
+- #57 の残件: 学習器（#428）による学習と、学習データの量を増やした測り直し。平滑化の係数 1.0 は仮の値（#57）。
+- #58: 完了条件 3 項目は既存実装を確認し、`training_sample_test` が成功することを確かめた。対局記録から sample を作る `kadoka_yunomi_sample_builder` を追加した。Dataset Pool への登録は、Registry が実データを保存せずメタデータだけを扱うため対象外（判断は [TrainingSample v1](../../training/TRAINING_SAMPLE_V1.md) に記載）。
+- 依存: 学習器（#428）。共通部分（リーグ対局の時間切れ、駒損と玉の安全度のコマンド）には依存しない。
 
 ## 承認
 

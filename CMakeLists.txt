@@ -842,3 +842,32 @@ if(BUILD_TESTING)
   target_link_libraries(path_evaluator_test PRIVATE kadoka_shogi_path_evaluator)
   add_test(NAME path_evaluator_test COMMAND path_evaluator_test)
 endif()
+
+# { 責務: [kadoka_shogi_yunomi_kobato: 経路つき候補評価を使い、無ければ αβ 探索へ退く湯のみコウモリの対局ロジックを提供する（#57）], 依存: [kadoka_shogi_path_evaluator kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_yunomi_kobato tools/yunomi_kobato/src/yunomi_kobato.cpp)
+
+add_dependencies(kadoka_shogi_yunomi_kobato kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_yunomi_kobato PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yunomi_kobato/include)
+
+target_link_libraries(kadoka_shogi_yunomi_kobato PUBLIC kadoka_shogi_path_evaluator kadoka_shogi_alpha_beta kadoka_shogi_core)
+
+# { 責務: [kadoka_yunomi_kobato: 湯のみコウモリの USI エンジン（SampleFile があれば経路つきモデル、無ければ αβ 探索）を作る（#57）], 依存: [kadoka_shogi_yunomi_kobato] }
+add_executable(kadoka_yunomi_kobato tools/yunomi_kobato/main.cpp)
+target_link_libraries(kadoka_yunomi_kobato PRIVATE kadoka_shogi_yunomi_kobato kadoka_shogi_core)
+
+# { 責務: [kadoka_yunomi_sample_builder: 対局記録から経路つき学習sampleを作り、モデルでの経路の利用率を報告する（#58）], 依存: [kadoka_shogi_yunomi_kobato kadoka_shogi_training_sample] }
+add_executable(kadoka_yunomi_sample_builder tools/yunomi_kobato/sample_builder.cpp)
+target_link_libraries(kadoka_yunomi_sample_builder PRIVATE kadoka_shogi_yunomi_kobato kadoka_shogi_training_sample kadoka_shogi_path_evaluator)
+
+if(BUILD_TESTING)
+  # { 責務: [yunomi_kobato_test: 経路つき局面の入力・モデルの読込・未学習時の退避・不正入力時の状態保持をCTestに登録する（#57）], 依存: [kadoka_shogi_yunomi_kobato kadoka_shogi_training_sample] }
+  add_executable(yunomi_kobato_test tests/yunomi_kobato_test.cpp)
+  target_link_libraries(yunomi_kobato_test PRIVATE kadoka_shogi_yunomi_kobato kadoka_shogi_training_sample)
+  add_test(NAME yunomi_kobato_test COMMAND yunomi_kobato_test)
+
+  # { 責務: [yunomi_kobato_protocol_test: USI の対話（SampleFile・position・go）を実エンジンで確かめる（#57・#58）], 依存: [kadoka_yunomi_kobato kadoka_yunomi_sample_builder] }
+  add_test(NAME yunomi_kobato_protocol_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/yunomi_kobato_protocol_test.py
+                   $<TARGET_FILE:kadoka_yunomi_kobato> $<TARGET_FILE:kadoka_yunomi_sample_builder>)
+endif()

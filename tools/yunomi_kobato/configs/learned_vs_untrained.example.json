@@ -1,0 +1,28 @@
+{
+  "engines": {
+    "a": {
+      "name": "yunomi_learned",
+      "command": "<ENGINE_DIR>/kadoka_yunomi_kobato",
+      "options": {
+        "SampleFile": "<SAMPLE_FILE>"
+      }
+    },
+    "b": {
+      "name": "yunomi_untrained",
+      "command": "<ENGINE_DIR>/kadoka_yunomi_kobato",
+      "options": {}
+    }
+  },
+  "match": {
+    "games": 100,
+    "seed": 1,
+    "go": {
+      "nodes": 2000
+    },
+    "max_plies": 320,
+    "opening_plies": 8,
+    "jobs": 4,
+    "timeout_margin_ms": 5000,
+    "pass_threshold": 0.5
+  }
+}
