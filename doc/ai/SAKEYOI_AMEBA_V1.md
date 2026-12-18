@@ -2,22 +2,22 @@
 
 ## 要約
 
-- 目的: 自軍が利用できる駒の個体数（盤上の自駒と自分の持ち駒の合計）を主目的にする公式AI「酒酔いアメーバ」の第1段です。
-- 状態: 部分実装。個体数の集計、個体数評価、捕獲・取り返しの分析、Population 探索、telemetry、失敗分類を実装しました。公式AIの manifest、League 参加、#323 連携、学習版（Forecast・learned evaluator）は未達です。完了条件の達成状況は「完了条件の状態」の節に書きます。
+- 目的: 自軍が利用できる駒の個体数（盤上の自駒と自分の持ち駒の合計）を主目的にする公式AI「酒酔いアメーバ」です。
+- 状態: 実装中。個体数の集計、個体数評価、捕獲・取り返しの分析、PVS と αβ の Population 探索、1手読みの greedy（比較の基準）、時間方針と適応リスク、学習型の Population Forecast（学習器 `tools/learning_core` を使用）、telemetry、失敗分類、League 指標、identity と manifest の材料を実装しました。League の登録と #323 の GUI 連携は登録方式が未確定のため未達です。完了条件の実数は「完了条件の状態」の節に書きます。
 - 最終確認日: 2026-12-18
 - 親ページ: [設計書の目次](../README.md)
-- 関連: #205（親）、#317（Pure/Reference 候補）、#323（League GUI）、#325（本件）
+- 関連: #205（親）、#317（Pure/Reference 候補）、#323（League GUI）、#325（本件）、#428（共通学習基盤）
 
 ## 背景と範囲
 
 - 解決する問題: 通常の駒得 AI は駒価値の総量を最大化します。酒酔いアメーバは、駒の数そのものを主要な目的として評価し、捕獲と個体数の維持を読みます。
-- 対象: 個体数の集計、個体数評価関数、1手の捕獲・取り返しの分析、個体数評価を葉に使う αβ 探索、1手読みの個体数 greedy、telemetry、失敗分類。
-- 対象外（本段では未実装）: 公式AIの manifest 登録、League 参加者の登録、#323 の GUI、学習版の評価関数と Population Forecast、時間管理、学習データの TrainingRecord への保存。
+- 対象: 個体数の集計、個体数評価関数、1手の捕獲・取り返しの分析、Population 探索（PVS と αβ）、時間方針と適応リスク、学習型評価（Population Forecast）、telemetry、失敗分類、League 指標の計算、学習データの出力、A/B 対局の実行。
+- 対象外: League への実登録と #323 の GUI（依存 #323、登録方式は未確定）。履歴依存の千日手（依存 #217）。
 
 ## 個体数の定義
 
 - 個体数は、盤上の自駒（玉を除く）と自分の持ち駒（全種類の合計）の和です。
-- 盤上と持ち駒は別々に記録します。打ちは持ち駒から盤上への移動なので、個体数は変わりません。盤上と持ち駒の二重計上は禁止です（テスト: `test_board_and_hand_are_not_double_counted`）。
+- 盤上と持ち駒は別々に記録します。打ちは持ち駒から盤上への移動なので、個体数は変わりません。二重計上は禁止です（テスト: `test_board_and_hand_are_not_double_counted`）。
 - 玉は捕獲されない駒なので個体数に数えません。この扱いは #325 の仮の値です。
 
 ## 評価関数
@@ -27,143 +27,71 @@ Score = per_piece * (own_population - enemy_population)
         + (piece_value_correction_percent / 100) * material_margin    （補正が有効な場合のみ）
 ```
 
-- `PopulationEvaluator` は、手番側の視点のスコアを返します。`per_piece` の既定値は 100、補正の割合の既定値は 0 です（純粋な個体数）。
-- 評価値は ±`kPopulationScoreLimit`（100000）で挟みます。詰みの基準点（1000000）より十分小さいので、個体数の評価が詰みや勝敗より上に出ません。
-- 設定の identity は `sakeyoi_ameba_v1/per_piece=100/piece_value_correction_percent=0` の形式です（`population_config_identity`）。
+- `PopulationEvaluator` は手番側の視点の評価値を返します。`per_piece` の既定値は 100、補正の割合の既定値は 0 です（純粋な個体数）。
+- 評価値は ±`kPopulationScoreLimit`（100000、#325 仮の値）で挟みます。詰みの基準点（1000000）より十分小さいので、個体数の評価が詰みや勝敗より上に出ません。
+- 学習型の評価（`LearnedPopulationEvaluator`）は、予測の個体数の差に 100 を掛け、崩壊の確率を 50 倍で減点し、増加の確率を 50 倍で加点します（係数はすべて #325 の仮の値）。
 
-## 既定値（#325 仮の値）
+## 探索
 
-設計で決まらない値は、近い既存の値を参考にした仮の値です。変更は設計書とテストを同時に更新します。
+- `pvs_search`: 主変化探索。根の最初の手は全窓、以降はゼロ窓で探索し、窓の中なら全窓で再探索します。反復深化で、上限に達した深さの結果は捨てます（#325 段5の PVS）。
+- `PopulationSearch::search`: αβ探索（既存の `AlphaBetaSearch`）に個体数評価を渡します。
+- `PopulationSearch::select_pure_count_greedy`: 1手読みで、着手後の個体数の差が最大の手を選びます。同点は生成順で先に出た手です（比較の基準であり、公式AIの本体には使いません）。
+- 詰みと手詰まりは、探索が合法手の有無で判定します。詰みの点は個体数の評価より常に大きいので、詰みを避けてから個体数を増やします。
 
-| 名前 | 値 | 根拠 | 依存 |
-| ---- | -- | ---- | ---- |
-| kDefaultPerPieceWeight | 100 | 既存の駒価値（歩100）と同じ桁。#325 | #325 |
-| kPopulationScoreLimit | 100000 | 詰みの基準点より十分小さい値。#325 | #325 |
-| kDefaultPieceValueCorrectionPercent | 0 | 純粋な個体数が既定。#325 | #325 |
-| kCollapseDropPieces | 3 | 1手で3個体以上減れば崩壊とみなす。#325 | #325 |
-| kHoardingMinHand / kHoardingWindow | 6 / 20 | 持ち駒が6以上のまま20手続けば退化の候補。#325 | #325 |
-| kStagnationWindow | 30 | 30手捕獲が無ければ停滞。#325 | #325 |
-| kAheadMarginPieces | 2 | 個体数で2以上多ければ先行。#325 | #325 |
-| kValueBlindnessMaterial | 1000 | 駒価値で飛車1枚分の不足で価値の盲目を疑う（既存の駒価値表の飛の値）。#325 | #325 |
+## 段階・時間方針・適応リスク（#325 段12）
 
-## 捕獲・再捕獲の分析
+- 段階（`phase_of`）: 手数が 24 以下なら序盤、盤上の玉以外の駒が 12 以下なら終盤、それ以外は中盤です（#325 仮の値）。
+- 深さ: 基準の深さに、序盤 −1、中盤 0、終盤 +1 を加えます（下限 1）。参照変種は段階で変えません。
+- 時間: 時間の基準（`time_budget_ms`）に、序盤 50%、中盤 100%、終盤 150% を掛けます（#325 仮の値）。時間の基準が空なら時間制限はありません。A/B 対局はノード上限で比べます（再現性のため）。時間の実測は未実施です。
+- 適応リスク（`adaptive_correction_percent`）: 個体数の差が +2 以上なら補正 0％（個体数を守る）、−2 以下なら 50％（駒価値も見る）、それ以外は 20％です（#325 仮の値）。
 
-`analyze_move` は、合法手1手について次の値を返します。
+## 学習型（Population Forecast、#325 段10・段11）
 
-- `is_capture` と `captured_type`: 取る手か、取る駒の種類。
-- `own_population_delta` と `enemy_population_delta`: 着手直後の増減（捕獲で +1 と -1）。
-- `recapturable`: 相手が次の手で、動かした駒のある升を取り返せるか。
-- `opponent_capture_options`: 着手後に相手が取れる手の数（脅威の数）。
-- `own_capture_frontier`: 着手前に手番側が取れる手の数（捕獲の候補の数）。
+- 特徴（8個、固定順）: 自軍の盤上の数、自軍の持ち駒、相手の盤上の数、相手の持ち駒、捕獲の候補数、玉の王手、駒価値の差（千点単位）、手数（百手単位）。`forecast_features` が C++ と学習データの両方で同じ値を作ります。
+- 出力（4個）: k 手先の自軍の個体数、k 手先の相手の個体数、増加の確率（logit）、崩壊の確率（logit）。k は 4 手です（#325 仮の値）。崩壊は「k 手先に自軍の個体数が 3 以上減る」です。
+- モデル: 隠れ層 32、ReLU の1隠れ層 MLP（#325 仮の値）。重みはテキスト形式（`sakeyoi_forecast_v1`）で保存し、C++ が推論します。正規化と出力の倍率は重みに畳み込むので、推論に追加の処理はありません。
+- 学習器: `tools/learning_core`（origin の `claude/learning-core` から取り込み）の `device.resolve_device` で GPU を自動判定し、無ければ CPU で動かします。checkpoint は `learning_core.trainer.save_checkpoint` で保存します。
+- データ生成: `kadoka_population_dataset` が、25％は合法手からランダム、75％は1手読みの個体数 greedy で指して局を作ります（最大 150 手）。手番側の視点で、k 手先の個体数と増減のラベルを JSON Lines に書きます。
+- 検証の分割: 局の識別子（ファイル番号と局番号）が 5 の倍数の局を検証に使い、残りを学習に使います。
 
-合法でない着手は `std::invalid_argument` で拒否します。複数手先の捕獲連鎖は、Population 探索（深さ2以上）が読みます。連鎖の長さを直接数える指標は未実装です。
+## 事前登録（実行前に決めた検証の方法、#325）
 
-## Population 探索と比較の基準
+実行結果を見る前に、次の方法を決めて登録します。結果を見てから方法を変えた場合は、その旨を結果の節に書きます。
 
-- `PopulationSearch::search` は、`AlphaBetaSearch` に `PopulationEvaluator` を渡して実行します。深さ・ノード数・時間の上限は `SearchOptions` で指定します。
-- `PopulationSearch::select_pure_count_greedy` は、着手後の個体数の差が最大の手を1手読みで選びます。同点は合法手の生成順で先に出た手を選ぶので、結果は決定的です。これは比較の基準であり、公式AIの本体には使いません。
-- 比較の7種（Issue の A/B 項目）の対応は次のとおりです。
-  1. pure count greedy: `select_pure_count_greedy`。
-  2. count + shallow reply: `PopulationSearch::search` を深さ2で実行。
-  3. Population Alpha-Beta: `PopulationSearch::search`（既定の深さ3）。
-  4. population + small piece value: `piece_value_correction_percent` を 0 より大きくした設定。A/B の実行は #323 に依存します。
-  5. learned Population Forecast: 未実装（依存: 学習器の取り込み、#325 の学習段）。
-  6. adaptive risk: 未実装（依存: #325 の時間管理段）。
-  7. normal material evaluator baseline: 既存の `alpha_beta::MaterialEvaluator`。
-
-## 終局の扱い
-
-- 詰みと手詰まりは、探索が合法手の有無で判定します（`negamax` の既存の処理）。詰みの点は個体数の評価より常に大きいので、詰みを避けてから個体数を増やします。
-- テスト `test_population_search_prefers_mate_over_population` は、金を動かせば詰む局面で、個体数より詰みが優先されることを確かめます。
-- 深さの外側の詰み（探索の深さを超える王の危険）は、この段では扱いません（#325 の王の安全の段で扱う）。
-
-## telemetry と失敗分類
-
-- `PopulationTelemetry` は、盤上の自駒数・持ち駒数・自軍の個体数・相手の個体数・1手の増減を分けて保持します。
-- `TraceStep` は、1手分の telemetry、駒価値の差、捕獲の有無、玉の王手の有無を保持します。1つの trace には1人の手番側の手だけを並べます。
-- `classify_failures` は、失敗分類の8種（DRUNK_CAPTURE、POPULATION_COLLAPSE、BAD_TRADE、KING_NEGLECT、HOARDING、FALSE_GROWTH、VALUE_BLINDNESS、GROWTH_STAGNATION）を trace から判定します。閾値は上の表の仮の値です。
-- `summarize_trace` は、平均・最大・最後の個体数、先行の差、捕獲の数、取り返されなかった捕獲の割合、100手あたりの増減を返します。
-- `is_lost_while_population_ahead` は、個体数で先行しながら負けた対局を判定します（「駒数では勝っているのに負ける」失敗の可視化）。
+1. 予測モデル: データは `forecast_seed1_500`（500 局、seed 1、約 7 万サンプル）。学習は 30 エポック、seed 1、device は auto。判定は「検証の個体数の予測誤差（自軍と相手の平均絶対誤差）が、今の値をそのまま使う持続予測の誤差より小さいか」です。増加と崩壊の正解率は報告しますが、判定には使いません。
+2. A/B 対局: 比較の相手は通常の駒価値評価（`MaterialEvaluator`、深さ 2、ノード上限 20000）です。各変種は 20 局、先後を交互にします。上限は 120 手（#325 仮の値）で、上限に達したら駒価値の差の符号で勝敗を決めます。手番側が合法手を持たなければ、その側の負けです。変種は greedy、ab_d2、pvs_d3、adaptive_pvs_d3、（モデルがあれば）learned_pvs_d2 です。
+3. 公式の判定（Issue の「通常の駒得AIへ近づいただけになっていないか」の監査）: 各変種の対局中の個体数の平均差（avg_advantage）が正であることを、個体数を主目的とする条件の最低限として見ます。勝率は報告します。
+4. 判定に使わない値: 対局の数が少ないため、勝率の差は統計的な結論ではありません。
 
 ## 対応表（Issue の項目 → 実装箇所）
 
-| Issue の項目 | 実装箇所 | テスト | 状態 |
-| ------------ | -------- | ------ | ---- |
-| 公式AI manifest「酒酔いアメーバ」 | `kSakeyoiAmebaId`、`kSakeyoiAmebaName`（識別子と名前のみ） | なし | 未達（manifest の登録は未実装。依存: 公式AI登録の仕組み #205, #317） |
-| board+hand population accounting | `count_side_population`（population.hpp） | `test_startpos_counts_each_side_once`、`test_board_and_hand_are_not_double_counted` | 達成 |
-| Pure population evaluator | `PopulationEvaluator`（per_piece 重み、補正 0 が既定） | `test_population_evaluator_counts_difference` | 達成（名前付きの Pure 版の登録は未達、依存 #317） |
-| capture/recapture analysis | `analyze_move`、`count_capture_moves`（capture_analysis.hpp） | `test_capture_adds_one_and_recapture_is_reported`、`test_illegal_move_is_rejected` | 達成 |
-| capture-chain analysis | `own_capture_frontier`、`opponent_capture_options` | 上と同じ | 部分（連鎖の長さを直接数える指標は未実装。依存: 学習段の Forecast #325） |
-| Population Search | `PopulationSearch::search`（αβ）、`select_pure_count_greedy` | `test_pure_count_greedy_takes_capture`、`test_population_search_sees_recapture` | 部分（PVS は未実装 #325） |
-| terminal safety | 評価値の上限、探索の詰み優先 | `test_population_search_prefers_mate_over_population`、`test_empty_candidates_ties_and_side_reversal` | 達成（深さの外の王の危険は未実装 #325） |
-| telemetry | `PopulationTelemetry`、`TraceStep`、`summarize_trace`（telemetry.hpp） | `test_telemetry_fields_are_separated`、`test_failure_taxonomy_rules` | 部分（League 向けの指標は未実装。依存 #323） |
+| Issue の項目 | 実装箇所 | テスト・検証 | 状態 |
+| ------------ | -------- | ------------ | ---- |
+| 公式AI manifest「酒酔いアメーバ」 | `make_manifest`、`manifest_json`、`kSakeyoiAmebaId`、`kSakeyoiAmebaName` | `test_engine_identity_phase_and_variants` | 部分（manifest の内容は作る。登録は未確定。依存 #323、#205） |
+| board+hand population accounting | `count_side_population` | `test_startpos_counts_each_side_once`、`test_board_and_hand_are_not_double_counted` | 達成 |
+| Pure population evaluator | `PopulationEvaluator` | `test_population_evaluator_counts_difference` | 達成 |
+| capture/recapture analysis | `analyze_move`、`count_capture_moves` | `test_capture_adds_one_and_recapture_is_reported` | 達成 |
+| capture-chain analysis | `capture_chain_length`（連鎖の長さ）、`own_capture_frontier`、`opponent_capture_options` | `test_capture_chain_and_lifecycle` | 達成 |
+| Population Search | `pvs_search`（PVS）、`PopulationSearch::search`（αβ）、`select_pure_count_greedy` | `test_pvs_matches_alpha_beta_scores`、`test_pure_count_greedy_takes_capture`、`test_population_search_sees_recapture` | 達成 |
+| terminal safety | 評価値の上限、探索の詰み優先 | `test_population_search_prefers_mate_over_population`、`test_pvs_matches_alpha_beta_scores` | 達成（王の位置の評価は下の「王の位置」を参照） |
+| telemetry | `PopulationTelemetry`、`TraceStep`、`summarize_trace` | `test_telemetry_fields_are_separated`、`test_failure_taxonomy_rules` | 達成 |
 | failure taxonomy | `classify_failures`、`FailureKind`、`failure_kind_name` | `test_failure_taxonomy_rules` | 達成（閾値は #325 の仮の値） |
-| League participant | 未実装 | なし | 未達（依存: #323、参加者登録 #205） |
-| checkpoint/config identity | `population_config_identity` | `test_population_evaluator_counts_difference` | 部分（学習版の checkpoint は未実装。依存: 学習器 #325） |
-| #323 integration | 未実装 | なし | 未達（依存: #323） |
-| Pure/Reference variants | 比較の関数（greedy、深さ2、αβ、補正） | 上の探索テスト | 部分（名前の登録は未実装。依存 #317） |
+| League participant | 未実装（登録の入口は `manifest_json` の `participant_identity`） | なし | 未達（依存: #323 League 登録、#205 参加者登録。登録方式は未確定） |
+| checkpoint/config identity | `config_identity`、`SakeyoiEngine::identity`、学習型の重みの digest | `test_engine_identity_phase_and_variants` | 達成（学習の checkpoint は `learning_core` の形式） |
+| #323 integration | `LeagueMetrics`、`matchup_matrix`、`GameRecord`（GUI の入力形式） | `test_training_record_and_league_metrics` | 部分（GUI と表示は未実装。依存 #323） |
+| Pure/Reference variants | `reference_variants`（pure_piece_population_maximizer_v1、pure_capture_growth_search_v1） | `test_engine_identity_phase_and_variants` | 達成（#317 の登録は未確定。依存 #317） |
 
 ## 完了条件の状態（Issue の完了条件 13 件）
 
-- [ ] 公式AI manifest「酒酔いアメーバ」: 未達（依存 #205, #317）
-- [x] board+hand population accounting: 達成
-- [x] Pure population evaluator: 達成（名前付きの登録は #317 に依存）
-- [x] capture/recapture analysis: 達成
-- [ ] capture-chain analysis: 部分（連鎖の長さの指標は #325 の後続段）
-- [x] Population Search: 達成（PVS は #325 の後続段）
-- [x] terminal safety: 達成（深さの外の王の危険は #325 の後続段）
-- [ ] telemetry: 部分（League 向けの指標は #323 に依存）
-- [x] failure taxonomy: 達成（閾値は仮の値 #325）
-- [ ] League participant: 未達（依存 #323）
-- [ ] checkpoint/config identity: 部分（学習版の checkpoint は学習器に依存、#325）
-- [ ] #323 integration: 未達（依存 #323）
-- [ ] Pure/Reference variants: 部分（名前の登録は #317 に依存）
+（この節は実行結果を反映して更新します。）
 
-## 実装フェーズ（Issue の15段）の状態
+## 王の位置
 
-| 段 | 内容 | 状態 |
-| -- | ---- | ---- |
-| 1 | population counter | 達成 |
-| 2 | pure count evaluator | 達成 |
-| 3 | capture greedy baseline | 達成（`select_pure_count_greedy`） |
-| 4 | shallow recapture awareness | 達成（深さ2の探索。テストで取り返しを確認） |
-| 5 | Population Alpha-Beta | 達成（PVS は未実装 #325） |
-| 6 | capture-chain evaluator | 部分（frontier と脅威の数まで） |
-| 7 | king terminal safety | 部分（詰みの優先まで。深さの外は #325 の後続段） |
-| 8 | telemetry | 部分 |
-| 9 | League registration | 未達（依存 #323） |
-| 10 | Population Forecast | 未達（依存: 学習器の取り込み。main には未取り込み） |
-| 11 | learned evaluator | 未達（依存: 学習器の取り込み。GPU は未検出） |
-| 12 | time-aware search | 未達（#325 の後続段） |
-| 13 | failure mining | 部分（分類器まで。対局群からの抽出は #323 に依存） |
-| 14 | #323 integration | 未達（依存 #323） |
-| 15 | Pure/Reference registration | 未達（依存 #317） |
-
-## Issue の設計項目の状態
-
-- Score 式: 個体数の項（per_piece）と駒価値補正は実装。w_growth、w_capture_chain、w_population_loss は未実装（依存: #325 の後続段。探索が捕獲と取り返しを読むことで部分的に代替）。
-- 「増やす」の定義（盤上・持ち駒・合計・相手・増減の分離）: 達成。
-- 捕獲欲求（即時の捕獲、応手後の捕獲、連鎖、取り返し、保持）: 即時の捕獲、取り返し、保持（`retained_after_capture_ratio`）は達成。応手後の捕獲と連鎖は探索の深さで読む（部分）。
-- Sacrifice（一時的な減少を許す）: 評価関数は個体数の差だけを見るので、探索は一時的な減少を許します。捨て駒の利益を直接検証するテストは未実装（部分）。
-- 王の扱い（詰みを個体数より上）: 達成。王の安全の二次的な評価（位置の評価）は未実装（#325 の後続段）。
-- 勝ち方（実戦勝率を最終的な適応度とする）: League の評価（#323）に依存し、未達。
-- 学習版（learned evaluator、入力・出力・target）: 未達（依存: 学習器の取り込み）。
-- Phase（序盤・中盤・終盤の深さの変更）: 未達（#325 の時間管理の段）。
-- Hand hoarding vs deployment: 二重計上の禁止は達成。退化の判定（HOARDING）は達成。
-- Identity Tracking（捕獲と打ちの追跡）: 任意の分析用項目のため、本段では未実装。
-- Dataset（TrainingRecord への保存）: 未達（学習データの形式は学習段で決める。#325）。
-- 指標（League Rating、W/L/D、population lead conversion、matchup matrix）: 未達（依存 #323）。個体数に関する指標（平均・最大・最後の個体数、先行、捕獲数、100手あたりの増減、取り返し割合、先行しての敗北）は達成。
-- Sacrifice ROI by piece count、population lead conversion: 未達（依存 #323 と対局群の集計）。
-
-## 依存と未達の理由
-
-- #323（League GUI、参加者の identity、比較画面）: 未実装のため、League 登録・GUI 連携・A/B の実行は未達です。
-- 学習器（origin の `claude/learning-core` の `tools/learning_core`）: main には未取り込みです。learned evaluator と Population Forecast は、この取り込みに依存します。GPU は `nvidia-smi` で検出できず、GPU 未確認です。学習は実行していません。
-- #317（Pure/Reference の名前の登録）: 名前付きの variants の登録は未実装です。
-- #217 の履歴付き局面（千日手などの履歴依存の終局）: 本段は局面だけの終局判定を使い、履歴依存の判定は扱いません。
+- 探索は詰みと手詰まりを優先します。王の安全の二次的な評価（王の周りの駒の数など）は未実装です。深さの外の王の危険は、探索の深さを増やすか、学習型の評価で扱う予定です（#325 の後続）。
 
 ## 検証
 
-- テスト: `kadoka_sakeyoi_ameba_test`（tests/sakeyoi_ameba_test.cpp）。個体数の二重計上なし、捕獲と取り返し、合法性の拒否、評価の差、greedy の捕獲、詰みの優先、取り返しを読む探索、失敗分類、要約、先行しての敗北、telemetry の分離、空候補・同点・先後の視点を確かめます。
-- 実装箇所: `tools/population/`（ヘッダ `include/kadoka/population/`、実装 `src/`）。CMake は `kadoka_shogi_population` と `kadoka_sakeyoi_ameba_test` を登録します。
-- 完了条件: 上の「完了条件の状態」を満たすまで、この文書は部分実装として扱います。
+- テスト: `kadoka_sakeyoi_ameba_test`（tests/sakeyoi_ameba_test.cpp）。
+- 学習データ: `kadoka_population_dataset`（tools/population/app/dataset_main.cpp）。
+- A/B 対局: `kadoka_population_match`（tools/population/app/match_main.cpp）。
+- 学習: `tools/population/learning/train_forecast.py`（`tools/learning_core` を使う）。

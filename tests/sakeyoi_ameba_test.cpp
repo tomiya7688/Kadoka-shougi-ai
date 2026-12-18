@@ -1,6 +1,11 @@
+#include "kadoka/population/analysis_records.hpp"
 #include "kadoka/population/capture_analysis.hpp"
+#include "kadoka/population/capture_chain.hpp"
+#include "kadoka/population/engine.hpp"
+#include "kadoka/population/learned_evaluator.hpp"
 #include "kadoka/population/population.hpp"
 #include "kadoka/population/population_search.hpp"
+#include "kadoka/population/pvs_search.hpp"
 #include "kadoka/population/telemetry.hpp"
 
 #include <cstddef>
@@ -351,6 +356,175 @@ void test_empty_candidates_ties_and_side_reversal() {
             "the score is from the side to move (white holds two pieces)");
 }
 
+/* {
+  "責務": "test_pvs_matches_alpha_beta_scores: 主変化探索と αβ探索が同じ深さで同じ評価値を返し、詰みを見つけることを検証する",
+  "処理": ["1: 初形と詰みの局面で両者の評価値を比べる", "2: 上限が0の入力を拒否することを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_pvs_matches_alpha_beta_scores() {
+    const PopulationEvaluator evaluator{};
+    SearchOptions options;
+    options.max_depth = 2;
+    const Position start = Position::startpos();
+    const auto pvs = kadoka::population::pvs_search(evaluator, start, options);
+    const auto ab = kadoka::alpha_beta::AlphaBetaSearch(evaluator).search(start, options);
+    require(pvs.score == ab.score, "pvs and alpha-beta agree at depth 2");
+    require(pvs.depth_reached == 2 && pvs.best_move.has_value(), "pvs completes depth 2");
+
+    const Position mate = Position::from_sfen("8k/6G2/9/9/9/9/9/9/K6R1 b - 1");
+    const auto mated = kadoka::population::pvs_search(evaluator, mate, options);
+    require(mated.best_move && mated.best_move->to == Square{2, 2}, "pvs finds the mate");
+    require(mated.score > kPopulationScoreLimit, "pvs keeps the mate above population scores");
+
+    bool rejected = false;
+    try {
+        SearchOptions bad;
+        bad.max_depth = 0;
+        (void)kadoka::population::pvs_search(evaluator, start, bad);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "max_depth 0 is rejected");
+}
+
+/* {
+  "責務": "test_capture_chain_and_lifecycle: 捕獲連鎖の長さと、個体の出入りの記録を検証する",
+  "処理": ["1: 取り返しの無い局面の連鎖は1、取り返せる局面は2であることを確かめる", "2: 捕獲と打ちの出入りが1件ずつ記録されることを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_capture_chain_and_lifecycle() {
+    const Position safe = Position::from_sfen("4k4/9/9/9/4p4/9/9/9/4R3K b - 1");
+    require(kadoka::population::capture_chain_length(safe, 4) == 1, "one capture and no reply capture");
+    const Position guarded = Position::from_sfen("9/9/9/9/4pk3/9/9/9/4R3K b - 1");
+    require(kadoka::population::capture_chain_length(guarded, 4) == 2, "capture then the king retakes");
+    require(kadoka::population::capture_chain_length(Position::startpos(), 4) == 0, "no capture at the start");
+
+    const Move capture{Square{5, 9}, Square{5, 5}, PieceType::None, false};
+    const auto events = kadoka::population::lifecycle_events(safe, capture);
+    require(events.size() == 1 && events[0].kind == kadoka::population::PieceEventKind::Captured,
+            "a capture is recorded once as captured");
+    const Position hand = Position::from_sfen("4k4/9/9/9/9/9/9/4P4/4K4 b P 1");
+    const Move drop{std::nullopt, Square{3, 5}, PieceType::Pawn, false};
+    const auto deployed = kadoka::population::lifecycle_events(hand, drop);
+    require(deployed.size() == 1 && deployed[0].kind == kadoka::population::PieceEventKind::Deployed,
+            "a drop is recorded once as deployed");
+}
+
+/* {
+  "責務": "test_training_record_and_league_metrics: 学習記録の1行の形式と、League 指標（勝率・勝ち転換・先行しての敗北・組み合わせ）を検証する",
+  "処理": ["1: 学習記録の1行に必要な項目が並ぶことを確かめる", "2: 対局記録から勝率・先行からの勝ち転換・先行しての敗北を求める", "3: 組み合わせの行列が相手ごとに分かれることを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_training_record_and_league_metrics() {
+    kadoka::population::PopulationTrainingRecord record;
+    record.ply = 7;
+    record.population_label = "game-1";
+    const std::string line = kadoka::population::training_record_json_line(record);
+    require(line.find("\"retained_population_after_n\"") != std::string::npos &&
+                line.find("\"ply\": 7") != std::string::npos,
+            "training record line has the fields");
+    require(line.find('\n') == std::string::npos, "training record is one line");
+
+    using kadoka::population::GameRecord;
+    std::vector<GameRecord> games{
+        {"A", "B", 1, true, 3.0, 4},
+        {"A", "B", -1, true, 2.0, -1},
+        {"A", "B", 0, false, 0.0, 0},
+        {"A", "C", 1, false, 1.0, 1},
+    };
+    const auto metrics = kadoka::population::compute_league_metrics(games);
+    require(metrics.games == 4 && metrics.wins == 2 && metrics.draws == 1 && metrics.losses == 1,
+            "wins, draws and losses are counted");
+    require(metrics.win_rate == (2.0 + 0.5) / 4.0, "win rate counts a draw as a half");
+    require(metrics.ahead_games == 2 && metrics.lost_while_ahead == 1, "games lost while ahead");
+    require(metrics.lead_conversion && *metrics.lead_conversion == 0.5, "lead conversion is wins among ahead games");
+
+    const auto matrix = kadoka::population::matchup_matrix(games);
+    require(matrix.size() == 2 && matrix.at({"A", "B"}).games == 3 && matrix.at({"A", "C"}).wins == 1,
+            "matchup matrix splits by opponent");
+}
+
+/* {
+  "責務": "test_learned_evaluator_text_model: テキスト形式の予測モデルを読み、固定の出力から評価値を求めることを検証する",
+  "処理": ["1: 隠れ層1の固定の重みを読む", "2: 評価値が 100*(3-1)+50*0.5-50*0.5 = 200 になることを確かめる", "3: 形式違いと個数違いを拒否する"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_learned_evaluator_text_model() {
+    const std::string text = "sakeyoi_forecast_v1 8 1\n"
+                             "0 0 0 0 0 0 0 0\n"
+                             "1\n"
+                             "0 0 0 0\n"
+                             "3 1 0 0\n";
+    const auto model = kadoka::population::ForecastModel::from_text(text);
+    require(!model.digest().empty(), "model has a digest");
+    const kadoka::population::LearnedPopulationEvaluator evaluator(model);
+    require(evaluator.evaluate(Position::startpos()) == 200, "fixed outputs give 200");
+
+    bool rejected = false;
+    try {
+        (void)kadoka::population::ForecastModel::from_text("sakeyoi_forecast_v1 8 1\n0 0\n");
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "a short model is rejected");
+}
+
+/* {
+  "責務": "test_engine_identity_phase_and_variants: 公式AIの identity・段階・適応リスク・参照変種・manifest を検証する",
+  "処理": ["1: 終盤の局面が終盤と判定されることを確かめる", "2: 適応リスクの割合が先行・遅れ・均衡で変わることを確かめる", "3: 学習型でモデル無しを拒否し、identity が設定で変わることを確かめる", "4: 参照変種の名前と manifest の内容を確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_engine_identity_phase_and_variants() {
+    using namespace kadoka::population;
+    require(phase_of(Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 30")) == Phase::Endgame, "endgame by pieces");
+    require(phase_of(Position::startpos()) == Phase::Opening, "opening by ply");
+    require(adaptive_correction_percent(2) == kAdaptiveCorrectionAhead, "ahead protects the population");
+    require(adaptive_correction_percent(-2) == kAdaptiveCorrectionBehind, "behind uses value");
+    require(adaptive_correction_percent(0) == kAdaptiveCorrectionNeutral, "neutral");
+
+    SakeyoiConfig learned;
+    learned.evaluator = EvaluatorKind::Learned;
+    bool rejected = false;
+    try {
+        SakeyoiEngine bad(learned);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "a learned config needs a model");
+
+    SakeyoiConfig pvs;
+    SakeyoiConfig greedy;
+    greedy.search = SearchKind::PureCountGreedy;
+    require(config_identity(pvs, "") != config_identity(greedy, ""), "identity changes with search");
+    require(config_identity(pvs, "").find("search=pvs") != std::string::npos, "identity names the search");
+
+    const SakeyoiEngine engine(pvs);
+    require(engine.choose_move(Position::startpos()).has_value(), "the engine chooses a move at the start");
+    const auto manifest = make_manifest(engine);
+    require(manifest.participant_identity == engine.identity(), "manifest uses the engine identity");
+    require(manifest_json(manifest).find("\"id\": \"sakeyoi_ameba_v1\"") != std::string::npos, "manifest id");
+
+    const auto variants = reference_variants();
+    require(variants.size() == 2 && variants[0].name == "pure_capture_growth_search_v1" &&
+                variants[1].name == "pure_piece_population_maximizer_v1",
+            "reference variant names");
+}
+
 } // namespace
 
 /* {
@@ -374,6 +548,11 @@ int main() {
         test_failure_taxonomy_rules();
         test_telemetry_fields_are_separated();
         test_empty_candidates_ties_and_side_reversal();
+        test_pvs_matches_alpha_beta_scores();
+        test_capture_chain_and_lifecycle();
+        test_training_record_and_league_metrics();
+        test_learned_evaluator_text_model();
+        test_engine_identity_phase_and_variants();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;
