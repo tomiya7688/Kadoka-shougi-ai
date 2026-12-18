@@ -376,6 +376,22 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_ego_guitar: エゴギターマシーンの Gumbel 根候補選択・Sequential Halving・PUCT比較・予算配分・バッチ計画・manifest を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_ego_guitar tools/ego_guitar/src/ego_guitar_search.cpp)
+
+target_include_directories(kadoka_shogi_ego_guitar PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ego_guitar/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_ego_guitar_search_test: Gumbel根探索・SH・取消・期限・不正入力・PUCT比較・予算配分・バッチ計画・manifest を検証する], 依存: [kadoka_shogi_ego_guitar] }
+  add_executable(kadoka_ego_guitar_search_test tests/ego_guitar_search_test.cpp)
+  target_link_libraries(kadoka_ego_guitar_search_test PRIVATE kadoka_shogi_ego_guitar)
+  add_test(NAME kadoka_ego_guitar_search_test COMMAND kadoka_ego_guitar_search_test)
+endif()
+
+# { 責務: [kadoka_ego_guitar_synthetic_bench: 合成問題で 10〜256 simulation の Gumbel と PUCT の最善手一致率を出す（実戦強度ではない）], 依存: [kadoka_shogi_ego_guitar] }
+add_executable(kadoka_ego_guitar_synthetic_bench tools/ego_guitar/bench/synthetic_bench.cpp)
+target_link_libraries(kadoka_ego_guitar_synthetic_bench PRIVATE kadoka_shogi_ego_guitar)
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
