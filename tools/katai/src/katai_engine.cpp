@@ -20,7 +20,7 @@ namespace kadoka::katai {
 namespace {
 
 // {
-//   責務: [kMaterialScale: 素材の悪化量を [0,1] に正規化する除数（暫定値。bad_move_evaluator.cpp と同じ）],
+//   責務: [kMaterialScale: 素材の悪化量を [0,1] に正規化する除数（暫定（#200）値。bad_move_evaluator.cpp と同じ）],
 //   補足: [#200 で実測後に定義する]
 // }
 constexpr double kMaterialScale = 20.0; // #200 の仮値

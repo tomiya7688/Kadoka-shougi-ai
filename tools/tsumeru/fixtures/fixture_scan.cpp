@@ -126,6 +126,47 @@ Grid random_grid(std::mt19937& rng) {
 }
 
 /* {
+  "責務": { "random_grid_near_king": "後手玉を盤の隅の近くに置き、先手の駒を後手玉の近くに置く（詰みの局面を多く作るため）" },
+  "処理": [
+    "後手玉を1段目から3段目、1筋から3筋の範囲に置く",
+    "先手玉は盤の離れた所に置く",
+    "先手の駒を2〜3枚、後手玉から3マス以内に置く（歩・香・桂の段の制約は random_grid と同じ）",
+    "後手玉が先手の利きに入る局面は呼び出し側で除く"
+  ],
+  "引数": { "rng": "乱数生成器" },
+  "戻り値": { "grid": "作った盤（作れなければ空）" },
+  "副作用": "rng を進める",
+  "エラー": "なし"
+} */
+Grid random_grid_near_king(std::mt19937& rng) {
+    const std::string pool = "RBGSNLP";
+    Grid grid;
+    const int white_rank = static_cast<int>(rng() % 3);
+    const int white_file = static_cast<int>(rng() % 3);
+    grid.cell[white_rank][white_file] = 'k';
+    const int black_rank = 6 + static_cast<int>(rng() % 3);
+    const int black_file = 6 + static_cast<int>(rng() % 3);
+    grid.cell[black_rank][black_file] = 'K';
+    const int count = 2 + static_cast<int>(rng() % 2);
+    for (int i = 0; i < count; ++i) {
+        const char piece = pool[rng() % pool.size()];
+        const int rank = static_cast<int>(rng() % 6);
+        const int file = static_cast<int>(rng() % 6);
+        if (grid.cell[rank][file] != 0) {
+            continue;
+        }
+        if ((piece == 'P' || piece == 'L') && rank == 0) {
+            continue;
+        }
+        if (piece == 'N' && rank <= 1) {
+            continue;
+        }
+        grid.cell[rank][file] = piece;
+    }
+    return grid;
+}
+
+/* {
   "責務": { "find_legal": "合法手の中から USI 文字列が一致する手を探す" },
   "引数": { "position": "局面", "usi": "USI の指し手" },
   "戻り値": { "move": "一致した合法手。なければ空" },
@@ -169,7 +210,14 @@ int scan_counter(const int trials, const unsigned seed) {
             if (kadoka::shogi::is_in_check(after, Color::White)) {
                 continue;
             }
-            const auto verdict = kadoka::tsumeru::classify_non_check_move(root, move, mate_moves, budget);
+            std::optional<kadoka::tsumeru::ThreatVerdict> maybe;
+            try {
+                maybe = kadoka::tsumeru::classify_non_check_move(root, move, mate_moves, budget);
+            } catch (const std::exception& error) {
+                std::cerr << "error\t" << sfen << '\t' << kadoka::shogi::move_to_usi(move) << '\t' << error.what() << '\n';
+                continue;
+            }
+            const auto verdict = *maybe;
             if (verdict.kind == ThreatKind::Inevitable) {
                 continue;
             }
@@ -186,7 +234,14 @@ int scan_counter(const int trials, const unsigned seed) {
                 }
                 removed.cell[rank][file] = 0;
                 const Position without = Position::from_sfen(to_sfen(removed, 'b'));
-                if (!find_legal(without, kadoka::shogi::move_to_usi(move))) {
+                // 駒を除いたことで後手玉が先手の利きに入る局面は、手番の前提に反するため作らない
+                // 駒を除いたことで後手玉が先手の利きに入る局面は、手番の前提に反するため作らない（合法手の生成も行えない）
+                if (kadoka::shogi::is_in_check(without, Color::White)) {
+                    continue;
+                }
+                const auto same_move = find_legal(without, kadoka::shogi::move_to_usi(move));
+                // 手が王手になる局面は、非王手の前提に反するため作らない
+                if (!same_move || kadoka::shogi::is_in_check(without.after_move(*same_move), Color::White)) {
                     continue;
                 }
                 const auto counterfactual = kadoka::tsumeru::classify_non_check_move(without, move, mate_moves, budget);
@@ -220,7 +275,7 @@ int scan_sacrifice(const int trials, const unsigned seed) {
     kadoka::tsumeru::TsumeruEngineConfig config;
     config.proof_budget = budget;
     for (int trial = 0; trial < trials; ++trial) {
-        const Grid grid = random_grid(rng);
+        const Grid grid = random_grid_near_king(rng);
         const std::string sfen = to_sfen(grid, 'b');
         const Position root = Position::from_sfen(sfen);
         if (kadoka::shogi::is_in_check(root, Color::White)) {
@@ -236,7 +291,8 @@ int scan_sacrifice(const int trials, const unsigned seed) {
             proven.push_back(move);
             const Position after = root.after_move(move);
             for (const Move& reply : kadoka::shogi::generate_legal_moves(after)) {
-                if (reply.to == move.to) {
+                const auto& target = after.at(reply.to);
+                if (!target.empty() && target.color == Color::Black && root.at(move.to).empty()) {
                     sacrifice_exists = true;
                 }
             }
@@ -263,6 +319,44 @@ int scan_sacrifice(const int trials, const unsigned seed) {
     return 0;
 }
 
+/* {
+  "責務": { "verify_sacrifice": "駒捨ての候補の1行（SFEN と手）について、取る手か、取り返されるか、王手で駒を取る手があるかを表示する" },
+  "引数": { "sfen": "局面", "usi": "エンジンが選んだ手" },
+  "戻り値": { "exit_code": "0" },
+  "副作用": "標準出力に書く",
+  "エラー": "なし"
+} */
+int verify_sacrifice(const std::string& sfen, const std::string& usi) {
+    const Position root = Position::from_sfen(sfen);
+    const auto chosen = find_legal(root, usi);
+    if (!chosen) {
+        std::cout << "illegal\t" << usi << '\n';
+        return 0;
+    }
+    const bool capture = !root.at(chosen->to).empty();
+    const Position after = root.after_move(*chosen);
+    bool recapture = false;
+    for (const Move& reply : kadoka::shogi::generate_legal_moves(after)) {
+        const auto& target = after.at(reply.to);
+        if (!target.empty() && target.color == Color::Black && reply.to == chosen->to) {
+            recapture = true;
+        }
+    }
+    const auto proof = kadoka::tsumeru::prove_after_move(root, *chosen, 3, ProofBudget{50000});
+    std::cout << "verify\t" << usi << "\tcapture=" << capture << "\tdefender_takes_black=" << recapture << "\tproof=" << static_cast<int>(proof.status) << '\n';
+    for (const Move& move : kadoka::shogi::generate_legal_moves(root)) {
+        if (!kadoka::shogi::is_in_check(root.after_move(move), Color::White) || root.at(move.to).empty()) {
+            continue;
+        }
+        if (!kadoka::shogi::is_in_check(root.after_move(move), Color::White)) {
+            continue;
+        }
+        const auto check_proof = kadoka::tsumeru::prove_after_move(root, move, 3, ProofBudget{50000});
+        std::cout << "  check_capture\t" << kadoka::shogi::move_to_usi(move) << "\tproof=" << static_cast<int>(check_proof.status) << '\n';
+    }
+    return 0;
+}
+
 } // namespace
 
 /* {
@@ -273,11 +367,14 @@ int scan_sacrifice(const int trials, const unsigned seed) {
   "エラー": "引数が不正なら標準エラーに使い方を書く"
 } */
 int main(int argc, char** argv) {
+    const std::string mode = argc >= 2 ? argv[1] : "";
+    if (mode == "verify") {
+        return argc == 4 ? verify_sacrifice(argv[2], argv[3]) : 2;
+    }
     if (argc != 4) {
-        std::cerr << "usage: kadoka_tsumeru_fixture_scan counter|sacrifice <trials> <seed>\n";
+        std::cerr << "usage: kadoka_tsumeru_fixture_scan counter|sacrifice <trials> <seed> | verify <sfen> <usi>\n";
         return 2;
     }
-    const std::string mode = argv[1];
     const int trials = std::atoi(argv[2]);
     const unsigned seed = static_cast<unsigned>(std::atoi(argv[3]));
     if (mode == "counter") {
@@ -285,6 +382,9 @@ int main(int argc, char** argv) {
     }
     if (mode == "sacrifice") {
         return scan_sacrifice(trials, seed);
+    }
+    if (mode == "verify" && argc == 4) {
+        return verify_sacrifice(argv[2], argv[3]);
     }
     std::cerr << "unknown mode\n";
     return 2;

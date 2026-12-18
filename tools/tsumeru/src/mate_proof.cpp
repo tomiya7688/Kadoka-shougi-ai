@@ -4,7 +4,9 @@
 #include "kadoka/engine.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <chrono>
 #include <cstddef>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -19,13 +21,15 @@ namespace {
   "フィールド": {
     "node_limit": "展開する局面の数の上限",
     "nodes": "これまでに展開した局面の数",
-    "path": "今の探索経路上の攻め側の手番の局面（循環の判定に使う）"
+    "path": "今の探索経路上の攻め側の手番の局面（循環の判定に使う）",
+    "deadline": "実時間の期限。空なら期限なし（#196）"
   }
 } */
 struct Context {
     std::uint64_t node_limit = 0;
     std::uint64_t nodes = 0;
     std::vector<shogi::Position> path{};
+    std::optional<std::chrono::steady_clock::time_point> deadline{};
 };
 
 /* {
@@ -85,15 +89,22 @@ bool is_check_position(const shogi::Position& position) {
 }
 
 /* {
-  "責務": { "budget_step": "展開する局面を1つ数え、上限を超えたかを返す" },
+  "責務": { "budget_step": "展開する局面を1つ数え、ノード上限または実時間の期限を超えたかを返す" },
+  "処理": [
+    "展開数を1増やし、上限を超えたら true を返す",
+    "期限が設定されていて現在時刻がそれ以降なら true を返す"
+  ],
   "引数": { "ctx": "探索の状態" },
-  "戻り値": { "exceeded": "上限を超えたら true" },
+  "戻り値": { "exceeded": "上限または期限を超えたら true" },
   "副作用": "ctx.nodes を1増やす",
   "エラー": "なし"
 } */
 bool budget_step(Context& ctx) {
     ++ctx.nodes;
-    return ctx.nodes > ctx.node_limit;
+    if (ctx.nodes > ctx.node_limit) {
+        return true;
+    }
+    return ctx.deadline && std::chrono::steady_clock::now() >= *ctx.deadline;
 }
 
 /* {
@@ -313,6 +324,7 @@ MateSearchResult prove_mate_in(const shogi::Position& root, const unsigned max_a
     }
     Context ctx;
     ctx.node_limit = budget.node_limit;
+    ctx.deadline = budget.deadline;
     AttackerOutcome outcome = attacker_turn(root, max_attacker_moves, ctx);
     return MateSearchResult{outcome.status, std::move(outcome.proof), ctx.nodes};
 }
@@ -349,6 +361,7 @@ MoveProofResult prove_after_move(const shogi::Position& root, const shogi::Move&
 
     Context ctx;
     ctx.node_limit = budget.node_limit;
+    ctx.deadline = budget.deadline;
     ctx.path.push_back(root);
     DefenderOutcome outcome = defender_turn(root.after_move(move), total_attacker_moves - 1, ctx);
     return MoveProofResult{outcome.status, std::move(outcome.branches), ctx.nodes};

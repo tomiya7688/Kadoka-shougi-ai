@@ -69,7 +69,7 @@ class TsumeruEngine final : public shogi::Engine {
     /* {
       "責務": { "search": "局面の根の合法手を走査し、最善手と停止理由を返す" },
       "処理": [
-        "予算を SearchLimits から作る",
+        "予算を SearchLimits から作る。時間制限は証明探索の実時間の期限にも渡す（#196）",
         "search_root を呼び、停止理由・ノード数・seed・version を info に書く",
         "最善手が無ければ先頭の合法手を返す。合法手が無ければ投了を返す"
       ],

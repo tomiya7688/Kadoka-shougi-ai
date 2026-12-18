@@ -14,6 +14,7 @@
 #include "kadoka/types.hpp"
 
 #include <cstdint>
+#include <chrono>
 #include <optional>
 #include <vector>
 
@@ -42,11 +43,15 @@ enum class ProofStatus : std::uint8_t {
 };
 
 /* {
-  "責務": { "ProofBudget": "証明探索の予算（ノード上限）を保持する" },
-  "フィールド": { "node_limit": "展開する局面の数の上限（1以上。既定は kDefaultProofNodeLimit）" }
+  "責務": { "ProofBudget": "証明探索の予算（ノード上限と実時間の期限）を保持する" },
+  "フィールド": {
+    "node_limit": "展開する局面の数の上限（1以上。既定は kDefaultProofNodeLimit）",
+    "deadline": "実時間の期限（steady_clock）。空なら期限なし。期限に達したら BudgetExhausted で止める（#196 実時間の打切り）"
+  }
 } */
 struct ProofBudget {
     std::uint64_t node_limit = kDefaultProofNodeLimit;
+    std::optional<std::chrono::steady_clock::time_point> deadline{};
 };
 
 struct DefenseBranch;

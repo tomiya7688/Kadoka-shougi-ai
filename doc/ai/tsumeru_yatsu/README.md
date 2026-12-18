@@ -36,7 +36,7 @@
 | --- | --- | --- |
 | 日本語正本 `doc/ai/tsumeru_yatsu/` に目的・境界・探索・学習方針を記録 | 達成（本ページと DESIGN_V1） | このページ、DESIGN_V1 |
 | 各子タスクの依存順・検証条件を整理 | 達成 | 本ページの依存順、DESIGN_V1 の完了条件照合 |
-| 通常対局での専用 AI としての動作と再現可能な評価 | 一部（固定 seed の headless 対局と USI の合法な bestmove まで。勝ち切り率と、かたいやつとの対戦は未測定） | `kadoka_tsumeru_engine_match_test`、`kadoka_tsumeru_usi_test` |
+| 通常対局での専用 AI としての動作と再現可能な評価 | 一部（固定 seed の headless 対局、USI の合法な bestmove、実時間の打切りは達成。勝ち切り率は 5 勝 4 敗の小標本、かたいやつとの 40 局は全て千日手で未達） | `kadoka_tsumeru_engine_match_test`、`kadoka_tsumeru_usi_test`、`kadoka_tsumeru_realtime_test`、`kadoka_tsumeru_katai_match` |
 
 子タスクごとの照合表は [DESIGN_V1 の完了条件照合](DESIGN_V1.md#完了条件の照合) にあります。
 
@@ -50,10 +50,16 @@
 
 ```bash
 cmake -S . -B build -DBUILD_TESTING=ON
-cmake --build build --target kadoka_tsumeru_search_contract_test kadoka_tsumeru_mate_proof_test kadoka_tsumeru_threat_test kadoka_tsumeru_scoring_test kadoka_tsumeru_label_metrics_test kadoka_tsumeru_engine_match_test kadoka_tsumeru_fixture_test kadoka_tsumeru_usi_test
+cmake --build build --target kadoka_tsumeru_search_contract_test kadoka_tsumeru_mate_proof_test kadoka_tsumeru_threat_test kadoka_tsumeru_scoring_test kadoka_tsumeru_label_metrics_test kadoka_tsumeru_engine_match_test kadoka_tsumeru_fixture_test kadoka_tsumeru_usi_test kadoka_tsumeru_realtime_test kadoka_tsumeru_registry_file_test
 cd build && ctest -R tsumeru --output-on-failure
 # 比較の実験（固定 SFEN 集合）
 cmake --build build --target kadoka_tsumeru_mate_bench kadoka_tsumeru_weight_bench kadoka_tsumeru_fixture_gen kadoka_tsumeru_usi
 build/kadoka_tsumeru_mate_bench tools/tsumeru/fixtures/fixed_sfen_v1.txt 3 200000
 build/kadoka_tsumeru_weight_bench tools/tsumeru/fixtures/fixed_sfen_v1.txt 3 2000
+# 反撃・駒捨ての走査（#192、#193）と、かたいやつとの対局（#195、#196）
+cmake --build build --target kadoka_tsumeru_fixture_scan kadoka_tsumeru_katai_match kadoka_tsumeru_write_registry
+build/kadoka_tsumeru_fixture_scan counter 4000 11
+build/kadoka_tsumeru_katai_match finish tools/tsumeru/fixtures/fixed_sfen_v1.txt 5 60 2000
+build/kadoka_tsumeru_katai_match match 40 300 2000
+build/kadoka_tsumeru_write_registry > tools/tsumeru/registry/participants.v1.tsv
 ```

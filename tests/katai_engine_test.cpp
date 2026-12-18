@@ -135,7 +135,7 @@ void test_evaluator_contract() {
     require(scores.size() == moves.size(), "evaluator must return one score per move");
     for (const auto& score : scores) {
         require(kadoka::katai::is_valid_score(score), "evaluator score must be in [0, 1]");
-        require(score.confidence == 0.5, "shallow evaluator confidence must be the provisional 0.5");
+        require(score.confidence == 0.5, "shallow evaluator confidence must be the provisional 0.5");  // #200
     }
     BadMoveScore broken;
     broken.badness = std::numeric_limits<double>::quiet_NaN();

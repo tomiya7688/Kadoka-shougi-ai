@@ -33,7 +33,7 @@ std::string TsumeruEngine::name() const {
 /* {
   "責務": { "search": "局面の根の合法手を走査し、最善手と停止理由を返す" },
   "処理": [
-    "予算を SearchLimits から作る",
+    "予算を SearchLimits から作る。時間制限は証明探索の実時間の期限にも渡す（#196）",
     "search_root を呼び、停止理由・ノード数・seed・version を info に書く",
     "最善手が無ければ先頭の合法手を返す。合法手が無ければ投了を返す"
   ],
@@ -61,6 +61,10 @@ shogi::SearchResult TsumeruEngine::search(const shogi::Position& position, const
     ScoringConfig scoring;
     scoring.mate_moves = config_.mate_moves;
     scoring.budget = config_.proof_budget;
+    if (input.budget.time_limit) {
+        // 詰み証明の中でも実時間の期限を確かめ、1手の証明が時間を超えないようにする（#196）
+        scoring.budget.deadline = std::chrono::steady_clock::now() + *input.budget.time_limit;
+    }
     const SearchOutput output = search_root(input, make_tsumeru_scorer(scoring, evaluator_));
 
     shogi::SearchResult result;

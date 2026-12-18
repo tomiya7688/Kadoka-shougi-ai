@@ -1,6 +1,7 @@
 #include "kadoka/attack.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/tsumeru/threat_classifier.hpp"
+#include "kadoka/usi.hpp"
 
 #include <cstdint>
 #include <stdexcept>
@@ -121,6 +122,29 @@ void test_counterattack_defense_is_none() {
     require(counter, "防御側に王手の応手があることを確かめるべき");
 }
 
+// 反撃で攻め側が負ける例（#192）。先手の 5c3a は必至に見えるが、後手の金 3c→2c の王手で詰みが崩れる。金を除いた局面では必至になる（tools/tsumeru/fixtures/fixture_scan counter の出力）
+const char* const kCounterBreaks = "8k/9/4B1g1K/9/9/9/9/9/9 b - 1";
+// kCounterBreaks から後手の金（3c）を除いた局面
+const char* const kCounterBreaksWithoutGold = "8k/9/4B3K/9/9/9/9/9/9 b - 1";
+
+void test_counter_check_breaks_inevitable() {
+    const Position root = Position::from_sfen(kCounterBreaks);
+    const Move bishop_move = make_move(5, 3, 3, 1);
+    const ThreatVerdict verdict = kadoka::tsumeru::classify_non_check_move(root, bishop_move, 3);
+    require(verdict.kind != ThreatKind::Inevitable, "反撃の王手があるため 5c3a は必至ではないはず");
+    const Position after = root.after_move(bishop_move);
+    bool counter = false;
+    for (const kadoka::shogi::Move& reply : kadoka::shogi::generate_legal_moves(after)) {
+        if (kadoka::shogi::move_to_usi(reply) == "3c2c" && kadoka::shogi::is_in_check(after.after_move(reply), kadoka::shogi::Color::Black)) {
+            counter = true;
+        }
+    }
+    require(counter, "後手の金 3c2c が王手の応手であるべき");
+    const Position without = Position::from_sfen(kCounterBreaksWithoutGold);
+    const ThreatVerdict counterfactual = kadoka::tsumeru::classify_non_check_move(without, bishop_move, 3);
+    require(counterfactual.kind == ThreatKind::Inevitable, "金を除いた局面では 5c3a は必至のはず（反撃で崩れた証拠）");
+}
+
 void test_promoted_check_with_cycle_is_unknown() {
     // 未確定の fixture: 3c6c+ は防御側の応手の先で循環し、N=3 の判定が Unknown になる（詰めろにも必至にも決めない）
     const Position root = Position::from_sfen(kCycleThreat);
@@ -136,6 +160,7 @@ int main() {
     test_quiet_move_is_inevitable_in_three();
     test_quiet_move_is_threat_in_three();
     test_counterattack_defense_is_none();
+    test_counter_check_breaks_inevitable();
     test_promoted_check_with_cycle_is_unknown();
     test_king_step_is_a_mate_threat();
     test_king_step_is_inevitable_in_two();

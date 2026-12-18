@@ -12,19 +12,19 @@ namespace kadoka::katai {
 namespace {
 
 // {
-//   責務: [kMaterialScale: 素材差・取られた価値を [0,1] に正規化する除数（暫定値）],
+//   責務: [kMaterialScale: 素材差・取られた価値を [0,1] に正規化する除数（暫定（#200）値）],
 //   補足: [歩1枚分の価値を 1/20 とみなす。#200 で実測後に定義する]
 // }
 constexpr double kMaterialScale = 20.0; // #200 の仮値
 
 // {
-//   責務: [kShallowConfidence: 1手先だけを見る評価の信頼度（暫定値）],
+//   責務: [kShallowConfidence: 1手先だけを見る評価の信頼度（暫定（#200）値）],
 //   補足: [読みの深さが1手分なので半分とする。#200 で実測後に定義する]
 // }
 constexpr double kShallowConfidence = 0.5; // #200 の仮値
 
 // {
-//   責務: [kCollapseScale: 取られた升の数を collapse の [0,1] へ正規化する除数（暫定値）],
+//   責務: [kCollapseScale: 取られた升の数を collapse の [0,1] へ正規化する除数（暫定（#200）値）],
 //   補足: [2升以上取られたら崩壊とみなす。#200 で実測後に定義する]
 // }
 constexpr double kCollapseScale = 2.0; // #200 の仮値

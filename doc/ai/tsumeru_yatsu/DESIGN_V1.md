@@ -1,7 +1,7 @@
 # つめるやつ 設計 v1
 
 - 目的: つめるやつの子タスク（#191〜#196）の設計、採否理由、実験結果、完了条件の照合を記録します。
-- 状態: 実装中（v1。#196 の通常対局の一部と、#195 の基準との比較の一部が未達）
+- 状態: 実装中（v1。#193 の専用 fixture、#195 の勝ち切り率の決定的な結果、#196 の公式リーグ登録が未達）
 - 最終確認日: 2026-12-18
 - 関連: [親ページ](README.md)、[Issue #190](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/190)、[#191](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/191)、[#192](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/192)、[#193](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/193)、[#194](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/194)、[#195](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/195)、[#196](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/196)
 
@@ -65,7 +65,8 @@
 - パスの制限: 防御側が王手されている局面ではパスできないため、`null_move` は拒否します（相手玉を取れてしまうため）。
 - 採否理由: 脅威を評価値で近似せず、証明だけで決めます（証明とヒューリスティックを分離する #190 の方針）。
 - fixture（`tests/tsumeru_threat_test.cpp`）: 必至（`mate1` の `1b2b`、N=3）、詰めろ（`mate1` の `8c7b`、N=3。防御側がパスすれば詰む）、反撃で受かる例（固定集合 `po20_3` の `4h4g`。防御側に王手の応手があり、必至にも詰めろにもならない）、未確定（固定集合 `mate5_3` の `3c6c+`、N=3 で循環により未確定）。
-- 未達: 「反撃で攻め側が負ける」例（防御側の王手で攻め側の詰みが崩れる例）は、固定集合の走査（32局面の非王手の全合法手、計 1,000 件超）では見つかりませんでした。SPH・TDSS などの脅威列の調査は未実施です。
+- 反撃の例（達成）: `8k/9/4B1g1K/9/9/9/9/9/9 b - 1` で、攻め側の `5c3a` は N=3 の必至ではありません。防御側の `3c2c`（金による王手）で攻め側の詰みが崩れるためです。金を除いた `8k/9/4B3K/9/9/9/9/9/9 b - 1` では `5c3a` が必至になります。走査は `kadoka_tsumeru_fixture_scan counter 4000 11` で、候補 11 件から選びました。テストは `test_counter_check_breaks_inevitable`（`kadoka_tsumeru_threat_test`）です。
+- 未達: SPH・TDSS などの脅威列の調査は未実施です（別の Issue が必要。#192）。
 
 ## #193 根の評価
 
@@ -84,7 +85,7 @@
 - 重みの扱い: 正の定数を掛けても選ぶ手（argmax）は変わらないため、重みの候補は測り方の3通りで比べました。
 - 証明の順: 証明済みの手は、どの測り方でも未証明の手より上の層に入ります（テスト `test_proven_mate_in_three_is_chosen` などで確認）。
 - fixture（`tests/tsumeru_scoring_test.cpp`）: 非王手の寄せ（必至の `1b2b` が証明済みの層に入る）、初期局面（詰みがなく、手を返し、証明済みの層は出ない）、全候補が未確定の局面（循環の局面で、証明できない手は証明済みの層に入らない）、証明済みの詰みの選択（N=3 の詰みの局面で、選んだ手が証明できる）、同点（同じ seed で同じ手）、None の測り方（未証明の手の評価値は0）。
-- 未達: 「王手の連発で逃がす例」と「駒捨て」の専用の fixture は作っていません。層の順の検査で代替していますが、専用の局面は未作成です。
+- 未達: 「王手の連発で逃がす例」と「駒捨て」の専用の fixture は作っていません。層の順の検査で代替していますが、専用の局面は未作成です（#193）。駒捨ての走査（`kadoka_tsumeru_fixture_scan sacrifice`、ランダムと玉の近傍で計 41,500 局面）では、証明済みの手が駒を取られない真の駒捨ては 0 件でした。
 
 ## #194 教師データ
 
@@ -106,7 +107,9 @@
 - 基準探索: 基準は df-pn です。ただし循環の局面では基準が誤るため、一致の集計から循環の局面を分けて読みます。
 - 合格閾値: 未決定です。対局の勝ち切り率は、#196 の通常対局で測ってから決めます（初回測定の後。#195）。今回の測定は証明の正しさと展開量だけで、閾値の根拠にはなりません。
 - 再現コマンド: `cmake --build build --target kadoka_tsumeru_mate_bench` の後、`build/kadoka_tsumeru_mate_bench tools/tsumeru/fixtures/fixed_sfen_v1.txt 3 200000`（N=5 も同様）。
-- 未達: 通常対局の勝ち切り率と、かたいやつとの対戦は未測定です。
+- 勝ち切り率（固定集合・予算 200000、確認 N=5、対局の上限 60 手、ノード上限 2000、1 スレッド）: 確認済みの 9 局面（32 件中）を対象に、`kadoka_tsumeru_katai_match finish tools/tsumeru/fixtures/fixed_sfen_v1.txt 5 60 2000` で測りました。結果は 勝ち 5、負け 4（対局が決着しなかった 4 局は負けとして数えました。理由は `NoLegalMoves`）、引き分け 0、信頼区間は [0.267, 0.811] です。
+- かたいやつとの対戦（#195、#196）: `kadoka_tsumeru_katai_match match 40 300 2000` で、色を入れ替えた 40 局（開始局面は平手）を行いました。全 40 局が千日手（`GameEndReason::Repetition`、結果 `ReplayRequired`）で終わり、決着した対局は 0 件でした。千日手は runtime では勝敗にならないため、未確定として数えています。この対局条件では勝ち切り率を測れていません。
+- 合格閾値: 未決定です（#195）。決着した対局が無いため、今回の測定から閾値を決める根拠はありません。
 
 ## #196 Engine 統合
 
@@ -116,7 +119,10 @@
 - USI: `run_tsumeru_usi` は usi・isready・usinewgame・setoption・position（startpos と sfen、moves の反映）・go（nodes と movetime）・stop・quit を扱います。不正な position は無視し、直前の局面を保ちます。実行ファイルは `kadoka_tsumeru_usi`（既定の設定）です。
 - 共通 Registry: `make_tsumeru_participant` で、`ParticipantRegistry` に登録できる個体を作ります（種別 experimental、系統 tsumeru、層 raw）。設定のハッシュは `dataset::sha256_hex`（SHA-256）で、設定を変えると ID も変わります。保存して戻しても同じ ID で見つかることをテストします。採否理由: かたいやつの防御評価と混ざらない独立の個体として登録するためです（防御評価器は含みません）。
 - テスト: 通常対局（headless）で合法着手と再現性を確かめる既存のテスト（`kadoka_tsumeru_engine_match_test`）、USI の応答と合法な bestmove（`kadoka_tsumeru_usi_test`）。
-- 未達: 本番の公式リーグへの登録（`official/`）と、リポジトリの Registry ファイルへの永続登録は未実施です。時間打切りは情報に出すだけで、実時間での検証は弱いままです。かたいやつとの対戦は未実施です。
+- 実時間の打切り（達成）: `ProofBudget` に実時間の期限（`deadline`）を加え、証明の各段で確認します。`TsumeruEngine` は `time_limit` を期限に渡します。テストは `kadoka_tsumeru_realtime_test`（証明の期限 30ms、エンジンの時間制限 50ms。どちらも 5 秒未満で `BudgetExhausted` / `time_budget_exhausted` になる）です。
+- Registry の永続化（達成）: `tools/tsumeru/registry/participants.v1.tsv`（`kadoka.participant_registry.v1`）を `kadoka_tsumeru_write_registry` で生成しました。テストは `kadoka_tsumeru_registry_file_test`（ファイルを読んで、再度書いても同じバイト列になることを確認）です。
+- 公式リーグへの登録（未達。#196）: リポジトリには公式のリーグ名簿の仕組みがありません（`official/` は利用条件の別フォルダです）。このため、登録は Registry ファイルへの永続化で代えています。公式リーグの仕様が決まるまで未達です。
+- かたいやつとの対戦: 上の #195 の項のとおり、40 局は全て千日手で、決着は 0 件です（未達）。
 
 ## 完了条件の照合
 
@@ -127,7 +133,8 @@
 | #191 | df-pn との比較と、ノード・時間の計測 | 達成（循環で結論が違う既知の差を記録） | 本書の比較表、`kadoka_tsumeru_mate_bench` |
 | #191 | CTest 登録と再現手順 | 達成 | `kadoka_tsumeru_fixture_test`、親ページの再現手順 |
 | #192 | 日本語正本に設計・採否理由を記録 | 達成 | 本書 #192 |
-| #192 | 必至・詰めろ・詰めろだが受かる・反撃で受かる・非王手の正解・unknown の fixture | 達成（反撃で攻め側が負ける例は未達） | `kadoka_tsumeru_threat_test` |
+| #192 | 必至・詰めろ・詰めろだが受かる・反撃で受かる・非王手の正解・unknown の fixture | 達成 | `kadoka_tsumeru_threat_test` |
+| #192 | 反撃で攻め側が負ける例（防御側の王手で必至が崩れる例） | 達成（金による王手の例） | `kadoka_tsumeru_threat_test`（`test_counter_check_breaks_inevitable`）、`kadoka_tsumeru_fixture_scan` |
 | #192 | CTest 登録と再現手順 | 達成 | `kadoka_tsumeru_threat_test` |
 | #193 | 日本語正本に設計・採否理由を記録 | 達成 | 本書 #193 |
 | #193 | 証明済み勝ちの優先、非王手の寄せ、初期局面、同点、全候補 unknown | 達成 | `kadoka_tsumeru_scoring_test` |
@@ -137,14 +144,16 @@
 | #194 | 正負 unknown、証明根拠（証明木の記録）、provenance、再現可能な分割、誤判定収集 | 達成 | `kadoka_tsumeru_label_metrics_test`、`kadoka_tsumeru_fixture_test` |
 | #194 | 専用 recipe と dataset_registry への登録 | 達成 | `kadoka_tsumeru_usi_test`（Recipe と登録の検査） |
 | #195 | 固定 SFEN 集合・集計テスト・信頼区間・基準との比較・再現コマンド | 一部（固定集合・基準比較・再現コマンドは達成。合格閾値は未決定） | `fixed_sfen_v1.txt`、`kadoka_tsumeru_fixture_test`、`kadoka_tsumeru_label_metrics_test` |
-| #195 | 勝ち切り率と、かたいやつとの対戦 | 未達（通常対局の測定は未実施） | - |
-| #196 | 固定 seed の通常対局・合法着手・時間/ノード打切り | 一部（headless 対局と USI の合法な bestmove。時間打切りの検証は弱い） | `kadoka_tsumeru_engine_match_test`、`kadoka_tsumeru_usi_test` |
-| #196 | 独立した登録・USI・再現手順 | 達成（ParticipantRegistry への登録と復元、USI 実行ファイル。公式リーグへの登録は未実施） | `kadoka_tsumeru_usi_test`、親ページの再現手順 |
+| #195 | 勝ち切り率と、かたいやつとの対戦 | 未達（固定集合の勝ち切り率は 5 勝 4 敗・信頼区間 [0.267, 0.811]。かたいやつとの 40 局は全て千日手で決着 0 件） | `tools/tsumeru/bench/katai_match.cpp`（finish・match） |
+| #196 | 固定 seed の通常対局・合法着手・時間/ノード打切り | 達成（実時間の期限を証明探索に反映） | `kadoka_tsumeru_engine_match_test`、`kadoka_tsumeru_usi_test`、`kadoka_tsumeru_realtime_test` |
+| #196 | 独立した登録・USI・再現手順 | 達成（ParticipantRegistry への登録と復元、USI 実行ファイル、Registry ファイルへの永続化） | `kadoka_tsumeru_usi_test`、`kadoka_tsumeru_registry_file_test`、親ページの再現手順 |
+| #196 | 公式リーグへの登録 | 未達（公式リーグの仕組みが未定。Registry ファイルへの永続化で代替） | `tools/tsumeru/registry/participants.v1.tsv` |
+| #196 | かたいやつとの対戦（通常対局） | 未達（40 局が全て千日手で決着 0 件） | `kadoka_tsumeru_katai_match match` |
 
 ## 未解決事項
 
-- 反撃で攻め側が負ける例、王手の連発で逃がす例、駒捨ての fixture（#192、#193）。
-- 合格閾値（#195）と、通常対局の勝ち切り率の測定（#195、#196）。
+- 王手の連発で逃がす例、駒捨ての fixture（#193）。反撃の例は達成済みです（#192）。
+- 合格閾値（#195）。かたいやつとの対局が千日手で決着しないため、対局条件の見直しが必要です（#196）。
 - 循環を未確定として扱う df-pn（本番採用の再検討）。
 - 仮の値の決定: 証明の予算（#191）、層の幅（#193）、N=3（#193）、Engine のノード上限 2000（#196）、既定 seed（#196）。今回の測定では、予算 200000 で全件が予算内に収まりました。
-- 本番の公式リーグや Registry ファイルへの登録（#196）。
+- 公式リーグへの登録（#196）。

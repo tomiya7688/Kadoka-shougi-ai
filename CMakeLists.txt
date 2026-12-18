@@ -886,6 +886,17 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_tsumeru_usi_test PRIVATE kadoka_shogi_tsumeru_dataset)
   add_test(NAME kadoka_tsumeru_usi_test COMMAND kadoka_tsumeru_usi_test)
 
+  # { 責務: [kadoka_tsumeru_realtime_test: 期限に達した証明探索と時間制限つき Engine が、時間を大きく超えずに止まることを検証する（#196）], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_realtime_test tests/tsumeru_realtime_test.cpp)
+  target_link_libraries(kadoka_tsumeru_realtime_test PRIVATE kadoka_shogi_tsumeru_search)
+  add_test(NAME kadoka_tsumeru_realtime_test COMMAND kadoka_tsumeru_realtime_test)
+
+  # { 責務: [kadoka_tsumeru_registry_file_test: 登録簿ファイルが既定の設定の個体と一致し、保存形式で読み書きできることを検証する（#196）], 依存: [kadoka_shogi_tsumeru_dataset] }
+  add_executable(kadoka_tsumeru_registry_file_test tests/tsumeru_registry_file_test.cpp)
+  target_link_libraries(kadoka_tsumeru_registry_file_test PRIVATE kadoka_shogi_tsumeru_dataset)
+  target_compile_definitions(kadoka_tsumeru_registry_file_test PRIVATE KADOKA_TSUMERU_REGISTRY_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru/registry/participants.v1.tsv")
+  add_test(NAME kadoka_tsumeru_registry_file_test COMMAND kadoka_tsumeru_registry_file_test)
+
   # { 責務: [kadoka_tsumeru_fixture_gen: 王手限定の最短詰み・循環の局面と、固定 SFEN 集合の候補を乱数から作る（#191・#195）], 依存: [kadoka_shogi_tsumeru_search] }
   # { 責務: [kadoka_tsumeru_usi: つめるやつを USI エンジンとして標準入出力で動かす（#196）], 依存: [kadoka_shogi_tsumeru_search] }
   add_executable(kadoka_tsumeru_usi tools/tsumeru/usi/main.cpp)
@@ -902,6 +913,12 @@ if(BUILD_TESTING)
   # { 責務: [kadoka_tsumeru_weight_bench: 駒の価値の測り方を3手先の基準との後悔値で比べる（#193）], 依存: [kadoka_shogi_tsumeru_search] }
   add_executable(kadoka_tsumeru_weight_bench tools/tsumeru/bench/weight_bench.cpp)
   target_link_libraries(kadoka_tsumeru_weight_bench PRIVATE kadoka_shogi_tsumeru_search)
+  # { 責務: [kadoka_tsumeru_katai_match: つめるやつとかたいやつの headless 対局で、勝ち切り率と対局成績を Wilson 区間つきで出す（#195・#196）], 依存: [kadoka_shogi_tsumeru_search] [kadoka_katai] }
+  # { 責務: [kadoka_tsumeru_write_registry: つめるやつの既定の個体を登録簿の保存形式で書く（#196）], 依存: [kadoka_shogi_tsumeru_dataset] }
+  add_executable(kadoka_tsumeru_write_registry tools/tsumeru/registry/write_league_registry.cpp)
+  target_link_libraries(kadoka_tsumeru_write_registry PRIVATE kadoka_shogi_tsumeru_dataset)
+  add_executable(kadoka_tsumeru_katai_match tools/tsumeru/bench/katai_match.cpp)
+  target_link_libraries(kadoka_tsumeru_katai_match PRIVATE kadoka_shogi_tsumeru_search kadoka_katai)
 endif()
 
 # { 責務: [kadoka_katai: かたいやつの悪手評価・危険探索・Score Fusion・安全手選択・USI・manifest・参加者情報を提供する], 依存: [kadoka_rule_check] }
