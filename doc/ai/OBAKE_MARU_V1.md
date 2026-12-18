@@ -11,18 +11,18 @@
 
 ## 配置と責務（完了条件 1）
 
-| ファイル | 責務 | 主な公開要素 |
-| --- | --- | --- |
-| `tools/obake_maru/maru_model.py` | 局面、手、まるの不完全な移動知識、候補生成、設定 | `MaruPosition`、`Move`、`MaruConfig`、`generate_candidates`、`apply_move` |
-| `tools/obake_maru/maru_brain.py` | 特徴の寄与、合計点、理由符号 | `score_candidate`、`noise_for` |
-| `tools/obake_maru/maru_decision.py` | 予算、Fruit Thought、提出と再試行、停止理由 | `decide`、`MaruRetryState`、`validate_config` |
-| `tools/obake_maru/maru_presentation.py` | 理由符号・イベント符号から発話への変換 | `MaruPresentation` |
-| `tools/obake_maru/core_bridge.py` | Core 判定器の子プロセス、SFEN と USI の変換、局面の観測 | `CoreJudge`、`sfen_to_maru`、`maru_move_to_usi`、`position_sfen_from_tokens` |
-| `tools/obake_maru/core_judge/maru_core_judge.cpp` | Core の合法性・合法手列挙・適用（行単位の命令） | 実行ファイル `obake_maru_core_judge` |
-| `tools/obake_maru/usi_engine.py` | USI の入口。決定、TraceLog、発話イベント | `ObakeMaruUsiEngine` |
-| `tools/obake_maru/maru_records.py` | 由来つきの決定記録・拒否記録（JSON 行） | `decision_record`、`rejected_records` |
-| `tools/obake_maru/maru_analysis.py` | まるの信念と強いエンジンの評価の差 | `belief_gap_report` |
-| `tools/obake_maru/baseline/random_usi_engine.py` | 比較用の基準 AI（合法手から一様ランダム） | `RandomUsiEngine` |
+| ファイル                                              | 責務                                  | 主な公開要素                                                                    |
+| ------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------- |
+| `tools/obake_maru/maru_model.py`                  | 局面、手、まるの不完全な移動知識、候補生成、設定            | `MaruPosition`、`Move`、`MaruConfig`、`generate_candidates`、`apply_move`     |
+| `tools/obake_maru/maru_brain.py`                  | 特徴の寄与、合計点、理由符号                      | `score_candidate`、`noise_for`                                             |
+| `tools/obake_maru/maru_decision.py`               | 予算、Fruit Thought、提出と再試行、停止理由        | `decide`、`MaruRetryState`、`validate_config`                               |
+| `tools/obake_maru/maru_presentation.py`           | 理由符号・イベント符号から発話への変換                 | `MaruPresentation`                                                        |
+| `tools/obake_maru/core_bridge.py`                 | Core 判定器の子プロセス、SFEN と USI の変換、局面の観測 | `CoreJudge`、`sfen_to_maru`、`maru_move_to_usi`、`position_sfen_from_tokens` |
+| `tools/obake_maru/core_judge/maru_core_judge.cpp` | Core の合法性・合法手列挙・適用（行単位の命令）          | 実行ファイル `obake_maru_core_judge`                                            |
+| `tools/obake_maru/usi_engine.py`                  | USI の入口。決定、TraceLog、発話イベント          | `ObakeMaruUsiEngine`                                                      |
+| `tools/obake_maru/maru_records.py`                | 由来つきの決定記録・拒否記録（JSON 行）              | `decision_record`、`rejected_records`                                      |
+| `tools/obake_maru/maru_analysis.py`               | まるの信念と強いエンジンの評価の差                   | `belief_gap_report`                                                       |
+| `tools/obake_maru/baseline/random_usi_engine.py`  | 比較用の基準 AI（合法手から一様ランダム）              | `RandomUsiEngine`                                                         |
 
 - 配置の差: Issue は `engines/obake_maru/` を案としています。`engines/` はこのリポジトリに無く、配置ルールも未確定のため、既存の `tools/obake_maru/` に置きました（Issue #203 の配置決定が必要）。
 - 境界: 合法性は Core 判定器だけが決めます。まるは合法手生成器を持ちません（候補は、まるの知識から作ります）。
@@ -94,30 +94,30 @@
 
 凡例: 達成＝実装と検証（テストまたは実行ログ）がある。部分＝一部のみ。未達＝未実装。
 
-| # | 完了条件 | 状態 | 根拠・未達の理由 |
-| --- | --- | --- | --- |
-| 1 | `engines/obake_maru/` の責務と境界の文書化 | 部分 | 本書で責務と境界を文書化。配置は `tools/obake_maru/`（`engines/` は未作成。配置決定が必要） |
-| 2 | 不完全候補生成と naive scorer v1 | 達成 | `maru_model.py`、`maru_brain.py`。テスト `test_candidates_are_deterministic` ほか |
-| 3 | feature contribution と total score | 達成 | テスト `test_features_sum_to_total_and_all_present` |
-| 4 | 駒価値表なし・abundance/scarcity | 達成 | テスト `test_capture_wins_without_piece_value_table`、`test_scarcity_for_single_piece` |
-| 5 | 「歩はたくさんいるのだ！」 | 達成 | テスト `test_abundance_pawn_line`。USI 出力で確認 |
-| 6 | Thought Trace の記録 | 達成 | `traces`、TraceLog の決定記録 |
-| 7 | Fruit Thought が予算を消費 | 達成 | テスト `test_fruit_thought_consumes_budget_and_can_cut_scoring` |
-| 8 | 予算不足で評価が途中終了し得る | 達成 | テスト `test_budget_too_small_for_any_score` |
-| 9 | 固定 seed で発火・消費・結果が再現 | 達成 | テスト `test_same_seed_gives_same_result` |
-| 10 | 発話文の変更が予算・着手に影響しない | 達成 | テスト `test_distraction_text_does_not_change_budget_or_moves` |
-| 11 | reason code から発話、文言変更が決定に影響しない | 達成 | テスト `test_three_required_lines`、`test_presentation_does_not_change_bestmove` |
-| 12 | strong-engine relabel 後の gap 分析 | 部分 | `belief_gap_report` と合成データのテスト。実 relabel 出力は未接続（Issue #8 が open） |
-| 13 | 固定 seed で候補列が再現 | 達成 | テスト `test_candidates_are_deterministic`、`test_same_seed_gives_same_result` |
-| 14 | 意図的な違法手の提案 | 達成 | テスト `test_maru_proposes_intentional_illegal_knight_jump`。対局で違法提案 4800 件 |
-| 15 | Core が拒否し canonical 状態を維持 | 部分 | Core 判定器で拒否と状態不変を確認（テスト `test_core_rejects_maru_illegal_proposal_and_keeps_state`）。Runtime の `turn_runner` 経路は未接続 |
-| 16 | retry で同一候補の反復を防ぐ | 達成 | テスト `test_rejected_candidate_is_not_repeated_in_same_cycle`、`test_retry_limit_stops_and_leaves_position` |
-| 17 | 勝敗・駒損の character event hook | 達成 | USI の `gameover` と駒数の減少（テスト `test_own_piece_captured_event`、`test_win_loss_events`） |
-| 18 | 指定 3 セリフの表現 | 達成 | `EVENT_UTTERANCES`、テスト `test_three_required_lines` |
-| 19 | presentation ON/OFF が decision に影響しない | 達成 | テスト `test_presentation_does_not_change_bestmove` |
-| 20 | 由来つきの game・rejected action のデータ化の設計 | 部分 | 決定記録と拒否記録（`maru_records.py`）。TrainingRecord（Issue #6）は未実装 |
-| 21 | tests | 達成 | `tests/obake_maru/` の 43 件（Core 判定器を起動する検査を含む） |
-| 22 | docs | 達成 | 本書と目次 |
+| #   | 完了条件                                  | 状態  | 根拠・未達の理由                                                                                                          |
+| --- | ------------------------------------- | --- | ----------------------------------------------------------------------------------------------------------------- |
+| 1   | `engines/obake_maru/` の責務と境界の文書化      | 部分  | 本書で責務と境界を文書化。配置は `tools/obake_maru/`（`engines/` は未作成。配置決定が必要）                                                     |
+| 2   | 不完全候補生成と naive scorer v1              | 達成  | `maru_model.py`、`maru_brain.py`。テスト `test_candidates_are_deterministic` ほか                                        |
+| 3   | feature contribution と total score    | 達成  | テスト `test_features_sum_to_total_and_all_present`                                                                  |
+| 4   | 駒価値表なし・abundance/scarcity             | 達成  | テスト `test_capture_wins_without_piece_value_table`、`test_scarcity_for_single_piece`                                |
+| 5   | 「歩はたくさんいるのだ！」                         | 達成  | テスト `test_abundance_pawn_line`。USI 出力で確認                                                                          |
+| 6   | Thought Trace の記録                     | 達成  | `traces`、TraceLog の決定記録                                                                                           |
+| 7   | Fruit Thought が予算を消費                  | 達成  | テスト `test_fruit_thought_consumes_budget_and_can_cut_scoring`                                                      |
+| 8   | 予算不足で評価が途中終了し得る                       | 達成  | テスト `test_budget_too_small_for_any_score`                                                                         |
+| 9   | 固定 seed で発火・消費・結果が再現                  | 達成  | テスト `test_same_seed_gives_same_result`                                                                            |
+| 10  | 発話文の変更が予算・着手に影響しない                    | 達成  | テスト `test_distraction_text_does_not_change_budget_or_moves`                                                       |
+| 11  | reason code から発話、文言変更が決定に影響しない        | 達成  | テスト `test_three_required_lines`、`test_presentation_does_not_change_bestmove`                                      |
+| 12  | strong-engine relabel 後の gap 分析       | 部分  | `belief_gap_report` と合成データのテスト。実 relabel 出力は未接続（Issue #8 が open）                                                  |
+| 13  | 固定 seed で候補列が再現                       | 達成  | テスト `test_candidates_are_deterministic`、`test_same_seed_gives_same_result`                                        |
+| 14  | 意図的な違法手の提案                            | 達成  | テスト `test_maru_proposes_intentional_illegal_knight_jump`。対局で違法提案 4800 件                                           |
+| 15  | Core が拒否し canonical 状態を維持             | 部分  | Core 判定器で拒否と状態不変を確認（テスト `test_core_rejects_maru_illegal_proposal_and_keeps_state`）。Runtime の `turn_runner` 経路は未接続 |
+| 16  | retry で同一候補の反復を防ぐ                     | 達成  | テスト `test_rejected_candidate_is_not_repeated_in_same_cycle`、`test_retry_limit_stops_and_leaves_position`          |
+| 17  | 勝敗・駒損の character event hook           | 達成  | USI の `gameover` と駒数の減少（テスト `test_own_piece_captured_event`、`test_win_loss_events`）                               |
+| 18  | 指定 3 セリフの表現                           | 達成  | `EVENT_UTTERANCES`、テスト `test_three_required_lines`                                                                |
+| 19  | presentation ON/OFF が decision に影響しない | 達成  | テスト `test_presentation_does_not_change_bestmove`                                                                  |
+| 20  | 由来つきの game・rejected action のデータ化の設計   | 部分  | 決定記録と拒否記録（`maru_records.py`）。TrainingRecord（Issue #6）は未実装                                                         |
+| 21  | tests                                 | 達成  | `tests/obake_maru/` の 43 件（Core 判定器を起動する検査を含む）                                                                    |
+| 22  | docs                                  | 達成  | 本書と目次                                                                                                             |
 
 ### 実装着手仕様 v2 の試験項目
 
