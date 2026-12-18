@@ -1,0 +1,26 @@
+/* 統合の画面の見た目。タブの並びだけを足す。色と余白は ../negai_league/style.css の変数を使う。 */
+
+.tab-list {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 var(--space) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab-button {
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.tab-button[aria-selected="true"] {
+  background: var(--bg);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}

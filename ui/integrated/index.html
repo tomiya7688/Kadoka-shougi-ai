@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>統合の画面: AI作成・学習・評価・リーグ</title>
+    <link rel="stylesheet" href="../negai_league/style.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <h1>統合の画面: AI作成・学習・評価・リーグ</h1>
+        <p class="lead">AI ごとの個別の画面は作らず、この画面に入口を集めます（D-58）。AI作成（#98）・学習・評価（#99）・リーグ（#323）の順に並べ、各 AI の画面は部品として組み込みます。</p>
+      </header>
+
+      <div id="integrated-app"></div>
+    </main>
+    <script src="../negai_league/panel.js"></script>
+    <script src="app.js"></script>
+    <script>
+      mountIntegratedApp(document.getElementById("integrated-app"));
+    </script>
+  </body>
+</html>
