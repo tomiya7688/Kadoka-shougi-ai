@@ -28,7 +28,8 @@ ORDER_CANONICAL = "canonical"
 ORDER_REVERSE = "reverse"
 ORDER_SHUFFLED = "shuffled"
 ORDER_ADVERSARIAL = "adversarial"
-ORDER_METHODS = (ORDER_CANONICAL, ORDER_REVERSE, ORDER_SHUFFLED, ORDER_ADVERSARIAL)
+ORDER_LEARNED = "learned"
+ORDER_METHODS = (ORDER_CANONICAL, ORDER_REVERSE, ORDER_SHUFFLED, ORDER_ADVERSARIAL, ORDER_LEARNED)
 
 FALLBACK_CANONICAL_FIRST = "canonical_first"
 FALLBACK_HIGHEST_SEEN_ACCEPT = "highest_seen_accept"
@@ -91,7 +92,9 @@ class Move:
 #     "question_number": "全体の質問番号（1 始まり）",
 #     "rejected_count": "これまでに NO にした回数",
 #     "remaining": "この周回で未質問の候補数",
-#     "elapsed_ratio": "期限に対する経過割合（期限なしは 0.0）"
+#     "elapsed_ratio": "期限に対する経過割合（期限なしは 0.0）",
+#     "rejected_values": "これまで NO にした候補の P(YES) の list（拒否履歴）",
+#     "remaining_moves": "この周回で未質問の候補の list（継続価値の計算に使う）"
 #   },
 #   "補足": ["拒否履歴の要約は rejection_summary で作る"]
 # }
@@ -104,6 +107,8 @@ class QuestionContext:
     rejected_count: int
     remaining: int
     elapsed_ratio: float
+    rejected_values: tuple = ()
+    remaining_moves: tuple = ()
 
 
 # {
@@ -250,10 +255,11 @@ def canonical_order(moves: Sequence[Move]) -> list[Move]:
 #     "moves": "合法手の列",
 #     "method": "順序の種類",
 #     "seed": "shuffled の乱数 seed",
-#     "adversary_rank": "adversarial で使う順位関数（小さいほど先）"
+#     "adversary_rank": "adversarial で使う順位関数（小さいほど先）",
+#     "scorer": "learned で使う点数関数（大きいほど先に問う）"
 #   },
 #   "戻り値": "並べた Move の list",
-#   "エラー": ["未知の method は ValueError", "adversarial で rank が無いと ValueError"],
+#   "エラー": ["未知の method は ValueError", "adversarial で rank が無いと ValueError", "learned で scorer が無いと ValueError"],
 #   "副作用": ["なし"]
 # }
 def order_moves(
@@ -261,6 +267,7 @@ def order_moves(
     method: str,
     seed: int = 0,
     adversary_rank: Optional[Callable[[Move], float]] = None,
+    scorer: Optional[Callable[[Move], float]] = None,
 ) -> list[Move]:
     base = canonical_order(moves)
     if method == ORDER_CANONICAL:
@@ -271,6 +278,11 @@ def order_moves(
         shuffled = list(base)
         random.Random(seed).shuffle(shuffled)
         return shuffled
+    if method == ORDER_LEARNED:
+        if scorer is None:
+            raise ValueError("learned には scorer が必要です")
+        # 学習した順序の方針は「先に問う順」だけを決め、YES / NO は逐次判定が決める
+        return sorted(base, key=lambda move: (-scorer(move), move.key()))
     if method == ORDER_ADVERSARIAL:
         if adversary_rank is None:
             raise ValueError("adversarial には adversary_rank が必要です")
@@ -332,7 +344,8 @@ def _fallback_move(ordered: Sequence[Move], seen: Sequence[tuple], kind: str) ->
 #     "method": "順序の種類",
 #     "seed": "shuffled の seed",
 #     "adversary_rank": "adversarial の順位関数",
-#     "clock": "秒を返す時計（テスト用に差し替え可能）"
+#     "clock": "秒を返す時計（テスト用に差し替え可能）",
+#     "scorer": "learned 順序で使う点数関数"
 #   },
 #   "戻り値": "Decision",
 #   "エラー": ["設定が不正なら ValueError"],
@@ -347,15 +360,17 @@ def select_move(
     seed: int = 0,
     adversary_rank: Optional[Callable[[Move], float]] = None,
     clock: Callable[[], float] = time.monotonic,
+    scorer: Optional[Callable[[Move], float]] = None,
 ) -> Decision:
     config.validate()
     if not moves:
         return Decision(None, STOP_NO_MOVES, False, method)
-    ordered = order_moves(moves, method, seed, adversary_rank)
+    ordered = order_moves(moves, method, seed, adversary_rank, scorer)
     start = clock()
     records: list[QuestionRecord] = []
     seen: list[tuple] = []
     rejected: list[Move] = []
+    rejected_values: list[float] = []
     lap = 1
     index = 0
 
@@ -391,6 +406,8 @@ def select_move(
             rejected_count=len(rejected),
             remaining=len(ordered) - index - 1,
             elapsed_ratio=ratio,
+            rejected_values=tuple(rejected_values),
+            remaining_moves=tuple(ordered[index + 1:]),
         )
         question_start = clock()
         value = model.accept_value(ctx)
@@ -405,6 +422,7 @@ def select_move(
         if yes:
             return Decision(move, STOP_FIRST_YES, False, method, tuple(records), lap)
         rejected.append(move)
+        rejected_values.append(value)
         index += 1
         if index == len(ordered):
             index = 0
@@ -440,7 +458,7 @@ def telemetry_summary(decisions: Sequence[Decision]) -> dict:
 # {
 #   "責務": {"order_sensitivity": "同じ局面群を複数の順序で選び、順序による差を測る"},
 #   "処理": ["各局面を各順序で select_move する", "canonical の手と一致する割合を求める", "順序ごとの平均質問数を求める"],
-#   "引数": {"cases": "合法手の列の list", "model": "AcceptModel", "config": "SelectorConfig", "methods": "比べる順序の list", "seed": "shuffled の seed", "adversary_rank": "adversarial の順位関数"},
+#   "引数": {"cases": "合法手の列の list", "model": "AcceptModel", "config": "SelectorConfig", "methods": "比べる順序の list（既定は canonical、reverse、shuffled）", "seed": "shuffled の seed", "adversary_rank": "adversarial の順位関数", "scorer": "learned の点数関数"},
 #   "戻り値": "順序ごとの {agreement_with_canonical, avg_questions, fallback_rate} を持つ dict",
 #   "副作用": ["判定器に問い合わせる"],
 #   "補足": ["order bias の測定枠。学習済み判定器の評価は依存: #322"]
@@ -449,16 +467,17 @@ def order_sensitivity(
     cases: Sequence[Sequence[Move]],
     model: AcceptModel,
     config: SelectorConfig,
-    methods: Sequence[str] = ORDER_METHODS,
+    methods: Sequence[str] = (ORDER_CANONICAL, ORDER_REVERSE, ORDER_SHUFFLED),
     seed: int = 0,
     adversary_rank: Optional[Callable[[Move], float]] = None,
+    scorer: Optional[Callable[[Move], float]] = None,
 ) -> dict:
     # 時間に依存しない計測にするため、質問の回数だけで期限を判定する時計を使う
     result: dict = {}
-    baseline = [select_move(moves, model, config, ORDER_CANONICAL, seed, adversary_rank, clock=lambda: 0.0)
+    baseline = [select_move(moves, model, config, ORDER_CANONICAL, seed, adversary_rank, clock=lambda: 0.0, scorer=scorer)
                 for moves in cases]
     for method in methods:
-        decisions = [select_move(moves, model, config, method, seed, adversary_rank, clock=lambda: 0.0)
+        decisions = [select_move(moves, model, config, method, seed, adversary_rank, clock=lambda: 0.0, scorer=scorer)
                      for moves in cases]
         same = sum(1 for a, b in zip(baseline, decisions) if a.move == b.move)
         summary = telemetry_summary(decisions)

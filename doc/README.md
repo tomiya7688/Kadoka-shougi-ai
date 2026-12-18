@@ -97,6 +97,7 @@
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                       |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索             |
 | [逐次 Accept / Reject 選択器 v1](ai/SEQUENTIAL_ACCEPT_REJECT_V1.md) | 合法手を順に問い、最初の YES を指す公式 AI（#322、部分実装）   |
+| [共通学習基盤 v1](training/LEARNING_CORE_V1.md) | PyTorch を既定とする学習ループ、資源分割、段階学習（claude/learning-core から取り込み） |
 
 ## 画面（UI）
 
