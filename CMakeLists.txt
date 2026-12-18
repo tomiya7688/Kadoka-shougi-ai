@@ -822,3 +822,23 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_path_evaluator: 現在局面と経路履歴から候補手を順位づける最小評価器（#57）を提供する], 依存: [kadoka_shogi_ai_package kadoka_shogi_trainer_v1] }
+add_library(kadoka_shogi_path_evaluator tools/path_evaluator/src/path_evaluator.cpp)
+
+add_dependencies(kadoka_shogi_path_evaluator kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_path_evaluator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/path_evaluator/include)
+
+target_link_libraries(kadoka_shogi_path_evaluator PUBLIC kadoka_shogi_ai_package kadoka_shogi_trainer_v1)
+
+# { 責務: [kadoka_path_evaluator: 学習sample JSON Lines と経路から候補手の順位を表示する実行口（#57）を作る], 依存: [kadoka_shogi_path_evaluator] }
+add_executable(kadoka_path_evaluator tools/path_evaluator/main.cpp)
+target_link_libraries(kadoka_path_evaluator PRIVATE kadoka_shogi_path_evaluator)
+
+if(BUILD_TESTING)
+  # { 責務: [path_evaluator_test: 空モデル・経路入力・情報源の退避・候補の検査・同点の順序を CTest に登録する（#57）], 依存: [kadoka_shogi_path_evaluator] }
+  add_executable(path_evaluator_test tests/path_evaluator_test.cpp)
+  target_link_libraries(path_evaluator_test PRIVATE kadoka_shogi_path_evaluator)
+  add_test(NAME path_evaluator_test COMMAND path_evaluator_test)
+endif()

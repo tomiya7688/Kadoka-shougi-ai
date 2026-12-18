@@ -22,10 +22,10 @@
 
 | 項目                              | Issue | 設計書                                                                  | 実装                                                                                                                         | 状態                                                |
 | ------------------------------- | ----- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| evaluator（候補手評価の I/F）           | #57   | 未作成。`doc/ai/mine_learning/PATH_HISTORY_V1.md` は履歴形式のみで、評価器 I/F の記述なし | 未実装（`tools/` と `ai_package/` に評価器なし）                                                                                       | 読了（Issue 本文を確認）／未実装                               |
+| evaluator（候補手評価の I/F）           | #57   `doc/ai/mine_learning/PATH_AWARE_EVALUATOR_V1.md`（2026-12-18 作成）| `tools/path_evaluator/`（`PathAwareEvaluator`）                                                                                       | 読了（Issue 本文を確認）／実装済み（#57 最小実装）                              |
 | path input（現局面＋PathHistory の入力） | #57   | `doc/ai/mine_learning/PATH_HISTORY_V1.md`（履歴の保存と復元のみ）                | `ai_package/include/kadoka/ai_package/path_history.hpp` の `PathHistory` は存在。評価器への入力経路は無し                                   | 読了（Issue 本文を確認）／未実装（履歴部品のみ）                       |
-| fallback（空モデル時の退避）              | #57   | 未作成                                                                  | 未実装                                                                                                                        | 読了（Issue 本文を確認）／未実装                               |
-| tests（#57 用）                    | #57   | `PATH_HISTORY_V1` の「確認」節は履歴の試験のみ                                     | `tests/path_history_test.cpp` は履歴のみ。評価器のテストは無し                                                                             | 読了（Issue 本文を確認）／未実装                               |
+| fallback（空モデル時の退避）              | #57   | 未作成                                                                  | 未実装                                                                                                                        | 読了（Issue 本文を確認）／実装済み（#57 最小実装）                              |
+| tests（#57 用）                    | #57   | `PATH_HISTORY_V1` の「確認」節は履歴の試験のみ                                     | `tests/path_history_test.cpp` は履歴のみ。評価器のテストは無し                                                                             | 読了（Issue 本文を確認）／実装済み（#57 最小実装）                              |
 | sample schema                   | #58   | `doc/training/TRAINING_SAMPLE_V1.md`（schema 節）                       | `tools/training_sample/include/kadoka/training_sample/training_sample.hpp`（`TrainingSample`、`kSchemaVersion = 1`）          | 読了（Issue 本文を確認）／実装済み（上の実装列のパス）。実行結果は未確認（実行テスト未実施） |
 | exporter                        | #58   | `doc/training/TRAINING_SAMPLE_V1.md`（書き出し節）                          | `training_sample.hpp` の `export_json_lines`、`tools/training_sample/src/training_sample.cpp`                                | 読了（Issue 本文を確認）／実装済み（上の実装列のパス）。実行結果は未確認（実行テスト未実施） |
 | round-trip tests                | #58   | `doc/training/TRAINING_SAMPLE_V1.md`（検証規則）                           | `tests/training_sample_test.cpp` の `test_round_trip`、`test_path_history_identity`、`test_exporter`、`test_json_lines_stream` | 読了（Issue 本文を確認）／実装済み（上の実装列のパス）。実行結果は未確認（実行テスト未実施） |
@@ -59,6 +59,13 @@
 - #57 は、先に `doc/ai/mine_learning/` に評価器 I/F の設計書を作る（担当: 設計）。その後に実装へ進む。
 - #58 は、Dataset Pool 保存を完了条件に含めるか、設計書の範囲外として本文を直すかを Issue 側で決める。
 - `AI_BUILD_QUEUE.md` の湯のみコウモリ行（順 2、担当 未割当、状態 未着手）と、`ISSUES_73-6.md` の #58 `[x]` は、この結果に合わせて更新が必要。
+
+## 5. 実装後の更新（2026-12-18）
+
+- #57: 完了条件 4 項目（evaluator・path input・fallback・tests）を最小実装した。場所は [経路つき候補評価 v1](../../ai/mine_learning/PATH_AWARE_EVALUATOR_V1.md) と [湯のみコウモリ v1](../../ai/mine_learning/YUNOMI_KOBATO_V1.md) の対応表を参照。
+- #57 の残件: 採用条件の実測と閾値（実測後に定義）、平滑化の係数（仮の値。#57）、USI エンジンへの接続（#57）。上の「2」「3」の節の #57 項目は、この更新で一部解消した。
+- #58: 完了条件 3 項目は既存実装を確認し、`training_sample_test` が成功することを確かめた。Dataset Pool への登録は完了条件に無いため対象外（#58）。
+- 依存: 共通部分（リーグ対局の時間切れ、駒損と玉の安全度のコマンド）には依存しない。評価器は局面・経路・学習器だけで動く。
 
 ## 承認
 
