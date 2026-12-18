@@ -19,6 +19,7 @@
 - **スキルと文書**: コメント規則は skill `json-like-comment`（`.claude/cloud-rules/COMMENT_RULES.md`）、設計書は skill `design-doc`（`.claude/cloud-rules/DESIGN_DOCS_RULES.md` とテンプレート）を使う。
 - **コメント**: 新規・変更したクラス・関数・メソッドの宣言直前に、日本語キー（責務・処理・引数・戻り値・フィールド・副作用・エラー・補足）の有効なJSONコメントを書く。内部の通常コメントも日本語。既存コードの一括書換えはしない。
 - **設計書**: 入口は `doc/README.md`（目次）。機能ごとに親ページを持ち、日本語（です・ます調）を正本とし、冒頭に要約を書く。設計変更と同じ作業で更新する。
+- **ユーザー指示の正本**: 作業の前に [ユーザー指示の記録](doc/development/USER_DIRECTIVES.md) の全項目を読む。指示が出たら、その文書に番号付きで追記し、`python3 tools/check_directives.py` を通す。
 - **自動化・テンプレ化**: 繰り返す作業はスクリプト/CIにし、AGENTS.md は必要資料へのリンクだけにする。
 - **手抜き禁止**: 仮の値・後回しの処理・テストの無効化は、Issue 番号を同じ行に書く。詳細は `.claude/cloud-rules/NO_SHORTCUT_RULES.md`、検査は `python3 tools/check_shortcuts.py`。
 - **個人情報**: メールアドレス・氏名・認証情報を、URL・コミット・PR・Issue・外部サービスへ含めない。
