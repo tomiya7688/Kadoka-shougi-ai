@@ -63,7 +63,7 @@
 | 12 | learned threshold | `select_threshold`、`THRESHOLD_GRID`、`run_benchmark` | `test_threshold_is_from_grid` | 接続口（実局面の閾値選択は依存: #217） |
 | 13 | learned ordering | `order_moves(method=learned)`、`learned_scorer` | `test_learned_order_follows_scores` | 接続口（実局面の順序評価は依存: #217） |
 | 14 | time-aware mode | `deadline_ms`、`elapsed_ratio`、`relaxed_threshold` | `test_time_relaxed_threshold` | 接続口（実時間の実測は依存: #217） |
-| 15 | order sensitivity benchmark | `order_sensitivity`（scorer を渡せる） | `test_telemetry_and_order_sensitivity` | 接続口（学習済み判定器の実局面評価は依存: #217） |
+| 15 | order sensitivity benchmark | `order_sensitivity`（scorer を渡せる） | `test_telemetry_and_order_sensitivity`、`test_order_sensitivity_covers_adversarial`（4 方式の合成検査。#322） | 接続口（学習済み判定器の実局面評価は依存: #217） |
 | 16 | question telemetry | `QuestionRecord`、`Decision.questions`、`telemetry_summary` | `test_telemetry_and_order_sensitivity` | 検証済み |
 | 17 | AI Pool / League登録 | `Participant`、`validate_participant`、`registry_document`、`hejkrfik_participants`（league.py） | `test_registry_document_and_validation`、`test_participant_identity` | 未達（登録文書と個体 ID まで。League 対局・Rating 反映は依存: #205、#317） |
 | 18 | pure_sequential_accept_reject_v1 | `build_manifest(official=False)`、`hejkrfik_participants` の Pure 個体 | `test_manifest_required_fields` | 検証済み（League 対局は依存: #317） |
@@ -82,7 +82,7 @@
 
 ## テストと検査
 
-- `tests/hejkrfik_test.py`（選択器、14 件）
+- `tests/hejkrfik_test.py`（選択器、15 件）
 - `tests/hejkrfik_learned_test.py`（学習・League・Expert、18 件）
 - `tests/learning_core/learning_core_test.py`（取り込んだ学習基盤、19 件）
 

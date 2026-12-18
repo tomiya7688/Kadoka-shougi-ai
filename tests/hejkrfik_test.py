@@ -255,6 +255,29 @@ class SequentialAcceptRejectTest(unittest.TestCase):
         self.assertEqual(sensitivity[hk.ORDER_CANONICAL]["agreement_with_canonical"], 1.0)
 
     # {
+    #   "責務": {"test_order_sensitivity_covers_adversarial": "順序偏り検査の4方式（canonical / reverse / shuffled / adversarial）が結果に揃うことを確かめる"},
+    #   "処理": ["adversary_rank を渡し、4方式すべてで順序感度を計測する", "adversarial が結果に入り、各方式の一致率と質問数の欄があることを見る"],
+    #   "戻り値": "なし",
+    #   "副作用": ["なし"],
+    #   "補足": ["Issue #322 の Order Bias Test（完了条件 15）の合成データ側の検査。実局面の評価は依存: #217"]
+    # }
+    def test_order_sensitivity_covers_adversarial(self) -> None:
+        moves = hk.canonical_order(_moves())
+        methods = (hk.ORDER_CANONICAL, hk.ORDER_REVERSE, hk.ORDER_SHUFFLED, hk.ORDER_ADVERSARIAL)
+        # 逆順の位置を順位にし、adversarial が canonical と違う順で問うようにする
+        rank = {move.key(): -index for index, move in enumerate(moves)}
+        sensitivity = hk.order_sensitivity(
+            [moves], _ScriptedModel({moves[1].label(): 1.0}), hk.SelectorConfig(deadline_ms=None),
+            methods=methods, seed=0, adversary_rank=lambda move: rank[move.key()],
+        )
+        self.assertEqual(set(sensitivity), set(methods))
+        for method in methods:
+            self.assertIn("agreement_with_canonical", sensitivity[method])
+            self.assertIn("avg_questions", sensitivity[method])
+            self.assertIn("fallback_rate", sensitivity[method])
+        self.assertEqual(sensitivity[hk.ORDER_CANONICAL]["agreement_with_canonical"], 1.0)
+
+    # {
     #   "責務": {"test_manifest_required_fields": "manifest の必須項目と identity を確かめる"},
     #   "処理": ["公式版と Pure 版の identity が違うこと、必須項目が揃うこと、項目を欠くと検出されることを見る"],
     #   "戻り値": "なし",
