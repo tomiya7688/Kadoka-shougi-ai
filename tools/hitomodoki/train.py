@@ -117,6 +117,12 @@ def collate(samples: Sequence[Dict[str, Any]], cond: Condition, device: Any) -> 
     policy = np.full((n, t), -1, dtype=np.int64)
     value = np.zeros((n, t), dtype=np.float32)
     valid = np.zeros((n, t), dtype=np.float32)
+    has_legal = all("legal" in s for s in samples)
+    k_max = max((len(row) for s in samples for row in s["legal"]), default=1) if has_legal else 1
+    k_max = max(k_max, 1)
+    legal_idx = np.zeros((n, t, k_max), dtype=np.int64)
+    legal_mask = np.zeros((n, t, k_max), dtype=bool)
+    legal_target = np.full((n, t), -1, dtype=np.int64)
     for i, s in enumerate(samples):
         length = len(s["tokens"])
         if cond.use_moves:
@@ -125,13 +131,23 @@ def collate(samples: Sequence[Dict[str, Any]], cond: Condition, device: Any) -> 
         policy[i, :length] = s["policy_target"]
         value[i, :length] = s["value_target"]
         valid[i, :length] = 1.0
-    return {
+        if has_legal:
+            legal_target[i, :length] = s["legal_target"]
+            for j, row in enumerate(s["legal"]):
+                legal_idx[i, j, : len(row)] = row
+                legal_mask[i, j, : len(row)] = True
+    out = {
         "tokens": torch.as_tensor(tokens, device=device),
         "extra": torch.as_tensor(extra, device=device),
         "policy_target": torch.as_tensor(policy, device=device),
         "value_target": torch.as_tensor(value, device=device),
         "valid": torch.as_tensor(valid, device=device),
     }
+    if has_legal:
+        out["legal_idx"] = torch.as_tensor(legal_idx, device=device)
+        out["legal_mask"] = torch.as_tensor(legal_mask, device=device)
+        out["legal_target"] = torch.as_tensor(legal_target, device=device)
+    return out
 
 
 # {
@@ -147,13 +163,28 @@ def forward_batch(model: Any, batch: Dict[str, Any], cond: Condition) -> Tuple[A
 
 
 # {
-#   "責務": {"losses": "方策の交差エントロピーと価値の二乗誤差を返す"},
-#   "処理": ["方策は教師のある位置だけで平均する", "価値は有効な位置で平均する"],
+#   "責務": {"legal_logits": "全着手のロジットから、各局面の合法手だけを取り出す（合法手以外は -1e9）"},
+#   "処理": ["batch の合法手 ID でロジットを集める", "パディングの位置を -1e9 にする"],
+#   "引数": {"logits": "(N, T, MOVE_VOCAB)", "batch": "collate の結果（legal_idx と legal_mask を含む）"},
+#   "戻り値": {"grouped": "(N, T, K) の合法手ごとのロジット"}
+# }
+def legal_logits(logits: Any, batch: Dict[str, Any]) -> Any:
+    grouped = torch.gather(logits, -1, batch["legal_idx"])
+    return grouped.masked_fill(~batch["legal_mask"], -1e9)
+
+
+# {
+#   "責務": {"losses": "方策の交差エントロピーと価値の二乗誤差を返す（方策は合法手の中で softmax する）"},
+#   "処理": ["合法手の情報があれば、合法手だけの softmax で方策を学習する", "無ければ全着手で学習する", "価値は有効な位置で平均する"],
 #   "引数": {"logits": "(N, T, MOVE_VOCAB)", "value": "(N, T)", "batch": "collate の結果"},
 #   "戻り値": {"policy_loss": "方策の損失", "value_loss": "価値の損失"}
 # }
 def losses(logits: Any, value: Any, batch: Dict[str, Any]) -> Tuple[Any, Any]:
-    policy_loss = F.cross_entropy(logits.reshape(-1, MOVE_VOCAB), batch["policy_target"].reshape(-1), ignore_index=-1)
+    if "legal_idx" in batch:
+        grouped = legal_logits(logits, batch)
+        policy_loss = F.cross_entropy(grouped.reshape(-1, grouped.shape[-1]), batch["legal_target"].reshape(-1), ignore_index=-1)
+    else:
+        policy_loss = F.cross_entropy(logits.reshape(-1, MOVE_VOCAB), batch["policy_target"].reshape(-1), ignore_index=-1)
     mask = batch["valid"]
     value_loss = (((value - batch["value_target"]) ** 2) * mask).sum() / mask.sum().clamp(min=1.0)
     return policy_loss, value_loss
@@ -245,10 +276,20 @@ def evaluate(model: Any, records: Sequence[Dict[str, Any]], cond: Condition, dev
         count = int(mask.sum())
         if count == 0:
             raise ValueError("評価できる着手がありません")
-        top1 = (logits.argmax(dim=-1) == target)[mask].float().mean()
-        nll = F.cross_entropy(logits[mask], target[mask])
+        top1_all = (logits.argmax(dim=-1) == target)[mask].float().mean()
+        nll_all = F.cross_entropy(logits[mask], target[mask])
         value_mse = (((value - batch["value_target"]) ** 2) * batch["valid"]).sum() / batch["valid"].sum()
-    return {"top1": float(top1), "nll": float(nll), "value_mse": float(value_mse), "positions": float(count)}
+        out = {"top1_all": float(top1_all), "nll_all": float(nll_all), "value_mse": float(value_mse), "positions": float(count)}
+        if "legal_idx" in batch:
+            grouped = legal_logits(logits, batch)
+            lt = batch["legal_target"]
+            lmask = lt >= 0
+            out["top1"] = float((grouped.argmax(dim=-1) == lt)[lmask].float().mean())
+            out["nll"] = float(F.cross_entropy(grouped[lmask], lt[lmask]))
+        else:
+            out["top1"] = out["top1_all"]
+            out["nll"] = out["nll_all"]
+    return out
 
 
 # {

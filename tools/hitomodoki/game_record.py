@@ -96,7 +96,21 @@ def validate_record(record: Dict[str, Any], board_dim: int) -> Dict[str, Any]:
         "clock_ms": [int(c) for c in clock],
         "eval_cp": evals,
         "private": record.get("private", {}),
+        **({"legal": _checked_legal(record["legal"], n)} if "legal" in record else {}),
     }
+
+
+# {
+#   "責務": {"_checked_legal": "局面ごとの合法手（着手 ID の列）を確かめて整える"},
+#   "処理": ["手数+1 個あるかを確かめる", "各局面の合法手を int の列にする"],
+#   "引数": {"legal": "局面 0〜n の合法手（USI の列）", "n": "手数"},
+#   "戻り値": {"legal": "局面ごとの着手 ID の列"},
+#   "エラー": {"ValueError": "局面の数が手数+1 でない"}
+# }
+def _checked_legal(legal: Sequence[Sequence[str]], n: int) -> List[List[int]]:
+    if len(legal) != n + 1:
+        raise ValueError(f"legal は手数+1 個必要です: {len(legal)} != {n + 1}")
+    return [[parse_move_id(u) for u in row] for row in legal]
 
 
 # {
@@ -203,22 +217,32 @@ def encode_positions(record: Dict[str, Any], use_clock: bool, use_trace: bool) -
     extra = np.zeros((n + 1, dim), dtype=np.float32)
     policy_target = np.full(n + 1, -1, dtype=np.int64)
     value_target = np.zeros(n + 1, dtype=np.float32)
+    legal = record.get("legal")
+    legal_target = np.full(n + 1, -1, dtype=np.int64)
     for i in range(n + 1):
         if i >= 1:
             tokens[i] = parse_move_id(record["moves"][i - 1])
         if i < n:
             policy_target[i] = parse_move_id(record["moves"][i])
+            if legal is not None:
+                if int(policy_target[i]) not in legal[i]:
+                    raise ValueError(f"局面 {i} の着手が合法手に無いため、教師を作れません")
+                legal_target[i] = legal[i].index(int(policy_target[i]))
         side = side_to_move(record["start_side"], i)
         clock_ms = record["clock_ms"][i - 1] if i >= 1 else None
         extra[i] = extra_row(record["boards"][i], side, clock_ms, record["eval_cp"][i], use_clock, use_trace)
         value_target[i] = record["outcome"] * (1.0 if side == "black" else -1.0)
-    return {
+    out = {
         "tokens": tokens,
         "extra": extra,
         "policy_target": policy_target,
         "value_target": value_target,
         "game_id": record["game_id"],
     }
+    if legal is not None:
+        out["legal"] = [np.asarray(row, dtype=np.int64) for row in legal]
+        out["legal_target"] = legal_target
+    return out
 
 
 # {
@@ -237,6 +261,8 @@ def truncate_record(record: Dict[str, Any], k: int) -> Dict[str, Any]:
     out["boards"] = record["boards"][k:]
     out["clock_ms"] = record["clock_ms"][k:]
     out["eval_cp"] = record["eval_cp"][k:]
+    if "legal" in record:
+        out["legal"] = record["legal"][k:]
     out["start_side"] = side_to_move(record["start_side"], k)
     out["private"] = {}
     return out

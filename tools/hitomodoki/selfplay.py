@@ -2,7 +2,7 @@
 
 対局は、このモデル同士の対局（先後とも同じ重み）で作る。他 AI の棋譜は混ぜない。
 着手は合法手の分布から温度つきで選ぶ。盤と持ち駒は局面ツール（C++ の核）から得る。
-周回: 現在の重みで対局を生成 → run_league_cycle で学習と保留の採否 → 採用された重みで次の周回。
+周回: 現在の重みで対局を生成 → run_fresh_cycle で過去の対局と学習し、新しい対局を保留にして採否 → 採用された重みで次の周回。
 """
 
 from __future__ import annotations
@@ -22,13 +22,13 @@ from learning_core.sequence import SequenceSpec, build_sequence_model
 
 from .game_record import BOARD_FEATURE_DIM, board_features, validate_record
 from .native import load_simd
-from .league import run_league_cycle
+from .league import run_fresh_cycle
 from .native import PositionTool, SimdStep, board_codes_of
 from .search import SequenceSession, legal_distribution
 from .train import Condition, save_checkpoint
 from .usi_tokens import move_id_to_usi, parse_move_id
 
-MAX_PLY = 160  # 1 局の手数の上限（超えたら引き分け）。初期値、Issue #315
+MAX_PLY = 500  # 1 局の手数の上限（超えたら引き分け）。SequenceSpec の max_len 512 に収まる最大（位置 0 は START）。#315。160 では実測で 172/180 局が上限引き分けになったため変更
 TEMPERATURE = 1.0  # 着手の温度（1 は分布どおり）。初期値、Issue #315
 
 
@@ -71,8 +71,10 @@ def play_game(game_id: str, self_id: str, session: SequenceSession, tool: Positi
     logits, _ = session.reset(board_features(codes[0]), "black", None)
     moves: List[str] = []
     clocks: List[int] = []
+    legal: List[List[str]] = []
     outcome = 0
     while True:
+        legal.append(list(info["legal"]))
         if not info["legal"]:
             outcome = 1 if info["side"] == "white" else -1
             break
@@ -99,6 +101,7 @@ def play_game(game_id: str, self_id: str, session: SequenceSession, tool: Positi
         "board_codes": codes,
         "clock_ms": clocks,
         "eval_cp": [None] * (len(moves) + 1),
+        "legal": legal,
         "private": {},
     }
 
@@ -195,16 +198,18 @@ def choose_search_move(session: SequenceSession, tool: PositionTool, info: Dict[
 #   },
 #   "戻り値": {"score": "探索側の得点率（0〜1）", "wins": "探索側の勝ち", "losses": "負け", "draws": "引き分け", "avg_plies": "平均手数"}
 # }
-def play_match(model: Any, cond: Condition, lib: Any, tool: PositionTool, n_games: int, lam: float, seed: int, max_ply: int = MAX_PLY) -> Dict[str, Any]:
+def play_match(model: Any, cond: Condition, lib: Any, tool: PositionTool, n_games: int, lam: float, seed: int, max_ply: int = MAX_PLY, opp_model: Any = None) -> Dict[str, Any]:
     rng = random.Random(seed)
     simd = SimdStep(model, lib)
     session = SequenceSession(model, cond, resolve_device("cpu"), simd)
+    opp_session = session if opp_model is None else SequenceSession(opp_model, cond, resolve_device("cpu"), SimdStep(opp_model, lib))
     wins = losses = draws = 0
     plies_total = 0
     for g in range(n_games):
         search_side = "black" if g % 2 == 0 else "white"
         info = tool.send("reset")
         logits, _ = session.reset(board_features(board_codes_of(info)), "black", None)
+        opp_logits = logits if opp_session is session else opp_session.reset(board_features(board_codes_of(info)), "black", None)[0]
         moves = 0
         result = 0.0
         while True:
@@ -221,10 +226,14 @@ def play_match(model: Any, cond: Condition, lib: Any, tool: PositionTool, n_game
             if info["side"] == search_side:
                 usi = choose_search_move(session, tool, info, logits, lam)
             else:
-                dist = legal_distribution(logits, [parse_move_id(u) for u in info["legal"]])
+                dist = legal_distribution(opp_logits, [parse_move_id(u) for u in info["legal"]])
                 usi = move_id_to_usi(sample_move(dist, TEMPERATURE, rng))
             info = tool.send("move " + usi)
             logits, _ = session.push(usi, board_features(board_codes_of(info)), None, None)
+            if opp_session is not session:
+                opp_logits = opp_session.push(usi, board_features(board_codes_of(info)), None, None)[0]
+            else:
+                opp_logits = logits
             moves += 1
         plies_total += moves
         if result == 1.0:
@@ -247,7 +256,7 @@ def play_match(model: Any, cond: Condition, lib: Any, tool: PositionTool, n_game
 #   "責務": {"league_loop": "生成・学習・採否を周回し、採用された重みを次へ渡す"},
 #   "処理": [
 #     "各周回で、現在の重みから対局を生成する（自分の対局だけ）",
-#     "run_league_cycle で学習と保留の採否を決める",
+#     "run_fresh_cycle で、新しい対局を保留にして学習と採否を決める",
 #     "採用なら重みを更新し、対局と報告を追記する",
 #     "最後の重みをチェックポイントに保存する"
 #   ],
@@ -286,7 +295,7 @@ def league_loop(
     model = build_sequence_model(spec).to(dev.torch_device)
     state: Optional[Dict[str, Any]] = None
     reports: List[Dict[str, Any]] = []
-    all_records: List[Dict[str, Any]] = []
+    pool: List[Dict[str, Any]] = []
     for cycle in range(cycles):
         if state is not None:
             model.load_state_dict(state)
@@ -294,12 +303,13 @@ def league_loop(
         records = generate_games(self_id, model, cond, lib, tool, games_per_cycle, seed=1000 * cycle + 7, max_ply=max_ply)
         write_games(games_path, records, append=cycle > 0)
         checked = [validate_record(r, BOARD_FEATURE_DIM) for r in records]
-        all_records.extend(checked)
-        result = run_league_cycle(self_id, checked, cond, spec, state, epochs=epochs, seed=cycle, device=dev)
+        result = run_fresh_cycle(self_id, pool, checked, cond, spec, state, epochs=epochs, seed=cycle, device=dev)
+        pool.extend(checked)
         state = result["state"]
+        save_checkpoint(checkpoint.with_name(f"{checkpoint.stem}_c{cycle + 1}.pt"), state, spec, cond)
         reports.append({k: v for k, v in result["report"].items() if k != "history"})
     save_checkpoint(checkpoint, state, spec, cond)
-    return {"reports": reports, "games": len(all_records)}
+    return {"reports": reports, "games": len(pool)}
 
 
 # {

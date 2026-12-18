@@ -106,6 +106,74 @@ def run_league_cycle(
     return {"report": report, "state": state}
 
 # {
+#   "責務": {"run_fresh_cycle": "前の周回の重みで作った新しい自分の対局を保留にし、過去の対局と残りで学習して採否を決める"},
+#   "処理": [
+#     "新しい対局のうち HOLDOUT_EVERY の倍数番目を保留にする（学習に一度も使わない）",
+#     "学習用は、過去の自分の対局（pool）と新しい対局の残りにする",
+#     "基の重みと学習後の重みを保留で比べ、decide_adoption で採否を決める"
+#   ],
+#   "引数": {
+#     "self_id": "自分の AI ID",
+#     "pool": "過去の自分の対局の列（学習に使う）",
+#     "fresh": "新しい自分の対局の列（保留を含む）",
+#     "cond": "Condition",
+#     "spec": "SequenceSpec",
+#     "base_state": "基の重み（None なら初期化）",
+#     "epochs": "エポック数",
+#     "seed": "乱数 seed",
+#     "device": "Device。None なら auto"
+#   },
+#   "戻り値": {"report": "周回の報告（保留・採否・NLL・一致率）", "state": "採用された重み（採用しなければ基の重み）"},
+#   "エラー": {"ValueError": "自分の対局が無い、または保留が作れない"}
+# }
+def run_fresh_cycle(
+    self_id: str,
+    pool: Sequence[Dict[str, Any]],
+    fresh: Sequence[Dict[str, Any]],
+    cond: Condition,
+    spec: SequenceSpec,
+    base_state: Optional[Dict[str, Any]] = None,
+    *,
+    epochs: int = 2,
+    seed: int = 0,
+    device: Optional[Device] = None,
+) -> Dict[str, Any]:
+    dev = device if device is not None else resolve_device()
+    fresh_own = own_league_records(list(fresh), self_id)
+    pool_own = own_league_records(list(pool), self_id) if pool else []
+    if not fresh_own:
+        raise ValueError("自分の新しい対局が無いため、学習できません")
+    holdout = [r for i, r in enumerate(fresh_own) if i % HOLDOUT_EVERY == 0]
+    if not holdout:
+        raise ValueError("保留が作れません")
+    fresh_train = [r for i, r in enumerate(fresh_own) if i % HOLDOUT_EVERY != 0]
+    train_rows = pool_own + fresh_train
+    base_model = build_sequence_model(spec).to(dev.torch_device)
+    if base_state is not None:
+        base_model.load_state_dict(base_state)
+    baseline = evaluate(base_model, holdout, cond, dev)
+    cand_model, history, device_name = train(
+        train_rows, cond, spec, epochs=epochs, seed=seed, device=dev, init_state=base_state
+    )
+    candidate = evaluate(cand_model, holdout, cond, dev)
+    decision = decide_adoption(baseline, candidate)
+    chosen = cand_model if decision == "adopt" else base_model
+    state = {k: v.detach().cpu() for k, v in chosen.state_dict().items()}
+    report = {
+        "self_id": self_id,
+        "pool_games": len(pool_own),
+        "fresh_games": len(fresh_own),
+        "train_games": len(train_rows),
+        "holdout_games": len(holdout),
+        "baseline": baseline,
+        "candidate": candidate,
+        "decision": decision,
+        "device": device_name,
+        "history": history,
+    }
+    return {"report": report, "state": state}
+
+# {
 #   "責務": {"run_league_loop": "自分の対局の周回を順に回し、採用した重みを次へ渡す"},
 #   "処理": ["周回ごとに対局の列を受け取り、run_league_cycle を呼ぶ", "採用・保留の結果を並べる", "最後の重みを返す"],
 #   "引数": {

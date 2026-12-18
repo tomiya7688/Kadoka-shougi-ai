@@ -543,5 +543,63 @@ class NativeTest(unittest.TestCase):
         self.assertGreater(result["torch_ms"], 0.0)
 
 
+@NEEDS_TORCH
+class LegalPolicyTest(unittest.TestCase):
+    # {"責務": {"LegalPolicyTest": "方策は合法手の中で学習・評価し、新しい対局は学習に入らない（保留）ことを確かめる"}, "処理": ["合法手を付けた記録を作る", "教師の位置と合法手の対応、評価の値、保留の分け方を確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def _record_with_legal(self, game_id: str, length: int, seed: int) -> dict:
+        rec = make_record(game_id, length, seed=seed)
+        rng = random.Random(seed)
+        legal = []
+        for i in range(length + 1):
+            ids = [usi_tokens.parse_move_id(u) for u in POOL]
+            if i < length:
+                target = usi_tokens.parse_move_id(rec["moves"][i])
+                ids = [target] + [x for x in ids if x != target][: 2 + rng.randrange(3)]
+            legal.append(ids)
+        rec["legal"] = legal
+        return rec
+
+    # {"責務": {"test_legal_target_index": "教師の着手は合法手の列の中の位置として表せる"}, "処理": ["encode_positions の legal_target で合法手から取り出す", "一致を確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_legal_target_index(self) -> None:
+        rec = self._record_with_legal("lt", 6, seed=11)
+        enc = hm_train.encode_positions(rec, False, False)
+        for i in range(6):
+            self.assertEqual(int(rec["legal"][i][enc["legal_target"][i]]), int(enc["policy_target"][i]))
+        self.assertEqual(int(enc["legal_target"][6]), -1)
+
+    # {"責務": {"test_legal_metrics_and_loss": "合法手だけの評価と損失が有限で、教師の位置を指す"}, "処理": ["小さなモデルで evaluate と losses を呼ぶ", "legal の指標が含まれ、値が有限であることを確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_legal_metrics_and_loss(self) -> None:
+        from learning_core.sequence import build_sequence_model
+
+        torch.manual_seed(1)
+        spec = small_spec()
+        model = build_sequence_model(spec).eval()
+        cond = hm_train.condition("full")
+        recs = [self._record_with_legal("m1", 5, seed=21), self._record_with_legal("m2", 7, seed=22)]
+        metrics = hm_train.evaluate(model, recs, cond, lc_device.resolve_device("cpu"))
+        for key in ("top1", "nll", "top1_all", "nll_all", "value_mse"):
+            self.assertTrue(math.isfinite(metrics[key]), key)
+        self.assertGreater(metrics["nll"], 0.0)
+        batch = hm_train.collate([hm_train.encode_positions(r, False, False) for r in recs], cond, "cpu")
+        with torch.no_grad():
+            logits, value = hm_train.forward_batch(model, batch, cond)
+            policy_loss, _ = hm_train.losses(logits, value, batch)
+        self.assertTrue(math.isfinite(float(policy_loss)))
+
+    # {"責務": {"test_fresh_holdout_excludes_training": "新しい対局の保留は学習に使わず、過去の対局は学習に入る"}, "処理": ["過去 2 局と新しい 5 局で run_fresh_cycle を呼ぶ", "保留が新しい局の 1/5、学習が残りと過去の局であることを確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_fresh_holdout_excludes_training(self) -> None:
+        spec = small_spec()
+        cond = hm_train.condition("full")
+        pool = [self._record_with_legal(f"p{i}", 4, seed=30 + i) for i in range(2)]
+        fresh = [self._record_with_legal(f"f{i}", 4, seed=40 + i) for i in range(5)]
+        for r in pool + fresh:
+            r["participants"] = {"black": "hitomodoki", "white": "hitomodoki"}
+        result = league.run_fresh_cycle("hitomodoki", pool, fresh, cond, spec, None, epochs=1, seed=0, device=lc_device.resolve_device("cpu"))
+        report = result["report"]
+        self.assertEqual(report["holdout_games"], 1)
+        self.assertEqual(report["train_games"], 2 + 4)
+        self.assertIn(report["decision"], ("adopt", "keep"))
+
+
 if __name__ == "__main__":
     unittest.main()

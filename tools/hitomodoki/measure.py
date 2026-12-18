@@ -68,6 +68,37 @@ def measure(games: Path, self_id: str, checkpoint: Path, epochs: int, match_game
 
 
 # {
+#   "責務": {"cross_strength": "探索側（checkpoint）と、相手の重みの方策だけの側を、色を入れ替えて対局させる（周回ごとの強さの比較）"},
+#   "処理": ["重みを 2 つ読み、形が同じか確かめる", "探索側は checkpoint、方策だけの側は opponent の重みにする", "play_match に相手のモデルを渡して対局する", "勝敗・引き分けの内訳と平均手数を返す"],
+#   "引数": {"checkpoint": "探索側の重み", "opponent": "方策だけの側の重み", "match_games": "局数", "lam": "探索の重み", "device_name": "デバイス名"},
+#   "戻り値": {"cross_match": "play_match の結果（score・wins・losses・draws・avg_plies）"},
+#   "エラー": {"ValueError": "重みの形が違う"}
+# }
+def cross_strength(checkpoint: Path, opponent: Path, match_games: int, lam: float, device_name: str) -> Dict[str, Any]:
+    from learning_core.sequence import build_sequence_model
+
+    device = resolve_device(device_name)
+    state, spec, cond_name = load_checkpoint(checkpoint)
+    opp_state, opp_spec, _ = load_checkpoint(opponent)
+    if spec != opp_spec:
+        raise ValueError("2 つの重みの形（SequenceSpec）が違うため、対局できません")
+    cond = condition(cond_name)
+    model = build_sequence_model(spec).to(device.torch_device)
+    model.load_state_dict(state)
+    model.eval()
+    opp = build_sequence_model(spec).to(device.torch_device)
+    opp.load_state_dict(opp_state)
+    opp.eval()
+    lib = load_simd(None)
+    tool = PositionTool(None)
+    try:
+        cross = play_match(model, cond, lib, tool, match_games, lam=lam, seed=0, opp_model=opp)
+    finally:
+        tool.close()
+    return {"checkpoint": str(checkpoint), "opponent": str(opponent), "lam": lam, "cross_match": cross, "device": device.describe()}
+
+
+# {
 #   "責務": {"main": "測定の CLI を実行し、結果を JSON に書く"},
 #   "処理": ["引数を読み、measure を呼ぶ", "出力先に JSON を書く"],
 #   "引数": {"argv": "引数の列（None なら sys.argv）"},
@@ -83,9 +114,13 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--lam", type=float, default=1.0)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--opponent", type=Path, default=None, help="指定すると、探索側（checkpoint）と方策だけの相手（この重み）の対局だけを測ります")
     args = parser.parse_args(argv)
     try:
-        report = measure(args.games, args.self_id, args.checkpoint, args.epochs, args.match_games, args.lam, args.device, None, None)
+        if args.opponent is not None:
+            report = cross_strength(args.checkpoint, args.opponent, args.match_games, args.lam, args.device)
+        else:
+            report = measure(args.games, args.self_id, args.checkpoint, args.epochs, args.match_games, args.lam, args.device, None, None)
     except (ValueError, OSError, RuntimeError) as error:
         print(f"失敗: {error}", file=sys.stderr)
         return 2
