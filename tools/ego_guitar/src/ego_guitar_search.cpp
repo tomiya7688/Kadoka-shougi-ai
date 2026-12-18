@@ -1,7 +1,9 @@
 #include "kadoka/ego_guitar/ego_guitar_search.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <stdexcept>
 
@@ -215,40 +217,76 @@ GumbelRootSearch::GumbelRootSearch(GumbelConfig config) : config_(config) {
 }
 
 // {
-//   責務: [search: 根の合法手から有望な手を選ぶ（Gumbel候補選択と Sequential Halving）],
-//   処理: [1: 入力を検証する] [2: 固定seedのGumbel雑音で候補を選び、強制候補と救済枠を加える] [3: 予算が候補数未満なら候補を縮小する] [4: round ごとに予算を配分し、半数に絞る] [5: 期限・取消・予算切れで停止し、完了 round の生き残りから選ぶ],
-//   引数: [priors: 根の合法手ごとの事前確率] [forced: 必ず候補に入れる手の添字] [root_value: 根の評価値] [budget: 使うシミュレーション数の上限] [seed: Gumbel雑音の再現seed] [simulate: 1回のシミュレーション] [control: 期限と取消],
-//   戻り値: [result: 選んだ手・候補証拠・停止理由],
-//   副作用: [simulate を呼ぶ],
-//   エラー: [不正な事前確率・評価値・範囲外の添字・simulate が範囲外の値を返した場合は invalid_argument]
+//   責務: [EvaluateVisits: 訪問列（根の合法手の添字の列）を順に1回ずつ評価し、評価値の列を返す（逐次・バッチの共通の口）],
+//   引数: [indices: 訪問の順序どおりの添字の列]
+//   戻り値: [values: indices と同じ長さの評価値の列],
+//   副作用: [評価関数を呼ぶ],
+//   エラー: [なし（長さ違いは呼び出し側で検査する）]
 // }
-SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<const std::size_t> forced,
-                                      double root_value, std::uint64_t budget, std::uint64_t seed,
-                                      const SimulateFn& simulate, const SearchControl& control) const {
+using EvaluateVisits = std::function<std::vector<double>(std::span<const std::size_t> indices)>;
+
+// {
+//   責務: [ChunkSize: 残りの訪問数から1回の評価で使う訪問数を決める],
+//   引数: [pending: まだ評価していない訪問数（1以上）]
+//   戻り値: [size: 1回に評価する訪問数（1以上。pending より大きい値は切り詰められる）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+using ChunkSize = std::function<std::size_t(std::size_t pending)>;
+
+// {
+//   責務: [kMaxSequence: 1回に組み立てる訪問列の最大長（予算が大きくても一度に大きな配列を作らない）],
+//   フィールド: [値: 65536]
+// }
+constexpr std::size_t kMaxSequence = 65536;
+
+// {
+//   責務: [remaining_ms_of: 期限までの残り時間（ミリ秒）を返す（期限が無ければ 0）],
+//   処理: [1: 期限が無ければ 0 を返す] [2: 期限までの時間を計り、負なら 0 にする],
+//   引数: [control: 期限と取消],
+//   戻り値: [remaining: 残りのミリ秒（0以上）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+double remaining_ms_of(const SearchControl& control) {
+    if (!control.deadline.has_value())
+        return 0.0;
+    const double ms =
+        std::chrono::duration<double, std::milli>(*control.deadline - std::chrono::steady_clock::now()).count();
+    return std::max(0.0, ms);
+}
+
+// {
+//   責務: [run_search_core: Gumbel根候補選択と Sequential Halving の本体を、訪問の評価方法（逐次・バッチ）に依らず実行する],
+//   処理: [1: 入力を検証する] [2: 固定seedのGumbel雑音で候補を選び、強制候補と救済枠を加える] [3: 予算が候補数未満なら候補を縮小する] [4: round ごとに訪問列を作り、chunk_for の大きさで evaluate に渡す] [5: 期限・取消・予算切れで停止し、完了 round の生き残りから選ぶ],
+//   引数: [config: 設定値] [priors: 根の合法手ごとの事前確率] [forced: 必ず候補に入れる手の添字] [root_value: 根の評価値] [budget: 使うシミュレーション数の上限] [seed: Gumbel雑音の再現seed] [evaluate: 訪問列を順に評価する関数] [chunk_for: 1回に評価する訪問数を決める関数] [control: 期限と取消],
+//   戻り値: [result: 選んだ手・候補証拠・停止理由・評価呼び出し回数],
+//   副作用: [evaluate を呼ぶ],
+//   エラー: [不正な事前確率・評価値・範囲外の添字は invalid_argument。evaluate が長さの違う値を返した場合も invalid_argument]
+// }
+SearchResult run_search_core(const GumbelConfig& config, std::span<const double> priors,
+                             std::span<const std::size_t> forced, double root_value, std::uint64_t budget,
+                             std::uint64_t seed, const EvaluateVisits& evaluate, const ChunkSize& chunk_for,
+                             const SearchControl& control) {
     validate_priors(priors);
     require_value_range(root_value, "root_value must be finite and in [-1, 1]");
     for (const std::size_t index : forced) {
         if (index >= priors.size())
             throw std::invalid_argument("forced index is out of range");
     }
-
     SearchResult result;
     const std::size_t n = priors.size();
     if (n == 0) {
         result.stop_reason = StopReason::no_candidates;
         return result;
     }
-
-    // 1. Gumbel雑音（固定seed・添字順に1つずつ）と、事前確率と雑音の和を作る。
     std::uint64_t rng_state = seed;
     std::vector<double> gumbel(n);
     std::vector<double> base(n);
     for (std::size_t i = 0; i < n; ++i) {
-        gumbel[i] = config_.gumbel_scale * gumbel_noise(rng_state);
+        gumbel[i] = config.gumbel_scale * gumbel_noise(rng_state);
         base[i] = log_prior(priors[i]) + gumbel[i];
     }
-
-    // 2. 候補を選ぶ。強制候補 → 上位（事前確率＋雑音）→ 救済枠（雑音だけで選ぶ）の順に加える。
     std::vector<char> chosen(n, 0);
     std::vector<std::size_t> active;
     for (const std::size_t index : forced) {
@@ -266,7 +304,7 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
         return a < b;
     });
     for (const std::size_t index : by_base) {
-        if (active.size() >= config_.candidate_count)
+        if (active.size() >= config.candidate_count)
             break;
         if (chosen[index] == 0) {
             chosen[index] = 1;
@@ -283,7 +321,7 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
     });
     std::size_t quota_added = 0;
     for (const std::size_t index : by_gumbel) {
-        if (quota_added >= config_.quota)
+        if (quota_added >= config.quota)
             break;
         if (chosen[index] == 0) {
             chosen[index] = 1;
@@ -291,8 +329,6 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
             ++quota_added;
         }
     }
-
-    // 3. 候補の証拠を作る。未評価の候補は完成Qを根の評価値で補完する（後で上書き）。
     std::vector<std::uint64_t> visits(n, 0);
     std::vector<double> value_sum(n, 0.0);
     auto completed_q = [&](const std::size_t index) {
@@ -306,14 +342,11 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
             best = std::max(best, visits[index]);
         return static_cast<double>(best);
     };
-    // 完成Qの項は、候補全体の最大訪問数で尺度を合わせる（Gumbel方式の sigma(q) に相当）。
     auto score_of = [&](const std::size_t index) {
-        const double sigma = (config_.c_visit + max_visits()) * config_.c_scale;
+        const double sigma = (config.c_visit + max_visits()) * config.c_scale;
         return base[index] + sigma * completed_q(index);
     };
-
     std::vector<RootEvidence> evidence;
-    // 訪問回数・完成Q・スコアを候補証拠へ写す（evaluated は呼び出し側が決める）。
     auto refresh_scores = [&]() {
         for (auto& item : evidence) {
             item.visits = visits[item.index];
@@ -321,8 +354,6 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
             item.score = score_of(item.index);
         }
     };
-
-    // 4. 予算が候補数未満なら、雑音と事前確率の順で予算の数だけに縮小する。外れた候補は劣位とは確定しない。
     std::vector<std::size_t> in_play = active;
     std::sort(in_play.begin(), in_play.end(), [&](const std::size_t a, const std::size_t b) {
         if (base[a] != base[b])
@@ -338,9 +369,7 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
         item.gumbel = gumbel[index];
         evidence.push_back(item);
     }
-
     if (budget == 0 || in_play.empty()) {
-        // 予算が無いときは、事前確率と雑音だけで選ぶ。
         refresh_scores();
         sort_by_score_desc(evidence);
         result.candidates = evidence;
@@ -349,8 +378,6 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
         result.fallback_used = true;
         return result;
     }
-
-    // 5. Sequential Halving。各 round で残り予算を残り round 数で割り、生き残りへ均等に配る。
     std::vector<std::size_t> survivors = in_play;
     std::vector<std::size_t> pool = survivors;
     std::uint64_t used = 0;
@@ -359,8 +386,6 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
     for (std::size_t m = survivors.size(); m > 1; m = (m + 1) / 2)
         ++rounds_total;
     std::size_t round = 0;
-
-    // 同じ evidence を、途中で止まっても最新の状態で返せるようにする。
     auto sync_evidence = [&]() {
         for (auto& item : evidence) {
             item.evaluated = std::find(in_play.begin(), in_play.end(), item.index) != in_play.end();
@@ -368,37 +393,61 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
         refresh_scores();
         sort_by_score_desc(evidence);
     };
-
+    // {
+    //   責務: [run_visits: 訪問列を順に評価し、結果を訪問回数と価値の和へ反映する],
+    //   処理: [1: 予算・期限・取消を、評価1回ごとに確かめる] [2: chunk_for の大きさで evaluate を呼ぶ] [3: 値を検査して反映する],
+    //   引数: [sequence: 訪問する添字の列（順序を保つ）],
+    //   戻り値: [done: 実際に反映した訪問数],
+    //   副作用: [visits・value_sum・used・stop・result.evaluate_calls を更新する],
+    //   エラー: [評価結果の長さ違い・範囲外の値は invalid_argument]
+    // }
+    auto run_visits = [&](const std::vector<std::size_t>& sequence) -> std::size_t {
+        std::size_t done = 0;
+        while (done < sequence.size()) {
+            if (used >= budget)
+                break;
+            stop = stop_by_control(control);
+            if (stop.has_value())
+                break;
+            const std::size_t pending = sequence.size() - done;
+            const std::size_t chunk = std::min(std::max<std::size_t>(1, chunk_for(pending)), pending);
+            const std::span<const std::size_t> part(sequence.data() + done, chunk);
+            const std::vector<double> values = evaluate(part);
+            if (values.size() != chunk)
+                throw std::invalid_argument("evaluate must return one value per visit");
+            ++result.evaluate_calls;
+            for (std::size_t k = 0; k < chunk; ++k) {
+                check_simulate_value(values[k]);
+                ++visits[part[k]];
+                value_sum[part[k]] += values[k];
+                ++used;
+            }
+            done += chunk;
+        }
+        return done;
+    };
     while (survivors.size() > 1 && used < budget && !stop.has_value()) {
         const std::size_t rounds_left = rounds_total > round ? rounds_total - round : 1;
         const std::uint64_t remaining = budget - used;
-        std::uint64_t round_budget = std::max<std::uint64_t>(1, remaining / rounds_left);
+        const std::uint64_t round_budget = std::max<std::uint64_t>(1, remaining / rounds_left);
         const std::uint64_t per = std::max<std::uint64_t>(1, round_budget / survivors.size());
-        bool round_finished = true;
-        for (const std::size_t index : survivors) {
-            for (std::uint64_t k = 0; k < per; ++k) {
-                if (used >= budget) {
-                    round_finished = false;
-                    break;
-                }
-                stop = stop_by_control(control);
-                if (stop.has_value()) {
-                    round_finished = false;
-                    break;
-                }
-                const double value = simulate(index);
-                check_simulate_value(value);
-                ++visits[index];
-                value_sum[index] += value;
-                ++used;
-            }
-            if (!round_finished)
+        const std::uint64_t planned = per * survivors.size();
+        const std::uint64_t target = std::min(planned, remaining);
+        std::uint64_t position = 0;
+        while (position < target && !stop.has_value()) {
+            const std::size_t count =
+                static_cast<std::size_t>(std::min<std::uint64_t>(target - position, kMaxSequence));
+            std::vector<std::size_t> sequence;
+            sequence.reserve(count);
+            for (std::size_t i = 0; i < count; ++i)
+                sequence.push_back(survivors[static_cast<std::size_t>((position + i) / per)]);
+            const std::size_t done = run_visits(sequence);
+            position += done;
+            if (done < count)
                 break;
         }
-        if (!round_finished)
+        if (position < planned)
             break;
-
-        // round が完了したので、スコアの高い半数を残す（完了 round の生き残りを選択の対象にする）。
         ++result.completed_rounds;
         std::vector<std::size_t> ranked = survivors;
         refresh_scores();
@@ -414,28 +463,21 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
         pool = survivors;
         ++round;
     }
-
-    // 6. 残りの予算は生き残りの先頭に使う（候補が1つになった後の集中）。
     if (!stop.has_value()) {
-        while (used < budget && !survivors.empty()) {
-            stop = stop_by_control(control);
-            if (stop.has_value())
+        while (used < budget && !survivors.empty() && !stop.has_value()) {
+            const std::size_t count = static_cast<std::size_t>(std::min<std::uint64_t>(budget - used, kMaxSequence));
+            const std::vector<std::size_t> sequence(count, survivors.front());
+            if (run_visits(sequence) < count)
                 break;
-            const std::size_t index = survivors.front();
-            const double value = simulate(index);
-            check_simulate_value(value);
-            ++visits[index];
-            value_sum[index] += value;
-            ++used;
         }
     }
-
-    // 7. 選ぶ。完了 round の生き残り（pool）の中で、完成Qとスコアが最大の手を選ぶ。
     sync_evidence();
     std::optional<std::size_t> best;
     double best_score = -std::numeric_limits<double>::infinity();
     for (const std::size_t index : pool) {
-        const double s = score_of(index);
+        // 最終手は、設定に応じて Gumbel 雑音を含めた score か、含めない事前確率の対数の score で選ぶ。
+        const double prior_term = config.final_gumbel_noise ? base[index] : log_prior(priors[index]);
+        const double s = prior_term + (config.c_visit + max_visits()) * config.c_scale * completed_q(index);
         if (!best.has_value() || s > best_score || (s == best_score && index < *best)) {
             best = index;
             best_score = s;
@@ -457,6 +499,57 @@ SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<
     result.marginal_value_estimate = 1.0 - result.confidence;
     result.fallback_used = used == 0;
     return result;
+}
+
+// {
+//   責務: [search: 根の合法手から有望な手を選ぶ（Gumbel候補選択と Sequential Halving）],
+//   処理: [1: 入力を検証する] [2: 固定seedのGumbel雑音で候補を選び、強制候補と救済枠を加える] [3: 予算が候補数未満なら候補を縮小する] [4: round ごとに予算を配分し、半数に絞る] [5: 期限・取消・予算切れで停止し、完了 round の生き残りから選ぶ],
+//   引数: [priors: 根の合法手ごとの事前確率] [forced: 必ず候補に入れる手の添字] [root_value: 根の評価値] [budget: 使うシミュレーション数の上限] [seed: Gumbel雑音の再現seed] [simulate: 1回のシミュレーション] [control: 期限と取消],
+//   戻り値: [result: 選んだ手・候補証拠・停止理由],
+//   副作用: [simulate を呼ぶ],
+//   エラー: [不正な事前確率・評価値・範囲外の添字・simulate が範囲外の値を返した場合は invalid_argument]
+// }
+SearchResult GumbelRootSearch::search(std::span<const double> priors, std::span<const std::size_t> forced,
+                                      double root_value, std::uint64_t budget, std::uint64_t seed,
+                                      const SimulateFn& simulate, const SearchControl& control) const {
+    // 逐次の版は1回の評価で1回のシミュレーションを行う（推論のまとめは行わない）。
+    const EvaluateVisits evaluate = [&simulate](std::span<const std::size_t> indices) {
+        std::vector<double> values;
+        values.reserve(indices.size());
+        for (const std::size_t index : indices)
+            values.push_back(simulate(index));
+        return values;
+    };
+    const ChunkSize one_by_one = [](std::size_t) { return std::size_t{1}; };
+    return run_search_core(config_, priors, forced, root_value, budget, seed, evaluate, one_by_one, control);
+}
+
+// {
+//   責務: [search_batched: search と同じ探索を、推論をまとめて行う版で実行する（adaptive batching の接続点）],
+//   処理: [1: search と同じ候補選択・予算配分を行う] [2: 訪問の順序は変えず、plan_batch が決めた大きさ（上限 limits.max_batch）ごとに推論を呼ぶ] [3: 期限・取消は推論の呼び出しごとに確かめる],
+//   引数: [priors: 根の合法手ごとの事前確率] [forced: 必ず候補に入れる手の添字] [root_value: 根の評価値] [budget: 使うシミュレーション数の上限] [seed: Gumbel雑音の再現seed] [simulate_batch: まとめた推論] [limits: バッチ上限と最大待ち] [latency_ms: 推論1回の遅延の見積もり（ミリ秒）] [control: 期限と取消],
+//   戻り値: [result: search と同じ形の結果（evaluate_calls に推論の回数）],
+//   副作用: [simulate_batch を呼ぶ],
+//   エラー: [search と同じ入力エラー。simulate_batch の戻りの長さ違い・範囲外の値は invalid_argument。limits.max_batch が0なら invalid_argument]
+// }
+SearchResult GumbelRootSearch::search_batched(std::span<const double> priors, std::span<const std::size_t> forced,
+                                              double root_value, std::uint64_t budget, std::uint64_t seed,
+                                              const BatchSimulateFn& simulate_batch, const BatchLimits& limits,
+                                              double latency_ms, const SearchControl& control) const {
+    if (limits.max_batch == 0)
+        throw std::invalid_argument("max_batch must be at least 1");
+    const EvaluateVisits evaluate = [&simulate_batch](std::span<const std::size_t> indices) {
+        return simulate_batch(indices);
+    };
+    // 1回の推論に載せる訪問数は、残りの訪問数と期限から plan_batch で決める。
+    const ChunkSize planned_chunk = [&limits, latency_ms, &control](std::size_t pending) {
+        BatchSignals signals;
+        signals.pending_nodes = pending;
+        signals.latency_ms = latency_ms;
+        signals.remaining_ms = remaining_ms_of(control);
+        return plan_batch(signals, limits).batch_size;
+    };
+    return run_search_core(config_, priors, forced, root_value, budget, seed, evaluate, planned_chunk, control);
 }
 
 // {

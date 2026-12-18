@@ -74,17 +74,20 @@ struct SearchControl {
     const CancelToken* cancel = nullptr;
 };
 
+struct BatchLimits;
+
 // {
 //   責務: [GumbelConfig: Gumbel根選択とSequential Halvingの設定値を保持する（初期値は設定化し、固定値にしない）],
 //   処理: [1: 候補数・救済枠・Gumbel尺度・完成Qの重みを既定値で持つ],
-//   フィールド: [candidate_count: 根候補数の目標（既定 16。仮値 #498）] [quota: 事前確率に依らず Gumbel 値だけで追加する救済候補数（既定 2。仮値 #498）] [gumbel_scale: Gumbel雑音の尺度（既定 1。仮値 #498）] [c_visit: 完成Qの重み c_visit（既定 50。原典照合まで仮値 #498）] [c_scale: 完成Qの重み c_scale（既定 1。原典照合まで仮値 #498）]
+//   フィールド: [candidate_count: 根候補数の目標（既定 32。訓練局面の tune で 16 を上回ったため選択。量の確定は #498）] [quota: 事前確率に依らず Gumbel 値だけで追加する救済候補数（既定 2。仮値 #498）] [gumbel_scale: Gumbel雑音の尺度（既定 1。仮値 #498）] [c_visit: 完成Qの重み c_visit（既定 50。原典照合まで仮値 #498）] [c_scale: 完成Qの重み c_scale（既定 1。原典照合まで仮値 #498）] [final_gumbel_noise: 最終手の選択に Gumbel 雑音を含めるか（既定 true。論文の標準。false は教師手一致率が上がるが自己対局の強さが下がるため採らない）]
 // }
 struct GumbelConfig {
-    std::size_t candidate_count = 16;
+    std::size_t candidate_count = 32;
     std::size_t quota = 2;
     double gumbel_scale = 1.0;
     double c_visit = 50.0;
     double c_scale = 1.0;
+    bool final_gumbel_noise = true;
 };
 
 // {
@@ -104,13 +107,14 @@ struct RootEvidence {
 // {
 //   責務: [SearchResult: 探索の結果（選んだ手・候補証拠・停止理由・使用量）を保持する],
 //   処理: [1: 選んだ手と候補一覧を返す] [2: 停止理由と使用したシミュレーション数を返す] [3: 信頼度の目安を返す],
-//   フィールド: [selected: 選んだ根の合法手の添字（候補が無ければ空）] [candidates: 候補証拠（スコアの降順）] [stop_reason: 停止理由] [simulations_used: 使ったシミュレーション数] [completed_rounds: 完了した Sequential Halving の round 数] [fallback_used: 評価が無く事前確率とGumbelで決めたか] [confidence: 選んだ手の訪問割合（仮。#498）] [marginal_value_estimate: 追加予算の価値の粗い目安（仮。1 - confidence。#498）]
+//   フィールド: [selected: 選んだ根の合法手の添字（候補が無ければ空）] [candidates: 候補証拠（スコアの降順）] [stop_reason: 停止理由] [simulations_used: 使ったシミュレーション数] [evaluate_calls: 評価関数（推論）の呼び出し回数。逐次なら simulations_used と同じ] [completed_rounds: 完了した Sequential Halving の round 数] [fallback_used: 評価が無く事前確率とGumbelで決めたか] [confidence: 選んだ手の訪問割合（仮。#498）] [marginal_value_estimate: 追加予算の価値の粗い目安（仮。1 - confidence。#498）]
 // }
 struct SearchResult {
     std::optional<std::size_t> selected;
     std::vector<RootEvidence> candidates;
     StopReason stop_reason = StopReason::no_candidates;
     std::uint64_t simulations_used = 0;
+    std::uint64_t evaluate_calls = 0;
     std::size_t completed_rounds = 0;
     bool fallback_used = false;
     double confidence = 0.0;
@@ -125,6 +129,16 @@ struct SearchResult {
 //   エラー: [範囲外の評価値は探索側で invalid_argument]
 // }
 using SimulateFn = std::function<double(std::size_t index)>;
+
+// {
+//   責務: [BatchSimulateFn: 根の合法手の添字の列を、1回の推論呼び出しでまとめて評価する（推論器への接続点）],
+//   処理: [1: 与えられた順に1回ずつのシミュレーションを行う] [2: 順序どおりの評価値の列を返す],
+//   引数: [indices: 根の合法手の添字の列（順序を保つ。空は呼ばれない）],
+//   戻り値: [values: indices と同じ長さの評価値の列（各要素は根の手番側視点で有限・-1 以上 1 以下）],
+//   副作用: [呼び出し側の探索木を更新してよい],
+//   エラー: [長さが違う・範囲外の値は探索側で invalid_argument]
+// }
+using BatchSimulateFn = std::function<std::vector<double>(std::span<const std::size_t> indices)>;
 
 // {
 //   責務: [GumbelRootSearch: Gumbel根候補選択と Sequential Halving で予算を有望候補へ集中させる根探索を提供する],
@@ -154,6 +168,19 @@ class GumbelRootSearch {
     [[nodiscard]] SearchResult search(std::span<const double> priors, std::span<const std::size_t> forced,
                                       double root_value, std::uint64_t budget, std::uint64_t seed,
                                       const SimulateFn& simulate, const SearchControl& control = {}) const;
+
+    // {
+    //   責務: [search_batched: search と同じ探索を、推論をまとめて行う版で実行する（adaptive batching の接続点）],
+    //   処理: [1: search と同じ候補選択・予算配分を行う] [2: 訪問の順序は変えず、plan_batch が決めた大きさ（上限 limits.max_batch）ごとに推論を呼ぶ] [3: 期限・取消は推論の呼び出しごとに確かめる],
+    //   引数: [priors: 根の合法手ごとの事前確率] [forced: 必ず候補に入れる手の添字] [root_value: 根の評価値] [budget: 使うシミュレーション数の上限] [seed: Gumbel雑音の再現seed] [simulate_batch: まとめた推論] [limits: バッチ上限と最大待ち] [latency_ms: 推論1回の遅延の見積もり（ミリ秒。待ち時間の計算に使う）] [control: 期限と取消],
+    //   戻り値: [result: search と同じ形の結果（evaluate_calls に推論の回数）],
+    //   副作用: [simulate_batch を呼ぶ],
+    //   エラー: [search と同じ入力エラー。simulate_batch の戻りの長さ違い・範囲外の値は invalid_argument]
+    // }
+    [[nodiscard]] SearchResult search_batched(std::span<const double> priors, std::span<const std::size_t> forced,
+                                              double root_value, std::uint64_t budget, std::uint64_t seed,
+                                              const BatchSimulateFn& simulate_batch, const BatchLimits& limits,
+                                              double latency_ms, const SearchControl& control = {}) const;
 
     // {
     //   責務: [config: 設定値を返す],

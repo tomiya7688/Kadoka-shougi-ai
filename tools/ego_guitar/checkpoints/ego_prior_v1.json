@@ -1,0 +1,39 @@
+{
+  "id": "ego_guitar_prior",
+  "version": "v1",
+  "features": [
+    "gain",
+    "capture",
+    "drop",
+    "promote",
+    "mate",
+    "advance"
+  ],
+  "weights": [
+    0.828218589914324,
+    1.7251678689262855,
+    -0.3013689009066386,
+    0.8571070997341113,
+    1.3940974563079616,
+    -0.0215109125709804
+  ],
+  "fingerprint": "77d7a38c06b17ff60c3ebe01a9ce472ee29268df20767cb017624f00ed042645",
+  "data_sha256": "ebf608b934b28bcffa4d055bebe3c65fc67868dcb234679bb9a33a7c304a513d",
+  "train_positions": 150,
+  "holdout_positions": 50,
+  "steps": 600,
+  "lr": 0.05,
+  "l2": 0.0001,
+  "loss_first": 4.20242814951988,
+  "loss_last": 3.942123000615405,
+  "holdout_learned": {
+    "top1_teacher": 0.12,
+    "kl_to_target": 0.8897219187001437
+  },
+  "holdout_static_material": {
+    "top1_teacher": 0.38,
+    "kl_to_target": 1.6438517499738257
+  },
+  "issue": "#312",
+  "note": "CPU の学習。目標は探索訪問分布（256 sim の Gumbel 4回）。#498 の仮値を含む。"
+}
