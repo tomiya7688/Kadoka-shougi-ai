@@ -173,6 +173,7 @@ v1 で、#443 の Expert 契約に合わせて `capability`（視点 `side_to_mo
 - 表現の比較: `benchmark.py` の `benchmark_representations` は合成データ用です。実データでの比較は `train_value.py` の `representations` が行います（5.3）。
 - 勝率の区間: `wilson_interval` は、引き分けを 0.5 勝として数えた勝率の 95% 区間を返します。同一計算量の A/B の判定に使う部品です。
 - 比較の順番（scalar 基準、期待値選択、固定の方針、学習した方針、探索統合）のうち、オフラインで行ったのは scalar との期待値誤差の比較（5.3）と、局面の分類の校正（5.6）だけです。
+- Pareto 評価: `pareto.py` の `pareto_front` が、候補の指標（遅延・メモリ・校正誤差などは小さいほど良く、強さは大きいほど良い）から非劣の候補名を返します。強さの列は実対局の結果が要るため、現時点では入力に含めていません（#308。依存: リーグ対局の時間切れの修正（#308））。
 
 ## 9. 版と manifest
 
@@ -195,13 +196,34 @@ v1 で、#443 の Expert 契約に合わせて `capability`（視点 `side_to_mo
 
 ## 11. 未実装（未達）
 
-- 実対局による強さの測定（リーグ対局、同一計算量の scalar 基準との A/B、相手を変えた対局）。
-- 探索への接続（エンジンは候補ごとの評価値を出力しないため、探索の中で分布を使えない。根の並べ直しと追加探索は部品のみ）。
+- 実対局による強さの測定（リーグ対局、同一計算量の scalar 基準との A/B、相手を変えた対局）。依存: リーグ対局の時間切れの修正（#308。AI_BUILD_QUEUE の共通部分）。
+- 探索への接続（エンジンは候補ごとの評価値を出力しないため、探索の中で分布を使えない。根の並べ直しと追加探索は部品のみ）。依存: USI エンジンの候補ごとの評価値の出力（#308。C++ 側の変更が要る）。
 - 方針の対局での切り替え（方針の重みの決定は対局が必要）。
 - risk-sensitive backup の全ノード適用（独立 A/B の後に採否を決める）。
 - AI Pool・League への実登録（設定は manifest にある。実行は全 AI 完了後に主担当が行う）。
 - メリースライムへの実接続。
 - NN による分布の学習（線形学習器で代替）。
+
+## 12. Issue #308 の完了条件と実装場所
+
+| 完了条件 | 実装場所（ファイル） | 状態 |
+| --- | --- | --- |
+| 公式AI manifest | `tools/hirumae_houkiboshi/manifest.json`、`learning_profile.json` | 達成 |
+| Distributional Value model | `tools/hirumae_houkiboshi/learner.py`、`train_value.py` | 部分（線形。NN は未実施） |
+| 複数distribution representationのbenchmark | `train_value.py`（representations）、`benchmark.py` | 達成 |
+| calibrated win/return distribution | `calibration.py`、`train_value.py`（Platt） | 達成 |
+| adaptive risk decision | `risk_policy.py`（`select_policy_name`）、`selector.py` | 部分（規則的な選択のみ。学習による適応は未達） |
+| 優勢/互角/劣勢でのrisk policy検証 | `risk_policy.py`、`train_value.py`（局面の分類） | 部分（分類は検証。方針の対局の勝率は未達） |
+| search integration | `selector.py`（`rerank_root`、`extra_search_moves`） | 部分（部品のみ。エンジン接続は未達） |
+| same-compute scalar baseline A/B | `benchmark.py`（`wilson_interval`） | 未達（対局が必要） |
+| held-out opponent benchmark | `train_value.py`（相手をずらした評価） | 部分（局面の評価のみ） |
+| latency/memory/strength Pareto評価 | `pareto.py`（`pareto_front`）、`train_value.py`（遅延） | 部分（強さの列が未達） |
+| AI Pool / League登録 | `manifest.json` の `league` | 部分（設定のみ） |
+| checkpoint/versioning | `learner.py`（`save_checkpoint`）、`manifest.py` | 達成 |
+| 賢者メリースライムRisk-aware Expert I/F | `expert_interface.py`（`build_expert_report`） | 部分（I/F のみ） |
+| 汎用Distributional/Risk Presetとの分離 | `manifest.py`（`validate_manifest`） | 達成 |
+
+- 単体テストは `tests/hirumae_houkiboshi/` にあり、CMake の `hirumae_houkiboshi_python_test` で実行します（`ctest -R hirumae`）。
 
 ## 関連
 

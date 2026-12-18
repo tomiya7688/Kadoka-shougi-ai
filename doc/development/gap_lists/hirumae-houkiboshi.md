@@ -25,10 +25,10 @@
 | adaptive risk decision                  | 本文「Decision Policy」「Risk Context」                                                                  | 既存の規則的な方針選択（`select_policy_name`）。学習による適応は未実装                                                              | 部分（学習した適応は未達）                                |
 | 優勢/互角/劣勢でのrisk policy検証                 | 本文「「守るAI」ではない」                                                                                     | 局面の分類を実データで検証（予測と実測の勝率・負け割合が一致）。方針ごとの対局での勝率比較は未実施                                                          | 部分（分類は検証、方針の勝率は未達）                           |
 | search integration                      | 本文「Searchとの統合」                                                                                     | 未実装。エンジンが候補ごとの評価値を出力しないため、探索内で分布を使えない。根の並べ直しと追加探索は部品のみ                                                     | 未達                                           |
-| same-compute scalar baseline A/B        | 本文「Strength-first昇格条件」                                                                             | オフラインの期待値誤差（scalar 比で categorical が良い）のみ。対局での A/B は未実施                                                     | 未達（対局が必要）                                    |
+| same-compute scalar baseline A/B        | 本文「Strength-first昇格条件」                                                                             | オフラインの期待値誤差（scalar 比で categorical が良い）のみ。対局での A/B は未実施（依存: リーグ対局の時間切れの修正（#308））                                                     | 未達（対局が必要）                                    |
 | AI Pool / League登録                      | `doc/development/AI_BUILD_QUEUE.md` 行 12                                                           | manifest の `league` に登録の設定を記載。リーグの実行は全 AI 完了後に主担当（キューの規則）                                                  | 部分（設定は完了、実行は未）                               |
 | held-out opponent benchmark             | 本文「Strength-first昇格条件」                                                                             | 対局相手を変えた評価（学習: 対局 A、評価: 対局 B）を実施。対局の強さは未測定                                                                 | 部分（局面の評価のみ）                                  |
-| latency/memory/strength Pareto評価        | 本文「Pareto評価」                                                                                       | 遅延（約 0.03 ミリ秒／局面）と重みの大きさ（594 数値）を実測。強さは未測定                                                                 | 部分（強さが未達）                                    |
+| latency/memory/strength Pareto評価        | 本文「Pareto評価」                                                                                       | 遅延（約 0.03 ミリ秒／局面）と重みの大きさ（594 数値）を実測。非劣の候補を求める `pareto.py`（`pareto_front`）を追加。強さは未測定（依存: リーグ対局の時間切れの修正（#308））                                                                 | 部分（強さが未達）                                    |
 | checkpoint/versioning                   | 本文「Calibration」（model version と calibration version の分離）                                           | `tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-b6a6fcddf706.json`。予測の版と校正の版を分けて記録し、manifest で検査 | 達成                                           |
 | 賢者メリースライムRisk-aware Expert I/F          | 本文「賢者メリースライムとの関係」                                                                                  | 報告形式に能力（視点・値域・出力・取消の契約・不確実性）を追加。メリースライムへの接続は未実施                                                            | 部分（I/F のみ）                                   |
 | 汎用Distributional/Risk Presetとの分離        | 本文「中核思想」「完了条件」                                                                                     | 汎用の部品（分布・校正・学習器・再生）と公式の方針・manifest を分離。`validate_manifest` が重なりを拒否                                         | 達成                                           |
@@ -64,9 +64,16 @@
 
 ## 4. 本作業の到達範囲
 
-- 実装した: 対局記録の再生（`game_replay.py`）、線形の分布学習器（`learner.py`）、学習・校正・比較の入口（`train_value.py`）、学習プロファイル、manifest の拡張、チェックポイント、報告形式の拡張、単体テスト（23 件の追加。`tests/hirumae_houkiboshi/learner_replay_test.py`）。
+- 実装した（今回追加分）: Pareto 評価の純粋関数（`pareto.py`、単体テスト 10 件）、設計書 12 章（完了条件と実装場所の対応）、CMake の Python テスト登録（`hirumae_houkiboshi_python_test`）。
+- 実装した（取り込み分）: 対局記録の再生（`game_replay.py`）、線形の分布学習器（`learner.py`）、学習・校正・比較の入口（`train_value.py`）、学習プロファイル、manifest の拡張、チェックポイント、報告形式の拡張、単体テスト（23 件の追加。`tests/hirumae_houkiboshi/learner_replay_test.py`）。
 - 実測した: 自己対局 120 局での表現の比較、校正（無作為分割と相手をずらした分割）、局面の分類、遅延と重みの大きさ。
 - 未実施（未達として報告）: NN の学習、同一計算量の対局による A/B、方針の対局での切り替え、探索への接続（エンジンの出力と探索の改造が必要）、リーグ実行、メリースライムへの実接続、強さの Pareto。
+
+## 4a. 依存（未完了の共通部分と、必要な変更）
+
+- 依存: リーグ対局の時間切れの修正（#308）。同一計算量の A/B、相手を変えた対局の強さ、League 実行、Pareto の強さの列が、これに依存します（AI_BUILD_QUEUE の共通部分、作業中）。
+- 依存: USI エンジンの候補ごとの評価値の出力（#308）。探索への接続（search integration）と、方針の対局での切り替えが、これに依存します（C++ 側の変更）。
+- 依存: 駒損と玉の安全度のコマンド（#308）。本 AI の入力には使っていないため、現時点では必要としません（AI_BUILD_QUEUE の共通部分、未着手）。
 
 ## 5. 関連
 

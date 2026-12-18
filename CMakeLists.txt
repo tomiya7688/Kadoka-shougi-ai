@@ -822,3 +822,9 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [hirumae_houkiboshi_python_test: 真昼のほうき星（#308）の分布 Value・校正・Pareto の Python 単体テストを実行する], 依存: [Python3] }
+if(BUILD_TESTING)
+  add_test(NAME hirumae_houkiboshi_python_test
+           COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/hirumae_houkiboshi -p "*_test.py" -t ${CMAKE_CURRENT_SOURCE_DIR}/tests/hirumae_houkiboshi)
+endif()
