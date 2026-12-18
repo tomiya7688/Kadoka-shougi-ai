@@ -1,0 +1,46 @@
+{
+  "format": "kadoka.yuna_manifest.v1",
+  "name": "神意ゼミの劣等生 ユナ",
+  "issue": 316,
+  "preset": "privileged_distill.v1",
+  "schema_version": "yuna.schema.v1",
+  "family": "yuna",
+  "kind": "experimental",
+  "layer": "raw",
+  "model_id": "yuna-student-residual-mlp",
+  "model_version": "v1",
+  "student_inputs": [
+    "board_planes",
+    "legal_mask",
+    "move_history",
+    "time_budget"
+  ],
+  "teachers": [
+    "merry_slime",
+    "deep_search"
+  ],
+  "league": {
+    "own_league_only": true,
+    "foreign_records_allowed": false
+  },
+  "search": {
+    "kind": "student_policy_value",
+    "search": "none",
+    "nodes": 1
+  },
+  "search_config_hash": "sha256:f76043946334675c969f4043d7ae9d1432fa21a3b7713c0fc0c3155d9e322199",
+  "orchestrator": {
+    "kind": "none"
+  },
+  "orchestrator_config_hash": "sha256:2ff9cdff091aef6faf5f29ea2e9d90021c8046bb62ad5a5591d615403ad52203",
+  "time_control": {
+    "kind": "deploy_budget_units",
+    "source": "shogi_deadline_units"
+  },
+  "time_control_config_hash": "sha256:fa7844b04e47632c030ec18605d9189e20d4fe4afdc1155bca372ae5bf38c7e6",
+  "gate": {
+    "baseline": "no_privilege_student_same_deploy_compute",
+    "lower_bound_above": 0.5,
+    "confidence": 0.95
+  }
+}
