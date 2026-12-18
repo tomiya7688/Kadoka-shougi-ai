@@ -871,3 +871,17 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/yunomi_kobato_protocol_test.py
                    $<TARGET_FILE:kadoka_yunomi_kobato> $<TARGET_FILE:kadoka_yunomi_sample_builder>)
 endif()
+
+# { 責務: [kadoka_shogi_dataset_pool: 経路つき学習sampleを Dataset Pool へ保存・検証つきで読込・共有する（#58）], 依存: [kadoka_shogi_training_sample kadoka_shogi_dataset_registry kadoka_shogi_dataset_transformer] }
+add_library(kadoka_shogi_dataset_pool STATIC tools/training_sample/src/dataset_pool.cpp)
+target_include_directories(kadoka_shogi_dataset_pool
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/training_sample/include)
+target_link_libraries(kadoka_shogi_dataset_pool
+                      PUBLIC kadoka_shogi_training_sample kadoka_shogi_dataset_registry kadoka_shogi_dataset_transformer)
+
+if(BUILD_TESTING)
+  # { 責務: [dataset_pool_test: Dataset Pool の保存・冪等・衝突拒否・改変検出・共有・不正IDの拒否をCTestに登録する（#58）], 依存: [kadoka_shogi_dataset_pool] }
+  add_executable(dataset_pool_test tests/dataset_pool_test.cpp)
+  target_link_libraries(dataset_pool_test PRIVATE kadoka_shogi_dataset_pool)
+  add_test(NAME dataset_pool_test COMMAND dataset_pool_test)
+endif()
