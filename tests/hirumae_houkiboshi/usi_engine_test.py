@@ -12,6 +12,10 @@ import sys
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "hirumae_houkiboshi"))
+
+import report_schema  # noqa: E402
+
 # 実行ファイルは CMake が引数で渡す（名前で確かめ、無ければ全テストを省く）。
 _CANDIDATE = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 ENGINE = _CANDIDATE if _CANDIDATE is not None and _CANDIDATE.name == "kadoka_hirumae_houkiboshi" and _CANDIDATE.exists() else None
@@ -45,6 +49,8 @@ class HirumaeUsiEngineTest(unittest.TestCase):
             self.assertEqual(len(candidate["probs"]), 9)
             self.assertAlmostEqual(sum(candidate["probs"]), 1.0, places=6)
             self.assertIn(candidate["proven"], ("none", "win", "loss"))
+        # 報告は仕様（report_schema）に合う（#308・賢者メリースライム向けの形式）。
+        report_schema.validate_report(report)
 
     def test_policy_option_is_reported(self) -> None:
         out = run_engine(["usi", "setoption name Policy value ev", "isready", "position startpos", "go nodes 1000"])
@@ -59,6 +65,25 @@ class HirumaeUsiEngineTest(unittest.TestCase):
             capture_output=True, text=True, timeout=120, check=False)
         self.assertIn("チェックポイントの読込に失敗", completed.stderr)
         self.assertTrue(any(l.startswith("bestmove ") and l != "bestmove resign" for l in completed.stdout.splitlines()))
+
+    def test_depth2_search_report_matches_schema(self) -> None:
+        # Search ab2 は根の手ごとに相手の応手を含めて評価し、報告の search が ab2 になる。
+        out = run_engine(["usi", "setoption name Search value ab2", "setoption name Policy value safe", "isready",
+                          "position startpos", "go nodes 1000"])
+        reports = [l for l in out if l.startswith("info string hirumae_report ")]
+        self.assertEqual(len(reports), 1)
+        report = json.loads(reports[0][len("info string hirumae_report "):])
+        self.assertEqual(report["search"], "ab2")
+        self.assertEqual(report["policy"], "safe")
+        self.assertEqual(len(report["candidates"]), 30)
+        report_schema.validate_report(report)
+        best = [l for l in out if l.startswith("bestmove ")]
+        self.assertEqual(best[0].split()[1], report["chosen"])
+
+    def test_invalid_search_keeps_root(self) -> None:
+        out = run_engine(["usi", "setoption name Search value beam", "isready", "position startpos", "go nodes 1000"])
+        report = json.loads([l for l in out if l.startswith("info string hirumae_report ")][0][len("info string hirumae_report "):])
+        self.assertEqual(report["search"], "root")
 
     def test_invalid_policy_keeps_auto(self) -> None:
         out = run_engine(["usi", "setoption name Policy value bogus", "isready", "position startpos", "go nodes 1000"])

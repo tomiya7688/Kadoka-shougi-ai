@@ -1,5 +1,7 @@
 #include "kadoka/hirumae/distribution_value.hpp"
 
+#include "kadoka/alpha_beta/evaluation_terms.hpp"
+
 #include "kadoka/json/json_document.hpp"
 
 #include <cmath>
@@ -191,6 +193,12 @@ std::vector<double> state_features(const shogi::Position& position) {
     features.insert(features.end(), opp_counts.begin(), opp_counts.end());
     // 手数は開始局面を 0 とする（C++ の ply() は 1 から始まる）。
     features.push_back(static_cast<double>(position.ply() - 1) / kPlyScale);
+    // 駒得（手番側から相手側を引く）は alpha_beta の MaterialTerm と同じ値にする。
+    const double material = static_cast<double>(alpha_beta::MaterialTerm{}.evaluate(position));
+    features.push_back(material / kMaterialScale);
+    // 玉安全の差は alpha_beta の KingSafetyTerm（駒の価値を除いた玉安全点）と同じ値にする。
+    const double king = static_cast<double>(alpha_beta::KingSafetyTerm{}.evaluate(position));
+    features.push_back(king / kKingGuardPoints);
     features.push_back(1.0);
     return features;
 }

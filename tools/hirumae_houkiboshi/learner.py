@@ -269,12 +269,12 @@ def version_for(digest: str) -> str:
 # {
 #   "責務": {"save_checkpoint": "モデルの重みと版の情報を JSON で保存する"},
 #   "処理": ["版の名前と学習データの SHA-256 を含める", "JSON として書く"],
-#   "引数": {"model": "学習済みモデル", "path": "保存先", "extra": "追加で書く情報（評価結果など）"},
+#   "引数": {"model": "学習済みモデル", "path": "保存先", "extra": "追加で書く情報（評価結果など）", "version": "版の名前（省略時は学習データの SHA-256 から作る）"},
 #   "戻り値": {"record": "保存した辞書"}
 # }
-def save_checkpoint(model: DistValueModel, path: Path, extra: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+def save_checkpoint(model: DistValueModel, path: Path, extra: Optional[dict[str, Any]] = None, version: Optional[str] = None) -> dict[str, Any]:
     record = model.to_record()
-    record["model_version"] = version_for(model.data_sha256 or "none")
+    record["model_version"] = version if version is not None else version_for(model.data_sha256 or "none")
     if extra:
         record["extra"] = extra
     Path(path).parent.mkdir(parents=True, exist_ok=True)

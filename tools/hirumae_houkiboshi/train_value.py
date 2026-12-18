@@ -388,9 +388,10 @@ def main(argv: list[str] | None = None) -> int:
     result = run_pipeline(args.games, args.seed, args.epochs, args.holdout)
     model = result["model"]
     report = result["report"]
-    version = ln.version_for(model.data_sha256 or "none")
+    # 版の名前は学習データと特徴量の版から作る（特徴量が変わったモデルを同じ名前にしない）。
+    version = ln.version_for(hashlib.sha256(f"{model.data_sha256 or 'none'}|{gr.FEATURE_SCHEMA}".encode()).hexdigest())
     ckpt_path = args.checkpoint_dir / f"{version}.json"
-    ln.save_checkpoint(model, ckpt_path, extra={"platt": result["platt"], "test": report["test"]})
+    ln.save_checkpoint(model, ckpt_path, extra={"platt": result["platt"], "test": report["test"]}, version=version)
     report["checkpoint"] = {"model_version": version, "path": _repo_relative(ckpt_path)}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

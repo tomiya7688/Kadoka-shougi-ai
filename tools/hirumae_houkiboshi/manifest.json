@@ -4,7 +4,7 @@
   "issue": 308,
   "kind": "official",
   "value_representation": "categorical",
-  "model_version": "distvalue-linear-v1-b6a6fcddf706",
+  "model_version": "distvalue-linear-v1-e2b60970e61f",
   "calibration_version": "calibration-v1-platt-b6a6fcddf706",
   "note": "分布 Value の線形学習器（局の記録から学習）。実対局の強さは未測定（#308）",
   "official_presets": [
@@ -20,9 +20,9 @@
   ],
   "checkpoints": [
     {
-      "model_version": "distvalue-linear-v1-b6a6fcddf706",
+      "model_version": "distvalue-linear-v1-e2b60970e61f",
       "calibration_version": "calibration-v1-platt-b6a6fcddf706",
-      "path": "tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-b6a6fcddf706.json",
+      "path": "tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-e2b60970e61f.json",
       "data_sha256": "b6a6fcddf7064cf626226b56254a7a0c8c433e999060e4772cac1abdab5944c9",
       "games": 120
     }

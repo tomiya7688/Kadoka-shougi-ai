@@ -4,6 +4,7 @@
 // }
 
 #include "kadoka/hirumae/distribution_value.hpp"
+#include "kadoka/hirumae/risk_search.hpp"
 #include "kadoka/hirumae/risk_selector.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
@@ -36,12 +37,13 @@ constexpr std::int64_t kDefaultRemainingMs = 600000;
 // {
 //   責務: [EngineState: エンジンの設定と現在の局面を保持する],
 //   フィールド: [position: 現在の局面] [model: 分布 Value のモデル] [policy: 方針の指定（auto は規則的な選択）]
-//   [model_loaded: モデルを読めたか]
+//   [search: 探索の方式（root は根の 1 手先、ab2 は相手の応手を含む 2 手先の αβ。#308）]
 // }
 struct EngineState {
     kadoka::shogi::Position position = kadoka::shogi::Position::startpos();
     std::optional<kadoka::hirumae::DistValueModel> model{};
     std::optional<std::string> policy{};
+    std::string search = kadoka::hirumae::kSearchRoot;
 };
 
 // {
@@ -121,7 +123,7 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 }
 
 // {
-//   責務: [apply_setoption: setoption の Checkpoint と Policy を読んで設定を変える],
+//   責務: [apply_setoption: setoption の Checkpoint・Policy・Search を読んで設定を変える],
 //   処理: [1: Checkpoint はファイルを読み、失敗なら前のモデルを保つ] [2: Policy は auto・ev・safe・upside のいずれかだけ受ける] [3: 他は無視する],
 //   引数: [state: 設定（変わる）] [tokens: setoption のトークン],
 //   戻り値: [なし],
@@ -137,6 +139,13 @@ void apply_setoption(EngineState& state, const std::vector<std::string>& tokens)
             state.model = load_model_file(tokens[4]);
         } catch (const std::exception& error) {
             std::cerr << "チェックポイントの読込に失敗しました: " << error.what() << '\n';
+        }
+    } else if (tokens[2] == "Search") {
+        const std::string& value = tokens[4];
+        if (value == kadoka::hirumae::kSearchRoot || value == kadoka::hirumae::kSearchAb2) {
+            state.search = value;
+        } else {
+            std::cerr << "Search の値が不正です: " << value << '\n';
         }
     } else if (tokens[2] == "Policy") {
         const std::string& value = tokens[4];
@@ -192,16 +201,18 @@ std::string json_number(double value) {
 // {
 //   責務: [candidate_report: 候補ごとの指標と確率、選んだ手と方針を 1 行の JSON にする（候補の評価値の出力）],
 //   処理: [1: 候補ごとに手・証明結果・危険度指標・支持点の確率を並べる] [2: 選んだ手と方針を付ける],
-//   引数: [candidates: 候補の列] [selected: 選択の結果] [chosen: 選んだ手の USI 文字列] [context: 局面の文脈（advantage を含める）],
+//   引数: [candidates: 候補の列] [selected: 選択の結果] [chosen: 選んだ手の USI 文字列] [context: 局面の文脈（advantage を含める）] [search: 探索の方式の名前] [model_version: 予測モデルの版],
 //   戻り値: [json: 1 行の JSON 文字列],
 //   副作用: [なし],
 //   エラー: [なし]
 // }
 std::string candidate_report(const std::vector<kadoka::hirumae::Candidate>& candidates,
                              const kadoka::hirumae::SelectionResult& selected, const std::string& chosen,
-                             const kadoka::hirumae::GameContext& context) {
+                             const kadoka::hirumae::GameContext& context, const std::string& search,
+                             const std::string& model_version) {
     std::ostringstream out;
-    out << "{\"policy\":\"" << selected.policy << "\",\"chosen\":\"" << chosen
+    out << "{\"format\":\"risk-expert-report-v1\",\"model_version\":\"" << model_version << "\",\"search\":\""
+        << search << "\",\"policy\":\"" << selected.policy << "\",\"chosen\":\"" << chosen
         << "\",\"advantage\":" << json_number(context.advantage) << ",\"candidates\":[";
     for (std::size_t i = 0; i < candidates.size(); ++i) {
         const auto& c = candidates[i];
@@ -227,7 +238,7 @@ std::string candidate_report(const std::vector<kadoka::hirumae::Candidate>& cand
 
 // {
 //   責務: [choose_bestmove: 根の合法手ごとに 1 手先の分布を求め、方針で一手を選んで USI の文字列にする],
-//   処理: [1: 合法手を生成する] [2: 各手の後の局面の分布を求め、根の視点へ反転する（相手の手番の分布の並びを逆にする）]
+//   処理: [1: 合法手を生成する] [2: Search が root なら各手の後の局面の分布を根の視点へ反転する。ab2 なら深さ 2 の αβ（risk_search）で候補を作る]
 //   [3: 合法手が無い後の局面を証明済みの勝ちにする] [4: 方針（auto なら規則的な選択）で一手を選ぶ],
 //   引数: [state: 局面と設定] [node_limit: 評価する手の上限] [remaining_ms: 手番側の残り時間] [report: 候補ごとの JSON を書く先（選べない時は空のまま）],
 //   戻り値: [text: bestmove に続ける文字列。手が無ければ resign],
@@ -251,28 +262,35 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit, s
     context.ev_only = false;
 
     std::vector<kadoka::hirumae::Candidate> candidates;
-    const std::size_t count =
-        static_cast<std::size_t>(std::min<std::int64_t>(node_limit, static_cast<std::int64_t>(legal.size())));
-    for (std::size_t i = 0; i < count; ++i) {
-        kadoka::hirumae::Candidate candidate;
-        candidate.move = legal[i];
-        const auto child = state.position.after_move(legal[i]);
-        if (kadoka::shogi::generate_legal_moves(child).empty()) {
-            // 相手に合法手が無ければ、この手で勝ち（玉を詰ませた手）。
-            candidate.proven = kadoka::hirumae::ProvenResult::Win;
-            candidate.probs = {0, 0, 0, 0, 0, 0, 0, 0, 1};
-        } else {
-            // 子局面の分布は相手の手番の視点なので、根の視点へ反転する（支持点の並びを逆にする）。
-            const auto child_probs = state.model->predict_probs(child);
-            for (std::size_t k = 0; k < kadoka::hirumae::kSupportSize; ++k) {
-                candidate.probs[k] = child_probs[kadoka::hirumae::kSupportSize - 1 - k];
+    const auto count_limit = static_cast<std::size_t>(std::max<std::int64_t>(node_limit, 0));
+    kadoka::hirumae::SearchStats stats{};
+    if (state.search == kadoka::hirumae::kSearchAb2) {
+        // 深さ 2 の αβ。葉の点数に使う方針は、auto なら根の文脈で決めた方針と同じにする（危険度を伝播させる）。
+        const std::string backup_policy = state.policy ? *state.policy : kadoka::hirumae::select_policy_name(context);
+        candidates = kadoka::hirumae::search_depth2(state.position, *state.model, backup_policy, count_limit, &stats);
+    } else {
+        const std::size_t count = std::min(count_limit, legal.size());
+        for (std::size_t i = 0; i < count; ++i) {
+            kadoka::hirumae::Candidate candidate;
+            candidate.move = legal[i];
+            const auto child = state.position.after_move(legal[i]);
+            if (kadoka::shogi::generate_legal_moves(child).empty()) {
+                // 相手に合法手が無ければ、この手で勝ち（玉を詰ませた手）。
+                candidate.proven = kadoka::hirumae::ProvenResult::Win;
+                candidate.probs = {0, 0, 0, 0, 0, 0, 0, 0, 1};
+            } else {
+                // 子局面の分布は相手の手番の視点なので、根の視点へ反転する（支持点の並びを逆にする）。
+                const auto child_probs = state.model->predict_probs(child);
+                for (std::size_t k = 0; k < kadoka::hirumae::kSupportSize; ++k) {
+                    candidate.probs[k] = child_probs[kadoka::hirumae::kSupportSize - 1 - k];
+                }
             }
+            candidates.push_back(candidate);
         }
-        candidates.push_back(candidate);
     }
     const auto selected = kadoka::hirumae::select_root_move(candidates, context, state.policy);
     const std::string chosen = kadoka::shogi::move_to_usi(candidates[selected.index].move);
-    report = candidate_report(candidates, selected, chosen, context);
+    report = candidate_report(candidates, selected, chosen, context, state.search, state.model->model_version());
     return chosen;
 }
 
@@ -305,6 +323,7 @@ int main() {
             std::cout << "id author Tomiya\n";
             std::cout << "option name Checkpoint type string default " << HIRUMAE_DEFAULT_CHECKPOINT << '\n';
             std::cout << "option name Policy type string default auto\n";
+            std::cout << "option name Search type string default " << kadoka::hirumae::kSearchRoot << "\n";
             std::cout << "usiok\n" << std::flush;
         } else if (command == "isready") {
             std::cout << "readyok\n" << std::flush;

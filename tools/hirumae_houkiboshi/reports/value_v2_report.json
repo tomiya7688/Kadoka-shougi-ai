@@ -1,0 +1,238 @@
+{
+ "issue": 308,
+ "data": {
+  "files": [
+   "selfplay_mobility_vs_material.jsonl",
+   "selfplay_pst_vs_material.jsonl"
+  ],
+  "sha256": "b6a6fcddf7064cf626226b56254a7a0c8c433e999060e4772cac1abdab5944c9",
+  "games": 120,
+  "positions": {
+   "train": 6947,
+   "valid": 1389,
+   "test": 1225
+  },
+  "split_seed": 308,
+  "holdout_file": null
+ },
+ "training": {
+  "epochs": 400,
+  "seed": 308,
+  "selected": {
+   "learning_rate": 0.2,
+   "l2": 1e-05,
+   "valid_cross_entropy": 0.3602643709397955
+  },
+  "trials": [
+   {
+    "learning_rate": 0.01,
+    "l2": 1e-05,
+    "valid_cross_entropy": 0.4012215223821578
+   },
+   {
+    "learning_rate": 0.01,
+    "l2": 0.0001,
+    "valid_cross_entropy": 0.40167217304513997
+   },
+   {
+    "learning_rate": 0.01,
+    "l2": 0.001,
+    "valid_cross_entropy": 0.40602180872046567
+   },
+   {
+    "learning_rate": 0.01,
+    "l2": 0.01,
+    "valid_cross_entropy": 0.4410746195433823
+   },
+   {
+    "learning_rate": 0.02,
+    "l2": 1e-05,
+    "valid_cross_entropy": 0.37445891006066917
+   },
+   {
+    "learning_rate": 0.02,
+    "l2": 0.0001,
+    "valid_cross_entropy": 0.3749066573708167
+   },
+   {
+    "learning_rate": 0.02,
+    "l2": 0.001,
+    "valid_cross_entropy": 0.3793629209615754
+   },
+   {
+    "learning_rate": 0.02,
+    "l2": 0.01,
+    "valid_cross_entropy": 0.42060400694012207
+   },
+   {
+    "learning_rate": 0.05,
+    "l2": 1e-05,
+    "valid_cross_entropy": 0.3632000787145394
+   },
+   {
+    "learning_rate": 0.05,
+    "l2": 0.0001,
+    "valid_cross_entropy": 0.3637081121947684
+   },
+   {
+    "learning_rate": 0.05,
+    "l2": 0.001,
+    "valid_cross_entropy": 0.36971463224316237
+   },
+   {
+    "learning_rate": 0.05,
+    "l2": 0.01,
+    "valid_cross_entropy": 0.41390419373129844
+   },
+   {
+    "learning_rate": 0.1,
+    "l2": 1e-05,
+    "valid_cross_entropy": 0.3611219476826514
+   },
+   {
+    "learning_rate": 0.1,
+    "l2": 0.0001,
+    "valid_cross_entropy": 0.361650783777028
+   },
+   {
+    "learning_rate": 0.1,
+    "l2": 0.001,
+    "valid_cross_entropy": 0.3682146540681378
+   },
+   {
+    "learning_rate": 0.1,
+    "l2": 0.01,
+    "valid_cross_entropy": 0.4125585796460551
+   },
+   {
+    "learning_rate": 0.2,
+    "l2": 1e-05,
+    "valid_cross_entropy": 0.3602643709397955
+   },
+   {
+    "learning_rate": 0.2,
+    "l2": 0.0001,
+    "valid_cross_entropy": 0.3608863290019453
+   },
+   {
+    "learning_rate": 0.2,
+    "l2": 0.001,
+    "valid_cross_entropy": 0.36769703913431134
+   },
+   {
+    "learning_rate": 0.2,
+    "l2": 0.01,
+    "valid_cross_entropy": 0.41180423614062395
+   }
+  ],
+  "final_train_loss": 0.491044993881499,
+  "first_train_loss": 2.4261818056605198
+ },
+ "calibration": {
+  "method": "calibration-v1",
+  "platt": {
+   "slope": 1.0,
+   "bias": 0.0,
+   "loss": 0.5422644655863877
+  }
+ },
+ "test": {
+  "raw": {
+   "brier": 0.08694412973003242,
+   "log_loss": 0.5501706478583689,
+   "ece": 0.0344181575626039
+  },
+  "calibrated": {
+   "brier": 0.08694412973003242,
+   "log_loss": 0.5501706478583689,
+   "ece": 0.0344181575626039
+  },
+  "quantile_coverage": {
+   "0.05555555555555555": {
+    "coverage": 0.017142857142857144,
+    "error": 0.03841269841269841
+   },
+   "0.16666666666666666": {
+    "coverage": 0.11836734693877551,
+    "error": 0.048299319727891143
+   },
+   "0.2777777777777778": {
+    "coverage": 0.22448979591836735,
+    "error": 0.053287981859410444
+   },
+   "0.3888888888888889": {
+    "coverage": 0.3004081632653061,
+    "error": 0.08848072562358278
+   },
+   "0.5": {
+    "coverage": 0.4636734693877551,
+    "error": 0.03632653061224489
+   },
+   "0.6111111111111112": {
+    "coverage": 0.7175510204081633,
+    "error": 0.10643990929705216
+   },
+   "0.7222222222222222": {
+    "coverage": 0.806530612244898,
+    "error": 0.08430839002267576
+   },
+   "0.8333333333333334": {
+    "coverage": 0.866938775510204,
+    "error": 0.03360544217687067
+   },
+   "0.9444444444444444": {
+    "coverage": 0.9542857142857143,
+    "error": 0.009841269841269873
+   }
+  }
+ },
+ "representations": {
+  "categorical": {
+   "pinball_mean": 0.09279183673469388,
+   "mae_mean": 0.34035710526452606,
+   "cross_entropy": 0.3938253431373284,
+   "parameters": 315
+  },
+  "quantile": {
+   "pinball_mean": 0.16151679811948078,
+   "mae_mean": 0.49292429696246975,
+   "parameters": 315
+  },
+  "scalar_baseline": {
+   "mae_mean": 0.4569557037825795
+  }
+ },
+ "risk_buckets": {
+  "優勢": {
+   "count": 299,
+   "predicted_win": 0.8737673376504546,
+   "observed_win": 0.8678929765886287,
+   "predicted_tail_risk": 0.1134064915358296,
+   "observed_loss": 0.12709030100334448
+  },
+  "互角": {
+   "count": 624,
+   "predicted_win": 0.4967667823097962,
+   "observed_win": 0.4967948717948718,
+   "predicted_tail_risk": 0.13113113865704462,
+   "observed_loss": 0.13782051282051283
+  },
+  "劣勢": {
+   "count": 302,
+   "predicted_win": 0.12004304274318109,
+   "observed_win": 0.1291390728476821,
+   "predicted_tail_risk": 0.870217661046051,
+   "observed_loss": 0.8708609271523179
+  }
+ },
+ "latency": {
+  "batch_ms_per_position": 0.0024105428554098674,
+  "single_ms": 0.03395966700009012,
+  "parameter_bytes": 5040.0
+ },
+ "elapsed_s": 706.53,
+ "checkpoint": {
+  "model_version": "distvalue-linear-v1-e2b60970e61f",
+  "path": "tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-e2b60970e61f.json"
+ }
+}

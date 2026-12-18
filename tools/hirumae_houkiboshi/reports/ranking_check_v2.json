@@ -1,0 +1,11 @@
+{
+ "positions": 1225,
+ "decisive_positions": 766,
+ "concordance": {
+  "expected_value": 0.8811369509043928,
+  "material_only": 0.6173324333721953,
+  "king_safety_only": 0.48979021360441255
+ },
+ "correlation_expected_value_material": 0.47229367314758963,
+ "model_version": "distvalue-linear-v1-b6a6fcddf706"
+}

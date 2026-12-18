@@ -829,23 +829,24 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/hirumae_houkiboshi -p "*_test.py" -t ${CMAKE_CURRENT_SOURCE_DIR}/tests/hirumae_houkiboshi)
 endif()
 
-# { 責務: [kadoka_hirumae_houkiboshi_lib: 真昼のほうき星（#308）の線形分布 Value の予測と、方針による着手の選択を作る], 依存: [kadoka_shogi_core] [kadoka_shogi_json] }
+# { 責務: [kadoka_hirumae_houkiboshi_lib: 真昼のほうき星（#308）の線形分布 Value の予測と、方針による着手の選択を作る], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_alpha_beta（駒得と玉安全の項）] }
 add_library(kadoka_hirumae_houkiboshi_lib tools/hirumae_houkiboshi/src/distribution_value.cpp
-                                          tools/hirumae_houkiboshi/src/risk_selector.cpp)
+                                          tools/hirumae_houkiboshi/src/risk_selector.cpp
+                                          tools/hirumae_houkiboshi/src/risk_search.cpp)
 target_include_directories(kadoka_hirumae_houkiboshi_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hirumae_houkiboshi/include)
-target_link_libraries(kadoka_hirumae_houkiboshi_lib PUBLIC kadoka_shogi_core kadoka_shogi_json)
+target_link_libraries(kadoka_hirumae_houkiboshi_lib PUBLIC kadoka_shogi_core kadoka_shogi_json kadoka_shogi_alpha_beta)
 
 # { 責務: [kadoka_hirumae_houkiboshi: 真昼のほうき星の USI エンジン（根の合法手を 1 手先の分布と方針で選ぶ）の実行ファイルを作る], 依存: [kadoka_hirumae_houkiboshi_lib] }
 add_executable(kadoka_hirumae_houkiboshi tools/hirumae_houkiboshi/src/usi_main.cpp)
 target_compile_definitions(kadoka_hirumae_houkiboshi PRIVATE
-  HIRUMAE_DEFAULT_CHECKPOINT="${CMAKE_CURRENT_SOURCE_DIR}/tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-b6a6fcddf706.json")
+  HIRUMAE_DEFAULT_CHECKPOINT="${CMAKE_CURRENT_SOURCE_DIR}/tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-e2b60970e61f.json")
 target_link_libraries(kadoka_hirumae_houkiboshi PRIVATE kadoka_hirumae_houkiboshi_lib)
 
 if(BUILD_TESTING)
   add_executable(hirumae_houkiboshi_test tests/hirumae_houkiboshi_test.cpp)
   target_compile_definitions(hirumae_houkiboshi_test PRIVATE
     HIRUMAE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/hirumae_houkiboshi/fixtures"
-    HIRUMAE_CHECKPOINT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-b6a6fcddf706.json")
+    HIRUMAE_CHECKPOINT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-e2b60970e61f.json")
   target_link_libraries(hirumae_houkiboshi_test PRIVATE kadoka_hirumae_houkiboshi_lib)
   add_test(NAME hirumae_houkiboshi_test COMMAND hirumae_houkiboshi_test)
   add_test(NAME hirumae_houkiboshi_usi_engine_test

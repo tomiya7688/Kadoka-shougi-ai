@@ -1,0 +1,11 @@
+{
+ "search": "root",
+ "checkpoint": "distvalue-linear-v1-e2b60970e61f.json",
+ "model_version": "distvalue-linear-v1-e2b60970e61f",
+ "positions": 150,
+ "max_abs_diff_engine_vs_python_ev": 4.7988280016397766e-11,
+ "positions_with_capture": 100,
+ "chosen_is_capture_rate": 0.3333333333333333,
+ "mean_ev_capture_minus_others": -0.1259178461109755,
+ "best_capture_ev_rank_mean_0_top_1_bottom": 0.5072222222222221
+}

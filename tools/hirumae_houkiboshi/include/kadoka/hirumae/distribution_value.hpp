@@ -17,17 +17,21 @@ namespace kadoka::hirumae {
 
 // 支持点の数（Python の learner.SUPPORT_SIZE と一致させる）。
 inline constexpr std::size_t kSupportSize = 9;
-// 特徴量の次元（Python の game_replay.FEATURE_DIM と一致させる）。
-inline constexpr std::size_t kFeatureDim = 32;
+// 特徴量の次元（Python の game_replay.FEATURE_DIM と一致させる。#308）。
+inline constexpr std::size_t kFeatureDim = 34;
 // 手数を正規化する分母（Python の game_replay.PLY_SCALE と一致させる）。
 inline constexpr double kPlyScale = 200.0;
+// 駒得を正規化する分母（Python の game_replay.MATERIAL_SCALE と一致させる）。
+inline constexpr double kMaterialScale = 1000.0;
+// 玉安全の点数（Python の game_replay.KING_GUARD_POINTS と一致させる）。
+inline constexpr double kKingGuardPoints = 30.0;
 
 // 支持点 linspace(-1, 1, 9) の値（手番側の視点、大きいほど手番側に有利）。
 [[nodiscard]] std::array<double, kSupportSize> support_points();
 
 // {
 //   責務: [state_features: 局面から線形モデルの入力（32 次元）を作る。Python の game_replay.state_features と同じ並び],
-//   処理: [1: 手番側の盤上の駒数（P L N S G B R）・持ち駒数・成り駒数を数える] [2: 相手側の同じ数を続ける] [3: 手数（開始局面を 0）÷ 200 と定数 1 を足す],
+//   処理: [1: 手番側の盤上の駒数（P L N S G B R）・持ち駒数・成り駒数を数える] [2: 相手側の同じ数を続ける] [3: 手数（開始局面を 0）÷ 200、駒得 ÷ 1000、玉安全の差 ÷ 30、定数 1 を足す],
 //   引数: [position: 特徴量を作る局面（変更しない）],
 //   戻り値: [features: kFeatureDim 個の値],
 //   副作用: [なし],

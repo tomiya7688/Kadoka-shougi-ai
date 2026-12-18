@@ -26,11 +26,20 @@ RESULT_OUTCOMES = {"a_win": "a", "b_win": "b", "draw": None}
 # 盤の手番側の名前（先手 black、後手 white）
 BLACK = "black"
 WHITE = "white"
-# 特徴量の次元: 自分・相手それぞれ（基本種類の盤上数 7、手持ち数 7、成り駒数 1）と、手数、定数項
+# 特徴量の次元: 自分・相手それぞれ（基本種類の盤上数 7、手持ち数 7、成り駒数 1）と、手数、駒得、玉安全、定数項
 SIDE_FEATURES = len(BASE_TYPES) * 2 + 1
-FEATURE_DIM = SIDE_FEATURES * 2 + 2
+FEATURE_DIM = SIDE_FEATURES * 2 + 4
 # 手数を正規化する分母（学習で手数の影響を小さくするための定数）
 PLY_SCALE = 200.0
+# 特徴量の版（駒得と玉安全を入れた版）。モデルの版の名前に含め、旧版（32 次元）と区別する（#308）
+FEATURE_SCHEMA = "features-v2-material-king"
+# 駒得を正規化する分母（駒の価値 100 を歩 1 枚とし、1000 で割る）
+MATERIAL_SCALE = 1000.0
+# 玉安全を正規化する分母（玉の隣接 8 マスの味方 1 枚を 1 とする点数を、30 点で割る）
+KING_GUARD_POINTS = 30
+# 駒の価値（歩 100・香 300・桂 400・銀 500・金 600・角 800・飛 1000）。成駒は alpha_beta の値（と・成香・成桂・成銀 600、馬 1000、龍 1200）
+PIECE_VALUES = {"P": 100, "L": 300, "N": 400, "S": 500, "G": 600, "B": 800, "R": 1000}
+PROMOTED_VALUES = {"P": 600, "L": 600, "N": 600, "S": 600, "B": 1000, "R": 1200}
 
 
 class ReplayError(ValueError):
@@ -144,16 +153,64 @@ def _parse_square(text: str) -> tuple[int, int]:
 
 # {
 #   "責務": {"state_features": "盤面を手番側の視点の特徴量ベクトルにする"},
-#   "処理": ["手番側と相手側の基本種類の盤上数・手持ち数・成り駒数を数える", "手数を PLY_SCALE で割って加える", "定数項 1 を加える"],
+#   "処理": ["手番側と相手側の基本種類の盤上数・手持ち数・成り駒数を数える", "手数を PLY_SCALE で割って加える", "駒得（手番側から相手側を引く）を MATERIAL_SCALE で割って加える", "玉安全の差を KING_GUARD_POINTS で割って加える", "定数項 1 を加える"],
 #   "引数": {"board": "盤面", "side_to_move": "手番側（black または white）", "ply": "開始局面からの手数"},
 #   "戻り値": {"features": "長さ FEATURE_DIM の numpy 配列"},
 #   "補足": ["値は手番側から見た値である（学習の目標値も同じ視点）"]
 # }
 def state_features(board: Board, side_to_move: str, ply: int) -> np.ndarray:
+    opp_side = WHITE if side_to_move == BLACK else BLACK
     own = _side_counts(board, side_to_move)
-    opp = _side_counts(board, WHITE if side_to_move == BLACK else BLACK)
-    values = own + opp + [ply / PLY_SCALE, 1.0]
+    opp = _side_counts(board, opp_side)
+    material_diff = _material(board, side_to_move) - _material(board, opp_side)
+    king_diff = _king_guards(board, side_to_move) - _king_guards(board, opp_side)
+    values = own + opp + [ply / PLY_SCALE, material_diff / MATERIAL_SCALE, king_diff / KING_GUARD_POINTS, 1.0]
     return np.asarray(values, dtype=np.float64)
+
+
+# {
+#   "責務": {"_material": "一方の側の駒の価値の合計（盤上と持ち駒）を返す"},
+#   "処理": ["盤上の駒（玉を除く）を、成りの有無に応じた価値で足す", "持ち駒を基本種類の価値で足す"],
+#   "引数": {"board": "盤面", "side": "数える側（black または white）"},
+#   "戻り値": {"value": "駒の価値の合計（整数）"},
+#   "補足": ["C++ の MaterialEvaluator（alpha_beta）と同じ値にする（fixture で一致を確かめる）"]
+# }
+def _material(board: Board, side: str) -> int:
+    total = 0
+    for sq_side, base, is_promoted in board.squares.values():
+        if sq_side != side or base == "K":
+            continue
+        total += PROMOTED_VALUES[base] if is_promoted and base in PROMOTED_VALUES else PIECE_VALUES.get(base, 0)
+    for base in BASE_TYPES:
+        total += PIECE_VALUES[base] * board.hands[side][base]
+    return total
+
+
+# {
+#   "責務": {"_king_guards": "一方の玉の隣接 8 マスにある味方の駒（玉以外）の数を、玉安全の点数（1 枚 30 点）で返す"},
+#   "処理": ["盤上で玉を探す", "玉の隣接 8 マスのうち、同じ側の玉以外の駒の数を数える", "数に KING_GUARD_POINTS を掛ける"],
+#   "引数": {"board": "盤面", "side": "玉の側（black または white）"},
+#   "戻り値": {"points": "玉安全の点数（玉が盤上に無ければ 0）"},
+#   "補足": ["C++ の KingSafetyEvaluator と同じ規則（持ち駒は数えない）"]
+# }
+def _king_guards(board: Board, side: str) -> int:
+    king = None
+    for (file_no, rank_no), (sq_side, base, _) in board.squares.items():
+        if sq_side == side and base == "K":
+            king = (file_no, rank_no)
+            break
+    if king is None:
+        return 0
+    guards = 0
+    for df in (-1, 0, 1):
+        for dr in (-1, 0, 1):
+            if df == 0 and dr == 0:
+                continue
+            key = (king[0] + df, king[1] + dr)
+            piece = board.squares.get(key)
+            if piece is not None and piece[0] == side and piece[1] != "K":
+                guards += 1
+    return guards * KING_GUARD_POINTS
 
 
 # {
