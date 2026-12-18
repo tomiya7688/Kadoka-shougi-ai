@@ -1,0 +1,13 @@
+{
+  "id": "hirumae-houkiboshi",
+  "name": "真昼のほうき星",
+  "issue": 308,
+  "kind": "official",
+  "value_representation": "categorical",
+  "model_version": "not-trained-v0",
+  "calibration_version": "not-calibrated-v0",
+  "note": "学習済みの重みと校正の結果は未作成（#308。学習と実測は本作業の範囲外）",
+  "official_presets": ["ev", "safe", "upside"],
+  "generic_presets": ["categorical_distribution", "quantile_distribution", "risk_metrics", "calibration_metrics"],
+  "checkpoints": []
+}
