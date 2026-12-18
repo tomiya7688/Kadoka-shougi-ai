@@ -1,0 +1,91 @@
+{
+  "schema": "kadoka.official_ai_manifest",
+  "schema_version": 1,
+  "状態": "仮の登録（League と AI Pool の登録は #302 に依存し、未実施）",
+  "id": "ant_colony",
+  "display_name": "アリの巣",
+  "issue": "#324",
+  "parent_issue": "#205",
+  "version": "0.1.0-provisional #324",
+  "kind": "official",
+  "one_line": "合法手は餌。物理世界を歩くアリ達が最も多く集まった餌を指す。学習はアリの親子・遺伝・世代交代で行う。",
+  "compatible_games": ["shogi"],
+  "decision_rule": "argmax（餌の近くにいるアリ数）。AI 評価値は使わない",
+  "learning": {
+    "method": "evolution",
+    "gradient_training": false,
+    "unit": "colony"
+  },
+  "components": {
+    "food_encoding": {
+      "version": "food_encoding_v1",
+      "source": "tools/ant_colony/include/kadoka/ant_colony/food_encoding.hpp"
+    },
+    "ant_world": {
+      "version": "ant_world_v1",
+      "source": "tools/ant_colony/include/kadoka/ant_colony/ant_world.hpp"
+    },
+    "genome": {
+      "schema": "ant_genome_v1",
+      "gene_count": 22,
+      "source": "tools/ant_colony/include/kadoka/ant_colony/genome.hpp"
+    },
+    "move_selector": {
+      "source": "tools/ant_colony/include/kadoka/ant_colony/move_selector.hpp"
+    },
+    "colony": {
+      "snapshot_format": "KADOKA_ANT_COLONY_SNAPSHOT",
+      "source": "tools/ant_colony/include/kadoka/ant_colony/colony.hpp"
+    },
+    "evaluation": {
+      "source": "tools/ant_colony/include/kadoka/ant_colony/evaluation.hpp"
+    }
+  },
+  "required_capabilities": ["legal_move_listing"],
+  "budget": {
+    "max_ticks": 300,
+    "min_ticks": 30,
+    "status": "仮の値 #324"
+  },
+  "determinism": {
+    "timestep": "fixed",
+    "rng": "DeterministicRng",
+    "cross_platform_identity": false,
+    "status": "同一実行環境のみ保証 #324"
+  },
+  "variants": {
+    "pure_ant_colony_move_selection_v1": "Pure 基準（遺伝のみ、外部評価器なし）",
+    "pure_evolutionary_swarm_game_ai_v1": "Pure 基準（進化のみ）"
+  },
+  "dependencies": {
+    "league_registration": "#302",
+    "ai_pool_registration": "#302",
+    "league_gui": "#323",
+    "legal_move_core": "#217"
+  },
+  "registration": {
+    "league": "未登録（依存 #302）",
+    "ai_pool": "未登録（依存 #302）"
+  },
+  "fitness": {
+    "formula": "mean(score) - cost_weight * mean(normalized_cost) - robustness_weight * stdev(score)",
+    "score": "勝ち 1、引き分け 0.5、負け 0",
+    "cost_weight": 0.1,
+    "robustness_weight": 0.2,
+    "status": "仮の値 #324"
+  },
+  "failure_categories": [
+    "ENCODING_BIAS",
+    "WORLD_POSITION_OVERFIT",
+    "NO_CONVERGENCE",
+    "RANDOM_SWARM_COLLAPSE",
+    "PREMATURE_CONVERGENCE",
+    "PHEROMONE_LOCK_IN",
+    "GENETIC_COLLAPSE",
+    "LINEAGE_OVERFIT",
+    "SEED_OVERFIT",
+    "PHYSICS_INSTABILITY",
+    "COMPUTE_TIMEOUT",
+    "FOOD_MAPPING_ERROR"
+  ]
+}
