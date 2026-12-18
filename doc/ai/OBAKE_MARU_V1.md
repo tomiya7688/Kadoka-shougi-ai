@@ -39,7 +39,7 @@
 
 1. 決定 seed = 設定の seed、局面の SFEN、再試行回数から導く（`derive_decision_seed`）。
 2. 予算（`budget_steps`、step 数）から観測と候補生成の分を払う。
-3. 手番側の駒の動きを、まる自身の知識で列挙する。滑る駒は、設定により途中の駒を無視して進む（違法手が出る）。持ち駒は空きマスへ打つ候補にする。候補は seed 由来の順に混ぜる。
+3. 手番側の駒の動きを、まる自身の知識で列挙する。滑る駒は、自駒で止まることを常に知っている。敵駒で止まることは、seed 由来の確率（`enemy_blocker_miss_permille`）で見落とし、その先の違法な候補を作る。持ち駒は空きマスへ打つ候補にする。行き所のない駒（歩・香の最奥段、桂の最奥 2 段）は避ける。二歩は、自分の歩がある筋ごとに seed 由来の確率（`nifu_miss_permille`）で見落とす。候補は seed 由来の順に混ぜる。
 4. 拒否済みの候補は、評価せずに除く（`rejected_by_maru`）。
 5. 候補を順に採点する。2 件目以降の前に、千分率 `fruit_fire_permille` で Fruit Thought が発火する。果物は予算を払い、払えなければ途中終了する。
 6. 予算が尽きたら、その時点までの候補から選ぶ（`decision_status = partial`）。採点が 1 件も無ければ `no_candidate` で、提案は空の Move になる。
@@ -64,6 +64,35 @@
 ## Thought Trace
 
 `MaruThoughtTrace::to_json` は 1 行の JSON です。版・seed・再試行回数・生成数と採点数・予算・決定状態（`complete` / `partial` / `no_candidate`）・提案手・Fruit Thought（`fruit.apple` などの思考名と理由コード）・各候補の寄与と Core 提出結果（`unvalidated` / `accepted` / `illegal`）を含みます。Core の状態には影響しません。
+
+## 違法手の意図的な割合（固定条件の測定）
+
+違法手は設計の意図ですが、割合の値は Issue 本文に無く、設計書にも値はありませんでした。そのため、次の範囲を目安として定めます（#203 仮の値。確認が必要です）。
+
+- 目安: 提案の違法率 5% 以上 25% 以下。平手の初手は 1 回目で受理されること。
+- 測定: `obake_maru_illegal_rate 200 120`（seed 1〜200、まるは先手、後手は seed 由来で合法手を指す相手、最大 120 手）。ctest `obake_maru_illegal_rate` が範囲と初手の受理を検査します。
+
+### 原因と修正
+
+最初の版（#203 初版）では、違法率が 89.8% になり、平手の初手も 200 局中 21 局しか 1 回目で受理されませんでした。原因は次の 2 つです。
+
+1. 滑る駒が、自駒の上も越えるとして、平手でも全候補の 37/67 が違法な滑りでした。自駒で止まるのは駒の利きの基本なので、知らないことにしない設計に直しました（違法な滑りは敵駒で止まる見落としだけ）。
+2. 打ちの候補が、行き所のない駒と二歩を含む全マスでした。行き所のない駒の制限は基本の知識として常に使い、二歩だけを筋ごとに見落とすように直しました。打ちの違法候補が 2351/2857 件（82%）を占めていたためです。
+
+王手放置・ピンの見落としは、設計上の不完全な理解（王手・王手放置を完全には理解しない）なので、そのまま残しています。
+
+### 測定結果（200 局、120 手、seed 1〜200）
+
+| 設定（敵駒の見落とし / 二歩の見落とし、千分率） | 違法率 | 初手 1 回目受理 | 試行上限で停止 |
+| --- | --- | --- | --- |
+| 初版（滑りを全て無視、二歩を全て無視） | 89.8% | 21/200 | 200/200 |
+| 300 / 0 | 8.5% | 200/200 | — |
+| 300 / 300（既定値） | 16.6% | 200/200 | 105/200 |
+| 300 / 600 | 23.4% | 200/200 | — |
+
+- 既定値の内訳（拒否 1798 件）: 王手放置・ピン 546、駒の利きの誤認 227、打ち（二歩など）1025。
+- 平手の候補は 30 件で、違法候補は 0 件です。
+- 停止は、試行上限（既定 4 回）まで拒否が続いた対局です。勝敗には数えず、`RetryLimitReached` として別に数えます（停止の扱いは #216 の記録形式に合わせます）。上限到達時の勝敗処理は依存: #84・#85。
 
 ## Fruit Thought
 
@@ -100,7 +129,7 @@
 | 11 | 理由コードから発話へ変換、文言変更が decision に影響しない | `maru_presentation.cpp` | engine: `test_speech_does_not_change_decision` |
 | 12 | relabel 後に belief と評価の差を分析 | `analyze_belief_gap`（`maru_records.cpp`） | engine: `test_belief_gap`。Relabeler との接続は「未了」を参照 |
 | 13 | 固定 seed で再現 | `search`、`run_maru_turn` | engine: `test_same_seed_same_decision` |
-| 14 | 意図的な違法手を提案できる | 滑りの知識（`sliding_ignores_blockers`）と打ちの知識 | engine: `test_candidates_are_own_knowledge`。runtime: `test_illegal_proposal_is_rejected_and_retried` |
+| 14 | 意図的な違法手を提案できる | 滑りの見落とし（`sliding_ignores_blockers`、`enemy_blocker_miss_permille`）と二歩の見落とし（`nifu_miss_permille`） | engine: `test_candidates_are_own_knowledge`、`test_nifu_knowledge`。runtime: `test_illegal_proposal_is_rejected_and_retried`。割合: ctest `obake_maru_illegal_rate` |
 | 15 | Core が拒否し canonical state を保つ | `run_maru_turn`（`run_ai_turn` を使う） | runtime: `test_illegal_proposal_is_rejected_and_retried`、`test_engine_does_not_touch_core_state` |
 | 16 | retry で同一候補の無限反復を防ぐ | `MaruRetryState`、`MaruEngine::search` の除外 | engine: `test_retry_excludes_rejected`。runtime: 同上 |
 | 17 | 勝敗・駒損失の event hook を接続 | `MaruCharacterEvent`、`detect_own_piece_captured` | engine: `test_character_events`。UI への接続は「未了」を参照 |

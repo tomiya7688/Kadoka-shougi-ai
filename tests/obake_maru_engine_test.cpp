@@ -100,8 +100,13 @@ void test_config_validation() {
 }
 
 // {
-//   責務: [test_candidates_are_own_knowledge: 候補は Core の合法手に頼らず作られ、違法手を含む],
-//   処理: [1: 平手から候補を作る 2: 合法手でない候補が含まれることを確かめる 3: 同じ seed で同じ順になる],
+//   責務: [test_candidates_are_own_knowledge: 候補は Core の合法手に頼らず作られ、違法手は設定どおりの場所にだけ出る],
+//   処理: [
+//     1: 平手の候補は同じ seed で同じ順になる
+//     2: 平手の初手には違法候補が無い（自駒で止まる知識と、二歩の見落としは平手では起きない）
+//     3: 敵駒で止まる利きを見落とす設定では、滑りの違法候補が出る。見落とさない設定では出ない
+//     4: 自駒で止まる利きは、見落とす設定でも越えない
+//   ],
 //   引数: [],
 //   戻り値: []
 // }
@@ -117,15 +122,52 @@ void test_candidates_are_own_knowledge() {
     for (std::size_t i = 0; i < first.size(); ++i) {
         check(same_move(first[i].move, second[i].move), "same seed must produce the same candidate order");
     }
-    // 滑る駒が途中の駒を越えると思い込むため、平手でも違法な候補が出る（意図した違法手）
-    check(count_illegal_candidates(start, first) > 0, "intentional illegal candidates must exist");
-    // 制約を知っている設定では、打ちの違法候補が減る
-    MaruConfig knowing;
-    knowing.sliding_ignores_blockers = false;
-    MaruRandom rng_c(7);
-    const auto strict = generator.generate(start, knowing, rng_c);
-    check(count_illegal_candidates(start, strict) <= count_illegal_candidates(start, first),
-          "knowing the blockers must not add illegal candidates");
+    check(count_illegal_candidates(start, first) == 0, "the opening must have no illegal candidates");
+
+    // 黒の飛（5h）が、白の歩（5f）の向こうへ滑る局面
+    const Position blocked = Position::from_sfen("4k4/9/9/9/9/4p4/9/4R4/4K4 b - 1");
+    MaruConfig miss_always;
+    miss_always.enemy_blocker_miss_permille = 1000;
+    MaruRandom rng_miss(3);
+    const auto missed = generator.generate(blocked, miss_always, rng_miss);
+    check(count_illegal_candidates(blocked, missed) > 0, "a missed enemy blocker must give illegal slides");
+    MaruConfig never_miss;
+    never_miss.enemy_blocker_miss_permille = 0;
+    MaruRandom rng_never(3);
+    const auto seen = generator.generate(blocked, never_miss, rng_never);
+    check(count_illegal_candidates(blocked, seen) == 0, "a seen enemy blocker must not give illegal slides");
+
+    // 自駒で止まる利きは、見落とす設定でも越えない（5g の自歩の向こうには行かない）
+    const Position own_blocked = Position::from_sfen("4k4/9/9/9/9/9/4P4/4R4/4K4 b - 1");
+    MaruRandom rng_own(3);
+    const auto own = generator.generate(own_blocked, miss_always, rng_own);
+    check(count_illegal_candidates(own_blocked, own) == 0, "an own blocker must never be passed");
+}
+
+// {
+//   責務: [test_nifu_knowledge: 二歩は、知っている筋では避け、見落とす設定では打ちの候補になる],
+//   処理: [1: 自分の歩がある筋の歩の打ちを、知っている設定で数える 2: 見落とす設定で同じ数を数える 3: 見落とす設定でだけ候補が増える],
+//   引数: [],
+//   戻り値: []
+// }
+void test_nifu_knowledge() {
+    // 先手の歩 1 枚を持ち、盤上の 5g に自分の歩がある局面
+    const Position nifu = Position::from_sfen("4k4/9/9/9/9/9/4P4/9/4K4 b P 1");
+    const auto pawn_drops_on_file5 = [&](std::uint32_t miss) {
+        MaruConfig config;
+        config.nifu_miss_permille = miss;
+        MaruRandom rng(5);
+        const auto candidates = MaruCandidateGenerator{}.generate(nifu, config, rng);
+        std::size_t count = 0;
+        for (const MaruCandidate& candidate : candidates) {
+            if (candidate.is_drop && candidate.move.drop_piece == PieceType::Pawn && candidate.move.to.file == 5) {
+                ++count;
+            }
+        }
+        return count;
+    };
+    check(pawn_drops_on_file5(0) == 0, "a known nifu must not give pawn drops on the file");
+    check(pawn_drops_on_file5(1000) > 0, "a missed nifu must give pawn drops on the file");
 }
 
 // {
@@ -460,6 +502,7 @@ int main() {
     try {
         test_config_validation();
         test_candidates_are_own_knowledge();
+        test_nifu_knowledge();
         test_capture_bonus_ignores_piece_value();
         test_abundance_and_scarcity();
         test_feature_contributions_and_trace();
