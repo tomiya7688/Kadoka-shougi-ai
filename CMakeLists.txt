@@ -822,3 +822,16 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_sabaku_otenba: 砂漠のおてんば姫（#304）の構成manifestと最小の実行可能AIを作る], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_sabaku_otenba tools/sabaku_otenba/src/sabaku_otenba.cpp)
+
+target_include_directories(kadoka_shogi_sabaku_otenba PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sabaku_otenba/include)
+target_link_libraries(kadoka_shogi_sabaku_otenba PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_sabaku_otenba_test: 最小AIの着手・停止理由・予算検査・構成manifestをCTestで検証する], 依存: [kadoka_shogi_sabaku_otenba] }
+  add_executable(kadoka_sabaku_otenba_test tests/sabaku_otenba_test.cpp)
+  target_link_libraries(kadoka_sabaku_otenba_test PRIVATE kadoka_shogi_sabaku_otenba)
+  add_test(NAME kadoka_sabaku_otenba_test COMMAND kadoka_sabaku_otenba_test)
+endif()

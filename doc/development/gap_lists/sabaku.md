@@ -92,5 +92,5 @@
 
 ## 7. 実装状況（この回）
 
-- 完了条件 6 項目の実装は、この回では未着手です。判断 1〜6 の記録のみを書きました。
+- 区切り1（完了条件 1: manifest と最小の実行可能 AI、テスト）は実装済みです。実装場所は [SABAKU_OTENBA_V1.md](../../ai/SABAKU_OTENBA_V1.md) の表を参照してください。残りの完了条件は後続の区切りです。
 - 理由: 完了条件ごとに実装が必要です（実行できる AI、guided search、self-play、checkpoint 接続、AI Pool 登録、benchmark、継続改善 loop）。各部品の既存 API 照合と、テスト・CMake 追加を同じ回で完了できませんでした。
