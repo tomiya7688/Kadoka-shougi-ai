@@ -39,7 +39,7 @@
 | 19. Distraction を seed/config で再現 | #216 | 同上 | テスト「同じ seed」「無駄な推論」 | 実施 |
 | 20. lightweight benchmark | #216 | 同上 | `tests/obake_kadoka_bench.cpp`。Release 約 28〜37 us / 手（最終版 3 回）、Debug 約 385 us / 手。規則の知覚を足して修正前（3.8〜11.7）より遅い。軽量性の目標値は未定 | 実施 |
 | 21. Random baseline へ明確に勝ち越す | #216 | 同上 | `tests/obake_kadoka_vs_random.cpp`。既定の設定で 200 局中 143 勝 1 敗（決着局の勝率 0.993、95%下限 0.962）。王手の知覚を切ると 4 勝・試行上限停止 40 局。設計書の「測定」節 | 実施 |
-| 22. Maru baseline へ僅かに勝ち越す | #216, #203 | 同上 | `tests/obake_kadoka_vs_maru.cpp`。まる 3c8ee5c、既定設定、held-out（seed_base=100000）200 局で 39 勝 59 敗、決着の勝率 0.398（95% 下限 0.307）。mobility_weight=0 は held-out で下限 0.745 だが、設計の「僅か」に外れるため既定にしない。設計書の「Maru との比較」節 | 未達。事前登録の手順で選んだ mobility_weight=1 も held-out で下限 0.420（基準 0.5 未満）。既定は変えない。再調整は #519 |
+| 22. Maru baseline へ僅かに勝ち越す | #216, #203 | 同上 | `tests/obake_kadoka_vs_maru.cpp`。まる 3c8ee5c、既定設定、held-out（seed_base=100000）200 局で 39 勝 59 敗、決着の勝率 0.398（95% 下限 0.307）。mobility_weight=0 は held-out で下限 0.745 だが、設計の「僅か」に外れるため既定にしない。設計書の「Maru との比較」節 | 未達（v1 の held-out 下限 0.420）。v2 の事前登録（駒損と玉の安全度の重みを含む、seed 600000 で判定）は未測定。既定は変えない。再調整は #519 |
 | 23. 通常 AI へ勝つための高性能評価関数を追加しない | #216 | — | 評価関数・探索・完全合法手生成は持たない | 充足 |
 | 24. League balance benchmark（先後・複数 seed・version/config 記録） | #216, #428, #305 | 同上 | 指標の計算と記録は `engines/obake_kadoka/src/kadoka_balance.cpp`（`compute_balance_report`）とテスト `obake_kadoka_balance_test`。実プールでの複数 seed の実行は未実施 | 一部（依存: #428, #305） |
 | 25. tests / docs | #216 | 同上 | `tests/obake_kadoka_test.cpp`、`tests/obake_kadoka_league_test.cpp`（ctest）、設計書、本リスト | 実施 |
