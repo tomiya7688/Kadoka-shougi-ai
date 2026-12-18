@@ -20,13 +20,17 @@ USI_MATCH = REPO_ROOT / "tools" / "usi_match" / "usi_match.py"
 # {
 #   "責務": "候補と基準の2エンジンに同じ nodes 予算を与える usi_match の設定を作る",
 #   "処理": ["1: 両エンジンの定義を作る", "2: go を nodes だけにして予算を揃える", "3: 対局数と閾値を入れる"],
-#   "引数": {"candidate": "候補エンジンのパス", "baseline": "基準エンジンのパス", "nodes": "ノード予算", "games": "対局数", "threshold": "合格の勝率"},
+#   "引数": {"candidate": "候補エンジンのパス", "baseline": "基準エンジンのパス", "nodes": "ノード予算", "games": "対局数", "threshold": "合格の勝率", "student_file": "候補に読ませる Student の重み（無ければ None）"},
 #   "戻り値": "usi_match の設定（dict）"
 # }
-def make_config(candidate: str, baseline: str, nodes: int, games: int, threshold: float) -> dict:
+def make_config(candidate: str, baseline: str, nodes: int, games: int, threshold: float, student_file: str | None = None) -> dict:
+    cand_options = {"Threads": 1, "USI_Hash": 64}
+    if student_file:
+        # Student の重みを候補側だけに与える（Issue #313）
+        cand_options["StudentFile"] = student_file
     return {
         "engines": {
-            "a": {"name": "candidate", "command": candidate, "options": {"Threads": 1, "USI_Hash": 64}},
+            "a": {"name": "candidate", "command": candidate, "options": cand_options},
             "b": {"name": "baseline", "command": baseline, "options": {"Threads": 1, "USI_Hash": 64}},
         },
         "match": {
@@ -73,9 +77,10 @@ def main(argv=None) -> int:
     parser.add_argument("--nodes", type=int, required=True, help="両者に与える探索ノード数")
     parser.add_argument("--games", type=int, default=100, help="対局数（仮の値 #313）")
     parser.add_argument("--threshold", type=float, default=0.55, help="合格の勝率（仮の値 #313）")
+    parser.add_argument("--student", default=None, help="候補に読ませる Student の重み（StudentFile）")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
-    config = make_config(args.candidate, args.baseline, args.nodes, args.games, args.threshold)
+    config = make_config(args.candidate, args.baseline, args.nodes, args.games, args.threshold, args.student)
     code, line = run_match(config, args.out)
     print(f"nodes={args.nodes} {line}")
     return code

@@ -543,6 +543,16 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/expert_iteration/exit_learning_pipeline_test.py
                    $<TARGET_FILE:kadoka_exit_gate>)
 
+  # { 責務: [pool_ingest_pipeline_test: AI Pool の usi_match 棋譜を出所ごとに変換・取り込みし、出所の区別と上限を検証する], 依存: [kadoka_pool_ingest] }
+  add_test(NAME pool_ingest_pipeline_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/expert_iteration/pool_ingest_pipeline_test.py
+                   $<TARGET_FILE:kadoka_pool_ingest>)
+
+  # { 責務: [student_net_crosscheck_test: learning_core の residual_mlp と C++ の Student 推論の出力が一致することを検証する], 依存: [kadoka_student_eval] [learning_core] }
+  add_test(NAME student_net_crosscheck_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/expert_iteration/student_net_crosscheck_test.py
+                   $<TARGET_FILE:kadoka_student_eval>)
+
   # { 責務: [learning_core_test: 共通学習基盤（デバイス・資源・塊読み・勾配・再開・段階学習）を検証する], 依存: [tools/learning_core] }
   add_test(NAME learning_core_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_core/learning_core_test.py)
 
