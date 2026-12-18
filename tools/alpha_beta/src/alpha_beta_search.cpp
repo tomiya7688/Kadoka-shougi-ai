@@ -128,6 +128,9 @@ struct SearchState {
     std::optional<std::chrono::steady_clock::time_point> deadline{};
 };
 
+// 候補を集める探索で、通常の探索に使う予算の割合（%）。残りを候補の探索に使う。初期値。実測で決める（#308）
+constexpr std::uint64_t kPlainPhasePercent = 60;
+
 // 時刻を確認するノード数の間隔（2の冪）。確認の頻度を抑える。
 constexpr std::uint64_t kTimeCheckInterval = 1024;
 
@@ -215,7 +218,7 @@ struct IterationResult {
 //   [5: collect が真なら、根の手ごとに探索して正確な評価値と読み筋を集め、評価値の降順（同点は探索順）に並べて返す。margin があれば窓の下限を最善手の評価値 - margin - 1 にして、範囲外の手は候補に入れない],
 //   引数: [position: 根の局面] [root_moves: 根の合法手（空でない）] [depth: 探索する深さ]
 //   [pv: 前の深さの最善手（無ければ空）] [state: 探索の状態] [root_extension: 根の手ごとの追加の延長手数を返す関数（空なら延長0）]
-//   [collect: 候補手ごとの評価値と読み筋を集めるか] [margin: 空なら全候補を全幅の窓で探索する。あれば、これまでの最善手の評価値から margin を引いた値を窓の下限にし、下限以下の手は候補に入れない],
+//   [floor_score: 既に分かっている最善手の評価値（空なら無し）。候補の窓の下限を最初の手から狭めるのに使う] [collect: 候補手ごとの評価値と読み筋を集めるか] [margin: 空なら全候補を全幅の窓で探索する。あれば、これまでの最善手の評価値から margin を引いた値を窓の下限にし、下限以下の手は候補に入れない],
 //   戻り値: [result: 完了した深さの結果。打ち切りになった時は空],
 //   副作用: [探索状態のノード数や打ち切りの状態が変わる],
 //   エラー: [なし。延長が負値なら0として扱う。延長関数が投げた例外はそのまま伝わる]
@@ -223,7 +226,7 @@ struct IterationResult {
 std::optional<IterationResult> search_depth(const Position& position, const std::vector<Move>& root_moves,
                                             const int depth, const std::optional<Move>& pv, SearchState& state,
                                             const std::function<int(const Move&)>& root_extension, const bool collect,
-                                            const std::optional<int>& margin) {
+                                            const std::optional<int>& margin, const std::optional<int>& floor_score) {
     auto moves = root_moves;
     order_moves(position, moves, pv);
 
@@ -240,7 +243,11 @@ std::optional<IterationResult> search_depth(const Position& position, const std:
         // 範囲内の手の評価値を正確に得る。
         int lower = alpha;
         if (collect) {
-            lower = (margin && result) ? std::max(-kInfinity, result->score - *margin - 1) : -kInfinity;
+            // 既知の最善手の評価値（floor_score）があれば、最初の手から窓を狭められる。
+            std::optional<int> base = floor_score;
+            if (result && (!base || result->score > *base))
+                base = result->score;
+            lower = (margin && base) ? std::max(-kInfinity, *base - *margin - 1) : -kInfinity;
         }
         const int score =
             -negamax(child, depth - 1 + extension, -kInfinity, -lower, 1, state, collect ? &child_pv : nullptr);
@@ -386,10 +393,24 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
         return result;
     }
 
+    // 候補を集める時（margin あり）は、まず通常の探索（枝刈りが効く）を予算の一部で行い、
+    // 完了した最後の深さで、既知の最善値を窓の基準にした候補の探索を1回だけ行う。
+    // 反復深化の全ての深さで広い窓を使うと、同じ予算で浅くしか読めなくなるため（#308）。
+    const bool two_phase = options.collect_candidates && options.candidate_margin_cp;
+    const auto start_time = std::chrono::steady_clock::now();
+    if (two_phase) {
+        state.node_limit = static_cast<std::uint64_t>(options.node_limit) * kPlainPhasePercent / 100;
+        if (options.time_limit_ms) {
+            state.deadline = start_time + std::chrono::milliseconds(*options.time_limit_ms * kPlainPhasePercent / 100);
+        }
+        if (state.node_limit < 1)
+            state.node_limit = 1;
+    }
     std::optional<Move> pv;
     for (int depth = 1; depth <= options.max_depth; ++depth) {
-        const auto iteration = search_depth(position, root_moves, depth, pv, state, options.root_extension,
-                                            options.collect_candidates, options.candidate_margin_cp);
+        const auto iteration =
+            search_depth(position, root_moves, depth, pv, state, options.root_extension,
+                         options.collect_candidates && !two_phase, options.candidate_margin_cp, std::nullopt);
         if (!iteration)
             break;
         pv = iteration->best_move;
@@ -397,6 +418,18 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
         result.score = iteration->score;
         result.depth_reached = depth;
         result.candidates = iteration->candidates;
+    }
+    if (two_phase && result.best_move) {
+        // 予算を元に戻し、候補の探索を行う。打ち切られたら候補は空のままにする。
+        state.node_limit = static_cast<std::uint64_t>(options.node_limit);
+        state.deadline.reset();
+        if (options.time_limit_ms)
+            state.deadline = start_time + std::chrono::milliseconds(*options.time_limit_ms);
+        state.aborted = false;
+        const auto pass = search_depth(position, root_moves, result.depth_reached, pv, state, options.root_extension,
+                                       true, options.candidate_margin_cp, result.score);
+        if (pass)
+            result.candidates = pass->candidates;
     }
 
     // 深さ1が完了しなかった時は、合法手の先頭を返す。
