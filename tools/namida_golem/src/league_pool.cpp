@@ -125,13 +125,15 @@ PoolEntry make_solver_entry(const GenericCfrSolver& solver, const std::string& r
     entry.name = participant.model_id + "@" + participant.model_version;
     entry.role = role;
     entry.profile = solver.average_profile();
-    entry.participant = finish_participant(participant,
-                                           {{"variant", variant_text(solver.variant())},
-                                            {"alpha", number(p.alpha)},
-                                            {"beta", number(p.beta)},
-                                            {"gamma", number(p.gamma)},
-                                            {"iterations", std::to_string(solver.iterations())}},
-                                           {{"game_fingerprint", game_fingerprint(solver.game())}, {"role", role}});
+    entry.participant = finish_participant(
+        participant,
+        {{"variant", variant_text(solver.variant())},
+         {"alpha", number(p.alpha)},
+         {"beta", number(p.beta)},
+         {"gamma", number(p.gamma)},
+         {"iterations", std::to_string(solver.iterations())},
+         {"discount_selection", solver.discount_selection().empty() ? "none" : solver.discount_selection()}},
+        {{"game_fingerprint", game_fingerprint(solver.game())}, {"role", role}});
     return entry;
 }
 

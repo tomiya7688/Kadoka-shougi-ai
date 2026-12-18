@@ -331,5 +331,43 @@ class CounterfactualLearningTest(unittest.TestCase):
             learner.policy(np.zeros((1, 27), dtype=np.float32), np.ones((1, 9), dtype=bool))
 
 
+    @unittest.skipUnless(GAME_TOOL, "KADOKA_GAME_TOOL が未指定")
+    # {"責務": {"test_run_records_discount_selection": "学習の実行口が、自分のゲームで割引指数を選び、その記録を学習結果へ残すことを確かめる"}, "処理": ["run_deep_cfr を game_tool つきで実行する", "結果 JSON の discount_selection を調べる"], "引数": {}, "戻り値": []}
+    def test_run_records_discount_selection(self) -> None:
+        from namida_learn import run_deep_cfr
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree_path = Path(tmp) / "kuhn.json"
+            tree_path.write_text(subprocess.run([GAME_TOOL, "tree", "kuhn"], capture_output=True, text=True, check=True).stdout, encoding="utf-8")
+            out = Path(tmp) / "out" / "result.json"
+            code = run_deep_cfr.main([
+                "--tree", str(tree_path), "--out", str(out), "--iterations", "2", "--traversals", "20", "--evaluate-every", "2",
+                "--regret-steps", "5", "--strategy-steps", "5", "--device", "cpu", "--game-tool", GAME_TOOL, "--game-name", "kuhn",
+                "--select-budget", "2000",
+            ])
+            self.assertEqual(code, 0)
+            result = json.loads(out.read_text(encoding="utf-8"))
+            selection = result["discount_selection"]
+            self.assertTrue(selection["game"].startswith("kuhn"))
+            self.assertEqual(selection["budget"], 2000)
+            self.assertGreaterEqual(len(selection["trials"]), 2)
+            self.assertIn(selection["chosen"], [t["params"] for t in selection["trials"]])
+
+
+class DiscountSelectionTest(unittest.TestCase):
+    @unittest.skipUnless(GAME_TOOL, "KADOKA_GAME_TOOL が未指定")
+    # {"責務": {"test_select_discount_per_game": "実行口が使う自動選択が、ゲームごとに自己計測した記録を返すことを確かめる（torch 不要）"}, "処理": ["kuhn と goofspiel4 で select_discount を呼ぶ"], "引数": {}, "戻り値": []}
+    def test_select_discount_per_game(self) -> None:
+        from namida_learn.run_deep_cfr import select_discount
+
+        kuhn = select_discount(GAME_TOOL, "kuhn", 2000)
+        goof = select_discount(GAME_TOOL, "goofspiel4", 2000)
+        self.assertNotEqual(kuhn["game"], goof["game"])
+        for selection in (kuhn, goof):
+            self.assertGreaterEqual(len(selection["trials"]), 2)
+            self.assertIn(selection["chosen"], [t["params"] for t in selection["trials"]])
+        self.assertNotEqual(kuhn["trials"], goof["trials"])
+
+
 if __name__ == "__main__":
     unittest.main()

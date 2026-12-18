@@ -34,7 +34,8 @@
 - 検証: `namida_golem_generic_test` の `check_discount_selection`（Leduc poker、候補ごと 30 万ノード訪問）で、最小の候補が選ばれること、決定的であること、候補 1 件の扱い、予算 0 の拒否、記録の内容を確かめます。
 - 退けた案: 全ゲームの幾何平均で 1 つの値を固定する案（比較が割れ、ゲーム 1 つ除外の検証でも根拠が弱かったため）。複数ゲームの比較表（35 設定の計測ツールと記録）は開発時の調査であり、不要のため削除しました。
 - 補足: 追加ゲーム（Kuhn 4・5 階級、Goofspiel 4 枚、Liar's dice 3・4 面）は、収束の確認用の小さなテスト台として残します（`namida_golem_integration_test`）。
-- 未了: 学習の実行経路（`regret_pipeline` と Deep CFR）から `select_discount_params` を自動で呼ぶ接続は未実装です（#309）。
+- 接続済み: `run_learning`（`regret_pipeline.hpp`）が、学習の前に自分のゲームで `select_discount_params` を呼び、選んだ値で DCFR を学習します。`discount_selection_json` は全ての反実仮想記録（`discount_selection`）、ソルバー、`make_solver_entry` の個体設定（hash）に入ります。Deep CFR の実行口（`run_deep_cfr.py`）は `namida_golem_game_tool select` で同じ選択を行い、結果 JSON の `discount_selection` に残します。
+- 未了: Deep CFR の標本重み（線形）への割引指数の反映は未実装です（#309）。
 
 ## Deep CFR（ニューラル近似）
 

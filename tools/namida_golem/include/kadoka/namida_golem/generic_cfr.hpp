@@ -115,12 +115,26 @@ class GenericCfrSolver {
     // }
     std::array<double, 2> values() const;
 
+    // {
+    //   責務: [set_discount_selection: この学習が割引指数をどう選んだかの記録（discount_selection_json）を保持させる],
+    //   引数: [json: 自動選択の記録。自動選択を通さずに作ったソルバーでは設定しない]
+    //   副作用: [discount_selection_ を更新する。checkpoint には入らない（学習記録と個体の設定が持つ）]
+    // }
+    void set_discount_selection(std::string json);
+
+    // {
+    //   責務: [discount_selection: 割引指数の自動選択の記録を返す],
+    //   戻り値: [discount_selection_json の文字列。自動選択を通していなければ空文字列]
+    // }
+    const std::string& discount_selection() const;
+
   private:
     std::shared_ptr<const ExplicitGame> game_;
     CfrVariant variant_;
     DiscountParams params_;
     std::size_t iterations_ = 0;
     std::uint64_t node_visits_ = 0;
+    std::string discount_selection_;
     std::vector<std::vector<double>> regret_;
     std::vector<std::vector<double>> strategy_sum_;
 

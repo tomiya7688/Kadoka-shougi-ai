@@ -2,12 +2,16 @@
 // 使い方:
 //   namida_golem_game_tool tree <game>                 ... game tree を標準出力へ JSON で書く
 //   namida_golem_game_tool eval <game> <profile_file>  ... 戦略ファイル（行ごとに「情報集合キー<TAB>確率 確率 ...」）の搾取可能性を書く
+//   namida_golem_game_tool select <game> [budget]      ... そのゲーム自身で割引指数を自動選択し、discount_selection_json を書く（既定の budget は 20000 ノード訪問、#309）
 // 用途: Python の Deep CFR が使う game tree の供給と、Python 側の搾取可能性の独立な照合。
 
 #include "kadoka/namida_golem/extensive_game.hpp"
 #include "kadoka/namida_golem/extra_games.hpp"
+#include "kadoka/namida_golem/generic_cfr.hpp"
 
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -149,7 +153,7 @@ std::vector<std::vector<double>> read_profile(const ExplicitGame& game, const st
 // }
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: %s tree <game> | eval <game> <profile_file>\n", argv[0]);
+        std::fprintf(stderr, "usage: %s tree <game> | eval <game> <profile_file> | select <game> [budget]\n", argv[0]);
         return 1;
     }
     const std::string command = argv[1];
@@ -166,6 +170,17 @@ int main(int argc, char** argv) {
     }
     if (command == "tree") {
         write_tree(*built);
+        return 0;
+    }
+    if (command == "select") {
+        const std::uint64_t budget = argc >= 4 ? std::strtoull(argv[3], nullptr, 10) : 20000;
+        if (budget == 0) {
+            std::fprintf(stderr, "budget は1以上です\n");
+            return 1;
+        }
+        const auto game = std::make_shared<const ExplicitGame>(std::move(*built));
+        const auto selection = select_discount_params(game, {}, budget);
+        std::printf("%s\n", discount_selection_json(selection, game->name).c_str());
         return 0;
     }
     if (command == "eval" && argc >= 4) {

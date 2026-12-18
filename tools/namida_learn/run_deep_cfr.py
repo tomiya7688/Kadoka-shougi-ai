@@ -34,6 +34,18 @@ def external_check(tool: str, game: str, tree, profile, work: Path) -> dict:
 
 
 # {
+#   "責務": {"select_discount": "学習するゲーム自身で C++ の割引指数の自動選択（game_tool select）を行い、選択の記録を読む"},
+#   "処理": ["game_tool select を実行する", "標準出力の JSON を読む"],
+#   "引数": {"tool": "namida_golem_game_tool のパス", "game": "ゲーム名", "budget": "候補ごとのノード訪問数"},
+#   "戻り値": {"selection": "game・budget・chosen・trials を持つ辞書（discount_selection_json）"},
+#   "エラー": {"CalledProcessError": "game_tool が失敗した時"}
+# }
+def select_discount(tool: str, game: str, budget: int) -> dict:
+    out = subprocess.run([tool, "select", game, str(budget)], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+# {
 #   "責務": {"main": "引数を読み、資源を適用して Deep CFR を学習し、結果を JSON で書く"},
 #   "処理": ["資源の上限を適用する", "デバイスを選ぶ", "学習する", "最終の平均戦略を C++ で照合する（指定時）", "結果を書く"],
 #   "引数": {"argv": "コマンドライン引数"},
@@ -62,6 +74,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--game-tool")
     parser.add_argument("--game-name")
+    parser.add_argument("--select-budget", type=int, default=20000, help="割引指数の自動選択で候補ごとに使うノード訪問数（Issue #309）")
     args = parser.parse_args(argv)
 
     device_mod, budget_mod, _models = load_learning_core()
@@ -69,6 +82,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     budget_mod.apply_budget(budget)
     device = device_mod.resolve_device(args.device)
     tree = load_tree(args.tree)
+    # 学習の前に、この学習のゲーム自身で割引指数を自己計測で選ぶ。固定値を決定に使わない。
+    selection = select_discount(args.game_tool, args.game_name, args.select_budget) if args.game_tool and args.game_name else None
     config = DeepCfrConfig(
         iterations=args.iterations, traversals=args.traversals, regret_steps=args.regret_steps,
         strategy_steps=args.strategy_steps, reinit=args.reinit, seed=args.seed, table_baseline=args.table_baseline,
@@ -84,7 +99,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "game": tree.name, "fingerprint": tree.fingerprint, "device": device.describe(),
         "budget": budget.to_dict(), "config": config.__dict__,
         "history": history, "peak_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
-        "state_digest": learner.state_digest(),
+        "state_digest": learner.state_digest(), "discount_selection": selection,
     }
     if args.game_tool and args.game_name:
         args.out.parent.mkdir(parents=True, exist_ok=True)

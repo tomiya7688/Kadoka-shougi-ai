@@ -186,7 +186,8 @@ class KuhnCfrSolver {
 //     search_nodes: 探索ノード数（同上）,
 //     search_time_ms: 探索時間（同上）,
 //     relabel_provenance: 再評価の来歴,
-//     model_version: 学習物の版
+//     model_version: 学習物の版,
+//     discount_selection: 割引指数の自動選択の記録（discount_selection_json。自動選択を通していなければ空）
 //   ]
 //   補足: [完全情報ゲームでは reach_probability などを捏造せず nullopt にする]
 // }
@@ -208,6 +209,7 @@ struct CounterfactualRecord {
     std::optional<double> search_time_ms;
     std::string relabel_provenance;
     std::string model_version;
+    std::string discount_selection;
 };
 
 // {

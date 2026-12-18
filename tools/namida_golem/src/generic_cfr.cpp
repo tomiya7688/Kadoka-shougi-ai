@@ -336,6 +336,23 @@ std::string discount_selection_json(const DiscountSelection& selection, const st
 }
 
 // {
+//   責務: [GenericCfrSolver::set_discount_selection: 割引指数の自動選択の記録を保持する],
+//   引数: [json: discount_selection_json の文字列]
+//   副作用: [discount_selection_ を更新する]
+// }
+void GenericCfrSolver::set_discount_selection(std::string json) {
+    discount_selection_ = std::move(json);
+}
+
+// {
+//   責務: [GenericCfrSolver::discount_selection: 割引指数の自動選択の記録を返す],
+//   戻り値: [記録の文字列。自動選択を通していなければ空文字列]
+// }
+const std::string& GenericCfrSolver::discount_selection() const {
+    return discount_selection_;
+}
+
+// {
 //   責務: [GenericCfrSolver::game: 対象の game tree を返す],
 //   戻り値: [game tree への参照]
 // }

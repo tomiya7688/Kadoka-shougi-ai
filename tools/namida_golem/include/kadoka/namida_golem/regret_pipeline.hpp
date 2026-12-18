@@ -4,6 +4,8 @@
 #include "kadoka/namida_golem/generic_cfr.hpp"
 
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -16,6 +18,26 @@ namespace kadoka::namida_golem {
 //   補足: [反実仮想値は相手と偶然の到達確率に、平均戦略の続きを掛けて求める。完全情報の決定（全情報集合が1ノード）では reach_probability を nullopt にする]
 // }
 std::vector<CounterfactualRecord> build_generic_records(const GenericCfrSolver& solver);
+
+// {
+//   責務: [LearningRun: 割引指数の自動選択つきの学習1回の結果を保持する],
+//   フィールド: [selection: 選んだ値と全候補の計測結果] [selection_json: 学習記録・個体の設定に残す選択の記録] [solver: 選んだ値で学習したソルバー] [records: 選択の記録つきの反実仮想記録]
+// }
+struct LearningRun {
+    DiscountSelection selection;
+    std::string selection_json;
+    GenericCfrSolver solver;
+    std::vector<CounterfactualRecord> records;
+};
+
+// {
+//   責務: [run_learning: 学習するゲーム自身で割引指数を自動選択してから DCFR を学習し、学習記録を作る],
+//   引数: [game: 学習するゲーム] [iterations: 学習の反復数] [selection_budget: 候補ごとの自己計測のノード訪問数] [candidates: 候補（空なら既定の一覧）]
+//   戻り値: [LearningRun。ソルバーと全記録に discount_selection_json が入る],
+//   エラー: [selection_budget が0なら std::invalid_argument]
+// }
+LearningRun run_learning(std::shared_ptr<const ExplicitGame> game, std::size_t iterations,
+                         std::uint64_t selection_budget, std::vector<DiscountParams> candidates = {});
 
 // {
 //   責務: [reanalysis_order: 記録を瞬間的な後悔の絶対値が大きい順に並べた添字の一覧を返す（Active Regret Reanalysis の優先度）],

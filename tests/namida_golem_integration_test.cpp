@@ -8,6 +8,7 @@
 #include "kadoka/namida_golem/extra_games.hpp"
 #include "kadoka/namida_golem/generic_cfr.hpp"
 #include "kadoka/namida_golem/league_pool.hpp"
+#include "kadoka/namida_golem/regret_pipeline.hpp"
 #include "kadoka/preset_checkpoint/preset_registry.hpp"
 
 #include <chrono>
@@ -15,6 +16,7 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -295,6 +297,42 @@ void check_expert_interface() {
 } // namespace
 
 // {
+//   責務: [check_learning_run: 学習の実行が自分のゲームで割引指数を選び、その記録を学習記録と個体の設定へ残すことを検査する],
+//   副作用: [失敗を g_failures に数える]
+// }
+void check_learning_run() {
+    const auto kuhn = build(*make_kuhn_rules());
+    const auto goof = build(*make_goofspiel_rules(4));
+    const LearningRun a = run_learning(kuhn, 200, 5000);
+    const LearningRun b = run_learning(goof, 200, 5000);
+    expect(a.selection_json.find("\"game\":\"" + kuhn->name + "\"") != std::string::npos, "選択の記録にゲーム名が入る");
+    expect(a.selection.trials.size() == default_discount_candidates().size(), "全候補を計測する");
+    expect(a.selection.chosen.alpha == a.solver.params().alpha && a.selection.chosen.gamma == a.solver.params().gamma,
+           "学習に選んだ値を使う");
+    expect(a.solver.variant() == CfrVariant::discounted, "選んだ値を使う更新規則は discounted");
+    expect(a.solver.discount_selection() == a.selection_json, "ソルバーが選択の記録を持つ");
+    expect(!a.records.empty(), "学習記録がある");
+    for (const CounterfactualRecord& record : a.records) {
+        expect(record.discount_selection == a.selection_json, "全ての学習記録に選択の記録が入る");
+    }
+    expect(b.selection_json.find("\"game\":\"" + goof->name + "\"") != std::string::npos,
+           "別ゲームは自分の選択の記録を持つ");
+    expect(a.selection_json != b.selection_json, "ゲームごとに別々に計測する");
+    const PoolEntry entry = make_solver_entry(a.solver, "learner", "auto");
+    GenericCfrSolver plain(kuhn, CfrVariant::discounted, a.selection.chosen);
+    plain.run(200);
+    const PoolEntry other = make_solver_entry(plain, "learner", "auto");
+    expect(entry.participant.id != other.participant.id, "個体の設定に選択の記録が含まれる");
+    bool threw = false;
+    try {
+        (void)run_learning(kuhn, 10, 0);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "自己計測の budget が0なら拒否する");
+}
+
+// {
 //   責務: [main: 追加部品の検査を順に実行する],
 //   戻り値: [全検査成功なら 0、失敗があれば 1]
 // }
@@ -303,6 +341,7 @@ int main() {
     check_league();
     check_preset_registry();
     check_expert_interface();
+    check_learning_run();
     if (g_failures != 0) {
         std::cerr << g_failures << " 件の検査が失敗しました\n";
         return 1;

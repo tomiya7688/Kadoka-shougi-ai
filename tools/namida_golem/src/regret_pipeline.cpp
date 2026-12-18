@@ -153,10 +153,29 @@ std::vector<CounterfactualRecord> build_generic_records(const GenericCfrSolver& 
             record.source_confidence = 1.0;
             record.relabel_provenance = "exact_tree";
             record.model_version = model_version;
+            record.discount_selection = solver.discount_selection();
             records.push_back(record);
         }
     }
     return records;
+}
+
+// {
+//   責務: [run_learning: 学習するゲーム自身で割引指数を自動選択してから、その値で DCFR を学習し、学習記録を作る],
+//   引数: [game: 学習するゲーム] [iterations: 学習の反復数] [selection_budget: 候補ごとの自己計測のノード訪問数] [candidates: 候補（空なら既定の一覧）]
+//   戻り値: [選択の結果と根拠・学習済みのソルバー・選択の記録つきの反実仮想記録],
+//   エラー: [selection_budget が0なら std::invalid_argument],
+//   補足: [固定の割引指数を決定に使わない。選択の記録はソルバーと全記録に入る（#309）]
+// }
+LearningRun run_learning(std::shared_ptr<const ExplicitGame> game, std::size_t iterations,
+                         std::uint64_t selection_budget, std::vector<DiscountParams> candidates) {
+    DiscountSelection selection = select_discount_params(game, std::move(candidates), selection_budget);
+    const std::string json = discount_selection_json(selection, game->name);
+    GenericCfrSolver solver(game, CfrVariant::discounted, selection.chosen);
+    solver.set_discount_selection(json);
+    solver.run(iterations);
+    std::vector<CounterfactualRecord> records = build_generic_records(solver);
+    return LearningRun{std::move(selection), json, std::move(solver), std::move(records)};
 }
 
 // {
@@ -200,6 +219,7 @@ ReanalysisReport reanalyze_selected(std::vector<CounterfactualRecord>& records,
         stale.cumulative_regret = next.cumulative_regret;
         stale.reach_probability = next.reach_probability;
         stale.model_version = next.model_version;
+        stale.discount_selection = next.discount_selection;
         stale.relabel_provenance = "reanalysis:exact_tree@iter=" + std::to_string(fresh.iterations());
         ++report.selected;
     }
