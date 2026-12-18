@@ -56,16 +56,16 @@
 
 ## 3. 本文の矛盾・未確定（Issue 番号つき）
 
-01. **学習と整数化の方針が決まっていない（#305）**: 完了条件は「学習可能なNNUE系モデル」だが、「実装着手仕様 v2」は「整数NNUE評価」と「量子化誤差テスト」を書いている。学習は浮動小数か、学習後に量子化するかが未確定。
-02. **NNUE の基準構造が決まっていない（#305）**: 「古典NNUEの固定コピーに限定しない」と書きつつ、実装フェーズ 1 は「NNUE baseline feature set」を要求する。baseline の feature 集合が未定。
-03. **比較の基準語が 3 種ある（#305）**: 「同時間Elo」（改善判定）、「same-time-control勝率」（評価対象）、「same-compute A/B」（完了条件）。同一時間と同一 compute のどちらを正とするかが未確定。
-04. **数値・閾値が未定（#305）**: 応答時間の境界（超短時間・通常・長時間の秒数）、NNUE サイズ、採用の閾値（「閾値は実測後に定義」）が無い。「失敗時の扱い」も本文に無い。
-05. **「2倍高速で採用候補」の条件が曖昧（#305）**: 「少し精度が低くても 2 倍高速で深さが伸び」は例示であり、採用条件として数値化されていない。
-06. **「未学習評価」の意味が曖昧（#305、改善判定節）**: 同一条件の未学習評価で改善を見る、とあるが、未学習とは初期重みか、学習前の前世代かが書かれていない。
-07. **Meta-AI の参照先が 2 つある（#305、#16、#443）**: 本文は「#16 の Meta-AI 設計」を参照するが、現在の賢者メリースライム再設計は #443（open）。#443 の本文は「実戦expert（#305 NNUE/AB）」と書いており、Expert I/F の正本が #16 と #443 のどちらか未確定。
-08. **教師の循環と上限が未定（#305、#304）**: 教師に「まだない世界」「砂漠のおてんば姫」等の他公式AIと「old Yukimura checkpoints」を含む。公式 AI 同士が互いの出力を教師にする場合の上限・循環の扱いが無い。
-09. **関連 Issue の記載が不足（#305）**: 本文の Related は #16 #302 のみ。NNUE 研究の #244、改善判定で参照する #428、実装着手 v2 で使う #217 が記載されていない。
-10. **子 Issue が無い（#305）**: 完了条件 12 件を分割する子 Issue が無く、各完了条件の進捗を個別に追う単位が無い。
+1. **学習と整数化の方針が決まっていない（#305）**: 完了条件は「学習可能なNNUE系モデル」だが、「実装着手仕様 v2」は「整数NNUE評価」と「量子化誤差テスト」を書いている。学習は浮動小数か、学習後に量子化するかが未確定。
+1. **NNUE の基準構造が決まっていない（#305）**: 「古典NNUEの固定コピーに限定しない」と書きつつ、実装フェーズ 1 は「NNUE baseline feature set」を要求する。baseline の feature 集合が未定。
+1. **比較の基準語が 3 種ある（#305）**: 「同時間Elo」（改善判定）、「same-time-control勝率」（評価対象）、「same-compute A/B」（完了条件）。同一時間と同一 compute のどちらを正とするかが未確定。
+1. **数値・閾値が未定（#305）**: 応答時間の境界（超短時間・通常・長時間の秒数）、NNUE サイズ、採用の閾値（「閾値は実測後に定義」）が無い。「失敗時の扱い」も本文に無い。
+1. **「2倍高速で採用候補」の条件が曖昧（#305）**: 「少し精度が低くても 2 倍高速で深さが伸び」は例示であり、採用条件として数値化されていない。
+1. **「未学習評価」の意味が曖昧（#305、改善判定節）**: 同一条件の未学習評価で改善を見る、とあるが、未学習とは初期重みか、学習前の前世代かが書かれていない。
+1. **Meta-AI の参照先が 2 つある（#305、#16、#443）**: 本文は「#16 の Meta-AI 設計」を参照するが、現在の賢者メリースライム再設計は #443（open）。#443 の本文は「実戦expert（#305 NNUE/AB）」と書いており、Expert I/F の正本が #16 と #443 のどちらか未確定。
+1. **教師の循環と上限が未定（#305、#304）**: 教師に「まだない世界」「砂漠のおてんば姫」等の他公式AIと「old Yukimura checkpoints」を含む。公式 AI 同士が互いの出力を教師にする場合の上限・循環の扱いが無い。
+1. **関連 Issue の記載が不足（#305）**: 本文の Related は #16 #302 のみ。NNUE 研究の #244、改善判定で参照する #428、実装着手 v2 で使う #217 が記載されていない。
+1. **子 Issue が無い（#305）**: 完了条件 12 件を分割する子 Issue が無く、各完了条件の進捗を個別に追う単位が無い。
 
 ## 4. 補足
 
@@ -74,23 +74,26 @@
 
 ## 5. 実装記録（担当 yuki、2026-12-18）
 
-本節は、利用者指示の範囲（#305 完了条件のうち公式 manifest、NNUE 学習の入口、CPU 推論、AI Pool 登録、昇格判定の接続）の結果です。表の「未実装」は、本節で実装したもの以外の項目です。
+本節は、#305 の完了条件のうち、この担当で実装した結果です。設計は `doc/ai/yuki/YUKIMURA_NNUE_V1.md` にあり、矛盾 01〜10 の決定も同書に 1 行ずつ書きました（矛盾 03・04・07 と閾値は、精度が高くなる方を選ぶ指示 D-52 に従います）。
 
-| 項目 | 状態 | 実装 | テスト・理由 |
-| --- | --- | --- | --- |
-| 公式AI manifest | 実装済み | `tools/yuki/yuki_manifest.py`（`kadoka.yuki_manifest` v1、build と check） | `tests/yuki/yuki_manifest_test.py`。manifest の形式は新規。既存の Preset manifest に公式 AI の節が無いため、主担当の確認が必要 |
-| 学習可能なNNUE系モデル（入口） | 実装済み（入口のみ） | `tools/yuki/yuki_train_entry.py`（check と init） | `tests/yuki/yuki_train_entry_test.py`。学習の実行は下の「未実行」 |
-| 学習の実行結果 | 未実行 | なし | 理由: 学習本体は本担当の範囲外。教師データが未作成で、整数化と教師の混合が未確定（矛盾 01・08） |
-| incremental update | 部分 | `tools/yuki/yuki_nnue.py` の `Accumulator`（add・remove・refresh）。全再計算との一致を検査 | `tests/yuki/yuki_nnue_test.py`。make/unmake との接続は未実装（盤面表現の接続先が未確定） |
-| CPU推論 | 部分 | `tools/yuki/yuki_nnue.py`（整数のみの参照実装） | SIMD と C++ の高速版は未実装。性能の数値目標が未定（矛盾 04） |
-| AI Pool / League登録 | 部分 | `tools/yuki/yuki_pool.py`（登録記録の作成と登録簿への書込み） | 登録先は利用者が指定する。AI Pool の正式な保存先が origin/main に無いため（矛盾 10 と同様に未確定） |
-| 対局結果による昇格判定の接続 | 実装済み | `tools/yuki/yuki_promotion.py` が `tools/league_learning/adoption_gate.py` の `main` を呼ぶ | `tests/yuki/yuki_pool_promotion_test.py`。閾値（min-gain・min-games）は必須引数で、既定値は作らない（矛盾 04） |
-| 実戦Alpha-Beta系探索・time-aware search・TT・静止探索 | 未実装 | なし | 本担当の範囲外（利用者指示は入口と検査まで） |
-| checkpoint/versioning（ユキムラ向け） | 未実装 | manifest の version と sha256 の記録だけ | 版管理の本体は本担当の範囲外 |
-| fixed-position benchmark・same-compute A/B | 未実装 | なし | 本担当の範囲外。同一 compute の条件が未確定（矛盾 03） |
-| 賢者メリースライム Expert・Preset 分離 | 未実装 | なし | 本担当の範囲外。Expert I/F の正本が未確定（矛盾 07） |
+| 項目                                                       | 状態              | 実装                                                                            | テスト・理由                                                                                       |
+| -------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 公式AI manifest                                            | 実装済み            | `tools/yuki/yuki_manifest.py`                                                 | `tests/yuki/yuki_manifest_test.py`                                                           |
+| 教師混合と整数化の仕様                                              | 実装済み            | `tools/yuki/yuki_quantize.py`（整数の重み付き平均、量子化、量子化誤差）                            | `tests/yuki/yuki_quantize_test.py`                                                           |
+| 学習の実行本体                                                  | 実装済み（実データでは未実行） | `tools/yuki/yuki_train.py`（浮動小数の SGD、検証分割、量子化して保存）。入口は `yuki_train_entry.py`  | `tests/yuki/yuki_train_run_test.py`。教師データが未作成のため、実データでの学習は未実行                                |
+| ユキムラ向け checkpoint 版管理                                    | 実装済み            | `tools/yuki/yuki_checkpoint.py`（add・list・verify、親の系譜、sha256）                  | `tests/yuki/yuki_checkpoint_bench_test.py`                                                   |
+| fixed-position benchmark                                 | 実装済み            | `tools/yuki/yuki_bench.py`（誤差・符号一致率・出力ハッシュ）                                   | `tests/yuki/yuki_checkpoint_bench_test.py`。閾値の min-abs は必須引数                                 |
+| same-compute A/B                                         | 実装済み            | `tools/yuki/yuki_same_compute.py`（compute の一致を確かめてから yuki_promotion へ渡す）      | `tests/yuki/yuki_checkpoint_bench_test.py`。比較の正は同一ノード数・ハッシュ容量・スレッド数                          |
+| AI Pool / League登録                                       | 実装済み（保存先は決定）    | `tools/yuki/yuki_pool.py`。保存先は `official/yuki/pool_registry.json`（設計 §6）      | `tests/yuki/yuki_pool_promotion_test.py`                                                     |
+| 対局結果による昇格判定の接続                                           | 実装済み            | `tools/yuki/yuki_promotion.py` が `tools/league_learning/adoption_gate.py` を呼ぶ | `tests/yuki/yuki_pool_promotion_test.py`。閾値は必須引数（#305 の仮値は設計書）                               |
+| incremental update                                       | 部分              | `tools/yuki/yuki_nnue.py` の `Accumulator`（add・remove・refresh）                 | `tests/yuki/yuki_nnue_test.py`。make/unmake への接続は未実装（下記）                                      |
+| CPU推論                                                    | 部分              | `tools/yuki/yuki_nnue.py`（整数のみの Python 参照実装）                                  | C++ と SIMD は未実装。性能の仮値は設計 §9（#305）                                                            |
+| make/unmake との接続                                         | 未実装             | なし                                                                            | ルールのコア（`engine/include/kadoka/position.hpp`）は `after_move` だけで unmake が無い。コアへの変更は別 Issue が必要 |
+| 盤面からの特徴抽出                                                | 未実装             | なし                                                                            | Python 側に盤面が無い。特徴集合は設計 §1 で決定済み                                                              |
+| 実戦Alpha-Beta系探索・time-aware・TT・静止探索・PVS・aspiration・cancel | 未実装             | なし                                                                            | C++ の探索は本担当の範囲外。仕様は設計 §9 に未実装として列挙                                                           |
+| 賢者メリースライム Expert・Preset 分離                               | 未実装             | なし                                                                            | Expert I/F の正本は #443 と決定（設計 §7）。実装は別 Issue                                                   |
 
-検証: `python3 -m unittest discover -s tests/yuki -p "*_test.py"`（21 件、成功）。`python3 tools/check_docs.py doc`、`python3 tools/check_shortcuts.py` を実行。
+検証: `python3 -m unittest discover -s tests/yuki -p "*_test.py"` は 40 件すべて成功（2026-12-18）。`python3 tools/check_docs.py doc`・`python3 tools/check_shortcuts.py`・`python3 tools/check_links.py AGENTS.md doc/README.md`・`python3 tools/check_directives.py` は終了コード 0。
 
 ## 承認
 
