@@ -78,7 +78,8 @@ void test_turn_applies_only_legal_moves() {
 //   戻り値: []
 // }
 void test_illegal_proposal_is_rejected_and_retried() {
-    const Position start = Position::startpos();
+    // 黒の飛（5h）が白の歩（5f）の向こうへ滑る局面。見落とした滑りが違法手になる
+    const Position start = Position::from_sfen("4k4/9/9/9/9/4p4/9/4R4/4K4 b - 1");
     std::uint64_t found_seed = 0;
     bool found = false;
     // 違法な提案が最初に出る seed を探す（seed は決定論的なので、結果は毎回同じ）

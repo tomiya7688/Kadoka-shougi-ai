@@ -47,8 +47,10 @@ struct MaruWeights {
     "config_version": "設定の版。共通メタデータ（#22）の対応先",
     "seed": "決定論的な乱数の基になる値。同じ版・設定・局面・再試行履歴・seed なら同じ提案列を返す",
     "weights": "局所評価の係数",
-    "sliding_ignores_blockers": "真なら、遠くの利きが途中の駒を越えると思い込む（違法手を意図的に作る知識）",
-    "drops_ignore_restrictions": "真なら、二歩や行き所のない駒の打ち制限を知らない（違法な打ちを作る知識）",
+    "sliding_ignores_blockers": "真なら、敵駒で止まる利きを見落とすことがある（違法手を意図的に作る知識）。自駒で止まることは常に知っている",
+    "enemy_blocker_miss_permille": "敵駒で止まる滑りを見落とす千分率（seed 由来）。違法手の意図的な割合を決める",
+    "drops_ignore_restrictions": "真なら、二歩を見落とすことがある（違法な打ちを作る知識）。行き所のない駒の制限は常に知っている",
+    "nifu_miss_permille": "自分の歩がある筋で、二歩を見落とす千分率（seed 由来）",
     "budget_steps": "1 手の思考予算（step 数）。観測・候補生成・候補評価・Fruit Thought が消費する",
     "observe_step_cost": "観測 1 回の消費 step",
     "generate_step_cost": "候補生成 1 回の消費 step",
@@ -75,8 +77,10 @@ struct MaruConfig {
     std::uint64_t seed = 203; // 既定の seed（#203）
     MaruWeights weights{};
     bool sliding_ignores_blockers = true;
+    std::uint32_t enemy_blocker_miss_permille = 300; // 仮の値（#203）
     bool drops_ignore_restrictions = true;
-    std::uint32_t budget_steps = 40; // 仮の値（#203）
+    std::uint32_t nifu_miss_permille = 300; // 仮の値（#203）
+    std::uint32_t budget_steps = 40;        // 仮の値（#203）
     std::uint32_t observe_step_cost = 1;
     std::uint32_t generate_step_cost = 1;
     std::uint32_t scoring_step_cost = 1;

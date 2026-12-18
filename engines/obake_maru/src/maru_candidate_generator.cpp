@@ -181,6 +181,28 @@ bool is_restricted_drop(PieceType type, Color color, std::uint8_t rank) {
 
 /*
 {
+  "責務": { "has_own_pawn_on_file": "指定の筋に、手番側の成っていない歩があるかを判定する（二歩の判定）" },
+  "処理": ["筋の 9 段を調べ、手番側の歩があれば真を返す"],
+  "引数": {
+    "position": "観測した局面",
+    "side": "手番側の色",
+    "file": "判定する筋（1〜9）"
+  },
+  "戻り値": { "found": "同じ筋に自分の歩があれば真" }
+}
+*/
+bool has_own_pawn_on_file(const Position& position, Color side, std::uint8_t file) {
+    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+        const Piece piece = position.at(Square{file, rank});
+        if (piece.type == PieceType::Pawn && piece.color == side) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+{
   "責務": { "make_candidates": "移動の候補を作り、列へ追加する" },
   "処理": ["移動先と成りの組を作る", "成れる駒が敵陣に関わるとき、成りも候補に加える"],
   "引数": {
@@ -262,16 +284,15 @@ std::vector<MaruCandidate> MaruCandidateGenerator::generate(const Position& posi
                     const Square to{static_cast<std::uint8_t>(to_file), static_cast<std::uint8_t>(to_rank)};
                     const Piece target = position.at(to);
                     if (!target.empty()) {
+                        // 自駒は越えられないと知っている（駒の利きの基本）ので、ここで止まる
                         if (target.color == side) {
-                            // 自駒の上には行けないが、途中の駒を無視するなら先を見る
-                            if (config.sliding_ignores_blockers) {
-                                continue;
-                            }
                             break;
                         }
                         // 敵駒は取る候補として作る
                         make_candidates(out, from, to, piece.type, side);
-                        if (!config.sliding_ignores_blockers) {
+                        // 敵駒で止まることを見落とすか（seed 由来、千分率）。見落とすと先の違法な候補が出る
+                        if (!config.sliding_ignores_blockers ||
+                            rng.next_below(1000) >= config.enemy_blocker_miss_permille) {
                             break;
                         }
                         continue;
@@ -280,6 +301,15 @@ std::vector<MaruCandidate> MaruCandidateGenerator::generate(const Position& posi
                 }
             }
         }
+    }
+
+    // 二歩を知っているかを筋ごとに決める（自分の歩がある筋だけ、seed 由来で見落とす）
+    std::array<bool, 9> nifu_known{};
+    for (std::uint8_t file = 1; file <= 9; ++file) {
+        const bool has_pawn = has_own_pawn_on_file(position, side, file);
+        const bool missed =
+            config.drops_ignore_restrictions && has_pawn && rng.next_below(1000) < config.nifu_miss_permille;
+        nifu_known[file - 1] = has_pawn && !missed;
     }
 
     // 持ち駒を打つ候補
@@ -293,7 +323,12 @@ std::vector<MaruCandidate> MaruCandidateGenerator::generate(const Position& posi
                 if (!position.at(to).empty()) {
                     continue;
                 }
-                if (!config.drops_ignore_restrictions && is_restricted_drop(type, side, rank)) {
+                // 行き所のない駒（歩・香の最奥段、桂の最奥 2 段）は、基本の知識として避ける
+                if (is_restricted_drop(type, side, rank)) {
+                    continue;
+                }
+                // 二歩は、見落とす筋（seed 由来）では避けない（設計上の不完全な理解）
+                if (type == PieceType::Pawn && nifu_known[file - 1]) {
                     continue;
                 }
                 out.push_back(MaruCandidate{Move{std::nullopt, to, type, false}, type, true});
