@@ -75,7 +75,7 @@
 ## 4. 未確認
 
 - 読了（Issue 本文を確認）: #323 は open（Parent #205）。League GUI の表示・比較・Promotion の完了条件を確認。
-- `tools/opening_provider` が「ゲーム非依存」かどうか: 未確認（理由: 実装全体は未読。ヘッダでは shogi::Move と shogi の MoveSelector に依存）。
+- `tools/opening_provider` が「ゲーム非依存」かどうか: 読了（ヘッダ `tools/opening_provider/include/kadoka/opening/opening_provider.hpp` を確認）。`shogi::Move` と shogi の `MoveSelector` に依存するため、ゲーム非依存ではない。
 - 読了（Issue 一覧）: 番犬固有の子 Issue は、タイトル検索（番犬・ヌーヌー・Territory・縄張り・定跡）で #202 以外に見つからず。本文に #202 を含む Issue も確認済み。
 - 状態遷移・逸脱境界の詳細を `tools/` の既存実装が満たすか: 未確認（理由: `tools/specialty` 等の既存ファイルの内容は未読。番犬の名前では参照されていない）。
 
