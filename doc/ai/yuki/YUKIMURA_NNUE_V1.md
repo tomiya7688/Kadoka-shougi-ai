@@ -119,6 +119,9 @@
   - `status --job-dir DIR`: `state`（`none`・`running`・`completed`・`stopped`・`failed`）、`progress`（`round`・`rounds`・`stage` = `selfplay`・`train`・`match`・`done`）、`exit_code`、`log_tail` を返します。
   - `stop --job-dir DIR`: `STOP` を書いてプロセスグループへ終了を送ります。ループは段階の境目でも `STOP` を見て止まります。
   - `result --job-dir DIR`: 周回ごとの記録（`loop_log.json`）、採用済みの最新の重み（`current_weights`）、出力フォルダを返します。完了後の重みは、モデル登録・対局の導線（#98・#99）へ渡せます。
+- N 局ごとの学習トリガー（D-56）: `trigger --job-dir DIR --league-games-dir LEAGUE --every-games N -- <yuki_loop.py の引数>`（関数 `maybe_trigger`）が、リーグの棋譜フォルダの対局数が前回の起動から N 局以上増えたとき、実行中でなければ学習ジョブを起動します。N は GUI で設定します（終局ごとは N=1、リアルタイムは小さい N で同じ仕組み）。リーグへの GUI 登録・リーグの GUI 実行・停止・結果確認は、リーグ側（League の GUI）の範囲です。軽量リーグの参加者数は固定しません（D-56）。
+- 残り（部分）: 起動したジョブは現状、自己対局から棋譜を作ります。リーグの棋譜そのものを深い探索で再評価して教師にする取り込み（`selfplay` の再評価をリーグ棋譜の局面へ使う入口）は未実装です（#305）。
+- 関連する決定: D-55（GUI からの操作）、D-56（リーグの GUI 運用・N 局ごとの学習・軽量リーグの参加者数）。
 - Python から使う場合は同名の関数（`start_job`・`status`・`stop_job`・`job_result`）を呼びます。GUI の画面本体は #98・#99 の実装で、この API の仕様を両 Issue へ書きました。画面からの接続の実測は GUI の実装後です（#98、#99）。
 
 ## 3. 学習と整数化（矛盾 01 の決定）

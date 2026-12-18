@@ -132,6 +132,40 @@ def loop_command(job_dir: Path, loop_args: list[str]) -> list[str]:
 
 
 # {
+#   "責務": {"count_league_games": "リーグの棋譜フォルダにある対局数（games.jsonl 系の行数）を数える"},
+#   "処理": ["フォルダ配下の *.jsonl を再帰的に探す", "空行でない行を 1 局として数える"],
+#   "引数": {"games_dir": "リーグの棋譜フォルダ"},
+#   "戻り値": {"count": "対局数"}
+# }
+def count_league_games(games_dir: Path) -> int:
+    total = 0
+    for path in sorted(games_dir.rglob("*.jsonl")):
+        total += sum(1 for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip())
+    return total
+
+
+# {
+#   "責務": {"maybe_trigger": "リーグの対局が N 局増えるごとに、学習ジョブを開始する（D-56。N は GUI で設定。終局ごとは N=1、リアルタイムは小さい N）"},
+#   "処理": ["前回の起動時点の対局数（trigger.json）との差を求める", "N 局以上増え、ジョブが実行中でなければ start_job する", "起動したら対局数を trigger.json へ記録する"],
+#   "引数": {"job_dir": "ジョブのフォルダ", "games_dir": "リーグの棋譜フォルダ", "every_games": "N（1 以上）", "command": "起動する学習ジョブのコマンド列"},
+#   "戻り値": {"info": "起動したときはジョブの情報、しないときは None"},
+#   "副作用": "ジョブを起動し、trigger.json を書く",
+#   "エラー": {"JobError": "N が 1 未満のとき"}
+# }
+def maybe_trigger(job_dir: Path, games_dir: Path, every_games: int, command: list[str]) -> dict | None:
+    if every_games < 1:
+        raise JobError("N は 1 以上にしてください")
+    job_dir.mkdir(parents=True, exist_ok=True)
+    state = read_json(job_dir / "trigger.json") or {"last_count": 0}
+    current = count_league_games(games_dir)
+    if current - state["last_count"] < every_games or status(job_dir)["state"] == "running":
+        return None
+    info = start_job(job_dir, command)
+    (job_dir / "trigger.json").write_text(json.dumps({"last_count": current}), encoding="utf-8")
+    return info
+
+
+# {
 #   "責務": {"main": "ジョブ口の CLI（start・status・stop・result）を実行し、結果を JSON で表示する"},
 #   "処理": ["引数を読む", "コマンドに応じて呼ぶ", "JSON を表示する"],
 #   "引数": {"argv": "コマンドライン引数（start の後ろの -- 以降は yuki_loop.py へ渡す）"},
@@ -139,14 +173,21 @@ def loop_command(job_dir: Path, loop_args: list[str]) -> list[str]:
 # }
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ユキムラの学習ループのジョブ口")
-    parser.add_argument("action", choices=("start", "status", "stop", "result"))
+    parser.add_argument("action", choices=("start", "status", "stop", "result", "trigger"))
     parser.add_argument("--job-dir", required=True, type=Path)
+    parser.add_argument("--league-games-dir", type=Path, default=None, help="trigger のとき、リーグの棋譜フォルダ")
+    parser.add_argument("--every-games", type=int, default=None, help="trigger のとき、N 局ごと（GUI で設定）")
     parser.add_argument("loop_args", nargs=argparse.REMAINDER, help="start のとき、-- の後ろに yuki_loop.py の引数")
     args = parser.parse_args(argv)
     try:
         if args.action == "start":
             rest = args.loop_args[1:] if args.loop_args[:1] == ["--"] else args.loop_args
             out = start_job(args.job_dir, loop_command(args.job_dir, rest))
+        elif args.action == "trigger":
+            if args.league_games_dir is None or args.every_games is None:
+                raise JobError("trigger には --league-games-dir と --every-games が必要です")
+            rest = args.loop_args[1:] if args.loop_args[:1] == ["--"] else args.loop_args
+            out = {"started": maybe_trigger(args.job_dir, args.league_games_dir, args.every_games, loop_command(args.job_dir, rest)) is not None}
         elif args.action == "status":
             out = status(args.job_dir)
         elif args.action == "stop":

@@ -59,6 +59,21 @@ class JobTest(unittest.TestCase):
             self.assertEqual(result["rounds"], [{"round": 1}])
             self.assertEqual(result["current_weights"], "w.json")
 
+    def test_trigger_every_n_games(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            games = Path(tmp) / "league"
+            games.mkdir()
+            job = Path(tmp) / "job"
+            command = [sys.executable, "-c", "pass"]
+            (games / "a.jsonl").write_text('{"g":1}\n{"g":2}\n', encoding="utf-8")
+            self.assertIsNone(yuki_job.maybe_trigger(job, games, 3, command))
+            (games / "b.jsonl").write_text('{"g":3}\n', encoding="utf-8")
+            self.assertIsNotNone(yuki_job.maybe_trigger(job, games, 3, command))
+            wait_for(job, {"completed", "failed"})
+            self.assertIsNone(yuki_job.maybe_trigger(job, games, 3, command))
+            with self.assertRaises(yuki_job.JobError):
+                yuki_job.maybe_trigger(job, games, 0, command)
+
     def test_loop_progress_and_stop(self) -> None:
         import yuki_loop
 
