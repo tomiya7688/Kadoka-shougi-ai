@@ -94,8 +94,8 @@ struct AdvisorConfig {
     std::uint32_t current_model_version = 1;
     ValidatorConfig validator{};
     FusionConfig fusion{};
-    // 既定の締切は 50 ms（1手あたりの検索に許す時間の仮値。実測による定義は #314 の残件として #498 で行う）
-    RetrievalBudget budget{50.0, 0.0, true};
+    // 既定の締切は 9.14 ms。実測（助言の時間の p99 4.57 ms の2倍）から決めた。50 ms は p99 の約11倍で余裕が大きすぎるため退けた（#314）
+    RetrievalBudget budget{9.14, 0.0, true};
     RetrievalFilter filter{};
     // 採用された手に与える根の延長（手数）。0 なら延長しない（検査用）
     int extension_plies = 1;

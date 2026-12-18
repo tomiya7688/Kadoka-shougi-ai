@@ -39,9 +39,9 @@ struct AbConfig {
     std::size_t nprobe = 4;
     std::size_t ann_lists = 16;
     double merge_cosine = 0.995;
-    double min_similarity = 0.80;
-    int extension_plies = 1;
-    double deadline_ms = 50.0;
+    double min_similarity = 0.80; // 仮の値（設計本文の提案値。キャリブレーションで被覆の条件を満たさず、#498 で再測定）
+    int extension_plies = 1; // 仮の値（A/B の腕の値。キャリブレーションの推奨は 0 で、#498 で再測定）
+    double deadline_ms = 9.14; // 実測（キャリブレーション p99 4.57 ms の2倍。#314）
 };
 
 // {

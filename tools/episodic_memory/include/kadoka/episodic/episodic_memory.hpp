@@ -379,7 +379,7 @@ RetrievalPlan plan_retrieval(const RetrievalBudget& budget, std::size_t full_top
 //   ]
 // }
 struct ValidatorConfig {
-    double min_similarity = 0.80;
+    double min_similarity = 0.80; // 仮の値（設計本文の提案値。測定で決まっていない。#498 で再測定）
     double min_applicability = 0.50;
     double staleness_half_life_versions = 20.0;
 };
