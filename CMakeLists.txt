@@ -822,3 +822,14 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [yuna_python_test: 汎用 Privileged Preset とユナの schema・リーグ・ゲート・蒸留を unittest で検証する], 依存: [Python3] }
+if(BUILD_TESTING)
+  add_test(NAME yuna_python_test
+           COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuna -p "*_test.py"
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # { 責務: [learning_core_python_test: 共通学習基盤（デバイス・資源・塊読み・再開）を unittest で検証する], 依存: [Python3] }
+  add_test(NAME learning_core_python_test
+           COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_core -p "*_test.py"
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
