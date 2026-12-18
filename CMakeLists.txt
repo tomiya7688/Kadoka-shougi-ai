@@ -402,6 +402,10 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_usi_go_time_test COMMAND kadoka_usi_go_time_test)
 endif()
 
+# { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
+add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
+target_link_libraries(kadoka_position_metrics PRIVATE kadoka_shogi_alpha_beta)
+
 # { 責務: [kadoka_shogi_opening_provider: 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続を提供する], 依存: [kadoka_shogi_move_selector] }
 add_library(kadoka_shogi_opening_provider tools/opening_provider/src/opening_provider.cpp)
 
