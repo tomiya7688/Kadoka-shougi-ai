@@ -2,7 +2,7 @@
 
 - 目的: 1つの公式モデル世代の作成に使った入力と設定を記録する、v1 マニフェストの形式を定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-18
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
@@ -32,7 +32,8 @@ v1 の文書は、次のフィールドを持つ UTF-8 の JSON です。
     "external": 0.0,
     "human": 0.0,
     "league": 0.0,
-    "self": 1.0
+    "self": 1.0,
+    "imported_model": 0.0
   },
   "architecture_id": "policy-value-v1",
   "architecture_version": "1",
@@ -52,7 +53,8 @@ v1 の文書は、次のフィールドを持つ UTF-8 の JSON です。
 
 - `schema_version`: 必ず `1` とします。未対応のバージョンは読み取り側が拒否します。
 - `datasets`: 空でない配列です。各要素は `dataset_id`、不変で空でない `dataset_revision`、有限で正の `weight` を持ちます。リビジョンは内容ダイジェストまたは不変のレジストリスナップショット ID で、付け替えてはいけません。
-- `source_weights`: `self`、`external`、`league`、`human` の設定上の比率を記録します。4つのキーすべてが必要です。
+- `source_weights`: `self`、`external`、`league`、`human`、`imported_model` の設定上の比率を記録します。`self`、`external`、`league`、`human` は必須です。`imported_model` は省略時に0として読みます（旧 Recipe との互換）。
+- `human` は、木の統計の `human_kifu`（人間棋譜）に対応します。`imported_model` は、#197 の木の統計にある他モデル由来のデータ源です。5種の合計は1になります（Issue #197 と #14 の矛盾は、5種に統一して解消しました）。
 - `architecture_id` と `architecture_version`: モデルのアーキテクチャを識別します。
 - `effective_config`: マニフェストに保存される、正規化された有効なアーキテクチャと学習の設定オブジェクトです。世代を再現するために必要な値を含みます。
 - `config_hash`: 正規化された `effective_config` の UTF-8 バイト列に対する SHA-256 の小文字の16進表記を、`sha256:` の後ろに付けた値です。ダイジェストは生成側が計算します。このライブラリはその表記を検証し、両方の値を保持するため、利用側が検証できます。
@@ -82,7 +84,7 @@ v1 の書き込み側は、コンパクトな UTF-8 の JSON を出力します�
 - トップレベル: `schema_version`、`datasets`、`source_weights`、`architecture_id`、`architecture_version`、`effective_config`、`config_hash`、`champion_generation`、`autotune_config_id`、`evaluation_result_id`。
 - datasets: 要素は `dataset_id` の UTF-8 バイト列の昇順に並べます。
 - データセットの要素: `dataset_id`、`dataset_revision`、`weight`。
-- source weights: `external`、`human`、`league`、`self`。
+- source weights: `external`、`human`、`league`、`self`、`imported_model`（省略時0）。
 - `effective_config` 内のオブジェクトのプロパティ: UTF-8 バイト列の昇順に並べます。配列の要素は入力された順序を保持します。
 
 文字列は UTF-8 です。書き込み側は、引用符を `\"`、バックスラッシュを `\`、制御文字のバックスペース、フォームフィード、改行、復帰、タブをそれぞれ `\b`、`\f`、`\n`、`\r`、`\t` でエスケープします。その他の制御バイトは小文字の `\u00hh` で表します。スラッシュと非 ASCII の UTF-8 バイトはエスケープしません。null は `null`、真偽値は小文字で表します。データセットの weight と source weights は、ロケールに依存しない、往復して同じ値に戻せる最短の10進表記を使います。整数フィールドは、符号・小数・指数のない符号なし10進数で表します。
