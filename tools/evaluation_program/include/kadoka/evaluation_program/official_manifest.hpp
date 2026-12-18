@@ -36,8 +36,15 @@ struct OfficialRun {
     ScoreSummary reference_heldout_summary; // #319 計測: 参照の保留局面での得点
     double reference_train = 0.0;
     double reference_heldout = 0.0;
-    SearchResult result;
-    HeldoutCheck heldout;
+    SearchResult result;           // 探索1（seed 1）の結果
+    SearchResult second_result;    // 探索2（seed 2）の結果。改善の候補を増やすために使う
+    std::uint64_t second_seed = 2; // 探索2の乱数の種
+    std::vector<std::string> validation_openings; // 候補を選ぶための検証局面（学習・保留・係数と重ならない）
+    std::size_t candidate_count = 0;  // 候補の数（hash で重複を除いた後）
+    Individual selected;              // 検証局面で選んだ個体（公式の個体）
+    double selected_validation = 0.0; // 選んだ個体の検証局面での平均得点
+    HeldoutCheck heldout;             // 選んだ個体の保留検査（公式の判定）
+    HeldoutCheck first_heldout;       // 探索1の champion の保留検査（記録用）
 };
 
 /*

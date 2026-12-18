@@ -1,353 +1,161 @@
 kadoka.evaluation_program_contribution.v1
-R	d27c849e7ed79329	-6	1n1gk1snl/l1sr2gb1/pppp1ppp1/4p3p/9/4P4/PPPPKPPPP/1BS3RS1/LN1G1G1NL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	ln1g1kgnl/2s2srb1/pppppp1pp/6p2/4P4/9/PPPP1PPPP/2SRK4/LNBG1GSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lrs1g1snl/3k2gb1/npppppppp/p8/9/6P2/PPPPPP1PP/1B1S2GRL/LN1G1KSN1 b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lns4nl/1r1kgsgb1/pppp1ppp1/4p3p/9/2PP5/PP2PPPPP/1B2G3R/LNS1KGSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lnsg3nl/2rkgs1b1/p1pppp1pp/1p4p2/9/3P4P/PPP1PPPP1/1B2K2RL/LNSG1GSN1 b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	ln1gkgsnl/2s4b1/prppp1ppp/1p3p3/9/P8/1PPPPPPPP/1BS1G1RS1/LN1GK2NL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lnsg2snl/1r2g2b1/p1kpppppp/1p7/2p6/3P5/PPP1PPPPP/1BG3GSR/LNSK3NL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	ln1g2snl/1r1sgk1b1/p1pppppp1/8p/1p7/1PPPP4/P4PPPP/LB5RL/1NSGKGSN1 b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	ln1g1gs1l/1rs3kb1/1pppppppn/p7p/9/4P1P1P/PPPP1P1P1/LB5R1/1NSGKGSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	1nsgkgsnl/l4r3/1p1pppbpp/p1p3p2/4P4/8P/PPPP1PPPN/1B1GK2R1/LNS2GS1L b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	l1s1ggsnl/1r3k1b1/ppnppp1pp/2p6/6p2/2P6/PP1PPPPPP/1BG2G1RL/LNS1K1SN1 b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	ln1gkgsnl/1s3r3/p1ppppp1b/1p5pp/9/8P/PPPPPPPPN/1BG2SR2/LNS1K1G1L b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lnsgkgsn1/2r4bl/p1p2pppp/1p1p5/4p4/6P2/PPPPPP1PP/1B1K2SR1/LNS1GG1NL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	1ns1k2nl/lr1g1sgb1/pp1pppp1p/2p4p1/9/3P5/PPP1PPPPP/LB1GG1SR1/1NS2K1NL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lns3sn1/1rgk1g1bl/ppp1ppp1p/3p3p1/9/P8/1PPPPPPPP/LB2G2RL/1NSGK1SN1 b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lnsgkgsnl/6rb1/ppp1p1ppp/5p3/3p5/4P4/PPPP1PPPP/1BSG3R1/LN2KGSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lns1g2nl/1r2kgsb1/p1ppp1ppp/1p3p3/9/P2P4P/BPP1PPPP1/3K3R1/LNSGG1SNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lnsgk2nl/2r1gs1b1/1ppp1pppp/p3pP3/9/9/PPPPP1PPP/1B1G1SGR1/LNS1K2NL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	1nsg1gsn1/l2k1r1bl/ppppppppp/9/9/9/PPPPPPPPP/LB1SGK2R/1N3GSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lns1kgsnl/1r2g2b1/ppppp1p2/5p1pp/9/2P6/PP1PPPPPP/1BG2G1RL/LNS1KS1N1 b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	ln2kg1n1/2srgs1b1/ppppppppl/8p/9/P3P4/1PPP1PPPP/1BG2SG1R/LNS1K2NL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lnsg1gsnl/5krb1/ppp1ppp1p/7p1/3p5/4P1P2/PPPP1P1PP/1BRG1K3/LNS2GSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	1ns1k1sn1/lr1g1g1bl/ppppppp1p/9/7p1/P7P/1PPPPPPP1/LB4R2/1NSGKGSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	l1sgkgsnl/6rb1/nppp2ppp/p3pp3/9/1PP6/P2PPPPPP/L1S3R2/1NBGKGSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	ln1gk1sn1/2sr1g1bl/pp1ppp1pp/2p3p2/9/1PP1P4/P2P1PPPP/1BS3RS1/LN1GKG1NL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lns2g1nl/1r2gk1b1/p1pppppsp/1p5p1/9/8P/PPPPPPPP1/1B1GGKR2/LNS3SNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	ln1g1gsnl/r2sk2b1/pppp1pppp/4p4/9/1P2P4/P1PP1PPPP/1BS1G2R1/LN1GK1SNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	ln3g2l/1rskgs1b1/ppppppppn/8p/9/1P7/P1PPPPPPP/1B3KR2/LNSGG1SNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lnsgk1snb/4r1g1l/pp1pppppp/9/2p6/6PPP/PPPPPP3/LBG1R4/1NS1KGSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	1nsg1g1nl/lr4sb1/ppk1ppppp/2pp5/2P6/4P4/PP1P1PPPP/1B1G4R/LNS1KGSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	lnsgk1bnl/1r3sg2/pp1pppppp/2p6/9/9/PPPPPPPPP/1BG1K3R/LNS2GSNL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
-R	d27c849e7ed79329	-6	l3k1snl/1rgs1g1b1/nppppppp1/p7p/9/P5P2/1PPPPP1PP/LB1RGS3/1NS1KG1NL b - 13
-E	r	sub	-6
-E	r.0	if	2
-E	r.0.0	le	0
-E	r.0.0.0	const	3
-E	r.0.0.1	const	-5
-E	r.0.2	abs	2
-E	r.0.2.0	feature	2
-E	r.1	max	8
-E	r.1.0	const	8
-E	r.1.1	feature	1
+R	b8498f73ade2870d	-6	1n1gk1snl/l1sr2gb1/pppp1ppp1/4p3p/9/4P4/PPPPKPPPP/1BS3RS1/LN1G1G1NL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	ln1g1kgnl/2s2srb1/pppppp1pp/6p2/4P4/9/PPPP1PPPP/2SRK4/LNBG1GSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lrs1g1snl/3k2gb1/npppppppp/p8/9/6P2/PPPPPP1PP/1B1S2GRL/LN1G1KSN1 b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lns4nl/1r1kgsgb1/pppp1ppp1/4p3p/9/2PP5/PP2PPPPP/1B2G3R/LNS1KGSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lnsg3nl/2rkgs1b1/p1pppp1pp/1p4p2/9/3P4P/PPP1PPPP1/1B2K2RL/LNSG1GSN1 b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	ln1gkgsnl/2s4b1/prppp1ppp/1p3p3/9/P8/1PPPPPPPP/1BS1G1RS1/LN1GK2NL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lnsg2snl/1r2g2b1/p1kpppppp/1p7/2p6/3P5/PPP1PPPPP/1BG3GSR/LNSK3NL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	ln1g2snl/1r1sgk1b1/p1pppppp1/8p/1p7/1PPPP4/P4PPPP/LB5RL/1NSGKGSN1 b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	ln1g1gs1l/1rs3kb1/1pppppppn/p7p/9/4P1P1P/PPPP1P1P1/LB5R1/1NSGKGSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	1nsgkgsnl/l4r3/1p1pppbpp/p1p3p2/4P4/8P/PPPP1PPPN/1B1GK2R1/LNS2GS1L b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	l1s1ggsnl/1r3k1b1/ppnppp1pp/2p6/6p2/2P6/PP1PPPPPP/1BG2G1RL/LNS1K1SN1 b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	ln1gkgsnl/1s3r3/p1ppppp1b/1p5pp/9/8P/PPPPPPPPN/1BG2SR2/LNS1K1G1L b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lnsgkgsn1/2r4bl/p1p2pppp/1p1p5/4p4/6P2/PPPPPP1PP/1B1K2SR1/LNS1GG1NL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	1ns1k2nl/lr1g1sgb1/pp1pppp1p/2p4p1/9/3P5/PPP1PPPPP/LB1GG1SR1/1NS2K1NL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lns3sn1/1rgk1g1bl/ppp1ppp1p/3p3p1/9/P8/1PPPPPPPP/LB2G2RL/1NSGK1SN1 b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lnsgkgsnl/6rb1/ppp1p1ppp/5p3/3p5/4P4/PPPP1PPPP/1BSG3R1/LN2KGSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lns1g2nl/1r2kgsb1/p1ppp1ppp/1p3p3/9/P2P4P/BPP1PPPP1/3K3R1/LNSGG1SNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lnsgk2nl/2r1gs1b1/1ppp1pppp/p3pP3/9/9/PPPPP1PPP/1B1G1SGR1/LNS1K2NL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	1nsg1gsn1/l2k1r1bl/ppppppppp/9/9/9/PPPPPPPPP/LB1SGK2R/1N3GSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lns1kgsnl/1r2g2b1/ppppp1p2/5p1pp/9/2P6/PP1PPPPPP/1BG2G1RL/LNS1KS1N1 b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	ln2kg1n1/2srgs1b1/ppppppppl/8p/9/P3P4/1PPP1PPPP/1BG2SG1R/LNS1K2NL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lnsg1gsnl/5krb1/ppp1ppp1p/7p1/3p5/4P1P2/PPPP1P1PP/1BRG1K3/LNS2GSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	1ns1k1sn1/lr1g1g1bl/ppppppp1p/9/7p1/P7P/1PPPPPPP1/LB4R2/1NSGKGSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	l1sgkgsnl/6rb1/nppp2ppp/p3pp3/9/1PP6/P2PPPPPP/L1S3R2/1NBGKGSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	ln1gk1sn1/2sr1g1bl/pp1ppp1pp/2p3p2/9/1PP1P4/P2P1PPPP/1BS3RS1/LN1GKG1NL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lns2g1nl/1r2gk1b1/p1pppppsp/1p5p1/9/8P/PPPPPPPP1/1B1GGKR2/LNS3SNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	ln1g1gsnl/r2sk2b1/pppp1pppp/4p4/9/1P2P4/P1PP1PPPP/1BS1G2R1/LN1GK1SNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	ln3g2l/1rskgs1b1/ppppppppn/8p/9/1P7/P1PPPPPPP/1B3KR2/LNSGG1SNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lnsgk1snb/4r1g1l/pp1pppppp/9/2p6/6PPP/PPPPPP3/LBG1R4/1NS1KGSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	1nsg1g1nl/lr4sb1/ppk1ppppp/2pp5/2P6/4P4/PP1P1PPPP/1B1G4R/LNS1KGSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	lnsgk1bnl/1r3sg2/pp1pppppp/2p6/9/9/PPPPPPPPP/1BG1K3R/LNS2GSNL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6
+R	b8498f73ade2870d	-6	l3k1snl/1rgs1g1b1/nppppppp1/p7p/9/P5P2/1PPPPP1PP/LB1RGS3/1NS1KG1NL b - 13
+E	r	add	-6
+E	r.0	abs	0
+E	r.0.0	feature	0
+E	r.1	const	-6

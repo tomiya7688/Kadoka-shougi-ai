@@ -91,7 +91,7 @@ std::string json_list(const std::vector<std::string>& items) {
 }
 */
 kadoka::best::Participant participant_of(const OfficialRun& run, const FeatureLibrary& library) {
-    const auto& champion = run.result.champion;
+    const auto& champion = run.selected;
     const std::map<std::string, std::string> search_config = {
         {"seed", std::to_string(run.config.seed)},
         {"population_size", std::to_string(run.config.population_size)},
@@ -135,7 +135,7 @@ kadoka::best::Participant participant_of(const OfficialRun& run, const FeatureLi
 } // namespace
 
 std::string build_manifest_json(const OfficialRun& run, const FeatureLibrary& library) {
-    const auto& champion = run.result.champion;
+    const auto& champion = run.selected;
     const kadoka::best::Participant participant = participant_of(run, library);
     std::ostringstream out;
     out << "{\n";
@@ -166,9 +166,17 @@ std::string build_manifest_json(const OfficialRun& run, const FeatureLibrary& li
         << ", \"heldout\": " << num(run.heldout.heldout_score) << ", \"gap\": " << num(run.heldout.gap)
         << ", \"passes\": " << (run.heldout.passes ? "true" : "false") << "},\n";
     out << "  \"measurement\": {\"fit_openings\": " << json_list(run.fit_openings)
-        << ", \"champion_train\": " << summary_json(run.champion_train)
-        << ", \"champion_heldout\": " << summary_json(run.champion_heldout)
+        << ", \"selected_train\": " << summary_json(run.champion_train)
+        << ", \"selected_heldout\": " << summary_json(run.champion_heldout)
         << ", \"reference_heldout\": " << summary_json(run.reference_heldout_summary) << "},\n";
+    out << "  \"selection\": {\"seeds\": [" << run.config.seed << ", " << run.second_seed
+        << "], \"validation_openings\": " << json_list(run.validation_openings)
+        << ", \"candidates\": " << run.candidate_count << ", \"selected_hash\": " << json_string(run.selected.hash)
+        << ", \"selected_validation\": " << num(run.selected_validation)
+        << ", \"first_champion_hash\": " << json_string(run.result.champion.hash)
+        << ", \"first_champion_heldout\": {\"heldout\": " << num(run.first_heldout.heldout_score)
+        << ", \"gap\": " << num(run.first_heldout.gap)
+        << ", \"passes\": " << (run.first_heldout.passes ? "true" : "false") << "}},\n";
     out << "  \"league\": {\"status\": \"not_registered\", \"depends_on\": \"#302\"},\n";
     out << "  \"participant\": {\"id\": " << json_string(participant.id.value)
         << ", \"kind\": \"experimental\", \"family\": \"fushigi_tane\", \"layer\": \"full\", \"model_id\": "

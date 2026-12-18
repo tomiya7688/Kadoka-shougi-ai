@@ -77,28 +77,80 @@ int main(int argc, char** argv) {
         run.reference_train = match_score(reference, material, train);
         run.reference_heldout = match_score(reference, material, heldout);
 
+        // 探索1（seed 1）と探索2（seed 2）。同じ予算で、改善の候補を増やす（#319）
         run.result = run_program_search(library, run.config, train_fitness);
-        run.heldout = check_heldout(run.result.champion, heldout_fitness, run.reference_heldout,
-                                    run.result.champion.fitness, run.policy);
+        run.first_heldout = check_heldout(run.result.champion, heldout_fitness, run.reference_heldout,
+                                          run.result.champion.fitness, run.policy);
+        SearchConfig second = run.config;
+        second.seed = run.second_seed;
+        run.second_result = run_program_search(library, second, train_fitness);
 
-        // 計測の枠: 局ごとの得点から平均と標準誤差を求める（閾値の根拠の材料。#319、#302）
-        const ProgramEvaluator measured(run.result.champion.root, library, limits);
+        // 検証局面（seed 404）。学習・保留・係数の局面と重ならないことを検査する（#319）
+        run.validation_openings = procedural_openings(404, 32, 10); // #319 仮の値（候補を選ぶための検証局面）
+        for (const auto& sfen : run.validation_openings) {
+            const bool overlaps =
+                std::find(run.train_openings.begin(), run.train_openings.end(), sfen) != run.train_openings.end() ||
+                std::find(run.heldout_openings.begin(), run.heldout_openings.end(), sfen) !=
+                    run.heldout_openings.end() ||
+                std::find(run.fit_openings.begin(), run.fit_openings.end(), sfen) != run.fit_openings.end();
+            if (overlaps)
+                throw std::runtime_error("検証用の局面が他の局面と重なっています");
+        }
+        MatchSettings validation = run.settings;
+        validation.opening_sfens = run.validation_openings;
+
+        // 候補: 両方の探索の champion・最終集団・殿堂（hash で重複を除く。列の順に同点の先頭を採る）
+        std::vector<Individual> candidates;
+        const auto add_candidates = [&candidates](const SearchResult& result) {
+            std::vector<Individual> pool{result.champion};
+            pool.insert(pool.end(), result.population.begin(), result.population.end());
+            pool.insert(pool.end(), result.hall_of_fame.begin(), result.hall_of_fame.end());
+            for (const auto& individual : pool) {
+                const bool seen = std::any_of(candidates.begin(), candidates.end(),
+                                              [&](const Individual& other) { return other.hash == individual.hash; });
+                if (!seen)
+                    candidates.push_back(individual);
+            }
+        };
+        add_candidates(run.result);
+        add_candidates(run.second_result);
+        run.candidate_count = candidates.size();
+
+        // 検証局面の平均得点が最大の候補を選ぶ（同点は先頭）
+        bool has_best = false;
+        for (const auto& candidate : candidates) {
+            const ProgramEvaluator evaluator(candidate.root, library, limits);
+            const double score = match_score(evaluator, material, validation);
+            if (!has_best || score > run.selected_validation) {
+                run.selected_validation = score;
+                run.selected = candidate;
+                has_best = true;
+            }
+        }
+
+        // 選んだ個体の計測（学習・保留）と保留検査（事前登録の閾値）
+        const ProgramEvaluator measured(run.selected.root, library, limits);
         run.champion_train = summarize_points(match_points(measured, material, train));
         run.champion_heldout = summarize_points(match_points(measured, material, heldout));
         run.reference_heldout_summary = summarize_points(match_points(reference, material, heldout));
+        run.heldout =
+            check_heldout(run.selected, heldout_fitness, run.reference_heldout, run.champion_train.mean, run.policy);
+
         save_text_file(output_dir + "/archive.tsv", serialize_search_archive(run.result, library));
         save_text_file(output_dir + "/manifest.json", build_manifest_json(run, library));
         save_text_file(output_dir + "/participant_registry.tsv", build_registry_text(run, library));
 
-        const ProgramEvaluator champion(run.result.champion.root, library, limits);
         std::vector<ContributionRecord> records;
         for (const auto& sfen : run.heldout_openings)
-            records.push_back(make_contribution_record(champion, kadoka::shogi::Position::from_sfen(sfen)));
+            records.push_back(make_contribution_record(measured, kadoka::shogi::Position::from_sfen(sfen)));
         save_text_file(output_dir + "/contributions.tsv", serialize_contributions(records));
 
-        std::cout << "champion " << run.result.champion.hash << " fitness " << run.result.champion.fitness
-                  << " heldout " << run.heldout.heldout_score << " reference_heldout " << run.reference_heldout
-                  << " gap " << run.heldout.gap << " passes " << (run.heldout.passes ? "yes" : "no") << "\n";
+        std::cout << "selected " << run.selected.hash << " validation " << run.selected_validation << " heldout "
+                  << run.heldout.heldout_score << " reference_heldout " << run.reference_heldout << " gap "
+                  << run.heldout.gap << " passes " << (run.heldout.passes ? "yes" : "no") << "\n";
+        std::cout << "first_champion " << run.result.champion.hash << " heldout " << run.first_heldout.heldout_score
+                  << " passes " << (run.first_heldout.passes ? "yes" : "no") << " candidates " << run.candidate_count
+                  << "\n";
     } catch (const std::exception& error) {
         std::cerr << "kadoka_fushigi_tane_search failed: " << error.what() << '\n';
         return EXIT_FAILURE;
