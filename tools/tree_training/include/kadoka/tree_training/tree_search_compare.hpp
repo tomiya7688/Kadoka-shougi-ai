@@ -10,6 +10,7 @@
 #include "kadoka/tree_training/source_stats.hpp"
 #include "kadoka/tree_training/tree_training_base.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -146,7 +147,7 @@ struct ComparisonResult {
 
 // {
 //   責務: [TreeSelfPlayConfig: 木自身が指す自己対局（学習▶対局▶再学習の「対局」）の条件を保持する],
-//   フィールド: [seed: 乱数の種] [games: 局数] [max_plies: 手数上限] [opening_plies: 局ごとに変える無作為の開始手数（棋譜の多様化）] [simulations: 1手あたりの再探索回数] [dataset_id・game_id_prefix: 棋譜の由来と識別子の接頭辞] [adjudicate_repetition: 千日手を Core の規則で裁定するか]
+//   フィールド: [seed: 乱数の種] [games: 局数] [max_plies: 手数上限] [opening_plies: 局ごとに変える無作為の開始手数（棋譜の多様化）] [simulations: 1手あたりの再探索回数] [dataset_id・game_id_prefix: 棋譜の由来と識別子の接頭辞] [adjudicate_repetition: 千日手を Core の規則で裁定するか] [stop: 非 null で真になったら、次の局を始めずに打ち切る（GUI からの停止用。所有しない）]
 // }
 struct TreeSelfPlayConfig {
     std::uint64_t seed{0};
@@ -157,6 +158,7 @@ struct TreeSelfPlayConfig {
     std::string dataset_id{};
     std::string game_id_prefix{};
     bool adjudicate_repetition{true};
+    const std::atomic<bool>* stop{nullptr};
 };
 
 // {

@@ -419,6 +419,12 @@ target_link_libraries(negai_learning_cycles PRIVATE kadoka_shogi_tree_training k
 add_executable(negai_ab_measure tools/tree_training/cli/negai_ab_measure.cpp)
 target_link_libraries(negai_ab_measure PRIVATE kadoka_shogi_tree_training kadoka_shogi_tree_strategy)
 
+# { 責務: [negai_league_service: 願いの大樹の学習・対局・再学習のループを、AI 作成ツールの GUI（#98・#99）から開始・進捗確認・停止・結果取得できる常駐プロセス（#197）], 依存: [kadoka_shogi_tree_training, kadoka_shogi_tree_strategy] }
+add_executable(negai_league_service tools/tree_training/cli/negai_league_service.cpp)
+target_link_libraries(negai_league_service PRIVATE kadoka_shogi_tree_training kadoka_shogi_tree_strategy)
+find_package(Threads REQUIRED)
+target_link_libraries(negai_league_service PRIVATE Threads::Threads)
+
 # { 責務: [kadoka_shogi_tree_autotune: 願いの大樹の自動チューニング（候補生成・同条件比較・評価ゲート）と Model Hub 登録を提供する], 依存: [kadoka_shogi_tree_training, kadoka_auto_tuning, kadoka_shogi_champion_gate, kadoka_shogi_model_registry] }
 add_library(kadoka_shogi_tree_autotune
   tools/tree_autotune/src/tree_autotune.cpp

@@ -271,6 +271,8 @@ TreeSelfPlayResult generate_tree_self_play_games(const TreeTrainingBaseModel& mo
     TreeSelfPlayResult out;
     std::mt19937_64 random(config.seed);
     for (std::uint32_t index = 0; index < config.games; ++index) {
+        if (config.stop != nullptr && config.stop->load())
+            break;
         GameRecord game;
         game.dataset_id = config.dataset_id;
         game.game_id = config.game_id_prefix + "-" + std::to_string(index);

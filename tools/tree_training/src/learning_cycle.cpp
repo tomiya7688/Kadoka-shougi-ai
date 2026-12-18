@@ -154,7 +154,8 @@ LearningCycleOutcome run_learning_cycle(const TreeTrainingBaseModel& champion, c
     return outcome;
 }
 
-LeagueLoopOutcome run_league_loop(const TreeTrainingBaseModel& initial, const LeagueLoopPlan& plan) {
+LeagueLoopOutcome run_league_loop(const TreeTrainingBaseModel& initial, const LeagueLoopPlan& plan,
+                                  const LeagueLoopControl* control) {
     if (plan.rounds == 0)
         throw std::invalid_argument("league loop needs at least one round");
     if (!std::isfinite(plan.min_score_rate))
@@ -166,6 +167,12 @@ LeagueLoopOutcome run_league_loop(const TreeTrainingBaseModel& initial, const Le
     const CompareSide accepted_side{"champion", plan.side.strategy, plan.side.weights};
 
     for (std::uint32_t round = 0; round < plan.rounds; ++round) {
+        if (control != nullptr && control->stop != nullptr && control->stop->load()) {
+            outcome.stopped = true;
+            break;
+        }
+        if (control != nullptr && control->on_round_start)
+            control->on_round_start(round);
         LeagueRound record{};
         record.round = round;
         record.champion_before = model_identity(accepted);
@@ -174,7 +181,14 @@ LeagueLoopOutcome run_league_loop(const TreeTrainingBaseModel& initial, const Le
         TreeSelfPlayConfig config = plan.self_play;
         config.seed = plan.self_play.seed + 7919ULL * round;
         config.game_id_prefix = plan.self_play.game_id_prefix + "r" + std::to_string(round);
+        if (control != nullptr && control->stop != nullptr)
+            config.stop = control->stop;
         const TreeSelfPlayResult played = generate_tree_self_play_games(accepted, plan.side, config);
+        // 停止の要求で対局が打ち切られたラウンドは、学習も記録もしない。
+        if (control != nullptr && control->stop != nullptr && control->stop->load()) {
+            outcome.stopped = true;
+            break;
+        }
 
         record.games = played.games.size();
         std::map<std::string, std::uint64_t> reasons;
@@ -202,7 +216,9 @@ LeagueLoopOutcome run_league_loop(const TreeTrainingBaseModel& initial, const Le
 
         // 再対局: 次のラウンドは、ここで残った採用中の木で指す。
         record.champion_after = model_identity(accepted);
-        outcome.rounds.push_back(std::move(record));
+        outcome.rounds.push_back(record);
+        if (control != nullptr && control->on_round)
+            control->on_round(outcome.rounds.back());
     }
     outcome.champion = std::move(accepted);
     return outcome;

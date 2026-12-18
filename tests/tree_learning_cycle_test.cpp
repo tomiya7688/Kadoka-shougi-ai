@@ -12,6 +12,7 @@
 #include "kadoka/tree_training/tree_search_compare.hpp"
 #include "kadoka/tree_training/tree_training_base.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -466,6 +467,17 @@ void test_league_loop() {
     const auto again = kadoka::tree_training::run_league_loop(initial, plan);
     require(kadoka::tree_training::league_loop_to_json(again) == kadoka::tree_training::league_loop_to_json(outcome),
             "the loop must be reproducible");
+    // GUI からの停止: 開始前に停止が要求されていれば、ラウンドを記録せずに止まる。進捗は各ラウンドで通知される。
+    std::atomic<bool> stop{true};
+    std::uint32_t notified = 0;
+    kadoka::tree_training::LeagueLoopControl control{};
+    control.stop = &stop;
+    control.on_round = [&notified](const kadoka::tree_training::LeagueRound&) { ++notified; };
+    const auto stopped = kadoka::tree_training::run_league_loop(initial, plan, &control);
+    require(stopped.stopped && stopped.rounds.empty() && notified == 0, "a stop request must end the loop at once");
+    stop.store(false);
+    const auto observed = kadoka::tree_training::run_league_loop(initial, plan, &control);
+    require(!observed.stopped && notified == 2, "every confirmed round must be notified");
     plan.rounds = 0;
     bool rejected = false;
     try {
