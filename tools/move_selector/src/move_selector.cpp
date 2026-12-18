@@ -145,4 +145,31 @@ std::optional<Move> FallbackSelector::select(std::span<const ScoredMove> candida
     return fallback_->select(candidates);
 }
 
+std::optional<Move> select_safest_or_least_bad(std::span<const DangerCandidate> candidates,
+                                               const double unsafe_threshold) {
+    if (!std::isfinite(unsafe_threshold))
+        throw std::invalid_argument("select_safest_or_least_bad requires a finite unsafe_threshold");
+
+    // 危険度を反転して、高いほど良いスコアにする（ArgmaxSelectorは高いスコアを選ぶため）。
+    std::vector<ScoredMove> safe;
+    std::vector<ScoredMove> all;
+    for (const auto& candidate : candidates) {
+        // NaNと無限大の危険度は比較できないため、候補から外す。
+        if (!std::isfinite(candidate.danger))
+            continue;
+        const ScoredMove scored{candidate.move, -candidate.danger};
+        all.push_back(scored);
+        // しきい値ちょうどは安全とみなす。
+        if (candidate.danger <= unsafe_threshold)
+            safe.push_back(scored);
+    }
+
+    ArgmaxSelector selector;
+    // 安全候補が1つでもあれば、その中で最も安全な手を選ぶ。
+    if (auto move = selector.select(safe))
+        return move;
+    // 全候補が危険なら、投了せず最も危険度の低い手（least-bad）を選ぶ。
+    return selector.select(all);
+}
+
 } // namespace kadoka::move_selector

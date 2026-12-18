@@ -903,3 +903,27 @@ if(BUILD_TESTING)
   add_executable(kadoka_tsumeru_weight_bench tools/tsumeru/bench/weight_bench.cpp)
   target_link_libraries(kadoka_tsumeru_weight_bench PRIVATE kadoka_shogi_tsumeru_search)
 endif()
+
+# { 責務: [kadoka_katai: かたいやつの悪手評価・危険探索・Score Fusion・安全手選択・USI・manifest・参加者情報を提供する], 依存: [kadoka_rule_check] }
+add_library(kadoka_katai
+            tools/katai/src/bad_move_evaluator.cpp
+            tools/katai/src/katai_engine.cpp
+            tools/katai/src/katai_package.cpp
+            tools/katai/src/usi_driver.cpp)
+add_dependencies(kadoka_katai kadoka_rule_check)
+target_include_directories(kadoka_katai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/katai/include)
+target_link_libraries(kadoka_katai
+                      PUBLIC kadoka_shogi_core kadoka_shogi_risk_search kadoka_shogi_score_fusion
+                             kadoka_shogi_move_selector kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_katai_usi: かたいやつを USI の実行ファイルとして起動する], 依存: [kadoka_katai] }
+add_executable(kadoka_katai_usi tools/katai/main.cpp)
+add_dependencies(kadoka_katai_usi kadoka_rule_check)
+target_link_libraries(kadoka_katai_usi PRIVATE kadoka_katai)
+install(TARGETS kadoka_katai_usi RUNTIME DESTINATION bin)
+
+if(BUILD_TESTING)
+  add_executable(kadoka_katai_test tests/katai_engine_test.cpp)
+  target_link_libraries(kadoka_katai_test PRIVATE kadoka_katai)
+  add_test(NAME kadoka_katai_test COMMAND kadoka_katai_test)
+endif()

@@ -15,6 +15,7 @@
 namespace {
 
 using kadoka::move_selector::ArgmaxSelector;
+using kadoka::move_selector::DangerCandidate;
 using kadoka::move_selector::FallbackSelector;
 using kadoka::move_selector::MoveSelector;
 using kadoka::move_selector::ScoredMove;
@@ -347,6 +348,110 @@ void test_randomizer_rejects_bad_parameters() {
     require(rejects(std::numeric_limits<double>::infinity(), 0.5), "infinite threshold must be rejected");
 }
 
+// {
+//   責務: [test_safest_picks_min_danger_among_safe: 安全候補の中で最も危険度の低い手を選ぶことを確かめる],
+//   処理: [1: 危険な手が最小でない候補を渡す] [2: しきい値ちょうどの手も安全として含む] [3: 安全な中の最小が返るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_safest_picks_min_danger_among_safe() {
+    const std::vector<DangerCandidate> candidates{
+        {make_move(0, 0), 0.1}, // 安全な中で最も危険度が低い
+        {make_move(1, 1), 0.2},
+        {make_move(2, 2), 0.5}, // しきい値ちょうどは安全
+        {make_move(3, 3), 0.6}, // 危険
+    };
+    const auto move = kadoka::move_selector::select_safest_or_least_bad(candidates, 0.5);
+    require(move.has_value() && same_move(*move, make_move(0, 0)),
+            "safest must be the lowest danger among safe candidates");
+}
+
+// {
+//   責務: [test_unsafe_never_beats_safe: 危険手が安全手より低い危険度を持つ場合でも、安全手を選ぶことを確かめる],
+//   処理: [1: 安全手より危険度の高い手だけを危険側に置く] [2: 安全手が返るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_unsafe_never_beats_safe() {
+    const std::vector<DangerCandidate> candidates{
+        {make_move(4, 4), 0.7},
+        {make_move(5, 5), 0.4},
+    };
+    const auto move = kadoka::move_selector::select_safest_or_least_bad(candidates, 0.5);
+    require(move.has_value() && same_move(*move, make_move(5, 5)), "a safe move must be chosen over unsafe ones");
+}
+
+// {
+//   責務: [test_all_unsafe_picks_least_bad: 全候補が危険なら投了せず危険度の最も低い手を返すことを確かめる],
+//   処理: [1: 全候補をしきい値より危険にする] [2: 最も危険度の低い手が返るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_all_unsafe_picks_least_bad() {
+    const std::vector<DangerCandidate> candidates{
+        {make_move(6, 6), 0.9},
+        {make_move(7, 7), 0.7},
+        {make_move(8, 8), 0.8},
+    };
+    const auto move = kadoka::move_selector::select_safest_or_least_bad(candidates, 0.5);
+    require(move.has_value() && same_move(*move, make_move(7, 7)), "all-unsafe must fall back to least-bad");
+}
+
+// {
+//   責務: [test_safest_ties_and_invalid_inputs: 同点は先の手を選び、非有限の危険度を外し、空では nullopt を返すことを確かめる],
+//   処理: [1: 同点の安全候補を渡す] [2: NaNを含む候補を渡す] [3: 有効な候補が無いときの結果を確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_safest_ties_and_invalid_inputs() {
+    const std::vector<DangerCandidate> ties{{make_move(0, 1), 0.3}, {make_move(1, 0), 0.3}};
+    const auto tie_move = kadoka::move_selector::select_safest_or_least_bad(ties, 0.5);
+    require(tie_move.has_value() && same_move(*tie_move, make_move(0, 1)), "tie must keep the earlier move");
+
+    const std::vector<DangerCandidate> with_nan{
+        {make_move(2, 0), std::numeric_limits<double>::quiet_NaN()},
+        {make_move(3, 0), 0.8},
+    };
+    const auto nan_move = kadoka::move_selector::select_safest_or_least_bad(with_nan, 0.5);
+    require(nan_move.has_value() && same_move(*nan_move, make_move(3, 0)), "non-finite danger must be excluded");
+
+    const std::vector<DangerCandidate> only_nan{{make_move(4, 0), std::numeric_limits<double>::quiet_NaN()}};
+    require(!kadoka::move_selector::select_safest_or_least_bad(only_nan, 0.5).has_value(),
+            "no valid candidate must return nullopt");
+    require(!kadoka::move_selector::select_safest_or_least_bad({}, 0.5).has_value(),
+            "empty candidates must return nullopt");
+}
+
+// {
+//   責務: [test_safest_rejects_non_finite_threshold: 非有限のしきい値を拒否することを確かめる],
+//   処理: [1: NaNと無限大のしきい値で呼ぶ] [2: invalid_argumentが出るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [例外が出なければruntime_error]
+// }
+void test_safest_rejects_non_finite_threshold() {
+    const std::vector<DangerCandidate> candidates{{make_move(5, 0), 0.1}};
+    const auto rejects = [&candidates](double threshold) {
+        try {
+            static_cast<void>(kadoka::move_selector::select_safest_or_least_bad(candidates, threshold));
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    require(rejects(std::numeric_limits<double>::quiet_NaN()), "NaN threshold must be rejected");
+    require(rejects(std::numeric_limits<double>::infinity()), "infinite threshold must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -365,6 +470,11 @@ int main() {
         test_randomizer_stays_within_near_set();
         test_randomizer_seed_replay();
         test_randomizer_rejects_bad_parameters();
+        test_safest_picks_min_danger_among_safe();
+        test_unsafe_never_beats_safe();
+        test_all_unsafe_picks_least_bad();
+        test_safest_ties_and_invalid_inputs();
+        test_safest_rejects_non_finite_threshold();
     } catch (const std::exception& error) {
         std::cerr << "move_selector_test failed: " << error.what() << '\n';
         return 1;
