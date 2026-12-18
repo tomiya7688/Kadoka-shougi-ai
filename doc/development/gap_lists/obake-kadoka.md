@@ -38,8 +38,8 @@
 | 18. EpisodeMemory と Distraction を分離 | #216 | 同上 | `KadokaDistraction::roll` は記憶を引数に取らない。テストで記憶件数 0 を確認 | 実施 |
 | 19. Distraction を seed/config で再現 | #216 | 同上 | テスト「同じ seed」「無駄な推論」 | 実施 |
 | 20. lightweight benchmark | #216 | 同上 | `tests/obake_kadoka_bench.cpp`。Release 約 28〜37 us / 手（最終版 3 回）、Debug 約 385 us / 手。規則の知覚を足して修正前（3.8〜11.7）より遅い。軽量性の目標値は未定 | 実施 |
-| 21. Random baseline へ明確に勝ち越す | #216 | 同上 | `tests/obake_kadoka_vs_random.cpp`。v2 で既定を変えた後、既定設定で 200 局中 196 勝 0 敗（決着局の勝率 1.00、95%下限 0.981）。旧既定は 143 勝 1 敗（下限 0.962）。設計書の「測定」節 | 実施（達成を保つ）
-| 22. Maru baseline へ僅かに勝ち越す | #216, #203, #519 | 同上 | `tests/obake_kadoka_vs_maru.cpp`。まる 3c8ee5c、held-out（seed_base=600000、未使用の seed）200 局で 106 勝 31 敗、決着の勝率 0.774（95% 下限 0.697）。選んだ設定は mobility 0、material 30、king_guard 30（事前登録の v2）。設計書の「Maru との比較」節 | 達成（判定は下限 0.5 超えだけ）。「僅か」の定義は未確定のため #519 で再確認。違法手 12.3% は設計どおり（候補生成は変えない）
+| 21. Random baseline へ明確に勝ち越す | #216 | 同上 | `tests/obake_kadoka_vs_random.cpp`。v3 の既定で 200 局中 162 勝 3 敗（決着局の勝率 0.982、95%下限 0.948）。設計書の「測定」節 | 実施（達成を保つ）
+| 22. Maru baseline へ僅かに勝ち越す | #216, #203, #519 | 同上 | `tests/obake_kadoka_vs_maru.cpp`。まる 3c8ee5c、held-out（seed_base=800000、未使用の seed）200 局で 60 勝 37 敗、決着の勝率 0.619（95% 下限 0.519）。既定 mobility 4、material 30、king_guard 30（v3 の事前登録）。設計書の「Maru との比較」節 | 達成（判定は下限 0.5 超えだけ。余裕は小さい）。「僅か」の定義は未確定のため #519 で再確認。違法手 12.3% は設計どおり（候補生成は変えない）
 | 23. 通常 AI へ勝つための高性能評価関数を追加しない | #216 | — | 評価関数・探索・完全合法手生成は持たない | 充足 |
 | 24. League balance benchmark（先後・複数 seed・version/config 記録） | #216, #428, #305 | 同上 | 指標の計算と記録: `kadoka_balance.cpp`（`compute_balance_report`）、テスト `obake_kadoka_balance_test`。複数 seed 基点の実行は `obake_kadoka_vs_maru ... seed_banks=600000,700000`（基点ごとに局を実行して `compute_balance_report` で集計）。実行例: 2 基点 × 100 局で 140 局決着、決着の勝率 0.843（95% 下限 0.774）、先手 0.829・後手 0.857、基点の seed は 200 個すべて異なる。注: seed 600000 は前段の判定 seed と同じで、この実行は動作確認と記録の用途（判定に使わない）。実際のプール（League の対戦相手の集合）での実行は未実施 | 一部（依存: #428（実プール）、#305（登録））
 | 25. tests / docs | #216 | 同上 | `tests/obake_kadoka_test.cpp`、`tests/obake_kadoka_league_test.cpp`（ctest）、設計書、本リスト | 実施 |

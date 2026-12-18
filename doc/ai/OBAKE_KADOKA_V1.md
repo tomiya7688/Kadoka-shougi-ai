@@ -118,9 +118,9 @@ IllegalMove の演出は GUI 側の担当（#87）で、ここには含めませ
 - `presentation_enabled`: 発言と画像の可否だけに効く。提案は変わらない。
 - `episode_memory_enabled`: 一局限定の経験を候補順位へ反映するか。
 - `occlusion_miss_per_10000`、`exploration_per_10000`、`exploration_budget`、`candidate_limit`: 不完全理解と探索性。
-- `capture_weight`、`mobility_weight`、`memory_weight`、`noise_amplitude`: 採点の係数。`mobility_weight` の既定は 4 のまま（v2 で 0 にしたが、v3 で取り消した。理由は「測定プロトコル v3」節）。
+- `capture_weight`、`mobility_weight`、`memory_weight`、`noise_amplitude`: 採点の係数。`mobility_weight` の既定は 4（v2 で 0 にしたが、v3 で取り消した。理由は「測定プロトコル v3」節）。
 - `check_awareness_enabled`、`check_bonus`、`king_exposure_penalty`、`uchifuzume_penalty`: 王手の知覚の有無、王手の好み、玉の露出の減点、打ち歩詰めの減点。
-- `material_weight`、`king_guard_weight`: 駒損（取れる相手駒の価値 `material_value` に係数を掛ける）と玉の安全度（指した後、玉の隣の自分の駒数に係数を掛ける）。v2 の事前登録で既定は 30（段階1の選択）。#495 の考え方を、かどか自身の知覚の値で使う。`material_value` は歩 1、香 3、桂 3、銀 4、金 5、角 6、飛 7、成駒 5（成角 8、成飛 9）。
+- `material_weight`、`king_guard_weight`: 駒損（取れる相手駒の価値 `material_value` に係数を掛ける）と玉の安全度（指した後、玉の隣の自分の駒数に係数を掛ける）。v3 の既定は 30（v2 の段階1の選択）。#495 の考え方を、かどか自身の知覚の値で使う。`material_value` は歩 1、香 3、桂 3、銀 4、金 5、角 6、飛 7、成駒 5（成角 8、成飛 9）。
 
 確率は整数の1万分率で持ち、浮動小数の丸め差で提案列が変わらないようにしています。
 
@@ -195,7 +195,15 @@ IllegalMove の演出は GUI 側の担当（#87）で、ここには含めませ
 - 判定: 選んだ設定の held-out の 95% ウィルソン下限が 0.5 を超えれば、22 を達成。超えなければ未達。既定は、達成した場合だけ選んだ設定に変えます。変えたら 21（Random）を既定で測り直します。
 - 既定値の変更の扱い: 達成しなかった場合、既定は変えません。未達の原因は「原因の分析」節と #519 に書きます。
 
-#### v2 の結果（事前登録どおりに実施。判定は未使用の seed 600000）
+#### v3 の結果（判定。事前登録どおり。seed 800000）
+
+- 既定（mobility 4、material 30、king_guard 30）の held-out 800000、まる 3c8ee5c、200 局、遮蔽 1500、王手の知覚 1: 勝ち 60、負け 37、引き分け 0、再対局 56、試行上限の停止（Kadoka 2 / まる 44）。決着の勝率 0.619、95% ウィルソン下限 0.519。
+- 判定: 下限 0.519 が 0.5 を超えるため、設計の「勝ち越す」を満たし、完了条件 22 は達成。ただし余裕は小さい（下限 0.519）。判定は v3 の事前登録の基準だけで行った。
+- 既定は v3 の値のまま変えない。
+- 21（Random）を既定で測り直し: 162 勝 3 敗、決着の勝率 0.982、95% 下限 0.948（達成を保つ）。
+- v2 の判定（seed 600000、機動性 0、106 勝 31 敗）は、既定を機動性 0 に変えたため無効とし、取り消す。根拠は v3 の修正の理由（設計の文）。
+
+#### v2 の結果（記録。既定変更は v3 で取り消し。判定は無効）
 
 - 段階1（tuning、seed_base=400000、200 局、機動性 4、まる 3c8ee5c）。駒損と玉の安全度の組。下限の高い順に選ぶ:
 
@@ -376,8 +384,8 @@ Issue #216 の完了条件 25 項目と、実装場所・状態の対応です�
 | 18. EpisodeMemory と Distraction を分離 | `KadokaDistraction::roll` は記憶を引数に取らない（テストで確認） | 実施 |
 | 19. Distraction を seed/config で再現 | テスト「無駄な推論」 | 実施 |
 | 20. lightweight benchmark | `tests/obake_kadoka_bench.cpp`。Release 約 28〜37 us / 手（最終版 3 回）、Debug 約 385 us / 手（「測定」節）。規則の知覚を足して修正前より遅くなった | 実施（軽量性の目標値は未定） |
-| 21. Random baseline へ勝ち越す | `tests/obake_kadoka_vs_random.cpp`、「測定」節。v2 で既定を変えた後の既定設定で 200 局中 196 勝 0 敗（決着局の勝率 1.00、95%下限 0.981）。旧既定は 143 勝 1 敗（下限 0.962） | 実施（達成を保つ） |
-| 22. Maru baseline へ僅かに勝ち越す | `tests/obake_kadoka_vs_maru.cpp`、「Maru との比較」節（v2）。まる 3c8ee5c、held-out（seed_base=600000）200 局で 106 勝 31 敗、決着の勝率 0.774（95% 下限 0.697）。既定を選んだ設定（mobility 0、material 30、king_guard 30）へ変更 | 達成（判定は「勝ち越す」の下限 0.5 だけ）。「僅か」の定義は未確定のため #519 で再確認 |
+| 21. Random baseline へ勝ち越す | `tests/obake_kadoka_vs_random.cpp`、「測定」節。v3 の既定（mobility 4、material 30、king_guard 30）で 200 局中 162 勝 3 敗（決着局の勝率 0.982、95%下限 0.948）。旧既定は 143 勝 1 敗（下限 0.962） | 実施（達成を保つ） |
+| 22. Maru baseline へ僅かに勝ち越す | `tests/obake_kadoka_vs_maru.cpp`、「Maru との比較」節（v3）。まる 3c8ee5c、held-out（seed_base=800000、未使用の seed）200 局で 60 勝 37 敗、決着の勝率 0.619（95% 下限 0.519）。既定は mobility 4、material 30、king_guard 30 | 達成（判定は「勝ち越す」の下限 0.5 超えだけ。余裕は小さい）。「僅か」の定義は未確定のため #519 |
 | 23. 高性能評価関数を持たない | 評価関数・探索・完全合法手生成を持たない | 充足 |
 | 24. League balance benchmark | 指標の計算と記録: `kadoka_balance.cpp`（`compute_balance_report`）、テスト `obake_kadoka_balance_test`。複数 seed 基点の実行は `obake_kadoka_vs_maru ... seed_banks=600000,700000`（基点ごとに局を実行して `compute_balance_report` で集計）。実行例: 2 基点 × 100 局で 140 局決着、決着の勝率 0.843（95% 下限 0.774）、先手 0.829・後手 0.857、基点の seed は 200 個すべて異なる。注: seed 600000 は前段の判定 seed と同じで、この実行は動作確認と記録の用途（判定に使わない）。実際のプール（League の対戦相手の集合）での実行は未実施 | 一部（依存: #428（実プール）、#305（登録））
 | 25. tests / docs | `tests/obake_kadoka_test.cpp`、`tests/obake_kadoka_league_test.cpp`、本書、欠落リスト | 実施 |
@@ -397,7 +405,7 @@ AI_BUILD_QUEUE の共通部分のうち、次の 2 件を依存として記録�
 
 ## 未了と依存
 
-- 22（Maru との勝ち越し）: 達成（v2、held-out 600000 の下限 0.697）。ただし「僅か」の数値は設計本文に無く、決着勝率 0.774 は仮の上限 0.65（#216、#519）を超える。「僅か」と「圧倒しない」の定義、評価を強めたことと設計の「最後まで避ける」の順序は #519 で再確認する。
+- 22（Maru との勝ち越し）: 達成（v3、held-out 800000 の下限 0.519）。「僅か」の数値は設計本文に無く、判定には使わない。定義と、駒損と玉の安全度の取り込みが設計の「最後まで避ける」と衝突する点は #519 で再確認する。
 - 24（League balance benchmark）: 指標と複数基点の実行は実装済み（`seed_banks=`）。実際のプールでの実行は依存: #428（学習と測定の枠）、#305（実際のプールへの登録）。
 - 依存: 連続王手を避ける動き（履歴付き探索。#217）。千日手と連続王手の裁定自体は Core が行う。
 - 依存: リーグ対局の時間切れの修正（PR #494、マージ済み。キュー表の状態は「作業中」のまま）。
