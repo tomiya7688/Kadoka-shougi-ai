@@ -30,13 +30,15 @@ struct DatasetRegistryReference {
 
 // {
 //   責務: [TrainingSourceWeights: source別の学習重みを保持する]
-//   フィールド: [external/human/league/self: 各sourceの比率]
+//   フィールド: [external/human/league/self: 各sourceの比率] [imported_model: 取り込んだ他モデル由来の比率（未指定の旧Recipeは0）]
+//   補足: [human は木の統計の human_kifu（人間棋譜）に対応する。#197 の5種と #14 の4種の差は imported_model を足して解消した]
 // }
 struct TrainingSourceWeights {
     double external{0.0};
     double human{0.0};
     double league{0.0};
     double self{1.0};
+    double imported_model{0.0};
 };
 
 // {

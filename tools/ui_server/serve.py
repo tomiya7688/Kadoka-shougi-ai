@@ -6,16 +6,23 @@
 """
 
 import argparse
+import json
 import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+# 同じフォルダの橋を、読み込み方によらず読めるようにする。
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from negai_bridge import NegaiBridge  # noqa: E402
+
 # 待ち受けのアドレス。外部からの接続は受けないように固定する。
 HOST = "127.0.0.1"
 # 既定の画面ディレクトリ（リポジトリの ui/）。
 DEFAULT_ROOT = Path(__file__).resolve().parents[2] / "ui"
+# 願いの大樹のループの命令を受ける API のパス（--negai-service を付けた時だけ有効）。
+NEGAI_API_PATH = "/api/negai"
 # 既定のポート。
 DEFAULT_PORT = 8765
 # "/" を開いた時に転送する先の画面。
@@ -99,7 +106,45 @@ class StaticHandler(BaseHTTPRequestHandler):
     #   "エラー": { "405": "常に返す" }
     # }
     def do_POST(self):
+        bridge = getattr(self.server, "negai_bridge", None)
+        if bridge is not None and urlsplit(self.path).path == NEGAI_API_PATH:
+            self._handle_negai_api(bridge)
+            return
         self._send_error_response(HTTPStatus.METHOD_NOT_ALLOWED, allow="GET, HEAD")
+
+    # {
+    #   "責務": { "_handle_negai_api": "願いの大樹のループの命令（start・status・stop・result）を常駐プロセスへ渡して JSON で返す" },
+    #   "処理": ["本文を読む（上限つき）", "JSON として解釈する", "橋へ渡す", "応答を JSON で返す"],
+    #   "引数": { "bridge": "NegaiBridge" },
+    #   "戻り値": {},
+    #   "副作用": ["常駐プロセスへ命令を送る", "HTTP 応答を書き出す"],
+    #   "エラー": { "400": "不正な JSON・命令・値", "502": "常駐プロセスが応答しない" }
+    # }
+    def _handle_negai_api(self, bridge):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length < 0 or length > 4096:
+                raise ValueError("body too large")
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            answer = bridge.request(payload)
+            status = HTTPStatus.OK
+            # 常駐プロセスが条件の誤りを返した時は 400、実行中の二重起動は 409 にする。
+            if answer.get("ok") is False:
+                running = "already running" in str(answer.get("error", ""))
+                status = HTTPStatus.CONFLICT if running else HTTPStatus.BAD_REQUEST
+        except (ValueError, UnicodeDecodeError) as exc:
+            answer = {"ok": False, "error": str(exc)}
+            status = HTTPStatus.BAD_REQUEST
+        except (RuntimeError, OSError) as exc:
+            answer = {"ok": False, "error": str(exc)}
+            status = HTTPStatus.BAD_GATEWAY
+        body = json.dumps(answer).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     # {
     #   "責務": { "_send_file": "要求パスの実ファイルを応答として送る" },
@@ -165,15 +210,16 @@ class StaticHandler(BaseHTTPRequestHandler):
 # {
 #   "責務": { "make_server": "127.0.0.1 で待ち受ける画面サーバーを作る" },
 #   "処理": ["root を解決する", "ThreadingHTTPServer を 127.0.0.1 の指定ポートで作る", "root_dir を載せる"],
-#   "引数": { "root": "配信する画面ディレクトリ", "port": "待ち受けポート（0 なら空きポート）" },
+#   "引数": { "root": "配信する画面ディレクトリ", "port": "待ち受けポート（0 なら空きポート）", "negai_service": "negai_league_service の実行ファイル（省略可。あれば /api/negai を有効にする）" },
 #   "戻り値": { "server": "起動前の ThreadingHTTPServer" },
 #   "副作用": ["ソケットを開く"],
 #   "エラー": { "OSError": "ポートが使えない時は標準の例外を投げる" }
 # }
-def make_server(root, port):
+def make_server(root, port, negai_service=None):
     resolved = Path(root).resolve()
     server = ThreadingHTTPServer((HOST, port), StaticHandler)
     server.root_dir = resolved
+    server.negai_bridge = NegaiBridge(negai_service) if negai_service else None
     return server
 
 
@@ -189,9 +235,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="αβ探索プリセット画面の静的サーバー")
     parser.add_argument("--root", default=str(DEFAULT_ROOT), help="配信する画面ディレクトリ（既定は ui/）")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="待ち受けポート（既定 8765）")
+    parser.add_argument("--negai-service", default=None, help="negai_league_service の実行ファイル（願いの大樹のループ画面の API を有効にする）")
     args = parser.parse_args(argv)
     try:
-        server = make_server(args.root, args.port)
+        server = make_server(args.root, args.port, args.negai_service)
     except OSError as exc:
         print("起動できません: %s" % exc, file=sys.stderr)
         return 1
@@ -203,6 +250,8 @@ def main(argv=None):
         pass
     finally:
         server.server_close()
+        if server.negai_bridge is not None:
+            server.negai_bridge.close()
     return 0
 
 

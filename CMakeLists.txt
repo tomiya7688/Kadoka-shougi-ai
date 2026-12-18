@@ -352,6 +352,17 @@ endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
+# { 責務: [kadoka_trap_nezumi: トラップネズミの相手モデル・安全な搾取・評価集計を提供する], 依存: [] }
+add_library(kadoka_trap_nezumi tools/trap_nezumi/src/trap_nezumi.cpp)
+target_include_directories(kadoka_trap_nezumi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trap_nezumi/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_trap_nezumi_test: 相手モデル・安全条件・取消・同点・永続化・評価集計を検証する], 依存: [kadoka_trap_nezumi] }
+  add_executable(kadoka_trap_nezumi_test tests/trap_nezumi_test.cpp)
+  target_link_libraries(kadoka_trap_nezumi_test PRIVATE kadoka_trap_nezumi)
+  add_test(NAME kadoka_trap_nezumi_test COMMAND kadoka_trap_nezumi_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
@@ -375,6 +386,88 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_tree_search_strategy_test PRIVATE kadoka_shogi_tree_strategy)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
+
+# { 責務: [kadoka_shogi_tree_training: 空の木からの自己対局・データ源別統計・願いの大樹の配布パッケージを提供する], 依存: [kadoka_shogi_core, kadoka_shogi_pure_tree] }
+add_library(kadoka_shogi_tree_training
+  tools/tree_training/src/source_stats.cpp
+  tools/tree_training/src/tree_training_base.cpp
+  tools/tree_training/src/negai_package.cpp
+  tools/tree_training/src/tree_search_compare.cpp
+  tools/tree_training/src/tree_search_log.cpp
+  tools/tree_training/src/recipe_link.cpp
+  tools/tree_training/src/learning_cycle.cpp
+  tools/tree_training/src/league_pool.cpp)
+
+add_dependencies(kadoka_shogi_tree_training kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_tree_training PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_training/include)
+
+target_link_libraries(kadoka_shogi_tree_training PUBLIC kadoka_shogi_core kadoka_shogi_pure_tree
+                      kadoka_shogi_tree_strategy kadoka_shogi_dataset_registry kadoka_shogi_dataset_transformer
+                      kadoka_shogi_training_recipe)
+# リーグの棋譜（games.jsonl）の解析に JSON の解析器を使う（#323）。
+target_link_libraries(kadoka_shogi_tree_training PRIVATE kadoka_shogi_json)
+
+if(BUILD_TESTING)
+  # { 責務: [tree_training_test: 生統計の保持と重み見え方、自己対局の再現性、空木からの取り込み、データ源の分離、パッケージの往復を検証する], 依存: [kadoka_shogi_tree_training] }
+  add_executable(tree_training_test tests/tree_training_test.cpp)
+  target_link_libraries(tree_training_test PRIVATE kadoka_shogi_tree_training)
+  add_test(NAME tree_training_test COMMAND tree_training_test)
+
+  # { 責務: [tree_search_compare_test: UCT と PUCT の同条件比較、再探索、探索ログ、Dataset Registry・Recipe の接続を検証する], 依存: [kadoka_shogi_tree_training] }
+  add_executable(tree_search_compare_test tests/tree_search_compare_test.cpp)
+  target_link_libraries(tree_search_compare_test PRIVATE kadoka_shogi_tree_training)
+  add_test(NAME tree_search_compare_test COMMAND tree_search_compare_test)
+
+  # { 責務: [tree_learning_cycle_test: 学習の契機、学習前後の同条件比較による採用と棄却、時間上限の検証、共有 Pool と独立 Recipe、imported_model の検証を行う], 依存: [kadoka_shogi_tree_training] }
+  add_executable(tree_learning_cycle_test tests/tree_learning_cycle_test.cpp)
+  target_link_libraries(tree_learning_cycle_test PRIVATE kadoka_shogi_tree_training)
+  add_test(NAME tree_learning_cycle_test COMMAND tree_learning_cycle_test)
+endif()
+
+# { 責務: [negai_learning_cycles: 願いの大樹の学習サイクルを順に回し、各サイクルの記録を JSON で出す実測用の実行ファイル], 依存: [kadoka_shogi_tree_training, kadoka_shogi_tree_strategy] }
+add_executable(negai_learning_cycles tools/tree_training/cli/negai_learning_cycles.cpp)
+target_link_libraries(negai_learning_cycles PRIVATE kadoka_shogi_tree_training kadoka_shogi_tree_strategy)
+
+# { 責務: [negai_ab_measure: 学習前の木と学習後の木を、同じ固定相手・同じ探索予算で対局させ、採用判定（adoption_gate）の入力を書く実測用の実行ファイル（#197, #428）], 依存: [kadoka_shogi_tree_training, kadoka_shogi_tree_strategy] }
+add_executable(negai_ab_measure tools/tree_training/cli/negai_ab_measure.cpp)
+target_link_libraries(negai_ab_measure PRIVATE kadoka_shogi_tree_training kadoka_shogi_tree_strategy)
+
+# { 責務: [negai_league_service: 願いの大樹の学習・対局・再学習のループを、AI 作成ツールの GUI（#98・#99）から開始・進捗確認・停止・結果取得できる常駐プロセス（#197）], 依存: [kadoka_shogi_tree_training, kadoka_shogi_tree_strategy] }
+add_executable(negai_league_service tools/tree_training/cli/negai_league_service.cpp)
+target_link_libraries(negai_league_service PRIVATE kadoka_shogi_tree_training kadoka_shogi_tree_strategy)
+find_package(Threads REQUIRED)
+target_link_libraries(negai_league_service PRIVATE Threads::Threads)
+
+# { 責務: [kadoka_shogi_tree_autotune: 願いの大樹の自動チューニング（候補生成・同条件比較・評価ゲート）と Model Hub 登録を提供する], 依存: [kadoka_shogi_tree_training, kadoka_auto_tuning, kadoka_shogi_champion_gate, kadoka_shogi_model_registry] }
+add_library(kadoka_shogi_tree_autotune
+  tools/tree_autotune/src/tree_autotune.cpp
+  tools/tree_autotune/src/negai_model_hub.cpp)
+target_include_directories(kadoka_shogi_tree_autotune PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_autotune/include)
+target_link_libraries(kadoka_shogi_tree_autotune PUBLIC kadoka_shogi_tree_training kadoka_auto_tuning
+                      kadoka_shogi_champion_gate kadoka_shogi_best_manifest kadoka_shogi_model_registry)
+
+if(BUILD_TESTING)
+  # { 責務: [tree_autotune_test: 候補の再現性、同条件比較の結果から評価ゲートの promote/reject、Model Hub 登録を検証する], 依存: [kadoka_shogi_tree_autotune] }
+  add_executable(tree_autotune_test tests/tree_autotune_test.cpp)
+  target_link_libraries(tree_autotune_test PRIVATE kadoka_shogi_tree_autotune)
+  add_test(NAME tree_autotune_test COMMAND tree_autotune_test)
+endif()
+# { 責務: [kadoka_shogi_ego_guitar: エゴギターマシーンの Gumbel 根候補選択・Sequential Halving・PUCT比較・予算配分・バッチ計画・manifest を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_ego_guitar tools/ego_guitar/src/ego_guitar_search.cpp)
+
+target_include_directories(kadoka_shogi_ego_guitar PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ego_guitar/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_ego_guitar_search_test: Gumbel根探索・SH・取消・期限・不正入力・PUCT比較・予算配分・バッチ計画・manifest を検証する], 依存: [kadoka_shogi_ego_guitar] }
+  add_executable(kadoka_ego_guitar_search_test tests/ego_guitar_search_test.cpp)
+  target_link_libraries(kadoka_ego_guitar_search_test PRIVATE kadoka_shogi_ego_guitar)
+  add_test(NAME kadoka_ego_guitar_search_test COMMAND kadoka_ego_guitar_search_test)
+endif()
+
+# { 責務: [kadoka_ego_guitar_synthetic_bench: 合成問題で 10〜256 simulation の Gumbel と PUCT の最善手一致率を出す（実戦強度ではない）], 依存: [kadoka_shogi_ego_guitar] }
+add_executable(kadoka_ego_guitar_synthetic_bench tools/ego_guitar/bench/synthetic_bench.cpp)
+target_link_libraries(kadoka_ego_guitar_synthetic_bench PRIVATE kadoka_shogi_ego_guitar)
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
@@ -833,4 +926,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_banken_nunu_test tests/banken_nunu_test.cpp)
   target_link_libraries(kadoka_banken_nunu_test PRIVATE kadoka_banken_nunu)
   add_test(NAME kadoka_banken_nunu_test COMMAND kadoka_banken_nunu_test)
+endif()
+
+# { 責務: [kadoka_namida_golem_cfr: 涙のハートゴーレムの CFR / CFR+ / DCFR 参照実装（Kuhn poker）と、artifact・反実仮想記録の検査を提供する], 依存: [] }
+add_library(kadoka_namida_golem_cfr tools/namida_golem/src/cfr_solver.cpp)
+
+target_include_directories(kadoka_namida_golem_cfr
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/namida_golem/include)
+
+if(BUILD_TESTING)
+  add_executable(namida_golem_cfr_test tests/namida_golem_cfr_test.cpp)
+  target_link_libraries(namida_golem_cfr_test PRIVATE kadoka_namida_golem_cfr)
+  add_test(NAME namida_golem_cfr_test COMMAND namida_golem_cfr_test)
 endif()

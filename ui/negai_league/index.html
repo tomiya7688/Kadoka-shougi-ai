@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>願いの大樹: 学習・対局・再学習のループ</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <h1>願いの大樹: 学習・対局・再学習のループ</h1>
+        <p class="lead">木が自分自身と対局し、棋譜から学習し、改善した時だけ採用して、次のラウンドで再び対局します。開始・停止・結果の確認は、統合の画面に組み込む部品（panel.js）が行います。この入口は、統合の画面ができるまでの確認用の外枠です（D-58、#98・#99・#323）。統合の画面は <a href="../integrated/index.html">../integrated/index.html</a> です。</p>
+      </header>
+
+      <div id="negai-panel"></div>
+    </main>
+    <script src="panel.js"></script>
+    <script>
+      mountNegaiLeaguePanel(document.getElementById("negai-panel"));
+    </script>
+  </body>
+</html>
