@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+
+# 学習基盤の仮想環境
+.venv-learning/
