@@ -69,7 +69,7 @@
 
 - 読了（Issue 本文を確認）: #199・#201・#300・#379 の本文を読んだ。いずれも本文に個別設計書の所在は書かれておらず、個別設計書は未確認のまま。
 - 読了（コード確認）: #15 の「実装済み」部品（RiskSearch・MoveSelector）の呼び出し経路。Katai 向けの呼び出しは無く、RiskSearch は tools/specialty（fear_state）とテストから、MoveSelector は tools/opening_provider から使われている。
-- 学習データの方針（外部棋譜・大量生成・自己対局の配分）は #200 の範囲外。このリストには含めていない。
+- 学習データの方針（外部棋譜・大量生成・自己対局の配分）は #200 の範囲外。このリストには含めていない。決定事項は `doc/development/USER_DIRECTIVES.md` の D-46〜D-48 を正本とする。
 
 ## 承認
 
