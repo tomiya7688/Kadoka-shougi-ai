@@ -7,12 +7,15 @@
 // }
 
 #include "kadoka/best/manifest.hpp"
+#include "kadoka/training/checkpoint_manager.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace kadoka::sabaku {
 
@@ -86,5 +89,30 @@ struct SabakuOtenbaDecision {
 //   エラー: [構成が検証を通らない場合はinvalid_argument]
 // }
 [[nodiscard]] kadoka::best::KadokaBestManifest build_manifest(const SabakuOtenbaConfig& config);
+
+// {
+//   責務: [save_sabaku_checkpoint: 砂漠のおてんば姫の重みをlatest checkpointとして保存する（区切り2、#304）],
+//   処理: [1: 探索予算からtraining_config_hashを求める] [2: CheckpointStateに重みとdataset_versionを入れる] [3: save_latestで保存する],
+//   引数: [manager: 保存先のCheckpointManager] [config: 構成の設定（hashの元）] [weights: 重みのバイト列] [step: 学習step] [dataset_version: 学習データの版],
+//   戻り値: [保存したcheckpointのpath],
+//   副作用: [checkpointファイルとlatest pointerを書く],
+//   エラー: [保存に失敗するとfilesystem_error、設定が範囲外ならinvalid_argument]
+// }
+[[nodiscard]] std::filesystem::path save_sabaku_checkpoint(kadoka::training::CheckpointManager& manager,
+                                                           const SabakuOtenbaConfig& config,
+                                                           const std::vector<std::uint8_t>& weights, std::uint64_t step,
+                                                           const std::string& dataset_version);
+
+// {
+//   責務: [load_sabaku_weights: checkpointから重みを読み込み、構成hashと学習データの版が一致するか検査する（区切り2、#304）],
+//   処理: [1: training_config_hashを求める] [2: load_checkpointで互換性を確かめて読む] [3: 重みを返す],
+//   引数: [checkpoint: 読み込むcheckpointのpath] [config: 照合する構成の設定] [dataset_version: 照合する学習データの版],
+//   戻り値: [重みのバイト列],
+//   副作用: [ファイルを読む],
+//   エラー: [形式不正・hash不一致・版不一致はruntime_error、設定が範囲外ならinvalid_argument]
+// }
+[[nodiscard]] std::vector<std::uint8_t> load_sabaku_weights(const std::filesystem::path& checkpoint,
+                                                            const SabakuOtenbaConfig& config,
+                                                            const std::string& dataset_version);
 
 } // namespace kadoka::sabaku

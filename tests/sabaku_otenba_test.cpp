@@ -1,7 +1,9 @@
 #include "kadoka/best/manifest.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/sabaku/sabaku_otenba.hpp"
+#include "kadoka/training/checkpoint_manager.hpp"
 
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -154,6 +156,47 @@ void test_manifest_is_valid_raw() {
     require(restored.config_hash == manifest.config_hash, "round trip must keep config_hash");
 }
 
+// {
+//   責務: [test_checkpoint_roundtrip: 重みを保存して読み直すと同じになり、構成違いの読込を拒否することを確かめる],
+//   処理: [1: 一時directoryにlatestを保存する] [2: 同じ設定で重みが一致することを確かめる] [3: 探索予算を変えた設定とdataset版違いの読込が拒否されることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [一時directoryを作って消す],
+//   エラー: [条件が崩れたらruntime_error]
+// }
+void test_checkpoint_roundtrip() {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kadoka_sabaku_otenba_checkpoint_test";
+    std::filesystem::remove_all(dir);
+    {
+        kadoka::training::CheckpointManager manager(dir, 2);
+        const std::vector<std::uint8_t> weights{1, 2, 3, 250};
+        const SabakuOtenbaConfig config;
+        const std::filesystem::path saved = kadoka::sabaku::save_sabaku_checkpoint(manager, config, weights, 5, "league-v1");
+        const auto latest = manager.latest_path();
+        require(latest.has_value() && *latest == saved, "latest pointer must name the saved checkpoint");
+        require(kadoka::sabaku::load_sabaku_weights(saved, config, "league-v1") == weights, "weights must round trip");
+
+        SabakuOtenbaConfig other;
+        other.max_depth = 4;
+        bool rejected_config = false;
+        try {
+            static_cast<void>(kadoka::sabaku::load_sabaku_weights(saved, other, "league-v1"));
+        } catch (const std::runtime_error&) {
+            rejected_config = true;
+        }
+        require(rejected_config, "a different search budget must be rejected");
+
+        bool rejected_dataset = false;
+        try {
+            static_cast<void>(kadoka::sabaku::load_sabaku_weights(saved, config, "league-v2"));
+        } catch (const std::runtime_error&) {
+            rejected_dataset = true;
+        }
+        require(rejected_dataset, "a different dataset version must be rejected");
+    }
+    std::filesystem::remove_all(dir);
+}
+
 } // namespace
 
 int main() {
@@ -164,10 +207,11 @@ int main() {
         test_deterministic_and_seed_recorded();
         test_invalid_config_rejected();
         test_manifest_is_valid_raw();
+        test_checkpoint_roundtrip();
     } catch (const std::exception& error) {
         std::cerr << "sabaku_otenba_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "sabaku_otenba_test: 6 tests passed\n";
+    std::cout << "sabaku_otenba_test: 7 tests passed\n";
     return 0;
 }

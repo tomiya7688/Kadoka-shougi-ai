@@ -15,7 +15,7 @@
 | --- | --- | --- | --- |
 | 公式 AI manifest | 1 | tools/sabaku_otenba/src/sabaku_otenba.cpp（build_manifest） | 実装済み（テスト: kadoka_sabaku_otenba_test） |
 | baseline model/search/training 構成 | 1（search と evaluation）、学習は後続 | tools/sabaku_otenba/src/sabaku_otenba.cpp（choose_move） | 探索・評価は実装済み。training は未実装（依存: #428） |
-| checkpoint pipeline | 後続 | 未実装 | 未着手（依存: #428） |
+| checkpoint pipeline | 2 | tools/sabaku_otenba/src/sabaku_otenba.cpp（save_sabaku_checkpoint / load_sabaku_weights） | 保存・読込と互換性検査は実装済み（テスト: kadoka_sabaku_otenba_test）。重みを評価に使う接続は未実装（依存: #428） |
 | AI Pool 登録 | 後続 | 未実装 | 未着手 |
 | benchmark | 後続 | 未実装 | 未着手（同一条件比較は #428 と共通） |
 | 継続改善 loop | 後続 | 未実装 | 未着手（依存: #428） |
