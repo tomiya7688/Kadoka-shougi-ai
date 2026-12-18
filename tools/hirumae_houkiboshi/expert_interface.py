@@ -71,6 +71,13 @@ def build_expert_report(
     return {
         "format": REPORT_FORMAT_VERSION,
         "versions": {"model_version": model_version, "calibration_version": calibration_version},
+        "capability": {
+            "perspective": "side_to_move",
+            "value_range": [-1.0, 1.0],
+            "outputs": ["distribution_metrics", "proof_result", "selected_policy"],
+            "cancel_contract": "呼び出し側は選択の前に取消を確認し、取消時は SelectionCancelled 相当で止める",
+            "uncertainty": "variance と entropy（分位点表現は entropy を持たない）",
+        },
         "selected_policy": select_policy_name(context),
         "moves": moves,
     }

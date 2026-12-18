@@ -1,0 +1,32 @@
+{
+  "engines": {
+    "a": {
+      "name": "kadoka_d2",
+      "command": "<KADOKA_USI_ENGINE>",
+      "options": {
+        "Depth": 2
+      }
+    },
+    "b": {
+      "name": "kadoka_d3_mob",
+      "command": "<KADOKA_USI_ENGINE>",
+      "options": {
+        "Depth": 3,
+        "EvalTerms": "material=1,king_safety=1,mobility=2"
+      }
+    }
+  },
+  "match": {
+    "games": 120,
+    "seed": 11,
+    "go": {
+      "time_control": "per_move",
+      "nodes": 10000
+    },
+    "max_plies": 160,
+    "opening_plies": 8,
+    "jobs": 4,
+    "timeout_margin_ms": 5000,
+    "pass_threshold": 0.55
+  }
+}

@@ -4,10 +4,34 @@
   "issue": 308,
   "kind": "official",
   "value_representation": "categorical",
-  "model_version": "not-trained-v0",
-  "calibration_version": "not-calibrated-v0",
-  "note": "学習済みの重みと校正の結果は未作成（#308。学習と実測は本作業の範囲外）",
-  "official_presets": ["ev", "safe", "upside"],
-  "generic_presets": ["categorical_distribution", "quantile_distribution", "risk_metrics", "calibration_metrics"],
-  "checkpoints": []
+  "model_version": "distvalue-linear-v1-b6a6fcddf706",
+  "calibration_version": "calibration-v1-platt-b6a6fcddf706",
+  "note": "分布 Value の線形学習器（局の記録から学習）。実対局の強さは未測定（#308）",
+  "official_presets": [
+    "ev",
+    "safe",
+    "upside"
+  ],
+  "generic_presets": [
+    "categorical_distribution",
+    "quantile_distribution",
+    "risk_metrics",
+    "calibration_metrics"
+  ],
+  "checkpoints": [
+    {
+      "model_version": "distvalue-linear-v1-b6a6fcddf706",
+      "calibration_version": "calibration-v1-platt-b6a6fcddf706",
+      "path": "tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-b6a6fcddf706.json",
+      "data_sha256": "b6a6fcddf7064cf626226b56254a7a0c8c433e999060e4772cac1abdab5944c9",
+      "games": 120
+    }
+  ],
+  "learning_profile": "tools/hirumae_houkiboshi/learning_profile.json",
+  "league": {
+    "status": "登録の設定を記載。リーグの実行は全 AI 完了後に主担当が行う（AI_BUILD_QUEUE の規則）",
+    "engine": "tools/usi_engine の kadoka_usi_engine（Depth 等の setoption で比較対象を切り替える）",
+    "learner_entry": "tools/hirumae_houkiboshi/train_value.py",
+    "measured_by": "tools/usi_match/usi_match.py（同 nodes 予算の対局。真昼のほうき星の方針の組込みは未完了）"
+  }
 }

@@ -1,0 +1,33 @@
+{
+  "engines": {
+    "a": {
+      "name": "kadoka_d3_mat",
+      "command": "<KADOKA_USI_ENGINE>",
+      "options": {
+        "Depth": 3,
+        "EvalTerms": "material=1"
+      }
+    },
+    "b": {
+      "name": "kadoka_d2_ks_pst",
+      "command": "<KADOKA_USI_ENGINE>",
+      "options": {
+        "Depth": 2,
+        "EvalTerms": "material=1,king_safety=1,piece_square=1"
+      }
+    }
+  },
+  "match": {
+    "games": 60,
+    "seed": 23,
+    "go": {
+      "time_control": "per_move",
+      "nodes": 10000
+    },
+    "max_plies": 160,
+    "opening_plies": 8,
+    "jobs": 4,
+    "timeout_margin_ms": 5000,
+    "pass_threshold": 0.55
+  }
+}
