@@ -40,13 +40,67 @@ def outcome_for_side(result: str, a_is_black: bool, turn_is_black: bool) -> floa
 
 
 # {
+#   "責務": {"material_balance": "局面の駒割（先手の持ち駒と盤上の駒の価値から後手を引いた値）を求める"},
+#   "処理": ["盤上の各駒を基本の駒の価値で数える（成駒は基本の駒と同じ価値。近似 #316）", "持ち駒を同じ価値で数える", "先手の合計から後手の合計を引く"],
+#   "引数": {"board": "python-shogi の局面"},
+#   "戻り値": {"balance": "先手から見た駒割（正なら先手が優勢）"}
+# }
+PIECE_VALUES = {
+    shogi.PAWN: 1,
+    shogi.LANCE: 3,
+    shogi.KNIGHT: 3,
+    shogi.SILVER: 5,
+    shogi.GOLD: 6,
+    shogi.BISHOP: 8,
+    shogi.ROOK: 10,
+}
+
+
+def material_balance(board: shogi.Board) -> int:
+    total = 0
+    for square in shogi.SQUARES:
+        piece = board.piece_at(square)
+        if piece is None or piece.piece_type == shogi.KING:
+            continue
+        value = PIECE_VALUES[piece.piece_type if piece.piece_type < shogi.PROM_PAWN else _demote(piece.piece_type)]
+        total += value if piece.color == shogi.BLACK else -value
+    for color, sign in ((shogi.BLACK, 1), (shogi.WHITE, -1)):
+        for piece_type, count in board.pieces_in_hand[color].items():
+            total += sign * PIECE_VALUES.get(piece_type, 0) * count
+    return total
+
+
+def _demote(piece_type: int) -> int:
+    return {shogi.PROM_PAWN: shogi.PAWN, shogi.PROM_LANCE: shogi.LANCE, shogi.PROM_KNIGHT: shogi.KNIGHT,
+            shogi.PROM_SILVER: shogi.SILVER, shogi.PROM_BISHOP: shogi.BISHOP, shogi.PROM_ROOK: shogi.ROOK}[piece_type]
+
+
+# {
+#   "責務": {"adjudicated_result": "手数上限で終わった局を駒割で裁定し、価値の結果（a_win・b_win・draw）にする"},
+#   "処理": ["結果が draw で理由が max_plies の局だけ、最終局面の駒割を見る", "駒割が正なら先手、負なら後手の勝ちとして a 側の結果に直す", "0 なら draw のまま"],
+#   "引数": {"rec": "games.jsonl の 1 局", "final_board": "最後の局面", "adjudicate": "裁定するか（既定は真）"},
+#   "戻り値": {"result": "a_win・b_win・draw"},
+#   "補足": "裁定は価値の教師と特権の結果だけに使い、ゲートの勝敗集計は生の結果のまま（Issue #316）"
+# }
+def adjudicated_result(rec: Dict[str, Any], final_board: shogi.Board, adjudicate: bool = True) -> str:
+    result = rec["result"]
+    if not adjudicate or result != "draw" or rec.get("reason") != "max_plies":
+        return result
+    balance = material_balance(final_board)
+    if balance == 0:
+        return "draw"
+    black_is_better = balance > 0
+    return "a_win" if black_is_better == bool(rec["a_is_black"]) else "b_win"
+
+
+# {
 #   "責務": {"samples_from_games": "棋譜の各局面を教師サンプルにする（自分のリーグの棋譜だけを受ける）"},
 #   "処理": [
 #     "棋譜を平手から再生し、各局面の前で生徒の入力と教師 target を作る",
 #     "教師 target は合議（RichTarget）、価値は局の結果、特権の記録は各専門家の最善手と不一致",
 #     "metadata の provenance を自分のリーグの ID にする"
 #   ],
-#   "引数": {"games": "games.jsonl の記録の列", "own_league_id": "自分のリーグの ID", "experts": "KadokaSearchExpert の列", "max_plies": "各局の先頭からこの手数までを使う（省略時は全部）"},
+#   "引数": {"games": "games.jsonl の記録の列", "own_league_id": "自分のリーグの ID", "experts": "KadokaSearchExpert の列", "max_plies": "各局の先頭からこの手数までを使う（省略時は全部）", "adjudicate": "手数上限の局を駒割で裁定して価値に使うか（既定は真。Issue #316）"},
 #   "戻り値": {"samples": "TeacherSample の列"},
 #   "エラー": {"ValueError": "棋譜が不正、または合法でない手がある"}
 # }
@@ -55,6 +109,7 @@ def samples_from_games(
     own_league_id: str,
     experts: Sequence[KadokaSearchExpert],
     max_plies: Optional[int] = None,
+    adjudicate: bool = True,
 ) -> List[TeacherSample]:
     schema = yuna_schema()
     committee = TeacherCommittee(list(experts), units=COMMITTEE_UNITS)
@@ -62,12 +117,13 @@ def samples_from_games(
     for rec in games:
         usi_moves = list(rec["moves"])
         a_is_black = bool(rec["a_is_black"])
-        steps, _ = replay_moves(usi_moves)
+        steps, final_board = replay_moves(usi_moves)
+        result = adjudicated_result(rec, final_board, adjudicate)
         history: List[int] = []
         for ply, (board, move, idx) in enumerate(steps):
             if max_plies is not None and ply >= max_plies:
                 break
-            outcome = outcome_for_side(rec["result"], a_is_black, board.turn == shogi.BLACK)
+            outcome = outcome_for_side(result, a_is_black, board.turn == shogi.BLACK)
             state = TeacherState(moves=usi_moves[:ply], board=board, outcome=outcome)
             target: RichTarget = committee.evaluate(state)
             deploy = encode_features(board, history, ply)
@@ -87,4 +143,4 @@ def samples_from_games(
     return samples
 
 
-__all__ = ["TEACHER_ID", "outcome_for_side", "samples_from_games"]
+__all__ = ["TEACHER_ID", "adjudicated_result", "material_balance", "outcome_for_side", "samples_from_games"]

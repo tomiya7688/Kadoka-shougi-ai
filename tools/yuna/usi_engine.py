@@ -9,6 +9,8 @@ tools/usi_match から起動できる USI の標準入出力の実行ファイ�
 from __future__ import annotations
 
 import argparse
+
+import numpy as np
 import sys
 from pathlib import Path
 from typing import List, Optional
@@ -35,7 +37,7 @@ from yuna.shogi_codec import encode_features, legal_index_map, move_index  # noq
 #   "フィールド": {"board": "現在の局面", "moves": "平手からの指し手（USI）", "history": "指し手の添字の列", "fn": "生徒関数"}
 # }
 class YunaEngine:
-    def __init__(self, model_path: Path) -> None:
+    def __init__(self, model_path: Path, temperature: float = 0.0, seed: int = 0) -> None:
         model, _ = load_bundle(model_path)
         self.fn = student_fn(model)
         self.schema = yuna_schema()
@@ -43,6 +45,8 @@ class YunaEngine:
         self.base_key = ("startpos", "")
         self.moves: List[str] = []
         self.history: List[int] = []
+        self.temperature = float(temperature)
+        self.rng = np.random.default_rng(seed)
 
     # {
     #   "責務": {"set_position": "position コマンドの局面と指し手を適用する（失敗時は直前の局面を保つ）"},
@@ -125,8 +129,15 @@ class YunaEngine:
             return None
         features = encode_features(self.board, self.history, len(self.moves))
         out = self.fn(DeployInput.from_mapping(self.schema, features))
-        best = max(legal, key=lambda idx: float(out.policy[idx]))
-        return legal[best].usi()
+        if self.temperature <= 0.0:
+            best = max(legal, key=lambda idx: float(out.policy[idx]))
+            return legal[best].usi()
+        # 温度付きの選択: 合法手の方策を 1/T 乗して正規化し、乱数で 1 手選ぶ（決定的な循環を避ける。仮の値 #316）
+        keys = list(legal)
+        probs = np.asarray([float(out.policy[idx]) for idx in keys], dtype=np.float64)
+        weights = np.power(np.maximum(probs, 1e-12), 1.0 / self.temperature)
+        weights = weights / weights.sum()
+        return legal[keys[int(self.rng.choice(len(keys), p=weights))]].usi()
 
 
 # {
@@ -168,8 +179,10 @@ def serve(engine: YunaEngine) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="ユナの USI エンジン")
     parser.add_argument("--model", required=True, help="yuna.bundle.v1 のパス")
+    parser.add_argument("--temperature", type=float, default=0.0, help="0 なら最大方策、正なら温度付きサンプリング（既定は 0）")
+    parser.add_argument("--seed", type=int, default=0, help="温度付きサンプリングの乱数の種")
     args = parser.parse_args(argv)
-    return serve(YunaEngine(Path(args.model)))
+    return serve(YunaEngine(Path(args.model), temperature=args.temperature, seed=args.seed))
 
 
 if __name__ == "__main__":

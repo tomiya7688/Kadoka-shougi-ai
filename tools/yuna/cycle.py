@@ -17,7 +17,8 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from collections import Counter
+from typing import Any, Dict, List, Optional, Tuple
 
 _TOOLS = Path(__file__).resolve().parents[1]
 if str(_TOOLS) not in sys.path:
@@ -45,6 +46,8 @@ NAME_G0 = "yuna-g0"
 NAME_G1 = "yuna-g1"
 # 教師サンプルに使う各局の先頭の手数（時間の都合の仮の値、#316 実測後に定義）
 DEFAULT_SAMPLE_PLIES = 80
+DEFAULT_MAX_PLIES = 320  # 仮の値 #316（温度付き選択で手数上限に届く局を減らし、駒割裁定の前に決着を増やす）
+DEFAULT_TEMPERATURE = 1.0  # 仮の値 #316（方策の 1/T 乗でサンプリングし、同一手の循環を避ける）
 
 
 # {
@@ -53,11 +56,12 @@ DEFAULT_SAMPLE_PLIES = 80
 #   "引数": {"name_a": "a 側の名前", "bundle_a": "a 側のモデル", "name_b": "b 側の名前", "bundle_b": "b 側のモデル", "games": "局数", "max_plies": "最大手数", "seed": "乱数の種"},
 #   "戻り値": {"cfg": "設定の辞書"}
 # }
-def match_config(name_a: str, bundle_a: Path, name_b: str, bundle_b: Path, games: int, max_plies: int, seed: int) -> Dict[str, Any]:
+def match_config(name_a: str, bundle_a: Path, name_b: str, bundle_b: Path, games: int, max_plies: int, seed: int, temperature: float = 0.0) -> Dict[str, Any]:
+    sampling = ["--temperature", str(temperature), "--seed", str(seed)]
     return {
         "engines": {
-            "a": {"name": name_a, "command": sys.executable, "args": [str(ENGINE), "--model", str(bundle_a)]},
-            "b": {"name": name_b, "command": sys.executable, "args": [str(ENGINE), "--model", str(bundle_b)]},
+            "a": {"name": name_a, "command": sys.executable, "args": [str(ENGINE), "--model", str(bundle_a), *sampling]},
+            "b": {"name": name_b, "command": sys.executable, "args": [str(ENGINE), "--model", str(bundle_b), *sampling]},
         },
         "match": {
             "games": games,
@@ -118,7 +122,7 @@ def parameter_count(model: StudentNet) -> int:
 #     "match_games": "判定の局数（偶数）", "max_plies": "最大手数", "width": "幅", "depth": "残差ブロック数",
 #     "epochs_easy": "易しい段のエポック数", "epochs_all": "全体の段のエポック数", "seed": "乱数の種"
 #   },
-#   "戻り値": {"result": "学習前後の KL・漏洩検査・対局の集計・ゲート判定を含む辞書"},
+#   "戻り値": {"result": "学習前後の KL・漏洩検査・対局の集計・理由の内訳・ゲート判定を含む辞書", "champion": "ゲートを通ったら g1、通らなければ g0"},
 #   "副作用": ["workdir に対局の記録、shard、チェックポイント、bundle を書く"],
 #   "エラー": {"ValueError": "局数が偶数でない", "RuntimeError": "対局が失敗した"}
 # }
@@ -135,15 +139,21 @@ def run_cycle(
     seed: int,
     sample_plies: int = DEFAULT_SAMPLE_PLIES,
     reuse_selfplay: bool = False,
-) -> Dict[str, Any]:
+    champion: Optional[StudentNet] = None,
+    temperature: float = DEFAULT_TEMPERATURE,
+    leakage_samples: int = 0,
+) -> Tuple[Dict[str, Any], StudentNet]:
     if selfplay_games % 2 or match_games % 2:
         raise ValueError("局数は偶数にしてください")
     workdir = Path(workdir)
     schema = yuna_schema()
     config = DistillConfig(n_in=N_IN, policy_dim=POLICY_DIM, width=width, depth=depth, seed=seed)
 
-    torch.manual_seed(seed)
-    g0 = StudentNet(N_IN, POLICY_DIM, width, depth)
+    if champion is None:
+        torch.manual_seed(seed)
+        g0 = StudentNet(N_IN, POLICY_DIM, width, depth)
+    else:
+        g0 = champion
     g0_bundle = workdir / "g0" / "model.bundle"
     save_bundle(g0_bundle, g0, N_IN, POLICY_DIM, width, depth)
 
@@ -152,7 +162,7 @@ def run_cycle(
         selfplay = {"games_path": selfplay_dir / "games.jsonl", "summary": json.loads((selfplay_dir / "summary.json").read_text(encoding="utf-8"))}
     else:
         selfplay = run_match(
-            match_config(NAME_G0, g0_bundle, NAME_G0, g0_bundle, selfplay_games, max_plies, seed),
+            match_config(NAME_G0, g0_bundle, NAME_G0, g0_bundle, selfplay_games, max_plies, seed, temperature),
             selfplay_dir,
             "自己対局 g0",
         )
@@ -176,13 +186,14 @@ def run_cycle(
         epochs_all=epochs_all,
         requested_device="auto",
         schema=schema,
+        leakage_samples=leakage_samples if leakage_samples > 0 else len(samples),
     )
     g1: StudentNet = report["model"]
     g1_bundle = workdir / "g1" / "model.bundle"
     save_bundle(g1_bundle, g1, N_IN, POLICY_DIM, width, depth)
 
     match = run_match(
-        match_config(NAME_G1, g1_bundle, NAME_G0, g0_bundle, match_games, max_plies, seed + 1),
+        match_config(NAME_G1, g1_bundle, NAME_G0, g0_bundle, match_games, max_plies, seed + 1, temperature),
         workdir / "gate",
         "判定 g1 対 g0",
     )
@@ -212,9 +223,68 @@ def run_cycle(
         "gate_match": {"games": summary["games"], "W_L_D": [counts["wins"], counts["losses"], counts["draws"]], "score": summary["score"], "wilson_lower": summary["wilson_lower"], "wilson_upper": summary["wilson_upper"]},
         "gate": {"passed": gate.passed, "win_rate": gate.win_rate, "lower_bound": gate.lower_bound, "leakage_passed": gate.leakage_passed},
         "deploy_units": units,
+        "promoted": bool(gate.passed),
+        "temperature": temperature,
+        "max_plies": max_plies,
+        "selfplay_reasons": dict(Counter(str(r.get("reason")) for r in games)),
+        "gate_reasons": dict(Counter(str(r.get("reason")) for r in read_games(match["games_path"]))),
     }
     (workdir / "cycle_result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-    return result
+    return result, (g1 if gate.passed else g0)
+
+
+# {
+#   "責務": {"run_league": "自分のリーグで、自己対局・学習・対局・ゲートを複数サイクル繰り返す"},
+#   "処理": [
+#     "サイクルごとに、現在のチャンピオンを g0 として run_cycle を呼ぶ",
+#     "ゲートを通った候補だけをチャンピオンへ昇格し、通らなければ前のチャンピオンを保つ",
+#     "各サイクルの局数・勝敗・手数上限の到達数を league_result.json に集める"
+#   ],
+#   "引数": {"workdir": "作業場所", "cycles": "サイクル数", "kadoka_engine": "kadoka_usi_engine のパス", "...": "run_cycle と同じ"},
+#   "戻り値": {"results": "サイクルごとの結果の辞書の列"},
+#   "副作用": ["workdir/cycle{k} に各サイクルの出力を書く", "workdir/league_result.json を書く"],
+#   "補足": "学習は毎サイクル新しいモデルから行う（前サイクルの重みは引き継がない。Issue #316）"
+# }
+def run_league(
+    workdir: Path,
+    cycles: int,
+    kadoka_engine: str,
+    selfplay_games: int,
+    match_games: int,
+    max_plies: int,
+    width: int,
+    depth: int,
+    epochs_easy: int,
+    epochs_all: int,
+    seed: int,
+    sample_plies: int = DEFAULT_SAMPLE_PLIES,
+    temperature: float = DEFAULT_TEMPERATURE,
+    leakage_samples: int = 0,
+) -> List[Dict[str, Any]]:
+    workdir = Path(workdir)
+    champion: Optional[StudentNet] = None
+    results: List[Dict[str, Any]] = []
+    for k in range(cycles):
+        result, champion = run_cycle(
+            workdir / f"cycle{k}",
+            kadoka_engine,
+            selfplay_games,
+            match_games,
+            max_plies,
+            width,
+            depth,
+            epochs_easy,
+            epochs_all,
+            seed + 100 * k,
+            sample_plies=sample_plies,
+            champion=champion,
+            temperature=temperature,
+            leakage_samples=leakage_samples,
+        )
+        result["cycle"] = k
+        results.append(result)
+        (workdir / "league_result.json").write_text(json.dumps(results, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    return results
 
 
 # {
@@ -229,7 +299,10 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--kadoka-engine", required=True)
     parser.add_argument("--selfplay-games", type=int, default=16)
     parser.add_argument("--match-games", type=int, default=20)
-    parser.add_argument("--max-plies", type=int, default=200)
+    parser.add_argument("--max-plies", type=int, default=DEFAULT_MAX_PLIES, help="手数上限（仮の値 #316）")
+    parser.add_argument("--cycles", type=int, default=1, help="自分のリーグで繰り返すサイクル数")
+    parser.add_argument("--temperature", type=float, default=DEFAULT_TEMPERATURE, help="温度付き選択の温度（仮の値 #316）")
+    parser.add_argument("--leakage-samples", type=int, default=0, help="漏洩検査の行数。0 なら自分の全行（Issue #316）")
     parser.add_argument("--width", type=int, default=8)
     parser.add_argument("--depth", type=int, default=1)
     parser.add_argument("--epochs-easy", type=int, default=2)
@@ -238,8 +311,9 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--sample-plies", type=int, default=DEFAULT_SAMPLE_PLIES)
     parser.add_argument("--reuse-selfplay", action="store_true", help="既存の自己対局の棋譜を使う")
     args = parser.parse_args(argv)
-    result = run_cycle(
+    result = run_league(
         Path(args.workdir),
+        args.cycles,
         args.kadoka_engine,
         args.selfplay_games,
         args.match_games,
@@ -250,7 +324,8 @@ def main(argv: List[str] | None = None) -> int:
         args.epochs_all,
         args.seed,
         sample_plies=args.sample_plies,
-        reuse_selfplay=args.reuse_selfplay,
+        temperature=args.temperature,
+        leakage_samples=args.leakage_samples,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     return 0
