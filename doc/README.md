@@ -87,10 +87,15 @@
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)        | データセットプールの偏りを測る指標                   |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                | リーグに参加する個体の登録                       |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)          | リーグの対局の組み方と実行順                      |
+| [学習の共通規則 v1](ai/LEARNING_LOOP_RULE_V1.md) | 学習のある公式 AI の自己対局による強化・高速化・初期データ（D-54） |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)            | Rating と不確実性の更新方式                   |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md) | 確信度と不確実性の算出                         |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)      | Kadoka Best の構成の記録形式                |
 | [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                            | 再評価の queue、予算付き実行、再開 cursor         |
+| [涙のハートゴーレム v1 設計（CFR 参照実装）](ai/NAMIDA_GOLEM_V1.md)                                                             | CFR / CFR+ / DCFR の Kuhn poker 参照実装、artifact 分離、反実仮想記録（#309 の一部） |
+| [真昼のほうき星の設計（v1）](ai/HIRUMAE_HOUKIBOSHI_V1.md) | 結果分布とリスク方針で着手する公式 AI（#308）の推論と選択の仕様 |
+| [トラップネズミ v1](ai/TRAP_NEZUMI_V1.md) | 相手モデルと安全な搾取の設計・実装範囲・未達 |
+| [エゴギターマシーン v1](ai/EGO_GUITAR_V1.md)                          | Gumbel根選択・Sequential Halving・予算配分・manifest の純粋ロジック層 |
 | [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)     | 再評価する局面の優先順位付け                      |
 | [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)   | 複数のAI backend による再評価と RelabelRecord |
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                          |
