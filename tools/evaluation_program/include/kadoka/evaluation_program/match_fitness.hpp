@@ -43,6 +43,46 @@ struct MatchSettings {
   "補足": ["開始局面が空、またはSFENが不正なら std::invalid_argument"]
 }
 */
+/*
+{
+  "責務": {"ScoreSummary": "対局の得点の平均と標準誤差（計測の枠。閾値の根拠に使う）"},
+  "フィールド": {"mean": "平均得点", "standard_error": "平均の標準誤差（標本の標準偏差 / 局数の平方根）", "games": "局数"},
+  "補足": ["局数が1未満なら平均は0、標準誤差は0", "League（#302）の局数が増えたら、閾値の根拠として同じ式で計測する"]
+}
+*/
+struct ScoreSummary {
+    double mean = 0.0;
+    double standard_error = 0.0;
+    std::size_t games = 0;
+};
+
+/*
+{
+  "責務": {"summarize_points": "局ごとの得点から平均と標準誤差を求める"},
+  "処理": ["局数を数える", "平均を求める", "標本の標準偏差を求める", "局数の平方根で割って標準誤差にする"],
+  "引数": {"points": "局ごとの得点（勝ち1・引き分け0.5・負け0）"},
+  "戻り値": {"summary": "平均・標準誤差・局数"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["空なら全て0を返す"]
+}
+*/
+[[nodiscard]] ScoreSummary summarize_points(const std::vector<double>& points);
+
+/*
+{
+  "責務": {"match_points": "subject の局ごとの得点を返す（match_score と同じ手順。先後入替え）"},
+  "処理": ["各開始局面について先後を入れ替えて2局指す", "局ごとの得点を並べる"],
+  "引数": {"subject": "評価する側の評価器", "reference": "相手の評価器", "settings": "対局の条件"},
+  "戻り値": {"points": "局ごとの得点"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["開始局面が空、またはSFENが不正なら std::invalid_argument"]
+}
+*/
+[[nodiscard]] std::vector<double> match_points(const alpha_beta::Evaluator& subject,
+                                               const alpha_beta::Evaluator& reference, const MatchSettings& settings);
+
 [[nodiscard]] double match_score(const alpha_beta::Evaluator& subject, const alpha_beta::Evaluator& reference,
                                  const MatchSettings& settings);
 

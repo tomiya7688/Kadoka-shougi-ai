@@ -545,7 +545,7 @@ void test_archive_league_and_manifest() {
 
 /*
 {
-  "責務": {"test_piece_count_reference": "駒種別の参照式が初期局面で0になり、係数の数の違いを拒否することを確かめる"}
+  "責務": {"test_piece_count_reference": "駒種別の参照式が初期局面で0になり、係数の数の違いを拒否し、得点の平均と標準誤差が正しいことを確かめる"}
 }
 */
 void test_piece_count_reference() {
@@ -560,6 +560,11 @@ void test_piece_count_reference() {
         rejected = true;
     }
     require(rejected, "係数の数の違いを拒否しません");
+    // 計測の枠: 得点の平均と標準誤差（標本の標準偏差 / 局数の平方根）
+    const ScoreSummary summary = summarize_points({1.0, 0.0, 1.0, 0.5});
+    require(std::abs(summary.mean - 0.625) < 1e-12, "得点の平均が不正です");
+    require(std::abs(summary.standard_error - std::sqrt((0.6875 / 3.0) / 4.0)) < 1e-12, "標準誤差が不正です");
+    require(summary.games == 4, "局数が不正です");
     std::cout << "ok: piece_count_reference\n";
 }
 

@@ -61,6 +61,14 @@ std::string json_list_int(const std::vector<int>& items) {
     return text + "]";
 }
 
+std::string summary_json(const ScoreSummary& summary) {
+    std::ostringstream text;
+    text.precision(17);
+    text << "{\"mean\": " << summary.mean << ", \"standard_error\": " << summary.standard_error
+         << ", \"games\": " << summary.games << "}";
+    return text.str();
+}
+
 std::string json_list(const std::vector<std::string>& items) {
     std::string out = "[";
     for (std::size_t i = 0; i < items.size(); ++i) {
@@ -157,6 +165,10 @@ std::string build_manifest_json(const OfficialRun& run, const FeatureLibrary& li
         << ", \"max_gap\": " << num(run.policy.max_gap) << ", \"train\": " << num(run.heldout.train_fitness)
         << ", \"heldout\": " << num(run.heldout.heldout_score) << ", \"gap\": " << num(run.heldout.gap)
         << ", \"passes\": " << (run.heldout.passes ? "true" : "false") << "},\n";
+    out << "  \"measurement\": {\"fit_openings\": " << json_list(run.fit_openings)
+        << ", \"champion_train\": " << summary_json(run.champion_train)
+        << ", \"champion_heldout\": " << summary_json(run.champion_heldout)
+        << ", \"reference_heldout\": " << summary_json(run.reference_heldout_summary) << "},\n";
     out << "  \"league\": {\"status\": \"not_registered\", \"depends_on\": \"#302\"},\n";
     out << "  \"participant\": {\"id\": " << json_string(participant.id.value)
         << ", \"kind\": \"experimental\", \"family\": \"fushigi_tane\", \"layer\": \"full\", \"model_id\": "

@@ -79,23 +79,46 @@ double play_game(const alpha_beta::Evaluator& subject, const alpha_beta::Evaluat
 
 } // namespace
 
-double match_score(const alpha_beta::Evaluator& subject, const alpha_beta::Evaluator& reference,
-                   const MatchSettings& settings) {
+std::vector<double> match_points(const alpha_beta::Evaluator& subject, const alpha_beta::Evaluator& reference,
+                                 const MatchSettings& settings) {
     if (settings.opening_sfens.empty())
         throw std::invalid_argument("開始局面が1つもありません");
     if (settings.max_plies < 1 || settings.search_depth < 1 || settings.node_limit < 1)
         throw std::invalid_argument("対局の条件は1以上である必要があります");
 
-    double total = 0.0;
-    int games = 0;
+    std::vector<double> points;
     for (const auto& sfen : settings.opening_sfens) {
         const shogi::Position start = parse_opening(sfen);
         // 先後を入れ替えて2局指し、色の有利を打ち消す
-        total += play_game(subject, reference, start, true, settings);
-        total += play_game(subject, reference, start, false, settings);
-        games += 2;
+        points.push_back(play_game(subject, reference, start, true, settings));
+        points.push_back(play_game(subject, reference, start, false, settings));
     }
-    return total / static_cast<double>(games);
+    return points;
+}
+
+ScoreSummary summarize_points(const std::vector<double>& points) {
+    ScoreSummary summary;
+    summary.games = points.size();
+    if (points.empty())
+        return summary;
+    double total = 0.0;
+    for (const double point : points)
+        total += point;
+    summary.mean = total / static_cast<double>(points.size());
+    if (points.size() > 1) {
+        double squares = 0.0;
+        for (const double point : points)
+            squares += (point - summary.mean) * (point - summary.mean);
+        const double variance = squares / static_cast<double>(points.size() - 1);
+        summary.standard_error = std::sqrt(variance / static_cast<double>(points.size()));
+    }
+    return summary;
+}
+
+double match_score(const alpha_beta::Evaluator& subject, const alpha_beta::Evaluator& reference,
+                   const MatchSettings& settings) {
+    const std::vector<double> points = match_points(subject, reference, settings);
+    return summarize_points(points).mean;
 }
 
 std::vector<LeagueResult> parse_league_results(std::string_view text) {

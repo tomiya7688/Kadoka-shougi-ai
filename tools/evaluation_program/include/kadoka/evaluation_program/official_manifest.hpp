@@ -10,6 +10,7 @@
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/evaluation_program/match_fitness.hpp"
 #include "kadoka/evaluation_program/optimizer.hpp"
+#include "kadoka/evaluation_program/reference_fit.hpp"
 
 #include <string>
 #include <vector>
@@ -29,6 +30,10 @@ struct OfficialRun {
     std::vector<std::string> heldout_openings;
     AntiOverfitPolicy policy;
     std::vector<int> reference_coefficients; // #319 参照の駒種別の係数（学習局面で決めた値）
+    std::vector<std::string> fit_openings; // #319 参照の係数を決める局面（学習・保留のどちらとも重ならない）
+    ScoreSummary champion_train;   // #319 計測: champion の学習局面での得点（平均・標準誤差）
+    ScoreSummary champion_heldout; // #319 計測: champion の保留局面での得点
+    ScoreSummary reference_heldout_summary; // #319 計測: 参照の保留局面での得点
     double reference_train = 0.0;
     double reference_heldout = 0.0;
     SearchResult result;
