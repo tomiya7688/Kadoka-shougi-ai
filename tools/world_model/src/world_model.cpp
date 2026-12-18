@@ -6,6 +6,8 @@
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -425,9 +427,189 @@ double LatentWorldModel::policy_logit(const Latent& latent, const ActionFeatures
     return logit;
 }
 
-PlanResult plan_root(const LatentWorldModel& model, const Position& position, std::optional<std::uint64_t> node_limit,
-                     double discount) {
+unsigned profile_max_horizon(ModelProfile profile) noexcept {
+    switch (profile) {
+    case ModelProfile::standard:
+        return 1;
+    case ModelProfile::strong:
+        return 2;
+    case ModelProfile::experimental:
+        return 3;
+    }
+    return 1;
+}
+
+unsigned profile_default_horizon(ModelProfile profile) noexcept {
+    // 既定の段数は構成の上限と同じにする（#301 暫定）
+    return profile_max_horizon(profile);
+}
+
+double profile_policy_weight(ModelProfile profile) noexcept {
+    switch (profile) {
+    case ModelProfile::standard:
+        // 基準線の standard は方策を使わない
+        return 0.0;
+    case ModelProfile::strong:
+    case ModelProfile::experimental:
+        // 方策の事前分布の重み（#301 仮の値。学習後に実測して決める）
+        return 0.01;
+    }
+    return 0.0;
+}
+
+namespace {
+
+/*
+{
+  "責務": { "SearchControl": "計画中の停止要求（時間・取消）と評価した局面数を共有する" },
+  "フィールド": {
+    "deadline": "打ち切り時刻。無ければ無制限",
+    "cancel": "取消フラグ。空なら取消しない",
+    "stopped": "停止が要求されたか",
+    "reason": "停止理由（time_limit か cancelled）",
+    "nodes": "評価した局面の数"
+  }
+}
+*/
+struct SearchControl {
+    std::optional<std::chrono::steady_clock::time_point> deadline{};
+    const std::atomic<bool>* cancel{nullptr};
+    bool stopped{false};
+    std::string reason{};
+    std::uint64_t nodes{0};
+
+    /*
+    {
+      "責務": { "should_stop": "停止の要求を確かめ、要求があれば stopped を立てる" },
+      "処理": ["停止済みなら true", "取消フラグを見る", "時刻を見る"],
+      "戻り値": { "stop": "停止するなら true" }
+    }
+    */
+    bool should_stop() {
+        if (stopped) {
+            return true;
+        }
+        // 取消を時間より先に確かめる（理由を正しく残すため）
+        if (cancel != nullptr && cancel->load()) {
+            stopped = true;
+            reason = "cancelled";
+            return true;
+        }
+        if (deadline.has_value() && std::chrono::steady_clock::now() >= *deadline) {
+            stopped = true;
+            reason = "time_limit";
+            return true;
+        }
+        return false;
+    }
+};
+
+// 相互再帰のため先に宣言します。
+double negamax_value(const LatentWorldModel& model, const Position& position, const Latent& latent, unsigned depth,
+                     const PlanOptions& options, SearchControl& control);
+
+/*
+{
+  "責務": { "score_move": "指し手1つを、動く側の視点で点数化する（報酬・方策の事前分布・相手の評価の割引）" },
+  "処理": [
+    "指した後の局面を規則で作り、終局なら勝ち負けの点を返す",
+    "報酬と方策の事前分布を潜在モデルで計算する",
+    "遷移で次の潜在状態を予測し、相手の評価を段数を1つ減らして求める",
+    "停止要求が出ていれば無効の点（nullopt）を返す"
+  ],
+  "引数": {
+    "model": "潜在モデル",
+    "position": "指す前の実局面",
+    "latent": "指す前の潜在状態",
+    "move": "合法手",
+    "depth": "この手を含めて残りの段数",
+    "options": "割引と方策の重み",
+    "control": "停止要求と集計"
+  },
+  "戻り値": { "score": "動く側の視点の点数。停止した場合は nullopt" }
+}
+*/
+std::optional<double> score_move(const LatentWorldModel& model, const Position& position, const Latent& latent,
+                                 const Move& move, unsigned depth, const PlanOptions& options, SearchControl& control) {
+    control.nodes++;
+    const Position next = position.after_move(move);
+    // 終局は規則で判定する（モデルの予測に任せない）
+    const auto terminal = shogi::adjudicate_terminal_position(next);
+    const shogi::Color mover = position.side_to_move();
+    if (terminal.status != shogi::TerminalPositionStatus::Ongoing) {
+        if (terminal.winner.has_value() && *terminal.winner == mover) {
+            return kTerminalScore;
+        }
+        if (terminal.loser.has_value() && *terminal.loser == mover) {
+            return -kTerminalScore;
+        }
+        return 0.0;
+    }
+
+    const ActionFeatures action = LatentWorldModel::action_features(position, move);
+    const double reward = model.reward(latent, action);
+    const double prior = options.policy_weight * model.policy_logit(latent, action);
+    const Latent predicted = model.transition(latent, action);
+    // 相手の評価は相手の視点なので、割り引いて引く
+    const double child = negamax_value(model, next, predicted, depth - 1, options, control);
+    if (control.stopped) {
+        return std::nullopt;
+    }
+    return reward + prior - options.discount * child;
+}
+
+/*
+{
+  "責務": { "negamax_value": "局面の評価を手番側の視点で、残りの段数まで読んで返す" },
+  "処理": [
+    "段数が0か停止要求があれば、潜在モデルの評価を返す",
+    "合法手を列挙し、各手を score_move で点数化する",
+    "最大の点数を返す"
+  ],
+  "引数": {
+    "model": "潜在モデル",
+    "position": "実局面",
+    "latent": "潜在状態",
+    "depth": "残りの段数",
+    "options": "割引と方策の重み",
+    "control": "停止要求と集計"
+  },
+  "戻り値": { "value": "手番側の視点の評価" }
+}
+*/
+double negamax_value(const LatentWorldModel& model, const Position& position, const Latent& latent, unsigned depth,
+                     const PlanOptions& options, SearchControl& control) {
+    if (depth == 0 || control.should_stop()) {
+        return model.value(latent);
+    }
+    const std::vector<Move> legal = shogi::generate_legal_moves(position);
+    // 指せる手が無い局面は、呼び出し側が終局として扱うはずの場合（念のため負けとする）
+    if (legal.empty()) {
+        return -kTerminalScore;
+    }
+    bool has_best = false;
+    double best = 0.0;
+    for (const Move& move : legal) {
+        const auto score = score_move(model, position, latent, move, depth, options, control);
+        if (!score.has_value()) {
+            // 途中で止まったら、この局面の評価は潜在モデルの評価で代用する（呼び出し側は採用しない）
+            return model.value(latent);
+        }
+        if (!has_best || *score > best) {
+            has_best = true;
+            best = *score;
+        }
+    }
+    return best;
+}
+
+} // namespace
+
+PlanResult plan_root(const LatentWorldModel& model, const Position& position, const PlanOptions& options) {
     PlanResult result{};
+    // 段数は1以上にする（0 は1段として扱う）
+    result.trace.horizon = std::max(1U, options.horizon);
+
     // 根が終局なら計画せず停止する（規則で判定する）
     if (shogi::adjudicate_terminal_position(position).status != shogi::TerminalPositionStatus::Ongoing) {
         result.trace.stop_reason = "terminal_root";
@@ -442,53 +624,61 @@ PlanResult plan_root(const LatentWorldModel& model, const Position& position, st
         return result;
     }
 
-    // 予算は評価する根手数。少なくとも1手は評価して手を返す（投了しないため）
+    // 予算は評価する根手数。少なくとも1手は評価の対象にする（投了しないため）
     std::size_t limit = legal.size();
-    if (node_limit.has_value()) {
-        const auto capped =
-            static_cast<std::size_t>(std::min<std::uint64_t>(*node_limit, static_cast<std::uint64_t>(legal.size())));
+    if (options.node_limit.has_value()) {
+        const auto capped = static_cast<std::size_t>(
+            std::min<std::uint64_t>(*options.node_limit, static_cast<std::uint64_t>(legal.size())));
         limit = std::max<std::size_t>(1, capped);
     }
 
+    SearchControl control{};
+    control.cancel = options.cancel;
+    if (options.time_limit.has_value()) {
+        control.deadline = std::chrono::steady_clock::now() + *options.time_limit;
+    }
+
     const Latent root = model.encode(position);
-    const Color mover = position.side_to_move();
     bool has_best = false;
     double best_score = 0.0;
     std::optional<Move> best_move{};
+    std::size_t completed = 0;
 
     for (std::size_t index = 0; index < limit; ++index) {
-        const Move& move = legal[index];
-        // 実際の次局面は規則で作る。終局は規則で判定する（モデルの予測に任せない）
-        const Position next = position.after_move(move);
-        const auto terminal = shogi::adjudicate_terminal_position(next);
-
-        double score = 0.0;
-        if (terminal.status != shogi::TerminalPositionStatus::Ongoing) {
-            if (terminal.winner.has_value() && *terminal.winner == mover) {
-                score = kTerminalScore;
-            } else if (terminal.loser.has_value() && *terminal.loser == mover) {
-                score = -kTerminalScore;
-            }
-        } else {
-            // 報酬と、予測した相手の評価（割引つき）から点数を作る
-            const ActionFeatures action = LatentWorldModel::action_features(position, move);
-            const double reward = model.reward(root, action);
-            const Latent predicted = model.transition(root, action);
-            score = reward - discount * model.value(predicted);
+        if (control.should_stop()) {
+            break;
         }
-
+        const auto score = score_move(model, position, root, legal[index], result.trace.horizon, options, control);
+        // 途中で止まった根手は採用しない（不完全な点数で選ばない）
+        if (!score.has_value()) {
+            break;
+        }
+        ++completed;
         // 同点は先に列挙された手を残す（厳密に大きい時だけ置き換える）
-        if (!has_best || score > best_score) {
+        if (!has_best || *score > best_score) {
             has_best = true;
-            best_score = score;
-            best_move = move;
+            best_score = *score;
+            best_move = legal[index];
         }
     }
 
+    result.trace.evaluated = completed;
+    result.trace.nodes = control.nodes;
+    if (control.stopped) {
+        result.trace.stop_reason = control.reason;
+    } else if (limit < legal.size()) {
+        result.trace.stop_reason = "node_limit";
+    } else {
+        result.trace.stop_reason = "completed";
+    }
+
+    if (!has_best) {
+        // 停止で完了した根手が無い場合は、最初の合法手を点数0で返す（投了しない）
+        best_move = legal.front();
+        best_score = 0.0;
+    }
     result.best = best_move;
     result.score = best_score;
-    result.trace.evaluated = limit;
-    result.trace.stop_reason = limit < legal.size() ? "node_limit" : "completed";
     return result;
 }
 
@@ -497,11 +687,15 @@ std::map<std::string, std::string> planner_config_map(const OfficialAiDefinition
         {"profile", std::string(profile_name(definition.profile))},
         {"horizon", std::to_string(definition.horizon)},
         {"discount", format_double(definition.discount)},
+        {"policy_weight", format_double(definition.policy_weight)},
     };
 }
 
-OfficialAiDefinition make_definition(const LatentWorldModel& model) {
+OfficialAiDefinition make_definition(const LatentWorldModel& model, ModelProfile profile) {
     OfficialAiDefinition definition{};
+    definition.profile = profile;
+    definition.horizon = profile_default_horizon(profile);
+    definition.policy_weight = profile_policy_weight(profile);
     // 重みが未学習か、学習済みかを状態として残す
     definition.training_state = model.weights().is_untrained() ? "untrained" : "loaded";
     definition.weights_hash = kadoka::best::compute_config_hash({{"weights", model.weights().to_text()}});
@@ -520,16 +714,18 @@ std::vector<std::string> validate_definition(const OfficialAiDefinition& definit
         !is_ascii_token(definition.prediction_version)) {
         errors.emplace_back("component versions must be non-empty ASCII tokens");
     }
-    if (definition.profile != ModelProfile::standard) {
-        // Strong と Experimental は設計のみで、実装は未了（#301）
-        errors.emplace_back("profile is not implemented yet (#301)");
+    if (profile_name(definition.profile) == "invalid") {
+        errors.emplace_back("profile is unknown");
     }
     if (!std::isfinite(definition.discount) || definition.discount < 0.0 || definition.discount > 1.0) {
         errors.emplace_back("discount must be a finite value in [0, 1]");
     }
-    if (definition.horizon != 1) {
-        // 多段の計画は v1 では実装しない（#301）
-        errors.emplace_back("horizon must be 1 in v1 (#301)");
+    // 段数は1以上で、構成の上限以下にする（構成ごとの重さで決める）
+    if (definition.horizon < 1 || definition.horizon > profile_max_horizon(definition.profile)) {
+        errors.emplace_back("horizon must be between 1 and the profile maximum");
+    }
+    if (!std::isfinite(definition.policy_weight) || definition.policy_weight < 0.0) {
+        errors.emplace_back("policy_weight must be a finite value of 0 or more");
     }
     if (definition.training_state != "untrained" && definition.training_state != "loaded") {
         errors.emplace_back("training_state must be untrained or loaded");
@@ -556,6 +752,7 @@ std::string definition_identity(const OfficialAiDefinition& definition) {
         {"prediction_version", definition.prediction_version},
         {"discount", format_double(definition.discount)},
         {"horizon", std::to_string(definition.horizon)},
+        {"policy_weight", format_double(definition.policy_weight)},
         {"training_state", definition.training_state},
         {"weights_hash", definition.weights_hash},
         {"preset_dependency", definition.preset_dependency},
@@ -578,12 +775,27 @@ std::string WorldModelEngine::name() const {
 }
 
 shogi::SearchResult WorldModelEngine::search(const Position& position, const shogi::SearchLimits& limits) {
-    // time_limit と depth_limit は v1 では使わない（#301）
-    const PlanResult plan = plan_root(model_, position, limits.node_limit, definition_.discount);
+    // 前回の取消要求を下ろしてから探索する
+    cancel_.store(false);
+
+    PlanOptions options{};
+    options.discount = definition_.discount;
+    options.policy_weight = definition_.policy_weight;
+    options.node_limit = limits.node_limit;
+    options.time_limit = limits.time_limit;
+    options.cancel = &cancel_;
+    // 段数は要求があれば使い、構成の上限と1以上の範囲に収める。無ければ定義の段数
+    options.horizon = definition_.horizon;
+    if (limits.depth_limit.has_value()) {
+        const unsigned requested = std::max(1U, *limits.depth_limit);
+        options.horizon = std::min(requested, profile_max_horizon(definition_.profile));
+    }
+
+    const PlanResult plan = plan_root(model_, position, options);
 
     shogi::SearchResult result{};
-    result.nodes = plan.trace.evaluated;
-    result.depth = 1;
+    result.nodes = plan.trace.nodes;
+    result.depth = plan.trace.horizon;
     // 点数は1点を100cpとして丸め、極端な値は int32 の範囲に収める
     const double centipawns = std::round(plan.score * kMaterialScale * 100.0);
     const double clamped = std::clamp(centipawns, -1.0e8, 1.0e8);
@@ -597,9 +809,14 @@ shogi::SearchResult WorldModelEngine::search(const Position& position, const sho
     }
     std::ostringstream info;
     info << "{\"stop\":\"" << plan.trace.stop_reason << "\",\"legal\":" << plan.trace.legal_moves
-         << ",\"evaluated\":" << plan.trace.evaluated << ",\"identity\":\"" << identity_ << "\"}";
+         << ",\"evaluated\":" << plan.trace.evaluated << ",\"horizon\":" << plan.trace.horizon
+         << ",\"nodes\":" << plan.trace.nodes << ",\"identity\":\"" << identity_ << "\"}";
     result.info = info.str();
     return result;
+}
+
+void WorldModelEngine::request_cancel() noexcept {
+    cancel_.store(true);
 }
 
 const OfficialAiDefinition& WorldModelEngine::definition() const noexcept {

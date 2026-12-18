@@ -1,7 +1,7 @@
 #pragma once
 
-// まだない世界（#301）の公式AI定義、潜在World Model、1手先の計画、Engine、League登録口を提供します。
-// 学習済み重みは未作成です（#301 学習は未了）。既定の重みは未学習（すべて0）で、構造的な事前知識だけが働きます。
+// まだない世界（#301）の公式AI定義、潜在World Model、有限horizonの計画、Engine、League登録口を提供します。
+// 学習済み重みは未作成です（学習は依存: #428）。既定の重みは未学習（すべて0）で、構造的な事前知識だけが働きます。
 
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
@@ -9,6 +9,8 @@
 #include "kadoka/types.hpp"
 
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -19,6 +21,9 @@
 #include <vector>
 
 namespace kadoka::world_model {
+
+using shogi::Move;
+using shogi::Position;
 
 // 潜在状態の次元数です。[先手の駒得, 持ち駒差, 先手玉の筋, 先手玉の段, 後手玉の筋, 後手玉の段, 手番の符号, 合法手数]
 inline constexpr std::size_t kLatentDim = 8;
@@ -31,20 +36,18 @@ inline constexpr double kMaterialScale = 40.0;
 // 終局の評価値です（正規化単位の外。勝ちを正、負けを負で表します）。
 inline constexpr double kTerminalScore = 1000.0;
 
-using shogi::Move;
-using shogi::Position;
-
 using Latent = std::array<double, kLatentDim>;
 using ActionFeatures = std::array<double, kActionFeatureDim>;
 
 /*
 {
-  "責務": { "ModelProfile": "公式AIの構成の段階を表す" },
+  "責務": { "ModelProfile": "公式AIの構成の段階を表す。段階ごとに計画の段数と方策の使い方が決まる" },
   "フィールド": {
-    "standard": "GTX1080 級で扱う既定の構成",
-    "strong": "より重い構成（未実装、#301）",
-    "experimental": "実験構成（未実装、#301）"
-  }
+    "standard": "GTX1080 級で扱う既定の構成。1手先の計画で、方策は使わない（基準線）",
+    "strong": "2手先まで計画し、方策を事前分布として使う構成",
+    "experimental": "3手先まで計画し、方策を使う実験構成"
+  },
+  "補足": ["段階の分類は暫定（#301）。設計書の未確定事項を参照"]
 }
 */
 enum class ModelProfile : std::uint8_t {
@@ -65,6 +68,36 @@ enum class ModelProfile : std::uint8_t {
 
 /*
 {
+  "責務": { "profile_max_horizon": "構成が許す計画の段数の上限を返す" },
+  "処理": ["standard は 1、strong は 2、experimental は 3 を返す（#301 暫定）"],
+  "引数": { "profile": "構成" },
+  "戻り値": { "horizon": "計画の段数の上限" }
+}
+*/
+[[nodiscard]] unsigned profile_max_horizon(ModelProfile profile) noexcept;
+
+/*
+{
+  "責務": { "profile_default_horizon": "構成の既定の計画の段数を返す" },
+  "処理": ["上限と同じ値を既定にする（standard は 1、strong は 2、experimental は 3）"],
+  "引数": { "profile": "構成" },
+  "戻り値": { "horizon": "既定の段数" }
+}
+*/
+[[nodiscard]] unsigned profile_default_horizon(ModelProfile profile) noexcept;
+
+/*
+{
+  "責務": { "profile_policy_weight": "構成が探索で方策に与える重みを返す" },
+  "処理": ["standard は 0（方策を使わない基準線）、strong と experimental は 0.01 を返す（#301 仮の値）"],
+  "引数": { "profile": "構成" },
+  "戻り値": { "weight": "方策の事前分布の重み" }
+}
+*/
+[[nodiscard]] double profile_policy_weight(ModelProfile profile) noexcept;
+
+/*
+{
   "責務": { "ModelWeights": "潜在モデルの重み（dynamics の残差、reward の残差、value、policy）を保持する" },
   "フィールド": {
     "dynamics": "8x12 の残差行列（行優先）",
@@ -72,7 +105,7 @@ enum class ModelProfile : std::uint8_t {
     "reward_bias": "報酬のバイアス",
     "value": "8 次元の重み",
     "value_bias": "評価のバイアス",
-    "policy": "12 次元の重み（探索では未使用、#301）"
+    "policy": "12 次元の重み（方策の事前分布として探索で使う）"
   },
   "処理": ["重みを保存形式へ変換する", "保存形式から厳密に復元する"]
 }
@@ -202,9 +235,9 @@ class LatentWorldModel {
     /*
     {
       "責務": { "policy_logit": "行動の方策の未正規化の対数尤度を返す" },
-      "処理": ["残差の内積を返す"],
+      "処理": ["残差の内積を返す（未学習なら0）"],
       "引数": { "latent": "潜在状態", "action": "指し手の特徴量" },
-      "戻り値": { "logit": "方策の値。探索では使わない（#301 方策の利用は未了）" }
+      "戻り値": { "logit": "方策の値。探索では PlanOptions::policy_weight を掛けた事前分布として使う" }
     }
     */
     [[nodiscard]] double policy_logit(const Latent& latent, const ActionFeatures& action) const;
@@ -215,11 +248,35 @@ class LatentWorldModel {
 
 /*
 {
+  "責務": { "PlanOptions": "計画の段数・割引・予算・時間・取消・方策の重みをまとめて渡す" },
+  "フィールド": {
+    "horizon": "計画の段数（1 以上。構成の上限を超えるかは呼び出し側が検査する）",
+    "discount": "相手の評価を割り引く係数",
+    "policy_weight": "方策の事前分布の重み（0 なら使わない）",
+    "node_limit": "評価する根手数の上限。無ければ全件",
+    "time_limit": "探索の時間の上限。無ければ無制限",
+    "cancel": "取消フラグ。true になったら探索を止める。空なら取消しない"
+  }
+}
+*/
+struct PlanOptions {
+    unsigned horizon{1};
+    double discount{0.9};
+    double policy_weight{0.0};
+    std::optional<std::uint64_t> node_limit{};
+    std::optional<std::chrono::milliseconds> time_limit{};
+    const std::atomic<bool>* cancel{nullptr};
+};
+
+/*
+{
   "責務": { "PlanTrace": "計画の停止理由と評価件数などの固有 trace を保持する" },
   "フィールド": {
-    "stop_reason": "completed・node_limit・terminal_root・no_candidates のいずれか",
+    "stop_reason": "completed・node_limit・time_limit・cancelled・terminal_root・no_candidates のいずれか",
     "legal_moves": "根の合法手数",
-    "evaluated": "評価した根手数"
+    "evaluated": "完了した根手数",
+    "horizon": "実際に使った計画の段数",
+    "nodes": "評価した局面の総数（根手と内部の手の数）"
   }
 }
 */
@@ -227,6 +284,8 @@ struct PlanTrace {
     std::string stop_reason{};
     std::size_t legal_moves{0};
     std::size_t evaluated{0};
+    unsigned horizon{1};
+    std::uint64_t nodes{0};
 };
 
 /*
@@ -247,25 +306,27 @@ struct PlanResult {
 
 /*
 {
-  "責務": { "plan_root": "合法根手だけを、潜在モデルの予測で1手先まで評価して最善の手を選ぶ" },
+  "責務": { "plan_root": "合法手だけを、潜在モデルの予測で指定の段数まで読んで最善の手を選ぶ" },
   "処理": [
     "終局していれば停止する",
     "合法根手を列挙する",
-    "予算まで各手を評価する。実際の終局は規則で判定し、それ以外は報酬と相手の評価で点数化する",
+    "予算と時間と取消の範囲で各根手を評価する。内部の手は実局面の合法手から作り、報酬と遷移は潜在モデルで計算する",
+    "途中で止まった根手は採用しない",
     "同点は先に列挙された手にする"
   ],
   "引数": {
     "model": "潜在モデル",
     "position": "根の実局面",
-    "node_limit": "評価する根手数の上限。無ければ全件",
-    "discount": "相手の評価を割り引く係数"
+    "options": "段数・割引・予算・時間・取消・方策の重み"
   },
-  "戻り値": { "result": "選んだ手・点数・trace" },
-  "副作用": { "なし": "読み取りのみ" }
+  "戻り値": { "result": "選んだ手・点数・trace。候補が無い場合は空" },
+  "副作用": { "なし": "読み取りのみ" },
+  "補足": [
+    "停止時に完了した根手が無ければ、最初の合法手を点数0で返す（投了しないため）"
+  ]
 }
 */
-[[nodiscard]] PlanResult plan_root(const LatentWorldModel& model, const Position& position,
-                                   std::optional<std::uint64_t> node_limit, double discount);
+[[nodiscard]] PlanResult plan_root(const LatentWorldModel& model, const Position& position, const PlanOptions& options);
 
 /*
 {
@@ -279,7 +340,8 @@ struct PlanResult {
     "dynamics_version": "遷移部品の版",
     "prediction_version": "予測部品の版",
     "discount": "相手評価の割引係数（仮の値、#301。実測後に定義する）",
-    "horizon": "計画の段数（v1 は 1 のみ。多段の比較は未了、#301）",
+    "horizon": "計画の段数（構成の上限以下）",
+    "policy_weight": "方策の事前分布の重み",
     "training_state": "untrained か loaded",
     "weights_hash": "重みの hash",
     "preset_dependency": "汎用 preset への依存（常に none）"
@@ -296,6 +358,7 @@ struct OfficialAiDefinition {
     std::string prediction_version{"pred-v1"};
     double discount{0.9};
     unsigned horizon{1};
+    double policy_weight{0.0};
     std::string training_state{"untrained"};
     std::string weights_hash{};
     std::string preset_dependency{"none"};
@@ -303,18 +366,25 @@ struct OfficialAiDefinition {
 
 /*
 {
-  "責務": { "make_definition": "重みから Standard の公式AI定義を作る" },
-  "処理": ["重みが未学習か判定する", "重みの hash を計算する", "Standard の既定値を入れる"],
-  "引数": { "model": "重みを持つモデル" },
+  "責務": { "make_definition": "重みから構成の既定値を入れた公式AI定義を作る" },
+  "処理": ["重みが未学習か判定する", "重みの hash を計算する", "構成の既定の段数と方策の重みを入れる"],
+  "引数": { "model": "重みを持つモデル", "profile": "構成（既定は standard）" },
   "戻り値": { "definition": "版・状態・重み hash を入れた定義" }
 }
 */
-[[nodiscard]] OfficialAiDefinition make_definition(const LatentWorldModel& model);
+[[nodiscard]] OfficialAiDefinition make_definition(const LatentWorldModel& model,
+                                                   ModelProfile profile = ModelProfile::standard);
 
 /*
 {
   "責務": { "validate_definition": "定義の不備を人間向けの文で一覧にする" },
-  "処理": ["ID と版を ASCII の識別子として検査する", "discount と horizon を検査する", "preset への依存が none か検査する"],
+  "処理": [
+    "ID と版を ASCII の識別子として検査する",
+    "discount を検査する",
+    "horizon が構成の上限以下かを検査する",
+    "policy_weight が有限で0以上かを検査する",
+    "preset への依存が none か検査する"
+  ],
   "引数": { "definition": "検査する定義" },
   "戻り値": { "errors": "問題が無ければ空の一覧" }
 }
@@ -324,7 +394,7 @@ struct OfficialAiDefinition {
 /*
 {
   "責務": { "planner_config_map": "探索に関わる設定を hash 用の map にする" },
-  "処理": ["horizon・discount・構成を文字列にして入れる"],
+  "処理": ["構成・段数・割引・方策の重みを文字列にして入れる"],
   "引数": { "definition": "定義" },
   "戻り値": { "config": "探索設定の map" }
 }
@@ -344,12 +414,18 @@ struct OfficialAiDefinition {
 
 /*
 {
-  "責務": { "WorldModelEngine": "公式AIを Engine として対局に出す" },
-  "処理": ["根の計画を行う", "結果の手と trace を SearchResult へ入れる"],
+  "責務": { "WorldModelEngine": "公式AIを Engine として対局に出す。時間・段数・取消を探索で使う" },
+  "処理": [
+    "段数は depth_limit を構成の上限で抑えて使い、無ければ定義の段数を使う",
+    "時間は time_limit を使う",
+    "取消は request_cancel の要求を探索中に確かめる",
+    "根の計画を行い、結果の手と trace を SearchResult へ入れる"
+  ],
   "フィールド": {
     "definition_": "公式AI定義",
     "model_": "潜在モデル",
-    "identity_": "定義の識別子"
+    "identity_": "定義の識別子",
+    "cancel_": "取消フラグ"
   }
 }
 */
@@ -359,7 +435,7 @@ class WorldModelEngine final : public shogi::Engine {
     {
       "責務": { "WorldModelEngine": "定義とモデルから Engine を作る" },
       "引数": { "definition": "公式AI定義（検証済みであること）", "model": "潜在モデル" },
-      "エラー": { "std::invalid_argument": "定義が不正な場合" }
+      "エラー": { "std::invalid_argument": "定義が不正、または重み hash が一致しない場合" }
     }
     */
     WorldModelEngine(OfficialAiDefinition definition, LatentWorldModel model);
@@ -376,19 +452,28 @@ class WorldModelEngine final : public shogi::Engine {
     {
       "責務": { "search": "合法根手の中から計画で最善の手を選ぶ" },
       "処理": [
-        "node_limit を予算として plan_root を呼ぶ",
+        "取消フラグを下ろす",
+        "段数を決める（depth_limit は1以上に丸め、構成の上限で抑える）",
+        "時間と予算と取消を PlanOptions に入れて plan_root を呼ぶ",
         "手が無ければ投了を返す",
         "trace を info に入れる"
       ],
-      "引数": {
-        "position": "根の局面",
-        "limits": "node_limit を使う。time_limit は未使用（#301 時間予算の統合は未了）。depth_limit は1手固定のため無視する（#301）"
-      },
+      "引数": { "position": "根の局面", "limits": "time_limit・node_limit・depth_limit を使う" },
       "戻り値": { "result": "選んだ手と点数と trace" },
-      "副作用": { "なし": "読み取りのみ" }
+      "副作用": { "cancel_": "取消フラグを下ろす" }
     }
     */
     [[nodiscard]] shogi::SearchResult search(const Position& position, const shogi::SearchLimits& limits) override;
+
+    /*
+    {
+      "責務": { "request_cancel": "実行中の探索に取消を要求する" },
+      "処理": ["取消フラグを立てる。探索は次の確認点で止まり、完了した根手の中から選ぶ"],
+      "副作用": { "cancel_": "取消フラグを立てる" },
+      "補足": ["探索の開始時に取消フラグを下ろすため、開始前の要求は効かない"]
+    }
+    */
+    void request_cancel() noexcept;
 
     /*
     {
@@ -402,6 +487,7 @@ class WorldModelEngine final : public shogi::Engine {
     OfficialAiDefinition definition_{};
     LatentWorldModel model_;
     std::string identity_{};
+    std::atomic<bool> cancel_{false};
 };
 
 /*
