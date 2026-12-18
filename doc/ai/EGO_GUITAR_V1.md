@@ -14,17 +14,17 @@
 
 ## 対象と範囲
 
-| 項目 | 内容 |
-| --- | --- |
-| 探索層 | `tools/ego_guitar/include/kadoka/ego_guitar/ego_guitar_search.hpp`、`tools/ego_guitar/src/ego_guitar_search.cpp`（共通コア `run_search_core`、逐次 `search`、バッチ `search_batched`） |
-| 実局面の接続 | `tools/ego_guitar/include/kadoka/ego_guitar/shogi_adapter.hpp`、`tools/ego_guitar/src/shogi_adapter.cpp`（CMake の `kadoka_shogi_ego_guitar_shogi`） |
-| 学習 | `tools/ego_guitar/train/low_budget_distill.py`（numpy のみ、CPU） |
-| 学習済みチェックポイント | `tools/ego_guitar/checkpoints/ego_prior_v1.txt`、同じ内容の情報 `ego_prior_v1.json` |
-| テスト | `tests/ego_guitar_search_test.cpp`（18件）、`tests/ego_guitar_shogi_test.cpp`（9件） |
-| 合成ベンチ | `tools/ego_guitar/bench/synthetic_bench.cpp`（CMake の `kadoka_ego_guitar_synthetic_bench`。候補数 16 を明示） |
-| 実局面ベンチ | `tools/ego_guitar/bench/real_position_bench.cpp`（CMake の `kadoka_ego_guitar_real_bench`。モード `eval`・`emit`・`tune`） |
-| 欠落リスト | [ego-guitar 欠落リスト](../development/gap_lists/ego-guitar.md) |
-| 範囲外 | NN 推論、GPU、学習の大規模化、対局の同一時間比較、AI Pool・リーグへの登録 |
+| 項目           | 内容                                                                                                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 探索層          | `tools/ego_guitar/include/kadoka/ego_guitar/ego_guitar_search.hpp`、`tools/ego_guitar/src/ego_guitar_search.cpp`（共通コア `run_search_core`、逐次 `search`、バッチ `search_batched`） |
+| 実局面の接続       | `tools/ego_guitar/include/kadoka/ego_guitar/shogi_adapter.hpp`、`tools/ego_guitar/src/shogi_adapter.cpp`（CMake の `kadoka_shogi_ego_guitar_shogi`）                         |
+| 学習           | `tools/ego_guitar/train/low_budget_distill.py`（numpy のみ、CPU）                                                                                                             |
+| 学習済みチェックポイント | `tools/ego_guitar/checkpoints/ego_prior_v1.txt`、同じ内容の情報 `ego_prior_v1.json`                                                                                              |
+| テスト          | `tests/ego_guitar_search_test.cpp`（18件）、`tests/ego_guitar_shogi_test.cpp`（9件）                                                                                            |
+| 合成ベンチ        | `tools/ego_guitar/bench/synthetic_bench.cpp`（CMake の `kadoka_ego_guitar_synthetic_bench`。候補数 16 を明示）                                                                     |
+| 実局面ベンチ       | `tools/ego_guitar/bench/real_position_bench.cpp`（CMake の `kadoka_ego_guitar_real_bench`。モード `eval`・`emit`・`tune`）                                                        |
+| 欠落リスト        | [ego-guitar 欠落リスト](../development/gap_lists/ego-guitar.md)                                                                                                               |
+| 範囲外          | NN 推論、GPU、学習の大規模化、対局の同一時間比較、AI Pool・リーグへの登録                                                                                                                              |
 
 ## 関係する Issue
 
@@ -96,36 +96,36 @@
 
 ### 最善手一致率（教師: 深さ2の minimax。保留局面）
 
-| sim | Gumbel | Gumbel+戦術救済 | PUCT | 教師手が候補に入った率 | Gumbel ms | PUCT ms |
-| --- | --- | --- | --- | --- | --- | --- |
-| 10 | 0.100 | 0.100 | 0.370 | 0.550 | 1.38 | 1.34 |
-| 16 | 0.120 | 0.120 | 0.360 | 0.570 | 2.11 | 2.15 |
-| 32 | 0.110 | 0.110 | 0.380 | 0.550 | 4.40 | 4.49 |
-| 64 | 0.140 | 0.140 | 0.390 | 0.500 | 8.96 | 8.96 |
-| 128 | 0.140 | 0.140 | 0.420 | 0.500 | 19.86 | 20.23 |
-| 256 | 0.160 | 0.160 | 0.450 | 0.540 | 34.24 | 34.75 |
+| sim | Gumbel | Gumbel+戦術救済 | PUCT  | 教師手が候補に入った率 | Gumbel ms | PUCT ms |
+| --- | ------ | ----------- | ----- | ----------- | --------- | ------- |
+| 10  | 0.100  | 0.100       | 0.370 | 0.550       | 1.38      | 1.34    |
+| 16  | 0.120  | 0.120       | 0.360 | 0.570       | 2.11      | 2.15    |
+| 32  | 0.110  | 0.110       | 0.380 | 0.550       | 4.40      | 4.49    |
+| 64  | 0.140  | 0.140       | 0.390 | 0.500       | 8.96      | 8.96    |
+| 128 | 0.140  | 0.140       | 0.420 | 0.500       | 19.86     | 20.23   |
+| 256 | 0.160  | 0.160       | 0.450 | 0.540       | 34.24     | 34.75   |
 
 読み取り: この指標では、Gumbel は PUCT より低い一致率です。教師手が候補に入る率は 0.50〜0.57 にとどまり、候補からこぼれることが一因です。ただし、戦術救済による改善は見られませんでした。一致率は強さの指標として採らず、以下の自己対局を採用判断の根拠にします。
 
 ### 同一予算の自己対局（Gumbel 対 PUCT、同じ評価器、各 40 局、80 手打ち切り、保留局面から開始）
 
-| sim | Gumbel 勝 | 分 | 負 | 勝率 | 符号検定 p | Gumbel ms/手 | PUCT ms/手 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 16 | 27 | 1 | 12 | 0.688 | 0.024 | 4.19 | 3.22 |
-| 32 | 26 | 1 | 13 | 0.662 | 0.053 | 8.19 | 6.17 |
-| 64 | 31 | 0 | 9 | 0.775 | 0.001 | 14.26 | 10.91 |
-| 128 | 26 | 1 | 13 | 0.662 | 0.053 | 29.70 | 22.19 |
+| sim | Gumbel 勝 | 分   | 負   | 勝率    | 符号検定 p | Gumbel ms/手 | PUCT ms/手 |
+| --- | -------- | --- | --- | ----- | ------ | ----------- | --------- |
+| 16  | 27       | 1   | 12  | 0.688 | 0.024  | 4.19        | 3.22      |
+| 32  | 26       | 1   | 13  | 0.662 | 0.053  | 8.19        | 6.17      |
+| 64  | 31       | 0   | 9   | 0.775 | 0.001  | 14.26       | 10.91     |
+| 128 | 26       | 1   | 13  | 0.662 | 0.053  | 29.70       | 22.19     |
 
 読み取り: 同じ予算では Gumbel が勝ち越しました（符号検定は 16・64 で 0.05 未満）。ただし1手あたりの時間は Gumbel が約 1.3 倍です。同一時間の比較ではないため、強さの優劣は確定していません。対局数も少なく、保留局面を選択にも使っています（後述）。
 
 ### 学習済み事前確率の比較（同じ評価器・同じ予算）
 
 | sim | 一致率 Gumbel（静的 → 学習） | 一致率 PUCT（静的 → 学習） | 自己対局 Gumbel 勝・分・負（学習版） | 符号検定 p（学習版） |
-| --- | --- | --- | --- | --- |
-| 16 | 0.120 → 0.130 | 0.360 → 0.290 | 18・0・22 | 0.636 |
-| 32 | 0.110 → 0.110 | 0.380 → 0.320 | 24・0・16 | 0.268 |
-| 64 | 0.140 → 0.140 | 0.390 → 0.350 | 22・0・18 | 0.636 |
-| 128 | 0.140 → 0.160 | 0.420 → 0.390 | 16・0・24 | 0.268 |
+| --- | ------------------- | ----------------- | ---------------------- | ----------- |
+| 16  | 0.120 → 0.130       | 0.360 → 0.290     | 18・0・22                | 0.636       |
+| 32  | 0.110 → 0.110       | 0.380 → 0.320     | 24・0・16                | 0.268       |
+| 64  | 0.140 → 0.140       | 0.390 → 0.350     | 22・0・18                | 0.636       |
+| 128 | 0.140 → 0.160       | 0.420 → 0.390     | 16・0・24                | 0.268       |
 
 学習版の自己対局は、Gumbel が静的版（27・26・31・26 勝）より少なく、どの予算でも PUCT に対する有意差はありません（符号検定 p は 0.27〜0.64）。
 
@@ -163,13 +163,13 @@
 30 手、200 試行（seed は試行番号から決定）。候補数は 16 を明示しています。真の価値は一様乱数、雑音の幅は ±0.4 です。指標は「最善の手を選べた割合」です。
 
 | simulation 数 | Gumbel（候補16） | PUCT（c=1.5） |
-| --- | --- | --- |
-| 10 | 0.17 | 0.15 |
-| 16 | 0.18 | 0.17 |
-| 32 | 0.265 | 0.22 |
-| 64 | 0.385 | 0.295 |
-| 128 | 0.425 | 0.395 |
-| 256 | 0.44 | 0.485 |
+| ------------ | ------------ | ----------- |
+| 10           | 0.17         | 0.15        |
+| 16           | 0.18         | 0.17        |
+| 32           | 0.265        | 0.22        |
+| 64           | 0.385        | 0.295       |
+| 128          | 0.425        | 0.395       |
+| 256          | 0.44         | 0.485       |
 
 ## テスト
 
