@@ -514,10 +514,31 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
 
+# { 責務: [kadoka_shogi_episodic_shogi: 将棋の局面埋め込み・根の助言・Memory Writer・同一計算量のA/B検査を提供する], 依存: [kadoka_shogi_episodic_memory] [kadoka_shogi_alpha_beta] [kadoka_shogi_ai_package] }
+add_library(kadoka_shogi_episodic_shogi tools/episodic_memory/shogi/src/shogi_memory.cpp
+                                       tools/episodic_memory/shogi/src/shogi_ab.cpp)
+
+add_dependencies(kadoka_shogi_episodic_shogi kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_episodic_shogi
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/episodic_memory/shogi/include)
+
+target_link_libraries(kadoka_shogi_episodic_shogi PUBLIC kadoka_shogi_episodic_memory kadoka_shogi_alpha_beta
+                                                         kadoka_shogi_ai_package kadoka_shogi_core)
+
+# { 責務: [kadoka_episodic_ab: 基本AIと記憶あり（根の延長）を同一計算量で対局させ、結果を表示する], 依存: [kadoka_shogi_episodic_shogi] }
+add_executable(kadoka_episodic_ab tools/episodic_memory/shogi/src/ab_main.cpp)
+target_link_libraries(kadoka_episodic_ab PRIVATE kadoka_shogi_episodic_shogi)
+
   # { 責務: [kadoka_episodic_memory_test: 経験の検索・漏洩防止・検証・融合・移行・SIMDの一致を検証する], 依存: [kadoka_shogi_episodic_memory] }
   add_executable(kadoka_episodic_memory_test tests/kadoka_episodic_memory_test.cpp)
   target_link_libraries(kadoka_episodic_memory_test PRIVATE kadoka_shogi_episodic_memory)
   add_test(NAME kadoka_episodic_memory_test COMMAND kadoka_episodic_memory_test)
+
+  # { 責務: [kadoka_episodic_shogi_test: 局面の埋め込み・着手番号・根の助言・書き込み・preset契約・A/Bの不変条件を検証する], 依存: [kadoka_shogi_episodic_shogi] }
+  add_executable(kadoka_episodic_shogi_test tests/kadoka_episodic_shogi_test.cpp)
+  target_link_libraries(kadoka_episodic_shogi_test PRIVATE kadoka_shogi_episodic_shogi)
+  add_test(NAME kadoka_episodic_shogi_test COMMAND kadoka_episodic_shogi_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
