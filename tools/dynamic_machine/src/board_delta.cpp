@@ -382,7 +382,8 @@ DynamicSignature BoardDeltaEvaluator::evaluate(const PositionFeatures& before, c
     signature.raw[static_cast<std::size_t>(DeltaComponent::Control)] = count_changed_controls(before, after);
     signature.raw[static_cast<std::size_t>(DeltaComponent::Mobility)] = mobility;
     signature.raw[static_cast<std::size_t>(DeltaComponent::LegalMoveSet)] = legal;
-    signature.raw[static_cast<std::size_t>(DeltaComponent::Contact)] = abs_diff(before.attack_edges, after.attack_edges);
+    signature.raw[static_cast<std::size_t>(DeltaComponent::Contact)] =
+        abs_diff(before.attack_edges, after.attack_edges);
     signature.raw[static_cast<std::size_t>(DeltaComponent::Structure)] = structure;
     signature.raw[static_cast<std::size_t>(DeltaComponent::Threat)] = threat;
     signature.raw[static_cast<std::size_t>(DeltaComponent::KingSafety)] = king;

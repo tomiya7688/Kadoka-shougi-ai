@@ -34,8 +34,8 @@ inline constexpr std::string_view kPureDynamicCascadeName = "pure_dynamic_cascad
 
 // Issue #359 の Pure/Reference の6識別名。順序は Issue の列挙順。
 inline constexpr std::array<std::string_view, 6> kReferenceNames{
-    kPureBoardStateDeltaName, kPureControlMapDeltaName, kPureContactGraphDeltaName,
-    kPureName,                kPureLatentStateDeltaName, kPureDynamicCascadeName,
+    kPureBoardStateDeltaName,  kPureControlMapDeltaName, kPureContactGraphDeltaName, kPureName,
+    kPureLatentStateDeltaName, kPureDynamicCascadeName,
 };
 
 /*
