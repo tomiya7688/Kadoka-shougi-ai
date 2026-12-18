@@ -17,6 +17,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "yuki"))
 import yuki_nnue  # noqa: E402
 import yuki_search_ab  # noqa: E402
 import yuki_same_compute  # noqa: E402
+import yuki_stats  # noqa: E402
 from yuki_features import FEATURE_COUNT  # noqa: E402
 
 
@@ -28,14 +29,21 @@ class SearchAbTest(unittest.TestCase):
         with self.assertRaises(yuki_search_ab.AbError):
             yuki_search_ab.parse_options("lmr")
 
-    def test_score_rate(self) -> None:
-        self.assertEqual(yuki_search_ab.score_rate({"games": 4, "a_win": 2, "b_win": 1, "draw": 1}), 0.625)
-        self.assertEqual(yuki_search_ab.score_rate({"games": 0, "a_win": 0, "b_win": 0, "draw": 0}), 0.0)
+    def test_stats_and_verdict(self) -> None:
+        self.assertEqual(yuki_stats.required_games(), 386)
+        strong = yuki_stats.score_stats(260, 10, 130)
+        self.assertEqual(yuki_stats.verdict(strong, 386), "adopt")
+        weak = yuki_stats.score_stats(130, 10, 260)
+        self.assertEqual(yuki_stats.verdict(weak, 386), "reject")
+        even = yuki_stats.score_stats(200, 0, 200)
+        self.assertEqual(yuki_stats.verdict(even, 386), "no_significant_difference")
+        self.assertEqual(yuki_stats.verdict(yuki_stats.score_stats(30, 0, 10), 386), "insufficient_games")
+        self.assertAlmostEqual(even["rate"], 0.5)
 
     def test_unknown_toggle_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             with contextlib.redirect_stderr(io.StringIO()):
-                code = yuki_search_ab.main(["--cli", "x", "--weights", "x", "--toggles", "nothing", "--nodes", "10", "--games", "2", "--max-plies", "4", "--min-gain", "0.1", "--min-games", "2", "--out", folder])
+                code = yuki_search_ab.main(["--cli", "x", "--weights", "x", "--toggles", "nothing", "--nodes", "10", "--games", "2", "--max-plies", "4", "--min-games", "2", "--out", folder])
             self.assertEqual(code, 3)
 
     def test_match_produces_same_compute_folders(self) -> None:
@@ -54,7 +62,7 @@ class SearchAbTest(unittest.TestCase):
             yuki_nnue.save_network(net, weights)
             with contextlib.redirect_stdout(io.StringIO()):
                 code = yuki_search_ab.main(["--cli", cli, "--weights", str(weights), "--toggles", "lmr,futility", "--nodes", "300", "--games", "2",
-                                            "--max-plies", "16", "--min-gain", "0.1", "--min-games", "2", "--out", str(base / "out")])
+                                            "--jobs", "1", "--max-plies", "16", "--min-games", "2", "--out", str(base / "out")])
             self.assertEqual(code, 0)
             report = json.loads((base / "out" / "report.json").read_text(encoding="utf-8"))
             self.assertEqual([r["toggle"] for r in report], ["lmr", "futility"])

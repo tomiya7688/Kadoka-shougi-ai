@@ -872,4 +872,8 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_yuki_search_ab_test
            COMMAND ${CMAKE_COMMAND} -E env KADOKA_YUKI_CLI=$<TARGET_FILE:kadoka_yuki_cli> ${Python3_EXECUTABLE} -m
                    unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki -p yuki_search_ab_test.py)
+  # { 責務: [kadoka_yuki_loop_test: 自己対局学習ループの外部行の上限と自己対局の出力を、ビルドしたCLIで検証する], 依存: [kadoka_yuki_cli] }
+  add_test(NAME kadoka_yuki_loop_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_YUKI_CLI=$<TARGET_FILE:kadoka_yuki_cli> ${Python3_EXECUTABLE} -m
+                   unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki -p yuki_loop_test.py)
 endif()

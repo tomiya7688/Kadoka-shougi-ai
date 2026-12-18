@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import random
 import sys
@@ -138,80 +139,105 @@ def train(net: FloatNet, rows: list[tuple[list[int], int]], epochs: int, lr: flo
 
 # 目標値を正規化する尺度（cp）。Adam の学習率を目標値の大きさに依存させないために使う。
 ADAM_TARGET_SCALE = 1000.0
+# 学習基盤（tools/learning_core）の親フォルダを指す環境変数。
+LEARNING_CORE_ENV = "KADOKA_LEARNING_CORE_DIR"
 
 
 # {
-#   "責務": {"train_adam": "浮動小数の NNUE をミニバッチの Adam で学習する（numpy。大きい特徴数でも実用的な速さで収束させる）"},
-#   "処理": ["特徴の重み・隠れ層バイアス・出力重み・出力バイアスを配列にする", "seed から決まる順序でミニバッチに分ける", "出力を ADAM_TARGET_SCALE で割った単位で誤差を求める", "Adam で更新して FloatNet へ書き戻す"],
-#   "引数": {"net": "更新する FloatNet（副作用で書き換える）", "rows": "学習する (特徴, 評価値) の組", "epochs": "エポック数（1 以上）", "lr": "学習率（正の有限数）", "seed": "並べ替えの乱数種", "batch_size": "ミニバッチの局面数（1 以上）"},
-#   "戻り値": {"losses": "エポックごとの平均二乗誤差（cp^2）"},
-#   "副作用": "net の重みとバイアスを書き換える",
-#   "エラー": {"TrainRunError": "エポック数・学習率・バッチの大きさが不正、または局面が空のとき"}
+#   "責務": {"load_learning_core": "学習基盤 learning_core（device・trainer）を読み込む"},
+#   "処理": ["環境変数の親フォルダ、無ければリポジトリの tools を import 経路へ足す", "device と trainer を import する"],
+#   "引数": {},
+#   "戻り値": {"modules": "(device モジュール, trainer モジュール)"},
+#   "エラー": {"TrainRunError": "learning_core または torch を読み込めないとき"}
 # }
-def train_adam(net: FloatNet, rows: list[tuple[list[int], int]], epochs: int, lr: float, seed: int, batch_size: int) -> list[float]:
-    import numpy as np
+def load_learning_core():
+    import importlib
+    import os
 
+    candidates = [os.environ.get(LEARNING_CORE_ENV), str(Path(__file__).resolve().parents[1])]
+    for folder in candidates:
+        if folder and folder not in sys.path:
+            sys.path.append(folder)
+    try:
+        device = importlib.import_module("learning_core.device")
+        trainer = importlib.import_module("learning_core.trainer")
+    except ImportError as error:
+        raise TrainRunError(
+            f"学習基盤 learning_core（と torch）を読み込めません。環境変数 {LEARNING_CORE_ENV} に tools/learning_core の親フォルダを指定し、torch のある python で実行してください: {error}"
+        ) from error
+    return device, trainer
+
+
+# {
+#   "責務": {"train_adam": "浮動小数の NNUE を学習基盤（learning_core の device と checkpoint、torch の Adam）でミニバッチ学習する。GPU があれば GPU、無ければ CPU へ自動で落とす"},
+#   "処理": ["デバイスを resolve_device で選ぶ", "特徴の重みを EmbeddingBag（和）にして隠れ層・出力層とともに torch のパラメータにする", "seed から決まる順序でミニバッチに分ける", "出力を ADAM_TARGET_SCALE で割った単位の平均二乗誤差を Adam で最小化する", "FloatNet へ書き戻す", "checkpoint_dir があればエポックごとに learning_core の save_checkpoint で保存する"],
+#   "引数": {"net": "更新する FloatNet（副作用で書き換える）", "rows": "学習する (特徴, 評価値) の組", "epochs": "エポック数（1 以上）", "lr": "学習率（正の有限数）", "seed": "並べ替えと初期化の乱数種", "batch_size": "ミニバッチの局面数（1 以上）", "device_request": "auto・cpu・gpu（None なら環境変数 KADOKA_DEVICE、無ければ auto）", "checkpoint_dir": "チェックポイントの保存先（None なら保存しない）"},
+#   "戻り値": {"losses": "エポックごとの平均二乗誤差（cp^2）", "device": "選ばれたデバイスの記録"},
+#   "副作用": "net の重みとバイアスを書き換える。checkpoint_dir があればファイルを書く",
+#   "エラー": {"TrainRunError": "エポック数・学習率・バッチの大きさが不正、局面が空、または学習基盤を読めないとき"}
+# }
+def train_adam(
+    net: FloatNet,
+    rows: list[tuple[list[int], int]],
+    epochs: int,
+    lr: float,
+    seed: int,
+    batch_size: int,
+    device_request: str | None = None,
+    checkpoint_dir: Path | None = None,
+) -> tuple[list[float], dict]:
     if epochs < 1 or batch_size < 1:
         raise TrainRunError("epochs と batch_size は 1 以上です")
     if not (lr > 0 and lr != float("inf")):
         raise TrainRunError("lr は正の有限数です")
     if not rows:
         raise TrainRunError("学習する局面がありません")
+    device_module, trainer_module = load_learning_core()
+    device = device_module.resolve_device(device_request)
+    torch = device.torch
+    dev = device.torch_device
     scale = ADAM_TARGET_SCALE
-    params = {
-        "w": np.array(net.feature_weights, dtype=np.float64),
-        "hb": np.array(net.hidden_bias, dtype=np.float64),
-        "ow": np.array(net.output_weights, dtype=np.float64) / scale,
-        "ob": np.array([net.output_bias], dtype=np.float64) / scale,
-    }
-    moments = {key: (np.zeros_like(value), np.zeros_like(value)) for key, value in params.items()}
+    torch.manual_seed(seed)
+    weights = torch.nn.EmbeddingBag(net.feature_count, net.hidden_size, mode="sum").to(dev)
+    with torch.no_grad():
+        weights.weight.copy_(torch.tensor(net.feature_weights, dtype=torch.float32))
+    hidden_bias = torch.nn.Parameter(torch.tensor(net.hidden_bias, dtype=torch.float32, device=dev))
+    out_weights = torch.nn.Parameter(torch.tensor(net.output_weights, dtype=torch.float32, device=dev) / scale)
+    out_bias = torch.nn.Parameter(torch.tensor([net.output_bias], dtype=torch.float32, device=dev) / scale)
+    module = torch.nn.ParameterDict({"hb": hidden_bias, "ow": out_weights, "ob": out_bias})
+    module.add_module("emb", weights)
+    params = list(module.parameters())
+    opt = torch.optim.Adam(params, lr=lr)
     rng = random.Random(seed)
     order = list(range(len(rows)))
     losses: list[float] = []
-    step = 0
-    for _ in range(epochs):
+    for epoch in range(epochs):
         rng.shuffle(order)
         total = 0.0
         for begin in range(0, len(order), batch_size):
             batch = [rows[i] for i in order[begin : begin + batch_size]]
-            counts = np.array([len(f) for f, _ in batch])
-            index = np.concatenate([np.array(f, dtype=np.int64) for f, _ in batch]) if counts.sum() else np.zeros(0, dtype=np.int64)
-            starts = np.concatenate(([0], np.cumsum(counts)[:-1]))
-            summed = np.add.reduceat(params["w"][index], starts, axis=0) if index.size else np.zeros((len(batch), params["hb"].size))
-            summed[counts == 0] = 0.0
-            pre = summed + params["hb"]
-            hidden = np.clip(pre, 0.0, 1.0)
-            prediction = hidden @ params["ow"] + params["ob"][0]
-            target = np.array([t for _, t in batch], dtype=np.float64) / scale
+            flat = torch.tensor([f for feats, _ in batch for f in feats], dtype=torch.long, device=dev)
+            offsets = torch.tensor([0] + list(itertools.accumulate(len(feats) for feats, _ in batch))[:-1], dtype=torch.long, device=dev)
+            target = torch.tensor([t for _, t in batch], dtype=torch.float32, device=dev) / scale
+            pre = weights(flat, offsets) + hidden_bias
+            hidden = torch.clamp(pre, 0.0, 1.0)
+            prediction = hidden @ out_weights + out_bias[0]
             error = prediction - target
-            total += float(np.sum((error * scale) ** 2))
-            d_out = 2.0 * error / len(batch)
-            grads = {
-                "ow": hidden.T @ d_out,
-                "ob": np.array([d_out.sum()]),
-            }
-            d_pre = np.outer(d_out, params["ow"]) * ((pre > 0.0) & (pre < 1.0))
-            grads["hb"] = d_pre.sum(axis=0)
-            grad_w = np.zeros_like(params["w"])
-            if index.size:
-                np.add.at(grad_w, index, np.repeat(d_pre, counts, axis=0))
-            grads["w"] = grad_w
-            step += 1
-            for key, grad in grads.items():
-                m, v = moments[key]
-                m *= 0.9
-                m += 0.1 * grad
-                v *= 0.999
-                v += 0.001 * grad * grad
-                m_hat = m / (1.0 - 0.9**step)
-                v_hat = v / (1.0 - 0.999**step)
-                params[key] -= lr * m_hat / (np.sqrt(v_hat) + 1e-8)
+            loss = (error**2).mean()
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+            total += float(((error.detach() * scale) ** 2).sum())
         losses.append(total / len(rows))
-    net.feature_weights = params["w"].tolist()
-    net.hidden_bias = params["hb"].tolist()
-    net.output_weights = (params["ow"] * scale).tolist()
-    net.output_bias = float(params["ob"][0] * scale)
-    return losses
+        if checkpoint_dir is not None:
+            trainer_module.save_checkpoint(
+                Path(checkpoint_dir) / trainer_module.CHECKPOINT_NAME, device, module, opt, {"epochs_done": epoch + 1, "losses": losses}
+            )
+    net.feature_weights = weights.weight.detach().cpu().double().tolist()
+    net.hidden_bias = hidden_bias.detach().cpu().double().tolist()
+    net.output_weights = (out_weights.detach().cpu().double() * scale).tolist()
+    net.output_bias = float(out_bias.detach().cpu().double()[0] * scale)
+    return losses, device.describe()
 
 
 # {
@@ -251,9 +277,13 @@ def run(args: argparse.Namespace) -> tuple[Network, dict]:
     net = float_from_network(start)
     optimizer = getattr(args, "optimizer", "sgd")
     if optimizer == "adam":
-        losses = train_adam(net, train_rows, args.epochs, args.lr, config["init_seed"], getattr(args, "batch_size", 32))
+        losses, device_record = train_adam(
+            net, train_rows, args.epochs, args.lr, config["init_seed"], getattr(args, "batch_size", 32),
+            getattr(args, "device", None), getattr(args, "checkpoint_dir", None),
+        )
     else:
         losses = train(net, train_rows, args.epochs, args.lr, config["init_seed"])
+        device_record = {"name": "cpu", "note": "純 Python の SGD（参照実装）"}
     network = quantize_network(net)
     valid_features = [features for features, _ in valid_rows]
     record = {
@@ -264,6 +294,7 @@ def run(args: argparse.Namespace) -> tuple[Network, dict]:
         "epochs": args.epochs,
         "lr": args.lr,
         "optimizer": optimizer,
+        "device": device_record,
         "losses": losses,
         "valid_mse": mean_squared_error(net, valid_rows),
         "quantization": quantization_error(net, network, valid_features) if valid_features else None,
@@ -285,7 +316,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mix", default=None, help="教師混合（例: search_result=6,game_result=2）。教師データは targets を持つ")
     parser.add_argument("--epochs", required=True, type=int, help="エポック数（既定値は作らない）")
     parser.add_argument("--lr", required=True, type=float, help="学習率（既定値は作らない）")
-    parser.add_argument("--optimizer", choices=("sgd", "adam"), default="sgd", help="最適化（adam は numpy が必要。大きい特徴集合ではこちらを使う）")
+    parser.add_argument("--optimizer", choices=("sgd", "adam"), default="sgd", help="最適化（adam は学習基盤 learning_core と torch を使い、GPU があれば GPU、無ければ CPU。sgd は依存の無い純 Python の参照実装）")
+    parser.add_argument("--device", choices=("auto", "cpu", "gpu"), default=None, help="adam のデバイス（省略時は KADOKA_DEVICE、無ければ auto）")
+    parser.add_argument("--checkpoint-dir", type=Path, default=None, help="adam のチェックポイントの保存先")
     parser.add_argument("--batch-size", type=int, default=32, help="adam のミニバッチの局面数")
     parser.add_argument("--valid-count", required=True, type=int, help="末尾から検証に分ける局面数（0 で分けない）")
     args = parser.parse_args(argv)

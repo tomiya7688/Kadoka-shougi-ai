@@ -416,6 +416,7 @@ int cmd_bench(const Args& a) {
 */
 int cmd_evalbench(const Args& a) {
     const NnueEvaluator ev(load_network(get(a, "weights")));
+    set_simd_enabled(get(a, "simd", "1") != "0");
     const int count = std::stoi(get(a, "count", "200000"));
     std::uint64_t seed = 99;
     shogi::GameJudge game;
@@ -460,8 +461,8 @@ int cmd_evalbench(const Args& a) {
         return std::chrono::duration_cast<std::chrono::nanoseconds>(y - x).count() / count;
     };
     std::cout << "{\"count\":" << count << ",\"refresh_ns\":" << ns(t0, t1) << ",\"apply_move_ns\":" << ns(t1, t2)
-              << ",\"evaluate_ns\":" << ns(t2, t3) << ",\"hidden_size\":" << ev.network().hidden_size
-              << ",\"checksum\":" << sink << "}\n";
+              << ",\"evaluate_ns\":" << ns(t2, t3) << ",\"simd\":" << (simd_enabled() ? "true" : "false")
+              << ",\"hidden_size\":" << ev.network().hidden_size << ",\"checksum\":" << sink << "}\n";
     return 0;
 }
 
@@ -611,6 +612,103 @@ int cmd_match(const Args& a) {
 /*
 {
   "責務": {
+    "cmd_selfplay": "selfplay: ユキムラ自身の自己対局の棋譜を、深い探索で再評価し、対局結果・旧版の評価とともに教師データ（JSONL）として出す（#305 の教師: 自己棋譜の探索再評価・対局結果・old checkpoint）"
+  },
+  "処理": [
+    "乱数の序盤の後、重みで探索して指す（序盤は一定の割合で乱数着手を混ぜて多様にする）",
+    "対局が終わったら結果を決める（終局または手数上限での駒得の裁定）",
+    "一定の手数ごとに局面を抜き出し、より大きいノード数の探索で再評価する",
+    "search_result（探索の評価値）・game_result（結果を ±800 cp）・old_checkpoint（旧版の静的評価、指定時）を手番側の cp で出す"
+  ],
+  "引数": {
+    "a": "引数表（--weights、--games、--seed、--nodes、--label-nodes、--sample-every、--max-plies、--old-weights ほか）"
+  },
+  "戻り値": {
+    "値": "0"
+  }
+}
+*/
+int cmd_selfplay(const Args& a) {
+    const NnueEvaluator ev(load_network(get(a, "weights")));
+    std::unique_ptr<NnueEvaluator> old;
+    if (a.count("old-weights"))
+        old = std::make_unique<NnueEvaluator>(load_network(get(a, "old-weights")));
+    const int games = std::stoi(get(a, "games", "10"));
+    const int max_plies = std::stoi(get(a, "max-plies", "200"));
+    const int sample_every = std::stoi(get(a, "sample-every", "3"));
+    const int eps_plies = std::stoi(get(a, "eps-plies", "30"));
+    const int eps_percent = std::stoi(get(a, "eps-percent", "10"));
+    const int adjudicate = std::stoi(get(a, "adjudicate-cp", "600"));
+    std::uint64_t seed = std::stoull(get(a, "seed", "1"));
+    SearchLimits play_limits;
+    play_limits.node_limit = std::stoull(get(a, "nodes", "2000"));
+    SearchLimits label_limits;
+    label_limits.node_limit = std::stoull(get(a, "label-nodes", "20000"));
+    YukiOptions options;
+    for (int g = 0; g < games; ++g) {
+        seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+        std::uint64_t rs = seed;
+        shogi::GameJudge game;
+        const int open_plies = 4 + static_cast<int>(rnd(rs) % 7);
+        for (int i = 0; i < open_plies; ++i) {
+            const auto moves = game.legal_moves();
+            if (moves.empty())
+                break;
+            game.apply(moves[rnd(rs) % moves.size()]);
+        }
+        YukiSearch player(ev, options);
+        std::vector<std::string> sampled;
+        std::vector<shogi::Color> sampled_side;
+        int ply = 0;
+        shogi::JudgeResult res = game.judge();
+        while (res.status == shogi::JudgeStatus::Ongoing && ply < max_plies) {
+            std::optional<shogi::Move> chosen;
+            if (ply < eps_plies && static_cast<int>(rnd(rs) % 100) < eps_percent) {
+                const auto moves = game.legal_moves();
+                if (!moves.empty())
+                    chosen = moves[rnd(rs) % moves.size()];
+            } else {
+                chosen = player.search(game.history(), play_limits).best_move;
+            }
+            if (!chosen)
+                break;
+            if (ply % sample_every == 0) {
+                sampled.push_back(game.current().to_sfen());
+                sampled_side.push_back(game.current().side_to_move());
+            }
+            game.apply(*chosen);
+            res = game.judge();
+            ++ply;
+        }
+        if (!res.winner && res.status == shogi::JudgeStatus::Ongoing) {
+            const int balance = material_balance(game.current());
+            if (std::abs(balance) >= adjudicate)
+                res.winner = balance > 0 ? shogi::Color::Black : shogi::Color::White;
+        }
+        YukiSearch labeler(ev, options);
+        for (std::size_t k = 0; k < sampled.size(); ++k) {
+            const Position pos = Position::from_sfen(sampled[k]);
+            const SearchResult r = labeler.search({pos}, label_limits);
+            if (!r.best_move || r.fallback || std::abs(r.score_cp) >= kMateScore - 1000)
+                continue;
+            const int result_cp = res.winner ? (*res.winner == sampled_side[k] ? 800 : -800) : 0;
+            std::cout << "{\"sfen\":\"" << sampled[k] << "\",\"targets\":{\"search_result\":" << r.score_cp
+                      << ",\"game_result\":" << result_cp;
+            if (old) {
+                AccumulatorState st;
+                old->refresh(pos, st);
+                std::cout << ",\"old_checkpoint\":" << old->evaluate_cp(st, pos.side_to_move());
+            }
+            std::cout << "}}\n";
+        }
+        std::cout << std::flush;
+    }
+    return 0;
+}
+
+/*
+{
+  "責務": {
     "cmd_usi": "usi: 標準入力の USI コマンドで対局できるエンジンとして動く（League の USI 対局から呼べる）"
   },
   "処理": [
@@ -749,9 +847,12 @@ int main(int argc, char** argv) {
     try {
         if (argc < 2)
             throw std::runtime_error(
-                "使い方: kadoka_yuki_cli <features|eval|search|bench|match|usi|evalbench|manifest> [--key value ...]");
+                "使い方: kadoka_yuki_cli <features|eval|search|bench|match|usi|selfplay|evalbench|manifest> [--key "
+                "value ...]");
         const std::string cmd = argv[1];
         const Args args = parse_args(argc, argv, 2);
+        if (args.count("simd"))
+            set_simd_enabled(args.at("simd") != "0");
         if (cmd == "features")
             return cmd_features(args);
         if (cmd == "eval")
@@ -764,6 +865,8 @@ int main(int argc, char** argv) {
             return cmd_match(args);
         if (cmd == "usi")
             return cmd_usi(args);
+        if (cmd == "selfplay")
+            return cmd_selfplay(args);
         if (cmd == "evalbench")
             return cmd_evalbench(args);
         if (cmd == "manifest") {

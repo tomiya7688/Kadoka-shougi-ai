@@ -1,6 +1,7 @@
 #include "kadoka/yuki/yuki_nnue.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <charconv>
 #include <cstdint>
@@ -8,6 +9,9 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#if defined(__x86_64__)
+#include <immintrin.h>
+#endif
 
 namespace kadoka::yuki {
 
@@ -492,6 +496,177 @@ std::vector<int> collect_features(const Position& position) {
     return features;
 }
 
+namespace simd {
+
+/*
+{
+  "責務": {
+    "add_row_scalar": "累積和へ重みの行を足し引きする（スカラー版。AVX2 版の正解として使う）"
+  },
+  "処理": [
+    "隠れ層の各要素へ sign x 重みを足す"
+  ],
+  "引数": {
+    "acc": "累積和（int32）",
+    "row": "重みの行（int16）",
+    "n": "隠れ層の幅",
+    "sign": "+1 か -1"
+  },
+  "戻り値": []
+}
+*/
+void add_row_scalar(std::int32_t* acc, const std::int16_t* row, int n, int sign) {
+    for (int i = 0; i < n; ++i)
+        acc[i] += sign * row[i];
+}
+
+/*
+{
+  "責務": {
+    "dot_scalar": "累積和を 0〜qa に切り詰めて出力重みとの内積を求める（スカラー版）"
+  },
+  "処理": [
+    "各要素を clamp して重みを掛け、int64 で足す"
+  ],
+  "引数": {
+    "acc": "累積和",
+    "weights": "出力重み（int16）",
+    "n": "隠れ層の幅",
+    "qa": "切り詰めの上限"
+  },
+  "戻り値": {
+    "値": "内積（int64）"
+  }
+}
+*/
+std::int64_t dot_scalar(const std::int32_t* acc, const std::int16_t* weights, int n, int qa) {
+    std::int64_t total = 0;
+    for (int i = 0; i < n; ++i)
+        total += static_cast<std::int64_t>(weights[i]) * std::clamp<std::int32_t>(acc[i], 0, qa);
+    return total;
+}
+
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#define KADOKA_YUKI_HAS_AVX2 1
+/*
+{
+  "責務": {
+    "add_row_avx2_impl": "AVX2 で累積和へ重みの行を足し引きする（8 要素ずつ。端数はスカラー）"
+  },
+  "処理": [
+    "int16 の重みを int32 へ拡張して加減算する"
+  ],
+  "引数": {
+    "acc": "累積和",
+    "row": "重みの行",
+    "n": "隠れ層の幅",
+    "sign": "+1 か -1"
+  },
+  "戻り値": []
+}
+*/
+__attribute__((target("avx2"))) void add_row_avx2_impl(std::int32_t* acc, const std::int16_t* row, int n, int sign) {
+    int i = 0;
+    for (; i + 8 <= n; i += 8) {
+        const __m256i w = _mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(row + i)));
+        const __m256i a = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(acc + i));
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(acc + i),
+                            sign > 0 ? _mm256_add_epi32(a, w) : _mm256_sub_epi32(a, w));
+    }
+    for (; i < n; ++i)
+        acc[i] += sign * row[i];
+}
+
+/*
+{
+  "責務": {
+    "dot_avx2_impl": "AVX2 で累積和を切り詰めて出力重みとの内積を求める（8 要素ずつ。端数はスカラー）"
+  },
+  "処理": [
+    "min/max で 0〜qa に切り詰める",
+    "int32 の積（最大 32767 x 32767 で int32 に収まる）を int64 へ広げて足す"
+  ],
+  "引数": {
+    "acc": "累積和",
+    "weights": "出力重み",
+    "n": "隠れ層の幅",
+    "qa": "切り詰めの上限"
+  },
+  "戻り値": {
+    "値": "内積（int64）"
+  }
+}
+*/
+__attribute__((target("avx2"))) std::int64_t dot_avx2_impl(const std::int32_t* acc, const std::int16_t* weights, int n,
+                                                           int qa) {
+    const __m256i zero = _mm256_setzero_si256();
+    const __m256i hi = _mm256_set1_epi32(qa);
+    __m256i sum = _mm256_setzero_si256();
+    int i = 0;
+    for (; i + 8 <= n; i += 8) {
+        __m256i v = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(acc + i));
+        v = _mm256_min_epi32(_mm256_max_epi32(v, zero), hi);
+        const __m256i w = _mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(weights + i)));
+        const __m256i prod = _mm256_mullo_epi32(v, w);
+        sum = _mm256_add_epi64(sum, _mm256_cvtepi32_epi64(_mm256_castsi256_si128(prod)));
+        sum = _mm256_add_epi64(sum, _mm256_cvtepi32_epi64(_mm256_extracti128_si256(prod, 1)));
+    }
+    alignas(32) std::int64_t lanes[4];
+    _mm256_store_si256(reinterpret_cast<__m256i*>(lanes), sum);
+    std::int64_t total = lanes[0] + lanes[1] + lanes[2] + lanes[3];
+    for (; i < n; ++i)
+        total += static_cast<std::int64_t>(weights[i]) * std::clamp<std::int32_t>(acc[i], 0, qa);
+    return total;
+}
+#endif
+
+bool avx2_available() {
+#if defined(KADOKA_YUKI_HAS_AVX2)
+    static const bool available = __builtin_cpu_supports("avx2") != 0;
+    return available;
+#else
+    return false;
+#endif
+}
+
+void add_row_avx2(std::int32_t* acc, const std::int16_t* row, int n, int sign) {
+#if defined(KADOKA_YUKI_HAS_AVX2)
+    add_row_avx2_impl(acc, row, n, sign);
+#else
+    add_row_scalar(acc, row, n, sign);
+#endif
+}
+
+std::int64_t dot_avx2(const std::int32_t* acc, const std::int16_t* weights, int n, int qa) {
+#if defined(KADOKA_YUKI_HAS_AVX2)
+    return dot_avx2_impl(acc, weights, n, qa);
+#else
+    return dot_scalar(acc, weights, n, qa);
+#endif
+}
+
+} // namespace simd
+
+namespace {
+// SIMD の使用の切替（既定は、CPU が AVX2 に対応していれば有効）。
+std::atomic<bool>& simd_flag() {
+    static std::atomic<bool> flag{simd::avx2_available()};
+    return flag;
+}
+} // namespace
+
+bool simd_available() {
+    return simd::avx2_available();
+}
+
+bool simd_enabled() {
+    return simd_flag().load(std::memory_order_relaxed);
+}
+
+void set_simd_enabled(bool enabled) {
+    simd_flag().store(enabled && simd::avx2_available(), std::memory_order_relaxed);
+}
+
 NnueEvaluator::NnueEvaluator(Network network) : network_(std::move(network)) {
     if (network_.hidden_size < 1 || network_.hidden_size > kMaxHidden)
         throw NnueError("hidden_size が範囲外です");
@@ -502,8 +677,10 @@ NnueEvaluator::NnueEvaluator(Network network) : network_(std::move(network)) {
 void NnueEvaluator::add_row(AccumulatorState& state, int feature, int sign) const {
     const std::int16_t* row =
         network_.feature_weights.data() + static_cast<std::size_t>(feature) * network_.hidden_size;
-    for (int i = 0; i < network_.hidden_size; ++i)
-        state.values[static_cast<std::size_t>(i)] += sign * row[i];
+    if (simd_enabled())
+        simd::add_row_avx2(state.values.data(), row, network_.hidden_size, sign);
+    else
+        simd::add_row_scalar(state.values.data(), row, network_.hidden_size, sign);
 }
 
 void NnueEvaluator::toggle_piece(AccumulatorState& state, const Piece& piece, Square square, int sign) const {
@@ -571,12 +748,11 @@ void NnueEvaluator::toggle_side(AccumulatorState& state, Color current_side) con
 }
 
 std::int64_t NnueEvaluator::raw_score(const AccumulatorState& state) const {
-    std::int64_t total = network_.output_bias;
-    for (int i = 0; i < network_.hidden_size; ++i) {
-        const std::int32_t v = std::clamp<std::int32_t>(state.values[static_cast<std::size_t>(i)], 0, network_.qa);
-        total += static_cast<std::int64_t>(network_.output_weights[static_cast<std::size_t>(i)]) * v;
-    }
-    return total;
+    const std::int64_t dot =
+        simd_enabled()
+            ? simd::dot_avx2(state.values.data(), network_.output_weights.data(), network_.hidden_size, network_.qa)
+            : simd::dot_scalar(state.values.data(), network_.output_weights.data(), network_.hidden_size, network_.qa);
+    return network_.output_bias + dot;
 }
 
 int NnueEvaluator::evaluate_cp(const AccumulatorState& state, Color side) const {

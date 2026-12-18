@@ -60,7 +60,7 @@ class JointBenchTest(unittest.TestCase):
             out = base / "report.json"
             with contextlib.redirect_stdout(io.StringIO()):
                 code = yuki_joint_bench.main(["--cli", cli, "--net", f"small={base / 'small.json'}", "--net", f"wide={base / 'wide.json'}", "--fixed", str(fixed),
-                                              "--feature-count", str(yuki_features.FEATURE_COUNT), "--min-abs", "10", "--movetime-ms", "20", "--games", "2",
+                                              "--feature-count", str(yuki_features.FEATURE_COUNT), "--min-abs", "10", "--movetime-ms", "20", "--nodes", "200", "--jobs", "1", "--games", "2",
                                               "--max-plies", "12", "--out", str(out)])
             self.assertEqual(code, 0)
             report = json.loads(out.read_text(encoding="utf-8"))
@@ -76,7 +76,7 @@ class JointBenchTest(unittest.TestCase):
             # 出力先が既にあれば上書きしない。
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(yuki_joint_bench.main(["--cli", cli, "--net", "a=x", "--net", "b=y", "--fixed", str(fixed), "--feature-count", "1", "--min-abs", "1",
-                                                        "--movetime-ms", "1", "--games", "1", "--max-plies", "1", "--out", str(out)]), 3)
+                                                        "--movetime-ms", "1", "--nodes", "1", "--games", "1", "--max-plies", "1", "--out", str(out)]), 3)
 
 
 if __name__ == "__main__":

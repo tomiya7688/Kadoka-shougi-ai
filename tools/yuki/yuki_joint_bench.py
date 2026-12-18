@@ -16,6 +16,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import yuki_bench  # noqa: E402
+import yuki_match  # noqa: E402
+import yuki_stats  # noqa: E402
 
 EXIT_OK = 0
 EXIT_INVALID = 3
@@ -78,8 +80,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fixed", required=True, type=Path, help="固定局面（yuki_features.py fixed の出力）")
     parser.add_argument("--feature-count", required=True, type=int)
     parser.add_argument("--min-abs", required=True, type=int)
-    parser.add_argument("--movetime-ms", required=True, type=int, help="探索ベンチと対局の 1 手の時間")
-    parser.add_argument("--games", required=True, type=int)
+    parser.add_argument("--movetime-ms", required=True, type=int, help="探索ベンチの 1 手の時間")
+    parser.add_argument("--nodes", required=True, type=int, help="対局の 1 手のノード数（同一 compute。NPS は別に報告する）")
+    parser.add_argument("--games", type=int, default=400, help="基準との総局数（jobs x 2 の倍数。判定は 95% 信頼区間）")
+    parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--max-plies", required=True, type=int)
     parser.add_argument("--out", required=True, type=Path, help="報告の出力先（既存ファイルは上書きしません）")
     args = parser.parse_args(argv)
@@ -110,16 +114,18 @@ def main(argv: list[str] | None = None) -> int:
                 "refresh_ns": speed["refresh_ns"],
             }
             if name != base_name:
-                match = json.loads(run_cli(args.cli, ["match", "--weights-a", str(path), "--weights-b", str(base_path), "--games", str(args.games),
-                                                      "--movetime-ms", str(args.movetime_ms), "--max-plies", str(args.max_plies), "--seed", "31"])[-1])
-                games = match["games"]
-                row["vs_base_score_rate"] = (match["a_wins"] + 0.5 * match["draws"]) / games if games else 0.0
-                row["vs_base"] = {"games": games, "wins": match["a_wins"], "losses": match["b_wins"], "draws": match["draws"]}
+                result = yuki_match.run_parallel_match(
+                    args.cli, ["--weights-a", str(path)], ["--weights-b", str(base_path)], args.games, args.jobs, args.nodes, args.max_plies, 31,
+                    args.out.with_suffix("") / name, yuki_stats.required_games(),
+                )
+                row["vs_base_score_rate"] = result["rate"]
+                row["vs_base"] = {"games": result["games"], "wins": result["a_win"], "losses": result["b_win"], "draws": result["draw"],
+                                  "ci95": [result["lower"], result["upper"]], "verdict": result["verdict"]}
             report.append(row)
         args.out.write_text(json.dumps({"format": "kadoka.yuki_joint_bench.v1", "base": base_name, "movetime_ms": args.movetime_ms, "rows": report}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(args.out.read_text(encoding="utf-8"))
         return EXIT_OK
-    except (JointError, yuki_bench.BenchError, OSError, KeyError, json.JSONDecodeError) as error:
+    except (JointError, yuki_match.MatchError, yuki_bench.BenchError, OSError, KeyError, json.JSONDecodeError) as error:
         print(f"エラー: {error}", file=sys.stderr)
         return EXIT_INVALID
 

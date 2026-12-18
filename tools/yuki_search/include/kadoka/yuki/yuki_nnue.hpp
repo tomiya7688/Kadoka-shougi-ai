@@ -124,6 +124,22 @@ class NnueError : public std::runtime_error {
 */
 [[nodiscard]] Network load_network(const std::string& path);
 
+namespace simd {
+// スカラー版と AVX2 版の核（結果は完全に一致する。テストが照合する）。
+void add_row_scalar(std::int32_t* acc, const std::int16_t* row, int n, int sign);
+void add_row_avx2(std::int32_t* acc, const std::int16_t* row, int n, int sign);
+[[nodiscard]] std::int64_t dot_scalar(const std::int32_t* acc, const std::int16_t* weights, int n, int qa);
+[[nodiscard]] std::int64_t dot_avx2(const std::int32_t* acc, const std::int16_t* weights, int n, int qa);
+[[nodiscard]] bool avx2_available();
+} // namespace simd
+
+// この CPU で AVX2 を使えるか。
+[[nodiscard]] bool simd_available();
+// 推論で SIMD（AVX2）を使っているか。
+[[nodiscard]] bool simd_enabled();
+// 推論の SIMD の使用を切り替える（テストと比較用。AVX2 が無ければ常に無効）。
+void set_simd_enabled(bool enabled);
+
 /*
 {
   "責務": {

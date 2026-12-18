@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""ユキムラの探索構成（LMR・枝刈り・延長など）を、同一 compute（同一ノード数・同一重み）の対局で個別に A/B 判定する（Issue #305 実装フェーズ 8）。"""
+"""ユキムラの探索構成（LMR・枝刈り・延長など）を、同一 compute（同一ノード数・同一重み）の対局で個別に A/B 判定する（Issue #305 実装フェーズ 8）。判定は得点率の 95% 信頼区間（yuki_stats）。"""
 
 from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import yuki_match  # noqa: E402
+import yuki_stats  # noqa: E402
 
 EXIT_OK = 0
 EXIT_INVALID = 3
@@ -52,34 +56,8 @@ def options_text(options: dict[str, int]) -> str:
 
 
 # {
-#   "責務": {"score_rate": "候補（A）の得点率を返す（勝ち 1、引き分け 0.5）"},
-#   "処理": ["summary の勝ち・引き分け・局数から計算する"],
-#   "引数": {"summary": "a_win・b_win・draw・games を持つ辞書"},
-#   "戻り値": {"rate": "得点率（0〜1）"}
-# }
-def score_rate(summary: dict) -> float:
-    games = summary["games"]
-    return (summary["a_win"] + 0.5 * summary["draw"]) / games if games else 0.0
-
-
-# {
-#   "責務": {"run_match": "kadoka_yuki_cli の match を実行し、出力フォルダの summary を読む"},
-#   "処理": ["CLI を実行する", "summary.json を読む"],
-#   "引数": {"cli": "kadoka_yuki_cli のパス", "args": "match の引数", "out_dir": "出力フォルダ"},
-#   "戻り値": {"summary": "summary.json の辞書"},
-#   "エラー": {"AbError": "実行に失敗したとき"}
-# }
-def run_match(cli: Path, args: list[str], out_dir: Path) -> dict:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run([str(cli), "match", *args, "--out-dir", str(out_dir)], capture_output=True, text=True)
-    if result.returncode != 0:
-        raise AbError(f"match に失敗しました: {result.stderr.strip()}")
-    return json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
-
-
-# {
 #   "責務": {"main": "各要素の A/B を実行し、得点率と採否を JSON で出す"},
-#   "処理": ["基準構成を読む", "要素ごとに反転した構成と基準を対局させる", "得点率が基準+min_gain 以上で局数が足りれば採用候補とする"],
+#   "処理": ["基準構成を読む", "要素ごとに反転した構成と基準を対局させる", "得点率の 95% 信頼区間で判定する（下限が 0.5 超で採用候補、上限が 0.5 未満で不採用、局数不足は判定不能）"],
 #   "引数": {"argv": "コマンドライン引数（省略時は sys.argv）"},
 #   "戻り値": {"exit_code": "成功は 0、不備は 3"}
 # }
@@ -90,10 +68,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-options", default="", help="基準構成（例: lmr=1,pvs=1）")
     parser.add_argument("--toggles", default=",".join(TOGGLES))
     parser.add_argument("--nodes", required=True, type=int, help="1手のノード数（同一 compute）")
-    parser.add_argument("--games", required=True, type=int)
+    parser.add_argument("--games", type=int, default=400, help="要素ごとの総局数（jobs x 2 の倍数。統計判定は yuki_stats の 95% 信頼区間）")
+    parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--max-plies", required=True, type=int)
-    parser.add_argument("--min-gain", required=True, type=float, help="採用に必要な得点率の改善量（#305 の仮値。実測後に定める）")
-    parser.add_argument("--min-games", required=True, type=int, help="採否を出す最少局数（#305 の仮値）")
+    parser.add_argument("--min-games", type=int, default=yuki_stats.required_games(), help="判定に必要な局数（既定は得点率の差 0.05 を 95% で検出する局数）")
     parser.add_argument("--out", required=True, type=Path, help="結果の出力フォルダ")
     args = parser.parse_args(argv)
     try:
@@ -105,19 +83,16 @@ def main(argv: list[str] | None = None) -> int:
             default_on = base.get(name, 1 if name in ("pvs", "aspiration", "quiescence", "lmr", "history_heuristic") else 0)
             variant = dict(base)
             variant[name] = 0 if default_on else 1
-            summary = run_match(
-                args.cli,
-                ["--weights-a", str(args.weights), "--weights-b", str(args.weights), "--options-a", options_text(variant), "--options-b", options_text(base),
-                 "--games", str(args.games), "--nodes", str(args.nodes), "--max-plies", str(args.max_plies)],
-                args.out / name,
+            result = yuki_match.run_parallel_match(
+                args.cli, ["--weights-a", str(args.weights), "--options-a", options_text(variant)], ["--weights-b", str(args.weights), "--options-b", options_text(base)],
+                args.games, args.jobs, args.nodes, args.max_plies, 1, args.out / name, args.min_games,
             )
-            rate = score_rate(summary)
-            verdict = "inconclusive" if summary["games"] < args.min_games else ("adopt_variant" if rate >= 0.5 + args.min_gain else ("keep_base" if rate <= 0.5 - args.min_gain else "no_difference"))
-            report.append({"toggle": name, "variant_value": variant[name], "games": summary["games"], "variant_score_rate": rate, "verdict": verdict})
+            report.append({"toggle": name, "variant_value": variant[name], "games": result["games"], "variant_score_rate": result["rate"],
+                           "ci95": [result["lower"], result["upper"]], "verdict": result["verdict"]})
         (args.out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return EXIT_OK
-    except (AbError, OSError, KeyError, json.JSONDecodeError) as error:
+    except (AbError, yuki_match.MatchError, OSError, KeyError, json.JSONDecodeError) as error:
         print(f"エラー: {error}", file=sys.stderr)
         return EXIT_INVALID
 

@@ -163,6 +163,60 @@ void test_incremental_matches_refresh(const NnueEvaluator& ev) {
 /*
 {
   "責務": {
+    "test_simd_matches_scalar": "AVX2 の累積と内積が、スカラー版と完全に一致することを確かめる"
+  },
+  "処理": [
+    "幅 1〜40・乱数の重みで add_row と dot を両方の版で比べる",
+    "SIMD の有効・無効で、乱数対局の評価値が一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": []
+}
+*/
+void test_simd_matches_scalar() {
+    require(simd_available(), "この環境は AVX2 に対応していません（SIMD の検査ができません）");
+    std::uint64_t seed = 777;
+    for (int n = 1; n <= 40; ++n) {
+        for (int round = 0; round < 50; ++round) {
+            std::vector<std::int16_t> row(static_cast<std::size_t>(n)), w(static_cast<std::size_t>(n));
+            std::vector<std::int32_t> a(static_cast<std::size_t>(n)), b;
+            for (int i = 0; i < n; ++i) {
+                row[static_cast<std::size_t>(i)] =
+                    static_cast<std::int16_t>(static_cast<int>(rnd(seed) % 65536) - 32768);
+                w[static_cast<std::size_t>(i)] = static_cast<std::int16_t>(static_cast<int>(rnd(seed) % 65536) - 32768);
+                a[static_cast<std::size_t>(i)] = static_cast<std::int32_t>(rnd(seed) % 400001) - 200000;
+            }
+            b = a;
+            const int sign = (round % 2 == 0) ? +1 : -1;
+            simd::add_row_scalar(a.data(), row.data(), n, sign);
+            simd::add_row_avx2(b.data(), row.data(), n, sign);
+            require(a == b, "add_row の AVX2 版がスカラー版と一致しません");
+            const int qa = 1 + static_cast<int>(rnd(seed) % 32767);
+            require(simd::dot_scalar(a.data(), w.data(), n, qa) == simd::dot_avx2(a.data(), w.data(), n, qa),
+                    "dot の AVX2 版がスカラー版と一致しません");
+        }
+    }
+    const NnueEvaluator ev(make_seeded_network(24, 255, 5, 40));
+    Position pos = Position::startpos();
+    for (int ply = 0; ply < 60; ++ply) {
+        const auto moves = shogi::generate_legal_moves(pos);
+        if (moves.empty())
+            break;
+        AccumulatorState on, off;
+        set_simd_enabled(true);
+        ev.refresh(pos, on);
+        const std::int64_t score_on = ev.raw_score(on);
+        set_simd_enabled(false);
+        ev.refresh(pos, off);
+        require(on.values == off.values && ev.raw_score(off) == score_on, "SIMD の有無で評価が一致しません");
+        pos = pos.after_move(moves[rnd(seed) % moves.size()]);
+    }
+    set_simd_enabled(true);
+}
+
+/*
+{
+  "責務": {
     "test_toggle_side": "null move 用の手番反転が、手番を替えた局面の全再計算と一致することを確かめる"
   },
   "処理": [
@@ -511,6 +565,7 @@ int main() {
     test_features();
     std::cout << "特徴: 成功\n";
     test_network_io(make_seeded_network(2, 127, 3, 20));
+    test_simd_matches_scalar();
     test_toggle_side(ev);
     test_incremental_matches_refresh(ev);
     std::cout << "探索を開始\n";
