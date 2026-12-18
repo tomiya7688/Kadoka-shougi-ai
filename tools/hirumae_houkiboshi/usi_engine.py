@@ -41,9 +41,9 @@ from search_integration import (  # noqa: E402
     apply_refined_scores,
     choose_with_distributions,
     extra_search_targets,
-    go_nodes,
+    go_budget,
     phase_of,
-    with_nodes,
+    with_budget,
     parse_candidate_line,
     remaining_ms_from_go,
 )
@@ -215,12 +215,12 @@ class HirumaeEngine:
             self.go_backup(tokens)
             return
         # 追加探索を使う時は、最初の探索に nodes の (1 - 割合) だけ使い、残りを追加探索に回す（総量は同じ）。
-        nodes = go_nodes(tokens)
+        budget = go_budget(tokens)
         first_tokens = list(tokens)
         extra_nodes = 0
-        if self.extra_fraction > 0 and nodes is not None:
-            extra_nodes = int(nodes * self.extra_fraction)
-            first_tokens = with_nodes(tokens, nodes - extra_nodes)
+        if self.extra_fraction > 0 and budget is not None:
+            extra_nodes = int(budget[1] * self.extra_fraction)
+            first_tokens = with_budget(tokens, budget[1] - extra_nodes)
         self.child.send(" ".join(first_tokens))
         lines = self.child.read_until("bestmove")
         child_best = lines[-1].split()[1] if len(lines[-1].split()) > 1 else "resign"
@@ -250,7 +250,7 @@ class HirumaeEngine:
             if extra_nodes > 0:
                 targets = extra_search_targets(result.details, self.extra_topk, EXTRA_SEARCH_VARIANCE)
                 if targets:
-                    refined = self.extra_search(targets, candidates, extra_nodes // len(targets))
+                    refined = self.extra_search(targets, candidates, extra_nodes // len(targets), budget[0])
                     refined_count = len(refined)
                     if refined:
                         candidates = apply_refined_scores(candidates, refined)
@@ -280,11 +280,11 @@ class HirumaeEngine:
     # {
     #   "責務": {"extra_search": "分散の大きい候補だけを、1 手深く追加探索して評価値を更新する"},
     #   "処理": ["候補を指した後の局面を子へ送る", "Depth を 1 つ上げ、通常探索の評価値を ScoreReport で受け取る", "子の視点の評価値を符号反転して、根の手番側の評価値にする", "候補の完了した深さ以上まで終わった時だけ採用する", "設定と局面を元に戻す"],
-    #   "引数": {"targets": "追加探索する手", "candidates": "最初の探索の候補", "nodes_each": "1 手あたりの nodes"},
+    #   "引数": {"targets": "追加探索する手", "candidates": "最初の探索の候補", "nodes_each": "1 手あたりの予算（nodes か時間）", "key": "予算の語（nodes・movetime・byoyomi）"},
     #   "戻り値": {"refined": "手から更新後の評価値（根の手番側の視点）への辞書"},
     #   "副作用": "子エンジンの設定と局面を一時的に変え、元に戻す"
     # }
-    def extra_search(self, targets: Sequence[str], candidates: Sequence[CandidateLine], nodes_each: int) -> dict[str, int]:
+    def extra_search(self, targets: Sequence[str], candidates: Sequence[CandidateLine], nodes_each: int, key: str = "nodes") -> dict[str, int]:
         if nodes_each < 1:
             return {}
         by_move = {c.pv[0]: c for c in candidates}
@@ -300,7 +300,7 @@ class HirumaeEngine:
                 else:
                     probe = base + [move]
                 self.child.send(" ".join(probe))
-                self.child.send(f"go nodes {nodes_each}")
+                self.child.send(f"go {key} {nodes_each}")
                 lines = self.child.read_until("bestmove")
                 found = next((l for l in lines if l.startswith("info depth ") and " score cp " in l), None)
                 if found is None:

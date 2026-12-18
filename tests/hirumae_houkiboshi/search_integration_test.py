@@ -25,9 +25,11 @@ from search_integration import (  # noqa: E402
     choose_with_distributions,
     apply_refined_scores,
     extra_search_targets,
+    go_budget,
     go_nodes,
     leaf_features,
     tilt_to_mean,
+    with_budget,
     with_nodes,
     parse_candidate_line,
     parse_sfen,
@@ -81,6 +83,13 @@ class ExtraSearchTests(unittest.TestCase):
         self.assertIsNone(go_nodes(["go", "movetime", "100"]))
         self.assertEqual(with_nodes(["go", "nodes", "6000"], 3600), ["go", "nodes", "3600"])
         self.assertEqual(with_nodes(["go", "nodes", "6000"], 0), ["go", "nodes", "1"])
+
+    def test_time_budget_helpers(self) -> None:
+        self.assertEqual(go_budget(["go", "byoyomi", "150"]), ("byoyomi", 150))
+        self.assertEqual(go_budget(["go", "movetime", "90"]), ("movetime", 90))
+        self.assertIsNone(go_budget(["go", "btime", "1000"]))
+        self.assertEqual(with_budget(["go", "byoyomi", "150"], 90), ["go", "byoyomi", "90"])
+        self.assertIsNone(go_nodes(["go", "byoyomi", "150"]))
 
     def test_targets_are_top_variance_unproven(self) -> None:
         def detail(move, variance, proven=None):

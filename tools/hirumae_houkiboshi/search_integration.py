@@ -29,7 +29,7 @@ from selector import PROVEN_LOSS, PROVEN_WIN, Candidate, SelectionResult, select
 # 詰みを示す評価値の下限。エンジンの詰み点（約 100 万）から手数を引いた値がこれ以上なら、勝ち（負けは符号反転）。
 MATE_SCORE_THRESHOLD = 900000  # 初期値。実測で決める（#308）
 # 最善手からこの評価値（cp）以内の候補だけを方針の採点にかける。既定値は #308 の A/B で決める。
-DEFAULT_MARGIN_CP = 50  # 初期値。実測で決める（#308）
+DEFAULT_MARGIN_CP = 30  # 初期値。実測で決める（#308）
 # 手数の段階の境界（手数がこの値未満なら序盤・中盤。#308 で実測後に定める）。
 OPENING_PLIES = 30  # 初期値。実測で決める（#308）
 MIDDLE_PLIES = 100  # 初期値。実測で決める（#308）
@@ -398,29 +398,54 @@ def choose_with_distributions(
     )
 
 
+# 探索の予算を表す go の語（ノード数か、1 手の時間）。
+BUDGET_KEYS = ("nodes", "movetime", "byoyomi")
+
+
+# {
+#   "責務": {"go_budget": "go の語から、探索の予算の種類と値を読む"},
+#   "処理": ["nodes・movetime・byoyomi のうち最初に見つかった語の値を返す"],
+#   "引数": {"tokens": "go の語の列"},
+#   "戻り値": {"budget": "(語, 1 以上の整数)。無ければ None"}
+# }
+def go_budget(tokens: Sequence[str]) -> Optional[tuple[str, int]]:
+    for i in range(1, len(tokens) - 1):
+        if tokens[i] in BUDGET_KEYS and tokens[i + 1].isdigit() and int(tokens[i + 1]) >= 1:
+            return tokens[i], int(tokens[i + 1])
+    return None
+
+
 # {
 #   "責務": {"go_nodes": "go の語から nodes の値を読む"},
 #   "引数": {"tokens": "go の語の列"},
 #   "戻り値": {"nodes": "1 以上の整数。無ければ None"}
 # }
 def go_nodes(tokens: Sequence[str]) -> Optional[int]:
-    for i in range(1, len(tokens) - 1):
-        if tokens[i] == "nodes" and tokens[i + 1].isdigit() and int(tokens[i + 1]) >= 1:
-            return int(tokens[i + 1])
-    return None
+    budget = go_budget(tokens)
+    return budget[1] if budget and budget[0] == "nodes" else None
 
 
 # {
-#   "責務": {"with_nodes": "go の語の nodes を別の値に置き換えた列を返す"},
-#   "引数": {"tokens": "go の語の列", "nodes": "新しい nodes（1 以上に丸める）"},
+#   "責務": {"with_budget": "go の語の予算（nodes・movetime・byoyomi のいずれか）を別の値にした列を返す"},
+#   "引数": {"tokens": "go の語の列", "value": "新しい予算（1 以上に丸める）"},
+#   "戻り値": {"tokens": "置き換えた語の列"}
+# }
+def with_budget(tokens: Sequence[str], value: int) -> list[str]:
+    out = list(tokens)
+    for i in range(1, len(out) - 1):
+        if out[i] in BUDGET_KEYS and out[i + 1].isdigit():
+            out[i + 1] = str(max(1, value))
+            break
+    return out
+
+
+# {
+#   "責務": {"with_nodes": "go の語の予算を別の値にした列を返す（with_budget の別名。nodes 用の呼び出しを保つ）"},
+#   "引数": {"tokens": "go の語の列", "nodes": "新しい予算"},
 #   "戻り値": {"tokens": "置き換えた語の列"}
 # }
 def with_nodes(tokens: Sequence[str], nodes: int) -> list[str]:
-    out = list(tokens)
-    for i in range(1, len(out) - 1):
-        if out[i] == "nodes":
-            out[i + 1] = str(max(1, nodes))
-    return out
+    return with_budget(tokens, nodes)
 
 
 # {

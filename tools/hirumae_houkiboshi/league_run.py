@@ -33,7 +33,7 @@ DEFAULT_DEPTH = 4  # 初期値。実測で決める（#308）
 DEFAULT_NODES = 6000  # 初期値。実測で決める（#308）
 DEFAULT_MAX_PLIES = 160  # 初期値。実測で決める（#308）
 DEFAULT_EVAL = "material=1,king_safety=1"
-DEFAULT_MARGIN_CP = 50  # 初期値。実測で決める（#308）
+DEFAULT_MARGIN_CP = 30  # 初期値。実測で決める（#308）
 DEFAULT_SEED = 308  # 初期値。実測で決める（#308）
 # Pool の対戦相手。role=training は学習データの対局に近い型、heldout は学習に使っていない評価の型。
 POOL_OPPONENTS = {
@@ -116,16 +116,16 @@ def plain_engine(name: str, engine: str, depth: int, eval_terms: str) -> dict[st
 
 # {
 #   "責務": {"build_config": "2 つのエンジンの対局設定（usi_match の設定）を作る"},
-#   "引数": {"a": "エンジン a の指定", "b": "エンジン b の指定", "games": "局数（偶数）", "seed": "乱数種", "nodes": "go の nodes", "max_plies": "最大手数"},
+#   "引数": {"a": "エンジン a の指定", "b": "エンジン b の指定", "games": "局数（偶数）", "seed": "乱数種", "nodes": "go の nodes", "max_plies": "最大手数", "byoyomi_ms": "指定があれば nodes の代わりに 1 手の時間（ミリ秒）で揃える。同一計算量を実時間で揃える時に使う"},
 #   "戻り値": {"config": "usi_match の設定辞書（jobs は 1 に固定）"}
 # }
-def build_config(a: dict[str, Any], b: dict[str, Any], games: int, seed: int, nodes: int, max_plies: int) -> dict[str, Any]:
+def build_config(a: dict[str, Any], b: dict[str, Any], games: int, seed: int, nodes: int, max_plies: int, byoyomi_ms: Optional[int] = None) -> dict[str, Any]:
     return {
         "engines": {"a": a, "b": b},
         "match": {
             "games": games,
             "seed": seed,
-            "go": {"time_control": "per_move", "nodes": nodes},
+            "go": {"time_control": "per_move", "byoyomi_ms": byoyomi_ms} if byoyomi_ms else {"time_control": "per_move", "nodes": nodes},
             "max_plies": max_plies,
             "opening_plies": 8,
             "jobs": 1,
@@ -140,14 +140,14 @@ def build_config(a: dict[str, Any], b: dict[str, Any], games: int, seed: int, no
 #   "引数": {"arms": "方式の名前の列", "engine": "kadoka_usi_engine", "games": "局数", "workdir": "出力先", "depth": "探索の深さ", "nodes": "go の nodes", "max_plies": "最大手数"},
 #   "戻り値": {"matches": "(名前, 設定, トレース) の列"}
 # }
-def plan_arms(arms: list[str], engine: str, games: int, workdir: Path, depth: int, nodes: int, max_plies: int) -> list[tuple[str, dict[str, Any], Optional[str]]]:
+def plan_arms(arms: list[str], engine: str, games: int, workdir: Path, depth: int, nodes: int, max_plies: int, byoyomi_ms: Optional[int] = None) -> list[tuple[str, dict[str, Any], Optional[str]]]:
     scalar = plain_engine("kadoka_scalar", engine, depth, DEFAULT_EVAL)
     matches: list[tuple[str, dict[str, Any], Optional[str]]] = []
     for arm in arms:
         spec = ARMS[arm]
         trace = str(workdir / f"trace_arm_{arm}.jsonl")
         hirumae = hirumae_engine(f"hirumae_{arm}", engine, spec["margin"], spec["policy"], depth, trace, extra=spec["extra"])
-        matches.append((f"arm_{arm}_vs_scalar", build_config(hirumae, scalar, games, DEFAULT_SEED, nodes, max_plies), trace))
+        matches.append((f"arm_{arm}_vs_scalar", build_config(hirumae, scalar, games, DEFAULT_SEED, nodes, max_plies, byoyomi_ms), trace))
     return matches
 
 
@@ -156,7 +156,7 @@ def plan_arms(arms: list[str], engine: str, games: int, workdir: Path, depth: in
 #   "引数": {"arm": "方式の名前", "engine": "kadoka_usi_engine", "games": "局数", "workdir": "出力先", "depth": "探索の深さ", "nodes": "go の nodes", "max_plies": "最大手数", "roles": "使う相手の役割"},
 #   "戻り値": {"matches": "(名前, 設定, トレース) の列"}
 # }
-def plan_heldout(arm: str, engine: str, games: int, workdir: Path, depth: int, nodes: int, max_plies: int, roles: tuple[str, ...] = ("heldout",)) -> list[tuple[str, dict[str, Any], Optional[str]]]:
+def plan_heldout(arm: str, engine: str, games: int, workdir: Path, depth: int, nodes: int, max_plies: int, roles: tuple[str, ...] = ("heldout",), byoyomi_ms: Optional[int] = None) -> list[tuple[str, dict[str, Any], Optional[str]]]:
     scalar = plain_engine("kadoka_scalar", engine, depth, DEFAULT_EVAL)
     spec = ARMS[arm]
     matches: list[tuple[str, dict[str, Any], Optional[str]]] = []
@@ -166,8 +166,8 @@ def plan_heldout(arm: str, engine: str, games: int, workdir: Path, depth: int, n
         opponent = plain_engine(opp_name, engine, opp["depth"], opp["eval"])
         trace = str(workdir / f"trace_held_{arm}_{opp_name}.jsonl")
         hirumae = hirumae_engine(f"hirumae_{arm}", engine, spec["margin"], spec["policy"], depth, trace, extra=spec["extra"])
-        matches.append((f"held_{arm}_vs_{opp_name}", build_config(hirumae, opponent, games, DEFAULT_SEED, nodes, max_plies), trace))
-        matches.append((f"held_scalar_vs_{opp_name}", build_config(dict(scalar), opponent, games, DEFAULT_SEED, nodes, max_plies), None))
+        matches.append((f"held_{arm}_vs_{opp_name}", build_config(hirumae, opponent, games, DEFAULT_SEED, nodes, max_plies, byoyomi_ms), trace))
+        matches.append((f"held_scalar_vs_{opp_name}", build_config(dict(scalar), opponent, games, DEFAULT_SEED, nodes, max_plies, byoyomi_ms), None))
     return matches
 
 
@@ -316,6 +316,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--arms", nargs="+", choices=list(ARMS), default=None, help="方式ごとの A/B（scalar 基準と対局）")
     parser.add_argument("--heldout-arm", choices=list(ARMS), default=None, help="この方式と scalar 基準の held-out 相手との対局")
     parser.add_argument("--depth", type=int, default=DEFAULT_DEPTH)
+    parser.add_argument("--byoyomi", type=int, default=None, help="指定すると nodes の代わりに 1 手の時間（ミリ秒）で揃える")
     parser.add_argument("--nodes", type=int, default=DEFAULT_NODES)
     parser.add_argument("--max-plies", type=int, default=DEFAULT_MAX_PLIES)
     parser.add_argument("--roles", nargs="+", default=["training", "heldout"], choices=["training", "heldout"])
@@ -324,13 +325,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = parser.parse_args(argv)
     workdir = Path(args.workdir)
     if args.arms:
-        matches = plan_arms(args.arms, args.engine, args.ab_games, workdir, args.depth, args.nodes, args.max_plies)
+        matches = plan_arms(args.arms, args.engine, args.ab_games, workdir, args.depth, args.nodes, args.max_plies, args.byoyomi)
     elif args.heldout_arm:
-        matches = plan_heldout(args.heldout_arm, args.engine, args.pool_games, workdir, args.depth, args.nodes, args.max_plies)
+        matches = plan_heldout(args.heldout_arm, args.engine, args.pool_games, workdir, args.depth, args.nodes, args.max_plies, byoyomi_ms=args.byoyomi)
     else:
         matches = plan_matches(args.stage, args.engine, args.ab_games, args.pool_games, workdir, roles=tuple(args.roles))
     results = run_matches(matches, workdir, not args.summarize_only)
-    report = {"conditions": {"depth": args.depth, "nodes": args.nodes, "max_plies": args.max_plies, "eval": DEFAULT_EVAL, "margin_cp": DEFAULT_MARGIN_CP, "anchor_scale_cp": DEFAULT_ANCHOR_SCALE_CP, "seed": DEFAULT_SEED, "jobs": 1}, "matches": results}
+    report = {"conditions": {"depth": args.depth, "nodes": args.nodes, "byoyomi_ms": args.byoyomi, "max_plies": args.max_plies, "eval": DEFAULT_EVAL, "margin_cp": DEFAULT_MARGIN_CP, "anchor_scale_cp": DEFAULT_ANCHOR_SCALE_CP, "seed": DEFAULT_SEED, "jobs": 1}, "matches": results}
     if args.report:
         Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
