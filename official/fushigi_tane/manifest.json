@@ -1,0 +1,13 @@
+{
+  "format": "kadoka.evaluation_program_manifest.v1",
+  "name": "不気味な種",
+  "issue": "#319",
+  "program": {"canonical": "(sub (if (le 3 -5) $opp_in_check $own_hand_total) (max $opp_bishop 8))", "hash": "34ae226b7ddefc83", "generation": 0, "fitness": 0.5},
+  "versions": {"feature_library": "feature_library_v2", "dsl": "dsl_v1"},
+  "search": {"seed": 1, "population_size": 4, "generations": 2, "offspring_per_generation": 6, "evaluations": 14},
+  "limits": {"max_depth": 12, "max_nodes": 64, "max_ops": 64},
+  "fitness": {"kind": "match_score", "reference": "pure_symbolic_evaluation_v1", "search_depth": 1, "node_limit": 100000, "max_plies": 40, "train_openings": ["lns1k1bn1/1rg2sg1l/ppppppppp/9/4P4/9/PPPP1PPPP/1BS1GK1R1/LN1G2SNL b - 11", "lnsg1ksnl/5rgb1/p1ppppppp/1p7/9/P1P2P3/1P1PP1PPP/1B1R2S2/LNSGKG1NL b - 11", "1ns1k1snl/lrg2g1b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B3K2R/LNSG1GSNL b - 11", "ln1g1g1nl/2skr1sb1/ppp1ppppp/3p5/9/9/PPPPPPPPP/1BG3S2/LNSRKG1NL b - 11"], "heldout_openings": ["1n1gk1snl/l1sr2gb1/pppp1ppp1/4p3p/9/4P4/PPPPKPPPP/1BS3RS1/LN1G1G1NL b - 13", "ln1g1kgnl/2s2srb1/pppppp1pp/6p2/4P4/9/PPPP1PPPP/2SRK4/LNBG1GSNL b - 13", "lrs1g1snl/3k2gb1/npppppppp/p8/9/6P2/PPPPPP1PP/1B1S2GRL/LN1G1KSN1 b - 13", "lns4nl/1r1kgsgb1/pppp1ppp1/4p3p/9/2PP5/PP2PPPPP/1B2G3R/LNS1KGSNL b - 13"], "reference_train": 0, "reference_heldout": 0},
+  "anti_overfit": {"min_margin": 0, "max_gap": 0.10000000000000001, "train": 0.5, "heldout": 0.5, "gap": 0, "passes": true},
+  "league": {"status": "not_registered", "depends_on": "#302"},
+  "participant": {"id": "sha256:dfef6a064ebd99a07a60826938c08992b366646960dc34a8ef961c447247a39e", "kind": "experimental", "family": "fushigi_tane", "layer": "full", "model_id": "evaluation_program_34ae226b7ddefc83", "model_version": "feature_library_v2_dsl_v1", "search_config_hash": "sha256:e5b5ffdd4afa7adb353f2404212320677fbab2a599e91d8260d0684332b0b537", "orchestrator_config_hash": "sha256:61af1ae4985eba879ae55c91a8fe65b6965748731532b5ddfa696ec754174b27", "time_control_config_hash": "sha256:c247fc69aa33d335c0e057c1e336d1ceede8888b30724efc532dbbd0c2a82545"}
+}

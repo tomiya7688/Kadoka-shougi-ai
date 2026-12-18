@@ -1,5 +1,6 @@
 #include "kadoka/evaluation_program/mutation.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -62,7 +63,7 @@ Node random_tree(SplitMix64& rng, const FeatureLibrary& library, ValueType type,
     if (type == ValueType::Int) {
         if (budget == 0 || rng.below(3) == 0)
             return random_int_leaf(rng, library);
-        switch (rng.below(9)) {
+        switch (rng.below(12)) {
         case 0:
             return make_op(OpKind::Add, {random_tree(rng, library, ValueType::Int, child_budget),
                                          random_tree(rng, library, ValueType::Int, child_budget)});
@@ -85,10 +86,24 @@ Node random_tree(SplitMix64& rng, const FeatureLibrary& library, ValueType type,
             return make_op(OpKind::Clamp, {random_tree(rng, library, ValueType::Int, child_budget),
                                            random_tree(rng, library, ValueType::Int, child_budget),
                                            random_tree(rng, library, ValueType::Int, child_budget)});
-        default:
+        case 7:
+        case 8:
             return make_op(OpKind::If, {random_tree(rng, library, ValueType::Bool, child_budget),
                                         random_tree(rng, library, ValueType::Int, child_budget),
                                         random_tree(rng, library, ValueType::Int, child_budget)});
+        case 9:
+            return make_op(rng.below(2) == 0 ? OpKind::Log2 : OpKind::Sqrt,
+                           {random_tree(rng, library, ValueType::Int, child_budget)});
+        case 10:
+            return make_op(OpKind::Ratio, {random_tree(rng, library, ValueType::Int, child_budget),
+                                           random_tree(rng, library, ValueType::Int, child_budget)});
+        default: {
+            // 有界ループ: 特徴量の範囲を乱数で選ぶ（反復数は表の大きさと kMaxLoopCount で抑える）
+            const auto count = static_cast<std::int64_t>(
+                1 + rng.below(static_cast<std::uint64_t>(std::min<std::int64_t>(4, kMaxLoopCount))));
+            const auto max_start = library.size() - static_cast<std::size_t>(count);
+            return make_sum_range(static_cast<std::size_t>(rng.below(max_start + 1)), count);
+        }
         }
     }
 

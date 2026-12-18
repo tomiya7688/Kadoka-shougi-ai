@@ -12,12 +12,30 @@ namespace kadoka::evaluation_program {
 namespace {
 
 // 演算の名前の表（正準テキストと読み込みで共通に使う）
-const std::array<std::pair<OpKind, std::string_view>, 19> kOpNames = {{
-    {OpKind::Add, "add"}, {OpKind::Sub, "sub"},     {OpKind::Mul, "mul"},         {OpKind::Div, "div"},
-    {OpKind::Min, "min"}, {OpKind::Max, "max"},     {OpKind::Abs, "abs"},         {OpKind::Clamp, "clamp"},
-    {OpKind::Lt, "lt"},   {OpKind::Le, "le"},       {OpKind::Gt, "gt"},           {OpKind::Ge, "ge"},
-    {OpKind::Eq, "eq"},   {OpKind::And, "and"},     {OpKind::Or, "or"},           {OpKind::Not, "not"},
-    {OpKind::If, "if"},   {OpKind::Const, "const"}, {OpKind::Feature, "feature"},
+const std::array<std::pair<OpKind, std::string_view>, 23> kOpNames = {{
+    {OpKind::Add, "add"},
+    {OpKind::Sub, "sub"},
+    {OpKind::Mul, "mul"},
+    {OpKind::Div, "div"},
+    {OpKind::Min, "min"},
+    {OpKind::Max, "max"},
+    {OpKind::Abs, "abs"},
+    {OpKind::Clamp, "clamp"},
+    {OpKind::Lt, "lt"},
+    {OpKind::Le, "le"},
+    {OpKind::Gt, "gt"},
+    {OpKind::Ge, "ge"},
+    {OpKind::Eq, "eq"},
+    {OpKind::And, "and"},
+    {OpKind::Or, "or"},
+    {OpKind::Not, "not"},
+    {OpKind::If, "if"},
+    {OpKind::Const, "const"},
+    {OpKind::Feature, "feature"},
+    {OpKind::Log2, "log2"},
+    {OpKind::Sqrt, "sqrt"},
+    {OpKind::Ratio, "ratio"},
+    {OpKind::SumRange, "sum_range"},
 }};
 
 // {
@@ -46,9 +64,12 @@ std::size_t arity_of(OpKind op) {
     switch (op) {
     case OpKind::Const:
     case OpKind::Feature:
+    case OpKind::SumRange:
         return 0;
     case OpKind::Abs:
     case OpKind::Not:
+    case OpKind::Log2:
+    case OpKind::Sqrt:
         return 1;
     case OpKind::Clamp:
     case OpKind::If:
@@ -98,6 +119,13 @@ ValueType check_node(const Node& node, const FeatureLibrary& library, const Prog
             throw std::invalid_argument("特徴量の番号が範囲外です");
         return ValueType::Int;
     }
+    if (node.op == OpKind::SumRange) {
+        if (node.value < 1 || node.value > kMaxLoopCount)
+            throw std::invalid_argument("有界ループの反復数が範囲外です");
+        if (node.feature + static_cast<std::size_t>(node.value) > library.size())
+            throw std::invalid_argument("有界ループの範囲が特徴量の表を超えています");
+        return ValueType::Int;
+    }
 
     std::vector<ValueType> types;
     types.reserve(node.children.size());
@@ -117,6 +145,9 @@ ValueType check_node(const Node& node, const FeatureLibrary& library, const Prog
     case OpKind::Max:
     case OpKind::Abs:
     case OpKind::Clamp:
+    case OpKind::Log2:
+    case OpKind::Sqrt:
+    case OpKind::Ratio:
         if (!all_are(ValueType::Int))
             throw std::invalid_argument("整数の演算に真偽値が渡されています");
         return ValueType::Int;
@@ -143,6 +174,22 @@ ValueType check_node(const Node& node, const FeatureLibrary& library, const Prog
     default:
         throw std::invalid_argument("未知の演算です");
     }
+}
+
+// {
+//   責務: [cost_of: 式の評価の費用（節点数と有界ループの反復数の和）を求める],
+//   引数: [node: 求める節点],
+//   戻り値: [cost: 費用],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::size_t cost_of(const Node& node) {
+    std::size_t cost = 1;
+    if (node.op == OpKind::SumRange)
+        cost += static_cast<std::size_t>(node.value);
+    for (const auto& child : node.children)
+        cost += cost_of(child);
+    return cost;
 }
 
 // {
@@ -179,6 +226,53 @@ std::int64_t saturating_mul(std::int64_t a, std::int64_t b) {
         return negative ? -kValueLimit : kValueLimit;
     const auto magnitude = static_cast<std::int64_t>(std::min(ua * ub, limit));
     return negative ? -magnitude : magnitude;
+}
+
+// {
+//   責務: [log2_floor: 正の整数の底2の対数の切り捨てを返す（1未満は0）],
+//   引数: [value: 対数を求める値],
+//   戻り値: [log: floor(log2(value))],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::int64_t log2_floor(std::int64_t value) {
+    std::int64_t log = 0;
+    while (value > 1) {
+        value /= 2;
+        ++log;
+    }
+    return log;
+}
+
+// {
+//   責務: [sqrt_floor: 整数の平方根の切り捨てを返す（負の値は0）],
+//   引数: [value: 平方根を求める値],
+//   戻り値: [root: floor(sqrt(value))],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::int64_t sqrt_floor(std::int64_t value) {
+    if (value <= 0)
+        return 0;
+    std::int64_t root = 0;
+    while ((root + 1) * (root + 1) <= value)
+        ++root;
+    return root;
+}
+
+// {
+//   責務: [ratio_scaled: a / (a + b) を kRatioScale 倍した整数を返す（分母が0なら0）],
+//   処理: [1: 分母 a+b が0なら0] [2: a * kRatioScale を分母で割る（0方向へ切り捨て）] [3: 飽和範囲に収める],
+//   引数: [a: 分子] [b: 分母を作る相手の値],
+//   戻り値: [ratio: 千分率の比],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::int64_t ratio_scaled(std::int64_t a, std::int64_t b) {
+    const std::int64_t sum = a + b;
+    if (sum == 0)
+        return 0;
+    return saturate(a * kRatioScale / sum);
 }
 
 // {
@@ -224,6 +318,16 @@ std::int64_t eval_node(const Node& node, EvalState& state, const std::string& pa
         result = node.value;
     } else if (node.op == OpKind::Feature) {
         result = state.features[node.feature];
+    } else if (node.op == OpKind::SumRange) {
+        // 反復1回につき1演算として予算を数える（1回目は上で数えた）
+        const auto count = static_cast<std::size_t>(node.value);
+        state.ops += count - 1;
+        if (state.ops > state.max_ops) {
+            state.ok = false;
+            return 0;
+        }
+        for (std::size_t i = 0; i < count; ++i)
+            result += state.features[node.feature + i];
     } else if (node.op == OpKind::If) {
         const std::int64_t condition = eval_node(node.children[0], state, child_path(0));
         if (!state.ok)
@@ -289,6 +393,15 @@ std::int64_t eval_node(const Node& node, EvalState& state, const std::string& pa
             break;
         case OpKind::Not:
             result = a == 0 ? 1 : 0;
+            break;
+        case OpKind::Log2:
+            result = log2_floor(a);
+            break;
+        case OpKind::Sqrt:
+            result = sqrt_floor(a);
+            break;
+        case OpKind::Ratio:
+            result = ratio_scaled(a, b);
             break;
         default:
             state.ok = false;
@@ -379,6 +492,8 @@ class ProgramParser {
             ++pos_;
             skip_spaces();
             const std::string_view word = read_word();
+            if (word == "sum_range")
+                return parse_sum_range();
             OpKind op = OpKind::Const;
             bool found = false;
             for (const auto& entry : kOpNames) {
@@ -426,6 +541,35 @@ class ProgramParser {
         return make_const(value);
     }
 
+    // {
+    //   責務: [parse_sum_range: "(sum_range $名前 反復数)" の演算名の後を読む],
+    //   処理: [1: 特徴量の名前を読む] [2: 反復数を読む] [3: 閉じ括弧を確かめる],
+    //   引数: [なし],
+    //   戻り値: [node: 有界ループの葉],
+    //   副作用: [pos_ を進める],
+    //   エラー: [形式・未知の名前は std::invalid_argument]
+    // }
+    Node parse_sum_range() {
+        skip_spaces();
+        const std::string_view name = read_word();
+        if (name.empty() || name.front() != '$')
+            throw std::invalid_argument("sum_range の最初の引数は $名前 である必要があります");
+        const auto index = library_.index_of(name.substr(1));
+        if (!index.has_value())
+            throw std::invalid_argument("未知の特徴量名です");
+        skip_spaces();
+        const std::string_view number = read_word();
+        std::int64_t count = 0;
+        const auto [ptr, ec] = std::from_chars(number.data(), number.data() + number.size(), count);
+        if (number.empty() || ec != std::errc() || ptr != number.data() + number.size())
+            throw std::invalid_argument("sum_range の反復数が整数ではありません");
+        skip_spaces();
+        if (pos_ >= text_.size() || text_[pos_] != ')')
+            throw std::invalid_argument("sum_range は閉じ括弧で終わる必要があります");
+        ++pos_;
+        return make_sum_range(*index, count);
+    }
+
     std::string_view text_;
     const FeatureLibrary& library_;
     ProgramLimits limits_;
@@ -445,6 +589,8 @@ std::string canonical_text_of(const Node& node, const FeatureLibrary& library) {
         return std::to_string(node.value);
     if (node.op == OpKind::Feature)
         return "$" + std::string(library.name(node.feature));
+    if (node.op == OpKind::SumRange)
+        return "(sum_range $" + std::string(library.name(node.feature)) + " " + std::to_string(node.value) + ")";
 
     std::vector<std::string> parts;
     parts.reserve(node.children.size());
@@ -478,6 +624,14 @@ Node make_feature(std::size_t feature) {
     return node;
 }
 
+Node make_sum_range(std::size_t start, std::int64_t count) {
+    Node node;
+    node.op = OpKind::SumRange;
+    node.feature = start;
+    node.value = count;
+    return node;
+}
+
 Node make_op(OpKind op, std::vector<Node> children) {
     Node node;
     node.op = op;
@@ -486,12 +640,13 @@ Node make_op(OpKind op, std::vector<Node> children) {
 }
 
 ValueType check_program(const Node& root, const FeatureLibrary& library, const ProgramLimits& limits) {
-    if (limits.max_ops < limits.max_nodes)
-        throw std::invalid_argument("max_ops は max_nodes 以上である必要があります");
     std::size_t nodes = 0;
     const ValueType type = check_node(root, library, limits, 1, nodes);
     if (type != ValueType::Int)
         throw std::invalid_argument("式の根は整数である必要があります");
+    // 費用は節点数と有界ループの反復数の和。評価時の演算数はこれを超えない。
+    if (cost_of(root) > limits.max_ops)
+        throw std::invalid_argument("式の費用が予算の上限を超えています");
     return type;
 }
 

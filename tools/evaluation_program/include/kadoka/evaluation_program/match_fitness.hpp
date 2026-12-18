@@ -8,8 +8,11 @@
 
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kadoka::evaluation_program {
@@ -37,5 +40,54 @@ struct MatchSettings {
 // }
 [[nodiscard]] double match_score(const alpha_beta::Evaluator& subject, const alpha_beta::Evaluator& reference,
                                  const MatchSettings& settings);
+
+// {
+//   責務: [LeagueResult: League の1組の対局結果（相手・局数・得点）],
+//   フィールド: [opponent_id: 相手の識別子（空でない ASCII の語）] [games: 局数（1以上）] [points: 得点（0以上 games 以下、0.5 刻み）]
+//   補足: [#302 の League 本体が出す結果の入力形式。League 未実装のため、ここでは形式と検査だけを定める]
+// }
+struct LeagueResult {
+    std::string opponent_id;
+    std::size_t games = 0;
+    double points = 0.0;
+};
+
+// {
+//   責務: [parse_league_results: League 結果の tab 区切りテキストを読み、形式を検査する],
+//   処理: [1: 1行目がヘッダー kadoka.league_results.v1 か確かめる] [2: 各行を opponent_id・games・points に分ける] [3: 値の範囲・0.5刻み・重複（相手ごとに1行）を検査する],
+//   引数: [text: LF 区切りのテキスト（末尾の改行を必要とする）],
+//   戻り値: [results: 読んだ結果（相手の順）],
+//   副作用: [なし],
+//   エラー: [形式・範囲・重複の不正は std::invalid_argument]
+// }
+[[nodiscard]] std::vector<LeagueResult>
+parse_league_results(std::string_view text); // #302 League 結果の入力形式（PARTICIPANT_REGISTRY_V1 と同じ検査方針）
+
+// {
+//   責務: [league_score: League 結果から相手をまたいだ得点率を求める],
+//   処理: [1: 空なら例外にする] [2: 得点の合計を局数の合計で割る],
+//   引数: [results: 結果（parse_league_results で検査済みであること）],
+//   戻り値: [score: [0,1] の得点率],
+//   副作用: [なし],
+//   エラー: [空の結果は std::invalid_argument]
+// }
+[[nodiscard]] double league_score(const std::vector<LeagueResult>& results);
+
+// {
+//   責務: [LeagueProvider: 個体の式から League の結果を得る関数（League 本体の接続点）],
+//   補足: [#302 の League が実装されるまで、呼び出し側が結果の供給元を与える]
+// }
+using LeagueProvider = std::function<std::vector<LeagueResult>(
+    const std::string& canonical_text)>; // #302 League 本体の接続点（未実装の依存）
+
+// {
+//   責務: [procedural_openings: 乱数の種から、手続き的に生成した開始局面の SFEN を作る（学習用と保留用を種で分ける）],
+//   処理: [1: 初期局面から、合法手を乱数で選んで指定手数だけ進める] [2: 終局になれば、そこで止める] [3: 局面の SFEN を集める],
+//   引数: [seed: 乱数の種] [count: 局面の数] [plies: 1局面あたりの手数],
+//   戻り値: [sfens: 開始局面の SFEN],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] std::vector<std::string> procedural_openings(std::uint64_t seed, std::size_t count, int plies);
 
 } // namespace kadoka::evaluation_program

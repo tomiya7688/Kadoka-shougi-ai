@@ -25,6 +25,12 @@ inline constexpr std::int64_t kValueLimit = std::int64_t{1} << 40;
 // #319 仮の値: 定数の絶対値の上限。係数として自然な範囲に収める。
 inline constexpr std::int64_t kMaxConstant = 1000000;
 
+// #319 仮の値: 正規化比（ratio）の尺度。a / (a + b) を千分率で返す。
+inline constexpr std::int64_t kRatioScale = 1000; // #319 仮の値（ratio の千分率の尺度）
+
+// #319 仮の値: 有界ループ（sum_range）の1回の最大の反復数。特徴量の表の大きさ以下にする。
+inline constexpr std::int64_t kMaxLoopCount = 16; // #319 仮の値（ループの上限。特徴量の表の大きさ以下）
+
 // {
 //   責務: [ValueType: 式の型（整数か真偽値）],
 //   補足: [Int と Bool は混ぜて演算できない。根の型は Int のみ]
@@ -36,7 +42,7 @@ enum class ValueType : std::uint8_t {
 
 // {
 //   責務: [OpKind: 式の演算の種類],
-//   補足: [Const と Feature は葉。Abs と Not は1引数。Clamp と If は3引数。他は2引数]
+//   補足: [Const と Feature と SumRange は葉（SumRange は特徴量の範囲と反復数を持つ）。Abs・Not・Log2・Sqrt は1引数。Clamp と If は3引数。他は2引数]
 // }
 enum class OpKind : std::uint8_t {
     Const,
@@ -58,12 +64,16 @@ enum class OpKind : std::uint8_t {
     Or,
     Not,
     If,
+    Log2,
+    Sqrt,
+    Ratio,
+    SumRange,
 };
 
 // {
 //   責務: [ProgramLimits: 式の大きさと評価の費用の上限を保持する],
-//   フィールド: [max_depth: 木の深さの上限（根は1）] [max_nodes: 節点数の上限] [max_ops: 1回の評価で数える演算の上限（max_nodes 以上であること）]
-//   補足: [#319 仮の値。既定は探索の葉で1回あたりの費用を抑えるための初期値。木は各節点を高々1回評価するため、max_nodes以下なら予算は超えない]
+//   フィールド: [max_depth: 木の深さの上限（根は1）] [max_nodes: 節点数の上限] [max_ops: 1回の評価の費用の上限。費用は節点数と有界ループの反復数の和]
+//   補足: [#319 仮の値。既定は探索の葉で1回あたりの費用を抑えるための初期値。費用の上限を検査で確かめるため、評価は予算を超えない]
 // }
 struct ProgramLimits {
     std::size_t max_depth = 12; // #319 仮の値
@@ -111,13 +121,22 @@ struct Node {
 
 // {
 //   責務: [check_program: 式が型・個数・範囲・大きさの制約を満たすかを確かめる],
-//   処理: [1: max_ops が max_nodes 以上か確かめる] [2: 各節点の個数・型・特徴量の番号・定数の範囲を確かめる] [3: 深さと節点数を確かめる] [4: 根が Int か確かめる],
+//   処理: [1: 各節点の個数・型・特徴量の番号・定数の範囲・反復数を確かめる] [2: 深さと節点数を確かめる] [3: 費用（節点数と反復数の和）が max_ops 以下か確かめる] [4: 根が Int か確かめる],
 //   引数: [root: 確かめる式] [library: 特徴量の表] [limits: 上限],
 //   戻り値: [type: 根の型（Int）],
 //   副作用: [なし],
 //   エラー: [制約違反は理由つきの std::invalid_argument]
 // }
 ValueType check_program(const Node& root, const FeatureLibrary& library, const ProgramLimits& limits);
+
+// {
+//   責務: [make_sum_range: 特徴量の範囲 [start, start+count) の合計を求める有界ループの葉を作る],
+//   引数: [start: 最初の特徴量の番号] [count: 反復数（1以上 kMaxLoopCount 以下）],
+//   戻り値: [node: 作った節点],
+//   副作用: [なし],
+//   エラー: [なし（範囲の確認は check_program で行う）]
+// }
+[[nodiscard]] Node make_sum_range(std::size_t start, std::int64_t count);
 
 // {
 //   責務: [type_of: 整合した式の節点の型を返す],

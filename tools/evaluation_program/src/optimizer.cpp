@@ -182,18 +182,30 @@ SearchResult run_program_search(const FeatureLibrary& library, const SearchConfi
         result.hall_of_fame.push_back(population.front());
         result.history.push_back(summarize(generation, population, evaluated, duplicates, rejected));
     }
+    result.population = population;
     return result;
 }
 
 HeldoutCheck check_heldout(const Individual& champion, const FitnessFunction& heldout, double reference_score,
-                           double train_fitness) {
+                           double train_fitness, const AntiOverfitPolicy& policy) {
+    if (!std::isfinite(policy.min_margin) || policy.min_margin < 0.0 || !std::isfinite(policy.max_gap) ||
+        policy.max_gap < 0.0)
+        throw std::invalid_argument("過適合の閾値は0以上の有限値である必要があります");
     HeldoutCheck check;
     check.train_fitness = train_fitness;
     check.heldout_score = heldout(champion.root);
     check.reference_score = reference_score;
-    // #319 仮の値: 参照と同じ以上なら通す（差の下限は実測の後に決める）
-    check.passes = check.heldout_score >= reference_score;
+    check.gap = train_fitness - check.heldout_score;
+    // 両方の閾値を事前に決めた値で判定する（学習で得た値の大きさに応じて変えない）
+    const bool beats_reference = check.heldout_score >= reference_score + policy.min_margin;
+    const bool gap_small = check.gap <= policy.max_gap;
+    check.passes = beats_reference && gap_small;
     return check;
+}
+
+HeldoutCheck check_heldout(const Individual& champion, const FitnessFunction& heldout, double reference_score,
+                           double train_fitness) {
+    return check_heldout(champion, heldout, reference_score, train_fitness, AntiOverfitPolicy{});
 }
 
 } // namespace kadoka::evaluation_program

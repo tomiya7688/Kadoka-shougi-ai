@@ -409,17 +409,23 @@ target_link_libraries(kadoka_position_metrics PRIVATE kadoka_shogi_alpha_beta)
 # { 責務: [kadoka_shogi_evaluation_program: 特徴量・型付きDSL・変異交叉・GP探索・対局適応度・記号 Expert の I/F を提供する（#319）], 依存: [kadoka_shogi_alpha_beta] }
 add_library(
   kadoka_shogi_evaluation_program
+  tools/evaluation_program/src/archive.cpp
   tools/evaluation_program/src/dsl.cpp
   tools/evaluation_program/src/feature_library.cpp
   tools/evaluation_program/src/match_fitness.cpp
   tools/evaluation_program/src/mutation.cpp
+  tools/evaluation_program/src/official_manifest.cpp
   tools/evaluation_program/src/optimizer.cpp
   tools/evaluation_program/src/program_evaluator.cpp
   tools/evaluation_program/src/symbolic_expert.cpp)
 
 target_include_directories(kadoka_shogi_evaluation_program PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/evaluation_program/include)
 
-target_link_libraries(kadoka_shogi_evaluation_program PUBLIC kadoka_shogi_alpha_beta)
+target_link_libraries(kadoka_shogi_evaluation_program PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_fushigi_tane_search: 公式 AI の探索を1回実行し、アーカイブ・manifest・登録入力・内訳を保存する（#319）], 依存: [kadoka_shogi_evaluation_program] }
+add_executable(kadoka_fushigi_tane_search tools/evaluation_program/official_search_main.cpp)
+target_link_libraries(kadoka_fushigi_tane_search PRIVATE kadoka_shogi_evaluation_program)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_evaluation_program_test: 特徴量・DSLの制約と評価・正準テキストとhash・変異交叉の決定性・GP探索・対局適応度・保留検査・Expert応答を検証する], 依存: [kadoka_shogi_evaluation_program] }

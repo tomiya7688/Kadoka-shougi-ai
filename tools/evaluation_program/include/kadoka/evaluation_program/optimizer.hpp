@@ -75,13 +75,15 @@ struct GenerationRecord {
 };
 
 // {
-//   責務: [SearchResult: 探索の結果（最良の個体・世代ごとの要約・殿堂・評価回数）],
-//   フィールド: [champion: 全世代を通した最良の個体] [history: 世代ごとの要約] [hall_of_fame: 各世代の最良個体（消さずに残す）] [evaluations: 適応度の計算回数]
+//   責務: [SearchResult: 探索の結果（最良の個体・世代ごとの要約・殿堂・最終集団・評価回数）],
+//   フィールド: [champion: 全世代を通した最良の個体] [history: 世代ごとの要約] [hall_of_fame: 各世代の最良個体（消さずに残す）]
+//   [population: 最終世代の集団（適応度の高い順）] [evaluations: 適応度の計算回数]
 // }
 struct SearchResult {
     Individual champion;
     std::vector<GenerationRecord> history;
     std::vector<Individual> hall_of_fame;
+    std::vector<Individual> population;
     std::size_t evaluations = 0;
 };
 
@@ -97,20 +99,42 @@ struct SearchResult {
                                               const FitnessFunction& fitness);
 
 // {
+//   責務: [AntiOverfitPolicy: 過適合の判定の閾値。探索の前に決めて、結果と共に保存する],
+//   フィールド: [min_margin: 参照の保留の値に足して上回る必要のある差（0以上）] [max_gap: 学習の値と保留の値の差の上限（0以上）]
+//   補足: [#319 仮の値。既定値は対局の得点（0〜1）のスケールで決めた初期値。実測の根拠は設計書に記録する]
+// }
+struct AntiOverfitPolicy {
+    double min_margin = 0.0; // #319 仮の値
+    double max_gap = 0.1;    // #319 仮の値（対局の得点の差で10ポイント）
+};
+
+// {
 //   責務: [HeldoutCheck: 保留（未見の局面・相手）での検査の結果],
-//   フィールド: [train_fitness: 学習側の適応度] [heldout_score: 保留側の適応度] [reference_score: 参照の保留側の適応度] [passes: 参照以上なら true]
+//   フィールド: [train_fitness: 学習側の適応度] [heldout_score: 保留側の適応度] [reference_score: 参照の保留側の適応度]
+//   [gap: 学習と保留の差（学習−保留）] [passes: 閾値を両方満たせば true]
 // }
 struct HeldoutCheck {
     double train_fitness = 0.0;
     double heldout_score = 0.0;
     double reference_score = 0.0;
+    double gap = 0.0;
     bool passes = false;
 };
 
 // {
-//   責務: [check_heldout: 個体を保留側の適応度で検査し、参照以上なら通す（過適合の検知）],
-//   処理: [1: 保留側の適応度を求める] [2: 参照の値と比べる（参照以上なら通す）],
-//   引数: [champion: 検査する個体] [heldout: 保留側の適応度の関数] [reference_score: 参照の保留側の適応度] [train_fitness: 学習側の適応度],
+//   責務: [check_heldout: 個体を保留側の適応度で検査し、事前に決めた閾値で通すか判定する（過適合の検知）],
+//   処理: [1: 保留側の適応度を求める] [2: 学習との差を求める] [3: 参照に min_margin を足した値以上か確かめる] [4: 差が max_gap 以下か確かめる],
+//   引数: [champion: 検査する個体] [heldout: 保留側の適応度の関数] [reference_score: 参照の保留側の適応度] [train_fitness: 学習側の適応度] [policy: 閾値],
+//   戻り値: [check: 検査の結果],
+//   副作用: [なし],
+//   エラー: [閾値が負または非有限なら std::invalid_argument]
+// }
+[[nodiscard]] HeldoutCheck check_heldout(const Individual& champion, const FitnessFunction& heldout,
+                                         double reference_score, double train_fitness, const AntiOverfitPolicy& policy);
+
+// {
+//   責務: [check_heldout: 既定の閾値（AntiOverfitPolicy の既定値）で保留検査を行う],
+//   引数: [champion: 検査する個体] [heldout: 保留側の適応度の関数] [reference_score: 参照の値] [train_fitness: 学習側の適応度],
 //   戻り値: [check: 検査の結果],
 //   副作用: [なし],
 //   エラー: [なし]

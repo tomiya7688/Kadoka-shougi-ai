@@ -10,6 +10,10 @@ namespace kadoka::evaluation_program {
 
 namespace {
 
+// #319 仮の値: 終盤とみなす非玉の駒数（盤上と持ち駒の合計）の上限。対局の実測で決めた値を設計書に記録する。
+constexpr std::int64_t kEndgamePieceThreshold =
+    16; // #319 仮の値: 終盤の判定に使う盤上の玉以外の駒数の上限（初期局面は両者合わせて38。テストで確認）
+
 // 手番側・相手側それぞれの項目数（names_ の順序と compute の順序を一致させる）
 constexpr std::size_t kPerSideCount = 15;
 
@@ -185,6 +189,7 @@ FeatureLibrary::FeatureLibrary() {
     }
     names_.push_back("ply");
     names_.push_back("non_king_pieces");
+    names_.push_back("phase_endgame");
 }
 
 std::size_t FeatureLibrary::size() const noexcept {
@@ -224,6 +229,8 @@ std::vector<std::int64_t> FeatureLibrary::compute(const shogi::Position& positio
     }
     values.push_back(static_cast<std::int64_t>(position.ply()));
     values.push_back(non_king);
+    // 終盤は非玉の駒数が閾値以下の局面（閾値は設計書の仮の値。#319）
+    values.push_back(non_king <= kEndgamePieceThreshold ? 1 : 0);
     return values;
 }
 

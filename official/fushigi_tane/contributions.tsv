@@ -1,0 +1,41 @@
+kadoka.evaluation_program_contribution.v1
+R	34ae226b7ddefc83	-8	1n1gk1snl/l1sr2gb1/pppp1ppp1/4p3p/9/4P4/PPPPKPPPP/1BS3RS1/LN1G1G1NL b - 13
+E	r	sub	-8
+E	r.0	if	0
+E	r.0.0	le	0
+E	r.0.0.0	const	3
+E	r.0.0.1	const	-5
+E	r.0.2	feature	0
+E	r.1	max	8
+E	r.1.0	const	8
+E	r.1.1	feature	1
+R	34ae226b7ddefc83	-8	ln1g1kgnl/2s2srb1/pppppp1pp/6p2/4P4/9/PPPP1PPPP/2SRK4/LNBG1GSNL b - 13
+E	r	sub	-8
+E	r.0	if	0
+E	r.0.0	le	0
+E	r.0.0.0	const	3
+E	r.0.0.1	const	-5
+E	r.0.2	feature	0
+E	r.1	max	8
+E	r.1.0	const	8
+E	r.1.1	feature	1
+R	34ae226b7ddefc83	-8	lrs1g1snl/3k2gb1/npppppppp/p8/9/6P2/PPPPPP1PP/1B1S2GRL/LN1G1KSN1 b - 13
+E	r	sub	-8
+E	r.0	if	0
+E	r.0.0	le	0
+E	r.0.0.0	const	3
+E	r.0.0.1	const	-5
+E	r.0.2	feature	0
+E	r.1	max	8
+E	r.1.0	const	8
+E	r.1.1	feature	1
+R	34ae226b7ddefc83	-8	lns4nl/1r1kgsgb1/pppp1ppp1/4p3p/9/2PP5/PP2PPPPP/1B2G3R/LNS1KGSNL b - 13
+E	r	sub	-8
+E	r.0	if	0
+E	r.0.0	le	0
+E	r.0.0.0	const	3
+E	r.0.0.1	const	-5
+E	r.0.2	feature	0
+E	r.1	max	8
+E	r.1.0	const	8
+E	r.1.1	feature	1

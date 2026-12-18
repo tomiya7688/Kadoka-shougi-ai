@@ -1,7 +1,12 @@
 #include "kadoka/evaluation_program/match_fitness.hpp"
 
+#include "kadoka/evaluation_program/mutation.hpp"
+#include "kadoka/movegen.hpp"
 #include "kadoka/terminal.hpp"
 
+#include <cmath>
+#include <cstdlib>
+#include <sstream>
 #include <stdexcept>
 
 namespace kadoka::evaluation_program {
@@ -86,6 +91,78 @@ double match_score(const alpha_beta::Evaluator& subject, const alpha_beta::Evalu
         games += 2;
     }
     return total / static_cast<double>(games);
+}
+
+std::vector<LeagueResult> parse_league_results(std::string_view text) {
+    // 形式: 1行目 "kadoka.league_results.v1"、以後 "相手ID\t局数\t得点" の行（LF 区切り、末尾改行必須）
+    const std::string header = "kadoka.league_results.v1";
+    if (text.empty() || text.back() != '\n')
+        throw std::invalid_argument("League 結果は末尾の改行が必要です");
+    std::istringstream stream{std::string(text)};
+    std::string line;
+    if (!std::getline(stream, line) || line != header)
+        throw std::invalid_argument("League 結果のヘッダーが不正です");
+    std::vector<LeagueResult> results;
+    std::vector<std::string> seen;
+    while (std::getline(stream, line)) {
+        const auto first = line.find('\t');
+        const auto second = first == std::string::npos ? std::string::npos : line.find('\t', first + 1);
+        if (second == std::string::npos || line.find('\t', second + 1) != std::string::npos)
+            throw std::invalid_argument("League 結果の列数が不正です");
+        LeagueResult result;
+        result.opponent_id = line.substr(0, first);
+        if (result.opponent_id.empty() || result.opponent_id.find(' ') != std::string::npos)
+            throw std::invalid_argument("相手の識別子が不正です");
+        const std::string games_text = line.substr(first + 1, second - first - 1);
+        const std::string points_text = line.substr(second + 1);
+        char* end = nullptr;
+        const long long games = std::strtoll(games_text.c_str(), &end, 10);
+        if (games_text.empty() || *end != '\0' || games < 1)
+            throw std::invalid_argument("局数は1以上の整数である必要があります");
+        result.games = static_cast<std::size_t>(games);
+        result.points = std::strtod(points_text.c_str(), &end);
+        if (points_text.empty() || *end != '\0' || !std::isfinite(result.points))
+            throw std::invalid_argument("得点が数値ではありません");
+        if (result.points < 0.0 || result.points > static_cast<double>(result.games))
+            throw std::invalid_argument("得点は0以上で局数以下である必要があります");
+        if (std::fmod(result.points * 2.0, 1.0) != 0.0)
+            throw std::invalid_argument("得点は0.5刻みである必要があります");
+        for (const auto& id : seen) {
+            if (id == result.opponent_id)
+                throw std::invalid_argument("相手の行が重複しています");
+        }
+        seen.push_back(result.opponent_id);
+        results.push_back(result);
+    }
+    return results;
+}
+
+double league_score(const std::vector<LeagueResult>& results) {
+    if (results.empty())
+        throw std::invalid_argument("League の結果が空です");
+    double points = 0.0;
+    std::size_t games = 0;
+    for (const auto& result : results) {
+        points += result.points;
+        games += result.games;
+    }
+    return points / static_cast<double>(games);
+}
+
+std::vector<std::string> procedural_openings(std::uint64_t seed, std::size_t count, int plies) {
+    std::vector<std::string> sfens;
+    SplitMix64 rng(seed);
+    for (std::size_t i = 0; i < count; ++i) {
+        shogi::Position position = shogi::Position::startpos();
+        for (int ply = 0; ply < plies; ++ply) {
+            const auto legal = shogi::generate_legal_moves(position);
+            if (legal.empty())
+                break;
+            position = position.after_move(legal[static_cast<std::size_t>(rng.below(legal.size()))]);
+        }
+        sfens.push_back(position.to_sfen());
+    }
+    return sfens;
 }
 
 } // namespace kadoka::evaluation_program

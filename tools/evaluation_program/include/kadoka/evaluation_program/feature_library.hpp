@@ -18,11 +18,11 @@
 namespace kadoka::evaluation_program {
 
 // 特徴量表の版。Evaluation Program の identity に含める。
-inline constexpr std::string_view kFeatureLibraryVersion = "feature_library_v1";
+inline constexpr std::string_view kFeatureLibraryVersion = "feature_library_v2";
 
 // {
 //   責務: [FeatureLibrary: 特徴量の名前と計算を固定順で提供する],
-//   処理: [1: 名前の表を作る（手番側・相手側の各15項目と、局面全体の2項目）] [2: 局面から全項目を同じ順で計算する],
+//   処理: [1: 名前の表を作る（手番側・相手側の各15項目と、局面全体の3項目）] [2: 局面から全項目を同じ順で計算する],
 //   フィールド: [names_: 特徴量の名前（添字が特徴量の番号）]
 //   補足: [手番側（own）は局面の手番の側、相手側（opp）はその反対。相手側の機動力は反転局面の合法手で数える。手番側が王手されている時は玉を取る手を除いた疑似合法手で近似する（#319 MobilityTerm と同じ近似）]
 // }

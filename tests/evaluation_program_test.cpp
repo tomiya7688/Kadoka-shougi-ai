@@ -1,9 +1,11 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/attack.hpp"
+#include "kadoka/evaluation_program/archive.hpp"
 #include "kadoka/evaluation_program/dsl.hpp"
 #include "kadoka/evaluation_program/feature_library.hpp"
 #include "kadoka/evaluation_program/match_fitness.hpp"
 #include "kadoka/evaluation_program/mutation.hpp"
+#include "kadoka/evaluation_program/official_manifest.hpp"
 #include "kadoka/evaluation_program/optimizer.hpp"
 #include "kadoka/evaluation_program/program_evaluator.hpp"
 #include "kadoka/evaluation_program/symbolic_expert.hpp"
@@ -89,7 +91,7 @@ std::int64_t eval_text(const std::string& text) {
 // }
 void test_feature_library() {
     const FeatureLibrary& library = FeatureLibrary::v1();
-    require(library.size() == 32, "特徴量の数が32ではありません");
+    require(library.size() == 33, "特徴量の数が33ではありません");
     for (std::size_t i = 0; i < library.size(); ++i) {
         const auto index = library.index_of(library.name(i));
         require(index.has_value() && *index == i, "名前から番号へ戻せません");
@@ -105,6 +107,8 @@ void test_feature_library() {
     require(values[*library.index_of("opp_legal_moves")] == 30, "相手側の合法手数を反転局面で数えられていません");
     require(values[*library.index_of("own_in_check")] == 0, "初期局面で王手になっています");
     require(values[*library.index_of("non_king_pieces")] == 38, "非玉の駒の合計が38ではありません");
+    require(values[*library.index_of("phase_endgame")] == 0, "初期局面が終盤になっています");
+    require(kadoka::evaluation_program::kFeatureLibraryVersion == "feature_library_v2", "特徴量表の版が違います");
 
     // 乱数で進めた対局の全局面で計算できる（王手の局面も含む。以前は相手側の合法手生成が玉を取る手で失敗した）
     SplitMix64 walk(5);
@@ -140,6 +144,19 @@ void test_dsl_semantics() {
     require(eval_text("(mul (mul 1000000 1000000) 1000000)") == kValueLimit, "積の飽和が不正です");
     require(eval_text("(mul -1000000 (mul 1000000 1000000))") == -kValueLimit, "負の積の飽和が不正です");
     require(eval_text("(min 3 -2)") == -2 && eval_text("(max 3 -2)") == 3, "min / max が不正です");
+    require(eval_text("(log2 1000)") == 9 && eval_text("(log2 0)") == 0, "log2 が不正です");
+    require(eval_text("(sqrt 50)") == 7 && eval_text("(sqrt -3)") == 0, "sqrt が不正です");
+    require(eval_text("(ratio 1 3)") == 250 && eval_text("(ratio 0 0)") == 0, "ratio が不正です");
+    require(eval_text("(ratio -2 4)") == -1000, "負の分子の ratio が不正です");
+
+    // 有界ループ: 特徴量 own_pawn と次の特徴量の合計
+    const FeatureLibrary& library = FeatureLibrary::v1();
+    std::vector<std::int64_t> features(library.size(), 0);
+    features[*library.index_of("own_pawn")] = 3;
+    features[*library.index_of("own_lance")] = 4;
+    const Node loop = parse_program("(sum_range $own_pawn 2)", library, ProgramLimits{});
+    require(evaluate_program(loop, features, 64, nullptr).value == 7, "有界ループの合計が不正です");
+    require(to_canonical_text(loop, library) == "(sum_range $own_pawn 2)", "有界ループの正準テキストが不正です");
     std::cout << "ok: dsl_semantics\n";
 }
 
@@ -159,6 +176,12 @@ void test_dsl_limits() {
     expect_invalid("(add 1 2) x", limits, "末尾の余分な文字が拒否されません");
     expect_invalid("(add 1", limits, "閉じていない括弧が拒否されません");
     expect_invalid("(add 1 1000001)", limits, "定数の範囲外が拒否されません");
+    expect_invalid("(sum_range $own_pawn 17)", limits, "有界ループの反復数の上限が効いていません");
+    expect_invalid("(sum_range $own_pawn)", limits, "有界ループの反復数の欠落が拒否されません");
+    expect_invalid("(sum_range $phase_endgame 2)", limits, "有界ループの範囲外が拒否されません");
+    ProgramLimits cheap;
+    cheap.max_ops = 10;
+    expect_invalid("(sum_range $own_pawn 16)", cheap, "有界ループの費用が予算を超えても拒否されません");
 
     ProgramLimits shallow;
     shallow.max_depth = 2;
@@ -303,7 +326,7 @@ void test_expert_response() {
     }
     require(response.contributions.size() == 2, "根の直下の寄与が2つではありません");
     require(response.confidence >= 0.0 && response.confidence <= 1.0, "確信度が範囲外です");
-    require(response.feature_library_version == "feature_library_v1" && response.dsl_version == "dsl_v1",
+    require(response.feature_library_version == "feature_library_v2" && response.dsl_version == "dsl_v1",
             "版の記録が不正です");
     require(response.program_hash == evaluator.hash(), "応答の identity が式と一致しません");
     std::cout << "ok: expert_response\n";
@@ -387,6 +410,96 @@ void test_match_fitness() {
     std::cout << "ok: match_fitness\n";
 }
 
+// 責務: 系譜つきの探索結果の保存と読込、貢献記録の往復、League 入力の検証、保留検査の閾値、公式 manifest を確かめる
+void test_archive_league_and_manifest() {
+    const FeatureLibrary& library = FeatureLibrary::v1();
+    const auto features = library.compute(Position::startpos());
+    const FitnessFunction fitness = [&features](const Node& root) {
+        const EvalOutcome outcome = evaluate_program(root, features, ProgramLimits{}.max_ops, nullptr);
+        return -std::abs(static_cast<double>(outcome.value) - 10.0);
+    };
+    SearchConfig config;
+    config.seed = 5;
+    config.population_size = 4;
+    config.generations = 2;
+    config.offspring_per_generation = 6;
+    const SearchResult result = run_program_search(library, config, fitness);
+
+    // 探索結果の往復: 最良・集団・殿堂・系譜が復元される
+    const std::string archive = serialize_search_archive(result, library);
+    const SearchResult restored = deserialize_search_archive(archive, library, ProgramLimits{});
+    require(restored.champion.hash == result.champion.hash, "保存後に最良の式が一致しません");
+    require(restored.population.size() == result.population.size(), "保存後に集団の数が一致しません");
+    require(restored.hall_of_fame.size() == result.hall_of_fame.size(), "保存後に殿堂の数が一致しません");
+    require(restored.history.size() == result.history.size(), "保存後に世代の要約の数が一致しません");
+    require(restored.evaluations == result.evaluations, "保存後に評価回数が一致しません");
+    require(restored.champion.lineage.size() == result.champion.lineage.size(), "保存後に系譜が一致しません");
+    require(serialize_search_archive(restored, library) == archive, "保存の再現性が一致しません");
+
+    bool archive_rejected = false;
+    try {
+        (void)deserialize_search_archive("kadoka.wrong.v1\n", library, ProgramLimits{});
+    } catch (const std::invalid_argument&) {
+        archive_rejected = true;
+    }
+    require(archive_rejected, "ヘッダーが不正な保存を拒否しません");
+
+    // 貢献記録の往復
+    const ProgramEvaluator evaluator(make_pure_symbolic_reference(library), library, ProgramLimits{});
+    const ContributionRecord record = make_contribution_record(evaluator, Position::startpos());
+    const std::string contributions = serialize_contributions({record});
+    const auto loaded = deserialize_contributions(contributions);
+    require(loaded.size() == 1, "貢献記録の件数が一致しません");
+    require(loaded.front().program_hash == record.program_hash, "貢献記録の式の識別子が一致しません");
+    require(loaded.front().score == record.score, "貢献記録の得点が一致しません");
+    require(loaded.front().entries.size() == record.entries.size(), "貢献記録の内訳の数が一致しません");
+
+    // League 入力: 正しい形式は読め、不正な形式は拒否される
+    const auto league = parse_league_results("kadoka.league_results.v1\nalpha\t10\t6.5\nbeta\t4\t2\n");
+    require(league.size() == 2, "League 結果の件数が不正です");
+    require(std::abs(league_score(league) - 8.5 / 14.0) < 1e-9, "League の得点率が不正です");
+    const std::vector<std::string> bad_league_texts = {
+        "alpha\t10\t6.5\n",                                     // ヘッダーなし
+        "kadoka.league_results.v1\nalpha\t10\t6.5",             // 末尾の改行なし
+        "kadoka.league_results.v1\nalpha\t10\t6.3\n",           // 0.5刻みでない
+        "kadoka.league_results.v1\nalpha\t10\t11\n",            // 局数を超える
+        "kadoka.league_results.v1\nalpha\t0\t0\n",              // 局数が0
+        "kadoka.league_results.v1\nalpha\t2\t1\nalpha\t2\t1\n", // 相手の重複
+    };
+    for (const auto& text : bad_league_texts) {
+        bool league_rejected = false;
+        try {
+            (void)parse_league_results(text);
+        } catch (const std::invalid_argument&) {
+            league_rejected = true;
+        }
+        require(league_rejected, "不正な League 入力を拒否しません");
+    }
+
+    // 保留検査: 事前に決めた閾値（最小の差 0.0、許容する差 0.1）で判定する
+    const FitnessFunction same = [](const Node&) { return 0.5; };
+    const HeldoutCheck pass = check_heldout(result.champion, same, 0.5, 0.5, AntiOverfitPolicy{});
+    require(pass.passes, "差が閾値内の個体が通りません");
+    const HeldoutCheck low = check_heldout(result.champion, same, 0.6, 0.5, AntiOverfitPolicy{});
+    require(!low.passes, "参照を下回る個体が通ってしまいます");
+    const HeldoutCheck gap = check_heldout(result.champion, same, 0.0, 0.9, AntiOverfitPolicy{});
+    require(!gap.passes, "学習と保留の差が閾値を超えても通ってしまいます");
+
+    // 公式 manifest と登録テキスト: 系譜と League の依存が記録される
+    OfficialRun run;
+    run.config = config;
+    run.train_openings = procedural_openings(7, 2, 4);
+    run.heldout_openings = procedural_openings(8, 2, 4);
+    run.result = result;
+    run.heldout = pass;
+    const std::string manifest = build_manifest_json(run, library);
+    require(manifest.find("\"depends_on\": \"#302\"") != std::string::npos,
+            "League の依存番号が manifest にありません");
+    require(manifest.find("not_registered") != std::string::npos, "登録状態が manifest にありません");
+    require(!build_registry_text(run, library).empty(), "登録テキストが空です");
+    std::cout << "ok: archive_league_manifest\n";
+}
+
 } // namespace
 
 int main() {
@@ -400,6 +513,7 @@ int main() {
         test_expert_response();
         test_search_program();
         test_match_fitness();
+        test_archive_league_and_manifest();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_evaluation_program_test failed: " << error.what() << '\n';
         return EXIT_FAILURE;

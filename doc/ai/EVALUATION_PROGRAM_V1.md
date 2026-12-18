@@ -5,7 +5,9 @@
 
 ## 要約
 
-不気味な種は、重みを学習する評価関数ではなく、局面から計算できる特徴量（Feature Library v1）を部品にし、型付きの式（Evaluation DSL v1）として書かれた評価プログラムを変異・交叉・選択で改良する AI です。最終成果物は重み行列ではなく、正準テキスト・hash・版を持つ式です。v1 では、特徴量表・安全な式の評価器・正準形と hash・係数と構造と交叉の変異・GP の基準の探索・対局による適応度・保留検査・記号 Expert の応答形式を、`kadoka_shogi_evaluation_program` として実装しました。公式 AI としての League 登録、殿堂の永続化、メリースライムとの接続は未実装です。
+不気味な種は、重みを学習する評価関数ではなく、局面から計算できる特徴量（Feature Library v2）を部品にし、型付きの式（Evaluation DSL v1）として書かれた評価プログラムを変異・交叉・選択で改良する AI です。最終成果物は重み行列ではなく、正準テキスト・hash・版・系譜を持つ式です。
+
+v1 では、特徴量表・安全な式の評価器（対数・平方根・正規化比・有界ループを含む）・正準形と hash・係数と構造と交叉の変異・GP の探索・対局による適応度（先後入替え、League 結果の入力形式と検査を含む）・保留検査（事前に決めた閾値）・探索結果と貢献記録と系譜の保存・公式 manifest と個体の登録入力・記号 Expert の応答形式を、`kadoka_shogi_evaluation_program` として実装しました。League 本体の対局、AI Pool・League への登録、メリースライムとの接続は未実装です（#302・#317・#16 に依存）。
 
 ## 目的と非目標
 
@@ -17,27 +19,32 @@
 
 | 層 | 実装 | 役割 |
 | --- | --- | --- |
-| 特徴量表 | `feature_library.hpp/.cpp` | 32 個の観測量を固定順の整数で返す（駒数・持ち駒・利き・王周り・浮き駒・合法手数・王手・手数） |
+| 特徴量表 | `feature_library.hpp/.cpp` | 33 個の観測量を固定順の整数で返す（駒数・持ち駒・利き・王周り・浮き駒・合法手数・王手・手数・終盤判定） |
 | 式の DSL | `dsl.hpp/.cpp` | 型付き AST（整数・真偽値）、制約検査、正準テキスト、読み込み、hash、有限予算の評価、記録 |
 | 変異と交叉 | `mutation.hpp/.cpp` | SplitMix64 による決定的な乱数。係数変異・構造変異・部分木交叉を別の種類として記録 |
 | 評価器 | `program_evaluator.hpp/.cpp` | 式を `alpha_beta::Evaluator` として使う。内訳の記録。参照式 `pure_symbolic_evaluation_v1` |
-| 最適化 | `optimizer.hpp/.cpp` | 集団・トーナメント選択・重複除去・殿堂・世代要約・保留検査 |
-| 対局適応度 | `match_fitness.hpp/.cpp` | 固定の開始局面で先後を入れ替えて指し、αβ探索で勝率を返す |
+| 最適化 | `optimizer.hpp/.cpp` | 集団・トーナメント選択・重複除去・殿堂・世代要約・系譜・保留検査 |
+| 対局適応度 | `match_fitness.hpp/.cpp` | 固定の開始局面（手続き的な生成を含む）で先後を入れ替えて指し、勝率を返す。League 結果の入力形式と検査 |
+| 保存 | `archive.hpp/.cpp` | 探索結果（個体・集団・殿堂・系譜・世代）と貢献記録の保存と読込。hash は読込時に再計算して検査する |
+| 公式 manifest | `official_manifest.hpp/.cpp` | 公式実行の manifest（JSON テキスト）と AI Pool 登録の入力（registry 形式）を作る。登録はしない |
+| 実行ツール | `official_search_main.cpp`（`kadoka_fushigi_tane_search`） | 公式設定で探索し、保存と manifest と登録入力を出力する |
 | Expert I/F | `symbolic_expert.hpp/.cpp` | 評価値・候補順位・寄与・確信度・版を1つの応答にまとめる |
 
 ## DSL v1 の規則
 
 - 型は整数（Int）と真偽値（Bool）。根は Int。`if` は両枝の型を揃える。
 - 演算: 定数、特徴量、`add sub mul div min max abs clamp lt le gt ge eq and or not if`。
-- 整数の飽和: 結果は `kValueLimit` の範囲に収める（#319 仮の値）。積は割り算で上限を確かめ、オーバーフローを起こさない。
+- 対数・平方根・正規化比（Issue の「log/sqrt等の安全な変換」「normalized ratios」）: `log2`（0以下は0、床の対数）、`sqrt`（負は0、整数平方根の床）、`ratio`（`a / (a + b) * kRatioScale`、分母0は0）。`kRatioScale = 1000` は #319 仮の値。
+- 有界ループ（Issue の「bounded loop」）: `(sum_range $特徴量 N)` は特徴量の番号から N 個の和を取る。N は 1 以上 `kMaxLoopCount`（16、#319 仮の値）以下。反復は予算（`max_ops`）に数えるため、無限ループも長時間の計算も起きない。
+- 整数の飽和: 結果は `kValueLimit`（2^40）の範囲に収める。積は割り算で上限を確かめ、オーバーフローを起こさない。
 - 0除算は 0。整数の除算は 0 方向へ切り捨てる。NaN と Inf は整数だけなので発生しない。
-- 再帰・ループ・外部入出力は持たない。深さは `max_depth` で検査する。
-- 予算: 節点は高々1回しか評価されないので、`max_nodes` 以下の式は `max_ops` 以下で完了する。検査済みの式の評価は予算超過しない。
+- 再帰・外部入出力は持たない。深さは `max_depth` で検査する。
+- 予算: 検査の費用は「節点数 + ループの反復の和」で、`max_ops` 以下の式だけを受け付ける。評価は同じ費用を超えない。
 - 正準テキスト: 可換な演算（add・mul・min・max・eq・and・or）の子は辞書順に並べる。`program_hash` は `dsl_v1` の版と正準テキストの FNV-1a 64 bit で、16 桁の16進。
 
-## Feature Library v1
+## Feature Library v2
 
-手番側（own）と相手側（opp）に同じ 15 項目を置き、最後に `ply` と `non_king_pieces` を加えます（計 32）。各項目は、駒の点数のような完成した価値判断を含みません。
+手番側（own）と相手側（opp）に同じ 15 項目を置き、最後に `ply`・`non_king_pieces`・`phase_endgame` を加えます（計 33）。各項目は、駒の点数のような完成した価値判断を含みません。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -48,91 +55,126 @@
 | `control` | その側の利きがあるマスの数 |
 | `hanging` | 相手の利きを受け、自分の利きが無い玉以外の駒の数 |
 | `hand_total` | 持ち駒の総数 |
-| `legal_moves` | その側の合法手数。相手側は手番を反転した局面で数える。手番側が王手されている時は玉を取る手を除いた疑似合法手で近似する（`MobilityTerm` と同じ近似） |
+| `legal_moves` | その側の合法手数。相手側は手番を反転した局面で数える。手番側が王手されている時は玉を取る手を除いた疑似合法手で近似する（後述の「engine の invalid capture」の扱い） |
 | `in_check` | その側の玉が王手されていれば1 |
+| `ply` | 手数 |
+| `non_king_pieces` | 両者の盤上の玉以外の駒数 |
+| `phase_endgame` | `non_king_pieces` が `kEndgamePieceThreshold`（16、#319 仮の値）以下なら1。初期局面は38なので0 |
 
-名前と順序は `feature_library_v1` の一部です。変えるときは版を上げます。
+名前と順序は `feature_library_v2` の一部です。変えるときは版を上げます。
 
 ## 変異・交叉・探索
 
 - 係数変異（`const_shift` `const_reset`）: 定数の値だけを変える。
-- 構造変異（`subtree_replace` `operator_change` `branch_insert` `subexpression_reuse`）: 木の形を変える。
+- 構造変異（`subtree_replace` `operator_change` `branch_insert` `subexpression_reuse`）と新しい演算（対数・平方根・正規化比・有界ループ・If の枝）: 木の形を変える。
 - 交叉（`subtree_crossover`）: 両親の整数の部分木を交換する。
 - 制約を満たさない子は採用せず、`kMutationAttempts` まで作り直す（#319 仮の値）。
 - 探索 `run_program_search`: 初期集団を作り、各世代でトーナメント選択して子を作り、identity で重複を捨て、適応度の高い順に集団の大きさまで残す。各世代の最良を殿堂に残し、消さない。罰則 `complexity_penalty` は既定 0。
-- 系譜（provenance）: 個体ごとに、世代・種類・操作名・親 hash・子 hash を記録する。
+- 系譜（provenance）: 個体ごとに、世代・種類・操作名・親 hash・子 hash を記録する。`archive.tsv` の `lineage` 列に保存する。
+
+## 保存と貢献記録（archive）
+
+- 探索結果の保存: `serialize_search_archive` が次の行を書く。版（`kadoka.evaluation_program_archive.v1`、feature_library、dsl）、評価回数、`individual` 行（`champion` `population` `hall` の区別、世代、適応度、hash、正準テキスト、系譜）、`generation` 行（世代の要約）。
+- 読込: `deserialize_search_archive` は正準テキストを読み戻して hash を再計算し、一致しなければ拒否する。版・ヘッダーが違う場合も拒否する。
+- 貢献記録: `make_contribution_record` は1局面の評価の内訳（`EvaluationTrace` の節点の経路・演算・値）を記録する。`serialize_contributions`（`kadoka.evaluation_program_contribution.v1`）で R 行（式の hash・SFEN・得点）と E 行（内訳）を保存する。読込で往復できる。
+- ファイル: `save_text_file` は保存先のテキストを書く。
 
 ## 対局適応度と保留検査
 
 - `match_score`: 開始局面ごとに先後を入れ替えて2局指す。手は `AlphaBetaSearch`（深さ既定1、ノード上限 100000。#319 仮の値）で選ぶ。終局は `adjudicate_terminal_position`、手数上限（既定 40。#319 仮の値）は駒の差で判定する。引き分けは0.5点。
-- `check_heldout`: 未見の開始局面（保留側）でその個体の適応度を求め、参照の値以上なら通す。差の下限 0 は #319 仮の値で、実測の後に決める。
+- 手続き的な開始局面 `procedural_openings(seed, count, plies)`: SplitMix64 で合法手を選んで作る。学習と保留で別の seed を使う。
+- League 結果（#302 に依存）: `parse_league_results` は `kadoka.league_results.v1` の tab 区切り（相手ID・局数・得点）を読み、局数1以上・得点は0以上で局数以下・0.5刻み・相手ごとに1行（重複拒否）を検査する。`league_score` は得点率を返す。`LeagueProvider` は League 本体が結果を出す接続点で、本体は未実装（#302）。
+- `check_heldout`（保留検査）: 事前に決めた `AntiOverfitPolicy`（`min_margin` 0.0、`max_gap` 0.1、どちらも #319 仮の値）で判定する。通過条件は「保留側の値 ≥ 参照の保留側の値 + min_margin」かつ「学習側と保留側の差 ≤ max_gap」。結果は `HeldoutCheck`（学習・保留・参照・差・通過）で返す。
 
-## Expert I/F
+## 公式 manifest と登録入力
 
-`answer_symbolic_expert` は、局面の評価値、合法手の順位（指した後の評価を手番側の視点に直したもの）、根の直下の節点の値（寄与）、確信度、式の hash と版を返します。確信度は1位と2位の差 `gap` から `gap / (gap + 100)` で求めます。100 は `CONFIDENCE_SCORER_V1` の基準値を借りた #319 仮の値です。選択肢が1つなら1、無ければ0です。
+- `kadoka_fushigi_tane_search [出力先]` は公式の設定（下の仮の値）で探索し、次を出力します。`archive.tsv`（探索結果）、`contributions.tsv`（champion の貢献記録）、`manifest.json`（manifest）、`participant_registry.tsv`（個体の登録入力）。
+- manifest（`kadoka.evaluation_program_manifest.v1`）: 式の正準テキスト・hash・世代・適応度、版、探索の設定、上限、適応度の定義（対局・参照・開始局面）、保留検査の閾値と結果、League の状態（`not_registered`、依存 `#302`）、個体の登録入力（identity・種類・族・層・config hash）。
+- 登録入力: `participant_id` は `PARTICIPANT_REGISTRY_V1`（`kadoka::best::serialize_registry`）の形式。`model_version` は `feature_library_v2_dsl_v1` の ASCII 語（`+` は登録の検査で拒否されるため使わない）。
+- 登録しない: AI Pool・League への投入は #302 の League 本体に依存するため行いません。
 
 ## 仮の値（#319）
 
-以下は設計で決まらなかったため、既存の値を参考に置いた初期値です。学習や対局の成績で変えるとき、この表と代入箇所を同時に更新します。
+以下は設計で決まらなかったため、既存の値や実行の観測を参考に置いた初期値です。コード側は同じ行に `#319 仮の値` を書いています。
 
-| 値 | 置いた値 | 場所 |
-| --- | --- | --- |
-| 整数の飽和範囲 | 2^40 | `dsl.hpp` の `kValueLimit` |
-| 定数の絶対値の上限 | 1000000 | `dsl.hpp` の `kMaxConstant` |
-| 式の上限（深さ・節点数・演算数） | 12・64・64 | `dsl.hpp` の `ProgramLimits` |
-| 評価値の飽和 | 100000 | `program_evaluator.hpp` の `kMaxEvalScore`（詰み点より小さい） |
-| 変異の再試行 | 8 回、初期の生成 64 回/個体 | `mutation.hpp` と `optimizer.cpp` |
-| 探索の集団・世代・子の数 | 6・3・12 | `optimizer.hpp` の `SearchConfig` |
-| 対局の手数・深さ・ノード | 40・1・100000 | `match_fitness.hpp` の `MatchSettings` |
-| 確信度の基準の差 | 100 cp | `symbolic_expert.cpp` |
-| 保留検査の差の下限 | 0 | `optimizer.cpp` の `check_heldout` |
+| 値 | 置いた値 | 場所 | 根拠・状態 |
+| --- | --- | --- | --- |
+| 整数の飽和範囲 | 2^40 | `dsl.hpp` の `kValueLimit` | 既存の DSL 規則の初期値。実測なし |
+| 定数の絶対値の上限 | 1000000 | `dsl.hpp` の `kMaxConstant` | 同上 |
+| 比の尺度 | 1000 | `dsl.hpp` の `kRatioScale` | 千分率。実測なし |
+| ループの反復上限 | 16 | `dsl.hpp` の `kMaxLoopCount` | 特徴量表の大きさ（33）以下。実測なし |
+| 終盤判定の駒数 | 16 | `feature_library.cpp` の `kEndgamePieceThreshold` | 初期局面の駒数は38。16 以下を終盤とする。対局の実測は未実施 |
+| 式の上限（深さ・節点数・演算数） | 12・64・64 | `dsl.hpp` の `ProgramLimits` | 実行の観測なし。公式実行で式が上限に当たらないことを確認 |
+| 評価値の飽和 | 100000 | `program_evaluator.hpp` の `kMaxEvalScore` | 詰み点より小さい値 |
+| 変異の再試行 | 8 回、初期の生成 64 回/個体 | `mutation.hpp` と `optimizer.cpp` | 実測なし |
+| 探索の集団・世代・子の数 | 4・2・6（公式）、既定 6・3・12 | `official_search_main.cpp`、`optimizer.hpp` | 公式の実行は 約1分46秒（1回）。広げると時間が伸びるため小さく置いた |
+| 対局の手数・深さ・ノード | 40・1・100000 | `match_fitness.hpp`、`official_search_main.cpp` | 手数の実測は未実施。深さ1は実行時間の制約による |
+| 学習・保留の開始局面 | 学習 4 局面（手数10）、保留 4 局面（手数12）、seed 101・202 | `official_search_main.cpp` | 公式実行の固定値。未見の定跡の集合は未実装（#302 の League と合わせて検討） |
+| 保留検査の差の下限 | 0.0 | `optimizer.hpp` の `AntiOverfitPolicy::min_margin` | 実測: 公式実行で champion の保留 0.5、参照の保留 0.0。差 0。参照より低くならない条件として置いた |
+| 保留検査の許容差 | 0.1 | `optimizer.hpp` の `AntiOverfitPolicy::max_gap` | 実測: 公式実行の学習と保留の差は 0（4 局面・1 回の実行のみ）。対局の分散の実測は未実施のため、分散から決め直す |
+| 確信度の基準の差 | 100 cp | `symbolic_expert.cpp` | `CONFIDENCE_SCORER_V1` の基準を借用 |
 
-## Issue #319 の完了条件と対応
+## 実行の観測（公式実行 1 回、seed 1）
 
-状態の凡例: 達成＝実装とテストが揃う。部分＝一部のみ。未達＝未実装。依存は残りの作業の前提です。
+- `champion 34ae226b7ddefc83 fitness 0.5 heldout 0.5 reference_heldout 0 gap 0 passes yes`（約 1 分 46 秒、2 世代）。
+- 観測の限界: 対局が 4 局面、1 回の実行だけのため、閾値の決定の根拠としては弱い。閾値の見直しは League 本体（#302）で多くの相手と局面を使って行う。
+- 参照の保留の値が 0 である点は、参照式（`pure_symbolic_evaluation_v1`）の対局の結果が 0 になることを示す。原因（参照式の強さか、対局の設定か）は未確認です。
+
+## 完了条件と実装の対応（Issue #319）
+
+状態の凡例: 達成＝実装とテストが揃う。部分＝一部のみ。未達＝未実装。
 
 | 完了条件 | 状態 | 実装箇所 | 依存・残り |
 | --- | --- | --- | --- |
-| 公式AI manifest | 未達 | （正準の identity と版は `program_hash` と `kDslVersion` `kFeatureLibraryVersion`） | manifest ファイルの形式を AI Pool の登録形式に合わせる。依存: #302 と `PARTICIPANT_REGISTRY_V1` |
-| Feature Library | 達成 | `feature_library.hpp/.cpp` | — |
-| Evaluation DSL | 部分 | `dsl.hpp/.cpp` | 対数・平方根などの安全な変換、正規化比、フェーズ条件の特徴量、有界ループは未実装 |
-| sandboxed execution | 達成 | `dsl.cpp` の `evaluate_program`（入出力なし、再帰は深さで制限、予算、0除算と飽和） | コンパイル型の制限 IR は未実装（インタプリタのみ） |
-| Evaluation Program serialization/hash | 達成 | `to_canonical_text` `parse_program` `program_hash` | hash は FNV-1a 64 bit。同じ hash の別式を完全比較する処理は未実装 |
+| 公式AI manifest | 部分 | `official_manifest.cpp`、`official/fushigi_tane/manifest.json` | manifest の作成と検証は達成。AI Pool の登録は未達（#302） |
+| Feature Library | 達成 | `feature_library.hpp/.cpp`（v2、33 項目） | — |
+| Evaluation DSL | 達成 | `dsl.hpp/.cpp`（対数・平方根・正規化比・有界ループ・phase_endgame） | 定数は仮の値（上の表、#319） |
+| sandboxed execution | 達成 | `dsl.cpp` の `evaluate_program` | コンパイル型の制限 IR は未実装（インタプリタのみ） |
+| Evaluation Program serialization/hash | 達成 | `to_canonical_text` `parse_program` `program_hash` `archive.cpp` | hash は FNV-1a 64 bit。同じ hash の完全比較は未実装 |
 | no-black-box-weight Pure evaluator | 達成 | `program_evaluator.hpp/.cpp` | — |
-| program mutation/crossover | 達成 | `mutation.hpp/.cpp` | 定数の最適化は係数変異のみ（CMA-ES 等は未実装） |
-| program optimizer baseline | 達成 | `optimizer.hpp/.cpp` の `run_program_search` | GP の基準のみ。MAP-Elites・Bayesian 等は未実装 |
-| search integration | 達成 | `ProgramEvaluator`（`alpha_beta::Evaluator`）、テストで `AlphaBetaSearch` と接続 | 探索自体の合成は別段階 |
-| match/League fitness | 部分 | `match_fitness.hpp/.cpp`（ローカルの固定対局のみ） | League の対局と評価は未実装。依存: #302 |
-| population + Hall of Fame | 部分 | `optimizer.cpp`（メモリ上の集団と世代の殿堂） | 殿堂の保存と読み込みは未実装。Quality-Diversity は未実装 |
-| traceable contribution output | 部分 | `EvaluationTrace`（節点の経路・演算・値）と Expert の寄与 | 候補間の比較の詳細表示と、保存された対局データへの記録は未実装 |
-| anti-overfit benchmark | 部分 | `check_heldout`（参照と比べる保留検査） | 複数の相手・複数の持ち時間・未見の定跡の集合は未実装 |
-| generation/provenance管理 | 部分 | `Individual::generation` と `lineage`、`GenerationRecord` | 永続化と系譜の検索は未実装 |
-| AI Pool / League登録 | 未達 | — | 依存: #302 と `PARTICIPANT_REGISTRY_V1` |
-| pure_symbolic_evaluation reference | 部分 | `make_pure_symbolic_reference`（名前は `kPureSymbolicReferenceName`） | League への Reference 登録は未実装。依存: #317 と AI Pool 登録 |
+| program mutation/crossover | 達成 | `mutation.hpp/.cpp` | 定数の最適化は係数変異のみ |
+| program optimizer baseline | 達成 | `optimizer.hpp/.cpp` の `run_program_search` | GP の基準。MAP-Elites・Bayesian 等は未実装 |
+| search integration | 達成 | `ProgramEvaluator`（`alpha_beta::Evaluator`）、テストで `AlphaBetaSearch` と接続 | — |
+| match/League fitness | 部分 | `match_fitness.hpp/.cpp`（先後入替え、League 結果の入力形式と検査、`LeagueProvider` の接続点） | League の対局の実行と結果の供給は未実装（#302） |
+| population + Hall of Fame | 達成 | `archive.cpp`（集団と殿堂の保存と読込） | Quality-Diversity は未実装（Issue の「検討する」項目） |
+| traceable contribution output | 部分 | `archive.cpp` の貢献記録（R 行・E 行の保存と読込）、`EvaluationTrace` | 対局ごとの貢献と候補比較の保存は League の対局データに依存（#302） |
+| anti-overfit benchmark | 部分 | `check_heldout` と `AntiOverfitPolicy`（閾値は事前に決め、通過で判定） | 複数の相手・持ち時間・古い champion・未見の定跡の集合は未実装（#302） |
+| generation/provenance管理 | 達成 | `Individual::generation`・`lineage`、`archive.cpp` の保存と読込 | 系譜の検索 UI は未実装（必要時に追加） |
+| AI Pool / League登録 | 未達 | `official_manifest.cpp` の登録入力（形式と検査まで） | 投入は未実施。依存: #302 と `PARTICIPANT_REGISTRY_V1` |
+| pure_symbolic_evaluation reference | 部分 | `make_pure_symbolic_reference`（名前は `kPureSymbolicReferenceName`） | League への Reference 登録は未実装。依存: #317・#302 |
 | 賢者メリースライム Expert I/F | 部分 | `symbolic_expert.hpp/.cpp` の `answer_symbolic_expert` | #16 の Expert との接続は未実装。依存: #16 |
 
-## 実装フェーズ（Issue の 1〜20）の対応
+## engine の invalid capture の扱い
 
-1〜4（Feature Library、DSL、安全な評価器、手で作る最小の基準）と 5〜9（ランダム生成、変異と選択、GP の基準、探索への接続、対局による適応度）は実装済みです。10（集団と殿堂）と 13（内訳の記録）は部分的、11（定数の最適化）は係数変異のみ、12（フェーズで分ける式）は If で書けるが、フェーズの特徴量は未実装です。14（保留検査）と 15（AI Pool 登録）は部分または未達です。16（失敗からの書き換え）は、トレーニングセンターとの連携に依存するため未実装です。17（別の合成器）、18（他ゲームへの展開）、19（メリースライムとの接続）、20（継続的な進化）は未実装です。
+- 事象: 手番側が王手されている局面で、相手側の視点（手番を反転した局面）の合法手を生成すると、`Position::after_move` が玉を取る手を「invalid capture」として例外にする（`std::invalid_argument`）。
+- 設計書の既存の記述: `doc/ai/tree/ALPHA_BETA_SEARCH_V1.md` の MobilityTerm は、玉を取る手を除く疑似合法手で近似する。この設計を `legal_moves` の相手側にも使う。
+- 決定: engine は変更しない（設計に engine の例外の仕様が無く、変更は他の探索・局面の挙動に影響するため）。`FeatureLibrary` 側で近似する。
+- 検査: `feature_library` のテストが、乱数対局の王手の局面で例外が出ないことを確かめる（回帰）。
+- 未決: engine が玉取りを例外とする仕様の是非は、engine の設計側で決める（Issue #319 本文に記録する）。
 
 ## テスト
 
 `kadoka_evaluation_program_test`（`tests/evaluation_program_test.cpp`）は次を検査します。
 
-- 特徴量: 個数、名前から番号への往復、startpos の値（盤上の玉以外の駒 19、合法手 30）、乱数対局の王手の局面での計算（以前の不具合の回帰）。
-- DSL: 型の拒否、個数・未知の名前・構文の拒否、深さと節点数の上限、予算超過、0除算、飽和、clamp、if、論理演算。
+- 特徴量: 個数（33）、名前から番号への往復、startpos の値（非玉の駒 38、合法手 30、`phase_endgame` 0）、乱数対局の王手の局面での計算（回帰）。
+- DSL: 型の拒否、個数・未知の名前・構文の拒否、深さと費用の上限、予算超過、0除算、飽和、clamp、if、論理演算、log2・sqrt・ratio・有界ループ（範囲外の拒否を含む）。
 - 正準形と hash: 可換な並べ替えで同じ hash、読み戻しで正準テキストが一致、異なる式で hash が異なる。
-- 変異と交叉: 同じ seed で同じ結果、300 回の変異・交叉で制約違反が無い、交叉を変異として受け付けない。
+- 変異と交叉: 同じ seed で同じ結果、制約違反が無い、交叉を変異として受け付けない。
 - 参照式と探索: startpos の参照評価が0、内訳の記録と演算数の一致、`AlphaBetaSearch` の決定性。
 - Expert: 候補順位の降順、寄与の数、確信度の範囲、版と hash。
-- GP: 同じ seed で同じ最良、殿堂と世代の数、初期より悪くならない、集団1の拒否、保留検査の通過と不通過。
-- 対局: 同一評価器の対局が0.5、結果が[0,1]、開始局面が空の拒否。
+- GP: 同じ seed で同じ最良、殿堂と世代の数、初期より悪くならない、集団1の拒否、系譜の記録。
+- 対局: 同一評価器の対局が0.5、結果が[0,1]、開始局面が空の拒否、League 結果の検査（形式・0.5刻み・局数・重複の拒否）、League 得点率。
+- 保存: 探索結果の往復（champion・集団・殿堂・系譜・評価回数）と保存の再現性、ヘッダーの拒否、貢献記録の往復。
+- 保留検査: 閾値内の通過、参照を下回る不通過、学習と保留の差の不通過。
+- manifest: League の依存番号 `#302` と未登録の状態が manifest に出る。
 
 検査コマンド: `cmake --build` の後に `ctest -R kadoka_evaluation_program_test`。
 
 ## 未解決点
 
-- 公式 AI manifest、AI Pool・League 登録、殿堂の永続化、メリースライムとの接続（#302・#317・#16 に依存）。
-- 仮の値の実測による調整（上の表の #319 の値）。
+- 公式 AI の AI Pool・League 登録、League 本体の対局、殿堂の League 比較（#302 に依存）。
+- 参照式の保留の値が 0 になる原因の確認（上の実行の観測）。
+- 仮の値の実測による調整（上の表の #319 の値）。特に保留検査の許容差 0.1 と対局の手数 40。
 - hash の衝突に対する完全比較。
-- 学習・評価の成績による採否は League が無いため未評価。
+- メリースライムとの接続（#16 に依存）。
+- engine の invalid capture の仕様（engine 側の設計で決める）。
