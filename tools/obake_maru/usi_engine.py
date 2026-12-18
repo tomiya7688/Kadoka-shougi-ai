@@ -32,7 +32,7 @@ ENGINE_DISPLAY_NAME = "おばけ まる"
 ENGINE_AUTHOR = "Tomiya"
 # 既定の seed。setoption Seed で変えられる。
 DEFAULT_SEED = "obake-maru-seed"
-# 既定の予算（MaruConfig の仮値）。
+# 既定の予算（MaruConfig の仮値。#203）。
 DEFAULT_BUDGET = MaruConfig().budget_steps
 
 
