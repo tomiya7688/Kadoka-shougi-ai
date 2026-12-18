@@ -243,6 +243,15 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
+# { 責務: [kadoka_shogi_episodic_memory: 経験の保存・完全一致/近似検索・検証・融合・保存価値を提供する], 依存: [kadoka_rule_check] }
+add_library(kadoka_shogi_episodic_memory tools/episodic_memory/src/episodic_memory.cpp
+                                         tools/episodic_memory/src/similarity.cpp)
+
+add_dependencies(kadoka_shogi_episodic_memory kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_episodic_memory
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/episodic_memory/include)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -504,6 +513,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_episodic_memory_test: 経験の検索・漏洩防止・検証・融合・移行・SIMDの一致を検証する], 依存: [kadoka_shogi_episodic_memory] }
+  add_executable(kadoka_episodic_memory_test tests/kadoka_episodic_memory_test.cpp)
+  target_link_libraries(kadoka_episodic_memory_test PRIVATE kadoka_shogi_episodic_memory)
+  add_test(NAME kadoka_episodic_memory_test COMMAND kadoka_episodic_memory_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
