@@ -1,0 +1,97 @@
+#include "kadoka/static_machine/static_machine.hpp"
+
+#include <cmath>
+#include <stdexcept>
+#include <tuple>
+
+namespace kadoka::static_machine {
+namespace {
+
+// {
+//   責務: [require_non_negative_finite: 値が0以上の有限値であることを確かめる],
+//   処理: [1: 値が有限かつ0以上か調べる] [2: 不正ならエラーを送出する],
+//   引数: [value: 検査する値] [message: 不正時のエラー文],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不正ならinvalid_argument]
+// }
+void require_non_negative_finite(const double value, const char* message) {
+    if (!std::isfinite(value) || value < 0.0)
+        throw std::invalid_argument(message);
+}
+
+// {
+//   責務: [validate_features: 局面の特徴量の全成分が使える値かを確かめる],
+//   処理: [1: 各成分を0以上の有限値として検査する],
+//   引数: [features: 検査する特徴量],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不正な成分があればinvalid_argument]
+// }
+void validate_features(const BoardFeatures& features) {
+    require_non_negative_finite(features.piece_placement, "piece_placement must be finite and non-negative");
+    require_non_negative_finite(features.material, "material must be finite and non-negative");
+    require_non_negative_finite(features.control_map, "control_map must be finite and non-negative");
+    require_non_negative_finite(features.mobility, "mobility must be finite and non-negative");
+}
+
+// {
+//   責務: [validate_weights: 重みの全成分が使える値かを確かめる],
+//   処理: [1: 各重みを0以上の有限値として検査する],
+//   引数: [weights: 検査する重み],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不正な重みがあればinvalid_argument]
+// }
+void validate_weights(const StaticWeights& weights) {
+    require_non_negative_finite(weights.piece_placement, "piece_placement weight must be finite and non-negative");
+    require_non_negative_finite(weights.material, "material weight must be finite and non-negative");
+    require_non_negative_finite(weights.control_map, "control_map weight must be finite and non-negative");
+    require_non_negative_finite(weights.mobility, "mobility weight must be finite and non-negative");
+}
+
+} // namespace
+
+BoardDelta board_delta(const BoardFeatures& before, const BoardFeatures& after) {
+    validate_features(before);
+    validate_features(after);
+    // 方向を問わず大きく変わることを嫌うため、差の絶対値を取る。
+    BoardDelta delta;
+    delta.piece_placement = std::fabs(after.piece_placement - before.piece_placement);
+    delta.material = std::fabs(after.material - before.material);
+    delta.control_map = std::fabs(after.control_map - before.control_map);
+    delta.mobility = std::fabs(after.mobility - before.mobility);
+    return delta;
+}
+
+double static_footprint(const BoardDelta& delta, const StaticWeights& weights) {
+    validate_weights(weights);
+    return weights.piece_placement * delta.piece_placement + weights.material * delta.material +
+           weights.control_map * delta.control_map + weights.mobility * delta.mobility;
+}
+
+std::optional<StaticSelection> select_static_move(const BoardFeatures& before,
+                                                  std::span<const StaticCandidate> candidates,
+                                                  const StaticWeights& weights) {
+    validate_weights(weights);
+    validate_features(before);
+    if (candidates.empty())
+        return std::nullopt;
+
+    std::optional<StaticSelection> best;
+    // 比較キー: (StaticFootprint, 駒配置の変化量, move_key, 位置) の辞書順で最小を選ぶ。
+    std::tuple<double, double, std::string, std::size_t> best_key;
+    for (std::size_t index = 0; index < candidates.size(); ++index) {
+        const auto& candidate = candidates[index];
+        const BoardDelta delta = board_delta(before, candidate.after);
+        const double footprint = static_footprint(delta, weights);
+        const auto key = std::make_tuple(footprint, delta.piece_placement, candidate.move_key, index);
+        if (!best.has_value() || key < best_key) {
+            best = StaticSelection{index, footprint};
+            best_key = key;
+        }
+    }
+    return best;
+}
+
+} // namespace kadoka::static_machine

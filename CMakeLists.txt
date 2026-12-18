@@ -822,3 +822,15 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_static_machine: 着手前後の盤面特徴の変化量（StaticFootprint）を計算し、argminで最も静かな手を選ぶ（#360の最初の単位）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_static_machine tools/static_machine/src/static_machine.cpp)
+
+target_include_directories(kadoka_shogi_static_machine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/static_machine/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_static_machine_test: 変化量の算出・argmin・同点処理・空候補・重み・不正入力を検証する], 依存: [kadoka_shogi_static_machine] }
+  add_executable(kadoka_static_machine_test tests/static_machine_test.cpp)
+  target_link_libraries(kadoka_static_machine_test PRIVATE kadoka_shogi_static_machine)
+  add_test(NAME kadoka_static_machine_test COMMAND kadoka_static_machine_test)
+endif()
