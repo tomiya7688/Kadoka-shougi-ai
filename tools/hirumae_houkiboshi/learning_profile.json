@@ -1,0 +1,21 @@
+{
+  "ai_id": "hirumae-houkiboshi",
+  "purpose": "結果分布（categorical と quantile）を学習し、局面の文脈で安全・期待値・上振れの方針を選ぶ（#308）。学習器は numpy の線形分布 Value。",
+  "target_metric": "win_rate",
+  "comparison": {
+    "opponents": ["scalar-baseline-same-compute"],
+    "conditions": "同じ nodes 予算、先後を入れ替えた対局。学習前の版と scalar 基準を比べる。"
+  },
+  "adoption": {
+    "metric": "win_rate",
+    "min_gain": 0.02,
+    "min_games": 100
+  },
+  "data": {
+    "source": "usi_match の games.jsonl（自己対局。tools/hirumae_houkiboshi/train_value.py の入力）",
+    "holdout": "学習に使わない局（局単位で分けた test 割合。seed は train_value.py の --seed）"
+  },
+  "learner": {
+    "kind": "numpy-linear-distvalue-v1"
+  }
+}
