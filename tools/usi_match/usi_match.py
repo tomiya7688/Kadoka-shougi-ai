@@ -142,7 +142,7 @@ def _require_int(obj, key, minimum, label):
 
 # {
 #   "責務": {"_validate_go": "match.go の時間制と項目の組み合わせを検証する"},
-#   "処理": ["time_control が per_move か main_time_only か確かめる", "省略時は main_time_ms の有無で決める", "per_move は nodes か byoyomi_ms の一方だけ許す", "main_time_only は main_time_ms 必須で nodes は併用可、byoyomi_ms は不可"],
+#   "処理": ["time_control が per_move か main_time_only か確かめる", "省略時は main_time_ms の有無で決める", "per_move は nodes か byoyomi_ms の一方だけ許す", "main_time_only は main_time_ms と stop_margin_ms が必須で nodes は併用可、byoyomi_ms は不可", "stop_margin_ms は残り時間の手前で我々が stop を送る余裕（ミリ秒）"],
 #   "引数": {"go": "match.go の辞書"},
 #   "戻り値": [],
 #   "エラー": {"ConfigError": "未知の項目・不正な組み合わせ・整数でない値"}
@@ -157,13 +157,15 @@ def _validate_go(go):
     if mode == "per_move":
         if "main_time_ms" in keys:
             raise ConfigError("match.go.time_control が per_move のとき main_time_ms は指定できません")
+        if "stop_margin_ms" in keys:
+            raise ConfigError("match.go.time_control が per_move のとき stop_margin_ms は指定できません")
         if keys not in ({"nodes"}, {"byoyomi_ms"}):
             raise ConfigError("match.go は nodes か byoyomi_ms のどちらか一方だけを指定してください")
     else:
         if "byoyomi_ms" in keys:
             raise ConfigError("match.go.time_control が main_time_only のとき byoyomi_ms は指定できません")
-        if "main_time_ms" not in keys or not keys <= {"main_time_ms", "nodes"}:
-            raise ConfigError("match.go は main_time_ms（必須）と nodes（任意）だけを指定してください")
+        if not {"main_time_ms", "stop_margin_ms"} <= keys or not keys <= {"main_time_ms", "stop_margin_ms", "nodes"}:
+            raise ConfigError("match.go は main_time_ms（必須）、stop_margin_ms（必須）、nodes（任意）だけを指定してください")
     for key in keys:
         _require_int(go, key, 1, "match.go." + key)
 
@@ -258,6 +260,8 @@ class UsiEngine:
         self.name = spec["name"]
         self.stderr_path = stderr_path
         self.lines = queue.Queue()
+        # 直近の go で我々が stop を送ったか
+        self.last_stopped = False
         try:
             self._err = open(stderr_path, "wb")
             self.proc = subprocess.Popen(
@@ -351,22 +355,38 @@ class UsiEngine:
             raise EngineStartError(str(exc)) from exc
 
     # {
-    #   "責務": {"go": "局面を送って go し、info と bestmove を集める"},
-    #   "処理": ["position を送る", "go を送る", "bestmove まで読む", "multipv ごとの pv 先頭手を集める"],
-    #   "引数": {"moves": "開始局面からの指し手列", "go_args": "go の引数文字列", "wait_s": "待ち秒数"},
+    #   "責務": {"go": "局面を送って go し、info と bestmove を集める。必要なら期限前に stop を送る"},
+    #   "処理": ["position を送る", "go を送る", "stop_after_s を過ぎても bestmove が無ければ stop を 1 回だけ送る", "bestmove まで読む", "multipv ごとの pv 先頭手を集める"],
+    #   "引数": {"moves": "開始局面からの指し手列", "go_args": "go の引数文字列", "wait_s": "待ち秒数", "stop_after_s": "この秒数（position 送信前から数える）で stop を送る。None なら送らない。0 以下なら go の直後に送る"},
     #   "戻り値": ["bestmove の手", "multipv 順の候補手リスト"],
+    #   "副作用": {"last_stopped": "今回の go で stop を送ったら True"},
     #   "エラー": {"EngineTimeout": "期限超過", "EngineCrash": "終了"}
     # }
-    def go(self, moves, go_args, wait_s):
+    def go(self, moves, go_args, wait_s, stop_after_s=None):
+        begin = time.monotonic()
+        self.last_stopped = False
         pos = "position startpos"
         if moves:
             pos += " moves " + " ".join(moves)
         self.send(pos)
         self.send("go " + go_args)
         deadline = time.monotonic() + wait_s
+        stop_at = None if stop_after_s is None else begin + max(stop_after_s, 0.0)
         cands = {}
         while True:
-            tokens = self.read_line(deadline).split()
+            # stop 送信前は stop 時刻まで待ち、時刻に来たら stop を送って待ち続ける
+            if stop_at is not None and not self.last_stopped:
+                try:
+                    line = self.read_line(min(stop_at, deadline))
+                except EngineTimeout:
+                    if time.monotonic() >= deadline:
+                        raise
+                    self.send("stop")
+                    self.last_stopped = True
+                    continue
+            else:
+                line = self.read_line(deadline)
+            tokens = line.split()
             if not tokens:
                 continue
             if tokens[0] == "info" and "pv" in tokens:
@@ -448,9 +468,9 @@ def _consume_clock(clocks, color, elapsed_ms):
 
 # {
 #   "責務": {"play_game": "1 局を指して結果の辞書を返す"},
-#   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "手番のエンジンへ go し、手ごとの消費時間を move_times に記録する（main_time_only は手番ごとの残りを減らし time_forfeit を判定。切れた手も記録する）", "エンジンを閉じる"],
+#   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "手番のエンジンへ go し（main_time_only は残り - stop_margin_ms で stop を送る）、手ごとの消費時間を move_times に記録する（main_time_only は手番ごとの残りを減らし time_forfeit を判定。切れた手も記録する）", "エンジンを閉じる"],
 #   "引数": {"cfg": "検証済み設定", "game_no": "局番号", "opening_idx": "開始局面の番号", "a_is_black": "a が先手か", "opening": "開始局面の手列か None", "rng": "開始局面用の乱数", "out_dir": "出力先", "abort": "中断イベント"},
-#   "戻り値": ["結果の辞書（moves・move_times を含む。moves は開始局面の手から始まる全手列、move_times の各要素は ply・color・elapsed_ms・budget_ms・remaining_after_ms）", "開始局面の手列"],
+#   "戻り値": ["結果の辞書（moves・move_times を含む。moves は開始局面の手から始まる全手列、move_times の各要素は ply・color・elapsed_ms・budget_ms・remaining_after_ms・stopped。stopped は我々が stop を送った手）", "開始局面の手列"],
 #   "エラー": {"EngineStartError": "起動・初期化・開始局面生成の失敗"}
 # }
 def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abort):
@@ -478,7 +498,7 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
         except EngineCrash as exc:
             raise EngineStartError(str(exc)) from exc
         result, reason = "draw", "max_plies"
-        # 手ごとの消費時間の記録（ply・color・elapsed_ms・budget_ms・remaining_after_ms）
+        # 手ごとの消費時間の記録（ply・color・elapsed_ms・budget_ms・remaining_after_ms・stopped）
         move_times = []
         while len(moves) < match["max_plies"]:
             if abort.is_set():
@@ -490,9 +510,13 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
                 go_args, wait_s = _go_args(match, clocks, color)
             # 思考の上限: main_time_only は go 前の手番側の残り、per_move は byoyomi（取れなければ None）
             budget_ms = clocks[color] if clocks is not None else match["go"].get("byoyomi_ms")
+            # main_time_only は、残りから stop_margin_ms を引いた時点で stop を送り、エンジンの超過を防ぐ
+            stop_after_s = None
+            if clocks is not None:
+                stop_after_s = (clocks[color] - match["go"]["stop_margin_ms"]) / 1000.0
             started = time.monotonic()
             try:
-                best, _ = engines[mover].go(moves, go_args, wait_s)
+                best, _ = engines[mover].go(moves, go_args, wait_s, stop_after_s)
             except EngineTimeout:
                 result, reason = f"{other}_win", "timeout"
                 break
@@ -512,6 +536,7 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
                 "elapsed_ms": elapsed_ms,
                 "budget_ms": budget_ms,
                 "remaining_after_ms": remaining_after_ms,
+                "stopped": bool(clocks is not None and engines[mover].last_stopped),
             })
             if forfeit:
                 result, reason = f"{other}_win", "time_forfeit"

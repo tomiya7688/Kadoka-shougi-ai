@@ -2,7 +2,9 @@
 """テスト用の偽 USI エンジン。決められた応答を返す。"""
 
 import argparse
+import queue
 import sys
+import threading
 import time
 
 # 開始局面生成用の候補手（実在の合法手かどうかは問わない）
@@ -20,9 +22,25 @@ def main():
     ap.add_argument("--mode", default="play", choices=["play", "resign", "win", "none", "timeout", "crash", "exit_on_setoption"])
     ap.add_argument("--at-ply", type=int, default=0)
     ap.add_argument("--delay-ms", type=int, default=0)
+    # 指定すると、遅延中に stop を受けた時点で応答を返す
+    ap.add_argument("--honor-stop", action="store_true")
+    # 受け取った go の行を、このファイルへ追記する（送られた時間の検査用）
+    ap.add_argument("--log-go", default="")
     args = ap.parse_args()
     moves = []
-    for line in sys.stdin:
+    # 標準入力は別スレッドで読み、遅延中でも stop を受け取れるようにする
+    inbox = queue.Queue()
+
+    def reader():
+        for raw in sys.stdin:
+            inbox.put(raw)
+        inbox.put(None)
+
+    threading.Thread(target=reader, daemon=True).start()
+    while True:
+        line = inbox.get()
+        if line is None:
+            break
         tok = line.split()
         if not tok:
             continue
@@ -37,6 +55,9 @@ def main():
             # setoption を受けた時点で終了する（MultiPV 設定の送信中に EOF になる状況を作る）
             sys.exit(1)
         elif cmd == "go":
+            if args.log_go:
+                with open(args.log_go, "a", encoding="utf-8") as f:
+                    f.write(line.strip() + "\n")
             n = len(moves)
             if args.mode not in ("play", "exit_on_setoption") and n >= args.at_ply:
                 if args.mode == "crash":
@@ -48,7 +69,18 @@ def main():
                 continue
             # 既定 0 以外なら指定ミリ秒だけ応答を遅らせる（時間切れの試験用）
             if args.delay_ms > 0:
-                time.sleep(args.delay_ms / 1000.0)
+                if args.honor_stop:
+                    # stop が来たら遅延を打ち切る
+                    end = time.monotonic() + args.delay_ms / 1000.0
+                    while time.monotonic() < end:
+                        try:
+                            nxt = inbox.get(timeout=max(end - time.monotonic(), 0.0))
+                        except queue.Empty:
+                            break
+                        if nxt is not None and nxt.split()[:1] == ["stop"]:
+                            break
+                else:
+                    time.sleep(args.delay_ms / 1000.0)
             # 候補を 3 つ返す（MultiPV 想定）
             for k in range(3):
                 print(f"info multipv {k + 1} pv {POOL[(n + k) % len(POOL)]} {POOL[(n + k + 1) % len(POOL)]}", flush=True)

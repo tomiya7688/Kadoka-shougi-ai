@@ -40,7 +40,8 @@
 - `games` は偶数に限ります。同じ開始局面を先後入れ替えて 2 局指すためです。
 - `go` は時間制を決めます。`time_control` は `per_move`（一手時間制）か `main_time_only`（持ち手制）で、省略時は `main_time_ms` があれば `main_time_only`、なければ `per_move` とみなします。
   - `per_move` は `nodes` または `byoyomi_ms` のどちらか一方です（`go nodes <n>` / `go byoyomi <ms>`）。既定は `nodes` で、Threads = 1 のもとでは再現性が高くなります。`main_time_ms` は指定できません。
-  - `main_time_only` は `main_time_ms`（1 以上の整数、対局開始時の各手番の持ち時間）が必須です。`nodes` は併用できますが、`byoyomi_ms` は指定できません。`go` には `wtime <白の残り> btime <黒の残り>` を送ります。
+  - `main_time_only` は `main_time_ms`（1 以上の整数、対局開始時の各手番の持ち時間）と `stop_margin_ms`（1 以上の整数）が必須です。`nodes` は併用できますが、`byoyomi_ms` は指定できません。`go` には `wtime <白の残り> btime <黒の残り>` を送ります。`stop_margin_ms` は、手番側の残りがこの値になった時点で、ランナーが `stop` を送る余裕です（残りが `stop_margin_ms` 以下なら `go` の直後に送ります）。エンジンが残りを超えて考え続けても、時間切れを防げます。`per_move` では指定できません。
+  - やねうら王系のエンジンは、既定のままだと秒単位の切り上げ（`RoundUpToFullSecond`）と、`NetworkDelay2` 1120・`MinimumThinkingTime` 2000 の控えで、1 手 1.9〜2.9 秒を使います。持ち手制で使う時は、エンジンの `options` に `RoundUpToFullSecond` false、`NetworkDelay` 0、`NetworkDelay2` 0、`MinimumThinkingTime` 1 を指定することを勧めます（設定の値はエンジンごとの設計判断のため、ランナーは補いません）。
   - 設定例は `tools/usi_match/configs/main_time_only.example.json` です。
 - `jobs` は同時に進める対局数です。
 - エンジンの `args`（文字列のリスト、省略可）は、起動時のコマンドライン引数です。テスト用の偽エンジンにモードを渡すために使い、実エンジンでは通常省略します。
@@ -62,7 +63,7 @@
   - `bestmove none` を返した場合、そのエンジンの負けです（理由は `none`）。
   - `max_plies` に達した場合は千日手・持将棋とみなさず、引き分けとして記録します。
   - 規定時間内に `bestmove` が返らない場合、または不正な応答（クラッシュ・終了）の場合は、そのエンジンの負けとして理由（`timeout` / `crash`）を記録します。
-  - `main_time_only` では、手番ごとの残り時間から、`go` を送ってから `bestmove` を受けるまでの実測ミリ秒を引きます。残りが 0 以下になった手番の負けとして、理由 `time_forfeit` を記録します。
+  - `main_time_only` では、手番ごとの残り時間から、`go` を送ってから `bestmove` を受けるまでの実測ミリ秒を引きます。残りが 0 以下になった手番の負けとして、理由 `time_forfeit` を記録します。`stop_margin_ms` による `stop` を送った手は、手ごとの記録（`move_times`）の `stopped` が真になります。
 - エンジンの千日手・入玉宣言などの判定は、エンジン自身の応答を信じます。ランナーは独自に局面の判定を持ちません。
 
 ## 結果と集計

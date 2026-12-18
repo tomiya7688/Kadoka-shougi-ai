@@ -14,7 +14,7 @@
   "match": {
     "games": 100,
     "seed": 1,
-    "go": {"time_control": "main_time_only", "main_time_ms": 60000},
+    "go": {"time_control": "main_time_only", "main_time_ms": 60000, "stop_margin_ms": 200},
     "max_plies": 320,
     "opening_plies": 8,
     "jobs": 4,
