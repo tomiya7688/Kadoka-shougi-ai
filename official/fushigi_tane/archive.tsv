@@ -2,14 +2,14 @@ kadoka.evaluation_program_archive.v1
 feature_library	feature_library_v2
 dsl	dsl_v1
 evaluations	14
-individual	champion	0	0.5	34ae226b7ddefc83	(sub (if (le 3 -5) $opp_in_check $own_hand_total) (max $opp_bishop 8))	-
-individual	population	2	0.5	067c4bae24b99eda	(if (le 3 -5) $opp_in_check $own_hand_total)	2|2|subtree_crossover with 34ae226b7ddefc83|34ae226b7ddefc83|067c4bae24b99eda
-individual	population	2	0.5	12c20ca2d8cfab64	(if (ge $opp_silver -1) -2 -8)	1|1|subexpression_reuse|e1c4705b277d5ae2|76189981705833e6~2|0|const_shift|76189981705833e6|12c20ca2d8cfab64
-individual	population	2	0.5	338a316933f7c989	(if (ge $opp_silver 0) (if (ge $opp_silver 0) -2 -8) -8)	1|1|subexpression_reuse|e1c4705b277d5ae2|76189981705833e6~2|2|subtree_crossover with 76189981705833e6|76189981705833e6|338a316933f7c989
-individual	population	0	0.5	34ae226b7ddefc83	(sub (if (le 3 -5) $opp_in_check $own_hand_total) (max $opp_bishop 8))	-
-individual	hall	0	0.5	34ae226b7ddefc83	(sub (if (le 3 -5) $opp_in_check $own_hand_total) (max $opp_bishop 8))	-
-individual	hall	0	0.5	34ae226b7ddefc83	(sub (if (le 3 -5) $opp_in_check $own_hand_total) (max $opp_bishop 8))	-
-individual	hall	2	0.5	067c4bae24b99eda	(if (le 3 -5) $opp_in_check $own_hand_total)	2|2|subtree_crossover with 34ae226b7ddefc83|34ae226b7ddefc83|067c4bae24b99eda
-generation	0	0.5	0.5	4	4	0	0
-generation	1	0.5	0.5	4	4	2	0
-generation	2	0.5	0.5	4	6	0	0
+individual	champion	2	0.6171875	d27c849e7ed79329	(sub (if (le 3 -5) $opp_in_check (abs $own_lance)) (max $opp_bishop 8))	2|2|subtree_crossover with 5be2763390d89a06|34ae226b7ddefc83|d27c849e7ed79329
+individual	population	2	0.6171875	d27c849e7ed79329	(sub (if (le 3 -5) $opp_in_check (abs $own_lance)) (max $opp_bishop 8))	2|2|subtree_crossover with 5be2763390d89a06|34ae226b7ddefc83|d27c849e7ed79329
+individual	population	2	0.6171875	f6362a99ea9bec4d	(if (eq $opp_pawn $own_silver) (abs $own_lance) (abs $own_lance))	1|1|branch_insert|aa30d7397fd0c1e4|5be2763390d89a06~2|2|subtree_crossover with 5be2763390d89a06|5be2763390d89a06|f6362a99ea9bec4d
+individual	population	1	0.6015625	5be2763390d89a06	(if (eq $opp_pawn $own_silver) 0 (abs $own_lance))	1|1|branch_insert|aa30d7397fd0c1e4|5be2763390d89a06
+individual	population	2	0.5859375	06193b1829eff599	(if (ge $opp_silver 0) -2 $opp_pawn)	1|1|subexpression_reuse|e1c4705b277d5ae2|76189981705833e6~2|2|subtree_crossover with 5be2763390d89a06|76189981705833e6|06193b1829eff599
+individual	hall	0	0.5859375	34ae226b7ddefc83	(sub (if (le 3 -5) $opp_in_check $own_hand_total) (max $opp_bishop 8))	-
+individual	hall	1	0.6015625	5be2763390d89a06	(if (eq $opp_pawn $own_silver) 0 (abs $own_lance))	1|1|branch_insert|aa30d7397fd0c1e4|5be2763390d89a06
+individual	hall	2	0.6171875	d27c849e7ed79329	(sub (if (le 3 -5) $opp_in_check (abs $own_lance)) (max $opp_bishop 8))	2|2|subtree_crossover with 5be2763390d89a06|34ae226b7ddefc83|d27c849e7ed79329
+generation	0	0.5859375	0.5859375	4	4	0	0
+generation	1	0.6015625	0.58984375	4	4	2	0
+generation	2	0.6171875	0.60546875	4	6	0	0

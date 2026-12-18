@@ -35,10 +35,10 @@ int main(int argc, char** argv) {
         run.config.offspring_per_generation = 6; // #319 仮の値
         run.config.limits = limits;    // #319 仮の値（式の上限 max_depth 等は ProgramLimits の既定値）
         run.settings.search_depth = 1; // #319 仮の値
-        run.settings.node_limit = 100000;                     // #319 仮の値
-        run.settings.max_plies = 40;                          // #319 仮の値
-        run.train_openings = procedural_openings(101, 4, 10); // #319 仮の値（学習用の開始局面の種と手数）
-        run.heldout_openings = procedural_openings(202, 4, 12); // #319 仮の値（保留用の開始局面の種と手数）
+        run.settings.node_limit = 100000;                      // #319 仮の値
+        run.settings.max_plies = 40;                           // #319 仮の値
+        run.train_openings = procedural_openings(101, 32, 10); // #319 仮の値（学習用の開始局面の種と手数）
+        run.heldout_openings = procedural_openings(202, 32, 12); // #319 仮の値（保留用の開始局面の種と手数）
         run.policy = AntiOverfitPolicy{}; // #319 仮の値（閾値は optimizer.hpp の既定値を使う）
 
         MatchSettings train = run.settings;
