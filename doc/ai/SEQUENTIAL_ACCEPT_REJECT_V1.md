@@ -1,6 +1,6 @@
 # 逐次 Accept / Reject 選択器 v1（あなたはhejkrfikfですか？）
 
-- 状態: 実装済み（合成局面での検査）。実対局と実 Expert への接続は未了（依存: #217、#16）
+- 状態: 未完了（Issue #322 は open。依存先の #217、#16、#205、#317 が入るまで接続口と合成検証のみ）
 - 最終確認日: 2026-12-18
 - Issue: #322（親 #205、関連 #302 #317、#217 #16 #428 #498 #500）
 
@@ -45,28 +45,32 @@
 
 ## Issue 項目と実装箇所の対応
 
-| # | Issue の項目 | 実装箇所 | 検証 |
-| --- | --- | --- | --- |
-| 1 | 公式AI manifest | `build_manifest`、`validate_manifest`（hejkrfik.py） | `test_manifest_required_fields` |
-| 2 | stable canonical order | `Move.key`、`canonical_order` | `test_canonical_order_is_deterministic` |
-| 3 | Sequential YES/NO selector | `AcceptModel`、`select_move` | `test_first_yes_stops_immediately` 他 |
-| 4 | first YES immediate stop | `select_move`（YES で return） | `test_first_yes_stops_immediately`、`test_no_argmax_when_first_is_yes` |
-| 5 | all-NO -> first candidate loop | `select_move` の lap 処理 | `test_all_no_wraps_to_first_and_counts_laps` |
-| 6 | lap-aware model | `QuestionContext.lap`、特徴、2 周目の学習データ、`relaxed_threshold`（learned.py） | `test_training_includes_second_lap` |
-| 7 | infinite-loop safety | `SelectorConfig`（max_laps、max_questions、deadline_ms）、fallback | `test_fallback_is_not_counted_as_yes`、`test_deadline_triggers_fallback` |
-| 8 | rejection history | `rejected_values`、`rejection_summary`、特徴 5・6、2 段階学習 | `test_features_include_rejection_history` |
-| 9 | accept/continue value | `SelectorConfig.continue_value`、`learned_continue_value` | `test_continue_value_is_mean_of_remaining`、`test_selector_with_learned_parts` |
-| 10 | game-result learning | `make_label` の対局結果モード、`train_accept_model(mode=game_result)` | `test_labels_by_mode`。対局データは合成（依存: #217、#16） |
-| 11 | counterfactual learning | `make_label` の反事実モード、`counterfactual_report` | `test_counterfactual_regret`、`test_labels_by_mode` |
-| 12 | learned threshold | `select_threshold`、`THRESHOLD_GRID`、`run_benchmark` | `test_threshold_is_from_grid` |
-| 13 | learned ordering | `order_moves(method=learned)`、`learned_scorer` | `test_learned_order_follows_scores` |
-| 14 | time-aware mode | `deadline_ms`、`elapsed_ratio`、`relaxed_threshold` | `test_time_relaxed_threshold` |
-| 15 | order sensitivity benchmark | `order_sensitivity`（scorer を渡せる） | `test_telemetry_and_order_sensitivity` |
-| 16 | question telemetry | `QuestionRecord`、`Decision.questions`、`telemetry_summary` | `test_telemetry_and_order_sensitivity` |
-| 17 | AI Pool / League登録 | `Participant`、`validate_participant`、`registry_document`、`hejkrfik_participants`（league.py） | `test_registry_document_and_validation`、`test_participant_identity` |
-| 18 | pure_sequential_accept_reject_v1 | `build_manifest(official=False)`、`hejkrfik_participants` の Pure 個体 | `test_manifest_required_fields` |
-| 19 | 賢者メリースライム Expert I/F | `expert_response`（hejkrfik.py）、`validate_expert_reply`、`expert_evidence`、`EvidenceAcceptModel`（league.py） | `test_expert_reply_validation_and_evidence`。実 Expert との接続は依存: #16 |
-| 20 | historical checkpoints | `save_historical_checkpoint`（learning_core の checkpoint を使う）、履歴版の Participant | `test_save_historical_checkpoint`、`test_historical_checkpoints_are_participants` |
+状態の区分: 「検証済み」は本ブランチ内の実装と検査が通ったもの、「接続口」は依存先が入るまで合成データで検証した枠、「未達」は依存先が無く完了していないものです。Issue #322 の完了条件は 19 件（1〜19）です。20 番目は実装フェーズの項目で完了条件には含まれません。Issue #322 は open のままで、完了扱いの項目はありません。
+
+| # | Issue の項目 | 実装箇所 | 検証 | 状態 |
+| --- | --- | --- | --- | --- |
+| 1 | 公式AI manifest | `build_manifest`、`validate_manifest`（hejkrfik.py） | `test_manifest_required_fields` | 検証済み（League 登録の契約は依存: #317） |
+| 2 | stable canonical order | `Move.key`、`canonical_order` | `test_canonical_order_is_deterministic` | 検証済み |
+| 3 | Sequential YES/NO selector | `AcceptModel`、`select_move` | `test_first_yes_stops_immediately` 他 | 検証済み |
+| 4 | first YES immediate stop | `select_move`（YES で return） | `test_first_yes_stops_immediately`、`test_no_argmax_when_first_is_yes` | 検証済み |
+| 5 | all-NO -> first candidate loop | `select_move` の lap 処理 | `test_all_no_wraps_to_first_and_counts_laps` | 検証済み |
+| 6 | lap-aware model | `QuestionContext.lap`、特徴、2 周目の学習データ、`relaxed_threshold`（learned.py） | `test_training_includes_second_lap` | 接続口（実局面の学習は依存: #217） |
+| 7 | infinite-loop safety | `SelectorConfig`（max_laps、max_questions、deadline_ms）、fallback | `test_fallback_is_not_counted_as_yes`、`test_deadline_triggers_fallback` | 検証済み |
+| 8 | rejection history | `rejected_values`、`rejection_summary`、特徴 5・6、2 段階学習 | `test_features_include_rejection_history` | 接続口（実局面の学習は依存: #217） |
+| 9 | accept/continue value | `SelectorConfig.continue_value`、`learned_continue_value` | `test_continue_value_is_mean_of_remaining`、`test_selector_with_learned_parts` | 接続口（実局面の学習は依存: #217） |
+| 10 | game-result learning | `make_label` の対局結果モード、`train_accept_model(mode=game_result)` | `test_labels_by_mode` | 接続口（実対局結果は依存: #217） |
+| 11 | counterfactual learning | `make_label` の反事実モード、`counterfactual_report` | `test_counterfactual_regret`、`test_labels_by_mode` | 接続口（実局面の教師評価は依存: #217、Expert 再評価は依存: #16） |
+| 12 | learned threshold | `select_threshold`、`THRESHOLD_GRID`、`run_benchmark` | `test_threshold_is_from_grid` | 接続口（実局面の閾値選択は依存: #217） |
+| 13 | learned ordering | `order_moves(method=learned)`、`learned_scorer` | `test_learned_order_follows_scores` | 接続口（実局面の順序評価は依存: #217） |
+| 14 | time-aware mode | `deadline_ms`、`elapsed_ratio`、`relaxed_threshold` | `test_time_relaxed_threshold` | 接続口（実時間の実測は依存: #217） |
+| 15 | order sensitivity benchmark | `order_sensitivity`（scorer を渡せる） | `test_telemetry_and_order_sensitivity` | 接続口（学習済み判定器の実局面評価は依存: #217） |
+| 16 | question telemetry | `QuestionRecord`、`Decision.questions`、`telemetry_summary` | `test_telemetry_and_order_sensitivity` | 検証済み |
+| 17 | AI Pool / League登録 | `Participant`、`validate_participant`、`registry_document`、`hejkrfik_participants`（league.py） | `test_registry_document_and_validation`、`test_participant_identity` | 未達（登録文書と個体 ID まで。League 対局・Rating 反映は依存: #205、#317） |
+| 18 | pure_sequential_accept_reject_v1 | `build_manifest(official=False)`、`hejkrfik_participants` の Pure 個体 | `test_manifest_required_fields` | 検証済み（League 対局は依存: #317） |
+| 19 | 賢者メリースライム Expert I/F | `expert_response`（hejkrfik.py）、`validate_expert_reply`、`expert_evidence`、`EvidenceAcceptModel`（league.py） | `test_expert_reply_validation_and_evidence` | 未達（I/F と検証は実装済み。実 Expert との接続は依存: #16） |
+| 20 | historical checkpoints（実装フェーズ 20。完了条件外） | `save_historical_checkpoint`（learning_core の checkpoint を使う）、履歴版の Participant | `test_save_historical_checkpoint`、`test_historical_checkpoints_are_participants` | 接続口（保存と個体登録は検証済み。履歴版の対局評価は依存: #205） |
+
+集計（完了条件 19 件）: 検証済み 8 件（1、2、3、4、5、7、16、18）、接続口 9 件（6、8〜15）、未達 2 件（17、19）。完了は 0 件です。実装フェーズ 20 は接続口として別に記録します。
 
 ## 既定値（仮の値）
 
