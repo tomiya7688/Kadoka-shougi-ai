@@ -822,3 +822,19 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_tsumeru_search: つめるやつの探索契約（予算・seed・version の入力、停止理由・trace の出力）と根の候補走査を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_tsumeru_search tools/tsumeru/src/search_contract.cpp)
+
+add_dependencies(kadoka_shogi_tsumeru_search kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_tsumeru_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru/include)
+
+target_link_libraries(kadoka_shogi_tsumeru_search PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tsumeru_search_contract_test: 停止理由・trace・予算・取消・同点解消・終局・白番・入力検査を検証する], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_search_contract_test tests/tsumeru_search_contract_test.cpp)
+  target_link_libraries(kadoka_tsumeru_search_contract_test PRIVATE kadoka_shogi_tsumeru_search)
+  add_test(NAME kadoka_tsumeru_search_contract_test COMMAND kadoka_tsumeru_search_contract_test)
+endif()
