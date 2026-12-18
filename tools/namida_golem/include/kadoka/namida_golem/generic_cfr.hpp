@@ -129,6 +129,49 @@ class GenericCfrSolver {
 };
 
 // {
+//   責務: [DiscountTrial: 割引指数の候補1件の自己計測の結果を表す],
+//   フィールド: [params: 試した割引指数] [exploitability: 同じノード訪問数での平均戦略の搾取可能性] [node_visits: 実際に使ったノード訪問数]
+// }
+struct DiscountTrial {
+    DiscountParams params;
+    double exploitability = 0.0;
+    std::uint64_t node_visits = 0;
+};
+
+// {
+//   責務: [DiscountSelection: 割引指数の自動選択の結果と根拠を表す],
+//   フィールド: [chosen: 選んだ割引指数] [trials: 全候補の計測結果（候補の並び順）] [budget: 候補ごとのノード訪問数の目標]
+// }
+struct DiscountSelection {
+    DiscountParams chosen;
+    std::vector<DiscountTrial> trials;
+    std::uint64_t budget = 0;
+};
+
+// {
+//   責務: [default_discount_candidates: 自動選択が試す候補の既定の一覧を返す],
+//   戻り値: [先頭が初期候補 (3, -0.5, 2)、続いて (1.5, 0, 2)、gamma と alpha を変えた候補]
+//   補足: [固定の既定値ではなく探索の出発点。呼び出し側は別の一覧を渡してよい（#309）]
+// }
+std::vector<DiscountParams> default_discount_candidates();
+
+// {
+//   責務: [select_discount_params: 学習するゲーム自身で各候補を同じノード訪問数だけ実行し、搾取可能性が最小の割引指数を選ぶ],
+//   引数: [game: 学習するゲームの game tree] [candidates: 候補の一覧（空なら既定の一覧）] [budget: 候補ごとのノード訪問数]
+//   戻り値: [選んだ値と全候補の計測結果。搾取可能性が同じなら先の候補を採る（決定的）],
+//   エラー: [budget が0なら std::invalid_argument]
+// }
+DiscountSelection select_discount_params(std::shared_ptr<const ExplicitGame> game,
+                                         std::vector<DiscountParams> candidates, std::uint64_t budget);
+
+// {
+//   責務: [discount_selection_json: 自動選択の結果と根拠を学習記録に残す JSON 文字列にする],
+//   引数: [selection: 自動選択の結果] [game: 対象ゲーム名]
+//   戻り値: [game・budget・chosen・trials を持つ1行の JSON。数値は %.17g]
+// }
+std::string discount_selection_json(const DiscountSelection& selection, const std::string& game);
+
+// {
 //   責務: [serialize_checkpoint: ソルバーの全状態（後悔和・戦略和・反復数・ノード訪問数・割引指数）を版付きのテキストへ直列化する],
 //   引数: [solver: 保存するソルバー]
 //   戻り値: [1行目が版と game の指紋のヘッダー。数値は16進浮動小数点で完全に往復する]

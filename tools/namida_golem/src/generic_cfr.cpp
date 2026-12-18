@@ -7,6 +7,7 @@
 #include <functional>
 #include <numeric>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 namespace kadoka::namida_golem {
@@ -269,6 +270,69 @@ CfrVariant GenericCfrSolver::variant() const {
 // }
 DiscountParams GenericCfrSolver::params() const {
     return params_;
+}
+
+// {
+//   責務: [default_discount_candidates: 自動選択の既定の候補一覧を返す],
+//   戻り値: [(3,-0.5,2) を先頭にした6件]
+// }
+std::vector<DiscountParams> default_discount_candidates() {
+    return {{3.0, -0.5, 2.0}, {1.5, 0.0, 2.0}, {3.0, -0.5, 3.0}, {3.0, -0.5, 4.0}, {5.0, -0.5, 2.0}, {2.0, -0.5, 3.0}};
+}
+
+// {
+//   責務: [select_discount_params: 各候補を同じノード訪問数だけ実行し、搾取可能性が最小の候補を選ぶ],
+//   引数: [game: 学習するゲーム] [candidates: 候補（空なら既定）] [budget: 候補ごとのノード訪問数]
+//   戻り値: [選んだ値と全試行],
+//   エラー: [budget が0なら std::invalid_argument]
+// }
+DiscountSelection select_discount_params(std::shared_ptr<const ExplicitGame> game,
+                                         std::vector<DiscountParams> candidates, std::uint64_t budget) {
+    if (budget == 0) {
+        throw std::invalid_argument("budget は1以上です");
+    }
+    if (candidates.empty()) {
+        candidates = default_discount_candidates();
+    }
+    DiscountSelection result;
+    result.budget = budget;
+    std::size_t best = 0;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        GenericCfrSolver solver(game, CfrVariant::discounted, candidates[i]);
+        solver.run_node_budget(budget);
+        result.trials.push_back({candidates[i], solver.exploitability(), solver.node_visits()});
+        // 厳密に小さい時だけ入れ替えるので、同値なら先の候補が残る。
+        if (result.trials[i].exploitability < result.trials[best].exploitability) {
+            best = i;
+        }
+    }
+    result.chosen = candidates[best];
+    return result;
+}
+
+// {
+//   責務: [discount_selection_json: 自動選択の記録を JSON にする],
+//   引数: [selection: 結果] [game: ゲーム名]
+//   戻り値: [1行の JSON]
+// }
+std::string discount_selection_json(const DiscountSelection& selection, const std::string& game) {
+    auto num = [](double v) {
+        char buffer[40];
+        std::snprintf(buffer, sizeof(buffer), "%.17g", v);
+        return std::string(buffer);
+    };
+    auto params = [&](const DiscountParams& p) {
+        return "{\"alpha\":" + num(p.alpha) + ",\"beta\":" + num(p.beta) + ",\"gamma\":" + num(p.gamma) + "}";
+    };
+    std::string out = "{\"game\":\"" + game + "\",\"budget\":" + std::to_string(selection.budget) +
+                      ",\"chosen\":" + params(selection.chosen) + ",\"trials\":[";
+    for (std::size_t i = 0; i < selection.trials.size(); ++i) {
+        const DiscountTrial& t = selection.trials[i];
+        out += (i ? "," : "") + std::string("{\"params\":") + params(t.params) +
+               ",\"exploitability\":" + num(t.exploitability) + ",\"node_visits\":" + std::to_string(t.node_visits) +
+               "}";
+    }
+    return out + "]}";
 }
 
 // {

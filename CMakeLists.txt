@@ -856,10 +856,6 @@ target_include_directories(kadoka_namida_golem_integration
 target_link_libraries(kadoka_namida_golem_integration PUBLIC kadoka_namida_golem_generic kadoka_shogi_rating_store
                                                              kadoka_shogi_preset_checkpoint)
 
-# { 責務: [namida_golem_dcfr_sweep: DCFR の割引指数を複数ゲームで比較する計測ツール（#309）], 依存: [kadoka_namida_golem_generic] }
-add_executable(namida_golem_dcfr_sweep tools/namida_golem/bench/dcfr_sweep.cpp)
-target_link_libraries(namida_golem_dcfr_sweep PRIVATE kadoka_namida_golem_generic)
-
 # { 責務: [namida_golem_game_tool: game tree の JSON 書き出しと、外部戦略の搾取可能性の測定（Python の Deep CFR 用、#309）], 依存: [kadoka_namida_golem_generic] }
 add_executable(namida_golem_game_tool tools/namida_golem/bench/game_tool.cpp)
 target_link_libraries(namida_golem_game_tool PRIVATE kadoka_namida_golem_generic)

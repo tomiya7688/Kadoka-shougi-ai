@@ -14,6 +14,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -308,6 +309,44 @@ void check_checkpoint(const std::shared_ptr<const ExplicitGame>& leduc,
 }
 
 // {
+//   責務: [check_discount_selection: 割引指数の自動選択が最小の搾取可能性の候補を選び、根拠を記録することを検査する],
+//   引数: [leduc: Leduc poker の game tree]
+// }
+void check_discount_selection(const std::shared_ptr<const ExplicitGame>& leduc) {
+    const auto sel = kadoka::namida_golem::select_discount_params(leduc, {}, 300000);
+    expect(sel.trials.size() == kadoka::namida_golem::default_discount_candidates().size(), "全候補が計測される");
+    double best = sel.trials[0].exploitability;
+    for (const auto& t : sel.trials) {
+        best = std::min(best, t.exploitability);
+        expect(t.node_visits >= 300000, "各候補が予算以上のノードを訪れる");
+    }
+    bool found = false;
+    for (const auto& t : sel.trials) {
+        if (t.params.alpha == sel.chosen.alpha && t.params.beta == sel.chosen.beta &&
+            t.params.gamma == sel.chosen.gamma) {
+            expect(t.exploitability == best, "選んだ候補の搾取可能性が最小");
+            found = true;
+        }
+    }
+    expect(found, "選んだ値は候補の中にある");
+    const auto again = kadoka::namida_golem::select_discount_params(leduc, {}, 300000);
+    expect(again.chosen.gamma == sel.chosen.gamma && again.chosen.alpha == sel.chosen.alpha, "選択は決定的");
+    // 候補が1つなら、その候補が選ばれる。
+    const auto one = kadoka::namida_golem::select_discount_params(leduc, {{1.5, 0.0, 2.0}}, 30000);
+    expect(one.chosen.alpha == 1.5 && one.trials.size() == 1, "候補1件ならそれを選ぶ");
+    const std::string json = kadoka::namida_golem::discount_selection_json(sel, leduc->name);
+    expect(json.find("\"chosen\"") != std::string::npos && json.find("\"trials\"") != std::string::npos,
+           "記録に根拠を含む");
+    bool threw = false;
+    try {
+        kadoka::namida_golem::select_discount_params(leduc, {}, 0);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "予算0は拒否する");
+}
+
+// {
 //   責務: [check_reanalysis: 大きな後悔の記録を優先して再解析すると、同じ件数の無作為な記録より誤差の総量が大きく減ることを検査する],
 //   引数: [leduc: Leduc poker の game tree]
 // }
@@ -439,6 +478,7 @@ int main() {
         check_leduc_convergence(leduc);
         check_same_compute(leduc);
         check_checkpoint(leduc, kuhn);
+        check_discount_selection(leduc);
         check_reanalysis(leduc);
         check_expert_report(leduc);
     }

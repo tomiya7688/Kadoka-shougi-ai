@@ -25,12 +25,12 @@ enum class CfrVariant : std::uint8_t { vanilla, plus, discounted };
 // {
 //   責務: [DiscountParams: DCFRの割引指数を保持する],
 //   フィールド: [alpha: 正の後悔の割引指数] [beta: 負の後悔の割引指数] [gamma: 平均戦略和の割引指数],
-//   補足: [既定値 (3.0, -0.5, 2.0) は #309 の実測値（Kuhn と Leduc の、予算150万ノード訪問での搾取可能性の2ゲーム平均が最小。2026-12-18）。Brown and Sandholm 2019 の既定値 (1.5, 0, 2) は比較対象として残す。Goofspiel・Liar's dice・Kuhn 4/5 階級でも検証した結果、ポーカー型では最良に近いが、Goofspiel と Liar's dice では gamma を 3〜4 にした方が良い（設計書の「他のゲームでの検証」）。既定値は据え置き（#309）]
+//   補足: [この値は固定の既定ではなく、自動選択（select_discount_params）が最初に試す候補にすぎない。実際に学習へ使う値は、学習するゲームでの自己計測（搾取可能性）で選び、学習記録に残す（#309）]
 // }
 struct DiscountParams {
-    double alpha = 3.0; // #309 実測値
-    double beta = -0.5; // #309 実測値
-    double gamma = 2.0; // #309 実測値
+    double alpha = 3.0; // 最初の候補（#309）
+    double beta = -0.5; // 最初の候補（#309）
+    double gamma = 2.0; // 最初の候補（#309）
 };
 
 // {
