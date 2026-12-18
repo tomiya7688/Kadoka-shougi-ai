@@ -22,7 +22,7 @@
 | visibility-aware dataset schema | `privileged_distill/dataset.py`（`TeacherSample` の 4 領域・`export_deploy_dataset`） | `dataset_test` |
 | deploy-only model signature | `StudentFn` は `DeployInput` だけを受ける。`StudentNet.forward` は特徴量だけを受ける | `firewall_test`、`student_distill_test` |
 | future / hidden / teacher leakage CI | `privileged_distill/leakage.py`（`run_leakage_ci`） | `leakage_test` |
-| privileged Teacher | `privileged_distill/teacher.py`（`TeacherCommittee`・`ComputeLedger`） | `teacher_test` |
+| privileged Teacher | `privileged_distill/teacher.py`（`TeacherCommittee`・`ComputeLedger`）。深い探索の基準は `tools/yuna/merry_slime.py` の包みで扱う | `teacher_test`、`yuna_test` |
 | deployable Student | `privileged_distill/student.py`（`StudentNet`・`student_fn`） | `student_distill_test` |
 | rich-target distillation | `teacher.py`（`RichTarget`）、`distill.py`（`distill_loss`） | `teacher_test`、`student_distill_test` |
 | Student uncertainty | `StudentNet.unc`（隠れ表現からの不確実性ヘッド）、`distill_loss` の不確実性項 | `student_distill_test` |
@@ -34,6 +34,7 @@
 | same-deploy-compute strength gate | `tools/yuna/gate.py`（`same_deploy_compute_gate`） | `yuna_test` |
 | AI Pool / League 登録 | `tools/yuna/league.py`（Registry 行の冪等登録） | `yuna_test` |
 | 賢者メリースライム Expert I/F | `tools/yuna/merry_slime.py`（`MerrySlimeExpert`・`DeployReply`） | `yuna_test` |
+| 自分のリーグで学習を繰り返す | `tools/yuna/pipeline.py`（`run_yuna_cycles`、世代ごとに自分のリーグだけを累積して蒸留） | `yuna_test` |
 | 汎用 Privileged Teacher Preset との分離 | `tools/privileged_distill/`（汎用）と `tools/yuna/`（個体）。manifest の `preset` が `privileged_distill.v1` | `yuna_test`（manifest の検査） |
 
 ## 設計の要点

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Sequence, Tuple
 
 import numpy as np
 
@@ -115,4 +115,51 @@ def run_yuna_training(
     return report
 
 
-__all__ = ["LEAGUE_PREFIX", "select_own_league", "to_observation", "run_yuna_training"]
+# {
+#   "責務": {"run_yuna_cycles": "自分のリーグの対局を世代ごとに受け取り、蒸留を世代ごとに繰り返す（リーグ学習の反復）"},
+#   "処理": [
+#     "世代ごとに供給関数から新しい教師サンプルを受け、累積する",
+#     "累積した全体から自分のリーグの分だけを選んで学習する（他個体の棋譜は除外）",
+#     "世代ごとに報告を残す"
+#   ],
+#   "引数": {
+#     "league_source": "世代番号を受けて TeacherSample の列を返す関数",
+#     "cycles": "世代数（1 以上）", "own_league_id": "自分のリーグの ID", "work_root": "作業場所",
+#     "config": "DistillConfig", "epochs_easy": "易しい段のエポック数", "epochs_all": "全体の段のエポック数",
+#     "requested_device": "auto・cpu・gpu"
+#   },
+#   "戻り値": {"reports": "世代ごとの run_yuna_training の報告の列"},
+#   "副作用": ["work_root の下に世代ごとの作業場所を作る"],
+#   "エラー": {"ValueError": "世代数が 1 未満"}
+# }
+def run_yuna_cycles(
+    league_source: Callable[[int], Sequence[TeacherSample]],
+    cycles: int,
+    own_league_id: str,
+    work_root: Path,
+    config: DistillConfig,
+    epochs_easy: int,
+    epochs_all: int,
+    requested_device: str | None = None,
+) -> List[Dict[str, Any]]:
+    if cycles < 1:
+        raise ValueError("世代数は 1 以上です")
+    accumulated: List[TeacherSample] = []
+    reports: List[Dict[str, Any]] = []
+    for cycle in range(cycles):
+        accumulated.extend(league_source(cycle))
+        report = run_yuna_training(
+            accumulated,
+            own_league_id,
+            Path(work_root) / f"cycle{cycle:03d}",
+            config,
+            epochs_easy,
+            epochs_all,
+            requested_device=requested_device,
+        )
+        report["cycle"] = cycle
+        reports.append(report)
+    return reports
+
+
+__all__ = ["LEAGUE_PREFIX", "select_own_league", "to_observation", "run_yuna_training", "run_yuna_cycles"]

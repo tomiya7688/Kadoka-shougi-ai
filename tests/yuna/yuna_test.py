@@ -19,7 +19,7 @@ from yuna.config import config_hash, load_manifest, yuna_schema  # noqa: E402
 from yuna.gate import Z_95, same_deploy_compute_gate, wilson_lower  # noqa: E402
 from yuna.league import HEADER, participant_fields, register_participant  # noqa: E402
 from yuna.merry_slime import MerrySlimeExpert, make_reply  # noqa: E402
-from yuna.pipeline import LEAGUE_PREFIX, run_yuna_training, select_own_league  # noqa: E402
+from yuna.pipeline import LEAGUE_PREFIX, run_yuna_cycles, run_yuna_training, select_own_league  # noqa: E402
 
 MANIFEST = Path(__file__).resolve().parents[2] / "official" / "yuna" / "manifest.json"
 N_IN = 8 + 5 + 3 + 1
@@ -159,6 +159,27 @@ class YunaTest(unittest.TestCase):
         self.assertEqual([h["stage"] for h in report["history"]], ["easy", "all"])
         self.assertTrue(all(item["passed"] for item in report["leakage"]), report["leakage"])
         self.assertEqual(report["device"]["name"], "cpu")
+
+    # {
+    #   "責務": {"test_league_cycles_accumulate_own_only": "世代ごとに自分のリーグの分だけが累積し、他個体は毎世代除外されることを確かめる"},
+    #   "処理": ["2 世代分の供給を流し、own_rows の増加と excluded_foreign_rows を確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_league_cycles_accumulate_own_only(self):
+        rng = np.random.default_rng(9)
+
+        def source(cycle):
+            own = [make_sample(rng, provenance=LEAGUE_PREFIX + "L1") for _ in range(4)]
+            foreign = [make_sample(rng, provenance=LEAGUE_PREFIX + "OTHER") for _ in range(2)]
+            return own + foreign
+
+        cfg = DistillConfig(n_in=N_IN, policy_dim=5, width=4, depth=1, seed=2, batch_size=4)
+        with tempfile.TemporaryDirectory() as tmp:
+            reports = run_yuna_cycles(source, 2, "L1", Path(tmp), cfg, epochs_easy=1, epochs_all=1, requested_device="cpu")
+        self.assertEqual([r["own_rows"] for r in reports], [4, 8])
+        self.assertEqual([r["excluded_foreign_rows"] for r in reports], [2, 4])
+        self.assertEqual([r["cycle"] for r in reports], [0, 1])
 
 
 if __name__ == "__main__":
