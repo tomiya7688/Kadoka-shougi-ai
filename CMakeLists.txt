@@ -822,3 +822,32 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_obake_maru: おばけ まる（#203）の不完全な局所推論・Thought Trace・Fruit Thought・拒否再試行を提供する], 依存: [kadoka_shogi_runtime（Core の検証と AIBackend）] }
+add_library(
+  kadoka_shogi_obake_maru
+  engines/obake_maru/src/maru_candidate_generator.cpp
+  engines/obake_maru/src/maru_config.cpp
+  engines/obake_maru/src/maru_engine.cpp
+  engines/obake_maru/src/maru_fruit_thought.cpp
+  engines/obake_maru/src/maru_local_scorer.cpp
+  engines/obake_maru/src/maru_presentation.cpp
+  engines/obake_maru/src/maru_records.cpp
+  engines/obake_maru/src/maru_retry_state.cpp
+  engines/obake_maru/src/maru_thought_trace.cpp)
+
+add_dependencies(kadoka_shogi_obake_maru kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_obake_maru PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engines/obake_maru/include)
+
+target_link_libraries(kadoka_shogi_obake_maru PUBLIC kadoka_shogi_runtime)
+
+if(BUILD_TESTING)
+  add_executable(obake_maru_engine_test tests/obake_maru_engine_test.cpp)
+  target_link_libraries(obake_maru_engine_test PRIVATE kadoka_shogi_obake_maru)
+  add_test(NAME obake_maru_engine_test COMMAND obake_maru_engine_test)
+
+  add_executable(obake_maru_runtime_test tests/obake_maru_runtime_test.cpp)
+  target_link_libraries(obake_maru_runtime_test PRIVATE kadoka_shogi_obake_maru)
+  add_test(NAME obake_maru_runtime_test COMMAND obake_maru_runtime_test)
+endif()
