@@ -6,6 +6,7 @@
 #include "kadoka/movegen.hpp"
 
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -216,6 +217,82 @@ kadoka::best::ParticipantId register_sabaku_otenba(kadoka::best::ParticipantRegi
     participant.id = id;
     registry.register_participant(participant);
     return id;
+}
+
+// {
+//   責務: [run_fixed_benchmark: 砂漠のおてんば姫と比較相手を固定条件で対局させ結果を集計する（区切り4、#304）],
+//   処理: [1: 条件を検査する] [2: 各対局で先後を交互にし、合法手が無くなるまで両者に手を選ばせる] [3: 手数上限は引き分け] [4: 勝敗と得点率を集計する],
+//   引数: [config: 対局条件],
+//   戻り値: [集計結果],
+//   副作用: [なし],
+//   エラー: [条件が範囲外・探索が着手を返さない場合はinvalid_argumentまたはruntime_error]
+// }
+BenchmarkResult run_fixed_benchmark(const BenchmarkConfig& config) {
+    if (config.games < 1 || config.max_plies < 1 || config.baseline_depth < 1)
+        throw std::invalid_argument("sabaku_otenba benchmark: games, max_plies and baseline_depth must be 1 or more");
+    validate_config(config.sabaku);
+
+    const kadoka::alpha_beta::KingSafetyEvaluator sabaku_evaluator;
+    const kadoka::alpha_beta::AlphaBetaSearch sabaku_search(sabaku_evaluator);
+    const kadoka::alpha_beta::MaterialEvaluator baseline_evaluator;
+    const kadoka::alpha_beta::AlphaBetaSearch baseline_search(baseline_evaluator);
+
+    kadoka::alpha_beta::SearchOptions sabaku_options;
+    sabaku_options.max_depth = config.sabaku.max_depth;
+    sabaku_options.node_limit = config.sabaku.node_limit;
+    sabaku_options.time_limit_ms = config.sabaku.time_limit_ms;
+    kadoka::alpha_beta::SearchOptions baseline_options;
+    baseline_options.max_depth = config.baseline_depth;
+
+    BenchmarkResult result;
+    result.games = config.games;
+    for (int game = 0; game < config.games; ++game) {
+        // 先後を交互にする。偶数番の対局は砂漠のおてんば姫が先手。
+        const kadoka::shogi::Color sabaku_color = (game % 2 == 0) ? kadoka::shogi::Color::Black : kadoka::shogi::Color::White;
+        kadoka::shogi::Position position = kadoka::shogi::Position::startpos();
+        int plies = 0;
+        std::string outcome = "draw_ply_limit";
+        int sabaku_points_twice = 1; // 2倍の得点（勝2・引分1・負0）で数える
+
+        while (plies < config.max_plies) {
+            const auto legal = kadoka::shogi::generate_legal_moves(position);
+            if (legal.empty()) {
+                // 合法手が無い側は詰み（将棋では手詰まりは無い）。手番側が負け。
+                if (position.side_to_move() == sabaku_color) {
+                    outcome = "baseline_win_mate";
+                    ++result.baseline_wins;
+                    sabaku_points_twice = 0;
+                } else {
+                    outcome = "sabaku_win_mate";
+                    ++result.sabaku_wins;
+                    sabaku_points_twice = 2;
+                }
+                break;
+            }
+            std::optional<kadoka::shogi::Move> move;
+            if (position.side_to_move() == sabaku_color) {
+                const auto found = sabaku_search.search(position, sabaku_options);
+                move = found.best_move;
+                if (!move.has_value())
+                    throw std::runtime_error("sabaku_otenba benchmark: budget gave no move (#304)");
+            } else {
+                const auto found = baseline_search.search(position, baseline_options);
+                move = found.best_move;
+                if (!move.has_value())
+                    throw std::runtime_error("sabaku_otenba benchmark: baseline gave no move (#304)");
+            }
+            position = position.after_move(*move);
+            ++plies;
+        }
+        if (outcome == "draw_ply_limit") {
+            ++result.draws;
+            sabaku_points_twice = 1;
+        }
+        result.score += sabaku_points_twice / 2.0;
+        result.game_records.push_back("game " + std::to_string(game + 1) + ": plies=" + std::to_string(plies) + " result=" + outcome);
+    }
+    result.score /= static_cast<double>(config.games);
+    return result;
 }
 
 } // namespace kadoka::sabaku

@@ -137,4 +137,41 @@ struct SabakuOtenbaDecision {
 kadoka::best::ParticipantId register_sabaku_otenba(kadoka::best::ParticipantRegistry& registry,
                                                    const SabakuOtenbaConfig& config);
 
+// {
+//   責務: [BenchmarkConfig: 固定条件の対局ベンチマークの条件を保持する（区切り4、#304）],
+//   フィールド: [games: 対局数（1以上、先後を交互に入れる）] [max_plies: 手数の上限（1以上、超えたら引き分け）]
+//   [sabaku: 砂漠のおてんば姫の探索予算] [baseline_depth: 比較相手（駒の価値のみの評価、MaterialEvaluator）の探索深さ（1以上）]
+//   補足: [時間制限は使わない（固定条件）。リーグの時間切れ処理は依存: リーグ対局の時間切れ（番号未確認）]
+// }
+struct BenchmarkConfig {
+    int games = 2;
+    int max_plies = 200;
+    SabakuOtenbaConfig sabaku{};
+    int baseline_depth = 3;
+};
+
+// {
+//   責務: [BenchmarkResult: 固定条件の対局結果を保持する（区切り4、#304）],
+//   フィールド: [games: 対局数] [sabaku_wins・baseline_wins・draws: 勝敗数] [score: 砂漠のおてんば姫の得点率（勝1・引分0.5・負0）]
+//   [game_records: 対局ごとの記録文字列（手数と結果）]
+// }
+struct BenchmarkResult {
+    int games = 0;
+    int sabaku_wins = 0;
+    int baseline_wins = 0;
+    int draws = 0;
+    double score = 0.0;
+    std::vector<std::string> game_records{};
+};
+
+// {
+//   責務: [run_fixed_benchmark: 砂漠のおてんば姫と比較相手を固定条件で対局させ結果を集計する（区切り4、#304）],
+//   処理: [1: 条件を検査する] [2: 各対局で先後を交互にし、合法手が無くなるまで両者に手を選ばせる] [3: 手数上限は引き分け] [4: 勝敗と得点率を集計する],
+//   引数: [config: 対局条件],
+//   戻り値: [集計結果],
+//   副作用: [なし],
+//   エラー: [条件が範囲外・探索が着手を返さない場合はinvalid_argumentまたはruntime_error]
+// }
+[[nodiscard]] BenchmarkResult run_fixed_benchmark(const BenchmarkConfig& config);
+
 } // namespace kadoka::sabaku

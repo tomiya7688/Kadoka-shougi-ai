@@ -236,6 +236,41 @@ void test_register_pool_participant() {
     require(restored.participants().size() == 2, "round trip must keep both participants");
 }
 
+// {
+//   責務: [test_fixed_benchmark: 固定条件の対局が集計として矛盾せず、同じ条件で同じ結果になることを確かめる],
+//   処理: [1: 手数上限の小さい固定条件で2局行う] [2: 勝敗・引分の合計と対局数を確かめる] [3: 得点率の範囲を確かめる] [4: 同じ条件で再実行して一致することを確かめる] [5: 範囲外の条件を拒否する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [条件が崩れたらruntime_error]
+// }
+void test_fixed_benchmark() {
+    kadoka::sabaku::BenchmarkConfig config;
+    config.games = 2;
+    config.max_plies = 6;
+    config.sabaku.max_depth = 2;
+    config.baseline_depth = 2;
+    const kadoka::sabaku::BenchmarkResult first = kadoka::sabaku::run_fixed_benchmark(config);
+    require(first.games == 2, "games must be 2");
+    require(first.sabaku_wins + first.baseline_wins + first.draws == 2, "wins and draws must add up to games");
+    require(first.score >= 0.0 && first.score <= 1.0, "score must be between 0 and 1");
+    require(first.game_records.size() == 2, "each game must have a record");
+
+    const kadoka::sabaku::BenchmarkResult second = kadoka::sabaku::run_fixed_benchmark(config);
+    require(second.score == first.score && second.game_records == first.game_records,
+            "same fixed condition must give the same result");
+
+    kadoka::sabaku::BenchmarkConfig invalid = config;
+    invalid.games = 0;
+    bool rejected = false;
+    try {
+        static_cast<void>(kadoka::sabaku::run_fixed_benchmark(invalid));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "games 0 must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -248,10 +283,11 @@ int main() {
         test_manifest_is_valid_raw();
         test_checkpoint_roundtrip();
         test_register_pool_participant();
+        test_fixed_benchmark();
     } catch (const std::exception& error) {
         std::cerr << "sabaku_otenba_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "sabaku_otenba_test: 8 tests passed\n";
+    std::cout << "sabaku_otenba_test: 9 tests passed\n";
     return 0;
 }
