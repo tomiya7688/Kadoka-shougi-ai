@@ -1,7 +1,7 @@
 # 番犬ヌーヌー 設計（v1）
 
 - 目的: 特定の定跡・序盤形を「縄張り（Opening Territory）」として定め、その内側と境界を専門的に学習するAI「番犬ヌーヌー」の設計を定めます。
-- 状態: 設計確定（v1）。実装は未着手です。実装の未了は [欠落リスト](../../development/gap_lists/nunu.md) に書きます。
+- 状態: 設計確定（v1）。純粋ロジック（縄張り・状態遷移・熟知度・学習補助・来歴・比較検査）は `kadoka_banken_nunu` として実装済みです。ゲーム局面への接続（将棋 adapter）と学習器は未了です。未了は [欠落リスト](../../development/gap_lists/nunu.md) に書きます。
 - 最終確認日: 2026-12-18
 - 対象 Issue: [#202 番犬ヌーヌー: 特定定跡・局面領域へ特化するOpening Territory AIを設計する](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)
 - 関連文書: [OpeningProvider v1](../../training/OPENING_PROVIDER_V1.md)（#74 の部品）、[公式学習レシピ v1](../../training/TRAINING_RECIPE_V1.md)、[AI Package manifest の権限・資源](../../specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)
@@ -12,7 +12,7 @@
 
 番犬ヌーヌーは、定跡を暗記するAIではありません。序盤の到達経路を狭く固定し（縄張り）、その内側と境界を深く学習する専門AIです。縄張りの定義は `OpeningTerritory` が持ち、対局中の位置は状態（ROUTE / IN_TERRITORY / NEAR_TERRITORY / OUT_OF_TERRITORY）で表します。相手が定跡から外れたときは、熟知度（familiarity）で専門モデルを続けるか、fallback に任せるかを決めます。専門モデルの目的は縄張りへ戻ることではなく、通常の勝敗・評価の改善です。
 
-本 v1 は、Issue 本文の完了条件に対応する設計を定めます。後続の実装は、本書の「後続実装 Issue の分割」に従って別 Issue で行います。
+本 v1 は、Issue 本文の完了条件に対応する設計を定め、その純粋ロジックを実装します。実装の場所は §14 に書きます。
 
 ## 範囲と対象外
 
@@ -115,7 +115,7 @@ ROUTE は、ゾーンとは別に手順で判定します。
 
 - 専門モデルの目的は、anchor へ戻ることではありません。通常の勝敗・評価の改善です。
 - 盤面の類似度だけを理由に、不自然な手で anchor 形へ戻すことは禁止します。`exact_route` へ戻すための手は生成しません。
-- 復帰手の扱い（canonical route へ戻す手を、どの状態で候補にするか）は未確定です（§10 の未解決事項 U-2）。
+- 復帰手の扱い（canonical route へ戻す手を、どの状態で候補にするか）は未確定です（§11 の U-2）。
 - OUT_OF_TERRITORY の fallback は、通常の探索（`FallbackStrategy` の既定実装）とします。通常の探索は fallback の一つであり、I/F は交換できます。
 
 ## 4. 熟知度（familiarity）
@@ -186,6 +186,8 @@ Dataset Recipe には次を含めます。
 | `familiarity` | 列挙（high / medium / low） | 局面の熟知度。 |
 | `seed` | 整数 | 学習時の揺らぎの seed。 |
 | `config_hash` | 文字列 | 生成設定の hash。 |
+| `game_id` / `branch_family` | 文字列 | 対局の識別子と分岐の系統。分割の単位に使います（§6）。 |
+| `deviation_ply` | 整数 | canonical route から外れた手数（-1 は逸脱なし）。 |
 
 ## 8. 評価指標と比較方法
 
@@ -210,7 +212,7 @@ Dataset Recipe には次を含めます。
 ### 8.2 昇格条件（案）
 
 - 専門性の判定は、ゾーンごとの specialist の Elo 差（`SpecialistEloDelta(zone)`）で行う案があります（#202 のコメント案）。`SpecialistEloDelta(zone) > 0` を最低条件とし、CORE は十分な margin を要求します。margin の値は実測後に決めます（#202）。
-- 勝率だけで設計変更を正当化しません（§10 U-5）。
+- 勝率だけで設計変更を正当化しません（§11 の U-5）。
 
 ## 9. 交換可能な部品と将棋以外への転用
 
@@ -259,52 +261,63 @@ fallback は特定の AI に固定しません（非対象: Kadoka Best への�
 - `OpeningProvider` だけでは番犬ヌーヌーを実現したことになりません。縄張り・状態・熟知度・専門モデルは、番犬ヌーヌー側で持ちます。
 - `OpeningProvider` は `shogi::Move` に依存しているため、ゲーム非依存ではありません。番犬ヌーヌーの core からは直接使わず、将棋 adapter 経由で使います。
 
-## 11. 未解決事項（設計で残るもの）
+## 11. 未解決事項の決定
 
-| ID | 内容 | 扱い |
-| --- | --- | --- |
-| U-1 | 状態名は ROUTE / IN / NEAR / OUT の4つを正とします。3ゾーン表記との対応は §2.1 のとおりです。 | 設計で確定（対応表で対応づけ）。 |
-| U-2 | 復帰手（canonical route へ戻す手）を候補に入れるか。本文は「無理やり戻る」を禁止し、設計案の一部は復帰手を認めます。 | 未確定（#202）。v1 では復帰手を生成しません。 |
-| U-3 | medium の採用は、specialist 優先か、fallback との比較で決めるか。 | 未確定（#202）。v1 は specialist を採用し、fallback を比較記録します。 |
-| U-4 | 用語の `familiarity` と `TerritoryConfidence`（#202 のコメント）。 | `familiarity` を正とします。`TerritoryConfidence` は使いません。 |
-| U-5 | 昇格の最終形（勝率と `SpecialistEloDelta` の組み合わせ、margin）。 | 未確定（#202、実測後）。 |
-| U-6 | 閾値（熟知度の境界、ヒステリシス、anchor-start の割合、bucket の比率）。 | 未確定（#202、実測後）。設定値として持ちます。 |
-| U-7 | 共通部分への依存: 履歴付き局面・合法手・終局判定（#217）、リーグ対局の時間切れ、駒損と玉の安全度のコマンド。 | 依存先が未完了です。欠落リストに `依存:` として残します。 |
+Issue 本文とコメントの未確定事項を、精度が高くなる側で決めました。各行に、理由と退けた案を書きます。主担当の承認は、後から変更するときに必要になります。
 
-## 12. 完了条件と本書の対応
+| ID | 決定 | 理由 | 退けた案 |
+| --- | --- | --- | --- |
+| U-1 | 状態は ROUTE / IN / NEAR / OUT の4つ。3ゾーンは §2.1 で対応づける。 | 4状態のほうが ROUTE（手順）と熟知度（局面）を分けて扱え、精度の差を測れます。 | 3ゾーンだけにする案は、ROUTE の区別が消えるため退けました。 |
+| U-2 | 復帰手（canonical route へ戻す手）は生成しません。 | 本文が「定跡へ無理やり戻る」を禁止しており、専門性は戻ることではなく勝敗で測るためです。 | 復帰手を候補に入れる案は、本文の非目標と矛盾するため退けました。 |
+| U-3 | NEAR では専門モデルの手を採用し、fallback の手は候補として記録だけします。 | 専門モデルは学習分布に近い局面で訓練されており、fallback の手は比較の材料として fallback 使用率を測るためです。 | 両方を評価して高いほうを採る案は、2つの評価の尺度が揃っていないため退けました。 |
+| U-4 | 用語は `familiarity` を正とします。`TerritoryConfidence` は使いません。 | 本文の用語であり、名前を変えない方針に合うためです。 | `TerritoryConfidence` を採る案は、本文と違う名前になるため退けました。 |
+| U-5 | 昇格は `SpecialistEloDelta(fringe) > 0` かつ `SpecialistEloDelta(core) > core_margin` とし、OUT は判定しません。core_margin の既定は 0 です（#202）。 | OUT では専門モデルを使わないため判定できず、既定の margin は実測までの初期値です。 | 勝率だけで昇格させる案は、本文が退けているため退けました。OUT も判定する案は、使わない手を評価することになるため退けました。 |
+| U-6 | 閾値の既定値は high 0.6、medium 0.3、near_distance 2、hold_plies 2、min_visits 3、anchor-start の top_k 3・branch_depth 8・通し対局 20% です（#202。すべて設定値で、実測で変える）。 | 既定の初期値として置き、設定で変えられるようにします。 | 閾値を固定値として埋め込む案は、実測で変えられないため退けました。 |
+| U-7 | #217 と共通部分（時間切れ判定、駒損・玉の安全度）には依存します。core は局面と手を文字列の識別子で扱い、将棋の型に依存しません。 | 依存先を待たずに、ゲーム非依存の core を先に作れるためです。 | 将棋の型に直接依存する案は、ゲーム非依存の境界を壊すため退けました。 |
 
-[#202](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202) の完了条件は次のとおりです。
+## 12. 学習の設定（依頼の D-57 に対応）
 
-| 完了条件 | 本書の場所 | 状態 |
-| --- | --- | --- |
-| `OpeningTerritory` の意味と I/F を確定 | §1 | 設計済み |
-| ROUTE / IN / NEAR / OUT の状態遷移を定義 | §2 | 設計済み |
-| 相手の定跡逸脱時の継続・fallback 境界を定義 | §3、§4 | 設計済み（閾値は U-6） |
-| anchor-start 学習方式を定義 | §5 | 設計済み |
-| deviation mining を Dataset Recipe へ含める | §6 | 設計済み |
-| provenance schema を定義 | §7 | 設計済み |
-| specialist / familiarity / fallback を交換可能にする | §9.2 | I/F を設計済み（実装は未了） |
-| #74 OpeningProvider との責務境界・再利用方法を文書化 | §10 | 設計済み |
-| 通常学習 baseline / OpeningProvider-only baseline との比較方法を定義 | §8.1 | 設計済み |
-| 将棋以外へ転用可能なゲーム非依存境界を維持 | §9.3 | 設計済み |
-| `doc/ai/banken_nunu/` に日本語正本を作成 | 本文書 | 作成済み |
-| 後続実装 Issue へ分割 | §13 | 分割案のみ（Issue 番号は未発行） |
+番犬ヌーヌーには学習器があるため、学習の設定をこの Issue の範囲に含めます。学習の頻度と学習データの出所は、AI ごとに `LearningSettings` で決めます。
 
-## 13. 後続実装 Issue の分割案
+| 項目 | 内容 |
+| --- | --- |
+| `every_n_games` | 何局終了ごとに学習するか（1以上）。AI ごとに変えられます。 |
+| `self_percent` / `league_percent` / `external_percent` | 学習データの出所の割合（合計100）。自分の対局のみは self 100、リーグ全体は league 100、混合は割合を分けます。 |
 
-Issue 番号はまだ発行していません。番号を発行したら、欠落リストと Issue カタログに書きます。
+- 学習の入口（学習するかどうかの判定と、データの出所の選択）は、AI によらず共通の関数で行います。
+- 割合による選択は、seed から決定的に行います。
+- 「自動で選ぶ仕組み」は未了です。選ぶ基準（例: 対局数や勝率の差）を定義していないため、基準を決めてから別 Issue で行います。依頼の「自動選択」は、この設計では割合の設定で代えています。
+- 学習器そのもの（specialist の重みを更新する処理）は未了です。依存: 学習基盤（Issue 番号は未発行）。
 
-1. OpeningTerritory / TerritoryTracker の I/F と純粋ロジックの fixture（§1、§2）。
-2. anchor 局面・route の取り込みと #74 OpeningProvider への adapter（§10）。
-3. anchor-start・逸脱の自己対局生成器（§5、§6）。
-4. Territory Dataset Recipe と provenance（§6、§7）。
-5. SpecialistModel の学習パイプライン（§9.2）。
-6. 熟知度（FamiliarityScorer）と境界（§3、§4）。
-7. Full Engine と fallback の統合（§3、§9.2）。
-8. BankenNunu Package と Model Registry 登録（§9.1）。
-9. 縄張り専用 benchmark と Champion gate（§8）。
+## 13. 後続実装の分割案
 
-実装の順序は、純粋ロジックの fixture から始め、Core adapter、Registry、固定条件の対局へ進めます。#217 が完了するまでは、履歴付き局面を使う部分を着手しません。
+後続の Issue は、依頼により発行していません。番号は未発行のままにします。
+
+1. 縄張り・状態遷移・熟知度・学習補助（§1 から §8）: 実装済み（§14）。
+2. 将棋 adapter（局面・合法手・手順前後を `OpeningTerritory` の文字列の識別子へ写す）: 依存: #217（履歴付き局面・合法手・終局判定）。未了。
+3. #74 OpeningProvider を `RouteBook` へ包む adapter: 未了。依存: 2。
+4. 学習器（specialist の学習と、学習の入口）: 未了。依存: 学習基盤（Issue 番号は未発行）。
+5. 縄張り専用 benchmark と BankenNunu パッケージの Model Registry 登録: 未了。依存: 2、4、リーグ対局の時間切れ判定（共通部分。Issue 番号は未確認）。
+
+## 14. 完了条件と実装の対応
+
+[#202](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202) の完了条件と、その実装場所です。
+
+| 完了条件 | 本書 | 実装場所 | テスト | 状態 |
+| --- | --- | --- | --- | --- |
+| `OpeningTerritory` の意味と I/F を確定 | §1 | `tools/banken_nunu/include/kadoka/banken_nunu/banken_nunu.hpp`（OpeningTerritory、validate_territory） | `tests/banken_nunu_test.cpp`（test_validation） | 実施 |
+| ROUTE / IN / NEAR / OUT の状態遷移を定義 | §2 | `banken_nunu.hpp`（TerritoryTracker::step）、`src/banken_nunu.cpp` | test_route_to_anchor、test_deviation_and_hysteresis、test_hysteresis_switch | 実施 |
+| 相手の定跡逸脱時の継続・fallback 境界を定義 | §3、§4 | `banken_nunu.hpp`（TerritoryTracker::decide、band_of、DistanceCoverageScorer） | test_decide_sources、test_out_uses_fallback、test_distance_scorer | 実施（閾値は U-6） |
+| anchor-start 学習方式を定義 | §5 | `banken_nunu.hpp`（choose_start、choose_anchor_index、sample_training_move） | test_anchor_start | 実施 |
+| deviation mining を Dataset Recipe へ含める | §6 | `banken_nunu.hpp`（classify_deviation、DeviationBucket） | test_deviation_buckets | 実施（Recipe の組み立ては学習器の依存: 4） |
+| provenance schema を定義 | §7 | `banken_nunu.hpp`（Provenance、validate_provenance、split_of、find_leaked_positions） | test_provenance | 実施 |
+| specialist / familiarity / fallback を交換可能にする | §9.2 | `banken_nunu.hpp`（SpecialistModel、FamiliarityScorer、FallbackStrategy、RouteBook） | test_decide_sources（差し替えの供給源） | 実施（具体的な専門モデルは依存: 4） |
+| #74 OpeningProvider との責務境界・再利用方法を文書化 | §10 | 本書（§10）。RouteBook が接続の I/F | — | 文書化のみ（adapter は未了: 依存: 3） |
+| 通常学習 / OpeningProvider-only baseline との比較方法を定義 | §8.1 | `banken_nunu.hpp`（BaselineKind、ComparisonRun、comparison_errors） | test_comparison_and_metrics | 実施（実行は依存: 5） |
+| 将棋以外へ転用可能なゲーム非依存境界を維持 | §9.3 | 実装全体が標準ライブラリのみ（局面と手は文字列の識別子） | — | 実施 |
+| `doc/ai/banken_nunu/` に日本語正本を作成 | 本書 | `doc/ai/banken_nunu/BANKEN_NUNU_V1.md` | check_docs、check_links | 実施 |
+| 後続実装 Issue へ分割 | §13 | 分割案のみ | — | 未了（発行は依頼により保留） |
+| 学習の頻度・データ選択（D-57） | §12 | `banken_nunu.hpp`（LearningSettings、is_training_turn、source_for_sample） | test_learning_settings | 一部実施（自動選択と学習器は未了） |
 
 ## 関連
 

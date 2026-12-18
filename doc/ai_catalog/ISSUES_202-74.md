@@ -47,7 +47,7 @@ ______________________________________________________________________
   - 相手が canonical route から1手外れただけで崩れないこと。
   - benchmark に fallback 使用率が記録されること。
   - 通常学習、OpeningProvider-only、番犬ヌーヌー、territory の異なる番犬ヌーヌー同士を比較できること。
-- 設計書: [BANKEN_NUNU_V1](../ai/banken_nunu/BANKEN_NUNU_V1.md)（2026-12-18 作成。実装は未了）。関連: [OPENING_PROVIDER_V1](../training/OPENING_PROVIDER_V1.md)
+- 設計書: [BANKEN_NUNU_V1](../ai/banken_nunu/BANKEN_NUNU_V1.md)（2026-12-18 作成。純粋ロジックは `tools/banken_nunu/`（`kadoka_banken_nunu_test`）に実装済み。将棋 adapter と学習器は #217 等に依存して未了）。関連: [OPENING_PROVIDER_V1](../training/OPENING_PROVIDER_V1.md)
 - 実装場所の探し方:
   - (1) `rg -l "#202\b" tools tests engine --glob '!doc/**'`: 該当なし
   - (2) `rg -l -i "territory|banken|nunu"`: 該当なし

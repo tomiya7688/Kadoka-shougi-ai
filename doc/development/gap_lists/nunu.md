@@ -22,9 +22,11 @@
 
 ## 要約
 
-- 更新（2026-12-18, #202）: 設計書 [BANKEN_NUNU_V1](../../ai/banken_nunu/BANKEN_NUNU_V1.md) を作成し、完了条件の設計部分を満たしました。以下の「未実装」は、設計の実装（コード・テスト）が未了であることを指します。
-- 依存: 履歴付き局面・合法手・終局判定（#217、open）。リーグ対局の時間切れ判定、駒損と玉の安全度のコマンド（共通部分。Issue 番号は未確認）。実装はこれらが揃うまで着手しません。
-- 未了: 後続実装 Issue の発行（分割案のみ。番号未発行）、実装一式（OpeningTerritory、TerritoryTracker、BankenNunu パッケージ、テスト）。
+- 更新（2026-12-18, #202）: 設計書 [BANKEN_NUNU_V1](../../ai/banken_nunu/BANKEN_NUNU_V1.md) を作成し、未解決事項 U-1〜U-7 を決定しました。純粋ロジックを `kadoka_banken_nunu`（`tools/banken_nunu/`、テスト `kadoka_banken_nunu_test`）として実装しました。
+- 実装済み（純粋ロジック）: OpeningTerritory の検査、一致種別、ROUTE / IN / NEAR / OUT の遷移（hold_plies で切り替え）、熟知度（DistanceCoverageScorer）、手の出所の決定（decide）、anchor-start の開始と揺らぎ、逸脱の bucket、provenance の検査と分割、評価局面の流入の検出、比較条件の検査、専門性の判定、指標の集計、学習の頻度と出所の割合（LearningSettings。D-57）。
+- 依存（残す部分）: 履歴付き局面・合法手・終局判定（#217、open）。リーグ対局の時間切れ判定、駒損と玉の安全度のコマンド（共通部分。Issue 番号は未確認）。
+- 未実装（依存の解消後に作る部分）: 将棋 adapter（#217 に依存）、#74 OpeningProvider を RouteBook へ包む adapter（将棋 adapter に依存）、学習器（specialist の重みを更新する処理。学習基盤に依存）、縄張り専用 benchmark の実行と BankenNunu パッケージの Model Registry 登録（上記すべてに依存）。
+- 未実装（依存なし）: 学習データの自動選択（選ぶ基準が未定義。割合の設定で代えている）。後続 Issue の発行は依頼により保留（分割案は設計書 §13）。
 
 - 完了条件 11 項目（+ 後続 Issue 分割 1 項目）は、いずれも未実装・未作成です。
 - 設計書 `doc/ai/banken_nunu/` は origin/main に存在しません。
