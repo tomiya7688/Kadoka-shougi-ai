@@ -189,7 +189,7 @@ struct AdoptionMetrics {
 {
   "責務": "AdoptionThresholds: 採用判定の閾値を持つ",
   "フィールド": "min_path_gain: 経路寄与の最小改善量（#57 仮値: 実測前の既定値）, max_strength_loss: 棋力の許容低下量（#57 仮値: 実測前の既定値）",
-  "補足": "閾値は実測後に定める。既定値は仮の値で、採用の根拠にしない"
+  "補足": "閾値は実測後に定める。既定値は仮の値で（#57）、採用の根拠にしない"
 }
 */
 struct AdoptionThresholds {
