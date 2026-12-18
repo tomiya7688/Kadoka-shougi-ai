@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include "kadoka/movegen.hpp"
 #include "kadoka/obake_kadoka/kadoka_brain.hpp"
 #include "kadoka/obake_kadoka/kadoka_candidate_generator.hpp"
 #include "kadoka/obake_kadoka/kadoka_config.hpp"
@@ -460,6 +461,29 @@ int main() {
         const auto unaware = KadokaCandidateGenerator{}.generate(perception, rng, off);
         const auto unaware_sideways = find_move(unaware, Square{5, 5}, Square{4, 5});
         assert(unaware_sideways.has_value() && !unaware_sideways->exposes_king);
+    }
+
+    // 打ち歩詰め: 1b への歩打ちは 1a の玉を詰ませる。Core の合法手には無く、かどかはこの打ちを選ばない
+    {
+        const char* mate_sfen = "8k/6G2/7G1/9/9/9/9/9/K8 b P 1";
+        const Position mate = Position::from_sfen(mate_sfen);
+        const Move pawn_mate{std::nullopt, Square{1, 2}, PieceType::Pawn, false};
+        bool core_has_it = false;
+        for (const Move& legal : generate_legal_moves(mate)) {
+            if (same_move(legal, pawn_mate)) {
+                core_has_it = true;
+            }
+        }
+        assert(!core_has_it);
+
+        const auto mate_candidates = generate_for(mate_sfen);
+        const auto drop = find_move(mate_candidates, std::nullopt, Square{1, 2}, PieceType::Pawn);
+        assert(drop.has_value() && drop->gives_check);
+
+        KadokaEngine engine(quiet_config());
+        const SearchResult result = engine.search(mate, SearchLimits{});
+        assert(result.action == EngineAction::Move);
+        assert(!same_move(result.best_move, pawn_mate));
     }
 
     return 0;

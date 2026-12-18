@@ -15,7 +15,8 @@ void validate_kadoka_config(const KadokaConfig& config) {
         throw std::invalid_argument("candidate_limit は1以上にしてください");
     }
     if (config.noise_amplitude < 0 || config.capture_weight < 0 || config.mobility_weight < 0 ||
-        config.memory_weight < 0 || config.check_bonus < 0 || config.king_exposure_penalty < 0) {
+        config.memory_weight < 0 || config.check_bonus < 0 || config.king_exposure_penalty < 0 ||
+        config.uchifuzume_penalty < 0) {
         throw std::invalid_argument("係数と振れ幅は0以上にしてください");
     }
 }
@@ -36,6 +37,7 @@ std::vector<std::pair<std::string, std::string>> kadoka_provenance_entries(const
         {"check_awareness_enabled", flag(config.check_awareness_enabled)},
         {"check_bonus", std::to_string(config.check_bonus)},
         {"king_exposure_penalty", std::to_string(config.king_exposure_penalty)},
+        {"uchifuzume_penalty", std::to_string(config.uchifuzume_penalty)},
     };
 }
 

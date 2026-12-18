@@ -97,6 +97,7 @@
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                       |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索             |
 | [おばけ かどか v1](ai/OBAKE_KADOKA_V1.md)                           | 盤面を素朴に見て1手を提案する軽量 Player と一局限定の経験 |
+| [おばけ まる v1](ai/OBAKE_MARU_V1.md)                                | 不完全な局所推論・Thought Trace・Fruit Thought・拒否再試行で弱く指す AI |
 
 ## 画面（UI）
 

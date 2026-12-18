@@ -1,5 +1,6 @@
 #include "kadoka/obake_kadoka/kadoka_engine.hpp"
 
+#include "kadoka/movegen.hpp"
 #include "kadoka/obake_kadoka/kadoka_move_util.hpp"
 
 #include <exception>
@@ -35,6 +36,27 @@ bool was_accepted(const Position& previous, const Move& move, const Position& po
     try {
         const Position next = previous.after_move(move);
         return detail::same_position(next, position);
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+/* {
+  "責務": { "is_drop_mate": "歩打ちが打ち歩詰め（王手で相手に合法手が無い）かを、Core の合法手判定で調べる" },
+  "処理": [
+    "歩を打つ手を局面に適用する",
+    "適用後の局面で相手の合法手を Core（generate_legal_moves）で数える",
+    "王手で合法手が無ければ打ち歩詰めとする"
+  ],
+  "引数": { "position": "打つ前の局面", "move": "候補の歩打ち" },
+  "戻り値": { "mate": "打ち歩詰めなら true" },
+  "エラー": { "なし": "適用できない手は打ち歩詰めとみなさない（false）" },
+  "補足": ["Core の合法手判定は、王手をかける歩打ちだけに使う（探索全体の合法手生成は使わない）"]
+} */
+bool is_drop_mate(const Position& position, const Move& move) {
+    try {
+        const Position next = position.after_move(move);
+        return generate_legal_moves(next).empty();
     } catch (const std::exception&) {
         return false;
     }
@@ -125,6 +147,13 @@ SearchResult KadokaEngine::search(const Position& position, const SearchLimits& 
         resign.action = EngineAction::Resign;
         resign.info = trace_.summary();
         return resign;
+    }
+
+    // 王手をかける歩打ちだけ、Core の合法手判定で打ち歩詰めかを確かめる
+    for (KadokaCandidate& candidate : remaining) {
+        if (candidate.drop && candidate.piece == PieceType::Pawn && candidate.gives_check) {
+            candidate.drop_mate = is_drop_mate(position, candidate.move);
+        }
     }
 
     // 無駄な推論はこの手番だけに影響し、記憶へは書き込まない

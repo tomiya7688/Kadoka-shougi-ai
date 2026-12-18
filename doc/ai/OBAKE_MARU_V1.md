@@ -1,0 +1,123 @@
+# おばけ まる v1（Obake Maru）
+
+- 状態: v1 実装（#203）
+- 最終確認日: 2026-12-18
+
+## 要約
+
+まるは、将棋をよく知らない「わざと弱い」公式 Obake AI です。ランダムには指さず、観測した局面から自前の不完全な移動知識で候補を作り、素朴な局所評価（Maru Brain）で選びます。その手は違法なこともあり、Core（Runtime の run_ai_turn）が拒否したら、同じ局面で拒否された候補を避けて提案し直します。Fruit Thought（りんご・なし）は有限の思考予算を実際に消費し、それが弱さになります。発話（キャラクター）は engine の判断と分離し、文言を変えても着手と予算は変わりません。
+
+実装は `engines/obake_maru/`（C++、ライブラリ `kadoka_shogi_obake_maru`）にあります。テストは `obake_maru_engine_test` と `obake_maru_runtime_test` です。
+
+## 目的と非目標
+
+- 目的: 局所的には理由のある手を指すが、全体として明確に弱いこと。違法手の拒否経路、珍しい局面・負例のデータ源、UI のキャラクターに使えること。
+- 非目標: 棋力の最大化。駒価値の事前知識（飛車は強い等）。完全な合法手生成器の複製。本格的な探索（minimax・MCTS・詰み探索）。学習による係数の自動更新。
+
+## 責務と公開・内部の境界
+
+| 宣言 | 種別 | 責務 |
+| --- | --- | --- |
+| `MaruEngine` | 公開（Engine 派生） | 1 手の提案を決める。違法手を含み得る |
+| `MaruRuntimeBackend` | 公開（AIBackend 派生） | MaruEngine を Runtime の TurnRunner へ接続する |
+| `run_maru_turn` | 公開 | 提案を Core で検証し、拒否なら提案し直す |
+| `MaruConfig` / `MaruWeights` / `validate_maru_config` | 公開 | 版・seed・係数・予算・再試行上限 |
+| `MaruCandidateGenerator` | 公開 | 不完全な移動知識で候補を作る |
+| `MaruLocalScorer` | 公開 | Maru Brain。寄与一覧・合計・理由を作る |
+| `MaruThoughtTrace` | 公開 | 候補・寄与・Fruit Thought・予算・決定状態の記録 |
+| `MaruBudget` / `run_fruit_episode` | 公開 | step 予算と Fruit Thought の消費 |
+| `MaruRetryState` | 公開 | 同じ局面で拒否された候補の記録 |
+| `MaruPresenter` / `detect_own_piece_captured` | 公開（表示側） | 理由・イベントを発話文へ変換する。engine は呼ばない |
+| `MaruRejectedActionRecord` / `analyze_belief_gap` | 公開（データ側） | 拒否記録の JSON 行と、強いエンジンとの順位差 |
+| `MaruRandom`、候補の内部表 | 内部 | 乱数・駒の動きの知識（ヘッダの外へ出さない） |
+
+- Core / Runtime へ `if (maru)` の分岐は入れていません。Maru は Engine と AIBackend の既存境界だけを使います。
+- Core の合法手生成（`generate_legal_moves`）は、候補生成では呼びません。合法性の判定は `run_ai_turn` の内部でだけ行われます。
+- 発話文は `MaruPresenter` が理由コードから作ります。engine は文言を見ません。
+
+## 決定の流れ
+
+1. 決定 seed = 設定の seed、局面の SFEN、再試行回数から導く（`derive_decision_seed`）。
+2. 予算（`budget_steps`、step 数）から観測と候補生成の分を払う。
+3. 手番側の駒の動きを、まる自身の知識で列挙する。滑る駒は、設定により途中の駒を無視して進む（違法手が出る）。持ち駒は空きマスへ打つ候補にする。候補は seed 由来の順に混ぜる。
+4. 拒否済みの候補は、評価せずに除く（`rejected_by_maru`）。
+5. 候補を順に採点する。2 件目以降の前に、千分率 `fruit_fire_permille` で Fruit Thought が発火する。果物は予算を払い、払えなければ途中終了する。
+6. 予算が尽きたら、その時点までの候補から選ぶ（`decision_status = partial`）。採点が 1 件も無ければ `no_candidate` で、提案は空の Move になる。
+7. `run_maru_turn` は `run_ai_turn` で Core に提出する。拒否なら拒否記録を作って提案し直す。上限（`max_attempts_per_turn`）で止める。
+
+## Maru Brain（局所評価）
+
+特徴は次の 10 項目です（`feature_name` の名前）。
+
+- `capture_bonus`: 何かを取れたこと。取った駒の種類は見ない（駒価値表なし）。
+- `promotion_bonus`、`forward_bonus`: 成り・前進に小さく加点する。
+- `attack_bonus`: 敵駒に隣接する移動先。
+- `abundance_bias`: 同種の駒が `abundance_threshold` 枚以上見える（「歩はたくさんいるのだ！」）。
+- `scarcity_bias`: 同種の駒が 1 枚だけ見える（希少感。駒価値には使わない）。
+- `king_pressure_bonus`: 敵玉に隣接する移動先。
+- `self_loss_penalty`: 非玉の駒が敵駒に隣接する移動先（すぐ取られそう）。
+- `king_danger_penalty`: 玉が敵駒に隣接する移動先。
+- `maru_intuition`: seed 由来のノイズ（±`intuition_amplitude`）。
+
+理由コードは、寄与の絶対値が最大の特徴から決めます。同値なら一覧の先に並ぶ特徴を選びます。
+
+## Thought Trace
+
+`MaruThoughtTrace::to_json` は 1 行の JSON です。版・seed・再試行回数・生成数と採点数・予算・決定状態（`complete` / `partial` / `no_candidate`）・提案手・Fruit Thought（`fruit.apple` などの思考名と理由コード）・各候補の寄与と Core 提出結果（`unvalidated` / `accepted` / `illegal`）を含みます。Core の状態には影響しません。
+
+## Fruit Thought
+
+- りんご（`fruit.apple`、既定 14 step）、なし（`fruit.pear`、17 step）、比較（`fruit.compare`、11 step）を扱います。
+- 発火・種類・比較の有無は、seed から決まる乱数で決めます。同じ入力なら同じ消費になります。
+- 理由コードは `apple` などの安定した名前です。発話文は含まず、文言を変えても消費 step と着手は変わりません。
+- 将棋上の有益な情報は返しません。
+
+## 拒否と再試行
+
+- `MaruRetryState` は、局面の SFEN を鍵に拒否された指し手を記録します。
+- 再試行では、同じ局面の拒否済み候補を評価前に除きます。これにより同じ提案の即時反復を防ぎます。
+- 拒否記録は `MaruRejectedActionRecord` として残します。`accepted` は常に偽で、合法手の履歴とは別の行になります。
+
+## 発話（表示側）
+
+- `MaruSpeechCatalog` の既定文言は次のとおりです。勝ち「勝ったのだ！まるつよいのだ！」、負け「負けたのだ！しょんぼりなのだ...」、自駒を取られた「ひどいのだ！」（駒の種類によらず同じイベント）。
+- `MaruPresenter` は `enabled` が偽なら全て無言です。headless・benchmark・training では無効にします。
+
+## 完了条件と実装場所
+
+| # | 完了条件（#203） | 実装場所 | テスト |
+| --- | --- | --- | --- |
+| 1 | 責務と公開・内部の境界を文書化 | 本書「責務と公開・内部の境界」、各ヘッダの JSON コメント | — |
+| 2 | 不完全候補生成と naive scorer v1 | `maru_candidate_generator.cpp`、`maru_local_scorer.cpp` | engine: `test_candidates_are_own_knowledge` |
+| 3 | Maru Brain が寄与と合計を生成 | `MaruScore`（`maru_local_scorer.hpp`） | engine: `test_feature_contributions_and_trace` |
+| 4 | 駒価値表なし・abundance / scarcity | `MaruLocalScorer::score`、`count_own_visible` | engine: `test_capture_bonus_ignores_piece_value`、`test_abundance_and_scarcity` |
+| 5 | 「歩はたくさんいるのだ！」 | `MaruPresenter::speech_for_reason`（歩専用文言） | engine: `test_abundance_and_scarcity` |
+| 6 | Thought Trace の記録 | `maru_thought_trace.cpp` | engine: `test_feature_contributions_and_trace` |
+| 7 | Fruit Thought が予算を消費 | `run_fruit_episode`、`MaruEngine::search` | engine: `test_budget_and_fruit_thought` |
+| 8 | 予算不足で途中終了し得る | `decision_status = partial`（`search`） | engine: `test_budget_and_fruit_thought` |
+| 9 | 発火・消費量・結果を seed と limits で再現 | `derive_decision_seed`、`MaruRandom` | engine: `test_fruit_thought_is_reproducible` |
+| 10 | 発話文の変更が予算と着手列へ影響しない | engine は表示器を参照しない | engine: `test_speech_does_not_change_decision` |
+| 11 | 理由コードから発話へ変換、文言変更が decision に影響しない | `maru_presentation.cpp` | engine: `test_speech_does_not_change_decision` |
+| 12 | relabel 後に belief と評価の差を分析 | `analyze_belief_gap`（`maru_records.cpp`） | engine: `test_belief_gap`。Relabeler との接続は「未了」を参照 |
+| 13 | 固定 seed で再現 | `search`、`run_maru_turn` | engine: `test_same_seed_same_decision` |
+| 14 | 意図的な違法手を提案できる | 滑りの知識（`sliding_ignores_blockers`）と打ちの知識 | engine: `test_candidates_are_own_knowledge`。runtime: `test_illegal_proposal_is_rejected_and_retried` |
+| 15 | Core が拒否し canonical state を保つ | `run_maru_turn`（`run_ai_turn` を使う） | runtime: `test_illegal_proposal_is_rejected_and_retried`、`test_engine_does_not_touch_core_state` |
+| 16 | retry で同一候補の無限反復を防ぐ | `MaruRetryState`、`MaruEngine::search` の除外 | engine: `test_retry_excludes_rejected`。runtime: 同上 |
+| 17 | 勝敗・駒損失の event hook を接続 | `MaruCharacterEvent`、`detect_own_piece_captured` | engine: `test_character_events`。UI への接続は「未了」を参照 |
+| 18 | 指定 3 セリフを表現 | `MaruSpeechCatalog` の既定値 | engine: `test_character_events` |
+| 19 | 発話の ON/OFF が decision に影響しない | `MaruPresenter` は engine から呼ばれない | engine: `test_speech_does_not_change_decision` |
+| 20 | provenance 付きのデータ化を設計として固定 | `maru_records.hpp`（`MaruProvenance`、`MaruDatasetKind`） | engine: `test_rejected_record_json` |
+| 21 | tests | `tests/obake_maru_engine_test.cpp`、`tests/obake_maru_runtime_test.cpp` | ctest: `obake_maru_engine_test`、`obake_maru_runtime_test` |
+| 22 | docs | 本書、`doc/README.md` の表 | `check_docs.py`、`check_links.py` |
+
+## 未了・依存・未決
+
+- 上限到達時の扱い（負けにするか等）: 依存: 共通方針（#84、#85）。`run_maru_turn` は `RetryLimitReached` を返すだけで、勝敗は決めません。
+- 係数・予算・発火率・消費 step・再試行上限の既定値: 仮の値（#203）。実測後に定義します。
+- 時間制限（`time_limit`）は使いません。再現性のため step 予算だけで思考量を決めます（#203）。`node_limit` は予算の上限として使います。
+- Relabeler（#8）との接続: `analyze_belief_gap` は解析関数だけです。強いエンジンによる再評価の実行は依存: #8。
+- TrainingRecord への統合: 拒否記録は独立した JSON 行です。共通の TrainingRecord へ入れるのは依存: #6。
+- UI のキャラクター表示と違法手の表示: 依存: #87。本書は表示器の境界と文言までを扱います。
+- 共通メタデータ（#22）: `config_version` と `algorithm_version` を記録します。共通スキーマへの登録は依存: #22。
+- 候補生成で Core の合法手を使うかどうか（#203 の本文に矛盾あり）: 本文の非目標（完全な合法手生成器を複製しない）を優先し、候補生成では使いません。合法性は Core だけが判定します。退けた案は、候補生成で合法手を絞る案（違法手が出なくなり、目的に反するため）です。
+- 欠落リストの本体: doc/development/gap_lists/obake-maru.md の承認は未承認のままです。

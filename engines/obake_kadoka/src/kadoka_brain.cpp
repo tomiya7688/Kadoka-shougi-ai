@@ -89,6 +89,10 @@ KadokaDecision KadokaBrain::choose(const std::vector<KadokaCandidate>& candidate
         if (candidate.exposes_king) {
             base -= config.king_exposure_penalty;
         }
+        // 打ち歩詰めは違法手なので減点する（Core の合法手判定で見つけた手だけ）
+        if (candidate.drop_mate) {
+            base -= config.uchifuzume_penalty;
+        }
 
         ScoredCandidate& entry = scored[index];
         entry.base = base;
