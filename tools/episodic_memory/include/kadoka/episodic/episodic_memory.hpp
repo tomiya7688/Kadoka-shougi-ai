@@ -206,6 +206,60 @@ class EpisodicMemoryStore {
                         const std::function<std::vector<float>(const MemoryEntry&)>& reembed);
 
     // {
+    //   責務: [build_ann_index: 近似検索用の転置索引（IVF、粗い分割）を、決定的な k-means で作る],
+    //   処理: [
+    //     1: seed から決定的に中心の初期値を選ぶ,
+    //     2: 各経験を内積が最大の中心へ割り当て、中心を平均して単位長へ戻す（iterations 回）,
+    //     3: 最後の割り当てを索引として保存する
+    //   ],
+    //   引数: [num_lists: 分割数（1以上、経験数以下）] [seed: 初期値の乱数種] [iterations: k-means の反復回数],
+    //   戻り値: [なし],
+    //   副作用: [索引を作り直す。経験を追加・削除・移行すると索引は無効になる],
+    //   エラー: [経験が無い、または num_lists が範囲外なら std::invalid_argument]
+    // }
+    void build_ann_index(std::size_t num_lists, std::uint64_t seed, std::size_t iterations);
+
+    // {
+    //   責務: [ann_ready: 近似検索の索引が現在の経験と一致しているかを返す],
+    //   処理: [1: 索引が構築済みで、その後に経験が変わっていないかを確認する],
+    //   引数: [],
+    //   戻り値: [索引が使えるなら true],
+    //   副作用: [なし]
+    // }
+    [[nodiscard]] bool ann_ready() const;
+
+    // {
+    //   責務: [semantic_search_ann: 索引で候補の列を絞ってから、内積で正確に上位k件を返す],
+    //   処理: [
+    //     1: 索引が無ければ全件走査（semantic_search）へ縮退する,
+    //     2: 問い合わせに近い中心を nprobe 個選ぶ,
+    //     3: その分割の経験だけについて、フィルタを通して内積を求める,
+    //     4: 類似度の高い順（同点は番号の小さい順）に上位k件を選ぶ
+    //   ],
+    //   引数: [query: 問い合わせ埋め込み] [k: 件数の上限] [filter: 検索条件] [nprobe: 探す分割数（1以上。中心数以上なら全件走査と同じ結果）],
+    //   戻り値: [検索結果],
+    //   副作用: [なし],
+    //   エラー: [次元違い・非有限・零ベクトル・nprobe 0 は std::invalid_argument]
+    // }
+    std::vector<SearchHit> semantic_search_ann(const std::vector<float>& query, std::size_t k,
+                                               const RetrievalFilter& filter, std::size_t nprobe) const;
+
+    // {
+    //   責務: [merge_redundant: 同じゲーム・同じ着手で埋め込みがほぼ同じ経験を1件にまとめる（圧縮）],
+    //   処理: [
+    //     1: ゲームと着手が同じ経験の組を集める,
+    //     2: 組の中で、コサイン類似度が閾値以上の対を見つける,
+    //     3: 重要度の高い方（同点は番号の小さい方）を残し、利用実績を合算し、残りを削除する,
+    //     4: 索引を作り直す
+    //   ],
+    //   引数: [min_cosine: 統合する類似度の下限 [0, 1]],
+    //   戻り値: [削除（統合）した件数],
+    //   副作用: [経験を削除し、近似索引を無効にする],
+    //   エラー: [範囲外の閾値は std::invalid_argument]
+    // }
+    std::size_t merge_redundant(double min_cosine);
+
+    // {
     //   責務: [size: 保存中の経験数を返す],
     //   処理: [1: 一覧の長さを返す],
     //   引数: [],
@@ -235,6 +289,10 @@ class EpisodicMemoryStore {
 
     std::size_t dim_;
     std::uint64_t next_id_ = 1;
+    // 近似索引: 中心（単位長、num_lists 行 x dim）と分割ごとの行番号。経験が変わると ann_ready_ は false になる
+    std::vector<float> centroids_;
+    std::vector<std::vector<std::size_t>> lists_;
+    bool ann_ready_ = false;
     std::vector<MemoryEntry> entries_;
     std::vector<float> matrix_;
     std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> state_index_;

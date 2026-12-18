@@ -423,6 +423,110 @@ void test_importance() {
 }
 
 // {
+//   責務: [test_ann_recall: 近似索引の recall@k と、全分割を探した時の全件走査との一致を検証する],
+//   処理: [
+//     1: 6個の中心の周りに、決定的な乱数で単位長の経験を作る,
+//     2: 索引を作り、問い合わせごとに近似検索と全件走査を比べる,
+//     3: 全分割を探した時は完全一致し、一部の分割では recall@10 が閾値以上であることを確認する,
+//     4: 経験を追加すると索引が無効になり、全件走査へ縮退することを確認する
+//   ],
+//   引数: [],
+//   戻り値: []
+// }
+void test_ann_recall() {
+    const std::size_t dim = 8;
+    const std::size_t count = 600;
+    std::mt19937 rng(7);
+    std::normal_distribution<float> gauss(0.0f, 1.0f);
+    std::vector<std::vector<float>> centers(6, std::vector<float>(dim));
+    for (auto& c : centers) {
+        for (auto& v : c) {
+            v = gauss(rng);
+        }
+    }
+    const auto noisy = [&](const std::vector<float>& center, float scale) {
+        std::vector<float> v(dim);
+        for (std::size_t d = 0; d < dim; ++d) {
+            v[d] = center[d] + scale * gauss(rng);
+        }
+        return v;
+    };
+
+    EpisodicMemoryStore store(dim);
+    for (std::size_t i = 0; i < count; ++i) {
+        store.add(make_entry(1000 + i, 1, noisy(centers[i % centers.size()], 0.15f)));
+    }
+    check(!store.ann_ready(), "構築前の索引は無効のはず");
+    store.build_ann_index(12, 42, 8);
+    check(store.ann_ready(), "構築後の索引は有効のはず");
+
+    double recall_sum = 0.0;
+    const std::size_t queries = 60;
+    for (std::size_t q = 0; q < queries; ++q) {
+        const auto query = noisy(centers[q % centers.size()], 0.15f);
+        const auto exact = store.semantic_search(query, 10, RetrievalFilter{});
+        const auto approx = store.semantic_search_ann(query, 10, RetrievalFilter{}, 3);
+        std::size_t hit = 0;
+        for (const auto& a : approx) {
+            for (const auto& e : exact) {
+                if (a.id == e.id) {
+                    ++hit;
+                }
+            }
+        }
+        recall_sum += static_cast<double>(hit) / 10.0;
+
+        const auto all = store.semantic_search_ann(query, 10, RetrievalFilter{}, 12);
+        check(all.size() == exact.size(), "全分割の探索は件数が全件走査と同じのはず");
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            check(all[i].id == exact[i].id, "全分割の探索は全件走査と同じ順位のはず");
+        }
+    }
+    const double recall = recall_sum / static_cast<double>(queries);
+    std::cout << "ann recall@10 (12 lists, nprobe 3) = " << recall << '\n';
+    check(recall >= 0.85, "分割3個で recall@10 が 0.85 以上のはず");
+
+    store.add(make_entry(9999, 1, noisy(centers[0], 0.15f)));
+    check(!store.ann_ready(), "経験の追加で索引は無効になるはず");
+    const auto fallback = store.semantic_search_ann({1, 0, 0, 0, 0, 0, 0, 0}, 3, RetrievalFilter{}, 2);
+    check(fallback.size() == 3, "索引が無効な時は全件走査へ縮退するはず");
+    expect_throw<std::invalid_argument>(
+        [&] { (void)store.semantic_search_ann({1, 0, 0, 0, 0, 0, 0, 0}, 3, RetrievalFilter{}, 0); },
+        "nprobe 0 は拒否すべき");
+}
+
+// {
+//   責務: [test_merge_redundant: 同じゲーム・同じ着手で埋め込みがほぼ同じ経験だけが統合されることを検証する],
+//   処理: [1: 近い2件・遠い1件・別着手の近い1件を登録する] [2: 統合し、件数と利用実績の合算を確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_merge_redundant() {
+    EpisodicMemoryStore store(2);
+    MemoryEntry a = make_entry(1, 10, {1.0f, 0.0f});
+    a.importance = 0.4;
+    a.uses = 2;
+    a.helpful = 1;
+    const auto a_id = store.add(a);
+    MemoryEntry b = make_entry(2, 10, {1.0f, 0.001f});
+    b.importance = 0.8;
+    b.uses = 3;
+    b.harmful = 1;
+    const auto b_id = store.add(b);
+    store.add(make_entry(3, 10, {0.0f, 1.0f}));
+    store.add(make_entry(4, 11, {1.0f, 0.0f}));
+
+    expect_throw<std::invalid_argument>([&] { (void)store.merge_redundant(1.5); }, "統合の閾値 1.5 は拒否すべき");
+    check(store.merge_redundant(0.99) == 1, "近い同着手の1件だけ統合するはず");
+    check(store.size() == 3, "統合後は3件のはず");
+    check(store.find(a_id) == nullptr, "重要度の低い a は統合で消えるはず");
+    const MemoryEntry* kept = store.find(b_id);
+    check(kept != nullptr && kept->uses == 5, "利用回数は合算されるはず");
+    check(kept->helpful == 1 && kept->harmful == 1, "有益・有害の実績は合算されるはず");
+    check(store.semantic_search({1.0f, 0.0f}, 5, RetrievalFilter{}).size() == 3, "統合後も残りの3件が検索できるはず");
+}
+
+// {
 //   責務: [main: 埋め込み内積・保存・検索・検証・融合・保存価値の検査を順に実行する],
 //   処理: [1: 各検査を実行する] [2: 失敗があれば終了コード1を返す],
 //   引数: [],
@@ -440,6 +544,8 @@ int main() {
         test_plan_and_harmful_monitor();
         test_prune_and_migrate();
         test_importance();
+        test_ann_recall();
+        test_merge_redundant();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_episodic_memory_test failed: " << error.what() << '\n';
         return 1;

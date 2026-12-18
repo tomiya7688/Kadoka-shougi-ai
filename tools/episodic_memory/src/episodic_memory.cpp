@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -86,6 +87,26 @@ void validate_entry(const MemoryEntry& entry) {
     require(entry.schema_version >= 1, "形式版は1以上");
 }
 
+// {
+//   責務: [passes_filter: 経験が検索条件を満たすかを返す],
+//   処理: [1: ゲーム名を確認する] [2: 隠し情報の可否を確認する] [3: 除外する親棋譜を確認する],
+//   引数: [entry: 経験] [filter: 検索条件],
+//   戻り値: [条件を満たすなら true],
+//   副作用: [なし]
+// }
+bool passes_filter(const MemoryEntry& entry, const RetrievalFilter& filter) {
+    if (!filter.game.empty() && entry.game != filter.game) {
+        return false;
+    }
+    if (entry.visibility == Visibility::PrivateOnly && !filter.include_private) {
+        return false;
+    }
+    if (filter.has_exclude && entry.parent_game_id == filter.exclude_parent_game_id) {
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 // {
@@ -115,6 +136,7 @@ EpisodicMemoryStore::EpisodicMemoryStore(std::size_t embedding_dim) : dim_(embed
 std::uint64_t EpisodicMemoryStore::add(MemoryEntry entry) {
     validate_entry(entry);
     entry.embedding = normalized_embedding(entry.embedding, dim_);
+    ann_ready_ = false;
 
     const auto key = std::make_tuple(entry.game, entry.state_key, entry.played_action);
     const auto duplicate = duplicate_index_.find(key);
@@ -183,13 +205,7 @@ std::vector<SearchHit> EpisodicMemoryStore::semantic_search(const std::vector<fl
     std::vector<SearchHit> hits;
     for (std::size_t row = 0; row < entries_.size(); ++row) {
         const MemoryEntry& entry = entries_[row];
-        if (!filter.game.empty() && entry.game != filter.game) {
-            continue;
-        }
-        if (entry.visibility == Visibility::PrivateOnly && !filter.include_private) {
-            continue;
-        }
-        if (filter.has_exclude && entry.parent_game_id == filter.exclude_parent_game_id) {
+        if (!passes_filter(entry, filter)) {
             continue;
         }
         const double similarity = static_cast<double>(dot_product(q.data(), matrix_.data() + row * dim_, dim_));
@@ -385,6 +401,9 @@ std::size_t EpisodicMemoryStore::dim() const {
 //   副作用: [matrix_・state_index_・id_row_・duplicate_index_ を置き換える]
 // }
 void EpisodicMemoryStore::rebuild_indexes() {
+    ann_ready_ = false;
+    centroids_.clear();
+    lists_.clear();
     matrix_.clear();
     matrix_.reserve(entries_.size() * dim_);
     state_index_.clear();
@@ -397,6 +416,243 @@ void EpisodicMemoryStore::rebuild_indexes() {
         id_row_[entry.id] = row;
         duplicate_index_[std::make_tuple(entry.game, entry.state_key, entry.played_action)] = entry.id;
     }
+}
+
+// {
+//   責務: [assign_to_centroid: 単位長の埋め込みに最も近い中心（内積最大、同点は番号の小さい方）を返す],
+//   処理: [1: 各中心との内積を求める] [2: 最大のものの番号を返す],
+//   引数: [centroids: 中心の連続配置] [num_lists: 中心数] [dim: 次元] [vector: 単位長の埋め込み],
+//   戻り値: [中心の番号],
+//   副作用: [なし]
+// }
+static std::size_t assign_to_centroid(const std::vector<float>& centroids, std::size_t num_lists, std::size_t dim,
+                                      const float* vector) {
+    std::size_t best = 0;
+    float best_score = dot_product(centroids.data(), vector, dim);
+    for (std::size_t c = 1; c < num_lists; ++c) {
+        const float score = dot_product(centroids.data() + c * dim, vector, dim);
+        if (score > best_score) {
+            best_score = score;
+            best = c;
+        }
+    }
+    return best;
+}
+
+// {
+//   責務: [build_ann_index: 近似検索用の転置索引を、決定的な k-means で作る],
+//   処理: [
+//     1: 経験と分割数を検証する,
+//     2: seed から経験をシャッフルし、先頭 num_lists 件を中心の初期値にする,
+//     3: 割り当てと中心の更新を iterations 回繰り返す（空の分割は中心を据え置く）,
+//     4: 最後の割り当てを索引として保存する
+//   ],
+//   引数: [num_lists: 分割数] [seed: 乱数種] [iterations: 反復回数],
+//   戻り値: [なし],
+//   副作用: [近似索引を作り直す],
+//   エラー: [経験が無い、または分割数が範囲外なら std::invalid_argument]
+// }
+void EpisodicMemoryStore::build_ann_index(std::size_t num_lists, std::uint64_t seed, std::size_t iterations) {
+    require(!entries_.empty(), "索引の構築には経験が1件以上必要です");
+    require(num_lists >= 1 && num_lists <= entries_.size(), "分割数は1以上、経験数以下");
+
+    std::vector<std::size_t> order(entries_.size());
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        order[i] = i;
+    }
+    std::mt19937_64 rng(seed);
+    std::shuffle(order.begin(), order.end(), rng);
+
+    centroids_.assign(num_lists * dim_, 0.0f);
+    for (std::size_t c = 0; c < num_lists; ++c) {
+        const float* src = matrix_.data() + order[c] * dim_;
+        std::copy(src, src + dim_, centroids_.begin() + static_cast<std::ptrdiff_t>(c * dim_));
+    }
+
+    std::vector<std::size_t> assignment(entries_.size(), 0);
+    for (std::size_t it = 0; it < iterations; ++it) {
+        std::vector<double> sums(num_lists * dim_, 0.0);
+        std::vector<std::size_t> counts(num_lists, 0);
+        for (std::size_t row = 0; row < entries_.size(); ++row) {
+            const float* v = matrix_.data() + row * dim_;
+            const std::size_t c = assign_to_centroid(centroids_, num_lists, dim_, v);
+            assignment[row] = c;
+            counts[c] += 1;
+            for (std::size_t d = 0; d < dim_; ++d) {
+                sums[c * dim_ + d] += static_cast<double>(v[d]);
+            }
+        }
+        for (std::size_t c = 0; c < num_lists; ++c) {
+            if (counts[c] == 0) {
+                continue;
+            }
+            double sum_sq = 0.0;
+            for (std::size_t d = 0; d < dim_; ++d) {
+                sum_sq += sums[c * dim_ + d] * sums[c * dim_ + d];
+            }
+            if (sum_sq <= 0.0) {
+                continue;
+            }
+            const double norm = std::sqrt(sum_sq);
+            for (std::size_t d = 0; d < dim_; ++d) {
+                centroids_[c * dim_ + d] = static_cast<float>(sums[c * dim_ + d] / norm);
+            }
+        }
+    }
+
+    lists_.assign(num_lists, {});
+    for (std::size_t row = 0; row < entries_.size(); ++row) {
+        const std::size_t c = assign_to_centroid(centroids_, num_lists, dim_, matrix_.data() + row * dim_);
+        lists_[c].push_back(row);
+    }
+    ann_ready_ = true;
+}
+
+// {
+//   責務: [ann_ready: 近似索引が現在の経験と一致しているかを返す],
+//   処理: [1: 索引の準備状態を返す],
+//   引数: [],
+//   戻り値: [使えるなら true],
+//   副作用: [なし]
+// }
+bool EpisodicMemoryStore::ann_ready() const {
+    return ann_ready_;
+}
+
+// {
+//   責務: [semantic_search_ann: 索引で候補を絞り、内積で正確に上位k件を返す],
+//   処理: [
+//     1: 問い合わせを検証し、索引が無ければ全件走査へ縮退する,
+//     2: 中心との内積で上位 nprobe 個の分割を選ぶ（同点は番号の小さい方）,
+//     3: 選んだ分割の経験をフィルタに通して内積を求める,
+//     4: 類似度の高い順（同点は番号の小さい方）に上位k件を選ぶ
+//   ],
+//   引数: [query: 問い合わせ埋め込み] [k: 件数] [filter: 検索条件] [nprobe: 探す分割数],
+//   戻り値: [検索結果],
+//   副作用: [なし],
+//   エラー: [nprobe が 0、または問い合わせが不正なら std::invalid_argument]
+// }
+std::vector<SearchHit> EpisodicMemoryStore::semantic_search_ann(const std::vector<float>& query, std::size_t k,
+                                                                const RetrievalFilter& filter,
+                                                                std::size_t nprobe) const {
+    require(nprobe >= 1, "探す分割数は1以上");
+    const std::vector<float> q = normalized_embedding(query, dim_);
+    if (!ann_ready_) {
+        return semantic_search(query, k, filter);
+    }
+    if (k == 0 || entries_.empty()) {
+        return {};
+    }
+
+    const std::size_t num_lists = lists_.size();
+    std::vector<std::pair<float, std::size_t>> scored;
+    scored.reserve(num_lists);
+    for (std::size_t c = 0; c < num_lists; ++c) {
+        scored.emplace_back(dot_product(q.data(), centroids_.data() + c * dim_, dim_), c);
+    }
+    std::sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first) {
+            return a.first > b.first;
+        }
+        return a.second < b.second;
+    });
+
+    std::vector<SearchHit> hits;
+    const std::size_t probes = std::min(nprobe, num_lists);
+    for (std::size_t p = 0; p < probes; ++p) {
+        for (const std::size_t row : lists_[scored[p].second]) {
+            const MemoryEntry& entry = entries_[row];
+            if (!passes_filter(entry, filter)) {
+                continue;
+            }
+            const double similarity = static_cast<double>(dot_product(q.data(), matrix_.data() + row * dim_, dim_));
+            if (similarity < filter.min_similarity) {
+                continue;
+            }
+            hits.push_back(SearchHit{entry.id, similarity});
+        }
+    }
+    const auto better = [](const SearchHit& a, const SearchHit& b) {
+        if (a.similarity != b.similarity) {
+            return a.similarity > b.similarity;
+        }
+        return a.id < b.id;
+    };
+    const std::size_t keep = std::min(k, hits.size());
+    std::partial_sort(hits.begin(), hits.begin() + static_cast<std::ptrdiff_t>(keep), hits.end(), better);
+    hits.resize(keep);
+    return hits;
+}
+
+// {
+//   責務: [merge_redundant: 同じゲーム・同じ着手で埋め込みがほぼ同じ経験を1件にまとめる],
+//   処理: [
+//     1: 閾値を検証する,
+//     2: ゲームと着手ごとに行番号を集める,
+//     3: 組ごとに、行を重要度の高い順（同点は番号の小さい順）に並べ、先の行と近い後の行を統合する,
+//     4: 統合先へ利用実績を合算し、重要度を最大にする,
+//     5: 統合された経験を削除し、索引を作り直す
+//   ],
+//   引数: [min_cosine: 統合する類似度の下限],
+//   戻り値: [統合（削除）した件数],
+//   副作用: [経験を削除する],
+//   エラー: [閾値が [0, 1] の外なら std::invalid_argument]
+// }
+std::size_t EpisodicMemoryStore::merge_redundant(double min_cosine) {
+    require(in_unit_range(min_cosine, 0.0, 1.0), "統合の類似度下限は [0, 1]");
+
+    std::map<std::pair<std::string, std::uint32_t>, std::vector<std::size_t>> groups;
+    for (std::size_t row = 0; row < entries_.size(); ++row) {
+        groups[{entries_[row].game, entries_[row].played_action}].push_back(row);
+    }
+
+    std::vector<bool> removed(entries_.size(), false);
+    for (auto& [group_key, rows] : groups) {
+        (void)group_key;
+        std::sort(rows.begin(), rows.end(), [this](std::size_t a, std::size_t b) {
+            if (entries_[a].importance != entries_[b].importance) {
+                return entries_[a].importance > entries_[b].importance;
+            }
+            return entries_[a].id < entries_[b].id;
+        });
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (removed[rows[i]]) {
+                continue;
+            }
+            for (std::size_t j = i + 1; j < rows.size(); ++j) {
+                if (removed[rows[j]]) {
+                    continue;
+                }
+                const double cosine = static_cast<double>(
+                    dot_product(matrix_.data() + rows[i] * dim_, matrix_.data() + rows[j] * dim_, dim_));
+                if (cosine < min_cosine) {
+                    continue;
+                }
+                MemoryEntry& keep = entries_[rows[i]];
+                const MemoryEntry& gone = entries_[rows[j]];
+                keep.uses += gone.uses;
+                keep.helpful += gone.helpful;
+                keep.harmful += gone.harmful;
+                removed[rows[j]] = true;
+            }
+        }
+    }
+
+    std::size_t removed_count = 0;
+    std::vector<MemoryEntry> kept;
+    kept.reserve(entries_.size());
+    for (std::size_t row = 0; row < entries_.size(); ++row) {
+        if (removed[row]) {
+            ++removed_count;
+        } else {
+            kept.push_back(std::move(entries_[row]));
+        }
+    }
+    if (removed_count > 0) {
+        entries_ = std::move(kept);
+        rebuild_indexes();
+    }
+    return removed_count;
 }
 
 // {
