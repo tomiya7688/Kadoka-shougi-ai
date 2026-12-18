@@ -838,3 +838,14 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_hirumae_kernel: 真昼のほうき星（#308）の分布 Value の推論を、スカラー版と AVX2+FMA の明示的な SIMD 版で提供する共有ライブラリ] }
+add_library(kadoka_hirumae_kernel SHARED tools/hirumae_houkiboshi/native/dist_value_kernel.cpp)
+set_target_properties(kadoka_hirumae_kernel PROPERTIES POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+if(BUILD_TESTING)
+  # { 責務: [hirumae_kernel_test: AVX2 の SIMD カーネルがスカラー版・numpy と一致することを検証する], 依存: [kadoka_hirumae_kernel] }
+  add_test(NAME hirumae_kernel_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_HIRUMAE_KERNEL=$<TARGET_FILE:kadoka_hirumae_kernel>
+                   ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/hirumae_houkiboshi/kernel_test.py)
+endif()

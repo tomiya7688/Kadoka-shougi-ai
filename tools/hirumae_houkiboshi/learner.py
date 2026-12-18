@@ -14,6 +14,8 @@ from typing import Any, Optional
 
 import numpy as np
 
+import native_kernel
+
 # カテゴリ分布の支持点の数（値域 [-1, 1] を等間隔に分ける。#308 の既定値）
 SUPPORT_SIZE = 9
 SUPPORT = np.linspace(-1.0, 1.0, SUPPORT_SIZE)
@@ -141,6 +143,19 @@ class DistValueModel:
     #   "戻り値": {"probs": "局面 × 支持点の確率行列（各行の和は 1）"}
     # }
     def predict_probs(self, x: np.ndarray) -> np.ndarray:
+        x = np.asarray(x, dtype=np.float64)
+        # AVX2 の SIMD カーネルが使えれば、それで推論する（D-54）。無ければ numpy。
+        lib = native_kernel.load_kernel()
+        if lib is not None:
+            return native_kernel.predict_probs_native(lib, x, self.mean, self.scale, self.w_cat, self.b_cat)
+        return self.predict_probs_numpy(x)
+
+    # {
+    #   "責務": {"predict_probs_numpy": "numpy だけでカテゴリ分布の確率を出す（SIMD カーネルとの照合の基準）"},
+    #   "引数": {"x": "特徴量の行列（局面 × 次元）"},
+    #   "戻り値": {"probs": "局面 × 支持点の確率行列"}
+    # }
+    def predict_probs_numpy(self, x: np.ndarray) -> np.ndarray:
         x = np.asarray(x, dtype=np.float64)
         return _softmax(self._standardize(x) @ self.w_cat.T + self.b_cat)
 
