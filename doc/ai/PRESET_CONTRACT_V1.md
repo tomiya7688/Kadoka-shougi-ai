@@ -81,6 +81,15 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 
 関連: [Training Checkpoint v1](../training/TRAINING_CHECKPOINT_V1.md)、[Checkpoint Manager](../training/CHECKPOINT_MANAGER_V1.md)
 
+## Preset レジストリ（実装済み）
+
+- `PresetRegistry`（`tools/preset_checkpoint/include/kadoka/preset_checkpoint/preset_registry.hpp`）が、検査済みの manifest と config の hash を ID で登録します。
+- 登録時に `validate_preset_manifest` で検査し、同じ ID の二重登録と空の config hash を拒否します。
+- `ids_for_game` で対応ゲームから Preset を探せます。`serialize` は ID 順の行形式（`kadoka.preset_registry.v1`）で書きます。
+- `open_store` は登録済みの Preset の checkpoint store を、origin の規則（利用者は `users/`、公式 AI は `official/`）で開きます。利用者の Preset が公式の名前空間を指定すると、既存の `PresetCheckpointStore` が拒否します。
+- テストは `tests/namida_golem_integration_test.cpp` です（`cfr-generic` を登録し、重複・不正・名前空間違反を確かめます）。
+- 未実装: アプリ（GUI・CLI・config）からの Preset の選択、レジストリの永続化（読み込み）。
+
 ## 公式 AI との関係
 
 - 公式 AI の設定は、参考 Preset（`kind: official_reference`）として書き出せます。
