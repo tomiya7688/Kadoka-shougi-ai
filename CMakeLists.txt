@@ -466,11 +466,8 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_fear_lab: 恐れ（逃げ恥 #376）の Courage ablation・Pure / Reference 参照実装・Fear ベンチマークを提供する], 依存: [kadoka_shogi_specialty] [kadoka_shogi_risk_search] }
-add_library(
-  kadoka_shogi_fear_lab
-  tools/fear_lab/src/courage_ablation.cpp
-  tools/fear_lab/src/pure_reference.cpp
-  tools/fear_lab/src/fear_benchmark.cpp)
+add_library(kadoka_shogi_fear_lab tools/fear_lab/src/courage_ablation.cpp tools/fear_lab/src/pure_reference.cpp
+                                  tools/fear_lab/src/fear_benchmark.cpp)
 
 target_include_directories(kadoka_shogi_fear_lab PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fear_lab/include)
 
