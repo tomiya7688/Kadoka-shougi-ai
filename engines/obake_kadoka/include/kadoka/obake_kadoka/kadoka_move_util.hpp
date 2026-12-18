@@ -97,6 +97,46 @@ inline bool can_promote_kind(PieceType type) {
 }
 
 /* {
+  "責務": { "material_value": "駒の種類ごとの価値（取った時の駒損の見積もり）を返す" },
+  "処理": [
+    "歩 1、香 3、桂 3、銀 4、金 5、角 6、飛 7 とする",
+    "成駒は金と同じ 5、成角 8、成飛 9 とする。玉は 0"
+  ],
+  "引数": { "type": "駒の種類" },
+  "戻り値": { "value": "駒の価値（整数）" },
+  "補足": ["Kadoka が知覚する駒の種類だけで決まる簡単な値。将棋の正確な駒割りではない（#216 の不完全な理解）"]
+} */
+inline int material_value(PieceType type) {
+    switch (type) {
+    case PieceType::Pawn:
+        return 1;
+    case PieceType::Lance:
+        return 3;
+    case PieceType::Knight:
+        return 3;
+    case PieceType::Silver:
+        return 4;
+    case PieceType::Gold:
+        return 5;
+    case PieceType::Bishop:
+        return 6;
+    case PieceType::Rook:
+        return 7;
+    case PieceType::ProPawn:
+    case PieceType::ProLance:
+    case PieceType::ProKnight:
+    case PieceType::ProSilver:
+        return 5;
+    case PieceType::Horse:
+        return 8;
+    case PieceType::Dragon:
+        return 9;
+    default:
+        return 0;
+    }
+}
+
+/* {
   "責務": { "promoted_kind": "成ると変わる駒の種類を返す（成れない種類は同じ種類を返す）" },
   "処理": ["歩・香・桂・銀・角・飛を、対応する成駒へ変える", "それ以外は変えない"],
   "引数": { "type": "元の駒の種類" },

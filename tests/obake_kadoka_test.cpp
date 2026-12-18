@@ -486,5 +486,42 @@ int main() {
         assert(!same_move(result.best_move, pawn_mate));
     }
 
+    // --- 駒損と玉の安全度の特徴（#216 の完了条件 22 の再調整用。既定は重み 0） ---
+    {
+        assert(material_value(PieceType::Pawn) == 1);
+        assert(material_value(PieceType::Rook) == 7);
+        assert(material_value(PieceType::ProPawn) == 5);
+        assert(material_value(PieceType::King) == 0);
+
+        // 黒の飛車（5e）が白の金（5a）を取れる。黒の金（4i）は黒玉（5i）の隣
+        const auto guarded = generate_for("k3g4/9/9/9/4R4/9/9/9/4KG3 b - 1");
+        const auto capture = find_move(guarded, Square{5, 5}, Square{5, 1});
+        assert(capture.has_value());
+        assert(capture->captured_value == 5);
+        assert(capture->king_guards == 1);
+        const auto quiet = find_move(guarded, Square{5, 5}, Square{5, 4});
+        assert(quiet.has_value());
+        assert(quiet->captured_value == 0);
+
+        // 王手の知覚を切っても、駒損と玉の安全度の特徴は付く
+        KadokaConfig no_check = quiet_config();
+        no_check.check_awareness_enabled = false;
+        const KadokaPerception perception(Position::from_sfen("k3g4/9/9/9/4R4/9/9/9/4KG3 b - 1"));
+        KadokaRandom rng(1);
+        const auto unchecked = KadokaCandidateGenerator{}.generate(perception, rng, no_check);
+        const auto unchecked_capture = find_move(unchecked, Square{5, 5}, Square{5, 1});
+        assert(unchecked_capture.has_value() && unchecked_capture->captured_value == 5);
+
+        KadokaConfig negative{};
+        negative.material_weight = -1;
+        bool thrown = false;
+        try {
+            validate_kadoka_config(negative);
+        } catch (const std::invalid_argument&) {
+            thrown = true;
+        }
+        assert(thrown);
+    }
+
     return 0;
 }

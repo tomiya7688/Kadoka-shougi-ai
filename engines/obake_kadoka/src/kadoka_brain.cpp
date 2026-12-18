@@ -93,6 +93,9 @@ KadokaDecision KadokaBrain::choose(const std::vector<KadokaCandidate>& candidate
         if (candidate.drop_mate) {
             base -= config.uchifuzume_penalty;
         }
+        // 駒損と玉の安全度（#495 の考え方を、かどか自身の知覚の値で使う。既定は 0 で無効）
+        base += static_cast<std::int64_t>(config.material_weight) * candidate.captured_value;
+        base += static_cast<std::int64_t>(config.king_guard_weight) * candidate.king_guards;
 
         ScoredCandidate& entry = scored[index];
         entry.base = base;

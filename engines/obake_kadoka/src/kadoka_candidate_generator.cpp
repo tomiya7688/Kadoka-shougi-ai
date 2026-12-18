@@ -27,15 +27,43 @@ namespace {
 } */
 void annotate(KadokaCandidate& candidate, const KadokaPerception& perception, bool in_check, bool pinned,
               KadokaRandom& rng, const KadokaConfig& config) {
+    const Color side = perception.side();
+    const Color foe = side == Color::Black ? Color::White : Color::Black;
+    const Move& move = candidate.move;
+    const KadokaPerception after = perception.after_move(move);
+
+    // 駒損の特徴: 移動先に見えた相手駒の価値（打つ手は取る駒が無いので 0）
+    candidate.captured_value = 0;
+    if (!candidate.drop) {
+        for (const PerceivedPiece& enemy : perception.enemy_pieces()) {
+            if (enemy.square == move.to) {
+                candidate.captured_value = material_value(enemy.type);
+                break;
+            }
+        }
+    }
+
+    // 玉の安全度の特徴: 指した後、玉の隣（玉以外）に見える自分の駒の数
+    candidate.king_guards = 0;
+    const std::optional<Square> own_king = after.king_square(side);
+    if (own_king.has_value()) {
+        for (const PerceivedPiece& own : after.own_pieces()) {
+            if (own.type == PieceType::King || own.square == *own_king) {
+                continue;
+            }
+            const int dfile = static_cast<int>(own.square.file) - static_cast<int>(own_king->file);
+            const int drank = static_cast<int>(own.square.rank) - static_cast<int>(own_king->rank);
+            if (dfile >= -1 && dfile <= 1 && drank >= -1 && drank <= 1) {
+                ++candidate.king_guards;
+            }
+        }
+    }
+
     // 王手の知覚を切った設定では、王手と玉の露出の特徴を付けない
     if (!config.check_awareness_enabled) {
         return;
     }
     const std::uint32_t miss = config.occlusion_miss_per_10000;
-    const Color side = perception.side();
-    const Color foe = side == Color::Black ? Color::White : Color::Black;
-    const Move& move = candidate.move;
-    const KadokaPerception after = perception.after_move(move);
 
     // 成った手は成駒として動く。打つ手は打つ駒の種類で動く
     PieceType kind = candidate.piece;

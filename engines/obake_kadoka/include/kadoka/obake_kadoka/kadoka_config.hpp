@@ -33,6 +33,8 @@ inline constexpr const char* kKadokaVersion = "obake-kadoka-v1";
     "check_awareness_enabled": "王手の候補と玉の露出を見るか（false なら見ずに提案する）",
     "check_bonus": "指すと相手玉に届く候補へ与える加点（王手の好み）",
     "king_exposure_penalty": "指した後に自玉が取られうると見える候補への減点（知覚上の違法の目安）",
+    "material_weight": "取れる相手駒の駒の価値（material_value）1 点あたりの加点。駒損の知覚の係数（#495 の駒損の考え方に合わせた、かどか自身の知覚による値）",
+    "king_guard_weight": "指した後に、玉の隣の自分の駒 1 枚あたりの加点（玉の安全度の知覚の係数。#495 の玉の安全度の考え方に合わせた値）",
     "uchifuzume_penalty": "打ち歩詰めの候補への減点（違法手になるため。Core の合法手判定で見つけたものだけ）"
   },
   "補足": [
@@ -61,6 +63,8 @@ struct KadokaConfig {
     std::int32_t check_bonus{60};
     std::int32_t king_exposure_penalty{1000};
     std::int32_t uchifuzume_penalty{1000};
+    std::int32_t material_weight{0};
+    std::int32_t king_guard_weight{0};
 };
 
 /* {

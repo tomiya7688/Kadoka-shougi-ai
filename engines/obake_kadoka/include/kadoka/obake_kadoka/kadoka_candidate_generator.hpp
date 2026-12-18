@@ -24,7 +24,9 @@ namespace kadoka::shogi::obake_kadoka {
     "mobility": "同じ駒の知覚上の到達マス数（打つ手は0）",
     "gives_check": "指すと相手玉に知覚上で届くか（王手の候補）",
     "exposes_king": "指した後に自分の玉が取られうると見えるか（知覚上の違法の目安）",
-    "drop_mate": "歩打ちで相手玉を詰ませる打ち歩詰めか（KadokaEngine が Core の合法手判定で付ける）"
+    "drop_mate": "歩打ちで相手玉を詰ませる打ち歩詰めか（KadokaEngine が Core の合法手判定で付ける）",
+    "captured_value": "移動先に見えた相手駒の駒の価値（material_value。見えなければ 0）",
+    "king_guards": "指した後、玉の隣に見える自分の駒の数（玉以外。玉が知覚上に無ければ 0）"
   },
   "補足": [ "同じ駒でも成り・不成は別候補になり、成りの条件の誤認を表す", "打ち歩詰め・連続王手は見ない" ]
 } */
@@ -41,6 +43,8 @@ struct KadokaCandidate {
     bool gives_check{false};
     bool exposes_king{false};
     bool drop_mate{false};
+    int captured_value{0};
+    int king_guards{0};
 };
 
 /* {

@@ -167,6 +167,10 @@ void apply_override(KadokaConfig& config, const std::string& key, long long valu
         config.check_awareness_enabled = value != 0;
     } else if (key == "mobility_weight") {
         config.mobility_weight = static_cast<std::int32_t>(value);
+    } else if (key == "material_weight") {
+        config.material_weight = static_cast<std::int32_t>(value);
+    } else if (key == "king_guard_weight") {
+        config.king_guard_weight = static_cast<std::int32_t>(value);
     } else if (key == "capture_weight") {
         config.capture_weight = static_cast<std::int32_t>(value);
     } else if (key == "memory_weight") {
