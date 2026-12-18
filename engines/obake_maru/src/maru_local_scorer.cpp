@@ -1,5 +1,7 @@
 #include "kadoka/obake_maru/maru_local_scorer.hpp"
 
+#include "kadoka/attack.hpp"
+
 #include <cmath>
 #include <utility>
 
@@ -129,6 +131,13 @@ MaruScore MaruLocalScorer::score(const Position& position, const MaruCandidate& 
         forward = side == Color::Black ? move.to.rank < move.from->rank : move.to.rank > move.from->rank;
     }
 
+    // 王手の認識。自玉が攻撃されているかを見て、その手で攻撃が解けるかを試す（加点のみ）
+    // 王手の認識は完全に行う。ピンや王手解消の一般的な制限は知らない（設計上の不完全な理解）
+    bool resolves_check = false;
+    if (is_in_check(position, side)) {
+        resolves_check = !is_in_check(position.after_move(move), side);
+    }
+
     // 同種の駒の枚数。たくさん・希少の感覚だけに使い、駒価値にはしない
     const std::uint32_t count = count_own_visible(position, side, candidate.moved_type);
     const double abundance = count >= config_.abundance_threshold ? w.abundance_bias : 0.0;
@@ -150,6 +159,7 @@ MaruScore MaruLocalScorer::score(const Position& position, const MaruCandidate& 
          (candidate.moved_type != PieceType::King && adjacent_enemy) ? -w.self_loss_penalty : 0.0},
         {MaruFeature::KingDangerPenalty,
          (candidate.moved_type == PieceType::King && adjacent_enemy) ? -w.king_danger_penalty : 0.0},
+        {MaruFeature::CheckResponseBonus, resolves_check ? w.check_response_bonus : 0.0},
         {MaruFeature::MaruIntuition, noise},
     };
     result.noise = noise;
@@ -190,6 +200,9 @@ MaruScore MaruLocalScorer::score(const Position& position, const MaruCandidate& 
             case MaruFeature::KingDangerPenalty:
                 result.reason = MaruReasonCode::KingDanger;
                 break;
+            case MaruFeature::CheckResponseBonus:
+                result.reason = MaruReasonCode::CheckResponse;
+                break;
             case MaruFeature::MaruIntuition:
                 result.reason = MaruReasonCode::Intuition;
                 break;
@@ -229,6 +242,8 @@ std::string feature_name(MaruFeature feature) {
         return "self_loss_penalty";
     case MaruFeature::KingDangerPenalty:
         return "king_danger_penalty";
+    case MaruFeature::CheckResponseBonus:
+        return "check_response_bonus";
     case MaruFeature::MaruIntuition:
         return "maru_intuition";
     }
@@ -262,6 +277,8 @@ std::string reason_name(MaruReasonCode reason) {
         return "self_loss";
     case MaruReasonCode::KingDanger:
         return "king_danger";
+    case MaruReasonCode::CheckResponse:
+        return "check_response";
     case MaruReasonCode::Intuition:
         return "intuition";
     case MaruReasonCode::Fallback:

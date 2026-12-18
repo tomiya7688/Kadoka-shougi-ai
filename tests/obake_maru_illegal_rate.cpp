@@ -1,3 +1,4 @@
+#include "kadoka/attack.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/obake_maru/maru_candidate_generator.hpp"
 #include "kadoka/obake_maru/maru_engine.hpp"
@@ -62,7 +63,17 @@ struct Stats {
     std::uint64_t rejected_check_or_pin = 0;
     std::uint64_t rejected_geometry = 0;
     std::uint64_t rejected_drop = 0;
+    std::uint64_t in_check_turns = 0;
+    std::uint64_t in_check_proposals = 0;
+    std::uint64_t in_check_illegal = 0;
+    std::uint64_t in_check_pseudo = 0;
+    std::uint64_t in_check_stops = 0;
+    std::uint64_t stop_turns = 0;
 };
+
+// 見落とし設定（測定の切り分けに使う。main で引数から決める）
+std::uint32_t g_enemy_miss = 300;
+std::uint32_t g_nifu_miss = 300;
 
 // {
 //   責務: [count_candidates: 局面で生成される候補の違法数を種類別に数える],
@@ -130,17 +141,35 @@ void play_games(std::uint64_t games, std::uint32_t max_plies, Stats& stats) {
     for (std::uint64_t seed = 1; seed <= games; ++seed) {
         MaruConfig config;
         config.seed = seed;
+        config.enemy_blocker_miss_permille = g_enemy_miss;
+        config.nifu_miss_permille = g_nifu_miss;
         MaruEngine engine(config);
         MaruRandom opponent(seed * 7 + 1);
         Position position = Position::startpos();
         ++stats.games;
         for (std::uint32_t ply = 0; ply < max_plies; ++ply) {
             if (position.side_to_move() == Color::Black) {
+                const bool in_check = is_in_check(position, position.side_to_move());
                 const MaruTurnOutcome outcome = run_maru_turn(engine, position, SearchLimits{}, "measure");
                 stats.proposals += outcome.attempts;
+                if (in_check) {
+                    stats.in_check_turns += 1;
+                    stats.in_check_proposals += outcome.attempts;
+                    stats.in_check_illegal += outcome.rejected_actions.size();
+                    if (outcome.status == MaruTurnStatus::RetryLimitReached) {
+                        stats.in_check_stops += 1;
+                    }
+                }
+                if (outcome.status == MaruTurnStatus::RetryLimitReached) {
+                    stats.stop_turns += 1;
+                }
                 stats.illegal += outcome.rejected_actions.size();
                 for (const MaruRejectedActionRecord& record : outcome.rejected_actions) {
+                    const std::uint64_t before = stats.rejected_check_or_pin;
                     classify_rejection(position, record.proposed_usi, stats);
+                    if (in_check && stats.rejected_check_or_pin > before) {
+                        stats.in_check_pseudo += 1;
+                    }
                 }
                 if (ply == 0) {
                     ++stats.first_total;
@@ -183,6 +212,8 @@ void play_games(std::uint64_t games, std::uint32_t max_plies, Stats& stats) {
 int main(int argc, char** argv) {
     const std::uint64_t games = argc > 1 ? std::strtoull(argv[1], nullptr, 10) : 200;
     const std::uint32_t max_plies = argc > 2 ? static_cast<std::uint32_t>(std::strtoul(argv[2], nullptr, 10)) : 120;
+    g_enemy_miss = argc > 3 ? static_cast<std::uint32_t>(std::strtoul(argv[3], nullptr, 10)) : g_enemy_miss;
+    g_nifu_miss = argc > 4 ? static_cast<std::uint32_t>(std::strtoul(argv[4], nullptr, 10)) : g_nifu_miss;
     Stats stats;
     count_candidates(Position::startpos(), MaruConfig{}, stats);
     const std::uint64_t startpos_candidates = stats.candidates;
@@ -199,18 +230,25 @@ int main(int argc, char** argv) {
     std::cout << "first_move_total=" << stats.first_total << " first_accepted_once=" << stats.first_accepted
               << " first_applied_within_limit=" << stats.first_applied << "\n";
     std::cout << "stopped_at_retry_limit=" << stats.stopped << " ended_without_legal_moves=" << stats.ended << "\n";
+    const double in_check_rate =
+        stats.in_check_proposals == 0 ? 0.0 : 100.0 * stats.in_check_illegal / stats.in_check_proposals;
+    const double out_check_rate =
+        stats.proposals - stats.in_check_proposals == 0
+            ? 0.0
+            : 100.0 * (stats.illegal - stats.in_check_illegal) / (stats.proposals - stats.in_check_proposals);
+    std::cout << "enemy_miss=" << g_enemy_miss << " nifu_miss=" << g_nifu_miss << "\n";
+    std::cout << "in_check_turns=" << stats.in_check_turns << " in_check_proposals=" << stats.in_check_proposals
+              << " in_check_illegal=" << stats.in_check_illegal << " in_check_illegal_rate_percent=" << in_check_rate
+              << " in_check_pseudo_legal_rejections=" << stats.in_check_pseudo << "\n";
+    std::cout << "not_in_check_illegal_rate_percent=" << out_check_rate << " stopped_turns=" << stats.stop_turns
+              << " stopped_in_check=" << stats.in_check_stops << "\n";
     std::cout << "rejected_by_check_or_pin=" << stats.rejected_check_or_pin
               << " rejected_by_geometry=" << stats.rejected_geometry << " rejected_drop=" << stats.rejected_drop
               << "\n";
-    // 目安の範囲（#203 仮の値）。範囲外、または平手の初手が 1 回で受理されないなら失敗にする
-    constexpr double kMinIllegalPercent = 5.0;
-    constexpr double kMaxIllegalPercent = 25.0;
-    const bool rate_in_band = illegal_rate >= kMinIllegalPercent && illegal_rate <= kMaxIllegalPercent;
+    // 合否は平手の初手だけで決める。違法率の帯は設計上の根拠がないため使わない（#203、設計書参照）
     const bool opening_ok = stats.first_total > 0 && stats.first_accepted == stats.first_total;
-    std::cout << "band_percent=" << kMinIllegalPercent << "-" << kMaxIllegalPercent
-              << " rate_in_band=" << (rate_in_band ? "yes" : "no")
-              << " opening_accepted_once=" << (opening_ok ? "yes" : "no") << "\n";
+    std::cout << "opening_accepted_once=" << (opening_ok ? "yes" : "no") << "\n";
     std::cout << "startpos_candidates=" << startpos_candidates << " startpos_illegal_candidates=" << startpos_illegal
               << " (slide_through=" << startpos_slide << " drop=" << startpos_drop << ")\n";
-    return rate_in_band && opening_ok ? 0 : 1;
+    return opening_ok ? 0 : 1;
 }

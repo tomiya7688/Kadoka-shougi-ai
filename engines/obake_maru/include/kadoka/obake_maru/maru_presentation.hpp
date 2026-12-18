@@ -39,6 +39,7 @@ enum class MaruCharacterEvent : std::uint8_t {
     "king_pressure": "敵玉へ寄る時の発話",
     "self_loss": "すぐ取られそうな時の発話",
     "king_danger": "玉が危ない時の発話",
+    "check_response": "王手を受けて、おうさまをまもる時の発話",
     "intuition": "ノイズによる時の発話",
     "fallback": "理由がない時の発話",
     "fruit_apple": "りんごを考える時の発話",
@@ -62,6 +63,7 @@ struct MaruSpeechCatalog {
     std::string king_pressure{"おいつめたのだ！"};
     std::string self_loss{"あぶないのだ……"};
     std::string king_danger{"おうさまがあぶないのだ……"};
+    std::string check_response{"おうさまをまもるのだ！"};
     std::string intuition{"なんとなくなのだ！"};
     std::string fallback{"これなのだ！"};
     std::string fruit_apple{"りんごなのだ！"};

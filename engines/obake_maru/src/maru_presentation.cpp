@@ -73,6 +73,8 @@ std::optional<std::string> MaruPresenter::speech_for_reason(MaruReasonCode reaso
         return catalog_.self_loss;
     case MaruReasonCode::KingDanger:
         return catalog_.king_danger;
+    case MaruReasonCode::CheckResponse:
+        return catalog_.check_response;
     case MaruReasonCode::Intuition:
         return catalog_.intuition;
     case MaruReasonCode::Fallback:

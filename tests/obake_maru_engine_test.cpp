@@ -203,6 +203,34 @@ void test_capture_bonus_ignores_piece_value() {
 }
 
 // {
+//   責務: [test_check_response_bonus: 王手を解く手だけに check_response_bonus が入る],
+//   処理: [1: 飛の利きが玉に届く局面で、玉が利きの外へ逃げる手と利きの上に留まる手を採点する 2: 王手でない局面では加点されない],
+//   引数: [],
+//   戻り値: []
+// }
+void test_check_response_bonus() {
+    // 先手玉 5i を、5a の後手飛が王手している
+    const Position checked = Position::from_sfen("4r4/9/9/9/9/9/9/9/4K4 b - 1");
+    const Position quiet = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    const MaruCandidate escape{Move{Square{5, 9}, Square{4, 9}, PieceType::None, false}, PieceType::King, false};
+    const MaruCandidate stay{Move{Square{5, 9}, Square{5, 8}, PieceType::None, false}, PieceType::King, false};
+    const MaruLocalScorer scorer(MaruConfig{});
+    const auto response_value = [&scorer](const Position& position, const MaruCandidate& candidate) {
+        MaruRandom rng(1);
+        const MaruScore score = scorer.score(position, candidate, rng);
+        for (const auto& c : score.contributions) {
+            if (c.feature == MaruFeature::CheckResponseBonus) {
+                return c.value;
+            }
+        }
+        return -1.0;
+    };
+    check(response_value(checked, escape) > 0.0, "a king move that leaves the check must get check_response_bonus");
+    check(response_value(checked, stay) == 0.0, "a king move that stays in check must not get check_response_bonus");
+    check(response_value(quiet, escape) == 0.0, "without check the bonus must stay at zero");
+}
+
+// {
 //   責務: [test_abundance_and_scarcity: 多く見える駒は「たくさん」、1枚だけの駒は「希少」として扱う],
 //   処理: [1: 歩 4 枚の局面で歩を動かす 2: abundance が入り歩専用の文言になる 3: 金 1 枚は scarcity になる],
 //   引数: [],
@@ -261,7 +289,7 @@ void test_feature_contributions_and_trace() {
             ++selected;
         }
         if (candidate.scored) {
-            check(candidate.contributions.size() == 10, "every scored candidate must have 10 feature values");
+            check(candidate.contributions.size() == 11, "every scored candidate must have 11 feature values");
         }
     }
     check(selected == 1, "exactly one candidate must be selected");
@@ -505,6 +533,7 @@ int main() {
         test_nifu_knowledge();
         test_capture_bonus_ignores_piece_value();
         test_abundance_and_scarcity();
+        test_check_response_bonus();
         test_feature_contributions_and_trace();
         test_same_seed_same_decision();
         test_budget_and_fruit_thought();
