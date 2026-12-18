@@ -47,6 +47,7 @@ add_library(
   kadoka_shogi_core
   engine/src/attack.cpp
   engine/src/impasse.cpp
+  engine/src/judge.cpp
   engine/src/legal.cpp
   engine/src/movegen.cpp
   engine/src/position.cpp
@@ -525,6 +526,10 @@ if(BUILD_TESTING)
   add_test(NAME usi_engine_protocol_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_engine_protocol_test.py
                    $<TARGET_FILE:kadoka_usi_engine>)
+
+  add_executable(judge_test tests/judge_test.cpp)
+  target_link_libraries(judge_test PRIVATE kadoka_shogi_core)
+  add_test(NAME judge_test COMMAND judge_test)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
