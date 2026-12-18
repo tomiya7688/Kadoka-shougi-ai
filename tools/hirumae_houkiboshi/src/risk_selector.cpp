@@ -17,8 +17,7 @@ namespace kadoka::hirumae {
 // }
 namespace {
 
-template <typename Predicate>
-double mass_where(const std::array<double, kSupportSize>& probs, Predicate predicate) {
+template <typename Predicate> double mass_where(const std::array<double, kSupportSize>& probs, Predicate predicate) {
     const auto points = support_points();
     double total = 0.0;
     for (std::size_t i = 0; i < kSupportSize; ++i) {
@@ -73,8 +72,7 @@ RiskPolicy get_policy(const std::string& name) {
                           {{"expected_value", 1.0}, {"cvar", 0.5}, {"variance", -0.1}, {"tail_risk", -0.2}}};
     }
     if (name == kPolicyUpside) {
-        return RiskPolicy{kPolicyUpside,
-                          {{"expected_value", 1.0}, {"comeback_probability", 0.3}, {"variance", 0.1}}};
+        return RiskPolicy{kPolicyUpside, {{"expected_value", 1.0}, {"comeback_probability", 0.3}, {"variance", 0.1}}};
     }
     throw std::invalid_argument("未定義の方針です: " + name);
 }

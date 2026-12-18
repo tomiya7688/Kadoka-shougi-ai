@@ -1,0 +1,32 @@
+{
+  "engines": {
+    "a": {
+      "name": "hirumae_ev",
+      "command": "<HIRUMAE_USI_ENGINE>",
+      "options": {
+        "Policy": "ev"
+      }
+    },
+    "b": {
+      "name": "kadoka_d1_material",
+      "command": "<KADOKA_USI_ENGINE>",
+      "options": {
+        "Depth": 1,
+        "EvalTerms": "material=1"
+      }
+    }
+  },
+  "match": {
+    "games": 100,
+    "seed": 308,
+    "go": {
+      "time_control": "per_move",
+      "nodes": 10000
+    },
+    "max_plies": 160,
+    "opening_plies": 8,
+    "jobs": 4,
+    "timeout_margin_ms": 5000,
+    "pass_threshold": 0.55
+  }
+}

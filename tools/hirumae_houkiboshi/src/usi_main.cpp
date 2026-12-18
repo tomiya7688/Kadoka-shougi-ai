@@ -9,6 +9,8 @@
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <fstream>
@@ -171,15 +173,69 @@ std::int64_t read_int_after(const std::vector<std::string>& tokens, const std::s
 }
 
 // {
+//   責務: [json_number: 有限の数を JSON の数値の文字列にする（非有限は 0 にする）],
+//   引数: [value: 数],
+//   戻り値: [text: JSON の数値],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::string json_number(double value) {
+    if (!std::isfinite(value)) {
+        value = 0.0;
+    }
+    std::ostringstream out;
+    out.precision(10);
+    out << value;
+    return out.str();
+}
+
+// {
+//   責務: [candidate_report: 候補ごとの指標と確率、選んだ手と方針を 1 行の JSON にする（候補の評価値の出力）],
+//   処理: [1: 候補ごとに手・証明結果・危険度指標・支持点の確率を並べる] [2: 選んだ手と方針を付ける],
+//   引数: [candidates: 候補の列] [selected: 選択の結果] [chosen: 選んだ手の USI 文字列] [context: 局面の文脈（advantage を含める）],
+//   戻り値: [json: 1 行の JSON 文字列],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::string candidate_report(const std::vector<kadoka::hirumae::Candidate>& candidates,
+                             const kadoka::hirumae::SelectionResult& selected, const std::string& chosen,
+                             const kadoka::hirumae::GameContext& context) {
+    std::ostringstream out;
+    out << "{\"policy\":\"" << selected.policy << "\",\"chosen\":\"" << chosen
+        << "\",\"advantage\":" << json_number(context.advantage) << ",\"candidates\":[";
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto& c = candidates[i];
+        const auto m = kadoka::hirumae::compute_metrics(c.probs);
+        const char* proven = c.proven == kadoka::hirumae::ProvenResult::Win    ? "win"
+                             : c.proven == kadoka::hirumae::ProvenResult::Loss ? "loss"
+                                                                               : "none";
+        out << (i == 0 ? "" : ",") << "{\"move\":\"" << kadoka::shogi::move_to_usi(c.move) << "\",\"proven\":\""
+            << proven << "\",\"expected_value\":" << json_number(m.expected_value)
+            << ",\"win_probability\":" << json_number(m.win_probability)
+            << ",\"comeback_probability\":" << json_number(m.comeback_probability)
+            << ",\"downside_probability\":" << json_number(m.downside_probability)
+            << ",\"tail_risk\":" << json_number(m.tail_risk) << ",\"variance\":" << json_number(m.variance)
+            << ",\"cvar\":" << json_number(m.cvar) << ",\"probs\":[";
+        for (std::size_t k = 0; k < c.probs.size(); ++k) {
+            out << (k == 0 ? "" : ",") << json_number(c.probs[k]);
+        }
+        out << "]}";
+    }
+    out << "]}";
+    return out.str();
+}
+
+// {
 //   責務: [choose_bestmove: 根の合法手ごとに 1 手先の分布を求め、方針で一手を選んで USI の文字列にする],
 //   処理: [1: 合法手を生成する] [2: 各手の後の局面の分布を求め、根の視点へ反転する（相手の手番の分布の並びを逆にする）]
 //   [3: 合法手が無い後の局面を証明済みの勝ちにする] [4: 方針（auto なら規則的な選択）で一手を選ぶ],
-//   引数: [state: 局面と設定] [node_limit: 評価する手の上限] [remaining_ms: 手番側の残り時間],
+//   引数: [state: 局面と設定] [node_limit: 評価する手の上限] [remaining_ms: 手番側の残り時間] [report: 候補ごとの JSON を書く先（選べない時は空のまま）],
 //   戻り値: [text: bestmove に続ける文字列。手が無ければ resign],
 //   副作用: [なし],
 //   エラー: [モデルが無い時は resign を返す（既定の方針は作らない）]
 // }
-std::string choose_bestmove(const EngineState& state, std::int64_t node_limit, std::int64_t remaining_ms) {
+std::string choose_bestmove(const EngineState& state, std::int64_t node_limit, std::int64_t remaining_ms,
+                            std::string& report) {
     if (!state.model) {
         std::cerr << "モデルが読み込まれていないため、着手を選べません\n";
         return "resign";
@@ -195,8 +251,8 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit, s
     context.ev_only = false;
 
     std::vector<kadoka::hirumae::Candidate> candidates;
-    const std::size_t count = static_cast<std::size_t>(
-        std::min<std::int64_t>(node_limit, static_cast<std::int64_t>(legal.size())));
+    const std::size_t count =
+        static_cast<std::size_t>(std::min<std::int64_t>(node_limit, static_cast<std::int64_t>(legal.size())));
     for (std::size_t i = 0; i < count; ++i) {
         kadoka::hirumae::Candidate candidate;
         candidate.move = legal[i];
@@ -215,7 +271,9 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit, s
         candidates.push_back(candidate);
     }
     const auto selected = kadoka::hirumae::select_root_move(candidates, context, state.policy);
-    return kadoka::shogi::move_to_usi(candidates[selected.index].move);
+    const std::string chosen = kadoka::shogi::move_to_usi(candidates[selected.index].move);
+    report = candidate_report(candidates, selected, chosen, context);
+    return chosen;
 }
 
 } // namespace
@@ -258,9 +316,13 @@ int main() {
             std::string best = "resign";
             try {
                 const bool black = state.position.side_to_move() == kadoka::shogi::Color::Black;
-                const std::int64_t remaining =
-                    read_int_after(tokens, black ? "btime" : "wtime", kDefaultRemainingMs);
-                best = choose_bestmove(state, read_int_after(tokens, "nodes", kDefaultNodeLimit), remaining);
+                const std::int64_t remaining = read_int_after(tokens, black ? "btime" : "wtime", kDefaultRemainingMs);
+                std::string report;
+                best = choose_bestmove(state, read_int_after(tokens, "nodes", kDefaultNodeLimit), remaining, report);
+                if (!report.empty()) {
+                    // 候補ごとの評価値を 1 行で出す（info string の形式）。
+                    std::cout << "info string hirumae_report " << report << '\n';
+                }
             } catch (const std::exception& error) {
                 std::cerr << "着手の生成に失敗しました: " << error.what() << '\n';
             }

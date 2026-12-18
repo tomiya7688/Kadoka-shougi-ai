@@ -1,7 +1,7 @@
 # 真昼のほうき星の設計（v1）
 
 - 目的: 結果分布（Distributional Value）と局面ごとのリスク方針で着手を選ぶ公式 AI「真昼のほうき星」の、学習・評価・選択を定めます。
-- 状態: 一部実装（分布の学習器、表現の比較、校正、局面の分類、方針と選択の純粋ロジックを実装。実対局による強さの測定と、探索への接続は未実施です。[欠落リスト](../development/gap_lists/hirumae-houkiboshi.md) 参照）。
+- 状態: 一部実装（分布の学習器、表現の比較、校正、局面の分類、方針と選択、C++ の USI エンジン（1 手先）を実装。対局の結果は、同じ計算量の比較で勝率 0.486、相手を変えた対局で 0 勝 100 局でした。αβ の伝播と、学習による方針の選択は未実施です。[欠落リスト](../development/gap_lists/hirumae-houkiboshi.md) 参照）。
 - 最終確認日: 2026-12-18
 - Issue: [#308](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/308)（親 #205、関連 #16 #302。#443 の Expert 契約を参照）
 - 親ページ: [Preset と公式 AI の契約（設計案）](PRESET_CONTRACT_V1.md)
@@ -154,6 +154,31 @@
 - 1 局面の推論（categorical と quantile の両方）は、CPU の numpy で約 0.03 ミリ秒。一括では 1 局面あたり約 0.0006 ミリ秒。
 - 重みは 594 個の数値（約 4.7 キロバイト）。
 
+### 5.8 同一計算量の A/B（scalar 基準との比較）
+
+- 設定: `tools/usi_match` で先後を入れ替えて対局する。`go` は `per_move` の `nodes 10000` の固定とし、時間制は使わない（リーグ対局の時間切れの修正が未完了のため。判断記録 D-1）。開始は 8 手の定跡、`max_plies` は 160、seed は 308。
+- 比較: a は真昼のほうき星（規則的な方針の選択）、b は同じモデルで期待値だけを使う `Policy ev`（scalar の値に相当）。設定は `tools/hirumae_houkiboshi/match_configs/ab_auto_vs_ev.json`。
+- 結果: 109 局（予定の 200 局のうち。実行が 900 秒の上限で止まった）。a の勝率は 0.486（Wilson 95% 区間 [0.394, 0.579]）。方針の切り替えによる差は見えません。要約は `reports/match_auto_vs_ev_summary.json`。
+
+### 5.9 相手をずらした対局（held-out opponent）
+
+- 相手: `kadoka_usi_engine` の深さ 1・`material=1`。学習に使った対局（深さ 3 の material、深さ 2 の pst）とは別の設定です。
+- 結果: a（真昼）は 100 局で 0 勝でした（Wilson 95% 区間 [0.000, 0.037]）。`Policy ev` でも同じく 0 勝 100 敗です（`reports/match_ev_vs_material_d1_summary.json`、`reports/match_auto_vs_material_d1_summary.json`）。
+- 解釈: 同じ計算量の 1 手先の駒得の評価に、線形モデル（駒数と手数の特徴量だけ）が負けています。方針の違いより、モデルの順位付けが原因と見られます。原因の切り分けは未実施です（11 章）。
+
+### 5.10 多層パーセプトロン（NN）との比較
+
+- 学習: `train_value_mlp.py`（隠れ層 64、ReLU、two-hot の交差エントロピー、Adam、valid で早期終了）。GPU が無いため CPU で学習しました。分けは 5.1 と同じ規則（seed 308、局単位）。
+- 結果（test）: 交差エントロピーは NN 0.2208、線形 0.3016（線形は学習率 0.1・L2 1e-5 の固定値）。一方、Brier と ECE は線形の方が良いか同等です（Brier 0.0587 対 0.0602、ECE 0.0234 対 0.0268）。`reports/value_mlp_v1_report.json`。
+- 扱い: 校正と Brier で線形を上回らず、対局の強さも未測定のため、採用しません。C++ の推論は線形モデルだけを使います。
+
+## 判断記録
+
+- D-1（対局の計算量）: リーグ対局の時間切れの修正（共通部分）が未完了のため、時間制を使わず `nodes 10000` の固定で比べます。同じ条件での比較に限り、強さの判定に使います。
+- D-2（探索への接続）: 根の合法手ごとに 1 手先の子局面の分布を求め、根の視点へ反転して方針で選びます（`tools/hirumae_houkiboshi/src/usi_main.cpp`）。αβ の値の伝播（risk-sensitive backup）は、独立した A/B の後に採るため未実装です。
+- D-3（証明の扱い）: 相手に合法手が無い子局面（詰み）は、証明済みの勝ちとして最優先にします。負けの証明は、1 手先では行いません。
+- D-4（候補の出力）: エンジンは `info string hirumae_report` の 1 行に、候補ごとの手・証明結果・危険度指標・支持点の確率を JSON で出します。賢者メリースライムの接続は、この形式を入力にします。
+
 ## 6. 公式 Preset と汎用 Preset の分離
 
 - 汎用の部品（`distribution.py`、`calibration.py`、`benchmark.py` の一部、`game_replay.py`、`learner.py`）は、他の AI からも使えます。
@@ -196,31 +221,31 @@ v1 で、#443 の Expert 契約に合わせて `capability`（視点 `side_to_mo
 
 ## 11. 未実装（未達）
 
-- 実対局による強さの測定（リーグ対局、同一計算量の scalar 基準との A/B、相手を変えた対局）。依存: リーグ対局の時間切れの修正（#308。AI_BUILD_QUEUE の共通部分）。
-- 探索への接続（エンジンは候補ごとの評価値を出力しないため、探索の中で分布を使えない。根の並べ直しと追加探索は部品のみ）。依存: USI エンジンの候補ごとの評価値の出力（#308。C++ 側の変更が要る）。
-- 方針の対局での切り替え（方針の重みの決定は対局が必要）。
+- リーグ対局（League 実行）による強さの測定。依存: リーグ対局の時間切れの修正（#308）。同じ計算量の A/B（5.8）と相手を変えた対局（5.9）は、固定の nodes で実施済みです。
+- αβ の値の伝播（risk-sensitive backup）と、深さ 2 以上の探索への接続。独立した A/B の後に採否を決めるため未実施です（D-2）。根の 1 手先の選択は C++ エンジンで実装済みです。
+- 学習による方針の選択（adaptive risk）。方針ごとの対局結果が要るため未実施です。規則的な選択（`select_policy_name`）だけを C++ と Python で実装しています。
 - risk-sensitive backup の全ノード適用（独立 A/B の後に採否を決める）。
 - AI Pool・League への実登録（設定は manifest にある。実行は全 AI 完了後に主担当が行う）。
-- メリースライムへの実接続。
-- NN による分布の学習（線形学習器で代替）。
+- メリースライムへの実接続。エンジンの `info string hirumae_report` の JSON が入力の形式です（D-4）。
+- NN の採用。5.10 のとおり CPU で学習したが、校正と Brier で線形を上回らず、採用しません。
 
 ## 12. Issue #308 の完了条件と実装場所
 
 | 完了条件 | 実装場所（ファイル） | 状態 |
 | --- | --- | --- |
 | 公式AI manifest | `tools/hirumae_houkiboshi/manifest.json`、`learning_profile.json` | 達成 |
-| Distributional Value model | `tools/hirumae_houkiboshi/learner.py`、`train_value.py` | 部分（線形。NN は未実施） |
+| Distributional Value model | `tools/hirumae_houkiboshi/learner.py`、`train_value.py`、`train_value_mlp.py`、C++ の `src/distribution_value.cpp` | 部分（線形は C++ で推論。NN は CPU で学習したが採用しない。5.10） |
 | 複数distribution representationのbenchmark | `train_value.py`（representations）、`benchmark.py` | 達成 |
 | calibrated win/return distribution | `calibration.py`、`train_value.py`（Platt） | 達成 |
-| adaptive risk decision | `risk_policy.py`（`select_policy_name`）、`selector.py` | 部分（規則的な選択のみ。学習による適応は未達） |
-| 優勢/互角/劣勢でのrisk policy検証 | `risk_policy.py`、`train_value.py`（局面の分類） | 部分（分類は検証。方針の対局の勝率は未達） |
-| search integration | `selector.py`（`rerank_root`、`extra_search_moves`） | 部分（部品のみ。エンジン接続は未達） |
-| same-compute scalar baseline A/B | `benchmark.py`（`wilson_interval`） | 未達（対局が必要） |
-| held-out opponent benchmark | `train_value.py`（相手をずらした評価） | 部分（局面の評価のみ） |
-| latency/memory/strength Pareto評価 | `pareto.py`（`pareto_front`）、`train_value.py`（遅延） | 部分（強さの列が未達） |
-| AI Pool / League登録 | `manifest.json` の `league` | 部分（設定のみ） |
+| adaptive risk decision | `risk_policy.py`（`select_policy_name`）、`src/risk_selector.cpp` | 部分（規則的な選択のみ。学習による選択は未達） |
+| 優勢/互角/劣勢でのrisk policy検証 | `risk_policy.py`、`train_value.py`（局面の分類）、5.8（ev と auto の比較） | 部分（分類は検証。方針の差は 109 局では見えない） |
+| search integration | `src/usi_main.cpp`（根の 1 手先の選択）、`src/risk_selector.cpp` | 部分（根の 1 手先のみ。αβ の伝播は未達） |
+| same-compute scalar baseline A/B | `tools/usi_match`、`match_configs/ab_auto_vs_ev.json`、`reports/match_auto_vs_ev_summary.json` | 部分（109 局。勝率 0.486。予定の 200 局は未完了） |
+| held-out opponent benchmark | `match_configs/ab_auto_vs_material_d1.json`、`reports/match_*_material_d1_summary.json` | 部分（0 勝 100 局で不合格） |
+| latency/memory/strength Pareto評価 | `pareto.py`（`pareto_front`）、`train_value.py`（遅延） | 部分（強さの列は 5.9 の結果のみ。他の候補の強さが無い） |
+| AI Pool / League登録 | `manifest.json` の `league` | 部分（設定のみ。実行は依存: リーグ対局の時間切れの修正（#308）） |
 | checkpoint/versioning | `learner.py`（`save_checkpoint`）、`manifest.py` | 達成 |
-| 賢者メリースライムRisk-aware Expert I/F | `expert_interface.py`（`build_expert_report`） | 部分（I/F のみ） |
+| 賢者メリースライムRisk-aware Expert I/F | `expert_interface.py`（`build_expert_report`）、`src/usi_main.cpp`（`hirumae_report`） | 部分（候補ごとの JSON を出す。メリースライム側の接続は未実施） |
 | 汎用Distributional/Risk Presetとの分離 | `manifest.py`（`validate_manifest`） | 達成 |
 
 - 単体テストは `tests/hirumae_houkiboshi/` にあり、CMake の `hirumae_houkiboshi_python_test` で実行します（`ctest -R hirumae`）。

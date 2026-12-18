@@ -54,14 +54,14 @@ std::vector<double> numbers(const kadoka::shogi::json::Node& node) {
 
 void test_features_and_probs_match_python_fixture() {
     const auto fixture = kadoka::shogi::json::parse(read_file(HIRUMAE_FIXTURE_DIR "/features_pst_game0.json"));
-    const auto model = kadoka::hirumae::DistValueModel::from_checkpoint_text(
-        read_file(HIRUMAE_CHECKPOINT_PATH));
+    const auto model = kadoka::hirumae::DistValueModel::from_checkpoint_text(read_file(HIRUMAE_CHECKPOINT_PATH));
     expect(model.model_version() == "distvalue-linear-v1-b6a6fcddf706", "model_version が一致しない");
 
     const auto& moves = fixture.find("moves")->values;
     const auto& features = fixture.find("features")->values;
     const auto& probs = fixture.find("probs")->values;
-    const auto start_ply = static_cast<std::size_t>(std::strtoull(fixture.find("start_ply")->text.c_str(), nullptr, 10));
+    const auto start_ply =
+        static_cast<std::size_t>(std::strtoull(fixture.find("start_ply")->text.c_str(), nullptr, 10));
     expect(start_ply + features.size() == moves.size() + 1, "fixture の手数と特徴量の数が合わない");
 
     // 特徴量は start_ply 手目（定跡の後）から比べる。それより前は手順を進めるだけ。
@@ -199,13 +199,13 @@ void test_root_selection() {
     expect(ev.index == 1 && ev.policy == "ev", "ev は期待値の高い候補を選ぶ");
 
     // 証明された勝ちは点数より優先する
-    const auto forced = select_root_move(
-        {make_candidate(high), make_candidate(low, ProvenResult::Win)}, context, std::nullopt);
+    const auto forced =
+        select_root_move({make_candidate(high), make_candidate(low, ProvenResult::Win)}, context, std::nullopt);
     expect(forced.index == 1 && forced.policy == "forced", "証明済みの勝ちを優先する");
 
     // 証明された負けは除く
-    const auto skip = select_root_move(
-        {make_candidate(high, ProvenResult::Loss), make_candidate(low)}, context, std::string("ev"));
+    const auto skip =
+        select_root_move({make_candidate(high, ProvenResult::Loss), make_candidate(low)}, context, std::string("ev"));
     expect(skip.index == 1, "証明済みの負けを除く");
 
     // 全部負けなら先頭
@@ -218,7 +218,7 @@ void test_root_selection() {
     expect(tie.index == 0, "同点は先頭");
 
     // safe は下側の裾が重い候補を避け、期待値が少し低くても安定した候補を選ぶ
-    const std::array<double, 9> steady{0, 0, 0, 0, 0, 0, 0, 1, 0};   // 常に +0.25
+    const std::array<double, 9> steady{0, 0, 0, 0, 0, 0, 0, 1, 0};    // 常に +0.25
     const std::array<double, 9> risky{0.1, 0, 0, 0, 0, 0, 0, 0, 0.9}; // 大崩れ 10%、大勝 90%
     const auto safe = select_root_move({make_candidate(risky), make_candidate(steady)}, context, std::string("safe"));
     expect(safe.index == 1, "safe は下側の裾が重い候補を避ける");

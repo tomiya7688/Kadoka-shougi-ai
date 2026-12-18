@@ -848,4 +848,6 @@ if(BUILD_TESTING)
     HIRUMAE_CHECKPOINT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-b6a6fcddf706.json")
   target_link_libraries(hirumae_houkiboshi_test PRIVATE kadoka_hirumae_houkiboshi_lib)
   add_test(NAME hirumae_houkiboshi_test COMMAND hirumae_houkiboshi_test)
+  add_test(NAME hirumae_houkiboshi_usi_engine_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/hirumae_houkiboshi/usi_engine_test.py $<TARGET_FILE:kadoka_hirumae_houkiboshi>)
 endif()

@@ -12,8 +12,8 @@ namespace {
 
 // 盤上・持ち駒で数える基本の駒（Python の BASE_TYPES の順: P L N S G B R）。
 constexpr std::array<shogi::PieceType, 7> kBaseTypes = {
-    shogi::PieceType::Pawn,   shogi::PieceType::Lance,  shogi::PieceType::Knight, shogi::PieceType::Silver,
-    shogi::PieceType::Gold,   shogi::PieceType::Bishop, shogi::PieceType::Rook,
+    shogi::PieceType::Pawn, shogi::PieceType::Lance,  shogi::PieceType::Knight, shogi::PieceType::Silver,
+    shogi::PieceType::Gold, shogi::PieceType::Bishop, shogi::PieceType::Rook,
 };
 
 // 成り駒を基本の駒の種類へ直す（成らない駒は同じ種類、玉は対象外）。

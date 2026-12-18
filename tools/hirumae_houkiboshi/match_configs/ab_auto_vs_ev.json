@@ -1,0 +1,29 @@
+{
+  "engines": {
+    "a": {
+      "name": "hirumae_auto",
+      "command": "<HIRUMAE_USI_ENGINE>",
+      "options": {}
+    },
+    "b": {
+      "name": "hirumae_ev_scalar",
+      "command": "<HIRUMAE_USI_ENGINE>",
+      "options": {
+        "Policy": "ev"
+      }
+    }
+  },
+  "match": {
+    "games": 200,
+    "seed": 308,
+    "go": {
+      "time_control": "per_move",
+      "nodes": 10000
+    },
+    "max_plies": 160,
+    "opening_plies": 8,
+    "jobs": 4,
+    "timeout_margin_ms": 5000,
+    "pass_threshold": 0.55
+  }
+}

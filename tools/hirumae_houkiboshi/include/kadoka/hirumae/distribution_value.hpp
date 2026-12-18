@@ -70,7 +70,9 @@ class DistValueModel {
     //   副作用: [なし],
     //   エラー: [なし]
     // }
-    [[nodiscard]] const std::string& model_version() const noexcept { return model_version_; }
+    [[nodiscard]] const std::string& model_version() const noexcept {
+        return model_version_;
+    }
 
   private:
     std::size_t feature_dim_ = 0;
