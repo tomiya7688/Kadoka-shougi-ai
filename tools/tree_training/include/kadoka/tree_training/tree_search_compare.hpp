@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace kadoka::tree_training {
 
@@ -50,8 +51,38 @@ struct ComparePlan {
 };
 
 // {
+//   責務: [GameEndReason: 1局が終わった理由を表す],
+//   処理: [1: Checkmate は詰み（勝敗あり）] [2: NoLegalMovesWin は合法手なしで勝敗が付いた終局] [3: TerminalDraw は局面判定が勝者なしの終局] [4: PlyLimit は手数上限] [5: NoLegalMovesUnadjudicated は終局判定が進行中なのに合法手が無い場合]
+// }
+enum class GameEndReason : std::uint8_t {
+    Checkmate,
+    NoLegalMovesWin,
+    TerminalDraw,
+    PlyLimit,
+    NoLegalMovesUnadjudicated,
+};
+
+// {
+//   責務: [game_end_reason_name: 終局理由を JSON に書く名前（例: "ply_limit"）にする],
+//   引数: [reason: 終局理由],
+//   戻り値: [name: 固定の名前]
+// }
+[[nodiscard]] const char* game_end_reason_name(GameEndReason reason) noexcept;
+
+// {
+//   責務: [GameRecord 相当の1局の記録: 第1側から見た結果・終局理由・手数・先後を保持する],
+//   フィールド: [outcome: 0 は第1側の勝ち、1 は第2側の勝ち、2 は引き分け] [reason: 終局理由] [plies: 指した手数] [first_is_black: 第1側が先手か]
+// }
+struct CompareGameRecord {
+    std::uint8_t outcome{2};
+    GameEndReason reason{GameEndReason::PlyLimit};
+    std::uint32_t plies{0};
+    bool first_is_black{true};
+};
+
+// {
 //   責務: [ComparisonResult: 同条件比較の結果（第1側から見た勝敗分け）を保持する],
-//   フィールド: [first_name・second_name: 比較した両側の名前] [games: 局数] [first_wins・second_wins・draws: 第1側から見た勝ち・負け・引き分け]
+//   フィールド: [first_name・second_name: 比較した両側の名前] [games: 局数] [first_wins・second_wins・draws: 第1側から見た勝ち・負け・引き分け] [records: 1局ごとの記録（終局理由つき。対局順）]
 // }
 struct ComparisonResult {
     std::string first_name{};
@@ -60,6 +91,7 @@ struct ComparisonResult {
     std::uint64_t first_wins{0};
     std::uint64_t second_wins{0};
     std::uint64_t draws{0};
+    std::vector<CompareGameRecord> records{};
 
     // {
     //   責務: [first_score_rate: 第1側の得点率（勝ち1・引き分け0.5）を返す],

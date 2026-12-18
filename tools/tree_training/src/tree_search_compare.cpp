@@ -33,6 +33,16 @@ enum class MatchOutcome : std::uint8_t {
 };
 
 // {
+//   責務: [MatchResult: 1局の結果（第1側から見た勝敗・終局理由・手数）を保持する],
+//   フィールド: [outcome: 勝敗] [reason: 終局理由] [plies: 指した手数]
+// }
+struct MatchResult {
+    MatchOutcome outcome{MatchOutcome::Draw};
+    GameEndReason reason{GameEndReason::PlyLimit};
+    std::uint32_t plies{0};
+};
+
+// {
 //   責務: [leaf_value: 葉局面の価値を、根の手番側の視点で返す（終局は確定結果、未終局は木の経験価値）],
 //   処理: [1: 終局なら勝者から +1・-1・0 を返す] [2: 未終局なら子辺の訪問重みつき平均を取る] [3: 葉の手番は相手なので符号を反転する] [4: 訪問が無ければ0を返す（未知の局面）],
 //   引数: [model: 葉の経験価値を持つ木] [leaf: 葉局面] [weights: データ源の重み] [root: 根の手番側の色],
@@ -117,31 +127,34 @@ Move choose_move_by_tree(const TreeTrainingBaseModel& model, const Position& pos
 }
 
 // {
-//   責務: [play_match_game: 開始局面から1局を指し切り、第1側の勝敗を返す],
+//   責務: [play_match_game: 開始局面から1局を指し切り、第1側の勝敗と終局理由を返す],
 //   処理: [1: 終局なら勝者を見る] [2: 手数上限なら引き分け] [3: 手番側の木と方式で1手選ぶ] [4: 局面を進める],
 //   引数: [first_model: 第1側の木] [second_model: 第2側の木] [start: 開始局面] [first_is_black: 第1側が先手か] [first: 第1側] [second: 第2側] [plan: 比較条件],
-//   戻り値: [outcome: 第1側から見た結果],
+//   戻り値: [result: 第1側から見た結果・終局理由・手数],
 //   副作用: [なし],
 //   エラー: [choose_move_by_tree と同じ]
 // }
-MatchOutcome play_match_game(const TreeTrainingBaseModel& first_model, const TreeTrainingBaseModel& second_model,
-                             Position position, bool first_is_black, const CompareSide& first,
-                             const CompareSide& second, const ComparePlan& plan) {
+MatchResult play_match_game(const TreeTrainingBaseModel& first_model, const TreeTrainingBaseModel& second_model,
+                            Position position, bool first_is_black, const CompareSide& first, const CompareSide& second,
+                            const ComparePlan& plan) {
     std::uint32_t plies = 0;
     while (true) {
         const auto terminal = kadoka::shogi::adjudicate_terminal_position(position);
         if (terminal.status != TerminalPositionStatus::Ongoing) {
             if (!terminal.winner.has_value())
-                return MatchOutcome::Draw;
+                return {MatchOutcome::Draw, GameEndReason::TerminalDraw, plies};
             const bool black_won = *terminal.winner == Color::Black;
-            return black_won == first_is_black ? MatchOutcome::FirstWin : MatchOutcome::SecondWin;
+            const GameEndReason reason = terminal.status == TerminalPositionStatus::Checkmate
+                                             ? GameEndReason::Checkmate
+                                             : GameEndReason::NoLegalMovesWin;
+            return {black_won == first_is_black ? MatchOutcome::FirstWin : MatchOutcome::SecondWin, reason, plies};
         }
         if (plies >= plan.max_plies)
-            return MatchOutcome::Draw;
+            return {MatchOutcome::Draw, GameEndReason::PlyLimit, plies};
 
         const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
         if (legal.empty())
-            return MatchOutcome::Draw;
+            return {MatchOutcome::Draw, GameEndReason::NoLegalMovesUnadjudicated, plies};
 
         const bool black_to_move = position.side_to_move() == Color::Black;
         const bool first_to_move = black_to_move == first_is_black;
@@ -191,6 +204,22 @@ std::string format_rate(double value) {
 
 } // namespace
 
+const char* game_end_reason_name(GameEndReason reason) noexcept {
+    switch (reason) {
+    case GameEndReason::Checkmate:
+        return "checkmate";
+    case GameEndReason::NoLegalMovesWin:
+        return "no_legal_moves_win";
+    case GameEndReason::TerminalDraw:
+        return "terminal_draw";
+    case GameEndReason::PlyLimit:
+        return "ply_limit";
+    case GameEndReason::NoLegalMovesUnadjudicated:
+        return "no_legal_moves_unadjudicated";
+    }
+    return "unknown";
+}
+
 double ComparisonResult::first_score_rate() const noexcept {
     if (games == 0)
         return 0.0;
@@ -216,15 +245,17 @@ ComparisonResult compare_tree_models(const TreeTrainingBaseModel& first_model, c
         const Position start = random_opening(random, plan.opening_plies);
         // 同じ開始局面で先後を入れ替えて2局指す。
         for (const bool first_is_black : {true, false}) {
-            const MatchOutcome outcome =
+            const MatchResult match =
                 play_match_game(first_model, second_model, start, first_is_black, first, second, plan);
             ++result.games;
-            if (outcome == MatchOutcome::FirstWin)
+            if (match.outcome == MatchOutcome::FirstWin)
                 ++result.first_wins;
-            else if (outcome == MatchOutcome::SecondWin)
+            else if (match.outcome == MatchOutcome::SecondWin)
                 ++result.second_wins;
             else
                 ++result.draws;
+            result.records.push_back(
+                {static_cast<std::uint8_t>(match.outcome), match.reason, match.plies, first_is_black});
         }
     }
     return result;

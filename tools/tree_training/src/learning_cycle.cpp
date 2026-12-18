@@ -188,12 +188,29 @@ std::string learning_cycle_to_json(const LearningCycleReport& report) {
             "  \"events\": [\n";
     for (std::size_t index = 0; index < report.events.size(); ++index) {
         const LearningEvent& event = report.events[index];
+        // 引き分けの理由別の局数を数える（循環の判定を、手数上限による引き分けと区別するため）。
+        std::uint64_t ply_limit_draws = 0;
+        std::uint64_t terminal_draws = 0;
+        std::uint64_t no_legal_move_draws = 0;
+        for (const CompareGameRecord& record : event.comparison.records) {
+            if (record.outcome != 2)
+                continue;
+            if (record.reason == GameEndReason::PlyLimit)
+                ++ply_limit_draws;
+            else if (record.reason == GameEndReason::TerminalDraw)
+                ++terminal_draws;
+            else
+                ++no_legal_move_draws;
+        }
         json += "    {\"first_game_index\": " + std::to_string(event.first_game_index) +
                 ", \"last_game_index\": " + std::to_string(event.last_game_index) +
                 ", \"games\": " + std::to_string(event.comparison.games) +
                 ", \"first_wins\": " + std::to_string(event.comparison.first_wins) +
                 ", \"second_wins\": " + std::to_string(event.comparison.second_wins) +
                 ", \"draws\": " + std::to_string(event.comparison.draws) +
+                ", \"draw_ply_limit\": " + std::to_string(ply_limit_draws) +
+                ", \"draw_terminal\": " + std::to_string(terminal_draws) +
+                ", \"draw_no_legal_moves\": " + std::to_string(no_legal_move_draws) +
                 ", \"first_score_rate\": " + format_rate(event.comparison.first_score_rate()) +
                 ", \"accepted\": " + (event.accepted ? "true" : "false") + "}";
         json += index + 1 == report.events.size() ? "\n" : ",\n";

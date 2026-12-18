@@ -93,6 +93,15 @@ void test_compare_is_reproducible() {
     require(a.first_wins == b.first_wins && a.second_wins == b.second_wins && a.draws == b.draws,
             "same-condition comparison must be reproducible");
     require(a.first_score_rate() >= 0.0 && a.first_score_rate() <= 1.0, "score rate must be in [0, 1]");
+    require(a.records.size() == a.games, "every game must have an end-reason record");
+    std::uint64_t record_draws = 0;
+    for (const auto& record : a.records) {
+        if (record.outcome == 2)
+            ++record_draws;
+        require(record.reason != kadoka::tree_training::GameEndReason::PlyLimit || record.plies == plan.max_plies,
+                "ply-limit games must have played exactly max_plies");
+    }
+    require(record_draws == a.draws, "record draws must match the draw count");
     const double mirror =
         (static_cast<double>(a.second_wins) + 0.5 * static_cast<double>(a.draws)) / static_cast<double>(a.games);
     require(std::abs(a.first_score_rate() + mirror - 1.0) < 1e-9, "swapping sides must mirror the score rate");
