@@ -822,3 +822,29 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_mei_promotion tools/mei_promotion/src/mei_promotion.cpp)
+
+target_include_directories(kadoka_shogi_mei_promotion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mei_promotion/include)
+
+if(BUILD_TESTING)
+  # { 責務: [mei_promotion_test: 成り評価の式・成り/不成の許容差・強制成りの扱い・identity metrics・Pure参照・タグ・検証を検査する], 依存: [kadoka_shogi_mei_promotion] }
+  add_executable(mei_promotion_test tests/mei_promotion_test.cpp)
+  target_link_libraries(mei_promotion_test PRIVATE kadoka_shogi_mei_promotion)
+  add_test(NAME mei_promotion_test COMMAND mei_promotion_test)
+endif()
+
+# { 責務: [kadoka_shogi_mei_core: 鳴の評価入力を Core の盤面・合法手から作り（成り候補・PromotionDelta・侵入路・圧力・効用の各項）、固定条件の着手決定と Registry 登録を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_mei_promotion, kadoka_shogi_best_manifest, kadoka_shogi_dataset_transformer] }
+add_library(kadoka_shogi_mei_core tools/mei_promotion/src/core_adapter.cpp tools/mei_promotion/src/mei_decision.cpp)
+
+target_include_directories(kadoka_shogi_mei_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mei_promotion/include)
+target_link_libraries(kadoka_shogi_mei_core PUBLIC kadoka_shogi_core kadoka_shogi_mei_promotion
+                                                   kadoka_shogi_best_manifest kadoka_shogi_dataset_transformer)
+
+if(BUILD_TESTING)
+  # { 責務: [mei_core_test: Core 盤面からの成り候補・PromotionDelta・侵入路・圧力・効用の各項、固定条件の着手決定と Registry 登録を検証する], 依存: [kadoka_shogi_mei_core] }
+  add_executable(mei_core_test tests/mei_core_test.cpp)
+  target_link_libraries(mei_core_test PRIVATE kadoka_shogi_mei_core)
+  add_test(NAME mei_core_test COMMAND mei_core_test)
+endif()
