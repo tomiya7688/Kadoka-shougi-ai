@@ -18,12 +18,12 @@
 
 ## 入力と出力
 
-| 項目 | 内容 |
-| --- | --- |
-| 候補手 `MoveCandidate` | 手ID、基準評価 `base_value_cp`（minimax）、強制負けフラグ、応手一覧 |
-| 応手 `ReplyCandidate` | 応手ID、応手キー（取り・成り・王手などの種類）、その後の自分側評価 |
-| 文脈 | 局面の文脈（例: 静かな局面）。思考時間を有効にした時は `\|fast` `\|slow` `\|none` を加える |
-| 出力 `Decision` | 選んだ手、基準手、搾取の有無、選択理由、効用、期待評価、最悪応手の評価、利益、信頼度、観測数、相手ID、モデル版、文脈キー、評価した候補数、除外した手 |
+| 項目                  | 内容                                                                          |
+| ------------------- | --------------------------------------------------------------------------- |
+| 候補手 `MoveCandidate` | 手ID、基準評価 `base_value_cp`（minimax）、強制負けフラグ、応手一覧                              |
+| 応手 `ReplyCandidate` | 応手ID、応手キー（取り・成り・王手などの種類）、その後の自分側評価                                          |
+| 文脈                  | 局面の文脈（例: 静かな局面）。思考時間を有効にした時は `\|fast` `\|slow` `\|none` を加える                |
+| 出力 `Decision`       | 選んだ手、基準手、搾取の有無、選択理由、効用、期待評価、最悪応手の評価、利益、信頼度、観測数、相手ID、モデル版、文脈キー、評価した候補数、除外した手 |
 
 値はすべて自分側の評価（cp）で与えます。盤面・Engine への依存は持ちません（Core adapter は未実装。下の「未達」を参照）。
 
@@ -86,11 +86,11 @@ utility = (1 - c) · robust + c · min(E, robust + gain_cap)      c = 信頼度
 
 ## 方針の適応（`adapt_risk`）
 
-| 条件 | 調整 |
-| --- | --- |
-| 形勢が +300cp 以上（優勢） | 許容損失と利益上限を半分にする（堅さ優先） |
-| 形勢が -300cp 以下（劣勢） | 許容損失と利益上限を 1.5 倍にする |
-| 持ち時間の残りが 0.1 未満 | 利益上限を 0 にして搾取を止める（計算量の抑制） |
+| 条件                | 調整                        |
+| ----------------- | ------------------------- |
+| 形勢が +300cp 以上（優勢） | 許容損失と利益上限を半分にする（堅さ優先）     |
+| 形勢が -300cp 以下（劣勢） | 許容損失と利益上限を 1.5 倍にする       |
+| 持ち時間の残りが 0.1 未満   | 利益上限を 0 にして搾取を止める（計算量の抑制） |
 
 閾値 300cp、0.1、倍率は仮値です。設定は変えず、調整後の値を返します。
 
@@ -116,24 +116,24 @@ utility = (1 - c) · robust + c · min(E, robust + gain_cap)      c = 信頼度
 
 ## 完了条件の状態
 
-| 完了条件（Issue #307） | 状態 | 根拠 |
-| --- | --- | --- |
-| 公式 AI manifest | 達成（形式） | `official/trap_nezumi/manifest.json`。実測値は未記録 |
-| Opponent Modeling なしでも強い Base Engine | 未達 | Base Engine 本体の接続と強さの測定は未実施 |
-| unknown opponent fallback | 達成 | `unknown_opponent` の理由、テスト済み |
-| General Opponent Model | 達成（仮実装） | 温度つき softmax の一般 prior。学習はしていない |
-| fast opponent adaptation | 達成（仮実装） | 縮約推定。観測1件ごとに即時反映 |
-| response distribution prediction | 達成 | `predict`。合計 1 をテスト |
-| Safe Exploitation | 達成 | 強制負け除外、許容損失、利益上限、信頼度の混合 |
-| confidence calibration | 達成（仮実装） | ECE による校正係数。閾値は仮値 |
-| matchup matrix 評価 | 達成（集計のみ） | `summarize`。実対局の結果は無い |
-| held-out opponent test | 達成（分離の検査のみ） | `heldout_split_ok`。実 held-out 相手は未用意 |
-| baseline 比の exploit gain 測定 | 未達 | 集計関数はある。ON/OFF の実対局は未実施 |
-| trap failure / worst-case regression 監視 | 達成（集計のみ） | `trap_failure_rate`、`worst_regression` |
-| checkpoint / versioning | 達成（形式） | `trap_nezumi_profile v1`、`config_hash` |
-| AI Pool / League 登録 | 未達 | リーグ登録の仕組みへの接続は未実施 |
-| 賢者メリースライム Expert I/F | 達成（I/F のみ） | `ExpertTelemetry`、`accept_expert_budget`。呼び出し側は未接続 |
-| 汎用 Opponent Modeling preset との分離 | 達成（設計上） | 汎用 preset とは別の型・名前空間（`kadoka::trap`） |
+| 完了条件（Issue #307）                        | 状態          | 根拠                                                 |
+| --------------------------------------- | ----------- | -------------------------------------------------- |
+| 公式 AI manifest                          | 達成（形式）      | `official/trap_nezumi/manifest.json`。実測値は未記録       |
+| Opponent Modeling なしでも強い Base Engine    | 未達          | Base Engine 本体の接続と強さの測定は未実施                        |
+| unknown opponent fallback               | 達成          | `unknown_opponent` の理由、テスト済み                       |
+| General Opponent Model                  | 達成（仮実装）     | 温度つき softmax の一般 prior。学習はしていない                    |
+| fast opponent adaptation                | 達成（仮実装）     | 縮約推定。観測1件ごとに即時反映                                   |
+| response distribution prediction        | 達成          | `predict`。合計 1 をテスト                                |
+| Safe Exploitation                       | 達成          | 強制負け除外、許容損失、利益上限、信頼度の混合                            |
+| confidence calibration                  | 達成（仮実装）     | ECE による校正係数。閾値は仮値                                  |
+| matchup matrix 評価                       | 達成（集計のみ）    | `summarize`。実対局の結果は無い                              |
+| held-out opponent test                  | 達成（分離の検査のみ） | `heldout_split_ok`。実 held-out 相手は未用意               |
+| baseline 比の exploit gain 測定             | 未達          | 集計関数はある。ON/OFF の実対局は未実施                            |
+| trap failure / worst-case regression 監視 | 達成（集計のみ）    | `trap_failure_rate`、`worst_regression`             |
+| checkpoint / versioning                 | 達成（形式）      | `trap_nezumi_profile v1`、`config_hash`             |
+| AI Pool / League 登録                     | 未達          | リーグ登録の仕組みへの接続は未実施                                  |
+| 賢者メリースライム Expert I/F                    | 達成（I/F のみ）  | `ExpertTelemetry`、`accept_expert_budget`。呼び出し側は未接続 |
+| 汎用 Opponent Modeling preset との分離        | 達成（設計上）     | 汎用 preset とは別の型・名前空間（`kadoka::trap`）               |
 
 ## 未達と残件
 
@@ -150,4 +150,4 @@ utility = (1 - c) · robust + c · min(E, robust + gain_cap)      c = 信頼度
 
 ## 学習の共通規則
 
- この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。
+この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。

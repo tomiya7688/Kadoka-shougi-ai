@@ -26,11 +26,13 @@
 
 - 実装済み（純粋ロジック）: OpeningTerritory の検査、一致種別、ROUTE / IN / NEAR / OUT の遷移（hold_plies で切り替え）、熟知度（DistanceCoverageScorer）、手の出所の決定（decide）、anchor-start の開始と揺らぎ、逸脱の bucket、provenance の検査と分割、評価局面の流入の検出、比較条件の検査、専門性の判定、指標の集計、学習の頻度と出所の割合（LearningSettings。D-57）。
 
-- 依存（残す部分）: 履歴付き局面・合法手・終局判定（#217、open）。リーグ対局の時間切れ判定、駒損と玉の安全度のコマンド（共通部分。Issue 番号は未確認）。
+- 依存（残す部分）: 履歴付き局面・合法手・終局判定（#217、open）。将棋 adapter と、学習→対局→再学習の循環（対局の生成）は #217 に依存します。リーグ対局の時間切れ判定、駒損と玉の安全度のコマンド（共通部分。Issue 番号は未確認）。
 
-- 未実装（依存の解消後に作る部分）: 将棋 adapter（#217 に依存）、#74 OpeningProvider を RouteBook へ包む adapter（将棋 adapter に依存）、学習器（specialist の重みを更新する処理。学習基盤に依存）、縄張り専用 benchmark の実行と BankenNunu パッケージの Model Registry 登録（上記すべてに依存）。
+- 実装済み（学習）: 学習器 `tools/banken_nunu/learner.py`（共通学習基盤 `tools/learning_core` の train を使用）。N 局ごとの判定、データの元 4 種（league_all・self_only・league_random_subset・auto）、auto は検証の損失が最小の候補を選ぶ。テスト `tests/banken_nunu/learner_test.py`（8件）。
 
-- 未実装（依存なし）: 学習データの自動選択（選ぶ基準が未定義。割合の設定で代えている）。後続 Issue の発行は依頼により保留（分割案は設計書 §13）。
+- 未実装（依存の解消後に作る部分）: 将棋 adapter（#217）、#74 OpeningProvider を RouteBook へ包む adapter（将棋 adapter に依存）、縄張り専用 benchmark の実行と BankenNunu パッケージの Model Registry 登録（将棋 adapter と対局に依存）。
+
+- 未実装（依存なし）: なし（後続 Issue の発行は依頼により保留。分割案は設計書 §13）。
 
 - 完了条件 11 項目（+ 後続 Issue 分割 1 項目）は、いずれも未実装・未作成です。
 

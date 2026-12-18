@@ -82,40 +82,40 @@
 
 ## AI リーグと評価
 
-| 文書                                                               | 何が分かるか                              |
-| ---------------------------------------------------------------- | ----------------------------------- |
-| [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                    | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則        |
-| [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)        | データセットプールの偏りを測る指標                   |
-| [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                | リーグに参加する個体の登録                       |
-| [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)          | リーグの対局の組み方と実行順                      |
-| [学習の共通規則 v1](ai/LEARNING_LOOP_RULE_V1.md) | 学習のある公式 AI の自己対局による強化・高速化・初期データ（D-54） |
-| [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)            | Rating と不確実性の更新方式                   |
-| [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md) | 確信度と不確実性の算出                         |
-| [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)      | Kadoka Best の構成の記録形式                |
-| [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                            | 再評価の queue、予算付き実行、再開 cursor         |
-| [涙のハートゴーレム v1 設計（CFR 参照実装）](ai/NAMIDA_GOLEM_V1.md)                                                             | CFR / CFR+ / DCFR の Kuhn poker 参照実装、artifact 分離、反実仮想記録（#309 の一部） |
-| [真昼のほうき星の設計（v1）](ai/HIRUMAE_HOUKIBOSHI_V1.md) | 結果分布とリスク方針で着手する公式 AI（#308）の推論と選択の仕様 |
-| [トラップネズミ v1](ai/TRAP_NEZUMI_V1.md) | 相手モデルと安全な搾取の設計・実装範囲・未達 |
-| [エゴギターマシーン v1](ai/EGO_GUITAR_V1.md)                          | Gumbel根選択・Sequential Halving・予算配分・manifest の純粋ロジック層 |
-| [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)     | 再評価する局面の優先順位付け                      |
-| [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)   | 複数のAI backend による再評価と RelabelRecord |
-| [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                          |
-| [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                       |
-| [TreeTrainingBaseModel v1 と願いの大樹の配布形式](ai/tree/TREE_TRAINING_BASE_V1.md)                 | 空木からの自己対局、データ源別統計、配布パッケージ |
-| [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索             |
+| 文書                                                                       | 何が分かるか                                                           |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                            | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                                     |
+| [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)                | データセットプールの偏りを測る指標                                                |
+| [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                        | リーグに参加する個体の登録                                                    |
+| [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                  | リーグの対局の組み方と実行順                                                   |
+| [学習の共通規則 v1](ai/LEARNING_LOOP_RULE_V1.md)                                | 学習のある公式 AI の自己対局による強化・高速化・初期データ（D-54）                            |
+| [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                    | Rating と不確実性の更新方式                                                |
+| [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)         | 確信度と不確実性の算出                                                      |
+| [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)              | Kadoka Best の構成の記録形式                                             |
+| [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                    | 再評価の queue、予算付き実行、再開 cursor                                      |
+| [涙のハートゴーレム v1 設計（CFR 参照実装）](ai/NAMIDA_GOLEM_V1.md)                       | CFR / CFR+ / DCFR の Kuhn poker 参照実装、artifact 分離、反実仮想記録（#309 の一部） |
+| [真昼のほうき星の設計（v1）](ai/HIRUMAE_HOUKIBOSHI_V1.md)                            | 結果分布とリスク方針で着手する公式 AI（#308）の推論と選択の仕様                              |
+| [トラップネズミ v1](ai/TRAP_NEZUMI_V1.md)                                       | 相手モデルと安全な搾取の設計・実装範囲・未達                                           |
+| [エゴギターマシーン v1](ai/EGO_GUITAR_V1.md)                                      | Gumbel根選択・Sequential Halving・予算配分・manifest の純粋ロジック層              |
+| [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)             | 再評価する局面の優先順位付け                                                   |
+| [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)           | 複数のAI backend による再評価と RelabelRecord                              |
+| [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                           | 探索の経路履歴の形式                                                       |
+| [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                             | 探索木の保存と再読込の形式                                                    |
+| [TreeTrainingBaseModel v1 と願いの大樹の配布形式](ai/tree/TREE_TRAINING_BASE_V1.md) | 空木からの自己対局、データ源別統計、配布パッケージ                                        |
+| [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                               | 交換可能な評価関数を使う、反復深化つきαβ探索                                          |
 
 ## 画面（UI）
 
 | 文書                                              | 何が分かるか                                      |
 | ----------------------------------------------- | ------------------------------------------- |
 | [αβ探索プリセット画面 v1](ui/ALPHA_BETA_PRESET_UI_V1.md) | 評価項目と重みを選び、EvalTerms の USI コマンドを作る画面と配信サーバー |
-| [願いの大樹 ループ画面 v1](ui/NEGAI_LEAGUE_LOOP_UI_V1.md) | 学習・対局・再学習のループを GUI から開始・停止・結果確認する画面と API |
+| [願いの大樹 ループ画面 v1](ui/NEGAI_LEAGUE_LOOP_UI_V1.md) | 学習・対局・再学習のループを GUI から開始・停止・結果確認する画面と API    |
 
 ## 学習とデータセット
 
 | 文書                                                                            | 何が分かるか                                            |
 | ----------------------------------------------------------------------------- | ------------------------------------------------- |
-| [共通学習基盤 v1](training/LEARNING_CORE_V1.md) | PyTorch ベースの共通学習基盤（デバイス自動選択・資源分割・段階学習・再開） |
+| [共通学習基盤 v1](training/LEARNING_CORE_V1.md)                                     | PyTorch ベースの共通学習基盤（デバイス自動選択・資源分割・段階学習・再開）         |
 | [Training Parser v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                                        |
 | [公式学習レシピ v1](training/TRAINING_RECIPE_V1.md)                                  | 公式モデルの学習に使った入力と設定の記録形式                            |
 | [対局結果ストア v1](specifications/MATCH_RESULT_STORE_V1.md)                         | 対局結果を1行1局で保存し、GameRecord へ参照をつなぐ                  |

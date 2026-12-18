@@ -27,10 +27,10 @@
 
 値域は [-1, 1] とし、+1 が勝ち、0 が引き分け、-1 が負けです。
 
-| 表現 | 実装 | 持つ情報 | 制約 |
-| --- | --- | --- | --- |
-| categorical | `CategoricalDistribution` | 支持点と確率（W/D/L 相当を含む） | 支持点は昇順で重複なし。確率の和は 1 |
-| quantile | `QuantileDistribution` | 等確率 1/n の代表値（水準 (i+0.5)/n） | 値は非減少 |
+| 表現          | 実装                        | 持つ情報                       | 制約                  |
+| ----------- | ------------------------- | -------------------------- | ------------------- |
+| categorical | `CategoricalDistribution` | 支持点と確率（W/D/L 相当を含む）        | 支持点は昇順で重複なし。確率の和は 1 |
+| quantile    | `QuantileDistribution`    | 等確率 1/n の代表値（水準 (i+0.5)/n） | 値は非減少               |
 
 quantile の平均・分散は代表値からの近似です。エントロピーは定義しないため None を返します。
 勝ちの閾値は 0.5、負けの閾値は -0.5 です（`WIN_THRESHOLD`、`LOSS_THRESHOLD`）。
@@ -40,17 +40,17 @@ quantile の平均・分散は代表値からの近似です。エントロピ�
 
 `risk_metrics` が次の辞書を返します。方針は、この辞書の値を重みつきで足して点数にします。
 
-| 指標 | 意味 |
-| --- | --- |
-| expected_value | 期待値 |
-| win_probability | 値が 0.5 を超える確率 |
-| comeback_probability | 値が 0 を超える確率 |
-| downside_probability | 値が 0 を下回る確率 |
-| tail_risk | 値が -0.5 を下回る確率 |
-| variance | 分散（不確実性の一つ） |
-| cvar | 下側 10% の平均（既定の alpha = 0.1） |
-| lower_quantile・upper_quantile | 0.1 と 0.9 の分位点 |
-| entropy | エントロピー（分位点表現は None） |
+| 指標                            | 意味                          |
+| ----------------------------- | --------------------------- |
+| expected_value                | 期待値                         |
+| win_probability               | 値が 0.5 を超える確率               |
+| comeback_probability          | 値が 0 を超える確率                 |
+| downside_probability          | 値が 0 を下回る確率                 |
+| tail_risk                     | 値が -0.5 を下回る確率              |
+| variance                      | 分散（不確実性の一つ）                 |
+| cvar                          | 下側 10% の平均（既定の alpha = 0.1） |
+| lower_quantile・upper_quantile | 0.1 と 0.9 の分位点              |
+| entropy                       | エントロピー（分位点表現は None）         |
 
 同じ期待値でも、CVaR と分散が違えば別の候補として扱います（`tests/hirumae_houkiboshi/selector_test.py` と `distribution_test.py`）。
 
@@ -66,11 +66,11 @@ quantile の平均・分散は代表値からの近似です。エントロピ�
 4. advantage が `ADVANTAGE_LOW` 以下なら上振れ方針（`upside`）。
 5. それ以外は期待値方針。
 
-| 方針 | 重み（初期値） | 狙い |
-| --- | --- | --- |
-| ev | 期待値 1 | 通常の scalar value 相当の比較基準 |
-| safe | 期待値 1、CVaR 0.5、分散 -0.1、tail_risk -0.2 | 優勢時に、下側の崩れを減らして勝ち切る |
-| upside | 期待値 1、comeback_probability 0.3、分散 0.1 | 劣勢時に、分散と戻りの確率を取りにいく |
+| 方針     | 重み（初期値）                               | 狙い                       |
+| ------ | ------------------------------------- | ------------------------ |
+| ev     | 期待値 1                                 | 通常の scalar value 相当の比較基準 |
+| safe   | 期待値 1、CVaR 0.5、分散 -0.1、tail_risk -0.2 | 優勢時に、下側の崩れを減らして勝ち切る      |
+| upside | 期待値 1、comeback_probability 0.3、分散 0.1 | 劣勢時に、分散と戻りの確率を取りにいく      |
 
 閾値と重みは、#308 の本文に値が無いため、現時点の初期値です。実測後に定めます。
 
@@ -129,4 +129,4 @@ quantile の平均・分散は代表値からの近似です。エントロピ�
 
 ## 学習の共通規則
 
- この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。
+この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。

@@ -17,15 +17,15 @@
 
 ## 構成
 
-| ファイル | 役割 |
-| --- | --- |
+| ファイル                 | 役割                                                          |
+| -------------------- | ----------------------------------------------------------- |
 | `install_backend.sh` | PyTorch の自動導入。`nvidia-smi` で GPU の有無と CUDA 版を調べ、wheel の版を選ぶ |
-| `device.py` | デバイス選択（auto・cpu・gpu） |
-| `budget.py` | 資源上限の型・適用・担当ごとの分割 |
-| `dataset_stream.py` | npz シャードの塊読み。出所の属性を持つ |
-| `models.py` | 方策・価値モデル（resnet・transformer・residual_mlp） |
-| `trainer.py` | 学習ループ・チェックポイント・結果 JSON・CLI |
-| `curriculum.py` | 段階学習の計画と混ぜ方 |
+| `device.py`          | デバイス選択（auto・cpu・gpu）                                        |
+| `budget.py`          | 資源上限の型・適用・担当ごとの分割                                           |
+| `dataset_stream.py`  | npz シャードの塊読み。出所の属性を持つ                                       |
+| `models.py`          | 方策・価値モデル（resnet・transformer・residual_mlp）                   |
+| `trainer.py`         | 学習ループ・チェックポイント・結果 JSON・CLI                                  |
+| `curriculum.py`      | 段階学習の計画と混ぜ方                                                 |
 
 ## デバイス選択の規則
 
@@ -37,11 +37,11 @@
 
 ## 資源分割
 
-| 担当 | スレッド | メモリ | 作業ディレクトリ |
-| --- | --- | --- | --- |
-| 学習 | 引数 `threads`（例: 1 コア）、既定 1 | 引数 `memory_limit_mb`（既定 2048、Issue #428） | `work_root/train` |
-| 対戦 | 同上（担当ごとに指定） | 同上 | `work_root/match` |
-| 開発 | 同上 | 同上 | `work_root/dev` |
+| 担当  | スレッド                       | メモリ                                      | 作業ディレクトリ          |
+| --- | -------------------------- | ---------------------------------------- | ----------------- |
+| 学習  | 引数 `threads`（例: 1 コア）、既定 1 | 引数 `memory_limit_mb`（既定 2048、Issue #428） | `work_root/train` |
+| 対戦  | 同上（担当ごとに指定）                | 同上                                       | `work_root/match` |
+| 開発  | 同上                         | 同上                                       | `work_root/dev`   |
 
 - 上限は `ResourceBudget` で表し、`apply_budget` が `OMP_NUM_THREADS` など 5 つのスレッド環境変数、`KADOKA_MEMORY_LIMIT_MB`、`KADOKA_WORK_DIR` に書きます。torch が読み込み済みなら `set_num_threads` も揃えます。
 - 設定は環境変数 `KADOKA_LEARN_THREADS`・`KADOKA_MEMORY_LIMIT_MB`・`KADOKA_WORK_DIR` からも渡せます。
@@ -72,14 +72,14 @@
 
 ## 仮の値
 
-| 項目 | 値 | 理由 |
-| --- | --- | --- |
-| 学習率 `lr` | 1e-3（Issue #428） | 実データでの調整前の初期値 |
-| バッチ `batch_size` | 256（Issue #428） | 同上 |
-| 塊の行数 `chunk_rows` | 4096（Issue #428） | 同上 |
-| 重み減衰・勾配クリップ | 1e-4・1.0（Issue #428） | 同上 |
-| モデルの幅 `width`・層数 `depth`・ヘッド数 `heads` | 64・4・4（Issue #428） | 同上 |
-| 既定のメモリ上限 | 2048 MiB（Issue #428） | 15 GB の機械で複数担当に分ける前提の目安 |
+| 項目                                    | 値                    | 理由                      |
+| ------------------------------------- | -------------------- | ----------------------- |
+| 学習率 `lr`                              | 1e-3（Issue #428）     | 実データでの調整前の初期値           |
+| バッチ `batch_size`                      | 256（Issue #428）      | 同上                      |
+| 塊の行数 `chunk_rows`                     | 4096（Issue #428）     | 同上                      |
+| 重み減衰・勾配クリップ                           | 1e-4・1.0（Issue #428） | 同上                      |
+| モデルの幅 `width`・層数 `depth`・ヘッド数 `heads` | 64・4・4（Issue #428）   | 同上                      |
+| 既定のメモリ上限                              | 2048 MiB（Issue #428） | 15 GB の機械で複数担当に分ける前提の目安 |
 
 ## 自前実装の方針
 

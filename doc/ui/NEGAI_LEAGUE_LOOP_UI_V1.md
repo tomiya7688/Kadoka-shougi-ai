@@ -13,14 +13,14 @@
 
 ADR-0003 に従い、サーバーは常駐プロセスを 1 つ起動し、1 行 1 リクエスト・1 行 1 応答の JSON で往復します。リクエストごとのプロセス起動はしません。HTTP は `POST /api/negai`（本文は JSON、4096 バイトまで）です。
 
-| cmd | 条件 | 応答 |
-| --- | --- | --- |
-| `start` | `rounds`（1〜1000、既定 3）、`games`（1〜10000、既定 8）、`learn_every_n_games`（N。1〜`games`、既定 8。`games` が 8 未満なら `games`。仮の値: #197）、`data_source`（`league_all`・`own_games`・`auto`・`league_random_mix`。既定 `own_games`）、`mix_ratio`（0〜1、既定 0.5。仮の値: #197）、`auto_own_games_threshold`（既定 32。仮の値: #197）、`max_plies`（1〜2048、既定 128）、`opening_plies`（0〜64、既定 4）、`simulations`（0〜4096、既定 16）、`seed`、`compare_pairs`（1〜1000、既定 8）、`compare_opening_plies`（0〜64、既定 8）、`min_score_rate`（0〜1、既定 0.5。仮の値: #197） | 状態。実行中なら `ok: false`（HTTP 409） |
-| `status` | なし | `state`（`idle`・`running`・`stopping`・`done`・`stopped`・`failed`）、`total_rounds`、`current_round`、`rounds_done`、`accepted_rounds`、`learn_every_n_games`、`data_source`、`message` |
-| `stop` | なし | 状態。対局の途中でも局の境界で打ち切り、そのラウンドは学習も記録もしません |
-| `result` | なし | `state` と、確定したラウンドごとの記録（`league_loop_to_json` と同じ形式。勝敗・終局理由・取り込み局数・同条件比較・採用） |
-| `start` の任意項目 | `league_games_dir`（リーグの棋譜フォルダ。中の `.jsonl`（usi_match の games.jsonl と同じ行の形式）を名前順に読み、学習データの元の `league_pool` にする。無ければ空。読めない時は 400。`status` に `league_pool_games`（読んだ局数）と `league_skipped_rows`（形式が合わず対象外にした行数）を出す。#323） |
-| `trigger` | `league_games`（リーグの対局数の現在値）、`every_games`（1 以上）、`start` と同じ条件 | リーグの対局数が前回の起動から `every_games` 局以上増え、ジョブが実行中でなければ `start` と同じ条件で起動します。応答は `started`（真偽）と `state` です（yuki_job.py の `trigger` と同じ形） |
+| cmd           | 条件                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 応答                                                                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start`       | `rounds`（1〜1000、既定 3）、`games`（1〜10000、既定 8）、`learn_every_n_games`（N。1〜`games`、既定 8。`games` が 8 未満なら `games`。仮の値: #197）、`data_source`（`league_all`・`own_games`・`auto`・`league_random_mix`。既定 `own_games`）、`mix_ratio`（0〜1、既定 0.5。仮の値: #197）、`auto_own_games_threshold`（既定 32。仮の値: #197）、`max_plies`（1〜2048、既定 128）、`opening_plies`（0〜64、既定 4）、`simulations`（0〜4096、既定 16）、`seed`、`compare_pairs`（1〜1000、既定 8）、`compare_opening_plies`（0〜64、既定 8）、`min_score_rate`（0〜1、既定 0.5。仮の値: #197） | 状態。実行中なら `ok: false`（HTTP 409）                                                                                                                                              |
+| `status`      | なし                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `state`（`idle`・`running`・`stopping`・`done`・`stopped`・`failed`）、`total_rounds`、`current_round`、`rounds_done`、`accepted_rounds`、`learn_every_n_games`、`data_source`、`message` |
+| `stop`        | なし                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 状態。対局の途中でも局の境界で打ち切り、そのラウンドは学習も記録もしません                                                                                                                                       |
+| `result`      | なし                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `state` と、確定したラウンドごとの記録（`league_loop_to_json` と同じ形式。勝敗・終局理由・取り込み局数・同条件比較・採用）                                                                                                |
+| `start` の任意項目 | `league_games_dir`（リーグの棋譜フォルダ。中の `.jsonl`（usi_match の games.jsonl と同じ行の形式）を名前順に読み、学習データの元の `league_pool` にする。無ければ空。読めない時は 400。`status` に `league_pool_games`（読んだ局数）と `league_skipped_rows`（形式が合わず対象外にした行数）を出す。#323）                                                                                                                                                                                                                                                                    |                                                                                                                                                                             |
+| `trigger`     | `league_games`（リーグの対局数の現在値）、`every_games`（1 以上）、`start` と同じ条件                                                                                                                                                                                                                                                                                                                                                                                                                          | リーグの対局数が前回の起動から `every_games` 局以上増え、ジョブが実行中でなければ `start` と同じ条件で起動します。応答は `started`（真偽）と `state` です（yuki_job.py の `trigger` と同じ形）                                            |
 
 - 範囲外・不正な値は HTTP 400（`ok: false` と理由。N が 0 や局数超過、未知の `data_source` を含む）、常駐プロセスが応答しない時は 502 です。数値以外の条件と、未知の命令は常駐プロセスへ渡しません。
 - 同時に走るジョブは 1 件です。実行中の `start` は拒否します。
@@ -29,16 +29,16 @@ ADR-0003 に従い、サーバーは常駐プロセスを 1 つ起動し、1 行
 
 学習の入口（起動・停止・進捗・結果）の命令は、全 AI で同じ形にします。`negai_league_service` の形を、共通の雛形として次に書きます。他の AI は、`start` の条件のうち AI 固有のものだけを変え、命令の名前と応答の形は変えません。
 
-| 項目 | 共通の形 |
-| --- | --- |
-| 通信 | 常駐プロセス 1 つ。1 行 1 リクエスト・1 行 1 応答の JSON（ADR-0003）。HTTP は `POST /api/<AI の識別子>` |
-| 命令 | `start`・`status`・`stop`・`result` の 4 つだけ。ジョブは AI ごとに 1 件 |
-| `start` の共通条件 | `rounds`、`games`、`seed`、`learn_every_n_games`（N）、`data_source`（学習データの元）、`min_score_rate`（採用の下限） |
-| `start` の AI 固有条件 | 探索や学習器の条件（ネガイは `max_plies`・`opening_plies`・`simulations`・`compare_pairs`・`compare_opening_plies`） |
-| `status` の応答 | `ok`、`state`（`idle`・`running`・`stopping`・`done`・`stopped`・`failed`）、`total_rounds`、`current_round`、`rounds_done`、`accepted_rounds`、`message`。局単位の進捗（`games_learned`）を足す |
-| `stop` の応答 | `status` と同じ形。停止は局の境界で効く |
-| `result` の応答 | `ok`、`state`、`result`（ラウンドごとの記録: 勝敗・終局理由・取り込み局数・同条件比較・採用・使った N と学習データの元） |
-| エラー | `{"ok": false, "error": "…"}`。不正な値は HTTP 400、常駐プロセスの不応答は 502 |
+| 項目                | 共通の形                                                                                                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 通信                | 常駐プロセス 1 つ。1 行 1 リクエスト・1 行 1 応答の JSON（ADR-0003）。HTTP は `POST /api/<AI の識別子>`                                                                                            |
+| 命令                | `start`・`status`・`stop`・`result` の 4 つだけ。ジョブは AI ごとに 1 件                                                                                                                |
+| `start` の共通条件     | `rounds`、`games`、`seed`、`learn_every_n_games`（N）、`data_source`（学習データの元）、`min_score_rate`（採用の下限）                                                                         |
+| `start` の AI 固有条件 | 探索や学習器の条件（ネガイは `max_plies`・`opening_plies`・`simulations`・`compare_pairs`・`compare_opening_plies`）                                                                       |
+| `status` の応答      | `ok`、`state`（`idle`・`running`・`stopping`・`done`・`stopped`・`failed`）、`total_rounds`、`current_round`、`rounds_done`、`accepted_rounds`、`message`。局単位の進捗（`games_learned`）を足す |
+| `stop` の応答        | `status` と同じ形。停止は局の境界で効く                                                                                                                                                |
+| `result` の応答      | `ok`、`state`、`result`（ラウンドごとの記録: 勝敗・終局理由・取り込み局数・同条件比較・採用・使った N と学習データの元）                                                                                                |
+| エラー               | `{"ok": false, "error": "…"}`。不正な値は HTTP 400、常駐プロセスの不応答は 502                                                                                                            |
 
 ## AI ごとの N（何局ごとに学習するか）（D-57）
 
@@ -50,11 +50,11 @@ ADR-0003 に従い、サーバーは常駐プロセスを 1 つ起動し、1 行
 
 `data_source` で、次のいずれかを選びます。
 
-| 値 | 意味 |
-| --- | --- |
-| `league_all` | リーグ全体のデータ（全参加者の対局）から学習する |
-| `own_games` | リーグの中で自分の対局だけから学習する |
-| `auto` | 自動選択。次の規則で、ラウンドごとに `league_all` か `own_games` を選ぶ |
+| 値                   | 意味                                                              |
+| ------------------- | --------------------------------------------------------------- |
+| `league_all`        | リーグ全体のデータ（全参加者の対局）から学習する                                        |
+| `own_games`         | リーグの中で自分の対局だけから学習する                                             |
+| `auto`              | 自動選択。次の規則で、ラウンドごとに `league_all` か `own_games` を選ぶ               |
 | `league_random_mix` | リーグ内から seed で無作為に取った一部を、自分の対局に混ぜる（混ぜる割合 `mix_ratio`。同じ計画なら同じ分割） |
 
 - 自動選択の規則（案。閾値は仮の値: #197）: 自分の対局の局数が閾値 M（既定 32）未満なら `league_all`、M 以上なら `own_games` を選びます。選んだ元と理由は結果の記録に残します。他の規則（直前の A/B の結果で切り替える等）は実測してから決めます（#428）。
@@ -92,11 +92,11 @@ GUI は AI ごとの個別画面を作らず、統合の画面 1 つにします
 - 入口: `ui/integrated/index.html`（配信: `/integrated/index.html`）。外枠は `ui/integrated/app.js` の `mountIntegratedApp(container)` で作り、タブを切り替えます。URL の `#` の値（`create`・`learn`・`league`）で開くタブを選べます。
 - タブの一覧（順序は #98・#99・#323 の順）:
 
-| タブ（id） | 担当 Issue | 中身 | 状態 |
-| --- | --- | --- | --- |
-| AI作成（`create`） | #98 | 未実装 | 「未実装（#98）」と表示。ダミーの値は出さない |
-| 学習・評価（`learn`） | #99 | `ui/negai_league/panel.js` の `mountNegaiLeaguePanel` を組み込む（ネガイの N・学習データの元・開始・停止・結果） | 実装済み（ネガイのみ。他 AI の部品は #98・#99 で追加） |
-| リーグ（`league`） | #323 | 未実装 | 「未実装（#323）」と表示 |
+| タブ（id）         | 担当 Issue | 中身                                                                                  | 状態                                |
+| -------------- | -------- | ----------------------------------------------------------------------------------- | --------------------------------- |
+| AI作成（`create`） | #98      | 未実装                                                                                 | 「未実装（#98）」と表示。ダミーの値は出さない          |
+| 学習・評価（`learn`） | #99      | `ui/negai_league/panel.js` の `mountNegaiLeaguePanel` を組み込む（ネガイの N・学習データの元・開始・停止・結果） | 実装済み（ネガイのみ。他 AI の部品は #98・#99 で追加） |
+| リーグ（`league`）  | #323     | 未実装                                                                                 | 「未実装（#323）」と表示                    |
 
 - タブごとの状態: タブを離れる時は、組み込んだ部品の後片付け（ポーリングの停止）を先に行います。戻った時は部品を組み直すので、表示は API の状態から取り直します（画面側には保存しません）。
 - 命令の経路: 組み込んだ部品は、共通の入口 `POST /api/negai`（start・status・stop・result）だけを呼びます。`serve.py` のルートは変えません。

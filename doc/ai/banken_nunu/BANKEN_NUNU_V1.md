@@ -1,7 +1,7 @@
 # 番犬ヌーヌー 設計（v1）
 
 - 目的: 特定の定跡・序盤形を「縄張り（Opening Territory）」として定め、その内側と境界を専門的に学習するAI「番犬ヌーヌー」の設計を定めます。
-- 状態: 設計確定（v1）。純粋ロジック（縄張り・状態遷移・熟知度・学習補助・来歴・比較検査）は `kadoka_banken_nunu` として実装済みです。ゲーム局面への接続（将棋 adapter）と学習器は未了です。未了は [欠落リスト](../../development/gap_lists/nunu.md) に書きます。
+- 状態: 設計確定（v1）。純粋ロジック（縄張り・状態遷移・熟知度・学習補助・来歴・比較検査）は `kadoka_banken_nunu` として実装済みです。学習器（`tools/banken_nunu/learner.py`）も実装済みです。ゲーム局面への接続（将棋 adapter）と、学習→対局→再学習の循環は #217 に依存して未了です。未了は [欠落リスト](../../development/gap_lists/nunu.md) に書きます。
 - 最終確認日: 2026-12-18
 - 対象 Issue: [#202 番犬ヌーヌー: 特定定跡・局面領域へ特化するOpening Territory AIを設計する](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)
 - 関連文書: [OpeningProvider v1](../../training/OPENING_PROVIDER_V1.md)（#74 の部品）、[公式学習レシピ v1](../../training/TRAINING_RECIPE_V1.md)、[AI Package manifest の権限・資源](../../specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)
@@ -284,10 +284,14 @@ Issue 本文とコメントの未確定事項を、精度が高くなる側で�
 | `every_n_games`                                        | 何局終了ごとに学習するか（1以上）。AI ごとに変えられます。                                    |
 | `self_percent` / `league_percent` / `external_percent` | 学習データの出所の割合（合計100）。自分の対局のみは self 100、リーグ全体は league 100、混合は割合を分けます。 |
 
-- 学習の入口（学習するかどうかの判定と、データの出所の選択）は、AI によらず共通の関数で行います。
-- 割合による選択は、seed から決定的に行います。
-- 「自動で選ぶ仕組み」は未了です。選ぶ基準（例: 対局数や勝率の差）を定義していないため、基準を決めてから別 Issue で行います。依頼の「自動選択」は、この設計では割合の設定で代えています。
-- 学習器そのもの（specialist の重みを更新する処理）は未了です。依存: 学習基盤（Issue 番号は未発行）。
+- 学習の入口は共通の形（`tools/learning_core` の CLI と同じ引数の並び）で、`tools/banken_nunu/learner.py` の `main` と `run_learning` が受け持ちます。
+- 学習データの元（`data_policy`）は4つです。`league_all`（リーグ全体）、`self_only`（自分の対局のみ）、`league_random_subset`（リーグ内からシャードを seed で一部だけ選ぶ）、`auto`（自動選択）。
+- 自動選択の基準は「共通の検証データの損失が最小の候補を選ぶ」です。各候補を `probe_epochs` だけ学習し、リーグと自分の検証用シャードで、方策の交差エントロピーと価値の二乗誤差の和を比べます。精度が上がる方を選ぶ方針（D-52、D-61）に従います。
+- 退けた案: 対局数の多さで選ぶ案は、データ量を見て質を測らないため退けました。勝率で選ぶ案は、対局の生成（#217）の後でないと測れないため退けました。固定の既定値の案は、精度の根拠がないため退けました。
+- 抽出と分割は seed から決定的に行います。検証への振り分けはシャード名の SHA-256 で固定します（局面単位の分割はしません）。
+- 学習基盤の出所は `light_league` と `official_league` の2種だけです。`league_all` と `league_random_subset` は `official_league`、`self_only` は `light_league` として扱い、実際の元は結果 JSON の `data_policy` に残します。出所の種類を増やす変更は学習基盤の担当に任せます（未了）。
+- 学習器（specialist）は `learning_core.trainer.train` を使い、段階学習の計画は1段階（`final`）です。チェックポイントと結果 JSON は出力先に残ります。
+- 「学習→対局→再学習」の循環（D-54）は、対局の生成が #217 に依存するため未了です。依存: #217（履歴付き局面・対局の生成）。
 
 ## 13. 後続実装の分割案
 
@@ -296,28 +300,29 @@ Issue 本文とコメントの未確定事項を、精度が高くなる側で�
 1. 縄張り・状態遷移・熟知度・学習補助（§1 から §8）: 実装済み（§14）。
 2. 将棋 adapter（局面・合法手・手順前後を `OpeningTerritory` の文字列の識別子へ写す）: 依存: #217（履歴付き局面・合法手・終局判定）。未了。
 3. #74 OpeningProvider を `RouteBook` へ包む adapter: 未了。依存: 2。
-4. 学習器（specialist の学習と、学習の入口）: 未了。依存: 学習基盤（Issue 番号は未発行）。
+4. 学習器（specialist の学習と入口）: 実施（§12）。学習→対局→再学習の循環は依存: #217。
 5. 縄張り専用 benchmark と BankenNunu パッケージの Model Registry 登録: 未了。依存: 2、4、リーグ対局の時間切れ判定（共通部分。Issue 番号は未確認）。
 
 ## 14. 完了条件と実装の対応
 
 [#202](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202) の完了条件と、その実装場所です。
 
-| 完了条件                                           | 本書    | 実装場所                                                                                                | テスト                                                                       | 状態                         |
-| ---------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------- |
-| `OpeningTerritory` の意味と I/F を確定                | §1    | `tools/banken_nunu/include/kadoka/banken_nunu/banken_nunu.hpp`（OpeningTerritory、validate_territory） | `tests/banken_nunu_test.cpp`（test_validation）                             | 実施                         |
-| ROUTE / IN / NEAR / OUT の状態遷移を定義               | §2    | `banken_nunu.hpp`（TerritoryTracker::step）、`src/banken_nunu.cpp`                                     | test_route_to_anchor、test_deviation_and_hysteresis、test_hysteresis_switch | 実施                         |
-| 相手の定跡逸脱時の継続・fallback 境界を定義                     | §3、§4 | `banken_nunu.hpp`（TerritoryTracker::decide、band_of、DistanceCoverageScorer）                          | test_decide_sources、test_out_uses_fallback、test_distance_scorer           | 実施（閾値は U-6）                |
-| anchor-start 学習方式を定義                           | §5    | `banken_nunu.hpp`（choose_start、choose_anchor_index、sample_training_move）                            | test_anchor_start                                                         | 実施                         |
-| deviation mining を Dataset Recipe へ含める         | §6    | `banken_nunu.hpp`（classify_deviation、DeviationBucket）                                               | test_deviation_buckets                                                    | 実施（Recipe の組み立ては学習器の依存: 4） |
-| provenance schema を定義                          | §7    | `banken_nunu.hpp`（Provenance、validate_provenance、split_of、find_leaked_positions）                    | test_provenance                                                           | 実施                         |
-| specialist / familiarity / fallback を交換可能にする   | §9.2  | `banken_nunu.hpp`（SpecialistModel、FamiliarityScorer、FallbackStrategy、RouteBook）                     | test_decide_sources（差し替えの供給源）                                             | 実施（具体的な専門モデルは依存: 4）        |
-| #74 OpeningProvider との責務境界・再利用方法を文書化           | §10   | 本書（§10）。RouteBook が接続の I/F                                                                          | —                                                                         | 文書化のみ（adapter は未了: 依存: 3）  |
-| 通常学習 / OpeningProvider-only baseline との比較方法を定義 | §8.1  | `banken_nunu.hpp`（BaselineKind、ComparisonRun、comparison_errors）                                     | test_comparison_and_metrics                                               | 実施（実行は依存: 5）               |
-| 将棋以外へ転用可能なゲーム非依存境界を維持                          | §9.3  | 実装全体が標準ライブラリのみ（局面と手は文字列の識別子）                                                                        | —                                                                         | 実施                         |
-| `doc/ai/banken_nunu/` に日本語正本を作成                | 本書    | `doc/ai/banken_nunu/BANKEN_NUNU_V1.md`                                                              | check_docs、check_links                                                    | 実施                         |
-| 後続実装 Issue へ分割                                 | §13   | 分割案のみ                                                                                               | —                                                                         | 未了（発行は依頼により保留）             |
-| 学習の頻度・データ選択（D-57）                              | §12   | `banken_nunu.hpp`（LearningSettings、is_training_turn、source_for_sample）                              | test_learning_settings                                                    | 一部実施（自動選択と学習器は未了）          |
+| 完了条件                                           | 本書    | 実装場所                                                                                                                                                             | テスト                                                                                          | 状態                         |
+| ---------------------------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------- |
+| `OpeningTerritory` の意味と I/F を確定                | §1    | `tools/banken_nunu/include/kadoka/banken_nunu/banken_nunu.hpp`（OpeningTerritory、validate_territory）                                                              | `tests/banken_nunu_test.cpp`（test_validation）                                                | 実施                         |
+| ROUTE / IN / NEAR / OUT の状態遷移を定義               | §2    | `banken_nunu.hpp`（TerritoryTracker::step）、`src/banken_nunu.cpp`                                                                                                  | test_route_to_anchor、test_deviation_and_hysteresis、test_hysteresis_switch                    | 実施                         |
+| 相手の定跡逸脱時の継続・fallback 境界を定義                     | §3、§4 | `banken_nunu.hpp`（TerritoryTracker::decide、band_of、DistanceCoverageScorer）                                                                                       | test_decide_sources、test_out_uses_fallback、test_distance_scorer                              | 実施（閾値は U-6）                |
+| anchor-start 学習方式を定義                           | §5    | `banken_nunu.hpp`（choose_start、choose_anchor_index、sample_training_move）                                                                                         | test_anchor_start                                                                            | 実施                         |
+| deviation mining を Dataset Recipe へ含める         | §6    | `banken_nunu.hpp`（classify_deviation、DeviationBucket）                                                                                                            | test_deviation_buckets                                                                       | 実施（Recipe の組み立ては学習器の依存: 4） |
+| provenance schema を定義                          | §7    | `banken_nunu.hpp`（Provenance、validate_provenance、split_of、find_leaked_positions）                                                                                 | test_provenance                                                                              | 実施                         |
+| specialist / familiarity / fallback を交換可能にする   | §9.2  | `banken_nunu.hpp`（SpecialistModel、FamiliarityScorer、FallbackStrategy、RouteBook）                                                                                  | test_decide_sources（差し替えの供給源）                                                                | 実施（具体的な専門モデルは依存: 4）        |
+| #74 OpeningProvider との責務境界・再利用方法を文書化           | §10   | 本書（§10）。RouteBook が接続の I/F                                                                                                                                       | —                                                                                            | 文書化のみ（adapter は未了: 依存: 3）  |
+| 通常学習 / OpeningProvider-only baseline との比較方法を定義 | §8.1  | `banken_nunu.hpp`（BaselineKind、ComparisonRun、comparison_errors）                                                                                                  | test_comparison_and_metrics                                                                  | 実施（実行は依存: 5）               |
+| 将棋以外へ転用可能なゲーム非依存境界を維持                          | §9.3  | 実装全体が標準ライブラリのみ（局面と手は文字列の識別子）                                                                                                                                     | —                                                                                            | 実施                         |
+| `doc/ai/banken_nunu/` に日本語正本を作成                | 本書    | `doc/ai/banken_nunu/BANKEN_NUNU_V1.md`                                                                                                                           | check_docs、check_links                                                                       | 実施                         |
+| 後続実装 Issue へ分割                                 | §13   | 分割案のみ                                                                                                                                                            | —                                                                                            | 未了（発行は依頼により保留）             |
+| 学習の頻度・データ選択（D-57）                              | §12   | `banken_nunu.hpp`（LearningSettings、is_training_turn、source_for_sample）、`tools/banken_nunu/learner.py`（LearnerSettings、run_learning、choose_policy、probe_policies） | `tests/banken_nunu_test.cpp`（test_learning_settings）、`tests/banken_nunu/learner_test.py`（8件） | 実施（循環は #217 に依存）           |
+| specialist の学習器（D-54 の学習器部分）                   | §12   | `tools/banken_nunu/learner.py`                                                                                                                                   | `tests/banken_nunu/learner_test.py`                                                          | 実施（対局との循環は依存: #217）        |
 
 ## 関連
 

@@ -12,13 +12,13 @@
 
 ## 対象と範囲
 
-| 項目 | 内容 |
-| --- | --- |
-| 実装 | `tools/ego_guitar/include/kadoka/ego_guitar/ego_guitar_search.hpp`、`tools/ego_guitar/src/ego_guitar_search.cpp` |
-| テスト | `tests/ego_guitar_search_test.cpp`（CMake の `kadoka_ego_guitar_search_test`） |
-| 合成ベンチ | `tools/ego_guitar/bench/synthetic_bench.cpp`（CMake の `kadoka_ego_guitar_synthetic_bench`） |
-| 欠落リスト | [ego-guitar 欠落リスト](../development/gap_lists/ego-guitar.md) |
-| 範囲外 | 合法手の生成、局面の表現、NN 推論、学習、対局、AI Pool・リーグへの登録 |
+| 項目    | 内容                                                                                                              |
+| ----- | --------------------------------------------------------------------------------------------------------------- |
+| 実装    | `tools/ego_guitar/include/kadoka/ego_guitar/ego_guitar_search.hpp`、`tools/ego_guitar/src/ego_guitar_search.cpp` |
+| テスト   | `tests/ego_guitar_search_test.cpp`（CMake の `kadoka_ego_guitar_search_test`）                                     |
+| 合成ベンチ | `tools/ego_guitar/bench/synthetic_bench.cpp`（CMake の `kadoka_ego_guitar_synthetic_bench`）                       |
+| 欠落リスト | [ego-guitar 欠落リスト](../development/gap_lists/ego-guitar.md)                                                      |
+| 範囲外   | 合法手の生成、局面の表現、NN 推論、学習、対局、AI Pool・リーグへの登録                                                                        |
 
 ## 関係する Issue
 
@@ -81,13 +81,13 @@
 30 手、200 試行（seed は試行番号から決定）。真の価値は一様乱数、雑音の幅は ±0.4 です。事前確率は一様乱数を正規化したものです。指標は「最善の手を選べた割合」です。
 
 | simulation 数 | Gumbel（候補16） | PUCT（c=1.5） |
-| --- | --- | --- |
-| 10 | 0.17 | 0.15 |
-| 16 | 0.18 | 0.17 |
-| 32 | 0.265 | 0.22 |
-| 64 | 0.385 | 0.295 |
-| 128 | 0.425 | 0.395 |
-| 256 | 0.44 | 0.485 |
+| ------------ | ------------ | ----------- |
+| 10           | 0.17         | 0.15        |
+| 16           | 0.18         | 0.17        |
+| 32           | 0.265        | 0.22        |
+| 64           | 0.385        | 0.295       |
+| 128          | 0.425        | 0.395       |
+| 256          | 0.44         | 0.485       |
 
 読み取り: 合成問題では、32〜128 で Gumbel が上回り、256 では PUCT が上回りました。この問題は実戦の局面ではなく、NN の事前確率と価値の質も入っていません。したがって採用の根拠にはなりません。Issue #312 の採用基準（同一時間・同一条件の実戦で強いかどうか）を満たすまで、この結果で設計を変えないでください。
 
@@ -114,4 +114,4 @@
 
 ## 学習の共通規則
 
- この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。
+この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。
