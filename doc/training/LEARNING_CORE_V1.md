@@ -94,6 +94,22 @@
 - 版別の索引へ届かない環境では、PyPI の torch にフォールバックします（Linux では CUDA 同梱で大きい）。それも失敗した場合は、理由を標準エラーに出して終了コード 1 で終わります。
 - この文書の作成環境では `download.pytorch.org` へ届かず PyPI 版（`torch 2.16.0+cu132`、GPU なし）が入りました。
 
+## GPU の検証の範囲
+
+GPU の無い環境で検証できる範囲と、できない範囲を分けて記録します。検査は `tests/learning_core/gpu_path_test.py` です。
+
+検証できた範囲（GPU なし）:
+
+- デバイスの配置: `torch.device("meta")` で `trainer.train` を実際に流し、全モデル（resnet・transformer・residual_mlp）の順伝播・逆伝播・最適化の全演算が meta 上で行われることを、演算の記録で確かめます。形と型の検査であり、計算はしません。cpu 側に現れるのは、入力の複製と最適化器の 0 次元カウンタだけです。
+- CUDA 判定の差し替え: `torch.cuda.is_available` と `device_count` を差し替え、`auto` と `gpu` が GPU 名・理由なしで選ばれる経路、GPU 名の問い合わせ、CPU へ落ちる時の `fallback_reason`、bf16 が「GPU 名かつ `amp` 真」の時だけ有効になることを確かめます。実際の CUDA は呼びません。
+- 混合精度の分岐: 同じ式を CPU の bf16 autocast で実行し、損失と全勾配が有限であること、float32 との差（損失は絶対差 0.1 未満、勾配は相対誤差 0.15 未満）が許容内であることを確かめます。
+
+検証できない範囲:
+
+- 実 CUDA カーネル上の数値と cuDNN の結果。CPU の bf16 と GPU の bf16 は丸めと集約の順序が異なり得ます。
+- GPU のメモリ量・速度・オフロードの挙動。
+- これらは `CudaUnverifiedTest`（名前に「未検証」の意味の `unverified` を含む）にまとめ、`torch.cuda.is_available()` が真の時だけ走ります。無い時は理由つき（Issue #428）で skip され、結果に出ます。GPU のある環境での実行は Issue #428 で追います。
+
 ## 検証
 
 - `python3 -m unittest discover -s tests/learning_core -p "*_test.py"`。torch 未導入の環境では、torch を使う検査だけが飛ばされます（導入後に実行すること）。
