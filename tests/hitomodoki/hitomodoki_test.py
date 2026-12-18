@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -39,6 +40,13 @@ BOARD_DIM = 6
 #   "引数": {"game_id": "対局 ID", "length": "手数", "seed": "乱数 seed", "black": "先手の AI ID", "white": "後手の AI ID"},
 #   "戻り値": {"record": "検査済みの対局記録"}
 # }
+# {"責務": {"_to_list": "JSON に書けない numpy 配列を、リストへ変える"}, "処理": ["tolist を持つ値なら list にする"], "引数": {"value": "変換する値"}, "戻り値": {"list": "リスト"}, "エラー": {"TypeError": "変換できない型"}}
+def _to_list(value: Any) -> Any:
+    if hasattr(value, "tolist"):
+        return value.tolist()
+    raise TypeError(f"JSON にできない型です: {type(value)}")
+
+
 def make_record(game_id: str, length: int, seed: int, black: str = "hitomodoki", white: str = "other") -> dict:
     rng = random.Random(seed)
     moves = [POOL[rng.randrange(len(POOL))] for _ in range(length)]
@@ -135,11 +143,11 @@ class CausalAndLeakageTest(unittest.TestCase):
 
     # {"責務": {"test_hidden_information_not_used": "相手の非公開情報は観測と特徴量に入らない"}, "処理": ["相手の非公開情報を変えて、観測と特徴量が同じかを確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
     def test_hidden_information_not_used(self) -> None:
-        other = json.loads(json.dumps(self.record))
+        other = json.loads(json.dumps(self.record, default=_to_list))
         other["private"] = {"black": {"hand": [1]}, "white": {"hand": [9, 9, 9]}}
         obs = game_record.observation(self.record, "black")
         self.assertEqual(obs["own_private"], {"hand": [1]})
-        self.assertNotIn("white", json.dumps(obs))
+        self.assertNotIn("white", json.dumps(obs, default=_to_list))
         a = game_record.encode_positions(self.record, True, True)
         b = game_record.encode_positions(other, True, True)
         self.assertTrue(np.array_equal(a["extra"], b["extra"]))
@@ -385,7 +393,7 @@ class CliTest(unittest.TestCase):
                 rec["private"] = {}
                 rows.append(rec)
             rows.append(make_record("other", 4, seed=300, black="x", white="y"))
-            games.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+            games.write_text("\n".join(json.dumps(r, ensure_ascii=False, default=_to_list) for r in rows) + "\n", encoding="utf-8")
             out = Path(tmp) / "report.json"
             ckpt = Path(tmp) / "ckpt"
             code = cli.main(

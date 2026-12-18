@@ -1,4 +1,4 @@
-// ヒトモドキの推論ホットパス（行列ベクトル積・注意）の明示 AVX2 カーネル（Issue #315、D-54）。
+// ヒトモドキの推論ホットパス（行列ベクトル積・注意）の明示 AVX2 カーネル（Issue #315、D-51）。
 // 実行時に AVX2 と FMA の有無を調べ、無い CPU ではスカラー版へ戻す。結果は torch 経路と同じ式で計算する。
 
 #include <cmath>
@@ -68,6 +68,60 @@ __attribute__((target("avx2,fma"))) void axpy_avx2(float a, const float* x, floa
         _mm256_storeu_ps(y + i, _mm256_fmadd_ps(va, _mm256_loadu_ps(x + i), _mm256_loadu_ps(y + i)));
     }
     for (; i < n; ++i) y[i] += a * x[i];
+}
+
+/*
+{
+  "責務": {"exp256_ps": "8 要素の指数関数を AVX2 と FMA で近似する（Cephes 系の多項式）"},
+  "処理": ["入力を ±88.37 に収める", "log2(e) 倍して整数部 fx を床関数で求める", "fx·ln2 を引いて |r| を小さくする", "5 次の多項式で exp(r) を近似する", "2^fx を指数部のビットで作って掛ける"],
+  "引数": {"x": "8 要素の入力"},
+  "戻り値": {"y": "8 要素の exp(x) の近似（相対誤差は約 2e-7）"}
+}
+*/
+__attribute__((target("avx2,fma"))) static inline __m256 exp256_ps(__m256 x) {
+    x = _mm256_min_ps(x, _mm256_set1_ps(88.3762626647949f));
+    x = _mm256_max_ps(x, _mm256_set1_ps(-88.3762626647949f));
+    __m256 fx = _mm256_floor_ps(_mm256_fmadd_ps(x, _mm256_set1_ps(1.44269504088896341f), _mm256_set1_ps(0.5f)));
+    __m256 r = _mm256_sub_ps(x, _mm256_mul_ps(fx, _mm256_set1_ps(0.693359375f)));
+    r = _mm256_sub_ps(r, _mm256_mul_ps(fx, _mm256_set1_ps(-2.12194440e-4f)));
+    __m256 p = _mm256_set1_ps(1.9875691500e-4f);
+    p = _mm256_fmadd_ps(p, r, _mm256_set1_ps(1.3981999507e-3f));
+    p = _mm256_fmadd_ps(p, r, _mm256_set1_ps(8.3334519073e-3f));
+    p = _mm256_fmadd_ps(p, r, _mm256_set1_ps(4.1665795894e-2f));
+    p = _mm256_fmadd_ps(p, r, _mm256_set1_ps(1.6666665459e-1f));
+    p = _mm256_fmadd_ps(p, r, _mm256_set1_ps(5.0000001201e-1f));
+    __m256 r2 = _mm256_mul_ps(r, r);
+    __m256 y = _mm256_add_ps(_mm256_fmadd_ps(p, r2, r), _mm256_set1_ps(1.0f));
+    __m256i e = _mm256_slli_epi32(_mm256_add_epi32(_mm256_cvtps_epi32(fx), _mm256_set1_epi32(127)), 23);
+    return _mm256_mul_ps(y, _mm256_castsi256_ps(e));
+}
+
+/*
+{
+  "責務": {"exp_sub_avx2": "x[i] を exp(x[i] - m) に置き換え、その総和を返す（softmax の指数部）"},
+  "処理": ["8 要素ずつ exp256_ps で指数を取り、総和を並列に累積する", "残りはスカラーの std::exp で計算する"],
+  "引数": {"x": "書き換える先頭（長さ n）", "n": "要素数", "m": "引く最大値"},
+  "戻り値": {"total": "指数の総和"}
+}
+*/
+__attribute__((target("avx2,fma"))) float exp_sub_avx2(float* x, int n, float m) {
+    __m256 vm = _mm256_set1_ps(m);
+    __m256 acc = _mm256_setzero_ps();
+    int i = 0;
+    for (; i + 8 <= n; i += 8) {
+        __m256 e = exp256_ps(_mm256_sub_ps(_mm256_loadu_ps(x + i), vm));
+        _mm256_storeu_ps(x + i, e);
+        acc = _mm256_add_ps(acc, e);
+    }
+    __m128 s = _mm_add_ps(_mm256_castps256_ps128(acc), _mm256_extractf128_ps(acc, 1));
+    s = _mm_hadd_ps(s, s);
+    s = _mm_hadd_ps(s, s);
+    float total = _mm_cvtss_f32(s);
+    for (; i < n; ++i) {
+        x[i] = std::exp(x[i] - m);
+        total += x[i];
+    }
+    return total;
 }
 #endif
 
@@ -167,9 +221,16 @@ void hm_attention(const float* q, const float* k, const float* v, int heads, int
             if (scratch[s] > maxv) maxv = scratch[s];
         }
         float total = 0.0f;
-        for (int s = 0; s < len; ++s) {
-            scratch[s] = std::exp(scratch[s] - maxv);
-            total += scratch[s];
+#if HM_X86
+        if (fast) {
+            total = exp_sub_avx2(scratch, len, maxv);
+        } else
+#endif
+        {
+            for (int s = 0; s < len; ++s) {
+                scratch[s] = std::exp(scratch[s] - maxv);
+                total += scratch[s];
+            }
         }
         for (int d = 0; d < dh; ++d) oh[d] = 0.0f;
         for (int s = 0; s < len; ++s) {
