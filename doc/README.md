@@ -92,6 +92,8 @@
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)      | Kadoka Best の構成の記録形式                |
 | [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                            | 再評価の queue、予算付き実行、再開 cursor         |
 | [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)     | 再評価する局面の優先順位付け                      |
+| [つめるやつ 親ページ](ai/tsumeru_yatsu/README.md) | 攻撃専用 AI の境界・依存順・完了状況 |
+| [つめるやつ 設計 v1](ai/tsumeru_yatsu/DESIGN_V1.md) | 詰み証明・必至詰めろ・根の評価・教師・測定・Engine の設計と照合 |
 | [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)   | 複数のAI backend による再評価と RelabelRecord |
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                          |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                       |

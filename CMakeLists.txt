@@ -823,18 +823,50 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
 
-# { 責務: [kadoka_shogi_tsumeru_search: つめるやつの探索契約（予算・seed・version の入力、停止理由・trace の出力）と根の候補走査を提供する], 依存: [kadoka_shogi_core] }
-add_library(kadoka_shogi_tsumeru_search tools/tsumeru/src/search_contract.cpp)
+# { 責務: [kadoka_shogi_tsumeru_search: つめるやつの探索契約・詰み証明・必至/詰めろ判定・根の評価・教師データ・攻撃Metricsを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(
+  kadoka_shogi_tsumeru_search
+  tools/tsumeru/src/search_contract.cpp
+  tools/tsumeru/src/mate_proof.cpp
+  tools/tsumeru/src/threat_classifier.cpp
+  tools/tsumeru/src/root_scoring.cpp
+  tools/tsumeru/src/label_dataset.cpp
+  tools/tsumeru/src/attack_metrics.cpp
+  tools/tsumeru/src/tsumeru_engine.cpp)
 
 add_dependencies(kadoka_shogi_tsumeru_search kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_tsumeru_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru/include)
 
-target_link_libraries(kadoka_shogi_tsumeru_search PUBLIC kadoka_shogi_core)
+target_link_libraries(kadoka_shogi_tsumeru_search PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_runtime)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_tsumeru_search_contract_test: 停止理由・trace・予算・取消・同点解消・終局・白番・入力検査を検証する], 依存: [kadoka_shogi_tsumeru_search] }
   add_executable(kadoka_tsumeru_search_contract_test tests/tsumeru_search_contract_test.cpp)
   target_link_libraries(kadoka_tsumeru_search_contract_test PRIVATE kadoka_shogi_tsumeru_search)
   add_test(NAME kadoka_tsumeru_search_contract_test COMMAND kadoka_tsumeru_search_contract_test)
+
+  # { 責務: [kadoka_tsumeru_mate_proof_test: 1手詰・不詰・予算切れ・改ざんした証明木の拒否・不正入力・全応手の網羅を検証する], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_mate_proof_test tests/tsumeru_mate_proof_test.cpp)
+  target_link_libraries(kadoka_tsumeru_mate_proof_test PRIVATE kadoka_shogi_tsumeru_search)
+  add_test(NAME kadoka_tsumeru_mate_proof_test COMMAND kadoka_tsumeru_mate_proof_test)
+
+  # { 責務: [kadoka_tsumeru_threat_test: 詰めろ・非王手の分類・王手の拒否を検証する], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_threat_test tests/tsumeru_threat_test.cpp)
+  target_link_libraries(kadoka_tsumeru_threat_test PRIVATE kadoka_shogi_tsumeru_search)
+  add_test(NAME kadoka_tsumeru_threat_test COMMAND kadoka_tsumeru_threat_test)
+
+  # { 責務: [kadoka_tsumeru_scoring_test: 層の順・駒の価値の clamp・1手詰の選択・未確定の層を検証する], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_scoring_test tests/tsumeru_scoring_test.cpp)
+  target_link_libraries(kadoka_tsumeru_scoring_test PRIVATE kadoka_shogi_tsumeru_search)
+  add_test(NAME kadoka_tsumeru_scoring_test COMMAND kadoka_tsumeru_scoring_test)
+
+  # { 責務: [kadoka_tsumeru_label_metrics_test: 正負未確定のラベル・対局単位の分割・再検証の失敗収集・Wilson 区間を検証する], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_label_metrics_test tests/tsumeru_label_metrics_test.cpp)
+  target_link_libraries(kadoka_tsumeru_label_metrics_test PRIVATE kadoka_shogi_tsumeru_search)
+  add_test(NAME kadoka_tsumeru_label_metrics_test COMMAND kadoka_tsumeru_label_metrics_test)
+  # { 責務: [kadoka_tsumeru_engine_match_test: つめるやつの Engine を固定 seed の通常対局（headless）で動かし、合法着手・停止理由・再現性を検証する], 依存: [kadoka_shogi_tsumeru_search] }
+  add_executable(kadoka_tsumeru_engine_match_test tests/tsumeru_engine_match_test.cpp)
+  target_link_libraries(kadoka_tsumeru_engine_match_test PRIVATE kadoka_shogi_tsumeru_search)
+  add_test(NAME kadoka_tsumeru_engine_match_test COMMAND kadoka_tsumeru_engine_match_test)
 endif()
