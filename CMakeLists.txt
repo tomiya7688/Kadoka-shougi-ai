@@ -146,6 +146,11 @@ add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
+# { 責務: [kadoka_shogi_sabaku: 砂漠のおてんば姫の公式AI manifest・個体・benchmark定義を提供する], 依存: [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_sabaku tools/sabaku/src/sabaku_ai.cpp)
+target_link_libraries(kadoka_shogi_sabaku PUBLIC kadoka_shogi_best_manifest)
+target_include_directories(kadoka_shogi_sabaku PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sabaku/include)
+
 # { 責務: [kadoka_shogi_dataset_registry: 出自と用途を検証してDataset recordを保存する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_dataset_registry tools/dataset_registry/src/dataset_registry.cpp)
 add_dependencies(kadoka_shogi_dataset_registry kadoka_rule_check)
@@ -484,6 +489,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
+  # { 責務: [kadoka_sabaku_ai_test: 砂漠のおてんば姫の manifest・登録・benchmark定義をCTestで検証する], 依存: [kadoka_shogi_sabaku] }
+  add_executable(kadoka_sabaku_ai_test tests/sabaku_ai_test.cpp)
+  target_link_libraries(kadoka_sabaku_ai_test PRIVATE kadoka_shogi_sabaku)
+  add_test(NAME kadoka_sabaku_ai_test COMMAND kadoka_sabaku_ai_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)

@@ -76,3 +76,13 @@
 ## 承認
 
 - 承認日: （未承認）
+
+## 5. 実装結果（#304）
+
+- 実装: `tools/sabaku/`（manifest・個体・benchmark 定義）、単体テスト `tests/sabaku_ai_test.cpp`（CTest: `kadoka_sabaku_ai_test`）。
+- 完了条件 1（公式AI manifest）: 実装済み。`build_sabaku_manifest` が `kadoka.best_manifest.v1`（layer full）を作り、検証を通す。
+- 完了条件 2（baseline 構成）: 実装済み（仮値、#304）。guided search・self-play・quota・時間制御の設定を持つ。
+- 完了条件 4（AI Pool 登録）: 実装済み。`register_sabaku_participant` が登録する。種別は `experimental` の仮置きで、公式 AI 用の種別は承認待ち（#304）。
+- 完了条件 5（benchmark）: 定義と検査のみ実装済み。`validate_sabaku_benchmark` が相手・同一 compute 条件・指標の欠落を検出する。実対局の実行は未実装（#428 の同一条件比較に依存）。
+- 未実装のまま残す: 完了条件 3（checkpoint pipeline の本 AI 向け接続）と 完了条件 6（継続改善 loop）。いずれも #428 の学習契機・採否の仕組みに依存するため。
+- 未承認: 本欠落リストの「承認」欄は未記入のため、上記の仮値と種別は主担当の承認を得るまで確定しない。
