@@ -19,6 +19,7 @@ namespace kadoka::hirumae {
 // 探索の方式の名前（USI の Search オプションの値）。
 inline constexpr const char* kSearchRoot = "root";
 inline constexpr const char* kSearchAb2 = "ab2";
+inline constexpr const char* kSearchAb3 = "ab3";
 
 // {
 //   責務: [SearchStats: 深さ 2 の探索で評価した葉と打ち切りの数を数える],
@@ -40,6 +41,18 @@ struct SearchStats {
 //   エラー: [std::invalid_argument: 方針の名前が不正な時に送出する（get_policy が送出する）]
 // }
 [[nodiscard]] std::vector<Candidate> search_depth2(const shogi::Position& root, const DistValueModel& model,
+                                                   const std::string& policy_name, std::size_t root_limit,
+                                                   SearchStats* stats);
+
+// {
+//   責務: [search_depth3: 根の合法手ごとに、根・相手・根・葉の 4 手先（葉は相手の手番）の分布を αβ で求め、根の候補の列を作る（#308）],
+//   処理: [1: 根の合法手を生成し、上限まで評価する] [2: 相手の応手と根の再応手を、根は点数最大・相手は点数最小として再帰で選ぶ（search_depth2 の一般化）] [3: 葉は相手の手番なので、分布を根の視点へ反転して点数にする] [4: 証明済みの勝ち・負けは葉より優先する],
+//   引数: [root: 根の局面（変更しない）] [model: 分布 Value] [policy_name: 方針の名前（auto は呼び出し側で決める）] [root_limit: 評価する根の合法手の上限] [stats: 探索の数を書く先（空でもよい）],
+//   戻り値: [candidates: 根の候補の列（合法手の並び順）],
+//   副作用: [stats に数を足す],
+//   エラー: [std::invalid_argument: 方針の名前が不正な時に送出する]
+// }
+[[nodiscard]] std::vector<Candidate> search_depth3(const shogi::Position& root, const DistValueModel& model,
                                                    const std::string& policy_name, std::size_t root_limit,
                                                    SearchStats* stats);
 

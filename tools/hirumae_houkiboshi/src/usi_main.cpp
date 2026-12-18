@@ -157,7 +157,7 @@ void apply_setoption(EngineState& state, const std::vector<std::string>& tokens)
         }
     } else if (tokens[2] == "Search") {
         const std::string& value = tokens[4];
-        if (value == kadoka::hirumae::kSearchRoot || value == kadoka::hirumae::kSearchAb2) {
+        if (value == kadoka::hirumae::kSearchRoot || value == kadoka::hirumae::kSearchAb2 || value == kadoka::hirumae::kSearchAb3) {
             state.search = value;
         } else {
             std::cerr << "Search の値が不正です: " << value << '\n';
@@ -340,10 +340,14 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit, s
     std::vector<kadoka::hirumae::Candidate> candidates;
     const auto count_limit = static_cast<std::size_t>(std::max<std::int64_t>(node_limit, 0));
     kadoka::hirumae::SearchStats stats{};
-    if (state.search == kadoka::hirumae::kSearchAb2) {
-        // 深さ 2 の αβ。葉の点数に使う方針は、auto なら根の文脈で決めた方針と同じにする（危険度を伝播させる）。
+    if (state.search == kadoka::hirumae::kSearchAb2 || state.search == kadoka::hirumae::kSearchAb3) {
+        // 深さ 2・3 の αβ。葉の点数に使う方針は、auto なら根の文脈で決めた方針と同じにする（危険度を伝播させる）。
         const std::string backup_policy = state.policy ? *state.policy : kadoka::hirumae::select_policy_name(context);
-        candidates = kadoka::hirumae::search_depth2(state.position, *state.model, backup_policy, count_limit, &stats);
+        if (state.search == kadoka::hirumae::kSearchAb3) {
+            candidates = kadoka::hirumae::search_depth3(state.position, *state.model, backup_policy, count_limit, &stats);
+        } else {
+            candidates = kadoka::hirumae::search_depth2(state.position, *state.model, backup_policy, count_limit, &stats);
+        }
     } else {
         const std::size_t count = std::min(count_limit, legal.size());
         for (std::size_t i = 0; i < count; ++i) {

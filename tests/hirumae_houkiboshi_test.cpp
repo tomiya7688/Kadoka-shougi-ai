@@ -350,6 +350,76 @@ void test_depth2_matches_full_minimax() {
     }
 }
 
+// {
+//   責務: [full_depth_value: 局面の値を、αβ を使わない全探索で求める（深さ 3 の検査の基準）],
+//   処理: [1: 手番に合法手が無ければ詰み（根の手番は -∞、相手の手番は +∞）] [2: 残りの手数が 0 なら葉の分布を予測し、相手の手番なら反転する] [3: 根は最大、相手は最小を取る],
+//   引数: [position: 局面] [remaining: 残りの手数] [root_to_move: 手番が根の側か] [model: 分布 Value] [rule: 方針],
+//   戻り値: [value: 根の視点の点数],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+double full_depth_value(const kadoka::shogi::Position& position, int remaining, bool root_to_move,
+                        const kadoka::hirumae::DistValueModel& model, const kadoka::hirumae::RiskPolicy& rule) {
+    const auto moves = kadoka::shogi::generate_legal_moves(position);
+    if (moves.empty()) {
+        return root_to_move ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+    }
+    if (remaining == 0) {
+        auto probs = model.predict_probs(position);
+        if (!root_to_move) {
+            std::reverse(probs.begin(), probs.end());
+        }
+        return kadoka::hirumae::score_metrics(kadoka::hirumae::compute_metrics(probs), rule);
+    }
+    double best = root_to_move ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+    for (const auto move : moves) {
+        const double value = full_depth_value(position.after_move(move), remaining - 1, !root_to_move, model, rule);
+        best = root_to_move ? std::max(best, value) : std::min(best, value);
+    }
+    return best;
+}
+
+// {
+//   責務: [test_depth3_matches_full_minimax: 深さ 3 の αβ が、全探索の根の最良の手を選び、各根の手の点数が全探索以上であることを検査する（#308）],
+//   処理: [1: 学習済みモデルを読む] [2: 開始局面と持ち駒のある局面で、方針 ev と safe について search_depth3 の候補を作る] [3: 全探索で各根の手の値を求める] [4: αβ が選ぶ手の全探索の値が、全探索の最良と一致することを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [失敗時は失敗件数を増やす],
+//   エラー: [fixture が読めない時は例外を送出する]
+// }
+void test_depth3_matches_full_minimax() {
+    const auto model = kadoka::hirumae::DistValueModel::from_checkpoint_text(read_file(HIRUMAE_CHECKPOINT_PATH));
+    const std::vector<std::string> sfens{
+        "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+        "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b P 1",
+    };
+    for (const std::string policy : {"ev", "safe"}) {
+        const auto rule = kadoka::hirumae::get_policy(policy);
+        for (const auto& sfen : sfens) {
+            const auto position = kadoka::shogi::Position::from_sfen(sfen);
+            kadoka::hirumae::SearchStats stats{};
+            const auto candidates = kadoka::hirumae::search_depth3(position, model, policy, 1000, &stats);
+            const auto moves = kadoka::shogi::generate_legal_moves(position);
+            expect(candidates.size() == moves.size(), "深さ 3: 候補の数が合法手の数と一致しない");
+            std::vector<double> full(moves.size(), 0.0);
+            std::vector<double> searched(moves.size(), 0.0);
+            for (std::size_t i = 0; i < moves.size(); ++i) {
+                full[i] = full_depth_value(position.after_move(moves[i]), 2, false, model, rule);
+                const auto& c = candidates[i];
+                searched[i] = c.proven == kadoka::hirumae::ProvenResult::Win
+                                  ? std::numeric_limits<double>::infinity()
+                              : c.proven == kadoka::hirumae::ProvenResult::Loss
+                                  ? -std::numeric_limits<double>::infinity()
+                                  : kadoka::hirumae::score_metrics(kadoka::hirumae::compute_metrics(c.probs), rule);
+                expect(searched[i] >= full[i] - 1e-9, "深さ 3: αβ の点数が全探索より小さい（policy " + policy + "）");
+            }
+            const auto best_full = *std::max_element(full.begin(), full.end());
+            const auto pick = std::max_element(searched.begin(), searched.end()) - searched.begin();
+            expect(full[pick] >= best_full - 1e-9, "深さ 3: αβ が選んだ手が全探索の最良でない（policy " + policy + "）");
+        }
+    }
+}
+
 int main() {
     test_support_points();
     test_features_start_position();
@@ -360,6 +430,7 @@ int main() {
     test_checkpoint_errors();
     test_material_feature_in_hand();
     test_depth2_matches_full_minimax();
+    test_depth3_matches_full_minimax();
     if (failures != 0) {
         std::cerr << failures << " 件の検査が失敗しました\n";
         return 1;
