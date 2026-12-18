@@ -120,7 +120,7 @@ class MaruConfig:
         ("fruit.compare", 11),
     )  # #203 仮値
     noise_amplitude_milli: int = 200  # #203 仮値
-    max_retries: int = 3  # #203 仮値
+    max_retries: int = 30  # #203 仮値。3 では上限到達が約 5% になり対局が resign で終わるため 30 にした（実測後に定める）
     capture_bonus: float = 1.0  # #203 仮値
     promotion_bonus: float = 0.2  # #203 仮値
     attack_bonus: float = 0.3  # #203 仮値

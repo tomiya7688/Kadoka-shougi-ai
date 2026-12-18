@@ -1,0 +1,25 @@
+{
+  "engines": {
+    "a": {
+      "name": "おばけ まる",
+      "command": "python3",
+      "args": ["<REPO_DIR>/tools/obake_maru/usi_engine.py"],
+      "options": {"Presentation": "false", "TraceLog": "<OUT_DIR>/obake_maru_trace.jsonl"}
+    },
+    "b": {
+      "name": "random-baseline",
+      "command": "python3",
+      "args": ["<REPO_DIR>/tools/obake_maru/baseline/random_usi_engine.py"]
+    }
+  },
+  "match": {
+    "games": 20,
+    "seed": 1,
+    "go": {"nodes": 1000},
+    "max_plies": 320,
+    "opening_plies": 8,
+    "jobs": 4,
+    "timeout_margin_ms": 5000,
+    "pass_threshold": 0.55
+  }
+}

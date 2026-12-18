@@ -282,6 +282,10 @@ target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 
 target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
 
+# { 責務: [obake_maru_core_judge: おばけ まるの Python 側が呼ぶ Core 判定器（合法性・合法手列挙・適用）を作る（Issue #203）], 依存: [kadoka_shogi_core] }
+add_executable(obake_maru_core_judge tools/obake_maru/core_judge/maru_core_judge.cpp)
+target_link_libraries(obake_maru_core_judge PRIVATE kadoka_shogi_core)
+
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
 target_link_libraries(kadoka_wire_compat PRIVATE kadoka_shogi_ai_package)
