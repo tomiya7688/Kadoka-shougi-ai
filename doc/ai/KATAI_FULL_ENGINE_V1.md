@@ -59,9 +59,12 @@ Position
 | least-bad fallback | 完了（全手危険時に投了せず、危険度最良を返す） | katai_selector.cpp（choose_move の least_bad） |
 | USI 統合 | 完了（usi・isready・usinewgame・setoption・position・go・stop・quit） | katai_usi.cpp |
 | AI Package 化 | 完了（第2段）。manifest（kadoka.best_manifest.v1、層 full、構成要素 3 件）と権限・資源（CPU 1・RAM 64MB）を作る。既定拒否の方針を作れる。強制する OS backend は未実装のため、拒否の強制を要求する（依存）。Model Hub metadata は未了 | tools/katai/src/katai_package.cpp、tests/katai_selector_test.cpp |
-| league participant 化 | 完了（登録 API）。league 対局への接続は未了 | tools/katai/src/katai_package.cpp（register_katai） |
+| league participant 化 | 完了（登録 API と対局カード）。league の実対局（USI 起動と結果の集計）は共通部分の依存 | tools/katai/src/katai_package.cpp（register_katai、katai_league_schedule） |
 | deterministic smoke test | 完了（同一入力の決定性、証明勝ち、詰み、least-bad、不正設定、USI 応答） | tests/katai_selector_test.cpp |
 | doc | 完了（本文書） | doc/ai/KATAI_FULL_ENGINE_V1.md |
+| #201 防御性能 Profile・Champion gate | 完了（指標 3 種、固定 benchmark 5 局面、safety 先の gate、regression report）。残件は 6 節 | tools/katai/src/katai_profile.cpp |
+| #379 勝ち変換（強制勝ち） | 完了（相手の全応手の後に詰ませる手がある手を強制勝ちとし、辞書順の第2段で優先） | tools/katai/src/katai_selector.cpp（evaluate_candidate、select_lexicographic） |
+| seed の USI 設定 | 完了（setoption name RandomSeed value N／none） | tools/katai/src/katai_usi.cpp |
 
 ## 5. 依存と未了（欠落リストへ記録）
 
@@ -71,9 +74,10 @@ Position
 - 第2段で実装: #379 の辞書順（selection_mode = lexicographic。閾値 lex_epsilon は仮の値 #379）。
 - 未了: #379 の残り（勝ち変換の強制勝ち検出と、判断圧力の定義の実測）。
 - 未了: #201 の防御性能の Profile と Champion 昇格の判定。採用条件の閾値は実測後に定義します（#200）。
-- 第2段で実装: random_seed の抽選（NearBestRandomizer、局面ごとに seed から作り直す）と、manifest への保存と復元。USI からの設定は未了。
+- 第2段で実装: random_seed の抽選（NearBestRandomizer、局面ごとに seed から作り直す）、manifest への保存と復元、USI の RandomSeed。
 - 未承認: #498 の接続仕様レビューは未承認のまま進める。この設計の承認欄は空。
-- 未了: #201 の防御性能 Profile と Champion/Candidate gate（今回は未着手）。
+- 未了（#201）: 指標の残り（過剰防御率、千日手率、生存手数、Elo、推論時間）。benchmark の残りの種類（王手が続く、一見安全だが反駁がある、勝勢だが踏み込みに危険）。gate の閾値（最少測定数・壊滅の倍率）の実測。league 評価との接続（evaluate_champion_gate との統合）。
+- 未了（#379）: 判断圧力の定義の実測。
 - 未了: 仮の値 `unsafe_loss = 300` は #200 の参照。実測で閾値を決めるまで仮です。
 
 ## 6. 検証
@@ -85,4 +89,5 @@ Position
 ## 7. 変更履歴
 
 - 2026-12-18: 第1段を実装（#200）。残りは欠落リストに記録。
+- 2026-12-18: 第3段（#200、#201）。防御 Profile と gate、強制勝ち、USI の seed、league 対局カード。
 - 2026-12-18: 第2段（#200）。選択を #379 の辞書順（負けにくさ → 勝ち変換 → 判断圧力 → 通常値）にし、seed の抽選と manifest 保存、AI Package、participant 登録、only_move の検証を追加。#201 の Profile は未了。#498 の接続仕様レビューは未承認のまま、この設計で進めた。

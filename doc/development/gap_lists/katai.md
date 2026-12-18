@@ -17,7 +17,7 @@
 - 基準: origin/main（`git fetch -q origin` 後）。Issue は `gh api repos/tomiya7688/Kadoka-shougi-ai/issues/<番号>` で確認。
 
 - 注記: 下の「実装」は `git grep origin/main` で確認したもの。設計書の対応は `doc/ai_catalog/ISSUES_202-74.md` の記載（2026-12-17 確認）とも照合した。
-- 2026-12-18 更新（#200）: 第1段を実装。RiskSearch（最悪・CVaR）、Score Fusion（汎用 WeightedFusion）、least-bad、USI 統合、決定性検査を接続。設計は [KATAI_FULL_ENGINE_V1](../../ai/KATAI_FULL_ENGINE_V1.md)。未了は下表の「未実装」と「依存」の行。BadMoveEvaluator（#15）は未実装のため、unsafe_loss（仮の値 #200）で代用。
+- 2026-12-18 更新（#200）: 第1段を実装。RiskSearch（最悪・CVaR）、Score Fusion（汎用 WeightedFusion）、least-bad、USI 統合、決定性検査を接続。設計は [KATAI_FULL_ENGINE_V1](../../ai/KATAI_FULL_ENGINE_V1.md)。未了は下表の「未実装」と「依存」の行。2026-12-18 追記（#200・#201）: 辞書順選択（#379）、強制勝ち、seed の USI と manifest 保存、AI Package、participant 登録と league 対局カード、防御 Profile と gate を実装。#201 の残件と league 実対局は doc/ai/KATAI_FULL_ENGINE_V1.md の 6 節に記録。BadMoveEvaluator（#15）は未実装のため、unsafe_loss（仮の値 #200）で代用。
 
 ## 1. #200 完了条件ごとの照合
 
