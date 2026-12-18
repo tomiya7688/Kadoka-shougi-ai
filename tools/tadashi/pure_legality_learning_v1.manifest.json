@@ -1,0 +1,32 @@
+{
+  "format": "kadoka.tadashi.manifest.v1",
+  "issue": 318,
+  "id": "pure_legality_learning_v1",
+  "display_name": "pure_legality_learning_v1",
+  "official": false,
+  "version": "1",
+  "one_line": "名前なしの参照技術。タダシサノウタと同じ二値の合法性目的を、公式名なしで League 比較に出す（#317 の方針）。",
+  "target_game": "shogi",
+  "input": {
+    "observation": "盤面の駒識別・持ち駒・手番のみ（タダシサノウタと同じ）",
+    "rule_features": [],
+    "forbidden_inputs": ["駒の動きの記述", "禁則の記述", "合法手一覧", "違法理由", "勝敗", "評価値", "定跡手"]
+  },
+  "learning": {
+    "loss": "bce",
+    "reference": "tools/tadashi/run.py --variant pure_legality_learning_v1 --loss bce"
+  },
+  "reward": {
+    "legal": 1.0,
+    "illegal": -1.0,
+    "sources": ["審判（kadoka_tadashi_judge）の合法・違法の1ビット"]
+  },
+  "forbidden_reward_sources": ["勝敗", "駒得", "王手", "評価値", "強い AI と同じ手", "League の結果"],
+  "league": {
+    "raw_legality_mode": "対局の観測は tools/tadashi/match.py で実施（League の登録は未実装、#318）",
+    "safe_adapter_mode": "同左（#318）",
+    "pool_registration": "未実装（#318。Registry の ID 正規化の再現が前提）"
+  },
+  "checkpoint": {"format": "kadoka.tadashi.checkpoint.v1", "save_load_reset": "実装済み"},
+  "learning_core": "tools/learning_core（PyTorch 既定、CUDA があれば GPU、無ければ CPU）を使う。この環境では GPU 未確認"
+}

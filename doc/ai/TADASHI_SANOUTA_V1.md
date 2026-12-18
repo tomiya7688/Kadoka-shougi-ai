@@ -1,7 +1,7 @@
 # タダシサノウタ v1（合法・違法の反応だけで行動を学ぶ研究 AI）
 
 - 目的: 駒の動きや禁則を教えず、審判の合法・違法の二値だけで行動の重みを学習させる仕組みを定めます。
-- 状態: 実装中（Issue #318。第一段の縦切り実装。完了条件の一部のみ達成）
+- 状態: 実装中（Issue #318。完了条件の一部のみ達成。完了ではない）
 - 最終確認日: 2026-12-18
 
 > 要約: タダシサノウタは、方策モデルが盤面から候補手を提案し、審判（Core の合法手判定）が合法なら +1、違法なら -1 を返す閉ループで学習します。学習の入力は盤面の駒識別・持ち駒・手番だけで、駒の動きや禁則、合法手一覧、勝敗、評価値は与えません。v1 の実装は、審判の窓口、行動語彙、観測、方策モデル、二値報酬の学習器、評価（提案の合法率・precision・recall・種類別）、checkpoint の保存・読込・リセットまでです。リーグ接続、反事実・OOD の検査、稀なルールの検査、安全フォールバックは未実装で、#318 に残します。
@@ -14,106 +14,95 @@
 | --- | --- | --- |
 | 審判（判定専用） | `tools/tadashi/judge/main.cpp`（`kadoka_tadashi_judge`） | JUDGE（1/0）・LIST（評価専用の合法手一覧）・PLAY（局面生成）を1行1要求で返す |
 | 行動語彙 | `tools/tadashi/vocab.py` | 移動 13122（from×to×成り）と駒打ち 567 の番号と USI の相互変換 |
-| 観測 | `tools/tadashi/observation.py` | SFEN から駒の識別（one-hot）・持ち駒の枚数・手番のベクトル（2364 次元）を作る |
-| 環境 | `tools/tadashi/env.py` | 学習用の `TrainingEnvironment`（JUDGE の 1/0 のみ）と評価用の `EvalOracle`（LIST・PLAY）を分ける |
-| 方策モデル | `tools/tadashi/model.py` | 多層パーセプトロン。デバイスは CUDA があれば使い、無ければ CPU |
-| 学習器 | `tools/tadashi/trainer.py` | 候補手の抽出、二値報酬、局面ごとの平均を基準にした方策勾配、checkpoint |
-| 評価器 | `tools/tadashi/evaluate.py` | 抽出した候補の合法率、合法手一覧との precision・recall、種類別の合法率 |
-| 実行入口 | `tools/tadashi/run.py` | 局面供給、未学習の評価、学習、checkpoint の保存と読み直し、評価、metrics.json |
-| manifest | `tools/tadashi/tadashi_sanouta_v1.manifest.json` | 公式 AI の宣言（入力・報酬・禁止する報酬源・League の状態） |
-| 検査 | `tests/tadashi_test.py`（ctest の `tadashi_test`） | 語彙、観測、審判、報酬、学習、checkpoint、評価の検査 |
+| 観測 | `tools/tadashi/observation.py` | SFEN から駒の識別（one-hot）・持ち駒の枚数（0〜18 の one-hot）・手番（2616 次元）を作る |
+| 環境 | `tools/tadashi/env.py` | 学習用の `TrainingEnvironment`（JUDGE の 1/0 のみ）と評価用の `EvalOracle`（LIST・PLAY）を分ける。局面供給は捕獲優先の割合を指定できる |
+| 方策モデル | `tools/tadashi/model.py` | `tools/learning_core` の `ResidualMLPPV` を使い、logit だけを取り出す。装置は `learning_core.device.resolve_device` |
+| 学習器 | `tools/tadashi/trainer.py` | 候補手の抽出、審判の二値、損失（pg・bce・pg+bce）、`learning_core` の checkpoint 保存・読込 |
+| 評価器 | `tools/tadashi/evaluate.py` | 抽出の合法率、上位K の precision・recall、合法手の確率質量、種類別と規則別（drop_pawn・nifu・行き所のない駒の打ち） |
+| 検査群 | `tools/tadashi/suites.py` | 反事実ペア（合否が反転する編集）、手続き生成の未見局面、規則の網羅 |
+| 対局 | `tools/tadashi/match.py` | raw（違法は反則）と safe（再提案と補いを記録）の対局、emergent 指標、提案の telemetry |
+| 実行入口 | `tools/tadashi/run.py` | 学習・評価・検査・対局を1回で行う。`--from-checkpoint` で学習済みの重みだけを再評価する |
+| manifest | `tools/tadashi/tadashi_sanouta_v1.manifest.json`、`tools/tadashi/pure_legality_learning_v1.manifest.json` | 公式 AI と名前なし参照技術の宣言 |
+| 検査 | `tests/tadashi_test.py`（ctest の `tadashi_test`、17 件） | 語彙、観測、審判、報酬、各損失の学習、checkpoint、評価・検査・対局 |
 
 ## 学習と評価の分離
 
-- モデルへ渡すのは観測ベクトルと、審判の 1/0 だけです。`TrainingEnvironment` は `judge_batch` と `close` 以外の公開メソッドを持ちません（テストで確認）。
-- 合法手一覧（LIST）は、評価の正解と局面生成にだけ使います。`EvalOracle` は学習器に渡しません。
-- 局面は、平手から合法手をランダムに進めて作ります（環境側の処理）。学習用と評価用は別の乱数の種を使い、評価は学習に使わなかった局面で行います（未見局面の最小版）。
-- 報酬は `reward_from_bit(bit)` だけで作ります。引数は 1 つで、勝敗・駒得・評価値は受け取りません。
+- モデルへ渡すのは観測ベクトルと、審判の 1/0 だけです。`TrainingEnvironment` の公開メソッドは `judge_batch` と `close` だけで、学習器のソースに合法手一覧の呼び出しが無いことをテストで確かめます。
+- 合法手一覧（LIST）は、評価の正解・局面生成・対局の相手（環境側）にだけ使います。
+- 局面は、平手から合法手を進めて作ります（環境側の処理）。`--capture-bias` で捕獲する手を優先し、持ち駒の出る局面の割合を増やします（局面の分布を変える環境側の処理）。
+- 報酬は `reward_from_bit(bit)` だけで作ります。勝敗・駒得・評価値は引数に取りません。
 
-## Issue #318 の完了条件との対応
+## 損失の比較（#318 の学習方式の検証）
 
-| 完了条件 | 状態 | 実装箇所・根拠 |
-| --- | --- | --- |
-| 公式 AI manifest | 達成（League 登録は別行） | `tools/tadashi/tadashi_sanouta_v1.manifest.json` |
-| explicit rule feature なしの model input | 達成（Level 1 のみ。Level 2 の座標補助は未実施、#318） | `observation.py`、`rule_features: []`、`test_no_rule_argument` |
-| legal/illegal feedback training | 達成 | `trainer.py` の `reward_from_bit`・`train_step`・`train` |
-| self-generated candidate learning | 達成 | `trainer.py` の `train_step`（方策から候補を抽出） |
-| legal precision + recall benchmark | 達成（抽出ベースの計測。全合法手に対する網羅は #318 後続） | `evaluate.py` の `precision`・`recall` |
-| rule 別 benchmark | 部分（移動・成り・駒打ちの種類別のみ。二歩・打ち歩詰め等の個別規則は未実施、#318） | `evaluate.py` の `by_category` |
-| counterfactual legality suite | 未達（#318） | 未実装。局面差分のペア生成が必要 |
-| OOD / procedural suite | 未達（#318） | 未実装。学習と別の乱数の種による未見局面のみ実施 |
-| rare-rule coverage | 未達（#318） | 未実装。規則別の出現数の計測が必要 |
-| raw legality League mode | 未達（#318） | 未実装。League の対局接続が必要 |
-| safe fallback mode | 未達（#318） | 未実装。再推論と fallback の裁定が必要 |
-| raw proposal telemetry | 部分（局面ごとの集計のみ。提案 1 件ごとの記録は未実施、#318） | `run.py` の `metrics.json`（`untrained`・`trained`・`curve`） |
-| League 登録 | 未達（#318） | 未実装。manifest の `league` 欄に未実装と明記 |
-| emergent play metrics | 未達（#318） | 未実装。League 対局の観測が前提 |
-| 勝敗を core reward へ混ぜない保証 | 達成（型と構造による保証。全経路の網羅検査ではない） | `reward_from_bit` の引数、`TrainingEnvironment` の公開メソッド、manifest の `forbidden_reward_sources`、テスト |
-| pure_legality_learning_v1 | 未達（#318、#317 の方針に従う後続） | 未実装 |
-| checkpoint / save / load / reset | 達成 | `trainer.py` の `save_checkpoint`・`load_checkpoint`・`reset_policy`（形式名 `kadoka.tadashi.checkpoint.v1`） |
+| 損失 | 内容 |
+| --- | --- |
+| pg | 方策勾配。候補手の報酬（+1/-1）を局面ごとの平均で中心化して重み付け（RL のみ） |
+| bce | 候補手ごとの二値分類（合法 1、違法 0）を、方策の logit に対して行う。両クラスを等しく重んじる（`balanced_bce`） |
+| pg+bce | 両方の和 |
 
-## 設計項目（Issue 本文の残りの項目）
+## 実測（CPU。GPU は未確認、`gpu_status` に記録）
 
-| 項目 | 状態 | 対応 |
-| --- | --- | --- |
-| 実装フェーズ 1（行動語彙・観測の契約） | 達成 | `vocab.py`・`observation.py` |
-| 実装フェーズ 2（合法・違法のフィードバック環境） | 達成 | `judge/main.cpp`・`env.py` |
-| 実装フェーズ 3（二値の合法性分類ベースライン） | 未達（#318）。学習器は方策勾配のみ | 分類ヘッドは未実装 |
-| 実装フェーズ 4（自己生成候補の閉ループ） | 達成 | `trainer.py` |
-| 実装フェーズ 5（ルールを均等にしたデータ生成） | 未達（#318）。局面は平手からのランダム進行のみ | `random_positions` |
-| 実装フェーズ 6（カリキュラム） | 未達（#318） | 未実装。局面分布の段階化が必要 |
-| 実装フェーズ 7〜9（反事実・OOD・稀なルール） | 未達（#318） | 完了条件の表を参照 |
-| 実装フェーズ 10〜11（raw League・safe adapter） | 未達（#318） | 完了条件の表を参照 |
-| 実装フェーズ 12〜13（telemetry・emergent dashboard） | 部分・未達（#318） | 完了条件の表を参照 |
-| 実装フェーズ 14〜16（登録・pure 参照・cross-game） | 未達（#318、#317） | 完了条件の表を参照 |
-| 拒否予算と学習曲線（v2） | 学習曲線は達成、拒否予算は未達（#318） | `metrics.json` の `curve`。予算による打ち切りは未実装 |
-| 候補枯渇・同点・終局の裁定（v2） | 未達（#318） | 候補は重複ありの抽出で、枯渇の概念が無い |
-| 未見駒配置・禁則別の合法提案率（v3） | 部分（種類別のみ。禁則別は未達、#318） | `by_category` |
-| 生成棋譜の正解手模倣の禁止（v3） | 達成（学習経路に正解手が無い） | `TrainingEnvironment` の構造 |
-| 履歴付き局面（#217）・千日手等の裁定 | 未達（#318、#217） | 局面は SFEN 1 行のみで、履歴を使わない |
-| 既存 Registry・学習採用 gate の利用（v3） | 未達（#318） | 未接続 |
+同一条件: 平手からの 20 手（捕獲優先 0.5）、学習局面 64、評価局面 16（学習と別の乱数の種）、未見局面（手続き生成）16、1 更新 16 局面 × 候補 16、学習率 1e-3、400 更新、種 0、評価の抽出 256、上位K 256、モデル width 64・depth 2（仮の値、#318）。
 
-## 学習器の実行環境
-
-- `tools/learning_core` は現在のリポジトリに存在しません。そのため学習器の共通部品は使わず、`tools/tadashi/model.py` が Torch を直接使い、CUDA があれば使い、無ければ CPU で動かします。
-- この作業環境では CUDA が無く、GPU は未確認です（`metrics.json` の `gpu_status`）。
-- 共通部品の作成は #318 の後続とします。
-
-## 仮の値
-
-| 値 | 既定値 | 理由 | 確定に必要な測定 | Issue |
+| 指標（評価局面） | 未学習（数値の持ち駒） | bce・数値の持ち駒（400 更新） | 未学習（one-hot の持ち駒） | bce・one-hot の持ち駒（400 更新、最終） |
 | --- | --- | --- | --- | --- |
-| 中間層の幅 | 256 | 近い既存 AI の規模を参考にした | 学習曲線と未見局面の合法率 | #318 |
-| 中間層の数 | 2 | 同上 | 同上 | #318 |
-| 1 更新の局面数 | 8 | 同上 | 学習の安定性 | #318 |
-| 局面ごとの候補数 | 8 | 同上 | 合法の発見率 | #318 |
-| 学習率 | 1e-3 | 同上 | 学習曲線 | #318 |
-| 評価の提案回数 | 256 | 同上 | 推定の分散 | #318 |
+| 提案の合法率 | 0.0034 | 0.809 | 0.0032 | 0.381 |
+| 上位K の再現率 | 0.029 | 0.352 | 0.005 | 0.325 |
+| 上位K の精度 | 0.005 | 0.057 | 0.002 | 0.054 |
+| 合法手の確率質量 | 0.003 | 0.807 | 0.003 | 0.382 |
+| エントロピー | 9.51 | 1.83 | 9.51 | 5.27 |
+| 異なる提案数 | 254 | 33 | 253 | 130 |
+| 未見局面の合法率 | 0.002 | 0.005 | 0.001 | 0.003 |
+| 未見局面の上位K の再現率 | 0.004 | 0.107 | 0.008 | 0.123 |
 
-## 実測（この作業環境、CPU、GPU 未確認）
+- 再現率の低下の原因（切り分け）: (1) 抽出ベースの再現率は、抽出回数 256 に対する分布の広さで決まり、未学習時の 1.8% は指標の不足（上位K で測り直すと 2.9%）でした。(2) pg（200 更新、捕獲優先 0）は分布が 1 手に潰れ（エントロピー 0、異なる提案 1）、再現率が上がりませんでした。(3) bce は分布が潰れず、上位K の再現率が 0.03 から 0.35〜0.50 に上がりました（捕獲優先 0 の 400 更新では 0.50、捕獲優先 0.5 では 0.35）。pg+bce（200 更新、捕獲優先 0）は合法率が上がる一方で分布が潰れ（異なる提案 28）、再現率が下がりました。
+- 駒打ち・成り: one-hot 版の最終で、成りの合法率は 0、駒打ちは 0.014（未学習 0.021）で、学習で増えていません。上位K の再現率も成りは 0、駒打ちは 0.034 でした。規則別（最終の再評価）では、歩の打ちの合法率は 0（合法 33 件、提案 12 件）、nifu は提案 12 件すべて違法、行き所のない駒の打ちは提案 2 件が違法でした。原因の候補は、駒打ちの合法候補が全候補の約 1.5% で、正例が学習信号に少ないこと、持ち駒の枚数を one-hot にしても効果が出なかったことです。未解決として #318 に残します。
+- 反事実ペア: 合否が反転するペアは 10 組しか作れず、反転の正答率は 0 でした。ペアが少なく、かつモデルが反転を言えていません（#318）。
+- 未見局面（手続き生成）: 合法率 0.3%、上位K の再現率 12%。学習分布の外への一般化は弱いです（#318）。
+- 対局（観測のみ、学習には使わない）: raw は 8 局とも 2 手以内に反則で終わりました（raw の提案の合法率 0.5）。safe は 8 局とも 80 手上限まで進み、補った手（fallback）が提案の約 11% でした。safe の対局の捕獲・成り・駒打ちは、モデル自身の手だけを数えるよう修正した後の値で、いずれも 0 でした。
 
-同一条件（平手からのランダム進行 20 手、学習局面 64、評価局面 16（別の乱数の種）、1 更新 16 局面 × 候補 16、学習率 1e-3、200 更新、種 0）:
+## 未達と依存（#318）
 
-| 指標 | 未学習 | 学習後 |
+| 完了条件・項目 | 状態 | 理由 |
 | --- | --- | --- |
-| 提案の合法率 | 0.0024 | 0.125 |
-| precision（抽出ベース） | 0.0025 | 0.125 |
-| recall（抽出ベース） | 0.0184 | 0.0042 |
-| 移動の合法率 | 0.0051 | 0.125 |
+| 反事実テスト | 部分（仕組みは実装。正答率は 0） | モデルが反転を言えていない。ペア数も少ない |
+| OOD・手続き生成テスト | 部分（仕組みは実装。一般化は弱い） | 未見局面の合法率が 0.3% |
+| 稀なルールの網羅 | 部分（規則別の提案・再現率を測る。nifu・行き所のない駒は評価局面に合法の例がほぼ無い） | 局面供給の多様化が必要 |
+| raw legality League | 部分（対局は match.py で、League の対局接続は未実装） | League のスケジューラへの接続が必要 |
+| safe fallback | 部分（再提案と補いを実装し、補った回数を記録） | 補い方の裁定は #318 |
+| League 登録 | 未達 | 参加者 Registry の ID 正規化（C++ 側）の再現が必要 |
+| emergent play metrics | 部分（対局の観測値を実装。王の安全度などは未実装） | 対局数が少なく、指標の意味は未確定 |
+| pure_legality_learning_v1 | manifest のみ。個別の学習は未実施 | 同じ設定での独立の実行がまだ無い |
+| 駒打ち・成りの学習 | 未達 | 上記の実測のとおり |
+| 拒否予算・候補枯渇の裁定 | 未達 | 未実装 |
+| 履歴付き局面（#217）・千日手の裁定 | 未達 | 局面は SFEN 1 行のみ |
 
-- 学習曲線の合法率は、初期の約 0.4% から、約 80 更新で約 25% になり、その後は約 44% 付近で推移しました（抽出 16 件の集計）。
-- 学習後の recall が下がったのは、候補が少数の合法手へ偏ったためです。これは完了条件「本当に合法な手を幅広く合法と認識できるか」に反する兆候で、#318 で次の検査として扱います。
-- 駒打ちと成りは、学習後の提案に現れませんでした（種類別の合法率は None）。
+## 仮の値（すべて #318）
 
-これらは仮の条件での 1 回の観測で、性能の確定ではありません。
+| 値 | 既定値 | 確定に必要な測定 |
+| --- | --- | --- |
+| 中間層の幅（width） | 64（隠れ幅 256） | 学習曲線と未見局面の合法率 |
+| 残差ブロック数（depth） | 2 | 同上 |
+| 1 更新の局面数 | 16（検証は 8 と 16） | 学習の安定性 |
+| 局面ごとの候補数 | 16（検証は 8 と 16） | 合法の発見率 |
+| 学習率 | 1e-3 | 学習曲線 |
+| 評価の抽出回数 | 256 | 推定の分散 |
+| 上位K | 256 | 合法手数の分布 |
+| safe の再提案の上限 | 8 | 補った回数と合法率 |
+| 対局の手数上限 | 80 | 対局の終局の分布 |
+
+## 学習基盤
+
+- `tools/learning_core` は origin の `claude/learning-core` を取り込んで使います（デバイス選択・モデル構築・checkpoint）。この環境は CUDA が無く、GPU は未確認です。
+- 学習の損失は `tools/learning_core` の学習ループを使わず、審判の二値を扱う専用ループ（`trainer.train`）です。
 
 ## 検査
 
-- `ctest -R tadashi_test`（審判、語彙、観測、報酬、学習、checkpoint、評価）
+- `ctest -R tadashi_test`（17 件）
 - `python3 tools/check_docs.py doc`、`python3 tools/check_links.py AGENTS.md doc/README.md`、`python3 tools/check_shortcuts.py`、`python3 tools/check_directives.py`
 
 ## 関連
 
 - [Preset と公式 AI の契約（設計案）](PRESET_CONTRACT_V1.md)
-- [手法移植の出典・ライセンス記録](../architecture/METHOD_PORTING_PROVENANCE.md)
+- 共通学習基盤: [LEARNING_CORE_V1](../training/LEARNING_CORE_V1.md)
 - Issue #317（Pure / Reference 技術の AI）、#217（履歴付き局面）、#205（親 Issue）

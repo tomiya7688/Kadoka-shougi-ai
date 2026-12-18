@@ -14,8 +14,10 @@ BASE_PIECES = "PLNSGBRK"
 PROMOTABLE_PIECES = "PLNSBR"
 # 持ち駒として数える駒種（玉は持ち駒にならない）
 HAND_PIECES = "PLNSGBR"
-HAND_SCALE = 18.0
-OBSERVATION_DIM = SQUARES * TOKEN_COUNT + len(HAND_PIECES) * 2 + 1
+# 持ち駒の枚数の最大値（歩は18枚）。枚数は 0〜18 の one-hot で表す（小さな数値の差に埋もれないため）
+HAND_MAX_COUNT = 18
+HAND_SLOTS = len(HAND_PIECES) * 2
+OBSERVATION_DIM = SQUARES * TOKEN_COUNT + HAND_SLOTS * (HAND_MAX_COUNT + 1) + 1
 
 
 # {
@@ -65,11 +67,11 @@ def parse_board(board: str) -> List[int]:
 
 
 # {
-#   "責務": {"parse_hands": "SFEN の持ち駒部から、先手・後手の駒種ごとの枚数を作る"},
-#   "処理": ["- は持ち駒なしとして扱う", "数字は次の駒の枚数とする", "先手（大文字）と後手（小文字）に分ける", "HAND_PIECES の順に枚数を並べる"],
+#   "責務": {"parse_hands": "SFEN の持ち駒部から、先手・後手の駒種ごとの枚数を one-hot の列にする"},
+#   "処理": ["- は持ち駒なしとして扱う", "数字は次の駒の枚数とする", "先手（大文字）と後手（小文字）に分ける", "HAND_PIECES の順に枚数を one-hot（0〜18）にして並べる"],
 #   "引数": {"hands": "SFEN の持ち駒部（例: 2P3p や -）"},
-#   "戻り値": {"counts": "先手7種・後手7種の枚数を正規化した14個の値"},
-#   "エラー": {"不正な持ち駒": "駒文字が持ち駒の対象外なら ValueError"}
+#   "戻り値": {"onehot": "先手7種・後手7種それぞれ19個の0/1（計266個）"},
+#   "エラー": {"ValueError": "駒文字が持ち駒の対象外、または枚数が上限を超える"}
 # }
 def parse_hands(hands: str) -> List[float]:
     black = [0] * len(HAND_PIECES)
@@ -87,14 +89,19 @@ def parse_hands(hands: str) -> List[float]:
             target = black if char.isupper() else white
             target[HAND_PIECES.index(kind)] += amount
             count = 0
-    return [value / HAND_SCALE for value in black + white]
+    values: List[float] = []
+    for amount in black + white:
+        if amount > HAND_MAX_COUNT:
+            raise ValueError(f"持ち駒の枚数が上限を超えています: {amount}")
+        values.extend(1.0 if amount == k else 0.0 for k in range(HAND_MAX_COUNT + 1))
+    return values
 
 
 # {
 #   "責務": {"encode_observation": "SFEN 1行から、モデルへ渡す観測ベクトルを作る（駒の識別のみ）"},
-#   "処理": ["盤面を識別番号にする", "升ごとに識別番号の one-hot を作る", "持ち駒の枚数を正規化して連結する", "手番（先手なら1）を連結する"],
+#   "処理": ["盤面を識別番号にする", "升ごとに識別番号の one-hot を作る", "持ち駒の枚数を one-hot にして連結する", "手番（先手なら1）を連結する"],
 #   "引数": {"sfen": "SFEN 1行（盤面 手番 持ち駒 手数）"},
-#   "戻り値": {"vector": "OBSERVATION_DIM 個の float のリスト"},
+#   "戻り値": {"vector": "OBSERVATION_DIM 個の float のリスト（盤 2349 + 持ち駒 266 + 手番 1）"},
 #   "エラー": {"不正なSFEN": "項目が4つでない・盤面や持ち駒が不正なら ValueError"}
 # }
 def encode_observation(sfen: str) -> List[float]:

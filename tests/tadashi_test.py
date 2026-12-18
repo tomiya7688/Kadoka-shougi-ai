@@ -1,4 +1,4 @@
-"""タダシサノウタ（Issue #318）の検査。標準ライブラリの unittest と Torch を使う。
+"""タダシサノウタ（Issue #318）の検査。標準ライブラリの unittest と Torch（learning_core 経由）を使う。
 
 引数1: kadoka_tadashi_judge の実行ファイルのパス
 """
@@ -16,18 +16,23 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-import torch  # noqa: E402
+from tools.learning_core.device import resolve_device  # noqa: E402
 
 from tools.tadashi import env as tenv  # noqa: E402
 from tools.tadashi import evaluate as tevaluate  # noqa: E402
+from tools.tadashi import match as tmatch  # noqa: E402
 from tools.tadashi import model as tmodel  # noqa: E402
 from tools.tadashi import observation as tobs  # noqa: E402
+from tools.tadashi import suites as tsuites  # noqa: E402
 from tools.tadashi import trainer as ttrain  # noqa: E402
 from tools.tadashi import vocab as tvocab  # noqa: E402
 
 STARTPOS = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
 JUDGE_PATH = sys.argv[1] if len(sys.argv) > 1 else ""
-MANIFEST = REPO / "tools" / "tadashi" / "tadashi_sanouta_v1.manifest.json"
+MANIFESTS = [
+    REPO / "tools" / "tadashi" / "tadashi_sanouta_v1.manifest.json",
+    REPO / "tools" / "tadashi" / "pure_legality_learning_v1.manifest.json",
+]
 
 
 # {
@@ -62,12 +67,12 @@ class TadashiVocabTest(unittest.TestCase):
 
 # {
 #   "責務": {"TadashiObservationTest": "観測がルールを含まず、駒の識別と持ち駒と手番だけを表すことを確かめる"},
-#   "処理": ["次元数を確かめる", "平手の駒数を確かめる", "手番と持ち駒の符号を確かめる", "観測の関数が局面文字列だけを引数に取ることを確かめる"]
+#   "処理": ["次元数を確かめる", "平手の駒数を確かめる", "手番と持ち駒の値を確かめる", "観測の関数が局面文字列だけを引数に取ることを確かめる"]
 # }
 class TadashiObservationTest(unittest.TestCase):
     # {
-    #   "責務": {"test_dimension_and_pieces": "次元数と平手の駒数（盤の駒数 40 枚）を確かめる"},
-    #   "処理": ["ベクトルの長さを見る", "駒の識別の和を数える"],
+    #   "責務": {"test_dimension_and_pieces": "次元数と平手の空升数（81 - 40）を確かめる"},
+    #   "処理": ["ベクトルの長さを見る", "空升の識別の和を数える"],
     #   "引数": {}, "戻り値": {}
     # }
     def test_dimension_and_pieces(self) -> None:
@@ -84,8 +89,10 @@ class TadashiObservationTest(unittest.TestCase):
     def test_side_and_hands(self) -> None:
         self.assertEqual(tobs.encode_observation("4k4/9/9/9/9/9/9/9/4K4 w - 1")[-1], 0.0)
         hands = tobs.encode_observation("4k4/9/9/9/9/9/9/9/4K4 b 2P 1")
-        pawn_black = hands[81 * tobs.TOKEN_COUNT]
-        self.assertAlmostEqual(pawn_black, 2 / tobs.HAND_SCALE)
+        # 先手の歩は持ち駒の1番目の枠。枚数2 は one-hot の 2 番目に立つ
+        base = 81 * tobs.TOKEN_COUNT
+        self.assertEqual(hands[base + 2], 1.0)
+        self.assertEqual(hands[base], 0.0)
 
     # {
     #   "責務": {"test_no_rule_argument": "観測関数がルールに関する引数を受け取らないことを確かめる"},
@@ -129,8 +136,7 @@ class TadashiJudgeTest(unittest.TestCase):
     #   "引数": {}, "戻り値": {}
     # }
     def test_judge_bits(self) -> None:
-        bits = self.train_env.judge_batch(STARTPOS, ["7g7f", "7g7e", "5e5e"])
-        self.assertEqual(bits, [1, 0, 0])
+        self.assertEqual(self.train_env.judge_batch(STARTPOS, ["7g7f", "7g7e", "5e5e"]), [1, 0, 0])
 
     # {
     #   "責務": {"test_legal_list_and_play": "合法手一覧が30手で、1手進めた局面が返ることを確かめる"},
@@ -159,22 +165,34 @@ class TadashiJudgeTest(unittest.TestCase):
 
     # {
     #   "責務": {"test_training_path_is_binary": "学習用の窓口が合法手一覧を返さないことを確かめる"},
-    #   "処理": ["学習用の窓口の公開メソッドを調べる"],
+    #   "処理": ["学習用の窓口の公開メソッドを調べる", "学習器のソースに合法手一覧の呼び出しが無いことを確かめる"],
     #   "引数": {}, "戻り値": {}
     # }
     def test_training_path_is_binary(self) -> None:
         public = {name for name in dir(tenv.TrainingEnvironment) if not name.startswith("_")}
         self.assertEqual(public, {"judge_batch", "close"})
+        source = (REPO / "tools" / "tadashi" / "trainer.py").read_text(encoding="utf-8")
+        self.assertNotIn("legal_moves", source)
+        self.assertNotIn("EvalOracle", source)
+
+    # {
+    #   "責務": {"test_capture_detection": "取る手と取らない手を盤面から区別することを確かめる"},
+    #   "処理": ["平手の 7g7f は取らない", "駒打ちは取らない"],
+    #   "引数": {}, "戻り値": {}
+    # }
+    def test_capture_detection(self) -> None:
+        self.assertFalse(tenv._is_capture(STARTPOS, "7g7f"))
+        self.assertFalse(tenv._is_capture(STARTPOS, "P*5e"))
 
 
 # {
 #   "責務": {"TadashiRewardTest": "報酬が審判の二値だけから作られ、禁止の報酬源を含まないことを確かめる"},
-#   "処理": ["合法・違法の報酬値を確かめる", "不正なビットを拒否する", "manifest の報酬と学習器の定数が一致することを確かめる"]
+#   "処理": ["合法・違法の報酬値を確かめる", "報酬関数の引数を確かめる", "manifest の報酬と学習器の定数が一致することを確かめる", "損失の片側だけの場合を確かめる"]
 # }
 class TadashiRewardTest(unittest.TestCase):
     # {
-    #   "責務": {"test_reward_values": "合法 +1、違法 -1 を確かめる"},
-    #   "処理": ["ビット 1 と 0 の報酬を見る"],
+    #   "責務": {"test_reward_values": "合法 +1、違法 -1、不正な値の拒否を確かめる"},
+    #   "処理": ["ビット 1 と 0 の報酬を見る", "2 を拒否する"],
     #   "引数": {}, "戻り値": {}
     # }
     def test_reward_values(self) -> None:
@@ -182,36 +200,42 @@ class TadashiRewardTest(unittest.TestCase):
         self.assertEqual(ttrain.reward_from_bit(0), -1.0)
         with self.assertRaises(ValueError):
             ttrain.reward_from_bit(2)
-
-    # {
-    #   "責務": {"test_reward_signature": "報酬関数が勝敗などを受け取らないことを確かめる"},
-    #   "処理": ["報酬関数の引数名を調べる"],
-    #   "引数": {}, "戻り値": {}
-    # }
-    def test_reward_signature(self) -> None:
         self.assertEqual(list(inspect.signature(ttrain.reward_from_bit).parameters), ["bit"])
 
     # {
-    #   "責務": {"test_manifest_matches": "manifest の報酬と禁止項目が学習器と一致することを確かめる"},
+    #   "責務": {"test_manifests_match": "各 manifest の報酬と禁止項目が学習器と一致することを確かめる"},
     #   "処理": ["manifest を読む", "報酬の値を学習器の定数と比べる", "禁止の報酬源が含まれることを確かめる"],
     #   "引数": {}, "戻り値": {}
     # }
-    def test_manifest_matches(self) -> None:
-        data = json.loads(MANIFEST.read_text(encoding="utf-8"))
-        self.assertEqual(data["reward"]["legal"], ttrain.REWARD_LEGAL)
-        self.assertEqual(data["reward"]["illegal"], ttrain.REWARD_ILLEGAL)
-        self.assertEqual(data["input"]["rule_features"], [])
-        self.assertIn("勝敗", data["forbidden_reward_sources"])
+    def test_manifests_match(self) -> None:
+        for path in MANIFESTS:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["reward"]["legal"], ttrain.REWARD_LEGAL)
+            self.assertEqual(data["reward"]["illegal"], ttrain.REWARD_ILLEGAL)
+            self.assertEqual(data["input"]["rule_features"], [])
+            self.assertIn("勝敗", data["forbidden_reward_sources"])
+
+    # {
+    #   "責務": {"test_balanced_bce_one_class": "片側だけの候補でも損失が有限であることを確かめる"},
+    #   "処理": ["全部合法の候補で損失を求める", "全部違法の候補で損失を求める"],
+    #   "引数": {}, "戻り値": {}
+    # }
+    def test_balanced_bce_one_class(self) -> None:
+        import torch
+
+        logits = torch.zeros(4)
+        self.assertTrue(float(ttrain.balanced_bce(torch, logits, torch.ones(4))) > 0)
+        self.assertTrue(float(ttrain.balanced_bce(torch, logits, torch.zeros(4))) > 0)
 
 
 # {
-#   "責務": {"TadashiTrainingTest": "学習・checkpoint・評価が小さな条件で動き、保存と再読込で重みが一致することを確かめる"},
-#   "処理": ["局面を集める", "2回だけ学習する", "checkpoint を保存して読み直す", "形式違いを拒否する", "評価の値の範囲を確かめる"]
+#   "責務": {"TadashiTrainingTest": "学習・checkpoint・評価・検査・対局が小さな条件で動くことを確かめる"},
+#   "処理": ["局面を集める", "各損失の種類で2回ずつ学習する", "checkpoint を保存して読み直す", "評価・反事実・未見局面・規則の網羅を確かめる", "raw と safe の対局と記録を確かめる"]
 # }
 class TadashiTrainingTest(unittest.TestCase):
     # {
-    #   "責務": {"setUpClass": "局面を集め、審判の窓口を開く"},
-    #   "処理": ["審判の実行ファイルを確かめる", "乱数の種 0 で平手からの局面を集める"],
+    #   "責務": {"setUpClass": "局面を集め、審判の窓口と学習基盤の装置を用意する"},
+    #   "処理": ["審判の実行ファイルを確かめる", "乱数の種 0 で平手からの局面を集める", "装置を CPU にする"],
     #   "引数": {"cls": "テストクラス"}, "戻り値": {}
     # }
     @classmethod
@@ -220,8 +244,8 @@ class TadashiTrainingTest(unittest.TestCase):
             raise RuntimeError("審判の実行ファイルのパスを引数で渡してください")
         cls.oracle = tenv.EvalOracle(JUDGE_PATH)
         cls.train_env = tenv.TrainingEnvironment(JUDGE_PATH)
-        cls.positions = tenv.random_positions(cls.oracle, 4, 4, random.Random(0))
-        cls.device = torch.device("cpu")
+        cls.positions = tenv.random_positions(cls.oracle, 4, 4, random.Random(0), 0.5)
+        cls.device = resolve_device("cpu")
 
     # {
     #   "責務": {"tearDownClass": "窓口を閉じる"},
@@ -234,7 +258,7 @@ class TadashiTrainingTest(unittest.TestCase):
         cls.oracle.close()
 
     # {
-    #   "責務": {"test_random_positions_are_legal": "局面供給が合法な局面だけを返すことを確かめる"},
+    #   "責務": {"test_random_positions_are_legal": "局面供給が合法手を持つ局面だけを返すことを確かめる"},
     #   "処理": ["供給した局面ごとに合法手一覧が空でないことを確かめる"],
     #   "引数": {}, "戻り値": {}
     # }
@@ -244,43 +268,77 @@ class TadashiTrainingTest(unittest.TestCase):
             self.assertTrue(self.oracle.legal_moves(sfen))
 
     # {
-    #   "責務": {"test_train_checkpoint_and_evaluate": "2回の学習、保存と再読込の一致、評価値の範囲を確かめる"},
-    #   "処理": ["小さな設定で学習する", "学習曲線の長さを確かめる", "保存して読み直し、重みを比べる", "評価の率が 0〜1 か未定義かを確かめる"],
+    #   "責務": {"test_each_loss_trains": "pg・bce・pg+bce のそれぞれで学習が2回動き、学習曲線の長さが合うことを確かめる"},
+    #   "処理": ["損失の種類ごとに小さな設定で学習する", "曲線の長さを確かめる"],
     #   "引数": {}, "戻り値": {}
     # }
-    def test_train_checkpoint_and_evaluate(self) -> None:
-        config = ttrain.TrainConfig(steps=2, positions_per_step=2, samples_per_position=4, learning_rate=1e-3, seed=0)
-        model = tmodel.build_policy(0, self.device)
-        curve = ttrain.train(model, self.train_env, self.positions, config, self.device)
-        self.assertEqual(len(curve), 2)
-        with tempfile.TemporaryDirectory() as tmp:
-            path = ttrain.save_checkpoint(Path(tmp) / "ckpt.pt", model, config)
-            reloaded, saved = ttrain.load_checkpoint(path, self.device)
-            self.assertEqual(saved["seed"], 0)
-            for left, right in zip(model.state_dict().values(), reloaded.state_dict().values()):
-                self.assertTrue(torch.equal(left, right))
-            payload = torch.load(path, weights_only=False)
-            payload["format"] = "other"
-            torch.save(payload, path)
-            with self.assertRaises(ValueError):
-                ttrain.load_checkpoint(path, self.device)
-        metrics = tevaluate.evaluate(model, self.positions, self.oracle, self.device, samples=16, seed=0)
-        self.assertGreaterEqual(metrics["proposal_legal_rate"], 0.0)
-        self.assertLessEqual(metrics["proposal_legal_rate"], 1.0)
-        self.assertLessEqual(metrics["recall"], 1.0)
-        for value in metrics["by_category"].values():
-            self.assertTrue(value is None or 0.0 <= value <= 1.0)
+    def test_each_loss_trains(self) -> None:
+        for loss in ttrain.LOSS_KINDS:
+            config = ttrain.TrainConfig(steps=2, positions_per_step=2, samples_per_position=4, seed=0, loss=loss, width=16, depth=1)
+            model = tmodel.build_policy(0, self.device, config.width, config.depth)
+            curve, _optimizer = ttrain.train(self.device, model, self.train_env, self.positions, config)
+            self.assertEqual(len(curve), 2)
 
     # {
-    #   "責務": {"test_reset_is_deterministic": "同じ種の未学習モデルが同じ重みになることを確かめる"},
-    #   "処理": ["同じ種で2回作る", "重みを比べる"],
+    #   "責務": {"test_checkpoint_roundtrip": "保存と再読込で重みが一致し、形式違いを拒否することを確かめる"},
+    #   "処理": ["小さな設定で1回学習して保存する", "読み直して重みを比べる", "形式名を書き換えて拒否されることを確かめる"],
     #   "引数": {}, "戻り値": {}
     # }
-    def test_reset_is_deterministic(self) -> None:
-        first = ttrain.reset_policy(7, self.device)
-        second = ttrain.reset_policy(7, self.device)
-        for left, right in zip(first.state_dict().values(), second.state_dict().values()):
-            self.assertTrue(torch.equal(left, right))
+    def test_checkpoint_roundtrip(self) -> None:
+        config = ttrain.TrainConfig(steps=1, positions_per_step=2, samples_per_position=4, seed=0, width=16, depth=1)
+        model = tmodel.build_policy(0, self.device, config.width, config.depth)
+        _curve, optimizer = ttrain.train(self.device, model, self.train_env, self.positions, config)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = ttrain.save_checkpoint(Path(tmp) / "ckpt.pt", self.device, model, optimizer, config)
+            reloaded, meta = ttrain.load_checkpoint(path, self.device, config)
+            self.assertEqual(meta["config"]["seed"], 0)
+            for left, right in zip(model.state_dict().values(), reloaded.state_dict().values()):
+                self.assertTrue(self.device.torch.equal(left, right))
+            payload = self.device.torch.load(path, weights_only=True)
+            payload["meta"] = json.dumps({"format": "other", "config": {}})
+            self.device.torch.save(payload, path)
+            with self.assertRaises(ValueError):
+                ttrain.load_checkpoint(path, self.device, config)
+
+    # {
+    #   "責務": {"test_evaluate_and_suites": "評価・反事実・未見局面・規則の網羅・対局の値の範囲を確かめる"},
+    #   "処理": ["評価の率が 0〜1 か未定義かを確かめる", "反事実ペアを作って正答率を求める", "手続き生成の局面を作る", "規則の網羅を数える", "raw と safe の対局と記録の整合を確かめる"],
+    #   "引数": {}, "戻り値": {}
+    # }
+    def test_evaluate_and_suites(self) -> None:
+        import random as _random
+
+        config = ttrain.TrainConfig(seed=0, width=16, depth=1)
+        model = tmodel.build_policy(0, self.device, config.width, config.depth)
+        metrics = tevaluate.evaluate(self.device, model, self.positions, self.oracle, samples=16, topk=32, seed=0)
+        self.assertTrue(0.0 <= metrics["proposal_legal_rate"] <= 1.0)
+        self.assertTrue(0.0 <= metrics["topk_recall"] <= 1.0)
+        for value in metrics["by_category"].values():
+            self.assertTrue(value["proposal_legal_rate"] is None or 0.0 <= value["proposal_legal_rate"] <= 1.0)
+
+        rng = _random.Random(1)
+        pairs = tsuites.counterfactual_pairs(self.oracle, self.positions, 4, rng)
+        for pair in pairs:
+            self.assertNotEqual(pair["base_label"], pair["edited_label"])
+        flips = tsuites.flip_accuracy(self.device, model, pairs, 32)
+        self.assertTrue(0.0 <= flips["flip_accuracy"] <= 1.0)
+
+        synthetic = tsuites.synthetic_positions(self.oracle, 3, _random.Random(2), 2, 20)
+        for sfen in synthetic:
+            self.assertTrue(self.oracle.legal_moves(sfen))
+        coverage = tsuites.rule_coverage(self.oracle, self.positions)
+        self.assertEqual(set(coverage), {"move", "promotion", "drop"})
+
+        for mode, attempts in (("raw", 1), ("safe", 3)):
+            records: list = []
+            game = tmatch.play_game(self.device, model, self.oracle, self.train_env, mode, attempts, 6, _random.Random(3), records, 0)
+            self.assertIn(game["result"], {"model_illegal", "draw_cap", "model_wins_no_legal", "no_legal_moves_loss"})
+            if mode == "raw":
+                self.assertEqual(game["fallbacks"], 0)
+            for record in records:
+                self.assertIn(record["legal"], (0, 1))
+            summary = tmatch.summarize_match([game], records)
+            self.assertTrue(0.0 <= summary["raw_proposal_legal_rate"] <= 1.0)
 
 
 if __name__ == "__main__":

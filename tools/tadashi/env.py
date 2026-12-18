@@ -8,6 +8,9 @@ import subprocess
 from pathlib import Path
 from typing import List
 
+from .observation import parse_board
+from .vocab import square_index
+
 
 # {
 #   "責務": {"JudgeProcess": "審判プロセス（kadoka_tadashi_judge）と1行ずつ要求・応答をやり取りする"},
@@ -147,12 +150,12 @@ class EvalOracle:
 
 # {
 #   "責務": {"random_positions": "合法手をランダムに選んで進め、指定手数の局面を集める（評価と学習の局面の供給）"},
-#   "処理": ["平手から始める", "各手で合法手一覧を取る", "乱数で1手選んで進める", "合法手が無い局面で止める"],
-#   "引数": {"oracle": "審判の窓口", "count": "集める局面数", "plies": "各対局で進める手数", "rng": "乱数生成器"},
+#   "処理": ["平手から始める", "各手で合法手一覧を取る", "捕獲する手を capture_bias の確率で優先する（局面の分布を変える環境側のカリキュラム）", "乱数で1手選んで進める", "合法手が無い局面で止める"],
+#   "引数": {"oracle": "審判の窓口", "count": "集める局面数", "plies": "各対局で進める手数", "rng": "乱数生成器", "capture_bias": "捕獲する手を選ぶ確率（0 で一様）"},
 #   "戻り値": {"positions": "局面の SFEN の列"},
-#   "補足": ["局面の供給は環境側の処理で、モデルの入力にはならない"]
+#   "補足": ["局面の供給は環境側の処理で、モデルの入力にはならない", "捕獲の優先は持ち駒を作るためで、どの手が合法かは審判だけが決める"]
 # }
-def random_positions(oracle: EvalOracle, count: int, plies: int, rng) -> List[str]:
+def random_positions(oracle: EvalOracle, count: int, plies: int, rng, capture_bias: float = 0.0) -> List[str]:
     startpos = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
     positions: List[str] = []
     while len(positions) < count:
@@ -161,8 +164,27 @@ def random_positions(oracle: EvalOracle, count: int, plies: int, rng) -> List[st
             moves = sorted(oracle.legal_moves(sfen))
             if not moves:
                 break
-            sfen = oracle.play(sfen, rng.choice(moves))
+            chosen = rng.choice(moves)
+            if capture_bias > 0.0 and rng.random() < capture_bias:
+                captures = [usi for usi in moves if _is_capture(sfen, usi)]
+                if captures:
+                    chosen = rng.choice(captures)
+            sfen = oracle.play(sfen, chosen)
             positions.append(sfen)
             if len(positions) >= count:
                 break
     return positions[:count]
+
+
+# {
+#   "責務": {"_is_capture": "指し手が相手の駒を取るか（升が空でないか）を、局面の盤面から判定する"},
+#   "処理": ["盤面を読む", "移動先の升の駒を見る", "空升なら取らない"],
+#   "引数": {"sfen": "局面の SFEN", "usi": "指し手（駒打ちは取らない）"},
+#   "戻り値": {"capture": "取るなら True"}
+# }
+def _is_capture(sfen: str, usi: str) -> bool:
+    # 駒打ちは移動先が空升なので取らない
+    if "*" in usi:
+        return False
+    cells = parse_board(sfen.split(" ")[0])
+    return cells[square_index(usi[2:4])] != 0
