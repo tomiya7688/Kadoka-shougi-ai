@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 import shogi
@@ -46,11 +46,16 @@ def outcome_for_side(result: str, a_is_black: bool, turn_is_black: bool) -> floa
 #     "教師 target は合議（RichTarget）、価値は局の結果、特権の記録は各専門家の最善手と不一致",
 #     "metadata の provenance を自分のリーグの ID にする"
 #   ],
-#   "引数": {"games": "games.jsonl の記録の列", "own_league_id": "自分のリーグの ID", "experts": "KadokaSearchExpert の列"},
+#   "引数": {"games": "games.jsonl の記録の列", "own_league_id": "自分のリーグの ID", "experts": "KadokaSearchExpert の列", "max_plies": "各局の先頭からこの手数までを使う（省略時は全部）"},
 #   "戻り値": {"samples": "TeacherSample の列"},
 #   "エラー": {"ValueError": "棋譜が不正、または合法でない手がある"}
 # }
-def samples_from_games(games: Sequence[Dict[str, Any]], own_league_id: str, experts: Sequence[KadokaSearchExpert]) -> List[TeacherSample]:
+def samples_from_games(
+    games: Sequence[Dict[str, Any]],
+    own_league_id: str,
+    experts: Sequence[KadokaSearchExpert],
+    max_plies: Optional[int] = None,
+) -> List[TeacherSample]:
     schema = yuna_schema()
     committee = TeacherCommittee(list(experts), units=COMMITTEE_UNITS)
     samples: List[TeacherSample] = []
@@ -60,6 +65,8 @@ def samples_from_games(games: Sequence[Dict[str, Any]], own_league_id: str, expe
         steps, _ = replay_moves(usi_moves)
         history: List[int] = []
         for ply, (board, move, idx) in enumerate(steps):
+            if max_plies is not None and ply >= max_plies:
+                break
             outcome = outcome_for_side(rec["result"], a_is_black, board.turn == shogi.BLACK)
             state = TeacherState(moves=usi_moves[:ply], board=board, outcome=outcome)
             target: RichTarget = committee.evaluate(state)

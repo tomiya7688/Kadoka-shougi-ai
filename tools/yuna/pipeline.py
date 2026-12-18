@@ -33,6 +33,8 @@ DEFAULT_ASSISTANT_ALPHA = 0.5
 # 中間教師の温度の初期値と減衰（仮の値、#316 実測後に定義）
 ASSISTANT_T0 = 2.0
 ASSISTANT_DECAY = 0.5
+# 漏洩検査に使う先頭のサンプル数（検査は生徒を全件に流すため、件数を抑える。仮の値、#316 実測後に定義）
+DEFAULT_LEAKAGE_SAMPLES = 64
 
 
 # {
@@ -91,7 +93,8 @@ def assistant_targets(samples: Sequence[TeacherSample], alpha: float) -> List[Te
 #     "config": "DistillConfig", "epochs_easy": "易しい段のエポック数", "epochs_all": "全体の段のエポック数",
 #     "requested_device": "auto・cpu・gpu", "schema": "省略時は yuna_schema()",
 #     "capacity": "生徒の容量（難易度の上限、既定は仮の値 #316）", "assistant_alpha": "中間教師の混合の重み",
-#     "belief_fn": "TeacherSample を受けて信念 target を返す関数（省略時は教師 target をそのまま使う）"
+#     "belief_fn": "TeacherSample を受けて信念 target を返す関数（省略時は教師 target をそのまま使う）",
+#     "leakage_samples": "漏洩検査に使う先頭のサンプル数（既定は仮の値 #316）"
 #   },
 #   "戻り値": {"report": "学習結果・除外件数・漏洩検査の結果を含む辞書"},
 #   "副作用": ["work_dir に shard とチェックポイントを書く"],
@@ -109,6 +112,7 @@ def run_yuna_training(
     capacity: float = DEFAULT_CAPACITY,
     assistant_alpha: float = DEFAULT_ASSISTANT_ALPHA,
     belief_fn: Optional[Callable[[TeacherSample], RichTarget]] = None,
+    leakage_samples: int = DEFAULT_LEAKAGE_SAMPLES,
 ) -> Dict[str, Any]:
     schema = schema or yuna_schema()
     own, excluded = select_own_league(samples, own_league_id)
@@ -137,11 +141,12 @@ def run_yuna_training(
     stages = [s for s in stages if s.epochs > 0]
     result = train_student(config, stages, requested_device=requested_device, ckpt_dir=work / "ckpt")
     student = student_fn(result["model"])
+    probe = own[: max(1, leakage_samples)]
     leakage: List[LeakageResult] = run_leakage_ci(
         student,
         schema,
-        [to_observation(s) for s in own],
-        metadata_samples=[s.metadata for s in own],
+        [to_observation(s) for s in probe],
+        metadata_samples=[s.metadata for s in probe],
     )
     return {
         "own_league_id": own_league_id,

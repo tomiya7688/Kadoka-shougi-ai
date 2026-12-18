@@ -43,6 +43,8 @@ MATCH = _TOOLS / "usi_match" / "usi_match.py"
 OWN_LEAGUE_ID = "yuna-main"
 NAME_G0 = "yuna-g0"
 NAME_G1 = "yuna-g1"
+# 教師サンプルに使う各局の先頭の手数（時間の都合の仮の値、#316 実測後に定義）
+DEFAULT_SAMPLE_PLIES = 80
 
 
 # {
@@ -131,6 +133,8 @@ def run_cycle(
     epochs_easy: int,
     epochs_all: int,
     seed: int,
+    sample_plies: int = DEFAULT_SAMPLE_PLIES,
+    reuse_selfplay: bool = False,
 ) -> Dict[str, Any]:
     if selfplay_games % 2 or match_games % 2:
         raise ValueError("局数は偶数にしてください")
@@ -143,15 +147,19 @@ def run_cycle(
     g0_bundle = workdir / "g0" / "model.bundle"
     save_bundle(g0_bundle, g0, N_IN, POLICY_DIM, width, depth)
 
-    selfplay = run_match(
-        match_config(NAME_G0, g0_bundle, NAME_G0, g0_bundle, selfplay_games, max_plies, seed),
-        workdir / "selfplay",
-        "自己対局 g0",
-    )
+    selfplay_dir = workdir / "selfplay"
+    if reuse_selfplay and (selfplay_dir / "games.jsonl").exists():
+        selfplay = {"games_path": selfplay_dir / "games.jsonl", "summary": json.loads((selfplay_dir / "summary.json").read_text(encoding="utf-8"))}
+    else:
+        selfplay = run_match(
+            match_config(NAME_G0, g0_bundle, NAME_G0, g0_bundle, selfplay_games, max_plies, seed),
+            selfplay_dir,
+            "自己対局 g0",
+        )
     games = read_games(selfplay["games_path"])
     experts = [KadokaSearchExpert(kadoka_engine, 1), KadokaSearchExpert(kadoka_engine, 3)]
     try:
-        samples = samples_from_games(games, OWN_LEAGUE_ID, experts)
+        samples = samples_from_games(games, OWN_LEAGUE_ID, experts, max_plies=sample_plies)
     finally:
         for e in experts:
             e.close()
@@ -227,6 +235,8 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--epochs-easy", type=int, default=2)
     parser.add_argument("--epochs-all", type=int, default=4)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--sample-plies", type=int, default=DEFAULT_SAMPLE_PLIES)
+    parser.add_argument("--reuse-selfplay", action="store_true", help="既存の自己対局の棋譜を使う")
     args = parser.parse_args(argv)
     result = run_cycle(
         Path(args.workdir),
@@ -239,6 +249,8 @@ def main(argv: List[str] | None = None) -> int:
         args.epochs_easy,
         args.epochs_all,
         args.seed,
+        sample_plies=args.sample_plies,
+        reuse_selfplay=args.reuse_selfplay,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     return 0
