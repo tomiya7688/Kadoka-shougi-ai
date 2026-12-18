@@ -144,4 +144,24 @@ struct LeagueMetrics {
 [[nodiscard]] std::map<std::pair<std::string, std::string>, LeagueMetrics>
 matchup_matrix(const std::vector<GameRecord>& games);
 
+/* {
+  "責務": "SacrificeSample: 1回の自駒の損失（相手の捕獲）と、その前後の自軍の個体数を保持する（捨て駒の利得の入力）",
+  "フィールド": {"lost_piece": "失った駒の種類", "population_before": "損失の前の自軍の個体数", "population_after": "N手後の自軍の個体数"}
+} */
+struct SacrificeSample {
+    shogi::PieceType lost_piece{shogi::PieceType::None};
+    int population_before{0};
+    int population_after{0};
+};
+
+/* {
+  "責務": "sacrifice_roi_by_piece: 失った駒の種類ごとに、個体数の変化の平均（捨て駒の利得）を求める",
+  "処理": ["1: 種類ごとに（後 − 前）を集計する", "2: 件数で割って平均にする"],
+  "引数": {"samples": "損失の記録の列"},
+  "戻り値": "種類から平均の変化への対応（記録が無い種類は含まない）",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+[[nodiscard]] std::map<shogi::PieceType, double> sacrifice_roi_by_piece(const std::vector<SacrificeSample>& samples);
+
 } // namespace kadoka::population

@@ -108,4 +108,25 @@ std::map<std::pair<std::string, std::string>, LeagueMetrics> matchup_matrix(cons
     return result;
 }
 
+/* {
+  "責務": "sacrifice_roi_by_piece: 失った駒の種類ごとに、個体数の変化の平均（捨て駒の利得）を求める",
+  "処理": ["1: 種類ごとに（後 − 前）を集計する", "2: 件数で割って平均にする"],
+  "引数": {"samples": "損失の記録の列"},
+  "戻り値": "種類から平均の変化への対応（記録が無い種類は含まない）",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::map<shogi::PieceType, double> sacrifice_roi_by_piece(const std::vector<SacrificeSample>& samples) {
+    std::map<shogi::PieceType, std::pair<double, int>> sums;
+    for (const auto& sample : samples) {
+        auto& [total, count] = sums[sample.lost_piece];
+        total += sample.population_after - sample.population_before;
+        ++count;
+    }
+    std::map<shogi::PieceType, double> result;
+    for (const auto& [piece, sum] : sums)
+        result[piece] = sum.first / sum.second;
+    return result;
+}
+
 } // namespace kadoka::population

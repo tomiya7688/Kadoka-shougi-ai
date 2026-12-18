@@ -110,6 +110,7 @@ std::string config_identity(const SakeyoiConfig& config, std::string_view model_
     id += "/correction=" + std::to_string(config.weights.piece_value_correction_percent);
     id += "/risk=" + std::string(config.risk == RiskMode::Adaptive ? "adaptive" : "fixed");
     id += "/nodes=" + std::to_string(config.node_limit);
+    id += "/king_safety=" + std::to_string(config.king_safety_percent);
     id += "/model=" + (learned && !model_digest.empty() ? std::string(model_digest) : std::string("none"));
     return id;
 }
@@ -199,6 +200,12 @@ std::optional<shogi::Move> SakeyoiEngine::choose_move(const shogi::Position& pos
 
     if (config_.evaluator == EvaluatorKind::Learned) {
         const LearnedPopulationEvaluator evaluator(*model_);
+        if (config_.search == SearchKind::Pvs)
+            return pvs_search(evaluator, position, options).best_move;
+        return alpha_beta::AlphaBetaSearch(evaluator).search(position, options).best_move;
+    }
+    if (config_.king_safety_percent > 0) {
+        const KingAwarePopulationEvaluator evaluator(weights, config_.king_safety_percent);
         if (config_.search == SearchKind::Pvs)
             return pvs_search(evaluator, position, options).best_move;
         return alpha_beta::AlphaBetaSearch(evaluator).search(position, options).best_move;

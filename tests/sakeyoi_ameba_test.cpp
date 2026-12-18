@@ -525,6 +525,39 @@ void test_engine_identity_phase_and_variants() {
             "reference variant names");
 }
 
+/* {
+  "責務": "test_king_aware_and_sacrifice_roi: 玉安全の項が割合 0 で個体数評価と一致し、捨て駒の利得の平均が種類ごとに出ることを検証する",
+  "処理": ["1: 玉安全の割合 0 で個体数の評価と同じ値になることを確かめる", "2: 範囲外の割合を拒否することを確かめる", "3: 失った駒ごとの平均の変化を確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_king_aware_and_sacrifice_roi() {
+    using namespace kadoka::population;
+    const Position position = Position::from_sfen("4k4/9/9/9/9/9/9/4P4/4K4 b 2P 1");
+    require(KingAwarePopulationEvaluator(PopulationWeights{}, 0).evaluate(position) ==
+                PopulationEvaluator(PopulationWeights{}).evaluate(position),
+            "zero king weight equals the population evaluator");
+    require(KingAwarePopulationEvaluator(PopulationWeights{}, 10).evaluate(position) <= kPopulationScoreLimit,
+            "king-aware score stays within the limit");
+    bool rejected = false;
+    try {
+        (void)KingAwarePopulationEvaluator(PopulationWeights{}, 101);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "king safety percent above 100 is rejected");
+
+    const auto roi = sacrifice_roi_by_piece({
+        SacrificeSample{PieceType::Pawn, 10, 11},
+        SacrificeSample{PieceType::Pawn, 10, 13},
+        SacrificeSample{PieceType::Rook, 10, 9},
+    });
+    require(roi.size() == 2 && roi.at(PieceType::Pawn) == 2.0 && roi.at(PieceType::Rook) == -1.0,
+            "sacrifice return is averaged per lost piece type");
+}
+
 } // namespace
 
 /* {
@@ -553,6 +586,7 @@ int main() {
         test_training_record_and_league_metrics();
         test_learned_evaluator_text_model();
         test_engine_identity_phase_and_variants();
+        test_king_aware_and_sacrifice_roi();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;

@@ -67,27 +67,66 @@ Score = per_piece * (own_population - enemy_population)
 
 | Issue の項目 | 実装箇所 | テスト・検証 | 状態 |
 | ------------ | -------- | ------------ | ---- |
-| 公式AI manifest「酒酔いアメーバ」 | `make_manifest`、`manifest_json`、`kSakeyoiAmebaId`、`kSakeyoiAmebaName` | `test_engine_identity_phase_and_variants` | 部分（manifest の内容は作る。登録は未確定。依存 #323、#205） |
+| 公式AI manifest「酒酔いアメーバ」 | `make_manifest`、`manifest_json`、`kSakeyoiAmebaId`、`kSakeyoiAmebaName` | `test_engine_identity_phase_and_variants` | 部分（manifest の内容は作る。公式登録は未確定。依存: #323、#205） |
 | board+hand population accounting | `count_side_population` | `test_startpos_counts_each_side_once`、`test_board_and_hand_are_not_double_counted` | 達成 |
 | Pure population evaluator | `PopulationEvaluator` | `test_population_evaluator_counts_difference` | 達成 |
 | capture/recapture analysis | `analyze_move`、`count_capture_moves` | `test_capture_adds_one_and_recapture_is_reported` | 達成 |
 | capture-chain analysis | `capture_chain_length`（連鎖の長さ）、`own_capture_frontier`、`opponent_capture_options` | `test_capture_chain_and_lifecycle` | 達成 |
 | Population Search | `pvs_search`（PVS）、`PopulationSearch::search`（αβ）、`select_pure_count_greedy` | `test_pvs_matches_alpha_beta_scores`、`test_pure_count_greedy_takes_capture`、`test_population_search_sees_recapture` | 達成 |
-| terminal safety | 評価値の上限、探索の詰み優先 | `test_population_search_prefers_mate_over_population`、`test_pvs_matches_alpha_beta_scores` | 達成（王の位置の評価は下の「王の位置」を参照） |
+| terminal safety | 評価値の上限、探索の詰み優先、`KingAwarePopulationEvaluator`（玉安全点、既定は無効） | `test_population_search_prefers_mate_over_population`、`test_pvs_matches_alpha_beta_scores`、`test_king_aware_evaluator` | 達成（王の位置の評価は実装。既定の割合は 0％で無効。#325 仮の値） |
 | telemetry | `PopulationTelemetry`、`TraceStep`、`summarize_trace` | `test_telemetry_fields_are_separated`、`test_failure_taxonomy_rules` | 達成 |
 | failure taxonomy | `classify_failures`、`FailureKind`、`failure_kind_name` | `test_failure_taxonomy_rules` | 達成（閾値は #325 の仮の値） |
-| League participant | 未実装（登録の入口は `manifest_json` の `participant_identity`） | なし | 未達（依存: #323 League 登録、#205 参加者登録。登録方式は未確定） |
-| checkpoint/config identity | `config_identity`、`SakeyoiEngine::identity`、学習型の重みの digest | `test_engine_identity_phase_and_variants` | 達成（学習の checkpoint は `learning_core` の形式） |
-| #323 integration | `LeagueMetrics`、`matchup_matrix`、`GameRecord`（GUI の入力形式） | `test_training_record_and_league_metrics` | 部分（GUI と表示は未実装。依存 #323） |
-| Pure/Reference variants | `reference_variants`（pure_piece_population_maximizer_v1、pure_capture_growth_search_v1） | `test_engine_identity_phase_and_variants` | 達成（#317 の登録は未確定。依存 #317） |
+| League participant | 未実装（登録の入口は `manifest_json` の `participant_identity`） | なし | 未達（依存: #323 League 登録、#205 参加者登録。登録方式は未確定のため未設計） |
+| checkpoint/config identity | `config_identity`、`SakeyoiEngine::identity`、学習型の重みの digest（FNV-1a） | `test_engine_identity_phase_and_variants` | 達成（学習の checkpoint は `learning_core.trainer.save_checkpoint` で保存） |
+| #323 integration | `LeagueMetrics`、`matchup_matrix`、`GameRecord`（GUI の入力形式） | `test_training_record_and_league_metrics` | 部分（GUI と表示は未実装。依存: #323） |
+| Pure/Reference variants | `reference_variants`（pure_piece_population_maximizer_v1、pure_capture_growth_search_v1） | `test_engine_identity_phase_and_variants` | 部分（名前と定義は実装。レジストリへの登録は未確定。依存: #317） |
 
 ## 完了条件の状態（Issue の完了条件 13 件）
 
-（この節は実行結果を反映して更新します。）
+数は実数です。達成 9 件、部分 3 件、未達 1 件です。全 13 件は達成していないため、この Issue は「完了」ではありません。
+
+| 完了条件 | 状態 | 理由と依存 |
+| -------- | ---- | ---------- |
+| 公式AI manifest「酒酔いアメーバ」 | 部分 | manifest の内容は実装。公式登録は未確定（依存: #323、#205） |
+| board+hand population accounting | 達成 | 二重計上なしのテストあり |
+| Pure population evaluator | 達成 | `PopulationEvaluator` |
+| capture/recapture analysis | 達成 | `analyze_move` |
+| capture-chain analysis | 達成 | `capture_chain_length`（連鎖の長さ） |
+| Population Search | 達成 | PVS、αβ、greedy |
+| terminal safety | 達成 | 詰み優先、評価値の上限、玉安全点（既定は無効） |
+| telemetry | 達成 | `PopulationTelemetry`、`summarize_trace`。League 向けの表示は依存 #323 |
+| failure taxonomy | 達成 | 8 分類、閾値は #325 の仮の値 |
+| League participant | 未達 | 登録方式が未確定（依存: #323、#205） |
+| checkpoint/config identity | 達成 | `config_identity`、学習型の digest |
+| #323 integration | 部分 | 指標と入力形式は実装。GUI は未実装（依存: #323） |
+| Pure/Reference variants | 部分 | 名前と定義は実装。レジストリ登録は未確定（依存: #317） |
+
+### 学習と A/B の結果（#325）
+
+- 学習器: `tools/learning_core` を使用しました。GPU は検出されず（`nvidia-smi` で GPU なし、CUDA 利用不可）、CPU で実行しました（fallback_reason: CUDA が使えません）。GPU 未確認の状態は、この実行では CPU です。
+- 予測モデル（事前登録 1）: 検証 14654 サンプル。モデルの MAE 0.7178、持続予測の MAE 0.6982。事前登録の判定（モデルが持続予測より小さい）は**不合格**です。増加の正解率は 0.7311（多数派 0.7081）、崩壊の正解率は 1.0 ですが、データに崩壊が無いため判定の価値はありません（#325）。学習型の評価は実装済みですが、既定の評価としては使いません。
+- A/B 対局（事前登録 2、各 20 局、基準は駒価値評価の深さ 2）:
+
+| 変種 | 勝 | 分 | 負 | 勝率 | avg_advantage | lost_while_ahead |
+| ---- | -- | -- | -- | ---- | ------------- | ---------------- |
+| greedy | 0 | 10 | 10 | 0.25 | -1.69 | 0 |
+| ab_d2 | 0 | 10 | 10 | 0.25 | -2.69 | 0 |
+| pvs_d3 | 0 | 10 | 10 | 0.25 | +0.69 | 10 |
+| adaptive_pvs_d3 | 10 | 10 | 0 | 0.75 | +0.78 | 0 |
+| learned_pvs_d2 | 10 | 0 | 10 | 0.50 | +0.17 | 0 |
+
+- 事前登録 3（監査）: avg_advantage が正の変種は pvs_d3、adaptive_pvs_d3、learned_pvs_d2 です。greedy と ab_d2 は負です。
+- 注意: 対局数は各 20 局で、勝率の差は統計的な結論ではありません（事前登録 4）。pvs_d3 は個体数を先行した局のうち 10 局で負けており（lost_while_ahead）、時間の制限ではなくノード上限で比べた結果です。
+
+### 残りの実装上の注意
+
+- 時間管理は設定と段階の式を実装しましたが、実時間での A/B は未実施です（A/B はノード上限）。
+- 学習データは `kadoka_population_dataset` が `<out>.training.jsonl`（TrainingRecord 形式）も書きます（500 局で 74,422 行）。
+- 駒の犠牲の採算（sacrifice ROI）は、駒種ごとの集計関数を接続口として実装しました。実対局の入力は依存 #323 の GUI 記録に依存します（未接続）。
 
 ## 王の位置
 
-- 探索は詰みと手詰まりを優先します。王の安全の二次的な評価（王の周りの駒の数など）は未実装です。深さの外の王の危険は、探索の深さを増やすか、学習型の評価で扱う予定です（#325 の後続）。
+- 探索は詰みと手詰まりを優先します。`KingAwarePopulationEvaluator` は、玉の安全点の差に `king_safety_percent` を掛けて個体数の評価に加えます。既定値は 0％（無効）で、有効化の値は #325 の仮の値です。A/B の結果は既定値（無効）のものです。
 
 ## 検証
 

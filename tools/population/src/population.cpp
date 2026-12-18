@@ -95,4 +95,37 @@ int PopulationEvaluator::evaluate(const shogi::Position& position) const {
     return static_cast<int>(std::clamp<std::int64_t>(score, -limit, limit));
 }
 
+/* {
+  "責務": "KingAwarePopulationEvaluator::KingAwarePopulationEvaluator: 重みと玉安全の割合を検証して評価関数を作る",
+  "引数": {"weights": "個体数評価の重み", "king_safety_percent": "玉安全点の割合（0〜100）"},
+  "戻り値": "作った評価関数",
+  "副作用": "なし",
+  "エラー": "割合が範囲外なら std::invalid_argument"
+} */
+KingAwarePopulationEvaluator::KingAwarePopulationEvaluator(PopulationWeights weights, int king_safety_percent)
+    : population_(weights), king_safety_percent_(king_safety_percent) {
+    if (king_safety_percent < 0 || king_safety_percent > 100)
+        throw std::invalid_argument("king_safety_percent must be between 0 and 100");
+}
+
+/* {
+  "責務": "KingAwarePopulationEvaluator::evaluate: 手番側の視点の評価値（個体数の評価＋玉安全の差の割合）を返す",
+  "処理": ["1: 個体数の評価を求める", "2: 玉安全点の差（KingSafety − Material）を求める", "3: 割合を掛けて加え、上限で挟む"],
+  "引数": {"position": "評価する局面（変更しない）"},
+  "戻り値": "手番側の視点のスコア",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+int KingAwarePopulationEvaluator::evaluate(const shogi::Position& position) const {
+    const int base = population_.evaluate(position);
+    if (king_safety_percent_ == 0)
+        return base;
+    // 玉安全点の項は、KingSafety の値から駒価値の差を引いて取り出す。
+    const int king_term = king_safety_.evaluate(position) - material_.evaluate(position);
+    const std::int64_t score =
+        static_cast<std::int64_t>(base) + static_cast<std::int64_t>(king_term) * king_safety_percent_ / 100;
+    const std::int64_t limit = kPopulationScoreLimit;
+    return static_cast<int>(std::clamp<std::int64_t>(score, -limit, limit));
+}
+
 } // namespace kadoka::population

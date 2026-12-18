@@ -1,4 +1,7 @@
 #include "kadoka/movegen.hpp"
+#include "kadoka/population/analysis_records.hpp"
+#include "kadoka/population/capture_analysis.hpp"
+#include "kadoka/population/capture_chain.hpp"
 #include "kadoka/population/learned_evaluator.hpp"
 #include "kadoka/population/population.hpp"
 #include "kadoka/population/population_search.hpp"
@@ -17,13 +20,27 @@ using kadoka::population::count_side_population;
 using kadoka::population::forecast_features;
 using kadoka::population::kCollapseDropPieces;
 using kadoka::population::kForecastHorizonPlies;
+using kadoka::population::PopulationEvaluator;
 using kadoka::population::PopulationSearch;
+using kadoka::population::PopulationTrainingRecord;
+using kadoka::population::training_record_json_line;
 using kadoka::shogi::Color;
 using kadoka::shogi::Position;
 
 // 1局の最大手数と、ランダムに指す確率（％）。#325 仮の値（生成データの多様性のため）。
 constexpr int kMaxPlies = 150;
 constexpr int kRandomPercent = 25;
+// 学習記録に載せる捕獲連鎖の手数。#325 仮の値。
+constexpr int kChainPlies = 4;
+
+/* {
+  "責務": "GameTrace: 1局の局面の列と、各局面で指した手を保持する",
+  "フィールド": {"positions": "局面（先頭は初形）", "moves": "指した手（局面の数より1少ない）"}
+} */
+struct GameTrace {
+    std::vector<Position> positions{};
+    std::vector<kadoka::shogi::Move> moves{};
+};
 
 /* {
   "責務": "play_game: 1局を指し、通った局面の列を返す（一部はランダムな手で多様性を作る）",
@@ -33,9 +50,11 @@ constexpr int kRandomPercent = 25;
   "副作用": "なし",
   "エラー": "なし"
 } */
-std::vector<Position> play_game(std::uint64_t seed, const PopulationSearch& searcher) {
+GameTrace play_game(std::uint64_t seed, const PopulationSearch& searcher) {
     std::mt19937_64 rng(seed);
-    std::vector<Position> positions{Position::startpos()};
+    GameTrace trace;
+    trace.positions.push_back(Position::startpos());
+    auto& positions = trace.positions;
     while (static_cast<int>(positions.size()) <= kMaxPlies) {
         const Position& current = positions.back();
         const auto legal = kadoka::shogi::generate_legal_moves(current);
@@ -47,9 +66,10 @@ std::vector<Position> play_game(std::uint64_t seed, const PopulationSearch& sear
         } else if (auto best = searcher.select_pure_count_greedy(current).move) {
             move = *best;
         }
+        trace.moves.push_back(move);
         positions.push_back(current.after_move(move));
     }
-    return positions;
+    return trace;
 }
 
 } // namespace
@@ -72,9 +92,31 @@ int main(int argc, char** argv) {
         return 1;
     }
     const PopulationSearch searcher{};
+    const PopulationEvaluator evaluator{};
+    std::ofstream training(out_path + ".training.jsonl");
+    std::size_t training_rows = 0;
     std::size_t samples = 0;
     for (int game = 0; game < games; ++game) {
-        const auto positions = play_game(seed * 1000003ULL + static_cast<std::uint64_t>(game), searcher);
+        const auto trace = play_game(seed * 1000003ULL + static_cast<std::uint64_t>(game), searcher);
+        const auto& positions = trace.positions;
+        for (std::size_t t = 0; t < trace.moves.size(); ++t) {
+            const Position& now = positions[t];
+            const Color own = now.side_to_move();
+            const auto analysis = kadoka::population::analyze_move(now, trace.moves[t]);
+            PopulationTrainingRecord record;
+            record.ply = now.ply();
+            record.own_population_before = count_side_population(now, own).total;
+            record.candidate_population_delta = analysis.own_population_delta;
+            record.capture_chain_prediction = kadoka::population::capture_chain_length(now, kChainPlies);
+            record.retained_population_after_n =
+                t + kForecastHorizonPlies < positions.size()
+                    ? count_side_population(positions[t + kForecastHorizonPlies], own).total
+                    : -1;
+            record.objective_score = evaluator.evaluate(now);
+            record.population_label = "game" + std::to_string(game) + "-t" + std::to_string(t);
+            training << training_record_json_line(record) << '\n';
+            ++training_rows;
+        }
         const int horizon = kForecastHorizonPlies;
         for (std::size_t t = 0; t + horizon < positions.size(); ++t) {
             const Position& now = positions[t];
@@ -96,6 +138,7 @@ int main(int argc, char** argv) {
             ++samples;
         }
     }
-    std::cout << "samples=" << samples << " games=" << games << " out=" << out_path << '\n';
+    std::cout << "samples=" << samples << " training_rows=" << training_rows << " games=" << games
+              << " out=" << out_path << '\n';
     return 0;
 }

@@ -74,7 +74,8 @@ enum class Phase : std::uint8_t {
     "weights": "個体数評価の重み",
     "risk": "補正の使い方",
     "node_limit": "1手のノード数の上限（再現性のため既定は十分大きい値）",
-    "phase_depth": "段階で深さを ±1 するか（参照変種は false）"
+    "phase_depth": "段階で深さを ±1 するか（参照変種は false）",
+    "king_safety_percent": "玉安全点の差に掛ける割合（％、0 で無効。#325 仮の値）"
   }
 } */
 struct SakeyoiConfig {
@@ -86,6 +87,7 @@ struct SakeyoiConfig {
     RiskMode risk{RiskMode::Fixed};
     std::int64_t node_limit{1000000};
     bool phase_depth{true};
+    int king_safety_percent{0};
 };
 
 /* {

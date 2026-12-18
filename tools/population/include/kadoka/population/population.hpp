@@ -124,4 +124,42 @@ class PopulationEvaluator final : public alpha_beta::Evaluator {
     alpha_beta::MaterialEvaluator material_{};
 };
 
+// 王の位置の二次的な評価の重み（％）。#325 仮の値。0 で個体数の評価と同じになる。
+inline constexpr int kDefaultKingSafetyPercent = 10;
+
+/* {
+  "責務": "KingAwarePopulationEvaluator: 個体数の評価に、玉の周りの味方の駒（玉安全点）の差を、割合で加える（王の位置の二次的な評価）",
+  "処理": ["1: 個体数の評価を求める", "2: 玉安全点の差（alpha_beta::KingSafetyEvaluator と MaterialEvaluator の差）を求める", "3: 割合を掛けて加え、±kPopulationScoreLimit で挟む"],
+  "フィールド": {"population_": "個体数の評価", "king_safety_percent_": "玉安全点の差に掛ける割合（0以上100以下）"},
+  "補足": "玉の安全は個体数より下位（詰みは探索が優先）。割合は #325 仮の値"
+} */
+class KingAwarePopulationEvaluator final : public alpha_beta::Evaluator {
+  public:
+    /* {
+      "責務": "KingAwarePopulationEvaluator: 重みと玉安全の割合を検証して評価関数を作る",
+      "引数": {"weights": "個体数評価の重み", "king_safety_percent": "玉安全点の割合（0〜100）"},
+      "戻り値": "作った評価関数",
+      "副作用": "なし",
+      "エラー": "割合が範囲外なら std::invalid_argument"
+    } */
+    explicit KingAwarePopulationEvaluator(PopulationWeights weights = {},
+                                          int king_safety_percent = kDefaultKingSafetyPercent);
+
+    /* {
+      "責務": "evaluate: 手番側の視点の評価値（個体数の評価＋玉安全の差の割合）を返す",
+      "処理": ["1: 個体数の評価を求める", "2: 玉安全点の差を求める", "3: 割合を掛けて加える"],
+      "引数": {"position": "評価する局面（変更しない）"},
+      "戻り値": "手番側の視点のスコア",
+      "副作用": "なし",
+      "エラー": "なし"
+    } */
+    [[nodiscard]] int evaluate(const shogi::Position& position) const override;
+
+  private:
+    PopulationEvaluator population_{};
+    alpha_beta::KingSafetyEvaluator king_safety_{};
+    alpha_beta::MaterialEvaluator material_{};
+    int king_safety_percent_{kDefaultKingSafetyPercent};
+};
+
 } // namespace kadoka::population
