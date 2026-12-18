@@ -80,6 +80,22 @@ class HirumaeUsiEngineTest(unittest.TestCase):
         best = [l for l in out if l.startswith("bestmove ")]
         self.assertEqual(best[0].split()[1], report["chosen"])
 
+    def test_multipv_lists_ranked_candidates(self) -> None:
+        # MultiPV 4 は、順位の上位 4 手を info multipv の行で出す（開始局面の生成に使う。#308）。
+        out = run_engine(["usi", "setoption name MultiPV value 4", "isready", "position startpos", "go nodes 1000"])
+        lines = [l for l in out if l.startswith("info multipv ")]
+        self.assertEqual(len(lines), 4)
+        moves = [l.split(" pv ")[1] for l in lines]
+        self.assertEqual(len(set(moves)), 4)
+        best = [l for l in out if l.startswith("bestmove ")][0].split()[1]
+        self.assertEqual(moves[0], best)
+        for rank, line in enumerate(lines, start=1):
+            self.assertTrue(line.startswith(f"info multipv {rank} score cp "))
+
+    def test_multipv_default_prints_nothing(self) -> None:
+        out = run_engine(["usi", "isready", "position startpos", "go nodes 1000"])
+        self.assertEqual([l for l in out if l.startswith("info multipv ")], [])
+
     def test_invalid_search_keeps_root(self) -> None:
         out = run_engine(["usi", "setoption name Search value beam", "isready", "position startpos", "go nodes 1000"])
         report = json.loads([l for l in out if l.startswith("info string hirumae_report ")][0][len("info string hirumae_report "):])

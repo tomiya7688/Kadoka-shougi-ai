@@ -29,6 +29,8 @@ namespace {
 #define HIRUMAE_DEFAULT_CHECKPOINT ""
 #endif
 
+// MultiPV で出せる候補数の上限。
+constexpr long kMaxMultiPv = 500;
 // 評価する候補の既定の上限（go nodes が無い時）。
 constexpr std::int64_t kDefaultNodeLimit = 1000000;
 // 残り時間が無い時に使う値（ミリ秒）。
@@ -36,7 +38,7 @@ constexpr std::int64_t kDefaultRemainingMs = 600000;
 
 // {
 //   責務: [EngineState: エンジンの設定と現在の局面を保持する],
-//   フィールド: [position: 現在の局面] [model: 分布 Value のモデル] [policy: 方針の指定（auto は規則的な選択）]
+//   フィールド: [position: 現在の局面] [model: 分布 Value のモデル] [policy: 方針の指定（auto は規則的な選択）] [multipv: 候補の出力数]
 //   [search: 探索の方式（root は根の 1 手先、ab2 は相手の応手を含む 2 手先の αβ。#308）]
 // }
 struct EngineState {
@@ -44,6 +46,8 @@ struct EngineState {
     std::optional<kadoka::hirumae::DistValueModel> model{};
     std::optional<std::string> policy{};
     std::string search = kadoka::hirumae::kSearchRoot;
+    // 出力する候補の数（MultiPV。開始局面の生成で使う。1 以上）
+    int multipv = 1;
 };
 
 // {
@@ -123,7 +127,7 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 }
 
 // {
-//   責務: [apply_setoption: setoption の Checkpoint・Policy・Search を読んで設定を変える],
+//   責務: [apply_setoption: setoption の Checkpoint・Policy・Search・MultiPV を読んで設定を変える],
 //   処理: [1: Checkpoint はファイルを読み、失敗なら前のモデルを保つ] [2: Policy は auto・ev・safe・upside のいずれかだけ受ける] [3: 他は無視する],
 //   引数: [state: 設定（変わる）] [tokens: setoption のトークン],
 //   戻り値: [なし],
@@ -139,6 +143,17 @@ void apply_setoption(EngineState& state, const std::vector<std::string>& tokens)
             state.model = load_model_file(tokens[4]);
         } catch (const std::exception& error) {
             std::cerr << "チェックポイントの読込に失敗しました: " << error.what() << '\n';
+        }
+    } else if (tokens[2] == "MultiPV") {
+        try {
+            const long value = std::stol(tokens[4]);
+            if (value >= 1 && value <= kMaxMultiPv) {
+                state.multipv = static_cast<int>(value);
+            } else {
+                std::cerr << "MultiPV の値が範囲外です: " << tokens[4] << '\n';
+            }
+        } catch (const std::exception&) {
+            std::cerr << "MultiPV の値が不正です: " << tokens[4] << '\n';
         }
     } else if (tokens[2] == "Search") {
         const std::string& value = tokens[4];
@@ -237,16 +252,77 @@ std::string candidate_report(const std::vector<kadoka::hirumae::Candidate>& cand
 }
 
 // {
+//   責務: [rank_candidate_order: 候補を方針の点数の高い順に並べた添字の列を作る（証明済みの勝ちを先頭、負けを末尾。#308 の MultiPV 用）],
+//   処理: [1: 証明済みの勝ち・負け・それ以外に分ける] [2: それ以外は方針の点数の高い順に並べる（同点は並びが先）] [3: 勝ち、それ以外、負けの順に連結する],
+//   引数: [candidates: 候補の列] [policy_name: 解決済みの方針の名前（ev・safe・upside）],
+//   戻り値: [order: 候補の添字の列],
+//   副作用: [なし],
+//   エラー: [方針の名前が不正な時は std::invalid_argument を送出する（get_policy が送出する）]
+// }
+std::vector<std::size_t> rank_candidate_order(const std::vector<kadoka::hirumae::Candidate>& candidates,
+                                              const std::string& policy_name) {
+    const auto policy = kadoka::hirumae::get_policy(policy_name);
+    std::vector<std::size_t> wins;
+    std::vector<std::size_t> middle;
+    std::vector<std::size_t> losses;
+    std::vector<double> score(candidates.size(), 0.0);
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto& c = candidates[i];
+        if (c.proven == kadoka::hirumae::ProvenResult::Win) {
+            wins.push_back(i);
+        } else if (c.proven == kadoka::hirumae::ProvenResult::Loss) {
+            losses.push_back(i);
+        } else {
+            score[i] = kadoka::hirumae::score_metrics(kadoka::hirumae::compute_metrics(c.probs), policy);
+            middle.push_back(i);
+        }
+    }
+    std::stable_sort(middle.begin(), middle.end(),
+                     [&score](std::size_t a, std::size_t b) { return score[a] > score[b]; });
+    std::vector<std::size_t> order;
+    order.insert(order.end(), wins.begin(), wins.end());
+    order.insert(order.end(), middle.begin(), middle.end());
+    order.insert(order.end(), losses.begin(), losses.end());
+    return order;
+}
+
+// {
+//   責務: [multipv_lines: 候補を順位の順に MultiPV の info 行にする（開始局面の生成の候補。#308）],
+//   処理: [1: 順位の上位 count 手を取る] [2: 各手を info multipv の行にし、score cp に期待値の 1000 倍（勝ちは 1000、負けは -1000）を入れる],
+//   引数: [candidates: 候補の列] [order: 順位の添字の列] [count: 出す数],
+//   戻り値: [text: info 行の文字列（改行で終わる）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::string multipv_lines(const std::vector<kadoka::hirumae::Candidate>& candidates,
+                          const std::vector<std::size_t>& order, std::size_t count) {
+    std::ostringstream out;
+    for (std::size_t r = 0; r < std::min(count, order.size()); ++r) {
+        const auto& c = candidates[order[r]];
+        long cp = 0;
+        if (c.proven == kadoka::hirumae::ProvenResult::Win) {
+            cp = 1000;
+        } else if (c.proven == kadoka::hirumae::ProvenResult::Loss) {
+            cp = -1000;
+        } else {
+            cp = std::lround(kadoka::hirumae::compute_metrics(c.probs).expected_value * 1000.0);
+        }
+        out << "info multipv " << (r + 1) << " score cp " << cp << " pv " << kadoka::shogi::move_to_usi(c.move) << '\n';
+    }
+    return out.str();
+}
+
+// {
 //   責務: [choose_bestmove: 根の合法手ごとに 1 手先の分布を求め、方針で一手を選んで USI の文字列にする],
 //   処理: [1: 合法手を生成する] [2: Search が root なら各手の後の局面の分布を根の視点へ反転する。ab2 なら深さ 2 の αβ（risk_search）で候補を作る]
 //   [3: 合法手が無い後の局面を証明済みの勝ちにする] [4: 方針（auto なら規則的な選択）で一手を選ぶ],
-//   引数: [state: 局面と設定] [node_limit: 評価する手の上限] [remaining_ms: 手番側の残り時間] [report: 候補ごとの JSON を書く先（選べない時は空のまま）],
+//   引数: [state: 局面と設定] [node_limit: 評価する手の上限] [remaining_ms: 手番側の残り時間] [report: 候補ごとの JSON を書く先（選べない時は空のまま）] [pv_text: MultiPV の info 行を書く先（MultiPV が 1 の時は空のまま）],
 //   戻り値: [text: bestmove に続ける文字列。手が無ければ resign],
 //   副作用: [なし],
 //   エラー: [モデルが無い時は resign を返す（既定の方針は作らない）]
 // }
 std::string choose_bestmove(const EngineState& state, std::int64_t node_limit, std::int64_t remaining_ms,
-                            std::string& report) {
+                            std::string& report, std::string& pv_text) {
     if (!state.model) {
         std::cerr << "モデルが読み込まれていないため、着手を選べません\n";
         return "resign";
@@ -291,6 +367,11 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit, s
     const auto selected = kadoka::hirumae::select_root_move(candidates, context, state.policy);
     const std::string chosen = kadoka::shogi::move_to_usi(candidates[selected.index].move);
     report = candidate_report(candidates, selected, chosen, context, state.search, state.model->model_version());
+    if (state.multipv > 1) {
+        const std::string resolved = state.policy ? *state.policy : kadoka::hirumae::select_policy_name(context);
+        const auto order = rank_candidate_order(candidates, resolved);
+        pv_text = multipv_lines(candidates, order, static_cast<std::size_t>(state.multipv));
+    }
     return chosen;
 }
 
@@ -324,6 +405,7 @@ int main() {
             std::cout << "option name Checkpoint type string default " << HIRUMAE_DEFAULT_CHECKPOINT << '\n';
             std::cout << "option name Policy type string default auto\n";
             std::cout << "option name Search type string default " << kadoka::hirumae::kSearchRoot << "\n";
+            std::cout << "option name MultiPV type spin default 1 min 1 max " << kMaxMultiPv << "\n";
             std::cout << "usiok\n" << std::flush;
         } else if (command == "isready") {
             std::cout << "readyok\n" << std::flush;
@@ -337,7 +419,9 @@ int main() {
                 const bool black = state.position.side_to_move() == kadoka::shogi::Color::Black;
                 const std::int64_t remaining = read_int_after(tokens, black ? "btime" : "wtime", kDefaultRemainingMs);
                 std::string report;
-                best = choose_bestmove(state, read_int_after(tokens, "nodes", kDefaultNodeLimit), remaining, report);
+                std::string pv_text;
+                best = choose_bestmove(state, read_int_after(tokens, "nodes", kDefaultNodeLimit), remaining, report, pv_text);
+                std::cout << pv_text << std::flush;
                 if (!report.empty()) {
                     // 候補ごとの評価値を 1 行で出す（info string の形式）。
                     std::cout << "info string hirumae_report " << report << '\n';
