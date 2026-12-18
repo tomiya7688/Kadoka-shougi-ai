@@ -442,6 +442,9 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_bridge_integration
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/bridge_connection_check.py
                    $<TARGET_FILE:kadoka_banken_nunu_bridge>)
+  # { 責務: [banken_nunu_python_tests: 番犬ヌーヌーの Python 部品（縄張り・専門モデル・Recipe・benchmark・ゲーム非依存境界）の単体テストを実行する（#202）], 依存: [tests/banken_nunu] }
+  add_test(NAME banken_nunu_python_tests
+           COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu -p "*_test.py")
 endif()
 
 # { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }

@@ -151,17 +151,17 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 ## 後続 Issue への分割（#202）と実装状況
 
-| 分割 | 内容 | 実装 |
-| --- | --- | --- |
-| 1 | OpeningTerritory / TerritoryTracker の I/F | `banken_nunu_territory.py` |
-| 2 | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み |
-| 3 | anchor-start / deviation self-play 生成計画 | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続） |
-| 4 | Territory Dataset Recipe / provenance | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み |
-| 5 | SpecialistModel の学習 | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え） |
-| 6 | familiarity / OOD 境界 | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples` |
-| 7 | Full Engine / fallback 統合 | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録） |
-| 8 | BankenNunu Package | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み |
-| 9 | 専用 benchmark / Champion gate | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate） |
+| 分割 | 内容 | 実装 | 後続 Issue |
+| --- | --- | --- | --- |
+| 1 | OpeningTerritory / TerritoryTracker の I/F | `banken_nunu_territory.py` | #508 |
+| 2 | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み | #509 |
+| 3 | anchor-start / deviation self-play 生成計画 | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続） | #510 |
+| 4 | Territory Dataset Recipe / provenance | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み | #511 |
+| 5 | SpecialistModel の学習 | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え） | #512 |
+| 6 | familiarity / OOD 境界 | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples` | #513 |
+| 7 | Full Engine / fallback 統合 | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録） | #514 |
+| 8 | BankenNunu Package | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み | #515 |
+| 9 | 専用 benchmark / Champion gate | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate） | #516 |
 
 本 v1 の制約:
 
@@ -169,6 +169,29 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
+
+## ゲーム非依存の境界の検査（完了条件 10）
+
+検査は `tests/banken_nunu/banken_nunu_independence_test.py` にあります。
+
+- コアの 7 ファイル（縄張り判定・生成計画・専門モデル・Recipe・パッケージ・着手器・benchmark）の構文木を見て、将棋の adapter・C++ 接続・対局 runner を import していないことを確かめます。識別子に `sfen`・`shogi`・`usi` の断片が無いことも確かめます。機械 ID `kadoka.shogi.banken_nunu` は命名の決まりなので例外です。
+- 将棋以外への転用を、オセロ風の局面文字列（`game_id` が `othello`）の縄張りで実行して確かめます。正規経路の途中は ROUTE、anchor は IN_TERRITORY、近い逸脱は NEAR_TERRITORY、遠い逸脱は OUT_OF_TERRITORY になり、OUT で fallback の使用率が増えることを見ます。
+- 結果: 上の 3 件の検査が通ります。番犬の Python 単体テストは CTest の `banken_nunu_python_tests` でも実行します（`ctest --test-dir build -R banken`）。
+- 限界: 検査は静的（構文木）です。文字列を組み立てて将棋の語を作る経路までは防げません。
+
+## 専門モデルと baseline の比較（完了条件 9）: 定義は達成、実測は未達
+
+- 比較方法の定義（本文の「比較方法」の節）は達成しています。
+- 実装済み: `benchmark.py` の領域別勝率・完走率・collapse・Specialist Supremacy gate は、単体テストで確かめています。
+- 未実施: 専門モデルと baseline（通常学習・OpeningProvider-only）の実対局による比較。
+- 理由: 専門モデルを USI エンジンとして `tools/usi_match` に出す入口がありません。Python 側に合法手の列挙が無く（合法手は C++ の core にある）、軽量な専門モデルを対局で動かせません。対局結果が無いため、baseline との勝率差を出せません。
+- 後続: #514（分割 7 の USI 化）と #516（分割 9 の実対局）。実測の後に閾値を決めます。
+- 退けた案: 外部の将棋ライブラリで合法手を得る案は、リポジトリの依存を増やすため退けました。
+
+## 完了条件の状況
+
+- 達成: 1〜8、9 の定義、10（静的検査と転用の実行）、11（本文書）、12（分割 1〜9 を #508〜#516 として作成し、#202 に紐付け）。
+- 未達: 9 の実測（専門モデル対 baseline の実対局）。このため #202 は閉じません。
 
 ## 未確定の点
 
