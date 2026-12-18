@@ -1,6 +1,7 @@
 #include "kadoka/attack.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/obake_kadoka/kadoka_balance.hpp"
 #include "kadoka/obake_kadoka/kadoka_engine.hpp"
 #include "kadoka/obake_maru/maru_config.hpp"
 #include "kadoka/obake_maru/maru_engine.hpp"
@@ -198,6 +199,8 @@ int main(int argc, char** argv) {
     std::vector<std::pair<std::string, long long>> overrides;
     // seed_base は両者の seed に加える基点（held-out 測定用。既定 0）。測定前に決めた値だけを使う（#216）
     std::uint64_t seed_base = 0;
+    // seed_banks は複数の seed 基点（カンマ区切り）。基点ごとに games 局ずつ対局し、まとめて釣り合い指標を出す（#216 の完了条件 24）
+    std::vector<std::uint64_t> seed_banks;
     for (int index = 4; index < argc; ++index) {
         const std::string arg = argv[index];
         const auto eq = arg.find('=');
@@ -208,10 +211,43 @@ int main(int argc, char** argv) {
             seed_base = std::strtoull(arg.substr(eq + 1).c_str(), nullptr, 10);
             continue;
         }
+        if (arg.substr(0, eq) == "seed_banks") {
+            // カンマ区切りの基点を読む。空の項目は無視する
+            const std::string list = arg.substr(eq + 1);
+            std::size_t start = 0;
+            while (start <= list.size()) {
+                const std::size_t comma = list.find(',', start);
+                const std::string item =
+                    list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+                if (!item.empty()) {
+                    seed_banks.push_back(std::strtoull(item.c_str(), nullptr, 10));
+                }
+                if (comma == std::string::npos) {
+                    break;
+                }
+                start = comma + 1;
+            }
+            continue;
+        }
         overrides.emplace_back(arg.substr(0, eq), std::stoll(arg.substr(eq + 1)));
     }
     const bool override_check = argc > 3;
     const bool check_awareness = override_check ? std::strtoul(argv[3], nullptr, 10) != 0UL : true;
+    if (seed_banks.empty()) {
+        seed_banks.push_back(seed_base);
+    }
+    // 設定の上書き（遮蔽、王手の知覚、key=value）をかどかの設定へ書く。対局と釣り合い指標で同じ設定を使う
+    const auto apply_settings = [&](KadokaConfig& config) {
+        if (override_miss) {
+            config.occlusion_miss_per_10000 = miss;
+        }
+        if (override_check) {
+            config.check_awareness_enabled = check_awareness;
+        }
+        for (const auto& [key, value] : overrides) {
+            apply_override(config, key, value);
+        }
+    };
 
     MatchLimits limits{};
     limits.max_plies = 512;
@@ -236,22 +272,19 @@ int main(int argc, char** argv) {
     std::uint64_t maru_proposals = 0;
     std::uint64_t kadoka_proposals = 0;
 
-    for (std::size_t game = 0; game < games; ++game) {
+    // 釣り合い指標の入力。局ごとに seed、先後、結果を入れる（#216 の完了条件 24）
+    std::vector<BalanceGame> balance_games;
+    const std::size_t total_games = games * seed_banks.size();
+    for (std::size_t index = 0; index < total_games; ++index) {
+        const std::size_t game = index % games;
+        const std::uint64_t bank_base = seed_banks[index / games];
         KadokaConfig config{};
-        config.seed = game + 1U + seed_base;
-        if (override_miss) {
-            config.occlusion_miss_per_10000 = miss;
-        }
-        if (override_check) {
-            config.check_awareness_enabled = check_awareness;
-        }
-        for (const auto& [key, value] : overrides) {
-            apply_override(config, key, value);
-        }
+        config.seed = game + 1U + bank_base;
+        apply_settings(config);
         KadokaEngine kadoka(config);
         // まるの seed も局ごとに変える（既定 seed の固定を避ける）
         MaruConfig maru_config{};
-        maru_config.seed = game + 1000U + seed_base;
+        maru_config.seed = game + 1000U + bank_base;
         MaruHeadless maru(maru_config);
 
         // 先後を交互にする。偶数局はかどかが先手
@@ -269,16 +302,22 @@ int main(int argc, char** argv) {
         kadoka_proposals += kadoka.stats().proposals;
 
         const Color kadoka_color = kadoka_black ? Color::Black : Color::White;
+        // 釣り合い指標用の分類（既定は最大手数の未決着）
+        BalanceOutcome outcome = BalanceOutcome::PlyLimit;
         if (match.outcome.result == GameResult::Draw) {
             ++draws;
+            outcome = BalanceOutcome::Draw;
         } else if (match.outcome.winner.has_value()) {
             if (*match.outcome.winner == kadoka_color) {
                 ++wins;
+                outcome = BalanceOutcome::KadokaWin;
             } else {
                 ++losses;
+                outcome = BalanceOutcome::KadokaLoss;
             }
         } else if (match.outcome.result == GameResult::ReplayRequired) {
             ++replay_required;
+            outcome = BalanceOutcome::Replay;
             if (match.outcome.reason == GameEndReason::Repetition) {
                 ++replay_repetition;
             } else if (match.outcome.reason == GameEndReason::Impasse) {
@@ -290,10 +329,13 @@ int main(int argc, char** argv) {
             // 合法手を出せずに試行上限で止まった側を記録する
             if (*match.stopped_side == kadoka_color) {
                 ++unresolved_kadoka_stopped;
+                outcome = BalanceOutcome::KadokaStop;
             } else {
                 ++unresolved_maru_stopped;
+                outcome = BalanceOutcome::OpponentStop;
             }
         }
+        balance_games.push_back(BalanceGame{config.seed, kadoka_black, outcome});
     }
 
     // 決着済みだけの勝率（判定の主指標）と、試行上限で止まった側（かどか）を負けとした場合の勝率（参考）
@@ -303,10 +345,10 @@ int main(int argc, char** argv) {
     const std::size_t as_loss_decided = wins + as_loss;
     const double win_rate_attempt_as_loss =
         as_loss_decided == 0U ? 0.0 : static_cast<double>(wins) / static_cast<double>(as_loss_decided);
-    std::cout << "obake_kadoka vs obake_maru: games=" << games << " kadoka_wins=" << wins << " kadoka_losses=" << losses
-              << " draws=" << draws << " seed_base=" << seed_base << " replay_required=" << replay_required
-              << " replay_repetition=" << replay_repetition << " replay_impasse=" << replay_impasse
-              << " unresolved_ply_limit=" << unresolved_ply_limit
+    std::cout << "obake_kadoka vs obake_maru: games=" << total_games << " kadoka_wins=" << wins
+              << " kadoka_losses=" << losses << " draws=" << draws << " seed_base=" << seed_base
+              << " replay_required=" << replay_required << " replay_repetition=" << replay_repetition
+              << " replay_impasse=" << replay_impasse << " unresolved_ply_limit=" << unresolved_ply_limit
               << " unresolved_kadoka_attempt_stop=" << unresolved_kadoka_stopped
               << " unresolved_maru_attempt_stop=" << unresolved_maru_stopped << " win_rate_decided=" << win_rate
               << " wilson95_lower_decided=" << wilson_lower(wins, decided)
@@ -320,5 +362,18 @@ int main(int argc, char** argv) {
               << " check_awareness="
               << (override_check ? (check_awareness ? 1 : 0) : (KadokaConfig{}.check_awareness_enabled ? 1 : 0))
               << " limits=max_plies512,attempts3,no_clock,no_search_limit\n";
+
+    // 釣り合い指標（seed 基点をまたいだ合計。設定の識別値は既定の seed を除いた設定で付ける）
+    if (!balance_games.empty()) {
+        KadokaConfig report_config{};
+        apply_settings(report_config);
+        const BalanceReport balance = compute_balance_report(balance_games, report_config);
+        std::cout << "balance: games=" << balance.games << " decided=" << balance.decided
+                  << " win_rate_decided=" << balance.win_rate_decided
+                  << " wilson95_lower_decided=" << balance.wilson_lower_decided
+                  << " black_win_rate=" << balance.black_win_rate << " white_win_rate=" << balance.white_win_rate
+                  << " seed_banks=" << seed_banks.size() << " distinct_seeds=" << balance.distinct_seeds
+                  << " config_hash=" << balance.config_hash << "\n";
+    }
     return 0;
 }

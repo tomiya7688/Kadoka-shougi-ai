@@ -853,7 +853,7 @@ if(BUILD_TESTING)
   target_link_libraries(obake_kadoka_vs_random PRIVATE kadoka_shogi_obake_kadoka kadoka_shogi_runtime)
 
   add_executable(obake_kadoka_vs_maru tests/obake_kadoka_vs_maru.cpp)
-  target_link_libraries(obake_kadoka_vs_maru PRIVATE kadoka_shogi_obake_kadoka kadoka_shogi_obake_maru kadoka_shogi_runtime)
+  target_link_libraries(obake_kadoka_vs_maru PRIVATE kadoka_shogi_obake_kadoka kadoka_shogi_obake_maru kadoka_shogi_runtime kadoka_shogi_obake_kadoka_balance)
 endif()
 
 # { 責務: [kadoka_shogi_obake_kadoka_league: かどかを競技個体・Dataset出自として League と Registry へ接続する], 依存: [kadoka_shogi_obake_kadoka] [kadoka_shogi_best_manifest] [kadoka_shogi_dataset_registry] [kadoka_shogi_dataset_transformer] }

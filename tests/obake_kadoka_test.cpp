@@ -257,6 +257,10 @@ int main() {
     {
         KadokaConfig config = quiet_config(3);
         config.occlusion_miss_per_10000 = 10000; // 遮蔽を必ず見落とす
+        // 拒否の手順を確かめる局面。採点の旧既定（機動性 4、駒損と玉の安全度 0）を指定して、違法手が出る前提を保つ（#216 の 22 の再調整で既定を変えたため）
+        config.mobility_weight = 4;
+        config.material_weight = 0;
+        config.king_guard_weight = 0;
         KadokaEngine engine(config);
         const Position position = Position::from_sfen(kBlockedSfen);
         std::vector<std::string> proposals;

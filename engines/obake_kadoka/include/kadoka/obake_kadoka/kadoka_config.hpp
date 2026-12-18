@@ -56,15 +56,15 @@ struct KadokaConfig {
     std::uint32_t candidate_limit{48};
     std::uint32_t mobility_many_threshold{6};
     std::int32_t capture_weight{100};
-    std::int32_t mobility_weight{4};
+    std::int32_t mobility_weight{0};
     std::int32_t memory_weight{60};
     std::int32_t noise_amplitude{20};
     bool check_awareness_enabled{true};
     std::int32_t check_bonus{60};
     std::int32_t king_exposure_penalty{1000};
     std::int32_t uchifuzume_penalty{1000};
-    std::int32_t material_weight{0};
-    std::int32_t king_guard_weight{0};
+    std::int32_t material_weight{30};
+    std::int32_t king_guard_weight{30};
 };
 
 /* {
