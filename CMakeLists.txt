@@ -109,6 +109,20 @@ target_include_directories(kadoka_shogi_training_parser
 
 target_link_libraries(kadoka_shogi_training_parser PUBLIC kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_ant_colony: 物理アリの集団が餌（合法手）に集まった数で着手を選ぶ公式AIの部品を提供する], 依存: [kadoka_shogi_core] } (#324)
+add_library(
+  kadoka_shogi_ant_colony
+  tools/ant_colony/src/ant_world.cpp
+  tools/ant_colony/src/colony.cpp
+  tools/ant_colony/src/evaluation.cpp
+  tools/ant_colony/src/food_encoding.cpp
+  tools/ant_colony/src/genome.cpp
+  tools/ant_colony/src/move_selector.cpp)
+set_target_properties(kadoka_shogi_ant_colony PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+add_dependencies(kadoka_shogi_ant_colony kadoka_rule_check)
+target_include_directories(kadoka_shogi_ant_colony PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ant_colony/include)
+target_link_libraries(kadoka_shogi_ant_colony PUBLIC kadoka_shogi_core)
+
 add_library(kadoka_shogi_pure_tree tools/pure_tree/src/pure_tree.cpp)
 set_target_properties(kadoka_shogi_pure_tree PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
@@ -682,6 +696,20 @@ if(BUILD_TESTING)
   add_executable(game_history_test tests/game_history_test.cpp)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME game_history_test COMMAND game_history_test)
+
+  # { 責務: [ant_colony_test: 乱数・遺伝子・餌の全単射・物理・選択・進化・記録の形式を検証する], 依存: [kadoka_shogi_ant_colony] } (#324)
+  add_executable(ant_colony_test tests/ant_colony_test.cpp)
+  target_link_libraries(ant_colony_test PRIVATE kadoka_shogi_ant_colony)
+  add_test(NAME ant_colony_test COMMAND ant_colony_test)
+  if(MSVC)
+    target_compile_options(ant_colony_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(ant_colony_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [ant_colony_bench: 1手あたりの物理 tick の速さを計測する（判定に使わない）], 依存: [kadoka_shogi_ant_colony] } (#324)
+  add_executable(ant_colony_bench tests/ant_colony_bench.cpp)
+  target_link_libraries(ant_colony_bench PRIVATE kadoka_shogi_ant_colony)
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
