@@ -101,6 +101,14 @@ IllegalMove の演出は GUI 側の担当（#87）で、ここには含めませ
 - `make_kadoka_dataset_metadata(config, id, created_at)`: source_type `self_play`、生成元 `obake_kadoka`、設定 hash。`DatasetRegistry::add` が検証して保存します（テストで保存と重複拒否を確認）。
 - 実際のプールへの登録は #305 の担当です。
 
+### 釣り合いの指標（完了条件 24 の実装部分）
+
+- 実装: `engines/obake_kadoka/include/kadoka/obake_kadoka/kadoka_balance.hpp`、`src/kadoka_balance.cpp`。テスト `tests/obake_kadoka_balance_test.cpp`（`obake_kadoka_balance_test`）。
+- `compute_balance_report(games, config)`: 局ごとの結果（`BalanceGame`: seed、先後、`BalanceOutcome`）から、勝・負・引き分け・再対局・最大手数未決着・両側の停止の件数、決着の勝率、95% Wilson 区間、先後別の決着の勝率、相異なる seed 数、設定の識別値（`kadoka_config_hash`）を作ります。
+- 判定の形式: 先後入替の局で `black_win_rate` と `white_win_rate` を並べ、偏りを見ます。`wilson_lower_decided` が 0.5 を超えるかで勝ち越しを判定します（完了条件 21・22 と同じ基準）。
+- 対局の実行は `tests/obake_kadoka_vs_maru.cpp` などが担当します。ここは集計だけです。
+- 残り: 複数の対局 seed を League の実プールで回すこと（依存: #305）、学習と測定の枠（依存: #428）。
+
 ## 設定（`KadokaConfig`）
 
 既定値は `kadoka_config.hpp` にあります。主な項目は次のとおりです。
@@ -230,7 +238,7 @@ sweep は調整の方向を見るための参考で、合否には使わない�
 #### 原因の分析
 
 - 負けの主因: 既定の評価は機動性・駒を取る・前進の加点で、駒損と玉の安全度は使っていません。sweep では機動性の加点を外すと大きく勝ち越し、駒を取る加点を弱めると負け越すことから、評価の重みが勝敗に強く効いています（まる側の機序の確認は未実施）。駒損と玉の安全度のコマンドは #495 で main にあります（依存: #495）。ただし、Kadoka に評価関数を入れるかは #216 の設計判断です。
-- 違法手: Kadoka の違法手は 12.3%（held-out）です。#216 は「ときどき違法手を本当に提案する」ことと「完全合法手生成を追加してはならない」ことを定めているため、違法手の割合を下げるための全合法手生成は設計に反します。ここでは候補生成を直さず、設計どおりに扱います。
+- 違法手: Kadoka の違法手は 12.3%（held-out）です。Issue #216 本文の冒頭に「ときどき違法手を本当に提案する」とあり、「対 通常 AI / 強豪 AI」の節に「完全合法手生成を追加してはならない」とあるため（本文の該当行を確認済み）、違法手の割合を下げるための全合法手生成は設計に反します。ここでは候補生成を直さず、設計どおりに扱います。
 - 再対局（ReplayRequired）: 約 3 割の局が 500 手の持将棋の自動裁定（Core の規則）で再対局になります。勝敗に数えないため、決着の母数が小さくなります。千日手の扱いは Core の裁定に従い、Kadoka 固有の規則は作りません。
 - まるの側: まるの王手中の違法手は 8 件（held-out）で、3c8ee5c の修正（#203）で大きく減りました。まるの試行上限の停止は 36〜38 局あり、まる側の性質（#203）です。
 - 時間切れ: 時計を伴う League 実対局は共通部分（PR #494、マージ済み）に依存します（依存: #494）。この測定は時計なしです。
@@ -264,7 +272,7 @@ Issue #216 の完了条件 25 項目と、実装場所・状態の対応です�
 | 21. Random baseline へ勝ち越す | `tests/obake_kadoka_vs_random.cpp`、「測定」節。既定の設定で 200 局中 143 勝 1 敗（決着局の勝率 0.993、95%下限 0.962） | 実施 |
 | 22. Maru baseline へ僅かに勝ち越す | `tests/obake_kadoka_vs_maru.cpp`、「Maru との比較」節。まる 3c8ee5c、既定設定、held-out（seed_base=100000）200 局で 39 勝 59 敗、決着の勝率 0.398（95% 下限 0.307） | 未達。既定は変えない（判断は「Maru との比較」節）。mobility_weight を下げる改善は新規 Issue が必要（未作成） |
 | 23. 高性能評価関数を持たない | 評価関数・探索・完全合法手生成を持たない | 充足 |
-| 24. League balance benchmark | 未実装（provenance の項目は `kadoka_provenance_entries`） | 未了（依存: #428、#305） |
+| 24. League balance benchmark | 指標の計算と記録: `kadoka_balance.cpp`（`compute_balance_report`）、テスト `obake_kadoka_balance_test`。実プールでの複数 seed 実行は未実施 | 一部（依存: #428、#305） |
 | 25. tests / docs | `tests/obake_kadoka_test.cpp`、`tests/obake_kadoka_league_test.cpp`、本書、欠落リスト | 実施 |
 
 ### 記憶の初期化（完了条件 13）

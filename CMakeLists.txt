@@ -913,3 +913,16 @@ if(BUILD_TESTING)
   target_link_libraries(obake_maru_match PRIVATE kadoka_shogi_obake_maru)
   add_test(NAME obake_maru_match COMMAND obake_maru_match 200 120)
 endif()
+
+# { 責務: [kadoka_shogi_obake_kadoka_balance: かどかの釣り合い指標（先後別の勝率、Wilson 下限、停止と再対局の内訳、設定の識別値）を集計する（#216 完了条件 24）], 依存: [kadoka_shogi_obake_kadoka_league] }
+add_library(kadoka_shogi_obake_kadoka_balance engines/obake_kadoka/src/kadoka_balance.cpp)
+
+target_include_directories(kadoka_shogi_obake_kadoka_balance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engines/obake_kadoka/include)
+
+target_link_libraries(kadoka_shogi_obake_kadoka_balance PUBLIC kadoka_shogi_obake_kadoka_league)
+
+if(BUILD_TESTING)
+  add_executable(obake_kadoka_balance_test tests/obake_kadoka_balance_test.cpp)
+  target_link_libraries(obake_kadoka_balance_test PRIVATE kadoka_shogi_obake_kadoka_balance)
+  add_test(NAME obake_kadoka_balance_test COMMAND obake_kadoka_balance_test)
+endif()
