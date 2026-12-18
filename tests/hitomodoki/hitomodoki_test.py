@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import random
 import sys
 import tempfile
@@ -403,6 +405,134 @@ class CliTest(unittest.TestCase):
             self.assertIn("tok.weight", state)
             bad = cli.main(["--games", str(games), "--self-id", "hitomodoki", "--out", str(out), "--time-control", "[1]"])
             self.assertEqual(bad, 2)
+
+
+@NEEDS_TORCH
+class NativeTest(unittest.TestCase):
+    # {"責務": {"_lib": "AVX2 カーネルを環境変数の場所から読む。無ければ失敗させる（黙って飛ばさない）"}, "処理": ["環境変数を読み、読み込む"], "引数": {}, "戻り値": {"lib": "ctypes のライブラリ"}, "エラー": {"AssertionError": "環境変数が無い"}}
+    def _lib(self) -> object:
+        from hitomodoki import native
+
+        self.assertIn(native.SIMD_ENV, os.environ, "ctest が KADOKA_HITOMODOKI_SIMD を設定する必要があります")
+        return native.load_simd()
+
+    # {"責務": {"test_board_codes_expand": "圧縮した盤の符号が one-hot と持ち駒の特徴量に展開される"}, "処理": ["符号の列から検査済みの記録を作り、マスの one-hot と持ち駒を確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_board_codes_expand(self) -> None:
+        codes = [0] * 81
+        codes[0] = 28
+        codes[80] = 1
+        hands = [2] + [0] * 6 + [0] * 7
+        features = game_record.board_features(codes + hands)
+        self.assertEqual(features.shape, (game_record.BOARD_FEATURE_DIM,))
+        self.assertEqual(float(features[0 * 29 + 28]), 1.0)
+        self.assertEqual(float(features[80 * 29 + 1]), 1.0)
+        self.assertAlmostEqual(float(features[81 * 29]), 2.0 / game_record.HAND_SCALE)
+        record = {
+            "game_id": "codes",
+            "moves": ["7g7f"],
+            "outcome": 1,
+            "participants": {"black": "a", "white": "b"},
+            "board_codes": [codes + hands, codes + hands],
+            "clock_ms": [5],
+        }
+        checked = game_record.validate_record(record, 0)
+        self.assertEqual(len(checked["boards"]), 2)
+
+    # {"責務": {"test_gemv_and_attention_match_torch": "AVX2 の行列ベクトル積と注意が torch の式と一致する"}, "処理": ["乱数の重みと入力で gemv と注意を計算し、torch と比べる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_gemv_and_attention_match_torch(self) -> None:
+        from hitomodoki import native
+
+        lib = self._lib()
+        rng = np.random.default_rng(5)
+        w = rng.standard_normal((37, 21)).astype(np.float32)
+        x = rng.standard_normal(21).astype(np.float32)
+        b = rng.standard_normal(37).astype(np.float32)
+        ref = torch.nn.functional.linear(torch.from_numpy(x), torch.from_numpy(w), torch.from_numpy(b)).numpy()
+        self.assertLess(float(np.max(np.abs(native.gemv(lib, w, x, b) - ref))), 1e-4)
+        heads, length, dh = 3, 7, 5
+        q = rng.standard_normal((heads, dh)).astype(np.float32)
+        k = rng.standard_normal((heads, length, dh)).astype(np.float32)
+        v = rng.standard_normal((heads, length, dh)).astype(np.float32)
+        scale = 1.0 / math.sqrt(dh)
+        scores = torch.einsum("hd,hsd->hs", torch.from_numpy(q), torch.from_numpy(k)) * scale
+        att = torch.einsum("hs,hsd->hd", scores.softmax(dim=-1), torch.from_numpy(v)).numpy()
+        got = native.attention(lib, q, k, v, scale)
+        self.assertLess(float(np.max(np.abs(got - att))), 1e-4)
+
+    # {"責務": {"test_simd_step_matches_torch": "AVX2 経路の 1 手の step が torch の step と一致する（全履歴・直近 N 手）"}, "処理": ["同じモデルで両経路の局面を進め、方策と価値の差を確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_simd_step_matches_torch(self) -> None:
+        from hitomodoki import native, search
+        from learning_core.sequence import build_sequence_model
+
+        lib = self._lib()
+        torch.manual_seed(11)
+        spec = small_spec()
+        model = build_sequence_model(spec).eval()
+        record = make_record("simd", 12, seed=17)
+        device = lc_device.resolve_device("cpu")
+        for name in ["full", "last_n", "position_only"]:
+            cond = hm_train.condition(name)
+            torch_session = search.SequenceSession(model, cond, device)
+            simd_session = search.SequenceSession(model, cond, device, native.SimdStep(model, lib))
+            a, va = torch_session.reset(record["boards"][0], "black", record["eval_cp"][0])
+            b, vb = simd_session.reset(record["boards"][0], "black", record["eval_cp"][0])
+            worst = float(np.max(np.abs(a - b)))
+            for i, usi in enumerate(record["moves"], start=1):
+                a, va = torch_session.push(usi, record["boards"][i], record["clock_ms"][i - 1], record["eval_cp"][i])
+                b, vb = simd_session.push(usi, record["boards"][i], record["clock_ms"][i - 1], record["eval_cp"][i])
+                worst = max(worst, float(np.max(np.abs(a - b))))
+                self.assertLess(abs(va - vb), 1e-4, name)
+            self.assertLess(worst, 1e-4, name)
+
+    # {"責務": {"test_position_tool_rules": "局面ツールが合法手を返し、不正な着手を拒否する"}, "処理": ["平手の合法手数、着手後の手番、不正な着手の応答を確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_position_tool_rules(self) -> None:
+        from hitomodoki import native
+
+        self._lib()
+        tool = native.PositionTool()
+        try:
+            info = tool.send("reset")
+            self.assertEqual(len(info["legal"]), 30)
+            self.assertEqual(len(native.board_codes_of(info)), game_record.BOARD_CODE_LEN)
+            info = tool.send("move 7g7f")
+            self.assertEqual(info["side"], "white")
+            self.assertIn("3c3d", info["legal"])
+            with self.assertRaises(RuntimeError):
+                tool.send("move 9z9z")
+        finally:
+            tool.close()
+
+    # {"責務": {"test_selfplay_own_games": "このモデル同士の対局が、盤の符号つきで生成され、検査を通る"}, "処理": ["小さなモデルで 2 局作り、検査と対局者を確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_selfplay_own_games(self) -> None:
+        from hitomodoki import native, selfplay
+        from learning_core.sequence import build_sequence_model
+
+        lib = self._lib()
+        torch.manual_seed(3)
+        spec_real = hm_train.make_spec(game_record.BOARD_FEATURE_DIM, width=16, depth=1, heads=2, max_len=64)
+        model = build_sequence_model(spec_real).eval()
+        tool = native.PositionTool()
+        try:
+            records = selfplay.generate_games("hitomodoki", model, hm_train.condition("full"), lib, tool, 2, seed=1, max_ply=12)
+        finally:
+            tool.close()
+        self.assertEqual(len(records), 2)
+        for raw in records:
+            checked = game_record.validate_record(raw, 0)
+            self.assertEqual(checked["participants"], {"black": "hitomodoki", "white": "hitomodoki"})
+            self.assertIn(checked["outcome"], game_record.OUTCOMES)
+            self.assertEqual(len(checked["boards"]), len(checked["moves"]) + 1)
+            self.assertLessEqual(len(checked["moves"]), 12)
+
+    # {"責務": {"test_gemv_benchmark": "行列ベクトル積の測定が動き、torch と同じ値を返す"}, "処理": ["方策の大きさで測る", "最大の差を確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_gemv_benchmark(self) -> None:
+        from hitomodoki import native
+
+        lib = self._lib()
+        result = native.benchmark_gemv(lib, usi_tokens.MOVE_VOCAB, 64, repeat=2)
+        self.assertLess(result["max_abs_diff"], 1e-3)
+        self.assertGreater(result["simd_ms"], 0.0)
+        self.assertGreater(result["torch_ms"], 0.0)
 
 
 if __name__ == "__main__":

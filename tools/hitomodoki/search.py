@@ -32,11 +32,12 @@ from .usi_tokens import PAD_ID, START_ID, parse_move_id
 #   }
 # }
 class SequenceSession:
-    # {"責務": {"__init__": "セッションを作る"}, "処理": ["モデルと条件を保持し、局を始めない状態にする"], "引数": {"model": "CausalSequencePV", "cond": "Condition", "device": "Device"}, "戻り値": []}
-    def __init__(self, model: Any, cond: Condition, device: Device) -> None:
+    # {"責務": {"__init__": "セッションを作る"}, "処理": ["モデルと条件を保持し、局を始めない状態にする"], "引数": {"model": "CausalSequencePV", "cond": "Condition", "device": "Device", "simd": "native.SimdStep。None なら torch で計算する"}, "戻り値": []}
+    def __init__(self, model: Any, cond: Condition, device: Device, simd: Optional[Any] = None) -> None:
         self.model = model
         self.cond = cond
         self.device = device
+        self.simd = simd
         self.model.eval()
         self.cache: Optional[dict] = None
         self.start_side = "black"
@@ -80,7 +81,7 @@ class SequenceSession:
     #   "戻り値": {"session": "分岐した SequenceSession。元のセッションは変わらない"}
     # }
     def fork(self) -> "SequenceSession":
-        child = SequenceSession(self.model, self.cond, self.device)
+        child = SequenceSession(self.model, self.cond, self.device, self.simd)
         child.cache = self.cache
         child.start_side = self.start_side
         child.ply = self.ply
@@ -95,6 +96,10 @@ class SequenceSession:
     # }
     def _advance(self, token: int, board: List[float], clock_ms: Optional[int], eval_cp: Optional[int]) -> Tuple[np.ndarray, float]:
         row = extra_row(board, self.side, clock_ms, eval_cp, self.cond.use_clock, self.cond.use_trace)
+        if self.simd is not None:
+            logits, value, cache = self.simd.step(token, row, self.cache, self.cond.window)
+            self.cache = cache
+            return logits, value
         with torch.no_grad():
             move = torch.tensor([token], dtype=torch.long, device=self.device.torch_device)
             feat = torch.as_tensor(row[None], device=self.device.torch_device)

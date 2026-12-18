@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
@@ -21,6 +21,30 @@ EVAL_BUCKETS = 16
 EVAL_RANGE_CP = 800  # 評価の表示範囲（±800 cp を 16 段に分ける）。初期値、Issue #315
 SIDES = ("black", "white")
 OUTCOMES = (1, 0, -1)
+PIECE_CODES = 29  # 空と、先後 14 種ずつの駒（符号 0〜28）
+HAND_TYPES = 7  # 持ち駒の種類（歩・香・桂・銀・金・角・飛）
+BOARD_CODE_LEN = 81 + 2 * HAND_TYPES  # 盤 81 マスの符号と、先後の持ち駒の数
+HAND_SCALE = 18.0  # 持ち駒の数を割る値（歩の上限 18 枚）。初期値、Issue #315
+BOARD_FEATURE_DIM = 81 * PIECE_CODES + 2 * HAND_TYPES
+
+
+# {
+#   "責務": {"board_features": "盤の符号（81 マス＋持ち駒）を one-hot と正規化した持ち駒の特徴量にする"},
+#   "処理": ["マスごとに符号を one-hot にする", "持ち駒の数を HAND_SCALE で割って後ろに並べる"],
+#   "引数": {"codes": "BOARD_CODE_LEN 個の整数（盤 81 マス、先の持ち駒 7、後の持ち駒 7）"},
+#   "戻り値": {"features": "(BOARD_FEATURE_DIM,) の float32 配列"},
+#   "エラー": {"ValueError": "個数が違う、または符号が範囲外"}
+# }
+def board_features(codes: Sequence[int]) -> np.ndarray:
+    if len(codes) != BOARD_CODE_LEN:
+        raise ValueError(f"盤の符号は {BOARD_CODE_LEN} 個必要です: {len(codes)}")
+    squares = np.asarray(codes[:81], dtype=np.int64)
+    if squares.min() < 0 or squares.max() >= PIECE_CODES:
+        raise ValueError("盤の符号が範囲外です")
+    out = np.zeros(BOARD_FEATURE_DIM, dtype=np.float32)
+    out[np.arange(81) * PIECE_CODES + squares] = 1.0
+    out[81 * PIECE_CODES:] = np.asarray(codes[81:], dtype=np.float32) / HAND_SCALE
+    return out
 
 
 # {
@@ -31,6 +55,10 @@ OUTCOMES = (1, 0, -1)
 #   "エラー": {"ValueError": "項目の欠落・長さ・値の不備"}
 # }
 def validate_record(record: Dict[str, Any], board_dim: int) -> Dict[str, Any]:
+    if "board_codes" in record:
+        record = dict(record)
+        record["boards"] = [board_features(c) for c in record["board_codes"]]
+        board_dim = BOARD_FEATURE_DIM
     for key in ("game_id", "moves", "outcome", "participants", "boards"):
         if key not in record:
             raise ValueError(f"対局記録に {key} がありません")
@@ -64,7 +92,7 @@ def validate_record(record: Dict[str, Any], board_dim: int) -> Dict[str, Any]:
         "outcome": int(record["outcome"]),
         "start_side": start_side,
         "participants": dict(participants),
-        "boards": [list(map(float, b)) for b in boards],
+        "boards": [np.asarray(b, dtype=np.float32) for b in boards],
         "clock_ms": [int(c) for c in clock],
         "eval_cp": evals,
         "private": record.get("private", {}),

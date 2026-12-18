@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 from learning_core.device import resolve_device
 
 from .diagnostics import history_shuffle_test, long_context_benchmark
-from .game_record import own_league_records, validate_record
+from .game_record import BOARD_FEATURE_DIM, own_league_records, validate_record
 from .league import split_own
 from .manifest import participant_entry
 from .train import CONDITIONS, evaluate, make_spec, save_checkpoint, train
@@ -30,7 +30,7 @@ def load_rows(path: Path) -> List[Dict[str, Any]]:
     raw = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if not raw:
         raise ValueError("対局記録が空です")
-    board_dim = len(raw[0]["boards"][0])
+    board_dim = BOARD_FEATURE_DIM if "board_codes" in raw[0] else len(raw[0]["boards"][0])
     return [validate_record(r, board_dim) for r in raw]
 
 

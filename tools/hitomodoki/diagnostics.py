@@ -205,3 +205,33 @@ def pretrain_experiment(self_id: str, rows: Sequence[Dict[str, Any]], cond: Cond
     )
     pretrained = evaluate(tuned_model, holdout, cond, device)
     return {"scratch": scratch, "pretrained": pretrained}
+
+
+# {
+#   "責務": {"simd_step_benchmark": "1 手ぶんの推論を torch と AVX2 経路で比べ、同じ結果かも確かめる"},
+#   "処理": ["同じ記録を両経路で repeat 回ずつ進め、1 手あたりの中央値（ms）を出す", "方策の最大差を出す"],
+#   "引数": {"model": "学習済みモデル", "lib": "native.load_simd の結果", "record": "validate_record 済みの対局記録", "cond": "Condition", "device": "Device", "repeat": "繰り返し回数"},
+#   "戻り値": {"torch_ms_per_move": "torch の 1 手あたり（ms）", "simd_ms_per_move": "AVX2 経路の 1 手あたり（ms）", "max_abs_diff": "方策の最大差"}
+# }
+def simd_step_benchmark(model: Any, lib: Any, record: Dict[str, Any], cond: Condition, device: Device, repeat: int = 3) -> Dict[str, float]:
+    from .native import SimdStep
+
+    times = {"torch": [], "simd": []}
+    worst = 0.0
+    for _ in range(repeat):
+        torch_session = SequenceSession(model, cond, device)
+        simd_session = SequenceSession(model, cond, device, SimdStep(model, lib))
+        a, _ = torch_session.reset(record["boards"][0], record["start_side"], record["eval_cp"][0])
+        b, _ = simd_session.reset(record["boards"][0], record["start_side"], record["eval_cp"][0])
+        worst = max(worst, float(np.max(np.abs(a - b))))
+        for name, session in (("torch", torch_session), ("simd", simd_session)):
+            start = time.perf_counter()
+            for i, usi in enumerate(record["moves"], start=1):
+                session.push(usi, record["boards"][i], record["clock_ms"][i - 1], record["eval_cp"][i])
+            times[name].append((time.perf_counter() - start) * 1000.0 / len(record["moves"]))
+    return {
+        "torch_ms_per_move": statistics.median(times["torch"]),
+        "simd_ms_per_move": statistics.median(times["simd"]),
+        "max_abs_diff": worst,
+    }
+

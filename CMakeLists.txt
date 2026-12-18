@@ -406,6 +406,12 @@ endif()
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
 target_link_libraries(kadoka_position_metrics PRIVATE kadoka_shogi_alpha_beta)
 
+# { 責務: [kadoka_hitomodoki_simd: ヒトモドキの推論の明示 AVX2 カーネル（gemv・注意）の共有ライブラリを作る], 依存: [] }
+add_library(kadoka_hitomodoki_simd SHARED tools/hitomodoki/native/hitomodoki_simd.cpp)
+# { 責務: [kadoka_hitomodoki_position: ヒトモドキの自己対局用に、合法手・終局・盤面を 1 行 JSON で返す], 依存: [kadoka_shogi_core] }
+add_executable(kadoka_hitomodoki_position tools/hitomodoki/native/hitomodoki_position_tool.cpp)
+target_link_libraries(kadoka_hitomodoki_position PRIVATE kadoka_shogi_core)
+
 # { 責務: [kadoka_shogi_opening_provider: 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続を提供する], 依存: [kadoka_shogi_move_selector] }
 add_library(kadoka_shogi_opening_provider tools/opening_provider/src/opening_provider.cpp)
 
@@ -794,8 +800,10 @@ endif()
 if(BUILD_TESTING)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
-  add_test(NAME hitomodoki_test COMMAND ${Python3_EXECUTABLE}
-                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/hitomodoki/hitomodoki_test.py)
+  add_test(NAME hitomodoki_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_HITOMODOKI_SIMD=$<TARGET_FILE:kadoka_hitomodoki_simd>
+                   KADOKA_HITOMODOKI_POSITION=$<TARGET_FILE:kadoka_hitomodoki_position>
+                   ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/hitomodoki/hitomodoki_test.py)
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }
