@@ -148,6 +148,11 @@ def plan_matches(stage: str, engine: str, ab_games: int, pool_games: int, workdi
         trace = str(workdir / "trace_ab_tie.jsonl")
         hirumae = hirumae_engine("hirumae_tiebreak", engine, 0, "adaptive", depth, trace)
         matches.append(("ab_tiebreak_vs_scalar", build_config(hirumae, scalar, ab_games, DEFAULT_SEED, nodes, max_plies), trace))
+    if stage in ("ab_ev", "all"):
+        # 期待値だけで選ぶ（探索の評価値の順になる）。scalar と同じ手になるはずで、候補手の探索量の増加だけを測る対照。
+        trace = str(workdir / "trace_ab_ev.jsonl")
+        hirumae = hirumae_engine("hirumae_evonly", engine, margin_cp, "ev", depth, trace)
+        matches.append(("ab_evonly_vs_scalar", build_config(hirumae, scalar, ab_games, DEFAULT_SEED, nodes, max_plies), trace))
     if stage in ("ab", "all"):
         trace = str(workdir / "trace_ab.jsonl")
         hirumae = hirumae_engine("hirumae_anchored", engine, margin_cp, "adaptive", depth, trace)
@@ -261,7 +266,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="真昼のほうき星の League 登録と対局測定")
     parser.add_argument("--engine", required=True, help="kadoka_usi_engine の実行ファイル")
     parser.add_argument("--workdir", required=True)
-    parser.add_argument("--stage", choices=("ab", "ab_leaf", "ab_tie", "pool", "all"), default="all")
+    parser.add_argument("--stage", choices=("ab", "ab_leaf", "ab_tie", "ab_ev", "pool", "all"), default="all")
     parser.add_argument("--ab-games", type=int, default=100)
     parser.add_argument("--pool-games", type=int, default=30)
     parser.add_argument("--roles", nargs="+", default=["training", "heldout"], choices=["training", "heldout"])

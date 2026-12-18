@@ -313,6 +313,30 @@ def run_batch_checks(engine: Path) -> None:
     code, lines, _ = run_once(engine, ["setoption name Depth value 2", "position startpos", "go", "quit"])
     assert not any(line.startswith("info multipv ") for line in lines), lines
 
+    # RiskBackup を有効にすると、info multipv に std が付き、合法な bestmove を返す。off で通常探索へ戻る（#308）。
+    code, lines, _ = run_once(
+        engine,
+        ["setoption name Depth value 2", "setoption name RiskBackup value 0.5", "setoption name MultiPV value 3",
+         "position startpos", "go nodes 4000", "quit"],
+    )
+    assert code == 0, code
+    risk_lines = [line for line in lines if line.startswith("info multipv ")]
+    assert len(risk_lines) == 3 and all(" std " in line for line in risk_lines), risk_lines
+    assert lines[-1].startswith("bestmove ") and lines[-1] != "bestmove resign", lines
+    code, lines, stderr = run_once(engine, ["setoption name RiskBackup value abc", "position startpos", "go nodes 500", "quit"])
+    assert "RiskBackup の値が不正です" in stderr and lines[-1].startswith("bestmove "), (stderr, lines)
+    # ScoreReport で通常探索の評価値を出す。
+    code, lines, _ = run_once(engine, ["setoption name Depth value 2", "setoption name ScoreReport value true", "position startpos", "go", "quit"])
+    assert any(line.startswith("info depth 2 nodes ") and " score cp " in line for line in lines), lines
+    # GameJudge による履歴の判定: 詰みの局面では resign、千日手の履歴でも手番側が負けでなければ探索を続ける。
+    code, lines, _ = run_once(engine, ["position sfen 8k/7G1/7L1/9/9/9/9/9/K8 w - 1", "go", "quit"])
+    assert any(line.startswith("info string judge status") for line in lines) and lines[-1] == "bestmove resign", lines
+    loop = "5i5h 5a5b 5h5i 5b5a " * 3
+    code, lines, stderr = run_once(engine, [f"position startpos moves {loop}".strip(), "go nodes 500", "quit"])
+    assert "合法でない手です" not in stderr, stderr
+    assert any(line.startswith("info string judge status") for line in lines), lines
+    assert lines[-1].startswith("bestmove ") and lines[-1] != "bestmove resign", lines
+
     # 後手番の玉（9a）が詰んでいる局面では合法手が無く、resign を返す（alpha_beta_search_test と同じ局面）。
     code, lines, _ = run_once(engine, ["position sfen 8k/7G1/7L1/9/9/9/9/9/K8 w - 1", "go", "quit"])
     assert code == 0, code

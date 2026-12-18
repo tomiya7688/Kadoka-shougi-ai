@@ -1,12 +1,15 @@
 #include "go_time.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
+#include "kadoka/alpha_beta/risk_backup_search.hpp"
+#include "kadoka/judge.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <iostream>
@@ -37,6 +40,9 @@ constexpr std::int64_t kDefaultNodeLimit = 1000000;
     "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる",
     "candidate_report": "真なら go の後に根の全候補手の評価値と読み筋を info multipv 行で出す。既定は偽。setoption name CandidateReport で変わる",
     "candidate_margin_cp": "空なら候補手を全幅の窓で探索する。値があれば最善手から margin（cp）以内の候補だけを正確に求め、探索量を抑える。setoption name CandidateMargin で変わる",
+    "judge": "Core の GameJudge。position コマンドの履歴を保持し、go の前に終局（詰み・千日手・連続王手の負けなど）を判定する",
+    "risk_lambda": "空でなければ RiskBackupSearch を使う。リスク係数（正は下振れを避け、負は上振れを取る）。setoption name RiskBackup で変わる",
+    "score_report": "真なら通常の探索の後に info depth D nodes N score cp S を出す。setoption name ScoreReport で変わる",
     "multipv": "2 以上なら、candidate_report が偽でも根の上位 multipv 手を info multipv 行で出す。既定は 1（出さない）。setoption name MultiPV で変わる"
   },
   "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる", "evaluator": "setoption name EvalTerms が有効な時だけ変わる" }
@@ -50,6 +56,12 @@ struct EngineState {
     bool candidate_report = false;
     int multipv = 1;
     std::optional<int> candidate_margin_cp{};
+    // 局面の履歴と終局判定（Core の GameJudge）。position は judge.current() と常に一致する。
+    kadoka::shogi::GameJudge judge{};
+    // 空でなければ、αβ探索の代わりにリスク感応の backup 探索を使う（リスク係数。setoption name RiskBackup）。
+    std::optional<double> risk_lambda{};
+    // 真なら、通常の探索の後に info depth ... score cp 行を出す（setoption name ScoreReport）。
+    bool score_report = false;
 };
 
 /*
@@ -136,30 +148,36 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
         return false;
     }
 
-    // moves の列を順に適用する。途中で失敗したら局面は更新しない。
-    Position current = base;
+    // moves の列を GameJudge で順に適用する（合法手の検査と履歴の保持）。途中で失敗したら局面は更新しない。
+    kadoka::shogi::GameJudge judge(base);
     if (index < tokens.size()) {
         if (tokens[index] != "moves") {
             std::cerr << "position の形式が不正です\n";
             return false;
         }
         for (std::size_t i = index + 1; i < tokens.size(); ++i) {
-            const auto move = kadoka::shogi::move_from_usi(current, tokens[i]);
+            const auto move = kadoka::shogi::move_from_usi(judge.current(), tokens[i]);
             if (!move) {
                 std::cerr << "合法でない手です: " << tokens[i] << '\n';
                 return false;
             }
-            current = current.after_move(*move);
+            try {
+                judge.apply(*move);
+            } catch (const std::invalid_argument& error) {
+                std::cerr << "局面を進められません: " << tokens[i] << " (" << error.what() << ")\n";
+                return false;
+            }
         }
     }
-
+    state.judge = judge;
+    const Position& current = judge.current();
     state.position = current;
     return true;
 }
 
 /*
 {
-  "責務": { "apply_setoption": "setoption のうち name Depth value N、name EvalTerms value SPEC、name CandidateReport value true|false、name MultiPV value N、name CandidateMargin value N|off を読み、設定を変える" },
+  "責務": { "apply_setoption": "setoption のうち name Depth value N、name EvalTerms value SPEC、name CandidateReport value true|false、name MultiPV value N、name CandidateMargin value N|off、name RiskBackup value X|off、name ScoreReport value true|false を読み、設定を変える" },
   "処理": [
     "name Depth value N / name EvalTerms value SPEC の形以外の setoption は無視する",
     "Depth: N が 1 以上の整数で int に収まれば深さを変える。不正なら変えず標準エラーに 1 行出す",
@@ -184,6 +202,26 @@ void apply_setoption(EngineState& state, const std::vector<std::string>& tokens)
         } catch (const std::invalid_argument& error) {
             std::cout << "info string EvalTerms error: " << error.what() << '\n' << std::flush;
         }
+        return;
+    }
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "RiskBackup" && tokens[3] == "value") {
+        // off で通常の αβ 探索へ戻す。数値は有限な小数（-10〜10）。
+        if (tokens[4] == "off") {
+            state.risk_lambda.reset();
+            return;
+        }
+        double value = 0.0;
+        const char* last = tokens[4].data() + tokens[4].size();
+        const auto [ptr, ec] = std::from_chars(tokens[4].data(), last, value);
+        if (ec != std::errc{} || ptr != last || !(value >= -10.0 && value <= 10.0)) {
+            std::cerr << "RiskBackup の値が不正です: " << tokens[4] << '\n';
+            return;
+        }
+        state.risk_lambda = value;
+        return;
+    }
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "ScoreReport" && tokens[3] == "value") {
+        state.score_report = tokens[4] == "true";
         return;
     }
     if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "CandidateMargin" && tokens[3] == "value") {
@@ -276,17 +314,47 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
 */
 std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
                             std::optional<std::int64_t> time_limit_ms) {
-    const kadoka::alpha_beta::AlphaBetaSearch search(*state.evaluator);
     kadoka::alpha_beta::SearchOptions options;
     options.max_depth = state.max_depth;
     options.node_limit = node_limit;
     options.time_limit_ms = time_limit_ms;
+    if (state.risk_lambda) {
+        // リスク感応の backup 探索。候補は調整点の降順で、score cp は平均、std は標準偏差。
+        const kadoka::alpha_beta::RiskBackupSearch risk(*state.evaluator, *state.risk_lambda);
+        const kadoka::alpha_beta::RiskSearchResult found = risk.search(state.position, options);
+        if (!found.best_move) {
+            return "resign";
+        }
+        const std::size_t shown =
+            state.candidate_report
+                ? found.candidates.size()
+                : std::min<std::size_t>(found.candidates.size(), static_cast<std::size_t>(state.multipv));
+        if (shown > 0) {
+            std::cout << "info depth " << found.depth_reached << " nodes " << found.nodes << '\n';
+        }
+        for (std::size_t rank = 0; rank < shown; ++rank) {
+            const auto& candidate = found.candidates[rank];
+            std::cout << "info multipv " << (rank + 1) << " depth " << found.depth_reached << " score cp "
+                      << static_cast<long long>(std::llround(candidate.value.mean)) << " std "
+                      << static_cast<long long>(std::llround(candidate.value.stddev)) << " pv";
+            for (const auto& move : candidate.pv) {
+                std::cout << ' ' << kadoka::shogi::move_to_usi(move);
+            }
+            std::cout << '\n';
+        }
+        return kadoka::shogi::move_to_usi(*found.best_move);
+    }
+    const kadoka::alpha_beta::AlphaBetaSearch search(*state.evaluator);
     options.collect_candidates = state.candidate_report || state.multipv > 1;
     options.candidate_margin_cp = state.candidate_margin_cp;
 
     const kadoka::alpha_beta::SearchResult result = search.search(state.position, options);
     if (!result.best_move) {
         return "resign";
+    }
+    if (state.score_report) {
+        std::cout << "info depth " << result.depth_reached << " nodes " << result.nodes << " score cp " << result.score
+                  << '\n';
     }
     // 候補手の報告が有効なら、評価値の高い順に info multipv 行を出す（bestmove の前）。
     // CandidateReport が偽で MultiPV が 2 以上の時は、上位 multipv 手だけを出す。
@@ -354,6 +422,16 @@ int main() {
         } else if (command == "go") {
             // 内部の例外で終了せず、手を返せないときは resign を返す。
             std::string best = "resign";
+            // 履歴から、手番側が負けた終局（詰み・合法手なし・連続王手の反則負けなど）と判定された局面では、指さず resign を返す。
+            // 引き分け（千日手）や相手の負けは、判定の通知だけ出して通常どおり探索する。
+            const kadoka::shogi::JudgeResult verdict = state.judge.judge();
+            if (verdict.status != kadoka::shogi::JudgeStatus::Ongoing) {
+                std::cout << "info string judge status " << static_cast<int>(verdict.status) << '\n';
+                if (verdict.loser && *verdict.loser == state.position.side_to_move()) {
+                    std::cout << "bestmove resign\n" << std::flush;
+                    continue;
+                }
+            }
             try {
                 best =
                     choose_bestmove(state, read_node_limit(tokens),
