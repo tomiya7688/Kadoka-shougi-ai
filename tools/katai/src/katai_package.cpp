@@ -1,6 +1,7 @@
 #include "kadoka/katai/katai_package.hpp"
 
 #include "kadoka/ai_package/sandbox_policy.hpp"
+#include "kadoka/league/match_scheduler.hpp"
 
 #include <charconv>
 #include <cstdint>
@@ -202,6 +203,21 @@ best::Participant katai_participant(const best::KadokaBestManifest& manifest) {
 void register_katai(best::ParticipantRegistry& registry, const KataiConfig& config) {
     const KataiPackage package = make_katai_package(config);
     registry.register_participant(katai_participant(package.manifest));
+}
+
+// {
+//   責務: [katai_league_schedule: 競技 Registry の参加者から、先後入替えを含む総当たりの対局カードを作る],
+//   処理: [1: 対局の方式と seed を指定して create_schedule を呼ぶ],
+//   引数: [registry: 対局候補の参加者 Registry（かたいやつを登録済み）] [seed: 対局カードの seed],
+//   戻り値: [matches: 対局カードの一覧（決定論的な順序）],
+//   副作用: [なし],
+//   エラー: [create_schedule の例外をそのまま伝える]
+// }
+std::vector<league::MatchConfig> katai_league_schedule(const best::ParticipantRegistry& registry,
+                                                       const std::uint64_t seed) {
+    league::SchedulerOptions options;
+    options.seed = seed;
+    return league::create_schedule(registry, options);
 }
 
 } // namespace kadoka::katai

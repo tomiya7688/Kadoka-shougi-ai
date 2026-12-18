@@ -10,6 +10,10 @@
 #include "kadoka/best/manifest.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/katai/katai_selector.hpp"
+#include "kadoka/league/match_scheduler.hpp"
+
+#include <cstdint>
+#include <vector>
 
 namespace kadoka::katai {
 
@@ -71,5 +75,16 @@ struct KataiPackage {
 //   エラー: [設定や登録が不正なら std::invalid_argument]
 // }
 void register_katai(best::ParticipantRegistry& registry, const KataiConfig& config);
+
+// {
+//   責務: [katai_league_schedule: 競技 Registry の参加者から、先後入替えを含む総当たりの対局カードを作る],
+//   処理: [1: 対局の方式と seed を指定して create_schedule を呼ぶ],
+//   引数: [registry: 対局候補の参加者 Registry（かたいやつを登録済み）] [seed: 対局カードの seed],
+//   戻り値: [matches: 対局カードの一覧（決定論的な順序）],
+//   副作用: [なし],
+//   エラー: [create_schedule の例外をそのまま伝える]
+// }
+[[nodiscard]] std::vector<league::MatchConfig> katai_league_schedule(const best::ParticipantRegistry& registry,
+                                                                     std::uint64_t seed);
 
 } // namespace kadoka::katai

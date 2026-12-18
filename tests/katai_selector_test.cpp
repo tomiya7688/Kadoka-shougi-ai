@@ -7,6 +7,7 @@
 #include "kadoka/katai/katai_profile.hpp"
 #include "kadoka/katai/katai_selector.hpp"
 #include "kadoka/katai/katai_usi.hpp"
+#include "kadoka/league/match_scheduler.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/usi.hpp"
 
@@ -14,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -446,6 +448,35 @@ void test_profile_and_gate() {
             "the report must show the verdict");
 }
 
+// {
+//   責務: [test_league_schedule: かたいやつの複数の設定を競技 Registry へ登録し、対局カードに含まれることを確かめる],
+//   処理: [1: 既定の設定と、辞書順を外した設定を登録する] [2: 対局カードを作る] [3: 両方の個体が先後の対局に入るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_league_schedule() {
+    kadoka::best::ParticipantRegistry registry;
+    kadoka::katai::register_katai(registry, KataiConfig{});
+    KataiConfig fused;
+    fused.selection_mode = kadoka::katai::SelectionMode::fused;
+    kadoka::katai::register_katai(registry, fused);
+    require(registry.participants().size() == 2, "two katai variants must be registered");
+    const std::vector<kadoka::league::MatchConfig> matches = kadoka::katai::katai_league_schedule(registry, 42);
+    require(!matches.empty(), "the schedule must contain match cards");
+    bool first_seen = false;
+    bool second_seen = false;
+    for (const auto& match : matches) {
+        require(!(match.black == match.white), "a match must pair two different participants");
+        first_seen = first_seen || match.black.value == registry.participants().begin()->first ||
+                     match.white.value == registry.participants().begin()->first;
+        second_seen = second_seen || match.black.value == std::next(registry.participants().begin())->first ||
+                      match.white.value == std::next(registry.participants().begin())->first;
+    }
+    require(first_seen && second_seen, "both katai variants must play in the schedule");
+}
+
 } // namespace
 
 // {
@@ -473,10 +504,11 @@ int main() {
         test_registers_participant();
         test_forced_win_and_seed_option();
         test_profile_and_gate();
+        test_league_schedule();
     } catch (const std::exception& error) {
         std::cerr << "katai_selector_test failed: " << error.what() << "\n";
         return 1;
     }
-    std::cout << "katai_selector_test passed (15 tests)\n";
+    std::cout << "katai_selector_test passed (16 tests)\n";
     return 0;
 }

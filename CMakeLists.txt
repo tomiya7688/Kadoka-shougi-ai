@@ -833,7 +833,8 @@ target_include_directories(kadoka_shogi_katai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 
 target_link_libraries(kadoka_shogi_katai PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_risk_search
                                                 kadoka_shogi_score_fusion kadoka_shogi_move_selector
-                                                kadoka_shogi_best_manifest kadoka_shogi_ai_package)
+                                                kadoka_shogi_best_manifest kadoka_shogi_ai_package
+                                                kadoka_shogi_league_scheduler)
 
 # { 責務: [kadoka_katai: かたいやつの USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_katai] }
 add_executable(kadoka_katai tools/katai/main.cpp)
