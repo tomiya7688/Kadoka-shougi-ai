@@ -4,7 +4,7 @@
 
 - 最終確認日: 2026-12-18
 
-- AI 本体: 未作成（キュー未着手のため、このリストの「未実装」が実装の全体になります）
+- AI 本体: 区切り1〜3 を実装済み（manifest・最小の実行可能 AI・checkpoint 保存読込・AI Pool 登録、テスト kadoka_sabaku_otenba_test）。benchmark・継続改善 loop は未実装（節 8）。
 
 - 読み方: 「未実装」は、実装が見つからなかったもの。「未確認」は、設計書や Issue 本文を読めなかったもの（実装の有無ではありません）。
 
@@ -94,3 +94,9 @@
 
 - 区切り1（完了条件 1: manifest と最小の実行可能 AI、テスト）は実装済みです。実装場所は [SABAKU_OTENBA_V1.md](../../ai/SABAKU_OTENBA_V1.md) の表を参照してください。残りの完了条件は後続の区切りです。
 - 理由: 完了条件ごとに実装が必要です（実行できる AI、guided search、self-play、checkpoint 接続、AI Pool 登録、benchmark、継続改善 loop）。各部品の既存 API 照合と、テスト・CMake 追加を同じ回で完了できませんでした。
+
+## 8. 区切り4・5 の状況（未了）
+
+- 区切り4（benchmark）: 未実装。固定条件の対局・探索比較の実装は次の回です（対局の手順を組む API の照合が必要）。時間切れ依存の部分は「依存: リーグ対局の時間切れ（番号未確認）」として残します。
+- 区切り5（継続改善 loop）: 未実装。既存の learning_core が origin/main の tools/ に見つからず、D-54・D-57 も USER_DIRECTIVES.md に無いため、既存 API を確認できませんでした（停止条件 a）。学習 N 局・学習データの元の設定は、learning_core の確認後に入れます。
+- 区切り2（checkpoint）と区切り3（AI Pool）は実装済みです（節 7 の上の記載と、SABAKU_OTENBA_V1.md の表を参照）。
