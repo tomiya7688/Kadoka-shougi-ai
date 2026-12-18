@@ -34,10 +34,10 @@ std::unique_ptr<risk_search::RiskSearchStrategy> make_risk_strategy(const KataiC
 }
 
 // {
-//   責務: [evaluate_candidate: 合法手1つの危険度・通常値・証明勝ちを求める],
-//   処理: [1: 手を指した後の局面の相手の応手を求める] [2: 応手が無ければ証明勝ちとする]
-//         [3: 応手ごとの評価（根の手番側の視点）から危険度を集約する] [4: 深さ2以上なら相手番の探索で通常値を求める]
-//         [5: 相手番の探索が詰みを示せば証明勝ちとする],
+//   責務: [evaluate_candidate: 合法手1つの危険度・通常値・判断圧力・証明勝ちを求める],
+//   処理: [1: 手を指した後の相手の応手を求める] [2: 応手が無ければ証明勝ちとする]
+//         [3: 応手ごとの評価（根の手番側の視点）から危険度を集約する] [4: 相手の最善より lex_epsilon 以上悪い応手の数を判断圧力とする]
+//         [5: 深さ2以上なら相手番の探索で通常値を求める] [6: 相手番の探索が詰みを示せば証明勝ちとする],
 //   引数: [root: 根の局面] [move: 判定する合法手] [evaluator: 評価関数] [strategy: 危険度の集約方式] [config: 設定],
 //   戻り値: [report: 合法手の判定結果（unsafe と fused は含まない）],
 //   副作用: [なし],
@@ -67,6 +67,13 @@ CandidateReport evaluate_candidate(const shogi::Position& root, const shogi::Mov
     if (!risk.has_value())
         throw std::runtime_error("risk aggregation must produce a value for a non-empty reply list");
     report.risk = *risk;
+
+    // 相手の最善応手（根から見て最も悪い値）より lex_epsilon 以上悪い応手は、相手の失着になる。その数を判断圧力とする。
+    const double best_for_opponent = *std::min_element(reply_values.begin(), reply_values.end());
+    report.pressure =
+        static_cast<std::size_t>(std::count_if(reply_values.begin(), reply_values.end(), [&](double value) {
+            return value > best_for_opponent + config.lex_epsilon;
+        }));
 
     if (config.depth >= 2) {
         // 相手番の探索の値（相手の視点）を根の視点へ直す。
@@ -105,21 +112,80 @@ double fuse_candidate(const double risk, const double normal, const KataiConfig&
 }
 
 // {
-//   責務: [pick_best: スコア付き候補の中から、通常値の大きい順（同点は先）で argmax の手を選ぶ],
-//   処理: [1: 通常値の大きい順に安定ソートする（同点の順序を保つ）] [2: ArgmaxSelector で選ぶ],
-//   引数: [candidates: 報告の列（選ぶ対象）] [indices: 対象の添字の列],
-//   戻り値: [move: 選んだ手。対象が無ければ nullopt],
+//   責務: [select_lexicographic: 安全な候補を、負けにくさ → 勝ち変換 → 判断圧力の順に同程度の幅で絞る（#379）],
+//   処理: [1: 安全な候補の最良の危険度から lex_epsilon 以内を残す] [2: 残りの中で最良の通常値から lex_epsilon 以内を残す]
+//         [3: 残りの中で判断圧力が最大の候補を残す],
+//   引数: [candidates: 報告の列] [safe: 安全な候補の添字] [lex_epsilon: 同程度とみなす幅],
+//   戻り値: [indices: 最後まで残った候補の添字（空でない）],
 //   副作用: [なし],
 //   エラー: [なし]
 // }
-std::optional<shogi::Move> pick_best(const std::vector<CandidateReport>& candidates, std::vector<std::size_t> indices) {
+std::vector<std::size_t> select_lexicographic(const std::vector<CandidateReport>& candidates,
+                                              const std::vector<std::size_t>& safe, const double lex_epsilon) {
+    double best_risk = candidates[safe.front()].risk;
+    for (const std::size_t index : safe)
+        best_risk = std::max(best_risk, candidates[index].risk);
+    std::vector<std::size_t> stage1;
+    for (const std::size_t index : safe) {
+        if (candidates[index].risk >= best_risk - lex_epsilon)
+            stage1.push_back(index);
+    }
+
+    double best_normal = candidates[stage1.front()].normal;
+    for (const std::size_t index : stage1)
+        best_normal = std::max(best_normal, candidates[index].normal);
+    std::vector<std::size_t> stage2;
+    for (const std::size_t index : stage1) {
+        if (candidates[index].normal >= best_normal - lex_epsilon)
+            stage2.push_back(index);
+    }
+
+    std::size_t best_pressure = candidates[stage2.front()].pressure;
+    for (const std::size_t index : stage2)
+        best_pressure = std::max(best_pressure, candidates[index].pressure);
+    std::vector<std::size_t> stage3;
+    for (const std::size_t index : stage2) {
+        if (candidates[index].pressure == best_pressure)
+            stage3.push_back(index);
+    }
+    return stage3;
+}
+
+// {
+//   責務: [order_by_normal: 添字の列を通常値の大きい順に安定ソートする（同点は元の順）],
+//   処理: [1: 通常値の大きい順に安定ソートする],
+//   引数: [candidates: 報告の列] [indices: 並べる添字の列],
+//   戻り値: [sorted: 並べ替えた添字の列],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::vector<std::size_t> order_by_normal(const std::vector<CandidateReport>& candidates,
+                                         std::vector<std::size_t> indices) {
     std::stable_sort(indices.begin(), indices.end(), [&candidates](std::size_t a, std::size_t b) {
         return candidates[a].normal > candidates[b].normal;
     });
+    return indices;
+}
+
+// {
+//   責務: [pick_final: 残った候補から1手を選ぶ。抽選が有効なら seed で決まる抽選、無ければ統合スコアの argmax],
+//   処理: [1: 通常値の順に並べる] [2: 抽選が有効なら NearBestRandomizer で選ぶ] [3: 無効なら ArgmaxSelector で選ぶ],
+//   引数: [candidates: 報告の列] [indices: 残った候補の添字] [config: 設定],
+//   戻り値: [move: 選んだ手。候補が無ければ nullopt],
+//   副作用: [なし（抽選器は呼び出しごとに seed から作り直す）],
+//   エラー: [抽選の設定が不正なら std::invalid_argument]
+// }
+std::optional<shogi::Move> pick_final(const std::vector<CandidateReport>& candidates,
+                                      const std::vector<std::size_t>& indices, const KataiConfig& config) {
+    const std::vector<std::size_t> ordered = order_by_normal(candidates, indices);
     std::vector<move_selector::ScoredMove> scored;
-    scored.reserve(indices.size());
-    for (const std::size_t index : indices)
+    scored.reserve(ordered.size());
+    for (const std::size_t index : ordered)
         scored.push_back(move_selector::ScoredMove{candidates[index].move, candidates[index].fused});
+    if (config.random_seed.has_value()) {
+        move_selector::NearBestRandomizer randomizer(config.random_threshold, config.random_rate, *config.random_seed);
+        return randomizer.select(scored);
+    }
     move_selector::ArgmaxSelector selector;
     return selector.select(scored);
 }
@@ -128,7 +194,7 @@ std::optional<shogi::Move> pick_best(const std::vector<CandidateReport>& candida
 
 // {
 //   責務: [validate_config: 設定値が範囲内か確かめる],
-//   処理: [1: 深さ・ノード上限・尺度が正か確かめる] [2: CVaR の割合が0より大きく1以下か確かめる] [3: 重みと閾値が0以上の有限値か確かめる],
+//   処理: [1: 深さ・ノード上限・尺度が正か確かめる] [2: CVaR の割合が0より大きく1以下か確かめる] [3: 重み・閾値・幅・確率が範囲内か確かめる],
 //   引数: [config: 確かめる設定],
 //   戻り値: [なし],
 //   副作用: [なし],
@@ -150,14 +216,20 @@ void validate_config(const KataiConfig& config) {
         throw std::invalid_argument("katai normal_weight must be a non-negative finite value");
     if (!std::isfinite(config.unsafe_loss) || config.unsafe_loss < 0.0)
         throw std::invalid_argument("katai unsafe_loss must be a non-negative finite value");
+    if (!std::isfinite(config.lex_epsilon) || config.lex_epsilon < 0.0)
+        throw std::invalid_argument("katai lex_epsilon must be a non-negative finite value");
+    if (!std::isfinite(config.random_threshold) || config.random_threshold < 0.0)
+        throw std::invalid_argument("katai random_threshold must be a non-negative finite value");
+    if (!std::isfinite(config.random_rate) || config.random_rate < 0.0 || config.random_rate > 1.0)
+        throw std::invalid_argument("katai random_rate must be in [0, 1]");
 }
 
 // {
 //   責務: [choose_move: 局面で、かたいやつの手を選ぶ],
 //   処理: [1: 設定を検証する] [2: 合法手が無ければ no_legal_move を返す] [3: 合法手が1つなら only_move を返す]
-//         [4: 各合法手の危険度と通常値を求める] [5: 証明勝ちの手があれば proof_win を返す]
-//         [6: 危険度と通常値を統合する] [7: 根の評価から unsafe_loss を超えて悪化する手を危険手とする]
-//         [8: 安全な手が無ければ least_bad を返す] [9: 安全な手の中から選ぶ],
+//         [4: 各合法手の危険度・通常値・判断圧力を求める] [5: 証明勝ちの手があれば proof_win を返す]
+//         [6: 危険度と通常値を統合し、危険手を判定する] [7: 安全な手が無ければ least_bad を返す]
+//         [8: 安全な手を selection_mode に従って絞り、抽選が有効なら1手にする],
 //   引数: [position: 局面（変更しない）] [evaluator: 評価関数] [config: 選択の設定],
 //   戻り値: [decision: 選んだ手・理由・候補の報告],
 //   副作用: [なし],
@@ -173,7 +245,7 @@ KataiDecision choose_move(const shogi::Position& position, const alpha_beta::Eva
         return decision;
     }
     if (legal.size() == 1) {
-        // 合法手が1つしか無いので、評価せずにその手を返す。
+        // 合法手が1つしか無いので、評価せずにその手を返す（候補の報告は空）。
         decision.move = legal.front();
         decision.reason = "only_move";
         return decision;
@@ -203,18 +275,23 @@ KataiDecision choose_move(const shogi::Position& position, const alpha_beta::Eva
     decision.safe_count = safe_indices.size();
 
     if (!proof_indices.empty()) {
-        decision.move = pick_best(decision.candidates, proof_indices);
+        decision.move = pick_final(decision.candidates, proof_indices, config);
         decision.reason = "proof_win";
         return decision;
     }
-    if (!safe_indices.empty()) {
-        decision.move = pick_best(decision.candidates, safe_indices);
-        decision.reason = "safe";
+    if (safe_indices.empty()) {
+        // 全手が危険でも投了せず、危険度が最も良い手を返す（least-bad）。
+        decision.move = pick_final(decision.candidates, all_indices, config);
+        decision.reason = "least_bad";
         return decision;
     }
-    // 全手が危険でも投了せず、危険度が最も良い手を返す（least-bad）。
-    decision.move = pick_best(decision.candidates, all_indices);
-    decision.reason = "least_bad";
+
+    const std::vector<std::size_t> final_indices =
+        config.selection_mode == SelectionMode::lexicographic
+            ? select_lexicographic(decision.candidates, safe_indices, config.lex_epsilon)
+            : safe_indices;
+    decision.move = pick_final(decision.candidates, final_indices, config);
+    decision.reason = "safe";
     return decision;
 }
 

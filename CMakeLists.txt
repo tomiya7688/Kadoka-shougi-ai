@@ -825,12 +825,14 @@ endif()
 
 # { 責務: [kadoka_shogi_katai: かたいやつの着手選択（応手の危険度・安全集合・least-bad）と USI 応答を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_risk_search] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector] }
 add_library(kadoka_shogi_katai tools/katai/src/katai_selector.cpp
-                               tools/katai/src/katai_usi.cpp)
+                               tools/katai/src/katai_usi.cpp
+                               tools/katai/src/katai_package.cpp)
 
 target_include_directories(kadoka_shogi_katai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/katai/include)
 
 target_link_libraries(kadoka_shogi_katai PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_risk_search
-                                                kadoka_shogi_score_fusion kadoka_shogi_move_selector)
+                                                kadoka_shogi_score_fusion kadoka_shogi_move_selector
+                                                kadoka_shogi_best_manifest kadoka_shogi_ai_package)
 
 # { 責務: [kadoka_katai: かたいやつの USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_katai] }
 add_executable(kadoka_katai tools/katai/main.cpp)

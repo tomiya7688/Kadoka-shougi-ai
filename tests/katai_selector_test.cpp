@@ -1,9 +1,15 @@
+#include "kadoka/ai_package/manifest_permissions.hpp"
+#include "kadoka/ai_package/sandbox_policy.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/best/manifest.hpp"
+#include "kadoka/best/participant_registry.hpp"
+#include "kadoka/katai/katai_package.hpp"
 #include "kadoka/katai/katai_selector.hpp"
 #include "kadoka/katai/katai_usi.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/usi.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -249,6 +255,121 @@ void test_usi_rejects_illegal_move() {
     require(out.str().find("bestmove") != std::string::npos, "session must continue after an error");
 }
 
+// {
+//   責務: [test_only_move: 合法手が1つだけの局面で、評価せずにその手を返すことを確かめる],
+//   処理: [1: 後手玉1一だけが金に取れる局面を作る] [2: 合法手が1手だと確かめる] [3: 理由が only_move で手が1a2bか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_only_move() {
+    const MaterialEvaluator evaluator;
+    // 後手玉1一、先手金2二（王手）。後手玉は金を取る（1一から2二）以外に動けない。
+    const Position position = Position::from_sfen("8k/7G1/9/9/9/9/9/9/K8 w - 1");
+    require(kadoka::shogi::generate_legal_moves(position).size() == 1, "fixture must have exactly one legal move");
+    const KataiDecision decision = choose_move(position, evaluator, KataiConfig{});
+    require(decision.reason == "only_move", "one legal move must be only_move, got " + decision.reason);
+    require(decision.move.has_value() && kadoka::shogi::move_to_usi(*decision.move) == "1a2b",
+            "only move must be 1a2b");
+    require(decision.candidates.empty(), "only_move must not evaluate candidates");
+}
+
+// {
+//   責務: [test_seeded_choice_is_reproducible: seed つきの抽選が同じ入力で同じ手になることを確かめる],
+//   処理: [1: 同じ局面と同じ seed で2回選ぶ] [2: 手が一致するか確かめる] [3: 理由が safe か確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_seeded_choice_is_reproducible() {
+    const MaterialEvaluator evaluator;
+    const Position position = Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1");
+    KataiConfig config;
+    config.random_seed = 7;
+    config.random_threshold = 1000.0;
+    const KataiDecision first = choose_move(position, evaluator, config);
+    const KataiDecision second = choose_move(position, evaluator, config);
+    require(first.move.has_value() && second.move.has_value(), "seeded choice must return a move");
+    require(kadoka::shogi::move_to_usi(*first.move) == kadoka::shogi::move_to_usi(*second.move),
+            "same seed and position must choose the same move");
+    require(first.reason == "safe", "seeded choice on a safe position must stay safe");
+}
+
+// {
+//   責務: [test_manifest_roundtrip_keeps_config: AI Package の manifest に保存した設定（seed を含む）が再読込で同じに戻ることを確かめる],
+//   処理: [1: seed つきの設定から AI Package を作る] [2: manifest を直列化して読み直す] [3: 設定が一致するか確かめる] [4: manifest と権限を検査する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_manifest_roundtrip_keeps_config() {
+    KataiConfig config;
+    config.random_seed = 1234567890123ULL;
+    config.cvar_alpha = 0.2;
+    config.selection_mode = kadoka::katai::SelectionMode::fused;
+    const kadoka::katai::KataiPackage package = kadoka::katai::make_katai_package(config);
+    require(kadoka::best::validate_manifest(package.manifest).empty(), "katai manifest must validate");
+    require(kadoka::shogi::ai_package::validate_manifest_permissions(package.permissions).empty(),
+            "katai permissions must validate");
+    const std::string text = kadoka::best::serialize_manifest(package.manifest);
+    const kadoka::best::KadokaBestManifest reloaded = kadoka::best::deserialize_manifest(text);
+    const KataiConfig restored = kadoka::katai::config_from_manifest(reloaded);
+    require(restored.random_seed == config.random_seed, "seed must be restored from the manifest");
+    require(restored.cvar_alpha == config.cvar_alpha, "cvar_alpha must be restored");
+    require(restored.selection_mode == config.selection_mode, "selection_mode must be restored");
+    require(restored.unsafe_loss == config.unsafe_loss, "unsafe_loss must be restored");
+    require(reloaded.config_hash == package.manifest.config_hash, "config hash must survive the roundtrip");
+}
+
+// {
+//   責務: [test_sandbox_denies_by_default: かたいやつのサンドボックス方針が既定拒否で、拒否の強制を要求することを確かめる],
+//   処理: [1: 既定の AI Package から方針を作る] [2: ネットワーク等が拒否されているか確かめる] [3: 拒否の強制が要求に入るか確かめる] [4: 同じ権限から同じ方針になるか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_sandbox_denies_by_default() {
+    const kadoka::katai::KataiPackage package = kadoka::katai::make_katai_package(KataiConfig{});
+    const kadoka::shogi::ai_package::SandboxPolicy policy = kadoka::katai::katai_sandbox_policy(package);
+    // ネットワーク・子プロセス・GPU・ネイティブライブラリは要求しないので、既定拒否のまま。
+    require(!policy.network.allowed && !policy.child_process.allowed && !policy.gpu.allowed &&
+                !policy.native_library.allowed,
+            "katai must deny network, child process, gpu and native library by default");
+    // 拒否の項目は backend の強制が必要になる（強制できる backend は未実装。依存として欠落リストに記録）。
+    const std::vector<kadoka::shogi::ai_package::SandboxFeature> required =
+        kadoka::shogi::ai_package::required_enforcement(policy);
+    require(std::find(required.begin(), required.end(), kadoka::shogi::ai_package::SandboxFeature::network) !=
+                required.end(),
+            "denied network must require enforcement");
+    require(std::find(required.begin(), required.end(),
+                      kadoka::shogi::ai_package::SandboxFeature::allowlist_contents) == required.end(),
+            "katai has no allowlist contents to enforce");
+    require(policy == kadoka::katai::katai_sandbox_policy(package), "policy must be reproducible");
+}
+
+// {
+//   責務: [test_registers_participant: かたいやつを競技 Registry へ登録し、ID で見つけられることを確かめる],
+//   処理: [1: Registry へ登録する] [2: 同じ設定の個体 ID で検索する] [3: 直列化して読み直しても残ることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_registers_participant() {
+    kadoka::best::ParticipantRegistry registry;
+    kadoka::katai::register_katai(registry, KataiConfig{});
+    const kadoka::best::Participant expected =
+        kadoka::katai::katai_participant(kadoka::katai::make_katai_package(KataiConfig{}).manifest);
+    require(registry.find(expected.id) != nullptr, "registered katai must be found by its id");
+    const kadoka::best::ParticipantRegistry reloaded =
+        kadoka::best::deserialize_registry(kadoka::best::serialize_registry(registry));
+    require(reloaded.find(expected.id) != nullptr, "katai must survive the registry roundtrip");
+}
+
 } // namespace
 
 // {
@@ -269,10 +390,15 @@ int main() {
         test_invalid_config_throws();
         test_usi_session();
         test_usi_rejects_illegal_move();
+        test_only_move();
+        test_seeded_choice_is_reproducible();
+        test_manifest_roundtrip_keeps_config();
+        test_sandbox_denies_by_default();
+        test_registers_participant();
     } catch (const std::exception& error) {
         std::cerr << "katai_selector_test failed: " << error.what() << "\n";
         return 1;
     }
-    std::cout << "katai_selector_test passed (8 tests)\n";
+    std::cout << "katai_selector_test passed (13 tests)\n";
     return 0;
 }
