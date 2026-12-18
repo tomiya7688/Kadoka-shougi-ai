@@ -1,7 +1,7 @@
 # だから僕は将棋をやめた（Expert Iteration）v1
 
 - 目的: Kadoka 公式 AI「だから僕は将棋をやめた」の、探索（Expert）と学習（Student）を反復して強める中核部品の仕様を定めます。
-- 状態: v1 実装（中核のみ。実エンジン対局・学習器との接続は未了、下の「未了」を参照）
+- 状態: v1 実装（Student 探索エンジンと実測まで。Student は基準に負けており、強化は未了。下の「未了」を参照）
 - 最終確認日: 2026-12-18
 - 関連: Issue #313、[Preset と公式 AI の契約](PRESET_CONTRACT_V1.md)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)、[Multi-engine Relabeling v1](MULTI_ENGINE_RELABELING_V1.md)、[ユーザー指示の記録](../development/USER_DIRECTIVES.md)
 
@@ -23,24 +23,25 @@ Student（世代 g）
 
 ## 完了条件への対応
 
-| 完了条件（Issue #313）                  | 状態  | 根拠                                                                                                                              |
-| --------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 公式AI manifest                     | 達成  | `GenerationStore::manifest_json`（種別・Issue・現行世代・各世代）                                                                             |
-| Expert Iteration training loop    | 達成  | `run_exit_step`（ゲート、学習、チェックポイント指紋を1ステップで行う）                                                                                     |
-| Student Policy/Value              | 達成  | `LinearPolicyValueStudent`（方策 softmax と価値 tanh の線形モデル）                                                                          |
-| improved soft-policy target       | 達成  | `dense_soft_policy`（候補の訪問数を正規化した分布を目標にする）                                                                                       |
-| Teacher provenance/confidence     | 達成  | `TeacherProvenance`（教師ID、版、設定指紋、深さ、ノード、時間、確信度、不一致、強制局面）                                                                         |
-| multi-teacher support             | 達成  | `route_teachers` で教師を選び、`run_exit_step` は教師ごとの精度で重みを付ける                                                                         |
-| Teacher Quality Gate              | 達成  | `evaluate_teacher_sample`（浅さの重み、精度、強制結果の矛盾拒否、フラグ）                                                                               |
-| generation/version管理              | 達成  | `GenerationRecord`（親、Student 指紋、教師版、データ版、設定指紋、ノード数）                                                                             |
-| promotion + rollback              | 達成  | `decide_promotion`（6段階）、`GenerationStore::rollback`（昇格済みの祖先へ戻す）                                                                 |
-| Active Expert Iteration           | 達成  | `select_active`（不確実性・不一致・後悔・リーグ敗因の重み和で選ぶ）                                                                                       |
-| heterogeneous AI Pool integration | 一部  | `ingest_pool_game`（自分の手だけを取り込む、教師 game_outcome）と `ReplayBuffer`（出所ごとの配分）は検査済み。usi_match の棋譜記録からの読込は未接続（#313 の残件）                |
-| forgetting/plateau監視              | 達成  | `ReplayBuffer`（出所ごとの上限と FIFO、出所の均等配分、seed で再現）、`detect_plateau`（停滞と自己模倣ループ）                                                     |
-| same-compute strength benchmark   | 一部  | `same_compute.py` が `tools/usi_match` で同じ `go nodes` の対局を実行する。対照実験（同一エンジン同士）の実測値を下の「実測」に記載。Student 探索のエンジンは未実装（#313 の残件）        |
-| checkpoint/resume                 | 達成  | `LinearPolicyValueStudent::save`/`load`（ビット単位で往復）、完了エポックから再開。中断再開と一括実行の重みが一致することをテストで確認                                         |
-| 賢者メリースライム双方向I/F                   | 一部  | `encode_teacher_request`・`decode_teacher_response`（応答を検証付きで読む）、`to_teacher_option`（Student を cheap Expert として登録）。実通信は #16 に依存する |
-| 汎用Expert Iteration Presetとの分離     | 達成  | 本 AI は `kind` を `kadoka_official_ai_expert_iteration` とし、汎用 Preset は #302 の契約に従う                                                |
+| 完了条件（Issue #313）                  | 状態  | 根拠                                                                                                                                                                                                  |
+| --------------------------------- | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 公式AI manifest                     | 達成  | `GenerationStore::manifest_json`（種別・Issue・現行世代・各世代）                                                                                                                                                 |
+| Expert Iteration training loop    | 達成  | `run_exit_step`（ゲート、学習、チェックポイント指紋を1ステップで行う）                                                                                                                                                         |
+| Student Policy/Value              | 達成  | `LinearPolicyValueStudent`（方策 softmax と価値 tanh の線形モデル）                                                                                                                                              |
+| improved soft-policy target       | 達成  | `dense_soft_policy`（候補の訪問数を正規化した分布を目標にする）                                                                                                                                                           |
+| Teacher provenance/confidence     | 達成  | `TeacherProvenance`（教師ID、版、設定指紋、深さ、ノード、時間、確信度、不一致、強制局面）                                                                                                                                             |
+| multi-teacher support             | 達成  | `route_teachers` で教師を選び、`run_exit_step` は教師ごとの精度で重みを付ける                                                                                                                                             |
+| Teacher Quality Gate              | 達成  | `evaluate_teacher_sample`（浅さの重み、精度、強制結果の矛盾拒否、フラグ）                                                                                                                                                   |
+| generation/version管理              | 達成  | `GenerationRecord`（親、Student 指紋、教師版、データ版、設定指紋、ノード数）                                                                                                                                                 |
+| promotion + rollback              | 達成  | `decide_promotion`（6段階）、`GenerationStore::rollback`（昇格済みの祖先へ戻す）                                                                                                                                     |
+| Active Expert Iteration           | 達成  | `select_active`（不確実性・不一致・後悔・リーグ敗因の重み和で選ぶ）                                                                                                                                                           |
+| heterogeneous AI Pool integration | 一部  | `tools/expert_iteration/pool_ingest_pipeline.py` が usi_match の games.jsonl を出所（相手ID）ごとに TSV にして `kadoka_pool_ingest` へ流す。`pool_ingest_pipeline_test` で出所の区別と上限を検査。実測は相手1種（depth2）のみ。多種の出所は #313 の残件 |
+| forgetting/plateau監視              | 達成  | `ReplayBuffer`（出所ごとの上限と FIFO、出所の均等配分、seed で再現）、`detect_plateau`（停滞と自己模倣ループ）                                                                                                                         |
+| same-compute strength benchmark   | 達成  | `same_compute.py --student` が Student 探索（`kadoka_usi_engine` の StudentFile）と基準を同じ `go nodes` で対局させ、実測を下の「実測」に記載。結果は基準に負け（不合格）。                                                                      |
+| Student 探索エンジン                    | 達成  | `StudentEvaluator`（葉の評価＝価値×1000）と `StudentFile` の setoption、方策 logits による根の並べ替え。`student_engine_test` で検査                                                                                           |
+| checkpoint/resume                 | 達成  | `LinearPolicyValueStudent::save`/`load`（ビット単位で往復）、完了エポックから再開。中断再開と一括実行の重みが一致することをテストで確認                                                                                                             |
+| 賢者メリースライム双方向I/F                   | 一部  | `encode_teacher_request`・`decode_teacher_response`（応答を検証付きで読む）、`to_teacher_option`（Student を cheap Expert として登録）。実通信は #16 に依存する                                                                     |
+| 汎用Expert Iteration Presetとの分離     | 達成  | 本 AI は `kind` を `kadoka_official_ai_expert_iteration` とし、汎用 Preset は #302 の契約に従う                                                                                                                    |
 
 ## 構成
 
@@ -80,15 +81,19 @@ Student（世代 g）
 
 ## 実測（同一計算量の対照実験）
 
-- 実行: `python3 tools/expert_iteration/same_compute.py --candidate <kadoka_usi_engine> --baseline <同じ> --nodes 800 --games 40`（usi_match の既定の開始局面、両者 `go nodes 800`）
-- 結果: 40 局、W/L/D = 20/20/0、勝率 0.5000、Wilson 95% 区間 [0.3520, 0.6480]、判定は保留（下限が閾値 0.55 未満）。
-- 解釈: 同じエンジン同士の対局は約 0.5 になるはずで、判定の配線が正しく動くことを示す対照です。Student 探索の強さの測定ではありません。Student 探索のエンジン（#313 の残件）を候補にして同じ手順で測ります。60 局の試行は外部の時間上限で 52 局目に中断したため、結果に含めていません。
+- 学習データ: `kadoka_usi_engine` 同士（自分は既定、相手は Depth 2）を `go nodes 2000` で 120 局。全局が 320 手の上限に達し、結果は全て引き分け（W/L/D = 0/0/120）。価値の目標は全て 0 のため、学習信号は方策の目標（探索の訪問数）が中心。
+- 学習: `pool_ingest_pipeline.py`（出所 depth2、取り込み 5000 件）→ `kadoka_exit_gate`（教師 game_outcome=1.0、通過 5000 件）→ `exit_learning.py export`（軽量と公式、各 2 シャード）→ `exit_learning.py train`（residual_mlp、seed 1、各 8 エポック、CPU）→ `export_student_net.py`（width 256、depth 4）。
+- 対局: `same_compute.py --candidate <kadoka_usi_engine> --student <重み> --baseline <kadoka_usi_engine> --nodes 2000 --games 40`。
+- 結果: 40 局、W/L/D = 0/39/1、スコア 0.0125、Wilson 95% 区間 [0.0013, 0.1091]、判定は不合格。
+- 解釈: Student 探索は同じ計算量で基準に大きく負けました。原因は未検証です。候補として考えられるのは、(a) 葉の評価を駒の評価から Student の価値に置き換えたこと（駒得の情報が落ちる）、(b) 価値の目標が全て引き分け（0）のため価値が学習されていないこと、(c) 学習データが 1 種の相手（depth2）に限られること、です。対策の判断は #313 の残件とします。
+- 退けた案: 判定を「保留」に寄せて勝率を良く見せること（計測の結果を隠すため退けた）。
+- 同一エンジン同士の対照（`go nodes 800`、40 局、W/L/D = 20/20/0）は、判定の配線の検査として前回の実行で得ています。
 
 ## 未了（次の作業）
 
 - 学習の正本は learning_core です。`kadoka_exit_gate`（名簿・教師精度・品質ゲート）→ `exit_learning.py export`（npz の x/pi/v、軽量と公式は別ディレクトリ）→ `exit_learning.py train`（learning_core の段階学習 CLI）の順に流し、`exit_learning_pipeline_test` で検査します。learning_core のサンプル重みは未対応のため、ゲートの重みは反映せず、通過の可否だけを使います（#313 の残件、#428 に依存）。
 - C++ の `run_exit_step` と `LinearPolicyValueStudent` は、AVX2 の検査とゲートの参照実装です。学習の正本にはしません。
-- 実測（同一計算量の対照実験）: 同じエンジン同士、`go nodes 800`、既定の開始局面。Student 探索のエンジンは未実装のため、この数値は判定の配線の検査であり、Student の強さの測定ではありません（#313 の残件）。
+- Student 探索の価値が基準に負ける原因の切り分け（駒の評価との併用、価値の目標の設計、データの多様化）は #313 の残件です。
 - メリースライムとの実通信は #16 に依存します。
 - GPU の実測は、この検証環境に GPU が無いため、未検証です（#313 の依存。CPU の経路は検査済み）。
 - MSVC の経路（`_MSC_VER` の AVX2 検出）は、この検証環境に MSVC が無いため、未検証です（#313 の依存）。GCC と Clang では `-Wall -Wextra -Wpedantic -Werror` で通ることを確認しました。
