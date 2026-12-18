@@ -11,19 +11,19 @@
 
 ## 境界
 
-| 境界                   | 役割                                          | v1 の実装                                                         |
-| ---------------------- | --------------------------------------------- | ----------------------------------------------------------------- |
-| `AttackGraph`          | 節点と非負の重みつき有向辺を保持する          | `add_node` / `add_edge`（費用を検査）                             |
-| `build_piece_graph`    | 駒種の動きから辺を張る                        | 飛・角・香・桂・歩・銀・金・玉・馬・竜の9x9盤面の topology        |
-| `plan_route`           | 供給元から GoalSet までの最小費用の路         | 多元 Dijkstra（仮想の起点・終点）                                 |
-| `k_shortest_routes`    | 相異な k 本の代替路                           | Yen の方法                                                        |
-| `replan_route`         | 盤面変化後の再計画                            | 既存路の再評価と切替費用の比較                                    |
-| `evaluate_route_gains` | 候補手ごとの RouteGain                        | 指す前後の費用の差                                                |
-| `BloodTaxLedger`       | 計画費用と実際の支払いの記録                  | 種類別の支払いと差                                                |
-| `core_bridge`          | Core の `Position` との接続                   | 盤面変換・攻撃駒の選択・合法手による検証・RouteGain の合法手接続 |
-| `BloodTaxRecorder`     | 対局中の手の自動記録の入口                    | 手数（Move）と駒損（Sacrifice）を各手で記録                       |
-| `benchmark`            | ベンチマークの集計                            | Rating の差・planned vs paid・ON と OFF の比較・到達率            |
-| `pure_registry`        | Pure / Reference 技法の登録                   | #317 の6件の識別子と実装の入口                                    |
+| 境界                     | 役割                      | v1 の実装                                     |
+| ---------------------- | ----------------------- | ------------------------------------------ |
+| `AttackGraph`          | 節点と非負の重みつき有向辺を保持する      | `add_node` / `add_edge`（費用を検査）             |
+| `build_piece_graph`    | 駒種の動きから辺を張る             | 飛・角・香・桂・歩・銀・金・玉・馬・竜の9x9盤面の topology        |
+| `plan_route`           | 供給元から GoalSet までの最小費用の路 | 多元 Dijkstra（仮想の起点・終点）                      |
+| `k_shortest_routes`    | 相異な k 本の代替路             | Yen の方法                                    |
+| `replan_route`         | 盤面変化後の再計画               | 既存路の再評価と切替費用の比較                            |
+| `evaluate_route_gains` | 候補手ごとの RouteGain        | 指す前後の費用の差                                  |
+| `BloodTaxLedger`       | 計画費用と実際の支払いの記録          | 種類別の支払いと差                                  |
+| `core_bridge`          | Core の `Position` との接続  | 盤面変換・攻撃駒の選択・合法手による検証・RouteGain の合法手接続      |
+| `BloodTaxRecorder`     | 対局中の手の自動記録の入口           | 手数（Move）と駒損（Sacrifice）を各手で記録               |
+| `benchmark`            | ベンチマークの集計               | Rating の差・planned vs paid・ON と OFF の比較・到達率 |
+| `pure_registry`        | Pure / Reference 技法の登録  | #317 の6件の識別子と実装の入口                         |
 
 ## Core 接続（`core_bridge`）
 
