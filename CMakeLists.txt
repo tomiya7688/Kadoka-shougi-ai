@@ -352,6 +352,17 @@ endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
+# { 責務: [kadoka_trap_nezumi: トラップネズミの相手モデル・安全な搾取・評価集計を提供する], 依存: [] }
+add_library(kadoka_trap_nezumi tools/trap_nezumi/src/trap_nezumi.cpp)
+target_include_directories(kadoka_trap_nezumi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trap_nezumi/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_trap_nezumi_test: 相手モデル・安全条件・取消・同点・永続化・評価集計を検証する], 依存: [kadoka_trap_nezumi] }
+  add_executable(kadoka_trap_nezumi_test tests/trap_nezumi_test.cpp)
+  target_link_libraries(kadoka_trap_nezumi_test PRIVATE kadoka_trap_nezumi)
+  add_test(NAME kadoka_trap_nezumi_test COMMAND kadoka_trap_nezumi_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)

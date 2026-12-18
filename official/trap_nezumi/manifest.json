@@ -1,0 +1,43 @@
+{
+  "id": "trap_nezumi",
+  "name": "トラップネズミ",
+  "author": "Tomiya",
+  "issue": 307,
+  "parent_issue": 205,
+  "related_issues": [16, 302, 217, 428, 498, 500],
+  "version": "1.0.0-draft",
+  "description": "相手の応手分布を縮約推定し、基準評価の安全範囲内で期待利益が最大の手を選ぶ公式 AI。Base Engine 単体でも動き、未知相手では基準手へ戻す。",
+  "base_engine": "外部から基準評価（minimax 値と応手の評価）を受け取る。Engine 本体の登録は未実施",
+  "model_version": "trap-nezumi-om-v1",
+  "timing_feature": false,
+  "config": {
+    "model": {
+      "temperature_cp": 100.0,
+      "prior_strength": 8.0,
+      "confidence_scale": 10.0,
+      "mistake_gap_cp": 50.0,
+      "calibration_ece_limit": 0.2,
+      "calibration_no_data": 0.5,
+      "timing_slow_ms": 3000.0,
+      "use_timing": false
+    },
+    "policy": {
+      "max_loss_cp": 50.0,
+      "gain_cap_cp": 100.0,
+      "min_confidence": 0.3
+    },
+    "expert_budget": {
+      "max_extra_latency_ms": 100.0,
+      "min_confidence": 0.3,
+      "min_exploit_gain_cp": 10.0
+    }
+  },
+  "config_hash": "b0b23648f3e456cc",
+  "config_hash_note": "既定の ModelConfig / PolicyConfig と model_version から TrapNezumi::config_hash() が作る値。tests/trap_nezumi_test.cpp が一致を検査する",
+  "thresholds_status": "全値は仮値（#307）。実測後に定義する",
+  "checkpoint": {
+    "profile_format": "trap_nezumi_profile v1",
+    "status": "形式のみ。学習済みチェックポイントは未作成"
+  },
+  "license": "official/LICENSE.md の制限に従う"
+}
