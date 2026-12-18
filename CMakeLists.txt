@@ -146,9 +146,9 @@ add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
-# { 責務: [kadoka_shogi_sabaku: 砂漠のおてんば姫の公式AI manifest・個体・benchmark定義を提供する], 依存: [kadoka_shogi_best_manifest] }
+# { 責務: [kadoka_shogi_sabaku: 砂漠のおてんば姫の公式AI manifest・個体・benchmark定義・checkpoint保存を提供する], 依存: [kadoka_shogi_best_manifest] [kadoka_shogi_checkpoint_manager] }
 add_library(kadoka_shogi_sabaku tools/sabaku/src/sabaku_ai.cpp)
-target_link_libraries(kadoka_shogi_sabaku PUBLIC kadoka_shogi_best_manifest)
+target_link_libraries(kadoka_shogi_sabaku PUBLIC kadoka_shogi_best_manifest kadoka_shogi_checkpoint_manager)
 target_include_directories(kadoka_shogi_sabaku PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sabaku/include)
 
 # { 責務: [kadoka_shogi_dataset_registry: 出自と用途を検証してDataset recordを保存する], 依存: [kadoka_rule_check] }

@@ -2,8 +2,11 @@
 
 #include "kadoka/best/manifest.hpp"
 #include "kadoka/best/participant_registry.hpp"
+#include "kadoka/training/checkpoint_manager.hpp"
 
+#include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -83,5 +86,32 @@ struct SabakuBenchmarkPlan {
 // }
 kadoka::best::ParticipantId register_sabaku_participant(kadoka::best::ParticipantRegistry& registry,
                                                         const SabakuBaseline& baseline);
+
+// {
+//   責務: [SabakuCheckpointResult: 1回の checkpoint 保存の結果を保持する]
+//   フィールド: [latest: 保存した latest checkpoint / periodic: 保存した periodic checkpoint（未保存なら空） /
+//   best_updated: best を更新したかどうか]
+// }
+struct SabakuCheckpointResult {
+    std::filesystem::path latest;
+    std::optional<std::filesystem::path> periodic;
+    bool best_updated = false;
+};
+
+// {
+//   責務: [save_sabaku_checkpoint: 学習状態を manifest の config_hash に紐づけて checkpoint pipeline へ保存する]
+//   引数: [manager: 保存先の CheckpointManager] [state: 学習状態（training_config_hash が manifest と一致すること）]
+//   [manifest: 検証済みの公式 AI manifest] [save_periodic: true なら periodic も保存する]
+//   [metric_name: best 判定に使う指標名（空なら best 判定をしない）] [metric_value: 指標値]
+//   [lower_is_better: 指標の改善方向]
+//   戻り値: [保存した path と best 更新の有無]
+//   処理: [1: hash の一致を検査する 2: latest を保存する 3: 指定時に periodic と best を更新する]
+//   エラー: [hash が一致しない場合は invalid_argument、保存失敗は CheckpointManager の例外]
+// }
+[[nodiscard]] SabakuCheckpointResult save_sabaku_checkpoint(kadoka::training::CheckpointManager& manager,
+                                                            const kadoka::training::CheckpointState& state,
+                                                            const kadoka::best::KadokaBestManifest& manifest,
+                                                            bool save_periodic, const std::string& metric_name,
+                                                            double metric_value, bool lower_is_better);
 
 } // namespace kadoka::sabaku

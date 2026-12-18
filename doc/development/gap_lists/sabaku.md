@@ -79,10 +79,11 @@
 
 ## 5. 実装結果（#304）
 
-- 実装: `tools/sabaku/`（manifest・個体・benchmark 定義）、単体テスト `tests/sabaku_ai_test.cpp`（CTest: `kadoka_sabaku_ai_test`）。
+- 実装: `tools/sabaku/`（manifest・個体・checkpoint 保存・benchmark 定義、継続改善 loop と benchmark 集計）、C++ 単体テスト `tests/sabaku_ai_test.cpp`（CTest: `kadoka_sabaku_ai_test`）、Python 単体テスト `tests/sabaku/sabaku_loop_test.py`。
 - 完了条件 1（公式AI manifest）: 実装済み。`build_sabaku_manifest` が `kadoka.best_manifest.v1`（layer full）を作り、検証を通す。
 - 完了条件 2（baseline 構成）: 実装済み（仮値、#304）。guided search・self-play・quota・時間制御の設定を持つ。
+- 完了条件 3（checkpoint pipeline）: 実装済み。`save_sabaku_checkpoint` が CheckpointManager へ latest・periodic・best を保存し、training_config_hash を manifest の config_hash に一致させる。
 - 完了条件 4（AI Pool 登録）: 実装済み。`register_sabaku_participant` が登録する。種別は `experimental` の仮置きで、公式 AI 用の種別は承認待ち（#304）。
-- 完了条件 5（benchmark）: 定義と検査のみ実装済み。`validate_sabaku_benchmark` が相手・同一 compute 条件・指標の欠落を検出する。実対局の実行は未実装（#428 の同一条件比較に依存）。
-- 未実装のまま残す: 完了条件 3（checkpoint pipeline の本 AI 向け接続）と 完了条件 6（継続改善 loop）。いずれも #428 の学習契機・採否の仕組みに依存するため。
-- 未承認: 本欠落リストの「承認」欄は未記入のため、上記の仮値と種別は主担当の承認を得るまで確定しない。
+- 完了条件 5（benchmark）: 定義・検査・集計を実装済み（`tools/sabaku/benchmark_runner.py`）。実対局は `play_game` の接続点として #428 の対局基盤に任せる。Elo は #428 の rating_store 接続まで未算出。
+- 完了条件 6（継続改善 loop）: 実装済み（`tools/sabaku/continuous_loop.py`）。契機は `learning_trigger`、採否は `adoption_gate` を使う。リーグ棋譜から学習データを作る部分は `train` と `evaluate` の callable として #428 に接続点を置く。
+- 未承認: 本欠落リストの「承認」欄は未記入のため、仮値と種別は主担当の承認を得るまで確定しない。

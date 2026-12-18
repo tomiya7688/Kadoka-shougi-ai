@@ -1,5 +1,6 @@
 #include "kadoka/sabaku/sabaku_ai.hpp"
 
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 
@@ -122,6 +123,41 @@ void test_benchmark_rejects_missing_items() {
     expect(errors.size() == 3, "three missing items must be reported");
 }
 
+// {
+//   責務: [test_checkpoint_pipeline: 学習状態が manifest の hash に紐づいて保存され、不一致を拒否することを確認する]
+//   引数: [なし]
+//   処理: [1: 一時 directory に保存し latest・periodic・best を確認する 2: hash が違う state が拒否されることを確認する]
+//   戻り値: [なし]
+// }
+void test_checkpoint_pipeline() {
+    const auto baseline = kadoka::sabaku::make_sabaku_baseline();
+    const auto manifest = kadoka::sabaku::build_sabaku_manifest(baseline);
+    const auto directory = std::filesystem::current_path() / "sabaku_checkpoint_test_dir";
+    std::filesystem::remove_all(directory);
+    kadoka::training::CheckpointManager manager(directory, 2);
+    kadoka::training::CheckpointState state;
+    state.epoch = 1;
+    state.step = 10;
+    state.weights = {1, 2, 3};
+    state.training_config_hash = manifest.config_hash;
+    state.dataset_version = "sabaku-test-v1";
+    const auto result = kadoka::sabaku::save_sabaku_checkpoint(manager, state, manifest, true, "loss", 1.0, true);
+    expect(std::filesystem::exists(result.latest), "latest checkpoint must be saved");
+    expect(result.periodic.has_value(), "periodic checkpoint must be saved when requested");
+    expect(result.best_updated, "first best metric must update best");
+    expect(manager.latest_path().has_value(), "latest pointer must be published");
+    expect(manager.best_path().has_value(), "best pointer must be published");
+    state.training_config_hash = "sha256:0000";
+    bool mismatch_rejected = false;
+    try {
+        kadoka::sabaku::save_sabaku_checkpoint(manager, state, manifest, false, "", 0.0, true);
+    } catch (const std::invalid_argument&) {
+        mismatch_rejected = true;
+    }
+    expect(mismatch_rejected, "hash mismatch must be rejected");
+    std::filesystem::remove_all(directory);
+}
+
 } // namespace
 
 int main() {
@@ -133,6 +169,7 @@ int main() {
         test_registration_is_unique();
         test_benchmark_plan_is_valid();
         test_benchmark_rejects_missing_items();
+        test_checkpoint_pipeline();
     } catch (const std::exception&) {
         return 1;
     }

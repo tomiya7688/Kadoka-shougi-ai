@@ -186,4 +186,31 @@ kadoka::best::ParticipantId register_sabaku_participant(kadoka::best::Participan
     return id;
 }
 
+// {
+//   責務: [save_sabaku_checkpoint: 学習状態を manifest の config_hash に紐づけて checkpoint pipeline へ保存する]
+//   引数: [manager: 保存先の CheckpointManager] [state: 学習状態] [manifest: 検証済みの公式 AI manifest]
+//   [save_periodic: true なら periodic も保存する] [metric_name: best 判定の指標名] [metric_value: 指標値]
+//   [lower_is_better: 指標の改善方向]
+//   戻り値: [保存した path と best 更新の有無]
+//   処理: [1: hash の一致を検査する 2: latest を保存する 3: 指定時に periodic と best を更新する]
+// }
+SabakuCheckpointResult save_sabaku_checkpoint(kadoka::training::CheckpointManager& manager,
+                                              const kadoka::training::CheckpointState& state,
+                                              const kadoka::best::KadokaBestManifest& manifest, bool save_periodic,
+                                              const std::string& metric_name, double metric_value,
+                                              bool lower_is_better) {
+    if (state.training_config_hash != manifest.config_hash) {
+        throw std::invalid_argument("checkpoint training_config_hash must match the sabaku manifest config_hash");
+    }
+    SabakuCheckpointResult result;
+    result.latest = manager.save_latest(state);
+    if (save_periodic) {
+        result.periodic = manager.save_periodic(state);
+    }
+    if (!metric_name.empty()) {
+        result.best_updated = manager.consider_best(state, metric_name, metric_value, lower_is_better);
+    }
+    return result;
+}
+
 } // namespace kadoka::sabaku
