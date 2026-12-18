@@ -81,9 +81,10 @@ std::string describe(const Position& position) {
 }  // namespace
 
 int main() {
-    // 標準入力のコマンド: "reset"（平手に戻す）、"move <USI>"（1 手進める）、"query"（現在の局面を出す）。
+    // 標準入力のコマンド: "reset"（平手に戻す）、"move <USI>"（1 手進める）、"undo"（1 手戻す）、"query"（現在の局面を出す）。
     // 不正な着手や不明なコマンドは {"error": ...} を 1 行返し、局面は変えない。
     Position position = Position::startpos();
+    std::vector<Position> history;  // undo 用。move の前の局面を積む
     std::string line;
     while (std::getline(std::cin, line)) {
         std::istringstream tokens(line);
@@ -91,6 +92,7 @@ int main() {
         tokens >> command;
         if (command == "reset") {
             position = Position::startpos();
+            history.clear();
             std::cout << describe(position) << std::endl;
         } else if (command == "move") {
             std::string usi;
@@ -100,7 +102,16 @@ int main() {
                 std::cout << "{\"error\":\"不正な着手: " << usi << "\"}" << std::endl;
                 continue;
             }
+            history.push_back(position);
             position = position.after_move(*move);
+            std::cout << describe(position) << std::endl;
+        } else if (command == "undo") {
+            if (history.empty()) {
+                std::cout << "{\"error\":\"戻す手がありません\"}" << std::endl;
+                continue;
+            }
+            position = history.back();
+            history.pop_back();
             std::cout << describe(position) << std::endl;
         } else if (command == "query") {
             std::cout << describe(position) << std::endl;

@@ -141,6 +141,109 @@ def write_games(path: Path, records: List[Dict[str, Any]], append: bool) -> int:
 
 
 # {
+#   "責務": {"choose_search_move": "合法手ごとに 1 手先を読み、方策の対数と子局面の価値で着手を選ぶ（探索込みの指し手）"},
+#   "処理": [
+#     "各合法手を局面ツールで指し、子局面の盤面を得て、セッションを分岐して 1 手進める",
+#     "子局面の価値は次の手番から見た値なので、根から見ると符号を反転する",
+#     "方策の対数から lam 倍の根の価値を引いた点数が最大の手を選ぶ（同点は着手 ID の小さい方）",
+#     "局面ツールの undo で元に戻す"
+#   ],
+#   "引数": {
+#     "session": "現在の局面の SequenceSession",
+#     "tool": "PositionTool（現在の局面にいる）",
+#     "info": "現在の局面の応答（legal を含む）",
+#     "logits": "現在の局面の方策ロジット",
+#     "lam": "根の価値の重み。0 なら方策だけ。初期値、Issue #315"
+#   },
+#   "戻り値": {"usi": "選んだ着手（USI）"}
+# }
+def choose_search_move(session: SequenceSession, tool: PositionTool, info: Dict[str, Any], logits: np.ndarray, lam: float) -> str:
+    legal = info["legal"]
+    ids = [parse_move_id(u) for u in legal]
+    dist = dict(legal_distribution(logits, ids))
+    scores: Dict[int, float] = {}
+    for usi, move_id in zip(legal, ids):
+        if lam == 0.0:
+            scores[move_id] = float(np.log(max(dist[move_id], 1e-12)))
+            continue
+        after = tool.send("move " + usi)
+        child = session.fork()
+        _, child_value = child.push(usi, board_features(board_codes_of(after)), None, None)
+        tool.send("undo")
+        scores[move_id] = float(np.log(max(dist[move_id], 1e-12))) - lam * child_value
+    best = max(scores, key=lambda m: (scores[m], -m))
+    return move_id_to_usi(best)
+
+
+# {
+#   "責務": {"play_match": "探索込みの指し手と方策だけの指し手を、同じ重みで色を入れ替えて対局させる"},
+#   "処理": [
+#     "各局で、探索側の色を交互にする",
+#     "手番が探索側なら choose_search_move、そうでなければ方策だけで指す",
+#     "終局の判定と上限手数は play_game と同じ",
+#     "探索側の勝ち 1、引き分け 0.5、負け 0 で集計する"
+#   ],
+#   "引数": {
+#     "model": "CausalSequencePV",
+#     "cond": "Condition",
+#     "lib": "SIMD カーネル",
+#     "tool": "PositionTool",
+#     "n_games": "局数（偶数が望ましい。色を交互にする）",
+#     "lam": "探索側の根の価値の重み",
+#     "seed": "乱数 seed",
+#     "max_ply": "手数の上限"
+#   },
+#   "戻り値": {"score": "探索側の得点率（0〜1）", "wins": "探索側の勝ち", "losses": "負け", "draws": "引き分け", "avg_plies": "平均手数"}
+# }
+def play_match(model: Any, cond: Condition, lib: Any, tool: PositionTool, n_games: int, lam: float, seed: int, max_ply: int = MAX_PLY) -> Dict[str, Any]:
+    rng = random.Random(seed)
+    simd = SimdStep(model, lib)
+    session = SequenceSession(model, cond, resolve_device("cpu"), simd)
+    wins = losses = draws = 0
+    plies_total = 0
+    for g in range(n_games):
+        search_side = "black" if g % 2 == 0 else "white"
+        info = tool.send("reset")
+        logits, _ = session.reset(board_features(board_codes_of(info)), "black", None)
+        moves = 0
+        result = 0.0
+        while True:
+            if not info["legal"]:
+                result = 0.0 if info["side"] == search_side else 1.0
+                break
+            if info.get("winner") or info.get("loser"):
+                winner = info["winner"] or (3 - info["loser"])
+                result = 1.0 if (winner == 1) == (search_side == "black") else 0.0
+                break
+            if moves >= max_ply:
+                result = 0.5
+                break
+            if info["side"] == search_side:
+                usi = choose_search_move(session, tool, info, logits, lam)
+            else:
+                dist = legal_distribution(logits, [parse_move_id(u) for u in info["legal"]])
+                usi = move_id_to_usi(sample_move(dist, TEMPERATURE, rng))
+            info = tool.send("move " + usi)
+            logits, _ = session.push(usi, board_features(board_codes_of(info)), None, None)
+            moves += 1
+        plies_total += moves
+        if result == 1.0:
+            wins += 1
+        elif result == 0.0:
+            losses += 1
+        else:
+            draws += 1
+    total = wins + losses + draws
+    return {
+        "score": (wins + 0.5 * draws) / total,
+        "wins": wins,
+        "losses": losses,
+        "draws": draws,
+        "avg_plies": plies_total / total,
+    }
+
+
+# {
 #   "責務": {"league_loop": "生成・学習・採否を周回し、採用された重みを次へ渡す"},
 #   "処理": [
 #     "各周回で、現在の重みから対局を生成する（自分の対局だけ）",
