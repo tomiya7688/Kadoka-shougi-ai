@@ -86,6 +86,15 @@ v1 では、特徴量表・安全な式の評価器（対数・平方根・正�
 - League 結果（#302 に依存）: `parse_league_results` は `kadoka.league_results.v1` の tab 区切り（相手ID・局数・得点）を読み、局数1以上・得点は0以上で局数以下・0.5刻み・相手ごとに1行（重複拒否）を検査する。`league_score` は得点率を返す。`LeagueProvider` は League 本体が結果を出す接続点で、本体は未実装（#302）。
 - `check_heldout`（保留検査）: 事前に決めた `AntiOverfitPolicy`（`min_margin` 0.0、`max_gap` 0.1、どちらも #319 仮の値）で判定する。通過条件は「保留側の値 ≥ 参照の保留側の値 + min_margin」かつ「学習側と保留側の差 ≤ max_gap」。結果は `HeldoutCheck`（学習・保留・参照・差・通過）で返す。
 
+## 事前登録（測定の前に決めた値）
+
+参照と閾値は、次の新しい値の測定の前に決めて登録します。測定の結果を見てから変えません。
+
+- 参照（案 A と案 B を組み合わせた形）: 駒の種類を区別する特徴量（own と opp の pawn・lance・knight・silver・gold・bishop・rook・promoted と hand_total の9組）だけを使い、式 `sum_i c_i * (own_i - opp_i)` とする。係数 c_i は整数で 0〜3 の範囲。係数は学習局面（seed 101 の先頭 4 局面、8 局）で `match_score`（相手は `MaterialEvaluator`）の得点を最大にするよう、初期値 1 から座標ごとに 1 回だけ探索して決める。保留局面は係数の決定に使わない（#319）。
+- 退けた案: 駒の価値を参照に直接書く（Issue の「完成した価値判断を Feature に埋め込まない」に反するため退けた）。駒数の差だけを使う現行の参照（保留が 0 で基準にならないため退けた）。
+- 事前登録の閾値（#319）: `min_margin` = 0.0（保留の値が参照の保留の値を下回らないことを求める）。`max_gap` = 0.1（学習と保留の差がこれを超えたら過適合とみなす）。どちらも測定前に登録した値で、結果を見て変えない。
+- 判定: 参照の保留の値が 0 でないこと（測定で示す）と、champion の判定を登録した閾値で行うこと。
+
 ## 公式 manifest と登録入力
 
 - `kadoka_fushigi_tane_search [出力先]` は公式の設定（下の仮の値）で探索し、次を出力します。`archive.tsv`（探索結果）、`contributions.tsv`（champion の貢献記録）、`manifest.json`（manifest）、`participant_registry.tsv`（個体の登録入力）。
