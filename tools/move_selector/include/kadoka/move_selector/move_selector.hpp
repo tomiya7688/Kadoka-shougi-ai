@@ -186,4 +186,25 @@ class NearBestRandomizer final : public MoveSelector {
     std::mt19937_64 rng_;
 };
 
+// {
+//   責務: [DangerCandidate: 候補手と、その危険度（小さいほど安全）の組にする],
+//   フィールド: [move: 候補の指し手] [danger: 危険度（小さいほど安全な有限の実数。評価から呼び出し側が求める）]
+// }
+struct DangerCandidate {
+    Move move{};
+    double danger = 0.0;
+};
+
+// {
+//   責務: [select_safest_or_least_bad: 危険度がしきい値以下の安全候補のうち最も安全な手を選び、全候補が危険なら最も危険度の低い手（least-bad）を選ぶ],
+//   処理: [1: しきい値が有限かを確かめる] [2: 有限の危険度の候補を残す] [3: しきい値以下の安全候補をArgmaxSelectorで選ぶ]
+//         [4: 安全候補が無ければ全候補から危険度の最も低い手をArgmaxSelectorで選ぶ（least-bad）],
+//   引数: [candidates: 危険度つきの候補手（同点は先に並んだ手）] [unsafe_threshold: 危険とみなす境界（有限の実数。危険度がこの値を超えると危険）],
+//   戻り値: [move: 選んだ手。有効な候補が無ければ nullopt],
+//   副作用: [なし],
+//   エラー: [unsafe_thresholdが非有限ならinvalid_argument]
+// }
+[[nodiscard]] std::optional<Move> select_safest_or_least_bad(std::span<const DangerCandidate> candidates,
+                                                             double unsafe_threshold);
+
 } // namespace kadoka::move_selector
