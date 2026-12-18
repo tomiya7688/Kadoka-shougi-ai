@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 MARKERS = re.compile(
-    r"仮|暫定|TODO|FIXME|placeholder|プレースホルダ|スタブ|stub|provisional|GTEST_SKIP|DISABLED_|#if 0"
+    r"(?<!反実)仮|暫定|TODO|FIXME|placeholder|プレースホルダ|スタブ|stub|provisional|GTEST_SKIP|DISABLED_|#if 0"
 )
 ISSUE_REF = re.compile(r"#\d+")
 TARGET_SUFFIXES = (".cpp", ".hpp", ".h", ".py", ".sh", ".cmake", "CMakeLists.txt")

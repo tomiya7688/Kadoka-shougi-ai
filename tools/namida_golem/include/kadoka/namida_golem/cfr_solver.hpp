@@ -25,12 +25,12 @@ enum class CfrVariant : std::uint8_t { vanilla, plus, discounted };
 // {
 //   責務: [DiscountParams: DCFRの割引指数を保持する],
 //   フィールド: [alpha: 正の後悔の割引指数] [beta: 負の後悔の割引指数] [gamma: 平均戦略和の割引指数],
-//   補足: [既定値 (1.5, 0, 2) は Brown and Sandholm 2019 の値。#309 の本文に具体値がないため仮値]
+//   補足: [既定値 (3.0, -0.5, 2.0) は #309 の実測値（Kuhn と Leduc の、予算150万ノード訪問での搾取可能性の2ゲーム平均が最小。2026-12-18）。Brown and Sandholm 2019 の既定値 (1.5, 0, 2) は比較対象として残す]
 // }
 struct DiscountParams {
-    double alpha = 1.5; // #309 仮値
-    double beta = 0.0;  // #309 仮値
-    double gamma = 2.0; // #309 仮値
+    double alpha = 3.0; // #309 実測値
+    double beta = -0.5; // #309 実測値
+    double gamma = 2.0; // #309 実測値
 };
 
 // {

@@ -834,3 +834,20 @@ if(BUILD_TESTING)
   target_link_libraries(namida_golem_cfr_test PRIVATE kadoka_namida_golem_cfr)
   add_test(NAME namida_golem_cfr_test COMMAND namida_golem_cfr_test)
 endif()
+
+# { 責務: [kadoka_namida_golem_generic: 任意の game tree への汎用 CFR、最良応答、checkpoint、反実仮想記録、Expert 報告を提供する], 依存: [kadoka_namida_golem_cfr] }
+add_library(
+  kadoka_namida_golem_generic
+  tools/namida_golem/src/extensive_game.cpp
+  tools/namida_golem/src/generic_cfr.cpp
+  tools/namida_golem/src/regret_pipeline.cpp)
+
+target_include_directories(kadoka_namida_golem_generic
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/namida_golem/include)
+target_link_libraries(kadoka_namida_golem_generic PUBLIC kadoka_namida_golem_cfr)
+
+if(BUILD_TESTING)
+  add_executable(namida_golem_generic_test tests/namida_golem_generic_test.cpp)
+  target_link_libraries(namida_golem_generic_test PRIVATE kadoka_namida_golem_generic kadoka_shogi_ai_package)
+  add_test(NAME namida_golem_generic_test COMMAND namida_golem_generic_test)
+endif()
