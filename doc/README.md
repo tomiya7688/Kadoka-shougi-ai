@@ -59,43 +59,46 @@
 
 ## AI パッケージとモデル管理
 
-| 文書                                                                                                             | 何が分かるか                                          |
-| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [AI Package manifest の権限・資源](specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)                                | AI Package が要求する権限と計算資源の schema                 |
-| [AI Package 整合性検査](specifications/AI_PACKAGE_INTEGRITY_CHECKER.md)                                             | アーカイブとマニフェストの照合                                 |
-| [AI Package サンドボックス backend](specifications/AI_PACKAGE_SANDBOX_BACKEND.md)                                     | 隔離ポリシーと、OS別 backend の共通インターフェース                 |
-| [AI Package サンドボックス実行 runner](specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)                                   | 子プロセスの起動・監視・終了報告                                |
-| [AI Package 推論停止方針](specifications/AI_PACKAGE_INFERENCE_STOP_POLICY.md)                                        | 推論ループを止める条件                                     |
-| [共通JSONコア](specifications/COMMON_JSON_DOCUMENT.md)                                                             | 各モジュールが共有するJSON構文解析の規則                          |
-| [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
-| [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
-| [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                        |
-| [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                        |
-| [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                             |
-| [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                  |
-| [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                    |
-| [Model Hub の信頼状態ストア](specifications/MODEL_HUB_TRUST_STORE.md)                                                  | パッケージ版ごとの信頼状態と監査情報                              |
-| [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
-| [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
-| [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約               |
+| 文書                                                                                                             | 何が分かるか                                                                   |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [AI Package manifest の権限・資源](specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)                                | AI Package が要求する権限と計算資源の schema                                          |
+| [AI Package 整合性検査](specifications/AI_PACKAGE_INTEGRITY_CHECKER.md)                                             | アーカイブとマニフェストの照合                                                          |
+| [AI Package サンドボックス backend](specifications/AI_PACKAGE_SANDBOX_BACKEND.md)                                     | 隔離ポリシーと、OS別 backend の共通インターフェース                                          |
+| [AI Package サンドボックス実行 runner](specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)                                   | 子プロセスの起動・監視・終了報告                                                         |
+| [AI Package 推論停止方針](specifications/AI_PACKAGE_INFERENCE_STOP_POLICY.md)                                        | 推論ループを止める条件                                                              |
+| [共通JSONコア](specifications/COMMON_JSON_DOCUMENT.md)                                                             | 各モジュールが共有するJSON構文解析の規則                                                   |
+| [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                                         |
+| [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                                                 |
+| [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                                                 |
+| [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                                                 |
+| [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                                                      |
+| [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                                           |
+| [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                                             |
+| [Model Hub の信頼状態ストア](specifications/MODEL_HUB_TRUST_STORE.md)                                                  | パッケージ版ごとの信頼状態と監査情報                                                       |
+| [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応                          |
+| [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                                               |
+| [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約                                        |
+| [涙のハートゴーレム v1 設計（CFR 参照実装）](ai/NAMIDA_GOLEM_V1.md)                                                             | CFR / CFR+ / DCFR の Kuhn poker 参照実装、artifact 分離、反実仮想記録（#309 の一部）         |
+| [涙のハートゴーレム v1 続編（Deep CFR・反実仮想学習・League）](ai/NAMIDA_GOLEM_LEARNING_V1.md)                                      | ニューラル近似の Deep CFR、完全情報の反実仮想学習、AI Pool と League 登録、DCFR の他ゲーム検証（#309 の一部） |
 
 ## AI リーグと評価
 
-| 文書                                                               | 何が分かるか                              |
-| ---------------------------------------------------------------- | ----------------------------------- |
-| [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                    | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則        |
-| [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)        | データセットプールの偏りを測る指標                   |
-| [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                | リーグに参加する個体の登録                       |
-| [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)          | リーグの対局の組み方と実行順                      |
-| [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)            | Rating と不確実性の更新方式                   |
-| [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md) | 確信度と不確実性の算出                         |
-| [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)      | Kadoka Best の構成の記録形式                |
-| [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                            | 再評価の queue、予算付き実行、再開 cursor         |
-| [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)     | 再評価する局面の優先順位付け                      |
-| [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)   | 複数のAI backend による再評価と RelabelRecord |
-| [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                          |
-| [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                       |
-| [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索             |
+| 文書                                                                        | 何が分かるか                              |
+| ------------------------------------------------------------------------- | ----------------------------------- |
+| [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則        |
+| [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)                 | データセットプールの偏りを測る指標                   |
+| [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                       |
+| [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                      |
+| [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                   |
+| [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                         |
+| [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)               | Kadoka Best の構成の記録形式                |
+| [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                     | 再評価の queue、予算付き実行、再開 cursor         |
+| [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)              | 再評価する局面の優先順位付け                      |
+| [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)            | 複数のAI backend による再評価と RelabelRecord |
+| [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                            | 探索の経路履歴の形式                          |
+| [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                              | 探索木の保存と再読込の形式                       |
+| [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                                | 交換可能な評価関数を使う、反復深化つきαβ探索             |
+| [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張りの定義・状態遷移・信頼度・provenance の仕様      |
 
 ## 画面（UI）
 
