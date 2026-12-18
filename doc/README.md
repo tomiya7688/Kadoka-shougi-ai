@@ -86,6 +86,7 @@
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                    | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則        |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)        | データセットプールの偏りを測る指標                   |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                | リーグに参加する個体の登録                       |
+| [シーソー v1](ai/SEESAW_V1.md)                                       | 盤面の左右対称性を追求する公式AI（Issue #369）       |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)          | リーグの対局の組み方と実行順                      |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)            | Rating と不確実性の更新方式                   |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md) | 確信度と不確実性の算出                         |
