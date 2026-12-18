@@ -1,5 +1,6 @@
 #include "kadoka/tree_training/negai_package.hpp"
 
+#include "kadoka/training/training_recipe.hpp"
 #include "kadoka/tree/pure_tree.hpp"
 
 #include <cmath>
@@ -120,9 +121,22 @@ void write_negai_package(const std::filesystem::path& directory, const TreeTrain
     if (!std::isfinite(spec.puct_exploration) || spec.puct_exploration < 0.0)
         throw std::invalid_argument("puct_exploration must be finite and non-negative");
 
+    // Recipe 全体を検証し、木が学習に使った dataset がすべて Recipe に含まれることを確かめる（#197 の追跡要件）。
+    if (spec.recipe_json.empty())
+        throw std::invalid_argument("recipe_json is required: the package must keep the whole recipe");
+    const kadoka::shogi::training::OfficialTrainingRecipe recipe =
+        kadoka::shogi::training::deserialize_training_recipe(spec.recipe_json);
+    const std::vector<std::string> dataset_ids = model.dataset_ids();
+    for (const std::string& dataset_id : dataset_ids) {
+        bool listed = false;
+        for (const auto& entry : recipe.datasets)
+            listed = listed || entry.dataset_id == dataset_id;
+        if (!listed)
+            throw std::invalid_argument("model learned from a dataset that the recipe does not list: " + dataset_id);
+    }
+
     std::filesystem::create_directories(directory);
 
-    const std::vector<std::string> dataset_ids = model.dataset_ids();
     const std::size_t learned_games = model.stats().applied_games().size();
 
     write_text_file(directory / "tree.dat", kadoka::shogi::tree::serialize_pure_tree(model.export_pure_tree()));
@@ -158,20 +172,8 @@ void write_negai_package(const std::filesystem::path& directory, const TreeTrain
                                                              "}\n");
     }
 
-    write_text_file(directory / "training_recipe.json", "{\n"
-                                                        "  \"schema_version\": " +
-                                                            std::to_string(kPackageSchemaVersion) +
-                                                            ",\n"
-                                                            "  \"recipe_id\": " +
-                                                            json_string(spec.recipe_id) +
-                                                            ",\n"
-                                                            "  \"self_play_config_hash\": " +
-                                                            json_string(spec.self_play_config_hash) +
-                                                            ",\n"
-                                                            "  \"dataset_ids\": " +
-                                                            json_string_array(dataset_ids) +
-                                                            "\n"
-                                                            "}\n");
+    // 配布物の Recipe 全体（使用 dataset・source_weights・設定・config_hash・世代）をそのまま保存する。
+    write_text_file(directory / "training_recipe.json", spec.recipe_json);
 
     // 評価セットによる評価はまだ実行していない。結果の欄は空の配列で残す。
     // 評価結果（evaluation_json）があれば、それを書く。無ければ「未評価」。

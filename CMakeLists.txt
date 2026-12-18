@@ -382,7 +382,9 @@ add_library(kadoka_shogi_tree_training
   tools/tree_training/src/tree_training_base.cpp
   tools/tree_training/src/negai_package.cpp
   tools/tree_training/src/tree_search_compare.cpp
-  tools/tree_training/src/tree_search_log.cpp)
+  tools/tree_training/src/tree_search_log.cpp
+  tools/tree_training/src/recipe_link.cpp
+  tools/tree_training/src/learning_cycle.cpp)
 
 add_dependencies(kadoka_shogi_tree_training kadoka_rule_check)
 
@@ -398,11 +400,20 @@ if(BUILD_TESTING)
   target_link_libraries(tree_training_test PRIVATE kadoka_shogi_tree_training)
   add_test(NAME tree_training_test COMMAND tree_training_test)
 
-  # { 責務: [tree_search_compare_test: UCT と PUCT の同条件比較、探索ログ、Dataset Registry・Recipe の接続を検証する], 依存: [kadoka_shogi_tree_training] }
+  # { 責務: [tree_search_compare_test: UCT と PUCT の同条件比較、再探索、探索ログ、Dataset Registry・Recipe の接続を検証する], 依存: [kadoka_shogi_tree_training] }
   add_executable(tree_search_compare_test tests/tree_search_compare_test.cpp)
   target_link_libraries(tree_search_compare_test PRIVATE kadoka_shogi_tree_training)
   add_test(NAME tree_search_compare_test COMMAND tree_search_compare_test)
+
+  # { 責務: [tree_learning_cycle_test: 学習の契機、学習前後の同条件比較による採用と棄却、時間上限の検証、共有 Pool と独立 Recipe、imported_model の検証を行う], 依存: [kadoka_shogi_tree_training] }
+  add_executable(tree_learning_cycle_test tests/tree_learning_cycle_test.cpp)
+  target_link_libraries(tree_learning_cycle_test PRIVATE kadoka_shogi_tree_training)
+  add_test(NAME tree_learning_cycle_test COMMAND tree_learning_cycle_test)
 endif()
+
+# { 責務: [negai_learning_cycles: 願いの大樹の学習サイクルを順に回し、各サイクルの記録を JSON で出す実測用の実行ファイル], 依存: [kadoka_shogi_tree_training, kadoka_shogi_tree_strategy] }
+add_executable(negai_learning_cycles tools/tree_training/cli/negai_learning_cycles.cpp)
+target_link_libraries(negai_learning_cycles PRIVATE kadoka_shogi_tree_training kadoka_shogi_tree_strategy)
 
 # { 責務: [kadoka_shogi_tree_autotune: 願いの大樹の自動チューニング（候補生成・同条件比較・評価ゲート）と Model Hub 登録を提供する], 依存: [kadoka_shogi_tree_training, kadoka_auto_tuning, kadoka_shogi_champion_gate, kadoka_shogi_model_registry] }
 add_library(kadoka_shogi_tree_autotune

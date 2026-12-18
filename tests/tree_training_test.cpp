@@ -1,5 +1,6 @@
 #include "kadoka/tree/pure_tree.hpp"
 #include "kadoka/tree_training/negai_package.hpp"
+#include "kadoka/tree_training/recipe_link.hpp"
 #include "kadoka/tree_training/source_stats.hpp"
 #include "kadoka/tree_training/tree_training_base.hpp"
 
@@ -359,6 +360,10 @@ void test_package_roundtrip() {
         std::filesystem::temp_directory_path() / ("kadoka_negai_package_test_" + std::to_string(stamp));
     NegaiPackageSpec spec{};
     spec.recipe_id = "recipe_v1";
+    kadoka::shogi::training::TrainingSourceWeights sources{};
+    sources.self = 1.0;
+    spec.recipe_json = kadoka::tree_training::make_negai_recipe_json({{"selfplay", "rev_selfplay_v1", 1.0}}, sources,
+                                                                     "{\"policy\":\"uniform_legal_v1\"}", 1);
     spec.uct_exploration = 1.4;
     spec.puct_exploration = 1.0;
     spec.self_play_config_hash = training_config_hash(config);
@@ -387,10 +392,23 @@ void test_package_roundtrip() {
     const std::string evaluation((std::istreambuf_iterator<char>(evaluation_file)), std::istreambuf_iterator<char>());
     require(evaluation.find("\"status\": \"not_evaluated\"") != std::string::npos, "evaluation must say not evaluated");
 
+    // training_recipe.json は Recipe 全体（使用 dataset・重み・設定）を持つ。
+    std::ifstream recipe_file(directory / "training_recipe.json");
+    const std::string recipe_text((std::istreambuf_iterator<char>(recipe_file)), std::istreambuf_iterator<char>());
+    require(recipe_text == spec.recipe_json, "training_recipe.json must hold the whole recipe");
+    const auto recipe = kadoka::shogi::training::deserialize_training_recipe(recipe_text);
+    require(recipe.datasets.size() == 1 && recipe.datasets[0].dataset_id == "selfplay",
+            "recipe must track the dataset used");
+
     NegaiPackageSpec bad = spec;
     bad.uct_exploration = -1.0;
     expect_invalid_argument([&] { write_negai_package(directory, model, bad); },
                             "negative exploration must be rejected");
+
+    NegaiPackageSpec no_recipe = spec;
+    no_recipe.recipe_json.clear();
+    expect_invalid_argument([&] { write_negai_package(directory, model, no_recipe); },
+                            "a package without the whole recipe must be rejected");
 
     std::filesystem::remove_all(directory);
 }

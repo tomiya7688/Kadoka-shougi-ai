@@ -1,7 +1,7 @@
 #pragma once
 
 // {
-//   責務: [木の統計だけを使う探索方式（UCT と PUCT）を、同じ局面・同じ先後入れ替えの組で対局させて比べる同条件比較を提供する],
+//   責務: [木の統計を使う探索方式（UCT と PUCT）を、同じ局面・同じ先後入れ替えの組で対局させて比べる同条件比較を提供する。学習前後の木を並べて比べる口も持つ],
 //   依存: [kadoka_shogi_tree_training の TreeTrainingBaseModel と source_stats、kadoka_shogi_tree_strategy の UCT・PUCT、kadoka_shogi_core]
 // }
 
@@ -22,6 +22,12 @@ namespace kadoka::tree_training {
 inline constexpr std::uint32_t kCompareOpeningPlies = 4; // 仮の値: #197
 
 // {
+//   責務: [kDefaultCompareSimulations: 1手あたりの再探索回数の既定値を与える],
+//   補足: [仮の値。Issue #197 の探索予算で決める。0 は再探索しない（子辺の統計による1手選択）]
+// }
+inline constexpr std::uint32_t kDefaultCompareSimulations = 16; // 仮の値: #197
+
+// {
 //   責務: [CompareSide: 比較の片側（名前・探索方式・データ源の重み）を保持する],
 //   フィールド: [name: 表示名（識別子の規則に従う）] [strategy: 探索方式（呼び出し側が所有し、null は不可）] [weights: この側が見るデータ源の重み]
 // }
@@ -32,14 +38,15 @@ struct CompareSide {
 };
 
 // {
-//   責務: [ComparePlan: 同条件比較の条件（seed・組の数・手数上限・開始局面の手数）を保持する],
-//   フィールド: [seed: 開始局面の乱数の種] [pairs: 先後を入れ替えた組の数（1組で2局）] [max_plies: 手数上限。超えた局は引き分け] [opening_plies: 開始局面を作る無作為手数]
+//   責務: [ComparePlan: 同条件比較の条件（seed・組の数・手数上限・開始局面の手数・再探索回数）を保持する],
+//   フィールド: [seed: 開始局面の乱数の種] [pairs: 先後を入れ替えた組の数（1組で2局）] [max_plies: 手数上限。超えた局は引き分け] [opening_plies: 開始局面を作る無作為手数] [simulations: 1手あたりの再探索回数（0なら再探索しない）]
 // }
 struct ComparePlan {
     std::uint64_t seed{0};
     std::uint32_t pairs{0};
     std::uint32_t max_plies{kDefaultSelfPlayMaxPlies};
     std::uint32_t opening_plies{kCompareOpeningPlies};
+    std::uint32_t simulations{kDefaultCompareSimulations};
 };
 
 // {
@@ -66,13 +73,25 @@ struct ComparisonResult {
 };
 
 // {
-//   責務: [compare_tree_sides: 2つの探索方式を、同じ開始局面と先後入れ替えの組で対局させ、勝敗を数える],
-//   処理: [1: 計画と両側を検証する] [2: seed から組ごとの開始局面を作る] [3: 同じ開始局面で先後を入れ替えて2局指す] [4: 各手は木の子辺の重みつき統計から探索方式で選ぶ] [5: 終局判定か手数上限で局を終え、第1側の勝敗を数える],
+//   責務: [compare_tree_models: 2つの木（それぞれの探索方式と重み）を、同じ開始局面と先後入れ替えの組で対局させ、第1側の勝敗を数える。学習前後の木を比べる口],
+//   処理: [1: 計画と両側を検証する] [2: seed から組ごとの開始局面を作る] [3: 同じ開始局面で先後を入れ替えて2局指す] [4: 各手は手番側の木で、再探索（選択・葉の評価・backup）を simulations 回行い、訪問の多い手を選ぶ] [5: 手数上限・合法手なしは引き分け],
+//   引数: [first_model: 第1側の木] [first: 第1側] [second_model: 第2側の木] [second: 第2側] [plan: 比較条件],
+//   戻り値: [result: 第1側から見た勝敗],
+//   副作用: [なし（両方の木は変えない）],
+//   エラー: [手数上限0、探索方式が null、名前が識別子でない、重みが不正なら invalid_argument]
+//   補足: [葉の評価は木の経験価値（子辺の訪問重みつき平均）、終局葉は確定結果。learned value と heuristic は未実装（#197）]
+// }
+[[nodiscard]] ComparisonResult compare_tree_models(const TreeTrainingBaseModel& first_model, const CompareSide& first,
+                                                   const TreeTrainingBaseModel& second_model, const CompareSide& second,
+                                                   const ComparePlan& plan);
+
+// {
+//   責務: [compare_tree_sides: 同じ木を両側で使う同条件比較を行う（compare_tree_models の既定の形）],
+//   処理: [1: model を両側の木として compare_tree_models に渡す],
 //   引数: [model: 統計を持つ木] [first: 第1側] [second: 第2側] [plan: 比較条件],
 //   戻り値: [result: 第1側から見た勝敗],
 //   副作用: [なし（木は変えない）],
-//   エラー: [手数上限0、探索方式が null、重みが不正なら invalid_argument]
-//   補足: [v1 は木の子辺の統計による1手の選択のみ。木の再探索と葉の評価は未実装（#197）]
+//   エラー: [compare_tree_models と同じ]
 // }
 [[nodiscard]] ComparisonResult compare_tree_sides(const TreeTrainingBaseModel& model, const CompareSide& first,
                                                   const CompareSide& second, const ComparePlan& plan);

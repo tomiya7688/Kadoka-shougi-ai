@@ -2,6 +2,7 @@
 #include "kadoka/tree_autotune/negai_model_hub.hpp"
 #include "kadoka/tree_autotune/tree_autotune.hpp"
 #include "kadoka/tree_training/negai_package.hpp"
+#include "kadoka/tree_training/recipe_link.hpp"
 #include "kadoka/tree_training/tree_training_base.hpp"
 
 #include <cstddef>
@@ -143,6 +144,10 @@ void test_empty_candidates_and_package() {
 
     NegaiPackageSpec spec;
     spec.recipe_id = "autotune_recipe_v1";
+    kadoka::shogi::training::TrainingSourceWeights sources{};
+    sources.self = 1.0;
+    spec.recipe_json = kadoka::tree_training::make_negai_recipe_json({{"autotune_self_v1", "rev_autotune", 1.0}},
+                                                                     sources, "{\"policy\":\"autotune\"}", 1);
     spec.uct_exploration = champion.uct_exploration;
     spec.puct_exploration = champion.puct_exploration;
     spec.tuning_state_json = report.tuning_state_json;
