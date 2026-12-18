@@ -267,7 +267,8 @@ target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confiden
 add_library(kadoka_shogi_expert_iteration
             tools/expert_iteration/src/sample.cpp tools/expert_iteration/src/gate.cpp
             tools/expert_iteration/src/student.cpp tools/expert_iteration/src/generation.cpp
-            tools/expert_iteration/src/merry_bridge.cpp)
+            tools/expert_iteration/src/merry_bridge.cpp
+            tools/expert_iteration/src/replay.cpp)
 target_include_directories(kadoka_shogi_expert_iteration
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/expert_iteration/include)
 

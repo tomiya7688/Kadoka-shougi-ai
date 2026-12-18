@@ -1,6 +1,7 @@
 #include "kadoka/expert_iteration/gate.hpp"
 #include "kadoka/expert_iteration/generation.hpp"
 #include "kadoka/expert_iteration/merry_bridge.hpp"
+#include "kadoka/expert_iteration/replay.hpp"
 #include "kadoka/expert_iteration/sample.hpp"
 #include "kadoka/expert_iteration/student.hpp"
 
@@ -419,6 +420,46 @@ void test_merry_bridge() {
           "student expert becomes teacher option");
 }
 
+void test_replay_and_pool_ingest() {
+    ReplayBuffer buffer(3);
+    for (int i = 0; i < 5; ++i) {
+        TrainExample e;
+        e.features = {static_cast<float>(i), 0.0f, 0.0f};
+        e.target = {1.0f, 0.0f, 0.0f, 0.0f};
+        buffer.add("student_self_play", e);
+    }
+    check(buffer.size_of("student_self_play") == 3, "replay keeps capacity per source");
+    TrainExample pool_example;
+    pool_example.features = {9.0f, 0.0f, 0.0f};
+    pool_example.target = {0.0f, 1.0f, 0.0f, 0.0f};
+    buffer.add("ai_pool:alpha", pool_example);
+    check(buffer.size() == 4, "sources are counted separately");
+
+    const std::vector<TrainExample> a = buffer.sample_balanced(4, 3);
+    check(a.size() == 4, "balanced sample returns the requested total");
+    std::size_t pool_count = 0;
+    for (const TrainExample& e : a)
+        pool_count += (e.features[0] == 9.0f) ? 1 : 0;
+    check(pool_count == 1, "a short source gives its whole stock and the rest goes to others");
+    const std::vector<TrainExample> b = buffer.sample_balanced(4, 3);
+    check(a.size() == b.size(), "same seed keeps the size");
+    for (std::size_t i = 0; i < a.size(); ++i)
+        check(a[i].features == b[i].features, "same seed is reproducible");
+
+    PoolGame game;
+    game.opponent_id = "other_ai";
+    game.league_id = "own_league";
+    game.participant_id = "member_a";
+    game.result_for_own = 1.0;
+    game.steps = {{"p1", {0.1f, 0.2f, 0.3f}, 1}, {"p2", {0.4f, 0.5f, 0.6f}, 2}};
+    const std::vector<ExItSample> pool = ingest_pool_game(game);
+    check(pool.size() == 2, "each own step becomes one sample");
+    check(validate_sample(pool[0], kPolicy, kFeatures).ok, "ingested samples pass validation");
+    check(pool[1].value_target == 1.0 && pool[1].provenance.teacher_id == "game_outcome", "game outcome provenance");
+    game.result_for_own = 2.0;
+    check(ingest_pool_game(game).empty(), "out of range result is not ingested");
+}
+
 } // namespace
 
 int main() {
@@ -433,6 +474,7 @@ int main() {
         test_generation_store();
         test_plateau_and_same_compute();
         test_merry_bridge();
+        test_replay_and_pool_ingest();
     } catch (const std::exception& e) {
         std::cerr << "expert_iteration_test failed: " << e.what() << '\n';
         return 1;
