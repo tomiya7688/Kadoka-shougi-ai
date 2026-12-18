@@ -33,28 +33,28 @@ Core の `Position` から BoardDelta の入力を作る処理は、`extract_fea
 
 Issue #359 本文の完了条件（20項目）ごとの状態です。達成は、Issue の定義どおりに実装し、テストの対象にしたものです。簡略化した項目は「部分」と書きます。
 
-| 完了条件 | 状態 | 根拠（実装箇所） | 理由・後続 |
-| --- | --- | --- | --- |
-| BoardDelta definition | 達成 | `board_delta.hpp` の `DeltaComponent`（10成分）と `BoardDeltaEvaluator::evaluate` | 10成分の重み付き和です。 |
-| component normalization | 達成 | `kComponentScales`、`evaluate` の `raw / scale` | 線形正規化で飽和させません。スケールは仮の値で、実測後に決めます（#359）。 |
-| PiecePlacementDelta | 達成 | 占有が変わった升数 | 移動距離は使わず、変わった升の数で測ります。 |
-| MaterialStateDelta | 達成 | 盤上と持駒の駒価値の差の絶対値 | 駒価値の表は仮の値です（既定値の表を参照）。 |
-| ControlMapDelta | 達成 | 81升×2色の利きの有無の変化数 | 利きの有無の二値で測ります（利きの数は使いません）。 |
-| MobilityDelta | 達成 | 両色の擬似合法手数の差の絶対値の合計 | 擬似合法手で数えます。 |
-| ContactGraphDelta | 部分 | 攻撃の辺（敵駒を取れる擬似合法手の移動元と行先の組）の数の差 | 攻撃の辺だけを数えます。防御の辺・pin・skewer・開き王手・交換関係は未実装です（#359）。玉への攻撃は辺に含めます。 |
-| StructureDelta | 部分 | 歩の無い筋数の差 | 歩形・玉囲い・守りの連結・ブロックは未実装です（#359）。 |
-| ThreatMapDelta | 部分 | 敵の利きに入る非玉駒数の差 | 取られる脅威だけを数えます。王手・詰みの脅威・成りの脅威・戦術目標は未実装です（#359）。 |
-| KingSafetyDelta | 部分 | 玉周囲8升のうち敵の利きに入る升数と王手の有無（両色の差の絶対値の合計） | Issue は玉の安全度の式を定めていないため、隣接升の利きと王手で定義しました。玉囲いの評価は未実装です（#359）。 |
-| PromotionDelta reuse | 部分 | 成り駒数の差（本モジュール内の成分） | #357 の PromotionDelta と PromotedActivity は、作業場に無く未接続です（#357）。 |
-| DynamicSignature | 達成 | `DynamicSignature`（raw・normalized・weighted・total） | 成分内訳を保存します。 |
-| 1-ply official selector | 達成 | `DynamicMachine::choose`（argmax と手の鍵による同点処理） | 1手先読みだけを行います。同点は手の鍵が小さい方を選びます。 |
-| strength-guard variant | 部分 | `strength_guard_epsilon` による絞り込み（`pure_dynamic_position_guard_v1`） | 評価は材料差で代用しています。Issue の `Eval(a) >= BestEval - epsilon` の評価関数は作業場に接続先が無く未実装です（#359）。 |
-| latent-distance research preset | 未実装 | なし | 潜在表現モデルの仕様が Issue に無いため、後続単位にします（#359）。 |
-| multi-ply Dynamic Cascade | 未実装 | なし | 相手応手のモデルが Issue に未定義のため、後続単位にします（#359）。v1 の Pure は1手のみです。 |
-| dataset tags | 部分 | `dataset_tags`（`high_transition`、`dominant:<成分名>`） | タグを付ける関数のみです。データセット生成への組み込みは未実装です（#359）。 |
-| Pure/Reference | 部分 | `kPureName`、`kStrengthGuardName`、`kReferenceNames`（Issue の6識別名） | 識別名は6つそろえました。実装があるのは公式Pureだけで、残り5つは識別名の予約です（#359）。 |
-| #323 visualization | 未実装 | なし | 表示（UI）は #323 の範囲で、後続単位です（#323）。本モジュールは表示に必要な内訳（`DynamicSignature`）を保存します。 |
-| AI creation component | 部分 | `BoardDeltaEvaluator` の重み差し替え、`DynamicMachineOptions`、`Engine` の実装 | 成分の登録簿（Registry）の入口は作業場に無く、登録は後続単位です（#317）。固定条件での対局も未実装です（#359）。 |
+| 完了条件                            | 状態  | 根拠（実装箇所）                                                                    | 理由・後続                                                                               |
+| ------------------------------- | --- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| BoardDelta definition           | 達成  | `board_delta.hpp` の `DeltaComponent`（10成分）と `BoardDeltaEvaluator::evaluate` | 10成分の重み付き和です。                                                                       |
+| component normalization         | 達成  | `kComponentScales`、`evaluate` の `raw / scale`                               | 線形正規化で飽和させません。スケールは仮の値で、実測後に決めます（#359）。                                             |
+| PiecePlacementDelta             | 達成  | 占有が変わった升数                                                                   | 移動距離は使わず、変わった升の数で測ります。                                                              |
+| MaterialStateDelta              | 達成  | 盤上と持駒の駒価値の差の絶対値                                                             | 駒価値の表は仮の値です（既定値の表を参照）。                                                              |
+| ControlMapDelta                 | 達成  | 81升×2色の利きの有無の変化数                                                            | 利きの有無の二値で測ります（利きの数は使いません）。                                                          |
+| MobilityDelta                   | 達成  | 両色の擬似合法手数の差の絶対値の合計                                                          | 擬似合法手で数えます。                                                                         |
+| ContactGraphDelta               | 部分  | 攻撃の辺（敵駒を取れる擬似合法手の移動元と行先の組）の数の差                                              | 攻撃の辺だけを数えます。防御の辺・pin・skewer・開き王手・交換関係は未実装です（#359）。玉への攻撃は辺に含めます。                     |
+| StructureDelta                  | 部分  | 歩の無い筋数の差                                                                    | 歩形・玉囲い・守りの連結・ブロックは未実装です（#359）。                                                      |
+| ThreatMapDelta                  | 部分  | 敵の利きに入る非玉駒数の差                                                               | 取られる脅威だけを数えます。王手・詰みの脅威・成りの脅威・戦術目標は未実装です（#359）。                                      |
+| KingSafetyDelta                 | 部分  | 玉周囲8升のうち敵の利きに入る升数と王手の有無（両色の差の絶対値の合計）                                        | Issue は玉の安全度の式を定めていないため、隣接升の利きと王手で定義しました。玉囲いの評価は未実装です（#359）。                        |
+| PromotionDelta reuse            | 部分  | 成り駒数の差（本モジュール内の成分）                                                          | #357 の PromotionDelta と PromotedActivity は、作業場に無く未接続です（#357）。                       |
+| DynamicSignature                | 達成  | `DynamicSignature`（raw・normalized・weighted・total）                           | 成分内訳を保存します。                                                                         |
+| 1-ply official selector         | 達成  | `DynamicMachine::choose`（argmax と手の鍵による同点処理）                                | 1手先読みだけを行います。同点は手の鍵が小さい方を選びます。                                                      |
+| strength-guard variant          | 部分  | `strength_guard_epsilon` による絞り込み（`pure_dynamic_position_guard_v1`）          | 評価は材料差で代用しています。Issue の `Eval(a) >= BestEval - epsilon` の評価関数は作業場に接続先が無く未実装です（#359）。 |
+| latent-distance research preset | 未実装 | なし                                                                          | 潜在表現モデルの仕様が Issue に無いため、後続単位にします（#359）。                                             |
+| multi-ply Dynamic Cascade       | 未実装 | なし                                                                          | 相手応手のモデルが Issue に未定義のため、後続単位にします（#359）。v1 の Pure は1手のみです。                           |
+| dataset tags                    | 部分  | `dataset_tags`（`high_transition`、`dominant:<成分名>`）                          | タグを付ける関数のみです。データセット生成への組み込みは未実装です（#359）。                                            |
+| Pure/Reference                  | 部分  | `kPureName`、`kStrengthGuardName`、`kReferenceNames`（Issue の6識別名）             | 識別名は6つそろえました。実装があるのは公式Pureだけで、残り5つは識別名の予約です（#359）。                                  |
+| #323 visualization              | 未実装 | なし                                                                          | 表示（UI）は #323 の範囲で、後続単位です（#323）。本モジュールは表示に必要な内訳（`DynamicSignature`）を保存します。           |
+| AI creation component           | 部分  | `BoardDeltaEvaluator` の重み差し替え、`DynamicMachineOptions`、`Engine` の実装          | 成分の登録簿（Registry）の入口は作業場に無く、登録は後続単位です（#317）。固定条件での対局も未実装です（#359）。                    |
 
 集計: 達成 8項目、部分 9項目、未実装 3項目です。未達（部分と未実装の合計）は 12項目です。
 
@@ -62,14 +62,14 @@ Issue #359 本文の完了条件（20項目）ごとの状態です。達成は�
 
 Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。順序は次のとおりです。
 
-| 定数 | 識別名 | 実装 |
-| --- | --- | --- |
-| `kPureBoardStateDeltaName` | `pure_board_state_delta_v1` | 予約のみ（#359） |
-| `kPureControlMapDeltaName` | `pure_control_map_delta_v1` | 予約のみ（#359） |
-| `kPureContactGraphDeltaName` | `pure_contact_graph_delta_v1` | 予約のみ（#359） |
-| `kPureName` | `pure_dynamic_position_v1` | 公式Pure（実装済み） |
-| `kPureLatentStateDeltaName` | `pure_latent_state_delta_v1` | 予約のみ（#359） |
-| `kPureDynamicCascadeName` | `pure_dynamic_cascade_v1` | 予約のみ（#359） |
+| 定数                           | 識別名                           | 実装           |
+| ---------------------------- | ----------------------------- | ------------ |
+| `kPureBoardStateDeltaName`   | `pure_board_state_delta_v1`   | 予約のみ（#359）   |
+| `kPureControlMapDeltaName`   | `pure_control_map_delta_v1`   | 予約のみ（#359）   |
+| `kPureContactGraphDeltaName` | `pure_contact_graph_delta_v1` | 予約のみ（#359）   |
+| `kPureName`                  | `pure_dynamic_position_v1`    | 公式Pure（実装済み） |
+| `kPureLatentStateDeltaName`  | `pure_latent_state_delta_v1`  | 予約のみ（#359）   |
+| `kPureDynamicCascadeName`    | `pure_dynamic_cascade_v1`     | 予約のみ（#359）   |
 
 強さガード変種の `pure_dynamic_position_guard_v1`（`kStrengthGuardName`）は、Issue の一覧にない別の識別子です。公式Pureと別の識別子として扱います。テスト `reference_names` は、6識別名の順序と重複の無さを確かめます。
 
