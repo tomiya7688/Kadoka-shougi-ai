@@ -35,8 +35,8 @@
 補足（本文にある指標・評価の対応）:
 
 - League rating / matchup matrix → `tools/ai_league/src/rating_store.cpp`（汎用）。#301 用の集計は無し。
-- 同一 compute での勝率 / inference latency / search efficiency / calibration → 計測の実装は未確認（`tools/confidence_scorer/` は calibration 候補。World Model 用の接続は無し）。
-- old-generation regression / heterogeneous held-out robustness → 未確認（`tools/league_dataset/export_games.py` と `tools/league_learning/` が近い候補）。
+- 同一 compute での勝率 / inference latency / search efficiency / calibration → 読了（Issue 本文を確認）。計測の実装は未実装（`git grep` で latency・calibration の一致は無し。汎用の信頼度部品 `tools/confidence_scorer/` はあるが World Model 用の接続は無し）。
+- old-generation regression / heterogeneous held-out robustness → 読了（Issue 本文を確認）。実装は未実装（`git grep` で regression・held-out の一致は無し。`tools/league_dataset/export_games.py` は manifest の generation 欄のみ、`tools/league_learning/` は汎用の採用 gate）。
 
 ## 2. 設計にあるが未実装（Issue 番号つき）
 
@@ -63,9 +63,9 @@
 
 ## 4. 確認できなかったもの（未確認）
 
-- 子 Issue: 本文・`sub_issues` とも無し。コメントに子 Issue の番号は無し（#323・#428 は参照のみ）。
-- `ai_package/` の公式AI 定義ファイル: `preset_manifest.hpp` 以外の公式AI向けファイルは一覧に無し（確認範囲: `git ls-tree` の `ai_package/` 一覧）。
-- 計測系（inference latency / calibration の実測）: 対応する実装の有無は未確認。
+- 子 Issue: 読了（Issue 本文を確認）。本文・`sub_issues` とも無し。コメントに子 Issue の番号は無し（#323・#428 は参照のみ）。
+- `ai_package/` の公式AI 定義ファイル: 未実装。`git ls-tree` の `ai_package/` 25 ファイルに公式AI 個体の定義は無く、`preset_manifest.hpp` の official_reference は汎用の種別名のみ。
+- 計測系（inference latency / calibration の実測）: 未実装。`git grep` で latency・calibration の一致は `tools/confidence_scorer/`・`tools/ai_league/`・`tools/usi_match/` のいずれにも無し。
 
 ## 承認
 

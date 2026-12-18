@@ -43,7 +43,7 @@
 | 17. Distraction が探索 budget へ軽微に影響                          | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
 | 18. EpisodeMemory と Distraction の分離                        | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
 | 19. Distraction を seed/config で再現                          | #216           | 未作成                                                           | 未実装                                                                                                                                                                               | 未実装                           |
-| 20. lightweight benchmark                                  | #216           | 未作成                                                           | 未確認（ベンチ用の実装を今回は探していない）                                                                                                                                                            | 未確認                           |
+| 20. lightweight benchmark                                  | #216           | 未作成                                                           | 未実装（tools・engine・runtime・ui・tests で lightweight / microbenchmark / obake_kadoka / KadokaPlayer を検索し該当なし）                                                                          | 読了（Issue 本文を確認）               |
 | 21. Random baseline へ明確に勝ち越す                               | #216           | 未作成                                                           | 未実装（Kadoka 本体なし）。Random 側 baseline suite は未確認                                                                                                                                     | 未実装                           |
 | 22. Maru baseline へ僅かに勝ち越す                                 | #216, #203     | 未作成（#203 も未作成）                                                | 未実装。`engines/obake_maru/` は origin/main に無い（#203 は未実装）                                                                                                                            | 未実装（#203 依存）                  |
 | 23. 通常 AI へ勝つための高性能評価関数を追加しない                              | #216           | —                                                             | 該当（禁止条項）。現時点で違反する実装は無い                                                                                                                                                            | 充足（検査対象外）                     |
@@ -78,7 +78,7 @@
 
 ## 4. 確認できなかった点
 
-- lightweight benchmark、Random/Maru の baseline suite の有無: 未確認（今回の検索対象外）。
+- lightweight benchmark: Issue #216 本文（完了条件・テスト節の microbenchmark）を読了し、実装は未検出（表の 20 番）。Random/Maru の baseline suite の有無: 未確認（今回の検索対象外）。
 - GUI（ui/）側の「ここ」表示・画像接続の有無: ui/ に該当語が無いことは確認したが、詳細は未確認。
 - runtime が拒否理由を同一手番の再試行に渡すか: 未確認（headless_match.cpp の再試行ループは確認、引数の確認は未実施）。
 
