@@ -58,12 +58,15 @@ class PoolIngestPipelineTest(unittest.TestCase):
             alpha.write_text("\n".join([record_line(True, "a_win", LEGAL_MOVES)] * 2) + "\n", encoding="utf-8")
             beta.write_text("\n".join([record_line(False, "b_win", LEGAL_MOVES)] * 2) + "\n", encoding="utf-8")
             text, summaries = pool_ingest_pipeline.ingest_sources(
-                [("ai_pool:alpha", alpha), ("ai_pool:beta", beta)],
+                [("alpha", alpha), ("beta", beta)],
                 Path(INGEST_BIN), "a", "league-1", "own-1", 100, 1, 1000)
-        self.assertIn("ai_pool:alpha", text)
-        self.assertIn("ai_pool:beta", text)
+        # 応答の出所は pool:<相手ID>。出所ごとに分かれて入っていることを確かめる
+        self.assertIn("pool:alpha", text)
+        self.assertIn("pool:beta", text)
+        self.assertNotIn("pool:gamma", text)
         self.assertEqual(len(summaries), 2)
-        self.assertTrue(summaries[0].startswith("source=ai_pool:alpha"))
+        self.assertTrue(summaries[0].startswith("alpha: "))
+        self.assertEqual(summaries[0].count("ai_pool:"), 1)
         self.assertIn("bad=0", summaries[0])
         self.assertIn("bad=0", summaries[1])
 
@@ -78,7 +81,7 @@ class PoolIngestPipelineTest(unittest.TestCase):
             src = Path(tmp) / "src.jsonl"
             src.write_text("\n".join([record_line(True, "a_win", LEGAL_MOVES)] * 3) + "\n", encoding="utf-8")
             text, summaries = pool_ingest_pipeline.ingest_sources(
-                [("ai_pool:gamma", src)], Path(INGEST_BIN), "a", "league-1", "own-1", 100, 1, 1)
+                [("gamma", src)], Path(INGEST_BIN), "a", "league-1", "own-1", 100, 1, 1)
         picked = [line for line in summaries[0].split() if line.startswith("picked=")]
         self.assertEqual(len(picked), 1)
         self.assertLessEqual(int(picked[0].split("=")[1]), 1)

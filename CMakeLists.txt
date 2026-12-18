@@ -548,6 +548,11 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/expert_iteration/pool_ingest_pipeline_test.py
                    $<TARGET_FILE:kadoka_pool_ingest>)
 
+  # { 責務: [student_engine_test: StudentFile で読んだ Student が go nodes で手を返し、存在しない重みはエラーとして既定の評価に戻ることを検証する], 依存: [kadoka_usi_engine] [learning_core] }
+  add_test(NAME student_engine_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/expert_iteration/student_engine_test.py
+                   $<TARGET_FILE:kadoka_usi_engine>)
+
   # { 責務: [student_net_crosscheck_test: learning_core の residual_mlp と C++ の Student 推論の出力が一致することを検証する], 依存: [kadoka_student_eval] [learning_core] }
   add_test(NAME student_net_crosscheck_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/expert_iteration/student_net_crosscheck_test.py

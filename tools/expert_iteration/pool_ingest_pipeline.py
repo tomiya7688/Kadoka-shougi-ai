@@ -33,7 +33,7 @@ def ingest_sources(sources, ingest, own, league, participant, total, seed, capac
         if proc.returncode != 0:
             raise RuntimeError(f"kadoka_pool_ingest が失敗しました（出所 {name}）: {proc.stderr.strip()}")
         blocks.append(proc.stdout)
-        summaries.append(f"source={name} {proc.stderr.strip()}")
+        summaries.append(f"{name}: {proc.stderr.strip()}")
     return "".join(blocks), summaries
 
 
@@ -46,7 +46,7 @@ def ingest_sources(sources, ingest, own, league, participant, total, seed, capac
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="AI Pool の棋譜を出所ごとに replay へ取り込む")
     parser.add_argument("--ingest", required=True, type=Path, help="kadoka_pool_ingest の実行ファイル")
-    parser.add_argument("--source", action="append", required=True, help="出所名=games.jsonl のパス（複数指定可）")
+    parser.add_argument("--source", action="append", required=True, help="相手の個体ID=games.jsonl のパス（複数指定可。出所名は ai_pool: が付く）")
     parser.add_argument("--own", choices=["a", "b"], default="a", help="自分の側")
     parser.add_argument("--league", required=True)
     parser.add_argument("--participant", required=True)
