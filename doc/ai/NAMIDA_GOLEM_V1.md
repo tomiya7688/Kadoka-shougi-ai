@@ -2,36 +2,36 @@
 
 - 状態: v1 実装（Issue #309 の一部。欠落リストは未承認）
 - 最終確認日: 2026-12-18
-- 関連: [欠落リスト](../development/gap_lists/namida-golem.md)、[CFR 系の Preset 契約](PRESET_CONTRACT_V1.md)
+- 関連: [欠落リスト](../development/gap_lists/namida-golem.md)、[CFR 系の Preset 契約](PRESET_CONTRACT_V1.md)、[ニューラル近似・League・他ゲーム検証（v1 続編）](NAMIDA_GOLEM_LEARNING_V1.md)
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
 ## 要約
 
-涙のハートゴーレム（#309）は、選ばなかった行動の後悔（regret）を学習資源にする公式 AI です。v1 では、CFR / CFR+ / DCFR を任意の有限の game tree で動く汎用ソルバーとして作りました。Kuhn poker と Leduc poker を Game Adapter（規則）として与え、後悔和と平均戦略和を分けて保存し、checkpoint から途中再開できます。同じノード訪問数での比較、固定方策の相手に対する held-out 評価、大きな後悔の記録の再解析、Expert 報告の I/F、Preset manifest の読込も作りました。Deep CFR（ニューラル近似）、麻雀・将棋の Adapter、リーグ登録、公式 AI manifest、完全情報の反実仮想学習は未実装です（欠落リスト参照）。
+涙のハートゴーレム（#309）は、選ばなかった行動の後悔（regret）を学習資源にする公式 AI です。v1 では、CFR / CFR+ / DCFR を任意の有限の game tree で動く汎用ソルバーとして作りました。Kuhn poker と Leduc poker を Game Adapter（規則）として与え、後悔和と平均戦略和を分けて保存し、checkpoint から途中再開できます。同じノード訪問数での比較、固定方策の相手に対する held-out 評価、大きな後悔の記録の再解析、Expert 報告の I/F、Preset manifest の読込も作りました。ニューラル近似（Deep CFR）、完全情報の反実仮想学習、AI Pool と League 登録、他ゲームでの DCFR 検証、Preset レジストリ、Expert の抽象は続編の文書にまとめました。麻雀・将棋の Adapter、公式 AI manifest（承認待ち）、メリースライムの Engine への接続は未実装です（欠落リスト参照）。
 
 ## 目的と範囲
 
 - 目的: 実際に選んだ手だけを教師にせず、未選択候補の反実仮想値から後悔を求めて戦略を更新する仕組みを、検査できる形で作る。
 - 範囲: `tools/namida_golem/`（namespace `kadoka::namida_golem`）と、テスト `tests/namida_golem_cfr_test.cpp`、`tests/namida_golem_generic_test.cpp`。
-- 非目的: 将棋・麻雀への適用、ニューラル近似、公式 AI としての登録。これらは欠落リストに残します。
+- 非目的（この文書の範囲）: 将棋・麻雀への適用、公式 AI としての登録。ニューラル近似は [続編](NAMIDA_GOLEM_LEARNING_V1.md) に書きます。
 
 ## 構成
 
-| 層 | 主なファイル | 役割 |
-| --- | --- | --- |
-| Game Adapter | `extensive_game.hpp` | `GameRules`（状態・chance・終局・利得・手番・合法手・情報集合キー）を実装し、`build_explicit_game` で game tree に展開する |
-| 汎用 CFR | `generic_cfr.hpp` | `GenericCfrSolver`。CFR / CFR+ / DCFR を同時更新で実行し、ノード訪問数を数える |
-| 参照実装 | `cfr_solver.hpp` | `KuhnCfrSolver`。Kuhn poker 専用の旧実装。汎用版との一致を検査する基準 |
-| 反実仮想と Expert | `regret_pipeline.hpp` | 記録の作成、再解析、Expert 報告 |
+| 層            | 主なファイル                | 役割                                                                                     |
+| ------------ | --------------------- | -------------------------------------------------------------------------------------- |
+| Game Adapter | `extensive_game.hpp`  | `GameRules`（状態・chance・終局・利得・手番・合法手・情報集合キー）を実装し、`build_explicit_game` で game tree に展開する |
+| 汎用 CFR       | `generic_cfr.hpp`     | `GenericCfrSolver`。CFR / CFR+ / DCFR を同時更新で実行し、ノード訪問数を数える                              |
+| 参照実装         | `cfr_solver.hpp`      | `KuhnCfrSolver`。Kuhn poker 専用の旧実装。汎用版との一致を検査する基準                                       |
+| 反実仮想と Expert | `regret_pipeline.hpp` | 記録の作成、再解析、Expert 報告                                                                    |
 
 - Adapter の版（`adapter_version`）と game の指紋（名前・版・節点数・情報集合数・キーのハッシュ）を checkpoint と artifact の照合に使います。
 
 ## ゲームと情報集合
 
-| ゲーム | 規則 | 情報集合キー |
-| --- | --- | --- |
-| Kuhn poker | 札 J・Q・K の3枚、各1枚（異なる2枚）、ante 1、ベット1回まで。配札は6通り一様 | `手番:札:履歴`（12個） |
+| ゲーム         | 規則                                                                  | 情報集合キー                                 |
+| ----------- | ------------------------------------------------------------------- | -------------------------------------- |
+| Kuhn poker  | 札 J・Q・K の3枚、各1枚（異なる2枚）、ante 1、ベット1回まで。配札は6通り一様                      | `手番:札:履歴`（12個）                         |
 | Leduc poker | 札 J・Q・K の各2枚（計6枚）、ante 1、第1ラウンドのベット2・第2ラウンドのベット4、ラウンドごと最大2ベット、公開札1枚 | `手番:札:公開札:履歴`（288個）。履歴の `/` は第1ラウンドの終了 |
 
 - Leduc の配札は階級の組で扱います（A を 2/6、続いて B を残りから 2/5 または 1/5）。スートは利得に影響しないため省きます。
@@ -45,10 +45,10 @@
 - 後悔の差分は、相手と偶然の到達確率に、候補の値と現戦略の値の差を掛けたものです。戦略和は自分の到達確率に戦略を掛けたものです。
 - 更新規則は次のとおりです。
 
-| 規則 | 後悔 | 戦略和 |
-| --- | --- | --- |
-| vanilla | 加算 | 重み1で加算 |
-| plus（CFR+） | 加算後に0以上へ切り捨て | 反復番号 t で重み付け |
+| 規則               | 後悔                                         | 戦略和                       |
+| ---------------- | ------------------------------------------ | ------------------------- |
+| vanilla          | 加算                                         | 重み1で加算                    |
+| plus（CFR+）       | 加算後に0以上へ切り捨て                               | 反復番号 t で重み付け              |
 | discounted（DCFR） | 正の後悔は t^α/(t^α+1)、負は t^β/(t^β+1) で割引してから加算 | (t/(t+1))^γ で割引してから重み1で加算 |
 
 - DCFR の既定値は α=3.0、β=-0.5、γ=2.0 です（#309 実測値。下の「割引指数の実測」と「採択」を参照）。
@@ -70,10 +70,10 @@
 - 計算量はノード訪問数で揃えます（反復数ではない。深さの違うゲームでも公平にするため）。
 - Leduc poker、予算 300000 ノード訪問（155 反復）の搾取可能性は次のとおりです。
 
-| 更新規則 | 搾取可能性 |
-| --- | --- |
-| vanilla | 0.1182 |
-| CFR+ | 0.0342 |
+| 更新規則                 | 搾取可能性  |
+| -------------------- | ------ |
+| vanilla              | 0.1182 |
+| CFR+                 | 0.0342 |
 | DCFR（3.0, -0.5, 2.0） | 0.0328 |
 
 ## 割引指数の実測
@@ -81,25 +81,28 @@
 - Kuhn poker と Leduc poker について、ノード訪問数 30万（Leduc 約155反復）と 150万で搾取可能性を測りました。探索した設定は、α ∈ {1.5, 2, 3}、β ∈ {0, -0.5, -1}、γ ∈ {1, 2, 3} の27組と、α ∈ {4, 5}（β=-0.5、γ=2）です。
 - 選択基準: 最も収束した 150万ノード訪問での、2ゲームの搾取可能性の平均（D-52: 精度の高い方）。30万での順位は、収束前の速さの目安として記録します。
 
-| 設定 | Leduc 30万 | Leduc 150万 | Kuhn 30万 | Kuhn 150万 | 150万の2ゲーム平均 |
-| --- | --- | --- | --- | --- | --- |
-| （3.0, -0.5, 2.0）採択 | 0.0328 | 0.00655 | 0.00067 | 0.00060 | 0.00358 |
-| （3.0, -0.5, 3.0） | 0.0382 | 0.00681 | 0.00077 | 0.00067 | 0.00374 |
-| （5.0, -0.5, 2.0） | 0.0277 | 0.00767 | 0.00164 | 0.00078 | 0.00422 |
-| （1.5, 0, 2）参照（Brown and Sandholm 2019） | 0.0506 | 0.00974 | 0.00163 | 0.00073 | 0.00523 |
+| 設定                                     | Leduc 30万 | Leduc 150万 | Kuhn 30万 | Kuhn 150万 | 150万の2ゲーム平均 |
+| -------------------------------------- | --------- | ---------- | -------- | --------- | ----------- |
+| （3.0, -0.5, 2.0）採択                     | 0.0328    | 0.00655    | 0.00067  | 0.00060   | 0.00358     |
+| （3.0, -0.5, 3.0）                       | 0.0382    | 0.00681    | 0.00077  | 0.00067   | 0.00374     |
+| （5.0, -0.5, 2.0）                       | 0.0277    | 0.00767    | 0.00164  | 0.00078   | 0.00422     |
+| （1.5, 0, 2）参照（Brown and Sandholm 2019） | 0.0506    | 0.00974    | 0.00163  | 0.00073   | 0.00523     |
 
 - 注意: 30万の平均だけで選ぶと（5.0, -0.5, 2.0）が良く見えますが、収束した150万では採択値が上回るため採りません。
-- 注意: 採択値は、評価に使ったのと同じ2つのゲームで選んだ値です。他のゲームでの再検証は未実施です。
+- 注意: 採択値は、評価に使ったのと同じ2つのゲームで選んだ値です。他の5つのゲームでの再検証は [続編](NAMIDA_GOLEM_LEARNING_V1.md) に書きました（結果: ポーカー型では最良に近いが、Goofspiel と Liar's dice では gamma を大きくした方が良く、既定値は全ゲームで最良ではありません）。
 
 ## 反実仮想記録（データセット項目）
 
 `CounterfactualRecord` は、共通データセットの項目を持ちます。
 
 - 必須: game、state_ref、legal_candidates、candidate_action、instantaneous_regret、cumulative_regret、source_engine、source_confidence、relabel_provenance、model_version
+
 - nullable: actual_action（観測がなければ nullopt）、actual_value（推定がなければ nullopt）、counterfactual_value、reach_probability（全情報集合が1節点の完全情報の決定では nullopt）、search_depth / search_nodes / search_time_ms（探索なしなら nullopt）
 
 - `build_generic_records` は、各情報集合の全合法候補について記録を作ります。反実仮想値は、自分の行動を除いた到達確率（相手と偶然）に、平均戦略の続きを掛けて求めます。瞬間的な後悔は、候補の反実仮想値から平均戦略で重み付けした値を引いたものです。
+
 - 信頼度は厳密列挙のため 1、source_engine は `exact_enumeration`、relabel_provenance は `exact_tree` です。
+
 - Kuhn poker では、参照実装の記録（24件）と反実仮想値・瞬間的後悔が一致することをテストで確かめます。
 
 ## Active Regret Reanalysis
@@ -114,13 +117,13 @@
 - `RegretExpertReport` は、候補の後悔、平均戦略の行動確率、信頼度、困難局面の指標、版を持ちます。
 - 信頼度は `1 - (現在の搾取可能性 / 一様戦略の搾取可能性)` を 0〜1 に収めた値です（#309 仮値の式）。困難局面の閾値は 0.05 です（#309 仮値）。
 - `validate_expert_report` は件数の一致、確率の和が1、値と信頼度の範囲を検査します。
-- メリースライムの Engine へはまだ接続していません。
+- 抽象 `Expert`（局面の参照から報告を返す）と `RegretExpert`、報告の直列化（`kadoka.regret_expert_report.v1`）を `expert_interface.hpp` に追加しました。メリースライムの Engine（#16）はこのリポジトリに無いため、Engine からの呼び出しは未接続です。
 
 ## Preset との接続（PRESET_CONTRACT_V1）
 
 - 汎用 CFR は、Technique の Preset（`id: cfr-generic`、`kind: technique`、`learning: trainable`、対応ゲーム `kuhn_poker` と `leduc_poker`）として表せます。
 - テストで、この manifest を `kadoka::shogi::ai_package::deserialize_preset_manifest` で読み、検査が通ることを確かめます。公式 AI の ID（涙のハートゴーレム）とは分けます。
-- Preset のレジストリと保存先（`users/` の名前空間）への書き出しは未実装です。
+- Preset のレジストリ（`PresetRegistry`）は実装済みです（[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md) の「Preset レジストリ」）。アプリからの選択と、レジストリの永続化は未実装です。
 
 ## 採択と退けた案（D-52: 精度の高い方を選ぶ）
 
@@ -147,6 +150,6 @@
 
 ## 未達と今後
 
-- 未実装（欠落リスト参照）: Deep CFR（ニューラル近似）、麻雀の情報集合 Adapter、将棋・チェスの完全情報の反実仮想学習、AI Pool / League 登録、公式 AI manifest（承認が必要）、メリースライムの Engine への接続、Preset レジストリ。
-- 部分: held-out は固定方策 3 種のみ（AI Pool の対局は未接続）。情報集合の完全記憶は規則の作者の責任で、検査していません。再解析は厳密な木での再計算のみです。
-- 実測の再検証: DCFR の割引指数は、Kuhn poker と Leduc poker の2ゲームでのみ測りました。
+- 未実装: 麻雀の情報集合 Adapter、将棋・チェスの実データでの反実仮想学習（Game Adapter と探索 Engine の評価値が要る）、公式 AI manifest（承認待ち）、公式 AI の ID での Registry 登録（承認待ち）、メリースライムの Engine への接続（Engine が無い）。
+- 部分: 情報集合の完全記憶は規則の作者の責任で、検査していません。再解析は厳密な木での再計算のみで、他の Expert による再解析は未実装です。
+- ニューラル近似・完全情報の反実仮想学習・League・他ゲームの DCFR 検証は [続編](NAMIDA_GOLEM_LEARNING_V1.md) を参照してください。

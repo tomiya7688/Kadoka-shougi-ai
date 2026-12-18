@@ -174,7 +174,8 @@ target_link_libraries(kadoka_shogi_checkpoint_manager PUBLIC kadoka_shogi_checkp
 
 # { 責務: [kadoka_shogi_preset_checkpoint: Preset checkpointの名前空間・系統・learning規則つき保存と読込を提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_checkpoint_manager kadoka_shogi_ai_package kadoka_shogi_json] }
-add_library(kadoka_shogi_preset_checkpoint tools/preset_checkpoint/src/preset_checkpoint_store.cpp)
+add_library(kadoka_shogi_preset_checkpoint tools/preset_checkpoint/src/preset_checkpoint_store.cpp
+                                          tools/preset_checkpoint/src/preset_registry.cpp)
 
 add_dependencies(kadoka_shogi_preset_checkpoint kadoka_rule_check)
 
@@ -839,6 +840,7 @@ endif()
 add_library(
   kadoka_namida_golem_generic
   tools/namida_golem/src/extensive_game.cpp
+  tools/namida_golem/src/extra_games.cpp
   tools/namida_golem/src/generic_cfr.cpp
   tools/namida_golem/src/regret_pipeline.cpp)
 
@@ -846,8 +848,29 @@ target_include_directories(kadoka_namida_golem_generic
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/namida_golem/include)
 target_link_libraries(kadoka_namida_golem_generic PUBLIC kadoka_namida_golem_cfr)
 
+# { 責務: [kadoka_namida_golem_integration: AI Pool・League 登録（Registry と Rating）と Expert 抽象を提供する], 依存: [kadoka_namida_golem_generic kadoka_shogi_rating_store kadoka_shogi_preset_checkpoint] }
+add_library(kadoka_namida_golem_integration tools/namida_golem/src/league_pool.cpp
+                                            tools/namida_golem/src/expert_interface.cpp)
+target_include_directories(kadoka_namida_golem_integration
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/namida_golem/include)
+target_link_libraries(kadoka_namida_golem_integration PUBLIC kadoka_namida_golem_generic kadoka_shogi_rating_store
+                                                             kadoka_shogi_preset_checkpoint)
+
+# { 責務: [namida_golem_dcfr_sweep: DCFR の割引指数を複数ゲームで比較する計測ツール（#309）], 依存: [kadoka_namida_golem_generic] }
+add_executable(namida_golem_dcfr_sweep tools/namida_golem/bench/dcfr_sweep.cpp)
+target_link_libraries(namida_golem_dcfr_sweep PRIVATE kadoka_namida_golem_generic)
+
+# { 責務: [namida_golem_game_tool: game tree の JSON 書き出しと、外部戦略の搾取可能性の測定（Python の Deep CFR 用、#309）], 依存: [kadoka_namida_golem_generic] }
+add_executable(namida_golem_game_tool tools/namida_golem/bench/game_tool.cpp)
+target_link_libraries(namida_golem_game_tool PRIVATE kadoka_namida_golem_generic)
+
 if(BUILD_TESTING)
   add_executable(namida_golem_generic_test tests/namida_golem_generic_test.cpp)
   target_link_libraries(namida_golem_generic_test PRIVATE kadoka_namida_golem_generic kadoka_shogi_ai_package)
   add_test(NAME namida_golem_generic_test COMMAND namida_golem_generic_test)
+
+  # { 責務: [namida_golem_integration_test: 追加ゲーム・AI Pool と League・Preset レジストリ・Expert の直列化を検証する], 依存: [kadoka_namida_golem_integration] }
+  add_executable(namida_golem_integration_test tests/namida_golem_integration_test.cpp)
+  target_link_libraries(namida_golem_integration_test PRIVATE kadoka_namida_golem_integration)
+  add_test(NAME namida_golem_integration_test COMMAND namida_golem_integration_test)
 endif()

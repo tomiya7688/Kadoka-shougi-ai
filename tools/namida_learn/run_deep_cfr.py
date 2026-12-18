@@ -1,0 +1,100 @@
+"""Deep CFR の実行口。game tree の JSON から学習し、搾取可能性の履歴を JSON で出す。
+
+例: python -m namida_learn.run_deep_cfr --tree kuhn.json --iterations 100 --traversals 200 --out result.json
+資源は learning_core の ResourceBudget（既定: 1 スレッド・3072 MiB）で適用する。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import resource
+import subprocess
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+from .core import load_learning_core
+from .deep_cfr import DeepCfr, DeepCfrConfig
+from .game_tree import exploitability, load_tree, write_profile
+
+
+# {
+#   "責務": {"external_check": "C++ の game_tool eval で戦略の搾取可能性を独立に測る"},
+#   "処理": ["戦略ファイルを書く", "game_tool eval を実行して JSON を読む"],
+#   "引数": {"tool": "namida_golem_game_tool のパス", "game": "ゲーム名（game_tool の名前）", "tree": "game tree", "profile": "戦略の組", "work": "作業 dir"},
+#   "戻り値": {"result": "game_tool の出力の辞書"},
+#   "副作用": {"ファイルシステム": "戦略ファイルを書く"}
+# }
+def external_check(tool: str, game: str, tree, profile, work: Path) -> dict:
+    path = work / "profile.tsv"
+    write_profile(tree, profile, path)
+    out = subprocess.run([tool, "eval", game, str(path)], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+# {
+#   "責務": {"main": "引数を読み、資源を適用して Deep CFR を学習し、結果を JSON で書く"},
+#   "処理": ["資源の上限を適用する", "デバイスを選ぶ", "学習する", "最終の平均戦略を C++ で照合する（指定時）", "結果を書く"],
+#   "引数": {"argv": "コマンドライン引数"},
+#   "戻り値": {"code": "0"},
+#   "副作用": {"ファイルシステム": "結果 JSON と checkpoint を書く"}
+# }
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tree", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--iterations", type=int, default=30)
+    parser.add_argument("--traversals", type=int, default=200)
+    parser.add_argument("--evaluate-every", type=int, default=10)
+    parser.add_argument("--regret-steps", type=int, default=100)
+    parser.add_argument("--strategy-steps", type=int, default=1500)
+    parser.add_argument("--reinit", action="store_true")
+    parser.add_argument("--table-baseline", action="store_true", help="ネットの代わりに標本の重み付き平均の表を使う（誤差の切り分け用）")
+    parser.add_argument("--lr", type=float, default=2e-3)
+    parser.add_argument("--width", type=int, default=32)
+    parser.add_argument("--depth", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--device", default="auto", choices=["auto", "cpu", "gpu"])
+    parser.add_argument("--threads", type=int, default=1)
+    parser.add_argument("--memory-mb", type=int, default=3072)
+    parser.add_argument("--checkpoint-dir", type=Path)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--game-tool")
+    parser.add_argument("--game-name")
+    args = parser.parse_args(argv)
+
+    device_mod, budget_mod, _models = load_learning_core()
+    budget = budget_mod.ResourceBudget(args.threads, args.memory_mb, args.out.parent / "work")
+    budget_mod.apply_budget(budget)
+    device = device_mod.resolve_device(args.device)
+    tree = load_tree(args.tree)
+    config = DeepCfrConfig(
+        iterations=args.iterations, traversals=args.traversals, regret_steps=args.regret_steps,
+        strategy_steps=args.strategy_steps, reinit=args.reinit, seed=args.seed, table_baseline=args.table_baseline,
+        lr=args.lr, width=args.width, depth=args.depth,
+    )
+    learner = DeepCfr(tree, config, device)
+    if args.resume and args.checkpoint_dir is not None:
+        learner.load(args.checkpoint_dir)
+    history = learner.train(args.iterations, args.evaluate_every)
+    if args.checkpoint_dir is not None:
+        learner.save(args.checkpoint_dir)
+    result = {
+        "game": tree.name, "fingerprint": tree.fingerprint, "device": device.describe(),
+        "budget": budget.to_dict(), "config": config.__dict__,
+        "history": history, "peak_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+        "state_digest": learner.state_digest(),
+    }
+    if args.game_tool and args.game_name:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        profile = learner.average_profile()
+        result["external_check"] = external_check(args.game_tool, args.game_name, tree, profile, args.out.parent)
+        result["python_exploitability"] = exploitability(tree, profile)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
