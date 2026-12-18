@@ -876,4 +876,7 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_yuki_loop_test
            COMMAND ${CMAKE_COMMAND} -E env KADOKA_YUKI_CLI=$<TARGET_FILE:kadoka_yuki_cli> ${Python3_EXECUTABLE} -m
                    unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki -p yuki_loop_test.py)
+  # { 責務: [kadoka_yuki_job_test: GUI向けジョブ口（開始・進捗・停止・結果）を検証する], 依存: [] }
+  add_test(NAME kadoka_yuki_job_test COMMAND ${Python3_EXECUTABLE} -m unittest discover -s
+                                             ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki -p yuki_job_test.py)
 endif()

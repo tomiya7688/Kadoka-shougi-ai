@@ -112,6 +112,15 @@
 - 実装: `tools/yuki/yuki_loop.py`。1 周回は、現行の重みでの自己対局（`selfplay`、4 並列）→ 直近 `--window` 周回の自前の行（と上限つきの外部行）を学習用に変換 → 現行の重みから Adam で学習（learning_core・torch、GPU があれば GPU）→ 候補と現行の同一ノード数の対戦（`yuki_match.py`、400 局）→ 95% 信頼区間で `adopt` のときだけ候補を現行へ昇格、です。
 - 各周回の自己対局の行数・学習の記録・A/B の結果は `loop_log.json` に残ります。
 
+## 2.6 GUI からの操作口（D-55）
+
+- 学習ループは、AI 作成ツールの GUI（#98 AI 作成UI・#99 学習・評価UI）から実行・停止・結果確認できます。実装は `tools/yuki/yuki_job.py` で、GUI は次の 4 操作を呼びます（CLI は同じ口の補助入口です）。出力はすべて JSON です。
+  - `start --job-dir DIR -- <yuki_loop.py の引数>`: ジョブを背景で開始します（実行中なら拒否）。`DIR` は学習ループの作業フォルダです。
+  - `status --job-dir DIR`: `state`（`none`・`running`・`completed`・`stopped`・`failed`）、`progress`（`round`・`rounds`・`stage` = `selfplay`・`train`・`match`・`done`）、`exit_code`、`log_tail` を返します。
+  - `stop --job-dir DIR`: `STOP` を書いてプロセスグループへ終了を送ります。ループは段階の境目でも `STOP` を見て止まります。
+  - `result --job-dir DIR`: 周回ごとの記録（`loop_log.json`）、採用済みの最新の重み（`current_weights`）、出力フォルダを返します。完了後の重みは、モデル登録・対局の導線（#98・#99）へ渡せます。
+- Python から使う場合は同名の関数（`start_job`・`status`・`stop_job`・`job_result`）を呼びます。GUI の画面本体は #98・#99 の実装で、この API の仕様を両 Issue へ書きました。画面からの接続の実測は GUI の実装後です（#98、#99）。
+
 ## 3. 学習と整数化（矛盾 01 の決定）
 
 - 決定: 学習は浮動小数で行い、保存の直前に整数へ量子化します。

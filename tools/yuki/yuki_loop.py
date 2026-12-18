@@ -112,8 +112,29 @@ def train_round(args: argparse.Namespace, round_dir: Path, rows: list[str], init
 
 
 # {
+#   "責務": {"write_progress": "GUI が読む進捗（progress.json）を書く"},
+#   "処理": ["状態・周回・段階を辞書にする", "一時ファイルへ書いてから置き換える"],
+#   "引数": {"root": "ループの作業フォルダ", "state": "running・stopped・completed のいずれか", "round_index": "現在の周回（1 始まり、開始前は 0）", "rounds": "総周回数", "stage": "selfplay・train・match・adopt・done のいずれか"},
+#   "副作用": "root/progress.json を書く"
+# }
+def write_progress(root: Path, state: str, round_index: int, rounds: int, stage: str) -> None:
+    temp = root / "progress.json.tmp"
+    temp.write_text(json.dumps({"state": state, "round": round_index, "rounds": rounds, "stage": stage}, ensure_ascii=False), encoding="utf-8")
+    temp.replace(root / "progress.json")
+
+
+# {
+#   "責務": {"stop_requested": "GUI の停止要求（root/STOP）があるかを返す"},
+#   "引数": {"root": "ループの作業フォルダ"},
+#   "戻り値": {"requested": "要求があれば True"}
+# }
+def stop_requested(root: Path) -> bool:
+    return (root / "STOP").exists()
+
+
+# {
 #   "責務": {"run_loop": "自己対局学習ループを rounds 回まわし、各周回の同一計算量 A/B の結果を記録する"},
-#   "処理": ["周回ごとに自己対局・学習・対戦を行う", "判定が adopt のときだけ候補を現行へ昇格する", "リプレイは直近 window 周回の自前行と、割合上限つきの外部行で作る", "loop_log.json へ周回の記録を書く"],
+#   "処理": ["周回ごとに自己対局・学習・対戦を行う", "判定が adopt のときだけ候補を現行へ昇格する", "リプレイは直近 window 周回の自前行と、割合上限つきの外部行で作る", "loop_log.json へ周回の記録を書く", "各段階で progress.json を更新し、root/STOP があれば次の段階の前で止まる"],
 #   "引数": {"args": "コマンドライン引数の名前空間"},
 #   "戻り値": {"log": "周回ごとの記録のリスト"},
 #   "副作用": "args.root の下にファイルを書く",
@@ -131,16 +152,26 @@ def run_loop(args: argparse.Namespace) -> list[dict]:
     previous = args.gen0
     own_by_round: list[list[str]] = []
     log: list[dict] = []
+    write_progress(root, "running", 0, args.rounds, "selfplay")
     for index in range(1, args.rounds + 1):
+        if stop_requested(root):
+            write_progress(root, "stopped", index - 1, args.rounds, "done")
+            return log
         round_dir = root / f"round{index:02d}"
         round_dir.mkdir(exist_ok=True)
+        write_progress(root, "running", index, args.rounds, "selfplay")
         raw = round_dir / "selfplay.jsonl"
         count = selfplay_round(args.cli, current, previous, args.jobs, args.games_per_job, args.seed + index * 100, args.nodes, args.label_nodes, raw)
         own_by_round.append(raw.read_text(encoding="utf-8").splitlines())
         window_rows = [row for part in own_by_round[-args.window:] for row in part]
         rows = cap_external_rows(window_rows, external, args.external_cap, rng)
+        if stop_requested(root):
+            write_progress(root, "stopped", index, args.rounds, "done")
+            return log
+        write_progress(root, "running", index, args.rounds, "train")
         candidate = round_dir / "candidate.json"
         record = train_round(args, round_dir, rows, current, candidate, template)
+        write_progress(root, "running", index, args.rounds, "match")
         match = yuki_match.run_parallel_match(
             args.cli, ["--weights-a", str(candidate), "--options-a", ""], ["--weights-b", str(current), "--options-b", ""],
             args.ab_games, args.jobs, args.ab_nodes, args.max_plies, args.seed + index * 7, round_dir / "ab", yuki_stats.required_games(),
@@ -152,6 +183,8 @@ def run_loop(args: argparse.Namespace) -> list[dict]:
         (root / "loop_log.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
         if adopted:
             previous, current = current, candidate
+        (root / "current_weights.txt").write_text(str(current), encoding="utf-8")
+    write_progress(root, "completed", args.rounds, args.rounds, "done")
     return log
 
 
