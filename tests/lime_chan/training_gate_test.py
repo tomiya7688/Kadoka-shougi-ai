@@ -209,7 +209,7 @@ class FocusedLoopTest(unittest.TestCase):
         self.assertEqual(result.evidence.decision, "reject")
         self.assertIn("League", result.evidence.reason)
 
-    # 範囲外の失敗率、空の仮説は拒否する。
+    # 範囲外の失敗率、空の見立ては拒否する。
     def test_bad_input_rejected(self) -> None:
         with self.assertRaises(loop.LoopError):
             loop.run_focused_cycle(0, start_state(), 1.5, "h", "c", lambda c: ("x", 0.0), lambda c: 0.0, lambda c: 0.5)

@@ -282,6 +282,10 @@ target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 
 target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
 
+# { 責務: [lime_core_cli: トレーニングセンターのライムちゃん（#310）の Core adapter。合法手・適用・終局判定・探索を 1 行ずつ返す], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_executable(lime_core_cli tools/lime_chan/core/lime_core_cli.cpp)
+target_link_libraries(lime_core_cli PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
+
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
 target_link_libraries(kadoka_wire_compat PRIVATE kadoka_shogi_ai_package)

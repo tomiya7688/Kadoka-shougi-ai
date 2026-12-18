@@ -60,7 +60,7 @@ GATE_SETS = (
 )
 
 # 汎用 Preset（Issue #302）から参照する ID。ライムちゃん自身は Preset として登録しない。
-GENERIC_PRESET_REFS = (
+GENERIC_PRESET_REFS = (  # 接続点: #302（汎用 Preset は未実装。ここでは参照の ID だけを置く）
     GENERIC_PRESET_PREFIX + "failure_analyzer",
     GENERIC_PRESET_PREFIX + "adversarial_generator",
     GENERIC_PRESET_PREFIX + "hard_negative_miner",
@@ -92,7 +92,7 @@ def build_manifest() -> dict[str, Any]:
         "gate_sets": list(GATE_SETS),
         "settings": DEFAULT_SETTINGS,
         "architecture_change_log": [],
-        "provisional_issue": ISSUE_NUMBER,
+        "provisional_issue": ISSUE_NUMBER,  # 仮の値の Issue: #310
     }
 
 

@@ -158,9 +158,9 @@ class ManifestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             manifest.validate_manifest(data)
 
-    # 既定値はすべて仮の値として Issue 番号を持つ（manifest の provisional_issue）。
+    # 既定値はすべて仮の値として Issue 番号を持つ（manifest の provisional_issue、#310）。
     def test_defaults_are_provisional_with_issue(self) -> None:
-        self.assertEqual(manifest.build_manifest()["provisional_issue"], 310)
+        self.assertEqual(manifest.build_manifest()["provisional_issue"], 310)  # 仮の値の Issue: #310
         self.assertTrue(set(manifest.DEFAULT_SETTINGS) >= {"ab_min_games", "heldout_min_gain"})
 
 

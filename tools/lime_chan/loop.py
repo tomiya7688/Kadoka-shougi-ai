@@ -24,10 +24,10 @@ class LoopError(ValueError):
 
 
 # {
-#   "責務": {"EvidenceEntry": "1 周期の仮説、変更、再テストの結果、採否と理由を保持する（何を変えて強くなったかの記録）"},
+#   "責務": {"EvidenceEntry": "1 周期の見立て、変更、再テストの結果、採否と理由を保持する（何を変えて強くなったかの記録）"},
 #   "フィールド": {
 #     "cycle": "周期の番号",
-#     "hypothesis": "失敗の仮説（根本原因の説明）",
+#     "hypothesis": "失敗の見立て（根本原因の説明）",
 #     "change": "学習で変えた内容（バッチの配分、生成した変種など）",
 #     "failure_rate_before": "学習前の失敗率（低いほど良い）",
 #     "failure_rate_after": "学習後の失敗率",
@@ -80,7 +80,7 @@ class LoopResult:
 #     "cycle": "周期の番号（0 以上）",
 #     "state": "今の CurriculumState",
 #     "failure_rate_before": "学習前の失敗率（0 から 1）",
-#     "hypothesis": "失敗の仮説（空でない文字列）",
+#     "hypothesis": "失敗の見立て（空でない文字列）",
 #     "change": "変更内容の説明（空でない文字列）",
 #     "train": "バッチの件数を受け取り、(checkpoint の ID, 使った計算量) を返す関数",
 #     "retest": "checkpoint の ID を受け取り、学習後の失敗率を返す関数",
@@ -89,7 +89,7 @@ class LoopResult:
 #   },
 #   "戻り値": {"result": "LoopResult"},
 #   "副作用": ["train・retest・league_win_rate を呼び出す（学習と対局を行う）"],
-#   "エラー": {"LoopError": "失敗率・勝率が範囲外、または仮説・変更が空のとき"}
+#   "エラー": {"LoopError": "失敗率・勝率が範囲外、または見立て・変更が空のとき"}
 # }
 def run_focused_cycle(
     cycle: int,
@@ -107,7 +107,7 @@ def run_focused_cycle(
     if not math.isfinite(failure_rate_before) or not 0 <= failure_rate_before <= 1:
         raise LoopError("失敗率は 0 から 1 の有限な数で指定してください")
     if not hypothesis.strip() or not change.strip():
-        raise LoopError("仮説と変更内容は空にできません")
+        raise LoopError("見立てと変更内容は空にできません")
 
     # バッチの件数は、区分の比率から決める（通常の再生を含む）。
     counts = split_batch(batch_size, state.mix)
