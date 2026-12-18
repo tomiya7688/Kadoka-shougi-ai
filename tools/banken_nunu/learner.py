@@ -91,6 +91,33 @@ def validate_settings(settings: LearnerSettings) -> List[str]:
 
 
 # {
+#   "責務": {"configure_acceleration": "学習器の高速化を有効にし、実際に有効になった値を返す（結果 JSON に残す）"},
+#   "処理": [
+#     "GPU なら cuDNN の自動選択（benchmark）と TF32 を有効にする",
+#     "CPU なら非正規化数の即時ゼロ化（flush denormal）を有効にする",
+#     "bf16 の自動混合精度は GPU のときだけ有効にする（学習基盤の amp に従う）",
+#     "有効になった設定を辞書で返す"
+#   ],
+#   "引数": {"device": "デバイス"},
+#   "戻り値": {"effective": "有効になった高速化の設定の辞書"},
+#   "副作用": {"torch の全体設定": "cuDNN・TF32・非正規化数の扱いを変える"},
+#   "補足": ["学習基盤の既存の高速化（bf16 の自動混合精度、スレッド数の上限）は学習基盤の設定をそのまま使う。学習基盤に無いものは設計書 §12 に依存として書く（#428）"]
+# }
+def configure_acceleration(device: Device) -> Dict[str, Any]:
+    torch = device.torch
+    effective: Dict[str, Any] = {"device": device.name, "threads": int(torch.get_num_threads())}
+    if device.name == "gpu":
+        torch.backends.cudnn.benchmark = True
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        effective.update({"cudnn_benchmark": True, "tf32": True, "amp_bf16": True})
+    else:
+        torch.set_flush_denormal(True)
+        effective.update({"flush_denormal": True, "amp_bf16": False})
+    return effective
+
+
+# {
 #   "責務": {"is_training_turn": "終局数から、この時点で学習するかを決める"},
 #   "処理": ["終局数が 1 以上で every_n_games の倍数なら True にする"],
 #   "引数": {"settings": "学習設定", "finished_games": "終局した対局数"},
@@ -179,20 +206,21 @@ def _groups_for(policy: str, league_train: List[Path], self_train: List[Path], s
 #     "検証の各シャードを塊で読み、損失を行数で重み付けして足す",
 #     "行数で割って平均を返す"
 #   ],
-#   "引数": {"model": "学習済みモデル", "device": "デバイス", "valid_sets": "検証の ShardSet 列", "chunk_rows": "塊の行数", "value_weight": "価値項の重み"},
+#   "引数": {"model": "学習済みモデル", "device": "デバイス", "valid_sets": "検証の ShardSet 列", "chunk_rows": "塊の行数", "value_weight": "価値項の重み", "use_amp": "GPU の bf16 自動混合精度を使うか（学習と同じ）"},
 #   "戻り値": {"loss": "平均損失。検証の行が無ければ None"}
 # }
-def _evaluate_loss(model: Any, device: Device, valid_sets: Sequence[ShardSet], chunk_rows: int, value_weight: float) -> Optional[float]:
+def _evaluate_loss(model: Any, device: Device, valid_sets: Sequence[ShardSet], chunk_rows: int, value_weight: float, use_amp: bool = False) -> Optional[float]:
     torch = device.torch
     model.eval()
     total, rows = 0.0, 0
-    with torch.no_grad():
+    with torch.inference_mode():
         for shard_set in valid_sets:
             for chunk in shard_set.iter_chunks(chunk_rows, None, 1.0):
                 x = torch.from_numpy(chunk.x).to(device.torch_device)
                 pi = torch.from_numpy(chunk.pi).to(device.torch_device)
                 v = torch.from_numpy(chunk.v).to(device.torch_device)
-                logits, value = model(x)
+                with torch.autocast(device_type=device.torch_device.type, dtype=torch.bfloat16, enabled=use_amp):
+                    logits, value = model(x)
                 log_probs = torch.log_softmax(logits.float(), dim=1)
                 loss = -(pi * log_probs).sum(dim=1) + value_weight * ((value.float() - v) ** 2)
                 total += float(loss.sum())
@@ -234,7 +262,7 @@ def probe_policies(league_train: List[Path], self_train: List[Path], valid_sets:
             model = build_model(config.spec).to(device.torch_device)
             opt = device.torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
             load_checkpoint(Path(tmp) / "checkpoint.npz", device, model, opt)
-            loss = _evaluate_loss(model, device, valid_sets, config.chunk_rows, config.value_weight)
+            loss = _evaluate_loss(model, device, valid_sets, config.chunk_rows, config.value_weight, use_amp=config.amp and device.name == "gpu")
         if loss is not None:
             losses[policy] = loss
     return losses
@@ -298,6 +326,7 @@ def run_learning(settings: LearnerSettings, dirs: DataDirs, out_dir: Path, finis
     if not is_training_turn(settings, finished_games):
         return None
     device = device or resolve_device()
+    acceleration = configure_acceleration(device)
     policy, probe = choose_policy(settings, dirs, device)
     league_train, _ = split_shards(_npz(dirs.league_dir), settings.valid_percent)
     self_train, _ = split_shards(_npz(dirs.self_dir), settings.valid_percent)
@@ -313,6 +342,7 @@ def run_learning(settings: LearnerSettings, dirs: DataDirs, out_dir: Path, finis
         "finished_games": finished_games,
         "data_policy": policy,
         "probe_losses": probe,
+        "acceleration": acceleration,
         "settings": asdict(settings),
         "result": result,
     }

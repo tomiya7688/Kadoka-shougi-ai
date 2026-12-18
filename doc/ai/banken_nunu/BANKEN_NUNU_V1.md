@@ -291,6 +291,11 @@ Issue 本文とコメントの未確定事項を、精度が高くなる側で�
 - 抽出と分割は seed から決定的に行います。検証への振り分けはシャード名の SHA-256 で固定します（局面単位の分割はしません）。
 - 学習基盤の出所は `light_league` と `official_league` の2種だけです。`league_all` と `league_random_subset` は `official_league`、`self_only` は `light_league` として扱い、実際の元は結果 JSON の `data_policy` に残します。出所の種類を増やす変更は学習基盤の担当に任せます（未了）。
 - 学習器（specialist）は `learning_core.trainer.train` を使い、段階学習の計画は1段階（`final`）です。チェックポイントと結果 JSON は出力先に残ります。
+- 高速化（D-54）は次のとおりです。
+  - 学習基盤の既存の高速化を使います。GPU では bf16 の自動混合精度（`amp`）、デバイスの自動選択と理由の記録、スレッド数の上限（資源の分割）です。
+  - 学習器が加えるものは `configure_acceleration` で有効にし、結果 JSON の `acceleration` に実際の値を残します。GPU では cuDNN の自動選択（benchmark）と TF32、CPU では非正規化数の即時ゼロ化（flush denormal）です。
+  - 評価は推論モードで行い、GPU では学習と同じ bf16 の自動混合精度を使います。
+  - 学習基盤に無いものは次を依存として残します（#428）。転送の固定メモリと非同期転送、`torch.compile` と channels_last、CPU の明示的な SIMD カーネル。いずれも学習基盤の変更が必要なため、#428 の担当で行います。
 - 「学習→対局→再学習」の循環（D-54）は、対局の生成が #217 に依存するため未了です。依存: #217（履歴付き局面・対局の生成）。
 
 ## 13. 後続実装の分割案

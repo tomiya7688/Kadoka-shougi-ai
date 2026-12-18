@@ -151,6 +151,22 @@ class RunLearningTest(unittest.TestCase):
             self.assertEqual(record["data_policy"], best)
 
     # {
+    #   "責務": {"test_acceleration": "高速化の設定が有効になり、結果 JSON に残ることを確かめる"},
+    #   "処理": ["CPU では非正規化数の扱いが有効になる", "学習の記録に acceleration が入る", "bf16 の混合精度は CPU では使わない"]
+    # }
+    def test_acceleration(self) -> None:
+        device = learner.resolve_device("cpu")
+        effective = learner.configure_acceleration(device)
+        self.assertEqual(effective["device"], "cpu")
+        self.assertTrue(effective["flush_denormal"])
+        self.assertFalse(effective["amp_bf16"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = learner.LearnerSettings(every_n_games=1, data_policy="league_all", valid_percent=25)
+            record = learner.run_learning(settings, self._dirs(root), root / "out", 1, "t1", device=device)
+            self.assertEqual(record["acceleration"]["device"], "cpu")
+
+    # {
     #   "責務": {"test_invalid_settings_rejected": "不正な設定で学習を始めないことを確かめる"},
     #   "処理": ["未知の data_policy で ValueError になることを確かめる"]
     # }

@@ -28,7 +28,7 @@
 
 - 依存（残す部分）: 履歴付き局面・合法手・終局判定（#217、open）。将棋 adapter と、学習→対局→再学習の循環（対局の生成）は #217 に依存します。リーグ対局の時間切れ判定、駒損と玉の安全度のコマンド（共通部分。Issue 番号は未確認）。
 
-- 実装済み（学習）: 学習器 `tools/banken_nunu/learner.py`（共通学習基盤 `tools/learning_core` の train を使用）。N 局ごとの判定、データの元 4 種（league_all・self_only・league_random_subset・auto）、auto は検証の損失が最小の候補を選ぶ。テスト `tests/banken_nunu/learner_test.py`（8件）。
+- 実装済み（学習）: 学習器 `tools/banken_nunu/learner.py`（共通学習基盤 `tools/learning_core` の train を使用）。N 局ごとの判定、データの元 4 種（league_all・self_only・league_random_subset・auto）、auto は検証の損失が最小の候補を選ぶ。テスト `tests/banken_nunu/learner_test.py`（9件）。高速化は学習器で有効化（cuDNN benchmark・TF32・flush denormal・推論モードの評価）。学習基盤に無い高速化（固定メモリと非同期転送、torch.compile、CPU の明示的な SIMD）は依存: 学習基盤（#428）。
 
 - 未実装（依存の解消後に作る部分）: 将棋 adapter（#217）、#74 OpeningProvider を RouteBook へ包む adapter（将棋 adapter に依存）、縄張り専用 benchmark の実行と BankenNunu パッケージの Model Registry 登録（将棋 adapter と対局に依存）。
 
