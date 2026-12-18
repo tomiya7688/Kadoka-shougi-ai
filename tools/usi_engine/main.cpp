@@ -3,6 +3,7 @@
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/tsume.hpp"
 #include "kadoka/usi.hpp"
 
 #include <charconv>
@@ -43,6 +44,8 @@ struct EngineState {
     int max_depth = kDefaultDepth;
     std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
+    // setoption name Engine value tsumeru で詰み証明つきの寄せ Engine（#190 の tsumeru）に切り替える。
+    bool use_tsumeru = false;
 };
 
 /*
@@ -167,6 +170,17 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 }
 */
 void apply_setoption(EngineState& state, const std::vector<std::string>& tokens) {
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "Engine" && tokens[3] == "value") {
+        // 既知の値は tsumeru と alpha_beta だけ。それ以外は無視して直前の設定を保つ。
+        if (tokens[4] == "tsumeru") {
+            state.use_tsumeru = true;
+        } else if (tokens[4] == "alpha_beta") {
+            state.use_tsumeru = false;
+        } else {
+            std::cout << "info string Engine error: 未知の値です " << tokens[4] << '\n' << std::flush;
+        }
+        return;
+    }
     if (tokens.size() >= 4 && tokens[1] == "name" && tokens[2] == "EvalTerms" && tokens[3] == "value") {
         // spec は空白を含まない 1 語。語が無い・複数ある場合も不正として扱う。
         try {
@@ -232,6 +246,19 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
 */
 std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
                             std::optional<std::int64_t> time_limit_ms) {
+    if (state.use_tsumeru) {
+        // 合法手が無ければ投了を返す。あれば tsumeru の寄せ着手を返す。
+        if (kadoka::shogi::generate_legal_moves(state.position).empty()) {
+            return "resign";
+        }
+        kadoka::shogi::tsume::TsumeEngine engine{};
+        kadoka::shogi::SearchLimits limits{};
+        if (node_limit > 0) {
+            limits.node_limit = static_cast<std::uint64_t>(node_limit);
+        }
+        const kadoka::shogi::SearchResult result = engine.search(state.position, limits);
+        return kadoka::shogi::move_to_usi(result.best_move);
+    }
     const kadoka::alpha_beta::AlphaBetaSearch search(*state.evaluator);
     kadoka::alpha_beta::SearchOptions options;
     options.max_depth = state.max_depth;

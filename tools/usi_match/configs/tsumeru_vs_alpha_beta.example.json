@@ -1,0 +1,24 @@
+{
+  "engines": {
+    "a": {
+      "name": "tsumeru",
+      "command": "<BUILD_DIR>/kadoka_usi_engine",
+      "options": {"Engine": "tsumeru"}
+    },
+    "b": {
+      "name": "alpha_beta",
+      "command": "<BUILD_DIR>/kadoka_usi_engine",
+      "options": {"Engine": "alpha_beta"}
+    }
+  },
+  "match": {
+    "games": 20,
+    "seed": 1,
+    "go": {"nodes": 20000},
+    "max_plies": 320,
+    "opening_plies": 8,
+    "jobs": 1,
+    "timeout_margin_ms": 5000,
+    "pass_threshold": 0.55
+  }
+}

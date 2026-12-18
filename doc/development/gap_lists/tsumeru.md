@@ -10,6 +10,8 @@
 
 - 状態: 未承認（承認欄は空。未確認の項目を確認してから、主担当が日付を書く）
 
+- 更新（2026-12-18、実装後）: #191 は最小の詰み証明、置換表、循環の計数まで。#192 は必至・詰めろの判定。#193 は寄せ点数による着手選択（合法手の先頭の代用は廃止）。#195 は攻撃 Metrics（`tools/tsume_metrics/`）と固定条件の対局設定。#196 は Registry 個体（`tools/tsume_registry/`）と USI の `setoption name Engine value tsumeru`。未了は #217（履歴）と #194（学習の接続）、#195 の閾値決定と timeout 原因の調査。詳細は [つめるやつ v1](../../ai/tsumeru_yatsu/TSUMERU_YATSU_V1.md)。
+
 - 位置づけ: [AI 構築キュー](../AI_BUILD_QUEUE.md) の手順3 の下書き。実装の根拠にはまだしない。
 
 - 対象: [#190](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/190)（open、P2）

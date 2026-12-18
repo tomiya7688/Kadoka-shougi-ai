@@ -279,6 +279,7 @@ target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
 # { 責務: [kadoka_usi_engine: αβ探索で手を選ぶ USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_usi_engine tools/usi_engine/main.cpp)
 target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
+target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_tsume)
 
 target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
 
@@ -831,4 +832,20 @@ if(BUILD_TESTING)
   add_executable(tsume_mate_test tests/tsume_mate_test.cpp)
   target_link_libraries(tsume_mate_test PRIVATE kadoka_shogi_tsume)
   add_test(NAME tsume_mate_test COMMAND tsume_mate_test)
+endif()
+
+# { 責務: [kadoka_shogi_tsume_registry: tsumeru の登録個体（ParticipantRegistry 向け）を作る], 依存: [kadoka_shogi_tsume] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_tsume_registry tools/tsume_registry/src/tsume_participant.cpp)
+target_include_directories(kadoka_shogi_tsume_registry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsume_registry/include)
+target_link_libraries(kadoka_shogi_tsume_registry PUBLIC kadoka_shogi_tsume kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  add_executable(tsume_participant_test tests/tsume_participant_test.cpp)
+  target_link_libraries(tsume_participant_test PRIVATE kadoka_shogi_tsume_registry)
+  add_test(NAME tsume_participant_test COMMAND tsume_participant_test)
+endif()
+
+# { 責務: [tsume_metrics_test: つめるやつの攻撃 Metrics（unknown 除外、勝ち切り率、区間）を Python で検査する], 依存: [tools/usi_match] }
+if(BUILD_TESTING)
+  add_test(NAME tsume_metrics_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tsume_metrics/tsume_metrics_test.py)
 endif()
