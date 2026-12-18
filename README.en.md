@@ -1,3 +1,5 @@
+> This is an auxiliary English translation. The canonical version is the Japanese [README.md](README.md); if they differ, the Japanese version takes precedence.
+
 # Kadoka Shougi AI
 
 Kadoka Shougi AI is an experimental shogi AI project focused on building, comparing, and learning from multiple engine styles rather than chasing hardware-at-any-cost strength.
