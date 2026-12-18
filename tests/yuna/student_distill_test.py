@@ -144,6 +144,26 @@ class StudentDistillTest(unittest.TestCase):
         self.assertGreaterEqual(kl, -1e-6)
 
     # {
+    #   "責務": {"test_amp_is_off_on_cpu": "CPU の経路では bf16 の自動混合精度が無効で、結果にその旨が残ることを確かめる"},
+    #   "処理": ["CPU で学習し、amp が偽であること、混合精度の文脈が何もしないことを確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_amp_is_off_on_cpu(self):
+        from privileged_distill.distill import _autocast
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            easy, _ = _toy_shards(tmp)
+            cfg = DistillConfig(n_in=N_IN, policy_dim=POLICY_DIM, width=4, depth=1, seed=5, batch_size=6)
+            result = train_student(cfg, [DistillStage("easy", 1, (easy,))], requested_device="cpu")
+        self.assertFalse(result["amp"])
+        device = resolve_device("cpu")
+        with _autocast(torch, device):
+            value = torch.ones(2) * 2
+        self.assertEqual(float(value.sum()), 4.0)
+
+    # {
     #   "責務": {"test_device_falls_back_to_cpu": "GPU を要求しても無ければ CPU へ落ち、理由が残ることを確かめる"},
     #   "処理": ["gpu を要求し、CUDA が無い環境で cpu になることを確かめる"],
     #   "引数": {},

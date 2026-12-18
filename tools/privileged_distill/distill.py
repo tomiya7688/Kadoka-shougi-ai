@@ -140,6 +140,17 @@ def evaluate_kl(model: StudentNet, shard_paths: Sequence[Path]) -> float:
 
 
 # {
+#   "責務": {"_autocast": "GPU の時だけ bf16 の自動混合精度の文脈を返す（CPU では何もしない）"},
+#   "処理": ["デバイスが gpu なら bf16 の autocast を有効にし、cpu なら無効の文脈を返す", "損失は呼出し側で float32 に戻す"],
+#   "引数": {"torch_module": "torch", "device": "learning_core の Device"},
+#   "戻り値": {"context": "with で使う文脈"}
+# }
+def _autocast(torch_module: Any, device: Device):
+    enabled = device.name == "gpu"
+    return torch_module.autocast(device_type=device.torch_device.type, dtype=torch_module.bfloat16, enabled=enabled)
+
+
+# {
 #   "責務": {"_plan_fingerprint": "設定と段階計画から再開用の指紋を作る（違えば再開を拒否する）"},
 #   "処理": ["設定・段の名前・エポック・shard の名前を JSON にして SHA-256 を取る"],
 #   "引数": {"config": "DistillConfig", "stages": "段階の列"},
@@ -231,8 +242,9 @@ def train_student(
                     "unc": tc.as_tensor(arrays["unc"][idx], device=device.torch_device),
                 }
                 x = tc.as_tensor(arrays["x"][idx], device=device.torch_device)
-                logits, value, unc = model(x)
-                terms = distill_loss(logits, value, unc, batch, config)
+                with _autocast(tc, device):
+                    logits, value, unc = model(x)
+                terms = distill_loss(logits.float(), value.float(), unc.float(), batch, config)
                 opt.zero_grad()
                 terms["total"].backward()
                 tc.nn.utils.clip_grad_norm_(model.parameters(), config.grad_clip)
@@ -261,6 +273,7 @@ def train_student(
         "history": history,
         "params_digest": params_digest(model),
         "batch_size": batch_size,
+        "amp": device.name == "gpu",
         "model": model,
         "fingerprint": fingerprint,
     }

@@ -19,7 +19,9 @@ from yuna.config import config_hash, load_manifest, yuna_schema  # noqa: E402
 from yuna.gate import Z_95, same_deploy_compute_gate, wilson_lower  # noqa: E402
 from yuna.league import HEADER, participant_fields, register_participant  # noqa: E402
 from yuna.merry_slime import MerrySlimeExpert, make_reply  # noqa: E402
-from yuna.pipeline import LEAGUE_PREFIX, run_yuna_cycles, run_yuna_training, select_own_league  # noqa: E402
+from yuna.pipeline import LEAGUE_PREFIX, assistant_targets, run_yuna_ablation, run_yuna_cycles, run_yuna_training, select_own_league  # noqa: E402
+from privileged_distill.ablation import AblationCase  # noqa: E402
+from privileged_distill.teacher import soften  # noqa: E402
 
 MANIFEST = Path(__file__).resolve().parents[2] / "official" / "yuna" / "manifest.json"
 N_IN = 8 + 5 + 3 + 1
@@ -180,6 +182,65 @@ class YunaTest(unittest.TestCase):
         self.assertEqual([r["own_rows"] for r in reports], [4, 8])
         self.assertEqual([r["excluded_foreign_rows"] for r in reports], [2, 4])
         self.assertEqual([r["cycle"] for r in reports], [0, 1])
+
+
+    # {
+    #   "責務": {"test_pipeline_capacity_and_belief_hooks": "容量を超える行が易しい段から外れ、信念 target の関数が全行に使われることを確かめる"},
+    #   "処理": ["容量 0 で学習し、易しい段が空になり得ないことと over_capacity の件数を確かめる", "信念 target の関数の呼び出し回数を数える"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_pipeline_capacity_and_belief_hooks(self):
+        rng = np.random.default_rng(11)
+        samples = [make_sample(rng, provenance=LEAGUE_PREFIX + "L1") for _ in range(6)]
+        cfg = DistillConfig(n_in=N_IN, policy_dim=5, width=4, depth=1, seed=4, batch_size=3)
+        calls = []
+
+        def belief(s):
+            calls.append(1)
+            return s.target
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report = run_yuna_training(samples, "L1", Path(tmp), cfg, 1, 1, requested_device="cpu", capacity=0.0, belief_fn=belief)
+        self.assertEqual(len(calls), 6)
+        self.assertEqual(report["capacity"], 0.0)
+        self.assertEqual(report["easy_rows"], 0)
+        self.assertEqual(report["over_capacity_rows"], 6)
+        self.assertEqual([h["stage"] for h in report["history"]], ["all"])
+
+    # {
+    #   "責務": {"test_assistant_targets_mix_and_normalize": "中間教師との混合が和 1 を保ち、元の target と違うことを確かめる"},
+    #   "処理": ["サンプルの target を混合し、方策の和と差を確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_assistant_targets_mix_and_normalize(self):
+        rng = np.random.default_rng(12)
+        s = make_sample(rng, provenance=LEAGUE_PREFIX + "L1")
+        (mixed,) = assistant_targets([s], 0.5)
+        self.assertAlmostEqual(float(mixed.target.soft_policy.sum()), 1.0, places=6)
+        self.assertFalse(np.allclose(mixed.target.soft_policy, s.target.soft_policy))
+        self.assertAlmostEqual(mixed.target.value, s.target.value)
+
+    # {
+    #   "責務": {"test_ablation_entry_point": "ユナの ablation の入口が条件ごとの行を返すことを確かめる"},
+    #   "処理": ["固定の専門家で 2 条件を実行し、行数と条件名を確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_ablation_entry_point(self):
+        from support import FixedExpert
+
+        experts = {"m": FixedExpert("m", [0.6, 0.4], 0.1, cost=2.0)}
+        rows = run_yuna_ablation(
+            [AblationCase("merry", ("m",), 10.0), AblationCase("merry_b", ("m",), 10.0, use_reanalysis=True)],
+            experts,
+            [{"board": 1}],
+            [],
+            lambda case, targets: float(len(targets)),
+        )
+        self.assertEqual([r.name for r in rows], ["merry", "merry_b"])
+        self.assertTrue(all(r.compute_units == 2.0 for r in rows))
 
 
 if __name__ == "__main__":
