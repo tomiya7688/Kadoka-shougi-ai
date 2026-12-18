@@ -1,41 +1,33 @@
 // {
-//   責務: [position_metrics: 標準入力の SFEN 1行から、駒損（material）または玉の安全度（king_safety）を整数1つで標準出力に返す],
+//   責務: [position_metrics: 標準入力の SFEN 1行から、駒損（material）または玉の周囲の利き数（king_safety）を整数1つで標準出力に返す],
 //   引数: [--term material | --term king_safety（必須）],
 //   戻り値: [終了コード 0（成功）・1（引数不正または局面が読めない）],
-//   依存: [kadoka_shogi_alpha_beta（MaterialTerm・KingSafetyTerm を再利用）],
-//   補足: [値は局面の手番側の視点。指した側の視点への変換は呼び出し側で行う]
+//   依存: [kadoka_shogi_alpha_beta（MaterialTerm を再利用）] [kadoka_shogi_core（is_square_attacked で利きを判定）],
+//   補足: [king_safety は評価関数に依存しない固定の定義。手番側の玉の周囲8マスのうち相手の駒が利いているマス数（0〜8）。material は手番側の視点。指した側の視点への変換は呼び出し側で行う]
 // }
 
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
+#include "kadoka/attack.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <iostream>
-#include <memory>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
 namespace {
 
-using kadoka::alpha_beta::Evaluator;
-using kadoka::alpha_beta::KingSafetyTerm;
 using kadoka::alpha_beta::MaterialTerm;
+using kadoka::shogi::Color;
+using kadoka::shogi::is_square_attacked;
+using kadoka::shogi::opposite;
+using kadoka::shogi::Piece;
+using kadoka::shogi::PieceType;
 using kadoka::shogi::Position;
-
-// {
-//   責務: [make_term: 項目名に対応する評価器を作る],
-//   引数: [name: 項目名（material または king_safety）],
-//   戻り値: [term: 評価器。未知の項目名なら null],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
-std::unique_ptr<Evaluator> make_term(std::string_view name) {
-    if (name == "material")
-        return std::make_unique<MaterialTerm>();
-    if (name == "king_safety")
-        return std::make_unique<KingSafetyTerm>();
-    return nullptr;
-}
+using kadoka::shogi::Square;
 
 // {
 //   責務: [trim: 行の前後の空白と改行を取り除く],
@@ -54,11 +46,77 @@ std::string trim(const std::string& text) {
 }
 
 // {
+//   責務: [find_king: 指定した色の玉の位置を盤上から探す],
+//   引数: [position: 対象の局面（変更しない）] [color: 探す玉の色],
+//   戻り値: [square: 玉の位置。盤上に無ければ empty],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::optional<Square> find_king(const Position& position, Color color) {
+    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+        for (std::uint8_t file = 1; file <= 9; ++file) {
+            const Square square{file, rank};
+            const Piece piece = position.at(square);
+            if (piece.type == PieceType::King && piece.color == color)
+                return square;
+        }
+    }
+    return std::nullopt;
+}
+
+// {
+//   責務: [count_king_neighbors_attacked: 手番側の玉の周囲8マスのうち、相手の駒が利いているマス数を数える],
+//   引数: [position: 対象の局面（変更しない）],
+//   戻り値: [count: 0〜8 の整数。1マスに複数の利きがあっても1と数える],
+//   副作用: [なし],
+//   エラー: [手番側の玉が盤上に無い場合は std::runtime_error を送出する]
+// }
+int count_king_neighbors_attacked(const Position& position) {
+    const Color own = position.side_to_move();
+    const Color enemy = opposite(own);
+    const std::optional<Square> king = find_king(position, own);
+    if (!king)
+        throw std::runtime_error("手番側の玉が盤上にありません");
+
+    int count = 0;
+    for (int df = -1; df <= 1; ++df) {
+        for (int dr = -1; dr <= 1; ++dr) {
+            if (df == 0 && dr == 0)
+                continue;
+            // 盤の外に出るマスは数えない。
+            const int file = static_cast<int>(king->file) + df;
+            const int rank = static_cast<int>(king->rank) + dr;
+            if (file < 1 || file > 9 || rank < 1 || rank > 9)
+                continue;
+            const Square neighbor{static_cast<std::uint8_t>(file), static_cast<std::uint8_t>(rank)};
+            if (is_square_attacked(position, neighbor, enemy))
+                ++count;
+        }
+    }
+    return count;
+}
+
+// {
+//   責務: [evaluate_term: 項目名に対応する値を局面から求める],
+//   引数: [name: 項目名（material または king_safety）] [position: 対象の局面],
+//   戻り値: [value: 項目の値],
+//   副作用: [なし],
+//   エラー: [未知の項目名は std::invalid_argument を送出する。玉が無い局面は std::runtime_error を送出する]
+// }
+int evaluate_term(std::string_view name, const Position& position) {
+    if (name == "material")
+        return MaterialTerm{}.evaluate(position);
+    if (name == "king_safety")
+        return count_king_neighbors_attacked(position);
+    throw std::invalid_argument("未知の項目名です");
+}
+
+// {
 //   責務: [run: 引数と標準入力を読み、評価値を標準出力に書く],
 //   引数: [argc: 引数の個数] [argv: 引数の配列（--term の値を含む）],
 //   戻り値: [exit_code: 成功なら0、失敗なら1],
 //   副作用: [標準入力を1行読む。標準出力・標準エラーへ書く],
-//   エラー: [引数不正・SFEN の解析失敗は標準エラーに理由を書き1を返す]
+//   エラー: [引数不正・SFEN の解析失敗・玉が無い局面は標準エラーに理由を書き1を返す]
 // }
 int run(int argc, char* argv[]) {
     std::string term_name;
@@ -73,8 +131,7 @@ int run(int argc, char* argv[]) {
         }
     }
 
-    std::unique_ptr<Evaluator> term = make_term(term_name);
-    if (!term) {
+    if (term_name != "material" && term_name != "king_safety") {
         std::cerr << "--term は material か king_safety を指定してください\n";
         return 1;
     }
@@ -93,7 +150,12 @@ int run(int argc, char* argv[]) {
         return 1;
     }
 
-    std::cout << term->evaluate(position) << "\n";
+    try {
+        std::cout << evaluate_term(term_name, position) << "\n";
+    } catch (const std::exception& error) {
+        std::cerr << "局面を評価できません: " << error.what() << "\n";
+        return 1;
+    }
     return 0;
 }
 
