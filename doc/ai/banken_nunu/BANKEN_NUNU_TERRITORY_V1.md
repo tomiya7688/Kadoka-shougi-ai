@@ -128,29 +128,50 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 
 コアは局面と着手を不透明な文字列として扱います。将棋の定跡名・合法手生成・SFEN には依存しません。将棋の adapter は後続 Issue で作ります。オセロ等の初動固定が強いゲームへの転用は、同じコアで anchor と経路を与えることで行います。
 
+## C++ への接続（#202 の未接続部分）
+
+接続の口は、CMake の実行ファイル `kadoka_banken_nunu_bridge`（`tools/banken_nunu/bridge/`）です。Python は `tools/banken_nunu/registry_bridge.py` からこれを呼びます。行はタブ区切りで、標準入力と引数で渡します。
+
+| 動作 | 入力 | 出力 | C++ の呼び出し先 |
+| --- | --- | --- | --- |
+| `opening <book.tsv>` | 標準入力: 局面の識別子の行 | 候補の行 `usi TAB 信頼度 TAB 重み`、終端は `END` | `InMemoryOpeningProvider::add`・`OpeningProvider::candidates` |
+| `dataset-add <registry_dir>` | 標準入力: 13 項目の行（`DATASET_FIELDS` の順） | `added` / `exists` | `DatasetRegistry::add` |
+| `model-add <registry_dir>` | 標準入力: 13 項目の行（`MODEL_FIELDS` の順） | `added` / `exists`（同じ ID と版で内容が違えば失敗） | `LocalModelRegistry::add`・`get` |
+
+- 定跡の行は `局面の識別子 TAB SFEN TAB USI TAB 信頼度 TAB 重み` です。USI は SFEN の局面で合法手か確かめ、違えば失敗します。
+- 失敗は標準エラーと終了コード 1 です。項目数の誤り・範囲外の値・不明な用途は失敗にします。
+- 登録の対応は次のとおりです。Recipe の `source_type` は外部データを含めば `external`、無ければ `self_play`（リーグは自己生成として扱う）。`dataset_id` は設定 hash の先頭 16 桁（表示用の長さ。仮の値: #202）。生成元・対戦相手は空です。Package の `model_id` は機械 ID、`source_kind` は `user_trained`、`artifact_sha256` はパッケージ JSON のハッシュです。
+
+## 状態名と用語の決定（#202 の矛盾）
+
+Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryConfidence を使い、本文は ROUTE / IN / NEAR / OUT と familiarity を使います。精度が高くなる方を選びます。
+
+- 状態: ROUTE / IN_TERRITORY / NEAR_TERRITORY / OUT_OF_TERRITORY を採ります。ROUTE（正規経路上）は 3 ゾーンに無い情報で、経路の不変条件の検査に使うためです。退けた案は CORE / FRINGE / OUTSIDE の 3 ゾーンです（ROUTE を表せず、既存の実装とテストに合わないため）。ゾーンが必要な評価は、IN を CORE、NEAR を FRINGE、OUT を OUTSIDE に対応させて使えます（仮の対応: #202）。
+- 用語: familiarity を採ります。既に距離と visit の 2 入力で決定的に実装・検査済みだからです。退けた案は TerritoryConfidence で、入力（anchor 到達・逸脱距離・特徴量距離・分岐の深さ）の一部が未実装のため、精度を確かめられません。特徴量距離などは実装後に familiarity の入力へ追加します（#202）。
+
 ## 後続 Issue への分割（#202）と実装状況
 
 | 分割 | 内容 | 実装 |
 | --- | --- | --- |
 | 1 | OpeningTerritory / TerritoryTracker の I/F | `banken_nunu_territory.py` |
-| 2 | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`。OpeningProvider の実体の呼び出しは caller が渡す） |
-| 3 | anchor-start / deviation self-play 生成計画 | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。対局の実行は既存の対局 runner へ渡す） |
-| 4 | Territory Dataset Recipe / provenance | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト） |
+| 2 | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み |
+| 3 | anchor-start / deviation self-play 生成計画 | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続） |
+| 4 | Territory Dataset Recipe / provenance | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み |
 | 5 | SpecialistModel の学習 | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え） |
 | 6 | familiarity / OOD 境界 | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples` |
 | 7 | Full Engine / fallback 統合 | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録） |
-| 8 | BankenNunu Package | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存。C++ の Model Registry への登録は未接続） |
+| 8 | BankenNunu Package | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み |
 | 9 | 専用 benchmark / Champion gate | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate） |
 
 本 v1 の制約:
 
-- 分割 2 の OpeningProvider は、C++ の実体を Python から呼ぶ仕組みが未接続です。caller が関数として渡します。
-- 分割 3 の対局の実行、分割 5 の NN 学習、分割 8 の Model Registry 登録は未接続です。
+- 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡します。
+- 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
+- anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
 
 ## 未確定の点
 
-- 状態の分類（ROUTE / IN / NEAR / OUT と、コメントの CORE / FRINGE / OUTSIDE）の正本は未定です。本書は ROUTE / IN / NEAR / OUT を採ります。
-- 用語の familiarity と TerritoryConfidence の関係は未定です。本書は familiarity を使います。
 - 昇格条件（SpecialistEloDelta など）は未定です。
 - 閾値（信頼度・anchor 起点の割合）は仮の値で、Issue #202 の実測後に定義します。
+- 状態名と用語は「状態名と用語の決定」の節で決めました。ユーザー指示の番号の記録は、同じ番号を他の作業が使っているため未記録です。

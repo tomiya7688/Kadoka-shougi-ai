@@ -12,6 +12,7 @@ from banken_nunu_territory import (
     OpeningTerritory,
     config_hash,
     derive_branch_seed,
+    is_route_prefix,
     split_generation_counts,
 )
 
@@ -98,3 +99,43 @@ def _job(mode: str, territory: OpeningTerritory, start_id: str, index: int, seed
         "eval_profile": dict(EVAL_PROFILE),
     }
     return {"index": index, **settings, "config_hash": config_hash(settings)}
+
+
+# 生成ジョブを、対局 runner（tools/usi_match の run_match の openings）へ渡せる開始局面の列にする（#202 の分割 3 の接続点）。
+# {
+#   "責務": {"openings_for_runner": "生成計画の各ジョブを、ペアごとの開始局面（startpos からの USI 指し手列）にする"},
+#   "処理": [
+#     "anchor 起点のジョブは、anchor へ至る経路を anchor_routes から引く",
+#     "経路が縄張りの正規経路または許す変化の接頭辞か確かめる",
+#     "初期局面起点のジョブは None にし、runner に自分で開始局面を作らせる"
+#   ],
+#   "引数": {
+#     "jobs": "build_generation_plan の戻り値",
+#     "territory": "縄張りの定義",
+#     "anchor_routes": "anchor の識別子から、startpos からの USI 指し手列（tuple）への対応"
+#   },
+#   "戻り値": {"openings": "ジョブの順の列。各要素は指し手列か None"},
+#   "エラー": {"ValueError": "anchor の経路が無い、縄張りの経路に合わない、モードが不明な時"},
+#   "補足": ["経路が anchor に実際に到達するかは確かめない（局面の走査は行わない。未検証の入力として caller が保証する）"]
+# }
+def openings_for_runner(
+    jobs: Sequence[Mapping[str, object]],
+    territory: OpeningTerritory,
+    anchor_routes: Mapping[str, Sequence[str]],
+) -> list[list[str] | None]:
+    openings: list[list[str] | None] = []
+    for job in jobs:
+        mode = job["mode"]
+        if mode == "anchor_start":
+            anchor = str(job["start_id"])
+            if anchor not in anchor_routes:
+                raise ValueError(f"anchor の経路がありません: {anchor}")
+            route = tuple(anchor_routes[anchor])
+            if not is_route_prefix(territory, route):
+                raise ValueError(f"anchor の経路が縄張りの経路に合いません: {anchor}")
+            openings.append(list(route))
+        elif mode == "full_game":
+            openings.append(None)
+        else:
+            raise ValueError(f"生成ジョブのモードが不明です: {mode}")
+    return openings

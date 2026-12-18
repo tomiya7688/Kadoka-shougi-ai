@@ -421,6 +421,29 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
 endif()
 
+# { 責務: [kadoka_banken_nunu_bridge_lib: 番犬ヌーヌーの定跡候補の問い合わせ・Dataset Registry・Model Registry への登録を行の形式で接続する（#202）], 依存: [kadoka_shogi_opening_provider・kadoka_shogi_dataset_registry・kadoka_shogi_model_registry] }
+add_library(kadoka_banken_nunu_bridge_lib tools/banken_nunu/bridge/src/bridge.cpp)
+
+target_include_directories(kadoka_banken_nunu_bridge_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/banken_nunu/bridge/include)
+
+target_link_libraries(kadoka_banken_nunu_bridge_lib
+                      PUBLIC kadoka_shogi_opening_provider kadoka_shogi_dataset_registry kadoka_shogi_model_registry)
+
+# { 責務: [kadoka_banken_nunu_bridge: 番犬ヌーヌーの接続を Python から呼ぶ実行ファイル（#202）], 依存: [kadoka_banken_nunu_bridge_lib] }
+add_executable(kadoka_banken_nunu_bridge tools/banken_nunu/bridge/src/main.cpp)
+target_link_libraries(kadoka_banken_nunu_bridge PRIVATE kadoka_banken_nunu_bridge_lib)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_banken_nunu_bridge_test: 定跡候補・Dataset 登録・Model 登録の接続を検証する（#202）], 依存: [kadoka_banken_nunu_bridge_lib] }
+  add_executable(kadoka_banken_nunu_bridge_test tests/banken_nunu/banken_nunu_bridge_test.cpp)
+  target_link_libraries(kadoka_banken_nunu_bridge_test PRIVATE kadoka_banken_nunu_bridge_lib)
+  add_test(NAME kadoka_banken_nunu_bridge_test COMMAND kadoka_banken_nunu_bridge_test)
+  # { 責務: [banken_nunu_bridge_integration: Python 側の接続（registry_bridge）が実行ファイルと正しく往復することを検証する（#202）], 依存: [kadoka_banken_nunu_bridge] }
+  add_test(NAME banken_nunu_bridge_integration
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/bridge_connection_check.py
+                   $<TARGET_FILE:kadoka_banken_nunu_bridge>)
+endif()
+
 # { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_score_fusion tools/score_fusion/src/score_fusion.cpp)
 
