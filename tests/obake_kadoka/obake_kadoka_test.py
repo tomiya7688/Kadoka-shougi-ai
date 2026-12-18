@@ -169,7 +169,7 @@ class BrainAndRetryTest(unittest.TestCase):
     def test_illegal_keeps_board_and_never_resubmits(self) -> None:
         board = kadoka_benchmark.starting_board()
         original = copy.deepcopy(board)
-        player = KadokaPlayer(KadokaConfig(seed=5, distraction_enabled=False))
+        player = KadokaPlayer(KadokaConfig(seed=5, distraction_enabled=False, retry_limit=3))
         player.new_game("g")
         player.begin_turn({"board": board}, 0)
         keys = []
@@ -616,15 +616,15 @@ class ShogiExtensionTest(unittest.TestCase):
         self.assertTrue(export_games.is_exportable(row))
 
     # {
-    #   "責務": {"test_run_baseline_counts_both_opponents": "Random と仮の Maru の両方を、先後を入れ替えて同じ局数で指すことを確かめる"},
+    #   "責務": {"test_run_baseline_counts_both_opponents": "Random と仮の Maru（#203）の両方を、先後を入れ替えて同じ局数で指すことを確かめる"},
     #   "処理": ["偽の判定器で baseline を回す", "相手ごとの対局数が games と一致することを確かめる", "版の記録が入っていることを確かめる"],
     #   "副作用": {}
     # }
     def test_run_baseline_counts_both_opponents(self) -> None:
         from kadoka_league import run_baseline
 
-        summary = run_baseline(KadokaConfig(seed=7), self.FakeOracle(), self.START, games=2, max_plies=10)
-        self.assertEqual(set(summary["summary"]), {"random", "maru_standin"})
+        summary = run_baseline(KadokaConfig(seed=7), self.FakeOracle(), self.START, games=2, max_plies=10, include_standin=True)
+        self.assertTrue({"random", "maru_standin"} <= set(summary["summary"]))
         for stats in summary["summary"].values():
             self.assertEqual(stats["games"], 2)
             self.assertEqual(stats["win"] + stats["lose"] + stats["draw"], 2)

@@ -283,6 +283,10 @@ target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 
 target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
 
+# { 責務: [kadoka_core_oracle: かどかの Python 側へ Core の GameJudge を行単位の問い合わせで提供する実行ファイルを作る (#216)], 依存: [kadoka_shogi_core] }
+add_executable(kadoka_core_oracle tools/obake_kadoka/core_oracle/main.cpp)
+target_link_libraries(kadoka_core_oracle PRIVATE kadoka_shogi_core)
+
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
 target_link_libraries(kadoka_wire_compat PRIVATE kadoka_shogi_ai_package)
@@ -794,9 +798,20 @@ if(BUILD_TESTING)
   add_test(NAME process_ai_backend_test
            COMMAND process_ai_backend_test $<TARGET_FILE:process_ai_backend_helper> ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/process_ai_backend_helper.py)
+
+  # { 責務: [obake_kadoka_runtime_contract_test: かどかの Runtime 契約（IllegalMove なら同一手番で刺し直し）を確かめる (#216)] }
+  add_executable(obake_kadoka_runtime_contract_test tests/obake_kadoka/runtime_contract_test.cpp)
+  target_link_libraries(obake_kadoka_runtime_contract_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME obake_kadoka_runtime_contract_test
+           COMMAND obake_kadoka_runtime_contract_test ${Python3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tools/obake_kadoka/kadoka_runtime_player.py)
 endif()
 
 if(BUILD_TESTING)
+  # { 責務: [obake_kadoka_test: かどかの単体検査と、Core・Runtime・まるへの接続検査を実行する (#216)], 依存: [kadoka_core_oracle] }
+  add_test(NAME obake_kadoka_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_CORE_ORACLE=$<TARGET_FILE:kadoka_core_oracle> ${Python3_EXECUTABLE} -m unittest discover -s
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/obake_kadoka -p "*_test.py")
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
 endif()

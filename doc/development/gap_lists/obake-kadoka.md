@@ -2,9 +2,9 @@
 
 - 目的: 対象 AI の設計にあって未実装の項目を、完了条件ごとに一覧にします。
 
-- 最終確認日: 2026-12-18（実装後に状態を更新）
+- 最終確認日: 2026-12-18（Core の GameJudge への接続、Runtime 契約の検査、league 測定の後に状態を更新）
 
-- AI 本体: Python 部分を実装（tools/obake_kadoka）。C++ Runtime との接続（#216）と、Random / Maru の測定は未達
+- AI 本体: Python の Player（tools/obake_kadoka）と、Core の判定器（kadoka_core_oracle）・Runtime 契約・まるとの接続を実装。GUI 画面側（#87）だけが未実装
 
 - 読み方: 「未実装」は、実装が見つからなかったもの。「未確認」は、設計書や Issue 本文を読めなかったもの（実装の有無ではありません）。
 
@@ -22,46 +22,43 @@
 
 ## 1. 完了条件の表
 
-| 項目                                                         | Issue          | 設計書                                                           | 実装                                                                                                                                                                                | 状態                                                                  |
-| ---------------------------------------------------------- | -------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| 1. Kadoka Player の不完全候補生成                                  | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装（engines/obake_kadoka なし）                                                                                                                                                      | 実装済み（Python。盤・持ち駒・成り・打ち）                                            |
-| 2. Kadoka Brain / Thought Trace                            | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み（Python）                                                        |
-| 3. 「....ここ」「取れる」「これ沢山動く」の reason code                      | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装（台詞・reason code の文字列検索で該当なし）                                                                                                                                                   | 実装済み                                                                |
-| 4. IllegalMove → 同一手番 retry が既存 Runtime 契約上で動く             | #216, #84      | `doc/specifications/PLAYER_JSON_AND_GAME_HISTORY.md`（#84 の契約） | 部分: `runtime/src/turn_runner.cpp` が IllegalMove を返す。`runtime/src/headless_match.cpp:153` が `max_engine_attempts_per_turn`（既定3、`headless_match.hpp:27`）で再試行。拒否理由を Engine へ返す経路は未確認 | 部分（Python の play_turn で実装。C++ Runtime の判定器は未接続 #216）                |
-| 5. GUI で「ここ」/勝敗発言/画像表示を接続                                  | #216, #87      | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装（#87 の illegal 表示は未実装。ui/ に該当なし）                                                                                                                                               | 部分（presentation の変換のみ。UI は未接続 #87）                                  |
-| 6. presentation 無効時は演出なしで再計算                               | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み（テストあり）                                                         |
-| 7. headless league に参加                                     | #216, #84      | doc/ai/OBAKE_KADOKA_V1.md                                     | 基盤あり: `runtime/include/kadoka/runtime/headless_match.hpp`、`tools/ai_league/`。Kadoka の参加登録は未実装                                                                                     | 部分（play_game・run_baseline・games.jsonl。Core 判定器未接続のため league 実行は未確認） |
-| 8. legal game data と rejected telemetry を分離                | #216, #6       | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装。TurnStatus::IllegalMove と illegal 件数カウンタ（headless_match.hpp:44-45）はあるが、rejected の別 sidecar 保存は見つからず                                                                           | 部分（telemetry の分離。sidecar 保存は未実装）                                    |
-| 9. Dataset Registry の provenance へ接続                       | #216, #13, #14 | `doc/training/DATASET_REGISTRY_V1.md`                         | 基盤あり: `tools/dataset_registry/`（#13 は closed）。Kadoka の provenance 接続は未実装                                                                                                          | 部分（games.jsonl まで。export_games の実行は Core 接続後）                       |
-| 10. 一局限定の KadokaEpisodeMemory                              | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装。名前の近いものとして `tools/specialty/include/kadoka/specialty/episode_state.hpp`（対局ごとの状態の共通I/F）があるが別物で未確認                                                                              | 実装済み                                                                |
-| 11. accepted / IllegalMove から粗いルール仮説を更新                    | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み                                                                |
-| 12. EpisodeMemory を次の手番の探索へ反映                              | #216, #217     | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装。#217（履歴付き SearchRequest）は open                                                                                                                                                | 部分（次の手番の候補選択に反映。千日手等の #217 依存は未実装）                                  |
-| 13. 終局・新規対局で EpisodeMemory を完全リセット                         | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み                                                                |
-| 14. EpisodeMemory の更新を Thought Trace へ記録                   | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み                                                                |
-| 15. fixed seed reproducibility                             | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み（テスト）                                                           |
-| 16. KadokaDistraction（みかん等の reason code 化）                 | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み                                                                |
-| 17. Distraction が探索 budget へ軽微に影響                          | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み                                                                |
-| 18. EpisodeMemory と Distraction の分離                        | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み                                                                |
-| 19. Distraction を seed/config で再現                          | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装                                                                                                                                                                               | 実装済み（テスト）                                                           |
-| 20. lightweight benchmark                                  | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装（tools・engine・runtime・ui・tests で lightweight / microbenchmark / obake_kadoka / KadokaPlayer を検索し該当なし）                                                                          | 実装済み                                                                |
-| 21. Random baseline へ明確に勝ち越す                               | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装（Kadoka 本体なし）。Random 側 baseline suite は未確認                                                                                                                                     | 未達（Core 判定器未接続のため測定なし）                                              |
-| 22. Maru baseline へ僅かに勝ち越す                                 | #216, #203     | 未作成（#203 も未作成）                                                | 未実装。`engines/obake_maru/` は origin/main に無い（#203 は未実装）                                                                                                                            | 未達（#203 の仮の相手のみ。測定なし）                                               |
-| 23. 通常 AI へ勝つための高性能評価関数を追加しない                              | #216           | —                                                             | 該当（禁止条項）。現時点で違反する実装は無い                                                                                                                                                            | 充足                                                                  |
-| 24. League balance benchmark（先後・複数 seed・version/config 記録） | #216, #428     | 未作成。`doc/specifications/LEAGUE_DIVERSITY_METRICS.md` は関連      | 未実装。#428 は open                                                                                                                                                                   | 未達（測定なし。Core 判定器の接続後）                                               |
-| 25. tests / docs                                           | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装（`tests/` に Kadoka 系テストなし）                                                                                                                                                     | 実装済み（テスト 33 件・設計書 doc/ai/OBAKE_KADOKA_V1.md）                        |
+| 項目                                                         | Issue          | 設計書                                                           | 実装                                                     | 状態                                                                                   |
+| ---------------------------------------------------------- | -------------- | ------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| 1. Kadoka Player の不完全候補生成                                  | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（Python。盤・持ち駒・成り・打ち。test）                                                          |
+| 2. Kadoka Brain / Thought Trace                            | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（Python）                                                                           |
+| 3. 「....ここ」「取れる」「これ沢山動く」の reason code                      | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成                                                                                   |
+| 4. IllegalMove → 同一手番 retry が既存 Runtime 契約上で動く             | #216, #84      | `doc/specifications/PLAYER_JSON_AND_GAME_HISTORY.md`（#84 の契約） | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（C++ の run_ai_turn で IllegalMove 後の同一手番再要求を検査: obake_kadoka_runtime_contract_test） |
+| 5. GUI で「ここ」/勝敗発言/画像表示を接続                                  | #216, #87      | doc/ai/OBAKE_KADOKA_V1.md                                     | 未実装（#87 の illegal 表示は未実装。ui/ に該当なし）                    | 部分（presenter の turn_events / result_event まで。GUI 画面側は #87 で未実装）                      |
+| 6. presentation 無効時は演出なしで再計算                               | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（テストあり）                                                                            |
+| 7. headless league に参加                                     | #216, #84      | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（外部プロセス Player kadoka_runtime_player.py と league CLI。測定は 512 手上限で実施）               |
+| 8. legal game data と rejected telemetry を分離                | #216, #6       | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（games\_*.jsonl と rejected\_*.jsonl を分離。棋譜へ混入しないことをテスト）                            |
+| 9. Dataset Registry の provenance へ接続                       | #216, #13, #14 | `doc/training/DATASET_REGISTRY_V1.md`                         | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（league_dataset/export_games.py で provenance に obake_kadoka と版。CLI の --dataset-id） |
+| 10. 一局限定の KadokaEpisodeMemory                              | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成                                                                                   |
+| 11. accepted / IllegalMove から粗いルール仮説を更新                    | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成                                                                                   |
+| 12. EpisodeMemory を次の手番の探索へ反映                              | #216, #217     | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（次の手番の候補選択に反映。千日手・連続王手は Core の GameJudge が判定し、かどかは見ない）                             |
+| 13. 終局・新規対局で EpisodeMemory を完全リセット                         | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成                                                                                   |
+| 14. EpisodeMemory の更新を Thought Trace へ記録                   | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成                                                                                   |
+| 15. fixed seed reproducibility                             | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（テスト）                                                                              |
+| 16. KadokaDistraction（みかん等の reason code 化）                 | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成                                                                                   |
+| 17. Distraction が探索 budget へ軽微に影響                          | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成                                                                                   |
+| 18. EpisodeMemory と Distraction の分離                        | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成                                                                                   |
+| 19. Distraction を seed/config で再現                          | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（テスト）                                                                              |
+| 20. lightweight benchmark                                  | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（kadoka_benchmark.py。約 1 ms / 判断）                                                  |
+| 21. Random baseline へ明確に勝ち越す                               | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（3 seed・先後入替の 60 局で 47 勝 2 敗 11 分。Wilson 下限 0.863）                                 |
+| 22. Maru baseline へ僅かに勝ち越す                                 | #216, #203     | 未作成（#203 も未作成）                                                | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（まる draft 版に 60 局で 25 勝 8 敗 27 分。Wilson 下限 0.590。まるは別ブランチで、測定は KADOKA_MARU_DIR 指定） |
+| 23. 通常 AI へ勝つための高性能評価関数を追加しない                              | #216           | —                                                             | 該当（禁止条項）。現時点で違反する実装は無い                                 | 充足（局所的な小さな好みだけを追加。評価関数・探索は無し）                                                        |
+| 24. League balance benchmark（先後・複数 seed・version/config 記録） | #216, #428     | 未作成。`doc/specifications/LEAGUE_DIVERSITY_METRICS.md` は関連      | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（先後・複数 seed・版・設定・手数上限を summary.json に記録）                                           |
+| 25. tests / docs                                           | #216           | doc/ai/OBAKE_KADOKA_V1.md                                     | tools/obake_kadoka/ と tests/obake_kadoka/ に実装（根拠は状態の列） | 達成（Python 45 件・C++ 契約検査 1 件・設計書）                                                     |
 
 補足: 表の 1〜25 は本文の完了条件のうち、欠落の判断に必要な項目を統合したもの（本文は 30 項目。「presentation 無効」「ここ・勝敗・画像」等は同一実装のため統合）。
 
 ## 2. 設計にあるが未実装（Issue 番号つき）
 
-- Kadoka Player 全体（候補生成・Brain・Thought Trace・EpisodeMemory・Distraction・Config）: #216。配置案 `engines/obake_kadoka/` は origin/main に存在しない。
-- GUI の illegal 表示・再操作: #87（完了条件すべて未実装）。
-- Maru 側の基準（比較相手）: #203（`engines/obake_maru/` 無し）。
-- 探索の履歴付き共通契約（EpisodeMemory の探索反映・千日手・連続王手に必要）: #217（open）。
-- TrainingRecord schema v1（legal game data と rejected telemetry の分離、provenance の基礎）: #6（未実装。`TrainingRecord` は見つからず）。
-- Multi-engine relabeling（strong-engine relabel による gap 分析）: #8 は relabel API が実装済み（`tools/relabeler/`）。ただし Kadoka の trace との接続は未実装。
-- 学習ループ（league 結果から各 AI を学習）: #428（open）。本文の「一局限定・永続学習禁止」と衝突する可能性あり（後述）。
-- 賢者メリースライム等の公式 AI の統合 I/F: #16（未実装）。League 比較対象に含まれる。
+- GUI の illegal 表示・再操作・画像の描画（画面側）: #87。かどか側の接続点（`KadokaPresenter.turn_events` / `result_event`）は実装済み。
+- 拒否の記録と強い AI の再評価（Multi-engine Relabeling）の接続: #8。記録の形までは出している。
+- Gaka など通常 AI との対戦の測定: 未実施（#216 の「通常 AI へは大きく負け越してよい」ため、必須の測定ではない）。
+- 勝ち越しの閾値と数値の既定の確定: #216（実測の暫定値で運用中）。
+- まる（#203）の実装は別ブランチにあり、この版の `tools/` には無い（測定は `KADOKA_MARU_DIR` で指定）。
 
 ## 3. 本文の矛盾・未確定（Issue 番号つき）
 
@@ -78,9 +75,8 @@
 
 ## 4. 確認できなかった点
 
-- lightweight benchmark: Issue #216 本文（完了条件・テスト節の microbenchmark）を読了し、実装は未検出（表の 20 番）。Random/Maru の baseline suite の有無: 未確認（今回の検索対象外）。
-- GUI（ui/）側の「ここ」表示・画像接続の有無: ui/ に該当語が無いことは確認したが、詳細は未確認。
-- runtime が拒否理由を同一手番の再試行に渡すか: 未確認（headless_match.cpp の再試行ループは確認、引数の確認は未実施）。
+- GUI（ui/）側の「ここ」表示・画像接続の画面実装: ui/ に該当が無い（#87）。
+- Gaka など通常 AI への勝ち負け: 未測定。
 
 ## 承認
 

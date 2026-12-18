@@ -71,3 +71,36 @@ class KadokaPresenter:
     # }
     def image_visible(self) -> bool:
         return self.enabled
+
+    # {
+    #   "責務": {"turn_events": "1 手番ぶんの trace を、GUI が順に表示できる出来事の一覧に変える"},
+    #   "処理": ["表示が無効なら空の一覧を返す", "提案ごとに脳内の文字列を thought として出す", "拒否された提案には illegal_notice（ゲーム側の注意）を出す", "受理された提案には公開の台詞「ここ」を出す", "最後に画像の表示可否を出す"],
+    #   "引数": {"entries": "KadokaPlayer.trace のうち、1 手番ぶん（提案の記録）の一覧"},
+    #   "戻り値": {"events": "kind（thought・illegal_notice・speech・image）と text または visible を持つ辞書の一覧"},
+    #   "補足": "表示専用。decision には使わない。#87 の GUI が受け取る接続点（GUI 側は未接続 #87）"
+    # }
+    def turn_events(self, entries: list[dict]) -> list[dict]:
+        if not self.enabled:
+            return []
+        events: list[dict] = []
+        for entry in entries:
+            if entry.get("outcome") not in ("accepted", "illegal"):
+                continue
+            for line in self.thought_lines(entry):
+                events.append({"kind": "thought", "text": line})
+            if entry["outcome"] == "illegal":
+                events.append({"kind": "illegal_notice", "text": "その手は指せません"})
+            else:
+                events.append({"kind": "speech", "text": PUBLIC_SPEECH["selected_here"]})
+        events.append({"kind": "image", "visible": self.image_visible()})
+        return events
+
+    # {
+    #   "責務": {"result_event": "終局の結果を、勝敗の公開の台詞の出来事にする"},
+    #   "処理": ["表示が無効、または勝ち・負け以外なら None を返す", "勝ちなら「かった うれしい」、負けなら「まけた」を返す"],
+    #   "引数": {"result": "win・lose・draw のいずれか（かどかから見た勝敗）"},
+    #   "戻り値": {"event": "kind=speech と text を持つ辞書。無ければ None"}
+    # }
+    def result_event(self, result: str) -> dict | None:
+        line = self.public_line(result) if result in ("win", "lose") else None
+        return None if line is None else {"kind": "speech", "text": line}
