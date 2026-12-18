@@ -1,15 +1,18 @@
+#include "kadoka/alpha_beta/evaluation_terms.hpp"
+#include "kadoka/expert_iteration/merry_bridge.hpp"
 #include "kadoka/expert_iteration/replay.hpp"
 #include "kadoka/expert_iteration/sample.hpp"
-#include "kadoka/expert_iteration/merry_bridge.hpp"
 #include "kadoka/expert_iteration/student_net.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -23,11 +26,12 @@ std::vector<std::string> split(const std::string& line, char sep) {
     std::vector<std::string> out;
     std::string cur;
     std::istringstream in(line);
-    while (std::getline(in, cur, sep)) out.push_back(cur);
+    while (std::getline(in, cur, sep))
+        out.push_back(cur);
     return out;
 }
 
-}  // namespace
+} // namespace
 
 /*
 {
@@ -56,7 +60,8 @@ int main(int argc, char** argv) {
     using kadoka::shogi::Color;
     using kadoka::shogi::Position;
     if (argc != 9 || (std::string(argv[2]) != "a" && std::string(argv[2]) != "b")) {
-        std::cerr << "usage: kadoka_pool_ingest <tsv|-> <a|b> <opponent> <league> <participant> <total> <seed> <capacity>\n";
+        std::cerr
+            << "usage: kadoka_pool_ingest <tsv|-> <a|b> <opponent> <league> <participant> <total> <seed> <capacity>\n";
         return 2;
     }
     const std::string own_side = argv[2];
@@ -75,9 +80,14 @@ int main(int argc, char** argv) {
     }
 
     ReplayBuffer buffer(std::stoul(argv[8]));
+    // 駒割りだけの評価（価値目標の材料。Issue #313）
+    const auto material_evaluator = kadoka::alpha_beta::make_evaluator_from_spec("material=1");
     std::size_t games = 0, steps = 0, bad = 0;
     std::string line;
     std::size_t game_no = 0;
+    // 診断の集計（取り合いの回数、同じ局面の再出現、最終の駒割りが 500 cp 以上の局の数、手数の合計）
+    std::size_t material_events = 0, repeated_plies = 0, decisive_material_games = 0, game_plies_total = 0;
+    std::unordered_set<std::string> seen_positions;
     while (std::getline(*in, line)) {
         const std::vector<std::string> cols = split(line, '\t');
         if (cols.size() != 3) {
@@ -101,10 +111,13 @@ int main(int argc, char** argv) {
         game.result_for_own = own_won ? 1.0 : (own_lost ? -1.0 : 0.0);
 
         Position position = Position::startpos();
+        seen_positions.clear();
+        seen_positions.insert(position.to_sfen());
         bool legal = true;
         std::size_t ply = 0;
         for (const std::string& token : split(cols[2], ' ')) {
-            if (token.empty()) continue;
+            if (token.empty())
+                continue;
             const auto move = kadoka::shogi::move_from_usi(position, token);
             if (!move) {
                 legal = false;
@@ -121,12 +134,31 @@ int main(int argc, char** argv) {
                 step.position_key = "g" + std::to_string(game_no) + ":" + std::to_string(ply);
                 step.features = position_features(position);
                 step.played_index = static_cast<std::uint32_t>(index);
+                // 駒割りを自分の側の視点にして、tanh で -1 から 1 にする（尺度 2000 cp は仮の値 #313）
+                const int material_cp = material_evaluator->evaluate(position);
+                step.material_value = std::tanh(static_cast<double>(own_turn ? material_cp : -material_cp) / 2000.0);
                 game.steps.push_back(std::move(step));
             }
+            // 診断用: 駒割りの変化（取り合い）と、同じ局面の再出現を数える（Issue #313）
+            const int before_cp =
+                material_evaluator->evaluate(position) * (position.side_to_move() == Color::Black ? 1 : -1);
+            if (!seen_positions.insert(position.to_sfen()).second)
+                ++repeated_plies;
             position = position.after_move(*move);
+            const int after_cp =
+                material_evaluator->evaluate(position) * (position.side_to_move() == Color::Black ? 1 : -1);
+            if (before_cp != after_cp)
+                ++material_events;
             ++ply;
         }
         ++game_no;
+        if (legal) {
+            const int final_cp =
+                material_evaluator->evaluate(position) * (position.side_to_move() == Color::Black ? 1 : -1);
+            if (std::abs(final_cp) >= 500)
+                ++decisive_material_games;
+            game_plies_total += ply;
+        }
         if (!legal) {
             ++bad;
             continue;
@@ -139,8 +171,10 @@ int main(int argc, char** argv) {
     }
 
     const std::vector<ExItSample> picked = buffer.sample_balanced(std::stoul(argv[6]), std::stoull(argv[7]));
-    for (const ExItSample& sample : picked) std::cout << encode_teacher_response(sample);
+    for (const ExItSample& sample : picked)
+        std::cout << encode_teacher_response(sample);
     std::cerr << "games=" << games << " own_steps=" << steps << " bad=" << bad << " picked=" << picked.size()
-              << " source=" << source << '\n';
+              << " source=" << source << " material_events=" << material_events << " repeated_plies=" << repeated_plies
+              << " decisive_material_games=" << decisive_material_games << " plies_total=" << game_plies_total << '\n';
     return 0;
 }

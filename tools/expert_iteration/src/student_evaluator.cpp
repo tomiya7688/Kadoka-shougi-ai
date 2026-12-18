@@ -1,5 +1,7 @@
 #include "kadoka/expert_iteration/student_evaluator.hpp"
 
+#include "kadoka/alpha_beta/evaluation_terms.hpp"
+
 #include <cmath>
 
 namespace kadoka::expert_iteration {
@@ -7,16 +9,18 @@ namespace kadoka::expert_iteration {
 /*
 {
   "責務": "読み込み済みの Student を受けて評価関数を作る",
-  "引数": {"net": "読み込み済みの Student"},
+  "引数": {"net": "読み込み済みの Student", "scale": "価値の尺度（cp）"},
   "戻り値": "なし"
 }
 */
-StudentEvaluator::StudentEvaluator(std::shared_ptr<const PolicyValueNet> net) : net_(std::move(net)) {}
+StudentEvaluator::StudentEvaluator(std::shared_ptr<const PolicyValueNet> net, int scale, bool include_material)
+    : net_(std::move(net)), base_(kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)),
+      scale_(scale), include_material_(include_material) {}
 
 /*
 {
-  "責務": "局面を手番側の視点の整数スコアにする（Student の価値を1000倍して丸める）",
-  "処理": ["1: 特徴量を作る", "2: 価値を求めて1000倍し、整数にする"],
+  "責務": "局面を手番側の視点の整数スコアにする（駒の評価に Student の価値×尺度を足す）",
+  "処理": ["1: 駒の評価を求める", "2: 特徴量から価値を求め、尺度を掛けて整数にして足す"],
   "引数": {"position": "評価する局面"},
   "戻り値": "手番側の視点のスコア"
 }
@@ -25,7 +29,8 @@ int StudentEvaluator::evaluate(const kadoka::shogi::Position& position) const {
     std::vector<float> logits;
     float value = 0.0f;
     net_->forward(position_features(position), logits, value);
-    return static_cast<int>(std::lround(static_cast<double>(value) * 1000.0));
+    const int material = include_material_ ? base_->evaluate(position) : 0;
+    return material + static_cast<int>(std::lround(static_cast<double>(value) * scale_));
 }
 
 /*

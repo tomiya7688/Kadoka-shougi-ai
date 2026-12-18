@@ -423,8 +423,7 @@ void test_merry_bridge() {
 void test_replay_and_pool_ingest() {
     ReplayBuffer buffer(3);
     for (int i = 0; i < 5; ++i) {
-        buffer.add("student_self_play",
-                   make_sample("s" + std::to_string(i), {static_cast<float>(i), 0.0f, 0.0f}, 0));
+        buffer.add("student_self_play", make_sample("s" + std::to_string(i), {static_cast<float>(i), 0.0f, 0.0f}, 0));
     }
     check(buffer.size_of("student_self_play") == 3, "replay keeps capacity per source");
     check(buffer.size_of("student_self_play") == 3 && buffer.size() == 3, "eviction keeps the newest");
@@ -434,11 +433,13 @@ void test_replay_and_pool_ingest() {
     const std::vector<ExItSample> a = buffer.sample_balanced(4, 3);
     check(a.size() == 4, "balanced sample returns the requested total");
     std::size_t pool_count = 0;
-    for (const ExItSample& e : a) pool_count += (e.features[0] == 9.0f) ? 1 : 0;
+    for (const ExItSample& e : a)
+        pool_count += (e.features[0] == 9.0f) ? 1 : 0;
     check(pool_count == 1, "a short source gives its whole stock and the rest goes to others");
     const std::vector<ExItSample> b = buffer.sample_balanced(4, 3);
     check(a.size() == b.size(), "same seed keeps the size");
-    for (std::size_t i = 0; i < a.size(); ++i) check(a[i].position_key == b[i].position_key, "same seed is reproducible");
+    for (std::size_t i = 0; i < a.size(); ++i)
+        check(a[i].position_key == b[i].position_key, "same seed is reproducible");
 
     PoolGame game;
     game.opponent_id = "other_ai";
@@ -449,8 +450,14 @@ void test_replay_and_pool_ingest() {
     const std::vector<ExItSample> pool = ingest_pool_game(game);
     check(pool.size() == 2, "each own step becomes one sample");
     check(validate_sample(pool[0], kPolicy, kFeatures).ok, "ingested samples pass validation");
-    check(pool[1].value_target == 1.0 && pool[1].provenance.teacher_id == "game_outcome",
+    // 価値目標は勝敗と駒割りの混合（駒割りが0なら勝敗の半分）。Issue #313
+    check(std::abs(pool[1].value_target - 0.5) < 1e-12 && pool[1].provenance.teacher_id == "game_outcome",
           "game outcome provenance");
+    game.steps[0].material_value = 1.0;
+    game.result_for_own = 0.0;
+    const std::vector<ExItSample> mixed = ingest_pool_game(game);
+    check(std::abs(mixed[0].value_target - (1.0 - kOutcomeMixWeight)) < 1e-12,
+          "material value enters the target when the game is a draw");
     game.result_for_own = 2.0;
     check(ingest_pool_game(game).empty(), "out of range result is not ingested");
 }

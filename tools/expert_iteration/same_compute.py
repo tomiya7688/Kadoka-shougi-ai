@@ -23,11 +23,14 @@ USI_MATCH = REPO_ROOT / "tools" / "usi_match" / "usi_match.py"
 #   "引数": {"candidate": "候補エンジンのパス", "baseline": "基準エンジンのパス", "nodes": "ノード予算", "games": "対局数", "threshold": "合格の勝率", "student_file": "候補に読ませる Student の重み（無ければ None）"},
 #   "戻り値": "usi_match の設定（dict）"
 # }
-def make_config(candidate: str, baseline: str, nodes: int, games: int, threshold: float, student_file: str | None = None) -> dict:
+def make_config(candidate: str, baseline: str, nodes: int, games: int, threshold: float, student_file: str | None = None,
+                mix_material: bool = True, scale: int = 1000) -> dict:
     cand_options = {"Threads": 1, "USI_Hash": 64}
     if student_file:
-        # Student の重みを候補側だけに与える（Issue #313）
+        # Student の重みを候補側だけに与える。駒の評価との併用の有無と尺度も候補側だけに与える（Issue #313）
         cand_options["StudentFile"] = student_file
+        cand_options["StudentMixMaterial"] = "1" if mix_material else "0"
+        cand_options["StudentValueScale"] = str(scale)
     return {
         "engines": {
             "a": {"name": "candidate", "command": candidate, "options": cand_options},
@@ -78,9 +81,12 @@ def main(argv=None) -> int:
     parser.add_argument("--games", type=int, default=100, help="対局数（仮の値 #313）")
     parser.add_argument("--threshold", type=float, default=0.55, help="合格の勝率（仮の値 #313）")
     parser.add_argument("--student", default=None, help="候補に読ませる Student の重み（StudentFile）")
+    parser.add_argument("--mix-material", type=int, default=1, help="1 で駒の評価と併用、0 で Student のみ（Issue #313）")
+    parser.add_argument("--scale", type=int, default=1000, help="Student の価値の尺度 cp（仮の値 #313）")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
-    config = make_config(args.candidate, args.baseline, args.nodes, args.games, args.threshold, args.student)
+    config = make_config(args.candidate, args.baseline, args.nodes, args.games, args.threshold, args.student,
+                         bool(args.mix_material), args.scale)
     code, line = run_match(config, args.out)
     print(f"nodes={args.nodes} {line}")
     return code

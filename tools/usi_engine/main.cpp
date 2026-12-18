@@ -46,6 +46,10 @@ struct EngineState {
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
     // StudentFile で読み込んだ Student。空なら駒の評価のまま（Issue #313）
     std::shared_ptr<const kadoka::expert_iteration::PolicyValueNet> student{};
+    // Student の価値に掛ける尺度（cp）。StudentValueScale で変える（仮の値 1000 cp、Issue #313）
+    int student_scale = 1000;
+    // 1 なら駒の評価に Student の価値を足す（併用）、0 なら Student の価値だけを評価にする（Issue #313）
+    bool student_include_material = true;
 };
 
 /*
@@ -179,7 +183,26 @@ void apply_setoption(EngineState& state, const std::vector<std::string>& tokens)
             return;
         }
         state.student = net;
-        state.evaluator = std::make_shared<kadoka::expert_iteration::StudentEvaluator>(net);
+        state.evaluator = std::make_shared<kadoka::expert_iteration::StudentEvaluator>(net, state.student_scale,
+                                                                                       state.student_include_material);
+        return;
+    }
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "StudentMixMaterial" && tokens[3] == "value") {
+        // 駒の評価との併用の切替（1 で併用、0 で Student のみ）。読み込み済みなら評価を作り直す（Issue #313）
+        state.student_include_material = tokens[4] != "0";
+        if (state.student) {
+            state.evaluator = std::make_shared<kadoka::expert_iteration::StudentEvaluator>(
+                state.student, state.student_scale, state.student_include_material);
+        }
+        return;
+    }
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "StudentValueScale" && tokens[3] == "value") {
+        // Student の価値の尺度を変え、読み込み済みなら評価を作り直す（Issue #313）
+        state.student_scale = std::stoi(tokens[4]);
+        if (state.student) {
+            state.evaluator = std::make_shared<kadoka::expert_iteration::StudentEvaluator>(
+                state.student, state.student_scale, state.student_include_material);
+        }
         return;
     }
     if (tokens.size() >= 4 && tokens[1] == "name" && tokens[2] == "EvalTerms" && tokens[3] == "value") {

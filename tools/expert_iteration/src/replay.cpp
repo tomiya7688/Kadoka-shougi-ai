@@ -124,8 +124,9 @@ std::vector<ExItSample> ingest_pool_game(const PoolGame& game) {
         s.league_id = game.league_id;
         s.participant_id = game.participant_id;
         s.features = step.features;
-        s.candidates = {CandidateTarget{step.played_index, "", 1.0, game.result_for_own}};
-        s.value_target = game.result_for_own;
+        const double value = kOutcomeMixWeight * game.result_for_own + (1.0 - kOutcomeMixWeight) * step.material_value;
+        s.candidates = {CandidateTarget{step.played_index, "", 1.0, value}};
+        s.value_target = value;
         s.game_result = game.result_for_own;
         s.provenance.teacher_id = "game_outcome";
         s.provenance.teacher_version = "pool:" + game.opponent_id;

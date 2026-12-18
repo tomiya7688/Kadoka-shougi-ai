@@ -85,7 +85,12 @@ struct PoolGameStep {
     std::string position_key;
     std::vector<float> features;
     std::uint32_t played_index = 0;
+    // 駒割りから作った自分の側の価値（-1 から 1）。勝敗だけでは引き分けの局の価値が 0 になるため併用する（Issue #313）
+    double material_value = 0.0;
 };
+
+// 価値目標の混合の重み: 目標 = 重み × 勝敗 + (1 − 重み) × 駒割りの価値。0.5 は勝敗と駒割りを同じに扱う（仮の値 #313）
+inline constexpr double kOutcomeMixWeight = 0.5;
 
 /*
 {
