@@ -219,6 +219,9 @@ int main(int argc, char** argv) {
     std::size_t unresolved_ply_limit = 0;
     // 千日手・同一局面の再現などで再対局（ReplayRequired）になった局。勝敗に数えない（#216）
     std::size_t replay_required = 0;
+    // 再対局の内訳（千日手と無駄な手の反復を区別する）
+    std::size_t replay_repetition = 0;
+    std::size_t replay_impasse = 0;
     std::size_t unresolved_kadoka_stopped = 0;
     std::size_t unresolved_maru_stopped = 0;
     std::uint64_t kadoka_illegal = 0;
@@ -272,6 +275,11 @@ int main(int argc, char** argv) {
             }
         } else if (match.outcome.result == GameResult::ReplayRequired) {
             ++replay_required;
+            if (match.outcome.reason == GameEndReason::Repetition) {
+                ++replay_repetition;
+            } else if (match.outcome.reason == GameEndReason::Impasse) {
+                ++replay_impasse;
+            }
         } else if (match.outcome.reason == GameEndReason::PlyLimit) {
             ++unresolved_ply_limit;
         } else if (match.stopped_side.has_value()) {
@@ -293,6 +301,7 @@ int main(int argc, char** argv) {
         as_loss_decided == 0U ? 0.0 : static_cast<double>(wins) / static_cast<double>(as_loss_decided);
     std::cout << "obake_kadoka vs obake_maru: games=" << games << " kadoka_wins=" << wins << " kadoka_losses=" << losses
               << " draws=" << draws << " seed_base=" << seed_base << " replay_required=" << replay_required
+              << " replay_repetition=" << replay_repetition << " replay_impasse=" << replay_impasse
               << " unresolved_ply_limit=" << unresolved_ply_limit
               << " unresolved_kadoka_attempt_stop=" << unresolved_kadoka_stopped
               << " unresolved_maru_attempt_stop=" << unresolved_maru_stopped << " win_rate_decided=" << win_rate
