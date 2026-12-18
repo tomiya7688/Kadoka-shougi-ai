@@ -1,7 +1,7 @@
 # トレーニングセンターのライムちゃん v1
 
-- 目的: 失敗から弱点を分類し、その弱点を再現・増幅する問題を作って学習し、克服を確かめる公式 AI「トレーニングセンターのライムちゃん」の処理と、共有 I/F の仕様を定めます。
-- 状態: 実装済み（`tools/lime_chan/`、テスト付き）。League と Core の接続は未実装です（後述「未接続の部分」）。
+- 目的: 失敗から見立てを分類し、その弱点を再現・増幅する問題を作って学習し、克服を確かめる公式 AI「トレーニングセンターのライムちゃん」の処理と、共有 I/F の仕様を定めます。
+- 状態: 実装済み（`tools/lime_chan/`、テスト付き）。Core（合法手・適用・終局判定・探索）と USI 対局（同一計算量の A/B）は接続済みです。学習の実体は未接続で、公式 AI としての Registry 登録と汎用 Preset（#302）も未接続です（後述「未接続の部分」）。
 - 最終確認日: 2026-12-18
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
@@ -106,7 +106,7 @@ tactical_oversight、horizon_search、evaluation_error、move_ordering_budget、
 
 ### 1 周期の採否（loop）
 
-`run_focused_cycle` は、学習後の失敗率が下がらなければ採りません（克服できなかった）。League 勝率が 0.5 未満なら採りません（League を悪化させた改善は採用しない）。採用した周期だけ checkpoint を返します。証拠（`EvidenceEntry`）には、仮説、変更内容、失敗率の前後、League 勝率、採否と理由、使った計算量を残します。
+`run_focused_cycle` は、学習後の失敗率が下がらなければ採りません（克服できなかった）。League 勝率が 0.5 未満なら採りません（League を悪化させた改善は採用しない）。採用した周期だけ checkpoint を返します。証拠（`EvidenceEntry`）には、見立て、変更内容、失敗率の前後、League 勝率、採否と理由、使った計算量を残します。
 
 ## 評価指標（metrics）
 
@@ -161,21 +161,75 @@ tactical_oversight、horizon_search、evaluation_error、move_ordering_budget、
 | heldout_min_gain / regression_tolerance | 0.02 / 0.01 | held-out の最低改善量と、悪化の許容幅（#310） |
 | benchmark_period | 5 | 全体ベンチマークの周期（#310） |
 | exploiter_lifetime_cycles / exploiter_max_count | 3 / 4 | exploiter の寿命と上限（#310） |
+| SHALLOW_DEPTH / DEEP_DEPTH | 1 / 3 | 失敗の採掘と後悔の比較に使う探索の深さ（#310） |
+| PROBE_NODES | 20000 | 1 回の探索のノード上限（#310） |
+| CP_SCALE | 400 | 評価値を敗率に換算する尺度（センチポーン。#310） |
+| MINE_PLIES | 12 | 採掘の局面を作る手数（#310） |
+| SPLIT_TRAINING_END / SPLIT_HELDOUT_END | 0.7 / 0.85 | 親単位の split の境界（#310） |
+| MATCH_MAX_PLIES / MATCH_OPENING_PLIES | 320 / 8 | 対局の手数上限と定跡の手数（#310） |
 
 学習バッチの大きさ（64）、League の採用下限（0.5）、beam の幅（4）、難易度の上限（10）、比率の調整の量（0.05）も、Issue #310 の仮の値です（同じ行に Issue 番号を書いています）。
 
+## 実接続（Core・League・測定）
+
+Issue #310 の中核ループのうち、Core と USI 対局に接続した部分です。実装は `tools/lime_chan/core_adapter.py`、`tools/lime_chan/pipeline.py`、`tools/lime_chan/measure.py` と、C++ の `tools/lime_chan/core/lime_core_cli.cpp` です。
+
+- **Core adapter**（`lime_core_cli`、CMake ターゲット。依存は kadoka_shogi_core と kadoka_shogi_alpha_beta）: 子プロセスとして 1 行 1 コマンドで動きます。語はタブで区切ります（SFEN が空白を含むため）。応答は 1 行で、`ERR` で始まれば失敗です。コマンドは `legal`、`apply`、`terminal`、`check`、`search` です。
+- **変種の生成**（`generate_adversarial`）: 種は失敗の局面です。子は合法手の近傍（`legal_neighbors`、上限は neighbor_limit）と、左右反転（合法なものだけ）です。得点は `probe_adversarial` が求め、`adversarial_score` で合成します。後悔は深さ 3 と深さ 1 の評価値の差、不確実性は既定の評価関数と駒の価値だけの評価関数の差（後悔の上限で割る）、敗率は深さ 3 の評価値を換算した値です。
+- **失敗の採掘**（`mine_failures`）: 乱数で作った局面で、深さ 1 と深さ 3 の最善手が割れた局面を `FailureRecord` にします。`actual_move` は深さ 1 の手、`stronger_alternatives` は深さ 3 の手です。`split` は失敗 ID の sha256 から決めるので、同じ親は同じ split になります（training 70%、heldout 15%、regression 15%）。
+- **失敗率**（`failure_rate`）: 記録の局面で、設定の探索が `actual_move` を再び選ぶ割合です。
+- **League A/B**（`run_match`、`ab_from_summary`）: `tools/usi_match/usi_match.py` を子プロセスで実行します。両エンジンに同じ `go nodes` を与え、同一計算量にします。候補は a、基準は b です。得点率は summary の `score` です。
+- **5 集合の測定**（`measure.py`）: training_adversarial は training split の「1 − 失敗率」、heldout_mutation は heldout split の「1 − 失敗率」、old_regression は regression split の「1 − 失敗率」、normal_league は候補対基準の得点率、unseen_opponent は別の評価関数の相手に対する候補と基準の得点率です。値は高いほど良いものとして `promotion_decision` に渡します。
+- **学習**（`train_not_connected`）: 学習の実体が無いので、必ず `PipelineError` を送出します。値を作って偽の結果を返しません。そのため focused cycle は実行されず、測定の `focused_cycle.status` は `not_connected` になります。
+
+### 選んだ方と退けた案（D-52）
+
+精度が高くなる方を選びました。各行は、選んだ方、退けた案、理由です。
+
+| 判断 | 選んだ方 | 退けた案と理由 |
+| --- | --- | --- |
+| 後悔の求め方 | 深さ 3 と深さ 1 の評価値の差 | 最善手と次善手の差は MultiPV が無く求められない。乱数の探索は不安定 |
+| 不確実性 | 評価関数を変えたときの評価値の差 | 同じ探索の乱数は、同じ入力なら同じ結果になるので割れを表さない |
+| 対称変換 | 左右反転（合法なものだけ） | 先後反転は手番の視点を変えるので、比較の意味が変わる |
+| 再テストの失敗 | 設定の探索が `actual_move` を再び選ぶこと | 正解の手は無いので、一致の基準が作れない |
+| held-out の割り方 | 親（失敗 ID）の sha256 で split を決める | 変種の割り方は、変種が親を共有して漏れるため、親単位の方が漏れが少ない |
+| 同一計算量 | 両エンジンに同じ `go nodes` | 時間指定は実行環境で揺れるため、比較が不安定 |
+| 候補と基準 | 深さ 3（候補）対深さ 1（基準） | 学習の候補が無いので、同じ設定同士では差が出ない。探索の深さを変えた候補で、測定の経路だけを確かめる |
+| 学習の接続 | 接続せず、必ず未接続の例外を送出 | `kadoka_training_smoke` は固定 CSV の線形回帰で将棋の局面を学習できない。代用すると偽の成果になる |
+
+## 測定の注意
+
+- 失敗の定義は基準（深さ 1）の最善手に依存します。そのため failure 系の 3 集合は、基準自身の失敗を候補が避けられるかを測るだけで、汎化の証拠になりません。
+- held-out の変種は作っていません。split は親単位だけです。
+- 200 局の A/B は、実測では行っていません（後述「実測」は 20 局）。
+
+## 実測
+
+本環境（CPU 4 コア、GPU なし）で、`tools/lime_chan/measure.py` を 1 回実行した結果です（開始局面は平手、乱数の局面 400、手数 12、1 手 20000 ノード、1 組 20 局、並列 4）。
+
+- 採掘: 局面 400 から失敗 323 件（training 231、heldout 53、regression 39）。
+- 集合の値（候補 深さ 3 ／ 基準 深さ 1。高いほど良い）: training_adversarial 1.0 対 0.0、heldout_mutation 1.0 対 0.0、old_regression 1.0 対 0.0。失敗の定義が基準の手に依るため、この 3 つは基準自身の失敗を避けられるかを示すだけです。normal_league 0.35 対 0.5、unseen_opponent 0.35 対 0.5（別の評価関数の深さ 2 の相手）。
+- A/B（同一計算量、候補 a 対 基準 b）: 20 局で候補 2 勝、基準 8 勝、引き分け 10。判定保留（対局数が最少の 200 に満たない）。
+- 昇格の判定: reject（normal_league と unseen_opponent が基準より悪化、A/B は判定不能）。
+- focused cycle: not_connected（学習の実体が無い）。
+
+この結果は、探索の深さを増やすだけでは同じ計算量の League で勝てないことを示します。学習が無い版の測定なので、ライムちゃんの改善の証拠ではありません。測定の経路（採掘、Core、usi_match、判定）が実際に動いたことの記録です。
+
 ## 未接続の部分（未達）
 
-次の項目は、このページの版では接続していません。Core や League を動かす実装が必要です。
+次の項目は、この版では接続していません。理由と、残りの作業を書きます。
 
-- Core adapter: 合法手の生成、局面の適用、終局判定、探索を `kadoka::shogi::Engine` から呼ぶ層。`legal_neighbors` などは関数を引数で受け取ります。
-- 学習と対局の実行: `train`、`retest`、`league_win_rate` の実体。`run_focused_cycle` は関数を受け取るだけです。
-- Registry と固定条件の League 対局: 公式 AI としての登録と、League への参加。
-- 汎用 Preset（#302）の実装。`preset.failure_driven.*` の参照先は未実装です。
+- **学習（train）と focused cycle**: 未達です。学習に使える将棋モデルと GPU が、この環境にありません。`tools/reference_trainer/smoke` の `kadoka_training_smoke` は、固定の CSV（x1、x2、target）で線形回帰を回す煙試験で、将棋の局面を学習できません。残作業は、局面と教師（安全な手の評価）から学習する実体を用意し、`train_not_connected` の代わりに接続することです。
+- **exploiter の学習**: 未達です。学習が無いので、`make_exploiters` が作る仕様は、学習されない一時的な相手の定義に留まります。
+- **200 局の A/B**: 未達です。A/B の経路（usi_match）は接続済みですが、1 局が 320 手の持将棋になりやすく、200 局は本環境の時間内に終わりません。実測は 1 組 20 局です（後述「実測」）。判定は、対局数不足で判定保留になります。
+- **Registry と固定条件の League 対局**: 未達です。公式 AI としての登録と、League への参加は行っていません（#16 の participant registry を使う接続が残っています）。
+- **汎用 Preset（#302）**: 未達です。`preset.failure_driven.*` の参照先は未実装です。`manifest.py` の `GENERIC_PRESET_REFS` の行に #302 を書いた接続点として置いています。
+- **held-out の変種**: 未達です。held-out は親単位の split だけで、変種は作っていません。
+- **失敗の集合の偏り**: 失敗の定義は基準の最善手に依存するため、failure 系の集合は汎化の証拠になりません（「測定の注意」）。
 
 ## テスト観点
 
-テストは `tests/lime_chan/` にあります（`python3 -m unittest discover -s tests/lime_chan -p "*_test.py"`）。
+テストは `tests/lime_chan/` にあります（`python3 -m unittest discover -s tests/lime_chan -p "*_test.py"`）。`core_pipeline_test.py` は、テストの開始時に lime_core_cli と kadoka_usi_engine を cmake で作り、Core の合法手・適用・探索、左右反転、採掘、短い実対局を検査します。
 
 - 失敗記録: 必須項目、範囲、未知の分類、辞書との往復、状態遷移
 - 版管理と manifest: 設定の識別子、系譜、ablation、Preset との分離、manifest ファイルと組み立て関数の一致

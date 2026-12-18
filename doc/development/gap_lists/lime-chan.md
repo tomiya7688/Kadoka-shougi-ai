@@ -51,3 +51,29 @@
 - checkpoint の版管理と ablation の記録（#310）
 - 賢者メリースライム Expert の要求と応答 I/F（#310、#16）
 - 汎用 Preset（#302）との分離の検査（#310、#302）
+
+## 4. 実装後の状態（Issue #310、2026-12-18）
+
+判定は、完了条件 1 件ごとに、コードとテストと実測の有無で付けました。「一部」は、接続点や I/F は作ったが、実体（学習・実対局の規模・Registry）が残るものです。
+
+| 完了条件 | 状態 | 理由と根拠 |
+| --- | --- | --- |
+| 公式AI manifest | 一部 | manifest の実体と検査は達成。Registry への登録は未達（#16） |
+| failure schema / taxonomy | 達成 | `schema.py` のテスト済み |
+| root-cause analysis | 一部 | 規則の候補は実装済み。採掘の記録は浅い探索と深い探索の不一致だけを使う |
+| hard-negative mining | 一部 | 規則は実装済み。採掘は浅い探索と深い探索の不一致の局面に限る |
+| adversarial position generation | 達成 | Core adapter に接続（合法手の近傍、左右反転、探索による採点）。先後反転と駒数の変化は未実装 |
+| focused retraining loop | 未達 | 学習の実体が無い（`train_not_connected`）。失敗率と League の測定は接続済み |
+| regression suite / Hall of Fame | 一部 | 回帰の集合は測定に接続（regression split）。定期の全体ベンチマークは未実行 |
+| held-out generalization gate | 一部 | 5 集合の値は測定で生む。held-out の変種は未作成（親単位の split）。学習が無いので昇格の実例は無い |
+| catastrophic forgetting監視 | 一部 | old_regression を測る経路まで。周期ごとの監視は学習が無いため未実行 |
+| exploiter generation | 一部 | 仕様の生成まで。exploiter の学習は未達 |
+| automatic curriculum | 一部 | 調整の関数は既存。学習が無いので実際の周期では動かない |
+| AI Pool / League A/B | 一部 | usi_match による実対局と、同一計算量の A/B は接続済み。1 組 20 局で実測（候補 2 勝 8 敗 10 分、判定保留）。200 局（ab_min_games）は未達 |
+| Training Center artifact共有I/F | 達成 | `exchange.py` の I/F とテスト。測定の出力を成果物に変換する接続は未実装 |
+| checkpoint/versioning | 一部 | `CheckpointLedger` は既存。測定では checkpoint を作らない（学習が無い） |
+| 賢者メリースライムExpert/feedback I/F | 達成 | `exchange.py` の I/F とテスト（正本は #16。#443 との対応は未確定） |
+| 汎用Failure-driven Presetとの分離 | 一部 | manifest の検査と、#302 の接続点まで。汎用 Preset（#302）は未実装 |
+
+詳細と測定値は [設計書](../../ai/LIME_CHAN_V1.md) の「実接続」「未接続の部分」「実測」を参照します。
+
