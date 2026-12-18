@@ -822,3 +822,15 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_banken_nunu: 番犬ヌーヌーの縄張り・状態遷移・熟知度・手の決定・anchor-start・逸脱分類・来歴・比較検査を提供する（ゲーム非依存）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_banken_nunu tools/banken_nunu/src/banken_nunu.cpp)
+
+target_include_directories(kadoka_banken_nunu PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/banken_nunu/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_banken_nunu_test: 番犬ヌーヌーの純粋ロジック（#202）を検証する], 依存: [kadoka_banken_nunu] }
+  add_executable(kadoka_banken_nunu_test tests/banken_nunu_test.cpp)
+  target_link_libraries(kadoka_banken_nunu_test PRIVATE kadoka_banken_nunu)
+  add_test(NAME kadoka_banken_nunu_test COMMAND kadoka_banken_nunu_test)
+endif()
