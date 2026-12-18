@@ -1,0 +1,32 @@
+{
+  "format": "kadoka.tadashi.manifest.v1",
+  "issue": 318,
+  "id": "tadashi_sanouta",
+  "display_name": "タダシサノウタ",
+  "version": "1",
+  "one_line": "学習するのは強さではない。正しさである。",
+  "target_game": "shogi",
+  "input": {
+    "observation": "盤面の駒識別（升ごとの one-hot）・持ち駒の枚数・手番のみ",
+    "rule_features": [],
+    "forbidden_inputs": ["駒の動きの記述", "禁則の記述", "合法手一覧", "違法理由", "勝敗", "評価値", "定跡手"]
+  },
+  "action_vocabulary": {
+    "move_actions": 13122,
+    "drop_actions": 567,
+    "total": 13689
+  },
+  "reward": {
+    "legal": 1.0,
+    "illegal": -1.0,
+    "sources": ["審判（kadoka_tadashi_judge）の合法・違法の1ビット"]
+  },
+  "forbidden_reward_sources": ["勝敗", "駒得", "王手", "評価値", "強い AI と同じ手", "League の結果"],
+  "league": {
+    "raw_legality_mode": "未実装（#318 後続）",
+    "safe_adapter_mode": "未実装（#318 後続）",
+    "pool_registration": "未実装（#318 後続）"
+  },
+  "checkpoint": {"format": "kadoka.tadashi.checkpoint.v1", "save_load_reset": "実装済み"},
+  "learning_core": "tools/learning_core は未存在。tools/tadashi/model.py が Torch・GPU 自動選択・CPU フォールバックを持つ（GPU 未確認）"
+}

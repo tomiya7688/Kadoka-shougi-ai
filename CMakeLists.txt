@@ -406,6 +406,14 @@ endif()
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
 target_link_libraries(kadoka_position_metrics PRIVATE kadoka_shogi_alpha_beta)
 
+# { 責務: [kadoka_tadashi_judge: タダシサノウタの審判。合法手の判定を1行1要求で返す], 依存: [kadoka_shogi_core] }
+add_executable(kadoka_tadashi_judge tools/tadashi/judge/main.cpp)
+target_link_libraries(kadoka_tadashi_judge PRIVATE kadoka_shogi_core)
+
+add_test(NAME tadashi_test
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tadashi_test.py
+                 $<TARGET_FILE:kadoka_tadashi_judge>)
+
 # { 責務: [kadoka_shogi_opening_provider: 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続を提供する], 依存: [kadoka_shogi_move_selector] }
 add_library(kadoka_shogi_opening_provider tools/opening_provider/src/opening_provider.cpp)
 
