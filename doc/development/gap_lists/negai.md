@@ -28,7 +28,7 @@
 | UCT baseline と Tuned strategy を同条件比較             | #197        | doc/training/TREE_SEARCH_STRATEGY_V1.md                               | tools/tree_strategy（UctStrategy, PuctStrategy）。同条件比較の実行・テスト: なし                                | 部分                         |
 | autotune が Candidate を生成し評価ゲートで promote/reject   | #197        | doc/training/AUTO_TUNING_STRATEGY_V1.md                               | tools/auto_tuning（Random/Grid）。評価ゲート tools/kadoka_best/champion_gate.hpp は未接続                  | 部分（ゲート未接続）                 |
 | 配布物から使用 Dataset・Recipe・探索設定・optimizer・評価結果を追跡    | #197, #14   | doc/training/TRAINING_RECIPE_V1.md, doc/ai/KADOKA_BEST_MANIFEST_V1.md | Recipe/manifest の型はあり。願いの大樹 package（metadata.json 等）: なし                                       | 未実装                        |
-| Kadoka best ai と Dataset Pool を共有しても各 Recipe は独立 | #197, #14   | doc/training/DATASET_REGISTRY_V1.md                                   | tools/dataset_registry あり。Recipe 独立性の検証: なし                                                    | 未確認                        |
+| Kadoka best ai と Dataset Pool を共有しても各 Recipe は独立 | #197, #14   | doc/training/DATASET_REGISTRY_V1.md                                   | 未実装（Recipe 独立性の検証: なし。tools/dataset_registry は共有基盤のみ）                                          | 読了（Issue 本文を確認）            |
 
 ## 2. 本文の実装順（チェックボックス）の状況
 
@@ -56,8 +56,8 @@
 - 配布 package の中身（#197）: tree.dat, source_stats.dat, search_config.json, tuning_state.json, training_recipe.json, evaluation.json, policy/value の任意補助。実体はなし。
 - 学習ループ（#197 の Auto Training 図、#428）: 終局ごと・N局ごとの学習契機、学習前後の同一条件比較、悪化更新の棄却、データセット/チェックポイントの結果への記録は未実装（#428 の完了条件 5 項目すべて未実装）。
 - 探索の履歴対応（#197 の共通基盤として #217 を参照）: history-aware SearchRequest の仕様書と legacy adapter はあり。Runtime→Engine の履歴受け渡し、USI の moves 列からの履歴保持、探索からの千日手・連続王手接続は未実装（#217 の未チェック項目）。
-- 「出力される木の探索ログ」: 探索ログ（root visit distribution・value・confidence）の出力仕様は本文にあるが、設計書・実装ともに未確認（#197）。
-- 「予算切れ時のログ出力」「resign threshold」「expansion threshold」など本文のチューニング対象の多くは、設計書・実装ともに未確認（#197）。
+- 「出力される木の探索ログ」: 探索ログ（root visit distribution・value・confidence）の出力仕様は本文にあり、読了（Issue 本文を確認）。設計書・実装は見つからず、未実装（#197）。
+- 「予算切れ時のログ出力」「resign threshold」「expansion threshold」など本文のチューニング対象の多くは、読了（Issue 本文を確認）。設計書・実装は見つからず、未実装（#197）。
 
 ## 4. 本文の矛盾・未確定（Issue 番号つき）
 

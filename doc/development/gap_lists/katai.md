@@ -37,15 +37,15 @@
 
 ## 2. 設計にあるが未実装（Issue 番号つき）
 
-| Issue | 内容                                                                                | 設計書                                                | 実装                            |
-| ----- | --------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------- |
-| #15   | BadMoveEvaluator 共通 I/F（badness / risk / collapse / confidence、[0,1] 固定、合法手ごとに1件） | #15 本文                                             | 未実装                           |
-| #15   | safety / least-bad selection helper、全候補 unsafe 時の least-bad                       | #15 本文（catalog 記載）                                 | 未実装                           |
-| #198  | 学習 BadMoveEvaluator と悪手教師データ生成                                                    | doc/training/BAD_MOVE_LABEL_GENERATOR_V1.md（生成側）   | 未実装（BadnessHead 等の grep 該当なし） |
-| #199  | Katai 用 Badness / Risk / Collapse Score Fusion                                    | catalog 記載（設計は未確認）                                 | 未実装                           |
-| #379  | 辞書順目的関数（LexicographicObjective、loss-risk → win-conversion → opponent-pressure）    | 設計書未作成（関連 doc/training/AUTO_TUNING_STRATEGY_V1.md） | 未実装                           |
-| #201  | 防御性能ベンチマークと Champion 昇格 Profile（#200 採用条件の基準）                                     | catalog 記載（設計は未確認）                                 | 未実装                           |
-| #498  | 全公式AIの接続仕様レビュー（承認欄は未承認）                                                           | #498 本文                                            | 設計レビューのみ。実装なし                 |
+| Issue | 内容                                                                                | 設計書                                                | 実装                                                                        |
+| ----- | --------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------- |
+| #15   | BadMoveEvaluator 共通 I/F（badness / risk / collapse / confidence、[0,1] 固定、合法手ごとに1件） | #15 本文                                             | 未実装                                                                       |
+| #15   | safety / least-bad selection helper、全候補 unsafe 時の least-bad                       | #15 本文（catalog 記載）                                 | 未実装                                                                       |
+| #198  | 学習 BadMoveEvaluator と悪手教師データ生成                                                    | doc/training/BAD_MOVE_LABEL_GENERATOR_V1.md（生成側）   | 未実装（BadnessHead 等の grep 該当なし）                                             |
+| #199  | Katai 用 Badness / Risk / Collapse Score Fusion                                    | 読了（Issue 本文を確認）                                    | 未実装（汎用の tools/score_fusion/ のみ。Katai 用は無い）                                |
+| #379  | 辞書順目的関数（LexicographicObjective、loss-risk → win-conversion → opponent-pressure）    | 設計書未作成（関連 doc/training/AUTO_TUNING_STRATEGY_V1.md） | 未実装                                                                       |
+| #201  | 防御性能ベンチマークと Champion 昇格 Profile（#200 採用条件の基準）                                     | 読了（Issue 本文を確認）                                    | 未実装（Katai 用 Profile は無い。汎用の tools/defense_metrics/defense_metrics.py は別物） |
+| #498  | 全公式AIの接続仕様レビュー（承認欄は未承認）                                                           | #498 本文                                            | 設計レビューのみ。実装なし                                                             |
 
 ## 3. #200 本文の内容で、完了条件に無いもの（Issue 番号つき）
 
@@ -67,8 +67,8 @@
 
 ## 5. 未確認
 
-- #199・#201・#300・#379 の個別設計書の中身。catalog の記載を基にし、本文は読んでいない。
-- #15 の「実装済み」部品（RiskSearch・MoveSelector）の、Katai 向け呼び出し経路。
+- 読了（Issue 本文を確認）: #199・#201・#300・#379 の本文を読んだ。いずれも本文に個別設計書の所在は書かれておらず、個別設計書は未確認のまま。
+- 読了（コード確認）: #15 の「実装済み」部品（RiskSearch・MoveSelector）の呼び出し経路。Katai 向けの呼び出しは無く、RiskSearch は tools/specialty（fear_state）とテストから、MoveSelector は tools/opening_provider から使われている。
 - 学習データの方針（外部棋譜・大量生成・自己対局の配分）は #200 の範囲外。このリストには含めていない。
 
 ## 承認

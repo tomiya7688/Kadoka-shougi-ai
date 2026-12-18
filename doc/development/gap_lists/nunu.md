@@ -29,26 +29,26 @@
 
 ## 1. 完了条件の表
 
-| 項目                                             | Issue               | 設計書                                                                          | 実装                                                                                                   | 状態                  |
-| ---------------------------------------------- | ------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------- |
-| `OpeningTerritory` の意味と I/F を確定                | #202                | 本文の定義のみ。`doc/ai/banken_nunu/` なし                                             | なし（`OpeningTerritory` の参照なし）                                                                         | 未実装                 |
-| ROUTE / IN / NEAR / OUT の状態遷移を定義               | #202                | 本文は 4 状態。2026-12-16 コメントは CORE / FRINGE / OUTSIDE の 3 ゾーン（後述の矛盾を参照）          | なし                                                                                                   | 未実装                 |
-| 相手の定跡逸脱時の継続 / fallback 境界を定義                   | #202                | 本文に familiarity 方針（high / medium / low）あり。境界の閾値は未定                           | なし                                                                                                   | 未実装（未確定）            |
-| anchor-start 学習方式を定義                           | #202                | 本文に方式の記述あり（anchor snapshot からの self-play）。データ生成器の設計書なし                       | なし                                                                                                   | 未実装                 |
-| deviation mining を Dataset Recipe へ含める         | #202                | 本文とコメント（adversarial boundary training）に記述あり。Recipe の設計書なし                    | なし（`deviation` の該当なし。`tools/training_recipe` に番犬の記述なし）                                               | 未実装                 |
-| provenance schema を定義                          | #202, #323（コメントで接続） | 本文に tag 一覧あり。schema の設計書なし                                                   | なし                                                                                                   | 未実装                 |
-| specialist / familiarity / fallback を交換可能にする   | #202                | 本文に BankenNunuPackage 構成案あり。I/F 設計書なし                                        | なし                                                                                                   | 未実装                 |
-| #74 OpeningProvider との責務境界・再利用方法を文書化           | #202, #74           | `doc/training/OPENING_PROVIDER_V1.md` は OpeningProvider の I/F のみ。番犬との境界の記述なし | `tools/opening_provider`（`OpeningProvider` / `InMemoryOpeningProvider` / `choose_with_opening`）は実装済み | 境界文書は未作成            |
-| 通常学習 / OpeningProvider-only baseline との比較方法を定義 | #202                | 本文の評価指標一覧あり。閾値は「実測後に定義」と記載                                                   | なし                                                                                                   | 未実装（未確定）            |
-| 将棋以外へ転用可能なゲーム非依存境界を維持                          | #202                | 本文の抽象概念（route / anchor / territory / deviation / familiarity）あり              | 番犬固有の境界コードなし                                                                                         | 未実装                 |
-| `doc/ai/banken_nunu/` に日本語正本を作成                | #202                | **なし**（ディレクトリ不存在を確認）                                                         | —                                                                                                    | 未作成                 |
-| 後続実装 Issue へ分割                                 | #202                | 本文の「実装分割候補」9 項目（番号なし）                                                        | —                                                                                                    | 未分割（子 Issue 番号は未確認） |
+| 項目                                             | Issue               | 設計書                                                                          | 実装                                                                                                   | 状態                                  |
+| ---------------------------------------------- | ------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `OpeningTerritory` の意味と I/F を確定                | #202                | 本文の定義のみ。`doc/ai/banken_nunu/` なし                                             | なし（`OpeningTerritory` の参照なし）                                                                         | 読了（Issue 本文を確認）・未実装                 |
+| ROUTE / IN / NEAR / OUT の状態遷移を定義               | #202                | 本文は 4 状態。2026-12-16 コメントは CORE / FRINGE / OUTSIDE の 3 ゾーン（後述の矛盾を参照）          | なし                                                                                                   | 読了（Issue 本文を確認）・未実装                 |
+| 相手の定跡逸脱時の継続 / fallback 境界を定義                   | #202                | 本文に familiarity 方針（high / medium / low）あり。境界の閾値は未定                           | なし                                                                                                   | 読了（Issue 本文を確認）・未実装（未確定）            |
+| anchor-start 学習方式を定義                           | #202                | 本文に方式の記述あり（anchor snapshot からの self-play）。データ生成器の設計書なし                       | なし                                                                                                   | 読了（Issue 本文を確認）・未実装                 |
+| deviation mining を Dataset Recipe へ含める         | #202                | 本文とコメント（adversarial boundary training）に記述あり。Recipe の設計書なし                    | なし（`deviation` の該当なし。`tools/training_recipe` に番犬の記述なし）                                               | 読了（Issue 本文を確認）・未実装                 |
+| provenance schema を定義                          | #202, #323（コメントで接続） | 本文に tag 一覧あり。schema の設計書なし                                                   | なし                                                                                                   | 読了（Issue 本文を確認）・未実装                 |
+| specialist / familiarity / fallback を交換可能にする   | #202                | 本文に BankenNunuPackage 構成案あり。I/F 設計書なし                                        | なし                                                                                                   | 読了（Issue 本文を確認）・未実装                 |
+| #74 OpeningProvider との責務境界・再利用方法を文書化           | #202, #74           | `doc/training/OPENING_PROVIDER_V1.md` は OpeningProvider の I/F のみ。番犬との境界の記述なし | `tools/opening_provider`（`OpeningProvider` / `InMemoryOpeningProvider` / `choose_with_opening`）は実装済み | 読了（Issue 本文を確認）・境界文書は未作成            |
+| 通常学習 / OpeningProvider-only baseline との比較方法を定義 | #202                | 本文の評価指標一覧あり。閾値は「実測後に定義」と記載                                                   | なし                                                                                                   | 読了（Issue 本文を確認）・未実装（未確定）            |
+| 将棋以外へ転用可能なゲーム非依存境界を維持                          | #202                | 本文の抽象概念（route / anchor / territory / deviation / familiarity）あり              | 番犬固有の境界コードなし                                                                                         | 読了（Issue 本文を確認）・未実装                 |
+| `doc/ai/banken_nunu/` に日本語正本を作成                | #202                | **なし**（ディレクトリ不存在を確認）                                                         | —                                                                                                    | 読了（Issue 本文を確認）・未作成                 |
+| 後続実装 Issue へ分割                                 | #202                | 本文の「実装分割候補」9 項目（番号なし）                                                        | —                                                                                                    | 読了（Issue 本文を確認）・未分割（子 Issue 番号は未確認） |
 
 ## 2. 設計にあるが未実装（Issue 番号つき）
 
 | 設計要素                                                                                                    | 根拠                   | 関連 Issue                        | 実装                               |
 | ------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------- | -------------------------------- |
-| 評価指標一式（in / near / out 勝率、canonical 完走率、逸脱応答、fallback 使用率、coverage、branch diversity、unseen 系、推論時間・メモリ）  | #202 本文              | #202、#323（League GUI 表示のコメント）   | 未実装。#323 の状態は未確認                 |
+| 評価指標一式（in / near / out 勝率、canonical 完走率、逸脱応答、fallback 使用率、coverage、branch diversity、unseen 系、推論時間・メモリ）  | #202 本文              | #202、#323（League GUI 表示のコメント）   | 未実装。#323 は open（読了（Issue 本文を確認）） |
 | Territory frontier benchmark（anchor から距離を離した局面集合で specialist 優位の消失点を測る）                                 | #202 コメント 2026-12-15 | #202、#323                       | 未実装                              |
 | Specialist Supremacy gate（`SpecialistEloDelta(zone) > 0`、CORE は十分な margin）                              | #202 コメント 2026-12-16 | #202（方針は #341 等にも適用と記載）         | 未実装                              |
 | Territory collapse detection（定跡通りに進んで内部で負ける場合を最重要 failure として保存）                                        | #202 コメント 2026-12-16 | #202                            | 未実装                              |
@@ -70,14 +70,14 @@
 07. **後続 Issue（#202）**: 完了条件は「後続実装 Issue へ分割」だが、本文の分割候補 9 項目に Issue 番号がない。番犬固有の子 Issue は確認できず、未確認。
 08. **関連 Issue（#202 本文）**: Related の #34・#37 は closed。#16・#98・#197・#74 は open。Related の意味（依存か参考か）は本文に記載なし。
 09. **依存（#202 実装仕様 v2）**: 履歴付き局面の基盤 #217 が open のため、着手順が未確定。
-10. **#323 の状態**: コメントで接続先として参照されているが、状態は未確認。
+10. **#323 の状態**: 読了（Issue 本文を確認）。#323 は open で、Parent は #205。コメントで接続先として参照されている。
 
 ## 4. 未確認
 
-- #323 の状態と内容（コメントでのみ参照）。
-- `tools/opening_provider` が「ゲーム非依存」かどうか（コードの詳細は未読）。
-- 番犬固有の子 Issue が別途存在するか（本文・一覧・#202 を参照する Issue を確認したが、番犬固有の子 Issue は見つからず）。
-- 状態遷移・逸脱境界の詳細を `tools/` の既存実装が満たすか（`tools/specialty` 等の既存ファイルは番犬の名前では参照されていない。内容は未読）。
+- 読了（Issue 本文を確認）: #323 は open（Parent #205）。League GUI の表示・比較・Promotion の完了条件を確認。
+- `tools/opening_provider` が「ゲーム非依存」かどうか: 未確認（理由: 実装全体は未読。ヘッダでは shogi::Move と shogi の MoveSelector に依存）。
+- 読了（Issue 一覧）: 番犬固有の子 Issue は、タイトル検索（番犬・ヌーヌー・Territory・縄張り・定跡）で #202 以外に見つからず。本文に #202 を含む Issue も確認済み。
+- 状態遷移・逸脱境界の詳細を `tools/` の既存実装が満たすか: 未確認（理由: `tools/specialty` 等の既存ファイルの内容は未読。番犬の名前では参照されていない）。
 
 ## 承認
 

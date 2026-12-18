@@ -20,15 +20,15 @@
 
 ## 1. 完了条件の表
 
-| 項目                              | Issue | 設計書                                                                  | 実装                                                                                                                         | 状態              |
-| ------------------------------- | ----- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| evaluator（候補手評価の I/F）           | #57   | 未作成。`doc/ai/mine_learning/PATH_HISTORY_V1.md` は履歴形式のみで、評価器 I/F の記述なし | 未実装（`tools/` と `ai_package/` に評価器なし）                                                                                       | 未実装             |
-| path input（現局面＋PathHistory の入力） | #57   | `doc/ai/mine_learning/PATH_HISTORY_V1.md`（履歴の保存と復元のみ）                | `ai_package/include/kadoka/ai_package/path_history.hpp` の `PathHistory` は存在。評価器への入力経路は無し                                   | 未実装（履歴部品のみ）     |
-| fallback（空モデル時の退避）              | #57   | 未作成                                                                  | 未実装                                                                                                                        | 未実装             |
-| tests（#57 用）                    | #57   | `PATH_HISTORY_V1` の「確認」節は履歴の試験のみ                                     | `tests/path_history_test.cpp` は履歴のみ。評価器のテストは無し                                                                             | 未実装             |
-| sample schema                   | #58   | `doc/training/TRAINING_SAMPLE_V1.md`（schema 節）                       | `tools/training_sample/include/kadoka/training_sample/training_sample.hpp`（`TrainingSample`、`kSchemaVersion = 1`）          | 実装あり（未確認: 実行結果） |
-| exporter                        | #58   | `doc/training/TRAINING_SAMPLE_V1.md`（書き出し節）                          | `training_sample.hpp` の `export_json_lines`、`tools/training_sample/src/training_sample.cpp`                                | 実装あり（未確認: 実行結果） |
-| round-trip tests                | #58   | `doc/training/TRAINING_SAMPLE_V1.md`（検証規則）                           | `tests/training_sample_test.cpp` の `test_round_trip`、`test_path_history_identity`、`test_exporter`、`test_json_lines_stream` | 実装あり（未確認: 実行結果） |
+| 項目                              | Issue | 設計書                                                                  | 実装                                                                                                                         | 状態                                                |
+| ------------------------------- | ----- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| evaluator（候補手評価の I/F）           | #57   | 未作成。`doc/ai/mine_learning/PATH_HISTORY_V1.md` は履歴形式のみで、評価器 I/F の記述なし | 未実装（`tools/` と `ai_package/` に評価器なし）                                                                                       | 読了（Issue 本文を確認）／未実装                               |
+| path input（現局面＋PathHistory の入力） | #57   | `doc/ai/mine_learning/PATH_HISTORY_V1.md`（履歴の保存と復元のみ）                | `ai_package/include/kadoka/ai_package/path_history.hpp` の `PathHistory` は存在。評価器への入力経路は無し                                   | 読了（Issue 本文を確認）／未実装（履歴部品のみ）                       |
+| fallback（空モデル時の退避）              | #57   | 未作成                                                                  | 未実装                                                                                                                        | 読了（Issue 本文を確認）／未実装                               |
+| tests（#57 用）                    | #57   | `PATH_HISTORY_V1` の「確認」節は履歴の試験のみ                                     | `tests/path_history_test.cpp` は履歴のみ。評価器のテストは無し                                                                             | 読了（Issue 本文を確認）／未実装                               |
+| sample schema                   | #58   | `doc/training/TRAINING_SAMPLE_V1.md`（schema 節）                       | `tools/training_sample/include/kadoka/training_sample/training_sample.hpp`（`TrainingSample`、`kSchemaVersion = 1`）          | 読了（Issue 本文を確認）／実装済み（上の実装列のパス）。実行結果は未確認（実行テスト未実施） |
+| exporter                        | #58   | `doc/training/TRAINING_SAMPLE_V1.md`（書き出し節）                          | `training_sample.hpp` の `export_json_lines`、`tools/training_sample/src/training_sample.cpp`                                | 読了（Issue 本文を確認）／実装済み（上の実装列のパス）。実行結果は未確認（実行テスト未実施） |
+| round-trip tests                | #58   | `doc/training/TRAINING_SAMPLE_V1.md`（検証規則）                           | `tests/training_sample_test.cpp` の `test_round_trip`、`test_path_history_identity`、`test_exporter`、`test_json_lines_stream` | 読了（Issue 本文を確認）／実装済み（上の実装列のパス）。実行結果は未確認（実行テスト未実施） |
 
 補足:
 
@@ -51,7 +51,7 @@
 - #57: 実装範囲に「history feature hook」「candidate ranking」があるが、完了条件は「evaluator / path input / fallback / tests」で、hook と ranking が完了条件に無い。ranking の出力形式（スコア順か並び順か）も未定。
 - #57・#58: 採用条件の「既存本文の優先順位・制約を維持する」は、どの本文・どの制約を指すか特定できない。判定基準として使えない。
 - #57・#58: 採用条件の閾値は「実測後に定義」とあり、未確定。非目標（#57「局面のみへの退化」、#58「経路欠落」）を測る指標も閾値が無い。
-- #57・#58: 関連 Issue として #17 が挙がっている。#17 の本文・カタログ見出しを確認できず、未確認。
+- #57・#58: 関連 Issue として #17 が挙がっている。#17 は本文を読了（Issue 本文を確認）。`doc/ai_catalog/` に `#17` の記載は見つからず、カタログ見出しは未確認。
 - #58: 実装範囲に「model/version」があり、完了条件には無い。設計書（`model_id`・`model_version` 必須）と実装には含まれており、矛盾ではないが完了条件の書き方が不足。
 
 ## 4. 次の作業（参考）
