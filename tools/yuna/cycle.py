@@ -33,6 +33,7 @@ from privileged_distill.student import StudentNet  # noqa: E402
 
 from yuna.bundle import save_bundle  # noqa: E402
 from yuna.config import yuna_schema  # noqa: E402
+from yuna.kadoka_match import run_kadoka_match  # noqa: E402
 from yuna.kadoka_teacher import KadokaSearchExpert  # noqa: E402
 from yuna.match_gate import gate_from_match, read_games  # noqa: E402
 from yuna.pipeline import run_yuna_training  # noqa: E402
@@ -47,6 +48,7 @@ NAME_G1 = "yuna-g1"
 # 教師サンプルに使う各局の先頭の手数（時間の都合の仮の値、#316 実測後に定義）
 DEFAULT_SAMPLE_PLIES = 80
 DEFAULT_MAX_PLIES = 320  # 仮の値 #316（温度付き選択で手数上限に届く局を減らし、駒割裁定の前に決着を増やす）
+KADOKA_MATCH_GAMES = 40  # 仮の値 #316（Kadoka 探索との対局の局数。偶数で開始局面を 20 通りにする）
 DEFAULT_TEMPERATURE = 1.0  # 仮の値 #316（方策の 1/T 乗でサンプリングし、同一手の循環を避ける）
 
 
@@ -68,6 +70,7 @@ def match_config(name_a: str, bundle_a: Path, name_b: str, bundle_b: Path, games
             "seed": seed,
             "max_plies": max_plies,
             "opening_plies": 8,
+            "opening_mode": "random_legal",
             "jobs": 1,
             "pass_threshold": 0.55,
             "go": {"nodes": 1},
@@ -229,8 +232,11 @@ def run_cycle(
         "selfplay_reasons": dict(Counter(str(r.get("reason")) for r in games)),
         "gate_reasons": dict(Counter(str(r.get("reason")) for r in read_games(match["games_path"]))),
     }
+    champion_out = g1 if gate.passed else g0
+    result["champion_bundle"] = str(workdir / "champion.bundle")
+    save_bundle(workdir / "champion.bundle", champion_out, N_IN, POLICY_DIM, width, depth)
     (workdir / "cycle_result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-    return result, (g1 if gate.passed else g0)
+    return result, champion_out
 
 
 # {
@@ -282,6 +288,18 @@ def run_league(
             leakage_samples=leakage_samples,
         )
         result["cycle"] = k
+        kadoka = run_kadoka_match(
+            workdir / f"cycle{k}" / "champion.bundle",
+            kadoka_engine,
+            workdir / f"cycle{k}" / "kadoka_match",
+            games=KADOKA_MATCH_GAMES,
+            max_plies=max_plies,
+            seed=seed + 100 * k + 7,
+            temperature=temperature,
+            deploy_units=float(parameter_count(champion)),
+            baseline_units=float(parameter_count(champion)),
+        )
+        result["kadoka_match"] = kadoka
         results.append(result)
         (workdir / "league_result.json").write_text(json.dumps(results, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     return results

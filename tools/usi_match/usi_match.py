@@ -212,6 +212,10 @@ def validate_config(cfg):
     _require_int(match, "opening_plies", 0, "match.opening_plies")
     if match["opening_plies"] >= match["max_plies"]:
         raise ConfigError("match.opening_plies は match.max_plies より小さくしてください")
+    # opening_mode: "engine"（既定。エンジンの候補から乱数で選ぶ）か "random_legal"（python-shogi の合法手から一様乱数で選ぶ。候補を返さないエンジン向け。Issue #316）
+    match.setdefault("opening_mode", "engine")
+    if match["opening_mode"] not in ("engine", "random_legal"):
+        raise ConfigError("match.opening_mode は engine か random_legal にしてください")
     match.setdefault("jobs", 1)
     _require_int(match, "jobs", 1, "match.jobs")
     match.setdefault("timeout_margin_ms", 5000)
@@ -570,13 +574,37 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
 
 
 # {
-#   "責務": {"_make_opening": "エンジンの上位候補から乱数で開始局面を作る"},
-#   "処理": ["MultiPV を設定する", "手番エンジンへ go nodes 1000 する", "候補から乱数で 1 手選ぶ", "opening_plies 手まで繰り返す", "終局手が出たら開始局面を作り直す（最大 OPENING_RETRY_MAX 回）"],
-#   "引数": {"engines": "a/b のエンジン", "sides": "先手・後手の担当", "match": "match 設定", "rng": "乱数（作り直しでも同じものを使う）"},
+#   "責務": {"_make_opening_random_legal": "python-shogi の合法手から一様乱数で開始局面を作る（局ごとに seed と番号で変わる。Issue #316）"},
+#   "処理": ["平手から opening_plies 手まで、合法手を昇順に並べて乱数で 1 手ずつ選ぶ", "選んだ手を局面に進める"],
+#   "引数": {"match": "match 設定", "rng": "pair ごとの乱数"},
+#   "戻り値": {"moves": "開始局面の手列（USI）"},
+#   "エラー": {"EngineStartError": "合法手が無くなった"}
+# }
+def _make_opening_random_legal(match, rng):
+    import shogi
+
+    board = shogi.Board()
+    moves = []
+    for _ in range(match["opening_plies"]):
+        legal = sorted(move.usi() for move in board.legal_moves)
+        if not legal:
+            raise EngineStartError("開始局面の生成中に合法手が無くなりました")
+        pick = rng.choice(legal)
+        board.push(shogi.Move.from_usi(pick))
+        moves.append(pick)
+    return moves
+
+
+# {
+#   "責務": {"_make_opening": "エンジンの上位候補から乱数で開始局面を作る（opening_mode が random_legal なら合法手から作る）"},
+#   "処理": ["opening_mode が random_legal なら _make_opening_random_legal へ渡す", "MultiPV を設定する", "手番エンジンへ go nodes 1000 する", "候補から乱数で 1 手選ぶ", "opening_plies 手まで繰り返す", "終局手が出たら開始局面を作り直す（最大 OPENING_RETRY_MAX 回）"],
+#   "引数": {"engines": "対局のエンジン", "sides": "先後の対応", "match": "match 設定", "rng": "開始局面用の乱数"},
 #   "戻り値": {"moves": "開始局面の手列"},
-#   "エラー": {"EngineStartError": "候補が得られない・応答がない・終了・作り直しても終局手しか出ない"}
+#   "エラー": {"EngineStartError": "開始局面を作れない"}
 # }
 def _make_opening(engines, sides, match, rng):
+    if match.get("opening_mode") == "random_legal":
+        return _make_opening_random_legal(match, rng)
     # MultiPV の設定送信中に終了したエンジンは起動失敗として扱う
     try:
         for e in engines.values():

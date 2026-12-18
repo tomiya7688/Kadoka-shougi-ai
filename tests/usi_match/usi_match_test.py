@@ -441,6 +441,45 @@ class MatchTest(unittest.TestCase):
             self.assertEqual(usi_match.main(["--config", cfg_path, "--out", out, "--require-pass"]), 3)
             self.assertEqual(usi_match.main(["--config", os.path.join(d, "none.json"), "--out", out]), 1)
 
+class OpeningModeTest(unittest.TestCase):
+    # {
+    #   "責務": {"test_random_legal_openings_vary_and_repeat": "random_legal の開始局面は seed と番号で変わり、同じ seed・番号では同じになることを確かめる"},
+    #   "処理": ["同じ seed で番号 0 と 1 の開始局面を作り、違うことを確かめる", "同じ seed と番号で作り直し、同じことを確かめる", "開始局面の各手が合法であることを確かめる"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "補足": "局数 40 の判定で開始局面が 20 通りになることの前提（Issue #316）"
+    # }
+    def test_random_legal_openings_vary_and_repeat(self):
+        import shogi
+
+        match = {"opening_plies": 8}
+        openings = {}
+        for pair in range(3):
+            rng = random.Random(f"316:{pair}")
+            openings[pair] = usi_match._make_opening_random_legal(match, rng)
+        self.assertEqual(len({tuple(v) for v in openings.values()}), 3)
+        again = usi_match._make_opening_random_legal(match, random.Random("316:1"))
+        self.assertEqual(again, openings[1])
+        board = shogi.Board()
+        for usi in openings[0]:
+            move = shogi.Move.from_usi(usi)
+            self.assertIn(move, list(board.legal_moves))
+            board.push(move)
+
+    # {
+    #   "責務": {"test_opening_mode_is_validated": "opening_mode の既定と不正な値を確かめる"},
+    #   "処理": ["既定は engine になることを確かめる", "random_legal は通ることを確かめる", "未知の値は ConfigError になることを確かめる"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "補足": ""
+    # }
+    def test_opening_mode_is_validated(self):
+        self.assertEqual(usi_match.validate_config(make_cfg(engine("a"), engine("b")))["match"]["opening_mode"], "engine")
+        cfg = usi_match.validate_config(make_cfg(engine("a"), engine("b"), opening_mode="random_legal"))
+        self.assertEqual(cfg["match"]["opening_mode"], "random_legal")
+        with self.assertRaises(usi_match.ConfigError):
+            usi_match.validate_config(make_cfg(engine("a"), engine("b"), opening_mode="bogus"))
+
 
 if __name__ == "__main__":
     unittest.main()
