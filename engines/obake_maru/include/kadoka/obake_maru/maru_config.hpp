@@ -18,6 +18,7 @@ namespace kadoka::shogi::obake_maru {
     "king_pressure_bonus": "移動先が敵玉に隣接する手への加点",
     "self_loss_penalty": "移動先が敵駒に隣接する非玉の手への減点（すぐ取られそうな手）",
     "king_danger_penalty": "玉を敵駒に隣接する場所へ動かす手への減点",
+    "check_response_bonus": "王手を受けている時、その手で王手が解けることへの加点（加点のみで、候補を除く条件にはしない）",
     "intuition_amplitude": "seed 由来のノイズ（±この値）の振れ幅"
   },
   "補足": [
@@ -27,16 +28,17 @@ namespace kadoka::shogi::obake_maru {
 }
 */
 struct MaruWeights {
-    double capture_bonus = 30.0;       // 仮の値（#203）
-    double promotion_bonus = 5.0;      // 仮の値（#203）
-    double forward_bonus = 2.0;        // 仮の値（#203）
-    double attack_bonus = 8.0;         // 仮の値（#203）
-    double abundance_bias = 3.0;       // 仮の値（#203）
-    double scarcity_bias = 2.0;        // 仮の値（#203）
-    double king_pressure_bonus = 10.0; // 仮の値（#203）
-    double self_loss_penalty = 12.0;   // 仮の値（#203）
-    double king_danger_penalty = 6.0;  // 仮の値（#203）
-    double intuition_amplitude = 4.0;  // 仮の値（#203）
+    double capture_bonus = 30.0;        // 仮の値（#203）
+    double promotion_bonus = 5.0;       // 仮の値（#203）
+    double forward_bonus = 2.0;         // 仮の値（#203）
+    double attack_bonus = 8.0;          // 仮の値（#203）
+    double abundance_bias = 3.0;        // 仮の値（#203）
+    double scarcity_bias = 2.0;         // 仮の値（#203）
+    double king_pressure_bonus = 10.0;  // 仮の値（#203）
+    double self_loss_penalty = 12.0;    // 仮の値（#203）
+    double king_danger_penalty = 6.0;   // 仮の値（#203）
+    double check_response_bonus = 40.0; // 仮の値（#203）
+    double intuition_amplitude = 4.0;   // 仮の値（#203）
 };
 
 /*

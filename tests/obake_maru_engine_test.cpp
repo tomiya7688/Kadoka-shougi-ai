@@ -1,3 +1,4 @@
+#include "kadoka/attack.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/obake_maru/maru_candidate_generator.hpp"
 #include "kadoka/obake_maru/maru_engine.hpp"
@@ -203,6 +204,79 @@ void test_capture_bonus_ignores_piece_value() {
 }
 
 // {
+//   責務: [test_check_response_bonus: 王手を解く手だけに check_response_bonus が入る],
+//   処理: [1: 飛の利きが玉に届く局面で、玉が利きの外へ逃げる手と利きの上に留まる手を採点する 2: 王手でない局面では加点されない],
+//   引数: [],
+//   戻り値: []
+// }
+void test_check_response_bonus() {
+    // 先手玉 5i を、5a の後手飛が王手している
+    const Position checked = Position::from_sfen("4r4/9/9/9/9/9/9/9/4K4 b - 1");
+    const Position quiet = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    const MaruCandidate escape{Move{Square{5, 9}, Square{4, 9}, PieceType::None, false}, PieceType::King, false};
+    const MaruCandidate stay{Move{Square{5, 9}, Square{5, 8}, PieceType::None, false}, PieceType::King, false};
+    const MaruLocalScorer scorer(MaruConfig{});
+    const auto response_value = [&scorer](const Position& position, const MaruCandidate& candidate) {
+        MaruRandom rng(1);
+        const MaruScore score = scorer.score(position, candidate, rng);
+        for (const auto& c : score.contributions) {
+            if (c.feature == MaruFeature::CheckResponseBonus) {
+                return c.value;
+            }
+        }
+        return -1.0;
+    };
+    check(response_value(checked, escape) > 0.0, "a king move that leaves the check must get check_response_bonus");
+    check(response_value(checked, stay) == 0.0, "a king move that stays in check must not get check_response_bonus");
+    check(response_value(quiet, escape) == 0.0, "without check the bonus must stay at zero");
+}
+
+// {
+//   責務: [test_check_candidates_resolve: 王手を受けた時の候補は、全て王手を解く手だけになる],
+//   処理: [1: 飛の王手を受ける局面で候補を生成する 2: 全候補の後に玉が取られないことを確かめる 3: 玉が利きの上に留まる手が無いことを確かめる],
+//   引数: [],
+//   戻り値: []
+// }
+void test_check_candidates_resolve() {
+    // 先手玉 5i を、5a の後手飛が王手している。合駒は無いので、玉の逃げだけが解く手
+    const Position checked = Position::from_sfen("4r4/9/9/9/9/9/9/9/4K4 b - 1");
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        MaruRandom rng(seed);
+        const std::vector<MaruCandidate> candidates = MaruCandidateGenerator{}.generate(checked, MaruConfig{}, rng);
+        check(!candidates.empty(), "a checked king must still have a resolving candidate");
+        for (const MaruCandidate& candidate : candidates) {
+            check(!is_in_check(checked.after_move(candidate.move), Color::Black),
+                  "every candidate under check must resolve the check");
+        }
+    }
+}
+
+// {
+//   責務: [test_retry_learns_from_rejection: 拒否された二歩と止まりマスは、同じ局面の残りの候補から同じ原因の候補を除く],
+//   処理: [1: 5 筋に歩がある局面で、5 筋の歩打ちが拒否されたと記録する 2: 同じ筋の歩打ちは除かれ、別の筋は除かれない 3: 敵駒の手前で止まる滑りが拒否されると、その止まりマスを越える候補が除かれる],
+//   引数: [],
+//   戻り値: []
+// }
+void test_retry_learns_from_rejection() {
+    MaruRetryState retry;
+    const Position pawn_file = Position::from_sfen("4k4/9/9/9/9/9/4P4/9/4K4 b P 1");
+    retry.record_rejection(pawn_file, Move{std::nullopt, Square{5, 5}, PieceType::Pawn, false});
+    check(retry.is_excluded_by_learning(pawn_file, Move{std::nullopt, Square{5, 4}, PieceType::Pawn, false}),
+          "a rejected nifu must exclude other pawn drops on the same file");
+    check(!retry.is_excluded_by_learning(pawn_file, Move{std::nullopt, Square{4, 4}, PieceType::Pawn, false}),
+          "a rejected nifu must not exclude pawn drops on other files");
+
+    // 5i の飛が 5g の敵歩を越えて 5c へ進む手が拒否されると、5g を止まりマスとして覚える
+    MaruRetryState blockers;
+    const Position rook_line = Position::from_sfen("4k4/9/9/9/9/9/4p4/9/4R4 b - 1");
+    blockers.record_rejection(rook_line, Move{Square{5, 9}, Square{5, 3}, PieceType::None, false});
+    check(blockers.is_excluded_by_learning(rook_line, Move{Square{5, 9}, Square{5, 5}, PieceType::None, false}),
+          "a move passing the learned blocker must be excluded");
+    check(!blockers.is_excluded_by_learning(rook_line, Move{Square{5, 9}, Square{5, 8}, PieceType::None, false}),
+          "a move that does not pass the learned blocker must not be excluded");
+}
+
+// {
 //   責務: [test_abundance_and_scarcity: 多く見える駒は「たくさん」、1枚だけの駒は「希少」として扱う],
 //   処理: [1: 歩 4 枚の局面で歩を動かす 2: abundance が入り歩専用の文言になる 3: 金 1 枚は scarcity になる],
 //   引数: [],
@@ -261,7 +335,7 @@ void test_feature_contributions_and_trace() {
             ++selected;
         }
         if (candidate.scored) {
-            check(candidate.contributions.size() == 10, "every scored candidate must have 10 feature values");
+            check(candidate.contributions.size() == 11, "every scored candidate must have 11 feature values");
         }
     }
     check(selected == 1, "exactly one candidate must be selected");
@@ -505,6 +579,9 @@ int main() {
         test_nifu_knowledge();
         test_capture_bonus_ignores_piece_value();
         test_abundance_and_scarcity();
+        test_check_response_bonus();
+        test_check_candidates_resolve();
+        test_retry_learns_from_rejection();
         test_feature_contributions_and_trace();
         test_same_seed_same_decision();
         test_budget_and_fruit_thought();

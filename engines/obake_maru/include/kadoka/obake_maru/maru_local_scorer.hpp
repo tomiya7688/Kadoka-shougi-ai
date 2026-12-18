@@ -31,6 +31,7 @@ enum class MaruFeature : std::uint8_t {
     KingPressureBonus,
     SelfLossPenalty,
     KingDangerPenalty,
+    CheckResponseBonus,
     MaruIntuition,
 };
 
@@ -50,6 +51,7 @@ enum class MaruReasonCode : std::uint8_t {
     KingPressure,
     SelfLoss,
     KingDanger,
+    CheckResponse,
     Intuition,
     Fallback,
 };

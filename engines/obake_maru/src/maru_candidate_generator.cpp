@@ -1,5 +1,7 @@
 #include "kadoka/obake_maru/maru_candidate_generator.hpp"
 
+#include "kadoka/attack.hpp"
+
 #include <array>
 #include <utility>
 
@@ -223,6 +225,23 @@ void make_candidates(std::vector<MaruCandidate>& out, Square from, Square to, Pi
     }
 }
 
+/*
+{
+  "責務": { "resolves_check": "手番側の玉が、その手の後に王手を受けないかを判定する（王手を受けている時の候補の保証）" },
+  "処理": ["手を指した後の局面で、手番側の玉が敵の利きに入らないかを調べる"],
+  "引数": {
+    "position": "観測した局面",
+    "move": "試す手",
+    "side": "手番側の色"
+  },
+  "戻り値": { "resolves": "その手で王手が解けるなら真" },
+  "補足": ["擬似合法の判定（玉が取られない）であり、合法性は Core が判定する（#203）"]
+}
+*/
+bool resolves_check(const Position& position, const Move& move, Color side) {
+    return !is_in_check(position.after_move(move), side);
+}
+
 } // namespace
 
 /*
@@ -233,6 +252,7 @@ void make_candidates(std::vector<MaruCandidate>& out, Square from, Square to, Pi
     "歩幅 1 の動きで移動先を作る",
     "滑る駒は、設定に応じて途中の駒を無視して進む",
     "持ち駒を打つ候補を作る",
+    "王手を受けている時は、見落としを使わず、王手を解く候補だけを残す（#216）",
     "候補列を Fisher-Yates で混ぜる"
   ],
   "引数": {
@@ -249,6 +269,8 @@ std::vector<MaruCandidate> MaruCandidateGenerator::generate(const Position& posi
                                                             MaruRandom& rng) const {
     std::vector<MaruCandidate> out;
     const Color side = position.side_to_move();
+    // 王手を受けている時は、玉に届く利きが見えているので、敵駒で止まる滑りと二歩の見落としを使わない（#216）
+    const bool in_check = is_in_check(position, side);
 
     // 盤上の自駒からの移動
     for (std::uint8_t rank = 1; rank <= 9; ++rank) {
@@ -291,8 +313,9 @@ std::vector<MaruCandidate> MaruCandidateGenerator::generate(const Position& posi
                         // 敵駒は取る候補として作る
                         make_candidates(out, from, to, piece.type, side);
                         // 敵駒で止まることを見落とすか（seed 由来、千分率）。見落とすと先の違法な候補が出る
-                        if (!config.sliding_ignores_blockers ||
-                            rng.next_below(1000) >= config.enemy_blocker_miss_permille) {
+                        const bool overlooks = !in_check && config.sliding_ignores_blockers &&
+                                               rng.next_below(1000) < config.enemy_blocker_miss_permille;
+                        if (!overlooks) {
                             break;
                         }
                         continue;
@@ -307,8 +330,8 @@ std::vector<MaruCandidate> MaruCandidateGenerator::generate(const Position& posi
     std::array<bool, 9> nifu_known{};
     for (std::uint8_t file = 1; file <= 9; ++file) {
         const bool has_pawn = has_own_pawn_on_file(position, side, file);
-        const bool missed =
-            config.drops_ignore_restrictions && has_pawn && rng.next_below(1000) < config.nifu_miss_permille;
+        const bool missed = !in_check && config.drops_ignore_restrictions && has_pawn &&
+                            rng.next_below(1000) < config.nifu_miss_permille;
         nifu_known[file - 1] = has_pawn && !missed;
     }
 
@@ -334,6 +357,18 @@ std::vector<MaruCandidate> MaruCandidateGenerator::generate(const Position& posi
                 out.push_back(MaruCandidate{Move{std::nullopt, to, type, false}, type, true});
             }
         }
+    }
+
+    // 王手を受けている時は、王手を解く候補だけを残す（候補生成の段階での保証。#216）
+    // 解けない候補は作られても除くため、王手中の違法提案は見落としに由来しない
+    if (in_check) {
+        std::vector<MaruCandidate> resolving;
+        for (const MaruCandidate& candidate : out) {
+            if (resolves_check(position, candidate.move, side)) {
+                resolving.push_back(candidate);
+            }
+        }
+        out = std::move(resolving);
     }
 
     // 候補の順序を seed 由来で混ぜる（予算不足時に評価される候補を seed で変えるため）
