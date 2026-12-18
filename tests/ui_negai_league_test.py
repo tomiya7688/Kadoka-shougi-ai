@@ -58,6 +58,14 @@ class NegaiApiTest(unittest.TestCase):
         connection.request("GET", "/negai_league/index.html")
         self.assertEqual(connection.getresponse().status, 200)
 
+    def test_integrated_page_is_served(self):
+        # 統合の画面（D-58）の外枠と、組み込む部品・タブの script が配信できること
+        for path in ("/integrated/index.html", "/integrated/app.js", "/integrated/style.css", "/negai_league/panel.js"):
+            connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            connection.request("GET", path)
+            self.assertEqual(connection.getresponse().status, 200, path)
+            connection.close()
+
     def test_rejects_unknown_command(self):
         if not self.service:
             self.skipTest("NEGAI_LEAGUE_SERVICE is not set")
