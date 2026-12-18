@@ -42,8 +42,8 @@ ReplayBuffer::ReplayBuffer(std::size_t capacity_per_source) : capacity_(capacity
   "戻り値": "なし"
 }
 */
-void ReplayBuffer::add(const std::string& source, TrainExample example) {
-    std::deque<TrainExample>& bucket = sources_[source];
+void ReplayBuffer::add(const std::string& source, ExItSample example) {
+    std::deque<ExItSample>& bucket = sources_[source];
     bucket.push_back(std::move(example));
     while (bucket.size() > capacity_)
         bucket.pop_front();
@@ -82,16 +82,16 @@ std::size_t ReplayBuffer::size_of(const std::string& source) const {
   "戻り値": "取り出したサンプル"
 }
 */
-std::vector<TrainExample> ReplayBuffer::sample_balanced(std::size_t total, std::uint64_t seed) const {
+std::vector<ExItSample> ReplayBuffer::sample_balanced(std::size_t total, std::uint64_t seed) const {
     std::vector<std::pair<std::string, std::size_t>> sizes;
     for (const auto& entry : sources_)
         sizes.emplace_back(entry.first, entry.second.size());
     const std::vector<std::size_t> quota = balanced_source_quota(sizes, total);
 
-    std::vector<TrainExample> out;
+    std::vector<ExItSample> out;
     std::uint64_t state = seed;
     for (std::size_t s = 0; s < sizes.size(); ++s) {
-        const std::deque<TrainExample>& bucket = sources_.at(sizes[s].first);
+        const std::deque<ExItSample>& bucket = sources_.at(sizes[s].first);
         std::vector<std::size_t> order(bucket.size());
         for (std::size_t i = 0; i < order.size(); ++i)
             order[i] = i;

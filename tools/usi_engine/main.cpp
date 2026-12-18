@@ -1,6 +1,7 @@
 #include "go_time.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
+#include "kadoka/expert_iteration/student_evaluator.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
@@ -43,6 +44,8 @@ struct EngineState {
     int max_depth = kDefaultDepth;
     std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
+    // StudentFile で読み込んだ Student。空なら駒の評価のまま（Issue #313）
+    std::shared_ptr<const kadoka::expert_iteration::PolicyValueNet> student{};
 };
 
 /*
@@ -167,6 +170,18 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 }
 */
 void apply_setoption(EngineState& state, const std::vector<std::string>& tokens) {
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "StudentFile" && tokens[3] == "value") {
+        // Student の重みを読み、評価と根の並べ替えに使う。失敗時は前の設定を変えない
+        auto net = std::make_shared<kadoka::expert_iteration::PolicyValueNet>();
+        std::string error;
+        if (!net->load(tokens[4], &error)) {
+            std::cout << "info string StudentFile error: " << error << '\n' << std::flush;
+            return;
+        }
+        state.student = net;
+        state.evaluator = std::make_shared<kadoka::expert_iteration::StudentEvaluator>(net);
+        return;
+    }
     if (tokens.size() >= 4 && tokens[1] == "name" && tokens[2] == "EvalTerms" && tokens[3] == "value") {
         // spec は空白を含まない 1 語。語が無い・複数ある場合も不正として扱う。
         try {
@@ -237,6 +252,17 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
     options.max_depth = state.max_depth;
     options.node_limit = node_limit;
     options.time_limit_ms = time_limit_ms;
+    if (state.student) {
+        // Student の方策 logits で根の手の順序を決める（100 倍して整数化）
+        const std::vector<float> logits = kadoka::expert_iteration::root_policy_logits(*state.student, state.position);
+        const kadoka::shogi::Position root = state.position;
+        options.root_extension = [logits, root](const kadoka::shogi::Move& move) {
+            const int index = kadoka::expert_iteration::policy_index_of(root, move.to);
+            if (index < 0 || static_cast<std::size_t>(index) >= logits.size())
+                return 0;
+            return static_cast<int>(logits[static_cast<std::size_t>(index)] * 100.0f);
+        };
+    }
 
     const kadoka::alpha_beta::SearchResult result = search.search(state.position, options);
     if (!result.best_move) {

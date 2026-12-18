@@ -1,7 +1,6 @@
 #pragma once
 
 #include "kadoka/expert_iteration/sample.hpp"
-#include "kadoka/expert_iteration/student.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -41,7 +40,7 @@ class ReplayBuffer {
     //   "引数": {"source": "出所の種類", "example": "学習サンプル"},
     //   "戻り値": "なし"
     // }
-    void add(const std::string& source, TrainExample example);
+    void add(const std::string& source, ExItSample example);
 
     // {
     //   "責務": "全出所の保持件数の合計を返す",
@@ -65,11 +64,11 @@ class ReplayBuffer {
     //   "引数": {"total": "取り出す件数", "seed": "順序を決める種"},
     //   "戻り値": "取り出したサンプル"
     // }
-    std::vector<TrainExample> sample_balanced(std::size_t total, std::uint64_t seed) const;
+    std::vector<ExItSample> sample_balanced(std::size_t total, std::uint64_t seed) const;
 
   private:
     std::size_t capacity_;
-    std::map<std::string, std::deque<TrainExample>> sources_;
+    std::map<std::string, std::deque<ExItSample>> sources_;
 };
 
 /*

@@ -268,13 +268,23 @@ add_library(kadoka_shogi_expert_iteration
             tools/expert_iteration/src/sample.cpp tools/expert_iteration/src/gate.cpp
             tools/expert_iteration/src/student.cpp tools/expert_iteration/src/generation.cpp
             tools/expert_iteration/src/merry_bridge.cpp
-            tools/expert_iteration/src/replay.cpp)
+            tools/expert_iteration/src/replay.cpp tools/expert_iteration/src/student_net.cpp
+            tools/expert_iteration/src/student_evaluator.cpp)
+target_link_libraries(kadoka_shogi_expert_iteration PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
 target_include_directories(kadoka_shogi_expert_iteration
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/expert_iteration/include)
 
 # { 責務: [kadoka_exit_gate: 応答ブロックを名簿・教師精度・品質ゲートで選別し、学習器への入力を標準出力へ書く], 依存: [kadoka_shogi_expert_iteration] }
 add_executable(kadoka_exit_gate tools/expert_iteration/src/gate_cli.cpp)
 target_link_libraries(kadoka_exit_gate PRIVATE kadoka_shogi_expert_iteration)
+
+# { 責務: [kadoka_pool_ingest: usi_match の棋譜から自分の手を取り込み、出所ごとの replay から応答形式で取り出す], 依存: [kadoka_shogi_expert_iteration] }
+add_executable(kadoka_pool_ingest tools/expert_iteration/src/pool_ingest_cli.cpp)
+target_link_libraries(kadoka_pool_ingest PRIVATE kadoka_shogi_expert_iteration)
+
+# { 責務: [kadoka_student_eval: Student の重みと特徴量から方策と価値を出す（学習器との突き合わせ用）], 依存: [kadoka_shogi_expert_iteration] }
+add_executable(kadoka_student_eval tools/expert_iteration/src/student_eval_cli.cpp)
+target_link_libraries(kadoka_student_eval PRIVATE kadoka_shogi_expert_iteration)
 
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
@@ -293,7 +303,7 @@ target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
 add_executable(kadoka_usi_engine tools/usi_engine/main.cpp)
 target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
 
-target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
+target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_expert_iteration)
 
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
