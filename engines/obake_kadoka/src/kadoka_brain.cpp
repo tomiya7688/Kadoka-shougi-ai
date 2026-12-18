@@ -82,6 +82,13 @@ KadokaDecision KadokaBrain::choose(const std::vector<KadokaCandidate>& candidate
         if (candidate.forward_delta > 0) {
             base += kForwardTinyBonus;
         }
+        // 王手の候補は好み、玉が取られうると見える候補は減点する（知覚上の違法の目安）
+        if (candidate.gives_check) {
+            base += config.check_bonus;
+        }
+        if (candidate.exposes_king) {
+            base -= config.king_exposure_penalty;
+        }
 
         ScoredCandidate& entry = scored[index];
         entry.base = base;

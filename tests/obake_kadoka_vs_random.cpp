@@ -47,7 +47,11 @@ double wilson_lower(std::size_t wins, std::size_t trials) {
     "かどかの勝ち・負け・引き分け・未決着と違法手の件数を数える",
     "95%ウィルソン下限を付けて出力する"
   ],
-  "引数": { "argv[1]": "対局数（既定 200）" },
+  "引数": {
+    "argv[1]": "対局数（既定 200）",
+    "argv[2]": "遮蔽の見落とし確率（省略時は既定値）",
+    "argv[3]": "王手の知覚（1 で有効、0 で無効。省略時は既定値）"
+  },
   "戻り値": { "exit_code": "正常終了なら0" },
   "副作用": { "標準出力": "集計を書く" },
   "補足": ["勝率の数値は実行環境に依存しないが、Random の seed と Kadoka の seed を固定して再現する"]
@@ -57,6 +61,9 @@ int main(int argc, char** argv) {
     // 省略時は既定の遮蔽見落とし確率（KadokaConfig の既定値）を使う
     const bool override_miss = argc > 2;
     const auto miss = static_cast<std::uint32_t>(override_miss ? std::strtoul(argv[2], nullptr, 10) : 0UL);
+    // 王手の知覚の切り替え（比較の原因分析用）。省略時は既定値
+    const bool override_check = argc > 3;
+    const bool check_awareness = override_check ? std::strtoul(argv[3], nullptr, 10) != 0UL : true;
 
     MatchLimits limits{};
     limits.max_plies = 512;
@@ -76,6 +83,9 @@ int main(int argc, char** argv) {
         config.seed = game + 1U;
         if (override_miss) {
             config.occlusion_miss_per_10000 = miss;
+        }
+        if (override_check) {
+            config.check_awareness_enabled = check_awareness;
         }
         KadokaEngine kadoka(config);
         RandomBaselineEngine random(game + 1000U);
@@ -126,6 +136,8 @@ int main(int argc, char** argv) {
               << " wilson95_lower_attempt_stop_as_loss=" << wilson_lower(wins, as_loss_decided)
               << " kadoka_illegal=" << kadoka_illegal << " kadoka_proposals=" << kadoka_proposals
               << " occlusion_miss_per_10000=" << (override_miss ? miss : KadokaConfig{}.occlusion_miss_per_10000)
+              << " check_awareness="
+              << (override_check ? (check_awareness ? 1 : 0) : (KadokaConfig{}.check_awareness_enabled ? 1 : 0))
               << " limits=max_plies512,attempts3,no_clock,no_search_limit\n";
     return 0;
 }

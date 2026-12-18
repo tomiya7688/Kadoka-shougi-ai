@@ -29,7 +29,10 @@ inline constexpr const char* kKadokaVersion = "obake-kadoka-v1";
     "capture_weight": "取れそうに見える候補へ与える加点",
     "mobility_weight": "知覚上の到達マス数1つあたりの加点（上限は20マス）",
     "memory_weight": "一局限定の経験の好み（-100〜100）を候補点へ換算する係数",
-    "noise_amplitude": "候補ごとに加える乱数の振れ幅（0以上の整数で、0〜この値を一様に加える）"
+    "noise_amplitude": "候補ごとに加える乱数の振れ幅（0以上の整数で、0〜この値を一様に加える）",
+    "check_awareness_enabled": "王手の候補と玉の露出を見るか（false なら見ずに提案する）",
+    "check_bonus": "指すと相手玉に届く候補へ与える加点（王手の好み）",
+    "king_exposure_penalty": "指した後に自玉が取られうると見える候補への減点（知覚上の違法の目安）"
   },
   "補足": [
     "すべての確率と係数は整数で持ち、浮動小数の丸め差で提案列が変わらないようにする",
@@ -53,6 +56,9 @@ struct KadokaConfig {
     std::int32_t mobility_weight{4};
     std::int32_t memory_weight{60};
     std::int32_t noise_amplitude{20};
+    bool check_awareness_enabled{true};
+    std::int32_t check_bonus{60};
+    std::int32_t king_exposure_penalty{1000};
 };
 
 /* {

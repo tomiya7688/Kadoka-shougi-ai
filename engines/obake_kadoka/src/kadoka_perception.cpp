@@ -1,5 +1,7 @@
 #include "kadoka/obake_kadoka/kadoka_perception.hpp"
 
+#include "kadoka/obake_kadoka/kadoka_move_util.hpp"
+
 #include <array>
 #include <cstddef>
 #include <span>
@@ -143,9 +145,19 @@ std::vector<Square> KadokaPerception::empty_squares() const {
 
 std::vector<ReachedSquare> KadokaPerception::reach(const PerceivedPiece& piece, KadokaRandom& rng,
                                                    std::uint32_t miss_per_10000) const {
+    return reach_as(piece, side_, rng, miss_per_10000);
+}
+
+std::vector<ReachedSquare> KadokaPerception::reach_as(const PerceivedPiece& piece, Color owner, KadokaRandom& rng,
+                                                      std::uint32_t miss_per_10000) const {
     std::vector<ReachedSquare> reached;
-    // 前が正の段差を、手番に応じて盤上の段の増減へ直す
-    const int rank_sign = side_ == Color::Black ? -1 : 1;
+    // 前が正の段差を、持ち主に応じて盤上の段の増減へ直す
+    const int rank_sign = owner == Color::Black ? -1 : 1;
+    // 相手駒かどうかは持ち主から見て判定する
+    const auto is_foe = [this, owner](Square square) {
+        const Piece& target = piece_at(square);
+        return !target.empty() && target.color != owner;
+    };
     for (const Step& step : steps_of(piece.type)) {
         int file = piece.square.file;
         int rank = piece.square.rank;
@@ -169,7 +181,7 @@ std::vector<ReachedSquare> KadokaPerception::reach(const PerceivedPiece& piece, 
             }
             if (!step.slide) {
                 // 跳び駒や歩は、移動先が相手駒なら取れると見える。味方駒なら行けない
-                if (is_enemy(to)) {
+                if (is_foe(to)) {
                     reached.push_back(ReachedSquare{to, true, step.file, step.forward, distance});
                 }
                 break;
@@ -178,7 +190,7 @@ std::vector<ReachedSquare> KadokaPerception::reach(const PerceivedPiece& piece, 
             if (rng.roll_per_10000(miss_per_10000)) {
                 continue;
             }
-            if (is_enemy(to)) {
+            if (is_foe(to)) {
                 reached.push_back(ReachedSquare{to, true, step.file, step.forward, distance});
             }
             break;
@@ -195,6 +207,82 @@ bool KadokaPerception::is_own(Square square) const {
 bool KadokaPerception::is_enemy(Square square) const {
     const Piece& piece = piece_at(square);
     return !piece.empty() && piece.color != side_;
+}
+
+std::vector<PerceivedPiece> KadokaPerception::enemy_pieces() const {
+    std::vector<PerceivedPiece> pieces;
+    // 盤面順に見る。相手駒の並びを決定的にするため
+    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+        for (std::uint8_t file = 1; file <= 9; ++file) {
+            const Square square{file, rank};
+            if (is_enemy(square)) {
+                pieces.push_back(PerceivedPiece{square, piece_at(square).type});
+            }
+        }
+    }
+    return pieces;
+}
+
+std::optional<Square> KadokaPerception::king_square(Color owner) const {
+    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+        for (std::uint8_t file = 1; file <= 9; ++file) {
+            const Square square{file, rank};
+            const Piece& piece = piece_at(square);
+            if (piece.type == PieceType::King && piece.color == owner) {
+                return square;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+bool KadokaPerception::has_unpromoted_own_pawn_in_file(std::uint8_t file) const {
+    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+        const Square square{file, rank};
+        const Piece& piece = piece_at(square);
+        if (piece.type == PieceType::Pawn && piece.color == side_) {
+            return true;
+        }
+    }
+    return false;
+}
+
+KadokaPerception::KadokaPerception(Board board, Hands hands, Color side) : board_(board), hands_(hands), side_(side) {}
+
+KadokaPerception KadokaPerception::after_move(const Move& move) const {
+    Board board = board_;
+    const Piece mover = move.is_drop() ? Piece{move.drop_piece, side_} : board_[index_of(*move.from)];
+    if (!move.is_drop()) {
+        board[index_of(*move.from)] = Piece{};
+    }
+    PieceType placed = mover.type;
+    if (move.promote) {
+        placed = promoted_kind(placed);
+    }
+    board[index_of(move.to)] = Piece{placed, side_};
+    return KadokaPerception(board, hands_, side_);
+}
+
+KadokaPerception KadokaPerception::with_square_cleared(Square square) const {
+    Board board = board_;
+    board[index_of(square)] = Piece{};
+    return KadokaPerception(board, hands_, side_);
+}
+
+bool KadokaPerception::own_king_attacked(KadokaRandom& rng, std::uint32_t miss_per_10000) const {
+    const std::optional<Square> king = king_square(side_);
+    if (!king.has_value()) {
+        return false;
+    }
+    const Color foe = side_ == Color::Black ? Color::White : Color::Black;
+    for (const PerceivedPiece& piece : enemy_pieces()) {
+        for (const ReachedSquare& target : reach_as(piece, foe, rng, miss_per_10000)) {
+            if (target.to == *king) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 const Piece& KadokaPerception::piece_at(Square square) const {

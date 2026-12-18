@@ -99,8 +99,14 @@ SearchResult KadokaEngine::search(const Position& position, const SearchLimits& 
     }
 
     // 知覚から候補を作り、この局面で拒否済みの手を除く
+    // 同じ局面で拒否を受けた後は、遮蔽を見直して見落としを使わない（Core の判定で気づいた形）
+    KadokaConfig perceive_config = config_;
+    if (retry_.retry_index() > 0U) {
+        perceive_config.occlusion_miss_per_10000 = 0U;
+    }
     const KadokaPerception perception(position);
-    const std::vector<KadokaCandidate> generated = KadokaCandidateGenerator{}.generate(perception, rng_, config_);
+    const std::vector<KadokaCandidate> generated =
+        KadokaCandidateGenerator{}.generate(perception, rng_, perceive_config);
     trace_.candidate_count = generated.size();
     std::vector<KadokaCandidate> remaining;
     remaining.reserve(generated.size());

@@ -16,6 +16,7 @@
 
 #include <cassert>
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -107,6 +108,32 @@ KadokaCandidate test_candidate(PieceType piece, std::size_t mobility) {
     candidate.forward_delta = 1;
     candidate.distance = 1;
     return candidate;
+}
+
+/* {
+  "責務": { "generate_for": "局面から候補を作る（既定の知覚で、見落としは0、王手の知覚は有効）" },
+  "引数": { "sfen": "局面の SFEN" },
+  "戻り値": { "candidates": "候補手の列" }
+} */
+std::vector<KadokaCandidate> generate_for(const char* sfen) {
+    const KadokaPerception perception(Position::from_sfen(sfen));
+    KadokaRandom rng(1);
+    return KadokaCandidateGenerator{}.generate(perception, rng, quiet_config());
+}
+
+/* {
+  "責務": { "find_move": "候補の中から指定の移動（または打つ手）を探す" },
+  "引数": { "candidates": "候補の列", "from": "移動元（打つ手は無し）", "to": "移動先", "drop": "打つ駒（打つ手の時）" },
+  "戻り値": { "found": "見つかれば候補、無ければ empty" }
+} */
+std::optional<KadokaCandidate> find_move(const std::vector<KadokaCandidate>& candidates, std::optional<Square> from,
+                                         Square to, PieceType drop = PieceType::None) {
+    for (const KadokaCandidate& candidate : candidates) {
+        if (candidate.move.to == to && candidate.move.from == from && candidate.move.drop_piece == drop) {
+            return candidate;
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -394,6 +421,45 @@ int main() {
         const std::string jsonl = serialize_rejected_jsonl(engine.rejected_log());
         assert(jsonl.find("\"schema\":\"kadoka.obake_rejected\"") != std::string::npos);
         assert(serialize_legal_game_jsonl({}, 0U).empty());
+    }
+
+    // --- 行き所のない手・二歩・王手・玉の露出（知覚の規則）---
+    {
+        // 二歩: 5 筋に自分の歩があるので、5 筋への歩打ちは作らない。他の筋は作る
+        const auto nifu = generate_for("4k4/9/9/9/9/9/4P4/9/4K4 b P 1");
+        assert(!find_move(nifu, std::nullopt, Square{5, 4}, PieceType::Pawn).has_value());
+        assert(find_move(nifu, std::nullopt, Square{4, 4}, PieceType::Pawn).has_value());
+
+        // 行き所: 歩打ちは1段目へ作らず、桂打ちは1・2段目へ作らない。3段目は作る
+        const auto dead = generate_for("4k4/9/9/9/9/9/9/9/4K4 b PN 1");
+        assert(!find_move(dead, std::nullopt, Square{4, 1}, PieceType::Pawn).has_value());
+        assert(!find_move(dead, std::nullopt, Square{4, 1}, PieceType::Knight).has_value());
+        assert(!find_move(dead, std::nullopt, Square{4, 2}, PieceType::Knight).has_value());
+        assert(find_move(dead, std::nullopt, Square{4, 3}, PieceType::Knight).has_value());
+        assert(find_move(dead, std::nullopt, Square{4, 2}, PieceType::Pawn).has_value());
+
+        // 王手: 1e の飛車が 5e へ動くと、5 筋の 5a の玉に届く（王手の候補）。1d への手は王手ではない
+        const auto check = generate_for("4k1r2/9/9/9/8R/9/9/9/4K4 b - 1");
+        const auto to_check = find_move(check, Square{1, 5}, Square{5, 5});
+        const auto not_check = find_move(check, Square{1, 5}, Square{1, 4});
+        assert(to_check.has_value() && to_check->gives_check);
+        assert(not_check.has_value() && !not_check->gives_check);
+
+        // 玉の露出: 5e の金は 5a の後手の飛車に 5i の玉を守られている（ピン）。横へ出ると露出し、縦に動けば露出しない
+        const auto pin = generate_for("4rk3/9/9/9/4G4/9/9/9/4K4 b - 1");
+        const auto sideways = find_move(pin, Square{5, 5}, Square{4, 5});
+        const auto along = find_move(pin, Square{5, 5}, Square{5, 4});
+        assert(sideways.has_value() && sideways->exposes_king);
+        assert(along.has_value() && !along->exposes_king);
+
+        // 王手の知覚を切ると、露出と王手の特徴は付かない
+        KadokaConfig off = quiet_config();
+        off.check_awareness_enabled = false;
+        const KadokaPerception perception(Position::from_sfen("4rk3/9/9/9/4G4/9/9/9/4K4 b - 1"));
+        KadokaRandom rng(1);
+        const auto unaware = KadokaCandidateGenerator{}.generate(perception, rng, off);
+        const auto unaware_sideways = find_move(unaware, Square{5, 5}, Square{4, 5});
+        assert(unaware_sideways.has_value() && !unaware_sideways->exposes_king);
     }
 
     return 0;

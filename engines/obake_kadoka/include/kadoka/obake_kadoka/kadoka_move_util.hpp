@@ -96,4 +96,54 @@ inline bool can_promote_kind(PieceType type) {
     }
 }
 
+/* {
+  "責務": { "promoted_kind": "成ると変わる駒の種類を返す（成れない種類は同じ種類を返す）" },
+  "処理": ["歩・香・桂・銀・角・飛を、対応する成駒へ変える", "それ以外は変えない"],
+  "引数": { "type": "元の駒の種類" },
+  "戻り値": { "promoted": "成った後の駒の種類" },
+  "補足": ["成りの可否は見ない（can_promote_kind で別に判定する）"]
+} */
+inline PieceType promoted_kind(PieceType type) {
+    switch (type) {
+    case PieceType::Pawn:
+        return PieceType::ProPawn;
+    case PieceType::Lance:
+        return PieceType::ProLance;
+    case PieceType::Knight:
+        return PieceType::ProKnight;
+    case PieceType::Silver:
+        return PieceType::ProSilver;
+    case PieceType::Bishop:
+        return PieceType::Horse;
+    case PieceType::Rook:
+        return PieceType::Dragon;
+    default:
+        return type;
+    }
+}
+
+/* {
+  "責務": { "is_dead_square": "成らない駒を、そのマスへ動かすと次に動けなくなるかを判定する" },
+  "処理": [
+    "歩と香は最奥段、桂は最奥から2段までを行き所のない段とみる",
+    "手番から見た段で判定する"
+  ],
+  "引数": { "color": "手番側の色", "type": "駒の種類（成らない形）", "rank": "移動先の段（1〜9）" },
+  "戻り値": { "dead": "行き所がない手なら true" },
+  "補足": ["二歩や打ち歩詰めは見ない（#216 の不完全な理解）"]
+} */
+inline bool is_dead_square(Color color, PieceType type, std::uint8_t rank) {
+    // 手番側から見た最奥段を0とする段の数え方（先手は1段目、後手は9段目が最奥）
+    const int from_last = color == Color::Black ? static_cast<int>(rank) - 1 : 9 - static_cast<int>(rank);
+    switch (type) {
+    case PieceType::Pawn:
+    case PieceType::Lance:
+        return from_last == 0;
+    case PieceType::Knight:
+        return from_last <= 1;
+    default:
+        return false;
+    }
+}
+
 } // namespace kadoka::shogi::obake_kadoka
