@@ -824,11 +824,13 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
-add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp tools/dynamic_machine/src/dynamic_machine.cpp)
+add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
+                                         tools/dynamic_machine/src/dynamic_machine.cpp)
 
 add_dependencies(kadoka_shogi_dynamic_machine kadoka_rule_check)
 
-target_include_directories(kadoka_shogi_dynamic_machine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dynamic_machine/include)
+target_include_directories(kadoka_shogi_dynamic_machine
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dynamic_machine/include)
 
 target_link_libraries(kadoka_shogi_dynamic_machine PUBLIC kadoka_shogi_core)
 
