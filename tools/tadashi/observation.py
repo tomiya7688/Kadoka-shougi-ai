@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import List
+from typing import Dict, List, Optional
 
 from .vocab import SQUARES
 
@@ -118,3 +118,103 @@ def encode_observation(sfen: str) -> List[float]:
     vector.extend(parse_hands(hands))
     vector.append(1.0 if side == "b" else 0.0)
     return vector
+
+
+# 観測指標（emergent）用の盤面の格子。SFEN の並び順（0 が 9一、80 が 1九）を 9 列の格子として扱う。
+# 将棋の駒の動き（利き）は使わず、升の隣接だけを数える（観測のみ、モデルの入力には入らない）。
+BOARD_FILES = 9
+BOARD_RANKS = 9
+# 玉の隣接方向（縦横斜めの8方向）
+NEIGHBOR_OFFSETS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
+
+
+# {
+#   "責務": {"token_owner": "識別番号から所有者を返す（先手 0、後手 1、空升 -1）"},
+#   "処理": ["空升なら -1 を返す", "1〜8 と 17〜22 は先手とする", "それ以外は後手とする"],
+#   "引数": {"token": "識別番号（0〜28）"},
+#   "戻り値": {"owner": "0（先手）・1（後手）・-1（空）"}
+# }
+def token_owner(token: int) -> int:
+    if token == EMPTY_TOKEN:
+        return -1
+    if 1 <= token <= 8 or 17 <= token <= 22:
+        return 0
+    return 1
+
+
+# {
+#   "責務": {"find_king": "盤面の識別番号の列から、指定した手番の玉の升を探す"},
+#   "処理": ["玉の識別番号（先手 8、後手 16）を求める", "並び順に最初に一致する升を返す", "見つからなければ None を返す"],
+#   "引数": {"tokens": "81 個の識別番号（SFEN の並び順）", "owner": "0（先手）または 1（後手）"},
+#   "戻り値": {"square": "升の番号（0〜80）または None"}
+# }
+def find_king(tokens: List[int], owner: int) -> Optional[int]:
+    king_token = piece_token("K", False) if owner == 0 else piece_token("k", False)
+    for square, token in enumerate(tokens):
+        if token == king_token:
+            return square
+    return None
+
+
+# {
+#   "責務": {"king_safety": "SFEN 1行から、先手と後手それぞれの玉の周囲の状態（観測値）を数える"},
+#   "処理": ["盤面を識別番号の列にする", "各手番の玉の升を探す", "玉の8近傍の升を数える（味方の駒・覆われていない升・敵の駒）", "玉の前進段数（初期段からの距離）を求める", "玉が無い側は None にする"],
+#   "引数": {"sfen": "SFEN 1行（盤面 手番 持ち駒 手数）"},
+#   "戻り値": {"safety": "先手・後手をキーにした辞書。各値は玉が無ければ None、あれば shelter（味方の隣接数）・exposure（味方以外の隣接数）・enemy_contact（敵の隣接数）・advance（前進段数）"},
+#   "エラー": {"不正なSFEN": "盤面が不正なら ValueError（parse_board に従う）"},
+#   "補足": ["利きは計算しない（駒の動きの知識を使わない観測）", "exposure は盤外を含まない隣接数で数える", "advance は先手が 9段目（行 8）、後手が 1段目（行 0）から進んだ段数"]
+# }
+def king_safety(sfen: str) -> Dict[str, Optional[Dict[str, int]]]:
+    tokens = parse_board(sfen.split(" ")[0])
+    safety: Dict[str, Optional[Dict[str, int]]] = {}
+    for owner, name in ((0, "black"), (1, "white")):
+        square = find_king(tokens, owner)
+        if square is None:
+            safety[name] = None
+            continue
+        row, col = divmod(square, BOARD_FILES)
+        shelter = exposure = enemy = 0
+        for d_row, d_col in NEIGHBOR_OFFSETS:
+            r, c = row + d_row, col + d_col
+            if not (0 <= r < BOARD_RANKS and 0 <= c < BOARD_FILES):
+                continue
+            neighbor = tokens[r * BOARD_FILES + c]
+            side = token_owner(neighbor)
+            if side == owner:
+                shelter += 1
+            else:
+                exposure += 1
+            if side == 1 - owner:
+                enemy += 1
+        advance = (BOARD_RANKS - 1 - row) if owner == 0 else row
+        safety[name] = {"shelter": shelter, "exposure": exposure, "enemy_contact": enemy, "advance": advance}
+    return safety
+
+
+# {
+#   "責務": {"summarize_king_safety": "複数の局面の玉の観測値を、先手・後手ごとに平均して集計する"},
+#   "処理": ["局面ごとに king_safety を求める", "玉がある局面だけを側ごとに足し合わせる", "件数で割って平均を出す", "玉が1件も無い側は None にする"],
+#   "引数": {"sfens": "SFEN 1行の列"},
+#   "戻り値": {"summary": "black・white をキーにした辞書。各値は件数（count）と shelter・exposure・enemy_contact・advance の平均、または None"}
+# }
+def summarize_king_safety(sfens: List[str]) -> Dict[str, Optional[Dict[str, float]]]:
+    keys = ("shelter", "exposure", "enemy_contact", "advance")
+    totals = {name: {k: 0.0 for k in keys} for name in ("black", "white")}
+    counts = {name: 0 for name in ("black", "white")}
+    for sfen in sfens:
+        for name, values in king_safety(sfen).items():
+            if values is None:
+                continue
+            counts[name] += 1
+            for k in keys:
+                totals[name][k] += values[k]
+    summary: Dict[str, Optional[Dict[str, float]]] = {}
+    for name in ("black", "white"):
+        if counts[name] == 0:
+            summary[name] = None
+            continue
+        entry: Dict[str, float] = {"count": float(counts[name])}
+        for k in keys:
+            entry[k] = totals[name][k] / counts[name]
+        summary[name] = entry
+    return summary

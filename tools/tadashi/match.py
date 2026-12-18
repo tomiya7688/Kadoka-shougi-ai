@@ -12,7 +12,7 @@ from typing import Dict, List
 
 from .env import EvalOracle, TrainingEnvironment
 from .model import TadashiPolicy, sample_actions
-from .observation import encode_observation, parse_board
+from .observation import encode_observation, parse_board, summarize_king_safety
 from .vocab import index_to_usi, square_index
 
 STARTPOS = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
@@ -28,7 +28,7 @@ MAX_PLIES_DEFAULT = 80  # 仮の値（#318）
 #   "責務": {"play_game": "モデル（先手）と合法手をランダムに選ぶ相手（後手）で1局を指し、記録を返す"},
 #   "処理": ["平手から始める", "モデルの番は分布から候補を抽出し、審判の 1/0 で合否を得る", "raw は違法なら反則、safe は再提案の後に合法手で補う", "相手の番は環境の合法手からランダムに選ぶ", "手数の上限・合法手なし・反則で止める", "取り・成り・駒打ち・同一局面の再出現を数える"],
 #   "引数": {"device": "learning_core の Device", "model": "方策モデル", "oracle": "評価専用の審判（合法手一覧と局面進行）", "env": "学習と同じ二値だけの審判（モデルの提案の合否）", "mode": "raw か safe", "attempts": "モデルが提案する回数（raw は 1）", "max_plies": "手数の上限", "rng": "乱数生成器", "telemetry": "提案1件ごとの記録の追加先（list）", "game_id": "対局の番号"},
-#   "戻り値": {"game": "result・plies・captures・promotions・drops・repeats・model_illegal・fallbacks を含む辞書"},
+#   "戻り値": {"game": "result・plies・captures・promotions・drops・repeats・model_illegal・fallbacks・king_sfens（各手番の局面）を含む辞書"},
 #   "副作用": {"telemetry": "提案1件ごとの記録を追加する"},
 #   "補足": ["結果 model_illegal は raw の反則。fallback は safe で合法手に補った回数", "合法手が無い側の敗北は仮の扱い（詰みと区別せず、#318 で扱いを確定する）"]
 # }
@@ -42,8 +42,11 @@ def play_game(device, model: TadashiPolicy, oracle: EvalOracle, env: TrainingEnv
     model_illegal = False
     result = "draw_cap"
     plies = 0
+    king_sfens: List[str] = []
     for ply in range(max_plies):
         side = sfen.split(" ")[1]
+        # 観測のみ：局面を記録し玉の状態を集計する（学習の報酬には使わない、#318 emergent 指標）
+        king_sfens.append(sfen)
         used_fallback = False
         if side == "b":
             chosen = None
@@ -99,6 +102,7 @@ def play_game(device, model: TadashiPolicy, oracle: EvalOracle, env: TrainingEnv
         "captures": captures,
         "promotions": promotions,
         "drops": drops,
+        "king_sfens": king_sfens,
         "repeats": repeats,
         "model_illegal": model_illegal,
         "fallbacks": fallbacks,
@@ -107,7 +111,7 @@ def play_game(device, model: TadashiPolicy, oracle: EvalOracle, env: TrainingEnv
 
 # {
 #   "責務": {"summarize_match": "対局記録と提案の記録から、勝敗・反則・提案の合法率・emergent 指標を集計する"},
-#   "処理": ["結果の種類ごとに数える", "手数・取り・成り・駒打ち・再出現を割合にする", "提案の合法率（補う前）と補った回数を別に出す"],
+#   "処理": ["結果の種類ごとに数える", "手数・取り・成り・駒打ち・再出現を割合にする", "提案の合法率（補う前）と補った回数を別に出す", "各局面の玉の状態（観測値）を先手・後手ごとに平均する"],
 #   "引数": {"games": "play_game の結果の列", "telemetry": "提案記録の列"},
 #   "戻り値": {"summary": "games・結果の数・raw_proposal_legal_rate・fallback_rate・エミッション指標を含む辞書"}
 # }
@@ -128,6 +132,7 @@ def summarize_match(games: List[Dict[str, object]], telemetry: List[Dict[str, ob
         "drop_rate_per_ply": sum(int(g["drops"]) for g in games) / total_plies,
         "repetition_rate_per_ply": sum(int(g["repeats"]) for g in games) / total_plies,
         "mean_plies": sum(int(g["plies"]) for g in games) / len(games) if games else 0.0,
+        "king_safety": summarize_king_safety([s for g in games for s in g.get("king_sfens", [])]),
     }
 
 

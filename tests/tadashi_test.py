@@ -102,6 +102,22 @@ class TadashiObservationTest(unittest.TestCase):
     def test_no_rule_argument(self) -> None:
         self.assertEqual(list(inspect.signature(tobs.encode_observation).parameters), ["sfen"])
 
+    # {
+    #   "責務": {"test_king_safety": "玉の観測値（emergent 指標、#318）が初期局面と単独の玉で正しく数えられることを確かめる"},
+    #   "処理": ["平手の玉の味方の隣接数・覆われていない升数・前進段数を確かめる", "玉だけの局面で敵接触 0 と盤外を除く隣接数を確かめる", "玉の無い側を None にすることを確かめる"],
+    #   "引数": {}, "戻り値": {}
+    # }
+    def test_king_safety(self) -> None:
+        start = tobs.king_safety(STARTPOS)
+        self.assertEqual(start["black"], {"shelter": 2, "exposure": 3, "enemy_contact": 0, "advance": 0})
+        alone = tobs.king_safety("4k4/9/9/9/9/9/9/9/4K4 b - 1")
+        self.assertEqual(alone["black"]["exposure"], 5)
+        self.assertEqual(alone["white"]["exposure"], 5)
+        self.assertIsNone(tobs.king_safety("4k4/9/9/9/9/9/9/9/9 b - 1")["black"])
+        summary = tobs.summarize_king_safety([STARTPOS, "4k4/9/9/9/9/9/9/9/4K4 b - 1"])
+        self.assertEqual(summary["black"]["count"], 2.0)
+        self.assertAlmostEqual(summary["black"]["shelter"], 1.0)
+
 
 # {
 #   "責務": {"TadashiJudgeTest": "審判の応答と学習経路の分離を確かめる"},
