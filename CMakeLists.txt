@@ -822,3 +822,23 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
+add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
+                             tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
+
+add_dependencies(kadoka_shogi_rom kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_rom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rom/include)
+
+target_link_libraries(kadoka_shogi_rom PUBLIC kadoka_shogi_core kadoka_shogi_specialty)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_rom_test: ロム v0 の接触・一方的利益・離脱・評価・選択規則・RomEngine の振る舞いを検証する], 依存: [kadoka_shogi_rom] }
+  add_executable(kadoka_rom_test tests/rom_test.cpp)
+  target_link_libraries(kadoka_rom_test PRIVATE kadoka_shogi_rom)
+  add_test(NAME kadoka_rom_test COMMAND kadoka_rom_test)
+endif()
+
+# { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
+target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
