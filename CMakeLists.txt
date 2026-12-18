@@ -822,3 +822,24 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_katai: かたいやつの着手選択（応手の危険度・安全集合・least-bad）と USI 応答を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_risk_search] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector] }
+add_library(kadoka_shogi_katai tools/katai/src/katai_selector.cpp
+                               tools/katai/src/katai_usi.cpp)
+
+target_include_directories(kadoka_shogi_katai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/katai/include)
+
+target_link_libraries(kadoka_shogi_katai PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_risk_search
+                                                kadoka_shogi_score_fusion kadoka_shogi_move_selector)
+
+# { 責務: [kadoka_katai: かたいやつの USI エンジンの実行ファイルを作る], 依存: [kadoka_shogi_katai] }
+add_executable(kadoka_katai tools/katai/main.cpp)
+
+target_link_libraries(kadoka_katai PRIVATE kadoka_shogi_katai)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_katai_selector_test: 証明勝ち・合法手なし・安全な取り・least-bad・決定性・不正設定・USI 応答を検証する], 依存: [kadoka_shogi_katai] }
+  add_executable(kadoka_katai_selector_test tests/katai_selector_test.cpp)
+  target_link_libraries(kadoka_katai_selector_test PRIVATE kadoka_shogi_katai)
+  add_test(NAME kadoka_katai_selector_test COMMAND kadoka_katai_selector_test)
+endif()

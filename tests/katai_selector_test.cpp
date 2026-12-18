@@ -1,0 +1,278 @@
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/katai/katai_selector.hpp"
+#include "kadoka/katai/katai_usi.hpp"
+#include "kadoka/movegen.hpp"
+#include "kadoka/usi.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::alpha_beta::Evaluator;
+using kadoka::alpha_beta::MaterialEvaluator;
+using kadoka::katai::choose_move;
+using kadoka::katai::KataiConfig;
+using kadoka::katai::KataiDecision;
+using kadoka::katai::run_usi_session;
+using kadoka::shogi::Position;
+
+// {
+//   責務: [require: Releaseでも検査条件を評価し、失敗理由を報告する],
+//   処理: [1: 条件が偽なら例外を送出する],
+//   引数: [condition: 期待条件] [message: 失敗理由],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待条件が偽ならruntime_error]
+// }
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+// {
+//   責務: [ShallowEvaluator: 根の局面だけ0、それ以外の手数の局面は-500とする評価関数（全手が危険になる検査用）],
+//   処理: [1: 局面の手数が根と同じなら0を返す] [2: 違えば-500を返す],
+//   フィールド: [root_ply_: 根の局面の手数]
+// }
+class ShallowEvaluator final : public Evaluator {
+  public:
+    // {
+    //   責務: [ShallowEvaluator: 根の手数を指定して作る],
+    //   引数: [root_ply: 根の局面の手数],
+    //   戻り値: [evaluator: 作った評価関数],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    explicit ShallowEvaluator(std::uint32_t root_ply) : root_ply_(root_ply) {}
+
+    // {
+    //   責務: [evaluate: 根の手数なら0、違えば-500を返す],
+    //   引数: [position: 評価する局面],
+    //   戻り値: [score: 評価値],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] int evaluate(const Position& position) const override {
+        return position.ply() == root_ply_ ? 0 : -500;
+    }
+
+  private:
+    std::uint32_t root_ply_;
+};
+
+// {
+//   責務: [test_proof_mate_in_one: 相手に応手が無くなる打ちを、証明勝ちとして選ぶことを確かめる],
+//   処理: [1: 後手玉1一、先手の金の持ち駒と歩の無い局面を作る] [2: 選んだ手を指した後に相手の合法手が無いか確かめる] [3: 理由が proof_win か確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_proof_mate_in_one() {
+    const MaterialEvaluator evaluator;
+    // 先手の持ち駒に金。2二へ金を打つと、後手玉1一は王手になり、逃げ場が無い（2二の金は先手の2三の香が守る）。
+    const Position position = Position::from_sfen("8k/9/7L1/9/9/9/9/9/K8 b G 1");
+    const KataiDecision decision = choose_move(position, evaluator, KataiConfig{});
+    require(decision.reason == "proof_win", "mate in one must be a proof_win, got " + decision.reason);
+    require(decision.move.has_value(), "proof_win must return a move");
+    const Position after = position.after_move(*decision.move);
+    require(kadoka::shogi::generate_legal_moves(after).empty(), "the chosen move must leave no reply");
+}
+
+// {
+//   責務: [test_no_legal_move: 合法手が無い局面では手を返さず no_legal_move とすることを確かめる],
+//   処理: [1: 後手玉が詰んでいる局面で選ぶ] [2: 手が無く理由が no_legal_move かを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_no_legal_move() {
+    const MaterialEvaluator evaluator;
+    const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
+    const KataiDecision decision = choose_move(mated, evaluator, KataiConfig{});
+    require(!decision.move.has_value(), "mated position must have no move");
+    require(decision.reason == "no_legal_move", "reason must be no_legal_move, got " + decision.reason);
+}
+
+// {
+//   責務: [test_prefers_safe_capture: 駒を取る手を、危険手を除いた安全な手として選ぶことを確かめる],
+//   処理: [1: 飛車で角を取れる局面で選ぶ] [2: 5五から5八への手が選ばれるか確かめる] [3: 理由が safe か確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_prefers_safe_capture() {
+    const MaterialEvaluator evaluator;
+    const Position position = Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1");
+    const KataiDecision decision = choose_move(position, evaluator, KataiConfig{});
+    require(decision.move.has_value(), "capture position must have a move");
+    require(kadoka::shogi::move_to_usi(*decision.move) == "5e5h",
+            "must capture the bishop, got " + kadoka::shogi::move_to_usi(*decision.move));
+    require(decision.reason == "safe", "reason must be safe, got " + decision.reason);
+    require(decision.safe_count >= 1, "safe_count must count the safe moves");
+    require(decision.candidates.size() == kadoka::shogi::generate_legal_moves(position).size(),
+            "candidates must cover every legal move");
+}
+
+// {
+//   責務: [test_least_bad_when_all_unsafe: 全手が危険でも投了せず、least-bad の合法手を返すことを確かめる],
+//   処理: [1: 根の手数と違う局面を-500とする評価関数で選ぶ] [2: 理由が least_bad で、危険手が0件であることを確かめる] [3: 返した手が合法手か確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_least_bad_when_all_unsafe() {
+    const Position position = Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1");
+    const ShallowEvaluator evaluator(position.ply());
+    const KataiDecision decision = choose_move(position, evaluator, KataiConfig{});
+    require(decision.reason == "least_bad", "all-unsafe must be least_bad, got " + decision.reason);
+    require(decision.safe_count == 0, "no move may be safe in this fixture");
+    require(decision.move.has_value(), "least_bad must still return a move");
+    bool legal = false;
+    for (const auto& move : kadoka::shogi::generate_legal_moves(position))
+        legal = legal || kadoka::shogi::move_to_usi(move) == kadoka::shogi::move_to_usi(*decision.move);
+    require(legal, "least_bad move must be legal");
+}
+
+// {
+//   責務: [test_deterministic: 同じ局面と設定で2回選ぶと、手と理由と候補が一致することを確かめる],
+//   処理: [1: 同じ局面で2回選ぶ] [2: 手・理由・候補の危険度を比べる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_deterministic() {
+    const MaterialEvaluator evaluator;
+    const Position position = Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1");
+    const KataiDecision first = choose_move(position, evaluator, KataiConfig{});
+    const KataiDecision second = choose_move(position, evaluator, KataiConfig{});
+    require(first.move.has_value() && second.move.has_value(), "both runs must return a move");
+    require(kadoka::shogi::move_to_usi(*first.move) == kadoka::shogi::move_to_usi(*second.move),
+            "same input must choose the same move");
+    require(first.reason == second.reason, "same input must give the same reason");
+    require(first.candidates.size() == second.candidates.size(), "candidate counts must match");
+    for (std::size_t i = 0; i < first.candidates.size(); ++i) {
+        require(first.candidates[i].risk == second.candidates[i].risk, "risk must match between runs");
+        require(first.candidates[i].normal == second.candidates[i].normal, "normal must match between runs");
+    }
+}
+
+// {
+//   責務: [test_invalid_config_throws: 範囲外の設定を invalid_argument で拒むことを確かめる],
+//   処理: [1: 深さ0・CVaR割合0・非有限の重み・負の閾値を順に与える] [2: いずれも invalid_argument になるか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [拒まれなければruntime_error]
+// }
+void test_invalid_config_throws() {
+    const MaterialEvaluator evaluator;
+    const Position position = Position::startpos();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    std::vector<KataiConfig> bad_configs;
+    KataiConfig depth_zero;
+    depth_zero.depth = 0;
+    bad_configs.push_back(depth_zero);
+    KataiConfig cvar_zero;
+    cvar_zero.cvar_alpha = 0.0;
+    bad_configs.push_back(cvar_zero);
+    KataiConfig nan_weight;
+    nan_weight.normal_weight = nan;
+    bad_configs.push_back(nan_weight);
+    KataiConfig negative_loss;
+    negative_loss.unsafe_loss = -1.0;
+    bad_configs.push_back(negative_loss);
+    for (const KataiConfig& config : bad_configs) {
+        bool thrown = false;
+        try {
+            (void)choose_move(position, evaluator, config);
+        } catch (const std::invalid_argument&) {
+            thrown = true;
+        }
+        require(thrown, "invalid config must throw invalid_argument");
+    }
+}
+
+// {
+//   責務: [test_usi_session: USI の応答（usi・isready・position・go・bestmove・詰み・投了）を確かめる],
+//   処理: [1: startpos で go depth 1 を流す] [2: 証明勝ちの局面で bestmove G*2b が出るか確かめる] [3: 詰みの局面で resign が出るか確かめる] [4: 応答の語を確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_usi_session() {
+    std::istringstream handshake("usi\nisready\nposition startpos\ngo depth 1\nquit\n");
+    std::ostringstream out;
+    require(run_usi_session(handshake, out, KataiConfig{}) == 0, "session must end with status 0");
+    const std::string text = out.str();
+    require(text.find("usiok") != std::string::npos, "usi must answer usiok");
+    require(text.find("readyok") != std::string::npos, "isready must answer readyok");
+    require(text.find("bestmove ") != std::string::npos && text.find("bestmove resign") == std::string::npos,
+            "go from startpos must answer a move");
+
+    std::istringstream mate("position sfen 8k/9/7L1/9/9/9/9/9/K8 b G 1\ngo\nquit\n");
+    std::ostringstream mate_out;
+    run_usi_session(mate, mate_out, KataiConfig{});
+    require(mate_out.str().find("bestmove G*2b") != std::string::npos, "mate in one must answer bestmove G*2b");
+
+    std::istringstream mated("position sfen 8k/7G1/7L1/9/9/9/9/9/K8 w - 1\ngo\nquit\n");
+    std::ostringstream mated_out;
+    run_usi_session(mated, mated_out, KataiConfig{});
+    require(mated_out.str().find("bestmove resign") != std::string::npos, "mated position must answer resign");
+}
+
+// {
+//   責務: [test_usi_rejects_illegal_move: 合法手でない指し手を info string で報告し、セッションを続けることを確かめる],
+//   処理: [1: 不正な指し手を含む position を流す] [2: error の報告が出るか確かめる] [3: 続く go に応答するか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_usi_rejects_illegal_move() {
+    std::istringstream input("position startpos moves 9z9y\ngo depth 1\nquit\n");
+    std::ostringstream out;
+    run_usi_session(input, out, KataiConfig{});
+    require(out.str().find("info string error") != std::string::npos, "illegal move must be reported");
+    require(out.str().find("bestmove") != std::string::npos, "session must continue after an error");
+}
+
+} // namespace
+
+// {
+//   責務: [main: かたいやつの選択と USI 応答の検査を順に実行する],
+//   処理: [1: 各検査を実行する] [2: 失敗があれば理由を表示して1を返す],
+//   引数: [なし],
+//   戻り値: [status: 全件成功なら0],
+//   副作用: [標準出力へ結果を書く],
+//   エラー: [検査の失敗は標準エラーへ表示する]
+// }
+int main() {
+    try {
+        test_proof_mate_in_one();
+        test_no_legal_move();
+        test_prefers_safe_capture();
+        test_least_bad_when_all_unsafe();
+        test_deterministic();
+        test_invalid_config_throws();
+        test_usi_session();
+        test_usi_rejects_illegal_move();
+    } catch (const std::exception& error) {
+        std::cerr << "katai_selector_test failed: " << error.what() << "\n";
+        return 1;
+    }
+    std::cout << "katai_selector_test passed (8 tests)\n";
+    return 0;
+}
