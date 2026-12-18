@@ -201,7 +201,7 @@ def quantize_network(net: FloatNet) -> Network:
     ]
     feature_bias = [quantize_int(b, qa, INT16_MIN, INT16_MAX, "feature_bias") for b in net.hidden_bias]
     output_weights = [quantize_int(o, 1, INT16_MIN, INT16_MAX, "output_weights") for o in net.output_weights]
-    output_bias = quantize_int(net.output_bias, qa, INT16_MIN, INT16_MAX, "output_bias")
+    output_bias = quantize_int(net.output_bias, qa, -(2**31), 2**31 - 1, "output_bias")
     return Network(
         feature_count=net.feature_count,
         hidden_size=net.hidden_size,

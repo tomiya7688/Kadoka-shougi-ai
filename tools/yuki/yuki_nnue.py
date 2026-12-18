@@ -9,6 +9,8 @@ from pathlib import Path
 FORMAT = "kadoka.yuki_nnue.v1"
 INT16_MIN = -32768
 INT16_MAX = 32767
+INT32_MIN = -(2**31)
+INT32_MAX = 2**31 - 1
 # 入力特徴の集合（盤面・持駒・手番・玉位置の表し方）は未確定のため、この関数は特徴の番号だけを受け取る（#305 本文の矛盾 02。特徴抽出は未実装）。
 
 
@@ -93,8 +95,9 @@ class Network:
         ]
         self.feature_bias = _check_int_list("feature_bias", feature_bias, hidden_size, INT16_MIN, INT16_MAX)
         self.output_weights = _check_int_list("output_weights", output_weights, hidden_size, INT16_MIN, INT16_MAX)
-        if not _is_int(output_bias) or not (INT16_MIN <= output_bias <= INT16_MAX):
-            raise NnueError("output_bias は int16 の範囲の整数です")
+        # 出力バイアスは qa 倍の単位（score と同じ）で持つので、int16 に収まらないことがある。int32 で持つ（#305）。
+        if not _is_int(output_bias) or not (INT32_MIN <= output_bias <= INT32_MAX):
+            raise NnueError("output_bias は int32 の範囲の整数です")
         self.output_bias = output_bias
 
     # {

@@ -827,3 +827,49 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_yuki: 雪の村の死神ユキムラ(#305)のNNUE評価・差分更新・PVS探索・Expert境界を提供する。汎用の kadoka_shogi_alpha_beta には依存しない], 依存: [kadoka_shogi_core] }
+find_package(Threads REQUIRED)
+add_library(kadoka_yuki tools/yuki_search/src/yuki_nnue.cpp tools/yuki_search/src/yuki_search.cpp
+                        tools/yuki_search/src/yuki_expert.cpp)
+target_include_directories(kadoka_yuki PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yuki_search/include)
+target_link_libraries(kadoka_yuki PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_yuki_participant: ユキムラを競技個体Registry(AI Pool/League登録)へ載せる個体を作る], 依存: [kadoka_yuki] [kadoka_shogi_best_manifest] }
+add_library(kadoka_yuki_participant tools/yuki_search/src/yuki_participant.cpp)
+target_link_libraries(kadoka_yuki_participant PUBLIC kadoka_yuki kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_yuki_cli: ユキムラの特徴・評価・探索・固定局面ベンチ・同一compute対局の外部コマンド], 依存: [kadoka_yuki] }
+add_executable(kadoka_yuki_cli tools/yuki_search/yuki_cli.cpp)
+target_include_directories(kadoka_yuki_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/usi_engine)
+target_link_libraries(kadoka_yuki_cli PRIVATE kadoka_yuki kadoka_yuki_participant Threads::Threads)
+
+# { 責務: [kadoka_yuki_datagen: ユキムラの教師データ(局面+教師評価)を生成する。教師として汎用のAlpha-Betaを使う], 依存: [kadoka_shogi_alpha_beta] }
+add_executable(kadoka_yuki_datagen tools/yuki_search/yuki_datagen.cpp)
+target_link_libraries(kadoka_yuki_datagen PRIVATE kadoka_shogi_alpha_beta)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_yuki_test: ユキムラのNNUE差分更新・探索・Expert境界を検証する], 依存: [kadoka_yuki] }
+  add_executable(kadoka_yuki_test tests/yuki_test.cpp)
+  target_link_libraries(kadoka_yuki_test PRIVATE kadoka_yuki kadoka_yuki_participant)
+  add_test(NAME kadoka_yuki_test COMMAND kadoka_yuki_test)
+  # { 責務: [kadoka_yuki_feature_parity_test: Python と C++ の特徴番号・評価値の一致を、ビルドしたCLIで検証する], 依存: [kadoka_yuki_cli] }
+  add_test(NAME kadoka_yuki_feature_parity_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_YUKI_CLI=$<TARGET_FILE:kadoka_yuki_cli> ${Python3_EXECUTABLE} -m
+                   unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki -p yuki_features_test.py)
+  # { 責務: [kadoka_yuki_separation_test: ユキムラが汎用Alpha-Beta Presetに依存しないことを検証する], 依存: [なし] }
+  add_test(NAME kadoka_yuki_separation_test COMMAND ${Python3_EXECUTABLE} -m unittest discover -s
+                                                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki -p yuki_separation_test.py)
+  # { 責務: [kadoka_yuki_usi_test: ユキムラのusiモード(League対局の入口)の応答と取消を、ビルドしたCLIで検証する], 依存: [kadoka_yuki_cli] }
+  add_test(NAME kadoka_yuki_usi_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_YUKI_CLI=$<TARGET_FILE:kadoka_yuki_cli> ${Python3_EXECUTABLE} -m
+                   unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki -p yuki_usi_test.py)
+  # { 責務: [kadoka_yuki_joint_bench_test: NNUEの幅と探索速度の合同ベンチ(精度・NPS・深さ・同一時間の対局)の出力を、ビルドしたCLIで検証する], 依存: [kadoka_yuki_cli] }
+  add_test(NAME kadoka_yuki_joint_bench_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_YUKI_CLI=$<TARGET_FILE:kadoka_yuki_cli> ${Python3_EXECUTABLE} -m
+                   unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki -p yuki_joint_bench_test.py)
+  # { 責務: [kadoka_yuki_search_ab_test: 探索要素の個別A/Bと同一computeの対局出力の連携を、ビルドしたCLIで検証する], 依存: [kadoka_yuki_cli] }
+  add_test(NAME kadoka_yuki_search_ab_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_YUKI_CLI=$<TARGET_FILE:kadoka_yuki_cli> ${Python3_EXECUTABLE} -m
+                   unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/yuki -p yuki_search_ab_test.py)
+endif()

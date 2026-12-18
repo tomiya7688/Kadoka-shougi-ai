@@ -15,6 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "yuki"))
 
 import yuki_manifest  # noqa: E402
+from yuki_features import FEATURE_COUNT  # noqa: E402
 import yuki_nnue  # noqa: E402
 from yuki_manifest import ManifestError, build_manifest, validate_manifest  # noqa: E402
 
@@ -27,10 +28,10 @@ from yuki_manifest import ManifestError, build_manifest, validate_manifest  # no
 # }
 def make_weights(folder: Path) -> Path:
     net = yuki_nnue.Network(
-        feature_count=2,
+        feature_count=FEATURE_COUNT,
         hidden_size=2,
         qa=255,
-        feature_weights=[[1, 2], [3, 4]],
+        feature_weights=[[1, 2]] * FEATURE_COUNT,
         feature_bias=[0, 0],
         output_weights=[1, 1],
         output_bias=0,
@@ -72,6 +73,28 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(any("sha256" in p for p in validate_manifest(bad_sha)))
         wrong_id = {**data, "id": "other"}
         self.assertTrue(any("id は yuki" in p for p in validate_manifest(wrong_id)))
+
+    # {
+    #   "責務": {"test_separation_and_expert_declaration": "汎用 Preset から分離され、Expert として宣言されていることを確かめる"},
+    #   "処理": ["search と expert の節を確かめる", "壊した値が問題になることを確かめる", "特徴数の違う重みを拒否することを確かめる"],
+    #   "引数": {}, "戻り値": {"none": "なし"}
+    # }
+    def test_separation_and_expert_declaration(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data = build_manifest(make_weights(Path(tmp)), "0.1.0")
+            self.assertEqual(data["search"]["component"], "kadoka.yuki_search")
+            self.assertIs(data["search"]["generic_preset_dependency"], False)
+            self.assertEqual(data["expert"]["spec_issue"], 443)
+            bad = json.loads(json.dumps(data))
+            bad["search"]["generic_preset_dependency"] = True
+            bad["expert"]["cancelable"] = False
+            problems = validate_manifest(bad)
+            self.assertTrue(any("generic_preset_dependency" in p for p in problems))
+            self.assertTrue(any("expert.cancelable" in p for p in problems))
+            small = Path(tmp) / "small.json"
+            yuki_nnue.save_network(yuki_nnue.Network(feature_count=2, hidden_size=1, qa=10, feature_weights=[[1], [1]], feature_bias=[0], output_weights=[1], output_bias=0), small)
+            with self.assertRaises(ManifestError):
+                build_manifest(small, "0.1.0")
 
     # {
     #   "責務": {"test_build_rejects_bad_version": "版の形式が不正なら作成を拒否することを確かめる"},

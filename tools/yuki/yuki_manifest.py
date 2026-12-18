@@ -10,15 +10,22 @@ import re
 import sys
 from pathlib import Path
 
+from yuki_features import FEATURE_COUNT
+from yuki_nnue import NnueError, load_network
+
 SCHEMA = "kadoka.yuki_manifest"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 AI_ID = "yuki"
 # 名前付き AI の名前は変えない（#305 の正式名）。
 AI_NAME = "雪の村の死神ユキムラ"
 ISSUE_NUMBER = 305
 PARENT_ISSUE_NUMBER = 205
-# 探索は既存の汎用 αβ 探索（tools/alpha_beta）を使う。ユキムラ固有の探索は別途実装する。
-SEARCH_COMPONENT = "kadoka.alpha_beta"
+# 探索はユキムラ固有の PVS αβ 探索（tools/yuki_search、C++ の kadoka_yuki）。汎用の tools/alpha_beta には依存しない（汎用 Preset との分離）。
+SEARCH_COMPONENT = "kadoka.yuki_search"
+FEATURE_SET = "kadoka.yuki_features.king_bucket9_psq.v1"
+EXPERT_INTERFACE = "kadoka.yuki_expert.v1"
+# 賢者メリースライムの Expert I/F の正本は #443（設計 YUKIMURA_NNUE_V1.md §7）。
+EXPERT_SPEC_ISSUE = 443
 WEIGHTS_FORMAT = "kadoka.yuki_nnue.v1"
 TOP_LEVEL_KEYS = (
     "schema",
@@ -32,6 +39,7 @@ TOP_LEVEL_KEYS = (
     "search",
     "evaluation",
     "learning",
+    "expert",
 )
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
@@ -96,12 +104,13 @@ def validate_manifest(data: object) -> list[str]:
     _validate_search(data.get("search"), problems)
     _validate_evaluation(data.get("evaluation"), problems)
     _validate_learning(data.get("learning"), problems)
+    _validate_expert(data.get("expert"), problems)
     return problems
 
 
 # {
-#   "責務": {"_validate_search": "探索の節が既存の汎用 αβ 探索を指すか検査する"},
-#   "処理": ["項目を検査する", "component の値を検査する"],
+#   "責務": {"_validate_search": "探索の節がユキムラ固有の探索を指し、汎用 Preset から分離されているか検査する"},
+#   "処理": ["項目を検査する", "component・feature_set・分離の指定を検査する"],
 #   "引数": {"search": "search 節の値", "problems": "問題の一覧（追記する）"},
 #   "戻り値": {"none": "なし"},
 #   "副作用": "problems に問題を追加する"
@@ -110,9 +119,13 @@ def _validate_search(search: object, problems: list[str]) -> None:
     if not isinstance(search, dict):
         problems.append("search がオブジェクトではありません")
         return
-    _check_keys(search, {"component"}, "search", problems)
+    _check_keys(search, {"component", "feature_set", "generic_preset_dependency"}, "search", problems)
     if search.get("component") != SEARCH_COMPONENT:
         problems.append(f"search.component は {SEARCH_COMPONENT} です")
+    if search.get("feature_set") != FEATURE_SET:
+        problems.append(f"search.feature_set は {FEATURE_SET} です")
+    if search.get("generic_preset_dependency") is not False:
+        problems.append("search.generic_preset_dependency は false です（汎用 Preset に依存しません）")
 
 
 # {
@@ -158,6 +171,26 @@ def _validate_learning(learning: object, problems: list[str]) -> None:
 
 
 # {
+#   "責務": {"_validate_expert": "賢者メリースライムの Expert として使える宣言（I/F の名前・仕様の Issue・取消と途中結果の対応）を検査する"},
+#   "処理": ["項目を検査する", "interface・spec_issue・cancelable・anytime を検査する"],
+#   "引数": {"expert": "expert 節の値", "problems": "問題の一覧（追記する）"},
+#   "戻り値": {"none": "なし"},
+#   "副作用": "problems に問題を追加する"
+# }
+def _validate_expert(expert: object, problems: list[str]) -> None:
+    if not isinstance(expert, dict):
+        problems.append("expert がオブジェクトではありません")
+        return
+    _check_keys(expert, {"interface", "spec_issue", "cancelable", "anytime"}, "expert", problems)
+    if expert.get("interface") != EXPERT_INTERFACE:
+        problems.append(f"expert.interface は {EXPERT_INTERFACE} です")
+    if expert.get("spec_issue") != EXPERT_SPEC_ISSUE or type(expert.get("spec_issue")) is not int:
+        problems.append(f"expert.spec_issue は {EXPERT_SPEC_ISSUE} です")
+    if expert.get("cancelable") is not True or expert.get("anytime") is not True:
+        problems.append("expert.cancelable と expert.anytime は true です")
+
+
+# {
 #   "責務": {"load_manifest": "manifest のファイルを読み、検査に通ったものだけ返す"},
 #   "処理": ["JSON として読む", "validate_manifest で検査する"],
 #   "引数": {"path": "manifest のパス"},
@@ -195,6 +228,12 @@ def file_sha256(path: Path) -> str:
 #   "エラー": {"ManifestError": "version が不正なとき"}
 # }
 def build_manifest(weights_path: Path, version: str) -> dict:
+    try:
+        network = load_network(weights_path)
+    except NnueError as error:
+        raise ManifestError([f"重みを読めません: {error}"]) from error
+    if network.feature_count != FEATURE_COUNT:
+        raise ManifestError([f"重みの feature_count は {FEATURE_COUNT}（特徴集合 {FEATURE_SET}）です: {network.feature_count}"])
     data = {
         "schema": SCHEMA,
         "schema_version": SCHEMA_VERSION,
@@ -204,12 +243,13 @@ def build_manifest(weights_path: Path, version: str) -> dict:
         "parent_issue": PARENT_ISSUE_NUMBER,
         "version": version,
         "kind": "official_ai",
-        "search": {"component": SEARCH_COMPONENT},
+        "search": {"component": SEARCH_COMPONENT, "feature_set": FEATURE_SET, "generic_preset_dependency": False},
         "evaluation": {
             "kind": "nnue",
             "weights": {"format": WEIGHTS_FORMAT, "sha256": file_sha256(weights_path)},
         },
         "learning": {"mode": "trainable"},
+        "expert": {"interface": EXPERT_INTERFACE, "spec_issue": EXPERT_SPEC_ISSUE, "cancelable": True, "anytime": True},
     }
     problems = validate_manifest(data)
     if problems:

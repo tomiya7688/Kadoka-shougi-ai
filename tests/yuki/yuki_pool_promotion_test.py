@@ -17,6 +17,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "league_learning"))
 
 import yuki_pool  # noqa: E402
 import yuki_promotion  # noqa: E402
+from yuki_features import FEATURE_COUNT  # noqa: E402
 from yuki_manifest import build_manifest  # noqa: E402
 from yuki_pool import PoolError  # noqa: E402
 from yuki_nnue import Network, save_network  # noqa: E402
@@ -30,10 +31,10 @@ from yuki_nnue import Network, save_network  # noqa: E402
 # }
 def make_weights(folder: Path, bias: int, name: str = "weights.json") -> Path:
     net = Network(
-        feature_count=2,
+        feature_count=FEATURE_COUNT,
         hidden_size=2,
         qa=255,
-        feature_weights=[[1, 2], [3, 4]],
+        feature_weights=[[1, 2]] * FEATURE_COUNT,
         feature_bias=[bias, bias],
         output_weights=[1, 1],
         output_bias=0,

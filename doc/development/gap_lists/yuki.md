@@ -4,7 +4,7 @@
 
 - 最終確認日: 2026-12-18
 
-- AI 本体: 未作成（キュー未着手のため、このリストの「未実装」が実装の全体になります）
+- AI 本体: 実装中（第5節に実装記録。第1節〜第4節は着手前の調査で、現状とは異なります）
 
 - 読み方: 「未実装」は、実装が見つからなかったもの。「未確認」は、設計書や Issue 本文を読めなかったもの（実装の有無ではありません）。
 
@@ -56,44 +56,58 @@
 
 ## 3. 本文の矛盾・未確定（Issue 番号つき）
 
-1. **学習と整数化の方針が決まっていない（#305）**: 完了条件は「学習可能なNNUE系モデル」だが、「実装着手仕様 v2」は「整数NNUE評価」と「量子化誤差テスト」を書いている。学習は浮動小数か、学習後に量子化するかが未確定。
-1. **NNUE の基準構造が決まっていない（#305）**: 「古典NNUEの固定コピーに限定しない」と書きつつ、実装フェーズ 1 は「NNUE baseline feature set」を要求する。baseline の feature 集合が未定。
-1. **比較の基準語が 3 種ある（#305）**: 「同時間Elo」（改善判定）、「same-time-control勝率」（評価対象）、「same-compute A/B」（完了条件）。同一時間と同一 compute のどちらを正とするかが未確定。
-1. **数値・閾値が未定（#305）**: 応答時間の境界（超短時間・通常・長時間の秒数）、NNUE サイズ、採用の閾値（「閾値は実測後に定義」）が無い。「失敗時の扱い」も本文に無い。
-1. **「2倍高速で採用候補」の条件が曖昧（#305）**: 「少し精度が低くても 2 倍高速で深さが伸び」は例示であり、採用条件として数値化されていない。
-1. **「未学習評価」の意味が曖昧（#305、改善判定節）**: 同一条件の未学習評価で改善を見る、とあるが、未学習とは初期重みか、学習前の前世代かが書かれていない。
-1. **Meta-AI の参照先が 2 つある（#305、#16、#443）**: 本文は「#16 の Meta-AI 設計」を参照するが、現在の賢者メリースライム再設計は #443（open）。#443 の本文は「実戦expert（#305 NNUE/AB）」と書いており、Expert I/F の正本が #16 と #443 のどちらか未確定。
-1. **教師の循環と上限が未定（#305、#304）**: 教師に「まだない世界」「砂漠のおてんば姫」等の他公式AIと「old Yukimura checkpoints」を含む。公式 AI 同士が互いの出力を教師にする場合の上限・循環の扱いが無い。
-1. **関連 Issue の記載が不足（#305）**: 本文の Related は #16 #302 のみ。NNUE 研究の #244、改善判定で参照する #428、実装着手 v2 で使う #217 が記載されていない。
-1. **子 Issue が無い（#305）**: 完了条件 12 件を分割する子 Issue が無く、各完了条件の進捗を個別に追う単位が無い。
+01. **学習と整数化の方針が決まっていない（#305）**: 完了条件は「学習可能なNNUE系モデル」だが、「実装着手仕様 v2」は「整数NNUE評価」と「量子化誤差テスト」を書いている。学習は浮動小数か、学習後に量子化するかが未確定。
+02. **NNUE の基準構造が決まっていない（#305）**: 「古典NNUEの固定コピーに限定しない」と書きつつ、実装フェーズ 1 は「NNUE baseline feature set」を要求する。baseline の feature 集合が未定。
+03. **比較の基準語が 3 種ある（#305）**: 「同時間Elo」（改善判定）、「same-time-control勝率」（評価対象）、「same-compute A/B」（完了条件）。同一時間と同一 compute のどちらを正とするかが未確定。
+04. **数値・閾値が未定（#305）**: 応答時間の境界（超短時間・通常・長時間の秒数）、NNUE サイズ、採用の閾値（「閾値は実測後に定義」）が無い。「失敗時の扱い」も本文に無い。
+05. **「2倍高速で採用候補」の条件が曖昧（#305）**: 「少し精度が低くても 2 倍高速で深さが伸び」は例示であり、採用条件として数値化されていない。
+06. **「未学習評価」の意味が曖昧（#305、改善判定節）**: 同一条件の未学習評価で改善を見る、とあるが、未学習とは初期重みか、学習前の前世代かが書かれていない。
+07. **Meta-AI の参照先が 2 つある（#305、#16、#443）**: 本文は「#16 の Meta-AI 設計」を参照するが、現在の賢者メリースライム再設計は #443（open）。#443 の本文は「実戦expert（#305 NNUE/AB）」と書いており、Expert I/F の正本が #16 と #443 のどちらか未確定。
+08. **教師の循環と上限が未定（#305、#304）**: 教師に「まだない世界」「砂漠のおてんば姫」等の他公式AIと「old Yukimura checkpoints」を含む。公式 AI 同士が互いの出力を教師にする場合の上限・循環の扱いが無い。
+09. **関連 Issue の記載が不足（#305）**: 本文の Related は #16 #302 のみ。NNUE 研究の #244、改善判定で参照する #428、実装着手 v2 で使う #217 が記載されていない。
+10. **子 Issue が無い（#305）**: 完了条件 12 件を分割する子 Issue が無く、各完了条件の進捗を個別に追う単位が無い。
 
 ## 4. 補足
 
 - 本文と関連 Issue の参照: #397・#356・#358・#371・#399・#402・#416・#439・#354 などは #305 を「base 候補」「比較相手」として参照するだけで、#305 の子ではない。
 - `doc/ai_catalog/ISSUES_356-302.md` の #305 節（確認日 2026-12-17）の棚卸しと、本 origin/main の検索結果は一致した。
 
-## 5. 実装記録（担当 yuki、2026-12-18）
+## 5. 実装記録（担当 yuki、2026-12-18、第2版）
 
-本節は、#305 の完了条件のうち、この担当で実装した結果です。設計は `doc/ai/yuki/YUKIMURA_NNUE_V1.md` にあり、矛盾 01〜10 の決定も同書に 1 行ずつ書きました（矛盾 03・04・07 と閾値は、精度が高くなる方を選ぶ指示 D-52 に従います）。
+本節は、#305 の完了条件のうち、この担当で実装・検証した結果です。設計は `doc/ai/yuki/YUKIMURA_NNUE_V1.md` にあり、矛盾 01〜10 の決定も同書に 1 行ずつ書きました（矛盾 03・04・07 と閾値は、精度が高くなる側へ決めた仮値で、実測後に定めます。#305）。第1版は Python のみでしたが、第2版でコアの判定（`GameJudge`、commit 8fb3783）を取り込み、C++ の NNUE・差分更新・探索・Expert 境界・USI・競技個体を追加しました。
 
-| 項目                                                       | 状態              | 実装                                                                            | テスト・理由                                                                                       |
-| -------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| 公式AI manifest                                            | 実装済み            | `tools/yuki/yuki_manifest.py`                                                 | `tests/yuki/yuki_manifest_test.py`                                                           |
-| 教師混合と整数化の仕様                                              | 実装済み            | `tools/yuki/yuki_quantize.py`（整数の重み付き平均、量子化、量子化誤差）                            | `tests/yuki/yuki_quantize_test.py`                                                           |
-| 学習の実行本体                                                  | 実装済み（実データでは未実行） | `tools/yuki/yuki_train.py`（浮動小数の SGD、検証分割、量子化して保存）。入口は `yuki_train_entry.py`  | `tests/yuki/yuki_train_run_test.py`。教師データが未作成のため、実データでの学習は未実行                                |
-| ユキムラ向け checkpoint 版管理                                    | 実装済み            | `tools/yuki/yuki_checkpoint.py`（add・list・verify、親の系譜、sha256）                  | `tests/yuki/yuki_checkpoint_bench_test.py`                                                   |
-| fixed-position benchmark                                 | 実装済み            | `tools/yuki/yuki_bench.py`（誤差・符号一致率・出力ハッシュ）                                   | `tests/yuki/yuki_checkpoint_bench_test.py`。閾値の min-abs は必須引数                                 |
-| same-compute A/B                                         | 実装済み            | `tools/yuki/yuki_same_compute.py`（compute の一致を確かめてから yuki_promotion へ渡す）      | `tests/yuki/yuki_checkpoint_bench_test.py`。比較の正は同一ノード数・ハッシュ容量・スレッド数                          |
-| AI Pool / League登録                                       | 実装済み（保存先は決定）    | `tools/yuki/yuki_pool.py`。保存先は `official/yuki/pool_registry.json`（設計 §6）      | `tests/yuki/yuki_pool_promotion_test.py`                                                     |
-| 対局結果による昇格判定の接続                                           | 実装済み            | `tools/yuki/yuki_promotion.py` が `tools/league_learning/adoption_gate.py` を呼ぶ | `tests/yuki/yuki_pool_promotion_test.py`。閾値は必須引数（#305 の仮値は設計書）                               |
-| incremental update                                       | 部分              | `tools/yuki/yuki_nnue.py` の `Accumulator`（add・remove・refresh）                 | `tests/yuki/yuki_nnue_test.py`。make/unmake への接続は未実装（下記）                                      |
-| CPU推論                                                    | 部分              | `tools/yuki/yuki_nnue.py`（整数のみの Python 参照実装）                                  | C++ と SIMD は未実装。性能の仮値は設計 §9（#305）                                                            |
-| make/unmake との接続                                         | 未実装             | なし                                                                            | ルールのコア（`engine/include/kadoka/position.hpp`）は `after_move` だけで unmake が無い。コアへの変更は別 Issue が必要 |
-| 盤面からの特徴抽出                                                | 未実装             | なし                                                                            | Python 側に盤面が無い。特徴集合は設計 §1 で決定済み                                                              |
-| 実戦Alpha-Beta系探索・time-aware・TT・静止探索・PVS・aspiration・cancel | 未実装             | なし                                                                            | C++ の探索は本担当の範囲外。仕様は設計 §9 に未実装として列挙                                                           |
-| 賢者メリースライム Expert・Preset 分離                               | 未実装             | なし                                                                            | Expert I/F の正本は #443 と決定（設計 §7）。実装は別 Issue                                                   |
+判定は 達成（検証済み）・部分・未達 の 3 値です。12 件すべてが達成になるまで「完了」とは書きません。
 
-検証: `python3 -m unittest discover -s tests/yuki -p "*_test.py"` は 40 件すべて成功（2026-12-18）。`python3 tools/check_docs.py doc`・`python3 tools/check_shortcuts.py`・`python3 tools/check_links.py AGENTS.md doc/README.md`・`python3 tools/check_directives.py` は終了コード 0。
+### 5.1 完了条件 12 件
+
+| 項目                            | 判定          | 根拠（実装・検証）                                                                                                                                                                                                                                          | 残り                                                                                         |
+| ----------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 公式AI manifest                 | 達成          | `tools/yuki/yuki_manifest.py`（schema 2。search は `kadoka.yuki_search`、特徴集合名、expert 宣言、重みの特徴数の一致を検査）。`tests/yuki/yuki_manifest_test.py`                                                                                                              | なし                                                                                         |
+| 学習可能なNNUE系モデル                 | 達成          | 特徴抽出 `yuki_features.py`、教師混合・量子化・Adam/SGD の `yuki_train.py`、教師生成 `kadoka_yuki_datagen`。12000 局面（教師は汎用 Alpha-Beta の深さ2）で学習し、保持した 1000 局面の平均二乗誤差 314207 cp^2（全て 0 と予測すると約 1.15M）。深さ3の教師の固定 100 局面で、符号一致率 0.787、平均絶対誤差 549 cp（未学習の乱数重みは 0.532、992 cp） | 教師は乱数着手の局面で駒得中心です。実戦棋力の教師データでの学習は未実施（#305）                                                 |
+| incremental update            | 達成          | `kadoka_yuki_test`: 乱数対局 9528 手（打ち 1577・成り 494・取り 1779・玉 3723・全再計算 1070）で、差分更新後の累積和が全再計算と完全一致。null move 用の手番反転も一致                                                                                                                                  | なし                                                                                         |
+| CPU高速推論                       | 達成（SIMD は未） | C++ の整数推論。`kadoka_yuki_cli evalbench`（hidden 16、他プロセスと同居の計測）: 差分更新 328〜473 ns、評価 13〜24 ns、全再計算 5.4〜5.9 マイクロ秒。設計の目標（1 局面の評価 1 マイクロ秒以下）を、差分更新＋評価で満たす。Python 参照実装との一致は ctest `kadoka_yuki_feature_parity_test`                                        | 明示的な SIMD は未実装（コンパイラの自動ベクトル化まで）。計測は混雑した環境で、再計測が必要（#305）                                    |
+| 実戦Alpha-Beta系探索               | 達成          | `yuki_search.hpp`: 反復深化の PVS αβ、置換表、静止探索、aspiration、LMR、null move、futility、王手延長、killer/history。コアの `generate_legal_moves`・`judge_history` を使用。`kadoka_yuki_test`（1手詰め・決定性・上限・全64構成の網羅）                                                             | 探索内の千日手は近似（4 回同形・連続王手の厳密判定は `GameJudge`）。入玉宣言・持将棋の探索内評価は未対応（#305）                          |
+| time-aware search             | 達成          | `SearchLimits`（soft・hard・cancel・node・depth）、帯ごとの構成、途中結果（`on_iteration`・`partial_used`・`fallback`）。取消（探索中 400 ms 未満）・hard 期限・soft 予算・開始前取消を `kadoka_yuki_test` が検査。`usi` モードの `stop` も ctest `kadoka_yuki_usi_test`                                 | 帯の境界（1 秒・10 秒）は仮値（#305）                                                                    |
+| checkpoint/versioning         | 達成          | `yuki_checkpoint.py`。実際に v0（1 エポック）→ v1（6 エポック、親 v0）を登録し `verify` が OK                                                                                                                                                                             | なし                                                                                         |
+| fixed-position benchmark      | 達成          | 精度は `yuki_bench.py`（`yuki_features.py fixed` で固定局面を作成）、探索は `kadoka_yuki_cli bench`（NPS・完了深さ・遅延 p50/p95・メモリ）。100 局面で hidden 16: NPS 約 33.6 万、平均完了深さ 4.13（50 ms/手）                                                                                   | なし                                                                                         |
+| same-compute A/B              | 達成          | `kadoka_yuki_cli match --out-dir` が `compute.json`・`summary.json`・`games.jsonl` を書き、`yuki_same_compute.py` → `yuki_promotion.py` が判定。v1 対 v0（60 局、2000 ノード/手）: 33 勝 23 敗 4 分、基準 v0 対 v0 は 0.5、改善 0.05 で `adopt`（閾値 0.05・60 局は #305 の仮値で、統計的には弱い）   | 閾値の確定と十分な局数（#305）                                                                          |
+| AI Pool / League登録            | 部分          | 競技個体 Registry へ載る個体 `make_yuki_participant`（個体 ID の再現・構成変更で ID が変わる・保存復元を `kadoka_yuki_test` が検査）、`usi` モード（League の USI 対局の入口。応答と取消を ctest が検査）、Python の登録記録 `yuki_pool.py`（保存先 `official/yuki/pool_registry.json` は設計 §6 で決定済み）                  | 公式の学習済み重みが無いため、`official/yuki/pool_registry.json` の実エントリと、League での実対局は未作成（#305、#317、#323） |
+| 賢者メリースライムExpertとして利用可能        | 部分          | Expert 境界 `YukiExpert`（宣言 `ExpertManifest` と `RootEvidence`、JSON 出力、取消・期限・終局・手なしでも例外にしない）。`kadoka_yuki_test` が検査                                                                                                                                   | 呼び出し側（メリースライムの ExpertRunner・予算割当）は #443 の実装で、この担当の範囲外。実際にメリースライムから呼ぶ経路は未検証（#305、#443）      |
+| NNUE / Alpha-Beta汎用Presetとの分離 | 達成          | `kadoka_yuki` は `kadoka_shogi_core` だけにリンク。`yuki_separation_test`（CMake のリンクとソースの include を検査）。汎用 Alpha-Beta は教師 `kadoka_yuki_datagen` でのみ使用                                                                                                       | なし                                                                                         |
+
+### 5.2 本文のその他の要求
+
+| 要求                                  | 判定  | 根拠                                                                          | 残り                                                |
+| ----------------------------------- | --- | --------------------------------------------------------------------------- | ------------------------------------------------- |
+| 超短時間/通常/長時間で構成を切り替える                | 達成  | `tier_for_budget_ms`・`options_for_tier`（境界の検査は `kadoka_yuki_test`）          | 境界は仮値（#305）                                       |
+| LMR・枝刈り・延長を個別に A/B                  | 達成  | `yuki_search_ab.py`。同一重み・2000 ノード/手・40 局で、PVS 以外の 7 要素を 1 つずつ反転（結果は設計書 §10） | 局数が少なく、既定の変更は見送り（#305）                            |
+| NNUE サイズ/構造と探索速度の joint benchmark   | 達成  | `yuki_joint_bench.py`（精度・NPS・深さ・遅延・メモリ・同一時間の対局）。hidden 8/16/32 を比較（設計書 §10） | 局数が少なく、サイズの確定は見送り（#305）                           |
+| Teacher Committee / 複数教師            | 部分  | 教師名 `search_result`・`teacher_committee`（2 つの評価関数の Alpha-Beta の平均）を混合して学習    | 異種エンジンの再ラベル（まだない世界・砂漠のおてんば姫など）との接続は未実装（#305、#443） |
+| old Yukimura checkpoints を教師にする     | 部分  | 混合の仕様はあるが、既定では混ぜない（設計 §2）。版管理は動作                                            | 実際に旧版の出力を教師にした学習は未実施（#305）                        |
+| mate / repetition / legality はコアの正本 | 部分  | 合法手・詰み・終局はコアを使用。探索内の千日手は 2 回目の同形を引き分けとする近似                                  | 4 回同形・連続王手・持将棋の探索内の厳密な扱い（#305）                    |
+| SIMD 適性                             | 未達  | 明示的な SIMD は未実装                                                              | #305                                              |
+
+検証: 2026-12-18 に `python3 -m unittest discover -s tests/yuki -p "*_test.py"`（`KADOKA_YUKI_CLI` 指定で 61 件成功）、ctest の yuki 6 件（`kadoka_yuki_test`・`kadoka_yuki_feature_parity_test`・`kadoka_yuki_separation_test`・`kadoka_yuki_usi_test`・`kadoka_yuki_joint_bench_test`・`kadoka_yuki_search_ab_test`）が成功。`python3 tools/check_docs.py doc`・`python3 tools/check_shortcuts.py`・`python3 tools/check_links.py AGENTS.md doc/README.md`・`python3 tools/check_directives.py` は終了コード 0。
 
 ## 承認
 
