@@ -22,6 +22,10 @@
 
 ## 要約
 
+- 更新（2026-12-18, #202）: 設計書 [BANKEN_NUNU_V1](../../ai/banken_nunu/BANKEN_NUNU_V1.md) を作成し、完了条件の設計部分を満たしました。以下の「未実装」は、設計の実装（コード・テスト）が未了であることを指します。
+- 依存: 履歴付き局面・合法手・終局判定（#217、open）。リーグ対局の時間切れ判定、駒損と玉の安全度のコマンド（共通部分。Issue 番号は未確認）。実装はこれらが揃うまで着手しません。
+- 未了: 後続実装 Issue の発行（分割案のみ。番号未発行）、実装一式（OpeningTerritory、TerritoryTracker、BankenNunu パッケージ、テスト）。
+
 - 完了条件 11 項目（+ 後続 Issue 分割 1 項目）は、いずれも未実装・未作成です。
 - 設計書 `doc/ai/banken_nunu/` は origin/main に存在しません。
 - 実装は `OpeningTerritory` / `TerritoryTracker` / `BankenNunu` を含め見つかりません。既存の関連部品は `tools/opening_provider`（OpeningProvider）のみです。
@@ -41,7 +45,7 @@
 | #74 OpeningProvider との責務境界・再利用方法を文書化           | #202, #74           | `doc/training/OPENING_PROVIDER_V1.md` は OpeningProvider の I/F のみ。番犬との境界の記述なし | `tools/opening_provider`（`OpeningProvider` / `InMemoryOpeningProvider` / `choose_with_opening`）は実装済み | 読了（Issue 本文を確認）・境界文書は未作成            |
 | 通常学習 / OpeningProvider-only baseline との比較方法を定義 | #202                | 本文の評価指標一覧あり。閾値は「実測後に定義」と記載                                                   | なし                                                                                                   | 読了（Issue 本文を確認）・未実装（未確定）            |
 | 将棋以外へ転用可能なゲーム非依存境界を維持                          | #202                | 本文の抽象概念（route / anchor / territory / deviation / familiarity）あり              | 番犬固有の境界コードなし                                                                                         | 読了（Issue 本文を確認）・未実装                 |
-| `doc/ai/banken_nunu/` に日本語正本を作成                | #202                | **なし**（ディレクトリ不存在を確認）                                                         | —                                                                                                    | 読了（Issue 本文を確認）・未作成                 |
+| `doc/ai/banken_nunu/` に日本語正本を作成                | #202                | [BANKEN_NUNU_V1](../../ai/banken_nunu/BANKEN_NUNU_V1.md)（2026-12-18 作成）                                                         | —                                                                                                    | 読了（Issue 本文を確認）・未作成                 |
 | 後続実装 Issue へ分割                                 | #202                | 本文の「実装分割候補」9 項目（番号なし）                                                        | —                                                                                                    | 読了（Issue 本文を確認）・未分割（子 Issue 番号は未確認） |
 
 ## 2. 設計にあるが未実装（Issue 番号つき）
