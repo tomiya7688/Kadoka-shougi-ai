@@ -271,6 +271,10 @@ add_library(kadoka_shogi_expert_iteration
 target_include_directories(kadoka_shogi_expert_iteration
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/expert_iteration/include)
 
+# { 責務: [kadoka_exit_gate: 応答ブロックを名簿・教師精度・品質ゲートで選別し、学習器への入力を標準出力へ書く], 依存: [kadoka_shogi_expert_iteration] }
+add_executable(kadoka_exit_gate tools/expert_iteration/src/gate_cli.cpp)
+target_link_libraries(kadoka_exit_gate PRIVATE kadoka_shogi_expert_iteration)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -522,6 +526,14 @@ if(BUILD_TESTING)
   add_executable(kadoka_expert_iteration_test tests/kadoka_expert_iteration_test.cpp)
   target_link_libraries(kadoka_expert_iteration_test PRIVATE kadoka_shogi_expert_iteration)
   add_test(NAME kadoka_expert_iteration_test COMMAND kadoka_expert_iteration_test)
+
+  # { 責務: [exit_learning_pipeline_test: ゲート CLI から npz 変換、learning_core の段階学習までを検証する], 依存: [kadoka_exit_gate] [learning_core] }
+  add_test(NAME exit_learning_pipeline_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/expert_iteration/exit_learning_pipeline_test.py
+                   $<TARGET_FILE:kadoka_exit_gate>)
+
+  # { 責務: [learning_core_test: 共通学習基盤（デバイス・資源・塊読み・勾配・再開・段階学習）を検証する], 依存: [tools/learning_core] }
+  add_test(NAME learning_core_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_core/learning_core_test.py)
 
   add_executable(core_smoke_test tests/core_smoke_test.cpp)
   target_link_libraries(core_smoke_test PRIVATE kadoka_shogi_core)
