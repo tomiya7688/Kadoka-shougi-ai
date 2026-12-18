@@ -85,3 +85,7 @@
 - Deep CFR パイプライン、Active Regret Reanalysis、同一計算量の ablation、held-out 評価、リーグ登録、メリースライム Expert I/F、公式 AI manifest は未実装です（欠落リスト参照）。
 - 完全情報ゲーム向けの反実仮想学習は未実装です。記録の reach_probability などは nullable のままにしています。
 - 学習の再開（checkpoint からのソルバー復元）は未実装です。artifact は保存と検査のみ対応します。
+
+## 学習の共通規則
+
+ この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。

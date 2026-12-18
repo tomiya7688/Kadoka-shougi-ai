@@ -87,6 +87,7 @@
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)        | データセットプールの偏りを測る指標                   |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                | リーグに参加する個体の登録                       |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)          | リーグの対局の組み方と実行順                      |
+| [学習の共通規則 v1](ai/LEARNING_LOOP_RULE_V1.md) | 学習のある公式 AI の自己対局による強化・高速化・初期データ（D-54） |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)            | Rating と不確実性の更新方式                   |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md) | 確信度と不確実性の算出                         |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)      | Kadoka Best の構成の記録形式                |

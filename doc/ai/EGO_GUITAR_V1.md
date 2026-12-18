@@ -111,3 +111,7 @@
 - 学習（search-aware training、low-budget distillation）は未実装です（#498・#500）。
 - 戦術の検証器（mate 検出、tactical verifier）は未実装です。強制候補の仕組みだけがあります。
 - 仮値（候補数、救済枠、c_visit、c_scale、予算の重み、バッチ上限）はすべて #498 で決めます。
+
+## 学習の共通規則
+
+ この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。

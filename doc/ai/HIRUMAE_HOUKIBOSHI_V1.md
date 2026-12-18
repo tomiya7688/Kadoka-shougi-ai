@@ -126,3 +126,7 @@ quantile の平均・分散は代表値からの近似です。エントロピ�
 - [欠落リスト](../development/gap_lists/hirumae-houkiboshi.md)
 - [危険度を重視する探索戦略（v1）](../training/RISK_SEARCH_STRATEGY_V1.md)
 - [Preset と公式 AI の契約（設計案）](PRESET_CONTRACT_V1.md)
+
+## 学習の共通規則
+
+ この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。

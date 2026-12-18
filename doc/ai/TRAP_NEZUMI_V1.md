@@ -147,3 +147,7 @@ utility = (1 - c) · robust + c · min(E, robust + gain_cap)      c = 信頼度
 
 - [欠落リスト](../development/gap_lists/torappu-nezumi.md)
 - Issue #307 のほか、#205（親）、#16、#302、#217、#428、#498、#500 を参照します。
+
+## 学習の共通規則
+
+ この AI の学習は、[学習の共通規則 v1](LEARNING_LOOP_RULE_V1.md)（D-54）に従います。自己対局による強化、明示的な高速化の実装、初期データの扱いを、この AI の完了条件として満たします。
