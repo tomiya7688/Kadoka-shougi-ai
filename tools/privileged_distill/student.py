@@ -65,6 +65,12 @@ class StudentNet(nn.Module):
 def student_fn(model: StudentNet, device: torch.device | None = None):
     dev = device or torch.device("cpu")
 
+    # {
+    #   "責務": {"fn": "DeployInput を受け、学習済みモデルの出力を返す"},
+    #   "処理": ["評価モードで順伝播し、方策の確率・価値・不確実性・エントロピーを返す"],
+    #   "引数": {"deploy_input": "生徒入力"},
+    #   "戻り値": {"output": "StudentOutput"}
+    # }
     def fn(deploy_input: DeployInput) -> StudentOutput:
         model.eval()
         with torch.no_grad():

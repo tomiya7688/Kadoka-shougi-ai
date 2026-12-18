@@ -13,14 +13,14 @@ from typing import Any, Callable, Dict, Mapping, Sequence, Tuple
 import numpy as np
 
 
+# {
+#   "責務": {"Visibility": "特徴量・targetの可視性クラスを表す列挙"},
+#   "処理": ["DEPLOY_VISIBLE だけが本番の生徒入力になる"],
+#   "引数": {},
+#   "戻り値": {},
+#   "補足": {"TARGET_ONLY": "学習の教師信号。生徒入力にはならない"}
+# }
 class Visibility(str, Enum):
-    # {
-    #   "責務": {"Visibility": "特徴量・targetの可視性クラスを表す列挙"},
-    #   "処理": ["DEPLOY_VISIBLE だけが本番の生徒入力になる"],
-    #   "引数": {},
-    #   "戻り値": {},
-    #   "補足": {"TARGET_ONLY": "学習の教師信号。生徒入力にはならない"}
-    # }
     DEPLOY_VISIBLE = "DEPLOY_VISIBLE"
     TRAIN_PRIVILEGED = "TRAIN_PRIVILEGED"
     POST_GAME_ONLY = "POST_GAME_ONLY"
@@ -28,14 +28,14 @@ class Visibility(str, Enum):
     TARGET_ONLY = "TARGET_ONLY"
 
 
+# {
+#   "責務": {"FirewallViolation": "可視性境界を破る入出力を表す例外"},
+#   "処理": ["ValueError を継承し、違反の内容を文字列で保持する"],
+#   "引数": {},
+#   "戻り値": {},
+#   "エラー": {"FirewallViolation": "境界違反そのもの"}
+# }
 class FirewallViolation(ValueError):
-    # {
-    #   "責務": {"FirewallViolation": "可視性境界を破る入出力を表す例外"},
-    #   "処理": ["ValueError を継承し、違反の内容を文字列で保持する"],
-    #   "引数": {},
-    #   "戻り値": {},
-    #   "エラー": {"FirewallViolation": "境界違反そのもの"}
-    # }
     pass
 
 

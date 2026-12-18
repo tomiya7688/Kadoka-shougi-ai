@@ -12,14 +12,14 @@ from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
 import numpy as np
 
 
+# {
+#   "責務": {"BudgetExceeded": "教師の計算予算を超えた要求を表す例外"},
+#   "処理": ["RuntimeError を継承する"],
+#   "引数": {},
+#   "戻り値": {},
+#   "エラー": {"BudgetExceeded": "残り予算より大きい消費要求"}
+# }
 class BudgetExceeded(RuntimeError):
-    # {
-    #   "責務": {"BudgetExceeded": "教師の計算予算を超えた要求を表す例外"},
-    #   "処理": ["RuntimeError を継承する"],
-    #   "引数": {},
-    #   "戻り値": {},
-    #   "エラー": {"BudgetExceeded": "残り予算より大きい消費要求"}
-    # }
     pass
 
 

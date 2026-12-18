@@ -65,22 +65,52 @@ def config_hash(config: Dict[str, Any]) -> str:
 class YunaManifest:
     data: Dict[str, Any]
 
+    # {
+    #   "責務": {"family": "系列名を返す"},
+    #   "処理": ["マニフェストの値を文字列で返す"],
+    #   "引数": {},
+    #   "戻り値": {"value": "文字列"}
+    # }
     @property
     def family(self) -> str:
         return str(self.data["family"])
 
+    # {
+    #   "責務": {"kind": "個体の種類を返す"},
+    #   "処理": ["マニフェストの値を文字列で返す"],
+    #   "引数": {},
+    #   "戻り値": {"value": "文字列"}
+    # }
     @property
     def kind(self) -> str:
         return str(self.data["kind"])
 
+    # {
+    #   "責務": {"layer": "層を返す"},
+    #   "処理": ["マニフェストの値を文字列で返す"],
+    #   "引数": {},
+    #   "戻り値": {"value": "文字列"}
+    # }
     @property
     def layer(self) -> str:
         return str(self.data["layer"])
 
+    # {
+    #   "責務": {"model_id": "モデル ID を返す"},
+    #   "処理": ["マニフェストの値を文字列で返す"],
+    #   "引数": {},
+    #   "戻り値": {"value": "文字列"}
+    # }
     @property
     def model_id(self) -> str:
         return str(self.data["model_id"])
 
+    # {
+    #   "責務": {"model_version": "モデルの版を返す"},
+    #   "処理": ["マニフェストの値を文字列で返す"],
+    #   "引数": {},
+    #   "戻り値": {"value": "文字列"}
+    # }
     @property
     def model_version(self) -> str:
         return str(self.data["model_version"])

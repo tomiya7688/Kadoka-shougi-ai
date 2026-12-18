@@ -41,6 +41,12 @@ class LeakageResult:
 #   "戻り値": {"pipeline": "観測値の辞書を受ける関数"}
 # }
 def make_pipeline(schema: Schema, student: StudentFn) -> Pipeline:
+    # {
+    #   "責務": {"pipeline": "観測値から生徒の出力を作る（特権は DeployInput へ入らない）"},
+    #   "処理": ["メタデータ鍵を除き、生徒側の項目だけで DeployInput を作って生徒を呼ぶ"],
+    #   "引数": {"raw": "観測値の辞書"},
+    #   "戻り値": {"output": "StudentOutput"}
+    # }
     def pipeline(raw: Mapping[str, Any]) -> StudentOutput:
         observed = {k: v for k, v in raw.items() if k != METADATA_KEY}
         deploy, _ = split_sample(schema, observed)
@@ -186,6 +192,12 @@ def metadata_swap_check(pipeline: Pipeline, samples: Sequence[Mapping[str, Any]]
 def memoized(schema: Schema, student: StudentFn) -> Pipeline:
     store: Dict[bytes, StudentOutput] = {}
 
+    # {
+    #   "責務": {"pipeline": "観測値から生徒の出力を作る（キャッシュは生徒側の入力だけを鍵にする）"},
+    #   "処理": ["生徒側の項目で DeployInput を作り、保存済みならその出力を返す"],
+    #   "引数": {"raw": "観測値の辞書"},
+    #   "戻り値": {"output": "StudentOutput"}
+    # }
     def pipeline(raw: Mapping[str, Any]) -> StudentOutput:
         deploy, _ = split_sample(schema, raw)
         deploy_input = DeployInput.from_mapping(schema, deploy)
