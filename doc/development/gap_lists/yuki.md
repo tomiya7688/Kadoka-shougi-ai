@@ -72,6 +72,26 @@
 - 本文と関連 Issue の参照: #397・#356・#358・#371・#399・#402・#416・#439・#354 などは #305 を「base 候補」「比較相手」として参照するだけで、#305 の子ではない。
 - `doc/ai_catalog/ISSUES_356-302.md` の #305 節（確認日 2026-12-17）の棚卸しと、本 origin/main の検索結果は一致した。
 
+## 5. 実装記録（担当 yuki、2026-12-18）
+
+本節は、利用者指示の範囲（#305 完了条件のうち公式 manifest、NNUE 学習の入口、CPU 推論、AI Pool 登録、昇格判定の接続）の結果です。表の「未実装」は、本節で実装したもの以外の項目です。
+
+| 項目 | 状態 | 実装 | テスト・理由 |
+| --- | --- | --- | --- |
+| 公式AI manifest | 実装済み | `tools/yuki/yuki_manifest.py`（`kadoka.yuki_manifest` v1、build と check） | `tests/yuki/yuki_manifest_test.py`。manifest の形式は新規。既存の Preset manifest に公式 AI の節が無いため、主担当の確認が必要 |
+| 学習可能なNNUE系モデル（入口） | 実装済み（入口のみ） | `tools/yuki/yuki_train_entry.py`（check と init） | `tests/yuki/yuki_train_entry_test.py`。学習の実行は下の「未実行」 |
+| 学習の実行結果 | 未実行 | なし | 理由: 学習本体は本担当の範囲外。教師データが未作成で、整数化と教師の混合が未確定（矛盾 01・08） |
+| incremental update | 部分 | `tools/yuki/yuki_nnue.py` の `Accumulator`（add・remove・refresh）。全再計算との一致を検査 | `tests/yuki/yuki_nnue_test.py`。make/unmake との接続は未実装（盤面表現の接続先が未確定） |
+| CPU推論 | 部分 | `tools/yuki/yuki_nnue.py`（整数のみの参照実装） | SIMD と C++ の高速版は未実装。性能の数値目標が未定（矛盾 04） |
+| AI Pool / League登録 | 部分 | `tools/yuki/yuki_pool.py`（登録記録の作成と登録簿への書込み） | 登録先は利用者が指定する。AI Pool の正式な保存先が origin/main に無いため（矛盾 10 と同様に未確定） |
+| 対局結果による昇格判定の接続 | 実装済み | `tools/yuki/yuki_promotion.py` が `tools/league_learning/adoption_gate.py` の `main` を呼ぶ | `tests/yuki/yuki_pool_promotion_test.py`。閾値（min-gain・min-games）は必須引数で、既定値は作らない（矛盾 04） |
+| 実戦Alpha-Beta系探索・time-aware search・TT・静止探索 | 未実装 | なし | 本担当の範囲外（利用者指示は入口と検査まで） |
+| checkpoint/versioning（ユキムラ向け） | 未実装 | manifest の version と sha256 の記録だけ | 版管理の本体は本担当の範囲外 |
+| fixed-position benchmark・same-compute A/B | 未実装 | なし | 本担当の範囲外。同一 compute の条件が未確定（矛盾 03） |
+| 賢者メリースライム Expert・Preset 分離 | 未実装 | なし | 本担当の範囲外。Expert I/F の正本が未確定（矛盾 07） |
+
+検証: `python3 -m unittest discover -s tests/yuki -p "*_test.py"`（21 件、成功）。`python3 tools/check_docs.py doc`、`python3 tools/check_shortcuts.py` を実行。
+
 ## 承認
 
 - 承認日: （未承認）
