@@ -16,6 +16,22 @@ namespace kadoka::katai {
 
 namespace {
 
+// {
+//   責務: [has_mate_in_one: 手番側が1手で相手を詰ませる手を持つかを判定する],
+//   処理: [1: 合法手を順に指す] [2: 指した後に相手の合法手が無ければ真を返す],
+//   引数: [position: 判定する局面（変更しない）],
+//   戻り値: [found: 詰ませる手があれば true],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+bool has_mate_in_one(const shogi::Position& position) {
+    for (const shogi::Move& move : shogi::generate_legal_moves(position)) {
+        if (shogi::generate_legal_moves(position.after_move(move)).empty())
+            return true;
+    }
+    return false;
+}
+
 // 詰みとみなす探索点の下限の余裕（詰み点 -kMateScore + 手数 が、この手数以内なら証明勝ちとする）。
 constexpr int kProofMateMarginPlies = 100;
 
@@ -53,6 +69,7 @@ CandidateReport evaluate_candidate(const shogi::Position& root, const shogi::Mov
     if (replies.empty()) {
         // 相手に応手が無い（詰み）。証明勝ち。
         report.proof_win = true;
+        report.forced_win = true;
         report.risk = static_cast<double>(alpha_beta::kMateScore);
         report.normal = static_cast<double>(alpha_beta::kMateScore);
         return report;
@@ -87,6 +104,19 @@ CandidateReport evaluate_candidate(const shogi::Position& root, const shogi::Mov
             report.proof_win = true;
     } else {
         report.normal = -static_cast<double>(evaluator.evaluate(child));
+    }
+
+    // 勝ち変換: 相手の全応手の後に、手番側が詰ませる手を持つなら強制勝ちとする（詰み2手の読み）。
+    report.forced_win = report.proof_win;
+    if (!report.forced_win && config.detect_forced_win) {
+        bool all_lose = true;
+        for (const shogi::Move& reply : replies) {
+            if (!has_mate_in_one(child.after_move(reply))) {
+                all_lose = false;
+                break;
+            }
+        }
+        report.forced_win = all_lose;
     }
     return report;
 }
@@ -134,10 +164,17 @@ std::vector<std::size_t> select_lexicographic(const std::vector<CandidateReport>
     double best_normal = candidates[stage1.front()].normal;
     for (const std::size_t index : stage1)
         best_normal = std::max(best_normal, candidates[index].normal);
+    // 勝ち変換（#379 の第2段）: 強制勝ちの手があれば、それだけを残す。無ければ通常値で絞る。
     std::vector<std::size_t> stage2;
     for (const std::size_t index : stage1) {
-        if (candidates[index].normal >= best_normal - lex_epsilon)
+        if (candidates[index].forced_win)
             stage2.push_back(index);
+    }
+    if (stage2.empty()) {
+        for (const std::size_t index : stage1) {
+            if (candidates[index].normal >= best_normal - lex_epsilon)
+                stage2.push_back(index);
+        }
     }
 
     std::size_t best_pressure = candidates[stage2.front()].pressure;

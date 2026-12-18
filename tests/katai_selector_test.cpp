@@ -370,6 +370,39 @@ void test_registers_participant() {
     require(reloaded.find(expected.id) != nullptr, "katai must survive the registry roundtrip");
 }
 
+// {
+//   責務: [test_forced_win_and_seed_option: 強制勝ちの報告と、USI の RandomSeed 設定を確かめる],
+//   処理: [1: 詰みの局面で詰ませる手が強制勝ちと報告されるか確かめる] [2: 勝ち変換を外すと強制勝ちが付かないか確かめる] [3: RandomSeed を 0 で受け付け、不正な値は報告するか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_forced_win_and_seed_option() {
+    const MaterialEvaluator evaluator;
+    const Position mate = Position::from_sfen("8k/9/7L1/9/9/9/9/9/K8 b G 1");
+    const KataiDecision with_detect = choose_move(mate, evaluator, KataiConfig{});
+    bool mate_flagged = false;
+    for (const kadoka::katai::CandidateReport& report : with_detect.candidates)
+        mate_flagged = mate_flagged || (report.proof_win && report.forced_win);
+    require(mate_flagged, "the mating drop must be reported as a forced win");
+    KataiConfig without = KataiConfig{};
+    without.detect_forced_win = false;
+    const KataiDecision no_detect =
+        choose_move(Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1"), evaluator, without);
+    for (const kadoka::katai::CandidateReport& report : no_detect.candidates)
+        require(!report.forced_win || report.proof_win, "without detection only proof wins may be forced");
+
+    std::istringstream seeded("setoption name RandomSeed value 0\ngo depth 1\nquit\n");
+    std::ostringstream seeded_out;
+    run_usi_session(seeded, seeded_out, KataiConfig{});
+    require(seeded_out.str().find("error") == std::string::npos, "RandomSeed 0 must be accepted");
+    std::istringstream bad("setoption name RandomSeed value x\nquit\n");
+    std::ostringstream bad_out;
+    run_usi_session(bad, bad_out, KataiConfig{});
+    require(bad_out.str().find("invalid RandomSeed") != std::string::npos, "invalid RandomSeed must be reported");
+}
+
 } // namespace
 
 // {
@@ -395,10 +428,11 @@ int main() {
         test_manifest_roundtrip_keeps_config();
         test_sandbox_denies_by_default();
         test_registers_participant();
+        test_forced_win_and_seed_option();
     } catch (const std::exception& error) {
         std::cerr << "katai_selector_test failed: " << error.what() << "\n";
         return 1;
     }
-    std::cout << "katai_selector_test passed (13 tests)\n";
+    std::cout << "katai_selector_test passed (14 tests)\n";
     return 0;
 }

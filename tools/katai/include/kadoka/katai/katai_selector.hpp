@@ -49,6 +49,7 @@ struct KataiConfig {
     std::optional<std::uint64_t> random_seed{};
     double random_threshold = 0.5; // 仮の値 #200（統合スコアの単位）
     double random_rate = 1.0;
+    bool detect_forced_win = true; // 勝ち変換（相手の全応手に、詰ませる手があるか）を探す。既定は有効
 };
 
 // {
@@ -66,6 +67,7 @@ struct CandidateReport {
     bool unsafe = false;
     double fused = 0.0;
     std::size_t pressure = 0;
+    bool forced_win = false; // 強制勝ち（証明勝ち、または相手の全応手の後に詰ませる手がある）
 };
 
 // {

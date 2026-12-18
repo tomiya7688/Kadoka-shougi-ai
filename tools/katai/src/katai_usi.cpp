@@ -122,6 +122,7 @@ int run_usi_session(std::istream& in, std::ostream& out, const KataiConfig& base
             out << "id author Tomiya\n";
             out << "option name Depth type spin default " << config.depth << " min 1 max 8\n";
             out << "option name NodeLimit type spin default " << config.node_limit << " min 1 max 100000000\n";
+            out << "option name RandomSeed type string default none\n";
             out << "usiok\n";
         } else if (command == "isready") {
             out << "readyok\n";
@@ -129,7 +130,20 @@ int run_usi_session(std::istream& in, std::ostream& out, const KataiConfig& base
             position = shogi::Position::startpos();
         } else if (command == "setoption") {
             // 形式は setoption name <名前> value <値>。
-            if (tokens.size() >= 5 && tokens[1] == "name" && tokens[3] == "value") {
+            if (tokens.size() >= 5 && tokens[1] == "name" && tokens[3] == "value" && tokens[2] == "RandomSeed") {
+                // 抽選の seed。none で抽選を止め、整数で抽選を有効にする（0 も有効）。
+                if (tokens[4] == "none") {
+                    config.random_seed.reset();
+                } else {
+                    std::uint64_t seed = 0;
+                    const char* end = tokens[4].data() + tokens[4].size();
+                    const auto [ptr, ec] = std::from_chars(tokens[4].data(), end, seed);
+                    if (ec != std::errc() || ptr != end)
+                        out << "info string error invalid RandomSeed value\n";
+                    else
+                        config.random_seed = seed;
+                }
+            } else if (tokens.size() >= 5 && tokens[1] == "name" && tokens[3] == "value") {
                 const std::optional<std::int64_t> value = parse_positive(tokens[4]);
                 if (!value.has_value()) {
                     out << "info string error invalid option value\n";
