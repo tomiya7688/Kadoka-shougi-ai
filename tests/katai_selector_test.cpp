@@ -4,6 +4,7 @@
 #include "kadoka/best/manifest.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/katai/katai_package.hpp"
+#include "kadoka/katai/katai_profile.hpp"
 #include "kadoka/katai/katai_selector.hpp"
 #include "kadoka/katai/katai_usi.hpp"
 #include "kadoka/movegen.hpp"
@@ -403,6 +404,48 @@ void test_forced_win_and_seed_option() {
     require(bad_out.str().find("invalid RandomSeed") != std::string::npos, "invalid RandomSeed must be reported");
 }
 
+// {
+//   責務: [test_profile_and_gate: 防御 Profile の指標と Champion/Candidate gate の判定を確かめる],
+//   処理: [1: 固定 benchmark で指標を測る] [2: 指標が0以上1以下で、詰み局面が除かれるか確かめる] [3: 同じ指標は昇格しないことを確かめる] [4: 危険手が増えた候補は昇格しないことを確かめる] [5: 強制勝ち率だけ良い候補は昇格することを確かめる] [6: 測定数不足は判定しないことを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_profile_and_gate() {
+    const MaterialEvaluator evaluator;
+    const std::vector<kadoka::katai::BenchmarkCase> cases = kadoka::katai::default_benchmark_set();
+    require(cases.size() == 5, "fixed benchmark must have 5 cases");
+    const kadoka::katai::ProfileMetrics measured = kadoka::katai::measure_profile(cases, evaluator, KataiConfig{});
+    require(measured.cases == 5 && measured.measured == 4, "the mated case must not be measured");
+    for (const double rate : {measured.major_blunder_rate, measured.catastrophic_rate, measured.forced_win_rate}) {
+        require(rate >= 0.0 && rate <= 1.0, "rates must be in [0, 1]");
+    }
+    require(measured.forced_win_rate > 0.0, "the mate drop must be counted as a forced win");
+
+    kadoka::katai::ProfileMetrics champion;
+    champion.cases = 10;
+    champion.measured = 10;
+    champion.major_blunder_rate = 0.1;
+    champion.catastrophic_rate = 0.05;
+    champion.forced_win_rate = 0.2;
+    require(kadoka::katai::judge_candidate(champion, champion, 5).verdict == kadoka::katai::GateVerdict::keep_champion,
+            "an equal candidate must not be promoted");
+    kadoka::katai::ProfileMetrics blunder = champion;
+    blunder.forced_win_rate = 0.9;
+    blunder.major_blunder_rate = 0.2;
+    require(kadoka::katai::judge_candidate(champion, blunder, 5).verdict == kadoka::katai::GateVerdict::keep_champion,
+            "a candidate with more blunders must not be promoted even when it wins more");
+    kadoka::katai::ProfileMetrics wins = champion;
+    wins.forced_win_rate = 0.3;
+    const kadoka::katai::GateResult promoted = kadoka::katai::judge_candidate(champion, wins, 5);
+    require(promoted.verdict == kadoka::katai::GateVerdict::promote, "a safe win improvement must be promoted");
+    require(kadoka::katai::judge_candidate(champion, wins, 50).verdict == kadoka::katai::GateVerdict::needs_more_cases,
+            "too few measured cases must not be judged");
+    require(kadoka::katai::regression_report(champion, wins, promoted).find("判定: promote") != std::string::npos,
+            "the report must show the verdict");
+}
+
 } // namespace
 
 // {
@@ -429,10 +472,11 @@ int main() {
         test_sandbox_denies_by_default();
         test_registers_participant();
         test_forced_win_and_seed_option();
+        test_profile_and_gate();
     } catch (const std::exception& error) {
         std::cerr << "katai_selector_test failed: " << error.what() << "\n";
         return 1;
     }
-    std::cout << "katai_selector_test passed (14 tests)\n";
+    std::cout << "katai_selector_test passed (15 tests)\n";
     return 0;
 }
