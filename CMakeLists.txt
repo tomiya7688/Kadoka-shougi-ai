@@ -187,14 +187,17 @@ target_link_libraries(kadoka_shogi_preset_checkpoint PUBLIC kadoka_shogi_checkpo
 
 # { 責務: [kadoka_shogi_training_sample: 経路履歴つき学習sampleの形式・検証・JSON Lines書き出しを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_ai_package kadoka_shogi_json] }
-add_library(kadoka_shogi_training_sample tools/training_sample/src/training_sample.cpp)
+add_library(kadoka_shogi_training_sample
+            tools/training_sample/src/training_sample.cpp
+            tools/training_sample/src/move_score_table.cpp
+            tools/training_sample/src/dataset_pool.cpp)
 
 add_dependencies(kadoka_shogi_training_sample kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_training_sample
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/training_sample/include)
 
-target_link_libraries(kadoka_shogi_training_sample PUBLIC kadoka_shogi_ai_package kadoka_shogi_json)
+target_link_libraries(kadoka_shogi_training_sample PUBLIC kadoka_shogi_ai_package kadoka_shogi_json kadoka_shogi_dataset_registry)
 
 # { 責務: [kadoka_shogi_trainer_v1: path-aware sampleを読み、history-aware・position-only のkeyごとの統計へ集計し checkpoint へ保存する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_training_sample kadoka_shogi_checkpoint_manager] }
@@ -684,6 +687,11 @@ if(BUILD_TESTING)
   add_executable(path_evaluator_test tests/path_evaluator_test.cpp)
   target_link_libraries(path_evaluator_test PRIVATE kadoka_shogi_ai_package)
   add_test(NAME path_evaluator_test COMMAND path_evaluator_test)
+
+  # { 責務: [training_sample_pool_test: 評価表の生成と復元・Dataset Pool への保存と読み直しをCTestに登録する], 依存: [kadoka_shogi_training_sample] }
+  add_executable(training_sample_pool_test tests/training_sample_pool_test.cpp)
+  target_link_libraries(training_sample_pool_test PRIVATE kadoka_shogi_training_sample)
+  add_test(NAME training_sample_pool_test COMMAND training_sample_pool_test)
 
   add_executable(game_history_test tests/game_history_test.cpp)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
