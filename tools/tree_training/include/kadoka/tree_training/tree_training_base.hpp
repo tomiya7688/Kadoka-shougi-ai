@@ -89,6 +89,16 @@ inline constexpr std::uint32_t kDefaultSelfPlayMaxPlies = 256; // 仮の値: #19
 [[nodiscard]] std::vector<GameRecord> generate_self_play_games(const SelfPlayConfig& config);
 
 // {
+//   責務: [EdgeView: 局面の1つの子辺について、指し手と重みつきの見え方（探索の入力）を保持する],
+//   フィールド: [move_usi: USI形式の指し手] [visits: 生の訪問回数（重みをかけない）] [mean_value: データ源の重みつき平均価値（辺を指す側の視点）]
+// }
+struct EdgeView {
+    std::string move_usi{};
+    std::uint64_t visits{0};
+    double mean_value{0.0};
+};
+
+// {
 //   責務: [TreeTrainingBaseModel: 木の構造（Pure Tree 形式）とデータ源別統計を持ち、対局の取り込みと書き出しを行う],
 //   処理: [1: 空の木から始める] [2: 対局の指し手を辿り、局面ごとのノードと手ごとの辺を作る] [3: 各ノードと辺へ勝敗をデータ源つきで加える] [4: 同じ dataset_id と game_id は一度だけ取り込む],
 //   フィールド: [nodes_: ノード一覧（局面と経路の識別子を持つ）] [edges_: 辺一覧（親・手・子）] [edge_index_: 親ノードと手から辺を引く索引] [stats_: データ源別統計と適用済み記録]
@@ -155,6 +165,16 @@ class TreeTrainingBaseModel {
     //   エラー: [なし]
     // }
     [[nodiscard]] const SourceStatsTable& stats() const noexcept;
+
+    // {
+    //   責務: [child_views: 局面の子辺について、重みつきの訪問と平均価値を返す（探索の入力用）。生統計は変えない],
+    //   処理: [1: SFEN が一致するノードを探し、複数あれば訪問数が最大のものを使う] [2: そのノードの辺ごとに重みつきの見え方を作る] [3: 辺の作成順に返す],
+    //   引数: [position_sfen: 局面のSFEN] [weights: データ源の重み（0以上の有限値）],
+    //   戻り値: [views: 辺ごとの指し手・生の訪問数・重み平均価値。局面が木に無ければ空],
+    //   副作用: [なし],
+    //   エラー: [重みが負または非有限なら invalid_argument]
+    // }
+    [[nodiscard]] std::vector<EdgeView> child_views(std::string_view position_sfen, const SourceWeights& weights) const;
 
     // {
     //   責務: [dataset_ids: 取り込んだ対局の dataset_id を重複なく昇順で返す],

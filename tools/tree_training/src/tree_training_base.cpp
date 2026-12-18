@@ -27,7 +27,7 @@ using kadoka::shogi::tree::PureTreeEdge;
 using kadoka::shogi::tree::PureTreeNode;
 
 constexpr std::string_view kRootPathIdentity = "startpos";
-constexpr std::string_view kSelfPlayPolicy = "uniform_legal_v1";
+constexpr std::string_view kSelfPlayPolicy = "uniform_legal_v1"; // 仮の方針: #197
 
 // {
 //   責務: [outcome_for: 対局結果を、ある手番側から見た1訪問の価値（勝ち+1・負け-1・引分0）にする],
@@ -254,6 +254,33 @@ std::size_t TreeTrainingBaseModel::edge_count() const noexcept {
 
 const SourceStatsTable& TreeTrainingBaseModel::stats() const noexcept {
     return stats_;
+}
+
+std::vector<EdgeView> TreeTrainingBaseModel::child_views(std::string_view position_sfen,
+                                                         const SourceWeights& weights) const {
+    // 同じ局面が複数のノードに出ることがあるため、訪問数が最大のノードを代表にする。
+    std::optional<std::size_t> representative;
+    std::uint64_t representative_visits = 0;
+    for (std::size_t index = 0; index < nodes_.size(); ++index) {
+        if (nodes_[index].position_identity != position_sfen)
+            continue;
+        const std::uint64_t visits = stats_.weighted_view(nodes_[index].id, all_sources_weight()).visits;
+        if (!representative || visits > representative_visits) {
+            representative = index;
+            representative_visits = visits;
+        }
+    }
+
+    std::vector<EdgeView> views;
+    if (!representative)
+        return views;
+    for (const EdgeRecord& edge : edges_) {
+        if (edge.parent_node_id != nodes_[*representative].id)
+            continue;
+        const WeightedView view = stats_.weighted_view(edge.id, weights);
+        views.push_back(EdgeView{edge.move_usi, view.visits, view.mean_value});
+    }
+    return views;
 }
 
 std::vector<std::string> TreeTrainingBaseModel::dataset_ids() const {

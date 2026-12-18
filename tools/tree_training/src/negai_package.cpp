@@ -143,15 +143,20 @@ void write_negai_package(const std::filesystem::path& directory, const TreeTrain
                                                           "}\n");
 
     // 自動チューニングは未実行。状態を「未実行」と明記し、試行履歴は空にする。
-    write_text_file(directory / "tuning_state.json", "{\n"
-                                                     "  \"schema_version\": " +
-                                                         std::to_string(kPackageSchemaVersion) +
-                                                         ",\n"
-                                                         "  \"status\": \"not_run\",\n"
-                                                         "  \"generation\": 0,\n"
-                                                         "  \"optimizer\": null,\n"
-                                                         "  \"trials\": []\n"
-                                                         "}\n");
+    // 自動チューニングの結果（tuning_state_json）があれば、それを書く。無ければ「未実行」。
+    if (!spec.tuning_state_json.empty()) {
+        write_text_file(directory / "tuning_state.json", spec.tuning_state_json);
+    } else {
+        write_text_file(directory / "tuning_state.json", "{\n"
+                                                         "  \"schema_version\": " +
+                                                             std::to_string(kPackageSchemaVersion) +
+                                                             ",\n"
+                                                             "  \"status\": \"not_run\",\n"
+                                                             "  \"generation\": 0,\n"
+                                                             "  \"optimizer\": null,\n"
+                                                             "  \"trials\": []\n"
+                                                             "}\n");
+    }
 
     write_text_file(directory / "training_recipe.json", "{\n"
                                                         "  \"schema_version\": " +
@@ -169,13 +174,18 @@ void write_negai_package(const std::filesystem::path& directory, const TreeTrain
                                                             "}\n");
 
     // 評価セットによる評価はまだ実行していない。結果の欄は空の配列で残す。
-    write_text_file(directory / "evaluation.json", "{\n"
-                                                   "  \"schema_version\": " +
-                                                       std::to_string(kPackageSchemaVersion) +
-                                                       ",\n"
-                                                       "  \"status\": \"not_evaluated\",\n"
-                                                       "  \"results\": []\n"
-                                                       "}\n");
+    // 評価結果（evaluation_json）があれば、それを書く。無ければ「未評価」。
+    if (!spec.evaluation_json.empty()) {
+        write_text_file(directory / "evaluation.json", spec.evaluation_json);
+    } else {
+        write_text_file(directory / "evaluation.json", "{\n"
+                                                       "  \"schema_version\": " +
+                                                           std::to_string(kPackageSchemaVersion) +
+                                                           ",\n"
+                                                           "  \"status\": \"not_evaluated\",\n"
+                                                           "  \"results\": []\n"
+                                                           "}\n");
+    }
 
     write_text_file(directory / "metadata.json",
                     "{\n"

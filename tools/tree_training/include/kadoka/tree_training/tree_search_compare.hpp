@@ -1,0 +1,90 @@
+#pragma once
+
+// {
+//   責務: [木の統計だけを使う探索方式（UCT と PUCT）を、同じ局面・同じ先後入れ替えの組で対局させて比べる同条件比較を提供する],
+//   依存: [kadoka_shogi_tree_training の TreeTrainingBaseModel と source_stats、kadoka_shogi_tree_strategy の UCT・PUCT、kadoka_shogi_core]
+// }
+
+#include "kadoka/tree/pure_tree.hpp"
+#include "kadoka/tree_strategy/tree_search_strategy.hpp"
+#include "kadoka/tree_training/source_stats.hpp"
+#include "kadoka/tree_training/tree_training_base.hpp"
+
+#include <cstdint>
+#include <string>
+
+namespace kadoka::tree_training {
+
+// {
+//   責務: [kCompareOpeningPlies: 同条件比較の開始局面を作る無作為手数を与える],
+//   補足: [仮の値。Issue #197 の比較条件で決める。同じ組の2局は同じ開始局面を使う]
+// }
+inline constexpr std::uint32_t kCompareOpeningPlies = 4; // 仮の値: #197
+
+// {
+//   責務: [CompareSide: 比較の片側（名前・探索方式・データ源の重み）を保持する],
+//   フィールド: [name: 表示名（識別子の規則に従う）] [strategy: 探索方式（呼び出し側が所有し、null は不可）] [weights: この側が見るデータ源の重み]
+// }
+struct CompareSide {
+    std::string name{};
+    const kadoka::tree_strategy::TreeSearchStrategy* strategy{nullptr};
+    SourceWeights weights{all_sources_weight()};
+};
+
+// {
+//   責務: [ComparePlan: 同条件比較の条件（seed・組の数・手数上限・開始局面の手数）を保持する],
+//   フィールド: [seed: 開始局面の乱数の種] [pairs: 先後を入れ替えた組の数（1組で2局）] [max_plies: 手数上限。超えた局は引き分け] [opening_plies: 開始局面を作る無作為手数]
+// }
+struct ComparePlan {
+    std::uint64_t seed{0};
+    std::uint32_t pairs{0};
+    std::uint32_t max_plies{kDefaultSelfPlayMaxPlies};
+    std::uint32_t opening_plies{kCompareOpeningPlies};
+};
+
+// {
+//   責務: [ComparisonResult: 同条件比較の結果（第1側から見た勝敗分け）を保持する],
+//   フィールド: [first_name・second_name: 比較した両側の名前] [games: 局数] [first_wins・second_wins・draws: 第1側から見た勝ち・負け・引き分け]
+// }
+struct ComparisonResult {
+    std::string first_name{};
+    std::string second_name{};
+    std::uint64_t games{0};
+    std::uint64_t first_wins{0};
+    std::uint64_t second_wins{0};
+    std::uint64_t draws{0};
+
+    // {
+    //   責務: [first_score_rate: 第1側の得点率（勝ち1・引き分け0.5）を返す],
+    //   処理: [1: 局数が0なら0を返す] [2: (勝ち + 引き分け/2) を局数で割る],
+    //   引数: [なし],
+    //   戻り値: [rate: 0以上1以下の得点率],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] double first_score_rate() const noexcept;
+};
+
+// {
+//   責務: [compare_tree_sides: 2つの探索方式を、同じ開始局面と先後入れ替えの組で対局させ、勝敗を数える],
+//   処理: [1: 計画と両側を検証する] [2: seed から組ごとの開始局面を作る] [3: 同じ開始局面で先後を入れ替えて2局指す] [4: 各手は木の子辺の重みつき統計から探索方式で選ぶ] [5: 終局判定か手数上限で局を終え、第1側の勝敗を数える],
+//   引数: [model: 統計を持つ木] [first: 第1側] [second: 第2側] [plan: 比較条件],
+//   戻り値: [result: 第1側から見た勝敗],
+//   副作用: [なし（木は変えない）],
+//   エラー: [手数上限0、探索方式が null、重みが不正なら invalid_argument]
+//   補足: [v1 は木の子辺の統計による1手の選択のみ。木の再探索と葉の評価は未実装（#197）]
+// }
+[[nodiscard]] ComparisonResult compare_tree_sides(const TreeTrainingBaseModel& model, const CompareSide& first,
+                                                  const CompareSide& second, const ComparePlan& plan);
+
+// {
+//   責務: [comparison_to_json: 同条件比較の条件と結果を、再現用の JSON 文字列にする],
+//   処理: [1: 名前・条件・勝敗を固定の順で JSON にする] [2: 得点率を添える],
+//   引数: [result: 比較結果] [plan: 比較条件],
+//   戻り値: [json: JSON 文字列],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] std::string comparison_to_json(const ComparisonResult& result, const ComparePlan& plan);
+
+} // namespace kadoka::tree_training

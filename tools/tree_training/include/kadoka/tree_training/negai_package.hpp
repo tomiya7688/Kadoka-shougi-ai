@@ -20,13 +20,15 @@ inline constexpr std::string_view kNegaiNoTaijuModelId = "kadoka.shogi.negai_no_
 
 // {
 //   責務: [NegaiPackageSpec: パッケージに書き込む、学習と探索設定の参照情報を保持する],
-//   フィールド: [recipe_id: 使用した Recipe の識別子（#14）] [uct_exploration: UCT の探索係数 c] [puct_exploration: PUCT の探索係数 c] [self_play_config_hash: 自己対局の設定ハッシュ（無ければ空）]
+//   フィールド: [recipe_id: 使用した Recipe の識別子（#14）] [uct_exploration: UCT の探索係数 c] [puct_exploration: PUCT の探索係数 c] [self_play_config_hash: 自己対局の設定ハッシュ（無ければ空）] [tuning_state_json: 自動チューニングの状態 JSON（空なら「未実行」）] [evaluation_json: 評価結果 JSON（空なら「未評価」）]
 // }
 struct NegaiPackageSpec {
     std::string recipe_id{};
     double uct_exploration{1.0};
     double puct_exploration{1.0};
     std::string self_play_config_hash{};
+    std::string tuning_state_json{};
+    std::string evaluation_json{};
 };
 
 // {
