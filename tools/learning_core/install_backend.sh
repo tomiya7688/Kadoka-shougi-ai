@@ -2,7 +2,7 @@
 # 学習基盤の PyTorch を自動導入する。GPU（nvidia-smi）の有無で版を選ぶ。Issue #428。
 #
 # 使い方: install_backend.sh [--venv DIR] [--cpu] [--dry-run]
-#   --venv DIR  導入先の仮想環境（既定 .venv-learning）
+#   --venv DIR  導入先の venv（既定 .venv-learning）
 #   --cpu       GPU があっても CPU 版を入れる
 #   --dry-run   選んだ版と実行するコマンドだけ表示する
 # 終了コード: 0 成功、1 導入失敗（通信・ディスク等。理由を標準エラーに出す）、2 引数エラー
@@ -50,7 +50,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 if [ ! -x "${VENV}/bin/python" ]; then
-  python3 -m venv "${VENV}" || { echo "仮想環境を作れません" >&2; exit 1; }
+  python3 -m venv "${VENV}" || { echo "venv を作れません" >&2; exit 1; }
 fi
 # numpy は通常の索引、torch は版別の索引から入れる。
 "${VENV}/bin/pip" install --quiet numpy || { echo "numpy の導入に失敗しました（通信またはディスクを確認）" >&2; exit 1; }

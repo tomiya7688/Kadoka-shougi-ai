@@ -89,7 +89,7 @@
 
 ## 導入
 
-- `tools/learning_core/install_backend.sh [--venv DIR] [--cpu] [--dry-run]` が仮想環境（既定 `.venv-learning`）へ numpy と torch を入れます。
+- `tools/learning_core/install_backend.sh [--venv DIR] [--cpu] [--dry-run]` が venv（既定 `.venv-learning`）へ numpy と torch を入れます。
 - `nvidia-smi` で GPU を検出すると、CUDA のバージョンから `cu118`・`cu121`・`cu124`・`cu126` を選び、無ければ `cpu` の索引を使います。
 - 版別の索引へ届かない環境では、PyPI の torch にフォールバックします（Linux では CUDA 同梱で大きい）。それも失敗した場合は、理由を標準エラーに出して終了コード 1 で終わります。
 - この文書の作成環境では `download.pytorch.org` へ届かず PyPI 版（`torch 2.16.0+cu132`、GPU なし）が入りました。
