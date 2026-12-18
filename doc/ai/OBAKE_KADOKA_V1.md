@@ -118,7 +118,7 @@ IllegalMove の演出は GUI 側の担当（#87）で、ここには含めませ
 - `presentation_enabled`: 発言と画像の可否だけに効く。提案は変わらない。
 - `episode_memory_enabled`: 一局限定の経験を候補順位へ反映するか。
 - `occlusion_miss_per_10000`、`exploration_per_10000`、`exploration_budget`、`candidate_limit`: 不完全理解と探索性。
-- `capture_weight`、`mobility_weight`、`memory_weight`、`noise_amplitude`: 採点の係数。`mobility_weight` の既定は v2 の事前登録で 0（旧 4）。
+- `capture_weight`、`mobility_weight`、`memory_weight`、`noise_amplitude`: 採点の係数。`mobility_weight` の既定は 4 のまま（v2 で 0 にしたが、v3 で取り消した。理由は「測定プロトコル v3」節）。
 - `check_awareness_enabled`、`check_bonus`、`king_exposure_penalty`、`uchifuzume_penalty`: 王手の知覚の有無、王手の好み、玉の露出の減点、打ち歩詰めの減点。
 - `material_weight`、`king_guard_weight`: 駒損（取れる相手駒の価値 `material_value` に係数を掛ける）と玉の安全度（指した後、玉の隣の自分の駒数に係数を掛ける）。v2 の事前登録で既定は 30（段階1の選択）。#495 の考え方を、かどか自身の知覚の値で使う。`material_value` は歩 1、香 3、桂 3、銀 4、金 5、角 6、飛 7、成駒 5（成角 8、成飛 9）。
 
@@ -253,6 +253,15 @@ IllegalMove の演出は GUI 側の担当（#87）で、ここには含めませ
 | exploration_budget=6 | 31 / 56 | 0.264 |
 
 - 注意: sweep は seed 0（調整用に見た seed）で、判定に使わない。残りの変数（noise_amplitude、capture_weight の残り）は、既に表にある seed 0 の値を参考とする。
+
+#### v3 の事前登録（機動性の既定を戻す。判定 seed は 800000。測定の前に commit する）
+
+- 修正の理由: v2 の既定の機動性 0 は取り消します。設計の文「PlayerObservation から自前の不完全な認識で『動かしたい駒』『行きたい場所』を決める」（Issue #216 本文 5 行）、「不完全ながら盤面を見て候補を作る」（同 391 行）、「盤面を見て自分なりにここだと思って刺す」（同 463 行）に、機動性 0 は反するためです。機動性は既定の 4 に戻します。機動性の段階（v2 の段階2）は設計の文から外れるため、v3 では行いません。
+- 既定（v3）: mobility_weight=4（既定の元の値）、material_weight=30、king_guard_weight=30。駒損と玉の安全度は、v2 の段階1（tuning seed 400000、機動性 4）で下限が最高だった組です。
+- 取り込みの範囲（#216 の本文に記録。衝突は #519）: 取り込む＝駒の価値の簡単な表で、1 手先で取れる相手駒の価値（`material_value`）と、指した後の玉の隣の自分の駒数。取り込まない＝探索、駒の利きの評価、学習による評価関数、全合法手生成、局面の総合評価。
+- 判定 seed: 800000（調整の seed 400000 と別。600000 は v2 の判定と 24 の動作確認に使ったため、v3 では使わない）。
+- 判定: 800000 で 200 局 1 回。設計の「勝ち越す」（決着局の 95% ウィルソン下限が 0.5 を超える）だけで判定する。「僅か」の上限は決めず、#519 に残す（判定に使わない）。
+- 既定の扱い: 判定が満たされたら、この既定を採用して 21（Random）を既定で測り直す。満たされなければ、22 は未達と記録し、既定の値は変えない（調整の seed で選び直さない）。
 
 #### v1 の結果（記録。v1 の判定は未達で、v2 の選択規則は v1 の結果を使わない）
 

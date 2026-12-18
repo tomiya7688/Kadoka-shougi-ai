@@ -56,7 +56,7 @@ struct KadokaConfig {
     std::uint32_t candidate_limit{48};
     std::uint32_t mobility_many_threshold{6};
     std::int32_t capture_weight{100};
-    std::int32_t mobility_weight{0};
+    std::int32_t mobility_weight{4};
     std::int32_t memory_weight{60};
     std::int32_t noise_amplitude{20};
     bool check_awareness_enabled{true};
