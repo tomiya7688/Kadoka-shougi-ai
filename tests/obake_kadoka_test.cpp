@@ -10,6 +10,7 @@
 #include "kadoka/obake_kadoka/kadoka_presenter.hpp"
 #include "kadoka/obake_kadoka/kadoka_random.hpp"
 #include "kadoka/obake_kadoka/kadoka_reason.hpp"
+#include "kadoka/obake_kadoka/kadoka_telemetry.hpp"
 #include "kadoka/obake_kadoka/kadoka_thought_trace.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 
@@ -359,6 +360,40 @@ int main() {
         assert(last.action == EngineAction::Resign);
         assert(moves_before_resign > 0U);
         assert(engine.stats().resigns == 1U);
+    }
+
+    // --- GUI 接続点: 1手分の表示内容（発言・画像・脳内の言葉） ---
+    {
+        KadokaConfig shown = quiet_config(2);
+        shown.presentation_enabled = true;
+        KadokaEngine engine(shown);
+        static_cast<void>(engine.search(Position::from_sfen(kCaptureSfen), SearchLimits{}));
+        const KadokaPresentationFrame frame =
+            KadokaPresenter::frame_for_turn(engine.last_trace(), KadokaSpeechEvent::Move, shown);
+        assert(frame.speech == "ここ");
+        assert(frame.image_visible);
+        assert(frame.thoughts.size() == 3U);
+        assert(frame.thoughts[0] == "これ沢山動く" && frame.thoughts[1] == "取れる" && frame.thoughts[2] == "....ここ");
+
+        KadokaConfig hidden = shown;
+        hidden.presentation_enabled = false;
+        const KadokaPresentationFrame silent =
+            KadokaPresenter::frame_for_turn(engine.last_trace(), KadokaSpeechEvent::Win, hidden);
+        assert(silent.speech.empty() && !silent.image_visible);
+    }
+
+    // --- 相手の拒否の記録は、棋譜の記録と別の形式で書く ---
+    {
+        KadokaConfig config = quiet_config(4);
+        config.occlusion_miss_per_10000 = 10000;
+        KadokaEngine engine(config);
+        const Position position = Position::from_sfen(kBlockedSfen);
+        static_cast<void>(run_engine_turn(engine, position));
+        static_cast<void>(run_engine_turn(engine, position));
+        assert(engine.stats().illegal == 1U);
+        const std::string jsonl = serialize_rejected_jsonl(engine.rejected_log());
+        assert(jsonl.find("\"schema\":\"kadoka.obake_rejected\"") != std::string::npos);
+        assert(serialize_legal_game_jsonl({}, 0U).empty());
     }
 
     return 0;

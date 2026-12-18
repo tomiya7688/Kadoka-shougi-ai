@@ -1,0 +1,131 @@
+#include "kadoka/engine.hpp"
+#include "kadoka/movegen.hpp"
+#include "kadoka/obake_kadoka/kadoka_engine.hpp"
+#include "kadoka/obake_kadoka/kadoka_random_baseline.hpp"
+#include "kadoka/runtime/headless_match.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <random>
+#include <string>
+#include <vector>
+
+using namespace kadoka::shogi;
+using namespace kadoka::shogi::obake_kadoka;
+using namespace kadoka::shogi::runtime;
+
+namespace {
+
+/* {
+  "責務": { "wilson_lower": "勝率の95%ウィルソン下限を返す（勝ち越しの判定用）" },
+  "引数": { "wins": "勝ち数", "trials": "決着した対局数" },
+  "戻り値": { "lower": "下限（対局数0なら0）" }
+} */
+double wilson_lower(std::size_t wins, std::size_t trials) {
+    if (trials == 0U) {
+        return 0.0;
+    }
+    const double z = 1.959963984540054;
+    const double n = static_cast<double>(trials);
+    const double p = static_cast<double>(wins) / n;
+    const double denom = 1.0 + z * z / n;
+    const double center = p + z * z / (2.0 * n);
+    const double margin = z * std::sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n));
+    return (center - margin) / denom;
+}
+
+} // namespace
+
+/* {
+  "責務": { "main": "かどかと Random 基準を固定条件で対局させ、勝敗と違法手の件数を標準出力へ書く" },
+  "処理": [
+    "先後を交互にして指定局数の対局を行う（かどかの seed は局ごとに変える）",
+    "固定条件: 最大手数 512（Runtime の既定）、拒否後の再試行 3 回、時計なし、探索制限なし",
+    "かどかの勝ち・負け・引き分け・未決着と違法手の件数を数える",
+    "95%ウィルソン下限を付けて出力する"
+  ],
+  "引数": { "argv[1]": "対局数（既定 200）" },
+  "戻り値": { "exit_code": "正常終了なら0" },
+  "副作用": { "標準出力": "集計を書く" },
+  "補足": ["勝率の数値は実行環境に依存しないが、Random の seed と Kadoka の seed を固定して再現する"]
+} */
+int main(int argc, char** argv) {
+    const std::size_t games = argc > 1 ? static_cast<std::size_t>(std::strtoull(argv[1], nullptr, 10)) : 200U;
+    // 省略時は既定の遮蔽見落とし確率（KadokaConfig の既定値）を使う
+    const bool override_miss = argc > 2;
+    const auto miss = static_cast<std::uint32_t>(override_miss ? std::strtoul(argv[2], nullptr, 10) : 0UL);
+
+    MatchLimits limits{};
+    limits.max_plies = 512;
+    limits.max_engine_attempts_per_turn = 3;
+
+    std::size_t wins = 0;
+    std::size_t losses = 0;
+    std::size_t draws = 0;
+    std::size_t unresolved_ply_limit = 0;
+    std::size_t unresolved_kadoka_stopped = 0;
+    std::size_t unresolved_random_stopped = 0;
+    std::uint64_t kadoka_illegal = 0;
+    std::uint64_t kadoka_proposals = 0;
+
+    for (std::size_t game = 0; game < games; ++game) {
+        KadokaConfig config{};
+        config.seed = game + 1U;
+        if (override_miss) {
+            config.occlusion_miss_per_10000 = miss;
+        }
+        KadokaEngine kadoka(config);
+        RandomBaselineEngine random(game + 1000U);
+
+        // 先後を交互にする。偶数局はかどかが先手
+        const bool kadoka_black = game % 2U == 0U;
+        Engine& black = kadoka_black ? static_cast<Engine&>(kadoka) : static_cast<Engine&>(random);
+        Engine& white = kadoka_black ? static_cast<Engine&>(random) : static_cast<Engine&>(kadoka);
+
+        const MatchResult match = run_headless_match(black, white, Position::startpos(), limits);
+        kadoka_illegal += kadoka.stats().illegal;
+        kadoka_proposals += kadoka.stats().proposals;
+
+        const Color kadoka_color = kadoka_black ? Color::Black : Color::White;
+        if (match.outcome.result == GameResult::Draw) {
+            ++draws;
+        } else if (match.outcome.winner.has_value()) {
+            if (*match.outcome.winner == kadoka_color) {
+                ++wins;
+            } else {
+                ++losses;
+            }
+        } else if (match.outcome.reason == GameEndReason::PlyLimit) {
+            ++unresolved_ply_limit;
+        } else if (match.stopped_side.has_value()) {
+            // 合法手を出せずに試行上限で止まった側を記録する
+            if (*match.stopped_side == kadoka_color) {
+                ++unresolved_kadoka_stopped;
+            } else {
+                ++unresolved_random_stopped;
+            }
+        }
+    }
+
+    // 決着済みだけの勝率（判定の主指標）と、試行上限で止まった側（かどか）を負けとした場合の勝率（参考）
+    const std::size_t decided = wins + losses;
+    const double win_rate = decided == 0U ? 0.0 : static_cast<double>(wins) / static_cast<double>(decided);
+    const std::size_t as_loss = losses + unresolved_kadoka_stopped;
+    const std::size_t as_loss_decided = wins + as_loss;
+    const double win_rate_attempt_as_loss =
+        as_loss_decided == 0U ? 0.0 : static_cast<double>(wins) / static_cast<double>(as_loss_decided);
+    std::cout << "obake_kadoka vs random_baseline: games=" << games << " kadoka_wins=" << wins
+              << " kadoka_losses=" << losses << " draws=" << draws << " unresolved_ply_limit=" << unresolved_ply_limit
+              << " unresolved_kadoka_attempt_stop=" << unresolved_kadoka_stopped
+              << " unresolved_random_attempt_stop=" << unresolved_random_stopped << " win_rate_decided=" << win_rate
+              << " wilson95_lower_decided=" << wilson_lower(wins, decided)
+              << " win_rate_attempt_stop_as_loss=" << win_rate_attempt_as_loss
+              << " wilson95_lower_attempt_stop_as_loss=" << wilson_lower(wins, as_loss_decided)
+              << " kadoka_illegal=" << kadoka_illegal << " kadoka_proposals=" << kadoka_proposals
+              << " occlusion_miss_per_10000=" << (override_miss ? miss : KadokaConfig{}.occlusion_miss_per_10000)
+              << " limits=max_plies512,attempts3,no_clock,no_search_limit\n";
+    return 0;
+}

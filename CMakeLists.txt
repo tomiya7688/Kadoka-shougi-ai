@@ -834,6 +834,7 @@ add_library(
   engines/obake_kadoka/src/kadoka_episode_memory.cpp
   engines/obake_kadoka/src/kadoka_perception.cpp
   engines/obake_kadoka/src/kadoka_presenter.cpp
+  engines/obake_kadoka/src/kadoka_telemetry.cpp
   engines/obake_kadoka/src/kadoka_thought_trace.cpp)
 
 add_dependencies(kadoka_shogi_obake_kadoka kadoka_rule_check)
@@ -848,4 +849,22 @@ if(BUILD_TESTING)
   add_test(NAME obake_kadoka_test COMMAND obake_kadoka_test)
   add_executable(obake_kadoka_bench tests/obake_kadoka_bench.cpp)
   target_link_libraries(obake_kadoka_bench PRIVATE kadoka_shogi_obake_kadoka)
+  add_executable(obake_kadoka_vs_random tests/obake_kadoka_vs_random.cpp)
+  target_link_libraries(obake_kadoka_vs_random PRIVATE kadoka_shogi_obake_kadoka kadoka_shogi_runtime)
+endif()
+
+# { 責務: [kadoka_shogi_obake_kadoka_league: かどかを競技個体・Dataset出自として League と Registry へ接続する], 依存: [kadoka_shogi_obake_kadoka] [kadoka_shogi_best_manifest] [kadoka_shogi_dataset_registry] [kadoka_shogi_dataset_transformer] }
+add_library(kadoka_shogi_obake_kadoka_league engines/obake_kadoka/src/kadoka_league_link.cpp)
+
+add_dependencies(kadoka_shogi_obake_kadoka_league kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_obake_kadoka_league PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engines/obake_kadoka/include)
+
+target_link_libraries(kadoka_shogi_obake_kadoka_league PUBLIC kadoka_shogi_obake_kadoka kadoka_shogi_best_manifest
+                                                       kadoka_shogi_dataset_registry kadoka_shogi_dataset_transformer)
+
+if(BUILD_TESTING)
+  add_executable(obake_kadoka_league_test tests/obake_kadoka_league_test.cpp)
+  target_link_libraries(obake_kadoka_league_test PRIVATE kadoka_shogi_obake_kadoka_league kadoka_shogi_league_scheduler kadoka_shogi_runtime)
+  add_test(NAME obake_kadoka_league_test COMMAND obake_kadoka_league_test)
 endif()

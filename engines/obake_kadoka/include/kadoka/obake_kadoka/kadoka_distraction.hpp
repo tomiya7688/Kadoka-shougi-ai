@@ -17,7 +17,7 @@ namespace kadoka::shogi::obake_kadoka {
     "candidate_cut": "検討候補数を減らす量（起きた時だけ有効）",
     "exploration_cost": "探索予算から引く量（起きた時だけ有効）"
   },
-  "補足": ["将棋のルール仮説には関係しない。KadokaEpisodeMemory へは渡さない"]
+  "補足": ["将棋のルール推定には関係しない。KadokaEpisodeMemory へは渡さない"]
 } */
 struct KadokaDistractionOutcome {
     bool occurred{false};
