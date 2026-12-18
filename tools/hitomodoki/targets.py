@@ -16,6 +16,7 @@ from .usi_tokens import parse_move_id
 BETA = 1.0  # 駒割り 1 点（歩 1 点）を方策の対数確率の何 nat に当てるか。初期値、Issue #315
 MATE_BONUS = 30.0  # 終局の勝ち（+）・負け（-）の点。初期値、Issue #315
 TAU = 1.0  # 目標を作る softmax の温度。初期値、Issue #315
+MAX_EVAL = 16  # 先読みをする合法手の数（事前確率の上位）。取る手は別に全部評価する。初期値、Issue #315。全手の先読みは 1 局が数時間かかったため、この近似にした
 # 駒の種類（1〜14、Pawn=1 ... Dragon=14）ごとの駒割りの点。標準的な点。玉は 0（終局で扱う）。Issue #315
 PIECE_POINTS = {1: 1.0, 2: 3.0, 3: 3.0, 4: 5.0, 5: 6.0, 6: 8.0, 7: 10.0, 8: 0.0, 9: 6.0, 10: 6.0, 11: 6.0, 12: 6.0, 13: 9.0, 14: 12.0}
 # 持ち駒の種類（歩・香・桂・銀・金・角・飛）の点。盤上の同じ種類と同じ点。Issue #315
@@ -63,6 +64,31 @@ def terminal_result(info: Dict[str, Any], mover: int) -> int:
 
 
 # {
+#   "責務": {"candidate_indices": "先読みをする合法手の位置を決める（取る手と、事前確率の上位 max_eval 手）"},
+#   "処理": ["合法手の行き先に相手の駒があれば取る手とする", "事前確率の大きい順に max_eval 手を足す", "位置の集合を返す"],
+#   "引数": {"info": "PositionTool の応答（盤 81 マスを含む）", "legal": "合法手の USI", "log_priors": "合法手の対数確率", "max_eval": "上位の手数"},
+#   "戻り値": {"indices": "先読みをする合法手の位置の集合"}
+# }
+def candidate_indices(info: Dict[str, Any], legal: Sequence[str], log_priors: Sequence[float], max_eval: int) -> set:
+    board = info["board"]
+    captures = {i for i, usi in enumerate(legal) if board[destination_index(usi)] != 0}
+    ranked = sorted(range(len(legal)), key=lambda i: -log_priors[i])
+    return captures | set(ranked[:max_eval])
+
+
+# {
+#   "責務": {"destination_index": "USI の行き先を盤 81 マスの位置（局面ツールの並び）にする"},
+#   "処理": ["行き先の筋（数字）と段（英字）から、段×9＋筋（0 始まり）の位置を求める"],
+#   "引数": {"usi": "USI の着手（打つ手も含む）"},
+#   "戻り値": {"index": "0〜80 の位置"}
+# }
+def destination_index(usi: str) -> int:
+    file_number = int(usi[2])
+    rank_number = ord(usi[3]) - ord("a") + 1
+    return (rank_number - 1) * 9 + (file_number - 1)
+
+
+# {
 #   "責務": {"search_policy": "合法手を 1 手先読みし、駒割りと終局を使った目標の確率を作る"},
 #   "処理": [
 #     "指す前の駒割りを求める",
@@ -78,21 +104,22 @@ def terminal_result(info: Dict[str, Any], mover: int) -> int:
 #   "戻り値": {"probs": "info の合法手の順の確率の列（合計 1）"},
 #   "エラー": {"ValueError": "合法手が無い"}
 # }
-def search_policy(tool: Any, info: Dict[str, Any], prior: Dict[int, float]) -> List[float]:
+def search_policy(tool: Any, info: Dict[str, Any], prior: Dict[int, float], max_eval: int = MAX_EVAL) -> List[float]:
     legal = list(info["legal"])
     if not legal:
         raise ValueError("合法手が無いため、目標を作れません")
     mover = BLACK if info["side"] == "black" else WHITE
     sign = 1.0 if mover == BLACK else -1.0
     base = material_balance(board_codes_of(info))
-    scores: List[float] = []
-    for usi in legal:
-        child = tool.send("move " + usi)
+    log_priors = [math.log(max(prior[parse_move_id(usi)], 1e-12)) for usi in legal]
+    evaluated = candidate_indices(info, legal, log_priors, max_eval)
+    scores: List[float] = list(log_priors)
+    for index in sorted(evaluated):
+        child = tool.send("move " + legal[index])
         gain = sign * (material_balance(board_codes_of(child)) - base)
         result = terminal_result(child, mover)
         tool.send("undo")
-        log_prior = math.log(max(prior[parse_move_id(usi)], 1e-12))
-        scores.append(log_prior + BETA * gain + MATE_BONUS * result)
+        scores[index] = log_priors[index] + BETA * gain + MATE_BONUS * result
     top = max(scores)
     weights = [math.exp((s - top) / TAU) for s in scores]
     total = sum(weights)

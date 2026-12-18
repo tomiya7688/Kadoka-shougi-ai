@@ -74,7 +74,7 @@ def measure(games: Path, self_id: str, checkpoint: Path, epochs: int, match_game
 #   "戻り値": {"cross_match": "play_match の結果（score・wins・losses・draws・avg_plies）"},
 #   "エラー": {"ValueError": "重みの形が違う"}
 # }
-def cross_strength(checkpoint: Path, opponent: Path, match_games: int, lam: float, device_name: str) -> Dict[str, Any]:
+def cross_strength(checkpoint: Path, opponent: Path, match_games: int, lam: float, device_name: str, policy_only: bool = False) -> Dict[str, Any]:
     from learning_core.sequence import build_sequence_model
 
     device = resolve_device(device_name)
@@ -92,10 +92,10 @@ def cross_strength(checkpoint: Path, opponent: Path, match_games: int, lam: floa
     lib = load_simd(None)
     tool = PositionTool(None)
     try:
-        cross = play_match(model, cond, lib, tool, match_games, lam=lam, seed=0, opp_model=opp)
+        cross = play_match(model, cond, lib, tool, match_games, lam=lam, seed=0, opp_model=opp, policy_only=policy_only)
     finally:
         tool.close()
-    return {"checkpoint": str(checkpoint), "opponent": str(opponent), "lam": lam, "cross_match": cross, "device": device.describe()}
+    return {"checkpoint": str(checkpoint), "opponent": str(opponent), "lam": lam, "policy_only": policy_only, "cross_match": cross, "device": device.describe()}
 
 
 # {
@@ -115,10 +115,11 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--device", default="auto")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--opponent", type=Path, default=None, help="指定すると、探索側（checkpoint）と方策だけの相手（この重み）の対局だけを測ります")
+    parser.add_argument("--policy-only", action="store_true", help="両側とも方策だけで指す（探索なし）")
     args = parser.parse_args(argv)
     try:
         if args.opponent is not None:
-            report = cross_strength(args.checkpoint, args.opponent, args.match_games, args.lam, args.device)
+            report = cross_strength(args.checkpoint, args.opponent, args.match_games, args.lam, args.device, args.policy_only)
         else:
             report = measure(args.games, args.self_id, args.checkpoint, args.epochs, args.match_games, args.lam, args.device, None, None)
     except (ValueError, OSError, RuntimeError) as error:

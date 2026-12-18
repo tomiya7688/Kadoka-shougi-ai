@@ -204,7 +204,7 @@ def choose_search_move(session: SequenceSession, tool: PositionTool, info: Dict[
 #   },
 #   "戻り値": {"score": "探索側の得点率（0〜1）", "wins": "探索側の勝ち", "losses": "負け", "draws": "引き分け", "avg_plies": "平均手数"}
 # }
-def play_match(model: Any, cond: Condition, lib: Any, tool: PositionTool, n_games: int, lam: float, seed: int, max_ply: int = MAX_PLY, opp_model: Any = None) -> Dict[str, Any]:
+def play_match(model: Any, cond: Condition, lib: Any, tool: PositionTool, n_games: int, lam: float, seed: int, max_ply: int = MAX_PLY, opp_model: Any = None, policy_only: bool = False) -> Dict[str, Any]:
     rng = random.Random(seed)
     simd = SimdStep(model, lib)
     session = SequenceSession(model, cond, resolve_device("cpu"), simd)
@@ -229,7 +229,11 @@ def play_match(model: Any, cond: Condition, lib: Any, tool: PositionTool, n_game
             if moves >= max_ply:
                 result = 0.5
                 break
-            if info["side"] == search_side:
+            if policy_only:
+                side_logits = logits if info["side"] == search_side else opp_logits
+                dist = legal_distribution(side_logits, [parse_move_id(u) for u in info["legal"]])
+                usi = move_id_to_usi(sample_move(dist, TEMPERATURE, rng))
+            elif info["side"] == search_side:
                 usi = choose_search_move(session, tool, info, logits, lam)
             else:
                 dist = legal_distribution(opp_logits, [parse_move_id(u) for u in info["legal"]])
