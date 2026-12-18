@@ -70,3 +70,11 @@
 ## 承認
 
 - 承認日: （未承認）
+
+## 5. 実装後の状態（v1、2026-12-18）
+
+- 実装: `tools/world_model/`（公式AI定義・潜在モデル・1手先の計画・Engine・誤差計測・League 登録口・CLI `kadoka_world_model`）、テスト `tests/world_model_test.cpp`。設計書は [まだない世界 v1](../../ai/MADA_NAI_SEKAI_V1.md)。
+- 完了条件の実施・未了は、設計書の「完了条件と実施状況」の表にあります。
+- 未了（依存）: 学習器・学習データ選択（#428）、League の対局（#323）、強さの benchmark と改善 loop（#323・#428）。
+- 未了（#301）: 多段の計画、Strong と Experimental、方策の探索への利用、時間予算、探索の取消、Orchestrator。
+- 承認欄は未承認のまま（主担当が書く）。

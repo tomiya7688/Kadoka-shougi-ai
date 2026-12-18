@@ -822,3 +822,24 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_world_model: まだない世界（#301）の公式AI定義・潜在World Model・1手先の計画・Engine・League登録口を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_world_model tools/world_model/src/world_model.cpp)
+add_dependencies(kadoka_shogi_world_model kadoka_rule_check)
+target_include_directories(kadoka_shogi_world_model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/world_model/include)
+target_link_libraries(kadoka_shogi_world_model PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_world_model: まだない世界の公式AIを、探索・1手誤差の計測・League登録の3通りで実行するCLI（#301）], 依存: [kadoka_shogi_world_model] }
+add_executable(kadoka_world_model tools/world_model/main.cpp)
+add_dependencies(kadoka_world_model kadoka_rule_check)
+target_link_libraries(kadoka_world_model PRIVATE kadoka_shogi_world_model)
+install(TARGETS kadoka_world_model RUNTIME DESTINATION bin)
+
+if(BUILD_TESTING)
+  add_executable(world_model_test tests/world_model_test.cpp)
+  target_link_libraries(world_model_test PRIVATE kadoka_shogi_world_model)
+  add_test(NAME world_model_test COMMAND world_model_test)
+  add_test(NAME kadoka_world_model_search
+           COMMAND kadoka_world_model search "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1")
+  add_test(NAME kadoka_world_model_definition COMMAND kadoka_world_model definition)
+endif()
