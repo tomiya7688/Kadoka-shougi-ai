@@ -263,6 +263,14 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_expert_iteration: Expert Iteration の学習サンプル・教師品質ゲート・AVX2 の soft 学習・世代管理を提供する], 依存: [] }
+add_library(kadoka_shogi_expert_iteration
+            tools/expert_iteration/src/sample.cpp tools/expert_iteration/src/gate.cpp
+            tools/expert_iteration/src/student.cpp tools/expert_iteration/src/generation.cpp
+            tools/expert_iteration/src/merry_bridge.cpp)
+target_include_directories(kadoka_shogi_expert_iteration
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/expert_iteration/include)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -509,6 +517,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
   target_link_libraries(kadoka_relabeler_test PRIVATE kadoka_shogi_relabeler)
   add_test(NAME kadoka_relabeler_test COMMAND kadoka_relabeler_test)
+
+  # { 責務: [kadoka_expert_iteration_test: ExIt のサンプル・品質ゲート・SIMD・Student の再開・世代管理・メリースライム境界を検証する], 依存: [kadoka_shogi_expert_iteration] }
+  add_executable(kadoka_expert_iteration_test tests/kadoka_expert_iteration_test.cpp)
+  target_link_libraries(kadoka_expert_iteration_test PRIVATE kadoka_shogi_expert_iteration)
+  add_test(NAME kadoka_expert_iteration_test COMMAND kadoka_expert_iteration_test)
 
   add_executable(core_smoke_test tests/core_smoke_test.cpp)
   target_link_libraries(core_smoke_test PRIVATE kadoka_shogi_core)
