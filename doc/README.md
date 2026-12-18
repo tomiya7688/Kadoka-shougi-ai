@@ -51,6 +51,7 @@
 | [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)           | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |
 | [賢者メリースライムの構成と部品の評価](specifications/SAGE_COMPOSITION_V1.md)                  | 多様な手法の組み合わせと、役割ごとの評価方法                      |
 | [Kadoka USI エンジン](specifications/KADOKA_USI_ENGINE.md)                       | 合法手を USI で返す `kadoka_usi_engine` の入出力と未対応範囲 |
+| [Core 判定部品](specifications/CORE_JUDGE.md) | 着手の適用・取り消し・終局判定・局面 ID を提供する GameJudge |
 | [エンジン取得インストーラ v1](specifications/ENGINE_INSTALLER_V1.md)                     | 評価関数を含むエンジンを利用者の環境へ取得・検証・配置する仕組み            |
 | [外部エンジン総当たり v1](specifications/EXTERNAL_ENGINE_ROUND_ROBIN_V1.md)            | 取得済みの外部 USI エンジン 4 種の同条件総当たりの強さ比較           |
 | [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                         |
