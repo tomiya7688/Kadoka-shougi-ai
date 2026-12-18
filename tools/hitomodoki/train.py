@@ -123,6 +123,7 @@ def collate(samples: Sequence[Dict[str, Any]], cond: Condition, device: Any) -> 
     legal_idx = np.zeros((n, t, k_max), dtype=np.int64)
     legal_mask = np.zeros((n, t, k_max), dtype=bool)
     legal_target = np.full((n, t), -1, dtype=np.int64)
+    legal_soft = np.zeros((n, t, k_max), dtype=np.float32)
     for i, s in enumerate(samples):
         length = len(s["tokens"])
         if cond.use_moves:
@@ -136,6 +137,7 @@ def collate(samples: Sequence[Dict[str, Any]], cond: Condition, device: Any) -> 
             for j, row in enumerate(s["legal"]):
                 legal_idx[i, j, : len(row)] = row
                 legal_mask[i, j, : len(row)] = True
+                legal_soft[i, j, : len(row)] = s["legal_soft"][j]
     out = {
         "tokens": torch.as_tensor(tokens, device=device),
         "extra": torch.as_tensor(extra, device=device),
@@ -147,6 +149,7 @@ def collate(samples: Sequence[Dict[str, Any]], cond: Condition, device: Any) -> 
         out["legal_idx"] = torch.as_tensor(legal_idx, device=device)
         out["legal_mask"] = torch.as_tensor(legal_mask, device=device)
         out["legal_target"] = torch.as_tensor(legal_target, device=device)
+        out["legal_soft"] = torch.as_tensor(legal_soft, device=device)
     return out
 
 
@@ -180,9 +183,12 @@ def legal_logits(logits: Any, batch: Dict[str, Any]) -> Any:
 #   "戻り値": {"policy_loss": "方策の損失", "value_loss": "価値の損失"}
 # }
 def losses(logits: Any, value: Any, batch: Dict[str, Any]) -> Tuple[Any, Any]:
-    if "legal_idx" in batch:
+    if "legal_soft" in batch:
         grouped = legal_logits(logits, batch)
-        policy_loss = F.cross_entropy(grouped.reshape(-1, grouped.shape[-1]), batch["legal_target"].reshape(-1), ignore_index=-1)
+        logp = F.log_softmax(grouped, dim=-1)
+        per_position = -(batch["legal_soft"] * logp).sum(dim=-1)
+        keep = batch["legal_target"] >= 0
+        policy_loss = per_position[keep].mean()
     else:
         policy_loss = F.cross_entropy(logits.reshape(-1, MOVE_VOCAB), batch["policy_target"].reshape(-1), ignore_index=-1)
     mask = batch["valid"]

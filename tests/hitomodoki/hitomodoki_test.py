@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, Dict
 
 import numpy as np
 
@@ -599,6 +599,64 @@ class LegalPolicyTest(unittest.TestCase):
         self.assertEqual(report["holdout_games"], 1)
         self.assertEqual(report["train_games"], 2 + 4)
         self.assertIn(report["decision"], ("adopt", "keep"))
+
+
+class TargetTest(unittest.TestCase):
+    # {"責務": {"TargetTest": "駒割り・終局の結果・先読みの目標が、決めた点数どおりになることを確かめる"}, "処理": ["既知の符号と点数で駒割りを求める", "終局の結果と目標の確率を確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+
+    # {"責務": {"test_material_balance": "先手の盤と持ち駒、後手の持ち駒の点を正しく足し引きする"}, "処理": ["先手の歩 1 枚（盤）は +1、先手の歩 2 枚（持ち駒）は +2、後手の飛（持ち駒）は -10"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_material_balance(self) -> None:
+        from hitomodoki import targets
+
+        codes = [1] + [0] * 80 + [2, 0, 0, 0, 0, 0, 0] + [0, 0, 0, 0, 0, 0, 1]
+        self.assertAlmostEqual(targets.material_balance(codes), 1.0 + 2.0 - 10.0)
+        white_pawn = [0] * 81 + [0] * 14
+        white_pawn[0] = 15
+        self.assertAlmostEqual(targets.material_balance(white_pawn), -1.0)
+
+    # {"責務": {"test_terminal_result": "勝者と敗者の番号から、指した側の結果を返す"}, "処理": ["先手が勝つ・後手が勝つ・終局なしの 3 つを確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_terminal_result(self) -> None:
+        from hitomodoki import targets
+
+        self.assertEqual(targets.terminal_result({"winner": 1}, targets.BLACK), 1)
+        self.assertEqual(targets.terminal_result({"winner": 2}, targets.BLACK), -1)
+        self.assertEqual(targets.terminal_result({"loser": 2}, targets.BLACK), 1)
+        self.assertEqual(targets.terminal_result({}, targets.WHITE), 0)
+
+    # {"責務": {"test_search_policy_prefers_capture_and_mate": "駒割りで得する手と詰みの手の確率が高くなり、和は 1 になる"}, "処理": ["偽の局面ツールで、指す手ごとの盤と結果を決める", "目標の確率の順序（詰み > 駒取り > 何もしない）と和を確かめる"], "引数": {}, "戻り値": [], "エラー": {}}
+    def test_search_policy_prefers_capture_and_mate(self) -> None:
+        from hitomodoki import targets
+
+        base_board = [0] * 81
+        base_board[0] = 1  # 先手の歩
+        base_board[1] = 15  # 後手の歩
+        base_hands = [0] * 14
+        captured_board = list(base_board)
+        captured_board[1] = 0
+        captured_hands = list(base_hands)
+        captured_hands[0] = 1  # 先手が後手の歩を取った
+        after = {
+            "7g7f": {"board": base_board, "hands": base_hands},
+            "2g2f": {"board": captured_board, "hands": captured_hands},
+            "1i1h": {"board": base_board, "hands": base_hands, "winner": 1},
+        }
+
+        class FakeTool:
+            # {"責務": {"FakeTool": "指す手の結果を決まった表で返す局面ツールの代役"}, "処理": ["move では表の局面を返し、undo は何もしない"], "引数": {}, "戻り値": [], "エラー": {}}
+            def send(self, command: str) -> Dict[str, Any]:
+                if command.startswith("move "):
+                    info = dict(after[command[5:]])
+                    info["side"] = "white"
+                    return info
+                return {}
+
+        info = {"side": "black", "legal": ["7g7f", "2g2f", "1i1h"], "board": base_board, "hands": base_hands}
+        prior = {targets.parse_move_id(u): 1 / 3 for u in info["legal"]}
+        probs = targets.search_policy(FakeTool(), info, prior)
+        self.assertAlmostEqual(sum(probs), 1.0, places=6)
+        self.assertGreater(probs[1], probs[0])
+        self.assertGreater(probs[2], probs[1])
+        self.assertEqual(targets.pick_index([0.0, 1.0], 0.5), 1)
 
 
 if __name__ == "__main__":

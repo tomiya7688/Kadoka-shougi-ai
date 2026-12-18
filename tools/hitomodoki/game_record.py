@@ -97,6 +97,7 @@ def validate_record(record: Dict[str, Any], board_dim: int) -> Dict[str, Any]:
         "eval_cp": evals,
         "private": record.get("private", {}),
         **({"legal": _checked_legal(record["legal"], n)} if "legal" in record else {}),
+        **({"policy_soft": _checked_soft(record["policy_soft"], record["legal"], n)} if "policy_soft" in record else {}),
     }
 
 
@@ -107,6 +108,18 @@ def validate_record(record: Dict[str, Any], board_dim: int) -> Dict[str, Any]:
 #   "戻り値": {"legal": "局面ごとの着手 ID の列"},
 #   "エラー": {"ValueError": "局面の数が手数+1 でない"}
 # }
+def _checked_soft(soft: Sequence[Sequence[float]], legal: Sequence[Sequence[str]], n: int) -> List[List[float]]:
+    # {"責務": {"_checked_soft": "局面ごとの方策の目標（合法手の順の確率）を確かめて整える"}, "処理": ["手数+1 個あるか確かめる", "各局面で合法手と同じ個数か確かめる（最後の局面は空でよい）", "確率の列にする"], "引数": {"soft": "局面ごとの確率の列", "legal": "局面ごとの合法手", "n": "手数"}, "戻り値": {"soft": "確率の列"}, "エラー": {"ValueError": "個数が合わない"}}
+    if len(soft) != n + 1:
+        raise ValueError(f"policy_soft は手数+1 個必要です: {len(soft)} != {n + 1}")
+    out: List[List[float]] = []
+    for i, row in enumerate(soft):
+        if len(row) not in (0, len(legal[i])):
+            raise ValueError(f"局面 {i} の方策の目標が合法手の数と合いません")
+        out.append([float(x) for x in row])
+    return out
+
+
 def _checked_legal(legal: Sequence[Sequence[str]], n: int) -> List[List[int]]:
     if len(legal) != n + 1:
         raise ValueError(f"legal は手数+1 個必要です: {len(legal)} != {n + 1}")
@@ -218,6 +231,7 @@ def encode_positions(record: Dict[str, Any], use_clock: bool, use_trace: bool) -
     policy_target = np.full(n + 1, -1, dtype=np.int64)
     value_target = np.zeros(n + 1, dtype=np.float32)
     legal = record.get("legal")
+    soft = record.get("policy_soft")
     legal_target = np.full(n + 1, -1, dtype=np.int64)
     for i in range(n + 1):
         if i >= 1:
@@ -242,6 +256,16 @@ def encode_positions(record: Dict[str, Any], use_clock: bool, use_trace: bool) -
     if legal is not None:
         out["legal"] = [np.asarray(row, dtype=np.int64) for row in legal]
         out["legal_target"] = legal_target
+        rows = []
+        for i in range(n + 1):
+            if soft is not None and len(soft[i]) == len(legal[i]) and len(legal[i]) > 0:
+                rows.append(np.asarray(soft[i], dtype=np.float32))
+            else:
+                hot = np.zeros(len(legal[i]), dtype=np.float32)
+                if legal_target[i] >= 0:
+                    hot[legal_target[i]] = 1.0
+                rows.append(hot)
+        out["legal_soft"] = rows
     return out
 
 
@@ -263,6 +287,8 @@ def truncate_record(record: Dict[str, Any], k: int) -> Dict[str, Any]:
     out["eval_cp"] = record["eval_cp"][k:]
     if "legal" in record:
         out["legal"] = record["legal"][k:]
+    if "policy_soft" in record:
+        out["policy_soft"] = record["policy_soft"][k:]
     out["start_side"] = side_to_move(record["start_side"], k)
     out["private"] = {}
     return out

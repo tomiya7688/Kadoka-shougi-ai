@@ -26,6 +26,7 @@ from .league import run_fresh_cycle
 from .native import PositionTool, SimdStep, board_codes_of
 from .search import SequenceSession, legal_distribution
 from .train import Condition, save_checkpoint
+from .targets import pick_index, search_policy
 from .usi_tokens import move_id_to_usi, parse_move_id
 
 MAX_PLY = 500  # 1 局の手数の上限（超えたら引き分け）。SequenceSpec の max_len 512 に収まる最大（位置 0 は START）。#315。160 では実測で 172/180 局が上限引き分けになったため変更
@@ -72,9 +73,11 @@ def play_game(game_id: str, self_id: str, session: SequenceSession, tool: Positi
     moves: List[str] = []
     clocks: List[int] = []
     legal: List[List[str]] = []
+    soft: List[Any] = []
     outcome = 0
     while True:
         legal.append(list(info["legal"]))
+        soft.append(None)
         if not info["legal"]:
             outcome = 1 if info["side"] == "white" else -1
             break
@@ -85,7 +88,9 @@ def play_game(game_id: str, self_id: str, session: SequenceSession, tool: Positi
             outcome = 0
             break
         dist = legal_distribution(logits, [parse_move_id(u) for u in info["legal"]])
-        usi = move_id_to_usi(sample_move(dist, temperature, rng))
+        probs = search_policy(tool, info, dict(dist))
+        soft[-1] = probs
+        usi = info["legal"][pick_index(probs, rng.random())]
         info = tool.send("move " + usi)
         moves.append(usi)
         codes.append(board_codes_of(info))
@@ -102,6 +107,7 @@ def play_game(game_id: str, self_id: str, session: SequenceSession, tool: Positi
         "clock_ms": clocks,
         "eval_cp": [None] * (len(moves) + 1),
         "legal": legal,
+        "policy_soft": [[] if row is None else row for row in soft],
         "private": {},
     }
 
@@ -290,8 +296,12 @@ def league_loop(
     epochs: int,
     device: Optional[Device] = None,
     max_ply: int = MAX_PLY,
+    batch_size: int = 8,
 ) -> Dict[str, Any]:
+    import torch
+
     dev = device if device is not None else resolve_device()
+    torch.manual_seed(0)
     model = build_sequence_model(spec).to(dev.torch_device)
     state: Optional[Dict[str, Any]] = None
     reports: List[Dict[str, Any]] = []
@@ -303,7 +313,7 @@ def league_loop(
         records = generate_games(self_id, model, cond, lib, tool, games_per_cycle, seed=1000 * cycle + 7, max_ply=max_ply)
         write_games(games_path, records, append=cycle > 0)
         checked = [validate_record(r, BOARD_FEATURE_DIM) for r in records]
-        result = run_fresh_cycle(self_id, pool, checked, cond, spec, state, epochs=epochs, seed=cycle, device=dev)
+        result = run_fresh_cycle(self_id, pool, checked, cond, spec, state, epochs=epochs, seed=cycle, device=dev, batch_size=batch_size)
         pool.extend(checked)
         state = result["state"]
         save_checkpoint(checkpoint.with_name(f"{checkpoint.stem}_c{cycle + 1}.pt"), state, spec, cond)

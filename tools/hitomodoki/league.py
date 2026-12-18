@@ -15,7 +15,7 @@ from .game_record import own_league_records
 from .train import Condition, evaluate, train
 
 HOLDOUT_EVERY = 5  # 保留データの割合（5 局に 1 局）。初期値、Issue #315
-ADOPT_MARGIN = 0.0  # NLL がこの値以上よく下がったら採用。実測後に定義する。初期値、Issue #315
+ADOPT_MARGIN = 0.01  # 保留の NLL がこの値（nat）より多く下がったら採用（一致率が下がらないことも必要）。事前に定めた閾値、Issue #315
 
 # {
 #   "責務": {"split_own": "自分の対局を学習用と保留用に分ける（順番で決める）"},
@@ -137,6 +137,7 @@ def run_fresh_cycle(
     epochs: int = 2,
     seed: int = 0,
     device: Optional[Device] = None,
+    batch_size: int = 16,
 ) -> Dict[str, Any]:
     dev = device if device is not None else resolve_device()
     fresh_own = own_league_records(list(fresh), self_id)
@@ -153,7 +154,7 @@ def run_fresh_cycle(
         base_model.load_state_dict(base_state)
     baseline = evaluate(base_model, holdout, cond, dev)
     cand_model, history, device_name = train(
-        train_rows, cond, spec, epochs=epochs, seed=seed, device=dev, init_state=base_state
+        train_rows, cond, spec, epochs=epochs, seed=seed, device=dev, init_state=base_state, batch_size=batch_size
     )
     candidate = evaluate(cand_model, holdout, cond, dev)
     decision = decide_adoption(baseline, candidate)
