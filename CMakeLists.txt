@@ -82,6 +82,7 @@ add_library(
   ai_package/src/json_player_observation_parser.cpp
   ai_package/src/observation.cpp
   ai_package/src/path_history.cpp
+  ai_package/src/path_evaluator.cpp
   ai_package/src/integrity_checker.cpp
   ai_package/src/manifest_permissions.cpp
   ai_package/src/preset_manifest.cpp
@@ -678,6 +679,11 @@ if(BUILD_TESTING)
   add_executable(path_history_test tests/path_history_test.cpp)
   target_link_libraries(path_history_test PRIVATE kadoka_shogi_ai_package)
   add_test(NAME path_history_test COMMAND path_history_test)
+
+  # { 責務: [path_evaluator_test: 候補手評価の I/F・経路入力・空モデルの退避・順位の安定性と不正入力拒否をCTestに登録する], 依存: [kadoka_shogi_ai_package] }
+  add_executable(path_evaluator_test tests/path_evaluator_test.cpp)
+  target_link_libraries(path_evaluator_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME path_evaluator_test COMMAND path_evaluator_test)
 
   add_executable(game_history_test tests/game_history_test.cpp)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
