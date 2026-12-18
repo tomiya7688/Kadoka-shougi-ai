@@ -8,6 +8,7 @@
 #include "kadoka/evaluation_program/official_manifest.hpp"
 #include "kadoka/evaluation_program/optimizer.hpp"
 #include "kadoka/evaluation_program/program_evaluator.hpp"
+#include "kadoka/evaluation_program/reference_fit.hpp"
 #include "kadoka/evaluation_program/symbolic_expert.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
@@ -24,13 +25,15 @@ namespace {
 using namespace kadoka::evaluation_program;
 using kadoka::shogi::Position;
 
-// {
-//   責務: [same_move: 2つの任意の手が同じ手かを返す（Move は == を持たないため項目ごとに比べる）],
-//   引数: [a: 手] [b: 手],
-//   戻り値: [same: 同じ手ならtrue],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"same_move": "2つの任意の手が同じ手かを返す（Move は == を持たないため項目ごとに比べる）"},
+  "引数": {"a": "手", "b": "手"},
+  "戻り値": {"same": "同じ手ならtrue"},
+  "副作用": {},
+  "エラー": {}
+}
+*/
 bool same_move(const std::optional<kadoka::shogi::Move>& a, const std::optional<kadoka::shogi::Move>& b) {
     if (a.has_value() != b.has_value())
         return false;
@@ -41,26 +44,32 @@ bool same_move(const std::optional<kadoka::shogi::Move>& a, const std::optional<
     return x.from == y.from && x.to == y.to && x.drop_piece == y.drop_piece && x.promote == y.promote;
 }
 
-// {
-//   責務: [require: 条件が偽なら失敗理由つきで例外を送出する],
-//   引数: [condition: 期待条件] [message: 失敗理由],
-//   戻り値: [なし],
-//   副作用: [なし],
-//   エラー: [期待条件が偽なら runtime_error]
-// }
+/*
+{
+  "責務": {"require": "条件が偽なら失敗理由つきで例外を送出する"},
+  "引数": {"condition": "期待条件", "message": "失敗理由"},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["期待条件が偽なら runtime_error"]
+}
+*/
 void require(const bool condition, const std::string& message) {
     if (!condition)
         throw std::runtime_error(message);
 }
 
-// {
-//   責務: [expect_invalid: 式のテキストが invalid_argument で拒否されることを確かめる],
-//   処理: [1: parse_program を試す] [2: invalid_argument なら成功] [3: 拒否されなければ失敗],
-//   引数: [text: 式のテキスト] [limits: 上限] [message: 失敗理由],
-//   戻り値: [なし],
-//   副作用: [なし],
-//   エラー: [拒否されなければ runtime_error]
-// }
+/*
+{
+  "責務": {"expect_invalid": "式のテキストが invalid_argument で拒否されることを確かめる"},
+  "処理": ["parse_program を試す", "invalid_argument なら成功", "拒否されなければ失敗"],
+  "引数": {"text": "式のテキスト", "limits": "上限", "message": "失敗理由"},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["拒否されなければ runtime_error"]
+}
+*/
 void expect_invalid(const std::string& text, const ProgramLimits& limits, const std::string& message) {
     try {
         (void)parse_program(text, FeatureLibrary::v1(), limits);
@@ -70,13 +79,16 @@ void expect_invalid(const std::string& text, const ProgramLimits& limits, const 
     throw std::runtime_error(message);
 }
 
-// {
-//   責務: [eval_text: 式のテキストを既定の上限で読んで、特徴量なしの定数式として評価する],
-//   引数: [text: 式のテキスト],
-//   戻り値: [value: 根の値],
-//   副作用: [なし],
-//   エラー: [読めなければ invalid_argument]
-// }
+/*
+{
+  "責務": {"eval_text": "式のテキストを既定の上限で読んで、特徴量なしの定数式として評価する"},
+  "引数": {"text": "式のテキスト"},
+  "戻り値": {"value": "根の値"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["読めなければ invalid_argument"]
+}
+*/
 std::int64_t eval_text(const std::string& text) {
     const Node root = parse_program(text, FeatureLibrary::v1(), ProgramLimits{});
     const std::vector<std::int64_t> features(FeatureLibrary::v1().size(), 0);
@@ -85,10 +97,13 @@ std::int64_t eval_text(const std::string& text) {
     return outcome.value;
 }
 
-// {
-//   責務: [test_feature_library: 特徴量の数・名前の一意性・startpos の値を検査する],
-//   引数: [なし], 戻り値: [], エラー: [不一致なら runtime_error]
-// }
+/*
+{
+  "責務": {"test_feature_library": "特徴量の数・名前の一意性・startpos の値を検査する"},
+  "引数": {},
+  "補足": ["", "不一致なら runtime_error"]
+}
+*/
 void test_feature_library() {
     const FeatureLibrary& library = FeatureLibrary::v1();
     require(library.size() == 33, "特徴量の数が33ではありません");
@@ -127,10 +142,13 @@ void test_feature_library() {
     std::cout << "ok: feature_library (checks=" << checks << ")\n";
 }
 
-// {
-//   責務: [test_dsl_semantics: 整数・比較・条件・0除算・飽和・clamp の規則を検査する],
-//   引数: [なし], 戻り値: [], エラー: [不一致なら runtime_error]
-// }
+/*
+{
+  "責務": {"test_dsl_semantics": "整数・比較・条件・0除算・飽和・clamp の規則を検査する"},
+  "引数": {},
+  "補足": ["", "不一致なら runtime_error"]
+}
+*/
 void test_dsl_semantics() {
     require(eval_text("(add 2 3)") == 5, "加算が不正です");
     require(eval_text("(sub 2 3)") == -1, "減算が不正です");
@@ -160,10 +178,13 @@ void test_dsl_semantics() {
     std::cout << "ok: dsl_semantics\n";
 }
 
-// {
-//   責務: [test_dsl_limits: 型・個数・範囲・深さ・節点数・予算・未知の名前の拒否を検査する],
-//   引数: [なし], 戻り値: [], エラー: [不一致なら runtime_error]
-// }
+/*
+{
+  "責務": {"test_dsl_limits": "型・個数・範囲・深さ・節点数・予算・未知の名前の拒否を検査する"},
+  "引数": {},
+  "補足": ["", "不一致なら runtime_error"]
+}
+*/
 void test_dsl_limits() {
     const ProgramLimits limits;
     expect_invalid("(lt 1 2)", limits, "根が真偽値なのに拒否されません");
@@ -198,10 +219,13 @@ void test_dsl_limits() {
     std::cout << "ok: dsl_limits\n";
 }
 
-// {
-//   責務: [test_canonical_and_hash: 正準テキストの並べ替え・読み戻し・hash の一致と不一致を検査する],
-//   引数: [なし], 戻り値: [], エラー: [不一致なら runtime_error]
-// }
+/*
+{
+  "責務": {"test_canonical_and_hash": "正準テキストの並べ替え・読み戻し・hash の一致と不一致を検査する"},
+  "引数": {},
+  "補足": ["", "不一致なら runtime_error"]
+}
+*/
 void test_canonical_and_hash() {
     const FeatureLibrary& library = FeatureLibrary::v1();
     const ProgramLimits limits;
@@ -219,10 +243,13 @@ void test_canonical_and_hash() {
     std::cout << "ok: canonical_and_hash\n";
 }
 
-// {
-//   責務: [test_mutation_determinism: 同じ seed の変異・交叉が同じ結果になり、全て制約を満たすことを検査する],
-//   引数: [なし], 戻り値: [], エラー: [不一致なら runtime_error]
-// }
+/*
+{
+  "責務": {"test_mutation_determinism": "同じ seed の変異・交叉が同じ結果になり、全て制約を満たすことを検査する"},
+  "引数": {},
+  "補足": ["", "不一致なら runtime_error"]
+}
+*/
 void test_mutation_determinism() {
     const FeatureLibrary& library = FeatureLibrary::v1();
     const ProgramLimits limits;
@@ -269,10 +296,13 @@ void test_mutation_determinism() {
     std::cout << "ok: mutation_determinism\n";
 }
 
-// {
-//   責務: [test_pure_reference_and_evaluator: 参照式の構造、探索との接続、内訳の記録を検査する],
-//   引数: [なし], 戻り値: [], エラー: [不一致なら runtime_error]
-// }
+/*
+{
+  "責務": {"test_pure_reference_and_evaluator": "参照式の構造、探索との接続、内訳の記録を検査する"},
+  "引数": {},
+  "補足": ["", "不一致なら runtime_error"]
+}
+*/
 void test_pure_reference_and_evaluator() {
     const FeatureLibrary& library = FeatureLibrary::v1();
     const ProgramLimits limits;
@@ -309,10 +339,13 @@ void test_pure_reference_and_evaluator() {
     std::cout << "ok: pure_reference_and_evaluator\n";
 }
 
-// {
-//   責務: [test_expert_response: 記号 Expert の応答（順位・内訳・確信度・版）を検査する],
-//   引数: [なし], 戻り値: [], エラー: [不一致なら runtime_error]
-// }
+/*
+{
+  "責務": {"test_expert_response": "記号 Expert の応答（順位・内訳・確信度・版）を検査する"},
+  "引数": {},
+  "補足": ["", "不一致なら runtime_error"]
+}
+*/
 void test_expert_response() {
     const FeatureLibrary& library = FeatureLibrary::v1();
     const ProgramEvaluator evaluator(make_pure_symbolic_reference(library), library, ProgramLimits{});
@@ -332,10 +365,13 @@ void test_expert_response() {
     std::cout << "ok: expert_response\n";
 }
 
-// {
-//   責務: [test_search_program: GP 探索が決定的で、世代の最良が単調に増えず減らず、殿堂と保留検査が働くことを検査する],
-//   引数: [なし], 戻り値: [], エラー: [不一致なら runtime_error]
-// }
+/*
+{
+  "責務": {"test_search_program": "GP 探索が決定的で、世代の最良が単調に増えず減らず、殿堂と保留検査が働くことを検査する"},
+  "引数": {},
+  "補足": ["", "不一致なら runtime_error"]
+}
+*/
 void test_search_program() {
     const FeatureLibrary& library = FeatureLibrary::v1();
     const auto features = library.compute(Position::startpos());
@@ -379,10 +415,13 @@ void test_search_program() {
     std::cout << "ok: search_program\n";
 }
 
-// {
-//   責務: [test_match_fitness: 対局適応度が [0,1] で、同一評価器の対局が 0.5 になることを検査する],
-//   引数: [なし], 戻り値: [], エラー: [不一致なら runtime_error]
-// }
+/*
+{
+  "責務": {"test_match_fitness": "対局適応度が [0,1] で、同一評価器の対局が 0.5 になることを検査する"},
+  "引数": {},
+  "補足": ["", "不一致なら runtime_error"]
+}
+*/
 void test_match_fitness() {
     const FeatureLibrary& library = FeatureLibrary::v1();
     const ProgramEvaluator program(make_pure_symbolic_reference(library), library, ProgramLimits{});
@@ -410,7 +449,11 @@ void test_match_fitness() {
     std::cout << "ok: match_fitness\n";
 }
 
-// 責務: 系譜つきの探索結果の保存と読込、貢献記録の往復、League 入力の検証、保留検査の閾値、公式 manifest を確かめる
+/*
+{
+  "責務": {"test_archive_league_and_manifest": "系譜つきの探索結果の保存と読込、貢献記録の往復、League 入力の検証、保留検査の閾値、公式 manifest を確かめる"}
+}
+*/
 void test_archive_league_and_manifest() {
     const FeatureLibrary& library = FeatureLibrary::v1();
     const auto features = library.compute(Position::startpos());
@@ -500,6 +543,26 @@ void test_archive_league_and_manifest() {
     std::cout << "ok: archive_league_manifest\n";
 }
 
+/*
+{
+  "責務": {"test_piece_count_reference": "駒種別の参照式が初期局面で0になり、係数の数の違いを拒否することを確かめる"}
+}
+*/
+void test_piece_count_reference() {
+    const FeatureLibrary& library = FeatureLibrary::v1();
+    const std::vector<int> ones(kPieceCountTermCount, 1);
+    const ProgramEvaluator reference(make_piece_count_reference(library, ones), library, ProgramLimits{});
+    require(reference.evaluate(Position::startpos()) == 0, "初期局面の駒種別の参照が0ではありません");
+    bool rejected = false;
+    try {
+        (void)make_piece_count_reference(library, {1, 2});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "係数の数の違いを拒否しません");
+    std::cout << "ok: piece_count_reference\n";
+}
+
 } // namespace
 
 int main() {
@@ -514,6 +577,7 @@ int main() {
         test_search_program();
         test_match_fitness();
         test_archive_league_and_manifest();
+        test_piece_count_reference();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_evaluation_program_test failed: " << error.what() << '\n';
         return EXIT_FAILURE;

@@ -11,13 +11,16 @@ namespace kadoka::evaluation_program {
 
 namespace {
 
-// {
-//   責務: [split_lines: LF 区切りの文字列を行に分ける（末尾の改行を必要とする）],
-//   引数: [text: 対象の文字列],
-//   戻り値: [lines: 改行を除いた行の列],
-//   副作用: [なし],
-//   エラー: [末尾に改行が無い、または空の文字列は std::invalid_argument]
-// }
+/*
+{
+  "責務": {"split_lines": "LF 区切りの文字列を行に分ける（末尾の改行を必要とする）"},
+  "引数": {"text": "対象の文字列"},
+  "戻り値": {"lines": "改行を除いた行の列"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["末尾に改行が無い、または空の文字列は std::invalid_argument"]
+}
+*/
 std::vector<std::string> split_lines(std::string_view text) {
     if (text.empty() || text.back() != '\n')
         throw std::invalid_argument("保存テキストは末尾の改行が必要です");
@@ -32,13 +35,15 @@ std::vector<std::string> split_lines(std::string_view text) {
     return lines;
 }
 
-// {
-//   責務: [split_tabs: 行を tab で分ける],
-//   引数: [line: 対象の行],
-//   戻り値: [fields: 分けた列],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"split_tabs": "行を tab で分ける"},
+  "引数": {"line": "対象の行"},
+  "戻り値": {"fields": "分けた列"},
+  "副作用": {},
+  "エラー": {}
+}
+*/
 std::vector<std::string> split_tabs(const std::string& line) {
     std::vector<std::string> fields;
     std::size_t start = 0;
@@ -54,26 +59,31 @@ std::vector<std::string> split_tabs(const std::string& line) {
     return fields;
 }
 
-// {
-//   責務: [format_double: 浮動小数を往復できる十進表記にする],
-//   引数: [value: 値],
-//   戻り値: [text: 17桁有効数字の表記],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"format_double": "浮動小数を往復できる十進表記にする"},
+  "引数": {"value": "値"},
+  "戻り値": {"text": "17桁有効数字の表記"},
+  "副作用": {},
+  "エラー": {}
+}
+*/
 std::string format_double(double value) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%.17g", value);
     return buffer;
 }
 
-// {
-//   責務: [parse_double: 有限の浮動小数を読む],
-//   引数: [text: 読む文字列],
-//   戻り値: [value: 読んだ値],
-//   副作用: [なし],
-//   エラー: [数値でない・非有限は std::invalid_argument]
-// }
+/*
+{
+  "責務": {"parse_double": "有限の浮動小数を読む"},
+  "引数": {"text": "読む文字列"},
+  "戻り値": {"value": "読んだ値"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["数値でない・非有限は std::invalid_argument"]
+}
+*/
 double parse_double(const std::string& text) {
     char* end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
@@ -82,13 +92,16 @@ double parse_double(const std::string& text) {
     return value;
 }
 
-// {
-//   責務: [parse_count: 非負の整数を読む],
-//   引数: [text: 読む文字列],
-//   戻り値: [value: 読んだ値],
-//   副作用: [なし],
-//   エラー: [整数でなければ std::invalid_argument]
-// }
+/*
+{
+  "責務": {"parse_count": "非負の整数を読む"},
+  "引数": {"text": "読む文字列"},
+  "戻り値": {"value": "読んだ値"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["整数でなければ std::invalid_argument"]
+}
+*/
 std::size_t parse_count(const std::string& text) {
     char* end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
@@ -97,13 +110,15 @@ std::size_t parse_count(const std::string& text) {
     return static_cast<std::size_t>(value);
 }
 
-// {
-//   責務: [serialize_lineage: 系譜を1つの欄にする（gen|kind|op|parent|child を ~ で並べる。空は -）],
-//   引数: [lineage: 系譜],
-//   戻り値: [text: 欄の文字列],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"serialize_lineage": "系譜を1つの欄にする（gen|kind|op|parent|child を ~ で並べる。空は -）"},
+  "引数": {"lineage": "系譜"},
+  "戻り値": {"text": "欄の文字列"},
+  "副作用": {},
+  "エラー": {}
+}
+*/
 std::string serialize_lineage(const std::vector<Provenance>& lineage) {
     if (lineage.empty())
         return "-";
@@ -118,13 +133,16 @@ std::string serialize_lineage(const std::vector<Provenance>& lineage) {
     return text;
 }
 
-// {
-//   責務: [parse_lineage: 系譜の欄を読む],
-//   引数: [text: 欄の文字列],
-//   戻り値: [lineage: 系譜],
-//   副作用: [なし],
-//   エラー: [形式の不正は std::invalid_argument]
-// }
+/*
+{
+  "責務": {"parse_lineage": "系譜の欄を読む"},
+  "引数": {"text": "欄の文字列"},
+  "戻り値": {"lineage": "系譜"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["形式の不正は std::invalid_argument"]
+}
+*/
 std::vector<Provenance> parse_lineage(const std::string& text) {
     std::vector<Provenance> lineage;
     if (text == "-")
@@ -163,13 +181,15 @@ std::vector<Provenance> parse_lineage(const std::string& text) {
     return lineage;
 }
 
-// {
-//   責務: [individual_line: 個体1つを保存行にする],
-//   引数: [section: 区分（champion・population・hall）] [individual: 個体] [library: 特徴量の表（正準テキストの作成に使う）],
-//   戻り値: [line: 行（改行なし）],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"individual_line": "個体1つを保存行にする"},
+  "引数": {"section": "区分（champion・population・hall）", "individual": "個体", "library": "特徴量の表（正準テキストの作成に使う）"},
+  "戻り値": {"line": "行（改行なし）"},
+  "副作用": {},
+  "エラー": {}
+}
+*/
 std::string individual_line(const std::string& section, const Individual& individual) {
     return "individual\t" + section + '\t' + std::to_string(individual.generation) + '\t' +
            format_double(individual.fitness) + '\t' + individual.hash + '\t' + individual.canonical_text + '\t' +

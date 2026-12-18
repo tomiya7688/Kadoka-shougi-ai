@@ -14,13 +14,16 @@ namespace {
 // #319 仮の値: 初期集団1個体あたりの生成の試行の上限
 constexpr std::size_t kInitialAttemptsPerMember = 64;
 
-// {
-//   責務: [make_individual: 式から個体を作る（identity と正準テキストを付ける）],
-//   引数: [root: 式] [library: 特徴量の表] [generation: 生まれた世代] [fitness: 適応度] [lineage: 系譜],
-//   戻り値: [individual: 作った個体],
-//   副作用: [なし],
-//   エラー: [式が制約違反なら std::invalid_argument]
-// }
+/*
+{
+  "責務": {"make_individual": "式から個体を作る（identity と正準テキストを付ける）"},
+  "引数": {"root": "式", "library": "特徴量の表", "generation": "生まれた世代", "fitness": "適応度", "lineage": "系譜"},
+  "戻り値": {"individual": "作った個体"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["式が制約違反なら std::invalid_argument"]
+}
+*/
 Individual make_individual(Node root, const FeatureLibrary& library, std::size_t generation, double fitness,
                            std::vector<Provenance> lineage) {
     Individual individual;
@@ -33,27 +36,33 @@ Individual make_individual(Node root, const FeatureLibrary& library, std::size_t
     return individual;
 }
 
-// {
-//   責務: [evaluate_node: 式の適応度を求め、罰則（節点数×係数）を引く],
-//   処理: [1: 計算回数を数える] [2: 適応度を求める] [3: 節点数に応じた罰則を引く],
-//   引数: [root: 式] [fitness: 適応度の関数] [config: 罰則の係数を含む設定] [evaluations: 計算回数（参照で増やす）],
-//   戻り値: [value: 罰則込みの適応度],
-//   副作用: [evaluations を増やす],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"evaluate_node": "式の適応度を求め、罰則（節点数×係数）を引く"},
+  "処理": ["計算回数を数える", "適応度を求める", "節点数に応じた罰則を引く"],
+  "引数": {"root": "式", "fitness": "適応度の関数", "config": "罰則の係数を含む設定", "evaluations": "計算回数（参照で増やす）"},
+  "戻り値": {"value": "罰則込みの適応度"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["evaluations を増やす"]
+}
+*/
 double evaluate_node(const Node& root, const FitnessFunction& fitness, const SearchConfig& config,
                      std::size_t& evaluations) {
     ++evaluations;
     return fitness(root) - config.complexity_penalty * static_cast<double>(node_count(root));
 }
 
-// {
-//   責務: [sort_by_fitness: 個体を適応度の高い順に並べる（同点は identity の辞書順）],
-//   引数: [population: 並べ替える集団（参照で変わる）],
-//   戻り値: [なし],
-//   副作用: [population の順序を変える],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"sort_by_fitness": "個体を適応度の高い順に並べる（同点は identity の辞書順）"},
+  "引数": {"population": "並べ替える集団（参照で変わる）"},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["population の順序を変える"]
+}
+*/
 void sort_by_fitness(std::vector<Individual>& population) {
     std::stable_sort(population.begin(), population.end(), [](const Individual& a, const Individual& b) {
         if (a.fitness != b.fitness)
@@ -62,26 +71,32 @@ void sort_by_fitness(std::vector<Individual>& population) {
     });
 }
 
-// {
-//   責務: [tournament: 2個体を乱数で選び、適応度の高い方を返す（集団は並べ替え済み）],
-//   引数: [population: 並べ替え済みの集団] [rng: 乱数の生成器],
-//   戻り値: [parent: 選んだ個体への参照],
-//   副作用: [rng の内部状態を進める],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"tournament": "2個体を乱数で選び、適応度の高い方を返す（集団は並べ替え済み）"},
+  "引数": {"population": "並べ替え済みの集団", "rng": "乱数の生成器"},
+  "戻り値": {"parent": "選んだ個体への参照"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["rng の内部状態を進める"]
+}
+*/
 const Individual& tournament(const std::vector<Individual>& population, SplitMix64& rng) {
     const auto a = static_cast<std::size_t>(rng.below(population.size()));
     const auto b = static_cast<std::size_t>(rng.below(population.size()));
     return population[std::min(a, b)];
 }
 
-// {
-//   責務: [summarize: 集団と世代の計数から世代の要約を作る],
-//   引数: [generation: 世代番号] [population: 並べ替え済みの集団] [counts: 新規評価・重複・棄却の数],
-//   戻り値: [record: 世代の要約],
-//   副作用: [なし],
-//   エラー: [なし（集団が空なら値は0）]
-// }
+/*
+{
+  "責務": {"summarize": "集団と世代の計数から世代の要約を作る"},
+  "引数": {"generation": "世代番号", "population": "並べ替え済みの集団", "counts": "新規評価・重複・棄却の数"},
+  "戻り値": {"record": "世代の要約"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["なし（集団が空なら値は0）"]
+}
+*/
 GenerationRecord summarize(std::size_t generation, const std::vector<Individual>& population, std::size_t evaluated,
                            std::size_t duplicates, std::size_t rejected) {
     GenerationRecord record;

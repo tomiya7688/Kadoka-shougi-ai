@@ -7,25 +7,30 @@ namespace kadoka::evaluation_program {
 
 namespace {
 
-// {
-//   責務: [saturate_score: 評価値を kMaxEvalScore の範囲に収める],
-//   引数: [raw: 式の根の値],
-//   戻り値: [score: 探索へ渡す評価値],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"saturate_score": "評価値を kMaxEvalScore の範囲に収める"},
+  "引数": {"raw": "式の根の値"},
+  "戻り値": {"score": "探索へ渡す評価値"},
+  "副作用": {},
+  "エラー": {}
+}
+*/
 int saturate_score(std::int64_t raw) {
     const auto limit = static_cast<std::int64_t>(kMaxEvalScore);
     return static_cast<int>(std::clamp(raw, -limit, limit));
 }
 
-// {
-//   責務: [index_or_throw: 特徴量の名前から番号を求め、無ければ例外にする],
-//   引数: [library: 特徴量の表] [name: 名前],
-//   戻り値: [index: 番号],
-//   副作用: [なし],
-//   エラー: [名前が無ければ std::logic_error]
-// }
+/*
+{
+  "責務": {"index_or_throw": "特徴量の名前から番号を求め、無ければ例外にする"},
+  "引数": {"library": "特徴量の表", "name": "名前"},
+  "戻り値": {"index": "番号"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["名前が無ければ std::logic_error"]
+}
+*/
 std::size_t index_or_throw(const FeatureLibrary& library, std::string_view name) {
     const auto index = library.index_of(name);
     if (!index.has_value())

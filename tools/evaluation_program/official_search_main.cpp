@@ -1,14 +1,16 @@
-// {
-//   責務: [kadoka_fushigi_tane_search: 公式 AI「不気味な種」の探索を1回実行し、アーカイブ・manifest・登録入力・内訳を保存する],
-//   依存: [kadoka_shogi_evaluation_program] [kadoka_shogi_best_manifest]
-//   補足: [#319。学習と保留の開始局面は手続き的に生成し、閾値は探索の前に決めた値を使う]
-// }
+/*
+{
+  "責務": {"kadoka_fushigi_tane_search": "公式 AI「不気味な種」の探索を1回実行し、アーカイブ・manifest・登録入力・内訳を保存する"},
+  "補足": ["#319。学習と保留の開始局面は手続き的に生成し、閾値は探索の前に決めた値を使う", "kadoka_shogi_evaluation_program", "kadoka_shogi_best_manifest"]
+}
+*/
 
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/evaluation_program/archive.hpp"
 #include "kadoka/evaluation_program/match_fitness.hpp"
 #include "kadoka/evaluation_program/official_manifest.hpp"
 #include "kadoka/evaluation_program/program_evaluator.hpp"
+#include "kadoka/evaluation_program/reference_fit.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -55,7 +57,12 @@ int main(int argc, char** argv) {
             return match_score(evaluator, material, heldout);
         };
 
-        const ProgramEvaluator reference(make_pure_symbolic_reference(library), library, limits);
+        // 参照は学習局面（先頭4局面）だけで係数を決める。保留局面は使わない（#319）
+        MatchSettings fit = train;
+        fit.opening_sfens.assign(run.train_openings.begin(), run.train_openings.begin() + 4);
+        run.reference_coefficients = fit_piece_count_coefficients(library, fit);
+        const ProgramEvaluator reference(make_piece_count_reference(library, run.reference_coefficients), library,
+                                         limits);
         run.reference_train = match_score(reference, material, train);
         run.reference_heldout = match_score(reference, material, heldout);
 

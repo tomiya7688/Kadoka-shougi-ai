@@ -416,6 +416,7 @@ add_library(
   tools/evaluation_program/src/mutation.cpp
   tools/evaluation_program/src/official_manifest.cpp
   tools/evaluation_program/src/optimizer.cpp
+  tools/evaluation_program/src/reference_fit.cpp
   tools/evaluation_program/src/program_evaluator.cpp
   tools/evaluation_program/src/symbolic_expert.cpp)
 

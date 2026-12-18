@@ -22,13 +22,12 @@ const std::array<std::string, kPerSideCount> kSideSuffixes = {
     "pawn",         "lance",          "knight",  "silver",  "gold",       "bishop",      "rook",    "promoted",
     "board_pieces", "king_neighbors", "control", "hanging", "hand_total", "legal_moves", "in_check"};
 
-// {
-//   責務: [SideCounts: 局面の1つの側の観測量をまとめる],
-//   フィールド: [base: 歩・香・桂・銀・金・角・飛の盤上の枚数（この順）] [promoted: 成駒の盤上の枚数]
-//   [board_pieces: 玉を除く盤上の枚数] [king_neighbors: 玉の隣接8マスにある玉以外の味方の駒数]
-//   [control: この側の利きがあるマスの数] [hanging: 取られても取り返せない玉以外の駒の数]
-//   [hand_total: 持ち駒の総数] [legal_moves: この側の合法手数] [in_check: この側の玉が王手されていれば1]
-// }
+/*
+{
+  "責務": {"SideCounts": "局面の1つの側の観測量をまとめる"},
+  "フィールド": {"base": "歩・香・桂・銀・金・角・飛の盤上の枚数（この順）", "promoted": "成駒の盤上の枚数", "board_pieces": "玉を除く盤上の枚数", "king_neighbors": "玉の隣接8マスにある玉以外の味方の駒数", "control": "この側の利きがあるマスの数", "hanging": "取られても取り返せない玉以外の駒の数", "hand_total": "持ち駒の総数", "legal_moves": "この側の合法手数", "in_check": "この側の玉が王手されていれば1"}
+}
+*/
 struct SideCounts {
     std::array<std::int64_t, 7> base{};
     std::int64_t promoted = 0;
@@ -41,14 +40,17 @@ struct SideCounts {
     std::int64_t in_check = 0;
 };
 
-// {
-//   責務: [opposite_side_position: 手番だけを反対にした局面を作る（相手側の合法手数を数えるため）],
-//   処理: [1: SFEN の手番の欄（2番目）を反転する] [2: 反転した SFEN から局面を作る],
-//   引数: [position: 元の局面（変更しない）],
-//   戻り値: [swapped: 手番が反対の局面],
-//   副作用: [なし],
-//   エラー: [SFEN の形式が想定外なら std::runtime_error]
-// }
+/*
+{
+  "責務": {"opposite_side_position": "手番だけを反対にした局面を作る（相手側の合法手数を数えるため）"},
+  "処理": ["SFEN の手番の欄（2番目）を反転する", "反転した SFEN から局面を作る"],
+  "引数": {"position": "元の局面（変更しない）"},
+  "戻り値": {"swapped": "手番が反対の局面"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["SFEN の形式が想定外なら std::runtime_error"]
+}
+*/
 shogi::Position opposite_side_position(const shogi::Position& position) {
     std::string sfen = position.to_sfen();
     const std::size_t first = sfen.find(' ');
@@ -69,14 +71,17 @@ shogi::Position opposite_side_position(const shogi::Position& position) {
     return shogi::Position::from_sfen(sfen);
 }
 
-// {
-//   責務: [count_side: 局面の1つの側の観測量を数える],
-//   処理: [1: 盤上の駒を走査して種類別・成駒・玉を除く枚数を数える] [2: 玉の隣接の味方と利きと浮き駒を数える] [3: 持ち駒と合法手と王手を数える],
-//   引数: [position: 観測する局面（変更しない）] [side: 数える側],
-//   戻り値: [counts: 数えた観測量],
-//   副作用: [なし],
-//   エラー: [SFEN の変換に失敗すると std::runtime_error]
-// }
+/*
+{
+  "責務": {"count_side": "局面の1つの側の観測量を数える"},
+  "処理": ["盤上の駒を走査して種類別・成駒・玉を除く枚数を数える", "玉の隣接の味方と利きと浮き駒を数える", "持ち駒と合法手と王手を数える"],
+  "引数": {"position": "観測する局面（変更しない）", "side": "数える側"},
+  "戻り値": {"counts": "数えた観測量"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["SFEN の変換に失敗すると std::runtime_error"]
+}
+*/
 SideCounts count_side(const shogi::Position& position, shogi::Color side) {
     SideCounts counts;
     const shogi::Color other = shogi::opposite(side);
@@ -162,13 +167,15 @@ SideCounts count_side(const shogi::Position& position, shogi::Color side) {
     return counts;
 }
 
-// {
-//   責務: [side_values: 観測量を kSideSuffixes と同じ順の値の列にする],
-//   引数: [counts: 1つの側の観測量],
-//   戻り値: [values: 15個の値],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"side_values": "観測量を kSideSuffixes と同じ順の値の列にする"},
+  "引数": {"counts": "1つの側の観測量"},
+  "戻り値": {"values": "15個の値"},
+  "副作用": {},
+  "エラー": {}
+}
+*/
 std::array<std::int64_t, kPerSideCount> side_values(const SideCounts& counts) {
     return {counts.base[0], counts.base[1], counts.base[2],    counts.base[3],      counts.base[4],
             counts.base[5], counts.base[6], counts.promoted,   counts.board_pieces, counts.king_neighbors,

@@ -13,13 +13,16 @@ namespace kadoka::evaluation_program {
 
 namespace {
 
-// {
-//   責務: [parse_opening: 開始局面のSFENを局面にする（不正は invalid_argument）],
-//   引数: [sfen: 開始局面],
-//   戻り値: [position: 局面],
-//   副作用: [なし],
-//   エラー: [不正な SFEN は std::invalid_argument]
-// }
+/*
+{
+  "責務": {"parse_opening": "開始局面のSFENを局面にする（不正は invalid_argument）"},
+  "引数": {"sfen": "開始局面"},
+  "戻り値": {"position": "局面"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["不正な SFEN は std::invalid_argument"]
+}
+*/
 shogi::Position parse_opening(const std::string& sfen) {
     try {
         return shogi::Position::from_sfen(sfen);
@@ -28,14 +31,16 @@ shogi::Position parse_opening(const std::string& sfen) {
     }
 }
 
-// {
-//   責務: [play_game: 1局を指し、subject の得点（勝ち1・引き分け0.5・負け0）を返す],
-//   処理: [1: 終局なら勝敗を決める] [2: 手番側の評価器で探索して指す] [3: 手数の上限に達したら駒の差で判定する],
-//   引数: [subject: 評価する側] [reference: 相手] [start: 開始局面] [subject_is_black: subject が先手か] [settings: 対局の条件],
-//   戻り値: [points: subject の得点],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"play_game": "1局を指し、subject の得点（勝ち1・引き分け0.5・負け0）を返す"},
+  "処理": ["終局なら勝敗を決める", "手番側の評価器で探索して指す", "手数の上限に達したら駒の差で判定する"],
+  "引数": {"subject": "評価する側", "reference": "相手", "start": "開始局面", "subject_is_black": "subject が先手か", "settings": "対局の条件"},
+  "戻り値": {"points": "subject の得点"},
+  "副作用": {},
+  "エラー": {}
+}
+*/
 double play_game(const alpha_beta::Evaluator& subject, const alpha_beta::Evaluator& reference,
                  const shogi::Position& start, bool subject_is_black, const MatchSettings& settings) {
     const shogi::Color subject_color = subject_is_black ? shogi::Color::Black : shogi::Color::White;

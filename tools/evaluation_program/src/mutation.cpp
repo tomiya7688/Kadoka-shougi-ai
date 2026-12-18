@@ -19,13 +19,16 @@ constexpr std::int64_t kCoefficientStep = 4;
 // #319 仮の値: 新しい式を作る時の部分木の深さの予算
 constexpr std::size_t kGrowBudget = 2;
 
-// {
-//   責務: [is_valid: 式が制約を満たすかを返す],
-//   引数: [node: 確かめる式] [library: 特徴量の表] [limits: 上限],
-//   戻り値: [valid: 制約を満たせばtrue],
-//   副作用: [なし],
-//   エラー: [なし（制約違反は false になる）]
-// }
+/*
+{
+  "責務": {"is_valid": "式が制約を満たすかを返す"},
+  "引数": {"node": "確かめる式", "library": "特徴量の表", "limits": "上限"},
+  "戻り値": {"valid": "制約を満たせばtrue"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["なし（制約違反は false になる）"]
+}
+*/
 bool is_valid(const Node& node, const FeatureLibrary& library, const ProgramLimits& limits) {
     try {
         (void)check_program(node, library, limits);
@@ -35,13 +38,16 @@ bool is_valid(const Node& node, const FeatureLibrary& library, const ProgramLimi
     }
 }
 
-// {
-//   責務: [random_int_leaf: 整数の葉（定数または特徴量）を作る],
-//   引数: [rng: 乱数の生成器] [library: 特徴量の表],
-//   戻り値: [node: 作った葉],
-//   副作用: [rng の内部状態を進める],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"random_int_leaf": "整数の葉（定数または特徴量）を作る"},
+  "引数": {"rng": "乱数の生成器", "library": "特徴量の表"},
+  "戻り値": {"node": "作った葉"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["rng の内部状態を進める"]
+}
+*/
 Node random_int_leaf(SplitMix64& rng, const FeatureLibrary& library) {
     if (rng.below(2) == 0) {
         const auto offset = static_cast<std::int64_t>(rng.below(2 * kLeafConstantRange + 1));
@@ -50,14 +56,17 @@ Node random_int_leaf(SplitMix64& rng, const FeatureLibrary& library) {
     return make_feature(static_cast<std::size_t>(rng.below(library.size())));
 }
 
-// {
-//   責務: [random_tree: 指定の型の部分木を、深さの予算の範囲で乱数に作る],
-//   処理: [1: 予算が尽きたら葉にする（整数）または比較にする（真偽値）] [2: 型に応じた演算を選び子を作る],
-//   引数: [rng: 乱数の生成器] [library: 特徴量の表] [type: 作る式の型] [budget: 深さの予算（子へは1ずつ減らす）],
-//   戻り値: [node: 作った部分木],
-//   副作用: [rng の内部状態を進める],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"random_tree": "指定の型の部分木を、深さの予算の範囲で乱数に作る"},
+  "処理": ["予算が尽きたら葉にする（整数）または比較にする（真偽値）", "型に応じた演算を選び子を作る"],
+  "引数": {"rng": "乱数の生成器", "library": "特徴量の表", "type": "作る式の型", "budget": "深さの予算（子へは1ずつ減らす）"},
+  "戻り値": {"node": "作った部分木"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["rng の内部状態を進める"]
+}
+*/
 Node random_tree(SplitMix64& rng, const FeatureLibrary& library, ValueType type, std::size_t budget) {
     const std::size_t child_budget = budget == 0 ? 0 : budget - 1;
     if (type == ValueType::Int) {
@@ -119,14 +128,17 @@ Node random_tree(SplitMix64& rng, const FeatureLibrary& library, ValueType type,
                     random_tree(rng, library, ValueType::Bool, child_budget)});
 }
 
-// {
-//   責務: [collect_paths: 木の全節点の位置を根から順に集める],
-//   処理: [1: 現在の位置を記録する] [2: 子へ進みながら再帰する],
-//   引数: [node: 走査する節点] [current: 現在の位置（参照で一時的に変える）] [out: 集める先],
-//   戻り値: [なし],
-//   副作用: [out に位置を追加する],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"collect_paths": "木の全節点の位置を根から順に集める"},
+  "処理": ["現在の位置を記録する", "子へ進みながら再帰する"],
+  "引数": {"node": "走査する節点", "current": "現在の位置（参照で一時的に変える）", "out": "集める先"},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["out に位置を追加する"]
+}
+*/
 void collect_paths(const Node& node, Path& current, std::vector<Path>& out) {
     out.push_back(current);
     for (std::size_t i = 0; i < node.children.size(); ++i) {
@@ -136,13 +148,16 @@ void collect_paths(const Node& node, Path& current, std::vector<Path>& out) {
     }
 }
 
-// {
-//   責務: [node_at: 位置の節点を返す（変更可能）],
-//   引数: [root: 根] [path: 位置],
-//   戻り値: [node: 位置の節点への参照],
-//   副作用: [なし],
-//   エラー: [位置が木の外なら std::out_of_range]
-// }
+/*
+{
+  "責務": {"node_at": "位置の節点を返す（変更可能）"},
+  "引数": {"root": "根", "path": "位置"},
+  "戻り値": {"node": "位置の節点への参照"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["位置が木の外なら std::out_of_range"]
+}
+*/
 Node& node_at(Node& root, const Path& path) {
     Node* current = &root;
     for (const std::size_t index : path) {
@@ -153,13 +168,16 @@ Node& node_at(Node& root, const Path& path) {
     return *current;
 }
 
-// {
-//   責務: [const_node_at: 位置の節点を読み取り専用で返す],
-//   引数: [root: 根] [path: 位置],
-//   戻り値: [node: 位置の節点への参照],
-//   副作用: [なし],
-//   エラー: [位置が木の外なら std::out_of_range]
-// }
+/*
+{
+  "責務": {"const_node_at": "位置の節点を読み取り専用で返す"},
+  "引数": {"root": "根", "path": "位置"},
+  "戻り値": {"node": "位置の節点への参照"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["位置が木の外なら std::out_of_range"]
+}
+*/
 const Node& const_node_at(const Node& root, const Path& path) {
     const Node* current = &root;
     for (const std::size_t index : path) {
@@ -170,25 +188,31 @@ const Node& const_node_at(const Node& root, const Path& path) {
     return *current;
 }
 
-// {
-//   責務: [pick: 候補の中から乱数で1つ選ぶ],
-//   引数: [candidates: 候補（空なら呼ばない）] [rng: 乱数の生成器],
-//   戻り値: [path: 選んだ位置],
-//   副作用: [rng の内部状態を進める],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"pick": "候補の中から乱数で1つ選ぶ"},
+  "引数": {"candidates": "候補（空なら呼ばない）", "rng": "乱数の生成器"},
+  "戻り値": {"path": "選んだ位置"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["rng の内部状態を進める"]
+}
+*/
 Path pick(const std::vector<Path>& candidates, SplitMix64& rng) {
     return candidates[static_cast<std::size_t>(rng.below(candidates.size()))];
 }
 
-// {
-//   責務: [apply_coefficient: 定数の1つを乱数で変える（係数変異）],
-//   処理: [1: 定数の位置を集める] [2: 1つ選ぶ] [3: 増減するか値を振り直すかを選び、範囲内に収める],
-//   引数: [root: 変更する式（参照で変わる）] [rng: 乱数の生成器] [op: 操作名の出力先],
-//   戻り値: [applied: 変えられたらtrue],
-//   副作用: [root と rng を変える],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"apply_coefficient": "定数の1つを乱数で変える（係数変異）"},
+  "処理": ["定数の位置を集める", "1つ選ぶ", "増減するか値を振り直すかを選び、範囲内に収める"],
+  "引数": {"root": "変更する式（参照で変わる）", "rng": "乱数の生成器", "op": "操作名の出力先"},
+  "戻り値": {"applied": "変えられたらtrue"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["root と rng を変える"]
+}
+*/
 bool apply_coefficient(Node& root, SplitMix64& rng, std::string& op) {
     std::vector<Path> constants;
     Path current;
@@ -219,13 +243,15 @@ bool apply_coefficient(Node& root, SplitMix64& rng, std::string& op) {
     return true;
 }
 
-// {
-//   責務: [binary_group: 演算の入れ替えが許される同じ型・同じ個数の演算の集まりを返す],
-//   引数: [op: 現在の演算],
-//   戻り値: [group: 入れ替え候補の演算（空なら入れ替え不可）],
-//   副作用: [なし],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"binary_group": "演算の入れ替えが許される同じ型・同じ個数の演算の集まりを返す"},
+  "引数": {"op": "現在の演算"},
+  "戻り値": {"group": "入れ替え候補の演算（空なら入れ替え不可）"},
+  "副作用": {},
+  "エラー": {}
+}
+*/
 std::vector<OpKind> binary_group(OpKind op) {
     switch (op) {
     case OpKind::Add:
@@ -249,14 +275,17 @@ std::vector<OpKind> binary_group(OpKind op) {
     }
 }
 
-// {
-//   責務: [apply_structure: 木の形を乱数で変える（構造変異）],
-//   処理: [1: 操作を選ぶ（部分木の置換・演算の入れ替え・分岐の追加・部分式の再利用）] [2: 対象の位置を選び変更する],
-//   引数: [root: 変更する式（参照で変わる）] [rng: 乱数の生成器] [library: 特徴量の表] [op: 操作名の出力先],
-//   戻り値: [applied: 変えられたらtrue],
-//   副作用: [root と rng を変える],
-//   エラー: [なし]
-// }
+/*
+{
+  "責務": {"apply_structure": "木の形を乱数で変える（構造変異）"},
+  "処理": ["操作を選ぶ（部分木の置換・演算の入れ替え・分岐の追加・部分式の再利用）", "対象の位置を選び変更する"],
+  "引数": {"root": "変更する式（参照で変わる）", "rng": "乱数の生成器", "library": "特徴量の表", "op": "操作名の出力先"},
+  "戻り値": {"applied": "変えられたらtrue"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["root と rng を変える"]
+}
+*/
 bool apply_structure(Node& root, SplitMix64& rng, const FeatureLibrary& library, std::string& op) {
     Path current;
     std::vector<Path> all;

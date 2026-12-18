@@ -1,10 +1,11 @@
 #pragma once
 
-// {
-//   責務: [公式 AI「不気味な種」の実行記録から、manifest（JSON 形式のテキスト）と競技個体 Registry の入力を作る。AI Pool / League への登録は行わない],
-//   依存: [optimizer.hpp（探索の結果）] [match_fitness.hpp（開始局面と対局条件）] [kadoka_shogi_best_manifest（participant_registry の ID と検査）]
-//   補足: [#319 公式AI manifest と登録入力。League 本体（#302）と PARTICIPANT_REGISTRY_V1 の受け口は未接続]
-// }
+/*
+{
+  "責務": {},
+  "補足": ["#319 公式AI manifest と登録入力。League 本体（#302）と PARTICIPANT_REGISTRY_V1 の受け口は未接続", "公式 AI「不気味な種」の実行記録から、manifest（JSON 形式のテキスト）と競技個体 Registry の入力を作る。AI Pool / League への登録は行わない", "optimizer.hpp（探索の結果）", "match_fitness.hpp（開始局面と対局条件）", "kadoka_shogi_best_manifest（participant_registry の ID と検査）"]
+}
+*/
 
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/evaluation_program/match_fitness.hpp"
@@ -15,42 +16,49 @@
 
 namespace kadoka::evaluation_program {
 
-// {
-//   責務: [OfficialRun: 公式 AI の1回の実行記録（設定・開始局面・結果・保留検査）],
-//   フィールド: [config: 探索の設定] [settings: 対局の条件] [train_openings: 学習用の開始局面] [heldout_openings: 保留用の開始局面]
-//   [policy: 過適合の閾値（探索の前に決めた値）] [reference_train: 参照式の学習側の得点] [reference_heldout: 参照式の保留側の得点]
-//   [result: 探索の結果] [heldout: 保留検査の結果]
-// }
+/*
+{
+  "責務": {"OfficialRun": "公式 AI の1回の実行記録（設定・開始局面・結果・保留検査）"},
+  "フィールド": {"config": "探索の設定", "settings": "対局の条件", "train_openings": "学習用の開始局面", "heldout_openings": "保留用の開始局面", "policy": "過適合の閾値（探索の前に決めた値）", "reference_train": "参照式の学習側の得点", "reference_heldout": "参照式の保留側の得点", "result": "探索の結果", "heldout": "保留検査の結果"}
+}
+*/
 struct OfficialRun {
     SearchConfig config;
     MatchSettings settings;
     std::vector<std::string> train_openings;
     std::vector<std::string> heldout_openings;
     AntiOverfitPolicy policy;
+    std::vector<int> reference_coefficients; // #319 参照の駒種別の係数（学習局面で決めた値）
     double reference_train = 0.0;
     double reference_heldout = 0.0;
     SearchResult result;
     HeldoutCheck heldout;
 };
 
-// {
-//   責務: [build_manifest_json: 実行記録を manifest（JSON 形式のテキスト）にする],
-//   処理: [1: 式の正準テキストと hash と版を書く] [2: 探索・対局・閾値・保留検査の結果を書く] [3: League の状態（未登録と依存番号）と個体の登録入力を書く],
-//   引数: [run: 実行記録] [library: 特徴量の表],
-//   戻り値: [json: JSON 形式の文字列（末尾に改行つき）],
-//   副作用: [なし],
-//   エラー: [個体の登録入力が検査に通らなければ std::invalid_argument]
-// }
+/*
+{
+  "責務": {"build_manifest_json": "実行記録を manifest（JSON 形式のテキスト）にする"},
+  "処理": ["式の正準テキストと hash と版を書く", "探索・対局・閾値・保留検査の結果を書く", "League の状態（未登録と依存番号）と個体の登録入力を書く"],
+  "引数": {"run": "実行記録", "library": "特徴量の表"},
+  "戻り値": {"json": "JSON 形式の文字列（末尾に改行つき）"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["個体の登録入力が検査に通らなければ std::invalid_argument"]
+}
+*/
 [[nodiscard]] std::string build_manifest_json(const OfficialRun& run, const FeatureLibrary& library);
 
-// {
-//   責務: [build_registry_text: 公式 AI を競技個体 Registry に登録した結果を、保存形式のテキストにする],
-//   処理: [1: 個体の設定 hash と ID を作る] [2: validate_participant で検査する] [3: Registry に登録して保存形式にする],
-//   引数: [run: 実行記録] [library: 特徴量の表],
-//   戻り値: [text: kadoka.participant_registry.v1 のテキスト],
-//   副作用: [なし],
-//   エラー: [検査に通らない個体は std::invalid_argument]
-// }
+/*
+{
+  "責務": {"build_registry_text": "公式 AI を競技個体 Registry に登録した結果を、保存形式のテキストにする"},
+  "処理": ["個体の設定 hash と ID を作る", "validate_participant で検査する", "Registry に登録して保存形式にする"],
+  "引数": {"run": "実行記録", "library": "特徴量の表"},
+  "戻り値": {"text": "kadoka.participant_registry.v1 のテキスト"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["検査に通らない個体は std::invalid_argument"]
+}
+*/
 [[nodiscard]] std::string build_registry_text(const OfficialRun& run, const FeatureLibrary& library);
 
 } // namespace kadoka::evaluation_program
