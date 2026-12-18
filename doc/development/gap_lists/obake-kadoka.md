@@ -39,7 +39,7 @@
 | 19. Distraction を seed/config で再現 | #216 | 同上 | テスト「同じ seed」「無駄な推論」 | 実施 |
 | 20. lightweight benchmark | #216 | 同上 | `tests/obake_kadoka_bench.cpp`。Release 約 28〜37 us / 手（最終版 3 回）、Debug 約 385 us / 手。規則の知覚を足して修正前（3.8〜11.7）より遅い。軽量性の目標値は未定 | 実施 |
 | 21. Random baseline へ明確に勝ち越す | #216 | 同上 | `tests/obake_kadoka_vs_random.cpp`。既定の設定で 200 局中 143 勝 1 敗（決着局の勝率 0.993、95%下限 0.962）。王手の知覚を切ると 4 勝・試行上限停止 40 局。設計書の「測定」節 | 実施 |
-| 22. Maru baseline へ僅かに勝ち越す | #216, #203 | 同上 | `tests/obake_kadoka_vs_maru.cpp`。まる 3c8ee5c、既定設定、held-out（seed_base=100000）200 局で 39 勝 59 敗、決着の勝率 0.398（95% 下限 0.307）。mobility_weight=0 は held-out で下限 0.745 だが、設計の「僅か」に外れるため既定にしない。設計書の「Maru との比較」節 | 未達。既定は変えない（判断は設計書の「Maru との比較」節）。mobility_weight を下げる改善は新規 Issue が必要（未作成） |
+| 22. Maru baseline へ僅かに勝ち越す | #216, #203 | 同上 | `tests/obake_kadoka_vs_maru.cpp`。まる 3c8ee5c、既定設定、held-out（seed_base=100000）200 局で 39 勝 59 敗、決着の勝率 0.398（95% 下限 0.307）。mobility_weight=0 は held-out で下限 0.745 だが、設計の「僅か」に外れるため既定にしない。設計書の「Maru との比較」節 | 未達。事前登録の手順で選んだ mobility_weight=1 も held-out で下限 0.420（基準 0.5 未満）。既定は変えない。再調整は #519 |
 | 23. 通常 AI へ勝つための高性能評価関数を追加しない | #216 | — | 評価関数・探索・完全合法手生成は持たない | 充足 |
 | 24. League balance benchmark（先後・複数 seed・version/config 記録） | #216, #428, #305 | 同上 | 指標の計算と記録は `engines/obake_kadoka/src/kadoka_balance.cpp`（`compute_balance_report`）とテスト `obake_kadoka_balance_test`。実プールでの複数 seed の実行は未実施 | 一部（依存: #428, #305） |
 | 25. tests / docs | #216 | 同上 | `tests/obake_kadoka_test.cpp`、`tests/obake_kadoka_league_test.cpp`（ctest）、設計書、本リスト | 実施 |
@@ -79,7 +79,7 @@
 
 - Release 計測は最終版で 3 回（約 28〜37 us / 手）。修正前は約 4〜12 us / 手。環境差の確認は未実施。
 - 打ち歩詰めは対応済み（王手の歩打ちだけ Core の合法手判定で見て減点。テストあり）。千日手・連続王手の裁定は Core が行う（Kadoka は規則を作らない）。連続王手を避ける動きは履歴付き探索（#217）の依存。
-- 24（#428・#305）は依存のまま。22 は未達（held-out の下限 0.307）。機動性の加点を外すと held-out で下限 0.745 になるが、設計の「僅か」「圧倒しない」に外れるため既定にしない（設計判断。設計書の「Maru との比較」）。League 上の実対局の時間切れは共通部分（PR #494）に依存する。
+- 24（#428・#305）は依存のまま。22 は未達（held-out の下限 0.307）。事前登録の手順（tuning 400000、held-out 500000）で選んだ mobility_weight=1 も held-out で下限 0.420。再調整は #519。League 上の実対局の時間切れは共通部分（PR #494）に依存する。
 
 ## 承認
 
