@@ -41,6 +41,13 @@ POOL_OPPONENTS = {
     "kadoka_d2_hang_pawn": {"depth": 2, "eval": "material=1,hanging_piece=1,pawn_advance=1", "role": "heldout"},
     "kadoka_d4_mat_pst": {"depth": 4, "eval": "material=1,piece_square=1", "role": "heldout"},
 }
+# 対局の方式（腕）。幅・換算尺度・追加探索の割合・リスク係数は #308 の A/B で決める初期値で、採用判定には対局結果で確かめた値だけを使う。
+ARMS: dict[str, dict[str, Any]] = {
+    "ev": {"policy": "ev", "margin": DEFAULT_MARGIN_CP, "extra": []},
+    "rerank": {"policy": "adaptive", "margin": DEFAULT_MARGIN_CP, "extra": []},
+    "extra": {"policy": "adaptive", "margin": DEFAULT_MARGIN_CP, "extra": ["--extra-fraction", "0.4", "--extra-topk", "1"]},
+    "backup": {"policy": "adaptive", "margin": DEFAULT_MARGIN_CP, "extra": ["--mode", "backup", "--risk-lambda", "0.5"]},
+}
 ENGINE_PLACEHOLDER = "<KADOKA_USI_ENGINE>"
 WRAPPER = "tools/hirumae_houkiboshi/usi_engine.py"
 
@@ -79,16 +86,17 @@ def participant_record(model_version: str, margin_cp: int, depth: int, nodes: in
 
 # {
 #   "責務": {"hirumae_engine": "真昼のほうき星の対局エンジン指定（usi_match の engines の 1 件）を作る"},
-#   "引数": {"name": "表示名", "engine": "kadoka_usi_engine のパス", "margin_cp": "採点の幅", "policy": "方針の指定", "depth": "探索の深さ", "trace": "トレースの出力先（空なら無し）", "anchor_scale_cp": "期待値を探索の評価値へ合わせる尺度（0 は合わせない）", "checkpoint": "使うチェックポイント（空なら manifest の先頭）"},
+#   "引数": {"name": "表示名", "engine": "kadoka_usi_engine のパス", "margin_cp": "採点の幅", "policy": "方針の指定", "depth": "探索の深さ", "trace": "トレースの出力先（空なら無し）", "anchor_scale_cp": "期待値を探索の評価値へ合わせる尺度（0 は合わせない）", "checkpoint": "使うチェックポイント（空なら manifest の先頭）", "extra": "ラッパーへ渡す追加の引数（--mode など）"},
 #   "戻り値": {"spec": "command・args・options を持つ辞書"}
 # }
-def hirumae_engine(name: str, engine: str, margin_cp: int, policy: str, depth: int, trace: Optional[str], anchor_scale_cp: float = DEFAULT_ANCHOR_SCALE_CP, checkpoint: Optional[str] = None) -> dict[str, Any]:
+def hirumae_engine(name: str, engine: str, margin_cp: int, policy: str, depth: int, trace: Optional[str], anchor_scale_cp: float = DEFAULT_ANCHOR_SCALE_CP, checkpoint: Optional[str] = None, extra: Optional[list[str]] = None) -> dict[str, Any]:
     options: dict[str, Any] = {"Depth": depth, "EvalTerms": DEFAULT_EVAL}
     if trace:
         options["TraceFile"] = trace
     args = [str(REPO_ROOT / WRAPPER), "--engine", engine, "--margin", str(margin_cp), "--policy", policy, "--anchor-scale", str(anchor_scale_cp)]
     if checkpoint:
         args += ["--checkpoint", checkpoint]
+    args += list(extra or [])
     return {
         "name": name,
         "command": "python3",
@@ -125,6 +133,42 @@ def build_config(a: dict[str, Any], b: dict[str, Any], games: int, seed: int, no
             "pass_threshold": 0.55,
         },
     }
+
+
+# {
+#   "責務": {"plan_arms": "各方式（腕）と scalar 基準の同一計算量の対局設定を作る"},
+#   "引数": {"arms": "方式の名前の列", "engine": "kadoka_usi_engine", "games": "局数", "workdir": "出力先", "depth": "探索の深さ", "nodes": "go の nodes", "max_plies": "最大手数"},
+#   "戻り値": {"matches": "(名前, 設定, トレース) の列"}
+# }
+def plan_arms(arms: list[str], engine: str, games: int, workdir: Path, depth: int, nodes: int, max_plies: int) -> list[tuple[str, dict[str, Any], Optional[str]]]:
+    scalar = plain_engine("kadoka_scalar", engine, depth, DEFAULT_EVAL)
+    matches: list[tuple[str, dict[str, Any], Optional[str]]] = []
+    for arm in arms:
+        spec = ARMS[arm]
+        trace = str(workdir / f"trace_arm_{arm}.jsonl")
+        hirumae = hirumae_engine(f"hirumae_{arm}", engine, spec["margin"], spec["policy"], depth, trace, extra=spec["extra"])
+        matches.append((f"arm_{arm}_vs_scalar", build_config(hirumae, scalar, games, DEFAULT_SEED, nodes, max_plies), trace))
+    return matches
+
+
+# {
+#   "責務": {"plan_heldout": "ある方式と scalar 基準が、Pool の held-out 相手とそれぞれ対局する設定を作る"},
+#   "引数": {"arm": "方式の名前", "engine": "kadoka_usi_engine", "games": "局数", "workdir": "出力先", "depth": "探索の深さ", "nodes": "go の nodes", "max_plies": "最大手数", "roles": "使う相手の役割"},
+#   "戻り値": {"matches": "(名前, 設定, トレース) の列"}
+# }
+def plan_heldout(arm: str, engine: str, games: int, workdir: Path, depth: int, nodes: int, max_plies: int, roles: tuple[str, ...] = ("heldout",)) -> list[tuple[str, dict[str, Any], Optional[str]]]:
+    scalar = plain_engine("kadoka_scalar", engine, depth, DEFAULT_EVAL)
+    spec = ARMS[arm]
+    matches: list[tuple[str, dict[str, Any], Optional[str]]] = []
+    for opp_name, opp in POOL_OPPONENTS.items():
+        if opp["role"] not in roles:
+            continue
+        opponent = plain_engine(opp_name, engine, opp["depth"], opp["eval"])
+        trace = str(workdir / f"trace_held_{arm}_{opp_name}.jsonl")
+        hirumae = hirumae_engine(f"hirumae_{arm}", engine, spec["margin"], spec["policy"], depth, trace, extra=spec["extra"])
+        matches.append((f"held_{arm}_vs_{opp_name}", build_config(hirumae, opponent, games, DEFAULT_SEED, nodes, max_plies), trace))
+        matches.append((f"held_scalar_vs_{opp_name}", build_config(dict(scalar), opponent, games, DEFAULT_SEED, nodes, max_plies), None))
+    return matches
 
 
 # {
@@ -269,14 +313,24 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--stage", choices=("ab", "ab_leaf", "ab_tie", "ab_ev", "pool", "all"), default="all")
     parser.add_argument("--ab-games", type=int, default=100)
     parser.add_argument("--pool-games", type=int, default=30)
+    parser.add_argument("--arms", nargs="+", choices=list(ARMS), default=None, help="方式ごとの A/B（scalar 基準と対局）")
+    parser.add_argument("--heldout-arm", choices=list(ARMS), default=None, help="この方式と scalar 基準の held-out 相手との対局")
+    parser.add_argument("--depth", type=int, default=DEFAULT_DEPTH)
+    parser.add_argument("--nodes", type=int, default=DEFAULT_NODES)
+    parser.add_argument("--max-plies", type=int, default=DEFAULT_MAX_PLIES)
     parser.add_argument("--roles", nargs="+", default=["training", "heldout"], choices=["training", "heldout"])
     parser.add_argument("--report", default=None, help="結果の JSON の出力先")
     parser.add_argument("--summarize-only", action="store_true", help="対局を実行せず、出力済みの結果だけをまとめる")
     args = parser.parse_args(argv)
     workdir = Path(args.workdir)
-    matches = plan_matches(args.stage, args.engine, args.ab_games, args.pool_games, workdir, roles=tuple(args.roles))
+    if args.arms:
+        matches = plan_arms(args.arms, args.engine, args.ab_games, workdir, args.depth, args.nodes, args.max_plies)
+    elif args.heldout_arm:
+        matches = plan_heldout(args.heldout_arm, args.engine, args.pool_games, workdir, args.depth, args.nodes, args.max_plies)
+    else:
+        matches = plan_matches(args.stage, args.engine, args.ab_games, args.pool_games, workdir, roles=tuple(args.roles))
     results = run_matches(matches, workdir, not args.summarize_only)
-    report = {"conditions": {"depth": DEFAULT_DEPTH, "nodes": DEFAULT_NODES, "max_plies": DEFAULT_MAX_PLIES, "eval": DEFAULT_EVAL, "margin_cp": DEFAULT_MARGIN_CP, "anchor_scale_cp": DEFAULT_ANCHOR_SCALE_CP, "seed": DEFAULT_SEED, "jobs": 1}, "matches": results}
+    report = {"conditions": {"depth": args.depth, "nodes": args.nodes, "max_plies": args.max_plies, "eval": DEFAULT_EVAL, "margin_cp": DEFAULT_MARGIN_CP, "anchor_scale_cp": DEFAULT_ANCHOR_SCALE_CP, "seed": DEFAULT_SEED, "jobs": 1}, "matches": results}
     if args.report:
         Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))

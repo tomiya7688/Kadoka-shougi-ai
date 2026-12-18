@@ -45,6 +45,13 @@ _TILT_LIMIT = 80.0
 _TARGET_MARGIN = 1e-3
 
 
+# 追加探索の対象にする候補の数と、分散の下限（#308 の A/B で決める初期値）。
+DEFAULT_EXTRA_TOPK = 3
+EXTRA_SEARCH_VARIANCE = 0.25
+# リスク感応の backup のリスク係数（標準偏差 1 つ分を何点として差し引くか。#308 の A/B で決める初期値）。
+DEFAULT_RISK_LAMBDA = 0.5
+
+
 class IntegrationError(ValueError):
     pass
 
@@ -389,3 +396,51 @@ def choose_with_distributions(
         best_score_cp=best.score,
         details=tuple(details),
     )
+
+
+# {
+#   "責務": {"go_nodes": "go の語から nodes の値を読む"},
+#   "引数": {"tokens": "go の語の列"},
+#   "戻り値": {"nodes": "1 以上の整数。無ければ None"}
+# }
+def go_nodes(tokens: Sequence[str]) -> Optional[int]:
+    for i in range(1, len(tokens) - 1):
+        if tokens[i] == "nodes" and tokens[i + 1].isdigit() and int(tokens[i + 1]) >= 1:
+            return int(tokens[i + 1])
+    return None
+
+
+# {
+#   "責務": {"with_nodes": "go の語の nodes を別の値に置き換えた列を返す"},
+#   "引数": {"tokens": "go の語の列", "nodes": "新しい nodes（1 以上に丸める）"},
+#   "戻り値": {"tokens": "置き換えた語の列"}
+# }
+def with_nodes(tokens: Sequence[str], nodes: int) -> list[str]:
+    out = list(tokens)
+    for i in range(1, len(out) - 1):
+        if out[i] == "nodes":
+            out[i + 1] = str(max(1, nodes))
+    return out
+
+
+# {
+#   "責務": {"extra_search_targets": "分散が大きく証明済みでない候補のうち、分散の大きい順に上位 k 手を返す（追加探索の対象）"},
+#   "引数": {"details": "IntegrationResult.details", "topk": "最大の手数", "variance_min": "分散の下限"},
+#   "戻り値": {"moves": "手の列（分散の降順）"}
+# }
+def extra_search_targets(details: Sequence[dict[str, Any]], topk: int, variance_min: float) -> list[str]:
+    pool = [d for d in details if d["proven"] is None and d["metrics"]["variance"] >= variance_min]
+    pool.sort(key=lambda d: -d["metrics"]["variance"])
+    return [d["move"] for d in pool[:topk]]
+
+
+# {
+#   "責務": {"apply_refined_scores": "追加探索で更新した評価値を、候補の列へ反映する"},
+#   "引数": {"lines": "候補の列", "refined": "手から新しい評価値への辞書"},
+#   "戻り値": {"lines": "評価値を置き換えた候補の列（読み筋は元のまま）"}
+# }
+def apply_refined_scores(lines: Sequence[CandidateLine], refined: dict[str, int]) -> list[CandidateLine]:
+    return [
+        CandidateLine(line.rank, line.depth, refined[line.pv[0]], line.pv) if line.pv[0] in refined else line
+        for line in lines
+    ]

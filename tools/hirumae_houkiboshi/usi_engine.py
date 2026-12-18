@@ -23,22 +23,34 @@ from typing import IO, Optional, Sequence
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from game_replay import ReplayError  # noqa: E402
-from learner import DistValueModel, load_checkpoint  # noqa: E402
+import numpy as np  # noqa: E402
+
+from game_replay import ReplayError, state_features  # noqa: E402
+from learner import SUPPORT, DistValueModel, load_checkpoint  # noqa: E402
+from risk_policy import GameContext, RiskPolicyError, select_policy_name  # noqa: E402
 from manifest import load_manifest  # noqa: E402
 from search_integration import (  # noqa: E402
+    DEFAULT_EXTRA_TOPK,
     DEFAULT_MARGIN_CP,
+    DEFAULT_RISK_LAMBDA,
+    EXTRA_SEARCH_VARIANCE,
     POLICY_ADAPTIVE,
     CandidateLine,
     IntegrationError,
     PositionTracker,
+    apply_refined_scores,
     choose_with_distributions,
+    extra_search_targets,
+    go_nodes,
+    phase_of,
+    with_nodes,
     parse_candidate_line,
     remaining_ms_from_go,
 )
 
 # 本エンジンが受け持つ setoption の名前（子プロセスへ渡さない）。
-OWN_OPTIONS = ("Margin", "Policy", "TraceFile", "MultiPV", "AnchorScale")
+OWN_OPTIONS = ("Margin", "Policy", "TraceFile", "MultiPV", "AnchorScale", "Mode", "ExtraFraction", "ExtraTopK", "RiskLambda")
+MODES = ("rerank", "backup")
 POLICIES = (POLICY_ADAPTIVE, "ev", "safe", "upside")
 
 
@@ -149,12 +161,18 @@ class HirumaeEngine:
         self.multipv = 1
         self.anchor_scale = anchor_scale
         self.position_ok = True
+        self.mode = "rerank"
+        self.extra_fraction = 0.0
+        self.extra_topk = DEFAULT_EXTRA_TOPK
+        self.risk_lambda = DEFAULT_RISK_LAMBDA
+        self.depth = 3
+        self.last_position: list[str] = ["position", "startpos"]
         self.trace: Optional[IO[str]] = None
 
     # {
     #   "責務": {"set_option": "setoption を処理する。自分の項目は保持し、ほかは子へ渡す"},
     #   "引数": {"tokens": "setoption の語の列"},
-    #   "副作用": "Margin・Policy・TraceFile・MultiPV・AnchorScale の設定を変える。ほかは子へ送る"
+    #   "副作用": "Margin・Policy・TraceFile・MultiPV・AnchorScale・Mode・ExtraFraction・ExtraTopK・RiskLambda の設定を変える。ほかは子へ送る"
     # }
     def set_option(self, tokens: Sequence[str]) -> None:
         if len(tokens) >= 5 and tokens[1] == "name" and tokens[2] in OWN_OPTIONS and tokens[3] == "value":
@@ -167,6 +185,14 @@ class HirumaeEngine:
                 self.multipv = int(value)
             elif tokens[2] == "AnchorScale" and _is_number(value) and float(value) >= 0:
                 self.anchor_scale = float(value)
+            elif tokens[2] == "Mode" and value in MODES:
+                self.mode = value
+            elif tokens[2] == "ExtraFraction" and _is_number(value) and float(value) < 1.0:
+                self.extra_fraction = float(value)
+            elif tokens[2] == "ExtraTopK" and value.isdigit() and int(value) >= 1:
+                self.extra_topk = int(value)
+            elif tokens[2] == "RiskLambda" and _is_number(value):
+                self.risk_lambda = float(value)
             elif tokens[2] == "Policy" and value in POLICIES:
                 self.policy = value
             elif tokens[2] == "TraceFile":
@@ -174,6 +200,8 @@ class HirumaeEngine:
                     self.trace.close()
                 self.trace = open(value, "a", encoding="utf-8")
             return
+        if len(tokens) >= 5 and tokens[1] == "name" and tokens[2] == "Depth" and tokens[4].isdigit():
+            self.depth = int(tokens[4])
         self.child.send(" ".join(tokens))
 
     # {
@@ -183,7 +211,17 @@ class HirumaeEngine:
     #   "副作用": "標準出力へ info string と bestmove を出す"
     # }
     def go(self, tokens: Sequence[str]) -> None:
-        self.child.send(" ".join(tokens))
+        if self.mode == "backup":
+            self.go_backup(tokens)
+            return
+        # 追加探索を使う時は、最初の探索に nodes の (1 - 割合) だけ使い、残りを追加探索に回す（総量は同じ）。
+        nodes = go_nodes(tokens)
+        first_tokens = list(tokens)
+        extra_nodes = 0
+        if self.extra_fraction > 0 and nodes is not None:
+            extra_nodes = int(nodes * self.extra_fraction)
+            first_tokens = with_nodes(tokens, nodes - extra_nodes)
+        self.child.send(" ".join(first_tokens))
         lines = self.child.read_until("bestmove")
         child_best = lines[-1].split()[1] if len(lines[-1].split()) > 1 else "resign"
         candidates: list[CandidateLine] = []
@@ -204,15 +242,21 @@ class HirumaeEngine:
             # 自分の局面の追跡が子と食い違っている時は、分布を使わず子の最善手を返す。
             if not self.position_ok:
                 raise IntegrationError("局面の追跡が子エンジンと一致していません")
+            remaining = remaining_ms_from_go(tokens, self.tracker.mover)
             result = choose_with_distributions(
-                self.model,
-                self.tracker,
-                candidates,
-                remaining_ms_from_go(tokens, self.tracker.mover),
-                self.margin,
-                self.policy,
-                self.anchor_scale,
+                self.model, self.tracker, candidates, remaining, self.margin, self.policy, self.anchor_scale
             )
+            refined_count = 0
+            if extra_nodes > 0:
+                targets = extra_search_targets(result.details, self.extra_topk, EXTRA_SEARCH_VARIANCE)
+                if targets:
+                    refined = self.extra_search(targets, candidates, extra_nodes // len(targets))
+                    refined_count = len(refined)
+                    if refined:
+                        candidates = apply_refined_scores(candidates, refined)
+                        result = choose_with_distributions(
+                            self.model, self.tracker, candidates, remaining, self.margin, self.policy, self.anchor_scale
+                        )
         except (IntegrationError, ReplayError) as exc:
             print(f"info string hirumae fallback: {exc}", flush=True)
             print(f"bestmove {child_best}", flush=True)
@@ -220,6 +264,7 @@ class HirumaeEngine:
         if self.trace:
             record = result.to_record()
             record["ply"] = self.tracker.ply
+            record["extra_refined"] = refined_count
             record["child_nodes"] = next(
                 (int(l.split()[l.split().index("nodes") + 1]) for l in lines if l.startswith("info depth ") and " nodes " in l), None
             )
@@ -231,6 +276,82 @@ class HirumaeEngine:
             flush=True,
         )
         print(f"bestmove {result.move}", flush=True)
+
+    # {
+    #   "責務": {"extra_search": "分散の大きい候補だけを、1 手深く追加探索して評価値を更新する"},
+    #   "処理": ["候補を指した後の局面を子へ送る", "Depth を 1 つ上げ、通常探索の評価値を ScoreReport で受け取る", "子の視点の評価値を符号反転して、根の手番側の評価値にする", "候補の完了した深さ以上まで終わった時だけ採用する", "設定と局面を元に戻す"],
+    #   "引数": {"targets": "追加探索する手", "candidates": "最初の探索の候補", "nodes_each": "1 手あたりの nodes"},
+    #   "戻り値": {"refined": "手から更新後の評価値（根の手番側の視点）への辞書"},
+    #   "副作用": "子エンジンの設定と局面を一時的に変え、元に戻す"
+    # }
+    def extra_search(self, targets: Sequence[str], candidates: Sequence[CandidateLine], nodes_each: int) -> dict[str, int]:
+        if nodes_each < 1:
+            return {}
+        by_move = {c.pv[0]: c for c in candidates}
+        refined: dict[str, int] = {}
+        self.child.send("setoption name CandidateReport value false")
+        self.child.send("setoption name ScoreReport value true")
+        self.child.send(f"setoption name Depth value {self.depth + 1}")
+        try:
+            base = list(self.last_position)
+            for move in targets:
+                if "moves" not in base:
+                    probe = base + ["moves", move]
+                else:
+                    probe = base + [move]
+                self.child.send(" ".join(probe))
+                self.child.send(f"go nodes {nodes_each}")
+                lines = self.child.read_until("bestmove")
+                found = next((l for l in lines if l.startswith("info depth ") and " score cp " in l), None)
+                if found is None:
+                    continue  # 相手に合法手が無い（詰み）などで評価値が無い手は、元の評価値を保つ。
+                parts = found.split()
+                reached = int(parts[parts.index("depth") + 1])
+                if reached >= by_move[move].depth:
+                    refined[move] = -int(parts[parts.index("cp") + 1])
+        finally:
+            self.child.send(f"setoption name Depth value {self.depth}")
+            self.child.send("setoption name ScoreReport value false")
+            self.child.send("setoption name CandidateReport value true")
+            self.child.send(" ".join(self.last_position))
+        return refined
+
+    # {
+    #   "責務": {"go_backup": "局面の文脈からリスク係数を決め、子のリスク感応の backup 探索で着手を選ぶ"},
+    #   "処理": ["根の分布の期待値から方針（ev・safe・upside）を決める", "方針をリスク係数（0・+λ・-λ）にして子へ設定する", "子の最善手をそのまま返す", "設定を元に戻す"],
+    #   "引数": {"tokens": "go の語の列"},
+    #   "副作用": "標準出力へ bestmove を出す。子の設定を一時的に変える"
+    # }
+    def go_backup(self, tokens: Sequence[str]) -> None:
+        policy_name = "ev"
+        try:
+            if self.position_ok:
+                root = state_features(self.tracker.board, self.tracker.mover, self.tracker.ply)
+                probs = self.model.predict_probs(root.reshape(1, -1))[0]
+                advantage = float(np.dot(np.asarray(SUPPORT), probs))
+                policy_name = select_policy_name(
+                    GameContext(advantage=min(1.0, max(-1.0, advantage)), phase=phase_of(self.tracker.ply), remaining_ms=remaining_ms_from_go(tokens, self.tracker.mover))
+                )
+        except (RiskPolicyError, ReplayError):
+            policy_name = "ev"
+        lam = {"ev": 0.0, "safe": self.risk_lambda, "upside": -self.risk_lambda}[policy_name]
+        self.child.send(f"setoption name RiskBackup value {lam}")
+        self.child.send("setoption name CandidateReport value false")
+        self.child.send(f"setoption name MultiPV value {self.multipv}")
+        self.child.send(" ".join(tokens))
+        lines = self.child.read_until("bestmove")
+        self.child.send("setoption name RiskBackup value off")
+        self.child.send("setoption name CandidateReport value true")
+        self.child.send("setoption name MultiPV value 1")
+        if self.multipv > 1:
+            for line in lines[:-1]:
+                if line.startswith("info multipv "):
+                    print(line, flush=True)
+        if self.trace:
+            self.trace.write(json.dumps({"mode": "backup", "policy": policy_name, "lambda": lam, "ply": self.tracker.ply, "deviated": False, "considered": 0, "child_nodes": None}) + "\n")
+            self.trace.flush()
+        print(f"info string hirumae backup policy={policy_name} lambda={lam}", flush=True)
+        print(lines[-1], flush=True)
 
     # {
     #   "責務": {"run": "標準入力の USI 命令を処理する"},
@@ -254,6 +375,7 @@ class HirumaeEngine:
                     self.set_option(tokens)
                 elif command == "position":
                     # 局面を子へ渡し、自分の追跡も更新する（不正なら子と同じく無視する）。
+                    self.last_position = list(tokens)
                     try:
                         self.tracker.set_position(tokens)
                         self.position_ok = True
@@ -285,11 +407,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--checkpoint", default=None, help="チェックポイント（省略時は manifest の先頭）")
     parser.add_argument("--margin", type=int, default=DEFAULT_MARGIN_CP)
     parser.add_argument("--policy", choices=POLICIES, default=POLICY_ADAPTIVE)
+    parser.add_argument("--mode", choices=MODES, default="rerank")
+    parser.add_argument("--extra-fraction", type=float, default=0.0, help="追加探索に回す nodes の割合（0 は無し）")
+    parser.add_argument("--extra-topk", type=int, default=DEFAULT_EXTRA_TOPK)
+    parser.add_argument("--risk-lambda", type=float, default=DEFAULT_RISK_LAMBDA)
     parser.add_argument("--anchor-scale", type=float, default=0.0, help="0 より大きければ期待値を探索の評価値に合わせる（cp の尺度）")
     args = parser.parse_args(argv)
     path = Path(args.checkpoint) if args.checkpoint else default_checkpoint_path()
     model, _ = load_checkpoint(path)
     engine = HirumaeEngine(ChildEngine(args.engine), model, args.margin, args.policy, args.anchor_scale)
+    engine.mode, engine.extra_fraction, engine.extra_topk, engine.risk_lambda = args.mode, args.extra_fraction, args.extra_topk, args.risk_lambda
     return engine.run()
 
 

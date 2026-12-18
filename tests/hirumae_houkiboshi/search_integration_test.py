@@ -23,8 +23,12 @@ from search_integration import (  # noqa: E402
     IntegrationError,
     PositionTracker,
     choose_with_distributions,
+    apply_refined_scores,
+    extra_search_targets,
+    go_nodes,
     leaf_features,
     tilt_to_mean,
+    with_nodes,
     parse_candidate_line,
     parse_sfen,
     phase_of,
@@ -65,6 +69,33 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(board.hands["white"]["P"], 1)
         with self.assertRaises(ReplayError):
             parse_sfen("4k4/9/9/9/9/9/9/9/4K4 x - 1")
+
+
+# {
+#   "責務": {"ExtraSearchTests": "追加探索の対象選びと、予算・評価値の差し替えの部品を検査する"},
+#   "副作用": "なし"
+# }
+class ExtraSearchTests(unittest.TestCase):
+    def test_nodes_helpers(self) -> None:
+        self.assertEqual(go_nodes(["go", "nodes", "6000"]), 6000)
+        self.assertIsNone(go_nodes(["go", "movetime", "100"]))
+        self.assertEqual(with_nodes(["go", "nodes", "6000"], 3600), ["go", "nodes", "3600"])
+        self.assertEqual(with_nodes(["go", "nodes", "6000"], 0), ["go", "nodes", "1"])
+
+    def test_targets_are_top_variance_unproven(self) -> None:
+        def detail(move, variance, proven=None):
+            return {"move": move, "proven": proven, "metrics": {"variance": variance}}
+
+        details = [detail("a", 0.9), detail("b", 0.1), detail("c", 0.5), detail("d", 0.99, "win"), detail("e", 0.7)]
+        self.assertEqual(extra_search_targets(details, 2, 0.25), ["a", "e"])
+        self.assertEqual(extra_search_targets(details, 10, 0.25), ["a", "e", "c"])
+        self.assertEqual(extra_search_targets([], 3, 0.25), [])
+
+    def test_apply_refined_scores_keeps_pv(self) -> None:
+        lines = [CandidateLine(1, 2, 10, ("7g7f", "3c3d")), CandidateLine(2, 2, 5, ("2g2f", "3c3d"))]
+        out = apply_refined_scores(lines, {"2g2f": 80})
+        self.assertEqual((out[0].score, out[1].score), (10, 80))
+        self.assertEqual(out[1].pv, ("2g2f", "3c3d"))
 
 
 # {
@@ -205,6 +236,17 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len([l for l in lines if l.startswith("info multipv ")]), 3)
         self.assertTrue(lines[-1].startswith("bestmove "))
         self.assertNotEqual(lines[-1], "bestmove resign")
+
+    def test_backup_and_extra_modes_return_legal_moves(self) -> None:
+        for extra in (["--mode", "backup"], ["--extra-fraction", "0.4", "--extra-topk", "1"]):
+            script = REPO_ROOT / "tools" / "hirumae_houkiboshi" / "usi_engine.py"
+            completed = subprocess.run(
+                [sys.executable, str(script), "--engine", str(ENGINE), *extra],
+                input="isready\nsetoption name Depth value 3\nposition startpos moves 7g7f 3c3d\ngo nodes 3000\nquit\n",
+                capture_output=True, text=True, timeout=120, check=True,
+            )
+            last = completed.stdout.splitlines()[-1]
+            self.assertTrue(last.startswith("bestmove ") and last != "bestmove resign", (extra, completed.stdout))
 
     def test_terminal_position_resigns(self) -> None:
         lines = self.run_usi(["isready", "position sfen 8k/7G1/7L1/9/9/9/9/9/K8 w - 1", "go nodes 100"])
