@@ -35,7 +35,21 @@
 - 退けた案: 全ゲームの幾何平均で 1 つの値を固定する案（比較が割れ、ゲーム 1 つ除外の検証でも根拠が弱かったため）。複数ゲームの比較表（35 設定の計測ツールと記録）は開発時の調査であり、不要のため削除しました。
 - 補足: 追加ゲーム（Kuhn 4・5 階級、Goofspiel 4 枚、Liar's dice 3・4 面）は、収束の確認用の小さなテスト台として残します（`namida_golem_integration_test`）。
 - 接続済み: `run_learning`（`regret_pipeline.hpp`）が、学習の前に自分のゲームで `select_discount_params` を呼び、選んだ値で DCFR を学習します。`discount_selection_json` は全ての反実仮想記録（`discount_selection`）、ソルバー、`make_solver_entry` の個体設定（hash）に入ります。Deep CFR の実行口（`run_deep_cfr.py`）は `namida_golem_game_tool select` で同じ選択を行い、結果 JSON の `discount_selection` に残します。
-- 未了: Deep CFR の標本重み（線形）への割引指数の反映は未実装です（#309）。
+- 標本の重みへの反映（#309）: Deep CFR の後悔ネットの標本の重みは t^alpha、平均戦略ネットは t^gamma にします（`DeepCfrConfig.alpha`・`gamma`、`DeepCfr._weights`）。`run_deep_cfr` は自動選択の chosen の alpha・gamma を写します（`weight_powers`、既定の `--weight selected`）。選択が無い時、または `--weight linear` の時は線形（1, 1）で、既存の挙動と同じです。設定と選択の値は結果 JSON の `config` と `discount_selection` に残ります。
+- 注意: DCFR の割引は累積和に掛かる割引で、標本の重み t^p への写しは近似です（DCFR の厳密な重みではありません）。線形との比較は下の「標本の重みの A/B」で実測します。
+
+## 標本の重みの A/B（#309）
+
+Kuhn poker、Deep CFR（ニューラル、CPU・1 スレッド、100 反復・走査 200・後悔更新 100・戦略更新 1500、seed 0〜2）。指標は平均戦略の搾取可能性（小さいほど良い）です。
+
+| 重み | 自動選択の値 | seed 0 | seed 1 | seed 2 | 平均 | 標準偏差 |
+| --- | --- | --- | --- | --- | --- | --- |
+| selected（t^alpha・t^gamma） | alpha=5, gamma=2 | 0.0360 | 0.0291 | 0.0507 | 0.0386 | 0.011 |
+| linear（t、線形 CFR） | - | 0.0406 | 0.0376 | 0.0252 | 0.0345 | 0.008 |
+
+- 読み取り: 3 seed では、自動選択の重みが線形より良いとは言えません（平均は線形が低いが、差は標準偏差の内側）。Kuhn は小さいゲームで、選ばれた alpha=5 は標本の重みを最後の数反復に偏らせるため、効果が出にくい可能性があります。Leduc での比較は未実施です（1 回の学習が長い）。
+- 未決: 既定の `--weight selected` は、#309 の「自動選択の重みへの適用」の完了条件に合わせて残しています。精度の判定は、Leduc 以上の規模で seed を増やして行い、線形が明確に良ければ既定を線形へ変えます（#309）。
+- 再現: `namida_golem_game_tool tree kuhn` で game tree を作り、`python3 -m namida_learn.run_deep_cfr --tree kuhn.json --weight selected|linear --game-tool <tool> --game-name kuhn --iterations 100 --traversals 200 --regret-steps 100 --strategy-steps 1500 --seed N` を実行し、結果 JSON の `history` の最後の `exploitability_average` を読みます。
 
 ## Deep CFR（ニューラル近似）
 

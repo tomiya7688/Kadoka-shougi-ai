@@ -352,6 +352,9 @@ class CounterfactualLearningTest(unittest.TestCase):
             self.assertEqual(selection["budget"], 2000)
             self.assertGreaterEqual(len(selection["trials"]), 2)
             self.assertIn(selection["chosen"], [t["params"] for t in selection["trials"]])
+            # 自動選択の alpha・gamma が標本の重み（t^alpha・t^gamma）として学習の設定に入ること（#309）
+            self.assertEqual(result["config"]["alpha"], selection["chosen"]["alpha"])
+            self.assertEqual(result["config"]["gamma"], selection["chosen"]["gamma"])
 
 
 class DiscountSelectionTest(unittest.TestCase):
@@ -367,6 +370,19 @@ class DiscountSelectionTest(unittest.TestCase):
             self.assertGreaterEqual(len(selection["trials"]), 2)
             self.assertIn(selection["chosen"], [t["params"] for t in selection["trials"]])
         self.assertNotEqual(kuhn["trials"], goof["trials"])
+
+    # {"責務": {"test_weight_powers": "自動選択の割引指数が標本の重みの指数に写り、線形指定と選択なしは 1 になることを確かめる（torch 不要）"}, "処理": ["選択あり・線形・選択なし・不正な値の4通りを確かめる"], "引数": {}, "戻り値": {}}
+    def test_weight_powers(self) -> None:
+        from namida_learn.run_deep_cfr import weight_powers
+
+        selection = {"chosen": {"alpha": 1.5, "beta": 0.0, "gamma": 2.0}}
+        self.assertEqual(weight_powers(selection, "selected"), (1.5, 2.0))
+        self.assertEqual(weight_powers(selection, "linear"), (1.0, 1.0))
+        self.assertEqual(weight_powers(None, "selected"), (1.0, 1.0))
+        with self.assertRaises(ValueError):
+            weight_powers({"chosen": {"alpha": -1.0, "beta": 0.0, "gamma": 2.0}}, "selected")
+        with self.assertRaises(ValueError):
+            weight_powers(selection, "unknown")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Deep CFR（Brown et al. 2019）。game tree を外部サンプリングで走査し、後悔・戦略の標本から2種類のニューラルを学習する。
 
 構成: 後悔ネット（プレイヤーごと）と平均戦略ネット（共有）を別の artifact として持つ。
-標本は貯水池（reservoir）に溜め、反復 t の重み t（線形 CFR）で学習する。ネットは tools/learning_core の
+標本は貯水池（reservoir）に溜め、反復 t の重み t^alpha（後悔）と t^gamma（戦略）で学習する。既定の alpha=gamma=1 は線形 CFR で、DCFR の割引指数の自動選択結果を渡すと、その値を重みに写す（#309）。ネットは tools/learning_core の
 residual_mlp を PyTorch で使い、デバイス（CPU/GPU）は learning_core.device が決める。数値計算を自前で代用していない。
 """
 
@@ -31,7 +31,7 @@ ADAPTER_NOTE = "game tree は C++ の GameRules を展開した JSON。指紋と
 #     "reservoir": "貯水池の容量（行数）", "regret_steps": "後悔ネットの1回あたりの更新数",
 #     "strategy_steps": "平均戦略ネットの更新数", "batch": "ミニバッチの行数", "lr": "Adam の学習率",
 #     "width": "ネットの幅", "depth": "残差ブロック数", "reinit": "毎回ネットを初期化し直すか（論文の方式）",
-#     "seed": "乱数の種", "table_baseline": "ネットの代わりに、標本の重み付き平均（表）で後悔・平均戦略を作る。ニューラル近似の誤差を、標本の雑音から切り分ける比較用"
+#     "seed": "乱数の種", "table_baseline": "ネットの代わりに、標本の重み付き平均（表）で後悔・平均戦略を作る。ニューラル近似の誤差を、標本の雑音から切り分ける比較用", "alpha": "後悔ネットの標本の重み t^alpha（線形 CFR は 1。DCFR の後悔の割引指数を写す。#309）", "gamma": "平均戦略ネットの標本の重み t^gamma（線形 CFR は 1。DCFR の戦略和の割引指数を写す。#309）"
 #   },
 #   "補足": ["既定値は暫定で、Kuhn / Leduc での実測に基づいて調整する（Issue #309）"]
 # }
@@ -49,6 +49,8 @@ class DeepCfrConfig:
     reinit: bool = True
     seed: int = 0
     table_baseline: bool = False
+    alpha: float = 1.0  # 後悔ネットの標本の重み t^alpha。線形 CFR は 1、DCFR は自動選択の alpha（#309）
+    gamma: float = 1.0  # 平均戦略ネットの標本の重み t^gamma。線形 CFR は 1、DCFR は自動選択の gamma（#309）
 
 
 # {
@@ -160,16 +162,25 @@ class DeepCfr:
         return logits.float().cpu().numpy()
 
     # {
-    #   "責務": {"_table_mean": "貯水池の標本を情報集合ごとに反復番号で重み付き平均した表を返す（ネットを使わない比較用）"},
-    #   "処理": ["情報集合ごとに t × 目標を足し、t の和で割る", "標本が無い情報集合は 0"],
-    #   "引数": {"buf": "貯水池"},
+    #   "責務": {"_weights": "反復番号から標本の重み t^power を作る（DCFR の割引指数を標本の重みへ写す）"},
+    #   "処理": ["反復番号を float64 にして power 乗する", "線形 CFR（power=1）では反復番号そのもの"],
+    #   "引数": {"iteration": "反復番号の配列（1 始まり）", "power": "重みの指数"},
+    #   "戻り値": {"weights": "重みの配列（float32）"}
+    # }
+    def _weights(self, iteration: np.ndarray, power: float) -> np.ndarray:
+        return np.power(iteration.astype(np.float64), power).astype(np.float32)
+
+    # {
+    #   "責務": {"_table_mean": "貯水池の標本を情報集合ごとに反復番号の重み t^power で重み付き平均した表を返す（ネットを使わない比較用）"},
+    #   "処理": ["情報集合ごとに重み × 目標を足し、重みの和で割る", "標本が無い情報集合は 0"],
+    #   "引数": {"buf": "貯水池", "power": "重みの指数（後悔は alpha、戦略は gamma）"},
     #   "戻り値": {"table": "(情報集合数, 最大行動数)"}
     # }
-    def _table_mean(self, buf: Reservoir) -> np.ndarray:
+    def _table_mean(self, buf: Reservoir, power: float) -> np.ndarray:
         acc = np.zeros_like(self.mask, dtype=np.float64)
         weight = np.zeros(self.mask.shape[0], dtype=np.float64)
         info = buf.info[: buf.size]
-        t = buf.iteration[: buf.size].astype(np.float64)
+        t = self._weights(buf.iteration[: buf.size], power).astype(np.float64)
         np.add.at(acc, info, t[:, None] * buf.target[: buf.size])
         np.add.at(weight, info, t)
         return (acc / np.maximum(weight, 1e-12)[:, None]).astype(np.float32)
@@ -181,7 +192,7 @@ class DeepCfr:
     #   "戻り値": {"table": "numpy の (情報集合数, 最大行動数)。非合法行動は 0"}
     # }
     def current_strategy(self, player: int) -> np.ndarray:
-        raw = self._table_mean(self.regret_buffers[player]) if self.config.table_baseline else self._predict(self.regret_nets[player])
+        raw = self._table_mean(self.regret_buffers[player], self.config.alpha) if self.config.table_baseline else self._predict(self.regret_nets[player])
         advantage = np.maximum(raw, 0.0) * self.mask
         total = advantage.sum(axis=1, keepdims=True)
         uniform = self.mask / self.mask.sum(axis=1, keepdims=True)
@@ -258,7 +269,7 @@ class DeepCfr:
             idx = gen.integers(0, buf.size, size=min(self.config.batch, buf.size))
             x = self._features_t[self.torch.as_tensor(buf.info[idx], device=dev).long()]
             y = self.torch.as_tensor(buf.target[idx], device=dev)
-            w = self.torch.as_tensor(buf.iteration[idx], device=dev)
+            w = self.torch.as_tensor(self._weights(buf.iteration[idx], self.config.alpha), device=dev)
             m = self._mask_t[self.torch.as_tensor(buf.info[idx], device=dev).long()]
             pred, _value = net(x)
             err = ((pred - y) ** 2 * m).sum(dim=1) / m.sum(dim=1)
@@ -292,7 +303,7 @@ class DeepCfr:
             info = self.torch.as_tensor(buf.info[idx], device=dev).long()
             x = self._features_t[info]
             y = self.torch.as_tensor(buf.target[idx], device=dev)
-            w = self.torch.as_tensor(buf.iteration[idx], device=dev)
+            w = self.torch.as_tensor(self._weights(buf.iteration[idx], self.config.gamma), device=dev)
             m = self._mask_t[info]
             logits, _value = net(x)
             logp = self.torch.log_softmax(logits.masked_fill(m == 0, -1e9), dim=1)
@@ -313,7 +324,7 @@ class DeepCfr:
     # }
     def average_profile(self) -> List[List[float]]:
         if self.config.table_baseline:
-            mean = self._table_mean(self.strategy_buffer) * self.mask
+            mean = self._table_mean(self.strategy_buffer, self.config.gamma) * self.mask
             total = mean.sum(axis=1, keepdims=True)
             uniform = self.mask / self.mask.sum(axis=1, keepdims=True)
             prob = np.where(total > 1e-12, mean / np.maximum(total, 1e-12), uniform)

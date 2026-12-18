@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import resource
 import subprocess
 import sys
@@ -46,6 +47,25 @@ def select_discount(tool: str, game: str, budget: int) -> dict:
 
 
 # {
+#   "責務": {"weight_powers": "自動選択の割引指数から、後悔と戦略の標本の重みの指数（alpha, gamma）を決める"},
+#   "処理": ["mode が linear、または選択が無ければ (1, 1)", "選択があれば chosen の alpha と gamma を返す"],
+#   "引数": {"selection": "discount_selection_json の辞書（無ければ None）", "mode": "selected か linear"},
+#   "戻り値": {"powers": "(alpha, gamma) の組"},
+#   "エラー": {"ValueError": "mode が未知、または選択の alpha・gamma が有限の正でない"}
+# }
+def weight_powers(selection: Optional[dict], mode: str) -> tuple:
+    if mode == "linear" or selection is None:
+        return 1.0, 1.0
+    if mode != "selected":
+        raise ValueError(f"未知の重みの mode です: {mode}")
+    chosen = selection["chosen"]
+    alpha, gamma = float(chosen["alpha"]), float(chosen["gamma"])
+    if not (math.isfinite(alpha) and alpha > 0 and math.isfinite(gamma) and gamma > 0):
+        raise ValueError("選択された alpha・gamma が有限の正ではありません")
+    return alpha, gamma
+
+
+# {
 #   "責務": {"main": "引数を読み、資源を適用して Deep CFR を学習し、結果を JSON で書く"},
 #   "処理": ["資源の上限を適用する", "デバイスを選ぶ", "学習する", "最終の平均戦略を C++ で照合する（指定時）", "結果を書く"],
 #   "引数": {"argv": "コマンドライン引数"},
@@ -75,6 +95,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--game-tool")
     parser.add_argument("--game-name")
     parser.add_argument("--select-budget", type=int, default=20000, help="割引指数の自動選択で候補ごとに使うノード訪問数（Issue #309）")
+    parser.add_argument("--weight", default="selected", choices=["selected", "linear"], help="標本の重み: selected は自動選択の alpha・gamma を t^alpha・t^gamma に写す。linear は線形（t）。比較用（#309）")
     args = parser.parse_args(argv)
 
     device_mod, budget_mod, _models = load_learning_core()
@@ -84,10 +105,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     tree = load_tree(args.tree)
     # 学習の前に、この学習のゲーム自身で割引指数を自己計測で選ぶ。固定値を決定に使わない。
     selection = select_discount(args.game_tool, args.game_name, args.select_budget) if args.game_tool and args.game_name else None
+    # 標本の重みに自動選択の割引指数を写す（#309）。選択が無い時、または linear 指定の時は線形 CFR（1）。
+    weight_alpha, weight_gamma = weight_powers(selection, args.weight)
     config = DeepCfrConfig(
         iterations=args.iterations, traversals=args.traversals, regret_steps=args.regret_steps,
         strategy_steps=args.strategy_steps, reinit=args.reinit, seed=args.seed, table_baseline=args.table_baseline,
-        lr=args.lr, width=args.width, depth=args.depth,
+        lr=args.lr, width=args.width, depth=args.depth, alpha=weight_alpha, gamma=weight_gamma,
     )
     learner = DeepCfr(tree, config, device)
     if args.resume and args.checkpoint_dir is not None:
