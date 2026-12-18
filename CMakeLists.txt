@@ -822,3 +822,13 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_tsume: 王手限定の詰み証明（AND/OR、反復深化、予算つき）と通常対局用の tsumeru Engine を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_tsume engine/src/tsume.cpp)
+target_link_libraries(kadoka_shogi_tsume PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  add_executable(tsume_mate_test tests/tsume_mate_test.cpp)
+  target_link_libraries(tsume_mate_test PRIVATE kadoka_shogi_tsume)
+  add_test(NAME tsume_mate_test COMMAND tsume_mate_test)
+endif()
