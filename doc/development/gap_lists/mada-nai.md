@@ -70,3 +70,13 @@
 ## 承認
 
 - 承認日: （未承認）
+
+## 5. 実装結果（2026-12-18）
+
+- 実装した完了条件: 個体定義（`tools/mada_nai/mada_nai_definition.py`）、Standard 構成（`mada_nai_baseline.py`、値は #301 の仮）、計測（`mada_nai_benchmark.py`）、改善 loop（`mada_nai_loop.py`、`league_learning` の既存部品を利用）、manifest/versioning（`checkpoint_identity`）。単体テストは `tests/mada_nai/mada_nai_test.py`。設計は `doc/ai/MADA_NAI_V1.md`。
+- 未実装のまま残した項目と理由:
+  - World Model 本体（representation・dynamics・reward・policy/value・planning・confidence・Orchestrator）: #301 の実装着手仕様 v2 は #217 の共通基盤に依存し、未完了のため。
+  - League 登録の実処理: 登録口は C++ の participant registry にあり、Python の範囲外のため。`league_entry` は登録用の記録だけを作る。
+  - 研究枠 #221（MuZero 系の分離）・#226（想像ロールアウト）・#312（Gumbel 系）・#222（Sampled MuZero）: 研究枠のため本体は実装せず、本欄で理由を残す。
+  - World Model 公式AI #331: #301 と役割の線引きが本文に無いため、本体は実装しない。
+  - Standard の具体値、探索効率・ECE の区間数、model-error suite: 本文に値が無いため、#301 の仮の値のまま。
