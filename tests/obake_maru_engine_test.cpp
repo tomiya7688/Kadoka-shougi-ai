@@ -1,3 +1,4 @@
+#include "kadoka/attack.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/obake_maru/maru_candidate_generator.hpp"
 #include "kadoka/obake_maru/maru_engine.hpp"
@@ -228,6 +229,26 @@ void test_check_response_bonus() {
     check(response_value(checked, escape) > 0.0, "a king move that leaves the check must get check_response_bonus");
     check(response_value(checked, stay) == 0.0, "a king move that stays in check must not get check_response_bonus");
     check(response_value(quiet, escape) == 0.0, "without check the bonus must stay at zero");
+}
+
+// {
+//   責務: [test_check_candidates_resolve: 王手を受けた時の候補は、全て王手を解く手だけになる],
+//   処理: [1: 飛の王手を受ける局面で候補を生成する 2: 全候補の後に玉が取られないことを確かめる 3: 玉が利きの上に留まる手が無いことを確かめる],
+//   引数: [],
+//   戻り値: []
+// }
+void test_check_candidates_resolve() {
+    // 先手玉 5i を、5a の後手飛が王手している。合駒は無いので、玉の逃げだけが解く手
+    const Position checked = Position::from_sfen("4r4/9/9/9/9/9/9/9/4K4 b - 1");
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        MaruRandom rng(seed);
+        const std::vector<MaruCandidate> candidates = MaruCandidateGenerator{}.generate(checked, MaruConfig{}, rng);
+        check(!candidates.empty(), "a checked king must still have a resolving candidate");
+        for (const MaruCandidate& candidate : candidates) {
+            check(!is_in_check(checked.after_move(candidate.move), Color::Black),
+                  "every candidate under check must resolve the check");
+        }
+    }
 }
 
 // {
@@ -534,6 +555,7 @@ int main() {
         test_capture_bonus_ignores_piece_value();
         test_abundance_and_scarcity();
         test_check_response_bonus();
+        test_check_candidates_resolve();
         test_feature_contributions_and_trace();
         test_same_seed_same_decision();
         test_budget_and_fruit_thought();
