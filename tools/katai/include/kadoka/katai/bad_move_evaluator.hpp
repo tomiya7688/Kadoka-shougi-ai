@@ -90,9 +90,9 @@ class BadMoveEvaluator {
 [[nodiscard]] double material_balance(const Position& position, shogi::Color color);
 
 // {
-//   責務: [ShallowBadMoveEvaluator: 指した後の相手の1手応手だけを見て悪さを数える決定的な評価器（かたいやつの暫定評価）],
+//   責務: [ShallowBadMoveEvaluator: 指した後の相手の1手応手だけを見て悪さを数える決定的な評価器（かたいやつの暫定評価。#200）],
 //   処理: [1: 合法手ごとに局面を進める] [2: 相手の合法応手を列挙する] [3: 自分の駒を取る応手の価値の最大を badness にする]
-//         [4: 取る応手の割合を risk にする] [5: 取られた升の数を collapse にする] [6: 信頼度は暫定値を返す],
+//         [4: 取る応手の割合を risk にする] [5: 取られた升の数を collapse にする] [6: 信頼度は暫定値を返す（#200）],
 //   フィールド: [なし（状態を持たない）],
 //   補足: [閾値と係数は仮値。#200 で実測後に定義する]
 // }

@@ -8,6 +8,7 @@
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -135,7 +136,7 @@ void test_evaluator_contract() {
     require(scores.size() == moves.size(), "evaluator must return one score per move");
     for (const auto& score : scores) {
         require(kadoka::katai::is_valid_score(score), "evaluator score must be in [0, 1]");
-        require(score.confidence == 0.5, "shallow evaluator confidence must be the provisional 0.5");
+        require(score.confidence == 0.5, "shallow evaluator confidence must be the provisional 0.5 (#200)");
     }
     BadMoveScore broken;
     broken.badness = std::numeric_limits<double>::quiet_NaN();
@@ -305,6 +306,48 @@ void test_usi_loop() {
 }
 
 // {
+//   責務: [test_cancel_and_time_limit: 中断要求と時間上限で評価が打ち切られても、合法な指し手を返すことを確かめる],
+//   処理: [1: 中断要求済みの search は1手だけ評価し、合法手を返す] [2: 中断を下ろすと全手を評価する]
+//         [3: time_limit が0の search は1手だけ評価する] [4: USI の go movetime 0 も合法手を返す],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [失敗時は例外],
+//   エラー: [契約違反で std::runtime_error]
+// }
+void test_cancel_and_time_limit() {
+    KataiEngine engine = make_engine();
+    const Position start = Position::startpos();
+    const std::size_t total = kadoka::shogi::generate_legal_moves(start).size();
+
+    engine.request_cancel();
+    const auto cancelled = engine.search(start, SearchLimits{});
+    require(cancelled.action == kadoka::shogi::EngineAction::Move, "a cancelled search must still move");
+    require(is_legal(start, cancelled.best_move), "a cancelled search must return a legal move");
+    require(cancelled.nodes == 1, "a cancelled search must stop after the first move");
+    require(cancelled.info.find("partial=1/") != std::string::npos, "info must report the partial evaluation");
+
+    engine.clear_cancel();
+    const auto full = engine.search(start, SearchLimits{});
+    require(full.nodes == total, "after clear_cancel every legal move must be evaluated");
+    require(full.info.find("partial") == std::string::npos, "a full search must not report partial");
+
+    SearchLimits expired;
+    expired.time_limit = std::chrono::milliseconds(0);
+    const auto timed = engine.search(start, expired);
+    require(timed.action == kadoka::shogi::EngineAction::Move && is_legal(start, timed.best_move),
+            "an expired time limit must still return a legal move");
+    require(timed.nodes == 1, "an expired time limit must stop after the first move");
+
+    std::istringstream input("usi\nisready\nposition startpos\ngo movetime 0\nquit\n");
+    std::ostringstream output;
+    engine.clear_cancel();
+    const int status = kadoka::katai::run_usi_loop(input, output, engine);
+    require(status == 0, "go movetime must not break the USI session");
+    require(output.str().find("bestmove ") != std::string::npos, "go movetime 0 must answer bestmove");
+    require(output.str().find("bestmove resign") == std::string::npos, "go movetime 0 must not resign");
+}
+
+// {
 //   責務: [test_invalid_config: 範囲外の設定と空の評価器を拒否することを確かめる],
 //   処理: [1: 閾値・alpha・重みの不正を順に作る] [2: 空の評価器を渡す] [3: いずれも invalid_argument になることを確かめる],
 //   引数: [なし],
@@ -402,6 +445,7 @@ int main() {
         {"invalid_config", test_invalid_config},
         {"cvar_mode", test_cvar_mode},
         {"package_and_participant", test_package_and_participant},
+        {"cancel_and_time_limit", test_cancel_and_time_limit},
     };
     int failures = 0;
     for (const auto& [name, test] : tests) {

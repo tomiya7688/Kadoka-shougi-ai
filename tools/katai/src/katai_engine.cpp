@@ -6,6 +6,7 @@
 #include "kadoka/score_fusion/score_fusion.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -20,7 +21,7 @@ namespace kadoka::katai {
 namespace {
 
 // {
-//   責務: [kMaterialScale: 素材の悪化量を [0,1] に正規化する除数（暫定値。bad_move_evaluator.cpp と同じ）],
+//   責務: [kMaterialScale: 素材の悪化量を [0,1] に正規化する除数（暫定値。bad_move_evaluator.cpp と同じ。#200）],
 //   補足: [#200 で実測後に定義する]
 // }
 constexpr double kMaterialScale = 20.0; // #200 の仮値
@@ -114,7 +115,21 @@ const KataiConfig& KataiEngine::config() const noexcept {
     return config_;
 }
 
+void KataiEngine::request_cancel() noexcept {
+    cancel_requested_.store(true);
+}
+
+void KataiEngine::clear_cancel() noexcept {
+    cancel_requested_.store(false);
+}
+
 std::vector<MoveAssessment> KataiEngine::analyze(const Position& position) const {
+    return analyze_limited(position, std::nullopt);
+}
+
+std::vector<MoveAssessment>
+KataiEngine::analyze_limited(const Position& position,
+                             const std::optional<std::chrono::steady_clock::time_point> deadline) const {
     const std::vector<Move> moves = shogi::generate_legal_moves(position);
     if (moves.empty())
         return {};
@@ -135,6 +150,14 @@ std::vector<MoveAssessment> KataiEngine::analyze(const Position& position) const
     std::vector<MoveAssessment> assessments;
     assessments.reserve(moves.size());
     for (std::size_t index = 0; index < moves.size(); ++index) {
+        // 先頭の1手は必ず評価する（合法手があれば必ず指し手を返すため）。
+        // 2手目以降は、中断要求か期限切れで評価を打ち切る。
+        if (index > 0) {
+            if (cancel_requested_.load())
+                break;
+            if (deadline && std::chrono::steady_clock::now() >= *deadline)
+                break;
+        }
         const Position after = position.after_move(moves[index]);
         const std::vector<Move> replies = shogi::generate_legal_moves(after);
 
@@ -172,8 +195,13 @@ std::vector<MoveAssessment> KataiEngine::analyze(const Position& position) const
     return assessments;
 }
 
-SearchResult KataiEngine::search(const Position& position, const SearchLimits& /*limits*/) {
-    const std::vector<MoveAssessment> assessments = analyze(position);
+SearchResult KataiEngine::search(const Position& position, const SearchLimits& limits) {
+    // 期限は search の開始時刻から time_limit 後にする。time_limit が無ければ打ち切らない。
+    std::optional<std::chrono::steady_clock::time_point> deadline;
+    if (limits.time_limit)
+        deadline = std::chrono::steady_clock::now() + *limits.time_limit;
+    const std::vector<MoveAssessment> assessments = analyze_limited(position, deadline);
+    const std::size_t total_moves = shogi::generate_legal_moves(position).size();
 
     SearchResult result;
     if (assessments.empty()) {
@@ -203,6 +231,8 @@ SearchResult KataiEngine::search(const Position& position, const SearchLimits& /
                           : static_cast<std::int32_t>(std::llround((1.0 - found->fused_danger) * kScoreScale));
     result.info =
         "katai risk=" + risk_mode_name(config_.risk_mode) + " threshold=" + std::to_string(config_.unsafe_threshold);
+    if (assessments.size() < total_moves)
+        result.info += " partial=" + std::to_string(assessments.size()) + "/" + std::to_string(total_moves);
     return result;
 }
 

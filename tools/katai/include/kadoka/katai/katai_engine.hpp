@@ -10,7 +10,10 @@
 #include "kadoka/katai/bad_move_evaluator.hpp"
 #include "kadoka/position.hpp"
 
+#include <atomic>
+#include <chrono>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -106,10 +109,42 @@ class KataiEngine final : public Engine {
     // }
     [[nodiscard]] const KataiConfig& config() const noexcept;
 
+    // {
+    //   責務: [request_cancel: 進行中・次の search の評価を中断するよう要求する（time-control / cancellation）],
+    //   処理: [1: 中断フラグを立てる] [2: 合法手の評価ループは次の手の前にフラグを見て止まる],
+    //   引数: [なし],
+    //   戻り値: [なし],
+    //   副作用: [中断フラグを立てる（clear_cancel まで残る）],
+    //   エラー: [なし]
+    // }
+    void request_cancel() noexcept;
+
+    // {
+    //   責務: [clear_cancel: 中断フラグを下ろし、次の search を通常どおり全手評価に戻す],
+    //   処理: [1: 中断フラグを偽にする],
+    //   引数: [なし],
+    //   戻り値: [なし],
+    //   副作用: [中断フラグを偽にする],
+    //   エラー: [なし]
+    // }
+    void clear_cancel() noexcept;
+
   private:
+    // {
+    //   責務: [analyze_limited: 合法手を評価するが、中断要求か期限切れで評価を打ち切る（先頭の1手は必ず評価する）],
+    //   処理: [1: 合法手と悪手評価を analyze と同じ手順で得る] [2: 手ごとに中断フラグと期限を見て、超えたら残りを捨てる],
+    //   引数: [position: 現在の局面] [deadline: 評価を打ち切る時刻（無ければ打ち切らない）],
+    //   戻り値: [assessments: 評価できた合法手の評価（合法手の列の先頭から）。合法手が無ければ空],
+    //   副作用: [なし],
+    //   エラー: [悪手評価器の契約違反で std::runtime_error]
+    // }
+    [[nodiscard]] std::vector<MoveAssessment>
+    analyze_limited(const Position& position, std::optional<std::chrono::steady_clock::time_point> deadline) const;
+
     KataiConfig config_;
     std::unique_ptr<BadMoveEvaluator> evaluator_;
     std::string name_;
+    std::atomic<bool> cancel_requested_{false}; // 中断要求（request_cancel で立つ）
 };
 
 // {

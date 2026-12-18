@@ -3,6 +3,9 @@
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
 
+#include <chrono>
+#include <cstddef>
+#include <exception>
 #include <istream>
 #include <ostream>
 #include <sstream>
@@ -68,6 +71,30 @@ bool apply_position(const std::vector<std::string>& tokens, shogi::Position& cur
     return true;
 }
 
+// {
+//   責務: [parse_go_limits: go の引数から探索上限を作る（movetime のみ対応）],
+//   処理: [1: movetime の次の語を読む] [2: 0以上の整数ミリ秒なら時間上限にする] [3: 解釈できない語は無視する],
+//   引数: [tokens: go 以降のトークン列（先頭は go）],
+//   戻り値: [limits: 探索上限。movetime が無ければ上限なし],
+//   副作用: [なし],
+//   エラー: [不正な数値は上限にせず無視する]
+// }
+shogi::SearchLimits parse_go_limits(const std::vector<std::string>& tokens) {
+    shogi::SearchLimits limits;
+    for (std::size_t index = 1; index + 1 < tokens.size(); ++index) {
+        if (tokens[index] != "movetime")
+            continue;
+        try {
+            const long long milliseconds = std::stoll(tokens[index + 1]);
+            if (milliseconds >= 0)
+                limits.time_limit = std::chrono::milliseconds(milliseconds);
+        } catch (const std::exception&) {
+            // 数値でなければ時間上限は付けない。
+        }
+    }
+    return limits;
+}
+
 } // namespace
 
 int run_usi_loop(std::istream& in, std::ostream& out, shogi::Engine& engine) {
@@ -92,7 +119,7 @@ int run_usi_loop(std::istream& in, std::ostream& out, shogi::Engine& engine) {
                 status = 1;
             }
         } else if (command == "go") {
-            const shogi::SearchResult result = engine.search(current, shogi::SearchLimits{});
+            const shogi::SearchResult result = engine.search(current, parse_go_limits(tokens));
             if (result.action != shogi::EngineAction::Move) {
                 out << "bestmove resign\n" << std::flush;
             } else {

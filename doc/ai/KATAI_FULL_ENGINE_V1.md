@@ -77,7 +77,7 @@ Position
 
 - 学習 BadMoveEvaluator（#198）は未実装です。v1 は1手先の取り返しだけを見る暫定評価器です。
 - 閾値（0.5）、重み、20・2 の正規化除数は仮値です（#200）。採用条件（#200、#201）の実測後に定義し直します。
-- 時間制御・中断（time-control / cancellation）は未実装です。`search` は `SearchLimits` を使いません。
+- 時間制御と中断（time-control / cancellation）は一部実装です（#200）。`SearchLimits::time_limit` を超えたら、評価済みの手の中から選びます（先頭の1手は必ず評価します）。`KataiEngine::request_cancel` で中断を要求でき、USI の `go movetime <ms>` を時間上限として受け付けます。ただし USI の `stop` と、`btime` 等の持ち時間は未対応です（同期の読み取りループのため。#498 の未決事項）。時間で打ち切った結果は `info` に `partial=評価数/合法手数` を書きます。
 - seed の保存は不要です（乱数を使わない）。将来乱数を入れる場合は manifest へ保存する必要があります（#200）。
 - 「相手ミス検出と勝ちへの変換」の独立モジュール（#200、#379）は未実装です。
 - AI Package のサンドボックス付きアーカイブと Model Hub の metadata は未実装です。
