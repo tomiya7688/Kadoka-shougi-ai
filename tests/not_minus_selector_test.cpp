@@ -1,0 +1,306 @@
+#include "kadoka/movegen.hpp"
+#include "kadoka/not_minus/not_minus_selector.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::alpha_beta::Evaluator;
+using kadoka::alpha_beta::KingSafetyEvaluator;
+using kadoka::not_minus::BenchmarkSummary;
+using kadoka::not_minus::CandidateTrace;
+using kadoka::not_minus::NotMinusOptions;
+using kadoka::not_minus::NotMinusResult;
+using kadoka::not_minus::NotMinusSelector;
+using kadoka::not_minus::ReanalysisResult;
+using kadoka::not_minus::StabilityResult;
+using kadoka::not_minus::StopReason;
+using kadoka::shogi::Move;
+using kadoka::shogi::Position;
+
+/* {"責務": "require: Releaseでも回帰条件を評価し、失敗理由を報告する", "処理": ["1: 条件が偽なら例外を送出する"], "引数": {"condition": "期待条件", "message": "失敗理由"}, "戻り値": {}, "副作用": "なし", "エラー": "期待条件が偽ならruntime_error"} */
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+/* {"責務": "same_move: 2つの指し手が同じかを判定する", "処理": ["1: 移動元・移動先・打つ駒・成りを比べる"], "引数": {"a": "比較する手", "b": "比較する手"}, "戻り値": {"same": "同じ手ならtrue"}, "副作用": "なし", "エラー": "なし"} */
+bool same_move(const Move& a, const Move& b) {
+    return a.from == b.from && a.to == b.to && a.drop_piece == b.drop_piece && a.promote == b.promote;
+}
+
+/* {"責務": "ConstantEvaluator: どの局面でも同じ値を返す試験用の評価関数", "フィールド": {"value_": "返す値（手番側の視点）"}} */
+class ConstantEvaluator final : public Evaluator {
+  public:
+    /* {"責務": "ConstantEvaluator: 返す値を指定して作る", "引数": {"value": "返す値"}, "戻り値": {"evaluator": "作った評価関数"}, "副作用": "なし", "エラー": "なし"} */
+    explicit ConstantEvaluator(int value) : value_(value) {}
+
+    /* {"責務": "evaluate: 指定された定数を返す", "引数": {"position": "局面（使わない）"}, "戻り値": {"score": "指定された値"}, "副作用": "なし", "エラー": "なし"} */
+    [[nodiscard]] int evaluate(const Position&) const override {
+        return value_;
+    }
+
+  private:
+    int value_;
+};
+
+const char kStartSfen[] = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+
+/* {"責務": "test_shuffle_is_permutation_and_replayable: 同じseedで同じ順になり、順は合法手の並べ替えになる", "処理": ["1: 初期局面の合法手を2回、同じseedで並べる", "2: 順が一致することを確かめる", "3: 元の集合と一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_shuffle_is_permutation_and_replayable() {
+    const Position position = Position::from_sfen(kStartSfen);
+    const auto legal = kadoka::shogi::generate_legal_moves(position);
+    auto first = legal;
+    auto second = legal;
+    kadoka::not_minus::shuffled_order(first, 12345);
+    kadoka::not_minus::shuffled_order(second, 12345);
+    require(first.size() == legal.size(), "shuffle changed the number of moves");
+    for (std::size_t i = 0; i < first.size(); ++i)
+        require(same_move(first[i], second[i]), "same seed must give the same order");
+    for (const auto& move : legal) {
+        const auto found = std::find_if(first.begin(), first.end(), [&](const Move& m) { return same_move(m, move); });
+        require(found != first.end(), "shuffled order lost a legal move");
+    }
+    auto other = legal;
+    kadoka::not_minus::shuffled_order(other, 999);
+    bool differs = false;
+    for (std::size_t i = 0; i < other.size(); ++i)
+        differs = differs || !same_move(other[i], first[i]);
+    require(differs, "different seeds should usually give a different order");
+}
+
+/* {"責務": "test_zero_is_accepted: 評価値がちょうど0の手も即採用する（exact zero threshold）", "処理": ["1: 常に0を返す評価関数で探索する", "2: 最初の候補が採用され、評価は1つだけになることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_zero_is_accepted() {
+    const Position position = Position::from_sfen(kStartSfen);
+    const ConstantEvaluator zero(0);
+    const NotMinusSelector selector(zero);
+    NotMinusOptions options;
+    options.child_depth = 1;
+    options.seed = 7;
+    const NotMinusResult result = selector.select(position, options);
+    require(result.reason == StopReason::Accepted, "a score of exactly 0 must be accepted");
+    require(result.evaluated.size() == 1, "the first accepted move must stop the evaluation");
+    require(result.accepted_index.has_value() && *result.accepted_index == 0, "accepted index must be 0");
+    require(result.move && same_move(*result.move, result.order.front()),
+            "the accepted move must be the first in order");
+    require(result.satisfaction_margin == 0, "satisfaction margin of an exact zero must be 0");
+}
+
+/* {"責務": "test_all_negative_fallback: 全候補が負なら評価を全部行い、同点は順の先の手を選ぶ", "処理": ["1: 根の視点で常に-1になる評価関数を使う", "2: 全候補が評価されることを確かめる", "3: 順の先頭が選ばれることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_all_negative_fallback() {
+    const Position position = Position::from_sfen(kStartSfen);
+    // 定数評価-1の時、子の探索値は+1になり、根の視点では-1になる（child_depth 1）。
+    const ConstantEvaluator negative(-1);
+    const NotMinusSelector selector(negative);
+    NotMinusOptions options;
+    options.child_depth = 1;
+    options.seed = 3;
+    const NotMinusResult result = selector.select(position, options);
+    require(result.reason == StopReason::AllNegativeFallback, "all negative candidates must use the fallback");
+    require(result.evaluated.size() == result.order.size(), "fallback must evaluate every candidate");
+    require(result.move && same_move(*result.move, result.order.front()), "ties must pick the earlier move in order");
+    require(result.satisfaction_margin == -1, "fallback margin must be the selected negative score");
+    require(!result.accepted_index.has_value(), "fallback must not report an accepted index");
+}
+
+/* {"責務": "test_early_exit_and_replay: 初期局面で早期終了し、同じ設定なら同じ記録になる", "処理": ["1: 玉安全の評価で2回選ぶ", "2: 採用の記録が矛盾しないことを確かめる", "3: 2回の結果が一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_early_exit_and_replay() {
+    const Position position = Position::from_sfen(kStartSfen);
+    const KingSafetyEvaluator evaluator;
+    const NotMinusSelector selector(evaluator);
+    NotMinusOptions options;
+    options.child_depth = 2;
+    options.seed = 2026;
+    const NotMinusResult first = selector.select(position, options);
+    const NotMinusResult second = selector.select(position, options);
+
+    require(first.move.has_value(), "startpos must have a move");
+    require(first.reason == StopReason::Accepted || first.reason == StopReason::AllNegativeFallback,
+            "startpos must end with a known stop reason");
+    require(first.evaluated.size() <= first.order.size(), "evaluated prefix must not exceed legal moves");
+    if (first.reason == StopReason::Accepted) {
+        require(first.accepted_index.has_value(), "accepted result must have an accepted index");
+        require(first.evaluated.size() == *first.accepted_index + 1, "evaluation must stop at the accepted move");
+        for (std::size_t i = 0; i + 1 < first.evaluated.size(); ++i)
+            require(first.evaluated[i].complete && first.evaluated[i].score < 0,
+                    "rejected candidates must be negative");
+        require(first.evaluated.back().score >= 0, "accepted candidate must be non-negative");
+        require(first.nodes > 0, "evaluation must count search nodes");
+    }
+
+    require(first.move && second.move && same_move(*first.move, *second.move), "replay must pick the same move");
+    require(first.evaluated.size() == second.evaluated.size(), "replay must evaluate the same prefix length");
+    require(first.nodes == second.nodes, "replay must visit the same number of nodes");
+    for (std::size_t i = 0; i < first.order.size(); ++i)
+        require(same_move(first.order[i], second.order[i]), "replay must keep the same order");
+}
+
+/* {"責務": "test_no_legal_move: 合法手が無い局面では手を返さず、理由を NoLegalMove にする", "処理": ["1: 手番側が詰んでいる局面で選ぶ", "2: 手が無く理由が一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_no_legal_move() {
+    const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
+    const KingSafetyEvaluator evaluator;
+    const NotMinusSelector selector(evaluator);
+    const NotMinusResult result = selector.select(mated, NotMinusOptions{});
+    require(!result.move.has_value(), "a mated side must not get a move");
+    require(result.reason == StopReason::NoLegalMove, "a mated side must report NoLegalMove");
+    require(result.evaluated.empty(), "no candidate may be evaluated without legal moves");
+}
+
+/* {"責務": "test_invalid_options_throw: 深さ・ノード上限が1未満なら例外になる", "処理": ["1: 深さ0で選ぶ", "2: ノード上限0で選ぶ", "3: 両方が例外になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "例外が出なければruntime_error"} */
+void test_invalid_options_throw() {
+    const Position position = Position::from_sfen(kStartSfen);
+    const KingSafetyEvaluator evaluator;
+    const NotMinusSelector selector(evaluator);
+    NotMinusOptions depth_zero;
+    depth_zero.child_depth = 0;
+    NotMinusOptions node_zero;
+    node_zero.node_limit = 0;
+    bool depth_thrown = false;
+    bool node_thrown = false;
+    try {
+        (void)selector.select(position, depth_zero);
+    } catch (const std::invalid_argument&) {
+        depth_thrown = true;
+    }
+    try {
+        (void)selector.select(position, node_zero);
+    } catch (const std::invalid_argument&) {
+        node_thrown = true;
+    }
+    require(depth_thrown, "child_depth 0 must throw invalid_argument");
+    require(node_thrown, "node_limit 0 must throw invalid_argument");
+}
+
+/* {"責務": "test_statistics_helpers: PositiveMoveDensity・SearchSavings・seed導出・停止理由名を検証する", "処理": ["1: 密度が割合になることを確かめる", "2: 省略率が範囲内になることを確かめる", "3: seedと名前を確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_statistics_helpers() {
+    const std::vector<int> scores{-5, 0, 3, -1};
+    require(kadoka::not_minus::positive_move_density(scores) == 0.5, "density must count 0 and above");
+    require(kadoka::not_minus::positive_move_density(std::vector<int>{}) == 0.0, "empty density must be 0");
+    require(kadoka::not_minus::search_savings(1, 4) == 0.75, "savings must be 1 minus the ratio");
+    require(kadoka::not_minus::search_savings(4, 4) == 0.0, "full evaluation saves nothing");
+    require(kadoka::not_minus::search_savings(0, 0) == 0.0, "no legal moves saves nothing");
+    require(kadoka::not_minus::derive_seed(1, 2, 3, 4) == 10, "derive_seed must add the four values");
+    require(kadoka::not_minus::stop_reason_name(StopReason::Accepted) == "accepted", "accepted name");
+    require(kadoka::not_minus::stop_reason_name(StopReason::AllNegativeFallback) == "all_negative_fallback",
+            "fallback name");
+}
+
+/* {"責務": "test_reanalysis_rank_is_consistent: 全候補の再評価で、選んだ手の順位・後悔・密度が記録と矛盾しないことを確かめる", "処理": ["1: 玉安全の評価で選ぶ", "2: 同じ局面を全候補で再評価する", "3: 順位が1+より大きい評価の数、後悔が最大との差になることを確かめる", "4: 採用の評価と再評価の評価が一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_reanalysis_rank_is_consistent() {
+    const Position position = Position::from_sfen(kStartSfen);
+    const KingSafetyEvaluator evaluator;
+    const NotMinusSelector selector(evaluator);
+    NotMinusOptions options;
+    options.child_depth = 1;
+    options.seed = 11;
+    const NotMinusResult selected = selector.select(position, options);
+    const ReanalysisResult analysis = selector.reanalyze(position, options, selected.move);
+
+    require(analysis.all.size() == selected.order.size(), "reanalysis must evaluate every legal move");
+    require(analysis.complete, "depth 1 candidates must all be confirmed");
+    require(analysis.selected_rank.has_value() && analysis.regret.has_value(), "selected rank must be defined");
+    const int selected_score = [&]() {
+        for (const CandidateTrace& trace : analysis.all)
+            if (same_move(trace.move, *selected.move))
+                return trace.score;
+        throw std::runtime_error("selected move missing from reanalysis");
+    }();
+    const auto greater = std::count_if(analysis.all.begin(), analysis.all.end(),
+                                       [&](const CandidateTrace& t) { return t.score > selected_score; });
+    require(*analysis.selected_rank == static_cast<std::size_t>(1 + greater),
+            "rank must be 1 plus the number of strictly better candidates");
+    require(*analysis.regret == analysis.best_score - selected_score, "regret must be best minus selected");
+    require(*analysis.regret >= 0, "regret must not be negative");
+    require(analysis.positive_move_density >= 0.0 && analysis.positive_move_density <= 1.0, "density must be a ratio");
+    if (selected.reason == StopReason::Accepted)
+        require(selected_score == selected.satisfaction_margin, "reanalysis must agree with the accepted score");
+}
+
+/* {"責務": "test_stability_and_rejects_illegal_move: 0から離れた評価は深さを変えても安定し、合法でない手は例外になる", "処理": ["1: 常に0の評価関数で、深さ1と2の評価を比べる", "2: 両方が確定して安定し、0からの距離が0になることを確かめる", "3: 合法でない手で例外になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_stability_and_rejects_illegal_move() {
+    const Position position = Position::from_sfen(kStartSfen);
+    const ConstantEvaluator zero(0);
+    const NotMinusSelector selector(zero);
+    NotMinusOptions options;
+    options.child_depth = 1;
+    const Move legal = kadoka::shogi::generate_legal_moves(position).front();
+    const StabilityResult stable = selector.stability(position, legal, options);
+    require(stable.shallow_complete && stable.deep_complete, "both depths must be confirmed");
+    require(stable.stable, "constant scores must keep the same side of 0");
+    require(stable.zero_distance.has_value() && *stable.zero_distance == 0, "constant zero has zero distance");
+
+    bool thrown = false;
+    try {
+        (void)selector.stability(position, Move{}, options);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "a move that is not legal must throw invalid_argument");
+}
+
+/* {"責務": "test_benchmark_summary_for_all_negative: 全候補が負の局面を集計すると、全負とfallbackの割合が1になる", "処理": ["1: 常に-1を返す評価関数（根の視点で全候補が-1になる）で、同じ局面を2つ集計する", "2: 全負率とfallback率が1、評価数が全合法手であることを確かめる", "3: 順位と後悔が定まることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_benchmark_summary_for_all_negative() {
+    const Position start = Position::from_sfen(kStartSfen);
+    const std::vector<Position> positions{start, start};
+    const ConstantEvaluator negative(-1);
+    const NotMinusSelector selector(negative);
+    NotMinusOptions options;
+    options.child_depth = 1;
+    const BenchmarkSummary summary = selector.benchmark(positions, options);
+    const auto legal = static_cast<double>(kadoka::shogi::generate_legal_moves(start).size());
+
+    require(summary.positions == 2, "summary must count positions");
+    require(summary.all_negative_rate == 1.0, "every position is all negative");
+    require(summary.fallback_rate == 1.0, "every position uses the fallback");
+    require(summary.mean_evaluated == legal, "fallback evaluates every candidate");
+    require(summary.mean_search_savings == 0.0, "full evaluation saves nothing");
+    require(summary.mean_positive_density == 0.0, "no candidate is non-negative");
+    require(summary.ranked_positions == 2, "the selected rank must be defined for both positions");
+    require(summary.mean_selected_rank == 1.0, "all candidates tie, so the selected rank is 1");
+    require(summary.mean_regret == 0.0, "all candidates tie, so the regret is 0");
+}
+
+/* {"責務": "test_trace_json_contains_contract_keys: 記録のJSONが可視化の契約キーを含み、採用の記録を表す", "処理": ["1: 常に0の評価関数で採用された記録を作る", "2: 停止理由・採用添字・評価の完了が含まれることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_trace_json_contains_contract_keys() {
+    const Position position = Position::from_sfen(kStartSfen);
+    const ConstantEvaluator zero(0);
+    const NotMinusSelector selector(zero);
+    NotMinusOptions options;
+    options.child_depth = 1;
+    options.seed = 7;
+    const NotMinusResult result = selector.select(position, options);
+    const std::string json = kadoka::not_minus::trace_to_json(result);
+    require(json.find("\"reason\":\"accepted\"") != std::string::npos, "json must name the accepted reason");
+    require(json.find("\"accepted_index\":0") != std::string::npos, "json must carry the accepted index");
+    require(json.find("\"complete\":true") != std::string::npos, "json must mark the evaluation as complete");
+    require(json.find("\"order\":[") != std::string::npos, "json must carry the candidate order");
+    require(json.front() == '{' && json.back() == '}', "json must be an object");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_shuffle_is_permutation_and_replayable();
+        test_zero_is_accepted();
+        test_all_negative_fallback();
+        test_early_exit_and_replay();
+        test_no_legal_move();
+        test_invalid_options_throw();
+        test_statistics_helpers();
+        test_reanalysis_rank_is_consistent();
+        test_stability_and_rejects_illegal_move();
+        test_benchmark_summary_for_all_negative();
+        test_trace_json_contains_contract_keys();
+    } catch (const std::exception& error) {
+        std::cerr << "not_minus_selector_test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "not_minus_selector_test passed (11 cases)\n";
+    return 0;
+}
