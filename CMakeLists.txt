@@ -822,3 +822,15 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_namida_golem_cfr: 涙のハートゴーレムの CFR / CFR+ / DCFR 参照実装（Kuhn poker）と、artifact・反実仮想記録の検査を提供する], 依存: [] }
+add_library(kadoka_namida_golem_cfr tools/namida_golem/src/cfr_solver.cpp)
+
+target_include_directories(kadoka_namida_golem_cfr
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/namida_golem/include)
+
+if(BUILD_TESTING)
+  add_executable(namida_golem_cfr_test tests/namida_golem_cfr_test.cpp)
+  target_link_libraries(namida_golem_cfr_test PRIVATE kadoka_namida_golem_cfr)
+  add_test(NAME namida_golem_cfr_test COMMAND namida_golem_cfr_test)
+endif()

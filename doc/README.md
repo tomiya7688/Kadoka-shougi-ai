@@ -78,6 +78,8 @@
 | [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
 | [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
 | [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約               |
+| [涙のハートゴーレム v1 設計（CFR 参照実装）](ai/NAMIDA_GOLEM_V1.md)                                                             | CFR / CFR+ / DCFR の Kuhn poker 参照実装、artifact 分離、反実仮想記録（#309 の一部） |
+| [真昼のほうき星の設計（v1）](ai/HIRUMAE_HOUKIBOSHI_V1.md) | 結果分布とリスク方針で着手する公式 AI（#308）の推論と選択の仕様 |
 
 ## AI リーグと評価
 
