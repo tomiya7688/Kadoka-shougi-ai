@@ -156,16 +156,20 @@ bool enter_node(SearchState& state) {
 }
 
 // {
-//   責務: [negamax: fail-hardのネガマックスαβ探索で、手番側の視点の評価値を返す],
+//   責務: [negamax: fail-hardのネガマックスαβ探索で、手番側の視点の評価値を返す。pv が与えられた時は読み筋も返す],
 //   処理: [1: ノードを数える] [2: 合法手を1回だけ生成する] [3: 合法手が無ければ詰み点を返す]
-//   [4: 深さ0なら評価関数の値を返す] [5: 手を並べて子を探索し、βを超えたら打ち切る],
-//   引数: [position: 局面] [depth: 残りの深さ] [alpha: 下限] [beta: 上限] [ply: 根からの手数] [state: 探索の状態],
+//   [4: 深さ0なら評価関数の値を返す] [5: 手を並べて子を探索し、βを超えたら打ち切る]
+//   [6: pv が与えられた時は、最善手が更新されるたびに「その手＋子の読み筋」を pv に書く],
+//   引数: [position: 局面] [depth: 残りの深さ] [alpha: 下限] [beta: 上限] [ply: 根からの手数] [state: 探索の状態]
+//   [pv: 読み筋の書き込み先（空ポインタなら読み筋を作らない。既定は空）],
 //   戻り値: [score: 評価値（窓の外なら窓の端）],
-//   副作用: [探索状態のノード数や打ち切りの状態が変わる],
+//   副作用: [探索状態のノード数や打ち切りの状態が変わる。pv があれば内容を置き換える],
 //   エラー: [なし]
 // }
 int negamax(const Position& position, const int depth, const int alpha, const int beta, const int ply,
-            SearchState& state) {
+            SearchState& state, std::vector<Move>* pv = nullptr) {
+    if (pv)
+        pv->clear();
     if (!enter_node(state))
         return alpha;
 
@@ -177,13 +181,19 @@ int negamax(const Position& position, const int depth, const int alpha, const in
 
     order_moves(position, moves, std::nullopt);
     int best = alpha;
+    std::vector<Move> child_pv;
     for (const auto& move : moves) {
         const Position child = position.after_move(move);
-        const int score = -negamax(child, depth - 1, -beta, -best, ply + 1, state);
+        const int score = -negamax(child, depth - 1, -beta, -best, ply + 1, state, pv ? &child_pv : nullptr);
         if (state.aborted)
             return alpha;
         if (score > best) {
             best = score;
+            if (pv) {
+                pv->clear();
+                pv->push_back(move);
+                pv->insert(pv->end(), child_pv.begin(), child_pv.end());
+            }
             if (best >= beta)
                 return beta;
         }
@@ -195,36 +205,71 @@ int negamax(const Position& position, const int depth, const int alpha, const in
 struct IterationResult {
     Move best_move;
     int score = 0;
+    std::vector<CandidateScore> candidates{};
 };
 
 // {
 //   責務: [search_depth: 根の全ての手を指定の深さまで探索し、最善手を求める],
 //   処理: [1: 前の深さの最善手を先頭にして手を並べる] [2: 各手を探索し、最大の評価値の手を残す（同点は先の手）]
-//   [3: 途中で打ち切りになったら結果を捨てる] [4: root_extension が空でなければ、子の深さを depth - 1 + 延長にする（延長は0以上に丸める）],
+//   [3: 途中で打ち切りになったら結果を捨てる] [4: root_extension が空でなければ、子の深さを depth - 1 + 延長にする（延長は0以上に丸める）]
+//   [5: collect が真なら、根の手ごとに探索して正確な評価値と読み筋を集め、評価値の降順（同点は探索順）に並べて返す。margin があれば窓の下限を最善手の評価値 - margin - 1 にして、範囲外の手は候補に入れない],
 //   引数: [position: 根の局面] [root_moves: 根の合法手（空でない）] [depth: 探索する深さ]
-//   [pv: 前の深さの最善手（無ければ空）] [state: 探索の状態] [root_extension: 根の手ごとの追加の延長手数を返す関数（空なら延長0）],
+//   [pv: 前の深さの最善手（無ければ空）] [state: 探索の状態] [root_extension: 根の手ごとの追加の延長手数を返す関数（空なら延長0）]
+//   [collect: 候補手ごとの評価値と読み筋を集めるか] [margin: 空なら全候補を全幅の窓で探索する。あれば、これまでの最善手の評価値から margin を引いた値を窓の下限にし、下限以下の手は候補に入れない],
 //   戻り値: [result: 完了した深さの結果。打ち切りになった時は空],
 //   副作用: [探索状態のノード数や打ち切りの状態が変わる],
 //   エラー: [なし。延長が負値なら0として扱う。延長関数が投げた例外はそのまま伝わる]
 // }
 std::optional<IterationResult> search_depth(const Position& position, const std::vector<Move>& root_moves,
                                             const int depth, const std::optional<Move>& pv, SearchState& state,
-                                            const std::function<int(const Move&)>& root_extension) {
+                                            const std::function<int(const Move&)>& root_extension, const bool collect,
+                                            const std::optional<int>& margin) {
     auto moves = root_moves;
     order_moves(position, moves, pv);
 
     std::optional<IterationResult> result;
+    std::vector<CandidateScore> candidates;
     int alpha = -kInfinity;
     for (const auto& move : moves) {
         const Position child = position.after_move(move);
         // 延長は0以上に丸める（空の関数は延長0）。
         const int extension = root_extension ? std::max(0, root_extension(move)) : 0;
-        const int score = -negamax(child, depth - 1 + extension, -kInfinity, -alpha, 1, state);
+        std::vector<Move> child_pv;
+        // 窓の下限（lower）を決める。通常の探索では現在の最善手の評価値（alpha）。
+        // 候補を集める時は、margin があれば「最善手の評価値 - margin - 1」、無ければ無限小（全幅の窓）にして、
+        // 範囲内の手の評価値を正確に得る。
+        int lower = alpha;
+        if (collect) {
+            lower = (margin && result) ? std::max(-kInfinity, result->score - *margin - 1) : -kInfinity;
+        }
+        const int score =
+            -negamax(child, depth - 1 + extension, -kInfinity, -lower, 1, state, collect ? &child_pv : nullptr);
         if (state.aborted)
             return std::nullopt;
+        // 窓の下限以下の手は正確な評価値が分からないため、候補にも最善手の更新にも使わない。
+        if (collect && margin && score <= lower)
+            continue;
+        if (collect) {
+            CandidateScore candidate;
+            candidate.move = move;
+            candidate.score = score;
+            candidate.pv.push_back(move);
+            candidate.pv.insert(candidate.pv.end(), child_pv.begin(), child_pv.end());
+            candidates.push_back(std::move(candidate));
+        }
         if (!result || score > result->score)
-            result = IterationResult{move, score};
-        alpha = result->score;
+            result = IterationResult{move, score, {}};
+        if (!collect)
+            alpha = result->score;
+    }
+    if (result && collect) {
+        // 最後の最善手の評価値から margin を超えて低い手は、途中で入れた後に外れることがあるため取り除く。
+        if (margin) {
+            std::erase_if(candidates, [&](const CandidateScore& c) { return c.score < result->score - *margin; });
+        }
+        std::stable_sort(candidates.begin(), candidates.end(),
+                         [](const CandidateScore& a, const CandidateScore& b) { return a.score > b.score; });
+        result->candidates = std::move(candidates);
     }
     return result;
 }
@@ -343,13 +388,15 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
 
     std::optional<Move> pv;
     for (int depth = 1; depth <= options.max_depth; ++depth) {
-        const auto iteration = search_depth(position, root_moves, depth, pv, state, options.root_extension);
+        const auto iteration = search_depth(position, root_moves, depth, pv, state, options.root_extension,
+                                            options.collect_candidates, options.candidate_margin_cp);
         if (!iteration)
             break;
         pv = iteration->best_move;
         result.best_move = iteration->best_move;
         result.score = iteration->score;
         result.depth_reached = depth;
+        result.candidates = iteration->candidates;
     }
 
     // 深さ1が完了しなかった時は、合法手の先頭を返す。

@@ -1,0 +1,223 @@
+{
+  "conditions": {
+    "depth": 4,
+    "nodes": 6000,
+    "max_plies": 160,
+    "eval": "material=1,king_safety=1",
+    "margin_cp": 50,
+    "anchor_scale_cp": 600.0,
+    "seed": 308,
+    "jobs": 1
+  },
+  "matches": {
+    "ab_leaf_vs_scalar": {
+      "games": 62,
+      "a_win": 1,
+      "b_win": 23,
+      "draw": 38,
+      "score": 0.3226,
+      "wilson_lower": 0.2195,
+      "wilson_upper": 0.4463,
+      "verdict": "不合格",
+      "latency_ms": {
+        "a": {
+          "moves": 3997,
+          "mean_ms": 237.64,
+          "p95_ms": 661.0
+        },
+        "b": {
+          "moves": 3986,
+          "mean_ms": 272.35,
+          "p95_ms": 708.0
+        }
+      },
+      "policy_trace": {
+        "moves": 4099,
+        "deviation_rate": 0.3689,
+        "policy_counts": {
+          "ev": 2408,
+          "safe": 825,
+          "upside": 866
+        },
+        "mean_candidates_considered": 46.83,
+        "mean_child_nodes": 5840.0
+      }
+    },
+    "ab_tiebreak_vs_scalar": {
+      "games": 40,
+      "a_win": 3,
+      "b_win": 9,
+      "draw": 28,
+      "score": 0.425,
+      "wilson_lower": 0.2851,
+      "wilson_upper": 0.578,
+      "verdict": "判定保留",
+      "latency_ms": {
+        "a": {
+          "moves": 2815,
+          "mean_ms": 203.46,
+          "p95_ms": 403.0
+        },
+        "b": {
+          "moves": 2809,
+          "mean_ms": 189.45,
+          "p95_ms": 386.0
+        }
+      },
+      "policy_trace": {
+        "moves": 2886,
+        "deviation_rate": 0.0911,
+        "policy_counts": {
+          "ev": 1520,
+          "safe": 652,
+          "upside": 714
+        },
+        "mean_candidates_considered": 11.25,
+        "mean_child_nodes": 5818.2
+      }
+    },
+    "ab_anchored_vs_scalar": {
+      "games": 46,
+      "a_win": 1,
+      "b_win": 15,
+      "draw": 30,
+      "score": 0.3478,
+      "wilson_lower": 0.2268,
+      "wilson_upper": 0.4923,
+      "verdict": "不合格",
+      "latency_ms": {
+        "a": {
+          "moves": 3107,
+          "mean_ms": 192.96,
+          "p95_ms": 393.0
+        },
+        "b": {
+          "moves": 3100,
+          "mean_ms": 185.2,
+          "p95_ms": 407.0
+        }
+      },
+      "policy_trace": {
+        "moves": 3246,
+        "deviation_rate": 0.118,
+        "policy_counts": {
+          "ev": 1791,
+          "safe": 405,
+          "upside": 1050
+        },
+        "mean_candidates_considered": 20.2,
+        "mean_child_nodes": 5813.7
+      }
+    },
+    "pool_hirumae_vs_kadoka_d2_hang_pawn": {
+      "games": 16,
+      "a_win": 3,
+      "b_win": 3,
+      "draw": 10,
+      "score": 0.5,
+      "wilson_lower": 0.28,
+      "wilson_upper": 0.72,
+      "verdict": "判定保留",
+      "latency_ms": {
+        "a": {
+          "moves": 966,
+          "mean_ms": 182.67,
+          "p95_ms": 365.0
+        },
+        "b": {
+          "moves": 966,
+          "mean_ms": 42.25,
+          "p95_ms": 168.0
+        }
+      },
+      "policy_trace": {
+        "moves": 995,
+        "deviation_rate": 0.0452,
+        "policy_counts": {
+          "ev": 611,
+          "safe": 285,
+          "upside": 99
+        },
+        "mean_candidates_considered": 10.48,
+        "mean_child_nodes": 5814.7
+      }
+    },
+    "pool_scalar_vs_kadoka_d2_hang_pawn": {
+      "games": 16,
+      "a_win": 3,
+      "b_win": 2,
+      "draw": 11,
+      "score": 0.5312,
+      "wilson_lower": 0.3055,
+      "wilson_upper": 0.7449,
+      "verdict": "判定保留",
+      "latency_ms": {
+        "a": {
+          "moves": 1063,
+          "mean_ms": 204.83,
+          "p95_ms": 411.0
+        },
+        "b": {
+          "moves": 1062,
+          "mean_ms": 43.6,
+          "p95_ms": 137.0
+        }
+      }
+    },
+    "pool_hirumae_vs_kadoka_d4_mat_pst": {
+      "games": 16,
+      "a_win": 2,
+      "b_win": 8,
+      "draw": 6,
+      "score": 0.3125,
+      "wilson_lower": 0.1416,
+      "wilson_upper": 0.556,
+      "verdict": "判定保留",
+      "latency_ms": {
+        "a": {
+          "moves": 999,
+          "mean_ms": 239.68,
+          "p95_ms": 446.0
+        },
+        "b": {
+          "moves": 997,
+          "mean_ms": 234.83,
+          "p95_ms": 450.0
+        }
+      },
+      "policy_trace": {
+        "moves": 1023,
+        "deviation_rate": 0.1241,
+        "policy_counts": {
+          "ev": 428,
+          "safe": 194,
+          "upside": 401
+        },
+        "mean_candidates_considered": 12.56,
+        "mean_child_nodes": 5796.9
+      }
+    },
+    "pool_scalar_vs_kadoka_d4_mat_pst": {
+      "games": 16,
+      "a_win": 3,
+      "b_win": 2,
+      "draw": 11,
+      "score": 0.5312,
+      "wilson_lower": 0.3055,
+      "wilson_upper": 0.7449,
+      "verdict": "判定保留",
+      "latency_ms": {
+        "a": {
+          "moves": 1044,
+          "mean_ms": 244.87,
+          "p95_ms": 504.0
+        },
+        "b": {
+          "moves": 1045,
+          "mean_ms": 261.4,
+          "p95_ms": 509.0
+        }
+      }
+    }
+  }
+}

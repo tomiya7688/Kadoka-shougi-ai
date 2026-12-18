@@ -6,7 +6,7 @@
   "value_representation": "categorical",
   "model_version": "distvalue-linear-v1-b6a6fcddf706",
   "calibration_version": "calibration-v1-platt-b6a6fcddf706",
-  "note": "分布 Value の線形学習器（局の記録から学習）。実対局の強さは未測定（#308）",
+  "note": "分布 Value の線形学習器（局の記録から学習）を、探索エンジンの候補手ごとの評価値と組み合わせて着手を選ぶ。実対局の強さは reports/league_run_v1.json（#308）",
   "official_presets": [
     "ev",
     "safe",
@@ -29,9 +29,23 @@
   ],
   "learning_profile": "tools/hirumae_houkiboshi/learning_profile.json",
   "league": {
-    "status": "登録の設定を記載。リーグの実行は全 AI 完了後に主担当が行う（AI_BUILD_QUEUE の規則）",
-    "engine": "tools/usi_engine の kadoka_usi_engine（Depth 等の setoption で比較対象を切り替える）",
+    "status": "登録の記録（participant）と対局での測定結果を記載。全 AI をまとめたリーグの実行は全 AI 完了後に主担当が行う（AI_BUILD_QUEUE の規則）",
+    "engine": "tools/hirumae_houkiboshi/usi_engine.py（kadoka_usi_engine を子プロセスにする USI エンジン。--engine で実行ファイルを指定）",
     "learner_entry": "tools/hirumae_houkiboshi/train_value.py",
-    "measured_by": "tools/usi_match/usi_match.py（同 nodes 予算の対局。真昼のほうき星の方針の組込みは未完了）"
+    "measured_by": "tools/hirumae_houkiboshi/league_run.py（usi_match.py を jobs=1 で順に実行し、同一計算量の scalar 基準との A/B と Pool 相手との対局を測る）",
+    "participant": {
+      "kind": "experimental",
+      "family": "hirumae-houkiboshi",
+      "layer": "integrated",
+      "model_id": "hirumae-houkiboshi-distvalue",
+      "model_version": "distvalue-linear-v1-b6a6fcddf706",
+      "search_config_hash": "sha256:e2c2963f10bc0e124ef0580c6375991a82a306761d41902480b7e73afb830020",
+      "orchestrator_config_hash": "sha256:c3096ce895b0e91e4174399a4d40d03f516903c9d0dffcdbdc8678da26f61de3",
+      "time_control_config_hash": "sha256:7f36db12eb16724d67fef07115754928eb79637b11f0f30f5ce766053d152ed4"
+    },
+    "expert_adapter": "tools/hirumae_houkiboshi/expert_adapter.py（賢者メリースライムの Risk-aware Expert。#443 の契約）",
+    "results": "tools/hirumae_houkiboshi/reports/league_run_v1.json（A/B と held-out の対局）、tools/hirumae_houkiboshi/reports/learning_loop_v1.json（自己対局による強化の循環）",
+    "learning_loop": "tools/hirumae_houkiboshi/learning_loop.py",
+    "adoption": "採用しない（本番の model_version は据え置き）。循環で得た版は checkpoints/loop/ に候補として保存。強さの採用条件（min_gain 0.02、min_games 100）を満たす測定は未達（#308）"
   }
 }

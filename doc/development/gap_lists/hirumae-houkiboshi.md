@@ -6,7 +6,7 @@
 
 - 対象: Issue #308（親 #205、関連 #16 #302。実装着手仕様 v2 は #217、#428、#498、#500 を参照）
 
-- AI 本体: 一部実装（学習器・表現の比較・校正・局面の分類・manifest・チェックポイント）。実対局による強さの測定、探索への接続、リーグ実行は未実施です。
+- AI 本体: 一部実装（学習器・校正・manifest に加え、探索への接続、自己対局による強化の循環、対局での測定、Expert 接続口）。対局での強さは scalar 基準に届いておらず、採用条件の局数も未達です。
 
 - 読み方: 「達成」は実装と実測が揃ったもの、「部分」は一部だけ実装または実測したもの、「未達」は実装が無いもの。「未確認」は、設計書や Issue 本文に値・仕様が無く、実装時に決めたもの（実装の有無ではありません）。
 
@@ -16,22 +16,22 @@
 
 ## 1. 完了条件の表（本文の 14 件）
 
-| 完了条件                                    | 設計書                                                                                                | 実装（現時点）                                                                                                    | 状態                                           |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 公式AI manifest                           | `tools/hirumae_houkiboshi/manifest.json`、`learning_profile.json`、`doc/ai/HIRUMAE_HOUKIBOSHI_V1.md` | 版・校正版・チェックポイント・リーグ設定・学習プロファイルを記載。学習プロファイルは `learning_profile.py` が合格                                       | 達成                                           |
-| Distributional Value model              | 本文「Value表現候補」                                                                                      | `tools/hirumae_houkiboshi/learner.py`（numpy の線形学習器。カテゴリ分布と分位点）、`train_value.py`（学習の入口）。NN ではない             | 部分（NN は未実施。線形で学習まで実施）                        |
-| 複数distribution representationのbenchmark | 本文「Value表現候補」                                                                                      | 自己対局 120 局で categorical と quantile を比較（pinball、MAE、交差エントロピー）。scalar 基準も比較                                  | 達成（対局相手の違いで順位が変わるため、既定は categorical。設計書 5.3） |
-| calibrated win/return distribution      | 本文「Calibration」                                                                                    | 期待勝率に Platt 校正（valid で選択）。分位点の被覆率を測定。相手をずらした評価で校正の効果を確認（ECE 0.188 → 0.113）                                 | 達成（相手が変わると不足が残る。設計書 5.5）                     |
-| adaptive risk decision                  | 本文「Decision Policy」「Risk Context」                                                                  | 既存の規則的な方針選択（`select_policy_name`）。学習による適応は未実装                                                              | 部分（学習した適応は未達）                                |
-| 優勢/互角/劣勢でのrisk policy検証                 | 本文「「守るAI」ではない」                                                                                     | 局面の分類を実データで検証（予測と実測の勝率・負け割合が一致）。方針ごとの対局での勝率比較は未実施                                                          | 部分（分類は検証、方針の勝率は未達）                           |
-| search integration                      | 本文「Searchとの統合」                                                                                     | 未実装。エンジンが候補ごとの評価値を出力しないため、探索内で分布を使えない。根の並べ直しと追加探索は部品のみ                                                     | 未達                                           |
-| same-compute scalar baseline A/B        | 本文「Strength-first昇格条件」                                                                             | オフラインの期待値誤差（scalar 比で categorical が良い）のみ。対局での A/B は未実施                                                     | 未達（対局が必要）                                    |
-| AI Pool / League登録                      | `doc/development/AI_BUILD_QUEUE.md` 行 12                                                           | manifest の `league` に登録の設定を記載。リーグの実行は全 AI 完了後に主担当（キューの規則）                                                  | 部分（設定は完了、実行は未）                               |
-| held-out opponent benchmark             | 本文「Strength-first昇格条件」                                                                             | 対局相手を変えた評価（学習: 対局 A、評価: 対局 B）を実施。対局の強さは未測定                                                                 | 部分（局面の評価のみ）                                  |
-| latency/memory/strength Pareto評価        | 本文「Pareto評価」                                                                                       | 遅延（約 0.03 ミリ秒／局面）と重みの大きさ（594 数値）を実測。強さは未測定                                                                 | 部分（強さが未達）                                    |
-| checkpoint/versioning                   | 本文「Calibration」（model version と calibration version の分離）                                           | `tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-b6a6fcddf706.json`。予測の版と校正の版を分けて記録し、manifest で検査 | 達成                                           |
-| 賢者メリースライムRisk-aware Expert I/F          | 本文「賢者メリースライムとの関係」                                                                                  | 報告形式に能力（視点・値域・出力・取消の契約・不確実性）を追加。メリースライムへの接続は未実施                                                            | 部分（I/F のみ）                                   |
-| 汎用Distributional/Risk Presetとの分離        | 本文「中核思想」「完了条件」                                                                                     | 汎用の部品（分布・校正・学習器・再生）と公式の方針・manifest を分離。`validate_manifest` が重なりを拒否                                         | 達成                                           |
+| 完了条件                                    | 設計書                                                                                                | 実装（現時点）                                                                                                                                                 | 状態                                           |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 公式AI manifest                           | `tools/hirumae_houkiboshi/manifest.json`、`learning_profile.json`、`doc/ai/HIRUMAE_HOUKIBOSHI_V1.md` | 版・校正版・チェックポイント・リーグ設定・学習プロファイルを記載。学習プロファイルは `learning_profile.py` が合格                                                                                    | 達成                                           |
+| Distributional Value model              | 本文「Value表現候補」                                                                                      | `tools/hirumae_houkiboshi/learner.py`（numpy の線形学習器。カテゴリ分布と分位点）、`train_value.py`（学習の入口）。NN ではない                                                          | 部分（NN は未実施。線形で学習まで実施）                        |
+| 複数distribution representationのbenchmark | 本文「Value表現候補」                                                                                      | 自己対局 120 局で categorical と quantile を比較（pinball、MAE、交差エントロピー）。scalar 基準も比較                                                                               | 達成（対局相手の違いで順位が変わるため、既定は categorical。設計書 5.3） |
+| calibrated win/return distribution      | 本文「Calibration」                                                                                    | 期待勝率に Platt 校正（valid で選択）。分位点の被覆率を測定。相手をずらした評価で校正の効果を確認（ECE 0.188 → 0.113）                                                                              | 達成（相手が変わると不足が残る。設計書 5.5）                     |
+| adaptive risk decision                  | 本文「Decision Policy」「Risk Context」                                                                  | 既存の規則的な方針選択（`select_policy_name`）。学習による適応は未実装                                                                                                           | 部分（学習した適応は未達）                                |
+| 優勢/互角/劣勢でのrisk policy検証                 | 本文「「守るAI」ではない」                                                                                     | 局面の分類を実データで検証（予測と実測の勝率・負け割合が一致）。方針ごとの対局での勝率比較は未実施                                                                                                       | 部分（分類は検証、方針の勝率は未達）                           |
+| search integration                      | 本文「Searchとの統合」                                                                                     | エンジンの候補手ごと評価値・読み筋の出力（CandidateReport・MultiPV・CandidateMargin）と、根の hybrid 選択（`search_integration.py`、`usi_engine.py`）を実装。risk-sensitive backup と追加探索は未実装 | 部分（実測は scalar 基準より弱い。設計書 12・13 節）            |
+| same-compute scalar baseline A/B        | 本文「Strength-first昇格条件」                                                                             | 同じ Depth・nodes・評価で 40〜62 局の対局を実施（得点率 0.32〜0.43）。100 局に届かない                                                                                              | 部分（実施したが採用条件の局数に未達。結果は否定的）                   |
+| AI Pool / League登録                      | `doc/development/AI_BUILD_QUEUE.md` 行 12                                                           | manifest に participant の記録（ParticipantRegistry の項目とハッシュ）を記載し、`league_run.py` で対局を実行。全 AI の公式リーグは主担当                                                     | 部分（登録記録と対局は完了、公式リーグは全 AI 完了後）                |
+| held-out opponent benchmark             | 本文「Strength-first昇格条件」                                                                             | 学習に使っていない評価の相手 2 種と 16 局ずつ対局（真昼 0.50・0.31、scalar 0.53・0.53）                                                                                             | 部分（局数が少ない）                                   |
+| latency/memory/strength Pareto評価        | 本文「Pareto評価」                                                                                       | 遅延（1 手平均 190〜240 ミリ秒、負荷下）・重み 594 個・強さを実測。強さが基準を下回り、Standard・Strong は定められない                                                                              | 部分                                           |
+| checkpoint/versioning                   | 本文「Calibration」（model version と calibration version の分離）                                           | `tools/hirumae_houkiboshi/checkpoints/distvalue-linear-v1-b6a6fcddf706.json`。予測の版と校正の版を分けて記録し、manifest で検査                                              | 達成                                           |
+| 賢者メリースライムRisk-aware Expert I/F          | 本文「賢者メリースライムとの関係」                                                                                  | `expert_adapter.py` が #443 の契約（spec・root evidence・取消）を実装し、実エンジンで試験。メリースライム本体が未実装のため結合は未実施                                                               | 部分                                           |
+| 汎用Distributional/Risk Presetとの分離        | 本文「中核思想」「完了条件」                                                                                     | 汎用の部品（分布・校正・学習器・再生）と公式の方針・manifest を分離。`validate_manifest` が重なりを拒否                                                                                      | 達成                                           |
 
 ## 2. 設計にあるが値・仕様が無い項目（未確認）
 
@@ -51,16 +51,16 @@
 
 ## 3. 本文の矛盾・未確定（Issue 番号つき）
 
-01. **学習対象と本作業の範囲が一致しない（#308）**: 完了条件は NN の学習と League 対局を含む。本作業では線形学習器と自己対局（2 組、120 局）までを実施し、NN と League は未達として残した。
-02. **Distributional Value の学習器が未定（#308、#217）**: 出力層と損失は本作業で決めた（線形、two-hot の交差エントロピーと pinball）。NN の構造は未定。
-03. **「実装着手仕様 v2」の内部型名は既存コードに合わせる指示（#308）**: 既存の `tools/risk_search` の型名に合わせた。分布の型は `distribution.py` の型名を使う。
-04. **risk-sensitive backup の採否（#308）**: 全ノード適用は独立 A/B 後に採る方針のみで、A/B の実施条件が無い。未達として残した。
-05. **AI Pool / League 登録の手続き（#308、#428）**: 登録先の形式が本文に無い。`AI_BUILD_QUEUE.md` の規則（manifest の設定）に従った。
-06. **「未学習評価」の意味（#308、#428）**: 初期重みか前世代かが未定。本作業では学習前の線形モデルを基準に相当する scalar 基準を使った。
-07. **メリースライムの Expert I/F の正本（#308、#16、#443）**: #443 を正本とした（より新しく、能力・コスト・取消を定めるため）。#16 の一覧は退けた。
-08. **教師の循環（#308、#302）**: 他公式 AI の出力を教師にする場合の上限と循環の扱いが未定。本作業では本 AI 自身の自己対局だけを使った。
-09. **関連 Issue の記載不足（#308）**: #217、#428、#498、#500 は本文の後段にのみ書かれている。#498 の「W/D/L 分布と補助 return quantile の分離」は、categorical（W/D/L 相当の支持点）と quantile（補助）として実装した。
-10. **USER_DIRECTIVES の番号（#308）**: 指示された D-53 は、本ブランチでは番号の連続性の検査を通せない（D-51 と D-52 が無い）。主担当の未コミット変更では D-51 から D-53 が別の AI に使われている。番号の割り当ては主担当が決める。
+1. **学習対象と本作業の範囲が一致しない（#308）**: 完了条件は NN の学習と League 対局を含む。本作業では線形学習器と自己対局（2 組、120 局）までを実施し、NN と League は未達として残した。
+1. **Distributional Value の学習器が未定（#308、#217）**: 出力層と損失は本作業で決めた（線形、two-hot の交差エントロピーと pinball）。NN の構造は未定。
+1. **「実装着手仕様 v2」の内部型名は既存コードに合わせる指示（#308）**: 既存の `tools/risk_search` の型名に合わせた。分布の型は `distribution.py` の型名を使う。
+1. **risk-sensitive backup の採否（#308）**: 全ノード適用は独立 A/B 後に採る方針のみで、A/B の実施条件が無い。未達として残した。
+1. **AI Pool / League 登録の手続き（#308、#428）**: 登録先の形式が本文に無い。`AI_BUILD_QUEUE.md` の規則（manifest の設定）に従った。
+1. **「未学習評価」の意味（#308、#428）**: 初期重みか前世代かが未定。本作業では学習前の線形モデルを基準に相当する scalar 基準を使った。
+1. **メリースライムの Expert I/F の正本（#308、#16、#443）**: #443 を正本とした（より新しく、能力・コスト・取消を定めるため）。#16 の一覧は退けた。
+1. **教師の循環（#308、#302）**: 他公式 AI の出力を教師にする場合の上限と循環の扱いが未定。本作業では本 AI 自身の自己対局だけを使った。
+1. **関連 Issue の記載不足（#308）**: #217、#428、#498、#500 は本文の後段にのみ書かれている。#498 の「W/D/L 分布と補助 return quantile の分離」は、categorical（W/D/L 相当の支持点）と quantile（補助）として実装した。
+1. **USER_DIRECTIVES の番号（#308）**: 指示された D-53 は、本ブランチでは番号の連続性の検査を通せない（D-51 と D-52 が無い）。主担当の未コミット変更では D-51 から D-53 が別の AI に使われている。番号の割り当ては主担当が決める。
 
 ## 4. 本作業の到達範囲
 
@@ -73,3 +73,10 @@
 - [AI 構築キューと並列担当の手順](../AI_BUILD_QUEUE.md)
 - [欠落リストの一覧](../GAP_LISTS.md)
 - [真昼のほうき星の設計（v1）](../../ai/HIRUMAE_HOUKIBOSHI_V1.md)
+
+## 5. 探索統合・D-54 作業の到達範囲
+
+- 実装: エンジンの候補手ごと評価値の出力（C++、単体・通信テストあり）、分布の統合選択、USI エンジン、Expert 接続口、`league_run.py`、`learning_loop.py`。
+- 実測: 同一計算量の A/B（3 方式）、held-out 相手との対局、強化の循環 2 回（新対旧 0.53、0.60）。
+- D-54: 自己対局の循環は実装・実行（局数が少なく採用は見送り）。SIMD などの高速化の記載は設計書に無い。初期データは軽量リーグを使わない（理由は設計書 14 節）。
+- 未達: 設計書 11 節。

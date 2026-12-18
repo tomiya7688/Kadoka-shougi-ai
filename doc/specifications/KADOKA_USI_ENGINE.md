@@ -2,7 +2,7 @@
 
 - 目的: Kadoka の合法手生成を USI プロトコルで話す実行ファイル `kadoka_usi_engine` の対象・入出力・検査を定めます。
 - 状態: 実装済み（αβ探索で手を選びます。評価は駒の価値の合計だけで、強さは限定的です）
-- 最終確認日: 2026-12-14
+- 最終確認日: 2026-12-18
 
 > 要約: この文書は、既存の合法手生成（`kadoka::shogi`）を USI の標準入出力で公開する `kadoka_usi_engine` の仕様を定めます。局面は `position` で受け取り、`go` では反復深化のαβ探索（`kadoka::alpha_beta`）で最善手を求めて `bestmove` で返します。評価は選択式の評価項目の重み付き和で行い（既定は駒の価値と玉安全点）、`setoption name EvalTerms` で項目と重みを変えられます。探索の深さは `setoption name Depth` で変えられます。同じ局面と同じ設定なら、同じ `bestmove` を返します。時間管理は `go` の `movetime`・`btime`・`wtime`・`byoyomi` で 1 手の思考時間を決める簡易版で、定跡は未対応です。USI 対局ランナー（[USI 対局ランナー](USI_MATCH_RUNNER.md)）から起動して指せることを目的とし、合法手を正しく返すことを強さより優先します。
 
@@ -11,7 +11,7 @@
 ## 適用範囲
 
 - 対象: USI プロトコルで標準入出力を話す実行ファイル `kadoka_usi_engine` と、その中で使う USI 文字列変換（`engine/include/kadoka/usi.hpp`）、および探索に使う αβ 探索（`tools/alpha_beta/include/kadoka/alpha_beta/alpha_beta_search.hpp`）です。
-- 非対象: `usi` 応答での `option` 宣言、時間管理、定跡、GUI、`info` 行の出力、`setoption` の Depth と EvalTerms 以外の設定。
+- 非対象: `usi` 応答での `option` 宣言、時間管理、定跡、GUI、`setoption` の Depth・EvalTerms・CandidateReport・MultiPV 以外の設定。`info` 行は候補手の報告（下記「候補手ごとの評価値の出力」）だけを出します。
 - 関連: 対局を回すのは [USI 対局ランナー](USI_MATCH_RUNNER.md) です。合法手の規則は [合法手生成](LEGAL_MOVE_GENERATION.md) を参照してください。
 
 ## 指し手の文字列
@@ -31,20 +31,22 @@
 
 標準入力から 1 行に 1 コマンドを読み、標準出力へ応答します。各応答の後に flush します。
 
-| 入力                                                                        | 応答                                          | 内容                                                                   |
-| ------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------- |
-| `usi`                                                                     | `id name Kadoka`、`id author Tomiya`、`usiok` | 初期化の開始                                                               |
-| `isready`                                                                 | `readyok`                                   | 準備完了の確認                                                              |
-| `setoption name Depth value <N>`                                          | なし                                          | 探索の深さを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)）   |
-| `setoption name EvalTerms value <spec>`                                   | `info string EvalTerms error: ...`（不正な時のみ）  | 評価項目と重みを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)） |
-| `setoption ...`（上以外）                                                      | なし                                          | 無視                                                                   |
-| `usinewgame`                                                              | なし                                          | 無視                                                                   |
-| `position startpos [moves ...]`                                           | なし                                          | 平手の開始局面から指し手を適用                                                      |
-| `position sfen <sfen> [moves ...]`                                        | なし                                          | 指定した局面から指し手を適用                                                       |
-| `go [nodes <N>] [movetime <ms>] [btime <ms>] [wtime <ms>] [byoyomi <ms>]` | `bestmove <手>`                              | αβ探索で最善手を選ぶ。合法手が無ければ `bestmove resign`                               |
-| `stop`                                                                    | なし                                          | 無視（探索は同期的に終わるため）                                                     |
-| `quit`                                                                    | なし                                          | 終了コード 0 で終了                                                          |
-| 未知のコマンド                                                                   | なし                                          | 無視                                                                   |
+| 入力                                                                        | 応答                                          | 内容                                                                                                                                                         |
+| ------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `usi`                                                                     | `id name Kadoka`、`id author Tomiya`、`usiok` | 初期化の開始                                                                                                                                                     |
+| `isready`                                                                 | `readyok`                                   | 準備完了の確認                                                                                                                                                    |
+| `setoption name Depth value <N>`                                          | なし                                          | 探索の深さを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)）                                                                                         |
+| `setoption name EvalTerms value <spec>`                                   | `info string EvalTerms error: ...`（不正な時のみ）  | 評価項目と重みを変える（[探索の設定](#%E6%8E%A2%E7%B4%A2%E3%81%AE%E8%A8%AD%E5%AE%9A)）                                                                                       |
+| `setoption name CandidateReport value <true/false>`                       | なし                                          | 根の全候補手の評価値と読み筋を出す（[候補手ごとの評価値の出力](#%E5%80%99%E8%A3%9C%E6%89%8B%E3%81%94%E3%81%A8%E3%81%AE%E8%A9%95%E4%BE%A1%E5%80%A4%E3%81%AE%E5%87%BA%E5%8A%9B)）。既定は false |
+| `setoption name MultiPV value <N>`                                        | なし                                          | N が 2 以上なら根の上位 N 手を出す。既定は 1（出さない）                                                                                                                          |
+| `setoption ...`（上以外）                                                      | なし                                          | 無視                                                                                                                                                         |
+| `usinewgame`                                                              | なし                                          | 無視                                                                                                                                                         |
+| `position startpos [moves ...]`                                           | なし                                          | 平手の開始局面から指し手を適用                                                                                                                                            |
+| `position sfen <sfen> [moves ...]`                                        | なし                                          | 指定した局面から指し手を適用                                                                                                                                             |
+| `go [nodes <N>] [movetime <ms>] [btime <ms>] [wtime <ms>] [byoyomi <ms>]` | `bestmove <手>`                              | αβ探索で最善手を選ぶ。合法手が無ければ `bestmove resign`                                                                                                                     |
+| `stop`                                                                    | なし                                          | 無視（探索は同期的に終わるため）                                                                                                                                           |
+| `quit`                                                                    | なし                                          | 終了コード 0 で終了                                                                                                                                                |
+| 未知のコマンド                                                                   | なし                                          | 無視                                                                                                                                                         |
 
 コマンドライン引数は読みません。引数を渡しても起動し、無視します。
 
@@ -76,18 +78,27 @@
   - 求めた時間が 1 ミリ秒未満の時は 1 ミリ秒にします。値が読めない語は無いものとして扱います。`winc`・`binc` は読みません。
   - 時間の上限に達した時は、完了した最後の深さの最善手を返します（探索側は一定のノード数ごとに時刻を確認するため、上限を少し超えることがあります）。
 
+### 候補手ごとの評価値の出力
+
+真昼のほうき星（[#308](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/308)）が、探索の結果に結果分布を重ねるための出力です。
+
+- `CandidateReport` が true、または `MultiPV` が 2 以上の時、`go` は根の全候補手を全幅の窓（根の枝刈りなし）で探索し、各手の正確な評価値と読み筋を求めます。同じ深さでも通常の探索より多くのノードを使います。`bestmove` は通常の探索と同じ手です（評価値が最大の手のうち、探索順で先のもの）。
+- `bestmove` の前に、`info depth <完了した深さ> nodes <ノード数>` を 1 行、続けて評価値の降順（同点は探索順）に `info multipv <順位> depth <深さ> score cp <手番側の評価値> pv <手> <手> ...` を出します。`CandidateReport` が true なら全候補手、そうでなければ上位 `MultiPV` 手です。
+- `pv` の先頭は候補手で、最後に完了した深さまでの読み筋です。`score cp` は手番側の視点で、詰みは約 ±1,000,000 から手数を引いた値のまま出します（`score mate` は使いません）。
+- 既定（false・1）では `info` 行を出さず、従来と同じ動作です。
+
 ## 未対応
 
 - 時間管理: `go` の深さの指定と `winc`・`binc` は読みません。深さは `setoption name Depth` だけで指定します。対局ランナーから時間を渡す接続は別作業です。
 - 定跡: まだありません。評価関数は駒の価値の合計だけです。
-- `info` 行、`ponder`、`go ponder` は出しません。
+- `ponder`、`go ponder` は出しません。`info` 行は候補手の報告の時だけです。
 - 内部例外: 探索や合法手の生成で例外が起きた `go` には `bestmove resign` を返し、標準エラーに理由を出します。
 
 ## 検査
 
 - 単体テスト `tests/usi_engine_test.cpp`: 通常手・成り・打ちの文字列化、開始局面と成り・打ちを含む局面の全合法手の往復、不正な文字列・非合法手・形式不正の `nullopt` を確かめます。
 
-- 探索の単体テスト `tests/alpha_beta_search_test.cpp`: 最善手・詰み・取る手・決定性・ノード上限・不正入力を確かめます。
+- 探索の単体テスト `tests/alpha_beta_search_test.cpp`: 最善手・詰み・取る手・決定性・ノード上限・不正入力と、候補手ごとの評価値（全合法手を覆う、降順、先頭が最善手、読み筋が合法に連なる）を確かめます。
 
 - 通信テスト `tests/usi_engine_protocol_test.py`: 標準ライブラリだけで `kadoka_usi_engine` を起動します。`usi`、`isready`、`position startpos moves 7g7f`、`go`、`quit` の応答と終了コード 0 を確かめます。次も確かめます。
 
@@ -96,6 +107,7 @@
   - 合法手が無い局面（後手番の玉が詰んでいる局面、先手玉が詰まされた局面）で `bestmove resign` になること。
   - 不正な手の無視、不正な `Depth` の報告と探索の継続、`Depth 1` での応答。
   - コマンドライン引数を渡しても起動して正常終了すること。
+  - `CandidateReport` を true にした時、`info multipv` が全合法手（開始局面で 30 行）を評価値の降順で出し、既定では出さないこと。
 
   実行ファイルのパスは引数、または環境変数 `KADOKA_USI_ENGINE` で渡します。
 

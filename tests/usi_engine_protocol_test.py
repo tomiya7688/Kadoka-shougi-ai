@@ -268,6 +268,51 @@ def run_batch_checks(engine: Path) -> None:
     assert code == 0, code
     assert lines[-1].startswith("bestmove ") and lines[-1] != "bestmove resign", lines
 
+    # CandidateReport を有効にすると、bestmove の前に根の全候補手を info multipv 行で出す（#308）。
+    code, lines, _ = run_once(
+        engine,
+        ["setoption name Depth value 2", "setoption name CandidateReport value true", "position startpos", "go", "quit"],
+    )
+    assert code == 0, code
+    multipv = [line for line in lines if line.startswith("info multipv ")]
+    assert len(multipv) == 30, len(multipv)
+    assert all(" score cp " in line and " pv " in line for line in multipv), multipv[:2]
+    scores = [int(line.split(" score cp ")[1].split()[0]) for line in multipv]
+    assert scores == sorted(scores, reverse=True), scores
+    assert lines[-1].startswith("bestmove "), lines
+    # CandidateMargin を指定すると、最善手から margin 以内の候補だけを出し、全幅の窓より少ないノードで済む。
+    code, lines, _ = run_once(
+        engine,
+        [
+            "setoption name Depth value 3",
+            "setoption name CandidateReport value true",
+            "setoption name CandidateMargin value 0",
+            "position startpos moves 7g7f 3c3d",
+            "go",
+            "quit",
+        ],
+    )
+    assert code == 0, code
+    narrow = [line for line in lines if line.startswith("info multipv ")]
+    narrow_scores = {int(line.split(" score cp ")[1].split()[0]) for line in narrow}
+    assert len(narrow_scores) == 1 and 1 <= len(narrow) < 39, narrow
+    narrow_nodes = int(next(line for line in lines if line.startswith("info depth ")).split(" nodes ")[1])
+    code, lines, _ = run_once(
+        engine,
+        [
+            "setoption name Depth value 3",
+            "setoption name CandidateReport value true",
+            "position startpos moves 7g7f 3c3d",
+            "go",
+            "quit",
+        ],
+    )
+    full_nodes = int(next(line for line in lines if line.startswith("info depth ")).split(" nodes ")[1])
+    assert narrow_nodes < full_nodes, (narrow_nodes, full_nodes)
+    # 既定（無効）では info 行を出さない。
+    code, lines, _ = run_once(engine, ["setoption name Depth value 2", "position startpos", "go", "quit"])
+    assert not any(line.startswith("info multipv ") for line in lines), lines
+
     # 後手番の玉（9a）が詰んでいる局面では合法手が無く、resign を返す（alpha_beta_search_test と同じ局面）。
     code, lines, _ = run_once(engine, ["position sfen 8k/7G1/7L1/9/9/9/9/9/K8 w - 1", "go", "quit"])
     assert code == 0, code

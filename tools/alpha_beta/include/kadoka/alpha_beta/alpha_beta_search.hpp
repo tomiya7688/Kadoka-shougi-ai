@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace kadoka::alpha_beta {
 
@@ -74,11 +75,23 @@ class KingSafetyEvaluator final : public Evaluator {
 };
 
 // {
+//   責務: [CandidateScore: 根の1つの候補手について、手・評価値・読み筋を保持する],
+//   フィールド: [move: 候補手] [score: 手番側の視点の正確な評価値（詰み点を含む）] [pv: 候補手から始まる読み筋（最大でその深さまで。候補手を含む）]
+// }
+struct CandidateScore {
+    shogi::Move move{};
+    int score = 0;
+    std::vector<shogi::Move> pv{};
+};
+
+// {
 //   責務: [SearchOptions: 探索の深さ・ノード数・時間の上限を保持する],
 //   フィールド: [max_depth: 反復深化の最大の深さ（1以上、既定3）] [node_limit: 探索ノード数の上限（1以上、既定1000000）]
 //   [time_limit_ms: 探索の時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）]
 //   [root_extension: 根の各合法手に与える追加の延長手数を返す関数。空なら延長0（従来動作）。負値は0として扱う。
 //   延長量は呼び出し側が計算し、探索は評価関数や specialty に依存しない。例外を投げないこと],
+//   [collect_candidates: 真なら、根の全ての手を全幅の窓で探索し、手ごとの正確な評価値と読み筋を SearchResult::candidates に返す（既定は偽。真の時は根の枝刈りが弱まり、同じノード数では浅くなる）]
+//   [candidate_margin_cp: 空なら全候補を全幅の窓で探索する。0 以上なら、最善手の評価値から margin 以内の候補だけを正確に求め、それより低い候補は浅い探索で打ち切って返さない（根の探索量を抑える）],
 //   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある。延長しても ply・ノード上限・時間上限の扱いは変わらない]
 // }
 struct SearchOptions {
@@ -86,15 +99,19 @@ struct SearchOptions {
     std::int64_t node_limit = 1000000;
     std::optional<std::int64_t> time_limit_ms{};
     std::function<int(const shogi::Move&)> root_extension{};
+    bool collect_candidates = false;
+    std::optional<int> candidate_margin_cp{};
 };
 
 // {
-//   責務: [SearchResult: 探索の結果（最善手・評価値・完了した深さ・ノード数）を保持する],
+//   責務: [SearchResult: 探索の結果（最善手・評価値・完了した深さ・ノード数・候補手ごとの評価）を保持する],
 //   フィールド: [best_move: 最善手（合法手が無い局面では空）] [score: 最善手の評価値（手番側の視点）]
 //   [depth_reached: 完了した最大の深さ（上限で深さ1が完了しなければ0）] [nodes: 探索したノード数の合計]
+//   [candidates: collect_candidates が真の時だけ、最後に完了した深さでの根の手の評価値と読み筋（評価値の降順、同点は探索順）。candidate_margin_cp が空なら全ての手、あれば最善手から margin 以内の手だけ。偽の時は空]
 // }
 struct SearchResult {
     std::optional<shogi::Move> best_move{};
+    std::vector<CandidateScore> candidates{};
     int score = 0;
     int depth_reached = 0;
     std::uint64_t nodes = 0;

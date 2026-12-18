@@ -5,6 +5,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/usi.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdint>
 #include <exception>
@@ -33,7 +34,10 @@ constexpr std::int64_t kDefaultNodeLimit = 1000000;
   "フィールド": {
     "position": "現在の局面。既定は平手の開始局面",
     "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる",
-    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる"
+    "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる",
+    "candidate_report": "真なら go の後に根の全候補手の評価値と読み筋を info multipv 行で出す。既定は偽。setoption name CandidateReport で変わる",
+    "candidate_margin_cp": "空なら候補手を全幅の窓で探索する。値があれば最善手から margin（cp）以内の候補だけを正確に求め、探索量を抑える。setoption name CandidateMargin で変わる",
+    "multipv": "2 以上なら、candidate_report が偽でも根の上位 multipv 手を info multipv 行で出す。既定は 1（出さない）。setoption name MultiPV で変わる"
   },
   "副作用": { "max_depth": "setoption name Depth を受けた時だけ変わる", "evaluator": "setoption name EvalTerms が有効な時だけ変わる" }
 }
@@ -43,6 +47,9 @@ struct EngineState {
     int max_depth = kDefaultDepth;
     std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
+    bool candidate_report = false;
+    int multipv = 1;
+    std::optional<int> candidate_margin_cp{};
 };
 
 /*
@@ -152,7 +159,7 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
 
 /*
 {
-  "責務": { "apply_setoption": "setoption のうち name Depth value N と name EvalTerms value SPEC を読み、設定を変える" },
+  "責務": { "apply_setoption": "setoption のうち name Depth value N、name EvalTerms value SPEC、name CandidateReport value true|false、name MultiPV value N、name CandidateMargin value N|off を読み、設定を変える" },
   "処理": [
     "name Depth value N / name EvalTerms value SPEC の形以外の setoption は無視する",
     "Depth: N が 1 以上の整数で int に収まれば深さを変える。不正なら変えず標準エラーに 1 行出す",
@@ -176,6 +183,42 @@ void apply_setoption(EngineState& state, const std::vector<std::string>& tokens)
             state.evaluator = kadoka::alpha_beta::make_evaluator_from_spec(tokens[4]);
         } catch (const std::invalid_argument& error) {
             std::cout << "info string EvalTerms error: " << error.what() << '\n' << std::flush;
+        }
+        return;
+    }
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "CandidateMargin" && tokens[3] == "value") {
+        // off で全幅の窓に戻す。数値は 0 以上の整数。
+        if (tokens[4] == "off") {
+            state.candidate_margin_cp.reset();
+            return;
+        }
+        std::int64_t value = 0;
+        const char* last = tokens[4].data() + tokens[4].size();
+        const auto [ptr, ec] = std::from_chars(tokens[4].data(), last, value);
+        if (ec != std::errc{} || ptr != last || value < 0 || value > 1000000) {
+            std::cerr << "CandidateMargin の値が不正です: " << tokens[4] << '\n';
+            return;
+        }
+        state.candidate_margin_cp = static_cast<int>(value);
+        return;
+    }
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "MultiPV" && tokens[3] == "value") {
+        const auto count = parse_positive_integer(tokens[4]);
+        if (!count || *count > 1000) {
+            std::cerr << "MultiPV の値が不正です: " << tokens[4] << '\n';
+            return;
+        }
+        state.multipv = static_cast<int>(*count);
+        return;
+    }
+    if (tokens.size() == 5 && tokens[1] == "name" && tokens[2] == "CandidateReport" && tokens[3] == "value") {
+        // true/false 以外は無視して直前の設定を保つ。
+        if (tokens[4] == "true") {
+            state.candidate_report = true;
+        } else if (tokens[4] == "false") {
+            state.candidate_report = false;
+        } else {
+            std::cerr << "CandidateReport の値が不正です: " << tokens[4] << '\n';
         }
         return;
     }
@@ -216,6 +259,7 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
   "責務": { "choose_bestmove": "αβ探索で現在の局面の最善手を求め、USI の文字列にする" },
   "処理": [
     "state の評価関数（既定は駒の価値と玉安全点）で AlphaBetaSearch を作る",
+    "candidate_report が真なら、根の全候補手を全幅の窓で探索し、評価値の降順に info multipv 行を標準出力へ出す",
     "設定の深さと与えたノード数・時間の上限で探索する",
     "最善手が無ければ resign を返す",
     "最善手を USI の文字列にする"
@@ -237,10 +281,30 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
     options.max_depth = state.max_depth;
     options.node_limit = node_limit;
     options.time_limit_ms = time_limit_ms;
+    options.collect_candidates = state.candidate_report || state.multipv > 1;
+    options.candidate_margin_cp = state.candidate_margin_cp;
 
     const kadoka::alpha_beta::SearchResult result = search.search(state.position, options);
     if (!result.best_move) {
         return "resign";
+    }
+    // 候補手の報告が有効なら、評価値の高い順に info multipv 行を出す（bestmove の前）。
+    // CandidateReport が偽で MultiPV が 2 以上の時は、上位 multipv 手だけを出す。
+    const std::size_t report_count =
+        state.candidate_report
+            ? result.candidates.size()
+            : std::min<std::size_t>(result.candidates.size(), static_cast<std::size_t>(state.multipv));
+    if (report_count > 0) {
+        std::cout << "info depth " << result.depth_reached << " nodes " << result.nodes << '\n';
+    }
+    for (std::size_t rank = 0; rank < report_count; ++rank) {
+        const auto& candidate = result.candidates[rank];
+        std::cout << "info multipv " << (rank + 1) << " depth " << result.depth_reached << " score cp "
+                  << candidate.score << " pv";
+        for (const auto& move : candidate.pv) {
+            std::cout << ' ' << kadoka::shogi::move_to_usi(move);
+        }
+        std::cout << '\n';
     }
     return kadoka::shogi::move_to_usi(*result.best_move);
 }

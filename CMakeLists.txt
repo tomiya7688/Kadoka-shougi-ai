@@ -527,6 +527,11 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_engine_protocol_test.py
                    $<TARGET_FILE:kadoka_usi_engine>)
 
+  # { 責務: [hirumae_search_integration_test: 真昼のほうき星の探索統合（候補手ごとの評価値への分布の重ね方・USIエンジン・Expert接続）を実エンジンで検証する], 依存: [kadoka_usi_engine] }
+  add_test(NAME hirumae_search_integration_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_USI_ENGINE=$<TARGET_FILE:kadoka_usi_engine> ${Python3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/hirumae_houkiboshi/search_integration_test.py)
+
   add_executable(judge_test tests/judge_test.cpp)
   target_link_libraries(judge_test PRIVATE kadoka_shogi_core)
   add_test(NAME judge_test COMMAND judge_test)

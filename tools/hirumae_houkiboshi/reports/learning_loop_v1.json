@@ -1,0 +1,150 @@
+[
+  {
+    "cycle": 0,
+    "model_before": "distvalue-linear-v1-b6a6fcddf706.json",
+    "model_after": "distvalue-linear-v1-8b6c53747af3.json",
+    "training_games_files": 4,
+    "generation": {
+      "cycle0_gen_scalar": {
+        "games": 12,
+        "a_win": 0,
+        "b_win": 3,
+        "draw": 9,
+        "score": 0.375,
+        "wilson_lower": 0.165,
+        "wilson_upper": 0.6456,
+        "verdict": "判定保留",
+        "latency_ms": {
+          "a": {
+            "moves": 812,
+            "mean_ms": 168.24,
+            "p95_ms": 366.0
+          },
+          "b": {
+            "moves": 811,
+            "mean_ms": 168.43,
+            "p95_ms": 339.0
+          }
+        }
+      },
+      "cycle0_gen_kadoka_d3_mat": {
+        "games": 12,
+        "a_win": 1,
+        "b_win": 3,
+        "draw": 8,
+        "score": 0.4167,
+        "wilson_lower": 0.1933,
+        "wilson_upper": 0.6805,
+        "verdict": "判定保留",
+        "latency_ms": {
+          "a": {
+            "moves": 723,
+            "mean_ms": 164.61,
+            "p95_ms": 340.0
+          },
+          "b": {
+            "moves": 723,
+            "mean_ms": 97.46,
+            "p95_ms": 227.0
+          }
+        }
+      }
+    },
+    "new_vs_old": {
+      "games": 30,
+      "a_win": 7,
+      "b_win": 5,
+      "draw": 18,
+      "score": 0.5333,
+      "wilson_lower": 0.3614,
+      "wilson_upper": 0.6977,
+      "verdict": "判定保留",
+      "latency_ms": {
+        "a": {
+          "moves": 1978,
+          "mean_ms": 187.58,
+          "p95_ms": 429.0
+        },
+        "b": {
+          "moves": 1979,
+          "mean_ms": 185.22,
+          "p95_ms": 426.0
+        }
+      }
+    }
+  },
+  {
+    "cycle": 1,
+    "model_before": "distvalue-linear-v1-8b6c53747af3.json",
+    "model_after": "distvalue-linear-v1-acc5921f4348.json",
+    "training_games_files": 6,
+    "generation": {
+      "cycle1_gen_scalar": {
+        "games": 12,
+        "a_win": 1,
+        "b_win": 6,
+        "draw": 5,
+        "score": 0.2917,
+        "wilson_lower": 0.1127,
+        "wilson_upper": 0.5716,
+        "verdict": "判定保留",
+        "latency_ms": {
+          "a": {
+            "moves": 758,
+            "mean_ms": 197.5,
+            "p95_ms": 426.0
+          },
+          "b": {
+            "moves": 756,
+            "mean_ms": 189.25,
+            "p95_ms": 426.0
+          }
+        }
+      },
+      "cycle1_gen_kadoka_d3_mat": {
+        "games": 12,
+        "a_win": 0,
+        "b_win": 0,
+        "draw": 12,
+        "score": 0.5,
+        "wilson_lower": 0.2538,
+        "wilson_upper": 0.7462,
+        "verdict": "判定保留",
+        "latency_ms": {
+          "a": {
+            "moves": 912,
+            "mean_ms": 339.85,
+            "p95_ms": 916.0
+          },
+          "b": {
+            "moves": 912,
+            "mean_ms": 196.23,
+            "p95_ms": 599.0
+          }
+        }
+      }
+    },
+    "new_vs_old": {
+      "games": 30,
+      "a_win": 7,
+      "b_win": 1,
+      "draw": 22,
+      "score": 0.6,
+      "wilson_lower": 0.4232,
+      "wilson_upper": 0.7541,
+      "verdict": "判定保留",
+      "latency_ms": {
+        "a": {
+          "moves": 2003,
+          "mean_ms": 202.65,
+          "p95_ms": 463.0
+        },
+        "b": {
+          "moves": 2005,
+          "mean_ms": 202.19,
+          "p95_ms": 447.0
+        }
+      }
+    }
+  }
+]

@@ -351,9 +351,89 @@ void test_root_extension() {
 
 } // namespace
 
+// {
+//   責務: [test_candidate_scores: 候補手ごとの評価値と読み筋が、通常探索と整合して返ることを確かめる],
+//   処理: [1: 通常探索と候補収集つき探索を同じ設定で実行する] [2: 候補が全合法手を覆い、降順で、先頭が最善手と一致することを確かめる]
+//   [3: 各候補の読み筋が候補手から始まり、全手が合法に連なることを確かめる] [4: 収集しない時は候補が空であることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   エラー: [条件を満たさなければruntime_error]
+// }
+void test_candidate_scores() {
+    const Position position = Position::startpos();
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    SearchOptions plain;
+    plain.max_depth = 3;
+    const SearchResult base = search.search(position, plain);
+    require(base.candidates.empty(), "candidates must be empty when collection is off");
+
+    SearchOptions collect = plain;
+    collect.collect_candidates = true;
+    const SearchResult result = search.search(position, collect);
+    const auto legal = kadoka::shogi::generate_legal_moves(position);
+    require(result.candidates.size() == legal.size(), "candidates must cover all legal moves");
+    require(result.best_move && same_move(result.candidates.front().move, *result.best_move),
+            "first candidate must be the best move");
+    require(result.score == base.score, "candidate search must keep the root score");
+    for (std::size_t i = 0; i < result.candidates.size(); ++i) {
+        const auto& candidate = result.candidates[i];
+        if (i > 0)
+            require(result.candidates[i - 1].score >= candidate.score, "candidates must be sorted by score");
+        require(!candidate.pv.empty() && same_move(candidate.pv.front(), candidate.move),
+                "pv must start with the candidate move");
+        Position walk = position;
+        for (const auto& move : candidate.pv) {
+            require(is_legal_move(walk, move), "pv moves must be legal in sequence");
+            walk = walk.after_move(move);
+        }
+    }
+}
+
+// {
+//   責務: [test_candidate_margin: 評価値の幅（margin）を指定した候補の探索が、全幅の探索と整合して返ることを確かめる],
+//   処理: [1: 全幅の候補と margin 付きの候補を同じ設定で求める] [2: margin 付きの候補が、最善手から margin 以内の全幅の候補と評価値まで一致することを確かめる]
+//   [3: 最善手と評価値が変わらないことを確かめる] [4: margin 付きの探索のノード数が全幅より少ないことを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   エラー: [条件を満たさなければruntime_error]
+// }
+void test_candidate_margin() {
+    const Position position = Position::startpos();
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    SearchOptions full;
+    full.max_depth = 3;
+    full.collect_candidates = true;
+    const SearchResult all = search.search(position, full);
+
+    for (const int margin : {0, 50, 200}) {
+        SearchOptions narrow = full;
+        narrow.candidate_margin_cp = margin;
+        const SearchResult cut = search.search(position, narrow);
+        require(cut.best_move && all.best_move && same_move(*cut.best_move, *all.best_move),
+                "margin must keep the best move");
+        require(cut.score == all.score, "margin must keep the root score");
+        require(cut.nodes <= all.nodes, "margin search must not use more nodes");
+        std::size_t expected = 0;
+        for (const auto& candidate : all.candidates) {
+            if (candidate.score >= all.score - margin)
+                ++expected;
+        }
+        require(cut.candidates.size() == expected, "margin candidates must match the full-window candidates in range");
+        for (std::size_t i = 0; i < cut.candidates.size(); ++i) {
+            require(same_move(cut.candidates[i].move, all.candidates[i].move) &&
+                        cut.candidates[i].score == all.candidates[i].score,
+                    "margin candidates must have exact scores");
+        }
+    }
+}
+
 int main() {
     try {
         test_root_extension();
+        test_candidate_scores();
+        test_candidate_margin();
         test_startpos_returns_legal_move();
         test_mate_has_no_best_move();
         test_prefers_capture();

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +83,39 @@ def validate_manifest(data: dict[str, Any]) -> bool:
     overlap = set(data["official_presets"]) & set(data["generic_presets"])
     if overlap:
         raise ManifestError(f"公式 Preset と汎用 Preset が重なっています: {sorted(overlap)}")
+    participant = data.get("league", {}).get("participant")
+    if participant is not None:
+        validate_league_participant(participant)
+    return True
+
+
+# 競技個体の記録で使える種別と層（ParticipantRegistry と同じ値）。
+PARTICIPANT_KINDS = ("classical", "external", "experimental")
+PARTICIPANT_LAYERS = ("raw", "integrated", "full")
+_HASH_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
+_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+# {
+#   "責務": {"validate_league_participant": "AI Pool / League へ登録する個体の記録が、ParticipantRegistry の検査と同じ形式かを調べる"},
+#   "処理": ["種別と層が定義済みの値か調べる", "family・model_id・model_version が ASCII の token か調べる", "3 つの設定のハッシュが sha256:<64 桁の小文字 16 進> か調べる"],
+#   "引数": {"participant": "個体の記録の辞書"},
+#   "戻り値": {"ok": "検査に通ったら True"},
+#   "エラー": {"ManifestError": "形式が不正なとき送出される"}
+# }
+def validate_league_participant(participant: dict[str, Any]) -> bool:
+    if participant.get("kind") not in PARTICIPANT_KINDS:
+        raise ManifestError("league.participant.kind が不正です")
+    if participant.get("layer") not in PARTICIPANT_LAYERS:
+        raise ManifestError("league.participant.layer が不正です")
+    for key in ("family", "model_id", "model_version"):
+        value = participant.get(key)
+        if not isinstance(value, str) or not _TOKEN_PATTERN.match(value):
+            raise ManifestError(f"league.participant.{key} は英数字・.・_・- の token にしてください")
+    for key in ("search_config_hash", "orchestrator_config_hash", "time_control_config_hash"):
+        value = participant.get(key)
+        if not isinstance(value, str) or not _HASH_PATTERN.match(value):
+            raise ManifestError(f"league.participant.{key} は sha256:<64 桁の小文字 16 進> にしてください")
     return True
 
 
