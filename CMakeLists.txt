@@ -415,6 +415,10 @@ endif()
 add_executable(negai_learning_cycles tools/tree_training/cli/negai_learning_cycles.cpp)
 target_link_libraries(negai_learning_cycles PRIVATE kadoka_shogi_tree_training kadoka_shogi_tree_strategy)
 
+# { 責務: [negai_ab_measure: 学習前の木と学習後の木を、同じ固定相手・同じ探索予算で対局させ、採用判定（adoption_gate）の入力を書く実測用の実行ファイル（#197, #428）], 依存: [kadoka_shogi_tree_training, kadoka_shogi_tree_strategy] }
+add_executable(negai_ab_measure tools/tree_training/cli/negai_ab_measure.cpp)
+target_link_libraries(negai_ab_measure PRIVATE kadoka_shogi_tree_training kadoka_shogi_tree_strategy)
+
 # { 責務: [kadoka_shogi_tree_autotune: 願いの大樹の自動チューニング（候補生成・同条件比較・評価ゲート）と Model Hub 登録を提供する], 依存: [kadoka_shogi_tree_training, kadoka_auto_tuning, kadoka_shogi_champion_gate, kadoka_shogi_model_registry] }
 add_library(kadoka_shogi_tree_autotune
   tools/tree_autotune/src/tree_autotune.cpp
