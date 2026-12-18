@@ -1,0 +1,74 @@
+{
+  "architecture_change_log": [],
+  "base": {
+    "engine_interface": "kadoka::shogi::Engine（SearchRequest と履歴の参照）",
+    "history_source": "#217",
+    "league_gate": "tools/league_learning/adoption_gate.py の方針に従う"
+  },
+  "failure_loop": [
+    "play_or_benchmark",
+    "failure",
+    "analysis",
+    "cluster",
+    "adversarial",
+    "focused_training",
+    "retest",
+    "generalization_gate",
+    "league"
+  ],
+  "gate_sets": [
+    "training_adversarial",
+    "heldout_mutation",
+    "unseen_opponent",
+    "normal_league",
+    "old_regression"
+  ],
+  "generic_preset_refs": [
+    "preset.failure_driven.failure_analyzer",
+    "preset.failure_driven.adversarial_generator",
+    "preset.failure_driven.hard_negative_miner",
+    "preset.failure_driven.regression_suite"
+  ],
+  "id": "lime_chan",
+  "issue": 310,
+  "kind": "official_ai",
+  "name": "トレーニングセンターのライムちゃん",
+  "provisional_issue": 310,
+  "registered_as_preset": false,
+  "role": {
+    "playable": true,
+    "trainer": true,
+    "training_center": true
+  },
+  "settings": {
+    "ab_min_games": 200,
+    "ab_min_win_rate": 0.55,
+    "adversarial_weights": {
+      "loss_probability": 0.3,
+      "regret": 0.4,
+      "uncertainty": 0.3
+    },
+    "benchmark_period": 5,
+    "close_margin_cp": 30,
+    "curriculum_mix": {
+      "general_replay": 0.4,
+      "generated_adversarial": 0.15,
+      "historical_hard": 0.15,
+      "random_audit": 0.1,
+      "recent_failures": 0.2
+    },
+    "difficulty_down_rate": 0.3,
+    "difficulty_up_rate": 0.8,
+    "disagreement_threshold": 0.5,
+    "eval_drop_threshold_cp": 300,
+    "exploiter_lifetime_cycles": 3,
+    "exploiter_max_count": 4,
+    "general_replay_min": 0.3,
+    "heldout_min_gain": 0.02,
+    "high_confidence_threshold": 0.8,
+    "neighbor_limit": 8,
+    "regression_tolerance": 0.01,
+    "regret_cap_cp": 300,
+    "root_cause_min_score": 0.5
+  }
+}

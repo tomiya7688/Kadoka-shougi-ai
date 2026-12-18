@@ -96,6 +96,7 @@
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                          |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                       |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索             |
+| [トレーニングセンターのライムちゃん v1](ai/LIME_CHAN_V1.md) | 失敗から弱点を分類し、増幅した問題で学習して、昇格を判定する公式 AI の仕様 |
 | [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張りの定義・状態遷移・信頼度・provenance の仕様 |
 
 ## 画面（UI）

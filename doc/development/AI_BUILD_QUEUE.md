@@ -51,7 +51,7 @@
 | 11  | トラップネズミ                                 | 名前付き | [#307](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/307)                                                               | 未割当 | 未着手 |
 | 12  | 真昼のほうき星                                 | 名前付き | [#308](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/308)                                                               | 未割当 | 未着手 |
 | 13  | 涙のハートゴーレム                               | 名前付き | [#309](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/309)                                                               | 未割当 | 未着手 |
-| 14  | トレーニングセンターのライムちゃん                       | 名前付き | [#310](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/310)                                                               | 未割当 | 未着手 |
+| 14  | トレーニングセンターのライムちゃん                       | 名前付き | [#310](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/310)                                                               | claude/ai-lime-chan | 実装済み（欠落リスト未承認） |
 | 15  | エゴギターマシーン                               | 名前付き | [#312](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/312)                                                               | 未割当 | 未着手 |
 | 16  | だから僕は将棋をやめた                             | 名前付き | [#313](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/313)                                                               | 未割当 | 未着手 |
 | 17  | ピピ、ガガガ...ポカン                            | 名前付き | [#314](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/314)                                                               | 未割当 | 未着手 |
