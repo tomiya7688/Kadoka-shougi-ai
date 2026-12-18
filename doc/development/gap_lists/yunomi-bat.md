@@ -41,12 +41,12 @@
   - 本文の実装範囲にはあるが、設計書（`PATH_HISTORY_V1.md`）に評価器の記述が無く、コードも無い。設計未作成のまま実装に入ると I/F が決まらない。
   - 参照: `doc/ai_catalog/ISSUES_73-6.md` の #57 節も「評価器は無し」と記録。
 - #58: Dataset Pool への保存（本文「Dataset Poolへ保存できる」）。
-  - 本文は保存先として Dataset Pool を挙げるが、`TRAINING_SAMPLE_V1.md` は「Dataset Pool の登録・分割」を対象外（`DATASET_REGISTRY_V1` の範囲）としている。本文と設計の範囲が食い違う（3 の節も参照）。
+  - 本文は保存先として Dataset Pool を挙げるが、`TRAINING_SAMPLE_V1.md` は「Dataset Pool の登録・分割」を対象外（`DATASET_REGISTRY_V1` の範囲）としている。本文と旧設計の範囲が食い違っていた（#58）。設計を本文に合わせ、Dataset Pool の保存・共有を実装した。
 - 両 Issue 共通: 採用条件の評価指標（#57: 経路寄与・棋力、#58: 経路再現性・下流効果）と閾値は「実測後に定義」とあり、設計書に閾値も比較条件も無い。
 
 ## 3. 本文の矛盾や未確定（Issue 番号つき）
 
-- #58: 本文は「Dataset Poolへ保存」を求めるが、設計書は Dataset Pool 登録を対象外としている。どちらの範囲で完了とするか未確定。
+- #58: 本文の「Dataset Poolへ保存」は実装済み（`kadoka_shogi_dataset_pool`、テスト `dataset_pool_test`）。旧設計の対象外記載は削除した。
 - #58: Issue は open。カタログ（`doc/ai_catalog/ISSUES_73-6.md`、確認日 2026-12-17）は完了条件を `[x]` にしている。Issue 側の完了判定と、カタログの `[x]` の基準が揃っていない。
 - #57: 実装範囲に「history feature hook」「candidate ranking」があるが、完了条件は「evaluator / path input / fallback / tests」で、hook と ranking が完了条件に無い。ranking の出力形式（スコア順か並び順か）も未定。
 - #57・#58: 採用条件の「既存本文の優先順位・制約を維持する」は、どの本文・どの制約を指すか特定できない。判定基準として使えない。
@@ -57,16 +57,16 @@
 ## 4. 次の作業（参考）
 
 - #57 は、先に `doc/ai/mine_learning/` に評価器 I/F の設計書を作る（担当: 設計）。その後に実装へ進む。
-- #58 は、Dataset Pool 保存を完了条件に含めるか、設計書の範囲外として本文を直すかを Issue 側で決める。
+- #58: Dataset Pool 保存は完了条件に含めて実装した（#58）。Issue 本文は変更していない。
 - `AI_BUILD_QUEUE.md` の湯のみコウモリ行（順 2、担当 未割当、状態 未着手）と、`ISSUES_73-6.md` の #58 `[x]` は、この結果に合わせて更新が必要。
 
 ## 5. 実装後の更新（2026-12-18）
 
 - #57: 完了条件 4 項目（evaluator・path input・fallback・tests）を実装した。場所は [経路つき候補評価 v1](../../ai/mine_learning/PATH_AWARE_EVALUATOR_V1.md) と [湯のみコウモリ v1](../../ai/mine_learning/YUNOMI_KOBATO_V1.md) の対応表を参照。
 - #57 USI 接続: `kadoka_yunomi_kobato`（`tools/yunomi_kobato/`）で、学習済みモデルがあれば経路つきの手、無ければ αβ 探索で指す。`usi_match` で対局できる。
-- #57 採用条件: 未学習版との 100 局（`usi_match`）で測定。棋力は保留（12 勝 12 敗 76 分、95% 区間 [0.4038, 0.5962]）、経路の統計が使えた局面は 1.3%。採用条件は未達。閾値と判定の理由は設計書に書いた。
+- #57 採用条件: 未学習版との 100 局（`usi_match`）で測定。棋力は保留（12 勝 12 敗 76 分、95% 区間 [0.4038, 0.5962]）、経路の統計が使えた局面は 1.3%。棋力は事前登録の 0.55 で保留。経路寄与は事前登録の閾値が無いため判定しない。採用条件は未達（依存: 学習器 #428）。
 - #57 の残件: 学習器（#428）による学習と、学習データの量を増やした測り直し。平滑化の係数 1.0 は仮の値（#57）。
-- #58: 完了条件 3 項目は既存実装を確認し、`training_sample_test` が成功することを確かめた。対局記録から sample を作る `kadoka_yunomi_sample_builder` を追加した。Dataset Pool への登録は、Registry が実データを保存せずメタデータだけを扱うため対象外（判断は [TrainingSample v1](../../training/TRAINING_SAMPLE_V1.md) に記載）。
+- #58: 完了条件 3 項目は既存実装を確認し、`training_sample_test` が成功することを確かめた。対局記録から sample を作る `kadoka_yunomi_sample_builder` を追加した。Dataset Pool への保存・検証つき読込・共有は `kadoka_shogi_dataset_pool` として実装した（#58、[TrainingSample v1](../../training/TRAINING_SAMPLE_V1.md)）。
 - 依存: 学習器（#428）。共通部分（リーグ対局の時間切れ、駒損と玉の安全度のコマンド）には依存しない。
 
 ## 承認

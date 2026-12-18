@@ -13,7 +13,7 @@ Training Sampleは、現在局面・初期局面からの着手列・候補手�
 
 - 解決する問題: 学習データから経路の情報が消え、同じ局面の別経路を区別できないことを防ぎます。
 - 対象: sampleの形式、検証規則、JSON Lines への変換と書き出し、PathHistory からの生成。
-- 対象外: Dataset Pool の登録・分割（[Dataset Registry v1](DATASET_REGISTRY_V1.md) の範囲）、着手の合法性の検査、SFENの盤面部分の解釈、学習器の入力変換。
+- 対象外: 着手の合法性の検査、SFENの盤面部分の解釈、学習器の入力変換。Dataset Pool への保存と共有は #58 の範囲で、`kadoka_shogi_dataset_pool` が担当します（下記）。
 
 ## 実装の場所
 
@@ -105,6 +105,15 @@ JSON の項目は上の順に書きます。未知の項目は拒否します。
 
 `kadoka_yunomi_sample_builder`（`tools/yunomi_kobato/sample_builder.cpp`）は、平手からの指し手列（1行1局）を読み、各局面の sample を作って上の exporter で書き出します。1行は「先手視点の結果（1・-1・0）と指し手の列」です。`tools/yunomi_kobato/games_to_lines.py` は `usi_match` の `games.jsonl` をこの行の形式に直します。候補手は合法手のすべてを入れ、評価値は 0 にします（学習の統計は選んだ手と結果だけを使うため）。`--model` を付けると、既存モデルの経路つき・局面のみの統計で、各局面が使われる割合を数えます。
 
-## Dataset Pool への保存について（#58 の判断）
+## Dataset Pool への保存と共有（#58）
 
-Dataset Registry（[Dataset Registry v1](DATASET_REGISTRY_V1.md)）は実データを保存せず、メタデータだけを扱います。したがって「Dataset Poolへ保存できる」は、sample を JSON Lines で書き出せる形式で満たします。Registry へ登録して出自を記録する処理は既存の範囲で、#58 の完了条件（sample schema・exporter・round-trip tests）には含まれないため、対象外とします。
+`kadoka::training_sample::dataset_pool`（`tools/training_sample/include/kadoka/training_sample/dataset_pool.hpp`）は、sample の列を Pool のディレクトリへ保存し、ID で検証つきに読み戻し、別の Pool へ共有します。
+
+- 配置: `<root>/samples/<ID>.jsonl`（exporter で書いた JSON Lines）、`<root>/samples/<ID>.manifest`（`sha256 <hex>` と `count <n>` の2行）、`<root>/registry/`（[Dataset Registry v1](DATASET_REGISTRY_V1.md) のメタデータ）。
+- 保存（`save`）: 同じ ID・同じ内容・同じメタデータの再保存は既存の記録を返します（冪等）。内容かメタデータが違えば拒否します。途中で失敗したら Registry の登録を取り消します。
+- 読込（`load`）: Registry の記録を引き、JSON Lines のハッシュと件数を manifest と照合してから返します。改変されていれば拒否します。
+- 共有（`share`）: 送り元で `load` により検証した内容だけを、送り先へ `save` で書きます。送り先に同じ ID で違う内容があれば拒否します。
+- ID は英数字・`-`・`_` の 1〜128 文字に限ります（パスの逸脱を防ぐため）。
+- 対応する完了条件のテスト: `dataset_pool_test`（保存と読込の round-trip、冪等、衝突の拒否、改変の検出、共有、不正 ID と不明 ID の拒否）。
+
+設計との差（#58）: Dataset Registry は実データを扱わない仕様です（[Dataset Registry v1](DATASET_REGISTRY_V1.md)）。実データの保存は本モジュールが担い、Registry はメタデータだけを持ちます。Pool 間の同期の自動化（複数の送り元の統合、版の管理）は #58 の完了条件に無いため、扱いません。

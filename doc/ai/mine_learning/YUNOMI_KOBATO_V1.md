@@ -13,7 +13,7 @@
 
 - 到達目標: 経路を使って候補手の評価を行い、経路付きの学習資産を保存します。
 - 今回の範囲: 評価器の入出力、情報源の順、空モデルの退避、USI エンジン、学習sampleの形式・書き出し・対局記録からの生成、採用条件の測定。
-- 対象外: リーグへの組み込み、Dataset Registry への登録（[#58 の判断](../../training/TRAINING_SAMPLE_V1.md)）。
+- 対象外: リーグへの組み込み。Dataset Pool への保存と共有は #58 の範囲で実装済み（[TrainingSample v1](../../training/TRAINING_SAMPLE_V1.md)）。
 
 ## 完了条件と実装場所
 
@@ -26,7 +26,7 @@
 | fallback | 実施 | 情報源の順（`trainer_history`、`trainer_position`、空は `empty` と一様な評価値）。USI では `alpha_beta` へ退く | `path_evaluator_test`、`yunomi_kobato_test`、`yunomi_kobato_protocol_test` |
 | tests | 実施 | `tests/path_evaluator_test.cpp`、`tests/yunomi_kobato_test.cpp`、`tests/yunomi_kobato_protocol_test.py` | 3 件とも成功 |
 | 実行できる AI（USI 接続） | 実施 | `tools/yunomi_kobato/main.cpp`（`kadoka_yunomi_kobato`）。`SampleFile`・`Depth`・`MultiPV` を受ける | `yunomi_kobato_protocol_test`。対局は `usi_match` で実施 |
-| 採用条件（未学習評価との比較） | 測定済み・未達 | 測定の方法と結果は [経路つき候補評価 v1](PATH_AWARE_EVALUATOR_V1.md) | 棋力は保留（12 勝 12 敗 76 分、区間 [0.4038, 0.5962]）。経路寄与は 1.3%（閾値 5%（仮の値。#57）に届かない） |
+| 採用条件（未学習評価との比較） | 測定済み・未達（依存: 学習器 [#428](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/428)） | 測定の方法と結果は [経路つき候補評価 v1](PATH_AWARE_EVALUATOR_V1.md) | 棋力は保留（12 勝 12 敗 76 分、区間 [0.4038, 0.5962]、事前登録の閾値 0.55）。経路寄与は 1.3%（事前登録の閾値が無いため判定しない） |
 
 補足: 平滑化の係数 1.0 は仮の値です（#57）。順位は係数に依存しないため、実測で決めるのは評価値を他の評価と混ぜる時です（[経路つき候補評価 v1](PATH_AWARE_EVALUATOR_V1.md)）。
 
@@ -38,7 +38,7 @@
 | exporter | 既存実装を確認 | `training_sample.hpp` の `export_json_lines`（`tools/training_sample/src/training_sample.cpp`） | `training_sample_test` |
 | round-trip tests | 既存実装を確認 | `tests/training_sample_test.cpp`（`test_round_trip`、`test_path_history_identity`、`test_exporter`、`test_json_lines_stream`） | `training_sample_test` |
 
-補足: 対局記録から sample を作る `kadoka_yunomi_sample_builder`（`tools/yunomi_kobato/sample_builder.cpp`）を追加し、学習データの生成に使いました（15,490 件）。Dataset Pool への扱いは、[TrainingSample v1 の判断](../../training/TRAINING_SAMPLE_V1.md)のとおり、対象外です。
+補足: 対局記録から sample を作る `kadoka_yunomi_sample_builder`（`tools/yunomi_kobato/sample_builder.cpp`）を追加し、学習データの生成に使いました（15,490 件）。Dataset Pool（保存・検証つき読込・共有）は `kadoka_shogi_dataset_pool` として実装し、テスト `dataset_pool_test` で確かめました（#58）。
 
 ## 依存として残すもの
 
@@ -46,5 +46,5 @@
 
 ## 残件
 
-- #57 採用条件: 測定では未達。学習データを増やし、学習器（#428）で学習させてから測り直します。
-- #57 閾値（経路寄与 5%）は仮の値です（#57）。
+- #57 採用条件: 未達（依存: 学習器 #428）。学習データを増やし、学習器（#428）で学習させてから測り直します。
+- #57 閾値: 棋力 0.55 は既存の事前登録の値です。経路寄与は事前登録の閾値が無いため、判定していません（#57）。

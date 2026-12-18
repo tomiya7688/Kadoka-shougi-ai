@@ -17,7 +17,7 @@ Trainer v1 は、学習sampleを読み、現在局面（と経路）ごとに件
 ## 範囲
 
 - 対象: sampleの検証付きの取り込み、keyの作成、統計の更新、JSON Lines からの集計、統計の直列化、checkpoint への保存と読込。
-- 対象外: モデルの重み更新や予測、学習率、GPU、大規模データ、Dataset Pool の登録と分割（[Dataset Registry v1](DATASET_REGISTRY_V1.md) の範囲）。
+- 対象外: モデルの重み更新や予測、学習率、GPU、大規模データ、Dataset Pool の登録と分割（Pool への保存は [TrainingSample v1](TRAINING_SAMPLE_V1.md) の `dataset_pool`、分割は [Dataset Registry v1](DATASET_REGISTRY_V1.md) の範囲）。
 - 対象外（既知の制約）: `initial_position_sfen` は key に含めません（後述の未解決事項を参照）。
 
 ## 実装の場所
