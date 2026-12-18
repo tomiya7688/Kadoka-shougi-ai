@@ -63,15 +63,15 @@
 | root-cause analysis | 一部 | 規則の候補は実装済み。採掘の記録は浅い探索と深い探索の不一致だけを使う |
 | hard-negative mining | 一部 | 規則は実装済み。採掘は浅い探索と深い探索の不一致の局面に限る |
 | adversarial position generation | 達成 | Core adapter に接続（合法手の近傍、左右反転、探索による採点）。先後反転と駒数の変化は未実装 |
-| focused retraining loop | 未達 | 学習の実体が無い（`train_not_connected`）。失敗率と League の測定は接続済み |
+| focused retraining loop | 一部 | `learn.py` で PyTorch により評価項目 6 重みを学習し、再テスト・League・採否・版管理を 2 周期実行した。失敗の再発率は 1.00 から 0.67 に下がったが、held-out の変種は +0.010 で効果は確認できていない |
 | regression suite / Hall of Fame | 一部 | 回帰の集合は測定に接続（regression split）。定期の全体ベンチマークは未実行 |
-| held-out generalization gate | 一部 | 5 集合の値は測定で生む。held-out の変種は未作成（親単位の split）。学習が無いので昇格の実例は無い |
-| catastrophic forgetting監視 | 一部 | old_regression を測る経路まで。周期ごとの監視は学習が無いため未実行 |
-| exploiter generation | 一部 | 仕様の生成まで。exploiter の学習は未達 |
-| automatic curriculum | 一部 | 調整の関数は既存。学習が無いので実際の周期では動かない |
+| held-out generalization gate | 一部 | 5 集合の値を学習の前後で測り、held-out の変種（親単位、192 件）も作成した。昇格の実例は無い（判定は reject） |
+| catastrophic forgetting監視 | 一部 | old_regression を学習の前後で測った（0.361 から 0.423）。周期ごとの全体ベンチマークは未実行 |
+| exploiter generation | 一部 | exploiter を学習し、見つけた局面を次の周期へ足す。exploiter と候補の対局は未実施 |
+| automatic curriculum | 一部 | 5 区分のバッチを比率で引き、周期の終わりに成功率で調整する（2 周期で動作）。難易度の上げ下げが起きる長い周期は未実行 |
 | AI Pool / League A/B | 一部 | usi_match による実対局と、同一計算量の A/B は接続済み。1 組 20 局で実測（候補 2 勝 8 敗 10 分、判定保留）。200 局（ab_min_games）は未達 |
 | Training Center artifact共有I/F | 達成 | `exchange.py` の I/F とテスト。測定の出力を成果物に変換する接続は未実装 |
-| checkpoint/versioning | 一部 | `CheckpointLedger` は既存。測定では checkpoint を作らない（学習が無い） |
+| checkpoint/versioning | 一部 | 採用した版を `CheckpointLedger` に記録する（版・設定の識別子・変更）。重みの保存ファイルは spec 文字列のみ |
 | 賢者メリースライムExpert/feedback I/F | 達成 | `exchange.py` の I/F とテスト（正本は #16。#443 との対応は未確定） |
 | 汎用Failure-driven Presetとの分離 | 一部 | manifest の検査と、#302 の接続点まで。汎用 Preset（#302）は未実装 |
 

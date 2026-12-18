@@ -13,6 +13,8 @@ FIELD_SEP = "\t"
 ERROR_PREFIX = "ERR"
 # 評価関数の既定の spec（Core の kDefaultEvalSpec と同じ値）。
 DEFAULT_EVAL_SPEC = "material=1,king_safety=1"
+# 特徴量の評価項目の順（lime_core_cli の features と同じ）。
+FEATURE_TERMS = ("material", "king_safety", "mobility", "piece_square", "pawn_advance", "hanging_piece")
 
 
 # {
@@ -213,6 +215,25 @@ class CoreAdapter:
         if len(items) != 4:
             raise CoreAdapterError("探索の応答の形式が想定外です: " + response)
         return SearchProbe(bestmove=items[0], score=int(items[1]), depth_reached=int(items[2]), nodes=int(items[3]))
+
+    # {
+    #   "責務": {"features": "各合法手を指した後の局面の評価項目 6 つの値を求める（学習の特徴量。手番は指した後の相手側の視点）"},
+    #   "引数": {"sfen": "局面"},
+    #   "戻り値": {"table": "着手（USI）から 6 項目の値の tuple への対応。合法手が無ければ空"},
+    #   "エラー": {"CoreAdapterError": "応答の形式が想定外のとき"}
+    # }
+    def features(self, sfen: str) -> dict[str, tuple[int, ...]]:
+        response = self._request(["features", sfen])
+        if response == "none":
+            return {}
+        table: dict[str, tuple[int, ...]] = {}
+        for item in response.split(" "):
+            move, _, values = item.partition(":")
+            numbers = tuple(int(value) for value in values.split(","))
+            if len(numbers) != len(FEATURE_TERMS):
+                raise CoreAdapterError("特徴量の応答の形式が想定外です: " + item)
+            table[move] = numbers
+        return table
 
     # {
     #   "責務": {"close": "子プロセスを終了させる"},

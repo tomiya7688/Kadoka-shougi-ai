@@ -1,7 +1,7 @@
 # トレーニングセンターのライムちゃん v1
 
 - 目的: 失敗から見立てを分類し、その弱点を再現・増幅する問題を作って学習し、克服を確かめる公式 AI「トレーニングセンターのライムちゃん」の処理と、共有 I/F の仕様を定めます。
-- 状態: 実装済み（`tools/lime_chan/`、テスト付き）。Core（合法手・適用・終局判定・探索）と USI 対局（同一計算量の A/B）は接続済みです。学習の実体は未接続で、公式 AI としての Registry 登録と汎用 Preset（#302）も未接続です（後述「未接続の部分」）。
+- 状態: 実装済み（`tools/lime_chan/`、テスト付き）。Core（合法手・適用・終局判定・探索）と USI 対局（同一計算量の A/B）は接続済みです。学習（評価項目の重みの学習、PyTorch、CPU と GPU の自動選択）は `learn.py` で接続済みです。公式 AI としての Registry 登録と汎用 Preset（#302）は未接続です（後述「未接続の部分」）。
 - 最終確認日: 2026-12-18
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
@@ -180,7 +180,7 @@ Issue #310 の中核ループのうち、Core と USI 対局に接続した部�
 - **失敗率**（`failure_rate`）: 記録の局面で、設定の探索が `actual_move` を再び選ぶ割合です。
 - **League A/B**（`run_match`、`ab_from_summary`）: `tools/usi_match/usi_match.py` を子プロセスで実行します。両エンジンに同じ `go nodes` を与え、同一計算量にします。候補は a、基準は b です。得点率は summary の `score` です。
 - **5 集合の測定**（`measure.py`）: training_adversarial は training split の「1 − 失敗率」、heldout_mutation は heldout split の「1 − 失敗率」、old_regression は regression split の「1 − 失敗率」、normal_league は候補対基準の得点率、unseen_opponent は別の評価関数の相手に対する候補と基準の得点率です。値は高いほど良いものとして `promotion_decision` に渡します。
-- **学習**（`train_not_connected`）: 学習の実体が無いので、必ず `PipelineError` を送出します。値を作って偽の結果を返しません。そのため focused cycle は実行されず、測定の `focused_cycle.status` は `not_connected` になります。
+- **学習**: `measure.py` は学習を行いません（`train_not_connected` は必ず `PipelineError` を送出し、`focused_cycle.status` は `not_connected` です）。学習は別の CLI の `learn.py` が行います（次の節）。
 
 ### 選んだ方と退けた案（D-52）
 
@@ -195,12 +195,28 @@ Issue #310 の中核ループのうち、Core と USI 対局に接続した部�
 | held-out の割り方 | 親（失敗 ID）の sha256 で split を決める | 変種の割り方は、変種が親を共有して漏れるため、親単位の方が漏れが少ない |
 | 同一計算量 | 両エンジンに同じ `go nodes` | 時間指定は実行環境で揺れるため、比較が不安定 |
 | 候補と基準 | 深さ 3（候補）対深さ 1（基準） | 学習の候補が無いので、同じ設定同士では差が出ない。探索の深さを変えた候補で、測定の経路だけを確かめる |
-| 学習の接続 | 接続せず、必ず未接続の例外を送出 | `kadoka_training_smoke` は固定 CSV の線形回帰で将棋の局面を学習できない。代用すると偽の成果になる |
+| 学習の接続（measure.py） | 接続せず、必ず未接続の例外を送出 | `kadoka_training_smoke` は固定 CSV の線形回帰で将棋の局面を学習できない。代用すると偽の成果になる。学習は別の CLI（`learn.py`）で、PyTorch により行う |
+
+## 学習（focused retraining、exploiter、curriculum）
+
+実装は `tools/lime_chan/learner.py`（学習の部品）と `tools/lime_chan/learn.py`（周期を回す CLI）です。学習の基盤は `tools/learning_core/`（ブランチ `claude/learning-core`、PyTorch が既定。マージはしていません。`learner.py` を動かすには、この基盤が `tools/learning_core/` にあることが前提です）のうち、デバイス選択（`device.py`）と資源上限（`budget.py`）を使います。
+
+- **学習する対象**: Core の評価項目 6 つ（material、king_safety、mobility、piece_square、pawn_advance、hanging_piece）の重みです（線形、6 個）。`lime_core_cli` の `features` コマンドが、各合法手を指した後の局面の 6 項目の値を返します。
+- **教師**: 深さ 3 の探索（既定の評価関数）の最善手です。浅い（深さ 1）探索は、指した後の局面の評価が最良の手を選びます。学習は、その選び方（softmax、温度は 100 センチポーン）が教師の手を選ぶように、重みを交差エントロピーで調整します。出発点と正則化の中心は既定の重み（material=1、king_safety=1）で、L2 の引き戻しを付けます。最適化は Adam です。
+- **デバイスと資源**: `make_device` が `apply_budget`（スレッド数、メモリ）と `resolve_device`（auto・cpu・gpu）を呼びます。GPU があれば GPU、無ければ CPU に落ち、落ちた理由が結果 JSON に残ります。この環境は GPU が無いので、CPU（1 スレッド）で実行しました。GPU の経路は、CUDA が使える環境でのみ実行できます（本環境では未検証）。
+- **自前の実装を認めない**: 学習は PyTorch で行い、数値計算を自前で代用していません。`learning_core` の `trainer.py` の方策・価値モデル（resnet など）は、入力が盤面のテンソルの形式です。今回の入力は「手ごとの 6 つの特徴量」で形が違うため、モデルと学習ループは `learner.py` に置き、デバイスと資源だけを共通基盤から使いました。
+- **失敗・変種・分割**: 乱数の局面を深い探索で教師付けし、親の局面（SFEN の盤面・手番・持ち駒の sha256）ごとに training（70%）・heldout（15%）・regression（15%）に分けます。基準（深さ 1、既定の評価関数）が教師と違う手を選ぶ局面を失敗とします。
+- **held-out の変種**: held-out に分けた親の失敗から、合法手の近傍（`legal_neighbors`）と左右反転を作り、深い探索で教師付けしたものです。学習には使いません。training の敵対例は、training の親の失敗から `generate_adversarial` で作ります。
+- **automatic curriculum**: 学習のバッチは 5 区分（`general_replay`、`recent_failures`、`historical_hard`、`generated_adversarial`、`random_audit`）から、`split_batch` の件数で引きます。区分が空の周期は、その件数を通常の再生へ回します。周期の終わりに、再テストの成功率で `adjust_curriculum` が難易度と比率を更新し、次の周期の件数が変わります。
+- **focused retraining の 1 周期**: `run_focused_cycle` を使います。再テストは「今の採用版が失敗する training の局面で、新しい版がなお同じ失敗の手を選ぶ割合」、League は新しい版と基準の 1 組の対局（同一ノード数）の得点率です。失敗が減らなければ、または得点率が 0.5 未満なら採用しません。採用した版は `CheckpointLedger` に版として残します。
+- **exploiter**: 周期ごとに、採用版の失敗だけを、正則化なしで学習した敵対者の重み（exploiter）を作ります。採用版が外し、exploiter が教師の手を選ぶ局面を `historical_hard` に足し、次の周期で再び学習させます。exploiter の勝敗は局面の一致で測り、exploiter と候補の対局は行っていません（対局は 1 組に限る資源の制約）。
+- **昇格の判定**: 最後に、5 集合（training_adversarial、heldout_mutation、old_regression は教師との一致率、normal_league と unseen_opponent は対局の得点率）と A/B を `promotion_decision` に渡します。
+- **実行の例**: `python tools/lime_chan/learn.py --core <lime_core_cli> --engine <kadoka_usi_engine> --usi-match tools/usi_match/usi_match.py --out <出力先> --device auto`（PyTorch の入った python を使う）。
 
 ## 測定の注意
 
 - 失敗の定義は基準（深さ 1）の最善手に依存します。そのため failure 系の 3 集合は、基準自身の失敗を候補が避けられるかを測るだけで、汎化の証拠になりません。
-- held-out の変種は作っていません。split は親単位だけです。
+- `measure.py` の held-out は親単位の split だけです。held-out の変種は `learn.py` が作ります（前節）。
 - 200 局の A/B は、実測では行っていません（後述「実測」は 20 局）。
 
 ## 実測
@@ -215,26 +231,52 @@ Issue #310 の中核ループのうち、Core と USI 対局に接続した部�
 
 この結果は、探索の深さを増やすだけでは同じ計算量の League で勝てないことを示します。学習が無い版の測定なので、ライムちゃんの改善の証拠ではありません。測定の経路（採掘、Core、usi_match、判定）が実際に動いたことの記録です。
 
+## 学習の実測（learn.py）
+
+本環境（CPU 4 コア、GPU なし、PyTorch 2.16 の CPU 版、学習 1 スレッド・メモリ 3GB 以内）で、`learn.py` を同じ設定で 2 回実行し、2 回とも同じ結果になりました（再現を確認）。設定は、乱数の局面 600 と監査用 100、2 周期、各周期 300 ステップ、1 手 20000 ノード、League の A/B は 1 組 20 局、未見の相手は候補・基準それぞれ 10 局、seed 1 です。
+
+- データ: 教師付きの局面 700（training 425、heldout 78、regression 97）。基準が教師と違う手を選ぶ失敗は training 298、heldout 48、regression 62。held-out の変種 192、training の敵対例 678。
+- 学習前（基準 material=1、king_safety=1）と学習後（採用された周期 0 の版: material=26、king_safety=28、mobility=4、piece_square=3、pawn_advance=12、hanging_piece=9。倍率 20 のとき既定は 20 と 20）:
+
+| 指標 | 学習前 | 学習後 |
+| --- | --- | --- |
+| training の失敗の再発率（同じ誤った手を選ぶ割合） | 1.000 | 0.671 |
+| held-out の親の失敗の再発率 | 1.000 | 0.542 |
+| training の敵対例の教師一致率 | 0.201 | 0.291 |
+| held-out の変種の教師一致率（学習に使っていない） | 0.302 | 0.313（+0.010） |
+| regression の局面の教師一致率 | 0.361 | 0.423 |
+| held-out の局面全体の教師一致率 | 0.385 | 0.385 |
+| League の A/B（候補対基準、20 局） | 0.5 | 10 勝 0 敗 10 分（得点率 0.75） |
+| 未見の相手（別の評価関数の深さ 2、各 10 局） | 基準 0.50 | 候補 0.75（5 勝 0 敗 5 分） |
+
+- 周期 1 は不採用でした。League の得点率が 0.25（0 勝 10 敗 10 分）で、下限 0.5 に届かず、`run_focused_cycle` が採用しませんでした。周期 0 と周期 1 の重みは比がほぼ同じなのに、対局の結果は 0.75 と 0.25 に分かれました。1 組 20 局では、対局の結果の揺れが大きいと判断します。
+- 昇格の判定: reject。held-out の変種の改善量が +0.010 で、最低の 0.02 に届かない。A/B は対局数が最少の 200 に満たず、判定不能です。
+- 結論: 失敗の再発率は下がり、League の得点率も上がりましたが、学習に使っていない held-out の変種では改善が 1 ポイントに留まり、汎化の効果は出ませんでした。A/B も 20 局なので、強くなったとは言えません。「効果を作った」とは書きません。
+- exploiter（周期 0）: 採用版の失敗 281 件だけを学習し、採用版が外した局面のうち 139 件で教師の手を選びました（training の一致率 0.527 対 採用版 0.339）。この exploiter の重みは mobility と pawn_advance が大きく、通常の局面の強さは測っていません（対局しない）。
+- 学習の損失は、バッチの構成が毎回変わるため、増減が揺れます。効果の証拠には使いません。
+- GPU の経路は、この環境に GPU が無いので実行できていません。`gpu` を指定すると CPU へ落ち、`fallback_reason` が残ることを、テスト（`test_gpu_request_falls_back_to_cpu_when_unavailable`）で確かめました。CUDA がある環境での実行は未検証です。
+
 ## 未接続の部分（未達）
 
 次の項目は、この版では接続していません。理由と、残りの作業を書きます。
 
-- **学習（train）と focused cycle**: 未達です。学習に使える将棋モデルと GPU が、この環境にありません。`tools/reference_trainer/smoke` の `kadoka_training_smoke` は、固定の CSV（x1、x2、target）で線形回帰を回す煙試験で、将棋の局面を学習できません。残作業は、局面と教師（安全な手の評価）から学習する実体を用意し、`train_not_connected` の代わりに接続することです。
-- **exploiter の学習**: 未達です。学習が無いので、`make_exploiters` が作る仕様は、学習されない一時的な相手の定義に留まります。
+- **学習（train）と focused cycle**: 一部です。`learn.py` で、評価項目 6 つの重みを PyTorch で学習し、再テスト・League・採否・版管理まで 2 周期回しました。残りは、学習対象が線形の 6 重みだけであること（モデルの表現力が小さい）、周期と対局が少数であること、GPU での実行が未検証であることです。
+- **exploiter の学習**: 一部です。採用版の失敗だけを学習した敵対者を作り、見つけた局面を次の周期の学習へ足すところまで動きます。exploiter と候補の対局（PSRO 的な運用）は行っていません。
 - **200 局の A/B**: 未達です。A/B の経路（usi_match）は接続済みですが、1 局が 320 手の持将棋になりやすく、200 局は本環境の時間内に終わりません。実測は 1 組 20 局です（後述「実測」）。判定は、対局数不足で判定保留になります。
 - **Registry と固定条件の League 対局**: 未達です。公式 AI としての登録と、League への参加は行っていません（#16 の participant registry を使う接続が残っています）。
 - **汎用 Preset（#302）**: 未達です。`preset.failure_driven.*` の参照先は未実装です。`manifest.py` の `GENERIC_PRESET_REFS` の行に #302 を書いた接続点として置いています。
-- **held-out の変種**: 未達です。held-out は親単位の split だけで、変種は作っていません。
+- **held-out の変種**: 達成です（`learn.py`、親単位で分けた変種 192 件）。ただし、改善は +0.010 で、汎化の効果は確認できていません。
 - **失敗の集合の偏り**: 失敗の定義は基準の最善手に依存するため、failure 系の集合は汎化の証拠になりません（「測定の注意」）。
 
 ## テスト観点
 
-テストは `tests/lime_chan/` にあります（`python3 -m unittest discover -s tests/lime_chan -p "*_test.py"`）。`core_pipeline_test.py` は、テストの開始時に lime_core_cli と kadoka_usi_engine を cmake で作り、Core の合法手・適用・探索、左右反転、採掘、短い実対局を検査します。
+テストは `tests/lime_chan/` にあります（`python3 -m unittest discover -s tests/lime_chan -p "*_test.py"`）。`learner_test.py` と `core_pipeline_test.py` は、テストの開始時に lime_core_cli と kadoka_usi_engine を cmake で作り、Core の合法手・適用・探索、左右反転、採掘、短い実対局を検査します。
 
 - 失敗記録: 必須項目、範囲、未知の分類、辞書との往復、状態遷移
 - 版管理と manifest: 設定の識別子、系譜、ablation、Preset との分離、manifest ファイルと組み立て関数の一致
 - 根本原因と hard-negative: 規則ごとの候補、同点の順、候補が無い場合の既定、優先度
 - 生成: 終局・手詰め・上限・重複・seed の決定性、対称変換の合法性、予算 0 と空の種、得点の範囲、exploiter の寿命
+- 学習（`learner_test.py`）: `features` コマンド、教師付け、spec の変換、損失の減少、空の区分の再配分、再現性、GPU 指定の CPU への降格、変種の生成
 - 学習と昇格: 比率の合計、通常の再生の下限、回帰の再発と回復、5 集合の判定不能、held-out の改善、A/B の計算量と引き分け、周期の採否
 
 ## 関連

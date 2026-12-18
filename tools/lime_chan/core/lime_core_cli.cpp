@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <exception>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -110,6 +111,49 @@ std::string search_line(const std::string& sfen, int depth, std::int64_t nodes, 
 }
 
 // {
+//   "責務": {"features_line": "局面の各合法手について、手を指した後の局面の評価項目 6 つの値を 1 行にする（学習の特徴量）"},
+//   "処理": [
+//     "合法手を生成し整列する",
+//     "各手を適用した局面で、評価項目を重み 1 の単独の評価関数として評価する（手番は指した後の相手側の視点）",
+//     "手ごとに 手:値,値,... の形にし、空白で連結する"
+//   ],
+//   "引数": {"sfen": "局面の SFEN"},
+//   "戻り値": {"line": "項目の順は material, king_safety, mobility, piece_square, pawn_advance, hanging_piece。合法手が無ければ none"}
+// }
+std::string features_line(const std::string& sfen) {
+    static const char* const kTerms[] = {"material", "king_safety", "mobility", "piece_square", "pawn_advance", "hanging_piece"};
+    std::vector<std::unique_ptr<kadoka::alpha_beta::WeightedEvaluator>> evaluators;
+    for (const char* name : kTerms) {
+        evaluators.push_back(kadoka::alpha_beta::make_evaluator_from_spec(std::string(name) + "=1"));
+    }
+    const auto position = kadoka::shogi::Position::from_sfen(sfen);
+    std::vector<std::pair<std::string, std::string>> entries;
+    for (const auto& move : kadoka::shogi::generate_legal_moves(position)) {
+        const auto child = position.after_move(move);
+        std::string values;
+        for (const auto& evaluator : evaluators) {
+            if (!values.empty()) {
+                values += ',';
+            }
+            values += std::to_string(evaluator->evaluate(child));
+        }
+        entries.emplace_back(kadoka::shogi::move_to_usi(move), values);
+    }
+    std::sort(entries.begin(), entries.end());
+    if (entries.empty()) {
+        return "none";
+    }
+    std::string line;
+    for (const auto& [move, values] : entries) {
+        if (!line.empty()) {
+            line += ' ';
+        }
+        line += move + ':' + values;
+    }
+    return line;
+}
+
+// {
 //   "責務": {"split_tabs": "タブ区切りの行を語の列にする（SFEN は空白を含むため、区切りはタブにする）"},
 //   "引数": {"line": "タブ区切りの 1 行"},
 //   "戻り値": {"fields": "タブで分けた語の列"}
@@ -137,6 +181,7 @@ std::vector<std::string> split_tabs(const std::string& line) {
 //   "補足": [
 //     "legal\t<SFEN>、terminal\t<SFEN>、check\t<SFEN> を受け付ける",
 //     "apply\t<SFEN>\t<USI着手> を受け付ける",
+//     "features\t<SFEN> を受け付ける（各合法手の後の評価項目の値）",
 //     "search\t<SFEN>\t<深さ>\t<ノード上限>\t<評価関数の spec> を受け付ける"
 //   ]
 // }
@@ -160,6 +205,9 @@ std::string handle_line(const std::string& line) {
                 return "ERR depth and nodes must be 1 or more";
             }
             return search_line(fields[1], depth, nodes, fields[4]);
+        }
+        if (command == "features" && fields.size() == 2) {
+            return features_line(fields[1]);
         }
         if (command == "check" && fields.size() == 2) {
             const auto position = kadoka::shogi::Position::from_sfen(fields[1]);
