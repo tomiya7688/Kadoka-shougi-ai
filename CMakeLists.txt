@@ -363,6 +363,34 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_trap_nezumi_test COMMAND kadoka_trap_nezumi_test)
 endif()
 
+# { 責務: [kadoka_trap_nezumi_board: 盤面から候補手・応手を作り、棋譜から観測を取り出す Core adapter を提供する（#307）], 依存: [kadoka_trap_nezumi] [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_trap_nezumi_board tools/trap_nezumi/src/board_adapter.cpp)
+target_include_directories(kadoka_trap_nezumi_board PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trap_nezumi/include)
+target_link_libraries(kadoka_trap_nezumi_board PUBLIC kadoka_trap_nezumi kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_trap_nezumi_board_test: 盤面アダプタの応手キー・候補生成・棋譜からの観測抽出・不正入力を検証する], 依存: [kadoka_trap_nezumi_board] }
+  add_executable(kadoka_trap_nezumi_board_test tests/trap_nezumi_board_test.cpp)
+  target_link_libraries(kadoka_trap_nezumi_board_test PRIVATE kadoka_trap_nezumi_board)
+  add_test(NAME kadoka_trap_nezumi_board_test COMMAND kadoka_trap_nezumi_board_test)
+endif()
+
+# { 責務: [kadoka_trap_nezumi_usi: 盤面アダプタと相手モデルで手を選ぶ USI エンジンの実行ファイルを作る（#307）], 依存: [kadoka_trap_nezumi_board] }
+add_executable(kadoka_trap_nezumi_usi tools/trap_nezumi/usi/main.cpp)
+target_link_libraries(kadoka_trap_nezumi_usi PRIVATE kadoka_trap_nezumi_board)
+
+# { 責務: [kadoka_trap_nezumi_registration: トラップネズミの公式個体を共通 ParticipantRegistry へ登録できる情報を作る（#307）], 依存: [kadoka_shogi_best_manifest] }
+add_library(kadoka_trap_nezumi_registration tools/trap_nezumi/src/league_registration.cpp)
+target_include_directories(kadoka_trap_nezumi_registration PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trap_nezumi/include)
+target_link_libraries(kadoka_trap_nezumi_registration PUBLIC kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_trap_nezumi_registration_test: 公式個体が検証を通り、Registry へ登録でき、ID が安定することを検証する], 依存: [kadoka_trap_nezumi_registration] }
+  add_executable(kadoka_trap_nezumi_registration_test tests/trap_nezumi_registration_test.cpp)
+  target_link_libraries(kadoka_trap_nezumi_registration_test PRIVATE kadoka_trap_nezumi_registration)
+  add_test(NAME kadoka_trap_nezumi_registration_test COMMAND kadoka_trap_nezumi_registration_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
