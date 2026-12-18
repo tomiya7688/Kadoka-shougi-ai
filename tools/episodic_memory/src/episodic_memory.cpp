@@ -288,6 +288,32 @@ double EpisodicMemoryStore::harmful_rate() const {
 }
 
 // {
+//   責務: [flagged_entries: 有害率が閾値を超えた経験を、判定数の下限つきで検出する],
+//   処理: [1: 閾値と下限を検査する] [2: 判定数が下限以上で、有害 / 判定数 が閾値を超えた経験の番号を昇順で集める],
+//   引数: [threshold: 有害率の閾値] [min_judged: 判定数の下限],
+//   戻り値: [検出された経験の番号（昇順）],
+//   副作用: [なし],
+//   エラー: [閾値が [0, 1] の外、または下限が0なら std::invalid_argument]
+// }
+std::vector<std::uint64_t> EpisodicMemoryStore::flagged_entries(double threshold, std::uint32_t min_judged) const {
+    require(in_unit_range(threshold, 0.0, 1.0), "有害率の閾値は [0, 1]");
+    require(min_judged >= 1, "判定数の下限は1以上");
+    std::vector<std::uint64_t> out;
+    for (const MemoryEntry& e : entries_) {
+        const std::uint64_t judged = static_cast<std::uint64_t>(e.helpful) + e.harmful;
+        if (judged < min_judged) {
+            continue;
+        }
+        const double rate = static_cast<double>(e.harmful) / static_cast<double>(judged);
+        if (rate > threshold) {
+            out.push_back(e.id);
+        }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+// {
 //   責務: [prune: 上限を超えた分を、利用価値の低い順に削除する],
 //   処理: [
 //     1: 利用価値 = (有益+1)/(判定+2) * 重要度 を求める（ラプラス平滑化）,

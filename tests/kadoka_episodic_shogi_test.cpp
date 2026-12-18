@@ -193,6 +193,10 @@ void test_ab_invariants() {
     check(report.score_low <= report.memory_score && report.memory_score <= report.score_high,
           "Wilson 区間は得点率を含むはず");
     check(report.games_with_memory >= report.losses_with_memory, "記憶を使った局の負けは局数以下");
+    check(report.accepted_decisions <= report.hit_decisions, "採用の手数は候補ありの手数以下");
+    check(report.memory_decisions <= report.accepted_decisions, "記憶を使った手は採用の手数以下");
+    check(report.harmful_rate >= 0.0 && report.harmful_rate <= 1.0, "有害率は [0, 1]");
+    check(report.flagged_entries <= report.memory_entries, "検出数は記憶件数以下");
     expect_throw<std::invalid_argument>(
         [&] {
             sh::AbConfig bad = config;

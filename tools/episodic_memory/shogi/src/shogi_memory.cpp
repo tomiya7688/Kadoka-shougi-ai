@@ -209,6 +209,9 @@ MemoryRootAdvisor::MemoryRootAdvisor(const EpisodicMemoryStore& store, AdvisorCo
 RootAdvice MemoryRootAdvisor::advise(const Position& position) const {
     RootAdvice advice;
     const RetrievalPlan plan = plan_retrieval(config_.budget, config_.top_k);
+    if (config_.extension_plies < 0) {
+        throw std::invalid_argument("延長の手数は0以上");
+    }
     if (!plan.run) {
         advice.reason = plan.reason;
         return advice;
@@ -228,9 +231,11 @@ RootAdvice MemoryRootAdvisor::advise(const Position& position) const {
             validate_retrieval(*entry, hit.similarity, legal, config_.current_model_version, config_.validator);
         if (verdict.accepted) {
             accepted.push_back(AcceptedMemory{entry->played_action, verdict.applicability, entry->result});
+            advice.accepted_entries.emplace_back(entry->id, entry->played_action);
         }
     }
     advice.accepted = accepted.size();
+    advice.hits = hits.size();
 
     BaseEvaluation base;
     base.legal_actions = legal;
@@ -250,8 +255,9 @@ RootAdvice MemoryRootAdvisor::advise(const Position& position) const {
     }
     advice.used_memory = true;
     advice.extended_moves = extended;
-    advice.root_extension = [extended](const Move& move) {
-        return std::binary_search(extended.begin(), extended.end(), action_id(move)) ? 1 : 0;
+    const int plies = config_.extension_plies;
+    advice.root_extension = [extended, plies](const Move& move) {
+        return std::binary_search(extended.begin(), extended.end(), action_id(move)) ? plies : 0;
     };
     return advice;
 }
@@ -322,6 +328,8 @@ GameRecord play_game(const Position& start, const SelfPlayer& black, const SelfP
         played.used_memory = advice.used_memory;
         played.nodes = result.nodes;
         played.accepted = advice.accepted;
+        played.hits = advice.hits;
+        played.accepted_entries = advice.accepted_entries;
         record.plies.push_back(played);
 
         position = position.after_move(*result.best_move);

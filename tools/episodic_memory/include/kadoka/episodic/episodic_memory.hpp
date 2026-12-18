@@ -178,6 +178,19 @@ class EpisodicMemoryStore {
     double harmful_rate() const;
 
     // {
+    //   責務: [flagged_entries: 判定の回数が下限以上あり、有害率が閾値を超えた経験の番号を返す（エントリごとの有害監視）],
+    //   処理: [
+    //     1: 各経験の判定数（有益 + 有害）が min_judged 以上かを確かめる,
+    //     2: 有害 / 判定数 が threshold を超えた経験を番号の昇順で集める
+    //   ],
+    //   引数: [threshold: 有害率の閾値 [0, 1]] [min_judged: 判定数の下限（1以上）],
+    //   戻り値: [検出された経験の番号（昇順）],
+    //   副作用: [なし],
+    //   エラー: [範囲外の閾値・判定数0は std::invalid_argument]
+    // }
+    [[nodiscard]] std::vector<std::uint64_t> flagged_entries(double threshold, std::uint32_t min_judged) const;
+
+    // {
     //   責務: [prune: 上限を超えた分を、利用実績と重要度の低い順に削除する],
     //   処理: [
     //     1: 有益率（ラプラス平滑化）と重要度の積で利用価値を求める,

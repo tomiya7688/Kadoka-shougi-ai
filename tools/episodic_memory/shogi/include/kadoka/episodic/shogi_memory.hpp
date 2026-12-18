@@ -11,6 +11,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kadoka::episodic::shogi {
@@ -96,6 +97,8 @@ struct AdvisorConfig {
     // 既定の締切は 50 ms（1手あたりの検索に許す時間の仮値。実測による定義は #314 の残件として #498 で行う）
     RetrievalBudget budget{50.0, 0.0, true};
     RetrievalFilter filter{};
+    // 採用された手に与える根の延長（手数）。0 なら延長しない（検査用）
+    int extension_plies = 1;
 };
 
 // {
@@ -112,6 +115,10 @@ struct RootAdvice {
     bool used_memory = false;
     std::string reason;
     std::size_t accepted = 0;
+    // 検索で得た経験の件数（検証の前）。候補があるのに採用されなかった場合の切り分けに使う
+    std::size_t hits = 0;
+    // 採用された経験の番号と着手番号。対局後のエントリごとの有益・有害の記録に使う
+    std::vector<std::pair<std::uint64_t, std::uint32_t>> accepted_entries;
     std::function<int(const kadoka::shogi::Move&)> root_extension{};
     std::vector<std::uint32_t> extended_moves;
 };
@@ -173,6 +180,8 @@ struct PlayedMove {
     bool used_memory = false;
     std::uint64_t nodes = 0;
     std::size_t accepted = 0;
+    std::size_t hits = 0;
+    std::vector<std::pair<std::uint64_t, std::uint32_t>> accepted_entries;
 };
 
 // {

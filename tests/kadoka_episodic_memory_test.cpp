@@ -602,6 +602,40 @@ void test_checkpoint_roundtrip() {
 }
 
 // {
+//   責務: [test_harm_flagging: エントリごとの有害率の検出（閾値・判定数の下限・境界）を検証する],
+//   処理: [1: 有害・有益の判定数が異なる4件を作る] [2: 閾値と下限を変えて検出結果を確認する] [3: 範囲外の引数を拒否する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_harm_flagging() {
+    EpisodicMemoryStore store(2);
+    const auto all_harm = store.add(make_entry(21, 1, {1.0f, 0.0f}));
+    const auto all_help = store.add(make_entry(22, 1, {0.0f, 1.0f}));
+    const auto one_harm = store.add(make_entry(23, 1, {1.0f, 1.0f}));
+    const auto half = store.add(make_entry(24, 1, {1.0f, -1.0f}));
+    for (int i = 0; i < 3; ++i) {
+        store.record_outcome(all_harm, 2);
+        store.record_outcome(all_help, 1);
+    }
+    store.record_outcome(one_harm, 2);
+    store.record_outcome(half, 1);
+    store.record_outcome(half, 1);
+    store.record_outcome(half, 2);
+    store.record_outcome(half, 2);
+
+    const auto strict = store.flagged_entries(0.5, 2);
+    check(strict.size() == 1 && strict[0] == all_harm, "判定3以上で有害率0.5超は all_harm だけのはず");
+    const auto loose = store.flagged_entries(0.5, 1);
+    check(loose.size() == 2 && loose[0] == all_harm && loose[1] == one_harm,
+          "判定1以上では one_harm も検出するはず（昇順）");
+    check(store.flagged_entries(0.5, 4).empty(), "判定数の下限を超えると検出しないはず");
+    check(store.flagged_entries(1.0, 1).empty(), "閾値 1 は超えないので検出しないはず");
+    expect_throw<std::invalid_argument>([&] { (void)store.flagged_entries(1.5, 1); }, "閾値 1.5 は拒否すべき");
+    expect_throw<std::invalid_argument>([&] { (void)store.flagged_entries(0.5, 0); }, "判定数の下限 0 は拒否すべき");
+    (void)half;
+}
+
+// {
 //   責務: [main: 埋め込み内積・保存・検索・検証・融合・保存価値の検査を順に実行する],
 //   処理: [1: 各検査を実行する] [2: 失敗があれば終了コード1を返す],
 //   引数: [],
@@ -622,6 +656,7 @@ int main() {
         test_ann_recall();
         test_merge_redundant();
         test_checkpoint_roundtrip();
+        test_harm_flagging();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_episodic_memory_test failed: " << error.what() << '\n';
         return 1;
