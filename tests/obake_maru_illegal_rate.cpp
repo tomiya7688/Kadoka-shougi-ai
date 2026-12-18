@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -69,6 +70,8 @@ struct Stats {
     std::uint64_t in_check_pseudo = 0;
     std::uint64_t in_check_stops = 0;
     std::uint64_t stop_turns = 0;
+    // 試行上限で止まった対局の拒否の内訳（原因別）
+    std::map<std::string, std::uint64_t> stopped_kinds;
 };
 
 // 見落とし設定（測定の切り分けに使う。main で引数から決める）
@@ -128,6 +131,56 @@ void classify_rejection(const Position& position, const std::string& usi, Stats&
 }
 
 // {
+//   責務: [rejection_kind: 拒否された提案の原因を、停止の切り分け用の名前で返す],
+//   処理: [
+//     1: 打ちなら、歩で自分の歩がある筋なら nifu、それ以外は drop_other
+//     2: 盤上の移動で、途中に駒があれば slide_blocked（敵駒を越えた滑り）
+//     3: 擬似合法手に含まれれば check_or_pin、それ以外は other_geometry
+//   ],
+//   引数: [position: 提案時の局面] [usi: 拒否された提案の USI]
+//   戻り値: [kind: 原因の名前]
+// }
+std::string rejection_kind(const Position& position, const std::string& usi) {
+    if (usi.size() < 4) {
+        return "unknown";
+    }
+    const Color side = position.side_to_move();
+    if (usi[1] == '*') {
+        if (usi[0] == 'P') {
+            const std::uint8_t file = static_cast<std::uint8_t>(usi[2] - '0');
+            for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+                const Piece piece = position.at(Square{file, rank});
+                if (piece.type == PieceType::Pawn && piece.color == side) {
+                    return "nifu";
+                }
+            }
+        }
+        return "drop_other";
+    }
+    const int from_file = usi[0] - '0';
+    const int from_rank = usi[1] - 'a' + 1;
+    const int to_file = usi[2] - '0';
+    const int to_rank = usi[3] - 'a' + 1;
+    const int df = (to_file > from_file) - (to_file < from_file);
+    const int dr = (to_rank > from_rank) - (to_rank < from_rank);
+    int f = from_file + df;
+    int r = from_rank + dr;
+    while (f != to_file || r != to_rank) {
+        if (!position.at(Square{static_cast<std::uint8_t>(f), static_cast<std::uint8_t>(r)}).empty()) {
+            return "slide_blocked";
+        }
+        f += df;
+        r += dr;
+    }
+    for (const Move& move : generate_pseudo_legal_moves(position)) {
+        if (move_to_usi(move) == usi) {
+            return "check_or_pin";
+        }
+    }
+    return "other_geometry";
+}
+
+// {
 //   責務: [play_games: 固定条件で、まるの対局を複数回進めて集計する],
 //   処理: [
 //     1: seed ごとにまるを作り、先手（まる）と後手（乱数で合法手を指す相手）で対局する
@@ -162,6 +215,9 @@ void play_games(std::uint64_t games, std::uint32_t max_plies, Stats& stats) {
                 }
                 if (outcome.status == MaruTurnStatus::RetryLimitReached) {
                     stats.stop_turns += 1;
+                    for (const MaruRejectedActionRecord& record : outcome.rejected_actions) {
+                        stats.stopped_kinds[rejection_kind(position, record.proposed_usi)] += 1;
+                    }
                 }
                 stats.illegal += outcome.rejected_actions.size();
                 for (const MaruRejectedActionRecord& record : outcome.rejected_actions) {
@@ -242,6 +298,11 @@ int main(int argc, char** argv) {
               << " in_check_pseudo_legal_rejections=" << stats.in_check_pseudo << "\n";
     std::cout << "not_in_check_illegal_rate_percent=" << out_check_rate << " stopped_turns=" << stats.stop_turns
               << " stopped_in_check=" << stats.in_check_stops << "\n";
+    std::cout << "stopped_rejections";
+    for (const auto& [kind, count] : stats.stopped_kinds) {
+        std::cout << " " << kind << "=" << count;
+    }
+    std::cout << "\n";
     std::cout << "rejected_by_check_or_pin=" << stats.rejected_check_or_pin
               << " rejected_by_geometry=" << stats.rejected_geometry << " rejected_drop=" << stats.rejected_drop
               << "\n";

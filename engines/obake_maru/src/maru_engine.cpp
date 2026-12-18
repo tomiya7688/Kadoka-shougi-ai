@@ -122,7 +122,8 @@ SearchResult MaruEngine::search(const Position& position, const SearchLimits& li
     for (const MaruCandidate& candidate : generated) {
         MaruCandidateTrace entry;
         entry.move_usi = move_to_usi(candidate.move);
-        entry.rejected_by_maru = retry_.is_rejected(position, candidate.move);
+        entry.rejected_by_maru =
+            retry_.is_rejected(position, candidate.move) || retry_.is_excluded_by_learning(position, candidate.move);
         if (!entry.rejected_by_maru) {
             pending.push_back(candidate);
             pending_entry.push_back(trace.candidates.size());
