@@ -19,7 +19,7 @@ from learning_core.device import resolve_device  # noqa: E402
 from learning_core.trainer import save_checkpoint  # noqa: E402
 
 FEATURES = 8
-HIDDEN = 32  # #325 仮の値
+HIDDEN = 32  # #325 仮の値（既定。--hidden で変える）
 OUTPUT_SCALE = 10.0  # #325 仮の値（個体数の出力を 10 倍の単位で学習する）
 TEST_MODULO = 5  # #325 仮の値（game % 5 == 0 を検証に使う）
 
@@ -43,6 +43,27 @@ def load_rows(paths):
                 row["game"] = file_index * 100000 + row["game"]
                 (test if row["game"] % TEST_MODULO == 0 else train).append(row)
     return train, test
+
+
+# {
+#   "責務": "load_all: 複数の JSON Lines を全行読む（検証を別データで行うときに使う）",
+#   "処理": ["1: ファイルごとに1行ずつ JSON として読む", "2: 局の識別子はファイル番号を含めて付け直す"],
+#   "引数": {"paths": "データファイルの列"},
+#   "戻り値": "全行のリスト",
+#   "副作用": "ファイルを読む",
+#   "エラー": "形式が違えば json のエラー"
+# }
+def load_all(paths):
+    rows = []
+    for file_index, path in enumerate(paths):
+        with Path(path).open(encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                row["game"] = file_index * 100000 + row["game"]
+                rows.append(row)
+    return rows
 
 
 # {
@@ -71,14 +92,16 @@ def standardize(rows):
 #   "副作用": "なし",
 #   "エラー": "なし"
 # }
-def export_text(layers, means, stds):
+def export_text(layers, means, stds, target="absolute"):
     w1, b1, w2, b2 = layers
-    new_w1 = [[w1[h][f] / stds[f] for f in range(FEATURES)] for h in range(HIDDEN)]
-    new_b1 = [b1[h] - sum(w1[h][f] * means[f] / stds[f] for f in range(FEATURES)) for h in range(HIDDEN)]
-    new_w2 = [[w2[o][h] * (OUTPUT_SCALE if o < 2 else 1.0) for h in range(HIDDEN)] for o in range(4)]
+    hidden = len(b1)
+    new_w1 = [[w1[h][f] / stds[f] for f in range(FEATURES)] for h in range(hidden)]
+    new_b1 = [b1[h] - sum(w1[h][f] * means[f] / stds[f] for f in range(FEATURES)) for h in range(hidden)]
+    new_w2 = [[w2[o][h] * (OUTPUT_SCALE if o < 2 else 1.0) for h in range(hidden)] for o in range(4)]
     new_b2 = [b2[o] * (OUTPUT_SCALE if o < 2 else 1.0) for o in range(4)]
     numbers = [v for row in new_w1 for v in row] + new_b1 + [v for row in new_w2 for v in row] + new_b2
-    head = f"sakeyoi_forecast_v1 {FEATURES} {HIDDEN}"
+    version = "sakeyoi_forecast_v2" if target == "residual" else "sakeyoi_forecast_v1"
+    head = f"{version} {FEATURES} {hidden}"
     return head + "\n" + " ".join(repr(float(v)) for v in numbers) + "\n"
 
 
@@ -97,39 +120,59 @@ def main(argv=None) -> int:
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--device", default="auto")
+    parser.add_argument("--target", choices=["absolute", "residual"], default="absolute")
+    parser.add_argument("--loss", choices=["mse", "l1"], default="mse")
+    parser.add_argument("--hidden", type=int, default=HIDDEN)
+    parser.add_argument("--batch", type=int, default=256, help="ミニバッチの大きさ（#325 仮の値）")
+    parser.add_argument("--eval", type=Path, nargs="*", default=None,
+                        help="指定すると検証は別のデータ（全行）で行う（学習の構成を選ぶ検証と分けるため）")
     args = parser.parse_args(argv)
 
     train_rows, test_rows = load_rows(args.data)
+    if args.eval:
+        test_rows = load_all(args.eval)
     if not train_rows or not test_rows:
         print("学習か検証のデータが空です", file=sys.stderr)
         return 1
 
     device = resolve_device(args.device)
     torch = device.torch
+    # 小さい MLP はスレッドを増やすと遅くなる（計測で 1 スレッドが速い）。非正規化数は CPU で極端に遅いため 0 に丸める。
+    torch.set_num_threads(1)
+    torch.set_flush_denormal(True)
     torch.manual_seed(args.seed)
     means, stds = standardize(train_rows)
+
+    residual = args.target == "residual"
 
     def tensors(rows):
         x = torch.tensor([[(r["x"][f] - means[f]) / stds[f] for f in range(FEATURES)] for r in rows],
                          dtype=torch.float32, device=device.torch_device)
-        y = torch.tensor([[r["own_k"] / OUTPUT_SCALE, r["enemy_k"] / OUTPUT_SCALE, r["gain"], r["collapse"]]
-                          for r in rows], dtype=torch.float32, device=device.torch_device)
+        # 残差の形式では、出力は現在値からの増減（個体数の単位を OUTPUT_SCALE で割る）。
+        own_base = [r["own_t"] if residual else 0 for r in rows]
+        enemy_base = [r["enemy_t"] if residual else 0 for r in rows]
+        y = torch.tensor([[(r["own_k"] - ob) / OUTPUT_SCALE, (r["enemy_k"] - eb) / OUTPUT_SCALE,
+                           r["gain"], r["collapse"]]
+                          for r, ob, eb in zip(rows, own_base, enemy_base)],
+                         dtype=torch.float32, device=device.torch_device)
         return x, y
 
     x_train, y_train = tensors(train_rows)
     x_test, y_test = tensors(test_rows)
-    model = torch.nn.Sequential(torch.nn.Linear(FEATURES, HIDDEN), torch.nn.ReLU(),
-                                torch.nn.Linear(HIDDEN, 4)).to(device.torch_device)
+    model = torch.nn.Sequential(torch.nn.Linear(FEATURES, args.hidden), torch.nn.ReLU(),
+                                torch.nn.Linear(args.hidden, 4)).to(device.torch_device)
     opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
-    mse = torch.nn.MSELoss()
+    mse = torch.nn.MSELoss() if args.loss == "mse" else torch.nn.L1Loss()
     bce = torch.nn.BCEWithLogitsLoss()
 
     def loss_of(x, y):
         out = model(x)
         return mse(out[:, :2], y[:, :2]) + bce(out[:, 2:], y[:, 2:])
 
-    batch = 256  # #325 仮の値
-    for _ in range(args.epochs):
+    batch = args.batch
+    import time
+    started = time.time()
+    for epoch in range(args.epochs):
         order = torch.randperm(x_train.shape[0], device=device.torch_device)
         for start in range(0, x_train.shape[0], batch):
             idx = order[start:start + batch]
@@ -137,11 +180,17 @@ def main(argv=None) -> int:
             loss = loss_of(x_train[idx], y_train[idx])
             loss.backward()
             opt.step()
+        print(f"epoch {epoch + 1}/{args.epochs} 経過 {time.time() - started:.0f} 秒", file=sys.stderr, flush=True)
 
     with torch.no_grad():
         out = model(x_test)
-        own_pred = out[:, 0] * OUTPUT_SCALE
-        enemy_pred = out[:, 1] * OUTPUT_SCALE
+        own_base_t = torch.tensor([r["own_t"] for r in test_rows], dtype=torch.float32, device=device.torch_device)
+        enemy_base_t = torch.tensor([r["enemy_t"] for r in test_rows], dtype=torch.float32,
+                                    device=device.torch_device)
+        base_own = own_base_t if residual else 0.0
+        base_enemy = enemy_base_t if residual else 0.0
+        own_pred = out[:, 0] * OUTPUT_SCALE + base_own
+        enemy_pred = out[:, 1] * OUTPUT_SCALE + base_enemy
         own_true = torch.tensor([r["own_k"] for r in test_rows], dtype=torch.float32, device=device.torch_device)
         enemy_true = torch.tensor([r["enemy_k"] for r in test_rows], dtype=torch.float32,
                                   device=device.torch_device)
@@ -164,13 +213,16 @@ def main(argv=None) -> int:
         model[2].bias.detach().cpu().tolist(),
     ]
     args.out.mkdir(parents=True, exist_ok=True)
-    text = export_text(layers, means, stds)
+    text = export_text(layers, means, stds, args.target)
     (args.out / "forecast_model.txt").write_text(text, encoding="utf-8")
     save_checkpoint(args.out / "forecast.ckpt", device, model, opt,
                     {"epochs": args.epochs, "seed": args.seed, "train_rows": len(train_rows),
                      "test_rows": len(test_rows)})
     metrics = {
         "device": device.describe(),
+        "config": {"target": args.target, "loss": args.loss, "hidden": args.hidden, "epochs": args.epochs,
+                   "data": [str(p) for p in args.data], "eval": [str(p) for p in (args.eval or [])],
+                   "seed": args.seed},
         "train_rows": len(train_rows),
         "test_rows": len(test_rows),
         "test_mae_model": model_mae,

@@ -1,3 +1,4 @@
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/population/analysis_records.hpp"
 #include "kadoka/population/capture_analysis.hpp"
 #include "kadoka/population/capture_chain.hpp"
@@ -6,11 +7,13 @@
 #include "kadoka/population/population.hpp"
 #include "kadoka/population/population_search.hpp"
 #include "kadoka/population/pvs_search.hpp"
+#include "kadoka/population/registration.hpp"
 #include "kadoka/population/telemetry.hpp"
 
 #include <cstddef>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -461,8 +464,69 @@ void test_training_record_and_league_metrics() {
   "副作用": "なし",
   "エラー": "期待と違えば std::runtime_error"
 } */
+/* {
+  "責務": "test_residual_forecast_format: 増減の形式（v2）は現在値を足して絶対値にし、絶対値の形式（v1）はそのまま使うことを検証する",
+  "処理": ["1: 同じ重みを v1 と v2 で読む", "2: 局面の盤上と持ち駒の数を足した値が、v2 の予測に入ることを確かめる", "3: v1 は出力の値そのままであることを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_residual_forecast_format() {
+    const std::string body = "0 0 0 0 0 0 0 0\n1\n0 0 0 0\n3 1 0 0\n";
+    const auto absolute = kadoka::population::ForecastModel::from_text("sakeyoi_forecast_v1 8 1\n" + body);
+    const auto residual = kadoka::population::ForecastModel::from_text("sakeyoi_forecast_v2 8 1\n" + body);
+    const auto features = kadoka::population::forecast_features(Position::startpos());
+    require(absolute.predict(features).own_future == 3.0, "v1 uses the output as is");
+    require(residual.predict(features).own_future == 3.0 + features[0] + features[1], "v2 adds the current own count");
+    require(residual.predict(features).enemy_future == 1.0 + features[2] + features[3],
+            "v2 adds the current enemy count");
+    require(residual.digest() != absolute.digest(), "the two formats have different digests");
+    bool rejected = false;
+    try {
+        (void)kadoka::population::ForecastModel::from_text("sakeyoi_forecast_v3 8 1\n" + body);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "an unknown forecast format is rejected");
+}
+
+/* {
+  "責務": "test_registration_connects_to_participant_registry: 公式AIと参照変種を共通の ParticipantRegistry に登録でき、保存・復元と重複拒否が動くことを検証する",
+  "処理": ["1: 登録して個体数（公式1＋参照変種）を確かめる", "2: 保存して復元し、同じ byte 列になることを確かめる", "3: 同じ個体の再登録が拒否されることを確かめる", "4: 個体の ID が sha256 接頭辞を持つことを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_registration_connects_to_participant_registry() {
+    kadoka::best::ParticipantRegistry registry;
+    const std::size_t count = kadoka::population::register_sakeyoi_participants(registry);
+    require(count == 1 + kadoka::population::reference_variants().size(), "official and reference participants");
+    require(registry.participants().size() == count, "every participant is stored");
+    const std::string text = kadoka::best::serialize_registry(registry);
+    const auto restored = kadoka::best::deserialize_registry(text);
+    require(kadoka::best::serialize_registry(restored) == text, "registry round trip is byte-identical");
+    bool rejected = false;
+    try {
+        kadoka::population::register_sakeyoi_participants(registry);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "a duplicate participant is rejected");
+    for (const auto& [id, participant] : registry.participants()) {
+        require(id.rfind("sha256:", 0) == 0, "participant id has the sha256 prefix");
+        require(participant.family == kadoka::population::kSakeyoiFamily, "family is the sakeyoi family");
+    }
+    kadoka::population::SakeyoiConfig learned;
+    learned.evaluator = kadoka::population::EvaluatorKind::Learned;
+    const auto participant = kadoka::population::make_participant("learned", learned, "digest123");
+    require(participant.kind == kadoka::best::ParticipantKind::experimental, "learned variant is experimental");
+    require(participant.model_version == "digest123", "learned variant records the model digest");
+}
+
 void test_learned_evaluator_text_model() {
-    const std::string text = "sakeyoi_forecast_v1 8 1\n"
+    const std::string text = "sakeyoi_forecast_v2 8 1\n"
                              "0 0 0 0 0 0 0 0\n"
                              "1\n"
                              "0 0 0 0\n"
@@ -470,7 +534,7 @@ void test_learned_evaluator_text_model() {
     const auto model = kadoka::population::ForecastModel::from_text(text);
     require(!model.digest().empty(), "model has a digest");
     const kadoka::population::LearnedPopulationEvaluator evaluator(model);
-    require(evaluator.evaluate(Position::startpos()) == 200, "fixed outputs give 200");
+    require(evaluator.evaluate(Position::startpos()) == 50, "the learned term is clamped to 50 points");
 
     bool rejected = false;
     try {
@@ -585,6 +649,8 @@ int main() {
         test_capture_chain_and_lifecycle();
         test_training_record_and_league_metrics();
         test_learned_evaluator_text_model();
+        test_residual_forecast_format();
+        test_registration_connects_to_participant_registry();
         test_engine_identity_phase_and_variants();
         test_king_aware_and_sacrifice_roi();
     } catch (const std::exception& error) {

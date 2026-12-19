@@ -19,10 +19,13 @@ namespace kadoka::population {
 
 namespace {
 
-constexpr std::string_view kHeader = "sakeyoi_forecast_v1";
-constexpr int kGainWeight = 50;     // #325 仮の値
-constexpr int kCollapseWeight = 50; // #325 仮の値
+constexpr std::string_view kHeader = "sakeyoi_forecast_v1";         // #325 仮の形式（絶対値の予測）
+constexpr std::string_view kHeaderResidual = "sakeyoi_forecast_v2"; // #325 仮の形式（現在値からの増減の予測）
+constexpr int kGainWeight = 50;                                     // #325 仮の値
+constexpr int kCollapseWeight = 50;                                 // #325 仮の値
 constexpr int kPerPieceScale = 100; // #325 仮の値（population.hpp の既定の per_piece と同じ）
+// 学習型の項の上限（評価値の点）。正確な個体数の差（1個体＝100点）を覆さないように、学習の項は±50点に挟む。#325 仮の値。
+constexpr double kMaxLearnedTerm = 50.0;
 
 /* {
   "責務": "fnv1a64_hex: テキストの FNV-1a 64 bit を 16 進の文字列にする",
@@ -83,13 +86,14 @@ ForecastModel ForecastModel::from_text(std::string_view text) {
     std::string name;
     int features = 0;
     int hidden = 0;
-    if (!(in >> name >> features >> hidden) || name != kHeader)
+    if (!(in >> name >> features >> hidden) || (name != kHeader && name != kHeaderResidual))
         throw std::invalid_argument("forecast model header is invalid");
     if (features != kForecastFeatureCount || hidden < 1 || hidden > 1024)
         throw std::invalid_argument("forecast model dimensions are invalid");
 
     ForecastModel model;
     model.hidden_ = hidden;
+    model.residual_ = name == kHeaderResidual;
     auto read = [&](std::vector<double>& target, std::size_t count) {
         target.resize(count);
         for (auto& value : target) {
@@ -149,8 +153,9 @@ ForecastOutput ForecastModel::predict(const ForecastFeatures& features) const {
     }
     auto logistic = [](double x) { return 1.0 / (1.0 + std::exp(-x)); };
     ForecastOutput result;
-    result.own_future = out[0];
-    result.enemy_future = out[1];
+    // 増減の形式（v2）では、現在の盤上と持ち駒の数（特徴 0・1 と 2・3）を足して絶対値にする。
+    result.own_future = out[0] + (residual_ ? features[0] + features[1] : 0.0);
+    result.enemy_future = out[1] + (residual_ ? features[2] + features[3] : 0.0);
     result.gain_probability = logistic(out[2]);
     result.collapse_probability = logistic(out[3]);
     return result;
@@ -167,16 +172,22 @@ LearnedPopulationEvaluator::LearnedPopulationEvaluator(ForecastModel model) : mo
 
 /* {
   "責務": "LearnedPopulationEvaluator::evaluate: 局面の予測から、手番側の視点の評価値を返す",
-  "処理": ["1: 特徴と予測を求める", "2: 個体数の予測の差を per_piece 相当（100）倍する", "3: 崩壊の確率を減点し、増加の確率を加点する", "4: ±kPopulationScoreLimit で挟む"],
+  "処理": ["1: 特徴と予測を求める", "2: 現在の個体数の差を per_piece 倍する（正確な値）", "3: 予測の増減と確率の項を作り、±kMaxLearnedTerm（50点）に挟んで加える", "4: ±kPopulationScoreLimit で挟む"],
   "引数": {"position": "評価する局面（変更しない）"},
   "戻り値": "手番側の視点のスコア",
   "副作用": "なし",
   "エラー": "なし"
 } */
 int LearnedPopulationEvaluator::evaluate(const shogi::Position& position) const {
-    const ForecastOutput out = model_.predict(forecast_features(position));
-    const double score = kPerPieceScale * (out.own_future - out.enemy_future) + kGainWeight * out.gain_probability -
-                         kCollapseWeight * out.collapse_probability;
+    const ForecastFeatures features = forecast_features(position);
+    const ForecastOutput out = model_.predict(features);
+    // 個体数の差は正確な現在値を使う。学習の項（増減と確率）は ±kMaxLearnedTerm に挟み、補助としてだけ加える。
+    const double own_now = features[0] + features[1];
+    const double enemy_now = features[2] + features[3];
+    const double learned = kPerPieceScale * ((out.own_future - own_now) - (out.enemy_future - enemy_now)) +
+                           kGainWeight * out.gain_probability - kCollapseWeight * out.collapse_probability;
+    const double score = kPerPieceScale * (own_now - enemy_now) +
+                         std::clamp(learned, -kMaxLearnedTerm, kMaxLearnedTerm);
     const double limit = static_cast<double>(kPopulationScoreLimit);
     return static_cast<int>(std::lround(std::clamp(score, -limit, limit)));
 }

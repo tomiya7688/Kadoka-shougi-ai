@@ -58,9 +58,10 @@ struct ForecastOutput {
     "b1_": "隠れ層のバイアス",
     "w2_": "隠れ層から出力への重み（出力×隠れ層、行優先）",
     "b2_": "出力のバイアス",
+    "residual_": "true なら出力の個体数は現在値（特徴 0・1、2・3）からの増減（sakeyoi_forecast_v2）",
     "digest_": "重みテキストの FNV-1a 64 bit の 16 進表記（設定の identity に使う）"
   },
-  "補足": "テキスト形式は 1 行目に 'sakeyoi_forecast_v1 <特徴数> <隠れ層>'、続けて w1・b1・w2・b2 を空白区切りで並べる"
+  "補足": "テキスト形式は 1 行目に 'sakeyoi_forecast_v1 <特徴数> <隠れ層>'（絶対値）か 'sakeyoi_forecast_v2 <特徴数> <隠れ層>'（増減）、続けて w1・b1・w2・b2 を空白区切りで並べる"
 } */
 class ForecastModel {
   public:
@@ -112,12 +113,13 @@ class ForecastModel {
     std::vector<double> b1_{};
     std::vector<double> w2_{};
     std::vector<double> b2_{};
+    bool residual_{false};
     std::string digest_{};
 };
 
 /* {
   "責務": "LearnedPopulationEvaluator: 予測の自軍・相手の個体数と確率から、手番側の視点の評価値を作る学習型評価関数",
-  "処理": ["1: 特徴と予測を求める", "2: 個体数の予測の差を per_piece 相当（100）倍する", "3: 崩壊の確率を減点し、増加の確率を加点する", "4: ±kPopulationScoreLimit で挟む"],
+  "処理": ["1: 特徴と予測を求める", "2: 現在の個体数の差を per_piece 倍する（正確な値）", "3: 予測の増減と確率の項を作り、±kMaxLearnedTerm（50点）に挟んで加える", "4: ±kPopulationScoreLimit で挟む"],
   "フィールド": {"model_": "予測モデル（生成時に検証済み）"},
   "補足": "係数 100・50 は #325 仮の値。評価値は整数に丸める"
 } */

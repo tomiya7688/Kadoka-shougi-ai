@@ -30,6 +30,8 @@ constexpr int kMaxPlies = 120;
 constexpr int kBaselineDepth = 2;
 constexpr std::int64_t kBaselineNodeLimit = 20000;
 constexpr int kAheadMargin = 2;
+// 実時間の A/B でノード上限を外すための値（時間の上限だけで止める。#325 仮の値）。
+constexpr std::int64_t kUnlimitedNodes = std::int64_t{1} << 40;
 
 /* {
   "責務": "Player: 対局で指す側の名前と着手の関数を保持する",
@@ -42,18 +44,20 @@ struct Player {
 
 /* {
   "責務": "material_baseline: 通常の駒価値評価（既存の MaterialEvaluator）で指す比較の相手を作る",
-  "処理": ["1: 駒価値評価と深さ2の探索を用意する", "2: 最善手を返す関数を作る"],
-  "引数": {},
+  "処理": ["1: 駒価値評価と深さ2の探索を用意する", "2: 時間の上限があればノード上限を外して時間で止める（実時間の A/B）", "3: 最善手を返す関数を作る"],
+  "引数": {"time_ms": "1手の時間の上限（ミリ秒）。なければノード上限で止める"},
   "戻り値": "比較の相手",
   "副作用": "なし",
   "エラー": "なし"
 } */
-Player material_baseline() {
+Player material_baseline(std::optional<std::int64_t> time_ms) {
     static const MaterialEvaluator evaluator{};
-    return Player{"material_d2", [](const Position& position) -> std::optional<Move> {
+    const std::string label = time_ms ? "material_d2_timed" : "material_d2";
+    return Player{label, [time_ms](const Position& position) -> std::optional<Move> {
                       kadoka::alpha_beta::SearchOptions options;
                       options.max_depth = kBaselineDepth;
-                      options.node_limit = kBaselineNodeLimit;
+                      options.node_limit = time_ms ? kUnlimitedNodes : kBaselineNodeLimit;
+                      options.time_limit_ms = time_ms;
                       return kadoka::alpha_beta::AlphaBetaSearch(evaluator).search(position, options).best_move;
                   }};
 }
@@ -130,8 +134,8 @@ GameRecord play_match_game(const Player& subject, const Player& opponent, bool s
 
 /* {
   "責務": "main: 公式AIの変種と比較の相手（駒価値の深さ2）を、色を入れ替えて対局させ、指標を出す",
-  "処理": ["1: 局数（既定 20。#325 仮の値）と学習型のモデル（任意）を読む", "2: 変種ごとに局数だけ対局する（先後を交互にする）", "3: 指標（勝率・先行からの勝ち転換・先行しての敗北）を表示する"],
-  "引数": {"argv[1]": "変種ごとの局数", "argv[2]": "学習型のモデルのファイル（任意）"},
+  "処理": ["1: 局数（既定 20）、学習型のモデル（任意）、--time-ms（任意、実時間の A/B）を読む", "2: 変種ごとに局数だけ対局する（先後を交互にする）。--time-ms のときは調整した時間方針の変種だけを測る", "3: 指標（勝率・先行からの勝ち転換・先行しての敗北）を表示する"],
+  "引数": {"argv[1]": "変種ごとの局数", "argv[2]": "学習型のモデルのファイル（任意、--で始まらない場合）", "--time-ms T": "1手の時間の上限（ミリ秒、任意）"},
   "戻り値": "0 で成功",
   "副作用": "標準出力へ結果を書く",
   "エラー": "モデルの読み込みに失敗すれば例外を捕捉して 1"
@@ -139,37 +143,64 @@ GameRecord play_match_game(const Player& subject, const Player& opponent, bool s
 int main(int argc, char** argv) {
     try {
         const int games = argc > 1 ? std::atoi(argv[1]) : 20;
+        std::optional<std::int64_t> time_ms;
+        std::optional<std::string> model_path;
+        bool only_learned = false;
+        for (int i = 2; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--time-ms" && i + 1 < argc)
+                time_ms = std::atoll(argv[++i]);
+            else if (arg == "--only-learned")
+                only_learned = true;
+            else if (!arg.starts_with("--"))
+                model_path = arg;
+        }
         std::optional<kadoka::population::ForecastModel> model;
-        if (argc > 2)
-            model = kadoka::population::ForecastModel::load(argv[2]);
+        if (model_path)
+            model = kadoka::population::ForecastModel::load(*model_path);
 
         std::vector<std::pair<std::string, SakeyoiConfig>> variants;
+        if (time_ms) {
+            // 実時間の A/B: 調整した時間方針（段階ごとの時間と適応リスク）の変種だけを測る。
+            SakeyoiConfig timed;
+            timed.search = kadoka::population::SearchKind::Pvs;
+            timed.base_depth = 3;
+            timed.risk = kadoka::population::RiskMode::Adaptive;
+            timed.node_limit = kUnlimitedNodes;
+            timed.time_budget_ms = time_ms;
+            variants.push_back({"timed_adaptive_pvs_d3", timed});
+        }
         SakeyoiConfig greedy;
         greedy.search = kadoka::population::SearchKind::PureCountGreedy;
         greedy.base_depth = 1;
         greedy.phase_depth = false;
-        variants.push_back({"greedy", greedy});
+        const bool standard = !time_ms && !only_learned;
+        if (standard)
+            variants.push_back({"greedy", greedy});
         SakeyoiConfig ab;
         ab.search = kadoka::population::SearchKind::AlphaBeta;
         ab.base_depth = 2;
         ab.node_limit = 20000;
-        variants.push_back({"ab_d2", ab});
+        if (standard)
+            variants.push_back({"ab_d2", ab});
         SakeyoiConfig pvs;
         pvs.search = kadoka::population::SearchKind::Pvs;
         pvs.base_depth = 3;
         pvs.node_limit = 20000;
-        variants.push_back({"pvs_d3", pvs});
+        if (standard)
+            variants.push_back({"pvs_d3", pvs});
         SakeyoiConfig adaptive = pvs;
         adaptive.risk = kadoka::population::RiskMode::Adaptive;
-        variants.push_back({"adaptive_pvs_d3", adaptive});
-        if (model) {
+        if (standard)
+            variants.push_back({"adaptive_pvs_d3", adaptive});
+        if (model && !time_ms) {
             SakeyoiConfig learned = pvs;
             learned.base_depth = 2;
             learned.evaluator = kadoka::population::EvaluatorKind::Learned;
             variants.push_back({"learned_pvs_d2", learned});
         }
 
-        const Player baseline = material_baseline();
+        const Player baseline = material_baseline(time_ms);
         for (const auto& [label, config] : variants) {
             const Player subject = sakeyoi_player(label, config, model);
             std::vector<GameRecord> records;

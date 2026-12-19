@@ -411,11 +411,12 @@ add_library(kadoka_shogi_population tools/population/src/population.cpp
                                    tools/population/src/capture_chain.cpp
                                    tools/population/src/learned_evaluator.cpp
                                    tools/population/src/engine.cpp
-                                   tools/population/src/analysis_records.cpp)
+                                   tools/population/src/analysis_records.cpp
+                                   tools/population/src/registration.cpp)
 
 target_include_directories(kadoka_shogi_population PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/population/include)
 
-target_link_libraries(kadoka_shogi_population PUBLIC kadoka_shogi_alpha_beta)
+target_link_libraries(kadoka_shogi_population PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_sakeyoi_ameba_test: 個体数の二重計上なし・捕獲分析・Population探索の詰み優先・telemetry・失敗分類・設定identityを検証する], 依存: [kadoka_shogi_population] }
