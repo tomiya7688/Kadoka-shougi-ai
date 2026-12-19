@@ -403,16 +403,18 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_population: 酒酔いアメーバ（#325）の個体数評価・捕獲分析・Population探索・telemetry・失敗分類を提供する], 依存: [kadoka_shogi_alpha_beta] }
-add_library(kadoka_shogi_population tools/population/src/population.cpp
-                                   tools/population/src/capture_analysis.cpp
-                                   tools/population/src/population_search.cpp
-                                   tools/population/src/telemetry.cpp
-                                   tools/population/src/pvs_search.cpp
-                                   tools/population/src/capture_chain.cpp
-                                   tools/population/src/learned_evaluator.cpp
-                                   tools/population/src/engine.cpp
-                                   tools/population/src/analysis_records.cpp
-                                   tools/population/src/registration.cpp)
+add_library(
+  kadoka_shogi_population
+  tools/population/src/population.cpp
+  tools/population/src/capture_analysis.cpp
+  tools/population/src/population_search.cpp
+  tools/population/src/telemetry.cpp
+  tools/population/src/pvs_search.cpp
+  tools/population/src/capture_chain.cpp
+  tools/population/src/learned_evaluator.cpp
+  tools/population/src/engine.cpp
+  tools/population/src/analysis_records.cpp
+  tools/population/src/registration.cpp)
 
 target_include_directories(kadoka_shogi_population PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/population/include)
 
