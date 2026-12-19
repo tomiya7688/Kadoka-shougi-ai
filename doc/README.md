@@ -96,6 +96,7 @@
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                          |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                       |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索             |
+| [Gaka v1](ai/tree/GAKA_V1.md)                                    | 盤面を絵として描き、ArtScore で手を選ぶ公式AI（一部未実装） |
 
 ## 画面（UI）
 
