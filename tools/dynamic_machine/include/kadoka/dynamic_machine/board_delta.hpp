@@ -251,7 +251,7 @@ inline constexpr double kHighTransitionThreshold = 1.0; // 仮の値。実測後
 {
   "責務": { "dataset_tags": "1着手の変化量から、データセット用のタグを作る" },
   "処理": [
-    "total が threshold 以上なら high_transition を付ける",
+    "総量が0より大きく threshold 以上なら high_transition を付ける",
     "重み付き合計の半分以上を占める成分があれば dominant:成分名 を付ける（総量が0なら付けない）"
   ],
   "引数": {
