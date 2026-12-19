@@ -59,7 +59,7 @@
 | 19  | 神意ゼミの劣等生 ユナ                             | 名前付き | [#316](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/316)                                                               | 未割当 | 未着手 |
 | 20  | タダシサノウタ                                 | 名前付き | [#318](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/318)                                                               | 未割当 | 未着手 |
 | 21  | 不気味な種                                   | 名前付き | [#319](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/319)                                                               | 未割当 | 未着手 |
-| 22  | Doorsへようこそ                              | 名前付き | [#320](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/320)                                                               | 未割当 | 未着手 |
+| 22  | Doorsへようこそ                              | 名前付き | [#320](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/320)                                                               | 未割当 | 一部実装（[設計](../ai/DOORS_WELCOME_V1.md)。完了条件 17 件のうち未達あり） |
 | 23  | あなたはhejkrfikfですか？                       | 名前付き | [#322](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/322)                                                               | 未割当 | 未着手 |
 | 24  | アリの巣                                    | 名前付き | [#324](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/324)                                                               | 未割当 | 未着手 |
 | 25  | 酒酔いアメーバ                                 | 名前付き | [#325](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/325)                                                               | 未割当 | 未着手 |

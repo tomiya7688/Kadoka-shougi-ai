@@ -13,24 +13,44 @@ constexpr std::size_t kBoardMoveActionCount = 81 * 81 * 2;
 // 持駒にできる駒種の数（歩・香・桂・銀・金・角・飛）
 constexpr std::size_t kHandPieceCount = 7;
 
-// {
-//   責務: [マス（筋1〜9・段1〜9）を0〜80の盤インデックスへ変換する]
-//   処理: [(筋-1)*9 + (段-1) を返す]
-//   引数: [square: 変換するマス]
-//   戻り値: [0〜80の盤インデックス]
-//   副作用: [なし]
-// }
+/* {
+  "責務": [
+    "マス（筋1〜9・段1〜9）を0〜80の盤インデックスへ変換する"
+  ],
+  "処理": [
+    "(筋-1)*9 + (段-1) を返す"
+  ],
+  "引数": [
+    "square: 変換するマス"
+  ],
+  "戻り値": [
+    "0〜80の盤インデックス"
+  ],
+  "副作用": [
+    "なし"
+  ]
+} */
 std::size_t square_index(shogi::Square square) {
     return static_cast<std::size_t>(square.file - 1) * 9 + static_cast<std::size_t>(square.rank - 1);
 }
 
-// {
-//   責務: [持駒にできる駒種を、持駒の並び（0〜6）へ変換する]
-//   処理: [歩・香・桂・銀・金・角・飛の順に0〜6を返す]
-//   引数: [type: 駒種]
-//   戻り値: [0〜6の持駒番号。持駒にできない駒種は -1]
-//   副作用: [なし]
-// }
+/* {
+  "責務": [
+    "持駒にできる駒種を、持駒の並び（0〜6）へ変換する"
+  ],
+  "処理": [
+    "歩・香・桂・銀・金・角・飛の順に0〜6を返す"
+  ],
+  "引数": [
+    "type: 駒種"
+  ],
+  "戻り値": [
+    "0〜6の持駒番号。持駒にできない駒種は -1"
+  ],
+  "副作用": [
+    "なし"
+  ]
+} */
 int hand_slot(shogi::PieceType type) {
     switch (type) {
     case shogi::PieceType::Pawn:
@@ -54,13 +74,25 @@ int hand_slot(shogi::PieceType type) {
 
 } // namespace
 
-// {
-//   責務: [局面を Doors の低水準トークンへ変換し、意味付きの評価を加えない]
-//   処理: [盤の81マスを順に読み、駒種と色をトークン化する] [持駒を色と駒種の順に並べる] [手番を0か1で記録する]
-//   引数: [position: 変換する局面（読み取りのみ）]
-//   戻り値: [盤・持駒・手番の固定長トークン]
-//   副作用: [なし]
-// }
+/* {
+  "責務": [
+    "局面を Doors の低水準トークンへ変換し、意味付きの評価を加えない"
+  ],
+  "処理": [
+    "盤の81マスを順に読み、駒種と色をトークン化する",
+    "持駒を色と駒種の順に並べる",
+    "手番を0か1で記録する"
+  ],
+  "引数": [
+    "position: 変換する局面（読み取りのみ）"
+  ],
+  "戻り値": [
+    "盤・持駒・手番の固定長トークン"
+  ],
+  "副作用": [
+    "なし"
+  ]
+} */
 DoorsStateTokens encode_state(const shogi::Position& position) {
     DoorsStateTokens tokens{};
     for (std::uint8_t file = 1; file <= 9; ++file) {
@@ -88,14 +120,27 @@ DoorsStateTokens encode_state(const shogi::Position& position) {
     return tokens;
 }
 
-// {
-//   責務: [合法手1つを行動空間の番号へ変換する]
-//   処理: [盤上の手は、移動元・移動先・成りの有無から番号を作る] [駒打ちは、移動先と持駒の駒種から番号を作る]
-//   引数: [move: 変換する手（合法手であること）]
-//   戻り値: [0以上 kPolicyActionCount 未満の行動番号]
-//   副作用: [なし]
-//   エラー: [駒打ちで持駒にできない駒種（王・成り駒など）を渡すと std::invalid_argument]
-// }
+/* {
+  "責務": [
+    "合法手1つを行動空間の番号へ変換する"
+  ],
+  "処理": [
+    "盤上の手は、移動元・移動先・成りの有無から番号を作る",
+    "駒打ちは、移動先と持駒の駒種から番号を作る"
+  ],
+  "引数": [
+    "move: 変換する手（合法手であること）"
+  ],
+  "戻り値": [
+    "0以上 kPolicyActionCount 未満の行動番号"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "駒打ちで持駒にできない駒種（王・成り駒など）を渡すと std::invalid_argument"
+  ]
+} */
 std::size_t move_to_action_index(const shogi::Move& move) {
     if (!move.is_drop()) {
         const std::size_t from = square_index(*move.from);
@@ -110,13 +155,24 @@ std::size_t move_to_action_index(const shogi::Move& move) {
     return kBoardMoveActionCount + square_index(move.to) * kHandPieceCount + static_cast<std::size_t>(slot);
 }
 
-// {
-//   責務: [局面の合法手を、行動空間上の合法マスクとして返す（ゲームの正しさの基盤。評価知識ではない）]
-//   処理: [generate_legal_moves で合法手を得る] [各手を行動番号へ変換し、該当番号に1を立てる]
-//   引数: [position: 対象局面（読み取りのみ）]
-//   戻り値: [kPolicyActionCount 要素の配列。合法手の番号が1、それ以外は0。合法手が無い局面は全て0]
-//   副作用: [なし]
-// }
+/* {
+  "責務": [
+    "局面の合法手を、行動空間上の合法マスクとして返す（ゲームの正しさの基盤。評価知識ではない）"
+  ],
+  "処理": [
+    "generate_legal_moves で合法手を得る",
+    "各手を行動番号へ変換し、該当番号に1を立てる"
+  ],
+  "引数": [
+    "position: 対象局面（読み取りのみ）"
+  ],
+  "戻り値": [
+    "kPolicyActionCount 要素の配列。合法手の番号が1、それ以外は0。合法手が無い局面は全て0"
+  ],
+  "副作用": [
+    "なし"
+  ]
+} */
 std::vector<std::uint8_t> legal_action_mask(const shogi::Position& position) {
     std::vector<std::uint8_t> mask(kPolicyActionCount, 0);
     for (const shogi::Move& move : shogi::generate_legal_moves(position)) {

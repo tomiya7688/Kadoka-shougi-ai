@@ -39,12 +39,19 @@ DROP_OFFSET = BOARD_ACTIONS
 # 方策の出力次元（kadoka_doors_encoder の kPolicyActionCount と一致）
 POLICY_DIM = BOARD_ACTIONS + SQUARES * 7
 
-# 大きさの既定（ResNet の幅・深さ・ヘッド数）。#320 の初期値。実データでの調整は #320 で行う
+# この行数以下の入力は 1 スレッドで推論する（#320 の初期値）
+SMALL_BATCH_ROWS = 16
+
+# 大きさの既定（ResNet の幅・深さ・ヘッド数）。#320 の初期値。実データでの調整は #320 で行う（large・experimental の値も #320 の初期値）
 SIZE_PRESETS: Dict[str, Dict[str, int]] = {
     "tiny": {"width": 16, "depth": 2, "heads": 2},
     "small": {"width": 32, "depth": 2, "heads": 4},
     "standard": {"width": 64, "depth": 4, "heads": 4},
+    "large": {"width": 128, "depth": 8, "heads": 8},
+    "experimental": {"width": 256, "depth": 12, "heads": 8},
 }
+# 1 エポックの全量学習をする大きさ。large・experimental は 1 ステップの計測だけにする（CPU 時間の制約。#320）
+FULL_TRAIN_SIZES = ("tiny", "small", "standard")
 
 
 # {
@@ -188,12 +195,19 @@ class ModelHandle:
     def evaluate(self, x: np.ndarray, batch: int = 256) -> Tuple[np.ndarray, np.ndarray]:
         torch = self.torch
         logits_parts, value_parts = [], []
-        with torch.no_grad():
-            for start in range(0, x.shape[0], batch):
-                part = torch.from_numpy(x[start : start + batch]).to(self.device)
-                logits, value = self.model(part)
-                logits_parts.append(logits.float().cpu().numpy())
-                value_parts.append(value.float().cpu().numpy())
+        # 小さい入力はスレッド間の同期が支配的になるため 1 スレッドで動かす（#320 の計測で確認）
+        previous_threads = torch.get_num_threads()
+        if x.shape[0] <= SMALL_BATCH_ROWS:
+            torch.set_num_threads(1)
+        try:
+            with torch.no_grad():
+                for start in range(0, x.shape[0], batch):
+                    part = torch.from_numpy(x[start : start + batch]).to(self.device)
+                    logits, value = self.model(part)
+                    logits_parts.append(logits.float().cpu().numpy())
+                    value_parts.append(value.float().cpu().numpy())
+        finally:
+            torch.set_num_threads(previous_threads)
         if not logits_parts:
             return np.zeros((0, POLICY_DIM), np.float32), np.zeros((0,), np.float32)
         return np.concatenate(logits_parts), np.concatenate(value_parts)
@@ -257,21 +271,21 @@ def direct_policy_move(handle: ModelHandle, record: Dict[str, Any]) -> int:
 
 
 # {
-#   "責務": {"fixed_budget_search_move": "方策の上位 budget 手の子局面だけを価値モデルで評価し、最善の手を選ぶ（固定予算の 1 手先読み）"},
+#   "責務": {"fixed_budget_scores": "方策の上位 budget 手の子局面を価値モデルで評価し、親から見た各手の評価値を返す"},
 #   "処理": [
 #     "親の方策で合法手を並べ、上位 budget 手を選ぶ",
-#     "選んだ子局面を 1 回のバッチで評価する",
-#     "子で詰みの手は勝ち（+1）として扱う",
-#     "子の価値の符号を反転して親の評価にし、最大の手を選ぶ（同点は小さい番号）"
+#     "詰みの子は +1、それ以外は 1 回のバッチで評価した子の価値の符号を反転する",
+#     "評価した手だけを辞書に入れる"
 #   ],
 #   "引数": {"handle": "ModelHandle", "record": "doors_tool の局面レコード", "budget": "評価する子局面の数（#320 の初期値）"},
-#   "戻り値": {"index": "選んだ行動番号。合法手が無ければ -1", "nodes": "評価に使った局面数（親を含む）"},
-#   "副作用": "なし"
+#   "戻り値": {"scores": "行動番号 -> 親から見た評価値（-1〜1）の辞書", "nodes": "評価に使った局面数（親を含む）"},
+#   "副作用": "なし",
+#   "エラー": {"ValueError": "budget が 1 未満"}
 # }
-def fixed_budget_search_move(handle: ModelHandle, record: Dict[str, Any], budget: int) -> Tuple[int, int]:
+def fixed_budget_scores(handle: "ModelHandle", record: Dict[str, Any], budget: int) -> Tuple[Dict[int, float], int]:
     legal = record["legal"]
     if not legal:
-        return -1, 0
+        return {}, 0
     if budget < 1:
         raise ValueError("budget は 1 以上にしてください")
     logits, _ = handle.evaluate(encode_batch([record]))
@@ -279,21 +293,62 @@ def fixed_budget_search_move(handle: ModelHandle, record: Dict[str, Any], budget
     ranked = sorted(record["children"], key=lambda c: (-scores[c["index"]], c["index"]))
     chosen = ranked[: min(budget, len(ranked))]
 
-    mate = [c for c in chosen if c["terminal"]]
-    open_children = [c for c in chosen if not c["terminal"]]
     values: Dict[int, float] = {}
-    for c in mate:
-        values[c["index"]] = 1.0
+    open_children = []
+    for c in chosen:
+        if c["terminal"]:
+            values[c["index"]] = 1.0
+        else:
+            open_children.append(c)
     if open_children:
-        child_records = [
-            {"board": c["board"], "hand": c["hand"], "side": c["side"]} for c in open_children
-        ]
+        child_records = [{"board": c["board"], "hand": c["hand"], "side": c["side"]} for c in open_children]
         _, child_values = handle.evaluate(encode_batch(child_records))
         for c, v in zip(open_children, child_values):
             values[c["index"]] = -float(v)
-    best = max(values, key=lambda i: (values[i], -i))
-    return int(best), len(chosen) + 1
+    return values, len(chosen) + 1
 
+
+# {
+#   "責務": {"fixed_budget_search_move": "固定予算の 1 手先読みで最善の手を選ぶ"},
+#   "処理": ["fixed_budget_scores を呼ぶ", "評価値が最大の手を選ぶ（同点は小さい番号）"],
+#   "引数": {"handle": "ModelHandle", "record": "doors_tool の局面レコード", "budget": "評価する子局面の数"},
+#   "戻り値": {"index": "選んだ行動番号。合法手が無ければ -1", "nodes": "評価に使った局面数"},
+#   "副作用": "なし"
+# }
+def fixed_budget_search_move(handle: "ModelHandle", record: Dict[str, Any], budget: int) -> Tuple[int, int]:
+    values, nodes = fixed_budget_scores(handle, record, budget)
+    if not values:
+        return -1, 0
+    best = max(values, key=lambda i: (values[i], -i))
+    return int(best), nodes
+
+
+# {
+#   "責務": {"value_only_move": "全合法手の子局面を価値モデルだけで評価し、最善の手を選ぶ（方策を使わない評価器）"},
+#   "処理": ["全合法手の子局面を 1 回のバッチで評価する", "詰みの子は +1 とする", "評価値が最大の手を選ぶ（同点は小さい番号）"],
+#   "引数": {"handle": "ModelHandle", "record": "doors_tool の局面レコード"},
+#   "戻り値": {"index": "選んだ行動番号。合法手が無ければ -1", "nodes": "評価した子局面の数"},
+#   "副作用": "なし"
+# }
+def value_only_move(handle: "ModelHandle", record: Dict[str, Any]) -> Tuple[int, int]:
+    values, nodes = fixed_budget_scores(handle, record, len(record["children"]) or 1)
+    if not values:
+        return -1, 0
+    best = max(values, key=lambda i: (values[i], -i))
+    return int(best), nodes
+
+
+# {
+#   "責務": {"audit_pure_input": "入力が盤・持駒・手番だけに依存し、他の情報（合法手・子局面・SFEN）に依存しないことを確かめる"},
+#   "処理": ["同じ盤・持駒・手番で、合法手や子局面の内容だけが違うレコードを作る", "入力の平面が一致することを確かめる"],
+#   "引数": {"record": "局面レコード"},
+#   "戻り値": {"ok": "依存していなければ真"},
+#   "副作用": "なし"
+# }
+def audit_pure_input(record: Dict[str, Any]) -> bool:
+    base = {"board": record["board"], "hand": record["hand"], "side": record["side"]}
+    noisy = dict(base, legal=[], children=[], sfen="x", terminal=True)
+    return bool(np.array_equal(encode_planes(base), encode_planes(noisy)))
 
 # {
 #   "責務": {"expert_output": "賢者メリースライム（#16）の Neural Policy/Value Expert として、方策・価値・候補順位・遅延を返す"},

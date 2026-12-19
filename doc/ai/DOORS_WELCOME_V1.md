@@ -42,7 +42,7 @@
 | Policy/Value network | `tools/learning_core/models.py` の ResNet・Transformer・残差 MLP（`ModelSpec` の入力 (44,9,9)、方策 13689） | 達成（CPU） | 価値は tanh の 1 出力。GPU 未確認 |
 | multiple architecture benchmark | `benchmark.py`（3 種類 × 3 大きさ = 9 構成） | 達成（CPU） | 結果は下の表 |
 | fixed-budget search mode | `fixed_budget_search_move` | 達成（CPU） | 方策の上位 budget 手の子局面だけを価値で評価する 1 手先読み。詰みの子は +1 |
-| self-play / dataset training | `selfplay_records`（C++ の `selfplay`）、`build_dataset`、`train_run` | 部分 | ランダム方策の自己対局のみ。モデル方策の自己対局（Expert Iteration）は未実装（依存 #320） |
+| self-play / dataset training | `selfplay_records`（C++ の `selfplay`）、`build_dataset`、`train_run`、`doors_ai.ei.run_expert_iteration` | 達成（CPU・小規模） | ランダム方策とモデル方策（Expert Iteration）の自己対局を検査（`test_expert_iteration_runs_one_generation`）。大規模学習での強さは未確認（#320 の計測で扱う） |
 | scaling benchmark | `SIZE_PRESETS`（tiny・small・standard） | 部分 | 3 大きさのみ計測。large・experimental は未計測（依存 #320） |
 | compute / latency / VRAM 計測 | `measure_cost`、`run.json` の `train_seconds` | 部分 | 遅延・時間・パラメータ数を CPU で計測。VRAM は未計測（GPU 未確認）。FLOPs は未計算（依存 #320） |
 | GTX1080 Standard | `standard` の大きさ | 未達 | GPU が無い（GPU 未確認）。CPU の計測を GPU の結果として書かない |
@@ -110,7 +110,7 @@
 ## 9. 未達と依存
 
 - 完了条件の未達: GTX1080 Standard（GPU 未確認）、AI Pool / League 登録（依存 #302）、不気味な種との比較（依存 #319）。
-- 部分: manifest、Pure 2 件（依存 #317）、self-play（モデル方策の自己対局は依存 #320）、scaling（large・experimental は依存 #320）、計測（VRAM・FLOPs は GPU 未確認と依存 #320）、historical checkpoints（League 登録は依存 #302）、Expert I/F（#16 への接続は依存 #16）。
+- 部分: manifest、Pure 2 件（依存 #317）、scaling（large・experimental は依存 #320）、計測（VRAM・FLOPs は GPU 未確認と依存 #320）、historical checkpoints（League 登録は依存 #302）、Expert I/F（#16 への接続は依存 #16）。
 - 仮の値（#320）: 持駒の上限 18、盤の大きさの初期値、1 シャードの行数 512、検証割合 10%、最大手数 100 と 120、固定予算 8、大きさの幅・深さ・ヘッド数（tiny・small・standard）、学習のエポック数 2。いずれも #320 の初期値で、実データでの調整は #320 で行います。
 
 ## 10. 既存文書との関係

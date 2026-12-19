@@ -28,8 +28,8 @@ VAL_FRACTION = 0.1
 
 
 # {
-#   "責務": {"policy_targets": "合法手を一様に並べた方策の目標行列を作る"},
-#   "処理": ["各レコードの合法手の番号へ 1/len を置く"],
+#   "責務": {"policy_targets": "方策の目標行列を作る（探索由来の pi があればそれ、無ければ合法手の一様分布）"},
+#   "処理": ["pi があれば、その確率を正規化して置く", "無ければ合法手の番号へ 1/len を置く"],
 #   "引数": {"records": "局面レコードの列"},
 #   "戻り値": {"pi": "(N, POLICY_DIM) の float32 行列"},
 #   "副作用": "なし"
@@ -37,6 +37,15 @@ VAL_FRACTION = 0.1
 def policy_targets(records: Sequence[Dict[str, Any]]) -> np.ndarray:
     pi = np.zeros((len(records), POLICY_DIM), dtype=np.float32)
     for row, record in enumerate(records):
+        if "pi" in record:
+            # 探索由来の目標（[行動番号, 確率] の組の一覧）。合計 1 に正規化する
+            total = 0.0
+            for index, prob in record["pi"]:
+                pi[row, index] = prob
+                total += prob
+            if total > 0:
+                pi[row] /= total
+            continue
         legal = record["legal"]
         if legal:
             pi[row, legal] = 1.0 / len(legal)

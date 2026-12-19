@@ -33,7 +33,7 @@ Issue 本文で確認した名前付きAIです（242件の open Issue を判定
 | 神意ゼミの劣等生 ユナ         | [#316](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/316)                                                               | 本文で固有名の1体のAIとして説明                                       |
 | タダシサノウタ             | [#318](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/318)                                                               | 本文で固有名の1体のAIとして説明                                       |
 | 不気味な種               | [#319](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/319)                                                               | 本文で固有名の1体のAIとして説明                                       |
-| Doorsへようこそ          | [#320](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/320)                                                               | 本文で固有名の1体のAIとして説明                                       |
+| Doorsへようこそ          | [#320](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/320)                                                               | 本文で固有名の1体のAIとして説明。一部実装（[設計](../ai/DOORS_WELCOME_V1.md)）、完了ではない（2026-12-18） |
 | あなたはhejkrfikfですか？   | [#322](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/322)                                                               | 本文で固有名の1体のAIとして説明                                       |
 | アリの巣                | [#324](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/324)                                                               | 本文で固有名の1体のAIとして説明                                       |
 | 酒酔いアメーバ             | [#325](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/325)                                                               | 本文で固有名の1体のAIとして説明                                       |
