@@ -11,14 +11,14 @@
 
 ## 対象と対象外
 
-| 項目 | 扱い | 根拠 |
-| --- | --- | --- |
-| Courage ablation（4設定の比較） | 実装 | Issue #376 の完了条件 |
-| Pure / Reference（6件） | 実装 | Issue #376 の完了条件、#317 の命名規約 |
-| benchmark（集計・比較・曲線・JSON） | 実装（局面集合を入力とする集計） | Issue #376 の完了条件 |
-| Fear Meter（GUI） | 対象外。#323 待ちの後続単位 | 利用者の指示 |
-| vs かたいやつ の対局比較 | 後続単位（対局の実行基盤が要る） | 本作業は局面集合の集計まで |
-| Fear selective deepening・Training・Telemetry 拡張 | 対象外（既存の fear_horizon・telemetry を流用し、本作業では変更しない） | 依頼の3項目の範囲外 |
+| 項目                                             | 扱い                                              | 根拠                          |
+| ---------------------------------------------- | ----------------------------------------------- | --------------------------- |
+| Courage ablation（4設定の比較）                       | 実装                                              | Issue #376 の完了条件            |
+| Pure / Reference（6件）                           | 実装                                              | Issue #376 の完了条件、#317 の命名規約 |
+| benchmark（集計・比較・曲線・JSON）                       | 実装（局面集合を入力とする集計）                                | Issue #376 の完了条件            |
+| Fear Meter（GUI）                                | 対象外。#323 待ちの後続単位                                | 利用者の指示                      |
+| vs かたいやつ の対局比較                                 | 後続単位（対局の実行基盤が要る）                                | 本作業は局面集合の集計まで               |
+| Fear selective deepening・Training・Telemetry 拡張 | 対象外（既存の fear_horizon・telemetry を流用し、本作業では変更しない） | 依頼の3項目の範囲外                  |
 
 ## 構成
 
@@ -34,12 +34,12 @@
 
 同じ base（候補手の評価・相手の応手評価・破滅閾値・安全閾値）で、恐れの強さ（paranoia）と重み（fear_weight）だけを変えます。候補手の選択は `fear_adjusted_score(board_value, perceived_fear, fear_weight)` の最大で決めます。
 
-| 設定 | paranoia | fear_weight | 意味 |
-| --- | --- | --- | --- |
-| FEAR_OFF | 0.0 | 0.0 | 恐れを完全に外す（同一 base の基準） |
-| NORMAL_RISK | 0.5 | 0.5 | 平常の慎重さ |
-| COWARD | 1.0 | 0.5 | 公式 default の強さ |
-| EXTREME_PARANOIA | 3.0 | 0.5 | 極端な強さ |
+| 設定               | paranoia | fear_weight | 意味                    |
+| ---------------- | -------- | ----------- | --------------------- |
+| FEAR_OFF         | 0.0      | 0.0         | 恐れを完全に外す（同一 base の基準） |
+| NORMAL_RISK      | 0.5      | 0.5         | 平常の慎重さ                |
+| COWARD           | 1.0      | 0.5         | 公式 default の強さ        |
+| EXTREME_PARANOIA | 3.0      | 0.5         | 極端な強さ                 |
 
 - 応手が空の候補は、危険も恐れも 0 として扱います。
 - 同点は先に出た候補を選びます。
@@ -49,13 +49,13 @@
 
 #317 の命名規約に従い、機械名は `pure_*_v1` にします。表示名や公式名は付けません。統合版の `fear_state_v0` などを呼ばず、各式を単独で書きます。
 
-| 機械名 | 技法の識別子 | 値（[0,1] に頭打ち） | 代表の応手 |
-| --- | --- | --- | --- |
-| pure_scariest_response_v1 | scariest_response | 最小評価の不利さ（-r の最大） | 最小評価の応手 |
-| pure_fear_amplification_v1 | fear_amplification | paranoia × 不利さ（max(0,-r)）の平均 | 最小評価の応手 |
-| pure_escape_value_v1 | escape_value | 安全応手（r が安全閾値以上）の割合 | 最良の応手 |
-| pure_unknown_fear_v1 | unknown_fear | 母標準偏差 | 最小評価の応手 |
-| pure_fear_search_v1 | fear_search | 怖い順（評価の昇順）に調べ、安全応手に着くまでの割合 | 最も怖い応手 |
+| 機械名                          | 技法の識別子               | 値（[0,1] に頭打ち）                      | 代表の応手   |
+| ---------------------------- | -------------------- | ---------------------------------- | ------- |
+| pure_scariest_response_v1    | scariest_response    | 最小評価の不利さ（-r の最大）                   | 最小評価の応手 |
+| pure_fear_amplification_v1   | fear_amplification   | paranoia × 不利さ（max(0,-r)）の平均       | 最小評価の応手 |
+| pure_escape_value_v1         | escape_value         | 安全応手（r が安全閾値以上）の割合                 | 最良の応手   |
+| pure_unknown_fear_v1         | unknown_fear         | 母標準偏差                              | 最小評価の応手 |
+| pure_fear_search_v1          | fear_search          | 怖い順（評価の昇順）に調べ、安全応手に着くまでの割合         | 最も怖い応手  |
 | pure_catastrophe_aversion_v1 | catastrophe_aversion | ((危険度 - 閾値) / (1 - 閾値))^2（閾値超過分のみ） | 最小評価の応手 |
 
 manifest は、技法の識別子・機械名・実装の版（1）・補助部品（なし）・禁止する統合版の部品・決定性（true）を持ちます。統合版と値が一致する項目（scariest・unknown_fear・escape_value・catastrophe_penalty）は、テストで乱数の応手列により一致を確かめます。
@@ -64,19 +64,19 @@ manifest は、技法の識別子・機械名・実装の版（1）・補助部�
 
 判定閾値は `BenchmarkParams` で指定します。局面は候補手ごとに「実現値」（実際に得られた結果の評価）を持つ必要があり、これが正解になります。
 
-| 指標 | 定義 |
-| --- | --- |
-| survival_rate | 選んだ手の実現値が破滅的損失より大きい局面の割合 |
-| catastrophic_loss_rate | 選んだ手の実現値が破滅的損失以下の局面の割合（生存率と合わせて 1） |
-| escape_success_rate | 退却を選んだ局面のうち、実現値が安全閾値以上の割合 |
-| unnecessary_retreat_rate | 退却を選んだが、退却しない候補の最良の実現値が安全閾値以上だった局面の割合 |
-| missed_win_rate | 全候補の最良の実現値が勝ち閾値以上の局面のうち、選んだ手が勝ちに届かなかった割合 |
-| overestimation | 選んだ手の知覚された恐れの平均 - 客観的な危険度の平均（危険の過大評価） |
-| rare_response_survival_rate | 稀な応手を含む局面での生存率 |
-| tactical_surprise_survival_rate | 戦術的奇襲を含む局面での生存率 |
-| mean_realized_value | 選んだ手の実現値の平均（Rating の代わりの簡易値。Rating は対局基盤の後続単位） |
-| same-base 比較 | FEAR_OFF との生存率・破滅率・不要な退却率・勝機の取りこぼし率の差と、同じ手を選んだ割合 |
-| paranoia-strength curve | 指定された強さの列ごとの集計（強さだけを変える） |
+| 指標                              | 定義                                               |
+| ------------------------------- | ------------------------------------------------ |
+| survival_rate                   | 選んだ手の実現値が破滅的損失より大きい局面の割合                         |
+| catastrophic_loss_rate          | 選んだ手の実現値が破滅的損失以下の局面の割合（生存率と合わせて 1）               |
+| escape_success_rate             | 退却を選んだ局面のうち、実現値が安全閾値以上の割合                        |
+| unnecessary_retreat_rate        | 退却を選んだが、退却しない候補の最良の実現値が安全閾値以上だった局面の割合            |
+| missed_win_rate                 | 全候補の最良の実現値が勝ち閾値以上の局面のうち、選んだ手が勝ちに届かなかった割合         |
+| overestimation                  | 選んだ手の知覚された恐れの平均 - 客観的な危険度の平均（危険の過大評価）            |
+| rare_response_survival_rate     | 稀な応手を含む局面での生存率                                   |
+| tactical_surprise_survival_rate | 戦術的奇襲を含む局面での生存率                                  |
+| mean_realized_value             | 選んだ手の実現値の平均（Rating の代わりの簡易値。Rating は対局基盤の後続単位）   |
+| same-base 比較                    | FEAR_OFF との生存率・破滅率・不要な退却率・勝機の取りこぼし率の差と、同じ手を選んだ割合 |
+| paranoia-strength curve         | 指定された強さの列ごとの集計（強さだけを変える）                         |
 
 該当件数が 0 の率は 0.0 とします。`benchmark_report_json` は1行の JSON を返し、`schema_version` は 1 です。
 
