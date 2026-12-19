@@ -49,7 +49,7 @@ struct PureReferenceManifest {
 };
 
 /* {
-  "責務": "[PureReferenceParams: 参照実装の調整値をまとめる（既定値は持たず、呼び出し側が指定する）]",
+  "責務": "[PureReferenceParams: 参照実装の調整値をまとめる（既定値は各フィールドの初期化子で、paranoia 1.0・安全 0.0・破滅 0.5。参照実装の検査用）]",
   "フィールド": "[paranoia: 恐れの強さ（有限で0以上）] [safe_threshold: 安全とみなす評価の下限（[-1,1]）] [catastrophe_threshold: 破滅とみなし始める危険度（[0,1)）]"
 } */
 struct PureReferenceParams {

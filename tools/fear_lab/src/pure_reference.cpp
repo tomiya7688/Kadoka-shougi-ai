@@ -211,7 +211,7 @@ PureReferenceResult pure_reference_evaluate(PureReferenceId id, std::span<const 
         return result;
     }
     case PureReferenceId::CatastropheAversion: {
-        // 危険度 = 平均 - 最小（最悪値の方式と同じ式）。閾値を超えた分の二乗を [0,1] に頭打ちにする
+        // 危険度 = max(0, 平均 - 最小)（fear_from_risk の objective_risk と同じ式）。閾値を超えた分の二乗を [0,1] に頭打ちにする
         double mean = 0.0;
         for (const double value : replies)
             mean += value / count_d;

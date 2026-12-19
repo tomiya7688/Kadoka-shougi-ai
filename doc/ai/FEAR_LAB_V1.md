@@ -86,9 +86,9 @@ manifest は、技法の識別子・機械名・実装の版（1）・補助部�
 - kNormalRiskParanoia = 0.5: 「平常の慎重さ」として 1.0 未満にする。仮の値（#376）。
 - kCowardParanoia = 1.0: 設計書の「中: 公式default候補」に対応させる。
 - kExtremeParanoiaValue = 3.0: 「極端」を COWARD より十分大きくする。仮の値（#376）。
-- BenchmarkParams.catastrophe_loss = -0.8: 実現値の評価が -0.8 以下を破滅的損失とする。仮の値（[-1,1] の端寄り）。
+- BenchmarkParams.catastrophe_loss = -0.8: 実現値の評価が -0.8 以下を破滅的損失とする。仮の値（#376。[-1,1] の端寄り）。
 - BenchmarkParams.safe_threshold = 0.0: 実現値が 0 以上なら安全（互角以上）とする。
-- BenchmarkParams.win_threshold = 0.5: 実現値が 0.5 以上なら勝ちとする。仮の値。
+- BenchmarkParams.win_threshold = 0.5: 実現値が 0.5 以上なら勝ちとする。仮の値（#376）。
 - FearStateParams の破滅閾値・安全閾値・panic 閾値: 呼び出し側が指定する（既定値を持たない。fear_state_v0 の方針に従う）。
 - PureReferenceParams の既定（paranoia 1.0・安全 0.0・破滅 0.5）: 参照実装の検査用。統合版の既定と同じ値にそろえる。
 - 集計の率の分母 0: 0.0 とする（件数が 0 の指標は「該当なし」として扱う）。

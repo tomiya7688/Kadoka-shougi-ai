@@ -17,7 +17,7 @@
 namespace kadoka::fear_lab {
 
 /* {
-  "責務": "[BenchmarkParams: ベンチマークの判定閾値をまとめる（既定値は下の inline constexpr を使う）]",
+  "責務": "[BenchmarkParams: ベンチマークの判定閾値をまとめる（フィールドの初期化子を既定値とする）]",
   "フィールド": "[catastrophe_loss: 実現値がこの値以下なら破滅的な損失（[-1,1]）] [safe_threshold: 実現値がこの値以上なら安全（[-1,1]）] [win_threshold: 実現値がこの値以上なら勝ち（[-1,1]）]"
 } */
 struct BenchmarkParams {
