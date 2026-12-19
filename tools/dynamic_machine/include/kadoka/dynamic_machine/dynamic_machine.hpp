@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kadoka::dynamic_machine {
 
@@ -58,7 +59,7 @@ struct DynamicMachineOptions {
   "フィールド": {
     "move": "選んだ手",
     "signature": "選んだ手の BoardDelta 内訳",
-    "material_after": "着手後の手番側から見た材料差（駒価値）",
+    "material_after": "着手した側（mover）から見た着手後の材料差（駒価値）",
     "candidates": "合法手の数",
     "guarded": "強さガードを通過した候補数（Pure では候補数と同じ）"
   }
@@ -79,7 +80,7 @@ struct DynamicChoice {
     "合法手を生成する",
     "各手の着手後局面の BoardDelta を計算する",
     "強さガードがあれば最良材料差から epsilon 以内の手に絞る",
-    "BoardDelta 最大の手を選ぶ（同点は正規化した手の順序で最小のもの）"
+    "BoardDelta 最大の手を選ぶ（同点は手の鍵（移動元の有無・筋・段・行先・打つ駒・成り）が小さい方）"
   ],
   "フィールド": { "options_": "設定" },
   "補足": ["1手先読みのみで、探索時間・ノード数の制限は参照しない（探索木を作らないため取消点は無い）"]
@@ -113,7 +114,7 @@ class DynamicMachine final : public shogi::Engine {
       "責務": { "search": "局面から1手を選び、Engine の結果として返す" },
       "処理": [
         "合法手が無ければ最善手を空にし、投了（EngineAction::Resign）として返す",
-        "choose で手を選ぶ",
+        "合法手は1回だけ生成し、choose_among で手を選ぶ",
         "手・材料差のcp換算（探索の評価値ではない）・評価した局面数を結果に詰める"
       ],
       "引数": {
@@ -134,7 +135,7 @@ class DynamicMachine final : public shogi::Engine {
         "合法手を生成する",
         "各手の BoardDelta と材料差を求める",
         "強さガードで候補を絞る",
-        "BoardDelta 最大の手を選ぶ（同点は手の順序で最小のもの）"
+        "BoardDelta 最大の手を選ぶ（同点は手の鍵（移動元の有無・筋・段・行先・打つ駒・成り）が小さい方）"
       ],
       "引数": { "position": "手を選ぶ局面" },
       "戻り値": { "choice": "選んだ手と根拠" },
@@ -144,6 +145,25 @@ class DynamicMachine final : public shogi::Engine {
     [[nodiscard]] DynamicChoice choose(const shogi::Position& position) const;
 
   private:
+    /*
+    {
+      "責務": { "choose_among": "渡された合法手の一覧から1手を選び、その根拠を返す（合法手の生成を呼び出し側が1回だけ行えるようにする）" },
+      "処理": [
+        "各手の BoardDelta と材料差を求める",
+        "強さガードで候補を絞る",
+        "BoardDelta 最大の手を選ぶ（同点は手の鍵が小さい方）"
+      ],
+      "引数": {
+        "position": "手を選ぶ局面",
+        "moves": "position の合法手の一覧（空でないこと）"
+      },
+      "戻り値": { "choice": "選んだ手と根拠" },
+      "エラー": { "std::invalid_argument": "moves が空のとき" }
+    }
+    */
+    [[nodiscard]] DynamicChoice choose_among(const shogi::Position& position,
+                                             const std::vector<shogi::Move>& moves) const;
+
     DynamicMachineOptions options_;
 };
 

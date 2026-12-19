@@ -91,8 +91,40 @@ std::string DynamicMachine::name() const {
     return std::string(options_.strength_guard_epsilon ? kStrengthGuardName : kPureName);
 }
 
+/*
+{
+  "責務": { "choose": "局面から1手を選び、その根拠（内訳・候補数・ガード通過数）を返す" },
+  "処理": ["合法手を生成する", "合法手が無ければ例外にする", "choose_among で手を選ぶ"],
+  "引数": { "position": "手を選ぶ局面" },
+  "戻り値": { "choice": "選んだ手と根拠" },
+  "エラー": { "std::invalid_argument": "合法手が無いとき" }
+}
+*/
 DynamicChoice DynamicMachine::choose(const shogi::Position& position) const {
     const auto moves = shogi::generate_legal_moves(position);
+    if (moves.empty())
+        throw std::invalid_argument("DynamicMachine requires at least one legal move");
+    return choose_among(position, moves);
+}
+
+/*
+{
+  "責務": { "choose_among": "渡された合法手の一覧から1手を選び、その根拠を返す（合法手の生成を呼び出し側が1回だけ行えるようにする）" },
+  "処理": [
+    "各手の着手後局面の BoardDelta と材料差を求める",
+    "強さガードがあれば最良材料差から epsilon 以内の手に絞る",
+    "BoardDelta 最大の手を選ぶ（同点は手の鍵が小さい方）"
+  ],
+  "引数": {
+    "position": "手を選ぶ局面",
+    "moves": "position の合法手の一覧（空でないこと）"
+  },
+  "戻り値": { "choice": "選んだ手と根拠" },
+  "エラー": { "std::invalid_argument": "moves が空のとき" }
+}
+*/
+DynamicChoice DynamicMachine::choose_among(const shogi::Position& position,
+                                           const std::vector<shogi::Move>& moves) const {
     if (moves.empty())
         throw std::invalid_argument("DynamicMachine requires at least one legal move");
 
@@ -154,7 +186,7 @@ DynamicChoice DynamicMachine::choose(const shogi::Position& position) const {
   "責務": { "search": "局面から1手を選び、Engine の結果として返す（合法手が無い局面も例外にしない）" },
   "処理": [
     "合法手が無ければ最善手を空にし、投了（EngineAction::Resign）として返す",
-    "choose で手を選ぶ",
+    "合法手は1回だけ生成し、choose_among で手を選ぶ",
     "手・材料差のcp換算（探索の評価値ではない）・評価した局面数を結果に詰める"
   ],
   "引数": {
@@ -170,7 +202,8 @@ shogi::SearchResult DynamicMachine::search(const shogi::Position& position, cons
     shogi::SearchResult result;
 
     // 合法手が無い局面は例外にせず、AlphaBeta と同じく最善手を空にして返す。USI では投了（resign）になる。
-    if (shogi::generate_legal_moves(position).empty()) {
+    const auto moves = shogi::generate_legal_moves(position);
+    if (moves.empty()) {
         result.action = shogi::EngineAction::Resign;
         result.nodes = 0;
         result.depth = 0;
@@ -178,7 +211,8 @@ shogi::SearchResult DynamicMachine::search(const shogi::Position& position, cons
         return result;
     }
 
-    const DynamicChoice choice = choose(position);
+    // 合法手は上で1回だけ生成したものを choose_among に渡し、二重生成を避ける。
+    const DynamicChoice choice = choose_among(position, moves);
 
     // 盤面変化量は評価値ではないため、score_cp には着手後の材料差（1駒価値=100cp）を入れる。
     // nodes は着手後の局面を評価した数（候補数と同じ）。根の特徴量は数えない。

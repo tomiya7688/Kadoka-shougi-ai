@@ -79,16 +79,16 @@ inline constexpr std::size_t kDeltaComponentCount = 10;
 }
 */
 inline constexpr std::array<double, kDeltaComponentCount> kComponentScales{
-    81.0,  // PiecePlacement: 盤上の占有が変わった升数（最大81）
-    40.0,  // Material: 盤上と持駒の価値差の絶対値の合計
-    162.0, // Control: 81升×2色の利きの変化数（最大162）
-    100.0, // Mobility: 両色の擬似合法手数の差の絶対値の合計
-    100.0, // LegalMoveSet: 両色の合法手数の差の絶対値の合計
-    40.0,  // Contact: 両色の攻撃の辺の数の差の絶対値
-    18.0,  // Structure: 歩の無い筋数の差の絶対値の合計
-    40.0,  // Threat: 敵の利きに入る非玉駒数の差の絶対値の合計
-    18.0,  // KingSafety: 玉周囲の危険度（最大9×2色）の差の絶対値の合計
-    4.0,   // Promotion: 成り駒数の差の絶対値の合計
+    81.0,  // PiecePlacement: 盤上の占有が変わった升数（最大81） #359
+    40.0,  // Material: 盤上と持駒の価値差の絶対値の合計 #359
+    162.0, // Control: 81升×2色の利きの変化数（最大162） #359
+    100.0, // Mobility: 両色の擬似合法手数の差の絶対値の合計 #359
+    100.0, // LegalMoveSet: 両色の合法手数の差の絶対値の合計 #359
+    40.0,  // Contact: 両色の攻撃の辺の数の差の絶対値 #359
+    18.0,  // Structure: 歩の無い筋数の差の絶対値の合計 #359
+    40.0,  // Threat: 敵の利きに入る非玉駒数の差の絶対値の合計 #359
+    18.0,  // KingSafety: 玉周囲の危険度（最大9×2色）の差の絶対値の合計 #359
+    4.0,   // Promotion: 成り駒数の差の絶対値の合計 #359
 };
 
 /*
@@ -245,7 +245,7 @@ class BoardDeltaEvaluator {
   "補足": ["値は仮の値。実測後に定義する設定値。#359"]
 }
 */
-inline constexpr double kHighTransitionThreshold = 1.0;
+inline constexpr double kHighTransitionThreshold = 1.0; // 仮の値。実測後に定める #359
 
 /*
 {
