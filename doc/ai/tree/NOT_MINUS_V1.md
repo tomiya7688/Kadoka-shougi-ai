@@ -36,7 +36,7 @@ AIの方式を比べる開発者と、対局の記録を再現したい開発者
 
 1. 根の合法手を `generate_legal_moves` で得ます。
 2. `shuffled_order(moves, seed)` で並べ替えます。乱数は `std::mt19937_64` の規格上の出力だけを使い、処理系によらず同じ順になります。
-3. 大域 seed・参加者番号・対局番号・手数から seed を作るときは `derive_seed` を使います（`global + participant + game + ply` の符号なし加算）。
+3. 大域 seed・参加者番号・対局番号・手数から seed を作るときは `derive_seed` を使います（大域 seed を splitmix64 で混ぜ、参加者・対局・手数を順に混ぜ込みます。単純な加算だと参加者と対局を入れ替えた組が同じ seed になり、#531 の確認で見つかったため変更）。
 
 ## 評価と採用
 

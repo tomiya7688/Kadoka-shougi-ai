@@ -140,6 +140,16 @@ void test_early_exit_and_replay() {
         require(same_move(first.order[i], second.order[i]), "replay must keep the same order");
 }
 
+/* {"責務": "test_seed_has_no_additive_collision: 参加者と対局を入れ替えた組でも候補順の seed が一致しないことを確かめる", "処理": ["1: (参加者1,対局0) と (参加者0,対局1) の seed を比べる", "2: 手数や大域 seed を変えた組でも一致しないことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら例外で失敗する"} */
+void test_seed_has_no_additive_collision() {
+    const auto a = kadoka::not_minus::derive_seed(7, 1, 0, 5);
+    const auto b = kadoka::not_minus::derive_seed(7, 0, 1, 5);
+    if (a == b)
+        throw std::runtime_error("derive_seed の入れ替え組が一致しました");
+    if (kadoka::not_minus::derive_seed(7, 2, 3, 4) == kadoka::not_minus::derive_seed(7, 3, 2, 4))
+        throw std::runtime_error("derive_seed の入れ替え組が一致しました（2）");
+}
+
 /* {"責務": "test_no_legal_move: 合法手が無い局面では手を返さず、理由を NoLegalMove にする", "処理": ["1: 手番側が詰んでいる局面で選ぶ", "2: 手が無く理由が一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
 void test_no_legal_move() {
     const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
@@ -184,7 +194,10 @@ void test_statistics_helpers() {
     require(kadoka::not_minus::search_savings(1, 4) == 0.75, "savings must be 1 minus the ratio");
     require(kadoka::not_minus::search_savings(4, 4) == 0.0, "full evaluation saves nothing");
     require(kadoka::not_minus::search_savings(0, 0) == 0.0, "no legal moves saves nothing");
-    require(kadoka::not_minus::derive_seed(1, 2, 3, 4) == 10, "derive_seed must add the four values");
+    require(kadoka::not_minus::derive_seed(1, 2, 3, 4) == kadoka::not_minus::derive_seed(1, 2, 3, 4),
+            "derive_seed must be deterministic");
+    require(kadoka::not_minus::derive_seed(1, 2, 3, 4) != kadoka::not_minus::derive_seed(1, 3, 2, 4),
+            "derive_seed must separate participant and game");
     require(kadoka::not_minus::stop_reason_name(StopReason::Accepted) == "accepted", "accepted name");
     require(kadoka::not_minus::stop_reason_name(StopReason::AllNegativeFallback) == "all_negative_fallback",
             "fallback name");
@@ -291,6 +304,7 @@ int main() {
         test_all_negative_fallback();
         test_early_exit_and_replay();
         test_no_legal_move();
+        test_seed_has_no_additive_collision();
         test_invalid_options_throw();
         test_statistics_helpers();
         test_reanalysis_rank_is_consistent();

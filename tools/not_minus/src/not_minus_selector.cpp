@@ -250,10 +250,22 @@ void shuffled_order(std::vector<Move>& moves, std::uint64_t seed) {
     }
 }
 
-/* {"責務": "derive_seed: 大域seed・参加者・対局・手数から候補順用のseedを作る", "処理": ["1: 4つの値を符号なし加算する（上限を超えたら折り返す）"], "引数": {"global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "ply": "手数"}, "戻り値": {"seed": "候補順に使うseed"}, "副作用": "なし", "エラー": "なし"} */
+/* {"責務": "mix64: 64bit 値を splitmix64 の仕上げで混ぜる（小さな差も全ビットに広げる）", "処理": ["1: 乗算定数と xor-shift を 2 段かける"], "引数": {"value": "混ぜる値"}, "戻り値": {"mixed": "混ぜた値"}, "副作用": "なし", "エラー": "なし"} */
+std::uint64_t mix64(std::uint64_t value) {
+    value += 0x9E3779B97F4A7C15ULL;
+    value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    value = (value ^ (value >> 27)) * 0x94D049BB133111EBULL;
+    return value ^ (value >> 31);
+}
+
+/* {"責務": "derive_seed: 大域seed・参加者・対局・手数から候補順用のseedを作る。値の組が違えば別のseedになるように混ぜる", "処理": ["1: 大域seedを splitmix64 で混ぜる", "2: 参加者・対局・手数を順に加えるたび、その都度 splitmix64 で混ぜる"], "引数": {"global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "ply": "手数"}, "戻り値": {"seed": "候補順に使うseed"}, "副作用": "なし", "エラー": "なし"} */
 std::uint64_t derive_seed(std::uint64_t global_seed, std::uint64_t participant_id, std::uint64_t game_id,
                           std::uint64_t ply) {
-    return global_seed + participant_id + game_id + ply;
+    // 単純な加算だと (参加者 1, 対局 0) と (参加者 0, 対局 1) が同じ seed になるため、段ごとに混ぜる。
+    std::uint64_t state = mix64(global_seed);
+    state = mix64(state ^ participant_id);
+    state = mix64(state ^ game_id);
+    return mix64(state ^ ply);
 }
 
 /* {"責務": "positive_move_density: 評価値のうち0以上の割合を返す（PositiveMoveDensity）", "処理": ["1: 0以上の評価値の個数を数える", "2: 評価値の個数で割る"], "引数": {"scores": "評価値の一覧（根の視点）"}, "戻り値": {"density": "0以上の割合。評価値が無ければ0"}, "副作用": "なし", "エラー": "なし"} */

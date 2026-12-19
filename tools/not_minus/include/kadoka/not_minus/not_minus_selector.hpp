@@ -119,7 +119,7 @@ class NotMinusSelector {
 /* {"責務": "shuffled_order: 合法手の列をseedで決まる順へ並べ替える（Fisher-Yatesで重複なし）", "処理": ["1: 乱数生成器をseedで作る", "2: 末尾から順に、0以上i以下の一様な添字と交換する"], "引数": {"moves": "並べ替える合法手（変更される）", "seed": "乱数seed"}, "戻り値": {}, "副作用": "movesの順が変わる", "エラー": "なし"} */
 void shuffled_order(std::vector<Move>& moves, std::uint64_t seed);
 
-/* {"責務": "derive_seed: 大域seed・参加者・対局・手数から候補順用のseedを作る", "処理": ["1: 4つの値を符号なし加算する（上限を超えたら折り返す）"], "引数": {"global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "ply": "手数"}, "戻り値": {"seed": "候補順に使うseed"}, "副作用": "なし", "エラー": "なし"} */
+/* {"責務": "derive_seed: 大域seed・参加者・対局・手数から候補順用のseedを作る", "処理": ["1: 大域seedを splitmix64 で混ぜ、参加者・対局・手数を順に混ぜ込む（加算だと入れ替えた組が同じ seed になるため）"], "引数": {"global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "ply": "手数"}, "戻り値": {"seed": "候補順に使うseed"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::uint64_t derive_seed(std::uint64_t global_seed, std::uint64_t participant_id, std::uint64_t game_id,
                                         std::uint64_t ply);
 
