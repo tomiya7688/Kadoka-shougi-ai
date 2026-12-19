@@ -402,6 +402,39 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_usi_go_time_test COMMAND kadoka_usi_go_time_test)
 endif()
 
+# { 責務: [kadoka_shogi_population: 酒酔いアメーバ（#325）の個体数評価・捕獲分析・Population探索・telemetry・失敗分類を提供する], 依存: [kadoka_shogi_alpha_beta] }
+add_library(
+  kadoka_shogi_population
+  tools/population/src/population.cpp
+  tools/population/src/capture_analysis.cpp
+  tools/population/src/population_search.cpp
+  tools/population/src/telemetry.cpp
+  tools/population/src/pvs_search.cpp
+  tools/population/src/capture_chain.cpp
+  tools/population/src/learned_evaluator.cpp
+  tools/population/src/engine.cpp
+  tools/population/src/analysis_records.cpp
+  tools/population/src/registration.cpp)
+
+target_include_directories(kadoka_shogi_population PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/population/include)
+
+target_link_libraries(kadoka_shogi_population PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_sakeyoi_ameba_test: 個体数の二重計上なし・捕獲分析・Population探索の詰み優先・telemetry・失敗分類・設定identityを検証する], 依存: [kadoka_shogi_population] }
+  add_executable(kadoka_sakeyoi_ameba_test tests/sakeyoi_ameba_test.cpp)
+  target_link_libraries(kadoka_sakeyoi_ameba_test PRIVATE kadoka_shogi_population)
+  add_test(NAME kadoka_sakeyoi_ameba_test COMMAND kadoka_sakeyoi_ameba_test)
+endif()
+
+# { 責務: [kadoka_population_dataset: 酒酔いアメーバの個体数予測の学習データ（JSON Lines）を局単位の乱数で作る外部コマンド], 依存: [kadoka_shogi_population] }
+add_executable(kadoka_population_dataset tools/population/app/dataset_main.cpp)
+target_link_libraries(kadoka_population_dataset PRIVATE kadoka_shogi_population)
+
+# { 責務: [kadoka_population_match: 酒酔いアメーバの変種を駒価値の基準と対局させ、League 指標を出す外部コマンド], 依存: [kadoka_shogi_population] }
+add_executable(kadoka_population_match tools/population/app/match_main.cpp)
+target_link_libraries(kadoka_population_match PRIVATE kadoka_shogi_population)
+
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
 target_link_libraries(kadoka_position_metrics PRIVATE kadoka_shogi_alpha_beta)
