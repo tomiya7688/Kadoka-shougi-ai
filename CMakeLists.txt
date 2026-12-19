@@ -405,14 +405,12 @@ add_library(kadoka_shogi_pure_cma_es_training tools/pure_cma_es/src/cma_training
 
 set_target_properties(kadoka_shogi_pure_cma_es_training PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
-target_include_directories(kadoka_shogi_pure_cma_es_training PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+target_include_directories(kadoka_shogi_pure_cma_es_training
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
 
 target_link_libraries(
   kadoka_shogi_pure_cma_es_training
-  PUBLIC kadoka_shogi_pure_cma_es
-         kadoka_shogi_pure_cma_es_engine
-         kadoka_shogi_runtime
-         kadoka_shogi_best_manifest
+  PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
 if(BUILD_TESTING)
