@@ -181,18 +181,22 @@ RegretMatrix plausible_only(const RegretMatrix& matrix, double min_probability);
     "hindsight_best": "場合ごとの後知恵最善（その場合に分かっていれば選べた最善の評価値）を求める（HindsightOracle）"
   },
   "処理": [
-    "設定済みの評価値の最大を求める",
-    "設定済みが無ければ nullopt"
+    "列に欠損が1つでもあれば nullopt を返す",
+    "全候補の評価値の最大を求める",
+    "候補が無ければ nullopt"
   ],
   "引数": {
     "matrix": "行列",
     "scenario": "場合の添字"
   },
   "戻り値": {
-    "best": "後知恵最善の評価値。設定済みが無ければ nullopt"
+    "best": "後知恵最善の評価値。列に欠損がある、または候補が無ければ nullopt"
   },
   "エラー": [
     "添字が範囲外ならout_of_range"
+  ],
+  "補足": [
+    "欠損を除いて最大を取ると、欠けた真の最善の代わりに欠損の無い候補が後悔0になるため、列ごと未定にする（#374）"
   ]
 } */
 std::optional<double> hindsight_best(const RegretMatrix& matrix, std::size_t scenario);
@@ -268,6 +272,32 @@ class RegretCriterion {
       ]
     } */
     [[nodiscard]] virtual double aggregate(std::span<const double> regrets, std::span<const double> weights) const = 0;
+
+    /* {
+      "責務": {
+        "defined_for": "この確率の列で集約値を定義できるかを返す（既定では常に定義できる）"
+      },
+      "処理": [
+        "既定では true を返す"
+      ],
+      "引数": {
+        "weights": "場合ごとの確率"
+      },
+      "戻り値": {
+        "defined": "定義できれば true。false なら select_regret は候補手を選ばない"
+      },
+      "副作用": [],
+      "エラー": [
+        "なし"
+      ],
+      "補足": [
+        "期待後悔のように確率の合計が0で定義できない方式は、この関数で判定し、select_regret で nullopt にする（例外で中断しない）"
+      ]
+    } */
+    [[nodiscard]] virtual bool defined_for(std::span<const double> weights) const {
+        static_cast<void>(weights);
+        return true;
+    }
 };
 
 /* {
@@ -335,6 +365,19 @@ class ExpectedRegretCriterion final : public RegretCriterion {
       }
     } */
     [[nodiscard]] std::string name() const override;
+
+    /* {
+      "責務": {
+        "defined_for": "確率の合計が正のときだけ期待後悔を定義できると返す"
+      },
+      "引数": {
+        "weights": "場合ごとの確率"
+      },
+      "戻り値": {
+        "defined": "確率の合計が正なら true"
+      }
+    } */
+    [[nodiscard]] bool defined_for(std::span<const double> weights) const override;
 
     /* {
       "責務": {
@@ -483,8 +526,10 @@ class RobustRegretCriterion final : public RegretCriterion {
   },
   "処理": [
     "場合が無い行列は選ばない",
+    "場合ごとの後知恵最善と確率を求める",
+    "方式が確率の列で定義できなければ選ばない（nullopt）",
     "候補手ごとに後悔の列を作る",
-    "欠損がある候補手は除く",
+    "欠損がある場合の列、または欠損がある候補手は除く",
     "集約値が最小の候補手を選ぶ（同点は先）"
   ],
   "引数": {
@@ -495,7 +540,7 @@ class RobustRegretCriterion final : public RegretCriterion {
     "index": "選んだ候補手の添字。使える候補が無ければ nullopt"
   },
   "エラー": [
-    "方式が不正な入力を拒否した場合はinvalid_argument"
+    "方式が不正な入力を拒否した場合はinvalid_argument（期待後悔で確率の合計が0の場合は nullopt になり、例外にしない）"
   ]
 } */
 std::optional<std::size_t> select_regret(const RegretCriterion& criterion, const RegretMatrix& matrix);

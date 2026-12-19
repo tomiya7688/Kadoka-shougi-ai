@@ -158,13 +158,40 @@ RegretMatrix plausible_only(const RegretMatrix& matrix, const double min_probabi
     return filtered;
 }
 
+/* {
+  "責務": {
+    "hindsight_best": "場合ごとの後知恵最善を求める。欠損を含む列は未定にする"
+  },
+  "処理": [
+    "場合の添字を確かめる",
+    "列に欠損が1つでもあれば nullopt を返す",
+    "全候補の評価値の最大を求める"
+  ],
+  "引数": {
+    "matrix": "評価行列",
+    "scenario": "場合の添字"
+  },
+  "戻り値": {
+    "best": "後知恵最善の評価値。欠損がある、または候補が無ければ nullopt"
+  },
+  "副作用": [],
+  "エラー": [
+    "場合の添字が範囲外なら out_of_range"
+  ],
+  "補足": [
+    "欠損を除いて最大を取ると、真の最善が欠けた場合に欠損の無い候補が後悔0で選ばれるため、列ごと未定にする（#374 欠損の扱いの修正）"
+  ]
+} */
 std::optional<double> hindsight_best(const RegretMatrix& matrix, const std::size_t scenario) {
     if (scenario >= matrix.scenario_count())
         throw std::out_of_range("scenario index is out of range");
     std::optional<double> best;
     for (std::size_t c = 0; c < matrix.candidate_count(); ++c) {
         const auto value = matrix.value(c, scenario);
-        if (value.has_value() && (!best.has_value() || *value > *best))
+        // 欠損が1つでもあれば、真の最善がその中にあり得るため未定にする。
+        if (!value.has_value())
+            return std::nullopt;
+        if (!best.has_value() || *value > *best)
             best = value;
     }
     return best;
@@ -191,6 +218,32 @@ std::string ExpectedRegretCriterion::name() const {
     return "expected_regret";
 }
 
+/* {
+  "責務": {
+    "ExpectedRegretCriterion::defined_for": "確率の合計が正のときだけ期待後悔を定義できると返す"
+  },
+  "処理": [
+    "確率の合計を求める",
+    "合計が正なら true を返す"
+  ],
+  "引数": {
+    "weights": "場合ごとの確率"
+  },
+  "戻り値": {
+    "defined": "確率の合計が正なら true"
+  },
+  "副作用": [],
+  "エラー": [
+    "なし"
+  ]
+} */
+bool ExpectedRegretCriterion::defined_for(std::span<const double> weights) const {
+    double total_weight = 0.0;
+    for (const double weight : weights)
+        total_weight += weight;
+    return total_weight > 0.0;
+}
+
 double ExpectedRegretCriterion::aggregate(std::span<const double> regrets, std::span<const double> weights) const {
     require_inputs(regrets, weights);
     double total_weight = 0.0;
@@ -199,7 +252,7 @@ double ExpectedRegretCriterion::aggregate(std::span<const double> regrets, std::
         total_weight += weights[i];
         weighted += weights[i] * regrets[i];
     }
-    // 確率の合計が0では平均を定義できないため拒否する。
+    // 確率の合計が0では平均を定義できないため拒否する（選択では defined_for で nullopt にして呼ばない）。
     if (total_weight <= 0.0)
         throw std::invalid_argument("total probability must be positive");
     return weighted / total_weight;
@@ -257,6 +310,9 @@ std::optional<std::size_t> select_regret(const RegretCriterion& criterion, const
         best[s] = hindsight_best(matrix, s);
         weights[s] = matrix.scenarios()[s].probability;
     }
+    // 方式が確率の列で定義できないとき（期待後悔で確率の合計が0など）は、例外にせず選ばない。
+    if (!criterion.defined_for(weights))
+        return std::nullopt;
 
     std::optional<std::size_t> chosen;
     double chosen_value = std::numeric_limits<double>::infinity();

@@ -1,14 +1,13 @@
 #include "kadoka/minimax_regret/regret_predictor.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
 namespace kadoka::minimax_regret {
 namespace {
-
-// 消去法で枢軸がこの値より小さいときは特異とみなす。
-constexpr double kPivotTolerance = 1e-12;
 
 /* {
   "責務": {
@@ -35,8 +34,9 @@ void require_finite_value(const double value, const char* message) {
 /* {
   "責務": "A | b",
   "処理": [
+    "係数の最大絶対値から相対しきい値（最大絶対値 × 次元 × 機械イプシロン）を求める",
     "各列で絶対値最大の行を枢軸にする",
-    "枢軸が小さすぎれば特異として拒否する",
+    "枢軸がしきい値以下なら特異として拒否する",
     "他の行から列を消す",
     "解の列を返す"
   ],
@@ -51,17 +51,28 @@ void require_finite_value(const double value, const char* message) {
   ],
   "エラー": [
     "特異なら runtime_error"
+  ],
+  "補足": [
+    "しきい値を行列の大きさに比例させ、特徴の尺度（例えば 1e-7 程度）によって特異と誤判定しないようにする（#374）"
   ]
 } */
 std::vector<double> solve_linear_system(std::vector<std::vector<double>>& augmented) {
     const std::size_t dim = augmented.size();
+    // 係数部分（右辺を除く）の最大絶対値に比例したしきい値を使う。全部0なら、しきい値も0になり特異と判定される。
+    double scale = 0.0;
+    for (std::size_t row = 0; row < dim; ++row)
+        for (std::size_t k = 0; k < dim; ++k)
+            scale = std::max(scale, std::abs(augmented[row][k]));
+    const double tolerance = scale * static_cast<double>(dim) * std::numeric_limits<double>::epsilon();
+
     for (std::size_t col = 0; col < dim; ++col) {
         // 絶対値が最大の行を枢軸にして、桁落ちを避ける。
         std::size_t pivot = col;
         for (std::size_t row = col + 1; row < dim; ++row)
             if (std::abs(augmented[row][col]) > std::abs(augmented[pivot][col]))
                 pivot = row;
-        if (std::abs(augmented[pivot][col]) < kPivotTolerance)
+        // しきい値以下（NaN を含む）の枢軸は特異として拒否する。
+        if (!(std::abs(augmented[pivot][col]) > tolerance))
             throw std::runtime_error("regret predictor normal equations are singular");
         std::swap(augmented[pivot], augmented[col]);
 
@@ -88,9 +99,9 @@ std::vector<double> regret_features(const RegretMatrix& matrix, const std::size_
     // 場合の添字を先に確かめ、後知恵最善と評価値を求める。
     const auto best = hindsight_best(matrix, scenario);
     const auto value = matrix.value(candidate, scenario);
-    // 欠損を特徴として使うと、ゼロ補完と同じ偏りになるため拒否する。
+    // 欠損（または欠損を含む列の未定の後知恵最善）を特徴として使うと、偏った値になるため拒否する。
     if (!best.has_value() || !value.has_value())
-        throw std::invalid_argument("missing value cannot be used as a regret feature");
+        throw std::invalid_argument("missing value or undefined hindsight best cannot be used as a regret feature");
     return {*value, *best, matrix.scenarios()[scenario].probability};
 }
 

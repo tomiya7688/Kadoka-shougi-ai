@@ -40,13 +40,13 @@ struct BenchmarkCase {
     "BenchmarkOptions": "ベンチマークの判定条件（もっともらしさの下限と破局の後悔の閾値）を保持する"
   },
   "フィールド": {
-    "plausible_min_probability": "もっともらしさの絞り込みで残す確率の下限（0以上の有限値）",
-    "catastrophic_threshold": "破局とみなす後悔の下限（0以上の有限値）"
+    "plausible_min_probability": "もっともらしさの絞り込みで残す確率の下限（0以上の有限値）。既定値 0.0 は仮の値（#374、設計書の仮の値表）",
+    "catastrophic_threshold": "破局とみなす後悔の下限（0以上の有限値）。既定値 1.0 は仮の値（#374、設計書の仮の値表）"
   }
 } */
 struct BenchmarkOptions {
-    double plausible_min_probability = 0.0;
-    double catastrophic_threshold = 1.0;
+    double plausible_min_probability = 0.0; // 仮の値（#374）
+    double catastrophic_threshold = 1.0;    // 仮の値（#374）
 };
 
 /* {

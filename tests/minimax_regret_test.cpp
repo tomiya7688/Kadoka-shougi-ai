@@ -235,8 +235,8 @@ void check_minimax_differs_from_expected() {
     "check_missing_values_are_not_zero_filled": "欠損を0で補わず、欠損のある候補手を選ばないことを検査する"
   },
   "処理": [
-    "欠損のある候補手を作る",
-    "完全な候補手だけが選ばれることを確かめる",
+    "欠損のある列を作る",
+    "欠損のある列では後知恵最善が未定になり、どの候補手も選ばれないことを確かめる",
     "全候補が欠損なら nullopt を返すことを確かめる"
   ],
   "引数": [
@@ -256,13 +256,79 @@ void check_missing_values_are_not_zero_filled() {
     matrix.set_value(1, 1, 4.0);
     require(!matrix.value(0, 1).has_value(), "unset cell must stay missing");
     require(!kadoka::minimax_regret::regret(matrix, 0, 1).has_value(), "missing cell must have no regret");
-    require(select_regret(MinimaxRegretCriterion{}, matrix) == std::optional<std::size_t>(1),
-            "candidate with missing cells must not be chosen");
+    // 場合2の列に欠損があるので、後知恵最善は未定。候補1の後悔も定まらず、どの候補も選ばれない。
+    require(!kadoka::minimax_regret::hindsight_best(matrix, 1).has_value(),
+            "a column with a missing cell must have no hindsight best");
+    require(!select_regret(MinimaxRegretCriterion{}, matrix).has_value(),
+            "a column with a missing cell must leave every candidate unselected");
 
     RegretMatrix empty(2, make_scenarios({1.0}, {true}));
     require(!select_regret(MinimaxRegretCriterion{}, empty).has_value(), "all-missing matrix must select nothing");
     require(!select_regret(MinimaxRegretCriterion{}, RegretMatrix(2, {})).has_value(),
             "matrix without scenarios must select nothing");
+}
+
+/* {
+  "責務": {
+    "check_cancelled_column_does_not_pick_complete_candidate": "途中キャンセルで欠損のある列を持つ行列で、欠損を除いた最大による誤った後悔0の選択をしないことを検査する"
+  },
+  "処理": [
+    "候補0を完全、候補1を場合2だけ欠損にした行列を作る",
+    "場合2の後知恵最善が未定であることを確かめる",
+    "候補0の場合2の後悔が定まらないことを確かめる",
+    "最小後悔の選択が nullopt であることを確かめる"
+  ],
+  "引数": [
+    "なし"
+  ],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "不一致ならruntime_error"
+  ]
+} */
+void check_cancelled_column_does_not_pick_complete_candidate() {
+    // 欠損を除いて最大を取ると、場合2の最善が候補0の50になり、候補0の後悔が0に見えてしまう。
+    RegretMatrix matrix(2, make_scenarios({1.0, 1.0}, {true, true}));
+    matrix.set_value(0, 0, 50.0);
+    matrix.set_value(0, 1, 50.0);
+    matrix.set_value(1, 0, 100.0);
+    require(!hindsight_best(matrix, 1).has_value(), "a cancelled column must have no hindsight best");
+    require(!kadoka::minimax_regret::regret(matrix, 0, 1).has_value(),
+            "a complete candidate must have no regret in a column with a missing cell");
+    require(!select_regret(MinimaxRegretCriterion{}, matrix).has_value(),
+            "a cancelled matrix must not select a candidate from a wrong hindsight best");
+}
+
+/* {
+  "責務": {
+    "check_zero_total_probability_selects_nothing": "確率の合計が0の期待後悔は例外にせず nullopt を返し、他の方式は影響を受けないことを検査する"
+  },
+  "処理": [
+    "確率が全て0の場合を作る",
+    "期待後悔の選択が nullopt であることを確かめる",
+    "最大後悔の選択は影響を受けないことを確かめる"
+  ],
+  "引数": [
+    "なし"
+  ],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "不一致ならruntime_error"
+  ]
+} */
+void check_zero_total_probability_selects_nothing() {
+    RegretMatrix matrix(2, make_scenarios({0.0, 0.0}, {true, true}));
+    matrix.set_value(0, 0, 1.0);
+    matrix.set_value(0, 1, 2.0);
+    matrix.set_value(1, 0, 3.0);
+    matrix.set_value(1, 1, 1.0);
+    // 後悔は候補0が [2, 0]、候補1が [0, 1]。最大後悔は候補1（1）が候補0（2）より小さい。
+    require(!select_regret(ExpectedRegretCriterion{}, matrix).has_value(),
+            "expected regret with zero total probability must select nothing");
+    require(select_regret(MinimaxRegretCriterion{}, matrix) == std::optional<std::size_t>(1),
+            "minimax regret must not depend on the probabilities");
 }
 
 /* {
@@ -515,6 +581,8 @@ int main() {
         check_minimax_selects_least_worst_regret();
         check_minimax_differs_from_expected();
         check_missing_values_are_not_zero_filled();
+        check_cancelled_column_does_not_pick_complete_candidate();
+        check_zero_total_probability_selects_nothing();
         check_ties_keep_first();
         check_plausibility_filter();
         check_cvar_and_robust_variants();

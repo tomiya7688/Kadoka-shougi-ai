@@ -318,7 +318,7 @@ void check_adversarial_policy_takes_the_worst_reply() {
   "処理": [
     "三回目の確認で取消を返す",
     "評価済みと欠損のセルを確かめる",
-    "欠損の候補手が選ばれないことを確かめる"
+    "欠損を含む列では後知恵最善が未定のため、何も選ばれないことを確かめる"
   ],
   "引数": [],
   "戻り値": [],
@@ -343,8 +343,9 @@ void check_cancel_leaves_missing_cells() {
     require(!problem.matrix.value(2, 0).has_value(), "candidates after the cancel must stay missing");
 
     const auto minimax = kadoka::minimax_regret::make_pure_regret_criterion("pure_minimax_regret_v1");
+    // 場合1の列には欠損（候補2）があるため後知恵最善は未定で、欠損を含む候補はもちろん完全な候補も選ばない。
     const auto chosen = kadoka::minimax_regret::select_regret(*minimax, problem.matrix);
-    require(chosen.has_value() && *chosen < 2, "a missing candidate must never be selected");
+    require(!chosen.has_value(), "a cancelled matrix must select nothing while its column has missing cells");
 }
 
 /* {
@@ -494,6 +495,35 @@ void check_regret_predictor_learns_linear_target() {
 
 /* {
   "責務": {
+    "check_small_feature_scale_is_not_singular": "特徴の尺度が 1e-7 程度でも、罰則 0 の fit が特異と誤判定されないことを検証する"
+  },
+  "処理": [
+    "特徴が 1e-7 程度の標本を作る",
+    "罰則 0 で fit が拒否されないことを確かめる",
+    "線形の目標が復元されることを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検査に失敗したらruntime_error"
+  ]
+} */
+void check_small_feature_scale_is_not_singular() {
+    // 目標は y = 1e7 x。特徴の分散は 1e-14 程度なので、絶対しきい値 1e-12 では特異と誤判定されていた。
+    std::vector<RegretSample> samples;
+    for (int i = 1; i <= 5; ++i) {
+        const double x = static_cast<double>(i) * 1e-7;
+        samples.push_back({{x}, 1e7 * x});
+    }
+    RegretPredictor predictor(0.0);
+    predictor.fit(samples);
+    require(predictor.fitted(), "a small-scale feature must be fitted without a penalty");
+    require(near(predictor.predict(std::vector<double>{6e-7}), 6.0), "the small-scale linear target must be recovered");
+}
+
+/* {
+  "責務": {
     "check_pure_registry": "Pure 登録の機械名・主担当・方式の対応と、未登録の拒否を検証する"
   },
   "処理": [
@@ -600,6 +630,43 @@ void check_benchmark_entry() {
     require(narrowed.cases[0].scenario_count == 2, "non-plausible scenarios must be removed before selection");
 }
 
+/* {
+  "責務": {
+    "check_zero_probability_benchmark_completes": "確率0の plausible な場合だけが残る局面でもベンチマークが中断せず、期待の選択が nullopt になることを検証する"
+  },
+  "処理": [
+    "重み0の評価器（plausible）と plausible でない評価器で場合を作る",
+    "確率0の場合だけが残ることを確かめる",
+    "期待後悔と期待値の選択が nullopt であり、例外で中断しないことを確かめる",
+    "最小後悔の選択は残ることを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検査に失敗したらruntime_error。期待の選択の例外はここで検出する"
+  ]
+} */
+void check_zero_probability_benchmark_completes() {
+    const std::vector<BenchmarkCase> cases{
+        {"startpos", "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"},
+    };
+    // e1 は重み0で、残る場合の確率は0になる。e2 は plausible でないので絞り込みで除かれる。
+    const std::vector<ScenarioFactor> evaluators{{"e1", 0.0, true}, {"e2", 1.0, false}};
+    const std::vector<OpponentFactor> opponents{{OpponentPolicy::NoReply, 1.0, true}};
+
+    const BenchmarkReport report = kadoka::minimax_regret::run_regret_benchmark(cases, evaluators, opponents,
+                                                                                sfen_evaluator(), BenchmarkOptions{});
+    require(report.cases.size() == 1, "the case must produce one result");
+    const auto& result = report.cases[0];
+    require(result.scenario_count == 1, "only the plausible zero-probability scenario must remain");
+    require(!result.expected_regret_move.has_value(),
+            "expected regret must select nothing when the total probability is zero");
+    require(!result.expected_value_move.has_value(),
+            "expected value must select nothing when the total probability is zero");
+    require(result.minimax_move.has_value(), "minimax regret must still select a move");
+}
+
 } // namespace
 
 int main() {
@@ -613,8 +680,10 @@ int main() {
         check_side_to_move_is_respected();
         check_regret_features_and_missing();
         check_regret_predictor_learns_linear_target();
+        check_small_feature_scale_is_not_singular();
         check_pure_registry();
         check_benchmark_entry();
+        check_zero_probability_benchmark_completes();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_minimax_regret_ext_test failed: " << error.what() << '\n';
         return 1;
