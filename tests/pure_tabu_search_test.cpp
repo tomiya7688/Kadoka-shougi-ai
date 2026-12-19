@@ -223,6 +223,36 @@ void test_engine_adapter() {
     expect(duplicate_rejected, "registry must reject a duplicate participant");
 }
 
+/* {
+  "責務": "test_no_legal_moves: 合法手ゼロ（詰み）の局面でEngineが合法手を捏造せず、終局を示すことを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 後手玉が詰んだ局面で合法手が空なのを確認する",
+    "2: ノード上限を変えても空の結果と最低評価を返すのを確認する",
+    "3: 手番側の評価値が詰みの負値になるのを確認する"
+  ]
+}
+*/
+void test_no_legal_moves() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    // 後手の5一玉を、5二の金（5三の歩が支える）が詰ませている局面（#485）
+    const Position mated = Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1");
+    expect(generate_legal_moves(mated).empty(), "fixture position must have no legal moves");
+
+    PureTabuSearchEngine engine;
+    for (const std::uint64_t nodes : {1ULL, 5000ULL, 20000ULL}) {
+        SearchLimits limits;
+        limits.node_limit = nodes;
+        const SearchResult result = engine.search(mated, limits);
+        expect(result.info.find("no_legal_moves") != std::string::npos, "mated position must report no_legal_moves");
+        expect(result.nodes == 0, "mated position must not consume nodes");
+        expect(result.score_cp < -20000, "mated side must get the mate score");
+    }
+}
+
 } // namespace
 
 // {
@@ -236,6 +266,7 @@ int main() {
         test_pure_algorithm();
         test_tenure_and_aspiration();
         test_engine_adapter();
+        test_no_legal_moves();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
