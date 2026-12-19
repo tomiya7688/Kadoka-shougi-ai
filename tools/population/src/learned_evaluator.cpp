@@ -186,8 +186,8 @@ int LearnedPopulationEvaluator::evaluate(const shogi::Position& position) const 
     const double enemy_now = features[2] + features[3];
     const double learned = kPerPieceScale * ((out.own_future - own_now) - (out.enemy_future - enemy_now)) +
                            kGainWeight * out.gain_probability - kCollapseWeight * out.collapse_probability;
-    const double score = kPerPieceScale * (own_now - enemy_now) +
-                         std::clamp(learned, -kMaxLearnedTerm, kMaxLearnedTerm);
+    const double score =
+        kPerPieceScale * (own_now - enemy_now) + std::clamp(learned, -kMaxLearnedTerm, kMaxLearnedTerm);
     const double limit = static_cast<double>(kPopulationScoreLimit);
     return static_cast<int>(std::lround(std::clamp(score, -limit, limit)));
 }
