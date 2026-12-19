@@ -111,13 +111,17 @@ class DynamicMachine final : public shogi::Engine {
     /*
     {
       "責務": { "search": "局面から1手を選び、Engine の結果として返す" },
-      "処理": ["choose で手を選ぶ", "手・評価値（材料差のcp換算）・候補数を結果に詰める"],
+      "処理": [
+        "合法手が無ければ最善手を空にし、投了（EngineAction::Resign）として返す",
+        "choose で手を選ぶ",
+        "手・材料差のcp換算（探索の評価値ではない）・評価した局面数を結果に詰める"
+      ],
       "引数": {
         "position": "探索する局面",
         "limits": "探索制限（1手先読みでは参照しない）"
       },
-      "戻り値": { "result": "選んだ手と内訳の要約" },
-      "エラー": { "std::invalid_argument": "合法手が無いとき" }
+      "戻り値": { "result": "選んだ手と内訳の要約（合法手が無いときは空の手と投了）" },
+      "エラー": { "std::invalid_argument": "送出しない（合法手が無い局面も例外にしない）" }
     }
     */
     [[nodiscard]] shogi::SearchResult search(const shogi::Position& position,

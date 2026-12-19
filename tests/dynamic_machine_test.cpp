@@ -340,6 +340,29 @@ void test_empty_candidates_throw() {
 
 /*
 {
+  "責務": { "test_search_without_legal_moves": "合法手が無い局面で search が例外を出さず、空の手と投了を返すことを検証する" },
+  "処理": [
+    "詰みの局面に合法手が無いことを確かめる",
+    "search が例外を出さずに結果を返すことを確かめる",
+    "投了であり、評価した局面数が0であることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "結果が想定と異なるとき（例外が出た場合は失敗として報告される）" }
+}
+*/
+void test_search_without_legal_moves() {
+    const Position mate = Position::from_sfen(kMateSfen);
+    require(kadoka::shogi::generate_legal_moves(mate).empty(), "fixture must have no legal moves");
+    DynamicMachine machine;
+    const auto result = machine.search(mate, kadoka::shogi::SearchLimits{});
+    require(result.action == kadoka::shogi::EngineAction::Resign, "search without legal moves must resign");
+    require(result.nodes == 0, "no child position is evaluated without legal moves");
+    require(result.depth == 0, "no search depth is completed without legal moves");
+}
+
+/*
+{
   "責務": { "test_strength_guard_restricts_candidates": "強さガードが最良材料差の手だけに絞ることを検証する" },
   "処理": ["epsilon=0 では唯一の取る手だけが残ることを確かめる", "十分大きい epsilon では全手が残ることを確かめる"],
   "引数": {},
@@ -520,6 +543,7 @@ int run_all() {
         {"choice_is_argmax_and_deterministic", test_choice_is_argmax_and_deterministic},
         {"search_result_matches_choice", test_search_result_matches_choice},
         {"empty_candidates_throw", test_empty_candidates_throw},
+        {"search_without_legal_moves", test_search_without_legal_moves},
         {"strength_guard_restricts_candidates", test_strength_guard_restricts_candidates},
         {"reference_names", test_reference_names},
         {"invalid_options_throw", test_invalid_options_throw},

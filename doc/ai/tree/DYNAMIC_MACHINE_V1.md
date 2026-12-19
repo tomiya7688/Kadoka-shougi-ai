@@ -2,7 +2,7 @@
 
 - 目的: 合法手の中から、着手前後の盤面状態変化量（BoardDelta）が最大の手を選ぶ公式AIの v1 仕様と、現時点の実装範囲を定めます。
 - 状態: v1 仕様（部分実装）。実装済みと未実装の内訳は「完了条件の状態」に書きます。
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-19
 
 ## 要約
 
@@ -78,7 +78,7 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 成分の差は絶対値で測ります（方向を問いません）。以下の成分は、Issue の定義に対して次の差があります。
 
 - PiecePlacement: 占有や駒種・色が変わった升の数です。移動距離は使いません。
-- Material: 両色について、盤上の駒価値と持駒の価値の差の絶対値を足します。玉は価値0です。取られた駒は、相手の盤上の減少と自分の持駒の増加の両方として数えます。
+- Material: 両色について、盤上の駒価値と持駒の価値の差の絶対値を足します。玉は価値0です。取られた駒は、相手の盤上の減少と自分の持駒の増加の両方として数えます。駒価値の定義は `piece_value` の1箇所だけです。強さガードの材料差も、`extract_features` が保存した `material_on_board` と `material_in_hand` から求めます（盤面を別に数え直しません）。
 - Control: 81升×2色の利きの有無が変わった数です。利きの数（攻撃の多さ）は使いません。
 - Mobility: 両色の擬似合法手数の差の絶対値です。玉取りを含みます。
 - LegalMoveSet: 両色の合法手数の差の絶対値です。相手玉を取れる局面では、玉取りを除いた擬似合法手数で近似します。Issue の「side-normalized な特徴量比較」ではありません。
@@ -99,22 +99,24 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 - `dataset_tags` の支配的成分の閾値: 重み付き合計の0.5（コード内の定数で、設定にしていません）。
 - 駒価値（`piece_value`）: 歩1、香3、桂3、銀5、金6、角8、飛10、成り駒（と・成香・成桂・成銀）6、馬10、竜12、玉0です。仮の値です（#359）。
 - `DynamicMachineOptions::strength_guard_epsilon`: 既定は空（公式Pure）です。値を指定すると、0以上の有限値であることを検証します。許容差の値は実測後に決めます（#359）。
-- 探索の既定: 深さ1、`nodes` は候補数です。`score_cp` は着手後の材料差に100を掛けた値で、評価値ではありません（1駒を100cpとする換算は仮の値です）。
+- 探索の既定: 深さ1です。`nodes` は着手後に評価した局面数（候補数と同じ）で、根の特徴量は数えません。
+- `score_cp` は着手後の材料差に100を掛けた値で、探索の評価値ではなく材料差ベースの値です（1駒を100cpとする換算は仮の値です）。USI の info へ接続する前に、値の意味と尺度を確認します（#359）。
+- 合法手が無い局面: `search` は例外を送出せず、最善手を空にし `EngineAction::Resign` を返します（AlphaBeta が空の最善手を返し、USI で投了にするのと同じ扱いです）。`choose` は `std::invalid_argument` を送出します。
 - 同点の処理: 手の鍵（移動元の有無・筋・段、行先の筋・段、打つ駒、成り）が小さい方を選びます。
 - 重みの検証: 負または非有限の重みは `std::invalid_argument` で拒否します。
 
 ## テストと検証
 
-テストは `tests/dynamic_machine_test.cpp` にあり、次の14関数を実行します。
+テストは `tests/dynamic_machine_test.cpp` にあり、次の15関数を実行します。
 
-- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`search_result_matches_choice`、`empty_candidates_throw`、`strength_guard_restricts_candidates`、`reference_names`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
+- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
 
 確認の手順は次のとおりです。
 
 1. `cmake --build build --target dynamic_machine_test`
 2. `ctest --test-dir build -R dynamic_machine_test --output-on-failure`
 
-確認結果: 14件すべて成功（`14/14 passed`）。JSON風コメントの検査（`tools/check_json_comments.py`）は件数60、無効0です。
+確認結果: 15件すべて成功（`15/15 passed`）。JSON風コメントの検査（`tools/check_json_comments.py`）は件数62、無効0です。
 
 ## 未解決事項
 

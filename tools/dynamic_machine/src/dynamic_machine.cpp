@@ -39,36 +39,23 @@ MoveKey move_key(const shogi::Move& move) {
 
 /*
 {
-  "責務": { "material_balance": "指定の色から見た盤上と持駒の材料差（玉を除く駒価値）を返す" },
-  "処理": ["盤上の味方の駒価値から敵の駒価値を引く", "持駒の価値も同じ符号で足す"],
+  "責務": { "material_difference": "特徴量の盤上と持駒の駒価値から、指定の色から見た材料差を求める" },
+  "処理": ["色ごとの盤上と持駒の駒価値を足す", "視点の色から相手の色を引く"],
   "引数": {
-    "position": "評価する局面",
+    "features": "材料を数えた特徴量（extract_features の結果）",
     "mover": "視点の色"
   },
-  "戻り値": { "balance": "味方から見た材料差（正なら優勢）" }
+  "戻り値": { "difference": "視点の色から見た材料差（正なら優勢）" }
 }
 */
-int material_balance(const shogi::Position& position, shogi::Color mover) {
-    int balance = 0;
-    for (std::uint8_t file = 1; file <= 9; ++file) {
-        for (std::uint8_t rank = 1; rank <= 9; ++rank) {
-            const shogi::Piece& piece = position.at(shogi::Square{file, rank});
-            if (piece.empty() || piece.type == shogi::PieceType::King)
-                continue;
-            const int value = piece_value(piece.type);
-            balance += piece.color == mover ? value : -value;
-        }
-    }
-
-    // 持駒の添字は歩(1)から飛車(7)までの順。
-    const shogi::Hands& hands = position.hands();
-    for (std::size_t index = 0; index < hands.black.size(); ++index) {
-        const auto type = static_cast<shogi::PieceType>(index + 1);
-        const int black_value = static_cast<int>(hands.black[index]) * piece_value(type);
-        const int white_value = static_cast<int>(hands.white[index]) * piece_value(type);
-        balance += mover == shogi::Color::Black ? black_value - white_value : white_value - black_value;
-    }
-    return balance;
+int material_difference(const PositionFeatures& features, shogi::Color mover) {
+    // 特徴量の添字は Color の値（黒=0, 白=1）。駒価値は piece_value の1箇所だけで定める。
+    const std::size_t mover_index = static_cast<std::size_t>(mover);
+    const std::size_t opponent_index = 1 - mover_index;
+    const int mover_material = features.material_on_board[mover_index] + features.material_in_hand[mover_index];
+    const int opponent_material =
+        features.material_on_board[opponent_index] + features.material_in_hand[opponent_index];
+    return mover_material - opponent_material;
 }
 
 /*
@@ -122,8 +109,10 @@ DynamicChoice DynamicMachine::choose(const shogi::Position& position) const {
     scored.reserve(moves.size());
     for (const auto& move : moves) {
         const shogi::Position after = position.after_move(move);
-        scored.push_back(Candidate{move, options_.evaluator.evaluate(before, extract_features(after)),
-                                   material_balance(after, mover)});
+        // 着手後の特徴量は1回だけ作り、変化量と材料差の両方に使う。
+        const PositionFeatures after_features = extract_features(after);
+        scored.push_back(Candidate{move, options_.evaluator.evaluate(before, after_features),
+                                   material_difference(after_features, mover)});
     }
 
     // 強さガード変種は、最良の材料差から epsilon 以内の手だけを候補にする。
@@ -160,11 +149,39 @@ DynamicChoice DynamicMachine::choose(const shogi::Position& position) const {
     return choice;
 }
 
+/*
+{
+  "責務": { "search": "局面から1手を選び、Engine の結果として返す（合法手が無い局面も例外にしない）" },
+  "処理": [
+    "合法手が無ければ最善手を空にし、投了（EngineAction::Resign）として返す",
+    "choose で手を選ぶ",
+    "手・材料差のcp換算（探索の評価値ではない）・評価した局面数を結果に詰める"
+  ],
+  "引数": {
+    "position": "探索する局面",
+    "limits": "探索制限（1手先読みでは参照しない）"
+  },
+  "戻り値": { "result": "選んだ手と内訳の要約" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "送出しない" }
+}
+*/
 shogi::SearchResult DynamicMachine::search(const shogi::Position& position, const shogi::SearchLimits&) {
+    shogi::SearchResult result;
+
+    // 合法手が無い局面は例外にせず、AlphaBeta と同じく最善手を空にして返す。USI では投了（resign）になる。
+    if (shogi::generate_legal_moves(position).empty()) {
+        result.action = shogi::EngineAction::Resign;
+        result.nodes = 0;
+        result.depth = 0;
+        result.info = name() + " no_legal_moves";
+        return result;
+    }
+
     const DynamicChoice choice = choose(position);
 
     // 盤面変化量は評価値ではないため、score_cp には着手後の材料差（1駒価値=100cp）を入れる。
-    shogi::SearchResult result;
+    // nodes は着手後の局面を評価した数（候補数と同じ）。根の特徴量は数えない。
     result.best_move = choice.move;
     result.score_cp = static_cast<std::int32_t>(choice.material_after * 100);
     result.nodes = choice.candidates;
