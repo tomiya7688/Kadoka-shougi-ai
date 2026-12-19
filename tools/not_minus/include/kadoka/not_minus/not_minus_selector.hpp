@@ -72,7 +72,7 @@ struct StabilityResult {
     std::uint64_t nodes = 0;
 };
 
-/* {"責務": "BenchmarkSummary: 複数の局面で選択と再評価を行った集計（NotMinus方式の指標）を保持する", "フィールド": {"positions": "局面数", "mean_evaluated": "1局面あたりの平均評価候補数", "mean_search_savings": "SearchSavingsの平均", "all_negative_rate": "全候補が負になった局面の割合", "fallback_rate": "採用が無くfallbackになった局面の割合（全負と未完了の合計）", "incomplete_count": "完了した評価が1つも無い局面の数（合法手が無い局面を含む）。平均の満足の余裕から除外する", "mean_satisfaction_margin": "選んだ手の評価値の平均（完了した評価が1つも無い局面を除き、完了した評価がある局面数で割る。その局面が無ければ0）", "mean_positive_density": "PositiveMoveDensityの平均（再評価が確定した局面のみ）", "ranked_positions": "選んだ手の順位が定まった局面数", "mean_selected_rank": "順位が定まった局面の選んだ手の順位の平均", "mean_regret": "順位が定まった局面の後悔（最大評価との差）の平均", "nodes": "全局面の探索ノード数の合計"}} */
+/* {"責務": "BenchmarkSummary: 複数の局面で選択と再評価を行った集計（NotMinus方式の指標）を保持する", "フィールド": {"positions": "局面数", "mean_evaluated": "1局面あたりの平均評価候補数", "mean_search_savings": "SearchSavingsの平均", "all_negative_rate": "全候補が負になった局面の割合", "fallback_rate": "採用が無くfallbackになった局面の割合（全負と未完了の合計）", "incomplete_count": "完了した評価が1つも無い局面の数（合法手が無い局面を含む）。平均の満足の余裕から除外する", "mean_satisfaction_margin": "選んだ手の評価値の平均（完了した評価が1つも無い局面を除き、完了した評価がある局面数で割る。その局面が無ければ0）", "mean_positive_density": "PositiveMoveDensityの平均（再評価が確定した局面のみ。未確定の局面と合法手が無い局面は含めず、対象が無ければ0）", "ranked_positions": "選んだ手の順位が定まった局面数", "mean_selected_rank": "順位が定まった局面の選んだ手の順位の平均", "mean_regret": "順位が定まった局面の後悔（最大評価との差）の平均", "nodes": "全局面の探索ノード数の合計"}} */
 struct BenchmarkSummary {
     std::size_t positions = 0;
     double mean_evaluated = 0.0;
@@ -117,7 +117,7 @@ class NotMinusSelector {
     const alpha_beta::Evaluator& evaluator_;
 };
 
-/* {"責務": "shuffled_order: 合法手の列をseedで決まる順へ並べ替える（Fisher-Yatesで重複なし）", "処理": ["1: 乱数生成器をseedで作る", "2: 末尾から順に、0以上i以下の一様な添字と交換する"], "引数": {"moves": "並べ替える合法手（変更される）", "seed": "乱数seed"}, "戻り値": {}, "副作用": "movesの順が変わる", "エラー": "なし"} */
+/* {"責務": "shuffled_order: 合法手の列をseedで決まる順へ並べ替える（Fisher-Yatesで重複なし）", "処理": ["1: 乱数生成器をseedで作る", "2: 末尾から順に、剰余 % i による近似の添字（0以上i未満）と交換する。一様ではないが、64bit の乱数では偏りは約 i/2^64 で、影響は無視できる大きさ"], "引数": {"moves": "並べ替える合法手（変更される）", "seed": "乱数seed"}, "戻り値": {}, "副作用": "movesの順が変わる", "エラー": "なし"} */
 void shuffled_order(std::vector<Move>& moves, std::uint64_t seed);
 
 /* {"責務": "derive_seed: 大域seed・参加者・対局・手数から候補順用のseedを作る", "処理": ["1: 大域seedを splitmix64 で混ぜ、参加者・対局・手数を順に混ぜ込む（加算だと入れ替えた組が同じ seed になるため）"], "引数": {"global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "ply": "手数"}, "戻り値": {"seed": "候補順に使うseed"}, "副作用": "なし", "エラー": "なし"} */

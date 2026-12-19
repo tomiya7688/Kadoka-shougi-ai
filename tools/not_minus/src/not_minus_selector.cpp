@@ -13,7 +13,7 @@ namespace kadoka::not_minus {
 
 namespace {
 
-/* {"責務": "kMaxChildDepth: child_depth の上限。stability が child_depth + 1 を溢れなしで使えるよう、探索の深さをこの値以下に抑える", "補足": "上限は実用上の探索深さの範囲に合わせた値で、理由はstabilityの加算が溢れない範囲に収めること"} */
+/* {"責務": "kMaxChildDepth: child_depth の上限（64）。1手の評価に使う探索時間が際限なく伸びないよう、探索の深さをこの値以下に抑える", "補足": "stability は child_depth + 1 まで読むため、実際に探索される最大の深さは 65 になる。int の加算に溢れの危険は無い"} */
 constexpr int kMaxChildDepth = 64;
 
 /* {"責務": "validate_options: 探索の設定が使える値か検査する", "処理": ["1: child_depthが1未満なら例外にする", "2: child_depthが kMaxChildDepth を超えたら例外にする", "3: node_limitが1未満なら例外にする"], "引数": {"options": "検査する設定"}, "戻り値": {}, "副作用": "なし", "エラー": "child_depthが1未満または64超、node_limitが1未満ならinvalid_argument"} */
@@ -34,6 +34,14 @@ std::optional<Move> find_legal_move(const shogi::Position& position, const Move&
             return legal;
     }
     return std::nullopt;
+}
+
+/* {"責務": "mix64: 64bit 値を splitmix64 の仕上げで混ぜる（小さな差も全ビットに広げる）", "処理": ["1: 乗算定数と xor-shift を 2 段かける"], "引数": {"value": "混ぜる値"}, "戻り値": {"mixed": "混ぜた値"}, "副作用": "なし", "エラー": "なし"} */
+std::uint64_t mix64(std::uint64_t value) {
+    value += 0x9E3779B97F4A7C15ULL;
+    value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    value = (value ^ (value >> 27)) * 0x94D049BB133111EBULL;
+    return value ^ (value >> 31);
 }
 
 } // namespace
@@ -183,7 +191,7 @@ BenchmarkSummary NotMinusSelector::benchmark(std::span<const shogi::Position> po
         summary.nodes += selected.nodes;
         sum_evaluated += static_cast<double>(selected.evaluated.size());
         sum_savings += search_savings(selected.evaluated.size(), selected.order.size());
-        // 完了した評価が1つも無い局面の仮の余裕は平均に入れず、件数だけ残す。完了した評価がある局面は未完了の候補があっても平均に入れる。
+        // 完了した評価が1つも無い局面の仮の余裕は平均に入れず、件数だけ残す。完了した評価がある局面は未完了の候補があっても平均に入れる（#358）。
         const bool has_complete = std::any_of(selected.evaluated.begin(), selected.evaluated.end(),
                                               [](const CandidateTrace& trace) { return trace.complete; });
         if (has_complete)
@@ -197,7 +205,8 @@ BenchmarkSummary NotMinusSelector::benchmark(std::span<const shogi::Position> po
 
         const ReanalysisResult reanalysis = reanalyze(position, options, selected.move);
         summary.nodes += reanalysis.nodes;
-        if (!reanalysis.all.empty()) {
+        // 再評価が確定した局面だけを密度の平均と件数に入れる。未確定の局面は確定した候補だけの密度になるため除く（#358）。
+        if (reanalysis.complete && !reanalysis.all.empty()) {
             sum_density += reanalysis.positive_move_density;
             ++density_count;
         }
@@ -254,7 +263,7 @@ CandidateTrace NotMinusSelector::evaluate_candidate(const shogi::Position& posit
     return trace;
 }
 
-/* {"責務": "shuffled_order: 合法手の列をseedで決まる順へ並べ替える（Fisher-Yatesで重複なし）", "処理": ["1: 乱数生成器をseedで作る", "2: 末尾から順に、0以上i以下の添字と交換する"], "引数": {"moves": "並べ替える合法手（変更される）", "seed": "乱数seed"}, "戻り値": {}, "副作用": "movesの順が変わる", "エラー": "なし"} */
+/* {"責務": "shuffled_order: 合法手の列をseedで決まる順へ並べ替える（Fisher-Yatesで重複なし）", "処理": ["1: 乱数生成器をseedで作る", "2: 末尾から順に、剰余 % i による近似の添字（0以上i未満）と交換する。一様ではないが、64bit の乱数では偏りは約 i/2^64 で、影響は無視できる大きさ"], "引数": {"moves": "並べ替える合法手（変更される）", "seed": "乱数seed"}, "戻り値": {}, "副作用": "movesの順が変わる", "エラー": "なし"} */
 void shuffled_order(std::vector<Move>& moves, std::uint64_t seed) {
     // mt19937_64 の出力は規格で決まっているため、処理系によらず同じ順になる。
     std::mt19937_64 generator(seed);
@@ -262,14 +271,6 @@ void shuffled_order(std::vector<Move>& moves, std::uint64_t seed) {
         const auto j = static_cast<std::size_t>(generator() % i);
         std::swap(moves[i - 1], moves[j]);
     }
-}
-
-/* {"責務": "mix64: 64bit 値を splitmix64 の仕上げで混ぜる（小さな差も全ビットに広げる）", "処理": ["1: 乗算定数と xor-shift を 2 段かける"], "引数": {"value": "混ぜる値"}, "戻り値": {"mixed": "混ぜた値"}, "副作用": "なし", "エラー": "なし"} */
-std::uint64_t mix64(std::uint64_t value) {
-    value += 0x9E3779B97F4A7C15ULL;
-    value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9ULL;
-    value = (value ^ (value >> 27)) * 0x94D049BB133111EBULL;
-    return value ^ (value >> 31);
 }
 
 /* {"責務": "derive_seed: 大域seed・参加者・対局・手数から候補順用のseedを作る。値の組が違えば別のseedになるように混ぜる", "処理": ["1: 大域seedを splitmix64 で混ぜる", "2: 参加者・対局・手数を順に加えるたび、その都度 splitmix64 で混ぜる"], "引数": {"global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "ply": "手数"}, "戻り値": {"seed": "候補順に使うseed"}, "副作用": "なし", "エラー": "なし"} */

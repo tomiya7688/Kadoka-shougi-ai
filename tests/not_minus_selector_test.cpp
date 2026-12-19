@@ -355,6 +355,30 @@ void test_trace_json_contains_contract_keys() {
     require(json.front() == '{' && json.back() == '}', "json must be an object");
 }
 
+/* {"責務": "test_incomplete_reanalysis_is_excluded_from_density: 再評価が未確定の局面は、確定した候補だけの密度でも平均に入らない", "処理": ["1: 玉安全の評価でノード上限2の局面を再評価し、未確定かつ確定した候補の密度が0でないことを確かめる", "2: その局面だけを集計し、密度の平均が0（確定した局面が無い）になることを確かめる", "3: 上限を十分に大きくした同じ局面は確定し、平均が全候補の密度と一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_incomplete_reanalysis_is_excluded_from_density() {
+    const Position mixed = Position::from_sfen(kMixedSfen);
+    const KingSafetyEvaluator evaluator;
+    const NotMinusSelector selector(evaluator);
+    NotMinusOptions options;
+    options.child_depth = 1;
+    options.node_limit = 2;
+    const ReanalysisResult partial = selector.reanalyze(mixed, options, std::nullopt);
+    require(!partial.complete, "the reanalysis must be incomplete under the node limit");
+    require(partial.positive_move_density != 0.0, "the confirmed candidates must have a nonzero density");
+
+    const std::vector<Position> positions{mixed};
+    const BenchmarkSummary excluded = selector.benchmark(positions, options);
+    require(excluded.mean_positive_density == 0.0, "an incomplete reanalysis must not enter the density mean");
+
+    options.node_limit = 1000000;
+    const ReanalysisResult full = selector.reanalyze(mixed, options, std::nullopt);
+    require(full.complete, "the reanalysis must be complete under the default node limit");
+    const BenchmarkSummary included = selector.benchmark(positions, options);
+    require(included.mean_positive_density == full.positive_move_density,
+            "a complete reanalysis must enter the density mean");
+}
+
 } // namespace
 
 int main() {
@@ -374,10 +398,11 @@ int main() {
         test_child_depth_upper_bound_throws();
         test_incomplete_positions_are_excluded_from_margin();
         test_mixed_incomplete_fallback_margin_counts();
+        test_incomplete_reanalysis_is_excluded_from_density();
     } catch (const std::exception& error) {
         std::cerr << "not_minus_selector_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "not_minus_selector_test passed (14 cases)\n";
+    std::cout << "not_minus_selector_test passed (16 cases)\n";
     return 0;
 }
