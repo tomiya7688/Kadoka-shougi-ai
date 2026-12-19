@@ -127,7 +127,9 @@ void test_drop_route() {
     require(route.has_value(), "a gold in hand must reach the king by a drop");
     require(route->piece == AttackPiece::Gold && route->drop_piece == shogi::PieceType::Gold,
             "the route must be a gold drop");
-    require(near(route->route.total_cost, 2.0), "a gold drop needs one drop and one move");
+    // 打ち込みの升は玉の利きの中なので、打ち込み費用1と手数1に加えて危険費用1がかかる。
+    require(near(route->route.total_cost, 3.0),
+            "a gold drop needs one drop, one move, and the danger of the entered square");
 
     bool rejected = false;
     try {
@@ -143,7 +145,17 @@ void test_drop_route() {
             "the first step must be a legal gold drop");
 }
 
-/* {"責務": {"test_king_goal_set": "玉の GoalSet（玉と周囲の空いている升）を作り、玉が無い時は空にすることを確かめる"}, "処理": ["1: 玉が1一にある局面で玉の目標（1）と盤内の逃げ道の目標（3）を数える", "2: 玉が無い局面では目標が空になることを確かめる"], "引数": {"なし": ""}, "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+/* {"責務": {"test_board_route_without_drop": "持駒があっても盤上の駒からの路が最安なら、drop_piece が nullopt になることを確かめる"}, "処理": ["1: 5五の先手の角と、持駒の角がある局面で角の路を求める", "2: 路の供給元が盤上（81未満）であることを確かめる", "3: drop_piece が nullopt であることを確かめる"], "引数": {"なし": ""}, "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_board_route_without_drop() {
+    const shogi::Position position = shogi::Position::from_sfen("8k/9/9/9/4B4/9/9/9/4K4 b B 1");
+    const auto route =
+        plan_piece_route(position, shogi::Color::Black, AttackPiece::Bishop, shogi::PieceType::Bishop, BridgeOptions{});
+    require(route.has_value(), "the bishop on the board must reach the king");
+    require(route->route.source < kSquareCount, "the cheapest route must start on the board");
+    require(!route->drop_piece.has_value(), "a route from a board piece must not record a drop piece");
+}
+
+/* {"責務": {"test_king_goal_set":"玉の GoalSet（玉と周囲の空いている升）を作り、玉が無い時は空にすることを確かめる"}, "処理": ["1: 玉が1一にある局面で玉の目標（1）と盤内の逃げ道の目標（3）を数える", "2: 玉が無い局面では目標が空になることを確かめる"], "引数": {"なし": ""}, "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
 void test_king_goal_set() {
     const shogi::Position position = shogi::Position::from_sfen("8k/9/9/9/9/9/9/9/4K4 b - 1");
     const auto goals = king_goal_set(position, shogi::Color::Black, BridgeOptions{});
@@ -240,6 +252,7 @@ int main() {
         {"square_and_board_mapping", test_square_and_board_mapping},
         {"core_route_and_first_step", test_core_route_and_first_step},
         {"drop_route", test_drop_route},
+        {"board_route_without_drop", test_board_route_without_drop},
         {"king_goal_set", test_king_goal_set},
         {"legal_move_gain", test_legal_move_gain},
         {"blood_tax_recorder", test_blood_tax_recorder},

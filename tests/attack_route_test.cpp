@@ -327,6 +327,46 @@ void test_blood_tax_ledger() {
     expect_throw([&] { ledger.pay(CostKind::Tempo, -1.0); }, "negative payment must be rejected");
 }
 
+/* {"責務": {"test_cost_kind_range": "範囲外の費用の種類を pay が invalid_argument で拒否し、paid が0を返すことを確かめる"}, "処理": ["1: kCostKindCount を種類にした pay が例外を送出することを確かめる", "2: 範囲外の paid が0であることを確かめる"], "引数": "なし", "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_cost_kind_range() {
+    BloodTaxLedger ledger;
+    const auto out_of_range = static_cast<CostKind>(kCostKindCount);
+    expect_throw([&] { ledger.pay(out_of_range, 1.0); }, "out-of-range cost kind must be rejected by pay");
+    require(near(ledger.paid(out_of_range), 0.0), "out-of-range cost kind must read as zero");
+    require(near(ledger.paid_total(), 0.0), "a rejected payment must not change the total");
+}
+
+/* {"責務": {"test_drop_danger_cost": "相手の利きのある升への打ち込みは、安全な升への打ち込みより費用が高いことを確かめる"}, "処理": ["1: 危険費用の違う2升を持つ盤面で打ち込みの供給元を作る", "2: 供給元から2升への辺の重みを比べる"], "引数": "なし", "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_drop_danger_cost() {
+    CorridorBoard board{};
+    const NodeId dangerous = square_index(4, 4);
+    const NodeId safe = square_index(0, 0);
+    board[dangerous].danger_cost = 5.0;
+    AttackGraph graph(kSquareCount);
+    const NodeId drop = add_drop_source(graph, board, 1.0);
+    auto weight_to = [&](const NodeId to) {
+        for (const EdgeId id : graph.out_edges(drop)) {
+            if (graph.edge(id).to == to)
+                return graph.edge(id).weight;
+        }
+        throw std::runtime_error("drop edge is missing");
+    };
+    require(near(weight_to(safe), 1.0), "a drop onto a safe square must cost only the drop cost");
+    require(near(weight_to(dangerous), 6.0), "a drop onto a dangerous square must add the danger cost");
+    require(weight_to(dangerous) > weight_to(safe), "a drop onto an attacked square must cost more");
+}
+
+/* {"責務": {"test_duplicate_sources": "同じ供給元を重複して渡しても、同じ節点列の路が2本返らないことを確かめる"}, "処理": ["1: 節点0から1への1本の辺と、目標の節点1を作る", "2: 供給元を {0, 0} として k=2 で求める", "3: 路が1本だけ返ることを確かめる"], "引数": "なし", "戻り値": "", "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_duplicate_sources() {
+    AttackGraph graph(2);
+    graph.add_edge(0, 1, move_only(1.0));
+    const std::vector<NodeId> sources{0, 0};
+    const std::vector<GoalTarget> goals{GoalTarget{1, GoalKind::King, 0.0}};
+    const auto routes = k_shortest_routes(graph, sources, goals, 2);
+    require(routes.size() == 1, "duplicate sources must not produce the same node sequence twice");
+    require(routes.front().nodes == std::vector<NodeId>({0, 1}), "the single route must go from 0 to 1");
+}
+
 } // namespace
 
 int main() {
@@ -344,6 +384,9 @@ int main() {
         {"piece_topology", test_piece_topology},
         {"rook_detour_route", test_rook_detour_route},
         {"blood_tax_ledger", test_blood_tax_ledger},
+        {"cost_kind_range", test_cost_kind_range},
+        {"drop_danger_cost", test_drop_danger_cost},
+        {"duplicate_sources", test_duplicate_sources},
     };
     std::size_t passed = 0;
     for (const auto& [name, test] : tests) {

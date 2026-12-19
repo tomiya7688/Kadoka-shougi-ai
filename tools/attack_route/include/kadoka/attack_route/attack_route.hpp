@@ -151,7 +151,7 @@ struct ShortestPathTree {
 [[nodiscard]] std::optional<AttackRoute> plan_route(const AttackGraph& graph, std::span<const NodeId> sources,
                                                     std::span<const GoalTarget> goals);
 
-/* {"責務": {"k_shortest_routes": "総工事費の小さい順に最大 k 本の相異なる攻撃路を求める（Yen の方法）"}, "処理": ["1: 最短路を1本求める", "2: 採用した路の各枝で偏差路を探す", "3: 候補から最小費用のものを採用する", "4: k 本または候補切れまで繰り返す"], "引数": {"graph": "攻撃路グラフ", "sources": "供給元の節点の列", "goals": "目標の列", "k": "求める本数（1以上）"}, "戻り値": {"routes": "費用の小さい順の攻撃路。無ければ空"}, "副作用": "なし", "エラー": "k が0・範囲外の節点・不正な目標費用で invalid_argument"} */
+/* {"責務": {"k_shortest_routes": "総工事費の小さい順に最大 k 本の相異なる攻撃路を求める（Yen の方法）"}, "処理": ["1: 最短路を1本求める", "2: 採用した路の各枝で偏差路を探す", "3: 候補から最小費用のものを採用する", "4: k 本または候補切れまで繰り返す"], "引数": {"graph": "攻撃路グラフ", "sources": "供給元の節点の列（重複は除いて扱う）", "goals": "目標の列", "k": "求める本数（1以上）"}, "戻り値": {"routes": "費用の小さい順の攻撃路。無ければ空"}, "副作用": "なし", "エラー": "k が0・範囲外の節点・不正な目標費用で invalid_argument"} */
 [[nodiscard]] std::vector<AttackRoute> k_shortest_routes(const AttackGraph& graph, std::span<const NodeId> sources,
                                                          std::span<const GoalTarget> goals, std::size_t k);
 
@@ -248,7 +248,7 @@ using CorridorBoard = std::array<CorridorCell, kSquareCount>;
 /* {"責務": {"build_piece_graph": "盤面と攻撃駒の動きから、升目を節点とする攻撃路グラフを作る（駒種ごとの topology）"}, "処理": ["1: 盤面と費用を検査する", "2: 駒の動きの方向ごとに、滑る駒は次の駒まで、跳ぶ・歩は1手だけ辺を張る", "3: 自駒の升へは入らず、相手駒の升では除去費用を加えて止まる"], "引数": {"board": "盤面", "piece": "攻撃駒", "side": "攻撃する側", "move_cost": "1手の非負の費用"}, "戻り値": {"graph": "81節点の攻撃路グラフ"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument"} */
 [[nodiscard]] AttackGraph build_piece_graph(const CorridorBoard& board, AttackPiece piece, Side side, double move_cost);
 
-/* {"責務": {"add_drop_source": "持駒の打ち込みを仮想の供給元（1節点）として、空の升への辺を張る"}, "処理": ["1: グラフが81節点か検査する", "2: 仮想節点を追加する", "3: 空の升ごとに打ち込み費用の辺を張る"], "引数": {"graph": "build_piece_graph の結果", "board": "盤面", "drop_cost": "打ち込みの非負の費用"}, "戻り値": {"node": "仮想の供給元の節点"}, "副作用": "graph に節点と辺が増える", "エラー": "節点数の不一致・不正な費用で invalid_argument"} */
+/* {"責務": {"add_drop_source": "持駒の打ち込みを仮想の供給元（1節点）として、空の升への辺を張る"}, "処理": ["1: グラフが81節点か検査する", "2: 仮想節点を追加する", "3: 空の升ごとに、打ち込み費用と入る升の危険費用を合計した辺を張る"], "引数": {"graph": "build_piece_graph の結果", "board": "盤面", "drop_cost": "打ち込みの非負の費用"}, "戻り値": {"node": "仮想の供給元の節点"}, "副作用": "graph に節点と辺が増える", "エラー": "節点数の不一致・不正な費用で invalid_argument"} */
 [[nodiscard]] NodeId add_drop_source(AttackGraph& graph, const CorridorBoard& board, double drop_cost);
 
 /* {"責務": {"BloodTaxLedger": "計画した工事費と、実際に払った血税（駒損・交換・手数・危険など）を種類ごとに記録する"}, "処理": ["1: 計画の費用を積む", "2: 支払いを種類ごとに積む", "3: 支払い合計と計画の差を返す"], "フィールド": {"planned_": "計画の総工事費", "paid_": "種類ごとの支払い"}} */
@@ -257,7 +257,7 @@ class BloodTaxLedger {
     /* {"責務": {"plan": "計画の総工事費を積む"}, "引数": {"planned_cost": "計画の非負の費用"}, "副作用": "計画の合計が増える", "エラー": "負または非有限で invalid_argument"} */
     void plan(double planned_cost);
 
-    /* {"責務": {"pay": "種類を指定して実際に払った費用を積む"}, "引数": {"kind": "費用の種類", "amount": "非負の支払い額"}, "副作用": "種類ごとの支払いが増える", "エラー": "負または非有限で invalid_argument"} */
+    /* {"責務": {"pay": "種類を指定して実際に払った費用を積む"}, "引数": {"kind": "費用の種類", "amount": "非負の支払い額"}, "副作用": "種類ごとの支払いが増える", "エラー": "負・非有限・種類が範囲外（kCostKindCount 以上）で invalid_argument"} */
     void pay(CostKind kind, double amount);
 
     /* {"責務": {"planned_total": "計画の総工事費の合計を返す"}, "戻り値": {"total": "計画の合計"}, "副作用": "なし", "エラー": "なし"} */
@@ -266,7 +266,7 @@ class BloodTaxLedger {
     /* {"責務": {"paid_total": "払った費用の合計を返す"}, "戻り値": {"total": "支払いの合計"}, "副作用": "なし", "エラー": "なし"} */
     [[nodiscard]] double paid_total() const noexcept;
 
-    /* {"責務": {"paid": "種類ごとの支払いを返す"}, "引数": {"kind": "費用の種類"}, "戻り値": {"amount": "その種類の支払い"}, "副作用": "なし", "エラー": "なし"} */
+    /* {"責務": {"paid": "種類ごとの支払いを返す"}, "引数": {"kind": "費用の種類"}, "戻り値": {"amount": "その種類の支払い（範囲外の種類は0）"}, "副作用": "なし", "エラー": "なし"} */
     [[nodiscard]] double paid(CostKind kind) const noexcept;
 
     /* {"責務": {"gap": "払った費用から計画の費用を引いた差（正なら計画より高くついた）を返す"}, "戻り値": {"gap": "支払い合計 - 計画合計"}, "副作用": "なし", "エラー": "なし"} */

@@ -286,7 +286,13 @@ std::vector<AttackRoute> k_shortest_routes(const AttackGraph& graph, std::span<c
     AttackGraph augmented = graph;
     const NodeId super_source = augmented.add_node();
     const NodeId super_sink = augmented.add_node();
-    for (const NodeId source : sources)
+    // 供給元の重複を除く（同じ供給元の辺が2本あると、同じ節点列の路が別の辺列として重複するため）。
+    std::vector<NodeId> unique_sources;
+    for (const NodeId source : sources) {
+        if (std::find(unique_sources.begin(), unique_sources.end(), source) == unique_sources.end())
+            unique_sources.push_back(source);
+    }
+    for (const NodeId source : unique_sources)
         augmented.add_edge(super_source, source, EdgeCost{});
     const EdgeId goal_edge_base = augmented.edge_count();
     for (const GoalTarget& goal : goals) {
@@ -488,7 +494,7 @@ AttackGraph build_piece_graph(const CorridorBoard& board, const AttackPiece piec
     require_nonnegative_finite(move_cost, "move cost");
     require_board(board);
     AttackGraph graph(kSquareCount);
-    // 先手は段が小さい方へ進むので符号を反転する。後手はそのまま。
+    // 後手は段が大きい方へ進むので符号を反転する。先手は先手視点の方向をそのまま使う。
     const int forward = side == Side::Sente ? 1 : -1;
     const std::vector<Direction> directions = directions_of(piece);
 
@@ -534,6 +540,8 @@ NodeId add_drop_source(AttackGraph& graph, const CorridorBoard& board, const dou
             continue;
         EdgeCost cost;
         cost.move = drop_cost;
+        // 入る升の危険費用を加える（build_piece_graph の盤上の辺と揃える）。
+        cost.danger = board[square].danger_cost;
         graph.add_edge(source, square, cost);
     }
     return source;
@@ -546,7 +554,10 @@ void BloodTaxLedger::plan(const double planned_cost) {
 
 void BloodTaxLedger::pay(const CostKind kind, const double amount) {
     require_nonnegative_finite(amount, "paid amount");
-    paid_[static_cast<std::size_t>(kind)] += amount;
+    const auto index = static_cast<std::size_t>(kind);
+    if (index >= kCostKindCount)
+        throw std::invalid_argument("cost kind is out of range");
+    paid_[index] += amount;
 }
 
 double BloodTaxLedger::planned_total() const noexcept {
@@ -561,7 +572,9 @@ double BloodTaxLedger::paid_total() const noexcept {
 }
 
 double BloodTaxLedger::paid(const CostKind kind) const noexcept {
-    return paid_[static_cast<std::size_t>(kind)];
+    const auto index = static_cast<std::size_t>(kind);
+    // 範囲外の種類は支払いが無いものとして扱う（pay が範囲外を拒否するので通常は起きない）。
+    return index < kCostKindCount ? paid_[index] : 0.0;
 }
 
 double BloodTaxLedger::gap() const noexcept {

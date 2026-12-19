@@ -236,7 +236,11 @@ std::optional<PieceRoute> plan_piece_route(const shogi::Position& position, cons
     auto route = plan_route(graph, sources, goals);
     if (!route)
         return std::nullopt;
-    return PieceRoute{piece, drop_piece, std::move(*route)};
+    // 供給元が盤外の仮想節点（打ち込み）の時だけ駒種を記録する。盤上の供給元からの路は nullopt のまま。
+    std::optional<shogi::PieceType> used_drop;
+    if (route->source >= kSquareCount)
+        used_drop = drop_piece;
+    return PieceRoute{piece, used_drop, std::move(*route)};
 }
 
 std::optional<PieceRoute> plan_position_route(const shogi::Position& position, const shogi::Color attacker,
