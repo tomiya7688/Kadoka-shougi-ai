@@ -1,0 +1,579 @@
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/best/participant_registry.hpp"
+#include "kadoka/league/match_scheduler.hpp"
+#include "kadoka/movegen.hpp"
+#include "kadoka/position.hpp"
+#include "kadoka/pure_ssstar/pure_ssstar_engine.hpp"
+#include "kadoka/pure_ssstar/ssstar_core.hpp"
+#include "kadoka/repetition.hpp"
+#include "kadoka/terminal.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <optional>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::pure_ssstar::NodeId;
+using kadoka::pure_ssstar::PureSsstarEngine;
+using kadoka::pure_ssstar::SsstarOptions;
+using kadoka::pure_ssstar::SsstarResult;
+using kadoka::pure_ssstar::SsstarStatus;
+using kadoka::pure_ssstar::SsstarTree;
+using kadoka::shogi::Move;
+using kadoka::shogi::Position;
+
+/*
+{
+  "責務": { "require": "条件が偽なら例外を投げ、テストを失敗させる" },
+  "引数": {
+    "condition": "満たすべき条件",
+    "message": "失敗時の説明"
+  },
+  "戻り値": { "なし": "戻り値は無い" },
+  "処理": ["条件が偽なら runtime_error を投げる"],
+  "副作用": ["なし"],
+  "エラー": ["条件が偽なら std::runtime_error"]
+}
+*/
+void require(bool condition, const std::string& message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+/*
+{
+  "責務": { "SynNode": "合成木の1節（最大化の有無・葉の値・子）を保持する" },
+  "フィールド": {
+    "maximize": "根視点で最大化する節か",
+    "leaf": "葉の値。内部節なら空",
+    "kids": "子の識別子の列"
+  }
+}
+*/
+struct SynNode {
+    bool maximize = true;
+    std::optional<std::int32_t> leaf{};
+    std::vector<NodeId> kids{};
+};
+
+/*
+{
+  "責務": { "RandomTree": "乱数seedから作る合成木を提供する。葉の値は小さい範囲にして同点を多くする" },
+  "フィールド": {
+    "nodes_": "節の配列。添字が NodeId",
+    "max_depth_": "葉を強制する深さ"
+  },
+  "補足": [
+    "根は必ず内部節",
+    "深さは1〜4、分岐は1〜4、途中の葉は一定確率で出る"
+  ]
+}
+*/
+class RandomTree final : public SsstarTree {
+  public:
+    /*
+    {
+      "責務": { "RandomTree": "seedから木を作る" },
+      "引数": { "seed": "乱数seed" },
+      "処理": ["深さを乱数で決める", "根から再帰的に節を作る"],
+      "副作用": ["節の配列を作る"],
+      "エラー": ["なし"]
+    }
+    */
+    explicit RandomTree(std::uint32_t seed) {
+        std::mt19937 rng(seed);
+        max_depth_ = std::uniform_int_distribution<unsigned>(1, 4)(rng);
+        add(rng, 0);
+    }
+
+    /*
+    {
+      "責務": { "root": "根の識別子（0）を返す" },
+      "戻り値": { "根": "0" },
+      "副作用": ["なし"],
+      "エラー": ["なし"]
+    }
+    */
+    [[nodiscard]] NodeId root() const override {
+        return 0;
+    }
+
+    /*
+    {
+      "責務": { "is_max": "節が最大化するかを返す" },
+      "引数": { "node": "節の識別子" },
+      "戻り値": { "最大化": "最大化なら true" },
+      "副作用": ["なし"],
+      "エラー": ["範囲外の識別子は std::out_of_range"]
+    }
+    */
+    [[nodiscard]] bool is_max(NodeId node) const override {
+        return nodes_.at(node).maximize;
+    }
+
+    /*
+    {
+      "責務": { "leaf_value": "葉なら値を返す" },
+      "引数": { "node": "節の識別子" },
+      "戻り値": { "値": "葉の値。内部節なら空" },
+      "副作用": ["なし"],
+      "エラー": ["範囲外の識別子は std::out_of_range"]
+    }
+    */
+    [[nodiscard]] std::optional<std::int32_t> leaf_value(NodeId node) override {
+        return nodes_.at(node).leaf;
+    }
+
+    /*
+    {
+      "責務": { "children": "内部節の子の列を返す" },
+      "引数": { "node": "内部節の識別子" },
+      "戻り値": { "子": "子の識別子の列" },
+      "副作用": ["なし"],
+      "エラー": ["範囲外の識別子は std::out_of_range"]
+    }
+    */
+    [[nodiscard]] std::vector<NodeId> children(NodeId node) override {
+        return nodes_.at(node).kids;
+    }
+
+  private:
+    /*
+    {
+      "責務": { "add": "深さ depth の節を作り、その識別子を返す" },
+      "引数": {
+        "rng": "乱数源",
+        "depth": "根からの深さ"
+      },
+      "処理": [
+        "葉か内部節かを決める",
+        "葉なら値を決める",
+        "内部節なら子を再帰的に作る"
+      ],
+      "戻り値": { "id": "作った節の識別子" },
+      "副作用": ["節の配列を伸ばす"],
+      "エラー": ["なし"]
+    }
+    */
+    NodeId add(std::mt19937& rng, unsigned depth) {
+        const NodeId id = nodes_.size();
+        SynNode node;
+        node.maximize = depth % 2 == 0;
+        nodes_.push_back(node);
+        const bool leaf = depth >= max_depth_ || (depth > 0 && std::uniform_real_distribution<double>(0, 1)(rng) < 0.1);
+        if (leaf) {
+            nodes_[id].leaf = std::uniform_int_distribution<std::int32_t>(-5, 5)(rng);
+            return id;
+        }
+        const unsigned branching = std::uniform_int_distribution<unsigned>(1, 4)(rng);
+        for (unsigned i = 0; i < branching; ++i) {
+            const NodeId child = add(rng, depth + 1);
+            nodes_[id].kids.push_back(child);
+        }
+        return id;
+    }
+
+    std::vector<SynNode> nodes_{};
+    unsigned max_depth_ = 1;
+};
+
+/*
+{
+  "責務": { "minimax_value": "木を全列挙して根視点の minimax 値を求める（SSS*の参照oracle）" },
+  "引数": {
+    "tree": "探索する木",
+    "node": "評価する節"
+  },
+  "戻り値": { "値": "節の minimax 値（根視点）" },
+  "処理": [
+    "葉なら値を返す",
+    "内部節なら子の値の最大（最小化節なら最小）を返す"
+  ],
+  "副作用": ["木の子節の記録を作る"],
+  "エラー": ["内部節に子が無ければ std::runtime_error"]
+}
+*/
+std::int32_t minimax_value(SsstarTree& tree, NodeId node) {
+    if (const auto leaf = tree.leaf_value(node)) {
+        return *leaf;
+    }
+    const std::vector<NodeId> kids = tree.children(node);
+    require(!kids.empty(), "internal node must have children");
+    const bool maximize = tree.is_max(node);
+    std::int32_t best = maximize ? std::numeric_limits<std::int32_t>::min() : std::numeric_limits<std::int32_t>::max();
+    for (const NodeId kid : kids) {
+        const std::int32_t value = minimax_value(tree, kid);
+        best = maximize ? std::max(best, value) : std::min(best, value);
+    }
+    return best;
+}
+
+/*
+{
+  "責務": { "test_random_trees_match_minimax": "合成木で SSS* の根値が全列挙 minimax と一致し、最善の子も最大値を持つことを確かめる" },
+  "処理": [
+    "seed 1〜300 の木を作る",
+    "SSS* と minimax を別の木で求める",
+    "根値と最善の子の値を比べる",
+    "同じ seed の再実行で結果が同じかを比べる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_random_trees_match_minimax() {
+    for (std::uint32_t seed = 1; seed <= 300; ++seed) {
+        RandomTree oracle_tree(seed);
+        const std::int32_t expected = minimax_value(oracle_tree, oracle_tree.root());
+
+        RandomTree tree(seed);
+        const SsstarResult result = kadoka::pure_ssstar::run_ssstar(tree, SsstarOptions{});
+        require(result.status == SsstarStatus::Completed, "random tree must complete");
+        require(result.value == expected,
+                "SSS* root value must equal minimax value (seed " + std::to_string(seed) + ")");
+        if (result.best_child.has_value()) {
+            require(minimax_value(oracle_tree, *result.best_child) == expected,
+                    "best child must reach the root value (seed " + std::to_string(seed) + ")");
+        }
+
+        RandomTree again(seed);
+        const SsstarResult repeat = kadoka::pure_ssstar::run_ssstar(again, SsstarOptions{});
+        require(repeat.value == result.value && repeat.best_child == result.best_child &&
+                    repeat.expansions == result.expansions,
+                "SSS* must be deterministic (seed " + std::to_string(seed) + ")");
+    }
+}
+
+/*
+{
+  "責務": { "test_budgets_stop_without_value": "ノード上限・保持ノード上限・締切で値を返さずに中断することを確かめる" },
+  "処理": [
+    "ノード上限1で NodeLimit を確かめる",
+    "保持ノード上限1で MemoryLimit を確かめる",
+    "過去の締切で DeadlineReached を確かめる",
+    "0の予算が invalid_argument になることを確かめる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["期待と違えば std::runtime_error"]
+}
+*/
+void test_budgets_stop_without_value() {
+    RandomTree tree(7);
+    SsstarOptions node_limited;
+    node_limited.node_limit = 1;
+    const SsstarResult by_nodes = kadoka::pure_ssstar::run_ssstar(tree, node_limited);
+    require(by_nodes.status == SsstarStatus::NodeLimit, "node limit must stop SSS*");
+    require(by_nodes.expansions <= 1, "node limit must bound expansions");
+
+    RandomTree tree_memory(7);
+    SsstarOptions arena_limited;
+    arena_limited.max_arena_nodes = 1;
+    const SsstarResult by_memory = kadoka::pure_ssstar::run_ssstar(tree_memory, arena_limited);
+    require(by_memory.status == SsstarStatus::MemoryLimit, "arena limit must stop SSS*");
+
+    RandomTree tree_time(7);
+    SsstarOptions expired;
+    expired.deadline = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+    const SsstarResult by_time = kadoka::pure_ssstar::run_ssstar(tree_time, expired);
+    require(by_time.status == SsstarStatus::DeadlineReached, "past deadline must stop SSS*");
+
+    RandomTree tree_invalid(7);
+    SsstarOptions zero_nodes;
+    zero_nodes.node_limit = 0;
+    bool rejected = false;
+    try {
+        (void)kadoka::pure_ssstar::run_ssstar(tree_invalid, zero_nodes);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "zero node limit must be rejected");
+}
+
+/*
+{
+  "責務": { "check_shogi_tree": "将棋の固定深さ木で、SSS*の根値と全列挙 minimax が一致することを確かめる" },
+  "引数": {
+    "history": "初期局面から根までの履歴",
+    "root": "根の局面",
+    "depth": "固定の深さ"
+  },
+  "処理": [
+    "同じ作り方の木を2本作る",
+    "片方で minimax を求める",
+    "もう片方で SSS* を求める",
+    "値を比べる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void check_shogi_tree(const std::vector<Position>& history, const Position& root, unsigned depth) {
+    const kadoka::alpha_beta::MaterialEvaluator evaluator;
+    kadoka::pure_ssstar::ShogiSsstarTree oracle(history, root, depth, evaluator);
+    const std::int32_t expected = minimax_value(oracle, oracle.root());
+
+    kadoka::pure_ssstar::ShogiSsstarTree tree(history, root, depth, evaluator);
+    const SsstarResult result = kadoka::pure_ssstar::run_ssstar(tree, SsstarOptions{});
+    require(result.status == SsstarStatus::Completed, "shogi tree must complete");
+    require(result.value == expected,
+            "SSS* shogi root value must equal minimax value at depth " + std::to_string(depth));
+}
+
+/*
+{
+  "責務": { "test_shogi_tree_matches_minimax": "将棋の固定深さ木で SSS* の根値が全列挙 minimax と一致することを確かめる" },
+  "処理": [
+    "初期局面で深さ2と3を比べる",
+    "初期局面から1手進めた局面で深さ2を比べる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_shogi_tree_matches_minimax() {
+    const Position start = Position::startpos();
+    const std::vector<Position> start_history{start};
+    check_shogi_tree(start_history, start, 2);
+    check_shogi_tree(start_history, start, 3);
+
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(start);
+    const Position after_first = start.after_move(legal.front());
+    const std::vector<Position> history{start, after_first};
+    check_shogi_tree(history, after_first, 2);
+}
+
+/*
+{
+  "責務": { "test_engine_finds_mate_in_one": "詰みの一手を Engine が選ぶことを確かめる" },
+  "処理": [
+    "先手の金を持ち駒にした局面を読む",
+    "深さ1で探索する",
+    "選んだ手の後に後手の合法手が無いことを確かめる",
+    "評価値が詰み点であることを確かめる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_engine_finds_mate_in_one() {
+    const Position position = Position::from_sfen("8k/9/7L1/9/9/9/9/9/K8 b G 1");
+    const std::vector<Position> history{position};
+    kadoka::shogi::SearchLimits limits;
+    limits.depth_limit = 1u;
+    const kadoka::shogi::SearchRequest request{position, limits, kadoka::shogi::SearchHistoryView{history}};
+    PureSsstarEngine engine;
+    const kadoka::shogi::SearchResult result = engine.search(request);
+    require(result.action == kadoka::shogi::EngineAction::Move, "mate-in-one position must have a move");
+    const Position after = position.after_move(result.best_move);
+    require(kadoka::shogi::generate_legal_moves(after).empty(), "chosen move must mate");
+    require(result.score_cp == kadoka::alpha_beta::kMateScore - 1, "mating move must score the mate value at depth 1");
+}
+
+/*
+{
+  "責務": { "test_engine_validates_request": "Engine が不正な要求を拒否し、合法な手を返すことを確かめる" },
+  "処理": [
+    "空の履歴・末尾の不一致・0の深さ・0のノード上限を拒否する",
+    "時間0で完了した深さ0の合法手を返す",
+    "同じ要求の結果が同じかを確かめる",
+    "詰みの局面は投了を返す"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_engine_validates_request() {
+    const Position start = Position::startpos();
+    const std::vector<Position> history{start};
+    PureSsstarEngine engine;
+
+    auto expect_invalid = [&](const kadoka::shogi::SearchRequest& request, const std::string& message) {
+        bool rejected = false;
+        try {
+            (void)engine.search(request);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, message);
+    };
+
+    const std::vector<Position> empty_history{};
+    expect_invalid(kadoka::shogi::SearchRequest{start, {}, kadoka::shogi::SearchHistoryView{empty_history}},
+                   "empty history must be rejected");
+    const Position other = start.after_move(kadoka::shogi::generate_legal_moves(start).front());
+    expect_invalid(kadoka::shogi::SearchRequest{other, {}, kadoka::shogi::SearchHistoryView{history}},
+                   "history that does not end at the position must be rejected");
+    kadoka::shogi::SearchLimits zero_depth;
+    zero_depth.depth_limit = 0u;
+    expect_invalid(kadoka::shogi::SearchRequest{start, zero_depth, kadoka::shogi::SearchHistoryView{history}},
+                   "zero depth must be rejected");
+    kadoka::shogi::SearchLimits zero_nodes;
+    zero_nodes.node_limit = 0;
+    expect_invalid(kadoka::shogi::SearchRequest{start, zero_nodes, kadoka::shogi::SearchHistoryView{history}},
+                   "zero node limit must be rejected");
+
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(start);
+    kadoka::shogi::SearchLimits expired;
+    expired.time_limit = std::chrono::milliseconds(0);
+    const kadoka::shogi::SearchResult fallback =
+        engine.search(kadoka::shogi::SearchRequest{start, expired, kadoka::shogi::SearchHistoryView{history}});
+    require(fallback.action == kadoka::shogi::EngineAction::Move, "time limit must still return a move");
+    require(fallback.best_move.to == legal.front().to && fallback.best_move.from == legal.front().from,
+            "time limit must return the first legal move as the fallback");
+    require(fallback.depth == 0, "no depth must complete under a zero time limit");
+
+    kadoka::shogi::SearchLimits fixed;
+    fixed.depth_limit = 2u;
+    const kadoka::shogi::SearchResult first =
+        engine.search(kadoka::shogi::SearchRequest{start, fixed, kadoka::shogi::SearchHistoryView{history}});
+    const kadoka::shogi::SearchResult second =
+        engine.search(kadoka::shogi::SearchRequest{start, fixed, kadoka::shogi::SearchHistoryView{history}});
+    require(first.best_move.to == second.best_move.to && first.best_move.from == second.best_move.from &&
+                first.score_cp == second.score_cp && first.nodes == second.nodes,
+            "same request must give the same result");
+    require(first.depth == 2, "depth 2 must complete for the start position");
+
+    const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
+    const std::vector<Position> mated_history{mated};
+    const kadoka::shogi::SearchResult none =
+        engine.search(kadoka::shogi::SearchRequest{mated, {}, kadoka::shogi::SearchHistoryView{mated_history}});
+    require(none.action == kadoka::shogi::EngineAction::Resign, "mated position must resign");
+}
+
+/*
+{
+  "責務": { "play_self_game": "同じ Engine 同士の短い対局を指し、棋譜を返す（合法性と千日手・終局で止める）" },
+  "戻り値": { "record": "各手の後の局面の SFEN の列" },
+  "処理": [
+    "初期局面から深さ2の Engine で両手番を指す",
+    "各手が合法手かを確かめる",
+    "終局か千日手で止める"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["非合法手・投了の不備は std::runtime_error"]
+}
+*/
+std::vector<std::string> play_self_game() {
+    PureSsstarEngine engine;
+    Position position = Position::startpos();
+    std::vector<Position> history{position};
+    std::vector<std::string> record;
+    kadoka::shogi::SearchLimits limits;
+    limits.depth_limit = 2u;
+    for (int ply = 0; ply < 12; ++ply) {
+        const kadoka::shogi::TerminalPositionResult terminal = kadoka::shogi::adjudicate_terminal_position(position);
+        if (terminal.status != kadoka::shogi::TerminalPositionStatus::Ongoing) {
+            break;
+        }
+        const kadoka::shogi::SearchResult result =
+            engine.search(kadoka::shogi::SearchRequest{position, limits, kadoka::shogi::SearchHistoryView{history}});
+        require(result.action == kadoka::shogi::EngineAction::Move, "engine must move while the game is ongoing");
+        const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+        bool is_legal = false;
+        for (const Move& move : legal) {
+            if (move.to == result.best_move.to && move.from == result.best_move.from &&
+                move.drop_piece == result.best_move.drop_piece && move.promote == result.best_move.promote) {
+                is_legal = true;
+                break;
+            }
+        }
+        require(is_legal, "engine move must be legal");
+        position = position.after_move(result.best_move);
+        history.push_back(position);
+        record.push_back(position.to_sfen());
+        if (kadoka::shogi::adjudicate_repetition(history).status != kadoka::shogi::RepetitionStatus::None) {
+            break;
+        }
+    }
+    return record;
+}
+
+/*
+{
+  "責務": { "test_self_play_is_legal_and_deterministic": "対局試験を2回行い、全手が合法で棋譜が一致することを確かめる" },
+  "処理": [
+    "対局を2回行う",
+    "棋譜の長さと内容を比べる",
+    "1手以上進んだことを確かめる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_self_play_is_legal_and_deterministic() {
+    const std::vector<std::string> first = play_self_game();
+    const std::vector<std::string> second = play_self_game();
+    require(!first.empty(), "self play must make at least one move");
+    require(first == second, "self play record must be identical across runs");
+}
+
+/*
+{
+  "責務": { "test_registry_entry": "pure_ssstar の競技個体が検証を通り、Registry に登録でき、対局カードに載ることを確かめる" },
+  "処理": [
+    "個体を作り、検証結果が空か確かめる",
+    "Registry へ登録し、IDで検索できるか確かめる",
+    "同じ設定の別個体（対局カード生成の確認専用）を加え、総当たりの対局カードに pure_ssstar が含まれるか確かめる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_registry_entry() {
+    const kadoka::best::Participant participant = kadoka::pure_ssstar::pure_ssstar_participant();
+    require(kadoka::best::validate_participant(participant).empty(), "pure_ssstar participant must validate");
+    require(participant.family == "pure_ssstar", "family must be pure_ssstar");
+    require(participant.id.value.rfind("sha256:", 0) == 0, "participant id must be a sha256 id");
+    require(kadoka::best::participant_id(participant) == participant.id, "participant id must be reproducible");
+
+    kadoka::best::ParticipantRegistry registry;
+    registry.register_participant(participant);
+    const kadoka::best::Participant* found = registry.find(participant.id);
+    require(found != nullptr, "registered participant must be found by id");
+    require(found->family == "pure_ssstar", "found participant must keep the family");
+
+    // 対局カード生成の確認用に、設定hashだけ変えた別個体を加える（同系統の比較個体の代わりではない）
+    kadoka::best::Participant opponent = participant;
+    opponent.orchestrator_config_hash = kadoka::best::compute_config_hash({{"orchestrator", "schedule_check"}});
+    opponent.id = kadoka::best::participant_id(opponent);
+    registry.register_participant(opponent);
+    const std::vector<kadoka::league::MatchConfig> cards =
+        kadoka::league::create_schedule(registry, kadoka::league::SchedulerOptions{});
+    require(!cards.empty(), "league schedule must contain cards");
+    bool contains_entry = false;
+    for (const kadoka::league::MatchConfig& card : cards) {
+        if (card.black == participant.id || card.white == participant.id) {
+            contains_entry = true;
+            break;
+        }
+    }
+    require(contains_entry, "league schedule must include pure_ssstar");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_random_trees_match_minimax();
+        test_budgets_stop_without_value();
+        test_shogi_tree_matches_minimax();
+        test_engine_finds_mate_in_one();
+        test_engine_validates_request();
+        test_self_play_is_legal_and_deterministic();
+        test_registry_entry();
+    } catch (const std::exception& error) {
+        std::cerr << "pure_ssstar_test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "pure_ssstar_test passed\n";
+    return 0;
+}

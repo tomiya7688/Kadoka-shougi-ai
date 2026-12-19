@@ -1,7 +1,7 @@
 # 名前なし手法単体AI（Reference AI）の個別設計
 
 - 状態: 現行
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-19
 
 ## 要約
 
@@ -11,24 +11,24 @@ Issue #474〜#489 の16件は、標準手法（Beam Search、EXP3 など）を�
 
 ## 対象一覧
 
-| Issue                                                             | 識別子                         | 名前（提案）                         | 承認  |
-| ----------------------------------------------------------------- | --------------------------- | ------------------------------ | --- |
-| [#474](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/474) | `pure_beam_search`          | Tomiya beam search AI          | 未承認 |
-| [#475](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/475) | `pure_flat_monte_carlo`     | Tomiya flat monte carlo AI     | 未承認 |
-| [#476](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/476) | `pure_decision_tree`        | Tomiya decision tree AI        | 未承認 |
-| [#477](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/477) | `pure_random_forest`        | Tomiya random forest AI        | 未承認 |
-| [#478](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/478) | `pure_gradient_boosting`    | Tomiya gradient boosting AI    | 未承認 |
-| [#479](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/479) | `pure_svm`                  | Tomiya svm AI                  | 未承認 |
-| [#480](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/480) | `pure_knn`                  | Tomiya knn AI                  | 未承認 |
-| [#481](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/481) | `pure_naive_bayes`          | Tomiya naive bayes AI          | 未承認 |
-| [#482](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/482) | `pure_best_first_search`    | Tomiya best first search AI    | 未承認 |
-| [#483](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/483) | `pure_ssstar`               | Tomiya ssstar AI               | 未承認 |
-| [#484](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/484) | `pure_simulated_annealing`  | Tomiya simulated annealing AI  | 未承認 |
-| [#485](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/485) | `pure_tabu_search`          | Tomiya tabu search AI          | 未承認 |
-| [#486](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/486) | `pure_cma_es`               | Tomiya cma es AI               | 未承認 |
-| [#487](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/487) | `pure_cross_entropy_method` | Tomiya cross entropy method AI | 未承認 |
-| [#488](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/488) | `pure_thompson_sampling`    | Tomiya thompson sampling AI    | 未承認 |
-| [#489](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/489) | `pure_exp3`                 | Tomiya exp3 AI                 | 未承認 |
+| Issue                                                             | 識別子                         | 名前（提案）                         | 承認   |
+| ----------------------------------------------------------------- | --------------------------- | ------------------------------ | ---- |
+| [#474](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/474) | `pure_beam_search`          | Tomiya beam search AI          | 未承認  |
+| [#475](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/475) | `pure_flat_monte_carlo`     | Tomiya flat monte carlo AI     | 未承認  |
+| [#476](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/476) | `pure_decision_tree`        | Tomiya decision tree AI        | 未承認  |
+| [#477](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/477) | `pure_random_forest`        | Tomiya random forest AI        | 未承認  |
+| [#478](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/478) | `pure_gradient_boosting`    | Tomiya gradient boosting AI    | 未承認  |
+| [#479](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/479) | `pure_svm`                  | Tomiya svm AI                  | 未承認  |
+| [#480](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/480) | `pure_knn`                  | Tomiya knn AI                  | 未承認  |
+| [#481](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/481) | `pure_naive_bayes`          | Tomiya naive bayes AI          | 未承認  |
+| [#482](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/482) | `pure_best_first_search`    | Tomiya best first search AI    | 未承認  |
+| [#483](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/483) | `pure_ssstar`               | Tomiya ssstar AI               | 承認済み |
+| [#484](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/484) | `pure_simulated_annealing`  | Tomiya simulated annealing AI  | 未承認  |
+| [#485](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/485) | `pure_tabu_search`          | Tomiya tabu search AI          | 未承認  |
+| [#486](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/486) | `pure_cma_es`               | Tomiya cma es AI               | 未承認  |
+| [#487](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/487) | `pure_cross_entropy_method` | Tomiya cross entropy method AI | 未承認  |
+| [#488](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/488) | `pure_thompson_sampling`    | Tomiya thompson sampling AI    | 未承認  |
+| [#489](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/489) | `pure_exp3`                 | Tomiya exp3 AI                 | 未承認  |
 
 ## pure_beam_search（#474）
 
@@ -241,24 +241,80 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 
 ### 目的
 
-#473 標準・独立手法の比較個体。名前なし。既存同等設計が判明すれば統合する。
+#473 標準・独立手法の比較個体。名前なし。既存同等設計が判明すれば統合する。リポジトリ内に SSS\* の既存実装は無く、統合対象は無い。
 
 ### 着手・学習設計（Issue 本文の転記）
 
-（Issue 本文に節なし）
+Issue 本文の「設計」節を転記します。
+
+固定深さのゲーム木で解木の上界を優先キュー管理し、上界を順次精密化する古典SSS\*。同じ葉評価のalpha-betaと根値一致を検証。共通Coreの合法手・終局・履歴を使用。評価器を対照群と固定し、相手の協力を前提としない。時間上限で最後の合法候補を返す。乱数seed、予算、設定を記録。学習型は対局中固定checkpoint。
+
+「実装仕様 v1」と「実装詳細 v3（#498）」の要点は次のとおりです。固定深さ、整数葉評価、優先キューの要素は (node_id, LIVE/SOLVED, bound)。TTなし。メモリ上限時は完了した深さの結果へ戻す。原典の遷移規則を実装前に確定し、合成木の全列挙 oracle と比べる。単なる best-first minimax への置換は禁止。メモリ不足時の結果は未確定として trace する。
+
+本個体は学習を使わないため、学習型の checkpoint・特徴 schema・学習データの分離は対象外です。乱数を使わないため seed は記録しません。
 
 ### 比較・完了条件（Issue 本文の転記）
 
-（Issue 本文に節なし）
+Issue 本文の「検証」節を転記します。
 
-### 欠落リスト（担当が実装前に書く）
+同一時間・評価器・データ条件で標準探索または最適化baselineと比較。勝率、悪手率、計算量、p95時間、再現性、手法固有の収束を記録。合法性違反ゼロ、Registry ID pure_ssstar、対局試験を完了条件とする。将棋向けの上記構成は提案であり、原典の厳密な再現と区別する。
 
-- 着手・学習設計の節が Issue に無い。Issue への追記を主担当が依頼する
-- 比較・完了条件の節が Issue に無い。Issue への追記を主担当が依頼する
+### 欠落リスト（担当が実装前に書く）への対応
+
+- 着手・学習設計の節が Issue に無い → Issue 本文の「設計」節で代替できる。上の転記がその対応である。
+- 比較・完了条件の節が Issue に無い → Issue 本文の「検証」節で代替できる。上の転記がその対応である。
+- 実装前条件（原典の遷移規則の確認）→ 下の遷移表で扱う。出典を確認できない項目は #483 と書く。
+
+### 原典の遷移表（SSS\*）
+
+出典の確認: この作業では Web 検索ツールを使えず、外部の参照先への HTTPS 接続も proxy が拒否したため、原典（Stockman 1979）と公開文献を確認できませんでした。下表は SSS\* で広く使われる規則（Γ 表記）を書き写したものです。原典の表記との一致は未確認で、全行に #483 を付けます。
+
+| 規則  | 状態と節                                 | 遷移                                      | 確認       |
+| --- | ------------------------------------ | --------------------------------------- | -------- |
+| Γ1  | (n, LIVE, h)、n は葉                    | (n, SOLVED, min(h, f(n)))。f(n) は根視点の葉の値 | 未確認 #483 |
+| Γ2  | (n, LIVE, h)、n は最大化節                 | 全ての子 c について (c, LIVE, h) を入れる           | 未確認 #483 |
+| Γ3  | (n, LIVE, h)、n は最小化節                 | 先頭の子 c1 について (c1, LIVE, h) を入れる         | 未確認 #483 |
+| Γ4  | (c, SOLVED, h)、親 p は最大化節             | (p, SOLVED, h)。p の他の子は閉じる（以後は無視する）      | 未確認 #483 |
+| Γ5  | (c, SOLVED, h)、親 p は最小化節、次の兄弟 c' がある | (c', LIVE, h)                           | 未確認 #483 |
+| Γ6  | (c, SOLVED, h)、親 p は最小化節、最後の子        | (p, SOLVED, h)                          | 未確認 #483 |
+| 終了  | (根, SOLVED, h)                       | h が根の値。根の最善の子は、根を解決させた Γ4 の子            | 未確認 #483 |
+
+「他の子を閉じる」は、OPEN に残った古い項目を読まないための実装上の補助です。根の値を変えないことを合成木の oracle で確かめます。この補助も原典の表記との一致は未確認で、#483 とします。
+
+### 実装
+
+- 場所: `tools/pure_ssstar/`。`ssstar_core`（SSS\* の純粋アルゴリズムと木の境界 `SsstarTree`）、`pure_ssstar_engine`（将棋の固定深さ木、`Engine` の個体、Registry の個体）。
+- 将棋の木: 根から偶数深さの節を根視点の最大化節とする。葉の判定は、終局（Core の `adjudicate_terminal_position`。負けた側の詰み点は距離を含む ±(kMateScore - 深さ)、負けが定まらない終局は 0）、千日手と連続王手（Core の `adjudicate_repetition` の履歴と経路。Draw は 0、反則側の負け）、深さ上限（`MaterialEvaluator` の整数値を根視点に直す）の順に判定する。
+- Engine: 既存の `Engine` と `SearchRequest` (#217) に接続する。履歴の検証は既存の契約どおり。深さ1から順に SSS\* を実行し、完了した最後の深さの最善手を返す（反復深化）。開始時に合法手の先頭を確保し、何も完了しなければその手を返す。
+- 予算: 既定のノード展開上限は 1,000,000、保持ノード上限は 300,000（超えると MemoryLimit で止め、完了した深さへ戻す）。締切（`time_limit`）は展開の前後で確かめる。未完了の深さの結果は捨てる。
+- 決定性: 乱数と TT を使わない。同じ要求は同じ結果になる。
+
+### Registry 登録
+
+`pure_ssstar_participant()` が個体を作ります。kind は classical、family は pure_ssstar、layer は raw、model は no_model（v1）です。探索・orchestrator・時間制御の各 hash は固定の設定から `compute_config_hash` で作り、ID は `participant_id` で生成します。
+
+### 検証結果（実装時点）
+
+`tests/pure_ssstar_test.cpp`（CTest 名 `pure_ssstar_test`）で次を確かめます。
+
+- 合成木 300 件（seed 1〜300）で、根値が全列挙 minimax と一致し、最善の子の値も一致する。同じ seed の再実行で結果が同じ。
+- 予算による中断（NodeLimit、MemoryLimit、DeadlineReached）は、値を返さずに止まる。0 の予算は拒否する。
+- 将棋の固定深さ木（初期局面の深さ2と3、1手後の深さ2）で、根値が全列挙 minimax と一致する。
+- 詰みの一手を選び、評価値が詰み点になる。
+- Engine の不正な要求（空の履歴、末尾の不一致、0の深さ・ノード上限）を拒否する。時間0では完了した深さ0で合法手の先頭を返す。詰みの局面は投了を返す。
+- 対局試験: 深さ2の同じ Engine 同士で最大12手を指す。全手が合法で、2回の棋譜が一致する。
+- Registry: 個体の検証が空で、登録と検索ができる。総当たりの対局カード（`create_schedule`）に pure_ssstar が含まれる。
+
+### 未完了
+
+- 同一時間・同一評価器の標準探索 baseline との勝率・悪手率・p95・メモリの比較は未実施。#473 の共通枠で行う。#483
+- 原典の遷移表の出典確認は未実施。#483
+- 対局ログのファイル保存と、長い対局試験は未実施。#483
 
 ### 承認
 
-- 承認日: 未承認
+- 承認日: 2026-12-19
+- 承認者: 主担当（ユーザーの指示「設計にあるものは全部作る」「判断待ちで止まらない」に従う）
 
 ## pure_simulated_annealing（#484）
 
