@@ -17,19 +17,31 @@ NEXT_TEXT = (
 # {"責務":{"main":"「次」だけの入力に読み替え指示を添える"},
 #  "処理":["入力JSONを読む","promptが「次」類なら追加文脈を出力する"],
 #  "引数":[],"戻り値":[],"副作用":{"stdout":"追加文脈のJSON"}}
+PARALLEL_TEXT = (
+    "[毎回の確認（D-51）] 応答を始める前に、並列で進められる作業（独立した担当、検査、調査、別の作業場の実装）を"
+    "探し、あればサブエージェントを同時に起動する（上限 10 件）。直列で待つのは、並列にできる作業がない時だけで、"
+    "その理由を 1 行で書く。"
+)
+
+
+# {"責務":{"main":"入力ごとに並列作業の確認を添え、「次」だけの入力には読み替え指示も添える"},
+#  "処理":["入力JSONを読む","毎回、並列作業の確認文を追加文脈に出す","promptが「次」類なら読み替え指示も続けて出す"],
+#  "引数":[],"戻り値":[],"副作用":{"stdout":"追加文脈のJSON"}}
 def main():
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except ValueError:
         return
+    context = PARALLEL_TEXT
     if str(data.get("prompt", "")).strip().lower() in NEXT_WORDS:
-        out = {
-            "hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit",
-                "additionalContext": NEXT_TEXT,
-            }
+        context = context + "\n" + NEXT_TEXT
+    out = {
+        "hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit",
+            "additionalContext": context,
         }
-        print(json.dumps(out, ensure_ascii=False))
+    }
+    print(json.dumps(out, ensure_ascii=False))
 
 
 if __name__ == "__main__":
