@@ -20,7 +20,7 @@ namespace kadoka::gaka {
 
 /* {
   "責務": "StrengthGuard: 将棋の強さをどこまで残すかの比較用 preset を表す（公式 identity は Art-first のため既定は Pure）",
-  "補足": "Pure: 将棋の値を使わず ArtScore の最大を選ぶ（GAKA_PURE）。NearEqual: 将棋の最善手と epsilon 以内の手に候補を絞ってから ArtScore の最大を選ぶ（GAKA_NEAR_EQUAL）。GAKA_SURVIVAL は仕様が無いため未実装（doc/ai/tree/GAKA_V1.md の後続単位）"
+  "補足": "Pure: 将棋の値を使わず ArtScore の最大を選ぶ（GAKA_PURE）。NearEqual: 将棋の最善手と epsilon 以内の手に候補を絞ってから ArtScore の最大を選ぶ（GAKA_NEAR_EQUAL）。GAKA_SURVIVAL は仕様が無いため未実装（Issue #370、doc/ai/tree/GAKA_V1.md の後続単位）"
 } */
 enum class StrengthGuard : std::uint8_t {
     Pure = 0,

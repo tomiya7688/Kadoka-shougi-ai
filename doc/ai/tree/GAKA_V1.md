@@ -67,7 +67,7 @@ selected = argmax_{a in C} ArtScore(Apply(s, a)), C = {a : shogi(a) >= max shogi
 - `GAKA_PURE`（`StrengthGuard::Pure`）: 将棋の値を使わず、Free Painting と同じ手を選びます。
 - `GAKA_NEAR_EQUAL`（`StrengthGuard::NearEqual`）: 将棋の値（呼び出し側が渡す `ShogiValueFn`）の最大から epsilon 以内の手を候補 C にし、C の中で ArtScore が最大の手を選びます。将棋の値関数が無い時、epsilon が負または有限でない時、将棋の値が有限でない時は `invalid_argument` にします。
 - `select_guarded_painting` は選んだ手と、ガードを通った候補数（`guard_candidates`）を返します。
-- `GAKA_SURVIVAL` は Issue 本文に仕様が無いため未実装です（後続単位）。
+- `GAKA_SURVIVAL` は Issue 本文に仕様が無いため未実装です（後続単位、Issue #370）。
 
 ## Registry 登録（gaka_participant.hpp、#317）
 
@@ -101,7 +101,7 @@ selected = argmax_{a in C} ArtScore(Apply(s, a)), C = {a : shogi(a) >= max shogi
 - 検出:
   - `concentrated`: 3x3 窓に駒の質量が閾値（既定 0.9）以上集まる（全駒の一極集中）。
   - `too_empty`: 駒数が既定 7 未満（極端な空盤）。
-  - `fixed_composition`: 直近 16 観測の中で同じ構図が 3 回以上出た（同じ構図への固定）。
+  - `fixed_composition`: 直近 16 観測の中で、現在の観測より前に同じ構図が 3 回以上出た（同じ構図への固定。現在の観測は数えない）。
   - `mirror_only`: 左右対称の観測が 4 回以上続いた（対称の量産）。
 - 構図のハッシュは FNV-1a で、処理系に依りません。
 - 閾値は既定値のまま変えていません。
@@ -124,7 +124,7 @@ selected = argmax_{a in C} ArtScore(Apply(s, a)), C = {a : shogi(a) >= max shogi
 - #323 の gallery と visualization、対局後の画像 export: 表示は #323 の実装に依るため後続単位です。
 - benchmark の残り（held-out ArtScore、人間の好み、trajectory diversity、特別 match、ArtScore × 強さの Pareto）: 後続単位です（入口は実装済み）。
 - 学習モデルの評価器（LearnedBoardEmbedding、image model based、embedding 類似度）: Issue 本文に学習の仕様（データ・目的関数・評価）が無いため、仕様を決めてから後続単位として実装します。
-- GAKA_SURVIVAL（強さのガードの生存型）: Issue 本文に仕様が無いため後続単位です。
+- GAKA_SURVIVAL（強さのガードの生存型）: Issue 本文に仕様が無いため後続単位です（Issue #370）。
 - 評価器のアンサンブル、held-out 評価器、目標画像の rotation、人間の pairwise 好みモデル: 後続単位です。
 - Core の境界アダプタ（#217）経由の接続: 上の「Core との接続」を参照してください（後続単位）。
 

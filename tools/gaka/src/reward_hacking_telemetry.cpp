@@ -88,7 +88,7 @@ RewardHackingMonitor::RewardHackingMonitor(RewardHackingThresholds thresholds) :
 
 /* {
   "責務": "observe: 1手後の局面を観測し、履歴と直近の結果を更新する",
-  "処理": ["1: 占有画像から集中度・駒数・左右対称を求める", "2: 構図のハッシュを直近の窓に入れる", "3: 窓内の同一ハッシュの数と左右対称の連続数を更新する", "4: 検出結果を作る"],
+  "処理": ["1: 占有画像から集中度・駒数・左右対称を求める", "2: 窓内の同一ハッシュの数を、現在の観測を入れる前に数える（現在の観測は含まない）", "3: 構図のハッシュを直近の窓に入れ、窓の長さを超えた分を捨てる", "4: 左右対称の連続数を更新する", "5: 検出結果を作る"],
   "引数": "position: 観測する局面（作品の現在の盤面）",
   "戻り値": "なし",
   "副作用": "履歴と直近の結果を書き換える",
@@ -99,10 +99,11 @@ void RewardHackingMonitor::observe(const shogi::Position& position) {
     const int occupied = static_cast<int>(std::lround(features.density * kArtCellCount));
 
     const std::uint64_t hash = composition_hash(position);
+    // 現在の観測を入れる前の窓で数える。こうすると repeat_limit = 1 は「過去に1回以上出た構図」になる
+    const auto repeat_count = static_cast<std::size_t>(std::count(recent_hashes_.begin(), recent_hashes_.end(), hash));
     recent_hashes_.push_back(hash);
     while (recent_hashes_.size() > thresholds_.repeat_window)
         recent_hashes_.pop_front();
-    const auto repeat_count = static_cast<std::size_t>(std::count(recent_hashes_.begin(), recent_hashes_.end(), hash));
 
     const bool mirror = occupied > 0 && features.symmetry >= kMirrorLimit;
     mirror_streak_ = mirror ? mirror_streak_ + 1 : 0;

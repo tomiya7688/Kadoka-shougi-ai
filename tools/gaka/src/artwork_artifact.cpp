@@ -69,7 +69,7 @@ ArtworkRecorder::ArtworkRecorder(RenderPreset preset, ArtEvaluatorConfig config,
 
 /* {
   "責務": "start: 初期盤面から記録を始める",
-  "処理": ["1: 記録を作り直す", "2: 初期盤面の SFEN を制作過程に入れる", "3: 初期盤面の ArtScore を最終値の仮置きにする"],
+  "処理": ["1: 記録を作り直す", "2: 初期盤面の SFEN を制作過程に入れる", "3: 初期盤面の ArtScore を最終値の仮置きにする（#370）"],
   "引数": "initial: 初期盤面",
   "戻り値": "なし",
   "副作用": "記録を書き換える",

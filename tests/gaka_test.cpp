@@ -309,7 +309,7 @@ void test_trajectory() {
 
 /* {
   "責務": "test_telemetry: reward-hacking の検出（空盤・固定構図・対称のみ・一極集中）と構図ハッシュの決定性を検証する",
-  "処理": ["1: 空盤に近い局面は too_empty", "2: 同じ構図の3回目は fixed_composition", "3: 対称の連続は mirror_only", "4: 一極集中は concentrated", "5: 閾値不正を拒否する"],
+  "処理": ["1: 空盤に近い局面は too_empty", "2: 同じ構図が現在より前に3回出た4回目の観測は fixed_composition（3回目までは未検出）", "3: repeat_limit 1 では初回は未検出、2回目から fixed_composition", "4: 対称の連続は mirror_only", "5: 一極集中は concentrated", "6: 閾値不正を拒否する"],
   "引数": "なし",
   "戻り値": "なし",
   "副作用": "検査件数を増やす",
@@ -326,8 +326,21 @@ void test_telemetry() {
     const Position start = Position::startpos();
     for (int i = 0; i < 3; ++i)
         repeat_monitor.observe(start);
+    require(!repeat_monitor.report().fixed_composition && repeat_monitor.report().repeat_count == 2,
+            "the third identical composition has two earlier occurrences and must not be flagged yet");
+    repeat_monitor.observe(start);
     require(repeat_monitor.report().fixed_composition && repeat_monitor.report().repeat_count == 3,
-            "the third identical composition must be flagged as fixed_composition");
+            "the fourth identical composition must be flagged as fixed_composition");
+
+    // repeat_limit 1 は「過去に1回以上出た構図」。初回の観測は今の観測を数えないので未検出になる
+    RewardHackingThresholds once{};
+    once.repeat_limit = 1;
+    RewardHackingMonitor first_monitor(once);
+    first_monitor.observe(start);
+    require(!first_monitor.report().fixed_composition && first_monitor.report().repeat_count == 0,
+            "with repeat_limit 1 the first observation must not be flagged as fixed_composition");
+    first_monitor.observe(start);
+    require(first_monitor.report().fixed_composition, "with repeat_limit 1 the second observation must be flagged");
 
     RewardHackingMonitor mirror_monitor;
     for (int i = 0; i < 4; ++i)
@@ -578,7 +591,7 @@ void test_benchmark() {
 
 /* {
   "責務": "test_participant: Gaka の Participant が ID つきで Registry に登録でき、設定の違いで ID が変わることを検証する",
-  "処理": ["1: 同じ設定から同じ ID ができることを確かめる", "2: validate_participant が空（登録可能）であることを確かめる", "3: Registry に登録し、同じ ID の再登録を拒否することを確かめる", "4: NearEqual の epsilon の違いで ID が変わり、Pure の epsilon は無視されることを確かめる"],
+  "処理": ["1: 同じ設定から同じ ID ができることを確かめる", "2: validate_participant が空（登録可能）であることを確かめる", "3: Registry に登録し、同じ ID の再登録を拒否することを確かめる", "4: NearEqual の epsilon の違いで ID が変わり、Pure の epsilon は無視されることを確かめる", "5: 1e-7 と 0 のように小数点以下6桁未満の差でも ID が変わることを確かめる"],
   "引数": "なし",
   "戻り値": "なし",
   "副作用": "検査件数を増やす",
@@ -610,6 +623,13 @@ void test_participant() {
     const auto near_equal_other =
         kadoka::gaka::make_gaka_participant(RenderPreset::PieceWeightMap, config, StrengthGuard::NearEqual, 0.2);
     require(near_equal.id.value != near_equal_other.id.value, "a different epsilon must change the participant ID");
+    // 小数点以下6桁未満の差（1e-7 と 0）でも ID が変わること
+    const auto near_equal_tiny =
+        kadoka::gaka::make_gaka_participant(RenderPreset::PieceWeightMap, config, StrengthGuard::NearEqual, 1e-7);
+    const auto near_equal_zero =
+        kadoka::gaka::make_gaka_participant(RenderPreset::PieceWeightMap, config, StrengthGuard::NearEqual, 0.0);
+    require(near_equal_tiny.id.value != near_equal_zero.id.value,
+            "an epsilon difference below 1e-6 must still change the participant ID");
     const auto pure_other =
         kadoka::gaka::make_gaka_participant(RenderPreset::PieceWeightMap, config, StrengthGuard::Pure, 0.7);
     require(first.id.value == pure_other.id.value, "epsilon must not change a Pure participant ID");

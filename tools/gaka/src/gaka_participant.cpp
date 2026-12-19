@@ -3,6 +3,7 @@
 #include "kadoka/best/manifest.hpp"
 
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -14,6 +15,23 @@ namespace {
 constexpr const char* kGakaFamily = "gaka";
 constexpr const char* kGakaModelId = "gaka_art_v1";
 constexpr const char* kGakaModelVersion = "1";
+
+/* {
+  "責務": "format_double: 設定値の実数を、往復可能な %.17g の文字列にする（std::to_string の小数点以下6桁では差が潰れるため）",
+  "処理": ["1: -0.0 は 0.0 に正規化する", "2: %.17g で書式化する"],
+  "引数": "value: 有限の実数",
+  "戻り値": "往復可能な十進表現の文字列",
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": "同じ値は常に同じ文字列になる。呼び出し側は有限の値だけを渡す"
+} */
+std::string format_double(double value) {
+    if (value == 0.0)
+        value = 0.0;
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%.17g", value);
+    return std::string(buffer);
+}
 
 } // namespace
 
@@ -37,16 +55,16 @@ best::Participant make_gaka_participant(RenderPreset preset, const ArtEvaluatorC
         {"renderer_version", std::to_string(kBoardArtRendererVersion)},
         {"preset", std::string(preset_id(preset))},
         {"guard", std::string(guard_preset_name(guard))},
-        {"epsilon", std::to_string(effective_epsilon)},
+        {"epsilon", format_double(effective_epsilon)},
         {"evaluator_version", std::to_string(kArtEvaluatorVersion)},
-        {"weight_balance", std::to_string(config.weights.balance)},
-        {"weight_negative_space", std::to_string(config.weights.negative_space)},
-        {"weight_contrast", std::to_string(config.weights.contrast)},
-        {"weight_symmetry", std::to_string(config.weights.symmetry)},
-        {"weight_focal", std::to_string(config.weights.focal)},
-        {"weight_rhythm", std::to_string(config.weights.rhythm)},
-        {"weight_complexity", std::to_string(config.weights.complexity)},
-        {"negative_space_target", std::to_string(config.negative_space_target)},
+        {"weight_balance", format_double(config.weights.balance)},
+        {"weight_negative_space", format_double(config.weights.negative_space)},
+        {"weight_contrast", format_double(config.weights.contrast)},
+        {"weight_symmetry", format_double(config.weights.symmetry)},
+        {"weight_focal", format_double(config.weights.focal)},
+        {"weight_rhythm", format_double(config.weights.rhythm)},
+        {"weight_complexity", format_double(config.weights.complexity)},
+        {"negative_space_target", format_double(config.negative_space_target)},
     };
 
     best::Participant participant;

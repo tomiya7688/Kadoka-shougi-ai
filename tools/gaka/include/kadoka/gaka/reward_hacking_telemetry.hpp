@@ -18,7 +18,7 @@ namespace kadoka::gaka {
 
 /* {
   "責務": "RewardHackingThresholds: 退化した構図と判定する閾値（設定化。既定値は初期値であり実測で見直す）を保持する",
-  "フィールド": ["concentration_limit: 3x3 窓に駒の質量の何割以上が集まったら一極集中とするか（既定0.9）", "min_occupied: 駒数がこの値未満なら極端な空盤（既定7）", "repeat_window: 同じ構図の出現を数える直近の観測数（既定16）", "repeat_limit: 直近の窓で同じ構図がこの回数以上出たら固定と判定（既定3）", "mirror_streak_limit: 左右対称の観測がこの回数続いたら対称のみの量産と判定（既定4）"],
+  "フィールド": ["concentration_limit: 3x3 窓に駒の質量の何割以上が集まったら一極集中とするか（既定0.9）", "min_occupied: 駒数がこの値未満なら極端な空盤（既定7）", "repeat_window: 同じ構図の出現を数える直近の観測数（既定16）", "repeat_limit: 直近の窓で、現在の観測より前に同じ構図がこの回数以上出たら固定と判定（既定3。今の観測は数えない）", "mirror_streak_limit: 左右対称の観測がこの回数続いたら対称のみの量産と判定（既定4）"],
   "副作用": "なし",
   "エラー": "monitor の生成時に検査する"
 } */
@@ -32,7 +32,7 @@ struct RewardHackingThresholds {
 
 /* {
   "責務": "RewardHackingReport: 直近の観測から求めた退化の指標と検出結果を保持する",
-  "フィールド": ["[concentration: 3x3 窓の最大質量の全体に占める割合] [occupied: 駒の数] [repeat_count: 直近の窓での同じ構図の出現数] [mirror_streak: 左右対称の観測の連続数] [concentrated][too_empty][fixed_composition][mirror_only]: 各検出の真偽 [flagged: いずれかが真] [flags: 検出名の一覧（concentrated・too_empty・fixed_composition・mirror_only）]"],
+  "フィールド": ["[concentration: 3x3 窓の最大質量の全体に占める割合] [occupied: 駒の数] [repeat_count: 直近の窓での、現在の観測より前に同じ構図が出た回数] [mirror_streak: 左右対称の観測の連続数] [concentrated][too_empty][fixed_composition][mirror_only]: 各検出の真偽 [flagged: いずれかが真] [flags: 検出名の一覧（concentrated・too_empty・fixed_composition・mirror_only）]"],
   "副作用": "なし",
   "エラー": "なし"
 } */
