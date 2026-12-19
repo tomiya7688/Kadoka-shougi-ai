@@ -119,9 +119,11 @@ target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_
 # { 責務: [kadoka_shogi_pure_best_first: Core局面に載せた名前なしBest-First探索のEngine派生と参加者情報を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_best_first tools/pure_best_first_search/src/core_engine.cpp)
 
-target_include_directories(kadoka_shogi_pure_best_first PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_best_first_search/include)
+target_include_directories(kadoka_shogi_pure_best_first
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_best_first_search/include)
 
-target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                          kadoka_shogi_best_manifest)
 
 add_library(
   kadoka_shogi_training_recipe
