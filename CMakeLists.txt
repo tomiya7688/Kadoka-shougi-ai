@@ -822,3 +822,34 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_minimax_regret: 未来の場合ごとの後知恵最善との差（後悔）を行列にし、Minimax・期待・CVaR・頑健な後悔で候補手を選ぶ計算を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp)
+
+target_include_directories(kadoka_shogi_minimax_regret PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/minimax_regret/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_minimax_regret_test: 後悔行列・後知恵最善・Minimax選択・欠損・同点・もっともらしさ・CVaR・頑健後悔・anytime区間・実現後悔と較正を検証する], 依存: [kadoka_shogi_minimax_regret] }
+  add_executable(kadoka_minimax_regret_test tests/minimax_regret_test.cpp)
+  target_link_libraries(kadoka_minimax_regret_test PRIVATE kadoka_shogi_minimax_regret)
+  add_test(NAME kadoka_minimax_regret_test COMMAND kadoka_minimax_regret_test)
+endif()
+
+# { 責務: [kadoka_shogi_minimax_regret_ext: 場合の生成・Core（#217）から作る評価行列・学習器・Pure登録・局面単位のベンチマーク入口を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_minimax_regret] }
+add_library(
+  kadoka_shogi_minimax_regret_ext
+  tools/minimax_regret/src/scenario_generator.cpp tools/minimax_regret/src/core_adapter.cpp
+  tools/minimax_regret/src/regret_predictor.cpp tools/minimax_regret/src/pure_registry.cpp
+  tools/minimax_regret/src/benchmark.cpp)
+
+target_include_directories(kadoka_shogi_minimax_regret_ext
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/minimax_regret/include)
+
+target_link_libraries(kadoka_shogi_minimax_regret_ext PUBLIC kadoka_shogi_minimax_regret kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_minimax_regret_ext_test: 場合の直積、Core 接続の行列（合法手・取消・詰み・先後）、最悪応手、学習器、Pure登録、ベンチマークを検証する], 依存: [kadoka_shogi_minimax_regret_ext] }
+  add_executable(kadoka_minimax_regret_ext_test tests/minimax_regret_ext_test.cpp)
+  target_link_libraries(kadoka_minimax_regret_ext_test PRIVATE kadoka_shogi_minimax_regret_ext)
+  add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
+endif()
