@@ -24,7 +24,7 @@ USI_MATCH = REPO_ROOT / "tools" / "usi_match" / "usi_match.py"
 #   "戻り値": "usi_match の設定（dict）"
 # }
 def make_config(candidate: str, baseline: str, nodes: int, games: int, threshold: float, student_file: str | None = None,
-                mix_material: bool = True, scale: int = 1000) -> dict:
+                mix_material: bool = True, scale: int = 1000, seed: int = 1) -> dict:
     cand_options = {"Threads": 1, "USI_Hash": 64}
     if student_file:
         # Student の重みを候補側だけに与える。駒の評価との併用の有無と尺度も候補側だけに与える（Issue #313）
@@ -38,7 +38,7 @@ def make_config(candidate: str, baseline: str, nodes: int, games: int, threshold
         },
         "match": {
             "games": games,
-            "seed": 1,
+            "seed": seed,
             "go": {"nodes": nodes},
             "max_plies": 320,
             "opening_plies": 8,
@@ -83,10 +83,11 @@ def main(argv=None) -> int:
     parser.add_argument("--student", default=None, help="候補に読ませる Student の重み（StudentFile）")
     parser.add_argument("--mix-material", type=int, default=1, help="1 で駒の評価と併用、0 で Student のみ（Issue #313）")
     parser.add_argument("--scale", type=int, default=1000, help="Student の価値の尺度 cp（仮の値 #313）")
+    parser.add_argument("--seed", type=int, default=1, help="開始局面の乱数の種（選択に使った種と分ける）")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     config = make_config(args.candidate, args.baseline, args.nodes, args.games, args.threshold, args.student,
-                         bool(args.mix_material), args.scale)
+                         bool(args.mix_material), args.scale, args.seed)
     code, line = run_match(config, args.out)
     print(f"nodes={args.nodes} {line}")
     return code

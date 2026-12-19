@@ -5,6 +5,7 @@
 #include "kadoka/position.hpp"
 
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace kadoka::expert_iteration {
@@ -43,12 +44,12 @@ class StudentEvaluator final : public kadoka::alpha_beta::Evaluator {
 
 /*
 {
-  "責務": "局面の方策 logits を、根の手の並べ替え（root_extension）に使える点数にする",
-  "処理": ["1: 特徴量を作って forward する", "2: 方策の logits を返す"],
-  "引数": {"net": "Student", "position": "根の局面"},
-  "戻り値": "方策次元の logits（net が無効なら空）"
+  "責務": "Student の方策で上位の着手先に入る根の合法手の方策インデックスを求める（根の探索延長に使う）",
+  "処理": ["1: 無効な net なら空を返す", "2: 合法手ごとの方策インデックスを集める", "3: 方策の logit が大きい順に k 個のインデックスを取る"],
+  "引数": {"net": "Student", "position": "根の局面", "k": "取る個数（仮の値 3、Issue #313）"},
+  "戻り値": "上位 k 個の方策インデックスの集合"
 }
 */
-std::vector<float> root_policy_logits(const PolicyValueNet& net, const kadoka::shogi::Position& position);
+std::set<int> top_root_policy_indices(const PolicyValueNet& net, const kadoka::shogi::Position& position, int k);
 
 } // namespace kadoka::expert_iteration

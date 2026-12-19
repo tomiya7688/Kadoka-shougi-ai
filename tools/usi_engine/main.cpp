@@ -14,6 +14,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -276,14 +277,11 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
     options.node_limit = node_limit;
     options.time_limit_ms = time_limit_ms;
     if (state.student) {
-        // Student の方策 logits で根の手の順序を決める（100 倍して整数化）
-        const std::vector<float> logits = kadoka::expert_iteration::root_policy_logits(*state.student, state.position);
+        // Student の方策で上位3つの着手先に入る根の手だけ、探索を1手延長する（仮の値 3、Issue #313）
+        const std::set<int> top = kadoka::expert_iteration::top_root_policy_indices(*state.student, state.position, 3);
         const kadoka::shogi::Position root = state.position;
-        options.root_extension = [logits, root](const kadoka::shogi::Move& move) {
-            const int index = kadoka::expert_iteration::policy_index_of(root, move.to);
-            if (index < 0 || static_cast<std::size_t>(index) >= logits.size())
-                return 0;
-            return static_cast<int>(logits[static_cast<std::size_t>(index)] * 100.0f);
+        options.root_extension = [top, root](const kadoka::shogi::Move& move) {
+            return top.count(kadoka::expert_iteration::policy_index_of(root, move.to)) > 0 ? 1 : 0;
         };
     }
 

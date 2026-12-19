@@ -1,7 +1,9 @@
 #include "kadoka/expert_iteration/student_evaluator.hpp"
 
 #include "kadoka/alpha_beta/evaluation_terms.hpp"
+#include "kadoka/movegen.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace kadoka::expert_iteration {
@@ -35,19 +37,32 @@ int StudentEvaluator::evaluate(const kadoka::shogi::Position& position) const {
 
 /*
 {
-  "責務": "局面の方策 logits を、根の手の並べ替えに使える点数にする",
-  "処理": ["1: 無効な net なら空を返す", "2: 特徴量から forward して logits を返す"],
-  "引数": {"net": "Student", "position": "根の局面"},
-  "戻り値": "方策次元の logits"
+  "責務": "Student の方策で上位の着手先に入る根の合法手の方策インデックスを求める（根の探索延長に使う）",
+  "処理": ["1: 無効な net なら空を返す", "2: 合法手ごとの方策インデックスを集める", "3: 方策の logit が大きい順に k 個のインデックスを取る"],
+  "引数": {"net": "Student", "position": "根の局面", "k": "取る個数（仮の値 3、Issue #313）"},
+  "戻り値": "上位 k 個の方策インデックスの集合"
 }
 */
-std::vector<float> root_policy_logits(const PolicyValueNet& net, const kadoka::shogi::Position& position) {
-    if (!net.loaded())
-        return {};
+std::set<int> top_root_policy_indices(const PolicyValueNet& net, const kadoka::shogi::Position& position, int k) {
+    std::set<int> top;
+    if (!net.loaded() || k <= 0)
+        return top;
     std::vector<float> logits;
     float value = 0.0f;
     net.forward(position_features(position), logits, value);
-    return logits;
+    std::set<int> legal_indices;
+    for (const kadoka::shogi::Move& move : kadoka::shogi::generate_legal_moves(position)) {
+        const int index = policy_index_of(position, move.to);
+        if (index >= 0 && static_cast<std::size_t>(index) < logits.size())
+            legal_indices.insert(index);
+    }
+    std::vector<int> order(legal_indices.begin(), legal_indices.end());
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        return logits[static_cast<std::size_t>(a)] > logits[static_cast<std::size_t>(b)];
+    });
+    for (std::size_t i = 0; i < order.size() && i < static_cast<std::size_t>(k); ++i)
+        top.insert(order[i]);
+    return top;
 }
 
 } // namespace kadoka::expert_iteration
