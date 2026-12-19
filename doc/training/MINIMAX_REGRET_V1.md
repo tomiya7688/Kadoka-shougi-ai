@@ -34,21 +34,21 @@
 
 ## 構成
 
-| 部品 | 場所 | 役割 |
-| --- | --- | --- |
-| `Scenario` | `tools/minimax_regret/include/kadoka/minimax_regret/minimax_regret.hpp` | 場合の識別子・確率・もっともらしさ（Scenario contract） |
-| `RegretMatrix` | 同上 | 候補手×場合の評価値。未設定は欠損として保持し、ゼロ補完しない |
-| `plausible_only` | 同上 | もっともらしくない場合・確率の下限未満の場合を除く（plausibility filter） |
-| `hindsight_best` / `regret` | 同上 | 場合ごとの後知恵最善と後悔（HindsightOracle） |
-| `RegretCriterion` と4方式 | 同上 | `MinimaxRegretCriterion`・`ExpectedRegretCriterion`・`CvarRegretCriterion`・`RobustRegretCriterion` |
-| `select_regret` | 同上 | 方式で各候補手を集約し、最も小さい候補手を選ぶ |
-| `anytime_minimax_regret` | 同上 | 後悔の区間から、途中の状態で使える最良候補と確定の有無を返す |
-| `realized_regret` / `calibrate_regret` | 同上 | 対局後の実現後悔と、予測との較正の要約 |
-| `ScenarioFactor` / `OpponentFactor` / `ScenarioGenerator` | `tools/minimax_regret/include/kadoka/minimax_regret/scenario_generator.hpp` | 評価器と相手方策の直積から場合の一覧を作る |
-| `build_core_regret_matrix` | `tools/minimax_regret/include/kadoka/minimax_regret/core_adapter.hpp` | Core（#217）の合法手・着手・終局判定から評価行列を作る |
-| `RegretPredictor` / `regret_features` | `tools/minimax_regret/include/kadoka/minimax_regret/regret_predictor.hpp` | 特徴から実現後悔を予測する学習の入口 |
-| `pure_regret_entries` / `make_pure_regret_criterion` | `tools/minimax_regret/include/kadoka/minimax_regret/pure_registry.hpp` | Pure/Reference の機械名と集約方式の対応 |
-| `run_regret_benchmark` | `tools/minimax_regret/include/kadoka/minimax_regret/benchmark.hpp` | 局面単位で、後悔による選択と期待値・最悪値による選択を比べる |
+| 部品                                                        | 場所                                                                          | 役割                                                                                               |
+| --------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `Scenario`                                                | `tools/minimax_regret/include/kadoka/minimax_regret/minimax_regret.hpp`     | 場合の識別子・確率・もっともらしさ（Scenario contract）                                                             |
+| `RegretMatrix`                                            | 同上                                                                          | 候補手×場合の評価値。未設定は欠損として保持し、ゼロ補完しない                                                                  |
+| `plausible_only`                                          | 同上                                                                          | もっともらしくない場合・確率の下限未満の場合を除く（plausibility filter）                                                   |
+| `hindsight_best` / `regret`                               | 同上                                                                          | 場合ごとの後知恵最善と後悔（HindsightOracle）                                                                   |
+| `RegretCriterion` と4方式                                    | 同上                                                                          | `MinimaxRegretCriterion`・`ExpectedRegretCriterion`・`CvarRegretCriterion`・`RobustRegretCriterion` |
+| `select_regret`                                           | 同上                                                                          | 方式で各候補手を集約し、最も小さい候補手を選ぶ                                                                          |
+| `anytime_minimax_regret`                                  | 同上                                                                          | 後悔の区間から、途中の状態で使える最良候補と確定の有無を返す                                                                   |
+| `realized_regret` / `calibrate_regret`                    | 同上                                                                          | 対局後の実現後悔と、予測との較正の要約                                                                              |
+| `ScenarioFactor` / `OpponentFactor` / `ScenarioGenerator` | `tools/minimax_regret/include/kadoka/minimax_regret/scenario_generator.hpp` | 評価器と相手方策の直積から場合の一覧を作る                                                                            |
+| `build_core_regret_matrix`                                | `tools/minimax_regret/include/kadoka/minimax_regret/core_adapter.hpp`       | Core（#217）の合法手・着手・終局判定から評価行列を作る                                                                  |
+| `RegretPredictor` / `regret_features`                     | `tools/minimax_regret/include/kadoka/minimax_regret/regret_predictor.hpp`   | 特徴から実現後悔を予測する学習の入口                                                                               |
+| `pure_regret_entries` / `make_pure_regret_criterion`      | `tools/minimax_regret/include/kadoka/minimax_regret/pure_registry.hpp`      | Pure/Reference の機械名と集約方式の対応                                                                      |
+| `run_regret_benchmark`                                    | `tools/minimax_regret/include/kadoka/minimax_regret/benchmark.hpp`          | 局面単位で、後悔による選択と期待値・最悪値による選択を比べる                                                                   |
 
 ソースは `tools/minimax_regret/src/` の各 `.cpp` です。CMake の対象は次のとおりです。
 
@@ -61,12 +61,12 @@
 
 候補手ごとの後悔の列（場合ごと）を、1つの値（小さいほど良い）にまとめます。
 
-| 方式（name） | 値 | 使い方 |
-| --- | --- | --- |
-| Minimax Regret（`minimax_regret`） | 後悔の最大 | 公式の既定。低確率の場合にも強く反応する |
-| Expected Regret（`expected_regret`） | 確率で重み付けした後悔の平均 | 場合の確率を使う。確率の合計が0以下なら拒否する |
-| CVaR Regret（`cvar_regret`） | 後悔の大きい側 alpha の割合の平均 | 件数は alpha × 件数を切り上げ、少なくとも1件。alpha = 1 は平均 |
-| Robust Regret（`robust_regret`） | 平均 + lambda × 母標準偏差 | 後悔の不確かさを加える。lambda = 0 は平均。Pure 登録には含めない |
+| 方式（name）                           | 値                    | 使い方                                       |
+| ---------------------------------- | -------------------- | ----------------------------------------- |
+| Minimax Regret（`minimax_regret`）   | 後悔の最大                | 公式の既定。低確率の場合にも強く反応する                      |
+| Expected Regret（`expected_regret`） | 確率で重み付けした後悔の平均       | 場合の確率を使う。確率の合計が0以下なら拒否する                  |
+| CVaR Regret（`cvar_regret`）         | 後悔の大きい側 alpha の割合の平均 | 件数は alpha × 件数を切り上げ、少なくとも1件。alpha = 1 は平均 |
+| Robust Regret（`robust_regret`）     | 平均 + lambda × 母標準偏差  | 後悔の不確かさを加える。lambda = 0 は平均。Pure 登録には含めない  |
 
 ### もっともらしさの絞り込み
 
@@ -122,11 +122,11 @@
 
 ## Pure/Reference 登録
 
-| 機械名 | 表示名 | 集約方式 | 役割 |
-| --- | --- | --- | --- |
-| `pure_minimax_regret_v1` | Tomiya pure minimax regret AI | `minimax_regret` | 主担当 |
-| `pure_expected_regret_v1` | Tomiya pure expected regret AI | `expected_regret` | 参照 |
-| `pure_cvar_regret_v1` | Tomiya pure cvar regret AI | `cvar_regret`（alpha = 0.2） | 参照 |
+| 機械名                       | 表示名                            | 集約方式                       | 役割  |
+| ------------------------- | ------------------------------ | -------------------------- | --- |
+| `pure_minimax_regret_v1`  | Tomiya pure minimax regret AI  | `minimax_regret`           | 主担当 |
+| `pure_expected_regret_v1` | Tomiya pure expected regret AI | `expected_regret`          | 参照  |
+| `pure_cvar_regret_v1`     | Tomiya pure cvar regret AI     | `cvar_regret`（alpha = 0.2） | 参照  |
 
 - 機械名から方式を作るのは `make_pure_regret_criterion` です。未登録の機械名は拒否します。
 - 初期値は `kReferenceCvarAlpha = 0.2` だけです。既存の既定値（λ、plausible_only の既定）は変更していません。本版で新たに置いた既定値は、この初期値とベンチマークの既定値だけです。
@@ -181,21 +181,21 @@
 
 ## 完了条件の状態（Issue #374）
 
-| 完了条件 | 状態 | 内容と後続 |
-| --- | --- | --- |
-| Scenario contract | 実装済み | Scenario の型と検証、ScenarioGenerator（評価器×相手方策）。ensemble・探索深さ・持ち時間などの追加因子は #374 の後続 |
-| HindsightOracle | 実装済み | 候補手の評価値から後知恵最善を求め、Core（#217）の合法手・着手から評価行列を作る。千日手などの履歴接続と深い探索木は #217 の後続 |
-| Regret Matrix | 実装済み | `RegretMatrix`、欠損の扱いを含む |
-| Minimax Regret selector | 実装済み | `select_regret` と `MinimaxRegretCriterion` |
-| Expected/CVaR variants | 実装済み | 期待・CVaR・頑健の各方式（頑健は核にあり、登録には含めない） |
-| plausibility filter | 実装済み | `plausible_only` と、場合の生成の plausible の伝播 |
-| uncertainty-aware regret | 実装済み（核） | `RobustRegretCriterion`（母標準偏差）。ensemble 評価器（#308）との接続は #374 の後続 |
-| anytime regret bounds | 核は実装済み | `anytime_minimax_regret`。探索の途中で区間を作る側は #217 の後続 |
-| post-game realized regret | 核は実装済み | `realized_regret` と `calibrate_regret`。棋譜の再解析は #374 の後続 |
-| RegretPredictor | 学習の入口を実装 | 線形リッジ回帰（`fit` と `predict`）。学習データの生成（対局の再解析）は #374 の後続 |
-| Pure/Reference | 登録を実装 | `pure_minimax_regret_v1` と `pure_expected_regret_v1`・`pure_cvar_regret_v1`。`pure_regret_predictor_v1`・`pure_anytime_regret_search_v1`・`pure_scenario_regret_v1` と名簿追記は #374 の後続 |
-| #323 heatmap | 後続 | GUI の作業。#323 の境界が未確定のため別の単位にする。`RegretMatrix` の値を渡せば表示できる |
-| benchmark | 入口を実装 | 局面単位の比較（`run_regret_benchmark`）。対局によるレーティングと実現後悔の比較は #374 の後続 |
+| 完了条件                      | 状態       | 内容と後続                                                                                                                                                                           |
+| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scenario contract         | 実装済み     | Scenario の型と検証、ScenarioGenerator（評価器×相手方策）。ensemble・探索深さ・持ち時間などの追加因子は #374 の後続                                                                                                  |
+| HindsightOracle           | 実装済み     | 候補手の評価値から後知恵最善を求め、Core（#217）の合法手・着手から評価行列を作る。千日手などの履歴接続と深い探索木は #217 の後続                                                                                                         |
+| Regret Matrix             | 実装済み     | `RegretMatrix`、欠損の扱いを含む                                                                                                                                                         |
+| Minimax Regret selector   | 実装済み     | `select_regret` と `MinimaxRegretCriterion`                                                                                                                                      |
+| Expected/CVaR variants    | 実装済み     | 期待・CVaR・頑健の各方式（頑健は核にあり、登録には含めない）                                                                                                                                                |
+| plausibility filter       | 実装済み     | `plausible_only` と、場合の生成の plausible の伝播                                                                                                                                         |
+| uncertainty-aware regret  | 実装済み（核）  | `RobustRegretCriterion`（母標準偏差）。ensemble 評価器（#308）との接続は #374 の後続                                                                                                                 |
+| anytime regret bounds     | 核は実装済み   | `anytime_minimax_regret`。探索の途中で区間を作る側は #217 の後続                                                                                                                                 |
+| post-game realized regret | 核は実装済み   | `realized_regret` と `calibrate_regret`。棋譜の再解析は #374 の後続                                                                                                                         |
+| RegretPredictor           | 学習の入口を実装 | 線形リッジ回帰（`fit` と `predict`）。学習データの生成（対局の再解析）は #374 の後続                                                                                                                           |
+| Pure/Reference            | 登録を実装    | `pure_minimax_regret_v1` と `pure_expected_regret_v1`・`pure_cvar_regret_v1`。`pure_regret_predictor_v1`・`pure_anytime_regret_search_v1`・`pure_scenario_regret_v1` と名簿追記は #374 の後続 |
+| #323 heatmap              | 後続       | GUI の作業。#323 の境界が未確定のため別の単位にする。`RegretMatrix` の値を渡せば表示できる                                                                                                                       |
+| benchmark                 | 入口を実装    | 局面単位の比較（`run_regret_benchmark`）。対局によるレーティングと実現後悔の比較は #374 の後続                                                                                                                   |
 
 ## 未解決事項
 
