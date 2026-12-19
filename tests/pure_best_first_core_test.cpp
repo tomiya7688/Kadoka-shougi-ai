@@ -167,7 +167,8 @@ void test_mated_root_has_no_move() {
   "責務": { "test_limits_mapping": "時間上限0の即時打ち切りと深さ制限の変換を確かめる" },
   "処理": [
     "時間上限0で合法な fallback を返し、停止理由 deadline を確かめる",
-    "深さ制限2で結果の深さが2になり、深さ制限0は拒否されることを確かめる"
+    "深さ制限2で結果の深さが2になり、深さ制限0は拒否されることを確かめる",
+    "2^31 以上の深さ制限が拒否されず、設定の上限4で切られることを確かめる"
   ],
   "引数": {},
   "戻り値": {},
@@ -197,6 +198,12 @@ void test_limits_mapping() {
         rejected = true;
     }
     require(rejected, "depth limit 0 must be rejected");
+
+    // 2^31 以上の深さ制限は int への変換で負にならず、設定の上限で切られて拒否されない
+    SearchLimits huge_depth;
+    huge_depth.depth_limit = 4294967295u;
+    huge_depth.node_limit = 50;
+    require(engine.search(position, huge_depth).depth == 4, "huge depth limit must be capped by max_depth");
 }
 
 /*

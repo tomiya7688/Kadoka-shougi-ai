@@ -248,10 +248,12 @@ shogi::SearchResult PureBestFirstSearchEngine::search(const shogi::SearchRequest
         throw std::invalid_argument("depth_limit must be at least 1");
 
     // 制限を探索の上限へ変換する。深さは設定と制限の小さい方を使い、展開回数は制限を優先する
+    // 深さ制限は unsigned のまま設定値と比べてから int へ変換する（2^31 以上の値で負になるのを防ぐ）
     Options options;
     options.max_depth = config_.max_depth;
     if (request.limits.depth_limit.has_value())
-        options.max_depth = std::min(options.max_depth, static_cast<int>(*request.limits.depth_limit));
+        options.max_depth = static_cast<int>(std::min(static_cast<unsigned long long>(*request.limits.depth_limit),
+                                                      static_cast<unsigned long long>(options.max_depth)));
     options.expansion_budget =
         request.limits.node_limit.has_value() ? *request.limits.node_limit : config_.expansion_budget;
     if (request.limits.time_limit.has_value())
