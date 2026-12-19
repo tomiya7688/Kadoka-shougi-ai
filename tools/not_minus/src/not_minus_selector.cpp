@@ -49,7 +49,7 @@ std::uint64_t mix64(std::uint64_t value) {
 /* {"責務": "NotMinusSelector: 評価関数を参照して選択器を作る", "引数": {"evaluator": "候補の評価に使う評価関数（呼び出し中に寿命が尽きないこと）"}, "戻り値": {"selector": "作った選択器"}, "副作用": "なし", "エラー": "なし"} */
 NotMinusSelector::NotMinusSelector(const alpha_beta::Evaluator& evaluator) : evaluator_(evaluator) {}
 
-/* {"責務": "select: 局面からノットマイナスの方式で1手を選び、記録を返す", "処理": ["1: 設定を検証する", "2: 合法手をseed付きでシャッフルする", "3: 順に候補を評価し、評価値0以上の手を採用して止まる", "4: 採用が無ければ、全候補が評価済みなら最大評価の手を選ぶ", "5: 未完了の候補があれば完了した候補の最大か先頭を選ぶ"], "引数": {"position": "局面（変更しない）", "options": "深さ・ノード上限・seed"}, "戻り値": {"result": "選んだ手・停止理由・候補順と評価の記録"}, "副作用": "なし（局面は変更しない）", "エラー": "child_depth・node_limitが1以下ならinvalid_argument"} */
+/* {"責務": "select: 局面からノットマイナスの方式で1手を選び、記録を返す", "処理": ["1: 設定を検証する", "2: 合法手をseed付きでシャッフルする", "3: 順に候補を評価し、評価値0以上の手を採用して止まる", "4: 採用が無ければ、全候補が評価済みなら最大評価の手を選ぶ", "5: 未完了の候補があれば完了した候補の最大か先頭を選ぶ"], "引数": {"position": "局面（変更しない）", "options": "深さ・ノード上限・seed"}, "戻り値": {"result": "選んだ手・停止理由・候補順と評価の記録"}, "副作用": "なし（局面は変更しない）", "エラー": "child_depth・node_limitが0以下ならinvalid_argument"} */
 NotMinusResult NotMinusSelector::select(const shogi::Position& position, const NotMinusOptions& options) const {
     validate_options(options);
 
