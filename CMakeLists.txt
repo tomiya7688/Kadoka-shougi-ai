@@ -116,6 +116,13 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
+# { 責務: [kadoka_shogi_pure_best_first: Core局面に載せた名前なしBest-First探索のEngine派生と参加者情報を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_best_first tools/pure_best_first_search/src/core_engine.cpp)
+
+target_include_directories(kadoka_shogi_pure_best_first PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_best_first_search/include)
+
+target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -691,6 +698,21 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_tree_test PRIVATE -UNDEBUG)
   endif()
+
+  # { 責務: [kadoka_pure_best_first_search_test: 合成木でのminimax一致・符号・終局優先・予算・時間・取り消し・決定性を検証する], 依存: [標準ライブラリのみ] }
+  add_executable(kadoka_pure_best_first_search_test tests/pure_best_first_search_test.cpp)
+  target_link_libraries(kadoka_pure_best_first_search_test PRIVATE kadoka_shogi_pure_best_first)
+  add_test(NAME kadoka_pure_best_first_search_test COMMAND kadoka_pure_best_first_search_test)
+
+  # { 責務: [kadoka_pure_best_first_core_test: Core局面での合法性・履歴・Registry登録・制限変換を検証する], 依存: [kadoka_shogi_pure_best_first] }
+  add_executable(kadoka_pure_best_first_core_test tests/pure_best_first_core_test.cpp)
+  target_link_libraries(kadoka_pure_best_first_core_test PRIVATE kadoka_shogi_pure_best_first)
+  add_test(NAME kadoka_pure_best_first_core_test COMMAND kadoka_pure_best_first_core_test)
+
+  # { 責務: [kadoka_pure_best_first_match_test: 固定条件の対局で合法性と決定性を確かめ、固定評価の αβ 基準と比較する記録を出す], 依存: [kadoka_shogi_pure_best_first] [kadoka_shogi_alpha_beta] }
+  add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
+  target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
+  add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
   target_link_libraries(training_parser_test PRIVATE kadoka_shogi_training_parser)
