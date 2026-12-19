@@ -50,6 +50,8 @@ class ConstantEvaluator final : public Evaluator {
 };
 
 const char kStartSfen[] = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+const char kKingsSfen[] = "k8/9/9/9/9/9/9/9/K8 b - 1";
+const char kMixedSfen[] = "k8/9/9/9/9/9/9/9/K3R4 b - 1";
 
 /* {"責務": "test_shuffle_is_permutation_and_replayable: 同じseedで同じ順になり、順は合法手の並べ替えになる", "処理": ["1: 初期局面の合法手を2回、同じseedで並べる", "2: 順が一致することを確かめる", "3: 元の集合と一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
 void test_shuffle_is_permutation_and_replayable() {
@@ -186,6 +188,64 @@ void test_invalid_options_throw() {
     require(node_thrown, "node_limit 0 must throw invalid_argument");
 }
 
+/* {"責務": "test_child_depth_upper_bound_throws: child_depth が上限 64 を超えると例外になる", "処理": ["1: child_depth 65 で選ぶ", "2: 例外が出ることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "例外が出なければruntime_error"} */
+void test_child_depth_upper_bound_throws() {
+    const Position position = Position::from_sfen(kStartSfen);
+    const KingSafetyEvaluator evaluator;
+    const NotMinusSelector selector(evaluator);
+    NotMinusOptions too_deep;
+    too_deep.child_depth = 65;
+    bool thrown = false;
+    try {
+        (void)selector.select(position, too_deep);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "child_depth 65 must throw invalid_argument");
+}
+
+/* {"責務": "test_incomplete_positions_are_excluded_from_margin: 完了した評価が無い局面（IncompleteFallback）は平均の満足の余裕から除かれ、件数だけ残る", "処理": ["1: 初期局面はノード上限で未完了、玉2枚の局面は完了することを確かめる", "2: 2局面を集計し、未完了は件数1、平均が完了した局面の余裕と一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_incomplete_positions_are_excluded_from_margin() {
+    const Position start = Position::from_sfen(kStartSfen);
+    const Position kings = Position::from_sfen(kKingsSfen);
+    const ConstantEvaluator evaluator(1);
+    const NotMinusSelector selector(evaluator);
+    NotMinusOptions options;
+    options.child_depth = 1;
+    options.node_limit = 10;
+    const NotMinusResult incomplete = selector.select(start, options);
+    const NotMinusResult complete = selector.select(kings, options);
+    require(incomplete.reason == StopReason::IncompleteFallback, "start must be incomplete under the node limit");
+    require(complete.reason != StopReason::IncompleteFallback, "kings position must complete under the node limit");
+    require(complete.satisfaction_margin != 0, "the complete position must have a nonzero margin");
+
+    const std::vector<Position> positions{start, kings};
+    const BenchmarkSummary summary = selector.benchmark(positions, options);
+    require(summary.incomplete_count == 1, "the incomplete position must be counted once");
+    require(summary.mean_satisfaction_margin == static_cast<double>(complete.satisfaction_margin),
+            "the mean margin must use only the complete positions");
+}
+
+/* {"責務": "test_mixed_incomplete_fallback_margin_counts: 完了した評価と未完了の候補が混ざり IncompleteFallback になった局面の余裕は、平均に入る", "処理": ["1: 常に-1の評価関数で、ノード上限2の局面を選ぶ（3候補が完了、18候補が未完了）", "2: 理由が IncompleteFallback で、選んだ手の余裕が完了した評価の-1になることを確かめる", "3: 完了した評価が無い初期局面と並べて集計し、件数が1、平均が-1になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_mixed_incomplete_fallback_margin_counts() {
+    const Position mixed = Position::from_sfen(kMixedSfen);
+    const Position start = Position::from_sfen(kStartSfen);
+    const ConstantEvaluator evaluator(-1);
+    const NotMinusSelector selector(evaluator);
+    NotMinusOptions options;
+    options.child_depth = 1;
+    options.node_limit = 2;
+    const NotMinusResult selected = selector.select(mixed, options);
+    require(selected.reason == StopReason::IncompleteFallback, "mixed position must fall back as incomplete");
+    require(selected.satisfaction_margin == -1, "the best complete evaluation must be the margin");
+
+    const std::vector<Position> positions{mixed, start};
+    const BenchmarkSummary summary = selector.benchmark(positions, options);
+    require(summary.incomplete_count == 1, "only the position without complete evaluations must be counted");
+    require(summary.mean_satisfaction_margin == -1.0,
+            "the mixed position's margin must be in the mean, with the denominator of complete positions");
+}
+
 /* {"責務": "test_statistics_helpers: PositiveMoveDensity・SearchSavings・seed導出・停止理由名を検証する", "処理": ["1: 密度が割合になることを確かめる", "2: 省略率が範囲内になることを確かめる", "3: seedと名前を確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
 void test_statistics_helpers() {
     const std::vector<int> scores{-5, 0, 3, -1};
@@ -311,10 +371,13 @@ int main() {
         test_stability_and_rejects_illegal_move();
         test_benchmark_summary_for_all_negative();
         test_trace_json_contains_contract_keys();
+        test_child_depth_upper_bound_throws();
+        test_incomplete_positions_are_excluded_from_margin();
+        test_mixed_incomplete_fallback_margin_counts();
     } catch (const std::exception& error) {
         std::cerr << "not_minus_selector_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "not_minus_selector_test passed (11 cases)\n";
+    std::cout << "not_minus_selector_test passed (14 cases)\n";
     return 0;
 }

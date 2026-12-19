@@ -17,7 +17,7 @@ namespace kadoka::not_minus {
 
 using shogi::Move;
 
-/* {"責務": "NotMinusOptions: 候補評価の探索深さ・ノード上限・乱数seedを保持する", "フィールド": {"child_depth": "候補の着手後の局面をαβ探索する深さ（1以上、既定2）", "node_limit": "候補1手あたりの探索ノード数の上限（1以上、既定1000000）", "seed": "候補順を決める乱数seed（同じseedなら同じ順で再現する。既定0）"}, "補足": "候補の評価は着手後の局面を child_depth の探索で評価した値の符号反転。探索の時間制限は持たない"} */
+/* {"責務": "NotMinusOptions: 候補評価の探索深さ・ノード上限・乱数seedを保持する", "フィールド": {"child_depth": "候補の着手後の局面をαβ探索する深さ（1以上64以下、既定2）", "node_limit": "候補1手あたりの探索ノード数の上限（1以上、既定1000000）", "seed": "候補順を決める乱数seed（同じseedなら同じ順で再現する。既定0）"}, "補足": "候補の評価は着手後の局面を child_depth の探索で評価した値の符号反転。探索の時間制限は持たない"} */
 struct NotMinusOptions {
     int child_depth = 2;
     std::int64_t node_limit = 1000000;
@@ -72,13 +72,14 @@ struct StabilityResult {
     std::uint64_t nodes = 0;
 };
 
-/* {"責務": "BenchmarkSummary: 複数の局面で選択と再評価を行った集計（NotMinus方式の指標）を保持する", "フィールド": {"positions": "局面数", "mean_evaluated": "1局面あたりの平均評価候補数", "mean_search_savings": "SearchSavingsの平均", "all_negative_rate": "全候補が負になった局面の割合", "fallback_rate": "採用が無くfallbackになった局面の割合（全負と未完了の合計）", "mean_satisfaction_margin": "選んだ手の評価値の平均", "mean_positive_density": "PositiveMoveDensityの平均（再評価が確定した局面のみ）", "ranked_positions": "選んだ手の順位が定まった局面数", "mean_selected_rank": "順位が定まった局面の選んだ手の順位の平均", "mean_regret": "順位が定まった局面の後悔（最大評価との差）の平均", "nodes": "全局面の探索ノード数の合計"}} */
+/* {"責務": "BenchmarkSummary: 複数の局面で選択と再評価を行った集計（NotMinus方式の指標）を保持する", "フィールド": {"positions": "局面数", "mean_evaluated": "1局面あたりの平均評価候補数", "mean_search_savings": "SearchSavingsの平均", "all_negative_rate": "全候補が負になった局面の割合", "fallback_rate": "採用が無くfallbackになった局面の割合（全負と未完了の合計）", "incomplete_count": "完了した評価が1つも無い局面の数（合法手が無い局面を含む）。平均の満足の余裕から除外する", "mean_satisfaction_margin": "選んだ手の評価値の平均（完了した評価が1つも無い局面を除き、完了した評価がある局面数で割る。その局面が無ければ0）", "mean_positive_density": "PositiveMoveDensityの平均（再評価が確定した局面のみ）", "ranked_positions": "選んだ手の順位が定まった局面数", "mean_selected_rank": "順位が定まった局面の選んだ手の順位の平均", "mean_regret": "順位が定まった局面の後悔（最大評価との差）の平均", "nodes": "全局面の探索ノード数の合計"}} */
 struct BenchmarkSummary {
     std::size_t positions = 0;
     double mean_evaluated = 0.0;
     double mean_search_savings = 0.0;
     double all_negative_rate = 0.0;
     double fallback_rate = 0.0;
+    std::size_t incomplete_count = 0;
     double mean_satisfaction_margin = 0.0;
     double mean_positive_density = 0.0;
     std::size_t ranked_positions = 0;

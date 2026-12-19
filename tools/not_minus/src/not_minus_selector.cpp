@@ -13,10 +13,15 @@ namespace kadoka::not_minus {
 
 namespace {
 
-/* {"責務": "validate_options: 探索の設定が使える値か検査する", "処理": ["1: child_depthが1未満なら例外にする", "2: node_limitが1未満なら例外にする"], "引数": {"options": "検査する設定"}, "戻り値": {}, "副作用": "なし", "エラー": "child_depth・node_limitが1未満ならinvalid_argument"} */
+/* {"責務": "kMaxChildDepth: child_depth の上限。stability が child_depth + 1 を溢れなしで使えるよう、探索の深さをこの値以下に抑える", "補足": "上限は実用上の探索深さの範囲に合わせた値で、理由はstabilityの加算が溢れない範囲に収めること"} */
+constexpr int kMaxChildDepth = 64;
+
+/* {"責務": "validate_options: 探索の設定が使える値か検査する", "処理": ["1: child_depthが1未満なら例外にする", "2: child_depthが kMaxChildDepth を超えたら例外にする", "3: node_limitが1未満なら例外にする"], "引数": {"options": "検査する設定"}, "戻り値": {}, "副作用": "なし", "エラー": "child_depthが1未満または64超、node_limitが1未満ならinvalid_argument"} */
 void validate_options(const NotMinusOptions& options) {
     if (options.child_depth <= 0)
         throw std::invalid_argument("child_depth must be 1 or more");
+    if (options.child_depth > kMaxChildDepth)
+        throw std::invalid_argument("child_depth must be 64 or less");
     if (options.node_limit <= 0)
         throw std::invalid_argument("node_limit must be 1 or more");
 }
@@ -178,7 +183,13 @@ BenchmarkSummary NotMinusSelector::benchmark(std::span<const shogi::Position> po
         summary.nodes += selected.nodes;
         sum_evaluated += static_cast<double>(selected.evaluated.size());
         sum_savings += search_savings(selected.evaluated.size(), selected.order.size());
-        sum_margin += selected.satisfaction_margin;
+        // 完了した評価が1つも無い局面の仮の余裕は平均に入れず、件数だけ残す。完了した評価がある局面は未完了の候補があっても平均に入れる。
+        const bool has_complete = std::any_of(selected.evaluated.begin(), selected.evaluated.end(),
+                                              [](const CandidateTrace& trace) { return trace.complete; });
+        if (has_complete)
+            sum_margin += selected.satisfaction_margin;
+        else
+            ++summary.incomplete_count;
         if (selected.reason == StopReason::AllNegativeFallback)
             ++all_negative;
         if (selected.reason == StopReason::AllNegativeFallback || selected.reason == StopReason::IncompleteFallback)
@@ -202,7 +213,10 @@ BenchmarkSummary NotMinusSelector::benchmark(std::span<const shogi::Position> po
     summary.mean_search_savings = sum_savings / count;
     summary.all_negative_rate = static_cast<double>(all_negative) / count;
     summary.fallback_rate = static_cast<double>(fallback) / count;
-    summary.mean_satisfaction_margin = sum_margin / count;
+    // 平均の分母は、完了した評価がある局面数（全体から incomplete_count を引いた数）。
+    const std::size_t counted = positions.size() - summary.incomplete_count;
+    if (counted > 0)
+        summary.mean_satisfaction_margin = sum_margin / static_cast<double>(counted);
     if (density_count > 0)
         summary.mean_positive_density = sum_density / static_cast<double>(density_count);
     if (summary.ranked_positions > 0) {

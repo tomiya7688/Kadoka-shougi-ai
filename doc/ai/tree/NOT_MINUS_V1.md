@@ -58,7 +58,8 @@ AIの方式を比べる開発者と、対局の記録を再現したい開発者
 
 - `reanalyze(position, options, selected)`: 全合法手を `child_depth` で評価します。全候補が確定した時だけ、選んだ手の順位（1 + 評価が厳密に高い候補の数。同点は同順位）と後悔（最大評価との差）を求めます。`positive_move_density` は確定した候補の0以上の割合です。選んだ手は合法手でなければ例外にします。
 - `stability(position, move, options)`: 同じ手を `child_depth` と `child_depth + 1` で評価します。両方が確定し、0以上か否かが一致すれば `stable` とします。`zero_distance` は両評価の絶対値の小さい方です。
-- `benchmark(positions, options)`: 各局面で `select` と `reanalyze` を行い、平均と割合にまとめます。指標は `mean_evaluated`、`mean_search_savings`、`all_negative_rate`、`fallback_rate`、`mean_satisfaction_margin`、`mean_positive_density`、`mean_selected_rank`、`mean_regret`、`nodes` です。
+- `benchmark(positions, options)`: 各局面で `select` と `reanalyze` を行い、平均と割合にまとめます。指標は `mean_evaluated`、`mean_search_savings`、`all_negative_rate`、`fallback_rate`、`incomplete_count`、`mean_satisfaction_margin`、`mean_positive_density`、`mean_selected_rank`、`mean_regret`、`nodes` です。
+- `incomplete_count` は完了した評価（`complete`）が1つも無い局面の数です（合法手が無い局面を含みます）。`mean_satisfaction_margin` はこの局面を平均から除き、完了した評価がある局面だけで割ります。未完了の候補があっても完了した評価があれば、その最善の余裕は平均に入ります。平均の対象が無ければ 0 です。
 
 統計の補助関数として、次を提供します。
 
@@ -80,13 +81,13 @@ AIの方式を比べる開発者と、対局の記録を再現したい開発者
 
 ## 設定
 
-| 項目            | 既定値     | 意味                     |
-| ------------- | ------- | ---------------------- |
-| `child_depth` | 2       | 候補の着手後の局面を探索する深さ（1以上）  |
-| `node_limit`  | 1000000 | 候補1手あたりの探索ノード数の上限（1以上） |
-| `seed`        | 0       | 候補順の seed              |
+| 項目            | 既定値     | 意味                        |
+| ------------- | ------- | ------------------------- |
+| `child_depth` | 2       | 候補の着手後の局面を探索する深さ（1以上64以下） |
+| `node_limit`  | 1000000 | 候補1手あたりの探索ノード数の上限（1以上）    |
+| `seed`        | 0       | 候補順の seed                 |
 
-不正な値（`child_depth` または `node_limit` が0以下）は `std::invalid_argument` を投げます。
+不正な値（`child_depth` が0以下か64超、または `node_limit` が0以下）は `std::invalid_argument` を投げます。`child_depth` の上限 64 は `stability` が `child_depth + 1` を溢れなしで使うための制限です。
 
 ## 完了条件の対応状況（Issue #358）
 
