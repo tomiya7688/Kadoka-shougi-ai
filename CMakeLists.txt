@@ -116,6 +116,23 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
+add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
+                                       tools/pure_thompson/src/thompson_engine.cpp)
+set_target_properties(kadoka_shogi_pure_thompson PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_thompson kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_thompson PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_thompson/include)
+
+target_link_libraries(kadoka_shogi_pure_thompson PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_pure_thompson_league: Thompson Sampling 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #488）], 依存: [kadoka_shogi_pure_thompson] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_thompson_league tools/pure_thompson/src/thompson_league.cpp)
+set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
+                                                               kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -690,6 +707,15 @@ if(BUILD_TESTING)
     target_compile_options(pure_tree_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_tree_test PRIVATE -UNDEBUG)
+  endif()
+
+  add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
+  target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
+  add_test(NAME pure_thompson_test COMMAND pure_thompson_test)
+  if(MSVC)
+    target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
