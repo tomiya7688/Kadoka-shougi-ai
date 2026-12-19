@@ -67,7 +67,7 @@ class AttackGraph {
     /* {"責務": {"AttackGraph": "節点数を指定して辺のない有向グラフを作る"}, "引数": {"node_count": "初期の節点数"}, "戻り値": {"graph": "作ったグラフ"}, "副作用": "なし", "エラー": "なし"} */
     explicit AttackGraph(std::size_t node_count = 0);
 
-    /* {"責務": {"add_node": "新しい節点を1つ追加する（仮想の供給元や目標の節点に使う）"}, "戻り値": {"node": "追加した節点の添字"}, "副作用": "節点数が1増える", "エラー": "なし"} */
+    /* {"責務": {"add_node": "新しい節点を1つ追加する（補助の供給元や目標の節点に使う）"}, "戻り値": {"node": "追加した節点の添字"}, "副作用": "節点数が1増える", "エラー": "なし"} */
     NodeId add_node();
 
     /* {"責務": {"add_edge": "有向辺を1本追加する"}, "処理": ["1: 節点の範囲を確かめる", "2: 費用の各項を非負の有限値として検査する", "3: 重みを求めて登録する"], "引数": {"from": "始点", "to": "終点", "cost": "工事費の内訳"}, "戻り値": {"id": "追加した辺の添字"}, "副作用": "辺が1本増える", "エラー": "範囲外の節点・不正な費用で invalid_argument"} */
@@ -147,7 +147,7 @@ struct ShortestPathTree {
 [[nodiscard]] ShortestPathTree multi_source_dijkstra(const AttackGraph& graph, std::span<const NodeId> sources,
                                                      const SearchMask& mask = {});
 
-/* {"責務": {"plan_route": "供給元から GoalSet への総工事費が最小の攻撃路を1本求める"}, "処理": ["1: 供給元と目標を仮想の起点・終点へつなぐ", "2: 多元 Dijkstra で最小費用を求める", "3: 節点列と内訳へ戻す"], "引数": {"graph": "攻撃路グラフ", "sources": "供給元の節点の列", "goals": "目標の列"}, "戻り値": {"route": "最小費用の攻撃路。到達不能・供給元や目標が空なら nullopt"}, "副作用": "なし", "エラー": "範囲外の節点・不正な目標費用で invalid_argument"} */
+/* {"責務": {"plan_route": "供給元から GoalSet への総工事費が最小の攻撃路を1本求める"}, "処理": ["1: 供給元と目標を補助の起点・終点へつなぐ", "2: 多元 Dijkstra で最小費用を求める", "3: 節点列と内訳へ戻す"], "引数": {"graph": "攻撃路グラフ", "sources": "供給元の節点の列", "goals": "目標の列"}, "戻り値": {"route": "最小費用の攻撃路。到達不能・供給元や目標が空なら nullopt"}, "副作用": "なし", "エラー": "範囲外の節点・不正な目標費用で invalid_argument"} */
 [[nodiscard]] std::optional<AttackRoute> plan_route(const AttackGraph& graph, std::span<const NodeId> sources,
                                                     std::span<const GoalTarget> goals);
 
@@ -248,7 +248,7 @@ using CorridorBoard = std::array<CorridorCell, kSquareCount>;
 /* {"責務": {"build_piece_graph": "盤面と攻撃駒の動きから、升目を節点とする攻撃路グラフを作る（駒種ごとの topology）"}, "処理": ["1: 盤面と費用を検査する", "2: 駒の動きの方向ごとに、滑る駒は次の駒まで、跳ぶ・歩は1手だけ辺を張る", "3: 自駒の升へは入らず、相手駒の升では除去費用を加えて止まる"], "引数": {"board": "盤面", "piece": "攻撃駒", "side": "攻撃する側", "move_cost": "1手の非負の費用"}, "戻り値": {"graph": "81節点の攻撃路グラフ"}, "副作用": "なし", "エラー": "不正な費用で invalid_argument"} */
 [[nodiscard]] AttackGraph build_piece_graph(const CorridorBoard& board, AttackPiece piece, Side side, double move_cost);
 
-/* {"責務": {"add_drop_source": "持駒の打ち込みを仮想の供給元（1節点）として、空の升への辺を張る"}, "処理": ["1: グラフが81節点か検査する", "2: 仮想節点を追加する", "3: 空の升ごとに、打ち込み費用と入る升の危険費用を合計した辺を張る"], "引数": {"graph": "build_piece_graph の結果", "board": "盤面", "drop_cost": "打ち込みの非負の費用"}, "戻り値": {"node": "仮想の供給元の節点"}, "副作用": "graph に節点と辺が増える", "エラー": "節点数の不一致・不正な費用で invalid_argument"} */
+/* {"責務": {"add_drop_source": "持駒の打ち込みを補助の供給元（1節点）として、空の升への辺を張る"}, "処理": ["1: グラフが81節点か検査する", "2: 補助節点を追加する", "3: 空の升ごとに、打ち込み費用と入る升の危険費用を合計した辺を張る"], "引数": {"graph": "build_piece_graph の結果", "board": "盤面", "drop_cost": "打ち込みの非負の費用"}, "戻り値": {"node": "補助の供給元の節点"}, "副作用": "graph に節点と辺が増える", "エラー": "節点数の不一致・不正な費用で invalid_argument"} */
 [[nodiscard]] NodeId add_drop_source(AttackGraph& graph, const CorridorBoard& board, double drop_cost);
 
 /* {"責務": {"BloodTaxLedger": "計画した工事費と、実際に払った血税（駒損・交換・手数・危険など）を種類ごとに記録する"}, "処理": ["1: 計画の費用を積む", "2: 支払いを種類ごとに積む", "3: 支払い合計と計画の差を返す"], "フィールド": {"planned_": "計画の総工事費", "paid_": "種類ごとの支払い"}} */

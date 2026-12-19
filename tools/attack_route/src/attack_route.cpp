@@ -93,7 +93,7 @@ std::optional<Path> shortest_path(const AttackGraph& graph, const NodeId source,
     return path;
 }
 
-/* {"責務": {"to_route": "仮想節点つきの路を、元のグラフの攻撃路へ戻す"}, "処理": ["1: 先頭（供給元への辺）と末尾（目標からの辺）を外す", "2: 目標の添字を末尾辺から求める", "3: 内訳を辺ごとに合計する"], "引数": {"graph": "元のグラフ", "augmented": "仮想節点つきのグラフ", "path": "仮想節点つきの路", "goals": "目標の列", "goal_edge_base": "目標への辺の最初の添字"}, "戻り値": {"route": "攻撃路"}, "副作用": "なし", "エラー": "なし"} */
+/* {"責務": {"to_route": "補助節点つきの路を、元のグラフの攻撃路へ戻す"}, "処理": ["1: 先頭（供給元への辺）と末尾（目標からの辺）を外す", "2: 目標の添字を末尾辺から求める", "3: 内訳を辺ごとに合計する"], "引数": {"graph": "元のグラフ", "augmented": "補助節点つきのグラフ", "path": "補助節点つきの路", "goals": "目標の列", "goal_edge_base": "目標への辺の最初の添字"}, "戻り値": {"route": "攻撃路"}, "副作用": "なし", "エラー": "なし"} */
 AttackRoute to_route(const AttackGraph& graph, const AttackGraph& augmented, const Path& path,
                      std::span<const GoalTarget> goals, const EdgeId goal_edge_base) {
     AttackRoute route;
@@ -282,7 +282,7 @@ std::vector<AttackRoute> k_shortest_routes(const AttackGraph& graph, std::span<c
     if (sources.empty() || goals.empty())
         return {};
 
-    // 供給元の仮想節点 S から各供給元へ、各目標から目標の仮想節点 T へ、費用0（目標は目標費用）の辺を張る。
+    // 供給元の補助節点 S から各供給元へ、各目標から目標の補助節点 T へ、費用0（目標は目標費用）の辺を張る。
     AttackGraph augmented = graph;
     const NodeId super_source = augmented.add_node();
     const NodeId super_sink = augmented.add_node();

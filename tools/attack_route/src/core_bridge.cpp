@@ -217,7 +217,7 @@ std::optional<PieceRoute> plan_piece_route(const shogi::Position& position, cons
     const CorridorBoard board = corridor_board_from_position(position, attacker, options);
     AttackGraph graph = build_piece_graph(board, piece, side_of(attacker), options.move_cost);
 
-    // 供給元は、盤上の同種の自駒と、持駒の打ち込み（仮想の節点）。
+    // 供給元は、盤上の同種の自駒と、持駒の打ち込み（補助の節点）。
     std::vector<NodeId> sources;
     for (NodeId node = 0; node < kSquareCount; ++node) {
         const shogi::Piece& own = position.at(square_of_node(node));
@@ -236,7 +236,7 @@ std::optional<PieceRoute> plan_piece_route(const shogi::Position& position, cons
     auto route = plan_route(graph, sources, goals);
     if (!route)
         return std::nullopt;
-    // 供給元が盤外の仮想節点（打ち込み）の時だけ駒種を記録する。盤上の供給元からの路は nullopt のまま。
+    // 供給元が盤外の補助節点（打ち込み）の時だけ駒種を記録する。盤上の供給元からの路は nullopt のまま。
     std::optional<shogi::PieceType> used_drop;
     if (route->source >= kSquareCount)
         used_drop = drop_piece;
