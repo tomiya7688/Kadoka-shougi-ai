@@ -822,3 +822,29 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
+
+# { 責務: [kadoka_shogi_attack_route: 盤面を通行コスト付きグラフとして、相手玉への攻撃路を工事費の最小化（Dijkstra・k最短路・動的再計画）で求める（大工の血税）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_attack_route tools/attack_route/src/attack_route.cpp)
+
+target_include_directories(kadoka_shogi_attack_route PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/attack_route/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_attack_route_test: 攻撃グラフ・Dijkstra・GoalSet・k最短路・ボトルネック・再計画・RouteGain・駒の動き・血税の記録を検証する], 依存: [kadoka_shogi_attack_route] }
+  add_executable(kadoka_attack_route_test tests/attack_route_test.cpp)
+  target_link_libraries(kadoka_attack_route_test PRIVATE kadoka_shogi_attack_route)
+  add_test(NAME kadoka_attack_route_test COMMAND kadoka_attack_route_test)
+endif()
+
+# { 責務: [kadoka_shogi_attack_route_core: 大工の血税を Core の局面へ接続する（盤面変換・合法手による検証・RouteGain の合法手接続・BloodTax の自動記録）と、ベンチマーク集計・Pure 登録を提供する], 依存: [kadoka_shogi_attack_route] [kadoka_shogi_core] }
+add_library(kadoka_shogi_attack_route_core tools/attack_route/src/core_bridge.cpp tools/attack_route/src/benchmark.cpp)
+
+target_include_directories(kadoka_shogi_attack_route_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/attack_route/include)
+
+target_link_libraries(kadoka_shogi_attack_route_core PUBLIC kadoka_shogi_attack_route kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_attack_route_core_test: Core 接続・合法手検証・RouteGain の合法手接続・BloodTax の自動記録・ベンチマーク集計・Pure 登録を検証する], 依存: [kadoka_shogi_attack_route_core] }
+  add_executable(kadoka_attack_route_core_test tests/attack_route_core_test.cpp)
+  target_link_libraries(kadoka_attack_route_core_test PRIVATE kadoka_shogi_attack_route_core)
+  add_test(NAME kadoka_attack_route_core_test COMMAND kadoka_attack_route_core_test)
+endif()
