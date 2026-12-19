@@ -129,12 +129,10 @@ int main(int argc, char** argv) {
             const bool gain = own_k > own_t;
             const bool collapse = own_k <= own_t - kCollapseDropPieces;
             const auto x = forecast_features(now);
-            out << "{\"game\": " << game << ", \"t\": " << t << ", \"x\": [";
-            for (std::size_t f = 0; f < x.size(); ++f)
-                out << (f ? ", " : "") << x[f];
-            out << "], \"own_t\": " << own_t << ", \"enemy_t\": " << enemy_t << ", \"own_k\": " << own_k
-                << ", \"enemy_k\": " << enemy_k << ", \"gain\": " << (gain ? 1 : 0)
-                << ", \"collapse\": " << (collapse ? 1 : 0) << "}\n";
+            out << "{\"game\": " << game << ", \"t\": " << t
+                << ", \"x\": " << kadoka::population::forecast_features_text(x) << ", \"own_t\": " << own_t
+                << ", \"enemy_t\": " << enemy_t << ", \"own_k\": " << own_k << ", \"enemy_k\": " << enemy_k
+                << ", \"gain\": " << (gain ? 1 : 0) << ", \"collapse\": " << (collapse ? 1 : 0) << "}\n";
             ++samples;
         }
     }

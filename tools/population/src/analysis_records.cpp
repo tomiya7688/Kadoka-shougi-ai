@@ -52,6 +52,18 @@ std::string training_record_json_line(const PopulationTrainingRecord& record) {
 }
 
 /* {
+  "責務": "subject_turn_count: 手数 plies の対局で、対象の陣営が指した手数（手番数）を返す",
+  "処理": ["1: 先手は奇数手目を指すので (plies + 1) / 2 を返す", "2: 後手は偶数手目を指すので plies / 2 を返す"],
+  "引数": {"plies": "指した手数（0以上）", "subject_is_black": "対象が先手か"},
+  "戻り値": "対象の手番数（平均の割る数に使う）",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+int subject_turn_count(int plies, bool subject_is_black) {
+    return subject_is_black ? (plies + 1) / 2 : plies / 2;
+}
+
+/* {
   "責務": "compute_league_metrics: 対局群から指標を求める",
   "処理": ["1: 勝ち・引き分け・負けを数える", "2: 勝率と平均の差を求める", "3: 先行した対局の勝ち転換と先行しての敗北を数える"],
   "引数": {"games": "対局記録の列"},

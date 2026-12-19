@@ -145,6 +145,16 @@ struct LeagueMetrics {
 matchup_matrix(const std::vector<GameRecord>& games);
 
 /* {
+  "責務": "subject_turn_count: 手数 plies の対局で、対象の陣営が指した手数（手番数）を返す",
+  "処理": ["1: 先手は奇数手目を指すので (plies + 1) / 2 を返す", "2: 後手は偶数手目を指すので plies / 2 を返す"],
+  "引数": {"plies": "指した手数（0以上）", "subject_is_black": "対象が先手か"},
+  "戻り値": "対象の手番数（平均の割る数に使う）",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+[[nodiscard]] int subject_turn_count(int plies, bool subject_is_black);
+
+/* {
   "責務": "SacrificeSample: 1回の自駒の損失（相手の捕獲）と、その前後の自軍の個体数を保持する（捨て駒の利得の入力）",
   "フィールド": {"lost_piece": "失った駒の種類", "population_before": "損失の前の自軍の個体数", "population_after": "N手後の自軍の個体数"}
 } */

@@ -51,6 +51,16 @@ struct ForecastOutput {
 [[nodiscard]] ForecastFeatures forecast_features(const shogi::Position& position);
 
 /* {
+  "責務": "forecast_features_text: 特徴を学習データ用の JSON 配列の文字列にする（有効数字17桁で、小さい差を丸めない）",
+  "処理": ["1: 各値を有効数字17桁で書く（倍精度の値を往復できる桁数）", "2: [値, 値, ...] の形に並べる"],
+  "引数": {"features": "forecast_features の値"},
+  "戻り値": "JSON 配列の文字列（例: [1, 0.5, ...]）",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+[[nodiscard]] std::string forecast_features_text(const ForecastFeatures& features);
+
+/* {
   "責務": "ForecastModel: 1隠れ層の MLP（ReLU）の重みを保持し、予測を返す",
   "フィールド": {
     "hidden_": "隠れ層の幅",

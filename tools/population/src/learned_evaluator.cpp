@@ -74,6 +74,24 @@ ForecastFeatures forecast_features(const shogi::Position& position) {
 }
 
 /* {
+  "責務": "forecast_features_text: 特徴を学習データ用の JSON 配列の文字列にする（有効数字17桁で、小さい差を丸めない）",
+  "処理": ["1: 各値を有効数字17桁で書く（倍精度の値を往復できる桁数）", "2: [値, 値, ...] の形に並べる"],
+  "引数": {"features": "forecast_features の値"},
+  "戻り値": "JSON 配列の文字列（例: [1, 0.5, ...]）",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::string forecast_features_text(const ForecastFeatures& features) {
+    std::ostringstream out;
+    out.precision(17);
+    out << '[';
+    for (std::size_t i = 0; i < features.size(); ++i)
+        out << (i ? ", " : "") << features[i];
+    out << ']';
+    return out.str();
+}
+
+/* {
   "責務": "ForecastModel::from_text: テキスト形式の重みを読み、形と有限性を検証する",
   "処理": ["1: ヘッダの名前と次元を確かめる", "2: 数値の個数を確かめる", "3: 全ての値が有限かを確かめる"],
   "引数": {"text": "重みのテキスト"},

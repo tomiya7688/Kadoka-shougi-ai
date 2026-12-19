@@ -115,7 +115,7 @@ int pvs(const shogi::Position& position, int depth, int alpha, int beta, int ply
 
 /* {
   "責務": "pvs_search: 評価関数を葉に使う反復深化の主変化探索で、局面の最善手と評価値を求める",
-  "処理": ["1: 設定を検証する", "2: 深さを1から順に、根の最初の手は全窓、以降はゼロ窓で探索する", "3: 上限に達した深さの結果は捨てる"],
+  "処理": ["1: 設定を検証する", "2: 深さを1から順に、根の最初の手は全窓、以降はゼロ窓で探索する", "3: 上限に達した深さの結果は捨てる。完了した深さが無ければ、読めた最善手か合法手の先頭を返す"],
   "引数": {"evaluator": "葉の評価関数", "position": "探索する局面（変更しない）", "options": "深さ・ノード数・時間の上限"},
   "戻り値": "最善手・評価値・完了した深さ・ノード数",
   "副作用": "なし",
@@ -167,8 +167,12 @@ alpha_beta::SearchResult pvs_search(const alpha_beta::Evaluator& evaluator, cons
             first = false;
         }
         state.nodes = iteration.nodes;
-        if (iteration.aborted)
+        if (iteration.aborted) {
+            // 完了した深さが無いまま打ち切られた時は、読めた最善手か合法手の先頭を入れ、合法手があるのに手が空になるのを防ぐ
+            if (!result.best_move)
+                result.best_move = best_move ? *best_move : root_moves.front();
             break;
+        }
         result.best_move = best_move;
         result.score = best_score;
         result.depth_reached = depth;

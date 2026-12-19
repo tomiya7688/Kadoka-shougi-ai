@@ -92,17 +92,20 @@ int phase_time_percent(Phase phase) {
 
 /* {
   "責務": "config_identity: 設定から、チェックポイントと League 参加者を結ぶ identity 文字列を作る",
-  "処理": ["1: 公式AIの識別子を先頭に置く", "2: 探索・評価・重み・リスク・時間・ノード上限を固定順で連結する", "3: 学習型なら重みの digest を入れる"],
+  "処理": ["1: 公式AIの識別子を先頭に置く", "2: 探索・評価・重み・リスク・時間・ノード上限を固定順で連結する", "3: 実際には使わない評価器・玉安全の項は none と書く（純粋な個体数の greedy、学習型の探索では玉安全を使わない）", "4: 学習型で評価器を使う時だけ重みの digest を入れる"],
   "引数": {"config": "設定", "model_digest": "学習型のモデルの digest（使わない場合は空）"},
   "戻り値": "同じ設定なら同じ identity",
   "副作用": "なし",
   "エラー": "なし"
 } */
 std::string config_identity(const SakeyoiConfig& config, std::string_view model_digest) {
-    const bool learned = config.evaluator == EvaluatorKind::Learned;
+    // greedy は評価器を使わず、学習型の探索は玉安全の項を使わない。identity は実際の指し方に合わせる
+    const bool greedy = config.search == SearchKind::PureCountGreedy;
+    const bool learned = !greedy && config.evaluator == EvaluatorKind::Learned;
+    const bool king_safety = !greedy && !learned && config.king_safety_percent > 0;
     std::string id = std::string(kSakeyoiAmebaId);
     id += "/search=" + std::string(search_kind_name(config.search));
-    id += "/evaluator=" + std::string(learned ? "learned" : "population");
+    id += "/evaluator=" + std::string(greedy ? "none" : (learned ? "learned" : "population"));
     id += "/depth=" + std::to_string(config.base_depth);
     id += "/phase_depth=" + std::string(config.phase_depth ? "on" : "off");
     id += "/time_ms=" + (config.time_budget_ms ? std::to_string(*config.time_budget_ms) : std::string("none"));
@@ -110,7 +113,7 @@ std::string config_identity(const SakeyoiConfig& config, std::string_view model_
     id += "/correction=" + std::to_string(config.weights.piece_value_correction_percent);
     id += "/risk=" + std::string(config.risk == RiskMode::Adaptive ? "adaptive" : "fixed");
     id += "/nodes=" + std::to_string(config.node_limit);
-    id += "/king_safety=" + std::to_string(config.king_safety_percent);
+    id += "/king_safety=" + (greedy || learned ? std::string("none") : std::to_string(config.king_safety_percent));
     id += "/model=" + (learned && !model_digest.empty() ? std::string(model_digest) : std::string("none"));
     return id;
 }
@@ -152,7 +155,7 @@ int adaptive_correction_percent(int lead) {
 
 /* {
   "責務": "SakeyoiEngine::SakeyoiEngine: 設定を検証して公式AIを作る",
-  "処理": ["1: 基準の深さ・ノード上限・時間を検証する", "2: 学習型なのにモデルが無ければ拒否する"],
+  "処理": ["1: 基準の深さ・ノード上限・時間を検証する", "2: 学習型なのにモデルが無ければ拒否する", "3: 学習型の評価関数を一度だけ作って保持する（手ごとの複製を無くす）"],
   "引数": {"config": "設定", "model": "学習型の予測モデル"},
   "戻り値": "作った公式AI",
   "副作用": "なし",
@@ -163,6 +166,8 @@ SakeyoiEngine::SakeyoiEngine(SakeyoiConfig config, std::optional<ForecastModel> 
     validate_config(config_);
     if (config_.evaluator == EvaluatorKind::Learned && !model_)
         throw std::invalid_argument("a learned evaluator needs a forecast model");
+    if (config_.evaluator == EvaluatorKind::Learned && config_.search != SearchKind::PureCountGreedy)
+        learned_.emplace(*model_);
 }
 
 /* {
@@ -199,7 +204,7 @@ std::optional<shogi::Move> SakeyoiEngine::choose_move(const shogi::Position& pos
         return PopulationSearch(weights).select_pure_count_greedy(position).move;
 
     if (config_.evaluator == EvaluatorKind::Learned) {
-        const LearnedPopulationEvaluator evaluator(*model_);
+        const LearnedPopulationEvaluator& evaluator = *learned_;
         if (config_.search == SearchKind::Pvs)
             return pvs_search(evaluator, position, options).best_move;
         return alpha_beta::AlphaBetaSearch(evaluator).search(position, options).best_move;

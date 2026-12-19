@@ -124,8 +124,8 @@ class PopulationEvaluator final : public alpha_beta::Evaluator {
     alpha_beta::MaterialEvaluator material_{};
 };
 
-// 王の位置の二次的な評価の重み（％）。#325 仮の値。0 で個体数の評価と同じになる。
-inline constexpr int kDefaultKingSafetyPercent = 10;
+// 王の位置の二次的な評価の既定の重み（％）。既定は 0％（無効）。#325 仮の値。0 で個体数の評価と同じになる。
+inline constexpr int kDefaultKingSafetyPercent = 0;
 
 /* {
   "責務": "KingAwarePopulationEvaluator: 個体数の評価に、玉の周りの味方の駒（玉安全点）の差を、割合で加える（王の位置の二次的な評価）",

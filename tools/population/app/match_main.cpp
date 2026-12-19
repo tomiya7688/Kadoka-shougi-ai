@@ -105,6 +105,10 @@ GameRecord play_match_game(const Player& subject, const Player& opponent, bool s
             decided = true;
             break;
         }
+        const auto move = side.choose(position);
+        if (!move)
+            break;
+        // 手を指す前の局面で記録する（指した手数と、対象の手番数を一致させる）
         if (mover == subject_color) {
             const int advantage = count_side_population(position, mover).total -
                                   count_side_population(position, kadoka::shogi::opposite(mover)).total;
@@ -113,9 +117,6 @@ GameRecord play_match_game(const Player& subject, const Player& opponent, bool s
             if (advantage >= kAheadMargin)
                 record.ever_ahead = true;
         }
-        const auto move = side.choose(position);
-        if (!move)
-            break;
         position = position.after_move(*move);
         ++plies;
     }
@@ -125,7 +126,9 @@ GameRecord play_match_game(const Player& subject, const Player& opponent, bool s
         outcome = subject_material > 0 ? 1 : (subject_material < 0 ? -1 : 0);
     }
     record.outcome = outcome;
-    record.average_advantage = plies > 0 ? advantage_sum / static_cast<double>((plies + 1) / 2) : 0.0;
+    // 平均は対象の手番数で割る（先手は (plies+1)/2、後手は plies/2）。手番が無ければ 0
+    const int subject_turns = kadoka::population::subject_turn_count(plies, subject_is_black);
+    record.average_advantage = subject_turns > 0 ? advantage_sum / static_cast<double>(subject_turns) : 0.0;
     record.last_advantage = last_advantage;
     return record;
 }

@@ -19,7 +19,7 @@ from .dataset_stream import SOURCE_LIGHT, SOURCE_OFFICIAL, ShardSet
 from .device import Device, resolve_device
 from .models import KINDS, ModelSpec, build_model
 
-CHECKPOINT_NAME = "checkpoint.npz"
+CHECKPOINT_NAME = "checkpoint.pt"  # torch.save 形式のため .pt（#325）
 
 
 # {

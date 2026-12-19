@@ -1,4 +1,5 @@
 #include "kadoka/best/participant_registry.hpp"
+#include "kadoka/movegen.hpp"
 #include "kadoka/population/analysis_records.hpp"
 #include "kadoka/population/capture_analysis.hpp"
 #include "kadoka/population/capture_chain.hpp"
@@ -14,6 +15,7 @@
 #include <iostream>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -622,6 +624,106 @@ void test_king_aware_and_sacrifice_roi() {
             "sacrifice return is averaged per lost piece type");
 }
 
+/* {
+  "責務": "test_pvs_small_node_limit_keeps_a_move: ノード上限が小さく深さ1が打ち切られても、合法手があれば最善手が空にならないことを検証する",
+  "処理": ["1: ノード上限5で平手の PVS 探索をする", "2: 最善手が返り、合法手の一つであることを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_pvs_small_node_limit_keeps_a_move() {
+    const PopulationEvaluator evaluator{};
+    SearchOptions options;
+    options.max_depth = 3;
+    options.node_limit = 5;
+    const Position start = Position::startpos();
+    const auto result = kadoka::population::pvs_search(evaluator, start, options);
+    require(result.best_move.has_value(), "pvs keeps a move when the node limit stops depth 1");
+    const auto legal = kadoka::shogi::generate_legal_moves(start);
+    bool found = false;
+    const auto& chosen = *result.best_move;
+    for (const auto& move : legal) {
+        found = found || (move.from == chosen.from && move.to == chosen.to && move.drop_piece == chosen.drop_piece &&
+                          move.promote == chosen.promote);
+    }
+    require(found, "the kept move is legal");
+}
+
+/* {
+  "責務": "test_subject_turn_count_by_side: 対象の手番数が先手は (plies+1)/2、後手は plies/2 になることを検証する",
+  "処理": ["1: 後手で手数3の手番数が1になることを確かめる", "2: 先手で手数3の手番数が2になることを確かめる", "3: 手が無い時は0になることを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_subject_turn_count_by_side() {
+    using kadoka::population::subject_turn_count;
+    require(subject_turn_count(3, false) == 1, "white subject moves once in three plies");
+    require(subject_turn_count(3, true) == 2, "black subject moves twice in three plies");
+    require(subject_turn_count(4, false) == 2 && subject_turn_count(4, true) == 2, "even plies split evenly");
+    require(subject_turn_count(0, false) == 0 && subject_turn_count(0, true) == 0, "no plies means no turns");
+}
+
+/* {
+  "責務": "test_identity_matches_used_terms: 純粋な個体数の greedy と学習型の探索で、使わない評価器・玉安全を identity に入れないことを検証する",
+  "処理": ["1: greedy に学習型の評価器と玉安全を付けても identity が同じになることを確かめる", "2: 学習型の探索は玉安全を使わないので identity が同じになることを確かめる", "3: 個体数の探索では玉安全の割合が identity を変えることを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_identity_matches_used_terms() {
+    using namespace kadoka::population;
+    SakeyoiConfig greedy;
+    greedy.search = SearchKind::PureCountGreedy;
+    SakeyoiConfig greedy_learned = greedy;
+    greedy_learned.evaluator = EvaluatorKind::Learned;
+    greedy_learned.king_safety_percent = 30;
+    require(config_identity(greedy, "") == config_identity(greedy_learned, "digest-x"),
+            "greedy identity ignores the unused evaluator and king safety");
+
+    SakeyoiConfig learned;
+    learned.evaluator = EvaluatorKind::Learned;
+    SakeyoiConfig learned_king = learned;
+    learned_king.king_safety_percent = 30;
+    require(config_identity(learned, "d") == config_identity(learned_king, "d"),
+            "learned search ignores the king safety term");
+
+    SakeyoiConfig pvs;
+    SakeyoiConfig pvs_king = pvs;
+    pvs_king.king_safety_percent = 30;
+    require(config_identity(pvs, "") != config_identity(pvs_king, ""),
+            "population search with king safety has its own identity");
+}
+
+/* {
+  "責務": "test_forecast_features_text_round_trips: 学習データの特徴量が小さい差を保ったまま書かれることを検証する",
+  "処理": ["1: 1e-9 だけ違う値を含む特徴を文字列にする", "2: 文字列を数に戻し、元の値と完全に一致することを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_forecast_features_text_round_trips() {
+    using namespace kadoka::population;
+    ForecastFeatures values{};
+    for (std::size_t i = 0; i < values.size(); ++i)
+        values[i] = 0.1 * static_cast<double>(i + 1) + 1e-9 * static_cast<double>(i);
+    std::string text = forecast_features_text(values);
+    for (char& c : text) {
+        if (c == '[' || c == ']' || c == ',')
+            c = ' ';
+    }
+    std::istringstream in(text);
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        double parsed = 0.0;
+        require(static_cast<bool>(in >> parsed), "each feature is written as a number");
+        require(parsed == values[i], "a small difference is not rounded away");
+    }
+}
+
 } // namespace
 
 /* {
@@ -653,6 +755,10 @@ int main() {
         test_registration_connects_to_participant_registry();
         test_engine_identity_phase_and_variants();
         test_king_aware_and_sacrifice_roi();
+        test_pvs_small_node_limit_keeps_a_move();
+        test_subject_turn_count_by_side();
+        test_identity_matches_used_terms();
+        test_forecast_features_text_round_trips();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;
