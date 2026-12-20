@@ -4,6 +4,7 @@
 #include "kadoka/tadashi/legality_network.hpp"
 
 #include <cstddef>
+#include <limits>
 #include <cstdint>
 #include <random>
 #include <vector>
@@ -89,19 +90,36 @@ enum class CurriculumStage : std::uint8_t {
     "policy_temperature": "提案の softmax の温度（暫定値 #318。0 より大きいこと）",
     "max_proposals_per_position": "1局面あたりの提案数の上限。合法が出た時点で終わる（拒否予算）",
     "baseline_rate": "報酬の移動平均の更新率（報酬のみから作る）",
+    "policy_attempts_per_position": "1局面のうち、提案ヘッドから引いてよい提案の回数の上限。残りの予算は一様ランダムの探索になる（softmax が高価なため。Issue #318）",
+    "replay_capacity": "合法の例を保存する再利用バッファの大きさ。0 なら再利用しない（Issue #318）",
+    "replay_per_step": "1回の提案ごとに、バッファから選んで追加で学習する合法の例の数（Issue #318）",
     "seed": "提案の乱数の種"
   }
 }
 */
 struct FeedbackConfig {
-    float learning_rate{0.05f};
-    float legal_loss_weight{1.0f};
+    float learning_rate{0.01f};                  // Issue #318: 0.05 から変更。全件違法の収束の是正
+    float legal_loss_weight{50.0f};              // Issue #318: 1 から変更。合法は約 0.4% のため不均衡を補う
     float illegal_loss_weight{1.0f};
-    float exploration_rate{0.1f};
+    float exploration_rate{0.5f};                // Issue #318: 0.1 から変更。合法の例を集める
     float policy_temperature{1.0f};
-    std::size_t max_proposals_per_position{4};
+    std::size_t max_proposals_per_position{500}; // Issue #318: 4 から変更。局面あたりの合法の例を増やす
     float baseline_rate{0.05f};
+    std::size_t policy_attempts_per_position{2}; // Issue #318: 新設。提案ヘッドの softmax の費用を抑える
+    std::size_t replay_capacity{0};
+    std::size_t replay_per_step{0};
     std::uint64_t seed{1};
+};
+
+/*
+{
+  "責務": { "ReplayEntry": "再利用バッファの1件。環境が合法と判定した（盤面特徴量, 行動）の組を保持する" },
+  "フィールド": { "board": "board_features の結果", "action": "合法と判定された行動の番号" }
+}
+*/
+struct ReplayEntry {
+    std::vector<std::uint32_t> board{};
+    ActionId action{0};
 };
 
 /*
@@ -196,6 +214,8 @@ class FeedbackTrainer {
     FeedbackConfig config_;
     std::mt19937_64 rng_;
     float baseline_{0.0f};
+    std::vector<ReplayEntry> replay_{};
+    std::size_t replay_cursor_{0};
 };
 
 } // namespace kadoka::shogi::tadashi

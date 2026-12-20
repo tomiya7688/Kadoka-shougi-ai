@@ -50,8 +50,8 @@ int main(int argc, char** argv) {
     const std::size_t hidden = argc > 1 ? std::strtoul(argv[1], nullptr, 10) : 64;
     const std::size_t per_stage = argc > 2 ? std::strtoul(argv[2], nullptr, 10) : 200;
     const std::string checkpoint_path = argc > 3 ? argv[3] : "";
-    const float legal_weight = argc > 4 ? std::strtof(argv[4], nullptr) : 1.0f;
-    const float exploration = argc > 5 ? std::strtof(argv[5], nullptr) : 0.1f;
+    const float legal_weight = argc > 4 ? std::strtof(argv[4], nullptr) : 50.0f; // Issue #318: 既定を 1 から 50 へ変更
+    const float exploration = argc > 5 ? std::strtof(argv[5], nullptr) : 0.5f; // Issue #318: 既定を 0.1 から 0.5 へ変更
 
     // 学習は局面の分布だけを変える（段階順）。OOD は学習に使わない段階で評価する。
     const std::vector<CurriculumStage> training_stages{CurriculumStage::Sparse,  CurriculumStage::SinglePiece,

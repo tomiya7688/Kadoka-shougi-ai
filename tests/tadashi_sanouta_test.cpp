@@ -190,22 +190,44 @@ void test_training_is_deterministic_and_feedback_only() {
 }
 
 // {
-//   責務: [test_training_improves_legality: 学習後に未学習の局面での正答率が学習前より上がり、校正と提案の集計が有効範囲に入る],
+//   責務: [test_training_improves_legality: 学習後に未学習の局面で、合法と違法を区別できる（全件違法・全件合法では通らない）ことと、校正と提案の集計が有効範囲に入ることを検査する（Issue #318）],
+//   処理: [学習前は全件違法の偶然に頼らない比較として precision と recall の下限を課す] [学習後の precision は無作為な予測（合法の割合）の 10 倍以上、recall は 0.15 以上、違法の棄却率は 0.9 以上を要求する] [全件違法（recall 0）と全件合法（棄却率 0）の両方を落とす],
 //   戻り値: [なし]
 // }
 void test_training_improves_legality() {
-    const std::vector<Position> held_out = generate_positions(CurriculumStage::Sparse, 20, 99);
-    LegalityNetwork network(NetworkConfig{16, 5, 0.1f});
+    const std::vector<CurriculumStage> stages{CurriculumStage::Sparse,    CurriculumStage::SinglePiece,
+                                              CurriculumStage::Capture,   CurriculumStage::Promotion,
+                                              CurriculumStage::Drop,      CurriculumStage::PawnRestriction};
+    std::vector<Position> held_out;
+    for (CurriculumStage stage : stages) {
+        const std::vector<Position> part = generate_positions(stage, 76, 5000 + static_cast<std::uint64_t>(stage));
+        held_out.insert(held_out.end(), part.begin(), part.end());
+    }
+    LegalityNetwork network(NetworkConfig{32, 1, 0.1f});
     const EvaluationReport before = evaluate_legality(network, held_out, 10, 1, 1.0f);
 
     FeedbackConfig config;
     config.seed = 3;
-    config.exploration_rate = 0.2f;
-    (void)FeedbackTrainer(network, config).train(training_set());
+    config.exploration_rate = 1.0f; // 一様探索だけで学習し、時間を抑える（Issue #318）
+    std::vector<Position> training;
+    for (CurriculumStage stage : stages) {
+        const std::vector<Position> part = generate_positions(stage, 300, 100 + static_cast<std::uint64_t>(stage));
+        training.insert(training.end(), part.begin(), part.end());
+    }
+    const TrainingReport report = FeedbackTrainer(network, config).train(training);
     const EvaluationReport after = evaluate_legality(network, held_out, 10, 1, 1.0f);
 
-    expect(accuracy(after.overall) > accuracy(before.overall), "legality accuracy improves on held-out positions");
-    expect(after.overall.recall() >= 0.0 && after.overall.precision() >= 0.0, "precision and recall are defined");
+    const ConfusionCounts& c = after.overall;
+    const double base_rate = static_cast<double>(c.tp + c.fn) / static_cast<double>(c.tp + c.fp + c.fn + c.tn);
+    std::cout << "metrics precision=" << c.precision() << " recall=" << c.recall()
+              << " rejection=" << c.illegal_rejection() << " base=" << base_rate
+              << " raw=" << after.proposal_legality_rate << " legal_proposals=" << report.legal_proposals << "\n";
+    expect(report.legal_proposals > 0, "training saw legal examples");
+    expect(before.overall.tp + before.overall.fp == 0 || before.overall.recall() < 0.5, "untrained net is not a baseline");
+    expect(c.recall() >= 0.15, "recall floor: not collapsed to all-illegal");
+    expect(c.illegal_rejection() >= 0.9, "rejection floor: not collapsed to all-legal");
+    expect(c.precision() >= 10.0 * base_rate, "precision floor: at least 10x the legal base rate");
+    expect(accuracy(after.overall) > accuracy(before.overall) - 0.1, "accuracy does not regress badly");
     expect(after.proposal_draws == held_out.size() * 10, "raw proposals are counted per draw");
     expect(after.proposal_legality_rate >= 0.0 && after.proposal_legality_rate <= 1.0, "raw legality rate is a rate");
     expect(after.expected_calibration_error >= 0.0 && after.expected_calibration_error <= 1.0, "ECE is a rate");

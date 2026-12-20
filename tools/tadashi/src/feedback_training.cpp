@@ -268,6 +268,60 @@ Position random_walk(std::mt19937_64& rng) {
     return position;
 }
 
+// 合法性ヘッドの更新で使う作業領域。
+struct LegalityScratch {
+    std::vector<float> base;
+    std::vector<float> pre;
+    std::vector<float> dpre;
+};
+
+/*
+{
+  "責務": { "legality_step": "1つの（盤面, 行動, 合法bit）について、合法性ヘッドの重み付き二値交差エントロピーを SGD で1回更新する" },
+  "処理": [
+    "盤面特徴量と行動から隠れ前活性と合法 logit を求め、勾配 weight*(p-target) を作る",
+    "合法性ヘッドの重みと、関与した盤面行・行動行・隠れ層の偏りだけを更新する（疎な更新）"
+  ],
+  "引数": {
+    "net": "更新するネットワーク",
+    "board": "board_features の結果",
+    "action": "行動の番号",
+    "legal": "環境の判定 bit",
+    "weight": "この例の損失の重み",
+    "learning_rate": "学習率",
+    "scratch": "作業領域（隠れ層の幅の3本）"
+  },
+  "副作用": { "net": "パラメータが更新される" }
+}
+*/
+void legality_step(LegalityNetwork& net, const std::vector<std::uint32_t>& board, ActionId action, bool legal,
+                   float weight, float learning_rate, LegalityScratch& scratch) {
+    const std::size_t hidden = net.parameters().hidden;
+    scratch.base = net.base_hidden(board);
+    net.action_preactivation(scratch.base, action, scratch.pre.data());
+    const float probability = 1.0f / (1.0f + std::exp(-net.legal_logit(scratch.pre.data())));
+    const float legal_grad = weight * (probability - (legal ? 1.0f : 0.0f));
+    NetworkParameters& params = net.mutable_parameters();
+    for (std::size_t k = 0; k < hidden; ++k) {
+        scratch.dpre[k] = scratch.pre[k] > 0.0f ? legal_grad * params.legal_weights[k] : 0.0f;
+        params.legal_weights[k] -= learning_rate * legal_grad * std::max(0.0f, scratch.pre[k]);
+        params.hidden_bias[k] -= learning_rate * scratch.dpre[k];
+    }
+    params.legal_bias -= learning_rate * legal_grad;
+    const auto update_row = [&](std::uint32_t feature) {
+        float* row = params.feature_weights.data() + static_cast<std::size_t>(feature) * hidden;
+        for (std::size_t k = 0; k < hidden; ++k) {
+            row[k] -= learning_rate * scratch.dpre[k];
+        }
+    };
+    for (std::uint32_t feature : board) {
+        update_row(feature);
+    }
+    for (std::uint32_t feature : action_features(action)) {
+        update_row(feature);
+    }
+}
+
 } // namespace
 
 /*
@@ -493,20 +547,22 @@ TrainingReport FeedbackTrainer::train(const std::vector<Position>& positions, bo
     std::vector<float> pre_all(kActionCount * hidden);
     std::vector<float> scaled_logits(kActionCount);
     std::vector<float> probabilities(kActionCount);
-    std::vector<float> pre_action(hidden);
     std::vector<float> dpre(hidden);
     std::vector<float> base_gradient(hidden);
     NetworkParameters grads = net_.parameters();
     const float temperature = config_.policy_temperature;
+    LegalityScratch scratch{std::vector<float>(hidden), std::vector<float>(hidden), std::vector<float>(hidden)};
 
     for (std::size_t index = 0; index < positions.size(); ++index) {
         const Position& position = positions[index];
         // 環境側だけが合法手の列を読む。学習器へは bit だけを返す。
         const std::vector<ActionId> legal = legal_action_ids(position);
-        const std::vector<float> base = net_.base_hidden(board_features(position));
+        const std::vector<std::uint32_t> features = board_features(position);
+        const std::vector<float> base = net_.base_hidden(features);
         bool accepted = false;
         for (std::size_t attempt = 0; attempt < config_.max_proposals_per_position && !accepted; ++attempt) {
-            const bool from_policy = uniform01(rng_) >= config_.exploration_rate;
+            const bool from_policy =
+                attempt < config_.policy_attempts_per_position && uniform01(rng_) >= config_.exploration_rate;
             ActionId action = 0;
             if (from_policy) {
                 // 提案ヘッドの softmax を作り、累積確率で1つ引く。
@@ -542,45 +598,50 @@ TrainingReport FeedbackTrainer::train(const std::vector<Position>& positions, bo
             // 環境の判定。bit だけが報酬になる。
             const bool is_legal = std::binary_search(legal.begin(), legal.end(), action);
             const float reward = legality_reward(is_legal);
-            net_.action_preactivation(base, action, pre_action.data());
-            const float legal_logit = net_.legal_logit(pre_action.data());
 
-            // 合法性ヘッドの勾配（二値交差エントロピーの重み付き）。
-            const float target_value = is_legal ? 1.0f : 0.0f;
+            // 合法性ヘッドの更新（二値交差エントロピーの重み付き）。違法側は疎な行だけを更新する。
             const float weight = is_legal ? config_.legal_loss_weight : config_.illegal_loss_weight;
-            const float probability = 1.0f / (1.0f + std::exp(-legal_logit));
-            const float legal_grad = weight * (probability - target_value);
-
-            std::fill(grads.feature_weights.begin(), grads.feature_weights.end(), 0.0f);
-            std::fill(grads.hidden_bias.begin(), grads.hidden_bias.end(), 0.0f);
-            std::fill(grads.legal_weights.begin(), grads.legal_weights.end(), 0.0f);
-            std::fill(grads.proposal_weights.begin(), grads.proposal_weights.end(), 0.0f);
-            grads.legal_bias = 0.0f;
-            grads.proposal_bias = 0.0f;
-            std::fill(base_gradient.begin(), base_gradient.end(), 0.0f);
-
-            const NetworkParameters& params = net_.parameters();
-            const auto add_action_gradient = [&](ActionId id, const float* pre) {
-                for (std::size_t k = 0; k < hidden; ++k) {
-                    dpre[k] = dpre[k] * (pre[k] > 0.0f ? 1.0f : 0.0f);
-                    base_gradient[k] += dpre[k];
+            legality_step(net_, features, action, is_legal, weight, config_.learning_rate, scratch);
+            if (is_legal && config_.replay_capacity > 0) {
+                // 合法の例を保存し、後で繰り返し学習する（経験の再利用。Issue #318）。
+                if (replay_.size() < config_.replay_capacity) {
+                    replay_.push_back(ReplayEntry{features, action});
+                } else {
+                    replay_[replay_cursor_ % config_.replay_capacity] = ReplayEntry{features, action};
                 }
-                for (std::uint32_t feature : action_features(id)) {
-                    float* row = grads.feature_weights.data() + static_cast<std::size_t>(feature) * hidden;
-                    for (std::size_t k = 0; k < hidden; ++k) {
-                        row[k] += dpre[k];
-                    }
-                }
-            };
-
-            for (std::size_t k = 0; k < hidden; ++k) {
-                grads.legal_weights[k] = legal_grad * std::max(0.0f, pre_action[k]);
-                dpre[k] = legal_grad * params.legal_weights[k];
+                ++replay_cursor_;
             }
-            grads.legal_bias = legal_grad;
-            add_action_gradient(action, pre_action.data());
+            if (!replay_.empty()) {
+                for (std::size_t r = 0; r < config_.replay_per_step; ++r) {
+                    const ReplayEntry& entry = replay_[uniform_index(rng_, replay_.size())];
+                    legality_step(net_, entry.board, entry.action, true, config_.legal_loss_weight,
+                                  config_.learning_rate, scratch);
+                }
+            }
 
             if (from_policy) {
+                std::fill(grads.feature_weights.begin(), grads.feature_weights.end(), 0.0f);
+                std::fill(grads.hidden_bias.begin(), grads.hidden_bias.end(), 0.0f);
+                std::fill(grads.legal_weights.begin(), grads.legal_weights.end(), 0.0f);
+                std::fill(grads.proposal_weights.begin(), grads.proposal_weights.end(), 0.0f);
+                grads.legal_bias = 0.0f;
+                grads.proposal_bias = 0.0f;
+                std::fill(base_gradient.begin(), base_gradient.end(), 0.0f);
+
+                const NetworkParameters& params = net_.parameters();
+                const auto add_action_gradient = [&](ActionId id, const float* pre) {
+                    for (std::size_t k = 0; k < hidden; ++k) {
+                        dpre[k] = dpre[k] * (pre[k] > 0.0f ? 1.0f : 0.0f);
+                        base_gradient[k] += dpre[k];
+                    }
+                    for (std::uint32_t feature : action_features(id)) {
+                        float* row = grads.feature_weights.data() + static_cast<std::size_t>(feature) * hidden;
+                        for (std::size_t k = 0; k < hidden; ++k) {
+                            row[k] += dpre[k];
+                        }
+                    }
+                };
+
                 // 報酬から移動平均を引いた値で REINFORCE する。提案の損失は -advantage * log pi(action)。
                 const float advantage = reward - baseline_;
                 baseline_ = (1.0f - config_.baseline_rate) * baseline_ + config_.baseline_rate * reward;
@@ -599,27 +660,25 @@ TrainingReport FeedbackTrainer::train(const std::vector<Position>& positions, bo
                     add_action_gradient(static_cast<ActionId>(b), pre);
                 }
                 ++report.policy_proposals;
-            }
 
-            // SGD 更新。勾配は更新前のパラメータで作ってある。
-            NetworkParameters& mutable_params = net_.mutable_parameters();
-            const float lr = config_.learning_rate;
-            for (std::size_t i = 0; i < mutable_params.feature_weights.size(); ++i) {
-                mutable_params.feature_weights[i] -= lr * grads.feature_weights[i];
-            }
-            for (std::uint32_t feature : board_features(position)) {
-                float* row = mutable_params.feature_weights.data() + static_cast<std::size_t>(feature) * hidden;
-                for (std::size_t k = 0; k < hidden; ++k) {
-                    row[k] -= lr * base_gradient[k];
+                // SGD 更新。勾配は更新前のパラメータで作ってある。
+                NetworkParameters& mutable_params = net_.mutable_parameters();
+                const float lr = config_.learning_rate;
+                for (std::size_t i = 0; i < mutable_params.feature_weights.size(); ++i) {
+                    mutable_params.feature_weights[i] -= lr * grads.feature_weights[i];
                 }
+                for (std::uint32_t feature : features) {
+                    float* row = mutable_params.feature_weights.data() + static_cast<std::size_t>(feature) * hidden;
+                    for (std::size_t k = 0; k < hidden; ++k) {
+                        row[k] -= lr * base_gradient[k];
+                    }
+                }
+                for (std::size_t k = 0; k < hidden; ++k) {
+                    mutable_params.hidden_bias[k] -= lr * base_gradient[k];
+                    mutable_params.proposal_weights[k] -= lr * grads.proposal_weights[k];
+                }
+                mutable_params.proposal_bias -= lr * grads.proposal_bias;
             }
-            for (std::size_t k = 0; k < hidden; ++k) {
-                mutable_params.hidden_bias[k] -= lr * base_gradient[k];
-                mutable_params.legal_weights[k] -= lr * grads.legal_weights[k];
-                mutable_params.proposal_weights[k] -= lr * grads.proposal_weights[k];
-            }
-            mutable_params.legal_bias -= lr * grads.legal_bias;
-            mutable_params.proposal_bias -= lr * grads.proposal_bias;
 
             ++report.proposals;
             if (is_legal) {
