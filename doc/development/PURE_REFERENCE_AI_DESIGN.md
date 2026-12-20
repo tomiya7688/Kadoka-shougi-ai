@@ -21,7 +21,7 @@ Issue #474〜#489 の16件は、標準手法（Beam Search、EXP3 など）を�
 | [#479](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/479) | `pure_svm`                  | Tomiya svm AI                  | 未承認  |
 | [#480](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/480) | `pure_knn`                  | Tomiya knn AI                  | 未承認  |
 | [#481](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/481) | `pure_naive_bayes`          | Tomiya naive bayes AI          | 未承認  |
-| [#482](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/482) | `pure_best_first_search`    | Tomiya best first search AI    | 未承認  |
+| [#482](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/482) | `pure_best_first_search`    | Tomiya best first search AI    | 承認済み |
 | [#483](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/483) | `pure_ssstar`               | Tomiya ssstar AI               | 未承認  |
 | [#484](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/484) | `pure_simulated_annealing`  | Tomiya simulated annealing AI  | 未承認  |
 | [#485](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/485) | `pure_tabu_search`          | Tomiya tabu search AI          | 承認済み |
@@ -222,20 +222,79 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 
 ### 着手・学習設計（Issue 本文の転記）
 
-（Issue 本文に節なし）
+根手ごとに優先キューを持ち、最も有望な未展開葉を展開する。相手層は min、自分層は max で祖先へ backup する。未展開葉は静的評価で、探索済みの根値で選ぶ。
+共通Coreの合法手・終局・履歴を使う。評価器は対照群と固定し、相手の協力を前提としない。時間上限で最後の合法候補を返す。乱数seed・予算・設定を記録する。学習型は対局中に固定 checkpoint を使う。
 
 ### 比較・完了条件（Issue 本文の転記）
 
-（Issue 本文に節なし）
+同一時間・評価器・データ条件で標準探索または最適化 baseline と比較し、勝率、悪手率、計算量、p95時間、再現性、手法固有の収束を記録する。合法性違反ゼロ、Registry ID pure_best_first_search、対局試験を完了条件とする。
+
+### 実装の要約
+
+- 純粋アルゴリズム: `tools/pure_best_first_search/include/kadoka/pure_best_first/best_first_search.hpp`（ゲーム非依存。根の手ごとの木、優先キュー、min/max 伝播、version による stale 破棄）
+- Core adapter と Engine 派生: `tools/pure_best_first_search/include/kadoka/pure_best_first/core_engine.hpp` と `tools/pure_best_first_search/src/core_engine.cpp`（Core の合法手・after_move・終局・千日手・SearchRequest の履歴を使う。評価は固定の MaterialEvaluator）
+- テスト: `tests/pure_best_first_search_test.cpp`（合成木）、`tests/pure_best_first_core_test.cpp`（Core 局面と Registry）、`tests/pure_best_first_match_test.cpp`（固定条件の2局と αβ 基準との消費量比較）
+- 千日手判定: 経路末尾の局面の同一性 hash（盤面・持ち駒・手番）を履歴で前もって数え、4回未満の子では履歴全体の判定を省く差分判定（`incremental_repetition`、既定 true）。false で従来どおり子ごとに履歴全体で判定する
+- 既定値: 深さ上限 4、展開回数 2000 は暫定の preset（#482 の比較で見直す）
 
 ### 欠落リスト（担当が実装前に書く）
 
-- 着手・学習設計の節が Issue に無い。Issue への追記を主担当が依頼する
-- 比較・完了条件の節が Issue に無い。Issue への追記を主担当が依頼する
+Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・純粋手法の実装境界 v3）を読んだ結果です。承認後に、実装の状態を書き換えました。
+
+| 行   | 欠落の内容                                                             | 出典                       | 状態                                                                                                                                           |
+| --- | ----------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 根候補ごとの優先キューと、best path 上の評価不確実性による葉の選択（深さ上限4）                     | Issue #482「設計」「実装仕様 v1」  | 実装済み。best path の葉を優先し、取れない時は優先キュー（深さ・作成順）から取る。不確実性は未展開の深さで代用（#482）                                                                           |
+| 2   | 展開後の min/max backup（相手層 min、自分層 max）と、version による stale entry の破棄 | Issue #482「実装仕様 v1」      | 実装済み                                                                                                                                         |
+| 3   | 全展開時の minimax 一致テスト                                               | Issue #482「実装仕様 v1」      | 実装済み（深さ1から4で一致を確認）                                                                                                                           |
+| 4   | 共通Core（SearchRequest #217 の adapter）の利用。独自の合法手生成の禁止               | Issue #482「共通実装契約」       | 実装済み（合法手は `generate_legal_moves`、遷移は `after_move`）                                                                                           |
+| 5   | 終局・千日手・連続王手は Core 判定を優先し、根視点と手番視点の符号反転を単体試験する                     | Issue #482「共通実装契約」       | 一部。終局と千日手は Core 判定。符号反転は単体試験済み。連続王手の反則側（先手・後手）は、循環の4回目を作る手を避けることを直接試験済み                                                                      |
+| 6   | hard deadline と cancel を各展開の前後で確認し、開始時に合法 fallback を確保する          | Issue #482「共通実装契約」       | 一部。各展開の前に確認し、根の子を開始時に作る。推論を持たないため推論の前後は対象外                                                                                                   |
+| 7   | 固定 node 予算での再現性、乱数 seed・予算・設定・モデルと特徴 schema・設定 version の記録        | Issue #482「設計」「共通実装契約」   | 一部。固定予算で再現。乱数を使わないため seed は none と記録。設定は info と Registry の設定 hash に記録。モデルと特徴 schema は対象外（学習型でない）                                             |
+| 8   | priority queue の評価順序と同点順序の固定、展開済みと未展開の状態の区別                       | Issue #482「純粋手法の実装境界 v3」 | 実装済み（深さ・作成順で固定。展開済みは expanded、展開不可は closed で区別）                                                                                              |
+| 9   | 完了条件の自動テスト（合法性、終局、予算中断、決定性、手法固有 fixture）と対局ログ                     | Issue #482「共通実装契約」       | 実装済み。自動テストに加え、全局の全手（手数・指した側・USI・消費量・時間・悪手判定）と各局の結果をタブ区切りで保存し、読み戻して手数が一致することを試験する                                                             |
+| 10  | 同一時間・評価器・データ条件での baseline 比較と、勝率・悪手率・計算量・p95時間・再現性の記録             | Issue #482「検証」           | 実装済み。先手の初手×先後で局数を増やし、同一ノード数と同一時間の2種類で、同じ評価器の αβ 基準と勝率・悪手率・1手の消費量・p95 時間を比べる（結果は下記「比較の測定値」）                                                   |
+| 11  | Registry の登録先と、リーグ登録の対象                                           | 既存コードの確認                 | 決定済み（下記「登録先」）。永続文書は、既存の方法（保存形式 kadoka.participant_registry.v1 の serialize_registry）で書き出し・復元を試験済み。リポジトリ内に、他の AI の参加者を並べた永続の Registry 文書は存在しない |
+
+### 比較の測定値（10行目、5行目の性能）
+
+測定は Release ビルド、`tests/pure_best_first_match_test.cpp`（環境変数 `KADOKA_PURE_BEST_FIRST_OPENING_STRIDE=1`）で、先手の全30初手×先後入れ替えの60局を2種類の比較で行いました。基準は同じ評価器（MaterialEvaluator）の αβ（深さ2）です。暫定の preset は #482 で見直します。
+
+- 同一ノード数: 1手あたり、Best-First は展開 120 回、αβ はノード上限 120。
+- 同一時間: 1手あたり 10 ミリ秒（Best-First は展開上限 2000 も併用、αβ は深さ2）。
+- 勝敗: 24手の上限で終局しない局は、駒の価値の差が 100 以上の側の勝ち、未満は引き分け。勝率は引き分けを 0.5 勝とします。
+- 悪手: 親局面の αβ（深さ2）の最善より、選んだ手の αβ（深さ1）の評価が 300 以上悪い手。
+
+| 比較    | 側          | 勝   | 引分  | 勝率    | 悪手率    | 1手の消費量     | p95 時間（ミリ秒） |
+| ----- | ---------- | --- | --- | ----- | ------ | ---------- | ----------- |
+| 同一ノード | Best-First | 30  | 30  | 0.750 | 0.0014 | 120.0（展開）  | 345.8       |
+| 同一ノード | αβ 基準      | 0   | 30  | 0.250 | 0.2478 | 115.6（ノード） | 2.52        |
+| 同一時間  | Best-First | 1   | 58  | 0.500 | 0.0043 | 32.1（展開）   | 10.3        |
+| 同一時間  | αβ 基準      | 1   | 58  | 0.500 | 0.0000 | 132.0（ノード） | 1.67        |
+
+読み取り: 同一ノード数では、Best-First の1展開は子の生成を伴うため時間が大きく（p95 は約346ミリ秒）、同一時間では Best-First は1手に約32回しか展開できず、結果はほぼ引き分けです。勝率の差は主に「ノード数を揃えると時間が揃わない」ことから生じます。消費量の単位（展開とノード）は同じではありません。記録は全手ログ（60局×2種類の全手と各局の結果）に保存します。
+
+千日手判定の測定（`tests/pure_best_first_core_test.cpp`、履歴 61 局面、展開 1500 回）:
+
+| 判定           | 履歴全体の判定の呼び出し回数 | 時間（ミリ秒） |
+| ------------ | -------------: | ------: |
+| 子ごとに履歴全体（従来） |          38179 |     621 |
+| 差分判定（現行）     |             20 |     627 |
+
+最善手・評価値・展開回数は一致します。呼び出し回数は約 99.95% 減りましたが、全体の時間は変わりませんでした。時間の大半は合法手生成と終局判定にあり、履歴のコピーと照合は支配的でないためです。時間の短縮は、この測定では得られていません（#482）。
+
+### 登録先（11行目の決定）
+
+- 確定: Engine 派生の `PureBestFirstSearchEngine`（`kadoka::shogi::Engine` を継承、名前 `pure_best_first_search`）を正本とし、参加者情報は `make_registry_participant` で作る（family `pure_best_first_search`、種別 classical、層 raw、設定 hash を含む）。
+- 理由: 既存の AI は Engine 派生で、TurnRunner から `NativeEngineBackend` を経由して動く。リーグは `kadoka_best::ParticipantRegistry` の個体で対局を組む。よって、Engine 派生と参加者情報の両方を持つ経路に合わせる。
+- 確認した事実: `tools/pure_tree` は永続木の構造（`save_pure_tree` など）で、Engine 派生でも参加者登録でもない。したがって「pure_tree と同じ方法」という前提は成り立たない。既存の Engine 派生の経路に合わせた。
+- 永続文書への登録: 既存の方法は `kadoka::best::serialize_registry` と `deserialize_registry`（保存形式 `kadoka.participant_registry.v1`、[競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V1.md)）だけです。リポジトリ内を検索した結果、この形式の実ファイルは試験の中にしか無く、他の AI が登録された永続の Registry 文書は無いことを確認しました。このため、コアの試験で参加者を Registry へ登録し、書き出した文書の復元と、再書き出しのバイト列の一致を確かめます。名簿は [First League Roster](FIRST_LEAGUE_ROSTER.md) に `pure_best_first_search` として載っています。実ファイルを置く場所はリーグ側の決定事項で、決まるまで置きません。
+- 退けた案 1: `tools/pure_tree` のように永続データ構造だけを作り、AI の登録を後回しにする案。Registry ID と対局が成立しないため退けた。
 
 ### 承認
 
-- 承認日: 未承認
+- 承認日: 2026-12-19
+- 承認: 主担当が欠落リストを承認した
+- 理由: ユーザーの指示「設計にあるものは全部作る」「判断待ちで止まらない」
 
 ## pure_ssstar（#483）
 
