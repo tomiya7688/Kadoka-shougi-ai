@@ -266,6 +266,32 @@ void test_cancel_and_time_fallback() {
     assert(!engine.cancel_requested());
 }
 
+/* {
+  責務: [test_ten_second_time_limit_returns_legal_move: 1手10秒の時間上限でも、時間切れまでに合法手を返すことを確かめる（D-52）],
+  処理: [1: 試行数の上限を外し、時間上限 10 秒だけで止まる設定を作る 2: 時間切れで止まり stop が time_limit であることを確かめる 3: 返した手が合法手であることを確かめる 4: 実時間が 10 秒に 1 秒の余裕を足した範囲に収まることを確かめる],
+  補足: [実時間の確認は 10 秒の探索を 1 回行う。時間切れは各 rollout の前後で判定されるため、余裕は計測と停止判定の遅れを見込んだ値]
+} */
+void test_ten_second_time_limit_returns_legal_move() {
+    const Position start = Position::startpos();
+    const std::vector<Position> history{start};
+    const std::atomic<bool> running{false};
+    const FlatMonteCarloConfig config;
+    SearchLimits limits;
+    limits.time_limit = std::chrono::milliseconds(10000);
+    // 試行数の上限を外し、時間上限で必ず止まるようにする
+    limits.node_limit = std::uint64_t{1'000'000'000'000ULL};
+
+    const auto before = std::chrono::steady_clock::now();
+    const FlatMonteCarloOutcome outcome =
+        run_flat_monte_carlo(start, std::span<const Position>(history), limits, config, running);
+    const auto elapsed = std::chrono::steady_clock::now() - before;
+
+    assert(outcome.stop == "time_limit");
+    assert(outcome.result.nodes > 0);
+    assert(contains_move(generate_legal_moves(start), outcome.result.best_move));
+    assert(elapsed < std::chrono::milliseconds(11000));
+}
+
 // {
 //   責務: [test_terminal_and_no_move: 根が終端の局面では指さずに終わり、履歴の不一致と設定の不正を拒否することを確かめる],
 //   処理: [1: 詰まされた局面で terminal を返す 2: 履歴の末尾が違う要求を拒否する 3: score_scale_cp が 0 の設定を拒否する]
@@ -339,6 +365,7 @@ int main() {
     test_mate_in_one_selected();
     test_determinism();
     test_cancel_and_time_fallback();
+    test_ten_second_time_limit_returns_legal_move();
     test_terminal_and_rejections();
     test_rollout_repetition_history();
     return 0;
