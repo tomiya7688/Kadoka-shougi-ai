@@ -345,4 +345,75 @@ void load_preset_config_file(const std::string& path, PresetCatalog& catalog) {
     load_preset_config(text, catalog);
 }
 
+/*
+{
+  "責務": {
+    "make_selection_participant": "GUI の選択結果（kadoka.preset_selection v1）を検証し、make_custom_participant で custom AI を作る"
+  },
+  "引数": { "json": "選択結果の JSON 文字列", "presets": "Preset カタログ", "game": "対象のゲーム" },
+  "戻り値": { "participant": "custom AI の個体" },
+  "処理": [
+    "JSON を解析し、schema と schema_version（1のみ）、未知の項目を確認する",
+    "name の形式は make_custom_participant が検査する。parts は配列で、各要素の preset_id と config（lightweight か heavy）を確認する",
+    "heavy を選んだ部品は、Preset に heavy_config があることを make_custom_participant が確認する"
+  ],
+  "エラー": { "std::invalid_argument": "契約 JSON の不正、または個体作成の拒否" }
+}
+*/
+kadoka::best::Participant make_selection_participant(const std::string& input, const PresetCatalog& presets,
+                                                     const std::string& game) {
+    namespace js = kadoka::shogi::json;
+    js::Node root;
+    try {
+        root = js::parse(input);
+    } catch (const js::ParseError& e) {
+        throw std::invalid_argument("preset selection: JSON構文が不正です: " + e.message());
+    }
+    if (root.kind != js::Kind::Object)
+        throw std::invalid_argument("preset selection: ルートはobjectである必要があります");
+    for (const auto& key : root.keys) {
+        if (key != "schema" && key != "schema_version" && key != "name" && key != "parts")
+            throw std::invalid_argument("preset selection: 未知の項目です: " + key);
+    }
+    const js::Node* schema = root.find("schema");
+    if (schema == nullptr || schema->kind != js::Kind::String || schema->text != "kadoka.preset_selection")
+        throw std::invalid_argument("preset selection: schema は kadoka.preset_selection である必要があります");
+    const js::Node* ver = root.find("schema_version");
+    if (ver == nullptr || ver->kind != js::Kind::Number || ver->text != "1")
+        throw std::invalid_argument("preset selection: schema_version は 1 のみ対応です");
+    const js::Node* name = root.find("name");
+    if (name == nullptr || name->kind != js::Kind::String)
+        throw std::invalid_argument("preset selection: name は文字列で必須です");
+    const js::Node* parts_node = root.find("parts");
+    if (parts_node == nullptr || parts_node->kind != js::Kind::Array || parts_node->values.empty())
+        throw std::invalid_argument("preset selection: parts は1件以上の配列である必要があります");
+
+    std::vector<CustomAiPart> parts;
+    for (const js::Node& item : parts_node->values) {
+        if (item.kind != js::Kind::Object)
+            throw std::invalid_argument("preset selection: parts の要素はobjectである必要があります");
+        for (const auto& key : item.keys) {
+            if (key != "preset_id" && key != "config")
+                throw std::invalid_argument("preset selection: parts の要素に未知の項目があります: " + key);
+        }
+        const js::Node* id = item.find("preset_id");
+        if (id == nullptr || id->kind != js::Kind::String)
+            throw std::invalid_argument("preset selection: preset_id は文字列で必須です");
+        const js::Node* config = item.find("config");
+        if (config == nullptr || config->kind != js::Kind::String)
+            throw std::invalid_argument("preset selection: config は文字列で必須です");
+        CustomAiPart part;
+        part.preset_id = id->text;
+        if (config->text == "lightweight") {
+            part.choice = ConfigChoice::lightweight;
+        } else if (config->text == "heavy") {
+            part.choice = ConfigChoice::heavy;
+        } else {
+            throw std::invalid_argument("preset selection: config は lightweight か heavy のみです: " + config->text);
+        }
+        parts.push_back(part);
+    }
+    return make_custom_participant(name->text, parts, presets, game);
+}
+
 } // namespace kadoka::shogi::preset_catalog

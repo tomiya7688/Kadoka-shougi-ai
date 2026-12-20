@@ -765,6 +765,9 @@ if(BUILD_TESTING)
   add_test(NAME preset_catalog_test COMMAND preset_catalog_test)
   add_test(NAME preset_cli_list_test COMMAND preset_cli list)
   add_test(NAME preset_cli_compose_test COMMAND preset_cli compose my-mix alpha-beta mcts-puct)
+  # { 責務: [preset_cli_select_test: GUI の選択結果 JSON から custom AI を CLI で作れることをCTestに登録する], 依存: [preset_cli] }
+  add_test(NAME preset_cli_select_test
+           COMMAND preset_cli select ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/preset_selection_sample.json)
   # { 責務: [preset_cli_config_test: config ファイルの Preset を CLI が読めることをCTestに登録する], 依存: [preset_cli] }
   add_test(NAME preset_cli_config_test
            COMMAND preset_cli --config ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/preset_config_sample.json show sample-tech)

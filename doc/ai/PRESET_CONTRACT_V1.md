@@ -1,7 +1,7 @@
 # Preset と公式 AI の契約（設計案）
 
 - 目的: 一般的な AI 手法を Preset として誰でも選び、組み合わせ、学習し、保存できる契約を定めます。
-- 状態: 一部実装済み（Issue #302）。manifest、checkpoint、Preset カタログ、公式 AI の分離、参考 Preset、custom AI の AI Pool 登録、CLI を実装済み。config ファイル読込と GUI の Preset 選択画面も実装済みです。全手法の Preset 登録は未達です
+- 状態: 一部実装済み（Issue #302）。manifest、checkpoint、Preset カタログ、公式 AI の分離、参考 Preset、custom AI の AI Pool 登録、CLI、config ファイル読込、GUI の Preset 選択画面、GUI の選択結果から custom AI を作る処理を実装済みです。全手法の Preset 登録と学習テンプレートの実行は未達です
 - 最終確認日: 2026-12-15
 
 > 要約: AI 手法は、特定の名前付き公式 AI に閉じ込めず、Technique（一般的な手法）と Preset（設定を含む名前付きの部品）として提供します。名前付きの公式 AI（賢者メリースライム、願いの大樹など）は、Preset を組み合わせた個体として扱い、Preset の実装には依存させません。学習が必要な Preset は未学習の状態から学習でき、checkpoint の保存、読み込み、リセットができます。
@@ -92,17 +92,21 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 - `can_start_training` は `learning` が `trainable` の時だけ真です。未学習の状態では `PresetCheckpointStore::load()` が空を返し、そこから学習を始めて save できます。
 - `export_official_reference` は公式 AI を `kind: official_reference` の Preset（ID は `ref_` + 公式 AI ID、版は `ref-1`）として書き出します。公式 AI の版は config の `source_version` に記録するだけで、参考 Preset の版や checkpoint とは別です。checkpoint は `users/` 配下に置かれます。
 - `make_custom_participant` は Preset の組み合わせから、AI Pool（`ParticipantRegistry`）へ登録できる個体（kind は experimental、family は `custom`）を作ります。選んだ config（軽量か重いか）が個体 ID に反映されます。`official-` で始まる名前は拒否します。
-- CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...` です。内蔵カタログは契約の確認用の 2 件（alpha-beta、mcts-puct）だけで、各手法の登録は手法ごとの Issue で追加します（#302）。
+- CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...`、`preset_cli select <file>`（GUI の選択結果から custom AI を作り、個体 ID を表示）です。内蔵カタログは契約の確認用の 2 件（alpha-beta、mcts-puct）だけで、各手法の登録は手法ごとの Issue で追加します（#302）。
 
 ## config ファイルと GUI（実装済み）
 
 - config ファイル（JSON）: `load_preset_config` / `load_preset_config_file`（`preset_catalog.hpp`）が読み込みます。形式は `{"schema":"kadoka.preset_config","schema_version":1,"presets":[{"manifest":{...},"heavy_config":{...}}]}` で、`manifest` は上記の Preset manifest そのものです。`heavy_config` は任意のJSONオブジェクトです。未知の項目、schema や版の不一致、manifest 不正、technique 以外、ID 重複、空の presets は `std::invalid_argument` で拒否し、1件でも不正ならカタログは変わりません。CLI は `preset_cli --config <file> list` のように先頭へ指定します。サンプルは `tests/data/preset_config_sample.json`、テストは `tests/preset_catalog_test.cpp` です。
 - GUI: `ui/preset_select/`（静的 HTML/JS。`tools/ui_server/serve.py` で配ります）。部品の Preset と設定（lightweight / heavy）を選び、`{"schema":"kadoka.preset_selection","schema_version":1,"name":...,"parts":[{"preset_id":...,"config":...}]}` を出します。名前の規則（`official-` 禁止）、重複、未知の Preset、重い設定が無い Preset の heavy を拒否します。テストは `tests/ui_preset_select_js_test.js` と `tests/ui_preset_select_test.py` です。
 
+## GUI の選択結果から custom AI を作る（実装済み）
+
+- `make_selection_participant`（`preset_catalog.hpp`）は `kadoka.preset_selection` v1 の JSON を検証し、`make_custom_participant` で個体を作ります。schema・版・未知の項目・config の値（lightweight か heavy のみ）を検査します。テストは `tests/preset_catalog_test.cpp`、CLI の確認は `preset_cli_select_test`（`tests/data/preset_selection_sample.json`）です。
+
 ## 未実装（#302）
 
 - 全手法の Preset 登録は、手法ごとの Issue で順に追加します。内蔵カタログと GUI の一覧は alpha-beta と mcts-puct の 2 件だけです（#302）。
-- GUI の選択結果（`kadoka.preset_selection`）を C++ 側で読み込んで custom AI を作る処理は未実装です（#302）。
+- Preset から学習を回す経路（学習テンプレートの実行）は未実装です（#302）。学習テンプレートの登録（training_template_registry）と trainable Preset の対応づけは、設計が決まっていないため未着手です（#302）。
 
 ## 公式 AI との関係
 

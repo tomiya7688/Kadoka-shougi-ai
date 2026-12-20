@@ -2,6 +2,8 @@
 
 #include <cstdio>
 #include <exception>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -46,7 +48,7 @@ preset_catalog::PresetCatalog builtin_catalog() {
 /*
 {
   "責務": {
-    "main": "preset CLI の入口。[--config <file>] list / show <id> [--heavy] / compose <name> <id>... を処理する"
+    "main": "preset CLI の入口。[--config <file>] list / show <id> [--heavy] / compose <name> <id>... / select <file> を処理する"
   },
   "戻り値": { "code": "成功 0、使い方の誤りや検証失敗 1" }
 }
@@ -61,7 +63,8 @@ int main(int argc, char** argv) {
             args.erase(args.begin(), args.begin() + 2);
         }
         if (args.empty()) {
-            std::fprintf(stderr, "usage: preset_cli [--config <file>] list | show <id> [--heavy] | compose <name> <id>...\n");
+            std::fprintf(stderr, "usage: preset_cli [--config <file>] list | show <id> [--heavy] | compose <name> "
+                                 "<id>... | select <file>\n");
             return 1;
         }
         if (args[0] == "list") {
@@ -87,6 +90,18 @@ int main(int argc, char** argv) {
             for (std::size_t i = 2; i < args.size(); ++i)
                 parts.push_back({args[i], preset_catalog::ConfigChoice::lightweight});
             const auto participant = preset_catalog::make_custom_participant(args[1], parts, catalog, "shogi");
+            std::printf("%s\n", participant.id.value.c_str());
+            return 0;
+        }
+        if (args[0] == "select" && args.size() >= 2) {
+            // GUI が出力した kadoka.preset_selection の JSON ファイルから custom AI を作り、その ID を表示する
+            std::ifstream in(args[1], std::ios::binary);
+            if (!in) {
+                std::fprintf(stderr, "cannot open: %s\n", args[1].c_str());
+                return 1;
+            }
+            const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            const auto participant = preset_catalog::make_selection_participant(text, catalog, "shogi");
             std::printf("%s\n", participant.id.value.c_str());
             return 0;
         }

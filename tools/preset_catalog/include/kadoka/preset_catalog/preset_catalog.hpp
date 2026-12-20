@@ -326,4 +326,29 @@ void load_preset_config(const std::string& json, PresetCatalog& catalog);
 */
 void load_preset_config_file(const std::string& path, PresetCatalog& catalog);
 
+/*
+{
+  "責務": {
+    "make_selection_participant": "GUI が出力した kadoka.preset_selection の JSON から、custom AI の個体を作る（AI Pool へ登録できる形）"
+  },
+  "引数": {
+    "json": "{\"schema\":\"kadoka.preset_selection\",\"schema_version\":1,\"name\":...,\"parts\":[{\"preset_id\":...,\"config\":\"lightweight\"|\"heavy\"}]} の文字列",
+    "presets": "Preset カタログ",
+    "game": "対象のゲーム"
+  },
+  "戻り値": {
+    "participant": "make_custom_participant と同じ規則で作った個体"
+  },
+  "処理": [
+    "schema 名と schema_version（1のみ）を確認し、未知の項目を拒否する",
+    "parts の各要素の preset_id と config（lightweight か heavy のみ）を検査してから make_custom_participant へ渡す"
+  ],
+  "エラー": {
+    "std::invalid_argument": "JSON構文・schema・版・未知の項目・name・parts・config の不正、または make_custom_participant の拒否事由"
+  }
+}
+*/
+[[nodiscard]] kadoka::best::Participant
+make_selection_participant(const std::string& json, const PresetCatalog& presets, const std::string& game);
+
 } // namespace kadoka::shogi::preset_catalog

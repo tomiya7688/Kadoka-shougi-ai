@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <stdexcept>
 #include <string>
 
 using namespace kadoka::shogi;
@@ -190,8 +191,9 @@ int main() {
         preset_catalog::PresetCatalog d;
         expect_throw([&] { preset_catalog::load_preset_config("{", d); }, "config bad json");
         expect_throw([&] { preset_catalog::load_preset_config("[]", d); }, "config root not object");
-        expect_throw([&] { preset_catalog::load_preset_config(R"({"schema":"x","schema_version":1,"presets":[]})", d); },
-                     "config bad schema");
+        expect_throw(
+            [&] { preset_catalog::load_preset_config(R"({"schema":"x","schema_version":1,"presets":[]})", d); },
+            "config bad schema");
         expect_throw(
             [&] {
                 preset_catalog::load_preset_config(
@@ -199,7 +201,8 @@ int main() {
             },
             "config bad version");
         expect_throw([&] { preset_catalog::load_preset_config(head + "]}", d); }, "config empty presets");
-        expect_throw([&] { preset_catalog::load_preset_config(head + m + R"(,"x":1}]})", d); }, "config unknown item key");
+        expect_throw([&] { preset_catalog::load_preset_config(head + m + R"(,"x":1}]})", d); },
+                     "config unknown item key");
         expect_throw([&] { preset_catalog::load_preset_config(head + m + R"(,"heavy_config":3}]})", d); },
                      "config heavy not object");
         expect_throw([&] { preset_catalog::load_preset_config(head + R"({"heavy_config":{}}]})", d); },
@@ -219,6 +222,59 @@ int main() {
         check(d.find("bad-one") != nullptr, "valid minimal config loads");
         expect_throw([&] { preset_catalog::load_preset_config_file("/nonexistent/preset.json", d); },
                      "config file missing");
+    }
+
+    // GUI の選択結果（kadoka.preset_selection）から custom AI を作る検査
+    {
+        preset_catalog::PresetCatalog sel;
+        const std::string mcts_manifest =
+            R"({"schema":"kadoka.preset_manifest","schema_version":1,"id":"sel-mcts","version":"1","kind":"technique","compatible_games":["shogi"],)"
+            R"("required_capabilities":["legal_moves"],"learning":"trainable","config":{"playouts":200}})";
+        preset_catalog::load_preset_config(
+            R"({"schema":"kadoka.preset_config","schema_version":1,"presets":[{"manifest":)" + mcts_manifest +
+                R"(,"heavy_config":{"playouts":5000}}]})",
+            sel);
+        const auto head =
+            std::string(R"({"schema":"kadoka.preset_selection","schema_version":1,"name":"my-ai","parts":[)");
+        const auto light = preset_catalog::make_selection_participant(
+            head + R"({"preset_id":"sel-mcts","config":"lightweight"}]})", sel, "shogi");
+        const auto heavy = preset_catalog::make_selection_participant(
+            head + R"({"preset_id":"sel-mcts","config":"heavy"}]})", sel, "shogi");
+        check(light.family == "custom", "selection participant family is custom");
+        check(light.model_id == "my-ai", "selection participant keeps name");
+        check(light.id.value != heavy.id.value, "lightweight and heavy selections give different ids");
+        check(light.id.value == preset_catalog::make_selection_participant(
+                                    head + R"({"preset_id":"sel-mcts","config":"lightweight"}]})", sel, "shogi")
+                                    .id.value,
+              "selection participant id is reproducible");
+
+        auto rejects = [&](const std::string& json, const char* what) {
+            try {
+                (void)preset_catalog::make_selection_participant(json, sel, "shogi");
+                check(false, what);
+            } catch (const std::invalid_argument&) {
+            }
+        };
+        rejects(R"({"schema":"kadoka.preset_selection","schema_version":2,"name":"my-ai","parts":[]})",
+                "selection bad version");
+        rejects(R"({"schema":"kadoka.preset_config","schema_version":1,"name":"my-ai","parts":[]})",
+                "selection bad schema");
+        rejects(head + R"({"preset_id":"sel-mcts","config":"lightweight"}],"extra":1})", "selection unknown top key");
+        rejects(head + R"({"preset_id":"sel-mcts","config":"lightweight","x":1}]})", "selection unknown part key");
+        rejects(head + R"({"preset_id":"sel-mcts","config":"medium"}]})", "selection unknown config value");
+        rejects(head + R"({"preset_id":"missing","config":"lightweight"}]})", "selection unknown preset");
+        rejects(
+            R"({"schema":"kadoka.preset_selection","schema_version":1,"name":"official-x","parts":[{"preset_id":"sel-mcts","config":"lightweight"}]})",
+            "selection official name rejected");
+        rejects(R"({"schema":"kadoka.preset_selection","schema_version":1,"name":"my-ai","parts":[]})",
+                "selection empty parts");
+        rejects(
+            R"({"schema":"kadoka.preset_selection","schema_version":1,"name":"Bad Name","parts":[{"preset_id":"sel-mcts","config":"lightweight"}]})",
+            "selection bad name");
+        rejects(
+            R"({"schema":"kadoka.preset_selection","schema_version":1,"parts":[{"preset_id":"sel-mcts","config":"lightweight"}]})",
+            "selection missing name");
+        rejects("{", "selection broken json");
     }
 
     return g_failures == 0 ? 0 : 1;
