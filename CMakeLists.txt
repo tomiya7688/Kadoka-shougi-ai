@@ -971,3 +971,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_wec: Worker・Explainer・Critic の着手の立証と反証（Issue #332）の契約・討論制御・反例記憶・Critic選択・#323向け記録を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_wec tools/worker_explainer_critic/src/worker_explainer_critic.cpp)
+
+target_include_directories(kadoka_wec PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/worker_explainer_critic/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_wec_test: 説明と手の突き返しの区別・上限での停止・予算fallback・反例再利用・held-out選択・言語のみの根拠の不採用を検証する], 依存: [kadoka_wec] }
+  add_executable(kadoka_wec_test tests/worker_explainer_critic_test.cpp)
+  target_link_libraries(kadoka_wec_test PRIVATE kadoka_wec)
+  add_test(NAME kadoka_wec_test COMMAND kadoka_wec_test)
+endif()
