@@ -1,0 +1,264 @@
+#include "kadoka/preset_catalog/preset_catalog.hpp"
+
+#include "kadoka/best/manifest.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <set>
+#include <stdexcept>
+
+namespace kadoka::shogi::preset_catalog {
+
+namespace {
+
+using kadoka::shogi::ai_package::LearningMode;
+using kadoka::shogi::ai_package::PresetKind;
+using kadoka::shogi::ai_package::PresetManifest;
+
+constexpr const char* kOfficialPrefix = "official-";
+
+/*
+{
+  "責務": {
+    "is_id_token": "英小文字・数字・ハイフン・アンダースコアだけの空でない文字列かを返す"
+  },
+  "引数": { "text": "検査する文字列" },
+  "戻り値": { "ok": "規則に合えば true" }
+}
+*/
+bool is_id_token(const std::string& text) {
+    return !text.empty() && std::all_of(text.begin(), text.end(), [](unsigned char c) {
+        return std::islower(c) != 0 || std::isdigit(c) != 0 || c == '-' || c == '_';
+    });
+}
+
+/*
+{
+  "責務": {
+    "looks_like_json_object": "文字列がJSONオブジェクトの形（先頭 { と末尾 }）かを返す"
+  },
+  "引数": { "text": "検査する文字列" },
+  "戻り値": { "ok": "形が合えば true" }
+}
+*/
+bool looks_like_json_object(const std::string& text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    const auto last = text.find_last_not_of(" \t\r\n");
+    return first != std::string::npos && text[first] == '{' && text[last] == '}';
+}
+
+/*
+{
+  "責務": {
+    "supports": "Preset が game と adapter の機能に対応できるかを返す"
+  },
+  "引数": { "manifest": "対象の manifest", "game": "ゲーム名", "caps": "アダプタの機能一覧" },
+  "戻り値": { "ok": "対応できれば true" }
+}
+*/
+bool supports(const PresetManifest& manifest, const std::string& game, const std::vector<std::string>& caps) {
+    const auto& games = manifest.compatible_games;
+    if (std::find(games.begin(), games.end(), game) == games.end())
+        return false;
+    return std::all_of(
+        manifest.required_capabilities.begin(), manifest.required_capabilities.end(),
+        [&](const std::string& need) { return std::find(caps.begin(), caps.end(), need) != caps.end(); });
+}
+
+/*
+{
+  "責務": {
+    "require_part": "部品の Preset を取得し、game に対応することを確認する"
+  },
+  "引数": { "presets": "カタログ", "id": "Technique ID", "game": "ゲーム名" },
+  "戻り値": { "entry": "対応する Preset への参照" },
+  "エラー": { "std::invalid_argument": "未登録、または game 非対応" }
+}
+*/
+const PresetEntry& require_part(const PresetCatalog& presets, const std::string& id, const std::string& game) {
+    const PresetEntry* entry = presets.find(id);
+    if (entry == nullptr)
+        throw std::invalid_argument("unknown preset: " + id);
+    const auto& games = entry->manifest.compatible_games;
+    if (std::find(games.begin(), games.end(), game) == games.end())
+        throw std::invalid_argument("preset does not support game: " + id);
+    return *entry;
+}
+
+/*
+{
+  "責務": {
+    "escape_json": "JSON文字列へ埋め込むために \\ と \" をエスケープする"
+  },
+  "引数": { "text": "元の文字列" },
+  "戻り値": { "escaped": "エスケープ後の文字列" }
+}
+*/
+std::string escape_json(const std::string& text) {
+    std::string out;
+    for (char c : text) {
+        if (c == '\\' || c == '"')
+            out.push_back('\\');
+        out.push_back(c);
+    }
+    return out;
+}
+
+} // namespace
+
+// 登録の仕様は宣言側のコメントを参照する。
+void PresetCatalog::register_preset(PresetEntry entry) {
+    if (!kadoka::shogi::ai_package::validate_preset_manifest(entry.manifest).empty())
+        throw std::invalid_argument("invalid preset manifest: " + entry.manifest.id);
+    if (entry.manifest.kind != PresetKind::technique)
+        throw std::invalid_argument("only technique presets can be registered: " + entry.manifest.id);
+    if (!entry.heavy_config.empty() && !looks_like_json_object(entry.heavy_config))
+        throw std::invalid_argument("heavy_config must be a JSON object: " + entry.manifest.id);
+    const std::string id = entry.manifest.id;
+    if (!entries_.try_emplace(id, std::move(entry)).second)
+        throw std::invalid_argument("duplicate preset id: " + id);
+}
+
+// 検索の仕様は宣言側のコメントを参照する。
+const PresetEntry* PresetCatalog::find(const std::string& id) const noexcept {
+    const auto it = entries_.find(id);
+    return it == entries_.end() ? nullptr : &it->second;
+}
+
+// 一覧の仕様は宣言側のコメントを参照する。
+std::vector<std::string> PresetCatalog::list() const {
+    std::vector<std::string> ids;
+    for (const auto& [id, entry] : entries_) {
+        (void)entry;
+        ids.push_back(id);
+    }
+    return ids;
+}
+
+// 絞り込みの仕様は宣言側のコメントを参照する。
+std::vector<std::string> PresetCatalog::find_compatible(const std::string& game,
+                                                        const std::vector<std::string>& adapter_capabilities) const {
+    std::vector<std::string> ids;
+    for (const auto& [id, entry] : entries_) {
+        if (supports(entry.manifest, game, adapter_capabilities))
+            ids.push_back(id);
+    }
+    return ids;
+}
+
+// 公式AI登録の仕様は宣言側のコメントを参照する。
+void OfficialAiCatalog::register_official(OfficialAiEntry entry, const PresetCatalog& presets) {
+    if (entry.official_id.rfind(kOfficialPrefix, 0) != 0 || !is_id_token(entry.official_id))
+        throw std::invalid_argument("official_id must start with 'official-' and be a valid token");
+    if (presets.find(entry.official_id) != nullptr)
+        throw std::invalid_argument("official_id collides with a technique id");
+    if (entry.version.empty())
+        throw std::invalid_argument("official version must not be empty");
+    if (entry.component_ids.empty())
+        throw std::invalid_argument("official AI needs at least one component");
+    if (!entry.component_configs.empty() && entry.component_configs.size() != entry.component_ids.size())
+        throw std::invalid_argument("component_configs must match component_ids");
+    for (const auto& id : entry.component_ids) {
+        if (presets.find(id) == nullptr)
+            throw std::invalid_argument("unknown component preset: " + id);
+    }
+    for (const auto& cfg : entry.component_configs) {
+        if (!cfg.empty() && !looks_like_json_object(cfg))
+            throw std::invalid_argument("component config must be a JSON object");
+    }
+    const std::string id = entry.official_id;
+    if (!entries_.try_emplace(id, std::move(entry)).second)
+        throw std::invalid_argument("duplicate official id: " + id);
+}
+
+// 検索の仕様は宣言側のコメントを参照する。
+const OfficialAiEntry* OfficialAiCatalog::find(const std::string& official_id) const noexcept {
+    const auto it = entries_.find(official_id);
+    return it == entries_.end() ? nullptr : &it->second;
+}
+
+// config 選択の仕様は宣言側のコメントを参照する。
+std::string resolve_config(const PresetEntry& entry, ConfigChoice choice) {
+    if (choice == ConfigChoice::lightweight)
+        return entry.manifest.config;
+    if (entry.heavy_config.empty())
+        throw std::invalid_argument("preset has no heavy_config: " + entry.manifest.id);
+    return entry.heavy_config;
+}
+
+// 学習開始可否の仕様は宣言側のコメントを参照する。
+bool can_start_training(const PresetManifest& manifest) noexcept {
+    return manifest.learning == LearningMode::trainable;
+}
+
+// 書き出しの仕様は宣言側のコメントを参照する。
+PresetEntry export_official_reference(const OfficialAiEntry& official, const PresetCatalog& presets,
+                                      const std::string& game) {
+    std::set<std::string> caps;
+    bool any_trainable = false;
+    bool all_fixed = true;
+    std::string components = "[";
+    for (std::size_t i = 0; i < official.component_ids.size(); ++i) {
+        const PresetEntry& part = require_part(presets, official.component_ids[i], game);
+        caps.insert(part.manifest.required_capabilities.begin(), part.manifest.required_capabilities.end());
+        any_trainable = any_trainable || part.manifest.learning == LearningMode::trainable;
+        all_fixed = all_fixed && part.manifest.learning == LearningMode::fixed;
+        const std::string override_config =
+            i < official.component_configs.size() && !official.component_configs[i].empty()
+                ? official.component_configs[i]
+                : part.manifest.config;
+        if (i > 0)
+            components += ",";
+        components += "{\"preset_id\":\"" + escape_json(part.manifest.id) + "\",\"config\":" + override_config + "}";
+    }
+    components += "]";
+
+    PresetEntry out;
+    std::string ref_id = "ref_" + official.official_id;
+    std::replace(ref_id.begin(), ref_id.end(), '-', '_');
+    out.manifest.id = ref_id;
+    out.manifest.version = "ref-1";
+    out.manifest.kind = PresetKind::official_reference;
+    out.manifest.compatible_games = {game};
+    out.manifest.required_capabilities.assign(caps.begin(), caps.end());
+    out.manifest.learning =
+        any_trainable ? LearningMode::trainable : (all_fixed ? LearningMode::fixed : LearningMode::none);
+    out.manifest.config = "{\"source_official_id\":\"" + escape_json(official.official_id) +
+                          "\",\"source_version\":\"" + escape_json(official.version) +
+                          "\",\"components\":" + components + "}";
+    if (!kadoka::shogi::ai_package::validate_preset_manifest(out.manifest).empty())
+        throw std::invalid_argument("exported reference manifest is invalid");
+    return out;
+}
+
+// custom AI の個体生成の仕様は宣言側のコメントを参照する。
+kadoka::best::Participant make_custom_participant(const std::string& name, const std::vector<CustomAiPart>& parts,
+                                                  const PresetCatalog& presets, const std::string& game) {
+    if (!is_id_token(name) || name.rfind(kOfficialPrefix, 0) == 0)
+        throw std::invalid_argument("invalid custom AI name");
+    if (parts.empty())
+        throw std::invalid_argument("custom AI needs at least one part");
+    std::map<std::string, std::string> search;
+    std::map<std::string, std::string> orchestrator;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        const PresetEntry& entry = require_part(presets, parts[i].preset_id, game);
+        const std::string key = std::to_string(i);
+        search[key] = entry.manifest.id + "@" + entry.manifest.version;
+        orchestrator[key] = resolve_config(entry, parts[i].choice);
+    }
+    search["game"] = game;
+
+    kadoka::best::Participant participant;
+    participant.kind = kadoka::best::ParticipantKind::experimental;
+    participant.family = "custom";
+    participant.layer = kadoka::best::LayerType::full;
+    participant.model_id = name;
+    participant.model_version = "v1";
+    participant.search_config_hash = kadoka::best::compute_config_hash(search);
+    participant.orchestrator_config_hash = kadoka::best::compute_config_hash(orchestrator);
+    participant.time_control_config_hash = kadoka::best::compute_config_hash({{"time_control", "default"}});
+    participant.id = kadoka::best::participant_id(participant);
+    return participant;
+}
+
+} // namespace kadoka::shogi::preset_catalog

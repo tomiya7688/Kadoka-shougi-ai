@@ -1,0 +1,174 @@
+#include "kadoka/preset_catalog/preset_catalog.hpp"
+#include "kadoka/preset_checkpoint/preset_checkpoint_store.hpp"
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+
+using namespace kadoka::shogi;
+
+namespace {
+
+// 失敗した検査の件数。
+int g_failures = 0;
+
+/*
+{
+  "責務": {
+    "check": "条件を1件検査し、失敗なら説明を表示して件数を増やす"
+  },
+  "引数": { "ok": "検査する条件の結果", "what": "検査内容の説明" },
+  "戻り値": {}
+}
+*/
+void check(bool ok, const std::string& what) {
+    if (!ok) {
+        ++g_failures;
+        std::fprintf(stderr, "FAILED: %s\n", what.c_str());
+    }
+}
+
+/*
+{
+  "責務": {
+    "make_preset": "テスト用の Technique Preset を作る"
+  },
+  "引数": { "id": "Technique ID", "learning": "学習の扱い", "caps": "必要な機能", "heavy": "重い config（空可）" },
+  "戻り値": { "entry": "Preset" }
+}
+*/
+preset_catalog::PresetEntry make_preset(const std::string& id, ai_package::LearningMode learning,
+                                        std::vector<std::string> caps, const std::string& heavy) {
+    preset_catalog::PresetEntry e;
+    e.manifest.id = id;
+    e.manifest.version = "1";
+    e.manifest.compatible_games = {"shogi"};
+    e.manifest.required_capabilities = std::move(caps);
+    e.manifest.learning = learning;
+    e.manifest.config = "{\"light\":1}";
+    e.heavy_config = heavy;
+    return e;
+}
+
+/*
+{
+  "責務": {
+    "expect_throw": "関数が std::invalid_argument を投げることを検査する"
+  },
+  "引数": { "fn": "実行する関数", "what": "検査内容の説明" },
+  "戻り値": {}
+}
+*/
+template <typename F> void expect_throw(F fn, const std::string& what) {
+    bool thrown = false;
+    try {
+        fn();
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    check(thrown, what);
+}
+
+} // namespace
+
+/*
+{
+  "責務": {
+    "main": "Preset カタログ・公式AI分離・参考 Preset・custom AI の AI Pool 登録・未学習からの checkpoint 流れを検査する"
+  },
+  "戻り値": { "code": "失敗件数が 0 なら 0" }
+}
+*/
+int main() {
+    using ai_package::LearningMode;
+    preset_catalog::PresetCatalog catalog;
+    catalog.register_preset(make_preset("alpha-beta", LearningMode::none, {"legal_moves"}, "{\"depth\":8}"));
+    catalog.register_preset(make_preset("world-model", LearningMode::trainable, {"legal_moves", "encode"}, ""));
+    expect_throw([&] { catalog.register_preset(make_preset("alpha-beta", LearningMode::none, {}, "")); },
+                 "duplicate id");
+    auto ref = make_preset("ref_x", LearningMode::none, {}, "");
+    ref.manifest.kind = ai_package::PresetKind::official_reference;
+    expect_throw([&] { catalog.register_preset(ref); }, "reference not registrable as technique");
+    expect_throw([&] { catalog.register_preset(make_preset("bad", LearningMode::none, {}, "[1]")); },
+                 "bad heavy config");
+
+    // 機能による絞り込み。
+    check(catalog.find_compatible("shogi", {"legal_moves"}).size() == 1, "capability filter");
+    check(catalog.find_compatible("shogi", {"legal_moves", "encode"}).size() == 2, "capability filter all");
+    check(catalog.find_compatible("chess", {"legal_moves", "encode"}).empty(), "game filter");
+
+    // 軽量既定値と重い config。
+    check(preset_catalog::resolve_config(*catalog.find("alpha-beta"), preset_catalog::ConfigChoice::lightweight) ==
+              "{\"light\":1}",
+          "lightweight config");
+    check(preset_catalog::resolve_config(*catalog.find("alpha-beta"), preset_catalog::ConfigChoice::heavy) ==
+              "{\"depth\":8}",
+          "heavy config");
+    expect_throw(
+        [&] {
+            (void)preset_catalog::resolve_config(*catalog.find("world-model"), preset_catalog::ConfigChoice::heavy);
+        },
+        "missing heavy config");
+
+    // 公式AI。Technique ID と別の名前空間で、Preset は公式AIを参照しない。
+    preset_catalog::OfficialAiCatalog officials;
+    officials.register_official({"official-nai-world", "まだない世界", "3", {"world-model", "alpha-beta"}, {}},
+                                catalog);
+    check(officials.find("official-nai-world") != nullptr, "official registered");
+    check(catalog.find("official-nai-world") == nullptr, "official id not in technique catalog");
+    check(catalog.find("world-model") != nullptr, "world model usable without official AI");
+    expect_throw([&] { officials.register_official({"world-model", "x", "1", {"alpha-beta"}, {}}, catalog); },
+                 "official id without prefix rejected");
+    expect_throw([&] { officials.register_official({"official-y", "y", "1", {"unknown"}, {}}, catalog); },
+                 "unknown component rejected");
+
+    // 参考 Preset の書き出し。
+    const auto exported =
+        preset_catalog::export_official_reference(*officials.find("official-nai-world"), catalog, "shogi");
+    check(exported.manifest.kind == ai_package::PresetKind::official_reference, "reference kind");
+    check(exported.manifest.id == "ref_official_nai_world", "reference id");
+    check(exported.manifest.version == "ref-1" && exported.manifest.version != "3", "reference version separate");
+    check(exported.manifest.learning == LearningMode::trainable, "reference learning");
+    check(ai_package::validate_preset_manifest(exported.manifest).empty(), "reference manifest valid");
+
+    // 参考 Preset の checkpoint は official 名前空間へ書けない。
+    const auto root =
+        std::filesystem::temp_directory_path() /
+        ("preset_catalog_test_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    check(preset_catalog::can_start_training(exported.manifest), "can start training untrained");
+    {
+        preset_checkpoint::PresetCheckpointStore store(root, exported.manifest, "sha256:x",
+                                                       preset_checkpoint::PresetOrigin::official_reference, "");
+        check(!store.load().has_value(), "untrained has no checkpoint");
+        check(store.directory().string().find("/users/") != std::string::npos, "reference under users namespace");
+        check(store.directory().string().find("/official/") == std::string::npos, "reference not under official");
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    check(!preset_catalog::can_start_training(catalog.find("alpha-beta")->manifest), "none cannot train");
+
+    // custom AI を AI Pool へ登録する。
+    kadoka::best::ParticipantRegistry pool;
+    const auto custom =
+        preset_catalog::make_custom_participant("my-mix",
+                                                {{"alpha-beta", preset_catalog::ConfigChoice::heavy},
+                                                 {"world-model", preset_catalog::ConfigChoice::lightweight}},
+                                                catalog, "shogi");
+    pool.register_participant(custom);
+    check(pool.find(custom.id) != nullptr, "custom registered in pool");
+    const auto light =
+        preset_catalog::make_custom_participant("my-mix",
+                                                {{"alpha-beta", preset_catalog::ConfigChoice::lightweight},
+                                                 {"world-model", preset_catalog::ConfigChoice::lightweight}},
+                                                catalog, "shogi");
+    check(light.id.value != custom.id.value, "config choice changes id");
+    expect_throw([&] { pool.register_participant(custom); }, "duplicate custom rejected");
+    expect_throw(
+        [&] { (void)preset_catalog::make_custom_participant("official-x", {{"alpha-beta", {}}}, catalog, "shogi"); },
+        "custom name cannot look official");
+    expect_throw([&] { (void)preset_catalog::make_custom_participant("z", {{"alpha-beta", {}}}, catalog, "chess"); },
+                 "incompatible game rejected");
+
+    return g_failures == 0 ? 0 : 1;
+}

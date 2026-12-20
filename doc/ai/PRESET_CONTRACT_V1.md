@@ -1,7 +1,7 @@
 # Preset と公式 AI の契約（設計案）
 
 - 目的: 一般的な AI 手法を Preset として誰でも選び、組み合わせ、学習し、保存できる契約を定めます。
-- 状態: 設計案（Issue #302 の方針に基づく。実装は未着手）
+- 状態: 一部実装済み（Issue #302）。manifest、checkpoint、Preset カタログ、公式 AI の分離、参考 Preset、custom AI の AI Pool 登録、CLI を実装済み。GUI と config ファイルからの利用は未実装です
 - 最終確認日: 2026-12-15
 
 > 要約: AI 手法は、特定の名前付き公式 AI に閉じ込めず、Technique（一般的な手法）と Preset（設定を含む名前付きの部品）として提供します。名前付きの公式 AI（賢者メリースライム、願いの大樹など）は、Preset を組み合わせた個体として扱い、Preset の実装には依存させません。学習が必要な Preset は未学習の状態から学習でき、checkpoint の保存、読み込み、リセットができます。
@@ -80,6 +80,24 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 - 保存と読み込みの権限は、AI Package の manifest の filesystem 宣言に従います。
 
 関連: [Training Checkpoint v1](../training/TRAINING_CHECKPOINT_V1.md)、[Checkpoint Manager](../training/CHECKPOINT_MANAGER_V1.md)
+
+## Preset カタログと公式 AI の分離（実装済み）
+
+実装は `tools/preset_catalog/`（`kadoka/preset_catalog/preset_catalog.hpp`）、テストは `tests/preset_catalog_test.cpp` です。
+
+- `PresetCatalog` は `kind: technique` の Preset だけを Technique ID で登録します。公式 AI の型を参照しません。
+- `OfficialAiCatalog` は公式 AI を `official-` で始まる ID で登録し、Technique ID と衝突する名前を拒否します。部品は `PresetCatalog` に存在する Technique ID だけを参照できます（依存は公式 AI から Preset への一方向）。
+- `find_compatible(game, adapter_capabilities)` で、対応ゲームと必要機能を満たす Preset を絞り込めます。
+- 軽量の既定値は manifest の `config`、重い追加設定は `PresetEntry::heavy_config`（任意）です。`resolve_config` で選び、重い設定が無い Preset で heavy を選ぶと拒否します。重い設定は既定値への上書きではなく、config 全体の置き換えです。
+- `can_start_training` は `learning` が `trainable` の時だけ真です。未学習の状態では `PresetCheckpointStore::load()` が空を返し、そこから学習を始めて save できます。
+- `export_official_reference` は公式 AI を `kind: official_reference` の Preset（ID は `ref_` + 公式 AI ID、版は `ref-1`）として書き出します。公式 AI の版は config の `source_version` に記録するだけで、参考 Preset の版や checkpoint とは別です。checkpoint は `users/` 配下に置かれます。
+- `make_custom_participant` は Preset の組み合わせから、AI Pool（`ParticipantRegistry`）へ登録できる個体（kind は experimental、family は `custom`）を作ります。選んだ config（軽量か重いか）が個体 ID に反映されます。`official-` で始まる名前は拒否します。
+- CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...` です。内蔵カタログは契約の確認用の 2 件（alpha-beta、mcts-puct）だけで、各手法の登録は手法ごとの Issue で追加します（#302）。
+
+## 未実装（#302）
+
+- GUI の Preset 選択画面と、config ファイルからの Preset 読み込みは未実装です（#302）。
+- 全手法の Preset 登録は、各手法の Issue で順に追加します（#302）。
 
 ## 公式 AI との関係
 
