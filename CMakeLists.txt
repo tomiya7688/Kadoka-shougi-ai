@@ -141,6 +141,24 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_svm: 固定盤面特徴量で線形・RBFのSVRを学習・推論し、合法後継を評価する名前なしAIの Engine を提供する（Issue #479）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_svm tools/pure_svm/src/svm_model.cpp
+                                  tools/pure_svm/src/pure_svm_engine.cpp)
+set_target_properties(kadoka_shogi_pure_svm PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_svm kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_svm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_svm/include)
+
+target_link_libraries(kadoka_shogi_pure_svm PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_pure_svm_league: SVM 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #479）], 依存: [kadoka_shogi_pure_svm] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_svm_league tools/pure_svm/src/svm_league.cpp)
+set_target_properties(kadoka_shogi_pure_svm_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_svm_league PUBLIC kadoka_shogi_pure_svm kadoka_shogi_runtime
+                                                          kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -795,6 +813,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
   target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
+  # { 責務: [pure_svm_test: SVMの特徴量・学習・推論・予算・fallback・決定性・Registry・リーグ対局を検証する], 依存: [kadoka_shogi_pure_svm] [kadoka_shogi_pure_svm_league] }
+  add_executable(pure_svm_test tests/pure_svm_test.cpp)
+  target_link_libraries(pure_svm_test PRIVATE kadoka_shogi_pure_svm kadoka_shogi_pure_svm_league)
+  add_test(NAME pure_svm_test COMMAND pure_svm_test)
+  if(MSVC)
+    target_compile_options(pure_svm_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_svm_test PRIVATE -UNDEBUG)
+  endif()
+
   add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
   target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
   add_test(NAME pure_thompson_test COMMAND pure_thompson_test)
