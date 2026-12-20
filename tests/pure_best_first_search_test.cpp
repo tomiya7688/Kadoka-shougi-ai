@@ -333,6 +333,26 @@ void test_deadline_and_cancel() {
 
 /*
 {
+  "責務": { "test_tiny_limit_returns_legal_move": "時間上限を1msの極小値にしても、返す手が根の合法手の範囲にあることを確かめる" },
+  "処理": [
+    "時間上限を1msにして探索し、最善手が空でなく、根の合法手の範囲にあることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_tiny_limit_returns_legal_move() {
+    const Fixture fixture;
+    Options options;
+    options.time_limit = std::chrono::milliseconds(1);
+    const Outcome outcome = Search::search(0, fixture.callbacks(), options);
+    require(outcome.best_move.has_value() && *outcome.best_move >= 0 && *outcome.best_move < fixture.branching,
+            "1 ms time limit must still return a legal root move");
+}
+
+/*
+{
   "責務": { "test_ten_second_limit_returns_legal_move": "時間上限10秒（10000ms）でも、根の合法手を必ず返すことを確かめる" },
   "処理": [
     "時間上限を10000msにして探索し、最善手が根の合法手の範囲にあることを確かめる"
@@ -430,6 +450,7 @@ int main() {
         test_zero_budget_returns_fallback();
         test_deterministic_repeat();
         test_deadline_and_cancel();
+        test_tiny_limit_returns_legal_move();
         test_ten_second_limit_returns_legal_move();
         test_no_root_move_and_depth_one_exhaust();
         test_invalid_options();
