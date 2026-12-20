@@ -2,7 +2,7 @@
 
 - 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
 - 状態: 現行
-- 最終確認日: 2026-12-16
+- 最終確認日: 2026-12-20
 - 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
 
 ## このページの使い方
@@ -98,6 +98,7 @@
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索                  |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                            | seed付き候補順で、評価値0以上の最初の手を即採用する選択器          |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                    | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況 |
+| [龍門の三姉妹 M2CTS v1](ai/tree/M2CTS_V1.md)                            | 探索木の各 leaf で Router が専門家を選ぶ公式AIの基盤の仕様と実装状況 |
 
 ## 画面（UI）
 
