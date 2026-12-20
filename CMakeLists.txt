@@ -184,9 +184,9 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_best_manifest: 3層構成manifestと競技個体Registryを提供する], 依存: [kadoka_rule_check] }
-add_library(kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp
-                                       tools/kadoka_best/src/participant_registry.cpp
-                                       tools/kadoka_best/src/ai_introduction.cpp)
+add_library(
+  kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp tools/kadoka_best/src/participant_registry.cpp
+                             tools/kadoka_best/src/ai_introduction.cpp)
 add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
