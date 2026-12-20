@@ -698,6 +698,36 @@ void test_baseline_comparison() {
 }
 
 // {
+//   責務: [test_equal_time_comparison: 同一時間予算の素材αβとの対局で、勝率・悪手率・p95時間を記録し不正手が無いことを確かめる],
+//   処理: [1: 双方に同じ時間予算を与えて対戦する] [2: 指標の整合を確かめる] [3: 時間予算が無ければ拒否される]
+//   エラー: [条件を外すとruntime_error]
+// }
+void test_equal_time_comparison() {
+    using namespace kadoka::pure_cma_es;
+    ComparisonConfig config;
+    config.seed = 11;
+    config.pairs = 2;
+    config.opening_plies = 2;
+    config.budget.depth = 3;
+    config.budget.node_limit = 1000000; // 時間が先に効くよう大きくする（暫定値 #486）
+    config.budget.time_limit_ms = 20;   // 1手20ms（暫定値 #486）
+    config.budget.max_plies = 30;
+    const auto result = compare_with_alpha_beta_equal_time({1.0, 0.5}, config);
+    require(result.trained.games == 4 && result.baseline.games == 4, "four games each");
+    require(std::abs(result.trained.win_rate + result.baseline.win_rate - 1.0) < 1e-12, "win rates add to one");
+    require(result.trained.illegal_outputs == 0 && result.baseline.illegal_outputs == 0, "no illegal outputs");
+    require(result.trained.moves > 0 && result.trained.nodes > 0 && result.baseline.nodes > 0,
+            "moves and nodes counted");
+    require(result.trained.bad_move_rate >= 0.0 && result.trained.bad_move_rate <= 1.0, "bad move rate range");
+    // 1手の時間は予算に多少の余裕を足した範囲に収まる（実行環境の揺れを見込む）
+    require(result.trained.p95_ms < 500.0 && result.baseline.p95_ms < 500.0, "p95 stays near the time budget");
+    ComparisonConfig no_time = config;
+    no_time.budget.time_limit_ms.reset();
+    expect_invalid([&]() { static_cast<void>(compare_with_alpha_beta_equal_time({1.0, 0.5}, no_time)); },
+                   "missing time budget must be rejected");
+}
+
+// {
 //   責務: [test_feature_schema_constants: 特徴schemaと設定versionの記録が特徴数と一致することを確かめる],
 //   エラー: [条件を外すとruntime_error]
 // }
@@ -794,6 +824,7 @@ int main() {
         {"training_loop", test_training_loop},
         {"promotion", test_promotion},
         {"baseline_comparison", test_baseline_comparison},
+        {"equal_time_comparison", test_equal_time_comparison},
         {"feature_schema_constants", test_feature_schema_constants},
         {"league_registration_and_log", test_league_registration_and_log},
     };

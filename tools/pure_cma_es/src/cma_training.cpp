@@ -615,25 +615,25 @@ double percentile95(std::vector<double> values) {
     return values[std::max<std::size_t>(rank, 1) - 1];
 }
 
+namespace {
+
 // {
-//   責務: [compare_with_baseline: 学習後と基準重みの探索器を同一予算で対戦させて指標を比べる],
+//   責務: [compare_engines: 2つの Engine を同じ予算で対戦させて指標を比べる共通処理],
 //   処理: [
 //     "設定を検証し、両 Engine を測定の包みで包む",
 //     "先後ペアで直接対戦させ、各局の指し手を素材評価αβで悪手判定する",
 //     "探索時間のp95と平均、ノード数の合計を求める"
 //   ],
-//   引数: [trained: 学習後の重み] [baseline: 基準重み] [config: 比較設定],
-//   戻り値: [comparison: 両者の指標],
-//   副作用: [なし],
-//   エラー: [std::invalid_argument: 重み・設定が不正]
+//   引数: [trained_engine: 比較の主側 Engine] [baseline_engine: 相手側 Engine] [config: 比較設定],
+//   戻り値: [comparison: 両者の指標（trained が主側）],
+//   副作用: [両 Engine の search が呼ばれる],
+//   エラー: [std::invalid_argument: 設定が不正]
 // }
-BaselineComparison compare_with_baseline(const std::vector<double>& trained, const std::vector<double>& baseline,
-                                         const ComparisonConfig& config) {
+BaselineComparison compare_engines(shogi::Engine& trained_engine, shogi::Engine& baseline_engine,
+                                   const ComparisonConfig& config) {
     if (config.judge_depth < 2) {
         throw std::invalid_argument("pure_cma_es judge depth must be 2 or more");
     }
-    PureCmaEsEngine trained_engine(trained);
-    PureCmaEsEngine baseline_engine(baseline);
     MeasuredEngine trained_measured(trained_engine);
     MeasuredEngine baseline_measured(baseline_engine);
 
@@ -682,6 +682,42 @@ BaselineComparison compare_with_baseline(const std::vector<double>& trained, con
     fill(comparison.baseline, baseline_measured, baseline_moves, baseline_bad, stats.games, stats.losses, stats.draws,
          stats.wins, 1.0 - stats.score(), stats.b_illegal);
     return comparison;
+}
+
+} // namespace
+
+// {
+//   責務: [compare_with_baseline: 学習後と基準重みの探索器を同一予算で対戦させて指標を比べる],
+//   処理: ["両重みの Engine を作る" "共通処理で対戦・指標化する"],
+//   引数: [trained: 学習後の重み] [baseline: 基準重み] [config: 比較設定],
+//   戻り値: [comparison: 両者の指標],
+//   副作用: [なし],
+//   エラー: [std::invalid_argument: 重み・設定が不正]
+// }
+BaselineComparison compare_with_baseline(const std::vector<double>& trained, const std::vector<double>& baseline,
+                                         const ComparisonConfig& config) {
+    PureCmaEsEngine trained_engine(trained);
+    PureCmaEsEngine baseline_engine(baseline);
+    return compare_engines(trained_engine, baseline_engine, config);
+}
+
+// {
+//   責務: [compare_with_alpha_beta_equal_time: 学習後の探索器を、同じ時間予算の素材評価αβと対戦させて指標を比べる],
+//   処理: ["時間予算が指定されているか確かめる" "固定相手を作る" "共通処理で対戦・指標化する"],
+//   引数: [trained: 学習後の重み] [config: 比較設定（budget.time_limit_ms 必須。双方の1手に同じ時間を与える）],
+//   戻り値: [comparison: 両者の指標（baseline 側が素材αβ）],
+//   副作用: [なし],
+//   エラー: [std::invalid_argument: 重み・設定が不正、または時間予算が無い],
+//   補足: [時間で止まる分、勝敗とノード数は実行ごとに変わりうる。再現性を見るときは同一ノード比較を使う]
+// }
+BaselineComparison compare_with_alpha_beta_equal_time(const std::vector<double>& trained,
+                                                      const ComparisonConfig& config) {
+    if (!config.budget.time_limit_ms.has_value()) {
+        throw std::invalid_argument("pure_cma_es equal-time comparison requires budget.time_limit_ms");
+    }
+    PureCmaEsEngine trained_engine(trained);
+    const std::unique_ptr<shogi::Engine> opponent = make_fixed_opponent();
+    return compare_engines(trained_engine, *opponent, config);
 }
 
 // {
