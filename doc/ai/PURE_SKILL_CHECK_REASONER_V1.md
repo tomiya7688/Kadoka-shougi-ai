@@ -3,10 +3,10 @@
 ## 要約
 
 - 目的: 将棋の合法手生成を使いながら、「何を考えるか」「どの探索機能を使うか」「最終的に指すか」を d100 の技能判定で決める探索器 `pure_skill_check_reasoner_v1` を提供する。
-- 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と #323 の詳細表示は未実装（下の「未達」を参照）。
+- 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と対局ハーネスは実装済み（#335）。#323 の詳細表示と学習への接続は未実装（下の「未達」を参照）。
 - 最終確認日: 2026-12-20
 - 関連: Issue #335（本体）、#16（Merry Slime との関係）、#302・#317・#323（リーグと可視化）、[Engine 契約](../../engine/include/kadoka/engine.hpp)（コード）。
-- 適用範囲: `tools/pure_skill_check/` 配下の純粋ロジックと探索器、`tests/pure_skill_check_test.cpp`。対象外: 学習、Registry 登録、可視化、盤外の UI。
+- 適用範囲: `tools/pure_skill_check/` 配下の純粋ロジックと探索器、League 登録と対局ハーネス、`tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp`。対象外: 学習、可視化、盤外の UI。
 
 ## 目的と非目標
 
@@ -19,7 +19,8 @@
 | --- | --- | --- |
 | 純粋ロジック | `tools/pure_skill_check/include/kadoka/skill_check/skill_check.hpp` と `src/skill_check.cpp` | DiceRoller、技能表、難易度、判定区分、計算量、知識状態、思考経路、成長、技能の対応付け |
 | 探索器 | `tools/pure_skill_check/include/kadoka/skill_check/skill_check_engine.hpp` と `src/skill_check_engine.cpp` | `Engine` を派生した `SkillCheckReasoner`。判定の順序と手の選択 |
-| テスト | `tests/pure_skill_check_test.cpp` | `pure_skill_check_test` として ctest に登録 |
+| League 登録と対局 | `tools/pure_skill_check/include/kadoka/skill_check/skill_check_league.hpp` と `src/skill_check_league.cpp` | 個体の作成と `ParticipantRegistry` への登録、`ai_league` 計画どおりの headless 対局（`kadoka_shogi_pure_skill_check_league`） |
+| テスト | `tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp` | `pure_skill_check_test`、`pure_skill_check_league_test` として ctest に登録 |
 
 CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`、`kadoka_shogi_alpha_beta`）。
 
@@ -114,17 +115,17 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 | deterministic seed replay | 実装済み | `DiceRoller::log`、テストで同 seed の一致を確認 |
 | cross-game skill mapping | 実装済み（対応表。ゲームは 3 種） | `SkillAdapter` と 3 つの対応表 |
 | Pure/Reference | 実装済み（名前と設定の対応） | `make_reasoner_config` |
-| League/#323 integration | 未達 | 下記 |
+| League Registry 登録と対局ハーネス | 実装済み | `make_skill_check_participant`、`register_skill_check_participant`、`run_skill_check_league` |
+| #323 integration（詳細表示） | 未達 | 下記（#323） |
 
 ## 未達（理由つき）
 
-- League Registry への登録と ai_league の対局ハーネス: 既存の Registry（`kadoka_shogi_best_manifest`）へ個体を登録する手順と、対局の実行方法を決める必要があるため、この v1 では行わない。
-- #323 の詳細表示（技能シート、判定の分布、思考経路のタイムライン、同一局面の seed 探索）: 表示の実装は #323 の担当。本探索器は `SkillCheckReport`（思考経路、判定、計算量、出目履歴）を出力するだけである。
-- 技能成長の学習への接続: 成長規則は関数として提供したが、対局結果から技能表を更新する処理はない。
+- #323 の詳細表示（技能シート、判定の分布、思考経路のタイムライン、同一局面の seed 探索）: 表示の実装は #323 の担当（依存先 #323、未実装）。対局ハーネスは結果と手数だけを残す。本探索器は `SkillCheckReport`（思考経路、判定、計算量、出目履歴）を出力するだけである。
+- 技能成長の学習への接続: 成長規則は関数として提供したが、対局結果から技能表を更新する処理はない（依存先 #335 の学習接続。専用 Issue 番号は未確定）。
 - 2 手読みの計算量: 深読みの計算量は合法手数で近似している（実際の応手数の合計ではない）。
 
 ## 検証
 
-- ビルド: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`cmake --build <build> --target pure_skill_check_test`。
-- テスト: `ctest -R pure_skill_check_test`。
+- ビルド: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`cmake --build <build> --target pure_skill_check_test pure_skill_check_league_test`。
+- テスト: `ctest -R pure_skill_check`（`pure_skill_check_test`、`pure_skill_check_league_test`）。
 - JSON 風コメント: `python3 tools/check_json_comments.py --files <変更ファイル>`。

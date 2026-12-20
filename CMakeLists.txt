@@ -169,6 +169,12 @@ target_include_directories(kadoka_shogi_pure_skill_check
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_skill_check/include)
 target_link_libraries(kadoka_shogi_pure_skill_check PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
 
+# { 責務: [kadoka_shogi_pure_skill_check_league: 技能判定探索器の Registry 登録と ai_league 対局ハーネスを提供する（Issue #335。学習接続と #323 詳細表示は未実装）], 依存: [kadoka_shogi_pure_skill_check] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_skill_check_league tools/pure_skill_check/src/skill_check_league.cpp)
+set_target_properties(kadoka_shogi_pure_skill_check_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(kadoka_shogi_pure_skill_check_league PUBLIC kadoka_shogi_pure_skill_check kadoka_shogi_runtime
+                                                                  kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -832,7 +838,17 @@ if(BUILD_TESTING)
     target_compile_options(pure_skill_check_test PRIVATE -UNDEBUG)
   endif()
 
-  # { 責務: [pure_flat_monte_carlo_match_test: Flat Monte Carlo の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_flat_monte_carlo_league] [kadoka_shogi_alpha_beta] }
+  # { 責務: [pure_skill_check_league_test: 技能判定探索器の Registry 登録、リーグ 1 局以上の対局、固定 seed の再現を検証する（Issue #335）], 依存: [kadoka_shogi_pure_skill_check_league] }
+  add_executable(pure_skill_check_league_test tests/pure_skill_check_league_test.cpp)
+  target_link_libraries(pure_skill_check_league_test PRIVATE kadoka_shogi_pure_skill_check_league)
+  add_test(NAME pure_skill_check_league_test COMMAND pure_skill_check_league_test)
+  if(MSVC)
+    target_compile_options(pure_skill_check_league_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_skill_check_league_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_flat_monte_carlo_match_test:Flat Monte Carlo の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_flat_monte_carlo_league] [kadoka_shogi_alpha_beta] }
   add_executable(pure_flat_monte_carlo_match_test tests/pure_flat_monte_carlo_match_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_match_test PRIVATE kadoka_shogi_pure_flat_monte_carlo_league
                                                                  kadoka_shogi_alpha_beta)
