@@ -141,7 +141,16 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
-# { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+# { 責務: [kadoka_shogi_league_database_index: 全 eligible リーグ棋譜から平均的な手を指す公式AIの索引と Engine・Registry 登録を提供する（Issue #346）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_league_database_index tools/league_database_index/src/league_database_index.cpp
+                                              tools/league_database_index/src/league_index_engine.cpp)
+set_target_properties(kadoka_shogi_league_database_index PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_league_database_index PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/league_database_index/include)
+
+target_link_libraries(kadoka_shogi_league_database_index PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_pure_flat_monte_carlo:合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
@@ -802,6 +811,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [league_database_index_test: 公式AI「リーグデータベースインデックス」の索引・段階 backoff・決定性・凍結・Registry を確かめる], 依存: [kadoka_shogi_league_database_index] }
+  add_executable(league_database_index_test tests/league_database_index_test.cpp)
+  target_link_libraries(league_database_index_test PRIVATE kadoka_shogi_league_database_index)
+  add_test(NAME league_database_index_test COMMAND league_database_index_test)
+  if(MSVC)
+    target_compile_options(league_database_index_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(league_database_index_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
