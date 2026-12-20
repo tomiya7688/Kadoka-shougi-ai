@@ -141,6 +141,17 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_tadashi: タダシサノウタの合法性学習（行動語彙・2頭ネットワーク・合法/違法フィードバック学習・評価・Engine・League登録）を提供する（Issue #318）], 依存: [kadoka_shogi_core] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_tadashi tools/tadashi/src/legality_network.cpp
+                                 tools/tadashi/src/feedback_training.cpp
+                                 tools/tadashi/src/benchmark.cpp
+                                 tools/tadashi/src/tadashi_engine.cpp
+                                 tools/tadashi/src/tadashi_league.cpp)
+set_target_properties(kadoka_shogi_tadashi PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(kadoka_shogi_tadashi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tadashi/include)
+target_link_libraries(kadoka_shogi_tadashi PUBLIC kadoka_shogi_core kadoka_shogi_runtime kadoka_shogi_best_manifest
+                                                  kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -802,6 +813,20 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+# { 責務: [kadoka_tadashi_bench: 段階学習と未学習分布・反事実・規則被覆の評価を1回の実験として出す（Issue #318）], 依存: [kadoka_shogi_tadashi] }
+add_executable(kadoka_tadashi_bench tools/tadashi/bench/main.cpp)
+target_link_libraries(kadoka_tadashi_bench PRIVATE kadoka_shogi_tadashi)
+
+  # { 責務: [tadashi_sanouta_test: タダシサノウタの入力制約・合法/違法のみの報酬・学習・評価・反事実・予算・League登録・チェックポイントを検証する], 依存: [kadoka_shogi_tadashi] }
+  add_executable(tadashi_sanouta_test tests/tadashi_sanouta_test.cpp)
+  target_link_libraries(tadashi_sanouta_test PRIVATE kadoka_shogi_tadashi)
+  add_test(NAME tadashi_sanouta_test COMMAND tadashi_sanouta_test)
+  if(MSVC)
+    target_compile_options(tadashi_sanouta_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(tadashi_sanouta_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
