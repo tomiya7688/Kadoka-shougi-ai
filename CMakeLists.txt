@@ -141,6 +141,25 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
+set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_flat_monte_carlo kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_flat_monte_carlo
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_flat_monte_carlo/include)
+
+target_link_libraries(kadoka_shogi_pure_flat_monte_carlo PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_pure_flat_monte_carlo_league: Flat Monte Carlo 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #475）], 依存: [kadoka_shogi_pure_flat_monte_carlo] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_flat_monte_carlo_league tools/pure_flat_monte_carlo/src/flat_monte_carlo_league.cpp)
+set_target_properties(kadoka_shogi_pure_flat_monte_carlo_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(
+  kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
+                                                   kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -783,6 +802,26 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
+  target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)
+  add_test(NAME pure_flat_monte_carlo_test COMMAND pure_flat_monte_carlo_test)
+  if(MSVC)
+    target_compile_options(pure_flat_monte_carlo_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_flat_monte_carlo_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_flat_monte_carlo_match_test: Flat Monte Carlo の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_flat_monte_carlo_league] [kadoka_shogi_alpha_beta] }
+  add_executable(pure_flat_monte_carlo_match_test tests/pure_flat_monte_carlo_match_test.cpp)
+  target_link_libraries(pure_flat_monte_carlo_match_test PRIVATE kadoka_shogi_pure_flat_monte_carlo_league
+                                                                 kadoka_shogi_alpha_beta)
+  add_test(NAME pure_flat_monte_carlo_match_test COMMAND pure_flat_monte_carlo_match_test)
+  if(MSVC)
+    target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)

@@ -1,7 +1,7 @@
 # 名前なし手法単体AI（Reference AI）の個別設計
 
 - 状態: 現行
-- 最終確認日: 2026-12-19
+- 最終確認日: 2026-12-20
 
 ## 要約
 
@@ -71,6 +71,34 @@ Issue #474〜#489 の16件は、標準手法（Beam Search、EXP3 など）を�
 ### 欠落リスト（担当が実装前に書く）
 
 - なし（主担当の決定: 名前なし純粋手法AIは、その手法だけを純粋に使う。手法以外の着手・学習設計や比較・完了条件を Issue に追記する必要はない。比較は #473 の共通枠に従う）
+
+### 確定した型名・登録先（実装結果、#475）
+
+- Core 型: `kadoka::shogi::Engine`、`SearchRequest`、`SearchLimits`（time_limit・node_limit）、`SearchResult`。合法手・終局・千日手は `generate_legal_moves`、`adjudicate_terminal_position`、`adjudicate_repetition` だけを使い、独自の合法手生成と千日手判定を作らない。
+- 純粋アルゴリズム（Core 型に依存する探索本体）: `tools/pure_flat_monte_carlo/include/kadoka/flat_monte_carlo/flat_monte_carlo.hpp` と `tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp`（名前空間 `kadoka::shogi::flat_monte_carlo`）。`run_flat_monte_carlo` が根手ごとの内訳（試行回数・報酬合計・静的 fallback 値）と停止理由を返す。
+- Core adapter: `FlatMonteCarloEngine`（`kadoka::shogi::Engine` を継承し、`name()` は `pure_flat_monte_carlo`）。`request_cancel` / `clear_cancel` / `cancel_requested` は #485・#488 と同じ形。
+- Registry: `make_flat_monte_carlo_participant` と `register_flat_monte_carlo_participant`、`run_flat_monte_carlo_league`（`tools/pure_flat_monte_carlo/include/kadoka/flat_monte_carlo/flat_monte_carlo_league.hpp`）。種別は `classical`、層は `raw`、`family` と `model_id` は `pure_flat_monte_carlo`。`search_config_hash` は seed・trials・rollout_cap・score_scale_cp・方策・配分・評価器・千日手方式から作る。
+- CMake: ライブラリ `kadoka_shogi_pure_flat_monte_carlo`（探索）、`kadoka_shogi_pure_flat_monte_carlo_league`（Registry 登録と対局ハーネス）。テスト `pure_flat_monte_carlo_test`（探索の単体試験）と `pure_flat_monte_carlo_match_test`（Registry・リーグ対局・固定 seed の再現・αβ 基準との対局）。
+- 既存の同等個体: 本リポジトリに Flat Monte Carlo の実装は無かったため、統合は無い（#475）。
+
+### 実装の決定（#475）
+
+- 配分: 試行 t を根手 t mod n へ割り当てる round-robin。完了した試行の回数は手ごとに 1 以内の差になる（単体試験で確認）。
+- 報酬: 勝ちは根視点 +1、負けは -1、引分は 0。打ち切り（`rollout_cap` 手到達）は固定の静的評価値を [-1,1] へ写した値（`score_scale_cp` で割って丸める）。符号は単体試験で確認する。
+- 方策: 合法手の一様ランダム（seed 付きの乱数列を棄却サンプリングで一様化し、処理系依存の分布を使わない）。
+- 選択: 完了した評価の平均が最大の手。未試行の手は静的 fallback 値で比べる。同点は合法手列の先頭。開始時点で静的評価が最大の手を fallback として確保する。
+- 停止: 試行ごと、および rollout の各手の前に中断旗と時間上限を確かめる。中断された rollout の結果は捨て、`info` に `stop=cancel` または `stop=time_limit` を書く。
+- 決定性: 乱数は呼び出しごとに seed から作り直すため、同じ局面・予算・seed では同じ手と内訳になる（単体試験で確認）。
+- 静的評価: 固定の駒価値（`kadoka::alpha_beta::MaterialEvaluator`）を使う。学習・乱数の評価器は使わない。
+- 千日手: 履歴つき探索（`history_aware() == true`）。rollout は実対局の履歴に rollout 中の局面を足し、13 局面以上のとき `adjudicate_repetition` を呼ぶ（同一局面 4 回が前提）。
+- 中断の戻り値: 試行が無ければ開始時の fallback、あれば完了した評価の平均最大の合法手。
+
+### 暫定 preset と後続（#475）
+
+- 暫定 preset: `trials=256`、`rollout_cap=128`、`score_scale_cp=1000`、`seed=1`。いずれも `search_config_hash` に入り、変えると個体 ID が変わる。値の見直しは比較の結果を見てから行う（#475）。
+- 統計比較（未実施）: 勝率、悪手率、p95 着手時間、メモリ、探索数の記録は、#473 の共通比較枠で同一予算・同一評価器の baseline と合わせて行う。本節の実装は対局ハーネスと試験までであり、この統計は含まない（後続: #473、#475）。
+- 本番リーグへの組み込み（未実施）: `ai_league` の本番個体一覧への登録は #473 の共通枠の作業とする（後続: #473）。
+- 千日手の対局ログ検証: 連続王手の反則が実対局で出る場合の確認は、対局試験の統計と合わせて行う（後続: #473）。
 
 ### 承認
 
