@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <optional>
@@ -518,6 +520,65 @@ void test_self_play_is_legal_and_deterministic() {
 
 /*
 {
+  "責務": { "write_game_log": "対局の棋譜（手番ごとの SFEN）をテキストファイルへ保存し、読み直して内容を確かめる" },
+  "引数": {
+    "path": "保存先のファイルパス",
+    "record": "対局の SFEN 列（1手後の局面ごと）"
+  },
+  "戻り値": { "なし": "戻り値は無い" },
+  "処理": [
+    "先頭行に個体名と手数を書く",
+    "手ごとに「手番号 TAB SFEN」の行を書く",
+    "書いた内容を読み直し、行数と内容が一致するか確かめる"
+  ],
+  "副作用": ["path のファイルを上書きする"],
+  "エラー": ["開けない・書けない・読み直しが一致しないなら std::runtime_error"]
+}
+*/
+void write_game_log(const std::filesystem::path& path, const std::vector<std::string>& record) {
+    {
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        require(static_cast<bool>(output), "game log file must open for writing");
+        output << "# pure_ssstar self-play plies=" << record.size() << '\n';
+        for (std::size_t index = 0; index < record.size(); ++index) {
+            output << (index + 1) << '\t' << record[index] << '\n';
+        }
+        require(static_cast<bool>(output), "game log file must be written");
+    }
+    std::ifstream input(path, std::ios::binary);
+    require(static_cast<bool>(input), "game log file must open for reading");
+    std::string line;
+    std::getline(input, line);
+    require(line == "# pure_ssstar self-play plies=" + std::to_string(record.size()), "game log header must match");
+    for (std::size_t index = 0; index < record.size(); ++index) {
+        require(static_cast<bool>(std::getline(input, line)), "game log must have one line per ply");
+        require(line == std::to_string(index + 1) + "\t" + record[index], "game log line must match the record");
+    }
+    require(!std::getline(input, line), "game log must not have extra lines");
+}
+
+/*
+{
+  "責務": { "test_self_play_saves_game_log": "対局の棋譜をファイルへ保存し、読み直して一致することを確かめる" },
+  "処理": [
+    "対局を1回行う",
+    "一時ディレクトリに棋譜ファイルを保存し、読み直して照合する",
+    "確認後に一時ファイルを削除する"
+  ],
+  "副作用": ["一時ディレクトリに一時ファイルを作り、最後に削除する"],
+  "エラー": ["保存・照合の不備は std::runtime_error"]
+}
+*/
+void test_self_play_saves_game_log() {
+    const std::vector<std::string> record = play_self_game();
+    require(!record.empty(), "self play must make at least one move");
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "pure_ssstar_selfplay_test.log";
+    write_game_log(path, record);
+    std::filesystem::remove(path);
+}
+
+/*
+{
   "責務": { "test_registry_entry": "pure_ssstar の競技個体が検証を通り、Registry に登録でき、対局カードに載ることを確かめる" },
   "処理": [
     "個体を作り、検証結果が空か確かめる",
@@ -569,6 +630,7 @@ int main() {
         test_engine_finds_mate_in_one();
         test_engine_validates_request();
         test_self_play_is_legal_and_deterministic();
+        test_self_play_saves_game_log();
         test_registry_entry();
     } catch (const std::exception& error) {
         std::cerr << "pure_ssstar_test failed: " << error.what() << '\n';
