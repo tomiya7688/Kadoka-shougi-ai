@@ -160,6 +160,22 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_diffusearch: 誰も知らないせかい（離散拡散による未来の共同生成と暗黙探索）の tokenizer・系列データ・モデル・学習・推論 Engine・Registry/リーグ対局を提供する（Issue #444）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(
+  kadoka_shogi_diffusearch
+  tools/pure_diffusearch/src/tokenizer.cpp tools/pure_diffusearch/src/sequence.cpp tools/pure_diffusearch/src/model.cpp
+  tools/pure_diffusearch/src/denoise.cpp tools/pure_diffusearch/src/diffusearch_engine.cpp)
+set_target_properties(kadoka_shogi_diffusearch PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_diffusearch kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_diffusearch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_diffusearch/include)
+
+find_package(Threads REQUIRED)
+target_link_libraries(
+  kadoka_shogi_diffusearch PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_runtime
+                                  kadoka_shogi_best_manifest kadoka_shogi_league_scheduler Threads::Threads)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -822,6 +838,26 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_diffusearch_test: 誰も知らないせかいの tokenizer の可逆性・Core 再生・データ分割・拡散の遷移・学習の再現と CPU/GPU 自動選択・denoise の停止と再現・未来漏洩の遮断を検証する], 依存: [kadoka_shogi_diffusearch] }
+  add_executable(pure_diffusearch_test tests/pure_diffusearch_test.cpp)
+  target_link_libraries(pure_diffusearch_test PRIVATE kadoka_shogi_diffusearch)
+  add_test(NAME pure_diffusearch_test COMMAND pure_diffusearch_test)
+  if(MSVC)
+    target_compile_options(pure_diffusearch_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_diffusearch_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_diffusearch_match_test: 誰も知らないせかいの Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_diffusearch] [kadoka_shogi_alpha_beta] }
+  add_executable(pure_diffusearch_match_test tests/pure_diffusearch_match_test.cpp)
+  target_link_libraries(pure_diffusearch_match_test PRIVATE kadoka_shogi_diffusearch kadoka_shogi_alpha_beta)
+  add_test(NAME pure_diffusearch_match_test COMMAND pure_diffusearch_match_test)
+  if(MSVC)
+    target_compile_options(pure_diffusearch_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_diffusearch_match_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
