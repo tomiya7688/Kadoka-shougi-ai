@@ -141,6 +141,26 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_sequential_accept: 候補を順に YES/NO で質問し最初の YES で指す名前付き AI（#322）の純粋規則と Core adapter を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_pure_sequential_accept tools/pure_sequential_accept/src/sequential_accept.cpp
+                                              tools/pure_sequential_accept/src/sequential_engine.cpp)
+set_target_properties(kadoka_shogi_pure_sequential_accept PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_sequential_accept kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_sequential_accept
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_sequential_accept/include)
+
+target_link_libraries(kadoka_shogi_pure_sequential_accept PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_pure_sequential_accept_league: 逐次受理 AI の Registry 登録と ai_league 対局ハーネスを提供する（Issue #322）], 依存: [kadoka_shogi_pure_sequential_accept] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_sequential_accept_league tools/pure_sequential_accept/src/sequential_league.cpp)
+set_target_properties(kadoka_shogi_pure_sequential_accept_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_sequential_accept_league PUBLIC kadoka_shogi_pure_sequential_accept
+                                                                       kadoka_shogi_runtime kadoka_shogi_best_manifest
+                                                                       kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -802,6 +822,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_sequential_accept_test: 正準順・逐次 YES/NO・全 NO の再質問・上限と fallback・Core 合法性・Registry・対局を検証する（Issue #322）], 依存: [kadoka_shogi_pure_sequential_accept] [kadoka_shogi_pure_sequential_accept_league] }
+  add_executable(pure_sequential_accept_test tests/pure_sequential_accept_test.cpp)
+  target_link_libraries(pure_sequential_accept_test PRIVATE kadoka_shogi_pure_sequential_accept kadoka_shogi_pure_sequential_accept_league)
+  add_test(NAME pure_sequential_accept_test COMMAND pure_sequential_accept_test)
+  if(MSVC)
+    target_compile_options(pure_sequential_accept_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_sequential_accept_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
