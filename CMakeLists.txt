@@ -435,6 +435,22 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_sakeyoi_amoeba: 個体数（盤上と持ち駒）を主目的とする公式AI「酒酔いアメーバ」の評価・捕獲分析・αβ探索Engine・Registry個体を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_sakeyoi_amoeba tools/sakeyoi_amoeba/src/population.cpp
+                                        tools/sakeyoi_amoeba/src/amoeba_engine.cpp)
+
+target_include_directories(kadoka_shogi_sakeyoi_amoeba PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sakeyoi_amoeba/include)
+
+target_link_libraries(kadoka_shogi_sakeyoi_amoeba PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                         kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_sakeyoi_amoeba_test: 個体数の数え方・評価の順序・捕獲の分析・安全な捕獲の選択・合法fallback・履歴つき要求・設定とRegistry個体を検証する], 依存: [kadoka_shogi_sakeyoi_amoeba] }
+  add_executable(kadoka_sakeyoi_amoeba_test tests/sakeyoi_amoeba_test.cpp)
+  target_link_libraries(kadoka_sakeyoi_amoeba_test PRIVATE kadoka_shogi_sakeyoi_amoeba)
+  add_test(NAME kadoka_sakeyoi_amoeba_test COMMAND kadoka_sakeyoi_amoeba_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
