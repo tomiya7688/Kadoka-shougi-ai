@@ -160,6 +160,17 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_league_database_minor: リーグ棋譜の凍結表から出現回数最少の合法手を選ぶ MINOR の Engine を提供する（Issue #351）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_league_database_minor tools/league_database_minor/src/league_database_minor.cpp)
+set_target_properties(kadoka_shogi_league_database_minor PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_league_database_minor kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_league_database_minor
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/league_database_minor/include)
+
+target_link_libraries(kadoka_shogi_league_database_minor PUBLIC kadoka_shogi_core)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -811,6 +822,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [league_database_minor_test: 凍結表の argmin 選択、0 回手、backoff 順、決定性、合法性、自分の棋譜による消費、中断と時間切れの合法手を検証する（Issue #351）], 依存: [kadoka_shogi_league_database_minor] }
+  add_executable(league_database_minor_test tests/league_database_minor_test.cpp)
+  target_link_libraries(league_database_minor_test PRIVATE kadoka_shogi_league_database_minor)
+  add_test(NAME league_database_minor_test COMMAND league_database_minor_test)
+  if(MSVC)
+    target_compile_options(league_database_minor_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(league_database_minor_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [pure_flat_monte_carlo_match_test: Flat Monte Carlo の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_flat_monte_carlo_league] [kadoka_shogi_alpha_beta] }
