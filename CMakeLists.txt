@@ -401,11 +401,28 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
+
+target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/not_minus/include)
+
+target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
+
 if(BUILD_TESTING)
+  # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
+  add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
+  target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
+  add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
+
   # { 責務: [kadoka_alpha_beta_search_test: 最善手・詰み・取る手・決定性・ノード上限・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
+
+  # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
+  add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
+  target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)
+  add_test(NAME kadoka_not_minus_selector_test COMMAND kadoka_not_minus_selector_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
@@ -418,6 +435,17 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_usi_go_time_test PRIVATE kadoka_shogi_core)
   add_test(NAME kadoka_usi_go_time_test COMMAND kadoka_usi_go_time_test)
 endif()
+
+# { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp
+                                          tools/pure_tabu_search/src/pure_tabu_engine.cpp)
+target_include_directories(kadoka_shogi_pure_tabu_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tabu_search/include)
+target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
+target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
@@ -847,4 +875,21 @@ if(BUILD_TESTING)
   add_executable(bad_move_label_test tests/bad_move_label_test.cpp)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
+endif()
+
+# { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
+add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
+                                         tools/dynamic_machine/src/dynamic_machine.cpp)
+
+add_dependencies(kadoka_shogi_dynamic_machine kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_dynamic_machine
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dynamic_machine/include)
+
+target_link_libraries(kadoka_shogi_dynamic_machine PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  add_executable(dynamic_machine_test tests/dynamic_machine_test.cpp)
+  target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
+  add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
