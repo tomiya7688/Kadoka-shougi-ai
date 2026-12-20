@@ -436,7 +436,7 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの部品統合I/F・候補統合・randomizer・決定論モードを持つEngine骨格を提供する（Issue #16）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector] }
-add_library(kadoka_shogi_merry_slime tools/merry_slime/src/merry_slime_engine.cpp)
+add_library(kadoka_shogi_merry_slime tools/merry_slime/src/merry_slime_engine.cpp tools/merry_slime/src/nnue_value_prior.cpp)
 
 target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/merry_slime/include)
 
@@ -448,6 +448,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_merry_slime_engine_test tests/merry_slime_engine_test.cpp)
   target_link_libraries(kadoka_merry_slime_engine_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_engine_test COMMAND kadoka_merry_slime_engine_test)
+
+  # { 責務: [kadoka_merry_slime_nnue_prior_test: NNUE風value PriorProviderの重み読込・往復・決定論性を検証する（Issue #16）], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_nnue_prior_test tests/merry_slime_nnue_prior_test.cpp)
+  target_link_libraries(kadoka_merry_slime_nnue_prior_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_nnue_prior_test COMMAND kadoka_merry_slime_nnue_prior_test)
 endif()
 
 if(BUILD_TESTING)
