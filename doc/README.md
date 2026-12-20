@@ -50,6 +50,7 @@
 | [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
 | [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)           | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |
 | [賢者メリースライムの構成と部品の評価](specifications/SAGE_COMPOSITION_V1.md)                  | 多様な手法の組み合わせと、役割ごとの評価方法                      |
+| [賢者メリースライムの再設計 Meta-AI v1](specifications/SAGE_META_AI_REDESIGN_V1.md) | 全公式AIの成果を選択的に統合する Meta-AI の入力、選択、評価 |
 | [Kadoka USI エンジン](specifications/KADOKA_USI_ENGINE.md)                       | 合法手を USI で返す `kadoka_usi_engine` の入出力と未対応範囲 |
 | [エンジン取得インストーラ v1](specifications/ENGINE_INSTALLER_V1.md)                     | 評価関数を含むエンジンを利用者の環境へ取得・検証・配置する仕組み            |
 | [外部エンジン総当たり v1](specifications/EXTERNAL_ENGINE_ROUND_ROBIN_V1.md)            | 取得済みの外部 USI エンジン 4 種の同条件総当たりの強さ比較           |
