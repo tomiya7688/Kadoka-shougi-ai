@@ -185,7 +185,8 @@ endif()
 
 # { 責務: [kadoka_shogi_best_manifest: 3層構成manifestと競技個体Registryを提供する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp
-                                       tools/kadoka_best/src/participant_registry.cpp)
+                                       tools/kadoka_best/src/participant_registry.cpp
+                                       tools/kadoka_best/src/ai_introduction.cpp)
 add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
@@ -573,6 +574,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
+  # { 責務: [kadoka_ai_introduction_test: 公式AI紹介の完成判定と一覧文書の生成を検証する], 依存: [kadoka_shogi_best_manifest] }
+  add_executable(kadoka_ai_introduction_test tests/kadoka_ai_introduction_test.cpp)
+  target_link_libraries(kadoka_ai_introduction_test PRIVATE kadoka_shogi_best_manifest)
+  add_test(NAME kadoka_ai_introduction_test COMMAND kadoka_ai_introduction_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
