@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/league/match_scheduler.hpp"
@@ -11,6 +12,58 @@
 #include <vector>
 
 namespace kadoka::shogi::decision_tree {
+
+/*
+{
+  "責務": { "AlphaBetaReferenceEngine": "同予算の対照となる αβ 探索（反復深化・駒得評価）を Engine として動かす" },
+  "フィールド": { "node_limit_": "1 手あたりのノード上限", "evaluator_": "駒得の評価関数" },
+  "補足": ["決定木と同じ予算で比べる対照。木の個体とは別の Registry 個体として登録する"]
+}
+*/
+class AlphaBetaReferenceEngine final : public Engine {
+  public:
+    using Engine::search;
+
+    explicit AlphaBetaReferenceEngine(std::int64_t node_limit);
+
+    /*
+    {
+      "責務": { "name": "対照の表示名を返す" },
+      "戻り値": { "name": "alpha_beta_baseline" },
+      "副作用": { "なし": "状態を変えない" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "αβ探索で最善手を選ぶ（制限のノード数・時間を上限とする）" },
+      "引数": { "position": "局面", "limits": "探索の制限" },
+      "戻り値": { "result": "最善手・評価値・ノード数・深さ" },
+      "副作用": { "なし": "探索は局面の複製で行う" },
+      "エラー": { "なし": "合法手が無い局面は合法 fallback を返さない（呼び出し側は終局を先に判定する）" }
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+  private:
+    std::int64_t node_limit_;
+    kadoka::alpha_beta::MaterialEvaluator evaluator_{};
+};
+
+/*
+{
+  "責務": { "make_alpha_beta_reference_participant": "同予算の αβ 対照を ParticipantRegistry の個体として作る" },
+  "処理": [
+    "family と model_id に alpha_beta_reference を入れ、種別 classical・層 raw にする",
+    "ノード上限と評価名を search_config_hash に入れ、個体 ID を生成する"
+  ],
+  "引数": { "node_limit": "1 手あたりのノード上限" },
+  "戻り値": { "participant": "設定 hash と ID を設定した個体" },
+  "エラー": { "std::invalid_argument": "ノード上限が 0 の時" }
+}
+*/
+[[nodiscard]] best::Participant make_alpha_beta_reference_participant(std::int64_t node_limit);
 
 /*
 {

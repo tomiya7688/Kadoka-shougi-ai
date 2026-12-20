@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kadoka/decision_tree/decision_tree.hpp"
+#include "kadoka/position.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -12,8 +13,8 @@ namespace kadoka::shogi::decision_tree {
   "責務": { "SelfPlayOptions": "自己生成データの作り方（乱数 seed・対局数・手数・検証に回す割合）を保持する" },
   "フィールド": {
     "seed": "対局ごとの乱数の元。同じ値なら同じデータになる",
-    "games": "生成する対局数（1 以上）",
-    "max_plies": "1 局の手数の上限。超えたら打ち切る（引分扱い）",
+    "games": "生成する対局数（1 以上）。既定 64 は暫定値（#476）",
+    "max_plies": "1 局の手数の上限。超えたら打ち切る（引分扱い）。既定 160 は暫定値（#476）",
     "heldout_modulo": "対局番号が この値の倍数の対局を検証データにする（2 以上）"
   },
   "補足": ["外部棋譜は使わない。v1 は自己生成データだけを使う（外部棋譜の取り込みは #476 の後続）"]
@@ -21,8 +22,8 @@ namespace kadoka::shogi::decision_tree {
 */
 struct SelfPlayOptions {
     std::uint64_t seed{1};
-    std::uint32_t games{64};
-    std::uint32_t max_plies{160};
+    std::uint32_t games{64};      // 暫定値 #476
+    std::uint32_t max_plies{160}; // 暫定値 #476
     std::uint32_t heldout_modulo{4};
 };
 
@@ -39,6 +40,21 @@ struct SplitDataset {
     Dataset train;
     Dataset heldout;
 };
+
+/*
+{
+  "責務": { "search_value_of": "局面の手番側から見た探索の評価を [-1, 1] の目標値にする" },
+  "処理": [
+    "駒の価値の評価関数で、固定の深さ・ノード上限の αβ 探索を行う",
+    "評価値 cp を tanh(cp / 尺度) で [-1, 1] に変える"
+  ],
+  "引数": { "position": "記録する局面（合法手が 1 つ以上ある）" },
+  "戻り値": { "target": "手番側の視点の目標値 [-1, 1]" },
+  "副作用": { "なし": "探索は局面の複製で行う" },
+  "補足": ["終局していない局面（引分・手数上限・千日手・外部棋譜の未決着）の目標値に使う。深さ・ノード上限・尺度は暫定値（#476）"]
+}
+*/
+[[nodiscard]] double search_value_of(const Position& position);
 
 /*
 {

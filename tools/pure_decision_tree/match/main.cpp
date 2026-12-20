@@ -1,4 +1,5 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/decision_tree/decision_tree_league.hpp"
 #include "kadoka/decision_tree/pure_decision_tree_engine.hpp"
 #include "kadoka/decision_tree/training.hpp"
 #include "kadoka/movegen.hpp"
@@ -101,54 +102,6 @@ class TimedEngine final : public Engine {
     Engine& inner_;
 };
 
-/* {
-  "責務": "AlphaBetaBaseline: 対照のαβ探索（反復深化・駒得評価）を Engine として動かす",
-  "フィールド": ["node_limit_: 1 手あたりのノード上限"]
-} */
-class AlphaBetaBaseline final : public Engine {
-  public:
-    using Engine::search;
-
-    explicit AlphaBetaBaseline(std::int64_t node_limit) : node_limit_(node_limit) {}
-
-    // {
-    //   責務: [name: 対照の表示名を返す],
-    //   戻り値: [name: "alpha_beta_baseline"],
-    //   副作用: [なし],
-    //   エラー: [なし]
-    // }
-    [[nodiscard]] std::string name() const override {
-        return "alpha_beta_baseline";
-    }
-
-    /* {
-      "責務": "search: αβ探索で最善手を選ぶ（制限のノード数を上限とする）",
-      "引数": ["position: 局面", "limits: 探索の制限"],
-      "戻り値": "最善手・評価値・ノード数・深さ",
-      "副作用": "なし",
-      "エラー": "なし"
-    } */
-    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override {
-        kadoka::alpha_beta::SearchOptions options;
-        options.node_limit = limits.node_limit ? static_cast<std::int64_t>(*limits.node_limit) : node_limit_;
-        if (limits.time_limit) {
-            options.time_limit_ms = std::max<std::int64_t>(1, limits.time_limit->count());
-        }
-        const auto result = kadoka::alpha_beta::AlphaBetaSearch(evaluator_).search(position, options);
-        SearchResult out;
-        out.best_move = result.best_move ? *result.best_move : generate_legal_moves(position).front();
-        out.score_cp = result.score;
-        out.nodes = result.nodes;
-        out.depth = static_cast<unsigned>(result.depth_reached);
-        out.info = "alpha_beta_baseline";
-        return out;
-    }
-
-  private:
-    kadoka::alpha_beta::MaterialEvaluator evaluator_{};
-    std::int64_t node_limit_;
-};
-
 // {
 //   責務: [opening_position: seed から決まる数手の開始局面を作る],
 //   引数: [seed: 乱数 seed] [plies: 合法手を指す手数],
@@ -199,7 +152,8 @@ int main(int argc, char** argv) {
     const auto node_limit = static_cast<std::uint64_t>(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1000);
     const auto max_plies = static_cast<std::uint32_t>(argc > 4 ? std::strtoul(argv[4], nullptr, 10) : 200);
     const auto time_ms = static_cast<std::int64_t>(argc > 5 ? std::strtoll(argv[5], nullptr, 10) : 0);
-    const auto train_games = static_cast<std::uint32_t>(argc > 6 ? std::strtoul(argv[6], nullptr, 10) : 256);
+    const auto train_games =
+        static_cast<std::uint32_t>(argc > 6 ? std::strtoul(argv[6], nullptr, 10) : 256); // 既定 256 は暫定値 #476
     if (games <= 0 || node_limit == 0 || max_plies == 0 || time_ms < 0 || train_games < 2) {
         std::cerr << "usage: kadoka_pure_decision_tree_match [games>0] [seed] [node_limit>0] [max_plies>0] "
                      "[time_ms>=0] [train_games>=2]\n";
@@ -210,7 +164,7 @@ int main(int argc, char** argv) {
     SelfPlayOptions self_play;
     self_play.seed = seed;
     self_play.games = train_games;
-    self_play.max_plies = 120;
+    self_play.max_plies = 120; // 暫定値 #476
     self_play.heldout_modulo = 4;
     const SplitDataset split = generate_selfplay_dataset(self_play);
     const ValidationResult chosen = fit_with_validation(split.train, split.heldout, default_tree_grid());
@@ -258,7 +212,7 @@ int main(int argc, char** argv) {
         config.max_depth = chosen.params.max_depth;
         config.min_samples_leaf = chosen.params.min_samples_leaf;
         PureDecisionTreeEngine tree(chosen.tree, config);
-        AlphaBetaBaseline baseline(static_cast<std::int64_t>(effective_nodes));
+        AlphaBetaReferenceEngine baseline(static_cast<std::int64_t>(effective_nodes));
 
         // 偶数局は先手が決定木、奇数局は後手が決定木（色を入れ替える）
         const bool tree_black = game % 2 == 0;

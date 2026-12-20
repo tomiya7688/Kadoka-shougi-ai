@@ -2,6 +2,7 @@
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/decision_tree/decision_tree.hpp"
 #include "kadoka/decision_tree/decision_tree_league.hpp"
+#include "kadoka/decision_tree/external_records.hpp"
 #include "kadoka/decision_tree/features.hpp"
 #include "kadoka/decision_tree/pure_decision_tree_engine.hpp"
 #include "kadoka/decision_tree/training.hpp"
@@ -17,6 +18,7 @@
 #include <numeric>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -507,6 +509,96 @@ void test_league_harness() {
         "one entrant must be rejected");
 }
 
+// {
+//   責務: [external_board_jsonl: 外部棋譜の盤面記録（Core の kadoka.board_state）を 1 局分作る],
+//   戻り値: [開始局面と 1 手後の局面の 2 行の JSONL],
+//   処理: [1: 開始局面の SFEN を書く] [2: 1 手後の SFEN を書く]
+// }
+std::string external_board_jsonl(bool with_second_ply) {
+    std::string text =
+        R"({"schema":"kadoka.board_state","version":1,"game_id":"00000000000000000000000001","ply":0,"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","side_to_move":"black","clock":{"black_main_ms":60000,"white_main_ms":60000,"black_byoyomi_ms":0,"white_byoyomi_ms":0,"black_increment_ms":0,"white_increment_ms":0,"per_move_limit_ms":null}})"
+        "\n";
+    if (with_second_ply) {
+        text +=
+            R"({"schema":"kadoka.board_state","version":1,"game_id":"00000000000000000000000001","ply":1,"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2","side_to_move":"white","clock":{"black_main_ms":59000,"white_main_ms":60000,"black_byoyomi_ms":0,"white_byoyomi_ms":0,"black_increment_ms":0,"white_increment_ms":0,"per_move_limit_ms":null}})"
+            "\n";
+    }
+    return text;
+}
+
+// {
+//   責務: [test_external_import: 外部棋譜を読み、対局単位で行にし、結果の目標値と分け方と除外を確かめる],
+//   処理: [1: 投了で終わる 1 手の対局を読み、勝者の目標値 +1 が検証データに入るか確かめる] [2: 結果が無い対局は探索の目標値になるか確かめる] [3: 合法でない手の対局を除外するか確かめる] [4: 壊れた入力を拒否するか確かめる]
+// }
+void test_external_import() {
+    const std::string resign_aux =
+        R"({"schema":"kadoka.game_aux","version":1,"game_id":"00000000000000000000000001","ply":0,"event_index":0,"event_type":"action","actor":"black","action":{"type":"move","move":"7g7f"},"result":{"status":"accepted","reason":null},"terminal":null})"
+        "\n"
+        R"({"schema":"kadoka.game_aux","version":1,"game_id":"00000000000000000000000001","ply":1,"event_index":1,"event_type":"action","actor":"white","action":{"type":"resign"},"result":{"status":"accepted","reason":null},"terminal":null})"
+        "\n"
+        R"({"schema":"kadoka.game_aux","version":1,"game_id":"00000000000000000000000001","ply":1,"event_index":2,"event_type":"terminal","actor":null,"action":null,"result":null,"terminal":{"result":"black_win","reason":"resignation"}})"
+        "\n";
+    {
+        std::istringstream board(external_board_jsonl(true));
+        std::istringstream aux(resign_aux);
+        const auto records = read_core_history(board, aux);
+        SplitDataset split;
+        // 対局番号 0 は heldout_modulo の倍数なので検証データへ入る
+        const ExternalImportReport report = append_external_records(split, records, 2, 100);
+        expect(report.games_imported == 1 && report.games_skipped == 0 && report.rows == 1,
+               "resigned game must give one row");
+        expect(split.train.targets.empty() && split.heldout.targets.size() == 1, "game 0 must go to the heldout split");
+        expect(split.heldout.targets[0] == 1.0, "the winner's row must hold +1");
+        expect(split.heldout.groups[0] == 100, "the group must start at first_group");
+        const auto start = extract_features(Position::startpos());
+        expect(split.heldout.features[0].size() == kFeatureCount && split.heldout.features[0][0] == start[0],
+               "the row must hold the features of the start position");
+    }
+    {
+        // 結果が無い対局は、学習と同じ探索の目標値を付ける
+        const std::string open_aux =
+            R"({"schema":"kadoka.game_aux","version":1,"game_id":"00000000000000000000000001","ply":0,"event_index":0,"event_type":"action","actor":"black","action":{"type":"move","move":"7g7f"},"result":{"status":"accepted","reason":null},"terminal":null})"
+            "\n";
+        std::istringstream board(external_board_jsonl(false));
+        std::istringstream aux(open_aux);
+        const auto records = read_core_history(board, aux);
+        SplitDataset split;
+        const ExternalImportReport report = append_external_records(split, records, 2, 0);
+        expect(report.rows == 1, "an unresolved game must still give its rows");
+        const double target = search_value_of(Position::startpos());
+        expect(split.heldout.targets.size() == 1 && split.heldout.targets[0] == target,
+               "an unresolved row must use the search target");
+        expect(target >= -1.0 && target <= 1.0, "the search target must be in [-1, 1]");
+    }
+    {
+        // 合法でない手（ここでは 7g7e を Accepted と書いた棋譜）を含む対局は除外する
+        const std::string illegal_aux =
+            R"({"schema":"kadoka.game_aux","version":1,"game_id":"00000000000000000000000001","ply":0,"event_index":0,"event_type":"action","actor":"black","action":{"type":"move","move":"7g7e"},"result":{"status":"accepted","reason":null},"terminal":null})"
+            "\n";
+        std::istringstream board(external_board_jsonl(false));
+        std::istringstream aux(illegal_aux);
+        const auto records = read_core_history(board, aux);
+        SplitDataset split;
+        const ExternalImportReport report = append_external_records(split, records, 2, 0);
+        expect(report.games_skipped == 1 && report.games_imported == 0 && report.rows == 0,
+               "a game with an illegal move must be skipped");
+        expect(split.train.targets.empty() && split.heldout.targets.empty(), "skipped games must add no rows");
+    }
+    expect_throws(
+        [] {
+            std::istringstream board("not json\n");
+            std::istringstream aux("");
+            static_cast<void>(read_core_history(board, aux));
+        },
+        "malformed external records must be rejected");
+    expect_throws(
+        [] {
+            SplitDataset split;
+            static_cast<void>(append_external_records(split, {}, 1, 0));
+        },
+        "heldout_modulo below 2 must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -533,6 +625,7 @@ int main() {
         {"engine_construction", test_engine_construction},
         {"repetition_path", test_repetition_path},
         {"league_harness", test_league_harness},
+        {"external_import", test_external_import},
     };
     int passed = 0;
     for (const auto& [name, test] : tests) {

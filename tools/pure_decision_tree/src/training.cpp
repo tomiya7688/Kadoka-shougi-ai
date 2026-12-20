@@ -56,28 +56,6 @@ struct GameRecord {
 
 /*
 {
-  "責務": { "search_value_of": "局面の手番側から見た探索の評価を [-1, 1] の目標値にする" },
-  "処理": [
-    "駒の価値の評価関数で、固定の深さ・ノード上限の αβ 探索を行う",
-    "評価値 cp を tanh(cp / kTargetScaleCp) で [-1, 1] に変える"
-  ],
-  "引数": { "position": "記録する局面（合法手が 1 つ以上ある）" },
-  "戻り値": { "target": "手番側の視点の目標値 [-1, 1]" },
-  "副作用": { "なし": "探索は局面の複製で行う" },
-  "補足": ["終局していない局面の目標値に使う。尺度とノード上限は暫定値（#476）"]
-}
-*/
-double search_value_of(const Position& position) {
-    const kadoka::alpha_beta::MaterialEvaluator evaluator;
-    kadoka::alpha_beta::SearchOptions options;
-    options.max_depth = kTargetSearchDepth;
-    options.node_limit = kTargetSearchNodeLimit;
-    const auto result = kadoka::alpha_beta::AlphaBetaSearch(evaluator).search(position, options);
-    return std::clamp(std::tanh(static_cast<double>(result.score) / kTargetScaleCp), -1.0, 1.0);
-}
-
-/*
-{
   "責務": { "play_random_game": "開始局面から合法手をランダムに指し、局面と結果と探索の目標値を記録する" },
   "処理": [
     "終局していれば勝敗を記録して止める",
@@ -179,6 +157,28 @@ void append_game(Dataset& data, const GameRecord& record, std::uint32_t game) {
 }
 
 } // namespace
+
+/*
+{
+  "責務": { "search_value_of": "局面の手番側から見た探索の評価を [-1, 1] の目標値にする" },
+  "処理": [
+    "駒の価値の評価関数で、固定の深さ・ノード上限の αβ 探索を行う",
+    "評価値 cp を tanh(cp / kTargetScaleCp) で [-1, 1] に変える"
+  ],
+  "引数": { "position": "記録する局面（合法手が 1 つ以上ある）" },
+  "戻り値": { "target": "手番側の視点の目標値 [-1, 1]" },
+  "副作用": { "なし": "探索は局面の複製で行う" },
+  "補足": ["終局していない局面の目標値に使う。尺度とノード上限は暫定値（#476）"]
+}
+*/
+double search_value_of(const Position& position) {
+    const kadoka::alpha_beta::MaterialEvaluator evaluator;
+    kadoka::alpha_beta::SearchOptions options;
+    options.max_depth = kTargetSearchDepth;
+    options.node_limit = kTargetSearchNodeLimit;
+    const auto result = kadoka::alpha_beta::AlphaBetaSearch(evaluator).search(position, options);
+    return std::clamp(std::tanh(static_cast<double>(result.score) / kTargetScaleCp), -1.0, 1.0);
+}
 
 /*
 {
