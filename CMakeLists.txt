@@ -160,6 +160,24 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_knn: 固定特徴の学習局面索引と距離重み付き近傍平均で合法後継を評価する名前なしAIの Engine を提供する（Issue #480）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_pure_knn tools/pure_knn/src/knn.cpp)
+set_target_properties(kadoka_shogi_pure_knn PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_knn kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_knn PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_knn/include)
+
+target_link_libraries(kadoka_shogi_pure_knn PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_pure_knn_league: k近傍 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #480）], 依存: [kadoka_shogi_pure_knn] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_knn_league tools/pure_knn/src/knn_league.cpp)
+set_target_properties(kadoka_shogi_pure_knn_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(
+  kadoka_shogi_pure_knn_league PUBLIC kadoka_shogi_pure_knn kadoka_shogi_runtime kadoka_shogi_best_manifest
+                                      kadoka_shogi_league_scheduler)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -822,6 +840,26 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_knn_test: k近傍の固定特徴・距離同点・符号・未知局面の fallback・予算・中断・履歴の拒否を検証する], 依存: [kadoka_shogi_pure_knn] }
+  add_executable(pure_knn_test tests/pure_knn_test.cpp)
+  target_link_libraries(pure_knn_test PRIVATE kadoka_shogi_pure_knn)
+  add_test(NAME pure_knn_test COMMAND pure_knn_test)
+  if(MSVC)
+    target_compile_options(pure_knn_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_knn_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_knn_match_test: k近傍の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_knn_league] [kadoka_shogi_alpha_beta] }
+  add_executable(pure_knn_match_test tests/pure_knn_match_test.cpp)
+  target_link_libraries(pure_knn_match_test PRIVATE kadoka_shogi_pure_knn_league kadoka_shogi_alpha_beta)
+  add_test(NAME pure_knn_match_test COMMAND pure_knn_match_test)
+  if(MSVC)
+    target_compile_options(pure_knn_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_knn_match_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
