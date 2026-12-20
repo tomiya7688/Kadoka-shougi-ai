@@ -683,6 +683,16 @@ if(BUILD_TESTING)
   add_test(NAME champion_gate_test COMMAND champion_gate_test)
 endif()
 
+add_library(kadoka_shogi_official_runner STATIC tools/official_runner/src/generation_runner.cpp)
+target_link_libraries(kadoka_shogi_official_runner PUBLIC kadoka_shogi_champion_gate kadoka_shogi_json)
+target_include_directories(kadoka_shogi_official_runner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/official_runner/include)
+
+if(BUILD_TESTING)
+  add_executable(official_generation_runner_test tests/official_generation_runner_test.cpp)
+  target_link_libraries(official_generation_runner_test PRIVATE kadoka_shogi_official_runner)
+  add_test(NAME official_generation_runner_test COMMAND official_generation_runner_test)
+endif()
+
 add_library(kadoka_shogi_dataset_recipe_resolver STATIC tools/dataset_registry/src/dataset_recipe_resolver.cpp)
 target_include_directories(kadoka_shogi_dataset_recipe_resolver
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
