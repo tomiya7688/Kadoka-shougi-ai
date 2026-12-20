@@ -1,12 +1,12 @@
 # たつまき公式AI v1（Issue #337）
 
 - 目的: かまいたち戦法の領域へ寄せつつ、強さの下限を守る公式AIの v1 を定めます。
-- 状態: 実装途中（v1 の一部）
+- 状態: 実装途中（v1 の大部分を実装。定跡データ・対策棋譜の大規模収集・#323 の GUI は未実施）
 - 最終確認日: 2026-12-20
 
 ## 要約
 
-たつまきは「かまいたち」戦法の領域（Territory）へ寄せる公式 AI です。候補手の強さ（駒価値の αβ 探索）に、かまいたち親和度 K の加点を上限つきで足し、強さの下限（safety floor）を下回る手を拒否します。v1 では、形状 anchor による判定、Territory State（CORE・BRANCH・RECOVERABLE・BROKEN・DESCENDANT・OUTSIDE）、学習データの出自と混合比、Registry 登録、リーグ対局まで実装します。定跡データの取り込み、学習による親和度モデル、対策の探索器の集団、#323 の GUI は未実装です。
+たつまきは「かまいたち」戦法の領域（Territory）へ寄せる公式 AI です。候補手の強さ（駒価値の αβ 探索）に、かまいたち親和度 K の加点を上限つきで足し、強さの下限（safety floor）を下回る手を拒否します。v1 では、形状 anchor による判定、Territory State、学習データの出自と bucket・混合比、逸脱と子孫の学習データの生成、形状 anchor の学習（出現率の差）、定跡の取り込み口と Pure 定跡版、対策 Engine の集団と対策棋譜の収集、Registry 登録、リーグ対局、1 手詰めの end-to-end 試験を実装します。定跡データ（canonical / branch）は本リポジトリに無いため、取り込み口と検証だけを作ります。#323 の GUI は未実装です。
 
 ## 判定の流れ
 
@@ -25,26 +25,68 @@
 | DESCENDANT | 履歴が 60 手以上で、領域から外れた後（#337 暫定） |
 | RECOVERABLE | K が 0.5 以上（領域から外れた後） |
 | BROKEN | K が 0.5 未満（領域から外れた後） |
-| COUNTER | 定義のみ。対策棋譜が無いため、現行は分類しない（#337） |
+| COUNTER | 対策棋譜の bucket として使う（対策に負けた対局の CORE・BRANCH 局面。`collect_counter_samples`） |
 
-## 出自と混合比
+## 学習データ（learning.hpp）
 
-- 出自（Provenance）は、戦法名・状態・形状の距離・親和度・逸脱の手数と種類・枝 ID・相手の系統・対策・復帰・子孫の各項目を持ちます。枝 ID は未割当（unassigned）、相手の系統は未取得（unknown）の既定値です。
-- 学習データの bucket は、核 20・枝 20・対策 20・逸脱 15・子孫 15・領域外 10 を既定にします（#337 の例）。件数の割り振りは最大剰余法で、合計が件数と一致します。自動調整は未実装です（#337）。
+- `label_game` は対局の各局面に Territory の判定と出自を付けます。逸脱（領域から外れた手数）・崩れ形（BROKEN）・復帰（RECOVERABLE）・子孫（DESCENDANT）の bucket が付きます。
+- `select_mixture` は既定の混合比（核 20・枝 20・対策 20・逸脱 15・子孫 15・領域外 10）に従って件数を選びます。データ不足は埋め合わせず、`shortfall` に報告します。
+- `fit_affinity_model` は CORE の局面と OUTSIDE・BROKEN の局面の出現率の差から、側の成らない駒の（駒種・升）を anchor として学習します。`calibrate_affinity` で CORE と領域外の親和度の平均を確かめます。
+- 学習の結果は生成棋譜を絶対正解としないため、採用前に別の検証データで確かめます（#337）。
+
+## 定跡の取り込みと Pure/Reference 版（canonical_book.hpp）
+
+- 取り込み口は TSV（名前・枝 ID・指し手の空白区切り）です。`parse_canonical_lines` と `read_canonical_file` が各手を合法手として replay し、非合法・空の項目・名前の重複を拒否します。
+- `build_canonical_book` は局面ごとに候補手の信頼度（件数 / 総件数）と重み（件数）を作り、`InMemoryOpeningProvider` に入れます。
+- `PureBookEngine` は定跡の合法な候補を信頼度の順に指し、無い局面は fallback の探索へ戻します（Book に依存しません）。
+- Pure/Reference の名前の対応は次のとおりです（#337）。
+  - `pure_kamaitachi_book_v1`: 定跡 + 領域なしの探索（`PureBookEngine` の fallback を `territory_enabled=false`）
+  - `pure_opening_specialization_kamaitachi_v1`: 定跡 + 領域つきの探索（fallback を `territory_enabled=true`）
+  - `pure_kamaitachi_territory_v1`: 定跡なしの領域つき探索（`TatsumakiEngine`）
+- 定跡データ（canonical / branch）は本リポジトリに無いため、現行の定跡は空です。したがって `pure_kamaitachi_book_v1` と `pure_opening_specialization_kamaitachi_v1` は、実データを取り込むまで fallback と同じ動きになります。Registry への登録は未実施です（#337）。
+
+## 対策の集団（exploiter.hpp）
+
+- `AntiKamaitachiEngine` は、領域の判定を使わずに強さを求め、強さの下限の内で「相手（たつまき）の親和度 × 減点」を引いた値が最大の手を選びます。詰みで勝つ手は優先します。
+- `default_exploiter_population` は減点を 150・300・600 cp にした 3 個体です（#337 暫定）。
+- `play_counter_game` と `collect_counter_samples` は、たつまきが対策に負けた対局から、領域内（CORE・BRANCH）の局面を COUNTER として集めます。大規模な収集は未実施です（#337）。
 
 ## 個体とリーグ
 
 - `tatsumaki`（親和度あり）と `tatsumaki_generic_base`（親和度なしの同じ探索）を Registry に登録します。
 - `run_tatsumaki_league` が ai_league の計画どおりに headless 対局します。
+- `tatsumaki_ab`（`tools/tatsumaki/src/tatsumaki_ab_main.cpp`）は、開始局面を無作為に変えて `tatsumaki` と `tatsumaki_generic_base` を対局させ、勝敗を集計します。
+
+## A/B 計測（generic 基準との比較）
+
+計測条件: 開始局面を seed 7 の無作為 10 手から 12 個作り、各開始局面で先後を入れ替えた 2 局（計 24 局）。両者の 1 手のノード上限は 2000、最大 200 手。`tatsumaki_ab 12 10 2000 7` で実行しました。
+
+| 項目 | 件数 |
+| --- | --- |
+| tatsumaki の勝ち（先手 2・後手 2） | 4 |
+| tatsumaki の負け | 1 |
+| 千日手（replay_required） | 19 |
+| 先手勝ち・後手勝ちの内訳（対局の結果名） | black_win 3・white_win 2 |
+
+- 決着した 5 局のうち 4 局が tatsumaki の勝ちで、勝率 0.8 です。ただし 5 局では統計的な有意差は言えません（片側の符号検定で p 約 0.19）。
+- 千日手が 19 局と多いのは、同じ決定的な探索どうしが繰り返すためです。千日手は勝敗に数えず件数だけを報告します。
+- 結論: 現行の計測は動作確認の水準です。有意な比較には、開始局面の多様化（ランダム手数の増加）、探索の決定性を崩す仕組み、局数の増加が必要です（#337 の未了項目）。
+
+## 試験
+
+- `tatsumaki_test`・`tatsumaki_match_test`（判定・安全下限・リーグ往復）
+- `tatsumaki_learning_test`（崩れ・子孫・混合比・親和度の学習・対策の集団と対策棋譜）
+- `tatsumaki_book_test`（定跡の取り込み・Pure 定跡版・1 手詰めの end-to-end。詰み手は総当たりの合法手から求め、たつまきの手がそのいずれかであることと、headless 対局が詰みで終わることを確かめる）
 
 ## 未実装（#337 の完了条件）
 
-- canonical / branch の定跡データの取り込み（データ未作成）
-- 学習による親和度モデル、逸脱・崩れ形の学習
-- 対策を探す探索器の集団（exploiter population）
-- Pure Book 版（定跡の Book 依存の版）
-- #323 の GUI 連携、generic 基準との大規模な A/B（現行は往復の動作確認のみ）
+- canonical / branch の定跡データ：取り込み口と検証のみ。データは未作成のため、取り込みの実行はしていません。
+- 逸脱・崩れ形の学習：学習データの生成と混合比は実装済み。学習器による方策の学習は未実装です。
+- 親和度の学習：出現率の差による anchor の学習のみ。実データでの再推定は未実施です。
+- 対策の集団：個体と棋譜の収集関数は実装済み。大規模な収集と対策の再学習は未実施です。
+- Pure/Reference 版：定跡の取り込み後に、3 版の登録と計測を行う必要があります。
+- #323 の GUI 連携：#323（League GUI / Ranking Dashboard）が未実装のため、依存先が無く未実施です。
 
 ## 暫定値
 
-既定の anchor（先手の銀 3i・7i、飛 2h、角 8h と後手の対応駒）、探索の深さ 2、ノード上限 20000、λ=200 cp、加点の上限 150 cp、安全下限 200 cp、復帰の係数 100 cp、上限 100 cp、区切り 1.0 / 0.75 / 0.5、子孫の手数 60 は、いずれも #337 の暫定値です。対局で測って調整します。
+既定の anchor（先手の銀 3i・7i、飛 2h、角 8h と後手の対応する駒）、探索の深さ 2、ノード上限 20000、λ=200 cp、加点の上限 150 cp、安全下限 200 cp、復帰の係数 100 cp、上限 100 cp、区切り 1.0 / 0.75 / 0.5、子孫の手数 60、学習の条件（差 0.5・出現率 0.5・anchor 8 件）、対策の減点 150 / 300 / 600 cp は、いずれも #337 の暫定値です。対局で測って調整します。

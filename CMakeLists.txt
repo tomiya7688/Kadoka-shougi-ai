@@ -178,6 +178,14 @@ target_link_libraries(
   kadoka_shogi_tatsumaki_league PUBLIC kadoka_shogi_tatsumaki kadoka_shogi_runtime kadoka_shogi_best_manifest
                                        kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_tatsumaki_learning: たつまきの学習データ・親和度の学習・定跡の取り込み・Pure 定跡版・対策 Engine を提供する（Issue #337）], 依存: [kadoka_shogi_tatsumaki_league] [kadoka_shogi_opening_provider] [kadoka_shogi_runtime] }
+add_library(kadoka_shogi_tatsumaki_learning tools/tatsumaki/src/learning.cpp tools/tatsumaki/src/canonical_book.cpp
+                                            tools/tatsumaki/src/exploiter.cpp)
+set_target_properties(kadoka_shogi_tatsumaki_learning PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_tatsumaki_learning PUBLIC kadoka_shogi_tatsumaki_league kadoka_shogi_opening_provider
+                                                             kadoka_shogi_runtime)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -861,6 +869,30 @@ if(BUILD_TESTING)
   else()
     target_compile_options(tatsumaki_match_test PRIVATE -UNDEBUG)
   endif()
+
+  # { 責務: [tatsumaki_learning_test: たつまきの学習データ（崩れ・子孫・混合比）・親和度の学習・対策の集団と対策棋譜を検証する], 依存: [kadoka_shogi_tatsumaki_learning] }
+  add_executable(tatsumaki_learning_test tests/tatsumaki_learning_test.cpp)
+  target_link_libraries(tatsumaki_learning_test PRIVATE kadoka_shogi_tatsumaki_learning)
+  add_test(NAME tatsumaki_learning_test COMMAND tatsumaki_learning_test)
+  if(MSVC)
+    target_compile_options(tatsumaki_learning_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(tatsumaki_learning_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [tatsumaki_book_test: たつまきの定跡の取り込み・Pure 定跡版・1 手詰めの end-to-end を検証する], 依存: [kadoka_shogi_tatsumaki_learning] }
+  add_executable(tatsumaki_book_test tests/tatsumaki_book_test.cpp)
+  target_link_libraries(tatsumaki_book_test PRIVATE kadoka_shogi_tatsumaki_learning)
+  add_test(NAME tatsumaki_book_test COMMAND tatsumaki_book_test)
+  if(MSVC)
+    target_compile_options(tatsumaki_book_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(tatsumaki_book_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [tatsumaki_ab: たつまきと generic 基準の A/B 対局を開始局面を変えて実行し集計する（#337 の計測用・テストではない）], 依存: [kadoka_shogi_tatsumaki_learning] }
+  add_executable(tatsumaki_ab tools/tatsumaki/src/tatsumaki_ab_main.cpp)
+  target_link_libraries(tatsumaki_ab PRIVATE kadoka_shogi_tatsumaki_learning)
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
   target_link_libraries(training_parser_test PRIVATE kadoka_shogi_training_parser)
