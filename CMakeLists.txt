@@ -435,6 +435,13 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_random_family: 乱数を入れる場所を分けたRandom Family（R0〜R12）の選択器と記録・Strength×Diversity指標を提供する（Issue #352）], 依存: [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_random_family tools/random_family/src/random_family.cpp)
+
+target_include_directories(kadoka_shogi_random_family PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/random_family/include)
+
+target_link_libraries(kadoka_shogi_random_family PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
@@ -455,6 +462,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
   target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)
   add_test(NAME kadoka_not_minus_selector_test COMMAND kadoka_not_minus_selector_test)
+
+  # { 責務: [kadoka_random_family_test: Random Familyの一様・Softmax・Top-K・Epsilon・Rank・Avoid・段階・探索量・重み・人格・序盤・分岐・seed再現・記録・指標・不正入力を検証する], 依存: [kadoka_shogi_random_family] }
+  add_executable(kadoka_random_family_test tests/random_family_test.cpp)
+  target_link_libraries(kadoka_random_family_test PRIVATE kadoka_shogi_random_family)
+  add_test(NAME kadoka_random_family_test COMMAND kadoka_random_family_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
