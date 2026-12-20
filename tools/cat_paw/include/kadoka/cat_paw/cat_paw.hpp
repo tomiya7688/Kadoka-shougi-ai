@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,18 +27,22 @@ inline constexpr std::string_view kCatPawRegistryId = "pure_best_of_random_k_v1"
     "trials": "node_limit が無いときの rollout 総数の上限。候補へ round-robin で配る（暫定値、#353）",
     "rollout_cap": "1 回の rollout の打ち切り手数。超えたら引分として 0.5 を返す（暫定値、#353）",
     "score_scale_cp": "事後平均からの差を評価値 cp へ写す倍率（暫定値、#353）",
-    "safe_paw": "true なら静的評価の最善手を必ず 1 枠入れ、残り K-1 を乱数で拾う研究 preset（公式既定は false、#353）"
+    "safe_paw": "true なら静的評価の最善手を必ず 1 枠入れ、残り K-1 を乱数で拾う研究 preset（公式既定は false、#353）",
+    "preset_id": "Registry の個体 ID と family に使う名前。既定は pure_best_of_random_k_v1（#353）",
+    "random_pick": "true なら rollout を行わず、抽出した候補から乱数で 1 手を選ぶ Pure 参照個体（#353）"
   },
   "補足": ["公式既定は一様な重複なし抽出（safe_paw = false）。Safe Paw は participant identity を分けて扱う（#353）"]
 }
 */
 struct CatPawConfig {
-    std::uint32_t k{5};                // 暫定値 #353
-    std::uint64_t seed{1};             // 暫定値 #353
-    std::uint64_t trials{256};         // 暫定値 #353
-    std::uint32_t rollout_cap{128};    // 暫定値 #353
-    std::int32_t score_scale_cp{1000}; // 暫定値 #353
-    bool safe_paw{false};              // 公式既定は false（研究 preset は true）#353
+    std::uint32_t k{5};                                // 暫定値 #353
+    std::uint64_t seed{1};                             // 暫定値 #353
+    std::uint64_t trials{256};                         // 暫定値 #353
+    std::uint32_t rollout_cap{128};                    // 暫定値 #353
+    std::int32_t score_scale_cp{1000};                 // 暫定値 #353
+    bool safe_paw{false};                              // 公式既定は false（研究 preset は true）#353
+    std::string preset_id{"pure_best_of_random_k_v1"}; // Registry の個体 ID。既定は公式 ID #353
+    bool random_pick{false}; // true なら評価せず抽出から乱数で選ぶ参照個体 #353
 };
 
 /*
@@ -63,7 +68,7 @@ struct CatPawArmStats {
     "result": "Engine へ返す探索結果。best_move は必ず合法手",
     "candidates": "抽出した候補の合法手列内の添字。抽出順（Safe Paw の枠は先頭）",
     "arms": "候補ごとの内訳。candidates と同じ順",
-    "stop": "停止理由（node_limit・time_limit・cancel・terminal・no_legal_moves のいずれか）"
+    "stop": "停止理由（node_limit・time_limit・cancel・terminal・no_legal_moves・random_pick のいずれか）"
   }
 }
 */
@@ -242,6 +247,151 @@ struct RegretDecomposition {
 }
 */
 [[nodiscard]] double rescue_rate(std::span<const double> selected_values, std::span<const double> best_sampled_values);
+
+/*
+{
+  "責務": { "cat_paw_preset": "Registry の研究 preset ID から猫の手の設定を作る（Pure 参照個体・Safe Paw を含む、#353）" },
+  "処理": [
+    "pure_best_of_random_k_v1 は公式既定の設定を返す",
+    "pure_random_root_subsampling_v1 は random_pick を true にし、評価を行わない",
+    "pure_random_k_deep_search_v1 は K を 2 にし、同じ予算を少数候補へ集中させる（暫定値、#353）",
+    "pure_candidate_rescue_v1 は Safe Paw（safe_paw を true）の研究 preset とする",
+    "未知の ID は拒否する"
+  ],
+  "引数": { "preset_id": "Registry の研究 preset ID" },
+  "戻り値": { "config": "preset_id を設定した猫の手の設定" },
+  "エラー": { "std::invalid_argument": "未知の preset_id" }
+}
+*/
+[[nodiscard]] CatPawConfig cat_paw_preset(std::string_view preset_id);
+
+/*
+{
+  "責務": { "CatPawDecisionMetrics": "1 回の着手判断について、後悔の内訳・CandidateLuck・救出の有無を保持する（#353）" },
+  "フィールド": {
+    "total_regret": "真の最善値から選んだ手の値を引いた後悔",
+    "sampling_regret": "抽出に真の最善手が入らなかった損失",
+    "evaluation_regret": "抽出内にあった最善を選び損ねた損失",
+    "candidate_luck": "抽出内の最善値から、同じ N と K の期待値を引いた値（正なら運が良い）",
+    "best_in_sample": "抽出内の最善値が全体の最善値と同値なら true",
+    "rescued": "選んだ手が抽出内の最善値と同値なら true（RescueRate の 1 件）"
+  },
+  "補足": ["total_regret は sampling_regret と evaluation_regret の和に等しい"]
+}
+*/
+struct CatPawDecisionMetrics {
+    double total_regret{0.0};
+    double sampling_regret{0.0};
+    double evaluation_regret{0.0};
+    double candidate_luck{0.0};
+    bool best_in_sample{false};
+    bool rescued{false};
+};
+
+/*
+{
+  "責務": { "analyze_cat_paw_decision": "猫の手の 1 回の着手を、全合法手の真の価値と照らして指標にする（#353）" },
+  "処理": [
+    "best_move の合法手列内の位置を探し、その真の価値を選んだ値とする",
+    "候補の真の価値の最大を抽出内の最善値とし、全合法手の最大を真の最善値とする",
+    "decompose_regret で後悔を分け、candidate_luck と救出の有無を求める"
+  ],
+  "引数": {
+    "outcome": "run_cat_paw の結果（candidates と best_move を使う）",
+    "moves": "根の合法手（outcome.candidates の添字と同じ列）",
+    "true_values": "合法手ごとの真の価値（moves と同じ順）",
+    "k": "期待値の計算に使う K。0 なら候補数"
+  },
+  "戻り値": { "metrics": "着手の指標" },
+  "エラー": { "std::invalid_argument": "列の長さが違う、候補が空、または best_move が合法手に無い" },
+  "補足": ["真の価値は呼び出し側の基準（full search の再解析など）で与える。本関数は与えられた値だけを使う"]
+}
+*/
+[[nodiscard]] CatPawDecisionMetrics analyze_cat_paw_decision(const CatPawOutcome& outcome,
+                                                             const std::vector<Move>& moves,
+                                                             std::span<const double> true_values, std::size_t k);
+
+/*
+{
+  "責務": { "CatPawKSummary": "同じ K の着手判断を集計した結果を保持する（K sweep の 1 行、#353）" },
+  "フィールド": {
+    "decisions": "集計した着手数",
+    "mean_total_regret": "後悔の平均",
+    "mean_sampling_regret": "抽出損失の平均",
+    "mean_evaluation_regret": "評価損失の平均",
+    "mean_candidate_luck": "CandidateLuck の平均",
+    "inclusion_rate": "真の最善が抽出に入った割合",
+    "rescue_rate": "抽出内の最善を選べた割合（RescueRate）"
+  }
+}
+*/
+struct CatPawKSummary {
+    std::size_t decisions{0};
+    double mean_total_regret{0.0};
+    double mean_sampling_regret{0.0};
+    double mean_evaluation_regret{0.0};
+    double mean_candidate_luck{0.0};
+    double inclusion_rate{0.0};
+    double rescue_rate{0.0};
+};
+
+/*
+{
+  "責務": { "summarize_decisions": "同じ K の着手判断の指標を平均し、抽出の包含率と救出率を求める（#353）" },
+  "処理": ["各指標の平均を取る", "best_in_sample と rescued の割合を求める", "件数が 0 なら全て 0 を返す"],
+  "引数": { "decisions": "同じ K の着手判断の指標" },
+  "戻り値": { "summary": "集計結果" }
+}
+*/
+[[nodiscard]] CatPawKSummary summarize_decisions(std::span<const CatPawDecisionMetrics> decisions);
+
+/*
+{
+  "責務": { "TrueValueOracle": "局面と合法手から、合法手ごとの真の価値を返す基準（full search の再解析など）を表す" },
+  "引数": { "position": "根局面", "moves": "根の合法手（Core の列挙順）" },
+  "戻り値": { "values": "moves と同じ順の真の価値" }
+}
+*/
+using TrueValueOracle = std::function<std::vector<double>(const Position&, const std::vector<Move>&)>;
+
+/*
+{
+  "責務": { "KSweepRow": "K sweep の 1 行（K と集計）を保持する（#353）" },
+  "フィールド": {
+    "k": "試した K",
+    "summary": "その K の集計結果"
+  }
+}
+*/
+struct KSweepRow {
+    std::uint32_t k{0};
+    CatPawKSummary summary{};
+};
+
+/*
+{
+  "責務": { "run_k_sweep_summary": "複数の局面で K を並べて猫の手を実行し、K ごとに着手指標を集計する（K sweep の集計、#353）" },
+  "処理": [
+    "各局面の合法手と真の価値を oracle で一度求める。合法手が無い局面は飛ばす",
+    "ks の各 K について run_cat_paw を行い、候補が空でなければ analyze_cat_paw_decision で指標を取る",
+    "K ごとに summarize_decisions で集計し、ks の順に返す"
+  ],
+  "引数": {
+    "cases": "局面履歴の列。各要素の末尾が探索する局面",
+    "limits": "探索の上限",
+    "base": "k 以外の設定",
+    "ks": "試す K の列（各値は 1 以上）",
+    "oracle": "真の価値の基準"
+  },
+  "戻り値": { "rows": "K ごとの集計。ks と同じ順" },
+  "副作用": { "なし": "局面・履歴は変更しない" },
+  "エラー": { "std::invalid_argument": "ks に 0 がある、履歴が空、または oracle が空" }
+}
+*/
+[[nodiscard]] std::vector<KSweepRow> run_k_sweep_summary(std::span<const std::vector<Position>> cases,
+                                                         const SearchLimits& limits, const CatPawConfig& base,
+                                                         std::span<const std::uint32_t> ks,
+                                                         const TrueValueOracle& oracle);
 
 /*
 {

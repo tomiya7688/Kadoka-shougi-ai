@@ -17,8 +17,8 @@ namespace kadoka::shogi::cat_paw {
 {
   "責務": { "make_cat_paw_participant": "設定から ParticipantRegistry に登録する猫の手の個体を作る" },
   "処理": [
-    "family と model_id に Registry ID を入れ、種別 classical・層 raw にする",
-    "k・seed・trials・rollout_cap・score_scale_cp・safe_paw を search_config_hash に入れる",
+    "family と model_id に preset_id を入れ、種別 classical・層 raw にする",
+    "k・seed・trials・rollout_cap・score_scale_cp・sampling・selection を search_config_hash に入れる",
     "orchestrator と時間設定の hash を作り、個体 ID を生成する"
   ],
   "引数": { "config": "個体の K・予算・乱数の設定" },

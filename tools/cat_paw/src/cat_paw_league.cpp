@@ -43,9 +43,9 @@ const char* result_name(runtime::GameResult result) {
 best::Participant make_cat_paw_participant(const CatPawConfig& config) {
     best::Participant participant;
     participant.kind = best::ParticipantKind::classical;
-    participant.family = std::string(kCatPawRegistryId);
+    participant.family = config.preset_id;
     participant.layer = best::LayerType::raw;
-    participant.model_id = std::string(kCatPawRegistryId);
+    participant.model_id = config.preset_id;
     participant.model_version = "v1";
     participant.search_config_hash = best::compute_config_hash({
         {"k", std::to_string(config.k)},
@@ -54,6 +54,7 @@ best::Participant make_cat_paw_participant(const CatPawConfig& config) {
         {"rollout_cap", std::to_string(config.rollout_cap)},
         {"score_scale_cp", std::to_string(config.score_scale_cp)},
         {"sampling", config.safe_paw ? "safe_paw" : "uniform_without_replacement"},
+        {"selection", config.random_pick ? "random_pick" : "best_by_rollout"},
         {"repetition", "core_adjudicate_repetition"},
     });
     participant.orchestrator_config_hash = best::compute_config_hash({{"mode", "none"}});

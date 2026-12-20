@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/cat_paw/cat_paw.hpp"
 #include "kadoka/cat_paw/cat_paw_league.hpp"
 #include "kadoka/movegen.hpp"
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -330,6 +332,123 @@ void test_registry_and_league() {
     });
 }
 
+// {
+//   責務: [test_presets_and_random_pick: 研究 preset の ID・未知 ID の拒否・参照個体が評価せず候補から選ぶことを確かめる],
+//   処理: [1: 4 種の preset が ID を持つ 2: 未知 ID を拒否する 3: random_pick は候補の手を返し nodes が 0 4: Registry に 4 個体を登録できる]
+// }
+void test_presets_and_random_pick() {
+    const std::vector<std::string> ids{"pure_best_of_random_k_v1", "pure_random_root_subsampling_v1",
+                                       "pure_random_k_deep_search_v1", "pure_candidate_rescue_v1"};
+    kadoka::best::ParticipantRegistry registry;
+    for (const std::string& id : ids) {
+        const CatPawConfig preset = cat_paw_preset(id);
+        assert(preset.preset_id == id);
+        CatPawEngine engine(preset);
+        assert(engine.name() == id);
+        register_cat_paw_participant(registry, preset);
+    }
+    expect_throws([&] { (void)cat_paw_preset("pure_unknown_v1"); });
+    assert(cat_paw_preset("pure_random_root_subsampling_v1").random_pick);
+    assert(cat_paw_preset("pure_candidate_rescue_v1").safe_paw);
+    assert(cat_paw_preset("pure_random_k_deep_search_v1").k == 2);
+
+    const Position start = Position::startpos();
+    const std::vector<Position> history{start};
+    CatPawConfig reference = cat_paw_preset("pure_random_root_subsampling_v1");
+    reference.k = 4;
+    static const std::atomic<bool> never_cancelled{false};
+    const CatPawOutcome outcome = run_cat_paw(start, history, SearchLimits{}, reference, never_cancelled);
+    assert(outcome.stop == "random_pick");
+    assert(outcome.result.nodes == 0);
+    assert(outcome.candidates.size() == 4);
+    bool in_candidates = false;
+    for (const CatPawArmStats& arm : outcome.arms) {
+        in_candidates = in_candidates || same_move(arm.move, outcome.result.best_move);
+    }
+    assert(in_candidates);
+}
+
+// {
+//   責務: [test_decision_metrics: 着手の指標が手計算と一致し、救出率と包含率が件数の割合になることを確かめる],
+//   処理: [1: 真の価値を手の添字とし、選んだ手と候補から後悔の内訳を求める 2: 救出と包含の判定 3: 集計の割合]
+// }
+void test_decision_metrics() {
+    const Position start = Position::startpos();
+    const std::vector<Move> moves = generate_legal_moves(start);
+    std::vector<double> values(moves.size());
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        values[i] = static_cast<double>(i);
+    }
+    // 候補は添字 3, 7, 2。選んだ手は候補の 3（真の値 3）、抽出内の最善は 7
+    CatPawOutcome outcome;
+    outcome.candidates = {3, 7, 2};
+    for (std::size_t index : outcome.candidates) {
+        CatPawArmStats arm;
+        arm.move = moves[index];
+        outcome.arms.push_back(arm);
+    }
+    outcome.result.best_move = moves[3];
+    const CatPawDecisionMetrics metrics = analyze_cat_paw_decision(outcome, moves, values, 3);
+    const double last = static_cast<double>(moves.size() - 1);
+    assert(std::fabs(metrics.total_regret - (last - 3.0)) < 1e-9);
+    assert(std::fabs(metrics.sampling_regret - (last - 7.0)) < 1e-9);
+    assert(std::fabs(metrics.evaluation_regret - 4.0) < 1e-9);
+    assert(std::fabs(metrics.total_regret - (metrics.sampling_regret + metrics.evaluation_regret)) < 1e-9);
+    assert(std::fabs(metrics.candidate_luck - (7.0 - expected_sample_best(values, 3))) < 1e-9);
+    assert(!metrics.best_in_sample);
+    assert(!metrics.rescued);
+
+    // 選んだ手が抽出内の最善と同じなら救出
+    outcome.result.best_move = moves[7];
+    const CatPawDecisionMetrics rescued = analyze_cat_paw_decision(outcome, moves, values, 0);
+    assert(rescued.rescued);
+    assert(std::fabs(rescued.evaluation_regret) < 1e-9);
+
+    // 集計: 救出 1 件・非救出 1 件なら救出率 0.5、包含率 0.5
+    const std::vector<CatPawDecisionMetrics> decisions{metrics, rescued};
+    const CatPawKSummary summary = summarize_decisions(decisions);
+    assert(summary.decisions == 2);
+    assert(std::fabs(summary.rescue_rate - 0.5) < 1e-9);
+    assert(std::fabs(summary.inclusion_rate - 0.0) < 1e-9);
+    assert(summarize_decisions({}).decisions == 0);
+
+    // 候補が空や合法手と不一致なら拒否
+    CatPawOutcome empty;
+    expect_throws([&] { (void)analyze_cat_paw_decision(empty, moves, values, 1); });
+    expect_throws([&] { (void)analyze_cat_paw_decision(outcome, moves, std::vector<double>{1.0}, 1); });
+}
+
+// {
+//   責務: [test_k_sweep_summary: K ごとの集計が ks の順に返り、K=1 では救出率が 1 になることを確かめる],
+//   処理: [1: 2 局面・ks={1,2} で集計する 2: K=1 は候補が 1 手なので救出率 1 3: 件数が局面数と一致する 4: oracle が空なら拒否]
+// }
+void test_k_sweep_summary() {
+    const Position start = Position::startpos();
+    const std::vector<std::vector<Position>> cases{{start}, {start}};
+    CatPawConfig base;
+    base.trials = 8;
+    base.rollout_cap = 8;
+    const std::vector<std::uint32_t> ks{1, 2};
+    const TrueValueOracle oracle = [](const Position&, const std::vector<Move>& moves) {
+        std::vector<double> values(moves.size());
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            values[i] = static_cast<double>(i % 7);
+        }
+        return values;
+    };
+    const std::vector<KSweepRow> rows =
+        run_k_sweep_summary(std::span<const std::vector<Position>>(cases), SearchLimits{}, base, ks, oracle);
+    assert(rows.size() == 2);
+    assert(rows[0].k == 1 && rows[1].k == 2);
+    assert(rows[0].summary.decisions == 2);
+    assert(std::fabs(rows[0].summary.rescue_rate - 1.0) < 1e-9);
+    assert(std::fabs(rows[0].summary.mean_evaluation_regret) < 1e-9);
+    assert(rows[1].summary.decisions == 2);
+    expect_throws([&] {
+        (void)run_k_sweep_summary(std::span<const std::vector<Position>>(cases), SearchLimits{}, base, ks, nullptr);
+    });
+}
+
 } // namespace
 
 int main() {
@@ -347,5 +466,8 @@ int main() {
     test_expected_sample_best();
     test_regret_and_rescue();
     test_registry_and_league();
+    test_presets_and_random_pick();
+    test_decision_metrics();
+    test_k_sweep_summary();
     return 0;
 }

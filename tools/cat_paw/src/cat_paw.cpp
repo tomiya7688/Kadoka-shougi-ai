@@ -329,7 +329,8 @@ std::vector<std::size_t> choose_candidates(const Position& position, const std::
     "choose_candidates で候補を決め、先頭を fallback として確保する",
     "試行 t を候補 t mod n へ割り当て、履歴つき rollout を行って合計と回数を更新する",
     "各試行の前と rollout の各手の前に中断旗と時間上限を確かめ、中断された rollout の結果は捨てる",
-    "完了回数 1 以上の候補のうち平均が最大の手を返す。同点は先頭。無ければ fallback を返す"
+    "完了回数 1 以上の候補のうち平均が最大の手を返す。同点は先頭。無ければ fallback を返す",
+    "random_pick が true なら rollout を行わず、候補から乱数で 1 手を選んで返す"
   ],
   "引数": {
     "position": "探索対象の局面",
@@ -359,7 +360,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
     const TerminalPositionResult root_terminal = adjudicate_terminal_position(position);
     if (root_terminal.status != TerminalPositionStatus::Ongoing) {
         outcome.stop = "terminal";
-        outcome.result.info = "pure_best_of_random_k_v1 stop=terminal";
+        outcome.result.info = config.preset_id + " stop=terminal";
         return outcome;
     }
 
@@ -367,7 +368,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
     const std::vector<Move> moves = generate_legal_moves(position);
     if (moves.empty()) {
         outcome.stop = "no_legal_moves";
-        outcome.result.info = "pure_best_of_random_k_v1 stop=no_legal_moves";
+        outcome.result.info = config.preset_id + " stop=no_legal_moves";
         return outcome;
     }
 
@@ -382,6 +383,17 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
     }
     outcome.result.best_move = moves[outcome.candidates.front()];
     outcome.result.depth = 1;
+
+    // 参照個体（random_pick）は評価を行わず、抽出した候補から seed の乱数で 1 手を選ぶ
+    if (config.random_pick) {
+        const std::size_t pick = sample_uniform_subset(outcome.arms.size(), 1, config.seed).front();
+        outcome.result.best_move = outcome.arms[pick].move;
+        outcome.result.nodes = 0;
+        outcome.stop = "random_pick";
+        outcome.result.info = config.preset_id + " stop=random_pick k=" + std::to_string(config.k) +
+                              " candidates=" + std::to_string(outcome.arms.size());
+        return outcome;
+    }
 
     // node_limit が無ければ既定の rollout 数を上限にし、探索を必ず終わらせる
     const std::uint64_t budget = limits.node_limit.value_or(config.trials);
@@ -436,7 +448,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
     }
     outcome.result.nodes = trials;
     outcome.stop = stop;
-    outcome.result.info = "pure_best_of_random_k_v1 stop=" + stop + " k=" + std::to_string(config.k) +
+    outcome.result.info = config.preset_id + " stop=" + stop + " k=" + std::to_string(config.k) +
                           " candidates=" + std::to_string(arm_count) + " trials=" + std::to_string(trials);
     return outcome;
 }
@@ -589,6 +601,9 @@ CatPawEngine::CatPawEngine(CatPawConfig config) : config_(config) {
     if (config_.k == 0) {
         throw std::invalid_argument("cat paw candidate count K must be at least 1");
     }
+    if (config_.preset_id.empty()) {
+        throw std::invalid_argument("cat paw preset_id must not be empty");
+    }
 }
 
 /*
@@ -598,7 +613,7 @@ CatPawEngine::CatPawEngine(CatPawConfig config) : config_(config) {
 }
 */
 std::string CatPawEngine::name() const {
-    return "pure_best_of_random_k_v1";
+    return config_.preset_id;
 }
 
 /*
@@ -674,6 +689,214 @@ void CatPawEngine::clear_cancel() noexcept {
 */
 bool CatPawEngine::cancel_requested() const noexcept {
     return cancel_.load(std::memory_order_relaxed);
+}
+
+/*
+{
+  "責務": { "cat_paw_preset": "Registry の研究 preset ID から猫の手の設定を作る（Pure 参照個体・Safe Paw を含む、#353）" },
+  "処理": [
+    "pure_best_of_random_k_v1 は公式既定の設定を返す",
+    "pure_random_root_subsampling_v1 は random_pick を true にし、評価を行わない",
+    "pure_random_k_deep_search_v1 は K を 2 にし、同じ予算を少数候補へ集中させる（暫定値、#353）",
+    "pure_candidate_rescue_v1 は Safe Paw（safe_paw を true）の研究 preset とする",
+    "未知の ID は拒否する"
+  ],
+  "引数": { "preset_id": "Registry の研究 preset ID" },
+  "戻り値": { "config": "preset_id を設定した猫の手の設定" },
+  "エラー": { "std::invalid_argument": "未知の preset_id" }
+}
+*/
+CatPawConfig cat_paw_preset(std::string_view preset_id) {
+    CatPawConfig config;
+    if (preset_id == "pure_best_of_random_k_v1") {
+        // 公式既定のまま
+    } else if (preset_id == "pure_random_root_subsampling_v1") {
+        config.random_pick = true;
+    } else if (preset_id == "pure_random_k_deep_search_v1") {
+        config.k = 2; // 暫定値 #353
+    } else if (preset_id == "pure_candidate_rescue_v1") {
+        config.safe_paw = true;
+    } else {
+        throw std::invalid_argument("unknown cat paw preset: " + std::string(preset_id));
+    }
+    config.preset_id = std::string(preset_id);
+    return config;
+}
+
+/*
+{
+  "責務": { "analyze_cat_paw_decision": "猫の手の 1 回の着手を、全合法手の真の価値と照らして指標にする（#353）" },
+  "処理": [
+    "best_move の合法手列内の位置を探し、その真の価値を選んだ値とする",
+    "候補の真の価値の最大を抽出内の最善値とし、全合法手の最大を真の最善値とする",
+    "decompose_regret で後悔を分け、candidate_luck と救出の有無を求める"
+  ],
+  "引数": {
+    "outcome": "run_cat_paw の結果（candidates と best_move を使う）",
+    "moves": "根の合法手（outcome.candidates の添字と同じ列）",
+    "true_values": "合法手ごとの真の価値（moves と同じ順）",
+    "k": "期待値の計算に使う K。0 なら候補数"
+  },
+  "戻り値": { "metrics": "着手の指標" },
+  "エラー": { "std::invalid_argument": "列の長さが違う、候補が空、または best_move が合法手に無い" }
+}
+*/
+CatPawDecisionMetrics analyze_cat_paw_decision(const CatPawOutcome& outcome, const std::vector<Move>& moves,
+                                               std::span<const double> true_values, std::size_t k) {
+    if (moves.empty() || moves.size() != true_values.size()) {
+        throw std::invalid_argument("moves and true_values must have the same non-zero size");
+    }
+    if (outcome.candidates.empty()) {
+        throw std::invalid_argument("cat paw outcome has no candidates");
+    }
+    // 選んだ手の合法手列内の位置を探す（Move に == が無いため全フィールドを比べる）
+    const Move& selected_move = outcome.result.best_move;
+    std::size_t selected_index = moves.size();
+    for (std::size_t index = 0; index < moves.size(); ++index) {
+        const Move& candidate = moves[index];
+        if (candidate.from == selected_move.from && candidate.to == selected_move.to &&
+            candidate.drop_piece == selected_move.drop_piece && candidate.promote == selected_move.promote) {
+            selected_index = index;
+            break;
+        }
+    }
+    if (selected_index == moves.size()) {
+        throw std::invalid_argument("cat paw best move is not a legal move of the position");
+    }
+    double best_sampled = -std::numeric_limits<double>::infinity();
+    for (std::size_t index : outcome.candidates) {
+        if (index >= moves.size()) {
+            throw std::invalid_argument("cat paw candidate index is out of range");
+        }
+        best_sampled = std::max(best_sampled, true_values[index]);
+    }
+    const double true_best = *std::max_element(true_values.begin(), true_values.end());
+    const double selected = true_values[selected_index];
+    const RegretDecomposition regret = decompose_regret(true_best, best_sampled, selected);
+
+    constexpr double kSameValueTolerance = 1e-9; // 同値とみなす許容差
+    CatPawDecisionMetrics metrics;
+    metrics.total_regret = regret.total;
+    metrics.sampling_regret = regret.sampling;
+    metrics.evaluation_regret = regret.evaluation;
+    metrics.candidate_luck = candidate_luck(best_sampled, true_values, k == 0 ? outcome.candidates.size() : k);
+    metrics.best_in_sample = std::fabs(best_sampled - true_best) <= kSameValueTolerance;
+    metrics.rescued = std::fabs(selected - best_sampled) <= kSameValueTolerance;
+    return metrics;
+}
+
+/*
+{
+  "責務": { "summarize_decisions": "同じ K の着手判断の指標を平均し、抽出の包含率と救出率を求める（#353）" },
+  "処理": ["各指標の平均を取る", "best_in_sample と rescued の割合を求める", "件数が 0 なら全て 0 を返す"],
+  "引数": { "decisions": "同じ K の着手判断の指標" },
+  "戻り値": { "summary": "集計結果" }
+}
+*/
+CatPawKSummary summarize_decisions(std::span<const CatPawDecisionMetrics> decisions) {
+    CatPawKSummary summary;
+    if (decisions.empty()) {
+        return summary;
+    }
+    std::size_t included = 0;
+    std::size_t rescued = 0;
+    for (const CatPawDecisionMetrics& metrics : decisions) {
+        summary.mean_total_regret += metrics.total_regret;
+        summary.mean_sampling_regret += metrics.sampling_regret;
+        summary.mean_evaluation_regret += metrics.evaluation_regret;
+        summary.mean_candidate_luck += metrics.candidate_luck;
+        included += metrics.best_in_sample ? 1 : 0;
+        rescued += metrics.rescued ? 1 : 0;
+    }
+    const double count = static_cast<double>(decisions.size());
+    summary.decisions = decisions.size();
+    summary.mean_total_regret /= count;
+    summary.mean_sampling_regret /= count;
+    summary.mean_evaluation_regret /= count;
+    summary.mean_candidate_luck /= count;
+    summary.inclusion_rate = static_cast<double>(included) / count;
+    summary.rescue_rate = static_cast<double>(rescued) / count;
+    return summary;
+}
+
+/*
+{
+  "責務": { "run_k_sweep_summary": "複数の局面で K を並べて猫の手を実行し、K ごとに着手指標を集計する（K sweep の集計、#353）" },
+  "処理": [
+    "各局面の合法手と真の価値を oracle で一度求める。終端や合法手が無い局面は飛ばす",
+    "ks の各 K について run_cat_paw を行い、候補が空でなければ analyze_cat_paw_decision で指標を取る",
+    "K ごとに summarize_decisions で集計し、ks の順に返す"
+  ],
+  "引数": {
+    "cases": "局面履歴の列。各要素の末尾が探索する局面",
+    "limits": "探索の上限",
+    "base": "k 以外の設定",
+    "ks": "試す K の列（各値は 1 以上）",
+    "oracle": "真の価値の基準"
+  },
+  "戻り値": { "rows": "K ごとの集計。ks と同じ順" },
+  "副作用": { "なし": "局面・履歴は変更しない" },
+  "エラー": { "std::invalid_argument": "ks に 0 がある、履歴が空、または oracle が空・値の数が合わない" }
+}
+*/
+std::vector<KSweepRow> run_k_sweep_summary(std::span<const std::vector<Position>> cases, const SearchLimits& limits,
+                                           const CatPawConfig& base, std::span<const std::uint32_t> ks,
+                                           const TrueValueOracle& oracle) {
+    if (!oracle) {
+        throw std::invalid_argument("cat paw k sweep needs a true value oracle");
+    }
+    for (std::uint32_t k : ks) {
+        if (k == 0) {
+            throw std::invalid_argument("cat paw candidate count K must be at least 1");
+        }
+    }
+    // 局面ごとの合法手と真の価値は K によらないので一度だけ求める
+    struct PreparedCase {
+        std::vector<Move> moves;
+        std::vector<double> values;
+    };
+    std::vector<PreparedCase> prepared;
+    prepared.reserve(cases.size());
+    for (const std::vector<Position>& history : cases) {
+        if (history.empty()) {
+            throw std::invalid_argument("cat paw k sweep case history must not be empty");
+        }
+        const Position& position = history.back();
+        PreparedCase item;
+        if (adjudicate_terminal_position(position).status == TerminalPositionStatus::Ongoing) {
+            item.moves = generate_legal_moves(position);
+        }
+        if (!item.moves.empty()) {
+            item.values = oracle(position, item.moves);
+            if (item.values.size() != item.moves.size()) {
+                throw std::invalid_argument("cat paw oracle must return one value per legal move");
+            }
+        }
+        prepared.push_back(std::move(item));
+    }
+
+    static const std::atomic<bool> never_cancelled{false};
+    std::vector<KSweepRow> rows;
+    rows.reserve(ks.size());
+    for (std::uint32_t k : ks) {
+        CatPawConfig config = base;
+        config.k = k;
+        std::vector<CatPawDecisionMetrics> decisions;
+        for (std::size_t index = 0; index < cases.size(); ++index) {
+            const PreparedCase& item = prepared[index];
+            if (item.moves.empty()) {
+                continue;
+            }
+            const std::span<const Position> history(cases[index].data(), cases[index].size());
+            const CatPawOutcome outcome = run_cat_paw(history.back(), history, limits, config, never_cancelled);
+            if (outcome.candidates.empty()) {
+                continue;
+            }
+            decisions.push_back(analyze_cat_paw_decision(outcome, item.moves, item.values, 0));
+        }
+        rows.push_back(KSweepRow{k, summarize_decisions(decisions)});
+    }
+    return rows;
 }
 
 } // namespace kadoka::shogi::cat_paw
