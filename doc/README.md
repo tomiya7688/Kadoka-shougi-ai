@@ -94,6 +94,7 @@
 | [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)     | 再評価する局面の優先順位付け                           |
 | [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)   | 複数のAI backend による再評価と RelabelRecord      |
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                               |
+| [夜のおばけ なな v1](ai/OBAKE_NANA_V1.md)                              | 昼夜周期で外出と帰宅を繰り返す公式AIの基本版（#467）       |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                            |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索                  |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                            | seed付き候補順で、評価値0以上の最初の手を即採用する選択器          |
