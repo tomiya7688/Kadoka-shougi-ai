@@ -171,7 +171,7 @@ class MerrySlimeEngine final : public shogi::Engine {
     // {
     //   責務: [search: SearchLimitsを受けて根候補から1手を選ぶ],
     //   処理: [1: 合法手が無ければ Resign を返す] [2: depth_limit・node_limit を設定の予算に上書きする（小さい方）]
-    //   [3: 候補ごとに中断旗と時間上限を確かめる（Strict では時間上限を無視する）] [4: 統合し selector で選ぶ] [5: 打ち切りで1つも評価できなければ合法手の決定的先頭],
+    //   [3: 候補ごとに中断旗を確かめ、SearchStopGate（InferenceStopPolicyの時間停止）で時間上限を確かめる（Strict では時間上限を外す）] [4: 統合し selector で選ぶ] [5: 打ち切りで1つも評価できなければ合法手の決定的先頭],
     //   引数: [position: 探索対象] [limits: 時間・ノード・深さの上限],
     //   戻り値: [result: 選んだ手と統合スコア（cp相当×100の整数）],
     //   副作用: [telemetry を更新する。randomizer>0 のときだけ乱数を使い、乱数は呼び出しごとに seed から作り直す]

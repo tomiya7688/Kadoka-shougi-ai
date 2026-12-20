@@ -1,10 +1,10 @@
 #include "kadoka/merry_slime/merry_slime_engine.hpp"
 
+#include "kadoka/merry_slime/stop_gate.hpp"
 #include "kadoka/move_selector/move_selector.hpp"
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -154,22 +154,27 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
     std::int64_t node_limit = config_.node_limit_per_candidate;
     if (limits.node_limit && *limits.node_limit >= 1)
         node_limit = std::min<std::int64_t>(node_limit, static_cast<std::int64_t>(*limits.node_limit));
-    // Strict は時間に依存しないため、時間上限を無視する。
-    const bool use_time = limits.time_limit.has_value() && config_.determinism == DeterminismLevel::Logical;
-    const auto deadline = std::chrono::steady_clock::now() + limits.time_limit.value_or(std::chrono::milliseconds{0});
+    // Strict は時間に依存しないため、時間上限を外して停止方針へ渡す。
+    shogi::SearchLimits stop_limits = limits;
+    if (config_.determinism == DeterminismLevel::Strict)
+        stop_limits.time_limit.reset();
+    SearchStopGate stop_gate(stop_limits, shogi::ai_package::steady_millisecond_clock());
 
     std::vector<move_selector::ScoredMove> scored;
     std::vector<double> fused_values;
     telemetry_.stop_reason = "complete";
+    std::uint64_t attempts = 0;
     for (const shogi::Move& move : moves) {
         if (cancel_.load()) {
             telemetry_.stop_reason = "cancel";
             break;
         }
-        if (use_time && std::chrono::steady_clock::now() >= deadline) {
+        // 時間上限は既存の停止方針（InferenceStopPolicy）の時間停止で判定する。
+        if (stop_gate.check(attempts).stop) {
             telemetry_.stop_reason = "time_limit";
             break;
         }
+        ++attempts;
         std::vector<score_fusion::FusionInput> inputs;
         for (const auto& scorer : scorers_)
             inputs.push_back(scorer->score(position, move, depth, node_limit));

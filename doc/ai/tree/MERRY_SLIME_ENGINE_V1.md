@@ -27,8 +27,15 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 - `depth_limit`: 設定の深さとの小さい方を使います。
 - `node_limit`: 候補ごとのノード上限との小さい方を使います。
-- `time_limit`: 候補ごとに確かめ、超過なら評価済みの候補だけで選びます。1つも無ければ合法手の決定的先頭です。Strict では無視します。
+- `time_limit`: 候補ごとに `SearchStopGate` で確かめ、超過なら評価済みの候補だけで選びます。1つも無ければ合法手の決定的先頭です。Strict では無視します。負の値は 0 として扱います。
 - 外部 cancel: `request_cancel()` が常に有効です（`inf` でも受け付けます）。
+
+## SearchLimits と InferenceStopPolicy の接続（Issue #16）
+
+`SearchStopGate`（`tools/merry_slime/include/kadoka/merry_slime/stop_gate.hpp`）が `SearchLimits::time_limit` を `ai_package::InferenceStopPolicy` の時間停止（budget=time_limit、margin=0）へ写します。候補を評価する前に `check()` を呼び、停止なら `stop_reason=time_limit` で打ち切ります。時計は `steady_millisecond_clock()` を使い、テストでは差し替えます。
+
+- 推論回数停止と確信度停止は未接続です。`check()` が受け取る候補数は推論回数の観測として渡しますが、判定には使っていません。確信度（confidence）は後続段階で定義します。
+- `node_limit` と `depth_limit` は従来どおり設定の予算との小さい方を使います。
 
 ## randomizer と決定論モード
 
@@ -46,6 +53,10 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 `tools/merry_slime/.../nnue_value_prior.hpp`: 小さい単層NNUE風value（CPU・float）。特徴量は手番側視点の盤（相対色2×駒種14×81マス）と持ち駒（2×7）で、clipped ReLU の後に出力重みで内積します。`NnueWeights::load`（テキスト形式 `KMNNUE1 <hidden>`）で重みを読み込みます。学習は行いません。`NnueValuePrior` は着手後の局面の評価を符号反転して根視点の `FusionInput` にします。加算順が固定のため、同一build・同一入力で同じ値です。テストは `tests/merry_slime_nnue_prior_test.cpp`（往復・不正入力・再現性）です。Expert・Novelty・Scout の実体は main に無く、Issue #16 の後続段階です。
 
+## 停止判定の検査
+
+`tests/merry_slime_stop_gate_test.cpp`: 上限なしで常に継続すること、時間上限が時間停止として働くこと（9msで継続・10msで停止）、負の上限が即時停止になることを、偽の時計で確かめます。
+
 ## 未達（後続）
 
-NNUE重みの学習と配布（Issue #16）・TT・静止探索・confidence/con adapter・MLモデル接続・定跡実体・Dataset Registry 連携・ベンチ昇格ゲートは #16 の後続段階です。
+NNUE重みの学習と配布（Issue #16）・TT・静止探索・confidence/con adapter（推論回数・確信度停止の接続を含む、Issue #16）・MLモデル接続・定跡実体・Dataset Registry 連携・ベンチ昇格ゲートは #16 の後続段階です。
