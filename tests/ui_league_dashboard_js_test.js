@@ -107,6 +107,46 @@ test("headless の JSONL 取り込み", () => {
   assert.throws(() => M.parseMatchJsonl("not json"));
 });
 
+test("Elo: 初回更新は K=32 の値と一致し、合計 Rating は保存される", () => {
+  const r = M.computeRatings([{ id: "a" }, { id: "b" }], [{ sente: "a", gote: "b", result: "win_sente" }], "elo");
+  assert.strictEqual(r.a.rating, 1516);
+  assert.strictEqual(r.b.rating, 1484);
+  assert.strictEqual(r.a.rd, null);
+  const s = M.computeRatings(bundle.participants, bundle.matches, "elo");
+  const total = Object.values(s).reduce((acc, x) => acc + x.rating, 0);
+  assert.ok(Math.abs(total - 1500 * bundle.participants.length) < 1e-6);
+});
+test("Glicko-2: Glickman の例題（1500/200/0.06、τ=0.5）と一致する", () => {
+  // 出典: Glickman (2013) Glicko-2 の worked example。期待値は 1464.06・RD 151.52・σ 0.05999。
+  const u = M.glicko2Update({ rating: 1500, rd: 200, sigma: 0.06 }, [{ rating: 1400, rd: 30, s: 1 }, { rating: 1550, rd: 100, s: 0 }, { rating: 1700, rd: 300, s: 0 }], M.GLICKO2_TAU);
+  assert.ok(Math.abs(u.rating - 1464.06) < 0.01 && Math.abs(u.rd - 151.52) < 0.01 && Math.abs(u.sigma - 0.05999) < 0.00001);
+  const r = M.computeRatings([{ id: "a" }, { id: "b" }], [{ sente: "a", gote: "b", result: "win_sente" }], "glicko2");
+  assert.ok(Math.abs(r.a.rating - 1662.311) < 0.01 && Math.abs(r.a.rd - 290.319) < 0.01 && r.a.games === 1);
+});
+test("同梱サンプルで Elo・Glicko-2 を計算し、RD の下限と対局数を検査する", () => {
+  const expected = bundle.matches.filter((m) => M.scoreOf(m, m.sente) !== null).length;
+  for (const method of ["glicko1", "elo", "glicko2"]) {
+    const r = M.computeRatings(bundle.participants, bundle.matches, method);
+    const games = Object.values(r).reduce((acc, x) => acc + x.games, 0);
+    assert.strictEqual(games, expected * 2, method);
+    for (const x of Object.values(r)) {
+      assert.ok(Number.isFinite(x.rating), method);
+      if (method === "elo") assert.strictEqual(x.rd, null);
+      else assert.ok(x.rd >= 30, method);
+    }
+  }
+  const rows = M.buildRanking(bundle, { method: "elo" });
+  assert.strictEqual(rows[0].rank, 1);
+  assert.ok(rows.every((r, i) => i === 0 || rows[i - 1].rating >= r.rating));
+});
+test("TrueSkill 風と Bayesian paired は依存先が無いため拒否する（#323）", () => {
+  assert.throws(() => M.computeRatings(bundle.participants, bundle.matches, "trueskill"), /#323/);
+  assert.throws(() => M.computeRatings(bundle.participants, bundle.matches, "bayes_paired"), /#323/);
+  assert.ok(M.validateLeagueConfig(Object.assign({}, M.buildLeagueConfig(bundle, { versionSelect: "latest" }), { rating_method: "elo" })).ok);
+  assert.ok(M.validateLeagueConfig(Object.assign({}, M.buildLeagueConfig(bundle, { versionSelect: "latest" }), { rating_method: "glicko2" })).ok);
+  assert.ok(!M.validateLeagueConfig(Object.assign({}, M.buildLeagueConfig(bundle, { versionSelect: "latest" }), { rating_method: "bayes_paired" })).ok);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n" + e.stack); }

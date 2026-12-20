@@ -49,11 +49,11 @@ participant の同一性は `participantKey` が、ai_id・checkpoint・config h
 
 ## 統計
 
-Rating は Glicko-1 形式で、[Rating Store](../ai/LEAGUE_RATING_STORE_V1.md) と同じ式（初期 1500・RD 350・RD 下限 30）です。勝率は Wilson 区間、再現可能な bootstrap 区間も用意します。30 局未満、または区間が 50% をまたぐ時は警告を出し、少数局の全勝を確定扱いにしません。
+Rating の既定は Glicko-1 形式で、[Rating Store](../ai/LEAGUE_RATING_STORE_V1.md) と同じ式（初期 1500・RD 350・RD 下限 30）です。`computeRatings(participants, matches, method)` と `buildRanking(bundle, {method})` で方式を切り替えます。方式は `glicko1`（既定）・`elo`（K=32。RD は持たないため null。区間は出さない）・`glicko2`（Glickman 2013、τ=0.5、初期 σ=0.06）です。Elo の K、Glicko-2 の τ と初期 σ は暫定で、League での確定は #323 の後続で決めます。TrueSkill 風・Bayesian paired は拒否します（#323）。現時点で、順位表以外（AI 詳細・Rating グラフ・版表など）は既定の glicko1 で計算します（#323）。勝率は Wilson 区間、再現可能な bootstrap 区間も用意します。30 局未満、または区間が 50% をまたぐ時は警告を出し、少数局の全勝を確定扱いにしません。
 
 ## 未達・今後（Issue 番号つき）
 
-- Elo・Glicko-2・TrueSkill 風・Bayesian paired 方式の追加（#323。v1 は Glicko-1 だけで、他方式の指定は拒否します）。
+- TrueSkill 風・Bayesian paired 方式の追加（#323。依存先の定義が無いため、指定は拒否のままです）。Elo・Glicko-2 は実装済みです。
 - League の実行・pause/resume の実処理、worker 状態の供給（#302 の League 本体に依存。GUI は契約の JSON と制御要求だけを扱います）。
 - 「この対局群を dataset へ送る」導線（#323 で将来検討。来歴の項目の用意までです）。
 - UI Analyzer による画面の自動検査への登録（#103）。

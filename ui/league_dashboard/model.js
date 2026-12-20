@@ -2,8 +2,8 @@
 // 入力は LeagueBundle（doc/ui/LEAGUE_DASHBOARD_V1.md）。League 本体（#302）が無くても、この形の JSON を渡せば動きます。
 "use strict";
 
-// 利用できる Rating 方式。v1 は Glicko-1 形式だけを実装し、他は #323 の後続で追加する。
-const RATING_METHODS = ["glicko1"];
+// 利用できる Rating 方式。glicko1（既定）・elo・glicko2 を実装する。TrueSkill 風と Bayesian paired は依存先の定義が無いため拒否のまま（#323）。
+const RATING_METHODS = ["glicko1", "elo", "glicko2"];
 // ハードウェア比較の別 benchmark（混ぜない）。
 const BENCHMARK_MODES = ["same_hardware", "native_hardware", "same_wallclock", "cost_normalized"];
 // 標本が少ない時の警告に使う対局数の下限。
@@ -12,6 +12,12 @@ const MIN_GAMES = 30;
 const INITIAL_RATING = 1500;
 const INITIAL_RD = 350;
 const MIN_RD = 30;
+// Elo の K 値（1 局あたりの最大変動）。標準的な値だが、League での確定値は未定のため暫定（#323）。
+const ELO_K = 32;
+// Glicko-2 の尺度変換係数・初期ボラティリティ・τ（システム定数）。暫定値の確定は #323。
+const GLICKO2_SCALE = 173.7178;
+const GLICKO2_INITIAL_SIGMA = 0.06;
+const GLICKO2_TAU = 0.5;
 
 // 組み込みの League プリセット。
 const BUILTIN_PRESETS = [
@@ -115,35 +121,133 @@ function scoreOf(m, id) {
 
 /*
 {
-  "責務": { "computeRatings": "対局を順に再生し、Glicko-1 形式で Rating・RD・履歴を求める" },
-  "処理": ["全員を 1500/350 で開始する", "各局を対局前の値から同時に更新する", "RD は 30 以上に保つ"],
-  "引数": { "participants": "参加者配列", "matches": "対局配列", "method": "Rating 方式（glicko1 のみ）" },
-  "戻り値": { "ratings": "id から {rating, rd, games} への Map 風オブジェクト" },
-  "エラー": { "未対応方式": "Error を投げる" }
+  "責務": { "glicko1Step": "Glicko-1 形式で 1 局分の更新値を求める" },
+  "処理": ["相手の RD で勝率の重みを補正する", "期待値と精度から新しい Rating と RD を求める", "RD は MIN_RD 以上に保つ"],
+  "引数": { "me": "自分の {rating, rd, games}", "opp": "相手の {rating, rd, games}（対局前の値）", "s": "自分の得点（1・0.5・0）" },
+  "戻り値": { "state": "更新後の {rating, rd, games}" }
+}
+*/
+function glicko1Step(me, opp, s) {
+  const q = Math.LN10 / 400;
+  const go = 1 / Math.sqrt(1 + (3 * q * q * opp.rd * opp.rd) / (Math.PI * Math.PI));
+  const e = 1 / (1 + Math.pow(10, (-go * (me.rating - opp.rating)) / 400));
+  const d2inv = q * q * go * go * e * (1 - e);
+  const prec = 1 / (me.rd * me.rd) + d2inv;
+  return { rating: me.rating + (q / prec) * go * (s - e), rd: Math.max(MIN_RD, Math.sqrt(1 / prec)), games: me.games + 1 };
+}
+
+/*
+{
+  "責務": { "eloStep": "Elo 方式で 1 局分の更新値を求める（RD は持たないので null）" },
+  "処理": ["期待得点 E = 1/(1+10^((相手-自分)/400)) を求める", "rating += K × (s − E) で更新する", "K は ELO_K（暫定、#323）"],
+  "引数": { "me": "自分の {rating, games}", "opp": "相手の {rating, games}（対局前の値）", "s": "自分の得点（1・0.5・0）" },
+  "戻り値": { "state": "更新後の {rating, rd: null, games}" }
+}
+*/
+function eloStep(me, opp, s) {
+  const e = 1 / (1 + Math.pow(10, (opp.rating - me.rating) / 400));
+  return { rating: me.rating + ELO_K * (s - e), rd: null, games: me.games + 1 };
+}
+
+/*
+{
+  "責務": { "glicko2Update": "Glicko-2（Glickman 2013）の 1 回の評価期間の更新を行う" },
+  "処理": ["1500 基準の μ と φ に変換する", "v と Δ を求め、Illinois 法で新しいボラティリティ σ' を求める", "φ・μ を更新して元の尺度へ戻す", "φ は MIN_RD/尺度 以上に保つ（RD 30 以上の契約）"],
+  "引数": { "me": "自分の {rating, rd, sigma}", "opps": "[{rating, rd, s}]（対局前の相手の値と得点）", "tau": "τ（システム定数）" },
+  "戻り値": { "state": "更新後の {rating, rd, sigma}" }
+}
+*/
+function glicko2Update(me, opps, tau) {
+  const g = (phi) => 1 / Math.sqrt(1 + (3 * phi * phi) / (Math.PI * Math.PI));
+  const mu = (me.rating - INITIAL_RATING) / GLICKO2_SCALE;
+  const phi = me.rd / GLICKO2_SCALE;
+  let vInv = 0;
+  let deltaSum = 0;
+  for (const o of opps) {
+    const gj = g(o.rd / GLICKO2_SCALE);
+    const ej = 1 / (1 + Math.exp(-gj * (mu - (o.rating - INITIAL_RATING) / GLICKO2_SCALE)));
+    vInv += gj * gj * ej * (1 - ej);
+    deltaSum += gj * (o.s - ej);
+  }
+  const v = 1 / vInv;
+  const delta = v * deltaSum;
+  // σ' を求める関数（Glickman の f(x)）。引数: x 対数化したσ²。
+  const f = (x) => {
+    const ex = Math.exp(x);
+    const d2 = delta * delta;
+    const p2 = phi * phi;
+    return (ex * (d2 - p2 - v - ex)) / (2 * Math.pow(p2 + v + ex, 2)) - (x - Math.log(me.sigma * me.sigma)) / (tau * tau);
+  };
+  const a = Math.log(me.sigma * me.sigma);
+  let A = a;
+  let B;
+  if (delta * delta > phi * phi + v) {
+    B = Math.log(delta * delta - phi * phi - v);
+  } else {
+    let k = 1;
+    while (f(a - k * tau) < 0) k++;
+    B = a - k * tau;
+  }
+  let fA = f(A);
+  let fB = f(B);
+  while (Math.abs(B - A) > 1e-6) {
+    const C = A + ((A - B) * fA) / (fB - fA);
+    const fC = f(C);
+    if (fC * fB <= 0) {
+      A = B;
+      fA = fB;
+    } else {
+      fA = fA / 2;
+    }
+    B = C;
+    fB = fC;
+  }
+  const sigmaNew = Math.exp(A / 2);
+  const phiStar = Math.sqrt(phi * phi + sigmaNew * sigmaNew);
+  const phiNew = Math.max(MIN_RD / GLICKO2_SCALE, 1 / Math.sqrt(1 / (phiStar * phiStar) + 1 / v));
+  const muNew = mu + phiNew * phiNew * deltaSum;
+  return { rating: GLICKO2_SCALE * muNew + INITIAL_RATING, rd: GLICKO2_SCALE * phiNew, sigma: sigmaNew };
+}
+
+/*
+{
+  "責務": { "computeRatings": "対局を順に再生し、指定方式で Rating・RD・対局数を求める" },
+  "処理": ["全員を初期値（1500。RD は glicko1/glicko2 で 350、elo は null）で開始する", "各局を対局前の値から同時に更新する（方式ごとの step を使う）", "glicko1 と glicko2 の RD は 30 以上に保つ"],
+  "引数": { "participants": "参加者配列", "matches": "対局配列", "method": "Rating 方式（glicko1 既定・elo・glicko2。TrueSkill 風と Bayesian paired は #323 で拒否）" },
+  "戻り値": { "ratings": "id から {rating, rd, games}（glicko2 は sigma も含む）への Map 風オブジェクト" },
+  "エラー": { "未対応方式": "Error を投げる（#323）" }
 }
 */
 function computeRatings(participants, matches, method) {
   if (method && !RATING_METHODS.includes(method)) throw new Error("未対応の Rating 方式です: " + method + "（#323）");
-  const q = Math.LN10 / 400;
-  const g = (rd) => 1 / Math.sqrt(1 + (3 * q * q * rd * rd) / (Math.PI * Math.PI));
+  const m0 = method || "glicko1";
   const r = {};
-  for (const p of participants) r[p.id] = { rating: INITIAL_RATING, rd: INITIAL_RD, games: 0 };
-  const step = (me, opp, s) => {
-    const go = g(opp.rd);
-    const e = 1 / (1 + Math.pow(10, (-go * (me.rating - opp.rating)) / 400));
-    const d2inv = q * q * go * go * e * (1 - e);
-    const prec = 1 / (me.rd * me.rd) + d2inv;
-    return { rating: me.rating + (q / prec) * go * (s - e), rd: Math.max(MIN_RD, Math.sqrt(1 / prec)), games: me.games + 1 };
-  };
+  for (const p of participants) {
+    if (m0 === "glicko2") r[p.id] = { rating: INITIAL_RATING, rd: INITIAL_RD, sigma: GLICKO2_INITIAL_SIGMA, games: 0 };
+    else if (m0 === "elo") r[p.id] = { rating: INITIAL_RATING, rd: null, games: 0 };
+    else r[p.id] = { rating: INITIAL_RATING, rd: INITIAL_RD, games: 0 };
+  }
   for (const m of matches) {
     const a = r[m.sente];
     const b = r[m.gote];
     const sa = scoreOf(m, m.sente);
     if (!a || !b || sa === null) continue;
-    const na = step(a, b, sa);
-    const nb = step(b, a, 1 - sa);
-    r[m.sente] = na;
-    r[m.gote] = nb;
+    if (m0 === "glicko2") {
+      const na = glicko2Update(a, [{ rating: b.rating, rd: b.rd, s: sa }], GLICKO2_TAU);
+      const nb = glicko2Update(b, [{ rating: a.rating, rd: a.rd, s: 1 - sa }], GLICKO2_TAU);
+      r[m.sente] = Object.assign(na, { games: a.games + 1 });
+      r[m.gote] = Object.assign(nb, { games: b.games + 1 });
+    } else if (m0 === "elo") {
+      const na = eloStep(a, b, sa);
+      const nb = eloStep(b, a, 1 - sa);
+      r[m.sente] = na;
+      r[m.gote] = nb;
+    } else {
+      const na = glicko1Step(a, b, sa);
+      const nb = glicko1Step(b, a, 1 - sa);
+      r[m.sente] = na;
+      r[m.gote] = nb;
+    }
   }
   return r;
 }
@@ -745,6 +849,7 @@ function importHeadlessResult(participantsJson, matchesJsonl, leagueId) {
 
 const api = {
   BUILTIN_PRESETS, BENCHMARK_MODES, RATING_METHODS, MIN_GAMES, participantKey, validateBundle, parseMatchJsonl, scoreOf, computeRatings,
+  glicko1Step, eloStep, glicko2Update, GLICKO2_TAU,
   wilsonInterval, bootstrapInterval, sampleWarning, recordOf, buildRanking, previousVersionMap, bestAndLatest, versionTable, headToHead,
   versionMatrix, aiDetail, ratingGraph, detectRegressions, promotionWorkflow, hallOfFame, generatePairings, checkFairness,
   validateLeagueConfig, buildLeagueConfig, savePreset, loadPreset, liveStatus, applyControl, listMatches, matchDetail, matchProvenance,
