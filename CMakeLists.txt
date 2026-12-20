@@ -190,6 +190,12 @@ add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
+# { 責務: [kadoka_shogi_pure_reference: Pure / Reference AI 共通manifest・identity・League登録契約を提供する（Issue #317）], 依存: [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_reference tools/pure_reference/src/technique_manifest.cpp)
+target_link_libraries(kadoka_shogi_pure_reference PUBLIC kadoka_shogi_best_manifest)
+target_include_directories(kadoka_shogi_pure_reference
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_reference/include)
+
 # { 責務: [kadoka_shogi_dataset_registry: 出自と用途を検証してDataset recordを保存する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_dataset_registry tools/dataset_registry/src/dataset_registry.cpp)
 add_dependencies(kadoka_shogi_dataset_registry kadoka_rule_check)
@@ -795,6 +801,9 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
   target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
+  add_executable(pure_reference_manifest_test tests/pure_reference_manifest_test.cpp)
+  target_link_libraries(pure_reference_manifest_test PRIVATE kadoka_shogi_pure_reference)
+  add_test(NAME pure_reference_manifest_test COMMAND pure_reference_manifest_test)
   add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
   target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
   add_test(NAME pure_thompson_test COMMAND pure_thompson_test)

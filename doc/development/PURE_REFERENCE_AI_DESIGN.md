@@ -572,3 +572,24 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 ### 承認
 
 - 承認日: 未承認
+
+## 共通 manifest と League 登録契約（Issue #317）
+
+### 要約
+
+Pure / Reference AI の共通 manifest、安定した個体 ID、Dataset 出自、Minimal / Reference / Tuned Pure の区分、League 登録契約、training-only Technique の比較規約、同一計算量の対照規約、公式 AI との比較 dashboard、regression 判定を `tools/pure_reference`（`kadoka::pure_reference`）に実装しました。テストは `pure_reference_manifest_test` です。
+
+- manifest: `TechniqueManifest`。technique_id（`pure_` 始まり）、実装版、game、backend、helper、無効化要素、学習出自、checkpoint、計算クラス、推論予算、決定性と seed、系譜を持ちます。helper と無効化要素の重複、非決定で seed 無しは拒否します。
+- 個体 ID: `make_participant`。表示名ではなく manifest の hash（helper の並び順に依存しない）から `participant_id` を作ります。設定が違えば別 ID です。
+- 出自: `make_provenance`。`source_family = technique_reference`、technique_id、manifest hash を保存します。
+- 層と段階: `TechniqueTier`（minimal / reference / tuned_pure）と `RegistryStage`（research_only から tuned_pure_available まで）。
+- League 契約: `register_for_league`。Minimal 層と reference_available 未満は拒否します。
+- training-only 比較: `validate_training_only_pair`（同基盤・同推論予算・通常学習の対照）と `validate_fair_compute`（architecture、dataset、学習計算量、推論時間、hardware の一致）。
+- 比較と監視: `build_dashboard`（公式 AI 戦と他 Pure 戦の勝率、引分は 0.5）、`detect_regression`（最小対局数と許容低下幅）。
+- 初期投入: `initial_pure_batch`（main に実装がある pure_best_first_search、pure_flat_monte_carlo、pure_simulated_annealing、pure_tabu_search、pure_thompson_sampling）。
+
+### 未達（依存先が無いため実装しない）
+
+- #302 の Preset / Template との接続は、Preset 契約が設計案のみで実装が無いため未実装です（後続: #302）。
+- #205 配下で main に実装が無い Technique（Decision / Trajectory Transformer、Meta-learning など）の個体は未登録です（後続: #205）。
+- 本番 `ai_league` のスケジューラへの常設投入と、実対局成績を dashboard へ流す配線は未実装です（後続: #317、#473）。
