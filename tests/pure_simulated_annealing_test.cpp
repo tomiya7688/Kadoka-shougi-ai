@@ -3,6 +3,7 @@
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -350,6 +351,30 @@ void test_no_legal_moves() {
     }
 }
 
+// {
+//   責務: [test_time_limit_ten_seconds: 持ち時間1手10秒（10000ms）の設定で、Engineが合法手を返すことを検証する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   処理: [1: 初期局面を time_limit=10000ms で探索する] [2: 返した手が合法手の一覧に含まれるのを確認する]
+//   [3: 時間内に打ち切られても、結果が合法手であることを確認する],
+//   副作用: [なし],
+//   エラー: [検証に失敗したら std::runtime_error を送出する]
+// }
+void test_time_limit_ten_seconds() {
+    using namespace kadoka::annealing;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+    expect(!legal.empty(), "start position must have legal moves");
+
+    PureAnnealingEngine engine;
+    SearchLimits limits;
+    limits.time_limit = std::chrono::milliseconds(10000);
+    const SearchResult result = engine.search(start, limits);
+    expect(is_legal_move(legal, result.best_move), "a 10 second time_limit must still return a legal move");
+}
+
 } // namespace
 
 // {
@@ -365,6 +390,7 @@ int main() {
         test_temperature();
         test_engine_adapter();
         test_no_legal_moves();
+        test_time_limit_ten_seconds();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
