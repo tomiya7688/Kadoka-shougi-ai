@@ -236,6 +236,20 @@ void test_engine_time_limit_falls_back() {
 }
 
 // {
+//   責務: [test_engine_ten_second_limit_returns_legal_move: 1 手 10 秒の時間上限で、時間内に合法手が返ることを確かめる],
+//   処理: [1: time_limit を 10000ms にして初期局面を探索する 2: 返った手が合法手に含まれることを確かめる]
+// }
+void test_engine_ten_second_limit_returns_legal_move() {
+    ThompsonSamplingEngine engine;
+    const Position start = Position::startpos();
+    const std::vector<Move> legal = generate_legal_moves(start);
+    SearchLimits limits;
+    limits.time_limit = std::chrono::milliseconds(10000);
+    const SearchResult result = engine.search(start, limits);
+    assert(contains_move(legal, result.best_move));
+}
+
+// {
 //   責務: [test_fixed_seed_short_game: 固定 seed の短い対局で、全手が合法であることを確かめる],
 //   処理: [1: 初期局面から先後同じ設定で 16 手進める 2: 各手が合法手に含まれることを確かめる]
 // }
@@ -394,6 +408,7 @@ int main() {
     test_root_reward_perspective();
     test_engine_returns_legal_move_with_budget();
     test_engine_time_limit_falls_back();
+    test_engine_ten_second_limit_returns_legal_move();
     test_fixed_seed_short_game();
     test_cancel_api();
     test_history_request();
