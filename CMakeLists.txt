@@ -428,6 +428,32 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_evaluation_program: 不気味な種の特徴量・Evaluation DSL・変異・進化・対局適応度・アーカイブ・公式 manifest と記号 Expert の応答を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_evaluation_program
+            tools/evaluation_program/src/feature_library.cpp
+            tools/evaluation_program/src/dsl.cpp
+            tools/evaluation_program/src/mutation.cpp
+            tools/evaluation_program/src/program_evaluator.cpp
+            tools/evaluation_program/src/match_fitness.cpp
+            tools/evaluation_program/src/optimizer.cpp
+            tools/evaluation_program/src/archive.cpp
+            tools/evaluation_program/src/official_manifest.cpp)
+
+target_include_directories(kadoka_shogi_evaluation_program PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/evaluation_program/include)
+
+target_link_libraries(kadoka_shogi_evaluation_program PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_fushigi_tane_search: 不気味な種の公式設定で評価式の進化を行い、アーカイブと manifest を出力する実行ファイルを作る], 依存: [kadoka_shogi_evaluation_program] }
+add_executable(kadoka_fushigi_tane_search tools/evaluation_program/official_search_main.cpp)
+
+target_link_libraries(kadoka_fushigi_tane_search PRIVATE kadoka_shogi_evaluation_program)
+
+if(BUILD_TESTING)
+  add_executable(kadoka_evaluation_program_test tests/evaluation_program_test.cpp)
+  target_link_libraries(kadoka_evaluation_program_test PRIVATE kadoka_shogi_evaluation_program)
+  add_test(NAME kadoka_evaluation_program_test COMMAND kadoka_evaluation_program_test)
+endif()
+
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
 

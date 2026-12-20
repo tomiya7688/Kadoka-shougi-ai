@@ -97,6 +97,7 @@
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                            |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索                  |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                            | seed付き候補順で、評価値0以上の最初の手を即採用する選択器          |
+| [不気味な種 Evaluation Program v1](ai/EVALUATION_PROGRAM_V1.md)            | 評価式そのものを特徴量・DSL・変異・対局で進化させる仕組みと、未達の依存（#302・#317・#16） |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                    | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況 |
 
 ## 画面（UI）
