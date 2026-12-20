@@ -1,0 +1,63 @@
+# League GUI / Ranking Dashboard v1
+
+- 目的: 多数の AI・checkpoint を選んで League を組み、順位・勝率・相性・学習世代の強さを観測する画面の設計と契約を定めます。
+- 状態: 実装済み（v1。League 本体との接続は #302 待ち）
+- 最終確認日: 2026-12-20
+- 関連: [GUI 技術の決定（ADR-0003）](../adr/0003-gui-technology.md)、[Rating Store](../ai/LEAGUE_RATING_STORE_V1.md)、[対局結果ストア](../specifications/MATCH_RESULT_STORE_V1.md)、Issue #323（親 #205）
+
+## 要約
+
+画面は `ui/league_dashboard/`（静的 HTML・CSS・JavaScript）です。ロジックは DOM に触れない `model.js` に集め、Node で検査します。データは LeagueBundle（JSON）で受け取り、League Engine や #302 が無くても、この形の JSON があれば全機能が動きます。CLI/headless の対局結果 JSONL も読み込めます。
+
+## 技術の決定
+
+- 採用: ADR-0003 の静的画面（既存の `ui/alpha_beta_preset/` と同じ方式）。ビルド工程と依存が増えず、既存の配信サーバー（`tools/ui_server/serve.py`）でそのまま配れます。
+- 退けた案: Qt と Dear ImGui（ADR-0003 で却下済み）。League 画面のためだけに SPA フレームワークを足す案（ビルド工程が増えるため）。
+
+## データの契約（LeagueBundle `kadoka.league_view.v1`）
+
+League Engine → 対局記録 → Rating/統計集計 → League Store → ViewModel → GUI の流れのうち、GUI は ViewModel の JSON だけを読みます。
+
+| 項目 | 内容 |
+| --- | --- |
+| participants[] | id・ai_id・family・kind（official/pure/custom/checkpoint）・version・generation・checkpoint_id・config_hash・search・time_control・ruleset・hardware・promoted・resources・dataset_provenance・training_step/loss |
+| matches[] | match_id・sente・gote・result（win_sente/win_gote/draw/incomplete）・time_control・time_ms・failure{kind,who}・suite・benchmark_mode・eval_trace・decisive_position・record_reference |
+| promotions[] | checkpoint・decision（promoted/hold/rollback）・gates[{name,pass,detail}] |
+| hall_of_fame[] | participant_id・category |
+| live | state・scheduled・games_per_second・workers・errors |
+
+participant の同一性は `participantKey` が、ai_id・checkpoint・config hash・探索設定・持ち時間・ルール・ハードウェアの複合で決めます。表示名だけを ID にしません。matches は [対局結果ストア](../specifications/MATCH_RESULT_STORE_V1.md) の行と上位互換です。
+
+## 画面と完了条件の対応
+
+| 完了条件 | 実装 |
+| --- | --- |
+| League Builder・multi-select・世代選択 | Builder タブ。`buildLeagueConfig`（selected/latest/best/latest+previous、kind・family・hardware・Hall of Fame の絞り込み） |
+| 順位表・Rating 不確実性 | Ranking タブ。`buildRanking`（Rating・RD・W/L/D・直近・vs Prev・平均手時間・失敗率・並べ替え・絞り込み） |
+| AI 詳細・checkpoint 履歴・来歴 | AI Detail タブ。`aiDetail` |
+| latest と best の分離 | `bestAndLatest`。best は promoted のうち Rating 最大で、最新を自動で最強扱いしません |
+| 版比較・直接対戦 | Versions タブ。`versionTable` と、Builder の latest+previous |
+| Rating グラフ | `ratingGraph`（95% 区間・損失・昇格/ロールバック印） |
+| 対戦表・版行列 | `headToHead`（checkpoint 単位と AI 名単位）、`versionMatrix`（退行と 3 すくみ） |
+| Match Explorer・来歴 | `listMatches`・`matchDetail`・`matchProvenance` |
+| Live・pause/resume | `liveStatus`・`applyControl`（制御要求 `kadoka.league_control.v1` を作る。Engine が受け取る部分は #302 に依存） |
+| 公平性 | `generatePairings`・`checkFairness`（先後均等・同一持ち時間・シード固定・鏡像対局）。ハードウェア比較は benchmark_mode（same_hardware・native_hardware・same_wallclock・cost_normalized）を分け、混在は拒否します |
+| 退行検出・昇格 | `detectRegressions`（全体・相手別・持ち時間別・旧失敗スイート）、`promotionWorkflow`（ゲート結果と閾値設定、自動昇格は `auto_promote` 設定時のみ） |
+| Hall of Fame | `hallOfFame`。Builder の Historical Champions で再投入 |
+| プリセット | `BUILTIN_PRESETS`（9 種）と `savePreset`/`loadPreset`（`kadoka.league_preset.v1`） |
+| CLI/headless 取り込み | `parseMatchJsonl`・`importHeadlessResult` |
+
+## 統計
+
+Rating は Glicko-1 形式で、[Rating Store](../ai/LEAGUE_RATING_STORE_V1.md) と同じ式（初期 1500・RD 350・RD 下限 30）です。勝率は Wilson 区間、再現可能な bootstrap 区間も用意します。30 局未満、または区間が 50% をまたぐ時は警告を出し、少数局の全勝を確定扱いにしません。
+
+## 未達・今後（Issue 番号つき）
+
+- Elo・Glicko-2・TrueSkill 風・Bayesian paired 方式の追加（#323。v1 は Glicko-1 だけで、他方式の指定は拒否します）。
+- League の実行・pause/resume の実処理、worker 状態の供給（#302 の League 本体に依存。GUI は契約の JSON と制御要求だけを扱います）。
+- 「この対局群を dataset へ送る」導線（#323 で将来検討。来歴の項目の用意までです）。
+- UI Analyzer による画面の自動検査への登録（#103）。
+
+## 検査
+
+`tests/ui_league_dashboard_js_test.js`（model.js の関数）と `tests/ui_league_dashboard_test.py`（画面ファイル・サーバー・JS テストの呼び出し）を、CTest の `ui_league_dashboard_test` から実行します。
