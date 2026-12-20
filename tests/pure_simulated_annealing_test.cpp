@@ -375,6 +375,36 @@ void test_time_limit_ten_seconds() {
     expect(is_legal_move(legal, result.best_move), "a 10 second time_limit must still return a legal move");
 }
 
+// {
+//   責務: [test_time_expired_returns_legal_move: time_limit を0msにして時間切れで止まる時も、Engineが合法手を返すことを検証する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   処理: [1: 反復上限を十分大きくし、ノード上限も大きくして時間切れだけで止まる設定にする] [2: 初期局面を探索する]
+//   [3: 時間切れで止まった（budget_exhausted または fallback）ことを確認する] [4: 返した手が合法手の一覧に含まれるのを確認する],
+//   副作用: [なし],
+//   エラー: [検証に失敗したら std::runtime_error を送出する]
+// }
+void test_time_expired_returns_legal_move() {
+    using namespace kadoka::annealing;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+    expect(!legal.empty(), "start position must have legal moves");
+
+    PureAnnealingOptions options;
+    options.max_iterations = 1000000;
+    PureAnnealingEngine engine(options);
+    SearchLimits limits;
+    limits.time_limit = std::chrono::milliseconds(0);
+    limits.node_limit = 1000000000ULL;
+    const SearchResult result = engine.search(start, limits);
+    const bool stopped_by_budget = result.info.find("budget_exhausted") != std::string::npos ||
+                                   result.info.find("stop=fallback") != std::string::npos;
+    expect(stopped_by_budget, "a zero time_limit must stop the search by the time budget");
+    expect(is_legal_move(legal, result.best_move), "a time-expired search must still return a legal move");
+}
+
 } // namespace
 
 // {
@@ -391,6 +421,7 @@ int main() {
         test_engine_adapter();
         test_no_legal_moves();
         test_time_limit_ten_seconds();
+        test_time_expired_returns_legal_move();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
