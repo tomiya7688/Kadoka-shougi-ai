@@ -1,0 +1,156 @@
+#pragma once
+
+#include "kadoka/engine.hpp"
+#include "kadoka/exp3/exp3_selector.hpp"
+#include "kadoka/terminal.hpp"
+
+#include <atomic>
+#include <cstdint>
+#include <span>
+#include <string>
+
+namespace kadoka::shogi::exp3 {
+
+/*
+{
+  "責務": { "Exp3EngineConfig": "EXP3 個体の予算・乱数・混合率の設定を保持する" },
+  "フィールド": {
+    "seed": "乱数の種。同じ局面・予算・seed なら同じ手を返す（暫定 preset、#489）",
+    "default_node_limit": "node_limit が無いときの rollout 数の上限（暫定 preset、#489）",
+    "max_rollout_plies": "1 回の rollout の打ち切り手数。超えたら引分として 0.5 を返す（暫定 preset、#489）",
+    "score_scale_cp": "平均報酬 0.5 からの差を評価値 cp へ写す倍率（暫定 preset、#489）",
+    "gamma": "探索混合率 γ。(0,1]（暫定 preset、#489）"
+  },
+  "補足": ["暫定 preset の値は設定と一緒に Registry の config hash へ記録する（#489）"]
+}
+*/
+struct Exp3EngineConfig {
+    std::uint64_t seed{1};
+    std::uint64_t default_node_limit{1000};
+    std::uint32_t max_rollout_plies{200};
+    std::int32_t score_scale_cp{1000};
+    double gamma{kDefaultGamma};
+};
+
+/*
+{
+  "責務": { "Exp3Engine": "候補手の EXP3 混合分布に従って rollout を割り当て、平均報酬が最大の手を指す Core 向けの Engine" },
+  "処理": [
+    "合法手を Core で列挙し、終端なら指さずに終える",
+    "候補ごとに EXP3 で rollout を割り当て、重要度補正した報酬で重みを更新する",
+    "node_limit か time_limit で止め、試行済みの候補のうち平均報酬が最大の手を返す"
+  ],
+  "フィールド": { "config_": "予算・乱数・混合率の設定", "cancel_": "中断要求の旗（別スレッドから立てられる）" },
+  "補足": [
+    "合法手と終局は Core の判定だけを使い、独自の合法手生成をしない（#489）",
+    "探索中の状態は呼び出しごとに作り直すため、同じ入力なら同じ結果になる",
+    "学習型ではないため、対局中に固定する checkpoint は持たない（#489）",
+    "depth_limit は使わない。千日手は履歴つき探索で rollout 内も Core の adjudicate_repetition で判定する"
+  ]
+}
+*/
+class Exp3Engine final : public Engine {
+  public:
+    /*
+    {
+      "責務": { "Exp3Engine": "設定を受けて Engine を作る" },
+      "引数": { "config": "予算・乱数・混合率の設定。既定値は暫定 preset（#489）" },
+      "エラー": { "std::invalid_argument": "γ が (0,1] の外・非有限のとき" }
+    }
+    */
+    explicit Exp3Engine(Exp3EngineConfig config = {});
+
+    /*
+    {
+      "責務": { "name": "Registry ID と同じ個体名を返す" },
+      "戻り値": { "name": "pure_exp3" }
+    }
+    */
+    [[nodiscard]] std::string name() const override;
+
+    /*
+    {
+      "責務": { "search": "EXP3 で候補手を評価し、平均報酬が最大の合法手を返す" },
+      "処理": [
+        "根の終端判定が終端なら、指さずに理由を info へ書く",
+        "合法手を列挙し、先頭を fallback として最初から確保する",
+        "試行ごとに node_limit・時間上限・中断を確かめ、候補を選んで rollout を行い報酬で更新する",
+        "試行済みの候補のうち平均報酬が最大の手を返す。無ければ fallback を返す"
+      ],
+      "引数": {
+        "position": "探索対象の局面",
+        "limits": "time_limit は時間上限、node_limit は rollout 数の上限。depth_limit は使わない"
+      },
+      "戻り値": {
+        "result": "best_move は合法手。nodes は実行した rollout 数。score_cp は平均報酬から換算した評価値。info は停止理由と上位確率"
+      },
+      "副作用": { "状態": "なし。探索器の内部状態は残さない" },
+      "補足": ["合法手が無い局面では best_move を既定値のままにする"]
+    }
+    */
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override;
+
+    using Engine::search;
+
+    /*
+    {
+      "責務": { "history_aware": "履歴つき探索を実装しているため true を返す" },
+      "戻り値": { "aware": "true" }
+    }
+    */
+    [[nodiscard]] bool history_aware() const override;
+
+    /*
+    {
+      "責務": { "search": "履歴つきの探索要求を処理する。rollout の千日手判定に実対局の履歴を使う" },
+      "処理": [
+        "履歴が空、または末尾が局面と一致しなければ std::invalid_argument を投げる",
+        "探索本体へ履歴を渡す"
+      ],
+      "引数": { "request": "局面・上限・履歴。履歴の末尾は局面と一致すること" },
+      "戻り値": { "result": "探索結果" },
+      "エラー": { "std::invalid_argument": "履歴が空、または末尾が局面と一致しない" }
+    }
+    */
+    [[nodiscard]] SearchResult search(const SearchRequest& request) override;
+
+    /*
+    {
+      "責務": { "request_cancel": "実行中または次の探索へ中断を要求する" },
+      "副作用": { "cancel_": "true になる。clear_cancel を呼ぶまで探索は打ち切られる" }
+    }
+    */
+    void request_cancel() noexcept;
+
+    /*
+    {
+      "責務": { "clear_cancel": "中断要求を取り消す" },
+      "副作用": { "cancel_": "false になる" }
+    }
+    */
+    void clear_cancel() noexcept;
+
+    /*
+    {
+      "責務": { "cancel_requested": "中断要求が立っているかを返す" },
+      "戻り値": { "requested": "旗が立っていれば true" }
+    }
+    */
+    [[nodiscard]] bool cancel_requested() const noexcept;
+
+  private:
+    /*
+    {
+      "責務": { "search_with_history": "履歴を受け取る探索本体。両方の search から呼ばれる" },
+      "引数": { "position": "探索対象の局面", "limits": "探索の上限", "history": "局面履歴。末尾は position" },
+      "戻り値": { "result": "探索結果" }
+    }
+    */
+    [[nodiscard]] SearchResult search_with_history(const Position& position, const SearchLimits& limits,
+                                                   std::span<const Position> history);
+
+    Exp3EngineConfig config_;
+    std::atomic<bool> cancel_{false};
+};
+
+} // namespace kadoka::shogi::exp3
