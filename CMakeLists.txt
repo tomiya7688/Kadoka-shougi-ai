@@ -781,6 +781,9 @@ if(BUILD_TESTING)
   # { 責務: [preset_cli_config_test: config ファイルの Preset を CLI が読めることをCTestに登録する], 依存: [preset_cli] }
   add_test(NAME preset_cli_config_test
            COMMAND preset_cli --config ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/preset_config_sample.json show sample-tech)
+  # { 責務: [preset_cli_muzero_test: MuZero の Preset が CLI の既定カタログに登録され、軽量・重い設定を表示できることをCTestに登録する（#221）], 依存: [preset_cli] }
+  add_test(NAME preset_cli_muzero_test COMMAND preset_cli show muzero)
+  add_test(NAME preset_cli_muzero_heavy_test COMMAND preset_cli show muzero --heavy)
   # { 責務: [ui_preset_select_test: Preset選択画面の配信と契約JSON生成をCTestに登録する], 依存: [python3 node] }
   add_test(NAME ui_preset_select_test
            COMMAND ${Python3_EXECUTABLE} -m unittest ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_preset_select_test.py

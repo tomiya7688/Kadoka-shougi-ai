@@ -19,9 +19,10 @@ namespace {
   "責務": {
     "builtin_catalog": "CLI が既定で使う Preset カタログ（軽量の既定値つき）を作る"
   },
-  "戻り値": { "catalog": "alpha-beta と mcts-puct を登録したカタログ" },
+  "戻り値": { "catalog": "alpha-beta、mcts-puct、muzero を登録したカタログ" },
   "補足": [
-    "全手法の登録は各手法の Issue で追加する。ここでは契約の動作確認に必要な2件だけ置く（#302）"
+    "全手法の登録は各手法の Issue で追加する。alpha-beta と mcts-puct は契約の動作確認用（#302）、muzero は MuZero / World Model の Preset 登録（#221）",
+    "muzero の config 値は本文に記載がないため仮の値。#221 で決めた値へ差し替える"
   ]
 }
 */
@@ -43,6 +44,15 @@ preset_catalog::PresetCatalog builtin_catalog() {
     mcts.learning = ai_package::LearningMode::trainable;
     mcts.config = "{\"playouts\":200}";
     catalog.register_preset({mcts, "{\"playouts\":5000}"});
+    // 仮の値（#221）。representation / dynamics / prediction の分離と Full Engine 接続は未実装（#221）
+    ai_package::PresetManifest muzero;
+    muzero.id = "muzero";
+    muzero.version = "1";
+    muzero.compatible_games = {"shogi"};
+    muzero.required_capabilities = {"legal_moves", "position_encoding"};
+    muzero.learning = ai_package::LearningMode::trainable;
+    muzero.config = "{\"simulations\":50,\"unroll_steps\":3,\"latent_size\":64}"; // 仮の値 #221
+    catalog.register_preset({muzero, "{\"simulations\":800,\"unroll_steps\":5,\"latent_size\":256}"}); // 仮の値 #221
     return catalog;
 }
 

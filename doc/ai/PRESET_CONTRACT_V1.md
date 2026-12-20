@@ -124,8 +124,7 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 
 - 学習テンプレートの登録（training_template_registry）は未実装です（#66）。現状は Preset から Trainer v1 を直接呼びます。
 - 手法固有の学習器との接続は未実装です。`mcts-puct` を `train` で実行しても、保存されるのは Trainer v1 の統計であり、MCTS の学習ではありません（#210）。
-- 手法ごとの Preset 登録は、内蔵カタログに alpha-beta と mcts-puct の 2 件だけです。次の手法は、対応する Issue で追加します（#302）。
-  - MuZero / World Model: #221
+- 手法ごとの Preset 登録は、内蔵カタログに alpha-beta、mcts-puct、muzero の 3 件です。muzero は #221 で登録しました（設定値は仮。詳細は [MUZERO_PRESET_V1](MUZERO_PRESET_V1.md)）。次の手法は、対応する Issue で追加します（#302）。
   - Gumbel AlphaZero / Gumbel MuZero: #232
   - CFR / CFR+ / Discounted CFR: #229
   - Deep CFR: #230
