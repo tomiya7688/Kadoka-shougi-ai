@@ -1,9 +1,11 @@
 #undef NDEBUG
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/cem/cem_engine.hpp"
 #include "kadoka/cem/cem_league.hpp"
 #include "kadoka/cem/cross_entropy.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/repetition.hpp"
+#include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
 #include <algorithm>
@@ -491,6 +493,65 @@ void test_repetition_history_core_adjudication() {
     assert(result.nodes > 0);
 }
 
+/*
+{
+  "責務": { "is_mating_move": "指した後の局面が Core で詰みになり、勝者が指した側かを判定する" },
+  "引数": { "position": "指す前の局面", "move": "指す手" },
+  "戻り値": { "mating": "詰みの手なら true" }
+}
+*/
+bool is_mating_move(const Position& position, const Move& move) {
+    const TerminalPositionResult after = adjudicate_terminal_position(position.after_move(move));
+    return after.status == TerminalPositionStatus::Checkmate && after.winner == position.side_to_move();
+}
+
+/*
+{
+  "責務": { "test_mate_sign_opposes_mated_side": "詰みの手の評価は手番側で正の詰み点になり、詰まされる側の視点では負になることを確かめる" },
+  "処理": [
+    "先手が詰ませる局面で深さ 1 の探索をし、最良手が詰みの手で評価が kMateScore - 1 になることを確かめる（根の評価は子の値の符号反転なので、詰まされた側の子は負）",
+    "最良手を指した後の局面は Core で詰みと判定され、勝者は手番側、敗者は相手になることを確かめる。根が終端の探索は指さずに返る",
+    "色と盤を 180 度反転した局面（後手が詰ませる）でも、手番側の評価は同じ正の詰み点になることを確かめる"
+  ],
+  "補足": ["詰みの手は成りの有無などで複数ありうるため、手の一致ではなく詰みであることで判定する（#487）"]
+}
+*/
+void test_mate_sign_opposes_mated_side() {
+    CemEngineConfig config;
+    config.minimax_depth = 1;
+    SearchLimits limits;
+    limits.node_limit = 500;
+
+    // 先手の 4c の金と 5c の歩で、後手玉（5a）を詰ませられる局面
+    const Position mating = Position::from_sfen("4k4/9/4PG3/9/9/9/9/9/4K4 b - 1");
+    CrossEntropyMethodEngine engine(config);
+    const SearchResult result = engine.search(mating, limits);
+    assert(is_mating_move(mating, result.best_move));
+    assert(result.score_cp == kadoka::alpha_beta::kMateScore - 1);
+
+    // 最良手を指した後は詰みで、勝者は手番側（先手）、敗者は相手（後手）
+    const Position mated = mating.after_move(result.best_move);
+    const TerminalPositionResult terminal = adjudicate_terminal_position(mated);
+    assert(terminal.status == TerminalPositionStatus::Checkmate);
+    assert(terminal.winner == Color::Black);
+    assert(terminal.loser == Color::White);
+    // 根が終端の探索は指さずに返り、ノードも使わない
+    const SearchResult after = engine.search(mated, limits);
+    assert(after.nodes == 0);
+    assert(after.info.find("stop=terminal") != std::string::npos);
+
+    // 色と盤を 180 度反転した局面（後手が詰ませる）。手番側の詰み点は同じ正の値になる
+    const Position mirrored = Position::from_sfen("4k4/9/9/9/9/9/3gp4/9/4K4 w - 1");
+    CrossEntropyMethodEngine mirror_engine(config);
+    const SearchResult mirror_result = mirror_engine.search(mirrored, limits);
+    assert(is_mating_move(mirrored, mirror_result.best_move));
+    assert(mirror_result.score_cp == kadoka::alpha_beta::kMateScore - 1);
+    const TerminalPositionResult mirror_terminal =
+        adjudicate_terminal_position(mirrored.after_move(mirror_result.best_move));
+    assert(mirror_terminal.winner == Color::White);
+    assert(mirror_terminal.loser == Color::Black);
+}
+
 // {
 //   責務: [test_registry_registration: Registry への登録、config hash、重複登録の拒否を確かめる],
 //   処理: [1: 登録して ID を検索 2: 設定を変えると hash と ID が変わる 3: 同じ設定の再登録が例外]
@@ -608,6 +669,7 @@ int main() {
     test_cancel_api();
     test_history_request();
     test_repetition_history_core_adjudication();
+    test_mate_sign_opposes_mated_side();
     test_registry_registration();
     test_league_harness();
     test_fixed_seed_match_against_uniform_control();
