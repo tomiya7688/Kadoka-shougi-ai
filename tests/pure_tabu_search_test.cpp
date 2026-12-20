@@ -283,12 +283,43 @@ void test_ten_second_time_limit_returns_legal_move() {
     expect(elapsed < std::chrono::seconds(10), "10 second time limit must finish within 10 seconds");
 }
 
+/* {
+  "責務": "test_timeout_returns_legal_move: 時間上限を0msにして時間切れで止まる時も、返す手が合法手であることを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 初期局面の合法手一覧を作る",
+    "2: time_limit を0msにし、ノード上限を十分大きくして探索する",
+    "3: 時間切れで止まったこと（info が budget_exhausted か fallback）を確認する",
+    "4: 返した手が合法手に含まれることを確認する"
+  ]
+}
+*/
+void test_timeout_returns_legal_move() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+    expect(!legal.empty(), "start position must have legal moves");
+
+    PureTabuSearchEngine engine;
+    SearchLimits limits;
+    limits.time_limit = std::chrono::milliseconds(0);
+    limits.node_limit = 1000000000ULL;
+    const SearchResult result = engine.search(start, limits);
+    const bool stopped_by_time = result.info.find("stop=budget_exhausted") != std::string::npos ||
+                                 result.info.find("stop=fallback") != std::string::npos;
+    expect(stopped_by_time, "0ms time limit must stop the search by time");
+    expect(is_legal_move(legal, result.best_move), "timed out search must return a legal move");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する] [4: 10秒時間上限の合法手を検証する],
+//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する] [4: 10秒時間上限の合法手を検証する] [5: 時間切れ時の合法手を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -298,6 +329,7 @@ int main() {
         test_engine_adapter();
         test_no_legal_moves();
         test_ten_second_time_limit_returns_legal_move();
+        test_timeout_returns_legal_move();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
