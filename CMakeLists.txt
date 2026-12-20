@@ -141,6 +141,24 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_naive_bayes: 離散化盤面の Naive Bayes 学習と、名前なし純粋手法 pure_naive_bayes の Engine・Registry 個体を提供する（Issue #481）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_naive_bayes tools/pure_naive_bayes/src/naive_bayes_model.cpp
+                                          tools/pure_naive_bayes/src/pure_naive_bayes_engine.cpp)
+set_target_properties(kadoka_shogi_pure_naive_bayes PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_naive_bayes kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_naive_bayes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_naive_bayes/include)
+
+target_link_libraries(kadoka_shogi_pure_naive_bayes PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_pure_naive_bayes_league: pure_naive_bayes の Registry 登録と ai_league 対局ハーネスを提供する（Issue #481）], 依存: [kadoka_shogi_pure_naive_bayes] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_naive_bayes_league tools/pure_naive_bayes/src/pure_naive_bayes_league.cpp)
+set_target_properties(kadoka_shogi_pure_naive_bayes_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_naive_bayes_league PUBLIC kadoka_shogi_pure_naive_bayes kadoka_shogi_runtime
+                                                                   kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -159,6 +177,25 @@ set_target_properties(kadoka_shogi_pure_flat_monte_carlo_league PROPERTIES WINDO
 target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
+# { 責務: [kadoka_shogi_pure_naive_bayes: 盤面の離散特徴に Laplace 平滑化の Naive Bayes を当てる名前なし AI の Engine と学習を提供する（Issue #481）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_pure_naive_bayes tools/pure_naive_bayes/src/naive_bayes.cpp)
+set_target_properties(kadoka_shogi_pure_naive_bayes PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_naive_bayes kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_naive_bayes
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_naive_bayes/include)
+
+target_link_libraries(kadoka_shogi_pure_naive_bayes PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_pure_naive_bayes_league: Naive Bayes 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #481）], 依存: [kadoka_shogi_pure_naive_bayes] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_naive_bayes_league tools/pure_naive_bayes/src/naive_bayes_league.cpp)
+set_target_properties(kadoka_shogi_pure_naive_bayes_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(
+  kadoka_shogi_pure_naive_bayes_league PUBLIC kadoka_shogi_pure_naive_bayes kadoka_shogi_runtime
+                                              kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
 add_library(
   kadoka_shogi_training_recipe
@@ -804,6 +841,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
   endif()
 
+  # { 責務: [pure_naive_bayes_test: 学習の手計算・特徴の形・再現性・合法手・時間fallback・Registry・固定条件のリーグ対局を検証する], 依存: [kadoka_shogi_pure_naive_bayes] [kadoka_shogi_pure_naive_bayes_league] }
+  add_executable(pure_naive_bayes_test tests/pure_naive_bayes_test.cpp)
+  target_link_libraries(pure_naive_bayes_test PRIVATE kadoka_shogi_pure_naive_bayes kadoka_shogi_pure_naive_bayes_league)
+  add_test(NAME pure_naive_bayes_test COMMAND pure_naive_bayes_test)
+  if(MSVC)
+    target_compile_options(pure_naive_bayes_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_naive_bayes_test PRIVATE -UNDEBUG)
+  endif()
+
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)
   add_test(NAME pure_flat_monte_carlo_test COMMAND pure_flat_monte_carlo_test)
@@ -822,6 +869,26 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_naive_bayes_test: 特徴の bin、Laplace 平滑化、未知 bin、学習と heldout の分離、中断・時間・node 上限、決定性を検証する], 依存: [kadoka_shogi_pure_naive_bayes] }
+  add_executable(pure_naive_bayes_test tests/pure_naive_bayes_test.cpp)
+  target_link_libraries(pure_naive_bayes_test PRIVATE kadoka_shogi_pure_naive_bayes)
+  add_test(NAME pure_naive_bayes_test COMMAND pure_naive_bayes_test)
+  if(MSVC)
+    target_compile_options(pure_naive_bayes_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_naive_bayes_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_naive_bayes_match_test: Naive Bayes の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_naive_bayes_league] [kadoka_shogi_alpha_beta] }
+  add_executable(pure_naive_bayes_match_test tests/pure_naive_bayes_match_test.cpp)
+  target_link_libraries(pure_naive_bayes_match_test PRIVATE kadoka_shogi_pure_naive_bayes_league kadoka_shogi_alpha_beta)
+  add_test(NAME pure_naive_bayes_match_test COMMAND pure_naive_bayes_match_test)
+  if(MSVC)
+    target_compile_options(pure_naive_bayes_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_naive_bayes_match_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
