@@ -11,7 +11,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <iomanip>
 #include <set>
+#include <sstream>
+#include <stdexcept>
 #include <utility>
 
 namespace kadoka::shogi::league_index {
@@ -792,6 +795,39 @@ const IndexConfig& LeagueDatabaseIndex::config() const noexcept {
 
 /*
 {
+  "責務": { "family_counts": "系統ごとに取り込んだ eligible 棋譜の数を返す（人口の重みの公開値）" },
+  "戻り値": { "counts": "系統名から棋譜数へのマップ。取り込みが無ければ空" }
+}
+*/
+std::map<std::string, std::uint64_t> LeagueDatabaseIndex::family_counts() const {
+    return families_;
+}
+
+/*
+{
+  "責務": { "family_shares": "系統ごとの棋譜数の割合を返す（人口比の公開値）" },
+  "処理": ["各系統の棋譜数を、取り込んだ棋譜の総数で割る"],
+  "戻り値": { "shares": "系統名から割合へのマップ。合計は 1（空なら空）" }
+}
+*/
+std::map<std::string, double> LeagueDatabaseIndex::family_shares() const {
+    std::map<std::string, double> shares;
+    std::uint64_t total = 0;
+    for (const auto& entry : families_) {
+        total += entry.second;
+    }
+    if (total == 0) {
+        return shares;
+    }
+    const double denominator = static_cast<double>(total);
+    for (const auto& [family, count] : families_) {
+        shares[family] = static_cast<double>(count) / denominator;
+    }
+    return shares;
+}
+
+/*
+{
   "責務": { "freeze_league_snapshot": "開始時刻より前に確定した eligible 棋譜だけで索引を作り、以後の棋譜を参照しないようにする" },
   "処理": [
     "game_seq の昇順に並べる",
@@ -936,6 +972,74 @@ best::Participant register_league_index_participant(best::ParticipantRegistry& r
     best::Participant participant = make_league_index_participant(snapshot, config);
     registry.register_participant(participant);
     return participant;
+}
+
+/*
+{
+  "責務": { "evaluate_middle_rank": "索引個体の評価値がリーグの中位に入るかを、リーグ全体の評価値から判定する（中位仮説の実測用）" },
+  "処理": [
+    "リーグ評価が空、または評価値・帯の幅が不正なら例外を投げる",
+    "リーグ評価の中央値を求める",
+    "league_percentile で位置を求める",
+    "位置と 0.5 の差が帯の半幅以下なら中位とする"
+  ],
+  "引数": {
+    "index_rating": "索引個体の評価値（リーグ対局などで実測した値）",
+    "league_ratings": "リーグ全体の評価値",
+    "band_half_width": "中位の帯の半幅。0 以上 0.5 以下"
+  },
+  "戻り値": { "evaluation": "実測結果" },
+  "エラー": { "std::invalid_argument": "リーグ評価が空、有限でない値がある、または帯の幅が範囲外" }
+}
+*/
+MiddleRankEvaluation evaluate_middle_rank(double index_rating, const std::vector<double>& league_ratings,
+                                          double band_half_width) {
+    if (league_ratings.empty()) {
+        throw std::invalid_argument("リーグの評価が空です");
+    }
+    if (!std::isfinite(index_rating)) {
+        throw std::invalid_argument("索引の評価値が有限ではありません");
+    }
+    if (!(band_half_width >= 0.0 && band_half_width <= 0.5)) {
+        throw std::invalid_argument("中位の帯の半幅は 0 以上 0.5 以下にしてください");
+    }
+    std::vector<double> sorted = league_ratings;
+    for (const double value : sorted) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument("リーグの評価値が有限ではありません");
+        }
+    }
+    std::sort(sorted.begin(), sorted.end());
+    const std::size_t middle = sorted.size() / 2;
+    const double median = sorted.size() % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2.0;
+
+    MiddleRankEvaluation evaluation;
+    evaluation.rating = index_rating;
+    evaluation.median = median;
+    evaluation.distance_from_median = std::abs(index_rating - median);
+    evaluation.percentile = league_percentile(index_rating, league_ratings);
+    evaluation.in_middle_band = std::abs(evaluation.percentile - 0.5) <= band_half_width;
+    return evaluation;
+}
+
+/*
+{
+  "責務": { "middle_rank_record_row": "中位仮説の実測結果を、設計書へ貼る Markdown の表の 1 行にする" },
+  "処理": ["索引の snapshot_id・評価値・中央値・距離・位置・中位の可否を固定の書式で並べる"],
+  "引数": {
+    "snapshot": "評価した索引の識別情報",
+    "evaluation": "実測結果"
+  },
+  "戻り値": { "row": "先頭と末尾に | を付けた 1 行の文字列（改行なし）" }
+}
+*/
+std::string middle_rank_record_row(const LeagueDBSnapshot& snapshot, const MiddleRankEvaluation& evaluation) {
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(4);
+    out << "| " << snapshot.snapshot_id << " | " << evaluation.rating << " | " << evaluation.median << " | "
+        << evaluation.distance_from_median << " | " << evaluation.percentile << " | "
+        << (evaluation.in_middle_band ? "yes" : "no") << " |";
+    return out.str();
 }
 
 } // namespace kadoka::shogi::league_index

@@ -5,7 +5,9 @@
 #include "kadoka/usi.hpp"
 
 #include <cassert>
+#include <cmath>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -288,6 +290,48 @@ int main() {
             make_league_index_participant(snapshot, IndexConfig{IndexPolicyMode::GlobalPattern, 1});
         assert(other.id != registered.id);
         expect_throws([&] { (void)register_league_index_participant(registry, snapshot); });
+    }
+
+    // 系統別の人口（強さで重みを変えず、棋譜数の比がそのまま出る）
+    {
+        LeagueDatabaseIndex index;
+        for (const LeagueGameRecord& record : build_frequency_vs_winrate()) {
+            index.add_game(record);
+        }
+        const std::map<std::string, std::uint64_t> counts = index.family_counts();
+        assert(counts.size() == 2 && counts.at("fam_a") == 3 && counts.at("fam_b") == 2);
+        const std::map<std::string, double> shares = index.family_shares();
+        assert(std::abs(shares.at("fam_a") - 0.6) < 1e-12);
+        assert(std::abs(shares.at("fam_b") - 0.4) < 1e-12);
+        assert(LeagueDatabaseIndex().family_counts().empty());
+        assert(LeagueDatabaseIndex().family_shares().empty());
+    }
+
+    // 中位仮説: 中央の評価は中位、端の評価は中位でない（#346 の H1 の実測用）
+    {
+        const std::vector<double> league{1.0, 2.0, 3.0, 4.0, 5.0};
+        const MiddleRankEvaluation middle = evaluate_middle_rank(3.0, league);
+        assert(middle.median == 3.0);
+        assert(middle.distance_from_median == 0.0);
+        assert(middle.percentile == 0.5);
+        assert(middle.in_middle_band);
+        assert(!evaluate_middle_rank(5.0, league).in_middle_band);
+        // 偶数個の中央値は中の 2 つの平均
+        const MiddleRankEvaluation even = evaluate_middle_rank(2.0, {1.0, 2.0, 3.0, 4.0});
+        assert(even.median == 2.5);
+        assert(even.in_middle_band);
+        // 帯の幅 0 なら中央ちょうどだけが中位
+        assert(evaluate_middle_rank(3.0, league, 0.0).in_middle_band);
+        assert(!evaluate_middle_rank(4.0, league, 0.0).in_middle_band);
+        // 不正な入力は拒否する
+        expect_throws([] { (void)evaluate_middle_rank(1.0, {}); });
+        expect_throws([&] { (void)evaluate_middle_rank(1.0, league, 0.6); });
+        expect_throws([&] { (void)evaluate_middle_rank(std::nan(""), league); });
+        expect_throws([] { (void)evaluate_middle_rank(1.0, {1.0, std::nan("")}); });
+        // 設計書へ貼る 1 行の記録
+        LeagueDBSnapshot snapshot;
+        snapshot.snapshot_id = "snap-test";
+        assert(middle_rank_record_row(snapshot, middle) == "| snap-test | 3.0000 | 3.0000 | 0.0000 | 0.5000 | yes |");
     }
 
     // 方針の参照名
