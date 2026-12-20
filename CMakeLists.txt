@@ -971,3 +971,33 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_game_ui_session: 画面の1局を扱う GameSession（1行JSONの要求と応答）を提供する（Issue #97）], 依存: [kadoka_shogi_runtime] [kadoka_rule_check] }
+add_library(kadoka_game_ui_session tools/game_ui_bridge/src/game_session.cpp)
+target_include_directories(kadoka_game_ui_session PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/game_ui_bridge/include)
+target_link_libraries(kadoka_game_ui_session PUBLIC kadoka_shogi_runtime)
+add_dependencies(kadoka_game_ui_session kadoka_rule_check)
+
+# { 責務: [kadoka_game_ui_bridge: 画面サーバーの子プロセスとして、1行1要求で1局を進める実行ファイルを作る（ADR-0003）], 依存: [kadoka_game_ui_session] }
+add_executable(kadoka_game_ui_bridge tools/game_ui_bridge/main.cpp)
+target_link_libraries(kadoka_game_ui_bridge PRIVATE kadoka_game_ui_session)
+
+if(BUILD_TESTING)
+  add_executable(kadoka_game_ui_bridge_test tests/game_ui_bridge_test.cpp)
+  target_link_libraries(kadoka_game_ui_bridge_test PRIVATE kadoka_game_ui_session)
+  add_test(NAME kadoka_game_ui_bridge_test COMMAND kadoka_game_ui_bridge_test)
+
+  # 対局画面の検査: 中継 API と画面の配信（Python）、画面の計算（Node。無ければ登録しない）
+  add_test(NAME kadoka_game_ui_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_game_test.py)
+  set(kadoka_game_ui_env "KADOKA_GAME_UI_BRIDGE=$<TARGET_FILE:kadoka_game_ui_bridge>")
+  find_program(KADOKA_NODE_EXECUTABLE node)
+  if(KADOKA_NODE_EXECUTABLE)
+    add_test(NAME kadoka_game_ui_logic_test COMMAND ${KADOKA_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_game_logic_test.js)
+  endif()
+  # Chrome が有れば、画面の描画検査も行う（無ければその検査は実行されず、テストは通る）
+  find_program(KADOKA_CHROME_EXECUTABLE NAMES google-chrome chromium chromium-browser)
+  if(KADOKA_CHROME_EXECUTABLE)
+    list(APPEND kadoka_game_ui_env "KADOKA_GAME_UI_CHROME=${KADOKA_CHROME_EXECUTABLE}")
+  endif()
+  set_tests_properties(kadoka_game_ui_test PROPERTIES ENVIRONMENT "${kadoka_game_ui_env}")
+endif()
