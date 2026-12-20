@@ -323,24 +323,35 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 
 ### 目的
 
-#473 標準・独立手法の比較個体。名前なし。既存同等設計が判明すれば統合する。
+#473 標準・独立手法の比較個体。名前なし。既存同等設計が判明すれば統合する。合法根手を状態とし、固定深さのminimax評価を目的関数にするSimulated Annealingを実装した。
 
-### 着手・学習設計（Issue 本文の転記）
+### 着手・学習設計（確定）
 
-（Issue 本文に節なし）
+- 状態は根手（合法手の1つ）。目的関数は固定深さ（既定2、search の depth_limit があればそれ）のminimax評価で、評価器は alpha_beta::MaterialEvaluator に固定する。相手の協力は仮定しない。
+- 近傍は現在の根手以外の合法根手から一様に1つ選ぶ。近傍を根手以外へ広げることはしない（#498 の契約どおり。広げる場合は別承認）。
+- 初期温度は、seed で選んだ初期状態と後続の候補（最大 calibration_samples 個、既定8）との評価差の絶対値の下側の中央値（1未満なら1）とする。指定があればその値を使う。
+- 提案の評価差を Δ（近傍 − 現在、手番側の視点）とし、Δ が0以上なら受理、負なら温度が正の時だけ確率 exp(Δ/T) で受理する。温度0では悪化を受理しない（貪欲法と同じ）。
+- 温度は反復ごとに cooling_rate（既定0.95）倍する。反復上限は既定64。
+- 最良の根手は受理と独立に別で保持する（評価の同点は先に評価した方）。根の評価は候補ごとにキャッシュし、同じ候補を再評価しない。
+- 乱数は std::mt19937_64 と、上位53ビットからの一様実数、剰余の偏りを除いた一様整数で作る。同じ seed と同じ入力なら同じ結果になる。
+- 予算はノード数の上限（既定20000。暫定値 #484）と、任意の時間上限。上限に達したら評価中の候補を捨てて止まり、評価済みの最良の根手を返す。評価が1つも終わらない時は合法手の先頭を返す（合法fallback）。時間は256ノードごとに確認する（#484 の確認間隔は tabu と同じ）。
+- 合法手は Core の generate_legal_moves、局面遷移は after_move を使う。独自の合法手生成はしない。終局・千日手・連続王手は対局側の runtime（run_headless_match）が Core の判定で扱う。
+- 学習は無い。学習型の固定 checkpoint は使わない（該当なし）。
 
-### 比較・完了条件（Issue 本文の転記）
+### 既存コードへの接続（確定）
 
-（Issue 本文に節なし）
+- Engine: engine/include/kadoka/engine.hpp の Engine::search(position, limits) を実装する。SearchResult に最善手・評価値（手番側の視点）・ノード数・深さ・説明を入れる。説明には seed・初期温度・冷却率・反復数・受理数・評価数・停止理由を入れる。
+- 対照の標準探索: tools/alpha_beta の AlphaBetaSearch（反復深化、MaterialEvaluator、同じノード上限）。
+- Registry: tools/kadoka_best/include/kadoka/best/participant_registry.hpp の ParticipantRegistry に、種別 classical、family・model_id が pure_simulated_annealing、層 raw の個体を登録する。設定 hash は compute_config_hash で作り（初期温度は未指定なら auto）、ID は participant_id で計算する。同じ個体の重複登録は拒否される。
+- 実装ファイル: tools/pure_simulated_annealing/include/kadoka/annealing/simulated_annealing.hpp と src/simulated_annealing.cpp（純粋アルゴリズム。局面に依存しない）、tools/pure_simulated_annealing/include/kadoka/annealing/pure_annealing_engine.hpp と src/pure_annealing_engine.cpp（Core adapter と Registry 個体）、tools/pure_simulated_annealing/match/main.cpp（固定 seed の対局）、tests/pure_simulated_annealing_test.cpp（検証）。CMake では kadoka_shogi_pure_simulated_annealing、kadoka_pure_simulated_annealing_test、kadoka_pure_simulated_annealing_match を登録する。
 
-### 欠落リスト（担当が実装前に書く）
+### 検証（結果）
 
-- 着手・学習設計の節が Issue に無い。Issue への追記を主担当が依頼する
-- 比較・完了条件の節が Issue に無い。Issue への追記を主担当が依頼する
-
-### 承認
-
-- 承認日: 未承認
+- 完了条件: 合法性、終局、予算中断、決定性、温度0の貪欲性、冷却の値、校正の下限、最良が全候補の最大と一致すること（40個の seed）、近傍が現在と別であること、合法fallback、Registry ID pure_simulated_annealing の登録を、自動テスト（kadoka_pure_simulated_annealing_test）で確認した。
+- 評価回数: 同じ候補は再評価せず、スコアラーの呼び出しは候補ごとに高々1回。
+- 対局試験（kadoka_pure_simulated_annealing_match 10 1 5000 160）: 固定 seed 1、10局、同じノード上限 5000、手数上限160、開始局面は seed から決まる4手の合法手。pure_simulated_annealing の勝ち 2、alpha_beta_baseline の勝ち 3、引き分け 5、非合法出力 0、得点率 0.45。着手時間の95パーセンタイルは pure_simulated_annealing 127.8 ms、対照 246.4 ms。悪手率は 0.280 / 0.240、1手のノード数は 1659 / 2972。
+- 比較は同じノード数で行い、同じ時間では行っていない。10局では統計的な差は判定できない。
+- 未解決（#484）: 既定値（初期温度の校正数8、反復上限64、ノード上限20000）は暫定値で、対局試験の結果を見て調整する。拡張対局（40局以上）は未実施。近傍を根手以外へ広げることは #498 の方針により行わない。
 
 ## pure_tabu_search（#485）
 
