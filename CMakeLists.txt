@@ -615,6 +615,10 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_engine_protocol_test.py
                    $<TARGET_FILE:kadoka_usi_engine>)
 
+  # 番犬ヌーヌーの Opening Territory / TerritoryTracker の検査（#508）
+  add_test(NAME banken_nunu_territory_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)
