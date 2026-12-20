@@ -154,6 +154,7 @@
 | [欠落リストの一覧（先頭10体）](development/GAP_LISTS.md)                                 | AI 構築キューの先頭10体の欠落リスト（未承認）       |
 | [手法単体AI（Tomiya pure）の構築キュー](development/PURE_TECHNIQUE_AI_QUEUE.md)         | 名前なしの手法単体AI 86件の一覧と判断保留 8件      |
 | [名前なしReference AIの個別設計（#474〜#489）](development/PURE_REFERENCE_AI_DESIGN.md) | 16件の目的・設計・完了条件の転記と欠落リスト         |
+| [名前なし43候補の実装着手仕様と共通契約（#493）](development/PURE_43_CANDIDATE_SPEC.md) | 第6次・第7次43候補の共通契約と候補ごとの着手仕様・対象Issue |
 | [第1次 Tomiya AI リーグ 参加者名簿](development/FIRST_LEAGUE_ROSTER.md)               | 名前付き101体と名前なし手法単体59体（未実装）の名簿    |
 | [Codex ワークフロー](development/CODEX_WORKFLOW.md)                               | Codex に実装を任せる場面とタスクの形           |
 | [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                          | PRバックログの判断と理由                   |
