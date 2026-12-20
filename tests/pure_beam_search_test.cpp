@@ -427,13 +427,69 @@ void test_same_move_repetition_draw() {
     expect(plain.score_cp < 0, "without the history the root must score below the draw");
 }
 
+/*
+{
+  "責務": "test_continuous_check_perpetual: 連続王手の千日手で王手を続けた側（黒）が負けになり、その王手が選ばれないことを確かめる",
+  "処理": [
+    "黒は玉・飛車・金、白は玉・金の局面を作る（黒が金1枚分有利）",
+    "黒の飛車 4i-5i、白の玉 5a-4a、黒の飛車 5i-4i、白の玉 4a-5a の4手1周を11手重ね、先頭が白番の12局面の履歴を作る",
+    "根（黒番）で飛車 4i-5i の王手が4回目の出現になり、黒の負けとして扱われ選ばれないことを確かめる",
+    "根の値が正（黒が有利）のままであることを確かめる"
+  ],
+  "副作用": "なし",
+  "エラー": "検証が外れると std::runtime_error"
+}
+*/
+void test_continuous_check_perpetual() {
+    using kadoka::beam::PureBeamOptions;
+    using kadoka::beam::PureBeamSearchEngine;
+    using kadoka::shogi::Position;
+    using kadoka::shogi::SearchHistoryView;
+    using kadoka::shogi::SearchLimits;
+    using kadoka::shogi::SearchRequest;
+    using kadoka::shogi::SearchResult;
+
+    // 黒（先手）は玉5i相当の9i・飛車4i・金1i、白（後手）は玉5a・金9a。黒は金1枚分有利
+    const Position root = Position::from_sfen("g3k4/9/9/9/9/9/9/9/K4R2G b - 1");
+
+    // 黒の王手（飛車 4i-5i と 5i-4i）と白の玉の退避（5a-4a と 4a-5a）を交互に指す。4手で1周する
+    std::vector<Position> sequence{root};
+    for (std::size_t step = 0; step < 12; ++step) {
+        const Position last = sequence.back();
+        const std::size_t phase = step % 4;
+        const kadoka::shogi::Move move = phase == 0   ? find_move(last, 4, 9, 5, 9)
+                                         : phase == 1 ? find_move(last, 5, 1, 4, 1)
+                                         : phase == 2 ? find_move(last, 5, 9, 4, 9)
+                                                      : find_move(last, 4, 1, 5, 1);
+        sequence.push_back(last.after_move(move));
+    }
+    // 先頭の根を除いた12局面が履歴。末尾は根（黒番の4回目未満の出現）で、根の次の王手の局面は3回目までの出現になる
+    const std::vector<Position> history(sequence.begin() + 1, sequence.end());
+    const Position& latest = history.back();
+    const kadoka::shogi::Move check = find_move(latest, 4, 9, 5, 9);
+
+    PureBeamOptions options;
+    options.width = 16;
+    options.max_depth = 1; // 根手の子を1段だけ評価し、千日手の判定を子に直接かける
+    PureBeamSearchEngine engine(options);
+    SearchLimits limits;
+    limits.node_limit = 1000;
+
+    const SearchRequest with_history{latest, limits, SearchHistoryView{std::span<const Position>(history)}};
+    const SearchResult result = engine.search(with_history);
+    expect(result.best_move.from.has_value(), "the root must have a chosen move");
+    expect(!(result.best_move.from == check.from && result.best_move.to == check.to),
+           "the continuous checker must not choose the check that loses by perpetual");
+    expect(result.score_cp > 0, "black must keep the material edge after avoiding the perpetual");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Beam Searchの純粋アルゴリズムの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
 //   処理: [1: 全幅と参照 minimax の一致を検証する] [2: 符号の約束を検証する] [3: 終局の優先を検証する] [4: 幅1の近似の記録を検証する]
-//   [5: 評価回数の上限と中断を検証する] [6: 決定性と不正入力を検証する] [7: 同一手の千日手の引き分けを検証する],
+//   [5: 評価回数の上限と中断を検証する] [6: 決定性と不正入力を検証する] [7: 同一手の千日手の引き分けを検証する] [8: 連続王手の千日手で王手側の負けを検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -447,10 +503,11 @@ int main() {
         test_determinism();
         test_invalid_and_empty();
         test_same_move_repetition_draw();
+        test_continuous_check_perpetual();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
     }
-    std::cout << "pure_beam_search_test: 9 passed\n";
+    std::cout << "pure_beam_search_test: 10 passed\n";
     return 0;
 }

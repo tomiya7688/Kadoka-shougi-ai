@@ -331,24 +331,44 @@ shogi::SearchResult PureBeamSearchEngine::search_with_history(const shogi::Posit
 
 // {
 //   責務: [make_pure_beam_participant: Registryに登録する pure_beam_search の競技個体を作る],
-//   処理: [1: family・層・種別・モデル参照を設定する] [2: 既定設定の各hashを compute_config_hash で作る] [3: 個体のIDを計算する],
+//   処理: [1: 既定の PureBeamOptions で make_pure_beam_participant(options) を呼ぶ],
 //   引数: [なし],
 //   戻り値: [participant: 設定hashとIDを設定した個体],
 //   副作用: [なし],
 //   エラー: [なし]
 // }
 kadoka::best::Participant make_pure_beam_participant() {
+    return make_pure_beam_participant(PureBeamOptions{});
+}
+
+/*
+{
+  "責務": { "make_pure_beam_participant": "指定した探索設定の pure_beam_search の競技個体を作る（設定が違えば hash と ID も変わる）" },
+  "引数": { "options": "個体の探索設定（width・max_depth・default_node_limit）" },
+  "戻り値": { "participant": "指定設定の hash と ID を設定した個体" },
+  "処理": [
+    "探索設定の値を検証する（width・max_depth・default_node_limit が不正なら例外）",
+    "family・層・種別・モデル参照を設定し、探索設定の各値から search_config_hash を作る",
+    "個体のIDを計算する"
+  ],
+  "副作用": { "なし": "" },
+  "エラー": { "std::invalid_argument": "width が0、max_depth が1未満、default_node_limit が1未満" }
+}
+*/
+kadoka::best::Participant make_pure_beam_participant(const PureBeamOptions& options) {
+    if (options.width == 0 || options.max_depth < 1 || options.default_node_limit < 1) {
+        throw std::invalid_argument("pure beam options must have width, max_depth and node limit of at least 1");
+    }
     kadoka::best::Participant participant;
     participant.kind = kadoka::best::ParticipantKind::classical;
     participant.family = kPureBeamSearchId;
     participant.layer = kadoka::best::LayerType::raw;
     participant.model_id = kPureBeamSearchId;
     participant.model_version = "v1";
-    const PureBeamOptions defaults;
     participant.search_config_hash = kadoka::best::compute_config_hash({
-        {"width", std::to_string(defaults.width)},
-        {"max_depth", std::to_string(defaults.max_depth)},
-        {"default_node_limit", std::to_string(defaults.default_node_limit)},
+        {"width", std::to_string(options.width)},
+        {"max_depth", std::to_string(options.max_depth)},
+        {"default_node_limit", std::to_string(options.default_node_limit)},
         {"evaluator", "material"},
     });
     participant.orchestrator_config_hash = kadoka::best::compute_config_hash({{"mode", "none"}});

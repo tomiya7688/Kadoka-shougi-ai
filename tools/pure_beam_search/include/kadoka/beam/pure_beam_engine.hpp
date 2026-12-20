@@ -156,4 +156,14 @@ class PureBeamSearchEngine final : public shogi::Engine {
 // }
 [[nodiscard]] kadoka::best::Participant make_pure_beam_participant();
 
+// {
+//   責務: [make_pure_beam_participant: 指定した探索設定の pure_beam_search の競技個体を作る（設定が違えば hash と ID も変わる）],
+//   引数: [options: 個体の探索設定（width・max_depth・default_node_limit）],
+//   戻り値: [participant: 指定設定の hash と ID を設定した個体],
+//   処理: [1: 既定の個体の項目を作る] [2: 探索設定の各値から search_config_hash を作る] [3: 個体のIDを計算する],
+//   副作用: [なし],
+//   エラー: [options の値が不正な場合は std::invalid_argument（width が0、max_depth が1未満、default_node_limit が1未満）]
+// }
+[[nodiscard]] kadoka::best::Participant make_pure_beam_participant(const PureBeamOptions& options);
+
 } // namespace kadoka::beam
