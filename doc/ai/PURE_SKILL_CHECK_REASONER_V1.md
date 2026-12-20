@@ -1,0 +1,130 @@
+# 探索者 技能判定つき探索器 v1（Issue #335）
+
+## 要約
+
+- 目的: 将棋の合法手生成を使いながら、「何を考えるか」「どの探索機能を使うか」「最終的に指すか」を d100 の技能判定で決める探索器 `pure_skill_check_reasoner_v1` を提供する。
+- 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と #323 の詳細表示は未実装（下の「未達」を参照）。
+- 最終確認日: 2026-12-20
+- 関連: Issue #335（本体）、#16（Merry Slime との関係）、#302・#317・#323（リーグと可視化）、[Engine 契約](../../engine/include/kadoka/engine.hpp)（コード）。
+- 適用範囲: `tools/pure_skill_check/` 配下の純粋ロジックと探索器、`tests/pure_skill_check_test.cpp`。対象外: 学習、Registry 登録、可視化、盤外の UI。
+
+## 目的と非目標
+
+- 目的: 同じ局面でも、ダイスの出目（seed）によって思考経路と指す手が変わる探索器を作る。成功した認知結果だけが今回の判断に入る。
+- 非目標: 通常探索の置き換え。違法手の生成（合法性は Core が保証する）。学習による技能成長の自動実行（成長規則の関数だけを提供する）。
+
+## 構成
+
+| 層 | 場所 | 役割 |
+| --- | --- | --- |
+| 純粋ロジック | `tools/pure_skill_check/include/kadoka/skill_check/skill_check.hpp` と `src/skill_check.cpp` | DiceRoller、技能表、難易度、判定区分、計算量、知識状態、思考経路、成長、技能の対応付け |
+| 探索器 | `tools/pure_skill_check/include/kadoka/skill_check/skill_check_engine.hpp` と `src/skill_check_engine.cpp` | `Engine` を派生した `SkillCheckReasoner`。判定の順序と手の選択 |
+| テスト | `tests/pure_skill_check_test.cpp` | `pure_skill_check_test` として ctest に登録 |
+
+CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`、`kadoka_shogi_alpha_beta`）。
+
+## 判定の基本
+
+1. 目標値は `effective_target = clamp(skill + difficulty_modifier, 0, 100)` で求める。
+2. d100 を 1 回振る（`roll <= target` で成功）。
+3. 区分は次の順で決める（`CheckRules`）。
+   - `fumble_enabled` かつ `roll >= fumble_min_roll` なら Fumble。
+   - 成功のうち、`critical_enabled` かつ `roll <= critical_max_roll` なら Critical、それ以外は Success。
+   - それ以外は Failure。
+4. Critical は追加計算量（`critical_bonus_nodes`）を得る。Fumble は「利用可能だが誤り」（探索器は評価を反転する）。
+
+## 判定の段階
+
+| 段階 | 判定する技能 | 成功時 | 失敗時 |
+| --- | --- | --- | --- |
+| 時間管理（`time_limit` があるときだけ） | `time_management` | 通常どおり進める | 深読みを省き、実行の試行を 1 回にする |
+| 局面評価 | `evaluation`（ツール `static_evaluation`） | 素材評価を使う | 合法手の列挙順を代わりに使う |
+| 深読み | `deep_read`（ツール `deep_read`、難易度は合法手数で決める） | 2 手読みの評価で置き換える | 1 手読みのまま |
+| 実行 | 手の種類で決まる（駒打ち `drop`、成り `promotion`、捕獲 `capture`、それ以外 `attack`） | その手を指す | 次の候補へ（別手段） |
+
+- 実行の全候補が失敗したときは、評価の最も高い手へ戻す（安全側の既定。#335 の暫定）。
+- 実行で Fumble が出たときは、最低評価の合法手を指す（違法手にはしない）。
+
+## 計算量と時間
+
+- `ComputeLedger` は、要求（requested）、付与（granted）、拒否（denied）、致命の追加分（critical_bonus）を計上する。
+- ツールは判定に成功し、かつ残量が要求分以上あるときだけ使える。残量が足りなければ利用不可として拒否計上する。
+- `node_limit` があれば予算は `min(node_budget, node_limit)` になる。
+- 実時間は `time_limit` を超えたかを実行前に確かめ、超えていれば重い段階を省く。
+
+## 知識状態と思考経路
+
+- `KnowledgeState` は判定記録、利用できなかったツール、得た根拠（成功したツール）、確信度（成功割合、0-100）、現在の計画を保持する。
+- 思考経路は `format_thought_path` で「段 OUTCOME -> 段 OUTCOME」の 1 行にする（例: `局面評価 SUCCESS -> 深読み FAILURE -> 実行 CRITICAL(候補1/30)`）。
+- `SearchResult::info` に思考経路と停止理由（`executed`・`fumble`・`fallback`・`no_legal_moves`）を入れる。
+
+## 再現性（seed replay）
+
+- `DiceRoller` は `std::mt19937_64` と棄却法を使い、処理系に依存しない。`log()` に振り番号、面数、出目を残す。
+- 同じ局面・seed・設定なら、同じ手、同じ `info`、同じ出目履歴になる（テストで検証）。
+
+## 技能成長と credit assignment
+
+- `SkillCredit` は技能の寄与を持つ。寄与は leave-one-tool-out（ツールを使った評価 − 使わない評価）で求める。
+- `apply_growth` は、成功した使用で寄与が正のときだけ技能を上げる（増分は 1 以上 `max_step` 以下）。有害な使用（ファンブル）は `harm_penalty` だけ下げる。勝敗だけでは上げない。
+- 探索器は寄与の記録（`SkillCheckReport::credits`）を出すだけで、技能表は更新しない。更新は学習の手順が行う。
+
+## 技能表と cross-game
+
+- 汎用技能は `generic_skill_ids()` の 22 件（認知 12、行動 10）。既定値は全件 50（暫定、#335）。
+- ゲーム固有の技能名は `SkillAdapter` で汎用技能へ写す。将棋（`shogi_adapter`）、チェス（`chess_adapter`）、オセロ（`othello_adapter`）の対応表を持つ。
+
+## 参照個体（Pure / Reference）
+
+| 名前 | 設定 |
+| --- | --- |
+| `pure_skill_check_reasoner_v1` | 全判定を有効にする（既定） |
+| `pure_dice_gated_search_v1` | 認知ツールだけダイスで判定し、実行は最善手をそのまま指す |
+| `pure_stochastic_cognitive_access_v1` | 認知ツールだけダイスで判定し、致命を無効にする |
+
+`make_reasoner_config` が名前から設定を返す。未知の名前は例外にする。全判定を無効にした設定（`gate_tools=false` かつ `gate_execution=false`）が決定的な基準になる。
+
+## 暫定値（すべて #335）
+
+| 項目 | 既定値 | 場所 |
+| --- | --- | --- |
+| 技能値の既定 | 50 | `SkillSheet::make_default` |
+| 難易度補正 | Easy +20、Normal 0、Hard -20、Extreme -40 | `DifficultyTable` |
+| 致命の閾値 | roll 5 以下 | `CheckRules::critical_max_roll` |
+| ファンブルの閾値 | roll 96 以上 | `CheckRules::fumble_min_roll` |
+| 1 手の計算量 | 256 | `SkillCheckReasonerConfig::node_budget` |
+| 致命の追加計算量 | 32 | `SkillCheckReasonerConfig::critical_bonus_nodes` |
+| 深読みの難易度境界 | 合法手 10 以下 Easy、30 以下 Normal、それ以上 Hard | `kEasyMaxLegal`、`kNormalMaxLegal` |
+| 成長係数・上限・有害減点 | 2.0、2、1 | `GrowthRule` |
+
+これらは実測後に定義し直す。
+
+## 完了条件の対応
+
+| 完了条件 | 状態 | 実装 |
+| --- | --- | --- |
+| Dice Roller | 実装済み | `DiceRoller`、`parse_dice_expression`（NdM+K） |
+| Skill Sheet schema | 実装済み | `SkillSheet`、`generic_skill_ids` |
+| Cognitive Tool Gating | 実装済み | `CognitiveTool`、`ToolGrant`、探索器の `use_tool` |
+| difficulty system | 実装済み | `Difficulty`、`DifficultyTable`、`effective_target` |
+| critical/fumble | 実装済み | `CheckOutcome`、`CheckRules` |
+| Knowledge State / Thought Path | 実装済み | `KnowledgeState`、`ThoughtStep`、`format_thought_path` |
+| skill growth/credit assignment | 実装済み（関数と記録。学習への接続は未実装） | `SkillCredit`、`leave_one_tool_out`、`apply_growth` |
+| compute/time integration | 実装済み | `ComputeLedger`、`time_limit` と `node_limit` の扱い |
+| deterministic seed replay | 実装済み | `DiceRoller::log`、テストで同 seed の一致を確認 |
+| cross-game skill mapping | 実装済み（対応表。ゲームは 3 種） | `SkillAdapter` と 3 つの対応表 |
+| Pure/Reference | 実装済み（名前と設定の対応） | `make_reasoner_config` |
+| League/#323 integration | 未達 | 下記 |
+
+## 未達（理由つき）
+
+- League Registry への登録と ai_league の対局ハーネス: 既存の Registry（`kadoka_shogi_best_manifest`）へ個体を登録する手順と、対局の実行方法を決める必要があるため、この v1 では行わない。
+- #323 の詳細表示（技能シート、判定の分布、思考経路のタイムライン、同一局面の seed 探索）: 表示の実装は #323 の担当。本探索器は `SkillCheckReport`（思考経路、判定、計算量、出目履歴）を出力するだけである。
+- 技能成長の学習への接続: 成長規則は関数として提供したが、対局結果から技能表を更新する処理はない。
+- 2 手読みの計算量: 深読みの計算量は合法手数で近似している（実際の応手数の合計ではない）。
+
+## 検証
+
+- ビルド: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`cmake --build <build> --target pure_skill_check_test`。
+- テスト: `ctest -R pure_skill_check_test`。
+- JSON 風コメント: `python3 tools/check_json_comments.py --files <変更ファイル>`。
