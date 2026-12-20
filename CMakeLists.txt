@@ -414,6 +414,21 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_pure_beam_search_test: Beam Searchの全幅一致・符号・終局優先・幅1の近似記録・評価回数上限・中断・決定性を合成木で検証する], 依存: [kadoka_shogi_pure_beam_search] }
+  add_executable(kadoka_pure_beam_search_test tests/pure_beam_search_test.cpp)
+  target_link_libraries(kadoka_pure_beam_search_test PRIVATE kadoka_shogi_pure_beam_search)
+  add_test(NAME kadoka_pure_beam_search_test COMMAND kadoka_pure_beam_search_test)
+
+  # { 責務: [kadoka_pure_beam_core_test: Core局面でのEngine adapter・合法fallback・中断・履歴の検査・詰み・Registry登録を検証する], 依存: [kadoka_shogi_pure_beam_search] }
+  add_executable(kadoka_pure_beam_core_test tests/pure_beam_core_test.cpp)
+  target_link_libraries(kadoka_pure_beam_core_test PRIVATE kadoka_shogi_pure_beam_search)
+  add_test(NAME kadoka_pure_beam_core_test COMMAND kadoka_pure_beam_core_test)
+
+  # { 責務: [kadoka_pure_beam_match_test: Beam Search同士の固定条件の対局で、非合法出力ゼロと棋譜の再現性を検証する], 依存: [kadoka_shogi_pure_beam_search] [kadoka_shogi_runtime] }
+  add_executable(kadoka_pure_beam_match_test tests/pure_beam_match_test.cpp)
+  target_link_libraries(kadoka_pure_beam_match_test PRIVATE kadoka_shogi_pure_beam_search kadoka_shogi_runtime)
+  add_test(NAME kadoka_pure_beam_match_test COMMAND kadoka_pure_beam_match_test)
+
   # { 責務: [kadoka_alpha_beta_search_test: 最善手・詰み・取る手・決定性・ノード上限・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
@@ -446,6 +461,17 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_pure_beam_search: 名前なしBeam Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_beam_search tools/pure_beam_search/src/beam_search.cpp
+                                          tools/pure_beam_search/src/pure_beam_engine.cpp)
+target_include_directories(kadoka_shogi_pure_beam_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_beam_search/include)
+target_link_libraries(kadoka_shogi_pure_beam_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_pure_beam_match: 固定seedの対局でBeam SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_beam_search] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_beam_match tools/pure_beam_search/match/main.cpp)
+target_link_libraries(kadoka_pure_beam_match PRIVATE kadoka_shogi_pure_beam_search kadoka_shogi_runtime)
 
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
