@@ -308,7 +308,21 @@ target_include_directories(kadoka_shogi_priority_sampler
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
 # { 責務: [kadoka_shogi_embodied_world_model: 潜在World Model・想像計画・muscle memory・curriculum を提供する], 依存: [] }
-add_library(kadoka_shogi_embodied_world_model tools/embodied_world_model/src/world_model.cpp)
+add_library(kadoka_shogi_embodied_world_model tools/embodied_world_model/src/world_model.cpp
+                                             tools/embodied_world_model/src/compute_backend.cpp)
+
+# CUDA コンパイラがある環境だけ GPU 実装を有効にする。無ければ CPU のみで動く（#331）
+include(CheckLanguage)
+check_language(CUDA)
+if(CMAKE_CUDA_COMPILER)
+  enable_language(CUDA)
+  target_sources(kadoka_shogi_embodied_world_model PRIVATE tools/embodied_world_model/src/compute_backend_cuda.cu)
+  target_compile_definitions(kadoka_shogi_embodied_world_model PUBLIC KADOKA_WITH_CUDA=1)
+  find_package(CUDAToolkit)
+  if(CUDAToolkit_FOUND)
+    target_link_libraries(kadoka_shogi_embodied_world_model PUBLIC CUDA::cudart)
+  endif()
+endif()
 
 target_include_directories(kadoka_shogi_embodied_world_model
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/embodied_world_model/include)

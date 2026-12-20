@@ -1,3 +1,4 @@
+#include "kadoka/embodied/compute_backend.hpp"
 #include "kadoka/embodied/world_model.hpp"
 
 #include <cmath>
@@ -599,6 +600,52 @@ void test_transfer() {
 /*
 {
   "責務": {
+    "test_backend_selection": "GPU 有無でバックエンドが自動選択され、CPU と GPU が同等であることを検査する"
+  },
+  "処理": [
+    "select_backend の結果と gpu_detected の整合を確認する",
+    "GPU 未検出なら CPU を選んだことを確認する",
+    "GPU 検出時は CPU 基準実装と matvec の結果を比較する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {"標準出力": "選択理由を出力する"},
+  "エラー": ["期待が偽なら runtime_error"]
+}
+*/
+void test_backend_selection() {
+    BackendSelection selection;
+    const auto backend = select_backend(&selection);
+    require(backend != nullptr, "バックエンドが null");
+    std::cout << "backend: " << selection.reason << '\n';
+    require(backend->kind() == selection.kind, "kind と selection が不一致");
+    const auto cpu = make_cpu_backend();
+    const std::vector<double> w = {1, 2, 3, 4, 5, 6};
+    const std::vector<double> x = {0.5, -1.0, 2.0};
+    const auto expected = cpu->matvec(w, 2, 3, x);
+    require(std::fabs(expected[0] - 4.5) < 1e-12 && std::fabs(expected[1] - 9.0) < 1e-12, "CPU matvec が不正");
+    bool rejected = false;
+    try {
+        cpu->matvec(w, 2, 2, x);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "サイズ不一致を拒否していない");
+    if (!selection.gpu_detected) {
+        require(selection.kind == BackendKind::Cpu, "GPU 未検出なのに CPU を選んでいない");
+        require(selection.reason.find("GPU 未検出で CPU を選択") != std::string::npos, "理由が不正");
+        require(make_cuda_backend() == nullptr, "GPU 未検出なのに CUDA 実装がある");
+        return;
+    }
+    require(selection.kind == BackendKind::Cuda, "GPU 検出時に CUDA を選んでいない");
+    const auto got = backend->matvec(w, 2, 3, x);
+    for (std::size_t i = 0; i < expected.size(); ++i)
+        require(std::fabs(got[i] - expected[i]) < 1e-9, "CUDA と CPU の結果が不一致");
+}
+
+/*
+{
+  "責務": {
     "test_compute_profile_limits": "GTX1080 Standard の上限が学習と計画の大きさを制限することを検査する"
   },
   "処理": [
@@ -654,6 +701,7 @@ int main() {
         {"variant_shock", test_variant_shock},
         {"transfer", test_transfer},
         {"compute_profile_limits", test_compute_profile_limits},
+        {"backend_selection", test_backend_selection},
     };
     int passed = 0;
     for (const Case& test_case : cases) {

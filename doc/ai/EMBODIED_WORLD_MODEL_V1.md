@@ -10,7 +10,7 @@
 
 ゲーム固有のルールは入力しません。学習の正解として使うのは実遷移だけです。合法性は実遷移の `legal` から学び、明示的なルール記述は使いません。
 
-この v1 は公式 AI「危ない筋肉」の中核部品です。GPU 対応、リーグ登録、実ゲームでの強さ評価は未着手です（後述）。
+この v1 は公式 AI「危ない筋肉」の中核部品です。GPU 本体接続、リーグ登録、実ゲームでの強さ評価は未着手です（後述）。
 
 ## 目的
 
@@ -83,7 +83,13 @@
 | cross-game transfer | 部分実装 | encoder・dynamics の引き継ぎまで。転移効果の評価は未実施（#331） |
 | League integration | 未達 | Registry 登録と League 対局は未実装（#331）。PARTICIPANT_REGISTRY_V1 との接続を別作業で行う |
 
-GPU の自動選択は未実装です（#331）。v1 は CPU のみで、device 選択の境界は今後の作業とします。
+## 計算バックエンド（CPU と GPU の自動選択）
+
+`compute_backend.hpp` の `ComputeBackend` が CPU 実装と CUDA 実装の共通 I/F です（現在の演算は行列ベクトル積 `matvec`）。`select_backend` が実行時に GPU の有無を調べ、CUDA GPU があれば GPU、無ければ「GPU 未検出で CPU を選択」して CPU に落ちます。CUDA 実装は CMake が CUDA コンパイラを見つけた時だけビルドされます（`KADOKA_WITH_CUDA`）。
+
+- テスト `backend_selection` は、GPU 未検出なら CPU 選択と理由を検査し、GPU 検出時は CPU 基準実装との同等性（誤差 1e-9）を検査します。skip はしません。
+- 自動導入スクリプトは不要です。理由は、PyTorch を使わず、CUDA Toolkit と CMake の標準機能だけで GPU 実装を持つためです。PyTorch を使う実装を足す場合は、手動導入手順を書かず自動導入スクリプトを用意します。
+- 未達（#331）: `LatentWorldModel` の学習・推論本体はまだ `ComputeBackend` を経由せず CPU の直接計算です。CUDA 実装は未実機検証（このコンテナに GPU 無し）で、転送を毎回行う単純な実装です。
 
 ## 既知の制限
 
