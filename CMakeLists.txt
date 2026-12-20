@@ -141,6 +141,18 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_garden_rolland: 空中庭園ロールランドの領域特徴・手待ち・仕掛け・定跡の式と Engine、Registry 登録を提供する（Issue #349）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_garden_rolland tools/garden_rolland/src/garden_features.cpp
+                                        tools/garden_rolland/src/garden_engine.cpp
+                                        tools/garden_rolland/src/garden_registry.cpp)
+set_target_properties(kadoka_shogi_garden_rolland PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_garden_rolland kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_garden_rolland PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/garden_rolland/include)
+
+target_link_libraries(kadoka_shogi_garden_rolland PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -795,6 +807,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
   target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
+  # { 責務: [garden_rolland_test: 領域特徴・手待ち・角打ち・桂馬の突撃・定跡の優先・fallback・千日手・中断・登録・式を検証する], 依存: [kadoka_shogi_garden_rolland] }
+  add_executable(garden_rolland_test tests/garden_rolland_test.cpp)
+  target_link_libraries(garden_rolland_test PRIVATE kadoka_shogi_garden_rolland)
+  add_test(NAME garden_rolland_test COMMAND garden_rolland_test)
+  if(MSVC)
+    target_compile_options(garden_rolland_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(garden_rolland_test PRIVATE -UNDEBUG)
+  endif()
+
   add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
   target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
   add_test(NAME pure_thompson_test COMMAND pure_thompson_test)
