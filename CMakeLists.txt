@@ -141,6 +141,23 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_median_band: 全合法手を強い探索で評価し、中央帯 K 手から seed で一様に1手を選ぶ公式AIの選択器と Engine を提供する（Issue #354）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_median_band tools/median_band/src/median_band.cpp)
+set_target_properties(kadoka_shogi_median_band PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_median_band kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_median_band PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/median_band/include)
+
+target_link_libraries(kadoka_shogi_median_band PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_median_band_league: Median-Band Random 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #354）], 依存: [kadoka_shogi_median_band] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_median_band_league tools/median_band/src/median_band_league.cpp)
+set_target_properties(kadoka_shogi_median_band_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_median_band_league PUBLIC kadoka_shogi_median_band kadoka_shogi_runtime
+                                                             kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -802,6 +819,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [median_band_test: Median-Band Random の帯抽出・一様抽選・予算fallback・SAFE_MEDIAN・Engine API・Registry・対局ハーネスを検証する（Issue #354）], 依存: [kadoka_shogi_median_band] [kadoka_shogi_median_band_league] }
+  add_executable(median_band_test tests/median_band_test.cpp)
+  target_link_libraries(median_band_test PRIVATE kadoka_shogi_median_band kadoka_shogi_median_band_league)
+  add_test(NAME median_band_test COMMAND median_band_test)
+  if(MSVC)
+    target_compile_options(median_band_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(median_band_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
