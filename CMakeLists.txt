@@ -392,6 +392,11 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
 if(BUILD_TESTING)
+  # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
+  add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
+  target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
+  add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
+
   # { 責務: [kadoka_alpha_beta_search_test: 最善手・詰み・取る手・決定性・ノード上限・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
@@ -413,6 +418,17 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_usi_go_time_test PRIVATE kadoka_shogi_core)
   add_test(NAME kadoka_usi_go_time_test COMMAND kadoka_usi_go_time_test)
 endif()
+
+# { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp
+                                          tools/pure_tabu_search/src/pure_tabu_engine.cpp)
+target_include_directories(kadoka_shogi_pure_tabu_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tabu_search/include)
+target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
+target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
