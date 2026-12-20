@@ -1,0 +1,114 @@
+# 危ない筋肉 World Model v1
+
+- 状態: v1 実装（部分実装。未達は「完了条件の状態」に明記）
+- 最終確認日: 2026-12-20
+- 関連 Issue: [#331](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/331)（親 #328、関連 #205 #302 #317 #323 #301）
+
+## 要約
+
+観測を潜在表現（latent）へ写し、行動条件付きの遷移・合法性・終局・報酬・行動提案を、実遷移から学習する CPU 実装です。複数の member による ensemble disagreement を不確実性として使い、短い想像（imagination）で行動を選びます。既知で確信できる局面は muscle memory で即答し、未知や不確実な局面だけ planning を増やします。対戦相手は予測誤差・不確実性を含む SamplingPriority で選びます。
+
+ゲーム固有のルールは入力しません。学習の正解として使うのは実遷移だけです。合法性は実遷移の `legal` から学び、明示的なルール記述は使いません。
+
+この v1 は公式 AI「危ない筋肉」の中核部品です。GPU 対応、リーグ登録、実ゲームでの強さ評価は未着手です（後述）。
+
+## 目的
+
+- 「ルールを明示せず、経験から世界の法則を身体的に覚える」ための学習・計画の部品を提供する。
+- 想像と実遷移の一致（reality check）を定期的に測り、誤った world model の中だけで強くなる失敗を検知する。
+- 計算量（推論・想像・更新）を分けて数え、GTX1080 Standard の上限で制限できるようにする。
+
+## 非目標
+
+- 正解ルールの事前注入、symbolic rule の抽出。
+- 強豪棋譜の模倣のみによる学習（対戦相手は多様性を優先する）。
+- 勝率だけでの設計変更の正当化（採用条件は #428 の指示に従い、同一条件の未学習評価で固有目的の改善を確認する）。
+
+## 構成
+
+| 部品 | 型・関数 | 内容 |
+| --- | --- | --- |
+| Latent encoder | `LatentWorldModel::encode` | 固定 seed の乱数射影と tanh。全 member で共有する |
+| Latent dynamics | `next_latent` と `accumulate` | `tanh(A z + M[a])`。行動埋め込み M と遷移行列 A を学習する |
+| Legality head | `legal_probability` | `sigmoid(L[a]・z + b)`。失敗行動（legal=false）も含め全件から学ぶ |
+| Terminal head | `terminal_probability` | 次状態の潜在表現から終局を予測する |
+| Reward head | `reward` | outcome を線形に予測する |
+| Action proposal | `policy_probabilities` | 合法だった行動の対数尤度を最大化する softmax |
+| Ensemble | `WorldModelEnsemble` | member 間の平均と分散。分散の平均を uncertainty とする |
+| Imagination planner | `plan_with_imagination` | top-k 候補を想像し、割引和から不確実性罰則を引いて選ぶ |
+| Reality check | `reality_check` | 1-step・k-step 誤差、合法・終局の正答率、top-k 再現率、不確実性と誤差の相関 |
+| Muscle memory | `MuscleMemory` | 量子化した latent と行動ごとの出現回数・平均誤差。閾値を満たす行動を即答に使う |
+| Decision mode | `choose_mode` | skill があり不確実性が閾値以下なら FastMuscle、それ以外は Planning |
+| SamplingPriority | `sampling_priority` / `select_by_priority` | strategic value + model error + uncertainty + novelty + coverage gain（重み既定値は全て 1） |
+| Variant shock | `VariantShockDetector` | 予測誤差が基準の spike_ratio 倍を超えたら shock とし、一定 step の間だけ予算を 2 倍にする |
+| Transfer | `LatentWorldModel::transfer_from` | encoder と dynamics を引き継ぎ、行動埋め込みと head は再初期化する |
+| Compute profile | `standard_profile` / `strong_profile` / `clamp_profile` | latent・rollout・batch・ensemble・top-k の上限 |
+| Compute meter | `ComputeMeter` | 推論呼び出し数、想像 step 数、更新 step 数を回数で数える |
+
+## 学習と更新
+
+- 学習は mini-batch SGD です。`profile.max_batch` 件の勾配を平均して更新します。
+- epoch ごとの並べ替えは `seed` から決まる乱数で行い、同じ入力と seed なら同じ結果になります。
+- 更新は実遷移だけで行います。非合法手は次状態が存在しないため、合法性 head だけを更新します。
+- `train_online` は 1 件ずつの即時更新（online model update）です。`train` は一括の consolidation として使い、凍結した大会（frozen tournament）では呼びません。
+
+## 安全機構
+
+- 不確実性罰則: `value - uncertainty_penalty * sum(uncertainty)`。
+- 信頼領域: 根の不確実性が `trust_uncertainty` を超えると想像は 1 step に限る。
+- 合法性の閾値: `legal_threshold` 未満の行動は候補から外す。
+- 保守的評価: 候補の評価値は割引和から罰則を引いた値のみで比較する。
+
+## 計算プロファイル（提案値）
+
+| profile | latent | rollout | batch | ensemble | top-k |
+| --- | --- | --- | --- | --- | --- |
+| `gtx1080_standard` | 32 | 4 | 64 | 3 | 8 |
+| `strong_experimental` | 128 | 8 | 256 | 5 | 16 |
+
+すべて提案値です（#331）。GPU 実測後に見直します。`clamp_profile` は要求値を上限以内に切り詰めます。
+
+## 完了条件の状態
+
+| 完了条件 | 状態 | 備考 |
+| --- | --- | --- |
+| latent dynamics | 部分実装 | 遷移は学習する。encoder は固定の乱数射影で、表現学習は未実装（#331） |
+| learned action proposal | 実装 | softmax の行動提案を学習する |
+| legality+terminal heads | 実装 | 線形 head を学習する |
+| imagination planner | 実装 | 信頼領域つきの短い想像 |
+| reality checks | 実装 | 1-step・k-step・合法・終局・top-k・相関 |
+| prediction-error curriculum | 部分実装 | SamplingPriority の式と選択まで。対戦スケジューラへの組込みは未実装（#331） |
+| muscle memory | 実装 | 量子化鍵と採用条件 |
+| continual adaptation | 部分実装 | shock 検知と予算倍率まで。between-game consolidation の運用は未実装（#331） |
+| cross-game transfer | 部分実装 | encoder・dynamics の引き継ぎまで。転移効果の評価は未実施（#331） |
+| League integration | 未達 | Registry 登録と League 対局は未実装（#331）。PARTICIPANT_REGISTRY_V1 との接続を別作業で行う |
+
+GPU の自動選択は未実装です（#331）。v1 は CPU のみで、device 選択の境界は今後の作業とします。
+
+## 既知の制限
+
+- 観測は既に特徴量化されたベクトルを入力とします。盤面からの特徴量化は呼び出し側の責務です。
+- 想像や予測の質は学習データの量と多様性に依存します。ゲームでの強さは未評価です。
+- 量子化鍵（小数第 2 位）と学習率 0.05、閾値 0.5 などの既定値は仮の値です（#331）。実測で調整します。
+
+## テスト
+
+`tests/kadoka_embodied_world_model_test.cpp`（`kadoka_embodied_world_model_test`）は次を確認します。
+
+- profile の上限と clamp
+- 不正な設定と入力の拒否
+- 学習で損失が下がり、合法性 head が合法・不合法を区別すること、同じ seed で再現すること
+- ensemble の不確実性が有限で、member 間で差が出ること
+- reality check の件数・範囲・k=0 の拒否
+- 信頼領域で想像 step 数が変わること、割引の範囲外を拒否すること
+- muscle memory の採用・不採用、Planning と FastMuscle の選択
+- SamplingPriority の式、同点の選択、不正値の拒否
+- variant shock の検知と予算倍率の復帰
+- transfer による encoder の引き継ぎと次元不一致の拒否
+- 計算上限が想像 step を制限すること
+
+## 実装場所
+
+- `tools/embodied_world_model/include/kadoka/embodied/world_model.hpp`
+- `tools/embodied_world_model/src/world_model.cpp`
+- CMake: `kadoka_shogi_embodied_world_model`（ライブラリ）、`kadoka_embodied_world_model_test`（テスト）
