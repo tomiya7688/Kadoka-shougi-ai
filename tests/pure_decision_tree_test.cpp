@@ -1,11 +1,14 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/decision_tree/decision_tree.hpp"
+#include "kadoka/decision_tree/decision_tree_league.hpp"
 #include "kadoka/decision_tree/features.hpp"
 #include "kadoka/decision_tree/pure_decision_tree_engine.hpp"
 #include "kadoka/decision_tree/training.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
+#include "kadoka/usi.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -441,6 +444,69 @@ void test_engine_construction() {
                   "duplicate participant must be rejected");
 }
 
+// {
+//   責務: [test_repetition_path: 同じ局面が 4 回出る履歴で Core の千日手判定が結果を返し、木の探索がその結果で手を選ぶかを確かめる],
+//   処理: [1: 4 手の往復を 3 回指して 13 局面の履歴を作る] [2: adjudicate_repetition が引分と 1 回目・4 回目の位置を返すか確かめる] [3: 4 回目を作る手を探索が選ぶか確かめる]
+// }
+void test_repetition_path() {
+    const std::vector<std::string> cycle{"5i4h", "5a4b", "4h5i", "4b5a"};
+    std::vector<Position> path{Position::startpos()};
+    for (int round = 0; round < 3; ++round) {
+        for (const std::string& usi : cycle) {
+            const auto move = kadoka::shogi::move_from_usi(path.back(), usi);
+            expect(move.has_value(), "cycle move must be legal");
+            path.push_back(path.back().after_move(*move));
+        }
+    }
+    expect(path.size() == 13, "history must hold 13 positions");
+    const kadoka::shogi::RepetitionResult repetition = kadoka::shogi::adjudicate_repetition(path);
+    expect(repetition.status == kadoka::shogi::RepetitionStatus::Draw, "fourth occurrence must be a draw");
+    expect(repetition.first_occurrence == 0 && repetition.fourth_occurrence == 12,
+           "bounds must be the first and the fourth occurrence");
+
+    // 根の 11 手目（後手番）から 4b5a を指すと、開始局面が 4 回目に出る
+    const Position root = path[11];
+    const auto drawing = kadoka::shogi::move_from_usi(root, "4b5a");
+    expect(drawing.has_value(), "drawing move must be legal at the root");
+    const std::vector<Position> history(path.begin(), path.begin() + 12);
+    PureDecisionTreeEngine engine(leaf_model(0.3));
+    const kadoka::shogi::SearchRequest request{root, {}, kadoka::shogi::SearchHistoryView{history}};
+    const auto result = engine.search(request);
+    expect(result.best_move.from == drawing->from && result.best_move.to == drawing->to,
+           "the draw by repetition must beat the moves valued by the tree");
+}
+
+// {
+//   責務: [test_league_harness: ai_league の計画どおりに 2 個体が対局し、不正手が 0 であることを確かめる],
+//   処理: [1: seed の違う 2 個体を登録する] [2: 往復 2 局を短い上限で対局する] [3: 登録 ID・対局ログ・不正手 0 を確かめる] [4: 個体が 1 件なら拒否するか確かめる]
+// }
+void test_league_harness() {
+    const DecisionTree model = leaf_model(0.2);
+    PureDecisionTreeConfig first_config;
+    PureDecisionTreeConfig second_config;
+    second_config.seed = 7;
+    PureDecisionTreeEngine first(model, first_config);
+    PureDecisionTreeEngine second(model, second_config);
+    const std::vector<LeagueEntrant> entrants{{make_pure_decision_tree_participant(model, first_config), &first},
+                                              {make_pure_decision_tree_participant(model, second_config), &second}};
+    kadoka::shogi::runtime::MatchLimits limits;
+    limits.black_search.node_limit = 6;
+    limits.white_search.node_limit = 6;
+    limits.max_plies = 12;
+    const LeagueRun run =
+        run_decision_tree_league(entrants, kadoka::league::SchedulerOptions{}, limits, Position::startpos());
+    expect(run.games.size() == 2, "the schedule must play two games for two entrants");
+    expect(run.registry_text.find(std::string(kPureDecisionTreeId)) != std::string::npos,
+           "the registry text must hold the pure_decision_tree id");
+    for (const LeagueGameLog& game : run.games) {
+        expect(game.black_illegal == 0 && game.white_illegal == 0, "league games must not output illegal moves");
+        expect(game.plies > 0, "league games must play at least one ply");
+    }
+    expect_throws(
+        [&] { static_cast<void>(run_decision_tree_league({entrants.front()}, {}, limits, Position::startpos())); },
+        "one entrant must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -465,6 +531,8 @@ int main() {
         {"terminal_root", test_terminal_root},
         {"history_request", test_history_request},
         {"engine_construction", test_engine_construction},
+        {"repetition_path", test_repetition_path},
+        {"league_harness", test_league_harness},
     };
     int passed = 0;
     for (const auto& [name, test] : tests) {

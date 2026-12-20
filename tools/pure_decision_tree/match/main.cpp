@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <numeric>
 #include <random>
 #include <string>
 #include <vector>
@@ -198,7 +199,7 @@ int main(int argc, char** argv) {
     const auto node_limit = static_cast<std::uint64_t>(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1000);
     const auto max_plies = static_cast<std::uint32_t>(argc > 4 ? std::strtoul(argv[4], nullptr, 10) : 200);
     const auto time_ms = static_cast<std::int64_t>(argc > 5 ? std::strtoll(argv[5], nullptr, 10) : 0);
-    const auto train_games = static_cast<std::uint32_t>(argc > 6 ? std::strtoul(argv[6], nullptr, 10) : 24);
+    const auto train_games = static_cast<std::uint32_t>(argc > 6 ? std::strtoul(argv[6], nullptr, 10) : 256);
     if (games <= 0 || node_limit == 0 || max_plies == 0 || time_ms < 0 || train_games < 2) {
         std::cerr << "usage: kadoka_pure_decision_tree_match [games>0] [seed] [node_limit>0] [max_plies>0] "
                      "[time_ms>=0] [train_games>=2]\n";
@@ -213,9 +214,29 @@ int main(int argc, char** argv) {
     self_play.heldout_modulo = 4;
     const SplitDataset split = generate_selfplay_dataset(self_play);
     const ValidationResult chosen = fit_with_validation(split.train, split.heldout, default_tree_grid());
+    // 目標値が 0 の行の割合（学習データの偏りを見る。改善前後の比較に使う #476）
+    std::size_t zero_rows = 0;
+    for (const double target : split.train.targets) {
+        zero_rows += target == 0.0 ? 1 : 0;
+    }
+    const std::size_t all_rows = split.train.targets.size();
+    // 検証データで常に 0 を返す予測の平均二乗誤差（木が目標値の大きさを捉えたかの基準。#476）
+    double heldout_zero_mse = 0.0;
+    for (const double target : split.heldout.targets) {
+        heldout_zero_mse += target * target;
+    }
+    heldout_zero_mse /= static_cast<double>(split.heldout.targets.size());
     std::cout << "model nodes=" << chosen.tree.node_count() << " max_depth=" << chosen.params.max_depth
               << " min_samples_leaf=" << chosen.params.min_samples_leaf << " heldout_mse=" << chosen.heldout_mse
               << " train_rows=" << split.train.targets.size() << " heldout_rows=" << split.heldout.targets.size()
+              << " train_zero_rate=" << static_cast<double>(zero_rows) / static_cast<double>(all_rows)
+              << " heldout_zero_mse=" << heldout_zero_mse
+              << " train_mse=" << mean_squared_error(chosen.tree, split.train) << " train_mean="
+              << std::accumulate(split.train.targets.begin(), split.train.targets.end(), 0.0) /
+                     static_cast<double>(all_rows)
+              << " heldout_mean="
+              << std::accumulate(split.heldout.targets.begin(), split.heldout.targets.end(), 0.0) /
+                     static_cast<double>(split.heldout.targets.size())
               << "\n";
 
     // 同予算の対照は時間比較の時だけノード上限を実質無効にして時間で止める（暫定値 #476）

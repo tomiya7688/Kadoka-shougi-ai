@@ -459,6 +459,13 @@ target_include_directories(kadoka_shogi_pure_decision_tree
 target_link_libraries(kadoka_shogi_pure_decision_tree PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
                                                              kadoka_shogi_best_manifest)
 
+# { 責務: [kadoka_shogi_pure_decision_tree_league: 決定木個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #476）], 依存: [kadoka_shogi_pure_decision_tree] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_decision_tree_league tools/pure_decision_tree/src/decision_tree_league.cpp)
+set_target_properties(kadoka_shogi_pure_decision_tree_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(
+  kadoka_shogi_pure_decision_tree_league PUBLIC kadoka_shogi_pure_decision_tree kadoka_shogi_runtime
+                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_pure_decision_tree_match: 自己生成で学習した決定木を固定 seed の対局で αβ 対照と同予算で比べる], 依存: [kadoka_shogi_pure_decision_tree] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_decision_tree_match tools/pure_decision_tree/match/main.cpp)
 target_link_libraries(kadoka_pure_decision_tree_match PRIVATE kadoka_shogi_pure_decision_tree kadoka_shogi_runtime)
@@ -763,7 +770,8 @@ if(BUILD_TESTING)
   endif()
 
   add_executable(pure_decision_tree_test tests/pure_decision_tree_test.cpp)
-  target_link_libraries(pure_decision_tree_test PRIVATE kadoka_shogi_pure_decision_tree)
+  target_link_libraries(pure_decision_tree_test PRIVATE kadoka_shogi_pure_decision_tree
+                                                        kadoka_shogi_pure_decision_tree_league)
   add_test(NAME pure_decision_tree_test COMMAND pure_decision_tree_test)
 
   add_executable(training_parser_test tests/training_parser_test.cpp)

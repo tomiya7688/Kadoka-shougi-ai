@@ -1,11 +1,14 @@
 #include "kadoka/decision_tree/training.hpp"
 
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/decision_tree/features.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <random>
@@ -23,6 +26,15 @@ constexpr std::size_t kRepetitionMinHistory = 13;
 // 対局ごとの乱数の混ぜ方に使う定数（黄金比の 64 bit 値）
 constexpr std::uint64_t kGameSeedStep = 0x9E3779B97F4A7C15ULL;
 
+// 探索の評価から目標値を作る時の探索の深さ（暫定値 #476。終局していない局面の目標値に使う）
+constexpr int kTargetSearchDepth = 2; // 暫定値 #476
+
+// 探索の評価から目標値を作る時のノード上限（暫定値 #476。学習データ作成の時間を有限にする）
+constexpr std::int64_t kTargetSearchNodeLimit = 5000; // 暫定値 #476
+
+// 評価値（cp）を目標値 tanh(cp / 尺度) に変える尺度（暫定値 #476。約 1000cp で約 0.76）
+constexpr double kTargetScaleCp = 1000.0; // 暫定値 #476
+
 /*
 {
   "責務": { "GameRecord": "1 局から集めた、手番側の特徴と手番側の結果の組を保持する" },
@@ -37,17 +49,41 @@ constexpr std::uint64_t kGameSeedStep = 0x9E3779B97F4A7C15ULL;
 struct GameRecord {
     std::vector<std::array<double, kFeatureCount>> features;
     std::vector<Color> movers;
+    std::vector<double> search_values;
     std::optional<Color> winner;
     std::optional<Color> loser;
 };
 
 /*
 {
-  "責務": { "play_random_game": "開始局面から合法手をランダムに指し、局面と結果を記録する" },
+  "責務": { "search_value_of": "局面の手番側から見た探索の評価を [-1, 1] の目標値にする" },
+  "処理": [
+    "駒の価値の評価関数で、固定の深さ・ノード上限の αβ 探索を行う",
+    "評価値 cp を tanh(cp / kTargetScaleCp) で [-1, 1] に変える"
+  ],
+  "引数": { "position": "記録する局面（合法手が 1 つ以上ある）" },
+  "戻り値": { "target": "手番側の視点の目標値 [-1, 1]" },
+  "副作用": { "なし": "探索は局面の複製で行う" },
+  "補足": ["終局していない局面の目標値に使う。尺度とノード上限は暫定値（#476）"]
+}
+*/
+double search_value_of(const Position& position) {
+    const kadoka::alpha_beta::MaterialEvaluator evaluator;
+    kadoka::alpha_beta::SearchOptions options;
+    options.max_depth = kTargetSearchDepth;
+    options.node_limit = kTargetSearchNodeLimit;
+    const auto result = kadoka::alpha_beta::AlphaBetaSearch(evaluator).search(position, options);
+    return std::clamp(std::tanh(static_cast<double>(result.score) / kTargetScaleCp), -1.0, 1.0);
+}
+
+/*
+{
+  "責務": { "play_random_game": "開始局面から合法手をランダムに指し、局面と結果と探索の目標値を記録する" },
   "処理": [
     "終局していれば勝敗を記録して止める",
     "手数の上限に達したら引分として止める",
-    "合法手をランダムに 1 つ指し、履歴が 13 局面以上なら千日手を判定する"
+    "局面ごとに手番側と探索の目標値を記録し、合法手をランダムに 1 つ指す",
+    "履歴が 13 局面以上なら千日手を判定する"
   ],
   "引数": {
     "seed": "この対局の乱数の種",
@@ -75,6 +111,7 @@ GameRecord play_random_game(std::uint64_t seed, std::uint32_t max_plies) {
         }
         record.features.push_back(extract_features(position));
         record.movers.push_back(position.side_to_move());
+        record.search_values.push_back(search_value_of(position));
         position = position.after_move(moves[rng() % moves.size()]);
         history.push_back(position);
         if (history.size() >= kRepetitionMinHistory) {
@@ -97,23 +134,28 @@ GameRecord play_random_game(std::uint64_t seed, std::uint32_t max_plies) {
 
 /*
 {
-  "責務": { "label_of": "記録した局面の手番側から見た勝敗期待値を返す" },
-  "処理": ["手番側が勝者なら 1、敗者なら -1、それ以外（引分・未決着）は 0 を返す"],
+  "責務": { "label_of": "記録した局面の手番側から見た目標値を返す" },
+  "処理": [
+    "手番側が勝者なら 1、敗者なら -1 を返す（終局の結果が決まっている時）",
+    "決まっていなければ（引分・手数上限・千日手など）、記録した探索の目標値を返す"
+  ],
   "引数": {
     "mover": "局面の手番側",
-    "record": "対局の記録"
+    "record": "対局の記録",
+    "index": "対局の中の局面の番号"
   },
-  "戻り値": { "target": "[-1, 1] の値" }
+  "戻り値": { "target": "[-1, 1] の値" },
+  "補足": ["終局の結果だけでは大半が 0 になるため、未決着の局面に探索の評価を使う（#476）"]
 }
 */
-double label_of(Color mover, const GameRecord& record) {
+double label_of(Color mover, const GameRecord& record, std::size_t index) {
     if (record.winner && *record.winner == mover) {
         return 1.0;
     }
     if (record.loser && *record.loser == mover) {
         return -1.0;
     }
-    return 0.0;
+    return record.search_values[index];
 }
 
 /*
@@ -131,7 +173,7 @@ double label_of(Color mover, const GameRecord& record) {
 void append_game(Dataset& data, const GameRecord& record, std::uint32_t game) {
     for (std::size_t i = 0; i < record.features.size(); ++i) {
         data.features.emplace_back(record.features[i].begin(), record.features[i].end());
-        data.targets.push_back(label_of(record.movers[i], record));
+        data.targets.push_back(label_of(record.movers[i], record, i));
         data.groups.push_back(game);
     }
 }
