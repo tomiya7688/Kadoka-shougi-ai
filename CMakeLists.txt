@@ -447,6 +447,22 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_pure_decision_tree: 固定の回帰木で後継を評価する名前なし決定木個体と、特徴・学習・Registry 登録を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(
+  kadoka_shogi_pure_decision_tree
+  tools/pure_decision_tree/src/decision_tree.cpp tools/pure_decision_tree/src/features.cpp
+  tools/pure_decision_tree/src/training.cpp tools/pure_decision_tree/src/pure_decision_tree_engine.cpp)
+set_target_properties(kadoka_shogi_pure_decision_tree PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+add_dependencies(kadoka_shogi_pure_decision_tree kadoka_rule_check)
+target_include_directories(kadoka_shogi_pure_decision_tree
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_decision_tree/include)
+target_link_libraries(kadoka_shogi_pure_decision_tree PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                             kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_pure_decision_tree_match: 自己生成で学習した決定木を固定 seed の対局で αβ 対照と同予算で比べる], 依存: [kadoka_shogi_pure_decision_tree] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_decision_tree_match tools/pure_decision_tree/match/main.cpp)
+target_link_libraries(kadoka_pure_decision_tree_match PRIVATE kadoka_shogi_pure_decision_tree kadoka_shogi_runtime)
+
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
 target_link_libraries(kadoka_position_metrics PRIVATE kadoka_shogi_alpha_beta)
@@ -745,6 +761,10 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
   endif()
+
+  add_executable(pure_decision_tree_test tests/pure_decision_tree_test.cpp)
+  target_link_libraries(pure_decision_tree_test PRIVATE kadoka_shogi_pure_decision_tree)
+  add_test(NAME pure_decision_tree_test COMMAND pure_decision_tree_test)
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
   target_link_libraries(training_parser_test PRIVATE kadoka_shogi_training_parser)

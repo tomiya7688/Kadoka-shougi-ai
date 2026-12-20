@@ -1,0 +1,481 @@
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/best/participant_registry.hpp"
+#include "kadoka/decision_tree/decision_tree.hpp"
+#include "kadoka/decision_tree/features.hpp"
+#include "kadoka/decision_tree/pure_decision_tree_engine.hpp"
+#include "kadoka/decision_tree/training.hpp"
+#include "kadoka/movegen.hpp"
+#include "kadoka/terminal.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <numeric>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using kadoka::shogi::Position;
+using namespace kadoka::shogi::decision_tree;
+
+// {
+//   責務: [expect: 失敗した契約検証を位置と共にテスト失敗へ変換する],
+//   引数: [condition: 成立を期待する条件] [message: 失敗理由],
+//   処理: [1: 条件が偽なら例外を送出する],
+//   戻り値: [なし]
+// }
+void expect(bool condition, const char* message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+// {
+//   責務: [expect_throws: 関数が指定の例外を送出することを確かめる],
+//   引数: [action: 呼び出す処理] [message: 失敗理由],
+//   処理: [1: 処理を実行する] [2: 例外が出なければテスト失敗にする],
+//   戻り値: [なし]
+// }
+template <typename Action> void expect_throws(Action action, const char* message) {
+    try {
+        action();
+    } catch (const std::exception&) {
+        return;
+    }
+    throw std::runtime_error(message);
+}
+
+// {
+//   責務: [make_split_dataset: x0 が 50 未満なら -0.5、以上なら 0.5 となる 100 行の学習データを作る],
+//   戻り値: [data: 1 特徴 + 1 雑音特徴の 100 行データ]
+// }
+Dataset make_split_dataset() {
+    Dataset data;
+    for (std::uint32_t i = 0; i < 100; ++i) {
+        data.features.push_back({static_cast<double>(i), static_cast<double>(i % 3)});
+        data.targets.push_back(i < 50 ? -0.5 : 0.5);
+        data.groups.push_back(i);
+    }
+    return data;
+}
+
+// {
+//   責務: [all_rows: 行数ぶんの index 列を作る],
+//   引数: [count: 行数],
+//   戻り値: [rows: 0 から count-1 の列]
+// }
+std::vector<std::size_t> all_rows(std::size_t count) {
+    std::vector<std::size_t> rows(count);
+    std::iota(rows.begin(), rows.end(), std::size_t{0});
+    return rows;
+}
+
+// {
+//   責務: [leaf_model: 特徴数 kFeatureCount の葉 1 つだけの木を作る],
+//   引数: [value: 葉の値],
+//   戻り値: [tree: 常に value を返す木]
+// }
+DecisionTree leaf_model(double value) {
+    const std::string text =
+        "decision_tree v1\n" + std::to_string(kFeatureCount) + "\n1\n-1 0 -1 -1 0 " + std::to_string(value) + "\n";
+    return DecisionTree::parse(text);
+}
+
+// {
+//   責務: [test_split_tree: 閾値で正しく分かれ、雑音特徴を使わず、木の形が 3 ノードになることを確かめる],
+//   処理: [1: 100 行を学習する] [2: 両側の予測を確かめる] [3: ノード数と特徴数を確かめる]
+// }
+void test_split_tree() {
+    const Dataset data = make_split_dataset();
+    const auto rows = all_rows(data.targets.size());
+    const DecisionTree tree = DecisionTree::fit(data, rows, TreeParams{1, 10});
+    const std::vector<double> low{10.0, 2.0};
+    const std::vector<double> high{80.0, 0.0};
+    expect(tree.node_count() == 3, "one split must give three nodes");
+    expect(tree.feature_count() == 2, "feature count must match the dataset");
+    expect(tree.predict(low) == -0.5, "low side must predict the left leaf");
+    expect(tree.predict(high) == 0.5, "high side must predict the right leaf");
+}
+
+// {
+//   責務: [test_constant_feature: 全行が同じ特徴値なら分岐せず、平均の葉 1 つになることを確かめる],
+//   処理: [1: 定数特徴だけのデータを学習する] [2: 葉が 1 つで平均値を返すか確かめる]
+// }
+void test_constant_feature() {
+    Dataset data;
+    for (std::uint32_t i = 0; i < 20; ++i) {
+        data.features.push_back({1.0, 1.0});
+        data.targets.push_back(i % 2 == 0 ? 0.25 : -0.75);
+        data.groups.push_back(i);
+    }
+    const DecisionTree tree = DecisionTree::fit(data, all_rows(20), TreeParams{8, 1});
+    expect(tree.node_count() == 1, "constant features must not be split");
+    const std::vector<double> probe{1.0, 1.0};
+    expect(std::abs(tree.predict(probe) - (-0.25)) < 1e-12, "leaf must hold the mean target");
+}
+
+// {
+//   責務: [test_min_samples_leaf: 件数が 2 * min_samples_leaf 未満なら分岐しないことを確かめる],
+//   処理: [1: 40 行で葉の最小件数 32 を指定して学習する] [2: 葉が 1 つか確かめる]
+// }
+void test_min_samples_leaf() {
+    const Dataset data = make_split_dataset();
+    const DecisionTree tree = DecisionTree::fit(data, all_rows(40), TreeParams{8, 32});
+    expect(tree.node_count() == 1, "too few rows for two leaves must give one leaf");
+}
+
+// {
+//   責務: [test_missing_values: 欠損は件数の多い側へ送られ、学習と予測で同じ向きになることを確かめる],
+//   処理: [1: 既知の値の両側に 40 行ずつ、欠損に左と同じ目標値の 3 行を入れる] [2: 欠損の予測が左の葉と一致するか確かめる]
+// }
+void test_missing_values() {
+    Dataset data;
+    for (std::uint32_t i = 0; i < 83; ++i) {
+        double x = 0.0;
+        double y = -1.0;
+        if (i >= 40 && i < 80) {
+            x = 1.0;
+            y = 1.0;
+        } else if (i >= 80) {
+            x = std::nan("");
+            y = -1.0;
+        }
+        data.features.push_back({x});
+        data.targets.push_back(y);
+        data.groups.push_back(i);
+    }
+    const DecisionTree tree = DecisionTree::fit(data, all_rows(83), TreeParams{1, 10});
+    expect(tree.node_count() == 3, "missing rows must not block the split");
+    const std::vector<double> missing{std::nan("")};
+    const std::vector<double> zero{0.0};
+    const std::vector<double> one{1.0};
+    expect(tree.predict(missing) == tree.predict(zero), "missing value must follow the larger known side");
+    expect(tree.predict(one) == 1.0, "known high side must keep its leaf value");
+}
+
+// {
+//   責務: [test_sign_flip: 目標値の符号を反転すると、予測値も符号だけ反転することを確かめる],
+//   処理: [1: 通常の目標値と符号反転の目標値で学習する] [2: 同じ入力で予測が打ち消し合うか確かめる]
+// }
+void test_sign_flip() {
+    Dataset data = make_split_dataset();
+    Dataset flipped = data;
+    for (double& target : flipped.targets) {
+        target = -target;
+    }
+    const auto rows = all_rows(100);
+    const DecisionTree tree = DecisionTree::fit(data, rows, TreeParams{3, 8});
+    const DecisionTree mirrored = DecisionTree::fit(flipped, rows, TreeParams{3, 8});
+    for (double x : {3.0, 20.0, 49.0, 51.0, 77.0, 99.0}) {
+        const std::vector<double> probe{x, 1.0};
+        expect(std::abs(tree.predict(probe) + mirrored.predict(probe)) < 1e-12,
+               "sign flip of targets must flip the prediction");
+    }
+}
+
+// {
+//   責務: [test_serialize_round_trip: 保存と復元で木が同じになり、予測も一致することを確かめる],
+//   処理: [1: 学習した木を保存する] [2: 復元して保存し直す] [3: 同じ入力の予測を比べる]
+// }
+void test_serialize_round_trip() {
+    const Dataset data = make_split_dataset();
+    const DecisionTree tree = DecisionTree::fit(data, all_rows(100), TreeParams{4, 4});
+    const std::string text = tree.serialize();
+    const DecisionTree restored = DecisionTree::parse(text);
+    expect(restored.serialize() == text, "round trip must reproduce the same text");
+    for (double x : {0.0, 10.5, 49.5, 73.0, 99.0}) {
+        const std::vector<double> probe{x, 0.0};
+        expect(restored.predict(probe) == tree.predict(probe), "round trip must keep predictions");
+    }
+}
+
+// {
+//   責務: [test_parse_rejects_invalid: 壊れた保存形式を拒否することを確かめる],
+//   処理: [1: 形式名・葉の値・子の参照・余分な文字・親の数を壊した文を読む] [2: どれも例外になるか確かめる]
+// }
+void test_parse_rejects_invalid() {
+    const std::string header = "decision_tree v1\n1\n3\n";
+    const std::string valid_nodes = "0 0.5 1 2 0 0\n-1 0 -1 -1 0 -1\n-1 0 -1 -1 0 1\n";
+    static_cast<void>(DecisionTree::parse(header + valid_nodes));
+    expect_throws([] { static_cast<void>(DecisionTree::parse("decision_tree v2\n1\n1\n-1 0 -1 -1 0 0\n")); },
+                  "unknown format name must be rejected");
+    expect_throws(
+        [&] { static_cast<void>(DecisionTree::parse(header + "0 0.5 1 2 0 0\n-1 0 -1 -1 0 2\n-1 0 -1 -1 0 1\n")); },
+        "leaf value outside [-1, 1] must be rejected");
+    expect_throws(
+        [&] { static_cast<void>(DecisionTree::parse(header + "0 0.5 0 2 0 0\n-1 0 -1 -1 0 -1\n-1 0 -1 -1 0 1\n")); },
+        "child index that is not after the parent must be rejected");
+    expect_throws(
+        [&] { static_cast<void>(DecisionTree::parse(header + "0 0.5 1 1 0 0\n-1 0 -1 -1 0 -1\n-1 0 -1 -1 0 1\n")); },
+        "node with two parents must be rejected");
+    expect_throws([&] { static_cast<void>(DecisionTree::parse(header + valid_nodes + "extra\n")); },
+                  "trailing data must be rejected");
+    expect_throws([&] { static_cast<void>(DecisionTree::parse(header + "0 0.5 1 2 0 0\n-1 0 -1 -1 0 -1\n")); },
+                  "missing node lines must be rejected");
+}
+
+// {
+//   責務: [test_fit_rejects_invalid: 学習データと上限の不正を拒否することを確かめる],
+//   処理: [1: 空の行・範囲外の行・重複行・範囲外の目標値・負の深さを与える] [2: どれも例外になるか確かめる]
+// }
+void test_fit_rejects_invalid() {
+    const Dataset data = make_split_dataset();
+    const std::vector<std::size_t> empty_rows;
+    expect_throws([&] { static_cast<void>(DecisionTree::fit(data, empty_rows, TreeParams{})); },
+                  "empty rows must be rejected");
+    const std::vector<std::size_t> out_of_range{100};
+    expect_throws([&] { static_cast<void>(DecisionTree::fit(data, out_of_range, TreeParams{})); },
+                  "row index out of range must be rejected");
+    const std::vector<std::size_t> duplicated{1, 1};
+    expect_throws([&] { static_cast<void>(DecisionTree::fit(data, duplicated, TreeParams{})); },
+                  "duplicated rows must be rejected");
+    Dataset bad = data;
+    bad.targets[0] = 1.5;
+    expect_throws([&] { static_cast<void>(DecisionTree::fit(bad, all_rows(100), TreeParams{})); },
+                  "target outside [-1, 1] must be rejected");
+    expect_throws([&] { static_cast<void>(DecisionTree::fit(data, all_rows(100), TreeParams{-1, 8})); },
+                  "negative max_depth must be rejected");
+    expect_throws([&] { static_cast<void>(DecisionTree::fit(data, all_rows(100), TreeParams{8, 0})); },
+                  "min_samples_leaf below one must be rejected");
+}
+
+// {
+//   責務: [test_validation_selection: 検証誤差が最小の候補を選び、同点では並びの先を選ぶことを確かめる],
+//   処理: [1: 葉だけの候補と分岐のある候補で学習する] [2: 分岐のある候補が選ばれるか確かめる] [3: 同じ候補の並びでは先が残るか確かめる]
+// }
+void test_validation_selection() {
+    const Dataset train = make_split_dataset();
+    Dataset heldout = make_split_dataset();
+    const std::vector<TreeParams> grid{TreeParams{0, 8}, TreeParams{1, 8}};
+    const ValidationResult chosen = fit_with_validation(train, heldout, grid);
+    expect(chosen.params.max_depth == 1, "split candidate must beat the leaf-only candidate");
+    expect(chosen.heldout_mse == 0.0, "perfect split must have zero heldout error");
+
+    const std::vector<TreeParams> tied{TreeParams{1, 8}, TreeParams{1, 8}};
+    expect(fit_with_validation(train, heldout, tied).params.min_samples_leaf == 8, "tie must keep the first");
+    expect_throws([&] { static_cast<void>(fit_with_validation(train, heldout, std::span<const TreeParams>{})); },
+                  "empty grid must be rejected");
+}
+
+// {
+//   責務: [test_features: 初期局面の特徴が手番視点で、両側の駒数と手番の表現が正しいことを確かめる],
+//   処理: [1: 初期局面の特徴を作る] [2: 両側の盤上の駒数が 20 ずつか確かめる] [3: 両側の値が同じで手番が先手なら 0 か確かめる] [4: 1 手指した後の手番表示が 1 になるか確かめる]
+// }
+void test_features() {
+    const Position start = Position::startpos();
+    const auto features = extract_features(start);
+    expect(features.size() == kFeatureCount, "feature count must match the schema");
+    double own = 0.0;
+    double opponent = 0.0;
+    for (std::size_t i = 0; i < 14; ++i) {
+        own += features[i];
+        opponent += features[14 + i];
+        expect(features[i] == features[14 + i], "start position must be symmetric for both sides");
+    }
+    expect(own == 20.0 && opponent == 20.0, "each side must have twenty pieces on the start board");
+    expect(features[42] == 0.0, "black to move must be encoded as 0");
+    for (double value : features) {
+        expect(std::isfinite(value), "features must be finite");
+    }
+    const auto legal = kadoka::shogi::generate_legal_moves(start);
+    const Position after = start.after_move(legal.front());
+    expect(extract_features(after)[42] == 1.0, "white to move must be encoded as 1");
+}
+
+// {
+//   責務: [test_selfplay_dataset: 自己生成データが決定的で、対局単位に分かれ、目標値が範囲内か確かめる],
+//   処理: [1: 同じ設定で 2 回作る] [2: 行が同じか確かめる] [3: 検証の対局番号が倍数だけか、学習と重ならないか確かめる] [4: 目標値の範囲を確かめる]
+// }
+void test_selfplay_dataset() {
+    SelfPlayOptions options;
+    options.seed = 7;
+    options.games = 8;
+    options.max_plies = 60;
+    options.heldout_modulo = 4;
+    const SplitDataset first = generate_selfplay_dataset(options);
+    const SplitDataset second = generate_selfplay_dataset(options);
+    expect(first.train.targets == second.train.targets && first.train.groups == second.train.groups,
+           "same seed must give the same training rows");
+    expect(first.heldout.features == second.heldout.features, "same seed must give the same heldout rows");
+    for (std::uint32_t group : first.heldout.groups) {
+        expect(group % 4 == 0, "heldout rows must come from games that are multiples of the modulo");
+    }
+    for (std::uint32_t group : first.train.groups) {
+        expect(group % 4 != 0, "training rows must not come from heldout games");
+    }
+    for (double target : first.train.targets) {
+        expect(target >= -1.0 && target <= 1.0, "self-play targets must be within [-1, 1]");
+    }
+    SelfPlayOptions bad = options;
+    bad.games = 0;
+    expect_throws([&] { static_cast<void>(generate_selfplay_dataset(bad)); }, "zero games must be rejected");
+}
+
+// {
+//   責務: [trained_model: 自己生成データで決定木を学習して返す],
+//   戻り値: [tree: 既定の検証候補から選んだ木]
+// }
+DecisionTree trained_model() {
+    SelfPlayOptions options;
+    options.seed = 11;
+    options.games = 24;
+    options.max_plies = 80;
+    const SplitDataset split = generate_selfplay_dataset(options);
+    return fit_with_validation(split.train, split.heldout, default_tree_grid()).tree;
+}
+
+// {
+//   責務: [test_engine_choices: 合法手・決定性・node 上限・中断が守られることを確かめる],
+//   処理: [1: 初期局面で探索し、合法手で、評価数が合法手数と一致するか確かめる] [2: 同じ入力で同じ手か確かめる] [3: node 上限で止まるか確かめる] [4: 中断で評価せず合法手を返すか確かめる]
+// }
+void test_engine_choices() {
+    const DecisionTree model = trained_model();
+    PureDecisionTreeEngine engine(model);
+    const Position start = Position::startpos();
+    const auto legal = kadoka::shogi::generate_legal_moves(start);
+
+    const auto first = engine.search(start, {});
+    const auto second = engine.search(start, {});
+    expect(first.nodes == legal.size(), "default budget must evaluate every legal move");
+    expect(first.info == second.info && first.score_cp == second.score_cp, "same input must give the same result");
+    expect(first.best_move.from == second.best_move.from && first.best_move.to == second.best_move.to,
+           "same input must give the same move");
+    expect(first.info.find("stop=all_moves") != std::string::npos, "full search must report all_moves");
+
+    kadoka::shogi::SearchLimits limited;
+    limited.node_limit = 3;
+    const auto capped = engine.search(start, limited);
+    expect(capped.nodes == 3, "node limit must stop the search after three evaluations");
+    expect(capped.info.find("stop=node_limit") != std::string::npos, "node limit must be reported");
+
+    engine.request_cancel();
+    const auto cancelled = engine.search(start, {});
+    expect(cancelled.nodes == 0, "cancel must stop before any evaluation");
+    expect(cancelled.info.find("stop=cancel") != std::string::npos, "cancel must be reported");
+    expect(cancelled.best_move.from == legal.front().from && cancelled.best_move.to == legal.front().to,
+           "cancel must return the first legal move");
+    engine.clear_cancel();
+    expect(!engine.cancel_requested(), "clear_cancel must reset the flag");
+}
+
+// {
+//   責務: [test_mate_priority: 詰ませる手が木の予測より優先されることを確かめる],
+//   処理: [1: 3 三の金を 2 二へ動かすと詰む局面を作る] [2: 探索が詰みの点を返すか確かめる] [3: 選んだ手の後が詰みか確かめる]
+// }
+void test_mate_priority() {
+    const DecisionTree model = leaf_model(0.3);
+    PureDecisionTreeEngine engine(model);
+    const Position position = Position::from_sfen("8k/6G2/7L1/9/9/9/9/9/K8 b - 1");
+    const auto result = engine.search(position, {});
+    expect(result.score_cp == static_cast<std::int32_t>(kadoka::alpha_beta::kMateScore),
+           "mating move must score the mate value");
+    const Position after = position.after_move(result.best_move);
+    expect(kadoka::shogi::adjudicate_terminal_position(after).status ==
+               kadoka::shogi::TerminalPositionStatus::Checkmate,
+           "the chosen move must mate");
+}
+
+// {
+//   責務: [test_terminal_root: 根が終局の局面では指さずに理由を返すことを確かめる],
+//   処理: [1: 詰んでいる局面で探索する] [2: 理由が terminal か確かめる] [3: 評価数が 0 か確かめる]
+// }
+void test_terminal_root() {
+    PureDecisionTreeEngine engine(leaf_model(0.0));
+    const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
+    const auto result = engine.search(mated, {});
+    expect(result.info.find("stop=terminal") != std::string::npos, "mated root must report terminal");
+    expect(result.nodes == 0, "terminal root must not evaluate moves");
+}
+
+// {
+//   責務: [test_history_request: 履歴つきの要求で末尾の不一致を拒否し、一致すれば探索することを確かめる],
+//   処理: [1: 履歴の末尾が局面と一致する要求で探索する] [2: 末尾が違う要求が例外になるか確かめる]
+// }
+void test_history_request() {
+    PureDecisionTreeEngine engine(leaf_model(0.1));
+    const Position start = Position::startpos();
+    const auto legal = kadoka::shogi::generate_legal_moves(start);
+    const Position after = start.after_move(legal.front());
+    const std::vector<Position> history{start, after};
+    expect(engine.history_aware(), "engine must report history awareness");
+
+    const kadoka::shogi::SearchRequest good{after, {}, kadoka::shogi::SearchHistoryView{history}};
+    const auto result = engine.search(good);
+    expect(result.nodes > 0, "matching history must allow the search");
+
+    const std::vector<Position> wrong{start};
+    const kadoka::shogi::SearchRequest bad{after, {}, kadoka::shogi::SearchHistoryView{wrong}};
+    expect_throws([&] { static_cast<void>(engine.search(bad)); },
+                  "history that does not end at the position must be rejected");
+}
+
+// {
+//   責務: [test_engine_construction: 木の不正と Registry 登録を拒否し、個体 ID が設定で決まることを確かめる],
+//   処理: [1: 空の木と特徴数の違う木を拒否するか確かめる] [2: 同じ設定で同じ ID か確かめる] [3: 同じ ID の二重登録を拒否するか確かめる]
+// }
+void test_engine_construction() {
+    expect_throws([] { const PureDecisionTreeEngine engine(DecisionTree{}); }, "empty model must be rejected");
+    const Dataset narrow{{{1.0, 2.0}, {3.0, 4.0}}, {0.5, -0.5}, {0, 1}};
+    const DecisionTree narrow_tree = DecisionTree::fit(narrow, all_rows(2), TreeParams{0, 1});
+    expect_throws([&] { const PureDecisionTreeEngine engine(narrow_tree); }, "feature count mismatch must be rejected");
+
+    const DecisionTree model = leaf_model(0.2);
+    const auto first = make_pure_decision_tree_participant(model);
+    const auto second = make_pure_decision_tree_participant(model);
+    expect(first.id.value == second.id.value, "same model and config must give the same id");
+    expect(first.family == kPureDecisionTreeId, "family must be the registry id");
+    PureDecisionTreeConfig other;
+    other.seed = 2;
+    expect(make_pure_decision_tree_participant(model, other).id.value != first.id.value,
+           "changed config must change the id");
+
+    kadoka::best::ParticipantRegistry registry;
+    register_pure_decision_tree_participant(registry, model);
+    expect_throws([&] { static_cast<void>(register_pure_decision_tree_participant(registry, model)); },
+                  "duplicate participant must be rejected");
+}
+
+} // namespace
+
+int main() {
+    // {
+    //   責務: [main: 決定木の純粋アルゴリズム・特徴・学習・Engine・Registry の契約を順に検証する],
+    //   処理: [1: 各検証を実行する] [2: 失敗があれば理由を表示して 1 を返す] [3: 全て通れば件数を表示して 0 を返す]
+    // }
+    const std::vector<std::pair<const char*, void (*)()>> tests{
+        {"split_tree", test_split_tree},
+        {"constant_feature", test_constant_feature},
+        {"min_samples_leaf", test_min_samples_leaf},
+        {"missing_values", test_missing_values},
+        {"sign_flip", test_sign_flip},
+        {"serialize_round_trip", test_serialize_round_trip},
+        {"parse_rejects_invalid", test_parse_rejects_invalid},
+        {"fit_rejects_invalid", test_fit_rejects_invalid},
+        {"validation_selection", test_validation_selection},
+        {"features", test_features},
+        {"selfplay_dataset", test_selfplay_dataset},
+        {"engine_choices", test_engine_choices},
+        {"mate_priority", test_mate_priority},
+        {"terminal_root", test_terminal_root},
+        {"history_request", test_history_request},
+        {"engine_construction", test_engine_construction},
+    };
+    int passed = 0;
+    for (const auto& [name, test] : tests) {
+        try {
+            test();
+            ++passed;
+        } catch (const std::exception& error) {
+            std::cerr << "FAILED " << name << ": " << error.what() << "\n";
+            return 1;
+        }
+    }
+    std::cout << "pure_decision_tree_test passed " << passed << "/" << tests.size() << "\n";
+    return 0;
+}
