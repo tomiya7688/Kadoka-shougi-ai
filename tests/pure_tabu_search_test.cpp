@@ -3,6 +3,7 @@
 #include "kadoka/tabu/tabu_search.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -253,12 +254,41 @@ void test_no_legal_moves() {
     }
 }
 
+/* {
+  "責務": "test_ten_second_time_limit_returns_legal_move: 1手10秒の時間上限でも10秒以内に合法手を返すことを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 初期局面の合法手一覧を作る",
+    "2: time_limit を10000msにして探索する",
+    "3: 返した手が合法手に含まれ、経過時間が10秒以内であることを確認する"
+  ]
+}
+*/
+void test_ten_second_time_limit_returns_legal_move() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+    expect(!legal.empty(), "start position must have legal moves");
+
+    PureTabuSearchEngine engine;
+    SearchLimits limits;
+    limits.time_limit = std::chrono::milliseconds(10000);
+    const auto started = std::chrono::steady_clock::now();
+    const SearchResult result = engine.search(start, limits);
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    expect(is_legal_move(legal, result.best_move), "10 second time limit must return a legal move");
+    expect(elapsed < std::chrono::seconds(10), "10 second time limit must finish within 10 seconds");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する],
+//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する] [4: 10秒時間上限の合法手を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -267,6 +297,7 @@ int main() {
         test_tenure_and_aspiration();
         test_engine_adapter();
         test_no_legal_moves();
+        test_ten_second_time_limit_returns_legal_move();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
