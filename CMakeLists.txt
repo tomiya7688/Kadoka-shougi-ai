@@ -712,6 +712,13 @@ if(BUILD_TESTING)
     target_compile_options(pure_ssstar_test PRIVATE -UNDEBUG)
   endif()
 
+  # { 責務: [pure_ssstar_match_test: SSS*とαβの同一時間比較の対局（合法性・ログの保存と読み直し・集計）を行う。引数なしは短い試験、--games等で本番の比較を行う], 依存: [kadoka_shogi_pure_ssstar] }
+  add_executable(pure_ssstar_match_test tests/pure_ssstar_match_test.cpp)
+  target_link_libraries(pure_ssstar_match_test PRIVATE kadoka_shogi_pure_ssstar)
+  add_test(NAME pure_ssstar_match_test COMMAND pure_ssstar_match_test --games 2 --max-plies 24 --budget-ms 5 --out-dir ${CMAKE_BINARY_DIR}/pure_ssstar_match_logs)
+  # { 責務: [pure_ssstar_long_game_test: SSS*の長い対局（手数上限まで）で不正手0と終了理由の記録を確かめる], 依存: [pure_ssstar_match_test] }
+  add_test(NAME pure_ssstar_long_game_test COMMAND pure_ssstar_match_test --games 1 --max-plies 200 --budget-ms 2 --out-dir ${CMAKE_BINARY_DIR}/pure_ssstar_long_game_logs)
+
   add_executable(training_parser_test tests/training_parser_test.cpp)
   target_link_libraries(training_parser_test PRIVATE kadoka_shogi_training_parser)
   add_test(NAME training_parser_test COMMAND training_parser_test)

@@ -5,8 +5,10 @@
 #include "kadoka/position.hpp"
 #include "kadoka/pure_ssstar/pure_ssstar_engine.hpp"
 #include "kadoka/pure_ssstar/ssstar_core.hpp"
+#include "kadoka/impasse.hpp"
 #include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
+#include "kadoka/usi.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -23,14 +25,24 @@
 
 namespace {
 
+using kadoka::alpha_beta::MaterialEvaluator;
+using kadoka::alpha_beta::kMateScore;
 using kadoka::pure_ssstar::NodeId;
 using kadoka::pure_ssstar::PureSsstarEngine;
+using kadoka::pure_ssstar::ShogiSsstarTree;
 using kadoka::pure_ssstar::SsstarOptions;
 using kadoka::pure_ssstar::SsstarResult;
 using kadoka::pure_ssstar::SsstarStatus;
 using kadoka::pure_ssstar::SsstarTree;
+using kadoka::shogi::Color;
+using kadoka::shogi::EngineAction;
 using kadoka::shogi::Move;
 using kadoka::shogi::Position;
+using kadoka::shogi::RepetitionStatus;
+using kadoka::shogi::SearchHistoryView;
+using kadoka::shogi::SearchLimits;
+using kadoka::shogi::SearchRequest;
+using kadoka::shogi::TerminalPositionStatus;
 
 /*
 {
@@ -620,6 +632,268 @@ void test_registry_entry() {
     require(contains_entry, "league schedule must include pure_ssstar");
 }
 
+/*
+{
+  "責務": { "ExplicitTree": "節の列から手で作った固定の木を提供する（遷移の手計算値の確認用）" },
+  "フィールド": { "nodes_": "節の配列。添字が NodeId で、根は添字0" },
+  "補足": ["葉は leaf を持ち、内部節は kids と maximize を持つ"]
+}
+*/
+class ExplicitTree final : public SsstarTree {
+  public:
+    /*
+    {
+      "責務": { "ExplicitTree": "節の列から木を作る" },
+      "引数": { "nodes": "節の列。添字が NodeId" },
+      "副作用": ["なし"],
+      "エラー": ["なし"]
+    }
+    */
+    explicit ExplicitTree(std::vector<SynNode> nodes) : nodes_(std::move(nodes)) {}
+
+    /*
+    {
+      "責務": { "root": "根の識別子（0）を返す" },
+      "戻り値": { "根": "0" },
+      "副作用": ["なし"],
+      "エラー": ["なし"]
+    }
+    */
+    [[nodiscard]] NodeId root() const override {
+        return 0;
+    }
+
+    /*
+    {
+      "責務": { "is_max": "節が最大化するかを返す" },
+      "引数": { "node": "節の識別子" },
+      "戻り値": { "最大化": "最大化なら true" },
+      "副作用": ["なし"],
+      "エラー": ["範囲外の識別子は std::out_of_range"]
+    }
+    */
+    [[nodiscard]] bool is_max(NodeId node) const override {
+        return nodes_.at(node).maximize;
+    }
+
+    /*
+    {
+      "責務": { "leaf_value": "葉なら値を返す" },
+      "引数": { "node": "節の識別子" },
+      "戻り値": { "値": "葉の値。内部節なら空" },
+      "副作用": ["なし"],
+      "エラー": ["範囲外の識別子は std::out_of_range"]
+    }
+    */
+    [[nodiscard]] std::optional<std::int32_t> leaf_value(NodeId node) override {
+        return nodes_.at(node).leaf;
+    }
+
+    /*
+    {
+      "責務": { "children": "内部節の子の列を返す" },
+      "引数": { "node": "内部節の識別子" },
+      "戻り値": { "子": "子の識別子の列" },
+      "副作用": ["なし"],
+      "エラー": ["範囲外の識別子は std::out_of_range"]
+    }
+    */
+    [[nodiscard]] std::vector<NodeId> children(NodeId node) override {
+        return nodes_.at(node).kids;
+    }
+
+  private:
+    std::vector<SynNode> nodes_{};
+};
+
+/*
+{
+  "責務": { "leaf_node": "葉の節を作る" },
+  "引数": {
+    "maximize": "最大化の節として扱うか（葉では値の計算に使わない）",
+    "value": "葉の値"
+  },
+  "戻り値": { "節": "葉の SynNode" },
+  "処理": ["葉の値を入れた SynNode を返す"],
+  "副作用": ["なし"],
+  "エラー": ["なし"]
+}
+*/
+SynNode leaf_node(bool maximize, std::int32_t value) {
+    SynNode node;
+    node.maximize = maximize;
+    node.leaf = value;
+    return node;
+}
+
+/*
+{
+  "責務": { "inner_node": "内部節を作る" },
+  "引数": {
+    "maximize": "根視点で最大化する節か",
+    "kids": "子の識別子の列"
+  },
+  "戻り値": { "節": "内部節の SynNode" },
+  "処理": ["子の列を入れた SynNode を返す"],
+  "副作用": ["なし"],
+  "エラー": ["なし"]
+}
+*/
+SynNode inner_node(bool maximize, std::vector<NodeId> kids) {
+    SynNode node;
+    node.maximize = maximize;
+    node.kids = std::move(kids);
+    return node;
+}
+
+/*
+{
+  "責務": { "adjudicate_repetition_status": "履歴の千日手判定の結果の種類を返す（Core の adjudicate_repetition の薄い包み）" },
+  "引数": { "history": "初期局面から現在までの履歴" },
+  "戻り値": { "status": "Core の千日手の判定" },
+  "処理": ["Core の adjudicate_repetition を呼び、状態だけを返す"],
+  "副作用": ["なし"],
+  "エラー": ["Core の判定が例外を投げたときはそのまま伝える"]
+}
+*/
+RepetitionStatus adjudicate_repetition_status(const std::vector<Position>& history) {
+    return kadoka::shogi::adjudicate_repetition(history).status;
+}
+
+/*
+{
+  "責務": { "test_fixed_trees_hand_values": "手で計算した根値と最善の子を持つ固定の木で、SSS* の遷移の結果を確かめる" },
+  "処理": [
+    "深さ2の木（根値3、最善の子は1）を確かめる",
+    "深さ3の木（根値6、最善の子は1）を確かめる",
+    "1つの子で値が決まらず、別の子の閉じた値が根になる木（根値4、最善の子は3）を確かめる",
+    "根が葉だけの木（値-7、最善の子なし）を確かめる",
+    "各木で minimax の値と一致することも確かめる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_fixed_trees_hand_values() {
+    struct FixedCase {
+        std::string name;
+        std::vector<SynNode> nodes;
+        std::int32_t value;
+        std::optional<NodeId> best_child;
+    };
+    const std::vector<FixedCase> cases = {
+        {"depth2",
+         {inner_node(true, {1, 2}), inner_node(false, {3, 4}), inner_node(false, {5, 6}), leaf_node(false, 3),
+          leaf_node(false, 5), leaf_node(false, 2), leaf_node(false, 9)},
+         3,
+         NodeId{1}},
+        {"depth3",
+         {inner_node(true, {1, 2}), inner_node(false, {3, 4}), inner_node(false, {5, 6}), inner_node(true, {7, 8}),
+          inner_node(true, {9, 10}), inner_node(true, {11, 12}), inner_node(true, {13, 14}), leaf_node(true, 4),
+          leaf_node(true, 6), leaf_node(true, 7), leaf_node(true, 2), leaf_node(true, 5), leaf_node(true, 3),
+          leaf_node(true, 9), leaf_node(true, 10)},
+         6,
+         NodeId{1}},
+        {"refutation",
+         {inner_node(true, {1, 2, 3}), inner_node(false, {4, 5}), inner_node(false, {6, 7}),
+          inner_node(false, {8, 9}), leaf_node(true, 10), leaf_node(true, 2), leaf_node(true, 1),
+          leaf_node(true, 1000), leaf_node(true, 4), leaf_node(true, 5)},
+         4,
+         NodeId{3}},
+        {"root_leaf", {leaf_node(true, -7)}, -7, std::nullopt},
+    };
+    for (const FixedCase& fixed : cases) {
+        ExplicitTree tree(fixed.nodes);
+        const SsstarResult result = kadoka::pure_ssstar::run_ssstar(tree, SsstarOptions{});
+        require(result.status == SsstarStatus::Completed, "fixed tree must complete: " + fixed.name);
+        require(result.value == fixed.value, "fixed tree value must match the hand value: " + fixed.name);
+        require(result.best_child == fixed.best_child, "fixed tree best child must match: " + fixed.name);
+        ExplicitTree oracle(fixed.nodes);
+        require(minimax_value(oracle, oracle.root()) == fixed.value, "minimax must agree: " + fixed.name);
+    }
+}
+
+/*
+{
+  "責務": { "test_terminal_fixtures": "終端局面（詰み・千日手・持ち駒による終局）の固定局面で、Core の判定と SSS* の葉の扱いを確かめる" },
+  "処理": [
+    "詰みの局面は Core が Checkmate と判定し、SSS* の根の葉の値が -kMateScore（根側が負け）になり、投了を返す",
+    "同一局面が4回現れる千日手は Core が Draw と判定し、根の葉の値が0になる",
+    "持ち駒による終局（入玉宣言・持将棋）は Core の判定で勝敗を確かめる。SSS* の木は持ち駒による終局を葉にしない（根は内部節）"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_terminal_fixtures() {
+    const MaterialEvaluator evaluator{};
+
+    {
+        const Position mated = Position::from_sfen("4k4/9/9/9/9/9/9/3grg3/4K4 b - 1");
+        const auto terminal = kadoka::shogi::adjudicate_terminal_position(mated);
+        require(terminal.status == TerminalPositionStatus::Checkmate, "mated fixture must be checkmate");
+        require(terminal.loser == Color::Black, "mated fixture must lose for black");
+        const std::vector<Position> history{mated};
+        kadoka::pure_ssstar::ShogiSsstarTree tree(history, mated, 2, evaluator);
+        const auto value = tree.leaf_value(tree.root());
+        require(value.has_value() && *value == -kMateScore, "mated root must be the mate score for the root side");
+        PureSsstarEngine engine;
+        SearchLimits limits;
+        limits.depth_limit = 2u;
+        const auto result = engine.search(SearchRequest{mated, limits, SearchHistoryView{history}});
+        require(result.action == EngineAction::Resign, "mated position must resign");
+    }
+
+    {
+        // 開始局面から11手まで指し、12手目（5b5a）で開始局面が4回目に現れる。根の子の葉で千日手を確かめる
+        std::vector<Position> history{Position::startpos()};
+        Position current = Position::startpos();
+        const char* cycle[] = {"5i5h", "5a5b", "5h5i", "5b5a"};
+        for (int ply = 0; ply < 11; ++ply) {
+            const auto move = kadoka::shogi::move_from_usi(current, cycle[ply % 4]);
+            require(move.has_value(), "repetition fixture move must be legal");
+            current = current.after_move(*move);
+            history.push_back(current);
+        }
+        require(adjudicate_repetition_status(history) == RepetitionStatus::None,
+                "repetition fixture must not repeat before the last move");
+        kadoka::pure_ssstar::ShogiSsstarTree tree(history, current, 2, evaluator);
+        bool found_draw_child = false;
+        for (const NodeId child : tree.children(tree.root())) {
+            const auto move = tree.move_of(child);
+            require(move.has_value(), "child must have a move");
+            if (kadoka::shogi::move_to_usi(*move) != "5b5a") {
+                continue;
+            }
+            const auto value = tree.leaf_value(child);
+            require(value.has_value() && *value == 0, "fourfold repetition child must be a zero leaf");
+            found_draw_child = true;
+        }
+        require(found_draw_child, "repetition fixture must contain the 5b5a child");
+    }
+
+    {
+        // 持ち駒による終局（Core の判定）。SSS* の木の根は内部節のままで、持ち駒の終局を葉にしない
+        const Position declared = Position::from_sfen("9/PPPPPPPPP/G3K4/9/9/9/9/9/4k4 b 2R2BP 1");
+        const auto declaration = kadoka::shogi::adjudicate_entering_king_declaration(declared, Color::Black);
+        require(declaration.verdict == kadoka::shogi::EnteringKingDeclarationVerdict::Win,
+                "entering king declaration fixture must be a win for black");
+        const std::vector<Position> history{declared};
+        kadoka::pure_ssstar::ShogiSsstarTree tree(history, declared, 1, evaluator);
+        require(!tree.leaf_value(tree.root()).has_value(), "impasse position must not be a tree leaf");
+
+        const Position replay = Position::from_sfen("9/PPPPPPPPP/G3K4/9/9/9/9/9/4k4 b 2RB 1");
+        const auto replay_result = kadoka::shogi::adjudicate_entering_king_declaration(replay, Color::Black);
+        require(replay_result.verdict == kadoka::shogi::EnteringKingDeclarationVerdict::Replay,
+                "entering king declaration fixture must require replay");
+
+        const Position mutual = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b 2R2B3P2r2b4p 1");
+        const auto points = kadoka::shogi::adjudicate_mutual_impasse_points(mutual);
+        require(points.verdict == kadoka::shogi::MutualImpasseVerdict::BlackLoses,
+                "mutual impasse fixture must be a loss for black");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -632,6 +906,8 @@ int main() {
         test_self_play_is_legal_and_deterministic();
         test_self_play_saves_game_log();
         test_registry_entry();
+        test_fixed_trees_hand_values();
+        test_terminal_fixtures();
     } catch (const std::exception& error) {
         std::cerr << "pure_ssstar_test failed: " << error.what() << '\n';
         return 1;
