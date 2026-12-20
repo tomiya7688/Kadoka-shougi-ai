@@ -21,6 +21,17 @@
 - `BlameConfig {horizon, discount}`: `horizon` は遡る手数（既定 4）、`discount` は1手遡るごとに掛ける重みの割合（既定 0.5）です。
 - `BlameResult {shares, unattributed_events}`: 責任を受けた手（手数の順）と、配れる手がなかった崩壊の件数です。
 
+## 入力の由来（悪手ラベルからの変換）
+
+崩壊イベント（`CollapseEvent`）の入力は、悪手ラベル生成器（[BAD_MOVE_LABEL_GENERATOR_V1](BAD_MOVE_LABEL_GENERATOR_V1.md)）の `BadMoveLabel` から作ります。
+
+- 変換関数は `to_collapse_event(const BadMoveLabel&)`（`tools/blame/include/kadoka/blame/collapse_from_bad_move.hpp`）です。
+- `ply` は `BadMoveLabel.ply` を写します。`severity` は `BadMoveLabel.severity` をそのまま使います（変換で値を変えません）。
+- 信頼度（`confidence`）は使いません。深刻度を信頼度で代用すると、「信頼できない」と「影響が小さい」が混ざるためです。
+- 変換は game_id ごとに行います。`assign_blame` は1対局の手の一覧を前提とするため、呼び出し側が対局ごとに振り分けます。
+- 変換後の深刻度の範囲検査は `assign_blame` が行います（範囲外は `std::invalid_argument`）。
+- 退けた案: 信頼度を深刻度に流用する案。悪手ラベルの深刻度が未定の段階では手軽ですが、信頼度と影響の大きさを混同するため採りません。
+
 ## 配分の規則
 
 1. 崩壊の手数を `t` とします。候補は `t - horizon <= ply < t` の手です。
@@ -42,6 +53,7 @@
 ## テスト
 
 `kadoka_blame_test` は、ある崩壊の責任の合計が深刻度と一致すること、重みが直前の手ほど大きいこと、`horizon` の外の手に配らないこと、遠い候補だけでも責任が有限であること、候補がない崩壊の未配分、複数の崩壊の合算、深刻度 0 の扱い、不正入力の拒否を確認します。
+また、悪手ラベルからの変換で手数と深刻度がそのまま渡ること、変換後の崩壊が配分で合計と一致すること、範囲外の深刻度が拒否されることを確認します。
 
 ## 未対応
 
