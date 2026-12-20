@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -61,6 +62,30 @@ bool loses_by_perpetual(const shogi::Position& position, const shogi::Move& move
         return result.status == shogi::RepetitionStatus::BlackLosesPerpetualCheck;
     }
     return result.status == shogi::RepetitionStatus::WhiteLosesPerpetualCheck;
+}
+
+/*
+{
+  "責務": { "makes_repetition_draw": "指し手の後の履歴で、Core が千日手の引分けと判定するかを調べる" },
+  "処理": [
+    "履歴に指し手の後の局面を足した列を作る",
+    "adjudicate_repetition で末尾の局面を判定し、Draw なら true"
+  ],
+  "引数": {
+    "position": "指す前の局面",
+    "move": "調べる指し手",
+    "history": "指す前までの履歴（末尾は position）"
+  },
+  "戻り値": { "draw": "千日手の引分けなら true（連続王手の負けは含めない）" },
+  "副作用": { "なし": "履歴は複製して使う" },
+  "エラー": { "なし": "例外を投げない" }
+}
+*/
+bool makes_repetition_draw(const shogi::Position& position, const shogi::Move& move,
+                           std::span<const shogi::Position> history) {
+    std::vector<shogi::Position> extended(history.begin(), history.end());
+    extended.push_back(position.after_move(move));
+    return shogi::adjudicate_repetition(extended).status == shogi::RepetitionStatus::Draw;
 }
 
 /*
@@ -140,6 +165,24 @@ AmoebaOptions pure_population_options() {
     options.max_depth = 1;
     options.weights.material_percent = 0;
     options.capture_extension_plies = 0;
+    return options;
+}
+
+/*
+{
+  "責務": { "pure_capture_growth_options": "捕獲の延長を持つ参照版（pure_capture_growth_search_v1）の設定を返す" },
+  "処理": ["深さ2、駒価値の補正0、捕獲延長1の設定を作る（#317 の参照候補、数値は暫定 #325）"],
+  "戻り値": { "options": "参照版の設定" },
+  "副作用": { "なし": "純粋関数" },
+  "エラー": { "なし": "例外を投げない" }
+}
+*/
+AmoebaOptions pure_capture_growth_options() {
+    AmoebaOptions options;
+    options.name = "pure_capture_growth_search_v1";
+    options.max_depth = 2; // 暫定値 #325
+    options.weights.material_percent = 0;
+    options.capture_extension_plies = 1; // 暫定値 #325
     return options;
 }
 
@@ -295,6 +338,33 @@ shogi::SearchResult SakeyoiAmoebaEngine::run(const shogi::Position& position, co
 
     shogi::Move chosen = searched.best_move ? *searched.best_move : root_moves.front();
     int score = searched.score;
+    if (use_history && options_.score_repetition_draw) {
+        for (const shogi::Move& move : root_moves) {
+            if (makes_repetition_draw(position, move, history)) {
+                ++telemetry_.repetition_draw_moves;
+            }
+        }
+        if (telemetry_.repetition_draw_moves > 0) {
+            // 千日手の引分けは0点とし、負けになる根手を除いた各根手を1手先の評価で比べる（暫定 #325）
+            int best_value = std::numeric_limits<int>::min();
+            bool found = false;
+            for (const shogi::Move& move : root_moves) {
+                if (loses_by_perpetual(position, move, history)) {
+                    continue;
+                }
+                const int value =
+                    makes_repetition_draw(position, move, history) ? 0 : -evaluator.evaluate(position.after_move(move));
+                if (!found || value > best_value) {
+                    best_value = value;
+                    chosen = move;
+                    found = true;
+                }
+            }
+            if (found) {
+                score = best_value;
+            }
+        }
+    }
     if (use_history && options_.avoid_perpetual_loss && loses_by_perpetual(position, chosen, history)) {
         // 自軍が連続王手の千日手で負ける根手は、他に合法な手があれば置き換える
         for (const shogi::Move& move : root_moves) {
@@ -322,7 +392,8 @@ shogi::SearchResult SakeyoiAmoebaEngine::run(const shogi::Position& position, co
                " captures=" + std::to_string(telemetry_.captures) +
                " recapturable=" + std::to_string(telemetry_.recapturable) +
                " depth=" + std::to_string(searched.depth_reached) + " stop=" + stop +
-               " repetition_override=" + (telemetry_.repetition_override ? "1" : "0");
+               " repetition_override=" + (telemetry_.repetition_override ? "1" : "0") +
+               " repetition_draw_moves=" + std::to_string(telemetry_.repetition_draw_moves);
     return out;
 }
 
@@ -353,6 +424,7 @@ kadoka::best::Participant make_sakeyoi_amoeba_participant(const AmoebaOptions& o
         {"default_node_limit", std::to_string(options.default_node_limit)},
         {"capture_extension_plies", std::to_string(options.capture_extension_plies)},
         {"avoid_perpetual_loss", options.avoid_perpetual_loss ? "1" : "0"},
+        {"score_repetition_draw", options.score_repetition_draw ? "1" : "0"},
         {"population", std::to_string(options.weights.population)},
         {"material_percent", std::to_string(options.weights.material_percent)},
     });
@@ -360,6 +432,40 @@ kadoka::best::Participant make_sakeyoi_amoeba_participant(const AmoebaOptions& o
     participant.time_control_config_hash = kadoka::best::compute_config_hash({{"limit", "node_limit_only"}});
     participant.id = kadoka::best::participant_id(participant);
     return participant;
+}
+
+/*
+{
+  "責務": { "make_sakeyoi_amoeba_manifest": "公式「酒酔いアメーバ」の kadoka.best_manifest.v1 を作る（raw 層、モデル参照と設定 hash を含む）" },
+  "処理": [
+    "layer を raw、model を name と version v1 にする",
+    "探索・評価の設定を config に入れ、refresh_config_hash で hash を計算する",
+    "validate_manifest で検査できる形にして返す"
+  ],
+  "引数": { "options": "公式版の設定。既定は公式版" },
+  "戻り値": { "manifest": "設定 hash を含む manifest" },
+  "副作用": { "なし": "純粋関数" },
+  "エラー": { "なし": "例外を投げない（検証は呼び出し側の validate_manifest で行う）" },
+  "補足": ["package_version は 1.0.0 の暫定値 #325"]
+}
+*/
+kadoka::best::KadokaBestManifest make_sakeyoi_amoeba_manifest(const AmoebaOptions& options) {
+    kadoka::best::KadokaBestManifest manifest;
+    manifest.layer = kadoka::best::LayerType::raw;
+    manifest.package_version = "1.0.0"; // 暫定値 #325
+    manifest.model = kadoka::best::ArtifactReference{options.name, "v1"};
+    manifest.config = {
+        {"name", options.name},
+        {"max_depth", std::to_string(options.max_depth)},
+        {"default_node_limit", std::to_string(options.default_node_limit)},
+        {"capture_extension_plies", std::to_string(options.capture_extension_plies)},
+        {"avoid_perpetual_loss", options.avoid_perpetual_loss ? "1" : "0"},
+        {"score_repetition_draw", options.score_repetition_draw ? "1" : "0"},
+        {"population", std::to_string(options.weights.population)},
+        {"material_percent", std::to_string(options.weights.material_percent)},
+    };
+    kadoka::best::refresh_config_hash(manifest);
+    return manifest;
 }
 
 } // namespace kadoka::amoeba

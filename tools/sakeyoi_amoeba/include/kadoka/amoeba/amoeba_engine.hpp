@@ -8,6 +8,7 @@
 */
 
 #include "kadoka/amoeba/population.hpp"
+#include "kadoka/best/manifest.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
 
@@ -64,7 +65,8 @@ enum class FailureKind : std::uint8_t {
     "default_node_limit": "search の node_limit が無い時のノード上限。暫定値 #325",
     "weights": "個体数評価の重み",
     "capture_extension_plies": "捕獲する根手に与える探索延長（手数）。暫定値 #325",
-    "avoid_perpetual_loss": "根手が連続王手の千日手で自軍の負けになる時、他の合法手へ置き換えるか"
+    "avoid_perpetual_loss": "根手が連続王手の千日手で自軍の負けになる時、他の合法手へ置き換えるか",
+    "score_repetition_draw": "履歴つきの要求で、千日手の引分けを0点として他の根手と比べるか"
   },
   "補足": ["既定値は暫定。変えた時は設定の hash も変える"]
 }
@@ -76,6 +78,7 @@ struct AmoebaOptions {
     PopulationWeights weights{};
     int capture_extension_plies = 1; // 暫定値 #325
     bool avoid_perpetual_loss = true;
+    bool score_repetition_draw = true; // 暫定値 #325
 };
 
 /*
@@ -91,6 +94,17 @@ struct AmoebaOptions {
 
 /*
 {
+  "責務": { "pure_capture_growth_options": "捕獲の延長を持つ参照版（pure_capture_growth_search_v1）の設定を返す" },
+  "処理": ["深さ2、駒価値の補正0、捕獲延長1の設定を作る（#317 の参照候補、数値は暫定 #325）"],
+  "戻り値": { "options": "参照版の設定" },
+  "副作用": { "なし": "純粋関数" },
+  "エラー": { "なし": "例外を投げない" }
+}
+*/
+[[nodiscard]] AmoebaOptions pure_capture_growth_options();
+
+/*
+{
   "責務": { "AmoebaTelemetry": "1回の根手選択の個体数と捕獲の観測値を保持する" },
   "フィールド": {
     "before": "探索前の自軍視点の個体数",
@@ -99,7 +113,8 @@ struct AmoebaOptions {
     "recapturable": "取り返される捕獲手の数",
     "depth_reached": "完了した探索の深さ",
     "nodes": "使ったノード数",
-    "repetition_override": "連続王手の千日手を避けて根手を置き換えたか"
+    "repetition_override": "連続王手の千日手を避けて根手を置き換えたか",
+    "repetition_draw_moves": "千日手による引分けになる根手の数（履歴つきの要求だけ数える）"
   }
 }
 */
@@ -111,6 +126,7 @@ struct AmoebaTelemetry {
     int depth_reached = 0;
     std::uint64_t nodes = 0;
     bool repetition_override = false;
+    int repetition_draw_moves = 0;
 };
 
 /*
@@ -242,5 +258,22 @@ class SakeyoiAmoebaEngine final : public shogi::Engine {
 }
 */
 [[nodiscard]] kadoka::best::Participant make_sakeyoi_amoeba_participant(const AmoebaOptions& options = {});
+
+/*
+{
+  "責務": { "make_sakeyoi_amoeba_manifest": "公式「酒酔いアメーバ」の kadoka.best_manifest.v1 を作る（raw 層、モデル参照と設定 hash を含む）" },
+  "処理": [
+    "layer を raw、model を name と version v1 にする",
+    "探索・評価の設定を config に入れ、refresh_config_hash で hash を計算する",
+    "validate_manifest で検査できる形にして返す"
+  ],
+  "引数": { "options": "公式版の設定。既定は公式版" },
+  "戻り値": { "manifest": "設定 hash を含む manifest" },
+  "副作用": { "なし": "純粋関数" },
+  "エラー": { "なし": "例外を投げない（検証は呼び出し側の validate_manifest で行う）" },
+  "補足": ["package_version は 1.0.0 の暫定値 #325"]
+}
+*/
+[[nodiscard]] kadoka::best::KadokaBestManifest make_sakeyoi_amoeba_manifest(const AmoebaOptions& options = {});
 
 } // namespace kadoka::amoeba

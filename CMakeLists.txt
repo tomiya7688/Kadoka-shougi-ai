@@ -437,17 +437,25 @@ target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kado
 
 # { 責務: [kadoka_shogi_sakeyoi_amoeba: 個体数（盤上と持ち駒）を主目的とする公式AI「酒酔いアメーバ」の評価・捕獲分析・αβ探索Engine・Registry個体を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_sakeyoi_amoeba tools/sakeyoi_amoeba/src/population.cpp
-                                        tools/sakeyoi_amoeba/src/amoeba_engine.cpp)
+                                        tools/sakeyoi_amoeba/src/amoeba_engine.cpp
+                                        tools/sakeyoi_amoeba/src/game_analysis.cpp)
 
 target_include_directories(kadoka_shogi_sakeyoi_amoeba PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sakeyoi_amoeba/include)
 
 target_link_libraries(kadoka_shogi_sakeyoi_amoeba PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
                                                          kadoka_shogi_best_manifest)
 
+# { 責務: [kadoka_shogi_sakeyoi_amoeba_league: 酒酔いアメーバの公式版・Pure版・参照版の Registry 登録と ai_league 対局ハーネス（失敗類型の集計つき）を提供する（Issue #325）], 依存: [kadoka_shogi_sakeyoi_amoeba] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_sakeyoi_amoeba_league tools/sakeyoi_amoeba/src/amoeba_league.cpp)
+set_target_properties(kadoka_shogi_sakeyoi_amoeba_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_sakeyoi_amoeba_league PUBLIC kadoka_shogi_sakeyoi_amoeba kadoka_shogi_runtime
+                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 if(BUILD_TESTING)
-  # { 責務: [kadoka_sakeyoi_amoeba_test: 個体数の数え方・評価の順序・捕獲の分析・安全な捕獲の選択・合法fallback・履歴つき要求・設定とRegistry個体を検証する], 依存: [kadoka_shogi_sakeyoi_amoeba] }
+  # { 責務: [kadoka_sakeyoi_amoeba_test: 個体数の数え方・評価の順序・捕獲の分析・安全な捕獲の選択・合法fallback・履歴つき要求・千日手の引分け・設定とRegistry個体・manifest・失敗類型・詳細telemetry・league対局を検証する], 依存: [kadoka_shogi_sakeyoi_amoeba] [kadoka_shogi_sakeyoi_amoeba_league] }
   add_executable(kadoka_sakeyoi_amoeba_test tests/sakeyoi_amoeba_test.cpp)
-  target_link_libraries(kadoka_sakeyoi_amoeba_test PRIVATE kadoka_shogi_sakeyoi_amoeba)
+  target_link_libraries(kadoka_sakeyoi_amoeba_test PRIVATE kadoka_shogi_sakeyoi_amoeba kadoka_shogi_sakeyoi_amoeba_league)
   add_test(NAME kadoka_sakeyoi_amoeba_test COMMAND kadoka_sakeyoi_amoeba_test)
 endif()
 
