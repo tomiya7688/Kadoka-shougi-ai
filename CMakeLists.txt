@@ -834,6 +834,17 @@ if(BUILD_TESTING)
     target_compile_options(pure_gradient_boosting_test PRIVATE -UNDEBUG)
   endif()
 
+  # { 責務: [pure_gradient_boosting_match_test: Gradient Boosting の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局記録を検証する], 依存: [kadoka_shogi_pure_gradient_boosting_league] [kadoka_shogi_alpha_beta] }
+  add_executable(pure_gradient_boosting_match_test tests/pure_gradient_boosting_match_test.cpp)
+  target_link_libraries(pure_gradient_boosting_match_test PRIVATE kadoka_shogi_pure_gradient_boosting_league
+                                                                  kadoka_shogi_alpha_beta)
+  add_test(NAME pure_gradient_boosting_match_test COMMAND pure_gradient_boosting_match_test)
+  if(MSVC)
+    target_compile_options(pure_gradient_boosting_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_gradient_boosting_match_test PRIVATE -UNDEBUG)
+  endif()
+
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)
   add_test(NAME pure_flat_monte_carlo_test COMMAND pure_flat_monte_carlo_test)

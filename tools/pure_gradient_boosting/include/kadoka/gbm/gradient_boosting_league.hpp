@@ -35,9 +35,9 @@ inline constexpr std::string_view kGradientBoostingRegistryId = "pure_gradient_b
   "補足": ["モデルや設定が変わると search_config_hash と ID が変わる。評価は学習済みモデルだけを使う"]
 }
 */
-[[nodiscard]] best::Participant make_gradient_boosting_participant(
-    const GradientBoostingModel& model, const GradientBoostingEngineConfig& config = {},
-    const std::map<std::string, std::string>& training = {});
+[[nodiscard]] best::Participant
+make_gradient_boosting_participant(const GradientBoostingModel& model, const GradientBoostingEngineConfig& config = {},
+                                   const std::map<std::string, std::string>& training = {});
 
 /*
 {

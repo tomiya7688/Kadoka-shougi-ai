@@ -147,8 +147,7 @@ struct Split {
 }
 */
 Split best_split(const std::vector<std::size_t>& order, std::size_t begin, std::size_t end,
-                 const std::vector<TrainingSample>& train, const std::vector<double>& residual,
-                 std::size_t min_leaf) {
+                 const std::vector<TrainingSample>& train, const std::vector<double>& residual, std::size_t min_leaf) {
     const std::size_t count = end - begin;
     double total = 0.0;
     for (std::size_t index = begin; index < end; ++index) {
@@ -531,8 +530,7 @@ double root_value_of_successor(double successor_prediction) {
   "補足": ["外部棋譜とは分けて扱う（#478 の学習設計）"]
 }
 */
-std::vector<TrainingSample> generate_selfplay_samples(std::uint64_t seed, std::size_t games,
-                                                      std::uint32_t max_plies) {
+std::vector<TrainingSample> generate_selfplay_samples(std::uint64_t seed, std::size_t games, std::uint32_t max_plies) {
     std::mt19937_64 rng(seed);
     std::vector<TrainingSample> samples;
     for (std::size_t game = 0; game < games; ++game) {
@@ -806,8 +804,7 @@ GradientBoostingModel parse_model(std::string_view text) {
                     throw std::invalid_argument("split feature index is out of range");
                 }
                 // 子は親より後ろに置かれるため、添字が親以下や節点数以上なら不正
-                if (node.left <= index || node.right <= index || node.left >= node_count ||
-                    node.right >= node_count) {
+                if (node.left <= index || node.right <= index || node.left >= node_count || node.right >= node_count) {
                     throw std::invalid_argument("split child index is out of range");
                 }
             } else {
@@ -966,7 +963,7 @@ SearchResult GradientBoostingEngine::search_with_history(const Position& positio
     // 千日手判定用の履歴。後継を末尾へ足して判定し、すぐ戻す
     std::vector<Position> working(history.begin(), history.end());
 
-    std::string stop = "complete";
+    std::string stop = "all_moves";
     std::size_t evaluated = 0;
     bool have_best = false;
     double best_value = 0.0;
@@ -1013,8 +1010,10 @@ SearchResult GradientBoostingEngine::search_with_history(const Position& positio
     }
     result.nodes = evaluated;
     result.depth = 1;
-    result.score_cp = have_best ? static_cast<std::int32_t>(std::lround((best_value - 0.5) * static_cast<double>(config_.score_scale_cp)))
-                                : 0;
+    result.score_cp =
+        have_best
+            ? static_cast<std::int32_t>(std::lround((best_value - 0.5) * static_cast<double>(config_.score_scale_cp)))
+            : 0;
     result.info = "pure_gradient_boosting stop=" + stop + " evaluated=" + std::to_string(evaluated) +
                   " moves=" + std::to_string(moves.size()) + " trees=" + std::to_string(model_.trees.size());
     return result;
