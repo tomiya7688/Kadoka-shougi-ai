@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -142,6 +143,7 @@ class AlphaBetaScorer final : public RootScorer {
 //   責務: [MerrySlimeTelemetry: 直近の探索の記録（停止理由・設定hash・randomizer発動の有無）を保持する],
 //   フィールド: [stop_reason: 停止理由（complete・time_limit・inference_limit・confidence・cancel・no_legal_moves）] [config_hash: 設定と部品名から作る16進hash]
 //   [candidates: 評価した候補数] [randomized: randomizerが最高点以外を選んだか] [selected_probability_pool: 同等候補集合の大きさ]
+//   [last_confidence: 直近の停止判定で計算した確信度（確信度停止を設定していなければnullopt）]
 // }
 struct MerrySlimeTelemetry {
     std::string stop_reason;
@@ -149,6 +151,7 @@ struct MerrySlimeTelemetry {
     std::size_t candidates = 0;
     bool randomized = false;
     std::size_t selected_probability_pool = 0;
+    std::optional<double> last_confidence{};
 };
 
 // {

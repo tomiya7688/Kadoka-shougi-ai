@@ -73,15 +73,60 @@ std::string stop_reason_name(const shogi::ai_package::StopKind kind) {
 }
 
 // {
+//   責務: [ConfidenceEvidence: 評価済み候補から集めた確信度の根拠（ノード数・成分の不一致）を保持する],
+//   フィールド: [has_nodes: ノード数を計測済みか] [nodes: 評価した候補のノード数の合計]
+//              [disagreement_sum: 成分が2つ以上ある候補の不一致の合計] [disagreement_count: 不一致を計測した候補数],
+//   補足: [統合の値には使わない。ノード数はnode_limitで決まるため決定論的で、Strictでも停止判定は再現する]
+// }
+struct ConfidenceEvidence {
+    bool has_nodes = false;
+    std::uint64_t nodes = 0;
+    double disagreement_sum = 0.0;
+    std::size_t disagreement_count = 0;
+};
+
+// {
+//   責務: [kDisagreementFullCp: 成分の食い違いを1とみなす差（cp相当）を表す],
+//   値: [100.0: 仮の基準値（#16 食い違い指標の基準は対局データで検証して見直す）],
+//   補足: [値を変えると確信度の結果が変わるため、版と設定hashの扱いを見直すこと（#16）]
+// }
+inline constexpr double kDisagreementFullCp = 100.0; // #16
+
+// {
+//   責務: [spread_disagreement: 1候補の評価成分の食い違いを0から1へ正規化する],
+//   処理: [1: 有限な値を統合と同じ正規化単位（value/scale）で集める] [2: 2つ未満なら計測しない] [3: 最大と最小の差をcp相当へ換算し、kDisagreementFullCpで割って1以下に丸める],
+//   引数: [components: 1候補の評価成分の入力],
+//   戻り値: [disagreement: 0から1の食い違い。計測できなければnullopt],
+//   副作用: [なし]
+// }
+std::optional<double> spread_disagreement(const std::vector<score_fusion::FusionInput>& components) {
+    std::optional<double> low;
+    std::optional<double> high;
+    std::size_t count = 0;
+    for (const auto& component : components) {
+        if (!component.value || !std::isfinite(*component.value) || !(component.scale > 0.0))
+            continue;
+        const double normalized = *component.value / component.scale;
+        low = low ? std::min(*low, normalized) : normalized;
+        high = high ? std::max(*high, normalized) : normalized;
+        ++count;
+    }
+    if (count < 2)
+        return std::nullopt;
+    const double spread_cp = (*high - *low) * 100.0;
+    return std::min(1.0, spread_cp / kDisagreementFullCp);
+}
+
+// {
 //   責務: [confidence_from_search: 評価済み候補の現状から確信度を計算し、確信度停止の観測にする],
-//   処理: [1: 探索深さを根拠にする] [2: 2候補以上なら最善と次点の差（cp相当へ換算）を根拠に加える] [3: 既定scorerで等重み集約し0から1の値を返す],
-//   引数: [scorer: 既定の信頼度計算器] [depth: 探索深さ] [scored: 評価済み候補と統合値],
+//   処理: [1: 探索深さを根拠にする] [2: 2候補以上なら最善と次点の差（cp相当へ換算）を根拠に加える] [3: ノード数を計測済みなら根拠に加える] [4: 成分の不一致を計測済みならその平均を根拠に加える] [5: 既定scorerで等重み集約し0から1の値を返す],
+//   引数: [scorer: 既定の信頼度計算器] [depth: 探索深さ] [scored: 評価済み候補と統合値] [evidence: 評価済み候補から集めた根拠],
 //   戻り値: [confidence: 0から1の確信度],
 //   副作用: [なし],
 //   エラー: [std::invalid_argument: scorerが入力を拒否した場合]
 // }
 double confidence_from_search(const confidence::DefaultConfidenceScorer& scorer, const int depth,
-                              const std::vector<move_selector::ScoredMove>& scored) {
+                              const std::vector<move_selector::ScoredMove>& scored, const ConfidenceEvidence& evidence) {
     confidence::ConfidenceInputs inputs;
     inputs.search_depth = static_cast<std::uint32_t>(depth);
     if (scored.size() >= 2) {
@@ -99,6 +144,10 @@ double confidence_from_search(const confidence::DefaultConfidenceScorer& scorer,
         // 統合値は cp/100 相当なので、差を cp へ換算し、負にはしない。
         inputs.candidate_gap_cp = std::max(0.0, (best - second) * 100.0);
     }
+    if (evidence.has_nodes)
+        inputs.search_nodes = evidence.nodes;
+    if (evidence.disagreement_count > 0)
+        inputs.engine_disagreement = evidence.disagreement_sum / static_cast<double>(evidence.disagreement_count);
     return scorer.score(inputs).confidence;
 }
 
@@ -132,6 +181,8 @@ score_fusion::FusionInput AlphaBetaScorer::score(const shogi::Position& position
     options.max_depth = depth;
     options.node_limit = node_limit;
     const alpha_beta::SearchResult found = searcher.search(child, options);
+    // 確信度の根拠として、実際に使ったノード数を渡す（統合の値には使わない）。
+    input.nodes = found.nodes;
     // 深さに届かなかった値は確定値にしない（値なしとして統合から外す）。
     if (found.depth_reached == depth)
         input.value = static_cast<double>(-found.score);
@@ -185,6 +236,7 @@ std::string MerrySlimeEngine::config_hash() const {
         std::snprintf(number, sizeof(number), ";conf=%.17g,%u", config_.confidence_stop->threshold,
                       static_cast<unsigned>(config_.confidence_stop->consecutive_checks));
         text += number;
+        text += ";confev=depth,gap,nodes,disagreement;disfull=" + std::to_string(kDisagreementFullCp);
     } else {
         text += ";conf=none";
     }
@@ -238,6 +290,7 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
 
     std::vector<move_selector::ScoredMove> scored;
     std::vector<double> fused_values;
+    ConfidenceEvidence evidence;
     telemetry_.stop_reason = "complete";
     std::uint64_t attempts = 0;
     for (const shogi::Move& move : moves) {
@@ -248,7 +301,8 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
         // 時間・推論回数・確信度は既存の停止方針（InferenceStopPolicy）で判定する。確信度は評価済み候補から計算する。
         std::optional<double> confidence_value;
         if (config_.confidence_stop)
-            confidence_value = confidence_from_search(confidence_scorer_, depth, scored);
+            confidence_value = confidence_from_search(confidence_scorer_, depth, scored, evidence);
+        telemetry_.last_confidence = confidence_value;
         const shogi::ai_package::StopDecision decision = stop_gate.check(attempts, confidence_value);
         if (decision.stop) {
             telemetry_.stop_reason = stop_reason_name(decision.kind);
@@ -260,6 +314,14 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
             inputs.push_back(scorer->score(position, move, depth, node_limit));
         for (const auto& prior : priors_)
             inputs.push_back(prior->prior(position, move));
+        // 確信度の根拠として、この候補のノード数と成分の食い違いを集める。
+        evidence.has_nodes = true;
+        for (const auto& input : inputs)
+            evidence.nodes += input.nodes;
+        if (const std::optional<double> disagreement = spread_disagreement(inputs)) {
+            evidence.disagreement_sum += *disagreement;
+            ++evidence.disagreement_count;
+        }
         const std::optional<double> fused = fusion_.fuse(inputs);
         if (fused.has_value())
             scored.push_back({move, *fused});

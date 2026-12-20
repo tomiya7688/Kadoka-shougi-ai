@@ -1,6 +1,8 @@
+#include "kadoka/confidence/confidence_scorer.hpp"
 #include "kadoka/merry_slime/merry_slime_engine.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <cmath>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -36,16 +38,16 @@ bool same_move(const shogi::Move& a, const shogi::Move& b) {
 
 // {
 //   責務: [FuncScorer: 手の添字から値を決める差替え確認用のRootScorer],
-//   フィールド: [fn_: 合法手の列挙順の添字から値を返す関数] [label_: 部品名]
+//   フィールド: [fn_: 合法手の列挙順の添字から値を返す関数] [label_: 部品名] [nodes_: 評価ごとに報告する探索ノード数]
 // }
 class FuncScorer final : public merry_slime::RootScorer {
   public:
     // {
     //   責務: [FuncScorer: 関数と名前を受けて作る],
-    //   引数: [label: 部品名] [fn: 添字から値を返す関数]
+    //   引数: [label: 部品名] [fn: 添字から値を返す関数] [nodes: 評価ごとに報告するノード数（既定0）]
     // }
-    FuncScorer(std::string label, std::function<double(std::size_t)> fn)
-        : fn_(std::move(fn)), label_(std::move(label)) {}
+    FuncScorer(std::string label, std::function<double(std::size_t)> fn, std::uint64_t nodes = 0)
+        : fn_(std::move(fn)), label_(std::move(label)), nodes_(nodes) {}
 
     // {
     //   責務: [name: 部品名を返す],
@@ -67,6 +69,7 @@ class FuncScorer final : public merry_slime::RootScorer {
             if (same_move(moves[i], move)) {
                 score_fusion::FusionInput input;
                 input.value = fn_(i);
+                input.nodes = nodes_;
                 return input;
             }
         return {};
@@ -75,6 +78,7 @@ class FuncScorer final : public merry_slime::RootScorer {
   private:
     std::function<double(std::size_t)> fn_;
     std::string label_;
+    std::uint64_t nodes_ = 0;
 };
 
 // {
@@ -257,6 +261,74 @@ void test_confidence_stop() {
 }
 
 // {
+//   責務: [expected_confidence: 検証用に、同じ根拠を既定scorerへ直接渡して期待する確信度を作る],
+//   引数: [inputs: 期待する根拠],
+//   戻り値: [confidence: 既定scorerの確信度],
+//   副作用: [なし]
+// }
+double expected_confidence(const confidence::ConfidenceInputs& inputs) {
+    return confidence::DefaultConfidenceScorer{}.score(inputs).confidence;
+}
+
+// {
+//   責務: [test_confidence_nodes_evidence: 評価済み候補のノード数が確信度の根拠として合計されることを確かめる],
+//   処理: [1: 深さ2・ノード1000・値0と1の2候補を推論回数2で止める] [2: 直近の確信度が深さ・gap100・ノード2000の期待値と一致することを確かめる] [3: ノード数を外した値とは異なることを確かめる]
+// }
+void test_confidence_nodes_evidence() {
+    const auto pos = shogi::Position::startpos();
+    MerrySlimeConfig config;
+    config.depth = 2;
+    config.inference_limit = 2;
+    config.confidence_stop = shogi::ai_package::ConfidenceStopConfig{1.0, 1};
+    std::vector<std::shared_ptr<const merry_slime::RootScorer>> scorers{std::make_shared<FuncScorer>(
+        "nodes", [](std::size_t i) { return static_cast<double>(i); }, 1000)};
+    auto engine = std::make_unique<MerrySlimeEngine>(config, std::move(scorers));
+    (void)engine->search(pos, {});
+    require(engine->telemetry().stop_reason == "inference_limit", "two candidates should stop at the limit");
+    require(engine->telemetry().last_confidence.has_value(), "confidence stop should record the confidence");
+
+    confidence::ConfidenceInputs inputs;
+    inputs.search_depth = 2;
+    inputs.candidate_gap_cp = 100.0;
+    inputs.search_nodes = 2000;
+    const double expected = expected_confidence(inputs);
+    require(std::fabs(*engine->telemetry().last_confidence - expected) < 1e-12,
+            "nodes evidence must be the sum over evaluated candidates");
+
+    confidence::ConfidenceInputs without_nodes = inputs;
+    without_nodes.search_nodes.reset();
+    require(std::fabs(expected - expected_confidence(without_nodes)) > 1e-9,
+            "the nodes evidence must change the confidence");
+}
+
+// {
+//   責務: [test_confidence_disagreement_evidence: 成分の食い違いが0から1へ正規化されて確信度の根拠になることを確かめる],
+//   処理: [1: 成分Aを3×添字・成分Bを0とし、2候補を評価する] [2: 食い違いは0と1（1へ丸め）の平均0.5になることを確かめる] [3: 直近の確信度が期待値と一致することを確かめる]
+// }
+void test_confidence_disagreement_evidence() {
+    const auto pos = shogi::Position::startpos();
+    MerrySlimeConfig config;
+    config.depth = 2;
+    config.inference_limit = 2;
+    config.confidence_stop = shogi::ai_package::ConfidenceStopConfig{1.0, 1};
+    std::vector<std::shared_ptr<const merry_slime::RootScorer>> scorers{
+        std::make_shared<FuncScorer>("a", [](std::size_t i) { return 3.0 * static_cast<double>(i); }),
+        std::make_shared<FuncScorer>("b", [](std::size_t) { return 0.0; })};
+    auto engine = std::make_unique<MerrySlimeEngine>(config, std::move(scorers));
+    (void)engine->search(pos, {});
+    require(engine->telemetry().last_confidence.has_value(), "confidence stop should record the confidence");
+
+    // 候補0の食い違いは0、候補1は差3.0（300cp相当）を1へ丸めて1。平均は0.5。融合値は0と1.5で、gapは150cp。
+    confidence::ConfidenceInputs inputs;
+    inputs.search_depth = 2;
+    inputs.candidate_gap_cp = 150.0;
+    inputs.search_nodes = 0;
+    inputs.engine_disagreement = 0.5;
+    require(std::fabs(*engine->telemetry().last_confidence - expected_confidence(inputs)) < 1e-12,
+            "disagreement evidence must be the mean of the clamped per-candidate spreads");
+}
+
+// {
 //   責務: [test_invalid: 不正設定とSearchLimitsの予算反映を確かめる]
 // }
 void test_invalid() {
@@ -316,6 +388,8 @@ int main() {
         test_cancel_and_strict();
         test_inference_limit();
         test_confidence_stop();
+        test_confidence_nodes_evidence();
+        test_confidence_disagreement_evidence();
         test_invalid();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

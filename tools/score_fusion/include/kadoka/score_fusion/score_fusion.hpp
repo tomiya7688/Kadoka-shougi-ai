@@ -5,6 +5,7 @@
 //   依存: [標準ライブラリのみ]
 // }
 
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -15,12 +16,14 @@ namespace kadoka::score_fusion {
 //   責務: [FusionInput: 1つの評価成分（ML・手書き等）の値と、統合時の重みと信頼度を保持する],
 //   フィールド: [value: 評価値（有限値。無ければ欠損として扱う）] [scale: 正規化のための尺度（正の有限値。value/scaleで正規化する）]
 //              [weight: 成分の重み（0以上の有限値）] [confidence: 信頼度（0以上1以下の有限値。重みに掛ける）]
+//              [nodes: 評価に使った探索ノード数（確信度の根拠用。統合の値には使わない。#16）]
 // }
 struct FusionInput {
     std::optional<double> value;
     double scale = 1.0;
     double weight = 1.0;
     double confidence = 1.0;
+    std::uint64_t nodes = 0;
 };
 
 // {

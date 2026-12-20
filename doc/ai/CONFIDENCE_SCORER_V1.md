@@ -33,7 +33,7 @@ NaN、無限値、負の実数、正規化範囲外はstd::invalid_argumentで�
 
 ## 停止判定への接続
 
-Merry Slime（`tools/merry_slime`）は、評価済み候補の探索深さと最善・次点差から本Scorerで確信度を計算し、`InferenceStopPolicy` の確信度停止へ渡します。この接続では政策エントロピー・engine disagreement・結果整合度は与えません。詳細は `doc/ai/tree/MERRY_SLIME_ENGINE_V1.md` の確信度の接続を参照してください。
+Merry Slime（`tools/merry_slime`）は、評価済み候補の探索深さと最善・次点差から本Scorerで確信度を計算し、`InferenceStopPolicy` の確信度停止へ渡します。この接続では、探索深さ・最善次点差・ノード数・成分の食い違いを与えます。政策エントロピーと結果整合度は与えません（#16）。詳細は `doc/ai/tree/MERRY_SLIME_ENGINE_V1.md` の確信度の接続を参照してください。
 
 ## v1の基準値
 
