@@ -141,6 +141,23 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_league_database_go: リーグ全棋譜の時点固定 snapshot から完全一致・一般化で手を決める公式AIの Engine を提供する（Issue #345）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_league_database_go tools/league_database_go/src/league_database_go.cpp)
+set_target_properties(kadoka_shogi_league_database_go PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_league_database_go kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_league_database_go PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/league_database_go/include)
+
+target_link_libraries(kadoka_shogi_league_database_go PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_league_database_go_league: リーグデータベースゴーの Registry 登録と ai_league 対局ハーネスを提供する（Issue #345）], 依存: [kadoka_shogi_league_database_go] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_league_database_go_league tools/league_database_go/src/league_database_go_league.cpp)
+set_target_properties(kadoka_shogi_league_database_go_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_league_database_go_league PUBLIC kadoka_shogi_league_database_go kadoka_shogi_runtime
+                                                                  kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -803,6 +820,11 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
   endif()
+
+  # { 責務: [league_database_go_test: 完全一致の経験勝率・同率・時系列・自己と系統の重み・一般化・Frozen/Live・Pure構成要素・中断・登録・対局を検証する], 依存: [kadoka_shogi_league_database_go] [kadoka_shogi_league_database_go_league] }
+  add_executable(league_database_go_test tests/league_database_go_test.cpp)
+  target_link_libraries(league_database_go_test PRIVATE kadoka_shogi_league_database_go kadoka_shogi_league_database_go_league)
+  add_test(NAME league_database_go_test COMMAND league_database_go_test)
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)
