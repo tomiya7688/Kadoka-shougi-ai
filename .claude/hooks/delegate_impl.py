@@ -33,6 +33,54 @@ AGENT_REASON = (
     '基本は "haiku"、高度な作業は "sonnet" か "opus" です。'
     '呼び出し例: Agent(subagent_type="general-purpose", model="haiku", …)'
 )
+# 上限: sonnet は手法を新しく決める時と haiku が2回失敗した時だけ（CLAUDE.md・目安 5 件）、opus は利用者が指示した時だけ（0 件）
+MODEL_QUOTA = {"sonnet": 5, "opus": 0}
+QUOTA_OVERRIDE_ENV = "CLAUDE_MODEL_QUOTA_OVERRIDE"
+LEDGER_NAME = "kadoka_model_ledger.json"
+QUOTA_REASON = (
+    "[delegate_impl] モデルの使用上限に達しました（sonnet は目安 5 件、opus は利用者の指示がある時だけ）。"
+    '基本は "haiku" で呼んでください。どうしても必要なら利用者に確認してください。'
+)
+
+
+# {
+#   "責務": {"ledger_path": "モデル使用数を記録する台帳ファイルのパスを返す"},
+#   "処理": ["一時フォルダの下に固定名のファイルを置く"],
+#   "引数": {},
+#   "戻り値": {"path": "台帳ファイルのパス"}
+# }
+def ledger_path():
+    return os.path.join(tempfile.gettempdir(), LEDGER_NAME)
+
+
+# {
+#   "責務": {"check_quota": "指定モデルの使用上限を確かめ、通す場合は台帳に1件足す"},
+#   "処理": ["haiku など上限の無いモデルは通す", "利用者の上限解除の環境変数があれば通す", "台帳の件数が上限以上なら拒否する", "通す場合は件数を1つ増やして保存する"],
+#   "引数": {"model": "小文字に直したモデル名"},
+#   "戻り値": {"reason": "拒否する場合は理由、通す場合は None"}
+# }
+def check_quota(model):
+    if model not in MODEL_QUOTA:
+        return None
+    if os.environ.get(QUOTA_OVERRIDE_ENV) == "1":
+        return None
+    path = ledger_path()
+    counts = {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            counts = json.load(handle)
+    except (OSError, ValueError):
+        counts = {}
+    used = int(counts.get(model, 0))
+    if used >= MODEL_QUOTA[model]:
+        return QUOTA_REASON
+    counts[model] = used + 1
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(counts, handle)
+    except OSError:
+        pass
+    return None
 
 
 # {
@@ -170,8 +218,9 @@ def find_definition(name, cwd):
 #   "戻り値": {"reason": "拒否する場合は理由、通す場合は None"}
 # }
 def check_agent(data, tool_input):
-    if tool_input.get("model"):
-        return None
+    model = (tool_input.get("model") or "").strip().lower()
+    if model:
+        return check_quota(model)
     name = tool_input.get("subagent_type")
     if name in GENERIC_TYPES:
         return AGENT_REASON
@@ -179,8 +228,10 @@ def check_agent(data, tool_input):
         return None
     fields = find_definition(name, data.get("cwd") or "")
     # 定義ファイルが無い型は組み込みとみなして通す
-    if fields is None or fields.get("model"):
+    if fields is None:
         return None
+    if fields.get("model"):
+        return check_quota(fields["model"].strip().lower())
     return AGENT_REASON
 
 
