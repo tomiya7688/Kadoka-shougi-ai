@@ -1,0 +1,49 @@
+{
+  "sizes": [
+    { "name": "desktop", "width": 1280, "height": 800 },
+    { "name": "tablet", "width": 768, "height": 1024 },
+    { "name": "mobile", "width": 375, "height": 667 }
+  ],
+  "screens": [
+    {
+      "id": "alpha_beta_preset",
+      "path": "/alpha_beta_preset/index.html",
+      "tab_max": 80,
+      "testids_visible": ["reset-button", "usi-output", "copy-button", "spec-summary", "terms-summary"],
+      "testids_present": ["error-box", "copy-status"],
+      "labelled": ["reset-button", "usi-output", "copy-button", "terms-summary"],
+      "controls": ["reset-button", "usi-output", "copy-button", "terms-summary"],
+      "error_region": "error-box",
+      "must_reach": ["reset-button", "usi-output", "copy-button", "terms-summary"],
+      "operations": [
+        {
+          "id": "term_weight_change",
+          "kind": "operation",
+          "steps": [
+            { "action": "click", "testid": "terms-summary" },
+            { "action": "click", "testid": "term-mobility" },
+            { "action": "expect_text", "testid": "spec-summary", "contains": "mobility" }
+          ]
+        },
+        {
+          "id": "invalid_weight_recovers",
+          "kind": "failure",
+          "steps": [
+            { "action": "click", "testid": "terms-summary" },
+            { "action": "click", "testid": "term-mobility" },
+            { "action": "fill", "testid": "weight-mobility", "value": "abc" },
+            { "action": "expect_text", "testid": "error-box", "non_empty": true },
+            { "action": "fill", "testid": "weight-mobility", "value": "1" },
+            { "action": "expect_text", "testid": "spec-summary", "contains": "mobility" }
+          ]
+        }
+      ]
+    }
+  ],
+  "planned_screens": [
+    { "name": "対局画面", "status": "未実装（画面の実装が無いため検査対象外）", "issue": "#103" },
+    { "name": "AI作成画面", "status": "未実装（画面の実装が無いため検査対象外）", "issue": "#103" },
+    { "name": "学習・仮対戦画面", "status": "未実装（画面の実装が無いため検査対象外）", "issue": "#103" },
+    { "name": "Model Hub 主要画面", "status": "未実装（画面の実装が無いため検査対象外）", "issue": "#103" }
+  ]
+}

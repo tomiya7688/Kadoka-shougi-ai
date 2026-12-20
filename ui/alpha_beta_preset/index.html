@@ -17,7 +17,7 @@
       <section class="card" aria-labelledby="preset-title">
         <h2 id="preset-title">プリセット</h2>
         <p class="muted">既定の組み合わせは「駒の価値」と「玉の安全」の 2 項目で、重みはどちらも 1 です。</p>
-        <button type="button" id="reset-button" class="button">既定値に戻す</button>
+        <button type="button" id="reset-button" data-testid="reset-button" class="button">既定値に戻す</button>
       </section>
 
       <section class="card" aria-labelledby="output-title">
@@ -26,20 +26,21 @@
           <input
             type="text"
             id="usi-output"
+            data-testid="usi-output"
             class="output"
             readonly
             aria-label="setoption のコマンド"
             value="setoption name EvalTerms value material=1,king_safety=1"
           />
-          <button type="button" id="copy-button" class="button button-accent">コピー</button>
+          <button type="button" id="copy-button" data-testid="copy-button" class="button button-accent">コピー</button>
         </div>
-        <p class="status" id="copy-status" role="status"></p>
-        <p class="muted" id="spec-summary">選択中: material=1,king_safety=1</p>
-        <p class="error" id="error-box" role="alert"></p>
+        <p class="status" id="copy-status" data-testid="copy-status" role="status"></p>
+        <p class="muted" id="spec-summary" data-testid="spec-summary">選択中: material=1,king_safety=1</p>
+        <p class="error" id="error-box" data-testid="error-box" role="alert"></p>
       </section>
 
       <details class="card details">
-        <summary>詳細: 評価項目と重みを変える</summary>
+        <summary data-testid="terms-summary">詳細: 評価項目と重みを変える</summary>
         <table class="terms">
           <thead>
             <tr>
@@ -51,39 +52,39 @@
           </thead>
           <tbody>
             <tr>
-              <td><input type="checkbox" data-term="material" id="term-material" checked /></td>
+              <td><input type="checkbox" data-term="material" id="term-material" checked data-testid="term-material" /></td>
               <td><label for="term-material">駒の価値</label><br /><code>material</code></td>
-              <td><input type="text" inputmode="numeric" data-weight-for="material" value="1" aria-label="駒の価値の重み" /></td>
+              <td><input type="text" inputmode="numeric" data-weight-for="material" data-testid="weight-material" value="1" aria-label="駒の価値の重み" /></td>
               <td>盤上と持ち駒の駒の価値の差を見ます。</td>
             </tr>
             <tr>
-              <td><input type="checkbox" data-term="king_safety" id="term-king_safety" checked /></td>
+              <td><input type="checkbox" data-term="king_safety" id="term-king_safety" checked data-testid="term-king_safety" /></td>
               <td><label for="term-king_safety">玉の安全</label><br /><code>king_safety</code></td>
-              <td><input type="text" inputmode="numeric" data-weight-for="king_safety" value="1" aria-label="玉の安全の重み" /></td>
+              <td><input type="text" inputmode="numeric" data-weight-for="king_safety" data-testid="weight-king_safety" value="1" aria-label="玉の安全の重み" /></td>
               <td>玉の周囲に味方の駒がいくつあるかを見ます。</td>
             </tr>
             <tr>
-              <td><input type="checkbox" data-term="mobility" id="term-mobility" /></td>
+              <td><input type="checkbox" data-term="mobility" id="term-mobility" data-testid="term-mobility" /></td>
               <td><label for="term-mobility">機動力</label><br /><code>mobility</code></td>
-              <td><input type="text" inputmode="numeric" data-weight-for="mobility" value="1" aria-label="機動力の重み" /></td>
+              <td><input type="text" inputmode="numeric" data-weight-for="mobility" data-testid="weight-mobility" value="1" aria-label="機動力の重み" /></td>
               <td>手番側の合法手数と相手側の合法手数の差を見ます。</td>
             </tr>
             <tr>
-              <td><input type="checkbox" data-term="piece_square" id="term-piece_square" /></td>
+              <td><input type="checkbox" data-term="piece_square" id="term-piece_square" data-testid="term-piece_square" /></td>
               <td><label for="term-piece_square">駒の位置</label><br /><code>piece_square</code></td>
-              <td><input type="text" inputmode="numeric" data-weight-for="piece_square" value="1" aria-label="駒の位置の重み" /></td>
+              <td><input type="text" inputmode="numeric" data-weight-for="piece_square" data-testid="weight-piece_square" value="1" aria-label="駒の位置の重み" /></td>
               <td>駒の種類と位置ごとの表の値の差を見ます。</td>
             </tr>
             <tr>
-              <td><input type="checkbox" data-term="pawn_advance" id="term-pawn_advance" /></td>
+              <td><input type="checkbox" data-term="pawn_advance" id="term-pawn_advance" data-testid="term-pawn_advance" /></td>
               <td><label for="term-pawn_advance">歩の前進</label><br /><code>pawn_advance</code></td>
-              <td><input type="text" inputmode="numeric" data-weight-for="pawn_advance" value="1" aria-label="歩の前進の重み" /></td>
+              <td><input type="text" inputmode="numeric" data-weight-for="pawn_advance" data-testid="weight-pawn_advance" value="1" aria-label="歩の前進の重み" /></td>
               <td>歩が初期の段から進んだ段数を見ます。</td>
             </tr>
             <tr>
-              <td><input type="checkbox" data-term="hanging_piece" id="term-hanging_piece" /></td>
+              <td><input type="checkbox" data-term="hanging_piece" id="term-hanging_piece" data-testid="term-hanging_piece" /></td>
               <td><label for="term-hanging_piece">取られそうな駒</label><br /><code>hanging_piece</code></td>
-              <td><input type="text" inputmode="numeric" data-weight-for="hanging_piece" value="1" aria-label="取られそうな駒の重み" /></td>
+              <td><input type="text" inputmode="numeric" data-weight-for="hanging_piece" data-testid="weight-hanging_piece" value="1" aria-label="取られそうな駒の重み" /></td>
               <td>相手に攻められていて味方が守っていない駒の価値の差を見ます。</td>
             </tr>
           </tbody>

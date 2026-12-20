@@ -926,6 +926,12 @@ endif()
 if(BUILD_TESTING)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
+  # UI Analyzer の判定ロジック（ブラウザ不要）。
+  add_test(NAME ui_analyzer_rules_test COMMAND ${Python3_EXECUTABLE}
+                                       ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_analyzer_rules_test.py)
+  # UI Analyzer の通し検査（Node の Playwright と Chromium が必要。場所は UI_ANALYZER_PLAYWRIGHT と UI_ANALYZER_CHROMIUM）。
+  add_test(NAME ui_analyzer_e2e_test COMMAND ${Python3_EXECUTABLE}
+                                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_analyzer_e2e_test.py)
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }
