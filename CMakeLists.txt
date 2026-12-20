@@ -367,6 +367,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
+# { 責務: [kadoka_yuna_privilege: 特権 Teacher から本番 Student への非対称蒸留の契約（可視性・リーク検査・target・合議・強さ判定）を提供する（Issue #316）], 依存: [] }
+add_library(kadoka_yuna_privilege tools/yuna_privilege/src/privilege.cpp)
+
+target_include_directories(kadoka_yuna_privilege PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yuna_privilege/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_yuna_privilege_test: 可視性の入力境界・リーク検査・本番専用データ・target 数学・合議・再解析・強さ判定を検証する], 依存: [kadoka_yuna_privilege] }
+  add_executable(kadoka_yuna_privilege_test tests/kadoka_yuna_privilege_test.cpp)
+  target_link_libraries(kadoka_yuna_privilege_test PRIVATE kadoka_yuna_privilege)
+  add_test(NAME kadoka_yuna_privilege_test COMMAND kadoka_yuna_privilege_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）], 依存: [] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp)
 

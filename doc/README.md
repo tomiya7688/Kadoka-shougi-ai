@@ -78,6 +78,7 @@
 | [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
 | [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
 | [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約               |
+| [神意ゼミの劣等生 ユナ（特権 Teacher から本番 Student への契約）](ai/YUNA_PRIVILEGE_V1.md) | 可視性による入力境界、リーク検査、本番専用データ、Teacher target、強さの合否 |
 
 ## AI リーグと評価
 
