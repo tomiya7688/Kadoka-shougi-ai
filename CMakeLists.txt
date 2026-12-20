@@ -141,6 +141,19 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_doors: Doors へようこその低水準入力・方策と価値のネットワーク・Direct Policy と固定予算探索の Engine・Registry 登録を提供する（Issue #320）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_doors tools/doors/src/doors_input.cpp
+                               tools/doors/src/doors_network.cpp
+                               tools/doors/src/doors_engine.cpp
+                               tools/doors/src/doors_league.cpp)
+set_target_properties(kadoka_shogi_doors PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_doors kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_doors PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/doors/include)
+
+target_link_libraries(kadoka_shogi_doors PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -795,6 +808,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
   target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
+  # { 責務: [doors_test: Doors の低水準入力・ネットワークの寸法と決定性・Engine の予算・Registry 登録を CTest で検証する], 依存: [kadoka_shogi_doors] }
+  add_executable(doors_test tests/doors_test.cpp)
+  target_link_libraries(doors_test PRIVATE kadoka_shogi_doors)
+  add_test(NAME doors_test COMMAND doors_test)
+  if(MSVC)
+    target_compile_options(doors_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(doors_test PRIVATE -UNDEBUG)
+  endif()
+
   add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
   target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
   add_test(NAME pure_thompson_test COMMAND pure_thompson_test)

@@ -1,0 +1,30 @@
+{
+  "name": "Doorsへようこそ",
+  "issue": 320,
+  "design_doc": "doc/ai/doors/DOORS_PURE_V1.md",
+  "status": "experimental_untrained",
+  "input": {
+    "kind": "low_level_board_hands_turn",
+    "dim": 2365,
+    "handcrafted_features": "none",
+    "history_features": "not_implemented"
+  },
+  "policy_dim": 13689,
+  "value": "tanh_side_to_move",
+  "modes": [
+    {"registry_id": "doors_direct_policy", "search": "none", "forward_per_move": 1},
+    {"registry_id": "doors_policy_value_search", "search": "one_ply_policy_prior_value", "node_limit_default": 16}
+  ],
+  "presets": {
+    "tiny": {"hidden_width": 32, "trunk_depth": 1},
+    "small": {"hidden_width": 64, "trunk_depth": 2},
+    "standard": {"hidden_width": 128, "trunk_depth": 3},
+    "large": {"hidden_width": 256, "trunk_depth": 4},
+    "experimental": {"hidden_width": 512, "trunk_depth": 6}
+  },
+  "provisional_values": "#320",
+  "not_implemented": [
+    "training", "league_match_run", "historical_checkpoints", "gpu_backend",
+    "scaling_benchmark", "architecture_benchmark", "mechanistic_probe", "expert_interface"
+  ]
+}
