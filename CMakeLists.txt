@@ -446,6 +446,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
   add_test(NAME kadoka_pure_simulated_annealing_test COMMAND kadoka_pure_simulated_annealing_test)
 
+  # { 責務: [maze_entrance_test: 迷宮の入口の複雑性指標・安全帯・予算・探索の合法性・中断・千日手・Maze Memory・Registry・リーグ対局を検証する], 依存: [kadoka_shogi_pure_maze_entrance_league] [kadoka_shogi_alpha_beta] }
+  add_executable(maze_entrance_test tests/maze_entrance_test.cpp)
+  target_link_libraries(maze_entrance_test PRIVATE kadoka_shogi_pure_maze_entrance_league kadoka_shogi_alpha_beta)
+  add_test(NAME maze_entrance_test COMMAND maze_entrance_test)
+
   # { 責務: [kadoka_alpha_beta_search_test: 最善手・詰み・取る手・決定性・ノード上限・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
@@ -490,6 +495,22 @@ target_link_libraries(kadoka_shogi_pure_simulated_annealing PUBLIC kadoka_shogi_
 add_executable(kadoka_pure_simulated_annealing_match tools/pure_simulated_annealing/match/main.cpp)
 target_link_libraries(kadoka_pure_simulated_annealing_match PRIVATE kadoka_shogi_pure_simulated_annealing
                                                                     kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_pure_maze_entrance: 迷宮の入口の複雑性指標・安全帯・予算・候補選択・失敗分類と Core の Engine を提供する（Issue #326）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_maze_entrance tools/pure_maze_entrance/src/maze_complexity.cpp
+                                            tools/pure_maze_entrance/src/maze_entrance.cpp)
+add_dependencies(kadoka_shogi_pure_maze_entrance kadoka_rule_check)
+target_include_directories(kadoka_shogi_pure_maze_entrance
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_maze_entrance/include)
+target_link_libraries(kadoka_shogi_pure_maze_entrance PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                             kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_pure_maze_entrance_league: 迷宮の入口の Registry 登録、時間設定、ai_league 対局ハーネスを提供する（Issue #326）], 依存: [kadoka_shogi_pure_maze_entrance] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_maze_entrance_league tools/pure_maze_entrance/src/maze_league.cpp)
+set_target_properties(kadoka_shogi_pure_maze_entrance_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(kadoka_shogi_pure_maze_entrance_league
+                      PUBLIC kadoka_shogi_pure_maze_entrance kadoka_shogi_runtime kadoka_shogi_best_manifest
+                             kadoka_shogi_league_scheduler)
 
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
