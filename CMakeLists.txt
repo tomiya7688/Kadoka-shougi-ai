@@ -141,6 +141,25 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_gradient_boosting: 固定特徴の逐次木による加算モデルの学習・保存・推論と、名前なしAIの Engine を提供する（Issue #478）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_pure_gradient_boosting tools/pure_gradient_boosting/src/gradient_boosting.cpp)
+set_target_properties(kadoka_shogi_pure_gradient_boosting PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_gradient_boosting kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_gradient_boosting
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_gradient_boosting/include)
+
+target_link_libraries(kadoka_shogi_pure_gradient_boosting PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_pure_gradient_boosting_league: Gradient Boosting 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #478）], 依存: [kadoka_shogi_pure_gradient_boosting] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_gradient_boosting_league tools/pure_gradient_boosting/src/gradient_boosting_league.cpp)
+set_target_properties(kadoka_shogi_pure_gradient_boosting_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_gradient_boosting_league
+                      PUBLIC kadoka_shogi_pure_gradient_boosting kadoka_shogi_runtime kadoka_shogi_best_manifest
+                             kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -802,6 +821,17 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_gradient_boosting_test: 固定特徴・木の残差減少・早期停止・保存形式・Engine の合法性と予算・Registry・リーグ対局を検証する], 依存: [kadoka_shogi_pure_gradient_boosting] [kadoka_shogi_pure_gradient_boosting_league] }
+  add_executable(pure_gradient_boosting_test tests/pure_gradient_boosting_test.cpp)
+  target_link_libraries(pure_gradient_boosting_test PRIVATE kadoka_shogi_pure_gradient_boosting
+                                                            kadoka_shogi_pure_gradient_boosting_league)
+  add_test(NAME pure_gradient_boosting_test COMMAND pure_gradient_boosting_test)
+  if(MSVC)
+    target_compile_options(pure_gradient_boosting_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_gradient_boosting_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
