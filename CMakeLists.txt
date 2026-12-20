@@ -160,6 +160,26 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_random_forest: CART 共通特徴・対局単位 bootstrap の回帰木から成る Random Forest の森と Engine を提供する（Issue #477）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_pure_random_forest tools/pure_random_forest/src/random_forest.cpp
+                                           tools/pure_random_forest/src/random_forest_engine.cpp)
+set_target_properties(kadoka_shogi_pure_random_forest PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_random_forest kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_random_forest
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_random_forest/include)
+
+target_link_libraries(kadoka_shogi_pure_random_forest PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_pure_random_forest_league: Random Forest 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #477）], 依存: [kadoka_shogi_pure_random_forest] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_random_forest_league tools/pure_random_forest/src/random_forest_league.cpp)
+set_target_properties(kadoka_shogi_pure_random_forest_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(
+  kadoka_shogi_pure_random_forest_league PUBLIC kadoka_shogi_pure_random_forest kadoka_shogi_runtime
+                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -822,6 +842,27 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_random_forest_test: Random Forest の特徴・CART・森の決定性・符号・予算・中断・終端・Registry 登録を検証する], 依存: [kadoka_shogi_pure_random_forest] [kadoka_shogi_pure_random_forest_league] }
+  add_executable(pure_random_forest_test tests/pure_random_forest_test.cpp)
+  target_link_libraries(pure_random_forest_test PRIVATE kadoka_shogi_pure_random_forest kadoka_shogi_pure_random_forest_league)
+  add_test(NAME pure_random_forest_test COMMAND pure_random_forest_test)
+  if(MSVC)
+    target_compile_options(pure_random_forest_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_random_forest_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_random_forest_match_test: Random Forest の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_random_forest_league] [kadoka_shogi_alpha_beta] }
+  add_executable(pure_random_forest_match_test tests/pure_random_forest_match_test.cpp)
+  target_link_libraries(pure_random_forest_match_test PRIVATE kadoka_shogi_pure_random_forest_league
+                                                              kadoka_shogi_alpha_beta)
+  add_test(NAME pure_random_forest_match_test COMMAND pure_random_forest_match_test)
+  if(MSVC)
+    target_compile_options(pure_random_forest_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_random_forest_match_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)

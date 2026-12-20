@@ -1,0 +1,217 @@
+#undef NDEBUG
+#include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/random_forest/random_forest_engine.hpp"
+#include "kadoka/random_forest/random_forest_league.hpp"
+
+#include <cassert>
+#include <chrono>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace kadoka::shogi;
+using namespace kadoka::shogi::random_forest;
+
+namespace {
+
+// {
+//   責務: [AlphaBetaBaseline: 同系統の標準評価器（固定の駒価値）で αβ 探索する比較用 Engine],
+//   フィールド: [なし（固定の深さ 2 で探索する）]
+// }
+class AlphaBetaBaseline final : public Engine {
+  public:
+    // {
+    //   責務: [name: 比較用 Engine の名前を返す],
+    //   戻り値: [name: baseline_alpha_beta],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] std::string name() const override {
+        return "baseline_alpha_beta";
+    }
+
+    // {
+    //   責務: [search: 固定の駒価値評価で αβ 探索し、結果を Engine の形式へ詰める],
+    //   処理: [制限の node_limit と time_limit を αβ の上限へ写す],
+    //   引数: [position: 探索する局面] [limits: 探索の上限],
+    //   戻り値: [result: 最善手・評価値・ノード数],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] SearchResult search(const Position& position, const SearchLimits& limits) override {
+        const kadoka::alpha_beta::MaterialEvaluator evaluator;
+        const kadoka::alpha_beta::AlphaBetaSearch searcher(evaluator);
+        kadoka::alpha_beta::SearchOptions options;
+        options.max_depth = 2;
+        options.node_limit = limits.node_limit ? static_cast<std::int64_t>(*limits.node_limit) : 100000;
+        if (limits.time_limit) {
+            options.time_limit_ms = limits.time_limit->count();
+        }
+        const kadoka::alpha_beta::SearchResult found = searcher.search(position, options);
+        SearchResult result;
+        result.best_move = found.best_move.value_or(Move{});
+        result.score_cp = found.score;
+        result.nodes = found.nodes;
+        result.depth = static_cast<unsigned>(found.depth_reached);
+        result.info = "baseline_alpha_beta depth=2";
+        return result;
+    }
+};
+
+// {
+//   責務: [make_baseline_participant: 比較用 αβ 基準の Registry 個体を作る（Random Forest とは別の ID）],
+//   戻り値: [participant: family と設定が αβ 基準を表す個体],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+kadoka::best::Participant make_baseline_participant() {
+    kadoka::best::Participant participant;
+    participant.kind = kadoka::best::ParticipantKind::classical;
+    participant.family = "baseline_alpha_beta";
+    participant.layer = kadoka::best::LayerType::raw;
+    participant.model_id = "baseline_alpha_beta";
+    participant.model_version = "v1";
+    participant.search_config_hash = kadoka::best::compute_config_hash({{"depth", "2"}, {"evaluator", "material"}});
+    participant.orchestrator_config_hash = kadoka::best::compute_config_hash({{"mode", "none"}});
+    participant.time_control_config_hash = kadoka::best::compute_config_hash({{"limit", "node_or_time_limit"}});
+    participant.id = kadoka::best::participant_id(participant);
+    return participant;
+}
+
+// {
+//   責務: [expect_throws: 関数が例外を投げることを確かめる],
+//   引数: [action: 試す処理],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [例外が投げられなければ assert で止まる]
+// }
+template <typename Action> void expect_throws(Action&& action) {
+    bool rejected = false;
+    try {
+        action();
+    } catch (const std::exception&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
+// {
+//   責務: [short_limits: 試験用の短い対局上限を作る],
+//   戻り値: [limits: 両者 node 上限 6、最大 12 手],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+runtime::MatchLimits short_limits() {
+    runtime::MatchLimits limits;
+    limits.black_search.node_limit = 6;
+    limits.white_search.node_limit = 6;
+    limits.max_plies = 12;
+    return limits;
+}
+
+// {
+//   責務: [small_config: 試験用に小さい学習設定を作る（対局の試験を速く終えるため）],
+//   戻り値: [config: 4 本・深さ 6・自己対局 8 件・手数 40 の設定],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+RandomForestConfig small_config() {
+    RandomForestConfig config;
+    config.trees = 4;
+    config.max_depth = 6;
+    config.self_play_games = 8;
+    config.self_play_max_plies = 40;
+    return config;
+}
+
+// {
+//   責務: [test_league_harness: ai_league の計画どおりに 2 個体が対局し、不正手が 0 であることを確かめる],
+//   処理: [1: seed の違う 2 個体を登録 2: 往復 2 局を短い上限で対局 3: ログと不正手 0 を確かめる 4: 個体が 1 件なら拒否する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+void test_league_harness() {
+    RandomForestConfig first_config = small_config();
+    RandomForestConfig second_config = first_config;
+    second_config.seed = 7;
+    RandomForestEngine first(first_config);
+    RandomForestEngine second(second_config);
+    const std::vector<LeagueEntrant> entrants{{make_random_forest_participant(first_config), &first},
+                                              {make_random_forest_participant(second_config), &second}};
+    const LeagueRun run =
+        run_random_forest_league(entrants, kadoka::league::SchedulerOptions{}, short_limits(), Position::startpos());
+    assert(run.games.size() == 2);
+    assert(run.registry_text.find("pure_random_forest") != std::string::npos);
+    for (const LeagueGameLog& game : run.games) {
+        assert(game.black_illegal == 0 && game.white_illegal == 0);
+        assert(game.plies > 0);
+    }
+    expect_throws(
+        [&] { (void)run_random_forest_league({entrants.front()}, {}, short_limits(), Position::startpos()); });
+}
+
+// {
+//   責務: [test_fixed_seed_league_reproducible: 固定 seed の対局は同じ結果と手数になることを確かめる],
+//   処理: [1: 同じ設定で同じ計画を 2 回対局する 2: 結果・手数・不正手が一致することを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+void test_fixed_seed_league_reproducible() {
+    const RandomForestConfig config = small_config();
+    RandomForestConfig second_config = config;
+    second_config.seed = 7;
+    RandomForestEngine first(config);
+    RandomForestEngine second(second_config);
+    const std::vector<LeagueEntrant> entrants{{make_random_forest_participant(config), &first},
+                                              {make_random_forest_participant(second_config), &second}};
+    const LeagueRun a =
+        run_random_forest_league(entrants, kadoka::league::SchedulerOptions{}, short_limits(), Position::startpos());
+    const LeagueRun b =
+        run_random_forest_league(entrants, kadoka::league::SchedulerOptions{}, short_limits(), Position::startpos());
+    assert(a.games.size() == b.games.size());
+    for (std::size_t index = 0; index < a.games.size(); ++index) {
+        assert(a.games[index].result == b.games[index].result);
+        assert(a.games[index].plies == b.games[index].plies);
+        assert(a.games[index].black_illegal == b.games[index].black_illegal);
+        assert(a.games[index].white_illegal == b.games[index].white_illegal);
+    }
+}
+
+// {
+//   責務: [test_baseline_match: 同じ予算の固定評価 αβ 基準と対局し、両者の合法性と対局の完了を記録する],
+//   処理: [1: 2 個体（Random Forest と αβ 基準）で往復 2 局 2: 不正手 0 と手数を確かめる 3: 結果名が既知の名前であることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+void test_baseline_match() {
+    const RandomForestConfig config = small_config();
+    RandomForestEngine forest(config);
+    AlphaBetaBaseline baseline;
+    const std::vector<LeagueEntrant> entrants{{make_random_forest_participant(config), &forest},
+                                              {make_baseline_participant(), &baseline}};
+    const LeagueRun run =
+        run_random_forest_league(entrants, kadoka::league::SchedulerOptions{}, short_limits(), Position::startpos());
+    assert(run.games.size() == 2);
+    for (const LeagueGameLog& game : run.games) {
+        assert(game.black_illegal == 0 && game.white_illegal == 0);
+        assert(game.plies > 0);
+        assert(game.result == "black_win" || game.result == "white_win" || game.result == "draw" ||
+               game.result == "unresolved" || game.result == "replay_required");
+    }
+}
+
+} // namespace
+
+int main() {
+    test_league_harness();
+    test_fixed_seed_league_reproducible();
+    test_baseline_match();
+    return 0;
+}
