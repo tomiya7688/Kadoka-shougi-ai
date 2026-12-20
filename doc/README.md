@@ -134,6 +134,7 @@
 | [Learning Profile v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）     |
 | [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し               |
 | [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込        |
+| [実行デバイスの自動選択（v1）](training/EXECUTION_DEVICE_V1.md)                            | GPU と CPU を実行時に自動で選ぶ規則                            |
 | [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                    |
 | [Dataset Splitter v1](training/DATASET_SPLITTER_V1.md)                        | ゲーム単位の学習・検証・テスト分割                                 |
 | [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                             |
