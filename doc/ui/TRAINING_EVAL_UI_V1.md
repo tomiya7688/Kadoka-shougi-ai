@@ -1,0 +1,65 @@
+# 学習・評価画面 v1（学習用出力の生成とAI仮対戦）
+
+- 目的: 学習データ生成と、AI 同士の仮対戦・評価対戦を、画面から設定して実行し、結果を確認できるようにします。
+- 状態: 画面と契約は実装済み。実バックエンドの接続は未了です（Issue #69）。
+- 最終確認日: 2026-12-20
+- 関連: [Issue #99](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/99)、[GUI 技術の決定（ADR-0003）](../adr/0003-gui-technology.md)、[UI Analyzer 設計](UI_ANALYZER_V1.md)、[対局履歴 Record v1](../specifications/GAME_HISTORY_RECORD.md)、[αβ探索プリセット画面](ALPHA_BETA_PRESET_UI_V1.md)
+
+## 要約
+
+`ui/training_eval/` に、ビルド工程のない静的な画面を置きます。基盤は ADR-0003 と既存の `tools/ui_server/serve.py`、共通の `ui/alpha_beta_preset/style.css` に合わせています。利用者は、参加モデル 2 つ・対局数・seed・1 手の時間・持ち時間・BoardState / GameAux の出力の ON/OFF を選び、仮対戦を開始・停止できます。進捗、勝敗・中断・エラーの概要、出力先を表示し、完了後は Dataset・学習工程へのリンクが有効になります。
+
+実際の対局は常駐バックエンドが行う想定で、本書の「バックエンド契約」を定めました。バックエンドは未実装のため、画面は決定的な疑似バックエンド（`createDemoBackend`）で動きます。実バックエンドへの置き換えは Issue #69 で行います。
+
+## 画面の構成
+
+1. 対局の設定: 対戦の種類（仮対戦 / 評価対戦）、参加モデル A・B、対局数、seed、1 手の時間（秒）、持ち時間（秒・片側）、BoardState / GameAux の出力 ON/OFF、「仮対戦を開始」と「停止」。
+2. 進捗と結果: 状態、進捗バー、勝敗・中断・エラーの概要、出力先、出力ファイル、「Dataset・学習工程へ進む」リンク。
+
+既定値は、対局数 10、seed 1、1 手 10 秒、持ち時間 300 秒です（ユーザー指示 D-52 に合わせた値）。
+
+## 入力の検査
+
+- 対局数は 1〜10000、seed は 0〜4294967295、1 手の時間は 1〜600 秒、持ち時間は 1〜86400 秒の整数です。
+- 1 手の時間は持ち時間以下です。
+- 参加モデルは一覧にあるものだけです。同じモデル同士の対戦は許します（自己対戦）。
+- 不正な時は、理由を日本語で出し、開始しません。
+
+## バックエンド契約（ADR-0003 の 1 行 1 JSON）
+
+要求（画面から 1 行）:
+
+```json
+{"cmd":"start","schema":"kadoka.match_job","version":1,"mode":"provisional","players":{"a":"id","b":"id"},"games":10,"seed":1,"clock":{"move_seconds":10,"total_seconds":300},"outputs":{"board_state":true,"game_aux":true}}
+```
+
+`{"cmd":"stop"}` で実行中のジョブを中断します。
+
+応答（バックエンドから 1 行ずつ）:
+
+| event | 主なフィールド | 意味 |
+| --- | --- | --- |
+| `started` | `total`, `output_dir` | 開始。出力先を通知 |
+| `progress` | `done`, `wins_a`, `wins_b`, `draws`, `aborted`, `errors` | 1 局ごとの集計 |
+| `finished` | `output_dir`, `files` | 完了。出力ファイル（BoardState / GameAux の JSONL） |
+| `stopped` | `files` | 利用者の中断 |
+| `error` | `message` | 失敗。理由を画面に出す |
+
+出力ファイルの形式は [対局履歴 Record v1](../specifications/GAME_HISTORY_RECORD.md) の BoardState JSONL・GameAux JSONL です。実バックエンド、モデル一覧の取得、履歴の再読込確認は Issue #69 と Issue #85 に依存します。
+
+## 完了後の導線
+
+状態が「完了」で、出力ファイルが 1 つ以上ある時だけ、リンクが有効になります。リンク先は AI 作成画面（Issue #98 で実装予定）の Dataset 選択で、`dataset_source` に出力先を渡します。
+
+## UI Analyzer の対象化
+
+画面は [UI Analyzer 設計](UI_ANALYZER_V1.md) の「学習・評価画面」に当たります。次の `data-testid` を持ちます: `mode`, `model-a`, `model-b`, `games`, `seed`, `move-seconds`, `total-seconds`, `emit-board-state`, `emit-game-aux`, `start-button`, `stop-button`, `progress-bar`, `job-state`, `result-summary`, `job-error`, `output-dir`, `output-files`, `dataset-link`。Analyzer 本体は Issue #103 で実装します。
+
+## 検査
+
+- `python3 -m unittest tests/ui_training_eval_test.py -v`（ctest 名 `ui_training_eval_test`）: 配信、testid、ラベル、JavaScript 関数テストの実行。
+- `node tests/ui_training_eval_js_test.js`: 設定検査、要求の形、イベントによる状態遷移、疑似バックエンドの決定性・停止・出力 OFF。
+
+## 非対象
+
+高度なリーグ管理 UI、全 Rating の可視化。

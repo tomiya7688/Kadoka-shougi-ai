@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>学習・評価: 学習用出力とAI仮対戦</title>
+    <link rel="stylesheet" href="../alpha_beta_preset/style.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page" data-testid="training-eval-page">
+      <header class="page-header">
+        <h1>学習・評価</h1>
+        <p class="lead">AI同士の仮対戦を実行し、学習用の出力（BoardState・GameAux）を作ります。</p>
+      </header>
+
+      <section class="card" aria-labelledby="config-title">
+        <h2 id="config-title">対局の設定</h2>
+        <div class="form-grid">
+          <label for="mode">対戦の種類</label>
+          <select id="mode" data-testid="mode">
+            <option value="provisional" selected>仮対戦（学習用データ生成）</option>
+            <option value="evaluation">評価対戦</option>
+          </select>
+          <label for="model-a">参加モデル A</label>
+          <select id="model-a" data-testid="model-a"></select>
+          <label for="model-b">参加モデル B</label>
+          <select id="model-b" data-testid="model-b"></select>
+          <label for="games">対局数</label>
+          <input type="text" inputmode="numeric" id="games" data-testid="games" value="10" />
+          <label for="seed">seed</label>
+          <input type="text" inputmode="numeric" id="seed" data-testid="seed" value="1" />
+          <label for="move-seconds">1手の時間（秒）</label>
+          <input type="text" inputmode="numeric" id="move-seconds" data-testid="move-seconds" value="10" />
+          <label for="total-seconds">持ち時間（秒・片側）</label>
+          <input type="text" inputmode="numeric" id="total-seconds" data-testid="total-seconds" value="300" />
+        </div>
+        <fieldset class="outputs">
+          <legend>学習用出力</legend>
+          <label><input type="checkbox" id="emit-board-state" data-testid="emit-board-state" checked /> BoardState を出力する</label>
+          <label><input type="checkbox" id="emit-game-aux" data-testid="emit-game-aux" checked /> GameAux を出力する</label>
+        </fieldset>
+        <p class="error" id="config-error" role="alert" data-testid="config-error"></p>
+        <div class="output-row">
+          <button type="button" id="start-button" class="button button-accent" data-testid="start-button">仮対戦を開始</button>
+          <button type="button" id="stop-button" class="button" data-testid="stop-button" disabled>停止</button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="progress-title">
+        <h2 id="progress-title">進捗と結果</h2>
+        <p>状態: <strong id="job-state" data-testid="job-state">待機中</strong></p>
+        <p><progress id="progress-bar" data-testid="progress-bar" max="100" value="0" aria-label="進捗"></progress> <span id="progress-text">0%</span></p>
+        <p id="result-summary" data-testid="result-summary" role="status">まだ実行していません。</p>
+        <p class="error" id="job-error" role="alert" data-testid="job-error"></p>
+        <p>出力先: <code id="output-dir" data-testid="output-dir">（未実行）</code></p>
+        <p>出力ファイル: <code id="output-files" data-testid="output-files">（なし）</code></p>
+        <p><a id="dataset-link" class="button button-accent" data-testid="dataset-link" aria-disabled="true">Dataset・学習工程へ進む</a></p>
+      </section>
+    </main>
+    <script src="app.js" defer></script>
+  </body>
+</html>
