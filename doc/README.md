@@ -98,6 +98,7 @@
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索                  |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                            | seed付き候補順で、評価値0以上の最初の手を即採用する選択器          |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                    | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況 |
+| [ゆっくりこっくりカタツムリ v1（#344）](ai/SNAIL_LONG_GAME_V1.md)                       | 勝率を守りつつ長期戦で相手の領域・知識から離脱する公式AIの目的関数と実装状況 |
 
 ## 画面（UI）
 

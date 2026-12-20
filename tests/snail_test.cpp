@@ -1,0 +1,430 @@
+#include "kadoka/movegen.hpp"
+#include "kadoka/snail/snail_engine.hpp"
+#include "kadoka/snail/snail_objective.hpp"
+
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::snail::CandidateFacts;
+using kadoka::snail::DelayClass;
+using kadoka::snail::Outcome;
+using kadoka::snail::RelabelVariant;
+using kadoka::snail::SelectionContext;
+using kadoka::snail::SnailOptions;
+using kadoka::snail::SnailVariant;
+
+// {
+//   "責務": "失敗した契約検証を、位置を示す例外としてテスト失敗へ変換する",
+//   "引数": { "condition": "成立を期待する条件", "message": "失敗理由" },
+//   "処理": ["条件が偽なら例外を送出する"],
+//   "戻り値": { "なし": "" }
+// }
+void expect(bool condition, const char* message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+// {
+//   "責務": "2つの指し手が移動元・移動先・打つ駒・成りの全てで一致するかを調べる",
+//   "引数": { "lhs": "一方の指し手", "rhs": "もう一方の指し手" },
+//   "戻り値": { "same": "全て一致すれば true" }
+// }
+bool same_move(const kadoka::shogi::Move& lhs, const kadoka::shogi::Move& rhs) {
+    return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
+}
+
+// {
+//   "責務": "指し手が合法手の一覧に含まれるかを調べる",
+//   "引数": { "legal": "合法手の一覧", "move": "調べる指し手" },
+//   "戻り値": { "contains": "含まれれば true" }
+// }
+bool is_legal_move(const std::vector<kadoka::shogi::Move>& legal, const kadoka::shogi::Move& move) {
+    for (const auto& candidate : legal) {
+        if (same_move(candidate, move)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// {
+//   "責務": "候補の判断材料を既定値で作る（テスト用の補助）",
+//   "引数": { "index": "候補の位置", "score": "評価値（cp）" },
+//   "戻り値": { "facts": "判断材料" }
+// }
+CandidateFacts make_facts(std::size_t index, int score) {
+    CandidateFacts facts;
+    facts.index = index;
+    facts.score_cp = score;
+    facts.root_cp = 0;
+    return facts;
+}
+
+// {
+//   "責務": "報酬の順序と飽和、alpha の範囲外の拒否を検証する",
+//   "引数": { "なし": "" },
+//   "処理": [
+//     "勝ち > 引き分け > 負け の順になる",
+//     "bonus は alpha を超えず、長手数で飽和する",
+//     "alpha が1以上なら例外を投げる"
+//   ],
+//   "戻り値": { "なし": "" }
+// }
+void test_reward_order_and_saturation() {
+    SnailOptions options;
+    const double win_short = kadoka::snail::reward(Outcome::Win, 10, options);
+    const double win_long = kadoka::snail::reward(Outcome::Win, 100000, options);
+    const double draw = kadoka::snail::reward(Outcome::Draw, 100000, options);
+    const double loss = kadoka::snail::reward(Outcome::Loss, 1, options);
+    expect(loss < draw && draw < win_short && win_short <= win_long, "reward must order loss < draw < win");
+    expect(win_long < 1.0 + options.alpha + 1e-9, "long-game bonus must stay below alpha");
+    expect(std::fabs(kadoka::snail::long_game_bonus(100000, options) - options.alpha) < 1e-9,
+           "long-game bonus must saturate at alpha");
+    expect(kadoka::snail::long_game_bonus(0, options) == 0.0, "bonus at ply 0 must be zero");
+
+    bool rejected = false;
+    SnailOptions wrong;
+    wrong.alpha = 1.0;
+    try {
+        kadoka::snail::validate_options(wrong);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "alpha of 1 or more must be rejected so that loss is not reversed");
+}
+
+// {
+//   "責務": "Pwin の窓（epsilon）の外の手は、長期化の価値が大きくても選ばれないことを検証する",
+//   "処理": ["最大から epsilon 以上低い手は候補 C に入らない"],
+//   "戻り値": { "なし": "" }
+// }
+void test_epsilon_window_is_lexicographic_primary() {
+    SnailOptions options;
+    options.epsilon_win_cp = 50.0;
+    std::vector<CandidateFacts> candidates{make_facts(0, 100), make_facts(1, 40)};
+    candidates[1].escape = 10.0;
+    candidates[1].novel = true;
+    const auto chosen = kadoka::snail::select_snail_move(candidates, options, SelectionContext{20, 1.0});
+    expect(chosen && *chosen == 0, "a move outside the epsilon window must not be chosen");
+
+    candidates[1].score_cp = 60;
+    const auto widened = kadoka::snail::select_snail_move(candidates, options, SelectionContext{20, 1.0});
+    expect(widened && *widened == 1, "a move inside the window with more long-game value must be chosen");
+}
+
+// {
+//   "責務": "Useless Delay には長さ bonus を与えず、Strategic と Neutral の順に価値を与えることを検証する",
+//   "処理": [
+//     "進展のない手は Useless になる",
+//     "領域の離脱がある手は Strategic になる",
+//     "Useless の手の value は bonus を含まない"
+//   ],
+//   "戻り値": { "なし": "" }
+// }
+void test_safe_delay_classifier() {
+    SnailOptions options;
+    CandidateFacts idle = make_facts(0, 0);
+    expect(kadoka::snail::classify_delay(idle, options) == DelayClass::Useless,
+           "a move without meaningful progress must be useless");
+
+    CandidateFacts escape = make_facts(1, 0);
+    escape.escape = 0.3;
+    expect(kadoka::snail::classify_delay(escape, options) == DelayClass::Strategic,
+           "a territory escape must be strategic");
+
+    CandidateFacts novel = make_facts(2, 0);
+    novel.novel = true;
+    expect(kadoka::snail::classify_delay(novel, options) == DelayClass::Neutral,
+           "a novel move without escape must be neutral");
+
+    CandidateFacts mate = make_facts(3, 0);
+    mate.escape = 0.5;
+    mate.mate_postponed = true;
+    expect(kadoka::snail::classify_delay(mate, options) == DelayClass::Useless,
+           "a postponed mate must be useless even with escape");
+
+    const SelectionContext context{100, 1.0};
+    const double useless_value = kadoka::snail::long_game_value(idle, options, context);
+    expect(std::fabs(useless_value) < 1e-12, "useless delay must receive no long-game bonus");
+    const double strategic_value = kadoka::snail::long_game_value(escape, options, context);
+    expect(strategic_value > 0.0, "strategic delay must receive positive value");
+}
+
+// {
+//   "責務": "進展のない window で bonus が減衰し、進展のある手は減衰しないことを検証する",
+//   "処理": ["進展フラグが無い手の value は、進展がある手より小さい"],
+//   "戻り値": { "なし": "" }
+// }
+void test_progress_constraint_decays_bonus() {
+    SnailOptions options;
+    CandidateFacts novel = make_facts(0, 0);
+    novel.novel = true;
+    CandidateFacts stale = make_facts(1, 0);
+    const SelectionContext context{100, 1.0};
+    const double with_progress = kadoka::snail::long_game_value(novel, options, context);
+    const double without_progress = kadoka::snail::long_game_value(stale, options, context);
+    expect(with_progress > without_progress, "a move without progress must get less bonus");
+
+    const SelectionContext decayed{100, options.progress_decay};
+    const double decayed_value = kadoka::snail::long_game_value(novel, options, decayed);
+    expect(decayed_value < with_progress, "a stalled window must decay the bonus");
+}
+
+// {
+//   "責務": "AdvantageFloor が +1000 を +50 まで落とす手を失敗にすることを検証する",
+//   "処理": [
+//     "passes_advantage_floor が大きな評価低下を拒否する",
+//     "選択でも、有利を保つ手が残るなら低下した手を選ばない"
+//   ],
+//   "戻り値": { "なし": "" }
+// }
+void test_advantage_floor_rejects_large_drop() {
+    expect(!kadoka::snail::passes_advantage_floor(1000, 50, 300.0), "+1000 to +50 must fail the floor");
+    expect(kadoka::snail::passes_advantage_floor(1000, 900, 300.0), "a small drop must pass the floor");
+    expect(kadoka::snail::passes_advantage_floor(-100, -900, 300.0), "non-advantage roots are not guarded");
+
+    SnailOptions options;
+    options.epsilon_win_cp = 2000.0;
+    std::vector<CandidateFacts> candidates{make_facts(0, 1000), make_facts(1, 50)};
+    candidates[0].root_cp = 1000;
+    candidates[1].root_cp = 1000;
+    candidates[1].escape = 5.0;
+    candidates[1].novel = true;
+    const auto chosen = kadoka::snail::select_snail_move(candidates, options, SelectionContext{20, 1.0});
+    expect(chosen && *chosen == 0, "the move that drops the advantage must not be chosen");
+}
+
+// {
+//   "責務": "引き分けと連続王手の負けが候補から外れることを検証する",
+//   "処理": [
+//     "引き分けでない手があれば引き分けの手は選ばれない",
+//     "連続王手で負ける手は、他に手があれば選ばれない"
+//   ],
+//   "戻り値": { "なし": "" }
+// }
+void test_draw_and_perpetual_loss_are_excluded() {
+    SnailOptions options;
+    std::vector<CandidateFacts> candidates{make_facts(0, 100), make_facts(1, 90)};
+    candidates[0].draw = true;
+    const auto chosen = kadoka::snail::select_snail_move(candidates, options, SelectionContext{20, 1.0});
+    expect(chosen && *chosen == 1, "a drawing move must not be chosen while a non-drawing move exists");
+
+    std::vector<CandidateFacts> perpetual{make_facts(0, 100), make_facts(1, 90)};
+    perpetual[0].perpetual_loss = true;
+    const auto alive = kadoka::snail::select_snail_move(perpetual, options, SelectionContext{20, 1.0});
+    expect(alive && *alive == 1, "a perpetual-check loss must not be chosen");
+
+    const double draw_value = kadoka::snail::long_game_value(candidates[0], options, SelectionContext{20, 1.0});
+    expect(draw_value < 0.0, "a draw must be penalized");
+}
+
+// {
+//   "責務": "全候補が引き分けでも、空の結果にせず選べることを検証する",
+//   "処理": ["候補が1つでも全部が無効な場合は、候補の中から選ぶ"],
+//   "戻り値": { "なし": "" }
+// }
+void test_selection_handles_empty_and_all_excluded() {
+    SnailOptions options;
+    expect(!kadoka::snail::select_snail_move({}, options, SelectionContext{}).has_value(),
+           "empty candidates must give nullopt");
+    std::vector<CandidateFacts> all_draws{make_facts(0, 10), make_facts(1, 20)};
+    all_draws[0].draw = true;
+    all_draws[1].draw = true;
+    const auto chosen = kadoka::snail::select_snail_move(all_draws, options, SelectionContext{20, 1.0});
+    expect(chosen.has_value(), "when every move draws, a move must still be chosen");
+}
+
+// {
+//   "責務": "variant ごとの項の有効・無効と、Pure 系の ID を検証する",
+//   "処理": ["Full は全項が有効", "各 Pure は自分の項だけを使う"],
+//   "戻り値": { "なし": "" }
+// }
+void test_variant_terms_and_ids() {
+    const auto full = kadoka::snail::terms_for(SnailVariant::Full);
+    expect(full.long_bonus && full.escape && full.familiarity && full.safe_delay && full.progress,
+           "full variant must enable every term");
+    const auto escape = kadoka::snail::terms_for(SnailVariant::DomainEscape);
+    expect(escape.escape && !escape.familiarity && !escape.safe_delay, "domain escape variant must isolate escape");
+    expect(kadoka::snail::snail_registry_id(SnailVariant::Full) == "snail_long_game_v1", "full id must be fixed");
+    expect(kadoka::snail::snail_registry_id(SnailVariant::SafeDelay) == "pure_safe_delay_v1",
+           "safe delay reference id must be fixed");
+}
+
+// {
+//   "責務": "反実仮想ラベルが、勝ちを保った有益な長期化を選ぶことを検証する",
+//   "処理": [
+//     "速い勝ち・危険な長い勝ち・引き分けの長い手より、有利を保った長い勝ちを選ぶ",
+//     "対象が無ければ nullopt"
+//   ],
+//   "戻り値": { "なし": "" }
+// }
+void test_counterfactual_relabel_prefers_kept_long_win() {
+    std::vector<RelabelVariant> variants{
+        {true, false, 20, true},
+        {true, false, 150, true},
+        {true, false, 300, false},
+        {false, true, 400, true},
+    };
+    const auto chosen = kadoka::snail::relabel_counterfactual(variants);
+    expect(chosen && *chosen == 1, "relabel must choose the long win that keeps the advantage");
+    expect(!kadoka::snail::relabel_counterfactual({{true, false, 300, false}}).has_value(),
+           "a dangerous long win alone must not be a label");
+}
+
+// {
+//   "責務": "相手の系統ごとの長期化の重みと、知識モデルの値・既知度の減衰を検証する",
+//   "処理": [
+//     "データが無ければ 1",
+//     "長い対局の平均が短い対局以上なら 1、未満なら 0",
+//     "表の知識モデルは登録した値を返し、範囲外は拒否する"
+//   ],
+//   "戻り値": { "なし": "" }
+// }
+void test_opponent_models() {
+    kadoka::snail::OpponentBenefitLedger ledger;
+    expect(ledger.weight("unknown") == 1.0, "no data must keep the bonus");
+    ledger.record("specialist", 20, 0.5);
+    ledger.record("specialist", 200, -1.0);
+    expect(ledger.weight("specialist") == 0.0, "a long game that loses value must switch the bonus off");
+    ledger.record("general", 20, -1.0);
+    ledger.record("general", 200, 1.0);
+    expect(ledger.weight("general") == 1.0, "a long game that gains value must keep the bonus");
+
+    const auto start = kadoka::shogi::Position::startpos();
+    kadoka::snail::TableKnowledgeModel table;
+    table.set(start, 0.7, 0.4);
+    expect(std::fabs(table.affinity(start) - 0.7) < 1e-12, "table must return the affinity");
+    expect(std::fabs(table.familiarity(start) - 0.4) < 1e-12, "table must return the familiarity");
+    expect(kadoka::snail::knowledge_exhaustion(0.9, 0.4) > 0.0, "exhaustion must grow when familiarity falls");
+    bool rejected = false;
+    try {
+        table.set(start, 1.5, 0.0);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "table must reject values outside [0, 1]");
+}
+
+// {
+//   "責務": "matched WinRate の条件式どおりに判定されることを検証する",
+//   "処理": ["勝率の許容差内かつ有益な勝ちが長い時だけ true"],
+//   "戻り値": { "なし": "" }
+// }
+void test_matched_win_gate() {
+    expect(kadoka::snail::passes_matched_win_gate(0.50, 0.505, 0.01, 120.0, 100.0), "gate must pass within tolerance");
+    expect(!kadoka::snail::passes_matched_win_gate(0.40, 0.50, 0.01, 120.0, 100.0), "gate must fail below tolerance");
+    expect(!kadoka::snail::passes_matched_win_gate(0.50, 0.50, 0.01, 100.0, 100.0), "equal length must fail");
+}
+
+// {
+//   "責務": "Engine が合法手を返し、予算切れ・詰み・履歴の不一致でも落ちないことを検証する",
+//   "処理": [
+//     "開始局面で合法手を返す",
+//     "ノード上限1と時間0で合法 fallback を返す",
+//     "詰みの局面は合法手を捏造しない",
+//     "履歴の末尾が局面と違えば例外"
+//   ],
+//   "戻り値": { "なし": "" }
+// }
+void test_engine_legality_and_budget() {
+    const auto start = kadoka::shogi::Position::startpos();
+    const auto legal = kadoka::shogi::generate_legal_moves(start);
+    kadoka::snail::SnailEngine engine;
+    const auto result = engine.search(start, kadoka::shogi::SearchLimits{});
+    expect(is_legal_move(legal, result.best_move), "start position must return a legal move");
+    expect(result.info.find("stop=completed") != std::string::npos, "a full search must report completion");
+
+    kadoka::shogi::SearchLimits tiny;
+    tiny.node_limit = 1;
+    const auto budget = engine.search(start, tiny);
+    expect(is_legal_move(legal, budget.best_move), "budget exhaustion must still return a legal move");
+
+    kadoka::shogi::SearchLimits instant;
+    instant.time_limit = std::chrono::milliseconds(0);
+    const auto timed = engine.search(start, instant);
+    expect(is_legal_move(legal, timed.best_move), "time exhaustion must still return a legal move");
+
+    const auto mated = kadoka::shogi::Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1");
+    const auto none = engine.search(mated, kadoka::shogi::SearchLimits{});
+    expect(none.info.find("no_legal_moves") != std::string::npos, "a mated position must report no legal moves");
+
+    const std::vector<kadoka::shogi::Position> wrong_history{mated};
+    bool rejected = false;
+    try {
+        static_cast<void>(engine.search(kadoka::shogi::SearchRequest{start, kadoka::shogi::SearchLimits{},
+                                                                     kadoka::shogi::SearchHistoryView{wrong_history}}));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "history that does not end at the position must be rejected");
+}
+
+// {
+//   "責務": "探索が決定的であり、Registry に登録できる個体になることを検証する",
+//   "処理": [
+//     "同じ局面で2回探索すると同じ手と説明になる",
+//     "個体は検証を通り、ID で見つかり、重複は拒否される"
+//   ],
+//   "戻り値": { "なし": "" }
+// }
+void test_determinism_and_registry() {
+    const auto start = kadoka::shogi::Position::startpos();
+    kadoka::snail::SnailEngine first;
+    kadoka::snail::SnailEngine second;
+    const auto a = first.search(start, kadoka::shogi::SearchLimits{});
+    const auto b = second.search(start, kadoka::shogi::SearchLimits{});
+    expect(same_move(a.best_move, b.best_move) && a.info == b.info, "search must be deterministic");
+
+    const auto participant = kadoka::snail::make_snail_participant(SnailVariant::Full);
+    expect(kadoka::best::validate_participant(participant).empty(), "participant must pass validation");
+    kadoka::best::ParticipantRegistry registry;
+    registry.register_participant(participant);
+    const auto* found = registry.find(participant.id);
+    expect(found != nullptr && found->family == "snail_long_game_v1", "registry must find the snail participant");
+    bool duplicate_rejected = false;
+    try {
+        registry.register_participant(participant);
+    } catch (const std::invalid_argument&) {
+        duplicate_rejected = true;
+    }
+    expect(duplicate_rejected, "registry must reject a duplicate participant");
+
+    const auto reference = kadoka::snail::make_snail_participant(SnailVariant::SafeDelay);
+    expect(reference.id != participant.id, "variants must have distinct participant ids");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_reward_order_and_saturation();
+        test_epsilon_window_is_lexicographic_primary();
+        test_safe_delay_classifier();
+        test_progress_constraint_decays_bonus();
+        test_advantage_floor_rejects_large_drop();
+        test_draw_and_perpetual_loss_are_excluded();
+        test_selection_handles_empty_and_all_excluded();
+        test_variant_terms_and_ids();
+        test_counterfactual_relabel_prefers_kept_long_win();
+        test_opponent_models();
+        test_matched_win_gate();
+        test_engine_legality_and_budget();
+        test_determinism_and_registry();
+    } catch (const std::exception& error) {
+        std::cerr << "kadoka_snail_test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "kadoka_snail_test passed\n";
+    return 0;
+}
