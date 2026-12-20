@@ -435,6 +435,19 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_fuzzy_logic: membership・min/max演算・Mamdani/Sugeno推論を局面非依存の純粋関数として提供する（長老ピヨル #440 の核）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_fuzzy_logic tools/fuzzy_logic/src/fuzzy_logic.cpp)
+
+target_include_directories(kadoka_shogi_fuzzy_logic
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzzy_logic/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_fuzzy_logic_test: 三角・台形の境界、欠損と0の区別、Mamdani重心・分母0 fallback、Sugeno、規則検証を検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_logic_test tests/fuzzy_logic_test.cpp)
+  target_link_libraries(kadoka_fuzzy_logic_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_logic_test COMMAND kadoka_fuzzy_logic_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
