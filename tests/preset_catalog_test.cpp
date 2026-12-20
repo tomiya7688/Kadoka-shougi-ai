@@ -170,5 +170,56 @@ int main() {
     expect_throw([&] { (void)preset_catalog::make_custom_participant("z", {{"alpha-beta", {}}}, catalog, "chess"); },
                  "incompatible game rejected");
 
+    // config ファイル（JSON）からの読込。
+    {
+        const std::string good =
+            R"({"schema":"kadoka.preset_config","schema_version":1,"presets":[
+              {"manifest":{"schema":"kadoka.preset_manifest","schema_version":1,"id":"cfg-tech","version":"1",
+                "kind":"technique","compatible_games":["shogi"],"required_capabilities":["legal_moves"],
+                "learning":"trainable","config":{"k":1}},"heavy_config":{"k":100}}]})";
+        preset_catalog::PresetCatalog c;
+        preset_catalog::load_preset_config(good, c);
+        const auto* e = c.find("cfg-tech");
+        check(e != nullptr && e->heavy_config == "{\"k\":100}", "config loads preset with heavy");
+        check(e != nullptr && preset_catalog::can_start_training(e->manifest), "config preset trainable");
+        expect_throw([&] { preset_catalog::load_preset_config(good, c); }, "config duplicate id rejected");
+        const std::string head = R"({"schema":"kadoka.preset_config","schema_version":1,"presets":[)";
+        const std::string m = R"({"manifest":{"schema":"kadoka.preset_manifest","schema_version":1,"id":"bad-one",
+          "version":"1","kind":"technique","compatible_games":["shogi"],"required_capabilities":[],
+          "learning":"none","config":{}})";
+        preset_catalog::PresetCatalog d;
+        expect_throw([&] { preset_catalog::load_preset_config("{", d); }, "config bad json");
+        expect_throw([&] { preset_catalog::load_preset_config("[]", d); }, "config root not object");
+        expect_throw([&] { preset_catalog::load_preset_config(R"({"schema":"x","schema_version":1,"presets":[]})", d); },
+                     "config bad schema");
+        expect_throw(
+            [&] {
+                preset_catalog::load_preset_config(
+                    R"({"schema":"kadoka.preset_config","schema_version":2,"presets":[]})", d);
+            },
+            "config bad version");
+        expect_throw([&] { preset_catalog::load_preset_config(head + "]}", d); }, "config empty presets");
+        expect_throw([&] { preset_catalog::load_preset_config(head + m + R"(,"x":1}]})", d); }, "config unknown item key");
+        expect_throw([&] { preset_catalog::load_preset_config(head + m + R"(,"heavy_config":3}]})", d); },
+                     "config heavy not object");
+        expect_throw([&] { preset_catalog::load_preset_config(head + R"({"heavy_config":{}}]})", d); },
+                     "config missing manifest");
+        std::string official = m;
+        official.replace(official.find("technique"), 9, "official_reference");
+        expect_throw([&] { preset_catalog::load_preset_config(head + official + "}]}", d); },
+                     "config non-technique rejected");
+        std::string bad_id = m;
+        bad_id.replace(bad_id.find("bad-one"), 7, "Bad ID");
+        expect_throw([&] { preset_catalog::load_preset_config(head + bad_id + "}]}", d); }, "config bad manifest id");
+        // 2件目が不正なら1件目も反映しない
+        expect_throw([&] { preset_catalog::load_preset_config(head + m + "}," + bad_id + "}]}", d); },
+                     "config all or nothing");
+        check(d.list().empty(), "failed config leaves catalog unchanged");
+        preset_catalog::load_preset_config(head + m + "}]}", d);
+        check(d.find("bad-one") != nullptr, "valid minimal config loads");
+        expect_throw([&] { preset_catalog::load_preset_config_file("/nonexistent/preset.json", d); },
+                     "config file missing");
+    }
+
     return g_failures == 0 ? 0 : 1;
 }

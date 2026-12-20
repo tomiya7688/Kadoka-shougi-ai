@@ -46,17 +46,22 @@ preset_catalog::PresetCatalog builtin_catalog() {
 /*
 {
   "責務": {
-    "main": "preset CLI の入口。list / show <id> [--heavy] / compose <name> <id>... を処理する"
+    "main": "preset CLI の入口。[--config <file>] list / show <id> [--heavy] / compose <name> <id>... を処理する"
   },
   "戻り値": { "code": "成功 0、使い方の誤りや検証失敗 1" }
 }
 */
 int main(int argc, char** argv) {
     try {
-        const auto catalog = builtin_catalog();
-        const std::vector<std::string> args(argv + 1, argv + argc);
+        auto catalog = builtin_catalog();
+        std::vector<std::string> args(argv + 1, argv + argc);
+        // 先頭の --config <file> で、config ファイルの Preset を追加登録する
+        while (args.size() >= 2 && args[0] == "--config") {
+            preset_catalog::load_preset_config_file(args[1], catalog);
+            args.erase(args.begin(), args.begin() + 2);
+        }
         if (args.empty()) {
-            std::fprintf(stderr, "usage: preset_cli list | show <id> [--heavy] | compose <name> <id>...\n");
+            std::fprintf(stderr, "usage: preset_cli [--config <file>] list | show <id> [--heavy] | compose <name> <id>...\n");
             return 1;
         }
         if (args[0] == "list") {

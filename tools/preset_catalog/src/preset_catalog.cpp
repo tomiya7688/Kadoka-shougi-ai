@@ -1,9 +1,12 @@
 #include "kadoka/preset_catalog/preset_catalog.hpp"
 
 #include "kadoka/best/manifest.hpp"
+#include "kadoka/json/json_document.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <iterator>
 #include <set>
 #include <stdexcept>
 
@@ -259,6 +262,87 @@ kadoka::best::Participant make_custom_participant(const std::string& name, const
     participant.time_control_config_hash = kadoka::best::compute_config_hash({{"time_control", "default"}});
     participant.id = kadoka::best::participant_id(participant);
     return participant;
+}
+
+/*
+{
+  "責務": {
+    "load_preset_config": "config JSON を検証し、全件が通った時だけカタログへ Preset を登録する"
+  },
+  "引数": { "json": "config の JSON 文字列", "catalog": "登録先のカタログ" },
+  "副作用": { "catalog": "成功時だけ更新する" },
+  "エラー": { "std::invalid_argument": "不正な入力" }
+}
+*/
+void load_preset_config(const std::string& input, PresetCatalog& catalog) {
+    namespace js = kadoka::shogi::json;
+    js::Node root;
+    try {
+        root = js::parse(input);
+    } catch (const js::ParseError& e) {
+        throw std::invalid_argument("preset config: JSON構文が不正です: " + e.message());
+    }
+    if (root.kind != js::Kind::Object)
+        throw std::invalid_argument("preset config: ルートはobjectである必要があります");
+    for (const auto& key : root.keys) {
+        if (key != "schema" && key != "schema_version" && key != "presets")
+            throw std::invalid_argument("preset config: 未知の項目です: " + key);
+    }
+    const js::Node* schema = root.find("schema");
+    if (schema == nullptr || schema->kind != js::Kind::String || schema->text != "kadoka.preset_config")
+        throw std::invalid_argument("preset config: schema は kadoka.preset_config である必要があります");
+    const js::Node* ver = root.find("schema_version");
+    if (ver == nullptr || ver->kind != js::Kind::Number || ver->text != "1")
+        throw std::invalid_argument("preset config: schema_version は 1 のみ対応です");
+    const js::Node* presets = root.find("presets");
+    if (presets == nullptr || presets->kind != js::Kind::Array || presets->values.empty())
+        throw std::invalid_argument("preset config: presets は1件以上の配列である必要があります");
+
+    // 途中で失敗しても元のカタログを変えないよう、複製へ登録して最後に差し替える。
+    PresetCatalog staged = catalog;
+    for (const js::Node& item : presets->values) {
+        if (item.kind != js::Kind::Object)
+            throw std::invalid_argument("preset config: presets の要素はobjectである必要があります");
+        for (const auto& key : item.keys) {
+            if (key != "manifest" && key != "heavy_config")
+                throw std::invalid_argument("preset config: 要素に未知の項目があります: " + key);
+        }
+        const js::Node* manifest = item.find("manifest");
+        if (manifest == nullptr || manifest->kind != js::Kind::Object)
+            throw std::invalid_argument("preset config: manifest はobjectで必須です");
+        PresetEntry entry;
+        try {
+            entry.manifest = ai_package::deserialize_preset_manifest(
+                std::string_view(input).substr(manifest->begin, manifest->end - manifest->begin));
+        } catch (const ai_package::PresetManifestError& e) {
+            throw std::invalid_argument(std::string("preset config: manifest 不正: ") + e.what());
+        }
+        if (const js::Node* heavy = item.find("heavy_config")) {
+            if (heavy->kind != js::Kind::Object)
+                throw std::invalid_argument("preset config: heavy_config はobjectである必要があります");
+            entry.heavy_config = input.substr(heavy->begin, heavy->end - heavy->begin);
+        }
+        staged.register_preset(std::move(entry));
+    }
+    catalog = std::move(staged);
+}
+
+/*
+{
+  "責務": {
+    "load_preset_config_file": "ファイルを読んで load_preset_config へ渡す"
+  },
+  "引数": { "path": "config ファイルのパス", "catalog": "登録先のカタログ" },
+  "副作用": { "ファイル": "読み取りのみ" },
+  "エラー": { "std::invalid_argument": "開けない、または内容が不正" }
+}
+*/
+void load_preset_config_file(const std::string& path, PresetCatalog& catalog) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::invalid_argument("preset config: ファイルを開けません: " + path);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    load_preset_config(text, catalog);
 }
 
 } // namespace kadoka::shogi::preset_catalog

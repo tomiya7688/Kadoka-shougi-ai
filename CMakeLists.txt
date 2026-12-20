@@ -765,6 +765,13 @@ if(BUILD_TESTING)
   add_test(NAME preset_catalog_test COMMAND preset_catalog_test)
   add_test(NAME preset_cli_list_test COMMAND preset_cli list)
   add_test(NAME preset_cli_compose_test COMMAND preset_cli compose my-mix alpha-beta mcts-puct)
+  # { 責務: [preset_cli_config_test: config ファイルの Preset を CLI が読めることをCTestに登録する], 依存: [preset_cli] }
+  add_test(NAME preset_cli_config_test
+           COMMAND preset_cli --config ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/preset_config_sample.json show sample-tech)
+  # { 責務: [ui_preset_select_test: Preset選択画面の配信と契約JSON生成をCTestに登録する], 依存: [python3 node] }
+  add_test(NAME ui_preset_select_test
+           COMMAND ${Python3_EXECUTABLE} -m unittest ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_preset_select_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
   # { 責務: [training_sample_test: 学習sampleのround-trip・不正入力拒否・経路識別・exporterをCTestに登録する], 依存: [kadoka_shogi_training_sample] }
   add_executable(training_sample_test tests/training_sample_test.cpp)

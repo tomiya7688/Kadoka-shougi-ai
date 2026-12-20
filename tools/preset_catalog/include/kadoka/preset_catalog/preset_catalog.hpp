@@ -292,4 +292,38 @@ struct CustomAiPart {
                                                                 const std::vector<CustomAiPart>& parts,
                                                                 const PresetCatalog& presets, const std::string& game);
 
+/*
+{
+  "責務": {
+    "load_preset_config": "config ファイル（JSON）の内容から Technique Preset を読み込み、カタログへ登録する"
+  },
+  "引数": {
+    "json": "config の JSON 文字列。{\"schema\":\"kadoka.preset_config\",\"schema_version\":1,\"presets\":[{\"manifest\":{...},\"heavy_config\":{...}}]} の形（heavy_config は任意）",
+    "catalog": "登録先のカタログ"
+  },
+  "処理": [
+    "schema 名と schema_version（1のみ）を確認し、未知の項目を拒否する",
+    "各 manifest を deserialize_preset_manifest で検証し、register_preset の契約（technique のみ、ID 重複拒否）で登録する",
+    "全件が通った時だけカタログへ反映する（途中で失敗したら catalog は変わらない）"
+  ],
+  "副作用": { "catalog": "成功時だけ Preset が追加される" },
+  "エラー": {
+    "std::invalid_argument": "構文、schema、版、型、未知の項目、manifest 不正、重複、非 technique、heavy_config 不正のいずれか"
+  }
+}
+*/
+void load_preset_config(const std::string& json, PresetCatalog& catalog);
+
+/*
+{
+  "責務": {
+    "load_preset_config_file": "config ファイルを読み、load_preset_config で登録する"
+  },
+  "引数": { "path": "config ファイルのパス", "catalog": "登録先のカタログ" },
+  "副作用": { "ファイル": "読み取りのみ" },
+  "エラー": { "std::invalid_argument": "ファイルを開けない、または内容が不正" }
+}
+*/
+void load_preset_config_file(const std::string& path, PresetCatalog& catalog);
+
 } // namespace kadoka::shogi::preset_catalog
