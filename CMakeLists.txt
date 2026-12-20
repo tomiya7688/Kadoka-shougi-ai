@@ -619,6 +619,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_territory_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
 
+  # 番犬ヌーヌーの将棋 adapter（anchor / route の取り込み・anchor 到達の走査・OpeningProvider）の検査（#509）
+  add_test(NAME banken_nunu_shogi_adapter_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_shogi_adapter_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)
