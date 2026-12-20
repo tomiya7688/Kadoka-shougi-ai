@@ -552,6 +552,45 @@ void test_mate_sign_opposes_mated_side() {
     assert(mirror_terminal.loser == Color::Black);
 }
 
+/*
+{
+  "責務": { "test_mate_sign_negative_for_mated_side_at_depth_two": "深さ 2 の探索で、手番側が相手の詰みを防げない局面では評価が負の詰み点になることを確かめる" },
+  "処理": [
+    "先手玉（1i）は後手の飛（9h）が 1h・2h を押さえ、もう一つの後手の飛（8a）が 8i へ回ると詰む局面を使う",
+    "先手の合法手は玉の 2i と歩の 5f の 2 通りだけで、どちらの後にも後手は 8a8i で詰ませられることを Core で確かめる",
+    "深さ 2 の探索の評価が負で、符号が詰まされる側（手番側）に反対であることを確かめる"
+  ],
+  "補足": ["評価値の具体的な大きさは探索の手数補正に依存するため、符号と詰み点の範囲で確かめる（#487）"]
+}
+*/
+void test_mate_sign_negative_for_mated_side_at_depth_two() {
+    // 先手玉 1i。後手の飛 9h が 1h・2h を押さえ、飛 8a が 8i へ回れば詰む
+    const Position doomed = Position::from_sfen("1r2k4/9/9/9/9/9/4P4/r8/8K b - 1");
+    assert(adjudicate_terminal_position(doomed).status == TerminalPositionStatus::Ongoing);
+
+    // 先手のどの合法手の後でも、後手は詰みの手を持つことを Core で確かめる
+    const std::vector<Move> black_moves = generate_legal_moves(doomed);
+    assert(black_moves.size() == 2);
+    for (const Move& black_move : black_moves) {
+        const Position after_black = doomed.after_move(black_move);
+        bool white_has_mate = false;
+        for (const Move& white_move : generate_legal_moves(after_black)) {
+            white_has_mate = white_has_mate || is_mating_move(after_black, white_move);
+        }
+        assert(white_has_mate);
+    }
+
+    CemEngineConfig config;
+    config.minimax_depth = 2;
+    SearchLimits limits;
+    limits.node_limit = 2000;
+    CrossEntropyMethodEngine engine(config);
+    const SearchResult result = engine.search(doomed, limits);
+    assert(contains_move(black_moves, result.best_move));
+    assert(result.score_cp < 0);
+    assert(result.score_cp <= -(kadoka::alpha_beta::kMateScore - 10));
+}
+
 // {
 //   責務: [test_registry_registration: Registry への登録、config hash、重複登録の拒否を確かめる],
 //   処理: [1: 登録して ID を検索 2: 設定を変えると hash と ID が変わる 3: 同じ設定の再登録が例外]
@@ -670,6 +709,7 @@ int main() {
     test_history_request();
     test_repetition_history_core_adjudication();
     test_mate_sign_opposes_mated_side();
+    test_mate_sign_negative_for_mated_side_at_depth_two();
     test_registry_registration();
     test_league_harness();
     test_fixed_seed_match_against_uniform_control();
