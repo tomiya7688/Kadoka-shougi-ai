@@ -429,6 +429,16 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_beam_match_test PRIVATE kadoka_shogi_pure_beam_search kadoka_shogi_runtime)
   add_test(NAME kadoka_pure_beam_match_test COMMAND kadoka_pure_beam_match_test)
 
+  # { 責務: [pure_beam_league_test: pure_beam_search のリーグ実行で総当たり・対局数・不正手0・Registry登録を検証する], 依存: [kadoka_shogi_pure_beam_league] }
+  add_executable(pure_beam_league_test tests/pure_beam_league_test.cpp)
+  target_link_libraries(pure_beam_league_test PRIVATE kadoka_shogi_pure_beam_league)
+  add_test(NAME pure_beam_league_test COMMAND pure_beam_league_test)
+  if(MSVC)
+    target_compile_options(pure_beam_league_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_beam_league_test PRIVATE -UNDEBUG)
+  endif()
+
   # { 責務: [kadoka_alpha_beta_search_test: 最善手・詰み・取る手・決定性・ノード上限・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
