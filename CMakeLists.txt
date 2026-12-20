@@ -239,6 +239,15 @@ target_include_directories(kadoka_shogi_training_sample
 
 target_link_libraries(kadoka_shogi_training_sample PUBLIC kadoka_shogi_ai_package kadoka_shogi_json)
 
+# { 責務: [kadoka_shogi_training_record: BoardState/GameAux を参照する TrainingRecord v1 の形式・検証・JSON Lines・join を提供する], 依存: [kadoka_shogi_runtime]
+# [kadoka_shogi_runtime kadoka_shogi_json] }
+add_library(kadoka_shogi_training_record tools/training_record/src/training_record.cpp)
+
+target_include_directories(kadoka_shogi_training_record
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/training_record/include)
+
+target_link_libraries(kadoka_shogi_training_record PUBLIC kadoka_shogi_runtime kadoka_shogi_json)
+
 # { 責務: [kadoka_shogi_trainer_v1: path-aware sampleを読み、history-aware・position-only のkeyごとの統計へ集計し checkpoint へ保存する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_training_sample kadoka_shogi_checkpoint_manager] }
 add_library(kadoka_shogi_trainer_v1 tools/trainer_v1/src/trainer_v1.cpp)
@@ -749,6 +758,11 @@ if(BUILD_TESTING)
   add_executable(training_sample_test tests/training_sample_test.cpp)
   target_link_libraries(training_sample_test PRIVATE kadoka_shogi_training_sample)
   add_test(NAME training_sample_test COMMAND training_sample_test)
+
+  # { 責務: [training_record_test: TrainingRecord v1 の round-trip・参照 join・observed/target 分離・未知項目・version 不一致をCTestに登録する], 依存: [kadoka_shogi_training_record] }
+  add_executable(training_record_test tests/training_record_test.cpp)
+  target_link_libraries(training_record_test PRIVATE kadoka_shogi_training_record)
+  add_test(NAME training_record_test COMMAND training_record_test)
 
   # { 責務: [trainer_v1_test: Trainer v1 のpath-aware key・統計・不正入力拒否・JSON Lines集計・checkpoint保存読込をCTestに登録する], 依存: [kadoka_shogi_trainer_v1] }
   add_executable(trainer_v1_test tests/trainer_v1_test.cpp)

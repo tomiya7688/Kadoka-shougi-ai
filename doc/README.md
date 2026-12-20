@@ -55,6 +55,7 @@
 | [外部エンジン総当たり v1](specifications/EXTERNAL_ENGINE_ROUND_ROBIN_V1.md)            | 取得済みの外部 USI エンジン 4 種の同条件総当たりの強さ比較           |
 | [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                         |
 | [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                   |
+| [TrainingRecord v1](specifications/TRAINING_RECORD_V1.md)                        | BoardState/GameAux を参照する学習・評価用 record の形式と join |
 | [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                               |
 
 ## AI パッケージとモデル管理
