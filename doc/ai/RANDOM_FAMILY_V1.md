@@ -3,7 +3,7 @@
 ## 要約
 
 - 目的: 乱数を入れる場所を分けた探索AI群（R0〜R12）を作り、強さ（後悔の小ささ）と多様性（確率分布のエントロピー）の組で比較できるようにします。
-- 状態: 実装済み（部分）。方式と記録・指標の核は実装しました。Registry 登録、GUI、MINOR との比較、定跡からの分岐検出は未実装です（後述の「未達」）。
+- 状態: 実装済み（部分）。方式と記録・指標の核、R0〜R12 の Registry 登録は実装しました。GUI、MINOR との比較、定跡からの分岐検出は未実装です（後述の「未達」）。
 - 最終確認日: 2026-12-20
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[移動選択 v1](../training/MOVE_SELECTOR_V1.md)、Issue #352（親 #205、関連 #207 #317 #323 #351 #350 #16 #473 #428 #217）
@@ -103,7 +103,7 @@
 
 Issue #352 の完了条件21件のうち、次は未達です。
 
-- Registry 登録（#205 の参加者 Registry への登録、`pure_*_v1` の個体化）。
+- 対局ハーネスへの接続（登録した個体を対局に使う処理）は未実装です（#351 の MINOR 比較の後続）。
 - #323 の画面（dashboard）。本設計は JSON の記録と指標の値までです。
 - #351 の MINOR との比較（coverage-aware の方式が未実装のため）。
 - 定跡からの分岐点検出（R12 は `branch_plies` の指定だけ）。
@@ -114,13 +114,23 @@ Issue #352 の完了条件21件のうち、次は未達です。
 
 仮の値（閾値・人格の重み・整数化の倍率 100）は、Issue #352 の番号つきで実装に書いています。実測後に決めます。
 
+## Registry 登録
+
+`make_random_family_participant` と `register_random_family_participant`（`tools/random_family/include/kadoka/random_family/random_family_registry.hpp`）が、R0〜R12 の各方式を [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md) の個体にします。
+
+- 個体の種別は classical、層は raw、family と model_id は方式の機械名（`pure_*_v1`）、model_version は `v1` です。
+- `search_config_hash` は global_seed を含む全パラメータから作ります。`participant_id` と `game_id` は対局ごとの値なので個体IDに含めません。
+- 設定は選択器で検証し、範囲外は `invalid_argument` にします。同じIDの二重登録も拒否します。
+- 対局への接続は #351（MINOR との比較）、画面は #323 の後続です。
+
 ## 検証
 
 - 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・指標・不正入力を検証します。
-- 実行: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`ctest -R kadoka_random_family_test`。
+- Registry 登録: `kadoka_random_family_registry_test`（`tests/random_family_registry_test.cpp`）が、13方式のIDの一意性と再現性、対局ごとの識別子が ID に入らないこと、二重登録と範囲外の拒否、保存形式の往復を検証します。
+- 実行: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`ctest -R random_family`。
 
 ## 関連資料
 
-- 実装: `tools/random_family/include/kadoka/random_family/random_family.hpp`、`tools/random_family/src/random_family.cpp`。
+- 実装: `tools/random_family/include/kadoka/random_family/random_family.hpp`、`tools/random_family/src/random_family.cpp`。Registry 登録: `tools/random_family/include/kadoka/random_family/random_family_registry.hpp`、`tools/random_family/src/random_family_registry.cpp`。
 - 評価の基盤: `tools/alpha_beta/`（`AlphaBetaSearch`、`make_evaluator_from_spec`）。
 - 比較の基準: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[移動選択 v1](../training/MOVE_SELECTOR_V1.md)。

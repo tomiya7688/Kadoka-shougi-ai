@@ -442,6 +442,11 @@ target_include_directories(kadoka_shogi_random_family PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_random_family PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_random_family_registry: Random Family（R0〜R12）を共通ParticipantRegistryへ登録可能な競技個体にする（Issue #352。画面の #323 と MINOR比較の #351 は後続）], 依存: [kadoka_shogi_random_family] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_random_family_registry tools/random_family/src/random_family_registry.cpp)
+target_include_directories(kadoka_shogi_random_family_registry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/random_family/include)
+target_link_libraries(kadoka_shogi_random_family_registry PUBLIC kadoka_shogi_random_family kadoka_shogi_best_manifest)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
@@ -467,6 +472,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_random_family_test tests/random_family_test.cpp)
   target_link_libraries(kadoka_random_family_test PRIVATE kadoka_shogi_random_family)
   add_test(NAME kadoka_random_family_test COMMAND kadoka_random_family_test)
+
+  # { 責務: [kadoka_random_family_registry_test: R0〜R12の登録個体のID一意性・再現性・二重登録と範囲外の拒否・保存形式の往復を検証する], 依存: [kadoka_shogi_random_family_registry] }
+  add_executable(kadoka_random_family_registry_test tests/random_family_registry_test.cpp)
+  target_link_libraries(kadoka_random_family_registry_test PRIVATE kadoka_shogi_random_family_registry)
+  add_test(NAME kadoka_random_family_registry_test COMMAND kadoka_random_family_registry_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
