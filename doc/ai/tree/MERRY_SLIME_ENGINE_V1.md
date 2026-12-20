@@ -1,7 +1,7 @@
 # 賢者メリースライム Engine 骨格 v1
 
 - 目的: 評価・事前確率などの部品を交換可能に統合する最小Engine骨格と、randomizer=0の決定論経路の仕様を定めます。
-- 状態: v1 骨格（Issue #16）。完了条件の一部が達成、残りは後続段階です（後述）。
+- 状態: v1 骨格（Issue #16）。時間・推論回数・確信度による停止まで接続しました。残りは後続段階です（後述）。
 - 最終確認日: 2026-12-20
 
 ## 要約
@@ -28,13 +28,34 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 - `depth_limit`: 設定の深さとの小さい方を使います。
 - `node_limit`: 候補ごとのノード上限との小さい方を使います。
 - `time_limit`: 候補ごとに `SearchStopGate` で確かめ、超過なら評価済みの候補だけで選びます。1つも無ければ合法手の決定的先頭です。Strict では無視します。負の値は 0 として扱います。
+- 推論回数上限（`MerrySlimeConfig::inference_limit`）と確信度停止（`confidence_stop`）は設定で任意に有効にします。どちらも停止時は評価済みの候補だけで選びます（時間上限と同じ扱いです）。
 - 外部 cancel: `request_cancel()` が常に有効です（`inf` でも受け付けます）。
 
 ## SearchLimits と InferenceStopPolicy の接続（Issue #16）
 
-`SearchStopGate`（`tools/merry_slime/include/kadoka/merry_slime/stop_gate.hpp`）が `SearchLimits::time_limit` を `ai_package::InferenceStopPolicy` の時間停止（budget=time_limit、margin=0）へ写します。候補を評価する前に `check()` を呼び、停止なら `stop_reason=time_limit` で打ち切ります。時計は `steady_millisecond_clock()` を使い、テストでは差し替えます。
+`SearchStopGate`（`tools/merry_slime/include/kadoka/merry_slime/stop_gate.hpp`）が `SearchLimits::time_limit` と `StopRuleConfig`（推論回数上限・確信度停止）を `ai_package::InferenceStopPolicy` へ写します。候補を評価する前に `check(推論回数, 確信度)` を呼び、停止なら種別に応じて `stop_reason` を記録して打ち切ります。停止理由は次のとおりです。
 
-- 推論回数停止と確信度停止は未接続です。`check()` が受け取る候補数は推論回数の観測として渡しますが、判定には使っていません。確信度（confidence）は後続段階で定義します。
+| 種別 | stop_reason | 判定 |
+| --- | --- | --- |
+| 時間 | `time_limit` | `SearchLimits::time_limit`（budget）。時計は `steady_millisecond_clock()` で、テストでは差し替えます |
+| 推論回数 | `inference_limit` | 評価を試みた候補数が `inference_limit` に達したら停止します |
+| 確信度 | `confidence` | 確信度が `threshold` 以上で `consecutive_checks` 回連続したら停止します |
+
+有効な条件が1つも無ければ判定器を作らず、常に継続します。
+
+### 確信度の接続（confidence adapter）
+
+確信度は `confidence::DefaultConfidenceScorer`（v1式、`kDefaultConfidenceVersion`）で計算します。評価済み候補の現状から次の根拠だけを作ります。
+
+- `search_depth`: 設定の探索深さ（常に利用できます）。
+- `candidate_gap_cp`: 評価済み候補が2件以上のとき、最善と次点の統合値の差を cp 相当（×100）へ換算した値。
+
+このため、確信度は深さだけでは `depth / (depth + 8)` になります（深さ2なら0.2）。閾値をこれより低くすると、候補評価の前に停止して合法手の先頭を返します。閾値は探索の状況に合わせて設定してください。確信度は時間に依存しないため、Strict でも停止判定は決定論的です。
+
+### 設定hashへの反映
+
+`config_hash()` は推論回数上限・確信度停止の閾値と連続回数・確信度計算式の版（`confver=v1`）を含みます。版や停止条件を変えると hash も変わります。
+
 - `node_limit` と `depth_limit` は従来どおり設定の予算との小さい方を使います。
 
 ## randomizer と決定論モード
@@ -57,6 +78,14 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 `tests/merry_slime_stop_gate_test.cpp`: 上限なしで常に継続すること、時間上限が時間停止として働くこと（9msで継続・10msで停止）、負の上限が即時停止になることを、偽の時計で確かめます。
 
-## 未達（後続）
+## テスト（停止条件）
 
-NNUE重みの学習と配布（Issue #16）・TT・静止探索・confidence/con adapter（推論回数・確信度停止の接続を含む、Issue #16）・MLモデル接続・定跡実体・Dataset Registry 連携・ベンチ昇格ゲートは #16 の後続段階です。
+`tests/merry_slime_stop_gate_test.cpp` は推論回数停止（2で継続・3で停止）、確信度の連続判定（欠損で連続が途切れること）、規則なしで継続することを確かめます。`tests/merry_slime_engine_test.cpp` は推論回数上限で評価候補が3件になること、確信度停止で候補評価前に止まり合法手の先頭に戻ること、不正な上限・閾値が拒否されること、設定hashが停止条件で変わることを確かめます。
+
+## 未達（後続、Issue #16）
+
+- 確信度の根拠は現状「深さ」と「最善・次点差」だけです。政策エントロピー・engine disagreement・結果整合度などの根拠は、利用側の算出器が揃った後段で追加します（#16）。
+- NNUE重みの学習と配布（#16）。
+- TT・静止探索（#16）。
+- MLモデル接続・定跡実体（PriorProvider の実体）・Expert/Novelty/Scout の差替え部品（#16）。
+- Dataset Registry 連携・ベンチ昇格ゲート（#16）。

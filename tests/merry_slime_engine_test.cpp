@@ -216,9 +216,68 @@ void test_cancel_and_strict() {
 }
 
 // {
+//   責務: [test_inference_limit: 推論回数上限が候補の評価試行数の停止として働き、設定hashへ反映されることを確かめる],
+//   処理: [1: 上限3の設定で平初期局面（合法手多数）を探索する] [2: 停止理由がinference_limitで、評価候補が3件であることを確かめる] [3: 上限なしとhashが異なることを確かめる]
+// }
+void test_inference_limit() {
+    const auto pos = shogi::Position::startpos();
+    MerrySlimeConfig limited;
+    limited.inference_limit = 3;
+    auto engine = make_engine(limited, "limit", [](std::size_t i) { return static_cast<double>(i); });
+    const auto result = engine->search(pos, {});
+    require(engine->telemetry().stop_reason == "inference_limit", "inference limit should stop the search");
+    require(engine->telemetry().candidates == 3, "exactly three candidates should be evaluated");
+    auto unlimited = make_engine({}, "limit", [](std::size_t i) { return static_cast<double>(i); });
+    (void)unlimited->search(pos, {});
+    require(unlimited->telemetry().stop_reason == "complete", "without a limit the search should complete");
+    require(engine->config_hash() != unlimited->config_hash(), "the inference limit must change the config hash");
+}
+
+// {
+//   責務: [test_confidence_stop: 確信度停止が評価済み候補から計算した確信度で働くことを確かめる],
+//   処理: [1: 深さ2の確信度0.2を閾値0.19で超え、候補評価前に停止することを確かめる] [2: 閾値1.0では停止しないことを確かめる]
+// }
+void test_confidence_stop() {
+    const auto pos = shogi::Position::startpos();
+    MerrySlimeConfig stop;
+    stop.confidence_stop = shogi::ai_package::ConfidenceStopConfig{0.19, 1};
+    auto engine = make_engine(stop, "conf", [](std::size_t i) { return static_cast<double>(i); });
+    const auto result = engine->search(pos, {});
+    require(engine->telemetry().stop_reason == "confidence", "confidence above threshold should stop the search");
+    require(engine->telemetry().candidates == 0, "depth-only confidence should stop before any candidate");
+    require(same_move(result.best_move, shogi::generate_legal_moves(pos).front()),
+            "a search stopped before any candidate should fall back to the first legal move");
+
+    MerrySlimeConfig strict_threshold;
+    strict_threshold.confidence_stop = shogi::ai_package::ConfidenceStopConfig{1.0, 1};
+    auto never = make_engine(strict_threshold, "conf", [](std::size_t i) { return static_cast<double>(i); });
+    (void)never->search(pos, {});
+    require(never->telemetry().stop_reason == "complete", "threshold 1.0 should not stop the search");
+    require(never->config_hash() != engine->config_hash(), "the confidence rule must change the config hash");
+}
+
+// {
 //   責務: [test_invalid: 不正設定とSearchLimitsの予算反映を確かめる]
 // }
 void test_invalid() {
+    MerrySlimeConfig bad_inference;
+    bad_inference.inference_limit = 0;
+    bool inference_thrown = false;
+    try {
+        make_engine(bad_inference, "x", [](std::size_t) { return 0.0; });
+    } catch (const std::invalid_argument&) {
+        inference_thrown = true;
+    }
+    require(inference_thrown, "inference limit 0 must throw");
+    MerrySlimeConfig bad_threshold;
+    bad_threshold.confidence_stop = shogi::ai_package::ConfidenceStopConfig{1.5, 1};
+    bool threshold_thrown = false;
+    try {
+        make_engine(bad_threshold, "x", [](std::size_t) { return 0.0; });
+    } catch (const std::invalid_argument&) {
+        threshold_thrown = true;
+    }
+    require(threshold_thrown, "confidence threshold above 1 must throw");
     MerrySlimeConfig bad;
     bad.randomizer = 1.5;
     bool thrown = false;
@@ -255,6 +314,8 @@ int main() {
         test_fixed_seed();
         test_clear_gap();
         test_cancel_and_strict();
+        test_inference_limit();
+        test_confidence_stop();
         test_invalid();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

@@ -5,7 +5,9 @@
 //   依存: [kadoka_shogi_core（Engine/Position）] [kadoka_shogi_alpha_beta（Evaluator）] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector]
 // }
 
+#include "kadoka/ai_package/inference_stop_policy.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/confidence/confidence_scorer.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/score_fusion/score_fusion.hpp"
 
@@ -28,6 +30,7 @@ enum class DeterminismLevel : std::uint8_t { Logical, Strict };
 //   フィールド: [depth: 候補ごとの探索深さ（1以上）] [node_limit_per_candidate: 候補ごとのノード上限（1以上）]
 //   [randomizer: 同等候補内で散らす確率（0以上1以下。0は完全決定論）] [near_best_threshold: 同等とみなす統合スコア差（0以上の有限値）]
 //   [seed: randomizerの乱数seed（対局/Participant設定から注入）] [determinism: 決定論レベル] [calibration_version: 統合方式の版（設定hashに含める）]
+//   [inference_limit: 候補の評価試行数の上限（1以上。無効はnullopt）] [confidence_stop: 確信度停止の設定（無効はnullopt）。確信度は既定scorerの版で計算し、設定hashに含める]
 // }
 struct MerrySlimeConfig {
     int depth = 2;
@@ -37,6 +40,8 @@ struct MerrySlimeConfig {
     std::uint64_t seed = 1;
     DeterminismLevel determinism = DeterminismLevel::Logical;
     std::string calibration_version = "v1";
+    std::optional<std::uint64_t> inference_limit{};
+    std::optional<shogi::ai_package::ConfidenceStopConfig> confidence_stop{};
 };
 
 // {
@@ -135,7 +140,7 @@ class AlphaBetaScorer final : public RootScorer {
 
 // {
 //   責務: [MerrySlimeTelemetry: 直近の探索の記録（停止理由・設定hash・randomizer発動の有無）を保持する],
-//   フィールド: [stop_reason: 停止理由（complete・time_limit・cancel・no_legal_moves）] [config_hash: 設定と部品名から作る16進hash]
+//   フィールド: [stop_reason: 停止理由（complete・time_limit・inference_limit・confidence・cancel・no_legal_moves）] [config_hash: 設定と部品名から作る16進hash]
 //   [candidates: 評価した候補数] [randomized: randomizerが最高点以外を選んだか] [selected_probability_pool: 同等候補集合の大きさ]
 // }
 struct MerrySlimeTelemetry {
@@ -149,7 +154,7 @@ struct MerrySlimeTelemetry {
 // {
 //   責務: [MerrySlimeEngine: 部品を統合して根候補を選ぶEngine。randomizerは最終選択層だけに置く],
 //   処理: [1: 合法手を列挙する] [2: 各候補をScorerとPriorで評価し統合する] [3: randomizer=0なら最高点（同点は先頭）、>0なら同等集合内だけで確率選択],
-//   フィールド: [config_] [scorers_] [priors_] [fusion_] [cancel_] [telemetry_]
+//   フィールド: [config_] [confidence_scorer_: 確信度の既定scorer（版を設定hashに含める）] [scorers_] [priors_] [fusion_] [cancel_] [telemetry_]
 // }
 class MerrySlimeEngine final : public shogi::Engine {
   public:
@@ -157,7 +162,7 @@ class MerrySlimeEngine final : public shogi::Engine {
     //   責務: [MerrySlimeEngine: 設定と部品を受けて作る],
     //   引数: [config: 設定] [scorers: 評価部品（1つ以上）] [priors: prior部品（空でもよい）],
     //   戻り値: [engine: 作ったEngine],
-    //   エラー: [std::invalid_argument: 設定が範囲外・scorersが空・部品がnullの場合]
+    //   エラー: [std::invalid_argument: 設定が範囲外（推論回数上限0・確信度の閾値や連続回数の範囲外を含む）・scorersが空・部品がnullの場合]
     // }
     MerrySlimeEngine(MerrySlimeConfig config, std::vector<std::shared_ptr<const RootScorer>> scorers,
                      std::vector<std::shared_ptr<const PriorProvider>> priors = {});
@@ -171,7 +176,7 @@ class MerrySlimeEngine final : public shogi::Engine {
     // {
     //   責務: [search: SearchLimitsを受けて根候補から1手を選ぶ],
     //   処理: [1: 合法手が無ければ Resign を返す] [2: depth_limit・node_limit を設定の予算に上書きする（小さい方）]
-    //   [3: 候補ごとに中断旗を確かめ、SearchStopGate（InferenceStopPolicyの時間停止）で時間上限を確かめる（Strict では時間上限を外す）] [4: 統合し selector で選ぶ] [5: 打ち切りで1つも評価できなければ合法手の決定的先頭],
+    //   [3: 候補ごとに中断旗を確かめ、SearchStopGate（InferenceStopPolicy）で時間上限・推論回数上限・確信度停止を確かめる（Strict では時間上限を外す。確信度は評価済み候補の深さと最善・次点差から既定scorerで計算する）] [4: 統合し selector で選ぶ] [5: 打ち切りで1つも評価できなければ合法手の決定的先頭],
     //   引数: [position: 探索対象] [limits: 時間・ノード・深さの上限],
     //   戻り値: [result: 選んだ手と統合スコア（cp相当×100の整数）],
     //   副作用: [telemetry を更新する。randomizer>0 のときだけ乱数を使い、乱数は呼び出しごとに seed から作り直す]
@@ -205,6 +210,7 @@ class MerrySlimeEngine final : public shogi::Engine {
 
   private:
     MerrySlimeConfig config_;
+    confidence::DefaultConfidenceScorer confidence_scorer_;
     std::vector<std::shared_ptr<const RootScorer>> scorers_;
     std::vector<std::shared_ptr<const PriorProvider>> priors_;
     score_fusion::WeightedFusion fusion_;

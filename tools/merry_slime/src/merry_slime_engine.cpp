@@ -6,10 +6,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace kadoka::merry_slime {
 namespace {
@@ -45,6 +49,57 @@ std::uint64_t fnv1a(const std::string& text) {
 std::int32_t to_score_cp(const double fused) {
     const double scaled = std::clamp(fused * 100.0, -2.0e9, 2.0e9);
     return static_cast<std::int32_t>(std::llround(scaled));
+}
+
+// {
+//   責務: [stop_reason_name: 停止種別を telemetry の停止理由の文字列へ写す],
+//   処理: [1: 時間・推論回数・確信度の種別を対応する文字列へ変換する] [2: それ以外は空の理由を返す],
+//   引数: [kind: 停止方針が返した種別],
+//   戻り値: [reason: telemetry の停止理由],
+//   副作用: [なし]
+// }
+std::string stop_reason_name(const shogi::ai_package::StopKind kind) {
+    switch (kind) {
+    case shogi::ai_package::StopKind::Time:
+        return "time_limit";
+    case shogi::ai_package::StopKind::InferenceCount:
+        return "inference_limit";
+    case shogi::ai_package::StopKind::Confidence:
+        return "confidence";
+    case shogi::ai_package::StopKind::None:
+        break;
+    }
+    return "";
+}
+
+// {
+//   責務: [confidence_from_search: 評価済み候補の現状から確信度を計算し、確信度停止の観測にする],
+//   処理: [1: 探索深さを根拠にする] [2: 2候補以上なら最善と次点の差（cp相当へ換算）を根拠に加える] [3: 既定scorerで等重み集約し0から1の値を返す],
+//   引数: [scorer: 既定の信頼度計算器] [depth: 探索深さ] [scored: 評価済み候補と統合値],
+//   戻り値: [confidence: 0から1の確信度],
+//   副作用: [なし],
+//   エラー: [std::invalid_argument: scorerが入力を拒否した場合]
+// }
+double confidence_from_search(const confidence::DefaultConfidenceScorer& scorer, const int depth,
+                              const std::vector<move_selector::ScoredMove>& scored) {
+    confidence::ConfidenceInputs inputs;
+    inputs.search_depth = static_cast<std::uint32_t>(depth);
+    if (scored.size() >= 2) {
+        double best = scored.front().score;
+        double second = -std::numeric_limits<double>::infinity();
+        for (std::size_t i = 1; i < scored.size(); ++i) {
+            const double value = scored[i].score;
+            if (value > best) {
+                second = best;
+                best = value;
+            } else if (value > second) {
+                second = value;
+            }
+        }
+        // 統合値は cp/100 相当なので、差を cp へ換算し、負にはしない。
+        inputs.candidate_gap_cp = std::max(0.0, (best - second) * 100.0);
+    }
+    return scorer.score(inputs).confidence;
 }
 
 } // namespace
@@ -88,6 +143,15 @@ MerrySlimeEngine::MerrySlimeEngine(MerrySlimeConfig config, std::vector<std::sha
     : config_(std::move(config)), scorers_(std::move(scorers)), priors_(std::move(priors)) {
     if (config_.depth < 1 || config_.node_limit_per_candidate < 1)
         throw std::invalid_argument("depth and node limit must be at least 1");
+    if (config_.inference_limit && *config_.inference_limit == 0)
+        throw std::invalid_argument("inference limit must be at least 1");
+    if (config_.confidence_stop) {
+        const auto& stop = *config_.confidence_stop;
+        if (!std::isfinite(stop.threshold) || stop.threshold < 0.0 || stop.threshold > 1.0)
+            throw std::invalid_argument("confidence threshold must be within [0, 1]");
+        if (stop.consecutive_checks == 0)
+            throw std::invalid_argument("confidence consecutive checks must be at least 1");
+    }
     if (!std::isfinite(config_.randomizer) || config_.randomizer < 0.0 || config_.randomizer > 1.0)
         throw std::invalid_argument("randomizer must be within [0, 1]");
     if (!std::isfinite(config_.near_best_threshold) || config_.near_best_threshold < 0.0)
@@ -116,6 +180,15 @@ std::string MerrySlimeEngine::config_hash() const {
     text += ";seed=" + std::to_string(config_.seed);
     text += config_.determinism == DeterminismLevel::Strict ? ";det=strict" : ";det=logical";
     text += ";calib=" + config_.calibration_version + ";fusion=" + fusion_.name();
+    text += config_.inference_limit ? ";inf=" + std::to_string(*config_.inference_limit) : ";inf=none";
+    if (config_.confidence_stop) {
+        std::snprintf(number, sizeof(number), ";conf=%.17g,%u", config_.confidence_stop->threshold,
+                      static_cast<unsigned>(config_.confidence_stop->consecutive_checks));
+        text += number;
+    } else {
+        text += ";conf=none";
+    }
+    text += ";confver=" + std::string(confidence_scorer_.version());
     for (const auto& s : scorers_)
         text += ";scorer=" + s->name();
     for (const auto& p : priors_)
@@ -158,7 +231,10 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
     shogi::SearchLimits stop_limits = limits;
     if (config_.determinism == DeterminismLevel::Strict)
         stop_limits.time_limit.reset();
-    SearchStopGate stop_gate(stop_limits, shogi::ai_package::steady_millisecond_clock());
+    StopRuleConfig rules;
+    rules.max_inferences = config_.inference_limit;
+    rules.confidence = config_.confidence_stop;
+    SearchStopGate stop_gate(stop_limits, shogi::ai_package::steady_millisecond_clock(), rules);
 
     std::vector<move_selector::ScoredMove> scored;
     std::vector<double> fused_values;
@@ -169,9 +245,13 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
             telemetry_.stop_reason = "cancel";
             break;
         }
-        // 時間上限は既存の停止方針（InferenceStopPolicy）の時間停止で判定する。
-        if (stop_gate.check(attempts).stop) {
-            telemetry_.stop_reason = "time_limit";
+        // 時間・推論回数・確信度は既存の停止方針（InferenceStopPolicy）で判定する。確信度は評価済み候補から計算する。
+        std::optional<double> confidence_value;
+        if (config_.confidence_stop)
+            confidence_value = confidence_from_search(confidence_scorer_, depth, scored);
+        const shogi::ai_package::StopDecision decision = stop_gate.check(attempts, confidence_value);
+        if (decision.stop) {
+            telemetry_.stop_reason = stop_reason_name(decision.kind);
             break;
         }
         ++attempts;
