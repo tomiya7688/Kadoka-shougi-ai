@@ -183,6 +183,78 @@ std::array<std::uint32_t, 3> action_features(ActionId id) {
 
 /*
 {
+  "責務": { "decode_board_map": "board_features の番号列から、升ごとの駒コードと手番の写しを復元する" },
+  "引数": { "board_features": "board_features の結果" },
+  "戻り値": { "map": "81升の駒コード（空は 28）と手番" }
+}
+*/
+BoardMap decode_board_map(const std::vector<std::uint32_t>& board_features) {
+    BoardMap map{};
+    map.fill(static_cast<std::uint8_t>(kPieceCodeCount - 1));
+    map[kSquareCount] = 0;
+    for (std::uint32_t feature : board_features) {
+        if (feature < kHandFeatureBase) {
+            map[feature / 28] = static_cast<std::uint8_t>(feature % 28);
+        } else if (feature >= kSideFeatureBase && feature < kBoardFeatureCount) {
+            map[kSquareCount] = static_cast<std::uint8_t>(feature - kSideFeatureBase);
+        }
+    }
+    return map;
+}
+
+/*
+{
+  "責務": { "interaction_features": "盤面の写しと行動の積の特徴量番号を求める（Issue #318）" },
+  "処理": [
+    "動く駒（盤上は始点の駒、打ちは手番側の打ち駒）と、終点・成り・終点の駒・移動量・終点の段の積を作る"
+  ],
+  "引数": { "map": "decode_board_map の結果", "id": "行動語彙の番号" },
+  "戻り値": { "features": "6個の特徴量番号" },
+  "エラー": { "std::out_of_range": "番号が語彙の範囲外" }
+}
+*/
+std::array<std::uint32_t, kInteractionSlotCount> interaction_features(const BoardMap& map, ActionId id) {
+    if (id >= kActionCount) {
+        throw std::out_of_range("action id is outside the vocabulary");
+    }
+    const std::size_t promote = id % 2;
+    const std::size_t rest = id / 2;
+    const std::size_t to = rest % kSquareCount;
+    const std::size_t from_code = rest / kSquareCount;
+    const std::size_t side = map[kSquareCount];
+    std::size_t mover = kPieceCodeCount - 1;
+    std::size_t d_file = 8;
+    std::size_t d_rank = 8;
+    if (from_code < kSquareCount) {
+        mover = map[from_code];
+        d_file = static_cast<std::size_t>(static_cast<int>(to / 9) - static_cast<int>(from_code / 9) + 8);
+        d_rank = static_cast<std::size_t>(static_cast<int>(to % 9) - static_cast<int>(from_code % 9) + 8);
+    } else {
+        mover = side * 14 + (from_code - kSquareCount);
+    }
+    const std::size_t occupant = map[to];
+    std::size_t occupancy = 0; // 0 空、1 手番側の駒、2 相手の駒
+    if (occupant < kPieceCodeCount - 1) {
+        occupancy = (occupant / 14 == side) ? 1 : 2;
+    }
+    std::size_t base = kBoardFeatureCount + kActionFeatureCount;
+    std::array<std::uint32_t, kInteractionSlotCount> out{};
+    out[0] = static_cast<std::uint32_t>(base + mover * kSquareCount + to);
+    base += kPieceCodeCount * kSquareCount;
+    out[1] = static_cast<std::uint32_t>(base + mover * 2 + promote);
+    base += kPieceCodeCount * 2;
+    out[2] = static_cast<std::uint32_t>(base + mover * kPieceCodeCount + occupant);
+    base += kPieceCodeCount * kPieceCodeCount;
+    out[3] = static_cast<std::uint32_t>(base + from_code * 3 + occupancy);
+    base += kFromCodeCount * 3;
+    out[4] = static_cast<std::uint32_t>(base + (mover * kDisplacementSpan + d_file) * kDisplacementSpan + d_rank);
+    base += kPieceCodeCount * kDisplacementSpan * kDisplacementSpan;
+    out[5] = static_cast<std::uint32_t>(base + (mover * 2 + promote) * 9 + to % 9);
+    return out;
+}
+
+/*
+{
   "責務": { "LegalityNetwork": "設定に従い乱数で初期化したネットワークを作る" },
   "処理": [
     "重みは一様分布 [-init_scale, init_scale] で、バイアスは 0 で初期化する",
@@ -200,8 +272,10 @@ LegalityNetwork::LegalityNetwork(NetworkConfig config) {
     std::uniform_real_distribution<float> dist(-config.init_scale, config.init_scale);
     params_.hidden = config.hidden;
     params_.feature_weights.resize(kFeatureCount * config.hidden);
-    for (float& weight : params_.feature_weights) {
-        weight = dist(rng);
+    // 既存の盤面・行動の行だけを乱数で初期化し、積の特徴量の行は 0 から始める（Issue #318。未学習時の出力を保つ）。
+    const std::size_t random_rows = (kBoardFeatureCount + kActionFeatureCount) * config.hidden;
+    for (std::size_t i = 0; i < random_rows; ++i) {
+        params_.feature_weights[i] = dist(rng);
     }
     params_.hidden_bias.assign(config.hidden, 0.0f);
     params_.legal_weights.resize(config.hidden);
@@ -244,6 +318,9 @@ NetworkParameters& LegalityNetwork::mutable_parameters() noexcept {
 std::vector<float> LegalityNetwork::base_hidden(const std::vector<std::uint32_t>& board_features) const {
     const std::size_t hidden = params_.hidden;
     std::vector<float> base = params_.hidden_bias;
+    // 末尾に盤面の写しを持たせ、行動との積の特徴量を action_preactivation で引けるようにする（Issue #318）。
+    const BoardMap map = decode_board_map(board_features);
+    base.insert(base.end(), map.begin(), map.end());
     for (std::uint32_t feature : board_features) {
         const float* row = params_.feature_weights.data() + static_cast<std::size_t>(feature) * hidden;
         for (std::size_t k = 0; k < hidden; ++k) {
@@ -263,11 +340,21 @@ std::vector<float> LegalityNetwork::base_hidden(const std::vector<std::uint32_t>
 void LegalityNetwork::action_preactivation(const std::vector<float>& base, ActionId action, float* pre) const {
     const std::size_t hidden = params_.hidden;
     std::copy(base.begin(), base.begin() + static_cast<std::ptrdiff_t>(hidden), pre);
-    for (std::uint32_t feature : action_features(action)) {
+    BoardMap map{};
+    for (std::size_t i = 0; i < kBoardMapSize; ++i) {
+        map[i] = static_cast<std::uint8_t>(base[hidden + i]);
+    }
+    const auto add_row = [&](std::uint32_t feature) {
         const float* row = params_.feature_weights.data() + static_cast<std::size_t>(feature) * hidden;
         for (std::size_t k = 0; k < hidden; ++k) {
             pre[k] += row[k];
         }
+    };
+    for (std::uint32_t feature : action_features(action)) {
+        add_row(feature);
+    }
+    for (std::uint32_t feature : interaction_features(map, action)) {
+        add_row(feature);
     }
 }
 

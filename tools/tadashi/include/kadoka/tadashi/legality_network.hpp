@@ -22,7 +22,17 @@ inline constexpr std::size_t kActionCount = kFromCodeCount * kSquareCount * 2;
 inline constexpr std::size_t kBoardFeatureCount = kSquareCount * 28 + 14 * 5 + 2;
 // 行動の特徴量の数。始点、終点、成り有無の one-hot。
 inline constexpr std::size_t kActionFeatureCount = kFromCodeCount + kSquareCount + 2;
-inline constexpr std::size_t kFeatureCount = kBoardFeatureCount + kActionFeatureCount;
+// 盤面と行動の積の特徴量（Issue #318）。駒コードは色×14種の28と「駒なし」の29値。
+inline constexpr std::size_t kPieceCodeCount = 29;
+inline constexpr std::size_t kInteractionSlotCount = 6;
+inline constexpr std::size_t kDisplacementSpan = 17;
+// 動く駒×終点、動く駒×成り、動く駒×終点の駒、始点×終点の占有、動く駒×移動量、動く駒×成り×終点の段の合計。
+inline constexpr std::size_t kInteractionFeatureCount =
+    kPieceCodeCount * kSquareCount + kPieceCodeCount * 2 + kPieceCodeCount * kPieceCodeCount +
+    kFromCodeCount * 3 + kPieceCodeCount * kDisplacementSpan * kDisplacementSpan + kPieceCodeCount * 2 * 9;
+inline constexpr std::size_t kFeatureCount = kBoardFeatureCount + kActionFeatureCount + kInteractionFeatureCount;
+// 盤面の駒配置の写し。先頭81が升ごとの駒コード（28 は空）、末尾が手番（0 黒、1 白）。
+inline constexpr std::size_t kBoardMapSize = kSquareCount + 1;
 
 using ActionId = std::uint32_t;
 
@@ -76,6 +86,31 @@ using ActionId = std::uint32_t;
 }
 */
 [[nodiscard]] std::array<std::uint32_t, 3> action_features(ActionId id);
+
+using BoardMap = std::array<std::uint8_t, kBoardMapSize>;
+
+/*
+{
+  "責務": { "decode_board_map": "board_features の番号列から、升ごとの駒コードと手番の写しを復元する" },
+  "引数": { "board_features": "board_features の結果" },
+  "戻り値": { "map": "81升の駒コード（空は 28）と手番" }
+}
+*/
+[[nodiscard]] BoardMap decode_board_map(const std::vector<std::uint32_t>& board_features);
+
+/*
+{
+  "責務": { "interaction_features": "盤面の写しと行動の積の特徴量番号を求める（Issue #318）" },
+  "処理": [
+    "動く駒（盤上は始点の駒、打ちは手番側の打ち駒）と、終点・成り・終点の駒・移動量・終点の段の積を作る",
+    "行動の one-hot だけでは表せない、盤面に依存した行動の性質を表す"
+  ],
+  "引数": { "map": "decode_board_map の結果", "id": "行動語彙の番号" },
+  "戻り値": { "features": "kBoardFeatureCount+kActionFeatureCount 以上 kFeatureCount 未満の6個の番号" },
+  "補足": "駒の動きや禁則の規則は特徴量にしない。駒と幾何量の積だけを与える"
+}
+*/
+[[nodiscard]] std::array<std::uint32_t, kInteractionSlotCount> interaction_features(const BoardMap& map, ActionId id);
 
 // 学習可能なパラメータの一式。行列は行優先で feature 行 × hidden 列。
 struct NetworkParameters {
@@ -142,7 +177,7 @@ class LegalityNetwork {
     {
       "責務": { "base_hidden": "盤面特徴量だけの隠れ前活性（b1 + 盤面行の和）を作る。同じ局面の行動では再利用する" },
       "引数": { "board_features": "board_features の結果" },
-      "戻り値": { "base": "長さ hidden の前活性" }
+      "戻り値": { "base": "長さ hidden の前活性。末尾に盤面の写し（kBoardMapSize 個）を駒コードの float で持つ" }
     }
     */
     [[nodiscard]] std::vector<float> base_hidden(const std::vector<std::uint32_t>& board_features) const;

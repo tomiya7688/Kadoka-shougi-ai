@@ -320,6 +320,9 @@ void legality_step(LegalityNetwork& net, const std::vector<std::uint32_t>& board
     for (std::uint32_t feature : action_features(action)) {
         update_row(feature);
     }
+    for (std::uint32_t feature : interaction_features(decode_board_map(board), action)) {
+        update_row(feature);
+    }
 }
 
 } // namespace
@@ -629,16 +632,23 @@ TrainingReport FeedbackTrainer::train(const std::vector<Position>& positions, bo
                 std::fill(base_gradient.begin(), base_gradient.end(), 0.0f);
 
                 const NetworkParameters& params = net_.parameters();
+                const BoardMap board_map = decode_board_map(features);
                 const auto add_action_gradient = [&](ActionId id, const float* pre) {
                     for (std::size_t k = 0; k < hidden; ++k) {
                         dpre[k] = dpre[k] * (pre[k] > 0.0f ? 1.0f : 0.0f);
                         base_gradient[k] += dpre[k];
                     }
-                    for (std::uint32_t feature : action_features(id)) {
+                    const auto add_row_gradient = [&](std::uint32_t feature) {
                         float* row = grads.feature_weights.data() + static_cast<std::size_t>(feature) * hidden;
                         for (std::size_t k = 0; k < hidden; ++k) {
                             row[k] += dpre[k];
                         }
+                    };
+                    for (std::uint32_t feature : action_features(id)) {
+                        add_row_gradient(feature);
+                    }
+                    for (std::uint32_t feature : interaction_features(board_map, id)) {
+                        add_row_gradient(feature);
                     }
                 };
 
