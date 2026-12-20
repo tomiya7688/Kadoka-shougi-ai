@@ -1,20 +1,21 @@
-# Headless Match Runtime（ヘッドレス対局 Runtime）
+# ヘッドレス対局 Runtime（Headless Match Runtime）
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-20
+- 関連: [エンジン実行時の契約](ENGINE_RUNTIME.md)、[対局結果契約](GAME_OUTCOME.md)、[対局時計と時間切れ負け](MATCH_CLOCK.md)
 
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
 
-この文書の日本語版が正本です。
+この文書の正本は日本語です。
 
-## Scope（適用範囲）
+## 適用範囲（Scope）
 
 headless match runner は、GUI なしで 2つの `Engine` 実装を実行しつつ、権威ある shogi core の境界を保ちます。
 
 すべての AI の決定は `run_engine_turn()` を通ります。単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。runtime の実行失敗と、トーナメントの方針の選択は、Runtime の事実として扱います。
 
-最終的な公開結果は `MatchResult::outcome` であり、共通の契約である `GAME_OUTCOME.md` に従います。
+最終的な公開結果は `MatchResult::outcome` であり、共通の契約である [対局結果契約](GAME_OUTCOME.md) に従います。
 
 ## API
 
@@ -31,7 +32,7 @@ MatchResult run_headless_match(
 
 通常の対局そのものには、不正な手の retry 上限を課しません。headless/benchmark のツールは、壊れた、またはルールを知らない engine が永久に動き続けることを防ぐために、明示的な安全停止の設定を公開してもかまいません。ただし、そのような停止はツール側の方針であり、将棋の規則でも、player の敗北でもありません。
 
-## Illegal-output retry（不正な出力の再試行）
+## 不正な出力の再試行（Illegal-output retry）
 
 1手について次のように処理します。
 
@@ -51,15 +52,15 @@ run_engine_turn validation
 
 headless のテスト/benchmark が、繰り返される不正な出力に対する安全停止を明示的に設定している場合、その停止に達すると、未解決のツール/runtime の結果を返します。これは将棋の敗北ではなく、通常の対局規則の一部でもありません。
 
-## Match clock and time forfeit（対局時計と時間切れ）
+## 対局時計と時間切れ（Match clock and time forfeit）
 
 手番に `PlayerTimeControl` がある場合、Runtime は AI backend の決定境界の内側で費やされた時間だけを計測します。Core の合法性の生成、正準状態の遷移、千日手の判定、裁定は、player の思考時間として計上しません。
 
 各 engine の呼び出しの前に、残りの公式の持ち時間が、助言的な engine の時間予算を制限します。計測された決定時間が、残りの持ち時間と秒読みの合計を超えると、相手の勝利となり、`GameEndReason::TimeForfeit` になります。
 
-不正な/拒否された試行も、同じ手番の時計を消費します。遅れて届いた意味的な action が、時間切れの結果を覆すことはありません。`MatchResult::clock` は、残りの持ち時間と、計測された決定時間の合計を公開します。詳細は `MATCH_CLOCK.md` を参照してください。
+不正/拒否された試行も、同じ手番の時計を消費します。遅れて届いた意味的な action が、時間切れの結果を覆すことはありません。`MatchResult::clock` は、残りの持ち時間と、計測された決定時間の合計を公開します。詳細は [対局時計と時間切れ負け](MATCH_CLOCK.md) を参照してください。
 
-## Checkmate and no-legal-move handling（詰みと合法手なしの扱い）
+## 詰みと合法手なしの扱い（Checkmate and no-legal-move handling）
 
 `run_engine_turn()` は、勝者を割り当てずに `NoLegalMoves` を報告します。
 
@@ -85,7 +86,7 @@ reason = NoLegalMoves
 
 これにより、不正な局面が暗黙のうちに勝敗へ変換されることを防ぎます。
 
-## Repetition（千日手）
+## 千日手（Repetition）
 
 runner は、初期局面と、受理されたすべての指し手の後の局面からなる正準の局面履歴を保持します。受理された指し手ごとに、Core の千日手判定器を呼び出します。
 
@@ -106,7 +107,7 @@ winner/loser = present
 
 受理された指し手の後は、自動的な持将棋より前に千日手を判定します。そのため、連続王手による千日手の敗北が、後続の結果規則によって隠されることはありません。
 
-## Real-world adjudication procedures（実世界の裁定手続き）
+## 実世界の裁定手続き（Real-world adjudication procedures）
 
 入玉宣言と合意による持将棋は、実世界/トーナメントの手続きであり、通常のソフトウェア対局の Player API で必須の部分ではありません。それでも Headless Runtime は、規則が完全な自動対局が権威ある Core の裁定器を使えるように、それらを任意の内部/トーナメントの機能として支援します。
 
@@ -114,7 +115,7 @@ winner/loser = present
 
 通常の公開 Player API は、盤面の観察 → player の action → 検証/結果のままであり、これらの手続きを要求しません。JSA の 500手による自動持将棋規則も同様に、選択可能な Runtime の規則プロファイルであり、PlayerObservation に注入される情報ではありません。
 
-## Ply safety guard（手数の安全ガード）
+## 手数の安全ガード（Ply safety guard）
 
 公式の結果に達する前に `max_plies` に到達した場合は、次のようになります。
 
@@ -125,23 +126,23 @@ reason = PlyLimit
 
 これは runtime の安全装置であり、対局規則上の引き分けではありません。
 
-## MatchResult fields（MatchResult のフィールド）
+## MatchResult のフィールド（MatchResult fields）
 
 `MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。
 
 得点とデータセットのメタデータには `outcome` を使うべきです。`stopped_side` は診断専用です。
 
-## Deferred result sources（保留中の結果の発生源）
+## 保留中の結果の発生源（Deferred result sources）
 
 外部プロセスのクラッシュや切断の方針も、まだ保留中です。明示的な対局方針でそう定めない限り、公式の対局の敗北と混同すべきではありません。
 
-## Dataset and league use（データセットとリーグでの利用）
+## データセットとリーグでの利用（Dataset and league use）
 
 リーグ、benchmark、データセットの書き出しは、`outcome.result` と `outcome.reason` の両方を、関連する場合は明示的に選択されたトーナメント/互換の方針とともに保存しなければなりません。
 
 これにより、詰み、千日手の再試行、持将棋の再試行、runtime の失敗、時間切れ、投了、トーナメント固有の最大手数の規則を区別できる状態を保ちます。
 
-## Sibling-project alignment（兄弟プロジェクトとの整合）
+## 兄弟プロジェクトとの整合（Sibling-project alignment）
 
 Kadoka Shougi、Othello、Tetris では、ゲーム固有の理由が異なっていても、同じ概念的な結果スキーマを使うべきです。
 

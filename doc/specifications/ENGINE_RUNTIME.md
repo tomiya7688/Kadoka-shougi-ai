@@ -1,14 +1,15 @@
-# Engine Runtime Contract（エンジン実行時の契約）
+# エンジン実行時の契約（Engine Runtime Contract）
 
 - 状態: 現行
 - 目的: player、runtime、Shogi core の間の契約（1手API、結果、外部AIとの境界）を定めます。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-20
+- 関連: [ヘッドレス対局 Runtime](HEADLESS_MATCH_RUNTIME.md)、[対局結果契約](GAME_OUTCOME.md)、[Player JSON と対局履歴 v1](PLAYER_JSON_AND_GAME_HISTORY.md)
 
 > 要約: この文書は、player 実装（human/native/external/script）と権威ある shogi core の間に位置する runtime 層の契約を定めます。game は通常のプレイヤーが知りうる情報だけを公開し、player は action を返し、game はその結果を報告します。runtime は指し手を core の合法性で検証してから正準局面を進めます。投了や入玉宣言などの非指し手の決定は、盤上の手として偽装せず明示的に扱います。
 
-この文書の日本語版が正本です。
+この文書の正本は日本語です。
 
-## Scope（適用範囲）
+## 適用範囲（Scope）
 
 runtime 層は、player 実装（human/native/external/script）と権威ある shogi core の間に位置します。
 
@@ -16,7 +17,7 @@ runtime 層は、player 実装（human/native/external/script）と権威ある 
 
 この境界は、事前計算された合法手リスト、王手フラグ、千日手の履歴、手作りの評価特徴量、探索候補、policy の教師データ、game ID、dataset のメタデータといった、AI 専用または内部の補助データを必要としてはなりません。AI が合法手、王手の状態、千日手の履歴、その他の派生状態を必要とする場合は、AI 自身が再構成して保持します。
 
-## Dependency direction（依存方向）
+## 依存方向（Dependency direction）
 
 ```text
 Creator / Training / Analysis
@@ -30,7 +31,7 @@ Creator / Training / Analysis
 
 runtime は権威ある規則 API に依存してかまいません。rule core は、runtime、具体的な AI、GUI の動作、dataset ツール、transport のコードに依存してはなりません。
 
-## One-turn API（1手API）
+## 1手API（One-turn API）
 
 ```cpp
 TurnResult run_engine_turn(
@@ -95,7 +96,7 @@ engine が明示的に投了したことを表します。
 
 対局結果の裁定は、別の責務のままです。このステータスは、合法手の集合が空であることだけを報告します。
 
-## Match-level policy（対局レベルの方針）
+## 対局レベルの方針（Match-level policy）
 
 手番の交代と対局の安全方針は、この 1手API の上に構築される headless match runtime にあります。通常の不正な手は、retry 上限によって敗北に変換されません。盤面と手番は変わらず、明示的な不正結果を返します。
 
@@ -107,7 +108,7 @@ engine が明示的に投了したことを表します。
 - headless match runner は、retry 回数、手番の選択、対局の安全上限を担当します。
 - 将来の GUI や外部プロセスの coordinator は、異なる retry/提示方針で同じ 1手の primitive を使ってもかまいません。
 
-## External AI alignment（外部 AI との整合）
+## 外部 AI との整合（External AI alignment）
 
 外部 adapter は、game 向けの player 境界を実装しなければなりません。JSON、プロセス I/O、IPC、ネットワーク接続、Python、Rust、Go などの transport の詳細は、shogi core の外側に置きます。
 
@@ -156,7 +157,7 @@ end
 
 意味上の正とするのは、正規化された Runtime の action/result 型であり、transport の文字列ではありません。
 
-## Sibling-project alignment（兄弟プロジェクトとの整合）
+## 兄弟プロジェクトとの整合（Sibling-project alignment）
 
 これは、Kadoka Othello AI や Kadoka Tetris AI と共有する Kadoka AI ファミリーの方向性に従っています。
 
@@ -170,7 +171,7 @@ end
 
 バイナリ protocol の形式は、ゲーム間で同一である必要はありません。責務の境界は整合させておくべきです。
 
-## Deferred（保留事項）
+## 保留事項（Deferred）
 
 この層では、まだ次の事項を定義していません。
 

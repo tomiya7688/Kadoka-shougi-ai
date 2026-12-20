@@ -2,7 +2,7 @@
 
 - 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
 - 状態: 現行
-- 最終確認日: 2026-12-16
+- 最終確認日: 2026-12-20
 - 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
 
 ## このページの使い方
@@ -36,7 +36,7 @@
 
 | 文書                                                                           | 何が分かるか                                      |
 | ---------------------------------------------------------------------------- | ------------------------------------------- |
-| [Engine Runtime Contract](specifications/ENGINE_RUNTIME.md)                  | player・runtime・Shogi core の間の1手API と契約      |
+| [エンジン実行時の契約（Engine Runtime Contract）](specifications/ENGINE_RUNTIME.md) | player・runtime・Shogi core の間の1手API と契約      |
 | [探索要求 Search Request v1](specifications/SEARCH_REQUEST_V1.md)                | 履歴を読み取り専用で渡す探索要求と互換アダプタ                     |
 | [指し手生成の仕様](specifications/MOVE_GENERATION.md)                                | 擬似合法手生成の責務と打ちの制限                            |
 | [合法手生成](specifications/LEGAL_MOVE_GENERATION.md)                             | 玉の安全性を扱う合法手生成層と打ち歩詰め                        |

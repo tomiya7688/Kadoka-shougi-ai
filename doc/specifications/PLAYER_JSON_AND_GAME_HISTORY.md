@@ -2,16 +2,17 @@
 
 - 目的: プレイヤー向け Player API（JSON）と対局履歴（BoardState / GameAux の JSON Lines）の仕様を定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-20
+- 関連: [エンジン実行時の契約](ENGINE_RUNTIME.md)、[対局履歴 Record v1](GAME_HISTORY_RECORD.md)、[ヘッドレス対局 Runtime](HEADLESS_MATCH_RUNTIME.md)
 
 このドキュメントは、プレイヤー向けの公開 Player API（JSON）と、対局終了時に出力する対局履歴（BoardState / GameAux の JSON Lines）の仕様を定義します。
 Player API は、通常のプレイヤーが見たり知ったりできる情報だけを扱います。合法手一覧などの AI 内部の情報は含みません。
 不正な手は適用前に拒否され、正規の盤面と手番は変わりません。
 対局履歴の 2 つの JSONL は `game_id` と `ply` で結合します。
 
-この文書の日本語版が正本です。
+この文書の正本は日本語です。
 
-## Player API JSON
+## プレイヤー向け Player API（JSON）
 
 公開されるプレイヤー向け API は JSON です。通常のプレイヤーが見られる、または知っている情報だけを含みます。主に学習・評価・テスト用の補助であり、AI 関連パッケージは、他の将棋ソフトがこの API を提供していると想定してはいけません。
 

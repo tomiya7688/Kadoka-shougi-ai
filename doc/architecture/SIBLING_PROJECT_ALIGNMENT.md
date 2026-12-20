@@ -1,12 +1,13 @@
-# Sibling Project Alignment
+# 兄弟プロジェクトとの整合（Sibling Project Alignment）
 
 - 状態: 現行
 - 目的: Kadoka Shougi AI と兄弟プロジェクトの間で共有する不変条件、採用した手法、相互に還元する手法、レビューの契機を定めます。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-20
+- 関連: [文書言語方針](DOCUMENTATION_POLICY.md)、[手法移植の出典・ライセンス記録](METHOD_PORTING_PROVENANCE.md)、[エンジン実行時の契約](../specifications/ENGINE_RUNTIME.md)
 
 Kadoka Shougi AI、Kadoka Othello AI、Kadoka Tetris AI は兄弟プロジェクトです。同じ問題がある場合は、実証済みのエンジニアリング手法を相互に再利用します。ただし、ゲーム固有のルール、ホットパス、言語の詳細は各プロジェクトに閉じて管理します。本書では、共有する不変条件、兄弟プロジェクトから採用した手法、相互に還元する手法、レビューの契機を定めます。
 
-この文書の日本語版が正本です。
+この文書の正本は日本語です。
 
 ## 共有する不変条件
 
