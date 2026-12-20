@@ -63,7 +63,10 @@ Issue #474〜#489 の16件は、標準手法（Beam Search、EXP3 など）を�
 - Registry: ID `pure_beam_search`、種別 `classical`、層 `raw`。`make_pure_beam_participant` で作り、同じ個体の重複登録は拒否される。同等の既存個体は main に無いため統合していない。
 - 検証結果: `kadoka_pure_beam_search_test`（8件）、`kadoka_pure_beam_core_test`（2件）、`kadoka_pure_beam_match_test`（1件）が合格。合成木で全幅一致・符号・終局優先・幅1の近似記録・評価回数上限・中断・決定性・不正入力を確かめ、Core 局面で合法性・上限・fallback・中断・履歴の不一致・詰み・Registry を確かめた。
 - 固定 seed の対局（`kadoka_pure_beam_match 10 1 5000 160`、同じ評価器の αβ 基準と同じノード上限、色を入れ替え）: Beam 0 勝、基準 3 勝、引き分け 7。Beam の勝率（引き分けを0.5勝）は 0.35。非合法出力 0。着手時間の95パーセンタイルは Beam 198.9 ms、基準 201.1 ms。悪手率は Beam 0.374、基準 0.126。1手のノード数は Beam 4986.7、基準 2805.7。Beam は上限の近くまで使い、悪手率が高いため、この設定では基準に劣る。
-- 限界と未実施（#474）: 千日手判定の Core adapter だけを直接試す単体試験は未作成（千日手は実装のみ）。同一時間での比較は未実施（`time_ms` 引数で実行できる）。10局では統計的な差は判定できない。根手ごとの評価回数は結果の `roots` に残すが、対局ログには出していない。
+- 同一手の千日手の単体試験（#474 追記）: `tests/pure_beam_search_test.cpp` の `test_same_move_repetition_draw` で、黒に飛車を持たせた局面で玉の往復を12局面の履歴にし、白の玉が5aへ戻る手（4回目の同一局面）が値0で選ばれることを確かめる。同じ局面を履歴なしで探すと値は負になり、引き分けの効果を対照で確かめる。Core adapter の千日手判定（`CoreBeamGame::probe`）を公開 Engine の `search_with_history` 経由で試す。
+- 同一時間予算の対照対局（#474 追記）: `kadoka_pure_beam_match 10 1 5000 160 200`（seed 1、10局、1手の時間上限 200 ms、両者とも同じ時間上限。ノード上限は時間上限が有効な時は使わない）。結果は Beam 0 勝、基準 5 勝、引き分け 5。Beam の勝率（引き分けを0.5勝）は 0.25。非合法出力 0。着手時間の95パーセンタイルは Beam 200.3 ms、基準 239.7 ms（基準は時間上限を超えることがある）。悪手率は Beam 0.419、基準 0.143。1手のノード数は Beam 10359、基準 4080。同じ時間でも Beam は基準に劣る。10局では統計的な差は判定できない。
+- リーグ登録（#474 追記）: `tools/pure_beam_search/include/kadoka/beam/beam_league.hpp` と `tools/pure_beam_search/src/beam_league.cpp` に、`tools/pure_thompson` の `thompson_league` と同じ形の `run_pure_beam_league`（Registry 登録、`create_schedule` の総当たり、`run_headless_match` で対局、ログ作成）を置いた。CMake の登録は `kadoka_shogi_pure_beam_league`。個体は既存の `make_pure_beam_participant` を使い、重複させない。リーグ対局の試験は未作成。
+- 限界と未実施（#474）: 千日手の単体試験は同一手の単一反復だけを扱う。連続王手の千日手と、白黒の両方が王手を続ける場合は未試験。リーグ対局の試験（`run_pure_beam_league` を呼ぶ試験）は未作成。根手ごとの評価回数は結果の `roots` に残すが、対局ログには出していない。
 
 ## pure_flat_monte_carlo（#475）
 

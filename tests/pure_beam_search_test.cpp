@@ -1,10 +1,15 @@
 #include "kadoka/beam/beam_search.hpp"
+#include "kadoka/beam/pure_beam_engine.hpp"
+#include "kadoka/movegen.hpp"
+#include "kadoka/position.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -338,13 +343,97 @@ void test_invalid_and_empty() {
     expect(!none.best_index.has_value(), "no children must give no best move");
 }
 
+/*
+{
+  "責務": "find_move: 指定した移動元と移動先を持つ盤上の合法手を探す",
+  "引数": {
+    "position": "手を探す局面",
+    "from_file": "移動元の筋",
+    "from_rank": "移動元の段",
+    "to_file": "移動先の筋",
+    "to_rank": "移動先の段"
+  },
+  "戻り値": { "move": "見つかった合法手" },
+  "処理": ["合法手を列挙する", "移動元と移動先が一致する盤上の手を返す"],
+  "副作用": "なし",
+  "エラー": "該当する合法手が無ければ std::runtime_error"
+}
+*/
+kadoka::shogi::Move find_move(const kadoka::shogi::Position& position, std::uint8_t from_file, std::uint8_t from_rank,
+                              std::uint8_t to_file, std::uint8_t to_rank) {
+    for (const kadoka::shogi::Move& move : kadoka::shogi::generate_legal_moves(position)) {
+        if (move.from && move.from->file == from_file && move.from->rank == from_rank && move.to.file == to_file &&
+            move.to.rank == to_rank) {
+            return move;
+        }
+    }
+    throw std::runtime_error("expected legal move is missing");
+}
+
+/*
+{
+  "責務": "test_same_move_repetition_draw: 同一手の千日手（単一反復）が Core の千日手判定で引き分けとして根手の値に入ることを確かめる",
+  "処理": [
+    "黒に飛車を持たせ、玉を5i5h・5a5b・5h5i・5b5aと往復させて12局面の履歴を作る",
+    "履歴つきでは白の玉が5aへ戻る手（4回目の出現）が値0で選ばれることを確かめる",
+    "同じ局面を履歴なしで探すと値が負になることを確かめる（引き分けの効果の対照）"
+  ],
+  "副作用": "なし",
+  "エラー": "検証が外れると std::runtime_error"
+}
+*/
+void test_same_move_repetition_draw() {
+    using kadoka::beam::PureBeamOptions;
+    using kadoka::beam::PureBeamSearchEngine;
+    using kadoka::shogi::Position;
+    using kadoka::shogi::SearchHistoryView;
+    using kadoka::shogi::SearchLimits;
+    using kadoka::shogi::SearchRequest;
+    using kadoka::shogi::SearchResult;
+
+    // 黒（先手）は持ち駒に飛車を1枚持つ。玉の往復だけで局面が循環するので、4回目の出現は単一反復になる
+    std::vector<Position> history{Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b R 1")};
+    for (std::size_t step = 0; step < 11; ++step) {
+        // 4手で1周する玉の往復（黒 5i5h、白 5a5b、黒 5h5i、白 5b5a）
+        const std::size_t phase = step % 4;
+        const std::uint8_t from_rank = phase == 0 ? 9 : phase == 1 ? 1 : phase == 2 ? 8 : 2;
+        const std::uint8_t to_rank = phase == 0 ? 8 : phase == 1 ? 2 : phase == 2 ? 9 : 1;
+        const kadoka::shogi::Move move = find_move(history.back(), 5, from_rank, 5, to_rank);
+        history.push_back(history.back().after_move(move));
+    }
+    // 根は白番（玉は5b）。白の玉が5aへ戻ると、履歴の先頭から4回目の同一局面になる
+    const kadoka::shogi::Move returning = find_move(history.back(), 5, 2, 5, 1);
+
+    PureBeamOptions options;
+    options.width = 16;
+    options.max_depth = 1; // 根手の子を1段だけ評価し、子の値をそのまま根手の値にする
+    PureBeamSearchEngine engine(options);
+    SearchLimits limits;
+    limits.node_limit = 1000;
+
+    const SearchRequest with_history{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}};
+    const SearchResult repeated = engine.search(with_history);
+    expect(repeated.best_move.from && repeated.best_move.from->file == 5 && repeated.best_move.from->rank == 2 &&
+               repeated.best_move.to.file == 5 && repeated.best_move.to.rank == 1,
+           "the 4th occurrence must be chosen as the repetition draw");
+    expect(repeated.best_move.from == returning.from && repeated.best_move.to == returning.to,
+           "the chosen move must be the returning king move");
+    expect(repeated.score_cp == 0, "the repetition draw must score 0 for the root");
+
+    // 対照: 履歴が根だけなら千日手は見つからず、黒の飛車の分だけ白の値は負になる
+    const std::vector<Position> alone{history.back()};
+    const SearchRequest without_history{history.back(), limits, SearchHistoryView{std::span<const Position>(alone)}};
+    const SearchResult plain = engine.search(without_history);
+    expect(plain.score_cp < 0, "without the history the root must score below the draw");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Beam Searchの純粋アルゴリズムの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
 //   処理: [1: 全幅と参照 minimax の一致を検証する] [2: 符号の約束を検証する] [3: 終局の優先を検証する] [4: 幅1の近似の記録を検証する]
-//   [5: 評価回数の上限と中断を検証する] [6: 決定性と不正入力を検証する],
+//   [5: 評価回数の上限と中断を検証する] [6: 決定性と不正入力を検証する] [7: 同一手の千日手の引き分けを検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -357,10 +446,11 @@ int main() {
         test_cancel();
         test_determinism();
         test_invalid_and_empty();
+        test_same_move_repetition_draw();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
     }
-    std::cout << "pure_beam_search_test: 8 passed\n";
+    std::cout << "pure_beam_search_test: 9 passed\n";
     return 0;
 }

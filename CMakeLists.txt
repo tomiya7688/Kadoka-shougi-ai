@@ -473,6 +473,12 @@ target_link_libraries(kadoka_shogi_pure_beam_search PUBLIC kadoka_shogi_alpha_be
 add_executable(kadoka_pure_beam_match tools/pure_beam_search/match/main.cpp)
 target_link_libraries(kadoka_pure_beam_match PRIVATE kadoka_shogi_pure_beam_search kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_pure_beam_league: pure_beam_search の Registry 登録と ai_league 対局ハーネスを提供する（Issue #474、thompson_league と同じ形）], 依存: [kadoka_shogi_pure_beam_search] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_beam_league tools/pure_beam_search/src/beam_league.cpp)
+set_target_properties(kadoka_shogi_pure_beam_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(kadoka_shogi_pure_beam_league PUBLIC kadoka_shogi_pure_beam_search kadoka_shogi_runtime
+                                                           kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
 target_link_libraries(kadoka_position_metrics PRIVATE kadoka_shogi_alpha_beta)
