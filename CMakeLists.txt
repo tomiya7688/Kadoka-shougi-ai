@@ -435,6 +435,21 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの部品統合I/F・候補統合・randomizer・決定論モードを持つEngine骨格を提供する（Issue #16）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_score_fusion] [kadoka_shogi_move_selector] }
+add_library(kadoka_shogi_merry_slime tools/merry_slime/src/merry_slime_engine.cpp)
+
+target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/merry_slime/include)
+
+target_link_libraries(kadoka_shogi_merry_slime PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_score_fusion
+                                                      kadoka_shogi_move_selector kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_merry_slime_engine_test: 部品差替え・randomizer=0再現性・固定seed再現性・明確差での不発・cancel・Strictを検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_engine_test tests/merry_slime_engine_test.cpp)
+  target_link_libraries(kadoka_merry_slime_engine_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_engine_test COMMAND kadoka_merry_slime_engine_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
