@@ -31,3 +31,7 @@ Checksumは破損検出用であり、改ざん防止署名ではありません
 ## 確認
 
 `checkpoint_store_test` は全stateのround-trip、既存targetを壊さないこと、config/dataset不一致、checksum破損、不正な必須fieldの拒否を確認します。
+
+再開連続性は、同じ決定的な学習処理を連続6 stepで実行した基準と、3 stepで保存・再読込してから3 step進めた結果を比較して確認します。比較対象は重み、optimizer状態、scheduler状態、乱数生成器の次の出力、dataset cursor、stepです。乱数生成器の状態は標準出力表現で保存し、再開後の次の乱数が基準と一致することを確認します。
+
+未対応: GUI pause button、best model選定、定期scheduler、`latest` pointerはこのv1の範囲外です（Issue #9 の非対象）。
