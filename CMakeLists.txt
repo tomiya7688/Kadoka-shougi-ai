@@ -955,6 +955,19 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
 
+# { 責務: [kadoka_threshold_tuning: 悪手判定の閾値を、学習用F1で候補を選び検証用で記録する調整を提供する], 依存: [kadoka_auto_tuning] [kadoka_shogi_bad_move_label] }
+add_library(kadoka_threshold_tuning tools/threshold_tuning/src/threshold_tuning.cpp)
+
+target_include_directories(kadoka_threshold_tuning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/threshold_tuning/include)
+target_link_libraries(kadoka_threshold_tuning PUBLIC kadoka_auto_tuning kadoka_shogi_bad_move_label)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_threshold_tuning_test: 探索空間・分割・F1・失格・再現性・検証用スコアの記録を検証する], 依存: [kadoka_threshold_tuning] }
+  add_executable(kadoka_threshold_tuning_test tests/kadoka_threshold_tuning_test.cpp)
+  target_link_libraries(kadoka_threshold_tuning_test PRIVATE kadoka_threshold_tuning)
+  add_test(NAME kadoka_threshold_tuning_test COMMAND kadoka_threshold_tuning_test)
+endif()
+
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
 add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
                                          tools/dynamic_machine/src/dynamic_machine.cpp)
