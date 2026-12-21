@@ -650,16 +650,22 @@ std::vector<std::size_t> select_weighted_dataset_stream(const ResolvedDatasetPla
         cumulative.push_back(running);
     }
 
+    // 重みが正の最後のエントリを求める。末尾の重み0のエントリを丸め誤差時の退避先にしないため
+    std::size_t last_positive = cumulative.size() - 1;
+    while (last_positive > 0 && !(plan.entries[last_positive].normalized_weight > 0.0)) {
+        --last_positive;
+    }
+
     std::vector<std::size_t> indices;
     indices.reserve(draw_count);
     std::uint64_t state = seed;
     for (std::size_t i = 0; i < draw_count; ++i) {
         // 上位53ビットを2^-53倍して、[0,1)の一様な値にする
         const double u = static_cast<double>(next_splitmix64(state) >> 11) * 0x1.0p-53;
-        // 累積和がuを初めて超える位置を選ぶ。丸め誤差で届かない場合は末尾に寄せる
+        // 累積和がuを初めて超える位置を選ぶ。丸め誤差で届かない場合は重みが正の最後のエントリに寄せる
         const auto it = std::upper_bound(cumulative.begin(), cumulative.end(), u);
         const std::size_t index =
-            (it == cumulative.end()) ? cumulative.size() - 1 : static_cast<std::size_t>(it - cumulative.begin());
+            (it == cumulative.end()) ? last_positive : static_cast<std::size_t>(it - cumulative.begin());
         indices.push_back(index);
     }
     return indices;
