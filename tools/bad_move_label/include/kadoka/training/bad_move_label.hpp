@@ -27,7 +27,7 @@ struct BadMoveCandidateInput {
 //   責務: [BadMoveThresholds: 悪手候補とみなす各条件の閾値を表す],
 //   フィールド: [eval_drop_threshold_cp: 評価の急落の閾値（cp）] [material_loss_threshold: 駒損の閾値]
 //   [king_safety_drop_threshold_cp: 玉の安全度低下の閾値（cp）]
-//   補足: [既定値は設計上の仮の値で、実測で調整する（#52）]
+//   補足: [既定値は設計上の仮の値で、実測で調整する（#52）。深刻度の比率の割り算にも同じ値を使う]
 // }
 struct BadMoveThresholds {
     double eval_drop_threshold_cp = 300.0;        // 仮の値: #52
@@ -38,12 +38,15 @@ struct BadMoveThresholds {
 // {
 //   責務: [BadMoveLabel: 悪手候補として採用された局面の教師候補を表す],
 //   フィールド: [game_id: 対局の識別子] [ply: 手数] [reasons: 候補になった条件の集合（"eval_drop" / "material_loss" / "king_safety_drop"）]
-//   [confidence: 入力の信頼度をそのまま引き継いだ値] [provenance: 入力の由来をそのまま引き継いだ値]
+//   [severity: 深刻度（有限、0以上1未満）。比率 r（各条件の大きさを閾値で割った値の最大）から r / (1 + r) で求める。候補の境界 r = 1 で 0.5]
+//   [confidence: 入力の信頼度をそのまま引き継いだ値（深刻度には使わない）] [provenance: 入力の由来をそのまま引き継いだ値]
+//   補足: [閾値が0の条件は、大きさが正なら比率1、0なら比率0とする]
 // }
 struct BadMoveLabel {
     std::string game_id;
     std::uint64_t ply = 0;
     std::vector<std::string> reasons;
+    double severity = 0.0;
     double confidence = 0.0;
     std::string provenance;
 };
@@ -59,7 +62,7 @@ BadMoveThresholds validate_thresholds(const BadMoveThresholds& thresholds);
 
 // {
 //   責務: [generate_bad_move_labels: 悪手候補の入力から教師候補を生成する],
-//   処理: [1: 閾値を検査する 2: 各入力の信頼度が0以上1以下で有限か検査する 3: 評価の急落量（eval_before_cp - eval_after_cp）・駒損・玉の安全度低下のいずれかが閾値以上の入力だけを、該当条件を全て reasons に入れてラベル化する 4: 入力順を保つ],
+//   処理: [1: 閾値を検査する 2: 各入力の信頼度が0以上1以下で有限か検査する 3: 評価の急落量（eval_before_cp - eval_after_cp）・駒損・玉の安全度低下のいずれかが閾値以上の入力だけを、該当条件を全て reasons に入れてラベル化する 4: 候補ごとに比率 r を求める（急落量・駒損・玉の安全度低下の各値を0未満は0とし、閾値で割った値の最大。打ち切りはしない。閾値が0の時は値が正なら1、0なら0）し、深刻度を r / (1 + r) とする 5: 入力順を保つ],
 //   引数: [inputs: 悪手候補の入力一覧] [thresholds: 悪手判定の閾値],
 //   戻り値: [std::vector<BadMoveLabel>: 候補になった局面のラベル一覧（入力順）],
 //   エラー: [std::invalid_argument: 閾値が負または非有限、または信頼度が有限かつ[0,1]の範囲外の場合]
