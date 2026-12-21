@@ -321,7 +321,8 @@ add_library(kadoka_shogi_bad_move_evaluator tools/bad_move_evaluator/src/bad_mov
 
 add_dependencies(kadoka_shogi_bad_move_evaluator kadoka_rule_check)
 
-target_include_directories(kadoka_shogi_bad_move_evaluator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/bad_move_evaluator/include)
+target_include_directories(kadoka_shogi_bad_move_evaluator
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/bad_move_evaluator/include)
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
