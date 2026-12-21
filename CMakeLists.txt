@@ -67,6 +67,7 @@ add_library(
   runtime/src/time_control_mode.cpp
   runtime/src/player_api.cpp
   runtime/src/process_ai_backend.cpp
+  runtime/src/training_record.cpp
   runtime/src/turn_runner.cpp)
 
 add_dependencies(kadoka_shogi_runtime kadoka_rule_check)
@@ -771,6 +772,10 @@ if(BUILD_TESTING)
   add_executable(game_history_test tests/game_history_test.cpp)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME game_history_test COMMAND game_history_test)
+
+  add_executable(training_record_test tests/training_record_test.cpp)
+  target_link_libraries(training_record_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME training_record_test COMMAND training_record_test)
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
