@@ -81,23 +81,24 @@
 
 ## AI リーグと評価
 
-| 文書                                                               | 何が分かるか                                   |
-| ---------------------------------------------------------------- | ---------------------------------------- |
-| [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                    | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則             |
-| [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)        | データセットプールの偏りを測る指標                        |
-| [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                | リーグに参加する個体の登録                            |
-| [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)          | リーグの対局の組み方と実行順                           |
-| [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)            | Rating と不確実性の更新方式                        |
-| [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md) | 確信度と不確実性の算出                              |
-| [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)      | Kadoka Best の構成の記録形式                     |
-| [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                            | 再評価の queue、予算付き実行、再開 cursor              |
-| [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)     | 再評価する局面の優先順位付け                           |
-| [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)   | 複数のAI backend による再評価と RelabelRecord      |
-| [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                   | 探索の経路履歴の形式                               |
-| [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                     | 探索木の保存と再読込の形式                            |
-| [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                       | 交換可能な評価関数を使う、反復深化つきαβ探索                  |
-| [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                            | seed付き候補順で、評価値0以上の最初の手を即採用する選択器          |
-| [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                    | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況 |
+| 文書                                                                    | 何が分かるか                                               |
+| --------------------------------------------------------------------- | ---------------------------------------------------- |
+| [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                         | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
+| [公式モデル 1世代の自動更新 Runner](specifications/OFFICIAL_GENERATION_RUNNER.md) | selfplay・train・evaluate・promote を1世代分つなぎ、失敗後に再開する仕組み |
+| [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)             | データセットプールの偏りを測る指標                                    |
+| [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                     | リーグに参加する個体の登録                                        |
+| [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)               | リーグの対局の組み方と実行順                                       |
+| [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                 | Rating と不確実性の更新方式                                    |
+| [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)      | 確信度と不確実性の算出                                          |
+| [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)           | Kadoka Best の構成の記録形式                                 |
+| [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                 | 再評価の queue、予算付き実行、再開 cursor                          |
+| [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)          | 再評価する局面の優先順位付け                                       |
+| [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)        | 複数のAI backend による再評価と RelabelRecord                  |
+| [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                        | 探索の経路履歴の形式                                           |
+| [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                          | 探索木の保存と再読込の形式                                        |
+| [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                            | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
+| [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                 | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
+| [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                         | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 
 ## 画面（UI）
 
@@ -167,6 +168,27 @@
 | [1.0.0 手動リリース確認チェックリスト](release/1.0.0-manual-checklist.md)                  | RC成果物を手動で確認する手順                 |
 | [リリース前E2E検査](release/RELEASE_E2E.md)                                        | 配布成果物を検査し release blocker を判定する |
 | [リリース前E2E検査の実行手順](release/RELEASE_E2E_RUNBOOK.md)                           | 配布成果物の検査を実行し報告を保存する手順           |
+| 文書                                                                          | 何が分かるか                             |
+| --------------------------------------------------------------------------- | ---------------------------------- |
+| [実装からPRマージまで](development/PR_WORKFLOW.md)                                   | 実装からPRマージまでの手順と完了条件                |
+| [作業単位の一括実行（設計から評価まで）](development/DELIVERY_WORKFLOW.md)                     | 「次」で設計・実装・評価を一括で行う手順と評価ゲート         |
+| [AI 構築キューと並列担当の手順](development/AI_BUILD_QUEUE.md)                           | キューの AI を担当ごとに並列で作る手順と完了の定義        |
+| [欠落リストの一覧（先頭10体）](development/GAP_LISTS.md)                                 | AI 構築キューの先頭10体の欠落リスト（未承認）          |
+| [手法単体AI（Tomiya pure）の構築キュー](development/PURE_TECHNIQUE_AI_QUEUE.md)         | 名前なしの手法単体AI 86件の一覧と判断保留 8件         |
+| [名前なしReference AIの個別設計（#474〜#489）](development/PURE_REFERENCE_AI_DESIGN.md) | 16件の目的・設計・完了条件の転記と欠落リスト            |
+| [名前なし43候補の実装着手仕様と共通契約（#493）](development/PURE_43_CANDIDATE_SPEC.md)         | 第6次・第7次43候補の共通契約と候補ごとの着手仕様・対象Issue |
+| [第1次 Tomiya AI リーグ 参加者名簿](development/FIRST_LEAGUE_ROSTER.md)               | 名前付き101体と名前なし手法単体59体（未実装）の名簿       |
+| [Codex ワークフロー](development/CODEX_WORKFLOW.md)                               | Codex に実装を任せる場面とタスクの形              |
+| [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                          | PRバックログの判断と理由                      |
+| [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md)           | 証明書関連の更新に対する確認結果                   |
+| [ユーザー指示の記録](development/USER_DIRECTIVES.md)                                 | 作業の進め方、モデル配分、リーグと強さの順序の指示          |
+| [コーディング規約（日本語）](development/coding-guidelines.ja.md)                        | 実装規約の正本                            |
+| [Coding Guidelines（英語・補助）](development/coding-guidelines.md)                | 実装規約の英語版（補助翻訳）                     |
+| [常駐AI通信の状況](development/persistent-ai-transport-status.md)                  | 常駐型AIバックエンドの通信の確認結果                |
+| [1.0.0 リリース到達条件](release/1.0.0.md)                                          | 1.0.0 の判定基準                        |
+| [1.0.0 手動リリース確認チェックリスト](release/1.0.0-manual-checklist.md)                  | RC成果物を手動で確認する手順                    |
+| [リリース前E2E検査](release/RELEASE_E2E.md)                                        | 配布成果物を検査し release blocker を判定する    |
+| [リリース前E2E検査の実行手順](release/RELEASE_E2E_RUNBOOK.md)                           | 配布成果物の検査を実行し報告を保存する手順              |
 
 ## Issue カタログ（全 Issue の設計と実装漏れ）
 
