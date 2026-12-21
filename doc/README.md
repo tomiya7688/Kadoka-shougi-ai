@@ -86,6 +86,7 @@
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                         | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)             | データセットプールの偏りを測る指標                                    |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                     | リーグに参加する個体の登録                                        |
+| [シーソー v1](ai/SEESAW_V1.md)                                            | 盤面の左右対称性を追求する公式AI（Issue #369）                        |
 | [鳴（Promotion 特化 AI）v1](ai/MEI_PROMOTION_V1.md)                        | 成りと敵陣侵入の評価、成り/不成の決定、固定条件の着手決定                        |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)               | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                 | Rating と不確実性の更新方式                                    |
@@ -102,6 +103,7 @@
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                 | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                         | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [Gaka v1](ai/tree/GAKA_V1.md)                                         | 盤面を絵として描き、ArtScore で手を選ぶ公式AI（一部未実装）                  |
+| [酒酔いアメーバ v1](ai/SAKEYOI_AMEBA_V1.md)                                  | 駒の個体数を主目的にする公式AIの評価・分析・失敗分類（部分実装）                    |
 
 ## 画面（UI）
 
