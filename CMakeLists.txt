@@ -228,6 +228,32 @@ target_include_directories(kadoka_shogi_preset_checkpoint
 target_link_libraries(kadoka_shogi_preset_checkpoint PUBLIC kadoka_shogi_checkpoint_manager kadoka_shogi_ai_package
                                                             kadoka_shogi_json)
 
+# { 責務: [kadoka_shogi_preset_catalog: Technique Presetと公式AIをID分離で登録し、参考Preset書き出しとcustom AIのAI Pool登録を提供する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_ai_package kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_preset_catalog tools/preset_catalog/src/preset_catalog.cpp)
+
+add_dependencies(kadoka_shogi_preset_catalog kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_preset_catalog PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/preset_catalog/include)
+
+target_link_libraries(kadoka_shogi_preset_catalog PUBLIC kadoka_shogi_ai_package kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_preset_training: Presetの学習テンプレートをTrainer v1の入口で実行し、Preset checkpointとして保存する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_preset_checkpoint kadoka_shogi_trainer_v1 kadoka_shogi_ai_package kadoka_shogi_preset_catalog] }
+add_library(kadoka_shogi_preset_training tools/preset_training/src/preset_training.cpp)
+
+add_dependencies(kadoka_shogi_preset_training kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_preset_training
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/preset_training/include)
+
+target_link_libraries(kadoka_shogi_preset_training PUBLIC kadoka_shogi_preset_checkpoint kadoka_shogi_trainer_v1
+                                                          kadoka_shogi_ai_package kadoka_shogi_preset_catalog)
+
+# { 責務: [preset_cli: PresetをCLIから一覧・表示・組合せ・学習するコマンド], 依存: [kadoka_shogi_preset_catalog kadoka_shogi_preset_training] }
+add_executable(preset_cli tools/preset_catalog/cli/preset_cli.cpp)
+target_link_libraries(preset_cli PRIVATE kadoka_shogi_preset_catalog kadoka_shogi_preset_training)
+
 # { 責務: [kadoka_shogi_training_sample: 経路履歴つき学習sampleの形式・検証・JSON Lines書き出しを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_ai_package kadoka_shogi_json] }
 add_library(kadoka_shogi_training_sample tools/training_sample/src/training_sample.cpp)
@@ -863,10 +889,34 @@ if(BUILD_TESTING)
   target_link_libraries(preset_checkpoint_test PRIVATE kadoka_shogi_preset_checkpoint)
   add_test(NAME preset_checkpoint_test COMMAND preset_checkpoint_test)
 
+  # { 責務: [preset_catalog_test: Preset登録・公式AI分離・参考Preset・custom AI登録をCTestに登録する], 依存: [kadoka_shogi_preset_catalog kadoka_shogi_preset_checkpoint] }
+  add_executable(preset_catalog_test tests/preset_catalog_test.cpp)
+  target_link_libraries(preset_catalog_test PRIVATE kadoka_shogi_preset_catalog kadoka_shogi_preset_checkpoint)
+  add_test(NAME preset_catalog_test COMMAND preset_catalog_test)
+  add_test(NAME preset_cli_list_test COMMAND preset_cli list)
+  add_test(NAME preset_cli_compose_test COMMAND preset_cli compose my-mix alpha-beta mcts-puct)
+  # { 責務: [preset_cli_select_test: GUI の選択結果 JSON から custom AI を CLI で作れることをCTestに登録する], 依存: [preset_cli] }
+  add_test(NAME preset_cli_select_test COMMAND preset_cli select
+                                               ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/preset_selection_sample.json)
+  # { 責務: [preset_cli_config_test: config ファイルの Preset を CLI が読めることをCTestに登録する], 依存: [preset_cli] }
+  add_test(NAME preset_cli_config_test
+           COMMAND preset_cli --config ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/preset_config_sample.json show
+                   sample-tech)
+  # { 責務: [ui_preset_select_test: Preset選択画面の配信と契約JSON生成をCTestに登録する], 依存: [python3 node] }
+  add_test(
+    NAME ui_preset_select_test
+    COMMAND ${Python3_EXECUTABLE} -m unittest ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_preset_select_test.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
   # { 責務: [training_sample_test: 学習sampleのround-trip・不正入力拒否・経路識別・exporterをCTestに登録する], 依存: [kadoka_shogi_training_sample] }
   add_executable(training_sample_test tests/training_sample_test.cpp)
   target_link_libraries(training_sample_test PRIVATE kadoka_shogi_training_sample)
   add_test(NAME training_sample_test COMMAND training_sample_test)
+
+  # { 責務: [preset_training_test: Presetの学習テンプレート実行（trainable限定・続きからの学習・不正入力での不変）をCTestに登録する], 依存: [kadoka_shogi_preset_training] }
+  add_executable(preset_training_test tests/preset_training_test.cpp)
+  target_link_libraries(preset_training_test PRIVATE kadoka_shogi_preset_training)
+  add_test(NAME preset_training_test COMMAND preset_training_test)
 
   # { 責務: [trainer_v1_test: Trainer v1 のpath-aware key・統計・不正入力拒否・JSON Lines集計・checkpoint保存読込をCTestに登録する], 依存: [kadoka_shogi_trainer_v1] }
   add_executable(trainer_v1_test tests/trainer_v1_test.cpp)
