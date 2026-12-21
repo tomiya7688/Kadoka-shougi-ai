@@ -1,5 +1,8 @@
 # Training Checkpoint v1
 
+- 状態: 現行（v1）
+- 最終確認日: 2026-12-05
+
 ## 目的
 
 Training Checkpointは、学習処理を再開するための状態を保存し、読み込み時に学習設定とdatasetの互換性を確認します。特定のtensor libraryやtrainerには依存しません。trainerは重み、optimizer、scheduler、乱数生成器、dataset cursorの各状態をbyte列へencodeして渡します。

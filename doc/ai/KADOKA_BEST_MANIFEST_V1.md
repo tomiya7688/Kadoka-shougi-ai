@@ -1,5 +1,8 @@
 # Kadoka Best 構成manifest v1
 
+- 状態: v1 仕様
+- 最終確認日: 2026-12-05
+
 ## 目的
 
 `kadoka.best_manifest.v1` は、Raw Model、Integrated Model、Full Engineの構成と参照先を保存するJSON形式です。同じ構成から同じ `config_hash` を計算し、AIやpackageを再現する手掛かりを残します。
@@ -27,17 +30,17 @@
 }
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `format` | 固定値 `kadoka.best_manifest.v1` |
-| `layer` | `raw`、`integrated`、`full` のいずれか |
-| `package_version` | この構成packageの版 |
-| `model` | `id` と `version` を持つmodel参照。Rawでは必須 |
-| `checkpoint` | `id` と `version` を持つcheckpoint参照。指定時はmodel参照も必要 |
-| `source_layer`, `target_layer` | 構成の移行元と移行先。指定するときは両方を書く |
-| `components` | evaluation、search、opening、endgame、orchestratorの参照。roleごとに1件まで |
-| `config` | 再現に必要な設定値。v1ではkeyとstring値のobject |
-| `config_hash` | `config` の正規化JSONに対するSHA-256 |
+| Field                          | Meaning                                                       |
+| ------------------------------ | ------------------------------------------------------------- |
+| `format`                       | 固定値 `kadoka.best_manifest.v1`                                 |
+| `layer`                        | `raw`、`integrated`、`full` のいずれか                               |
+| `package_version`              | この構成packageの版                                                 |
+| `model`                        | `id` と `version` を持つmodel参照。Rawでは必須                           |
+| `checkpoint`                   | `id` と `version` を持つcheckpoint参照。指定時はmodel参照も必要               |
+| `source_layer`, `target_layer` | 構成の移行元と移行先。指定するときは両方を書く                                       |
+| `components`                   | evaluation、search、opening、endgame、orchestratorの参照。roleごとに1件まで |
+| `config`                       | 再現に必要な設定値。v1ではkeyとstring値のobject                              |
+| `config_hash`                  | `config` の正規化JSONに対するSHA-256                                  |
 
 ## 検証規則
 
@@ -59,4 +62,3 @@ Hashは構成の再現性確認に使います。modelやpackageの内容完全�
 ## C++ API
 
 `tools/kadoka_best/include/kadoka/best/manifest.hpp` がmanifest型とAPIを提供します。`refresh_config_hash()` で設定変更後にhashを更新し、`validate_manifest()` で検証し、`serialize_manifest()` / `deserialize_manifest()` でJSONとの変換を行います。不正な形式や参照は検証エラーとして拒否します。
-

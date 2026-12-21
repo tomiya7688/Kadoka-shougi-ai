@@ -1,51 +1,59 @@
-# Move Generation Specification
+# 指し手生成の仕様
 
-## Purpose
+- 目的: 擬似合法手生成と合法手生成の2層の責務、公開API、打ち歩詰めの扱いを定めます。
+- 状態: 現行
+- 最終確認日: 2026-12-05
+- 関連: [合法手生成](LEGAL_MOVE_GENERATION.md)、[千日手の裁定](REPETITION_ADJUDICATION.md)
 
-Move generation is intentionally split into two layers so rule correctness can be tested independently from king-safety filtering.
+## 目的と層
 
-## Pseudo-legal layer
+指し手生成は、ルールの正しさを玉の安全性による除外とは独立してテストできるように、意図的に 2 つの層に分けています。
+擬似合法層は、駒の動きや打ちなど盤面だけで決まるルールを扱います。
+玉の安全性や打ち歩詰めは、後の合法層で扱います。
+本文書は、各層の責務、成り域、打ちの対象、テストの指針を定めます。
 
-`generate_pseudo_legal_moves(const Position&)` is responsible for:
+## 擬似合法層
 
-- movement of all normal and promoted pieces
-- board boundaries
-- blocking for sliding pieces
-- rejecting destinations occupied by the moving side
-- captures by movement onto an opponent piece
-- optional promotion when either endpoint is in the promotion zone
-- mandatory promotion for pawn/lance on the final rank and knight on the final two ranks
-- drops from hand onto empty squares
-- rejecting pawn/lance drops on the final rank
-- rejecting knight drops on the final two ranks
-- rejecting nifu (an unpromoted pawn already exists on the same file)
+`generate_pseudo_legal_moves(const Position&)` は、次の処理を担当します。
 
-It is intentionally NOT responsible for:
+- 通常の駒と成り駒のすべての動き
+- 盤面の境界
+- 飛び駒の遮断
+- 移動側の駒がある升への移動の拒否
+- 相手の駒がある升へ動くことによる取り
+- 移動元または移動先が成り域にある場合の任意の成り
+- 歩と香が最終段に到達する場合、および桂が最後の 2 段に到達する場合の必須の成り
+- 持ち駒から空の升への打ち
+- 最終段への歩と香の打ちの拒否
+- 最後の 2 段への桂の打ちの拒否
+- 二歩（同じ筋に成っていない歩がすでにある状態）の拒否
 
-- rejecting moves that leave the moving side's king in check
-- rejecting king moves into check
-- pawn-drop mate (`uchi-fuzume`)
-- repetition or perpetual-check adjudication
+次の処理は、意図的に担当しません。
 
-Those require attack/check or game-history information and belong to later legal-move/adjudication layers.
+- 移動側の玉が王手される手の拒否
+- 玉を王手されている升へ動かす手の拒否
+- 打ち歩詰め（`uchi-fuzume`）
+- 千日手や連続王手の調停
 
-## Promotion zones
+これらには、利きや王手の情報、または対局履歴の情報が必要です。そのため、後の合法手や調停の層が担当します。
 
-With the internal rank convention used by `Square`:
+## 成り域
 
-- Black promotion zone: ranks 1 through 3
-- White promotion zone: ranks 7 through 9
+`Square` の内部の段番号の規約では、次のとおりです。
 
-A promotable board move may promote when either its source or destination is in the moving side's promotion zone.
+- 先手の成り域: 1 段目から 3 段目
+- 後手の成り域: 7 段目から 9 段目
 
-Promotable types are pawn, lance, knight, silver, bishop, and rook. Gold and king never promote. Already promoted pieces never promote again.
+成りの対象となる手は、移動元または移動先のいずれかが移動側の成り域にある場合に成れます。
 
-## Drops
+成りの対象となる駒は、歩、香、桂、銀、角、飛車です。金と玉は成りません。すでに成っている駒は、再び成りません。
 
-Only pawn, lance, knight, silver, gold, bishop, and rook may exist in hand and be dropped.
+## 打ち
 
-Pseudo-legal generation enforces restrictions that can be determined from the current board alone. Pawn-drop mate is deferred until legal move generation because it depends on check and opponent-response analysis.
+持ち駒として存在し、打つことができるのは、歩、香、桂、銀、金、角、飛車のみです。
 
-## Testing guidance
+擬似合法の生成は、現在の盤面だけで判定できる制限を強制します。打ち歩詰めは、王手と相手の応手の分析に依存するため、合法手生成まで保留されます。
 
-Prefer minimal SFEN positions that isolate one rule. Keep each regression position small enough that the expected move count or exact target squares can be understood without a full game record.
+## テストの指針
+
+1 つのルールだけを分離した、最小の SFEN 局面を優先してください。各回帰テストの局面は、完全な棋譜がなくても、期待される手数や正確な移動先を理解できる程度に小さく保ちます。

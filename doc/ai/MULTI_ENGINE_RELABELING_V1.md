@@ -1,5 +1,9 @@
 # Multi-engine Relabeling v1
 
+- 目的: 既存のDatasetサンプルの局面を複数のAI backendで評価し、元レコードを保持したままRelabelRecordとして返す機能を定めます。
+- 状態: 実装済み（テスト付き、CMake に登録済み）
+- 最終確認日: 2026-12-05
+
 ## 目的と利用
 
 この機能は、既存のDatasetサンプルが持つ局面を複数のAI backendへ渡し、評価結果を元レコードを保持したまま追記可能なRelabelRecordとして返します。呼び出し側は返されたrecordをGameRecordやDatasetの追記先へ保存します。元サンプルの値を置換・削除しません。
@@ -31,6 +35,14 @@ RelabelRecordは以下をまとめて返します。
 - 合法手のない局面ではRuntimeはbackendを呼ばず、各評価を `NoLegalMoves` とfailedで記録する
 - Runtimeが返す元Positionは変更せず、各AIは同じ初期局面から評価する
 
-## 完了確認
+## 再評価対象の選択
+
+[再評価Priority Sampler v1](RELABEL_PRIORITY_SAMPLER_V1.md) は、信頼度・disagreementから元サンプルを重複なく選びます。抽選結果のcandidate indexから `RelabelSource` を取得し、この文書の再評価APIへ渡せます。
+
+## バッチ実行
+
+[再評価バッチ実行 v1](RELABEL_BATCH_V1.md) に、queue、予算、保存先と再開cursorの契約を定義します。
+
+## 単一sampleの完了確認
 
 kadoka_relabeler_testは異なる2個のAI出力、元ラベルとprovenanceの保持、途中AI失敗後の継続、重複個体と不足・未設定入力の拒否を検査します。
