@@ -153,9 +153,9 @@
 | [AI 構築キューと並列担当の手順](development/AI_BUILD_QUEUE.md)                           | キューの AI を担当ごとに並列で作る手順と完了の定義     |
 | [欠落リストの一覧（先頭10体）](development/GAP_LISTS.md)                                 | AI 構築キューの先頭10体の欠落リスト（未承認）       |
 | [全公式AIの実装接続仕様と設計欠落レビュー](development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md) | 全公式AIの接続の共通仕様と設計欠落一覧（未承認）       |
-| [手法単体AI（Tomiya pure）の構築キュー](development/PURE_TECHNIQUE_AI_QUEUE.md)         | 名前なしの手法単体AI 86件の一覧と判断保留 8件      |
+| [手法単体AI（Tomiya pure）の構築キュー](development/PURE_TECHNIQUE_AI_QUEUE.md)         | 名前なしの手法単体AI 59件の一覧と判断保留 8件      |
 | [名前なしReference AIの個別設計（#474〜#489）](development/PURE_REFERENCE_AI_DESIGN.md) | 16件の目的・設計・完了条件の転記と欠落リスト         |
-| [第1次 Tomiya AI リーグ 参加者名簿](development/FIRST_LEAGUE_ROSTER.md)               | 名前付き101体と名前なし手法単体59体（未実装）の名簿    |
+| [第1次 Tomiya AI リーグ 参加者名簿](development/FIRST_LEAGUE_ROSTER.md)               | 名前付き103体と名前なし手法単体59体（未実装）の名簿    |
 | [Codex ワークフロー](development/CODEX_WORKFLOW.md)                               | Codex に実装を任せる場面とタスクの形           |
 | [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                          | PRバックログの判断と理由                   |
 | [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md)           | 証明書関連の更新に対する確認結果                |
