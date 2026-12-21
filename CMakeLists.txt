@@ -555,6 +555,21 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_specialty_test COMMAND kadoka_specialty_test)
 endif()
 
+# { 責務: [kadoka_shogi_fear_lab: 恐れ（逃げ恥 #376）の Courage ablation・Pure / Reference 参照実装・Fear ベンチマークを提供する], 依存: [kadoka_shogi_specialty] [kadoka_shogi_risk_search] }
+add_library(kadoka_shogi_fear_lab tools/fear_lab/src/courage_ablation.cpp tools/fear_lab/src/pure_reference.cpp
+                                  tools/fear_lab/src/fear_benchmark.cpp)
+
+target_include_directories(kadoka_shogi_fear_lab PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fear_lab/include)
+
+target_link_libraries(kadoka_shogi_fear_lab PUBLIC kadoka_shogi_specialty kadoka_shogi_risk_search)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_fear_lab_test: Courage ablation の選択・Pure / Reference 参照実装の値と一致・manifest・ベンチマークの集計を検証する], 依存: [kadoka_shogi_fear_lab] }
+  add_executable(kadoka_fear_lab_test tests/fear_lab_test.cpp)
+  target_link_libraries(kadoka_fear_lab_test PRIVATE kadoka_shogi_fear_lab)
+  add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
