@@ -142,8 +142,10 @@ int main() {
         preset_checkpoint::PresetCheckpointStore store(root, exported.manifest, "sha256:x",
                                                        preset_checkpoint::PresetOrigin::official_reference, "");
         check(!store.load().has_value(), "untrained has no checkpoint");
-        check(store.directory().string().find("/users/") != std::string::npos, "reference under users namespace");
-        check(store.directory().string().find("/official/") == std::string::npos, "reference not under official");
+        check(store.directory().generic_string().find("/users/") != std::string::npos,
+              "reference under users namespace");
+        check(store.directory().generic_string().find("/official/") == std::string::npos,
+              "reference not under official");
     }
     std::error_code ec;
     std::filesystem::remove_all(root, ec);
