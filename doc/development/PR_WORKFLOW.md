@@ -53,6 +53,4 @@ gh pr merge <番号> --merge --match-head-commit <検証済みhead SHA>
 
 積み上げPRの親はmerge commitで履歴の祖先関係を残します。別のAPIでマージする場合もexpected head SHAを指定します。baseが途中で進んだ場合は判定をやり直します。マージ後は`main`の新SHAと`push`イベントのCIを確認し、子PRのbaseと状態を更新します。失敗したチェックを無効化してマージしません。
 
-
-
 この手順の情報量を抑えるため、作業メモには目的・参照先・完了条件とSHAだけを残し、長いログや仕様本文は元のIssue、PR、ファイルへリンクします。考え方は[ai-context-reducer](https://github.com/tomiya7688/ai-context-reducer)の「変更に必要なファイルから読む」「共有先の差分を先に確認する」「調査の停止条件を決める」に基づきます。
