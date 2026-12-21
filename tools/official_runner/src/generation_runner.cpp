@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <initializer_list>
 #include <map>
@@ -479,6 +480,15 @@ best::EvaluationSummary parse_evaluation(const Node& node) {
 }
 */
 std::string read_text_file(const std::filesystem::path& path) {
+    // 読み込み前に大きさを検査し、上限を超えるファイルは全文を読まずに拒否する
+    std::error_code size_error;
+    const std::uintmax_t file_size = std::filesystem::file_size(path, size_error);
+    if (size_error) {
+        throw std::runtime_error("cannot open state file");
+    }
+    if (file_size > kMaxStateBytes) {
+        throw std::runtime_error("state file exceeds the size limit");
+    }
     std::ifstream input(path, std::ios::binary);
     if (!input) {
         throw std::runtime_error("cannot open state file");

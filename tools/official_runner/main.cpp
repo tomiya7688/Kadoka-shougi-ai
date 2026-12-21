@@ -16,6 +16,35 @@ namespace {
 /*
 {
   "責務": {
+    "parse_count_option": "非負の整数オプションを解釈し、負の値を拒否する"
+  },
+  "処理": [
+    "先頭の空白を飛ばした最初の文字が '-' なら invalid_argument を送出する",
+    "std::stoull で整数へ変換する"
+  ],
+  "引数": {
+    "name": "オプション名（エラー表示用）",
+    "value": "オプションの文字列"
+  },
+  "戻り値": {
+    "count": "変換した非負の整数"
+  },
+  "エラー": {
+    "std::invalid_argument": "負の値、または整数に変換できない場合"
+  }
+}
+*/
+std::uint64_t parse_count_option(const std::string& name, const std::string& value) {
+    const auto first = value.find_first_not_of(" \t");
+    if (first != std::string::npos && value[first] == '-') {
+        throw std::invalid_argument(name + " must not be negative");
+    }
+    return std::stoull(value);
+}
+
+/*
+{
+  "責務": {
     "usage": "コマンドの使い方を標準エラーへ表示する"
   },
   "処理": [
@@ -151,14 +180,17 @@ int main(int argc, char** argv) {
         kadoka::official::RunnerConfig config;
         config.state_path = options.at("--state");
         config.decision_path = options.at("--decision");
-        config.generation = options.contains("--generation") ? std::stoull(options.at("--generation")) : 1;
+        config.generation =
+            options.contains("--generation") ? parse_count_option("--generation", options.at("--generation")) : 1;
         config.initial_champion.id = options.at("--champion-id");
         config.initial_champion.version = options.at("--champion-version");
         if (options.contains("--min-games-champion")) {
-            config.thresholds.min_games_champion = std::stoull(options.at("--min-games-champion"));
+            config.thresholds.min_games_champion =
+                parse_count_option("--min-games-champion", options.at("--min-games-champion"));
         }
         if (options.contains("--min-games-candidate")) {
-            config.thresholds.min_games_candidate = std::stoull(options.at("--min-games-candidate"));
+            config.thresholds.min_games_candidate =
+                parse_count_option("--min-games-candidate", options.at("--min-games-candidate"));
         }
         if (options.contains("--min-score-rate")) {
             config.thresholds.min_score_rate = std::stod(options.at("--min-score-rate"));

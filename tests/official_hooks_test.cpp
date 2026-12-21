@@ -1,6 +1,8 @@
 #include "kadoka/official/hooks.hpp"
+#include "kadoka/position.hpp"
 #include "kadoka/trainer_v1/trainer_v1.hpp"
 #include "kadoka/training_sample/training_sample.hpp"
+#include "kadoka/usi.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -126,6 +128,25 @@ template <typename Error> void expect_throw(const std::function<void()>& action,
 }
 
 // {
+//   責務: [replay_sfen: 開始局面から USI 着手列を合法手として再生し、到達局面の SFEN を求める],
+//   処理: [1: 開始局面を解析する 2: 各着手を合法手から探して適用する 3: 最終局面を SFEN にする],
+//   引数: [start: 開始局面のSFEN] [moves: USI着手列],
+//   戻り値: [到達局面のSFEN],
+//   エラー: [合法手にない着手があれば std::invalid_argument]
+// }
+std::string replay_sfen(const std::string& start, const std::vector<std::string>& moves) {
+    auto position = kadoka::shogi::Position::from_sfen(start);
+    for (const auto& text : moves) {
+        const auto move = kadoka::shogi::move_from_usi(position, text);
+        if (!move) {
+            throw std::invalid_argument("illegal move in replay: " + text);
+        }
+        position = position.after_move(*move);
+    }
+    return position.to_sfen();
+}
+
+// {
 //   責務: [test_train_hook_saves_checkpoint: train フックが実データを学習し、checkpoint を保存して識別子を返すことを確かめる],
 //   処理: [2件のJSON Linesを作る] [フックを呼ぶ] [返った checkpoint を復元して件数を確かめる],
 //   引数: [],
@@ -135,7 +156,8 @@ void test_train_hook_saves_checkpoint() {
     TempDir dir("kadoka-official-hooks-train");
     const auto data_path = dir.path / "dataset.jsonl";
     write_jsonl(data_path, {make_sample(kAfter7g7f, {"7g7f"}, "w", 1, "7g7f"),
-                            make_sample(kAfter7g7f, {"2g2f", "8c8d", "7g7f"}, "w", 0, "2g2f")});
+                            make_sample(replay_sfen(kStartSfen, {"2g2f", "8c8d", "7g7f"}), {"2g2f", "8c8d", "7g7f"},
+                                        "w", 0, "2g2f")});
 
     const auto hook = kadoka::official::make_trainer_v1_train_hook(dir.path / "checkpoints");
     const std::string dataset_ref = data_path.string();
