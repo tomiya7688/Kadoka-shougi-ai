@@ -617,6 +617,23 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_specialty_test COMMAND kadoka_specialty_test)
 endif()
 
+# { 責務: [kadoka_shogi_seesaw: シーソーの左右対称性（LR MirrorTransform・成分別の対称度・RepairGain）・着手選択・exploiter・対局実験・overlay JSON を提供する], 依存: [kadoka_shogi_specialty] }
+add_library(
+  kadoka_shogi_seesaw
+  tools/specialty/src/seesaw_symmetry.cpp tools/specialty/src/seesaw_policy.cpp
+  tools/specialty/src/seesaw_objective.cpp tools/specialty/src/seesaw_experiment.cpp
+  tools/specialty/src/seesaw_registry.cpp)
+
+target_include_directories(kadoka_shogi_seesaw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/specialty/include)
+
+target_link_libraries(kadoka_shogi_seesaw PUBLIC kadoka_shogi_specialty kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_seesaw_test: シーソーの左右鏡映・成分対称度・RepairGain・着手選択・exploiter・対局実験・overlay JSON を検証する], 依存: [kadoka_shogi_seesaw] }
+  add_executable(kadoka_seesaw_test tests/seesaw_test.cpp)
+  target_link_libraries(kadoka_seesaw_test PRIVATE kadoka_shogi_seesaw)
+  add_test(NAME kadoka_seesaw_test COMMAND kadoka_seesaw_test)
+endif()
 # { 責務: [kadoka_shogi_fear_lab: 恐れ（逃げ恥 #376）の Courage ablation・Pure / Reference 参照実装・Fear ベンチマークを提供する], 依存: [kadoka_shogi_specialty] [kadoka_shogi_risk_search] }
 add_library(kadoka_shogi_fear_lab tools/fear_lab/src/courage_ablation.cpp tools/fear_lab/src/pure_reference.cpp
                                   tools/fear_lab/src/fear_benchmark.cpp)
