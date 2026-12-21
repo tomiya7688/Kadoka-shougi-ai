@@ -265,6 +265,7 @@ target_link_libraries(kadoka_shogi_relabeler
     PUBLIC
         kadoka_shogi_runtime
         kadoka_shogi_best_manifest
+        kadoka_shogi_rating_store
 )
 
 add_executable(kadoka_shogi
