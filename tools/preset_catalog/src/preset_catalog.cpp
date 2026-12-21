@@ -9,6 +9,7 @@
 #include <iterator>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 
 namespace kadoka::shogi::preset_catalog {
 
@@ -320,7 +321,11 @@ void load_preset_config(const std::string& input, PresetCatalog& catalog) {
         if (const js::Node* heavy = item.find("heavy_config")) {
             if (heavy->kind != js::Kind::Object)
                 throw std::invalid_argument("preset config: heavy_config はobjectである必要があります");
-            entry.heavy_config = input.substr(heavy->begin, heavy->end - heavy->begin);
+            // 値の直前の空白（parse_value は空白を飛ばす前の位置から範囲を記録する）を除いて保存する。
+            const std::string_view raw = std::string_view(input).substr(heavy->begin, heavy->end - heavy->begin);
+            const auto first = raw.find_first_not_of(" \t\r\n");
+            const auto last = raw.find_last_not_of(" \t\r\n");
+            entry.heavy_config = std::string(raw.substr(first, last - first + 1));
         }
         staged.register_preset(std::move(entry));
     }

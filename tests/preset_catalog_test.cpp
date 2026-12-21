@@ -182,6 +182,17 @@ int main() {
         preset_catalog::load_preset_config(good, c);
         const auto* e = c.find("cfg-tech");
         check(e != nullptr && e->heavy_config == "{\"k\":100}", "config loads preset with heavy");
+        // 値の直前に空白がある場合も、保存された heavy_config の先頭は '{' であること。
+        const std::string spaced =
+            R"({"schema":"kadoka.preset_config","schema_version":1,"presets":[
+              {"manifest":{"schema":"kadoka.preset_manifest","schema_version":1,"id":"cfg-space","version":"1",
+                "kind":"technique","compatible_games":["shogi"],"required_capabilities":["legal_moves"],
+                "learning":"trainable","config":{"k":1}},"heavy_config": { "depth": 6 }}]})";
+        preset_catalog::PresetCatalog sp;
+        preset_catalog::load_preset_config(spaced, sp);
+        const auto* se = sp.find("cfg-space");
+        check(se != nullptr && !se->heavy_config.empty() && se->heavy_config.front() == '{',
+              "config heavy_config starts with '{' even when preceded by whitespace");
         check(e != nullptr && preset_catalog::can_start_training(e->manifest), "config preset trainable");
         expect_throw([&] { preset_catalog::load_preset_config(good, c); }, "config duplicate id rejected");
         const std::string head = R"({"schema":"kadoka.preset_config","schema_version":1,"presets":[)";
