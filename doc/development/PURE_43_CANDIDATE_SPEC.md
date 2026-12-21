@@ -17,13 +17,13 @@ Issue #493 は、[#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/47
 
 ## 対象
 
-| 区分 | 件数 | 候補 |
-| --- | --- | --- |
-| 第6次 維持 | 13 | continual_learning、decision_transformer、trajectory_transformer、episodic_memory、information_gain_search、meta_learning、novelty_search、quality_diversity、successor_features_gpi、uniform_random、softmax_move_sampling、epsilon_greedy、genetic_programming_evaluator |
-| 第6次 追加照合 | 24 | minimax から nnue まで（候補一覧の 1〜24 行） |
-| 第7次 復活 | 6 | median_rank_random、median_score_random、topk_random、rank_sampling、uncertainty_random、random_branch_point |
+| 区分       | 件数  | 候補                                                                                                                                                                                                                                                             |
+| -------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 第6次 維持   | 13  | continual_learning、decision_transformer、trajectory_transformer、episodic_memory、information_gain_search、meta_learning、novelty_search、quality_diversity、successor_features_gpi、uniform_random、softmax_move_sampling、epsilon_greedy、genetic_programming_evaluator |
+| 第6次 追加照合 | 24  | minimax から nnue まで（候補一覧の 1〜24 行）                                                                                                                                                                                                                               |
+| 第7次 復活   | 6   | median_rank_random、median_score_random、topk_random、rank_sampling、uncertainty_random、random_branch_point                                                                                                                                                        |
 
-識別子は `pure_<手法>` とし、名前は「Tomiya pure <手法名> AI」とします。キャラクター名は付けません。
+識別子は `pure_<手法>` とし、名前は「Tomiya pure \<手法名> AI」とします。キャラクター名は付けません。
 
 ## 共通契約
 
@@ -40,15 +40,15 @@ Issue #493 は、[#473](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/47
 
 Registry の個体 ID は [競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V1.md) の規則で作ります。
 
-| フィールド | 本仕様の扱い | 未決定の扱い |
-| --- | --- | --- |
-| `family` | `pure_<手法>` と同じ ASCII token にします。 | なし |
-| `kind` | 種別の値（`classical`、`experimental` など）を、主担当が登録前に決めます。 | #493 |
-| `layer` | `raw`、`integrated`、`full` のどれにするかを、主担当が登録前に決めます。 | #493 |
-| `model_id`、`model_version` | 学習型は固定 checkpoint の ID と version を入れます。非学習型は Registry が空を拒否するため、扱いを決めます。 | #493 |
-| `search_config_hash` | 探索の preset（深さ、展開数、seed など）を正規化して hash にします。 | なし |
-| `orchestrator_config_hash` | 単独の AI のため、orchestrator の設定を定義するかを決めます。 | #493 |
-| `time_control_config_hash` | 時間制御の設定を正規化して hash にします。 | なし |
+| フィールド                      | 本仕様の扱い                                                                   | 未決定の扱い |
+| -------------------------- | ------------------------------------------------------------------------ | ------ |
+| `family`                   | `pure_<手法>` と同じ ASCII token にします。                                        | なし     |
+| `kind`                     | 種別の値（`classical`、`experimental` など）を、主担当が登録前に決めます。                       | #493   |
+| `layer`                    | `raw`、`integrated`、`full` のどれにするかを、主担当が登録前に決めます。                         | #493   |
+| `model_id`、`model_version` | 学習型は固定 checkpoint の ID と version を入れます。非学習型は Registry が空を拒否するため、扱いを決めます。 | #493   |
+| `search_config_hash`       | 探索の preset（深さ、展開数、seed など）を正規化して hash にします。                              | なし     |
+| `orchestrator_config_hash` | 単独の AI のため、orchestrator の設定を定義するかを決めます。                                  | #493   |
+| `time_control_config_hash` | 時間制御の設定を正規化して hash にします。                                                 | なし     |
 
 ### 学習と評価の契約
 
@@ -85,51 +85,51 @@ Registry の個体 ID は [競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V
 
 「対象 Issue」は、その候補の個別 Issue があればその番号を書きます。ない場合は #473 を対象とし、個別 Issue の作成要否は #493 で判断します。
 
-| 順 | 識別子 | 対象 Issue | 照合・既存設計 | 着手仕様（Issue 本文の要約） |
-| --- | --- | --- | --- | --- |
-| 1 | `pure_minimax` | #473（個別なし。#493） | Negamax を統合 | 固定深さで全合法手を列挙し、手番を反転した negamax と葉評価で選ぶ。小木の正解 fixture で確かめる。 |
-| 2 | `pure_alpha_beta` | #473（個別なし。#493） | [αβ探索 v1](../ai/tree/ALPHA_BETA_SEARCH_V1.md)、PVS と NegaScout は preset | 同じ葉評価と深さで αβ 枝刈りをする。minimax と結果が一致することと、node 数を比較する。 |
-| 3 | `pure_mcts_uct` | #473（個別なし。#493） | なし | 評価は Q+c√(ln N/n)。未訪問の手を優先し、random rollout を使う。根では訪問数が最大の手を選ぶ。 |
-| 4 | `pure_mcts_puct` | #473（個別なし。#493） | 固定 PV model を使うため、model_id が必要 | 評価は Q+cP√N/(1+n)。固定の PV model を使い、合法手の prior を再正規化する。根では訪問数が最大の手を選ぶ。 |
-| 5 | `pure_proof_number_search` | #473（個別なし。#493） | なし | OR ノードは min と sum、AND ノードは sum と min で証明数を更新する。証明が未確定なら通常の評価を fallback にする。証明を checker で検査する。 |
-| 6 | `pure_evaluation` | #473（個別なし。#493） | なし | 固定の特徴重みで評価し、全合法後継の負評価の最大を選ぶ。 |
-| 7 | `pure_policy` | #473（個別なし。#493） | 教師分類と同じ学習 | 合法手のマスクをかけた後の logit の argmax を選ぶ。同点は seed で決める。教師データで分類して学習する。 |
-| 8 | `pure_value` | #473（個別なし。#493） | 対局結果の回帰 | 後継局面の value の負値の最大を選ぶ。対局結果を回帰して学習する。 |
-| 9 | `pure_policy_value` | #473（個別なし。#493） | 固定 PV model | 固定の PV model で、policy により候補の順を決め、value で選ぶ。探索は使わない。 |
-| 10 | `pure_tree` | #473（個別なし。#493） | [Pure Tree v1 永続形式](../ai/tree/PURE_TREE_V1.md) | 履歴の key を付けた node と edge の統計を持つ。保存は atomic にする。空の木のときは fallback を使う。 |
-| 11 | `pure_random_avoid` | #207（RandomAvoid） | #207 と同一かを #493 で判定。[悪手ラベル生成](../training/BAD_MOVE_LABEL_GENERATOR_V1.md) も参照 | 悪手の閾値内の手から一様に選ぶ。閾値内の手がなければ、最小の badness の手を選ぶ。 |
-| 12 | `pure_td_lambda` | #473（個別なし。#493） | なし | V(s) を更新するとき eligibility trace を使う。手番の符号を揃え、終局で reset する。 |
-| 13 | `pure_q_learning` | #473（個別なし。#493） | なし | Q(s,a) を、報酬と相手の手番の負の max Q で更新する。合法手のマスクをかける。 |
-| 14 | `pure_sarsa` | #473（個別なし。#493） | なし | 実際に選んだ次の手の Q を target にする。episode の中では方策を固定する。 |
-| 15 | `pure_dqn` | #473（個別なし。#493） | なし | 合法手のマスク付きの Q head を使う。replay と target network を持ち、terminal をマスクする。 |
-| 16 | `pure_reinforce` | #473（個別なし。#493） | なし | 対局の return と log policy の勾配を使う。合法手のマスクをかけ、baseline は preset ごとに決める。 |
-| 17 | `pure_actor_critic` | #473（個別なし。#493） | なし | policy の損失は advantage、critic は TD target で学習する。entropy は設定で決める。 |
-| 18 | `pure_ppo` | #473（個別なし。#493） | なし | 古い policy との比率を clip する。GAE を使い、合法手のマスクをかける。固定した rollout の batch で学習する。 |
-| 19 | `pure_supervised_policy` | #473（個別なし。#493） | 教師着手 | 教師の着手で CE を最小化する。対局単位で split し、合法手のマスクをかける。top-k 精度を測る。 |
-| 20 | `pure_cfr` | #473（個別なし。#493） | 小木の regret matching を参照 | regret matching と平均戦略を使う。将棋の抽象化を明示する。 |
-| 21 | `pure_muzero` | #473（個別なし。#493） | なし | representation、dynamics、prediction を持つ。latent MCTS を使い、reward、value、policy の unroll 損失で学習する。 |
-| 22 | `pure_alphazero` | #473（個別なし。#493） | なし | 自己対局の MCTS の訪問分布と終局結果を、PV の教師にする。 |
-| 23 | `pure_expert_iteration` | #473（個別なし。#493） | なし | 固定した expert で探索して教師を作る。student を学習し、次の世代の expert にする。 |
-| 24 | `pure_nnue` | #473（個別なし。#493） | なし | 差分の accumulator と整数推論を使う。全再計算と結果が一致することを確かめる。 |
-| 25 | `pure_continual_learning` | #473（#557 と照合） | #557（発展型、統合判定は #493） | 時系列の batch と replay を使う。旧 heldout の忘却を測る。checkpoint は固定する。 |
-| 26 | `pure_decision_transformer` | #473（個別なし。#493） | なし | return-to-go、state、action を因果 token にする。推論時の目標 return は固定する。合法手のマスクをかける。 |
-| 27 | `pure_trajectory_transformer` | #473（個別なし。#493） | なし | 未来の token を自己回帰で生成する。Core で再生して合法性を確かめ、根の手を選ぶ。 |
-| 28 | `pure_episodic_memory` | #473（個別なし。#493） | なし | 履歴の key と embedding の近傍を使う。結果を集計し、未知の局面は fallback にする。 |
-| 29 | `pure_information_gain_search` | #473（#555 と照合） | #555（発展型、統合判定は #493） | 候補の枝の予測の不確実性の減少を、探索の優先度にする。根は基準の value を使う。 |
-| 30 | `pure_meta_learning` | #473（#558 と照合） | #558（発展型、統合判定は #493） | 相手や局面の課題ごとに support と query に分ける。内側で適応し、外側で更新する。評価時に漏洩させない。 |
-| 31 | `pure_novelty_search` | #473（個別なし。#493） | なし | 行動の記述子と archive の距離を fitness にする。対局の勝敗とは別に集計する。 |
-| 32 | `pure_quality_diversity` | #473（#556 と照合） | #556（発展型、統合判定は #493） | 記述子の bin ごとに elite を保存する。探索と品質を分けて、固定の選択方針を使う。 |
-| 33 | `pure_successor_features_gpi` | #473（個別なし。#493） | なし | ψ(s,a) と報酬の重み w の内積を使う。複数の policy の max で合法手を選ぶ。 |
-| 34 | `pure_uniform_random` | #473（個別なし。#493） | なし | 合法手から一様に選ぶ。seed は固定する。頻度を χ² 検定で確かめる。 |
-| 35 | `pure_softmax_move_sampling` | #473（個別なし。#493） | なし | score を T で割った安定な softmax で選ぶ。T は正にする。極限の比較を行う。 |
-| 36 | `pure_epsilon_greedy` | #473（個別なし。#493） | なし | 確率 ε で一様に選ぶ。それ以外は argmax にする。ε=0 と ε=1 で試験する。 |
-| 37 | `pure_genetic_programming_evaluator` | #473（個別なし。#493） | なし | 型付きの AST を使い、保護された演算を持つ。変異と交叉で進化させる。fitness は同じ予算で比べ、Champion を固定する。 |
-| 38 | `pure_median_rank_random` | #473（個別なし。#493） | 第7次の機械的手法 | 評価順位の中央値の K 手から一様に選ぶ。偶数の場合と同点の規約を決める。 |
-| 39 | `pure_median_score_random` | #473（#354 と照合） | #354 Median-Band Random AI（統合判定は #493） | 評価値の中央値から距離の近い K 手から一様に選ぶ。尺度は固定する。 |
-| 40 | `pure_topk_random` | #473（個別なし。#493） | なし | 評価の上位 K 手から一様に選ぶ。K=1 と全手で試験する。 |
-| 41 | `pure_rank_sampling` | #473（個別なし。#493） | なし | 順位 r の重み 1/r を正規化して選ぶ。同順位には同じ重みを与える。 |
-| 42 | `pure_uncertainty_random` | #473（個別なし。#493） | なし | ensemble の分散などの非負の不確実性で重み付けする。全部が 0 のときは一様にする。 |
-| 43 | `pure_random_branch_point` | #473（個別なし。#493） | なし | 探索中の指定した ply や分岐で、seed 付きで抽出する。根の選択とは区別する。 |
+| 順   | 識別子                                  | 対象 Issue          | 照合・既存設計                                                                       | 着手仕様（Issue 本文の要約）                                                                             |
+| --- | ------------------------------------ | ----------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 1   | `pure_minimax`                       | #473（個別なし。#493）   | Negamax を統合                                                                   | 固定深さで全合法手を列挙し、手番を反転した negamax と葉評価で選ぶ。小木の正解 fixture で確かめる。                                    |
+| 2   | `pure_alpha_beta`                    | #473（個別なし。#493）   | [αβ探索 v1](../ai/tree/ALPHA_BETA_SEARCH_V1.md)、PVS と NegaScout は preset        | 同じ葉評価と深さで αβ 枝刈りをする。minimax と結果が一致することと、node 数を比較する。                                          |
+| 3   | `pure_mcts_uct`                      | #473（個別なし。#493）   | なし                                                                            | 評価は Q+c√(ln N/n)。未訪問の手を優先し、random rollout を使う。根では訪問数が最大の手を選ぶ。                                 |
+| 4   | `pure_mcts_puct`                     | #473（個別なし。#493）   | 固定 PV model を使うため、model_id が必要                                                | 評価は Q+cP√N/(1+n)。固定の PV model を使い、合法手の prior を再正規化する。根では訪問数が最大の手を選ぶ。                          |
+| 5   | `pure_proof_number_search`           | #473（個別なし。#493）   | なし                                                                            | OR ノードは min と sum、AND ノードは sum と min で証明数を更新する。証明が未確定なら通常の評価を fallback にする。証明を checker で検査する。 |
+| 6   | `pure_evaluation`                    | #473（個別なし。#493）   | なし                                                                            | 固定の特徴重みで評価し、全合法後継の負評価の最大を選ぶ。                                                                  |
+| 7   | `pure_policy`                        | #473（個別なし。#493）   | 教師分類と同じ学習                                                                     | 合法手のマスクをかけた後の logit の argmax を選ぶ。同点は seed で決める。教師データで分類して学習する。                                |
+| 8   | `pure_value`                         | #473（個別なし。#493）   | 対局結果の回帰                                                                       | 後継局面の value の負値の最大を選ぶ。対局結果を回帰して学習する。                                                          |
+| 9   | `pure_policy_value`                  | #473（個別なし。#493）   | 固定 PV model                                                                   | 固定の PV model で、policy により候補の順を決め、value で選ぶ。探索は使わない。                                           |
+| 10  | `pure_tree`                          | #473（個別なし。#493）   | [Pure Tree v1 永続形式](../ai/tree/PURE_TREE_V1.md)                               | 履歴の key を付けた node と edge の統計を持つ。保存は atomic にする。空の木のときは fallback を使う。                          |
+| 11  | `pure_random_avoid`                  | #207（RandomAvoid） | #207 と同一かを #493 で判定。[悪手ラベル生成](../training/BAD_MOVE_LABEL_GENERATOR_V1.md) も参照 | 悪手の閾値内の手から一様に選ぶ。閾値内の手がなければ、最小の badness の手を選ぶ。                                                 |
+| 12  | `pure_td_lambda`                     | #473（個別なし。#493）   | なし                                                                            | V(s) を更新するとき eligibility trace を使う。手番の符号を揃え、終局で reset する。                                     |
+| 13  | `pure_q_learning`                    | #473（個別なし。#493）   | なし                                                                            | Q(s,a) を、報酬と相手の手番の負の max Q で更新する。合法手のマスクをかける。                                                 |
+| 14  | `pure_sarsa`                         | #473（個別なし。#493）   | なし                                                                            | 実際に選んだ次の手の Q を target にする。episode の中では方策を固定する。                                                |
+| 15  | `pure_dqn`                           | #473（個別なし。#493）   | なし                                                                            | 合法手のマスク付きの Q head を使う。replay と target network を持ち、terminal をマスクする。                            |
+| 16  | `pure_reinforce`                     | #473（個別なし。#493）   | なし                                                                            | 対局の return と log policy の勾配を使う。合法手のマスクをかけ、baseline は preset ごとに決める。                           |
+| 17  | `pure_actor_critic`                  | #473（個別なし。#493）   | なし                                                                            | policy の損失は advantage、critic は TD target で学習する。entropy は設定で決める。                               |
+| 18  | `pure_ppo`                           | #473（個別なし。#493）   | なし                                                                            | 古い policy との比率を clip する。GAE を使い、合法手のマスクをかける。固定した rollout の batch で学習する。                       |
+| 19  | `pure_supervised_policy`             | #473（個別なし。#493）   | 教師着手                                                                          | 教師の着手で CE を最小化する。対局単位で split し、合法手のマスクをかける。top-k 精度を測る。                                       |
+| 20  | `pure_cfr`                           | #473（個別なし。#493）   | 小木の regret matching を参照                                                       | regret matching と平均戦略を使う。将棋の抽象化を明示する。                                                         |
+| 21  | `pure_muzero`                        | #473（個別なし。#493）   | なし                                                                            | representation、dynamics、prediction を持つ。latent MCTS を使い、reward、value、policy の unroll 損失で学習する。  |
+| 22  | `pure_alphazero`                     | #473（個別なし。#493）   | なし                                                                            | 自己対局の MCTS の訪問分布と終局結果を、PV の教師にする。                                                             |
+| 23  | `pure_expert_iteration`              | #473（個別なし。#493）   | なし                                                                            | 固定した expert で探索して教師を作る。student を学習し、次の世代の expert にする。                                         |
+| 24  | `pure_nnue`                          | #473（個別なし。#493）   | なし                                                                            | 差分の accumulator と整数推論を使う。全再計算と結果が一致することを確かめる。                                                 |
+| 25  | `pure_continual_learning`            | #473（#557 と照合）    | #557（発展型、統合判定は #493）                                                          | 時系列の batch と replay を使う。旧 heldout の忘却を測る。checkpoint は固定する。                                    |
+| 26  | `pure_decision_transformer`          | #473（個別なし。#493）   | なし                                                                            | return-to-go、state、action を因果 token にする。推論時の目標 return は固定する。合法手のマスクをかける。                      |
+| 27  | `pure_trajectory_transformer`        | #473（個別なし。#493）   | なし                                                                            | 未来の token を自己回帰で生成する。Core で再生して合法性を確かめ、根の手を選ぶ。                                                |
+| 28  | `pure_episodic_memory`               | #473（個別なし。#493）   | なし                                                                            | 履歴の key と embedding の近傍を使う。結果を集計し、未知の局面は fallback にする。                                        |
+| 29  | `pure_information_gain_search`       | #473（#555 と照合）    | #555（発展型、統合判定は #493）                                                          | 候補の枝の予測の不確実性の減少を、探索の優先度にする。根は基準の value を使う。                                                   |
+| 30  | `pure_meta_learning`                 | #473（#558 と照合）    | #558（発展型、統合判定は #493）                                                          | 相手や局面の課題ごとに support と query に分ける。内側で適応し、外側で更新する。評価時に漏洩させない。                                   |
+| 31  | `pure_novelty_search`                | #473（個別なし。#493）   | なし                                                                            | 行動の記述子と archive の距離を fitness にする。対局の勝敗とは別に集計する。                                               |
+| 32  | `pure_quality_diversity`             | #473（#556 と照合）    | #556（発展型、統合判定は #493）                                                          | 記述子の bin ごとに elite を保存する。探索と品質を分けて、固定の選択方針を使う。                                                |
+| 33  | `pure_successor_features_gpi`        | #473（個別なし。#493）   | なし                                                                            | ψ(s,a) と報酬の重み w の内積を使う。複数の policy の max で合法手を選ぶ。                                              |
+| 34  | `pure_uniform_random`                | #473（個別なし。#493）   | なし                                                                            | 合法手から一様に選ぶ。seed は固定する。頻度を χ² 検定で確かめる。                                                         |
+| 35  | `pure_softmax_move_sampling`         | #473（個別なし。#493）   | なし                                                                            | score を T で割った安定な softmax で選ぶ。T は正にする。極限の比較を行う。                                               |
+| 36  | `pure_epsilon_greedy`                | #473（個別なし。#493）   | なし                                                                            | 確率 ε で一様に選ぶ。それ以外は argmax にする。ε=0 と ε=1 で試験する。                                                 |
+| 37  | `pure_genetic_programming_evaluator` | #473（個別なし。#493）   | なし                                                                            | 型付きの AST を使い、保護された演算を持つ。変異と交叉で進化させる。fitness は同じ予算で比べ、Champion を固定する。                          |
+| 38  | `pure_median_rank_random`            | #473（個別なし。#493）   | 第7次の機械的手法                                                                     | 評価順位の中央値の K 手から一様に選ぶ。偶数の場合と同点の規約を決める。                                                         |
+| 39  | `pure_median_score_random`           | #473（#354 と照合）    | #354 Median-Band Random AI（統合判定は #493）                                        | 評価値の中央値から距離の近い K 手から一様に選ぶ。尺度は固定する。                                                            |
+| 40  | `pure_topk_random`                   | #473（個別なし。#493）   | なし                                                                            | 評価の上位 K 手から一様に選ぶ。K=1 と全手で試験する。                                                                |
+| 41  | `pure_rank_sampling`                 | #473（個別なし。#493）   | なし                                                                            | 順位 r の重み 1/r を正規化して選ぶ。同順位には同じ重みを与える。                                                          |
+| 42  | `pure_uncertainty_random`            | #473（個別なし。#493）   | なし                                                                            | ensemble の分散などの非負の不確実性で重み付けする。全部が 0 のときは一様にする。                                                |
+| 43  | `pure_random_branch_point`           | #473（個別なし。#493）   | なし                                                                            | 探索中の指定した ply や分岐で、seed 付きで抽出する。根の選択とは区別する。                                                    |
 
 ## 未完了（#493）
 
