@@ -3,7 +3,7 @@
 ## 要約
 
 - 目的: selfplay → train → candidate → evaluate → gate → promote の順に公式モデル1世代分の自動更新を実行し、途中で失敗しても失敗した段階から再開できるようにします。
-- 状態: 実装済み。学習（train）は既存の trainer_v1 に接続し、CLI `kadoka_official_generation` で1世代を実行できます。実対局の selfplay と evaluate は未接続です（Issue #69）。[未完了](#未完了)を参照
+- 状態: 実装済み。学習（train）は既存の trainer_v1 に接続し、CLI `kadoka_official_generation` で1世代を実行できます。実対局の selfplay と evaluate は未接続です（Issue #69）。[未完了](#%E6%9C%AA%E5%AE%8C%E4%BA%86)を参照
 - 最終確認日: 2026-12-20
 - 親ページ: [設計書の目次](../README.md)
 - 関連: Issue #69（本件）、[公式モデル昇格ゲート](CHAMPION_GATE.md)（Issue #50）、[Training Recipe](../training/TRAINING_RECIPE_V1.md)（Issue #14）
@@ -25,16 +25,16 @@
 
 ### 構成要素と責務
 
-| 要素 | 役割 |
-| --- | --- |
-| `RunnerHooks` | selfplay・train・evaluate の外部処理を注入する。各段階の実体はここに入る |
-| `make_trainer_v1_train_hook` | train の実体。既存の trainer_v1 で JSON Lines の sample を集計し、checkpoint を保存する |
-| `make_unconnected_selfplay_hook` / `make_unconnected_evaluate_hook` | 未接続の selfplay・evaluate。呼ばれると例外を送出し、段階の失敗として状態に残す（Issue #69） |
-| `kadoka_official_generation`（CLI） | 1世代を1回実行する入口。終了コードで完了（0）・失敗（1）・引数や設定の誤り（2）を返す |
-| `RunnerConfig` | 状態・決定の保存先、世代番号、初期の公式モデル、昇格条件を保持する |
-| `GenerationState` | 世代の進行状況と途中結果を保持する。再開に使う |
-| `OneGenerationRunner` | 段階を順に実行し、各段階の後で状態を原子的に保存する |
-| `serialize_generation_state` / `deserialize_generation_state` | 状態と JSON 文書を相互に変換する。版と整合性を検査する |
+| 要素                                                                  | 役割                                                                   |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `RunnerHooks`                                                       | selfplay・train・evaluate の外部処理を注入する。各段階の実体はここに入る                      |
+| `make_trainer_v1_train_hook`                                        | train の実体。既存の trainer_v1 で JSON Lines の sample を集計し、checkpoint を保存する |
+| `make_unconnected_selfplay_hook` / `make_unconnected_evaluate_hook` | 未接続の selfplay・evaluate。呼ばれると例外を送出し、段階の失敗として状態に残す（Issue #69）          |
+| `kadoka_official_generation`（CLI）                                   | 1世代を1回実行する入口。終了コードで完了（0）・失敗（1）・引数や設定の誤り（2）を返す                        |
+| `RunnerConfig`                                                      | 状態・決定の保存先、世代番号、初期の公式モデル、昇格条件を保持する                                    |
+| `GenerationState`                                                   | 世代の進行状況と途中結果を保持する。再開に使う                                              |
+| `OneGenerationRunner`                                               | 段階を順に実行し、各段階の後で状態を原子的に保存する                                           |
+| `serialize_generation_state` / `deserialize_generation_state`       | 状態と JSON 文書を相互に変換する。版と整合性を検査する                                       |
 
 コードの配置:
 
@@ -46,25 +46,25 @@
 
 段階は次の順で進みます。
 
-| 段階 | 処理 | 保存される出力 |
-| --- | --- | --- |
-| `selfplay` | `hooks.selfplay` で対局データを作り、参照文字列を受け取る | `dataset_ref` |
-| `train` | `hooks.train` で学習し、チェックポイント識別子を受け取る。既定の接続は `make_trainer_v1_train_hook`（後述） | `checkpoint_id` |
-| `candidate` | 候補を作る。ID は `official-gen-<世代>`、版はチェックポイント識別子 | `candidate` |
-| `evaluate` | `hooks.evaluate` で候補と公式を評価し、2つの評価集計を受け取る | `champion_evaluation`・`candidate_evaluation` |
-| `gate` | 既存の `evaluate_champion_gate` で判定し、決定を `decision_path` へ保存する | `outcome` |
-| `promote` | 結果が `promoted` の時だけ、公式モデルを候補へ差し替える | `champion` |
+| 段階          | 処理                                                                          | 保存される出力                                      |
+| ----------- | --------------------------------------------------------------------------- | -------------------------------------------- |
+| `selfplay`  | `hooks.selfplay` で対局データを作り、参照文字列を受け取る                                       | `dataset_ref`                                |
+| `train`     | `hooks.train` で学習し、チェックポイント識別子を受け取る。既定の接続は `make_trainer_v1_train_hook`（後述） | `checkpoint_id`                              |
+| `candidate` | 候補を作る。ID は `official-gen-<世代>`、版はチェックポイント識別子                                | `candidate`                                  |
+| `evaluate`  | `hooks.evaluate` で候補と公式を評価し、2つの評価集計を受け取る                                    | `champion_evaluation`・`candidate_evaluation` |
+| `gate`      | 既存の `evaluate_champion_gate` で判定し、決定を `decision_path` へ保存する                 | `outcome`                                    |
+| `promote`   | 結果が `promoted` の時だけ、公式モデルを候補へ差し替える                                          | `champion`                                   |
 
 各段階の出力が空の時（空のデータ参照、空のチェックポイント識別子など）は、その段階の失敗として扱います。
 
 ### フックの接続状況
 
-| 段階 | 接続先 | 状態 |
-| --- | --- | --- |
-| `selfplay` | 対局実行部品（runtime の headless match）と公式モデルの Engine 生成口の対応付けが無い。対局データの書き出しも未実装 | 未接続（Issue #69）。呼ばれると失敗として記録する |
-| `train` | `make_trainer_v1_train_hook`: `dataset_ref`（JSON Lines のパス）を `add_json_lines` で trainer_v1 へ取り込み、`save_trainer_checkpoint` で保存する。取り込みが0件なら失敗 | 接続済み。`checkpoint_id` は保存された checkpoint のパス |
-| `evaluate` | モデルIDから Engine を生成して対局させ、`tally_match_results` で集計する口が無い | 未接続（Issue #69）。呼ばれると失敗として記録する |
-| `promote` | 外部フックは無い。Runner が状態の `champion` を候補へ差し替える | Runner 内部で完結 |
+| 段階         | 接続先                                                                                                                                          | 状態                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `selfplay` | 対局実行部品（runtime の headless match）と公式モデルの Engine 生成口の対応付けが無い。対局データの書き出しも未実装                                                                    | 未接続（Issue #69）。呼ばれると失敗として記録する              |
+| `train`    | `make_trainer_v1_train_hook`: `dataset_ref`（JSON Lines のパス）を `add_json_lines` で trainer_v1 へ取り込み、`save_trainer_checkpoint` で保存する。取り込みが0件なら失敗 | 接続済み。`checkpoint_id` は保存された checkpoint のパス |
+| `evaluate` | モデルIDから Engine を生成して対局させ、`tally_match_results` で集計する口が無い                                                                                     | 未接続（Issue #69）。呼ばれると失敗として記録する              |
+| `promote`  | 外部フックは無い。Runner が状態の `champion` を候補へ差し替える                                                                                                    | Runner 内部で完結                               |
 
 `selfplay` と `evaluate` が未接続のため、CLI の現状の実行結果は selfplay 段階の失敗です。失敗は状態ファイルに残り、接続後に同じ設定で再実行すると selfplay から再開します。
 
@@ -81,10 +81,10 @@ kadoka_official_generation --state PATH --decision PATH --checkpoint-dir DIR \
 
 ### 昇格結果
 
-| 決定（ゲート） | 結果（`outcome`） | 公式モデル |
-| --- | --- | --- |
-| `promote` | `promoted` | 候補へ差し替える |
-| `keep_champion` | `kept_champion` | 変えない |
+| 決定（ゲート）            | 結果（`outcome`）      | 公式モデル         |
+| ------------------ | ------------------ | ------------- |
+| `promote`          | `promoted`         | 候補へ差し替える      |
+| `keep_champion`    | `kept_champion`    | 変えない          |
 | `needs_more_games` | `needs_more_games` | 変えない（追加対局が必要） |
 
 ゲートが入力を拒否した時（対局数の下限が0など）は、`gate` 段階の失敗です。決定は作らず、`outcome` は `none` のままです。
