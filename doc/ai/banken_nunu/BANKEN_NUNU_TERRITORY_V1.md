@@ -118,9 +118,9 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 次の 4 つを比べ、「定跡ブックのおかげか、専門学習が効いたか」を分けます。
 
 1. 全局面を通常学習した同じ基礎 architecture
-1. OpeningProvider だけを追加したもの
-1. 番犬ヌーヌー
-1. 縄張りの異なる番犬ヌーヌー同士
+2. OpeningProvider だけを追加したもの
+3. 番犬ヌーヌー
+4. 縄張りの異なる番犬ヌーヌー同士
 
 評価指標は `EVALUATION_METRICS` に定義します（in / near / out の勝率、canonical 経路の完走率、逸脱への応答、fallback 使用率、coverage、branch diversity、未見の分岐・相手への性能、一般の勝率、推論時間とメモリ）。閾値は実測後に定義します。
 
