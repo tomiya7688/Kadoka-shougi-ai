@@ -55,7 +55,7 @@
 | [外部エンジン総当たり v1](specifications/EXTERNAL_ENGINE_ROUND_ROBIN_V1.md)            | 取得済みの外部 USI エンジン 4 種の同条件総当たりの強さ比較           |
 | [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                         |
 | [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                   |
-| [TrainingRecord schema v1](specifications/TRAINING_RECORD.md)                      | 学習・評価用レコード（BoardState/GameAux の参照）   |
+| [TrainingRecord schema v1](specifications/TRAINING_RECORD.md)                | 学習・評価用レコード（BoardState/GameAux の参照）          |
 | [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                               |
 
 ## AI パッケージとモデル管理
@@ -85,22 +85,26 @@
 | 文書                                                                    | 何が分かるか                                               |
 | --------------------------------------------------------------------- | ---------------------------------------------------- |
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                         | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
-| [公式モデル 1世代の自動更新 Runner](specifications/OFFICIAL_GENERATION_RUNNER.md) | selfplay・train・evaluate・promote を1世代分つなぎ、失敗後に再開する仕組み |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)             | データセットプールの偏りを測る指標                                    |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                     | リーグに参加する個体の登録                                        |
+| [シーソー v1](ai/SEESAW_V1.md)                                            | 盤面の左右対称性を追求する公式AI（Issue #369）                        |
 | [鳴（Promotion 特化 AI）v1](ai/MEI_PROMOTION_V1.md)                        | 成りと敵陣侵入の評価、成り/不成の決定、固定条件の着手決定                        |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)               | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                 | Rating と不確実性の更新方式                                    |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)      | 確信度と不確実性の算出                                          |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)           | Kadoka Best の構成の記録形式                                 |
+| [メタルスライムのロム v0](ai/ROM_DISENGAGEMENT_V0.md)                           | 接触回避・一方的利益の特徴量と選択規則（#395 の一部）                        |
 | [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                 | 再評価の queue、予算付き実行、再開 cursor                          |
 | [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)          | 再評価する局面の優先順位付け                                       |
 | [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)        | 複数のAI backend による再評価と RelabelRecord                  |
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                        | 探索の経路履歴の形式                                           |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                          | 探索木の保存と再読込の形式                                        |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                            | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
+| [逃げ恥 Courage ablation・Pure/Reference・ベンチマーク v1](ai/FEAR_LAB_V1.md)    | 恐れの強さ別の着手差・参照実装・評価指標の集計                              |
+| [公式モデル 1世代の自動更新 Runner](specifications/OFFICIAL_GENERATION_RUNNER.md) | selfplay・train・evaluate・promote を1世代分つなぎ、失敗後に再開する仕組み |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                 | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                         | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
+| [酒酔いアメーバ v1](ai/SAKEYOI_AMEBA_V1.md)                                  | 駒の個体数を主目的にする公式AIの評価・分析・失敗分類（部分実装）                    |
 
 ## 画面（UI）
 
@@ -110,42 +114,43 @@
 
 ## 学習とデータセット
 
-| 文書                                                                            | 何が分かるか                                            |
-| ----------------------------------------------------------------------------- | ------------------------------------------------- |
-| [Training Parser v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                                        |
-| [公式学習レシピ v1](training/TRAINING_RECIPE_V1.md)                                  | 公式モデルの学習に使った入力と設定の記録形式                            |
-| [持ち時間と探索時間の要件（v1）](development/TIME_CONTROL_V1.md)                            | 1手10秒・持ち時間5分の対局で遅いAIが合法手を返す要件                     |
-| [対局結果ストア v1](specifications/MATCH_RESULT_STORE_V1.md)                         | 対局結果を1行1局で保存し、GameRecord へ参照をつなぐ                  |
-| [かたいやつ用 Dataset Recipe v1](training/KATAI_DATASET_RECIPE_V1.md)               | かたいやつ用の区分と既定重み                                    |
-| [教師データの出所と過学習の防止 v1](training/TRAINING_DATA_SOURCES_V1.md)                    | リーグ対局・生成対局・外部棋譜の扱いと、外部棋譜を正解にしない規則                 |
-| [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                       |
-| [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                             |
-| [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                        |
-| [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback） |
-| [探索戦略の交換可能な境界（UCT・PUCT）（v1）](training/TREE_SEARCH_STRATEGY_V1.md)             | 探索木の子選択を差し替える UCT・PUCT の境界と訪問・価値の更新               |
-| [定跡の候補供給（Opening Provider）と探索候補への戻し（v1）](training/OPENING_PROVIDER_V1.md)     | 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続                       |
-| [評価の統合（Score Fusion）の共通I/Fと加重平均（v1）](training/SCORE_FUSION_V1.md)             | ML評価と手書き評価を候補手スコアへ統合する交換可能なFusion                 |
-| [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                      |
-| [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                        |
-| [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                      |
-| [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                |
-| [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                       |
-| [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                  |
-| [解析記録の作成 v1](training/ANALYSIS_RECORD_V1.md)                                  | games.jsonl から危険手判定用の解析記録を、外部コマンドの数値で作る           |
-| [USI 評価コマンド v1](training/USI_EVAL_COMMAND_V1.md)                              | USI エンジンで局面を評価し、手番側から見た cp を1つ返す（--eval-cmd 用）    |
-| [Learning Cycle Record v1](training/LEARNING_CYCLE_RECORD_V1.md)              | 1回の学習サイクルの記録（データセット・チェックポイント・採用判定）を作る             |
-| [League Learning Trigger v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)          | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）              |
-| [Learning Profile v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）     |
-| [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し               |
-| [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込        |
-| [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                    |
-| [Dataset Splitter v1](training/DATASET_SPLITTER_V1.md)                        | ゲーム単位の学習・検証・テスト分割                                 |
-| [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                             |
-| [Mistake Collector v1](training/MISTAKE_COLLECTOR_V1.md)                      | 安全判定と後続評価の不一致の収集と優先度                              |
-| [Auto Tuning Strategy v1](training/AUTO_TUNING_STRATEGY_V1.md)                | 候補生成（格子・乱数）と最良候補選択の交換可能な戦略                        |
-| [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決                               |
-| [派生Dataset変換器（Transformer）契約](specifications/DATASET_TRANSFORMER.md)          | 派生データセットを作る共通境界                                   |
-| [学習テンプレートRegistry](specifications/TRAINING_TEMPLATE_REGISTRY.md)              | 学習方式の宣言的なテンプレート登録                                 |
+| 文書                                                                            | 何が分かるか                                                            |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [Training Parser v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                                                        |
+| [公式学習レシピ v1](training/TRAINING_RECIPE_V1.md)                                  | 公式モデルの学習に使った入力と設定の記録形式                                            |
+| [持ち時間と探索時間の要件（v1）](development/TIME_CONTROL_V1.md)                            | 1手10秒・持ち時間5分の対局で遅いAIが合法手を返す要件                                     |
+| [対局結果ストア v1](specifications/MATCH_RESULT_STORE_V1.md)                         | 対局結果を1行1局で保存し、GameRecord へ参照をつなぐ                                  |
+| [かたいやつ用 Dataset Recipe v1](training/KATAI_DATASET_RECIPE_V1.md)               | かたいやつ用の区分と既定重み                                                    |
+| [教師データの出所と過学習の防止 v1](training/TRAINING_DATA_SOURCES_V1.md)                    | リーグ対局・生成対局・外部棋譜の扱いと、外部棋譜を正解にしない規則                                 |
+| [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                                       |
+| [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
+| [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
+| [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback）                 |
+| [探索戦略の交換可能な境界（UCT・PUCT）（v1）](training/TREE_SEARCH_STRATEGY_V1.md)             | 探索木の子選択を差し替える UCT・PUCT の境界と訪問・価値の更新                               |
+| [定跡の候補供給（Opening Provider）と探索候補への戻し（v1）](training/OPENING_PROVIDER_V1.md)     | 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続                                       |
+| [評価の統合（Score Fusion）の共通I/Fと加重平均（v1）](training/SCORE_FUSION_V1.md)             | ML評価と手書き評価を候補手スコアへ統合する交換可能なFusion                                 |
+| [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                                      |
+| [後悔を最小化する選択（Minimax Regret）（v1）](training/MINIMAX_REGRET_V1.md)               | 場合ごとの後知恵最善との差を行列にし、最大後悔を最小化する候補手を選ぶ（Core接続・学習の入口・登録まで実装。#323 は後続） |
+| [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
+| [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
+| [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
+| [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                                       |
+| [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                                  |
+| [解析記録の作成 v1](training/ANALYSIS_RECORD_V1.md)                                  | games.jsonl から危険手判定用の解析記録を、外部コマンドの数値で作る                           |
+| [USI 評価コマンド v1](training/USI_EVAL_COMMAND_V1.md)                              | USI エンジンで局面を評価し、手番側から見た cp を1つ返す（--eval-cmd 用）                    |
+| [Learning Cycle Record v1](training/LEARNING_CYCLE_RECORD_V1.md)              | 1回の学習サイクルの記録（データセット・チェックポイント・採用判定）を作る                             |
+| [League Learning Trigger v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)          | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）                              |
+| [Learning Profile v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）                     |
+| [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し                               |
+| [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込                        |
+| [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                                    |
+| [Dataset Splitter v1](training/DATASET_SPLITTER_V1.md)                        | ゲーム単位の学習・検証・テスト分割                                                 |
+| [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                                             |
+| [Mistake Collector v1](training/MISTAKE_COLLECTOR_V1.md)                      | 安全判定と後続評価の不一致の収集と優先度                                              |
+| [Auto Tuning Strategy v1](training/AUTO_TUNING_STRATEGY_V1.md)                | 候補生成（格子・乱数）と最良候補選択の交換可能な戦略                                        |
+| [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決                                               |
+| [派生Dataset変換器（Transformer）契約](specifications/DATASET_TRANSFORMER.md)          | 派生データセットを作る共通境界                                                   |
+| [学習テンプレートRegistry](specifications/TRAINING_TEMPLATE_REGISTRY.md)              | 学習方式の宣言的なテンプレート登録                                                 |
 
 ## 開発・リリース
 
