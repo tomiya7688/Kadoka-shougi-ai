@@ -429,6 +429,35 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
+
+set_target_properties(kadoka_shogi_pure_cma_es PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_cma_es PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+
+# { 責務: [kadoka_shogi_pure_cma_es_engine: CMA-ESの特徴重みで評価し αβ 探索で指す Engine を提供する（Issue #486）], 依存: [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_pure_cma_es_engine tools/pure_cma_es/src/cma_engine.cpp)
+
+set_target_properties(kadoka_shogi_pure_cma_es_engine PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_cma_es_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+
+target_link_libraries(kadoka_shogi_pure_cma_es_engine PUBLIC kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_pure_cma_es_training: 対局スコアの学習・heldout昇格・baseline比較・リーグ登録と対局ログを提供する（Issue #486）], 依存: [kadoka_shogi_pure_cma_es] [kadoka_shogi_pure_cma_es_engine] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_cma_es_training tools/pure_cma_es/src/cma_training.cpp)
+
+set_target_properties(kadoka_shogi_pure_cma_es_training PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_cma_es_training
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+
+target_link_libraries(
+  kadoka_shogi_pure_cma_es_training
+  PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
+         kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
 
@@ -843,6 +872,12 @@ if(BUILD_TESTING)
   add_executable(game_history_test tests/game_history_test.cpp)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME game_history_test COMMAND game_history_test)
+
+  # { 責務: [pure_cma_es_test: CMA-ESの標本・更新・決定性・チェックポイント・AIの合法性・上限・中断・学習・昇格・比較・リーグを検証する（Issue #486）], 依存: [kadoka_shogi_pure_cma_es] [kadoka_shogi_pure_cma_es_engine] [kadoka_shogi_pure_cma_es_training] }
+  add_executable(pure_cma_es_test tests/pure_cma_es_test.cpp)
+  target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
+                                                 kadoka_shogi_pure_cma_es_training)
+  add_test(NAME pure_cma_es_test COMMAND pure_cma_es_test)
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
