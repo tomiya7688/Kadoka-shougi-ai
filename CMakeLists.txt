@@ -377,7 +377,7 @@ target_link_libraries(kadoka_blame PUBLIC kadoka_shogi_bad_move_label)
 add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否を検証する], 依存: [kadoka_blame] }
+  # { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否に加え、悪手ラベルから崩壊イベントへの変換（手数と深刻度の写し、変換後の範囲外深刻度の拒否）を検証する], 依存: [kadoka_blame] }
   add_executable(kadoka_blame_test tests/kadoka_blame_test.cpp)
   target_link_libraries(kadoka_blame_test PRIVATE kadoka_blame)
   add_test(NAME kadoka_blame_test COMMAND kadoka_blame_test)

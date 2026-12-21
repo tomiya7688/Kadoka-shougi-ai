@@ -1,5 +1,6 @@
 #include "kadoka/blame/collapse_from_bad_move.hpp"
 
+#include <cstddef>
 #include <limits>
 #include <stdexcept>
 
