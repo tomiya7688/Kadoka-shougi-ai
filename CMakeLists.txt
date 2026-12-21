@@ -995,3 +995,28 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_release_e2e: 配布成果物を cmake --install で作り、リリース前E2E実行器で検査する ctest を登録する], 依存: [kadoka_shogi] [kadoka_wire_compat] [kadoka_training_smoke] [kadoka_user_model_e2e],
+# 処理: [1: kadoka_release_stage で build-v/release-e2e/stage へ配布成果物を入れる 2: run_release_e2e.sh を stage に対して実行し、失敗を ctest の失敗にする],
+# 補足: [ADR-0001 の却下案（ctest 化）を、#104 の要求により採用。通常の ctest でも実行されるため、実行時間が延びる] }
+if(BUILD_TESTING AND UNIX)
+  set(KADOKA_RELEASE_E2E_STAGE "${CMAKE_BINARY_DIR}/release-e2e/stage")
+  set(KADOKA_RELEASE_E2E_REPORT "${CMAKE_BINARY_DIR}/release-e2e/report")
+
+  # { 責務: [kadoka_release_stage: 配布成果物を stage へ入れる], 処理: [cmake --install を stage 指定で実行する], 引数: [なし], 戻り値: [なし], 副作用: [stage を上書きする] }
+  add_custom_target(kadoka_release_stage
+    COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR} --prefix ${KADOKA_RELEASE_E2E_STAGE}
+    COMMENT "リリース前E2E用の配布成果物を作成")
+  add_dependencies(kadoka_release_stage kadoka_shogi kadoka_wire_compat kadoka_training_smoke kadoka_user_model_e2e)
+
+  # 配布成果物の作成を ctest の前段として実行する（fixture で依存付け）。
+  add_test(NAME kadoka_release_stage
+           COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target kadoka_release_stage)
+  set_tests_properties(kadoka_release_stage PROPERTIES FIXTURES_SETUP kadoka_release_stage LABELS release-e2e)
+
+  # { 責務: [kadoka_release_e2e: 配布成果物に対するリリース前E2E検査を ctest として実行する], 処理: [run_release_e2e.sh を stage と report で実行し、release blocker があれば失敗にする], 引数: [stage: 配布成果物, report: 報告先], 戻り値: [終了コード 0 で合格、1 で不合格] }
+  add_test(NAME kadoka_release_e2e
+           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/release_e2e/run_release_e2e.sh
+                   ${KADOKA_RELEASE_E2E_STAGE} ${KADOKA_RELEASE_E2E_REPORT})
+  set_tests_properties(kadoka_release_e2e PROPERTIES FIXTURES_REQUIRED kadoka_release_stage LABELS release-e2e)
+endif()
