@@ -1115,6 +1115,25 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_attack_route_core_test COMMAND kadoka_attack_route_core_test)
 endif()
 
+# { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
+add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
+                             tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
+
+add_dependencies(kadoka_shogi_rom kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_rom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rom/include)
+
+target_link_libraries(kadoka_shogi_rom PUBLIC kadoka_shogi_core kadoka_shogi_specialty)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_rom_test: ロム v0 の接触・一方的利益・離脱・評価・選択規則・RomEngine の振る舞いを検証する], 依存: [kadoka_shogi_rom] }
+  add_executable(kadoka_rom_test tests/rom_test.cpp)
+  target_link_libraries(kadoka_rom_test PRIVATE kadoka_shogi_rom)
+  add_test(NAME kadoka_rom_test COMMAND kadoka_rom_test)
+endif()
+
+# { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
+target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
 # { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_mei_promotion tools/mei_promotion/src/mei_promotion.cpp)
 
