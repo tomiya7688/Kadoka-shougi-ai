@@ -10,12 +10,12 @@
 
 ## 境界
 
-| 境界 | 役割 | v1 の実体 |
-| --- | --- | --- |
-| `RootScorer` | 候補手を評価し scale/weight/confidence 付きの統合入力にする | `AlphaBetaScorer`（既存 `Evaluator` + `AlphaBetaSearch`）。ML/NNUE value は `NnueValuePrior`（PriorProvider）として実装済み（下記） |
-| `PriorProvider` | 定跡・ML policy 由来の候補 prior を返す | I/F のみ。実体は未実装（#16 後続段階） |
-| `ScoreFusion` | scale 正規化と weight×confidence による統合 | 既存 `WeightedFusion` |
-| `MoveSelector` | 最終選択 | 既存 `ArgmaxSelector` / `NearBestRandomizer` |
+| 境界              | 役割                                         | v1 の実体                                                                                                           |
+| --------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `RootScorer`    | 候補手を評価し scale/weight/confidence 付きの統合入力にする | `AlphaBetaScorer`（既存 `Evaluator` + `AlphaBetaSearch`）。ML/NNUE value は `NnueValuePrior`（PriorProvider）として実装済み（下記） |
+| `PriorProvider` | 定跡・ML policy 由来の候補 prior を返す               | I/F のみ。実体は未実装（#16 後続段階）                                                                                          |
+| `ScoreFusion`   | scale 正規化と weight×confidence による統合         | 既存 `WeightedFusion`                                                                                              |
+| `MoveSelector`  | 最終選択                                       | 既存 `ArgmaxSelector` / `NearBestRandomizer`                                                                       |
 
 Expert・Novelty・Scout 等の専門AIは main に実体がありません。`RootScorer` / `PriorProvider` を実装する差し替え部品として接続する予定で、実体は #16 の後続段階で扱います。
 
@@ -35,11 +35,11 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 `SearchStopGate`（`tools/merry_slime/include/kadoka/merry_slime/stop_gate.hpp`）が `SearchLimits::time_limit` と `StopRuleConfig`（推論回数上限・確信度停止）を `ai_package::InferenceStopPolicy` へ写します。候補を評価する前に `check(推論回数, 確信度)` を呼び、停止なら種別に応じて `stop_reason` を記録して打ち切ります。停止理由は次のとおりです。
 
-| 種別 | stop_reason | 判定 |
-| --- | --- | --- |
-| 時間 | `time_limit` | `SearchLimits::time_limit`（budget）。時計は `steady_millisecond_clock()` で、テストでは差し替えます |
-| 推論回数 | `inference_limit` | 評価を試みた候補数が `inference_limit` に達したら停止します |
-| 確信度 | `confidence` | 確信度が `threshold` 以上で `consecutive_checks` 回連続したら停止します |
+| 種別   | stop_reason       | 判定                                                                                |
+| ---- | ----------------- | --------------------------------------------------------------------------------- |
+| 時間   | `time_limit`      | `SearchLimits::time_limit`（budget）。時計は `steady_millisecond_clock()` で、テストでは差し替えます |
+| 推論回数 | `inference_limit` | 評価を試みた候補数が `inference_limit` に達したら停止します                                           |
+| 確信度  | `confidence`      | 確信度が `threshold` 以上で `consecutive_checks` 回連続したら停止します                             |
 
 有効な条件が1つも無ければ判定器を作らず、常に継続します。
 
