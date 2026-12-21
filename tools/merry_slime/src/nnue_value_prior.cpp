@@ -95,7 +95,14 @@ NnueWeights NnueWeights::load_file(const std::string& path) {
 // }
 void NnueWeights::save(std::ostream& out) const {
     validate();
-    out.precision(std::numeric_limits<float>::max_digits10);
+    // 呼び出し側のprecisionを関数終了時（例外時を含む）に元へ戻すRAIIの保存器。
+    struct PrecisionRestorer {
+        std::ostream& stream;
+        std::streamsize saved;
+        ~PrecisionRestorer() {
+            stream.precision(saved);
+        }
+    } restorer{out, out.precision(std::numeric_limits<float>::max_digits10)};
     out << kMagic << ' ' << hidden << '\n';
     for (const auto* v : {&hidden_bias, &feature_weights, &output_weights}) {
         for (const float x : *v)

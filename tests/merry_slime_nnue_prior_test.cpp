@@ -91,9 +91,9 @@ void test_roundtrip_and_invalid() {
 }
 
 // {
-//   責務: [test_symmetry: 評価の再現性と、着手による値の変化を確かめる]
+//   責務: [test_reproducibility: 評価の再現性と、着手による値の変化を確かめる]
 // }
-void test_symmetry() {
+void test_reproducibility() {
     const NnueValue value(make_weights(8));
     const auto pos = shogi::Position::startpos();
     const auto moves = shogi::generate_legal_moves(pos);
@@ -157,7 +157,7 @@ void test_determinism() {
 int main() {
     try {
         test_roundtrip_and_invalid();
-        test_symmetry();
+        test_reproducibility();
         test_determinism();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
