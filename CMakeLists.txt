@@ -429,6 +429,35 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
+
+set_target_properties(kadoka_shogi_pure_cma_es PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_cma_es PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+
+# { 責務: [kadoka_shogi_pure_cma_es_engine: CMA-ESの特徴重みで評価し αβ 探索で指す Engine を提供する（Issue #486）], 依存: [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_pure_cma_es_engine tools/pure_cma_es/src/cma_engine.cpp)
+
+set_target_properties(kadoka_shogi_pure_cma_es_engine PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_cma_es_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+
+target_link_libraries(kadoka_shogi_pure_cma_es_engine PUBLIC kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_pure_cma_es_training: 対局スコアの学習・heldout昇格・baseline比較・リーグ登録と対局ログを提供する（Issue #486）], 依存: [kadoka_shogi_pure_cma_es] [kadoka_shogi_pure_cma_es_engine] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_cma_es_training tools/pure_cma_es/src/cma_training.cpp)
+
+set_target_properties(kadoka_shogi_pure_cma_es_training PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_cma_es_training
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+
+target_link_libraries(
+  kadoka_shogi_pure_cma_es_training
+  PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
+         kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
 
@@ -468,6 +497,39 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_usi_go_time_test PRIVATE kadoka_shogi_core)
   add_test(NAME kadoka_usi_go_time_test COMMAND kadoka_usi_go_time_test)
 endif()
+
+# { 責務: [kadoka_shogi_population: 酒酔いアメーバ（#325）の個体数評価・捕獲分析・Population探索・telemetry・失敗分類を提供する], 依存: [kadoka_shogi_alpha_beta] }
+add_library(
+  kadoka_shogi_population
+  tools/population/src/population.cpp
+  tools/population/src/capture_analysis.cpp
+  tools/population/src/population_search.cpp
+  tools/population/src/telemetry.cpp
+  tools/population/src/pvs_search.cpp
+  tools/population/src/capture_chain.cpp
+  tools/population/src/learned_evaluator.cpp
+  tools/population/src/engine.cpp
+  tools/population/src/analysis_records.cpp
+  tools/population/src/registration.cpp)
+
+target_include_directories(kadoka_shogi_population PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/population/include)
+
+target_link_libraries(kadoka_shogi_population PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_sakeyoi_ameba_test: 個体数の二重計上なし・捕獲分析・Population探索の詰み優先・telemetry・失敗分類・設定identityを検証する], 依存: [kadoka_shogi_population] }
+  add_executable(kadoka_sakeyoi_ameba_test tests/sakeyoi_ameba_test.cpp)
+  target_link_libraries(kadoka_sakeyoi_ameba_test PRIVATE kadoka_shogi_population)
+  add_test(NAME kadoka_sakeyoi_ameba_test COMMAND kadoka_sakeyoi_ameba_test)
+endif()
+
+# { 責務: [kadoka_population_dataset: 酒酔いアメーバの個体数予測の学習データ（JSON Lines）を局単位の乱数で作る外部コマンド], 依存: [kadoka_shogi_population] }
+add_executable(kadoka_population_dataset tools/population/app/dataset_main.cpp)
+target_link_libraries(kadoka_population_dataset PRIVATE kadoka_shogi_population)
+
+# { 責務: [kadoka_population_match: 酒酔いアメーバの変種を駒価値の基準と対局させ、League 指標を出す外部コマンド], 依存: [kadoka_shogi_population] }
+add_executable(kadoka_population_match tools/population/app/match_main.cpp)
+target_link_libraries(kadoka_population_match PRIVATE kadoka_shogi_population)
 
 # { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp
@@ -555,6 +617,23 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_specialty_test COMMAND kadoka_specialty_test)
 endif()
 
+# { 責務: [kadoka_shogi_seesaw: シーソーの左右対称性（LR MirrorTransform・成分別の対称度・RepairGain）・着手選択・exploiter・対局実験・overlay JSON を提供する], 依存: [kadoka_shogi_specialty] }
+add_library(
+  kadoka_shogi_seesaw
+  tools/specialty/src/seesaw_symmetry.cpp tools/specialty/src/seesaw_policy.cpp
+  tools/specialty/src/seesaw_objective.cpp tools/specialty/src/seesaw_experiment.cpp
+  tools/specialty/src/seesaw_registry.cpp)
+
+target_include_directories(kadoka_shogi_seesaw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/specialty/include)
+
+target_link_libraries(kadoka_shogi_seesaw PUBLIC kadoka_shogi_specialty kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_seesaw_test: シーソーの左右鏡映・成分対称度・RepairGain・着手選択・exploiter・対局実験・overlay JSON を検証する], 依存: [kadoka_shogi_seesaw] }
+  add_executable(kadoka_seesaw_test tests/seesaw_test.cpp)
+  target_link_libraries(kadoka_seesaw_test PRIVATE kadoka_shogi_seesaw)
+  add_test(NAME kadoka_seesaw_test COMMAND kadoka_seesaw_test)
+endif()
 # { 責務: [kadoka_shogi_fear_lab: 恐れ（逃げ恥 #376）の Courage ablation・Pure / Reference 参照実装・Fear ベンチマークを提供する], 依存: [kadoka_shogi_specialty] [kadoka_shogi_risk_search] }
 add_library(kadoka_shogi_fear_lab tools/fear_lab/src/courage_ablation.cpp tools/fear_lab/src/pure_reference.cpp
                                   tools/fear_lab/src/fear_benchmark.cpp)
@@ -810,6 +889,12 @@ if(BUILD_TESTING)
   add_executable(game_history_test tests/game_history_test.cpp)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME game_history_test COMMAND game_history_test)
+
+  # { 責務: [pure_cma_es_test: CMA-ESの標本・更新・決定性・チェックポイント・AIの合法性・上限・中断・学習・昇格・比較・リーグを検証する（Issue #486）], 依存: [kadoka_shogi_pure_cma_es] [kadoka_shogi_pure_cma_es_engine] [kadoka_shogi_pure_cma_es_training] }
+  add_executable(pure_cma_es_test tests/pure_cma_es_test.cpp)
+  target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
+                                                 kadoka_shogi_pure_cma_es_training)
+  add_test(NAME pure_cma_es_test COMMAND pure_cma_es_test)
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
