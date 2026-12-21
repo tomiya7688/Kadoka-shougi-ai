@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -50,8 +51,8 @@ void source_names_round_trip() {
     }
     assert(tree_source_name(TreeSource::self) == "self");
     assert(tree_source_name(TreeSource::imported_model) == "imported_model");
-    expect_invalid([] { parse_tree_source("unknown"); });
-    expect_invalid([] { parse_tree_source(""); });
+    expect_invalid([] { return parse_tree_source("unknown"); });
+    expect_invalid([] { return parse_tree_source(""); });
 }
 
 // 処理: 出所別の統計が混ざらず、集計APIが全出所の合計を返すことを確認する。
@@ -168,15 +169,46 @@ void legacy_format_loads_with_empty_source_stats() {
 // 処理: 出所別統計レコードの不正な入力を拒否することを確認する。
 void invalid_source_records_are_rejected() {
     const std::string header = "KADOKA_PURE_TREE\t1\nROOT\troot\nNODE\troot\tpos-root\tpath\t0\t0\t0\t0\t0\n";
-    expect_invalid([&header] { deserialize_pure_tree(header + "NODE_SOURCE\tmissing\tself\t1\t1\t0\t1\n"); });
-    expect_invalid([&header] { deserialize_pure_tree(header + "NODE_SOURCE\troot\tunknown\t1\t1\t0\t1\n"); });
-    expect_invalid([&header] { deserialize_pure_tree(header + "NODE_SOURCE\troot\tself\t1\t1\t0\n"); });
+    expect_invalid([&header] { return deserialize_pure_tree(header + "NODE_SOURCE\tmissing\tself\t1\t1\t0\t1\n"); });
+    expect_invalid([&header] { return deserialize_pure_tree(header + "NODE_SOURCE\troot\tunknown\t1\t1\t0\t1\n"); });
+    expect_invalid([&header] { return deserialize_pure_tree(header + "NODE_SOURCE\troot\tself\t1\t1\t0\n"); });
     expect_invalid([&header] {
-        deserialize_pure_tree(header + "NODE_SOURCE\troot\tself\t1\t1\t0\t1\n"
-                                       "NODE_SOURCE\troot\tself\t1\t1\t0\t1\n");
+        return deserialize_pure_tree(header + "NODE_SOURCE\troot\tself\t1\t1\t0\t1\n"
+                                              "NODE_SOURCE\troot\tself\t1\t1\t0\t1\n");
     });
-    expect_invalid([&header] { deserialize_pure_tree(header + "EDGE_SOURCE\tmissing\tself\t1\t1\t0\t1\n"); });
-    expect_invalid([&header] { deserialize_pure_tree(header + "NODE_SOURCE\troot\tself\t1\t2\t0\t1\n"); });
+    expect_invalid([&header] { return deserialize_pure_tree(header + "EDGE_SOURCE\tmissing\tself\t1\t1\t0\t1\n"); });
+    expect_invalid([&header] { return deserialize_pure_tree(header + "NODE_SOURCE\troot\tself\t1\t2\t0\t1\n"); });
+}
+
+// 処理: 訪問回数0の出所行を、ノードと辺の両方で読込時に拒否することを確認する。保存側は0の出所を省略する。
+void zero_visit_source_records_are_rejected() {
+    const std::string body = "KADOKA_PURE_TREE\t1\nROOT\troot\n"
+                             "NODE\troot\tpos-root\tpath\t0\t0\t0\t0\t0\n"
+                             "NODE\tchild\tpos-child\tpath\t0\t0\t0\t0\t0\n"
+                             "EDGE\tedge-1\troot\tchild\t7g7f\t0\t0\t0\t0\t0\n";
+    expect_invalid([&body] { return deserialize_pure_tree(body + "NODE_SOURCE\troot\tself\t0\t0\t0\t0\n"); });
+    expect_invalid([&body] { return deserialize_pure_tree(body + "EDGE_SOURCE\tedge-1\tleague\t0\t0\t0\t0\n"); });
+    // 対照: 訪問回数が1以上の同じ構成は受理する
+    const PureTree accepted = deserialize_pure_tree(body + "EDGE_SOURCE\tedge-1\tleague\t1\t0\t0\t0.5\n");
+    assert(accepted.edges().front().source_stats[static_cast<std::size_t>(TreeSource::league)].visits == 1);
+}
+
+// 処理: 出所別の件数合計が uint64 の上限を超える場合に std::overflow_error を送出し、上限ちょうどは受理することを確認する。
+void aggregate_rejects_count_overflow() {
+    constexpr std::uint64_t kMax = std::numeric_limits<std::uint64_t>::max();
+    SourceStatsTable table{};
+    table[static_cast<std::size_t>(TreeSource::self)] = SourceStats{kMax, 0, 0, 0.0};
+    table[static_cast<std::size_t>(TreeSource::league)] = SourceStats{1, 0, 0, 0.0};
+    bool overflowed = false;
+    try {
+        static_cast<void>(aggregate_source_stats(table));
+    } catch (const std::overflow_error&) {
+        overflowed = true;
+    }
+    assert(overflowed);
+    // 境界: 合計がちょうど上限の場合は溢れとみなさない
+    table[static_cast<std::size_t>(TreeSource::league)] = SourceStats{0, 0, 0, 0.0};
+    assert(aggregate_source_stats(table).visits == kMax);
 }
 
 } // namespace
@@ -188,5 +220,7 @@ int main() {
     source_stats_persist_and_reload();
     legacy_format_loads_with_empty_source_stats();
     invalid_source_records_are_rejected();
+    zero_visit_source_records_are_rejected();
+    aggregate_rejects_count_overflow();
     return 0;
 }

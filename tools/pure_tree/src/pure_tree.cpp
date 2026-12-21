@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <iterator>
@@ -445,6 +446,33 @@ void validate_source_stats(const SourceStatsTable& table) {
 /*
 {
   責務: [
+    add_checked_count: 件数の加算を溢れ検査付きで行う
+  ]
+  処理: [
+    1: 加算後の値が uint64 の上限を超えるか確認する
+    2: 溢れなければ加算結果を返す
+  ]
+  引数: [
+    total: 現在の合計 value: 加える件数
+  ]
+  戻り値: [
+    1: 加算後の件数
+  ]
+  エラー: [
+    1: 溢れる場合は std::overflow_error を送出する
+  ]
+}
+*/
+std::uint64_t add_checked_count(std::uint64_t total, std::uint64_t value) {
+    if (value > std::numeric_limits<std::uint64_t>::max() - total) {
+        throw std::overflow_error("source stats count overflow");
+    }
+    return total + value;
+}
+
+/*
+{
+  責務: [
     write_source_records: 訪問回数のある出所の統計を1出所1行で書き出す
   ]
   処理: [
@@ -551,14 +579,17 @@ TreeSource parse_tree_source(std::string_view name) {
   戻り値: [
     1: 全出所の合計
   ]
+  エラー: [
+    1: 件数の合計が uint64 の上限を超える場合は std::overflow_error を送出する
+  ]
 }
 */
 SourceStats aggregate_source_stats(const SourceStatsTable& table) {
     SourceStats total{};
     for (const SourceStats& stats : table) {
-        total.visits += stats.visits;
-        total.wins += stats.wins;
-        total.losses += stats.losses;
+        total.visits = add_checked_count(total.visits, stats.visits);
+        total.wins = add_checked_count(total.wins, stats.wins);
+        total.losses = add_checked_count(total.losses, stats.losses);
         total.value_sum += stats.value_sum;
     }
     return total;
@@ -1034,6 +1065,10 @@ PureTree deserialize_pure_tree(std::string_view data) {
     std::unordered_set<std::string> source_keys;
     for (const PendingSource& pending : pending_sources) {
         try {
+            // 保存は訪問回数0の出所を省略するため、0の出所行は保存形式に存在しない
+            if (pending.stats.visits == 0) {
+                throw std::invalid_argument("source stats with zero visits must be omitted");
+            }
             const std::string_view kind = pending.is_edge ? "edge" : "node";
             if (!source_keys
                      .insert(identity_key(identity_key(kind, pending.owner_id), tree_source_name(pending.source)))
