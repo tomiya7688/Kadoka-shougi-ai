@@ -805,6 +805,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_tree_test PRIVATE -UNDEBUG)
   endif()
 
+  # { 責務: [pure_tree_source_stats_test: 出所別統計の分離・集計・保存と従来形式の読込を検証する], 依存: [kadoka_shogi_pure_tree] }
+  add_executable(pure_tree_source_stats_test tests/pure_tree_source_stats_test.cpp)
+  target_link_libraries(pure_tree_source_stats_test PRIVATE kadoka_shogi_pure_tree)
+  add_test(NAME pure_tree_source_stats_test COMMAND pure_tree_source_stats_test)
+  if(MSVC)
+    target_compile_options(pure_tree_source_stats_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_tree_source_stats_test PRIVATE -UNDEBUG)
+  endif()
+
   # { 責務: [kadoka_pure_best_first_search_test: 合成木でのminimax一致・符号・終局優先・予算・時間・取り消し・決定性を検証する], 依存: [標準ライブラリのみ] }
   add_executable(kadoka_pure_best_first_search_test tests/pure_best_first_search_test.cpp)
   target_link_libraries(kadoka_pure_best_first_search_test PRIVATE kadoka_shogi_pure_best_first)
