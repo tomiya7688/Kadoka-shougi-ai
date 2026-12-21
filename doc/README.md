@@ -87,6 +87,7 @@
 | [公式モデル 1世代の自動更新 Runner](specifications/OFFICIAL_GENERATION_RUNNER.md) | selfplay・train・evaluate・promote を1世代分つなぎ、失敗後に再開する仕組み |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)             | データセットプールの偏りを測る指標                                    |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                     | リーグに参加する個体の登録                                        |
+| [鳴（Promotion 特化 AI）v1](ai/MEI_PROMOTION_V1.md)                        | 成りと敵陣侵入の評価、成り/不成の決定、固定条件の着手決定                        |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)               | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                 | Rating と不確実性の更新方式                                    |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)      | 確信度と不確実性の算出                                          |
