@@ -26,6 +26,9 @@
 | Player API | 初期局面の観測を JSON へ往復させ、作成モデルに1手を指させ、その手を `PlayerAction` の JSON にする                  | 観測と行動の JSON が解析でき、手が適用される |
 | 対局         | 作成モデルを先手、参照相手を後手として、最大40手で対局する                                                   | 1手以上を返し、不正な手が0件である        |
 | 履歴         | 開始局面と終局局面を `kadoka.board_state` の JSONL で書き出し、読み直す                               | 2件が往復し、局面（sfen）が一致する      |
+| 不正手の継続 | 作成モデルの初回の手を盤上にない不正手に差し替え、`tests/user_model_e2e_smoke_test.cpp` で確かめる                   | 不正手は `IllegalMove` で拒否され、局面が変わらず、以後4手を交互に指せる |
+
+`user_model_e2e_smoke_test` は CTest に `user_model_e2e_smoke_test` として登録し、`kadoka_user_model_e2e` と同じ固定データを使います。作成・登録・読込を含み、CI の時間内（数十ミリ秒）に終わります。
 
 ## 失敗時の扱い
 

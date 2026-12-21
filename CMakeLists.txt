@@ -910,6 +910,17 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
+  # { 責務: [user_model_e2e_smoke_test: 作成→登録→読込したモデルが不正手の後も対局を継続できることをCTestに登録する], 依存: [kadoka_rule_check]
+  # [kadoka_shogi_user_model_e2e] }
+  add_executable(user_model_e2e_smoke_test tests/user_model_e2e_smoke_test.cpp)
+  add_dependencies(user_model_e2e_smoke_test kadoka_rule_check)
+  target_link_libraries(user_model_e2e_smoke_test PRIVATE kadoka_shogi_user_model_e2e)
+  add_test(NAME user_model_e2e_smoke_test
+           COMMAND user_model_e2e_smoke_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/user_model_e2e
+                   ${CMAKE_BINARY_DIR}/user_model_e2e_smoke_work)
+endif()
+
+if(BUILD_TESTING)
   add_executable(semantic_action_test tests/semantic_action_test.cpp)
   target_link_libraries(semantic_action_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME semantic_action_test COMMAND semantic_action_test)
