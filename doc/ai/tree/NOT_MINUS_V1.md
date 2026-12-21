@@ -219,8 +219,8 @@ AIの方式を比べる開発者と、対局の記録を再現したい開発者
 
 ### Pure / Reference の扱い
 
-- 公式: `pure_first_nonnegative_v1`、`pure_zero_threshold_accept_v1`、`pure_random_order_satisficing_v1`、`pure_threshold_proving_search_v1`。
-- 既存の `kPureReferenceName` は「原手法の再現」として残し、別名の3つは同じ方式の別名として扱いません（別の方式として実装します）。
+- 公式名（参照版）: `pure_first_nonnegative_v1` の1つだけです。既存の `kPureReferenceName` はこの名前を指し、「原手法の再現」として残します。
+- 別名の3つ: `pure_zero_threshold_accept_v1`、`pure_random_order_satisficing_v1`、`pure_threshold_proving_search_v1`。公式名の別名としては扱いません。同じ方式ではなく、別の方式として実装します（v1 では未実装です）。
 
 ### 既存仕様との差分（仕様変更の提案）
 
