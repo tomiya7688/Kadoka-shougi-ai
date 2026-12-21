@@ -116,6 +116,50 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
+# { 責務: [kadoka_shogi_pure_best_first: Core局面に載せた名前なしBest-First探索のEngine派生と参加者情報を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_best_first tools/pure_best_first_search/src/core_engine.cpp)
+
+target_include_directories(kadoka_shogi_pure_best_first
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_best_first_search/include)
+
+target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                          kadoka_shogi_best_manifest)
+add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
+                                       tools/pure_thompson/src/thompson_engine.cpp)
+set_target_properties(kadoka_shogi_pure_thompson PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_thompson kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_thompson PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_thompson/include)
+
+target_link_libraries(kadoka_shogi_pure_thompson PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_pure_thompson_league: Thompson Sampling 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #488）], 依存: [kadoka_shogi_pure_thompson] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_thompson_league tools/pure_thompson/src/thompson_league.cpp)
+set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
+                                                               kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
+# { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
+set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_flat_monte_carlo kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_flat_monte_carlo
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_flat_monte_carlo/include)
+
+target_link_libraries(kadoka_shogi_pure_flat_monte_carlo PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_pure_flat_monte_carlo_league: Flat Monte Carlo 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #475）], 依存: [kadoka_shogi_pure_flat_monte_carlo] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_flat_monte_carlo_league tools/pure_flat_monte_carlo/src/flat_monte_carlo_league.cpp)
+set_target_properties(kadoka_shogi_pure_flat_monte_carlo_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(
+  kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
+                                                   kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -323,16 +367,17 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
-# { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）], 依存: [] }
-add_library(kadoka_blame tools/blame/src/blame_assignment.cpp)
+# { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
+add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
 target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/blame/include)
+target_link_libraries(kadoka_blame PUBLIC kadoka_shogi_bad_move_label)
 
 # { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
 add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否を検証する], 依存: [kadoka_blame] }
+  # { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否に加え、悪手ラベルから崩壊イベントへの変換（手数と深刻度の写し、変換後の範囲外深刻度の拒否）を検証する], 依存: [kadoka_blame] }
   add_executable(kadoka_blame_test tests/kadoka_blame_test.cpp)
   target_link_libraries(kadoka_blame_test PRIVATE kadoka_blame)
   add_test(NAME kadoka_blame_test COMMAND kadoka_blame_test)
@@ -384,11 +429,33 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
+
+target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/not_minus/include)
+
+target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
+
 if(BUILD_TESTING)
+  # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
+  add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
+  target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
+  add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
+
+  # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
+  add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
+  target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
+  add_test(NAME kadoka_pure_simulated_annealing_test COMMAND kadoka_pure_simulated_annealing_test)
+
   # { 責務: [kadoka_alpha_beta_search_test: 最善手・詰み・取る手・決定性・ノード上限・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
+
+  # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
+  add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
+  target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)
+  add_test(NAME kadoka_not_minus_selector_test COMMAND kadoka_not_minus_selector_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
@@ -401,6 +468,29 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_usi_go_time_test PRIVATE kadoka_shogi_core)
   add_test(NAME kadoka_usi_go_time_test COMMAND kadoka_usi_go_time_test)
 endif()
+
+# { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp
+                                          tools/pure_tabu_search/src/pure_tabu_engine.cpp)
+target_include_directories(kadoka_shogi_pure_tabu_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tabu_search/include)
+target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
+target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
+                                                  tools/pure_simulated_annealing/src/pure_annealing_engine.cpp)
+target_include_directories(kadoka_shogi_pure_simulated_annealing
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_simulated_annealing/include)
+target_link_libraries(kadoka_shogi_pure_simulated_annealing PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_pure_simulated_annealing_match: 固定seedの対局でSimulated Annealingとαβの対照を同予算で比べる], 依存: [kadoka_shogi_pure_simulated_annealing] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_simulated_annealing_match tools/pure_simulated_annealing/match/main.cpp)
+target_link_libraries(kadoka_pure_simulated_annealing_match PRIVATE kadoka_shogi_pure_simulated_annealing
+                                                                    kadoka_shogi_runtime)
 
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
@@ -609,6 +699,29 @@ if(BUILD_TESTING)
   add_test(NAME champion_gate_test COMMAND champion_gate_test)
 endif()
 
+# { 責務: [kadoka_shogi_official_runner: 公式モデル1世代のRunnerと、trainer_v1を使う学習フック（Issue #69）を提供する], 依存: [kadoka_shogi_champion_gate] [kadoka_shogi_json] [kadoka_shogi_trainer_v1] }
+add_library(kadoka_shogi_official_runner STATIC tools/official_runner/src/generation_runner.cpp
+                                                tools/official_runner/src/hooks.cpp)
+target_link_libraries(kadoka_shogi_official_runner PUBLIC kadoka_shogi_champion_gate kadoka_shogi_json
+                                                          kadoka_shogi_trainer_v1)
+target_include_directories(kadoka_shogi_official_runner
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/official_runner/include)
+
+# { 責務: [kadoka_official_generation: 公式モデル1世代を1回実行するCLI（selfplay・evaluate は Issue #69 で未接続）], 依存: [kadoka_shogi_official_runner] }
+add_executable(kadoka_official_generation tools/official_runner/main.cpp)
+target_link_libraries(kadoka_official_generation PRIVATE kadoka_shogi_official_runner)
+
+if(BUILD_TESTING)
+  add_executable(official_generation_runner_test tests/official_generation_runner_test.cpp)
+  target_link_libraries(official_generation_runner_test PRIVATE kadoka_shogi_official_runner)
+  add_test(NAME official_generation_runner_test COMMAND official_generation_runner_test)
+
+  # { 責務: [official_hooks_test: trainer_v1 の学習フックと未接続フックの失敗扱いをCTestで検証する], 依存: [kadoka_shogi_official_runner] }
+  add_executable(official_hooks_test tests/official_hooks_test.cpp)
+  target_link_libraries(official_hooks_test PRIVATE kadoka_shogi_official_runner)
+  add_test(NAME official_hooks_test COMMAND official_hooks_test)
+endif()
+
 add_library(kadoka_shogi_dataset_recipe_resolver STATIC tools/dataset_registry/src/dataset_recipe_resolver.cpp)
 target_include_directories(kadoka_shogi_dataset_recipe_resolver
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
@@ -705,6 +818,49 @@ if(BUILD_TESTING)
     target_compile_options(pure_tree_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_tree_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [kadoka_pure_best_first_search_test: 合成木でのminimax一致・符号・終局優先・予算・時間・取り消し・決定性を検証する], 依存: [標準ライブラリのみ] }
+  add_executable(kadoka_pure_best_first_search_test tests/pure_best_first_search_test.cpp)
+  target_link_libraries(kadoka_pure_best_first_search_test PRIVATE kadoka_shogi_pure_best_first)
+  add_test(NAME kadoka_pure_best_first_search_test COMMAND kadoka_pure_best_first_search_test)
+
+  # { 責務: [kadoka_pure_best_first_core_test: Core局面での合法性・履歴・Registry登録・制限変換を検証する], 依存: [kadoka_shogi_pure_best_first] }
+  add_executable(kadoka_pure_best_first_core_test tests/pure_best_first_core_test.cpp)
+  target_link_libraries(kadoka_pure_best_first_core_test PRIVATE kadoka_shogi_pure_best_first)
+  add_test(NAME kadoka_pure_best_first_core_test COMMAND kadoka_pure_best_first_core_test)
+
+  # { 責務: [kadoka_pure_best_first_match_test: 固定条件の対局で合法性と決定性を確かめ、固定評価の αβ 基準と比較する記録を出す], 依存: [kadoka_shogi_pure_best_first] [kadoka_shogi_alpha_beta] }
+  add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
+  target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
+  add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
+  add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
+  target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
+  add_test(NAME pure_thompson_test COMMAND pure_thompson_test)
+  if(MSVC)
+    target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
+  target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)
+  add_test(NAME pure_flat_monte_carlo_test COMMAND pure_flat_monte_carlo_test)
+  if(MSVC)
+    target_compile_options(pure_flat_monte_carlo_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_flat_monte_carlo_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_flat_monte_carlo_match_test: Flat Monte Carlo の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_flat_monte_carlo_league] [kadoka_shogi_alpha_beta] }
+  add_executable(pure_flat_monte_carlo_match_test tests/pure_flat_monte_carlo_match_test.cpp)
+  target_link_libraries(pure_flat_monte_carlo_match_test PRIVATE kadoka_shogi_pure_flat_monte_carlo_league
+                                                                 kadoka_shogi_alpha_beta)
+  add_test(NAME pure_flat_monte_carlo_match_test COMMAND pure_flat_monte_carlo_match_test)
+  if(MSVC)
+    target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
@@ -836,4 +992,21 @@ if(BUILD_TESTING)
   add_executable(bad_move_label_test tests/bad_move_label_test.cpp)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
+endif()
+
+# { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
+add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
+                                         tools/dynamic_machine/src/dynamic_machine.cpp)
+
+add_dependencies(kadoka_shogi_dynamic_machine kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_dynamic_machine
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dynamic_machine/include)
+
+target_link_libraries(kadoka_shogi_dynamic_machine PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  add_executable(dynamic_machine_test tests/dynamic_machine_test.cpp)
+  target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
+  add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
