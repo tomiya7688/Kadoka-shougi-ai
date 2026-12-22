@@ -44,6 +44,7 @@
 - `tree()`・`applied_count()`: 現在の木と適用済みの対局数を返します。
 - `write_checkpoint(ostream)`・`TreeTrainingBase::read_checkpoint(istream)`: 索引と木をテキストへ書き、復元します。
 - `make_child_stats(edge, weights, prior)`: 出所の重み付き view を `tree_strategy::ChildStats` に変換し、UCT・PUCT（`tools/tree_strategy`）へ渡します。重み付き訪問数は四捨五入して整数の訪問回数にし、平均評価値を保ちます。
+- `update_source_weights(current, gains, config)`: リーグ対局から得た出所ごとの利得で重みを1回分更新します。更新は `exp(learning_rate × 利得)` を掛け、下限と上限に収めます。利得がない出所は変えません。`WeightUpdateConfig` の学習率と範囲は既定値を持たず、呼び出し側（自動調整）が決めます。
 - `save_checkpoint(path, base)`・`load_checkpoint(path)`: 一時ファイルへ書いてから置き換えて保存し、ファイルから復元します。
 
 チェックポイントの形式は次のとおりです。
@@ -91,5 +92,5 @@ tree
 
 - 節の作成と合法手展開、千日手の判定: #217（履歴付き局面）に依存します。履歴付き局面の受け渡しが完了するまで、局面から節を作る処理は未実装です。
 - 自己対局の実行と Dataset Registry への search log 出力: 対局生成の入口（#428 の学習ループ）に依存します。
-- 自動調整（`tools/auto_tuning`）への接続: 出所の重みと探索係数を、リーグ対局の結果で更新する関数が未実装です。
+- 自動調整（`tools/auto_tuning`）への接続: 重み更新関数（`update_source_weights`）は本版にあります。`tools/auto_tuning` の探索空間へ学習率と重みの範囲を載せる接続は未実装です。
 - Candidate の生成と評価ゲート、願いの大樹の package、Model Hub 登録: 上記の接続と評価セットに依存します。

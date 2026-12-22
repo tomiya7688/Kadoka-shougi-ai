@@ -1,5 +1,6 @@
 #include "kadoka/tree_training/tree_training_base.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -441,6 +442,59 @@ TreeTrainingBase TreeTrainingBase::read_checkpoint(std::istream& input) {
         }
     }
     return base;
+}
+
+/*
+{
+  責務: [
+    update_source_weights: リーグ対局から得た出所ごとの利得で、出所の重みを1回分更新する
+  ]
+  処理: [
+    1: 設定と利得を検証する
+    2: 利得がある出所だけ、重みへ exp(learning_rate × 利得) を掛ける
+    3: 下限と上限の範囲に収める。利得がない出所の重みは変えない
+  ]
+  引数: [
+    current: 現在の重み gains: 出所ごとの利得（-1以上1以下の有限値。データがない出所は nullopt） config: 調整値
+  ]
+  戻り値: [
+    1: 更新後の重み
+  ]
+  副作用: [
+    なし。入力の重みは変えない
+  ]
+  エラー: [
+    調整値・利得・現在の重みが範囲外または非有限なら std::invalid_argument を送出する
+  ]
+}
+*/
+SourceWeights update_source_weights(const SourceWeights& current,
+                                    const std::array<std::optional<double>, tree::kTreeSourceCount>& gains,
+                                    const WeightUpdateConfig& config) {
+    if (!std::isfinite(config.learning_rate) || config.learning_rate < 0.0) {
+        throw std::invalid_argument("learning_rate must be finite and non-negative");
+    }
+    if (!std::isfinite(config.min_weight) || !std::isfinite(config.max_weight) || config.min_weight < 0.0 ||
+        config.max_weight < config.min_weight) {
+        throw std::invalid_argument("weight bounds must be finite, non-negative, and ordered");
+    }
+    SourceWeights next = current;
+    for (std::size_t index = 0; index < tree::kTreeSourceCount; ++index) {
+        const double weight = current.weights[index];
+        if (!std::isfinite(weight) || weight < 0.0) {
+            throw std::invalid_argument("current source weight must be finite and non-negative");
+        }
+        const std::optional<double>& gain = gains[index];
+        if (!gain.has_value()) {
+            continue;
+        }
+        if (!std::isfinite(*gain) || *gain < -1.0 || *gain > 1.0) {
+            throw std::invalid_argument("gain must be finite and in [-1, 1]");
+        }
+        const double updated = weight * std::exp(config.learning_rate * *gain);
+        next.weights[index] = std::clamp(updated, config.min_weight, config.max_weight);
+    }
+    return next;
 }
 
 /*

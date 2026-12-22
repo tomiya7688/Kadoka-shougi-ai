@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <istream>
 #include <map>
+#include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -339,6 +340,55 @@ struct EdgeView {
 }
 */
 EdgeView make_edge_view(const tree::PureTreeEdge& edge, const SourceWeights& weights);
+
+/*
+{
+  責務: [
+    WeightUpdateConfig: 出所の重みをリーグ結果で更新するときの調整値を保持する
+  ]
+  フィールド: [
+    learning_rate: 1回の更新で利得に掛ける係数（0以上の有限値）
+    min_weight: 重みの下限（0以上の有限値）
+    max_weight: 重みの上限（min_weight 以上の有限値）
+  ]
+  補足: [
+    既定値は持たない。リーグ対局の結果から調整する入口であり、固定の推測値で決めない
+  ]
+}
+*/
+struct WeightUpdateConfig {
+    double learning_rate{0.0};
+    double min_weight{0.0};
+    double max_weight{0.0};
+};
+
+/*
+{
+  責務: [
+    update_source_weights: リーグ対局から得た出所ごとの利得で、出所の重みを1回分更新する
+  ]
+  処理: [
+    1: 設定と利得を検証する
+    2: 利得がある出所だけ、重みへ exp(learning_rate × 利得) を掛ける
+    3: 下限と上限の範囲に収める。利得がない出所の重みは変えない
+  ]
+  引数: [
+    current: 現在の重み gains: 出所ごとの利得（-1以上1以下の有限値。データがない出所は nullopt） config: 調整値
+  ]
+  戻り値: [
+    1: 更新後の重み
+  ]
+  副作用: [
+    なし。入力の重みは変えない
+  ]
+  エラー: [
+    調整値・利得・現在の重みが範囲外または非有限なら std::invalid_argument を送出する
+  ]
+}
+*/
+SourceWeights update_source_weights(const SourceWeights& current,
+                                    const std::array<std::optional<double>, tree::kTreeSourceCount>& gains,
+                                    const WeightUpdateConfig& config);
 
 /*
 {

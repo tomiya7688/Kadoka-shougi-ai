@@ -7,6 +7,7 @@
 #include <cmath>
 #include <filesystem>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -357,6 +358,35 @@ void child_stats_feed_tree_strategy() {
     assert(*chosen == 1);
 }
 
+// 処理: リーグ利得による重み更新が、利得の符号に従い、範囲と不正値を守ることを確認する。
+void league_gain_updates_weights() {
+    SourceWeights current{};
+    std::array<std::optional<double>, kTreeSourceCount> gains{};
+    gains[static_cast<std::size_t>(TreeSource::league)] = 1.0;
+    gains[static_cast<std::size_t>(TreeSource::human)] = -1.0;
+    const WeightUpdateConfig config{0.5, 0.25, 2.0};
+
+    const SourceWeights next = update_source_weights(current, gains, config);
+    const std::size_t league = static_cast<std::size_t>(TreeSource::league);
+    const std::size_t human = static_cast<std::size_t>(TreeSource::human);
+    const std::size_t self = static_cast<std::size_t>(TreeSource::self);
+    assert(std::fabs(next.weights[league] - std::exp(0.5)) < 1e-12);
+    assert(std::fabs(next.weights[human] - std::exp(-0.5)) < 1e-12);
+    assert(next.weights[self] == 1.0);
+    assert(current.weights[league] == 1.0);
+
+    const SourceWeights clamped = update_source_weights(
+        current, {std::optional<double>(1.0), std::nullopt, std::nullopt, std::nullopt, std::nullopt},
+        WeightUpdateConfig{10.0, 0.25, 2.0});
+    assert(clamped.weights[0] == 2.0);
+
+    expect_invalid([&] { update_source_weights(current, gains, WeightUpdateConfig{-1.0, 0.0, 1.0}); });
+    expect_invalid([&] { update_source_weights(current, gains, WeightUpdateConfig{0.5, 2.0, 1.0}); });
+    std::array<std::optional<double>, kTreeSourceCount> bad_gain{};
+    bad_gain[0] = 1.5;
+    expect_invalid([&] { update_source_weights(current, bad_gain, config); });
+}
+
 } // namespace
 
 int main() {
@@ -371,5 +401,6 @@ int main() {
     invalid_checkpoint_is_rejected();
     checkpoint_file_round_trips();
     child_stats_feed_tree_strategy();
+    league_gain_updates_weights();
     return 0;
 }
