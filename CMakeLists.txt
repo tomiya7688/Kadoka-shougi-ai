@@ -1151,6 +1151,9 @@ endif()
 if(BUILD_TESTING)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
+  # 高速強豪層（#549）の参加者設定・quota・予算照合・Pareto frontier の検査。
+  add_test(NAME fast_strong_tier_test COMMAND ${Python3_EXECUTABLE}
+                                              ${CMAKE_CURRENT_SOURCE_DIR}/tests/data_generation_tier/fast_strong_tier_test.py)
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }
