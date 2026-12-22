@@ -47,6 +47,25 @@ float uniform_symmetric(std::uint64_t& state, double scale) {
 
 /*
 {
+  "責務": { "all_finite": "実数列の全要素が有限（NaN と無限大を含まない）かを調べる" },
+  "処理": ["各要素の std::isfinite を調べ、1つでも有限でなければ偽を返す"],
+  "引数": { "values": "調べる実数列" },
+  "戻り値": { "finite": "全要素が有限なら真" },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+bool all_finite(std::span<const float> values) {
+    for (const float value : values) {
+        if (!std::isfinite(value)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/*
+{
   "責務": { "softplus": "正の値へ写す滑らかな関数 log(1 + exp(x)) を計算する（Δ の正値化に使う）" },
   "引数": { "x": "入力の値" },
   "戻り値": { "value": "softplus(x) の値" },
@@ -150,6 +169,10 @@ SsmState SelectiveSsm::restore_state(std::span<const float> values) const {
     if (values.size() != config_.channels * config_.state_dim) {
         throw std::invalid_argument("restored ssm state size mismatch");
     }
+    // NaN や無限大を含む状態は復元せず、後の出力を黙って壊さないよう拒否する
+    if (!all_finite(values)) {
+        throw std::invalid_argument("restored ssm state must be finite");
+    }
     return SsmState(std::vector<float>(values.begin(), values.end()));
 }
 
@@ -161,6 +184,10 @@ std::vector<float> SelectiveSsm::step(SsmState& state, std::span<const float> in
     const std::size_t n = config_.state_dim;
     if (state.h_.size() != d * n) {
         throw std::invalid_argument("ssm state size mismatch");
+    }
+    // NaN や無限大の入力は状態を汚すため、更新の前に拒否する
+    if (!all_finite(input)) {
+        throw std::invalid_argument("ssm input must be finite");
     }
 
     // 入力に依存する量を求める（u: 入力射影、dt: 刻み幅、bt/ct: B と C）

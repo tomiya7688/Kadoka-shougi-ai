@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -28,6 +29,7 @@ using kadoka::mamba::MambaModel;
 using kadoka::mamba::SelectiveSsm;
 using kadoka::mamba::SsmConfig;
 using kadoka::mamba::SsmState;
+using kadoka::mamba::WdlOutput;
 using kadoka::shogi::Move;
 using kadoka::shogi::Position;
 
@@ -383,6 +385,81 @@ void test_invalid_inputs() {
 
 /*
 {
+  "責務": { "throws_invalid_argument": "与えた処理が invalid_argument を投げるかを調べる" },
+  "処理": ["処理を実行し、invalid_argument を捕まえたら真を返す"],
+  "引数": { "action": "調べる処理" },
+  "戻り値": { "thrown": "invalid_argument が投げられたら真" },
+  "副作用": { "action": "処理を実行する" },
+  "エラー": { "runtime_error": "invalid_argument 以外の例外は外へ送る" }
+}
+*/
+template <typename Action> bool throws_invalid_argument(Action&& action) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+/*
+{
+  "責務": { "test_non_finite_inputs": "NaN と無限大の入力・復元値・WDL を拒否することを検証する" },
+  "処理": [
+    "NaN と無限大の入力の step を拒否することを確かめる",
+    "NaN を含む復元値を拒否することを確かめる",
+    "NaN と無限大の WDL の score_cp を拒否することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": { "runtime_error": "拒否されなかった時" }
+}
+*/
+void test_non_finite_inputs() {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+
+    const SelectiveSsm ssm(test_config(), 550);
+    SsmState state = ssm.initial_state();
+    std::vector<float> input(kStepTokenDim, 0.0f);
+    input[3] = nan;
+    expect(throws_invalid_argument([&] { (void)ssm.step(state, input); }), "NaN input must be rejected");
+    input[3] = inf;
+    expect(throws_invalid_argument([&] { (void)ssm.step(state, input); }), "infinite input must be rejected");
+
+    std::vector<float> values(test_config().channels * test_config().state_dim, 0.0f);
+    values[5] = nan;
+    expect(throws_invalid_argument([&] { (void)ssm.restore_state(values); }), "NaN state must be rejected");
+
+    const MambaModel model(MambaConfig{});
+    expect(throws_invalid_argument([&] { (void)model.score_cp(WdlOutput{nan, 0.0f, 0.0f}); }),
+           "NaN wdl must be rejected");
+    expect(throws_invalid_argument([&] { (void)model.score_cp(WdlOutput{0.5f, 0.0f, inf}); }),
+           "infinite wdl must be rejected");
+}
+
+/*
+{
+  "責務": { "test_empty_move_source": "移動元が空の升を指す着手を拒否することを検証する" },
+  "処理": ["平手の初期局面で、駒の無い 5五 から 5四 への手を符号化し、拒否されることを確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": { "runtime_error": "拒否されなかった時" }
+}
+*/
+void test_empty_move_source() {
+    const Position start = Position::startpos();
+    Move move{};
+    move.from = kadoka::shogi::Square{5, 5};
+    move.to = kadoka::shogi::Square{5, 4};
+    expect(throws_invalid_argument([&] { (void)encode_move_token(start, move); }),
+           "move from an empty square must be rejected");
+}
+
+/*
+{
   "責務": { "test_engine": "MambaEngine が履歴つき・履歴なしの両方で合法手を返すことを検証する" },
   "処理": [
     "履歴つき探索で、返した手が合法手であり、history_aware が true であることを確かめる",
@@ -442,6 +519,8 @@ int main() {
         test_unlinked_history();
         test_tokens();
         test_invalid_inputs();
+        test_non_finite_inputs();
+        test_empty_move_source();
         test_engine();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_mamba_test failed: " << error.what() << '\n';

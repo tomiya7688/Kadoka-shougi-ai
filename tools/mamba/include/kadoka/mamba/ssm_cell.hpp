@@ -152,11 +152,11 @@ class SelectiveSsm {
     /*
     {
       "責務": { "restore_state": "保存しておいた実数列から状態を復元する" },
-      "処理": ["実数列の大きさが channels × state_dim と一致するか検査し、一致すれば状態を作る"],
+      "処理": ["実数列の大きさが channels × state_dim と一致するか検査し、全要素が有限（NaN・無限大でない）か検査する", "両方を満たせば状態を作る"],
       "引数": { "values": "保存された状態の実数列" },
       "戻り値": { "state": "復元した状態" },
       "副作用": {},
-      "エラー": { "invalid_argument": "大きさが一致しない時" }
+      "エラー": { "invalid_argument": "大きさが一致しない時、または NaN・無限大を含む時" }
     }
     */
     [[nodiscard]] SsmState restore_state(std::span<const float> values) const;
@@ -166,6 +166,7 @@ class SelectiveSsm {
       "責務": { "step": "状態を1手分更新し、その手の出力を返す" },
       "処理": [
         "入力と状態の大きさを検査する",
+        "入力の全要素が有限かを検査する",
         "入力から u・Δ・B・C を求める",
         "状態を離散化した係数で更新する",
         "出力 y = C・h + D・u を計算する"
@@ -176,7 +177,7 @@ class SelectiveSsm {
       },
       "戻り値": { "output": "出力（大きさは channels）" },
       "副作用": { "state": "再帰状態を書き換える" },
-      "エラー": { "invalid_argument": "入力または状態の大きさが一致しない時" },
+      "エラー": { "invalid_argument": "入力または状態の大きさが一致しない時、または入力に NaN・無限大を含む時" },
       "補足": ["状態の大きさは更新で変わらない"]
     }
     */

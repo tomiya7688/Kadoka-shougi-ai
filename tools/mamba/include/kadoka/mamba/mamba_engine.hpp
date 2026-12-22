@@ -124,7 +124,7 @@ class MambaEngine final : public shogi::Engine {
       },
       "戻り値": { "result": "選んだ手、評価値、ノード数、深さ、情報文字列" },
       "副作用": {},
-      "エラー": { "invalid_argument": "出力の大きさが不正な時" }
+      "エラー": { "invalid_argument": "出力の大きさが不正な時、または Policy ロジットが有限でない（NaN・無限大）時" }
     }
     */
     [[nodiscard]] shogi::SearchResult choose(const shogi::Position& position, std::span<const float> output,

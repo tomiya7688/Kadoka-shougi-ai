@@ -1,9 +1,11 @@
 #include "kadoka/mamba/move_token.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <tuple>
 
 namespace kadoka::mamba {
 
@@ -15,6 +17,16 @@ constexpr std::size_t kPieceKinds = 15;
 constexpr float kPlyCap = 512.0f;
 // 駒数の正規化の上限（歩の総数に近い値。仮の値 #550）
 constexpr float kCountCap = 18.0f;
+
+// 盤上の駒の種類の番号の最大（Dragon）。one-hot の幅 kPieceKinds に収まることを確かめる
+static_assert(static_cast<std::size_t>(shogi::PieceType::Dragon) < kPieceKinds,
+              "PieceType must fit in the one-hot width");
+// 持ち駒の種類の数（歩から飛まで 7 種）。局面の要約の持ち駒の並べ方の前提
+static_assert(std::tuple_size_v<decltype(shogi::Hands::black)> == 7, "hand kinds must be 7 (Pawn..Rook)");
+// 盤上の駒の種類（1〜14）を先後に並べた 28 要素と、持ち駒 14 要素、手番 2 要素の合計
+static_assert(28 + 2 * 7 + 2 == kBoardTokenDim, "board token layout must match kBoardTokenDim");
+static_assert(static_cast<std::size_t>(shogi::PieceType::Dragon) == 14,
+              "board piece kinds 1..14 must be 14 kinds per color");
 
 /*
 {
@@ -54,6 +66,10 @@ std::vector<float> encode_move_token(const shogi::Position& before, const shogi:
     }
     if (!move.is_drop() && !move.from->valid()) {
         throw std::invalid_argument("move source is invalid");
+    }
+    // 移動元が空の升を指す手は、動かす駒が無いので特徴にできない
+    if (!move.is_drop() && before.at(*move.from).empty()) {
+        throw std::invalid_argument("move source is empty");
     }
 
     std::vector<float> token(kMoveTokenDim, 0.0f);

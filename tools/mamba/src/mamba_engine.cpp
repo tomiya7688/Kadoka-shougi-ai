@@ -2,6 +2,7 @@
 
 #include "kadoka/movegen.hpp"
 
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -52,6 +53,10 @@ shogi::SearchResult MambaEngine::choose(const shogi::Position& position, std::sp
     std::size_t best_index = 0;
     for (std::size_t index = 0; index < legal.size(); ++index) {
         const float logit = model_.policy_logit(output, position, legal[index]);
+        // NaN を比べると最初の手が黙って選ばれるため、有限でない logit は拒否する
+        if (!std::isfinite(logit)) {
+            throw std::invalid_argument("policy logit must be finite");
+        }
         if (logit > best_logit) {
             best_logit = logit;
             best_index = index;

@@ -165,11 +165,11 @@ class MambaModel {
     /*
     {
       "責務": { "score_cp": "WDL を評価値（センチポーン）に換算する" },
-      "処理": ["勝ちの確率から負けの確率を引き、cp_scale を掛けて丸める"],
+      "処理": ["WDL の全要素が有限か検査する", "勝ちの確率から負けの確率を引き、cp_scale を掛けて丸める"],
       "引数": { "wdl": "WDL の確率" },
       "戻り値": { "score": "手番側から見た評価値（センチポーン）" },
       "副作用": {},
-      "エラー": {}
+      "エラー": { "invalid_argument": "WDL の要素が NaN または無限大の時" }
     }
     */
     [[nodiscard]] std::int32_t score_cp(const WdlOutput& wdl) const;

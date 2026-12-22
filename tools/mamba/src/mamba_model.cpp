@@ -192,6 +192,10 @@ WdlOutput MambaModel::wdl(std::span<const float> output) const {
 }
 
 std::int32_t MambaModel::score_cp(const WdlOutput& wdl) const {
+    // NaN や無限大の確率は lround で不定値になるため、丸める前に拒否する
+    if (!std::isfinite(wdl.win) || !std::isfinite(wdl.loss) || !std::isfinite(wdl.draw)) {
+        throw std::invalid_argument("wdl must be finite");
+    }
     return static_cast<std::int32_t>(std::lround(config_.cp_scale * static_cast<double>(wdl.win - wdl.loss)));
 }
 
