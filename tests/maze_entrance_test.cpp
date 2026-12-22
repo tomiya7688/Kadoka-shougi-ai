@@ -3,7 +3,9 @@
 #include "kadoka/movegen.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <optional>
 #include <vector>
 
 namespace {
@@ -289,6 +291,236 @@ void test_material_diff_start_position_is_even() {
     CHECK(kadoka::maze::material_diff(start, kadoka::shogi::Color::White) == 0.0);
 }
 
+/*
+{
+  "責務": {
+    "make_start_observations": "平手の合法手ごとに観測を作る（相手の実測負荷は 10 * i、自分の実測負荷は i）"
+  },
+  "処理": [
+    "startpos の合法手を順に取り、i 番目の手の観測を作る"
+  ],
+  "引数": {},
+  "戻り値": [
+    "平手の観測の一覧（30 件）"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+std::vector<kadoka::maze::MazeObservation> make_start_observations() {
+    const kadoka::shogi::Position start = kadoka::shogi::Position::startpos();
+    std::vector<kadoka::maze::MazeObservation> observations;
+    const std::vector<kadoka::shogi::Move> legal = kadoka::shogi::generate_legal_moves(start);
+    for (std::size_t i = 0; i < legal.size(); ++i) {
+        kadoka::maze::MazeObservation observation{};
+        observation.position = start;
+        observation.move = legal[i];
+        observation.opponent_nodes = 10.0 * static_cast<double>(i);
+        observation.self_nodes = static_cast<double>(i);
+        observations.push_back(observation);
+    }
+    return observations;
+}
+
+/*
+{
+  "責務": {
+    "test_target_is_opponent_minus_self_nodes": "学習の目標値が、相手の実測負荷から自分の実測負荷を引いた値であることを確かめる"
+  },
+  "処理": [
+    "観測 3 番目（相手 30、自分 3）から記録を作り、目標値が 27 であることを確かめる",
+    "目標値が opponent_nodes - self_nodes と一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [
+    "なし（失敗数を増やす）"
+  ],
+  "副作用": [
+    "失敗数を更新する"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+void test_target_is_opponent_minus_self_nodes() {
+    const std::vector<kadoka::maze::MazeObservation> observations = make_start_observations();
+    const std::optional<kadoka::maze::TrainingRecord> record =
+        kadoka::maze::build_training_record(observations[3], kadoka::maze::MazeConfig{});
+    CHECK(record.has_value());
+    if (record.has_value()) {
+        CHECK(record->target == observations[3].opponent_nodes - observations[3].self_nodes);
+        CHECK(record->target == 27.0);
+    }
+}
+
+/*
+{
+  "責務": {
+    "test_record_matches_selection_features": "観測から作った記録の特徴量が、選択で使った値と一致することを確かめる"
+  },
+  "処理": [
+    "平手で選んだ手の観測を作り、記録の特徴量と選択結果の複雑性・評価を比べる",
+    "応手数が、その手の後の合法手数と一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [
+    "なし（失敗数を増やす）"
+  ],
+  "副作用": [
+    "失敗数を更新する"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+void test_record_matches_selection_features() {
+    const kadoka::shogi::Position start = kadoka::shogi::Position::startpos();
+    const kadoka::maze::MazeConfig config = kadoka::maze::config_for_time_control(kadoka::maze::TimeControl::Long);
+    const kadoka::maze::MazeResult chosen = kadoka::maze::choose_maze_move(start, config);
+    CHECK(chosen.move.has_value());
+    if (!chosen.move.has_value()) {
+        return;
+    }
+    kadoka::maze::MazeObservation observation{};
+    observation.position = start;
+    observation.move = *chosen.move;
+    const std::optional<kadoka::maze::TrainingRecord> record = kadoka::maze::build_training_record(observation, config);
+    CHECK(record.has_value());
+    if (record.has_value()) {
+        CHECK(record->features[0] == static_cast<double>(chosen.chosen.opponent_plausible));
+        CHECK(record->features[1] == static_cast<double>(chosen.chosen.self_plausible));
+        CHECK(record->features[2] == chosen.chosen.value);
+        const std::size_t replies = kadoka::shogi::generate_legal_moves(start.after_move(*chosen.move)).size();
+        CHECK(record->features[3] == static_cast<double>(replies));
+    }
+}
+
+/*
+{
+  "責務": {
+    "test_training_records_are_deterministic_and_capped": "記録の生成が決定的で、上限を超える時は seed から決まる部分集合を元の順序で返すことを確かめる"
+  },
+  "処理": [
+    "上限 0 では 30 件すべてを作る",
+    "上限 10・同じ seed で 2 回作り、件数と内容が一致することを確かめる",
+    "部分集合の目標値が元の順序（増加）を保つことを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [
+    "なし（失敗数を増やす）"
+  ],
+  "副作用": [
+    "失敗数を更新する"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+void test_training_records_are_deterministic_and_capped() {
+    const std::vector<kadoka::maze::MazeObservation> observations = make_start_observations();
+    const kadoka::maze::MazeConfig config{};
+    CHECK(kadoka::maze::build_training_records(observations, config, 0, 1).size() == observations.size());
+
+    const std::vector<kadoka::maze::TrainingRecord> first =
+        kadoka::maze::build_training_records(observations, config, 10, 7);
+    const std::vector<kadoka::maze::TrainingRecord> second =
+        kadoka::maze::build_training_records(observations, config, 10, 7);
+    CHECK(first.size() == 10);
+    CHECK(first.size() == second.size());
+    bool same = first.size() == second.size();
+    for (std::size_t i = 0; same && i < first.size(); ++i) {
+        same = first[i].features == second[i].features && first[i].target == second[i].target;
+    }
+    CHECK(same);
+
+    bool increasing = true;
+    for (std::size_t i = 1; i < first.size(); ++i) {
+        increasing = increasing && first[i - 1].target < first[i].target;
+    }
+    CHECK(increasing);
+}
+
+/*
+{
+  "責務": {
+    "test_illegal_observation_is_skipped": "合法でない手の観測は記録に含めないことを確かめる"
+  },
+  "処理": [
+    "平手で持駒にない歩の打ちを観測として作り、記録が作られないことを確かめる",
+    "平手の観測 30 件に加えても、記録は 30 件のままであることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [
+    "なし（失敗数を増やす）"
+  ],
+  "副作用": [
+    "失敗数を更新する"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+void test_illegal_observation_is_skipped() {
+    kadoka::maze::MazeObservation illegal{};
+    illegal.position = kadoka::shogi::Position::startpos();
+    illegal.move.from = std::nullopt;
+    illegal.move.to = kadoka::shogi::Square{5, 5};
+    illegal.move.drop_piece = kadoka::shogi::PieceType::Pawn;
+    CHECK(!kadoka::maze::build_training_record(illegal, kadoka::maze::MazeConfig{}).has_value());
+
+    std::vector<kadoka::maze::MazeObservation> observations = make_start_observations();
+    observations.push_back(illegal);
+    CHECK(kadoka::maze::build_training_records(observations, kadoka::maze::MazeConfig{}, 0, 1).size() == 30);
+}
+
+/*
+{
+  "責務": {
+    "test_building_records_keeps_selection_weights": "記録の生成と選択は予測器の重みを変えず、重みは fit_predictor の結果だけになることを確かめる"
+  },
+  "処理": [
+    "記録を作って fit_predictor を呼んでも、設定の重みが初期値 (1, -1, 0, 0) のままであることを確かめる",
+    "同じ設定で選択を 2 回行い、手が一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [
+    "なし（失敗数を増やす）"
+  ],
+  "副作用": [
+    "失敗数を更新する"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+void test_building_records_keeps_selection_weights() {
+    const kadoka::shogi::Position start = kadoka::shogi::Position::startpos();
+    const kadoka::maze::MazeConfig config = kadoka::maze::config_for_time_control(kadoka::maze::TimeControl::Long);
+    const std::vector<kadoka::maze::TrainingRecord> records =
+        kadoka::maze::build_training_records(make_start_observations(), config, 0, 1);
+    const kadoka::maze::ComplexityPredictor fitted = kadoka::maze::fit_predictor(records, 0.1);
+    CHECK(!records.empty());
+    CHECK(std::isfinite(fitted.weights[0]) && std::isfinite(fitted.weights[1]));
+    CHECK(config.predictor.weights[0] == 1.0 && config.predictor.weights[1] == -1.0);
+    CHECK(config.predictor.weights[2] == 0.0 && config.predictor.weights[3] == 0.0);
+
+    const kadoka::maze::MazeResult first = kadoka::maze::choose_maze_move(start, config);
+    const kadoka::maze::MazeResult second = kadoka::maze::choose_maze_move(start, config);
+    CHECK(first.move.has_value() && second.move.has_value());
+    if (first.move.has_value() && second.move.has_value()) {
+        CHECK(first.move->from == second.move->from && first.move->to == second.move->to);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -300,6 +532,11 @@ int main() {
     test_invalid_config_is_rejected();
     test_fit_predictor_recovers_linear_target();
     test_material_diff_start_position_is_even();
+    test_target_is_opponent_minus_self_nodes();
+    test_record_matches_selection_features();
+    test_training_records_are_deterministic_and_capped();
+    test_illegal_observation_is_skipped();
+    test_building_records_keeps_selection_weights();
     if (failures != 0) {
         std::fprintf(stderr, "maze_entrance_test: %d failure(s)\n", failures);
         return 1;

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -262,6 +263,212 @@ int self_plausible_after(const shogi::Position& after, shogi::Color mover, doubl
 /*
 {
   "責務": {
+    "same_move": "二つの手が同じ手（移動元・移動先・打つ駒種・成りの有無）かを判定する"
+  },
+  "処理": [
+    "移動元（打ちは空）、移動先、打つ駒種、成りの有無をすべて比べる"
+  ],
+  "引数": {
+    "a": "比べる手",
+    "b": "比べる手"
+  },
+  "戻り値": [
+    "同じ手なら true"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+bool same_move(const shogi::Move& a, const shogi::Move& b) {
+    return a.from == b.from && a.to == b.to && a.drop_piece == b.drop_piece && a.promote == b.promote;
+}
+
+/*
+{
+  "責務": {
+    "analyze_candidate": "一つの候補手の2手先の評価・応手ごとの評価・詰まされるかを求める"
+  },
+  "処理": [
+    "手後に終局していれば詰み（自分の負け）は kLossValue、詰ませは kWinValue として扱う",
+    "手後の相手の全応手について評価を求め、相手が最も良くなる応手の評価を候補の評価とする",
+    "応手のいずれかで自分が詰まされるなら mated を真にし、評価は kLossValue とする"
+  ],
+  "引数": {
+    "position": "手番側の局面",
+    "move": "評価する候補手（局面の合法手であること）",
+    "mover": "手番側の色"
+  },
+  "戻り値": [
+    "候補の途中経過（応手ごとの評価・最悪応手の局面を含む）"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+Candidate analyze_candidate(const shogi::Position& position, const shogi::Move& move, shogi::Color mover) {
+    Candidate candidate{};
+    candidate.move = move;
+    const shogi::Position after = position.after_move(move);
+    bool after_mated = false;
+    const double after_value = child_value(after, mover, after_mated);
+    if (after_mated) {
+        candidate.mated = true;
+        candidate.value = kLossValue;
+        return candidate;
+    }
+    if (after_value >= kWinValue) {
+        candidate.value = kWinValue;
+        return candidate;
+    }
+
+    double worst = std::numeric_limits<double>::infinity();
+    const std::vector<shogi::Move> replies = shogi::generate_legal_moves(after);
+    for (std::size_t r = 0; r < replies.size(); ++r) {
+        const shogi::Position child = after.after_move(replies[r]);
+        bool reply_mated = false;
+        const double value = child_value(child, mover, reply_mated);
+        candidate.reply_values.push_back(value);
+        if (reply_mated) {
+            candidate.mated = true;
+        }
+        if (value < worst) {
+            worst = value;
+            candidate.worst_reply = static_cast<int>(r);
+            candidate.worst_after = child;
+            candidate.has_worst_after = true;
+        }
+    }
+    if (candidate.mated) {
+        candidate.value = kLossValue;
+        return candidate;
+    }
+    candidate.value = replies.empty() ? after_value : worst;
+    return candidate;
+}
+
+/*
+{
+  "責務": {
+    "PlausibleCounts": "一つの候補手について、相手の有力応手数と自分の有力手数を表す"
+  },
+  "フィールド": {
+    "opponent": "相手の有力応手数（最善応手から plausible_band 以内の応手数）",
+    "self": "相手の最善応手の後の自分の有力手数"
+  },
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+struct PlausibleCounts {
+    int opponent{0};
+    int self{0};
+};
+
+/*
+{
+  "責務": {
+    "plausible_counts": "候補手の有力応手数と有力手数を、選択と同じ定義で求める"
+  },
+  "処理": [
+    "相手の有力応手数は、応手の評価から plausible_count_low で数える",
+    "自分の有力手数は、最悪応手の後の局面から self_plausible_after で数える（最悪応手が無ければ 0）"
+  ],
+  "引数": {
+    "candidate": "分析済みの候補手",
+    "mover": "手番側の色",
+    "band": "有力とみなす幅"
+  },
+  "戻り値": [
+    "有力応手数と有力手数"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+PlausibleCounts plausible_counts(const Candidate& candidate, shogi::Color mover, double band) {
+    PlausibleCounts counts{};
+    counts.opponent = plausible_count_low(candidate.reply_values, band);
+    counts.self = candidate.has_worst_after ? self_plausible_after(candidate.worst_after, mover, band) : 0;
+    return counts;
+}
+
+/*
+{
+  "責務": {
+    "feature_vector": "候補手の特徴量（相手の有力手数、自分の有力手数、2手先の評価、応手数）を並べる"
+  },
+  "処理": [
+    "予測器の特徴量の順序（MazeConfig の predictor と TrainingRecord の features）に従って並べる"
+  ],
+  "引数": {
+    "candidate": "分析済みの候補手",
+    "counts": "有力応手数と有力手数"
+  },
+  "戻り値": [
+    "特徴量の配列"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+std::array<double, 4> feature_vector(const Candidate& candidate, const PlausibleCounts& counts) {
+    return {static_cast<double>(counts.opponent), static_cast<double>(counts.self), candidate.value,
+            static_cast<double>(candidate.reply_values.size())};
+}
+
+/*
+{
+  "責務": {
+    "splitmix64_next": "状態から固定の擬似乱数を一つ取り出し、状態を進める。処理系に依らず同じ列になる"
+  },
+  "処理": [
+    "SplitMix64 の定数と混合で、状態に黄金比の増分を加えて取り出す"
+  ],
+  "引数": {
+    "state": "擬似乱数の状態（呼び出しごとに進む）"
+  },
+  "戻り値": [
+    "64 ビットの擬似乱数"
+  ],
+  "副作用": [
+    "state を進める"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+std::uint64_t splitmix64_next(std::uint64_t& state) {
+    state += 0x9E3779B97F4A7C15ULL;
+    std::uint64_t z = state;
+    z = (z ^ (z >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27U)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31U);
+}
+
+/*
+{
+  "責務": {
     "capture_first_order": "候補手を取り味の手が先になるよう安定に並べ替える（上限を掛ける時の順序）"
   },
   "処理": [
@@ -373,20 +580,75 @@ ComplexityPredictor fit_predictor(const std::vector<TrainingRecord>& records, do
     return predictor;
 }
 
+std::optional<TrainingRecord> build_training_record(const MazeObservation& observation, const MazeConfig& config) {
+    if (!validate_maze_config(config)) {
+        return std::nullopt;
+    }
+    const shogi::Position& position = observation.position;
+    if (shogi::adjudicate_terminal_position(position).status != shogi::TerminalPositionStatus::Ongoing) {
+        return std::nullopt;
+    }
+    const shogi::Color mover = position.side_to_move();
+    const std::vector<shogi::Move> legal = shogi::generate_legal_moves(position);
+    const auto found = std::find_if(legal.begin(), legal.end(), [&observation](const shogi::Move& move) {
+        return same_move(move, observation.move);
+    });
+    if (found == legal.end()) {
+        return std::nullopt;
+    }
+    const Candidate candidate = analyze_candidate(position, *found, mover);
+    if (candidate.mated) {
+        return std::nullopt;
+    }
+    const PlausibleCounts counts = plausible_counts(candidate, mover, config.plausible_band);
+    TrainingRecord record{};
+    record.features = feature_vector(candidate, counts);
+    record.target = observation.opponent_nodes - observation.self_nodes;
+    return record;
+}
+
+std::vector<TrainingRecord> build_training_records(const std::vector<MazeObservation>& observations,
+                                                   const MazeConfig& config, std::size_t max_records,
+                                                   std::uint64_t seed) {
+    std::vector<std::size_t> order(observations.size());
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        order[i] = i;
+    }
+    if (max_records > 0 && observations.size() > max_records) {
+        // seed から決まる固定の Fisher–Yates の並べ替えで部分集合を選び、元の順序に戻す
+        std::uint64_t state = seed;
+        for (std::size_t i = order.size() - 1; i > 0; --i) {
+            const auto j = static_cast<std::size_t>(splitmix64_next(state) % (i + 1));
+            std::swap(order[i], order[j]);
+        }
+        order.resize(max_records);
+        std::sort(order.begin(), order.end());
+    }
+    std::vector<TrainingRecord> records;
+    records.reserve(order.size());
+    for (std::size_t index : order) {
+        const std::optional<TrainingRecord> record = build_training_record(observations[index], config);
+        if (record.has_value()) {
+            records.push_back(*record);
+        }
+    }
+    return records;
+}
+
 MazeConfig config_for_time_control(TimeControl time_control) {
     MazeConfig config{};
     switch (time_control) {
     case TimeControl::UltraFast:
-        config.max_candidates = 8;
+        config.max_candidates = 8; // 初期値 #326
         break;
     case TimeControl::Fast:
-        config.max_candidates = 16;
+        config.max_candidates = 16; // 初期値 #326
         break;
     case TimeControl::Normal:
-        config.max_candidates = 32;
+        config.max_candidates = 32; // 初期値 #326
         break;
     case TimeControl::Long:
-        config.max_candidates = 0;
+        config.max_candidates = 0; // 初期値 #326（上限なし）
         break;
     }
     return config;
@@ -458,51 +720,12 @@ MazeResult choose_maze_move(const shogi::Position& position, const MazeConfig& c
     std::vector<Candidate> candidates;
     candidates.reserve(legal.size());
     for (const shogi::Move& move : legal) {
-        Candidate candidate{};
-        candidate.move = move;
         ++result.telemetry.candidates_examined;
-
-        const shogi::Position after = position.after_move(move);
-        bool after_mated = false;
-        const double after_value = child_value(after, mover, after_mated);
-        if (after_mated) {
-            candidate.mated = true;
-            candidate.value = kLossValue;
-            ++result.telemetry.rejected_self_mate;
-            candidates.push_back(std::move(candidate));
-            continue;
-        }
-        if (after_value >= kWinValue) {
-            candidate.value = kWinValue;
-            candidates.push_back(std::move(candidate));
-            continue;
-        }
-
-        double worst = std::numeric_limits<double>::infinity();
-        const std::vector<shogi::Move> replies = shogi::generate_legal_moves(after);
-        for (std::size_t r = 0; r < replies.size(); ++r) {
-            ++result.telemetry.replies_examined;
-            const shogi::Position child = after.after_move(replies[r]);
-            bool reply_mated = false;
-            const double value = child_value(child, mover, reply_mated);
-            candidate.reply_values.push_back(value);
-            if (reply_mated) {
-                candidate.mated = true;
-            }
-            if (value < worst) {
-                worst = value;
-                candidate.worst_reply = static_cast<int>(r);
-                candidate.worst_after = child;
-                candidate.has_worst_after = true;
-            }
-        }
+        Candidate candidate = analyze_candidate(position, move, mover);
+        result.telemetry.replies_examined += candidate.reply_values.size();
         if (candidate.mated) {
             ++result.telemetry.rejected_self_mate;
-            candidate.value = kLossValue;
-            candidates.push_back(std::move(candidate));
-            continue;
         }
-        candidate.value = replies.empty() ? after_value : worst;
         candidates.push_back(std::move(candidate));
     }
 
@@ -564,16 +787,14 @@ MazeResult choose_maze_move(const shogi::Position& position, const MazeConfig& c
         if (candidate.value < best - config.tolerance) {
             continue;
         }
+        const PlausibleCounts counts = plausible_counts(candidate, mover, config.plausible_band);
         ComplexityVector cv{};
         cv.value = candidate.value;
         cv.worst_reply_index = candidate.worst_reply;
-        cv.opponent_plausible = plausible_count_low(candidate.reply_values, config.plausible_band);
-        cv.self_plausible =
-            candidate.has_worst_after ? self_plausible_after(candidate.worst_after, mover, config.plausible_band) : 0;
+        cv.opponent_plausible = counts.opponent;
+        cv.self_plausible = counts.self;
         cv.asymmetric = cv.opponent_plausible - cv.self_plausible;
-        const std::array<double, 4> features{static_cast<double>(cv.opponent_plausible),
-                                             static_cast<double>(cv.self_plausible), candidate.value,
-                                             static_cast<double>(candidate.reply_values.size())};
+        const std::array<double, 4> features = feature_vector(candidate, counts);
         double predicted = 0.0;
         for (std::size_t k = 0; k < features.size(); ++k) {
             predicted += config.predictor.weights[k] * features[k];

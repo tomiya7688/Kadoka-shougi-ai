@@ -46,7 +46,7 @@ namespace kadoka::maze {
 */
 struct ComplexityPredictor {
     std::array<double, 4> weights{1.0, -1.0, 0.0,
-                                  0.0}; // 初期値: 相手の有力手数 - 自分の有力手数（固定の代理指標と同じ）
+                                  0.0}; // 初期値 #326: 相手の有力手数 - 自分の有力手数（固定の代理指標と同じ）
 };
 
 /*
@@ -96,6 +96,97 @@ struct TrainingRecord {
 }
 */
 ComplexityPredictor fit_predictor(const std::vector<TrainingRecord>& records, double ridge);
+
+/*
+{
+  "責務": {
+    "MazeObservation": "対局や試行で観測した一手の記録を表す。TrainingRecord の元になる（学習用データの入口）"
+  },
+  "フィールド": {
+    "position": "手番側の局面（採った手を指す前）",
+    "move": "採った手（局面の合法手であること）",
+    "result": "最終結果を手番側の視点で表す（勝ち 1.0、引き分け 0.5、負け 0.0）。記録の生成では使わない",
+    "played_value": "採った手の観測された評価（手番側の視点）。記録の生成では使わない",
+    "opponent_nodes": "相手の実測探索負荷（nodes）",
+    "self_nodes": "自分の実測探索負荷（nodes）"
+  },
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし"
+  ]
+}
+*/
+struct MazeObservation {
+    shogi::Position position{};
+    shogi::Move move{};
+    double result{0.5};
+    double played_value{0.0};
+    double opponent_nodes{0.0};
+    double self_nodes{0.0};
+};
+
+struct MazeConfig; // 後で定義する（build_* の引数で使う）
+
+/*
+{
+  "責務": {
+    "build_training_record": "一件の観測を、学習用の記録（特徴量と目標値）に変換する"
+  },
+  "処理": [
+    "設定が無効、局面が終局、手が合法でない、または手後に詰まされる時は記録を作らない",
+    "特徴量は選択と同じ定義（相手の有力手数、自分の有力手数、2手先の評価、応手数）で求める",
+    "目標値は opponent_nodes - self_nodes とする"
+  ],
+  "引数": {
+    "observation": "観測した一手",
+    "config": "特徴量の計算に使う設定（plausible_band を使う）"
+  },
+  "戻り値": [
+    "学習用の記録（作れなければ nullopt）"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし（作れない観測は nullopt で返す）"
+  ]
+}
+*/
+[[nodiscard]] std::optional<TrainingRecord> build_training_record(const MazeObservation& observation,
+                                                                  const MazeConfig& config);
+
+/*
+{
+  "責務": {
+    "build_training_records": "観測の一覧を、決定的に学習用の記録の一覧へ変換する。fit_predictor にそのまま渡せる"
+  },
+  "処理": [
+    "max_records が 0 か観測数以下なら、すべての観測を順に変換する",
+    "観測数が max_records を超える時は、seed から作る固定の擬似乱数で部分集合を選ぶ。選んだ観測は元の順序を保つ",
+    "各観測を build_training_record で変換し、作れなかった観測は除く"
+  ],
+  "引数": {
+    "observations": "対局データの観測の一覧",
+    "config": "特徴量の計算に使う設定",
+    "max_records": "記録の上限（0 は上限なし）",
+    "seed": "部分集合を選ぶ固定の seed（同じ入力と seed なら同じ結果）"
+  },
+  "戻り値": [
+    "学習用の記録の一覧"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "なし（作れない観測は除く）"
+  ]
+}
+*/
+[[nodiscard]] std::vector<TrainingRecord> build_training_records(const std::vector<MazeObservation>& observations,
+                                                                 const MazeConfig& config, std::size_t max_records,
+                                                                 std::uint64_t seed);
 
 /*
 {
@@ -191,10 +282,10 @@ enum class MazeFailure : std::uint8_t {
 */
 struct MazeConfig {
     double safety_loss_limit{3.0}; // 初期値。#326 の閾値は実測後に定義する
-    double winning_threshold{3.0}; // 初期値
-    double winning_floor{1.0};     // 初期値
-    double tolerance{1.0};         // 初期値
-    double plausible_band{1.0};    // 初期値
+    double winning_threshold{3.0}; // 初期値 #326
+    double winning_floor{1.0};     // 初期値 #326
+    double tolerance{1.0};         // 初期値 #326
+    double plausible_band{1.0};    // 初期値 #326
     std::size_t max_candidates{0};
     MazeVariant variant{MazeVariant::Full};
     ComplexityPredictor predictor{}; // Full の選択に使う予測器（選択中は変更しない）

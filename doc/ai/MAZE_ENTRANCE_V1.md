@@ -20,12 +20,17 @@
 ## 学習の扱い（判断の根拠）
 
 Issue #326 は「Learned Complexity Model」「learned Complexity Predictor」「TrainingRecord」を完了条件に挙げています。
-つまり、対局や試行の結果から複雑性の予測を変える仕組みを求めています。
-そのため、学習の仕組みを入れます。ただし次の制約を守ります。
+ここでいう学習は機械学習だけを指しません。対局や試行の記録から、複雑性の予測と記憶の使い方を更新する仕組み全体を指します。
+そのため次の経路を入れます。
 
-- 学習は `fit_predictor` の明示的な呼び出しでだけ行う。選択処理（`choose_maze_move`）は重みを読むだけで、重みを書き換えない。
-- 記録（TrainingRecord）は呼び出し側が渡す。リーグ対局や probe の結果をどう集めるかは、#323 と #326 の後続で決める。
-- 学習結果は記憶（MazeMemory）の鍵に含め、重みが変われば古い結果を再利用しない。
+1. 対局データ（`MazeObservation`: 局面・採った手・結果・採った手の評価・相手と自分の実測探索負荷）を、`build_training_records` が `TrainingRecord` に変換する。
+1. 変換は決定的に行う。記録の数が `max_records` を超える時だけ、`seed` から作る固定の擬似乱数（splitmix64）で部分集合を選ぶ。同じ入力と同じ seed なら同じ記録になる。
+1. 変換した記録を `fit_predictor` に渡す。重みを更新するのは、呼び出し側が `fit_predictor` を明示的に呼んだ時だけ。選択処理（`choose_maze_move`）は重みを読むだけで、重みを書き換えない。
+1. 学習結果は記憶（MazeMemory）の鍵に含め、重みが変われば古い結果を再利用しない。
+1. 非学習型（PureSafeSelector、初期の重み）には学習を強制しない。
+
+対局データの収集と保存（リーグ対局や probe から `MazeObservation` を集める方法）は、#323 と #326 の後続で決めます。
+本実装は、呼び出し側が集めた `MazeObservation` を変換して学習に渡すところまでを担当します。
 
 ## 仕様
 
@@ -72,7 +77,11 @@ PureSafeSelector は opponent_plausible だけで選ぶ比較用の方式です�
 
 - `fit_predictor(records, ridge)` は正規方程式 (XᵀX + ridge·I) w = Xᵀy を Gauss 消去法で解きます。
 - 記録が空、ridge が負、行列が特異なら、初期の重みを返します。
-- 目標値（target）は、呼び出し側が決めます。候補は、相手の実測探索負荷から自分の実測探索負荷を引いた値です。
+- 目標値（target）は、観測した相手の実測探索負荷（nodes）から、自分の実測探索負荷（nodes）を引いた値です（`target = opponent_nodes - self_nodes`）。
+- 特徴量は選択と同じ定義で求めます。候補手の 2 手先の評価、相手の有力応手数、自分の有力手数、応手数の 4 つです。
+- `build_training_records(observations, config, max_records, seed)` は、観測を記録に変換します。
+  - 局面が終局している、手が合法でない、または手後に詰まされる観測は、記録に含めません。
+  - `max_records` が 0 か、観測の数以下なら、すべての観測を順に変換します。超える時は `seed` から作る固定の擬似乱数で部分集合を選び、元の順序を保ちます。
 
 ### 時間区分
 
@@ -111,13 +120,23 @@ PureSafeSelector は opponent_plausible だけで選ぶ比較用の方式です�
 - 無効な設定（負の tolerance）では手を返さず、stop_reason が invalid_config になること。
 - 既知の線形関係から、fit_predictor が重みを回復すること。記録が空なら初期の重みになること。
 - 平手の材料差が 0 になること。
+- 目標値が `opponent_nodes - self_nodes` になること。
+- 観測から作った記録の特徴量が、選択と同じ定義（応手数など）になること。
+- 記録の生成が決定的であること（同じ入力と seed で同じ記録になる）。`max_records` を超える時は件数が一致し、seed が同じなら部分集合も一致すること。
+- 合法でない手の観測は記録に含めないこと。
+- 記録を作っても、選択処理が予測器の重み（初期値 (1, -1, 0, 0)）を変えないこと。
+
+## 退けた案
+
+- **記録をオンラインで都度作る**（対局中の候補ごとに記録を作り、その場で重みを更新する）: 同じ局面で選ぶ手が対局中の更新で変わり、決定性と MazeMemory の前提が崩れます。試験で再現もできないため退けます。学習は `fit_predictor` の明示呼び出しに限ります。
+- **評価の正解を自分の探索だけで決める**（自分の読みの結果だけを教師にする）: 自分の読みの癖を覚えるだけになり、「相手にとって難しい」を測れません。また特定の探索実装だけに効く（OPPONENT_OVERFIT）おそれがあります。そのため、目標値は相手の実測負荷から自分の実測負荷を引いた値にします。
 
 ## 未実装（後続）
 
 - AI Pool / League 登録と、manifest「迷宮の入口」。
 - Probe Committee（AB・MCTS・policy の probe による教師データ生成）。
 - 時間制御ベンチマークと clock-blind ベンチマーク。
-- 対局の記録からの TrainingRecord の生成と、#323 の League GUI での表示。
+- 対局データ（`MazeObservation`）の収集・保存と、#323 の League GUI での表示。
 - Pure/Reference variant の登録（pure_position_complexity_maximizer_v1 など）。
 - 失敗分類の残り（対局の結果が必要）。
 - 計算量の実測（nodes・時間）と、compute exchange rate の実測。
