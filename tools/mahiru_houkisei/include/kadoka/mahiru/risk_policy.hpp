@@ -243,39 +243,97 @@ struct LeagueArmResult {
 
 /*
 {
+  "責務": { "PolicyStep": "近傍候補を作るときの各数値の刻み幅を表す" },
+  "フィールド": {
+    "boundary": "優勢・劣勢の境界の刻み幅（仮の値 #308）",
+    "tail_weight": "CVaR の重みの刻み幅（仮の値 #308）",
+    "tail_alpha": "CVaR の尾部確率の刻み幅（仮の値 #308）"
+  }
+}
+*/
+struct PolicyStep {
+    double boundary = 0.05;   // 仮の値 #308
+    double tail_weight = 0.1; // 仮の値 #308
+    double tail_alpha = 0.05; // 仮の値 #308
+};
+
+/*
+{
   "責務": { "PolicyChoice": "リーグ結果から選んだ方針と採用の判断を表す" },
   "フィールド": {
-    "index": "選ばれた方針の添字（0 は基準の方針）",
-    "adopted": "基準から変えるなら true。変えない場合は false",
-    "win_rate": "選ばれた方針の勝率（引き分けは0.5）",
-    "trace": "判断の記録"
+    "index": "判断に使った候補の添字（候補列の添字）",
+    "adopted": "現在の方針を更新するなら true。残すなら false",
+    "params": "次に使う方針の数値（残す場合は現在の方針と同じ）",
+    "win_rate": "判断に使った候補の勝率（引き分けは0.5）",
+    "lower_bound": "判断に使った候補の 95% Wilson 信頼区間の下限",
+    "trace": "判断の記録（固定形式）"
   }
 }
 */
 struct PolicyChoice {
     std::size_t index = 0;
     bool adopted = false;
+    RiskPolicyParams params;
     double win_rate = 0.0;
+    double lower_bound = 0.0;
     std::string trace;
 };
 
 /*
 {
-  "責務": { "choose_policy_from_league": "リーグ対局の結果から、基準を上回る方針を手動更新用に選ぶ" },
+  "責務": { "make_policy_candidates": "現在の方針から、各数値を1つずつ刻み幅だけ動かした近傍候補を決定的に作る" },
   "処理": [
-    "1: 添字 0 を基準とし、各方針の勝率（引き分け0.5）を求める",
-    "2: 対局数が min_games 未満の方針は候補から外す",
-    "3: 候補の中で勝率が最大のものを選ぶ（同点は添字の小さい方）",
-    "4: 基準との差が min_gain 未満なら基準（添字 0）を残す。数値は変更しない"
+    "1: 基準の方針を検証する",
+    "2: 区分の境界（優勢・劣勢）、CVaR の重み、alpha をそれぞれ +刻み と -刻み で動かす",
+    "3: 値が仕様の範囲外になる候補と、基準と同じ候補は作らない",
+    "4: 版を 基準の版 + \".c\" + 連番 にして返す"
   ],
   "引数": {
-    "arms": "基準を先頭にした方針ごとのリーグ結果",
-    "min_games": "判断に必要な最小対局数（仮の値 #308）",
-    "min_gain": "基準から変えるのに必要な勝率の差（仮の値 #308）"
+    "base": "現在の方針",
+    "step": "各数値の刻み幅"
   },
-  "戻り値": "PolicyChoice。arms が空、または基準の対局数不足なら std::invalid_argument"
+  "戻り値": "近傍候補の列（最大8件）。基準の検証に失敗した場合は std::invalid_argument"
 }
 */
-PolicyChoice choose_policy_from_league(std::span<const LeagueArmResult> arms, std::size_t min_games, double min_gain);
+std::vector<RiskPolicyParams> make_policy_candidates(const RiskPolicyParams& base, const PolicyStep& step);
+
+/*
+{
+  "責務": { "wilson_lower_bound": "勝ち・引き分け・負けから勝率（引き分けは0.5）の Wilson 信頼区間の下限を求める" },
+  "処理": [
+    "1: 対局数 n = wins + draws + losses と勝率 p = (wins + 0.5 * draws) / n を求める",
+    "2: 95% の Wilson 下限（z = 1.96）を求め、[0, 1] に収める"
+  ],
+  "引数": {
+    "wins": "勝ち数",
+    "draws": "引き分け数",
+    "losses": "負け数"
+  },
+  "戻り値": "信頼区間の下限 [0, 1]。対局数が0なら std::invalid_argument"
+}
+*/
+double wilson_lower_bound(std::size_t wins, std::size_t draws, std::size_t losses);
+
+/*
+{
+  "責務": { "tune_policy_from_league": "候補のリーグ結果から、信頼区間の下限が閾値を超える候補だけを採用して方針を更新する" },
+  "処理": [
+    "1: 基準の方針と候補の方針を検証し、閾値が [0, 1) にあることを確認する",
+    "2: 対局数が min_games 未満の候補は外す",
+    "3: 残る候補の Wilson 下限を求め、下限が最大のもの（同点は添字の小さい方）を選ぶ",
+    "4: その下限が閾値を超えたら採用し、params を候補の数値にする。超えなければ基準を残す",
+    "5: 判断を固定形式の trace に記録する"
+  ],
+  "引数": {
+    "base": "現在の方針",
+    "candidates": "候補ごとのリーグ結果（params は候補の数値）",
+    "min_games": "判断に必要な最小対局数（既定 50、仮の値 #308）",
+    "lower_bound_threshold": "採用に必要な下限の閾値（既定 0.5、仮の値 #308）"
+  },
+  "戻り値": "PolicyChoice。候補が空、閾値が不正、または検証に失敗した場合は std::invalid_argument"
+}
+*/
+PolicyChoice tune_policy_from_league(const RiskPolicyParams& base, std::span<const LeagueArmResult> candidates,
+                                     std::size_t min_games, double lower_bound_threshold);
 
 } // namespace kadoka::mahiru

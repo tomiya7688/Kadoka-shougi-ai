@@ -347,49 +347,96 @@ void test_invalid_inputs() {
     RiskPolicyParams bad = params;
     bad.losing_advantage = 0.5;
     expect_invalid([&] { choose_regime(context(0.0), bad); }, "境界の逆転を拒否しません");
-    expect_invalid([&] { choose_policy_from_league({}, 1, 0.0); }, "空のリーグ結果を拒否しません");
+    expect_invalid([&] { tune_policy_from_league(params, {}, 1, 0.5); }, "空の候補のリーグ結果を拒否しません");
+    expect_invalid([&] { wilson_lower_bound(0, 0, 0); }, "対局数0のWilson下限を拒否しません");
 }
 
 /*
 {
-  "責務": { "test_league_policy_selection": "リーグ結果から基準を上回る方針だけを採用することを確認する" },
+  "責務": { "test_policy_candidates": "近傍候補が決定的に作られ、範囲外の値を含まないことを確認する" },
   "処理": [
-    "1: 基準の勝率0.5に対し、勝率0.7と0.52の方針を比べる",
-    "2: 差が min_gain 以上なら採用し、未満なら基準を残すことを確認する",
-    "3: 対局数の足りない方針は候補にしないことを確認する"
+    "1: 既定の方針から候補を作り、8件・版の付け方・各候補が1つの数値だけ違うことを確認する",
+    "2: 優勢の境界が 1.0 のとき、範囲外になる +刻みの候補が除かれることを確認する"
   ],
   "引数": {},
   "戻り値": "なし。失敗時は例外"
 }
 */
-void test_league_policy_selection() {
+void test_policy_candidates() {
+    const RiskPolicyParams base = default_risk_policy_params();
+    const std::vector<RiskPolicyParams> candidates = make_policy_candidates(base, PolicyStep{});
+    check(candidates.size() == 8, "近傍候補が8件ではありません");
+    check(near(candidates[0].winning_advantage, 0.30) && near(candidates[1].winning_advantage, 0.20),
+          "優勢の境界の候補が不正です");
+    check(near(candidates[4].tail_weight, 0.6) && near(candidates[6].tail_alpha, 0.25),
+          "重みと alpha の候補が不正です");
+    check(candidates[0].version == "mahiru_policy_v1.c1", "候補の版の付け方が不正です");
+    for (const RiskPolicyParams& c : candidates) {
+        validate_risk_policy_params(c);
+        const bool same_boundary =
+            near(c.winning_advantage, base.winning_advantage) && near(c.losing_advantage, base.losing_advantage);
+        const bool same_weight = near(c.tail_weight, base.tail_weight);
+        const bool same_alpha = near(c.tail_alpha, base.tail_alpha);
+        check(static_cast<int>(!same_boundary) + static_cast<int>(!same_weight) + static_cast<int>(!same_alpha) >= 1,
+              "基準と同じ候補があります");
+    }
+
+    RiskPolicyParams edge = base;
+    edge.winning_advantage = 1.0;
+    check(make_policy_candidates(edge, PolicyStep{}).size() == 7, "範囲外の候補が除かれていません");
+}
+
+/*
+{
+  "責務": { "test_league_policy_adoption": "候補の Wilson 下限が閾値を超えたときだけ方針を更新することを確認する" },
+  "処理": [
+    "1: 100局で70勝30敗の候補は下限が閾値 0.5 を超えるので採用されることを確認する",
+    "2: 100局で52勝48敗の候補は下限が閾値を超えないので基準を残すことを確認する",
+    "3: 対局数が min_games に満たない候補は採用されないことを確認する"
+  ],
+  "引数": {},
+  "戻り値": "なし。失敗時は例外"
+}
+*/
+void test_league_policy_adoption() {
+    const RiskPolicyParams base = default_risk_policy_params();
     RiskPolicyParams alt = default_risk_policy_params();
-    alt.version = "mahiru_policy_v1_alt";
-    const std::vector<LeagueArmResult> adopt{
-        LeagueArmResult{default_risk_policy_params(), 50, 0, 50},
-        LeagueArmResult{alt, 70, 0, 30},
-    };
-    const PolicyChoice chosen = choose_policy_from_league(adopt, 50, 0.05);
-    check(chosen.adopted && chosen.index == 1, "基準を上回る方針を採用していません");
+    alt.version = "mahiru_policy_v1.c1";
+    alt.winning_advantage = 0.30;
 
-    const std::vector<LeagueArmResult> keep{
-        LeagueArmResult{default_risk_policy_params(), 50, 0, 50},
-        LeagueArmResult{alt, 52, 0, 48},
-    };
-    const PolicyChoice kept = choose_policy_from_league(keep, 50, 0.05);
-    check(!kept.adopted && kept.index == 0, "差が足りないのに方針を変えています");
+    const std::vector<LeagueArmResult> adopt{LeagueArmResult{alt, 70, 0, 30}};
+    const PolicyChoice chosen = tune_policy_from_league(base, adopt, 50, 0.5);
+    check(chosen.adopted, "下限が閾値を超える候補を採用していません");
+    check(near(chosen.params.winning_advantage, 0.30) && chosen.params.version == "mahiru_policy_v1.c1",
+          "採用された数値が不正です");
+    check(chosen.lower_bound > 0.5 && chosen.index == 0, "判断の下限が不正です");
 
-    const std::vector<LeagueArmResult> short_games{
-        LeagueArmResult{default_risk_policy_params(), 50, 0, 50},
-        LeagueArmResult{alt, 10, 0, 0},
-    };
-    const PolicyChoice short_choice = choose_policy_from_league(short_games, 50, 0.05);
-    check(!short_choice.adopted && short_choice.index == 0, "対局数の足りない方針を選んでいます");
+    const std::vector<LeagueArmResult> keep{LeagueArmResult{alt, 52, 0, 48}};
+    const PolicyChoice kept = tune_policy_from_league(base, keep, 50, 0.5);
+    check(!kept.adopted && kept.params.version == base.version, "閾値を超えないのに方針を変えています");
 
-    const std::vector<LeagueArmResult> baseline_short{
-        LeagueArmResult{default_risk_policy_params(), 10, 0, 0},
-    };
-    expect_invalid([&] { choose_policy_from_league(baseline_short, 50, 0.05); }, "基準の対局数不足を拒否しません");
+    const std::vector<LeagueArmResult> short_games{LeagueArmResult{alt, 10, 0, 0}};
+    const PolicyChoice short_choice = tune_policy_from_league(base, short_games, 50, 0.5);
+    check(!short_choice.adopted && short_choice.trace.find("candidate=none") != std::string::npos,
+          "対局数不足の候補を使っています");
+
+    expect_invalid([&] { tune_policy_from_league(base, adopt, 50, 1.0); }, "閾値1.0を拒否しません");
+}
+
+/*
+{
+  "責務": { "test_wilson_lower_bound": "Wilson 下限が既知の値と一致し、引き分けを半勝ちとして扱うことを確認する" },
+  "処理": [
+    "1: 100局70勝の下限が約0.604 であることを確認する",
+    "2: 引き分けは0.5勝として数えることを確認する"
+  ],
+  "引数": {},
+  "戻り値": "なし。失敗時は例外"
+}
+*/
+void test_wilson_lower_bound() {
+    check(near(wilson_lower_bound(70, 0, 30), 0.60407, 1e-4), "Wilson 下限が不正です");
+    check(near(wilson_lower_bound(50, 0, 50), wilson_lower_bound(25, 50, 25)), "引き分けを半勝ちとして扱っていません");
 }
 
 /*
@@ -457,7 +504,9 @@ int main() {
         {"all_forced_loss_delays_longest", test_all_forced_loss_delays_longest},
         {"tie_and_trace", test_tie_and_trace},
         {"invalid_inputs", test_invalid_inputs},
-        {"league_policy_selection", test_league_policy_selection},
+        {"policy_candidates", test_policy_candidates},
+        {"league_policy_adoption", test_league_policy_adoption},
+        {"wilson_lower_bound", test_wilson_lower_bound},
         {"win_calibration", test_win_calibration},
         {"quantile_coverage", test_quantile_coverage},
     };

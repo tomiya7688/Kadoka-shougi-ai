@@ -1,8 +1,11 @@
 #include "kadoka/mahiru/risk_policy.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace kadoka::mahiru {
 namespace {
@@ -185,48 +188,105 @@ RiskDecision select_risk_move(std::span<const RiskCandidate> candidates, const R
     return decision;
 }
 
-PolicyChoice choose_policy_from_league(std::span<const LeagueArmResult> arms, const std::size_t min_games,
-                                       const double min_gain) {
-    if (arms.empty())
-        throw std::invalid_argument("リーグ結果が空です");
-    if (!std::isfinite(min_gain) || min_gain < 0.0)
-        throw std::invalid_argument("min_gain は0以上の有限値である必要があります");
+double wilson_lower_bound(const std::size_t wins, const std::size_t draws, const std::size_t losses) {
+    const std::size_t games = wins + draws + losses;
+    if (games == 0)
+        throw std::invalid_argument("対局数が0です");
+    const double n = static_cast<double>(games);
+    const double p = (static_cast<double>(wins) + 0.5 * static_cast<double>(draws)) / n;
+    // 95% 信頼区間の z 値
+    constexpr double z = 1.96;
+    const double z2 = z * z;
+    const double center = p + z2 / (2.0 * n);
+    const double margin = z * std::sqrt(p * (1.0 - p) / n + z2 / (4.0 * n * n));
+    const double lower = (center - margin) / (1.0 + z2 / n);
+    return std::clamp(lower, 0.0, 1.0);
+}
 
-    std::vector<double> rates(arms.size(), 0.0);
-    for (std::size_t i = 0; i < arms.size(); ++i) {
-        validate_risk_policy_params(arms[i].params);
-        const std::size_t games = arms[i].wins + arms[i].draws + arms[i].losses;
-        if (i == 0 && games < min_games)
-            throw std::invalid_argument("基準の方針の対局数が不足しています");
-        if (games == 0)
-            continue;
-        rates[i] =
-            (static_cast<double>(arms[i].wins) + 0.5 * static_cast<double>(arms[i].draws)) / static_cast<double>(games);
+std::vector<RiskPolicyParams> make_policy_candidates(const RiskPolicyParams& base, const PolicyStep& step) {
+    validate_risk_policy_params(base);
+    if (!(step.boundary > 0.0) || !(step.tail_weight > 0.0) || !(step.tail_alpha > 0.0))
+        throw std::invalid_argument("刻み幅は正の有限値である必要があります");
+    if (!std::isfinite(step.boundary) || !std::isfinite(step.tail_weight) || !std::isfinite(step.tail_alpha))
+        throw std::invalid_argument("刻み幅は正の有限値である必要があります");
+
+    std::vector<RiskPolicyParams> out;
+    // 1つの数値だけを動かした候補を加え、仕様の範囲外になるものは作らない
+    const auto add = [&out, &base](const RiskPolicyParams& candidate) {
+        try {
+            validate_risk_policy_params(candidate);
+        } catch (const std::invalid_argument&) {
+            return;
+        }
+        RiskPolicyParams c = candidate;
+        c.version = base.version + ".c" + std::to_string(out.size() + 1);
+        out.push_back(c);
+    };
+    for (const double sign : {1.0, -1.0}) {
+        RiskPolicyParams c = base;
+        c.winning_advantage = base.winning_advantage + sign * step.boundary;
+        add(c);
     }
+    for (const double sign : {1.0, -1.0}) {
+        RiskPolicyParams c = base;
+        c.losing_advantage = base.losing_advantage + sign * step.boundary;
+        add(c);
+    }
+    for (const double sign : {1.0, -1.0}) {
+        RiskPolicyParams c = base;
+        c.tail_weight = base.tail_weight + sign * step.tail_weight;
+        add(c);
+    }
+    for (const double sign : {1.0, -1.0}) {
+        RiskPolicyParams c = base;
+        c.tail_alpha = base.tail_alpha + sign * step.tail_alpha;
+        add(c);
+    }
+    return out;
+}
 
-    // 対局数が足りない方針は候補から外す。基準（添字0）は必ず対局数を満たす
-    std::size_t best = 0;
-    for (std::size_t i = 1; i < arms.size(); ++i) {
-        const std::size_t games = arms[i].wins + arms[i].draws + arms[i].losses;
-        if (games < min_games)
+PolicyChoice tune_policy_from_league(const RiskPolicyParams& base, std::span<const LeagueArmResult> candidates,
+                                     const std::size_t min_games, const double lower_bound_threshold) {
+    validate_risk_policy_params(base);
+    if (candidates.empty())
+        throw std::invalid_argument("候補のリーグ結果が空です");
+    if (!std::isfinite(lower_bound_threshold) || lower_bound_threshold < 0.0 || lower_bound_threshold >= 1.0)
+        throw std::invalid_argument("lower_bound_threshold は [0, 1) の有限値である必要があります");
+
+    // 対局数が足りない候補は外し、残りで Wilson 下限が最大のものを選ぶ（同点は添字の小さい方）
+    constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+    std::size_t best = kNone;
+    double best_lower = 0.0;
+    double best_rate = 0.0;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        validate_risk_policy_params(candidates[i].params);
+        const std::size_t w = candidates[i].wins;
+        const std::size_t d = candidates[i].draws;
+        const std::size_t l = candidates[i].losses;
+        const std::size_t games = w + d + l;
+        if (games == 0 || games < min_games)
             continue;
-        if (rates[i] > rates[best])
+        const double lower = wilson_lower_bound(w, d, l);
+        if (best == kNone || lower > best_lower) {
             best = i;
+            best_lower = lower;
+            best_rate = (static_cast<double>(w) + 0.5 * static_cast<double>(d)) / static_cast<double>(games);
+        }
     }
 
     PolicyChoice choice;
-    choice.win_rate = rates[best];
-    if (best != 0 && rates[best] - rates[0] >= min_gain) {
-        choice.index = best;
+    choice.params = base;
+    if (best != kNone && best_lower > lower_bound_threshold) {
         choice.adopted = true;
-    } else {
-        choice.index = 0;
-        choice.adopted = false;
-        choice.win_rate = rates[0];
+        choice.params = candidates[best].params;
     }
-    choice.trace = "candidate=" + std::to_string(best) + ";baseline_rate=" + std::to_string(rates[0]) +
-                   ";best_rate=" + std::to_string(rates[best]) + ";min_games=" + std::to_string(min_games) +
-                   ";min_gain=" + std::to_string(min_gain) + ";adopted=" + (choice.adopted ? "true" : "false");
+    choice.index = best == kNone ? 0 : best;
+    choice.win_rate = best == kNone ? 0.0 : best_rate;
+    choice.lower_bound = best == kNone ? 0.0 : best_lower;
+    choice.trace = "candidate=" + (best == kNone ? std::string("none") : std::to_string(best)) +
+                   ";lower_bound=" + std::to_string(choice.lower_bound) +
+                   ";threshold=" + std::to_string(lower_bound_threshold) + ";min_games=" + std::to_string(min_games) +
+                   ";adopted=" + (choice.adopted ? "true" : "false") + ";version=" + choice.params.version;
     return choice;
 }
 
