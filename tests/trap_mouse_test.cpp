@@ -1,4 +1,6 @@
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/trap_mouse/opponent_model.hpp"
+#include "kadoka/trap_mouse/trap_league.hpp"
 #include "kadoka/trap_mouse/trap_mouse.hpp"
 
 #include <cmath>
@@ -420,6 +422,57 @@ void test_opponent_model() {
                    "duplicate legal replies must be rejected");
 }
 
+// {
+//   責務: [test_league: リーグ対局の罠の集計・公式個体の登録と設定差による ID の違い・不正入力の拒否を検証する],
+//   処理: [1: 罠を採用した対局だけを集計することを確かめる] [2: 採用0件と不正な記録を確かめる] [3: 公式個体の登録と重複・不正値の拒否を確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と異なればruntime_error]
+// }
+void test_league() {
+    using kadoka::best::ParticipantRegistry;
+    using kadoka::trap_mouse::aggregate_trap_league_stats;
+    using kadoka::trap_mouse::register_trap_mouse;
+    using kadoka::trap_mouse::TrapMatchRecord;
+    using kadoka::trap_mouse::TrapMouseManifest;
+
+    // 罠を採用した2局（利得 0.2 と -0.4、失敗1局）だけを数える。採用しなかった局は入らない。
+    const std::vector<TrapMatchRecord> records = {
+        {true, false, 0.2}, {true, true, -0.4}, {false, false, 0.5}, {false, false, -1.0}};
+    const auto stats = aggregate_trap_league_stats(records);
+    require(stats.sample_count == 2 && near(stats.mean_exploit_gain, -0.1) && near(stats.trap_failure_rate, 0.5),
+            "league stats count only the matches where the trap was used");
+    const auto none = aggregate_trap_league_stats(std::vector<TrapMatchRecord>{{false, false, 0.3}});
+    require(none.sample_count == 0 && near(none.mean_exploit_gain, 0.0) && near(none.trap_failure_rate, 0.0),
+            "no trap matches give an empty stats record");
+    expect_invalid([] { (void)aggregate_trap_league_stats(std::vector<TrapMatchRecord>{{true, false, std::nan("")}}); },
+                   "NaN realized gain must be rejected");
+    expect_invalid([] { (void)aggregate_trap_league_stats(std::vector<TrapMatchRecord>{{false, true, 0.0}}); },
+                   "failure without a used trap must be rejected");
+
+    // 公式個体は AI Pool に1件登録され、同じ設定の再登録は重複として拒否する。
+    TrapMouseManifest manifest;
+    manifest.model_version = "stage2";
+    manifest.orchestrator_config_hash = "sha256:" + std::string(64, 'a');
+    manifest.time_control_config_hash = "sha256:" + std::string(64, 'b');
+    ParticipantRegistry pool;
+    const auto id = register_trap_mouse(pool, manifest);
+    const auto* registered = pool.find(id);
+    require(registered != nullptr && registered->family == "trap_mouse",
+            "official trap mouse is registered in the pool");
+    expect_invalid([&] { register_trap_mouse(pool, manifest); }, "duplicate official trap mouse must be rejected");
+
+    // 罠の設定が変われば、別の個体 ID になる。
+    TrapMouseManifest tuned = manifest;
+    tuned.weights.max_robust_drop = 0.25;
+    require(register_trap_mouse(pool, tuned).value != id.value, "a changed trap setting gives another participant");
+
+    TrapMouseManifest blank = manifest;
+    blank.model_version = "";
+    expect_invalid([&] { register_trap_mouse(pool, blank); }, "empty model version must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -429,6 +482,7 @@ int main() {
         test_orientation();
         test_weight_update();
         test_opponent_model();
+        test_league();
     } catch (const std::exception& error) {
         std::cerr << "trap_mouse_test failed: " << error.what() << '\n';
         return 1;

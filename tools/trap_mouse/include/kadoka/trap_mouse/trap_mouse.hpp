@@ -59,7 +59,7 @@ struct TrapGenerationConfig {
 
 // {
 //   責務: [TrapLeagueStats: リーグ対局から集計した罠の成績。重み更新の入力],
-//   フィールド: [sample_count: 集計した対局数] [mean_exploit_gain: 非罠のbaselineに対する平均の利得] [trap_failure_rate: 罠が裏目に出た対局の割合]
+//   フィールド: [sample_count: 罠を採用した対局数] [mean_exploit_gain: 罠を採用した対局の、baseline に対する実現利得の平均] [trap_failure_rate: 罠を採用した対局のうち罠が裏目に出た割合]
 // }
 struct TrapLeagueStats {
     std::size_t sample_count = 0;

@@ -82,6 +82,24 @@
 - 決定: 既定値 `prior_strength = 2.0`、`confidence_scale = 20.0` は仮の値（#307）で、リーグ対局の評価で調整する（承認: 主担当 / 承認日: 2026-12-22）。
 - 決定: checkpoint は `kadoka.trap_mouse.opponent_model.v1` のタブ区切りテキストで、`C`（設定）と `O`（局面・応手・件数）の行を持つ。LF 改行を必須とし、同じ学習状態からは同じ文書を作る（承認: 主担当 / 承認日: 2026-12-22）。
 
+## 段階2: 公式個体の登録とリーグ集計
+
+- 目的: リーグ対局の罠の結果を `TrapLeagueStats` に集計し、公式トラップネズミを共通 AI Pool（`ParticipantRegistry`）へ登録します。
+- 実装: `tools/trap_mouse/include/kadoka/trap_mouse/trap_league.hpp` の `aggregate_trap_league_stats`、`TrapMouseManifest`、`trap_config_hash`、`make_trap_mouse_participant`、`register_trap_mouse`（ライブラリ `kadoka_shogi_trap_mouse_league`）。
+- 承認: 主担当 / 承認日: 2026-12-22
+
+集計の決定:
+
+- 決定: 罠を採用しなかった対局は成績に入れない。`sample_count` は罠を採用した対局数とする（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: `mean_exploit_gain` は罠の手の実現評価から同局面の baseline の評価を引いた値の平均、`trap_failure_rate` は罠が裏目に出た割合とする（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: 採用0件の成績は 0 とし、重み更新は対局数の下限で動かない（承認: 主担当 / 承認日: 2026-12-22）。
+
+公式個体の決定:
+
+- 決定: 個体は種別 `experimental`、family `trap_mouse`、model_id `kadoka_trap_mouse`、層 `integrated` とする。種別と層は、リーグで確認した後に見直す（#307）（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: 罠・候補・自動調整・相手予測の設定を `trap_config_hash` で hash し、個体の `search_config_hash` に入れる。設定が変われば別の個体 ID になる（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: 対局運用と持ち時間の hash は呼び出し側が sha256 形式で渡す（承認: 主担当 / 承認日: 2026-12-22）。
+
 ## 欠落リスト（段階1の決定事項と未決の項目）
 
 段階1で主担当の承認のもと決めた仕様は次のとおりです。承認日は 2026-12-22 です。
@@ -94,7 +112,7 @@
 未決（段階2以降で扱う）:
 
 - 段階2で実装済み: 相手の応手分布を予測する General Opponent Model と checkpoint（上の段階2の節）。未完了: 予測精度の評価と、リーグ対局の棋譜からの観測の投入。
-- 未完了: 公式 AI manifest、AI Pool / League への登録、リーグ対局から `TrapLeagueStats` を集計する仕組み。
+- 段階2で実装済み: 公式個体の AI Pool 登録と、リーグ対局から `TrapLeagueStats` を集計する関数（上の段階2の節）。未完了: リーグ対局の実行への組み込み（対局結果の収集）。
 - 未完了: 基礎エンジン（強い手の読み）との接続。段階1は基礎評価を入力として受けるだけです。
 - 未完了: max_robust_drop と信頼度の閾値の自動調整（段階1では固定値で、更新対象外）。
 - 未完了: Adaptive risk（優勢・劣勢・時間切迫による許容量の変更）。

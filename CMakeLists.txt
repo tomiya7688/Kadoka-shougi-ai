@@ -710,10 +710,15 @@ add_library(kadoka_shogi_trap_mouse tools/trap_mouse/src/trap_mouse.cpp
 
 target_include_directories(kadoka_shogi_trap_mouse PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trap_mouse/include)
 
+# { 責務: [kadoka_shogi_trap_mouse_league: トラップネズミ（#307）のリーグ対局の罠の集計と公式個体の AI Pool 登録を提供する], 依存: [kadoka_shogi_trap_mouse] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_trap_mouse_league tools/trap_mouse/src/trap_league.cpp)
+target_include_directories(kadoka_shogi_trap_mouse_league PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trap_mouse/include)
+target_link_libraries(kadoka_shogi_trap_mouse_league PUBLIC kadoka_shogi_trap_mouse kadoka_shogi_best_manifest)
+
 if(BUILD_TESTING)
-  # { 責務: [kadoka_trap_mouse_test: 候補の窓・上限・同点、罠の採用と取消、許容低下、詰み誘発と否定の除外、終局、先後反転、重み更新、相手応手分布の予測とcheckpointを検証する], 依存: [kadoka_shogi_trap_mouse] }
+  # { 責務: [kadoka_trap_mouse_test: 候補の窓・上限・同点、罠の採用と取消、許容低下、詰み誘発と否定の除外、終局、先後反転、重み更新、相手応手分布の予測とcheckpoint、リーグ集計と AI Pool 登録を検証する], 依存: [kadoka_shogi_trap_mouse] [kadoka_shogi_trap_mouse_league] }
   add_executable(kadoka_trap_mouse_test tests/trap_mouse_test.cpp)
-  target_link_libraries(kadoka_trap_mouse_test PRIVATE kadoka_shogi_trap_mouse)
+  target_link_libraries(kadoka_trap_mouse_test PRIVATE kadoka_shogi_trap_mouse kadoka_shogi_trap_mouse_league)
   add_test(NAME kadoka_trap_mouse_test COMMAND kadoka_trap_mouse_test)
 endif()
 
