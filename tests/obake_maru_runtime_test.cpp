@@ -5,9 +5,12 @@
 #include "kadoka/runtime/turn_runner.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
+#include <vector>
 
 namespace {
 
@@ -88,12 +91,90 @@ void test_provenance_round_trip() {
     require(rejected.config_hash == config_hash(config), "rejected sidecar must carry the config hash");
 }
 
+/* {"責務": "test_rejected_sidecar_serialization: 拒否 sidecar の JSON 直列化・復元と、JSONL への永続化を確かめる", "処理": ["1: 違法手（打ち・成り）を含む拒否記録を直列化して復元し、各欄が一致することを確かめる", "2: 不正な schema・欠けた欄・不正な提案手が拒否されることを確かめる", "3: JSONL に追記し、読み直して順序と内容が保たれることを確かめる", "4: 存在しないファイルは空の列になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "一時ディレクトリに JSONL を作って消す", "エラー": "不一致なら runtime_error"} */
+void test_rejected_sidecar_serialization() {
+    using namespace kadoka::obake_maru;
+    using kadoka::shogi::Move;
+    using kadoka::shogi::PieceType;
+    using kadoka::shogi::Square;
+
+    MaruConfig config;
+    config.seed = 9;
+    // 歩の打ち（二歩になり得る）と、成りを含む通常手。どちらも拒否記録として残せること。
+    const Move drop{std::nullopt, Square{5, 5}, PieceType::Pawn, false};
+    const Move promote{Square{2, 3}, Square{2, 2}, PieceType::None, true};
+    const auto first = make_rejected_action(kGameId, 7, drop, 0, config);
+    const auto second = make_rejected_action(kGameId, 8, promote, 2, config);
+
+    const std::string json = serialize_rejected_action(first);
+    require(json.find('\n') == std::string::npos, "a sidecar line must not contain a newline");
+    const auto restored = deserialize_rejected_action(json);
+    require(restored.game_id == kGameId, "game id must round trip");
+    require(restored.ply == 7, "ply must round trip");
+    require(!restored.proposed.from.has_value(), "a drop must stay a drop");
+    require(restored.proposed.to == drop.to, "drop destination must round trip");
+    require(restored.proposed.drop_piece == PieceType::Pawn, "dropped piece must round trip");
+    require(restored.retry_index == 0, "retry index must round trip");
+    require(restored.model_id == std::string(kAlgorithmVersion), "model id must round trip");
+    require(restored.config_hash == config_hash(config), "config hash must round trip");
+
+    const auto promoted = deserialize_rejected_action(serialize_rejected_action(second));
+    require(promoted.proposed.from.has_value() && *promoted.proposed.from == Square{2, 3},
+            "the source of a move must round trip");
+    require(promoted.proposed.promote, "promotion must round trip");
+    require(promoted.retry_index == 2, "retry index must round trip");
+
+    bool rejected_bad_schema = false;
+    try {
+        deserialize_rejected_action(R"({"schema":"other","version":1})");
+    } catch (const std::invalid_argument&) {
+        rejected_bad_schema = true;
+    }
+    require(rejected_bad_schema, "a foreign schema must be rejected");
+
+    bool rejected_missing_field = false;
+    try {
+        std::string broken = json;
+        broken.replace(broken.find("\"ply\""), 5, "\"pli\"");
+        deserialize_rejected_action(broken);
+    } catch (const std::invalid_argument&) {
+        rejected_missing_field = true;
+    }
+    require(rejected_missing_field, "a missing field must be rejected");
+
+    bool rejected_bad_move = false;
+    try {
+        std::string broken = json;
+        broken.replace(broken.find("P*5e"), 4, "zz");
+        deserialize_rejected_action(broken);
+    } catch (const std::invalid_argument&) {
+        rejected_bad_move = true;
+    }
+    require(rejected_bad_move, "a malformed proposed move must be rejected");
+
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "kadoka_obake_maru_sidecar_test.jsonl";
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    require(load_rejected_actions_jsonl(path.string()).empty(), "a missing sidecar file must load as empty");
+
+    const std::vector<MaruRejectedAction> batch{first, second};
+    append_rejected_actions_jsonl(path.string(), batch);
+    append_rejected_actions_jsonl(path.string(), std::vector<MaruRejectedAction>{first});
+    const auto loaded = load_rejected_actions_jsonl(path.string());
+    std::filesystem::remove(path, error);
+
+    require(loaded.size() == 3, "the sidecar must keep every appended record");
+    require(loaded[0].ply == 7 && loaded[1].ply == 8 && loaded[2].ply == 7, "the order of records must be kept");
+    require(loaded[1].proposed.promote, "a loaded promotion must keep its flag");
+}
+
 } // namespace
 
 int main() {
     try {
         test_illegal_proposals_are_rejected_and_retried();
         test_provenance_round_trip();
+        test_rejected_sidecar_serialization();
     } catch (const std::exception& error) {
         std::cerr << "obake_maru runtime test failed: " << error.what() << '\n';
         return 1;

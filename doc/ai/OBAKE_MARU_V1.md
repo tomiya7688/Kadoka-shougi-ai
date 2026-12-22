@@ -52,16 +52,17 @@ Core / Runtime には `if (maru)` の分岐を入れません。依存は `kadok
 ## provenance と拒否 sidecar
 
 - `make_training_record` は、source を `obake_maru` と層（self_play・league・external）で示します。provenance には版（`obake_maru.v1`）と `config_hash` を入れます。受理された行動だけを `observed_action` に入れます。`training_target` は空のままです。
-- 拒否された提案は `MaruRejectedAction` として別に記録します。TrainingRecord schema v1 には拒否の欄が無いためです。canonical な行動列には入れません。sidecar の JSON への直列化は未実装です。
+- 拒否された提案は `MaruRejectedAction` として別に記録します。TrainingRecord schema v1 には拒否の欄が無いためです。canonical な行動列には入れません。
+- sidecar は1行1件の JSON（`kadoka.obake_maru.rejected_action` の version 1）にします。提案手は USI 文字列で書くため、違法手も表せます。`serialize_rejected_action` と `deserialize_rejected_action` で往復します。
+- 永続化は JSONL への追記（`append_rejected_actions_jsonl`）と読み込み（`load_rejected_actions_jsonl`）で行います。ファイルが無い時は空の列を返します。
 
 ## テスト
 
 - `kadoka_obake_maru_test`: 違法手の提案、局所採点、予算、果物の再現性、再試行除外、全拒否の再開、投了、時間上限、調整の範囲・再現、発話の分離、設定検査。
-- `kadoka_obake_maru_runtime_test`: 違法提案の `IllegalMove`、局面と手番の不変、再試行による受理、provenance の直列化と復元。
+- `kadoka_obake_maru_runtime_test`: 違法提案の `IllegalMove`、局面と手番の不変、再試行による受理、provenance の直列化と復元、拒否 sidecar の直列化・不正入力の拒否・JSONL の追記と読み込み。
 
 ## 未実装と未確定
 
 - strong-engine relabel による「まるの信念と評価の差」の分析は未実装です（#8 の成果物との接続が必要）。
 - 調整の目的値（指標と閾値）は未確定です。
-- 拒否 sidecar の永続化は未実装です。
 - 設計書の完了条件の一部（採用条件の閾値）は、実測後に定めます。
