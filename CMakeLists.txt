@@ -769,6 +769,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_territory_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
 
+  # 番犬ヌーヌーの benchmark（（勝ち数, 対局数）の集計・gate の判定・閾値の調整の入口）の検査（#202 の分割 9）
+  add_test(NAME banken_nunu_benchmark_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/benchmark_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)
