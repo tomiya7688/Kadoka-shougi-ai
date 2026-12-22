@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+# { 責務: [kadoka_shogi_expert_iteration: だから僕は将棋をやめた（#313）の Expert Iteration（soft target、Quality Gate、Teacher Router、Active 選択、線形 Student の蒸留、世代の昇格と rollback、停滞検出、checkpoint）を標準ライブラリのみで提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_expert_iteration tools/expert_iteration/src/expert_iteration.cpp)
+
+target_include_directories(kadoka_shogi_expert_iteration
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/expert_iteration/include)
+
+if(BUILD_TESTING)
+  # { 責務: [expert_iteration_test: soft target、Quality Gate、Teacher Router、Active 選択、Student 学習、昇格と rollback、checkpoint の往復、停滞検出、閾値の手動更新、1世代の反復を検査する], 依存: [kadoka_shogi_expert_iteration] }
+  add_executable(expert_iteration_test tests/expert_iteration_test.cpp)
+  target_link_libraries(expert_iteration_test PRIVATE kadoka_shogi_expert_iteration)
+  add_test(NAME expert_iteration_test COMMAND expert_iteration_test)
+endif()

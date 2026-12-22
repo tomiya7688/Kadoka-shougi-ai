@@ -1,0 +1,12 @@
+# Expert Iteration の閾値（手動更新の入口）。
+# 数値は自動では変わりません。実測後に人が書き換えて parse_thresholds へ渡します。
+# 値はすべて仮の値です（#313）。
+shallow_nodes=1000
+shallow_weight=0.25
+min_weight=0.05
+promote_win_rate=0.55
+min_held_out_win_rate=0.5
+max_regression_rate=0.05
+plateau_window=5
+plateau_elo_window=10
+plateau_kl_ratio=0.5
