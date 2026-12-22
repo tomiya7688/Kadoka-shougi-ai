@@ -167,7 +167,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 6   | familiarity / OOD 境界                          | 実装済み: 決定的な scorer と段階（`banken_nunu_territory.py` の `familiarity_score`・`level_of`）、coverage の集計（`tools/banken_nunu/coverage.py` の `count_visits`・`coverage_summary`・`make_observation`）、信頼度しきい値の調整の入口（`tune_familiarity_threshold`）。試験: `tests/banken_nunu/coverage_test.py`                                                                                                                |
 | 7   | Full Engine / fallback 統合                     | 実装済み: `tools/banken_nunu/engine.py`（`choose_move`・`MoveChoice`・`select_with_profile`・`ProfiledSpecialist`・`MoveStats`・`BankenNunuEngine`・`start_moves_for_job`。試験: `tests/banken_nunu/engine_test.py`）。runner への接続は `tools/usi_match/usi_match.py` の `run_match`・`run_pair` の `start_moves`（任意の引数）。                                                                                         |
 | 8   | BankenNunu Package                            | 実装済み: `tools/banken_nunu/package.py`（`BankenNunuPackage`・`package_json`・`package_sha256`・`model_values`。試験: `tests/banken_nunu/package_test.py`）、`registry_bridge.register_model`（model-add の呼び出し）、C++ の `model-add`（`add_model_row`・`run_model_add`。試験: `tests/banken_nunu/registry_bridge_test.py` の `ModelAddBridgeTest`）                                                                |
-| 9   | 専用 benchmark / Champion gate                  | 未実装: `benchmark.py` は無い（分割 9 で作る）。`tune_anchor_ratio`・`tune_familiarity_threshold`・`tune_bucket_weights`・`tune_entries` は実装済みで、リーグ集計の接続は未実装                                                                                                                                                                                                                                                 |
+| 9   | 専用 benchmark / Champion gate                  | 実装済み: `tools/banken_nunu/benchmark.py`（`BenchmarkRecord`・`record_from_game`・`count_wins`・`summarize_benchmark`・`gate_decision`・`GateThresholds`・`tune_gate_threshold`。試験: `tests/banken_nunu/benchmark_test.py`）。リーグの games.jsonl と区分・fallback の数を結び付ける caller は未実装（後続）                                                                                                                     |
 
 本 v1 の制約（2026-12-22 時点）:
 
@@ -262,6 +262,18 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 検査: 識別子は英数字で始まり `. _ -` を含み、`..` を含まず 128 字以下（C++ の `valid_key` と同じ規則）。hash は小文字 64 桁。`min_threads` は 1 以上、`min_memory_mb` は 0 以上。`license` は空でなく、タブと改行を含まない。
 - 登録: `registry_bridge.register_model` が 13 項目の行（`MODEL_FIELDS` の順）を作り、`kadoka_banken_nunu_bridge model-add` を呼ぶ。結果は `added` か `exists`。同じ ID と版で内容が違えば失敗する（C++ 側）。
 - 未決定の値: `PACKAGE_RUNTIME_ID`・必要メモリ・必要スレッド数は仮の値（#202）。実測後に定義する。
+
+## 分割 9 の仕様（#202、決定）
+
+- 承認: 主担当 / 承認日: 2026-12-22
+- 責務: リーグ対局の結果を番犬側の（勝ち数, 対局数）に集計し、区分（arm・縄張りの段階）ごとの集計と fallback の使用率を出し、Champion gate の合否を決める。gate の閾値はリーグ結果で更新できる入口を持つ。
+- 入力: `BenchmarkRecord`（arm・bucket・番犬側の結果 win / loss / draw・fallback の手数・全手数）。games.jsonl の結果記号（a_win・b_win・draw）は `record_from_game` で番犬側の結果にする（番犬が a 側かを caller が渡す）。
+- 集計: `count_wins` は勝ち数に win だけを数え、対局数には引き分けを含めて数える（usi_match の summarize の 0.5 点とは別）。`summarize_benchmark` は全体・arm ごと・区分ごとの（勝ち数, 対局数）と fallback の使用率（小数 6 桁、手数 0 なら 0.0）を返す。
+- gate: `gate_decision` は、対局数が `min_games` 以上、勝率（小数 6 桁）が `min_win_rate` 以上、fallback の使用率が `max_fallback_rate` 以下の時に合格とする。落ちた理由はすべて書く。
+- 既定値: `min_games` 16、`min_win_rate` 0.55、`max_fallback_rate` 0.3（いずれも仮の値: #202。実測後に定義する）。
+- 自動調整の入口: `tune_gate_threshold` は、観測の（勝ち数, 対局数）の勝率が `min_win_rate` より高ければ step（既定 0.02）だけ上げ、低ければ下げる。範囲は 0.5 から 0.7（仮の値: #202）。対局数が 0 なら変えない。gate の基準を観測に追従させ、常に通る・常に落ちる状態を避けるための方式です（方式の是非は #202 の実測で見直す）。
+- 未接続: `max_fallback_rate` と `min_games` の調整は未実装です。games.jsonl・区分・fallback の数を結び付ける処理（runner の出力の拡張か caller の結合）と、`tune_anchor_ratio`・`tune_familiarity_threshold`・`tune_bucket_weights`・`tune_entries` の呼び出しは後続です。
+- 引き分けの扱い: 対局数に数えます。勝率の分母に含めるため、引き分けが多い時は勝率が下がります（gate の基準は実測後に見直します）。
 
 ## 分割 2 の未完了（C++ bridge と route 展開）
 

@@ -804,6 +804,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_package_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/package_test.py)
 
+  # 番犬ヌーヌーの benchmark（（勝ち数, 対局数）の集計・gate の判定・閾値の調整の入口）の検査（#202 の分割 9）
+  add_test(NAME banken_nunu_benchmark_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/benchmark_test.py)
+
   # 番犬ヌーヌーの Territory Dataset Recipe・provenance・逸脱の分類の検査（#202 の分割 4）
   add_test(NAME banken_nunu_territory_dataset_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/territory_dataset_test.py)
