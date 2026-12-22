@@ -479,7 +479,7 @@ endif()
 # { 責務: [kadoka_shogi_tree_training: Pure Tree の辺統計を対局ごとに出所別へ加算し、game_id と dataset_id の組で二重加算を防ぐ学習基盤を提供する], 依存: [kadoka_shogi_pure_tree] }
 add_library(kadoka_shogi_tree_training tools/tree_training/src/tree_training_base.cpp)
 target_include_directories(kadoka_shogi_tree_training PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_training/include)
-target_link_libraries(kadoka_shogi_tree_training PUBLIC kadoka_shogi_pure_tree)
+target_link_libraries(kadoka_shogi_tree_training PUBLIC kadoka_shogi_pure_tree kadoka_shogi_tree_strategy)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_tree_training_base_test: 出所別加算・二重適用の拒否・不正入力の無変更・出力の往復と決定性を検証する], 依存: [kadoka_shogi_tree_training] }

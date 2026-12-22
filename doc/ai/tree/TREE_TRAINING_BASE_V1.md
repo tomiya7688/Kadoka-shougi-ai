@@ -43,6 +43,7 @@
 - `contains(game_id, dataset_id)`: 適用済みかを返します。
 - `tree()`・`applied_count()`: 現在の木と適用済みの対局数を返します。
 - `write_checkpoint(ostream)`・`TreeTrainingBase::read_checkpoint(istream)`: 索引と木をテキストへ書き、復元します。
+- `make_child_stats(edge, weights, prior)`: 出所の重み付き view を `tree_strategy::ChildStats` に変換し、UCT・PUCT（`tools/tree_strategy`）へ渡します。重み付き訪問数は四捨五入して整数の訪問回数にし、平均評価値を保ちます。
 - `save_checkpoint(path, base)`・`load_checkpoint(path)`: 一時ファイルへ書いてから置き換えて保存し、ファイルから復元します。
 
 チェックポイントの形式は次のとおりです。
@@ -80,6 +81,7 @@ tree
 
 - 結果の視点（着手側か、手番の側か、先手か後手か）は本版では着手側に統一しました。Issue 本文は視点を定めていません。
 - 索引（適用済みの組）はチェックポイントへ書き出します（本版で決定）。再開時は読み込んだ索引で二重加算を防ぎます。
+- 子統計の訪問回数は重み付き訪問数の四捨五入とします（本版で決定。探索戦略の訪問回数が整数のため）。
 - 出所の重みの既定値は全出所 1.0 とします（本版で決定）。自動調整の入口は、リーグ対局の結果から重みを更新する関数として後続で接続します（数値を固定の推測値で決めません）。
 - 出所は `TreeSource` の 5 種（self・league・external・human・imported_model）です。Recipe 側の source_weights との対応は #14 の決定に従います。
 
@@ -89,6 +91,5 @@ tree
 
 - 節の作成と合法手展開、千日手の判定: #217（履歴付き局面）に依存します。履歴付き局面の受け渡しが完了するまで、局面から節を作る処理は未実装です。
 - 自己対局の実行と Dataset Registry への search log 出力: 対局生成の入口（#428 の学習ループ）に依存します。
-- UCT・PUCT（`tools/tree_strategy`）への接続: 辺 view（`make_edge_view`）を子統計として渡す接続が未実装です。
 - 自動調整（`tools/auto_tuning`）への接続: 出所の重みと探索係数を、リーグ対局の結果で更新する関数が未実装です。
 - Candidate の生成と評価ゲート、願いの大樹の package、Model Hub 登録: 上記の接続と評価セットに依存します。

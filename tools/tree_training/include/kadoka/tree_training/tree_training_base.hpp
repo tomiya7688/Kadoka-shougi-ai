@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kadoka/tree/pure_tree.hpp"
+#include "kadoka/tree_strategy/tree_search_strategy.hpp"
 
 #include <array>
 #include <cstddef>
@@ -338,6 +339,33 @@ struct EdgeView {
 }
 */
 EdgeView make_edge_view(const tree::PureTreeEdge& edge, const SourceWeights& weights);
+
+/*
+{
+  責務: [
+    make_child_stats: 辺の出所の重み付き view を、探索戦略が読む子統計へ変換する
+  ]
+  処理: [
+    1: make_edge_view で重み付き訪問数と平均評価値を求める
+    2: 重み付き訪問数を四捨五入して整数の訪問回数にする（0なら評価値の合計も0）
+    3: 平均評価値を訪問回数で掛けて評価値の合計にする（平均を保つ）
+    4: 事前確率を設定する
+  ]
+  引数: [
+    edge: 参照する辺 weights: 出所別の重み prior: 事前確率（0以上の有限値。PUCTで使う）
+  ]
+  戻り値: [
+    1: 探索戦略へ渡す子統計
+  ]
+  副作用: [
+    なし。辺の統計は変えない
+  ]
+  エラー: [
+    重みまたは事前確率が負・非有限なら std::invalid_argument を送出する
+  ]
+}
+*/
+tree_strategy::ChildStats make_child_stats(const tree::PureTreeEdge& edge, const SourceWeights& weights, double prior);
 
 /*
 {

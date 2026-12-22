@@ -15,6 +15,7 @@
 
 using namespace kadoka::shogi::tree;
 using namespace kadoka::shogi::tree_training;
+namespace tree_strategy = kadoka::tree_strategy;
 
 namespace {
 
@@ -313,6 +314,49 @@ void checkpoint_file_round_trips() {
     assert(missing_rejected);
 }
 
+// 処理: 出所の重み付き view が探索戦略の子統計へ変換され、平均評価値と事前確率が保たれることを確認する。
+void child_stats_feed_tree_strategy() {
+    TreeTrainingBase base(make_small_tree());
+    assert(base.apply(make_game("g1", "d1", TreeSource::self, {visit("edge_a", Outcome::win, 0.5)})) ==
+           ApplyStatus::applied);
+    assert(base.apply(make_game("g2", "d1", TreeSource::league, {visit("edge_a", Outcome::loss, -0.5)})) ==
+           ApplyStatus::applied);
+
+    const PureTreeEdge* edge_a = nullptr;
+    for (const PureTreeEdge& edge : base.tree().edges()) {
+        if (edge.id == "edge_a") {
+            edge_a = &edge;
+        }
+    }
+    assert(edge_a != nullptr);
+
+    const SourceWeights unit{};
+    const auto stats = make_child_stats(*edge_a, unit, 0.25);
+    assert(stats.visits == 2);
+    assert(std::fabs(stats.mean_value() - 0.0) < 1e-12);
+    assert(std::fabs(stats.prior - 0.25) < 1e-12);
+
+    SourceWeights self_only{};
+    self_only.weights[static_cast<std::size_t>(TreeSource::league)] = 0.0;
+    const auto self_stats = make_child_stats(*edge_a, self_only, 0.0);
+    assert(self_stats.visits == 1);
+    assert(std::fabs(self_stats.mean_value() - 0.5) < 1e-12);
+
+    SourceWeights zero_all{};
+    zero_all.weights.fill(0.0);
+    const auto empty_stats = make_child_stats(*edge_a, zero_all, 0.0);
+    assert(empty_stats.visits == 0);
+    assert(empty_stats.value_sum == 0.0);
+
+    expect_invalid([&] { make_child_stats(*edge_a, unit, -0.1); });
+    expect_invalid([&] { make_child_stats(*edge_a, unit, std::numeric_limits<double>::quiet_NaN()); });
+
+    const std::vector<tree_strategy::ChildStats> children{stats, tree_strategy::ChildStats{}};
+    const auto chosen = tree_strategy::UctStrategy(1.0).select_child(children);
+    assert(chosen.has_value());
+    assert(*chosen == 1);
+}
+
 } // namespace
 
 int main() {
@@ -326,5 +370,6 @@ int main() {
     checkpoint_restores_tree_and_ledger();
     invalid_checkpoint_is_rejected();
     checkpoint_file_round_trips();
+    child_stats_feed_tree_strategy();
     return 0;
 }
