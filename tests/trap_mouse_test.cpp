@@ -1,3 +1,4 @@
+#include "kadoka/trap_mouse/opponent_model.hpp"
 #include "kadoka/trap_mouse/trap_mouse.hpp"
 
 #include <cmath>
@@ -308,6 +309,117 @@ void test_weight_update() {
                    "negative exploit weight must be rejected");
 }
 
+// {
+//   責務: [expect_runtime_error: 関数が runtime_error を送出することを確かめる],
+//   処理: [1: 関数を実行する] [2: runtime_error なら成功とする] [3: それ以外は失敗とする],
+//   引数: [action: 実行する処理] [message: 失敗時の理由],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [送出されなければruntime_error]
+// }
+void expect_runtime_error(const std::function<void()>& action, const std::string& message) {
+    try {
+        action();
+    } catch (const std::runtime_error&) {
+        return;
+    }
+    throw std::runtime_error(message);
+}
+
+// {
+//   責務: [test_opponent_model: 相手応手分布の予測・信頼度・checkpoint の保存と復元・不正入力の拒否を検証する],
+//   処理: [1: 観測なしの一様分布と信頼度0を確かめる] [2: 局面と全体の観測から確率と信頼度を確かめる] [3: 合法手外の観測を無視する] [4: checkpoint の往復と不正文書を確かめる] [5: 不正な入力を拒否する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と異なればruntime_error]
+// }
+void test_opponent_model() {
+    using kadoka::trap_mouse::deserialize_opponent_model;
+    using kadoka::trap_mouse::OpponentModel;
+    using kadoka::trap_mouse::OpponentModelConfig;
+    using kadoka::trap_mouse::serialize_opponent_model;
+
+    const std::vector<std::string> legal{"a", "b"};
+
+    // 観測がなければ一様分布で、信頼度は0になる。
+    OpponentModel empty;
+    const auto blank = empty.predict("p", legal);
+    require(near(blank.probabilities[0], 0.5) && near(blank.probabilities[1], 0.5),
+            "no observations give a uniform prior");
+    require(near(blank.confidence, 0.0) && blank.observations == 0, "no observations give zero confidence");
+
+    // 局面で a を3件、b を1件観測する。全体も同じ観測なので、事前分布は (a 0.6667, b 0.3333)。
+    // 局面の観測は 4 件で、信頼度は 4 / (4 + 20) になる。
+    OpponentModel model;
+    model.observe("p", "a", 3);
+    model.observe("p", "b");
+    require(model.total_observations() == 4, "total observations count every observed reply");
+    const auto learned = model.predict("p", legal);
+    require(near(learned.probabilities[0], (3.0 + 2.0 * (4.0 / 6.0)) / 6.0) &&
+                near(learned.probabilities[1], (1.0 + 2.0 * (2.0 / 6.0)) / 6.0),
+            "position counts are blended with the general prior");
+    require(near(learned.probabilities[0] + learned.probabilities[1], 1.0), "prediction sums to one");
+    require(near(learned.confidence, 4.0 / 24.0) && learned.observations == 4, "confidence grows with observations");
+
+    // 別の局面は観測を持たず、全体の分布だけを使う。
+    const auto other = model.predict("q", legal);
+    require(other.observations == 0 && near(other.confidence, 0.0), "other positions have no position confidence");
+    require(near(other.probabilities[0], 4.0 / 6.0), "other positions use the general distribution");
+
+    // 合法手に無い応手の観測は、予測にも信頼度にも入らない。
+    OpponentModel filtered;
+    filtered.observe("p", "x", 5);
+    const auto ignored = filtered.predict("p", legal);
+    require(near(ignored.probabilities[0], 0.5) && ignored.observations == 0,
+            "observations outside the legal replies are ignored");
+
+    // checkpoint は往復で同じ予測を返し、同じ学習状態からは同じ文書になる。
+    const std::string saved = serialize_opponent_model(model);
+    require(saved.rfind("kadoka.trap_mouse.opponent_model.v1\n", 0) == 0, "checkpoint starts with its version header");
+    const OpponentModel restored = deserialize_opponent_model(saved);
+    const auto restored_prediction = restored.predict("p", legal);
+    require(near(restored_prediction.probabilities[0], learned.probabilities[0]) &&
+                near(restored_prediction.confidence, learned.confidence),
+            "checkpoint round trip keeps the prediction");
+    require(serialize_opponent_model(restored) == saved, "checkpoint output is deterministic");
+
+    expect_runtime_error([] { (void)deserialize_opponent_model("wrong.header\nC\t2\t20\n"); },
+                         "wrong header must be rejected");
+    expect_runtime_error([] { (void)deserialize_opponent_model("kadoka.trap_mouse.opponent_model.v1\nC\t2\t20"); },
+                         "checkpoint without final LF must be rejected");
+    expect_runtime_error(
+        [] { (void)deserialize_opponent_model("kadoka.trap_mouse.opponent_model.v1\nC\t2\t20\nO\tp\ta\tx\n"); },
+        "non-numeric count must be rejected");
+
+    // 不正な入力は invalid_argument で拒否する。
+    expect_invalid([] { (void)OpponentModel(OpponentModelConfig{0.0, 20.0}); }, "zero prior strength must be rejected");
+    expect_invalid([] { (void)OpponentModel(OpponentModelConfig{2.0, -1.0}); },
+                   "negative confidence scale must be rejected");
+    expect_invalid(
+        [] {
+            OpponentModel bad;
+            bad.observe("", "a");
+        },
+        "empty position key must be rejected");
+    expect_invalid(
+        [] {
+            OpponentModel bad;
+            bad.observe("p\t", "a");
+        },
+        "tab in position key must be rejected");
+    expect_invalid(
+        [] {
+            OpponentModel bad;
+            bad.observe("p", "a", 0);
+        },
+        "zero observation count must be rejected");
+    expect_invalid([&] { (void)empty.predict("p", std::vector<std::string>{}); },
+                   "empty legal replies must be rejected");
+    expect_invalid([&] { (void)empty.predict("p", std::vector<std::string>{"a", "a"}); },
+                   "duplicate legal replies must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -316,6 +428,7 @@ int main() {
         test_selection();
         test_orientation();
         test_weight_update();
+        test_opponent_model();
     } catch (const std::exception& error) {
         std::cerr << "trap_mouse_test failed: " << error.what() << '\n';
         return 1;
