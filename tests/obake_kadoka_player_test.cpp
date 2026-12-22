@@ -1,0 +1,278 @@
+#undef NDEBUG
+#include "kadoka/obake_kadoka/kadoka_player.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace kadoka::shogi;
+using namespace kadoka::obake_kadoka;
+using namespace kadoka::shogi::runtime;
+
+namespace {
+
+// 平手の初期局面（先手番）
+constexpr const char* kStartSfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+// 先手の飛車 5i が後手の歩 5e を取れる局面（玉は 1i と 5a）
+constexpr const char* kCaptureSfen = "4k4/9/9/9/4p4/9/9/9/4R3K b - 1";
+// 先手の玉 5i と歩 1g 9g だけの局面（玉の 5 手が同点になる）
+constexpr const char* kTieSfen = "4k4/9/9/9/9/9/P7P/9/4K4 b - 1";
+// 先手の玉と歩が全て動けない局面（候補が空になる）
+constexpr const char* kEmptySfen = "3LKL3/3PPP3/9/9/9/9/9/9/9 b - 1";
+// 先手の玉が無い局面（終局扱い）
+constexpr const char* kNoKingSfen = "4k4/9/9/9/9/9/9/9/4R4 b - 1";
+
+PlayerObservation observation_of(const std::string& sfen) {
+    PlayerObservation observation;
+    observation.sfen = sfen;
+    observation.side_to_move = Position::from_sfen(sfen).side_to_move();
+    return observation;
+}
+
+bool contains_usi(const std::vector<KadokaCandidate>& candidates, const std::string& usi) {
+    return std::any_of(candidates.begin(), candidates.end(),
+                       [&](const KadokaCandidate& candidate) { return candidate.usi == usi; });
+}
+
+bool has_reason(const KadokaChoice& choice, const std::string& reason) {
+    return std::find(choice.reasons.begin(), choice.reasons.end(), reason) != choice.reasons.end();
+}
+
+ActionResult illegal_result() {
+    ActionResult result;
+    result.status = ActionResultStatus::Illegal;
+    result.reason = "illegal";
+    return result;
+}
+
+// {
+//   責務: [run_sequence: 同じ局面で拒否を返しながら提案列を作る（再現性の検査用）]
+//   引数: [
+//     player: 提案する Player,
+//     sfen: 局面,
+//     count: 提案の回数
+//   ]
+//   戻り値: [
+//     提案された USI の列
+//   ]
+//   副作用: player の内部状態を進める
+//   エラー: なし
+// }
+std::vector<std::string> run_sequence(KadokaPlayer& player, const std::string& sfen, int count) {
+    std::vector<std::string> usis;
+    for (int i = 0; i < count; ++i) {
+        const auto choice = player.propose(observation_of(sfen));
+        assert(choice.has_value());
+        usis.push_back(choice->usi);
+        player.report(*choice, illegal_result());
+    }
+    return usis;
+}
+
+} // namespace
+
+int main() {
+    // 固定 sfen と固定 seed で、拒否を挟んだ提案列が再現する
+    {
+        KadokaPlayer first(KadokaConfig{}, 12345);
+        KadokaPlayer second(KadokaConfig{}, 12345);
+        // 上限 3 回までは候補を提案し、4 回目は再試行の上限で投了になる
+        const auto lhs = run_sequence(first, kStartSfen, 3);
+        const auto rhs = run_sequence(second, kStartSfen, 3);
+        assert(lhs == rhs);
+        assert(lhs.size() == 3);
+        for (const auto& usi : lhs) {
+            assert(!usi.empty());
+        }
+    }
+
+    // 候補は手番側の駒だけから作り、白は向きを反転する
+    {
+        const Position black = Position::from_sfen("4k4/9/9/9/4P4/9/9/9/4R3K b - 1");
+        const auto black_candidates = generate_candidates(black, KadokaConfig{});
+        assert(contains_usi(black_candidates, "5e5d"));
+        assert(!contains_usi(black_candidates, "5e5f"));
+
+        const Position white = Position::from_sfen("4k4/9/9/9/4p4/9/9/9/4R3K w - 1");
+        const auto white_candidates = generate_candidates(white, KadokaConfig{});
+        assert(contains_usi(white_candidates, "5e5f"));
+        assert(!contains_usi(white_candidates, "5e5d"));
+        assert(!contains_usi(white_candidates, "5i5e"));
+    }
+
+    // 取れる手は can_capture と selected_here の理由を持つ（揺れなしで最大の候補を選ぶ）
+    {
+        // 玉の隣へ寄る手と同点にならないよう、駒価値の重みを大きくして取る手を唯一の最善にする
+        KadokaConfig config;
+        config.noise_weight = 0.0;
+        config.material_weight = 100.0;
+        KadokaPlayer player(config, 7);
+        const auto choice = player.propose(observation_of(kCaptureSfen));
+        assert(choice.has_value());
+        assert(choice->usi == "5i5e");
+        assert(has_reason(*choice, "selected_here"));
+        assert(has_reason(*choice, "can_capture"));
+        assert(has_reason(*choice, "many_places"));
+        assert(choice->action.type == PlayerActionType::Move);
+    }
+
+    // 同点の候補は seed 付き乱数で選ばれ、複数の seed で別の候補が出る
+    {
+        KadokaConfig config;
+        config.noise_weight = 0.0;
+        std::set<std::string> chosen;
+        for (std::uint64_t seed = 1; seed <= 40; ++seed) {
+            KadokaPlayer player(config, seed);
+            const auto choice = player.propose(observation_of(kTieSfen));
+            assert(choice.has_value());
+            chosen.insert(choice->usi);
+        }
+        assert(chosen.size() >= 2);
+    }
+
+    // 候補が無い局面は投了を返す（理由 no_candidate）
+    {
+        KadokaPlayer player(KadokaConfig{}, 3);
+        const auto choice = player.propose(observation_of(kEmptySfen));
+        assert(choice.has_value());
+        assert(choice->action.type == PlayerActionType::Resign);
+        assert(has_reason(*choice, "no_candidate"));
+        assert(choice->usi.empty());
+    }
+
+    // 玉が無い局面は終局として提案しない
+    {
+        KadokaPlayer player(KadokaConfig{}, 3);
+        assert(!player.propose(observation_of(kNoKingSfen)).has_value());
+    }
+
+    // 拒否された候補は直後の提案から除かれ、受理で再試行状態が空に戻る
+    {
+        KadokaConfig config;
+        config.noise_weight = 0.0;
+        config.material_weight = 100.0;
+        KadokaPlayer player(config, 9);
+        const auto first = player.propose(observation_of(kCaptureSfen));
+        assert(first.has_value() && first->usi == "5i5e");
+        player.report(*first, illegal_result());
+        assert(player.retry_state().rejection_count() == 1);
+
+        const auto second = player.propose(observation_of(kCaptureSfen));
+        assert(second.has_value());
+        assert(second->usi != "5i5e");
+
+        ActionResult accepted;
+        player.report(*second, accepted);
+        assert(player.retry_state().rejection_count() == 0);
+        assert(player.retry_state().last_rejected_usi().empty());
+    }
+
+    // 上限に達したら合法手一覧から直前拒否候補を除いて選ぶ。一覧が無ければ投了する
+    {
+        KadokaConfig config;
+        config.noise_weight = 0.0;
+        config.material_weight = 100.0;
+        config.max_attempts_per_turn = 3;
+        KadokaPlayer player(config, 11);
+        for (int i = 0; i < 3; ++i) {
+            const auto choice = player.propose(observation_of(kCaptureSfen));
+            assert(choice.has_value());
+            player.report(*choice, illegal_result());
+        }
+        assert(player.retry_state().exhausted());
+
+        const auto resigned = player.propose(observation_of(kCaptureSfen));
+        assert(resigned.has_value());
+        assert(resigned->action.type == PlayerActionType::Resign);
+        assert(has_reason(*resigned, "retry_exhausted"));
+
+        const std::vector<std::string> legal{"5i5e", "4i4h", "1i1h"};
+        const auto fallback = player.propose(observation_of(kCaptureSfen), &legal);
+        assert(fallback.has_value());
+        assert(fallback->usi != player.retry_state().last_rejected_usi());
+        assert(std::find(legal.begin(), legal.end(), fallback->usi) != legal.end());
+        assert(has_reason(*fallback, "legal_fallback"));
+    }
+
+    // 観測の手番と sfen の手番が違う場合は拒否する
+    {
+        KadokaPlayer player(KadokaConfig{}, 5);
+        PlayerObservation observation = observation_of(kStartSfen);
+        observation.side_to_move = Color::White;
+        bool failed = false;
+        try {
+            (void)player.propose(observation);
+        } catch (const std::invalid_argument&) {
+            failed = true;
+        }
+        assert(failed);
+    }
+
+    // 不正な設定は拒否する
+    {
+        bool failed = false;
+        KadokaConfig negative;
+        negative.material_weight = -1.0;
+        try {
+            KadokaPlayer player(negative, 1);
+        } catch (const std::invalid_argument&) {
+            failed = true;
+        }
+        assert(failed);
+
+        failed = false;
+        try {
+            KadokaRetryState state(0);
+        } catch (const std::invalid_argument&) {
+            failed = true;
+        }
+        assert(failed);
+    }
+
+    // 駒価値の表（歩 1、飛 10、龍 12、玉 0）
+    {
+        assert(material_value(PieceType::Pawn) == 1);
+        assert(material_value(PieceType::Rook) == 10);
+        assert(material_value(PieceType::Dragon) == 12);
+        assert(material_value(PieceType::King) == 0);
+    }
+
+    // league 更新: 対局なしは変えず、勝ちすぎは揺れを増やし、負けすぎは減らし、範囲に収める
+    {
+        KadokaConfig current;
+        LeagueSummary empty;
+        const KadokaConfig unchanged = adjust_config_from_league(current, empty, 0.6);
+        assert(unchanged.noise_weight == current.noise_weight);
+
+        LeagueSummary strong;
+        strong.games = 10;
+        strong.wins = 10;
+        const KadokaConfig up = adjust_config_from_league(current, strong, 0.6);
+        assert(up.noise_weight > current.noise_weight);
+        assert(up.material_weight == current.material_weight);
+        assert(up.king_guard_weight == current.king_guard_weight);
+
+        LeagueSummary weak;
+        weak.games = 10;
+        weak.losses = 10;
+        const KadokaConfig down = adjust_config_from_league(current, weak, 0.6);
+        assert(down.noise_weight < current.noise_weight);
+
+        KadokaConfig floor = current;
+        floor.noise_weight = 0.0;
+        assert(adjust_config_from_league(floor, weak, 0.6).noise_weight == 0.0);
+
+        bool failed = false;
+        try {
+            (void)adjust_config_from_league(current, strong, 1.5);
+        } catch (const std::invalid_argument&) {
+            failed = true;
+        }
+        assert(failed);
+    }
+
+    return 0;
+}

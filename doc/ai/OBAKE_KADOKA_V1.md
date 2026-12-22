@@ -1,0 +1,122 @@
+# おばけ かどか v1 設計
+
+- 状態: 段階 1 仕様（承認: 主担当 / 承認日: 2026-12-22）
+- 最終確認日: 2026-12-22
+- 関連: Issue #216、[欠落リスト](../development/gap_lists/obake-kadoka.md)、[Player API](../specifications/PLAYER_JSON_AND_GAME_HISTORY.md)、#84、#87、#203、#217、#428
+
+## 要約
+
+かどかは、完全な合法手一覧を使わず、盤面を素朴に見て「この駒を、ここへ」と指す軽量な Player です。段階 1 では、sfen から粗い候補を作り、seed 付き乱数で選び、Core に拒否された直前の候補を除く純粋ロジックを実装します。拒否時の再試行上限は 3 回です。上限に達した場合は、呼び出し側が Core から渡す合法手一覧から直前拒否候補を除いて選びます。league の結果から揺れの幅を 1 回分だけ更新する入口も置きます。段階 2 以降（一局限定の記憶、みかん等の脱線、理由の詳細化、成りと駒打ち）は未完了節に書きます。
+
+## 目的
+
+- 盤面の局所的な見方で候補を作り、将棋規則を完全には理解しない Player を作る。
+- 同じ sfen、同じ seed、同じ拒否の列なら、同じ提案の列を再現する。
+- 数値（重みや揺れ）は固定の推測値で済ませず、league を繰り返して調整できる入口を持つ。
+- 盤面評価を賢くしない。強さは不完全な認識と揺れで出し、評価関数や深い探索は追加しない（#216 の非目標）。
+
+## 段階 1 の範囲
+
+| 項目   | 内容                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------ |
+| 入力   | `PlayerObservation`（sfen と手番）。Core の合法手一覧は入力にしない                                                                   |
+| 候補   | 手番側の駒の粗い移動先（自駒の上は除く）。駒打ち、成り、二歩、打ち歩詰め、王手の判定は行わない                                                                    |
+| 評価   | 取る駒の駒価値 × `material_weight` + 指した後に玉の隣に見える自駒数 × `king_guard_weight` + 粗い機動性 × `mobility_weight`                    |
+| 揺れ   | 候補ごとに seed 付き乱数で `noise_weight` 倍の一様な値を足す                                                                          |
+| 選択   | 直前拒否候補を除き、総合点が最大の候補を選ぶ。同点は乱数で決める                                                                                   |
+| 再試行  | Core が `Illegal` を返したら、その候補を直前拒否として記録する。`Accepted` で空に戻す                                                           |
+| 上限   | 同一手番の上限は 3 回（`max_attempts_per_turn`）。到達後は合法手一覧（呼び出し側が渡す）から直前拒否候補を除いて選ぶ。一覧が無ければ投了する                                |
+| 終局   | 手番側の玉が無い局面は提案しない（`nullopt`）                                                                                        |
+| 候補が空 | 玉はあるが動ける駒が無い場合は投了し、理由 `no_candidate` を付ける                                                                          |
+| 理由   | `selected_here`（選択）、`can_capture`（取る手）、`many_places`（粗い移動先が閾値以上）、`legal_fallback`、`no_candidate`、`retry_exhausted` |
+
+### 拒否情報の受け渡し（決定）
+
+拒否の理由は `runtime::ActionResult`（`status` と `reason`）で受け取ります。Player は `report(提案, ActionResult)` で結果を受け、`Illegal` の時だけ候補を記録します。`runtime/include/kadoka/runtime/player_api.hpp` の型をそのまま使い、新しい拒否型は作りません。
+
+### 再試行上限の決定
+
+- 既定の上限は Kadoka 側で 3 回とします。runtime の `max_engine_attempts_per_turn`（既定 3）と同じ値です。
+- 直前拒否候補のみを除外します。上限到達時は合法手一覧から直前拒否候補を除いて選びます。合法手一覧は Core 側の責任で渡し、Kadoka は合法手を生成しません。
+- 永久に同じ候補を出さないことは、上限による打ち切りと直前除外の組み合わせで保証します。
+
+### 数値と調整
+
+`KadokaConfig` の既定値は次のとおりです。
+
+| 名前                      | 既定  | 根拠                       |
+| ----------------------- | --- | ------------------------ |
+| `material_weight`       | 30  | 事前登録（#216 の取り込み範囲）       |
+| `king_guard_weight`     | 30  | 事前登録（#216 の取り込み範囲）       |
+| `mobility_weight`       | 4   | 事前登録（#216 の取り込み範囲）       |
+| `noise_weight`          | 8   | #216 の仮の初期値。league で調整する |
+| `many_places_threshold` | 4   | #216 の仮の初期値。league で調整する |
+| `max_attempts_per_turn` | 3   | #216 で決定                 |
+
+`adjust_config_from_league` は、league の集計（対局数、勝ち、引き分け、負け）と目標勝率から、`noise_weight` だけを 1 回分調整します。勝率が目標より高ければ揺れを増やし、低ければ減らします。学習率 16 と上限 64 は #216 の仮の値で、league を繰り返して決めます。盤面評価の重みは調整しません。
+
+駒価値の表は次のとおりです。歩 1、香・桂 3、銀 5、金と成駒 6、角と馬 8、飛 10、龍 12、玉 0。
+
+## 処理の流れ
+
+```text
+PlayerObservation（sfen, 手番）
+  ↓ Position::from_sfen（手番の一致を検査）
+  ↓ 玉が無ければ nullopt（終局）
+  ↓ 上限に達したか
+  ├─ 達した → 合法手一覧から直前拒否を除いて選ぶ（無ければ投了）
+  └─ 未達 → 粗い候補を作る（USI 昇順）
+        ↓ 候補ごとの総合点 + seed 付きの揺れ
+        ↓ 直前拒否候補を除く
+        ↓ 最大の候補を選ぶ（同点は乱数）
+        ↓ 理由コードを付ける
+  ↓ PlayerAction（Move）
+Core
+  ├─ Accepted → 再試行状態を空へ
+  └─ Illegal  → 直前拒否として記録して同じ手番で再提案
+```
+
+## 再現性
+
+同じ `KadokaConfig`、同じ seed、同じ観測の列、同じ拒否の列なら、提案の列は同じです。乱数は `std::mt19937_64` の生の出力だけを使い、分布の実装に依存しない一様な値を作ります。候補の順序は USI の昇順に固定します。
+
+## 実装配置
+
+- `tools/obake_kadoka/include/kadoka/obake_kadoka/kadoka_player.hpp`
+- `tools/obake_kadoka/src/kadoka_player.cpp`
+- `tests/obake_kadoka_player_test.cpp`（CMake の `obake_kadoka_player_test`）
+- CMake ライブラリ `kadoka_shogi_obake_kadoka`（依存: `kadoka_shogi_core`、`kadoka_shogi_runtime`）
+
+`Core` / `Runtime` に `if (kadoka)` の分岐は追加しません。
+
+## 試験
+
+`obake_kadoka_player_test` は次を検査します。
+
+- 固定 sfen と固定 seed で、拒否を挟んだ提案の列が再現する。
+- 候補は手番側だけから作られ、白は向きが反転する。
+- 取る手は `can_capture` と `selected_here` の理由を持つ（揺れ 0、駒価値の重み 100 で唯一の最善にする）。
+- 同点の候補は、seed を変えると別の候補が選ばれる。
+- 候補が空の局面は投了（`no_candidate`）になる。
+- 玉が無い局面は提案しない（終局）。
+- 拒否された候補は直後の提案から除かれ、受理で再試行状態が空に戻る。
+- 上限到達後は投了（`retry_exhausted`）になり、合法手一覧を渡すと直前拒否を除いて選ぶ（`legal_fallback`）。
+- 観測の手番と sfen の手番が違う場合、不正な重みや上限 0 の場合は `std::invalid_argument` になる。
+- 駒価値の表と、league 更新（対局なし、勝ちすぎ、負けすぎ、下限、目標勝率の範囲外）を検査する。
+
+## 段階 2 以降（未完了）
+
+- 一局限定の `KadokaEpisodeMemory`（拒否と受理の経験の更新、対局開始時の初期化）。
+- `KadokaDistraction`（みかん等の理由コード化、探索予算への軽微な影響）。
+- `KadokaThoughtTrace` の詳細化（理由の寄与、再試行の番号、設定と seed の版）。
+- 成りと駒打ちの候補化。
+- GUI の「ここ」「取れる」等の表示接続、presentation ON/OFF の分離。
+- headless league への登録と、rejected telemetry・Dataset provenance への接続。
+- 相対勝率の測定（Random、Maru）。Maru は #203 の実装後に行う。
+- Core の `ActionResult` を使う retry の headless 接続（`runtime/src/headless_match.cpp`）。
+- 上限到達時の合法手一覧を Core から受け取る経路の接続。
+
+## 判断記録
+
+- 2026-12-22: 段階 1 では盤面評価を粗い 1 手先の値（駒損、玉の隣の自駒数、機動性）に限る。深い探索、駒の利きの評価、学習による評価関数は追加しない（#216 の 130 行、406 行、427 行と衝突させないため）。
+- 2026-12-22: 再試行上限は Kadoka 側 3 回。直前拒否候補のみ除外する。

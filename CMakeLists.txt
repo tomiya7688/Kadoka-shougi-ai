@@ -1256,6 +1256,19 @@ if(BUILD_TESTING)
   add_test(NAME mei_core_test COMMAND mei_core_test)
 endif()
 
+# { 責務: [kadoka_shogi_obake_kadoka: かどか段階 1 の候補生成・seed 付き選択・再試行・league 更新入口を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_runtime] }
+add_library(kadoka_shogi_obake_kadoka tools/obake_kadoka/src/kadoka_player.cpp)
+
+target_include_directories(kadoka_shogi_obake_kadoka PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/obake_kadoka/include)
+target_link_libraries(kadoka_shogi_obake_kadoka PUBLIC kadoka_shogi_core kadoka_shogi_runtime)
+
+if(BUILD_TESTING)
+  # { 責務: [obake_kadoka_player_test: 固定 sfen と seed の提案列の再現、候補の向き、取れる手の理由、同点、空候補、終局、拒否後の除外、上限到達、league 更新を検証する], 依存: [kadoka_shogi_obake_kadoka] }
+  add_executable(obake_kadoka_player_test tests/obake_kadoka_player_test.cpp)
+  target_link_libraries(obake_kadoka_player_test PRIVATE kadoka_shogi_obake_kadoka)
+  add_test(NAME obake_kadoka_player_test COMMAND obake_kadoka_player_test)
+endif()
+
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
 add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
                                          tools/dynamic_machine/src/dynamic_machine.cpp)
