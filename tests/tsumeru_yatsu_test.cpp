@@ -1,4 +1,6 @@
+#include "kadoka/position.hpp"
 #include "kadoka/tsumeru/mate_proof.hpp"
+#include "kadoka/tsumeru/mate_search.hpp"
 #include "kadoka/tsumeru/tuning.hpp"
 
 #include <cstdint>
@@ -12,6 +14,7 @@ using kadoka::tsumeru::defender_node;
 using kadoka::tsumeru::LeagueStats;
 using kadoka::tsumeru::MateProof;
 using kadoka::tsumeru::ProofStatus;
+using kadoka::tsumeru::prove_mate;
 using kadoka::tsumeru::SearchBudget;
 using kadoka::tsumeru::StopReason;
 using kadoka::tsumeru::TuningConfig;
@@ -223,6 +226,57 @@ void test_update_tuning() {
 }
 
 // {
+//   責務: [test_prove_mate: Core 局面に対する詰み証明の結論・理由・予算判定を検査する],
+//   処理: [
+//     1: 1手詰めは先後反転を含めて Proven と手数1を返す,
+//     2: 王手が無い局面は NoCandidate の Disproven を返す,
+//     3: 深さ上限・ノード予算の超過は Unknown と理由を返す,
+//     4: 負の深さ上限は例外にする
+//   ],
+//   引数: [], 戻り値: []
+// }
+void test_prove_mate() {
+    // 先手が持ち駒の金を2bへ打つと1aの玉が詰む（後手玉1a、先手歩2c、先手玉5i）。
+    const auto mate_in_one = kadoka::shogi::Position::from_sfen("8k/9/7P1/9/9/9/9/9/4K4 b G 1");
+    const SearchBudget wide{1000, 1};
+    const MateProof proven = prove_mate(mate_in_one, wide);
+    check(proven.status == ProofStatus::Proven, "mate-in-1 must be proven");
+    check(proven.mate_length == 1, "mate-in-1 must have length 1");
+    check(proven.stop == StopReason::None, "proven result must not carry a stop reason");
+
+    // 同じ詰みを先後反転（180度回転と色の交換）した局面でも同じ結論になる。
+    const auto mirrored = kadoka::shogi::Position::from_sfen("4k4/9/9/9/9/9/1p7/9/K8 w g 1");
+    const MateProof mirrored_proof = prove_mate(mirrored, wide);
+    check(mirrored_proof.status == ProofStatus::Proven, "mirrored mate-in-1 must be proven");
+    check(mirrored_proof.mate_length == 1, "mirrored mate-in-1 must have length 1");
+
+    // 玉だけの局面（後手玉1a、先手玉9i）は王手の候補が無く、不詰として NoCandidate になる（不明とは区別する）。
+    // 歩を残すと2bへの成りがと金の王手になるため、王手の無い局面として使わない。
+    const auto no_check = kadoka::shogi::Position::from_sfen("8k/9/9/9/9/9/9/9/K8 b - 1");
+    const MateProof disproven = prove_mate(no_check, wide);
+    check(disproven.status == ProofStatus::Disproven, "no-check position must be disproven");
+    check(disproven.stop == StopReason::NoCandidate, "no-check position must report NoCandidate");
+
+    // 深さ上限0では1手詰めの王手まで届かず、Unknown（DepthLimit）になる。
+    const MateProof depth_limited = prove_mate(mate_in_one, SearchBudget{1000, 0});
+    check(depth_limited.status == ProofStatus::Unknown, "depth limit must give unknown");
+    check(depth_limited.stop == StopReason::DepthLimit, "depth limit must report DepthLimit");
+
+    // ノード予算1では、根の次の節点で予算を超えて Unknown（NodeBudget）になる。
+    const MateProof budget_limited = prove_mate(mate_in_one, SearchBudget{1, 1});
+    check(budget_limited.status == ProofStatus::Unknown, "node budget must give unknown");
+    check(budget_limited.stop == StopReason::NodeBudget, "node budget must report NodeBudget");
+
+    bool threw = false;
+    try {
+        (void)prove_mate(mate_in_one, SearchBudget{1000, -1});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    check(threw, "negative depth limit must be rejected");
+}
+
+// {
 //   責務: [main: 詰み証明の合成・予算判定・予算調整の境界を検査する],
 //   処理: [
 //     1: 攻め側・受け側・予算判定の合成規則を検査する,
@@ -237,6 +291,7 @@ int main() {
         test_defender_node();
         test_budget_stop();
         test_update_tuning();
+        test_prove_mate();
     } catch (const std::exception& error) {
         std::cerr << "tsumeru_yatsu_test failed: " << error.what() << '\n';
         return 1;
