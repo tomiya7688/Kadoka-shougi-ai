@@ -1,0 +1,246 @@
+#include "kadoka/tsumeru/mate_proof.hpp"
+#include "kadoka/tsumeru/tuning.hpp"
+
+#include <cstdint>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+using kadoka::tsumeru::attacker_node;
+using kadoka::tsumeru::budget_stop;
+using kadoka::tsumeru::defender_node;
+using kadoka::tsumeru::LeagueStats;
+using kadoka::tsumeru::MateProof;
+using kadoka::tsumeru::ProofStatus;
+using kadoka::tsumeru::SearchBudget;
+using kadoka::tsumeru::StopReason;
+using kadoka::tsumeru::TuningConfig;
+using kadoka::tsumeru::TuningPolicy;
+using kadoka::tsumeru::update_tuning;
+
+// {
+//   責務: [check: 条件がfalseならテストを失敗させる],
+//   処理: [1: 失敗理由を例外で通知する],
+//   引数: [condition: 検証条件] [message: 失敗理由],
+//   戻り値: []
+// }
+void check(const bool condition, const char* message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+// {
+//   責務: [proven: 証明済みの MateProof を作る],
+//   処理: [1: 指定の手数とノード数で Proven を組み立てる],
+//   引数: [length: 詰みまでの手数] [nodes: 使用ノード数],
+//   戻り値: [Proven の MateProof]
+// }
+MateProof proven(const int length, const std::uint64_t nodes = 1) {
+    return MateProof{ProofStatus::Proven, length, StopReason::None, nodes};
+}
+
+// {
+//   責務: [disproven: 不詰の MateProof を作る],
+//   処理: [1: Disproven を組み立てる],
+//   引数: [nodes: 使用ノード数],
+//   戻り値: [Disproven の MateProof]
+// }
+MateProof disproven(const std::uint64_t nodes = 1) {
+    return MateProof{ProofStatus::Disproven, 0, StopReason::None, nodes};
+}
+
+// {
+//   責務: [unknown: 結論不明の MateProof を作る],
+//   処理: [1: 指定の理由で Unknown を組み立てる],
+//   引数: [stop: 不明の理由] [nodes: 使用ノード数],
+//   戻り値: [Unknown の MateProof]
+// }
+MateProof unknown(const StopReason stop, const std::uint64_t nodes = 1) {
+    return MateProof{ProofStatus::Unknown, 0, stop, nodes};
+}
+
+// {
+//   責務: [test_attacker_node: 攻め側節点の証明・不詰・不明の合成を検査する],
+//   処理: [
+//     1: 候補なしが NoCandidate の不詰になることを確認する,
+//     2: 証明済みの子から最短手数+1の証明になることを確認する,
+//     3: 全子が不詰なら不詰、不明が混じれば不明になることを確認する,
+//     4: 証明と不明が混じれば証明を優先することを確認する,
+//     5: ノード数が子の合計になることを確認する
+//   ],
+//   引数: [],
+//   戻り値: []
+// }
+void test_attacker_node() {
+    const MateProof none = attacker_node({});
+    check(none.status == ProofStatus::Disproven, "no candidate must be disproven");
+    check(none.stop == StopReason::NoCandidate, "no candidate must report NoCandidate");
+
+    const MateProof mate = attacker_node({proven(3, 10), proven(1, 4), disproven(2)});
+    check(mate.status == ProofStatus::Proven, "one proven child must prove");
+    check(mate.mate_length == 2, "attacker must add one ply to the shortest proven child");
+    check(mate.nodes == 16, "nodes must be the sum of children");
+
+    const MateProof all_no = attacker_node({disproven(), disproven()});
+    check(all_no.status == ProofStatus::Disproven && all_no.stop == StopReason::None,
+          "all disproven children must disprove without a stop reason");
+
+    const MateProof budget = attacker_node({disproven(), unknown(StopReason::NodeBudget)});
+    check(budget.status == ProofStatus::Unknown, "unknown child must not become disproven");
+    check(budget.stop == StopReason::NodeBudget, "unknown must keep the child stop reason");
+
+    const MateProof mixed = attacker_node({unknown(StopReason::DepthLimit), proven(5)});
+    check(mixed.status == ProofStatus::Proven && mixed.mate_length == 6,
+          "a proven child must win over unknown children");
+}
+
+// {
+//   責務: [test_defender_node: 受け側節点の全応手検査と不明の伝播を検査する],
+//   処理: [
+//     1: 全応手が証明済みなら最長手数+1の証明になることを確認する,
+//     2: 応手が0件で列挙完了なら手数0の詰みになることを確認する,
+//     3: 不詰の応手があれば、他が不明でも不詰になることを確認する,
+//     4: 列挙が不完全なら、全応手が証明済みでも不明になることを確認する,
+//     5: 不明の応手が残れば不明の理由を引き継ぐことを確認する
+//   ],
+//   引数: [],
+//   戻り値: []
+// }
+void test_defender_node() {
+    const MateProof mated = defender_node({}, true);
+    check(mated.status == ProofStatus::Proven && mated.mate_length == 0,
+          "no legal reply with complete enumeration must be an immediate mate");
+
+    const MateProof all_mate = defender_node({proven(2), proven(4), proven(2)}, true);
+    check(all_mate.status == ProofStatus::Proven && all_mate.mate_length == 5,
+          "defender must take the longest reply plus one ply");
+
+    const MateProof refuted = defender_node({unknown(StopReason::NodeBudget), disproven()}, true);
+    check(refuted.status == ProofStatus::Disproven, "a refuting reply must disprove the node");
+
+    const MateProof refuted_incomplete = defender_node({disproven()}, false);
+    check(refuted_incomplete.status == ProofStatus::Disproven,
+          "a refuting reply stays valid even when enumeration is incomplete");
+
+    const MateProof incomplete = defender_node({proven(2), proven(2)}, false);
+    check(incomplete.status == ProofStatus::Unknown, "incomplete replies must be unknown");
+    check(incomplete.stop == StopReason::IncompleteReplies, "incomplete replies must report IncompleteReplies");
+
+    const MateProof empty_incomplete = defender_node({}, false);
+    check(empty_incomplete.status == ProofStatus::Unknown,
+          "empty replies without complete enumeration must not be a mate");
+
+    const MateProof depth = defender_node({proven(1), unknown(StopReason::DepthLimit)}, true);
+    check(depth.status == ProofStatus::Unknown && depth.stop == StopReason::DepthLimit,
+          "unknown reply must propagate its stop reason");
+}
+
+// {
+//   責務: [test_budget_stop: 予算の超過判定を検査する],
+//   処理: [1: 境界値で None と各超過理由が返ることを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_budget_stop() {
+    const SearchBudget budget{100, 5};
+    check(budget_stop(100, 5, budget) == StopReason::None, "limits themselves are within budget");
+    check(budget_stop(101, 5, budget) == StopReason::NodeBudget, "node overflow must be NodeBudget");
+    check(budget_stop(100, 6, budget) == StopReason::DepthLimit, "depth overflow must be DepthLimit");
+}
+
+// {
+//   責務: [expect_throw: 関数が invalid_argument を投げることを検証する],
+//   処理: [1: 関数を実行し、invalid_argument を確認する],
+//   引数: [action: 検証対象の処理],
+//   戻り値: []
+// }
+template <typename Action> void expect_throw(Action action) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+    throw std::runtime_error("invalid input should be rejected");
+}
+
+// {
+//   責務: [test_update_tuning: リーグ結果による予算の決定的な調整を検査する],
+//   処理: [
+//     1: 証明件数0で設定が変わらないことを確認する,
+//     2: 未確定率が高ければ予算が増え版番号が上がることを確認する,
+//     3: 未確定率が低ければ予算が減ることを確認する,
+//     4: 中間の未確定率では設定が変わらないことを確認する,
+//     5: 上限・下限で止まり、版番号が上がらないことを確認する,
+//     6: 繰り返すと上限へ収束することを確認する,
+//     7: 矛盾する入力と方針を拒否することを確認する
+//   ],
+//   引数: [],
+//   戻り値: []
+// }
+void test_update_tuning() {
+    const TuningConfig base;
+    check(base.node_budget == 200000 && base.depth_limit == 15 && base.version == 1,
+          "default tuning values changed unexpectedly");
+
+    const TuningConfig none = update_tuning(base, LeagueStats{0, 0});
+    check(none.node_budget == base.node_budget && none.version == base.version,
+          "no proof attempts must keep the config");
+
+    const TuningConfig raised = update_tuning(base, LeagueStats{100, 75});
+    check(raised.node_budget == 250000 && raised.version == 2, "high unknown rate must raise budget");
+
+    const TuningConfig lowered = update_tuning(base, LeagueStats{100, 0});
+    check(lowered.node_budget == 180000 && lowered.version == 2, "low unknown rate must lower budget");
+
+    const TuningConfig steady = update_tuning(base, LeagueStats{100, 10});
+    check(steady.node_budget == base.node_budget && steady.version == base.version,
+          "middle unknown rate must keep budget");
+
+    const TuningPolicy policy;
+    const TuningConfig at_max{policy.max_node_budget, 15, 3};
+    const TuningConfig capped = update_tuning(at_max, LeagueStats{10, 10}, policy);
+    check(capped.node_budget == policy.max_node_budget && capped.version == 3,
+          "raise must stop at the maximum without bumping version");
+
+    const TuningConfig at_min{policy.min_node_budget, 15, 3};
+    const TuningConfig floored = update_tuning(at_min, LeagueStats{10, 0}, policy);
+    check(floored.node_budget == policy.min_node_budget && floored.version == 3,
+          "lower must stop at the minimum without bumping version");
+
+    TuningConfig loop = base;
+    for (int i = 0; i < 60; ++i)
+        loop = update_tuning(loop, LeagueStats{10, 10}, policy);
+    check(loop.node_budget == policy.max_node_budget, "repeated high unknown rate must reach the maximum");
+
+    expect_throw([&] { (void)update_tuning(base, LeagueStats{5, 6}); });
+    expect_throw([&] { (void)update_tuning(TuningConfig{1, 15, 1}, LeagueStats{1, 0}); });
+    TuningPolicy bad_policy;
+    bad_policy.raise_numerator = 1;
+    expect_throw([&] { (void)update_tuning(base, LeagueStats{1, 0}, bad_policy); });
+    TuningPolicy bad_thresholds;
+    bad_thresholds.lower_unknown_rate = 0.5;
+    expect_throw([&] { (void)update_tuning(base, LeagueStats{1, 0}, bad_thresholds); });
+}
+
+// {
+//   責務: [main: 詰み証明の合成・予算判定・予算調整の境界を検査する],
+//   処理: [
+//     1: 攻め側・受け側・予算判定の合成規則を検査する,
+//     2: リーグ調整の決定性と上下限を検査する
+//   ],
+//   引数: [],
+//   戻り値: [0: 成功] [1: 検査失敗]
+// }
+int main() {
+    try {
+        test_attacker_node();
+        test_defender_node();
+        test_budget_stop();
+        test_update_tuning();
+    } catch (const std::exception& error) {
+        std::cerr << "tsumeru_yatsu_test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "tsumeru_yatsu_test passed\n";
+    return 0;
+}
