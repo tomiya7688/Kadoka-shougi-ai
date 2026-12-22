@@ -1,6 +1,7 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/obake_maru/maru_record.hpp"
 #include "kadoka/obake_maru/obake_maru.hpp"
+#include "kadoka/runtime/headless_match.hpp"
 #include "kadoka/runtime/training_record.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 
@@ -168,6 +169,40 @@ void test_rejected_sidecar_serialization() {
     require(loaded[1].proposed.promote, "a loaded promotion must keep its flag");
 }
 
+/* {"責務": "AlwaysIllegalEngine: 常に合法でない打ち（玉のある升への歩打ち）を提案するテスト用エンジン", "フィールド": {}, "補足": "まるの全候補が拒否され続ける状況を、Runtime の安全上限で止められるかを見るために使う"} */
+class AlwaysIllegalEngine final : public kadoka::shogi::Engine {
+  public:
+    /* {"責務": "name: テスト用の名前を返す", "処理": ["1: 固定の名前を返す"], "引数": {}, "戻り値": {"name": "名前"}, "副作用": "なし", "エラー": "なし"} */
+    [[nodiscard]] std::string name() const override {
+        return "always-illegal-test";
+    }
+
+    /* {"責務": "search: 5i（玉のある升）への歩打ちを返す", "処理": ["1: 合法でない打ちを best_move にする"], "引数": {"position": "局面", "limits": "制限"}, "戻り値": {"result": "探索結果"}, "副作用": "なし", "エラー": "なし"} */
+    [[nodiscard]] kadoka::shogi::SearchResult search(const Position&, const SearchLimits&) override {
+        kadoka::shogi::SearchResult result{};
+        result.best_move =
+            kadoka::shogi::Move{std::nullopt, kadoka::shogi::Square{5, 9}, kadoka::shogi::PieceType::Pawn, false};
+        return result;
+    }
+};
+
+/* {"責務": "test_attempt_cap_is_unresolved_not_a_loss: 違法提案が上限回数まで続いた時、Runtime は未終局として止め、違法提案だけでは敗北にしないことを確かめる", "処理": ["1: 常に違法な提案をするエンジンを headless 対局で動かす（試行上限は3）", "2: 終局が Unresolved で、理由が EngineAttemptLimit、停止した手番が先手であることを確かめる", "3: 違法出力数が上限回数であることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_attempt_cap_is_unresolved_not_a_loss() {
+    AlwaysIllegalEngine illegal_engine;
+    kadoka::shogi::runtime::MatchLimits limits{};
+    limits.max_engine_attempts_per_turn = 3;
+    AlwaysIllegalEngine white_engine;
+    const Position position = Position::from_sfen(kPawnInHandSfen);
+    const auto result = kadoka::shogi::runtime::run_headless_match(illegal_engine, white_engine, position, limits);
+    require(result.outcome.result == kadoka::shogi::runtime::GameResult::Unresolved,
+            "the attempt cap must end the game as unresolved, not as a loss");
+    require(result.outcome.reason == kadoka::shogi::runtime::GameEndReason::EngineAttemptLimit,
+            "the reason must be the attempt limit");
+    require(result.stopped_side.has_value() && *result.stopped_side == Color::Black,
+            "the side that kept proposing illegal moves must be reported");
+    require(result.black_illegal_outputs == 3, "the illegal outputs must stop at the attempt limit");
+}
+
 } // namespace
 
 int main() {
@@ -175,6 +210,7 @@ int main() {
         test_illegal_proposals_are_rejected_and_retried();
         test_provenance_round_trip();
         test_rejected_sidecar_serialization();
+        test_attempt_cap_is_unresolved_not_a_loss();
     } catch (const std::exception& error) {
         std::cerr << "obake_maru runtime test failed: " << error.what() << '\n';
         return 1;

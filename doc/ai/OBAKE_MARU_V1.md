@@ -40,7 +40,13 @@ Core / Runtime には `if (maru)` の分岐を入れません。依存は `kadok
 
 - `report_rejection` で拒否候補を記録します。局面が変わると記録は破棄されます。
 - 同じ局面で拒否された候補は、採点の対象から外します。
-- 全候補が拒否済みなら、除外をリセットします。無限反復の上限は Runtime の安全上限に任せます。この扱いは仕様が未確定です（#203）。
+- 全候補が拒否済みの時の扱い（設計で確定。承認: 主担当 / 承認日: 2026-12-22）:
+  - 同じ決定サイクル（同じ局面・同じ手番）で拒否された候補が全部なら、記録を消して全候補を再び対象にします。`trace.retry_cycle_restarted` を真にし、同じ決定の中で採点して手を選びます。
+  - この時、まるは投了しません。投了は候補が1つも無い時だけです。
+  - まるは試行回数を数えません。無限反復は Runtime の `MatchLimits.max_engine_attempts_per_turn`（既定 3）が止めます。これは二重の上限を作らないためです。
+  - 上限に達すると、Runtime は対局を未終局（`Unresolved`）にし、理由を `EngineAttemptLimit`、停止した手番を記録します。違法提案だけでは敗北になりません。
+  - 集計（`tally_match`）では、未終局の対局は対局数に入れません。違法提案数は別に数えます。
+  - 関連テスト: `kadoka_obake_maru_test` の全拒否の再開と、`kadoka_obake_maru_runtime_test` の上限の扱い。
 
 ## 調整（自動調整の入口）
 
@@ -84,7 +90,7 @@ Core / Runtime には `if (maru)` の分岐を入れません。依存は `kadok
 - `kadoka_obake_maru_tuning_test`: 目的値の判定条件、まるの側の集計、リーグ反復による改善と再現、判定できない時の据え置き、headless 対局の局数、設計値の拒否。
 - `kadoka_obake_maru_test`: 違法手の提案、局所採点、予算、果物の再現性、再試行除外、全拒否の再開、投了、時間上限、調整の範囲・再現、発話の分離、設定検査。
 - `kadoka_maru_belief_gap_test`: まるの手と強いAIの最善手の一致、失敗した個体の扱い、候補が無い時の一致の無し。
-- `kadoka_obake_maru_runtime_test`: 違法提案の `IllegalMove`、局面と手番の不変、再試行による受理、provenance の直列化と復元、拒否 sidecar の直列化・不正入力の拒否・JSONL の追記と読み込み。
+- `kadoka_obake_maru_runtime_test`: 違法提案の `IllegalMove`、局面と手番の不変、再試行による受理、provenance の直列化と復元、拒否 sidecar の直列化・不正入力の拒否・JSONL の追記と読み込み、試行上限到達時の未終局。
 
 ## 未実装と未確定
 
