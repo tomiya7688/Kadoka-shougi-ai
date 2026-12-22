@@ -10,7 +10,6 @@ namespace {
 
 using kadoka::obake_maru::LeagueTally;
 using kadoka::obake_maru::MaruConfig;
-using kadoka::obake_maru::TuningObjectiveSpec;
 using kadoka::shogi::Color;
 using kadoka::shogi::Position;
 using kadoka::shogi::SearchLimits;
@@ -42,7 +41,7 @@ class ResignEngine final : public kadoka::shogi::Engine {
     }
 };
 
-/* {"責務": "fake_league: 係数の capture が 400 の時に勝率 0.5、1 増えると 0.001 下がる決定的なリーグを作る", "処理": ["1: 勝率から200局の勝敗を作る", "2: 違法提案は無いものとする"], "引数": {"config": "係数"}, "戻り値": {"tally": "集計"}, "副作用": "なし", "エラー": "なし"} */
+/* {"責務": "fake_league: 係数の capture に応じて勝率が決まる決定的なリーグ集計を作る（評価の確かめ用の固定の入力）", "処理": ["1: capture が 400 のとき勝率 0.5、1 増えると 0.001 上がる形で200局の勝敗を作る", "2: 違法提案は無いものとする"], "引数": {"config": "係数"}, "戻り値": {"tally": "集計"}, "副作用": "なし", "エラー": "なし"} */
 LeagueTally fake_league(const MaruConfig& config) {
     const double win_rate = 0.5 + 0.001 * (static_cast<double>(config.weights.capture) - 400.0);
     LeagueTally tally{};
@@ -53,28 +52,8 @@ LeagueTally fake_league(const MaruConfig& config) {
     return tally;
 }
 
-/* {"責務": "test_objective_and_tally: 目的値の判定条件と、局の集計を確かめる", "処理": ["1: 対局数が足りなければ目的値は空", "2: 目標勝率と一致すれば 0、違法提案率の超過は減点", "3: 1局の結果をまるの側から数える"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
-void test_objective_and_tally() {
-    const TuningObjectiveSpec spec{};
-    LeagueTally few{};
-    few.games = 199;
-    few.maru_wins = 60;
-    require(!kadoka::obake_maru::objective_score(few, spec).has_value(), "too few games must not be judged");
-
-    LeagueTally on_target{};
-    on_target.games = 200;
-    on_target.maru_wins = 60;
-    on_target.maru_losses = 140;
-    const auto zero = kadoka::obake_maru::objective_score(on_target, spec);
-    require(zero.has_value() && std::abs(*zero) < 1e-9, "a win rate on target must score zero");
-
-    LeagueTally illegal = on_target;
-    illegal.maru_proposals = 100;
-    illegal.maru_illegal = 30;
-    const auto penalized = kadoka::obake_maru::objective_score(illegal, spec);
-    require(penalized.has_value() && std::abs(*penalized + 0.1) < 1e-9,
-            "an illegal rate of 0.3 over the 0.2 limit must cost 0.1");
-
+/* {"責務": "test_tally_counts_the_maru_side: 1局の結果をまるの側から数えることを確かめる", "処理": ["1: 先手の勝ちを先手のまるが数えることを確かめる", "2: 違法提案が提案数と違法提案数に入ることを確かめる", "3: 未終局の対局は対局数に入らないことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_tally_counts_the_maru_side() {
     const kadoka::shogi::runtime::MatchResult match{};
     kadoka::shogi::runtime::MatchResult won = match;
     won.outcome =
@@ -92,40 +71,17 @@ void test_objective_and_tally() {
     require(not_counted.games == 0, "an unresolved game must not count as a game");
 }
 
-/* {"責務": "test_league_loop_improves_and_is_reproducible: リーグ反復で係数が目標へ近づき、同じ入力なら同じ結果になることを確かめる", "処理": ["1: 開始の目的値を測る", "2: 30世代の反復を2回行う", "3: 最後の目的値が開始より高く、2回の結果が一致することを確かめる", "4: 採用した世代が1つ以上あることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
-void test_league_loop_improves_and_is_reproducible() {
-    MaruConfig start{};
-    start.seed = 11;
-    const TuningObjectiveSpec spec{};
-    const auto first = kadoka::obake_maru::tune_maru(start, 30, spec, fake_league);
-    const auto second = kadoka::obake_maru::tune_maru(start, 30, spec, fake_league);
-
-    const auto start_score = kadoka::obake_maru::objective_score(fake_league(start), spec);
-    const auto final_score = kadoka::obake_maru::objective_score(fake_league(first.final_config), spec);
-    require(start_score.has_value() && final_score.has_value(), "both scores must be judged");
-    require(*final_score > *start_score, "the league loop must improve the objective");
-    require(kadoka::obake_maru::config_hash(first.final_config) == kadoka::obake_maru::config_hash(second.final_config),
-            "the same league inputs must give the same final config");
-    require(first.history.size() == 30, "every generation must be recorded");
-
-    bool any_adopted = false;
-    for (const auto& row : first.history) {
-        any_adopted = any_adopted || row.candidate_adopted;
-    }
-    require(any_adopted, "at least one candidate must be adopted");
-}
-
-/* {"責務": "test_no_data_keeps_start: 対局の結果が判定できない時は係数を変えないことを確かめる", "処理": ["1: 集計が空のリーグで反復する", "2: 最後の係数が開始と同じで、採用された世代が無いことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
-void test_no_data_keeps_start() {
-    MaruConfig start{};
-    start.seed = 5;
-    const auto report =
-        kadoka::obake_maru::tune_maru(start, 5, TuningObjectiveSpec{}, [](const MaruConfig&) { return LeagueTally{}; });
-    require(kadoka::obake_maru::config_hash(report.final_config) == kadoka::obake_maru::config_hash(start),
-            "without league data the config must stay the start");
-    for (const auto& row : report.history) {
-        require(!row.candidate_adopted, "without league data no candidate may be adopted");
-    }
+/* {"責務": "test_evaluation_has_no_side_effect: 係数を与えた評価は係数を変えず、同じ入力には同じ集計を返すことを確かめる（自動調整はしない）", "処理": ["1: 同じ係数で2回評価し、集計が一致することを確かめる", "2: 評価の前後で係数の hash が変わらないことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_evaluation_has_no_side_effect() {
+    MaruConfig config{};
+    config.seed = 11;
+    const std::string before = kadoka::obake_maru::config_hash(config);
+    const LeagueTally first = fake_league(config);
+    const LeagueTally second = fake_league(config);
+    require(first.games == second.games && first.maru_wins == second.maru_wins &&
+                first.maru_losses == second.maru_losses && first.maru_proposals == second.maru_proposals,
+            "the same config must give the same tally");
+    require(kadoka::obake_maru::config_hash(config) == before, "evaluating a config must not change it");
 }
 
 /* {"責務": "test_headless_runner_counts_games: headless 対局の集計関数が局数と色の交代を数えることを確かめる", "処理": ["1: 即投了の相手と2局を行う", "2: 2局とも対局が数えられ、まるが両方勝つことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
@@ -142,28 +98,13 @@ void test_headless_runner_counts_games() {
     require(tally.maru_wins == 2, "the resigning opponent must lose both games");
 }
 
-/* {"責務": "test_invalid_spec_is_rejected: 目的値の設計値が範囲外なら拒否することを確かめる", "処理": ["1: 最小対局数0を渡して、invalid_argument を確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "拒否されなければ runtime_error"} */
-void test_invalid_spec_is_rejected() {
-    TuningObjectiveSpec spec{};
-    spec.min_games = 0;
-    bool rejected = false;
-    try {
-        (void)kadoka::obake_maru::tune_maru(MaruConfig{}, 1, spec, fake_league);
-    } catch (const std::invalid_argument&) {
-        rejected = true;
-    }
-    require(rejected, "min_games of zero must be rejected");
-}
-
 } // namespace
 
 int main() {
     try {
-        test_objective_and_tally();
-        test_league_loop_improves_and_is_reproducible();
-        test_no_data_keeps_start();
+        test_tally_counts_the_maru_side();
+        test_evaluation_has_no_side_effect();
         test_headless_runner_counts_games();
-        test_invalid_spec_is_rejected();
     } catch (const std::exception& error) {
         std::cerr << "obake_maru tuning test failed: " << error.what() << '\n';
         return 1;

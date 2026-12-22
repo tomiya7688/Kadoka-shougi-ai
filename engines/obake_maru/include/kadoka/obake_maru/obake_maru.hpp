@@ -25,7 +25,7 @@ using shogi::Square;
 // 方針の版。同じ版・設定・局面・seed・履歴なら同じ提案列を再現する。
 inline constexpr std::string_view kAlgorithmVersion = "obake_maru.v1";
 
-/* {"責務": "MaruWeights: 局所採点の係数を保持する。値はリーグの自動調整（propose_next / select_better）で変わる", "フィールド": {"capture": "取る手への加点", "promotion": "成る手への加点", "forward": "前進への加点", "attack": "敵駒に隣接する手への加点", "self_loss": "取られそうな手への加点（負の値）", "king_pressure": "敵玉の近くへの加点", "abundance_step": "見えている数1枚あたりの加点（3枚以上の駒種）", "scarcity": "1枚しか見えない駒種への加点"}, "補足": "駒種の価値は含まない。値の範囲は tuning_bounds に従う"} */
+/* {"責務": "MaruWeights: 局所採点の係数を保持する。値は人が設定する。学習による自動更新はしない（propose_next / select_better は手動の補助で、自動では呼ばない）", "フィールド": {"capture": "取る手への加点", "promotion": "成る手への加点", "forward": "前進への加点", "attack": "敵駒に隣接する手への加点", "self_loss": "取られそうな手への加点（負の値）", "king_pressure": "敵玉の近くへの加点", "abundance_step": "見えている数1枚あたりの加点（3枚以上の駒種）", "scarcity": "1枚しか見えない駒種への加点"}, "補足": "駒種の価値は含まない。値の範囲は tuning_bounds に従う"} */
 struct MaruWeights {
     int capture = 400;
     int promotion = 60;
