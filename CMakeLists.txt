@@ -382,6 +382,18 @@ install(DIRECTORY tests/fixtures/wire_v1/ DESTINATION share/kadoka/wire_v1)
 enable_testing()
 
 if(BUILD_TESTING)
+  # { 責務: [training_smoke_test: 学習煙試験を通常CTestで完走させ、終了コード・完了表示・checkpoint出力を検査する（Issue #100）], 依存: [kadoka_training_smoke] [tests/training_smoke_test.cmake] }
+  add_test(
+    NAME training_smoke_test
+    COMMAND
+      ${CMAKE_COMMAND} -DSMOKE_EXE=$<TARGET_FILE:kadoka_training_smoke>
+      -DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/training_smoke
+      -DWORK_DIR=${CMAKE_BINARY_DIR}/training-smoke-ctest -P
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/training_smoke_test.cmake)
+  set_tests_properties(training_smoke_test PROPERTIES TIMEOUT 120)
+endif()
+
+if(BUILD_TESTING)
   add_executable(kadoka_relabel_batch_test tests/kadoka_relabel_batch_test.cpp)
   target_link_libraries(kadoka_relabel_batch_test PRIVATE kadoka_shogi_relabeler)
   add_test(NAME kadoka_relabel_batch_test COMMAND kadoka_relabel_batch_test)
