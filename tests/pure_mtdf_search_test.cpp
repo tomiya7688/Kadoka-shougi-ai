@@ -345,12 +345,36 @@ void test_engine_adapter() {
            "registry must find the pure_mtdf_search participant");
 }
 
+// {
+//   責務: [test_out_of_range_depth_uses_default: depth_limit が int の上限を超える時に既定値で探索することを検証する],
+//   処理: [1: depth_limit = 2^31 で search し、例外が出ないことを確かめる] [2: 既定の max_depth を depth_limit に指定した結果と一致することを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [不一致の時は std::runtime_error]
+// }
+void test_out_of_range_depth_uses_default() {
+    const Position position = Position::startpos();
+    kadoka::mtdf::PureMtdfSearchEngine engine;
+    kadoka::shogi::SearchLimits out_of_range;
+    out_of_range.depth_limit = 1u << 31;
+    const auto by_default = engine.search(position, out_of_range);
+
+    kadoka::shogi::SearchLimits default_depth;
+    default_depth.depth_limit = static_cast<unsigned>(kadoka::mtdf::MtdfOptions{}.max_depth);
+    const auto expected = engine.search(position, default_depth);
+    expect(is_legal(position, by_default.best_move), "an out-of-range depth must still return a legal move");
+    expect(by_default.depth == expected.depth && same_move(by_default.best_move, expected.best_move) &&
+               by_default.score_cp == expected.score_cp,
+           "an out-of-range depth must search with the default max_depth");
+}
+
 } // namespace
 
 // {
 //   責務: [main: MTD(f)探索の純粋アルゴリズムと Engine adapter の契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 値の一致と最善手の値を検証する] [2: 置換表・初期推定が値を変えないことを検証する] [3: 詰みと合法fallbackを検証する] [4: 決定性・不正な設定・adapter を検証する],
+//   処理: [1: 値の一致と最善手の値を検証する] [2: 置換表・初期推定が値を変えないことを検証する] [3: 詰みと合法fallbackを検証する] [4: 決定性・不正な設定・adapter・範囲外の深さを検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -365,6 +389,7 @@ int main() {
         test_deterministic();
         test_invalid_options_are_rejected();
         test_engine_adapter();
+        test_out_of_range_depth_uses_default();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

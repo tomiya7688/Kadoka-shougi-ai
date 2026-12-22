@@ -83,7 +83,7 @@
 
 ## Engine と Registry
 
-- `PureMtdfSearchEngine` は、`shogi::Engine` を継承します。`search` は、`depth_limit`・`node_limit`・`time_limit` を受け取り、0 以下の値は既定値（時間は制限なし）に置き換えます。
+- `PureMtdfSearchEngine` は、`shogi::Engine` を継承します。`search` は、`depth_limit`・`node_limit`・`time_limit` を受け取り、0 以下の値は既定値（時間は制限なし）に置き換えます。`depth_limit` が int の上限（2^31 − 1）を超える時も、既定値（`max_depth`）に置き換えます。
 - 評価器は `MaterialEvaluator` に固定します（`pure_alpha_beta` と同じ）。
 - `make_pure_mtdf_participant` は、family・model（v0）・各設定 hash を作り、ID を計算します。
 

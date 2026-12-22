@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -68,10 +69,11 @@ std::string PureMtdfSearchEngine::name() const {
 //   エラー: [なし（不正な制限は既定値に置き換える）]
 // }
 shogi::SearchResult PureMtdfSearchEngine::search(const shogi::Position& position, const shogi::SearchLimits& limits) {
-    // 深さ・ノード数は0の時に既定値へ置き換える。時間は0以下の時に制限なしにする
+    // 深さは0か int の上限を超える時、ノード数は0の時に既定値へ置き換える。時間は0以下の時に制限なしにする
     MtdfOptions search_options;
-    search_options.max_depth =
-        (limits.depth_limit && *limits.depth_limit > 0) ? static_cast<int>(*limits.depth_limit) : options_.max_depth;
+    const unsigned max_int_depth = static_cast<unsigned>(std::numeric_limits<int>::max());
+    const bool depth_in_range = limits.depth_limit && *limits.depth_limit > 0 && *limits.depth_limit <= max_int_depth;
+    search_options.max_depth = depth_in_range ? static_cast<int>(*limits.depth_limit) : options_.max_depth;
     search_options.node_limit =
         (limits.node_limit && *limits.node_limit > 0) ? *limits.node_limit : options_.default_node_limit;
     if (limits.time_limit && limits.time_limit->count() > 0) {
