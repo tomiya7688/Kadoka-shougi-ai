@@ -804,6 +804,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_specialist_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/specialist_test.py)
 
+  # 番犬ヌーヌーの coverage の集計と信頼度のしきい値の調整の検査（#202 の分割 6）
+  add_test(NAME banken_nunu_coverage_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/coverage_test.py)
+
   # 番犬ヌーヌーの登録 bridge（dataset-add）を実行ファイルで通す検査（#202 の分割 4）
   add_test(NAME banken_nunu_registry_bridge_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/registry_bridge_test.py

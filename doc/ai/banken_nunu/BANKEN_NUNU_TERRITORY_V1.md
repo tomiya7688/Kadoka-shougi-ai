@@ -164,7 +164,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 3   | anchor-start / deviation self-play 生成計画       | 一部実装: 生成計画の純粋な部分（`split_generation_counts`・`derive_branch_seed`・`BranchProfile`・`build_generation_plan`・`tune_anchor_ratio`）は `tools/banken_nunu/anchor_selfplay.py`（試験: `tests/banken_nunu/anchor_selfplay_test.py`）。runner への接続は未実装（`tools/usi_match/usi_match.py` の `run_match` は開始局面を受けない）                                                                                              |
 | 4   | Territory Dataset Recipe / provenance         | 実装済み: `tools/banken_nunu/territory_dataset.py`（provenance の検査・採用可否・逸脱の分類・Recipe。試験: `tests/banken_nunu/territory_dataset_test.py`）、`tools/banken_nunu/registry_bridge.py`（登録の行と呼び出し）、C++ の `dataset-add`（`tools/banken_nunu/bridge/src/registry_bridge.cpp`、試験: `tests/banken_nunu/registry_bridge_test.py`）。以前の「実装済み」の記述（`banken_nunu_territory.py` に provenance があるという記述）は誤りで、分割 4 で作り直した |
 | 5   | SpecialistModel 学習                            | 実装済み: `tools/banken_nunu/specialist.py`（学習データの重み・学習器を注入する `train_specialist`・成果物の sha256・重みの自動調整の入口 `tune_bucket_weights`。試験: `tests/banken_nunu/specialist_test.py`）。学習器の実体は既存の学習の仕組みを呼ぶ口で、ここでは作らない                                                                                                                                                                                        |
-| 6   | familiarity / OOD 境界                          | 一部実装: 決定的な scorer と段階（`familiarity_score`・`level_of`）は `banken_nunu_territory.py`。coverage の集計は未実装                                                                                                                                                                                                                                                                                          |
+| 6   | familiarity / OOD 境界                          | 実装済み: 決定的な scorer と段階（`banken_nunu_territory.py` の `familiarity_score`・`level_of`）、coverage の集計（`tools/banken_nunu/coverage.py` の `count_visits`・`coverage_summary`・`make_observation`）、信頼度しきい値の調整の入口（`tune_familiarity_threshold`）。試験: `tests/banken_nunu/coverage_test.py`                                                                                                                |
 | 7   | Full Engine / fallback 統合                     | 一部実装: 選択の関数 `choose_move` は `banken_nunu_territory.py`。`BankenNunuEngine`（`engine.py`）は未実装。fallback 使用率の記録も未実装                                                                                                                                                                                                                                                                              |
 | 8   | BankenNunu Package                            | 未実装: `package.py` と `registry_bridge.py` は無い（C++ の `model-add` も無い）                                                                                                                                                                                                                                                                                                                         |
 | 9   | 専用 benchmark / Champion gate                  | 未実装: `benchmark.py` は無い                                                                                                                                                                                                                                                                                                                                                                     |
@@ -196,6 +196,16 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 学習器: `train_specialist` は学習器（samples・config・成果物の場所を受け取り成果物を書く関数）を注入する。学習データが空、または成果物が無い・空なら失敗する。成果物の sha256 を記録する。
 - モデルの ID: `banken_nunu_specialist_<dataset_id>`、版は 1（仮の値: #202）。
 - 自動調整: `tune_bucket_weights` は、リーグ対局の区分ごとの（勝ち数, 対局数）から、勝率が 0.5 以上の区分の重みを step（既定 0.1）だけ増やし、未満なら減らす。範囲は 0.1 から 4.0（仮の値: #202）。入力の設定は変えず、新しい設定を返す。
+
+## 分割 6 の仕様（#202、決定）
+
+- 承認: 主担当 / 承認日: 2026-12-22
+- 責務: 学習データの対局から局面ごとの visit 回数（coverage）を集計し、縄張りの判定に渡す観測を作る。信頼度のしきい値の自動調整の入口を持つ。
+- visit: 同じ対局で同じ局面は 1 回と数える（`count_visits`）。空の局面の識別子は拒否する。
+- 観測: `make_observation` は visit 回数を counts から引く（無い局面は 0）。anchor からの距離は caller が渡す（負は拒否）。
+- 要約: `coverage_summary` は、visit が `min_coverage` 以上の局面の数と割合（小数 6 桁）を返す。局面が 0 件なら割合は 0。
+- 調整: `tune_familiarity_threshold` は、リーグ対局の HIGH と MEDIUM の（勝ち数, 対局数）から、HIGH の勝率が MEDIUM より高ければ high_threshold を step（既定 0.05）だけ下げ、低ければ上げる。範囲は 0.5 から 0.95（仮の値: #202）で、low_threshold 未満にはしない。どちらかの対局数が 0 なら変えない。
+- 未実装: 特徴量距離と分岐の深さを familiarity の入力へ加えること（#202）。`max_distance`・`min_coverage` の調整は未実装（分割 9 の gate の結果を見て決める）。
 
 ## 分割 3 の仕様（#202、決定）
 
