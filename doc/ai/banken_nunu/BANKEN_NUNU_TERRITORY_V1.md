@@ -157,17 +157,17 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 実装状況は 2026-12-22 に、リポジトリ内のファイルを確かめて書きました。「実装済み」は、ファイルと試験の両方がある時だけに使います。
 
-| 分割  | 内容                                            | 実装                                                                                                                                                                                                                                                                              |
-| --- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | OpeningTerritory / TerritoryTracker の I/F     | 実装済み: `tools/banken_nunu/banken_nunu_territory.py`（試験: `tests/banken_nunu/banken_nunu_territory_test.py`）                                                                                                                                                                       |
-| 2   | anchor / route の取り込みと OpeningProvider adapter | 一部実装: Python 側 `tools/banken_nunu/opening_bridge.py`（`OpeningBookEntry`・`book_to_tsv`・`tune_entries`・`OpeningBridge`。試験: `tests/banken_nunu/opening_bridge_test.py`）。C++ bridge（`tools/banken_nunu/bridge/`、`opening` 動作・USI の合法性検査・試験あり）も実装済み。route の SFEN 展開は未実装（「分割 2 の未完了」） |
-| 3   | anchor-start / deviation self-play 生成計画       | 未実装: `anchor_selfplay.py` は無い。`tools/usi_match/usi_match.py` の `run_match(cfg, out_dir, jobs)` は開始局面（openings）を受けない                                                                                                                                                             |
-| 4   | Territory Dataset Recipe / provenance         | 一部実装: provenance の検査（`parse_provenance`・`is_admissible_for_specialist`）と逸脱の分類（`classify_deviation`）は `banken_nunu_territory.py`。Recipe 生成・採用・登録（`territory_recipe.py`・`registry_bridge.py`）は未実装                                                                                 |
-| 5   | SpecialistModel の学習                           | 未実装: `specialist.py` は無い                                                                                                                                                                                                                                                        |
-| 6   | familiarity / OOD 境界                          | 一部実装: 決定的な scorer と段階（`familiarity_score`・`level_of`）は `banken_nunu_territory.py`。coverage の集計は未実装                                                                                                                                                                              |
-| 7   | Full Engine / fallback 統合                     | 一部実装: 選択の関数 `choose_move` は `banken_nunu_territory.py`。`BankenNunuEngine`（`engine.py`）は未実装。fallback 使用率の記録も未実装                                                                                                                                                                  |
-| 8   | BankenNunu Package                            | 未実装: `package.py` と `registry_bridge.py` は無い（C++ の `model-add` も無い）                                                                                                                                                                                                             |
-| 9   | 専用 benchmark / Champion gate                  | 未実装: `benchmark.py` は無い                                                                                                                                                                                                                                                         |
+| 分割  | 内容                                            | 実装                                                                                                                                                                                                                                                                                             |
+| --- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | OpeningTerritory / TerritoryTracker の I/F     | 実装済み: `tools/banken_nunu/banken_nunu_territory.py`（試験: `tests/banken_nunu/banken_nunu_territory_test.py`）                                                                                                                                                                                      |
+| 2   | anchor / route の取り込みと OpeningProvider adapter | 一部実装: Python 側 `tools/banken_nunu/opening_bridge.py`（`OpeningBookEntry`・`book_to_tsv`・`tune_entries`・`OpeningBridge`。試験: `tests/banken_nunu/opening_bridge_test.py`）。C++ bridge（`tools/banken_nunu/bridge/`、`opening` 動作・USI の合法性検査・試験あり）も実装済み。route の SFEN 展開は未実装（「分割 2 の未完了」）                |
+| 3   | anchor-start / deviation self-play 生成計画       | 一部実装: 生成計画の純粋な部分（`split_generation_counts`・`derive_branch_seed`・`BranchProfile`・`build_generation_plan`・`tune_anchor_ratio`）は `tools/banken_nunu/anchor_selfplay.py`（試験: `tests/banken_nunu/anchor_selfplay_test.py`）。runner への接続は未実装（`tools/usi_match/usi_match.py` の `run_match` は開始局面を受けない） |
+| 4   | Territory Dataset Recipe / provenance         | 一部実装: provenance の検査（`parse_provenance`・`is_admissible_for_specialist`）と逸脱の分類（`classify_deviation`）は `banken_nunu_territory.py`。Recipe 生成・採用・登録（`territory_recipe.py`・`registry_bridge.py`）は未実装                                                                                                |
+| 5   | SpecialistModel の学習                           | 未実装: `specialist.py` は無い                                                                                                                                                                                                                                                                       |
+| 6   | familiarity / OOD 境界                          | 一部実装: 決定的な scorer と段階（`familiarity_score`・`level_of`）は `banken_nunu_territory.py`。coverage の集計は未実装                                                                                                                                                                                             |
+| 7   | Full Engine / fallback 統合                     | 一部実装: 選択の関数 `choose_move` は `banken_nunu_territory.py`。`BankenNunuEngine`（`engine.py`）は未実装。fallback 使用率の記録も未実装                                                                                                                                                                                 |
+| 8   | BankenNunu Package                            | 未実装: `package.py` と `registry_bridge.py` は無い（C++ の `model-add` も無い）                                                                                                                                                                                                                            |
+| 9   | 専用 benchmark / Champion gate                  | 未実装: `benchmark.py` は無い                                                                                                                                                                                                                                                                        |
 
 本 v1 の制約（2026-12-22 時点）:
 
@@ -175,6 +175,17 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡す予定です。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、学習時の top-k など）は、すべて仮の値（#202）です。
+
+## 分割 3 の仕様（#202、決定）
+
+- 承認: 主担当 / 承認日: 2026-12-22
+- 責務: anchor 起点と初期局面からの通しの self-play の件数の配分、分岐ごとの seed、学習時と評価時の探索の揺らぎ（profile）を決める。対局の実行はしない。
+- 件数の配分: `split_generation_counts(total, anchor_ratio)`。anchor 起点の件数は 総件数 × 割合 を四捨五入（0.5 は切り上げ）する。既定の割合は 0.7（仮の値: #202）。
+- seed: `derive_branch_seed(base_seed, territory_id, anchor_id, branch_index)` は、JSON の配列の sha256 の先頭 8 バイトを 63 ビットに切り詰める。通しの件は anchor_id を空文字にする。
+- 割り当て: anchor 起点の件は anchor の列へ循環して割り当てる。通しの件は anchor を持たない。
+- 揺らぎ: 学習時は `BranchProfile`（root_randomization・top_k・branch_depth・opponent_diversity・seed）を使う。既定値は仮の値（#202）。評価時は `evaluation_profile(seed)` で決定的な profile（揺らぎ 0・top_k 1）を使う。
+- 自動調整の入口: `tune_anchor_ratio` は、リーグ対局の anchor 起点と通しの（勝ち数, 対局数）から、勝率の高い側へ割合を step（既定 0.05）だけ動かし、bounds（既定 0.3 から 0.9）に収める。どちらかの対局数が 0 なら変えない。リーグ結果の集計は分割 9 以降で接続する（未実装）。
+- 未接続: runner へ開始局面を渡す処理と、分岐の揺らぎ（top-k・root randomization）の探索への反映は未実装。
 
 ## 分割 2 の仕様（#202、決定）
 

@@ -790,6 +790,10 @@ if(BUILD_TESTING)
   target_link_libraries(banken_nunu_bridge_test PRIVATE kadoka_banken_nunu_opening)
   add_test(NAME banken_nunu_bridge_test COMMAND banken_nunu_bridge_test)
 
+  # 番犬ヌーヌーの anchor-start 生成計画（配分・seed・profile・配分の自動調整の入口）の検査（#202 の分割 3）
+  add_test(NAME banken_nunu_anchor_selfplay_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/anchor_selfplay_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)
