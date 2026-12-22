@@ -628,13 +628,15 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
 endif()
 
-# { 責務: [kadoka_banken_nunu_opening: 番犬ヌーヌーの定跡 TSV を読み、USI の合法性を検査して InMemoryOpeningProvider を作る], 依存: [kadoka_shogi_core] [kadoka_shogi_opening_provider] }
-add_library(kadoka_banken_nunu_opening tools/banken_nunu/bridge/src/opening_bridge.cpp)
+# { 責務: [kadoka_banken_nunu_opening: 番犬ヌーヌーの定跡 TSV を読み、USI の合法性を検査して InMemoryOpeningProvider を作る。登録行（dataset-add・model-add）も扱う], 依存: [kadoka_shogi_core] [kadoka_shogi_opening_provider] [kadoka_shogi_dataset_registry] [kadoka_shogi_model_registry] }
+add_library(kadoka_banken_nunu_opening tools/banken_nunu/bridge/src/opening_bridge.cpp
+                                       tools/banken_nunu/bridge/src/registry_bridge.cpp)
 
 target_include_directories(kadoka_banken_nunu_opening
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/banken_nunu/bridge/include)
 
-target_link_libraries(kadoka_banken_nunu_opening PUBLIC kadoka_shogi_core kadoka_shogi_opening_provider)
+target_link_libraries(kadoka_banken_nunu_opening
+                      PUBLIC kadoka_shogi_core kadoka_shogi_opening_provider kadoka_shogi_dataset_registry kadoka_shogi_model_registry)
 
 # { 責務: [kadoka_banken_nunu_bridge: 番犬ヌーヌーの定跡の opening 動作を提供する実行ファイル（標準入力の局面ごとに候補を返す）], 依存: [kadoka_banken_nunu_opening] }
 add_executable(kadoka_banken_nunu_bridge tools/banken_nunu/bridge/main.cpp)
@@ -793,6 +795,15 @@ if(BUILD_TESTING)
   # 番犬ヌーヌーの anchor-start 生成計画（配分・seed・profile・配分の自動調整の入口）の検査（#202 の分割 3）
   add_test(NAME banken_nunu_anchor_selfplay_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/anchor_selfplay_test.py)
+
+  # 番犬ヌーヌーの Territory Dataset Recipe・provenance・逸脱の分類の検査（#202 の分割 4）
+  add_test(NAME banken_nunu_territory_dataset_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/territory_dataset_test.py)
+
+  # 番犬ヌーヌーの登録 bridge（dataset-add）を実行ファイルで通す検査（#202 の分割 4）
+  add_test(NAME banken_nunu_registry_bridge_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/registry_bridge_test.py
+                   $<TARGET_FILE:kadoka_banken_nunu_bridge>)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
