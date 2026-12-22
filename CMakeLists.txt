@@ -354,6 +354,16 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_episodic_memory: #314 の経験記憶（完全一致・近似一致の検索、Retrieval Validator、Base への安全な融合、縮退）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_episodic_memory tools/episodic_memory/src/episodic_memory.cpp)
+
+add_dependencies(kadoka_shogi_episodic_memory kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_episodic_memory
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/episodic_memory/include)
+
+target_link_libraries(kadoka_shogi_episodic_memory PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -462,6 +472,11 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [episodic_memory_test: #314 の埋め込み・検索・隠し情報の拒否・版の移行・検証・容量・縮退・融合の安全性・Expert報告を検証する], 依存: [kadoka_shogi_episodic_memory] }
+  add_executable(episodic_memory_test tests/episodic_memory_test.cpp)
+  target_link_libraries(episodic_memory_test PRIVATE kadoka_shogi_episodic_memory)
+  add_test(NAME episodic_memory_test COMMAND episodic_memory_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
