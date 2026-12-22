@@ -521,7 +521,8 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_sequential_accept: 合法手を順に YES/NO 判定し最初のYESで指す順次受理AIを提供する（#322）], 依存: [kadoka_shogi_alpha_beta, kadoka_shogi_core] }
-add_library(kadoka_shogi_sequential_accept tools/sequential_accept/src/sequential_accept_selector.cpp)
+add_library(kadoka_shogi_sequential_accept tools/sequential_accept/src/sequential_accept_selector.cpp
+                                           tools/sequential_accept/src/sequential_accept_learning.cpp)
 
 target_include_directories(kadoka_shogi_sequential_accept PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sequential_accept/include)
 

@@ -1,9 +1,12 @@
 #include "kadoka/movegen.hpp"
+#include "kadoka/sequential_accept/sequential_accept_learning.hpp"
 #include "kadoka/sequential_accept/sequential_accept_selector.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -12,11 +15,16 @@ namespace {
 
 using kadoka::alpha_beta::Evaluator;
 using kadoka::alpha_beta::KingSafetyEvaluator;
+using kadoka::sequential_accept::GameEnd;
+using kadoka::sequential_accept::GameRecord;
+using kadoka::sequential_accept::GateReason;
+using kadoka::sequential_accept::LearnedSettings;
 using kadoka::sequential_accept::OrderMethod;
 using kadoka::sequential_accept::SequentialAcceptOptions;
 using kadoka::sequential_accept::SequentialAcceptResult;
 using kadoka::sequential_accept::SequentialAcceptSelector;
 using kadoka::sequential_accept::StopReason;
+using kadoka::sequential_accept::TrainingOptions;
 using kadoka::shogi::Move;
 using kadoka::shogi::Position;
 
@@ -218,6 +226,176 @@ void test_trace_json_has_fallback_flag() {
     require(json.find("\"fallback\":true") != std::string::npos, "json must carry the fallback flag");
 }
 
+/* {"責務": "expect_invalid: 関数が invalid_argument を投げることを確かめる", "処理": ["1: 関数を呼ぶ", "2: invalid_argument が投げられたことを確かめる"], "引数": {"fn": "試す関数", "name": "失敗時の名前"}, "戻り値": {}, "副作用": "なし", "エラー": "投げられなければruntime_error"} */
+template <typename Fn> void expect_invalid(Fn&& fn, const std::string& name) {
+    bool thrown = false;
+    try {
+        fn();
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, name + " must be rejected");
+}
+
+/* {"責務": "test_checkpoint_roundtrip_and_version_gate: チェックポイントが往復し、版違い・欠け・余分な行・未知の順序を読まないことを確かめる", "処理": ["1: 設定を書いて読み、同じ値に戻ることを確かめる", "2: 版2、項目の欠け、余分な行、未知の順序、負の世代を拒否することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_checkpoint_roundtrip_and_version_gate() {
+    LearnedSettings settings;
+    settings.generation = 7;
+    settings.accept_threshold = -3;
+    settings.order = OrderMethod::Shuffled;
+    settings.seed = 7;
+    const std::string text = kadoka::sequential_accept::checkpoint_to_text(settings);
+    const LearnedSettings back = kadoka::sequential_accept::checkpoint_from_text(text);
+    require(back.generation == 7 && back.accept_threshold == -3 && back.order == OrderMethod::Shuffled &&
+                back.seed == 7,
+            "checkpoint must round-trip");
+    require(kadoka::sequential_accept::checkpoint_to_text(back) == text, "checkpoint text must be stable");
+
+    expect_invalid(
+        [&] {
+            (void)kadoka::sequential_accept::checkpoint_from_text(
+                "kadoka_sequential_accept_checkpoint\nversion 2\ngeneration 7\naccept_threshold -3\n"
+                "order shuffled\nseed 7\n");
+        },
+        "version 2");
+    expect_invalid(
+        [&] {
+            (void)kadoka::sequential_accept::checkpoint_from_text(
+                "kadoka_sequential_accept_checkpoint\nversion 1\ngeneration 7\naccept_threshold -3\n"
+                "order shuffled\n");
+        },
+        "missing seed");
+    expect_invalid([&] { (void)kadoka::sequential_accept::checkpoint_from_text(text + "extra 1\n"); }, "extra line");
+    expect_invalid(
+        [&] {
+            (void)kadoka::sequential_accept::checkpoint_from_text(
+                "kadoka_sequential_accept_checkpoint\nversion 1\ngeneration 7\naccept_threshold -3\n"
+                "order random\nseed 7\n");
+        },
+        "unknown order");
+    expect_invalid(
+        [&] {
+            (void)kadoka::sequential_accept::checkpoint_from_text(
+                "kadoka_sequential_accept_checkpoint\nversion 1\ngeneration -1\naccept_threshold 0\n"
+                "order canonical\nseed 0\n");
+        },
+        "negative generation");
+    expect_invalid([&] { (void)kadoka::sequential_accept::checkpoint_from_text("other\n" + text); }, "wrong name");
+}
+
+/* {"責務": "test_score_mapping: 対局の終わり方から得点への換算を確かめる", "処理": ["1: 勝ち・負け・千日手・手数上限・違法手・例外の得点を比べる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_score_mapping() {
+    using kadoka::sequential_accept::score_of;
+    require(score_of(GameRecord{GameEnd::Mate, true}) == 1.0, "mate win must score 1");
+    require(score_of(GameRecord{GameEnd::Resign, false}) == 0.0, "resign loss must score 0");
+    require(score_of(GameRecord{GameEnd::Sennichite, false}) == 0.5, "sennichite must score 0.5");
+    require(score_of(GameRecord{GameEnd::MoveLimit, true}) == 0.5, "move limit must score 0.5");
+    require(!score_of(GameRecord{GameEnd::IllegalMove, true}).has_value(), "illegal move must not be counted");
+    require(!score_of(GameRecord{GameEnd::Exception, false}).has_value(), "exception must not be counted");
+}
+
+/* {"責務": "test_candidate_proposal_is_deterministic: 候補が世代番号だけで決まり、偶数世代は下限、奇数世代は順序を動かすことを確かめる", "処理": ["1: 世代0の候補は下限が+1、世代1の候補は正準順のまま（変化なし）", "2: 世代5の候補は seed 付き順になり、seed は世代番号になる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_candidate_proposal_is_deterministic() {
+    using kadoka::sequential_accept::propose_candidate;
+    const TrainingOptions options;
+    LearnedSettings current;
+    const LearnedSettings first = propose_candidate(current, options);
+    require(first.accept_threshold == 1, "generation 0 must move the threshold up by one step");
+
+    current.generation = 1;
+    const LearnedSettings second = propose_candidate(current, options);
+    require(second.order == OrderMethod::Canonical, "generation 1 must keep canonical order");
+
+    current.generation = 5;
+    const LearnedSettings fifth = propose_candidate(current, options);
+    require(fifth.order == OrderMethod::Shuffled && fifth.seed == 5,
+            "generation 5 must use shuffled order with seed 5");
+}
+
+/* {"責務": "test_gate_adopts_clear_win: 候補が全勝なら信頼区間の下限が0.5を超えて採用されることを確かめる", "処理": ["1: 200局すべて候補が勝つ対局の口で1世代を回す", "2: 採用され、次の設定が候補で、世代番号が1増えることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_gate_adopts_clear_win() {
+    LearnedSettings current;
+    const auto report = kadoka::sequential_accept::train_generation(
+        current, TrainingOptions{},
+        [](const LearnedSettings&, const LearnedSettings&, std::size_t) { return GameRecord{GameEnd::Resign, true}; });
+    require(report.counted == 200 && report.invalid_games == 0, "all 200 games must be counted");
+    require(report.adopted && report.reason == GateReason::Adopted, "a clear win must be adopted");
+    require(report.next.accept_threshold == report.candidate.accept_threshold && report.next.generation == 1,
+            "next must be the candidate with the generation advanced");
+}
+
+/* {"責務": "test_gate_keeps_current_on_even_split: 勝敗が半々なら採用せず、現在の設定を保つことを確かめる", "処理": ["1: 偶数番号の対局を勝ち、奇数番号を負けにする", "2: 採用されず、次の設定が現在の下限と順序のままであることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_gate_keeps_current_on_even_split() {
+    LearnedSettings current;
+    current.accept_threshold = 4;
+    const auto report = kadoka::sequential_accept::train_generation(
+        current, TrainingOptions{}, [](const LearnedSettings&, const LearnedSettings&, std::size_t game) {
+            return GameRecord{GameEnd::Resign, game % 2 == 0};
+        });
+    require(!report.adopted && report.reason == GateReason::LowerBoundNotAboveHalf,
+            "an even split must not be adopted");
+    require(report.next.accept_threshold == 4 && report.next.order == current.order && report.next.generation == 1,
+            "a rejected candidate must keep the current settings");
+}
+
+/* {"責務": "test_draws_count_as_half_and_do_not_adopt: 全局が千日手なら得点が0.5で、下限が0.5を超えず採用しないことを確かめる", "処理": ["1: 200局すべて千日手の対局の口で1世代を回す", "2: 平均が0.5、下限が0.5、採用なしであることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_draws_count_as_half_and_do_not_adopt() {
+    const auto report = kadoka::sequential_accept::train_generation(
+        LearnedSettings{}, TrainingOptions{}, [](const LearnedSettings&, const LearnedSettings&, std::size_t) {
+            return GameRecord{GameEnd::Sennichite, false};
+        });
+    require(report.mean_score == 0.5 && report.lower_bound == 0.5, "draws must average to 0.5");
+    require(!report.adopted, "a lower bound equal to 0.5 must not be adopted");
+}
+
+/* {"責務": "test_invalid_games_are_excluded: 違法手と例外は結果に数えず件数だけ記録し、残りで採用を判定することを確かめる", "処理": ["1: 5局を例外、5局を違法手、190局を候補の勝ちにする", "2: 有効が190局、無効が10局と記録されること、採用されることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_invalid_games_are_excluded() {
+    const auto report = kadoka::sequential_accept::train_generation(
+        LearnedSettings{}, TrainingOptions{},
+        [](const LearnedSettings&, const LearnedSettings&, std::size_t game) -> GameRecord {
+            if (game < 5)
+                throw std::runtime_error("engine failure");
+            if (game < 10)
+                return GameRecord{GameEnd::IllegalMove, true};
+            return GameRecord{GameEnd::Mate, true};
+        });
+    require(report.counted == 190 && report.invalid_games == 10, "invalid games must be counted apart");
+    require(report.adopted, "the counted wins must still be adopted");
+}
+
+/* {"責務": "test_too_few_games_and_no_change_are_not_adopted: 有効な対局が少ない時と候補が変わらない時は対局せず、採用しないことを確かめる", "処理": ["1: 1局だけの世代は TooFewGames になる", "2: 下限の範囲の上限で候補が変わらない時は対局の口が呼ばれず NoChange になる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_too_few_games_and_no_change_are_not_adopted() {
+    TrainingOptions one_game;
+    one_game.games_per_generation = 1;
+    const auto few = kadoka::sequential_accept::train_generation(
+        LearnedSettings{}, one_game,
+        [](const LearnedSettings&, const LearnedSettings&, std::size_t) { return GameRecord{GameEnd::Resign, true}; });
+    require(!few.adopted && few.reason == GateReason::TooFewGames, "one game must not decide adoption");
+
+    TrainingOptions capped;
+    capped.threshold_limit = 0;
+    int calls = 0;
+    const auto same = kadoka::sequential_accept::train_generation(
+        LearnedSettings{}, capped, [&calls](const LearnedSettings&, const LearnedSettings&, std::size_t) {
+            ++calls;
+            return GameRecord{GameEnd::Resign, true};
+        });
+    require(same.reason == GateReason::NoChange && calls == 0, "an unchanged candidate must not be played");
+}
+
+/* {"責務": "test_apply_settings_changes_only_learned_fields: 学習した設定の反映が下限・順序・seedだけを変えることを確かめる", "処理": ["1: 純粋版の既定値に学習した設定を反映する", "2: 下限・順序・seed が変わり、探索の上限など他は変わらないことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致ならruntime_error"} */
+void test_apply_settings_changes_only_learned_fields() {
+    const SequentialAcceptOptions base = kadoka::sequential_accept::pure_options();
+    LearnedSettings learned;
+    learned.accept_threshold = 9;
+    learned.order = OrderMethod::Reverse;
+    const SequentialAcceptOptions applied = kadoka::sequential_accept::apply_settings(base, learned);
+    require(applied.accept_threshold == 9 && applied.order == OrderMethod::Reverse, "learned fields must be applied");
+    require(applied.child_depth == base.child_depth && applied.max_laps == base.max_laps &&
+                applied.node_budget == base.node_budget,
+            "other settings must not change");
+}
+
 } // namespace
 
 int main() {
@@ -232,6 +410,15 @@ int main() {
         test_order_sensitivity_records_each_order();
         test_invalid_options_throw();
         test_trace_json_has_fallback_flag();
+        test_checkpoint_roundtrip_and_version_gate();
+        test_score_mapping();
+        test_candidate_proposal_is_deterministic();
+        test_gate_adopts_clear_win();
+        test_gate_keeps_current_on_even_split();
+        test_draws_count_as_half_and_do_not_adopt();
+        test_invalid_games_are_excluded();
+        test_too_few_games_and_no_change_are_not_adopted();
+        test_apply_settings_changes_only_learned_fields();
     } catch (const std::exception& error) {
         std::cerr << "sequential_accept_test failed: " << error.what() << '\n';
         return 1;
