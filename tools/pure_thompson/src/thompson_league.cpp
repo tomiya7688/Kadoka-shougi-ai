@@ -54,6 +54,8 @@ best::Participant make_thompson_participant(const ThompsonEngineConfig& config) 
         {"score_scale_cp", std::to_string(config.score_scale_cp)},
         {"prior", "beta_1_1"},
         {"repetition", "core_adjudicate_repetition"},
+        // 未完了の扱いは結果を変えるため、探索設定として hash に入れる（#541）
+        {"incomplete_policy", config.incomplete_policy == IncompletePolicy::NeutralHalf ? "neutral_half" : "exclude"},
     });
     participant.orchestrator_config_hash = best::compute_config_hash({{"mode", "none"}});
     participant.time_control_config_hash = best::compute_config_hash({{"limit", "node_or_time_limit"}});

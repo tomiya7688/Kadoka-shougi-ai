@@ -1,7 +1,7 @@
 # 名前なし手法単体AI（Reference AI）の個別設計
 
 - 状態: 現行
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-22
 
 ## 要約
 
@@ -562,19 +562,19 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - 新規の Core adapter: `tools/pure_thompson/include/kadoka/thompson/thompson_engine.hpp` と `tools/pure_thompson/src/thompson_engine.cpp`（`kadoka::shogi::Engine` を継承し、`name()` は `pure_thompson_sampling`）。
 - CMake 登録: ライブラリ `kadoka_shogi_pure_thompson`（探索）、`kadoka_shogi_pure_thompson_league`（Registry 登録と対局ハーネス）、テスト `pure_thompson_test`（`tests/pure_thompson_test.cpp`）。
 - Registry: 共通 Registry は `ParticipantRegistry`（`tools/kadoka_best/include/kadoka/best/participant_registry.hpp`、`register_participant`）。個体の種別は `ParticipantKind::classical`、層は `LayerType::raw`。`family` と `model_id` に `pure_thompson_sampling` を入れる。
-- Registry 登録 helper（確定）: `make_thompson_participant` と `register_thompson_participant`（`tools/pure_thompson/include/kadoka/thompson/thompson_league.hpp`）。登録方法は #485（`make_pure_tabu_participant`）と同じく、`best::compute_config_hash` で `search_config_hash`（seed・default_node_limit・max_rollout_plies・score_scale_cp・事前分布 Beta(1,1)・千日手方式）、`orchestrator_config_hash`、`time_control_config_hash` を作り、`best::participant_id` で ID を生成する。#486 の cma_es は学習済み個体のため `experimental`・`full` だが、本手法は学習しないため #485 と同じ `classical`・`raw` を選んだ。退けた案: 学習型と同じ `experimental`（学習記録を持たず、分類が不正確になるため）。
+- Registry 登録 helper（確定）: `make_thompson_participant` と `register_thompson_participant`（`tools/pure_thompson/include/kadoka/thompson/thompson_league.hpp`）。登録方法は #485（`make_pure_tabu_participant`）と同じく、`best::compute_config_hash` で `search_config_hash`（seed・default_node_limit・max_rollout_plies・score_scale_cp・事前分布 Beta(1,1)・千日手方式・未完了の扱い（#541で追加））、`orchestrator_config_hash`、`time_control_config_hash` を作り、`best::participant_id` で ID を生成する。#486 の cma_es は学習済み個体のため `experimental`・`full` だが、本手法は学習しないため #485 と同じ `classical`・`raw` を選んだ。退けた案: 学習型と同じ `experimental`（学習記録を持たず、分類が不正確になるため）。
 - 対局ハーネス登録（確定）: `run_thompson_league`（同ヘッダ）。#486 の `run_league` と同じ登録先で、個体を `ParticipantRegistry` へ登録し、`tools/ai_league` の `league::create_schedule`（先後バランス済み総当たり）の計画どおりに `runtime::run_headless_match` で対局し、対局ログを返す。ライブラリは `kadoka_shogi_league_scheduler` と `kadoka_shogi_runtime` に依存する。
 - 中断 API（確定）: #486 の `PureCmaEsEngine` と同じ形で `request_cancel` / `clear_cancel` / `cancel_requested` を `ThompsonSamplingEngine` に持つ。旗は `std::atomic<bool>`。各試行の前と rollout の各手の前に確かめ、立っていれば `info` に `stop=cancel` を書いて、それまでの事後平均最大手（試行が無ければ合法 fallback）を返す。中断された rollout の報酬は更新に使わない。
 
 ### 欠落リスト（担当が実装前に書く）
 
 1. 評価器（対照群）の具体名が Issue に無い。決定: 同一 Core の終局判定と、seed 付き一様ランダム合法手による rollout を評価器とする（#488）。
-2. 予算の既定値（ノード数・時間・rollout 上限手数）が Issue に無い。Issue は「初期値は暫定 preset」とする。決定: 暫定 preset として定数で持ち、設定と一緒に記録する（#488）。
-3. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とし、打ち切りは引分（報酬 0.5）とする（#488）。
-4. 千日手の判定を rollout 内で行うかが Issue に無い。決定: 履歴つき探索（`search(const SearchRequest&)`、`history_aware() == true`）を実装し、rollout は実対局の履歴に rollout 中の局面を足して、`adjudicate_repetition` を各手の前に呼ぶ。引分は報酬 0.5、連続王手の千日手は反則側の負け（根視点で 0 または 1）。同一局面 4 回が前提のため、履歴が 13 局面未満のときは呼ばない（計算量の削減。判定結果は変わらない）。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#488）。
+1. 予算の既定値（ノード数・時間・rollout 上限手数）が Issue に無い。Issue は「初期値は暫定 preset」とする。決定: 暫定 preset として定数で持ち、設定と一緒に記録する（#488）。
+1. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とし、打ち切りは未完了として扱う。既定の `neutral_half` は旧実装と同じ 0.5 補完（#488、#541 で未完了の扱いを改訂）。
+1. 千日手の判定を rollout 内で行うかが Issue に無い。決定: 履歴つき探索（`search(const SearchRequest&)`、`history_aware() == true`）を実装し、rollout は実対局の履歴に rollout 中の局面を足して、`adjudicate_repetition` を各手の前に呼ぶ。引分は報酬 0.5、連続王手の千日手は反則側の負け（根視点で 0 または 1）。同一局面 4 回が前提のため、履歴が 13 局面未満のときは呼ばない（計算量の削減。判定結果は変わらない）。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#488）。
    - `depth_limit` の扱い（確定）: 使わない。rollout の打ち切りは `max_rollout_plies`、探索の打ち切りは `node_limit` と `time_limit` だけで決まり、`depth_limit` を変えても結果は同じである（単体試験で確認）。退けた案: `depth_limit` を rollout の最大手数へ流用（rollout の深さは探索木の深さと意味が違い、他の AI と比較できなくなるため）（#488）。
-5. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
-6. 予算・評価 scale の暫定値: node 1000（`default_node_limit`）、rollout 上限 200 手、`score_scale_cp` 1000 はすべて暫定 preset（#488）。値は `search_config_hash` に入るため、変えると個体 ID が変わる。
+1. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
+1. 予算・評価 scale の暫定値: node 1000（`default_node_limit`）、rollout 上限 200 手、`score_scale_cp` 1000 はすべて暫定 preset（#488）。値は `search_config_hash` に入るため、変えると個体 ID が変わる。
 
 ### 統計（#488）
 
@@ -592,6 +592,62 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 
 - 承認日: 2026-12-19
 - 承認理由: 主担当の承認（ユーザーの指示「設計にあるものは全部作る」「判断待ちで止まらない」に従う）。
+
+### 改訂（#541）: 打ち切り・真の引分・中断の分離
+
+関連 #488 / #537 / #505。監査対象は `tools/pure_thompson/src/thompson_engine.cpp` の rollout 集計です。
+
+#### 要点
+
+- 旧実装は、最大手数（`max_rollout_plies`）到達を真の引分と同じ 0.5 として扱っていました。打ち切りは勝敗が未確定の結果であり、真の引分ではありません。候補ごとに打ち切り率が違うと、推定が 0.5 へ寄って歪む可能性があります（実測は未確認）。
+- rollout の結果を次の 6 種に分けて記録します。
+  - `Win` / `Loss`: Core の終局判定で根の手番が勝った・負けた。
+  - `TrueDraw`: Core の千日手判定が引分（`RepetitionStatus::Draw`）を返した。
+  - `Truncated`: 最大手数に達した。未確定。
+  - `Undetermined`: 合法手が 0 なのに Core が未終局と判定した、または終局なのに勝敗が無い。矛盾として未確定扱い。
+  - `Cancelled`: 中断旗で打ち切った。結果を捨て、事後分布にも試行数にも入れない。
+- `Truncated` と `Undetermined` を `TrueDraw` として集計しません。
+- 時間上限は各試行の前だけに確かめるため、rollout の途中で切れることはありません。停止理由は `stop=time_limit` として記録し、部分結果を混ぜません。
+
+#### 未完了の扱い（設定 `incomplete_policy`、既定値は暫定）
+
+| 値              | 動作                              | 位置づけ                     |
+| -------------- | ------------------------------- | ------------------------ |
+| `neutral_half` | 未完了を報酬 0.5 として事後分布を更新する（旧実装と同じ） | 対照条件。既定値（#541）           |
+| `exclude`      | 未完了では事後分布を更新しない                 | 条件付き平均の推定。選択バイアスあり（#541） |
+
+- `neutral_half` の既定値は、従来結果を再現するための対照であり、最適という判断ではありません（#541）。
+- `exclude` は、未完了になりにくい候補ほど多く更新されるため、完了した結果だけの平均は候補間で比べにくくなります。この偏りは報告値（完了率）と合わせて読みます。
+- `exclude` で一度も完了しなかった候補は Beta(1,1) のまま残るため、最終手の対象外です。
+
+#### 数学的根拠
+
+- 候補 `a` で、完了した rollout の平均報酬を `m_a`、完了率を `c_a`、未完了の結果を `x` と置きます。全試行の平均は `c_a m_a + (1 - c_a) x` です。
+- `x = 0` は下界、`x = 1` は上界です。`x = 0.5` が旧実装の対照に当たります。
+- 候補ごとに `c_a` が違うと、未完了の割合が大きい候補ほど `x` の影響を強く受けます。そのため、`x = 0.5` で比べる結果は候補の強さだけを表しません。
+- 事後更新は、完了した結果だけ `α += r`、`β += 1 - r`（`r` は Win 1、Loss 0、TrueDraw 0.5）で行います。`neutral_half` の未完了は `r = 0.5` として同じ式で更新し、`exclude` では更新しません。
+- 報告する下界と上界は、事後分布の更新には使いません。全試行数 `N` と完了した報酬の和 `S` から、下界 `S / N`、上界 `(S + 未完了数) / N` と計算します（`N` は中断を除く試行数）。
+
+#### 候補別の記録（報告 `ThompsonSearchReport`）
+
+- 項目: 選択回数（`selected`）、Win・Loss・TrueDraw・Truncated・Undetermined・Cancelled の件数、事後分布の α と β、事後平均、下界、上界、完了率（完了 / 中断を除く試行）、打ち切り率（未完了 / 中断を除く試行）。
+- 選択頻度は、候補の選択回数を全選択回数で割った値です。
+- 報告は `search_report` で取得します。`search` の結果と同じ探索を行い、探索器の内部状態は残しません。
+
+#### 純粋参照版と拡張
+
+- 純粋参照版は、一様ランダムな合法手の rollout だけを使います。評価関数と学習方策は使いません。既定の設定はこの版です。
+- 評価関数や学習方策を使う拡張は、別設定または別参加者として追加します。この純粋版を置き換えません。本 Issue では拡張を追加しません。
+- 本手法の「学習」は rollout 結果による Beta 事後分布の更新だけです。対局結果から振る舞いや数値を書き換える仕組みは、Issue が求めていないため追加しません。
+
+#### 検証と未実施
+
+- 単体試験で、Win・Loss・TrueDraw・Truncated・Undetermined・Cancelled の分類、`neutral_half` と `exclude` の更新、下界と上界、千日手と連続王手と最大手数と中断の回帰を確かめます（`pure_thompson_test`）。
+- 未実施（#541）: 固定 seed・先後交換・複数局面・複数予算での打ち切り率の比較と、棋力比較。これらは実験ドライバで行う作業であり、本差分では実行しません。強さの改善は保証しません。
+
+### 承認（#541）
+
+- 承認: 主担当 / 承認日: 2026-12-22
 
 ## pure_exp3（#489）
 

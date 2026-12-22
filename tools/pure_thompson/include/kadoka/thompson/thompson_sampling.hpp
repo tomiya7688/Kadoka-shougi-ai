@@ -139,6 +139,101 @@ class DeterministicRng {
 
 /*
 {
+  "責務": { "RolloutOutcome": "1 回の rollout の結果を、勝敗・真の引分・未完了・中断に分けて表す（#541）" },
+  "値": {
+    "Win": "根の手番が勝った（Core の終局判定）",
+    "Loss": "根の手番が負けた（Core の終局判定）",
+    "TrueDraw": "Core が千日手の引分と判定した。真の引分",
+    "Truncated": "最大手数に達した。未確定で、真の引分ではない",
+    "Undetermined": "合法手 0 の未終局など Core の判定が矛盾した。未確定",
+    "Cancelled": "中断旗で打ち切った。集計も更新もしない"
+  },
+  "補足": ["Truncated と Undetermined は未完了として扱い、TrueDraw へ数えない（#541）"]
+}
+*/
+enum class RolloutOutcome : std::uint8_t {
+    Win,
+    Loss,
+    TrueDraw,
+    Truncated,
+    Undetermined,
+    Cancelled,
+};
+
+/*
+{
+  "責務": { "IncompletePolicy": "未完了の rollout を事後分布へどう反映するかを選ぶ（#541）" },
+  "値": {
+    "NeutralHalf": "報酬 0.5 として更新する（旧実装と同じ対照条件。既定値は暫定）",
+    "Exclude": "更新に使わない（完了した結果の条件付き平均。選択バイアスあり）"
+  }
+}
+*/
+enum class IncompletePolicy : std::uint8_t {
+    NeutralHalf,
+    Exclude,
+};
+
+/*
+{
+  "責務": { "ArmTally": "1 候補の rollout の結果の件数を、種類ごとに保持する（#541）" },
+  "フィールド": {
+    "selected": "select_arm で選ばれた回数（中断された試行を含む）",
+    "wins": "Win の件数",
+    "losses": "Loss の件数",
+    "true_draws": "TrueDraw の件数",
+    "truncated": "Truncated の件数",
+    "undetermined": "Undetermined の件数",
+    "cancelled": "Cancelled の件数"
+  },
+  "補足": ["completed は Win・Loss・TrueDraw の和、incomplete は Truncated と Undetermined の和"]
+}
+*/
+struct ArmTally {
+    std::uint64_t selected{0};
+    std::uint64_t wins{0};
+    std::uint64_t losses{0};
+    std::uint64_t true_draws{0};
+    std::uint64_t truncated{0};
+    std::uint64_t undetermined{0};
+    std::uint64_t cancelled{0};
+
+    /*
+    {
+      "責務": { "completed": "完了した rollout の件数を返す" },
+      "戻り値": { "count": "Win・Loss・TrueDraw の件数の和" },
+      "副作用": { "状態": "なし" }
+    }
+    */
+    [[nodiscard]] std::uint64_t completed() const;
+
+    /*
+    {
+      "責務": { "incomplete": "未完了の rollout の件数を返す" },
+      "戻り値": { "count": "Truncated と Undetermined の件数の和" },
+      "副作用": { "状態": "なし" }
+    }
+    */
+    [[nodiscard]] std::uint64_t incomplete() const;
+};
+
+/*
+{
+  "責務": { "ValueBounds": "候補の全試行の平均報酬の下界と上界を保持する（#541）" },
+  "フィールド": {
+    "lower": "未完了を報酬 0 とみなした平均",
+    "upper": "未完了を報酬 1 とみなした平均"
+  },
+  "補足": ["事後分布の更新には使わない。感度分析の報告値として使う"]
+}
+*/
+struct ValueBounds {
+    double lower{0.0};
+    double upper{1.0};
+};
+
+/*
+{
   "責務": { "ThompsonSelector": "候補手ごとの Beta 事後分布を保持し、サンプル最大の候補を選び、報酬で更新する" },
   "処理": [
     "select_arm は全候補の Beta サンプルを引き、最大の添字を返す（同値は小さい添字）",
@@ -176,7 +271,7 @@ class ThompsonSelector {
       "責務": { "select_arm": "各候補の事後分布から sample を引き、最大 sample の候補を返す" },
       "処理": ["候補ごとに Beta(α,β) のサンプルを引く", "最大値の添字を返す（同値は小さい添字）"],
       "戻り値": { "arm": "選ばれた候補の添字" },
-      "副作用": { "状態": "乱数列を進める。事後分布は変えない" }
+      "副作用": { "状態": "乱数列を進める。選ばれた候補の selected を 1 増やす。事後分布は変えない" }
     }
     */
     [[nodiscard]] std::size_t select_arm();
@@ -197,6 +292,50 @@ class ThompsonSelector {
     }
     */
     void update(std::size_t arm, double reward);
+
+    /*
+    {
+      "責務": { "record": "rollout の結果を候補の件数へ数え、未完了の扱いに従って事後分布を更新する（#541）" },
+      "処理": [
+        "Win は 1、Loss は 0、TrueDraw は 0.5 の報酬で update する",
+        "Truncated と Undetermined は NeutralHalf なら 0.5 で update し、Exclude なら更新しない",
+        "Cancelled は件数だけを増やし、事後分布へは入れない"
+      ],
+      "引数": {
+        "arm": "結果を受け取る候補の添字",
+        "outcome": "rollout の結果の種類",
+        "policy": "未完了の扱い"
+      },
+      "副作用": { "状態": "対象候補の件数と、必要なら事後分布を変える" },
+      "エラー": { "std::out_of_range": "arm が候補数以上のとき" }
+    }
+    */
+    void record(std::size_t arm, RolloutOutcome outcome, IncompletePolicy policy);
+
+    /*
+    {
+      "責務": { "tally": "候補の rollout 件数を読み取り専用で返す（#541）" },
+      "引数": { "arm": "候補の添字" },
+      "戻り値": { "tally": "候補の件数への参照" },
+      "エラー": { "std::out_of_range": "arm が候補数以上のとき" }
+    }
+    */
+    [[nodiscard]] const ArmTally& tally(std::size_t arm) const;
+
+    /*
+    {
+      "責務": { "value_bounds": "候補の全試行の平均報酬の下界と上界を計算する（#541）" },
+      "処理": [
+        "N を中断を除く試行数、S を完了した報酬の和（Win は 1、TrueDraw は 0.5）とする",
+        "下界は S / N、上界は (S + 未完了数) / N"
+      ],
+      "引数": { "arm": "候補の添字" },
+      "戻り値": { "bounds": "試行が 1 回以上あれば下界と上界。無ければ空" },
+      "エラー": { "std::out_of_range": "arm が候補数以上のとき" },
+      "副作用": { "状態": "なし" }
+    }
+    */
+    [[nodiscard]] std::optional<ValueBounds> value_bounds(std::size_t arm) const;
 
     /*
     {
@@ -242,6 +381,7 @@ class ThompsonSelector {
 
   private:
     std::vector<BetaPosterior> arms_;
+    std::vector<ArmTally> tallies_;
     DeterministicRng rng_;
 };
 
