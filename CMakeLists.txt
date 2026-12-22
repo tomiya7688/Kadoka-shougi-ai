@@ -640,8 +640,8 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
-# { 責務: [kadoka_shogi_sabaku: 砂漠のおてんば姫（#304）段階1の純粋ロジック（取消・空候補・終局・同点の決定的選択、先後反転の正規化、リーグ結果からの設定値の自動調整の入口）を提供する], 依存: [標準ライブラリのみ（#217に依存しない）] }
-add_library(kadoka_shogi_sabaku tools/sabaku/src/sabaku_core.cpp)
+# { 責務: [kadoka_shogi_sabaku: 砂漠のおてんば姫（#304）段階1の純粋ロジック（取消・空候補・終局・同点の決定的選択、先後反転の正規化、リーグ結果からの設定値の自動調整の入口）と段階2のリーグ1サイクル（guided search と自己対局の交互実行）を提供する], 依存: [標準ライブラリのみ（#217に依存しない）] }
+add_library(kadoka_shogi_sabaku tools/sabaku/src/sabaku_core.cpp tools/sabaku/src/sabaku_league.cpp)
 
 target_include_directories(kadoka_shogi_sabaku PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sabaku/include)
 
@@ -650,6 +650,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_sabaku_core_test tests/sabaku_core_test.cpp)
   target_link_libraries(kadoka_sabaku_core_test PRIVATE kadoka_shogi_sabaku)
   add_test(NAME kadoka_sabaku_core_test COMMAND kadoka_sabaku_core_test)
+  # { 責務: [kadoka_sabaku_league_test: guided search と自己対局の交互実行、リーグ1サイクルの集計と自動調整を検証する], 依存: [kadoka_shogi_sabaku] }
+  add_executable(kadoka_sabaku_league_test tests/sabaku_league_test.cpp)
+  target_link_libraries(kadoka_sabaku_league_test PRIVATE kadoka_shogi_sabaku)
+  add_test(NAME kadoka_sabaku_league_test COMMAND kadoka_sabaku_league_test)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
