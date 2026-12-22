@@ -100,10 +100,58 @@ std::string to_legacy_v1(const std::string& v2) {
     return output;
 }
 
+// {
+//   責務: [split_document_lines: 保存文書をLF区切りの行一覧へ分割する（#562）]
+//   引数: [document: 分割する保存文書（各行はLFで終わる）]
+//   戻り値: [改行を除いた行の一覧]
+// }
+std::vector<std::string> split_document_lines(const std::string& document) {
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start < document.size()) {
+        const std::size_t end = document.find('\n', start);
+        lines.push_back(document.substr(start, end - start));
+        start = end + 1;
+    }
+    return lines;
+}
+
+// {
+//   責務: [join_document_lines: 行一覧を各行LF終わりの保存文書へ戻す（#562）]
+//   引数: [rows: 改行を除いた行の一覧]
+//   戻り値: [各行をLFで終えた保存文書]
+// }
+std::string join_document_lines(const std::vector<std::string>& rows) {
+    std::string document;
+    for (const std::string& row : rows)
+        document += row + "\n";
+    return document;
+}
+
+// {
+//   責務: [fixed_match_log: 再構築試験に使う固定の対局ログをcommit順で作る（#562）]
+//   引数: [first: 1番目の参加者ID] [second: 2番目の参加者ID] [third: 3番目の参加者ID]
+//   戻り値: [対局IDの昇順と一致しない並びを含む6局の確定結果]
+//   補足: [乱数や時刻を使わず、同じ入力から常に同じ一覧を返す]
+// }
+std::vector<kadoka::league::GameOutcome> fixed_match_log(const kadoka::best::ParticipantId& first,
+                                                         const kadoka::best::ParticipantId& second,
+                                                         const kadoka::best::ParticipantId& third) {
+    using kadoka::league::GameResult;
+    return {
+        outcome("match-0007", first, second, GameResult::black_win),
+        outcome("match-0002", second, third, GameResult::draw),
+        outcome("match-0005", third, first, GameResult::white_win),
+        outcome("match-0001", first, third, GameResult::black_win),
+        outcome("match-0006", second, first, GameResult::white_win),
+        outcome("match-0003", third, second, GameResult::draw),
+    };
+}
+
 } // namespace
 
 // {
-//   責務: [main: 対局IDの冪等commit、競合拒否、並列結果の決定的順序、クラッシュ後の再送、v1移行、入力拒否を検証する]
+//   責務: [main: 対局IDの冪等commit、競合拒否、並列結果の決定的順序、クラッシュ後の再送、v1移行、入力拒否、固定ログの再構築と破損検出を検証する]
 //   戻り値: [全検証成功時0]
 // }
 int main() {
@@ -283,5 +331,64 @@ int main() {
         expect_throw<std::runtime_error>([&] { (void)kadoka::league::deserialize_rating_store(invalid); },
                                          "invalid line endings, empty records, or unknown versions should be rejected");
     }
+
+    // 固定対局ログの再構築（#562）: 正常完走と中断・再開の最終状態と履歴が一致する
+    const auto log = fixed_match_log(first, second, third);
+    RatingStore uninterrupted(registry);
+    for (const auto& game : log)
+        expect(uninterrupted.record_result(game) == CommitStatus::applied, "each fixed game should be applied once");
+    const std::string complete_document = kadoka::league::serialize_rating_store(uninterrupted);
+
+    // 途中（前半3局）で保存し、再開して全件を再送する。保存済みの前半は重複として無視される
+    RatingStore before_interruption(registry);
+    for (std::size_t index = 0; index < 3; ++index)
+        expect(before_interruption.record_result(log[index]) == CommitStatus::applied,
+               "the first half of the fixed log should be applied");
+    RatingStore after_restart =
+        kadoka::league::deserialize_rating_store(kadoka::league::serialize_rating_store(before_interruption));
+    for (std::size_t index = 0; index < log.size(); ++index) {
+        const CommitStatus expected = index < 3 ? CommitStatus::duplicate : CommitStatus::applied;
+        expect(after_restart.record_result(log[index]) == expected,
+               "a resumed log should skip saved games and apply only the rest");
+    }
+    expect(kadoka::league::serialize_rating_store(after_restart) == complete_document,
+           "an interrupted and resumed log should match the uninterrupted document exactly");
+
+    // 保存文書からの再構築: ratingと対局数が正常経路と一致し、履歴はcommit順を保つ
+    const RatingStore rebuilt = kadoka::league::deserialize_rating_store(complete_document);
+    expect(kadoka::league::serialize_rating_store(rebuilt) == complete_document,
+           "rebuilding from the saved document should reproduce it exactly");
+    expect(rebuilt.history().size() == log.size() && rebuilt.history().front().match_id == "match-0007" &&
+               rebuilt.history().back().match_id == "match-0003",
+           "the rebuilt history should keep the commit order of the fixed log");
+    for (const auto& [id, expected_snapshot] : uninterrupted.participants()) {
+        (void)id;
+        const auto* actual = rebuilt.find(expected_snapshot.participant);
+        expect(actual != nullptr && std::abs(actual->rating - expected_snapshot.rating) < 1e-9 &&
+                   std::abs(actual->uncertainty - expected_snapshot.uncertainty) < 1e-9 &&
+                   actual->games == expected_snapshot.games,
+               "rebuilt ratings, RD, and game counts should match the uninterrupted run");
+    }
+
+    // 破損の注入（#562）: 行順の入替、同じ対局IDの競合、末尾の途中切断は黙って無視せず拒否する
+    std::vector<std::string> swapped_rows = split_document_lines(complete_document);
+    std::size_t first_game_row = 0;
+    while (swapped_rows[first_game_row].rfind("G\t", 0) != 0)
+        ++first_game_row;
+    std::swap(swapped_rows[first_game_row], swapped_rows[first_game_row + 1]);
+    expect_throw<std::runtime_error>(
+        [&] { (void)kadoka::league::deserialize_rating_store(join_document_lines(swapped_rows)); },
+        "swapped game rows should be rejected as a non-contiguous history");
+
+    std::string conflicting = complete_document;
+    conflicting += "G\t7\tmatch-0007\t" + first.value + "\t" + second.value + "\tdraw\t1500\t350\t1500\t350\n";
+    expect_throw<std::runtime_error>([&] { (void)kadoka::league::deserialize_rating_store(conflicting); },
+                                     "a stored row reusing a match ID with a different result should be rejected");
+
+    expect_throw<std::runtime_error>(
+        [&] {
+            (void)kadoka::league::deserialize_rating_store(complete_document.substr(0, complete_document.size() - 10));
+        },
+        "a document truncated in the middle of its last record should be rejected");
     return 0;
 }
