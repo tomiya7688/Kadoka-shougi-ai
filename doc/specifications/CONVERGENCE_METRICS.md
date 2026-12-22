@@ -20,10 +20,10 @@
 
 入力は `AiPolicyRecord` の配列です。
 
-| フィールド          | 型                            | 意味                                                    |
-| -------------- | ---------------------------- | ----------------------------------------------------- |
-| `ai_id`        | `string`                     | AI の識別子。空は不可で、入力内で重複できません                             |
-| `ranked_moves` | `vector<vector<string>>`     | 局面ごとの候補手列。各候補手列は有効度の高い順で、先頭が最善手です                     |
+| フィールド          | 型                        | 意味                                |
+| -------------- | ------------------------ | --------------------------------- |
+| `ai_id`        | `string`                 | AI の識別子。空は不可で、入力内で重複できません         |
+| `ranked_moves` | `vector<vector<string>>` | 局面ごとの候補手列。各候補手列は有効度の高い順で、先頭が最善手です |
 
 入力には次の条件があります。
 
@@ -81,15 +81,15 @@
 
 入力が条件に違反した時は `std::invalid_argument` で拒否します。
 
-| 条件                                 | 扱い                 |
-| ---------------------------------- | ------------------ |
-| AI が 2 つ未満                         | `invalid_argument` |
-| `top_k` が 0                        | `invalid_argument` |
-| 局面が 0                              | `invalid_argument` |
-| AI の識別子が空、または重複                   | `invalid_argument` |
-| AI どうしで局面数が違う                     | `invalid_argument` |
-| 候補手列の長さが `top_k` 未満                | `invalid_argument` |
-| 候補手が空の文字列、または同じ候補手列の中で重複       | `invalid_argument` |
+| 条件                       | 扱い                 |
+| ------------------------ | ------------------ |
+| AI が 2 つ未満               | `invalid_argument` |
+| `top_k` が 0              | `invalid_argument` |
+| 局面が 0                    | `invalid_argument` |
+| AI の識別子が空、または重複          | `invalid_argument` |
+| AI どうしで局面数が違う            | `invalid_argument` |
+| 候補手列の長さが `top_k` 未満      | `invalid_argument` |
+| 候補手が空の文字列、または同じ候補手列の中で重複 | `invalid_argument` |
 
 計算と整形は副作用を持ちません。
 
