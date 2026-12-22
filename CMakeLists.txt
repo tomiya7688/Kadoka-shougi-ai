@@ -628,6 +628,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
 endif()
 
+# { 責務: [kadoka_banken_nunu_opening: 番犬ヌーヌーの定跡 TSV を読み、USI の合法性を検査して InMemoryOpeningProvider を作る], 依存: [kadoka_shogi_core] [kadoka_shogi_opening_provider] }
+add_library(kadoka_banken_nunu_opening tools/banken_nunu/bridge/src/opening_bridge.cpp)
+
+target_include_directories(kadoka_banken_nunu_opening
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/banken_nunu/bridge/include)
+
+target_link_libraries(kadoka_banken_nunu_opening PUBLIC kadoka_shogi_core kadoka_shogi_opening_provider)
+
+# { 責務: [kadoka_banken_nunu_bridge: 番犬ヌーヌーの定跡の opening 動作を提供する実行ファイル（標準入力の局面ごとに候補を返す）], 依存: [kadoka_banken_nunu_opening] }
+add_executable(kadoka_banken_nunu_bridge tools/banken_nunu/bridge/main.cpp)
+target_link_libraries(kadoka_banken_nunu_bridge PRIVATE kadoka_banken_nunu_opening)
+
 # { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_score_fusion tools/score_fusion/src/score_fusion.cpp)
 
@@ -772,6 +784,11 @@ if(BUILD_TESTING)
   # 番犬ヌーヌーの OpeningBridge（OpeningProvider adapter の骨組み・分割 2）の検査（#202）
   add_test(NAME banken_nunu_opening_bridge_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/opening_bridge_test.py)
+
+  # 番犬ヌーヌーの C++ bridge（定跡 TSV の読込・USI の合法性・問い合わせ応答）の検査（#202 の分割 2）
+  add_executable(banken_nunu_bridge_test tests/banken_nunu/banken_nunu_bridge_test.cpp)
+  target_link_libraries(banken_nunu_bridge_test PRIVATE kadoka_banken_nunu_opening)
+  add_test(NAME banken_nunu_bridge_test COMMAND banken_nunu_bridge_test)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)

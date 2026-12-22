@@ -133,7 +133,7 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 接続の口は CMake の実行ファイル `kadoka_banken_nunu_bridge` です。行はタブ区切りで、標準入力と引数で渡します。2026-12-22 時点の実装状況は次のとおりです。
 
 - Python 側（定跡の動作）: `tools/banken_nunu/opening_bridge.py` が実装済みです（分割 2）。
-- C++ 側: `tools/banken_nunu/bridge/` は存在しません。未実装です（「分割 2 の未完了」を参照）。
+- C++ 側: `tools/banken_nunu/bridge/`（実行ファイル `kadoka_banken_nunu_bridge`、試験 `tests/banken_nunu/banken_nunu_bridge_test.cpp`）を実装済みです（分割 2）。
 - 登録の Python 側: `tools/banken_nunu/registry_bridge.py` は存在しません。未実装です（分割 4・8）。
 
 | 動作                           | 入力                                 | 出力                                       | C++ の呼び出し先                                                   |
@@ -157,21 +157,21 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 実装状況は 2026-12-22 に、リポジトリ内のファイルを確かめて書きました。「実装済み」は、ファイルと試験の両方がある時だけに使います。
 
-| 分割  | 内容                                            | 実装                                                                                                                                                                                                                 |
-| --- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | OpeningTerritory / TerritoryTracker の I/F     | 実装済み: `tools/banken_nunu/banken_nunu_territory.py`（試験: `tests/banken_nunu/banken_nunu_territory_test.py`）                                                                                                          |
-| 2   | anchor / route の取り込みと OpeningProvider adapter | 一部実装: Python 側 `tools/banken_nunu/opening_bridge.py`（`OpeningBookEntry`・`book_to_tsv`・`tune_entries`・`OpeningBridge`。試験: `tests/banken_nunu/opening_bridge_test.py`）。C++ bridge と route の SFEN 展開は未実装（「分割 2 の未完了」） |
-| 3   | anchor-start / deviation self-play 生成計画       | 未実装: `anchor_selfplay.py` は無い。`tools/usi_match/usi_match.py` の `run_match(cfg, out_dir, jobs)` は開始局面（openings）を受けない                                                                                                |
-| 4   | Territory Dataset Recipe / provenance         | 一部実装: provenance の検査（`parse_provenance`・`is_admissible_for_specialist`）と逸脱の分類（`classify_deviation`）は `banken_nunu_territory.py`。Recipe 生成・採用・登録（`territory_recipe.py`・`registry_bridge.py`）は未実装                    |
-| 5   | SpecialistModel の学習                           | 未実装: `specialist.py` は無い                                                                                                                                                                                           |
-| 6   | familiarity / OOD 境界                          | 一部実装: 決定的な scorer と段階（`familiarity_score`・`level_of`）は `banken_nunu_territory.py`。coverage の集計は未実装                                                                                                                 |
-| 7   | Full Engine / fallback 統合                     | 一部実装: 選択の関数 `choose_move` は `banken_nunu_territory.py`。`BankenNunuEngine`（`engine.py`）は未実装。fallback 使用率の記録も未実装                                                                                                     |
-| 8   | BankenNunu Package                            | 未実装: `package.py` と `registry_bridge.py` は無い（C++ の `model-add` も無い）                                                                                                                                                |
-| 9   | 専用 benchmark / Champion gate                  | 未実装: `benchmark.py` は無い                                                                                                                                                                                            |
+| 分割  | 内容                                            | 実装                                                                                                                                                                                                                                                                              |
+| --- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | OpeningTerritory / TerritoryTracker の I/F     | 実装済み: `tools/banken_nunu/banken_nunu_territory.py`（試験: `tests/banken_nunu/banken_nunu_territory_test.py`）                                                                                                                                                                       |
+| 2   | anchor / route の取り込みと OpeningProvider adapter | 一部実装: Python 側 `tools/banken_nunu/opening_bridge.py`（`OpeningBookEntry`・`book_to_tsv`・`tune_entries`・`OpeningBridge`。試験: `tests/banken_nunu/opening_bridge_test.py`）。C++ bridge（`tools/banken_nunu/bridge/`、`opening` 動作・USI の合法性検査・試験あり）も実装済み。route の SFEN 展開は未実装（「分割 2 の未完了」） |
+| 3   | anchor-start / deviation self-play 生成計画       | 未実装: `anchor_selfplay.py` は無い。`tools/usi_match/usi_match.py` の `run_match(cfg, out_dir, jobs)` は開始局面（openings）を受けない                                                                                                                                                             |
+| 4   | Territory Dataset Recipe / provenance         | 一部実装: provenance の検査（`parse_provenance`・`is_admissible_for_specialist`）と逸脱の分類（`classify_deviation`）は `banken_nunu_territory.py`。Recipe 生成・採用・登録（`territory_recipe.py`・`registry_bridge.py`）は未実装                                                                                 |
+| 5   | SpecialistModel の学習                           | 未実装: `specialist.py` は無い                                                                                                                                                                                                                                                        |
+| 6   | familiarity / OOD 境界                          | 一部実装: 決定的な scorer と段階（`familiarity_score`・`level_of`）は `banken_nunu_territory.py`。coverage の集計は未実装                                                                                                                                                                              |
+| 7   | Full Engine / fallback 統合                     | 一部実装: 選択の関数 `choose_move` は `banken_nunu_territory.py`。`BankenNunuEngine`（`engine.py`）は未実装。fallback 使用率の記録も未実装                                                                                                                                                                  |
+| 8   | BankenNunu Package                            | 未実装: `package.py` と `registry_bridge.py` は無い（C++ の `model-add` も無い）                                                                                                                                                                                                             |
+| 9   | 専用 benchmark / Champion gate                  | 未実装: `benchmark.py` は無い                                                                                                                                                                                                                                                         |
 
 本 v1 の制約（2026-12-22 時点）:
 
-- 分割 2 の C++ bridge が無いので、`OpeningBridge` は実行ファイルを与えた時だけ動きます。試験は Python の試験用 bridge で行います。
+- `OpeningBridge` は実行ファイル（`kadoka_banken_nunu_bridge`）を与えた時に動きます。Python の試験は試験用の bridge で行い、C++ 側は `banken_nunu_bridge_test` で検査します。
 - 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡す予定です。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、学習時の top-k など）は、すべて仮の値（#202）です。
@@ -196,7 +196,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 今回は次を実装しません。理由と後続は次のとおりです。
 
-- `kadoka_banken_nunu_bridge` の `opening` 動作（`tools/banken_nunu/bridge/`、C++）: 未実装。`InMemoryOpeningProvider::add` と `OpeningProvider::candidates` を呼ぶ部分と、USI の合法性検査を含む。後続 Issue で作る。
+- `kadoka_banken_nunu_bridge` の `opening` 動作（`tools/banken_nunu/bridge/`、C++）: 2026-12-22 に実装済み。定跡 TSV を読み、`InMemoryOpeningProvider::add` で登録し、`OpeningProvider::candidates` で候補を返す。USI は `Position::from_sfen` の局面で `move_from_usi` により合法手と照合し、合法でなければ終了コード 1 にする。同じ（局面の識別子, USI）の重複、同じ識別子で SFEN が違う行、範囲外の値は拒否する。
 - anchor と route から局面の SFEN・USI の行を作る処理: 未実装。route を進めるには合法手生成が要るため、C++ 側に置く（caller が作った行を渡す形で、Python 側は受け取るだけ）。
 - ROUTE 用の OpeningPolicy への接続（`choose_with_opening` の呼び出し）: 未実装。分割 7 で行う。
 - 登録（`dataset-add`・`model-add`）: 分割 4・8 の仕事で、ここでは扱わない。
