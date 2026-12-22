@@ -111,3 +111,16 @@ def run_registry_add(command: Sequence[str], verb: str, registry_dir: str, row: 
     if result not in REGISTRY_RESULTS:
         raise RegistryBridgeError("登録 bridge の結果が想定外です")
     return result
+
+
+# Model の登録の値（MODEL_FIELDS のキーの辞書）を model-add に渡して登録する。
+# {
+#   "責務": {"register_model": "Model の値を 13 項目の行にして model-add を呼び、結果（added か exists）を返す"},
+#   "処理": ["metadata_to_row で MODEL_FIELDS の順の行にする", "run_registry_add で model-add を呼ぶ"],
+#   "引数": {"command": "kadoka_banken_nunu_bridge の実行ファイルのコマンド", "registry_dir": "Model registry の保存先", "values": "MODEL_FIELDS のキーを持つ辞書"},
+#   "戻り値": {"result": "「added」または「exists」"},
+#   "エラー": {"ValueError": "項目の欠け・タブや改行を含む時", "RegistryBridgeError": "bridge の失敗・想定外の結果の時"}
+# }
+def register_model(command: Sequence[str], registry_dir: str, values: Mapping[str, object]) -> str:
+    row = metadata_to_row(MODEL_FIELDS, values)
+    return run_registry_add(command, "model-add", registry_dir, row)

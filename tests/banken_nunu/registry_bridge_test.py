@@ -15,6 +15,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools" / "banken_nunu"))
 
 import banken_nunu_territory as bnt  # noqa: E402
+from specialist import SpecialistModel  # noqa: E402
+import package as pk  # noqa: E402
 import registry_bridge as rb  # noqa: E402
 import territory_dataset as td  # noqa: E402
 
@@ -66,6 +68,48 @@ class DatasetAddBridgeTest(unittest.TestCase):
                 rb.run_registry_add(BRIDGE, "dataset-add", tmp, "1\t2\t3")
             with self.assertRaises(rb.RegistryBridgeError):
                 rb.run_registry_add(BRIDGE, "dataset-add", tmp, "")
+
+
+def package_values(license_text: str = "internal") -> dict[str, object]:
+    specialist = SpecialistModel(
+        model_id="banken_nunu_specialist_t1",
+        model_version="1",
+        dataset_id="a" * 16,
+        config_hash="b" * 64,
+        sample_count=10,
+        artifact_path="specialist.bin",
+        artifact_sha256="c" * 64,
+    )
+    package = pk.BankenNunuPackage(
+        territory_id="t1",
+        specialist=specialist,
+        opening_book_sha256="d" * 64,
+        fallback_model_id="",
+        policy=bnt.FamiliarityPolicy(),
+        medium_prefers="specialist",
+        license=license_text,
+        min_memory_mb=512,
+        min_threads=1,
+    )
+    return pk.model_values(package, "1")
+
+
+class ModelAddBridgeTest(unittest.TestCase):
+    def test_add_then_exists_then_conflict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            values = package_values()
+            self.assertEqual(rb.register_model(BRIDGE, tmp, values), "added")
+            self.assertEqual(rb.register_model(BRIDGE, tmp, values), "exists")
+            # 同じ model_id と版で内容（利用条件）が違えば失敗する
+            with self.assertRaises(rb.RegistryBridgeError):
+                rb.register_model(BRIDGE, tmp, package_values(license_text="other"))
+
+    def test_bad_model_rows_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(rb.RegistryBridgeError):
+                rb.run_registry_add(BRIDGE, "model-add", tmp, "1\t2\t3")
+            with self.assertRaises(rb.RegistryBridgeError):
+                rb.run_registry_add(BRIDGE, "model-add", tmp, "")
 
 
 if __name__ == "__main__":

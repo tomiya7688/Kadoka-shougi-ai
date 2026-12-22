@@ -800,6 +800,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_engine_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/engine_test.py)
 
+  # 番犬ヌーヌーの Package（固定順 JSON・sha256・model-add の値）の検査（#202 の分割 8）
+  add_test(NAME banken_nunu_package_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/package_test.py)
+
   # 番犬ヌーヌーの Territory Dataset Recipe・provenance・逸脱の分類の検査（#202 の分割 4）
   add_test(NAME banken_nunu_territory_dataset_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/territory_dataset_test.py)

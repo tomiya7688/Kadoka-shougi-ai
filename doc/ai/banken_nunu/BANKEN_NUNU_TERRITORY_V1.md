@@ -166,7 +166,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 5   | SpecialistModel 学習                            | 実装済み: `tools/banken_nunu/specialist.py`（学習データの重み・学習器を注入する `train_specialist`・成果物の sha256・重みの自動調整の入口 `tune_bucket_weights`。試験: `tests/banken_nunu/specialist_test.py`）。学習器の実体は既存の学習の仕組みを呼ぶ口で、ここでは作らない                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | 実装済み: 決定的な scorer と段階（`banken_nunu_territory.py` の `familiarity_score`・`level_of`）、coverage の集計（`tools/banken_nunu/coverage.py` の `count_visits`・`coverage_summary`・`make_observation`）、信頼度しきい値の調整の入口（`tune_familiarity_threshold`）。試験: `tests/banken_nunu/coverage_test.py`                                                                                                                |
 | 7   | Full Engine / fallback 統合                     | 実装済み: `tools/banken_nunu/engine.py`（`choose_move`・`MoveChoice`・`select_with_profile`・`ProfiledSpecialist`・`MoveStats`・`BankenNunuEngine`・`start_moves_for_job`。試験: `tests/banken_nunu/engine_test.py`）。runner への接続は `tools/usi_match/usi_match.py` の `run_match`・`run_pair` の `start_moves`（任意の引数）。                                                                                         |
-| 8   | BankenNunu Package                            | 一部実装: C++ の `model-add`（`tools/banken_nunu/bridge/src/registry_bridge.cpp` の `add_model_row`・`run_model_add`）は実装済み（試験は未作成）。Python の `package.py` と `run_model_add` の呼び出しは未実装                                                                                                                                                                                                                |
+| 8   | BankenNunu Package                            | 実装済み: `tools/banken_nunu/package.py`（`BankenNunuPackage`・`package_json`・`package_sha256`・`model_values`。試験: `tests/banken_nunu/package_test.py`）、`registry_bridge.register_model`（model-add の呼び出し）、C++ の `model-add`（`add_model_row`・`run_model_add`。試験: `tests/banken_nunu/registry_bridge_test.py` の `ModelAddBridgeTest`）                                                                |
 | 9   | 専用 benchmark / Champion gate                  | 未実装: `benchmark.py` は無い（分割 9 で作る）。`tune_anchor_ratio`・`tune_familiarity_threshold`・`tune_bucket_weights`・`tune_entries` は実装済みで、リーグ集計の接続は未実装                                                                                                                                                                                                                                                 |
 
 本 v1 の制約（2026-12-22 時点）:
@@ -251,6 +251,17 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
   - 事前分布の既定は prior_wins = 1、prior_games = 2（仮の値: #202。リーグ対局で調整する）
   - リーグの結果を（勝ち数, 対局数）へ集計する部分は分割 9 以降で接続する（未実装）。
 - 入力の行は変えない。更新は新しい行の列を返す。
+
+## 分割 8 の仕様（#202、決定）
+
+- 承認: 主担当 / 承認日: 2026-12-22
+- 責務: 専門モデル・定跡・しきい値・fallback の参照を 1 つの Package にまとめ、その sha256 を model-add の `artifact_sha256` にする。登録の行の作成と呼び出しまでを担当し、学習・推論は担当しない。
+- Package の内容（`BankenNunuPackage`）: 縄張りの識別子、専門モデル（`SpecialistModel` の ID・版・成果物の sha256）、定跡 TSV の sha256、fallback のモデル ID（無い時は空文字）、信頼度のしきい値、MEDIUM の比較で選ぶ側、利用条件、必要メモリ（MB）、必要スレッド数。
+- 固定順 JSON: `package_json` はキーを並べ替え、区切りを詰めた JSON にする。`package_sha256` はその UTF-8 の sha256（小文字 64 桁）。同じ内容は同じ hash になる。
+- 登録の値（`model_values`）: `model_id` は `banken_nunu_<縄張り>`、`model_type` は `banken_nunu_package`、`artifact_format` は `banken_nunu_json`（版 1）、`api_version` は 1、`source_kind` は `user_trained`、`source_reference` は専門モデルの `ID@版`、`runtime_id` は `kadoka_banken_nunu_cpu`、`artifact_sha256` は Package の sha256。版は caller が渡す（既定の値は作らない）。
+- 検査: 識別子は英数字で始まり `. _ -` を含み、`..` を含まず 128 字以下（C++ の `valid_key` と同じ規則）。hash は小文字 64 桁。`min_threads` は 1 以上、`min_memory_mb` は 0 以上。`license` は空でなく、タブと改行を含まない。
+- 登録: `registry_bridge.register_model` が 13 項目の行（`MODEL_FIELDS` の順）を作り、`kadoka_banken_nunu_bridge model-add` を呼ぶ。結果は `added` か `exists`。同じ ID と版で内容が違えば失敗する（C++ 側）。
+- 未決定の値: `PACKAGE_RUNTIME_ID`・必要メモリ・必要スレッド数は仮の値（#202）。実測後に定義する。
 
 ## 分割 2 の未完了（C++ bridge と route 展開）
 
