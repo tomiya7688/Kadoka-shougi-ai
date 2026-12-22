@@ -298,8 +298,8 @@ TrapDecision select_trap_move(std::span<const TrapCandidateInput> candidates, co
 }
 
 // {
-//   責務: [update_trap_weights: リーグ対局の成績から罠の重みを1回分だけ更新する。対局数が不足なら変えない],
-//   処理: [1: 入力を検証する] [2: 対局数が最小値未満なら現在の重みを返す] [3: 利得の不足と失敗率の超過から刻み幅だけ重みを動かす] [4: 範囲内に収める],
+//   責務: [update_trap_weights: リーグ対局の成績から罠の重みと閾値を1回分だけ更新する。対局数が不足なら変えない],
+//   処理: [1: 入力を検証する] [2: 対局数が最小値未満なら現在の重みを返す] [3: 利得の不足と失敗率の超過から相手利用と罰則を刻み幅だけ動かす] [4: 失敗率から最悪評価の低下の許容上限と信頼度の閾値を刻み幅だけ動かす] [5: 範囲内に収める],
 //   引数: [current: 現在の重み] [stats: リーグ対局の成績] [config: 更新の刻み幅と目標],
 //   戻り値: [updated: 更新後の重み],
 //   副作用: [なし（新しい値を返す。保存は呼び出し側の責務）],
@@ -321,6 +321,14 @@ TrapWeights update_trap_weights(const TrapWeights& current, const TrapLeagueStat
     if (config.exploit_weight_min > config.exploit_weight_max ||
         config.downside_weight_min > config.downside_weight_max)
         throw std::invalid_argument("weight lower bound must not exceed upper bound");
+    require_finite(config.max_robust_drop_min, "max robust drop minimum must be finite");
+    require_finite(config.max_robust_drop_max, "max robust drop maximum must be finite");
+    require_finite(config.confidence_min, "confidence minimum must be finite");
+    require_finite(config.confidence_max, "confidence maximum must be finite");
+    if (config.max_robust_drop_min < 0.0 || config.max_robust_drop_min > config.max_robust_drop_max)
+        throw std::invalid_argument("max robust drop bounds must satisfy 0 <= min <= max");
+    if (config.confidence_min < 0.0 || config.confidence_max > 1.0 || config.confidence_min > config.confidence_max)
+        throw std::invalid_argument("confidence bounds must satisfy 0 <= min <= max <= 1");
 
     // 対局数が足りない時は、ばらつきで値を動かさない。
     if (stats.sample_count < config.min_samples)
@@ -335,6 +343,15 @@ TrapWeights update_trap_weights(const TrapWeights& current, const TrapLeagueStat
                                          config.exploit_weight_min, config.exploit_weight_max);
     updated.downside_weight = clamp_value(current.downside_weight + config.learning_rate * failure_error,
                                           config.downside_weight_min, config.downside_weight_max);
+    // 失敗率が目標より低ければ許容上限を広げ、高ければ狭める。
+    updated.max_robust_drop = clamp_value(current.max_robust_drop - config.learning_rate * failure_error,
+                                          config.max_robust_drop_min, config.max_robust_drop_max);
+    // 失敗率が目標を超えると信頼度の閾値を上げ、罠を取り消しやすくする。
+    // 両閾値を同じ量だけ動かし、同じ範囲へ収めるので low <= high は保たれる。
+    updated.confidence_low = clamp_value(current.confidence_low + config.learning_rate * failure_error,
+                                         config.confidence_min, config.confidence_max);
+    updated.confidence_high = clamp_value(current.confidence_high + config.learning_rate * failure_error,
+                                          config.confidence_min, config.confidence_max);
     return updated;
 }
 

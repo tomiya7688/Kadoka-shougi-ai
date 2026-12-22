@@ -67,7 +67,7 @@
 - exploit_weight += learning_rate × ((平均利得 - 目標利得) - (失敗率 - 目標失敗率))
 - downside_weight += learning_rate × (失敗率 - 目標失敗率)
 
-利得が目標に届かないと相手利用を強め、失敗率が目標を超えると相手利用を弱めて罰則を強めます。段階1では max_robust_drop と信頼度の閾値は更新しません（後続の欠落項目）。
+利得が目標に届かないと相手利用を強め、失敗率が目標を超えると相手利用を弱めて罰則を強めます。段階2では、同じ失敗率から最悪評価の低下の許容上限（max_robust_drop）と信頼度の閾値（confidence_low・confidence_high）も更新します（下の段階2の節）。
 
 ## 段階2: 相手応手分布の予測（General Opponent Model）
 
@@ -112,6 +112,24 @@
 - 決定: 結果の `decision.index` は、絞った後の候補の並び（`TrapMoveResult::candidates`）の添字とする（承認: 主担当 / 承認日: 2026-12-22）。
 - 未完了（#307）: 基礎エンジン `AlphaBetaSearch` は最善手と評価だけを返し、各根の手の応手ごとの評価を返さない。根の手の列挙と応手ごとの読みを作り、候補へ変換する部分は後続。
 
+## 段階2: 許容上限と信頼度の閾値の自動調整
+
+- 目的: 段階1で固定だった `max_robust_drop` と信頼度の閾値（`confidence_low`・`confidence_high`）を、リーグ対局の失敗率で `update_trap_weights` が更新できるようにします。
+- 実装: `TrapTuningConfig` に `max_robust_drop_min/max` と `confidence_min/max` を追加し、`update_trap_weights` の処理を拡張しました。
+- 承認: 主担当 / 承認日: 2026-12-22
+
+更新式（`learning_rate` は重みと閾値で共通。`failure_error = 失敗率 - 目標失敗率`）:
+
+- max_robust_drop += learning_rate × (-failure_error)。失敗率が目標より高ければ狭め、低ければ広げる。
+- confidence_low と confidence_high は、それぞれ += learning_rate × failure_error。失敗率が目標を超えると閾値が上がり、罰則の代わりに罠の取消が増える。
+
+決定:
+
+- 決定: 利得（mean_exploit_gain）は閾値の更新に使わず、失敗率だけで許容上限と閾値を動かす。利得は相手利用の重みだけに効かせる（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: 両閾値は同じ量だけ動かし、同じ範囲へ収める。これで confidence_low \<= confidence_high は更新で崩れない（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: 範囲（`max_robust_drop_min/max`・`confidence_min/max`）と刻み幅は仮の値（#307）で、リーグ対局の結果で見直す（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: 対局数が `min_samples` 未満なら、許容上限と閾値も変えない（承認: 主担当 / 承認日: 2026-12-22）。
+
 ## 欠落リスト（段階1の決定事項と未決の項目）
 
 段階1で主担当の承認のもと決めた仕様は次のとおりです。承認日は 2026-12-22 です。
@@ -126,7 +144,7 @@
 - 段階2で実装済み: 相手の応手分布を予測する General Opponent Model と checkpoint（上の段階2の節）。未完了: 予測精度の評価と、リーグ対局の棋譜からの観測の投入。
 - 段階2で実装済み: 公式個体の AI Pool 登録と、リーグ対局から `TrapLeagueStats` を集計する関数（上の段階2の節）。未完了: リーグ対局の実行への組み込み（対局結果の収集）。
 - 段階2で純粋な接続処理を実装済み（上の段階2の節）。未完了: 探索本体で根の手ごとの基礎評価と応手分布を作る部分（#307）。
-- 未完了: max_robust_drop と信頼度の閾値の自動調整（段階1では固定値で、更新対象外）。
+- 段階2で実装済み: max_robust_drop と信頼度の閾値の自動調整（上の段階2の節）。未完了: 対局結果による目標値（`target_failure_rate`）の見直しと、Adaptive risk（優勢・劣勢・時間切迫による許容量の変更）。
 - 未完了: Adaptive risk（優勢・劣勢・時間切迫による許容量の変更）。
 - 未完了: 賢者メリースライム向け Expert I/F と、汎用 Opponent Modeling preset との分離の実装。
 - 未完了: trap failure と worst-case regression の監視、held-out 相手での検証、baseline 比の exploit gain の対局測定。

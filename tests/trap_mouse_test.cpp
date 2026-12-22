@@ -284,8 +284,10 @@ void test_weight_update() {
     const auto moved = update_trap_weights(current, TrapLeagueStats{200, 0.3, 0.05}, config);
     require(near(moved.exploit_weight, 1.035) && near(moved.downside_weight, 0.995),
             "weights move by the learning rate");
-    require(near(moved.max_robust_drop, current.max_robust_drop) && near(moved.confidence_low, current.confidence_low),
-            "update changes only the two tuned weights");
+    // 失敗率 0.05（目標 0.1）では、許容上限が 0.5 + 0.1 * 0.05 = 0.505 に広がり、閾値が 0.1 * (-0.05) = -0.005 だけ動く。
+    require(near(moved.max_robust_drop, 0.505) && near(moved.confidence_low, 0.295) &&
+                near(moved.confidence_high, 0.695),
+            "drop limit and thresholds move with the failure rate");
 
     // 失敗率が目標を超えると、相手利用は下がり罰則は上がる。
     const auto failing = update_trap_weights(current, TrapLeagueStats{200, 0.0, 0.5}, config);
@@ -298,6 +300,32 @@ void test_weight_update() {
     const auto capped = update_trap_weights(high, TrapLeagueStats{200, 10.0, 0.0}, config);
     require(near(capped.exploit_weight, 4.0), "exploit weight is capped at the maximum");
 
+    // 失敗率が目標を超えると、許容上限は狭まり、信頼度の閾値は上がる。
+    require(failing.max_robust_drop < current.max_robust_drop && failing.confidence_low > current.confidence_low &&
+                failing.confidence_high > current.confidence_high,
+            "high failure tightens the drop limit and raises the thresholds");
+    require(near(failing.max_robust_drop, 0.46) && near(failing.confidence_low, 0.34) &&
+                near(failing.confidence_high, 0.74),
+            "the drop limit and thresholds follow the learning rate");
+
+    // 閾値と許容上限は範囲内に収め、閾値の順序は崩さない。
+    TrapTuningConfig narrow = config;
+    narrow.max_robust_drop_max = 0.48;
+    narrow.confidence_max = 0.72;
+    const auto bounded = update_trap_weights(current, TrapLeagueStats{200, 0.0, 0.5}, narrow);
+    require(near(bounded.max_robust_drop, 0.46) && near(bounded.confidence_high, 0.72) &&
+                bounded.confidence_low <= bounded.confidence_high,
+            "drop limit and thresholds stay within their bounds");
+    TrapTuningConfig narrow_drop = config;
+    narrow_drop.max_robust_drop_max = 0.45;
+    const auto capped_drop = update_trap_weights(current, TrapLeagueStats{200, 0.0, 0.0}, narrow_drop);
+    require(near(capped_drop.max_robust_drop, 0.45), "drop limit is capped at its maximum");
+    expect_invalid(
+        [&] {
+            update_trap_weights(current, TrapLeagueStats{200, 0.0, 0.0},
+                                TrapTuningConfig{.max_robust_drop_min = 1.0, .max_robust_drop_max = 0.5});
+        },
+        "inverted drop limit bounds must be rejected");
     expect_invalid([&] { update_trap_weights(current, TrapLeagueStats{200, 0.0, 1.5}, config); },
                    "failure rate above one must be rejected");
     expect_invalid([&] { update_trap_weights(current, TrapLeagueStats{200, std::nan(""), 0.0}, config); },

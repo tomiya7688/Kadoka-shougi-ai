@@ -69,8 +69,8 @@ struct TrapLeagueStats {
 
 // {
 //   責務: [TrapTuningConfig: 重み更新の刻み幅・目標値・範囲を保持する],
-//   フィールド: [learning_rate: 1回の更新での変化の大きさ] [min_samples: 更新に必要な最小対局数] [target_exploit_gain: 目標の平均利得] [target_failure_rate: 許容する罠の失敗率] [exploit_weight_min: 相手利用の重みの下限] [exploit_weight_max: 相手利用の重みの上限] [downside_weight_min: 罰則の重みの下限] [downside_weight_max: 罰則の重みの上限]
-//   補足: [初期値は段階1の仮の値（#307）]
+//   フィールド: [learning_rate: 1回の更新での変化の大きさ（重みと閾値の共通）] [min_samples: 更新に必要な最小対局数] [target_exploit_gain: 目標の平均利得] [target_failure_rate: 許容する罠の失敗率] [exploit_weight_min: 相手利用の重みの下限] [exploit_weight_max: 相手利用の重みの上限] [downside_weight_min: 罰則の重みの下限] [downside_weight_max: 罰則の重みの上限] [max_robust_drop_min: 最悪評価の低下の許容上限の下限] [max_robust_drop_max: 最悪評価の低下の許容上限の上限] [confidence_min: 信頼度の閾値の下限] [confidence_max: 信頼度の閾値の上限]
+//   補足: [初期値は段階1・2の仮の値（#307）。リーグ対局の成績で更新する]
 // }
 struct TrapTuningConfig {
     double learning_rate = 0.1;       // 仮の値（#307）
@@ -81,6 +81,10 @@ struct TrapTuningConfig {
     double exploit_weight_max = 4.0;  // 仮の値（#307）
     double downside_weight_min = 0.0; // 仮の値（#307）
     double downside_weight_max = 4.0; // 仮の値（#307）
+    double max_robust_drop_min = 0.0; // 仮の値（#307）
+    double max_robust_drop_max = 2.0; // 仮の値（#307）
+    double confidence_min = 0.0;      // 仮の値（#307）
+    double confidence_max = 1.0;      // 仮の値（#307）
 };
 
 // {
@@ -141,8 +145,8 @@ TrapDecision select_trap_move(std::span<const TrapCandidateInput> candidates, do
                               const TrapWeights& weights);
 
 // {
-//   責務: [update_trap_weights: リーグ対局の成績から罠の重みを1回分だけ更新する。対局数が不足なら変えない],
-//   処理: [1: 入力を検証する] [2: 対局数が最小値未満なら現在の重みを返す] [3: 利得の不足と失敗率の超過から重みを刻み幅だけ動かす] [4: 範囲内に収める],
+//   責務: [update_trap_weights: リーグ対局の成績から罠の重みと閾値を1回分だけ更新する。対局数が不足なら変えない],
+//   処理: [1: 入力を検証する] [2: 対局数が最小値未満なら現在の重みを返す] [3: 利得の不足と失敗率の超過から相手利用と罰則を刻み幅だけ動かす] [4: 失敗率から最悪評価の低下の許容上限と信頼度の閾値を刻み幅だけ動かす] [5: 範囲内に収める],
 //   引数: [current: 現在の重み] [stats: リーグ対局の成績] [config: 更新の刻み幅と目標],
 //   戻り値: [updated: 更新後の重み],
 //   副作用: [なし（新しい値を返す。保存は呼び出し側の責務）],

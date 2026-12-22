@@ -88,6 +88,10 @@ std::string trap_config_hash(const TrapMouseManifest& manifest) {
         {"tuning.exploit_weight_max", format_number(manifest.tuning.exploit_weight_max)},
         {"tuning.downside_weight_min", format_number(manifest.tuning.downside_weight_min)},
         {"tuning.downside_weight_max", format_number(manifest.tuning.downside_weight_max)},
+        {"tuning.max_robust_drop_min", format_number(manifest.tuning.max_robust_drop_min)},
+        {"tuning.max_robust_drop_max", format_number(manifest.tuning.max_robust_drop_max)},
+        {"tuning.confidence_min", format_number(manifest.tuning.confidence_min)},
+        {"tuning.confidence_max", format_number(manifest.tuning.confidence_max)},
         {"opponent.prior_strength", format_number(manifest.opponent.prior_strength)},
         {"opponent.confidence_scale", format_number(manifest.opponent.confidence_scale)},
     };
