@@ -98,10 +98,18 @@
 - 再開: `resume_from_latest` は latest があればそこから `TuningState` を読みます。無ければ空を返します。
 - 検証: `kadoka_sabaku_checkpoint_test`（符号化の丸めなし往復、採用時の latest・best、保留時に best を作らないこと、基準違いの拒否、空からの再開、不正な符号化の拒否）。
 
+## 段階3追補: 対局 callback の接続（Runtime）
+
+- 承認: 主担当 / 承認日: 2026-12-22
+- 実装: `tools/sabaku/adapter/include/kadoka/sabaku/sabaku_match.hpp`（`kadoka_shogi_sabaku_match`）。`make_match_play` が、Runtime の `run_headless_match` で1局行い、結果を候補側の勝ち・負け・引き分けに直して `LeagueCycleRequest::play` へ返します。
+- 対局の組み方: 呼び出し側の `LeaguePairingFunction` が、局番号と局の種類（`GamePhase`）から先手・後手のエンジンと候補側の手番を決めます。候補側の手番は、結果の先後反転に使います。
+- 決着の扱い: `BlackWin`・`WhiteWin` は候補側の手番と照らして勝ち・負けにし、`Draw` は引き分けにします。`ReplayRequired`（千日手など）と `Unresolved`（手数上限など）は例外にし、勝敗に数えません。千日手の扱いは段階4です。
+- USI: USI 経由の対局の接続は本節の範囲外です。リーグの対局は Runtime の headless 経路で行います。
+- 検証: `kadoka_sabaku_match_test` は先後と結果の対応、pair・エンジンの不正入力、投了エンジンと SabakuEngine による Runtime 経由のリーグ1サイクル、手数上限による未決着の拒否を検査します。
+
 ## 未完了（段階4以降）
 
 - 千日手・連続王手の判定を探索の中で使う統合（段階2は #217 の互換アダプタで受けるだけで、履歴は使わない）。
-- 対局の実行 callback の接続（USI・対局 Runtime から league の `play` へ結果を渡す）。段階2・3のテストは callback の結果を固定値で与える。
 - 固定条件の対局ベンチマーク。同一 compute 条件、matchup matrix、最悪相手層の退行 gate。
 - 強さの候補10項目の A/B による採否（順序は段階4で決める）。
 - `min_games`（200）と `adopt_margin`（0.02）の実測による更新。

@@ -670,6 +670,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_sabaku_adapter_test COMMAND kadoka_sabaku_adapter_test)
 endif()
 
+# { 責務: [kadoka_shogi_sabaku_match: 砂漠のおてんば姫（#304）の対局 callback 接続（Runtime の headless 対局の結果を候補側の勝敗にしてリーグの play へ渡す）を提供する], 依存: [kadoka_shogi_sabaku_adapter] [kadoka_shogi_runtime] }
+add_library(kadoka_shogi_sabaku_match tools/sabaku/adapter/src/sabaku_match.cpp)
+
+target_link_libraries(kadoka_shogi_sabaku_match PUBLIC kadoka_shogi_sabaku_adapter kadoka_shogi_runtime)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_sabaku_match_test: 結果の先後反転・不正入力・Runtime 経由のリーグ1サイクル・未決着の拒否を検証する], 依存: [kadoka_shogi_sabaku_match] }
+  add_executable(kadoka_sabaku_match_test tests/sabaku_match_test.cpp)
+  target_link_libraries(kadoka_sabaku_match_test PRIVATE kadoka_shogi_sabaku_match)
+  add_test(NAME kadoka_sabaku_match_test COMMAND kadoka_sabaku_match_test)
+endif()
+
 # { 責務: [kadoka_shogi_sabaku_checkpoint: 砂漠のおてんば姫（#304）段階3のリーグ調整の checkpoint 接続（latest・best の保存と再開）を提供する], 依存: [kadoka_shogi_sabaku_adapter kadoka_shogi_checkpoint_manager] }
 add_library(kadoka_shogi_sabaku_checkpoint tools/sabaku/adapter/src/sabaku_checkpoint.cpp)
 
