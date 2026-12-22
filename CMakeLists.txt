@@ -799,8 +799,8 @@ if(BUILD_TESTING)
 endif()
 
 add_library(kadoka_shogi_convergence_metrics tools/convergence_metrics/src/convergence_metrics.cpp)
-target_include_directories(kadoka_shogi_convergence_metrics PUBLIC
-                           ${CMAKE_CURRENT_SOURCE_DIR}/tools/convergence_metrics/include)
+target_include_directories(kadoka_shogi_convergence_metrics
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/convergence_metrics/include)
 
 if(BUILD_TESTING)
   add_executable(convergence_metrics_test tests/convergence_metrics_test.cpp)
