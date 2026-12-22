@@ -324,6 +324,10 @@ target_include_directories(kadoka_shogi_tsumeru_yatsu
 add_library(kadoka_shogi_tsumeru_mate_search tools/tsumeru_yatsu/src/mate_search.cpp)
 target_link_libraries(kadoka_shogi_tsumeru_mate_search PUBLIC kadoka_shogi_core kadoka_shogi_tsumeru_yatsu)
 
+# { 責務: [kadoka_shogi_tsumeru_participant: つめるやつの現在の予算・版番号から、共通 Registry へ登録する参加者情報を作る], 依存: [kadoka_shogi_tsumeru_yatsu] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_tsumeru_participant tools/tsumeru_yatsu/src/participant.cpp)
+target_link_libraries(kadoka_shogi_tsumeru_participant PUBLIC kadoka_shogi_tsumeru_yatsu kadoka_shogi_best_manifest)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -754,9 +758,9 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
 
-  # { 責務: [kadoka_tsumeru_yatsu_test: つめるやつの詰み証明の合成・予算判定・リーグ調整と Core 上の詰み証明を検証する], 依存: [kadoka_shogi_tsumeru_yatsu] [kadoka_shogi_tsumeru_mate_search] }
+  # { 責務: [kadoka_tsumeru_yatsu_test: つめるやつの詰み証明の合成・予算判定・リーグ調整と Core 上の詰み証明を検証する], 依存: [kadoka_shogi_tsumeru_yatsu] [kadoka_shogi_tsumeru_mate_search] [kadoka_shogi_tsumeru_participant] }
   add_executable(kadoka_tsumeru_yatsu_test tests/tsumeru_yatsu_test.cpp)
-  target_link_libraries(kadoka_tsumeru_yatsu_test PRIVATE kadoka_shogi_tsumeru_yatsu kadoka_shogi_tsumeru_mate_search)
+  target_link_libraries(kadoka_tsumeru_yatsu_test PRIVATE kadoka_shogi_tsumeru_yatsu kadoka_shogi_tsumeru_mate_search kadoka_shogi_tsumeru_participant)
   add_test(NAME kadoka_tsumeru_yatsu_test COMMAND kadoka_tsumeru_yatsu_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }

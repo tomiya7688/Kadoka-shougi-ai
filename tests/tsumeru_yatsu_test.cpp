@@ -1,6 +1,8 @@
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/tsumeru/mate_proof.hpp"
 #include "kadoka/tsumeru/mate_search.hpp"
+#include "kadoka/tsumeru/participant.hpp"
 #include "kadoka/tsumeru/tuning.hpp"
 
 #include <cstdint>
@@ -277,6 +279,40 @@ void test_prove_mate() {
 }
 
 // {
+//   責務: [test_participant_registry: 設定から作る参加者情報を共通 Registry に登録し、予算の変更で別個体になることを検査する],
+//   処理: [
+//     1: 既定設定の参加者情報を登録し、IDで取り出せることを確かめる,
+//     2: 同じ設定の再登録は重複として拒否する,
+//     3: 予算を変えた設定は別の ID になり、登録できることを確かめる
+//   ],
+//   引数: [], 戻り値: []
+// }
+void test_participant_registry() {
+    const TuningConfig defaults;
+    const kadoka::best::Participant participant = kadoka::tsumeru::make_tsumeru_participant(defaults);
+    kadoka::best::ParticipantRegistry registry;
+    registry.register_participant(participant);
+    const kadoka::best::Participant* found = registry.find(participant.id);
+    check(found != nullptr, "registered tsumeru participant must be found by id");
+    check(found->family == "tsumeru_yatsu", "family must be tsumeru_yatsu");
+
+    bool duplicate_rejected = false;
+    try {
+        registry.register_participant(participant);
+    } catch (const std::invalid_argument&) {
+        duplicate_rejected = true;
+    }
+    check(duplicate_rejected, "duplicate tsumeru participant must be rejected");
+
+    TuningConfig changed = defaults;
+    changed.node_budget = defaults.node_budget + 1;
+    const kadoka::best::Participant other = kadoka::tsumeru::make_tsumeru_participant(changed);
+    check(other.id.value != participant.id.value, "budget change must change the participant id");
+    registry.register_participant(other);
+    check(registry.participants().size() == 2, "registry must hold both participants");
+}
+
+// {
 //   責務: [main: 詰み証明の合成・予算判定・予算調整の境界を検査する],
 //   処理: [
 //     1: 攻め側・受け側・予算判定の合成規則を検査する,
@@ -292,6 +328,7 @@ int main() {
         test_budget_stop();
         test_update_tuning();
         test_prove_mate();
+        test_participant_registry();
     } catch (const std::exception& error) {
         std::cerr << "tsumeru_yatsu_test failed: " << error.what() << '\n';
         return 1;

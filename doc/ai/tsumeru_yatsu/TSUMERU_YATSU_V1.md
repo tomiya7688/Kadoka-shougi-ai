@@ -1,7 +1,7 @@
 # つめるやつ 詰み証明の設計 v1
 
 - 目的: 独立AI「つめるやつ」の最初の段階として、詰み証明の結論（証明・不詰・不明）の合成規則、予算判定、リーグ結果による予算調整の入口を定めます。
-- 状態: 設計決定（主担当承認）。純粋ロジック、Core 局面への詰み証明 adapter（`prove_mate`、置換表つき）と試験は実装済み。Registry 登録・固定条件対局・千日手等の履歴判定・必至/詰めろ・寄せ評価は未完了。
+- 状態: 設計決定（主担当承認）。純粋ロジック、Core 局面への詰み証明 adapter（`prove_mate`、置換表つき）、共通 Registry への参加者登録（`make_tsumeru_participant`）と試験は実装済み。固定条件対局・千日手等の履歴判定・必至/詰めろ・寄せ評価は未完了。
 - 最終確認日: 2026-12-22
 - 親ページ: [つめるやつ（Issue #190）](../../README.md)
 - 関連: [欠落リスト（tsumeru）](../../development/gap_lists/tsumeru.md)、[かたいやつ 評価I/F v1](../katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)（防御側。本設計とは統合しない）
@@ -37,6 +37,7 @@
 | 王手候補       | 攻め側は合法手のうち相手玉に王手をかける手だけを候補にする（非王手は後続段階）                                        | 詰み証明の範囲を王手に限定する（#191）                    |
 | 受け側の列挙     | `generate_legal_moves` の全合法応手。反証された応手で打ち切る                                     | 合法性と打ち歩詰めは Core の責務                      |
 | 置換表        | キーは「SFEN（手番を含む）と残り深さ」。証明済み・不詰だけを保存し、不明は保存しない                                   | 残り深さが違えば結論が変わるため。不明は予算に依存する              |
+| 参加者の系統     | 系統 classical・層 raw・family tsumeru_yatsu・model none/v1。探索設定 hash は予算と版番号から計算する  | 非学習の探索であり、予算変更は別個体として Registry に残すため     |
 | 手数の単位      | `mate_length` は両者の手を数える半手数（玉が詰まされた局面は0）                                        | `attacker_node` / `defender_node` の規則と一致 |
 
 閾値・倍率・上下限は `TuningPolicy` の既定値です。強さの数値目標ではありません。
@@ -54,6 +55,7 @@
 - `mate_proof.hpp`: `ProofStatus`、`StopReason`、`SearchBudget`、`MateProof`、`attacker_node`、`defender_node`、`budget_stop`。
 - `tuning.hpp`: `TuningConfig`、`TuningPolicy`、`LeagueStats`、`update_tuning`。
 - `mate_search.hpp`: `prove_mate`（Core の `Position` を受け取り、`MateProof` を返す）。
+- `participant.hpp`: `make_tsumeru_participant`（`TuningConfig` から `kadoka::best::Participant` を作る。ID は `participant_id` で計算する）。
 - 不正入力（矛盾する方針、上下限外の設定、未確定件数が試みを超える集計）は `std::invalid_argument` を投げます。
 
 ## 試験
@@ -64,7 +66,7 @@
 ## 未完了（依存先の完了後に実装）
 
 - #217（履歴付き局面・合法手・終局判定の探索統合）が未完了のため、千日手・連続王手の判定は探索に組み込んでいません。`prove_mate` は履歴を見ず、置換表は局面のみで引きます。打ち歩詰めは Core の合法手生成が扱います。
-- Registry 登録（`kadoka_best` の参加者登録と設定 hash）と固定条件対局は未実装です。
+- 固定条件対局（Core の対局ループへの接続と、対局結果の `LeagueStats` への集計）は未実装です。Registry 登録は参加者情報の作成と登録まで実装済みです。
 - `ThreatCandidate`（非王手の脅威）と `AttackEstimate`（推定攻撃力）の型は、必至・詰めろの段階（#192）で定義します。
 - 必至・詰めろの定義、寄せ評価器、専用教師データ、攻撃 Metrics、通常対局での動作（#192〜#196）は未実装です。
 - 深さ上限の自動調整、閾値の実測による見直しは、リーグ実測の後に行います。`update_tuning` はノード予算だけを調整し、リーグ集計との接続（対局ごとの `LeagueStats` 作成）は未実装です。
