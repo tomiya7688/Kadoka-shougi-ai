@@ -107,6 +107,7 @@
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
 | [シーソー v1](ai/SEESAW_V1.md)                                                | 盤面の左右対称性を追求する公式AI（Issue #369）                        |
 | [鳴（Promotion 特化 AI）v1](ai/MEI_PROMOTION_V1.md)                            | 成りと敵陣侵入の評価、成り/不成の決定、固定条件の着手決定                        |
+| [真昼のほうき星 v1](ai/MAHIRU_HOUKISEI_V1.md)                                  | 結果分布とリスク方針による着手選択、校正指標、リーグ結果からの方針の手動更新        |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
