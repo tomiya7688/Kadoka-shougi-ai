@@ -800,6 +800,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_territory_dataset_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/territory_dataset_test.py)
 
+  # 番犬ヌーヌーの SpecialistModel の学習の準備（学習データの重み・学習器の口・重みの自動調整）の検査（#202 の分割 5）
+  add_test(NAME banken_nunu_specialist_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/specialist_test.py)
+
   # 番犬ヌーヌーの登録 bridge（dataset-add）を実行ファイルで通す検査（#202 の分割 4）
   add_test(NAME banken_nunu_registry_bridge_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/registry_bridge_test.py

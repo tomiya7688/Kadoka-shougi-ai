@@ -163,7 +163,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 2   | anchor / route の取り込みと OpeningProvider adapter | 一部実装: Python 側 `tools/banken_nunu/opening_bridge.py`（`OpeningBookEntry`・`book_to_tsv`・`tune_entries`・`OpeningBridge`。試験: `tests/banken_nunu/opening_bridge_test.py`）。C++ bridge（`tools/banken_nunu/bridge/`、`opening` 動作・USI の合法性検査・試験あり）も実装済み。route の SFEN 展開は未実装（「分割 2 の未完了」）                                                                                                             |
 | 3   | anchor-start / deviation self-play 生成計画       | 一部実装: 生成計画の純粋な部分（`split_generation_counts`・`derive_branch_seed`・`BranchProfile`・`build_generation_plan`・`tune_anchor_ratio`）は `tools/banken_nunu/anchor_selfplay.py`（試験: `tests/banken_nunu/anchor_selfplay_test.py`）。runner への接続は未実装（`tools/usi_match/usi_match.py` の `run_match` は開始局面を受けない）                                                                                              |
 | 4   | Territory Dataset Recipe / provenance         | 実装済み: `tools/banken_nunu/territory_dataset.py`（provenance の検査・採用可否・逸脱の分類・Recipe。試験: `tests/banken_nunu/territory_dataset_test.py`）、`tools/banken_nunu/registry_bridge.py`（登録の行と呼び出し）、C++ の `dataset-add`（`tools/banken_nunu/bridge/src/registry_bridge.cpp`、試験: `tests/banken_nunu/registry_bridge_test.py`）。以前の「実装済み」の記述（`banken_nunu_territory.py` に provenance があるという記述）は誤りで、分割 4 で作り直した |
-| 5   | SpecialistModel の学習                           | 未実装: `specialist.py` は無い                                                                                                                                                                                                                                                                                                                                                                    |
+| 5   | SpecialistModel 学習                            | 実装済み: `tools/banken_nunu/specialist.py`（学習データの重み・学習器を注入する `train_specialist`・成果物の sha256・重みの自動調整の入口 `tune_bucket_weights`。試験: `tests/banken_nunu/specialist_test.py`）。学習器の実体は既存の学習の仕組みを呼ぶ口で、ここでは作らない                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | 一部実装: 決定的な scorer と段階（`familiarity_score`・`level_of`）は `banken_nunu_territory.py`。coverage の集計は未実装                                                                                                                                                                                                                                                                                          |
 | 7   | Full Engine / fallback 統合                     | 一部実装: 選択の関数 `choose_move` は `banken_nunu_territory.py`。`BankenNunuEngine`（`engine.py`）は未実装。fallback 使用率の記録も未実装                                                                                                                                                                                                                                                                              |
 | 8   | BankenNunu Package                            | 未実装: `package.py` と `registry_bridge.py` は無い（C++ の `model-add` も無い）                                                                                                                                                                                                                                                                                                                         |
@@ -186,6 +186,16 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - Recipe: dataset_id は生成設定 hash の先頭 16 桁（仮の値: #202）。search_config_hash は生成設定 hash、training_config_hash は学習設定 hash（学習設定が無い時は空の辞書の hash）。source_type は external を含めば external、無ければ self_play（リーグは自己生成として扱う）。generation は 0、role は training とする。
 - 登録: `registry_bridge.run_registry_add` が `kadoka_banken_nunu_bridge dataset-add <registry_dir>` を呼び、標準入力に 13 項目の 1 行を渡す。C++ 側は同じ dataset_id で内容が同じなら `exists`、違えば失敗する。新規は `added`。
 - 数値: 生成設定の数値は生成設定の辞書に入れ、hash で固定する。リーグ結果からの調整は分割 3 の `tune_anchor_ratio` と分割 9 の gate 集計で行う。
+
+## 分割 5 の仕様（#202、決定）
+
+- 承認: 主担当 / 承認日: 2026-12-22
+- 責務: 専門 Dataset の対局から、区分ごとに重みをつけた学習データを作り、学習器を呼んで SpecialistModel の成果物と hash を記録する。学習器の実体（GPU の学習）は既存の学習の仕組みを使い、この部品は口だけを持つ。
+- 区分: route（逸脱していない対局）、canonical・counter・weird（逸脱の分類）。対局の区分は caller が `GameTrace` で渡す。
+- 学習設定: `SpecialistConfig`（学習率・反復数・バッチ・区分ごとの重み）。数値は仮の値（#202）で、すべて設定の辞書に入れて `config_hash` で固定する。
+- 学習器: `train_specialist` は学習器（samples・config・成果物の場所を受け取り成果物を書く関数）を注入する。学習データが空、または成果物が無い・空なら失敗する。成果物の sha256 を記録する。
+- モデルの ID: `banken_nunu_specialist_<dataset_id>`、版は 1（仮の値: #202）。
+- 自動調整: `tune_bucket_weights` は、リーグ対局の区分ごとの（勝ち数, 対局数）から、勝率が 0.5 以上の区分の重みを step（既定 0.1）だけ増やし、未満なら減らす。範囲は 0.1 から 4.0（仮の値: #202）。入力の設定は変えず、新しい設定を返す。
 
 ## 分割 3 の仕様（#202、決定）
 
