@@ -1,4 +1,4 @@
-# 砂漠のおてんば姫 v1（段階1）
+# 砂漠のおてんば姫 v1（段階1〜3）
 
 - 状態: v1 段階1 仕様（承認: 主担当 / 承認日: 2026-12-22）
 - 最終確認日: 2026-12-22
@@ -85,12 +85,25 @@
   - 設定 hash は探索・orchestrator・時間制御の各 map から `compute_config_hash` で作ります。ID は `participant_id` で作ります。
 - 検証: `kadoka_sabaku_adapter_test`（最良手の選択、同点の合法性、履歴つき要求、不正入力、Registry の登録と重複拒否）。
 
-## 未完了（段階2以降）
+## 段階3: checkpoint 接続と A/B 採否
 
-- 履歴付き局面・合法手・終局判定の #217 との接続（段階1では依存しない）。
-- guided search と自己対局の交互実行。search policy 改善と学習更新の順序。
-- Core adapter と Registry 登録（公式AI manifest）。
+- 承認: 主担当 / 承認日: 2026-12-22
+- 実装: `tools/sabaku/adapter/include/kadoka/sabaku/sabaku_checkpoint.hpp`（`kadoka_shogi_sabaku_checkpoint`）。保存先は `tools/checkpoint_manager` の `CheckpointManager` です。
+- 学習状態: `TuningState`（調整する設定と完了サイクル数）を checkpoint の `weights` に UTF-8 テキストで書きます。数値は hexfloat で丸めなく保存します。段階3では調整値だけを学習状態とします。モデル重みの保存は段階2以降の学習接続で扱います。
+- 互換性: `training_config_hash` は `TuningPolicy`（最少対局数と採用の余裕）の hash、`dataset_version` は `sabaku_league_v1` です。基準が違う checkpoint は読みません。
+- 1サイクルの保存（`run_and_save_cycle`）:
+  1. `run_league_cycle` で guided search と自己対局を交互に行い、`update_parameter` で採否を決める。
+  1. 次の学習状態を `save_latest` で保存する。metrics は対局数・候補勝率・採否・設定値を入れる。
+  1. 採用（Adopt）のときだけ、候補勝率を指標に `consider_best` で best を更新する（`lower_is_better` は false）。保留（Hold）では best を更新しない。
+- 再開: `resume_from_latest` は latest があればそこから `TuningState` を読みます。無ければ空を返します。
+- 検証: `kadoka_sabaku_checkpoint_test`（符号化の丸めなし往復、採用時の latest・best、保留時に best を作らないこと、基準違いの拒否、空からの再開、不正な符号化の拒否）。
+
+## 未完了（段階4以降）
+
+- 千日手・連続王手の判定を探索の中で使う統合（段階2は #217 の互換アダプタで受けるだけで、履歴は使わない）。
+- 対局の実行 callback の接続（USI・対局 Runtime から league の `play` へ結果を渡す）。段階2・3のテストは callback の結果を固定値で与える。
 - 固定条件の対局ベンチマーク。同一 compute 条件、matchup matrix、最悪相手層の退行 gate。
-- checkpoint 接続と版管理。
-- 強さの候補10項目の A/B による採否（順序は段階2で決める）。
+- 強さの候補10項目の A/B による採否（順序は段階4で決める）。
+- `min_games`（200）と `adopt_margin`（0.02）の実測による更新。
+- periodic checkpoint の保持（retention）と、モデル重みの checkpoint 接続。
 - 採用条件の既存制約一覧と、exploitability 系指標の定義（厳密な exploitability とは呼ばない）。

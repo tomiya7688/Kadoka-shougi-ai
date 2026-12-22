@@ -670,6 +670,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_sabaku_adapter_test COMMAND kadoka_sabaku_adapter_test)
 endif()
 
+# { 責務: [kadoka_shogi_sabaku_checkpoint: 砂漠のおてんば姫（#304）段階3のリーグ調整の checkpoint 接続（latest・best の保存と再開）を提供する], 依存: [kadoka_shogi_sabaku_adapter kadoka_shogi_checkpoint_manager] }
+add_library(kadoka_shogi_sabaku_checkpoint tools/sabaku/adapter/src/sabaku_checkpoint.cpp)
+
+target_link_libraries(kadoka_shogi_sabaku_checkpoint PUBLIC kadoka_shogi_sabaku_adapter kadoka_shogi_checkpoint_manager
+                                                            kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_sabaku_checkpoint_test: 調整状態の符号化・リーグ1サイクルの保存と採用時の best・互換性のない読込の拒否・再開を検証する], 依存: [kadoka_shogi_sabaku_checkpoint] }
+  add_executable(kadoka_sabaku_checkpoint_test tests/sabaku_checkpoint_test.cpp)
+  target_link_libraries(kadoka_sabaku_checkpoint_test PRIVATE kadoka_shogi_sabaku_checkpoint)
+  add_test(NAME kadoka_sabaku_checkpoint_test COMMAND kadoka_sabaku_checkpoint_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
