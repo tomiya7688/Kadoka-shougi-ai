@@ -72,6 +72,19 @@
 - 数値の扱い: `min_games`（200）と `adopt_margin`（0.02）は #304 の初期値です。段階2では固定の推測値として扱わず、リーグを繰り返した集計で `TuningParameter` を動かします。対局数はサイクルの `games` が `min_games` 以上でないと動かないため、`games` は `min_games` 以上にします。
 - 不正入力: `games` が0、`play` が空は `std::invalid_argument` です。
 
+## 段階2: Core adapter と Registry 登録
+
+- 承認: 主担当 / 承認日: 2026-12-22
+- Core adapter: `tools/sabaku/adapter/include/kadoka/sabaku/sabaku_engine.hpp`（`kadoka_shogi_sabaku_adapter`）の `SabakuEngine` は `kadoka::shogi::Engine` を実装します。
+  - 合法手は `generate_legal_moves` で作ります。各手の評価は呼び出し側の `SabakuScoreFunction`（手番側から見たセンチポーン相当）で決めます。
+  - 選択は `select_move` に任せます。予算は `SearchLimits::node_limit`（無ければ1）を写します。版は `sabaku_stage2_v1` です。
+  - 合法手が無い局面（終局）は `EngineAction::Resign` を返します。評価が1手も無い局面は `std::runtime_error` にします。
+  - #217 の `SearchRequest` は、基底の互換アダプタ（履歴末尾と局面の一致を検査してから `search(position, limits)` を呼ぶ）で受けます。`history_aware()` は `false` のままです（履歴は使いません）。
+- Registry 登録: `tools/sabaku/adapter/include/kadoka/sabaku/sabaku_participant.hpp`。
+  - 種別は `experimental`（学習で動く実験的な個体のため）、family は `sabaku`、層は `integrated`（探索と評価を統合する層のため）とします。
+  - 設定 hash は探索・orchestrator・時間制御の各 map から `compute_config_hash` で作ります。ID は `participant_id` で作ります。
+- 検証: `kadoka_sabaku_adapter_test`（最良手の選択、同点の合法性、履歴つき要求、不正入力、Registry の登録と重複拒否）。
+
 ## 未完了（段階2以降）
 
 - 履歴付き局面・合法手・終局判定の #217 との接続（段階1では依存しない）。

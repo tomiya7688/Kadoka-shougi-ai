@@ -656,6 +656,20 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_sabaku_league_test COMMAND kadoka_sabaku_league_test)
 endif()
 
+# { 責務: [kadoka_shogi_sabaku_adapter: 砂漠のおてんば姫（#304）段階2の Core adapter（SabakuEngine）と Registry 登録（make_sabaku_participant）を提供する], 依存: [kadoka_shogi_core kadoka_shogi_sabaku kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_sabaku_adapter tools/sabaku/adapter/src/sabaku_engine.cpp
+                                        tools/sabaku/adapter/src/sabaku_participant.cpp)
+
+target_include_directories(kadoka_shogi_sabaku_adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sabaku/adapter/include)
+target_link_libraries(kadoka_shogi_sabaku_adapter PUBLIC kadoka_shogi_core kadoka_shogi_sabaku kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_sabaku_adapter_test: SabakuEngine の選択・同点・不正入力と Registry 登録を検証する], 依存: [kadoka_shogi_sabaku_adapter] }
+  add_executable(kadoka_sabaku_adapter_test tests/sabaku_adapter_test.cpp)
+  target_link_libraries(kadoka_sabaku_adapter_test PRIVATE kadoka_shogi_sabaku_adapter)
+  add_test(NAME kadoka_sabaku_adapter_test COMMAND kadoka_sabaku_adapter_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
