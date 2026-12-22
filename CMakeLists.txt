@@ -1257,16 +1257,21 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_obake_kadoka: かどかの候補生成・seed 付き選択・再試行・一局の記憶・気散らし・headless 接続・league 更新入口を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_runtime] }
-add_library(kadoka_shogi_obake_kadoka tools/obake_kadoka/src/kadoka_player.cpp tools/obake_kadoka/src/kadoka_engine.cpp)
+add_library(kadoka_shogi_obake_kadoka tools/obake_kadoka/src/kadoka_player.cpp tools/obake_kadoka/src/kadoka_engine.cpp
+  tools/obake_kadoka/src/kadoka_league.cpp)
 
 target_include_directories(kadoka_shogi_obake_kadoka PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/obake_kadoka/include)
-target_link_libraries(kadoka_shogi_obake_kadoka PUBLIC kadoka_shogi_core kadoka_shogi_runtime)
+target_link_libraries(kadoka_shogi_obake_kadoka PUBLIC kadoka_shogi_core kadoka_shogi_runtime kadoka_shogi_best_manifest)
 
 if(BUILD_TESTING)
   # { 責務: [obake_kadoka_player_test: 固定 sfen と seed の提案列の再現、候補の向き、取れる手の理由、同点、空候補、終局、拒否後の除外、上限到達、league 更新を検証する], 依存: [kadoka_shogi_obake_kadoka] }
   add_executable(obake_kadoka_player_test tests/obake_kadoka_player_test.cpp)
   target_link_libraries(obake_kadoka_player_test PRIVATE kadoka_shogi_obake_kadoka)
   add_test(NAME obake_kadoka_player_test COMMAND obake_kadoka_player_test)
+  # { 責務: [obake_kadoka_league_test: league 個体の登録と ID の再現、基準 Engine との固定 seed の測定を検証する], 依存: [kadoka_shogi_obake_kadoka] }
+  add_executable(obake_kadoka_league_test tests/obake_kadoka_league_test.cpp)
+  target_link_libraries(obake_kadoka_league_test PRIVATE kadoka_shogi_obake_kadoka)
+  add_test(NAME obake_kadoka_league_test COMMAND obake_kadoka_league_test)
 endif()
 
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }

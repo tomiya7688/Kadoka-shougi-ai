@@ -112,6 +112,7 @@ Core
 - 気散らしは同じ seed で同じ列になり、率 0 では起きず、率 1 では理由と予算倍率を持つ。率を変えても手の選択は変わらない。
 - league 更新は気散らし率も勝率の差の向きに動かし、範囲に収める。
 - headless 対局で、拒否（IllegalMove）と受理が探索器の `observe_move_feedback` へ正しい順で届く。同じ seed の `KadokaEngine` 同士は同じ手順になる。
+- league 個体は検査を通り、設定が同じなら ID が同じで、数値が違えば ID も違う。`measure_against` は同じ引数で同じ内訳になる。
 - `KadokaEngine` は拒否を一局の記憶へ入れ、玉が無い局面では投了を返す。演出は ON/OFF で理由の台詞だけが変わる。
 
 ## 段階 2
@@ -121,11 +122,20 @@ Core
 - `KadokaChoice` に `distraction`（理由コード）と `budget_scale`（探索予算の倍率）を追加する。
 - headless 接続（`KadokaEngine`）: `shogi::Engine` を実装し、`headless_match` の再試行へ入る。`Engine::observe_move_feedback(局面, 手, 受理か)` を新設し、`run_headless_match` が受理と IllegalMove の度に呼ぶ。既定は何もしない。Runtime は `ActionResult`（Engine 層から見て上位の型）を渡さず、受理の真偽だけを渡す。理由文字列は Kadoka 側で使わない。
 - 上限到達時は `KadokaEngine::search` が Core の合法手一覧（`generate_legal_moves`）を `legal_fallback` として渡す。一覧は上限に達した時だけ生成する。
+- league 接続: `make_kadoka_participant` が設定から個体（family と model_id は `obake_kadoka`、search_config_hash は重みと上限の hash）を作る。数値が変わると ID も変わる。
+- 固定強さの測定: `measure_against` が基準 Engine と先後を交互に対局させ、かどかから見た勝ち、引き分け、負けを集計する。基準は `RandomLegalEngine`（合法手から一様）。`adjust_config_from_league` にそのまま渡せる。
+- 試行上限の接続: headless の `max_engine_attempts_per_turn` は、かどかの拒否上限 + 1 にする。Runtime の 3 回（既定）のうち、かどかの拒否が 3 回続くと 4 回目の提案に届かず、合法手一覧（`legal_fallback`）が使われないためである。`measure_against` はこの +1 を自動で設定する。既定の `MatchLimits` のまま `KadokaEngine` を動かすと、拒否が 3 回続いた時点で `EngineAttemptLimit` になる。
 - 演出: `presentation_lines` が理由と気散らしを台詞へ変える。`presentation_enabled` が false なら空で、提案は変わらない（演出の ON/OFF で decision を変えない）。
 
 ## 段階 2 以降（未完了）
 
 - GUI への表示接続（`ui/` に Kadoka の画面が無いため、画面の追加は別の作業）。`presentation_lines` の結果を表示する側だけが残る。
+
+- Maru への測定（#203 の実装後）。
+
+- league の定期実行（`ai_league` への本登録と、対局結果から `adjust_config_from_league` を繰り返す運用）。
+
+- Random への「明確に勝ち越す」は未達。測定結果は下の判断記録のとおり（段階 2 の候補は、盤面の粗い 1 手先に限るため、詰みや王手を作れない）。
 
 - `KadokaThoughtTrace` の詳細化（理由の寄与、再試行の番号、設定と seed の版）。
 
@@ -140,6 +150,8 @@ Core
 - 2026-12-22: 段階 2 の気散らしは手を変えない（予算の倍率と理由だけ）。乱数は手の選択と別の seed から引き、発生の有無で列の長さが変わらないよう 1 回に 2 個引く。
 
 - 2026-12-22: 記憶の重み `memory_weight` は league の調整対象外とする。拒否の繰り返しを避ける減点で、強さの符号が一定しないため。
+
+- 2026-12-22: 固定強さの測定（`RandomLegalEngine` を相手に、平手から 512 手まで、40 局、seed 1000 から、先後交互）: 勝ち 0、引き分け 40、負け 0。かどかは駒を取る手を選べても玉を詰められず、手数の上限で引き分けになる。「Random に明確に勝ち越す」（#216）は未達で、今後の作業で候補（駒打ち、成り、王手）を増やして測る。試行上限を 3 のまま合わせると、拒否の 3 回目の後に負けが出るため（上の headless 接続の項）、league では +1 を入れた。`obake_kadoka_league_test` は 10 局を表示する（同じ関数の 40 局は別の実行で測った）。
 
 - 2026-12-22: 段階 1 では盤面評価を粗い 1 手先の値（駒損、玉の隣の自駒数、機動性）に限る。深い探索、駒の利きの評価、学習による評価関数は追加しない（#216 の 130 行、406 行、427 行と衝突させないため）。
 
