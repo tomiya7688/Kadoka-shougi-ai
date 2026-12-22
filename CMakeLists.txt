@@ -447,6 +447,17 @@ endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
+# { 責務: [kadoka_training_center: ライムちゃん（#310）の失敗記録・難例・変異・特訓比率・一般化検査・A/B・生成物共有の純粋ロジックを提供する], 依存: [] }
+add_library(kadoka_training_center tools/training_center/src/training_center.cpp)
+target_include_directories(kadoka_training_center PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/training_center/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_training_center_test: 失敗schema・クラスタ・難例順・変異と親単位の区分・特訓比率・回帰・一般化検査・手動更新の入口を検証する], 依存: [kadoka_training_center] }
+  add_executable(kadoka_training_center_test tests/training_center_test.cpp)
+  target_link_libraries(kadoka_training_center_test PRIVATE kadoka_training_center)
+  add_test(NAME kadoka_training_center_test COMMAND kadoka_training_center_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
