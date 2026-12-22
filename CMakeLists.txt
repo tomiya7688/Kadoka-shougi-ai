@@ -484,6 +484,13 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_yukimura: 雪の村の死神ユキムラ（Issue #305）の疎特徴NNUE（差分更新・整数推論）、時間帯別αβ選択、第0世代の学習、公式 manifest を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_yukimura tools/yukimura/src/yukimura.cpp)
+
+target_include_directories(kadoka_shogi_yukimura PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yukimura/include)
+
+target_link_libraries(kadoka_shogi_yukimura PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
@@ -535,6 +542,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
+
+  # { 責務: [kadoka_yukimura_test: ユキムラの差分更新と全再計算の一致、保存形式、応答時間の帯、合法手、学習の損失低下、manifest を検証する], 依存: [kadoka_shogi_yukimura] }
+  add_executable(kadoka_yukimura_test tests/yukimura_test.cpp)
+  target_link_libraries(kadoka_yukimura_test PRIVATE kadoka_shogi_yukimura)
+  add_test(NAME kadoka_yukimura_test COMMAND kadoka_yukimura_test)
 
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
