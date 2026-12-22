@@ -7,6 +7,7 @@
 #include <cmath>
 #include <functional>
 #include <iostream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -649,6 +650,83 @@ void test_league_ingestion() {
     require(model.total_observations() == 3, "a rejected ingestion must leave the model unchanged");
 }
 
+// {
+//   責務: [test_holdout: held-out の分割と予測精度の評価、事前強さの選択を固定の標本で検証する],
+//   処理: [1: 決定的な分割と不正な間隔の拒否を確かめる] [2: 実際の応手の確率の負の対数と一致・信頼度を確かめる] [3: 不正な標本と空の入力の拒否を確かめる] [4: 事前強さの選択が候補の中で損失最小のものになることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待が外れたらruntime_error]
+// }
+void test_holdout() {
+    using kadoka::trap_mouse::evaluate_holdout_prediction;
+    using kadoka::trap_mouse::HeldoutReply;
+    using kadoka::trap_mouse::is_holdout_sample;
+    using kadoka::trap_mouse::KifuReplyObservation;
+    using kadoka::trap_mouse::OpponentModel;
+    using kadoka::trap_mouse::OpponentModelConfig;
+    using kadoka::trap_mouse::select_prior_strength;
+
+    // 5件に1件を held-out にする（0, 5 が held-out）。
+    require(is_holdout_sample(0, 5) && !is_holdout_sample(1, 5) && is_holdout_sample(5, 5),
+            "every fifth sample must be held out");
+    expect_invalid([] { (void)is_holdout_sample(0, 0); }, "a zero holdout interval must be rejected");
+
+    OpponentModel model;
+    model.observe("p", "a", 3);
+    model.observe("p", "b");
+    const std::vector<std::string> legal = {"a", "b"};
+    const auto prediction = model.predict("p", legal);
+
+    const std::vector<HeldoutReply> heldout = {{"p", legal, "a"}, {"p", legal, "b"}};
+    const auto score = evaluate_holdout_prediction(model, heldout);
+    const double expected_loss = (-std::log(prediction.probabilities[0]) - std::log(prediction.probabilities[1])) / 2.0;
+    require(score.count == 2 && near(score.mean_log_loss, expected_loss),
+            "held-out loss must be the mean negative log probability of the actual replies");
+    require(near(score.top1_accuracy, 0.5), "top-1 accuracy must count only the matching most likely reply");
+    require(near(score.mean_confidence, prediction.confidence), "mean confidence must follow the prediction");
+    require(evaluate_holdout_prediction(model, std::span<const HeldoutReply>{}).count == 0,
+            "an empty held-out set must score zero samples");
+
+    // 合法応手に無い実際の応手と、合法応手が空の標本は拒否する。
+    const std::vector<HeldoutReply> outside = {{"p", legal, "z"}};
+    expect_invalid([&] { (void)evaluate_holdout_prediction(model, outside); },
+                   "an actual reply outside the legal replies must be rejected");
+    const std::vector<HeldoutReply> no_legal = {{"p", {}, "a"}};
+    expect_invalid([&] { (void)evaluate_holdout_prediction(model, no_legal); },
+                   "a sample without legal replies must be rejected");
+
+    // 事前強さの選択は候補の中で held-out の損失が最小のものを返す。
+    const std::vector<KifuReplyObservation> training = {{"p", "a"}, {"p", "a"}, {"p", "a"}, {"p", "b"}};
+    const std::vector<double> candidates = {0.5, 2.0, 8.0};
+    const OpponentModelConfig chosen = select_prior_strength(OpponentModelConfig{}, training, heldout, candidates);
+    double best_loss = 0.0;
+    bool best_found = false;
+    for (const double candidate : candidates) {
+        OpponentModelConfig config;
+        config.prior_strength = candidate;
+        OpponentModel tuned(config);
+        for (const auto& observation : training)
+            tuned.observe(observation.position_key, observation.reply_id, 1);
+        const double loss = evaluate_holdout_prediction(tuned, heldout).mean_log_loss;
+        if (!best_found || loss < best_loss) {
+            best_loss = loss;
+            best_found = true;
+        }
+    }
+    OpponentModel check(chosen);
+    for (const auto& observation : training)
+        check.observe(observation.position_key, observation.reply_id, 1);
+    require(near(evaluate_holdout_prediction(check, heldout).mean_log_loss, best_loss),
+            "the selected prior strength must have the lowest held-out loss");
+    require(chosen.prior_strength == 0.5 || chosen.prior_strength == 2.0 || chosen.prior_strength == 8.0,
+            "the selected prior strength must come from the candidates");
+    expect_invalid([&] { (void)select_prior_strength(OpponentModelConfig{}, training, heldout, {}); },
+                   "empty prior strength candidates must be rejected");
+    expect_invalid([&] { (void)select_prior_strength(OpponentModelConfig{}, training, {}, candidates); },
+                   "an empty held-out set must be rejected");
+}
+
 int main() {
     try {
         test_generation();
@@ -658,6 +736,7 @@ int main() {
         test_opponent_model();
         test_league();
         test_league_ingestion();
+        test_holdout();
         test_pipeline();
     } catch (const std::exception& error) {
         std::cerr << "trap_mouse_test failed: " << error.what() << '\n';

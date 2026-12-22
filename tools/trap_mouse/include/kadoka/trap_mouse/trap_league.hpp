@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace kadoka::trap_mouse {
 
@@ -110,5 +111,67 @@ struct TrapMouseManifest {
 //   エラー: [不正な設定や重複の登録は invalid_argument]
 // }
 best::ParticipantId register_trap_mouse(best::ParticipantRegistry& registry, const TrapMouseManifest& manifest);
+
+// {
+//   責務: [kHoldoutProbabilityFloor: held-out 評価で実際の応手の確率の下限（対数の発散を防ぐ）],
+//   補足: [仮の値（#307）。リーグ対局の評価で見直す]
+// }
+inline constexpr double kHoldoutProbabilityFloor = 1e-6; // 仮の値（#307）
+
+// {
+//   責務: [HeldoutReply: held-out の標本1件（局面・合法応手・実際に指された応手）を表す],
+//   フィールド: [position_key: 局面キー] [legal_replies: 合法応手の ID の列] [actual_reply: 実際に指された応手の ID（legal_replies に含まれること）]
+// }
+struct HeldoutReply {
+    std::string position_key;
+    std::vector<std::string> legal_replies;
+    std::string actual_reply;
+};
+
+// {
+//   責務: [HoldoutScore: held-out 評価の結果（予測精度の指標）を表す],
+//   フィールド: [count: 評価した標本数] [mean_log_loss: 実際の応手の予測確率の負の対数の平均（小さいほど良い）] [top1_accuracy: 最大確率の応手が実際の応手と一致した割合] [mean_confidence: 予測の信頼度の平均]
+//   補足: [count が0の時は全て0]
+// }
+struct HoldoutScore {
+    std::size_t count = 0;
+    double mean_log_loss = 0.0;
+    double top1_accuracy = 0.0;
+    double mean_confidence = 0.0;
+};
+
+// {
+//   責務: [is_holdout_sample: 標本の番号から held-out に回すかを決める（番号の決定的な分割）],
+//   処理: [1: holdout_every が0なら拒否する] [2: 番号を holdout_every で割った余りが0なら held-out とする],
+//   引数: [sample_index: 標本の番号] [holdout_every: 何件に1件を held-out にするか（1以上）],
+//   戻り値: [held: held-out に回すならtrue],
+//   副作用: [なし],
+//   エラー: [holdout_every が0ならinvalid_argument]
+// }
+[[nodiscard]] bool is_holdout_sample(std::size_t sample_index, std::size_t holdout_every);
+
+// {
+//   責務: [evaluate_holdout_prediction: 学習済みの予測器を held-out の実際の応手で評価し、予測精度の指標を返す],
+//   処理: [1: 各標本の合法応手と実際の応手を検証する] [2: 予測確率を求め、実際の応手の確率（下限で切る）の負の対数を集計する] [3: 最大確率の応手の一致と信頼度を集計する] [4: 件数で平均する],
+//   引数: [model: 評価する予測器（変更しない）] [heldout: held-out の標本の列],
+//   戻り値: [score: 予測精度の指標（件数0なら全て0）],
+//   副作用: [なし],
+//   エラー: [合法応手が空、または実際の応手が合法応手に無い標本があればinvalid_argument]
+// }
+[[nodiscard]] HoldoutScore evaluate_holdout_prediction(const OpponentModel& model,
+                                                       std::span<const HeldoutReply> heldout);
+
+// {
+//   責務: [select_prior_strength: 候補の事前強さのうち held-out の平均負対数尤度が最小のものを選ぶ（リーグ対局の観測で調整する入口）],
+//   処理: [1: 候補と held-out を検証する] [2: 候補ごとに、基礎の設定の事前強さを入れた新しい予測器へ学習の観測を投入し、held-out を評価する] [3: 平均負対数尤度が最小の候補を選ぶ（同点は先）],
+//   引数: [base: 基礎の予測設定（prior_strength は候補で置き換える）] [training: 学習の観測（棋譜から読んだもの）] [heldout: 評価に使う held-out の標本] [candidates: 事前強さの候補（正の有限値）],
+//   戻り値: [config: 選んだ事前強さを入れた予測設定],
+//   副作用: [なし],
+//   エラー: [候補が空・非正・非有限、held-out が空、または不正な観測・標本があればinvalid_argument]
+// }
+[[nodiscard]] OpponentModelConfig select_prior_strength(OpponentModelConfig base,
+                                                        std::span<const KifuReplyObservation> training,
+                                                        std::span<const HeldoutReply> heldout,
+                                                        std::span<const double> candidates);
 
 } // namespace kadoka::trap_mouse

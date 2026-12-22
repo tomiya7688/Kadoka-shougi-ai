@@ -1,5 +1,6 @@
 #include "kadoka/trap_mouse/trap_league.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <span>
@@ -187,6 +188,103 @@ best::ParticipantId register_trap_mouse(best::ParticipantRegistry& registry, con
     const best::ParticipantId id = participant.id;
     registry.register_participant(std::move(participant));
     return id;
+}
+
+// {
+//   責務: [is_holdout_sample: 標本の番号から held-out に回すかを決める（番号の決定的な分割）],
+//   処理: [1: holdout_every が0なら拒否する] [2: 番号を holdout_every で割った余りが0なら held-out とする],
+//   引数: [sample_index: 標本の番号] [holdout_every: 何件に1件を held-out にするか（1以上）],
+//   戻り値: [held: held-out に回すならtrue],
+//   副作用: [なし],
+//   エラー: [holdout_every が0ならinvalid_argument]
+// }
+bool is_holdout_sample(const std::size_t sample_index, const std::size_t holdout_every) {
+    if (holdout_every == 0)
+        throw std::invalid_argument("holdout_every must be 1 or more");
+    return sample_index % holdout_every == 0;
+}
+
+// {
+//   責務: [evaluate_holdout_prediction: 学習済みの予測器を held-out の実際の応手で評価し、予測精度の指標を返す],
+//   処理: [1: 各標本の合法応手と実際の応手を検証する] [2: 予測確率を求め、実際の応手の確率（下限で切る）の負の対数を集計する] [3: 最大確率の応手の一致と信頼度を集計する] [4: 件数で平均する],
+//   引数: [model: 評価する予測器（変更しない）] [heldout: held-out の標本の列],
+//   戻り値: [score: 予測精度の指標（件数0なら全て0）],
+//   副作用: [なし],
+//   エラー: [合法応手が空、または実際の応手が合法応手に無い標本があればinvalid_argument]
+// }
+HoldoutScore evaluate_holdout_prediction(const OpponentModel& model, const std::span<const HeldoutReply> heldout) {
+    HoldoutScore score;
+    if (heldout.empty())
+        return score;
+    double log_loss_sum = 0.0;
+    double confidence_sum = 0.0;
+    std::size_t hits = 0;
+    for (const auto& sample : heldout) {
+        if (sample.legal_replies.empty())
+            throw std::invalid_argument("held-out sample must have legal replies");
+        const auto found = std::find(sample.legal_replies.begin(), sample.legal_replies.end(), sample.actual_reply);
+        if (found == sample.legal_replies.end())
+            throw std::invalid_argument("actual reply must be one of the legal replies");
+        const OpponentPrediction prediction = model.predict(sample.position_key, sample.legal_replies);
+
+        const std::size_t actual = static_cast<std::size_t>(found - sample.legal_replies.begin());
+        const double actual_probability = std::max(prediction.probabilities[actual], kHoldoutProbabilityFloor);
+        log_loss_sum += -std::log(actual_probability);
+
+        // 最大確率の応手（同点は先）と実際の応手が一致したかを数える。
+        std::size_t best = 0;
+        for (std::size_t i = 1; i < prediction.probabilities.size(); ++i) {
+            if (prediction.probabilities[i] > prediction.probabilities[best])
+                best = i;
+        }
+        if (best == actual)
+            ++hits;
+        confidence_sum += prediction.confidence;
+    }
+    const auto count = static_cast<double>(heldout.size());
+    score.count = heldout.size();
+    score.mean_log_loss = log_loss_sum / count;
+    score.top1_accuracy = static_cast<double>(hits) / count;
+    score.mean_confidence = confidence_sum / count;
+    return score;
+}
+
+// {
+//   責務: [select_prior_strength: 候補の事前強さのうち held-out の平均負対数尤度が最小のものを選ぶ（リーグ対局の観測で調整する入口）],
+//   処理: [1: 候補と held-out を検証する] [2: 候補ごとに、基礎の設定の事前強さを入れた新しい予測器へ学習の観測を投入し、held-out を評価する] [3: 平均負対数尤度が最小の候補を選ぶ（同点は先）],
+//   引数: [base: 基礎の予測設定] [training: 学習の観測] [heldout: 評価に使う held-out の標本] [candidates: 事前強さの候補],
+//   戻り値: [config: 選んだ事前強さを入れた予測設定],
+//   副作用: [なし],
+//   エラー: [候補が空・非正・非有限、held-out が空、または不正な観測・標本があればinvalid_argument]
+// }
+OpponentModelConfig select_prior_strength(OpponentModelConfig base,
+                                          const std::span<const KifuReplyObservation> training,
+                                          const std::span<const HeldoutReply> heldout,
+                                          const std::span<const double> candidates) {
+    if (candidates.empty())
+        throw std::invalid_argument("prior strength candidates must not be empty");
+    if (heldout.empty())
+        throw std::invalid_argument("held-out samples must not be empty");
+    for (const double candidate : candidates) {
+        if (!std::isfinite(candidate) || candidate <= 0.0)
+            throw std::invalid_argument("prior strength candidate must be positive and finite");
+    }
+
+    double best_loss = 0.0;
+    OpponentModelConfig best = base;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        OpponentModelConfig config = base;
+        config.prior_strength = candidates[i];
+        OpponentModel model(config);
+        for (const auto& observation : training)
+            model.observe(observation.position_key, observation.reply_id, 1);
+        const double loss = evaluate_holdout_prediction(model, heldout).mean_log_loss;
+        if (i == 0 || loss < best_loss) {
+            best_loss = loss;
+            best = config;
+        }
+    }
+    return best;
 }
 
 } // namespace kadoka::trap_mouse

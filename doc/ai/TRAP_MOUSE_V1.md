@@ -133,6 +133,22 @@
 - 決定: 範囲（`max_robust_drop_min/max`・`confidence_min/max`）と刻み幅は仮の値（#307）で、リーグ対局の結果で見直す（承認: 主担当 / 承認日: 2026-12-22）。
 - 決定: 対局数が `min_samples` 未満なら、許容上限と閾値も変えない（承認: 主担当 / 承認日: 2026-12-22）。
 
+## 段階2: 予測精度の held-out 評価と事前強さの調整の入口
+
+- 目的: 相手応手分布の予測が未知の棋譜でどれだけ当たるかを held-out の標本で測り、リーグ対局の観測を増やすたびに事前強さ（`prior_strength`）を自動で選び直せる入口を作ります。
+- 実装: `tools/trap_mouse/include/kadoka/trap_mouse/trap_league.hpp` の `is_holdout_sample`、`evaluate_holdout_prediction`、`select_prior_strength`、`HeldoutReply`、`HoldoutScore`、`kHoldoutProbabilityFloor`（ライブラリ `kadoka_shogi_trap_mouse_league`）。
+- 承認: 主担当 / 承認日: 2026-12-22
+
+決定:
+
+- 決定: held-out の分割は番号の決定的な分割（`sample_index % holdout_every == 0` を held-out）とする。乱数を使わないので、同じ棋譜からは同じ分割になる（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: 予測精度の指標は、実際の応手の予測確率の負の対数の平均（`mean_log_loss`、小さいほど良い）、最大確率の応手の一致率（`top1_accuracy`）、信頼度の平均とする（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: 実際の応手の確率が0に近い時の対数の発散を防ぐため、確率を `kHoldoutProbabilityFloor`（1e-6、仮の値 #307）で下から切る（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: `select_prior_strength` は候補の事前強さごとに学習し直し、held-out の平均負対数尤度が最小の候補を選ぶ（同点は先）。候補の値は呼び出し側が渡す仮の値とし、リーグ対局の観測の増加に合わせて選び直す（承認: 主担当 / 承認日: 2026-12-22）。
+- 決定: 不正な標本（合法応手が空、実際の応手が合法応手に無い）と空の held-out は拒否する（承認: 主担当 / 承認日: 2026-12-22）。
+
+未完了（#307）: held-out の相手での実測、対局結果による自動調整の定期実行、`select_prior_strength` の候補範囲の見直し。
+
 ## 欠落リスト（段階1の決定事項と未決の項目）
 
 段階1で主担当の承認のもと決めた仕様は次のとおりです。承認日は 2026-12-22 です。
@@ -144,7 +160,7 @@
 
 未決（段階2以降で扱う）:
 
-- 段階2で実装済み: 相手の応手分布を予測する General Opponent Model と checkpoint（上の段階2の節）。棋譜からの観測の投入は段階2で入口を実装済み。未完了: 予測精度の評価（held-out 評価の入口は下の節）。
+- 段階2で実装済み: 相手の応手分布を予測する General Opponent Model と checkpoint（上の段階2の節）。棋譜からの観測の投入は段階2で入口を実装済み。予測精度の評価の入口は実装済み（下の held-out の節）。未完了: 実際の相手での実測。
 - 段階2で実装済み: 公式個体の AI Pool 登録と、リーグ対局から `TrapLeagueStats` を集計する関数（上の段階2の節）。段階2で入口を実装済み（`collect_trap_match_record` と `ingest_kifu_observations`、試験は固定の結果）。未完了: 対局を実行して結果を渡すループへの組み込み（#307）。
 - 段階2で純粋な接続処理を実装済み（上の段階2の節）。段階2で実装済み: 探索側で根の手ごとの基礎評価と応手後の評価を求める `evaluate_root_replies`（上の接続の節）。未完了: その評価を候補へ変換する部分（#307）。
 - 段階2で実装済み: max_robust_drop と信頼度の閾値の自動調整（上の段階2の節）。未完了: 対局結果による目標値（`target_failure_rate`）の見直しと、Adaptive risk（優勢・劣勢・時間切迫による許容量の変更）。
