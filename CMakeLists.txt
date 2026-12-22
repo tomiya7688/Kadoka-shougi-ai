@@ -528,7 +528,8 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_obake_maru: おばけ まる（#203）の不完全な局所推論エンジンを提供する。自前の移動知識で候補を作り、局所採点と有限予算の果物の思考を行う], 依存: [kadoka_shogi_core] }
-add_library(kadoka_shogi_obake_maru engines/obake_maru/src/obake_maru.cpp engines/obake_maru/src/maru_record.cpp)
+add_library(kadoka_shogi_obake_maru engines/obake_maru/src/obake_maru.cpp engines/obake_maru/src/maru_record.cpp
+                                   engines/obake_maru/src/maru_tuning.cpp)
 
 target_include_directories(kadoka_shogi_obake_maru PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engines/obake_maru/include)
 
@@ -544,6 +545,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_obake_maru_runtime_test tests/obake_maru_runtime_test.cpp)
   target_link_libraries(kadoka_obake_maru_runtime_test PRIVATE kadoka_shogi_obake_maru)
   add_test(NAME kadoka_obake_maru_runtime_test COMMAND kadoka_obake_maru_runtime_test)
+
+  # { 責務: [kadoka_obake_maru_tuning_test: まるの目的値・集計・リーグ反復による係数の自動調整・headless 対局の集計を検証する], 依存: [kadoka_shogi_obake_maru] }
+  add_executable(kadoka_obake_maru_tuning_test tests/obake_maru_tuning_test.cpp)
+  target_link_libraries(kadoka_obake_maru_tuning_test PRIVATE kadoka_shogi_obake_maru)
+  add_test(NAME kadoka_obake_maru_tuning_test COMMAND kadoka_obake_maru_tuning_test)
 endif()
 
 if(BUILD_TESTING)
