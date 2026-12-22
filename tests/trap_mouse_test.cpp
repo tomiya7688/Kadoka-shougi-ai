@@ -2,6 +2,7 @@
 #include "kadoka/trap_mouse/opponent_model.hpp"
 #include "kadoka/trap_mouse/trap_league.hpp"
 #include "kadoka/trap_mouse/trap_mouse.hpp"
+#include "kadoka/trap_mouse/trap_pipeline.hpp"
 
 #include <cmath>
 #include <functional>
@@ -473,6 +474,81 @@ void test_league() {
     expect_invalid([&] { register_trap_mouse(pool, blank); }, "empty model version must be rejected");
 }
 
+// {
+//   責務: [test_pipeline: 基礎エンジンの候補と相手予測を罠の選択へ渡す一連の処理と、先後の揃えを検証する],
+//   処理: [1: 予測の分布と評価の組み合わせを確かめる] [2: 信頼度に応じて罠と取消が選ばれることを確かめる] [3: 後手番で同じ結果になることを確かめる] [4: 空の候補と不正な入力を確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と異なればruntime_error]
+// }
+void test_pipeline() {
+    using kadoka::trap_mouse::choose_trap_move;
+    using kadoka::trap_mouse::make_reply_distribution;
+    using kadoka::trap_mouse::OpponentModel;
+    using kadoka::trap_mouse::TrapMoveRequest;
+
+    // 相手予測の確率を評価と組み合わせる。
+    OpponentModel model;
+    model.observe("p", "a", 3);
+    model.observe("p", "b", 1);
+    const std::vector<std::string> legal{"a", "b"};
+    const auto prediction = model.predict("p", legal);
+    const std::vector<double> values{0.9, 0.6};
+    const auto replies = make_reply_distribution(prediction, values);
+    require(replies.size() == 2 && near(replies[0].value, 0.9) &&
+                near(replies[1].probability, prediction.probabilities[1]),
+            "reply distribution pairs values with predicted probabilities");
+    expect_invalid([&] { (void)make_reply_distribution(prediction, std::vector<double>{0.9}); },
+                   "value count mismatch must be rejected");
+    expect_invalid([&] { (void)make_reply_distribution(prediction, std::vector<double>{0.9, std::nan("")}); },
+                   "NaN reply value must be rejected");
+
+    // a は基礎評価が最大だが、応手が悪い。b は基礎評価が少し低いが、相手が必ず最善を指す形ではない。
+    // 候補 c は詰み誘発なので除外される。
+    const std::vector<TrapCandidateInput> lines = {
+        {"a", 1.0, {{0.9, 0.5}, {0.6, 0.5}}, false, false},
+        {"b", 0.9, {{1.0, 1.0}}, false, false},
+        {"c", 1.2, {{1.0, 1.0}}, true, false},
+    };
+    TrapMoveRequest request;
+    request.base_lines = lines;
+    request.mover_is_black = true;
+    request.model_confidence = 1.0;
+    const auto trapped = choose_trap_move(request);
+    require(trapped.candidates.size() == 2, "forced-loss lines are removed before the choice");
+    require(trapped.decision.index.has_value() && trapped.candidates[*trapped.decision.index].move_id == "b" &&
+                trapped.decision.is_trap,
+            "a confident model chooses the trap move");
+
+    // 信頼度が0なら罠を取り消し、baseline（a）へ戻す。
+    request.model_confidence = 0.0;
+    const auto cancelled = choose_trap_move(request);
+    require(cancelled.decision.index.has_value() && cancelled.candidates[*cancelled.decision.index].move_id == "a" &&
+                !cancelled.decision.is_trap,
+            "an unconfident model returns to the baseline");
+
+    // 後手番では保存時の視点を反転して同じ判断になる。
+    std::vector<TrapCandidateInput> saved = lines;
+    for (TrapCandidateInput& line : saved) {
+        line.robust_value = -line.robust_value;
+        for (ReplyEvaluation& reply : line.replies)
+            reply.value = -reply.value;
+    }
+    TrapMoveRequest white = request;
+    white.base_lines = saved;
+    white.mover_is_black = false;
+    white.model_confidence = 1.0;
+    const auto mirrored = choose_trap_move(white);
+    require(mirrored.decision.index.has_value() && mirrored.candidates[*mirrored.decision.index].move_id == "b",
+            "saved values are oriented to the mover before the choice");
+
+    // 候補が無い時は選べる手が無い。
+    TrapMoveRequest empty;
+    const auto none = choose_trap_move(empty);
+    require(!none.decision.index.has_value() && none.candidates.empty(), "no candidates give no move");
+}
+
 } // namespace
 
 int main() {
@@ -483,6 +559,7 @@ int main() {
         test_weight_update();
         test_opponent_model();
         test_league();
+        test_pipeline();
     } catch (const std::exception& error) {
         std::cerr << "trap_mouse_test failed: " << error.what() << '\n';
         return 1;

@@ -704,9 +704,10 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
-# { 責務: [kadoka_shogi_trap_mouse: トラップネズミ（#307）の罠候補生成・信頼度つき効用・安全フィルタ・重み更新と、相手応手分布の予測（General Opponent Model）・checkpointを純粋ロジックで提供する], 依存: [標準ライブラリのみ] }
+# { 責務: [kadoka_shogi_trap_mouse: トラップネズミ（#307）の罠候補生成・信頼度つき効用・安全フィルタ・重み更新と、相手応手分布の予測（General Opponent Model）・checkpoint・基礎候補と予測を罠の選択へ渡す処理を純粋ロジックで提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_trap_mouse tools/trap_mouse/src/trap_mouse.cpp
-                                  tools/trap_mouse/src/opponent_model.cpp)
+                                  tools/trap_mouse/src/opponent_model.cpp
+                                  tools/trap_mouse/src/trap_pipeline.cpp)
 
 target_include_directories(kadoka_shogi_trap_mouse PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trap_mouse/include)
 
