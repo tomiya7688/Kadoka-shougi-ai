@@ -322,7 +322,8 @@ add_dependencies(kadoka_shogi_relabeler kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_relabeler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/relabeler/include)
 
-target_link_libraries(kadoka_shogi_relabeler PUBLIC kadoka_shogi_runtime kadoka_shogi_best_manifest)
+target_link_libraries(kadoka_shogi_relabeler PUBLIC kadoka_shogi_runtime kadoka_shogi_best_manifest
+                                                    kadoka_shogi_rating_store)
 
 # { 責務: [kadoka_shogi_priority_sampler: 再評価候補を重み付きで選ぶ], 依存: [kadoka_shogi_confidence_scorer] [kadoka_shogi_relabeler] }
 add_library(kadoka_shogi_priority_sampler tools/priority_sampler/src/priority_sampler.cpp)
