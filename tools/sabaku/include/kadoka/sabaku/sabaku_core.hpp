@@ -167,4 +167,15 @@ struct TuningUpdate {
 [[nodiscard]] TuningUpdate update_parameter(const TuningParameter& parameter, const AbObservation& observation,
                                             const TuningPolicy& policy);
 
+// {
+//   責務: [calibrate_policy: 全サイクルの累積 A/B 実測から採否の基準（最少対局数・採用の余裕）を更新する。候補勝率が0.5のときの標準誤差 0.5/√N を採用の余裕とし、その余裕に見合う対局数を最少対局数とする。どちらも境界内に収める（#304）],
+//   処理: [1: 現在の基準を検査する] [2: 累積対局数が0なら現在の基準を返す] [3: 余裕を 0.5/√N にし境界に収める]
+//         [4: 最少対局数を 0.25/余裕² の四捨五入にし境界に収める],
+//   引数: [current: 現在の基準] [cumulative: 全サイクルの累積集計],
+//   戻り値: [policy: 更新後の基準],
+//   副作用: [なし（呼び出し側が学習状態として保存する）],
+//   エラー: [現在の余裕が範囲外、または最少対局数が0なら invalid_argument]
+// }
+[[nodiscard]] TuningPolicy calibrate_policy(const TuningPolicy& current, const AbObservation& cumulative);
+
 } // namespace kadoka::sabaku

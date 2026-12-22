@@ -89,14 +89,30 @@
 
 - 承認: 主担当 / 承認日: 2026-12-22
 - 実装: `tools/sabaku/adapter/include/kadoka/sabaku/sabaku_checkpoint.hpp`（`kadoka_shogi_sabaku_checkpoint`）。保存先は `tools/checkpoint_manager` の `CheckpointManager` です。
-- 学習状態: `TuningState`（調整する設定と完了サイクル数）を checkpoint の `weights` に UTF-8 テキストで書きます。数値は hexfloat で丸めなく保存します。段階3では調整値だけを学習状態とします。モデル重みの保存は段階2以降の学習接続で扱います。
-- 互換性: `training_config_hash` は `TuningPolicy`（最少対局数と採用の余裕）の hash、`dataset_version` は `sabaku_league_v1` です。基準が違う checkpoint は読みません。
+- 学習状態: `TuningState`（調整する設定・完了サイクル数・現在の採否の基準・全サイクルの累積集計）を checkpoint の `weights` に UTF-8 テキストで書きます。数値は hexfloat で丸めなく保存します（版は `kadoka.sabaku.tuning.v2`）。モデル重みの保存は段階2以降の学習接続で扱います。
+- 互換性: `training_config_hash` は呼び出し側が渡す互換性の基準（初期値の `TuningPolicy`）の hash、`dataset_version` は `sabaku_league_v1` です。基準が違う checkpoint は読みません。実測で変わる採否の基準は学習状態の中に保存するため、互換性の hash には入れません（段階3追補を参照）。
 - 1サイクルの保存（`run_and_save_cycle`）:
+  1. 対局数が現在の最少対局数（`TuningState::policy.min_games`）以上か検査する。未満なら例外にし、保存しない。
   1. `run_league_cycle` で guided search と自己対局を交互に行い、`update_parameter` で採否を決める。
-  1. 次の学習状態を `save_latest` で保存する。metrics は対局数・候補勝率・採否・設定値を入れる。
+  1. 累積集計に今サイクルの集計を足し、`calibrate_policy` で次の採否の基準を決める。
+  1. 次の学習状態を `save_latest` で保存する。metrics は対局数・候補勝率・採否・設定値・更新後の最少対局数と採用の余裕を入れる。
   1. 採用（Adopt）のときだけ、候補勝率を指標に `consider_best` で best を更新する（`lower_is_better` は false）。保留（Hold）では best を更新しない。
 - 再開: `resume_from_latest` は latest があればそこから `TuningState` を読みます。無ければ空を返します。
-- 検証: `kadoka_sabaku_checkpoint_test`（符号化の丸めなし往復、採用時の latest・best、保留時に best を作らないこと、基準違いの拒否、空からの再開、不正な符号化の拒否）。
+- 検証: `kadoka_sabaku_checkpoint_test`（符号化の丸めなし往復と基準・累積集計の往復、採用時の latest・best、保留時に best を作らないこと、基準違いの拒否、最少対局数未満の拒否、空からの再開、不正な符号化の拒否）。
+
+## 段階3追補: 採否の基準の実測更新（min_games・adopt_margin）
+
+- 承認: 主担当 / 承認日: 2026-12-22
+- 実装: `tools/sabaku/include/kadoka/sabaku/sabaku_core.hpp` の `calibrate_policy`。checkpoint 側は `run_and_save_cycle` が累積集計から呼びます。
+- 初期値: `min_games` = 200、`adopt_margin` = 0.02（#304）。初期値は最初のサイクルの前だけ使い、実測が1サイクル分たまった時点から更新します。
+- 更新式（#304）:
+  - 累積対局数を N、候補勝率が0.5のときの標準誤差を 0.5/√N とする。
+  - 採用の余裕 = 標準誤差を下限 0.005・上限 0.1 に収めた値。
+  - 最少対局数 = 0.25/余裕² を四捨五入し、下限 50・上限 1000 に収めた値。余裕が1標準誤差になる対局数に対応します。
+- 境界の理由: 対局数が増えても基準が暴走しないように、余裕と最少対局数に上下限を置きます。境界の値（0.005・0.1・50・1000）も #304 の初期値で、実測の結果を見て主担当が見直します。
+- 順序: 1サイクルの採否は、その時点の基準で決めます。更新後の基準は次のサイクルから使います。
+- 検証: `kadoka_sabaku_core_test`（対局なしの据え置き、200局での余裕と最少対局数、境界、不正な基準の拒否）、`kadoka_sabaku_checkpoint_test`（更新後の基準の保存と符号化の往復）。
+- 未完了: 境界の値（0.005・0.1・50・1000）の見直しは、実測が十分たまった後に主担当が行います。モデル重みとの同時保存は段階4以降です。
 
 ## 段階3追補: 対局 callback の接続（Runtime）
 
@@ -112,6 +128,5 @@
 - 千日手・連続王手の判定を探索の中で使う統合（段階2は #217 の互換アダプタで受けるだけで、履歴は使わない）。
 - 固定条件の対局ベンチマーク。同一 compute 条件、matchup matrix、最悪相手層の退行 gate。
 - 強さの候補10項目の A/B による採否（順序は段階4で決める）。
-- `min_games`（200）と `adopt_margin`（0.02）の実測による更新。
 - periodic checkpoint の保持（retention）と、モデル重みの checkpoint 接続。
 - 採用条件の既存制約一覧と、exploitability 系指標の定義（厳密な exploitability とは呼ばない）。

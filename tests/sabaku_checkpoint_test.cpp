@@ -13,6 +13,7 @@
 
 namespace {
 
+using kadoka::sabaku::AbObservation;
 using kadoka::sabaku::decode_tuning_state;
 using kadoka::sabaku::encode_tuning_state;
 using kadoka::sabaku::GameOutcome;
@@ -55,6 +56,8 @@ TuningState make_state() {
     state.parameter.max_value = 1.0;
     state.parameter.step = 0.1;
     state.cycle = 0;
+    state.policy.min_games = 4;
+    state.policy.adopt_margin = 0.02;
     return state;
 }
 
@@ -101,11 +104,18 @@ void test_state_round_trip() {
     state.parameter.value = 0.1 + 0.2;
     state.parameter.step = 1.0 / 3.0;
     state.cycle = 42;
+    state.policy.min_games = 37;
+    state.policy.adopt_margin = 1.0 / 7.0;
+    state.evidence = kadoka::sabaku::AbObservation{3, 2, 1};
     const TuningState restored = decode_tuning_state(encode_tuning_state(state));
     require(restored.parameter.value == state.parameter.value, "value must round trip exactly");
     require(restored.parameter.step == state.parameter.step, "step must round trip exactly");
     require(restored.parameter.name == state.parameter.name, "name must round trip");
     require(restored.cycle == 42, "cycle must round trip");
+    require(restored.policy.min_games == 37, "min_games must round trip");
+    require(restored.policy.adopt_margin == state.policy.adopt_margin, "adopt_margin must round trip exactly");
+    require(restored.evidence.wins == 3 && restored.evidence.losses == 2 && restored.evidence.draws == 1,
+            "the cumulative evidence must round trip");
 }
 
 // {
@@ -130,6 +140,32 @@ void test_adopt_saves_latest_and_best(const std::filesystem::path& root) {
     require(loaded.parameter.value == next.parameter.value, "the latest checkpoint must hold the adopted value");
     const auto resumed = resume_from_latest(manager, make_policy());
     require(resumed.has_value() && resumed->cycle == 1, "resume must continue from the latest checkpoint");
+    require(next.evidence.wins == 4 && next.evidence.losses == 0, "the evidence must add this cycle");
+    require(next.policy.min_games == 50 && next.policy.adopt_margin == 0.1,
+            "a 4-game cycle must calibrate the policy to the bounds");
+    require(loaded.policy.min_games == next.policy.min_games, "the calibrated policy must be saved");
+}
+
+// {
+//   責務: [test_min_games_is_enforced: 対局数が最少対局数に満たないサイクルを拒否し、保存しないことを検査する],
+//   処理: [1: 最少対局数を5にした状態で4局のサイクルを行い、例外になることを確かめる] [2: latest が作られないことを確かめる],
+//   引数: [root: 作業ディレクトリ],
+//   戻り値: [],
+//   副作用: [作業ディレクトリに checkpoint を作る（拒否されたら作らない）],
+//   エラー: [拒否されない・保存される場合は runtime_error]
+// }
+void test_min_games_is_enforced(const std::filesystem::path& root) {
+    CheckpointManager manager(root / "short", 2);
+    TuningState state = make_state();
+    state.policy.min_games = 5;
+    bool rejected = false;
+    try {
+        static_cast<void>(run_and_save_cycle(manager, state, make_request(GameOutcome::CandidateWin), make_policy()));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "a cycle shorter than min_games must be rejected");
+    require(!manager.latest_path().has_value(), "a rejected cycle must not save a checkpoint");
 }
 
 // {
@@ -145,6 +181,7 @@ void test_hold_keeps_value_without_best(const std::filesystem::path& root) {
     const TuningState next =
         run_and_save_cycle(manager, make_state(), make_request(GameOutcome::CandidateLoss), make_policy());
     require(next.parameter.value == 0.5, "a losing league must keep the value");
+    require(next.policy.min_games == 50, "the calibrated policy must still be saved when held");
     require(manager.latest_path().has_value(), "the latest checkpoint must still be saved");
     require(!manager.best_path().has_value(), "a held cycle must not update the best checkpoint");
 }
@@ -211,6 +248,7 @@ int main() {
         test_state_round_trip();
         test_adopt_saves_latest_and_best(root);
         test_hold_keeps_value_without_best(root);
+        test_min_games_is_enforced(root);
         test_incompatible_policy_is_rejected(root);
         test_invalid_state_is_rejected();
         std::filesystem::remove_all(root);

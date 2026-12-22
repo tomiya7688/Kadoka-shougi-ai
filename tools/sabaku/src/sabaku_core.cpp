@@ -8,6 +8,15 @@ namespace kadoka::sabaku {
 namespace {
 
 // {
+//   責務: [採否の基準を実測で更新するときの境界（#304）。実測の値をこの範囲に収め、対局数が増えても基準が暴走しないようにする],
+//   補足: [kMinAdoptMargin・kMaxAdoptMargin: 採用の余裕の下限・上限] [kMinMinGames・kMaxMinGames: 最少対局数の下限・上限]
+// }
+constexpr double kMinAdoptMargin = 0.005;
+constexpr double kMaxAdoptMargin = 0.1;
+constexpr std::size_t kMinMinGames = 50;
+constexpr std::size_t kMaxMinGames = 1000;
+
+// {
 //   責務: [splitmix64: seed から決定的な64ビット値を作り、同点候補の選択に使う],
 //   処理: [1: 状態を加算する] [2: 混合して返す],
 //   引数: [state: 内部状態（参照で更新する）],
@@ -191,6 +200,36 @@ TuningUpdate update_parameter(const TuningParameter& parameter, const AbObservat
     update.parameter.value = moved;
     update.decision = TuningDecision::Adopt;
     return update;
+}
+
+// {
+//   責務: [calibrate_policy: 全サイクルの累積 A/B 実測から採否の基準（最少対局数・採用の余裕）を更新する。候補勝率が0.5のときの標準誤差 0.5/√N を採用の余裕とし、その余裕に見合う対局数を最少対局数とする。どちらも境界内に収める（#304）],
+//   処理: [1: 現在の基準を検査する] [2: 累積対局数が0なら現在の基準を返す] [3: 余裕を 0.5/√N にし境界に収める]
+//         [4: 最少対局数を 0.25/余裕² の四捨五入にし境界に収める],
+//   引数: [current: 現在の基準] [cumulative: 全サイクルの累積集計],
+//   戻り値: [policy: 更新後の基準],
+//   副作用: [なし（呼び出し側が学習状態として保存する）],
+//   エラー: [現在の余裕が範囲外、または最少対局数が0なら invalid_argument]
+// }
+TuningPolicy calibrate_policy(const TuningPolicy& current, const AbObservation& cumulative) {
+    if (!std::isfinite(current.adopt_margin) || current.adopt_margin < 0.0 || current.adopt_margin >= 0.5)
+        throw std::invalid_argument("adopt_margin must be within [0, 0.5)");
+    if (current.min_games == 0)
+        throw std::invalid_argument("min_games must be at least 1");
+
+    const std::size_t games = cumulative.wins + cumulative.losses + cumulative.draws;
+    if (games == 0)
+        return current;
+
+    // 候補勝率が0.5のときの標準誤差は 0.5/√N。これを採用の余裕にして、データが増えるほど狭める
+    const double standard_error = 0.5 / std::sqrt(static_cast<double>(games));
+    TuningPolicy next;
+    next.adopt_margin = std::clamp(standard_error, kMinAdoptMargin, kMaxAdoptMargin);
+    // 余裕がちょうど1標準誤差になる対局数 (0.5/余裕)^2 を最少対局数にする
+    const double needed = std::round(0.25 / (next.adopt_margin * next.adopt_margin));
+    next.min_games = static_cast<std::size_t>(
+        std::clamp(needed, static_cast<double>(kMinMinGames), static_cast<double>(kMaxMinGames)));
+    return next;
 }
 
 } // namespace kadoka::sabaku

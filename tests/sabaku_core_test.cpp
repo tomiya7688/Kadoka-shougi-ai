@@ -12,6 +12,7 @@
 namespace {
 
 using kadoka::sabaku::AbObservation;
+using kadoka::sabaku::calibrate_policy;
 using kadoka::sabaku::CandidateMove;
 using kadoka::sabaku::opposite;
 using kadoka::sabaku::select_move;
@@ -252,6 +253,40 @@ void test_tuning_update() {
     require(draws.candidate_rate == 0.5 && draws.decision == TuningDecision::Hold, "draws must count as half");
 }
 
+// {
+//   責務: [test_policy_calibration: 累積の実測から採否の基準を更新し、境界に収めることを検査する],
+//   処理: [1: 対局が無ければ基準を変えない] [2: 200局では余裕が 0.5/√200 で最少対局数が200になる] [3: 対局が多い場合は境界に収まる]
+//         [4: 対局が少ない場合も境界に収まる] [5: 不正な現在の基準は拒否する],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致なら runtime_error]
+// }
+void test_policy_calibration() {
+    const TuningPolicy initial{200, 0.02};
+    const auto unchanged = calibrate_policy(initial, AbObservation{0, 0, 0});
+    require(unchanged.min_games == 200 && unchanged.adopt_margin == 0.02, "no games must keep the policy");
+
+    const auto at_200 = calibrate_policy(initial, AbObservation{120, 80, 0});
+    require(std::abs(at_200.adopt_margin - 0.5 / std::sqrt(200.0)) < 1e-12,
+            "the margin must be one standard error of a 0.5 rate");
+    require(at_200.min_games == 200, "the games needed for that margin must be 200");
+
+    const auto many = calibrate_policy(initial, AbObservation{20000, 20000, 0});
+    require(many.adopt_margin == 0.005 && many.min_games == 1000, "large evidence must stop at the bounds");
+
+    const auto few = calibrate_policy(initial, AbObservation{2, 2, 0});
+    require(few.adopt_margin == 0.1 && few.min_games == 50, "small evidence must stop at the other bounds");
+
+    bool rejected = false;
+    try {
+        static_cast<void>(calibrate_policy(TuningPolicy{0, 0.02}, AbObservation{1, 0, 0}));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "a policy with zero min_games must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -262,6 +297,7 @@ int main() {
         test_side_mirror();
         test_invalid_inputs();
         test_tuning_update();
+        test_policy_calibration();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
