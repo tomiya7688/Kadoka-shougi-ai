@@ -1242,6 +1242,18 @@ if(BUILD_TESTING)
   add_test(NAME mei_promotion_test COMMAND mei_promotion_test)
 endif()
 
+# { 責務: [kadoka_shogi_rosario: 十字架のロザリオ v0（事故の種類・復旧経路・復旧確率・多様性・保険の補償（CVaR 型）・無保険の尾部・保険料・InsuredScore・選択規則・telemetry）を、事故の場面を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_rosario tools/rosario/src/insurance.cpp)
+
+target_include_directories(kadoka_shogi_rosario PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rosario/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_rosario_test: 生存の下限と確信度・資源の二重計上なし・多様性・報酬の抜け道の防止・無保険の尾部・CVaR 型の集計・保険料と InsuredScore・予算・根拠なしの扱い・保険を加味した選択・不正入力の拒否・telemetry を検査する], 依存: [kadoka_shogi_rosario] }
+  add_executable(kadoka_rosario_test tests/rosario_test.cpp)
+  target_link_libraries(kadoka_rosario_test PRIVATE kadoka_shogi_rosario)
+  add_test(NAME kadoka_rosario_test COMMAND kadoka_rosario_test)
+endif()
+
 # { 責務: [kadoka_shogi_mei_core: 鳴の評価入力を Core の盤面・合法手から作り（成り候補・PromotionDelta・侵入路・圧力・効用の各項）、固定条件の着手決定と Registry 登録を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_mei_promotion, kadoka_shogi_best_manifest, kadoka_shogi_dataset_transformer] }
 add_library(kadoka_shogi_mei_core tools/mei_promotion/src/core_adapter.cpp tools/mei_promotion/src/mei_decision.cpp)
 
