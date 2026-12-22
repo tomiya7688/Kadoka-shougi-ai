@@ -1253,19 +1253,18 @@ if(BUILD_TESTING AND UNIX)
   set(KADOKA_RELEASE_E2E_REPORT "${CMAKE_BINARY_DIR}/release-e2e/report")
 
   # { 責務: [kadoka_release_stage: 配布成果物を stage へ入れる], 処理: [cmake --install を stage 指定で実行する], 引数: [なし], 戻り値: [なし], 副作用: [stage を上書きする] }
-  add_custom_target(kadoka_release_stage
+  add_custom_target(
+    kadoka_release_stage
     COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR} --prefix ${KADOKA_RELEASE_E2E_STAGE}
     COMMENT "リリース前E2E用の配布成果物を作成")
   add_dependencies(kadoka_release_stage kadoka_shogi kadoka_wire_compat kadoka_training_smoke kadoka_user_model_e2e)
 
   # 配布成果物の作成を ctest の前段として実行する（fixture で依存付け）。
-  add_test(NAME kadoka_release_stage
-           COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target kadoka_release_stage)
+  add_test(NAME kadoka_release_stage COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target kadoka_release_stage)
   set_tests_properties(kadoka_release_stage PROPERTIES FIXTURES_SETUP kadoka_release_stage LABELS release-e2e)
 
   # { 責務: [kadoka_release_e2e: 配布成果物に対するリリース前E2E検査を ctest として実行する], 処理: [run_release_e2e.sh を stage と report で実行し、release blocker があれば失敗にする], 引数: [stage: 配布成果物, report: 報告先], 戻り値: [終了コード 0 で合格、1 で不合格] }
-  add_test(NAME kadoka_release_e2e
-           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/release_e2e/run_release_e2e.sh
-                   ${KADOKA_RELEASE_E2E_STAGE} ${KADOKA_RELEASE_E2E_REPORT})
+  add_test(NAME kadoka_release_e2e COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/release_e2e/run_release_e2e.sh
+                                           ${KADOKA_RELEASE_E2E_STAGE} ${KADOKA_RELEASE_E2E_REPORT})
   set_tests_properties(kadoka_release_e2e PROPERTIES FIXTURES_REQUIRED kadoka_release_stage LABELS release-e2e)
 endif()
