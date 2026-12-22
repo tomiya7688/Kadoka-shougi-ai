@@ -1272,3 +1272,16 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_world_model_planning: まだない世界（#301）の世界モデル計画の段階1として、有限horizonの想像探索・予算・取消・同点決定・設定調整の純粋ロジックを提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_world_model_planning tools/world_model_planning/src/world_model_planner.cpp)
+
+target_include_directories(kadoka_shogi_world_model_planning
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/world_model_planning/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_world_model_planner_test: 負のミニマックス・先後反転・終局・取消・予算・根手なし・同点のseed・不正入力・設定調整を fixture で検証する], 依存: [kadoka_shogi_world_model_planning] }
+  add_executable(kadoka_world_model_planner_test tests/world_model_planner_test.cpp)
+  target_link_libraries(kadoka_world_model_planner_test PRIVATE kadoka_shogi_world_model_planning)
+  add_test(NAME kadoka_world_model_planner_test COMMAND kadoka_world_model_planner_test)
+endif()
