@@ -2,8 +2,10 @@
 #include "kadoka/tree/pure_tree.hpp"
 #include "kadoka/tree_training/tree_training_base.hpp"
 
+#include <array>
 #include <cassert>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -196,6 +198,40 @@ void invalid_tree_is_rejected() {
     expect_invalid([&] { TreeTrainingBase base(tree); });
 }
 
+// 処理: 出所の重みで view が重み付き平均になり、生統計は変わらず、不正な重みは拒否されることを確認する。
+void source_weights_make_view_without_changing_stats() {
+    TreeTrainingBase base(make_small_tree());
+    assert(base.apply(make_game("g1", "d1", TreeSource::self, {visit("edge_a", Outcome::win, 1.0)})) ==
+           ApplyStatus::applied);
+    assert(base.apply(make_game("g2", "d1", TreeSource::league, {visit("edge_a", Outcome::loss, -1.0)})) ==
+           ApplyStatus::applied);
+    const PureTreeEdge& edge = base.tree().edges().front();
+    const std::string before = serialize_pure_tree(base.tree());
+
+    SourceWeights equal{};
+    const EdgeView full = make_edge_view(edge, equal);
+    assert(std::fabs(full.weighted_visits - 2.0) < 1e-12);
+    assert(std::fabs(full.mean_value) < 1e-12);
+
+    SourceWeights self_only{};
+    self_only.weights[static_cast<std::size_t>(TreeSource::league)] = 0.0;
+    const EdgeView view = make_edge_view(edge, self_only);
+    assert(std::fabs(view.weighted_visits - 1.0) < 1e-12);
+    assert(std::fabs(view.mean_value - 1.0) < 1e-12);
+    assert(serialize_pure_tree(base.tree()) == before);
+
+    SourceWeights zero_all{};
+    zero_all.weights.fill(0.0);
+    assert(std::fabs(make_edge_view(edge, zero_all).mean_value) < 1e-12);
+
+    SourceWeights negative{};
+    negative.weights[0] = -1.0;
+    expect_invalid([&] { make_edge_view(edge, negative); });
+    SourceWeights infinite{};
+    infinite.weights[1] = std::numeric_limits<double>::infinity();
+    expect_invalid([&] { make_edge_view(edge, infinite); });
+}
+
 } // namespace
 
 int main() {
@@ -205,5 +241,6 @@ int main() {
     invalid_input_leaves_state_unchanged();
     output_round_trips_and_is_deterministic();
     invalid_tree_is_rejected();
+    source_weights_make_view_without_changing_stats();
     return 0;
 }

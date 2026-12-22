@@ -2,6 +2,7 @@
 
 #include "kadoka/tree/pure_tree.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -212,5 +213,64 @@ class TreeTrainingBase {
     tree::PureTree tree_;
     std::unordered_set<std::string> ledger_{};
 };
+
+/*
+{
+  責務: [
+    SourceWeights: 出所ごとの重みを保持し、生統計を壊さずに view を作るための係数とする
+  ]
+  フィールド: [
+    weights: TreeSource の添字で並べた重み（0以上の有限値）
+  ]
+  補足: [
+    既定は全出所 1.0。生統計は変更しない
+  ]
+}
+*/
+struct SourceWeights {
+    std::array<double, tree::kTreeSourceCount> weights{1.0, 1.0, 1.0, 1.0, 1.0};
+};
+
+/*
+{
+  責務: [
+    EdgeView: 出所の重みを掛けて合算した辺の読み取り専用の view を表す
+  ]
+  フィールド: [
+    weighted_visits: 重み付き訪問数 weighted_value_sum: 重み付き評価値の合計 mean_value: 重み付き平均評価値（訪問0なら0）
+  ]
+  補足: [
+    生統計の再計算ではなく、読み取り時にだけ作る
+  ]
+}
+*/
+struct EdgeView {
+    double weighted_visits{0.0};
+    double weighted_value_sum{0.0};
+    double mean_value{0.0};
+};
+
+/*
+{
+  責務: [
+    make_edge_view: 辺の出所別統計へ出所の重みを掛けて合算した view を作る
+  ]
+  処理: [
+    1: 重みが0以上の有限値であることを検証する
+    2: 出所ごとの訪問数と評価値の合計に重みを掛けて足す
+    3: 重み付き訪問数が正なら平均を計算する
+  ]
+  引数: [
+    edge: 参照する辺 weights: 出所別の重み
+  ]
+  戻り値: [
+    1: 重み付き view
+  ]
+  エラー: [
+    重みが負または非有限なら std::invalid_argument を送出する
+  ]
+}
+*/
+EdgeView make_edge_view(const tree::PureTreeEdge& edge, const SourceWeights& weights);
 
 } // namespace kadoka::shogi::tree_training

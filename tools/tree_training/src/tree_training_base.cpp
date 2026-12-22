@@ -233,4 +233,43 @@ bool TreeTrainingBase::contains(std::string_view game_id, std::string_view datas
     return ledger_.count(ledger_key(game_id, dataset_id)) != 0;
 }
 
+/*
+{
+  責務: [
+    make_edge_view: 辺の出所別統計へ出所の重みを掛けて合算した view を作る
+  ]
+  処理: [
+    1: 重みが0以上の有限値であることを検証する
+    2: 出所ごとの訪問数と評価値の合計に重みを掛けて足す
+    3: 重み付き訪問数が正なら平均を計算する
+  ]
+  引数: [
+    edge: 参照する辺 weights: 出所別の重み
+  ]
+  戻り値: [
+    1: 重み付き view
+  ]
+  エラー: [
+    重みが負または非有限なら std::invalid_argument を送出する
+  ]
+}
+*/
+EdgeView make_edge_view(const tree::PureTreeEdge& edge, const SourceWeights& weights) {
+    for (const double weight : weights.weights) {
+        if (!std::isfinite(weight) || weight < 0.0) {
+            throw std::invalid_argument("source weight must be finite and non-negative");
+        }
+    }
+    EdgeView view{};
+    for (std::size_t index = 0; index < tree::kTreeSourceCount; ++index) {
+        const tree::SourceStats& stats = edge.source_stats[index];
+        view.weighted_visits += weights.weights[index] * static_cast<double>(stats.visits);
+        view.weighted_value_sum += weights.weights[index] * stats.value_sum;
+    }
+    if (view.weighted_visits > 0.0) {
+        view.mean_value = view.weighted_value_sum / view.weighted_visits;
+    }
+    return view;
+}
+
 } // namespace kadoka::shogi::tree_training
