@@ -92,6 +92,10 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
             } catch (const std::exception&) {
                 stop = InteractionStopReason::BackendFailed;
                 decision_charge = std::chrono::steady_clock::now() - decision_started;
+            } catch (...) {
+                // std::exception を継承しない例外も対局の外へ出さず、BackendFailed の試行として数える
+                stop = InteractionStopReason::BackendFailed;
+                decision_charge = std::chrono::steady_clock::now() - decision_started;
             }
 
             // 失敗した試行も、同じ手番の時計を消費する
@@ -151,6 +155,9 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
                 } catch (const InteractionDeadlineError&) {
                     agreement_stop = InteractionStopReason::DeadlineExceeded;
                 } catch (const std::exception&) {
+                    agreement_stop = InteractionStopReason::BackendFailed;
+                } catch (...) {
+                    // std::exception を継承しない例外も対局の外へ出さず、Decline 扱いの BackendFailed とする
                     agreement_stop = InteractionStopReason::BackendFailed;
                 }
                 const auto response_elapsed = std::chrono::steady_clock::now() - response_started;

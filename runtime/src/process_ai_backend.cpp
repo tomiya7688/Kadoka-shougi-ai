@@ -356,17 +356,27 @@ class PersistentProcessAIBackend::Impl {
     }
 
   private:
+    /*
+    {
+      "責務": "1回の要求に対する応答フレーム全体を、期限内に読み切る",
+      "処理": "応答の期限を1回だけ計算し、各行の読み取りには残り時間を渡す。期限を過ぎたら子プロセスを終了して InteractionDeadlineError を送出する",
+      "引数": "request_id: 期待する応答の要求番号",
+      "戻り値": "result 行から end 行の直前までの行列",
+      "補足": "response_timeout は行ごとではなく応答全体の期限である"
+    }
+    */
     std::vector<std::string> read_response(std::size_t request_id) {
         std::vector<std::string> lines;
         const std::string expected = "result " + std::to_string(request_id);
-        const std::string first = read_line(config_.response_timeout);
+        const auto deadline = std::chrono::steady_clock::now() + config_.response_timeout;
+        const std::string first = read_line(remaining_until(deadline));
         if (first != expected) {
             throw std::runtime_error("external AI response does not begin with expected result frame");
         }
         lines.push_back(first);
 
         while (true) {
-            const std::string line = read_line(config_.response_timeout);
+            const std::string line = read_line(remaining_until(deadline));
             if (line == "end")
                 break;
             lines.push_back(line);
@@ -564,6 +574,27 @@ class PersistentProcessAIBackend::Impl {
             offset += static_cast<std::size_t>(written);
         }
 #endif
+    }
+
+    /*
+    {
+      "責務": "応答全体の期限までの残り時間を求め、期限超過を検出する",
+      "処理": "期限から現在時刻を引いた残りを返す。残りが 0 以下なら子プロセスを終了し、InteractionDeadlineError を送出する",
+      "引数": "deadline: 応答全体の期限の時刻",
+      "戻り値": "残り時間（ミリ秒、正の値）",
+      "エラー": "期限超過時は InteractionDeadlineError",
+      "副作用": "期限超過時に子プロセスを終了する（遅れた応答が次の要求に読まれないようにするため）"
+    }
+    */
+    std::chrono::milliseconds remaining_until(std::chrono::steady_clock::time_point deadline) {
+        const auto remaining =
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (remaining <= std::chrono::milliseconds::zero()) {
+            // 期限超過の子プロセスは終了させる。遅れた応答が次の要求の応答として読まれるのを防ぐ
+            stop();
+            throw InteractionDeadlineError("process AI response timed out");
+        }
+        return remaining;
     }
 
     std::string read_line(std::chrono::milliseconds timeout) {

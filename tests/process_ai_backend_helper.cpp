@@ -25,11 +25,11 @@ int main(int argc, char** argv) {
     std::string line;
 
     while (std::getline(std::cin, line)) {
-        if (line.rfind("request ", 0) != 0) continue;
+        if (line.rfind("request ", 0) != 0)
+            continue;
 
-        const std::size_t request_id = static_cast<std::size_t>(
-            std::stoull(line.substr(std::string("request ").size()))
-        );
+        const std::size_t request_id =
+            static_cast<std::size_t>(std::stoull(line.substr(std::string("request ").size())));
         ++request_count;
 
         bool mutual_impasse_offer = false;
@@ -44,6 +44,24 @@ int main(int argc, char** argv) {
         }
         if (mode == "timeout") {
             std::this_thread::sleep_for(std::chrono::seconds(2));
+        }
+
+        if (mode == "slow_lines") {
+            // 行ごとの間隔は期限より短いが、応答全体は期限を超える（応答全体の期限の試験用）
+            const std::string frames[] = {
+                "result " + std::to_string(request_id),
+                "move normal 7 7 7 6 0",
+                "score_cp 12",
+                "nodes 34",
+                "depth 2",
+                "info slow",
+                "end",
+            };
+            for (const std::string& frame : frames) {
+                std::cout << frame << '\n' << std::flush;
+                std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            }
+            continue;
         }
 
         std::cout << "result " << request_id << '\n';

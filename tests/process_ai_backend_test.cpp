@@ -204,6 +204,21 @@ int main(int argc, char** argv) {
     }
 
     {
+        // 応答の各行は期限内でも、応答全体が期限を超えたら InteractionDeadlineError になる（#544）
+        const Position position = Position::startpos();
+        PersistentProcessBackendConfig config = make_external_config(helper, "slow_lines");
+        config.response_timeout = std::chrono::milliseconds(500);
+        PersistentProcessAIBackend backend(std::move(config));
+        bool deadline_reported = false;
+        try {
+            (void)run_ai_turn(backend, position);
+        } catch (const InteractionDeadlineError&) {
+            deadline_reported = true;
+        }
+        assert(deadline_reported);
+    }
+
+    {
         const Position no_moves = Position::from_sfen("9/9/9/9/9/9/9/9/9 b - 1");
         PersistentProcessAIBackend backend(make_external_config(helper, "exit"));
         const TurnResult result = run_ai_turn(backend, no_moves);

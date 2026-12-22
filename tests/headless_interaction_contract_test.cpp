@@ -21,6 +21,7 @@ enum class SearchPlan : std::uint8_t {
     Move,
     Throw,
     DeadlineError,
+    ThrowNonStandard,
 };
 
 // 合意応答で Engine が起こす障害
@@ -28,7 +29,17 @@ enum class ResponseFault : std::uint8_t {
     None,
     Throw,
     DeadlineError,
+    ThrowNonStandard,
 };
+
+/*
+{
+  "責務": "std::exception を継承しない例外を表す試験用の型",
+  "処理": "Engine がこの型を投げたとき、Runtime は catch (...) で受けて対局の外へ出さないことを確かめる",
+  "補足": "#544 の試験用。std::exception 系の catch では捕捉されない"
+}
+*/
+struct NonStandardFailure {};
 
 /*
 {
@@ -66,6 +77,8 @@ class ScriptedEngine final : public Engine {
             throw std::runtime_error("scripted search failure");
         case SearchPlan::DeadlineError:
             throw InteractionDeadlineError("scripted search deadline");
+        case SearchPlan::ThrowNonStandard:
+            throw NonStandardFailure{};
         }
         return result;
     }
@@ -80,6 +93,8 @@ class ScriptedEngine final : public Engine {
             throw std::runtime_error("scripted response failure");
         case ResponseFault::DeadlineError:
             throw InteractionDeadlineError("scripted response deadline");
+        case ResponseFault::ThrowNonStandard:
+            throw NonStandardFailure{};
         case ResponseFault::None:
             break;
         }
@@ -273,6 +288,39 @@ void test_move_decision_exception_is_isolated() {
     assert(black.searches() == 2);
 }
 
+// std::exception を継承しない例外が合意応答で投げられても、対局の外へ出さず Decline 扱いの試行にする（#544）
+void test_agreement_non_standard_exception_is_isolated() {
+    ScriptedEngine black{SearchPlan::Offer, black_king_step()};
+    ScriptedEngine white{SearchPlan::Move, black_king_step()};
+    white.set_response(MutualImpasseResponse::Accept);
+    white.set_response_fault(ResponseFault::ThrowNonStandard);
+
+    MatchLimits limits;
+    limits.max_plies = 4;
+    const MatchResult result = run_headless_match(black, white, agreement_position(), limits);
+
+    assert(result.outcome.reason == GameEndReason::EngineAttemptLimit);
+    assert(result.last_interaction_stop == InteractionStopReason::BackendFailed);
+    assert(white.responses() == limits.max_engine_attempts_per_turn);
+    assert(black.searches() == limits.max_engine_attempts_per_turn);
+}
+
+// std::exception を継承しない例外が着手の決定で投げられても、対局の外へ出さず試行として数える（#544）
+void test_move_decision_non_standard_exception_is_isolated() {
+    ScriptedEngine black{SearchPlan::ThrowNonStandard, black_king_step()};
+    ScriptedEngine white{SearchPlan::Move, black_king_step()};
+
+    MatchLimits limits;
+    limits.max_plies = 4;
+    limits.max_engine_attempts_per_turn = 2;
+    const MatchResult result = run_headless_match(black, white, agreement_position(), limits);
+
+    assert(result.outcome.reason == GameEndReason::EngineAttemptLimit);
+    assert(result.last_interaction_stop == InteractionStopReason::BackendFailed);
+    assert(result.black_illegal_outputs == 0);
+    assert(black.searches() == 2);
+}
+
 // 着手の決定が期限超過を表す例外を投げた場合は DeadlineExceeded として扱う
 void test_move_decision_deadline_error_is_isolated() {
     ScriptedEngine black{SearchPlan::DeadlineError, black_king_step()};
@@ -317,6 +365,8 @@ int main() {
     test_declined_offer_is_retried();
     test_move_decision_exception_is_isolated();
     test_move_decision_deadline_error_is_isolated();
+    test_agreement_non_standard_exception_is_isolated();
+    test_move_decision_non_standard_exception_is_isolated();
     test_rule_unaware_offer_is_retried();
     return 0;
 }
