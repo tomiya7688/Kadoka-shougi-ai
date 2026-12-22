@@ -21,6 +21,15 @@ constexpr const char* kReasonRetryExhausted = "retry_exhausted";
 constexpr double kNoiseLearningRate = 16.0;
 constexpr double kNoiseWeightMax = 64.0;
 
+// 気散らし率の学習率（#216 の仮の値。league で決める）と、気散らしの理由コード
+constexpr double kDistractionLearningRate = 0.1;
+constexpr double kDistractionRateMax = 1.0;
+constexpr const char* kDistractionCodes[] = {"mikan", "window", "sound"};
+constexpr std::size_t kDistractionCodeCount = 3;
+
+// 気散らし専用の乱数列を手の選択の列と分けるための seed の混ぜ物（#216 の仮の値ではなく固定の定数）
+constexpr std::uint64_t kDistractionSeedSalt = 0x9E3779B97F4A7C15ULL;
+
 // {
 //   責務: [Dir: 駒の粗い移動方向 1 本を表す（黒から見た向き。dr が負なら前）]
 //   フィールド: [
@@ -271,6 +280,16 @@ void check_config(const KadokaConfig& config) {
     if (config.max_attempts_per_turn == 0) {
         throw std::invalid_argument("max_attempts_per_turn は 1 以上である必要があります");
     }
+    const double memory_and_rates[] = {config.memory_weight, config.distraction_rate, config.distraction_budget_drop};
+    for (double value : memory_and_rates) {
+        if (!std::isfinite(value) || value < 0.0) {
+            throw std::invalid_argument("KadokaConfig の記憶と気散らしの値は 0 以上の有限値である必要があります");
+        }
+    }
+    if (config.distraction_rate > kDistractionRateMax || config.distraction_budget_drop > 1.0) {
+        throw std::invalid_argument(
+            "distraction_rate と distraction_budget_drop は 0 から 1 の範囲である必要があります");
+    }
 }
 
 } // namespace
@@ -375,6 +394,55 @@ std::vector<KadokaCandidate> generate_candidates(const Position& position, const
     return candidates;
 }
 
+void KadokaEpisodeMemory::record_rejection(const std::string& usi) {
+    ++rejected_[usi];
+}
+
+void KadokaEpisodeMemory::record_acceptance(const std::string& usi) {
+    (void)usi;
+    ++accepted_count_;
+}
+
+void KadokaEpisodeMemory::reset() {
+    rejected_.clear();
+    accepted_count_ = 0;
+}
+
+double KadokaEpisodeMemory::penalty(const std::string& usi, double weight) const {
+    const auto found = rejected_.find(usi);
+    if (found == rejected_.end()) {
+        return 0.0;
+    }
+    return weight * static_cast<double>(found->second);
+}
+
+std::uint32_t KadokaEpisodeMemory::accepted_count() const {
+    return accepted_count_;
+}
+
+KadokaDistraction::KadokaDistraction(std::uint64_t seed) : rng_(seed) {}
+
+KadokaDistractionEvent KadokaDistraction::roll(const KadokaConfig& config) {
+    if (!std::isfinite(config.distraction_rate) || config.distraction_rate < 0.0 ||
+        config.distraction_rate > kDistractionRateMax || !std::isfinite(config.distraction_budget_drop) ||
+        config.distraction_budget_drop < 0.0 || config.distraction_budget_drop > 1.0) {
+        throw std::invalid_argument("気散らしの率と予算の減少量は範囲内の有限値である必要があります");
+    }
+    // 乱数の消費を固定するため、発生の有無に関わらず必ず 2 個引く
+    const double occurs = uniform01(rng_);
+    const double pick = uniform01(rng_);
+
+    KadokaDistractionEvent event;
+    if (occurs >= config.distraction_rate) {
+        return event;
+    }
+    const auto index = static_cast<std::size_t>(pick * static_cast<double>(kDistractionCodeCount));
+    event.active = true;
+    event.code = kDistractionCodes[std::min(index, kDistractionCodeCount - 1)];
+    event.budget_scale = 1.0 - config.distraction_budget_drop;
+    return event;
+}
+
 KadokaRetryState::KadokaRetryState(std::uint32_t max_attempts) : max_attempts_(max_attempts) {
     if (max_attempts == 0) {
         throw std::invalid_argument("max_attempts は 1 以上である必要があります");
@@ -404,7 +472,7 @@ std::uint32_t KadokaRetryState::rejection_count() const {
 }
 
 KadokaPlayer::KadokaPlayer(KadokaConfig config, std::uint64_t seed)
-    : config_(config), rng_(seed), retry_(config.max_attempts_per_turn) {
+    : config_(config), rng_(seed), retry_(config.max_attempts_per_turn), distraction_(seed ^ kDistractionSeedSalt) {
     check_config(config_);
 }
 
@@ -419,6 +487,14 @@ std::optional<KadokaChoice> KadokaPlayer::propose(const runtime::PlayerObservati
         return std::nullopt;
     }
 
+    // 気散らしは手の選択と別の乱数で決め、理由と予算の倍率だけを付ける
+    const KadokaDistractionEvent event = distraction_.roll(config_);
+    const auto finish = [&event](KadokaChoice choice) {
+        choice.distraction = event.code;
+        choice.budget_scale = event.budget_scale;
+        return choice;
+    };
+
     const std::string& rejected = retry_.last_rejected_usi();
 
     // 上限到達時は、呼び出し側が渡した合法手から直前拒否候補を除いて選ぶ
@@ -427,7 +503,7 @@ std::optional<KadokaChoice> KadokaPlayer::propose(const runtime::PlayerObservati
             KadokaChoice choice;
             choice.action = runtime::PlayerAction::resign_action();
             choice.reasons.push_back(kReasonRetryExhausted);
-            return choice;
+            return finish(std::move(choice));
         }
         std::vector<std::string> pool;
         for (const std::string& usi : *legal_fallback) {
@@ -440,17 +516,17 @@ std::optional<KadokaChoice> KadokaPlayer::propose(const runtime::PlayerObservati
             KadokaChoice choice;
             choice.action = runtime::PlayerAction::resign_action();
             choice.reasons.push_back(kReasonNoCandidate);
-            return choice;
+            return finish(std::move(choice));
         }
         const std::string usi = pool[static_cast<std::size_t>(rng_() % pool.size())];
         KadokaChoice choice;
         choice.action = runtime::PlayerAction::move_action(runtime::move_from_usi(usi));
         choice.usi = usi;
         choice.reasons = {kReasonSelectedHere, kReasonLegalFallback};
-        return choice;
+        return finish(std::move(choice));
     }
 
-    // 候補ごとに揺れを足す。揺れは候補数だけ必ず引き、列の長さを局面だけで決める
+    // 候補ごとに揺れを足し、一局の拒否の記憶で減点する。揺れは候補数だけ必ず引き、列の長さを局面だけで決める
     std::vector<KadokaCandidate> all = generate_candidates(position, config_);
     std::vector<KadokaCandidate> pool;
     std::vector<double> totals;
@@ -459,7 +535,8 @@ std::optional<KadokaChoice> KadokaPlayer::propose(const runtime::PlayerObservati
         if (candidate.usi == rejected) {
             continue;
         }
-        totals.push_back(candidate.score + noise);
+        const double memory_penalty = memory_.penalty(candidate.usi, config_.memory_weight);
+        totals.push_back(candidate.score + noise - memory_penalty);
         pool.push_back(std::move(candidate));
     }
 
@@ -467,7 +544,7 @@ std::optional<KadokaChoice> KadokaPlayer::propose(const runtime::PlayerObservati
         KadokaChoice choice;
         choice.action = runtime::PlayerAction::resign_action();
         choice.reasons.push_back(kReasonNoCandidate);
-        return choice;
+        return finish(std::move(choice));
     }
 
     const KadokaCandidate& chosen = pool[choose_index(totals, rng_)];
@@ -481,7 +558,7 @@ std::optional<KadokaChoice> KadokaPlayer::propose(const runtime::PlayerObservati
     if (chosen.rough_mobility >= config_.many_places_threshold) {
         choice.reasons.push_back(kReasonManyPlaces);
     }
-    return choice;
+    return finish(std::move(choice));
 }
 
 void KadokaPlayer::report(const KadokaChoice& proposed, const runtime::ActionResult& result) {
@@ -491,9 +568,20 @@ void KadokaPlayer::report(const KadokaChoice& proposed, const runtime::ActionRes
     }
     if (result.status == runtime::ActionResultStatus::Illegal) {
         retry_.record_rejection(proposed.usi);
+        memory_.record_rejection(proposed.usi);
     } else {
         retry_.reset();
+        memory_.record_acceptance(proposed.usi);
     }
+}
+
+void KadokaPlayer::reset_episode() {
+    memory_.reset();
+    retry_.reset();
+}
+
+const KadokaEpisodeMemory& KadokaPlayer::episode_memory() const {
+    return memory_;
 }
 
 const KadokaRetryState& KadokaPlayer::retry_state() const {
@@ -512,9 +600,13 @@ KadokaConfig adjust_config_from_league(const KadokaConfig& current, const League
                             static_cast<double>(summary.games);
 
     // 勝ちすぎれば揺れを増やし、負けすぎれば減らす。盤面評価の重みは変えない
+    // 気散らし率も同じ向きに動かす（勝ちすぎれば気散らしを増やし、負けすぎれば減らす）
     KadokaConfig next = current;
-    const double adjusted = current.noise_weight + kNoiseLearningRate * (win_rate - target_win_rate);
+    const double gap = win_rate - target_win_rate;
+    const double adjusted = current.noise_weight + kNoiseLearningRate * gap;
     next.noise_weight = std::clamp(adjusted, 0.0, kNoiseWeightMax);
+    const double rate = current.distraction_rate + kDistractionLearningRate * gap;
+    next.distraction_rate = std::clamp(rate, 0.0, kDistractionRateMax);
     return next;
 }
 

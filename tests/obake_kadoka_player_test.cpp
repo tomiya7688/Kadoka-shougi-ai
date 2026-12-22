@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -272,6 +273,107 @@ int main() {
             failed = true;
         }
         assert(failed);
+    }
+
+    // 一局の記憶: 拒否は回数に応じて減点され、受理は回数だけを数え、リセットで空へ戻る
+    {
+        KadokaEpisodeMemory memory;
+        memory.record_rejection("7g7f");
+        memory.record_rejection("7g7f");
+        assert(memory.penalty("7g7f", 6.0) == 12.0);
+        assert(memory.penalty("2g2f", 6.0) == 0.0);
+        memory.record_acceptance("2g2f");
+        assert(memory.accepted_count() == 1);
+        memory.reset();
+        assert(memory.penalty("7g7f", 6.0) == 0.0);
+        assert(memory.accepted_count() == 0);
+    }
+
+    // 気散らし: 同じ seed なら同じ列になり、率 0 では起きず、率 1 では必ず理由と予算倍率を持つ
+    {
+        KadokaConfig always;
+        always.distraction_rate = 1.0;
+        KadokaConfig never;
+        never.distraction_rate = 0.0;
+
+        KadokaDistraction first(7);
+        KadokaDistraction second(7);
+        for (int turn = 0; turn < 50; ++turn) {
+            const KadokaDistractionEvent lhs = first.roll(always);
+            const KadokaDistractionEvent rhs = second.roll(always);
+            assert(lhs.active == rhs.active && lhs.code == rhs.code);
+            assert(lhs.active);
+            assert(lhs.code == "mikan" || lhs.code == "window" || lhs.code == "sound");
+            assert(lhs.budget_scale == 1.0 - always.distraction_budget_drop);
+        }
+
+        KadokaDistraction quiet(7);
+        for (int turn = 0; turn < 50; ++turn) {
+            const KadokaDistractionEvent event = quiet.roll(never);
+            assert(!event.active && event.code.empty() && event.budget_scale == 1.0);
+        }
+
+        bool failed = false;
+        try {
+            KadokaConfig invalid;
+            invalid.distraction_rate = 1.5;
+            (void)quiet.roll(invalid);
+        } catch (const std::invalid_argument&) {
+            failed = true;
+        }
+        assert(failed);
+    }
+
+    // 気散らしは手の選択を変えない（同じ seed なら率 0 と率 1 で同じ手を提案し、理由だけが付く）
+    {
+        KadokaConfig quiet;
+        quiet.distraction_rate = 0.0;
+        KadokaConfig loud = quiet;
+        loud.distraction_rate = 1.0;
+
+        KadokaPlayer calm(quiet, 99);
+        KadokaPlayer noisy(loud, 99);
+        for (int turn = 0; turn < 5; ++turn) {
+            const auto calm_choice = calm.propose(observation_of(kStartSfen));
+            const auto loud_choice = noisy.propose(observation_of(kStartSfen));
+            assert(calm_choice.has_value() && loud_choice.has_value());
+            assert(calm_choice->usi == loud_choice->usi);
+            assert(calm_choice->distraction.empty());
+            assert(!loud_choice->distraction.empty());
+            assert(loud_choice->budget_scale == 1.0 - loud.distraction_budget_drop);
+        }
+    }
+
+    // 一局の記憶は Player の拒否で増え、reset_episode で消える
+    {
+        KadokaConfig config;
+        config.noise_weight = 0.0;
+        KadokaPlayer player(config, 5);
+        const auto choice = player.propose(observation_of(kCaptureSfen));
+        assert(choice.has_value());
+        player.report(*choice, ActionResult{ActionResultStatus::Illegal, std::nullopt});
+        assert(player.episode_memory().penalty(choice->usi, config.memory_weight) == config.memory_weight);
+        player.reset_episode();
+        assert(player.episode_memory().penalty(choice->usi, config.memory_weight) == 0.0);
+        assert(player.retry_state().rejection_count() == 0);
+    }
+
+    // league 更新は気散らし率も同じ向きに動かし、範囲に収める
+    {
+        KadokaConfig current;
+        LeagueSummary strong;
+        strong.games = 10;
+        strong.wins = 10;
+        const KadokaConfig up = adjust_config_from_league(current, strong, 0.6);
+        assert(up.distraction_rate > current.distraction_rate);
+        assert(up.memory_weight == current.memory_weight);
+
+        LeagueSummary weak;
+        weak.games = 10;
+        weak.losses = 10;
+        KadokaConfig floor = current;
+        floor.distraction_rate = 0.0;
+        assert(adjust_config_from_league(floor, weak, 0.6).distraction_rate == 0.0);
     }
 
     return 0;

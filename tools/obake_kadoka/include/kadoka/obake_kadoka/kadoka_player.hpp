@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
@@ -29,7 +30,10 @@ using kadoka::shogi::Square;
 //     mobility_weight: 候補の駒の粗い機動性に掛ける係数（既定 4。#216 の事前登録値）,
 //     noise_weight: seed 付き乱数の揺れ幅（既定 8。#216 の仮の初期値。league で調整する）,
 //     many_places_threshold: many_places と判定する粗い機動性の下限（#216 の仮の初期値）,
-//     max_attempts_per_turn: 同一手番で Kadoka が提案を試す上限（既定 3。#216 で決定）
+//     max_attempts_per_turn: 同一手番で Kadoka が提案を試す上限（既定 3。#216 で決定）,
+//     memory_weight: 一局の中で拒否された候補 1 回あたりの減点（既定 6。#216 の仮の初期値。league 調整の対象外）,
+//     distraction_rate: 1 手番で気散らし（みかん等）が起きる確率（既定 0.2。#216 の仮の初期値。league で調整する）,
+//     distraction_budget_drop: 気散らしが起きた時に探索予算へ掛ける減少量（既定 0.1。#216 の仮の初期値）
 //   ]
 // }
 struct KadokaConfig {
@@ -39,6 +43,9 @@ struct KadokaConfig {
     double noise_weight = 8.0;
     std::uint32_t many_places_threshold = 4;
     std::uint32_t max_attempts_per_turn = 3;
+    double memory_weight = 6.0;
+    double distraction_rate = 0.2;
+    double distraction_budget_drop = 0.1;
 };
 
 // {
@@ -84,13 +91,17 @@ struct KadokaCandidate {
 //   フィールド: [
 //     action: 提案する PlayerAction（投了の場合は resign）,
 //     usi: 提案した手の USI 表記（投了や終局の場合は空）,
-//     reasons: 理由コードの列（selected_here, can_capture, many_places, legal_fallback, no_candidate, retry_exhausted）
+//     reasons: 理由コードの列（selected_here, can_capture, many_places, legal_fallback, no_candidate, retry_exhausted）,
+//     distraction: 今回の気散らしの理由コード（mikan, window, sound のいずれか。起きなければ空）,
+//     budget_scale: 探索予算に掛ける倍率（気散らしが起きれば 1 から distraction_budget_drop を引いた値。通常は 1）
 //   ]
 // }
 struct KadokaChoice {
     runtime::PlayerAction action{};
     std::string usi;
     std::vector<std::string> reasons;
+    std::string distraction;
+    double budget_scale = 1.0;
 };
 
 // {
@@ -210,11 +221,135 @@ class KadokaRetryState {
 };
 
 // {
-//   責務: [KadokaPlayer: 盤面の粗い候補から seed 付き乱数で 1 手を選ぶ、軽量な Player（段階 1）]
+//   責務: [KadokaEpisodeMemory: 一局の中で拒否された候補と受理の回数を覚え、同じ拒否の繰り返しを減点する（段階 2）]
+//   フィールド: [
+//     rejected: USI ごとの拒否回数,
+//     accepted_count: 受理された手の回数
+//   ]
+//   補足: 対局をまたいで持ち越さない。終局・新規対局では reset で完全に空へ戻す
+// }
+class KadokaEpisodeMemory {
+  public:
+    // {
+    //   責務: [record_rejection: Core が拒否した候補を一局の記憶へ加える]
+    //   引数: [
+    //     usi: 拒否された候補の USI
+    //   ]
+    //   戻り値: [なし]
+    //   副作用: その USI の拒否回数を 1 増やす
+    //   エラー: なし
+    // }
+    void record_rejection(const std::string& usi);
+
+    // {
+    //   責務: [record_acceptance: Core が受理した手を一局の記憶へ加える]
+    //   引数: [
+    //     usi: 受理された手の USI
+    //   ]
+    //   戻り値: [なし]
+    //   副作用: 受理回数を 1 増やす
+    //   エラー: なし
+    // }
+    void record_acceptance(const std::string& usi);
+
+    // {
+    //   責務: [reset: 終局または新規対局で記憶を完全に空へ戻す]
+    //   引数: [なし]
+    //   戻り値: [なし]
+    //   副作用: 拒否の記録と受理回数を消す
+    //   エラー: なし
+    // }
+    void reset();
+
+    // {
+    //   責務: [penalty: 候補の拒否回数に応じた減点を返す]
+    //   引数: [
+    //     usi: 減点する候補の USI,
+    //     weight: 拒否 1 回あたりの減点（memory_weight）
+    //   ]
+    //   戻り値: [
+    //     weight に拒否回数を掛けた値（拒否が無ければ 0）
+    //   ]
+    //   副作用: なし
+    //   エラー: なし
+    // }
+    [[nodiscard]] double penalty(const std::string& usi, double weight) const;
+
+    // {
+    //   責務: [accepted_count: 受理された手の回数を返す]
+    //   引数: [なし]
+    //   戻り値: [受理回数]
+    //   副作用: なし
+    //   エラー: なし
+    // }
+    [[nodiscard]] std::uint32_t accepted_count() const;
+
+  private:
+    std::map<std::string, std::uint32_t> rejected_{};
+    std::uint32_t accepted_count_{0};
+};
+
+// {
+//   責務: [KadokaDistractionEvent: 1 手番の気散らしの有無と理由コードを保持する]
+//   フィールド: [
+//     active: 気散らしが起きたか,
+//     code: 理由コード（mikan, window, sound のいずれか。起きなければ空）,
+//     budget_scale: 探索予算に掛ける倍率
+//   ]
+// }
+struct KadokaDistractionEvent {
+    bool active = false;
+    std::string code;
+    double budget_scale = 1.0;
+};
+
+// {
+//   責務: [KadokaDistraction: 気散らし（みかん等）の発生を seed 付きで決め、理由コードと予算の倍率を返す]
+//   フィールド: [
+//     rng: 手の選択の乱数とは別の seed から作る乱数（呼び出し回数で列が決まる）
+//   ]
+//   補足: 1 回の roll で必ず乱数を 2 個引く。手の選択には影響しない（presentation と decision を分ける）
+// }
+class KadokaDistraction {
+  public:
+    // {
+    //   責務: [KadokaDistraction: seed から気散らしの乱数列を作る]
+    //   引数: [
+    //     seed: 気散らし専用の seed
+    //   ]
+    //   戻り値: [なし]
+    //   副作用: なし
+    //   エラー: なし
+    // }
+    explicit KadokaDistraction(std::uint64_t seed);
+
+    // {
+    //   責務: [roll: 1 手番ぶんの気散らしを決める]
+    //   処理: [
+    //     1 乱数を 2 個引く（1 個目で発生を決め、2 個目で理由を決める）,
+    //     2 発生確率が distraction_rate 未満なら理由コードと予算倍率を作る
+    //   ]
+    //   引数: [
+    //     config: distraction_rate と distraction_budget_drop を持つ設定
+    //   ]
+    //   戻り値: [気散らしの結果]
+    //   副作用: 乱数の内部状態を進める
+    //   エラー: 設定が不正な場合は std::invalid_argument
+    // }
+    [[nodiscard]] KadokaDistractionEvent roll(const KadokaConfig& config);
+
+  private:
+    std::mt19937_64 rng_;
+};
+
+// {
+//   責務: [KadokaPlayer: 盤面の粗い候補から seed 付き乱数で 1 手を選ぶ、軽量な Player（段階 2）]
 //   フィールド: [
 //     config: 重みと上限の設定,
 //     rng: seed から作る決定的な乱数生成器（呼び出し順で列が決まる）,
-//     retry: 同一手番の拒否状態
+//     retry: 同一手番の拒否状態,
+//     memory: 一局の記憶（拒否と受理の回数）,
+//     distraction: 気散らしの発生（手の選択とは別の乱数）
 //   ]
 // }
 class KadokaPlayer {
@@ -277,19 +412,39 @@ class KadokaPlayer {
     // }
     [[nodiscard]] const KadokaRetryState& retry_state() const;
 
+    // {
+    //   責務: [reset_episode: 終局または新規対局で一局の記憶と再試行の状態を空へ戻す]
+    //   引数: [なし]
+    //   戻り値: [なし]
+    //   副作用: 記憶と拒否の状態を消す。乱数の列は変えない
+    //   エラー: なし
+    // }
+    void reset_episode();
+
+    // {
+    //   責務: [episode_memory: 一局の記憶を読み取り専用で返す]
+    //   引数: [なし]
+    //   戻り値: [一局の記憶への参照]
+    //   副作用: なし
+    //   エラー: なし
+    // }
+    [[nodiscard]] const KadokaEpisodeMemory& episode_memory() const;
+
   private:
     KadokaConfig config_{};
     std::mt19937_64 rng_;
     KadokaRetryState retry_;
+    KadokaEpisodeMemory memory_{};
+    KadokaDistraction distraction_;
 };
 
 // {
-//   責務: [adjust_config_from_league: league の結果から揺れの幅を 1 回分だけ調整した設定を返す。段階 1 の更新関数の入口]
+//   責務: [adjust_config_from_league: league の結果から揺れの幅と気散らし率を 1 回分だけ調整した設定を返す。league 更新の入口]
 //   処理: [
 //     1 対局数が 0 なら設定を変えず返す,
 //     2 勝率（勝ち + 引き分けの半分）を求める,
-//     3 勝率が目標より高ければ揺れの幅を増やし、低ければ減らす（盤面評価は変えない）,
-//     4 揺れの幅を 0 から上限の範囲に収める
+//     3 勝率が目標より高ければ揺れの幅と気散らし率を増やし、低ければ減らす（盤面評価と記憶の重みは変えない）,
+//     4 揺れの幅を 0 から上限、気散らし率を 0 から 1 の範囲に収める
 //   ]
 //   引数: [
 //     current: 現在の設定,
@@ -297,11 +452,11 @@ class KadokaPlayer {
 //     target_win_rate: 目標勝率（0 から 1 の有限値）
 //   ]
 //   戻り値: [
-//     更新後の設定。noise_weight 以外は変えない
+//     更新後の設定。noise_weight と distraction_rate 以外は変えない
 //   ]
 //   副作用: なし
 //   エラー: 目標勝率が範囲外または非有限の場合 std::invalid_argument
-//   補足: 学習率 16 と揺れの上限 64 は #216 の仮の値。league を繰り返して決める
+//   補足: 学習率（揺れ 16、気散らし 0.1）と揺れの上限 64 は #216 の仮の値。league を繰り返して決める
 // }
 KadokaConfig adjust_config_from_league(const KadokaConfig& current, const LeagueSummary& summary,
                                        double target_win_rate);
