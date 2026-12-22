@@ -164,7 +164,7 @@ enum class RolloutOutcome : std::uint8_t {
 {
   "責務": { "IncompletePolicy": "未完了の rollout を事後分布へどう反映するかを選ぶ（#541）" },
   "値": {
-    "NeutralHalf": "報酬 0.5 として更新する（旧実装と同じ対照条件。既定値は暫定）",
+    "NeutralHalf": "報酬 0.5 として更新する（旧実装と同じ対照条件。既定値は暫定、#541）",
     "Exclude": "更新に使わない（完了した結果の条件付き平均。選択バイアスあり）"
   }
 }
