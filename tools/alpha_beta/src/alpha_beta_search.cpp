@@ -362,4 +362,53 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
     return result;
 }
 
+// {
+//   責務: [evaluate_root_replies: 根の合法手ごとに、相手が最善で応じた基礎評価と、相手の合法応手後の評価（手番側の視点）を求める],
+//   処理: [1: 設定を検証する] [2: 根の各合法手の後の子を、相手の手番として options.max_depth - 1 の深さで探索して基礎評価を求める] [3: 子の各合法応手の後を max(0, options.max_depth - 2) の深さで探索して応手後の評価を求める] [4: 上限に達したら complete を偽にして打ち切る],
+//   引数: [position: 根の局面（変更しない）] [options: 探索の設定（root_extension は使わない）],
+//   戻り値: [result: 根の手ごとの評価・完了の有無・ノード数],
+//   副作用: [なし（局面は変更しない）],
+//   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下ならinvalid_argument]
+// }
+RootEvaluation AlphaBetaSearch::evaluate_root_replies(const Position& position, const SearchOptions& options) const {
+    if (options.max_depth <= 0)
+        throw std::invalid_argument("max_depth must be 1 or more");
+    if (options.node_limit <= 0)
+        throw std::invalid_argument("node_limit must be 1 or more");
+    if (options.time_limit_ms && *options.time_limit_ms <= 0)
+        throw std::invalid_argument("time_limit_ms must be 1 or more");
+
+    SearchState state{evaluator_, 0, static_cast<std::uint64_t>(options.node_limit), false};
+    if (options.time_limit_ms)
+        state.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*options.time_limit_ms);
+
+    RootEvaluation result;
+    const int child_depth = options.max_depth - 1;
+    const int reply_depth = options.max_depth >= 2 ? options.max_depth - 2 : 0;
+    for (const auto& move : shogi::generate_legal_moves(position)) {
+        RootReplyValues entry;
+        entry.move = move;
+        const Position child = position.after_move(move);
+        // 子は相手の手番。その評価を手番側の視点へ直す。
+        entry.base_value = -negamax(child, child_depth, -kInfinity, kInfinity, 1, state);
+        if (state.aborted) {
+            result.moves.push_back(std::move(entry));
+            break;
+        }
+        for (const auto& reply : shogi::generate_legal_moves(child)) {
+            // 応手後は手番側の手番なので、そのまま手番側の視点の値になる。
+            const Position grandchild = child.after_move(reply);
+            entry.reply_values.push_back(negamax(grandchild, reply_depth, -kInfinity, kInfinity, 2, state));
+            if (state.aborted)
+                break;
+        }
+        result.moves.push_back(std::move(entry));
+        if (state.aborted)
+            break;
+    }
+    result.complete = !state.aborted;
+    result.nodes = state.nodes;
+    return result;
+}
+
 } // namespace kadoka::alpha_beta

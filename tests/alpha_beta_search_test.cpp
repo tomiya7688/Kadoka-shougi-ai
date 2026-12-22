@@ -1,6 +1,7 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <stdexcept>
@@ -349,10 +350,63 @@ void test_root_extension() {
     require(!threw, "root extension search must not throw");
 }
 
+// {
+//   責務: [test_root_replies: 根の手ごとの基礎評価と応手後の評価が、深さ2の静的評価と一致することを検証する],
+//   処理: [1: 根の合法手の順と数を確かめる] [2: 応手後の評価を静的評価と比べる] [3: 基礎評価が最小の応手後の評価に一致することを確かめる] [4: ノード上限で complete が偽になり、不正な深さが拒否されることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待が外れたらruntime_error]
+// }
+void test_root_replies() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    const Position position = Position::startpos();
+
+    SearchOptions options;
+    options.max_depth = 2;
+    const auto result = search.evaluate_root_replies(position, options);
+    const auto root_moves = kadoka::shogi::generate_legal_moves(position);
+    require(result.complete, "root replies must complete within the default limits");
+    require(result.moves.size() == root_moves.size(), "every root move must be evaluated");
+    for (std::size_t i = 0; i < root_moves.size(); ++i) {
+        const auto& entry = result.moves[i];
+        require(same_move(entry.move, root_moves[i]), "root moves must keep the legal move order");
+        const Position child = position.after_move(entry.move);
+        const auto replies = kadoka::shogi::generate_legal_moves(child);
+        require(entry.reply_values.size() == replies.size(), "reply count must match the legal replies");
+        require(!replies.empty(), "startpos replies must exist");
+        int lowest = entry.reply_values.front();
+        for (std::size_t j = 0; j < replies.size(); ++j) {
+            const int direct = evaluator.evaluate(child.after_move(replies[j]));
+            require(entry.reply_values[j] == direct, "reply value must equal the static evaluation at depth 2");
+            lowest = std::min(lowest, entry.reply_values[j]);
+        }
+        require(entry.base_value == lowest, "base value must equal the lowest reply value at depth 2");
+    }
+
+    // ノード上限に達したら完了を偽にする。
+    SearchOptions limited = options;
+    limited.node_limit = 1;
+    require(!search.evaluate_root_replies(position, limited).complete, "node limit must mark the result incomplete");
+
+    // 不正な設定は拒否する。
+    SearchOptions invalid = options;
+    invalid.max_depth = 0;
+    bool threw = false;
+    try {
+        (void)search.evaluate_root_replies(position, invalid);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    require(threw, "max_depth 0 must be rejected");
+}
+
 } // namespace
 
 int main() {
     try {
+        test_root_replies();
         test_root_extension();
         test_startpos_returns_legal_move();
         test_mate_has_no_best_move();

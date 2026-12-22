@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace kadoka::alpha_beta {
 
@@ -101,6 +102,28 @@ struct SearchResult {
 };
 
 // {
+//   責務: [RootReplyValues: 根の1手について、相手が最善で応じた基礎評価と、各合法応手の後の評価（手番側の視点）を表す],
+//   フィールド: [move: 根の手] [base_value: 基礎評価（相手の最善応手を前提とした、手番側の視点の評価）] [reply_values: 相手の合法応手の順（generate_legal_moves の順）に並べた、応手後の評価（手番側の視点）]
+//   補足: [reply_values が空なら、その手の後に相手の合法手が無い（終局）。base_value は深さ2以上なら reply_values の最小値に一致する]
+// }
+struct RootReplyValues {
+    shogi::Move move{};
+    int base_value = 0;
+    std::vector<int> reply_values{};
+};
+
+// {
+//   責務: [RootEvaluation: 根の手ごとの評価の結果を表す],
+//   フィールド: [moves: 根の合法手の順に並べた評価] [complete: 探索上限に達せず全ての根の手の評価が完了したか] [nodes: 探索したノード数の合計]
+//   補足: [complete が偽の時は moves を使わない]
+// }
+struct RootEvaluation {
+    std::vector<RootReplyValues> moves{};
+    bool complete = false;
+    std::uint64_t nodes = 0;
+};
+
+// {
 //   責務: [AlphaBetaSearch: 評価関数を受け取り、反復深化のαβ探索で局面の最善手を選ぶ],
 //   処理: [1: 設定を検証する] [2: 深さ1から順に探索する] [3: ノード上限に達したら最後に完了した深さの結果を返す],
 //   フィールド: [evaluator_: 葉の局面を評価する評価関数（参照。探索中は変更しない）]
@@ -126,6 +149,17 @@ class AlphaBetaSearch {
     //   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下ならinvalid_argument]
     // }
     [[nodiscard]] SearchResult search(const shogi::Position& position, const SearchOptions& options) const;
+
+    // {
+    //   責務: [evaluate_root_replies: 根の合法手ごとに、基礎評価と相手の合法応手後の評価を求める（search の振る舞いは変えない）],
+    //   処理: [1: 設定を検証する] [2: 根の各合法手について、相手の手番の子を options.max_depth - 1 の深さで探索して基礎評価を求める] [3: 子の各合法応手の後を max(0, options.max_depth - 2) の深さで探索して応手後の評価を求める] [4: ノード上限または時間上限に達したら complete を偽にして打ち切る],
+    //   引数: [position: 根の局面（変更しない）] [options: 探索の設定（max_depth・node_limit・time_limit_ms のみ使う。root_extension は使わない）],
+    //   戻り値: [result: 根の手ごとの基礎評価と応手後の評価・完了の有無・ノード数],
+    //   副作用: [なし（局面は変更しない）],
+    //   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下ならinvalid_argument]
+    // }
+    [[nodiscard]] RootEvaluation evaluate_root_replies(const shogi::Position& position,
+                                                       const SearchOptions& options) const;
 
   private:
     const Evaluator& evaluator_;
