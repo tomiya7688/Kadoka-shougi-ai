@@ -325,6 +325,13 @@ target_include_directories(kadoka_shogi_relabeler PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(kadoka_shogi_relabeler PUBLIC kadoka_shogi_runtime kadoka_shogi_best_manifest
                                                     kadoka_shogi_rating_store)
 
+# { 責務: [kadoka_shogi_maru_belief_gap: おばけ まる（#203）の選んだ手を #8 の複数AI再評価と結び付ける接続点を提供する], 依存: [kadoka_shogi_relabeler] [kadoka_shogi_obake_maru] }
+add_library(kadoka_shogi_maru_belief_gap tools/relabeler/src/maru_belief_gap.cpp)
+
+add_dependencies(kadoka_shogi_maru_belief_gap kadoka_rule_check)
+
+target_link_libraries(kadoka_shogi_maru_belief_gap PUBLIC kadoka_shogi_relabeler kadoka_shogi_obake_maru)
+
 # { 責務: [kadoka_shogi_priority_sampler: 再評価候補を重み付きで選ぶ], 依存: [kadoka_shogi_confidence_scorer] [kadoka_shogi_relabeler] }
 add_library(kadoka_shogi_priority_sampler tools/priority_sampler/src/priority_sampler.cpp)
 
@@ -767,6 +774,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
   target_link_libraries(kadoka_relabeler_test PRIVATE kadoka_shogi_relabeler)
   add_test(NAME kadoka_relabeler_test COMMAND kadoka_relabeler_test)
+
+  # { 責務: [kadoka_maru_belief_gap_test: まるの選んだ手と強いAIの最善手の一致・失敗した個体の扱いを検証する], 依存: [kadoka_shogi_maru_belief_gap] }
+  add_executable(kadoka_maru_belief_gap_test tests/maru_belief_gap_test.cpp)
+  target_link_libraries(kadoka_maru_belief_gap_test PRIVATE kadoka_shogi_maru_belief_gap)
+  add_test(NAME kadoka_maru_belief_gap_test COMMAND kadoka_maru_belief_gap_test)
 
   add_executable(core_smoke_test tests/core_smoke_test.cpp)
   target_link_libraries(core_smoke_test PRIVATE kadoka_shogi_core)

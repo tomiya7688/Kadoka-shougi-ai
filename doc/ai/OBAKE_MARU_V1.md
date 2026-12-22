@@ -1,7 +1,7 @@
 # おばけ まる v1 設計
 
 - 目的: Issue #203 の「おばけ まる」（意図的に弱い Obake AI）の親ページとして、責務、局所推論、予算、再試行、調整、データ provenance を定義します。
-- 状態: v1 実装（段階1・段階2）。relabel 連携は未実装です。
+- 状態: v1 実装（段階1・段階2）。relabel の接続点は実装済みです。差の指標は未定です。
 - 最終確認日: 2026-12-22
 
 ## 要約
@@ -56,13 +56,22 @@ Core / Runtime には `if (maru)` の分岐を入れません。依存は `kadok
 - sidecar は1行1件の JSON（`kadoka.obake_maru.rejected_action` の version 1）にします。提案手は USI 文字列で書くため、違法手も表せます。`serialize_rejected_action` と `deserialize_rejected_action` で往復します。
 - 永続化は JSONL への追記（`append_rejected_actions_jsonl`）と読み込み（`load_rejected_actions_jsonl`）で行います。ファイルが無い時は空の列を返します。
 
+## strong-engine relabel との接続
+
+- 入口は #8 の `evaluate_relabel_sample`（[複数AI再評価 v1](MULTI_ENGINE_RELABELING_V1.md)）です。#8 の入口は既にあるため、新しい評価器は作りません。
+- 接続点は `tools/relabeler`（ライブラリ `kadoka_shogi_maru_belief_gap`）に置きます。`engines/obake_maru` は core と runtime だけに依存し、relabeler には依存しません。
+- `make_maru_relabel_source` は、まるが選んだ手を観測着手（USI）にした元サンプルを作ります。観測評価値は空にします。まるの採点合計は cp と単位が違うため、ラベルにしません。
+- `analyze_maru_belief_gap` は、完了した強いAIの最善手がまるの手と一致したかを個体ごとに記録し、完了数と一致数を数えます。失敗した個体は `completed=false` で残します。
+- 強いAIは2個以上（#8 の契約）が必要です。評価値の差は、まるの採点合計と単位が違うため v1 では比べません。差の指標は実測後に定めます。
+
 ## テスト
 
 - `kadoka_obake_maru_test`: 違法手の提案、局所採点、予算、果物の再現性、再試行除外、全拒否の再開、投了、時間上限、調整の範囲・再現、発話の分離、設定検査。
+- `kadoka_maru_belief_gap_test`: まるの手と強いAIの最善手の一致、失敗した個体の扱い、候補が無い時の一致の無し。
 - `kadoka_obake_maru_runtime_test`: 違法提案の `IllegalMove`、局面と手番の不変、再試行による受理、provenance の直列化と復元、拒否 sidecar の直列化・不正入力の拒否・JSONL の追記と読み込み。
 
 ## 未実装と未確定
 
-- strong-engine relabel による「まるの信念と評価の差」の分析は未実装です（#8 の成果物との接続が必要）。
+- 「まるの信念と評価の差」の指標（cp と採点合計の比べ方）は未定です。接続点と一致の記録までは実装済みです。
 - 調整の目的値（指標と閾値）は未確定です。
 - 設計書の完了条件の一部（採用条件の閾値）は、実測後に定めます。
