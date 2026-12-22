@@ -25,13 +25,26 @@ using shogi::Square;
 // 方針の版。同じ版・設定・局面・seed・履歴なら同じ提案列を再現する。
 inline constexpr std::string_view kAlgorithmVersion = "obake_maru.v1";
 
-/* {"責務": "MaruConfig: まるの版付き固定パラメータと seed を保持する", "フィールド": {"seed": "候補の揺らぎと果物の思考の発火を決める乱数seed（同じ値なら再現する）", "thought_budget": "1手の思考予算。候補1件の採点は1、果物の思考は各 cost を消費する。0以上。初期値100は仮の値で、調整は #203 の実測後に行う", "distraction_enabled": "果物の思考を有効にするか（benchmark 用に無効化できる）", "distraction_percent": "果物の思考が発火する確率（百分率、0以上100以下）", "noise_amplitude": "maru_intuition の揺らぎの最大絶対値（0以上。0なら揺らぎ無し）"}, "補足": "係数は v1 の固定値。学習による自動更新はしない"} */
+/* {"責務": "MaruWeights: 局所採点の係数を保持する。値はリーグの自動調整（propose_next / select_better）で変わる", "フィールド": {"capture": "取る手への加点", "promotion": "成る手への加点", "forward": "前進への加点", "attack": "敵駒に隣接する手への加点", "self_loss": "取られそうな手への加点（負の値）", "king_pressure": "敵玉の近くへの加点", "abundance_step": "見えている数1枚あたりの加点（3枚以上の駒種）", "scarcity": "1枚しか見えない駒種への加点"}, "補足": "駒種の価値は含まない。値の範囲は tuning_bounds に従う"} */
+struct MaruWeights {
+    int capture = 400;
+    int promotion = 60;
+    int forward = 10;
+    int attack = 30;
+    int self_loss = -40;
+    int king_pressure = 60;
+    int abundance_step = 2;
+    int scarcity = 4;
+};
+
+/* {"責務": "MaruConfig: まるの版付き設定と seed を保持する。数値はリーグの自動調整の対象", "フィールド": {"seed": "揺らぎと果物の思考の発火を決める乱数seed（同じ値なら再現する）", "thought_budget": "1手の思考予算。候補1件の採点は1、果物の思考は各 cost を消費する", "distraction_enabled": "果物の思考を有効にするか（benchmark 用に無効化できる）", "distraction_percent": "果物の思考が発火する確率（百分率）", "noise_amplitude": "maru_intuition の揺らぎの最大絶対値", "weights": "局所採点の係数"}, "補足": "初期値は仮の値で、#203 の調整の対象。範囲外の値は MaruEngine の構築で拒否する"} */
 struct MaruConfig {
     std::uint64_t seed = 0;
     int thought_budget = 100;
     bool distraction_enabled = true;
     int distraction_percent = 20;
     int noise_amplitude = 30;
+    MaruWeights weights{};
 };
 
 /* {"責務": "ThoughtKind: 果物の思考（脱線）の種類を表す", "値": {"Apple": "りんご", "Pear": "なし", "Compare": "どっちがおいしいか比べる"}} */
@@ -83,7 +96,7 @@ enum class DecisionStatus : std::uint8_t {
     NoCandidate,
 };
 
-/* {"責務": "MaruTrace: 1手の決定の全記録（候補・果物の思考・予算・選択理由）を保持する。説明・debug・dataset 用で Core の状態には影響しない", "フィールド": {"budget_initial": "開始時の予算", "budget_remaining": "終了時の予算", "thoughts": "果物の思考の記録", "candidates": "生成順の候補の記録", "selected_move": "選んだ手（候補が無ければ空）", "dominant": "選択候補の最大寄与の特徴（寄与が無い・フォールバックなら空）", "fallback": "採点できず先頭候補を選んだか", "retry_cycle_restarted": "全候補が拒否済みのため除外をリセットしたか", "status": "決定の完了状態"}} */
+/* {"責務": "MaruTrace: 1手の決定の全記録（候補・果物の思考・予算・選択理由）を保持する。説明・debug・dataset 用で Core の状態には影響しない", "フィールド": {"budget_initial": "開始時の予算", "budget_remaining": "終了時の予算", "thoughts": "果物の思考の記録", "candidates": "生成順の候補の記録", "selected_move": "選んだ手（候補が無ければ空）", "dominant": "選択候補の最大寄与の特徴（寄与が無い・フォールバックなら空）", "fallback": "採点できず先頭候補を選んだか", "retry_cycle_restarted": "全候補が拒否済みのため除外をリセットしたか", "status": "決定の完了状態", "time_limit_hit": "time_limit により途中で止めたか（この時だけ決定は時刻に依存する）"}} */
 struct MaruTrace {
     int budget_initial = 0;
     int budget_remaining = 0;
@@ -94,7 +107,18 @@ struct MaruTrace {
     bool fallback = false;
     bool retry_cycle_restarted = false;
     DecisionStatus status = DecisionStatus::NoCandidate;
+    bool time_limit_hit = false;
 };
+
+/* {"責務": "config_hash: 設定の内容から安定したハッシュ文字列（16進数）を作る。provenance の config_hash に使う", "処理": ["1: 全フィールドを固定順に連結する", "2: FNV-1a の64ビット値を16進数にする"], "引数": {"config": "設定"}, "戻り値": {"hash": "16進数の文字列"}, "副作用": "なし", "エラー": "なし"} */
+std::string config_hash(const MaruConfig& config);
+
+/* {"責務": "propose_next: 現在の設定から、世代と seed で決まる次の候補設定を作る（1+1 の探索の候補生成）", "処理": ["1: 各パラメータを世代・seed・添字から決まる向きへ固定幅だけ動かす", "2: tuning_bounds の範囲に収める", "3: seed は変えない"], "引数": {"current": "現在の設定", "generation": "世代番号"}, "戻り値": {"candidate": "候補設定"}, "副作用": "なし", "エラー": "なし"} */
+MaruConfig propose_next(const MaruConfig& current, std::uint64_t generation);
+
+/* {"責務": "select_better: 候補の目的値が現在より高ければ候補、そうでなければ現在を採用する（1+1 の採用判定）", "処理": ["1: 候補の目的値が現在より大きければ候補を返す", "2: 同点・低ければ現在を返す"], "引数": {"current": "現在の設定", "candidate": "候補設定", "current_score": "現在の目的値（リーグの集計で決める）", "candidate_score": "候補の目的値"}, "戻り値": {"adopted": "採用する設定"}, "副作用": "なし", "エラー": "なし"} */
+MaruConfig select_better(const MaruConfig& current, const MaruConfig& candidate, double current_score,
+                         double candidate_score);
 
 /* {"責務": "CharacterEvent: 表示用のまるの出来事を表す。decision とは分離して使う", "値": {"Win": "勝ち", "Loss": "負け", "OwnPieceTaken": "自分の駒を取られた（駒種は問わない）"}} */
 enum class CharacterEvent : std::uint8_t {

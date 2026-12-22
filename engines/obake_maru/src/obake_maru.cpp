@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <span>
 #include <stdexcept>
@@ -20,18 +22,10 @@ using shogi::PieceType;
 // 採点1件あたりの予算。仮の値ではなく、予算の単位の定義（#203）。
 constexpr int kScoreCost = 1;
 
-// 特徴の寄与の固定値（v1）。係数は学習で変えない（#203）。
-constexpr int kCaptureValue = 400;
-constexpr int kPromotionValue = 60;
-constexpr int kForwardValue = 10;
-constexpr int kAttackValue = 30;
-constexpr int kSelfLossValue = -40;
-constexpr int kKingPressureValue = 60;
+// 特徴の寄与の固定値（v1の形）。係数は MaruWeights で調整する（#203）。
 constexpr int kKingPressureRadius = 2;
 constexpr int kAbundanceThreshold = 3;
 constexpr int kAbundanceCap = 9;
-constexpr int kAbundanceStep = 2;
-constexpr int kScarcityValue = 4;
 
 // 果物の思考の予算消費（#203 の例に従う）。
 constexpr int kAppleCost = 14;
@@ -233,6 +227,7 @@ std::pair<std::vector<FeatureContribution>, int> score_candidate(const Position&
                                                                  std::optional<Square> enemy_king) {
     const Color side = position.side_to_move();
     const Color enemy = shogi::opposite(side);
+    const MaruWeights& weights = config.weights;
     const Piece& target = position.at(move.to);
     const bool capture = !target.empty();
     const bool drop = move.is_drop();
@@ -243,26 +238,26 @@ std::pair<std::vector<FeatureContribution>, int> score_candidate(const Position&
     }
 
     std::vector<FeatureContribution> features;
-    features.push_back({FeatureKind::CaptureBonus, capture ? kCaptureValue : 0});
-    features.push_back({FeatureKind::PromotionBonus, move.promote ? kPromotionValue : 0});
+    features.push_back({FeatureKind::CaptureBonus, capture ? weights.capture : 0});
+    features.push_back({FeatureKind::PromotionBonus, move.promote ? weights.promotion : 0});
 
     int progress = 0;
     if (!drop) {
         progress = (side == Color::Black) ? static_cast<int>(move.from->rank) - static_cast<int>(move.to.rank)
                                           : static_cast<int>(move.to.rank) - static_cast<int>(move.from->rank);
     }
-    features.push_back({FeatureKind::ForwardBonus, progress > 0 ? kForwardValue : 0});
+    features.push_back({FeatureKind::ForwardBonus, progress > 0 ? weights.forward : 0});
 
     const int adjacent = count_adjacent_enemies(position, move.to.file, move.to.rank, enemy);
-    features.push_back({FeatureKind::AttackBonus, adjacent > 0 ? kAttackValue : 0});
-    features.push_back({FeatureKind::SelfLossPenalty, (adjacent > 0 && !capture) ? kSelfLossValue : 0});
+    features.push_back({FeatureKind::AttackBonus, adjacent > 0 ? weights.attack : 0});
+    features.push_back({FeatureKind::SelfLossPenalty, (adjacent > 0 && !capture) ? weights.self_loss : 0});
 
     int pressure = 0;
     if (enemy_king && moved_type != PieceType::King) {
         const int distance = std::max(std::abs(static_cast<int>(move.to.file) - static_cast<int>(enemy_king->file)),
                                       std::abs(static_cast<int>(move.to.rank) - static_cast<int>(enemy_king->rank)));
         if (distance <= kKingPressureRadius) {
-            pressure = kKingPressureValue;
+            pressure = weights.king_pressure;
         }
     }
     features.push_back({FeatureKind::KingPressureBonus, pressure});
@@ -272,9 +267,9 @@ std::pair<std::vector<FeatureContribution>, int> score_candidate(const Position&
     int abundance = 0;
     int scarcity = 0;
     if (count >= kAbundanceThreshold) {
-        abundance = kAbundanceStep * std::min(count, kAbundanceCap);
+        abundance = weights.abundance_step * std::min(count, kAbundanceCap);
     } else if (count == 1) {
-        scarcity = kScarcityValue;
+        scarcity = weights.scarcity;
     }
     features.push_back({FeatureKind::AbundanceBias, abundance});
     features.push_back({FeatureKind::ScarcityBias, scarcity});
@@ -508,6 +503,7 @@ MaruTrace MaruEngine::decide(const Position& position, const SearchLimits& limit
         }
     }
 
+    const auto started = std::chrono::steady_clock::now();
     bool complete = true;
     std::optional<std::size_t> best;
     const std::optional<Square> enemy_king = find_enemy_king(position, shogi::opposite(position.side_to_move()));
@@ -517,6 +513,12 @@ MaruTrace MaruEngine::decide(const Position& position, const SearchLimits& limit
             continue;
         }
         if (budget < kScoreCost) {
+            complete = false;
+            break;
+        }
+        // 時間制限は上限の確認としてだけ使う。超えた時だけ決定は時刻に依存する。
+        if (limits.time_limit && std::chrono::steady_clock::now() - started >= *limits.time_limit) {
+            trace.time_limit_hit = true;
             complete = false;
             break;
         }
@@ -638,6 +640,76 @@ std::string_view feature_name(FeatureKind kind) {
         return "maru_intuition";
     }
     return "unknown";
+}
+
+/* {"責務": "config_hash の実装: 設定の全フィールドから FNV-1a の64ビット値を作る", "処理": ["1: 固定順に数値を文字列へ連結する", "2: FNV-1a を適用して16進数にする"], "引数": {"config": "設定"}, "戻り値": {"hash": "16進数の文字列"}, "副作用": "なし", "エラー": "なし"} */
+std::string config_hash(const MaruConfig& config) {
+    const std::string text =
+        std::string(kAlgorithmVersion) + "|" + std::to_string(config.seed) + "|" +
+        std::to_string(config.thought_budget) + "|" + (config.distraction_enabled ? "1" : "0") + "|" +
+        std::to_string(config.distraction_percent) + "|" + std::to_string(config.noise_amplitude) + "|" +
+        std::to_string(config.weights.capture) + "|" + std::to_string(config.weights.promotion) + "|" +
+        std::to_string(config.weights.forward) + "|" + std::to_string(config.weights.attack) + "|" +
+        std::to_string(config.weights.self_loss) + "|" + std::to_string(config.weights.king_pressure) + "|" +
+        std::to_string(config.weights.abundance_step) + "|" + std::to_string(config.weights.scarcity);
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    for (const unsigned char ch : text) {
+        hash ^= ch;
+        hash *= 0x100000001b3ULL;
+    }
+    char buffer[17];
+    std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(hash));
+    return std::string(buffer);
+}
+
+namespace {
+
+// 調整の範囲と1回の動かし幅（#203）。範囲は安全側の仮の値で、実測後に見直す。
+struct Tunable {
+    int* value;
+    int min;
+    int max;
+    int step;
+};
+
+/* {"責務": "tunables: 設定の調整対象（値の参照・範囲・動かし幅）を並べる", "処理": ["1: 調整する各パラメータを固定順に返す"], "引数": {"config": "設定（書き換え可能）"}, "戻り値": {"items": "調整対象の一覧"}, "副作用": "なし", "エラー": "なし"} */
+std::vector<Tunable> tunables(MaruConfig& config) {
+    MaruWeights& w = config.weights;
+    return {
+        {&config.thought_budget, 10, 1000, 10},
+        {&config.distraction_percent, 0, 100, 2},
+        {&config.noise_amplitude, 0, 100, 3},
+        {&w.capture, 0, 1000, 20},
+        {&w.promotion, 0, 200, 5},
+        {&w.forward, 0, 100, 2},
+        {&w.attack, 0, 200, 5},
+        {&w.self_loss, -200, 0, 5},
+        {&w.king_pressure, 0, 200, 5},
+        {&w.abundance_step, 0, 10, 1},
+        {&w.scarcity, 0, 20, 1},
+    };
+}
+
+} // namespace
+
+/* {"責務": "propose_next の実装: 世代と seed から各パラメータの向きを決め、範囲内で動かす", "処理": ["1: 候補を現在の値からコピーする", "2: 添字と世代から混合値を作り、向きを決める", "3: 動かし幅だけ動かし、範囲に収める"], "引数": {"current": "現在の設定", "generation": "世代番号"}, "戻り値": {"candidate": "候補設定"}, "副作用": "なし", "エラー": "なし"} */
+MaruConfig propose_next(const MaruConfig& current, std::uint64_t generation) {
+    MaruConfig candidate = current;
+    std::size_t index = 0;
+    for (Tunable& item : tunables(candidate)) {
+        const std::uint64_t draw = mix(current.seed ^ mix(generation * 131ULL + index));
+        const int direction = (draw & 1ULL) ? 1 : -1;
+        const int moved = *item.value + direction * item.step;
+        *item.value = std::clamp(moved, item.min, item.max);
+        ++index;
+    }
+    return candidate;
+}
+
+/* {"責務": "select_better の実装: 目的値が高い方を採用する（同点は現在を残す）", "処理": ["1: 候補の目的値が大きければ候補を返す", "2: それ以外は現在を返す"], "引数": {"current": "現在", "candidate": "候補", "current_score": "現在の目的値", "candidate_score": "候補の目的値"}, "戻り値": {"adopted": "採用する設定"}, "副作用": "なし", "エラー": "なし"} */
+MaruConfig select_better(const MaruConfig& current, const MaruConfig& candidate, double current_score,
+                         double candidate_score) {
+    return candidate_score > current_score ? candidate : current;
 }
 
 } // namespace kadoka::obake_maru
