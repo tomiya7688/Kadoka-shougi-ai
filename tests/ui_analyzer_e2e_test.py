@@ -52,7 +52,7 @@ def run_analyzer(out, ui_root, screens):
         "--screens",
         str(screens),
     ]
-    completed = subprocess.run(command, capture_output=True, text=True, timeout=900)
+    completed = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", timeout=900)
     result_path = Path(out) / "result.json"
     if not result_path.exists():
         raise AssertionError("result.json がありません:\n" + completed.stdout + completed.stderr)
@@ -153,7 +153,8 @@ class InvalidScreensTest(unittest.TestCase):
             completed = subprocess.run(
                 [sys.executable, str(ANALYZER), "--out", str(Path(tmp) / "out"), "--screens", str(bad)],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=120,
             )
             self.assertEqual(completed.returncode, 2, completed.stderr)

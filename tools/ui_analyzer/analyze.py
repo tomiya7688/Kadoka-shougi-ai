@@ -90,7 +90,8 @@ def run_probe(spec, out_dir, options):
     completed = subprocess.run(
         command,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=options.get("timeout", DEFAULT_TIMEOUT_SEC),
     )
     if completed.returncode != 0:
