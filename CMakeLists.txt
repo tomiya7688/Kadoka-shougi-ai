@@ -476,6 +476,23 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_tree_training: Pure Tree の辺統計を対局ごとに出所別へ加算し、game_id と dataset_id の組で二重加算を防ぐ学習基盤を提供する], 依存: [kadoka_shogi_pure_tree] }
+add_library(kadoka_shogi_tree_training tools/tree_training/src/tree_training_base.cpp)
+target_include_directories(kadoka_shogi_tree_training PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_training/include)
+target_link_libraries(kadoka_shogi_tree_training PUBLIC kadoka_shogi_pure_tree)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tree_training_base_test: 出所別加算・二重適用の拒否・不正入力の無変更・出力の往復と決定性を検証する], 依存: [kadoka_shogi_tree_training] }
+  add_executable(kadoka_tree_training_base_test tests/tree_training_base_test.cpp)
+  target_link_libraries(kadoka_tree_training_base_test PRIVATE kadoka_shogi_tree_training)
+  add_test(NAME kadoka_tree_training_base_test COMMAND kadoka_tree_training_base_test)
+  if(MSVC)
+    target_compile_options(kadoka_tree_training_base_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(kadoka_tree_training_base_test PRIVATE -UNDEBUG)
+  endif()
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)

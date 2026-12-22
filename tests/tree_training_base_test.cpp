@@ -1,0 +1,209 @@
+#undef NDEBUG
+#include "kadoka/tree/pure_tree.hpp"
+#include "kadoka/tree_training/tree_training_base.hpp"
+
+#include <cassert>
+#include <cmath>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace kadoka::shogi::tree;
+using namespace kadoka::shogi::tree_training;
+
+namespace {
+
+// 処理: 例外が送出されることを確認する。送出されなければ検査を失敗させる。
+template <typename Action> void expect_invalid(Action&& action) {
+    bool rejected = false;
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
+// 処理: 識別子だけを設定した検査用ノードを作る。
+PureTreeNode make_node(std::string id, std::string position) {
+    PureTreeNode node{};
+    node.id = std::move(id);
+    node.position_identity = std::move(position);
+    node.path_identity = "path";
+    return node;
+}
+
+// 処理: 検査用の辺を作る。統計の既定値は全出所で0とする。
+PureTreeEdge make_edge(std::string id, std::string parent, std::string child, std::string move) {
+    PureTreeEdge edge{};
+    edge.id = std::move(id);
+    edge.parent_node_id = std::move(parent);
+    edge.child_node_id = std::move(child);
+    edge.move_usi = std::move(move);
+    return edge;
+}
+
+// 処理: 根から子へ2本の辺を持つ検査用の木を作る。
+PureTree make_small_tree() {
+    PureTree tree = PureTree::empty();
+    tree.add_node(make_node("root", "p0"));
+    tree.add_node(make_node("child_a", "p1"));
+    tree.add_node(make_node("child_b", "p2"));
+    tree.set_root("root");
+    tree.add_edge(make_edge("edge_a", "root", "child_a", "7g7f"));
+    tree.add_edge(make_edge("edge_b", "root", "child_b", "2g2f"));
+    return tree;
+}
+
+// 処理: 1手分の訪問を作る。
+EdgeVisit visit(std::string edge_id, Outcome outcome, double value) {
+    EdgeVisit result{};
+    result.edge_id = std::move(edge_id);
+    result.outcome = outcome;
+    result.value = value;
+    return result;
+}
+
+// 処理: 出所と訪問列を指定した対局記録を作る。
+GameRecord make_game(std::string game_id, std::string dataset_id, TreeSource source, std::vector<EdgeVisit> visits) {
+    GameRecord game{};
+    game.game_id = std::move(game_id);
+    game.dataset_id = std::move(dataset_id);
+    game.source = source;
+    game.visits = std::move(visits);
+    return game;
+}
+
+// 処理: 空木を学習対象にすると、初期状態が空で検証に通ることを確認する。
+void empty_tree_starts_without_ledger() {
+    TreeTrainingBase base(PureTree::empty());
+    assert(base.tree().nodes().empty());
+    assert(base.applied_count() == 0);
+    assert(!base.contains("g1", "d1"));
+}
+
+// 処理: 1局の適用で辺統計と出所別統計が加算され、平均評価値が増分で更新されることを確認する。
+void apply_accumulates_per_source() {
+    TreeTrainingBase base(make_small_tree());
+    const auto first = base.apply(make_game("g1", "d1", TreeSource::self, {visit("edge_a", Outcome::win, 0.5)}));
+    assert(first == ApplyStatus::applied);
+
+    const PureTreeEdge* edge = nullptr;
+    for (const PureTreeEdge& candidate : base.tree().edges()) {
+        if (candidate.id == "edge_a") {
+            edge = &candidate;
+        }
+    }
+    assert(edge != nullptr);
+    assert(edge->visits == 1);
+    assert(edge->wins == 1);
+    assert(edge->losses == 0);
+    assert(std::fabs(edge->mean_value - 0.5) < 1e-12);
+    const auto self_index = static_cast<std::size_t>(TreeSource::self);
+    assert(edge->source_stats[self_index].visits == 1);
+    assert(edge->source_stats[self_index].wins == 1);
+    assert(std::fabs(edge->source_stats[self_index].value_sum - 0.5) < 1e-12);
+
+    const auto second = base.apply(make_game("g2", "d1", TreeSource::league, {visit("edge_a", Outcome::loss, -0.5)}));
+    assert(second == ApplyStatus::applied);
+    for (const PureTreeEdge& candidate : base.tree().edges()) {
+        if (candidate.id == "edge_a") {
+            edge = &candidate;
+        }
+    }
+    assert(edge->visits == 2);
+    assert(edge->wins == 1);
+    assert(edge->losses == 1);
+    assert(std::fabs(edge->mean_value) < 1e-12);
+    const auto league_index = static_cast<std::size_t>(TreeSource::league);
+    assert(edge->source_stats[league_index].visits == 1);
+    assert(edge->source_stats[league_index].losses == 1);
+    assert(edge->source_stats[self_index].visits == 1);
+    assert(base.applied_count() == 2);
+    validate_pure_tree(base.tree());
+}
+
+// 処理: 同じ game_id と dataset_id の組は二重加算されず、同じ game_id でも dataset_id が違えば加算されることを確認する。
+void duplicate_game_is_not_added_twice() {
+    TreeTrainingBase base(make_small_tree());
+    const auto game = make_game("g1", "d1", TreeSource::self, {visit("edge_a", Outcome::win, 1.0)});
+    assert(base.apply(game) == ApplyStatus::applied);
+    const std::string before = serialize_pure_tree(base.tree());
+
+    assert(base.apply(game) == ApplyStatus::duplicate);
+    assert(serialize_pure_tree(base.tree()) == before);
+    assert(base.applied_count() == 1);
+    assert(base.contains("g1", "d1"));
+
+    const auto other_dataset = make_game("g1", "d2", TreeSource::self, {visit("edge_a", Outcome::win, 1.0)});
+    assert(base.apply(other_dataset) == ApplyStatus::applied);
+    assert(base.applied_count() == 2);
+}
+
+// 処理: 不正な入力は例外で拒否され、木と索引が変わらないことを確認する。
+void invalid_input_leaves_state_unchanged() {
+    TreeTrainingBase base(make_small_tree());
+    const std::string before = serialize_pure_tree(base.tree());
+
+    expect_invalid([&] { base.apply(make_game("", "d1", TreeSource::self, {visit("edge_a", Outcome::win, 0.0)})); });
+    expect_invalid([&] { base.apply(make_game("g1", "", TreeSource::self, {visit("edge_a", Outcome::win, 0.0)})); });
+    expect_invalid(
+        [&] { base.apply(make_game("g1", "d1", static_cast<TreeSource>(99), {visit("edge_a", Outcome::win, 0.0)})); });
+    expect_invalid([&] { base.apply(make_game("g1", "d1", TreeSource::self, {})); });
+    expect_invalid([&] {
+        base.apply(make_game("g1", "d1", TreeSource::self,
+                             {visit("edge_a", Outcome::win, 0.0), visit("edge_a", Outcome::loss, 0.0)}));
+    });
+    expect_invalid([&] { base.apply(make_game("g1", "d1", TreeSource::self, {visit("edge_a", Outcome::win, 1.5)})); });
+    expect_invalid(
+        [&] { base.apply(make_game("g1", "d1", TreeSource::self, {visit("edge_a", Outcome::win, std::nan(""))})); });
+    expect_invalid([&] {
+        base.apply(make_game("g1", "d1", TreeSource::self,
+                             {visit("edge_a", Outcome::win, 0.0), visit("missing", Outcome::win, 0.0)}));
+    });
+
+    assert(serialize_pure_tree(base.tree()) == before);
+    assert(base.applied_count() == 0);
+    assert(!base.contains("g1", "d1"));
+}
+
+// 処理: 適用後の木が Pure Tree v1 形式として読み戻せ、同じ入力列からは同じ木になることを確認する。
+void output_round_trips_and_is_deterministic() {
+    const std::vector<GameRecord> games{
+        make_game("g1", "d1", TreeSource::self, {visit("edge_a", Outcome::win, 0.25)}),
+        make_game("g2", "d1", TreeSource::external, {visit("edge_b", Outcome::draw, 0.0)}),
+        make_game("g3", "d2", TreeSource::human, {visit("edge_a", Outcome::loss, -0.75)}),
+    };
+
+    TreeTrainingBase first(make_small_tree());
+    TreeTrainingBase second(make_small_tree());
+    for (const GameRecord& game : games) {
+        assert(first.apply(game) == ApplyStatus::applied);
+        assert(second.apply(game) == ApplyStatus::applied);
+    }
+
+    const std::string text = serialize_pure_tree(first.tree());
+    assert(text == serialize_pure_tree(second.tree()));
+    const PureTree restored = deserialize_pure_tree(text);
+    assert(serialize_pure_tree(restored) == text);
+}
+
+// 処理: 不正な木を学習対象に渡すと拒否されることを確認する。
+void invalid_tree_is_rejected() {
+    PureTree tree = PureTree::empty();
+    tree.add_node(make_node("root", "p0"));
+    expect_invalid([&] { TreeTrainingBase base(tree); });
+}
+
+} // namespace
+
+int main() {
+    empty_tree_starts_without_ledger();
+    apply_accumulates_per_source();
+    duplicate_game_is_not_added_twice();
+    invalid_input_leaves_state_unchanged();
+    output_round_trips_and_is_deterministic();
+    invalid_tree_is_rejected();
+    return 0;
+}
