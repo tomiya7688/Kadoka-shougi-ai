@@ -79,7 +79,7 @@ class RandomLegalEngine final : public shogi::Engine {
 //   戻り値: [ hash と ID を設定した個体 ]
 //   副作用: なし
 //   エラー: 個体の検査に失敗すると std::invalid_argument
-//   補足: 設定の数値は league で調整されるため、調整後の個体は別の ID になる
+//   補足: 設定の数値は手で決めるため、値を変えた個体は別の ID になる（league の結果で自動的には変わらない）
 // }
 [[nodiscard]] best::Participant make_kadoka_participant(const KadokaConfig& config);
 

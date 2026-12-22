@@ -85,5 +85,5 @@
 ## 承認
 
 - 承認: 主担当 / 承認日: 2026-12-22
-- 決めた仕様: 拒否情報は `runtime::ActionResult` で受ける。再試行上限は Kadoka 側 3 回（直前拒否のみ除外。上限到達後は呼び出し側の合法手一覧から選ぶ）。数値は league で調整する入口（`adjust_config_from_league`）として実装。Distraction は段階 2 以降。
+- 決めた仕様: 拒否情報は `runtime::ActionResult` で受ける。再試行上限は Kadoka 側 3 回（直前拒否のみ除外。上限到達後は呼び出し側の合法手一覧から選ぶ）。数値は手で決める。league の結果で自動更新しない（`adjust_config_from_league` は削除）。Distraction は段階 2 以降。
 - 段階 1 の実装: `tools/obake_kadoka/`、`tests/obake_kadoka_player_test.cpp`。段階 2 以降（表の 2 から 25 の多く）は未実装のまま。

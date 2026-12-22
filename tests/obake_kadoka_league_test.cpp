@@ -52,5 +52,19 @@ int main() {
                     first.draws, first.losses);
     }
 
+    // 自動更新なし: 測定は設定を変えない（設定は const 参照で渡し、測定の前後で値が同じ）
+    {
+        MatchLimits limits;
+        limits.max_plies = 512;
+        KadokaConfig config;
+        const KadokaConfig before = config;
+        RandomLegalEngine random(11);
+        const LeagueSummary summary = measure_against(config, random, 2, 1000, limits);
+        assert(summary.games == 2);
+        assert(config.noise_weight == before.noise_weight);
+        assert(config.distraction_rate == before.distraction_rate);
+        assert(config.many_places_threshold == before.many_places_threshold);
+    }
+
     return 0;
 }

@@ -23,16 +23,16 @@ using kadoka::shogi::Position;
 using kadoka::shogi::Square;
 
 // {
-//   責務: [KadokaConfig: かどかの候補評価と再試行の数値を保持する。league の結果で adjust_config_from_league が更新する]
+//   責務: [KadokaConfig: かどかの候補評価と再試行の数値を保持する。league の結果を見て手で決める。自動では変えない]
 //   フィールド: [
 //     material_weight: 取れる駒の駒価値に掛ける係数（既定 30。#216 の事前登録値）,
 //     king_guard_weight: 指した後に玉の隣に見える自分の駒数に掛ける係数（既定 30。#216 の事前登録値）,
 //     mobility_weight: 候補の駒の粗い機動性に掛ける係数（既定 4。#216 の事前登録値）,
-//     noise_weight: seed 付き乱数の揺れ幅（既定 8。#216 の仮の初期値。league で調整する）,
+//     noise_weight: seed 付き乱数の揺れ幅（既定 8。#216 の仮の初期値。手で決める。自動更新なし）,
 //     many_places_threshold: many_places と判定する粗い機動性の下限（#216 の仮の初期値）,
 //     max_attempts_per_turn: 同一手番で Kadoka が提案を試す上限（既定 3。#216 で決定）,
-//     memory_weight: 一局の中で拒否された候補 1 回あたりの減点（既定 6。#216 の仮の初期値。league 調整の対象外）,
-//     distraction_rate: 1 手番で気散らし（みかん等）が起きる確率（既定 0.2。#216 の仮の初期値。league で調整する）,
+//     memory_weight: 一局の中で拒否された候補 1 回あたりの減点（既定 6。#216 の仮の初期値。league の結果で自動的には変えない）,
+//     distraction_rate: 1 手番で気散らし（みかん等）が起きる確率（既定 0.2。#216 の仮の初期値。手で決める。自動更新なし）,
 //     distraction_budget_drop: 気散らしが起きた時に探索予算へ掛ける減少量（既定 0.1。#216 の仮の初期値）
 //   ]
 // }
@@ -49,7 +49,7 @@ struct KadokaConfig {
 };
 
 // {
-//   責務: [LeagueSummary: 1 つの設定で行った対局の集計を保持する。adjust_config_from_league の入力]
+//   責務: [LeagueSummary: 1 つの設定で行った対局の集計を保持する。league の結果を手で設定へ反映する時の参照。自動では設定を変えない]
 //   フィールド: [
 //     games: 対局数,
 //     wins: かどかの勝ち数,
@@ -437,28 +437,5 @@ class KadokaPlayer {
     KadokaEpisodeMemory memory_{};
     KadokaDistraction distraction_;
 };
-
-// {
-//   責務: [adjust_config_from_league: league の結果から揺れの幅と気散らし率を 1 回分だけ調整した設定を返す。league 更新の入口]
-//   処理: [
-//     1 対局数が 0 なら設定を変えず返す,
-//     2 勝率（勝ち + 引き分けの半分）を求める,
-//     3 勝率が目標より高ければ揺れの幅と気散らし率を増やし、低ければ減らす（盤面評価と記憶の重みは変えない）,
-//     4 揺れの幅を 0 から上限、気散らし率を 0 から 1 の範囲に収める
-//   ]
-//   引数: [
-//     current: 現在の設定,
-//     summary: league の集計,
-//     target_win_rate: 目標勝率（0 から 1 の有限値）
-//   ]
-//   戻り値: [
-//     更新後の設定。noise_weight と distraction_rate 以外は変えない
-//   ]
-//   副作用: なし
-//   エラー: 目標勝率が範囲外または非有限の場合 std::invalid_argument
-//   補足: 学習率（揺れ 16、気散らし 0.1）と揺れの上限 64 は #216 の仮の値。league を繰り返して決める
-// }
-KadokaConfig adjust_config_from_league(const KadokaConfig& current, const LeagueSummary& summary,
-                                       double target_win_rate);
 
 } // namespace kadoka::obake_kadoka

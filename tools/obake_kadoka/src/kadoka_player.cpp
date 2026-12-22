@@ -17,12 +17,7 @@ constexpr const char* kReasonLegalFallback = "legal_fallback";
 constexpr const char* kReasonNoCandidate = "no_candidate";
 constexpr const char* kReasonRetryExhausted = "retry_exhausted";
 
-// 揺れの幅の学習率と上限（#216 の仮の値。league で決める）
-constexpr double kNoiseLearningRate = 16.0;
-constexpr double kNoiseWeightMax = 64.0;
-
-// 気散らし率の学習率（#216 の仮の値。league で決める）と、気散らしの理由コード
-constexpr double kDistractionLearningRate = 0.1;
+// 気散らし率の上限（0 から 1 の範囲）と、気散らしの理由コード。設定の値は手で決め、league の結果で自動的には変えない
 constexpr double kDistractionRateMax = 1.0;
 constexpr const char* kDistractionCodes[] = {"mikan", "window", "sound"};
 constexpr std::size_t kDistractionCodeCount = 3;
@@ -586,28 +581,6 @@ const KadokaEpisodeMemory& KadokaPlayer::episode_memory() const {
 
 const KadokaRetryState& KadokaPlayer::retry_state() const {
     return retry_;
-}
-
-KadokaConfig adjust_config_from_league(const KadokaConfig& current, const LeagueSummary& summary,
-                                       double target_win_rate) {
-    if (!std::isfinite(target_win_rate) || target_win_rate < 0.0 || target_win_rate > 1.0) {
-        throw std::invalid_argument("目標勝率は 0 から 1 の有限値である必要があります");
-    }
-    if (summary.games == 0) {
-        return current;
-    }
-    const double win_rate = (static_cast<double>(summary.wins) + 0.5 * static_cast<double>(summary.draws)) /
-                            static_cast<double>(summary.games);
-
-    // 勝ちすぎれば揺れを増やし、負けすぎれば減らす。盤面評価の重みは変えない
-    // 気散らし率も同じ向きに動かす（勝ちすぎれば気散らしを増やし、負けすぎれば減らす）
-    KadokaConfig next = current;
-    const double gap = win_rate - target_win_rate;
-    const double adjusted = current.noise_weight + kNoiseLearningRate * gap;
-    next.noise_weight = std::clamp(adjusted, 0.0, kNoiseWeightMax);
-    const double rate = current.distraction_rate + kDistractionLearningRate * gap;
-    next.distraction_rate = std::clamp(rate, 0.0, kDistractionRateMax);
-    return next;
 }
 
 } // namespace kadoka::obake_kadoka

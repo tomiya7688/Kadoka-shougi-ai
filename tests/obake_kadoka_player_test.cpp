@@ -267,38 +267,21 @@ int main() {
         assert(material_value(PieceType::King) == 0);
     }
 
-    // league 更新: 対局なしは変えず、勝ちすぎは揺れを増やし、負けすぎは減らし、範囲に収める
+    // 自動更新なし: 拒否と受理を重ねても、設定の値は構築時のまま変わらず、同じ提案の列が続く
     {
-        KadokaConfig current;
-        LeagueSummary empty;
-        const KadokaConfig unchanged = adjust_config_from_league(current, empty, 0.6);
-        assert(unchanged.noise_weight == current.noise_weight);
+        KadokaConfig config;
+        const KadokaConfig before = config;
+        KadokaPlayer player(config, 777);
+        const auto first = run_sequence(player, kStartSfen, 3);
+        assert(first.size() == 3);
 
-        LeagueSummary strong;
-        strong.games = 10;
-        strong.wins = 10;
-        const KadokaConfig up = adjust_config_from_league(current, strong, 0.6);
-        assert(up.noise_weight > current.noise_weight);
-        assert(up.material_weight == current.material_weight);
-        assert(up.king_guard_weight == current.king_guard_weight);
-
-        LeagueSummary weak;
-        weak.games = 10;
-        weak.losses = 10;
-        const KadokaConfig down = adjust_config_from_league(current, weak, 0.6);
-        assert(down.noise_weight < current.noise_weight);
-
-        KadokaConfig floor = current;
-        floor.noise_weight = 0.0;
-        assert(adjust_config_from_league(floor, weak, 0.6).noise_weight == 0.0);
-
-        bool failed = false;
-        try {
-            (void)adjust_config_from_league(current, strong, 1.5);
-        } catch (const std::invalid_argument&) {
-            failed = true;
-        }
-        assert(failed);
+        assert(config.noise_weight == before.noise_weight);
+        assert(config.distraction_rate == before.distraction_rate);
+        assert(config.material_weight == before.material_weight);
+        assert(config.king_guard_weight == before.king_guard_weight);
+        assert(config.mobility_weight == before.mobility_weight);
+        assert(config.memory_weight == before.memory_weight);
+        assert(config.max_attempts_per_turn == before.max_attempts_per_turn);
     }
 
     // 一局の記憶: 拒否は回数に応じて減点され、受理は回数だけを数え、リセットで空へ戻る
@@ -384,22 +367,14 @@ int main() {
         assert(player.retry_state().rejection_count() == 0);
     }
 
-    // league 更新は気散らし率も同じ向きに動かし、範囲に収める
+    // 気散らし率は手で決めた値のまま使われ、同じ設定と seed なら提案の列が同じになる（自動では動かない）
     {
-        KadokaConfig current;
-        LeagueSummary strong;
-        strong.games = 10;
-        strong.wins = 10;
-        const KadokaConfig up = adjust_config_from_league(current, strong, 0.6);
-        assert(up.distraction_rate > current.distraction_rate);
-        assert(up.memory_weight == current.memory_weight);
-
-        LeagueSummary weak;
-        weak.games = 10;
-        weak.losses = 10;
-        KadokaConfig floor = current;
-        floor.distraction_rate = 0.0;
-        assert(adjust_config_from_league(floor, weak, 0.6).distraction_rate == 0.0);
+        KadokaConfig config;
+        config.distraction_rate = 0.5;
+        KadokaPlayer first(config, 99);
+        KadokaPlayer second(config, 99);
+        assert(config.distraction_rate == 0.5);
+        assert(run_sequence(first, kStartSfen, 3) == run_sequence(second, kStartSfen, 3));
     }
 
     // Runtime の拒否と受理は探索器へ通知され、Kadoka の提案は headless 対局で同じ seed なら同じ手順になる
