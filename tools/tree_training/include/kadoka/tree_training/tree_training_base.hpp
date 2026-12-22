@@ -5,9 +5,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <istream>
+#include <map>
+#include <ostream>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 namespace kadoka::shogi::tree_training {
@@ -85,6 +88,24 @@ enum class ApplyStatus : std::uint8_t {
 /*
 {
   責務: [
+    LedgerEntry: 適用済みの対局の game_id と dataset_id の組を保持する
+  ]
+  フィールド: [
+    game_id: 対局の識別子 dataset_id: 由来データセットの識別子
+  ]
+  補足: [
+    索引キーは組から作るが、チェックポイントへの書き出しには元の識別子を使う
+  ]
+}
+*/
+struct LedgerEntry {
+    std::string game_id{};
+    std::string dataset_id{};
+};
+
+/*
+{
+  責務: [
     TreeTrainingBase: Pure Tree の辺統計を、対局ごとに出所別へ加算する学習の基盤を提供する
   ]
   フィールド: [
@@ -98,7 +119,7 @@ enum class ApplyStatus : std::uint8_t {
   ]
   補足: [
     既存の Pure Tree v1 形式を変えない。節の統計は変更せず、辺の統計のみ加算する。
-    索引は永続化しない（後続の課題）
+    索引とともにチェックポイントへ書き出し、復元後も二重加算を防ぐ
   ]
 }
 */
@@ -209,9 +230,54 @@ class TreeTrainingBase {
         return ledger_.size();
     }
 
+    /*
+{
+  責務: [
+    TreeTrainingBase::write_checkpoint: 現在の木と適用済みの索引をテキストとして出力ストリームへ書く
+  ]
+  処理: [
+    1: ヘッダ行と適用済みの件数を書く
+    2: 索引を game_id と dataset_id の順に、識別子を長さ付きで書く（索引キー順で決定的）
+    3: tree 行の後に Pure Tree の形式で木を書く（木は最後に置く）
+  ]
+  引数: [
+    output: 書き込み先
+  ]
+  戻り値: [
+  ]
+  副作用: [
+    出力ストリームへ書き込む。木と索引は変えない
+  ]
+}
+*/
+    void write_checkpoint(std::ostream& output) const;
+
+    /*
+{
+  責務: [
+    TreeTrainingBase::read_checkpoint: write_checkpoint の出力から木と適用済みの索引を復元する
+  ]
+  処理: [
+    1: ヘッダと件数を読み、件数の分だけ識別子を長さ付きで読む
+    2: 同じ組の重複と空の識別子を拒否する
+    3: 木を読み、TreeTrainingBase として検証する
+  ]
+  引数: [
+    input: 読み込み元（チェックポイントの全体）
+  ]
+  戻り値: [
+    1: 復元した学習基盤
+  ]
+  エラー: [
+    形式が不正・件数や長さが合わない・組が重複・木が不正なら std::invalid_argument を送出する
+  ]
+}
+*/
+    [[nodiscard]] static TreeTrainingBase read_checkpoint(std::istream& input);
+
   private:
     tree::PureTree tree_;
-    std::unordered_set<std::string> ledger_{};
+    std::map<std::string, LedgerEntry> ledger_{};
 };
 
 /*
@@ -272,5 +338,51 @@ struct EdgeView {
 }
 */
 EdgeView make_edge_view(const tree::PureTreeEdge& edge, const SourceWeights& weights);
+
+/*
+{
+  責務: [
+    save_checkpoint: 学習基盤のチェックポイントをファイルへ保存する
+  ]
+  処理: [
+    1: 同じ場所の一時ファイルへ書き出す
+    2: 一時ファイルを目的のパスへ置き換える（途中で失敗しても既存のファイルを壊さない）
+  ]
+  引数: [
+    path: 保存先 base: 保存する学習基盤
+  ]
+  戻り値: [
+  ]
+  副作用: [
+    ファイルを作成・置換する
+  ]
+  エラー: [
+    書き込みや置換に失敗したら std::runtime_error を送出する
+  ]
+}
+*/
+void save_checkpoint(const std::filesystem::path& path, const TreeTrainingBase& base);
+
+/*
+{
+  責務: [
+    load_checkpoint: save_checkpoint で保存したファイルから学習基盤を復元する
+  ]
+  処理: [
+    1: ファイルを開く
+    2: TreeTrainingBase::read_checkpoint で復元する
+  ]
+  引数: [
+    path: 読み込み元
+  ]
+  戻り値: [
+    1: 復元した学習基盤
+  ]
+  エラー: [
+    開けない場合は std::runtime_error、形式が不正なら std::invalid_argument を送出する
+  ]
+}
+*/
+[[nodiscard]] TreeTrainingBase load_checkpoint(const std::filesystem::path& path);
 
 } // namespace kadoka::shogi::tree_training

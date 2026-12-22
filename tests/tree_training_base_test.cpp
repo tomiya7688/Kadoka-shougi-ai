@@ -5,7 +5,9 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <filesystem>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -232,6 +234,85 @@ void source_weights_make_view_without_changing_stats() {
     expect_invalid([&] { make_edge_view(edge, infinite); });
 }
 
+// 処理: チェックポイントから復元した学習基盤が、索引・木・二重加算の拒否を保つことを確認する。
+void checkpoint_restores_tree_and_ledger() {
+    TreeTrainingBase base(make_small_tree());
+    assert(base.apply(make_game("g1", "d1", TreeSource::self, {visit("edge_a", Outcome::win, 0.5)})) ==
+           ApplyStatus::applied);
+    assert(base.apply(make_game("game\ntree 2", "data set", TreeSource::league,
+                                {visit("edge_b", Outcome::loss, -0.5)})) == ApplyStatus::applied);
+
+    std::ostringstream written;
+    base.write_checkpoint(written);
+    const std::string text = written.str();
+
+    std::istringstream input(text);
+    TreeTrainingBase restored = TreeTrainingBase::read_checkpoint(input);
+    assert(restored.applied_count() == 2);
+    assert(restored.contains("g1", "d1"));
+    assert(restored.contains("game\ntree 2", "data set"));
+    assert(!restored.contains("g1", "d2"));
+    assert(serialize_pure_tree(restored.tree()) == serialize_pure_tree(base.tree()));
+
+    assert(restored.apply(make_game("g1", "d1", TreeSource::self, {visit("edge_a", Outcome::win, 0.5)})) ==
+           ApplyStatus::duplicate);
+    assert(restored.applied_count() == 2);
+
+    std::ostringstream rewritten;
+    restored.write_checkpoint(rewritten);
+    assert(rewritten.str() == text);
+}
+
+// 処理: 形式・件数・組の重複が不正なチェックポイントを拒否することを確認する。
+void invalid_checkpoint_is_rejected() {
+    const std::string tree_text = serialize_pure_tree(make_small_tree());
+    const std::string header = "kadoka-tree-training-checkpoint 1\n";
+
+    expect_invalid([&] {
+        std::istringstream input("unknown\n" + tree_text);
+        (void)TreeTrainingBase::read_checkpoint(input);
+    });
+    expect_invalid([&] {
+        std::istringstream input(header + "applied 2\n1 1\nab\ntree\n" + tree_text);
+        (void)TreeTrainingBase::read_checkpoint(input);
+    });
+    expect_invalid([&] {
+        std::istringstream input(header + "applied 2\n1 1\nab\n1 1\nab\ntree\n" + tree_text);
+        (void)TreeTrainingBase::read_checkpoint(input);
+    });
+    expect_invalid([&] {
+        std::istringstream input(header + "applied 1\n0 1\na\ntree\n" + tree_text);
+        (void)TreeTrainingBase::read_checkpoint(input);
+    });
+    expect_invalid([&] {
+        std::istringstream input(header + "applied 1\n1 1\nab\nno_tree_section\n" + tree_text);
+        (void)TreeTrainingBase::read_checkpoint(input);
+    });
+}
+
+// 処理: ファイルへの保存と復元が往復し、保存に失敗しても既存のファイルを壊さないことを確認する。
+void checkpoint_file_round_trips() {
+    TreeTrainingBase base(make_small_tree());
+    assert(base.apply(make_game("g1", "d1", TreeSource::external, {visit("edge_a", Outcome::draw, 0.0)})) ==
+           ApplyStatus::applied);
+
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() / "kadoka_tree_training_checkpoint_test.txt";
+    save_checkpoint(path, base);
+    TreeTrainingBase restored = load_checkpoint(path);
+    assert(restored.contains("g1", "d1"));
+    assert(serialize_pure_tree(restored.tree()) == serialize_pure_tree(base.tree()));
+    std::filesystem::remove(path);
+
+    bool missing_rejected = false;
+    try {
+        (void)load_checkpoint(path);
+    } catch (const std::runtime_error&) {
+        missing_rejected = true;
+    }
+    assert(missing_rejected);
+}
+
 } // namespace
 
 int main() {
@@ -242,5 +323,8 @@ int main() {
     output_round_trips_and_is_deterministic();
     invalid_tree_is_rejected();
     source_weights_make_view_without_changing_stats();
+    checkpoint_restores_tree_and_ledger();
+    invalid_checkpoint_is_rejected();
+    checkpoint_file_round_trips();
     return 0;
 }

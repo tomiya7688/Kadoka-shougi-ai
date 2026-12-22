@@ -1,13 +1,19 @@
 #include "kadoka/tree_training/tree_training_base.hpp"
 
+#include <charconv>
 #include <cmath>
+#include <fstream>
 #include <stdexcept>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 
 namespace kadoka::shogi::tree_training {
 
 namespace {
+
+// 責務: チェックポイントの先頭行。形式を変えるときは版番号を上げる。
+constexpr std::string_view kCheckpointHeader = "kadoka-tree-training-checkpoint 1";
 
 /*
 {
@@ -123,6 +129,65 @@ void add_visit(tree::PureTreeEdge& edge, const EdgeVisit& visit, tree::TreeSourc
     }
 }
 
+/*
+{
+  責務: [
+    parse_size: 10進数の文字列を非負の整数へ変換する
+  ]
+  処理: [
+    1: 空でなく数字だけからなることを確認する
+    2: 変換し、途中で止まっていないことを確認する
+  ]
+  引数: [
+    text: 変換する文字列
+  ]
+  戻り値: [
+    1: 変換した値
+  ]
+  エラー: [
+    数字以外を含む、空、または範囲外なら std::invalid_argument を送出する
+  ]
+}
+*/
+std::size_t parse_size(std::string_view text) {
+    std::size_t value = 0;
+    const char* first = text.data();
+    const char* last = text.data() + text.size();
+    const auto result = std::from_chars(first, last, value);
+    if (text.empty() || result.ec != std::errc{} || result.ptr != last) {
+        throw std::invalid_argument("checkpoint contains an invalid number");
+    }
+    return value;
+}
+
+/*
+{
+  責務: [
+    read_line: 改行までの1行を読む
+  ]
+  処理: [
+    1: 改行まで読み、改行を取り除く
+    2: 読めなければ例外を送出する
+  ]
+  引数: [
+    input: 読み込み元
+  ]
+  戻り値: [
+    1: 改行を除いた行
+  ]
+  エラー: [
+    行が読めない（ストリームの終端）なら std::invalid_argument を送出する
+  ]
+}
+*/
+std::string read_line(std::istream& input) {
+    std::string line;
+    if (!std::getline(input, line)) {
+        throw std::invalid_argument("checkpoint ended unexpectedly");
+    }
+    return line;
+}
+
 } // namespace
 
 /*
@@ -208,7 +273,7 @@ ApplyStatus TreeTrainingBase::apply(const GameRecord& game) {
 
     tree::validate_pure_tree(next);
     tree_ = std::move(next);
-    ledger_.insert(key);
+    ledger_.emplace(key, LedgerEntry{game.game_id, game.dataset_id});
     return ApplyStatus::applied;
 }
 
@@ -270,6 +335,182 @@ EdgeView make_edge_view(const tree::PureTreeEdge& edge, const SourceWeights& wei
         view.mean_value = view.weighted_value_sum / view.weighted_visits;
     }
     return view;
+}
+
+/*
+{
+  責務: [
+    TreeTrainingBase::write_checkpoint: 現在の木と適用済みの索引をテキストとして出力ストリームへ書く
+  ]
+  処理: [
+    1: ヘッダ行と適用済みの件数を書く
+    2: 索引を game_id と dataset_id の順に、識別子を長さ付きで書く（索引キー順で決定的）
+    3: tree 行の後に Pure Tree の形式で木を書く（木は最後に置く）
+  ]
+  引数: [
+    output: 書き込み先
+  ]
+  戻り値: [
+  ]
+  副作用: [
+    出力ストリームへ書き込む。木と索引は変えない
+  ]
+  エラー: [
+    書き込みに失敗したら std::runtime_error を送出する
+  ]
+}
+*/
+void TreeTrainingBase::write_checkpoint(std::ostream& output) const {
+    output << kCheckpointHeader << '\n';
+    output << "applied " << ledger_.size() << '\n';
+    for (const auto& [key, entry] : ledger_) {
+        output << entry.game_id.size() << ' ' << entry.dataset_id.size() << '\n';
+        output << entry.game_id << entry.dataset_id << '\n';
+    }
+    output << "tree\n";
+    tree::write_pure_tree(output, tree_);
+    if (!output) {
+        throw std::runtime_error("failed to write checkpoint");
+    }
+}
+
+/*
+{
+  責務: [
+    TreeTrainingBase::read_checkpoint: write_checkpoint の出力から木と適用済みの索引を復元する
+  ]
+  処理: [
+    1: ヘッダと件数を読み、件数の分だけ識別子を長さ付きで読む
+    2: 同じ組の重複と空の識別子を拒否する
+    3: 木を読み、TreeTrainingBase として検証する
+  ]
+  引数: [
+    input: 読み込み元（チェックポイントの全体）
+  ]
+  戻り値: [
+    1: 復元した学習基盤
+  ]
+  エラー: [
+    形式が不正・件数や長さが合わない・組が重複・木が不正なら std::invalid_argument を送出する
+  ]
+}
+*/
+TreeTrainingBase TreeTrainingBase::read_checkpoint(std::istream& input) {
+    if (read_line(input) != kCheckpointHeader) {
+        throw std::invalid_argument("unknown checkpoint header");
+    }
+    const std::string applied_line = read_line(input);
+    constexpr std::string_view kAppliedPrefix = "applied ";
+    if (applied_line.compare(0, kAppliedPrefix.size(), kAppliedPrefix) != 0) {
+        throw std::invalid_argument("checkpoint must declare applied count");
+    }
+    const std::size_t count = parse_size(std::string_view(applied_line).substr(kAppliedPrefix.size()));
+
+    std::vector<LedgerEntry> entries;
+    for (std::size_t index = 0; index < count; ++index) {
+        const std::string lengths = read_line(input);
+        const std::size_t space = lengths.find(' ');
+        if (space == std::string::npos) {
+            throw std::invalid_argument("checkpoint entry must declare lengths");
+        }
+        const std::size_t game_size = parse_size(std::string_view(lengths).substr(0, space));
+        const std::size_t dataset_size = parse_size(std::string_view(lengths).substr(space + 1));
+        std::string body(game_size + dataset_size, '\0');
+        if (!input.read(body.data(), static_cast<std::streamsize>(body.size()))) {
+            throw std::invalid_argument("checkpoint entry is shorter than declared");
+        }
+        if (input.get() != '\n') {
+            throw std::invalid_argument("checkpoint entry must end with a newline");
+        }
+        LedgerEntry entry{body.substr(0, game_size), body.substr(game_size)};
+        if (entry.game_id.empty() || entry.dataset_id.empty()) {
+            throw std::invalid_argument("checkpoint identifiers must not be empty");
+        }
+        entries.push_back(std::move(entry));
+    }
+
+    if (read_line(input) != "tree") {
+        throw std::invalid_argument("checkpoint must contain a tree section");
+    }
+    TreeTrainingBase base(tree::read_pure_tree(input));
+    for (LedgerEntry& entry : entries) {
+        const std::string key = ledger_key(entry.game_id, entry.dataset_id);
+        if (!base.ledger_.emplace(key, std::move(entry)).second) {
+            throw std::invalid_argument("checkpoint contains a duplicate game and dataset");
+        }
+    }
+    return base;
+}
+
+/*
+{
+  責務: [
+    save_checkpoint: 学習基盤のチェックポイントをファイルへ保存する
+  ]
+  処理: [
+    1: 同じ場所の一時ファイルへ書き出す
+    2: 一時ファイルを目的のパスへ置き換える（途中で失敗しても既存のファイルを壊さない）
+  ]
+  引数: [
+    path: 保存先 base: 保存する学習基盤
+  ]
+  戻り値: [
+  ]
+  副作用: [
+    ファイルを作成・置換する
+  ]
+  エラー: [
+    書き込みや置換に失敗したら std::runtime_error を送出する
+  ]
+}
+*/
+void save_checkpoint(const std::filesystem::path& path, const TreeTrainingBase& base) {
+    std::filesystem::path temporary = path;
+    temporary += ".tmp";
+    {
+        std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+        if (!output) {
+            throw std::runtime_error("failed to open checkpoint file for writing");
+        }
+        base.write_checkpoint(output);
+        output.flush();
+        if (!output) {
+            throw std::runtime_error("failed to write checkpoint file");
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+        throw std::runtime_error("failed to replace checkpoint file");
+    }
+}
+
+/*
+{
+  責務: [
+    load_checkpoint: save_checkpoint で保存したファイルから学習基盤を復元する
+  ]
+  処理: [
+    1: ファイルを開く
+    2: TreeTrainingBase::read_checkpoint で復元する
+  ]
+  引数: [
+    path: 読み込み元
+  ]
+  戻り値: [
+    1: 復元した学習基盤
+  ]
+  エラー: [
+    開けない場合は std::runtime_error、形式が不正なら std::invalid_argument を送出する
+  ]
+}
+*/
+TreeTrainingBase load_checkpoint(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        throw std::runtime_error("failed to open checkpoint file for reading");
+    }
+    return TreeTrainingBase::read_checkpoint(input);
 }
 
 } // namespace kadoka::shogi::tree_training
