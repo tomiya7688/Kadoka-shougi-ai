@@ -520,6 +520,13 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_sequential_accept: 合法手を順に YES/NO 判定し最初のYESで指す順次受理AIを提供する（#322）], 依存: [kadoka_shogi_alpha_beta, kadoka_shogi_core] }
+add_library(kadoka_shogi_sequential_accept tools/sequential_accept/src/sequential_accept_selector.cpp)
+
+target_include_directories(kadoka_shogi_sequential_accept PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sequential_accept/include)
+
+target_link_libraries(kadoka_shogi_sequential_accept PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
@@ -540,6 +547,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
   target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)
   add_test(NAME kadoka_not_minus_selector_test COMMAND kadoka_not_minus_selector_test)
+
+  # { 責務: [kadoka_sequential_accept_test: 正準順・逆順・seed付き順・最初のYESでの停止・全NOの先頭復帰・周回と質問と予算の上限・下限の緩和・fallbackの記録を検証する（#322）], 依存: [kadoka_shogi_sequential_accept] }
+  add_executable(kadoka_sequential_accept_test tests/sequential_accept_test.cpp)
+  target_link_libraries(kadoka_sequential_accept_test PRIVATE kadoka_shogi_sequential_accept)
+  add_test(NAME kadoka_sequential_accept_test COMMAND kadoka_sequential_accept_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
