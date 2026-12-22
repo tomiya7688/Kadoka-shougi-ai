@@ -161,6 +161,16 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_hitomodoki: 履歴を因果的に読むヒトモドキの判断とEngineを提供する（Issue #315）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_hitomodoki tools/hitomodoki/src/hitomodoki.cpp)
+set_target_properties(kadoka_shogi_hitomodoki PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_hitomodoki kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_hitomodoki PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hitomodoki/include)
+
+target_link_libraries(kadoka_shogi_hitomodoki PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1042,6 +1052,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [hitomodoki_test: ヒトモドキの因果的な token、部分履歴への縮退、既出回帰の減点、手動の調整入口を検証する（Issue #315）], 依存: [kadoka_shogi_hitomodoki] }
+  add_executable(hitomodoki_test tests/hitomodoki_test.cpp)
+  target_link_libraries(hitomodoki_test PRIVATE kadoka_shogi_hitomodoki)
+  add_test(NAME hitomodoki_test COMMAND hitomodoki_test)
+  if(MSVC)
+    target_compile_options(hitomodoki_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(hitomodoki_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
