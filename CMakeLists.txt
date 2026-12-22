@@ -354,6 +354,13 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_katai: かたいやつの着手選択の核として、悪手評価・安全手選択・least-bad fallback を一続きで実行する], 依存: [kadoka_shogi_bad_move_evaluator] }
+add_library(kadoka_shogi_katai tools/katai/src/katai_engine.cpp)
+
+target_include_directories(kadoka_shogi_katai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/katai/include)
+
+target_link_libraries(kadoka_shogi_katai PUBLIC kadoka_shogi_bad_move_evaluator)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -462,6 +469,11 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [katai_engine_test: かたいやつの選択が安全手・least-bad・空候補・参照評価器の決定性で正しく動くかを検証する], 依存: [kadoka_shogi_katai] }
+  add_executable(katai_engine_test tests/katai_engine_test.cpp)
+  target_link_libraries(katai_engine_test PRIVATE kadoka_shogi_katai)
+  add_test(NAME katai_engine_test COMMAND katai_engine_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
