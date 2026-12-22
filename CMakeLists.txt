@@ -1256,8 +1256,8 @@ if(BUILD_TESTING)
   add_test(NAME mei_core_test COMMAND mei_core_test)
 endif()
 
-# { 責務: [kadoka_shogi_obake_kadoka: かどか段階 1 の候補生成・seed 付き選択・再試行・league 更新入口を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_runtime] }
-add_library(kadoka_shogi_obake_kadoka tools/obake_kadoka/src/kadoka_player.cpp)
+# { 責務: [kadoka_shogi_obake_kadoka: かどかの候補生成・seed 付き選択・再試行・一局の記憶・気散らし・headless 接続・league 更新入口を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_runtime] }
+add_library(kadoka_shogi_obake_kadoka tools/obake_kadoka/src/kadoka_player.cpp tools/obake_kadoka/src/kadoka_engine.cpp)
 
 target_include_directories(kadoka_shogi_obake_kadoka PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/obake_kadoka/include)
 target_link_libraries(kadoka_shogi_obake_kadoka PUBLIC kadoka_shogi_core kadoka_shogi_runtime)

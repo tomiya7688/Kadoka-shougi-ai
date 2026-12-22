@@ -1,6 +1,6 @@
 # おばけ かどか v1 設計
 
-- 状態: 段階 1 実装済み、段階 2（一局の記憶と気散らし）実装中（承認: 主担当 / 承認日: 2026-12-22）
+- 状態: 段階 1 と段階 2 の一局の記憶・気散らし・headless 接続を実装（承認: 主担当 / 承認日: 2026-12-22）
 - 最終確認日: 2026-12-22
 - 関連: Issue #216、[欠落リスト](../development/gap_lists/obake-kadoka.md)、[Player API](../specifications/PLAYER_JSON_AND_GAME_HISTORY.md)、#84、#87、#203、#217、#428
 
@@ -111,24 +111,36 @@ Core
 - 一局の記憶（拒否の減点、受理の計数、リセット）を検査する。
 - 気散らしは同じ seed で同じ列になり、率 0 では起きず、率 1 では理由と予算倍率を持つ。率を変えても手の選択は変わらない。
 - league 更新は気散らし率も勝率の差の向きに動かし、範囲に収める。
+- headless 対局で、拒否（IllegalMove）と受理が探索器の `observe_move_feedback` へ正しい順で届く。同じ seed の `KadokaEngine` 同士は同じ手順になる。
+- `KadokaEngine` は拒否を一局の記憶へ入れ、玉が無い局面では投了を返す。演出は ON/OFF で理由の台詞だけが変わる。
 
-## 段階 2（実装中）
+## 段階 2
 
 - 一局限定の `KadokaEpisodeMemory`。拒否された候補は `memory_weight` × 拒否回数だけ減点する。受理は回数を数える。`KadokaPlayer::reset_episode` で終局・新規対局に空へ戻す。
 - `KadokaDistraction`。気散らしの乱数は手の選択の乱数と別の seed（`seed` を定数で混ぜる）から作るため、気散らしの有無で手は変わらない。1 回の `roll` で必ず乱数を 2 個引き、列の長さを呼び出し回数だけで決める。
 - `KadokaChoice` に `distraction`（理由コード）と `budget_scale`（探索予算の倍率）を追加する。
+- headless 接続（`KadokaEngine`）: `shogi::Engine` を実装し、`headless_match` の再試行へ入る。`Engine::observe_move_feedback(局面, 手, 受理か)` を新設し、`run_headless_match` が受理と IllegalMove の度に呼ぶ。既定は何もしない。Runtime は `ActionResult`（Engine 層から見て上位の型）を渡さず、受理の真偽だけを渡す。理由文字列は Kadoka 側で使わない。
+- 上限到達時は `KadokaEngine::search` が Core の合法手一覧（`generate_legal_moves`）を `legal_fallback` として渡す。一覧は上限に達した時だけ生成する。
+- 演出: `presentation_lines` が理由と気散らしを台詞へ変える。`presentation_enabled` が false なら空で、提案は変わらない（演出の ON/OFF で decision を変えない）。
 
 ## 段階 2 以降（未完了）
 
+- GUI への表示接続（`ui/` に Kadoka の画面が無いため、画面の追加は別の作業）。`presentation_lines` の結果を表示する側だけが残る。
+
 - `KadokaThoughtTrace` の詳細化（理由の寄与、再試行の番号、設定と seed の版）。
+
 - 成りと駒打ちの候補化。
-- GUI の「ここ」「取れる」等の表示接続、presentation ON/OFF の分離。
+
 - headless league への登録と、rejected telemetry・Dataset provenance への接続。
+
 - 相対勝率の測定（Random、Maru）。Maru は #203 の実装後に行う。
-- Core の `ActionResult` を使う retry の headless 接続（`runtime/src/headless_match.cpp`）。
-- 上限到達時の合法手一覧を Core から受け取る経路の接続。
 
 ## 判断記録
 
+- 2026-12-22: 段階 2 の気散らしは手を変えない（予算の倍率と理由だけ）。乱数は手の選択と別の seed から引き、発生の有無で列の長さが変わらないよう 1 回に 2 個引く。
+
+- 2026-12-22: 記憶の重み `memory_weight` は league の調整対象外とする。拒否の繰り返しを避ける減点で、強さの符号が一定しないため。
+
 - 2026-12-22: 段階 1 では盤面評価を粗い 1 手先の値（駒損、玉の隣の自駒数、機動性）に限る。深い探索、駒の利きの評価、学習による評価関数は追加しない（#216 の 130 行、406 行、427 行と衝突させないため）。
+
 - 2026-12-22: 再試行上限は Kadoka 側 3 回。直前拒否候補のみ除外する。

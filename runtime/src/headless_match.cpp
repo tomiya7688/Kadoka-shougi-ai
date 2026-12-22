@@ -152,9 +152,11 @@ MatchResult run_headless_match(
 
             if (turn.status == TurnStatus::IllegalMove) {
                 ++illegal_counter_for(side, result);
+                engine.observe_move_feedback(result.final_position, turn.search_result->best_move, false);
                 continue;
             }
 
+            engine.observe_move_feedback(result.final_position, turn.search_result->best_move, true);
             result.accepted_moves.push_back(turn.search_result->best_move);
             result.final_position = *turn.next_position;
             history.push_back(result.final_position);

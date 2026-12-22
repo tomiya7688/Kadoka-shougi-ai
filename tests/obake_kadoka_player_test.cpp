@@ -1,5 +1,7 @@
 #undef NDEBUG
+#include "kadoka/obake_kadoka/kadoka_engine.hpp"
 #include "kadoka/obake_kadoka/kadoka_player.hpp"
+#include "kadoka/runtime/headless_match.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -74,6 +76,30 @@ std::vector<std::string> run_sequence(KadokaPlayer& player, const std::string& s
 }
 
 } // namespace
+
+// 不正な手を 1 回返し、その後は合法手を返す探索器（Runtime の拒否通知を記録する）
+class RejectThenAcceptEngine final : public Engine {
+  public:
+    [[nodiscard]] std::string name() const override {
+        return "reject-then-accept-test";
+    }
+
+    [[nodiscard]] SearchResult search(const Position&, const SearchLimits&) override {
+        SearchResult result;
+        result.best_move = calls_ == 0 ? move_from_usi("5i5a") : move_from_usi("7g7f");
+        ++calls_;
+        return result;
+    }
+
+    void observe_move_feedback(const Position&, const Move&, bool accepted) override {
+        feedback_.push_back(accepted);
+    }
+
+    std::vector<bool> feedback_{};
+
+  private:
+    unsigned calls_{0};
+};
 
 int main() {
     // 固定 sfen と固定 seed で、拒否を挟んだ提案列が再現する
@@ -374,6 +400,64 @@ int main() {
         KadokaConfig floor = current;
         floor.distraction_rate = 0.0;
         assert(adjust_config_from_league(floor, weak, 0.6).distraction_rate == 0.0);
+    }
+
+    // Runtime の拒否と受理は探索器へ通知され、Kadoka の提案は headless 対局で同じ seed なら同じ手順になる
+    {
+        RejectThenAcceptEngine engine;
+        MatchLimits limits;
+        limits.max_plies = 1;
+        const MatchResult match = run_headless_match(engine, engine, Position::from_sfen(kStartSfen), limits);
+        assert(engine.feedback_.size() == 2);
+        assert(!engine.feedback_[0] && engine.feedback_[1]);
+        assert(match.black_illegal_outputs == 1);
+        assert(match.accepted_moves.size() == 1);
+
+        KadokaConfig config;
+        MatchLimits short_limits;
+        short_limits.max_plies = 20;
+        KadokaEngine black(config, 1);
+        KadokaEngine white(config, 2);
+        const MatchResult first = run_headless_match(black, white, Position::from_sfen(kStartSfen), short_limits);
+        KadokaEngine black_again(config, 1);
+        KadokaEngine white_again(config, 2);
+        const MatchResult second =
+            run_headless_match(black_again, white_again, Position::from_sfen(kStartSfen), short_limits);
+        assert(!first.accepted_moves.empty());
+        assert(first.accepted_moves.size() == second.accepted_moves.size());
+        for (std::size_t index = 0; index < first.accepted_moves.size(); ++index) {
+            assert(move_to_usi(first.accepted_moves[index]) == move_to_usi(second.accepted_moves[index]));
+        }
+    }
+
+    // KadokaEngine は拒否を一局の記憶へ入れ、玉が無い局面では投了を返す
+    {
+        KadokaEngine engine(KadokaConfig{}, 4);
+        const SearchResult first = engine.search(Position::from_sfen(kStartSfen), SearchLimits{});
+        assert(first.action == EngineAction::Move);
+        engine.observe_move_feedback(Position::from_sfen(kStartSfen), first.best_move, false);
+        assert(engine.player().retry_state().rejection_count() == 1);
+        assert(engine.player().episode_memory().penalty(move_to_usi(first.best_move), 1.0) == 1.0);
+
+        KadokaEngine no_king(KadokaConfig{}, 4);
+        assert(no_king.search(Position::from_sfen(kNoKingSfen), SearchLimits{}).action == EngineAction::Resign);
+    }
+
+    // 演出は表示の層だけを変える（無効なら何も出さず、有効なら理由と気散らしの台詞を出す）
+    {
+        KadokaConfig config;
+        config.noise_weight = 0.0;
+        config.material_weight = 100.0;
+        KadokaPlayer player(config, 3);
+        const auto choice = player.propose(observation_of(kCaptureSfen));
+        assert(choice.has_value());
+        const std::vector<std::string> lines = presentation_lines(*choice, true);
+        assert(std::find(lines.begin(), lines.end(), "取れる") != lines.end());
+        assert(presentation_lines(*choice, false).empty());
+
+        KadokaChoice distracted = *choice;
+        distracted.distraction = "mikan";
+        assert(presentation_lines(distracted, true).back() == "みかん……");
     }
 
     return 0;
