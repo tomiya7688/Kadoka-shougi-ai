@@ -1284,4 +1284,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_world_model_planner_test tests/world_model_planner_test.cpp)
   target_link_libraries(kadoka_world_model_planner_test PRIVATE kadoka_shogi_world_model_planning)
   add_test(NAME kadoka_world_model_planner_test COMMAND kadoka_world_model_planner_test)
+
+  # { 責務: [kadoka_world_model_learning_test: World Model（representation・dynamics・prediction）の形状・データ検査・unroll学習・保存読込・デバイス選択をunittestで検証する], 依存: [python3, torch（learning_core）] }
+  add_test(
+    NAME kadoka_world_model_learning_test
+    COMMAND ${Python3_EXECUTABLE} -m unittest ${CMAKE_CURRENT_SOURCE_DIR}/tests/world_model_learning_test.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

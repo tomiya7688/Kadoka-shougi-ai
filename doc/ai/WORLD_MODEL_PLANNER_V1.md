@@ -1,6 +1,6 @@
 # まだない世界 World Model Planner v1（段階1）
 
-- 状態: 段階1の設計（純粋ロジック fixture まで）
+- 状態: 段階1の設計（純粋ロジック fixture まで）。段階2項目1の学習器は WORLD_MODEL_LEARNING_V1.md を参照
 - 最終確認日: 2026-12-22
 - 対象Issue: [#301 まだない世界](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/301)（親: #205）
 - 関連文書: [Preset と公式 AI の契約](PRESET_CONTRACT_V1.md)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)、[欠落リスト（mada-nai）](../development/gap_lists/mada-nai.md)、[Issue カタログ](../ai_catalog/ISSUES_301-252.md)
@@ -93,14 +93,14 @@ Orchestrator は `plan(model, request)` として実装します。
 
 ## 未完了（段階2以降）
 
-| 項目                                                             | 理由                          | 関連        |
-| -------------------------------------------------------------- | --------------------------- | --------- |
-| representation・latent dynamics・prediction（学習済み World Model 本体） | 学習基盤が無い。今回は実装しない            | #221、#331 |
-| Core 盤面への adapter・Registry 登録                                  | #217（履歴付き局面・合法手・終局判定）の完了が前提 | #217      |
-| 固定条件での対局と benchmark（latency・search efficiency・calibration）     | 段階2の実測が必要                   | #323、#428 |
-| リーグ対局への接続（調整の実行）                                               | League GUI と対局からの学習が前提      | #323、#428 |
-| 不確実性（confidence）と old-generation regression の計測                | モデル誤差の計測が未実装                | #300      |
-| 採否の閾値・Standard の VRAM と時間の具体値                                  | 実測後に確定する                    | #301      |
+| 項目                                                             | 理由                                                                                                     | 関連        |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
+| representation・latent dynamics・prediction（学習済み World Model 本体） | 学習器は段階2項目1で [WORLD_MODEL_LEARNING_V1.md](WORLD_MODEL_LEARNING_V1.md) に実装済み。Core 接続（データ作成）は #217 の完了が前提 | #221、#331 |
+| Core 盤面への adapter・Registry 登録                                  | #217（履歴付き局面・合法手・終局判定）の完了が前提                                                                            | #217      |
+| 固定条件での対局と benchmark（latency・search efficiency・calibration）     | 段階2の実測が必要                                                                                              | #323、#428 |
+| リーグ対局への接続（調整の実行）                                               | League GUI と対局からの学習が前提                                                                                 | #323、#428 |
+| 不確実性（confidence）と old-generation regression の計測                | モデル誤差の計測が未実装                                                                                           | #300      |
+| 採否の閾値・Standard の VRAM と時間の具体値                                  | 実測後に確定する                                                                                               | #301      |
 
 ## 仮の値の一覧
 
