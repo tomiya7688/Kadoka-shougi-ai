@@ -133,6 +133,27 @@ int main(int argc, char** argv) {
     }
 
     {
+        // 合意応答が期限を超えたら InteractionDeadlineError になり、子プロセスは終了している
+        const Position position = Position::startpos();
+        PersistentProcessAIBackend backend(make_external_config(helper, "timeout"));
+        bool deadline_reported = false;
+        try {
+            (void)backend.respond_to_mutual_impasse_offer(position);
+        } catch (const InteractionDeadlineError&) {
+            deadline_reported = true;
+        }
+        assert(deadline_reported);
+
+        bool failed_after_stop = false;
+        try {
+            (void)backend.respond_to_mutual_impasse_offer(position);
+        } catch (const std::runtime_error&) {
+            failed_after_stop = true;
+        }
+        assert(failed_after_stop);
+    }
+
+    {
         const Position position = Position::startpos();
         PersistentProcessAIBackend backend(make_external_config(helper, "malformed_agreement"));
         bool failed = false;

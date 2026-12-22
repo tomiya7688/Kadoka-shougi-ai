@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kadoka/runtime/ai_backend.hpp"
+#include "kadoka/runtime/interaction_contract.hpp"
 
 #include <chrono>
 #include <memory>
@@ -21,7 +22,7 @@ struct PersistentProcessBackendConfig {
 // The child process is created once per backend instance and reused across
 // decisions. Core game state remains authoritative in TurnRunner.
 class PersistentProcessAIBackend final : public AIBackend {
-public:
+  public:
     explicit PersistentProcessAIBackend(PersistentProcessBackendConfig config);
     ~PersistentProcessAIBackend() override;
 
@@ -34,16 +35,11 @@ public:
     [[nodiscard]] AIBackendKind kind() const noexcept override;
     [[nodiscard]] std::string name() const override;
 
-    [[nodiscard]] SearchResult decide(
-        const Position& position,
-        const SearchLimits& limits
-    ) override;
+    [[nodiscard]] SearchResult decide(const Position& position, const SearchLimits& limits) override;
 
-    [[nodiscard]] MutualImpasseResponse respond_to_mutual_impasse_offer(
-        const Position& position
-    ) override;
+    [[nodiscard]] MutualImpasseResponse respond_to_mutual_impasse_offer(const Position& position) override;
 
-private:
+  private:
     class Impl;
 
     PersistentProcessBackendConfig config_;

@@ -1,11 +1,14 @@
 #include "kadoka/runtime/headless_match.hpp"
 
 #include "kadoka/impasse.hpp"
-#include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/repetition.hpp"
+#include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/terminal.hpp"
 
+#include <chrono>
 #include <cstddef>
+#include <exception>
+#include <optional>
 #include <vector>
 
 namespace kadoka::shogi::runtime {
@@ -33,10 +36,8 @@ std::optional<Color> repetition_loser(RepetitionStatus status) {
     return std::nullopt;
 }
 
-bool apply_automatic_impasse_if_ready(
-    const std::vector<Position>& history,
-    const MatchLimits& limits,
-    MatchResult& result) {
+bool apply_automatic_impasse_if_ready(const std::vector<Position>& history, const MatchLimits& limits,
+                                      MatchResult& result) {
     if (limits.automatic_impasse_rule == AutomaticImpasseRule::Disabled) {
         return false;
     }
@@ -52,11 +53,8 @@ bool apply_automatic_impasse_if_ready(
 
 } // namespace
 
-MatchResult run_headless_match(
-    Engine& black_engine,
-    Engine& white_engine,
-    const Position& initial_position,
-    const MatchLimits& limits) {
+MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const Position& initial_position,
+                               const MatchLimits& limits) {
     MatchResult result;
     result.final_position = initial_position;
 
@@ -79,24 +77,34 @@ MatchResult run_headless_match(
 
         bool move_applied = false;
         for (std::uint32_t attempt = 0; attempt < limits.max_engine_attempts_per_turn; ++attempt) {
-            const SearchLimits search_limits =
-                clock.effective_search_limits(side, configured_search_limits);
-            const TurnResult turn = run_engine_turn(
-                engine,
-                result.final_position,
-                search_limits
-            );
+            const SearchLimits search_limits = clock.effective_search_limits(side, configured_search_limits);
+            // 着手の決定を例外と期限で隔離する。例外は対局の外へ出さず、試行として数える
+            TurnResult turn;
+            std::chrono::nanoseconds decision_charge{0};
+            std::optional<InteractionStopReason> stop;
+            const auto decision_started = std::chrono::steady_clock::now();
+            try {
+                turn = run_engine_turn(engine, result.final_position, search_limits);
+                decision_charge = turn.decision_time;
+            } catch (const InteractionDeadlineError&) {
+                stop = InteractionStopReason::DeadlineExceeded;
+                decision_charge = std::chrono::steady_clock::now() - decision_started;
+            } catch (const std::exception&) {
+                stop = InteractionStopReason::BackendFailed;
+                decision_charge = std::chrono::steady_clock::now() - decision_started;
+            }
 
-            const ClockChargeResult clock_charge =
-                clock.charge(side, turn.decision_time);
+            // 失敗した試行も、同じ手番の時計を消費する
+            const ClockChargeResult clock_charge = clock.charge(side, decision_charge);
             result.clock = clock.snapshot();
             if (clock_charge.time_forfeit) {
-                result.outcome = make_win_outcome(
-                    opposite(side),
-                    GameEndReason::TimeForfeit
-                );
+                result.outcome = make_win_outcome(opposite(side), GameEndReason::TimeForfeit);
                 result.stopped_side.reset();
                 return result;
+            }
+            result.last_interaction_stop = stop.value_or(InteractionStopReason::Responded);
+            if (stop.has_value()) {
+                continue;
             }
 
             if (turn.status == TurnStatus::NoLegalMoves) {
@@ -130,19 +138,41 @@ MatchResult run_headless_match(
                     continue;
                 }
 
-                Engine& opponent = engine_for(
-                    opposite(side),
-                    black_engine,
-                    white_engine
-                );
-                const MutualImpasseResponse response =
-                    opponent.respond_to_mutual_impasse_offer(result.final_position);
+                // 合意応答は相手の手番として計測し、相手の時計に課金する。
+                // 例外・期限超過・遅延応答は Decline 扱いで、対局を止めない
+                const Color responder = opposite(side);
+                Engine& opponent = engine_for(responder, black_engine, white_engine);
+                clock.begin_turn(responder);
+                MutualImpasseResponse raw_response = MutualImpasseResponse::Decline;
+                InteractionStopReason agreement_stop = InteractionStopReason::Responded;
+                const auto response_started = std::chrono::steady_clock::now();
+                try {
+                    raw_response = opponent.respond_to_mutual_impasse_offer(result.final_position);
+                } catch (const InteractionDeadlineError&) {
+                    agreement_stop = InteractionStopReason::DeadlineExceeded;
+                } catch (const std::exception&) {
+                    agreement_stop = InteractionStopReason::BackendFailed;
+                }
+                const auto response_elapsed = std::chrono::steady_clock::now() - response_started;
+                if (agreement_stop == InteractionStopReason::Responded &&
+                    deadline_reached(response_elapsed, limits.mutual_impasse_response_limit)) {
+                    agreement_stop = InteractionStopReason::DeadlineExceeded;
+                }
+
+                // 遅延応答の時間も相手の時計に課金する。時間切れなら申し出た側の勝ち
+                const ClockChargeResult response_charge = clock.charge(responder, response_elapsed);
+                result.clock = clock.snapshot();
+                if (response_charge.time_forfeit) {
+                    result.outcome = make_win_outcome(side, GameEndReason::TimeForfeit);
+                    result.stopped_side.reset();
+                    return result;
+                }
+
+                result.last_interaction_stop = agreement_stop;
+                const MutualImpasseResponse response = effective_agreement_response(agreement_stop, raw_response);
                 if (response == MutualImpasseResponse::Accept) {
                     const MutualImpasseResult impasse =
-                        adjudicate_mutual_impasse_points(
-                            result.final_position,
-                            limits.mutual_impasse_policy
-                        );
+                        adjudicate_mutual_impasse_points(result.final_position, limits.mutual_impasse_policy);
                     result.outcome = mutual_impasse_outcome(impasse);
                     result.stopped_side.reset();
                     return result;

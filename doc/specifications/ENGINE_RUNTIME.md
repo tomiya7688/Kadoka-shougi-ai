@@ -2,7 +2,7 @@
 
 - 状態: 現行
 - 目的: player、runtime、Shogi core の間の契約（1手API、結果、外部AIとの境界）を定めます。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-22
 
 > 補助翻訳: この英語版は補助翻訳です。正本は [日本語版（ENGINE_RUNTIME.ja.md）](ENGINE_RUNTIME.ja.md) で、内容が異なる場合は日本語版が優先します。
 
@@ -170,11 +170,21 @@ end
 
 バイナリ protocol の形式は、ゲーム間で同一である必要はありません。責務の境界は整合させておくべきです。
 
+## Interaction deadline and cancellation contract (#544)
+
+Every AI interaction (move decision and mutual impasse agreement response) follows the same contract. The Japanese version is canonical.
+
+- A response that reaches `MatchLimits::mutual_impasse_response_limit` (provisional 5000 ms, #544) is a deadline miss, and a late response is discarded.
+- The agreement response time is charged to the responder's clock. If that causes a time forfeit, the offering side wins (#544).
+- `InteractionStopReason` is `Responded`, `DeadlineExceeded`, or `BackendFailed`. Only `Responded` can yield an accepted response (#544).
+- Silence, exceptions, and late responses are treated as Decline. Exceptions do not escape the match and count as attempts (#544).
+- External processes raise `InteractionDeadlineError` on timeout and terminate the child process. Native in-process engines have no cooperative cancellation and no forced thread kill (#544).
+
 ## Deferred（保留事項）
 
 この層では、まだ次の事項を定義していません。
 
-- `SearchLimits` を超える timeout/cancellation の結果方針
+- Cooperative cancellation for native engines (#544). The deadline outcome policy is defined in the section above
 - JSON/USI のシリアライズ
 - dataset のロギング
 
