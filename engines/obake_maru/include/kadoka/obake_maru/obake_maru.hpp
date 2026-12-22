@@ -25,7 +25,7 @@ using shogi::Square;
 // 方針の版。同じ版・設定・局面・seed・履歴なら同じ提案列を再現する。
 inline constexpr std::string_view kAlgorithmVersion = "obake_maru.v1";
 
-/* {"責務": "MaruWeights: 局所採点の係数を保持する。値は人が設定する。学習による自動更新はしない（propose_next / select_better は手動の補助で、自動では呼ばない）", "フィールド": {"capture": "取る手への加点", "promotion": "成る手への加点", "forward": "前進への加点", "attack": "敵駒に隣接する手への加点", "self_loss": "取られそうな手への加点（負の値）", "king_pressure": "敵玉の近くへの加点", "abundance_step": "見えている数1枚あたりの加点（3枚以上の駒種）", "scarcity": "1枚しか見えない駒種への加点"}, "補足": "駒種の価値は含まない。値の範囲は tuning_bounds に従う"} */
+/* {"責務": "MaruWeights: 局所採点の係数を保持する。値は人が設定する。学習による自動更新はしない。調整の入口（候補生成・採否）は持たない", "フィールド": {"capture": "取る手への加点", "promotion": "成る手への加点", "forward": "前進への加点", "attack": "敵駒に隣接する手への加点", "self_loss": "取られそうな手への加点（負の値）", "king_pressure": "敵玉の近くへの加点", "abundance_step": "見えている数1枚あたりの加点（3枚以上の駒種）", "scarcity": "1枚しか見えない駒種への加点"}, "補足": "駒種の価値は含まない。係数は人が設定する"} */
 struct MaruWeights {
     int capture = 400;
     int promotion = 60;
@@ -112,13 +112,6 @@ struct MaruTrace {
 
 /* {"責務": "config_hash: 設定の内容から安定したハッシュ文字列（16進数）を作る。provenance の config_hash に使う", "処理": ["1: 全フィールドを固定順に連結する", "2: FNV-1a の64ビット値を16進数にする"], "引数": {"config": "設定"}, "戻り値": {"hash": "16進数の文字列"}, "副作用": "なし", "エラー": "なし"} */
 std::string config_hash(const MaruConfig& config);
-
-/* {"責務": "propose_next: 現在の設定から、世代と seed で決まる次の候補設定を作る（1+1 の探索の候補生成）", "処理": ["1: 各パラメータを世代・seed・添字から決まる向きへ固定幅だけ動かす", "2: tuning_bounds の範囲に収める", "3: seed は変えない"], "引数": {"current": "現在の設定", "generation": "世代番号"}, "戻り値": {"candidate": "候補設定"}, "副作用": "なし", "エラー": "なし"} */
-MaruConfig propose_next(const MaruConfig& current, std::uint64_t generation);
-
-/* {"責務": "select_better: 候補の目的値が現在より高ければ候補、そうでなければ現在を採用する（1+1 の採用判定）", "処理": ["1: 候補の目的値が現在より大きければ候補を返す", "2: 同点・低ければ現在を返す"], "引数": {"current": "現在の設定", "candidate": "候補設定", "current_score": "現在の目的値（リーグの集計で決める）", "candidate_score": "候補の目的値"}, "戻り値": {"adopted": "採用する設定"}, "副作用": "なし", "エラー": "なし"} */
-MaruConfig select_better(const MaruConfig& current, const MaruConfig& candidate, double current_score,
-                         double candidate_score);
 
 /* {"責務": "CharacterEvent: 表示用のまるの出来事を表す。decision とは分離して使う", "値": {"Win": "勝ち", "Loss": "負け", "OwnPieceTaken": "自分の駒を取られた（駒種は問わない）"}} */
 enum class CharacterEvent : std::uint8_t {

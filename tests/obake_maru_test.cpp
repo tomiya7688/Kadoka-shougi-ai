@@ -267,31 +267,6 @@ void test_time_limit_stops_scoring() {
     require(trace.selected_move.has_value(), "a fallback move must still be selected");
 }
 
-/* {"責務": "test_tuning_hooks_are_bounded_and_deterministic: 調整の候補生成が範囲内・再現可能で、採用判定が目的値で決まることを確かめる", "処理": ["1: 同じ入力の候補が一致することを確かめる", "2: 何世代も動かしても範囲内に収まることを確かめる", "3: 目的値が高い方が採用されることを確かめる", "4: 設定のハッシュが内容で変わることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
-void test_tuning_hooks_are_bounded_and_deterministic() {
-    using namespace kadoka::obake_maru;
-    MaruConfig base;
-    base.seed = 7;
-    const MaruConfig a = propose_next(base, 3);
-    const MaruConfig b = propose_next(base, 3);
-    require(config_hash(a) == config_hash(b), "proposal must be reproducible");
-    require(config_hash(a) != config_hash(base), "proposal must change the config");
-
-    MaruConfig walker = base;
-    for (std::uint64_t generation = 0; generation < 300; ++generation) {
-        walker = propose_next(walker, generation);
-        require(walker.thought_budget >= 10 && walker.thought_budget <= 1000, "budget must stay in bounds");
-        require(walker.distraction_percent >= 0 && walker.distraction_percent <= 100, "percent must stay in bounds");
-        require(walker.weights.self_loss <= 0 && walker.weights.self_loss >= -200, "self loss must stay in bounds");
-        require(walker.weights.capture >= 0 && walker.weights.capture <= 1000, "capture must stay in bounds");
-    }
-    require(MaruEngine(walker).name() == "obake_maru.v1", "a tuned config must still construct an engine");
-
-    require(config_hash(select_better(base, a, 1.0, 2.0)) == config_hash(a), "higher objective must be adopted");
-    require(config_hash(select_better(base, a, 2.0, 1.0)) == config_hash(base), "lower objective must keep current");
-    require(config_hash(select_better(base, a, 1.0, 1.0)) == config_hash(base), "tie must keep current");
-}
-
 } // namespace
 
 int main() {
@@ -310,7 +285,6 @@ int main() {
         test_presentation_is_separate();
         test_invalid_config_is_rejected();
         test_time_limit_stops_scoring();
-        test_tuning_hooks_are_bounded_and_deterministic();
     } catch (const std::exception& error) {
         std::cerr << "obake_maru test failed: " << error.what() << '\n';
         return 1;
