@@ -9,6 +9,7 @@
 #include "kadoka/trap_mouse/opponent_model.hpp"
 #include "kadoka/trap_mouse/trap_mouse.hpp"
 
+#include <cstddef>
 #include <span>
 #include <string>
 
@@ -34,6 +35,36 @@ struct TrapMatchRecord {
 //   エラー: [利得が非有限、または罠を採用していない対局で失敗が真ならinvalid_argument]
 // }
 [[nodiscard]] TrapLeagueStats aggregate_trap_league_stats(std::span<const TrapMatchRecord> records);
+
+// {
+//   責務: [collect_trap_match_record: リーグ対局1局の罠の手の結果から、罠の集計の1件（TrapMatchRecord）を作る],
+//   処理: [1: 実現評価の有限性を検証する] [2: 罠を採用していなければ採用なしの記録を返す] [3: 罠を採用した時は、候補の基礎評価の最大（同点は先）を baseline とし、実現評価から baseline の基礎評価を引いた利得を求める] [4: 利得が負なら罠の失敗とする],
+//   引数: [candidates: 対局局面の罠の候補（手番側の視点へ揃え、窓と上限で絞った後の並び）] [decision: 罠の選択の結果（decision.index は candidates の添字）] [realized_value: 指した手を指した後の手番側から見た実現評価],
+//   戻り値: [record: 罠の集計の1件（採用なしなら採用なし・失敗なし・利得0）],
+//   副作用: [なし],
+//   エラー: [実現評価が非有限、罠を採用した時に候補が空や添字が範囲外なら invalid_argument]
+// }
+[[nodiscard]] TrapMatchRecord collect_trap_match_record(std::span<const TrapCandidateInput> candidates,
+                                                        const TrapDecision& decision, double realized_value);
+
+// {
+//   責務: [KifuReplyObservation: 棋譜から読んだ相手の応手1件（局面キーと指された応手の ID）を表す],
+//   フィールド: [position_key: 応手を指す前の局面キー（OpponentModel の局面キーと同じ形式）] [reply_id: 相手が指した応手の ID]
+// }
+struct KifuReplyObservation {
+    std::string position_key;
+    std::string reply_id;
+};
+
+// {
+//   責務: [ingest_kifu_observations: 棋譜から読んだ相手の応手の観測を OpponentModel へ投入する],
+//   処理: [1: 複製した予測器へ全件を observe する] [2: 全件が通ったら元の予測器へ反映する（途中で拒否されたら元は変えない）],
+//   引数: [model: 投入先の相手応手分布の予測器（成功時に更新される）] [observations: 棋譜から読んだ観測の列],
+//   戻り値: [count: 投入した観測の件数],
+//   副作用: [成功時に model へ観測が加わる],
+//   エラー: [局面キー・応手 ID が不正なら invalid_argument（model は変わらない）]
+// }
+std::size_t ingest_kifu_observations(OpponentModel& model, std::span<const KifuReplyObservation> observations);
 
 // {
 //   責務: [TrapMouseManifest: 公式トラップネズミの1個体を再現するための設定を保持する],

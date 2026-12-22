@@ -579,6 +579,76 @@ void test_pipeline() {
 
 } // namespace
 
+// {
+//   責務: [test_league_ingestion: リーグ対局の罠の結果の収集と、棋譜からの観測の投入を固定の結果で検証する],
+//   処理: [1: 採用なしと採用の記録（利得・失敗）を確かめる] [2: 不正な入力の拒否を確かめる] [3: 収集した記録の集計を確かめる] [4: 棋譜の観測の投入と、拒否時に元が変わらないことを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待が外れたらruntime_error]
+// }
+void test_league_ingestion() {
+    using kadoka::trap_mouse::aggregate_trap_league_stats;
+    using kadoka::trap_mouse::collect_trap_match_record;
+    using kadoka::trap_mouse::ingest_kifu_observations;
+    using kadoka::trap_mouse::KifuReplyObservation;
+    using kadoka::trap_mouse::OpponentModel;
+    using kadoka::trap_mouse::TrapDecision;
+    using kadoka::trap_mouse::TrapMatchRecord;
+
+    // 基礎評価 A=1.0（baseline）、B=0.9（罠の候補）。
+    const std::vector<TrapCandidateInput> candidates = {candidate("A", 1.0, {}), candidate("B", 0.9, {})};
+    TrapDecision trap;
+    trap.index = 1;
+    trap.is_trap = true;
+    TrapDecision baseline_choice;
+    baseline_choice.index = 0;
+    baseline_choice.is_trap = false;
+
+    // 採用なしは利得0で、失敗にしない。
+    const TrapMatchRecord none = collect_trap_match_record(candidates, baseline_choice, -7.0);
+    require(!none.trap_used && !none.trap_failed && near(none.realized_gain, 0.0),
+            "a non-trap game must record no adoption");
+
+    // 罠の実現評価 0.6 は baseline 1.0 より低いので失敗、1.3 は成功。
+    const TrapMatchRecord failed = collect_trap_match_record(candidates, trap, 0.6);
+    require(failed.trap_used && failed.trap_failed && near(failed.realized_gain, -0.4),
+            "a trap below the baseline must count as a failure with the gain from the baseline");
+    const TrapMatchRecord won = collect_trap_match_record(candidates, trap, 1.3);
+    require(won.trap_used && !won.trap_failed && near(won.realized_gain, 0.3),
+            "a trap above the baseline must not count as a failure");
+
+    // 不正な入力は拒否する。
+    expect_invalid([&] { (void)collect_trap_match_record(candidates, trap, std::nan("")); },
+                   "non-finite realized value must be rejected");
+    TrapDecision out_of_range = trap;
+    out_of_range.index = 5;
+    expect_invalid([&] { (void)collect_trap_match_record(candidates, out_of_range, 0.5); },
+                   "out of range trap index must be rejected");
+    expect_invalid([&] { (void)collect_trap_match_record({}, trap, 0.5); },
+                   "empty candidates must be rejected for a trap");
+
+    // 採用した2局（利得 -0.4 と 0.3）だけが集計に入る。
+    const std::vector<TrapMatchRecord> games = {none, failed, won};
+    const auto stats = aggregate_trap_league_stats(games);
+    require(stats.sample_count == 2 && near(stats.trap_failure_rate, 0.5) && near(stats.mean_exploit_gain, -0.05),
+            "aggregation must count only the adopted games");
+
+    // 棋譜の観測を投入する。
+    OpponentModel model;
+    const std::vector<KifuReplyObservation> kifu = {{"p", "a"}, {"p", "a"}, {"p", "b"}};
+    require(ingest_kifu_observations(model, kifu) == 3 && model.total_observations() == 3,
+            "every kifu observation must be ingested");
+    const std::vector<std::string> legal = {"a", "b"};
+    require(model.predict("p", legal).observations == 3, "ingested observations must reach the prediction");
+
+    // 不正な観測が混じると、全体を拒否して元の予測器を変えない。
+    const std::vector<KifuReplyObservation> broken = {{"p", "a"}, {"", "b"}};
+    expect_invalid([&] { (void)ingest_kifu_observations(model, broken); },
+                   "an invalid kifu observation must be rejected");
+    require(model.total_observations() == 3, "a rejected ingestion must leave the model unchanged");
+}
+
 int main() {
     try {
         test_generation();
@@ -587,6 +657,7 @@ int main() {
         test_weight_update();
         test_opponent_model();
         test_league();
+        test_league_ingestion();
         test_pipeline();
     } catch (const std::exception& error) {
         std::cerr << "trap_mouse_test failed: " << error.what() << '\n';
