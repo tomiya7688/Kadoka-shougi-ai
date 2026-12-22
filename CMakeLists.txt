@@ -520,6 +520,20 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_obake_maru: おばけ まる（#203）の不完全な局所推論エンジンを提供する。自前の移動知識で候補を作り、局所採点と有限予算の果物の思考を行う], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_obake_maru engines/obake_maru/src/obake_maru.cpp)
+
+target_include_directories(kadoka_shogi_obake_maru PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engines/obake_maru/include)
+
+target_link_libraries(kadoka_shogi_obake_maru PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_obake_maru_test: まるの候補生成（違法手の提案を含む）・局所採点・予算と果物の思考・再試行除外・投了・発話の分離・再現性を検証する], 依存: [kadoka_shogi_obake_maru] }
+  add_executable(kadoka_obake_maru_test tests/obake_maru_test.cpp)
+  target_link_libraries(kadoka_obake_maru_test PRIVATE kadoka_shogi_obake_maru)
+  add_test(NAME kadoka_obake_maru_test COMMAND kadoka_obake_maru_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
