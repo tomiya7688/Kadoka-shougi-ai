@@ -608,15 +608,15 @@ def _make_opening(engines, sides, match, rng):
 
 # {
 #   "責務": {"run_pair": "同じ開始局面を先後入れ替えて 2 局指す"},
-#   "処理": ["seed と番号から乱数を作る", "1 局目（a 先手）で開始局面を作る", "2 局目（a 後手）で同じ開始局面を使う", "各局の結果を書き込み関数へ渡す"],
-#   "引数": {"cfg": "設定", "pair_idx": "開始局面の番号", "out_dir": "出力先", "emit": "結果を保存する関数", "abort": "中断イベント"},
+#   "処理": ["seed と番号から乱数を作る", "開始手列（start_moves）が無ければ 1 局目（a 先手）で開始局面を作る", "2 局目（a 後手）で同じ開始局面を使う", "各局の結果を書き込み関数へ渡す"],
+#   "引数": {"cfg": "設定", "pair_idx": "開始局面の番号", "out_dir": "出力先", "emit": "結果を保存する関数", "abort": "中断イベント", "start_moves": "開始局面の手列（None なら乱数で作る）"},
 #   "戻り値": {"records": "2 局分の結果"}
 # }
-def run_pair(cfg, pair_idx, out_dir, emit, abort):
+def run_pair(cfg, pair_idx, out_dir, emit, abort, start_moves=None):
     seed = cfg["match"]["seed"]
     rng = random.Random(f"{seed}:{pair_idx}")
     records = []
-    opening = None
+    opening = None if start_moves is None else list(start_moves)
     for k, a_is_black in enumerate((True, False)):
         rec, opening = play_game(cfg, pair_idx * 2 + k, pair_idx, a_is_black, opening, rng, out_dir, abort)
         emit(rec)
@@ -626,13 +626,13 @@ def run_pair(cfg, pair_idx, out_dir, emit, abort):
 
 # {
 #   "責務": {"run_match": "設定どおりに全対局を並列実行して集計を書き出す"},
-#   "処理": ["出力先を作る", "ペアを jobs 並列で実行する", "games.jsonl に追記する", "summary.json を書く"],
-#   "引数": {"cfg": "検証済み設定", "out_dir": "出力先", "jobs": "並列数"},
+#   "処理": ["出力先を作る", "start_moves があればペアの数と一致するか確かめる", "ペアを jobs 並列で実行する（ペア i の開始手列は start_moves[i]）", "games.jsonl に追記する", "summary.json を書く"],
+#   "引数": {"cfg": "検証済み設定", "out_dir": "出力先", "jobs": "並列数", "start_moves": "ペアごとの開始手列の列（None なら全ペアを乱数で始める）"},
 #   "戻り値": {"summary": "集計辞書"},
-#   "エラー": {"EngineStartError": "いずれかの対局でエンジン起動などに失敗", "その他の例外": "想定外の失敗も中断して最初の例外をそのまま再送出する"},
+#   "エラー": {"EngineStartError": "いずれかの対局でエンジン起動などに失敗", "ValueError": "start_moves の件数がペア数と違う時", "その他の例外": "想定外の失敗も中断して最初の例外をそのまま再送出する"},
 #   "副作用": {"out_dir": "games.jsonl・summary.json・エンジンの標準エラーを作る"}
 # }
-def run_match(cfg, out_dir, jobs):
+def run_match(cfg, out_dir, jobs, start_moves=None):
     os.makedirs(out_dir, exist_ok=True)
     games_path = os.path.join(out_dir, "games.jsonl")
     lock = threading.Lock()
@@ -648,9 +648,14 @@ def run_match(cfg, out_dir, jobs):
                 results.append(rec)
 
         pairs = cfg["match"]["games"] // 2
+        if start_moves is not None and len(start_moves) != pairs:
+            raise ValueError("start_moves の件数がペア数と一致しません")
         error = None
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-            futures = [pool.submit(run_pair, cfg, i, out_dir, emit, abort) for i in range(pairs)]
+            futures = [
+                pool.submit(run_pair, cfg, i, out_dir, emit, abort, None if start_moves is None else start_moves[i])
+                for i in range(pairs)
+            ]
             for fut in futures:
                 try:
                     fut.result()

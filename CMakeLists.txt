@@ -796,6 +796,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_anchor_selfplay_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/anchor_selfplay_test.py)
 
+  # 番犬ヌーヌーの着手選択（choose_move・fallback 統合・探索の揺らぎ・開始局面の経路）の検査（#202 の分割 7）
+  add_test(NAME banken_nunu_engine_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/engine_test.py)
+
   # 番犬ヌーヌーの Territory Dataset Recipe・provenance・逸脱の分類の検査（#202 の分割 4）
   add_test(NAME banken_nunu_territory_dataset_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/territory_dataset_test.py)

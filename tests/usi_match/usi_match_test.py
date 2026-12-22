@@ -95,6 +95,22 @@ class MatchTest(unittest.TestCase):
             self.assertEqual(len(x["moves"]), x["plies"])
             self.assertEqual(len(x["moves"]), 12)
 
+    def test_start_moves_replace_random_opening(self):
+        # 開始手列を渡すと、ペアごとにその手列から始まる（乱数の開始局面は作らない）
+        cfg = usi_match.validate_config(make_cfg(engine("a"), engine("b"), games=4))
+        starts = [["7g7f", "3c3d"], ["2g2f", "8c8d"]]
+        with tempfile.TemporaryDirectory() as d:
+            usi_match.run_match(cfg, d, 1, start_moves=starts)
+            with open(os.path.join(d, "games.jsonl"), encoding="utf-8") as f:
+                g = sorted((json.loads(x) for x in f), key=lambda x: x["game"])
+        self.assertEqual([x["opening_moves"] for x in g], [starts[0], starts[0], starts[1], starts[1]])
+
+    def test_start_moves_count_must_match_pairs(self):
+        cfg = usi_match.validate_config(make_cfg(engine("a"), engine("b"), games=4))
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                usi_match.run_match(cfg, d, 1, start_moves=[["7g7f", "3c3d"]])
+
     def test_opening_reproducible(self):
         _, g1 = self.run_cfg(make_cfg(engine("a"), engine("b"), games=4, seed=7))
         _, g2 = self.run_cfg(make_cfg(engine("a"), engine("b"), games=4, seed=7))

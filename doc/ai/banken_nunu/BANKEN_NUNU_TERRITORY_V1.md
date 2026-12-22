@@ -165,14 +165,14 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 4   | Territory Dataset Recipe / provenance         | 実装済み: `tools/banken_nunu/territory_dataset.py`（provenance の検査・採用可否・逸脱の分類・Recipe。試験: `tests/banken_nunu/territory_dataset_test.py`）、`tools/banken_nunu/registry_bridge.py`（登録の行と呼び出し）、C++ の `dataset-add`（`tools/banken_nunu/bridge/src/registry_bridge.cpp`、試験: `tests/banken_nunu/registry_bridge_test.py`）。以前の「実装済み」の記述（`banken_nunu_territory.py` に provenance があるという記述）は誤りで、分割 4 で作り直した |
 | 5   | SpecialistModel 学習                            | 実装済み: `tools/banken_nunu/specialist.py`（学習データの重み・学習器を注入する `train_specialist`・成果物の sha256・重みの自動調整の入口 `tune_bucket_weights`。試験: `tests/banken_nunu/specialist_test.py`）。学習器の実体は既存の学習の仕組みを呼ぶ口で、ここでは作らない                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | 実装済み: 決定的な scorer と段階（`banken_nunu_territory.py` の `familiarity_score`・`level_of`）、coverage の集計（`tools/banken_nunu/coverage.py` の `count_visits`・`coverage_summary`・`make_observation`）、信頼度しきい値の調整の入口（`tune_familiarity_threshold`）。試験: `tests/banken_nunu/coverage_test.py`                                                                                                                |
-| 7   | Full Engine / fallback 統合                     | 一部実装: 選択の関数 `choose_move` は `banken_nunu_territory.py`。`BankenNunuEngine`（`engine.py`）は未実装。fallback 使用率の記録も未実装                                                                                                                                                                                                                                                                              |
-| 8   | BankenNunu Package                            | 未実装: `package.py` と `registry_bridge.py` は無い（C++ の `model-add` も無い）                                                                                                                                                                                                                                                                                                                         |
-| 9   | 専用 benchmark / Champion gate                  | 未実装: `benchmark.py` は無い                                                                                                                                                                                                                                                                                                                                                                     |
+| 7   | Full Engine / fallback 統合                     | 実装済み: `tools/banken_nunu/engine.py`（`choose_move`・`MoveChoice`・`select_with_profile`・`ProfiledSpecialist`・`MoveStats`・`BankenNunuEngine`・`start_moves_for_job`。試験: `tests/banken_nunu/engine_test.py`）。runner への接続は `tools/usi_match/usi_match.py` の `run_match`・`run_pair` の `start_moves`（任意の引数）。                                                                                         |
+| 8   | BankenNunu Package                            | 一部実装: C++ の `model-add`（`tools/banken_nunu/bridge/src/registry_bridge.cpp` の `add_model_row`・`run_model_add`）は実装済み（試験は未作成）。Python の `package.py` と `run_model_add` の呼び出しは未実装                                                                                                                                                                                                                |
+| 9   | 専用 benchmark / Champion gate                  | 未実装: `benchmark.py` は無い（分割 9 で作る）。`tune_anchor_ratio`・`tune_familiarity_threshold`・`tune_bucket_weights`・`tune_entries` は実装済みで、リーグ集計の接続は未実装                                                                                                                                                                                                                                                 |
 
 本 v1 の制約（2026-12-22 時点）:
 
 - `OpeningBridge` は実行ファイル（`kadoka_banken_nunu_bridge`）を与えた時に動きます。Python の試験は試験用の bridge で行い、C++ 側は `banken_nunu_bridge_test` で検査します。
-- 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡す予定です。
+- 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization）は、`engine.select_with_profile` と `ProfiledSpecialist` で専門モデルの選択に反映します。既存の対局 runner（USI）には探索の top-k を指定する口が無いため、runner へは開始局面（anchor への経路）だけを渡します（`start_moves`）。branch depth は未使用です（#202）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、学習時の top-k など）は、すべて仮の値（#202）です。
 
@@ -207,6 +207,24 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 調整: `tune_familiarity_threshold` は、リーグ対局の HIGH と MEDIUM の（勝ち数, 対局数）から、HIGH の勝率が MEDIUM より高ければ high_threshold を step（既定 0.05）だけ下げ、低ければ上げる。範囲は 0.5 から 0.95（仮の値: #202）で、low_threshold 未満にはしない。どちらかの対局数が 0 なら変えない。
 - 未実装: 特徴量距離と分岐の深さを familiarity の入力へ加えること（#202）。`max_distance`・`min_coverage` の調整は未実装（分割 9 の gate の結果を見て決める）。
 
+## 分割 7 の仕様（#202、決定）
+
+- 承認: 主担当 / 承認日: 2026-12-22
+- 所在: 着手選択は `tools/banken_nunu/engine.py` に置きます。以前の記述（`banken_nunu_territory.py` に `choose_move` がある）は誤りでした。`banken_nunu_territory.py` は判定だけを持ち、着手は選びません。
+- 部品: `MoveSource`（`select_move(position_id, legal_moves)` が手か None を返す）。専門モデル・fallback・定跡（ROUTE 用）はすべてこの I/F で差し替えます。
+- 選択の順序（`choose_move`。合法手が空なら拒否）:
+  - ROUTE: 定跡 → 専門モデル → fallback の順に、合法な手を使う。どれも無ければ失敗する。
+  - IN / NEAR（比較なし）: 専門モデル。非合法・無しなら fallback。どちらも無ければ失敗する。
+  - MEDIUM（fallback 比較あり）: 専門モデルと fallback の両方の候補を求め、`MoveChoice.comparison` に (専門, fallback) を記録する。選ぶ側は `medium_prefers`（既定は specialist）。その側が無ければ反対側を使う。
+  - OUT: fallback だけを使う。fallback が無い・非合法なら失敗し、既定の着手で代用しない。
+- 戻り値 `MoveChoice`: 手・出所（opening / specialist / fallback）・判定・fallback を使ったか・比較の候補。
+- 逸脱後の ROUTE 禁止は `TerritoryTracker.observe` が守る（違反は RuntimeError）。1 局ごとに `BankenNunuEngine.new_game` で追跡を作り直す。
+- 探索の揺らぎ: `select_with_profile(scores, position_id, profile)` は得点の上位 top_k 手（同点は手の文字列の昇順）に絞り、profile の root_randomization の確率で 2 位以下から選ぶ。乱数は `seed:局面` から作るため同じ入力は同じ手になる。評価時は `evaluation_profile`（揺らぎ 0・top_k 1）で最上位を選ぶ。専門モデルへは `ProfiledSpecialist`（得点関数と profile を束ねる MoveSource）で接続する。
+- 開始局面: `start_moves_for_job` は anchor 起点の件に anchor への経路（空なら拒否）を返し、通しの件は None（runner の既定の開始）を返す。経路が anchor に実際に到達するかは検査しない（caller が保証する）。
+- runner: `usi_match.run_match` と `run_pair` に任意の引数 `start_moves`（ペアごとの開始手列）を足した。指定が無ければ従来どおり乱数の開始局面を作る。件数がペア数と違えば ValueError にする。USI 側は top-k を指定できないため、揺らぎは専門モデルの選択側だけで反映する。
+- 集計: `MoveStats` は手の出所の件数と `fallback_rate`（小数 6 桁）を数える。benchmark（分割 9）の入力にする。
+- 数値（medium_prefers の既定・fallback の割合）は設定で与え、リーグ結果による調整は分割 9 の gate の集計で行う（この分割では自動調整の口を作らない）。
+
 ## 分割 3 の仕様（#202、決定）
 
 - 承認: 主担当 / 承認日: 2026-12-22
@@ -240,7 +258,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 - `kadoka_banken_nunu_bridge` の `opening` 動作（`tools/banken_nunu/bridge/`、C++）: 2026-12-22 に実装済み。定跡 TSV を読み、`InMemoryOpeningProvider::add` で登録し、`OpeningProvider::candidates` で候補を返す。USI は `Position::from_sfen` の局面で `move_from_usi` により合法手と照合し、合法でなければ終了コード 1 にする。同じ（局面の識別子, USI）の重複、同じ識別子で SFEN が違う行、範囲外の値は拒否する。
 - anchor と route から局面の SFEN・USI の行を作る処理: 未実装。route を進めるには合法手生成が要るため、C++ 側に置く（caller が作った行を渡す形で、Python 側は受け取るだけ）。
-- ROUTE 用の OpeningPolicy への接続（`choose_with_opening` の呼び出し）: 未実装。分割 7 で行う。
+- ROUTE 用の OpeningPolicy への接続: 分割 7 で `choose_move` の `opening` 引数（MoveSource）として受けます。`OpeningProvider` を MoveSource へ変換する adapter（`choose_with_opening` の呼び出し）は未実装です（後続）。
 - 登録（`dataset-add`・`model-add`）: 分割 4・8 の仕事で、ここでは扱わない。
 
 ## 未確定の点
