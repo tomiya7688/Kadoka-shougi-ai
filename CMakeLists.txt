@@ -881,6 +881,32 @@ target_link_libraries(kadoka_shogi_dataset_transformer PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_dataset_transformer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 
+# { 責務: [kadoka_shogi_dataset_lineage: 複数親DAG・世代・学習と評価の漏洩検査・source別上限を純粋関数で提供する（Issue #547）], 依存: [kadoka_shogi_dataset_registry] }
+add_library(kadoka_shogi_dataset_lineage STATIC tools/dataset_registry/src/dataset_lineage.cpp)
+target_compile_features(kadoka_shogi_dataset_lineage PUBLIC cxx_std_20)
+target_link_libraries(kadoka_shogi_dataset_lineage PUBLIC kadoka_shogi_dataset_registry)
+target_include_directories(kadoka_shogi_dataset_lineage
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
+
+# { 責務: [kadoka_shogi_dataset_publish: 内容ID・公開判定・保存形式・電源断の模擬を純粋関数で提供する（Issue #547）], 依存: [kadoka_shogi_dataset_lineage] [kadoka_shogi_dataset_transformer] }
+add_library(kadoka_shogi_dataset_publish STATIC tools/dataset_registry/src/dataset_publish.cpp)
+target_compile_features(kadoka_shogi_dataset_publish PUBLIC cxx_std_20)
+target_link_libraries(kadoka_shogi_dataset_publish PUBLIC kadoka_shogi_dataset_lineage kadoka_shogi_dataset_transformer)
+target_include_directories(kadoka_shogi_dataset_publish
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
+
+if(BUILD_TESTING)
+  # { 責務: [dataset_lineage_test: 複数親の世代・祖先・派生経路・対局とシリーズと内容の重複・source別上限を検証する], 依存: [kadoka_shogi_dataset_lineage] }
+  add_executable(dataset_lineage_test tests/dataset_lineage_test.cpp)
+  target_link_libraries(dataset_lineage_test PRIVATE kadoka_shogi_dataset_lineage kadoka_shogi_dataset_transformer)
+  add_test(NAME dataset_lineage_test COMMAND dataset_lineage_test)
+
+  # { 責務: [dataset_publish_test: 内容ID・同一内容別ID・同時登録の直列化・派生混入・電源断の模擬を検証する], 依存: [kadoka_shogi_dataset_publish] }
+  add_executable(dataset_publish_test tests/dataset_publish_test.cpp)
+  target_link_libraries(dataset_publish_test PRIVATE kadoka_shogi_dataset_publish)
+  add_test(NAME dataset_publish_test COMMAND dataset_publish_test)
+endif()
+
 if(BUILD_TESTING)
   add_executable(dataset_transformer_test tests/dataset_transformer_test.cpp)
   target_link_libraries(dataset_transformer_test PRIVATE kadoka_shogi_dataset_transformer)
