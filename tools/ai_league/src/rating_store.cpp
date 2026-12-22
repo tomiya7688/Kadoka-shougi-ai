@@ -1,9 +1,12 @@
 #include "kadoka/league/rating_store.hpp"
 
+#include "kadoka/best/manifest.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -16,6 +19,11 @@ namespace kadoka::league {
 namespace {
 
 // {
+//   責務: [保存形式の1レコードが持つ最大field数。v2のG行（10 field）を基準にする]
+// }
+constexpr std::size_t max_record_fields = 10;
+
+// {
 //   責務: [is_participant_id: ParticipantIdがsha256固定表記か検査する]
 //   引数: [value: 検査するID]
 //   戻り値: [sha256:と小文字hex 64桁の形式ならtrue]
@@ -25,6 +33,24 @@ bool is_participant_id(std::string_view value) {
         return false;
     for (const char character : value.substr(7)) {
         if (!((character >= '0' && character <= '9') || (character >= 'a' && character <= 'f')))
+            return false;
+    }
+    return true;
+}
+
+// {
+//   責務: [is_match_id: 対局IDが保存形式とhashの両方で安全な文字だけから成るか検査する]
+//   引数: [value: 検査する対局ID]
+//   戻り値: [1〜128文字のASCII英数字と._:-だけならtrue]
+// }
+bool is_match_id(std::string_view value) {
+    if (value.empty() || value.size() > 128)
+        return false;
+    for (const char character : value) {
+        const bool allowed = (character >= '0' && character <= '9') || (character >= 'a' && character <= 'z') ||
+                             (character >= 'A' && character <= 'Z') || character == '.' || character == '_' ||
+                             character == ':' || character == '-';
+        if (!allowed)
             return false;
     }
     return true;
@@ -63,9 +89,20 @@ GameResult parse_result(std::string_view value) {
 }
 
 // {
-//   責務: [split_fields: 1行をtab区切りfieldへ分割する]
+//   責務: [legacy_match_id: v1履歴の連番から移行用の対局IDを決める（#546）]
+//   引数: [sequence: v1履歴の連番]
+//   戻り値: [legacy-v1-連番の形式の対局ID]
+//   補足: [v1の各行は連番で一意なので、移行後も対局IDの重複は起きない]
+// }
+std::string legacy_match_id(std::uint64_t sequence) {
+    return "legacy-v1-" + std::to_string(sequence);
+}
+
+// {
+//   責務: [split_fields: 1行をtab区切りfieldへ分割し、上限を超える行を拒否する]
 //   引数: [line: 分割する行]
 //   戻り値: [空fieldを保持したfield一覧]
+//   例外: [std::runtime_error: field数が上限を超える]
 // }
 std::vector<std::string_view> split_fields(std::string_view line) {
     std::vector<std::string_view> fields;
@@ -76,7 +113,7 @@ std::vector<std::string_view> split_fields(std::string_view line) {
             fields.push_back(line.substr(start));
             return fields;
         }
-        if (fields.size() == 8)
+        if (fields.size() + 1 >= max_record_fields)
             throw std::runtime_error("too many rating fields");
         fields.push_back(line.substr(start, separator - start));
         start = separator + 1;
@@ -191,6 +228,23 @@ std::pair<double, double> glicko_update(const RatingSnapshot& current, const Rat
 } // namespace
 
 // {
+//   責務: [game_result_hash: 対局ID・先後手・結果から確定結果のSHA-256 hashを計算する]
+//   引数: [outcome: hashの対象となる確定結果]
+//   戻り値: [sha256:接頭辞付きの小文字hex 64桁]
+//   例外: [std::invalid_argument: 対局IDや参加者IDが不正な場合]
+// }
+std::string game_result_hash(const GameOutcome& outcome) {
+    if (!is_match_id(outcome.match_id))
+        throw std::invalid_argument("match ID must be 1-128 ASCII characters from A-Z a-z 0-9 . _ : -");
+    if (!is_participant_id(outcome.black.value) || !is_participant_id(outcome.white.value))
+        throw std::invalid_argument("participant ID must be a lowercase SHA-256 identifier");
+    return best::compute_config_hash({{"match_id", outcome.match_id},
+                                      {"black", outcome.black.value},
+                                      {"white", outcome.white.value},
+                                      {"result", std::string(result_name(outcome.result))}});
+}
+
+// {
 //   責務: [RatingStore: Registry内の全参加者を初期ratingで登録する]
 //   引数: [registry: rating対象のParticipantRegistry]
 // }
@@ -240,7 +294,7 @@ const std::map<std::string, RatingSnapshot>& RatingStore::participants() const n
 }
 
 // {
-//   責務: [history: 対局順に追加されたrating更新履歴を参照する]
+//   責務: [history: 対局IDのcommit順に追加されたrating更新履歴を参照する]
 //   戻り値: [追記専用のrating履歴一覧]
 // }
 const std::vector<RatingHistoryEntry>& RatingStore::history() const noexcept {
@@ -248,45 +302,83 @@ const std::vector<RatingHistoryEntry>& RatingStore::history() const noexcept {
 }
 
 // {
-//   責務: [record_result: 1局の結果を反映して両者のGlicko rating/RDを更新する]
-//   引数: [black: 先手参加者ID] [white: 後手参加者ID] [result: 対局結果]
+//   責務: [record_result: 1局を対局IDで冪等にcommitし、新規なら両者のGlicko rating/RDを更新する]
+//   引数: [outcome: 対局ID・先後手・確定結果]
+//   戻り値: [applied: 新規に反映した / duplicate: 同一結果が既にcommit済みで無視した]
+//   例外: [std::invalid_argument: 不正な入力、または同じ対局IDで結果が異なる競合]
+//   副作用: [applied の時だけ履歴と対局IDの索引を追加する。例外時は状態を変えない]
 // }
-void RatingStore::record_result(const best::ParticipantId& black, const best::ParticipantId& white, GameResult result) {
-    const auto black_entry = participants_.find(black.value);
-    const auto white_entry = participants_.find(white.value);
+CommitStatus RatingStore::record_result(const GameOutcome& outcome) {
+    if (!is_match_id(outcome.match_id))
+        throw std::invalid_argument("match ID must be 1-128 ASCII characters from A-Z a-z 0-9 . _ : -");
+    const auto black_entry = participants_.find(outcome.black.value);
+    const auto white_entry = participants_.find(outcome.white.value);
     if (black_entry == participants_.end() || white_entry == participants_.end())
         throw std::invalid_argument("rating result references an unknown participant");
-    if (black.value == white.value)
+    if (outcome.black.value == outcome.white.value)
         throw std::invalid_argument("a participant cannot play against itself");
-    if (result_name(result) == "invalid")
+    if (result_name(outcome.result) == "invalid")
         throw std::invalid_argument("rating result is invalid");
+
+    // 同じ対局IDは一度だけ適用する。結果が同じなら再送として無視し、違えば競合として拒否する
+    const std::string hash = game_result_hash(outcome);
+    if (const auto committed = committed_results_.find(outcome.match_id); committed != committed_results_.end()) {
+        if (committed->second == hash)
+            return CommitStatus::duplicate;
+        throw std::invalid_argument("match ID already has a different committed result");
+    }
+
     if (black_entry->second.games == std::numeric_limits<std::uint64_t>::max() ||
         white_entry->second.games == std::numeric_limits<std::uint64_t>::max() ||
         (!history_.empty() && history_.back().sequence == std::numeric_limits<std::uint64_t>::max()))
         throw std::overflow_error("rating game count or history sequence overflow");
 
-    const double black_score = result == GameResult::black_win ? 1.0 : (result == GameResult::draw ? 0.5 : 0.0);
+    const double black_score =
+        outcome.result == GameResult::black_win ? 1.0 : (outcome.result == GameResult::draw ? 0.5 : 0.0);
     const double white_score = 1.0 - black_score;
     const auto [black_rating, black_uncertainty] = glicko_update(black_entry->second, white_entry->second, black_score);
     const auto [white_rating, white_uncertainty] = glicko_update(white_entry->second, black_entry->second, white_score);
     const std::uint64_t sequence = history_.empty() ? 1 : history_.back().sequence + 1;
-    history_.push_back(
-        {sequence, black, white, result, black_rating, black_uncertainty, white_rating, white_uncertainty});
+    history_.push_back({sequence, outcome.match_id, hash, outcome.black, outcome.white, outcome.result, black_rating,
+                        black_uncertainty, white_rating, white_uncertainty});
+    committed_results_.emplace(outcome.match_id, hash);
     black_entry->second.rating = black_rating;
     black_entry->second.uncertainty = black_uncertainty;
     ++black_entry->second.games;
     white_entry->second.rating = white_rating;
     white_entry->second.uncertainty = white_uncertainty;
     ++white_entry->second.games;
+    return CommitStatus::applied;
+}
+
+// {
+//   責務: [record_results: 並列に完了した結果の集合を対局ID順に決定的な順序で一括commitする]
+//   引数: [outcomes: 到着順が不定な確定結果の一覧]
+//   戻り値: [新規に反映された対局数（重複は除く）]
+//   例外: [std::invalid_argument: 1件でも不正または競合があれば全体を拒否する]
+//   処理: [1: 対局IDで安定ソートする 2: 複製を作って順に適用する 3: 全件成功時だけ差し替える]
+// }
+std::size_t RatingStore::record_results(std::vector<GameOutcome> outcomes) {
+    // 到着順に依らず、対局IDの順に適用する。Glicko更新は順序依存のため、この規則で結果を決定させる
+    std::stable_sort(outcomes.begin(), outcomes.end(),
+                     [](const GameOutcome& left, const GameOutcome& right) { return left.match_id < right.match_id; });
+    RatingStore next = *this;
+    std::size_t applied = 0;
+    for (const GameOutcome& outcome : outcomes) {
+        if (next.record_result(outcome) == CommitStatus::applied)
+            ++applied;
+    }
+    *this = std::move(next);
+    return applied;
 }
 
 // {
 //   責務: [serialize_rating_store: snapshotと再生可能な対局履歴をversion付き形式へ変換する]
 //   引数: [store: 保存するRatingStore]
-//   戻り値: [UTF-8のkadoka.rating_store.v1文書]
+//   戻り値: [UTF-8のkadoka.rating_store.v2文書]
 // }
 std::string serialize_rating_store(const RatingStore& store) {
-    std::string output = "kadoka.rating_store.v1\n";
+    std::string output = "kadoka.rating_store.v2\n";
     for (const auto& [id, snapshot] : store.participants()) {
         (void)snapshot;
         output += "P\t" + id + "\n";
@@ -294,6 +386,7 @@ std::string serialize_rating_store(const RatingStore& store) {
     for (const RatingHistoryEntry& entry : store.history()) {
         output += "G\t";
         append_field(output, entry.sequence);
+        append_field(output, entry.match_id);
         append_field(output, entry.black.value);
         append_field(output, entry.white.value);
         append_field(output, result_name(entry.result));
@@ -308,17 +401,30 @@ std::string serialize_rating_store(const RatingStore& store) {
 
 // {
 //   責務: [deserialize_rating_store: participant一覧と結果履歴からratingを再計算して復元する]
-//   引数: [serialized: 読み込むrating文書]
+//   引数: [serialized: 読み込むrating文書（v2、またはv1からの移行読み込み）]
 //   戻り値: [復元したRatingStore]
+//   例外: [std::runtime_error: 保存形式または保存内容が不正（重複する対局IDを含む）]
 // }
 RatingStore deserialize_rating_store(std::string_view serialized) {
-    constexpr std::string_view header = "kadoka.rating_store.v1\n";
-    if (!serialized.starts_with(header))
+    constexpr std::string_view header_v1 = "kadoka.rating_store.v1\n";
+    constexpr std::string_view header_v2 = "kadoka.rating_store.v2\n";
+    // v1は対局IDを持たない旧形式。連番から移行用IDを付けて同じ再計算に通す（#546）
+    bool legacy = false;
+    std::string_view remaining;
+    if (serialized.starts_with(header_v2)) {
+        remaining = serialized.substr(header_v2.size());
+    } else if (serialized.starts_with(header_v1)) {
+        legacy = true;
+        remaining = serialized.substr(header_v1.size());
+    } else {
         throw std::runtime_error("unsupported rating store format");
+    }
+    // v1のG行は9 field、v2のG行は対局IDを足した10 fieldである
+    const std::size_t game_field_count = legacy ? 9 : 10;
+
     std::vector<best::ParticipantId> ids;
     bool reading_games = false;
     std::size_t games_offset = serialized.size();
-    std::string_view remaining = serialized.substr(header.size());
     while (!remaining.empty()) {
         const std::size_t newline = remaining.find('\n');
         if (newline == std::string_view::npos)
@@ -336,8 +442,8 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
             ids.push_back({std::string(fields[1])});
         } else if (fields[0] == "G") {
             reading_games = true;
-            if (fields.size() != 9)
-                throw std::runtime_error("rating game record must contain nine fields");
+            if (fields.size() != game_field_count)
+                throw std::runtime_error("rating game record has an unexpected number of fields");
             if (games_offset == serialized.size())
                 games_offset = static_cast<std::size_t>(line.data() - serialized.data());
         } else {
@@ -352,6 +458,8 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
             throw std::runtime_error(std::string("invalid rating participants: ") + error.what());
         }
     }();
+    // v2は fields[2] が対局ID、v1は対局IDが無いので後続の位置が1つずれる
+    const std::size_t shift = legacy ? 0 : 1;
     remaining = serialized.substr(games_offset);
     while (!remaining.empty()) {
         const std::size_t newline = remaining.find('\n');
@@ -361,19 +469,22 @@ RatingStore deserialize_rating_store(std::string_view serialized) {
             line.remove_suffix(1);
         const auto fields = split_fields(line);
         const std::uint64_t sequence = parse_unsigned(fields[1]);
-        const GameResult game_result = parse_result(fields[4]);
+        const GameResult game_result = parse_result(fields[4 + shift]);
         if (sequence != result.history().size() + 1)
             throw std::runtime_error("rating history sequence is not contiguous");
+        const std::string match_id = legacy ? legacy_match_id(sequence) : std::string(fields[2]);
+        GameOutcome outcome{match_id, {std::string(fields[2 + shift])}, {std::string(fields[3 + shift])}, game_result};
         try {
-            result.record_result({std::string(fields[2])}, {std::string(fields[3])}, game_result);
+            if (result.record_result(outcome) != CommitStatus::applied)
+                throw std::runtime_error("duplicate match ID in stored rating history");
         } catch (const std::invalid_argument& error) {
             throw std::runtime_error(std::string("invalid rating game: ") + error.what());
         }
         const RatingHistoryEntry& actual = result.history().back();
-        if (!ratings_match(actual.black_rating_after, parse_double(fields[5])) ||
-            !ratings_match(actual.black_uncertainty_after, parse_double(fields[6])) ||
-            !ratings_match(actual.white_rating_after, parse_double(fields[7])) ||
-            !ratings_match(actual.white_uncertainty_after, parse_double(fields[8])))
+        if (!ratings_match(actual.black_rating_after, parse_double(fields[5 + shift])) ||
+            !ratings_match(actual.black_uncertainty_after, parse_double(fields[6 + shift])) ||
+            !ratings_match(actual.white_rating_after, parse_double(fields[7 + shift])) ||
+            !ratings_match(actual.white_uncertainty_after, parse_double(fields[8 + shift])))
             throw std::runtime_error("stored rating history does not match replayed result");
     }
     return result;
