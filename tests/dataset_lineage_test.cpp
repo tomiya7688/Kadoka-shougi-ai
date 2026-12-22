@@ -202,8 +202,9 @@ void test_game_series_and_content_overlap() {
     require(game_hits == 3, "対局IDの重複が3組で検出されません");
     require(series_hits == 1, "系列IDの重複が検出されません");
     require(content_hits == 1, "同一内容の別IDが検出されません");
-    // 同じ用途どうし（bench と other は別の用途。ここでは2つの validation 相当を作る）の重複は報告しない。
-    const auto second_bench = make_node("bench2", {}, DatasetRole::benchmark, "y", {"g1"}, {}, 1);
+    // 同じ用途どうしは、対局ID・系列ID・内容が重なっていても漏洩として報告しない。
+    // 2件とも benchmark で、対局ID g2 と系列 s1 を共有し、内容IDも同一にする。
+    const auto second_bench = make_node("bench2", {}, DatasetRole::benchmark, "same", {"g2"}, {"s1"}, 1);
     const std::vector<LineageNode> same_role{bench, second_bench};
     require(find_leak_findings(same_role).empty(), "同じ用途どうしの重複を漏洩として報告しました");
 }

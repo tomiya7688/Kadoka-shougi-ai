@@ -901,7 +901,7 @@ if(BUILD_TESTING)
   target_link_libraries(dataset_lineage_test PRIVATE kadoka_shogi_dataset_lineage kadoka_shogi_dataset_transformer)
   add_test(NAME dataset_lineage_test COMMAND dataset_lineage_test)
 
-  # { 責務: [dataset_publish_test: 内容ID・同一内容別ID・同時登録の直列化・派生混入・電源断の模擬を検証する], 依存: [kadoka_shogi_dataset_publish] }
+  # { 責務: [dataset_publish_test: 内容ID・内容の照合・同一内容別ID・逐次判定の結果・派生混入・電源断の模擬・上書きしない名前変更を検証する], 依存: [kadoka_shogi_dataset_publish] }
   add_executable(dataset_publish_test tests/dataset_publish_test.cpp)
   target_link_libraries(dataset_publish_test PRIVATE kadoka_shogi_dataset_publish)
   add_test(NAME dataset_publish_test COMMAND dataset_publish_test)

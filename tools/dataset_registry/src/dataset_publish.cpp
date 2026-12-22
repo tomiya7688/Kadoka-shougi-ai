@@ -108,6 +108,24 @@ bool shard_before(const ShardDigest& left, const ShardDigest& right) {
     return left.shard_id < right.shard_id;
 }
 
+// {
+//   責務: [require_matching_content: 候補の内容IDと対局・系列の集合が、渡された内容マニフェストと一致するかを確かめる],
+//   処理: [1: 内容マニフェストから内容IDを再計算して候補の内容IDと比べる] [2: 対局IDと系列IDの集合をマニフェストと比べる],
+//   引数: [candidate: 公開しようとする Dataset] [content: candidate の内容],
+//   戻り値: [],
+//   エラー: [一致しなければ std::invalid_argument],
+//   副作用: [なし]
+// }
+void require_matching_content(const LineageNode& candidate, const ContentManifest& content) {
+    if (compute_content_id(content) != candidate.content_id) {
+        throw std::invalid_argument("content_id が内容と一致しません");
+    }
+    if (sorted_unique(candidate.game_ids) != sorted_unique(content.game_ids) ||
+        sorted_unique(candidate.series_ids) != sorted_unique(content.series_ids)) {
+        throw std::invalid_argument("対局IDまたは系列IDが内容と一致しません");
+    }
+}
+
 } // namespace
 
 ShardDigest make_shard_digest(std::string_view shard_id, std::string_view bytes, std::uint64_t record_count) {
@@ -150,11 +168,14 @@ std::string compute_content_id(const ContentManifest& manifest) {
     return "sha256:" + sha256_hex(canonical_content_text(manifest));
 }
 
-PublishResult decide_publish(std::span<const LineageNode> published, const LineageNode& candidate) {
+PublishResult decide_publish(std::span<const LineageNode> published, const LineageNode& candidate,
+                             const ContentManifest& candidate_content) {
     // 形式だけを先に検査する。親は後で公開済みの集合に照らして確かめる。
     LineageNode probe = candidate;
     probe.parent_ids.clear();
     validate_lineage_nodes(std::span<const LineageNode>(&probe, 1));
+    // 内容IDは呼び出し側の文字列を信用せず、内容から再計算して照合する。
+    require_matching_content(candidate, candidate_content);
     std::set<std::string> published_ids;
     for (const auto& node : published) {
         published_ids.insert(node.dataset_id);
@@ -270,8 +291,8 @@ std::optional<LineageNode> parse_record(std::string_view text) {
         ++index;
         return line.substr(prefix.size());
     };
-    // 件数の行を読み、件数に続く値を個数ぶん検査しながら返す。
-    auto take_list = [&](std::string_view count_prefix, std::string_view item_prefix,
+    // 件数の行を読み、件数に続く値を個数ぶん valid で検査しながら返す。
+    auto take_list = [&](std::string_view count_prefix, std::string_view item_prefix, bool (*valid)(std::string_view),
                          std::vector<std::string>& items) -> bool {
         const auto count_text = take(count_prefix);
         std::uint64_t count = 0;
@@ -280,7 +301,7 @@ std::optional<LineageNode> parse_record(std::string_view text) {
         }
         for (std::uint64_t i = 0; i < count; ++i) {
             const auto value = take(item_prefix);
-            if (!value || !is_valid_token(*value)) {
+            if (!value || !valid(*value)) {
                 return false;
             }
             items.emplace_back(*value);
@@ -319,13 +340,13 @@ std::optional<LineageNode> parse_record(std::string_view text) {
     if (!records || !parse_u64(*records, node.record_count)) {
         return std::nullopt;
     }
-    if (!take_list("parents ", "parent ", node.parent_ids)) {
+    if (!take_list("parents ", "parent ", is_valid_registry_id, node.parent_ids)) {
         return std::nullopt;
     }
-    if (!take_list("games ", "game ", node.game_ids)) {
+    if (!take_list("games ", "game ", is_valid_token, node.game_ids)) {
         return std::nullopt;
     }
-    if (!take_list("series ", "series-id ", node.series_ids)) {
+    if (!take_list("series ", "series-id ", is_valid_token, node.series_ids)) {
         return std::nullopt;
     }
     // 最後は end の行だけで終わっていなければ壊れているとみなす。
@@ -369,6 +390,10 @@ void apply_step(DiskModel& disk, const PublishStep& step) {
         const auto live = disk.live.find(step.name);
         if (live == disk.live.end()) {
             return;
+        }
+        // 既存の最終名は上書きしない。上書きが必要なら呼び出し側が別の手順にする。
+        if (disk.live.count(step.target) != 0) {
+            throw std::runtime_error("変更先の名前が既にあるため名前を変えられません");
         }
         // 名前の変更は、永続化済みの内容があればそれも一緒に移す。
         const std::string content = live->second;

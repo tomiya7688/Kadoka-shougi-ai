@@ -37,24 +37,49 @@ void require(bool condition, const std::string& message) {
 }
 
 // {
-//   責務: [make_node: テスト用のDatasetノードを作る],
-//   処理: [1: 内容IDを内容の種になる文字列から作る] [2: 指定の値を入れる],
+//   責務: [Candidate: 公開しようとする Dataset と、その内容マニフェストの組を表す],
+//   フィールド: [node: 系譜のノード（内容IDを含む）] [content: 内容IDを再計算する材料]
+// }
+struct Candidate {
+    LineageNode node;
+    ContentManifest content;
+};
+
+// {
+//   責務: [make_candidate: テスト用の公開候補を作る。内容は種の文字列・対局IDから決まる],
+//   処理: [1: 種からshardの内容を作る] [2: 種から系列IDを作る（dataset_id に依存させず、同じ種は同じ内容にする）] [3: 内容マニフェストから内容IDを計算してノードに入れる] [4: 対局IDと系列IDを内容と揃える],
 //   引数: [id: dataset_id] [parents: 親] [role: 用途] [seed: 内容の種] [games: 対局ID] [records: 件数],
-//   戻り値: [node: 作ったノード],
+//   戻り値: [candidate: 作った候補],
 //   副作用: [なし]
 // }
-LineageNode make_node(const std::string& id, std::vector<std::string> parents, DatasetRole role,
-                      const std::string& seed, std::vector<std::string> games, std::uint64_t records) {
-    LineageNode node;
+Candidate make_candidate(const std::string& id, std::vector<std::string> parents, DatasetRole role,
+                         const std::string& seed, std::vector<std::string> games, std::uint64_t records) {
+    Candidate candidate;
+    candidate.content.shards = {make_shard_digest("shard-" + seed, seed, records)};
+    candidate.content.game_ids = std::move(games);
+    candidate.content.series_ids = {"series-" + seed};
+    LineageNode& node = candidate.node;
     node.dataset_id = id;
     node.parent_ids = std::move(parents);
     node.role = role;
     node.source_type = "self_play";
-    node.content_id = "sha256:" + kadoka::dataset::sha256_hex(seed);
+    node.content_id = compute_content_id(candidate.content);
     node.record_count = records;
-    node.game_ids = std::move(games);
-    node.series_ids = {"series-" + id};
-    return node;
+    node.game_ids = candidate.content.game_ids;
+    node.series_ids = candidate.content.series_ids;
+    return candidate;
+}
+
+// {
+//   責務: [decide: 公開候補を内容マニフェストと合わせて判定する],
+//   処理: [1: 候補の内容を添えて decide_publish を呼ぶ],
+//   引数: [published: 公開済みの Dataset] [candidate: 公開候補],
+//   戻り値: [result: 判定と理由],
+//   エラー: [decide_publish と同じ],
+//   副作用: [なし]
+// }
+kadoka::dataset::PublishResult decide(const std::vector<LineageNode>& published, const Candidate& candidate) {
+    return decide_publish(published, candidate.node, candidate.content);
 }
 
 // {
@@ -115,7 +140,7 @@ void test_content_id_is_order_free() {
 //   副作用: [失敗時は例外を送出する]
 // }
 void test_record_round_trip() {
-    auto node = make_node("child", {"parent-b", "parent-a"}, DatasetRole::training, "c", {"G2", "G1"}, 9);
+    auto node = make_candidate("child", {"parent-b", "parent-a"}, DatasetRole::training, "c", {"G2", "G1"}, 9).node;
     const std::string text = serialize_record(node);
     const auto parsed = parse_record(text);
     require(parsed.has_value(), "正しいレコードを読めません");
@@ -126,6 +151,23 @@ void test_record_round_trip() {
     require(!parse_record("kadoka.dataset_record.v1\n" + text.substr(text.find('\n') + 1)).has_value(),
             "見出しの違うレコードを受理しました");
     require(!parse_record("").has_value(), "空のレコードを受理しました");
+
+    // 親の dataset_id は、保存時と同じく小文字の規則で検査する（大文字の親を読み戻さない）。
+    const std::string upper = "parent PARENT-A\n";
+    std::string upper_text = text;
+    const auto at = upper_text.find("parent parent-a\n");
+    require(at != std::string::npos, "試験用の親の行が見つかりません");
+    upper_text.replace(at, std::string("parent parent-a\n").size(), upper);
+    require(!parse_record(upper_text).has_value(), "大文字の親IDを読み戻しました");
+    bool serialize_rejected = false;
+    auto upper_node = node;
+    upper_node.parent_ids = {"PARENT-A"};
+    try {
+        static_cast<void>(serialize_record(upper_node));
+    } catch (const std::invalid_argument&) {
+        serialize_rejected = true;
+    }
+    require(serialize_rejected, "大文字の親IDを保存しました");
 }
 
 // {
@@ -137,41 +179,40 @@ void test_record_round_trip() {
 //   副作用: [失敗時は例外を送出する]
 // }
 void test_publish_decisions() {
-    const auto bench = make_node("bench", {}, DatasetRole::benchmark, "bench", {"G1"}, 5);
-    const std::vector<LineageNode> published{bench};
+    const auto bench = make_candidate("bench", {}, DatasetRole::benchmark, "bench", {"G1"}, 5);
+    const std::vector<LineageNode> published{bench.node};
 
-    require(decide_publish(published, bench).decision == PublishDecision::already_published,
+    require(decide(published, bench).decision == PublishDecision::already_published,
             "同一内容の再登録が already_published になりません");
 
     auto changed = bench;
-    changed.record_count = 6;
-    const auto conflict = decide_publish(published, changed);
+    changed.node.record_count = 6;
+    const auto conflict = decide(published, changed);
     require(conflict.decision == PublishDecision::rejected_id_conflict && conflict.detail == "bench",
             "同じIDで内容が違う登録を拒否できません");
 
     auto copy = bench;
-    copy.dataset_id = "bench-copy";
-    const auto duplicate = decide_publish(published, copy);
+    copy.node.dataset_id = "bench-copy";
+    const auto duplicate = decide(published, copy);
     require(duplicate.decision == PublishDecision::rejected_duplicate_content && duplicate.detail == "bench",
             "同じ内容の別IDを拒否できません");
 
     // 評価の対局を学習が含むと拒否する（対局IDの重複）。
-    const auto overlapping = make_node("train-overlap", {}, DatasetRole::training, "x", {"G1", "G9"}, 3);
-    require(decide_publish(published, overlapping).decision == PublishDecision::rejected_leakage,
+    const auto overlapping = make_candidate("train-overlap", {}, DatasetRole::training, "x", {"G1", "G9"}, 3);
+    require(decide(published, overlapping).decision == PublishDecision::rejected_leakage,
             "評価と対局が重なる学習を拒否できません");
 
     // 評価 Dataset から派生した学習を拒否する（派生混入）。
-    const auto derived = make_node("train-derived", {"bench"}, DatasetRole::training, "y", {"G7"}, 3);
-    const auto derived_result = decide_publish(published, derived);
+    const auto derived = make_candidate("train-derived", {"bench"}, DatasetRole::training, "y", {"G7"}, 3);
+    const auto derived_result = decide(published, derived);
     require(derived_result.decision == PublishDecision::rejected_leakage, "評価からの派生を拒否できません");
 
-    const auto fresh = make_node("train-fresh", {}, DatasetRole::training, "z", {"G8"}, 3);
-    require(decide_publish(published, fresh).decision == PublishDecision::published, "問題のない候補を拒否しました");
+    const auto fresh = make_candidate("train-fresh", {}, DatasetRole::training, "z", {"G8"}, 3);
+    require(decide(published, fresh).decision == PublishDecision::published, "問題のない候補を拒否しました");
 
     bool rejected = false;
     try {
-        static_cast<void>(
-            decide_publish(published, make_node("orphan", {"missing"}, DatasetRole::training, "o", {}, 1)));
+        static_cast<void>(decide(published, make_candidate("orphan", {"missing"}, DatasetRole::training, "o", {}, 1)));
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
@@ -179,34 +220,70 @@ void test_publish_decisions() {
 }
 
 // {
-//   責務: [test_concurrent_publish_is_serialized: 同時の登録を直列化した順序で1件だけが成功することを確かめる],
-//   処理: [1: 同じIDの2候補を両順序で処理する] [2: 同じ内容の別ID2候補を両順序で処理する] [3: 公開されるのは各組で1件だけと確かめる],
+//   責務: [test_forged_content_id_is_rejected: 呼び出し側が渡した内容IDを信用せず、内容から再計算した値と照合して拒否することを確かめる],
+//   処理: [1: 内容と違う内容IDを付けた候補を拒否する] [2: 形式は正しいが別内容の内容IDを拒否する] [3: 対局IDの集合が内容と違う候補を拒否する],
 //   引数: [],
 //   戻り値: [],
 //   副作用: [失敗時は例外を送出する]
 // }
-void test_concurrent_publish_is_serialized() {
-    const auto first = make_node("same-id", {}, DatasetRole::training, "v1", {"G1"}, 1);
-    const auto second = make_node("same-id", {}, DatasetRole::training, "v2", {"G2"}, 2);
+void test_forged_content_id_is_rejected() {
+    const auto genuine = make_candidate("forge", {}, DatasetRole::training, "real", {"G1"}, 2);
+    const auto other = make_candidate("other", {}, DatasetRole::training, "fake", {"G1"}, 2);
+    const std::vector<LineageNode> published;
+
+    auto forged_id = genuine;
+    forged_id.node.content_id = other.node.content_id;
+    bool rejected = false;
+    try {
+        static_cast<void>(decide(published, forged_id));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "別内容の内容IDを付けた候補を拒否していません");
+
+    auto forged_games = genuine;
+    forged_games.node.game_ids = {"G2"};
+    rejected = false;
+    try {
+        static_cast<void>(decide(published, forged_games));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "内容と違う対局IDの候補を拒否していません");
+
+    require(decide(published, genuine).decision == PublishDecision::published, "正しい候補を拒否しました");
+}
+
+// {
+//   責務: [test_sequential_publish_decision_results: 同じIDや同じ内容の候補を、先後を入れ替えて逐次判定した結果を確かめる],
+//   処理: [1: 同じIDの2候補を両順序で判定する] [2: 同じ内容の別ID2候補を両順序で判定する] [3: 先に公開された方だけが公開され、後は拒否されることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [失敗時は例外を送出する]
+//   補足: [並行や排他は検査しない。排他（ロック）が入るまでの同時公開の保証は未実装（#547）]
+// }
+void test_sequential_publish_decision_results() {
+    const auto first = make_candidate("same-id", {}, DatasetRole::training, "v1", {"G1"}, 1);
+    const auto second = make_candidate("same-id", {}, DatasetRole::training, "v2", {"G2"}, 2);
     for (int order = 0; order < 2; ++order) {
         const auto& head = order == 0 ? first : second;
         const auto& tail = order == 0 ? second : first;
         std::vector<LineageNode> published;
-        const auto a = decide_publish(published, head);
+        const auto a = decide(published, head);
         require(a.decision == PublishDecision::published, "先の登録が成功しません");
-        published.push_back(head);
-        const auto b = decide_publish(published, tail);
+        published.push_back(head.node);
+        const auto b = decide(published, tail);
         require(b.decision == PublishDecision::rejected_id_conflict, "後の同ID登録を拒否できません");
     }
 
-    const auto x = make_node("x", {}, DatasetRole::training, "same", {"G1"}, 1);
-    const auto y = make_node("y", {}, DatasetRole::training, "same", {"G2"}, 1);
+    const auto x = make_candidate("x", {}, DatasetRole::training, "same", {"G1"}, 1);
+    const auto y = make_candidate("y", {}, DatasetRole::training, "same", {"G1"}, 1);
     for (int order = 0; order < 2; ++order) {
         const auto& head = order == 0 ? x : y;
         const auto& tail = order == 0 ? y : x;
-        std::vector<LineageNode> published{head};
-        require(decide_publish(published, tail).decision == PublishDecision::rejected_duplicate_content,
-                "同時の同一内容を2件とも公開しました");
+        std::vector<LineageNode> published{head.node};
+        require(decide(published, tail).decision == PublishDecision::rejected_duplicate_content,
+                "同じ内容の別IDを2件とも公開しました");
     }
 }
 
@@ -219,7 +296,8 @@ void test_concurrent_publish_is_serialized() {
 //   副作用: [失敗時は例外を送出する]
 // }
 void test_crash_safe_protocol() {
-    const auto node = make_node("crash-safe", {}, DatasetRole::training, "cs", {"G1"}, 4);
+    const auto candidate = make_candidate("crash-safe", {}, DatasetRole::training, "cs", {"G1"}, 4);
+    const auto& node = candidate.node;
     const auto steps = build_publish_steps(node, true);
     require(steps.size() == 3, "正しい手順の操作数が3ではありません");
 
@@ -237,8 +315,29 @@ void test_crash_safe_protocol() {
 
     // 途中で止まった後も、一時ファイルを破棄した状態から同じ候補を公開できる。
     const auto recovered = simulate_crash_after(steps, 1);
-    require(decide_publish(recovered.visible, node).decision == PublishDecision::published,
+    require(decide(recovered.visible, candidate).decision == PublishDecision::published,
             "電源断の後に同じ候補を公開できません");
+}
+
+// {
+//   責務: [test_rename_never_overwrites: 既存の最終名への名前変更を上書きせず失敗させることを確かめる],
+//   処理: [1: 同じ最終名の公開手順を2回続けて実行する] [2: 2回目の名前変更が例外になることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [失敗時は例外を送出する]
+// }
+void test_rename_never_overwrites() {
+    const auto node = make_candidate("twice", {}, DatasetRole::training, "tw", {"G1"}, 4).node;
+    const auto steps = build_publish_steps(node, true);
+    std::vector<PublishStep> twice(steps.begin(), steps.end());
+    twice.insert(twice.end(), steps.begin(), steps.end());
+    bool thrown = false;
+    try {
+        static_cast<void>(simulate_crash_after(twice, twice.size()));
+    } catch (const std::runtime_error&) {
+        thrown = true;
+    }
+    require(thrown, "既存の最終名を黙って上書きしました");
 }
 
 // {
@@ -249,7 +348,7 @@ void test_crash_safe_protocol() {
 //   副作用: [失敗時は例外を送出する]
 // }
 void test_broken_protocol_is_detected() {
-    const auto node = make_node("broken", {}, DatasetRole::training, "bk", {"G1"}, 4);
+    const auto node = make_candidate("broken", {}, DatasetRole::training, "bk", {"G1"}, 4).node;
     const auto steps = build_publish_steps(node, false);
     bool detected = false;
     for (std::size_t crash_after = 0; crash_after <= steps.size(); ++crash_after) {
@@ -269,20 +368,18 @@ void test_broken_protocol_is_detected() {
 // }
 void test_evaluation_never_mixes_into_training() {
     std::vector<LineageNode> published;
-    const auto bench = make_node("bench", {}, DatasetRole::benchmark, "b", {"G1", "G2"}, 4);
-    require(decide_publish(published, bench).decision == PublishDecision::published, "評価の公開に失敗しました");
-    published.push_back(bench);
+    const auto bench = make_candidate("bench", {}, DatasetRole::benchmark, "b", {"G1", "G2"}, 4);
+    require(decide(published, bench).decision == PublishDecision::published, "評価の公開に失敗しました");
+    published.push_back(bench.node);
 
-    const auto overlap = make_node("train-a", {}, DatasetRole::training, "a", {"G2"}, 1);
-    const auto derived = make_node("train-b", {"bench"}, DatasetRole::training, "b2", {"G5"}, 1);
-    const auto clean = make_node("train-c", {}, DatasetRole::training, "c", {"G6"}, 1);
-    require(decide_publish(published, overlap).decision == PublishDecision::rejected_leakage,
-            "対局の重複を拒否できません");
-    require(decide_publish(published, derived).decision == PublishDecision::rejected_leakage,
-            "評価からの派生を拒否できません");
-    require(decide_publish(published, clean).decision == PublishDecision::published, "問題のない学習を拒否しました");
-    published.push_back(clean);
-    require(decide_publish(published, overlap).decision == PublishDecision::rejected_leakage,
+    const auto overlap = make_candidate("train-a", {}, DatasetRole::training, "a", {"G2"}, 1);
+    const auto derived = make_candidate("train-b", {"bench"}, DatasetRole::training, "b2", {"G5"}, 1);
+    const auto clean = make_candidate("train-c", {}, DatasetRole::training, "c", {"G6"}, 1);
+    require(decide(published, overlap).decision == PublishDecision::rejected_leakage, "対局の重複を拒否できません");
+    require(decide(published, derived).decision == PublishDecision::rejected_leakage, "評価からの派生を拒否できません");
+    require(decide(published, clean).decision == PublishDecision::published, "問題のない学習を拒否しました");
+    published.push_back(clean.node);
+    require(decide(published, overlap).decision == PublishDecision::rejected_leakage,
             "2件目の公開後も対局の重複を拒否できません");
 }
 
@@ -294,9 +391,11 @@ int main() {
         test_content_id_is_order_free();
         test_record_round_trip();
         test_publish_decisions();
-        test_concurrent_publish_is_serialized();
+        test_forged_content_id_is_rejected();
+        test_sequential_publish_decision_results();
         test_crash_safe_protocol();
         test_broken_protocol_is_detected();
+        test_rename_never_overwrites();
         test_evaluation_never_mixes_into_training();
     } catch (const std::exception& error) {
         std::cerr << "dataset_publish_test failed: " << error.what() << '\n';

@@ -90,14 +90,16 @@ struct PublishResult {
 
 // {
 //   責務: [decide_publish: 直列化された1回の公開要求を、既存の集合に照らして判定する],
-//   処理: [1: 候補の形式と親の存在を検査する] [2: 同じIDなら同一内容かを比べる] [3: 同じ内容の別IDを拒否する]
-//        [4: 候補を含めて漏洩検査し、候補に関係する漏洩を拒否する] [5: 問題がなければ公開可とする],
-//   引数: [published: 公開済みの Dataset] [candidate: 公開しようとする Dataset],
+//   処理: [1: 候補の形式と親の存在を検査する] [2: 候補の内容IDを内容マニフェストから再計算して照合し、対局・系列の集合も照合する]
+//        [3: 同じIDなら同一内容かを比べる] [4: 同じ内容の別IDを拒否する]
+//        [5: 候補を含めて漏洩検査し、候補に関係する漏洩を拒否する] [6: 問題がなければ公開可とする],
+//   引数: [published: 公開済みの Dataset] [candidate: 公開しようとする Dataset] [candidate_content: candidate の内容（内容IDの再計算に使う）],
 //   戻り値: [result: 判定と理由],
-//   エラー: [候補や親の形式違反は std::invalid_argument。拒否は例外ではなく判定で返す],
+//   エラー: [候補や親の形式違反、内容IDや対局・系列の不一致は std::invalid_argument。拒否は例外ではなく判定で返す],
 //   副作用: [なし。書き込みは呼び出し側が行う]
 // }
-[[nodiscard]] PublishResult decide_publish(std::span<const LineageNode> published, const LineageNode& candidate);
+[[nodiscard]] PublishResult decide_publish(std::span<const LineageNode> published, const LineageNode& candidate,
+                                           const ContentManifest& candidate_content);
 
 // {
 //   責務: [serialize_record: Dataset の1レコードを改行区切りの保存形式にする],
@@ -111,7 +113,7 @@ struct PublishResult {
 
 // {
 //   責務: [parse_record: 保存形式を読み、途中で壊れていれば拒否する],
-//   処理: [1: 版の見出しと行の順序を確かめる] [2: 件数を読む] [3: 値の形式を検査する] [4: end で終わり、余りがないか確かめる],
+//   処理: [1: 版の見出しと行の順序を確かめる] [2: 件数を読む] [3: 値の形式を検査する（親は dataset_id と同じ規則）] [4: end で終わり、余りがないか確かめる],
 //   引数: [text: 保存形式の文字列],
 //   戻り値: [node: 読めた Dataset。壊れていれば nullopt],
 //   副作用: [なし]
@@ -156,9 +158,10 @@ struct DiskModel {
 
 // {
 //   責務: [apply_step: 1操作をディスクモデルへ反映する],
-//   処理: [1: create は内容を書き永続化済みを消す] [2: sync は見えている内容を永続化する] [3: rename は名前と永続化済みを移す],
+//   処理: [1: create は内容を書き永続化済みを消す] [2: sync は見えている内容を永続化する] [3: rename は名前と永続化済みを移す。変更先が既にあれば上書きせず失敗する],
 //   引数: [disk: 反映先] [step: 操作],
 //   戻り値: [],
+//   エラー: [rename の変更先が既にあれば std::runtime_error],
 //   副作用: [disk を変更する]
 // }
 void apply_step(DiskModel& disk, const PublishStep& step);
@@ -180,6 +183,7 @@ struct RecoveryReport {
 //        [3: 一時ファイルを破棄し、最終名のレコードを検査する],
 //   引数: [steps: 公開手順] [crash_after: 電源断前に実行する操作数],
 //   戻り値: [report: 再起動後の結果],
+//   エラー: [変更先が既にある rename を含む場合は std::runtime_error],
 //   副作用: [なし（モデル内だけで完結する）]
 // }
 [[nodiscard]] RecoveryReport simulate_crash_after(std::span<const PublishStep> steps, std::size_t crash_after);
