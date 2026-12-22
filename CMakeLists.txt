@@ -769,6 +769,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_territory_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
 
+  # エッグラ銀行の借金台帳・融資判定・返済配分の検査（#389）
+  add_test(NAME eggra_bank_ledger_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/eggra_bank/eggra_bank_ledger_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)

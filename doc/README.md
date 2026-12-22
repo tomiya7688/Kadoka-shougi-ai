@@ -100,6 +100,7 @@
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張り（OpeningTerritory）と状態遷移（TerritoryTracker）の仕様      |
+| [エッグラ銀行 v1](ai/eggra_bank/EGGRA_BANK_V1.md)                               | 借金台帳（DebtLedger）・融資判定（LoanApproval）・返済配分の仕様と部品       |
 | 文書                                                                        | 何が分かるか                                               |
 | ---------------------------------------------------------------------     | ---------------------------------------------------- |
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
