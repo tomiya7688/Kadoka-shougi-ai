@@ -154,7 +154,7 @@ target_include_directories(kadoka_shogi_pure_flat_monte_carlo
 target_link_libraries(kadoka_shogi_pure_flat_monte_carlo PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
 
 # { 責務: [kadoka_shogi_egoguitar: エゴギターマシーンの Gumbel 根選抜と Sequential Halving を提供する（Issue #312）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
-add_library(kadoka_shogi_egoguitar tools/egoguitar/src/gumbel_root.cpp)
+add_library(kadoka_shogi_egoguitar tools/egoguitar/src/gumbel_root.cpp tools/egoguitar/src/tuning.cpp)
 set_target_properties(kadoka_shogi_egoguitar PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_egoguitar kadoka_rule_check)
@@ -1041,6 +1041,15 @@ if(BUILD_TESTING)
     target_compile_options(egoguitar_gumbel_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(egoguitar_gumbel_test PRIVATE -UNDEBUG)
+  endif()
+
+  add_executable(egoguitar_tuning_test tests/egoguitar_tuning_test.cpp)
+  target_link_libraries(egoguitar_tuning_test PRIVATE kadoka_shogi_egoguitar)
+  add_test(NAME egoguitar_tuning_test COMMAND egoguitar_tuning_test)
+  if(MSVC)
+    target_compile_options(egoguitar_tuning_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(egoguitar_tuning_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)

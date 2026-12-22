@@ -13,7 +13,7 @@ namespace kadoka::shogi::egoguitar {
 
 /*
 {
-  "責務": { "EgoGuitarConfig": "エゴギターマシーンの固定の探索規則と既定値を保持する。学習による更新は行わない（#312）" },
+  "責務": { "EgoGuitarConfig": "エゴギターマシーンの探索規則と既定値を保持する。リーグ世代による自動調整の数値は apply_tuning（tuning.hpp）で差し替える（#312）" },
   "フィールド": {
     "seed": "Gumbel ノイズと rollout の乱数の種。同じ入力・seed なら同じ手を返す（#312 の再現性）",
     "budget": "node_limit が無いときの simulation 総数の上限（#312 の初期値 64。10〜256 の比較は後続）",
@@ -23,7 +23,7 @@ namespace kadoka::shogi::egoguitar {
     "c_visit": "completed Q のスケール式 (c_visit + max_visits) * c_scale の c_visit（Gumbel 論文の既定値 50）",
     "c_scale": "completed Q のスケール式の c_scale（Gumbel 論文の既定値 1.0）"
   },
-  "補足": ["数値は固定の既定値であり、リーグ結果から自動で動かさない（#312 の方針。学習を持たない個体のため）"]
+  "補足": ["既定値は固定。自動調整の対象は initial_candidates・rollout_cap・c_visit・c_scale の 4 つで、apply_tuning が反映する（#312）"]
 }
 */
 struct EgoGuitarConfig {
@@ -118,7 +118,7 @@ struct GumbelOutcome {
     "木は作らず、合法手は Core の列挙だけを使う"
   ],
   "フィールド": { "config_": "固定の探索規則", "cancel_": "中断要求の旗（別スレッドから立てられる）" },
-  "補足": ["事前分布は未接続のため一様（#312 の NN prior は後続）。学習・リーグ調整は行わない"]
+  "補足": ["事前分布は未接続のため一様（#312 の NN prior は後続）。リーグ調整の数値は設定として受け取るだけで、この個体は学習しない"]
 }
 */
 class EgoGuitarMachineEngine final : public Engine {
