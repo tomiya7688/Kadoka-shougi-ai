@@ -17,15 +17,15 @@
 
 ## 対象と対象外
 
-| 項目 | 扱い |
-| --- | --- |
-| 状態機械（SURVIVE・PRESSURE・CONVERT）、遷移、hysteresis、rollback | 対象（v1で実装） |
-| 相手のミスの検出器 I/F と参照検出器（regret 閾値） | 対象（v1で実装） |
-| 勝ち筋の条件（safe conversion criteria）と安全不変条件 | 対象（v1で実装） |
-| telemetry（1手ごとの記録と JSON 化）と決定的な参照プロファイル | 対象（v1で実装） |
-| 反事実 regret の計算（#298）、危険度の統合（#199 の接続）、不確実性による追加探索（#300） | 対象外（後続。入力の生成元） |
-| 学習検出器、つめるやつとの統合 | 対象外（統合しない。詰み証明など共通部品の利用は許す） |
-| 公式AIとしての Full Engine 統合（#200）、防御指標の昇格ゲート（#201） | 対象外（後続） |
+| 項目                                                      | 扱い                          |
+| ------------------------------------------------------- | --------------------------- |
+| 状態機械（SURVIVE・PRESSURE・CONVERT）、遷移、hysteresis、rollback   | 対象（v1で実装）                   |
+| 相手のミスの検出器 I/F と参照検出器（regret 閾値）                         | 対象（v1で実装）                   |
+| 勝ち筋の条件（safe conversion criteria）と安全不変条件                 | 対象（v1で実装）                   |
+| telemetry（1手ごとの記録と JSON 化）と決定的な参照プロファイル                 | 対象（v1で実装）                   |
+| 反事実 regret の計算（#298）、危険度の統合（#199 の接続）、不確実性による追加探索（#300） | 対象外（後続。入力の生成元）              |
+| 学習検出器、つめるやつとの統合                                         | 対象外（統合しない。詰み証明など共通部品の利用は許す） |
+| 公式AIとしての Full Engine 統合（#200）、防御指標の昇格ゲート（#201）          | 対象外（後続）                     |
 
 ## 状態モデル
 
@@ -40,11 +40,11 @@ stateDiagram-v2
     PRESSURE --> SURVIVE: 危険が絶対上限を超える
 ```
 
-| 状態 | 意味 | 攻撃 |
-| --- | --- | --- |
-| `survive` | 通常。最悪ケースと危険の最小化を優先し、長期戦を許容する | 不可 |
+| 状態         | 意味                                 | 攻撃               |
+| ---------- | ---------------------------------- | ---------------- |
+| `survive`  | 通常。最悪ケースと危険の最小化を優先し、長期戦を許容する       | 不可               |
 | `pressure` | 相手が苦しくなったが、勝ちが安定していない。相手の安全な応手を狭める | 不可（危険を増やす攻撃はしない） |
-| `convert` | 安全な勝ち筋が確立した。長引かせることを価値にしない | 可 |
+| `convert`  | 安全な勝ち筋が確立した。長引かせることを価値にしない         | 可                |
 
 状態名は実装時に変更できます。遷移の規則は次の節以降で定めます。
 
@@ -56,15 +56,15 @@ stateDiagram-v2
 
 `Observation` の主な項目は次のとおりです。
 
-| 項目 | 意味 | 値の範囲 |
-| --- | --- | --- |
-| `advantage_cp` | 相手の着手後の、こちら側の評価 | 整数（評価器の単位） |
-| `opponent_regret_cp` | 相手の着手が最善応手から離れた量 | 0以上 |
-| `opponent_forced_loss` | 相手が強制負けの域に入ったか | 真偽 |
-| `detector_confidence` | 検出根拠の信頼度 | 0以上1以下 |
-| `danger` | 危険度（catastrophic risk の上界） | 0以上1以下 |
-| `forced_win` | 勝ちが証明済みか | 真偽 |
-| `conversion_confidence` | 勝ち筋の信頼度 | 0以上1以下 |
+| 項目                      | 意味                         | 値の範囲       |
+| ----------------------- | -------------------------- | ---------- |
+| `advantage_cp`          | 相手の着手後の、こちら側の評価            | 整数（評価器の単位） |
+| `opponent_regret_cp`    | 相手の着手が最善応手から離れた量           | 0以上        |
+| `opponent_forced_loss`  | 相手が強制負けの域に入ったか             | 真偽         |
+| `detector_confidence`   | 検出根拠の信頼度                   | 0以上1以下     |
+| `danger`                | 危険度（catastrophic risk の上界） | 0以上1以下     |
+| `forced_win`            | 勝ちが証明済みか                   | 真偽         |
+| `conversion_confidence` | 勝ち筋の信頼度                    | 0以上1以下     |
 
 範囲外の値は `std::invalid_argument` で拒否し、状態を変えません。
 
@@ -115,12 +115,12 @@ CONVERT への昇格には、次の条件が `confirm_plies` 手連続で成立�
 
 ## danger 増加時の rollback
 
-| 状況 | 戻る先 | 理由（`reason`） | 確認 |
-| --- | --- | --- | --- |
-| `convert` で危険度が `convert_danger_max` を超えた | `pressure` | `danger_soft_rollback` | 不要（即時） |
-| `convert` または `pressure` で危険度が `danger_cap` を超えた | `survive` | `danger_hard_rollback` | 不要（即時） |
-| `convert` で評価が `keep_advantage_cp` を下回った | `pressure` | `advantage_lost` | 不要 |
-| `pressure` で誤検出が解除された | `survive` | `mistake_cleared` | `release_plies` 手 |
+| 状況                                               | 戻る先        | 理由（`reason`）           | 確認                |
+| ------------------------------------------------ | ---------- | ---------------------- | ----------------- |
+| `convert` で危険度が `convert_danger_max` を超えた        | `pressure` | `danger_soft_rollback` | 不要（即時）            |
+| `convert` または `pressure` で危険度が `danger_cap` を超えた | `survive`  | `danger_hard_rollback` | 不要（即時）            |
+| `convert` で評価が `keep_advantage_cp` を下回った         | `pressure` | `advantage_lost`       | 不要                |
+| `pressure` で誤検出が解除された                            | `survive`  | `mistake_cleared`      | `release_plies` 手 |
 
 安全域へ戻っても、CONVERT へは勝ち筋の条件を再び `confirm_plies` 手連続で満たすまで進みません。
 
@@ -128,17 +128,17 @@ CONVERT への昇格には、次の条件が `confirm_plies` 手連続で成立�
 
 `step` は1手ごとに `StepRecord` を返し、次の項目を記録します。
 
-| 項目 | 意味 |
-| --- | --- |
-| `mode_before` / `mode_after` | 手の前後の状態 |
-| `reason` | 遷移理由（変わらなければ `none`） |
-| `fallback` | 攻撃へ進めなかった、または戻した理由 |
-| `safety_margin` | `danger_cap` から危険度を引いた余裕（負なら上限超過） |
-| `opponent_regret_cp` | 相手のミスの判定に使った regret |
-| `detected` | 有効な検出があったか |
-| `conversion_confidence` | 勝ち筋の信頼度 |
-| `mistake_streak` / `conversion_streak` / `clear_streak` | 各連続手数 |
-| `attack_permitted` | この手で攻撃を許すか |
+| 項目                                                      | 意味                                |
+| ------------------------------------------------------- | --------------------------------- |
+| `mode_before` / `mode_after`                            | 手の前後の状態                           |
+| `reason`                                                | 遷移理由（変わらなければ `none`）              |
+| `fallback`                                              | 攻撃へ進めなかった、または戻した理由                |
+| `safety_margin`                                         | `danger_cap` から危険度を引いた余裕（負なら上限超過） |
+| `opponent_regret_cp`                                    | 相手のミスの判定に使った regret               |
+| `detected`                                              | 有効な検出があったか                        |
+| `conversion_confidence`                                 | 勝ち筋の信頼度                           |
+| `mistake_streak` / `conversion_streak` / `clear_streak` | 各連続手数                             |
+| `attack_permitted`                                      | この手で攻撃を許すか                        |
 
 `to_json` は1行の JSON にします。キーの順序と実数の桁数は固定です。
 
@@ -146,44 +146,44 @@ CONVERT への昇格には、次の条件が `confirm_plies` 手連続で成立�
 
 `reference_profile()` は次の固定値を返します。乱数と時刻を使いません。
 
-| 項目 | 参照値 | 意味 |
-| --- | --- | --- |
-| `detector_min_confidence` | 0.6 | 有効な検出の信頼度の下限（仮の値 #380） |
-| `confirm_plies` | 3 | 昇格に必要な連続手数（仮の値 #380） |
-| `release_plies` | 4 | 誤検出からの復帰に必要な検出の無い手数（仮の値 #380） |
-| `danger_cap` | 0.2 | 危険度の絶対上限（仮の値 #380） |
-| `convert_danger_max` | 0.05 | CONVERT を許す危険度の上限（仮の値 #380） |
-| `convert_advantage_cp` | 500 | CONVERT へ入る評価の下限（仮の値 #380） |
-| `keep_advantage_cp` | 200 | CONVERT を保つ評価の下限（仮の値 #380） |
-| `convert_min_confidence` | 0.8 | 勝ち筋の信頼度の下限（仮の値 #380） |
+| 項目                        | 参照値  | 意味                            |
+| ------------------------- | ---- | ----------------------------- |
+| `detector_min_confidence` | 0.6  | 有効な検出の信頼度の下限（仮の値 #380）        |
+| `confirm_plies`           | 3    | 昇格に必要な連続手数（仮の値 #380）          |
+| `release_plies`           | 4    | 誤検出からの復帰に必要な検出の無い手数（仮の値 #380） |
+| `danger_cap`              | 0.2  | 危険度の絶対上限（仮の値 #380）            |
+| `convert_danger_max`      | 0.05 | CONVERT を許す危険度の上限（仮の値 #380）   |
+| `convert_advantage_cp`    | 500  | CONVERT へ入る評価の下限（仮の値 #380）    |
+| `keep_advantage_cp`       | 200  | CONVERT を保つ評価の下限（仮の値 #380）    |
+| `convert_min_confidence`  | 0.8  | 勝ち筋の信頼度の下限（仮の値 #380）          |
 
 検出器の閾値（既定 regret 100）も、実測前の仮の値（#380）です。閾値は実測後に定めます。`validate_profile` は、確率・危険度が [0, 1] にあること、`convert_danger_max` が `danger_cap` 以下であること、`keep_advantage_cp` が `convert_advantage_cp` 以下であることを確かめます。
 
 ## 完了条件の対応状況（Issue #380）
 
-| 完了条件 | 状態 | 根拠 |
-| --- | --- | --- |
-| SURVIVE/PRESSURE/CONVERT state machine | 達成 | `SafeConversionController::step`。遷移の試験 `test_hysteresis_promotion` などあり |
-| opponent mistake detector I/F | 達成 | `OpponentMistakeDetector`、参照実装 `RegretThresholdDetector`。`test_detector_interface` |
-| hysteresis / confirmation | 達成 | 連続手数と `confirm_plies`・`release_plies`、保持下限。`test_conversion_hysteresis`、`test_convert_keep_band` |
-| safe conversion criteria | 達成 | 勝ち筋の条件（危険上限・評価・信頼度・証明）。`test_conversion_hysteresis` |
-| danger 増加時の mode rollback | 達成 | 即時の rollback。`test_danger_rollback` |
-| safety invariant tests | 達成 | 決定的な乱数列で各手の不変条件と遷移規則を確かめる。`test_safety_invariant_random` |
-| telemetry | 達成 | `StepRecord` と `to_json`。`test_telemetry_json` |
-| deterministic profile | 達成 | `reference_profile()` と再現の試験。`test_deterministic_replay` |
-| canonical doc | 達成 | 本文書 |
+| 完了条件                                   | 状態  | 根拠                                                                                               |
+| -------------------------------------- | --- | ------------------------------------------------------------------------------------------------ |
+| SURVIVE/PRESSURE/CONVERT state machine | 達成  | `SafeConversionController::step`。遷移の試験 `test_hysteresis_promotion` などあり                          |
+| opponent mistake detector I/F          | 達成  | `OpponentMistakeDetector`、参照実装 `RegretThresholdDetector`。`test_detector_interface`               |
+| hysteresis / confirmation              | 達成  | 連続手数と `confirm_plies`・`release_plies`、保持下限。`test_conversion_hysteresis`、`test_convert_keep_band` |
+| safe conversion criteria               | 達成  | 勝ち筋の条件（危険上限・評価・信頼度・証明）。`test_conversion_hysteresis`                                              |
+| danger 増加時の mode rollback              | 達成  | 即時の rollback。`test_danger_rollback`                                                              |
+| safety invariant tests                 | 達成  | 決定的な乱数列で各手の不変条件と遷移規則を確かめる。`test_safety_invariant_random`                                         |
+| telemetry                              | 達成  | `StepRecord` と `to_json`。`test_telemetry_json`                                                   |
+| deterministic profile                  | 達成  | `reference_profile()` と再現の試験。`test_deterministic_replay`                                         |
+| canonical doc                          | 達成  | 本文書                                                                                              |
 
 反事実 regret の生成（#298）と、危険度の統合（#199 の ScoreFusion 接続）は、入力を作る後続の作業です。v1 の状態機械は、これらの値を呼び出し側から受け取ります。
 
 ## 前提の確認（依存）
 
-| Issue | main での状態 | 本設計への影響 |
-| --- | --- | --- |
-| #198 BadMoveEvaluator | 実装済み（`tools/bad_move_evaluator/`） | 危険度の入力元として後で接続可能。v1 の状態機械は依存しない |
-| #199 ScoreFusion | 一部実装（`tools/score_fusion/`） | 危険度の統合の候補。v1 は依存しない |
-| #298 反事実 punishability | 未実装 | 反事実 regret の生成元が無い。`opponent_regret_cp` を呼び出し側が与える前提にした |
-| #300 不確実性による追加探索 | 未実装 | 検出の不確実性の扱いは、v1 では信頼度の下限だけで行う |
-| #201 防御指標の昇格 | 未実装 | 閾値の実測評価に必要。v1 では閾値を仮の値とする |
+| Issue                  | main での状態                         | 本設計への影響                                                 |
+| ---------------------- | --------------------------------- | ------------------------------------------------------- |
+| #198 BadMoveEvaluator  | 実装済み（`tools/bad_move_evaluator/`） | 危険度の入力元として後で接続可能。v1 の状態機械は依存しない                         |
+| #199 ScoreFusion       | 一部実装（`tools/score_fusion/`）       | 危険度の統合の候補。v1 は依存しない                                     |
+| #298 反事実 punishability | 未実装                               | 反事実 regret の生成元が無い。`opponent_regret_cp` を呼び出し側が与える前提にした |
+| #300 不確実性による追加探索       | 未実装                               | 検出の不確実性の扱いは、v1 では信頼度の下限だけで行う                            |
+| #201 防御指標の昇格           | 未実装                               | 閾値の実測評価に必要。v1 では閾値を仮の値とする                               |
 
 前提不足の部品は、状態機械の動作には不要と判断しました。不足は「入力の生成元」だけです。
 
