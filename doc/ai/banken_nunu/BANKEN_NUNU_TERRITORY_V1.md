@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-23
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -159,7 +159,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
-| 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                              |
+| 7   | Full Engine / fallback 統合                     | 着手選択の純粋部分は `move_choice.py`（`choose_move`・`MoveStats`、Issue #514）。USI 対局の入口は未実装（依存: 合法手生成の C++ core、#217）。`engine.py`（`BankenNunuEngine`）は未統合の別ブランチにあり、origin/main には無い（#514）。                                                               |
 | 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                            |
 | 9   | 専用 benchmark / Champion gate                  | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate）                                                                                                                                                                                 |
 
@@ -170,8 +170,18 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
 
+## 着手選択の純粋部分（分割 7、#514）
+
+- 所在: `tools/banken_nunu/move_choice.py`。縄張りの判定（`TerritoryDecision`）と合法手（文字列の列）から 1 手を選びます。標準ライブラリのみを使います。
+- 規則: ROUTE は定跡候補、次に専門モデル、次に fallback の順です。IN / NEAR は専門モデル、合法手が無ければ fallback です。MEDIUM（比較あり）は両方の候補を `comparison` に記録し、`medium_prefers` の側を選びます。OUT は fallback で、fallback が無ければ失敗にします（既定の手で代用しません）。
+- 既定: `medium_prefers` は専門モデル（`DEFAULT_MEDIUM_PREFERS`）です。実測で決める値のため #514 と書きます。
+- 使用率: `MoveStats` が fallback の使用件数と使用率（小数 6 桁）を数えます。
+- 未実装（依存）: USI 対局へ出す入口（合法手の列挙を C++ core から得る経路、#217）。対局で MEDIUM の既定を実測する作業（#514）。
+- 別ブランチの `engine.py`（`BankenNunuEngine`、`anchor_selfplay` に依存）は、origin/main に無いため本節の実装とは別です。統合は後続で行います。
+
 ## 未確定の点
 
 - 昇格条件（SpecialistEloDelta など）は未定です。
+- MEDIUM の比較で既定に使う側（専門モデルか fallback か）は実測で決めます（#514）。
 - 閾値（信頼度・anchor 起点の割合）は仮の値で、Issue #202 の実測後に定義します。
 - 状態名と用語は「状態名と用語の決定」の節で決めました。ユーザー指示の番号の記録は、同じ番号を他の作業が使っているため未記録です。
