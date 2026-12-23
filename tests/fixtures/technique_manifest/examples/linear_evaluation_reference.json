@@ -1,0 +1,35 @@
+{
+  "format": "kadoka.technique_manifest.v1",
+  "technique_id": "evaluation.linear_logistic",
+  "version": "1.0.0",
+  "applicable_games": ["shogi"],
+  "information_type": "perfect",
+  "roles": ["evaluator"],
+  "layer": "integrated",
+  "classification": "reference",
+  "learning": "none",
+  "trainer_ref": "learning.linear_sgd",
+  "training_required": true,
+  "training_cost": "low",
+  "inference_cost": "low",
+  "variants": [
+    {"name": "cpu_light", "device": "cpu", "weight": "light"}
+  ],
+  "stochasticity": "deterministic",
+  "confidence_support": false,
+  "checkpoint_support": {"supported": true, "required": true},
+  "io_contract": {
+    "input": ["state", "legal_moves", "limits"],
+    "output": ["move", "score"]
+  },
+  "strengths": ["計算が軽く、説明しやすい"],
+  "failure_modes": ["非線形の関係を表せない"],
+  "adapter_capabilities": ["legal_moves", "apply", "features"],
+  "source": {
+    "project": "Kadoka（社内実装 tools/reference_trainer）",
+    "license": "社内実装（ライセンス表記は主担当が確認。#209）",
+    "reference": "tools/reference_trainer"
+  },
+  "experiment_evidence": [],
+  "cross_game_review_status": "unreviewed"
+}

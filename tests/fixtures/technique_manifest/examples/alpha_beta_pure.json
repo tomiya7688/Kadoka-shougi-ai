@@ -1,0 +1,35 @@
+{
+  "format": "kadoka.technique_manifest.v1",
+  "technique_id": "search.alpha_beta",
+  "version": "1.0.0",
+  "applicable_games": ["shogi"],
+  "information_type": "perfect",
+  "roles": ["search"],
+  "layer": "full",
+  "classification": "pure",
+  "learning": "none",
+  "trainer_ref": null,
+  "training_required": false,
+  "training_cost": "none",
+  "inference_cost": "medium",
+  "variants": [
+    {"name": "cpu_light", "device": "cpu", "weight": "light"}
+  ],
+  "stochasticity": "deterministic",
+  "confidence_support": false,
+  "checkpoint_support": {"supported": false, "required": false},
+  "io_contract": {
+    "input": ["state", "legal_moves", "limits", "history", "seed"],
+    "output": ["move", "score", "nodes", "depth", "info"]
+  },
+  "strengths": ["固定の評価で再現しやすい", "反復深化と組み合わせやすい"],
+  "failure_modes": ["評価関数の偏りがそのまま手に出る", "探索の深さが限られる"],
+  "adapter_capabilities": ["legal_moves", "apply", "outcome", "side_to_move", "state_key"],
+  "source": {
+    "project": "Kadoka（社内実装）",
+    "license": "社内実装（ライセンス表記は主担当が確認。#209）",
+    "reference": "doc/ai/tree/ALPHA_BETA_SEARCH_V1.md"
+  },
+  "experiment_evidence": [],
+  "cross_game_review_status": "unreviewed"
+}

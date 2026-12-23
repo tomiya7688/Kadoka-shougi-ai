@@ -417,6 +417,23 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
+# { 責務: [kadoka_shogi_technique_manifest: AI手法 Manifest v1 の型・読み書き・検査を提供する（Issue #209）], 依存: [kadoka_shogi_json] }
+add_library(kadoka_shogi_technique_manifest tools/technique_manifest/src/technique_manifest.cpp)
+
+target_include_directories(kadoka_shogi_technique_manifest
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/technique_manifest/include)
+
+target_link_libraries(kadoka_shogi_technique_manifest PUBLIC kadoka_shogi_json)
+
+if(BUILD_TESTING)
+  # { 責務: [technique_manifest_test: 例の読み込み・検査規則・書き出しと再読込の一致・不正入力の拒否を検証する（Issue #209）], 依存: [kadoka_shogi_technique_manifest] }
+  add_executable(technique_manifest_test tests/technique_manifest_test.cpp)
+  target_link_libraries(technique_manifest_test PRIVATE kadoka_shogi_technique_manifest)
+  target_compile_definitions(technique_manifest_test
+                             PRIVATE KADOKA_TECHNIQUE_EXAMPLE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/technique_manifest/examples")
+  add_test(NAME technique_manifest_test COMMAND technique_manifest_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 

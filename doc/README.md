@@ -80,6 +80,7 @@
 | [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                                                        |
 | [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約                                                 |
 | [AI手法カタログと Strategy / Trainer 共通 I/F v1](ai/AI_TECHNIQUE_CATALOG_V1.md)                                        | AI手法の分類（Pure / Reference / Learning）と Strategy・Trainer・Game Adapter の共通 I/F（#205） |
+| [AI Technique Manifest v1](ai/TECHNIQUE_MANIFEST_V1.md)                                                        | AI手法の性質（適用ゲーム・層・学習の有無・出典など）を1手法1ファイルで記録する形式（#209）                                 |
 
 ## AI リーグと評価
 

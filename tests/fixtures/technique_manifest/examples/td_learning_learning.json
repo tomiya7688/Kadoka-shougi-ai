@@ -1,0 +1,36 @@
+{
+  "format": "kadoka.technique_manifest.v1",
+  "technique_id": "value.td_lambda",
+  "version": "0.1.0",
+  "applicable_games": ["shogi", "othello"],
+  "information_type": "perfect",
+  "roles": ["value"],
+  "layer": "integrated",
+  "classification": "learning",
+  "learning": "carry_over",
+  "trainer_ref": "learning.td_trainer",
+  "training_required": true,
+  "training_cost": "medium",
+  "inference_cost": "low",
+  "variants": [
+    {"name": "cpu_light", "device": "cpu", "weight": "light"},
+    {"name": "gpu_heavy", "device": "gpu", "weight": "heavy"}
+  ],
+  "stochasticity": "deterministic",
+  "confidence_support": false,
+  "checkpoint_support": {"supported": true, "required": true},
+  "io_contract": {
+    "input": ["state", "legal_moves", "seed"],
+    "output": ["move", "score"]
+  },
+  "strengths": ["対局結果から値を更新できる"],
+  "failure_modes": ["更新が不安定になると弱くなる", "学習データの偏りを受けやすい"],
+  "adapter_capabilities": ["legal_moves", "apply", "outcome", "side_to_move", "state_key", "features"],
+  "source": {
+    "project": "社内設計（未実装）",
+    "license": "社内実装（ライセンス表記は主担当が確認。#209）",
+    "reference": ""
+  },
+  "experiment_evidence": [],
+  "cross_game_review_status": "unreviewed"
+}
