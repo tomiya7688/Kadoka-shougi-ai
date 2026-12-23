@@ -1,0 +1,403 @@
+#pragma once
+
+/*
+{
+  "責務": {
+    "hyper_alcohol": "ハイパーアルコール（Issue #348）の純粋部分を提供する。鬼殺し系の枝の分類（Family・Provenance・状態名）、アルコール濃度・桂の価値・鬼殺し価値・回収価値・奇襲依存度の式、既知の反駁を持つ RefutationMap を、局面から抽出済みの数値を入力とする純粋関数として実装する"
+  },
+  "依存": ["標準ライブラリのみ"],
+  "補足": [
+    "盤面・合法手の取得、探索、対局評価、学習は含まない。入力の数値は呼び出し側が Core や評価器から作る（依存: #217 Core adapter、#323 GUI、学習基盤）",
+    "式の係数は Issue #348 の本文どおり全て 1（係数の追加はしない）",
+    "状態遷移の閾値（SOBER_SETUP から HIGH など）は対局評価に依存するため未実装（依存: 対局評価、Issue #348）"
+  ]
+}
+*/
+
+#include <cstddef>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace kadoka::hyper_alcohol {
+
+/*
+{
+  "責務": { "BranchFamily": "鬼殺し Family に属する枝の種類を表す。Outside は Family の外であり、制約違反として扱う" },
+  "補足": [
+    "ClassicOnigoroshi は古典鬼殺し、NewOnigoroshi は新鬼殺し、IshidaTransition と ThirdFileRookTransition は石田流・三間飛車への変形",
+    "Descendant は AI が発見した鬼殺しの派生。Outside 以外が鬼殺し Family（strategy_identity = 鬼殺しFamily）に含まれる"
+  ]
+}
+*/
+enum class BranchFamily {
+    ClassicOnigoroshi,
+    NewOnigoroshi,
+    IshidaTransition,
+    ThirdFileRookTransition,
+    Descendant,
+    Outside,
+};
+
+/*
+{
+  "責務": { "Provenance": "枝・データの由来を表す。原典や解説に由来するものと AI 生成のものを分離する" },
+  "補足": [
+    "CLASSICAL_ONIGOROSHI から DESCENDANT までは Issue #348 の dataset provenance 一覧に対応する",
+    "AiRepairedBranch は RefutationMap の反駁後に AI が修復した枝を表す"
+  ]
+}
+*/
+enum class Provenance {
+    ClassicOnigoroshi,
+    KnownClassicalDefense,
+    NewOnigoroshi,
+    IshidaTransition,
+    LongGameTransition,
+    ModernEngineRefutation,
+    AiRepairedBranch,
+    Recovery,
+    SecondAttack,
+    Descendant,
+};
+
+/*
+{
+  "責務": { "AlcoholState": "攻めの段階を表す。遷移の判定は対局評価に依存するため本ファイルでは扱わず、名前だけを提供する" }
+}
+*/
+enum class AlcoholState {
+    SoberSetup,
+    FirstShot,
+    High,
+    Hyper,
+    TrapTriggered,
+    Resisted,
+    Hangover,
+    SwitchDrink,
+    SecondRound,
+    Descendant,
+    Outside,
+};
+
+/*
+{
+  "責務": { "IdentityMode": "相手が戦法を事前に知っているかを表す。SurpriseDependency の計算に使う" }
+}
+*/
+enum class IdentityMode {
+    OpenIdentity,
+    HiddenIdentity,
+};
+
+/*
+{
+  "責務": { "to_string": "BranchFamily を表示用の名前へ変換する" },
+  "処理": ["enum の値を対応する英字名へ変換する"],
+  "引数": { "family": "変換する枝の種類" },
+  "戻り値": { "name": "英字名（例: ClassicOnigoroshi）" },
+  "補足": ["テレメトリ JSON のキーとして使う"]
+}
+*/
+std::string_view to_string(BranchFamily family);
+
+/*
+{
+  "責務": { "to_string": "Provenance を表示用の名前へ変換する" },
+  "処理": ["enum の値を対応する英字名へ変換する"],
+  "引数": { "provenance": "変換する由来" },
+  "戻り値": { "name": "英字名（例: AiRepairedBranch）" }
+}
+*/
+std::string_view to_string(Provenance provenance);
+
+/*
+{
+  "責務": { "to_string": "AlcoholState を表示用の名前へ変換する" },
+  "引数": { "state": "変換する攻めの段階" },
+  "戻り値": { "name": "英字名（例: SwitchDrink）" }
+}
+*/
+std::string_view to_string(AlcoholState state);
+
+/*
+{
+  "責務": { "within_identity": "BranchFamily が鬼殺し Family の内側かを判定する（strategy_identity 制約の検査）" },
+  "引数": { "family": "判定する枝の種類" },
+  "戻り値": { "inside": "Outside 以外なら true" },
+  "補足": ["Outside の手は制約違反として扱い、自己対局の対象から外す"]
+}
+*/
+bool within_identity(BranchFamily family);
+
+/*
+{
+  "責務": { "ConcentrationFeatures": "AlcoholConcentration の入力を表す。各項は 0 以上の有限値" },
+  "フィールド": {
+    "tactical_commitment": "戦術的な踏み込みの度合い",
+    "irreversible_attack_moves": "後戻りできない攻めの手の数",
+    "sacrifice_amount": "犠牲にした駒の価値の合計",
+    "king_exposure": "自玉の露出の度合い",
+    "knight_overextension": "桂の伸び過ぎの度合い"
+  }
+}
+*/
+struct ConcentrationFeatures {
+    double tactical_commitment = 0.0;
+    double irreversible_attack_moves = 0.0;
+    double sacrifice_amount = 0.0;
+    double king_exposure = 0.0;
+    double knight_overextension = 0.0;
+};
+
+/*
+{
+  "責務": { "alcohol_concentration": "攻めの濃度（AlcoholConcentration）を式どおりに合計する。高濃度ほど爆発力と refutation risk の両方が上がる" },
+  "処理": [
+    "各項が 0 以上の有限値かを検査する",
+    "5 項を係数 1 で合計する"
+  ],
+  "引数": { "features": "濃度の各項" },
+  "戻り値": { "concentration": "0 以上の濃度" },
+  "エラー": { "std::invalid_argument": "いずれかの項が負、NaN、または無限大" },
+  "補足": ["AlcoholConcentration = tactical_commitment + irreversible_attack_moves + sacrifice_amount + king_exposure + knight_overextension（Issue #348 本文）"]
+}
+*/
+double alcohol_concentration(const ConcentrationFeatures& features);
+
+/*
+{
+  "責務": { "AdvancedKnightFeatures": "AdvancedKnightValue の入力を表す。正の項と罰の項を分けて持つ" },
+  "フィールド": {
+    "fork_pressure": "両取り圧力（正）",
+    "square_control": "桂が利かせる要点の支配（正）",
+    "tempo_gain": "手番の獲得（正）",
+    "attack_synergy": "他の攻め駒との連携（正）",
+    "capture_risk": "桂が取られる危険（罰）",
+    "retreat_impossibility": "桂が退けない度合い（罰）",
+    "stranded_probability": "桂が孤立する確率（罰。0 以上 1 以下）"
+  },
+  "補足": ["stranded_probability だけは確率のため 0 以上 1 以下であること"]
+}
+*/
+struct AdvancedKnightFeatures {
+    double fork_pressure = 0.0;
+    double square_control = 0.0;
+    double tempo_gain = 0.0;
+    double attack_synergy = 0.0;
+    double capture_risk = 0.0;
+    double retreat_impossibility = 0.0;
+    double stranded_probability = 0.0;
+};
+
+/*
+{
+  "責務": { "advanced_knight_value": "高跳びした桂の価値（AdvancedKnightValue）を式どおりに計算する。桂馬の高跳び歩の餌食を失敗として罰する" },
+  "処理": [
+    "各項が有限値で、負の項（capture_risk・retreat_impossibility・stranded_probability）が 0 以上かを検査する",
+    "stranded_probability が 0 以上 1 以下かを検査する",
+    "正の項の和から罰の項の和を引く"
+  ],
+  "引数": { "features": "桂の各項" },
+  "戻り値": { "value": "桂の価値。負になりうる" },
+  "エラー": { "std::invalid_argument": "項が NaN・無限大、罰の項が負、または stranded_probability が 0 から 1 の外" },
+  "補足": ["AdvancedKnightValue = fork_pressure + square_control + tempo_gain + attack_synergy - capture_risk - retreat_impossibility - stranded_probability（Issue #348 本文）"]
+}
+*/
+double advanced_knight_value(const AdvancedKnightFeatures& features);
+
+/*
+{
+  "責務": { "OnigoroshiValueInput": "鬼殺しの価値の入力を表す。BestResponseValue は必須で、既定値を持たない" },
+  "フィールド": {
+    "best_response_value": "相手が最善応手を知っている前提の評価（必須）",
+    "exploit_upside": "相手の誤りによる上振れ（0 以上）",
+    "transition_value": "石田流・三間飛車など別の戦型への遷移の価値（0 以上）",
+    "refutation_risk": "反駁される危険（0 以上）"
+  },
+  "補足": ["best_response_value は既定値を持たないため、組み立て時に必ず指定する（Issue #348 の「BestResponseValue を必ず持つ」）"]
+}
+*/
+struct OnigoroshiValueInput {
+    double best_response_value = 0.0;
+    double exploit_upside = 0.0;
+    double transition_value = 0.0;
+    double refutation_risk = 0.0;
+};
+
+/*
+{
+  "責務": { "onigoroshi_value": "鬼殺しの価値（OnigoroshiValue）を式どおりに計算する。最善応手の評価を必ず含めるため、罠の期待値だけを最大化する弱い相手専用の評価にならない" },
+  "処理": [
+    "best_response_value が有限値かを検査する",
+    "exploit_upside・transition_value・refutation_risk が 0 以上の有限値かを検査する",
+    "BestResponseValue + ExploitUpside + TransitionValue - RefutationRisk を計算する"
+  ],
+  "引数": { "input": "鬼殺しの価値の各項" },
+  "戻り値": { "value": "鬼殺しの価値" },
+  "エラー": { "std::invalid_argument": "best_response_value が NaN・無限大、または他の項が負・NaN・無限大" },
+  "補足": ["OnigoroshiValue = BestResponseValue + ExploitUpside + TransitionValue - RefutationRisk（Issue #348 本文）"]
+}
+*/
+double onigoroshi_value(const OnigoroshiValueInput& input);
+
+/*
+{
+  "責務": { "RecoveryInput": "攻めが止まった後の回収（RecoveryValue）の入力を表す" },
+  "フィールド": {
+    "survival": "生き残りの評価（正）",
+    "transition_quality": "別の戦型への移行の質（正）",
+    "compensation": "代償の回収（正）",
+    "future_attack": "将来の攻めの余地（正）",
+    "permanent_structure_loss": "恒久的な形の損失（罰）"
+  }
+}
+*/
+struct RecoveryInput {
+    double survival = 0.0;
+    double transition_quality = 0.0;
+    double compensation = 0.0;
+    double future_attack = 0.0;
+    double permanent_structure_loss = 0.0;
+};
+
+/*
+{
+  "責務": { "recovery_value": "攻めが止まった後の回収価値（RecoveryValue）を式どおりに計算する" },
+  "処理": [
+    "各項が有限値で、permanent_structure_loss が 0 以上かを検査する",
+    "正の項の和から permanent_structure_loss を引く"
+  ],
+  "引数": { "input": "回収の各項" },
+  "戻り値": { "value": "回収価値。負になりうる" },
+  "エラー": { "std::invalid_argument": "項が NaN・無限大、または permanent_structure_loss が負" },
+  "補足": ["RecoveryValue = survival + transition_quality + compensation + future_attack - permanent_structure_loss（Issue #348 本文）"]
+}
+*/
+double recovery_value(const RecoveryInput& input);
+
+/*
+{
+  "責務": { "surprise_dependency": "奇襲への依存度（SurpriseDependency）を計算する。正の値ほど相手が知らない時だけ勝てる度合いが大きい" },
+  "処理": [
+    "両方の勝率が 0 以上 1 以下かを検査する",
+    "WinRate(hidden) - WinRate(open) を返す"
+  ],
+  "引数": {
+    "win_rate_hidden": "HIDDEN_IDENTITY での勝率",
+    "win_rate_open": "OPEN_IDENTITY での勝率"
+  },
+  "戻り値": { "dependency": "奇襲依存度。-1 から 1 の範囲" },
+  "エラー": { "std::invalid_argument": "いずれかの勝率が 0 から 1 の外、NaN、または無限大" },
+  "補足": ["完成条件は OPEN_IDENTITY でも戦えること。そのため依存度が小さいほど良い"]
+}
+*/
+double surprise_dependency(double win_rate_hidden, double win_rate_open);
+
+/*
+{
+  "責務": { "RefutationMap": "鬼殺しの枝ごとの既知の最善応手と反駁を保持し、死んだ枝を自己対局の対象から外す" },
+  "フィールド": {
+    "branches_": "枝ID から枝の情報（Family・Provenance・既知の最善応手・反駁の有無）への対応",
+    "order_": "枝の登録順。一覧の決定性に使う"
+  },
+  "補足": [
+    "反駁された枝は死んだ枝として扱い、自己対局の候補から除く",
+    "修復した枝は別の枝IDで AiRepairedBranch として登録する。元の死んだ枝は残す"
+  ]
+}
+*/
+class RefutationMap {
+  public:
+    /*
+    {
+      "責務": { "add_branch": "枝を1つ登録する（既定では生存）" },
+      "処理": ["枝IDが空、または登録済みでないかを検査する", "枝の情報を登録順に記録する"],
+      "引数": {
+        "branch_id": "枝の一意なID",
+        "family": "枝の種類",
+        "provenance": "枝の由来"
+      },
+      "戻り値": { "なし": "" },
+      "副作用": { "branches_": "枝を追加する" },
+      "エラー": { "std::invalid_argument": "枝IDが空、または同じIDが登録済み" }
+    }
+    */
+    void add_branch(std::string branch_id, BranchFamily family, Provenance provenance);
+
+    /*
+    {
+      "責務": { "add_refutation": "枝に既知の反駁（最善応手）を記録し、その枝を死んだ枝にする" },
+      "処理": ["枝IDが登録済みかを検査する", "反駁の手が空でないかを検査する", "既知の最善応手へ同じ手を重複なしで追加する"],
+      "引数": {
+        "branch_id": "反駁される枝のID",
+        "defense_move": "既知の最善応手（USI 形式などの手の表記）"
+      },
+      "戻り値": { "なし": "" },
+      "副作用": { "branches_": "反駁の情報を更新する" },
+      "エラー": { "std::invalid_argument": "枝IDが未登録、または反駁の手が空" }
+    }
+    */
+    void add_refutation(const std::string& branch_id, const std::string& defense_move);
+
+    /*
+    {
+      "責務": { "is_refuted": "枝が既知の反駁を持つ（死んだ枝）かを判定する" },
+      "引数": { "branch_id": "判定する枝のID" },
+      "戻り値": { "refuted": "既知の反駁があれば true" },
+      "エラー": { "std::invalid_argument": "枝IDが未登録" }
+    }
+    */
+    bool is_refuted(const std::string& branch_id) const;
+
+    /*
+    {
+      "責務": { "known_best_defenses": "枝の既知の最善応手の一覧を返す" },
+      "引数": { "branch_id": "対象の枝のID" },
+      "戻り値": { "moves": "登録順の最善応手。反駁がなければ空" },
+      "エラー": { "std::invalid_argument": "枝IDが未登録" }
+    }
+    */
+    std::vector<std::string> known_best_defenses(const std::string& branch_id) const;
+
+    /*
+    {
+      "責務": { "selfplay_targets": "自己対局の候補から、死んだ枝と鬼殺し Family の外の枝を除き、入力の順序を保って返す" },
+      "処理": [
+        "候補の各IDが登録済みかを検査する",
+        "反駁のある枝を除く",
+        "Family の外の枝を除く"
+      ],
+      "引数": { "candidates": "候補の枝IDの列" },
+      "戻り値": { "targets": "残った枝IDの列（入力と同じ順序）" },
+      "エラー": { "std::invalid_argument": "候補に未登録の枝IDが含まれる" },
+      "補足": ["死んだ枝を何度も自己対局しないための除外であり、枝の数の上限は持たない"]
+    }
+    */
+    std::vector<std::string> selfplay_targets(std::span<const std::string> candidates) const;
+
+    /*
+    {
+      "責務": { "size": "登録された枝の数を返す" },
+      "戻り値": { "count": "登録済みの枝の数" }
+    }
+    */
+    std::size_t size() const;
+
+  private:
+    // 枝の情報。Family・Provenance・既知の最善応手を保持する
+    struct BranchRecord {
+        BranchFamily family = BranchFamily::Outside;
+        Provenance provenance = Provenance::ClassicOnigoroshi;
+        std::vector<std::string> known_best_defenses;
+    };
+
+    // 枝IDから枝の情報への対応
+    std::unordered_map<std::string, BranchRecord> branches_;
+    // 枝IDの登録順
+    std::vector<std::string> order_;
+};
+
+} // namespace kadoka::hyper_alcohol

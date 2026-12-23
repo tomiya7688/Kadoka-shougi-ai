@@ -1242,6 +1242,18 @@ if(BUILD_TESTING)
   add_test(NAME mei_promotion_test COMMAND mei_promotion_test)
 endif()
 
+# { 責務: [kadoka_shogi_hyper_alcohol: ハイパーアルコール（#348）の純粋部分（Family・Provenance・状態名・AlcoholConcentration・AdvancedKnightValue・OnigoroshiValue・RecoveryValue・SurpriseDependency・RefutationMap）を、数値を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_hyper_alcohol tools/hyper_alcohol/src/hyper_alcohol.cpp)
+
+target_include_directories(kadoka_shogi_hyper_alcohol PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hyper_alcohol/include)
+
+if(BUILD_TESTING)
+  # { 責務: [hyper_alcohol_test: 濃度・桂の価値・鬼殺し価値・回収価値・奇襲依存度の式、Family の内外、RefutationMap の死んだ枝の除外と入力検査を検査する], 依存: [kadoka_shogi_hyper_alcohol] }
+  add_executable(hyper_alcohol_test tests/hyper_alcohol_test.cpp)
+  target_link_libraries(hyper_alcohol_test PRIVATE kadoka_shogi_hyper_alcohol)
+  add_test(NAME hyper_alcohol_test COMMAND hyper_alcohol_test)
+endif()
+
 # { 責務: [kadoka_shogi_mei_core: 鳴の評価入力を Core の盤面・合法手から作り（成り候補・PromotionDelta・侵入路・圧力・効用の各項）、固定条件の着手決定と Registry 登録を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_mei_promotion, kadoka_shogi_best_manifest, kadoka_shogi_dataset_transformer] }
 add_library(kadoka_shogi_mei_core tools/mei_promotion/src/core_adapter.cpp tools/mei_promotion/src/mei_decision.cpp)
 
