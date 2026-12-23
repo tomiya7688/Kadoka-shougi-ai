@@ -275,6 +275,50 @@ class ParetoFrontierTest(unittest.TestCase):
             fast_strong_tier.pareto_frontier([{"speed": 1}], ())
 
 
+class RunFileAndEfficiencyRecordTest(unittest.TestCase):
+    """check_run_file と efficiency_from_record が記録の項目と参加者の状態を正しく扱うことを検査する。"""
+
+    def setUp(self) -> None:
+        self.entries = [ready_entry("a"), ready_entry("b")]
+        self.planned = ready_entry("p")
+        self.planned["status"] = "planned"
+        self.planned["engine_version"] = None
+        self.entries.append(self.planned)
+
+    def test_run_file_within_budget(self) -> None:
+        record = {"participant_id": "a", "measured_cpu_ms": 1, "measured_nodes": 2000, "measured_memory_mb": 128}
+        self.assertEqual(fast_strong_tier.check_run_file(self.entries, record), [])
+
+    def test_run_file_reports_overrun(self) -> None:
+        record = {"participant_id": "b", "measured_cpu_ms": 2, "measured_nodes": 1, "measured_memory_mb": 1}
+        self.assertEqual(len(fast_strong_tier.check_run_file(self.entries, record)), 1)
+
+    def test_run_file_rejects_unknown_or_planned_participant(self) -> None:
+        base = {"measured_cpu_ms": 1, "measured_nodes": 1, "measured_memory_mb": 1}
+        for pid in ("unknown", "p"):
+            with self.assertRaises(ValueError):
+                fast_strong_tier.check_run_file(self.entries, {"participant_id": pid, **base})
+
+    def test_run_file_rejects_missing_key(self) -> None:
+        with self.assertRaises(ValueError):
+            fast_strong_tier.check_run_file(self.entries, {"participant_id": "a"})
+
+    def test_efficiency_record_counts_unique_positions(self) -> None:
+        record = {"game_count": 4, "cpu_seconds": 2.0, "useful_position_keys": ["x", "x", "y"]}
+        result = fast_strong_tier.efficiency_from_record(record)
+        self.assertEqual(result["useful_position_count"], 2)
+        self.assertEqual(result["kifu_per_cpu_second"], 2.0)
+        self.assertEqual(result["useful_positions_per_cpu_second"], 1.0)
+
+    def test_efficiency_record_rejects_bad_fields(self) -> None:
+        with self.assertRaises(ValueError):
+            fast_strong_tier.efficiency_from_record({"game_count": 1, "cpu_seconds": 1.0})
+        with self.assertRaises(ValueError):
+            fast_strong_tier.efficiency_from_record(
+                {"game_count": 1, "cpu_seconds": 1.0, "useful_position_keys": "xy"}
+            )
+
+
 class CliTest(unittest.TestCase):
     """CLI の終了コードと出力を検査する。"""
 
@@ -311,6 +355,53 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         plan = json.loads(output)
         self.assertEqual(plan["group_totals"]["strong_vs_strong"], 2)
+
+    def test_check_run_within_and_over_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            catalog = Path(tmp) / "catalog.json"
+            catalog.write_text(json.dumps([ready_entry("a")]), encoding="utf-8")
+            ok = Path(tmp) / "ok.json"
+            ok.write_text(
+                json.dumps({"participant_id": "a", "measured_cpu_ms": 1, "measured_nodes": 1, "measured_memory_mb": 1}),
+                encoding="utf-8",
+            )
+            over = Path(tmp) / "over.json"
+            over.write_text(
+                json.dumps({"participant_id": "a", "measured_cpu_ms": 9, "measured_nodes": 1, "measured_memory_mb": 1}),
+                encoding="utf-8",
+            )
+            self.assertEqual(self.run_cli(["check-run", str(catalog), str(ok)])[0], 0)
+            self.assertEqual(self.run_cli(["check-run", str(catalog), str(over)])[0], 1)
+
+    def test_efficiency_prints_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "eff.json"
+            path.write_text(
+                json.dumps({"game_count": 10, "cpu_seconds": 5.0, "useful_position_keys": ["a", "b", "a"]}),
+                encoding="utf-8",
+            )
+            code, output = self.run_cli(["efficiency", str(path)])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output)["useful_position_count"], 2)
+
+    def test_pareto_prints_frontier(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "points.json"
+            points = [
+                {"id": "fast", "speed": 10, "strength": 1},
+                {"id": "weak", "speed": 1, "strength": 1},
+            ]
+            path.write_text(json.dumps(points), encoding="utf-8")
+            code, output = self.run_cli(["pareto", str(path), "--maximize", "speed, strength"])
+        self.assertEqual(code, 0)
+        self.assertEqual([p["id"] for p in json.loads(output)], ["fast"])
+
+    def test_pareto_rejects_empty_metric_list(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "points.json"
+            path.write_text(json.dumps([{"speed": 1}]), encoding="utf-8")
+            code, _ = self.run_cli(["pareto", str(path), "--maximize", " , "])
+        self.assertEqual(code, 1)
 
 
 if __name__ == "__main__":

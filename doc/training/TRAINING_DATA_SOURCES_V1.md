@@ -2,7 +2,7 @@
 
 - 目的: 学習に使う教師データの出所（リーグ対局、生成対局、外部棋譜）と、外部棋譜を正解にしないための扱いを定めます。
 - 状態: 現行（v1、draft-1）
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-23
 
 > **本ページは日本語正本（canonical document）です。** 内容の正は本ページとします。
 
@@ -123,6 +123,7 @@
 #### 実装の範囲と未了
 
 - 実装済み: 参加者設定の検査、対局の組み方と quota、予算との照合、効率の計算、Pareto frontier（`tools/data_generation_tier/fast_strong_tier.py`、試験は `tests/data_generation_tier/fast_strong_tier_test.py`）。
+- CLI の入口（`fast_strong_tier.py`）: `validate`（参加者設定の検査）、`plan`（quota の計画）、`check-run`（1 参加者の実測記録を予算と照合。超過は終了コード 1）、`efficiency`（棋譜数と有用局面キーから CPU 秒あたりの効率を出す）、`pareto`（`--maximize` で指定した指標の支配されない候補を出す）。終了コードは、成功 0、検査・照合の失敗 1、読み込みの失敗 2 です。
 - 未了: 4 手法の探索本体と版の作成、実測、独立 holdout の評価、下流学習の比較。これらは #549 の後続作業とし、版が無い間は `planned` のままにします。
 
 ## 学習サイクル

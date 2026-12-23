@@ -141,7 +141,7 @@ def validate_catalog(entries) -> list[str]:
 
 
 # {
-#   "責務": {"load_catalog": "JSON ファイルから参加者設定の一覧を読む"},
+#   "責務": {"load_catalog": "JSON ファイルを読む（参加者設定の一覧と、実測・効率の記録に使う）"},
 #   "処理": ["ファイルを UTF-8 で読む", "JSON として解釈する"],
 #   "引数": {"path": "参加者設定の JSON ファイルのパス"},
 #   "戻り値": {"entries": "読み込んだ一覧（検査はしない）"},
@@ -301,10 +301,70 @@ def pareto_frontier(points, maximize) -> list[dict]:
 
 
 # {
-#   "責務": {"main": "参加者設定の検査と対局の組み方を CLI として実行する"},
-#   "処理": ["引数を読む", "参加者設定を読む（失敗は終了コード 2）", "validate は検査結果を出す", "plan は quota の計画を JSON で出す"],
+#   "責務": {"check_run_file": "1 参加者の実測記録を、同じ participant_id の ready 参加者の予算と照合する"},
+#   "処理": ["記録の項目を見る", "participant_id に一致する参加者を一覧から 1 件探す", "ready でなければ拒否する", "check_run_record で予算と照合する"],
+#   "引数": {"entries": "検査済みの参加者設定の一覧", "record": "participant_id と measured_cpu_ms・measured_nodes・measured_memory_mb を持つ dict"},
+#   "戻り値": {"violations": "超過の説明の一覧（予算内なら空）"},
+#   "エラー": {"ValueError": "記録の項目が不足・不正、参加者が 1 件でない、または ready でないとき"}
+# }
+def check_run_file(entries, record) -> list[str]:
+    if not isinstance(record, dict):
+        raise ValueError("実測記録は object で書いてください")
+    required = ("participant_id", "measured_cpu_ms", "measured_nodes", "measured_memory_mb")
+    missing = [key for key in required if key not in record]
+    if missing:
+        raise ValueError(f"実測記録に必須の項目がありません: {', '.join(missing)}")
+    matches = [entry for entry in entries if entry["participant_id"] == record["participant_id"]]
+    if len(matches) != 1:
+        raise ValueError(f"参加者が一覧に 1 件だけ無いため照合できません: {record['participant_id']}")
+    if matches[0]["status"] != "ready":
+        raise ValueError(f"planned の参加者は実測を照合しません: {record['participant_id']}")
+    return check_run_record(
+        matches[0],
+        record["measured_cpu_ms"],
+        record["measured_nodes"],
+        record["measured_memory_mb"],
+    )
+
+
+# {
+#   "責務": {"efficiency_from_record": "実測記録の棋譜数・有用局面キー・CPU 秒から、CPU 秒あたりの効率を求める"},
+#   "処理": ["記録の項目を見る", "useful_position_keys が配列か調べる", "count_unique_useful_positions で重複を除いて数える", "measure_efficiency で CPU 秒あたりに直す"],
+#   "引数": {"record": "game_count・cpu_seconds・useful_position_keys を持つ dict"},
+#   "戻り値": {"efficiency": "measure_efficiency の結果と useful_position_count を持つ dict"},
+#   "エラー": {"ValueError": "記録の項目が不足・不正なとき"}
+# }
+def efficiency_from_record(record) -> dict:
+    if not isinstance(record, dict):
+        raise ValueError("効率の記録は object で書いてください")
+    missing = [key for key in ("game_count", "cpu_seconds", "useful_position_keys") if key not in record]
+    if missing:
+        raise ValueError(f"効率の記録に必須の項目がありません: {', '.join(missing)}")
+    keys = record["useful_position_keys"]
+    if not isinstance(keys, list):
+        raise ValueError("useful_position_keys は配列で書いてください")
+    unique = count_unique_useful_positions(keys)
+    result = measure_efficiency(record["game_count"], unique, record["cpu_seconds"])
+    result["useful_position_count"] = unique
+    return result
+
+
+# {
+#   "責務": {"print_json": "値を整形した JSON として標準出力に書く"},
+#   "処理": ["日本語をそのまま残して整形する", "標準出力に 1 回書く"],
+#   "引数": {"value": "出力する JSON にできる値"},
+#   "戻り値": {},
+#   "エラー": {}
+# }
+def print_json(value) -> None:
+    print(json.dumps(value, ensure_ascii=False, indent=2))
+
+
+# {
+#   "責務": {"main": "参加者設定の検査、対局の組み方、実測の予算照合、効率、Pareto frontier を CLI として実行する"},
+#   "処理": ["引数を読む", "efficiency と pareto は記録の JSON を読んで結果を出す", "それ以外は参加者設定を読む（失敗は終了コード 2）", "validate は検査結果を出す", "plan は quota の計画を JSON で出す", "check-run は実測を予算と照合する"],
 #   "引数": {"argv": "コマンドライン引数（省略時は sys.argv）"},
-#   "戻り値": {"exit_code": "0 は成功、1 は検査または計画の失敗、2 は読み込みの失敗"},
+#   "戻り値": {"exit_code": "0 は成功、1 は検査・計画・照合・計算の失敗（予算超過を含む）、2 は読み込みの失敗"},
 #   "エラー": {}
 # }
 def main(argv=None) -> int:
@@ -315,7 +375,40 @@ def main(argv=None) -> int:
     plan_parser = commands.add_parser("plan", help="対局の組み方と quota を JSON で出します")
     plan_parser.add_argument("catalog", type=Path, help="参加者設定の JSON ファイル")
     plan_parser.add_argument("--games-per-pair", type=int, required=True, help="1 組あたりの対局数（偶数）")
+    run_parser = commands.add_parser("check-run", help="1 参加者の実測を予算と照合します")
+    run_parser.add_argument("catalog", type=Path, help="参加者設定の JSON ファイル")
+    run_parser.add_argument("record", type=Path, help="実測記録の JSON ファイル（object）")
+    efficiency_parser = commands.add_parser("efficiency", help="棋譜数と有用局面の効率を CPU 秒あたりで出します")
+    efficiency_parser.add_argument("record", type=Path, help="効率の記録の JSON ファイル（object）")
+    pareto_parser = commands.add_parser("pareto", help="支配されない候補を求めます")
+    pareto_parser.add_argument("points", type=Path, help="候補の JSON ファイル（object の配列）")
+    pareto_parser.add_argument("--maximize", required=True, help="大きいほど良い指標名（カンマ区切り）")
     args = parser.parse_args(argv)
+
+    if args.command in ("efficiency", "pareto"):
+        try:
+            data = load_catalog(args.points if args.command == "pareto" else args.record)
+        except (OSError, json.JSONDecodeError) as error:
+            print(f"記録を読めません: {error}", file=sys.stderr)
+            return 2
+        if args.command == "efficiency":
+            try:
+                print_json(efficiency_from_record(data))
+            except ValueError as error:
+                print(error, file=sys.stderr)
+                return 1
+            return 0
+        if not isinstance(data, list) or not all(isinstance(point, dict) for point in data):
+            print("候補は object の配列で書いてください", file=sys.stderr)
+            return 1
+        metrics = tuple(name.strip() for name in args.maximize.split(",") if name.strip())
+        try:
+            print_json(pareto_frontier(data, metrics))
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 1
+        return 0
+
     try:
         entries = load_catalog(args.catalog)
     except (OSError, json.JSONDecodeError) as error:
@@ -329,12 +422,34 @@ def main(argv=None) -> int:
             return 1
         print(f"検査成功: {len(entries)} 件")
         return 0
+    if args.command == "check-run":
+        errors = validate_catalog(entries)
+        if errors:
+            for error in errors:
+                print(error, file=sys.stderr)
+            return 1
+        try:
+            record = load_catalog(args.record)
+        except (OSError, json.JSONDecodeError) as error:
+            print(f"実測記録を読めません: {error}", file=sys.stderr)
+            return 2
+        try:
+            violations = check_run_file(entries, record)
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 1
+        if violations:
+            for violation in violations:
+                print(violation, file=sys.stderr)
+            return 1
+        print(f"予算内: {record['participant_id']}")
+        return 0
     try:
         plan = build_quota_plan(entries, args.games_per_pair)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 1
-    print(json.dumps(plan, ensure_ascii=False, indent=2))
+    print_json(plan)
     return 0
 
 
