@@ -370,12 +370,18 @@ void test_manifest_and_play_metrics() {
     expect(metrics.capture_rate >= 0.0 && metrics.capture_rate <= 1.0, "capture rate is a rate");
 }
 
-// {
-//   責務: [test_terminal_and_side_edge_cases: 合法手が無い局面（空候補）を Engine が提案なしで記録し、先後の反転で観測が変わる],
-//   戻り値: [なし。失敗は expect で終了]
-// }
+/*
+{
+  "責務": { "test_terminal_and_side_edge_cases": "合法手が無い局面（空候補）を Engine が提案なしで記録し、先後の反転で観測が変わることを確かめる" },
+  "処理": [
+    "手番の白の玉が 9a で詰んでいる局面を組み、前提として合法手が無いことを検査する",
+    "SafeFallback の search が no_legal_moves を返し、提案数と fallback が増えないことを確かめる",
+    "盤面は同じで手番だけ反対の局面は、観測の特徴量が変わることを確かめる"
+  ],
+  "戻り値": { "なし": "失敗は expect で終了する" }
+}
+*/
 void test_terminal_and_side_edge_cases() {
-    // 手番の白の玉が 9a で詰んでいる局面（前提として合法手が無いことを検査する）
     const Position mated = Position::from_sfen("k7R/1G7/RP7/9/9/9/9/9/8K w - 1");
     expect(generate_legal_moves(mated).empty(), "the fixture position has no legal moves");
 
@@ -387,7 +393,6 @@ void test_terminal_and_side_edge_cases() {
     expect(safe.telemetry().searches == 1 && safe.telemetry().proposals == 0 && safe.telemetry().fallbacks == 0,
            "a position without legal moves is recorded as a search only");
 
-    // 盤面は同じで手番だけが反対の局面は、観測の手番の番号が変わる
     const Position flipped = Position::from_sfen("k7R/1G7/RP7/9/9/9/9/9/8K b - 1");
     expect(board_features(mated) != board_features(flipped), "side to move changes the observation");
 }
