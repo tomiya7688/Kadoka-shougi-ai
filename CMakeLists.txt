@@ -704,6 +704,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
+# { 責務: [kadoka_shogi_ichiki_sennichite: 一揆千日（#356）の先後別の目的・後手の効用・千日手サイクルの品質・出現状態・先後別集計を提供する（Core 非依存の純粋部分）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_ichiki_sennichite tools/ichiki_sennichite/src/ichiki_sennichite.cpp)
+set_target_properties(kadoka_shogi_ichiki_sennichite PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(kadoka_shogi_ichiki_sennichite
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ichiki_sennichite/include)
+
+if(BUILD_TESTING)
+  # { 責務: [ichiki_sennichite_test: 先後別の目的・後手の効用の式と入力拒否・サイクル分類・漏斗の値・出現状態・先後別集計を検証する（#356）], 依存: [kadoka_shogi_ichiki_sennichite] }
+  add_executable(ichiki_sennichite_test tests/ichiki_sennichite_test.cpp)
+  target_link_libraries(ichiki_sennichite_test PRIVATE kadoka_shogi_ichiki_sennichite)
+  add_test(NAME ichiki_sennichite_test COMMAND ichiki_sennichite_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
