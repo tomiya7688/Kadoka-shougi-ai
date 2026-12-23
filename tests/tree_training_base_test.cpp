@@ -5,6 +5,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <limits>
 #include <optional>
@@ -387,6 +388,46 @@ void league_gain_updates_weights() {
     expect_invalid([&] { update_source_weights(current, bad_gain, config); });
 }
 
+// 処理: 回ごとのリーグ利得を繰り返し与えると、履歴が回数分だけ伸び、利得の符号どおりに重みが動き、範囲と不正値を守ることを確認する。
+void weight_tuning_repeats_league_rounds() {
+    const WeightUpdateConfig config{0.1, 0.25, 2.0};
+    const std::size_t league = static_cast<std::size_t>(TreeSource::league);
+    const std::size_t human = static_cast<std::size_t>(TreeSource::human);
+    const std::size_t self = static_cast<std::size_t>(TreeSource::self);
+    using Gains = std::array<std::optional<double>, kTreeSourceCount>;
+    Gains up{};
+    up[league] = 1.0;
+    up[human] = -1.0;
+    const std::vector<Gains> rounds{up, up, up};
+
+    const std::vector<SourceWeights> history = run_weight_tuning(SourceWeights{}, rounds, config);
+    assert(history.size() == rounds.size() + 1);
+    assert(history.front().weights[league] == 1.0);
+    for (std::size_t index = 1; index < history.size(); ++index) {
+        assert(history[index].weights[league] > history[index - 1].weights[league]);
+        assert(history[index].weights[human] < history[index - 1].weights[human]);
+        assert(history[index].weights[self] == 1.0);
+    }
+    assert(std::abs(history.back().weights[league] - std::exp(0.3)) < 1e-9);
+    assert(std::abs(history.back().weights[human] - std::exp(-0.3)) < 1e-9);
+
+    const std::vector<SourceWeights> again = run_weight_tuning(SourceWeights{}, rounds, config);
+    for (std::size_t index = 0; index < history.size(); ++index) {
+        assert(again[index].weights == history[index].weights);
+    }
+
+    const std::vector<SourceWeights> empty_rounds = run_weight_tuning(SourceWeights{}, {}, config);
+    assert(empty_rounds.size() == 1);
+
+    const Gains none{};
+    const std::vector<SourceWeights> idle = run_weight_tuning(history.back(), {none}, config);
+    assert(idle.back().weights == history.back().weights);
+
+    Gains bad{};
+    bad[league] = 2.0;
+    expect_invalid([&] { run_weight_tuning(SourceWeights{}, {up, bad}, config); });
+}
+
 } // namespace
 
 int main() {
@@ -402,5 +443,6 @@ int main() {
     checkpoint_file_round_trips();
     child_stats_feed_tree_strategy();
     league_gain_updates_weights();
+    weight_tuning_repeats_league_rounds();
     return 0;
 }

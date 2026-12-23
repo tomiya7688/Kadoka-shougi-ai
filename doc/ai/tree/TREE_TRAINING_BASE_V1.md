@@ -2,8 +2,8 @@
 
 - 目的: Pure Tree の辺統計を、対局ごとに出所別へ加算し、同じ対局の二重加算を防ぐ学習基盤の範囲と API を定義します。
 - 状態: v1 提案（Issue #197 の実装範囲）
-- 承認: 主担当 / 承認日: 2026-12-22
-- 最終確認日: 2026-12-22
+- 承認: 主担当 / 承認日: 2026-12-23
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -45,6 +45,7 @@
 - `write_checkpoint(ostream)`・`TreeTrainingBase::read_checkpoint(istream)`: 索引と木をテキストへ書き、復元します。
 - `make_child_stats(edge, weights, prior)`: 出所の重み付き view を `tree_strategy::ChildStats` に変換し、UCT・PUCT（`tools/tree_strategy`）へ渡します。重み付き訪問数は四捨五入して整数の訪問回数にし、平均評価値を保ちます。
 - `update_source_weights(current, gains, config)`: リーグ対局から得た出所ごとの利得で重みを1回分更新します。更新は `exp(learning_rate × 利得)` を掛け、下限と上限に収めます。利得がない出所は変えません。`WeightUpdateConfig` の学習率と範囲は既定値を持たず、呼び出し側（自動調整）が決めます。
+- `run_weight_tuning(initial, rounds, config)`: リーグ対局の回ごとの利得を順に `update_source_weights` へ与え、初期値を含む重みの履歴（長さは回数 + 1）を返します。リーグを繰り返すほど重みが利得の符号に沿って動き、下限と上限に収まります。学習率と範囲は呼び出し側が決め、本関数は既定値を持ちません。
 - `save_checkpoint(path, base)`・`load_checkpoint(path)`: 一時ファイルへ書いてから置き換えて保存し、ファイルから復元します。
 
 チェックポイントの形式は次のとおりです。
@@ -70,6 +71,7 @@ tree
 - 空木の初期状態。
 - 出所別統計と平均評価値の増分更新。
 - 出所の重みによる view（重み 0 で除外、負・非有限は拒否）と生統計の不変。
+- リーグ利得の繰り返し更新（履歴の長さ、利得の符号に沿う増減、上限への張り付き、利得がない回の不変、決定性、不正な利得の拒否）。
 - 同じ `game_id` と `dataset_id` の組の二重加算の拒否。同じ `game_id` で `dataset_id` が違う場合の加算。
 - 空の訪問列、辺の重複、未知の辺、範囲外または非有限の評価値、不正な出所、空の識別子の拒否と、状態の不変。
 - 適用後の木の Pure Tree 形式での往復と、同じ入力列からの同一出力。
@@ -92,5 +94,5 @@ tree
 
 - 節の作成と合法手展開、千日手の判定: #217（履歴付き局面）に依存します。履歴付き局面の受け渡しが完了するまで、局面から節を作る処理は未実装です。
 - 自己対局の実行と Dataset Registry への search log 出力: 対局生成の入口（#428 の学習ループ）に依存します。
-- 自動調整（`tools/auto_tuning`）への接続: 重み更新関数（`update_source_weights`）は本版にあります。`tools/auto_tuning` の探索空間へ学習率と重みの範囲を載せる接続は未実装です。
+- 自動調整（`tools/auto_tuning`）への接続: 重み更新関数（`update_source_weights`）と回ごとの繰り返し（`run_weight_tuning`）は本版にあります。`tools/auto_tuning` の探索空間へ学習率と重みの範囲を載せ、評価ゲートで選ぶ接続は未実装です。
 - Candidate の生成と評価ゲート、願いの大樹の package、Model Hub 登録: 上記の接続と評価セットに依存します。
