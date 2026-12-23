@@ -335,6 +335,12 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_novelty_archive: 挙動の新規性で探索元個体を勝率と独立に保存する], 依存: [] }
+add_library(kadoka_shogi_novelty_archive tools/novelty_archive/src/novelty_archive.cpp)
+
+target_include_directories(kadoka_shogi_novelty_archive
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/novelty_archive/include)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -403,6 +409,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
   target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+
+  # { 責務: [kadoka_novelty_archive_test: 新規性スコア・勝率と独立な採否・容量差し替え・閾値調整を検証する], 依存: [kadoka_shogi_novelty_archive] }
+  add_executable(kadoka_novelty_archive_test tests/kadoka_novelty_archive_test.cpp)
+  target_link_libraries(kadoka_novelty_archive_test PRIVATE kadoka_shogi_novelty_archive)
+  add_test(NAME kadoka_novelty_archive_test COMMAND kadoka_novelty_archive_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
