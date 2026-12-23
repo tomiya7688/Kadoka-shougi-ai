@@ -142,6 +142,14 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_meta_adapt: 少数対局の結果から適応の強さ・上限・改善判定を決める純粋な計算を提供する（Issue #272。対局評価・学習との接続は未実装）], 依存: [kadoka_shogi_pure_thompson] }
+add_library(kadoka_shogi_meta_adapt tools/meta_adapt/src/fast_adaptation.cpp)
+set_target_properties(kadoka_shogi_meta_adapt PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_meta_adapt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/meta_adapt/include)
+
+target_link_libraries(kadoka_shogi_meta_adapt PUBLIC kadoka_shogi_pure_thompson)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -738,6 +746,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_model_registry_test PRIVATE kadoka_shogi_model_registry)
   add_test(NAME kadoka_model_registry_test COMMAND kadoka_model_registry_test
                                                    ${CMAKE_CURRENT_SOURCE_DIR}/models/examples/model_manifest_v1.json)
+
+  # { 責務: [kadoka_meta_adapt_test: 少数対局の事後推定・信頼度・適応量の上限・改善判定と入力検証を確かめる（Issue #272）], 依存: [kadoka_shogi_meta_adapt] }
+  add_executable(kadoka_meta_adapt_test tests/meta_adapt_test.cpp)
+  target_link_libraries(kadoka_meta_adapt_test PRIVATE kadoka_shogi_meta_adapt)
+  add_test(NAME kadoka_meta_adapt_test COMMAND kadoka_meta_adapt_test)
 
   # { 責務: [kadoka_confidence_scorer_test: 信頼度の計算と入力境界を検証する], 依存: [kadoka_shogi_confidence_scorer] }
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
