@@ -435,6 +435,19 @@ endif()
 
 target_include_directories(kadoka_auto_tuning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/auto_tuning/include)
 
+# { 責務: [kadoka_pbt: Population Based Trainingの純粋部分（設定の摂動・勝者の複製・打ち切りと交代の判定・順次の1世代）を提供する。学習の実行は SegmentTrainer の派生で与える（未実装。依存: 学習の実行 と checkpoint からの再開）], 依存: [kadoka_auto_tuning] }
+add_library(kadoka_pbt tools/pbt/src/pbt.cpp)
+
+target_include_directories(kadoka_pbt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pbt/include)
+target_link_libraries(kadoka_pbt PUBLIC kadoka_auto_tuning)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_pbt_test: 交代の対と同点の扱い、中央値、打ち切りと上限、摂動の範囲と再現性、設定の複製、順次の1世代と入力検査を検証する], 依存: [kadoka_pbt] }
+  add_executable(kadoka_pbt_test tests/kadoka_pbt_test.cpp)
+  target_link_libraries(kadoka_pbt_test PRIVATE kadoka_pbt)
+  add_test(NAME kadoka_pbt_test COMMAND kadoka_pbt_test)
+endif()
+
 # { 責務: [kadoka_mistake_collector: 安全判定と後続評価の不一致を再学習候補として収集し優先度を付ける], 依存: [] }
 add_library(kadoka_mistake_collector tools/mistake_collector/src/mistake_collector.cpp)
 
