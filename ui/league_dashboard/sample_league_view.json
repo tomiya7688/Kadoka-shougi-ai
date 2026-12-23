@@ -1,0 +1,21 @@
+{
+  "schema": "kadoka.league_view",
+  "schema_version": 1,
+  "league_id": "sample-league",
+  "participants": [
+    {"participant_id": "sample-alpha-v12", "ai_id": "sample-alpha", "display_name": "Sample Alpha v12", "version": 12, "kind": "checkpoint", "family": "alpha-beta", "rating": 1510, "rd": 90, "is_latest": false, "is_best": true, "avg_move_ms": 820, "failures": {"timeout": 0, "error": 0, "illegal": 0}, "config_hash": "sample-hash-a12"},
+    {"participant_id": "sample-alpha-v18", "ai_id": "sample-alpha", "display_name": "Sample Alpha v18", "version": 18, "kind": "checkpoint", "family": "alpha-beta", "rating": 1480, "rd": 110, "is_latest": true, "is_best": false, "avg_move_ms": 760, "failures": {"timeout": 1, "error": 0, "illegal": 0}, "config_hash": "sample-hash-a18"},
+    {"participant_id": "sample-beta-pure", "ai_id": "sample-beta", "display_name": "Sample Beta", "version": null, "kind": "pure", "family": "mcts-puct", "rating": 1450, "rd": 120, "is_latest": false, "is_best": false, "avg_move_ms": 1900, "failures": {"timeout": 0, "error": 0, "illegal": 0}, "config_hash": "sample-hash-b"},
+    {"participant_id": "sample-gamma-custom", "ai_id": "sample-gamma", "display_name": "Sample Gamma custom", "version": null, "kind": "custom", "family": "mixed", "rating": null, "rd": null, "is_latest": false, "is_best": false, "avg_move_ms": null, "failures": null, "config_hash": "sample-hash-g"}
+  ],
+  "games": [
+    {"match_id": "sample-m001", "sente": "sample-alpha-v12", "gote": "sample-alpha-v18", "result": "win_sente", "time_control": "fast"},
+    {"match_id": "sample-m002", "sente": "sample-alpha-v18", "gote": "sample-alpha-v12", "result": "win_gote", "time_control": "fast"},
+    {"match_id": "sample-m003", "sente": "sample-alpha-v12", "gote": "sample-beta-pure", "result": "win_sente", "time_control": "fast"},
+    {"match_id": "sample-m004", "sente": "sample-beta-pure", "gote": "sample-alpha-v12", "result": "draw", "time_control": "fast"},
+    {"match_id": "sample-m005", "sente": "sample-alpha-v18", "gote": "sample-beta-pure", "result": "win_gote", "time_control": "long"},
+    {"match_id": "sample-m006", "sente": "sample-beta-pure", "gote": "sample-alpha-v18", "result": "win_sente", "time_control": "long"},
+    {"match_id": "sample-m007", "sente": "sample-gamma-custom", "gote": "sample-alpha-v12", "result": "win_gote", "time_control": "fast"},
+    {"match_id": "sample-m008", "sente": "sample-alpha-v18", "gote": "sample-gamma-custom", "result": "incomplete", "time_control": "fast"}
+  ]
+}

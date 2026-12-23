@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>リーグ順位表（League Dashboard）</title>
+    <link rel="stylesheet" href="../alpha_beta_preset/style.css" />
+    <style>
+      .row-warning td { background: #fff4e5; }
+      .badges { display: block; font-size: 0.8em; color: #8a5a00; }
+      .table-scroll { overflow-x: auto; }
+      .controls label { margin-right: 1em; }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <h1>リーグ順位表（League Dashboard）</h1>
+        <p class="lead">
+          契約 JSON（kadoka.league_view v1）を読み、順位・Rating・版の比較・相性表を表示します。
+          対局や Rating の計算は行いません。少数局の勝率は確定扱いしません（仮の閾値、Issue #323）。
+        </p>
+      </header>
+
+      <section class="card" aria-labelledby="input-title">
+        <h2 id="input-title">入力</h2>
+        <textarea id="json-input" class="output" rows="8" aria-label="契約 JSON"></textarea>
+        <p>
+          <button type="button" id="load-sample-btn">サンプルを読む</button>
+          <button type="button" id="refresh-btn">表を更新する</button>
+        </p>
+        <div id="errors" class="error" role="alert" hidden></div>
+        <p id="summary" class="muted"></p>
+      </section>
+
+      <section class="card" aria-labelledby="filter-title">
+        <h2 id="filter-title">絞り込み</h2>
+        <div class="controls">
+          <label>種別
+            <select id="kind-filter">
+              <option value="">すべて</option>
+              <option value="official">official</option>
+              <option value="pure">pure</option>
+              <option value="custom">custom</option>
+              <option value="checkpoint">checkpoint</option>
+            </select>
+          </label>
+          <label>AI の ID（部分一致）
+            <input type="text" id="ai-filter" aria-label="AI の ID で絞る" />
+          </label>
+          <label>最低局数
+            <input type="number" id="min-games" min="0" value="0" aria-label="最低局数" />
+          </label>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="ranking-title">
+        <h2 id="ranking-title">順位表</h2>
+        <p class="muted">見出しを押すと並べ替えます。「最新」と「最良」は別の印です。最良版は昇格の記録から決まり、自動では決まりません。</p>
+        <div class="table-scroll">
+          <table class="terms">
+            <thead>
+              <tr>
+                <th scope="col" data-sort="rank">Rank</th>
+                <th scope="col">AI / 参加者</th>
+                <th scope="col" data-sort="version">版</th>
+                <th scope="col" data-sort="rating">Rating（± RD）</th>
+                <th scope="col" data-sort="wins">W</th>
+                <th scope="col" data-sort="losses">L</th>
+                <th scope="col" data-sort="draws">D</th>
+                <th scope="col" data-sort="winRate">Win%（95%区間）</th>
+                <th scope="col" data-sort="games">Games</th>
+                <th scope="col" data-sort="senteWinRate">先手勝率</th>
+                <th scope="col" data-sort="goteWinRate">後手勝率</th>
+                <th scope="col">vs 前の版</th>
+                <th scope="col">vs 最良版</th>
+                <th scope="col">平均思考時間</th>
+                <th scope="col">失敗（T/E/I）</th>
+              </tr>
+            </thead>
+            <tbody id="ranking-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="matrix-title">
+        <h2 id="matrix-title">相性表</h2>
+        <label>表示
+          <select id="matrix-mode">
+            <option value="participant">参加者単位</option>
+            <option value="ai">AI 名単位</option>
+            <option value="version">版の比較（AI の ID を完全一致で指定）</option>
+          </select>
+        </label>
+        <div class="table-scroll">
+          <table id="matrix" class="terms"></table>
+        </div>
+      </section>
+    </main>
+    <script src="league_model.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
