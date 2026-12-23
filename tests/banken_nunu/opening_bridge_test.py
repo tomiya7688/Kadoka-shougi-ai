@@ -132,6 +132,45 @@ class OpeningBridgeTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bridge.candidates(["bad\tid"])
 
+    # {
+    #   "責務": {"test_policy_source_picks_best_legal_candidate": "OpeningPolicySource が合法な候補のうち重みの最大を選ぶことを確かめる"},
+    #   "処理": [
+    #     "試験用 bridge に 3 手の候補（重み 2・1・5）を書く",
+    #     "合法手に含まれる 2 手だけを渡し、重み 2 の手を選ぶことを見る",
+    #     "同じ重みなら信頼度の大きい手を選ぶことを見る",
+    #     "合法な候補が無ければ None になることを見る",
+    #     "候補が無い局面は None になることを見る"
+    #   ]
+    # }
+    def test_policy_source_picks_best_legal_candidate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            script = os.path.join(tmp, "fake_bridge.py")
+            with open(script, "w", encoding="utf-8") as handle:
+                handle.write(_FAKE_BRIDGE)
+            book = os.path.join(tmp, "book.tsv")
+            bridge = ob.OpeningBridge([sys.executable, script], book)
+            bridge.write_book(
+                [
+                    _entry("A1", "7g7f", 0.5, 2.0),
+                    _entry("A1", "2g2f", 0.25, 1.0),
+                    _entry("A1", "1a1b", 0.1, 5.0),
+                    _entry("B1", "3c3d", 0.2, 1.0),
+                    _entry("B1", "8c8d", 0.9, 1.0),
+                ]
+            )
+            policy = ob.OpeningPolicySource(bridge)
+            # 重み 5 の 1a1b は合法手に無いので、重み 2 の 7g7f を選ぶ
+            self.assertEqual(policy.select_move("A1", ["7g7f", "2g2f", "6i7h"]), "7g7f")
+            # 同じ重みなら信頼度の大きい手（8c8d）を選ぶ
+            self.assertEqual(policy.select_move("B1", ["3c3d", "8c8d"]), "8c8d")
+            # 合法な候補が無ければ None
+            self.assertIsNone(policy.select_move("A1", ["6i7h"]))
+            # 候補が無い局面は None
+            self.assertIsNone(policy.select_move("Z9", ["7g7f"]))
+            # 不正な識別子は供給源（bridge）の検査で拒否する
+            with self.assertRaises(ValueError):
+                policy.select_move("bad\tid", ["7g7f"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -265,6 +265,43 @@ class OpeningBridge:
         return _parse_blocks(position_ids, completed.stdout)
 
 
+# 定跡の候補から合法手のうち最も良い 1 手を選ぶ MoveSource（ROUTE 用の OpeningPolicy、#202 の分割 2・7）。
+# {
+#   "責務": {"OpeningPolicySource": "OpeningProvider（OpeningBridge など）の候補を MoveSource の形に直し、ROUTE の定跡として使う"},
+#   "処理": ["候補を供給源から局面 1 つぶん取る", "合法手に含まれる候補だけを残す", "重みの大きい順、同点は信頼度の大きい順、なお同点は USI の昇順で 1 手選ぶ"],
+#   "フィールド": {"provider": "candidates(position_ids) を持つ供給源（OpeningBridge など）"},
+#   "補足": [
+#     "候補が無い・合法な候補が無い時は None を返し、choose_move が専門モデルへ回す",
+#     "選び方の重みは tune_entries で更新される（数値の自動調整の入口）",
+#     "呼び出しごとに供給源を 1 回呼ぶ（キャッシュは未実装）"
+#   ]
+# }
+class OpeningPolicySource:
+    # {
+    #   "責務": {"__init__": "候補の供給源を保持する"},
+    #   "引数": {"provider": "candidates(position_ids) を持つ供給源"}
+    # }
+    def __init__(self, provider) -> None:
+        self.provider = provider
+
+    # {
+    #   "責務": {"select_move": "局面の定跡候補から、合法手のうち最良の 1 手を選ぶ"},
+    #   "処理": ["供給源から局面の候補を 1 つぶん取る（識別子が不正なら供給源が ValueError にする）", "合法手に含まれる候補だけを残す", "(-重み, -信頼度, USI) が最小の候補を選ぶ"],
+    #   "引数": {"position_id": "局面の識別子", "legal_moves": "合法手の列"},
+    #   "戻り値": {"move": "選んだ定跡の手。合法な候補が無ければ None"},
+    #   "副作用": ["供給源（bridge の子プロセスなど）を 1 回呼ぶ"],
+    #   "エラー": {"OpeningBridgeError": "供給源（bridge）が失敗した時"}
+    # }
+    def select_move(self, position_id: str, legal_moves: Sequence[str]) -> str | None:
+        legal = frozenset(legal_moves)
+        rows = self.provider.candidates([position_id]).get(position_id, [])
+        usable = [row for row in rows if row.usi in legal]
+        if not usable:
+            return None
+        best = min(usable, key=lambda row: (-row.weight, -row.confidence, row.usi))
+        return best.usi
+
+
 # bridge の標準出力を、局面の識別子ごとの候補の列へ直す。
 # {
 #   "責務": {"_parse_blocks": "候補の行と END の列を、局面の識別子の順に切り分ける"},
