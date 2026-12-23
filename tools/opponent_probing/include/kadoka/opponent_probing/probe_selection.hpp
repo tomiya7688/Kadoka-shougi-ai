@@ -1,0 +1,124 @@
+#pragma once
+
+#include <cstddef>
+#include <span>
+
+namespace kadoka::opponent_probing {
+
+/*
+{
+  "責務": { "ProbeCandidate": "1つの候補手について、強さ（勝つための評価）と情報価値（相手の型を知る度合い）を保持する" },
+  "フィールド": {
+    "strength": "強さ。勝ち易さを表す [0,1] の正規化値（Core の評価を呼び出し側が写す）",
+    "information": "情報価値。相手の反応から相手モデルの不確かさが減る度合いを表す [0,1] の正規化値"
+  },
+  "補足": [
+    "相手モデルの推定と情報価値の算出は本モジュールの範囲外（未実装。依存: 対局評価 / Core、#286）",
+    "値は有限値でなければならない。範囲外の値は validate_candidates で拒否する"
+  ]
+}
+*/
+struct ProbeCandidate {
+    double strength = 0.0;
+    double information = 0.0;
+};
+
+/*
+{
+  "責務": { "SelectionResult": "重み付き選択で選ばれた候補の添字と、その混合スコアを保持する" },
+  "フィールド": {
+    "index": "選ばれた候補の入力列上の添字（0 始まり）",
+    "score": "選ばれた候補の混合スコア（(1 - weight) * strength + weight * information）"
+  }
+}
+*/
+struct SelectionResult {
+    std::size_t index = 0;
+    double score = 0.0;
+};
+
+/*
+{
+  "責務": { "validate_weight": "探り手の重みが 0 以上 1 以下の有限値かを確かめる" },
+  "処理": [
+    "重みが NaN または無限大なら拒否する",
+    "重みが 0 未満または 1 より大きければ拒否する"
+  ],
+  "引数": { "weight": "探り手の重み（情報価値の寄与の割合）" },
+  "戻り値": {},
+  "副作用": { "状態": "なし" },
+  "エラー": { "std::invalid_argument": "重みが [0,1] の有限値でない" },
+  "補足": [
+    "重み 0 は強さだけで選ぶ（探らない）、重み 1 は情報価値だけで選ぶ（強さを見ない）を表す",
+    "NaN は比較で偽になるため、範囲を否定ではなく肯定の形で書いて拒否する"
+  ]
+}
+*/
+void validate_weight(double weight);
+
+/*
+{
+  "責務": { "validate_candidates": "候補の列が空でなく、各候補の強さと情報価値が [0,1] の有限値かを確かめる" },
+  "処理": [
+    "候補が 1 つも無ければ拒否する",
+    "各候補の strength と information が有限値で [0,1] の範囲にあるかを順に確かめる"
+  ],
+  "引数": { "candidates": "検査する候補の列" },
+  "戻り値": {},
+  "副作用": { "状態": "なし" },
+  "エラー": {
+    "std::invalid_argument": "候補が空、または強さ・情報価値が [0,1] の有限値でない"
+  }
+}
+*/
+void validate_candidates(std::span<const ProbeCandidate> candidates);
+
+/*
+{
+  "責務": { "blended_score": "候補 1 つの強さと情報価値を重みで混ぜた混合スコアを返す" },
+  "処理": [
+    "強さに (1 - weight) を掛ける",
+    "情報価値に weight を掛ける",
+    "両者を足して返す"
+  ],
+  "引数": {
+    "candidate": "混合する候補（値は validate_candidates で確かめ済みであること）",
+    "weight": "探り手の重み。[0,1] の範囲であること"
+  },
+  "戻り値": { "score": "混合スコア。[0,1] の範囲に入る" },
+  "副作用": { "状態": "なし" },
+  "エラー": { "std::invalid_argument": "weight が [0,1] の有限値でない" },
+  "補足": [
+    "weight が 0 なら strength と完全に一致し、1 なら information と完全に一致する（浮動小数の誤差を生じない）"
+  ]
+}
+*/
+[[nodiscard]] double blended_score(const ProbeCandidate& candidate, double weight);
+
+/*
+{
+  "責務": { "select_weighted": "強さと情報価値を重みで混ぜ、混合スコアが最大の候補を選ぶ" },
+  "処理": [
+    "重みと候補の値を検査する",
+    "先頭の候補を最良の初期値とする",
+    "以降の候補を順に見て、混合スコアが大きいもの、または同点で強さが大きいものに置き換える",
+    "同点かつ強さも同じなら先に見た候補（添字の小さい候補）を残す"
+  ],
+  "引数": {
+    "candidates": "選択の対象となる候補の列（空不可）",
+    "weight": "探り手の重み（[0,1]）"
+  },
+  "戻り値": { "result": "選ばれた候補の添字と混合スコア" },
+  "副作用": { "状態": "なし。入力は変更しない" },
+  "エラー": {
+    "std::invalid_argument": "重みが [0,1] の有限値でない、候補が空、または候補の値が範囲外"
+  },
+  "補足": [
+    "同じ入力なら必ず同じ結果を返す（乱数を使わない）",
+    "同点の判定は浮動小数の厳密な比較で行う。混合スコアは同じ式で計算するため、同じ入力では誤差が出ない"
+  ]
+}
+*/
+[[nodiscard]] SelectionResult select_weighted(std::span<const ProbeCandidate> candidates, double weight);
+
+} // namespace kadoka::opponent_probing
