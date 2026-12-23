@@ -1192,6 +1192,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_test COMMAND kadoka_minimax_regret_test)
 endif()
 
+# { 責務: [kadoka_shogi_regularized_nash: 2人零和行列ゲームに対する正則化ナッシュ動力学（探索なし・DeepNash型の純粋部分、Issue #225）を提供する。Core 接続と NN 学習は未実装（依存: Core 接続・学習基盤）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_regularized_nash tools/regularized_nash/src/regularized_nash.cpp)
+
+target_include_directories(kadoka_shogi_regularized_nash PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/regularized_nash/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_regularized_nash_test: 更新式の不動点、既知の搾取可能性、RPS・2x2・一般3x3の収束、決定性、反復上限、不正入力を検証する], 依存: [kadoka_shogi_regularized_nash] }
+  add_executable(kadoka_regularized_nash_test tests/regularized_nash_test.cpp)
+  target_link_libraries(kadoka_regularized_nash_test PRIVATE kadoka_shogi_regularized_nash)
+  add_test(NAME kadoka_regularized_nash_test COMMAND kadoka_regularized_nash_test)
+endif()
+
 # { 責務: [kadoka_shogi_minimax_regret_ext: 場合の生成・Core（#217）から作る評価行列・学習器・Pure登録・局面単位のベンチマーク入口を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_minimax_regret] }
 add_library(
   kadoka_shogi_minimax_regret_ext
