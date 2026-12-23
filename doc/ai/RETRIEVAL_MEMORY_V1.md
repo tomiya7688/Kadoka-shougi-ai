@@ -36,22 +36,22 @@
 
 ### 構成要素と責務
 
-| 要素 | 責務 |
-| --- | --- |
-| `MemoryKind` | 記憶の種類。exact_transposition は局面キー、approximate_state は埋め込み、他の3種は tag で引く |
-| `MemorySource` | 由来（search_result・game_record・training_sample） |
-| `MemoryEntry` | 1件の記憶。作成時の信頼度（prior_confidence）と現在の信頼度、成功回数と記録回数、検証状態を持つ |
-| `MemoryStore` | 記憶の保存、結果の記録（record_outcome）、検証状態の記録（set_verification） |
-| `RetrievalQuery` / `retrieve` | 条件つきの検索。類似度の降順、信頼度の降順、id の昇順で整列して上限件数まで返す |
-| `RetrievedMemory` | 検索結果の1件。正解を示す項目を持たない |
+| 要素                            | 責務                                                                    |
+| ----------------------------- | --------------------------------------------------------------------- |
+| `MemoryKind`                  | 記憶の種類。exact_transposition は局面キー、approximate_state は埋め込み、他の3種は tag で引く |
+| `MemorySource`                | 由来（search_result・game_record・training_sample）                         |
+| `MemoryEntry`                 | 1件の記憶。作成時の信頼度（prior_confidence）と現在の信頼度、成功回数と記録回数、検証状態を持つ              |
+| `MemoryStore`                 | 記憶の保存、結果の記録（record_outcome）、検証状態の記録（set_verification）                 |
+| `RetrievalQuery` / `retrieve` | 条件つきの検索。類似度の降順、信頼度の降順、id の昇順で整列して上限件数まで返す                             |
+| `RetrievedMemory`             | 検索結果の1件。正解を示す項目を持たない                                                  |
 
 ### 類似度と一致
 
-| 種類 | 一致の判定 | 類似度 |
-| --- | --- | --- |
-| exact_transposition | 局面キーが一致する | 1 |
-| approximate_state | 埋め込みの次元が同じで、余弦類似度が0より大きい | 余弦類似度（0以上1以下に収める。負の値は0） |
-| tactical_motif / historical_failure / opponent_observation | 問い合わせの tag と記憶の tag が一致する | 1 |
+| 種類                                                         | 一致の判定                     | 類似度                     |
+| ---------------------------------------------------------- | ------------------------- | ----------------------- |
+| exact_transposition                                        | 局面キーが一致する                 | 1                       |
+| approximate_state                                          | 埋め込みの次元が同じで、余弦類似度が0より大きい  | 余弦類似度（0以上1以下に収める。負の値は0） |
+| tactical_motif / historical_failure / opponent_observation | 問い合わせの tag と記憶の tag が一致する | 1                       |
 
 一致は類似度が0より大きいことです。`min_similarity` は、それに加えて守る下限です。
 
@@ -65,11 +65,11 @@
 
 ### 検索の既定値
 
-| 項目 | 既定値 | 根拠 |
-| --- | --- | --- |
-| `max_results` | 8 | 補助情報として多すぎない件数。呼び出し側が指定できる |
-| `min_confidence` | 0 | 絞り込みは呼び出し側が決める |
-| `min_similarity` | 0 | 一致は類似度0より大きいことで決まるため、追加の下限は既定では無効 |
+| 項目               | 既定値 | 根拠                                |
+| ---------------- | --- | --------------------------------- |
+| `max_results`    | 8   | 補助情報として多すぎない件数。呼び出し側が指定できる        |
+| `min_confidence` | 0   | 絞り込みは呼び出し側が決める                    |
+| `min_similarity` | 0   | 一致は類似度0より大きいことで決まるため、追加の下限は既定では無効 |
 
 ### 検証状態
 
