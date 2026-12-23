@@ -704,6 +704,20 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
+# { 責務: [kadoka_shogi_game_discovery: Game Discovery のルール知識段階・ルール信念・能動発見の式・費用計上・失敗分類の純粋部分を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_game_discovery tools/game_discovery/src/rule_knowledge.cpp
+                                        tools/game_discovery/src/active_discovery.cpp
+                                        tools/game_discovery/src/discovery_telemetry.cpp)
+
+target_include_directories(kadoka_shogi_game_discovery PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/game_discovery/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_game_discovery_test: 知識段階の累積、ルール信念の確定と反例保存、行動スコアとルール価値、費用と失敗分類を検証する], 依存: [kadoka_shogi_game_discovery] }
+  add_executable(kadoka_game_discovery_test tests/game_discovery_test.cpp)
+  target_link_libraries(kadoka_game_discovery_test PRIVATE kadoka_shogi_game_discovery)
+  add_test(NAME kadoka_game_discovery_test COMMAND kadoka_game_discovery_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 

@@ -1,0 +1,149 @@
+# Game Discovery AI群 Cross-Game研究基盤 v1（#328）
+
+- 目的: ルールを事前に完全には与えず、環境との相互作用からルールを発見しながら強くなるAI群の、純粋な共通部品（知識段階・ルール信念・能動発見の式・費用計上・失敗分類）を定義します。
+- 状態: v1 仕様（純粋部分を実装済み。ゲーム側・学習・Core への接続は未実装で、依存先を明記）
+- 最終確認日: 2026-12-23
+- 関連: [Issue #328](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/328)、[タダシサノウタ #318](../ai_catalog/ISSUES_356-302.md)、[Pure / Reference #317](../ai_catalog/ISSUES_356-302.md)、[#323 可視化](../ai_catalog/ISSUES_356-302.md)、[Cross-game 親 #205](../ai_catalog/ISSUES_251-203.md)
+
+## 要約
+
+Game Discovery は、ルールを学ぶことを手段とし、未知のゲームで勝つことを目的とする研究家系です。この文書は、どのゲームにも依存しない共通の部品を定義します。環境が隠すルールの段階（R0からR5）、ルールを確率と件数の分布として持つ Rule Belief（Beta 事後分布）、反例を捨てない保存、行動の価値とルールを調べる価値の式、Rule Discovery Cost の計上、失敗分類の識別名です。実装は `tools/game_discovery/` の `kadoka_shogi_game_discovery` ライブラリで、テストは `kadoka_game_discovery_test` です。ゲームの状態生成・合法手生成・学習器・Core への接続は、この段階では含めません。
+
+## 対象と対象外
+
+| 区分       | 内容                                                                  |
+| -------- | ------------------------------------------------------------------- |
+| 対象（実装済み） | 知識段階の項目、Rule Belief、反例の保存、評価段階、行動スコア、ルール価値、回復までの相互作用数、Cost の計上、失敗分類 |
+| 対象外（未実装） | 下の「未実装と依存先」に列挙した項目。ゲームの Adapter・学習・Core の接続を要する                     |
+
+## Rule Knowledge Level
+
+環境が隠すルールの段階です。段階は累積で、番号が大きいほど隠す項目が増えます（R3 は legality・transition・terminal_reward を隠す）。同じ AI を R1 から R5 で評価し、どこまで自力で発見できるかを測ります。
+
+| 段階  | 隠す項目（累積）              | 意味             |
+| --- | --------------------- | -------------- |
+| R0  | なし                    | 合法手を渡す基準（全部既知） |
+| R1  | legality              | 行動の合法性が未知      |
+| R2  | legality・transition   | 状態遷移の規則も未知     |
+| R3  | 上に加えて terminal_reward | 終局判定と報酬の意味も未知  |
+| R4  | 上に加えて object_roles    | 駒や対象物の役割も未知    |
+| R5  | 上に加えて game_structure  | ゲーム全体の構造も未知    |
+
+識別名は `R0` から `R5` の完全一致だけを受け付けます。それ以外は `std::invalid_argument` で拒否します。段階の定義は Issue の R0 から R5 の記述に従い、「段階は累積」は本書の解釈です。
+
+## Rule Belief（ルールの信念）
+
+ルールは単一の確定表ではなく、Beta 事後分布として持ちます。合法の件数を `legal_count`、違法の件数を `illegal_count`、予測と食い違った件数を `contradiction_count` とします。
+
+- 事後平均: `(prior_legal + legal_count) / (prior_legal + prior_illegal + legal_count + illegal_count)`
+- 状態:
+  - 観測 0 件なら **未知**（Unknown）
+  - 件数の下限を満たし、事後平均が `confirm_tail` 以下、または `1 - confirm_tail` 以上なら **確定**（Confirmed）
+  - それ以外は **不確実**（Uncertain）
+- 観測の更新は評価段階に従います。Frozen では更新を禁止し、`std::logic_error` を送出します。
+- 食い違いの観測（`is_counterexample`）は、食い違ったかどうかにかかわらず `CounterexampleStore` に保存します。失敗した行動も学習上の価値が高いため、捨てません。
+
+## 評価段階
+
+3 つを混同しないために、段階を型で区別します。
+
+| 段階                       | 意味                       | 信念の更新 |
+| ------------------------ | ------------------------ | ----- |
+| OnlineDiscovery          | 対局中にも規則の信念を更新する（時計を消費する） | 許可    |
+| BetweenGameConsolidation | 対局後に規則を整理・圧縮・検証する        | 許可    |
+| Frozen                   | 学習済みの規則を固定し、純粋な棋力を評価する   | 禁止    |
+
+## 行動の価値とルールを調べる価値
+
+対局目的（`DiscoveryMode`）で情報利得の重み β を変えます。学習中は探索的に試し、対局中は既知のルールを優先します。
+
+```text
+Score(action) = WinValue + β * InformationGain - IllegalRisk - CatastrophicRisk
+RuleQueryValue = StrategicValue / (InteractionCost + ComputeCost)
+```
+
+- `score_action` は全入力の有限性と範囲を検査します。情報利得は 0 以上、危険度は 0 から 1 です。
+- `rule_query_value` は費用の和が 0 の時に `std::invalid_argument` を送出します。費用 0 の価値は無限大になるため、拒否します。
+- 王手周辺の未知の合法性のように、勝率へ効く規則を優先するために、戦略価値の大きさで比べます。
+
+## Rule Plasticity（ルール変更への適応）
+
+ルールが変わった後、正解率が閾値に達するまでの相互作用数を `interactions_to_recover` で求めます。変更前の知識に固執した場合は、閾値に達しないことがあり、その時は空を返します。先頭の要素は 1 回目の相互作用後の正解率です。
+
+## Rule Discovery Cost（計算量と相互作用の計上）
+
+`DiscoveryCostLedger` は、環境との相互作用数と、計算の種類ごとの計算量を記録します。計算の種類は次の 7 つで、Total Compute の式に対応します。
+
+```text
+TotalCompute = RuleDiscovery + ActionProposal + LegalityInference + TransitionInference
+             + StrategyEvaluation + Search + LearningUpdate
+```
+
+- 計算量は抽象単位です。ノード数や時間などの単位は、利用側が 1 つに統一します。
+- 節目（`mark_milestone`）は初到達の時点だけを記録します。`first_legal_competence` や `first_win` の時点の相互作用数と Total Compute を、後から比べられます。
+- `rule_discovery_share` は、Total Compute に占める Rule Discovery の割合です。合計が 0 なら 0 を返します。
+- 通常の AI との比較では、この不利を隠しません。
+
+## 失敗分類（failure taxonomy）
+
+`DiscoveryFailure` は次の 14 件です。識別名は `to_string` で得られ、この表と一致します。
+
+| 識別名                           | 意味                |
+| ----------------------------- | ----------------- |
+| RULE_HALLUCINATION            | 存在しない規則を信じる       |
+| ILLEGAL_CONFIDENCE            | 違法な行動に高い確信を持つ     |
+| RULE_UNDEREXPLORATION         | 必要な規則を調べ足りない      |
+| RULE_OVEREXPLORATION          | 勝敗に効かない規則を調べすぎる   |
+| STRATEGY_BEFORE_RULES         | 規則が分かる前に戦略へ進む     |
+| RULES_WITHOUT_STRATEGY        | 規則は分かったが勝てない      |
+| CATASTROPHIC_RULE_PERSISTENCE | 古いルールを信じ続ける       |
+| SPURIOUS_RULE                 | 偶然の相関を規則とみなす      |
+| REWARD_MISIDENTIFICATION      | 報酬の意味を取り違える       |
+| TERMINAL_RULE_FAILURE         | 終局の規則を誤る          |
+| ACTION_SPACE_COLLAPSE         | 行動の候補が一種類に偏る      |
+| COMPUTE_DROWNED_BY_DISCOVERY  | 発見の計算に押されて強さが伸びない |
+| TRANSFER_NEGATIVE             | 別ゲームの規則の移植が害になる   |
+| VARIANT_ADAPTATION_FAILURE    | 変種のルールに適応できない     |
+
+## 既定値
+
+仕様が固まっていない数値は、次の既定値を使います。既存の類似実装に同種の定数はありません（既存の confidence scorer の基準値は探索量や評価値に対するもので、ルール発見には当てはまりません）。そのため一般的な値を採り、すべて #328 として明記します。
+
+| 名前                          | 既定値  | 根拠                                   |
+| --------------------------- | ---- | ------------------------------------ |
+| prior_legal / prior_illegal | 1    | 一様事前分布（Laplace 型）。#328               |
+| confirm_min_evidence        | 10   | 観測件数の下限。事後平均の条件が主で、下限は混在した観測を補う。#328 |
+| confirm_tail                | 0.05 | 事後平均を両端 5% の外に置いて確定とみなす。#328         |
+| 学習時の β（Training）            | 0.5  | 探索的な試行を残しつつ、勝率を主にする。#328             |
+| 対局時の β（Tournament）          | 0    | 既知のルールを優先する。#328                     |
+| 回復の閾値                       | 0.9  | 変更後の正解率がこの値に達したら回復とみなす。#328          |
+
+## 実装状況（完了条件との対応）
+
+| 完了条件                          | 状態                                                                |
+| ----------------------------- | ----------------------------------------------------------------- |
+| Rule Knowledge Level 仕様       | 実装済み（段階と隠す項目）                                                     |
+| Rule Belief 共通 contract       | 実装済み（Beta 事後分布、状態、反例の保存）。競合する複数の規則候補は未実装（依存: Rule Hypothesis の定義） |
+| Active Rule Discovery         | 実装済み（行動スコア、ルール価値、対局目的の β）。どの規則を先に調べるかの選択は未実装（依存: ゲームの状態と行動の列挙）    |
+| Rule / Strategy 分離            | 未実装（依存: Core の探索・評価との接続）                                          |
+| online / offline / frozen 評価  | 実装済み（評価段階と更新の可否）。実際の運用は未実装（依存: リーグの対局実行）                          |
+| Rule Discovery Cost telemetry | 実装済み（相互作用、計算種別、節目）。実測値の収集は未実装（依存: 学習・対局の計測）                       |
+| variant adaptation benchmark  | 指標のみ実装済み（回復までの相互作用数）。変種の定義は未実装（依存: ゲーム側の変種定義）                     |
+| cross-game benchmark          | 未実装（依存: Game Adapter と #205 の共通 I/F）                              |
+| failure taxonomy              | 実装済み（14 件と識別名）                                                    |
+| Pure / Reference 登録           | 未実装（依存: Pure 参照実装の学習・評価）                                          |
+| #323 統合                       | 未実装（依存: #323 の可視化）                                                |
+| 最初の「ルールを覚えつつ勝つ」公式 AI の設計      | 未実装（依存: 上記の学習・Adapter・Core の接続）                                   |
+
+## Pure / Reference 候補（未登録）
+
+Issue の候補名は、登録の条件（学習と評価の実装）が揃うまで登録しません。登録の候補は `pure_rule_belief_planner_v1`、`pure_active_rule_discovery_v1`、`pure_latent_game_discovery_v1`、`pure_program_synthesis_rules_v1`、`pure_meta_rule_learning_v1` です。
+
+## 未実装と依存先
+
+- ゲームの状態生成・合法手の列挙・近傍状態の生成: ゲーム側の Adapter（依存: #205 の共通 I/F）
+- Rule Hypothesis（競合する規則候補）の表現と選択: 依存: 規則候補の定義
+- Rule / Strategy 分離の接続: 依存: Core の探索・評価
+- Dataset の保存（observation、予測、食い違い、information gain、モデル版）: 依存: dataset_registry への登録
+- cross-game と variant のベンチマーク、#323 の表示: 依存: #205、#323
+- 学習と公式 AI の設計: 依存: 上記すべて

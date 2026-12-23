@@ -1,0 +1,208 @@
+#include "kadoka/game_discovery/active_discovery.hpp"
+#include "kadoka/game_discovery/discovery_telemetry.hpp"
+#include "kadoka/game_discovery/rule_knowledge.hpp"
+
+#include <cmath>
+#include <iostream>
+#include <set>
+#include <stdexcept>
+#include <string>
+
+namespace gd = kadoka::game_discovery;
+
+/* {
+  "責務": {"check": "条件がfalseならテストを失敗させる"},
+  "処理": ["1: 失敗理由を例外で通知する"],
+  "引数": {"condition": "検証条件", "message": "失敗理由"},
+  "戻り値": []
+} */
+void check(const bool condition, const char* message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+/* {
+  "責務": {"near": "2つの実数が許容誤差内で等しいかを判定する"},
+  "処理": ["1: 差の絶対値を求める", "2: 1e-9以下かを返す"],
+  "引数": {"a": "比較する値", "b": "比較する値"},
+  "戻り値": {"equal": "許容誤差内ならtrue"}
+} */
+bool near(const double a, const double b) {
+    return std::abs(a - b) <= 1e-9;
+}
+
+/* {
+  "責務": {"expect_throw": "関数がstd::exceptionを送出することを検証する"},
+  "処理": ["1: 関数を呼ぶ", "2: 例外が出なければ失敗させる"],
+  "引数": {"action": "検証する処理", "message": "失敗理由"},
+  "戻り値": []
+} */
+template <typename Action> void expect_throw(Action action, const char* message) {
+    try {
+        action();
+    } catch (const std::exception&) {
+        return;
+    }
+    throw std::runtime_error(message);
+}
+
+/* {
+  "責務": {"test_rule_knowledge": "知識段階の累積と識別名の往復を検証する"},
+  "処理": ["1: R0からR5の隠す項目数が累積することを確認する", "2: 識別名の往復と不正値の拒否を確認する"],
+  "引数": [],
+  "戻り値": []
+} */
+void test_rule_knowledge() {
+    using gd::RuleKnowledgeLevel;
+    const auto count = [](const gd::HiddenRuleItems& items) {
+        return static_cast<int>(items.legality) + static_cast<int>(items.transition) +
+               static_cast<int>(items.terminal_reward) + static_cast<int>(items.object_roles) +
+               static_cast<int>(items.game_structure);
+    };
+    check(count(gd::hidden_rule_items(RuleKnowledgeLevel::R0)) == 0, "R0は何も隠さない");
+    check(gd::hidden_rule_items(RuleKnowledgeLevel::R1).legality, "R1は合法性を隠す");
+    check(!gd::hidden_rule_items(RuleKnowledgeLevel::R1).transition, "R1は遷移を隠さない");
+    check(count(gd::hidden_rule_items(RuleKnowledgeLevel::R3)) == 3, "R3は3項目を隠す（累積）");
+    check(count(gd::hidden_rule_items(RuleKnowledgeLevel::R5)) == 5, "R5は全項目を隠す");
+
+    const RuleKnowledgeLevel levels[] = {RuleKnowledgeLevel::R0, RuleKnowledgeLevel::R1, RuleKnowledgeLevel::R2,
+                                         RuleKnowledgeLevel::R3, RuleKnowledgeLevel::R4, RuleKnowledgeLevel::R5};
+    for (const RuleKnowledgeLevel level : levels) {
+        const std::string name(gd::to_string(level));
+        check(gd::parse_rule_knowledge_level(name) == level, "識別名の往復が一致しない");
+    }
+    expect_throw([] { (void)gd::parse_rule_knowledge_level("r3"); }, "小文字は拒否する");
+    expect_throw([] { (void)gd::parse_rule_knowledge_level("R6"); }, "R6は拒否する");
+    check(!gd::allows_belief_update(gd::EvaluationPhase::Frozen), "Frozenは更新を禁止する");
+    check(gd::allows_belief_update(gd::EvaluationPhase::OnlineDiscovery), "Onlineは更新を許可する");
+}
+
+/* {
+  "責務": {"test_rule_belief": "Beta事後分布の状態遷移・食い違い記録・Frozen拒否を検証する"},
+  "処理": ["1: 観測0件は未知とする", "2: 件数に応じて不確実から確定へ移ることを確認する", "3: 食い違いの計数と保存を確認する", "4: Frozenと不正設定を拒否する"],
+  "引数": [],
+  "戻り値": []
+} */
+void test_rule_belief() {
+    using gd::EvaluationPhase;
+    using gd::RuleStatus;
+    gd::RuleBelief unknown;
+    check(unknown.status() == RuleStatus::Unknown, "観測0件は未知");
+    check(near(unknown.probability_legal(), 0.5), "一様事前分布の平均は0.5");
+
+    // 合法を17回観測すると事後平均は18/19で、確定の幅0.05の外に届かない。
+    gd::RuleBelief belief;
+    for (int i = 0; i < 17; ++i)
+        (void)belief.observe(true, true, EvaluationPhase::OnlineDiscovery);
+    check(belief.status() == RuleStatus::Uncertain, "17件では不確実のまま");
+    // 20回で事後平均21/22になり、確定の幅の内側に入る。
+    for (int i = 0; i < 3; ++i)
+        (void)belief.observe(true, true, EvaluationPhase::OnlineDiscovery);
+    check(belief.status() == RuleStatus::Confirmed, "20件で確定");
+    check(belief.contradiction_count() == 0, "一致だけなら食い違いは0");
+
+    // 予測と違う観測は食い違いとして数える。
+    gd::RuleBelief contested;
+    check(contested.observe(false, true, EvaluationPhase::BetweenGameConsolidation), "予測と実際が違えば食い違い");
+    check(!contested.observe(false, false, EvaluationPhase::OnlineDiscovery), "予測と実際が一致すれば食い違いではない");
+    check(contested.contradiction_count() == 1 && contested.evidence_count() == 2,
+          "食い違いと観測件数の計数が一致しない");
+
+    expect_throw(
+        [] {
+            gd::RuleBelief frozen;
+            (void)frozen.observe(true, true, EvaluationPhase::Frozen);
+        },
+        "Frozenでは更新を拒否する");
+    expect_throw([] { gd::RuleBelief bad(gd::RuleBeliefConfig{0.0, 1.0, 10, 0.05}); }, "事前分布0は拒否する");
+    expect_throw([] { gd::RuleBelief bad(gd::RuleBeliefConfig{1.0, 1.0, 10, 0.5}); }, "確定の幅0.5は拒否する");
+
+    // 反例は捨てずに保存し、食い違いだけを抜き出せる。
+    gd::CounterexampleStore store;
+    store.add(gd::RuleObservation{"move", "s1", true, true, 1, 1});
+    store.add(gd::RuleObservation{"move", "s2", true, false, 1, 2});
+    check(store.records().size() == 2, "全観測を保存する");
+    check(store.counterexamples().size() == 1, "食い違いだけを抜き出す");
+    check(store.counterexamples().front().state_key == "s2", "反例の内容が保たれない");
+}
+
+/* {
+  "責務": {"test_active_discovery": "行動スコア・規則の価値・回復指標の式と境界を検証する"},
+  "処理": ["1: 学習と対局のβによるスコアを確認する", "2: 不正な危険度や情報利得を拒否する", "3: 規則の価値と費用0の拒否を確認する", "4: 回復までの相互作用数を確認する"],
+  "引数": [],
+  "戻り値": []
+} */
+void test_active_discovery() {
+    using gd::DiscoveryMode;
+    const gd::ActionValueInputs inputs{0.2, 1.0, 0.1, 0.05};
+    check(near(gd::score_action(inputs, DiscoveryMode::Training), 0.55), "学習時のスコアの式が一致しない");
+    check(near(gd::score_action(inputs, DiscoveryMode::Tournament), 0.05), "対局時は情報利得を見ない");
+    expect_throw([] { (void)gd::score_action({0.0, 1.0, 1.5, 0.0}, DiscoveryMode::Training); },
+                 "危険度が1を超えれば拒否する");
+    expect_throw([] { (void)gd::score_action({0.0, -1.0, 0.0, 0.0}, DiscoveryMode::Training); },
+                 "情報利得が負なら拒否する");
+    expect_throw([] { (void)gd::score_action({std::nan(""), 0.0, 0.0, 0.0}, DiscoveryMode::Training); },
+                 "NaNは拒否する");
+
+    check(near(gd::rule_query_value({4.0, 1.0, 1.0}), 2.0), "規則の価値は戦略価値を費用で割る");
+    expect_throw([] { (void)gd::rule_query_value({1.0, 0.0, 0.0}); }, "費用の和0は拒否する");
+
+    const std::vector<double> curve = {0.5, 0.8, 0.95, 0.99};
+    const auto recovered = gd::interactions_to_recover(curve, 0.9);
+    check(recovered.has_value() && *recovered == 3, "3回目の相互作用で回復する");
+    check(!gd::interactions_to_recover({0.1, 0.2}).has_value(), "回復しなければ空");
+    check(!gd::interactions_to_recover({}).has_value(), "空の系列は空");
+    expect_throw([] { (void)gd::interactions_to_recover({1.2}); }, "正解率が1を超えれば拒否する");
+    expect_throw([] { (void)gd::interactions_to_recover({0.5}, 0.0); }, "閾値0は拒否する");
+}
+
+/* {
+  "責務": {"test_discovery_telemetry": "費用の計上・節目の初到達・失敗分類の一覧を検証する"},
+  "処理": ["1: 相互作用と計算種別の合計と割合を確認する", "2: 節目は初到達だけを記録することを確認する", "3: 失敗分類が14件で識別名が重複しないことを確認する"],
+  "引数": [],
+  "戻り値": []
+} */
+void test_discovery_telemetry() {
+    gd::DiscoveryCostLedger ledger;
+    ledger.add_interaction(5);
+    ledger.add_compute(gd::ComputeCategory::RuleDiscovery, 2.0);
+    ledger.add_compute(gd::ComputeCategory::Search, 6.0);
+    check(ledger.interactions() == 5, "相互作用数が一致しない");
+    check(near(ledger.total_compute(), 8.0), "Total Computeが一致しない");
+    check(near(ledger.rule_discovery_share(), 0.25), "Rule Discoveryの割合が一致しない");
+    check(ledger.mark_milestone("first_legal_competence"), "初到達は記録される");
+    check(!ledger.mark_milestone("first_legal_competence"), "2回目は記録しない");
+    check(ledger.milestones().size() == 1 && ledger.milestones().front().interactions == 5,
+          "節目の相互作用数が一致しない");
+    expect_throw([&] { ledger.add_compute(gd::ComputeCategory::Search, -1.0); }, "負の計算量は拒否する");
+    check(gd::DiscoveryCostLedger{}.rule_discovery_share() == 0.0, "合計0の割合は0");
+
+    const auto& failures = gd::all_discovery_failures();
+    check(failures.size() == 14, "失敗分類は14件");
+    std::set<std::string> names;
+    for (const gd::DiscoveryFailure failure : failures)
+        names.insert(std::string(gd::to_string(failure)));
+    check(names.size() == 14, "識別名が重複している");
+    check(std::string(gd::to_string(failures.front())) == "RULE_HALLUCINATION", "先頭の識別名が一致しない");
+    check(std::string(gd::to_string(failures.back())) == "VARIANT_ADAPTATION_FAILURE", "末尾の識別名が一致しない");
+}
+
+/* {
+  "責務": {"main": "Game Discovery の純粋部分の検証を順に実行し、結果を返す"},
+  "処理": ["1: 知識段階を検査する", "2: ルール信念を検査する", "3: 行動スコアと回復指標を検査する", "4: 費用と失敗分類を検査する"],
+  "引数": {"argc": "引数の数（未使用）", "argv": "引数（未使用）"},
+  "戻り値": {"exit_code": "全検査が通れば0"}
+} */
+int main(int, char**) {
+    try {
+        test_rule_knowledge();
+        test_rule_belief();
+        test_active_discovery();
+        test_discovery_telemetry();
+    } catch (const std::exception& error) {
+        std::cerr << "game_discovery_test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "game_discovery_test passed\n";
+    return 0;
+}
