@@ -23,11 +23,11 @@ CFR（Counterfactual Regret Minimization）は、不完全情報ゲームで、�
 
 ## 境界
 
-| 境界 | 役割 | v1 の実装 |
-| --- | --- | --- |
-| `GameTree` | 展開型ゲーム木の構造、利得、確率、情報集合 | `tools/cfr`（構造の検査つき） |
-| `CfrSolver` | regret 最小化の反復、平均戦略の保存 | 本書の仕様 |
-| ゲームのルール | 手札の配り、合法手、利得の計算 | 含まない（利用側が木を作る） |
+| 境界             | 役割                             | v1 の実装               |
+| -------------- | ------------------------------ | -------------------- |
+| `GameTree`     | 展開型ゲーム木の構造、利得、確率、情報集合          | `tools/cfr`（構造の検査つき） |
+| `CfrSolver`    | regret 最小化の反復、平均戦略の保存          | 本書の仕様                |
+| ゲームのルール        | 手札の配り、合法手、利得の計算                | 含まない（利用側が木を作る）       |
 | 共通 Strategy 契約 | select / rank / evaluate の I/F | 未接続（#208 が main に無い） |
 
 ## 仕様
@@ -48,11 +48,11 @@ CFR（Counterfactual Regret Minimization）は、不完全情報ゲームで、�
 
 ### 変種
 
-| 変種 | regret | 平均戦略の重み | 備考 |
-| --- | --- | --- | --- |
-| `Cfr` | 増分をそのまま加える | 一様（1） | 基本の CFR |
-| `CfrPlus` | 加えた後に 0 以上に抑える | 反復番号 `t` で重みづけ（線形平均） | CFR+ |
-| `Dcfr` | 反復ごとに正は `t^alpha/(t^alpha+1)`、負は `t^beta/(t^beta+1)` を掛けてから加える | 反復ごとに `(t/(t+1))^gamma` を掛けてから加える | 既定値は alpha=1.5、beta=0.5、gamma=2（Brown & Sandholm） |
+| 変種        | regret                                                         | 平均戦略の重み                           | 備考                                                |
+| --------- | -------------------------------------------------------------- | --------------------------------- | ------------------------------------------------- |
+| `Cfr`     | 増分をそのまま加える                                                     | 一様（1）                             | 基本の CFR                                           |
+| `CfrPlus` | 加えた後に 0 以上に抑える                                                 | 反復番号 `t` で重みづけ（線形平均）              | CFR+                                              |
+| `Dcfr`    | 反復ごとに正は `t^alpha/(t^alpha+1)`、負は `t^beta/(t^beta+1)` を掛けてから加える | 反復ごとに `(t/(t+1))^gamma` を掛けてから加える | 既定値は alpha=1.5、beta=0.5、gamma=2（Brown & Sandholm） |
 
 ### 木の検査
 
@@ -66,12 +66,12 @@ CFR（Counterfactual Regret Minimization）は、不完全情報ゲームで、�
 
 ## 状態（Issue #229 の完了条件）
 
-| 完了条件 | 状態 | テスト |
-| --- | --- | --- |
-| tabular CFR baseline（小規模抽象ゲーム） | 実装済み（Kuhn poker の木で動作） | `kuhn_converges` |
-| CFR+、DCFR を実装候補として検討する | 実装済み（検討の結果、両方を変種として持つ） | `kuhn_converges`、`regret_and_average_are_stored` |
-| regret と average strategy を保存する | 実装済み（情報集合ごとに保持し、読み出せる） | `regret_and_average_are_stored`、`resume_matches_single_run` |
-| 多人数・一般和の前提を取り違えない | 実装済み（均衡の保証と exploitability を主張しない。3人ゲームで挙動だけ確かめる） | `three_player_dominant_action` |
+| 完了条件                            | 状態                                                | テスト                                                         |
+| ------------------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
+| tabular CFR baseline（小規模抽象ゲーム）  | 実装済み（Kuhn poker の木で動作）                            | `kuhn_converges`                                            |
+| CFR+、DCFR を実装候補として検討する          | 実装済み（検討の結果、両方を変種として持つ）                            | `kuhn_converges`、`regret_and_average_are_stored`            |
+| regret と average strategy を保存する | 実装済み（情報集合ごとに保持し、読み出せる）                            | `regret_and_average_are_stored`、`resume_matches_single_run` |
+| 多人数・一般和の前提を取り違えない               | 実装済み（均衡の保証と exploitability を主張しない。3人ゲームで挙動だけ確かめる） | `three_player_dominant_action`                              |
 
 ## 未実装と前提不足
 
