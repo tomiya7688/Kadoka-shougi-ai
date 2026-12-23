@@ -46,6 +46,31 @@ struct TrapMoveResult {
                                                                    std::span<const double> reply_values);
 
 // {
+//   責務: [RootCandidateSource: 根の1手について、探索側の基礎評価・応手後の評価・相手の応手予測・安全上の印を、探索本体に依存しない形で表す],
+//   フィールド: [move_id: 根の手の識別子] [base_value: 基礎評価（手番側の視点。相手最善の応手を前提とした値）] [reply_values: 相手の合法応手の順に並べた応手後の評価（手番側の視点。終局は空）] [prediction: 子局面の相手応手分布の予測（合法応手の順）] [induces_forced_loss: 詰み・必敗を誘発するか] [refuted_by_deep_search: 深い探索が否定したか]
+//   補足: [値は手番側の視点。探索の整数値は呼び出し側が同じ尺度の実数へ変換してから渡す（#307 仮の決定）]
+// }
+struct RootCandidateSource {
+    std::string move_id;
+    double base_value = 0.0;
+    std::vector<double> reply_values;
+    OpponentPrediction prediction;
+    bool induces_forced_loss = false;
+    bool refuted_by_deep_search = false;
+};
+
+// {
+//   責務: [make_trap_candidates: 根の手ごとの評価と相手の応手予測を、罠の選択へ渡す TrapCandidateInput の並びへ変換する],
+//   処理: [1: 各根の手について、応手の評価と予測を組み合わせて応手分布を作る] [2: 手番が後手なら値の符号を反転し、保存時の視点（先手の視点）へ揃える] [3: 入力の順を保って返す],
+//   引数: [sources: 根の手ごとの評価と予測（根の合法手の順）] [mover_is_black: 手番が先手ならtrue（choose_trap_move の mover_is_black と同じ値を渡す）],
+//   戻り値: [保存時の視点の候補。choose_trap_move へそのまま渡せる],
+//   副作用: [なし],
+//   エラー: [基礎評価・応手評価が非有限、または応手評価の個数と予測の個数が一致しない時は invalid_argument]
+// }
+[[nodiscard]] std::vector<TrapCandidateInput> make_trap_candidates(std::span<const RootCandidateSource> sources,
+                                                                   bool mover_is_black);
+
+// {
 //   責務: [choose_trap_move: 基礎エンジンの候補から、手番側の視点へ揃え、窓と上限で絞り、罠を選ぶ一連の処理を行う],
 //   処理: [1: 保存時の視点の候補を手番側へ揃える] [2: 詰み誘発・否定を除き、窓と上限で候補を絞る] [3: 絞った候補の中から罠を選ぶ（取消は baseline）],
 //   引数: [request: 罠の選択の入力],

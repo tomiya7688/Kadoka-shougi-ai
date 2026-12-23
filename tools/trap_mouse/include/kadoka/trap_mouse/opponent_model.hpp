@@ -16,7 +16,7 @@ namespace kadoka::trap_mouse {
 
 // {
 //   責務: [OpponentModelConfig: 相手応手分布の予測で局面の観測を全体の分布へ寄せる強さと、信頼度の立ち上がりを保持する],
-//   フィールド: [prior_strength: 全体分布を仮の観測として何件分足すか] [confidence_scale: 局面の観測数がこの件数の時に信頼度が 0.5 になる]
+//   フィールド: [prior_strength: 全体分布を見込みの観測として何件分足すか] [confidence_scale: 局面の観測数がこの件数の時に信頼度が 0.5 になる]
 //   補足: [初期値は段階2の仮の値（#307）。リーグ対局の評価で調整する]
 // }
 struct OpponentModelConfig {

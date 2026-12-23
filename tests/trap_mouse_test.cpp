@@ -576,6 +576,54 @@ void test_pipeline() {
     TrapMoveRequest empty;
     const auto none = choose_trap_move(empty);
     require(!none.decision.index.has_value() && none.candidates.empty(), "no candidates give no move");
+
+    // 根の評価と予測から候補を作り、先後の両方で同じ判断になることを確かめる。
+    using kadoka::trap_mouse::make_trap_candidates;
+    using kadoka::trap_mouse::RootCandidateSource;
+    const std::vector<RootCandidateSource> roots = {
+        {"a", 1.0, {0.9, 0.6}, prediction, false, false},
+        {"b", 0.9, {1.0, 1.0}, model.predict("p", legal), false, false},
+        {"c", 1.2, {1.0, 1.0}, model.predict("p", legal), true, false},
+    };
+    const auto black_lines = make_trap_candidates(roots, true);
+    TrapMoveRequest from_roots;
+    from_roots.base_lines = black_lines;
+    from_roots.mover_is_black = true;
+    from_roots.model_confidence = 1.0;
+    const auto black_choice = choose_trap_move(from_roots);
+    require(black_choice.decision.index.has_value() &&
+                black_choice.candidates[*black_choice.decision.index].move_id == "b",
+            "root candidates choose the trap move for a black mover");
+
+    // 後手番では符号を反転して保存し、choose_trap_move で手番側へ戻すので、同じ基礎評価に戻る。
+    const auto white_lines = make_trap_candidates(roots, false);
+    require(near(white_lines[0].robust_value, -1.0) && near(white_lines[0].replies[0].value, -0.9),
+            "white mover values are stored in the black viewpoint");
+    TrapMoveRequest from_white = from_roots;
+    from_white.base_lines = white_lines;
+    from_white.mover_is_black = false;
+    const auto white_choice = choose_trap_move(from_white);
+    require(white_choice.decision.index.has_value() &&
+                white_choice.candidates[*white_choice.decision.index].move_id == "b" &&
+                near(white_choice.candidates[0].robust_value, 1.0),
+            "root candidates choose the same trap move for a white mover");
+
+    // 終局（応手も予測も空）は応手分布が空になる。個数の不一致と非有限の評価は拒否する。
+    const std::vector<RootCandidateSource> terminal = {
+        {"t", 0.5, {}, kadoka::trap_mouse::OpponentPrediction{}, false, false}};
+    require(make_trap_candidates(terminal, true)[0].replies.empty(), "a terminal root has no replies");
+    expect_invalid(
+        [&] {
+            (void)make_trap_candidates(std::vector<RootCandidateSource>{{"x", 0.0, {0.1}, prediction, false, false}},
+                                       true);
+        },
+        "reply value count mismatch must be rejected");
+    expect_invalid(
+        [&] {
+            (void)make_trap_candidates(std::vector<RootCandidateSource>{{"x", std::nan(""), {}, {}, false, false}},
+                                       true);
+        },
+        "NaN base value must be rejected");
 }
 
 } // namespace

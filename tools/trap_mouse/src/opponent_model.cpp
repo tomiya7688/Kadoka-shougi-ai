@@ -185,7 +185,7 @@ OpponentPrediction OpponentModel::predict(const std::string_view position_key,
         const double general_count = found == general_counts_.end() ? 0.0 : static_cast<double>(found->second);
         // 全体の分布は応手ごとに +1 して平滑化する（観測がない時は一様になる）。
         const double general_probability = (general_count + 1.0) / (static_cast<double>(general_total) + reply_count);
-        // 局面の観測を、全体の分布を prior 件分の仮の観測とみなした事前分布へ加える。
+        // 局面の観測を、全体の分布を prior 件分の見込みの観測とみなした事前分布へ加える。
         const double value = (static_cast<double>(position_hits[i]) + prior * general_probability) /
                              (static_cast<double>(position_total) + prior);
         prediction.probabilities.push_back(value);
