@@ -476,6 +476,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_gumbel_search: 少ない探索回数で方策を改善する Gumbel 型の純粋部分（Gumbel top-k・Sequential Halving）を提供する（Issue #232）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_gumbel_search tools/gumbel_search/src/gumbel_search.cpp)
+
+target_include_directories(kadoka_shogi_gumbel_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/gumbel_search/include)
+
+if(BUILD_TESTING)
+  # { 責務: [gumbel_search_test: Gumbel サンプリング・top-k・完了Q・Sequential Halving の予算と不正入力を検証する], 依存: [kadoka_shogi_gumbel_search] }
+  add_executable(gumbel_search_test tests/gumbel_search_test.cpp)
+  target_link_libraries(gumbel_search_test PRIVATE kadoka_shogi_gumbel_search)
+  add_test(NAME gumbel_search_test COMMAND gumbel_search_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
