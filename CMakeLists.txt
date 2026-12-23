@@ -1272,3 +1272,19 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+if(BUILD_TESTING)
+  # { 責務: [shogi_uchi_js_test: 将棋打ちのJS v0 評価器の仕様・増分と全計算の一致・移植性をNodeで検査する（#412）], 依存: [node] }
+  find_program(NODE_EXECUTABLE node)
+  if(NODE_EXECUTABLE)
+    add_custom_target(shogi_uchi_js_test
+                      COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/shogi_uchi_js_test.mjs
+                      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                      VERBATIM)
+    add_test(NAME shogi_uchi_js_test
+             COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/shogi_uchi_js_test.mjs
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  else()
+    message(WARNING "node が見つからないため shogi_uchi_js_test を登録しません")
+  endif()
+endif()
