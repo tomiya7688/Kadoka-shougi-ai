@@ -640,6 +640,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_adaptive_curriculum: 分布ごとの改善量を集計し、次に学ぶ割合を下限付きで配分する純粋関数を提供する（#263）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_adaptive_curriculum tools/adaptive_curriculum/src/adaptive_curriculum.cpp)
+
+target_include_directories(kadoka_shogi_adaptive_curriculum
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/adaptive_curriculum/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_adaptive_curriculum_test: 改善量の集計、下限と合計1、効きが無い時の均等配分、慣性、不正入力を検証する], 依存: [kadoka_shogi_adaptive_curriculum] }
+  add_executable(kadoka_adaptive_curriculum_test tests/adaptive_curriculum_test.cpp)
+  target_link_libraries(kadoka_adaptive_curriculum_test PRIVATE kadoka_shogi_adaptive_curriculum)
+  add_test(NAME kadoka_adaptive_curriculum_test COMMAND kadoka_adaptive_curriculum_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty

@@ -158,6 +158,7 @@
 | [USI 評価コマンド v1](training/USI_EVAL_COMMAND_V1.md)                              | USI エンジンで局面を評価し、手番側から見た cp を1つ返す（--eval-cmd 用）                    |
 | [Learning Cycle Record v1](training/LEARNING_CYCLE_RECORD_V1.md)              | 1回の学習サイクルの記録（データセット・チェックポイント・採用判定）を作る                             |
 | [League Learning Trigger v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)          | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）                              |
+| [Adaptive Dataset Curriculum v1](training/ADAPTIVE_DATASET_CURRICULUM_V1.md)  | 分布ごとの改善量から次に学ぶ割合を下限付きで配分する純粋関数（学習と評価への接続は未実装）                     |
 | [Learning Profile v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）                     |
 | [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し                               |
 | [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込                        |
