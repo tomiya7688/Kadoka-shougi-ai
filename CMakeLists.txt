@@ -161,6 +161,15 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_graph_search: 同一局面を共有する DAG 探索（Graph）と木探索（Tree）を PUCT で比較する探索本体と NN の口を提供する（Issue #223）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_graph_search tools/graph_search/src/graph_search.cpp)
+set_target_properties(kadoka_shogi_graph_search PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_graph_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/graph_search/include)
+
+target_link_libraries(kadoka_shogi_graph_search PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1031,6 +1040,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [graph_search_test: DAG 探索と木探索の予算・共有・再現性・A/B 判定の記録を検証する（Issue #223）], 依存: [kadoka_shogi_graph_search] }
+  add_executable(graph_search_test tests/graph_search_test.cpp)
+  target_link_libraries(graph_search_test PRIVATE kadoka_shogi_graph_search)
+  add_test(NAME graph_search_test COMMAND graph_search_test)
+  if(MSVC)
+    target_compile_options(graph_search_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(graph_search_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [pure_flat_monte_carlo_match_test: Flat Monte Carlo の Registry 登録、リーグ対局、固定 seed の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_flat_monte_carlo_league] [kadoka_shogi_alpha_beta] }
