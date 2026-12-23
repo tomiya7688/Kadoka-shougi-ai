@@ -26,7 +26,7 @@ inline constexpr std::string_view kReferenceStochasticCognitiveAccessV1 = "pure_
 /*
 {
   "責務": { "Difficulty": "判定の難しさの段階を表す。成功に必要な目標値を補正する" },
-  "補足": ["補正値は CheckRules の DifficultyTable で設定する（暫定値、#335）"]
+  "補足": ["補正値は CheckRules の DifficultyTable で設定する（設定値、#335）"]
 }
 */
 enum class Difficulty : std::uint8_t {
@@ -223,9 +223,9 @@ class SkillSheet {
 
     /*
     {
-      "責務": { "make_default": "汎用技能すべてを既定値 50 で持つ技能表を作る（暫定値、#335）" },
+      "責務": { "make_default": "汎用技能すべてを既定値 50 で持つ技能表を作る（設定値、#335）" },
       "戻り値": { "sheet": "既定の技能表" },
-      "補足": ["既定値 50 は Issue #335 の初期値候補に合わせた暫定値"]
+      "補足": ["既定値 50 は Issue #335 の初期値候補に合わせた設定値"]
     }
     */
     [[nodiscard]] static SkillSheet make_default();
@@ -238,10 +238,10 @@ class SkillSheet {
 {
   "責務": { "DifficultyTable": "難易度ごとの目標値の補正（effective_target = skill + modifier）を保持する" },
   "フィールド": {
-    "easy": "Easy の補正（暫定値、#335）",
-    "normal": "Normal の補正（暫定値、#335）",
-    "hard": "Hard の補正（暫定値、#335）",
-    "extreme": "Extreme の補正（暫定値、#335）"
+    "easy": "Easy の補正（設定値、#335）",
+    "normal": "Normal の補正（設定値、#335）",
+    "hard": "Hard の補正（設定値、#335）",
+    "extreme": "Extreme の補正（設定値、#335）"
   }
 }
 */
@@ -256,8 +256,8 @@ struct DifficultyTable {
 {
   "責務": { "CheckRules": "成功・致命・ファンブルの判定規則と難易度表を保持する。研究用に各区分を無効化できる" },
   "フィールド": {
-    "critical_max_roll": "この出目以下で、かつ成功なら Critical（暫定値、#335）",
-    "fumble_min_roll": "この出目以上なら Fumble（暫定値、#335）",
+    "critical_max_roll": "この出目以下で、かつ成功なら Critical（設定値、#335）",
+    "fumble_min_roll": "この出目以上なら Fumble（設定値、#335）",
     "critical_enabled": "false なら Critical を Success として扱う",
     "fumble_enabled": "false なら Fumble を作らない",
     "difficulties": "難易度の補正表"
@@ -371,7 +371,7 @@ struct CognitiveTool {
     "check": "ゲートの判定記録",
     "granted": "利用可能になったか（Success と Critical と Fumble で true、Failure で false）",
     "misleading": "Fumble のとき true。ツールは使えるが結果が誤る（探索器は評価を反転する）",
-    "bonus_nodes": "Critical のときに得る追加の計算量（暫定値、#335）"
+    "bonus_nodes": "Critical のときに得る追加の計算量（設定値、#335）"
   },
   "補足": ["Fumble は利用可能だが誤情報（inverted confidence）として扱う。Core の合法手は変えない"]
 }
@@ -537,11 +537,11 @@ double leave_one_tool_out(double value_with, double value_without);
 
 /*
 {
-  "責務": { "GrowthRule": "技能成長の規則（技能値の増分の上限と係数）を保持する（暫定値、#335）" },
+  "責務": { "GrowthRule": "技能成長の規則（技能値の増分の上限と係数）を保持する（設定値、#335）" },
   "フィールド": {
-    "gain_per_unit": "寄与 1.0 あたりの増分（暫定値、#335）",
-    "max_step": "1 回の成長で増やせる上限（暫定値、#335）",
-    "harm_penalty": "有害な使用で減らす量（暫定値、#335）"
+    "gain_per_unit": "寄与 1.0 あたりの増分（設定値、#335）",
+    "max_step": "1 回の成長で増やせる上限（設定値、#335）",
+    "harm_penalty": "有害な使用で減らす量（設定値、#335）"
   },
   "補足": ["勝敗だけでは上げない。成功した使用で寄与が正の時だけ上げる"]
 }

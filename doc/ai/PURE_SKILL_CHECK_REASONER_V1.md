@@ -3,8 +3,8 @@
 ## 要約
 
 - 目的: 将棋の合法手生成を使いながら、「何を考えるか」「どの探索機能を使うか」「最終的に指すか」を d100 の技能判定で決める探索器 `pure_skill_check_reasoner_v1` を提供する。
-- 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と対局ハーネスは実装済み（#335）。#323 の詳細表示と学習への接続は未実装（下の「未達」を参照）。
-- 最終確認日: 2026-12-20
+- 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と対局ハーネスは実装済み（#335）。計測（区分別の率、1 手あたりの判定数、分布のエントロピー）の集計部品も実装済み（#335）。#323 の詳細表示、判定粒度、学習への接続は未実装（下の「未達」を参照）。
+- 最終確認日: 2026-12-23
 - 関連: Issue #335（本体）、#16（Merry Slime との関係）、#302・#317・#323（リーグと可視化）、[Engine 契約](../../engine/include/kadoka/engine.hpp)（コード）。
 - 適用範囲: `tools/pure_skill_check/` 配下の純粋ロジックと探索器、League 登録と対局ハーネス、`tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp`。対象外: 学習、可視化、盤外の UI。
 
@@ -20,7 +20,8 @@
 | 純粋ロジック | `tools/pure_skill_check/include/kadoka/skill_check/skill_check.hpp` と `src/skill_check.cpp` | DiceRoller、技能表、難易度、判定区分、計算量、知識状態、思考経路、成長、技能の対応付け |
 | 探索器 | `tools/pure_skill_check/include/kadoka/skill_check/skill_check_engine.hpp` と `src/skill_check_engine.cpp` | `Engine` を派生した `SkillCheckReasoner`。判定の順序と手の選択 |
 | League 登録と対局 | `tools/pure_skill_check/include/kadoka/skill_check/skill_check_league.hpp` と `src/skill_check_league.cpp` | 個体の作成と `ParticipantRegistry` への登録、`ai_league` 計画どおりの headless 対局（`kadoka_shogi_pure_skill_check_league`） |
-| テスト | `tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp` | `pure_skill_check_test`、`pure_skill_check_league_test` として ctest に登録 |
+| 計測 | `tools/pure_skill_check/include/kadoka/skill_check/skill_check_metrics.hpp` と `src/skill_check_metrics.cpp` | 技能別の区分件数と率、1 手あたりの判定数、同一局面の複数 seed の分布のエントロピー、失敗の種類の語彙（`FailureKind`） |
+| テスト | `tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp`、`tests/pure_skill_check_metrics_test.cpp` | `pure_skill_check_test`、`pure_skill_check_league_test`、`pure_skill_check_metrics_test` として ctest に登録 |
 
 CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`、`kadoka_shogi_alpha_beta`）。
 
@@ -43,7 +44,7 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 | 深読み | `deep_read`（ツール `deep_read`、難易度は合法手数で決める） | 2 手読みの評価で置き換える | 1 手読みのまま |
 | 実行 | 手の種類で決まる（駒打ち `drop`、成り `promotion`、捕獲 `capture`、それ以外 `attack`） | その手を指す | 次の候補へ（別手段） |
 
-- 実行の全候補が失敗したときは、評価の最も高い手へ戻す（安全側の既定。#335 の暫定）。
+- 実行の全候補が失敗したときは、評価の最も高い手へ戻す（安全側の既定。#335 の設定）。
 - 実行で Fumble が出たときは、最低評価の合法手を指す（違法手にはしない）。
 
 ## 計算量と時間
@@ -64,6 +65,13 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 - `DiceRoller` は `std::mt19937_64` と棄却法を使い、処理系に依存しない。`log()` に振り番号、面数、出目を残す。
 - 同じ局面・seed・設定なら、同じ手、同じ `info`、同じ出目履歴になる（テストで検証）。
 
+## 計測（Metrics）
+
+- `SkillCheckMetrics` は `record_check` で判定を技能別の区分件数（成功・失敗・致命・ファンブル）へ計上し、`record_move` で 1 手あたりの判定数を求める。
+- 率は件数が 0 のとき値を作らず `std::nullopt` を返す。成功率は Success と Critical を成功として数える（`CheckResult::succeeded` と同じ）。
+- `LabelDistribution` は、同一局面を複数 seed で回したときの思考経路（`format_thought_path` の文字列）や指し手の出現件数を数え、Shannon エントロピー（自然対数）を求める。1 種類だけなら 0 になる。
+- `FailureKind` は Issue の失敗の種類 14 件（BAD_LUCK_STREAK など）の語彙である。検出規則は対局結果の集計に依存するため未実装（依存: 対局評価）。
+
 ## 技能成長と credit assignment
 
 - `SkillCredit` は技能の寄与を持つ。寄与は leave-one-tool-out（ツールを使った評価 − 使わない評価）で求める。
@@ -72,7 +80,7 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 
 ## 技能表と cross-game
 
-- 汎用技能は `generic_skill_ids()` の 22 件（認知 12、行動 10）。既定値は全件 50（暫定、#335）。
+- 汎用技能は `generic_skill_ids()` の 22 件（認知 12、行動 10）。既定値は全件 50（設定、#335）。
 - ゲーム固有の技能名は `SkillAdapter` で汎用技能へ写す。将棋（`shogi_adapter`）、チェス（`chess_adapter`）、オセロ（`othello_adapter`）の対応表を持つ。
 
 ## 参照個体（Pure / Reference）
@@ -85,7 +93,7 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 
 `make_reasoner_config` が名前から設定を返す。未知の名前は例外にする。全判定を無効にした設定（`gate_tools=false` かつ `gate_execution=false`）が決定的な基準になる。
 
-## 暫定値（すべて #335）
+## 設定値（すべて #335）
 
 | 項目 | 既定値 | 場所 |
 | --- | --- | --- |
@@ -111,6 +119,7 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 | critical/fumble | 実装済み | `CheckOutcome`、`CheckRules` |
 | Knowledge State / Thought Path | 実装済み | `KnowledgeState`、`ThoughtStep`、`format_thought_path` |
 | skill growth/credit assignment | 実装済み（関数と記録。学習への接続は未実装） | `SkillCredit`、`leave_one_tool_out`、`apply_growth` |
+| Metrics（区分別の率、判定数、分布のエントロピー） | 実装済み（失敗の種類の自動検出は未実装） | `SkillCheckMetrics`、`LabelDistribution`、`FailureKind` |
 | compute/time integration | 実装済み | `ComputeLedger`、`time_limit` と `node_limit` の扱い |
 | deterministic seed replay | 実装済み | `DiceRoller::log`、テストで同 seed の一致を確認 |
 | cross-game skill mapping | 実装済み（対応表。ゲームは 3 種） | `SkillAdapter` と 3 つの対応表 |
@@ -120,12 +129,19 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 
 ## 未達（理由つき）
 
+- 失敗の種類（`FailureKind`）の自動検出: 未実装（依存: 対局評価。検出規則は対局結果の集計が決めてから定義する）。
+- 判定粒度（Fine・Medium・Coarse）の切り替え: 未実装（依存: 探索器の判定点の設定と、対局評価による粒度ごとの比較）。現在の探索器は Medium 相当の判定点（局面評価・深読み・実行）だけを持つ。
+- 学習型の難易度推定（learned estimator、teacher-derived）: 未実装（依存: 学習。固定の難易度表だけを使う）。
+- 技能表の学習型（learned skills）と A/B 比較の自動実行: 未実装（依存: 学習と対局評価）。既存の設定フラグ（`gate_tools`、`gate_execution`、`critical_enabled`、`fumble_enabled`）で、固定条件の A/B は組める。
+- キャラクター構成の既定表（高探索・低戦術などの型）: 未実装（依存: 対局評価で構成の効果を測る手順）。
+- 対局結果の多様性（Rating の分散、upset 率、compute の分散）: 未実装（依存: 対局評価と #323）。計測の集計部品だけを提供する。
+
 - #323 の詳細表示（技能シート、判定の分布、思考経路のタイムライン、同一局面の seed 探索）: 表示の実装は #323 の担当（依存先 #323、未実装）。対局ハーネスは結果と手数だけを残す。本探索器は `SkillCheckReport`（思考経路、判定、計算量、出目履歴）を出力するだけである。
 - 技能成長の学習への接続: 成長規則は関数として提供したが、対局結果から技能表を更新する処理はない（依存先 #335 の学習接続。専用 Issue 番号は未確定）。
 - 2 手読みの計算量: 深読みの計算量は合法手数で近似している（実際の応手数の合計ではない）。
 
 ## 検証
 
-- ビルド: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`cmake --build <build> --target pure_skill_check_test pure_skill_check_league_test`。
-- テスト: `ctest -R pure_skill_check`（`pure_skill_check_test`、`pure_skill_check_league_test`）。
+- ビルド: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`cmake --build <build> --target pure_skill_check_test pure_skill_check_league_test pure_skill_check_metrics_test`。
+- テスト: `ctest -R pure_skill_check`（`pure_skill_check_test`、`pure_skill_check_league_test`、`pure_skill_check_metrics_test`）。
 - JSON 風コメント: `python3 tools/check_json_comments.py --files <変更ファイル>`。

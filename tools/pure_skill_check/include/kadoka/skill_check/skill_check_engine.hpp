@@ -20,14 +20,14 @@ namespace kadoka::shogi::skill_check {
   "責務": { "SkillCheckReasonerConfig": "探索者の seed・技能表・判定規則・計算量予算・ゲートの有無を保持する" },
   "フィールド": {
     "seed": "ダイスの seed。同じ seed なら同じ出目列",
-    "skills": "技能表（既定は汎用技能すべて 50、暫定値 #335）",
+    "skills": "技能表（既定は汎用技能すべて 50、設定値 #335）",
     "rules": "判定規則と難易度表",
-    "node_budget": "1 手あたりの計算量（評価回数）の上限（暫定値、#335）。node_limit があれば小さい方を使う",
-    "critical_bonus_nodes": "致命判定で追加される計算量（暫定値、#335）",
+    "node_budget": "1 手あたりの計算量（評価回数）の上限（設定値、#335）。node_limit があれば小さい方を使う",
+    "critical_bonus_nodes": "致命判定で追加される計算量（設定値、#335）",
     "gate_tools": "false なら認知ツールをダイスなしで常に利用可能にする（研究用の A/B）",
     "gate_execution": "false なら実行判定を行わず、最善手をそのまま指す（研究用の A/B）"
   },
-  "補足": ["既定値はすべて Issue #335 の初期候補に基づく暫定値。実測後に定義する"]
+  "補足": ["既定値はすべて Issue #335 の初期候補に基づく設定値。実測後に定義する"]
 }
 */
 struct SkillCheckReasonerConfig {

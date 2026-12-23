@@ -28,7 +28,7 @@ namespace kadoka::shogi::skill_check {
   "引数": { "reference": "参照個体の名前（pure_skill_check_reasoner_v1 など）", "config": "探索器の設定" },
   "戻り値": { "participant": "config hash と ID を設定した個体" },
   "エラー": { "std::invalid_argument": "未知の参照個体名の場合（make_reasoner_config が拒否する）" },
-  "補足": ["技能表の既定値（50、暫定値 #335）と判定規則は hash に入る。学習で技能表が変われば ID も変わる（学習への接続は未実装、依存先 #335）"]
+  "補足": ["技能表の既定値（50、設定値 #335）と判定規則は hash に入る。学習で技能表が変われば ID も変わる（学習への接続は未実装、依存先 #335）"]
 }
 */
 [[nodiscard]] best::Participant make_skill_check_participant(std::string_view reference,

@@ -19,7 +19,7 @@ namespace {
 constexpr int kSkillMin = 0;
 constexpr int kSkillMax = 100;
 
-// 既定の技能値（Issue #335 の初期値候補に合わせた暫定値）
+// 既定の技能値（Issue #335 の初期値候補に合わせた設定値）
 constexpr int kDefaultSkillValue = 50;
 
 /*

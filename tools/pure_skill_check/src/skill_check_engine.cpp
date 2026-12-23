@@ -18,10 +18,10 @@ namespace kadoka::shogi::skill_check {
 
 namespace {
 
-// 終局（勝ち負け）の評価値（根視点の cp 換算。暫定値、#335）
+// 終局（勝ち負け）の評価値（根視点の cp 換算。設定値、#335）
 constexpr int kTerminalScore = 100000;
 
-// 深読みの難易度を決める合法手数の境界（暫定値、#335）
+// 深読みの難易度を決める合法手数の境界（設定値、#335）
 constexpr std::size_t kEasyMaxLegal = 10;
 constexpr std::size_t kNormalMaxLegal = 30;
 
@@ -132,7 +132,7 @@ std::string action_skill_for(const Position& position, const Move& move) {
   "責務": { "action_difficulty": "行動判定の難易度を、手の種類から決める" },
   "処理": ["駒打ちは Hard、成りと捕獲は Normal、それ以外は Easy"],
   "引数": { "skill": "action_skill_for が返した技能 id" },
-  "戻り値": { "difficulty": "難易度（暫定、#335）" }
+  "戻り値": { "difficulty": "難易度（設定、#335）" }
 }
 */
 Difficulty action_difficulty(const std::string& skill) {
@@ -371,7 +371,7 @@ SearchResult SkillCheckReasoner::search(const Position& position, const SearchLi
             }
         }
         if (!executed) {
-            // 全候補が失敗したときは、既定の安全側として最善手へ戻す（暫定、#335）
+            // 全候補が失敗したときは、既定の安全側として最善手へ戻す（設定、#335）
             chosen = order.front();
             stop_reason = "fallback";
         }

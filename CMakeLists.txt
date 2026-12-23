@@ -162,7 +162,8 @@ target_link_libraries(
 
 # { 責務: [kadoka_shogi_pure_skill_check: 技能判定（d100・技能表・難易度・成功/致命/失敗/ファンブル・認知ツールのゲート・知識状態・成長）と、それを使う探索器 pure_skill_check_reasoner_v1 を提供する（Issue #335）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_skill_check tools/pure_skill_check/src/skill_check.cpp
-                                          tools/pure_skill_check/src/skill_check_engine.cpp)
+                                          tools/pure_skill_check/src/skill_check_engine.cpp
+                                          tools/pure_skill_check/src/skill_check_metrics.cpp)
 set_target_properties(kadoka_shogi_pure_skill_check PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_dependencies(kadoka_shogi_pure_skill_check kadoka_rule_check)
 target_include_directories(kadoka_shogi_pure_skill_check
@@ -836,6 +837,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_skill_check_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_skill_check_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_skill_check_metrics_test: 技能判定の計測（区分別件数と率、1 手あたりの判定数、ラベル分布のエントロピー、失敗の種類の名前）を検証する（Issue #335）], 依存: [kadoka_shogi_pure_skill_check] }
+  add_executable(pure_skill_check_metrics_test tests/pure_skill_check_metrics_test.cpp)
+  target_link_libraries(pure_skill_check_metrics_test PRIVATE kadoka_shogi_pure_skill_check)
+  add_test(NAME pure_skill_check_metrics_test COMMAND pure_skill_check_metrics_test)
+  if(MSVC)
+    target_compile_options(pure_skill_check_metrics_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_skill_check_metrics_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [pure_skill_check_league_test: 技能判定探索器の Registry 登録、リーグ 1 局以上の対局、固定 seed の再現を検証する（Issue #335）], 依存: [kadoka_shogi_pure_skill_check_league] }
