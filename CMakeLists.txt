@@ -335,6 +335,12 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_forgetting_replay: 過去sampleの忘却指標から優先再学習の対象を選ぶ], 依存: [] }
+add_library(kadoka_shogi_forgetting_replay tools/forgetting_replay/src/forgetting_replay.cpp)
+
+target_include_directories(kadoka_shogi_forgetting_replay
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/forgetting_replay/include)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -403,6 +409,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
   target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+
+  # { 責務: [kadoka_forgetting_replay_test: 忘却指標の算出と優先順と入力検証を確かめる], 依存: [kadoka_shogi_forgetting_replay] }
+  add_executable(kadoka_forgetting_replay_test tests/kadoka_forgetting_replay_test.cpp)
+  target_link_libraries(kadoka_forgetting_replay_test PRIVATE kadoka_shogi_forgetting_replay)
+  add_test(NAME kadoka_forgetting_replay_test COMMAND kadoka_forgetting_replay_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
