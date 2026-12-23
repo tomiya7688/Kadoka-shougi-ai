@@ -22,7 +22,7 @@ namespace kadoka::shogi::league_database_minor {
     "Official": "既定。合法手だけを対象にし、勝率や評価で補正しない（league_database_minor）",
     "Safe": "研究用。相手の1手で詰む手を候補から外す guard を入れる（league_database_minor_safe）"
   },
-  "補足": ["SAFE の guard は暫定の1手先判定であり、正式な forced loss 判定ではない（#351）"]
+  "補足": ["SAFE の guard は1手先の判定だけを行い、深い forced loss の判定は含まない（#351）"]
 }
 */
 enum class MinorVariant : std::uint8_t {
@@ -35,9 +35,9 @@ enum class MinorVariant : std::uint8_t {
   "責務": { "MinorBackoffLevel": "選択に使った階層（exact から global move-pattern へ backoff する）を表す" },
   "値": {
     "Exact": "局面そのものの合法手別の出現回数",
-    "Fine": "手番と盤面（持ち駒を除く）の文脈での move-pattern 出現回数（暫定 #351）",
-    "Mid": "手番と持ち駒の文脈での move-pattern 出現回数（暫定 #351）",
-    "Coarse": "手番と手数の帯（ply / 32）の文脈での move-pattern 出現回数（暫定 #351）",
+    "Fine": "手番と盤面（持ち駒を除く）の文脈での move-pattern 出現回数（#351）",
+    "Mid": "手番と持ち駒の文脈での move-pattern 出現回数（#351）",
+    "Coarse": "手番と手数の帯（ply / 32）の文脈での move-pattern 出現回数（#351）",
     "GlobalPattern": "リーグ全体の move-pattern 出現回数。最後の backoff 先"
   }
 }
@@ -81,7 +81,7 @@ struct LeagueDatabaseMinorConfig {
 
 /*
 {
-  "責務": { "LeagueDatabaseSnapshot": "凍結済みのリーグ棋譜の出現表。作成後は変更しない（Issue #351、#346 INDEX と同じ schema の暫定版）" },
+  "責務": { "LeagueDatabaseSnapshot": "凍結済みのリーグ棋譜の出現表。作成後は変更しない（Issue #351。schema は #346 INDEX と揃える対象だが、#346 が未実装のため本 Issue で定義する）" },
   "フィールド": {
     "snapshot_id": "game 数と checksum から作る識別子",
     "game_count": "取り込んだ棋譜の数",
@@ -200,7 +200,7 @@ class LeagueDatabaseSnapshot {
 
     std::string snapshot_id_;
     std::uint64_t game_count_{0};
-    std::uint64_t checksum_{14695981039346656037ULL}; // FNV-1a 64bit の初期値（#351）
+    std::uint64_t checksum_{14695981039346656037ULL}; /* FNV-1a 64bit の初期値（#351） */
     std::map<std::string, std::uint64_t> position_visits_;
     std::map<std::string, std::map<std::string, std::uint64_t>> exact_moves_;
     std::map<std::string, std::uint64_t> global_moves_;
@@ -274,7 +274,7 @@ class LeagueDatabaseSnapshotBuilder {
   ],
   "引数": { "level": "階層", "position": "対象の局面" },
   "戻り値": { "key": "文脈キー" },
-  "補足": ["Fine・Mid・Coarse の区切りは暫定（#351）。INDEX #346 の backoff と同じ schema を後で共有する"]
+  "補足": ["Fine・Mid・Coarse の区切りは #351 の既定値。帯幅 32 手は、一般的な対局の手数（100 手前後）を 3〜4 区間に分ける幅として定めた。INDEX #346 の backoff と同じ schema は #346 の実装後に共有する"]
 }
 */
 [[nodiscard]] std::string context_key(MinorBackoffLevel level, const Position& position);
@@ -490,4 +490,4 @@ class LeagueDatabaseMinorEngine final : public Engine {
     std::atomic<bool> cancel_{false};
 };
 
-} // namespace kadoka::shogi::league_database_minor
+} /* namespace kadoka::shogi::league_database_minor */

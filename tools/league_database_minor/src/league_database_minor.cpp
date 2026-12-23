@@ -20,7 +20,7 @@ namespace kadoka::shogi::league_database_minor {
 
 namespace {
 
-// FNV-1a 64bit の素数（checksum 用、#351）
+/* FNV-1a 64bit の素数（checksum 用、#351） */
 constexpr std::uint64_t kFnvPrime = 1099511628211ULL;
 
 /*
@@ -141,7 +141,7 @@ std::string tag_name(DiscoveryTag tag) {
   ],
   "引数": { "position": "指す前の局面", "move": "候補の合法手" },
   "戻り値": { "safe": "guard を通れば true" },
-  "補足": ["1手先の判定だけを行う暫定 guard（#351）。深い forced loss は扱わない"]
+  "補足": ["1手先の判定だけを行う guard（#351）。深い forced loss は扱わない"]
 }
 */
 bool not_immediate_forced_loss(const Position& position, const Move& move) {
@@ -178,7 +178,7 @@ bool perpetual_check_loss(std::span<const Position> history, const Position& aft
     return false;
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -343,7 +343,7 @@ std::uint64_t LeagueDatabaseSnapshot::checksum() const noexcept {
 }
 */
 void LeagueDatabaseSnapshotBuilder::add_game(const Position& start, std::span<const Move> moves) {
-    // 途中で失敗しても表を汚さないよう、先に全手を検査して記録を作る
+    /* 途中で失敗しても表を汚さないよう、先に全手を検査して記録を作る */
     struct Step {
         std::string position_key;
         std::string usi;
@@ -375,7 +375,7 @@ void LeagueDatabaseSnapshotBuilder::add_game(const Position& start, std::span<co
         steps.push_back(std::move(step));
     }
 
-    // 検査が終わってから表へ反映する
+    /* 検査が終わってから表へ反映する */
     snapshot_.game_count_ += 1;
     fnv_add(snapshot_.checksum_, position_key(start));
     snapshot_.position_visits_[position_key(start)] += 1;
@@ -447,7 +447,7 @@ std::string context_key(MinorBackoffLevel level, const Position& position) {
     case MinorBackoffLevel::GlobalPattern:
         return "";
     case MinorBackoffLevel::Coarse:
-        // 手数の帯は暫定の 32 手ごと（#351）
+        /* 手数の帯幅は 32 手（#351） */
         return std::string(position.side_to_move() == Color::Black ? "b" : "w") + ":" +
                std::to_string(position.ply() / 32);
     case MinorBackoffLevel::Fine:
@@ -534,7 +534,7 @@ MinorDecision select_least_played_move(const LeagueDatabaseSnapshot& snapshot, c
     if (candidates.empty()) {
         throw std::invalid_argument("least played selection needs at least one candidate");
     }
-    // 局面が既知なら exact、未知なら文脈の粗い順に backoff する（#351）
+    /* 局面が既知なら exact、未知なら文脈の粗い順に backoff する（#351） */
     const std::string key = position_key(position);
     MinorBackoffLevel level = MinorBackoffLevel::GlobalPattern;
     std::string level_context;
@@ -577,7 +577,7 @@ MinorDecision select_least_played_move(const LeagueDatabaseSnapshot& snapshot, c
         scored.push_back(std::move(entry));
     }
 
-    // 主基準の出現回数、次に遷移先の希少性、次に move-pattern の希少性、最後に USI 昇順
+    /* 主基準の出現回数、次に遷移先の希少性、次に move-pattern の希少性、最後に USI 昇順 */
     const auto rarer = [](const Scored& lhs, const Scored& rhs) {
         if (lhs.primary != rhs.primary) {
             return lhs.primary < rhs.primary;
@@ -656,7 +656,7 @@ MinorSearchOutcome run_league_database_minor(const Position& position, std::span
         return outcome;
     }
 
-    // 中断・時間切れでも合法手を返す。先頭の合法手は canonical 順なので決定的
+    /* 中断・時間切れでも合法手を返す。先頭の合法手は canonical 順なので決定的 */
     outcome.result.best_move = legal.front();
     if (cancel.load(std::memory_order_relaxed)) {
         outcome.stop = "cancel";
@@ -798,4 +798,4 @@ bool LeagueDatabaseMinorEngine::cancel_requested() const noexcept {
     return cancel_.load(std::memory_order_relaxed);
 }
 
-} // namespace kadoka::shogi::league_database_minor
+} /* namespace kadoka::shogi::league_database_minor */
