@@ -42,6 +42,7 @@
 | [合法手生成](specifications/LEGAL_MOVE_GENERATION.md)                             | 玉の安全性を扱う合法手生成層と打ち歩詰め                        |
 | [千日手の裁定](specifications/REPETITION_ADJUDICATION.md)                          | 同一局面の定義と連続王手による千日手の判定                       |
 | [局面の評価項目コマンド](specifications/POSITION_METRICS_V1.md)                         | SFEN 1行から駒損・玉の安全度を整数で出す外部コマンド               |
+| [攻撃性能 Metrics v1](specifications/ATTACK_METRICS_V1.md)                           | 詰み発見率・勝ち切り率・寄せ手数などを対局記録から集計する指標           |
 | [持将棋と入玉宣言の裁定](specifications/IMPASSE_ADJUDICATION.md)                        | 入玉宣言、点数による裁定、500手の持将棋                       |
 | [対局結果契約](specifications/GAME_OUTCOME.md)                                     | 結果（result）と理由（reason）を分けた `GameOutcome` の値  |
 | [対局時計と時間切れ負け](specifications/MATCH_CLOCK.md)                                 | 公式の対局時計と時間切れの扱い                             |
