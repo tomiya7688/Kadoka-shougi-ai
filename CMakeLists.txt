@@ -476,6 +476,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_learned_compute: 観測値から停止・深読み・枝展開を選ぶ学習可能な線形softmax方策を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_learned_compute tools/learned_compute/src/compute_policy.cpp)
+
+target_include_directories(kadoka_shogi_learned_compute PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/learned_compute/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_learned_compute_policy_test: 正規化・不正入力・学習方向・文脈ごとの選択を検証する], 依存: [kadoka_shogi_learned_compute] }
+  add_executable(kadoka_learned_compute_policy_test tests/learned_compute_policy_test.cpp)
+  target_link_libraries(kadoka_learned_compute_policy_test PRIVATE kadoka_shogi_learned_compute)
+  add_test(NAME kadoka_learned_compute_policy_test COMMAND kadoka_learned_compute_policy_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
