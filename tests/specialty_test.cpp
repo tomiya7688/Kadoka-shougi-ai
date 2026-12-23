@@ -905,7 +905,7 @@ void test_fear_horizon() {
 
 // {
 //   責務: [test_flow_meter: 流砂の番人の流れメーターの係数検査・駒取り/王手による更新・減衰・範囲・初期化を検証する],
-//   処理: [1: 係数の範囲外を拒否することを確かめる] [2: 駒取りと王手で手番側の符号つきの値になることを確かめる] [3: 寄与のない手で減衰だけが働くことを確かめる] [4: 多数の駒取りでも値が [-1,1] に収まることを確かめる] [5: 対局開始で初期化されることを確かめる],
+//   処理: [1: 係数の範囲外を拒否することを確かめる] [2: 駒取りと王手で手番側の符号つきの値になることを確かめる] [3: 寄与のない手で減衰だけが働くことを確かめる] [4: 多数の駒取りでも値が [-1,1] に収まることを確かめる] [5: 成りの手で promotion_weight のみが寄与することを確かめる] [6: 後手の王手で符号を反転した check_weight になることを確かめる] [7: 後手の連続駒取りで値が -1 未満にならないことを確かめる] [8: 対局開始で初期化されることを確かめる],
 //   引数: [],
 //   戻り値: [],
 //   副作用: [なし],
@@ -968,6 +968,36 @@ void test_flow_meter() {
     for (int i = 0; i < 60; ++i)
         many.on_transition(black_capture, black_take, black_after);
     require(many.value <= 1.0 && many.value > 0.9, "repeated captures must stay within [-1,1] and approach 1");
+
+    // 先手の成り: 寄与は promotion_weight のみ（駒取りでも王手でもない）
+    const Position black_pawn = Position::from_sfen("k8/9/9/4P4/9/9/9/9/8K b - 1");
+    Move black_promote = move_of(5, 4, 5, 3);
+    black_promote.promote = true;
+    FlowMeterV0 promoting;
+    promoting.on_game_start(black_pawn);
+    promoting.on_transition(black_pawn, black_promote, black_pawn.after_move(black_promote));
+    require(std::fabs(promoting.value - 0.1) < tolerance, "black promotion must give promotion_weight only");
+    require(promoting.event_count == 1 && promoting.last_event_ply == 0, "promotion must count one event at ply 0");
+
+    // 後手の王手: 寄与は符号を反転した check_weight のみ（value は負になる）
+    const Position white_check = Position::from_sfen("k8/9/9/9/r8/9/9/9/8K w - 1");
+    const Move white_checking = move_of(9, 5, 1, 5);
+    FlowMeterV0 white_checks;
+    white_checks.on_game_start(white_check);
+    white_checks.on_transition(white_check, white_checking, white_check.after_move(white_checking));
+    require(std::fabs(white_checks.value + 0.15) < tolerance, "white check must give negative check_weight");
+    require(white_checks.value < 0.0 && white_checks.event_count == 1, "white check must make the flow negative");
+
+    // 後手の連続駒取り: value は -1 に近づくが、どの手でも -1 未満にはならない
+    FlowMeterV0 white_many;
+    white_many.on_game_start(white_capture);
+    double lowest = 0.0;
+    for (int i = 0; i < 60; ++i) {
+        white_many.on_transition(white_capture, white_take, white_after);
+        lowest = std::min(lowest, white_many.value);
+    }
+    require(lowest >= -1.0 && white_many.value < -0.9,
+            "repeated white captures must stay within [-1,1] and approach -1");
 
     // 対局開始で初期化される
     meter.on_game_start(black_capture);
