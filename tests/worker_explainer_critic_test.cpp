@@ -548,6 +548,74 @@ void test_counterexample_memory_counts() {
 }
 
 /* {
+  "責務": "test_counterexample_memory_jsonl_round_trip: 反例記憶の JSON Lines が往復で同じ文字列になり、不正な行を拒否することを確かめる",
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば std::runtime_error"
+} */
+void test_counterexample_memory_jsonl_round_trip() {
+    CounterexampleMemory memory;
+    FailureRecord first;
+    first.pattern_key = "p";
+    first.move = "7g7f";
+    first.kind = FailureKind::WrongMovePersuasiveReason;
+    first.refutation_line = "相手は「6c6d」で \"反撃\"\n\t";
+    first.final_result = "rejected_to_worker";
+    memory.add(first);
+    memory.add(first);
+    FailureRecord second = first;
+    second.move = "2g2f";
+    second.kind = FailureKind::DebateLoop;
+    memory.add(second);
+
+    const std::string text = memory.to_jsonl();
+    require(!text.empty() && text.back() == '\n', "各行は改行で終わるはず");
+    const CounterexampleMemory restored = CounterexampleMemory::from_jsonl(text);
+    require(restored.size() == 2, "種類数が往復で一致するはず");
+    require(restored.count("p", "7g7f") == 2, "件数が往復で一致するはず");
+    require(restored.count("p", "2g2f") == 1, "別の手の件数が往復で一致するはず");
+    require(restored.to_jsonl() == text, "書いて読み直しても同じ文字列になるはず");
+    require(CounterexampleMemory::from_jsonl("").size() == 0, "空の文字列は空の記憶になるはず");
+    require(CounterexampleMemory().to_jsonl().empty(), "空の記憶は空の文字列になるはず");
+
+    const std::string kind_name(to_string(FailureKind::DebateLoop));
+    const std::string prefix = "{\"pattern_key\":\"p\",\"move\":\"m\",\"kind\":\"" + kind_name + "\",";
+    const std::string tail = "\"refutation_line\":\"\",\"counterexample\":\"\",\"final_result\":\"\"";
+    const std::string valid = prefix + tail + ",\"count\":1}\n";
+    require(CounterexampleMemory::from_jsonl(valid).count("p", "m") == 1, "正しい1行は読めるはず");
+    require(CounterexampleMemory::from_jsonl("\n" + valid + "\n").size() == 1, "空行は読み飛ばすはず");
+
+    const std::vector<std::string> rejected_inputs = {
+        prefix + tail + "}\n",                             // count の欠落
+        prefix + tail + ",\"count\":0}\n",                 // 件数が1未満
+        prefix + tail + ",\"count\":\"1\"}\n",             // 件数が文字列
+        prefix + tail + ",\"count\":01}\n",                // 先頭が0の件数
+        prefix + tail + ",\"count\":1,\"extra\":\"x\"}\n", // 未知のキー
+        prefix + tail + ",\"count\":1}x\n",                // 末尾の余分な文字
+        prefix +
+            "\"refutation_line\":\"\\q\",\"counterexample\":\"\",\"final_result\":\"\",\"count\":1}\n", // 未知のエスケープ
+        prefix +
+            "\"refutation_line\":\"\x01\",\"counterexample\":\"\",\"final_result\":\"\",\"count\":1}\n", // 制御文字
+        prefix + "\"move\":\"m\"," + tail + ",\"count\":1}\n", // キーの重複
+        "{\"pattern_key\":\"\",\"move\":\"m\",\"kind\":\"" + kind_name + "\"," + tail +
+            ",\"count\":1}\n", // 空の局面パターン
+        "{\"pattern_key\":\"p\",\"move\":\"m\",\"kind\":\"Bogus\"," + tail + ",\"count\":1}\n", // 未知の分類
+        valid + valid,          // 同じ（パターン, 手）の重複
+        "{\"pattern_key\":\"p", // 途中で終わる
+    };
+    for (const auto& input : rejected_inputs) {
+        bool rejected = false;
+        try {
+            [[maybe_unused]] const auto parsed = CounterexampleMemory::from_jsonl(input);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "不正な反例記憶の行は拒否するはず: " + input);
+    }
+}
+
+/* {
   "責務": "test_claim_tools_and_json: 道具の並びが空でないこと、#323 用 JSON が引用符を escape することを確かめる",
   "引数": {},
   "戻り値": "なし",
@@ -610,6 +678,7 @@ int main() {
         {"distilled_fast_path_uses_threshold", test_distilled_fast_path_uses_threshold},
         {"critic_pool_separates_held_out", test_critic_pool_separates_held_out},
         {"counterexample_memory_counts", test_counterexample_memory_counts},
+        {"counterexample_memory_jsonl_round_trip", test_counterexample_memory_jsonl_round_trip},
         {"claim_tools_and_json", test_claim_tools_and_json},
         {"invalid_construction_is_rejected", test_invalid_construction_is_rejected},
     };

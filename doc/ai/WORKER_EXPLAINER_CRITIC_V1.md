@@ -1,8 +1,8 @@
 # Worker–Explainer–Critic v1
 
 - 目的: 1手の採用を Worker（候補手）、Explainer（根拠）、Critic（反証）の3役割へ分け、「その手が反対尋問に耐える根拠を示せるか」を採用条件にする討論制御の契約と実装の状況を定めます（Issue #332）。
-- 状態: v1 部分実装（Issue #332）。契約・討論制御・反例記憶・Critic選択・記録は実装とテストがあります。学習ループ、具体的な検証道具、蒸留の学習、画面表示は未実装です（後述の対応表）。
-- 最終確認日: 2026-12-20
+- 状態: v1 部分実装（Issue #332）。契約・討論制御・反例記憶（JSON Lines の保存と復元を含む）・Critic選択・記録は実装とテストがあります。学習ループ、具体的な検証道具、蒸留の学習、対局による評価、画面表示は未実装です（依存先は後述の対応表）。
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -26,12 +26,12 @@ Worker が候補手を1つ出し、Explainer がその手を擁護する説明�
 
 | 境界 | 役割 | v1 の実装 |
 | --- | --- | --- |
-| `WorkerPolicy` | 候補手を出す | 契約のみ。実体は呼び出し側（学習済みモデルや探索） |
-| `ExplainerPolicy` | 説明と claim を作る | 契約のみ |
-| `CriticPolicy` | 反証と判定を返す | 契約のみ |
-| `ClaimVerifier` | claim を道具で確かめる | 契約のみ。CoreRuleCheck などの実体は未実装 |
+| `WorkerPolicy` | 候補手を出す | 契約のみ。実体は呼び出し側（学習済みモデルや探索）。未実装（依存: 学習済み Worker、探索） |
+| `ExplainerPolicy` | 説明と claim を作る | 契約のみ。未実装（依存: 学習済み Explainer、探索） |
+| `CriticPolicy` | 反証と判定を返す | 契約のみ。未実装（依存: 学習済み Critic） |
+| `ClaimVerifier` | claim を道具で確かめる | 契約のみ。CoreRuleCheck などの実体は未実装（依存: Core、探索、教師エンジン） |
 | `DebateController` | 上限・予算・突き返し先・fallback を決める | 実装済み |
-| `CounterexampleMemory` | 反例を（局面パターン, 手）で保存する | 実装済み（メモリ内のみ。永続化は未実装） |
+| `CounterexampleMemory` | 反例を（局面パターン, 手）で保存する | 実装済み（メモリ内と JSON Lines の保存・復元。保存先のファイル管理は未実装） |
 | `CriticPool` | 過去世代と held-out の Critic を分けて選ぶ | 選択規則のみ実装 |
 
 ## 役割の契約
@@ -89,7 +89,15 @@ claim は種類（`ClaimKind`）ごとに、使う検証道具の並びが決ま
 
 - 記憶するのは手の反証（MoveFlaw）だけです。説明の突き返しは記録に残しますが、手の除外には使いません。
 - 同じ（局面パターン, 手）は件数を増やし、最初の反証を残します。
-- `DistilledFastPath` は、件数が閾値以上の反証手を事前に除外して1ラウンドだけ討論する高速経路です。これは反例の蒸留にあたりますが、学習で Worker や受理ヘッドを作るものではありません（未実装。後述）。
+- `DistilledFastPath` は、件数が閾値以上の反証手を事前に除外して1ラウンドだけ討論する高速経路です。これは反例の蒸留にあたりますが、学習で Worker や受理ヘッドを作るものではありません（学習による蒸留は未実装。依存: 学習基盤）。
+
+### 反例記憶の保存形式（JSON Lines）
+
+- 形式は JSON Lines（1件1行、改行で終わる）に決めました。`CounterexampleMemory::to_jsonl` が書き出し、`CounterexampleMemory::from_jsonl` が読み戻します。
+- 1行のキーは `pattern_key`・`move`・`kind`（失敗分類の表示名）・`refutation_line`・`counterexample`・`final_result`・`count` の7つで、過不足なく1回ずつ現れなければなりません。値は文字列か、先頭に0を置かない非負整数だけです。
+- 空行は読み飛ばします。件数は1以上、局面パターンと手は空でないことが必要です。同じ（パターン, 手）の重複、未知の分類名、未知のキー、制御文字、サロゲートは拒否します（`std::invalid_argument`）。
+- 行の並びは（パターン, 手）の順で決まるため、同じ記憶からは同じ文字列ができます。
+- 保存先のファイルの場所、読み書きの排他、世代をまたぐ統合は未実装です（呼び出し側の仕事。依存: 学習基盤の保存規則）。
 
 ## Critic の選択（historical / held-out）
 
@@ -112,28 +120,28 @@ claim は種類（`ClaimKind`）ごとに、使う検証道具の並びが決ま
 | 完了条件 | 状態 | 実装場所 / テスト |
 | --- | --- | --- |
 | role contracts | 実装 | `WorkerPolicy`・`ExplainerPolicy`・`CriticPolicy` / テスト `kadoka_wec_test` |
-| explanation representation interface | 部分（契約のみ） | `Explanation`・`RepresentationKind`。各表現の生成と検証は未実装 |
+| explanation representation interface | 部分（契約のみ） | `Explanation`・`RepresentationKind`。各表現の生成と検証は未実装（依存: Core の局面表現、探索器） |
 | explanation vs move rejection | 実装 | `DebateController::decide`（突き返し先と失敗分類）/ テスト |
-| claim grounding/verification | 部分 | `tools_for`・`aggregate_claim_status`・必須 claim の強制。道具の実体（TacticalSolver など）は未実装 |
-| adversarial training loop | 未実装 | 学習ループは無し。反例の保存先（`CounterexampleMemory`）のみ |
-| historical/held-out critics | 部分 | `CriticPool`（選択規則）/ テスト。学習中の使い方は未実装 |
-| counterexample memory | 実装 | `CounterexampleMemory`・再利用 / テスト。永続化は未実装 |
-| deadline/fallback | 実装 | 計算予算と `FallbackBestSoFar` / テスト。壁時計の期限は未実装 |
-| distillation | 部分 | `DistilledFastPath`（反例表の閾値）/ テスト。学習による蒸留は未実装 |
-| Pure/Reference | 部分 | `make_pure_reference_config`・`kPureReferenceName`。対局による評価は未実施 |
-| #323 integration | 部分 | `DebateTrace`・`trace_to_json`。画面表示は #323 側 |
+| claim grounding/verification | 部分 | `tools_for`・`aggregate_claim_status`・必須 claim の強制。道具の実体（TacticalSolver など）は未実装（依存: Core、探索器、教師エンジン） |
+| adversarial training loop | 未実装（依存: 学習基盤、対局による評価） | 学習ループは無し。反例の保存先（`CounterexampleMemory`）のみ |
+| historical/held-out critics | 部分 | `CriticPool`（選択規則）/ テスト。学習中の使い方は未実装（依存: 学習基盤） |
+| counterexample memory | 実装 | `CounterexampleMemory`・再利用・JSON Lines の保存と復元 / テスト。保存先のファイル管理は未実装（依存: 学習基盤の保存規則） |
+| deadline/fallback | 実装 | 計算予算と `FallbackBestSoFar` / テスト。壁時計の期限は採らない（計算予算で決定的に止める） |
+| distillation | 部分 | `DistilledFastPath`（反例表の閾値）/ テスト。学習による蒸留は未実装（依存: 学習基盤） |
+| Pure/Reference | 部分 | `make_pure_reference_config`・`kPureReferenceName`。対局による評価は未実施（依存: 対局評価基盤） |
+| #323 integration | 部分 | `DebateTrace`・`trace_to_json`。画面表示は未実装（依存: #323 の表示側） |
 
 ## 未解決事項
 
 - Issue 本文の基本ループ図では「根拠を作れない」は Worker へ戻すとあり、「Explanation Reject は Explainer へ戻す」とは一致しない箇所があります。v1 は図に従い、根拠を作れない手を Worker へ戻します。
 - 具体的な検証道具（TacticalSolver、CoreRuleCheck など）の実装と、その結果の信頼性を決める必要があります。
 - 学習ループ（frozen snapshot、held-out の使い方、共適応の防止）は別の作業です。
-- 反例記憶の永続化の形式は未定です。
+- 反例記憶の保存先（ファイルの場所、排他、世代の統合）は未定です。保存形式は JSON Lines に決めました（上記）。
 - 計算予算の単位（ノード数か、時間か）と、壁時計の期限を併用するかは未定です。
 
 ## 検証
 
-- `kadoka_wec_test`: 14件（説明と手の突き返しの区別、上限での停止、予算での fallback、反例の記憶と再利用、言語だけの根拠の不採用、held-out の分離、JSON の escape など）。
+- `kadoka_wec_test`: 15件（説明と手の突き返しの区別、上限での停止、予算での fallback、反例の記憶と再利用、反例記憶の JSON Lines の往復と不正な行の拒否、言語だけの根拠の不採用、held-out の分離、JSON の escape など）。
 - `python3 tools/check_json_comments.py --files <変更ファイル>` で、変更したC++のJSON風コメントを検査します。
 
 ## 退けた案

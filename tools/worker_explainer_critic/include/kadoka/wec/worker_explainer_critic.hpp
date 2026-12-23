@@ -366,6 +366,25 @@ class CounterexampleMemory {
     } */
     [[nodiscard]] std::size_t size() const;
 
+    /* {
+      "責務": "to_jsonl: 保存中の反例記憶を JSON Lines（1件1行、キー順は決定的）にする",
+      "処理": "（パターン, 手）の順に1件ずつ、キーは pattern_key・move・kind・refutation_line・counterexample・final_result・count の7つ",
+      "戻り値": "各行が1件の JSON オブジェクトで、各行の末尾は改行。記憶が空なら空文字列",
+      "副作用": "なし",
+      "エラー": "なし"
+    } */
+    [[nodiscard]] std::string to_jsonl() const;
+
+    /* {
+      "責務": "from_jsonl: to_jsonl の形式を厳格に読み、反例記憶を復元する",
+      "処理": "空行は読み飛ばす。各行は上の7つのキーが過不足なく1回ずつ現れる JSON オブジェクトでなければならない。同じ（パターン, 手）が2回現れたら拒否する",
+      "引数": { "text": "JSON Lines の文字列" },
+      "戻り値": "復元した反例記憶",
+      "副作用": "なし",
+      "エラー": "std::invalid_argument: 形式が不正、キーの過不足、分類名が未知、件数が1未満、局面パターンか手が空、同じ（パターン, 手）の重複がある場合"
+    } */
+    [[nodiscard]] static CounterexampleMemory from_jsonl(std::string_view text);
+
   private:
     struct Entry {
         FailureRecord first;

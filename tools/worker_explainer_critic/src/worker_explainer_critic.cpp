@@ -2,7 +2,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <limits>
+#include <map>
+#include <set>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace kadoka::wec {
@@ -95,6 +100,314 @@ std::string failure_kind_array(const std::vector<FailureKind>& failures) {
     for (const FailureKind kind : failures)
         names.emplace_back(to_string(kind));
     return json_string_array(names);
+}
+
+/* {
+  "責務": "failure_kind_from_name: 表示名から失敗分類を復元する。to_string(FailureKind) の逆変換",
+  "引数": { "name": "表示名" },
+  "戻り値": "失敗分類",
+  "副作用": "なし",
+  "エラー": "std::invalid_argument: 既知の表示名でない場合"
+} */
+FailureKind failure_kind_from_name(const std::string_view name) {
+    for (int value = static_cast<int>(FailureKind::WorkerUnjustifiable);
+         value <= static_cast<int>(FailureKind::LatentRationaleCollapse); ++value) {
+        const auto kind = static_cast<FailureKind>(value);
+        if (to_string(kind) == name)
+            return kind;
+    }
+    throw std::invalid_argument("未知の失敗分類です");
+}
+
+/* {
+  "責務": "append_utf8: Unicode の符号位置を UTF-8 の byte 列として末尾へ足す",
+  "引数": { "out": "追加先の文字列", "code_point": "符号位置（サロゲートを除く BMP の値）" },
+  "戻り値": "なし",
+  "副作用": "out へ追記する",
+  "エラー": "なし"
+} */
+void append_utf8(std::string& out, const std::uint32_t code_point) {
+    if (code_point < 0x80) {
+        out += static_cast<char>(code_point);
+    } else if (code_point < 0x800) {
+        out += static_cast<char>(0xC0 | (code_point >> 6));
+        out += static_cast<char>(0x80 | (code_point & 0x3F));
+    } else {
+        out += static_cast<char>(0xE0 | (code_point >> 12));
+        out += static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
+        out += static_cast<char>(0x80 | (code_point & 0x3F));
+    }
+}
+
+/* {
+  "責務": "JsonScalar: 平らな JSON オブジェクトの値（文字列か非負整数）を保持する",
+  "フィールド": { "is_number": "非負整数なら true", "text": "文字列の中身、または整数の数字列" }
+} */
+struct JsonScalar {
+    bool is_number = false;
+    std::string text;
+};
+
+/* {
+  "責務": "FlatJsonLineParser: 1行の平らな JSON オブジェクト（値は文字列か非負整数のみ）を厳格に読む",
+  "処理": "前後の空白を許す。キーの重複、未対応の値、末尾の余分な文字、制御文字を含む文字列を拒否する",
+  "フィールド": { "line_": "読む対象の1行", "pos_": "読み位置" }
+} */
+class FlatJsonLineParser {
+  public:
+    /* {
+      "責務": "FlatJsonLineParser: 読む対象の1行を受け取る",
+      "引数": { "line": "1行の JSON 文字列（呼び出し中は有効であること）" },
+      "戻り値": "パーサ",
+      "副作用": "なし",
+      "エラー": "なし"
+    } */
+    explicit FlatJsonLineParser(const std::string_view line) : line_(line) {}
+
+    /* {
+      "責務": "parse: 1行を読み、キーから値への対応を返す",
+      "戻り値": "キーと値の対応",
+      "副作用": "読み位置を進める",
+      "エラー": "std::invalid_argument: 形式が不正な場合"
+    } */
+    std::map<std::string, JsonScalar> parse() {
+        std::map<std::string, JsonScalar> object;
+        skip_spaces();
+        expect('{');
+        skip_spaces();
+        if (peek() == '}') {
+            ++pos_;
+        } else {
+            while (true) {
+                std::string key = parse_string();
+                skip_spaces();
+                expect(':');
+                skip_spaces();
+                JsonScalar value = parse_scalar();
+                if (object.find(key) != object.end())
+                    throw std::invalid_argument("JSON のキーが重複しています");
+                object.emplace(std::move(key), std::move(value));
+                skip_spaces();
+                const char separator = next();
+                if (separator == '}')
+                    break;
+                if (separator != ',')
+                    throw std::invalid_argument("JSON の区切りが不正です");
+                skip_spaces();
+            }
+        }
+        skip_spaces();
+        if (pos_ != line_.size())
+            throw std::invalid_argument("JSON の末尾に余分な文字があります");
+        return object;
+    }
+
+  private:
+    /* {
+      "責務": "peek: 現在位置の文字を見る。末端では NUL 文字を返す",
+      "戻り値": "現在位置の文字、または末端の NUL 文字",
+      "副作用": "なし",
+      "エラー": "なし"
+    } */
+    [[nodiscard]] char peek() const {
+        return pos_ < line_.size() ? line_[pos_] : '\0';
+    }
+
+    /* {
+      "責務": "next: 現在位置の文字を1つ読み、位置を進める",
+      "戻り値": "読んだ文字",
+      "副作用": "読み位置を1つ進める",
+      "エラー": "std::invalid_argument: 末端を越えて読もうとした場合"
+    } */
+    char next() {
+        if (pos_ >= line_.size())
+            throw std::invalid_argument("JSON が途中で終わっています");
+        return line_[pos_++];
+    }
+
+    /* {
+      "責務": "expect: 次の文字が指定の記号であることを確かめて読み進める",
+      "引数": { "symbol": "期待する記号" },
+      "戻り値": "なし",
+      "副作用": "読み位置を進める",
+      "エラー": "std::invalid_argument: 記号が違う場合"
+    } */
+    void expect(const char symbol) {
+        if (next() != symbol)
+            throw std::invalid_argument("JSON の記号が不正です");
+    }
+
+    /* {
+      "責務": "skip_spaces: 空白と改行の類を読み飛ばす",
+      "戻り値": "なし",
+      "副作用": "読み位置を進める",
+      "エラー": "なし"
+    } */
+    void skip_spaces() {
+        while (pos_ < line_.size() && (line_[pos_] == ' ' || line_[pos_] == '\t' || line_[pos_] == '\r'))
+            ++pos_;
+    }
+
+    /* {
+      "責務": "parse_string: 二重引用符で囲まれた JSON 文字列を読み、エスケープを戻す",
+      "戻り値": "文字列の中身（UTF-8）",
+      "副作用": "読み位置を進める",
+      "エラー": "std::invalid_argument: 閉じていない、制御文字がある、未知のエスケープ、サロゲートの場合"
+    } */
+    std::string parse_string() {
+        expect('"');
+        std::string out;
+        while (true) {
+            const char c = next();
+            if (c == '"')
+                return out;
+            if (static_cast<unsigned char>(c) < 0x20)
+                throw std::invalid_argument("JSON の文字列に制御文字があります");
+            if (c != '\\') {
+                out += c;
+                continue;
+            }
+            const char escape = next();
+            switch (escape) {
+            case '"':
+                out += '"';
+                break;
+            case '\\':
+                out += '\\';
+                break;
+            case '/':
+                out += '/';
+                break;
+            case 'b':
+                out += '\b';
+                break;
+            case 'f':
+                out += '\f';
+                break;
+            case 'n':
+                out += '\n';
+                break;
+            case 'r':
+                out += '\r';
+                break;
+            case 't':
+                out += '\t';
+                break;
+            case 'u':
+                append_utf8(out, parse_hex4());
+                break;
+            default:
+                throw std::invalid_argument("JSON の未知のエスケープです");
+            }
+        }
+    }
+
+    /* {
+      "責務": "parse_hex4: 4桁の16進数を読み、符号位置として返す",
+      "戻り値": "符号位置（サロゲートは拒否）",
+      "副作用": "読み位置を4つ進める",
+      "エラー": "std::invalid_argument: 16進数でない、またはサロゲートの場合"
+    } */
+    std::uint32_t parse_hex4() {
+        std::uint32_t value = 0;
+        for (int i = 0; i < 4; ++i) {
+            const char c = next();
+            std::uint32_t digit = 0;
+            if (c >= '0' && c <= '9')
+                digit = static_cast<std::uint32_t>(c - '0');
+            else if (c >= 'a' && c <= 'f')
+                digit = static_cast<std::uint32_t>(c - 'a' + 10);
+            else if (c >= 'A' && c <= 'F')
+                digit = static_cast<std::uint32_t>(c - 'A' + 10);
+            else
+                throw std::invalid_argument("JSON の16進数が不正です");
+            value = value * 16 + digit;
+        }
+        if (value >= 0xD800 && value <= 0xDFFF)
+            throw std::invalid_argument("JSON のサロゲートは扱いません");
+        return value;
+    }
+
+    /* {
+      "責務": "parse_scalar: 文字列または非負整数の値を読む",
+      "戻り値": "値。整数は先頭が0で始まる複数桁を拒否する",
+      "副作用": "読み位置を進める",
+      "エラー": "std::invalid_argument: 値の形式が不正な場合"
+    } */
+    JsonScalar parse_scalar() {
+        JsonScalar value;
+        if (peek() == '"') {
+            value.text = parse_string();
+            return value;
+        }
+        const std::size_t start = pos_;
+        while (pos_ < line_.size() && line_[pos_] >= '0' && line_[pos_] <= '9')
+            ++pos_;
+        if (pos_ == start)
+            throw std::invalid_argument("JSON の値が不正です");
+        value.text = std::string(line_.substr(start, pos_ - start));
+        if (value.text.size() > 1 && value.text[0] == '0')
+            throw std::invalid_argument("JSON の整数の先頭に0は置けません");
+        value.is_number = true;
+        return value;
+    }
+
+    std::string_view line_;
+    std::size_t pos_ = 0;
+};
+
+/* {
+  "責務": "parse_memory_line: 反例記憶の1行（to_jsonl の形式）を失敗記録と件数へ復元する",
+  "引数": { "line": "1行の JSON 文字列" },
+  "戻り値": "失敗記録と件数の組。件数は1以上",
+  "副作用": "なし",
+  "エラー": "std::invalid_argument: キーの過不足、型の違い、分類名の未知、件数が1未満、局面パターンか手が空の場合"
+} */
+std::pair<FailureRecord, std::size_t> parse_memory_line(const std::string_view line) {
+    static const std::set<std::string> kKeys = {"pattern_key",    "move",         "kind", "refutation_line",
+                                                "counterexample", "final_result", "count"};
+    FlatJsonLineParser parser(line);
+    const std::map<std::string, JsonScalar> object = parser.parse();
+    if (object.size() != kKeys.size())
+        throw std::invalid_argument("反例記憶の行のキーが過不足です");
+    for (const auto& item : object) {
+        if (kKeys.find(item.first) == kKeys.end())
+            throw std::invalid_argument("反例記憶の行に未知のキーがあります");
+    }
+
+    /* 文字列のキーを取り出す。数値のキーは受け付けない。 */
+    const auto text_of = [&object](const std::string& key) -> std::string {
+        const auto found = object.find(key);
+        if (found == object.end() || found->second.is_number)
+            throw std::invalid_argument("反例記憶の文字列のキーが不正です");
+        return found->second.text;
+    };
+
+    FailureRecord record;
+    record.pattern_key = text_of("pattern_key");
+    record.move = text_of("move");
+    record.kind = failure_kind_from_name(text_of("kind"));
+    record.refutation_line = text_of("refutation_line");
+    record.counterexample = text_of("counterexample");
+    record.final_result = text_of("final_result");
+    if (record.pattern_key.empty() || record.move.empty())
+        throw std::invalid_argument("反例記憶には局面パターンと手が必要です");
+
+    /* 件数は数字だけからなり、size_t に収まり、1以上でなければならない。 */
+    const auto count_found = object.find("count");
+    if (count_found == object.end() || !count_found->second.is_number)
+        throw std::invalid_argument("反例記憶の件数が不正です");
+    const std::uint64_t limit = static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max());
+    std::uint64_t count = 0;
+    for (const char c : count_found->second.text) {
+        const auto digit = static_cast<std::uint64_t>(c - '0');
+        if (count > (limit - digit) / 10)
+            throw std::invalid_argument("反例記憶の件数が大きすぎます");
+        count = count * 10 + digit;
+    }
+    if (count < 1)
+        throw std::invalid_argument("反例記憶の件数は1以上が必要です");
+    return {std::move(record), static_cast<std::size_t>(count)};
 }
 
 } // namespace
@@ -279,6 +592,59 @@ std::size_t CounterexampleMemory::count(const std::string& pattern_key, const st
 
 std::size_t CounterexampleMemory::size() const {
     return records_.size();
+}
+
+/* {
+  "責務": "to_jsonl: 保存中の反例記憶を JSON Lines（1件1行、キー順は決定的）にする",
+  "処理": "（パターン, 手）の順に1件ずつ、キーは pattern_key・move・kind・refutation_line・counterexample・final_result・count の7つ",
+  "戻り値": "各行が1件の JSON オブジェクトで、各行の末尾は改行。記憶が空なら空文字列",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::string CounterexampleMemory::to_jsonl() const {
+    std::string out;
+    for (const auto& item : records_) {
+        const FailureRecord& record = item.second.first;
+        out += "{";
+        out += "\"pattern_key\":\"" + json_escape(record.pattern_key) + "\",";
+        out += "\"move\":\"" + json_escape(record.move) + "\",";
+        out += "\"kind\":\"" + std::string(to_string(record.kind)) + "\",";
+        out += "\"refutation_line\":\"" + json_escape(record.refutation_line) + "\",";
+        out += "\"counterexample\":\"" + json_escape(record.counterexample) + "\",";
+        out += "\"final_result\":\"" + json_escape(record.final_result) + "\",";
+        out += "\"count\":" + std::to_string(item.second.count);
+        out += "}\n";
+    }
+    return out;
+}
+
+/* {
+  "責務": "from_jsonl: to_jsonl の形式を厳格に読み、反例記憶を復元する",
+  "処理": "空行は読み飛ばす。各行は7つのキーが過不足なく1回ずつ現れる JSON オブジェクトでなければならない。同じ（パターン, 手）が2回現れたら拒否する",
+  "引数": { "text": "JSON Lines の文字列" },
+  "戻り値": "復元した反例記憶",
+  "副作用": "なし",
+  "エラー": "std::invalid_argument: 形式が不正、キーの過不足、分類名が未知、件数が1未満、局面パターンか手が空、同じ（パターン, 手）の重複がある場合"
+} */
+CounterexampleMemory CounterexampleMemory::from_jsonl(const std::string_view text) {
+    CounterexampleMemory memory;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        std::size_t end = text.find('\n', start);
+        if (end == std::string_view::npos)
+            end = text.size();
+        const std::string_view line = text.substr(start, end - start);
+        start = end + 1;
+        if (line.find_first_not_of(" \t\r") == std::string_view::npos)
+            continue;
+
+        auto [record, count] = parse_memory_line(line);
+        auto key = std::make_pair(record.pattern_key, record.move);
+        if (memory.records_.find(key) != memory.records_.end())
+            throw std::invalid_argument("反例記憶に同じ（パターン, 手）が重複しています");
+        memory.records_.emplace(std::move(key), Entry{std::move(record), count});
+    }
+    return memory;
 }
 
 // ---- 討論の制御 ----
