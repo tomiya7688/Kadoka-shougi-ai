@@ -417,6 +417,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
+# { 責務: [kadoka_shogi_music_ai: 棋譜から音への写像・音列状態・規則評価・退化検出・着手選択の純粋部分を提供する], 依存: [] }
+add_library(kadoka_shogi_music_ai tools/music_ai/src/music_ai.cpp)
+
+target_include_directories(kadoka_shogi_music_ai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/music_ai/include)
+
+if(BUILD_TESTING)
+  # { 責務: [music_ai_pure_test: 写像の決定性・音列状態・規則評価・退化検出・着手選択の純粋部分を検証する], 依存: [kadoka_shogi_music_ai] }
+  add_executable(music_ai_pure_test tests/music_ai_pure_test.cpp)
+  target_link_libraries(music_ai_pure_test PRIVATE kadoka_shogi_music_ai)
+  add_test(NAME music_ai_pure_test COMMAND music_ai_pure_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
