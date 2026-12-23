@@ -24,19 +24,19 @@ inline constexpr const char* kCarbonBreathingId = "carbon_breathing";
 inline constexpr int kDiamondReferenceCount = 4;
 
 // 守備結合グラフで扱う守備駒の上限（玉に近い順に採用し、超えた分は無視する）
-inline constexpr std::size_t kMaxDefenders = 12; // 仮の値 #339
+inline constexpr std::size_t kMaxDefenders = 12; // 初期値 #339
 
 // 攻撃資源（未固定の金銀）がこの数より少ないと、新たな結合を組まない
-inline constexpr int kMinAttackResources = 2; // 仮の値 #339
+inline constexpr int kMinAttackResources = 2; // 初期値 #339
 
 // 1局中の結合手（囲いを増やす手）の上限。超えたら、相手が攻めていても補強しない
-inline constexpr int kCompletionTempoCap = 6; // 仮の値 #339
+inline constexpr int kCompletionTempoCap = 6; // 初期値 #339
 
 // 再結晶化の候補ごとの目標の駒数（玉の連結成分を、この数まで組み直す）
-inline constexpr int kRecrystallizeSmallCluster = 3;     // 仮の値 #339
-inline constexpr int kRecrystallizeAlternateMino = 4;    // 仮の値 #339
-inline constexpr int kRecrystallizeEmergencyShelter = 2; // 仮の値 #339
-inline constexpr int kRecrystallizeUpperStructure = 5;   // 仮の値 #339
+inline constexpr int kRecrystallizeSmallCluster = 3;     // 初期値 #339
+inline constexpr int kRecrystallizeAlternateMino = 4;    // 初期値 #339
+inline constexpr int kRecrystallizeEmergencyShelter = 2; // 初期値 #339
+inline constexpr int kRecrystallizeUpperStructure = 5;   // 初期値 #339
 
 /* {
   "責務": { "CarbonState": "炭素（金銀）の用途の状態を表す。Carbon State の11状態に対応する" },
@@ -116,7 +116,7 @@ struct CarbonFlags {
     "affinity": "matched / total（0〜1）。部分形成もこの値で評価する",
     "complete": "4枚とも一致して完成しているか"
   },
-  "補足": ["基準の升は本文の3八銀・4七銀・4九金・5八金を先手側の視点で置いたもの（仮の値 #339）。後手側は盤の向きを反転して使う"]
+  "補足": ["基準の升は本文の3八銀・4七銀・4九金・5八金を先手側の視点で置いたもの（初期値 #339）。後手側は盤の向きを反転して使う"]
 }
 */
 struct DiamondTerritory {
@@ -189,7 +189,7 @@ struct BondGraph {
     "initiative_loss": "主導権の損失（cp）。減点",
     "flexibility_loss": "形の柔軟性の損失（cp）。減点"
   },
-  "補足": ["各項の係数は仮の値 #339。評価は Core の局面からのみ推定する"]
+  "補足": ["各項の係数は初期値 #339。評価は Core の局面からのみ推定する"]
 }
 */
 struct AllocationTerms {

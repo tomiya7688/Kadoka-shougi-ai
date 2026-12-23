@@ -20,18 +20,18 @@ namespace kadoka::carbon {
   "責務": { "CarbonBreathingOptions": "炭素呼吸の根手探索の設定を保持する" },
   "フィールド": {
     "minimax_depth": "根手の評価に使う固定深さのminimax（search の depth_limit があればそれを使う）",
-    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（暫定値 #339）",
-    "bond_bias_cp": "相手の攻撃を受けている時、一致する金銀1枚あたりに与える加点（cp）（仮の値 #339）",
-    "bias_cap_cp": "ダイヤモンドの加点の上限（cp）。上限を超えて囲いを評価しない（仮の値 #339）"
+    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（初期値 #339）",
+    "bond_bias_cp": "相手の攻撃を受けている時、一致する金銀1枚あたりに与える加点（cp）（初期値 #339）",
+    "bias_cap_cp": "ダイヤモンドの加点の上限（cp）。上限を超えて囲いを評価しない（初期値 #339）"
   },
-  "補足": ["既定値は暫定の設定。変えた時は設定の hash も変える", "加点は相手が攻めている時だけ与える（攻められていない時に囲いを評価しない）"]
+  "補足": ["既定値は初期の設定（#339）。変えた時は設定の hash も変える", "加点は相手が攻めている時だけ与える（攻められていない時に囲いを評価しない）"]
 }
 */
 struct CarbonBreathingOptions {
     int minimax_depth = 2;
-    std::int64_t default_node_limit = 20000; // 暫定値 #339
-    int bond_bias_cp = 40;                   // 仮の値 #339
-    int bias_cap_cp = 150;                   // 仮の値 #339
+    std::int64_t default_node_limit = 20000; // 初期値 #339
+    int bond_bias_cp = 40;                   // 初期値 #339
+    int bias_cap_cp = 150;                   // 初期値 #339
 };
 
 /*

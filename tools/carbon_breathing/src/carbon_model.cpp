@@ -382,14 +382,14 @@ AllocationTerms estimate_allocation_terms(const DiamondTerritory& before, const 
                                           const BondGraph& after_graph, int tempo_used) {
     const int gained = std::max(0, after.matched - before.matched);
     AllocationTerms terms;
-    terms.king_safety_gain = 40.0 * gained;                                             // 仮の値 #339
-    terms.long_horizon_survival_gain = 60.0 * after_graph.critical_redundancy * gained; // 仮の値 #339
-    terms.opponent_attack_suppression = 15.0 * gained;                                  // 仮の値 #339
-    terms.familiarity = 10.0 * after.matched;                                           // 仮の値 #339
-    terms.attack_resource_loss = 60.0 * gained;                                         // 仮の値 #339
-    terms.completion_tempo = 5.0 * (after.total - after.matched);                       // 仮の値 #339
-    terms.initiative_loss = 10.0 * std::max(0, tempo_used);                             // 仮の値 #339
-    terms.flexibility_loss = 10.0 * after.matched;                                      // 仮の値 #339
+    terms.king_safety_gain = 40.0 * gained;                                             // 初期値 #339
+    terms.long_horizon_survival_gain = 60.0 * after_graph.critical_redundancy * gained; // 初期値 #339
+    terms.opponent_attack_suppression = 15.0 * gained;                                  // 初期値 #339
+    terms.familiarity = 10.0 * after.matched;                                           // 初期値 #339
+    terms.attack_resource_loss = 60.0 * gained;                                         // 初期値 #339
+    terms.completion_tempo = 5.0 * (after.total - after.matched);                       // 初期値 #339
+    terms.initiative_loss = 10.0 * std::max(0, tempo_used);                             // 初期値 #339
+    terms.flexibility_loss = 10.0 * after.matched;                                      // 初期値 #339
     return terms;
 }
 
@@ -470,7 +470,7 @@ FracturePrediction predict_fracture(const shogi::Position& position, shogi::Colo
             }
         }
     }
-    prediction.counterattack_window = prediction.escape_available ? 2 : 0; // 仮の値 #339
+    prediction.counterattack_window = prediction.escape_available ? 2 : 0; // 初期値 #339
     return prediction;
 }
 
