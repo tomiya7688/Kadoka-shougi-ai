@@ -125,7 +125,7 @@ void test_duplicate_and_invalid_rejected() {
     require(invalid_rejected, "out-of-range config must be rejected");
 }
 
-} // namespace
+} /* namespace */
 
 /* {"責務": "main: Random Family の Registry 登録の検査を実行し、失敗があれば終了コードを1にする", "処理": ["1: 各検査を順に実行する", "2: 失敗を標準エラーに出す"], "引数": {}, "戻り値": {"exit_code": "0なら全て通過"}, "副作用": "標準出力・標準エラーへ結果を書く", "エラー": "検査が失敗すると1"} */
 int main() {

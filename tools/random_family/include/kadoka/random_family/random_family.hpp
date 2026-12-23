@@ -215,4 +215,4 @@ void mark_pareto_frontier(std::vector<FamilyBenchmarkRow>& rows);
 /* {"責務": "component_catalog_json: 方式と乱数の場所の対応表を、AI creation tool が読む JSON 文字列にする", "処理": ["1: 全方式について、機械名・主な乱数の場所・既定の設定の要約を並べる"], "引数": {}, "戻り値": {"json": "1行のJSON文字列"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::string component_catalog_json();
 
-} // namespace kadoka::random_family
+} /* namespace kadoka::random_family */

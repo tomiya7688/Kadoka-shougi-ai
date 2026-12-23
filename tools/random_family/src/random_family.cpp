@@ -27,7 +27,7 @@ constexpr std::string_view kRngVersion = "splitmix64-seed+mt19937_64/v1";
 /* {"責務": "kMaxSearchDepth: 探索の深さの上限（64）。1手の探索時間が際限なく伸びないよう、深さをこの値以下に抑える", "補足": "not_minus と同じ上限"} */
 constexpr int kMaxSearchDepth = 64;
 
-/* {"責務": "kSpecWeightScale: Dirichlet の割合を評価項目の整数の重みにする倍率（仮の値、#352）", "補足": "重みは make_evaluator_from_spec の整数表記に合わせる。実測後に決める"} */
+/* {"責務": "kSpecWeightScale: Dirichlet の割合を評価項目の整数の重みにする倍率（初期値、#352）", "補足": "重みは make_evaluator_from_spec の整数表記に合わせる。実測後に決める"} */
 constexpr double kSpecWeightScale = 100.0;
 
 /* {"責務": "kComponentMove: 手の抽選に使う構成要素の番号", "補足": "derive_seed の component_id。方式の乱数（予算・重み・人格・序盤）とは別の番号にする"} */
@@ -46,24 +46,24 @@ constexpr std::array<std::string_view, 6> kTermNames = {"material",     "king_sa
 /* {"責務": "kDefaultEvalSpec: 既定の評価関数の spec（従来の KingSafetyEvaluator と同じ）", "補足": "alpha_beta の kDefaultEvalSpec を使う"} */
 const std::string kDefaultSpec(alpha_beta::kDefaultEvalSpec);
 
-/* {"責務": "PersonaSpec: 人格の名前と評価項目の spec（重み付き）を保持する", "フィールド": {"name": "人格の機械名", "spec": "評価項目の spec", "note": "仮の値である旨と未実装の補足（#352）"}} */
+/* {"責務": "PersonaSpec: 人格の名前と評価項目の spec（重み付き）を保持する", "フィールド": {"name": "人格の機械名", "spec": "評価項目の spec", "note": "初期値である旨と未実装の補足（#352）"}} */
 struct PersonaSpec {
     std::string_view name;
     std::string_view spec;
     std::string_view note;
 };
 
-/* {"責務": "kPersonas: 人格の候補（Issue #352 の R10 の9種）。重みは仮の値（#352）", "補足": "rare_move は希少手の選好を評価関数で表せないため、素材評価と同じ仮の重みにする（希少性項は未実装、#352）"} */
+/* {"責務": "kPersonas: 人格の候補（Issue #352 の R10 の9種）。重みは初期値（#352）", "補足": "rare_move は希少手の選好を評価関数で表せないため、素材評価と同じ重みにする（希少性項は未実装、#352）"} */
 constexpr std::array<PersonaSpec, 9> kPersonas = {{
-    {"aggressive", "material=1,mobility=2,pawn_advance=1", "仮の重み（#352）"},
-    {"defensive", "material=1,king_safety=3,hanging_piece=2", "仮の重み（#352）"},
+    {"aggressive", "material=1,mobility=2,pawn_advance=1", "初期の重み（#352）"},
+    {"defensive", "material=1,king_safety=3,hanging_piece=2", "初期の重み（#352）"},
     {"materialist", "material=3,king_safety=0,mobility=0,piece_square=0,pawn_advance=0,hanging_piece=0",
-     "仮の重み（#352）"},
-    {"king_safety", "material=1,king_safety=3", "仮の重み（#352）"},
-    {"simplifier", "material=2,mobility=-1", "仮の重み（#352）"},
-    {"complexity", "material=1,mobility=2,piece_square=2", "仮の重み（#352）"},
-    {"fast_win", "material=2,pawn_advance=2", "仮の重み（#352）"},
-    {"long_win", "material=1,piece_square=2,king_safety=1", "仮の重み（#352）"},
+     "初期の重み（#352）"},
+    {"king_safety", "material=1,king_safety=3", "初期の重み（#352）"},
+    {"simplifier", "material=2,mobility=-1", "初期の重み（#352）"},
+    {"complexity", "material=1,mobility=2,piece_square=2", "初期の重み（#352）"},
+    {"fast_win", "material=2,pawn_advance=2", "初期の重み（#352）"},
+    {"long_win", "material=1,piece_square=2,king_safety=1", "初期の重み（#352）"},
     {"rare_move", "material=1", "希少手の選好は未実装（#352）。素材評価のみ"},
 }};
 
@@ -274,7 +274,7 @@ Scored score_candidates(const shogi::Position& position, const std::vector<shogi
     const alpha_beta::AlphaBetaSearch searcher(evaluator);
     for (std::size_t i = 0; i < moves.size(); ++i) {
         const shogi::Position child = position.after_move(moves[i]);
-        // 相手に合法手が無い時は、この着手で詰んでいるため評価は確定している。
+        /* 相手に合法手が無い時は、この着手で詰んでいるため評価は確定している。 */
         if (shogi::generate_legal_moves(child).empty()) {
             scored.score[i] = alpha_beta::kMateScore;
             scored.complete[i] = true;
@@ -285,7 +285,7 @@ Scored score_candidates(const shogi::Position& position, const std::vector<shogi
         options.node_limit = node_limit;
         const alpha_beta::SearchResult found = searcher.search(child, options);
         scored.nodes += found.nodes;
-        // 指定の深さまで完了した時だけ確定させる。ノード上限で切れた値は確定しない。
+        /* 指定の深さまで完了した時だけ確定させる。ノード上限で切れた値は確定しない。 */
         if (found.depth_reached == depth) {
             scored.score[i] = -found.score;
             scored.complete[i] = true;
@@ -345,7 +345,7 @@ Scored evaluate_recorded(DecisionTrace& trace, const shogi::Position& position, 
     return scored;
 }
 
-/* {"責務": "spec_from_weights: Dirichlet の重みを評価項目の spec 文字列にする", "処理": ["1: 各重みを仮の倍率で整数にする", "2: 項目名=重み の形でカンマ区切りにする"], "引数": {"weights": "項目ごとの割合（kTermNames と同じ順）"}, "戻り値": {"spec": "評価項目の spec"}, "副作用": "なし", "エラー": "なし"} */
+/* {"責務": "spec_from_weights: Dirichlet の重みを評価項目の spec 文字列にする（#352）", "処理": ["1: 各重みを初期値の倍率で整数にする", "2: 項目名=重み の形でカンマ区切りにする"], "引数": {"weights": "項目ごとの割合（kTermNames と同じ順）"}, "戻り値": {"spec": "評価項目の spec"}, "副作用": "なし", "エラー": "なし"} */
 std::string spec_from_weights(const std::vector<double>& weights) {
     std::string spec;
     for (std::size_t i = 0; i < weights.size(); ++i) {
@@ -395,7 +395,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
             return greedy_distribution(scored, trace.fallback);
         int k = config.top_k;
         if (config.adaptive_top_k) {
-            // 最善との差が adaptive_margin 以内の候補数を K にする（最低1）。
+            /* 最善との差が adaptive_margin 以内の候補数を K にする（最低1）。 */
             const int best = *std::max_element(values.begin(), values.end());
             k = static_cast<int>(
                 std::count_if(values.begin(), values.end(), [&](int v) { return v >= best - config.adaptive_margin; }));
@@ -422,7 +422,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
 
     case Family::ConfidenceRandom: {
         scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
-        // 最善と次善の差（gap）が小さいほど、一様抽選の確率を上げる。候補が1つ以下なら gap は0とみなす。
+        /* 最善と次善の差（gap）が小さいほど、一様抽選の確率を上げる。候補が1つ以下なら gap は0とみなす。 */
         auto [values, indices] = complete_subset(scored);
         std::sort(values.begin(), values.end(), std::greater<int>());
         const double gap = values.size() >= 2 ? static_cast<double>(values[0] - values[1]) : 0.0;
@@ -442,7 +442,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::SearchBudgetRandom: {
-        // 着手ごとに探索の深さを [min, max] から一様に決め、その深さの評価で最善を選ぶ。
+        /* 着手ごとに探索の深さを [min, max] から一様に決め、その深さの評価で最善を選ぶ。 */
         std::mt19937_64 budget_rng(derive_seed(config.global_seed, config.participant_id, config.game_id,
                                                static_cast<std::uint64_t>(ply), kComponentBudget));
         const int span = config.budget_max_depth - config.budget_min_depth + 1;
@@ -454,7 +454,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::EvaluatorMix: {
-        // 評価項目の重みを Dirichlet からサンプルし、その重み付き和で最善を選ぶ（毎回の決定で重みが変わる）。
+        /* 評価項目の重みを Dirichlet からサンプルし、その重み付き和で最善を選ぶ（毎回の決定で重みが変わる）。 */
         const std::vector<double> weights = sample_dirichlet(rng, config.evaluator_alpha);
         for (std::size_t i = 0; i < weights.size(); ++i)
             record_value(trace, "weight_" + std::string(kTermNames[i]), weights[i]);
@@ -465,7 +465,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::Persona: {
-        // 対局開始時（手数0）の seed で人格を1つ選ぶ。対局中は同じ人格を使う。
+        /* 対局開始時（手数0）の seed で人格を1つ選ぶ。対局中は同じ人格を使う。 */
         const std::uint64_t seed =
             derive_seed(config.global_seed, config.participant_id, config.game_id, 0, kComponentPersona);
         const std::size_t index = static_cast<std::size_t>(seed % kPersonas.size());
@@ -476,7 +476,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::OpeningRandom: {
-        // 対局開始時（手数0）の seed で序盤の手数 N を決め、手数 N 未満は一様、以後は最善を選ぶ。
+        /* 対局開始時（手数0）の seed で序盤の手数 N を決め、手数 N 未満は一様、以後は最善を選ぶ。 */
         std::mt19937_64 opening_rng(
             derive_seed(config.global_seed, config.participant_id, config.game_id, 0, kComponentOpening));
         const int span = config.opening_max_plies - config.opening_min_plies + 1;
@@ -490,7 +490,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     }
 
     case Family::BranchRandom: {
-        // 指定の分岐手数だけ上位K手から一様に選び、それ以外は最善を選ぶ。定跡からの分岐検出は未実装（#352）。
+        /* 指定の分岐手数だけ上位K手から一様に選び、それ以外は最善を選ぶ。定跡からの分岐検出は未実装（#352）。 */
         scored = evaluate_recorded(trace, position, *default_evaluator, config.child_depth, config.node_limit);
         const bool branch =
             std::find(config.branch_plies.begin(), config.branch_plies.end(), ply) != config.branch_plies.end();
@@ -506,7 +506,7 @@ std::vector<double> build_distribution(const RandomFamilyConfig& config, const s
     throw std::logic_error("unknown random family");
 }
 
-} // namespace
+} /* namespace */
 
 /* {"責務": "RandomFamilySelector: 設定を検証して選択器を作る", "引数": {"config": "方式と全パラメータ"}, "戻り値": {"selector": "作った選択器"}, "副作用": "なし", "エラー": "設定が範囲外なら invalid_argument"} */
 RandomFamilySelector::RandomFamilySelector(RandomFamilyConfig config) : config_(std::move(config)) {
@@ -536,7 +536,7 @@ SelectionResult RandomFamilySelector::select(const shogi::Position& position, in
     Scored scored;
     std::vector<double> probabilities = build_distribution(config_, position, ply, rng, trace, scored);
 
-    // 方式が評価しなかった時も、記録（regret・候補の評価）のため既定の評価で求める。
+    /* 方式が評価しなかった時も、記録（regret・候補の評価）のため既定の評価で求める。 */
     if (scored.score.empty()) {
         const auto default_evaluator = alpha_beta::make_evaluator_from_spec(kDefaultSpec);
         scored = evaluate_recorded(trace, position, *default_evaluator, config_.child_depth, config_.node_limit);
@@ -571,7 +571,7 @@ const RandomFamilyConfig& RandomFamilySelector::config() const noexcept {
 /* {"責務": "derive_seed: 大域seed・参加者・対局・手数・構成要素から、1つの決定に使う seed を作る", "処理": ["1: 大域seedを splitmix64 で混ぜる", "2: 参加者・対局・手数・構成要素を順に混ぜ込む"], "引数": {"global_seed": "大域seed", "participant_id": "参加者番号", "game_id": "対局番号", "ply": "手数", "component_id": "構成要素の番号"}, "戻り値": {"seed": "決定に使う seed"}, "副作用": "なし", "エラー": "なし"} */
 std::uint64_t derive_seed(std::uint64_t global_seed, std::uint64_t participant_id, std::uint64_t game_id,
                           std::uint64_t ply, std::uint64_t component_id) {
-    // 段ごとに混ぜるので、加算だと同じになる (参加者, 対局) の入れ替えも別の seed になる。
+    /* 段ごとに混ぜるので、加算だと同じになる (参加者, 対局) の入れ替えも別の seed になる。 */
     std::uint64_t state = mix64(global_seed);
     state = mix64(state ^ participant_id);
     state = mix64(state ^ game_id);
@@ -645,7 +645,7 @@ RandomnessLocation primary_location(Family family) {
 
 /* {"責務": "blunder_threshold: 悪手回避の preset に対応する評価差の基準を返す", "処理": ["1: loose・standard・strict を基準へ変換する"], "引数": {"preset": "悪手回避の強さ"}, "戻り値": {"threshold": "悪手の基準（正の値。手番側の視点で -threshold 以下が悪手）"}, "副作用": "なし", "エラー": "なし"} */
 int blunder_threshold(AvoidPreset preset) {
-    // 仮の値（#352）。歩100換算で、loose は約10歩、standard は約5歩、strict は約2歩の損を悪手とみなす。実測後に決める。
+    /* 初期値（#352）。歩100換算で、loose は約10歩、standard は約5歩、strict は約2歩の損を悪手とみなす。実測後に決める。 */
     switch (preset) {
     case AvoidPreset::Loose:
         return 1000;
@@ -730,7 +730,7 @@ void accumulate_budget(RandomnessBudget& budget, const DecisionTrace& trace) {
         budget.regret_sum += static_cast<double>(*trace.regret);
         ++budget.regret_decisions;
     }
-    // 最善手（確定した最大評価の手）の確率を求め、その -log を足す。
+    /* 最善手（確定した最大評価の手）の確率を求め、その -log を足す。 */
     if (trace.best_score) {
         double greedy_probability = 0.0;
         for (std::size_t i = 0; i < trace.candidates.size(); ++i)
@@ -862,4 +862,4 @@ std::string component_catalog_json() {
     return out.str();
 }
 
-} // namespace kadoka::random_family
+} /* namespace kadoka::random_family */

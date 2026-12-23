@@ -327,7 +327,7 @@ void test_invalid_inputs() {
     require(throws(base_config(Family::Uniform), -1), "negative ply must be rejected");
 }
 
-} // namespace
+} /* namespace */
 
 /* {"責務": "main: Random Family の全検証を実行し、失敗があれば終了コードを1にする", "処理": ["1: 各検証を順に実行する", "2: 失敗を標準エラーに出す"], "引数": {}, "戻り値": {"exit_code": "0なら全て通過"}, "副作用": "標準出力・標準エラーへ結果を書く", "エラー": "検証が失敗すると1"} */
 int main() {

@@ -19,4 +19,4 @@ namespace kadoka::random_family {
 best::Participant register_random_family_participant(best::ParticipantRegistry& registry,
                                                      const RandomFamilyConfig& config);
 
-} // namespace kadoka::random_family
+} /* namespace kadoka::random_family */
