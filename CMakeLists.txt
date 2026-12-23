@@ -435,6 +435,18 @@ endif()
 
 target_include_directories(kadoka_auto_tuning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/auto_tuning/include)
 
+# { 責務: [kadoka_tsume_dataset: 詰み教師の正負unknownラベル付け、誤判定収集、対局単位分割と局面漏洩の検出を提供する], 依存: [kadoka_dataset_splitter, kadoka_mistake_collector] }
+add_library(kadoka_tsume_dataset tools/tsume_dataset/src/tsume_dataset.cpp)
+target_include_directories(kadoka_tsume_dataset PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsume_dataset/include)
+target_link_libraries(kadoka_tsume_dataset PUBLIC kadoka_dataset_splitter kadoka_mistake_collector)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tsume_dataset_test: 証明状態からのラベル、証明記録の要否、出所の重複、対局単位の分割と再現性、局面漏洩、誤判定収集を検証する], 依存: [kadoka_tsume_dataset] }
+  add_executable(kadoka_tsume_dataset_test tests/kadoka_tsume_dataset_test.cpp)
+  target_link_libraries(kadoka_tsume_dataset_test PRIVATE kadoka_tsume_dataset)
+  add_test(NAME kadoka_tsume_dataset_test COMMAND kadoka_tsume_dataset_test)
+endif()
+
 # { 責務: [kadoka_mistake_collector: 安全判定と後続評価の不一致を再学習候補として収集し優先度を付ける], 依存: [] }
 add_library(kadoka_mistake_collector tools/mistake_collector/src/mistake_collector.cpp)
 
