@@ -44,6 +44,30 @@ void validate_stats(
     }
 }
 
+/* {
+  "責務": {"record_stats": "1つの統計（ノードまたは辺）に1回の訪問結果と価値を反映する"},
+  "処理": [
+    "既存の統計を検証する",
+    "価値が[-1, 1]の有限値か、訪問数と結果の回数が上限未満かを検証する",
+    "結果に対応する勝敗引分の回数を1増やす",
+    "平均価値を新しい訪問を含めて計算し、有限値であることを確認して反映する",
+    "最後に訪問数を1増やす"
+  ],
+  "引数": {
+    "visits": "訪問数（更新する）",
+    "wins": "勝数（更新する）",
+    "losses": "敗数（更新する）",
+    "draws": "引分数（更新する）",
+    "mean_value": "平均価値（更新する）",
+    "outcome": "今回の結果",
+    "value": "今回の価値"
+  },
+  "副作用": {"引数の統計": "訪問数・結果の回数・平均価値が変わる。検証で失敗した場合は変わらない"},
+  "エラー": {
+    "std::invalid_argument": "価値が不正、または既存統計が整合しない",
+    "std::overflow_error": "訪問数・結果の回数・平均価値がオーバーフローする、または結果が不正"
+  }
+} */
 void record_stats(
     std::uint64_t& visits,
     std::uint64_t& wins,
@@ -299,6 +323,17 @@ void PureTree::add_edge(PureTreeEdge edge) {
     edges_.push_back(std::move(edge));
 }
 
+/* {
+  "責務": {"record_node_visit": "指定ノードに1回の訪問結果と価値を記録する"},
+  "処理": ["IDが一致するノードを探す", "record_statsで統計を更新する"],
+  "引数": {
+    "node_id": "記録するノードのID",
+    "outcome": "今回の結果",
+    "value": "今回の価値"
+  },
+  "副作用": {"対象ノード": "統計が変わる"},
+  "エラー": {"std::out_of_range": "ノードIDが存在しない"}
+} */
 void PureTree::record_node_visit(
     std::string_view node_id,
     TreeOutcome outcome,
@@ -318,6 +353,17 @@ void PureTree::record_node_visit(
     );
 }
 
+/* {
+  "責務": {"record_edge_visit": "指定辺に1回の訪問結果と価値を記録する"},
+  "処理": ["IDが一致する辺を探す", "record_statsで統計を更新する"],
+  "引数": {
+    "edge_id": "記録する辺のID",
+    "outcome": "今回の結果",
+    "value": "今回の価値"
+  },
+  "副作用": {"対象辺": "統計が変わる"},
+  "エラー": {"std::out_of_range": "辺IDが存在しない"}
+} */
 void PureTree::record_edge_visit(
     std::string_view edge_id,
     TreeOutcome outcome,

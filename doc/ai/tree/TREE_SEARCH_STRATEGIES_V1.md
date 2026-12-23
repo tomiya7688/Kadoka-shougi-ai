@@ -1,47 +1,53 @@
 # Tree Search Strategies v1
 
-`TreeSearchStrategy` scores the outgoing edge candidates for one parent node
-and selects the highest scoring edge. Equal scores are resolved by the
-lexicographically smaller edge ID. An empty candidate list returns no edge.
+- 目的: Pure Tree の候補辺を、交換可能な探索戦略（UCT・PUCT）で評価して1本選ぶ境界を定義します。
+- 状態: v1 仕様（実装済み: 戦略インターフェース、UCT 参照実装、PUCT の prior 受け口、訪問・価値の更新。依存先の作業は後述）
+- 最終確認日: 2026-12-23
 
-## Value convention
+## 対象読者と使い方
 
-Strategies read each edge's `mean_value` from the perspective of the player
-choosing at the parent node. This convention is required for the UCT/PUCT score
-to compare candidates. Pure Tree remains generic; callers are responsible for
-converting values to this perspective before recording or scoring them.
+探索戦略を差し替えて木を探索するC++開発者向けの仕様です。親ノードと候補辺を用意し、`TreeSearchStrategy` の派生クラスで `choose_edge` を呼ぶと、選んだ辺のIDが返ります。候補が空なら何も返しません。
 
-`PureTree::record_node_visit` and `record_edge_visit` increment visits and the
-selected win/draw/loss counter, then update mean value using the new sample.
-Each call receives a value and outcome from that record's own perspective.
-Path backpropagation and alternating perspective conversion remain caller work.
+## 戦略インターフェース
 
-## UCT reference
+`TreeSearchStrategy` は候補辺にスコアを付ける `score_edges` と、そのスコアから辺を選ぶ `choose_edge` を持ちます。
 
-For a visited edge, the score is:
+- `score_edges` は候補と同じ順序でスコアの一覧を返します。
+- `choose_edge` は最大スコアの辺IDを返します。同点の場合は辺IDが辞書順で小さい方を選びます。
+- 戦略IDは `kadoka.tree_search.uct.v1` と `kadoka.tree_search.puct.v1` の固定文字列です。
 
-`Q + C * sqrt(log(parent_visits + 1) / edge_visits)`
+候補辺は同じ親ノードに属し、IDは一意でなければなりません。親ノードまたは候補辺の統計が不整合（勝敗引分の合計が訪問数を超える、平均価値が `[-1, 1]` の外、IDが空など）の場合は `std::invalid_argument` を投げます。
 
-where `Q` is the edge mean value from the parent player's perspective and `C`
-is a finite non-negative exploration coefficient. Unvisited edges receive
-positive infinity so they are explored before visited candidates.
+## 価値の向き
 
-## PUCT prior hook
+各辺の `mean_value` は、親ノードで選ぶ手番の視点で読みます。UCT・PUCT の比較はこの向きを前提にします。Pure Tree 自体は手番を扱わないため、記録する側が視点を揃えてから値を渡します。
 
-`PuctStrategy` accepts a callback that returns a non-negative finite prior for
-each candidate edge. The callback receives the parent node and edge. Priors are
-normalized across the supplied legal candidates; the set must have a positive
-finite sum.
+`PureTree::record_node_visit` と `PureTree::record_edge_visit` は、訪問数を1増やし、結果に応じた勝数・敗数・引分数の1つを増やし、平均価値を新しい値を含めて更新します。どちらも値と結果は、その記録対象の視点で渡します。経路に沿った逆伝播と手番ごとの符号の反転は、呼び出し側の作業です。
 
-For candidate prior `P`, the score is:
+## UCT 参照実装
 
-`Q + C * P * sqrt(parent_visits) / (1 + edge_visits)`
+訪問済みの辺のスコアは次の式です。
 
-The strategy does not train or persist priors. Policy/value learning and
-automatic tuning are outside this v1 boundary.
+`Q + C * sqrt(log(親の訪問数 + 1) / 辺の訪問数)`
 
-## Statistics updates
+`Q` は親の手番から見た辺の平均価値、`C` は有限かつ0以上の探索係数です。既定値は `sqrt(2)` です。未訪問の辺は正の無限大のスコアになり、訪問済みの辺より先に選ばれます。未訪問の辺が複数ある場合は辺IDの小さい方が選ばれます。
 
-Visit updates reject non-finite or out-of-range values, invalid outcomes, and
-counter overflow. Mean values remain in `[-1, 1]`; callers choose a consistent
-perspective for every update. A path-level backup helper is not included.
+## PUCT の prior 受け口
+
+`PuctStrategy` は、候補辺ごとに事前確率（prior）を返す関数を受け取ります。関数には親ノードと辺を渡します。priorは候補全体の和で正規化されるため、和は正の有限値でなければなりません。負または非有限の値は拒否します。
+
+候補辺 `i` の正規化した prior を `P` とすると、スコアは次の式です。
+
+`Q + C * P * sqrt(親の訪問数) / (1 + 辺の訪問数)`
+
+このモジュールは prior の学習・保存・更新を行いません。方策や価値の学習、自動調整は v1 の範囲外です。
+
+## 依存先（未実装）
+
+- 局面と合法手からの候補辺の生成（依存: 局面・合法手生成の接続。Pure Tree 側の局面識別子とは別の作業）
+- 対局中の探索ループと逆伝播（依存: 対局実行の接続）
+- 学習済み方策による prior の供給（依存: Policy/Value 学習。本 v1 の範囲外）
+
+## 統計の更新規則
+
+訪問の更新は、非有限または範囲外の価値、不正な結果、カウンタのオーバーフローを拒否します。拒否された場合は統計を変えません。平均価値は `[-1, 1]` の範囲に収まります。経路単位の逆伝播の補助関数は含みません。

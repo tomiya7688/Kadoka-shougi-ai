@@ -12,6 +12,14 @@ using namespace kadoka::shogi::tree;
 
 namespace {
 
+/* {
+  "責務": {"expect_invalid": "操作がstd::invalid_argumentを投げることを確認する"},
+  "処理": ["操作を実行し、invalid_argumentを捕まえたことを記録する", "捕まえていなければassertで失敗させる"],
+  "引数": {"action": "検証する操作"},
+  "戻り値": {},
+  "エラー": {"assert": "invalid_argumentが投げられなかった"},
+  "補足": ["テストはデバッグビルドでassertを有効にして実行する"]
+} */
 template <typename Action>
 void expect_invalid(Action&& action) {
     bool rejected = false;
