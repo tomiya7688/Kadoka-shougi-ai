@@ -374,6 +374,16 @@ struct PressureInputs {
 [[nodiscard]] bool should_release_defender(const BondGraph& graph);
 
 // {
+//   責務: [counterattack_candidates: 攻撃されていない守備駒のうち、合法手で相手玉の隣接升へ動けるものの数を求める（攻撃への転用の候補）],
+//   処理: [1: 相手玉を探し、無ければ0を返す] [2: 指定側が手番の局面で合法手を生成する] [3: 攻撃されていない守備駒の升から相手玉の隣接升への合法手を数える（同じ駒は1枚と数える）],
+//   引数: [position: 局面（変更しない）] [side: 守る側] [graph: 守備結合グラフ],
+//   戻り値: [count: 反撃に動ける守備駒の数],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+[[nodiscard]] int counterattack_candidates(const shogi::Position& position, shogi::Color side, const BondGraph& graph);
+
+// {
 //   責務: [state_name: Carbon State の表示名を返す],
 //   引数: [state: 炭素の状態],
 //   戻り値: [name: 英字の名前（ログ用）],

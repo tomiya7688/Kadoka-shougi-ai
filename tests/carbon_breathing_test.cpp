@@ -316,6 +316,38 @@ void test_registry() {
     expect(duplicate_rejected, "registry must reject a duplicate participant");
 }
 
+// {
+//   責務: [test_counterattack_candidates: 守備駒のうち相手玉の隣接升へ合法手で動けるものの数（反撃の候補）を検証する],
+//   処理: [1: 1手で隣接升へ動ける金が1枚なら1を返す] [2: 手番が逆でも同じ数を返す] [3: 1手で届かない金と相手玉の無い局面は0を返す],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [契約に反すると例外を送出する]
+// }
+void test_counterattack_candidates() {
+    using namespace kadoka::carbon;
+    using namespace kadoka::shogi;
+    // 先手玉5九、先手金5七、後手玉5五。金5七は5六へ動けて、後手玉の隣接升に入る
+    const Position reach = Position::from_sfen("9/9/9/9/4k4/9/4G4/9/4K4 b - 1");
+    expect(counterattack_candidates(reach, Color::Black, build_bond_graph(reach, Color::Black)) == 1,
+           "a gold that can reach the enemy king area in one move must count as a counterattack");
+
+    // 手番が後手でも、指定側（先手）が手番の局面として同じ結果を返す
+    const Position turned = Position::from_sfen("9/9/9/9/4k4/9/4G4/9/4K4 w - 1");
+    expect(counterattack_candidates(turned, Color::Black, build_bond_graph(turned, Color::Black)) == 1,
+           "the side to move must not change the count");
+
+    // 金5八は1手では5六へ届かないので数えない
+    const Position far = Position::from_sfen("9/9/9/9/4k4/9/9/4G4/4K4 b - 1");
+    expect(counterattack_candidates(far, Color::Black, build_bond_graph(far, Color::Black)) == 0,
+           "a gold that cannot reach the enemy king area in one move must not count");
+
+    // 相手玉が盤上に無い局面は0を返す
+    const Position no_enemy = Position::from_sfen("9/9/9/9/9/9/4G4/9/4K4 b - 1");
+    expect(counterattack_candidates(no_enemy, Color::Black, build_bond_graph(no_enemy, Color::Black)) == 0,
+           "no enemy king must give zero");
+}
+
 } // namespace
 
 // {
@@ -333,6 +365,7 @@ int main() {
         test_white_side_and_pressure_response();
         test_engine_adapter();
         test_registry();
+        test_counterattack_candidates();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

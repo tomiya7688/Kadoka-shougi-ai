@@ -1,9 +1,14 @@
 #include "kadoka/carbon/carbon_model.hpp"
 
+#include "kadoka/movegen.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace kadoka::carbon {
 
@@ -534,6 +539,96 @@ PressureResponse choose_pressure_response(const PressureInputs& inputs) {
 // }
 bool should_release_defender(const BondGraph& graph) {
     return graph.king_present && !graph.king_attacked && graph.attacked_defenders == 0 && graph.fracture_risk <= 0.0;
+}
+
+namespace {
+
+// {
+//   責務: [position_for_side: 指定側が手番の局面を作る（合法手の生成を指定側について行うため）],
+//   処理: [1: 手番が指定側なら複製を返す] [2: 違えばSFENの手番の欄を指定側へ書き換えて読み直す],
+//   引数: [position: 局面（変更しない）] [side: 手番にしたい側],
+//   戻り値: [turned: 手番が指定側の局面],
+//   副作用: [なし],
+//   エラー: [なし（to_sfen の出力は from_sfen で読み直せる）]
+// }
+shogi::Position position_for_side(const shogi::Position& position, shogi::Color side) {
+    if (position.side_to_move() == side) {
+        return position;
+    }
+    // SFEN は「盤面 手番 持ち駒 手数」の欄からなる。手番の欄（2番目）だけを書き換える
+    const std::string sfen = position.to_sfen();
+    const std::size_t board_end = sfen.find(' ');
+    const std::size_t turn_end = sfen.find(' ', board_end + 1);
+    const std::string turn = side == shogi::Color::Black ? "b" : "w";
+    std::string rewritten = sfen.substr(0, board_end + 1) + turn;
+    if (turn_end != std::string::npos) {
+        rewritten += sfen.substr(turn_end);
+    }
+    return shogi::Position::from_sfen(rewritten);
+}
+
+// {
+//   責務: [is_adjacent_square: 2つの升が隣接（周囲8方向）しているかを調べる],
+//   引数: [a: 升] [b: 升],
+//   戻り値: [adjacent: 隣接していれば true（同じ升は含めない）],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+bool is_adjacent_square(shogi::Square a, shogi::Square b) {
+    const int df = std::abs(static_cast<int>(a.file) - static_cast<int>(b.file));
+    const int dr = std::abs(static_cast<int>(a.rank) - static_cast<int>(b.rank));
+    return df <= 1 && dr <= 1 && (df != 0 || dr != 0);
+}
+
+} // namespace
+
+int counterattack_candidates(const shogi::Position& position, shogi::Color side, const BondGraph& graph) {
+    if (!graph.king_present || graph.nodes.size() < 2) {
+        return 0;
+    }
+
+    // 相手玉の升を探す（無ければ攻める先が無いので0）
+    const shogi::Color attacker = shogi::opposite(side);
+    std::optional<shogi::Square> enemy_king{};
+    for (int file = 1; file <= 9 && !enemy_king; ++file) {
+        for (int rank = 1; rank <= 9 && !enemy_king; ++rank) {
+            const shogi::Square square = make_square(file, rank);
+            const shogi::Piece& piece = position.at(square);
+            if (piece.color == attacker && piece.type == shogi::PieceType::King) {
+                enemy_king = square;
+            }
+        }
+    }
+    if (!enemy_king) {
+        return 0;
+    }
+
+    // 攻撃されていない守備駒の升だけを候補にする（攻撃中の駒は放出の対象外）
+    std::vector<shogi::Square> free_defenders;
+    for (std::size_t i = 1; i < graph.nodes.size(); ++i) {
+        if (!graph.nodes[i].attacked) {
+            free_defenders.push_back(graph.nodes[i].square);
+        }
+    }
+
+    // 指定側が手番の局面で合法手を生成し、相手玉の隣接升へ動ける守備駒を重複なしで数える
+    const shogi::Position turned = position_for_side(position, side);
+    std::vector<shogi::Square> movers;
+    for (const shogi::Move& move : shogi::generate_legal_moves(turned)) {
+        if (!move.from.has_value() || !is_adjacent_square(move.to, *enemy_king)) {
+            continue;
+        }
+        const shogi::Square from = *move.from;
+        const bool is_free = std::any_of(free_defenders.begin(), free_defenders.end(), [&from](shogi::Square s) {
+            return s.file == from.file && s.rank == from.rank;
+        });
+        const bool seen = std::any_of(movers.begin(), movers.end(),
+                                      [&from](shogi::Square s) { return s.file == from.file && s.rank == from.rank; });
+        if (is_free && !seen) {
+            movers.push_back(from);
+        }
+    }
+    return static_cast<int>(movers.size());
 }
 
 // {
