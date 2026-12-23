@@ -354,6 +354,12 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_lexicographic_objective: 負けにくさ・勝ち切り・相手への判断要求の順に優先順位を壊さず候補を絞る辞書順の目的関数を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_lexicographic_objective tools/lexicographic_objective/src/lexicographic_objective.cpp)
+
+target_include_directories(kadoka_shogi_lexicographic_objective
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/lexicographic_objective/include)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -462,6 +468,11 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [lexicographic_objective_test: 辞書順の目的関数の危険ゲート・同程度判定・加重和との違い・least-bad 接続・決定性を検証する], 依存: [kadoka_shogi_lexicographic_objective] }
+  add_executable(lexicographic_objective_test tests/lexicographic_objective_test.cpp)
+  target_link_libraries(lexicographic_objective_test PRIVATE kadoka_shogi_lexicographic_objective)
+  add_test(NAME lexicographic_objective_test COMMAND lexicographic_objective_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
