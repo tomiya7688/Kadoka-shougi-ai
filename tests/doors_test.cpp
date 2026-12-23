@@ -6,6 +6,7 @@
 #include "kadoka/doors/doors_network.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
 #include <cmath>
@@ -367,6 +368,32 @@ void test_participant_registration() {
 
 } // namespace
 
+/*
+{
+  "責務": { "test_terminal_position": "終局局面では両 Engine が指さずに停止理由を返し、順伝播を使わないことを確かめる" },
+  "処理": [
+    "詰み局面（白番、白玉が詰み）が Core の判定で Checkmate であることを確かめる",
+    "Direct Policy と Policy/Value Search は best_move を返さず、info に stop=terminal を書き、nodes は 0 である"
+  ]
+}
+*/
+void test_terminal_position() {
+    const ks::Position mated = ks::Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1");
+    DOORS_CHECK(ks::adjudicate_terminal_position(mated).status == ks::TerminalPositionStatus::Checkmate);
+
+    kd::DirectPolicyEngine direct(kd::DoorsNetwork(kd::preset_config(kd::DoorsPreset::Tiny)));
+    const ks::SearchResult direct_result = direct.search(mated, ks::SearchLimits{});
+    DOORS_CHECK(direct_result.info.find("stop=terminal") != std::string::npos);
+    DOORS_CHECK(direct_result.nodes == 0);
+
+    kd::PolicyValueSearchEngine search(kd::DoorsNetwork(kd::preset_config(kd::DoorsPreset::Tiny)));
+    ks::SearchLimits eight;
+    eight.node_limit = 8;
+    const ks::SearchResult search_result = search.search(mated, eight);
+    DOORS_CHECK(search_result.info.find("stop=terminal") != std::string::npos);
+    DOORS_CHECK(search_result.nodes == 0);
+}
+
 int main() {
     test_input_layout();
     test_class_distinguishes_owner_and_promotion();
@@ -376,6 +403,7 @@ int main() {
     test_latency_report();
     test_direct_policy_engine();
     test_policy_value_search_budget();
+    test_terminal_position();
     test_participant_registration();
     if (g_failures != 0) {
         std::fprintf(stderr, "doors_test: %d check(s) failed\n", g_failures);

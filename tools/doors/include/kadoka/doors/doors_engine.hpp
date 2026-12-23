@@ -11,8 +11,8 @@ namespace kadoka::shogi::doors {
 // 価値 1.0 を評価値何 cp に写すか（表示用の換算。探索の判断には使わない）
 inline constexpr std::int32_t kDoorsScoreScaleCp = 1000;
 
-// 既定の探索予算（順伝播の回数）。暫定値（#320）
-inline constexpr std::uint64_t kDoorsDefaultNodeLimit = 16;
+// 既定の探索予算（順伝播の回数）。既存の pure 系 Search の既定 20000 と同じ桁（#320）
+inline constexpr std::uint64_t kDoorsDefaultNodeLimit = 20000;
 
 /*
 {
@@ -100,7 +100,7 @@ class PolicyValueSearchEngine final : public Engine {
       "責務": { "PolicyValueSearchEngine": "ネットワークと既定の予算を受け取って Engine を作る" },
       "引数": {
         "network": "使うネットワーク",
-        "default_node_limit": "node_limit が無いときの予算。1 以上（暫定値、#320）"
+        "default_node_limit": "node_limit が無いときの予算。1 以上（初期値、#320）"
       },
       "エラー": { "std::invalid_argument": "default_node_limit が 0" }
     }

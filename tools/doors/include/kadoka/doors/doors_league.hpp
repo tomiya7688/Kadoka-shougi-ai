@@ -32,7 +32,7 @@ enum class DoorsMode : std::uint8_t {
     "preset": "規模（tiny から experimental）",
     "mode": "運用形態",
     "seed": "重みの初期化の乱数の種",
-    "node_limit": "Policy/Value Search の予算。Direct Policy では使わない（既定 #320 の暫定値）"
+    "node_limit": "Policy/Value Search の予算。Direct Policy では使わない（既定 #320 の初期値）"
   }
 }
 */

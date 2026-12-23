@@ -131,13 +131,13 @@ std::size_t hand_type_index(PieceType type) {
 
 /*
 {
-  "責務": { "preset_config": "規模の名前から幅と深さを決める（暫定値、#320）" },
+  "責務": { "preset_config": "規模の名前から幅と深さを決める（初期値、#320）" },
   "引数": { "preset": "規模の名前" },
   "戻り値": { "config": "幅と深さ。seed は既定の 1" }
 }
 */
 DoorsNetworkConfig preset_config(DoorsPreset preset) {
-    // 幅と深さは #320 の暫定値。GPU 実測の結果で見直す
+    // 幅と深さは #320 の初期値。GPU 実測の結果で見直す
     switch (preset) {
     case DoorsPreset::Tiny:
         return {32, 1, 1};

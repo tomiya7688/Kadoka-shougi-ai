@@ -1,8 +1,8 @@
 # Doors へようこそ（Pure）v1 設計
 
 - 目的: 手作りの評価を入れず、低水準の局面表現から巨大なネットワークの算術だけで方策と価値を得る公式AI（Issue #320）の v1 設計と、実装の範囲を示します。
-- 状態: 一部実装（baseline）。学習・League 対局・スケーリング計測は未実装です。
-- 最終確認日: 2026-12-20
+- 状態: 一部実装（baseline）。学習・League 対局・スケーリング計測は未実装です（依存: 学習基盤、Core の対局実行。#320）。
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -16,10 +16,12 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 
 非対象は次のとおりです。
 
-- 学習（self-play、データセット学習、蒸留）。未実装（#320）。
-- League の対局実行、履歴つき checkpoint、不気味な種との同条件比較。未実装（#320）。
-- GPU 実装と GPU 向けの自動選択。未実装（#320）。CPU のみで動く。
-- Mechanistic probe、Expert I/F（賢者メリースライム）。未実装（#320）。
+- 学習（self-play、データセット学習、蒸留）。未実装（依存: 学習基盤の学習器と教師データ（AI Pool・自己対局）。#320）。
+- League の対局実行。未実装（依存: Core の対局実行と League 実行の仕組み。#320）。
+- 履歴つき checkpoint、不気味な種との同条件比較。未実装（依存: 学習済みの重みと League 対局。#320）。
+- GPU 実装と GPU 向けの自動選択。未実装（依存: GPU 実行環境と学習基盤の推論経路。#320）。CPU のみで動く。
+- Mechanistic probe。未実装（依存: 学習済みの重み。#320）。
+- Expert I/F（賢者メリースライム）。未実装（依存: #16 の Expert 契約。#320）。
 
 ## 入力（低水準）
 
@@ -52,7 +54,7 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 - 価値は手番側から見た値です。
 - 計算は CPU の単精度です。
 
-### 規模（暫定値、#320）
+### 規模（初期値、#320）
 
 | 規模 | 幅 | 深さ | パラメータ数 |
 | --- | --- | --- | --- |
@@ -62,7 +64,7 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 | large | 256 | 4 | 算出値 |
 | experimental | 512 | 6 | 算出値 |
 
-幅と深さは #320 の暫定値です。実測（遅延、同 FLOPs の比較、強さ）の結果で見直します。
+幅と深さは #320 の初期値です。実測（遅延、同 FLOPs の比較、強さ）の結果で見直します。
 
 ## Engine
 
@@ -74,7 +76,7 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 
 ### PolicyValueSearchEngine（名前 `doors_policy_value_search`）
 
-1. 予算は `node_limit`、無ければ既定値 16（暫定、#320）。0 は `std::invalid_argument` です。
+1. 予算は `node_limit`、無ければ既定値 20000（#320。既存の pure_simulated_annealing の既定 20000 と同じ桁）。0 は `std::invalid_argument` です。
 2. 根を 1 回順伝播し、候補を方策の高い順に並べます。
 3. 予算の残り（`budget - 1`）だけ候補の子局面を進めます。子が終端なら Core の判定を使い、順伝播を消費しません。子が未終端なら価値ヘッドの値を使い、順伝播を 1 回消費します。
 4. 子の価値（子の手番から見た値）を反転した値が最大の候補を返します（同点は方策の順）。
@@ -95,7 +97,7 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 - model_id: family と規模名を `_` でつないだ名前。
 - search_config_hash: 規模、幅、深さ、seed、入力と方策の次元、予算（Search のみ）を入れる。Direct Policy は予算を入れない。
 
-対局の実行（`run_*_league`）は未実装です。個体の登録までです（#320）。
+対局の実行（`run_*_league`）は未実装です（依存: Core の対局実行と League 実行。#320）。個体の登録までです。
 
 ## 検証
 
@@ -109,9 +111,10 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 - 計測の寸法の整合と、0 回の計測の拒否。
 - Direct Policy が合法手を返し、順伝播が 1 回であること。
 - 予算 1 と予算 8 の探索が予算以下で合法手を返すこと。予算 0 の拒否。
+- 詰み局面で両 Engine が指さず、`stop=terminal` と nodes 0 を返すこと。
 - Registry への登録、ID の決定性、規模・運用形態による ID の違い、重複登録の拒否。
 
-未検証: 終端局面（詰み）の扱いは、Core の判定に従う実装ですが、試験の局面を用意していないため直接の試験はありません。
+未検証: 取消（cancel）と千日手の扱い。取消は v1 の試験に含めていません。
 
 ## 完了条件の状態（Issue #320）
 
@@ -122,22 +125,22 @@ Doors v1 は、盤・持ち駒・手番だけの one-hot 入力から、方策�
 | handcrafted evaluatorなしのPure構成 | 実装済み（入力と方策は学習の重みだけ。意味付き特徴を含まない） |
 | Direct Policy Mode | 実装済み |
 | Policy/Value network | 実装済み（未学習） |
-| multiple architecture benchmark | 未実装（ResNet・Transformer 等の比較。v1 は全結合のみ） |
+| multiple architecture benchmark | 未実装（依存: ResNet・Transformer の実装と学習基盤。v1 は全結合のみ） |
 | fixed-budget search mode | 実装済み（1 手先の子評価） |
-| self-play / dataset training | 未実装 |
-| scaling benchmark | 未実装（計測の関数はあるが、規模を並べた表の作成は未実施） |
+| self-play / dataset training | 未実装（依存: 学習基盤、教師データ、Core の対局実行） |
+| scaling benchmark | 未実装（依存: 学習済みの重みと学習予算の計測。計測の関数は実装済み） |
 | compute/latency/VRAM計測 | 一部（CPU の時間・パラメータ・バイト・演算量。VRAM は未計測） |
-| GTX1080 Standard | 未実装（規模の定義は暫定。GPU の計測と GPU 実装は未了） |
-| AI Pool / League登録 | 一部（参加個体の登録まで。対局は未実装） |
-| historical checkpoints | 未実装 |
-| 不気味な種との同条件比較 | 未実装 |
-| pure_end_to_end_policy_value_v1 | 未実装（Reference の名前は割り当て未定） |
-| pure_giant_neural_evaluator_v1 | 未実装（同上） |
-| 賢者メリースライムExpert I/F | 未実装 |
+| GTX1080 Standard | 未実装（依存: GPU 実測と GPU 実装。規模の定義は初期値） |
+| AI Pool / League登録 | 一部（参加個体の登録まで。対局は未実装。依存: League 対局の実行） |
+| historical checkpoints | 未実装（依存: 学習済みの重みと League 対局） |
+| 不気味な種との同条件比較 | 未実装（依存: League 対局と学習済みの重み） |
+| pure_end_to_end_policy_value_v1 | 未実装（依存: #317 の Reference 登録と学習済みの重み） |
+| pure_giant_neural_evaluator_v1 | 未実装（依存: #317 の Reference 登録と学習済みの重み） |
+| 賢者メリースライムExpert I/F | 未実装（依存: #16 の Expert 契約） |
 
 ## 未解決事項
 
 - 学習の仕組み（教師データ、自己対局、損失、CPU と GPU の選択）。#320 の別作業で決める。
 - Reference 名（`pure_end_to_end_policy_value_v1`、`pure_giant_neural_evaluator_v1`）と、Doors 本体の名前の対応。
-- 規模と予算の既定値（暫定値）。実測後に決める。
+- 規模と予算の既定値（初期値、#320）。実測後に決める。
 - 履歴つき入力と千日手判定。

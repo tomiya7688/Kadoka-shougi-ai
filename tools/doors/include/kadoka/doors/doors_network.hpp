@@ -18,7 +18,7 @@ inline constexpr std::size_t kPolicyDim = 2 * 81 * 81 + 7 * 81;
 {
   "責務": { "DoorsPreset": "Doors の規模の候補を表す。Tiny から Experimental まで 5 段階" },
   "補足": [
-    "各規模の隠れ層幅と深さは暫定値（#320）。実測の結果を見て設計書の表を更新する",
+    "各規模の隠れ層幅と深さは初期値（#320）。実測の結果を見て設計書の表を更新する",
     "GTX1080 級で動く Standard を必ず用意する方針（#320）。GPU 実装は未着手（#320）"
   ]
 }
@@ -49,10 +49,10 @@ struct DoorsNetworkConfig {
 
 /*
 {
-  "責務": { "preset_config": "規模の名前から幅と深さを決める（暫定値、#320）" },
+  "責務": { "preset_config": "規模の名前から幅と深さを決める（初期値、#320）" },
   "引数": { "preset": "規模の名前" },
   "戻り値": { "config": "幅と深さ。seed は既定の 1" },
-  "補足": ["Tiny 32×1、Small 64×2、Standard 128×3、Large 256×4、Experimental 512×6（#320 の暫定値）"]
+  "補足": ["Tiny 32×1、Small 64×2、Standard 128×3、Large 256×4、Experimental 512×6（#320 の初期値）"]
 }
 */
 [[nodiscard]] DoorsNetworkConfig preset_config(DoorsPreset preset);

@@ -142,7 +142,7 @@ SearchResult DirectPolicyEngine::search(const Position& position, const SearchLi
   "責務": { "PolicyValueSearchEngine": "ネットワークと既定の予算を受け取って Engine を作る" },
   "引数": {
     "network": "使うネットワーク",
-    "default_node_limit": "node_limit が無いときの予算。1 以上（暫定値、#320）"
+    "default_node_limit": "node_limit が無いときの予算。1 以上（初期値、#320）"
   },
   "エラー": { "std::invalid_argument": "default_node_limit が 0" }
 }
