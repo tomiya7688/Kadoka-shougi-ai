@@ -2,7 +2,7 @@
 
 - 目的: 合法手の中から、着手前後の盤面状態変化量（BoardDelta）が最大の手を選ぶ公式AIの v1 仕様と、現時点の実装範囲を定めます。
 - 状態: v1 仕様（部分実装）。実装済みと未実装の内訳は「完了条件の状態」に書きます。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -47,7 +47,7 @@ Issue #359 本文の完了条件（20項目）ごとの状態です。達成は�
 | KingSafetyDelta                 | 部分  | 玉周囲8升のうち敵の利きに入る升数と王手の有無（両色の差の絶対値の合計）                                        | Issue は玉の安全度の式を定めていないため、隣接升の利きと王手で定義しました。玉囲いの評価は未実装です（#359）。                        |
 | PromotionDelta reuse            | 部分  | 成り駒数の差（本モジュール内の成分）                                                          | #357 の PromotionDelta と PromotedActivity は、作業場に無く未接続です（#357）。                       |
 | DynamicSignature                | 達成  | `DynamicSignature`（raw・normalized・weighted・total）                           | 成分内訳を保存します。                                                                         |
-| 1-ply official selector         | 達成  | `DynamicMachine::choose`（argmax と手の鍵による同点処理）                                | 1手先読みだけを行います。同点は手の鍵が小さい方を選びます。                                                      |
+| 1-ply official selector         | 達成  | `DynamicMachine::choose`（argmax と手の鍵による同点処理）                                | 1手先読みだけを行います。同点は手の鍵が小さい方を選びます。同点の試験は `tie_break_uses_move_key` です。                      |
 | strength-guard variant          | 部分  | `strength_guard_epsilon` による絞り込み（`pure_dynamic_position_guard_v1`）          | 評価は材料差で代用しています。Issue の `Eval(a) >= BestEval - epsilon` の評価関数は作業場に接続先が無く未実装です（#359）。 |
 | latent-distance research preset | 未実装 | なし                                                                          | 潜在表現モデルの仕様が Issue に無いため、後続単位にします（#359）。                                             |
 | multi-ply Dynamic Cascade       | 未実装 | なし                                                                          | 相手応手のモデルが Issue に未定義のため、後続単位にします（#359）。v1 の Pure は1手のみです。                           |
@@ -107,16 +107,16 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 
 ## テストと検証
 
-テストは `tests/dynamic_machine_test.cpp` にあり、次の15関数を実行します。
+テストは `tests/dynamic_machine_test.cpp` にあり、次の16関数を実行します。
 
-- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
+- `start_position_features`、`side_flip_has_no_delta`（手番反転だけでは変化量が増えないこと）、`capture_components`、`attack_edges_fixture`（攻撃の辺の手計算との一致）、`promotion_component`、`adapter_matches_feature_path`（Core 入力の接続）、`choice_is_argmax_and_deterministic`、`tie_break_uses_move_key`（平手で最大値が同点の手を、手の鍵が最小の手に決めること）、`search_result_matches_choice`、`empty_candidates_throw`（`choose` の例外）、`search_without_legal_moves`（`search` が例外なしで投了を返すこと）、`strength_guard_restricts_candidates`、`reference_names`、`invalid_options_throw`、`dataset_tags`、`component_helpers`。
 
 確認の手順は次のとおりです。
 
 1. `cmake --build build --target dynamic_machine_test`
 2. `ctest --test-dir build -R dynamic_machine_test --output-on-failure`
 
-確認結果: 15件すべて成功（`15/15 passed`）。JSON風コメントの検査（`tools/check_json_comments.py`）は件数62、無効0です。
+確認結果: 16件すべて成功（`16/16 passed`）。JSON風コメントの検査（`tools/check_json_comments.py`）は件数62、無効0です。
 
 ## 退けた案
 

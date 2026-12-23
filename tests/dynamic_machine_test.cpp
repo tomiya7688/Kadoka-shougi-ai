@@ -299,6 +299,72 @@ void test_choice_is_argmax_and_deterministic() {
 
 /*
 {
+  "責務": { "tie_key": "指し手を同点の並べ替えに使う鍵に変換する（選択器の鍵と同じ順序を試験側で再現する）" },
+  "処理": ["移動元の有無・筋・段、行先の筋・段、打つ駒、成りを順に並べる"],
+  "引数": { "move": "変換する指し手" },
+  "戻り値": { "key": "比較に使う整数の列" }
+}
+*/
+std::array<int, 7> tie_key(const Move& move) {
+    const bool has_from = move.from.has_value();
+    return std::array<int, 7>{
+        has_from ? 1 : 0,
+        has_from ? static_cast<int>(move.from->file) : 0,
+        has_from ? static_cast<int>(move.from->rank) : 0,
+        static_cast<int>(move.to.file),
+        static_cast<int>(move.to.rank),
+        static_cast<int>(move.drop_piece),
+        move.promote ? 1 : 0,
+    };
+}
+
+/*
+{
+  "責務": { "test_tie_break_uses_move_key": "BoardDelta の最大値が同点の手のとき、手の鍵が最小の手を選ぶことを検証する" },
+  "処理": [
+    "筋の左右対称な局面（玉と歩のみ）で全合法手の BoardDelta を求め、最大値と同点の手を集める",
+    "同点が2手以上あることを確かめる（左右対称の手は同じ変化量になり、5i4h と 5i6h が同点で最大になる）",
+    "同点の手の中で手の鍵が最小の手を求め、choose の結果と一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "同点が無い、または選択が鍵の最小と一致しないとき" }
+}
+*/
+void test_tie_break_uses_move_key() {
+    const Position position = Position::from_sfen("4k4/9/p1p3p1p/9/9/9/P1P3P1P/9/4K4 b - 1");
+    const auto moves = kadoka::shogi::generate_legal_moves(position);
+    const BoardDeltaEvaluator evaluator;
+    std::vector<double> totals;
+    totals.reserve(moves.size());
+    double best = -1.0;
+    for (const auto& move : moves) {
+        const double total = evaluator.evaluate(position, position.after_move(move)).total;
+        totals.push_back(total);
+        if (total > best)
+            best = total;
+    }
+
+    std::vector<Move> tied;
+    for (std::size_t index = 0; index < moves.size(); ++index) {
+        if (totals[index] == best)
+            tied.push_back(moves[index]);
+    }
+    require(tied.size() >= 2, "the start position must have at least two moves with the maximum BoardDelta");
+
+    const Move* expected = &tied.front();
+    for (const auto& move : tied) {
+        if (tie_key(move) < tie_key(*expected))
+            expected = &move;
+    }
+
+    const DynamicChoice choice = DynamicMachine{}.choose(position);
+    require(choice.signature.total == best, "selected move must have the maximum BoardDelta");
+    require(same_move(choice.move, *expected), "a tie must select the move with the smallest move key");
+}
+
+/*
+{
   "責務": { "test_search_result_matches_choice": "Engine の search が選択結果と同じ手と候補数を返すことを検証する" },
   "処理": ["search と choose の結果を比べる", "探索深さが1であることを確かめる"],
   "引数": {},
@@ -541,6 +607,7 @@ int run_all() {
         {"promotion_component", test_promotion_component},
         {"adapter_matches_feature_path", test_adapter_matches_feature_path},
         {"choice_is_argmax_and_deterministic", test_choice_is_argmax_and_deterministic},
+        {"tie_break_uses_move_key", test_tie_break_uses_move_key},
         {"search_result_matches_choice", test_search_result_matches_choice},
         {"empty_candidates_throw", test_empty_candidates_throw},
         {"search_without_legal_moves", test_search_without_legal_moves},
