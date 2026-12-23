@@ -1,9 +1,11 @@
 #include "kadoka/merry_slime/merry_slime_engine.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -300,6 +302,238 @@ void test_invalid() {
     require(engine->search(shogi::Position::startpos(), limits).depth == 1, "depth_limit should cap depth");
 }
 
+/*
+{
+  "責務": { "append_move": "履歴の末尾の局面から指し手で進めた局面を履歴へ足す" },
+  "引数": {
+    "history": "追記する履歴（空であってはならない）",
+    "move": "末尾の局面に対する合法手"
+  },
+  "副作用": "history へ1局面を追加する"
+}
+*/
+void append_move(std::vector<shogi::Position>& history, const shogi::Move& move) {
+    history.push_back(history.back().after_move(move));
+}
+
+/*
+{
+  "責務": { "append_quiet_king_cycle": "先後の玉の往復4手（千日手の周期）を履歴へ足す" },
+  "引数": { "history": "追記する履歴" },
+  "副作用": "history へ4局面を追加する"
+}
+*/
+void append_quiet_king_cycle(std::vector<shogi::Position>& history) {
+    append_move(history, shogi::Move{shogi::Square{5, 9}, shogi::Square{4, 9}, shogi::PieceType::None, false});
+    append_move(history, shogi::Move{shogi::Square{5, 1}, shogi::Square{4, 1}, shogi::PieceType::None, false});
+    append_move(history, shogi::Move{shogi::Square{4, 9}, shogi::Square{5, 9}, shogi::PieceType::None, false});
+    append_move(history, shogi::Move{shogi::Square{4, 1}, shogi::Square{5, 1}, shogi::PieceType::None, false});
+}
+
+/*
+{
+  "責務": { "append_black_check_cycle": "先手の飛車が王手を繰り返す4手（連続王手の周期）を履歴へ足す" },
+  "引数": { "history": "追記する履歴" },
+  "副作用": "history へ4局面を追加する"
+}
+*/
+void append_black_check_cycle(std::vector<shogi::Position>& history) {
+    append_move(history, shogi::Move{shogi::Square{4, 2}, shogi::Square{5, 2}, shogi::PieceType::None, false});
+    append_move(history, shogi::Move{shogi::Square{5, 1}, shogi::Square{4, 1}, shogi::PieceType::None, false});
+    append_move(history, shogi::Move{shogi::Square{5, 2}, shogi::Square{4, 2}, shogi::PieceType::None, false});
+    append_move(history, shogi::Move{shogi::Square{4, 1}, shogi::Square{5, 1}, shogi::PieceType::None, false});
+}
+
+/*
+{
+  "責務": { "find_move_to": "根の合法手のうち、着手後の局面が目標と盤面・持ち駒・手番で一致する手を探す" },
+  "引数": {
+    "root": "根の局面",
+    "target": "到達させたい局面"
+  },
+  "戻り値": { "move": "一致する合法手" },
+  "エラー": { "std::runtime_error": "一致する合法手が無い" }
+}
+*/
+shogi::Move find_move_to(const shogi::Position& root, const shogi::Position& target) {
+    for (const shogi::Move& move : shogi::generate_legal_moves(root)) {
+        if (shogi::detail::same_position(root.after_move(move), target)) {
+            return move;
+        }
+    }
+    throw std::runtime_error("no legal move reaches the target position");
+}
+
+/*
+{
+  "責務": { "index_of": "合法手の列の中で指定の手の添字を返す" },
+  "引数": {
+    "moves": "合法手の列",
+    "move": "探す手"
+  },
+  "戻り値": { "index": "添字" },
+  "エラー": { "std::runtime_error": "列に無い" }
+}
+*/
+std::size_t index_of(const std::vector<shogi::Move>& moves, const shogi::Move& move) {
+    for (std::size_t i = 0; i < moves.size(); ++i) {
+        if (same_move(moves[i], move)) {
+            return i;
+        }
+    }
+    throw std::runtime_error("move is not in the legal move list");
+}
+
+/*
+{
+  "責務": { "HistoryOutcome": "同じ局面・同じ部品で、履歴なしと履歴つきの選択を並べて持つ" },
+  "フィールド": {
+    "legacy": "履歴なしの search(position, limits) が選んだ手",
+    "with_history": "履歴つき search(request) が選んだ手",
+    "rule_decided": "履歴つき探索で規則値が固定した候補数"
+  }
+}
+*/
+struct HistoryOutcome {
+    shogi::Move legacy{};
+    shogi::Move with_history{};
+    std::size_t rule_decided = 0;
+};
+
+/*
+{
+  "責務": { "run_history_case": "末尾を根とする履歴に対し、指定の手だけを高く評価する部品で、履歴なしと履歴つきの選択を比べる" },
+  "処理": [
+    "根の合法手の中で favored の添字を求め、その手を favored_value、他を other_value とする部品を作る",
+    "履歴なしで探索し、規則値が使われないことを確かめる",
+    "履歴つきで探索し、選んだ手と規則値の件数を返す"
+  ],
+  "引数": {
+    "history": "末尾が根の局面である履歴（3局面以上）",
+    "favored": "部品が高く評価する根の合法手",
+    "favored_value": "favored の部品値",
+    "other_value": "それ以外の部品値"
+  },
+  "戻り値": { "outcome": "履歴なしと履歴つきの結果" },
+  "エラー": { "std::runtime_error": "試験の前提が崩れた場合（規則値が使われないはずの履歴なし探索で規則値が出た場合を含む）" }
+}
+*/
+HistoryOutcome run_history_case(const std::vector<shogi::Position>& history, const shogi::Move& favored,
+                                double favored_value, double other_value) {
+    const shogi::Position& root = history.back();
+    const std::size_t favored_index = index_of(shogi::generate_legal_moves(root), favored);
+    auto engine = make_engine({}, "favor", [favored_index, favored_value, other_value](std::size_t i) {
+        return i == favored_index ? favored_value : other_value;
+    });
+    HistoryOutcome outcome;
+    outcome.legacy = engine->search(root, {}).best_move;
+    require(engine->telemetry().rule_decided == 0, "legacy search must not apply the history rule");
+    const shogi::SearchRequest request{root, {}, shogi::SearchHistoryView{std::span<const shogi::Position>(history)}};
+    outcome.with_history = engine->search(request).best_move;
+    outcome.rule_decided = engine->telemetry().rule_decided;
+    return outcome;
+}
+
+// {
+//   責務: [test_history_draw: 同一局面の4回目への着手が引き分け（0）として扱われ、部品の高評価より劣ることを確かめる]
+// }
+void test_history_draw() {
+    std::vector<shogi::Position> history{shogi::Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1")};
+    for (int i = 0; i < 3; ++i) {
+        append_quiet_king_cycle(history);
+    }
+    const shogi::Position& root = history.back();
+    const shogi::Move repeat = find_move_to(root, history[1]);
+    std::vector<shogi::Position> after = history;
+    after.push_back(root.after_move(repeat));
+    require(shogi::adjudicate_repetition(after).status == shogi::RepetitionStatus::Draw,
+            "the test premise must be a draw by repetition");
+
+    const HistoryOutcome outcome = run_history_case(history, repeat, 5.0, 1.0);
+    require(same_move(outcome.legacy, repeat), "without history the favored move should win");
+    require(!same_move(outcome.with_history, repeat), "a draw by repetition must not be chosen over 1.0");
+    require(outcome.rule_decided == 1, "exactly the repeating move should be rule-decided");
+}
+
+// {
+//   責務: [test_history_perpetual_loss: 連続王手をしている側の手番で4回目へ進むと反則負けとして扱われ、高評価でも選ばれないことを確かめる]
+// }
+void test_history_perpetual_loss() {
+    std::vector<shogi::Position> history{shogi::Position::from_sfen("4k4/5R3/9/9/9/9/9/9/K8 b - 1")};
+    for (int i = 0; i < 3; ++i) {
+        append_black_check_cycle(history);
+    }
+    const shogi::Position& root = history.back();
+    const shogi::Move repeat = find_move_to(root, history[1]);
+    std::vector<shogi::Position> after = history;
+    after.push_back(root.after_move(repeat));
+    require(shogi::adjudicate_repetition(after).status == shogi::RepetitionStatus::BlackLosesPerpetualCheck,
+            "the test premise must be a perpetual check by black");
+
+    const HistoryOutcome outcome = run_history_case(history, repeat, 5.0, 1.0);
+    require(same_move(outcome.legacy, repeat), "without history the favored move should win");
+    require(!same_move(outcome.with_history, repeat), "the checking side's perpetual check must lose");
+    require(outcome.rule_decided == 1, "exactly the perpetual-check move should be rule-decided");
+}
+
+// {
+//   責務: [test_history_perpetual_win: 相手が連続王手をしていた4回目への着手が勝ちとして扱われ、低評価でも選ばれることを確かめる]
+// }
+void test_history_perpetual_win() {
+    std::vector<shogi::Position> history{shogi::Position::from_sfen("4k4/5R3/9/9/9/9/9/9/K8 b - 1")};
+    for (int i = 0; i < 3; ++i) {
+        append_black_check_cycle(history);
+    }
+    // 末尾を1局面戻し、白番の局面を根にする。白の着手で先頭の局面が4回目になる。
+    history.pop_back();
+    const shogi::Position& root = history.back();
+    const shogi::Move repeat = find_move_to(root, history[0]);
+
+    const HistoryOutcome outcome = run_history_case(history, repeat, -5.0, 1.0);
+    require(same_move(outcome.legacy, repeat) == false, "without history the disfavored move should lose");
+    require(same_move(outcome.with_history, repeat), "the opponent's perpetual check must make the move a win");
+    require(outcome.rule_decided == 1, "exactly the winning move should be rule-decided");
+}
+
+// {
+//   責務: [test_history_contract: 履歴つき探索の入口が履歴の不正を拒否し、短い履歴では履歴なしと同じ結果になることを確かめる]
+// }
+void test_history_contract() {
+    auto engine = make_engine({}, "c", [](std::size_t) { return 0.0; });
+    require(engine->history_aware(), "merry slime must report history awareness");
+
+    const shogi::Position start = shogi::Position::startpos();
+    std::vector<shogi::Position> empty;
+    bool thrown = false;
+    try {
+        (void)engine->search(
+            shogi::SearchRequest{start, {}, shogi::SearchHistoryView{std::span<const shogi::Position>(empty)}});
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "an empty history must be rejected");
+
+    const shogi::Position other = shogi::Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    std::vector<shogi::Position> mismatch{other};
+    thrown = false;
+    try {
+        (void)engine->search(
+            shogi::SearchRequest{start, {}, shogi::SearchHistoryView{std::span<const shogi::Position>(mismatch)}});
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "a history that does not end at the position must be rejected");
+
+    std::vector<shogi::Position> single{start};
+    const auto legacy = engine->search(start, {}).best_move;
+    const auto with_single = engine
+                                 ->search(shogi::SearchRequest{
+                                     start, {}, shogi::SearchHistoryView{std::span<const shogi::Position>(single)}})
+                                 .best_move;
+    require(same_move(legacy, with_single), "a single-position history must match the legacy result");
+    require(engine->telemetry().rule_decided == 0, "a short history must not apply the rule");
+}
+
 } // namespace
 
 // {
@@ -317,6 +551,10 @@ int main() {
         test_inference_limit();
         test_confidence_stop();
         test_invalid();
+        test_history_draw();
+        test_history_perpetual_loss();
+        test_history_perpetual_win();
+        test_history_contract();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

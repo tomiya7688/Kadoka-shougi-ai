@@ -1,12 +1,12 @@
 # 賢者メリースライム Engine 骨格 v1
 
 - 目的: 評価・事前確率などの部品を交換可能に統合する最小Engine骨格と、randomizer=0の決定論経路の仕様を定めます。
-- 状態: v1 骨格（Issue #16）。時間・推論回数・確信度による停止まで接続しました。残りは後続段階です（後述）。
-- 最終確認日: 2026-12-20
+- 状態: v1 骨格（Issue #16）。時間・推論回数・確信度による停止と、履歴つき探索（#217）による根の千日手の規則裁定まで接続しました。残りは後続段階です（後述）。
+- 最終確認日: 2026-12-23
 
 ## 要約
 
-`MerrySlimeEngine` は `Engine::search(Position, SearchLimits)` を実装し、根の合法手ごとに複数の `RootScorer`（と任意の `PriorProvider`）の出力を既存の `WeightedFusion` で統合します。最終選択は既存の `ArgmaxSelector`（randomizer=0）または `NearBestRandomizer`（randomizer>0）が担い、探索本体はランダム化しません。合法性は Core（`generate_legal_moves`）を正本とします。
+`MerrySlimeEngine` は `Engine::search(Position, SearchLimits)` と履歴つき `Engine::search(SearchRequest)` を実装し、根の合法手ごとに複数の `RootScorer`（と任意の `PriorProvider`）の出力を既存の `WeightedFusion` で統合します。履歴つき探索では、着手後の局面が千日手の4回目なら、規則由来の固定値（引き分けは0、連続王手の反則負けは負け、相手の反則は勝ち）を統合より優先します。最終選択は既存の `ArgmaxSelector`（randomizer=0）または `NearBestRandomizer`（randomizer>0）が担い、探索本体はランダム化しません。合法性は Core（`generate_legal_moves`）を正本とします。
 
 ## 境界
 
@@ -58,6 +58,18 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 - `node_limit` と `depth_limit` は従来どおり設定の予算との小さい方を使います。
 
+## 履歴つき探索（#217 の接続）
+
+`MerrySlimeEngine` は `history_aware()` を true にし、`search(const SearchRequest&)` を実装します。履歴は読み取り専用で受け、既存の互換アダプタと同じ規則（履歴が空、または末尾が探索対象の局面と一致しない場合は `std::invalid_argument`）で検証します。
+
+- 根の各合法手について、履歴の末尾に着手後の局面を足し、既存の `adjudicate_repetition` で裁定します（判定規則は複製しません）。履歴が3局面未満なら判定を省きます（同一局面の4回目は履歴3局面と子局面で成立するため、結果は変わりません）。
+- 4回目の出現が引き分けなら値は 0、連続王手の反則なら、根の手番側が反則した場合は負け（固定値の負）、相手が反則した場合は勝ち（固定値の正）とします。固定値は詰みの基準点（`kMateScore`）を統合値の単位へ換算した値です。
+- 規則値の候補は部品（`RootScorer`・`PriorProvider`）を呼ばず、統合より優先します。件数は `telemetry().rule_decided` に記録します。
+- 履歴なしの `search(position, limits)` は千日手の規則値を使いません（`rule_decided` は 0）。
+- 設定hashに `rep=v1`（規則値の版）を含めます。
+
+限界として、千日手の裁定は根の候補だけです。alpha-beta の子ノードの内部では千日手を見ないため、探索木内部の千日手は後続段階で扱います（#16）。また、#217 の `adjudicate_search_path` は main に未取り込みのため、本実装は同じ連結（履歴 + 子局面）と同じ裁定を直接行います。
+
 ## randomizer と決定論モード
 
 - `randomizer = 0`: 最高点（同点は先頭）を選ぶ完全決定論です。seed に依存しません。
@@ -68,7 +80,7 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 ## テスト
 
-`tests/merry_slime_engine_test.cpp`: 部品差し替え、統合、randomizer=0 の再現性、固定 seed の再現性と同等集合内選択、明確差での不発、cancel・時間上限・Strict、不正設定。
+`tests/merry_slime_engine_test.cpp`: 部品差し替え、統合、randomizer=0 の再現性、固定 seed の再現性と同等集合内選択、明確差での不発、cancel・時間上限・Strict、不正設定。履歴つき探索として、同一局面の4回目が引き分けになり部品の高評価より劣ること、連続王手をしている側の4回目が負けになること、相手の連続王手の4回目が勝ちになること、履歴の不正（空・末尾不一致）の拒否、短い履歴が履歴なしと同じ結果になることを確かめます。
 
 ## NNUE風 value（PriorProvider 実体）
 
@@ -87,5 +99,6 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 - 確信度の根拠は現状「深さ」と「最善・次点差」だけです。政策エントロピー・engine disagreement・結果整合度などの根拠は、利用側の算出器が揃った後段で追加します（#16）。
 - NNUE重みの学習と配布（#16）。
 - TT・静止探索（#16）。
+- 探索木内部（alpha-beta の子ノード）の千日手の扱い。履歴つき探索は根の候補だけを裁定しています（#16）。
 - MLモデル接続・定跡実体（PriorProvider の実体）・Expert/Novelty/Scout の差替え部品（#16）。
 - Dataset Registry 連携・ベンチ昇格ゲート（#16）。

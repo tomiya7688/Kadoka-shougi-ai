@@ -3,6 +3,7 @@
 #include "kadoka/merry_slime/stop_gate.hpp"
 #include "kadoka/move_selector/move_selector.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -17,6 +19,9 @@
 
 namespace kadoka::merry_slime {
 namespace {
+
+// 規則由来の勝ち・負けを表す統合値。詰みの基準点を、統合値の単位（scale=100 の cp/100 相当）へ換算した値。
+constexpr double kRuleWinScore = static_cast<double>(alpha_beta::kMateScore) / 100.0;
 
 // {
 //   責務: [same_move: 2つの指し手が同じかを判定する],
@@ -100,6 +105,52 @@ double confidence_from_search(const confidence::DefaultConfidenceScorer& scorer,
         inputs.candidate_gap_cp = std::max(0.0, (best - second) * 100.0);
     }
     return scorer.score(inputs).confidence;
+}
+
+/*
+{
+  "責務": { "rule_value_for_candidate": "候補手の着手後が履歴上の千日手の4回目なら、規則由来の固定値を返す" },
+  "処理": [
+    "同一局面は4回必要なため、履歴が3局面未満なら規則を使わず nullopt を返す",
+    "履歴の末尾に着手後の局面を足し、adjudicate_repetition で裁定する（判定規則は複製しない）",
+    "引き分けは 0、連続王手の反則負けは根の手番側から見て勝ち（相手）または負け（手番側）の固定値にする"
+  ],
+  "引数": {
+    "root": "根の局面（履歴の末尾と一致する）",
+    "history": "探索対象を末尾とする履歴。読み取りのみ",
+    "move": "根の合法手"
+  },
+  "戻り値": { "value": "規則で決まった統合値。該当しなければ nullopt" },
+  "副作用": "一時的な vector を確保する。引数は変更しない",
+  "補足": [
+    "統合値は部品の値より常に優先される（学習評価より規則を優先する）",
+    "探索木の内部の千日手は対象外で、根の候補だけを裁定する"
+  ]
+}
+*/
+std::optional<double> rule_value_for_candidate(const shogi::Position& root, std::span<const shogi::Position> history,
+                                               const shogi::Move& move) {
+    // 同一局面の4回目は履歴3局面と子局面で成立するため、それ未満では判定を省く（判定結果は変わらない）
+    if (history.size() < 3) {
+        return std::nullopt;
+    }
+    std::vector<shogi::Position> combined(history.begin(), history.end());
+    combined.push_back(root.after_move(move));
+    const shogi::RepetitionResult repetition = shogi::adjudicate_repetition(combined);
+    const shogi::Color mover = root.side_to_move();
+    switch (repetition.status) {
+    case shogi::RepetitionStatus::None:
+        return std::nullopt;
+    case shogi::RepetitionStatus::Draw:
+        return 0.0;
+    case shogi::RepetitionStatus::BlackLosesPerpetualCheck:
+        // 先手が連続王手をしていた場合、根の手番が先手なら反則負け、後手なら勝ち。
+        return mover == shogi::Color::Black ? -kRuleWinScore : kRuleWinScore;
+    case shogi::RepetitionStatus::WhiteLosesPerpetualCheck:
+        // 後手が連続王手をしていた場合、根の手番が後手なら反則負け、先手なら勝ち。
+        return mover == shogi::Color::White ? -kRuleWinScore : kRuleWinScore;
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -189,6 +240,8 @@ std::string MerrySlimeEngine::config_hash() const {
         text += ";conf=none";
     }
     text += ";confver=" + std::string(confidence_scorer_.version());
+    // 根の千日手の規則値（引き分け0・反則負けの固定値）の版。履歴つき探索の結果に効くため hash へ含める。
+    text += ";rep=v1";
     for (const auto& s : scorers_)
         text += ";scorer=" + s->name();
     for (const auto& p : priors_)
@@ -209,7 +262,30 @@ void MerrySlimeEngine::clear_cancel() noexcept {
     cancel_.store(false);
 }
 
+bool MerrySlimeEngine::history_aware() const {
+    return true;
+}
+
 shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, const shogi::SearchLimits& limits) {
+    // 履歴なしの呼び出しは、千日手の規則値を使わずに探索する。
+    return search_impl(position, limits, std::span<const shogi::Position>{});
+}
+
+shogi::SearchResult MerrySlimeEngine::search(const shogi::SearchRequest& request) {
+    const std::span<const shogi::Position> history = request.history.positions;
+    // 履歴が空なら末尾を比べられないため拒否する（既定の互換アダプタと同じ規則）。
+    if (history.empty()) {
+        throw std::invalid_argument("search request history must not be empty");
+    }
+    // 履歴の末尾が探索対象の局面と一致しなければ、履歴と探索対象がずれているため拒否する。
+    if (!shogi::detail::same_position(history.back(), request.position)) {
+        throw std::invalid_argument("search request history must end at the searched position");
+    }
+    return search_impl(request.position, request.limits, history);
+}
+
+shogi::SearchResult MerrySlimeEngine::search_impl(const shogi::Position& position, const shogi::SearchLimits& limits,
+                                                  std::span<const shogi::Position> history) {
     telemetry_ = MerrySlimeTelemetry{};
     telemetry_.config_hash = config_hash();
     shogi::SearchResult result;
@@ -255,6 +331,12 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
             break;
         }
         ++attempts;
+        // 履歴上の千日手は規則で決まるため、統合より優先し、部品を呼ばずに固定値で扱う。
+        if (const std::optional<double> rule = rule_value_for_candidate(position, history, move)) {
+            scored.push_back({move, *rule});
+            ++telemetry_.rule_decided;
+            continue;
+        }
         std::vector<score_fusion::FusionInput> inputs;
         for (const auto& scorer : scorers_)
             inputs.push_back(scorer->score(position, move, depth, node_limit));

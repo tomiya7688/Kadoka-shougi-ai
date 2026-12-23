@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -139,24 +140,55 @@ class AlphaBetaScorer final : public RootScorer {
     double weight_;
 };
 
-// {
-//   責務: [MerrySlimeTelemetry: 直近の探索の記録（停止理由・設定hash・randomizer発動の有無）を保持する],
-//   フィールド: [stop_reason: 停止理由（complete・time_limit・inference_limit・confidence・cancel・no_legal_moves）] [config_hash: 設定と部品名から作る16進hash]
-//   [candidates: 評価した候補数] [randomized: randomizerが最高点以外を選んだか] [selected_probability_pool: 同等候補集合の大きさ]
-// }
+/*
+{
+  "責務": { "MerrySlimeTelemetry": "直近の探索の記録（停止理由・設定hash・randomizer発動の有無・千日手の規則裁定の件数）を保持する" },
+  "フィールド": {
+    "stop_reason": "停止理由（complete・time_limit・inference_limit・confidence・cancel・no_legal_moves）",
+    "config_hash": "設定と部品名から作る16進hash",
+    "candidates": "統合できた候補数",
+    "randomized": "randomizerが最高点以外を選んだか",
+    "selected_probability_pool": "同等候補集合の大きさ",
+    "rule_decided": "履歴上の千日手の規則で値が固定された候補数（部品を呼ばない）"
+  },
+  "補足": [
+    "rule_decided は履歴つき探索（search(const SearchRequest&)）でだけ増える",
+    "履歴なしの search(position, limits) では常に 0"
+  ]
+}
+*/
 struct MerrySlimeTelemetry {
     std::string stop_reason;
     std::string config_hash;
     std::size_t candidates = 0;
     bool randomized = false;
     std::size_t selected_probability_pool = 0;
+    std::size_t rule_decided = 0;
 };
 
-// {
-//   責務: [MerrySlimeEngine: 部品を統合して根候補を選ぶEngine。randomizerは最終選択層だけに置く],
-//   処理: [1: 合法手を列挙する] [2: 各候補をScorerとPriorで評価し統合する] [3: randomizer=0なら最高点（同点は先頭）、>0なら同等集合内だけで確率選択],
-//   フィールド: [config_] [confidence_scorer_: 確信度の既定scorer（版を設定hashに含める）] [scorers_] [priors_] [fusion_] [cancel_] [telemetry_]
-// }
+/*
+{
+  "責務": { "MerrySlimeEngine": "部品を統合して根候補を選ぶEngine。randomizer は最終選択層だけに置き、千日手の規則値は統合より優先する" },
+  "処理": [
+    "合法手を列挙する",
+    "各候補を履歴上の千日手の規則で裁定し、該当すれば固定値を使う",
+    "それ以外の候補を Scorer と Prior で評価し統合する",
+    "randomizer=0 なら最高点（同点は先頭）、>0 なら同等集合内だけで確率選択する"
+  ],
+  "フィールド": {
+    "config_": "探索予算・randomizer・決定論の設定",
+    "confidence_scorer_": "確信度の既定scorer（版を設定hashに含める）",
+    "scorers_": "評価部品の列",
+    "priors_": "prior部品の列",
+    "fusion_": "統合方式（WeightedFusion）",
+    "cancel_": "外部からの中断旗",
+    "telemetry_": "直近の探索の記録"
+  },
+  "補足": [
+    "履歴つき探索は根だけを規則で裁定する。探索木の内部（alpha-beta の子ノード）の千日手は後続段階で扱う"
+  ]
+}
+*/
 class MerrySlimeEngine final : public shogi::Engine {
   public:
     // {
@@ -174,14 +206,52 @@ class MerrySlimeEngine final : public shogi::Engine {
     // }
     [[nodiscard]] std::string name() const override;
 
-    // {
-    //   責務: [search: SearchLimitsを受けて根候補から1手を選ぶ],
-    //   処理: [1: 合法手が無ければ Resign を返す] [2: depth_limit・node_limit を設定の予算に上書きする（小さい方）]
-    //   [3: 候補ごとに中断旗を確かめ、SearchStopGate（InferenceStopPolicy）で時間上限・推論回数上限・確信度停止を確かめる（Strict では時間上限を外す。確信度は評価済み候補の深さと最善・次点差から既定scorerで計算する）] [4: 統合し selector で選ぶ] [5: 打ち切りで1つも評価できなければ合法手の決定的先頭],
-    //   引数: [position: 探索対象] [limits: 時間・ノード・深さの上限],
-    //   戻り値: [result: 選んだ手と統合スコア（cp相当×100の整数）],
-    //   副作用: [telemetry を更新する。randomizer>0 のときだけ乱数を使い、乱数は呼び出しごとに seed から作り直す]
-    // }
+    using shogi::Engine::search;
+
+    /*
+    {
+      "責務": { "search": "履歴つき探索の要求を受け、根の千日手を規則で裁定しながら1手を選ぶ（#217 の接続）" },
+      "処理": [
+        "履歴が空なら std::invalid_argument を投げる",
+        "履歴の末尾が探索対象の局面と一致しなければ std::invalid_argument を投げる",
+        "一致すれば履歴を読み取り専用で search_impl へ渡す"
+      ],
+      "引数": { "request": "探索対象の局面・制限・履歴（読み取り専用）" },
+      "戻り値": { "result": "選んだ手と統合スコア" },
+      "副作用": "telemetry を更新する。履歴は書き換えない",
+      "エラー": {
+        "std::invalid_argument": "履歴が空、または履歴の末尾が探索対象の局面と一致しない"
+      },
+      "補足": ["千日手の裁定は既存の adjudicate_repetition で行い、判定規則を複製しない"]
+    }
+    */
+    [[nodiscard]] shogi::SearchResult search(const shogi::SearchRequest& request) override;
+
+    /*
+    {
+      "責務": { "history_aware": "履歴つき探索 search(const SearchRequest&) で履歴を使うかを返す" },
+      "戻り値": { "aware": "履歴を使うため true" },
+      "補足": ["根の千日手を規則で裁定する。探索木内部は対象外"]
+    }
+    */
+    [[nodiscard]] bool history_aware() const override;
+
+    /*
+    {
+      "責務": { "search": "SearchLimits を受けて根候補から1手を選ぶ（履歴なし。千日手の裁定は行わない）" },
+      "処理": [
+        "履歴なしで search_impl を呼ぶ",
+        "search_impl は合法手が無ければ Resign、予算を設定と小さい方に上書きし、候補を停止方針付きで統合して選ぶ"
+      ],
+      "引数": {
+        "position": "探索対象の局面",
+        "limits": "時間・ノード・深さの上限"
+      },
+      "戻り値": { "result": "選んだ手と統合スコア（cp相当×100の整数）" },
+      "副作用": "telemetry を更新する。randomizer>0 のときだけ乱数を使い、乱数は呼び出しごとに seed から作り直す",
+      "補足": ["履歴を渡さないため、千日手の規則値は使われない（rule_decided は 0）"]
+    }
+    */
     [[nodiscard]] shogi::SearchResult search(const shogi::Position& position,
                                              const shogi::SearchLimits& limits) override;
 
@@ -210,6 +280,30 @@ class MerrySlimeEngine final : public shogi::Engine {
     [[nodiscard]] MerrySlimeTelemetry telemetry() const;
 
   private:
+    /*
+    {
+      "責務": { "search_impl": "探索の本体。履歴が空なら千日手の裁定を行わず、あれば根の候補ごとに規則で裁定する" },
+      "処理": [
+        "合法手が無ければ Resign を返す",
+        "予算（深さ・ノード）を設定と要求の小さい方にする",
+        "候補ごとに中断旗・停止方針を確かめる",
+        "候補の着手後が千日手の4回目なら規則値（引き分けは0、連続王手の反則負け・勝ちは固定値）を使い、部品は呼ばない",
+        "それ以外は部品で評価して統合し、選択層で選ぶ",
+        "1つも評価できなければ合法手の決定的先頭を返す"
+      ],
+      "引数": {
+        "position": "探索対象の局面",
+        "limits": "時間・ノード・深さの上限",
+        "history": "探索対象を末尾とする履歴（空でもよい）。読み取りのみ"
+      },
+      "戻り値": { "result": "選んだ手と統合スコア（cp相当×100の整数）" },
+      "副作用": "telemetry を更新する。乱数は randomizer>0 のときだけ使う",
+      "補足": ["規則値は統合より優先する（学習評価より常に優先）"]
+    }
+    */
+    shogi::SearchResult search_impl(const shogi::Position& position, const shogi::SearchLimits& limits,
+                                    std::span<const shogi::Position> history);
+
     MerrySlimeConfig config_;
     confidence::DefaultConfidenceScorer confidence_scorer_;
     std::vector<std::shared_ptr<const RootScorer>> scorers_;
