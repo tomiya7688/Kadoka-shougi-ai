@@ -513,6 +513,11 @@ target_link_libraries(
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_fate_guide: 運命の案内人の純粋部分（因果グラフの検査・危険度・共通依存・前提破壊の得点・安全候補の選択）を提供する。Core に依存しない], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_fate_guide tools/fate_guide/src/fate_guide.cpp)
+
+target_include_directories(kadoka_shogi_fate_guide PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fate_guide/include)
+
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
 
@@ -535,6 +540,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
+
+  # { 責務: [kadoka_fate_guide_test: 危険度の式・循環と範囲外の拒否・共通依存の件数・前提破壊の得点・強さの床と選択を検証する], 依存: [kadoka_shogi_fate_guide] }
+  add_executable(kadoka_fate_guide_test tests/fate_guide_test.cpp)
+  target_link_libraries(kadoka_fate_guide_test PRIVATE kadoka_shogi_fate_guide)
+  add_test(NAME kadoka_fate_guide_test COMMAND kadoka_fate_guide_test)
 
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
