@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_eggra_bank: エッグラ銀行 v0 の純粋部分（借金の正規化・利息・返済計画の信用度・融資承認・銀行評価・DebtLedger の発行と返済充当）を提供する。Core・NN・対局には依存しない], 依存: [] }
+add_library(kadoka_shogi_eggra_bank tools/eggra_bank/src/eggra_bank.cpp)
+
+target_include_directories(kadoka_shogi_eggra_bank PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/eggra_bank/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_eggra_bank_test: 正規化・利息・信用度・融資承認・銀行評価・帳簿の発行上限と返済充当・状態遷移を検証する], 依存: [kadoka_shogi_eggra_bank] }
+  add_executable(kadoka_eggra_bank_test tests/eggra_bank_test.cpp)
+  target_link_libraries(kadoka_eggra_bank_test PRIVATE kadoka_shogi_eggra_bank)
+  add_test(NAME kadoka_eggra_bank_test COMMAND kadoka_eggra_bank_test)
+endif()
