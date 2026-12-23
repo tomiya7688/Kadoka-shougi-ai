@@ -314,6 +314,18 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
+# { 責務: [kadoka_shogi_search_confidence: 探索の安定性指標からconfidenceを計算する純粋関数を提供する], 依存: [] }
+add_library(kadoka_shogi_search_confidence tools/search_confidence/src/search_confidence.cpp)
+
+target_include_directories(kadoka_shogi_search_confidence
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_confidence/include)
+
+# { 責務: [kadoka_shogi_search_time_manager: soft/hard deadlineの配分と打ち切り判断を純粋関数で提供する], 依存: [] }
+add_library(kadoka_shogi_search_time_manager tools/search_time_manager/src/time_manager.cpp)
+
+target_include_directories(kadoka_shogi_search_time_manager
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_time_manager/include)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -743,6 +755,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_search_confidence_test: 探索信頼度の計算式と入力境界を検証する], 依存: [kadoka_shogi_search_confidence] }
+  add_executable(kadoka_search_confidence_test tests/kadoka_search_confidence_test.cpp)
+  target_link_libraries(kadoka_search_confidence_test PRIVATE kadoka_shogi_search_confidence)
+  add_test(NAME kadoka_search_confidence_test COMMAND kadoka_search_confidence_test)
+
+  # { 責務: [kadoka_search_time_manager_test: 予算配分と打ち切り判断の境界を検証する], 依存: [kadoka_shogi_search_time_manager] }
+  add_executable(kadoka_search_time_manager_test tests/kadoka_search_time_manager_test.cpp)
+  target_link_libraries(kadoka_search_time_manager_test PRIVATE kadoka_shogi_search_time_manager)
+  add_test(NAME kadoka_search_time_manager_test COMMAND kadoka_search_time_manager_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
