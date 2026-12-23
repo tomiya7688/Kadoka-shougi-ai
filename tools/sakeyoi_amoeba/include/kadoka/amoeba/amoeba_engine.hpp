@@ -69,7 +69,7 @@ enum class FailureKind : std::uint8_t {
     "avoid_perpetual_loss": "根手が連続王手の千日手で自軍の負けになる時、他の合法手へ置き換えるか",
     "score_repetition_draw": "履歴つきの要求で、千日手の引分けを0点として他の根手と比べるか"
   },
-  "補足": ["既定値は暫定。変えた時は設定の hash も変える"]
+  "補足": ["既定値は Issue #325 の既存値。変えた時は設定の hash も変える"]
 }
 */
 struct AmoebaOptions {

@@ -76,7 +76,7 @@ struct MoveRecord {
     "value_blind_points": "個体数で勝る手番で駒価値がこの点数以上負けていれば VALUE_BLINDNESS とする（100点=歩）。暫定値 #325",
     "stagnation_min_moves": "この手数以上指して捕獲が1回も無ければ GROWTH_STAGNATION とする。暫定値 #325"
   },
-  "補足": ["閾値は暫定。変えた時は判定結果が変わるため、比較の条件に含める"]
+  "補足": ["閾値は Issue #325 の既存値。変えた時は判定結果が変わるため、比較の条件に含める"]
 }
 */
 struct FailureThresholds {
