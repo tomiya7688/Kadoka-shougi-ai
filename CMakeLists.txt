@@ -447,6 +447,17 @@ endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
+# { 責務: [kadoka_case_memory: 過去の失敗局面の事例を保持し、似た局面の事例と避けるべき手を集計する純粋部分（Issue #269）。特徴抽出・探索接続・学習は未実装（依存: Core / 学習基盤）], 依存: [] }
+add_library(kadoka_case_memory tools/case_memory/src/case_memory.cpp)
+target_include_directories(kadoka_case_memory PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/case_memory/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_case_memory_test: コサイン類似度、記録の件数、類似検索のしきい値、避ける手の集計と不正入力を検証する], 依存: [kadoka_case_memory] }
+  add_executable(kadoka_case_memory_test tests/kadoka_case_memory_test.cpp)
+  target_link_libraries(kadoka_case_memory_test PRIVATE kadoka_case_memory)
+  add_test(NAME kadoka_case_memory_test COMMAND kadoka_case_memory_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
