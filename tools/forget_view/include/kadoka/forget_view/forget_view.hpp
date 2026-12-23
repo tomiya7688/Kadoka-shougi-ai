@@ -1,0 +1,405 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace kadoka::forget_view {
+
+// 忘却 view の既定の仕様版（MaskSet の生成規則を変えたら上げる）。
+inline constexpr std::uint32_t kMaskSetVersion = 1;
+
+/*
+{
+  "責務": { "StateField": "忘却の対象になる観測情報の区分を表す。rule-critical な区分は忘却できない" },
+  "区分": {
+    "CanonicalBoard・Hands・SideToMove・PromotionState・RepetitionState・LegalMoveValidation・ClockContract": "rule-critical。忘却の対象にしない（NeverForget）",
+    "BoardRegion": "評価器へ渡す盤面の一部領域（合法手生成には使わない）",
+    "PieceValueFeature・MaterialFeature・ControlFeature・MobilityFeature・KingSafetyFeature": "評価 feature の群",
+    "HistoryContext": "N 手以前の履歴・文脈",
+    "OpeningKnowledge・RetrievalMemory・SearchEvidenceDetail": "定跡・検索された記憶・深い探索の根拠"
+  },
+  "補足": ["数値は保存形式に使わない（Issue #392 の区分名に合わせた内部表現）"]
+}
+*/
+enum class StateField : std::uint8_t {
+    CanonicalBoard,
+    Hands,
+    SideToMove,
+    PromotionState,
+    RepetitionState,
+    LegalMoveValidation,
+    ClockContract,
+    BoardRegion,
+    PieceValueFeature,
+    MaterialFeature,
+    ControlFeature,
+    MobilityFeature,
+    KingSafetyFeature,
+    HistoryContext,
+    OpeningKnowledge,
+    RetrievalMemory,
+    SearchEvidenceDetail,
+};
+
+/*
+{
+  "責務": { "ForgetType": "忘却の種類を表す。v0 の Forget Types（Region・Feature・History・Search Detail・Memory）を含む" },
+  "区分": {
+    "Region": "盤面の一部を評価器から隠す",
+    "History": "N 手以前の履歴を文脈から切る",
+    "PieceValue": "駒価値の feature を隠す",
+    "Control・Mobility・KingSafetyFeature・MaterialFeature": "評価 feature の群を隠す",
+    "OpeningKnowledge・RetrievalMemory": "定跡・検索記憶を部分的に無効化する",
+    "SearchEvidenceDetail": "深い探索の根拠を使わず要約だけにする"
+  }
+}
+*/
+enum class ForgetType : std::uint8_t {
+    Region,
+    History,
+    PieceValue,
+    Control,
+    Mobility,
+    KingSafetyFeature,
+    MaterialFeature,
+    OpeningKnowledge,
+    RetrievalMemory,
+    SearchEvidenceDetail,
+};
+
+/*
+{
+  "責務": { "MaskCheck": "InformationMask の検査結果。Ok 以外は拒否理由を表す" },
+  "区分": {
+    "Ok": "検査に通った",
+    "RuleCriticalField": "rule-critical な区分を忘却しようとした（NeverForget 違反）",
+    "FieldTypeMismatch": "忘却の種類と区分が対応していない",
+    "SeverityOutOfRange": "severity が (0, 1] の外にある、または有限でない"
+  }
+}
+*/
+enum class MaskCheck : std::uint8_t {
+    Ok,
+    RuleCriticalField,
+    FieldTypeMismatch,
+    SeverityOutOfRange,
+};
+
+/*
+{
+  "責務": { "InformationMask": "1 つの忘却を表す。対象区分・種類・強さ・乱数の種を保持する" },
+  "フィールド": {
+    "type": "忘却の種類",
+    "field": "忘却する観測情報の区分。type に対応する区分であること",
+    "target": "対象の番号。Region は盤面領域番号、History は切る手数、それ以外は 0",
+    "severity": "忘却の強さ。(0, 1] の有限値",
+    "seed": "この mask を再現するための乱数の種"
+  },
+  "補足": ["rule-critical な区分は field に指定できない（validate_mask で拒否）"]
+}
+*/
+struct InformationMask {
+    ForgetType type{ForgetType::Region};
+    StateField field{StateField::BoardRegion};
+    std::uint32_t target{0};
+    double severity{0.0};
+    std::uint64_t seed{0};
+};
+
+/*
+{
+  "責務": { "ForgetConfig": "忘却 view の生成と予算の設定を保持する" },
+  "フィールド": {
+    "max_views": "full view を含む view 数の上限。v0 は 8（Issue #392 の公式 v0）",
+    "severity_cap": "各 mask の severity の上限。(0, 1]（仮の値 #392）",
+    "enabled_types": "生成に使う忘却の種類。既定は v0 の Forget Types（#392）",
+    "history_cut_plies": "History 忘却で切る手数（仮の値 #392）",
+    "region_count": "Region 忘却の盤面領域数（仮の値 #392）"
+  },
+  "補足": ["設定値は同じ値なら同じ MaskSet になる。hash_forget_config で識別する"]
+}
+*/
+struct ForgetConfig {
+    std::uint32_t max_views{8};
+    double severity_cap{0.5};
+    std::vector<ForgetType> enabled_types{
+        ForgetType::Region,
+        ForgetType::MaterialFeature,
+        ForgetType::Control,
+        ForgetType::Mobility,
+        ForgetType::KingSafetyFeature,
+        ForgetType::History,
+        ForgetType::SearchEvidenceDetail,
+        ForgetType::OpeningKnowledge,
+        ForgetType::RetrievalMemory,
+    };
+    std::uint32_t history_cut_plies{8};
+    std::uint32_t region_count{9};
+};
+
+/*
+{
+  "責務": { "MaskedView": "1 つの view を表す。mask が無ければ full view（忘却なし）" },
+  "フィールド": {
+    "mask": "view に適用する唯一の主要な忘却。full view では無い"
+  },
+  "補足": ["1 view につき主要な忘却は 1 つまで（ForgetBudget の v0 規則）"]
+}
+*/
+struct MaskedView {
+    std::optional<InformationMask> mask;
+};
+
+/*
+{
+  "責務": { "MaskSet": "同一局面・同一設定から決定的に作られる view の集合を保持する" },
+  "フィールド": {
+    "version": "生成規則の版（kMaskSetVersion）",
+    "position_key": "正本局面の識別子。呼び出し側が与える",
+    "config_hash": "ForgetConfig の識別値（hash_forget_config）",
+    "seed": "生成に使った乱数の種",
+    "views": "views[0] は必ず full view（mask なし）。以降は忘却 view"
+  },
+  "補足": ["同じ (position_key, config_hash, version, seed) からは同じ MaskSet が作られる"]
+}
+*/
+struct MaskSet {
+    std::uint32_t version{kMaskSetVersion};
+    std::uint64_t position_key{0};
+    std::uint64_t config_hash{0};
+    std::uint64_t seed{0};
+    std::vector<MaskedView> views;
+};
+
+/*
+{
+  "責務": { "ViewScores": "候補手ごとに、各 view での評価値を保持する（行が view、列が候補手）" },
+  "フィールド": {
+    "scores": "scores[v][a] は view v での候補 a の評価値。有限値で、view 0 が full view",
+    "候補の並び": "全 view で同じ候補順を使う"
+  },
+  "補足": ["評価値の単位は呼び出し側が決める。robust_forget_scores は bounded_weight で上限を制限する"]
+}
+*/
+struct ViewScores {
+    std::vector<std::vector<double>> scores;
+};
+
+/*
+{
+  "責務": { "RobustConfig": "頑健性の補正の係数を保持する（仮の値 #392）" },
+  "フィールド": {
+    "lambda": "分散に掛ける罰則の係数。0 以上",
+    "mu": "合意（ForgottenConsensus）に掛ける加点の係数。0 以上",
+    "bounded_weight": "最終補正の上限の重み。[0, 1]。BaseScore との二重計上を抑える"
+  }
+}
+*/
+struct RobustConfig {
+    double lambda{0.5};
+    double mu{0.25};
+    double bounded_weight{0.1};
+};
+
+// 以下の関数は、局面を変更せず、同じ入力から同じ結果を返す純粋関数である。
+
+/*
+{
+  "責務": { "is_rule_critical": "区分が rule-critical（忘却してはならない）かを判定する（NeverForget 契約）" },
+  "引数": { "field": "判定する区分" },
+  "戻り値": { "critical": "rule-critical なら true" }
+}
+*/
+[[nodiscard]] bool is_rule_critical(StateField field);
+
+/*
+{
+  "責務": { "field_for": "忘却の種類に対応する観測区分を返す" },
+  "引数": { "type": "忘却の種類" },
+  "戻り値": { "field": "対応する区分" }
+}
+*/
+[[nodiscard]] StateField field_for(ForgetType type);
+
+/*
+{
+  "責務": { "validate_mask": "InformationMask が NeverForget 契約と型・強さの規則に従うかを検査する" },
+  "処理": [
+    "field が rule-critical なら RuleCriticalField",
+    "field が type に対応しなければ FieldTypeMismatch",
+    "severity が有限かつ (0, 1] の外なら SeverityOutOfRange",
+    "上記に当たらなければ Ok"
+  ],
+  "引数": { "mask": "検査する mask" },
+  "戻り値": { "result": "検査結果" }
+}
+*/
+[[nodiscard]] MaskCheck validate_mask(const InformationMask& mask);
+
+/*
+{
+  "責務": { "mask_check_name": "MaskCheck を検査名の文字列に変換する（テストと報告に使う）" },
+  "引数": { "result": "検査結果" },
+  "戻り値": { "name": "検査結果の英語名" }
+}
+*/
+[[nodiscard]] const char* mask_check_name(MaskCheck result);
+
+/*
+{
+  "責務": { "hash_forget_config": "ForgetConfig の全フィールドから 64bit の識別値を作る" },
+  "処理": ["各フィールドを固定の順で混ぜ合わせる。double はビット表現で扱う"],
+  "引数": { "config": "識別する設定" },
+  "戻り値": { "hash": "設定の識別値。同じ設定なら同じ値" }
+}
+*/
+[[nodiscard]] std::uint64_t hash_forget_config(const ForgetConfig& config);
+
+/*
+{
+  "責務": { "validate_config": "ForgetConfig の予算と値の範囲を検査し、違反は例外にする" },
+  "処理": [
+    "max_views は 1 以上",
+    "severity_cap は (0, 1] の有限値",
+    "enabled_types は空でなく、rule-critical な区分に対応する種類を含まない（すべて対応する）",
+    "region_count は 1 以上、history_cut_plies は 1 以上"
+  ],
+  "引数": { "config": "検査する設定" },
+  "副作用": { "なし": "設定は変更しない" },
+  "エラー": { "std::invalid_argument": "上記のいずれかに違反したとき" }
+}
+*/
+void validate_config(const ForgetConfig& config);
+
+/*
+{
+  "責務": { "generate_mask_set": "正本局面の識別子と設定から、決定的に MaskSet を作る（候補手に依存しない）" },
+  "処理": [
+    "views[0] を full view とする",
+    "残りの max_views - 1 個の view に、enabled_types から seed 付きで 1 つずつ mask を割り当てる",
+    "各 mask の対象番号と seed を (position_key, config_hash, version, seed, view 番号) から求める",
+    "作った各 mask は validate_mask に通す"
+  ],
+  "引数": {
+    "position_key": "正本局面の識別子",
+    "config": "忘却の設定",
+    "seed": "生成の乱数の種"
+  },
+  "戻り値": { "mask_set": "決定的に作られた MaskSet" },
+  "副作用": { "なし": "引数を変更しない" },
+  "エラー": { "std::invalid_argument": "validate_config に違反したとき" }
+}
+*/
+[[nodiscard]] MaskSet generate_mask_set(std::uint64_t position_key, const ForgetConfig& config, std::uint64_t seed);
+
+/*
+{
+  "責務": { "validate_view_scores": "ViewScores の形（view 数・候補数・有限値）を検査する" },
+  "処理": ["views が 1 以上、全 view の候補数が同じ、候補数が 1 以上、すべての値が有限"],
+  "引数": { "view_scores": "検査する評価値" },
+  "副作用": { "なし": "引数を変更しない" },
+  "エラー": { "std::invalid_argument": "上記のいずれかに違反したとき" }
+}
+*/
+void validate_view_scores(const ViewScores& view_scores);
+
+/*
+{
+  "責務": { "competition_ranks": "1 つの view の候補評価値から、1 始まりの競技順位（同点は同順位）を求める" },
+  "処理": ["各候補の順位は 1 + そのview で自分より厳密に高い候補の数"],
+  "引数": { "scores": "候補ごとの評価値（有限値）" },
+  "戻り値": { "ranks": "候補ごとの順位" }
+}
+*/
+[[nodiscard]] std::vector<std::size_t> competition_ranks(const std::vector<double>& scores);
+
+/*
+{
+  "責務": { "invariance": "候補 a の順位が、full view からどれだけ動かないかを [0, 1] で測る（Invariance(a)）" },
+  "処理": [
+    "候補数が 1 以下なら 1.0",
+    "忘却 view ごとの |順位 - full 順位| の平均を求め、(候補数 - 1) で割る",
+    "1 から引き、[0, 1] に丸める"
+  ],
+  "引数": {
+    "view_scores": "評価値（検査済みとする）",
+    "candidate": "候補の番号"
+  },
+  "戻り値": { "value": "1 に近いほど順位が保たれる" },
+  "エラー": { "std::invalid_argument": "candidate が範囲外、または view_scores が不正" }
+}
+*/
+[[nodiscard]] double invariance(const ViewScores& view_scores, std::size_t candidate);
+
+/*
+{
+  "責務": { "collapse_sensitivity": "1 つの忘却 view で候補順位がどれだけ崩れたかを [0, 1] で測る（Sensitivity）" },
+  "処理": [
+    "候補数が 1 以下なら 0",
+    "全候補の |view の順位 - full の順位| の合計を、floor(候補数^2 / 2) で割る",
+    "[0, 1] に丸める"
+  ],
+  "引数": {
+    "view_scores": "評価値（検査済みとする）",
+    "view": "忘却 view の番号（1 以上）"
+  },
+  "戻り値": { "value": "大きいほど、その情報への判断の依存が強い" },
+  "エラー": { "std::invalid_argument": "view が 1 未満または範囲外、または view_scores が不正" }
+}
+*/
+[[nodiscard]] double collapse_sensitivity(const ViewScores& view_scores, std::size_t view);
+
+/*
+{
+  "責務": { "forgotten_consensus": "忘却 view の多くで 1 位に残る候補ほど高い合意値を返す（ForgottenConsensus）" },
+  "処理": [
+    "忘却 view（1 以上）ごとに、その view の順位 1 の候補へ 1 を加える（同点は全員に加える）",
+    "加算値を忘却 view の数で割る"
+  ],
+  "引数": { "view_scores": "評価値（検査済みとする）" },
+  "戻り値": { "consensus": "候補ごとの合意値 [0, 1]。忘却 view が無ければ全て 0" },
+  "エラー": { "std::invalid_argument": "view_scores が不正" }
+}
+*/
+[[nodiscard]] std::vector<double> forgotten_consensus(const ViewScores& view_scores);
+
+/*
+{
+  "責務": { "robust_forget_scores": "忘却 view 間の平均・分散・合意から、候補ごとの頑健性スコアを求める（RobustForgetScore）" },
+  "処理": [
+    "忘却 view（1 以上）の評価値の平均 mean と母分散 variance を候補ごとに求める",
+    "RobustForgetScore(a) = mean - lambda * variance + mu * consensus(a)",
+    "忘却 view が無いときは full view の値を平均とし、分散と合意は 0 とする"
+  ],
+  "引数": {
+    "view_scores": "評価値（検査済みとする）",
+    "config": "係数"
+  },
+  "戻り値": { "scores": "候補ごとのスコア" },
+  "エラー": { "std::invalid_argument": "係数が負・非有限、または view_scores が不正" }
+}
+*/
+[[nodiscard]] std::vector<double> robust_forget_scores(const ViewScores& view_scores, const RobustConfig& config);
+
+/*
+{
+  "責務": { "final_scores": "基礎評価値に、上限つきの頑健性補正を足して最終スコアを求める（FinalScore）" },
+  "処理": [
+    "補正 = bounded_weight * clamp(RobustForgetScore(a), -1, 1)",
+    "FinalScore(a) = base[a] + 補正"
+  ],
+  "引数": {
+    "base": "候補ごとの基礎評価値（有限値）",
+    "view_scores": "評価値（検査済みとする）。候補数は base と一致すること",
+    "config": "係数と上限の重み（bounded_weight は [0, 1]）"
+  },
+  "戻り値": { "scores": "候補ごとの最終スコア" },
+  "エラー": { "std::invalid_argument": "候補数が一致しない、重みが範囲外、または係数が不正" }
+}
+*/
+[[nodiscard]] std::vector<double> final_scores(const std::vector<double>& base, const ViewScores& view_scores,
+                                               const RobustConfig& config);
+
+} // namespace kadoka::forget_view
