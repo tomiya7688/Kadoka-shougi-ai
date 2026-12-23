@@ -335,6 +335,13 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_ai_technique: AI手法の Strategy / Trainer / Game Adapter の共通I/F（ヘッダーのみ）を提供する（Issue #208）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_ai_technique INTERFACE)
+
+target_include_directories(kadoka_ai_technique INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+
+target_link_libraries(kadoka_ai_technique INTERFACE kadoka_shogi_core)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -452,6 +459,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
   target_link_libraries(kadoka_mistake_collector_test PRIVATE kadoka_mistake_collector)
   add_test(NAME kadoka_mistake_collector_test COMMAND kadoka_mistake_collector_test)
+
+  # { 責務: [kadoka_ai_technique_contract_test: Strategy の差し替え・合法手と値の検査・Trainer の対局単位の分割規則を検証する（Issue #208）], 依存: [kadoka_ai_technique] }
+  add_executable(kadoka_ai_technique_contract_test tests/ai_technique_contract_test.cpp)
+  target_link_libraries(kadoka_ai_technique_contract_test PRIVATE kadoka_ai_technique)
+  add_test(NAME kadoka_ai_technique_contract_test COMMAND kadoka_ai_technique_contract_test)
 
   # { 責務: [kadoka_move_selector_test: Selectorの選択・同点・非有限値・seed再現性・fallbackを検証する], 依存: [kadoka_shogi_move_selector] }
   add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
