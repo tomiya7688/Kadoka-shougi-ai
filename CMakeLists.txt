@@ -1272,3 +1272,14 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_research_registry: AI思想・論文・実験・採否理由の台帳と根拠のたどりを提供する（純粋部分。取り込みと接続は未実装 #293）], 依存: [] }
+add_library(kadoka_shogi_research_registry tools/research_registry/src/research_registry.cpp)
+
+target_include_directories(kadoka_shogi_research_registry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/research_registry/include)
+
+if(BUILD_TESTING)
+  add_executable(research_registry_test tests/research_registry_test.cpp)
+  target_link_libraries(research_registry_test PRIVATE kadoka_shogi_research_registry)
+  add_test(NAME research_registry_test COMMAND research_registry_test)
+endif()
