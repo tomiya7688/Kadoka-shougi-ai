@@ -1256,7 +1256,20 @@ if(BUILD_TESTING)
   add_test(NAME mei_core_test COMMAND mei_core_test)
 endif()
 
-# { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
+# { 責務: [kadoka_shogi_ikki: 一揆千日の先後別の目的（先手は勝ち、後手は千日手）・後手の千日手効用・サイクル分類・Core の千日手判定を使う固定条件の着手決定を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_ikki tools/ikki_sennichite/src/ikki_policy.cpp tools/ikki_sennichite/src/ikki_core.cpp)
+
+target_include_directories(kadoka_shogi_ikki PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ikki_sennichite/include)
+target_link_libraries(kadoka_shogi_ikki PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [ikki_sennichite_test: 先後の目的切替・先手の千日手加点なし・後手の千日手優先と反則の罰・同点と空候補・設定検査・サイクル5分類・Core の千日手判定による着手を検証する], 依存: [kadoka_shogi_ikki] }
+  add_executable(ikki_sennichite_test tests/ikki_sennichite_test.cpp)
+  target_link_libraries(ikki_sennichite_test PRIVATE kadoka_shogi_ikki)
+  add_test(NAME ikki_sennichite_test COMMAND ikki_sennichite_test)
+endif()
+
+# { 責務: [kadoka_shogi_dynamic_machine:着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
 add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
                                          tools/dynamic_machine/src/dynamic_machine.cpp)
 
