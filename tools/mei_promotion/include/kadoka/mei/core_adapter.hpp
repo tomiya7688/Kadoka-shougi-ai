@@ -124,6 +124,40 @@ struct PromotionCandidate {
 /*
 {
   "責務": {
+    "promotion_wave_features": "複数の成り候補駒が敵陣へ同時に進む波（PromotionWave）の入力を、Core の盤面から作る"
+  },
+  "処理": [
+    "1: 移動元の重複を除き、侵入路に安全な侵入点がある駒を候補駒として数える",
+    "2: 候補駒ごとに、horizon 手以内に届く敵陣のマスを数える",
+    "3: 2駒以上が届く敵陣のマスの数を corridor_overlap にする",
+    "4: そのうち敵の利きがあるマスの数を defender_overload にする",
+    "5: 重なり数を候補駒数で割った値を chain_synergy にする（候補駒が無ければ 0）"
+  ],
+  "引数": {
+    "position": "成る前の局面（候補の手番側が指す）",
+    "candidates": "成り候補の一覧（promotion_candidates の戻り値）",
+    "preference": "地平線（potential_horizon）を含む PromotionPreference"
+  },
+  "戻り値": [
+    "PromotionWave の入力（viable_candidates・corridor_overlap・defender_overload・chain_synergy）"
+  ],
+  "エラー": [
+    "候補の移動元が手番側の駒でない場合、または horizon が1未満の場合は invalid_argument（侵入路の検査をそのまま送出）"
+  ],
+  "補足": [
+    "候補駒は移動元で数えるため、同じ駒の成り先が複数あっても1駒と数える",
+    "成りの区分（任意・強制）は問わない。成りの波は局面の機会を見るため、identity metrics の母数には使わない",
+    "chain_synergy は重なり数を候補駒数で割った比とする。PromotionWave の仕様は #357 で定め、学習による置き換えは後続単位（#357）"
+  ]
+}
+*/
+[[nodiscard]] WaveFeatures promotion_wave_features(const shogi::Position& position,
+                                                   std::span<const PromotionCandidate> candidates,
+                                                   const PromotionPreference& preference);
+
+/*
+{
+  "責務": {
     "promotion_potential_probability": "侵入路から、地平線以内に安全な侵入点へ届くかの指標（0か1）を返す"
   },
   "処理": ["1: 安全な侵入点が1つでもあれば1を返す", "2: 無ければ0を返す"],

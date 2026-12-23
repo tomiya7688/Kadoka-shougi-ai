@@ -435,6 +435,71 @@ int enemy_zone_squares_attacked_by(const Position& position, Color mover) {
     return count;
 }
 
+/*
+{
+  "責務": {
+    "corridor_reach": "指定した駒だけが動く手順を手数 horizon まで幅優先で広げ、到達したマスと強制成りの性質を返す"
+  },
+  "処理": [
+    "1: 起点を訪問済みにし、手番側の駒の擬似合法手を世代ごとに広げる",
+    "2: 同じ移動先では成らない手を優先し、成りしか無い移動先を強制成りとする",
+    "3: 玉の捕獲は探索から外し、新しく届いたマスを到達順に記録する"
+  ],
+  "引数": {
+    "position": "局面（起点の駒の手番側が指す）",
+    "from": "起点のマス（手番側の駒があること。呼び出し側で確かめる）",
+    "horizon": "手数の上限（1以上。呼び出し側で確かめる）"
+  },
+  "戻り値": [
+    "到達したマスの一覧（起点を除く。到達順）"
+  ],
+  "補足": [
+    "同じマスには最初に届いた経路だけを使う"
+  ]
+}
+*/
+std::vector<CorridorReach> corridor_reach(const Position& position, Square from, int horizon) {
+    const Color mover = position.side_to_move();
+
+    /* 幅優先探索。同じマスには最初に届いた経路だけを使う */
+    std::set<int> visited{key_of(from)};
+    std::vector<CorridorReach> reached;
+    std::vector<CorridorNode> frontier{CorridorNode{from, position}};
+    for (int depth = 0; depth < horizon && !frontier.empty(); ++depth) {
+        std::vector<CorridorNode> next_frontier;
+        for (const CorridorNode& node : frontier) {
+            /* 同じ移動先で成らない手を優先し、成りしか無い移動先を強制成りとする */
+            std::map<int, Move> plain;
+            std::map<int, Move> promoted;
+            for (const Move& move : shogi::generate_pseudo_legal_moves(node.position)) {
+                if (move.is_drop() || !(*move.from == node.square)) {
+                    continue;
+                }
+                (move.promote ? promoted : plain).emplace(key_of(move.to), move);
+            }
+            std::map<int, Move> chosen = promoted;
+            for (const auto& [key, move] : plain) {
+                chosen[key] = move;
+            }
+            for (const auto& [key, move] : chosen) {
+                if (visited.contains(key)) {
+                    continue;
+                }
+                /* 玉は取れない手として探索から外す（擬似合法手は玉の捕獲を含むため） */
+                if (node.position.at(square_of(key)).type == PieceType::King) {
+                    continue;
+                }
+                visited.insert(key);
+                const Square target = square_of(key);
+                reached.push_back(CorridorReach{target, !plain.contains(key)});
+                next_frontier.push_back(CorridorNode{target, with_side_to_move(node.position.after_move(move), mover)});
+            }
+        }
+        frontier = std::move(next_frontier);
+    }
+    return reached;
+}
+
 } // namespace
 
 /*
@@ -596,42 +661,7 @@ CorridorFeatures promotion_corridor_features(const Position& position, Square fr
     }
     const Color enemy = shogi::opposite(mover);
 
-    // 幅優先探索。同じマスには最初に届いた経路だけを使う
-    std::set<int> visited{key_of(from)};
-    std::vector<CorridorReach> reached;
-    std::vector<CorridorNode> frontier{CorridorNode{from, position}};
-    for (int depth = 0; depth < horizon && !frontier.empty(); ++depth) {
-        std::vector<CorridorNode> next_frontier;
-        for (const CorridorNode& node : frontier) {
-            // 同じ移動先で成らない手を優先し、成りしか無い移動先を強制成りとする
-            std::map<int, Move> plain;
-            std::map<int, Move> promoted;
-            for (const Move& move : shogi::generate_pseudo_legal_moves(node.position)) {
-                if (move.is_drop() || !(*move.from == node.square)) {
-                    continue;
-                }
-                (move.promote ? promoted : plain).emplace(key_of(move.to), move);
-            }
-            std::map<int, Move> chosen = promoted;
-            for (const auto& [key, move] : plain) {
-                chosen[key] = move;
-            }
-            for (const auto& [key, move] : chosen) {
-                if (visited.contains(key)) {
-                    continue;
-                }
-                // 玉は取れない手として探索から外す（擬似合法手は玉の捕獲を含むため）
-                if (node.position.at(square_of(key)).type == PieceType::King) {
-                    continue;
-                }
-                visited.insert(key);
-                const Square target = square_of(key);
-                reached.push_back(CorridorReach{target, !plain.contains(key)});
-                next_frontier.push_back(CorridorNode{target, with_side_to_move(node.position.after_move(move), mover)});
-            }
-        }
-        frontier = std::move(next_frontier);
-    }
+    const std::vector<CorridorReach> reached = corridor_reach(position, from, horizon);
 
     // 支えは、動く駒自身の利きを除いた局面で数える
     const Position supporters = without_piece(position, from);
@@ -666,6 +696,77 @@ CorridorFeatures promotion_corridor_features(const Position& position, Square fr
         }
     }
     return features;
+}
+
+/*
+{
+  "責務": {
+    "promotion_wave_features": "複数の成り候補駒が敵陣へ同時に進む波（PromotionWave）の入力を、Core の盤面から作る"
+  },
+  "処理": [
+    "1: 移動元の重複を除き、侵入路に安全な侵入点がある駒を候補駒として数える",
+    "2: 候補駒ごとに、horizon 手以内に届く敵陣のマスを数える",
+    "3: 2駒以上が届く敵陣のマスの数を corridor_overlap にする",
+    "4: そのうち敵の利きがあるマスの数を defender_overload にする",
+    "5: 重なり数を候補駒数で割った値を chain_synergy にする（候補駒が無ければ 0）"
+  ],
+  "引数": {
+    "position": "成る前の局面（候補の手番側が指す）",
+    "candidates": "成り候補の一覧（promotion_candidates の戻り値）",
+    "preference": "地平線（potential_horizon）を含む PromotionPreference"
+  },
+  "戻り値": [
+    "PromotionWave の入力（viable_candidates・corridor_overlap・defender_overload・chain_synergy）"
+  ],
+  "エラー": [
+    "候補の移動元が手番側の駒でない場合、または horizon が1未満の場合は invalid_argument（侵入路の検査をそのまま送出）"
+  ],
+  "補足": [
+    "候補駒は移動元で数えるため、同じ駒の成り先が複数あっても1駒と数える",
+    "成りの区分（任意・強制）は問わない。成りの波は局面の機会を見るため、identity metrics の母数には使わない",
+    "chain_synergy は重なり数を候補駒数で割った比とする。PromotionWave の仕様は #357 で定め、学習による置き換えは後続単位（#357）"
+  ]
+}
+*/
+WaveFeatures promotion_wave_features(const Position& position, std::span<const PromotionCandidate> candidates,
+                                     const PromotionPreference& preference) {
+    const Color mover = position.side_to_move();
+    const Color enemy = shogi::opposite(mover);
+    const int horizon = preference.potential_horizon;
+
+    /* 候補駒の移動元の集合と、敵陣のマスごとに届く候補駒の数 */
+    std::set<int> pieces;
+    std::map<int, int> zone_counts;
+    WaveFeatures wave;
+    for (const PromotionCandidate& candidate : candidates) {
+        if (!pieces.insert(key_of(candidate.from)).second) {
+            continue;
+        }
+        const CorridorFeatures corridor = promotion_corridor_features(position, candidate.from, horizon);
+        if (corridor.safe_entry_points == 0) {
+            continue;
+        }
+        ++wave.viable_candidates;
+        for (const CorridorReach& reach : corridor_reach(position, candidate.from, horizon)) {
+            if (in_enemy_zone(mover, reach.square.rank)) {
+                ++zone_counts[key_of(reach.square)];
+            }
+        }
+    }
+
+    /* 2駒以上が届く敵陣のマスは重なり、そのうち敵の利きがあるものは守備駒の過負荷とする */
+    for (const auto& [key, count] : zone_counts) {
+        if (count < 2) {
+            continue;
+        }
+        ++wave.corridor_overlap;
+        if (attacked_by(position, square_of(key), enemy)) {
+            ++wave.defender_overload;
+        }
+    }
+    wave.chain_synergy =
+        wave.viable_candidates > 0 ? static_cast<double>(wave.corridor_overlap) / wave.viable_candidates : 0.0;
+    return wave;
 }
 
 /*
