@@ -587,22 +587,22 @@ void test_counterexample_memory_jsonl_round_trip() {
     require(CounterexampleMemory::from_jsonl("\n" + valid + "\n").size() == 1, "空行は読み飛ばすはず");
 
     const std::vector<std::string> rejected_inputs = {
-        prefix + tail + "}\n",                             // count の欠落
-        prefix + tail + ",\"count\":0}\n",                 // 件数が1未満
-        prefix + tail + ",\"count\":\"1\"}\n",             // 件数が文字列
-        prefix + tail + ",\"count\":01}\n",                // 先頭が0の件数
-        prefix + tail + ",\"count\":1,\"extra\":\"x\"}\n", // 未知のキー
-        prefix + tail + ",\"count\":1}x\n",                // 末尾の余分な文字
+        prefix + tail + "}\n",                             /* count の欠落 */
+        prefix + tail + ",\"count\":0}\n",                 /* 件数が1未満 */
+        prefix + tail + ",\"count\":\"1\"}\n",             /* 件数が文字列 */
+        prefix + tail + ",\"count\":01}\n",                /* 先頭が0の件数 */
+        prefix + tail + ",\"count\":1,\"extra\":\"x\"}\n", /* 未知のキー */
+        prefix + tail + ",\"count\":1}x\n",                /* 末尾の余分な文字 */
         prefix +
-            "\"refutation_line\":\"\\q\",\"counterexample\":\"\",\"final_result\":\"\",\"count\":1}\n", // 未知のエスケープ
+            "\"refutation_line\":\"\\q\",\"counterexample\":\"\",\"final_result\":\"\",\"count\":1}\n", /* 未知のエスケープ */
         prefix +
-            "\"refutation_line\":\"\x01\",\"counterexample\":\"\",\"final_result\":\"\",\"count\":1}\n", // 制御文字
-        prefix + "\"move\":\"m\"," + tail + ",\"count\":1}\n", // キーの重複
+            "\"refutation_line\":\"\x01\",\"counterexample\":\"\",\"final_result\":\"\",\"count\":1}\n", /* 制御文字 */
+        prefix + "\"move\":\"m\"," + tail + ",\"count\":1}\n", /* キーの重複 */
         "{\"pattern_key\":\"\",\"move\":\"m\",\"kind\":\"" + kind_name + "\"," + tail +
-            ",\"count\":1}\n", // 空の局面パターン
-        "{\"pattern_key\":\"p\",\"move\":\"m\",\"kind\":\"Bogus\"," + tail + ",\"count\":1}\n", // 未知の分類
-        valid + valid,          // 同じ（パターン, 手）の重複
-        "{\"pattern_key\":\"p", // 途中で終わる
+            ",\"count\":1}\n", /* 空の局面パターン */
+        "{\"pattern_key\":\"p\",\"move\":\"m\",\"kind\":\"Bogus\"," + tail + ",\"count\":1}\n", /* 未知の分類 */
+        valid + valid,          /* 同じ（パターン, 手）の重複 */
+        "{\"pattern_key\":\"p", /* 途中で終わる */
     };
     for (const auto& input : rejected_inputs) {
         bool rejected = false;
