@@ -2,7 +2,7 @@
 
 - 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
 - 状態: 現行
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 - 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
 
 ## このページの使い方
@@ -140,6 +140,10 @@
 | [対局結果ストア v1](specifications/MATCH_RESULT_STORE_V1.md)                         | 対局結果を1行1局で保存し、GameRecord へ参照をつなぐ                                  |
 | [かたいやつ用 Dataset Recipe v1](training/KATAI_DATASET_RECIPE_V1.md)               | かたいやつ用の区分と既定重み                                                    |
 | [教師データの出所と過学習の防止 v1](training/TRAINING_DATA_SOURCES_V1.md)                    | リーグ対局・生成対局・外部棋譜の扱いと、外部棋譜を正解にしない規則                                 |
+| [データ生成リーグ v1](training/DATA_GENERATION_LEAGUE_V1.md) | 公式リーグとは別の、60参加者のデータ生成リーグの全体設計（提案） |
+| [データ生成リーグ 参加者仕様 v1](training/DATA_GENERATION_PARTICIPANTS_V1.md) | 評価特徴、選択プリセット R0〜R3、特殊12個体の判定と fixture（提案） |
+| [データ生成リーグ 生成ジョブと品質 v1](training/DATA_GENERATION_QUALITY_V1.md) | 生成ジョブの重複排除、品質の軸、需要連動、寄与測定（提案） |
+| [データ生成リーグ 専門戦型と分岐 v1](training/DATA_GENERATION_SPECIALTY_V1.md) | 専門戦型の対策棋譜と、長期戦の分岐棋譜の生成（提案） |
 | [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                                       |
 | [かたいやつ用 Badness / Risk 評価I/F v1](ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)     | 合法手ごとの badness / risk / collapse と安全手選択（least-bad）の共通I/F          |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
