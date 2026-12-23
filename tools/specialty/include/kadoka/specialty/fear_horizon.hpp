@@ -10,7 +10,7 @@
 
 namespace kadoka::specialty {
 
-// v0 の仮の値。設計確認が必要（怖い応手の探索延長の手数）
+// v0 の初期値。設計確認が必要（怖い応手の探索延長の手数。#376）
 inline constexpr int kFearHorizonExtensionPlies = 2;
 
 // {
