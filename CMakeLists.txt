@@ -344,6 +344,13 @@ target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_sampled_proposal: 方策の確率から候補手を重複なしで引き、被覆・重要度補正・監査を計算する純粋な部品を提供する（Issue #222）], 依存: [] }
+add_library(kadoka_sampled_proposal tools/sampled_proposal/src/sampled_proposal.cpp)
+
+target_include_directories(kadoka_sampled_proposal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sampled_proposal/include)
+
+target_compile_features(kadoka_sampled_proposal PUBLIC cxx_std_20)
+
 # { 責務: [kadoka_shogi_bad_move_evaluator: 合法手ごとの badness / risk / collapse を返す交換可能な悪手評価I/Fと安全手選択helperを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_bad_move_evaluator tools/bad_move_evaluator/src/bad_move_evaluator.cpp)
 
@@ -457,6 +464,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
   target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
   add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
+
+  # { 責務: [kadoka_sampled_proposal_test: 候補集合の性質・seed再現性・監査・不確かさによる拡張・重要度補正の恒等式を検証する], 依存: [kadoka_sampled_proposal] }
+  add_executable(kadoka_sampled_proposal_test tests/sampled_proposal_test.cpp)
+  target_link_libraries(kadoka_sampled_proposal_test PRIVATE kadoka_sampled_proposal)
+  add_test(NAME kadoka_sampled_proposal_test COMMAND kadoka_sampled_proposal_test)
 
   # { 責務: [bad_move_evaluator_test: 悪手評価の検証・安全手選択・least-bad fallback・参照評価器の決定性を検証する], 依存: [kadoka_shogi_bad_move_evaluator] }
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
