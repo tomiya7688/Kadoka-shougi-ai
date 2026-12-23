@@ -13,7 +13,16 @@ using namespace kadoka::shogi::tree;
 
 namespace {
 
-// 処理: 例外が送出されることを確認する。送出されなければ検査を失敗させる。
+/*
+{
+  "責務": {
+    "expect_invalid": "例外が送出されることを確認する。送出されなければ検査を失敗させる。"
+  },
+  "処理": [
+    "例外が送出されることを確認する。送出されなければ検査を失敗させる。"
+  ]
+}
+*/
 template <typename Action> void expect_invalid(Action&& action) {
     bool rejected = false;
     try {
@@ -24,7 +33,16 @@ template <typename Action> void expect_invalid(Action&& action) {
     assert(rejected);
 }
 
-// 処理: 識別子だけを設定した検査用ノードを作る。
+/*
+{
+  "責務": {
+    "make_node": "識別子だけを設定した検査用ノードを作る。"
+  },
+  "処理": [
+    "識別子だけを設定した検査用ノードを作る。"
+  ]
+}
+*/
 PureTreeNode make_node(std::string id, std::string position) {
     PureTreeNode node{};
     node.id = std::move(id);
@@ -33,7 +51,16 @@ PureTreeNode make_node(std::string id, std::string position) {
     return node;
 }
 
-// 処理: 検査用の辺を作る。統計の既定値は全出所で0とする。
+/*
+{
+  "責務": {
+    "make_edge": "検査用の辺を作る。統計の既定値は全出所で0とする。"
+  },
+  "処理": [
+    "検査用の辺を作る。統計の既定値は全出所で0とする。"
+  ]
+}
+*/
 PureTreeEdge make_edge(std::string id, std::string parent, std::string child, std::string move) {
     PureTreeEdge edge{};
     edge.id = std::move(id);
@@ -43,7 +70,16 @@ PureTreeEdge make_edge(std::string id, std::string parent, std::string child, st
     return edge;
 }
 
-// 処理: 出所名と列挙値が相互に変換でき、未知の名前を拒否することを確認する。
+/*
+{
+  "責務": {
+    "source_names_round_trip": "出所名と列挙値が相互に変換でき、未知の名前を拒否することを確認する。"
+  },
+  "処理": [
+    "出所名と列挙値が相互に変換でき、未知の名前を拒否することを確認する。"
+  ]
+}
+*/
 void source_names_round_trip() {
     for (std::size_t index = 0; index < kTreeSourceCount; ++index) {
         const auto source = static_cast<TreeSource>(index);
@@ -55,7 +91,16 @@ void source_names_round_trip() {
     expect_invalid([] { return parse_tree_source(""); });
 }
 
-// 処理: 出所別の統計が混ざらず、集計APIが全出所の合計を返すことを確認する。
+/*
+{
+  "責務": {
+    "source_stats_are_kept_separate_and_aggregated": "出所別の統計が混ざらず、集計APIが全出所の合計を返すことを確認する。"
+  },
+  "処理": [
+    "出所別の統計が混ざらず、集計APIが全出所の合計を返すことを確認する。"
+  ]
+}
+*/
 void source_stats_are_kept_separate_and_aggregated() {
     PureTree tree = PureTree::empty();
     PureTreeNode root = make_node("root", "pos-root");
@@ -87,7 +132,16 @@ void source_stats_are_kept_separate_and_aggregated() {
     assert(empty_total.value_sum == 0.0);
 }
 
-// 処理: 出所別統計の整合性違反をノードと辺の両方で拒否することを確認する。
+/*
+{
+  "責務": {
+    "invalid_source_stats_are_rejected": "出所別統計の整合性違反をノードと辺の両方で拒否することを確認する。"
+  },
+  "処理": [
+    "出所別統計の整合性違反をノードと辺の両方で拒否することを確認する。"
+  ]
+}
+*/
 void invalid_source_stats_are_rejected() {
     PureTree tree = PureTree::empty();
     expect_invalid([&tree] {
@@ -118,7 +172,16 @@ void invalid_source_stats_are_rejected() {
     assert(tree.edges().empty());
 }
 
-// 処理: 出所別統計がテキストへ保存され、読み直しても値と出所が一致することを確認する。
+/*
+{
+  "責務": {
+    "source_stats_persist_and_reload": "出所別統計がテキストへ保存され、読み直しても値と出所が一致することを確認する。"
+  },
+  "処理": [
+    "出所別統計がテキストへ保存され、読み直しても値と出所が一致することを確認する。"
+  ]
+}
+*/
 void source_stats_persist_and_reload() {
     PureTree tree = PureTree::empty();
     PureTreeNode root = make_node("root", "pos-root");
@@ -138,7 +201,7 @@ void source_stats_persist_and_reload() {
     const std::string text = serialize_pure_tree(tree);
     assert(text.find("NODE_SOURCE\troot\thuman\t4\t2\t1\t") != std::string::npos);
     assert(text.find("EDGE_SOURCE\tedge-1\timported_model\t2\t1\t0\t") != std::string::npos);
-    // 訪問回数が0の出所は保存しない
+    /* 訪問回数が0の出所は保存しない */
     assert(text.find("\tself\t") == std::string::npos);
 
     const PureTree loaded = deserialize_pure_tree(text);
@@ -156,7 +219,16 @@ void source_stats_persist_and_reload() {
     assert(serialize_pure_tree(loaded) == text);
 }
 
-// 処理: 出所別統計を持たない従来形式は、そのまま読めて全出所が既定値になることを確認する。
+/*
+{
+  "責務": {
+    "legacy_format_loads_with_empty_source_stats": "出所別統計を持たない従来形式は、そのまま読めて全出所が既定値になることを確認する。"
+  },
+  "処理": [
+    "出所別統計を持たない従来形式は、そのまま読めて全出所が既定値になることを確認する。"
+  ]
+}
+*/
 void legacy_format_loads_with_empty_source_stats() {
     const std::string legacy = "KADOKA_PURE_TREE\t1\nROOT\troot\nNODE\troot\tpos-root\tpath\t0\t0\t0\t0\t0\n";
     const PureTree tree = deserialize_pure_tree(legacy);
@@ -166,7 +238,16 @@ void legacy_format_loads_with_empty_source_stats() {
     assert(serialize_pure_tree(tree).find("_SOURCE") == std::string::npos);
 }
 
-// 処理: 出所別統計レコードの不正な入力を拒否することを確認する。
+/*
+{
+  "責務": {
+    "invalid_source_records_are_rejected": "出所別統計レコードの不正な入力を拒否することを確認する。"
+  },
+  "処理": [
+    "出所別統計レコードの不正な入力を拒否することを確認する。"
+  ]
+}
+*/
 void invalid_source_records_are_rejected() {
     const std::string header = "KADOKA_PURE_TREE\t1\nROOT\troot\nNODE\troot\tpos-root\tpath\t0\t0\t0\t0\t0\n";
     expect_invalid([&header] { return deserialize_pure_tree(header + "NODE_SOURCE\tmissing\tself\t1\t1\t0\t1\n"); });
@@ -180,7 +261,16 @@ void invalid_source_records_are_rejected() {
     expect_invalid([&header] { return deserialize_pure_tree(header + "NODE_SOURCE\troot\tself\t1\t2\t0\t1\n"); });
 }
 
-// 処理: 訪問回数0の出所行を、ノードと辺の両方で読込時に拒否することを確認する。保存側は0の出所を省略する。
+/*
+{
+  "責務": {
+    "zero_visit_source_records_are_rejected": "訪問回数0の出所行を、ノードと辺の両方で読込時に拒否することを確認する。保存側は0の出所を省略する。"
+  },
+  "処理": [
+    "訪問回数0の出所行を、ノードと辺の両方で読込時に拒否することを確認する。保存側は0の出所を省略する。"
+  ]
+}
+*/
 void zero_visit_source_records_are_rejected() {
     const std::string body = "KADOKA_PURE_TREE\t1\nROOT\troot\n"
                              "NODE\troot\tpos-root\tpath\t0\t0\t0\t0\t0\n"
@@ -188,12 +278,21 @@ void zero_visit_source_records_are_rejected() {
                              "EDGE\tedge-1\troot\tchild\t7g7f\t0\t0\t0\t0\t0\n";
     expect_invalid([&body] { return deserialize_pure_tree(body + "NODE_SOURCE\troot\tself\t0\t0\t0\t0\n"); });
     expect_invalid([&body] { return deserialize_pure_tree(body + "EDGE_SOURCE\tedge-1\tleague\t0\t0\t0\t0\n"); });
-    // 対照: 訪問回数が1以上の同じ構成は受理する
+    /* 対照: 訪問回数が1以上の同じ構成は受理する */
     const PureTree accepted = deserialize_pure_tree(body + "EDGE_SOURCE\tedge-1\tleague\t1\t0\t0\t0.5\n");
     assert(accepted.edges().front().source_stats[static_cast<std::size_t>(TreeSource::league)].visits == 1);
 }
 
-// 処理: 出所別の件数合計が uint64 の上限を超える場合に std::overflow_error を送出し、上限ちょうどは受理することを確認する。
+/*
+{
+  "責務": {
+    "aggregate_rejects_count_overflow": "出所別の件数合計が uint64 の上限を超える場合に std::overflow_error を送出し、上限ちょうどは受理することを確認する。"
+  },
+  "処理": [
+    "出所別の件数合計が uint64 の上限を超える場合に std::overflow_error を送出し、上限ちょうどは受理することを確認する。"
+  ]
+}
+*/
 void aggregate_rejects_count_overflow() {
     constexpr std::uint64_t kMax = std::numeric_limits<std::uint64_t>::max();
     SourceStatsTable table{};
@@ -206,12 +305,12 @@ void aggregate_rejects_count_overflow() {
         overflowed = true;
     }
     assert(overflowed);
-    // 境界: 合計がちょうど上限の場合は溢れとみなさない
+    /* 境界: 合計がちょうど上限の場合は溢れとみなさない */
     table[static_cast<std::size_t>(TreeSource::league)] = SourceStats{0, 0, 0, 0.0};
     assert(aggregate_source_stats(table).visits == kMax);
 }
 
-} // namespace
+} /* namespace */
 
 int main() {
     source_names_round_trip();
