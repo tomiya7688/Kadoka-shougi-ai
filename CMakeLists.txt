@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_evolution_strategy: 微分できないAI構成の数値を、対角共分散の進化戦略で最適化する純粋部分（集団生成・順位付け・平均と分散の更新）を提供する。対局評価と Core 接続は未実装（#249）], 依存: [] }
+add_library(kadoka_evolution_strategy tools/evolution_strategy/src/evolution_strategy.cpp)
+
+target_include_directories(kadoka_evolution_strategy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/evolution_strategy/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_evolution_strategy_test: 設定の検査・初期分布・決定的な集団生成・順位付け・平均と分散の更新・収束と再現・予算切れの停止を検証する], 依存: [kadoka_evolution_strategy] }
+  add_executable(kadoka_evolution_strategy_test tests/evolution_strategy_test.cpp)
+  target_link_libraries(kadoka_evolution_strategy_test PRIVATE kadoka_evolution_strategy)
+  add_test(NAME kadoka_evolution_strategy_test COMMAND kadoka_evolution_strategy_test)
+endif()
