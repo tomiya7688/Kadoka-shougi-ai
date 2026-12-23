@@ -14,36 +14,18 @@ namespace {
 constexpr double kDistributionTolerance = 1e-6;
 constexpr double kKlFloor = 1e-12;
 
-// {
-//   責務: [require: 条件が偽なら不正入力として例外を送出する],
-//   処理: [1: 条件が偽なら invalid_argument を送出する],
-//   引数: [condition: 期待条件] [message: 失敗理由],
-//   戻り値: [],
-//   エラー: [期待条件が偽なら invalid_argument]
-// }
+/* {"責務": "require: 条件が偽なら不正入力として例外を送出する", "処理": ["1: 条件が偽なら invalid_argument を送出する"], "引数": {"condition": "期待条件", "message": "失敗理由"}, "戻り値": {}, "エラー": "期待条件が偽なら invalid_argument"} */
 void require(const bool condition, const std::string& message) {
     if (!condition)
         throw std::invalid_argument(message);
 }
 
-// {
-//   責務: [require_finite_nonnegative: 値が有限かつ0以上であることを確認する],
-//   処理: [1: 有限性と非負を検査する],
-//   引数: [value: 検査する値] [name: エラーに含める名前],
-//   戻り値: [],
-//   エラー: [負または非有限なら invalid_argument]
-// }
+/* {"責務": "require_finite_nonnegative: 値が有限かつ0以上であることを確認する", "処理": ["1: 有限性と非負を検査する"], "引数": {"value": "検査する値", "name": "エラーに含める名前"}, "戻り値": {}, "エラー": "負または非有限なら invalid_argument"} */
 void require_finite_nonnegative(const double value, const std::string& name) {
     require(std::isfinite(value) && value >= 0.0, name + " は0以上の有限値である必要があります");
 }
 
-// {
-//   責務: [require_distribution: 確率分布が空でなく、非負かつ合計1であることを確認する],
-//   処理: [1: 空でないかを検査する] [2: 各値の有限性と非負を検査する] [3: 合計が1に近いかを検査する],
-//   引数: [distribution: 検査する分布] [name: エラーに含める名前],
-//   戻り値: [],
-//   エラー: [不正な分布は invalid_argument]
-// }
+/* {"責務": "require_distribution: 確率分布が空でなく、非負かつ合計1であることを確認する", "処理": ["1: 空でないかを検査する", "2: 各値の有限性と非負を検査する", "3: 合計が1に近いかを検査する"], "引数": {"distribution": "検査する分布", "name": "エラーに含める名前"}, "戻り値": {}, "エラー": "不正な分布は invalid_argument"} */
 void require_distribution(const std::vector<double>& distribution, const std::string& name) {
     require(!distribution.empty(), name + " は空にできません");
     double sum = 0.0;
@@ -54,13 +36,7 @@ void require_distribution(const std::vector<double>& distribution, const std::st
     require(std::abs(sum - 1.0) <= kDistributionTolerance, name + " の合計は1である必要があります");
 }
 
-// {
-//   責務: [weighted_average_target: 重み付きで複数の target を平均する],
-//   処理: [1: policy の長さが揃っているかを検査する] [2: 重みの総和で各項目を平均する] [3: wdl の各要素を平均する],
-//   引数: [items: 重みと target の組] [total_weight: 重みの総和（0より大きいこと）],
-//   戻り値: [target: 平均した target（disagreement は呼び出し側が設定する）],
-//   エラー: [policy の長さが揃わない場合は invalid_argument]
-// }
+/* {"責務": "weighted_average_target: 重み付きで複数の target を平均する", "処理": ["1: policy の長さが揃っているかを検査する", "2: 重みの総和で各項目を平均する", "3: wdl の各要素を平均する"], "引数": {"items": "重みと target の組", "total_weight": "重みの総和（0より大きいこと）"}, "戻り値": {"target": "平均した target（disagreement は呼び出し側が設定する）"}, "エラー": "policy の長さが揃わない場合は invalid_argument"} */
 TeacherTarget weighted_average_target(const std::vector<std::pair<double, const TeacherTarget*>>& items,
                                       const double total_weight) {
     TeacherTarget result;
@@ -82,13 +58,7 @@ TeacherTarget weighted_average_target(const std::vector<std::pair<double, const 
     return result;
 }
 
-// {
-//   責務: [json_escape: 文字列を JSON の文字列リテラルの中身として安全にエスケープする],
-//   処理: [1: 引用符と円記号をエスケープする] [2: 制御文字を \u 形式にする],
-//   引数: [text: 対象の文字列],
-//   戻り値: [escaped: エスケープ済みの文字列],
-//   副作用: [なし]
-// }
+/* {"責務": "json_escape: 文字列を JSON の文字列リテラルの中身として安全にエスケープする", "処理": ["1: 引用符と円記号をエスケープする", "2: 制御文字を \\u 形式にする"], "引数": {"text": "対象の文字列"}, "戻り値": {"escaped": "エスケープ済みの文字列"}, "副作用": "なし"} */
 std::string json_escape(const std::string_view text) {
     std::string escaped;
     escaped.reserve(text.size());
@@ -209,6 +179,13 @@ double distillation_loss(const TeacherTarget& target, const StudentOutput& stude
     return confidence_weight(target) * weighted;
 }
 
+double outcome_loss(const double game_value, const StudentOutput& student) {
+    require(std::isfinite(game_value) && game_value >= -1.0 && game_value <= 1.0,
+            "対局結果は -1 から 1 の有限値である必要があります");
+    const double error = game_value - student.value;
+    return error * error;
+}
+
 double student_uncertainty(const std::vector<double>& policy, const double disagreement) {
     require_finite_nonnegative(disagreement, "disagreement");
     const double entropy_part = normalized_entropy(policy);
@@ -234,7 +211,7 @@ TeacherTarget committee_target(const std::vector<TeacherVote>& votes) {
         require_finite_nonnegative(vote.calibration, "calibration");
         require_finite_nonnegative(vote.historical_strength, "historical_strength");
         require_finite_nonnegative(vote.domain_specialization, "domain_specialization");
-        // 探索量（search_budget）は記録用であり重みには使わない。重みの扱いは #316 の実測後に決める。
+        /* 探索量（search_budget）は記録用であり重みには使わない。重みの扱いは #316 の実測後に決める。 */
         const double weight =
             vote.calibration * vote.historical_strength * vote.domain_specialization * vote.target.confidence;
         weights.push_back(weight);
@@ -248,7 +225,7 @@ TeacherTarget committee_target(const std::vector<TeacherVote>& votes) {
         items.emplace_back(weights[i], &votes[i].target);
     TeacherTarget combined = weighted_average_target(items, total_weight);
 
-    // 不一致は、policy の L1 距離の半分（0から1）と value の平均的な散らばり（0から1）の和として残す。
+    /* 不一致は、policy の L1 距離の半分（0から1）と value の平均的な散らばり（0から1）の和として残す。 */
     double policy_spread = 0.0;
     double value_spread = 0.0;
     for (std::size_t i = 0; i < votes.size(); ++i) {
@@ -377,7 +354,7 @@ LeakageReport check_privilege_leakage(const RawPredictor& predictor, const std::
             continue;
 
         bool leaking = false;
-        // 乱数化の試行: 同じ長さの乱数で置き換えたとき、出力が変わるかを見る。
+        /* 乱数化の試行: 同じ長さの乱数で置き換えたとき、出力が変わるかを見る。 */
         for (std::size_t t = 0; t < trials && !leaking; ++t) {
             std::vector<TaggedField> mutated = fields;
             for (auto& field : mutated) {
@@ -390,7 +367,7 @@ LeakageReport check_privilege_leakage(const RawPredictor& predictor, const std::
             if (predictor(mutated) != baseline)
                 leaking = true;
         }
-        // 消去の試行: 値を空にしたとき、出力が変わるかを見る。
+        /* 消去の試行: 値を空にしたとき、出力が変わるかを見る。 */
         if (!leaking) {
             std::vector<TaggedField> removed = fields;
             for (auto& field : removed) {

@@ -2,7 +2,7 @@
 
 - 目的: 学習時だけ使える特権情報・計算量・Expert を Teacher に与え、その判断を本番で観測可能な入力だけを持つ Student へ移す仕組みの契約を定めます。
 - 状態: 一部実装（Issue #316。契約と検査の層を実装。実モデルの学習と対局による強さ測定は未実施）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 > 要約: ユナは、可視性クラス（DEPLOY_VISIBLE、TRAIN_PRIVILEGED、POST_GAME_ONLY、TEACHER_INTERNAL、TARGET_ONLY）を全要素に付け、本番推論の入力型 `DeployInput` を DEPLOY_VISIBLE だけから作れる型で遮断します。Teacher の判断は分布・価値・信頼度・不一致を持つ target として Student に渡し、特権の生値は渡しません。漏洩は、非本番要素を乱数化・消去したとき出力が変わるかで検査します。強さの合否は、同一の本番計算量の基準 AI に対する Elo 増分とリーク検査で判定します。数値の閾値は実測後に決めます（#316）。
 
@@ -38,6 +38,8 @@
 | disagreement  | Teacher 間の不一致（0 以上）              |
 
 蒸留損失は、`confidence / (1 + disagreement)` で重みを割り引いた、policy の KL と value の二乗誤差の重み付き和です（`distillation_loss`）。
+
+自己対局の結果による損失は、教師 target の損失とは別に計算します。`outcome_loss` は、対局結果（手番視点、-1 から 1）と Student の value の二乗誤差を返します。2 つの損失を混ぜず、別々に記録します（#316 #498 #500）。
 
 ## Student の出力と不確かさ
 
@@ -92,10 +94,10 @@
 | Privilege Firewall                        | 済  | `DeployInput` と `bind_deploy_input`                          |
 | visibility-aware dataset schema           | 済  | `PrivilegedSample` `DeployDataset` `export_deploy_only`      |
 | deploy-only model signature               | 済  | `StudentModel::schema` と `infer(const DeployInput&)`         |
-| future/hidden/teacher leakage CI          | 済  | `check_privilege_leakage`（テストでの検出は検証済み。CI 配線は未実施）  |
-| privileged Teacher                        | 一部 | 契約（`TeacherTarget`、`committee_target`）のみ。探索 Teacher の接続は未実装 |
-| deployable Student                        | 未  | 学習済みモデルがない。`StudentModel` の I/F のみ                          |
-| rich-target distillation                  | 一部 | `distillation_loss`。実モデルでの蒸留は未実施                          |
+| future/hidden/teacher leakage CI          | 一部 | `check_privilege_leakage`。テスト `kadoka_yuna_privilege_test` は ctest で CI 実行される。実モデルの出力に対する検査は未実施（依存: deployable Student） |
+| privileged Teacher                        | 一部 | 契約（`TeacherTarget`、`committee_target`）のみ。探索 Teacher の接続は未実装（依存: Core の探索と局面履歴 #217） |
+| deployable Student                        | 未  | 未実装（依存: 学習パイプラインと学習データ #498 #500）。`StudentModel` の I/F のみ |
+| rich-target distillation                  | 一部 | `distillation_loss` `outcome_loss`。実モデルでの蒸留は未実施（依存: deployable Student） |
 | Student uncertainty                       | 一部 | `student_uncertainty` `should_consult_expert`。校正は未実測          |
 | Teacher Committee                         | 一部 | `committee_target`。重みの実測による決定は未実施                         |
 | post-game reanalysis                      | 一部 | `reanalyze_sample`。対局記録からの一括再解析は未実装                        |
@@ -103,8 +105,8 @@
 | imperfect-information belief-compatible target | 一部 | `belief_target`。麻雀への適用は未実装                                  |
 | privilege ablation benchmark              | 一部 | `privilege_ablation`。対局による実測は未実施                            |
 | same-deploy-compute strength gate         | 一部 | `evaluate_strength_gate`。対局の実測と閾値決定は未実施                      |
-| AI Pool / League登録                        | 未  | 参加者 Registry（[PARTICIPANT_REGISTRY_V1](PARTICIPANT_REGISTRY_V1.md)）への登録は未実施 |
-| 賢者メリースライムExpert I/F                      | 一部 | `ExpertPort`。メリースライム側の実装への接続は未実施                              |
+| AI Pool / League登録                        | 未  | 未実装（依存: 参加者 Registry [PARTICIPANT_REGISTRY_V1](PARTICIPANT_REGISTRY_V1.md) と対局評価） |
+| 賢者メリースライムExpert I/F                      | 一部 | `ExpertPort`。未実装（依存: 賢者メリースライムの実装 #16） |
 | 汎用Privileged Teacher Presetとの分離         | 一部 | `validate_manifest` で ID の混同を拒否。Preset 側の公開は #302 で扱う          |
 
 ## 未決事項（実測後に決める）
