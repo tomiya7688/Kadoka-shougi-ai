@@ -125,6 +125,10 @@ target_include_directories(kadoka_shogi_pure_best_first
 
 target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
                                                           kadoka_shogi_best_manifest)
+# { 責務: [kadoka_deep_cfr_regret: 後悔マッチングと2人零和行列ゲームの自己対戦を提供する純粋部分（Deep CFR の NN 学習本体は未実装、依存: 学習基盤、Issue #230）], 依存: [] }
+add_library(kadoka_deep_cfr_regret tools/deep_cfr/src/regret_matching.cpp)
+target_include_directories(kadoka_deep_cfr_regret PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/deep_cfr/include)
+
 add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
                                        tools/pure_thompson/src/thompson_engine.cpp)
 set_target_properties(kadoka_shogi_pure_thompson PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1023,6 +1027,10 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
   endif()
+
+  add_executable(deep_cfr_regret_matching_test tests/deep_cfr_regret_matching_test.cpp)
+  target_link_libraries(deep_cfr_regret_matching_test PRIVATE kadoka_deep_cfr_regret)
+  add_test(NAME deep_cfr_regret_matching_test COMMAND deep_cfr_regret_matching_test)
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)
