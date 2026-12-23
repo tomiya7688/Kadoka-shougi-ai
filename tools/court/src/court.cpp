@@ -211,16 +211,16 @@ Limits limits_for(const CourtTier tier, const CourtSettings& settings) {
     throw std::invalid_argument("unknown court tier");
 }
 
-// 1回の審理の結果。
+/* 1回の審理の結果。 */
 enum class HearingOutcome { accept, move_remand, explanation_exhausted, deadline };
 
 /*
 {
-  "責務": { "Trial": "1局面の審理で共有する入力・仮想時間の計上・記録を保持する" },
+  "責務": { "Trial": "1局面の審理で共有する入力・論理時間の計上・記録を保持する" },
   "フィールド": {
     "request": "審理の入力",
-    "costs": "仮想時間コスト",
-    "spent": "消費した仮想時間（ミリ秒）",
+    "costs": "論理時間コスト",
+    "spent": "消費した論理時間（ミリ秒）",
     "record": "書き込み先の Case Record"
   }
 }
@@ -233,13 +233,13 @@ struct Trial {
 
     /*
     {
-      "責務": { "charge": "予算内なら仮想時間を計上し、超えるなら計上せず false を返す" },
-      "引数": { "ms": "計上する仮想時間（ミリ秒）" },
+      "責務": { "charge": "予算内なら論理時間を計上し、超えるなら計上せず false を返す" },
+      "引数": { "ms": "計上する論理時間（ミリ秒）" },
       "戻り値": { "charged": "計上できたかどうか" }
     }
     */
     bool charge(const std::uint64_t ms) {
-        // 予算を超える計上は行わず、呼び出し側に打切りを知らせる
+        /* 予算を超える計上は行わず、呼び出し側に打切りを知らせる */
         if (spent > request.deadline_ms || ms > request.deadline_ms - spent)
             return false;
         spent += ms;
@@ -275,14 +275,14 @@ HearingOutcome hear(Trial& trial, const Candidate& candidate, const std::size_t 
     const CourtRequest& request = trial.request;
     const CourtCosts& costs = trial.costs;
     for (std::size_t revision = 0; revision <= max_revisions; ++revision) {
-        // 説明者の提出を記録する
+        /* 説明者の提出を記録する */
         if (!trial.charge(costs.explainer_ms))
             return HearingOutcome::deadline;
         const Explanation explanation = request.explainer->explain(request.position_key, candidate, revision);
         validate_explanation(explanation);
         trial.record.explanations.push_back(explanation);
 
-        // 主張を検証する。証拠参照が無い主張は検証器に渡さず unverifiable とする
+        /* 主張を検証する。証拠参照が無い主張は検証器に渡さず unverifiable とする */
         std::map<std::string, ClaimStatus> claim_status;
         for (const auto& claim : explanation.claims) {
             if (!trial.charge(costs.verifier_ms))
@@ -294,7 +294,7 @@ HearingOutcome hear(Trial& trial, const Candidate& candidate, const std::size_t 
             trial.record.claim_checks.push_back(ClaimCheck{claim.claim_id, status});
         }
 
-        // 評価者の反対尋問を受け、異議を分類する
+        /* 評価者の反対尋問を受け、異議を分類する */
         if (!trial.charge(costs.critic_ms))
             return HearingOutcome::deadline;
         const std::vector<Objection> objections = critic.cross_examine(request.position_key, candidate, explanation);
@@ -303,7 +303,7 @@ HearingOutcome hear(Trial& trial, const Candidate& candidate, const std::size_t 
         bool explanation_flaw = false;
         for (const auto& objection : objections) {
             if (!objection.refutation_line.empty()) {
-                // 盤面反証は再生の結果だけで判定する。提出数は数えない
+                /* 盤面反証は再生の結果だけで判定する。提出数は数えない */
                 if (!trial.charge(costs.verifier_ms))
                     return HearingOutcome::deadline;
                 const RefutationStatus status =
@@ -313,7 +313,7 @@ HearingOutcome hear(Trial& trial, const Candidate& candidate, const std::size_t 
                 trial.record.objections.push_back(ObjectionRecord{objection, status});
                 continue;
             }
-            // 反証線の無い異議は、対象主張が refuted の時だけ説明への決定的な異議になる
+            /* 反証線の無い異議は、対象主張が refuted の時だけ説明への決定的な異議になる */
             RefutationStatus status = RefutationStatus::unproven;
             if (!objection.target_claim_id.empty()) {
                 const auto found = claim_status.find(objection.target_claim_id);
@@ -326,13 +326,13 @@ HearingOutcome hear(Trial& trial, const Candidate& candidate, const std::size_t 
             trial.record.objections.push_back(ObjectionRecord{objection, status});
         }
 
-        // 盤面反証が成立したら手を差し戻す。説明の再提出では救わない
+        /* 盤面反証が成立したら手を差し戻す。説明の再提出では救わない */
         if (proven_refutation) {
             trial.record.remands.push_back(RemandRecord{Verdict::move_remand, RemandTarget::worker, attempt, revision});
             return HearingOutcome::move_remand;
         }
 
-        // 説明が成立しないか、矛盾する主張があれば説明だけを差し戻す
+        /* 説明が成立しないか、矛盾する主張があれば説明だけを差し戻す */
         const bool any_verified = std::any_of(claim_status.begin(), claim_status.end(),
                                               [](const auto& entry) { return entry.second == ClaimStatus::verified; });
         const bool any_refuted = std::any_of(claim_status.begin(), claim_status.end(),
@@ -348,7 +348,7 @@ HearingOutcome hear(Trial& trial, const Candidate& candidate, const std::size_t 
     return HearingOutcome::explanation_exhausted;
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -485,7 +485,7 @@ RoleIdentity select_critic(const std::vector<RoleIdentity>& pool, const std::uin
     if (held_out_percent > 100 || historical_percent > 100 || held_out_percent + historical_percent > 100)
         throw std::invalid_argument("selection percentages must be within [0, 100] and sum to at most 100");
 
-    // 群ごとに分け、現行（過去世代でも held-out でもない）評価者を既定の群とする
+    /* 群ごとに分け、現行（過去世代でも held-out でもない）評価者を既定の群とする */
     std::vector<RoleIdentity> held_out;
     std::vector<RoleIdentity> historical;
     std::vector<RoleIdentity> current;
@@ -499,7 +499,7 @@ RoleIdentity select_critic(const std::vector<RoleIdentity>& pool, const std::uin
             current.push_back(identity);
     }
 
-    // seed の下2桁で群を決める。該当群が空なら他の群へ戻す
+    /* seed の下2桁で群を決める。該当群が空なら他の群へ戻す */
     const auto bucket = static_cast<std::uint32_t>(seed % 100);
     const std::vector<RoleIdentity>* group = nullptr;
     if (bucket < held_out_percent && !held_out.empty())
@@ -513,7 +513,7 @@ RoleIdentity select_critic(const std::vector<RoleIdentity>& pool, const std::uin
     else
         group = &held_out;
 
-    // 群内の位置は seed の残りで決める
+    /* 群内の位置は seed の残りで決める */
     return (*group)[static_cast<std::size_t>((seed / 100) % group->size())];
 }
 
@@ -527,7 +527,7 @@ RoleIdentity select_critic(const std::vector<RoleIdentity>& pool, const std::uin
 }
 */
 void PrecedentMemory::add(const CaseRecord& record) {
-    // 型は最後の説明表現と、提出された異議の種類を並べたもの
+    /* 型は最後の説明表現と、提出された異議の種類を並べたもの */
     std::string pattern = record.explanations.empty()
                               ? std::string("none")
                               : std::string(representation_name(record.explanations.back().representation));
@@ -569,7 +569,7 @@ std::size_t PrecedentMemory::size() const {
 {
   "責務": { "Court": "設定とコストを受け取って審理器を作る" },
   "処理": ["1: 設定の値域と試行回数を検査する", "2: 設定とコストを保存する"],
-  "引数": { "settings": "審理設定", "costs": "仮想時間コスト" },
+  "引数": { "settings": "審理設定", "costs": "論理時間コスト" },
   "戻り値": {},
   "エラー": { "std::invalid_argument": "割合・重要度・試行回数が不正" }
 }
@@ -600,7 +600,7 @@ Court::Court(const CourtSettings& settings, const CourtCosts& costs) : settings_
 }
 */
 CourtResult Court::judge(const CourtRequest& request) const {
-    // 1: 入力を検証し、審理の深さを選ぶ
+    /* 1: 入力を検証し、審理の深さを選ぶ */
     require_nonempty(request.position_key, "position_key");
     require_nonempty(request.legal_fallback_move, "legal_fallback_move");
     if (request.worker == nullptr || request.explainer == nullptr || request.critic == nullptr ||
@@ -625,7 +625,7 @@ CourtResult Court::judge(const CourtRequest& request) const {
     bool deadline_hit = false;
     std::optional<Candidate> accepted;
 
-    // 2: 候補ごとに審理する。盤面反証された手は再提出させない
+    /* 2: 候補ごとに審理する。盤面反証された手は再提出させない */
     for (std::size_t attempt = 0; attempt < limits.attempts && !accepted && !deadline_hit; ++attempt) {
         if (!trial.charge(costs_.worker_ms)) {
             deadline_hit = true;
@@ -650,19 +650,19 @@ CourtResult Court::judge(const CourtRequest& request) const {
             deadline_hit = true;
             break;
         }
-        // 盤面反証が成立していない候補のうち確信度最大（同点は先に提出されたもの）を最善候補とする
+        /* 盤面反証が成立していない候補のうち確信度最大（同点は先に提出されたもの）を最善候補とする */
         if (outcome != HearingOutcome::move_remand && (!best_open || candidate.confidence > best_open->confidence)) {
             best_open = candidate;
             best_open_attempt = attempt;
         }
     }
 
-    // 3: 採用された場合
+    /* 3: 採用された場合 */
     if (accepted) {
         result.verdict = Verdict::accept;
         result.move = accepted->move;
     } else if (deadline_hit) {
-        // 4: 予算切れは最善候補か合法 fallback で打ち切る
+        /* 4: 予算切れは最善候補か合法 fallback で打ち切る */
         result.verdict = Verdict::deadline_accept_best_so_far;
         if (best_open) {
             result.move = best_open->move;
@@ -671,7 +671,7 @@ CourtResult Court::judge(const CourtRequest& request) const {
             record.fallback_used = true;
         }
     } else if (request.appeal_critic != nullptr && best_open) {
-        // 5: 予算内で決まらなければ上訴審理を1回だけ行う
+        /* 5: 予算内で決まらなければ上訴審理を1回だけ行う */
         validate_identity(request.appeal_critic->identity());
         record.roles.push_back(request.appeal_critic->identity());
         record.appeal_used = true;
@@ -697,4 +697,4 @@ CourtResult Court::judge(const CourtRequest& request) const {
     return result;
 }
 
-} // namespace kadoka::court
+} /* namespace kadoka::court */

@@ -1,7 +1,7 @@
 # 司法裁判所 v1（Worker・Explainer・Critic の審理）
 
 - 状態: v1 仕様（一部未実装、残件は #333）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -15,7 +15,7 @@
 
 - 三者の契約（`WorkerRole`・`ExplainerRole`・`CriticRole`）と、主張・反証の検証器の境界（`ClaimVerifier`・`RefutationVerifier`）
 - 判決・差戻しの protocol と、審理の深さ（Summary Judgment・One Hearing・Full Trial・Appeal）
-- 仮想時間による予算と、予算切れ時の合法 fallback
+- 論理時間による予算と、予算切れ時の合法 fallback
 - 上訴（ESCALATE 後の専門評価者による1回の審理）
 - Case Record と、型による判例検索（判決を直接決めない）
 - held-out・過去世代を含む評価者の再現可能な選択
@@ -72,7 +72,7 @@
 | Full Trial | 重要度が下限以上かつ残り時間が `full_trial_min_remaining_ms` 以上 | `full_trial_max_attempts` | `full_trial_max_revisions` |
 | Appeal | 予算内で決まらず、上訴の評価者があり、最善候補がある時のみ | 1（最善候補） | 1 |
 
-予算は仮想時間（ミリ秒）で計上します。`CourtCosts` が役割ごとの固定コストを与え、実時間は測りません。予算を超える計上は行わず、そこで打ち切ります。
+予算は論理時間（ミリ秒）で計上します。`CourtCosts` が役割ごとの固定コストを与え、実時間は測りません。予算を超える計上は行わず、そこで打ち切ります。
 
 判決の決め方:
 
@@ -87,7 +87,7 @@
 
 `CaseRecord` は1審理の全記録です。保存する項目は次のとおりです。
 
-- 局面、審理の深さ、予算と消費した仮想時間
+- 局面、審理の深さ、予算と消費した論理時間
 - 候補（提出順）、説明（提出順）、主張の検証結果、異議と反証の再生結果
 - 差戻しの履歴（種類、差戻し先、候補番号、再提出番号）
 - 参加した役割の identity（版と checkpoint）
@@ -115,12 +115,12 @@ EXPLANATION_REMAND と MOVE_REMAND は `RemandRecord.kind` で区別して保存
 
 `FailureKind` は Failure taxonomy の15種類です（WORKER_UNJUSTIFIABLE から FAST_COURT_DISTILLATION_LOSS まで）。後付けのタグとして保存します。自動分類は行いません。
 
-## 仮の値（#333）
+## 初期値（#333）
 
-次の数値は仮の値です。実測の後に定義します。
+次の数値は初期値です（#333）。実測の後に定義します。
 
 - `CourtSettings`: `full_trial_min_importance` 0.7、`summary_below_ms` 500、`full_trial_min_remaining_ms` 5000、`full_trial_max_attempts` 4、`full_trial_max_revisions` 2
-- `CourtCosts`: worker 10、explainer 10、critic 10、verifier 1（仮想ミリ秒）
+- `CourtCosts`: worker 10、explainer 10、critic 10、verifier 1（論理ミリ秒）
 
 ## 未実装の残件（#333）
 
@@ -132,7 +132,8 @@ Issue #333 の完了条件のうち、次は本 v1 では未実装です。
 - #323 visualization: 可視化は未着手。
 - 主張・反証の具体的な検証器（PV の盤面再生、戦術証明）: 境界（`ClaimVerifier`・`RefutationVerifier`）のみ。実装は #217 の Core adapter に依存する。
 - 判例・Case Record の永続化: 現在はメモリ上のみ。
-- 仮想時間と実時間の対応: 呼び出し側の adapter で定める。
+- 論理時間と実時間の対応: 呼び出し側の adapter で定める（依存: #217 の Core adapter）。
+- Core 依存の試験（終局局面、先後反転、合法手の再確認、取消の実経路）: 未実装（依存: #217 の Core adapter）。
 
 ## テスト
 
@@ -147,6 +148,7 @@ Issue #333 の完了条件のうち、次は本 v1 では未実装です。
 - 多数の異議が同意しても、反証1件で棄却されること
 - 証拠の無い異議が採否を変えないこと
 - 予算切れで最善候補、無ければ合法 fallback を返すこと
+- 確信度が同点の候補では、先に提出された候補が最善候補として残ること
 - 上訴が1回行われ、上訴の評価者が記録されること
 - 空の手、範囲外の確信度、重複する主張識別子の拒否
 - held-out・過去世代の選択と再現性、空の候補群の拒否

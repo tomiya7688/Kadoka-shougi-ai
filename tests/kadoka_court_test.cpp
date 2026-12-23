@@ -40,10 +40,10 @@ template <typename Exception> void expect_throw(const std::function<void()>& bod
     throw std::runtime_error(message);
 }
 
-// 作業者の台本。提出順に候補を返し、台本を超えたら最後の候補を繰り返す
+/* 作業者の台本。提出順に候補を返し、台本を超えたら最後の候補を繰り返す */
 class ScriptedWorker final : public court::WorkerRole {
   public:
-    // 台本
+    /* 台本 */
     std::vector<court::Candidate> script;
 
     /*
@@ -69,10 +69,10 @@ class ScriptedWorker final : public court::WorkerRole {
     }
 };
 
-// 説明者。関数で応答を決める
+/* 説明者。関数で応答を決める */
 class ScriptedExplainer final : public court::ExplainerRole {
   public:
-    // 説明の応答
+    /* 説明の応答 */
     std::function<court::Explanation(const court::Candidate&, std::size_t)> respond;
 
     /*
@@ -98,12 +98,12 @@ class ScriptedExplainer final : public court::ExplainerRole {
     }
 };
 
-// 評価者。関数で異議を決める
+/* 評価者。関数で異議を決める */
 class ScriptedCritic final : public court::CriticRole {
   public:
-    // 識別子
+    /* 識別子 */
     std::string id = "c1";
-    // 異議の応答
+    /* 異議の応答 */
     std::function<std::vector<court::Objection>(const court::Candidate&, const court::Explanation&)> respond;
 
     /*
@@ -129,10 +129,10 @@ class ScriptedCritic final : public court::CriticRole {
     }
 };
 
-// 主張の検証器。関数で判定を決める
+/* 主張の検証器。関数で判定を決める */
 class ScriptedClaims final : public court::ClaimVerifier {
   public:
-    // 判定
+    /* 判定 */
     std::function<court::ClaimStatus(const court::Claim&)> judge;
 
     /*
@@ -147,10 +147,10 @@ class ScriptedClaims final : public court::ClaimVerifier {
     }
 };
 
-// 反証の再生器。関数で結果を決める
+/* 反証の再生器。関数で結果を決める */
 class ScriptedReplay final : public court::RefutationVerifier {
   public:
-    // 再生結果
+    /* 再生結果 */
     std::function<court::RefutationStatus(const court::Candidate&, const court::Objection&)> outcome;
 
     /*
@@ -259,7 +259,7 @@ struct Fixture {
     }
 };
 
-// 既定の設定と仮想時間コスト
+/* 既定の設定と論理時間コスト */
 const court::CourtSettings kSettings{};
 const court::CourtCosts kCosts{};
 
@@ -325,7 +325,7 @@ void test_accept_without_objection() {
 */
 void test_explanation_remand() {
     Fixture fixture;
-    // 初回は説明できず、再提出で説明が成立する
+    /* 初回は説明できず、再提出で説明が成立する */
     fixture.explainer.respond = [](const court::Candidate&, const std::size_t revision) {
         if (revision == 0)
             return court::Explanation{court::ExplanationRepresentation::structured_claims, false, {}};
@@ -460,13 +460,13 @@ void test_unproven_objection_keeps_decision() {
 void test_deadline_accept() {
     Fixture fixture;
     const court::Court court(kSettings, kCosts);
-    // 予算が Worker の1回分だけなら、候補提出後に説明へ進めず打ち切る
+    /* 予算が Worker の1回分だけなら、候補提出後に説明へ進めず打ち切る */
     const court::CourtResult cut = court.judge(fixture.request(kCosts.worker_ms, 0.9));
     check(cut.verdict == court::Verdict::deadline_accept_best_so_far, "budget exhaustion must deadline-accept");
     check(cut.move == "7g7f", "deadline must return the best candidate so far");
     check(!cut.record.fallback_used, "fallback must not be used when a candidate exists");
 
-    // 予算が0なら候補が無いので合法 fallback を使う
+    /* 予算が0なら候補が無いので合法 fallback を使う */
     const court::CourtResult empty = court.judge(fixture.request(0, 0.9));
     check(empty.verdict == court::Verdict::deadline_accept_best_so_far, "zero budget must deadline-accept");
     check(empty.move == "2g2f", "zero budget must use the legal fallback");
@@ -486,7 +486,7 @@ void test_deadline_accept() {
 void test_appeal_after_escalation() {
     Fixture fixture;
     fixture.worker.script = distinct_script();
-    // 主審理の4候補×3回の説明提出（計12回）は説明が成立しない。以後の上訴は成立する
+    /* 主審理の4候補×3回の説明提出（計12回）は説明が成立しない。以後の上訴は成立する */
     int explain_calls = 0;
     fixture.explainer.respond = [&explain_calls](const court::Candidate&, std::size_t) {
         ++explain_calls;
@@ -588,6 +588,34 @@ void test_precedent_memory() {
 
 /*
 {
+  "責務": { "test_tie_keeps_earlier_candidate": "確信度が同点の候補では、先に提出された候補が最善候補として残ることを検証する" },
+  "処理": [
+    "1: 両候補とも説明が成立せず、1候補目は3回の説明と評価の計 70 を使い、予算 80 で2候補目の説明の途中に予算切れとする",
+    "2: 最善候補は同点のため先に提出された 7g7f になる"
+  ],
+  "戻り値": {}
+}
+*/
+void test_tie_keeps_earlier_candidate() {
+    Fixture fixture;
+    fixture.worker.script = {make_candidate("7g7f", 0.5), make_candidate("2g2f", 0.5)};
+    fixture.explainer.respond = [](const court::Candidate&, std::size_t) {
+        return court::Explanation{court::ExplanationRepresentation::latent_rationale, false, {}};
+    };
+    /* 深さを Full Trial に固定し、予算切れを候補2の説明の途中で起こす */
+    court::CourtSettings settings = kSettings;
+    settings.summary_below_ms = 0;
+    settings.full_trial_min_remaining_ms = 0;
+    const court::Court court(settings, kCosts);
+    const court::CourtResult result = court.judge(fixture.request(80, 0.9));
+    check(result.verdict == court::Verdict::deadline_accept_best_so_far, "budget cut must deadline-accept");
+    check(result.record.candidates.size() == 2, "the second candidate must be proposed before the cut");
+    check(result.move == "7g7f", "a tie must keep the earlier candidate");
+    check(!result.record.fallback_used, "fallback must not be used when a candidate exists");
+}
+
+/*
+{
   "責務": { "test_names": "判決と失敗分類の記録名を検証する" },
   "戻り値": {}
 }
@@ -613,6 +641,7 @@ int main() {
         test_one_refutation_beats_votes();
         test_unproven_objection_keeps_decision();
         test_deadline_accept();
+        test_tie_keeps_earlier_candidate();
         test_appeal_after_escalation();
         test_input_validation();
         test_select_critic();

@@ -289,7 +289,7 @@ struct RemandRecord {
     "final_move": "最終的に採用された手。ESCALATE では空",
     "fallback_used": "合法 fallback を採用したか",
     "appeal_used": "上訴審理を行ったか",
-    "compute_ms": "消費した仮想時間（ミリ秒）",
+    "compute_ms": "消費した論理時間（ミリ秒）",
     "deadline_ms": "審理に与えられた予算（ミリ秒）",
     "failure_tags": "後から付与する失敗分類",
     "later_outcome": "対局後の結果。対局が終わるまで空"
@@ -326,34 +326,34 @@ struct CaseRecord {
     "full_trial_max_attempts": "Full Trial で候補を提出させる上限",
     "full_trial_max_revisions": "Full Trial で説明を再提出させる上限（初回を除く）"
   },
-  "補足": ["数値はすべて #333 の暫定値。実測後に定義する"]
+  "補足": ["数値はすべて #333 の初期値。実測後に定義する"]
 }
 */
 struct CourtSettings {
-    double full_trial_min_importance = 0.7;           // #333 暫定
-    std::uint64_t summary_below_ms = 500;             // #333 暫定
-    std::uint64_t full_trial_min_remaining_ms = 5000; // #333 暫定
-    std::size_t full_trial_max_attempts = 4;          // #333 暫定
-    std::size_t full_trial_max_revisions = 2;         // #333 暫定
+    double full_trial_min_importance = 0.7;           /* #333 初期値 */
+    std::uint64_t summary_below_ms = 500;             /* #333 初期値 */
+    std::uint64_t full_trial_min_remaining_ms = 5000; /* #333 初期値 */
+    std::size_t full_trial_max_attempts = 4;          /* #333 初期値 */
+    std::size_t full_trial_max_revisions = 2;         /* #333 初期値 */
 };
 
 /*
 {
-  "責務": { "CourtCosts": "各役割と検証の仮想時間コスト（ミリ秒）" },
+  "責務": { "CourtCosts": "各役割と検証の論理時間コスト（ミリ秒）" },
   "フィールド": {
     "worker_ms": "作業者1回の提出",
     "explainer_ms": "説明者1回の提出",
     "critic_ms": "評価者1回の反対尋問",
     "verifier_ms": "主張または反証1件の検証"
   },
-  "補足": ["仮想時間で計上し、実時間の計測は行わない。実時間との対応は #217 の Core adapter で定める"]
+  "補足": ["論理時間で計上し、実時間の計測は行わない。実時間との対応は #217 の Core adapter で定める"]
 }
 */
 struct CourtCosts {
-    std::uint64_t worker_ms = 10;    // #333 暫定
-    std::uint64_t explainer_ms = 10; // #333 暫定
-    std::uint64_t critic_ms = 10;    // #333 暫定
-    std::uint64_t verifier_ms = 1;   // #333 暫定
+    std::uint64_t worker_ms = 10;    /* #333 初期値 */
+    std::uint64_t explainer_ms = 10; /* #333 初期値 */
+    std::uint64_t critic_ms = 10;    /* #333 初期値 */
+    std::uint64_t verifier_ms = 1;   /* #333 初期値 */
 };
 
 /*
@@ -535,7 +535,7 @@ class RefutationVerifier {
     "appeal_critic": "上訴用の専門評価者（任意）",
     "claim_verifier": "主張の検証器（必須）",
     "refutation_verifier": "反証の再生器（必須）",
-    "deadline_ms": "審理の仮想時間予算（ミリ秒）",
+    "deadline_ms": "審理の論理時間予算（ミリ秒）",
     "importance": "局面の重要度（0から1）",
     "legal_fallback_move": "予算切れ時に使う合法手（空不可。合法性は呼び出し側が保証する）"
   }
@@ -675,7 +675,7 @@ class PrecedentMemory {
     [[nodiscard]] std::size_t size() const;
 
   private:
-    // 判例の型と判決・失敗分類を保存順に持つ内部表
+    /* 判例の型と判決・失敗分類を保存順に持つ内部表 */
     std::vector<PrecedentHint> entries_;
 };
 
@@ -685,7 +685,7 @@ class PrecedentMemory {
   "処理": ["judge で候補の提出、説明、反対尋問、判決、予算管理を行う"],
   "フィールド": {
     "settings": "審理設定",
-    "costs": "仮想時間コスト"
+    "costs": "論理時間コスト"
   }
 }
 */
@@ -694,7 +694,7 @@ class Court {
     /*
     {
       "責務": { "Court": "設定とコストを受け取って審理器を作る" },
-      "引数": { "settings": "審理設定", "costs": "仮想時間コスト" },
+      "引数": { "settings": "審理設定", "costs": "論理時間コスト" },
       "エラー": { "std::invalid_argument": "割合・重要度・試行回数が不正" }
     }
     */
@@ -722,10 +722,10 @@ class Court {
     [[nodiscard]] CourtResult judge(const CourtRequest& request) const;
 
   private:
-    // 審理の深さごとの上限
+    /* 審理の深さごとの上限 */
     CourtSettings settings_;
-    // 仮想時間コスト
+    /* 論理時間コスト */
     CourtCosts costs_;
 };
 
-} // namespace kadoka::court
+} /* namespace kadoka::court */
