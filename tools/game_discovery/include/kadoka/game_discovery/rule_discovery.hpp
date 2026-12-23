@@ -129,11 +129,11 @@ double default_beta(ExplorationMode mode);
 
 /*
 {
-  "責務": "1つの行動または規則仮説に対する Rule Belief。証拠の数と反例の数から確率と確信度を出す",
+  "責務": "1つの行動または規則規則候補に対する Rule Belief。証拠の数と反例の数から確率と確信度を出す",
   "フィールド": {
     "legal_evidence": "環境が合法と答えた回数",
     "illegal_evidence": "環境が違法と答えた回数",
-    "contradictions": "仮説の予測と環境の答えが食い違った回数（反例）"
+    "contradictions": "規則候補の予測と環境の答えが食い違った回数（反例）"
   },
   "補足": [
     "事前分布の両パラメータ kPriorLegal と kPriorIllegal は 1.0（仮の値。#328）",
@@ -159,14 +159,14 @@ struct RuleBelief {
     std::uint64_t legal_evidence = 0;
     // 環境が違法と答えた回数
     std::uint64_t illegal_evidence = 0;
-    // 仮説の予測と環境の答えが食い違った回数（反例）
+    // 規則候補の予測と環境の答えが食い違った回数（反例）
     std::uint64_t contradictions = 0;
 
     /*
     {
       "責務": "環境の答えと予測を1件記録する。食い違えば反例として数える",
       "処理": ["環境の答えで証拠を増やす", "予測と食い違えば contradictions を増やす"],
-      "引数": {"environment_legal": "環境が合法と答えたか", "predicted_legal": "仮説の予測が合法か"},
+      "引数": {"environment_legal": "環境が合法と答えたか", "predicted_legal": "規則候補の予測が合法か"},
       "副作用": "証拠と反例の数を更新する"
     }
     */

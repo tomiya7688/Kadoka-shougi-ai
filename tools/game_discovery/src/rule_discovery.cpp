@@ -103,7 +103,7 @@ double default_beta(ExplorationMode mode) {
 {
   "責務": "環境の答えと予測を1件記録する。食い違えば反例として数える",
   "処理": ["環境の答えで証拠を増やす", "予測と食い違えば contradictions を増やす"],
-  "引数": {"environment_legal": "環境が合法と答えたか", "predicted_legal": "仮説の予測が合法か"},
+  "引数": {"environment_legal": "環境が合法と答えたか", "predicted_legal": "規則候補の予測が合法か"},
   "副作用": "証拠と反例の数を更新する"
 }
 */
