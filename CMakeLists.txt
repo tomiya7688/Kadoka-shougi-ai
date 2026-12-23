@@ -354,6 +354,12 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_inaniwa: 稲庭戦法（今年は不作だなあ）の盤外指標（待機資源・打開責任・強制的な手・反撃・離脱・引き分け化）を純粋関数で提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_inaniwa tools/inaniwa/src/inaniwa_metrics.cpp)
+
+target_include_directories(kadoka_shogi_inaniwa
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/inaniwa/include)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -462,6 +468,11 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [inaniwa_metrics_test: 稲庭指標の待機資源・往復禁止・打開責任・強制的な手・反撃・離脱・引き分け化・領域の値を検証する], 依存: [kadoka_shogi_inaniwa] }
+  add_executable(inaniwa_metrics_test tests/inaniwa_metrics_test.cpp)
+  target_link_libraries(inaniwa_metrics_test PRIVATE kadoka_shogi_inaniwa)
+  add_test(NAME inaniwa_metrics_test COMMAND inaniwa_metrics_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
