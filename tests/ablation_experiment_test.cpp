@@ -1,0 +1,231 @@
+#include "kadoka/ablation_experiment/ablation_experiment.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <iostream>
+#include <limits>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::ablation_experiment::AblationCondition;
+using kadoka::ablation_experiment::ConditionRun;
+using kadoka::ablation_experiment::ElementEffect;
+using kadoka::ablation_experiment::make_single_removal_conditions;
+using kadoka::ablation_experiment::summarize_ablation;
+
+/* {
+  "責務": "[require: Releaseでも回帰条件を評価し、失敗理由を報告する]",
+  "処理": "[1: 条件が偽なら例外を送出する]",
+  "引数": "[condition: 期待条件] [message: 失敗理由]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[期待条件が偽なら runtime_error]"
+} */
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+/* {
+  "責務": "[near: 2つの浮動小数が許容誤差内で等しいかを判定する]",
+  "処理": "[1: 差の絶対値を許容誤差と比べる]",
+  "引数": "[lhs: 比較値] [rhs: 比較値]",
+  "戻り値": "[same: 許容誤差内なら true]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+bool near(const double lhs, const double rhs) {
+    return std::abs(lhs - rhs) < 1e-12;
+}
+
+/* {
+  "責務": "[expect_throw: 処理が std::invalid_argument を送出することを確かめる]",
+  "処理": "[1: 処理を実行する] [2: invalid_argument なら成功とする] [3: 送出が無い、または別の例外なら失敗とする]",
+  "引数": "[name: 失敗時に表示する検査名] [action: 実行する処理]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[期待した例外が出ない場合は runtime_error]"
+} */
+void expect_throw(const std::string& name, const std::function<void()>& action) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+    throw std::runtime_error("invalid_argument を期待しました: " + name);
+}
+
+/* {
+  "責務": "[runs_of: 同じ条件・同じ性能値の実施結果を count 件作る補助]",
+  "処理": "[1: 指定件数の ConditionRun を順に作る]",
+  "引数": "[removed: 外した要素名（nullopt なら基準条件）] [score: 性能値] [count: 実施回数]",
+  "戻り値": "[runs: 実施結果の列]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+std::vector<ConditionRun> runs_of(const std::optional<std::string>& removed, const double score,
+                                  const std::size_t count) {
+    std::vector<ConditionRun> runs;
+    for (std::size_t i = 0; i < count; ++i)
+        runs.push_back(ConditionRun{removed, score});
+    return runs;
+}
+
+/* {
+  "責務": "[test_conditions: 基準条件と一つだけ外した条件の列が正しく作られることを確かめる]",
+  "処理": "[1: 3要素から基準を含む4条件ができることを確かめる] [2: 先頭が基準で全要素を持つことを確かめる] [3: 外した条件が入力順に、その要素だけ欠けることを確かめる] [4: 不正な要素集合が拒否されることを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[検査に失敗すると runtime_error]"
+} */
+void test_conditions() {
+    const std::vector<std::string> elements = {"alpha", "beta", "gamma"};
+    const auto conditions = make_single_removal_conditions(elements);
+    require(conditions.size() == 4, "3要素から基準を含む4条件になる必要があります");
+
+    require(!conditions[0].removed.has_value(), "先頭は基準条件である必要があります");
+    require(conditions[0].enabled == elements, "基準条件は全要素を残す必要があります");
+
+    for (std::size_t i = 0; i < elements.size(); ++i) {
+        const AblationCondition& condition = conditions[i + 1];
+        require(condition.removed == elements[i], "外す要素は入力順である必要があります");
+        require(condition.enabled.size() == 2, "一つだけ外すと残りは2要素である必要があります");
+        for (const std::string& element : condition.enabled)
+            require(element != elements[i], "外した要素は残ってはいけません");
+    }
+
+    expect_throw("空の要素集合", [] { static_cast<void>(make_single_removal_conditions(std::vector<std::string>{})); });
+    expect_throw("空の要素名",
+                 [] { static_cast<void>(make_single_removal_conditions(std::vector<std::string>{"a", ""})); });
+    expect_throw("重複した要素名",
+                 [] { static_cast<void>(make_single_removal_conditions(std::vector<std::string>{"a", "b", "a"})); });
+}
+
+/* {
+  "責務": "[test_drop_and_order: 低下量が基準との差で求まり、降順・同点は名前順に並ぶことを確かめる]",
+  "処理": "[1: 基準の平均と外した条件の平均から低下量が求まることを確かめる] [2: 低下量の大きい順に並ぶことを確かめる] [3: 同点は名前の昇順になることを確かめる] [4: 性能を下げる要素の低下量が負になることを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[検査に失敗すると runtime_error]"
+} */
+void test_drop_and_order() {
+    const std::vector<std::string> elements = {"beta", "alpha", "gamma", "delta"};
+    const auto conditions = make_single_removal_conditions(elements);
+
+    // 基準の平均は 10（9 と 11）
+    std::vector<ConditionRun> runs;
+    auto add = [&runs](const std::optional<std::string>& removed, const std::vector<double>& scores) {
+        for (const double score : scores)
+            runs.push_back(ConditionRun{removed, score});
+    };
+    add(std::nullopt, {9.0, 11.0});
+    add(std::string("alpha"), {4.0, 6.0}); // 平均 5 → 低下量 5
+    add(std::string("beta"), {8.0, 8.0});  // 平均 8 → 低下量 2
+    add(std::string("gamma"), {12.0});     // 平均 12 → 低下量 -2（性能を下げる要素）
+    add(std::string("delta"), {8.0});      // 平均 8 → 低下量 2（beta と同点）
+
+    const auto effects = summarize_ablation(conditions, runs);
+    require(effects.size() == 4, "外した要素ごとに1件ずつ集計される必要があります");
+
+    require(effects[0].element == "alpha" && near(effects[0].drop, 5.0) && effects[0].runs == 2,
+            "最大の低下量は alpha の 5 で、回数は 2 である必要があります");
+    // 同点（2.0）は名前の昇順なので beta が delta より先に並ぶ
+    require(effects[1].element == "beta" && near(effects[1].drop, 2.0) && effects[1].runs == 2,
+            "同点は名前の昇順で beta が先である必要があります");
+    require(effects[2].element == "delta" && near(effects[2].drop, 2.0) && effects[2].runs == 1,
+            "同点の次は delta で、回数は 1 である必要があります");
+    require(effects[3].element == "gamma" && near(effects[3].drop, -2.0),
+            "性能を下げる要素の低下量は負になる必要があります");
+}
+
+/* {
+  "責務": "[test_invalid_runs: 欠測・未知の条件・非有限値・条件の不備が拒否されることを確かめる]",
+  "処理": "[1: 基準条件の実施が無い場合を拒否する] [2: 外した条件の実施が無い場合を拒否する] [3: 未知の条件を指す実施結果を拒否する] [4: 非有限の性能値を拒否する] [5: 基準条件の重複と外した要素名の重複を拒否する]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[検査に失敗すると runtime_error]"
+} */
+void test_invalid_runs() {
+    const std::vector<std::string> elements = {"alpha", "beta"};
+    const auto conditions = make_single_removal_conditions(elements);
+
+    expect_throw("基準条件の実施が無い",
+                 [&] { static_cast<void>(summarize_ablation(conditions, std::vector<ConditionRun>{})); });
+
+    std::vector<ConditionRun> base_and_alpha = runs_of(std::nullopt, 10.0, 2);
+    for (const ConditionRun& run : runs_of(std::string("alpha"), 7.0, 1))
+        base_and_alpha.push_back(run);
+    expect_throw("外した条件の実施が無い", [&] { static_cast<void>(summarize_ablation(conditions, base_and_alpha)); });
+
+    std::vector<ConditionRun> unknown = base_and_alpha;
+    for (const ConditionRun& run : runs_of(std::string("zeta"), 7.0, 1))
+        unknown.push_back(run);
+    expect_throw("未知の条件を指す実施結果", [&] { static_cast<void>(summarize_ablation(conditions, unknown)); });
+
+    std::vector<ConditionRun> non_finite = base_and_alpha;
+    non_finite.push_back(ConditionRun{std::string("beta"), std::numeric_limits<double>::quiet_NaN()});
+    expect_throw("非有限の性能値", [&] { static_cast<void>(summarize_ablation(conditions, non_finite)); });
+
+    std::vector<AblationCondition> two_baselines = conditions;
+    two_baselines.push_back(AblationCondition{std::nullopt, {}});
+    expect_throw("基準条件の重複", [&] { static_cast<void>(summarize_ablation(two_baselines, base_and_alpha)); });
+
+    std::vector<AblationCondition> duplicated = conditions;
+    duplicated.push_back(AblationCondition{std::string("alpha"), {"beta"}});
+    expect_throw("外した要素の重複", [&] { static_cast<void>(summarize_ablation(duplicated, base_and_alpha)); });
+}
+
+/* {
+  "責務": "[test_run_count: 実施回数が要素ごとに数えられ、基準の複数回が平均に使われることを確かめる]",
+  "処理": "[1: 基準の回数が平均に使われ、外した要素の回数が記録されることを確かめる] [2: 回数の合計が入力の件数と一致することを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[検査に失敗すると runtime_error]"
+} */
+void test_run_count() {
+    const std::vector<std::string> elements = {"alpha", "beta"};
+    const auto conditions = make_single_removal_conditions(elements);
+
+    std::vector<ConditionRun> runs = runs_of(std::nullopt, 3.0, 3);
+    for (const ConditionRun& run : runs_of(std::string("alpha"), 1.0, 3))
+        runs.push_back(run);
+    for (const ConditionRun& run : runs_of(std::string("beta"), 3.0, 1))
+        runs.push_back(run);
+
+    const auto effects = summarize_ablation(conditions, runs);
+    require(effects.size() == 2, "2要素の集計が必要です");
+    require(effects[0].element == "alpha" && near(effects[0].drop, 2.0) && effects[0].runs == 3,
+            "alpha の低下量は 3 − 1 = 2、回数は 3 である必要があります");
+    require(effects[1].element == "beta" && near(effects[1].drop, 0.0) && effects[1].runs == 1,
+            "beta の低下量は 0、回数は 1 である必要があります");
+
+    std::size_t total = 0;
+    for (const ElementEffect& effect : effects)
+        total += effect.runs;
+    require(total == 4, "外した条件の回数の合計が一致する必要があります");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_conditions();
+        test_drop_and_order();
+        test_invalid_runs();
+        test_run_count();
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "ablation_experiment_test: ok\n";
+    return 0;
+}
