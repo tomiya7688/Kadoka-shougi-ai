@@ -79,7 +79,7 @@ std::string json_escape(const std::string_view text) {
     return escaped;
 }
 
-} // namespace
+} /* 無名 namespace の終わり */
 
 const std::vector<TaggedField>& DeployInput::fields() const noexcept {
     return fields_;
@@ -438,4 +438,4 @@ std::string manifest_to_json(const OfficialAiManifest& manifest) {
     return json;
 }
 
-} // namespace kadoka::yuna
+} /* namespace kadoka::yuna の終わり */

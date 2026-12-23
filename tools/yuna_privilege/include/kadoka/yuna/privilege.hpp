@@ -273,4 +273,4 @@ void validate_manifest(const OfficialAiManifest& manifest);
 /* {"責務": "manifest_to_json: manifest を1行の JSON 文字列にする", "処理": ["1: 検査してから項目を書く", "2: 文字列を JSON として安全にエスケープする"], "引数": {"manifest": "公式 AI manifest"}, "戻り値": {"json": "改行を含まない JSON 文字列"}, "エラー": "validate_manifest の失敗を伝える"} */
 std::string manifest_to_json(const OfficialAiManifest& manifest);
 
-} // namespace kadoka::yuna
+} /* namespace kadoka::yuna の終わり */

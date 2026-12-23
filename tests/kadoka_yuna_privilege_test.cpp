@@ -348,7 +348,7 @@ void test_ablation_gate_manifest_expert() {
     require(student.infer(input).value > 0.0, "Student の推論は本番入力から値を返す必要があります");
 }
 
-} // namespace
+} /* 無名 namespace の終わり */
 
 /* {"責務": "main: 全検査を実行し、失敗があれば終了コード1を返す", "処理": ["1: 各検査を順に実行する", "2: 例外なら失敗を表示して1を返す", "3: 成功なら検査数を表示して0を返す"], "引数": {}, "戻り値": {"exit_code": "成功なら0"}} */
 int main() {
