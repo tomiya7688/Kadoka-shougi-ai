@@ -1256,6 +1256,18 @@ if(BUILD_TESTING)
   add_test(NAME mei_core_test COMMAND mei_core_test)
 endif()
 
+# { 責務: [kadoka_shogi_fate: 運命の案内人 v0 の前提依存グラフ（FateGraph・予算・共有依存の集約）と目的関数（Criticality・FateBreakScore・安全床つき選択）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_fate tools/fate/src/fate_graph.cpp tools/fate/src/fate_objective.cpp)
+
+target_include_directories(kadoka_shogi_fate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fate/include)
+
+if(BUILD_TESTING)
+  # { 責務: [fate_test: 共有依存・代替経路・仮説の割引・予算（前提数・線本数・候補数）・辺の割合・安全床・同点の扱い・空の候補・入力検証を検査する], 依存: [kadoka_shogi_fate] }
+  add_executable(fate_test tests/fate_test.cpp)
+  target_link_libraries(fate_test PRIVATE kadoka_shogi_fate)
+  add_test(NAME fate_test COMMAND fate_test)
+endif()
+
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
 add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
                                          tools/dynamic_machine/src/dynamic_machine.cpp)
