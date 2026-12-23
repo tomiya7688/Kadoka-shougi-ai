@@ -526,6 +526,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_nnue_family_test: 差分更新の整数線形評価の加減算・全計算との一致・範囲外と重複の拒否・int32超過・検査関数を検証する（学習とCore接続は未実装、Issue #244）], 依存: [kadoka_shogi_nnue_family] }
+  add_executable(kadoka_nnue_family_test tests/nnue_family_test.cpp)
+  target_link_libraries(kadoka_nnue_family_test PRIVATE kadoka_shogi_nnue_family)
+  add_test(NAME kadoka_nnue_family_test COMMAND kadoka_nnue_family_test)
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -592,6 +597,11 @@ add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search
 target_include_directories(kadoka_shogi_pure_tabu_search
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tabu_search/include)
 target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_nnue_family: 差分更新できる整数線形評価（NNUE系軽量評価familyの純粋部分）を提供する。学習とCore接続は含まない（Issue #244）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_nnue_family tools/nnue_family/src/incremental_linear_eval.cpp)
+target_include_directories(kadoka_shogi_nnue_family
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/nnue_family/include)
 
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
