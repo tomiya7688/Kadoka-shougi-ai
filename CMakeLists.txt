@@ -704,6 +704,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
+# { 責務: [kadoka_shogi_return_distribution: 局面の価値を結果の確率分布で表す純粋部分（検査・平均・分散・混合）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_return_distribution tools/return_distribution/src/return_distribution.cpp)
+
+target_include_directories(kadoka_shogi_return_distribution PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/return_distribution/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_return_distribution_test: 結果分布の検査・平均・分散・混合と不正入力の拒否を検証する], 依存: [kadoka_shogi_return_distribution] }
+  add_executable(kadoka_return_distribution_test tests/return_distribution_test.cpp)
+  target_link_libraries(kadoka_return_distribution_test PRIVATE kadoka_shogi_return_distribution)
+  add_test(NAME kadoka_return_distribution_test COMMAND kadoka_return_distribution_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
