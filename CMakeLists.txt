@@ -476,6 +476,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_information_gain: 枝の不確かさの減少量と評価値の重み付き和で探索枝を選ぶ純粋部分を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_information_gain tools/information_gain/src/information_gain.cpp)
+
+target_include_directories(kadoka_information_gain PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/information_gain/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_information_gain_test: 情報価値の減少量・重み付き選択・同点規則・不正入力を検証する], 依存: [kadoka_information_gain] }
+  add_executable(kadoka_information_gain_test tests/kadoka_information_gain_test.cpp)
+  target_link_libraries(kadoka_information_gain_test PRIVATE kadoka_information_gain)
+  add_test(NAME kadoka_information_gain_test COMMAND kadoka_information_gain_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
