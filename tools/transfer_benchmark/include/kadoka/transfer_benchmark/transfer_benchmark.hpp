@@ -198,9 +198,9 @@ struct GameSummary {
   }
 } */
 struct DecisionPolicy {
-    std::size_t min_pairs = 30;     // 仮の値（#214）
-    double max_failure_rate = 0.2;  // 仮の値（#214）
-    double z_threshold = 2.0;       // 仮の値（#214）
+    std::size_t min_pairs = 30;    /* 仮の値（#214） */
+    double max_failure_rate = 0.2; /* 仮の値（#214） */
+    double z_threshold = 2.0;      /* 仮の値（#214） */
 };
 
 /* {
@@ -283,7 +283,7 @@ struct MatrixPlan {
   }
 } */
 class TransferAdapter {
-public:
+  public:
     virtual ~TransferAdapter() = default;
     virtual std::string game_id() const = 0;
     virtual TrialRecord run_trial(const ExperimentManifest& manifest, std::uint64_t seed, Arm arm) = 0;
@@ -408,4 +408,4 @@ Decision suggest_decision(const GameSummary& summary, const DecisionPolicy& poli
 } */
 ReviewRecordDraft make_review_draft(const GameSummary& summary, const DecisionPolicy& policy);
 
-}  // namespace kadoka::transfer_benchmark
+} // namespace kadoka::transfer_benchmark

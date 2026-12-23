@@ -36,32 +36,32 @@ bool is_finite(double value) {
     return std::isfinite(value);
 }
 
-}  // namespace
+} // namespace
 
 std::string to_string(TechniqueFamily technique) {
     switch (technique) {
-        case TechniqueFamily::AlphaBeta:
-            return "alpha_beta";
-        case TechniqueFamily::Mcts:
-            return "mcts";
-        case TechniqueFamily::TdValue:
-            return "td_value";
-        case TechniqueFamily::UncertaintyRouting:
-            return "uncertainty_routing";
-        case TechniqueFamily::BeamValue:
-            return "beam_value";
-        case TechniqueFamily::OpponentModeling:
-            return "opponent_modeling";
+    case TechniqueFamily::AlphaBeta:
+        return "alpha_beta";
+    case TechniqueFamily::Mcts:
+        return "mcts";
+    case TechniqueFamily::TdValue:
+        return "td_value";
+    case TechniqueFamily::UncertaintyRouting:
+        return "uncertainty_routing";
+    case TechniqueFamily::BeamValue:
+        return "beam_value";
+    case TechniqueFamily::OpponentModeling:
+        return "opponent_modeling";
     }
     throw std::invalid_argument("未知の手法の系統です");
 }
 
 std::string to_string(Arm arm) {
     switch (arm) {
-        case Arm::Baseline:
-            return "baseline";
-        case Arm::TechniqueAdded:
-            return "technique_added";
+    case Arm::Baseline:
+        return "baseline";
+    case Arm::TechniqueAdded:
+        return "technique_added";
     }
     throw std::invalid_argument("未知の腕です");
 }
@@ -168,8 +168,8 @@ std::vector<PairedDifference> paired_differences(const ExperimentManifest& manif
         }
         PairedDifference pair;
         pair.seed = seed;
-        pair.failed = base_it->second->outcome == TrialOutcome::Failed ||
-                      added_it->second->outcome == TrialOutcome::Failed;
+        pair.failed =
+            base_it->second->outcome == TrialOutcome::Failed || added_it->second->outcome == TrialOutcome::Failed;
         pair.compared = !pair.failed;
         if (pair.compared) {
             pair.difference = added_it->second->score - base_it->second->score;
@@ -265,11 +265,11 @@ ReviewRecordDraft make_review_draft(const GameSummary& summary, const DecisionPo
     draft.cost = "計算予算 " + std::to_string(summary.budget.amount) + " " + summary.budget.unit +
                  "（両腕同一）、失敗率 " + std::to_string(summary.failure_rate);
     draft.decision_reason = "判断は閾値（最小比較数 " + std::to_string(policy.min_pairs) + "、失敗率上限 " +
-                            std::to_string(policy.max_failure_rate) + "、z " +
-                            std::to_string(policy.z_threshold) + "）による下書きです。最終判断は人が行います";
+                            std::to_string(policy.max_failure_rate) + "、z " + std::to_string(policy.z_threshold) +
+                            "）による下書きです。最終判断は人が行います";
     // #77 の記録項目のうち、ベンチマークからは決められないものを残す。
     draft.pending_fields = {"applicability", "game_specific_constraints", "license"};
     return draft;
 }
 
-}  // namespace kadoka::transfer_benchmark
+} // namespace kadoka::transfer_benchmark

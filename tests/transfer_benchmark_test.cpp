@@ -49,8 +49,7 @@ void require(bool condition, const std::string& message) {
     "invalid_argument が送出されないときruntime_error"
   ]
 } */
-template <typename Action>
-void expect_throws(Action action, const std::string& message) {
+template <typename Action> void expect_throws(Action action, const std::string& message) {
     try {
         action();
     } catch (const std::invalid_argument&) {
@@ -232,9 +231,8 @@ void test_trial_validation() {
 void test_paired_differences() {
     const auto manifest = make_manifest();
     const std::vector<TrialRecord> records = {
-        record(1, Arm::Baseline, 1.0), record(1, Arm::TechniqueAdded, 3.0),
-        record(2, Arm::Baseline, 2.0), record(2, Arm::TechniqueAdded, 1.0),
-        record(3, Arm::Baseline, 0.0), record(3, Arm::TechniqueAdded, 0.0),
+        record(1, Arm::Baseline, 1.0),       record(1, Arm::TechniqueAdded, 3.0), record(2, Arm::Baseline, 2.0),
+        record(2, Arm::TechniqueAdded, 1.0), record(3, Arm::Baseline, 0.0),       record(3, Arm::TechniqueAdded, 0.0),
     };
     const auto pairs = paired_differences(manifest, records);
     require(pairs.size() == 3, "ペア数が seed 数と違う");
@@ -248,9 +246,9 @@ void test_paired_differences() {
 
     // 同じ seed と腕の重複は例外。
     const std::vector<TrialRecord> duplicated = {
-        record(1, Arm::Baseline, 1.0), record(1, Arm::Baseline, 2.0), record(1, Arm::TechniqueAdded, 1.0),
-        record(2, Arm::Baseline, 1.0), record(2, Arm::TechniqueAdded, 1.0),
-        record(3, Arm::Baseline, 1.0), record(3, Arm::TechniqueAdded, 1.0),
+        record(1, Arm::Baseline, 1.0),       record(1, Arm::Baseline, 2.0),       record(1, Arm::TechniqueAdded, 1.0),
+        record(2, Arm::Baseline, 1.0),       record(2, Arm::TechniqueAdded, 1.0), record(3, Arm::Baseline, 1.0),
+        record(3, Arm::TechniqueAdded, 1.0),
     };
     expect_throws([&] { paired_differences(manifest, duplicated); }, "重複を拒否していない");
 }
@@ -264,10 +262,10 @@ void test_summary_keeps_failures() {
     auto manifest = make_manifest();
     manifest.seeds = {1, 2, 3, 4};
     const std::vector<TrialRecord> records = {
-        record(1, Arm::Baseline, 0.0), record(1, Arm::TechniqueAdded, 2.0),  // 差 2
-        record(2, Arm::Baseline, 0.0), record(2, Arm::TechniqueAdded, 4.0),  // 差 4
-        record(3, Arm::Baseline, 0.0), record(3, Arm::TechniqueAdded, -2.0), // 差 -2
-        failed_record(4, Arm::TechniqueAdded),                              // 失敗は数えるが比較しない
+        record(1, Arm::Baseline, 0.0),         record(1, Arm::TechniqueAdded, 2.0),  // 差 2
+        record(2, Arm::Baseline, 0.0),         record(2, Arm::TechniqueAdded, 4.0),  // 差 4
+        record(3, Arm::Baseline, 0.0),         record(3, Arm::TechniqueAdded, -2.0), // 差 -2
+        failed_record(4, Arm::TechniqueAdded), // 失敗は数えるが比較しない
         record(4, Arm::Baseline, 0.0),
     };
     const auto summary = summarize(manifest, records);
@@ -319,7 +317,7 @@ void test_decision_and_review_draft() {
     summary.failed_pairs = 0;
     summary.failure_rate = 0.0;
     summary.mean_difference = 1.0;
-    summary.standard_error = 0.2;  // z = 5 で有意に正
+    summary.standard_error = 0.2; // z = 5 で有意に正
     summary.win_rate = 0.8;
 
     DecisionPolicy policy;
@@ -328,7 +326,7 @@ void test_decision_and_review_draft() {
     summary.mean_difference = -1.0;
     require(suggest_decision(summary, policy) == Decision::Reject, "有意に負なら不採用の下書きのはず");
 
-    summary.mean_difference = 0.1;  // z = 0.5 で有意ではない
+    summary.mean_difference = 0.1; // z = 0.5 で有意ではない
     require(suggest_decision(summary, policy) == Decision::Hold, "有意でなければ保留のはず");
 
     summary.mean_difference = 1.0;
@@ -341,7 +339,7 @@ void test_decision_and_review_draft() {
     require(draft.pending_fields.size() == 3, "人が埋める項目が3つのはず");
 }
 
-}  // namespace
+} // namespace
 
 /* {
   "責務": {
