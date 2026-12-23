@@ -31,7 +31,7 @@ const char* result_name(runtime::GameResult result) {
     return "unknown";
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -126,4 +126,4 @@ LeagueRun run_median_band_league(const std::vector<LeagueEntrant>& entrants, con
     return run;
 }
 
-} // namespace kadoka::shogi::median_band
+} /* namespace kadoka::shogi::median_band */

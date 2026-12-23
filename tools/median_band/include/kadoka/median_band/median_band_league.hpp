@@ -119,4 +119,4 @@ struct LeagueRun {
                                                const league::SchedulerOptions& options,
                                                const runtime::MatchLimits& limits, const Position& opening);
 
-} // namespace kadoka::shogi::median_band
+} /* namespace kadoka::shogi::median_band */

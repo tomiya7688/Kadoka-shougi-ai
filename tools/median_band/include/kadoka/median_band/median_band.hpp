@@ -40,7 +40,7 @@ enum class BandCenter : std::uint8_t {
   "責務": "MedianBandOptions: 候補評価の深さ・予算、中央帯の幅と中心、安全 preset の有無、乱数 seed を保持する",
   "フィールド": {
     "depth": "候補の着手後の局面を αβ 探索する深さ（1以上、既定3）。全候補に同じ深さを使う",
-    "node_limit_per_move": "候補1手あたりの探索ノード数の上限（1以上、既定1000000。#354 暫定値）",
+    "node_limit_per_move": "候補1手あたりの探索ノード数の上限（1以上、既定1000000。alpha_beta と not_minus の既定と同じ桁、#354）",
     "time_limit": "選択全体の時間上限（空なら無制限）。1ms以上",
     "total_node_limit": "全候補の探索ノード数の合計の上限（空なら無制限）。1以上",
     "band_width": "中央帯の手数 K（1以上、既定5）。合法手が K 未満なら全合法手が帯になる",
@@ -53,7 +53,8 @@ enum class BandCenter : std::uint8_t {
 */
 struct MedianBandOptions {
     int depth = 3;
-    std::int64_t node_limit_per_move = 1000000; // #354 暫定: 実測の予算に合わせて後で決める
+    std::int64_t node_limit_per_move =
+        1000000; /* #354: alpha_beta と not_minus の既定 node_limit と同じ桁。掃引で実測の予算を比べて決める */
     std::optional<std::chrono::milliseconds> time_limit{};
     std::optional<std::uint64_t> total_node_limit{};
     std::size_t band_width = 5;
@@ -437,4 +438,4 @@ class MedianBandEngine final : public Engine {
     std::atomic<bool> cancel_{false};
 };
 
-} // namespace kadoka::shogi::median_band
+} /* namespace kadoka::shogi::median_band */

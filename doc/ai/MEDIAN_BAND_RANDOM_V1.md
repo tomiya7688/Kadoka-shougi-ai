@@ -2,7 +2,7 @@
 
 - 目的: 全合法手を強い探索で順位付けし、評価順位の中央帯 K 手から一様ランダムに1手を選ぶ公式 AI の仕様と実装状況を定めます。
 - 状態: v1 実装（Issue #354）。完了条件は一部が達成、一部が部分、残りが未実装です（後述の状態表）。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -80,7 +80,7 @@ BandMembershipStability と MedianConfidence は、どちらかの選択が未�
 | 未完了の補完 | 完了した候補だけで帯を取る | 静的評価で補う案は、探索の評価値と静的評価の尺度が違うため順位が混ざる。先頭の手を返す案は中央値の意味を失う |
 | 詰み点 | 手数で正規化しない（±kMateScore） | 詰み手数で減点する案は、深さが違う候補間の比較を複雑にする。v1 は詰みの有無だけを使う |
 | 千日手・終局 | Core の判定のみ | 探索器独自の千日手判定は、合法手・終局の判定を Core に一本化する仕様に反する |
-| 評価器 | `KingSafetyEvaluator`（暫定） | 強い NNUE 評価器（#305）は未実装のため、既存の評価関数で代用する。強い評価器の導入後に差し替える |
+| 評価器 | `KingSafetyEvaluator`（既存の評価関数） | 強い NNUE 評価器（#305）は未実装のため、既存の評価関数を使う。強い評価器の導入後に差し替える（依存: #305） |
 | SAFE_MEDIAN の詰み扱い | 勝ちの手すべてから一様 | 勝ちの手から最善 1 手を取る案は、公式の中央帯の意味を消すため比較用の定義と合わない |
 
 ## 状態
@@ -101,9 +101,11 @@ BandMembershipStability と MedianConfidence は、どちらかの選択が未�
 | BandMembershipStability | 部分 | 算出は実装。深さを変えた実測は未実施 |
 | SAFE_MEDIAN preset | 達成 | `safe_median = true`。Registry ID は pure_median_band_safe_v1 |
 | search-budget sweep | 部分 | `run_depth_sweep` を実装。実測による棋力の比較は未実施 |
-| Random Family comparison | 未達 | Uniform・RandomAvoid・Softmax・Top-K・猫の手との対局比較は未実施 |
+| Random Family comparison | 未達 | Uniform・RandomAvoid・Softmax・Top-K・猫の手との対局比較は未実施（依存: 対局評価の実測と各方式の Registry 登録） |
 | Pure/Reference | 部分 | pure_median_band_k5_v1（公式）、pure_median_score_random_v1、pure_median_band_safe_v1 を登録。pure_median_rank_random_v1 と pure_strong_judge_median_band_v1 は、公式と同一の仕様になるため登録していない |
-| #323 visualization | 未達 | #323 の GUI に依存する。`trace_to_json` が JSON の契約を提供する |
+| #323 visualization | 未達 | 未実装（依存: #323 の GUI）。`trace_to_json` が JSON の契約を提供する |
+| 終局・空候補・先後反転 | 達成 | 合法手 0 の詰み局面は `no_legal_move`。白番の局面も白の視点で合法手を返す（`test_terminal_and_side`） |
+| minimum_root_nodes_per_move | 未実装 | 候補ごとの最小ノード保証。実測の予算を見て決める（依存: 対局評価による予算の実測） |
 
 ## 関連
 

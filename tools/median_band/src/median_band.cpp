@@ -229,7 +229,7 @@ void evaluate_candidate(const kadoka::alpha_beta::Evaluator& evaluator, const Po
         return;
     }
 
-    // 候補の予算は、1手のノード上限と残りの総ノード数の小さい方にする
+    /* 候補の予算は、1手のノード上限と残りの総ノード数の小さい方にする */
     std::int64_t node_limit = options.node_limit_per_move;
     if (options.total_node_limit) {
         const std::uint64_t remaining = *options.total_node_limit - nodes;
@@ -242,7 +242,7 @@ void evaluate_candidate(const kadoka::alpha_beta::Evaluator& evaluator, const Po
     if (options.time_limit) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started);
         const auto remaining = *options.time_limit - elapsed;
-        // 残りが 1ms 未満でも探索は 1ms 与える（0 は探索器の検査で拒否されるため）
+        /* 残りが 1ms 未満でも探索は 1ms 与える（0 は探索器の検査で拒否されるため） */
         search_options.time_limit_ms = std::max<std::int64_t>(1, remaining.count());
     }
 
@@ -250,7 +250,7 @@ void evaluate_candidate(const kadoka::alpha_beta::Evaluator& evaluator, const Po
     const kadoka::alpha_beta::SearchResult found = searcher.search(child, search_options);
     nodes += found.nodes;
     eval.nodes = found.nodes;
-    // 指定の深さまで完了した時だけ確定する。途中で切れた値は使わない
+    /* 指定の深さまで完了した時だけ確定する。途中で切れた値は使わない */
     if (found.depth_reached == options.depth)
         set_score(eval, -found.score);
 }
@@ -287,7 +287,7 @@ std::string opt_int_text(const std::optional<int>& value) {
     return value ? std::to_string(*value) : std::string("null");
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -319,14 +319,14 @@ std::vector<std::size_t> extract_band(const std::vector<int>& scores, std::size_
 
     const std::size_t width = std::min(band_width, count);
     if (center == BandCenter::Rank) {
-        // 偶数個では下側の中央を中心にする。(count-1)/2 は width 以上の添字なので減算は安全
+        /* 偶数個では下側の中央を中心にする。(count-1)/2 は width 以上の添字なので減算は安全 */
         const std::size_t center_index = (count - 1) / 2;
         const std::size_t start = std::min(center_index - (width - 1) / 2, count - width);
         return {order.begin() + static_cast<std::ptrdiff_t>(start),
                 order.begin() + static_cast<std::ptrdiff_t>(start + width)};
     }
 
-    // Score: 降順の並びの中央（偶数個なら中央2つの平均）を中心にする
+    /* Score: 降順の並びの中央（偶数個なら中央2つの平均）を中心にする */
     const double median =
         count % 2 == 1
             ? static_cast<double>(scores[order[count / 2]])
@@ -602,7 +602,7 @@ MedianBandOutcome MedianBandSelector::select(const Position& position, std::span
             complete.push_back(i);
     }
 
-    // 完了した候補が無い時は、評価値を使わずに生成順の中央帯から選ぶ（時間切れでも合法手を返す）
+    /* 完了した候補が無い時は、評価値を使わずに生成順の中央帯から選ぶ（時間切れでも合法手を返す） */
     if (complete.empty()) {
         const std::vector<int> zeros(legal.size(), 0);
         outcome.band = extract_band(zeros, options.band_width, BandCenter::Rank);
@@ -626,7 +626,7 @@ MedianBandOutcome MedianBandSelector::select(const Position& position, std::span
                 safe.push_back(index);
         }
         if (!wins.empty()) {
-            // 詰みの手があれば、その手をすべて候補にする（mate in 1 を外さない）
+            /* 詰みの手があれば、その手をすべて候補にする（mate in 1 を外さない） */
             eligible = wins;
             keep_all_wins = true;
             outcome.reason = "safe_forced_win";
@@ -643,7 +643,7 @@ MedianBandOutcome MedianBandSelector::select(const Position& position, std::span
     for (std::size_t index : eligible)
         eligible_scores.push_back(outcome.candidates[index].score);
 
-    // 順位の全体（記録用）と、中央帯（抽選の対象）を取る
+    /* 順位の全体（記録用）と、中央帯（抽選の対象）を取る */
     const std::vector<std::size_t> full_order = extract_band(eligible_scores, eligible.size(), BandCenter::Rank);
     for (std::size_t position_index : full_order)
         outcome.ranking.push_back(eligible[position_index]);
@@ -656,7 +656,7 @@ MedianBandOutcome MedianBandSelector::select(const Position& position, std::span
     outcome.selected = outcome.band[sample_uniform_index(outcome.band.size(), options.seed)];
     outcome.move = outcome.candidates[*outcome.selected].move;
 
-    // 指標は完了した候補全体を基準にする（最善・最悪は完了した候補から求める）
+    /* 指標は完了した候補全体を基準にする（最善・最悪は完了した候補から求める） */
     std::vector<int> complete_scores;
     complete_scores.reserve(complete.size());
     for (std::size_t index : complete)
@@ -836,4 +836,4 @@ SearchResult MedianBandEngine::run(const Position& position, std::span<const Pos
     return result;
 }
 
-} // namespace kadoka::shogi::median_band
+} /* namespace kadoka::shogi::median_band */

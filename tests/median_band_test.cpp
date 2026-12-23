@@ -18,20 +18,12 @@ using namespace kadoka::shogi::median_band;
 
 namespace {
 
-// {
-//   責務: [same_move: Move に等値比較が無いため、全フィールドを比べる],
-//   引数: [lhs: 比較する一方の手] [rhs: 比較するもう一方の手],
-//   戻り値: [同じ手ならtrue]
-// }
+/* {"責務": "same_move: Move に等値比較が無いため、全フィールドを比べる", "引数": ["lhs: 比較する一方の手", "rhs: 比較するもう一方の手"], "戻り値": "同じ手ならtrue"} */
 bool same_move(const Move& lhs, const Move& rhs) {
     return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
 }
 
-// {
-//   責務: [contains_move: 合法手の列に指定の手があるかを判定する],
-//   引数: [moves: 合法手の列] [move: 探す手],
-//   戻り値: [含まれればtrue]
-// }
+/* {"責務": "contains_move: 合法手の列に指定の手があるかを判定する", "引数": ["moves: 合法手の列", "move: 探す手"], "戻り値": "含まれればtrue"} */
 bool contains_move(const std::vector<Move>& moves, const Move& move) {
     for (const Move& candidate : moves) {
         if (same_move(candidate, move))
@@ -40,10 +32,7 @@ bool contains_move(const std::vector<Move>& moves, const Move& move) {
     return false;
 }
 
-// {
-//   責務: [expect_throws: 関数が例外を投げることを確かめる],
-//   引数: [action: 試す処理]
-// }
+/* {"責務": "expect_throws: 関数が例外を投げることを確かめる", "引数": "action: 試す処理"} */
 template <typename Action> void expect_throws(Action&& action) {
     bool rejected = false;
     try {
@@ -54,10 +43,7 @@ template <typename Action> void expect_throws(Action&& action) {
     assert(rejected);
 }
 
-// {
-//   責務: [test_extract_band_rank: 順位の中央帯が、奇数・偶数・同点・範囲外の場合に正しく取れることを検証する],
-//   処理: [1: 降順の列で中央窓を確かめる] [2: 入力が乱れた列で順位の順を確かめる] [3: 同点と境界を確かめる]
-// }
+/* {"責務": "test_extract_band_rank: 順位の中央帯が、奇数・偶数・同点・範囲外の場合に正しく取れることを検証する", "処理": ["1: 降順の列で中央窓を確かめる", "2: 入力が乱れた列で順位の順を確かめる", "3: 同点と境界を確かめる"]} */
 void test_extract_band_rank() {
     using Band = std::vector<std::size_t>;
     const std::vector<int> five{50, 40, 30, 20, 10};
@@ -66,41 +52,35 @@ void test_extract_band_rank() {
     assert((extract_band(seven, 5, BandCenter::Rank) == Band{1, 2, 3, 4, 5}));
     assert((extract_band(seven, 1, BandCenter::Rank) == Band{3}));
     assert((extract_band(seven, 4, BandCenter::Rank) == Band{2, 3, 4, 5}));
-    // 偶数個は下側の中央を中心にする（N=4, K=2 は順位2と3）
+    /* 偶数個は下側の中央を中心にする（N=4, K=2 は順位2と3） */
     const std::vector<int> four{4, 3, 2, 1};
     assert((extract_band(four, 2, BandCenter::Rank) == Band{1, 2}));
-    // 入力が乱れていても、評価値の降順で窓を取る（{1,9,5,7,3} の順位は 9,7,5,3,1）
+    /* 入力が乱れていても、評価値の降順で窓を取る（{1,9,5,7,3} の順位は 9,7,5,3,1） */
     const std::vector<int> shuffled{1, 9, 5, 7, 3};
     assert((extract_band(shuffled, 3, BandCenter::Rank) == Band{3, 2, 4}));
-    // 同点は入力の順で決まる
+    /* 同点は入力の順で決まる */
     const std::vector<int> ties{5, 5, 5};
     assert((extract_band(ties, 1, BandCenter::Rank) == Band{1}));
-    // 候補が1つ、または無い場合
+    /* 候補が1つ、または無い場合 */
     assert((extract_band(std::vector<int>{7}, 5, BandCenter::Rank) == Band{0}));
     assert(extract_band(std::vector<int>{}, 5, BandCenter::Rank).empty());
     assert(extract_band(five, 0, BandCenter::Rank).empty());
 }
 
-// {
-//   責務: [test_extract_band_score: 評価値の中央値に近い手を、同距離は順位の上を優先して取ることを検証する],
-//   処理: [1: 奇数個の中央値を確かめる] [2: 偶数個の中央値（中央2つの平均）を確かめる]
-// }
+/* {"責務": "test_extract_band_score: 評価値の中央値に近い手を、同距離は順位の上を優先して取ることを検証する", "処理": ["1: 奇数個の中央値を確かめる", "2: 偶数個の中央値（中央2つの平均）を確かめる"]} */
 void test_extract_band_score() {
     using Band = std::vector<std::size_t>;
-    // 中央値は 2。K=1 は評価値 2 の手（添字4）
+    /* 中央値は 2。K=1 は評価値 2 の手（添字4） */
     const std::vector<int> odd{10, 0, -10, 100, 2};
     assert((extract_band(odd, 1, BandCenter::Score) == Band{4}));
-    // K=3 は距離 0・2・8 の手。順位の順に並ぶ（添字0・4・1）
+    /* K=3 は距離 0・2・8 の手。順位の順に並ぶ（添字0・4・1） */
     assert((extract_band(odd, 3, BandCenter::Score) == Band{0, 4, 1}));
-    // 偶数個の中央値は (4+2)/2 = 3。距離が同じ 4 と 2 は順位の上（4）を取る
+    /* 偶数個の中央値は (4+2)/2 = 3。距離が同じ 4 と 2 は順位の上（4）を取る */
     const std::vector<int> even{4, 0, 2, 6};
     assert((extract_band(even, 1, BandCenter::Score) == Band{0}));
 }
 
-// {
-//   責務: [test_uniform_sampling: seed からの抽選が決定的で、各添字が偏りなく出ることを検証する],
-//   処理: [1: 同じ seed は同じ添字] [2: 5000 seed で各添字が 900 から 1100 回に入る]
-// }
+/* {"責務": "test_uniform_sampling: seed からの抽選が決定的で、各添字が偏りなく出ることを検証する", "処理": ["1: 同じ seed は同じ添字", "2: 5000 seed で各添字が 900 から 1100 回に入る"]} */
 void test_uniform_sampling() {
     assert(sample_uniform_index(5, 42) == sample_uniform_index(5, 42));
     assert(sample_uniform_index(1, 9) == 0);
@@ -112,10 +92,7 @@ void test_uniform_sampling() {
     }
 }
 
-// {
-//   責務: [test_distribution: 評価値の分布（最善・四分位・中央・平均・分散・歪度）を検証する],
-//   処理: [1: 1〜5 の一様な列で要約を確かめる] [2: 空の列は空を返す]
-// }
+/* {"責務": "test_distribution: 評価値の分布（最善・四分位・中央・平均・分散・歪度）を検証する", "処理": ["1: 1〜5 の一様な列で要約を確かめる", "2: 空の列は空を返す"]} */
 void test_distribution() {
     const std::optional<ScoreDistribution> d = score_distribution({5, 1, 4, 2, 3});
     assert(d.has_value());
@@ -127,10 +104,7 @@ void test_distribution() {
     assert(!score_distribution({}).has_value());
 }
 
-// {
-//   責務: [test_selector_on_startpos: 初期局面で、帯の大きさ・合法性・指標・決定性を検証する],
-//   処理: [1: 30手すべてを評価し、帯が K=5 になる] [2: 選んだ手が合法で、同じ seed で同じ手] [3: SAFE_MEDIAN も帯を作る]
-// }
+/* {"責務": "test_selector_on_startpos: 初期局面で、帯の大きさ・合法性・指標・決定性を検証する", "処理": ["1: 30手すべてを評価し、帯が K=5 になる", "2: 選んだ手が合法で、同じ seed で同じ手", "3: SAFE_MEDIAN も帯を作る"]} */
 void test_selector_on_startpos() {
     const std::vector<Move> legal = generate_legal_moves(Position::startpos());
     const kadoka::alpha_beta::KingSafetyEvaluator evaluator;
@@ -154,7 +128,7 @@ void test_selector_on_startpos() {
     const MedianBandOutcome second = selector.select(Position::startpos(), {}, options);
     assert(second.move && same_move(*first.move, *second.move));
 
-    // 同じ局面の全候補が完了していれば、帯の中の手だけが選ばれる
+    /* 同じ局面の全候補が完了していれば、帯の中の手だけが選ばれる */
     assert(first.selected && contains_move(legal, first.candidates[*first.selected].move));
     bool in_band = false;
     for (std::size_t index : first.band)
@@ -172,10 +146,7 @@ void test_selector_on_startpos() {
     assert(trace.find("\"reason\":\"median_band\"") != std::string::npos);
 }
 
-// {
-//   責務: [test_saturated_and_score_center: 合法手が K 以下なら全手が帯になり、Score 中心でも合法手を返すことを検証する],
-//   処理: [1: K を 100 にして全手が帯になり saturated になる] [2: Score 中心でも帯が 5 手で合法]
-// }
+/* {"責務": "test_saturated_and_score_center: 合法手が K 以下なら全手が帯になり、Score 中心でも合法手を返すことを検証する", "処理": ["1: K を 100 にして全手が帯になり saturated になる", "2: Score 中心でも帯が 5 手で合法"]} */
 void test_saturated_and_score_center() {
     const kadoka::alpha_beta::KingSafetyEvaluator evaluator;
     const MedianBandSelector selector(evaluator);
@@ -195,10 +166,7 @@ void test_saturated_and_score_center() {
     assert(by_score.move && contains_move(generate_legal_moves(Position::startpos()), *by_score.move));
 }
 
-// {
-//   責務: [test_budget_fallback: 予算・中断で候補が未完了でも合法手を返し、理由を記録することを検証する],
-//   処理: [1: 1ノード上限の深さ3で fallback になる] [2: 中断旗で fallback になる] [3: 総ノード上限で中断扱いになる]
-// }
+/* {"責務": "test_budget_fallback: 予算・中断で候補が未完了でも合法手を返し、理由を記録することを検証する", "処理": ["1: 1ノード上限の深さ3で fallback になる", "2: 中断旗で fallback になる", "3: 総ノード上限で中断扱いになる"]} */
 void test_budget_fallback() {
     const kadoka::alpha_beta::KingSafetyEvaluator evaluator;
     const MedianBandSelector selector(evaluator);
@@ -227,10 +195,7 @@ void test_budget_fallback() {
     assert(partial.move && contains_move(legal, *partial.move));
 }
 
-// {
-//   責務: [test_stability: 同じ条件の2回の帯は一致し、未完了の帯は比べないことを検証する],
-//   処理: [1: 同じ深さの帯は一致度 1] [2: 未完了を含むと空を返す]
-// }
+/* {"責務": "test_stability: 同じ条件の2回の帯は一致し、未完了の帯は比べないことを検証する", "処理": ["1: 同じ深さの帯は一致度 1", "2: 未完了を含むと空を返す"]} */
 void test_stability() {
     const kadoka::alpha_beta::KingSafetyEvaluator evaluator;
     const MedianBandSelector selector(evaluator);
@@ -248,10 +213,7 @@ void test_stability() {
     assert(!band_stability(a, interrupted).has_value());
 }
 
-// {
-//   責務: [test_sweep_and_invalid: 深さの掃引と不正な設定の拒否を検証する],
-//   処理: [1: 深さ列ごとに記録が並ぶ] [2: 深さ0・帯0・ノード上限0・総ノード0を拒否する]
-// }
+/* {"責務": "test_sweep_and_invalid: 深さの掃引と不正な設定の拒否を検証する", "処理": ["1: 深さ列ごとに記録が並ぶ", "2: 深さ0・帯0・ノード上限0・総ノード0を拒否する"]} */
 void test_sweep_and_invalid() {
     MedianBandOptions options;
     const std::array<int, 2> depths{1, 2};
@@ -275,10 +237,7 @@ void test_sweep_and_invalid() {
     expect_throws([&] { (void)selector.select(Position::startpos(), {}, bad_total); });
 }
 
-// {
-//   責務: [test_engine_api: Engine の名前・履歴の検査・中断の旗・探索結果を検証する],
-//   処理: [1: 名前と履歴の有無を確かめる] [2: 中断の旗を立てて戻す] [3: 履歴の不一致を拒否する] [4: 探索が合法手を返す]
-// }
+/* {"責務": "test_engine_api: Engine の名前・履歴の検査・中断の旗・探索結果を検証する", "処理": ["1: 名前と履歴の有無を確かめる", "2: 中断の旗を立てて戻す", "3: 履歴の不一致を拒否する", "4: 探索が合法手を返す"]} */
 void test_engine_api() {
     MedianBandOptions options;
     options.depth = 1;
@@ -310,10 +269,7 @@ void test_engine_api() {
     expect_throws([&] { (void)engine.search(mismatch); });
 }
 
-// {
-//   責務: [test_registry_and_league: 個体の ID の決定性・Registry の重複拒否・対局ハーネスを検証する],
-//   処理: [1: 同じ設定の ID は一致し、Score 中心では別の系統になる] [2: 同じ個体の再登録を拒否する] [3: 2個体で対局し、不正出力が無い]
-// }
+/* {"責務": "test_registry_and_league: 個体の ID の決定性・Registry の重複拒否・対局ハーネスを検証する", "処理": ["1: 同じ設定の ID は一致し、Score 中心では別の系統になる", "2: 同じ個体の再登録を拒否する", "3: 2個体で対局し、不正出力が無い"]} */
 void test_registry_and_league() {
     const MedianBandOptions options;
     assert(make_median_band_participant(options).id == make_median_band_participant(options).id);
@@ -350,7 +306,32 @@ void test_registry_and_league() {
     expect_throws([&] { (void)run_median_band_league({entrants.front()}, {}, limits, Position::startpos()); });
 }
 
-} // namespace
+/* {"責務": "test_terminal_and_side: 合法手が無い局面は no_legal_move を返し、白番の局面でも白の合法手を選ぶことを検証する（Issue #354）", "処理": ["1: 白番の詰み局面は合法手が 0 で、手を返さず理由を記録する", "2: 白番の初期局面は白の合法手 30 手を並べ、選んだ手が白の合法手である"]} */
+void test_terminal_and_side() {
+    const Position mated = Position::from_sfen("8k/7G1/7L1/9/9/9/9/9/K8 w - 1");
+    assert(generate_legal_moves(mated).empty());
+    const kadoka::alpha_beta::KingSafetyEvaluator evaluator;
+    const MedianBandSelector selector(evaluator);
+    MedianBandOptions options;
+    options.depth = 1;
+    options.seed = 3;
+
+    const MedianBandOutcome none = selector.select(mated, {}, options);
+    assert(none.reason == "no_legal_move");
+    assert(!none.move);
+    assert(none.candidates.empty());
+
+    const Position white_to_move =
+        Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1");
+    const std::vector<Move> white_legal = generate_legal_moves(white_to_move);
+    assert(white_legal.size() == 30);
+    const MedianBandOutcome white = selector.select(white_to_move, {}, options);
+    assert(white.reason == "median_band");
+    assert(white.band.size() == 5);
+    assert(white.move && contains_move(white_legal, *white.move));
+}
+
+} /* namespace */
 
 int main() {
     test_extract_band_rank();
@@ -364,5 +345,6 @@ int main() {
     test_sweep_and_invalid();
     test_engine_api();
     test_registry_and_league();
+    test_terminal_and_side();
     return 0;
 }
