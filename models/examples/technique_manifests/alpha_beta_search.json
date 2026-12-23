@@ -1,0 +1,37 @@
+{
+  "format": "kadoka.technique_manifest.v1",
+  "technique_id": "alpha_beta_search",
+  "version": "1.0.0",
+  "applicable_games": ["shogi"],
+  "information_type": "perfect",
+  "role": "search",
+  "layer": "any",
+  "training_required": false,
+  "inference_cost": "medium",
+  "training_cost": "none",
+  "hardware": {
+    "cpu_supported": true,
+    "gpu_supported": false,
+    "gpu_required": false,
+    "variants": [
+      {"name": "cpu_light", "device": "cpu", "size_class": "light"}
+    ]
+  },
+  "stochasticity": "deterministic",
+  "confidence_support": false,
+  "checkpoint_support": {"supported": false, "format": null},
+  "io_contract": {
+    "input": "game adapter の合法手生成と局面評価",
+    "output": "最善手と評価値"
+  },
+  "strengths": ["同じ局面と深さで結果が再現できる", "探索の停止条件を時間と深さで指定できる"],
+  "failure_modes": ["評価関数の質に強く依存する", "探索深さが浅いと戦術的な見落としが出る"],
+  "source": {
+    "project": "Kadoka-shougi-ai",
+    "reference": "doc/ai/tree/ALPHA_BETA_SEARCH_V1.md"
+  },
+  "license": "MIT",
+  "experiment_evidence": [],
+  "compatible_adapter_capabilities": ["legal_move_generation", "position_evaluation", "terminal_detection"],
+  "cross_game_review": {"status": "not_reviewed", "reviewed_games": []}
+}
