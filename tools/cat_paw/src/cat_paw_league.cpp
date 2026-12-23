@@ -31,7 +31,7 @@ const char* result_name(runtime::GameResult result) {
     return "unknown";
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -129,4 +129,4 @@ LeagueRun run_cat_paw_league(const std::vector<LeagueEntrant>& entrants, const l
     return run;
 }
 
-} // namespace kadoka::shogi::cat_paw
+} /* namespace kadoka::shogi::cat_paw */

@@ -22,13 +22,13 @@ namespace kadoka::shogi::cat_paw {
 
 namespace {
 
-// 同一局面が 4 回出現するには少なくとも 13 局面の履歴が要る（Core の千日手判定の前提）
+/* 同一局面が 4 回出現するには少なくとも 13 局面の履歴が要る（Core の千日手判定の前提） */
 constexpr std::size_t kRepetitionMinHistory = 13;
 
-// 評価を持たない・引分の報酬（根視点 [0,1] の中央）
+/* 評価を持たない・引分の報酬（根視点 [0,1] の中央） */
 constexpr double kNeutralMean = 0.5;
 
-// 同じ手かを比べる許容誤差（救出率の判定に使う）
+/* 同じ手かを比べる許容誤差（救出率の判定に使う） */
 constexpr double kRescueTolerance = 1e-9;
 
 /*
@@ -133,58 +133,6 @@ double terminal_reward(const TerminalPositionResult& terminal, Color root) {
 
 /*
 {
-  "責務": { "run_rollout": "根の手を指した後の局面から、seed 付きの一様ランダム着手で終局まで進め、根視点の報酬を返す" },
-  "処理": [
-    "終端なら終端判定から根視点の報酬を作る",
-    "履歴に今の局面を足し、Core の千日手判定が出れば根視点の報酬にする",
-    "未終端なら合法手を列挙し、乱数で 1 手を選んで進める",
-    "各手の前に中断旗を確かめ、立っていれば結果を捨てて空を返す",
-    "rollout_cap に達したら引分として 0.5 を返す"
-  ],
-  "引数": {
-    "history": "根の手を指した直後までの局面履歴。rollout 中の局面を末尾へ足す作業用の列",
-    "root": "根局面の手番",
-    "rng": "rollout の着手選択に使う乱数列",
-    "rollout_cap": "打ち切りまでの最大手数",
-    "cancel": "中断旗"
-  },
-  "戻り値": { "reward": "根の手番から見た報酬 [0,1]。中断されたら空" },
-  "副作用": { "状態": "rng の乱数列を進め、history を伸ばす" },
-  "補足": ["合法手が 0 の未終端は Core の判定と矛盾するため、安全側の引分として扱う（#353）"]
-}
-*/
-std::optional<double> run_rollout(std::vector<Position>& history, Color root, RolloutRng& rng,
-                                  std::uint32_t rollout_cap, const std::atomic<bool>& cancel) {
-    for (std::uint32_t ply = 0; ply < rollout_cap; ++ply) {
-        if (cancel.load(std::memory_order_relaxed)) {
-            return std::nullopt;
-        }
-        const Position& current = history.back();
-        // 終局は Core の判定を優先する
-        const TerminalPositionResult terminal = adjudicate_terminal_position(current);
-        if (terminal.status != TerminalPositionStatus::Ongoing) {
-            return terminal_reward(terminal, root);
-        }
-        // 千日手は Core の判定を使う
-        if (history.size() >= kRepetitionMinHistory) {
-            const std::optional<double> repeated = repetition_reward(adjudicate_repetition(history).status, root);
-            if (repeated) {
-                return repeated;
-            }
-        }
-        const std::vector<Move> moves = generate_legal_moves(current);
-        if (moves.empty()) {
-            return kNeutralMean;
-        }
-        Position next = current.after_move(moves[rng.next_index(moves.size())]);
-        history.push_back(std::move(next));
-    }
-    // 打ち切りは引分として扱う
-    return kNeutralMean;
-}
-
-/*
-{
   "責務": { "elapsed_over": "開始から時間上限を超えたかを判定する" },
   "引数": {
     "start": "探索を始めた時刻",
@@ -202,6 +150,62 @@ bool elapsed_over(std::chrono::steady_clock::time_point start, const std::option
 
 /*
 {
+  "責務": { "run_rollout": "根の手を指した後の局面から、seed 付きの一様ランダム着手で終局まで進め、根視点の報酬を返す" },
+  "処理": [
+    "終端なら終端判定から根視点の報酬を作る",
+    "履歴に今の局面を足し、Core の千日手判定が出れば根視点の報酬にする",
+    "未終端なら合法手を列挙し、乱数で 1 手を選んで進める",
+    "各手の前に中断旗と時間上限を確かめ、どちらかに当たれば結果を捨てて空を返す",
+    "rollout_cap に達したら引分として 0.5 を返す"
+  ],
+  "引数": {
+    "history": "根の手を指した直後までの局面履歴。rollout 中の局面を末尾へ足す作業用の列",
+    "root": "根局面の手番",
+    "rng": "rollout の着手選択に使う乱数列",
+    "rollout_cap": "打ち切りまでの最大手数",
+    "cancel": "中断旗",
+    "started": "探索を始めた時刻",
+    "time_limit": "探索の時間上限。空なら上限なし"
+  },
+  "戻り値": { "reward": "根の手番から見た報酬 [0,1]。中断・時間切れなら空" },
+  "副作用": { "状態": "rng の乱数列を進め、history を伸ばす" },
+  "補足": ["合法手が 0 の未終端は Core の判定と矛盾するため、安全側の引分として扱う（#353）"]
+}
+*/
+std::optional<double> run_rollout(std::vector<Position>& history, Color root, RolloutRng& rng,
+                                  std::uint32_t rollout_cap, const std::atomic<bool>& cancel,
+                                  std::chrono::steady_clock::time_point started,
+                                  const std::optional<std::chrono::milliseconds>& time_limit) {
+    for (std::uint32_t ply = 0; ply < rollout_cap; ++ply) {
+        if (cancel.load(std::memory_order_relaxed) || elapsed_over(started, time_limit)) {
+            return std::nullopt;
+        }
+        const Position& current = history.back();
+        /* 終局は Core の判定を優先する */
+        const TerminalPositionResult terminal = adjudicate_terminal_position(current);
+        if (terminal.status != TerminalPositionStatus::Ongoing) {
+            return terminal_reward(terminal, root);
+        }
+        /* 千日手は Core の判定を使う */
+        if (history.size() >= kRepetitionMinHistory) {
+            const std::optional<double> repeated = repetition_reward(adjudicate_repetition(history).status, root);
+            if (repeated) {
+                return repeated;
+            }
+        }
+        const std::vector<Move> moves = generate_legal_moves(current);
+        if (moves.empty()) {
+            return kNeutralMean;
+        }
+        Position next = current.after_move(moves[rng.next_index(moves.size())]);
+        history.push_back(std::move(next));
+    }
+    /* 打ち切りは引分として扱う */
+    return kNeutralMean;
+}
+
+/*
+{
   "責務": { "log_binomial": "二項係数の自然対数を返す。範囲外は -inf" },
   "引数": { "n": "全体の数", "k": "選ぶ数" },
   "戻り値": { "value": "log C(n, k)。0 <= k <= n でなければ負の無限大" }
@@ -215,7 +219,7 @@ double log_binomial(std::size_t n, std::size_t k) {
            std::lgamma(static_cast<double>(n - k) + 1.0);
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -240,7 +244,7 @@ std::vector<std::size_t> sample_uniform_subset(std::size_t total, std::size_t k,
     }
     std::vector<std::size_t> pool(total);
     std::iota(pool.begin(), pool.end(), std::size_t{0});
-    // |L| <= K では全手をそのまま候補にする（並べ替えもしない）
+    /* |L| <= K では全手をそのまま候補にする（並べ替えもしない） */
     if (k >= total) {
         return pool;
     }
@@ -287,7 +291,7 @@ std::vector<std::size_t> choose_candidates(const Position& position, const std::
         return sample_uniform_subset(count, config.k, config.seed);
     }
 
-    // Safe Paw: 静的評価が最大の手を 1 枠入れる（同点は先頭）
+    /* Safe Paw: 静的評価が最大の手を 1 枠入れる（同点は先頭） */
     std::size_t guess = 0;
     double best_value = -std::numeric_limits<double>::infinity();
     for (std::size_t index = 0; index < count; ++index) {
@@ -307,7 +311,7 @@ std::vector<std::size_t> choose_candidates(const Position& position, const std::
     if (config.k == 1) {
         return chosen;
     }
-    // 残りの K-1 手は、静的最善手を除いた集合から一様に抽出する
+    /* 残りの K-1 手は、静的最善手を除いた集合から一様に抽出する */
     std::vector<std::size_t> others;
     others.reserve(count - 1);
     for (std::size_t index = 0; index < count; ++index) {
@@ -356,7 +360,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
     const auto started = std::chrono::steady_clock::now();
     CatPawOutcome outcome;
 
-    // 根が終端なら指す手が無いため、理由だけ返す
+    /* 根が終端なら指す手が無いため、理由だけ返す */
     const TerminalPositionResult root_terminal = adjudicate_terminal_position(position);
     if (root_terminal.status != TerminalPositionStatus::Ongoing) {
         outcome.stop = "terminal";
@@ -364,7 +368,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
         return outcome;
     }
 
-    // 合法手は Core の列挙だけを使う
+    /* 合法手は Core の列挙だけを使う */
     const std::vector<Move> moves = generate_legal_moves(position);
     if (moves.empty()) {
         outcome.stop = "no_legal_moves";
@@ -372,7 +376,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
         return outcome;
     }
 
-    // 候補を抽出し、先頭の候補を fallback として最初に確保する（時間切れ・中断でも合法手を返す）
+    /* 候補を抽出し、先頭の候補を fallback として最初に確保する（時間切れ・中断でも合法手を返す） */
     const Color root = position.side_to_move();
     outcome.candidates = choose_candidates(position, moves, config, root);
     outcome.arms.reserve(outcome.candidates.size());
@@ -384,7 +388,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
     outcome.result.best_move = moves[outcome.candidates.front()];
     outcome.result.depth = 1;
 
-    // 参照個体（random_pick）は評価を行わず、抽出した候補から seed の乱数で 1 手を選ぶ
+    /* 参照個体（random_pick）は評価を行わず、抽出した候補から seed の乱数で 1 手を選ぶ */
     if (config.random_pick) {
         const std::size_t pick = sample_uniform_subset(outcome.arms.size(), 1, config.seed).front();
         outcome.result.best_move = outcome.arms[pick].move;
@@ -395,7 +399,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
         return outcome;
     }
 
-    // node_limit が無ければ既定の rollout 数を上限にし、探索を必ず終わらせる
+    /* node_limit が無ければ既定の rollout 数を上限にし、探索を必ず終わらせる */
     const std::uint64_t budget = limits.node_limit.value_or(config.trials);
     const std::size_t arm_count = outcome.arms.size();
     RolloutRng rng(config.seed);
@@ -403,7 +407,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
     std::uint64_t trials = 0;
     std::string stop = "node_limit";
     while (trials < budget) {
-        // 各試行の前に中断旗と時間上限を確かめる
+        /* 各試行の前に中断旗と時間上限を確かめる */
         if (cancel.load(std::memory_order_relaxed)) {
             stop = "cancel";
             break;
@@ -412,14 +416,15 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
             stop = "time_limit";
             break;
         }
-        // 深さは候補へ均等に配る（round-robin）
+        /* 深さは候補へ均等に配る（round-robin） */
         const std::size_t arm = static_cast<std::size_t>(trials % arm_count);
         std::vector<Position> rollout_history(history.begin(), history.end());
         rollout_history.reserve(history.size() + config.rollout_cap + 1);
         rollout_history.push_back(position.after_move(outcome.arms[arm].move));
-        const std::optional<double> reward = run_rollout(rollout_history, root, rng, config.rollout_cap, cancel);
+        const std::optional<double> reward =
+            run_rollout(rollout_history, root, rng, config.rollout_cap, cancel, started, limits.time_limit);
         if (!reward) {
-            stop = "cancel";
+            stop = cancel.load(std::memory_order_relaxed) ? "cancel" : "time_limit";
             break;
         }
         outcome.arms[arm].visits += 1;
@@ -427,7 +432,7 @@ CatPawOutcome run_cat_paw(const Position& position, std::span<const Position> hi
         ++trials;
     }
 
-    // 完了回数が 1 以上の候補のうち平均が最大の手を選ぶ。同点は先頭。無ければ fallback のまま
+    /* 完了回数が 1 以上の候補のうち平均が最大の手を選ぶ。同点は先頭。無ければ fallback のまま */
     std::optional<std::size_t> best_arm;
     double best_mean = -std::numeric_limits<double>::infinity();
     for (std::size_t arm = 0; arm < arm_count; ++arm) {
@@ -514,7 +519,7 @@ double expected_sample_best(std::span<const double> values, std::size_t k) {
     const double log_total = log_binomial(n, k);
     double expected = 0.0;
     for (std::size_t i = 0; i < n; ++i) {
-        // 残りの n-1-i 手から K-1 手を選ぶ組合せが、i 番目を最大にする抽出の数
+        /* 残りの n-1-i 手から K-1 手を選ぶ組合せが、i 番目を最大にする抽出の数 */
         const double probability = std::exp(log_binomial(n - 1 - i, k - 1) - log_total);
         expected += sorted[i] * probability;
     }
@@ -697,7 +702,7 @@ bool CatPawEngine::cancel_requested() const noexcept {
   "処理": [
     "pure_best_of_random_k_v1 は公式既定の設定を返す",
     "pure_random_root_subsampling_v1 は random_pick を true にし、評価を行わない",
-    "pure_random_k_deep_search_v1 は K を 2 にし、同じ予算を少数候補へ集中させる（暫定値、#353）",
+    "pure_random_k_deep_search_v1 は K を 2 にし、同じ予算を少数候補へ集中させる。K=2 は Issue #353 の K sweep（1,2,3,5,8,16）で K=1 の次に小さい値",
     "pure_candidate_rescue_v1 は Safe Paw（safe_paw を true）の研究 preset とする",
     "未知の ID は拒否する"
   ],
@@ -709,11 +714,11 @@ bool CatPawEngine::cancel_requested() const noexcept {
 CatPawConfig cat_paw_preset(std::string_view preset_id) {
     CatPawConfig config;
     if (preset_id == "pure_best_of_random_k_v1") {
-        // 公式既定のまま
+        /* 公式既定のまま */
     } else if (preset_id == "pure_random_root_subsampling_v1") {
         config.random_pick = true;
     } else if (preset_id == "pure_random_k_deep_search_v1") {
-        config.k = 2; // 暫定値 #353
+        config.k = 2; /* K sweep の最小の深い候補数。Issue #353 の K=2 に合わせる */
     } else if (preset_id == "pure_candidate_rescue_v1") {
         config.safe_paw = true;
     } else {
@@ -749,7 +754,7 @@ CatPawDecisionMetrics analyze_cat_paw_decision(const CatPawOutcome& outcome, con
     if (outcome.candidates.empty()) {
         throw std::invalid_argument("cat paw outcome has no candidates");
     }
-    // 選んだ手の合法手列内の位置を探す（Move に == が無いため全フィールドを比べる）
+    /* 選んだ手の合法手列内の位置を探す（Move に == が無いため全フィールドを比べる） */
     const Move& selected_move = outcome.result.best_move;
     std::size_t selected_index = moves.size();
     for (std::size_t index = 0; index < moves.size(); ++index) {
@@ -774,7 +779,7 @@ CatPawDecisionMetrics analyze_cat_paw_decision(const CatPawOutcome& outcome, con
     const double selected = true_values[selected_index];
     const RegretDecomposition regret = decompose_regret(true_best, best_sampled, selected);
 
-    constexpr double kSameValueTolerance = 1e-9; // 同値とみなす許容差
+    constexpr double kSameValueTolerance = 1e-9; /* 同値とみなす許容差 */
     CatPawDecisionMetrics metrics;
     metrics.total_regret = regret.total;
     metrics.sampling_regret = regret.sampling;
@@ -850,7 +855,7 @@ std::vector<KSweepRow> run_k_sweep_summary(std::span<const std::vector<Position>
             throw std::invalid_argument("cat paw candidate count K must be at least 1");
         }
     }
-    // 局面ごとの合法手と真の価値は K によらないので一度だけ求める
+    /* 局面ごとの合法手と真の価値は K によらないので一度だけ求める */
     struct PreparedCase {
         std::vector<Move> moves;
         std::vector<double> values;
@@ -899,4 +904,4 @@ std::vector<KSweepRow> run_k_sweep_summary(std::span<const std::vector<Position>
     return rows;
 }
 
-} // namespace kadoka::shogi::cat_paw
+} /* namespace kadoka::shogi::cat_paw */

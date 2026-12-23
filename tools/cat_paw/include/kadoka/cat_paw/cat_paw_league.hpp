@@ -110,4 +110,4 @@ struct LeagueRun {
                                            const league::SchedulerOptions& options, const runtime::MatchLimits& limits,
                                            const Position& opening);
 
-} // namespace kadoka::shogi::cat_paw
+} /* namespace kadoka::shogi::cat_paw */

@@ -20,20 +20,24 @@ using namespace kadoka::shogi::cat_paw;
 
 namespace {
 
-// {
-//   責務: [same_move: Move に等値比較が無いため、全フィールドを比べる],
-//   引数: [lhs: 比較する一方の手] [rhs: 比較するもう一方の手],
-//   戻り値: [同じ手なら true]
-// }
+/*
+{
+  "責務": { "same_move": "Move に等値比較が無いため、全フィールドを比べる" },
+  "引数": { "lhs": "比較する一方の手", "rhs": "比較するもう一方の手" },
+  "戻り値": { "same": "同じ手なら true" }
+}
+*/
 bool same_move(const Move& lhs, const Move& rhs) {
     return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
 }
 
-// {
-//   責務: [contains_move: 合法手の列に指定の手があるかを判定する],
-//   引数: [moves: 合法手の列] [move: 探す手],
-//   戻り値: [含まれれば true]
-// }
+/*
+{
+  "責務": { "contains_move": "合法手の列に指定の手があるかを判定する" },
+  "引数": { "moves": "合法手の列", "move": "探す手" },
+  "戻り値": { "found": "含まれれば true" }
+}
+*/
 bool contains_move(const std::vector<Move>& moves, const Move& move) {
     for (const Move& candidate : moves) {
         if (same_move(candidate, move)) {
@@ -43,10 +47,12 @@ bool contains_move(const std::vector<Move>& moves, const Move& move) {
     return false;
 }
 
-// {
-//   責務: [expect_throws: 関数が例外を投げることを確かめる],
-//   引数: [action: 試す処理]
-// }
+/*
+{
+  "責務": { "expect_throws": "関数が std::exception を投げることを確かめる" },
+  "引数": { "action": "試す処理" }
+}
+*/
 template <typename Action> void expect_throws(Action&& action) {
     bool rejected = false;
     try {
@@ -57,10 +63,17 @@ template <typename Action> void expect_throws(Action&& action) {
     assert(rejected);
 }
 
-// {
-//   責務: [test_sample_uniform_subset: 重複なし・長さ・恒等列・seed 再現・K=0 の拒否を確かめる],
-//   処理: [1: K=0 を拒否する 2: K>=total なら恒等列 3: 重複なしで長さ min(K,total) 4: 同じ seed で同じ列]
-// }
+/*
+{
+  "責務": { "test_sample_uniform_subset": "重複なし・長さ・恒等列・seed 再現・K=0 の拒否を確かめる" },
+  "処理": [
+    "K=0 を拒否する",
+    "K>=total なら恒等列を返す",
+    "重複なしで長さ min(K,total) になる",
+    "同じ seed で同じ列になる"
+  ]
+}
+*/
 void test_sample_uniform_subset() {
     expect_throws([] { (void)sample_uniform_subset(10, 0, 1); });
     const std::vector<std::size_t> all = sample_uniform_subset(4, 9, 7);
@@ -79,10 +92,15 @@ void test_sample_uniform_subset() {
     assert(first == sample_uniform_subset(30, 5, 42));
 }
 
-// {
-//   責務: [test_sample_is_uniform: 各要素が含まれる割合が K/N に近いことを多数の seed で確かめる],
-//   処理: [1: N=4, K=2 で 4000 回抽出する 2: 各要素の出現回数が 2000 ± 150 に入ることを確かめる]
-// }
+/*
+{
+  "責務": { "test_sample_is_uniform": "各要素が含まれる割合が K/N に近いことを多数の seed で確かめる" },
+  "処理": [
+    "N=4、K=2 で 4000 回抽出する",
+    "各要素の出現回数が 2000 の近傍（1850 から 2150 の間）に入ることを確かめる"
+  ]
+}
+*/
 void test_sample_is_uniform() {
     std::vector<int> counts(4, 0);
     for (std::uint64_t seed = 1; seed <= 4000; ++seed) {
@@ -95,10 +113,15 @@ void test_sample_is_uniform() {
     }
 }
 
-// {
-//   責務: [test_candidates_all_when_few_moves: 合法手数が K 以下なら全手が候補になることを確かめる],
-//   処理: [1: 初期局面の合法手を取る 2: K を合法手数以上にして候補数が合法手数と一致することを確かめる]
-// }
+/*
+{
+  "責務": { "test_candidates_all_when_few_moves": "合法手数が K 以下なら全手が候補になることを確かめる" },
+  "処理": [
+    "初期局面の合法手を取る",
+    "K を合法手数より大きくし、候補数が合法手数と一致することを確かめる"
+  ]
+}
+*/
 void test_candidates_all_when_few_moves() {
     const Position start = Position::startpos();
     const std::vector<Move> moves = generate_legal_moves(start);
@@ -108,10 +131,16 @@ void test_candidates_all_when_few_moves() {
     assert(chosen.size() == moves.size());
 }
 
-// {
-//   責務: [test_best_is_candidate_argmax: 選んだ手が候補の中で、完了平均が最大の手であることを確かめる],
-//   処理: [1: 初期局面で K=5 の探索をする 2: best_move が候補の合法手であることを確かめる 3: 候補の内訳の回数が予算と一致することを確かめる]
-// }
+/*
+{
+  "責務": { "test_best_is_candidate_argmax": "選んだ手が候補の中で、完了平均が最大の手であることを確かめる" },
+  "処理": [
+    "初期局面で K=5 の探索をする",
+    "best_move が候補の合法手であることを確かめる",
+    "候補の内訳の回数が予算と一致することを確かめる"
+  ]
+}
+*/
 void test_best_is_candidate_argmax() {
     const Position start = Position::startpos();
     const std::vector<Position> history{start};
@@ -129,16 +158,21 @@ void test_best_is_candidate_argmax() {
         assert(contains_move(moves, arm.move));
         visits += arm.visits;
     }
-    // 予算は候補だけに配られる（深さの集中）
+    /* 予算は候補だけに配られる（深さの集中） */
     assert(visits == 60);
     assert(outcome.result.nodes == 60);
     assert(outcome.stop == "node_limit");
 }
 
-// {
-//   責務: [test_k_one_plays_the_only_candidate: K=1 では抽出した 1 手だけが選ばれることを確かめる],
-//   処理: [1: K=1 で探索する 2: best_move が候補の 1 手と一致することを確かめる]
-// }
+/*
+{
+  "責務": { "test_k_one_plays_the_only_candidate": "K=1 では抽出した 1 手だけが選ばれることを確かめる" },
+  "処理": [
+    "K=1 で探索する",
+    "best_move が候補の 1 手と一致することを確かめる"
+  ]
+}
+*/
 void test_k_one_plays_the_only_candidate() {
     const Position start = Position::startpos();
     const std::vector<Position> history{start};
@@ -151,10 +185,15 @@ void test_k_one_plays_the_only_candidate() {
     assert(same_move(outcome.result.best_move, outcome.arms.front().move));
 }
 
-// {
-//   責務: [test_deterministic_seed: 同じ局面・予算・seed なら同じ手と内訳になることを確かめる],
-//   処理: [1: 同じ設定で 2 回探索する 2: 手・候補・内訳が一致することを確かめる]
-// }
+/*
+{
+  "責務": { "test_deterministic_seed": "同じ局面・予算・seed なら同じ手と内訳になることを確かめる" },
+  "処理": [
+    "同じ設定で 2 回探索する",
+    "手・候補・内訳が一致することを確かめる"
+  ]
+}
+*/
 void test_deterministic_seed() {
     const Position start = Position::startpos();
     const std::vector<Position> history{start};
@@ -174,10 +213,15 @@ void test_deterministic_seed() {
     }
 }
 
-// {
-//   責務: [test_cancel_and_time_limit_return_legal_move: 中断と時間切れでも合法手を返すことを確かめる],
-//   処理: [1: 中断旗を立てて探索し stop=cancel と合法手を確かめる 2: 時間上限 0 で stop=time_limit と合法手を確かめる]
-// }
+/*
+{
+  "責務": { "test_cancel_and_time_limit_return_legal_move": "中断と時間切れでも合法手を返すことを確かめる" },
+  "処理": [
+    "中断旗を立てて探索し、stop=cancel と合法手を確かめる",
+    "時間上限 0 で探索し、stop=time_limit と合法手を確かめる"
+  ]
+}
+*/
 void test_cancel_and_time_limit_return_legal_move() {
     const Position start = Position::startpos();
     const std::vector<Position> history{start};
@@ -197,10 +241,15 @@ void test_cancel_and_time_limit_return_legal_move() {
     assert(contains_move(moves, by_time.result.best_move));
 }
 
-// {
-//   責務: [test_rejects_bad_input: K=0 と履歴の不一致を設定エラーとして拒否することを確かめる],
-//   処理: [1: K=0 の Engine を作ると拒否される 2: 履歴の末尾が局面と違うと拒否される]
-// }
+/*
+{
+  "責務": { "test_rejects_bad_input": "K=0 と履歴の不一致を設定エラーとして拒否することを確かめる" },
+  "処理": [
+    "K=0 の Engine を作ると拒否される",
+    "履歴の末尾が局面と違うと拒否される"
+  ]
+}
+*/
 void test_rejects_bad_input() {
     CatPawConfig zero;
     zero.k = 0;
@@ -214,10 +263,16 @@ void test_rejects_bad_input() {
     expect_throws([&] { (void)engine.search(request); });
 }
 
-// {
-//   責務: [test_engine_interface: Engine としての名前・履歴対応・中断旗を確かめる],
-//   処理: [1: 名前が Registry ID と同じことを確かめる 2: history_aware が true を返すことを確かめる 3: 中断旗の出し入れを確かめる]
-// }
+/*
+{
+  "責務": { "test_engine_interface": "Engine としての名前・履歴対応・中断旗を確かめる" },
+  "処理": [
+    "名前が Registry ID と同じことを確かめる",
+    "history_aware が true を返すことを確かめる",
+    "中断旗の出し入れを確かめる"
+  ]
+}
+*/
 void test_engine_interface() {
     CatPawEngine engine;
     assert(engine.name() == "pure_best_of_random_k_v1");
@@ -228,10 +283,15 @@ void test_engine_interface() {
     assert(!engine.cancel_requested());
 }
 
-// {
-//   責務: [test_k_sweep: K の列ごとに結果が返り、候補数が K（合法手数以内）になることを確かめる],
-//   処理: [1: K=1,2,3 で sweep する 2: 結果の数と候補数を確かめる]
-// }
+/*
+{
+  "責務": { "test_k_sweep": "K の列ごとに結果が返り、候補数が K（合法手数以内）になることを確かめる" },
+  "処理": [
+    "K=1,2,3 で sweep する",
+    "結果の数と候補数を確かめる"
+  ]
+}
+*/
 void test_k_sweep() {
     const Position start = Position::startpos();
     const std::vector<Position> history{start};
@@ -245,10 +305,15 @@ void test_k_sweep() {
     }
 }
 
-// {
-//   責務: [test_safe_paw_contains_guess: Safe Paw の先頭枠が静的評価の最善手で、候補が重複しないことを確かめる],
-//   処理: [1: safe_paw=true で候補を決める 2: 候補が重複なし・K 手であることを確かめる]
-// }
+/*
+{
+  "責務": { "test_safe_paw_contains_guess": "Safe Paw の先頭枠が静的評価の最善手で、候補が重複しないことを確かめる" },
+  "処理": [
+    "safe_paw=true で候補を決める",
+    "候補が重複なしで K 手であることを確かめる"
+  ]
+}
+*/
 void test_safe_paw_contains_guess() {
     const Position start = Position::startpos();
     const std::vector<Move> moves = generate_legal_moves(start);
@@ -264,10 +329,18 @@ void test_safe_paw_contains_guess() {
     }
 }
 
-// {
-//   責務: [test_expected_sample_best: 期待値の式が小さい例の手計算と一致することを確かめる],
-//   処理: [1: 値 3,2,1 で K=1 は平均 2 2: K=2 は 8/3 3: K>=N は最大 3 4: candidate_luck が差に等しい]
-// }
+/*
+{
+  "責務": { "test_expected_sample_best": "期待値の式が小さい例の手計算と一致することを確かめる" },
+  "処理": [
+    "値 3,2,1 で K=1 の期待値は平均 2 になる",
+    "K=2 の期待値は 8/3 になる",
+    "K>=N は最大値 3 になる",
+    "candidate_luck が差に等しい",
+    "空の値列は拒否する"
+  ]
+}
+*/
 void test_expected_sample_best() {
     const std::vector<double> values{3.0, 2.0, 1.0};
     assert(std::fabs(expected_sample_best(values, 1) - 2.0) < 1e-9);
@@ -277,10 +350,15 @@ void test_expected_sample_best() {
     expect_throws([&] { (void)expected_sample_best(std::span<const double>{}, 1); });
 }
 
-// {
-//   責務: [test_regret_and_rescue: 後悔の分解が和に等しく、救出率が同値の割合になることを確かめる],
-//   処理: [1: 分解の sampling + evaluation が total に等しいことを確かめる 2: 救出率を 2 件で確かめる]
-// }
+/*
+{
+  "責務": { "test_regret_and_rescue": "後悔の分解が和に等しく、救出率が同値の割合になることを確かめる" },
+  "処理": [
+    "分解の sampling と evaluation の和が total に等しいことを確かめる",
+    "救出率を 2 件で確かめる"
+  ]
+}
+*/
 void test_regret_and_rescue() {
     const RegretDecomposition regret = decompose_regret(5.0, 4.0, 2.0);
     assert(std::fabs(regret.total - (regret.sampling + regret.evaluation)) < 1e-9);
@@ -292,10 +370,16 @@ void test_regret_and_rescue() {
     expect_throws([&] { (void)rescue_rate(selected, std::vector<double>{1.0}); });
 }
 
-// {
-//   責務: [test_registry_and_league: Registry の ID が設定で変わり、2 個体の対局が走ることを確かめる],
-//   処理: [1: 設定ごとに ID が変わることを確かめる 2: 2 個体の対局を短い予算で走らせる 3: 個体 1 件は拒否されることを確かめる]
-// }
+/*
+{
+  "責務": { "test_registry_and_league": "Registry の ID が設定で変わり、2 個体の対局が走ることを確かめる" },
+  "処理": [
+    "設定ごとに ID が変わることを確かめる",
+    "2 個体の対局を短い予算で走らせる",
+    "個体 1 件は拒否されることを確かめる"
+  ]
+}
+*/
 void test_registry_and_league() {
     CatPawConfig small;
     small.k = 2;
@@ -332,10 +416,17 @@ void test_registry_and_league() {
     });
 }
 
-// {
-//   責務: [test_presets_and_random_pick: 研究 preset の ID・未知 ID の拒否・参照個体が評価せず候補から選ぶことを確かめる],
-//   処理: [1: 4 種の preset が ID を持つ 2: 未知 ID を拒否する 3: random_pick は候補の手を返し nodes が 0 4: Registry に 4 個体を登録できる]
-// }
+/*
+{
+  "責務": { "test_presets_and_random_pick": "研究 preset の ID・未知 ID の拒否・参照個体が評価せず候補から選ぶことを確かめる" },
+  "処理": [
+    "4 種の preset が ID を持つことを確かめる",
+    "未知 ID を拒否する",
+    "random_pick は候補の手を返し nodes が 0 になる",
+    "Registry に 4 個体を登録できる"
+  ]
+}
+*/
 void test_presets_and_random_pick() {
     const std::vector<std::string> ids{"pure_best_of_random_k_v1", "pure_random_root_subsampling_v1",
                                        "pure_random_k_deep_search_v1", "pure_candidate_rescue_v1"};
@@ -368,10 +459,17 @@ void test_presets_and_random_pick() {
     assert(in_candidates);
 }
 
-// {
-//   責務: [test_decision_metrics: 着手の指標が手計算と一致し、救出率と包含率が件数の割合になることを確かめる],
-//   処理: [1: 真の価値を手の添字とし、選んだ手と候補から後悔の内訳を求める 2: 救出と包含の判定 3: 集計の割合]
-// }
+/*
+{
+  "責務": { "test_decision_metrics": "着手の指標が手計算と一致し、救出率と包含率が件数の割合になることを確かめる" },
+  "処理": [
+    "真の価値を手の添字とし、選んだ手と候補から後悔の内訳を求める",
+    "救出と包含の判定を確かめる",
+    "集計の割合を確かめる",
+    "候補が空や合法手と不一致なら拒否する"
+  ]
+}
+*/
 void test_decision_metrics() {
     const Position start = Position::startpos();
     const std::vector<Move> moves = generate_legal_moves(start);
@@ -379,7 +477,7 @@ void test_decision_metrics() {
     for (std::size_t i = 0; i < values.size(); ++i) {
         values[i] = static_cast<double>(i);
     }
-    // 候補は添字 3, 7, 2。選んだ手は候補の 3（真の値 3）、抽出内の最善は 7
+    /* 候補は添字 3, 7, 2。選んだ手は候補の 3（真の値 3）、抽出内の最善は 7 */
     CatPawOutcome outcome;
     outcome.candidates = {3, 7, 2};
     for (std::size_t index : outcome.candidates) {
@@ -398,13 +496,13 @@ void test_decision_metrics() {
     assert(!metrics.best_in_sample);
     assert(!metrics.rescued);
 
-    // 選んだ手が抽出内の最善と同じなら救出
+    /* 選んだ手が抽出内の最善と同じなら救出 */
     outcome.result.best_move = moves[7];
     const CatPawDecisionMetrics rescued = analyze_cat_paw_decision(outcome, moves, values, 0);
     assert(rescued.rescued);
     assert(std::fabs(rescued.evaluation_regret) < 1e-9);
 
-    // 集計: 救出 1 件・非救出 1 件なら救出率 0.5、包含率 0.5
+    /* 集計: 救出 1 件・非救出 1 件なら救出率 0.5、包含率 0.0 */
     const std::vector<CatPawDecisionMetrics> decisions{metrics, rescued};
     const CatPawKSummary summary = summarize_decisions(decisions);
     assert(summary.decisions == 2);
@@ -412,16 +510,23 @@ void test_decision_metrics() {
     assert(std::fabs(summary.inclusion_rate - 0.0) < 1e-9);
     assert(summarize_decisions({}).decisions == 0);
 
-    // 候補が空や合法手と不一致なら拒否
+    /* 候補が空や合法手と不一致なら拒否 */
     CatPawOutcome empty;
     expect_throws([&] { (void)analyze_cat_paw_decision(empty, moves, values, 1); });
     expect_throws([&] { (void)analyze_cat_paw_decision(outcome, moves, std::vector<double>{1.0}, 1); });
 }
 
-// {
-//   責務: [test_k_sweep_summary: K ごとの集計が ks の順に返り、K=1 では救出率が 1 になることを確かめる],
-//   処理: [1: 2 局面・ks={1,2} で集計する 2: K=1 は候補が 1 手なので救出率 1 3: 件数が局面数と一致する 4: oracle が空なら拒否]
-// }
+/*
+{
+  "責務": { "test_k_sweep_summary": "K ごとの集計が ks の順に返り、K=1 では救出率が 1 になることを確かめる" },
+  "処理": [
+    "2 局面・ks={1,2} で集計する",
+    "K=1 は候補が 1 手なので救出率 1 になる",
+    "件数が局面数と一致する",
+    "oracle が空なら拒否する"
+  ]
+}
+*/
 void test_k_sweep_summary() {
     const Position start = Position::startpos();
     const std::vector<std::vector<Position>> cases{{start}, {start}};
@@ -449,8 +554,99 @@ void test_k_sweep_summary() {
     });
 }
 
-} // namespace
+/*
+{
+  "責務": { "test_terminal_root_stops_without_move": "根が終局の局面では指さずに stop=terminal を返すことを確かめる" },
+  "処理": [
+    "詰みの局面（先手番、Core で Checkmate と判定される）を探索する",
+    "stop が terminal になり、候補が空であることを確かめる"
+  ]
+}
+*/
+void test_terminal_root_stops_without_move() {
+    const Position mated = Position::from_sfen("4k4/9/9/9/9/9/9/3grg3/4K4 b - 1");
+    assert(adjudicate_terminal_position(mated).status == TerminalPositionStatus::Checkmate);
+    const std::vector<Position> history{mated};
+    static const std::atomic<bool> never_cancelled{false};
+    CatPawConfig config;
+    config.k = 3;
+    const CatPawOutcome outcome = run_cat_paw(mated, history, SearchLimits{}, config, never_cancelled);
+    assert(outcome.stop == "terminal");
+    assert(outcome.candidates.empty());
+    assert(outcome.result.nodes == 0);
+}
 
+/*
+{
+  "責務": { "test_side_to_move_flip": "先後反転（後手番の局面）でも候補と手が後手の合法手になることを確かめる" },
+  "処理": [
+    "初期局面から 1 手進めた後手番の局面で K=3 の探索をする",
+    "best_move と候補の手が後手の合法手であることを確かめる",
+    "先手番と後手番の根から、同じ候補数になることを確かめる"
+  ]
+}
+*/
+void test_side_to_move_flip() {
+    const Position start = Position::startpos();
+    const Position white_to_move = start.after_move(generate_legal_moves(start).front());
+    assert(white_to_move.side_to_move() == Color::White);
+    const std::vector<Move> white_moves = generate_legal_moves(white_to_move);
+    const std::vector<Position> history{start, white_to_move};
+    CatPawConfig config;
+    config.k = 3;
+    config.trials = 12;
+    std::atomic<bool> cancel{false};
+    const CatPawOutcome outcome = run_cat_paw(white_to_move, history, SearchLimits{}, config, cancel);
+    assert(outcome.candidates.size() == 3);
+    assert(contains_move(white_moves, outcome.result.best_move));
+    for (const CatPawArmStats& arm : outcome.arms) {
+        assert(contains_move(white_moves, arm.move));
+    }
+    assert(outcome.stop == "node_limit");
+}
+
+/*
+{
+  "責務": { "test_ties_choose_first": "同点は先頭を選ぶことを、予算 0 の探索と同値の値で確かめる" },
+  "処理": [
+    "node_limit=0 の探索は試行が無く、fallback の先頭候補を返す",
+    "真の価値がすべて同じなら、着手指標は後悔 0・包含と救出が真になる",
+    "同値の値列では救出率が 1 になる"
+  ]
+}
+*/
+void test_ties_choose_first() {
+    const Position start = Position::startpos();
+    const std::vector<Position> history{start};
+    const std::vector<Move> moves = generate_legal_moves(start);
+    CatPawConfig config;
+    config.k = 4;
+    SearchLimits none;
+    none.node_limit = 0;
+    std::atomic<bool> cancel{false};
+    const CatPawOutcome outcome = run_cat_paw(start, history, none, config, cancel);
+    assert(outcome.result.nodes == 0);
+    assert(outcome.stop == "node_limit");
+    assert(same_move(outcome.result.best_move, outcome.arms.front().move));
+
+    const std::vector<double> flat(moves.size(), 0.25);
+    const CatPawDecisionMetrics metrics = analyze_cat_paw_decision(outcome, moves, flat, 0);
+    assert(std::fabs(metrics.total_regret) < 1e-9);
+    assert(metrics.best_in_sample);
+    assert(metrics.rescued);
+    assert(std::fabs(expected_sample_best(flat, 4) - 0.25) < 1e-9);
+    const std::vector<double> same{0.5, 0.5};
+    assert(std::fabs(rescue_rate(same, same) - 1.0) < 1e-9);
+}
+
+} /* namespace */
+
+/*
+{
+  "責務": { "main": "猫の手の各試験を順に実行し、失敗があれば assert で止まる" },
+  "戻り値": { "exit_code": "全試験が通れば 0" }
+}
+*/
 int main() {
     test_sample_uniform_subset();
     test_sample_is_uniform();
@@ -469,5 +665,8 @@ int main() {
     test_presets_and_random_pick();
     test_decision_metrics();
     test_k_sweep_summary();
+    test_terminal_root_stops_without_move();
+    test_side_to_move_flip();
+    test_ties_choose_first();
     return 0;
 }

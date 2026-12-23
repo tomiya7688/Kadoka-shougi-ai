@@ -15,18 +15,18 @@
 
 namespace kadoka::shogi::cat_paw {
 
-// Registry 上の識別子。Issue #353 の参照 ID pure_best_of_random_k_v1 に合わせる。
+/* Registry 上の識別子。Issue #353 の参照 ID pure_best_of_random_k_v1 に合わせる。 */
 inline constexpr std::string_view kCatPawRegistryId = "pure_best_of_random_k_v1";
 
 /*
 {
   "責務": { "CatPawConfig": "猫の手の予算・乱数・Safe Paw の設定を保持する" },
   "フィールド": {
-    "k": "合法手から重複なしで拾う候補数 K。0 は設定エラー。K が合法手数以上なら全手を候補にする（暫定値、#353）",
-    "seed": "候補抽出と rollout の着手選択に使う乱数の種。同じ入力と seed なら同じ手を返す（暫定値、#353）",
-    "trials": "node_limit が無いときの rollout 総数の上限。候補へ round-robin で配る（暫定値、#353）",
-    "rollout_cap": "1 回の rollout の打ち切り手数。超えたら引分として 0.5 を返す（暫定値、#353）",
-    "score_scale_cp": "事後平均からの差を評価値 cp へ写す倍率（暫定値、#353）",
+    "k": "合法手から重複なしで拾う候補数 K。0 は設定エラー。K が合法手数以上なら全手を候補にする。既定 5 は Issue #353 本文の「猫の手: 5本」と candidate_sample_size = 5 に合わせる",
+    "seed": "候補抽出と rollout の着手選択に使う乱数の種。同じ入力と seed なら同じ手を返す。既定 1 は flat_monte_carlo の既定（#475）に合わせる",
+    "trials": "node_limit が無いときの rollout 総数の上限。候補へ round-robin で配る。既定 256 は flat_monte_carlo の既定（#475）に合わせる",
+    "rollout_cap": "1 回の rollout の打ち切り手数。超えたら引分として 0.5 を返す。既定 128 は flat_monte_carlo の既定（#475）に合わせる",
+    "score_scale_cp": "事後平均からの差を評価値 cp へ写す倍率。既定 1000 は flat_monte_carlo の既定（#475）に合わせる",
     "safe_paw": "true なら静的評価の最善手を必ず 1 枠入れ、残り K-1 を乱数で拾う研究 preset（公式既定は false、#353）",
     "preset_id": "Registry の個体 ID と family に使う名前。既定は pure_best_of_random_k_v1（#353）",
     "random_pick": "true なら rollout を行わず、抽出した候補から乱数で 1 手を選ぶ Pure 参照個体（#353）"
@@ -35,14 +35,14 @@ inline constexpr std::string_view kCatPawRegistryId = "pure_best_of_random_k_v1"
 }
 */
 struct CatPawConfig {
-    std::uint32_t k{5};                                // 暫定値 #353
-    std::uint64_t seed{1};                             // 暫定値 #353
-    std::uint64_t trials{256};                         // 暫定値 #353
-    std::uint32_t rollout_cap{128};                    // 暫定値 #353
-    std::int32_t score_scale_cp{1000};                 // 暫定値 #353
-    bool safe_paw{false};                              // 公式既定は false（研究 preset は true）#353
-    std::string preset_id{"pure_best_of_random_k_v1"}; // Registry の個体 ID。既定は公式 ID #353
-    bool random_pick{false}; // true なら評価せず抽出から乱数で選ぶ参照個体 #353
+    std::uint32_t k{5};        /* 候補数。Issue #353 の「猫の手: 5本」に合わせる */
+    std::uint64_t seed{1};     /* 乱数の種。flat_monte_carlo の既定（#475）に合わせる */
+    std::uint64_t trials{256}; /* rollout 総数の上限。flat_monte_carlo の既定（#475）に合わせる */
+    std::uint32_t rollout_cap{128}; /* 1 回の rollout の手数上限。flat_monte_carlo の既定（#475）に合わせる */
+    std::int32_t score_scale_cp{1000}; /* 評価値の換算倍率。flat_monte_carlo の既定（#475）に合わせる */
+    bool safe_paw{false};              /* 公式既定は false。研究 preset だけ true（#353） */
+    std::string preset_id{"pure_best_of_random_k_v1"}; /* Registry の個体 ID。既定は公式 ID（#353） */
+    bool random_pick{false}; /* true なら評価せず抽出から乱数で選ぶ参照個体（#353） */
 };
 
 /*
@@ -254,7 +254,7 @@ struct RegretDecomposition {
   "処理": [
     "pure_best_of_random_k_v1 は公式既定の設定を返す",
     "pure_random_root_subsampling_v1 は random_pick を true にし、評価を行わない",
-    "pure_random_k_deep_search_v1 は K を 2 にし、同じ予算を少数候補へ集中させる（暫定値、#353）",
+    "pure_random_k_deep_search_v1 は K を 2 にし、同じ予算を少数候補へ集中させる。K=2 は Issue #353 の K sweep（1,2,3,5,8,16）で K=1 の次に小さい値",
     "pure_candidate_rescue_v1 は Safe Paw（safe_paw を true）の研究 preset とする",
     "未知の ID は拒否する"
   ],
@@ -414,7 +414,7 @@ class CatPawEngine final : public Engine {
     /*
     {
       "責務": { "CatPawEngine": "設定を受けて Engine を作る" },
-      "引数": { "config": "予算と乱数の設定。既定値は #353 の暫定 preset" },
+      "引数": { "config": "予算と乱数の設定。既定値は Issue #353 の K=5 と flat_monte_carlo の既定（#475）に合わせる" },
       "エラー": { "std::invalid_argument": "k が 0" }
     }
     */
@@ -486,4 +486,4 @@ class CatPawEngine final : public Engine {
     std::atomic<bool> cancel_{false};
 };
 
-} // namespace kadoka::shogi::cat_paw
+} /* namespace kadoka::shogi::cat_paw */
