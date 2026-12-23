@@ -1211,6 +1211,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
+# { 責務: [kadoka_shogi_opponent_model: トラップネズミ（#307）の純粋部分として、相手の応手分布の縮約推定・信頼度・安全条件つき搾取選択を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_opponent_model tools/opponent_model/src/opponent_model.cpp)
+
+target_include_directories(kadoka_shogi_opponent_model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opponent_model/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_opponent_model_test: 一般priorへの縮約、信頼度、低信頼時の基準手への戻し、詰み除外、許容帯、下振れ罰則、被覆不足、同点、不正入力を検証する], 依存: [kadoka_shogi_opponent_model] }
+  add_executable(kadoka_opponent_model_test tests/opponent_model_test.cpp)
+  target_link_libraries(kadoka_opponent_model_test PRIVATE kadoka_shogi_opponent_model)
+  add_test(NAME kadoka_opponent_model_test COMMAND kadoka_opponent_model_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
 add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
                              tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
