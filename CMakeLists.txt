@@ -704,6 +704,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
+# { 責務: [kadoka_shogi_rosario: 十字架のロザリオ（#388）の保険評価（事故後の復旧価値・多様性・補償・保険料・補償外の尾部・InsuredScore）を探索に依存しない純関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_rosario tools/rosario/src/insurance.cpp)
+
+target_include_directories(kadoka_shogi_rosario PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rosario/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_rosario_insurance_test: 復旧幅・多様性・尾部平均・保険料・偽の保険（信頼度と生存の下限）・報酬の悪用防止・保険契約の集計と設定の検査を固定入力で検証する], 依存: [kadoka_shogi_rosario] }
+  add_executable(kadoka_rosario_insurance_test tests/rosario_insurance_test.cpp)
+  target_link_libraries(kadoka_rosario_insurance_test PRIVATE kadoka_shogi_rosario)
+  add_test(NAME kadoka_rosario_insurance_test COMMAND kadoka_rosario_insurance_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
