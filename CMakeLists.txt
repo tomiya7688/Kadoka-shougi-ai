@@ -640,6 +640,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_model_merge: 同一base由来specialistの重み統合（Task Arithmetic）、出力アンサンブル、Meta-selector選択、forward回数の計上、破壊的干渉の判定、結果による係数調整を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_model_merge tools/model_merge/src/model_merge.cpp)
+
+target_include_directories(kadoka_shogi_model_merge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/model_merge/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_model_merge_test: 統合・不正入力・アンサンブル・選択・計算量・干渉判定・係数調整を検証する], 依存: [kadoka_shogi_model_merge] }
+  add_executable(kadoka_model_merge_test tests/kadoka_model_merge_test.cpp)
+  target_link_libraries(kadoka_model_merge_test PRIVATE kadoka_shogi_model_merge)
+  add_test(NAME kadoka_model_merge_test COMMAND kadoka_model_merge_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
