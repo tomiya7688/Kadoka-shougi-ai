@@ -2,7 +2,7 @@
 
 - 目的: Issue #151（pip・certifi・uv・sigstore の更新）の確認結果を、クラウド環境での時点の記録として残します。
 - 状態: 記録（2026-12-05時点の確認結果。信頼ストアの対応は未確定）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-23
 
 Issue #151（pip・certifi・uv・sigstore の更新）の確認結果を記録する。
 この文書は、クラウド環境で確認した時点の結果である。ローカルの各環境は、同じ確認を別途行う必要がある。
@@ -43,3 +43,15 @@ python3 -m pip --version
 python3 -c "import certifi; print(certifi.__version__); print(certifi.where())"
 uv --version
 ```
+
+## リポジトリ内の grep 確認（2026-12-23）
+
+- 対象: 追跡ファイル全体（`build/` を除く）。`git grep` で pip・certifi・uv・sigstore の版指定（`==`・`>=`・`~=` など）と install 箇所を検索した。
+- 結果: 古い版固定は見つからなかった。版を更新するファイルは無い。
+- install 箇所（版固定なし）:
+  - `.github/workflows/ci.yml`: `python -m pip install --no-deps -r tools/requirements-format.txt`。pip 自体は固定していないため、setup-python 同梱の pip が使われる。
+  - `tools/learning_core/install_backend.sh`: 案内文の `pip install torch numpy`。版固定なし。
+- requirements・pyproject・lock・constraints・Dockerfile・devcontainer は追跡ファイルに無い。
+- 未実施: CI で `pip >= 26.2.2` を保証する手順は無い。CI の pip を固定する変更は Issue #151 の範囲で別途判断する。
+- 未確認: 実機の venv、実 CA bundle、OS trust store、Docker image、配布物の確認と再 build は、この環境では行っていない（#151）。
+- 承認: 未承認（主担当の判断待ち）
