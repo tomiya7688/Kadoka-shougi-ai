@@ -826,6 +826,16 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
+# { 責務: [kadoka_shogi_rectified_niche: 利得行列の循環検出・Nash 近似・Rectified ニッチの純粋計算を提供する（Issue #240）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_rectified_niche tools/rectified_niche/src/rectified_niche.cpp)
+target_include_directories(kadoka_shogi_rectified_niche PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rectified_niche/include)
+
+if(BUILD_TESTING)
+  add_executable(rectified_niche_test tests/rectified_niche_test.cpp)
+  target_link_libraries(rectified_niche_test PRIVATE kadoka_shogi_rectified_niche)
+  add_test(NAME rectified_niche_test COMMAND rectified_niche_test)
+endif()
+
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
