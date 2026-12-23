@@ -597,6 +597,18 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_physics_backend: 3D Physics Decision Backend の engine 非依存な契約（型・入力検査・決定論的ハッシュ）を提供する。物理本体は依存先（#383）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_physics_backend tools/physics_backend/src/physics_contract.cpp)
+target_include_directories(kadoka_shogi_physics_backend
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/physics_backend/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_physics_backend_test: 物理 backend 契約の入力検査・予算・ハッシュの決定性と感度を検証する], 依存: [kadoka_shogi_physics_backend] }
+  add_executable(kadoka_physics_backend_test tests/physics_backend_test.cpp)
+  target_link_libraries(kadoka_physics_backend_test PRIVATE kadoka_shogi_physics_backend)
+  add_test(NAME kadoka_physics_backend_test COMMAND kadoka_physics_backend_test)
+endif()
+
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
                                                   tools/pure_simulated_annealing/src/pure_annealing_engine.cpp)
