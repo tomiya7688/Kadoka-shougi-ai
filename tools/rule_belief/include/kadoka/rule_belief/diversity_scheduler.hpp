@@ -82,4 +82,4 @@ double diversity_score(const OpponentCandidate& candidate, const DiversityWeight
 std::vector<std::string> schedule_opponents(const std::vector<OpponentCandidate>& candidates,
                                             const DiversityWeights& weights, std::size_t count);
 
-} // namespace kadoka::rule_belief
+} /* namespace kadoka::rule_belief */

@@ -49,7 +49,7 @@ double validate_weights(const DiversityWeights& weights) {
     return total;
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -124,4 +124,4 @@ std::vector<std::string> schedule_opponents(const std::vector<OpponentCandidate>
     return selected;
 }
 
-} // namespace kadoka::rule_belief
+} /* namespace kadoka::rule_belief */

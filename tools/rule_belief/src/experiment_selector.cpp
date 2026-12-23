@@ -20,7 +20,7 @@ bool is_finite_non_negative(const double value) {
     return std::isfinite(value) && value >= 0.0;
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -30,7 +30,7 @@ bool is_finite_non_negative(const double value) {
     "コストが有限で正かを検査する",
     "改善をコストで割る"
   ],
-  "引数": { "uncertainty": "未知の仮説情報" },
+  "引数": { "uncertainty": "未知の命題情報" },
   "戻り値": { "siv": "戦略情報価値" },
   "エラー": { "std::invalid_argument": "非有限値、負の改善、0以下のコスト" }
 }
@@ -48,11 +48,11 @@ double strategic_information_value(const RuleUncertainty& uncertainty) {
 {
   "責務": { "rank_uncertainties": "SIVの高い未知から並べる" },
   "処理": [
-    "各仮説のSIVを計算する",
+    "各命題のSIVを計算する",
     "SIV降順、同値はID昇順で並べる"
   ],
   "引数": { "uncertainties": "未知の一覧" },
-  "戻り値": { "ranked": "(仮説ID, SIV) の一覧" }
+  "戻り値": { "ranked": "(命題ID, SIV) の一覧" }
 }
 */
 std::vector<std::pair<std::string, double>> rank_uncertainties(const std::vector<RuleUncertainty>& uncertainties) {
@@ -70,15 +70,15 @@ std::vector<std::pair<std::string, double>> rank_uncertainties(const std::vector
 
 /*
 {
-  "責務": { "information_score": "行動が区別する競合仮説の組のSIV平均を合計する" },
+  "責務": { "information_score": "行動が区別する競合命題の組のSIV平均を合計する" },
   "処理": [
-    "仮説ID昇順の組を列挙する",
+    "命題ID昇順の組を列挙する",
     "両方が予測を持ち結果が異なる組を選ぶ",
     "組のSIV平均を加える"
   ],
   "引数": {
     "option": "行動",
-    "siv_by_hypothesis": "競合仮説のSIV"
+    "siv_by_hypothesis": "競合命題のSIV"
   },
   "戻り値": { "score": "情報量" }
 }
@@ -111,7 +111,7 @@ double information_score(const ActionOption& option, const std::map<std::string,
   ],
   "引数": {
     "options": "合法な行動一覧",
-    "siv_by_hypothesis": "競合仮説のSIV",
+    "siv_by_hypothesis": "競合命題のSIV",
     "policy": "切替条件"
   },
   "戻り値": { "decision": "選択結果" },
@@ -132,7 +132,7 @@ SelectionDecision select_play_or_experiment(const std::vector<ActionOption>& opt
             throw std::invalid_argument("play_value must be finite: " + option.action_key);
     }
 
-    // 最善のPlay: 戦略価値が最大の行動（同値は行動ID昇順）
+    /* 最善のPlay: 戦略価値が最大の行動（同値は行動ID昇順） */
     const ActionOption* best = &options.front();
     for (const auto& option : options) {
         if (option.play_value > best->play_value ||
@@ -140,7 +140,7 @@ SelectionDecision select_play_or_experiment(const std::vector<ActionOption>& opt
             best = &option;
     }
 
-    // Experiment候補: 損失が正で予算内、情報量が下限以上の行動。損失0の行動はPlayとして評価する
+    /* Experiment候補: 損失が正で予算内、情報量が下限以上の行動。損失0の行動はPlayとして評価する */
     const ActionOption* chosen = nullptr;
     double chosen_information = 0.0;
     double chosen_loss = 0.0;
@@ -168,7 +168,7 @@ SelectionDecision select_play_or_experiment(const std::vector<ActionOption>& opt
         decision.action_key = chosen->action_key;
         decision.information_score = chosen_information;
         decision.strategic_loss = chosen_loss;
-        decision.reason = "戦略損失が予算内で、競合仮説を区別する情報量が下限以上のためExperimentを選んだ";
+        decision.reason = "戦略損失が予算内で、競合命題を区別する情報量が下限以上のためExperimentを選んだ";
         return decision;
     }
 
@@ -176,9 +176,9 @@ SelectionDecision select_play_or_experiment(const std::vector<ActionOption>& opt
     decision.action_key = best->action_key;
     decision.information_score = information_score(*best, siv_by_hypothesis);
     decision.strategic_loss = 0.0;
-    decision.reason = decision.information_score > 0.0 ? "最善のPlayが競合仮説も区別するため、損失0のPlayとして選んだ"
+    decision.reason = decision.information_score > 0.0 ? "最善のPlayが競合命題も区別するため、損失0のPlayとして選んだ"
                                                        : "Experimentの条件を満たす行動が無いため、最善のPlayを選んだ";
     return decision;
 }
 
-} // namespace kadoka::rule_belief
+} /* namespace kadoka::rule_belief */

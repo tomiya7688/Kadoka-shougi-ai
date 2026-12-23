@@ -80,8 +80,8 @@ template <typename Action> void expect_throw(Action action, const std::string& m
 {
   "責務": { "make_graph": "依存関係を持つ検査用graphを作る" },
   "処理": [
-    "基礎仮説を登録する",
-    "基礎仮説を前提にする依存仮説を登録する"
+    "基礎命題を登録する",
+    "基礎命題を前提にする依存命題を登録する"
   ],
   "戻り値": { "graph": "検査用graph" }
 }
@@ -106,7 +106,7 @@ RuleBeliefGraph make_graph() {
   "処理": [
     "支持を積んで確定させる",
     "反例で競合になることを確かめる",
-    "前提が確定しない限り依存仮説は確定しないことを確かめる",
+    "前提が確定しない限り依存命題は確定しないことを確かめる",
     "不正な登録を拒否することを確かめる"
   ]
 }
@@ -194,9 +194,9 @@ void test_counterexample_update() {
 
 /*
 {
-  "責務": { "test_compiler": "確定仮説だけがコンパイルされ、判断不能時はnulloptになることを検査する" },
+  "責務": { "test_compiler": "確定命題だけがコンパイルされ、判断不能時はnulloptになることを検査する" },
   "処理": [
-    "確定仮説を関数付きでコンパイルする",
+    "確定命題を関数付きでコンパイルする",
     "違法判定が優先されることを確かめる",
     "未コンパイルがあればnulloptになることを確かめる"
   ]
@@ -231,7 +231,7 @@ void test_compiler() {
 
 /*
 {
-  "責務": { "test_nearby_counterfactuals": "反例の近傍の反実仮想が近い順・決定的に選ばれることを検査する" },
+  "責務": { "test_nearby_counterfactuals": "反例の近傍の反事実が近い順・決定的に選ばれることを検査する" },
   "処理": [
     "元の行動を除外することを確かめる",
     "同距離は行動ID順になることを確かめる",
@@ -335,7 +335,7 @@ void test_diversity() {
     expect_throw([&weights, &bad] { schedule_opponents({bad}, weights, 1); }, "metric outside [0,1] must be rejected");
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {

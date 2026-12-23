@@ -12,7 +12,7 @@ namespace kadoka::rule_belief {
 
 /*
 {
-  "責務": { "HypothesisStatus": "ルール仮説の確定・未確定・競合の状態を表す" },
+  "責務": { "HypothesisStatus": "ルール命題の確定・未確定・競合の状態を表す" },
   "値": {
     "Uncertain": "証拠が不足している",
     "Confirmed": "支持が十分で反例が無く、前提も全て確定している",
@@ -24,27 +24,27 @@ enum class HypothesisStatus { Uncertain, Confirmed, Contested };
 
 /*
 {
-  "責務": { "BeliefPolicy": "仮説の確定と再学習の閾値を保持する。値は設定値で、実測後に定義する" },
+  "責務": { "BeliefPolicy": "命題の確定と再学習の閾値を保持する。値は設定値で、実測後に定義する" },
   "フィールド": {
     "min_support": "確定に必要な最小支持件数",
     "confirm_confidence": "確定に必要な信頼度の下限",
-    "reopen_contradictions": "反例がこの件数に達すると仮説を未確定へ戻す件数"
+    "reopen_contradictions": "反例がこの件数に達すると命題を未確定へ戻す件数"
   }
 }
 */
 struct BeliefPolicy {
-    std::size_t min_support = 5;           // #330 仮の初期値。実測後に定義する
-    double confirm_confidence = 0.8;       // #330 仮の初期値。実測後に定義する
-    std::size_t reopen_contradictions = 3; // #330 仮の初期値。実測後に定義する
+    std::size_t min_support = 5;           /* #330 初期値。実測後に定義する */
+    double confirm_confidence = 0.8;       /* #330 初期値。実測後に定義する */
+    std::size_t reopen_contradictions = 3; /* #330 初期値。実測後に定義する */
 };
 
 /*
 {
-  "責務": { "RuleHypothesis": "1つのルール仮説の証拠と前提関係を保持する" },
+  "責務": { "RuleHypothesis": "1つのルール命題の証拠と前提関係を保持する" },
   "フィールド": {
-    "id": "一意な仮説ID",
+    "id": "一意な命題ID",
     "kind": "legality / transition / terminal のいずれか",
-    "depends_on": "前提となる登録済みの仮説ID",
+    "depends_on": "前提となる登録済みの命題ID",
     "support": "予測と観測が一致した件数",
     "contradictions": "予測と観測が食い違った件数（再学習で0に戻る）",
     "reopen_count": "反例蓄積で未確定へ戻された回数"
@@ -62,13 +62,13 @@ struct RuleHypothesis {
 
 /*
 {
-  "責務": { "PredictionFeedback": "1局面1手について、各仮説の予測と環境の実際の合法性を結びつける" },
+  "責務": { "PredictionFeedback": "1局面1手について、各命題の予測と環境の実際の合法性を結びつける" },
   "フィールド": {
     "sample_id": "観測サンプルID",
     "state_key": "局面の識別子",
     "action_key": "行動の識別子",
     "observed_legal": "環境が返した合法性",
-    "predicted_legal": "仮説IDから予測合法性への対応"
+    "predicted_legal": "命題IDから予測合法性への対応"
   }
 }
 */
@@ -87,8 +87,8 @@ struct PredictionFeedback {
     "sample_id": "元の観測サンプルID",
     "state_key": "局面",
     "action_key": "行動",
-    "hypothesis_id": "食い違った仮説ID",
-    "predicted": "仮説の予測値",
+    "hypothesis_id": "食い違った命題ID",
+    "predicted": "命題の予測値",
     "observed": "環境の実際の値"
   }
 }
@@ -104,15 +104,15 @@ struct Counterexample {
 
 /*
 {
-  "責務": { "RuleBeliefGraph": "仮説同士の前提関係と証拠を保持し、確定・未確定・競合を判定する" },
+  "責務": { "RuleBeliefGraph": "命題同士の前提関係と証拠を保持し、確定・未確定・競合を判定する" },
   "処理": [
-    "仮説を前提付きで登録する",
+    "命題を前提付きで登録する",
     "支持と反例で証拠を更新する",
-    "反例が閾値に達した仮説を未確定へ戻して再学習させる"
+    "反例が閾値に達した命題を未確定へ戻して再学習させる"
   ],
   "フィールド": {
     "policy_": "確定と再学習の閾値",
-    "hypotheses_": "仮説IDから仮説への対応（昇順で走査するため std::map を使う）"
+    "hypotheses_": "命題IDから命題への対応（昇順で走査するため std::map を使う）"
   }
 }
 */
@@ -128,13 +128,13 @@ class RuleBeliefGraph {
 
     /*
     {
-      "責務": { "add_hypothesis": "仮説を登録する。前提は既に登録済みのものだけを認める" },
+      "責務": { "add_hypothesis": "命題を登録する。前提は既に登録済みのものだけを認める" },
       "処理": [
         "IDが空または重複ならエラーにする",
         "未登録の前提があればエラーにする",
-        "仮説を登録する"
+        "命題を登録する"
       ],
-      "引数": { "hypothesis": "登録する仮説" },
+      "引数": { "hypothesis": "登録する命題" },
       "エラー": { "std::invalid_argument": "空ID、重複ID、未登録の前提" }
     }
     */
@@ -143,8 +143,8 @@ class RuleBeliefGraph {
     /*
     {
       "責務": { "record_support": "予測と観測が一致した件数を1増やす" },
-      "処理": ["仮説を探す", "supportを1増やす"],
-      "引数": { "id": "仮説ID" },
+      "処理": ["命題を探す", "supportを1増やす"],
+      "引数": { "id": "命題ID" },
       "エラー": { "std::out_of_range": "未登録のID" }
     }
     */
@@ -152,13 +152,13 @@ class RuleBeliefGraph {
 
     /*
     {
-      "責務": { "record_contradiction": "予測と観測が食い違った件数を1増やし、閾値に達したら仮説を未確定へ戻す" },
+      "責務": { "record_contradiction": "予測と観測が食い違った件数を1増やし、閾値に達したら命題を未確定へ戻す" },
       "処理": [
-        "仮説を探す",
+        "命題を探す",
         "contradictionsを1増やす",
         "閾値に達したら支持と反例を0に戻し、reopen_countを1増やす"
       ],
-      "引数": { "id": "仮説ID" },
+      "引数": { "id": "命題ID" },
       "エラー": { "std::out_of_range": "未登録のID" }
     }
     */
@@ -168,7 +168,7 @@ class RuleBeliefGraph {
     {
       "責務": { "confidence": "Beta(1,1)事前分布の事後平均として信頼度を返す" },
       "処理": ["(support+1)/(support+contradictions+2) を計算する"],
-      "引数": { "id": "仮説ID" },
+      "引数": { "id": "命題ID" },
       "戻り値": { "confidence": "0より大きく1未満の値" },
       "エラー": { "std::out_of_range": "未登録のID" }
     }
@@ -177,13 +177,13 @@ class RuleBeliefGraph {
 
     /*
     {
-      "責務": { "status": "仮説を確定・未確定・競合のいずれかに判定する" },
+      "責務": { "status": "命題を確定・未確定・競合のいずれかに判定する" },
       "処理": [
         "反例があれば競合にする",
         "支持と信頼度が閾値を満たし前提も全て確定なら確定にする",
         "それ以外は未確定にする"
       ],
-      "引数": { "id": "仮説ID" },
+      "引数": { "id": "命題ID" },
       "戻り値": { "status": "判定結果" },
       "エラー": { "std::out_of_range": "未登録のID" }
     }
@@ -192,9 +192,9 @@ class RuleBeliefGraph {
 
     /*
     {
-      "責務": { "hypothesis": "登録済み仮説の現在の内容を参照で返す" },
-      "引数": { "id": "仮説ID" },
-      "戻り値": { "hypothesis": "登録済み仮説への参照" },
+      "責務": { "hypothesis": "登録済み命題の現在の内容を参照で返す" },
+      "引数": { "id": "命題ID" },
+      "戻り値": { "hypothesis": "登録済み命題への参照" },
       "エラー": { "std::out_of_range": "未登録のID" }
     }
     */
@@ -202,8 +202,8 @@ class RuleBeliefGraph {
 
     /*
     {
-      "責務": { "ids": "登録済みの仮説IDを昇順で列挙する（処理順を決定的にするため）" },
-      "戻り値": { "ids": "昇順の仮説ID一覧" }
+      "責務": { "ids": "登録済みの命題IDを昇順で列挙する（処理順を決定的にするため）" },
+      "戻り値": { "ids": "昇順の命題ID一覧" }
     }
     */
     std::vector<std::string> ids() const;
@@ -223,9 +223,9 @@ class RuleBeliefGraph {
 
 /*
 {
-  "責務": { "apply_feedback": "予測と環境の結果を比較して証拠を更新し、食い違った仮説を反例として返す" },
+  "責務": { "apply_feedback": "予測と環境の結果を比較して証拠を更新し、食い違った命題を反例として返す" },
   "処理": [
-    "予測の仮説IDを昇順に処理する",
+    "予測の命題IDを昇順に処理する",
     "一致ならsupportを増やす",
     "不一致ならcontradictionを増やし反例に入れる"
   ],
@@ -233,15 +233,15 @@ class RuleBeliefGraph {
     "graph": "更新対象のgraph",
     "feedback": "予測と環境の結果"
   },
-  "戻り値": { "counterexamples": "不一致だった反例の一覧（仮説ID昇順）" },
-  "エラー": { "std::out_of_range": "予測に未登録の仮説が含まれる" }
+  "戻り値": { "counterexamples": "不一致だった反例の一覧（命題ID昇順）" },
+  "エラー": { "std::out_of_range": "予測に未登録の命題が含まれる" }
 }
 */
 std::vector<Counterexample> apply_feedback(RuleBeliefGraph& graph, const PredictionFeedback& feedback);
 
 /*
 {
-  "責務": { "nearby_counterfactuals": "反例の近傍にある反実仮想の行動を近い順に選ぶ" },
+  "責務": { "nearby_counterfactuals": "反例の近傍にある反事実の行動を近い順に選ぶ" },
   "処理": [
     "元の行動と同じ行動を除外する",
     "距離と行動IDの昇順に並べる",
@@ -262,10 +262,10 @@ std::vector<std::string> nearby_counterfactuals(const std::string& original_acti
 
 /*
 {
-  "責務": { "CompiledRuleSet": "確定仮説を高速な合法性フィルタへ変換した結果を保持する" },
+  "責務": { "CompiledRuleSet": "確定命題を高速な合法性フィルタへ変換した結果を保持する" },
   "フィールド": {
-    "programs": "仮説IDから行動の合法性を返す関数",
-    "uncovered_ids": "同じkindだが確定していない、または関数が無い仮説ID"
+    "programs": "命題IDから行動の合法性を返す関数",
+    "uncovered_ids": "同じkindだが確定していない、または関数が無い命題ID"
   }
 }
 */
@@ -276,16 +276,16 @@ struct CompiledRuleSet {
 
 /*
 {
-  "責務": { "compile_confirmed": "指定kindの確定仮説だけを、対応する関数とともにコンパイルする" },
+  "責務": { "compile_confirmed": "指定kindの確定命題だけを、対応する関数とともにコンパイルする" },
   "処理": [
-    "kindが一致する仮説を昇順に走査する",
+    "kindが一致する命題を昇順に走査する",
     "確定かつ関数ありならprogramsへ入れる",
     "それ以外はuncovered_idsへ入れる"
   ],
   "引数": {
-    "graph": "仮説graph",
+    "graph": "命題graph",
     "kind": "対象のkind",
-    "implementations": "仮説IDから合法性判定関数への対応"
+    "implementations": "命題IDから合法性判定関数への対応"
   },
   "戻り値": { "compiled": "コンパイル結果" }
 }
@@ -296,10 +296,10 @@ compile_confirmed(const RuleBeliefGraph& graph, const std::string& kind,
 
 /*
 {
-  "責務": { "filter_legal": "コンパイル済み仮説で行動の合法性を判定する。判断できない時はnulloptを返し、呼び出し側が正式なエンジンへ戻す" },
+  "責務": { "filter_legal": "コンパイル済み命題で行動の合法性を判定する。判断できない時はnulloptを返し、呼び出し側が正式なエンジンへ戻す" },
   "処理": [
     "いずれかの関数が違法と判定すればfalseを返す",
-    "未コンパイルの仮説があればnulloptを返す",
+    "未コンパイルの命題があればnulloptを返す",
     "全て合法ならtrueを返す"
   ],
   "引数": {
@@ -311,4 +311,4 @@ compile_confirmed(const RuleBeliefGraph& graph, const std::string& kind,
 */
 std::optional<bool> filter_legal(const CompiledRuleSet& compiled, const std::string& action_key);
 
-} // namespace kadoka::rule_belief
+} /* namespace kadoka::rule_belief */

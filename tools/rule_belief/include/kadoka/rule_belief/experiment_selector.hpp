@@ -9,9 +9,9 @@ namespace kadoka::rule_belief {
 
 /*
 {
-  "責務": { "RuleUncertainty": "未知の1仮説について、解決したときの期待値と発見コストを保持する" },
+  "責務": { "RuleUncertainty": "未知の1命題について、解決したときの期待値と発見コストを保持する" },
   "フィールド": {
-    "hypothesis_id": "対象仮説ID",
+    "hypothesis_id": "対象命題ID",
     "expected_win_rate_gain": "解決した時の将来の勝率改善の期待値（0以上の有限値）",
     "discovery_cost": "発見にかかるコスト（正の有限値）"
   }
@@ -25,11 +25,11 @@ struct RuleUncertainty {
 
 /*
 {
-  "責務": { "ActionOption": "合法な1手について、戦略価値と仮説ごとの予測結果を保持する" },
+  "責務": { "ActionOption": "合法な1手について、戦略価値と命題ごとの予測結果を保持する" },
   "フィールド": {
     "action_key": "行動ID",
     "play_value": "勝つための戦略価値（有限値）",
-    "predicted_outcome": "仮説IDから予測結果ラベルへの対応。同じラベルは同じ予測を表す"
+    "predicted_outcome": "命題IDから予測結果ラベルへの対応。同じラベルは同じ予測を表す"
   }
 }
 */
@@ -49,8 +49,8 @@ struct ActionOption {
 }
 */
 struct SelectionPolicy {
-    double experiment_loss_budget = 0.05; // #330 仮の初期値。実測後に定義する
-    double min_information = 0.1;         // #330 仮の初期値。実測後に定義する
+    double experiment_loss_budget = 0.05; /* #330 初期値。実測後に定義する */
+    double min_information = 0.1;         /* #330 初期値。実測後に定義する */
 };
 
 /*
@@ -59,7 +59,7 @@ struct SelectionPolicy {
   "フィールド": {
     "kind": "PlayかExperimentか",
     "action_key": "選んだ行動",
-    "information_score": "競合仮説を区別した情報量",
+    "information_score": "競合命題を区別した情報量",
     "strategic_loss": "最善のPlayに対する戦略損失",
     "reason": "判定理由"
   }
@@ -82,7 +82,7 @@ struct SelectionDecision {
     "コストが有限で正かを検査する",
     "改善をコストで割る"
   ],
-  "引数": { "uncertainty": "未知の仮説情報" },
+  "引数": { "uncertainty": "未知の命題情報" },
   "戻り値": { "siv": "戦略情報価値" },
   "エラー": { "std::invalid_argument": "非有限値、負の改善、0以下のコスト" }
 }
@@ -93,26 +93,26 @@ double strategic_information_value(const RuleUncertainty& uncertainty);
 {
   "責務": { "rank_uncertainties": "SIVの高い未知から順に並べる" },
   "処理": [
-    "各仮説のSIVを計算する",
-    "SIV降順、同値は仮説ID昇順で並べる"
+    "各命題のSIVを計算する",
+    "SIV降順、同値は命題ID昇順で並べる"
   ],
   "引数": { "uncertainties": "未知の一覧" },
-  "戻り値": { "ranked": "(仮説ID, SIV) の順位付き一覧" }
+  "戻り値": { "ranked": "(命題ID, SIV) の順位付き一覧" }
 }
 */
 std::vector<std::pair<std::string, double>> rank_uncertainties(const std::vector<RuleUncertainty>& uncertainties);
 
 /*
 {
-  "責務": { "information_score": "行動が区別する競合仮説の組のSIV平均を合計して情報量を測る" },
+  "責務": { "information_score": "行動が区別する競合命題の組のSIV平均を合計して情報量を測る" },
   "処理": [
-    "仮説IDの組を昇順に列挙する",
+    "命題IDの組を昇順に列挙する",
     "両方が予測を持ち結果が異なる組を選ぶ",
     "組のSIV平均を加える"
   ],
   "引数": {
     "option": "行動",
-    "siv_by_hypothesis": "競合仮説のSIV"
+    "siv_by_hypothesis": "競合命題のSIV"
   },
   "戻り値": { "score": "情報量（0以上）" }
 }
@@ -130,7 +130,7 @@ double information_score(const ActionOption& option, const std::map<std::string,
   ],
   "引数": {
     "options": "合法な行動一覧",
-    "siv_by_hypothesis": "競合仮説のSIV",
+    "siv_by_hypothesis": "競合命題のSIV",
     "policy": "切替条件"
   },
   "戻り値": { "decision": "選択結果" },
@@ -141,4 +141,4 @@ SelectionDecision select_play_or_experiment(const std::vector<ActionOption>& opt
                                             const std::map<std::string, double>& siv_by_hypothesis,
                                             const SelectionPolicy& policy);
 
-} // namespace kadoka::rule_belief
+} /* namespace kadoka::rule_belief */
