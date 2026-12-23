@@ -344,6 +344,11 @@ target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_option_policy: 時間的に延びた option を primitive 手の上で切り替え、区間の収益から選び方を更新する（ゲーム非依存）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_option_policy tools/option_policy/src/option_policy.cpp)
+
+target_include_directories(kadoka_option_policy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/option_policy/include)
+
 # { 責務: [kadoka_shogi_bad_move_evaluator: 合法手ごとの badness / risk / collapse を返す交換可能な悪手評価I/Fと安全手選択helperを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_bad_move_evaluator tools/bad_move_evaluator/src/bad_move_evaluator.cpp)
 
@@ -457,6 +462,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
   target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
   add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
+
+  # { 責務: [kadoka_option_policy_test: option の切り替え・割引収益・途中終了・学習・probe・不正入力を検証する], 依存: [kadoka_option_policy] }
+  add_executable(kadoka_option_policy_test tests/option_policy_test.cpp)
+  target_link_libraries(kadoka_option_policy_test PRIVATE kadoka_option_policy)
+  add_test(NAME kadoka_option_policy_test COMMAND kadoka_option_policy_test)
 
   # { 責務: [bad_move_evaluator_test: 悪手評価の検証・安全手選択・least-bad fallback・参照評価器の決定性を検証する], 依存: [kadoka_shogi_bad_move_evaluator] }
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
