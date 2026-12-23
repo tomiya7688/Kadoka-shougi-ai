@@ -2,7 +2,7 @@
 
 - 目的: 一般的な AI 手法を Preset として誰でも選び、組み合わせ、学習し、保存できる契約を定めます。
 - 状態: 一部実装済み（Issue #302）。manifest、checkpoint、Preset カタログ、公式 AI の分離、参考 Preset、custom AI の AI Pool 登録、CLI、config ファイル読込、GUI の Preset 選択画面、GUI の選択結果から custom AI を作る処理を実装済みです。全手法の Preset 登録と学習テンプレートの実行は未達です
-- 最終確認日: 2026-12-15
+- 最終確認日: 2026-12-23
 
 > 要約: AI 手法は、特定の名前付き公式 AI に閉じ込めず、Technique（一般的な手法）と Preset（設定を含む名前付きの部品）として提供します。名前付きの公式 AI（賢者メリースライム、願いの大樹など）は、Preset を組み合わせた個体として扱い、Preset の実装には依存させません。学習が必要な Preset は未学習の状態から学習でき、checkpoint の保存、読み込み、リセットができます。
 
@@ -103,10 +103,16 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 
 - `make_selection_participant`（`preset_catalog.hpp`）は `kadoka.preset_selection` v1 の JSON を検証し、`make_custom_participant` で個体を作ります。schema・版・未知の項目・config の値（lightweight か heavy のみ）を検査します。テストは `tests/preset_catalog_test.cpp`、CLI の確認は `preset_cli_select_test`（`tests/data/preset_selection_sample.json`）です。
 
+## 全手法カタログ（#302）
+
+- 手法ごとの登録状態と未実装の依存先は、[全手法カタログ](PRESET_TECHNIQUE_CATALOG_V1.md) に書きます。機械可読な一覧は `doc/ai/preset_technique_catalog_v1.json` で、`python3 tools/check_preset_techniques.py` が内蔵カタログ・文書と一致するかを検査します。
+- 登録済みは alpha-beta と mcts-puct の 2 件です。未実装は 8 件（muzero-world-model、cfr-deep-cfr、td-policy-value、nnue、transformer、distillation、quality-diversity、confidence-routing）です（#302）。
+
 ## 未実装（#302）
 
-- 全手法の Preset 登録は、手法ごとの Issue で順に追加します。内蔵カタログと GUI の一覧は alpha-beta と mcts-puct の 2 件だけです（#302）。
-- Preset から学習を回す経路（学習テンプレートの実行）は未実装です（#302）。学習テンプレートの登録（training_template_registry）と trainable Preset の対応づけは、設計が決まっていないため未着手です（#302）。
+- 全手法の Preset 登録（未実装 8 件）は、手法ごとの Issue で順に追加します。内蔵カタログと GUI の一覧は alpha-beta と mcts-puct の 2 件だけです（#302）。
+  - 依存: Core（合法手の列挙などの adapter capability）、学習（学習テンプレートの実行）、対局評価（強さの測定）。依存先は手法ごとに [全手法カタログ](PRESET_TECHNIQUE_CATALOG_V1.md) に書きます。
+- Preset から学習を回す経路（学習テンプレートの実行）は未実装です（#302）。依存: 学習（training_template_registry の学習テンプレートと trainable Preset の対応づけ。設計が決まっていないため未着手です）。
 
 ## 公式 AI との関係
 
