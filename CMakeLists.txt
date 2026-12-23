@@ -640,6 +640,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_causal_intervention: 評価特徴を1つずつ介入し、判断の変化（平均と最大）を測る純粋部品を提供する（#265）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_causal_intervention tools/causal_intervention/src/causal_intervention.cpp)
+
+target_include_directories(kadoka_shogi_causal_intervention
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/causal_intervention/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_causal_intervention_test: 介入の適用・差の計算・平均と最大の集計・不正入力の拒否を検証する], 依存: [kadoka_shogi_causal_intervention] }
+  add_executable(kadoka_causal_intervention_test tests/causal_intervention_test.cpp)
+  target_link_libraries(kadoka_causal_intervention_test PRIVATE kadoka_shogi_causal_intervention)
+  add_test(NAME kadoka_causal_intervention_test COMMAND kadoka_causal_intervention_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
