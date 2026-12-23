@@ -1,8 +1,8 @@
 # かたいやつ Engine（1局対局の核）v1
 
 - 目的: 公式AI「かたいやつ」が、局面から合法手を選び、終局まで1局を通して進められる純粋ロジックを定めます。
-- 状態: 実装済み（テスト付き、CMake に登録済み）。USI 統合・AI Package 化・league 登録・Katai 専用 Fusion・Risk Search 接続は未完了です。
-- 最終確認日: 2026-12-22
+- 状態: 実装済み（テスト付き、CMake に登録済み）。Risk Search の危険度変換（adapter）は実装済みです。USI 統合・AI Package 化・league 登録・Katai 専用 Fusion・対局への Risk 接続は未完了です。
+- 最終確認日: 2026-12-23
 - 親ページ: [かたいやつ用 Badness / Risk 評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -20,7 +20,7 @@
 1. 手を適用し、千日手を判定する（`adjudicate_repetition`）。連続王手の千日手は反則側の負けとする。
 1. 最大手数に達したら引き分けとして終える。
 
-**未接続（後続）**: Risk Search（CVaR / worst-case）、Katai 専用 Score Fusion（#199）、normal value の tie-break。今回は `BadMoveEvaluator` の `badness` をそのまま使います。
+**未接続（後続）**: 対局の手選択への Risk 接続（`BadMoveScore.risk` の供給）、Katai 専用 Score Fusion（#199）、normal value の tie-break。対局の選択は今も `BadMoveEvaluator` の `badness` をそのまま使います。Risk の変換部品は後述の Risk Search 接続（v1）に定めます。
 
 ## 方針の決定（主担当の承認対象）
 
@@ -34,6 +34,14 @@
 | 信頼度の扱い       | 信頼度の下限で候補が無くなった場合、下限を 0 にして再選択し、その回数を記録する                                              | 投了せず指し続けるため。記録により後で評価器の信頼度を点検できる                        |
 | 千日手          | `adjudicate_repetition` の結果を用いる（連続王手は反則側の負け）                                           | 既存の終局判定の規則に合わせる                                         |
 | 最大手数         | 既定 256 手。到達したら引き分け                                                                     | 無限対局を防ぐ安全側の既定値。入玉宣言・500手インペースは runtime 規則の統合で扱う（後続）     |
+
+## Risk Search 接続（v1）
+
+- 目的: 応手ごとの効用（高いほど良い）を既存の `RiskSearchStrategy`（最悪・CVaR）で集約し、`BadMoveScore.risk`（高いほど危険）へ明示的に変換する。
+- 処理: `risk_from_replies` が応手の効用を検査し、戦略で集約し、`utility_to_risk` で `risk = (best - 効用) / (best - worst)` を求めて `[0, 1]` に収める。
+- 範囲: 効用の上限（`best`）と下限（`worst`）は呼び出し側が与える。符号反転と正規化は暗黙に行わず、この変換だけで行う（[BadMoveEvaluator v1 の接続境界](BAD_MOVE_EVALUATOR_V1.md) に従う）。
+- 効用が範囲外（浮動小数の誤差 1e-12 は許す）、非有限、`best` が `worst` 以下の場合は `std::invalid_argument` で拒否する。応手が無い場合は危険度を作らず `nullopt` を返す。
+- 未決: 範囲の具体値（実測後に定める）と、対局の評価器へ Risk を載せる評価器の組み立ては後続。Katai 専用の Fusion（#199）は未実装のまま。
 
 ## 閾値の自動調整
 
@@ -66,6 +74,8 @@
 - 信頼度が全候補で不足すると再選択し、その回数を記録する。
 - 閾値の更新は、敗率が高いと下がり、least-bad 率が高いと上がり、範囲に収まる。不正な入力は拒否する。
 
+`tests/katai_risk_test.cpp`（CTest 名 `katai_risk_test`）で、Risk の変換（最悪・CVaR・端の値・誤差の吸収）、応手が無い場合の `nullopt`、不正な範囲と値の拒否を検証します。
+
 ## 関連
 
 - [かたいやつ用 Badness / Risk 評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
@@ -74,4 +84,4 @@
 
 ## 承認
 
-- 承認: 主担当 / 承認日: 2026-12-22
+- 承認: 主担当 / 承認日: 2026-12-23
