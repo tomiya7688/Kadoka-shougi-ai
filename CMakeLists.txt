@@ -110,6 +110,11 @@ target_include_directories(kadoka_shogi_training_parser
 
 target_link_libraries(kadoka_shogi_training_parser PUBLIC kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_pure_retrieval: 類似局面検索の特徴距離・上位k件選択・検索結果の検査を提供する（Issue #268）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_retrieval tools/pure_retrieval/src/feature_memory.cpp)
+set_target_properties(kadoka_shogi_pure_retrieval PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(kadoka_shogi_pure_retrieval PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_retrieval/include)
+
 add_library(kadoka_shogi_pure_tree tools/pure_tree/src/pure_tree.cpp)
 set_target_properties(kadoka_shogi_pure_tree PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
@@ -981,6 +986,11 @@ if(BUILD_TESTING)
   target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
                                                  kadoka_shogi_pure_cma_es_training)
   add_test(NAME pure_cma_es_test COMMAND pure_cma_es_test)
+
+  # { 責務: [pure_retrieval_test: 特徴距離・上位k件の順序と同点・内積・検証・オーバーフロー・結果検査を検証する（Issue #268）], 依存: [kadoka_shogi_pure_retrieval] }
+  add_executable(pure_retrieval_test tests/pure_retrieval_test.cpp)
+  target_link_libraries(pure_retrieval_test PRIVATE kadoka_shogi_pure_retrieval)
+  add_test(NAME pure_retrieval_test COMMAND pure_retrieval_test)
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
