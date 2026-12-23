@@ -90,7 +90,8 @@ add_library(
   ai_package/src/sandbox_backend.cpp
   ai_package/src/sandboxed_runner.cpp
   ai_package/src/posix_process_launcher.cpp
-  ai_package/src/inference_stop_policy.cpp)
+  ai_package/src/inference_stop_policy.cpp
+  ai_package/src/self_consistency_vote.cpp)
 
 add_dependencies(kadoka_shogi_ai_package kadoka_rule_check)
 
@@ -904,6 +905,10 @@ if(BUILD_TESTING)
   add_executable(ai_package_inference_stop_policy_test tests/ai_package_inference_stop_policy_test.cpp)
   target_link_libraries(ai_package_inference_stop_policy_test PRIVATE kadoka_shogi_ai_package)
   add_test(NAME ai_package_inference_stop_policy_test COMMAND ai_package_inference_stop_policy_test)
+
+  add_executable(ai_package_self_consistency_vote_test tests/ai_package_self_consistency_vote_test.cpp)
+  target_link_libraries(ai_package_self_consistency_vote_test PRIVATE kadoka_shogi_ai_package)
+  add_test(NAME ai_package_self_consistency_vote_test COMMAND ai_package_self_consistency_vote_test)
 
   add_executable(ai_package_sandbox_backend_test tests/ai_package_sandbox_backend_test.cpp)
   target_link_libraries(ai_package_sandbox_backend_test PRIVATE kadoka_shogi_ai_package)
