@@ -1,7 +1,7 @@
 # 危ない筋肉 World Model v1
 
-- 状態: v1 実装（部分実装。未達は「完了条件の状態」に明記）
-- 最終確認日: 2026-12-20
+- 状態: v1 実装（部分実装。未実装の部分は「完了条件の状態」に依存先つきで明記）
+- 最終確認日: 2026-12-23
 - 関連 Issue: [#331](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/331)（親 #328、関連 #205 #302 #317 #323 #301）
 
 ## 要約
@@ -72,16 +72,46 @@
 
 | 完了条件 | 状態 | 備考 |
 | --- | --- | --- |
-| latent dynamics | 部分実装 | 遷移は学習する。encoder は固定の乱数射影で、表現学習は未実装（#331） |
+| latent dynamics | 部分実装 | 遷移は学習する。encoder は固定の乱数射影で、表現学習は未実装（依存: 学習データの量と対局評価の実測、#331） |
 | learned action proposal | 実装 | softmax の行動提案を学習する |
 | legality+terminal heads | 実装 | 線形 head を学習する |
 | imagination planner | 実装 | 信頼領域つきの短い想像 |
 | reality checks | 実装 | 1-step・k-step・合法・終局・top-k・相関 |
-| prediction-error curriculum | 部分実装 | SamplingPriority の式と選択まで。対戦スケジューラへの組込みは未実装（#331） |
+| prediction-error curriculum | 部分実装 | SamplingPriority の式と選択まで。対戦スケジューラへの組込みは未実装（依存: League の対局スケジューラ、#331） |
 | muscle memory | 実装 | 量子化鍵と採用条件 |
-| continual adaptation | 部分実装 | shock 検知と予算倍率まで。between-game consolidation の運用は未実装（#331） |
-| cross-game transfer | 部分実装 | encoder・dynamics の引き継ぎまで。転移効果の評価は未実施（#331） |
-| League integration | 未達 | Registry 登録と League 対局は未実装（#331）。PARTICIPANT_REGISTRY_V1 との接続を別作業で行う |
+| continual adaptation | 部分実装 | shock 検知と予算倍率まで。between-game consolidation の運用は未実装（依存: 対局評価の frozen tournament、#331） |
+| cross-game transfer | 部分実装 | encoder・dynamics の引き継ぎまで。転移効果の評価は未実装（依存: 対局評価と複数ゲームの実遷移、#331） |
+| League integration | 未実装（依存: PARTICIPANT_REGISTRY_V1 との接続、League 対局） | Registry 登録と League 対局は未実装（#331） |
+
+## 失敗様式（FailureMode）
+
+Issue #331 の Failure 一覧は `FailureMode` と `failure_mode_name` で値として表します。検出の基準値は持ちません。基準は対局評価で実測して定めるため、検出の実装は未実装（依存: 対局評価、#331）です。
+
+| FailureMode | 名前 | 検出の入力（依存） |
+| --- | --- | --- |
+| MuscleMemoryWrong | MUSCLE_MEMORY_WRONG | 即答した skill の実遷移誤差（依存: 対局評価） |
+| LatentRuleAliasing | LATENT_RULE_ALIASING | 異なる状態の潜在衝突（依存: Core の局面） |
+| ModelExploitation | MODEL_EXPLOITATION | 想像と実対局の結果の乖離（依存: 対局評価） |
+| ImaginationDrift | IMAGINATION_DRIFT | k-step 誤差（`reality_check` で測定済み） |
+| ActionSpaceBlindness | ACTION_SPACE_BLINDNESS | 行動提案の top-k 再現率（`reality_check` で測定済み） |
+| PredictionConfidentlyWrong | PREDICTION_CONFIDENTLY_WRONG | 不確実性と誤差の相関（`reality_check` で測定済み） |
+| NoveltyAddiction | NOVELTY_ADDICTION | 対局の強さの推移（依存: 対局評価） |
+| StrongOpponentTunnel | STRONG_OPPONENT_TUNNEL | 対戦相手の分布（依存: League） |
+| WeakOpponentOverfit | WEAK_OPPONENT_OVERFIT | 対戦相手の分布（依存: League） |
+| TransferNegative | TRANSFER_NEGATIVE | 転移前後の強さ（依存: 対局評価） |
+| VariantShockFailure | VARIANT_SHOCK_FAILURE | shock 検知後の回復時間（shock 検知は実装、回復の計測は依存: 対局評価） |
+| ComputeDrownedByWorldModel | COMPUTE_DROWNED_BY_WORLD_MODEL | `ComputeMeter` の回数（計測は実装、対局時間との比は依存: 対局評価） |
+
+## 評価指標と Pure ベンチマーク
+
+| 指標 | 状態 |
+| --- | --- |
+| 1-step・k-step の潜在誤差、合法・終局の正答率、top-k 再現率、不確実性と誤差の相関 | 実装（`reality_check`） |
+| 計算量（推論・想像・更新の回数） | 実装（`ComputeMeter`）。時間換算と強さの比は未実装（依存: 対局評価） |
+| 強さ（Rating/WLD）、interaction efficiency、variant recovery time、transfer gain | 未実装（依存: 対局評価・Core） |
+| 人間の愉快なヒーローとの比較（同一の unknown-rule benchmark） | 未実装（依存: 対局評価・Core） |
+| Pure ベンチマーク `pure_latent_game_discovery_v1`、`pure_world_model_rule_learning_v1` | 名前のみ実装（`PureBenchmark`）。実行は未実装（依存: 対局評価・Core） |
+| 明示 rule probe（研究用、任意） | 未実装（依存: 研究用の probe 設計と Core の局面） |
 
 ## 計算バックエンド（CPU と GPU の自動選択）
 
@@ -89,13 +119,13 @@
 
 - テスト `backend_selection` は、GPU 未検出なら CPU 選択と理由を検査し、GPU 検出時は CPU 基準実装との同等性（誤差 1e-9）を検査します。skip はしません。
 - 自動導入スクリプトは不要です。理由は、PyTorch を使わず、CUDA Toolkit と CMake の標準機能だけで GPU 実装を持つためです。PyTorch を使う実装を足す場合は、手動導入手順を書かず自動導入スクリプトを用意します。
-- 未達（#331）: `LatentWorldModel` の学習・推論本体はまだ `ComputeBackend` を経由せず CPU の直接計算です。CUDA 実装は未実機検証（このコンテナに GPU 無し）で、転送を毎回行う単純な実装です。
+- 未実装（依存: `LatentWorldModel` の `ComputeBackend` 経由化、GPU 実機の検証、#331）: `LatentWorldModel` の学習・推論本体はまだ `ComputeBackend` を経由せず CPU の直接計算です。CUDA 実装は GPU 実機で未検証で、転送を毎回行う単純な実装です。
 
 ## 既知の制限
 
 - 観測は既に特徴量化されたベクトルを入力とします。盤面からの特徴量化は呼び出し側の責務です。
 - 想像や予測の質は学習データの量と多様性に依存します。ゲームでの強さは未評価です。
-- 量子化鍵（小数第 2 位）と学習率 0.05、閾値 0.5 などの既定値は仮の値です（#331）。実測で調整します。
+- 量子化鍵（小数第 2 位）と学習率 0.05、閾値 0.5 などの既定値は実測前の提案値です（#331）。学習率 0.05 は既存の reference_trainer の smoke 設定（`tools/reference_trainer/smoke/main.cpp`）と同じ桁に合わせました（#331）。対局評価の実測で調整します。
 
 ## テスト
 
@@ -112,6 +142,7 @@
 - variant shock の検知と予算倍率の復帰
 - transfer による encoder の引き継ぎと次元不一致の拒否
 - 計算上限が想像 step を制限すること
+- 失敗様式の名前が Issue の表記と一致し、定義外の値を拒否すること（`FailureMode`、`PureBenchmark`）
 
 ## 実装場所
 

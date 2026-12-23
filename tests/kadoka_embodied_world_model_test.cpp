@@ -1,6 +1,7 @@
 #include "kadoka/embodied/compute_backend.hpp"
 #include "kadoka/embodied/world_model.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -290,7 +292,7 @@ void test_learning_and_heads() {
     require(std::isfinite(first) && std::isfinite(later), "losses must be finite");
     require(later < first, "training must reduce loss");
 
-    // 観測[0] が正の状態では行動2も合法、負の状態では不合法として学ぶ。
+    /* 観測[0] が正の状態では行動2も合法、負の状態では不合法として学ぶ。 */
     const std::vector<double> positive = model.encode({0.8, 0.1, -0.2, 0.3});
     const std::vector<double> negative = model.encode({-0.8, 0.1, -0.2, 0.3});
     require(model.legal_probability(positive, 2) > 0.5, "legal action must be predicted legal");
@@ -682,7 +684,68 @@ void test_compute_profile_limits() {
     require(thrown, "zero batch limit must be rejected");
 }
 
-} // namespace
+} /* namespace */
+
+/*
+{
+  "責務": {
+    "test_failure_and_benchmark_names": "失敗様式と Pure ベンチマークの名前が設計書の表記と一致し、定義外を拒否することを検査する"
+  },
+  "処理": [
+    "失敗様式12種の名前が一意で大文字スネークケースであることを確認する",
+    "既知の名前と一致することを確認する",
+    "定義外の値を渡すと例外になることを確認する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": ["期待が偽なら runtime_error"]
+}
+*/
+void test_failure_and_benchmark_names() {
+    const std::vector<std::pair<FailureMode, std::string>> expected = {
+        {FailureMode::MuscleMemoryWrong, "MUSCLE_MEMORY_WRONG"},
+        {FailureMode::LatentRuleAliasing, "LATENT_RULE_ALIASING"},
+        {FailureMode::ModelExploitation, "MODEL_EXPLOITATION"},
+        {FailureMode::ImaginationDrift, "IMAGINATION_DRIFT"},
+        {FailureMode::ActionSpaceBlindness, "ACTION_SPACE_BLINDNESS"},
+        {FailureMode::PredictionConfidentlyWrong, "PREDICTION_CONFIDENTLY_WRONG"},
+        {FailureMode::NoveltyAddiction, "NOVELTY_ADDICTION"},
+        {FailureMode::StrongOpponentTunnel, "STRONG_OPPONENT_TUNNEL"},
+        {FailureMode::WeakOpponentOverfit, "WEAK_OPPONENT_OVERFIT"},
+        {FailureMode::TransferNegative, "TRANSFER_NEGATIVE"},
+        {FailureMode::VariantShockFailure, "VARIANT_SHOCK_FAILURE"},
+        {FailureMode::ComputeDrownedByWorldModel, "COMPUTE_DROWNED_BY_WORLD_MODEL"},
+    };
+    std::vector<std::string> seen;
+    for (const auto& [mode, name] : expected) {
+        require(failure_mode_name(mode) == name, "失敗様式の名前が設計書と不一致: " + name);
+        seen.push_back(name);
+    }
+    std::sort(seen.begin(), seen.end());
+    require(std::adjacent_find(seen.begin(), seen.end()) == seen.end(), "失敗様式の名前が重複");
+    require(std::size(expected) == 12, "失敗様式は Issue #331 の12種であること");
+
+    require(pure_benchmark_name(PureBenchmark::LatentGameDiscoveryV1) == "pure_latent_game_discovery_v1",
+            "pure_latent_game_discovery_v1 の名前が不一致");
+    require(pure_benchmark_name(PureBenchmark::WorldModelRuleLearningV1) == "pure_world_model_rule_learning_v1",
+            "pure_world_model_rule_learning_v1 の名前が不一致");
+
+    bool thrown = false;
+    try {
+        (void)failure_mode_name(static_cast<FailureMode>(999));
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "定義外の FailureMode を拒否すること");
+    thrown = false;
+    try {
+        (void)pure_benchmark_name(static_cast<PureBenchmark>(999));
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "定義外の PureBenchmark を拒否すること");
+}
 
 int main() {
     struct Case {
@@ -702,6 +765,7 @@ int main() {
         {"transfer", test_transfer},
         {"compute_profile_limits", test_compute_profile_limits},
         {"backend_selection", test_backend_selection},
+        {"failure_and_benchmark_names", test_failure_and_benchmark_names},
     };
     int passed = 0;
     for (const Case& test_case : cases) {

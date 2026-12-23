@@ -355,7 +355,7 @@ void validate_profile(const ComputeProfile& profile) {
         throw std::invalid_argument("compute profile limits must be positive");
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -459,12 +459,12 @@ LatentWorldModel::LatentWorldModel(const ModelConfig& config, const std::size_t 
     const std::size_t D = latent_dim_;
     const std::size_t N = config.action_count;
 
-    // encoder は全 member で共有するため config.seed から作る（予測の分散を dynamics の差だけにする）。
+    /* encoder は全 member で共有するため config.seed から作る（予測の分散を dynamics の差だけにする）。 */
     std::mt19937_64 encoder_rng(config.seed);
     encoder_.assign(D * config.observation_dim, 0.0);
     init_uniform(encoder_, 1.0 / std::sqrt(static_cast<double>(config.observation_dim)), encoder_rng);
 
-    // dynamics と head は member ごとに別 seed から作る。
+    /* dynamics と head は member ごとに別 seed から作る。 */
     member_seed_ = config.seed + 1000003ULL * (static_cast<std::uint64_t>(member_index) + 1ULL);
     std::mt19937_64 rng(member_seed_);
     const double scale = 1.0 / std::sqrt(static_cast<double>(D));
@@ -732,7 +732,7 @@ double LatentWorldModel::accumulate(const Transition& transition, Gradient& grad
     const double legal_target = transition.legal ? 1.0 : 0.0;
     double loss = 0.0;
 
-    // 合法性 head: 失敗した行動も含めて全件から学ぶ。
+    /* 合法性 head: 失敗した行動も含めて全件から学ぶ。 */
     const double legal_raw = legal_probability(z, a);
     const double legal_p = std::clamp(legal_raw, kEpsilon, 1.0 - kEpsilon);
     loss += -(legal_target * std::log(legal_p) + (1.0 - legal_target) * std::log(1.0 - legal_p));
@@ -741,11 +741,11 @@ double LatentWorldModel::accumulate(const Transition& transition, Gradient& grad
         gradient.legal_weight[a * D + j] += legal_grad * z[j];
     gradient.legal_bias[a] += legal_grad;
 
-    // 合法だった遷移だけ、次状態に関する dynamics・終局・報酬・行動提案を学ぶ（非合法手は次状態が存在しない）。
+    /* 合法だった遷移だけ、次状態に関する dynamics・終局・報酬・行動提案を学ぶ（非合法手は次状態が存在しない）。 */
     if (transition.legal) {
         const std::vector<double> target = encode(transition.next_observation);
 
-        // dynamics: tanh(A z + M[a]) を encoder の次状態へ近づける。
+        /* dynamics: tanh(A z + M[a]) を encoder の次状態へ近づける。 */
         std::vector<double> predicted(D, 0.0);
         for (std::size_t i = 0; i < D; ++i) {
             double sum = action_embedding_[a * D + i];
@@ -762,7 +762,7 @@ double LatentWorldModel::accumulate(const Transition& transition, Gradient& grad
             gradient.action_embedding[a * D + i] += pre_grad;
         }
 
-        // 終局 head（次状態の潜在表現から判定する）。
+        /* 終局 head（次状態の潜在表現から判定する）。 */
         const double terminal_target = transition.terminal ? 1.0 : 0.0;
         const double terminal_p = std::clamp(terminal_probability(target), kEpsilon, 1.0 - kEpsilon);
         loss += -(terminal_target * std::log(terminal_p) + (1.0 - terminal_target) * std::log(1.0 - terminal_p));
@@ -771,14 +771,14 @@ double LatentWorldModel::accumulate(const Transition& transition, Gradient& grad
             gradient.terminal_weight[j] += terminal_grad * target[j];
         gradient.terminal_bias += terminal_grad;
 
-        // 報酬 head（outcome）。
+        /* 報酬 head（outcome）。 */
         const double reward_error = reward(target) - transition.reward;
         loss += reward_error * reward_error;
         for (std::size_t j = 0; j < D; ++j)
             gradient.reward_weight[j] += 2.0 * reward_error * target[j];
         gradient.reward_bias += 2.0 * reward_error;
 
-        // 行動提案: 実際に合法だった行動の対数尤度を上げる。
+        /* 行動提案: 実際に合法だった行動の対数尤度を上げる。 */
         const std::vector<double> probabilities = policy_probabilities(z);
         loss += -std::log(std::max(probabilities[a], kEpsilon));
         for (std::size_t k = 0; k < config_.action_count; ++k) {
@@ -952,7 +952,7 @@ void LatentWorldModel::transfer_from(const LatentWorldModel& source) {
     encoder_ = source.encoder_;
     dynamics_ = source.dynamics_;
 
-    // 行動と head は新しいゲームの定義に合わせて作り直す。
+    /* 行動と head は新しいゲームの定義に合わせて作り直す。 */
     std::mt19937_64 rng(member_seed_ + 424242ULL);
     const double scale = 1.0 / std::sqrt(static_cast<double>(latent_dim_));
     init_uniform(action_embedding_, scale, rng);
@@ -1369,7 +1369,7 @@ RealityReport reality_check(const WorldModelEnsemble& ensemble, const std::vecto
         if (!transition.legal)
             continue;
 
-        // 1-step の潜在誤差（実遷移の次状態を encoder で写したもの）。
+        /* 1-step の潜在誤差（実遷移の次状態を encoder で写したもの）。 */
         const std::vector<double> target = ensemble.encode(transition.next_observation);
         double error = 0.0;
         for (std::size_t i = 0; i < target.size(); ++i) {
@@ -1383,7 +1383,7 @@ RealityReport reality_check(const WorldModelEnsemble& ensemble, const std::vecto
         terminal_total += 1;
         terminal_correct += ((prediction.terminal_probability >= 0.5) == transition.terminal) ? 1 : 0;
 
-        // 行動提案の再現（実行行動が上位 top-k に入るか）。
+        /* 行動提案の再現（実行行動が上位 top-k に入るか）。 */
         const std::vector<double> probabilities = ensemble.policy_probabilities(z);
         std::vector<std::size_t> order(probabilities.size());
         std::iota(order.begin(), order.end(), std::size_t{0});
@@ -1403,7 +1403,7 @@ RealityReport reality_check(const WorldModelEnsemble& ensemble, const std::vecto
         recall_total == 0 ? 0.0 : static_cast<double>(recall_hits) / static_cast<double>(recall_total);
     report.one_step_error = errors.empty() ? 0.0 : one_step_sum / static_cast<double>(errors.size());
 
-    // k-step: 連続し、途中で終局せず、すべて合法な区間だけを使う。
+    /* k-step: 連続し、途中で終局せず、すべて合法な区間だけを使う。 */
     double k_sum = 0.0;
     std::size_t k_count = 0;
     for (std::size_t start = 0; start + k <= transitions.size(); ++start) {
@@ -1432,7 +1432,7 @@ RealityReport reality_check(const WorldModelEnsemble& ensemble, const std::vecto
     report.k_step_samples = k_count;
     report.k_step_error = k_count == 0 ? 0.0 : k_sum / static_cast<double>(k_count);
 
-    // 不確実性と誤差の Pearson 相関。定義できなければ 0。
+    /* 不確実性と誤差の Pearson 相関。定義できなければ 0。 */
     const std::size_t n = uncertainties.size();
     if (n >= 2) {
         const double mean_u = std::accumulate(uncertainties.begin(), uncertainties.end(), 0.0) / static_cast<double>(n);
@@ -1520,7 +1520,7 @@ PlanResult plan_with_imagination(const WorldModelEnsemble& ensemble, const std::
     const std::size_t N = config.action_count;
     const std::vector<double> z0 = ensemble.encode(observation);
 
-    // 根の全行動を1step 予測し、不確実性を測る。
+    /* 根の全行動を1step 予測し、不確実性を測る。 */
     std::vector<EnsemblePrediction> root(N);
     for (std::size_t a = 0; a < N; ++a)
         root[a] = ensemble.predict(z0, a);
@@ -1533,14 +1533,14 @@ PlanResult plan_with_imagination(const WorldModelEnsemble& ensemble, const std::
     });
     const std::size_t top_k = std::min(config.profile.top_k_actions, N);
 
-    // 候補の不確実性の平均を根の不確実性とし、信頼領域の外なら短い想像だけにする。
+    /* 候補の不確実性の平均を根の不確実性とし、信頼領域の外なら短い想像だけにする。 */
     double root_uncertainty = 0.0;
     for (std::size_t i = 0; i < top_k; ++i)
         root_uncertainty += root[order[i]].uncertainty / static_cast<double>(top_k);
     const std::size_t horizon =
         root_uncertainty > options.trust_uncertainty ? 1 : std::min(options.horizon, config.profile.max_rollout);
 
-    // 根で合法確率が閾値以上の行動だけを候補にする。
+    /* 根で合法確率が閾値以上の行動だけを候補にする。 */
     PlanResult result;
     result.uncertainty = root_uncertainty;
     double best_value = -std::numeric_limits<double>::infinity();
@@ -1551,7 +1551,7 @@ PlanResult plan_with_imagination(const WorldModelEnsemble& ensemble, const std::
         if (root[a].legal_probability < options.legal_threshold)
             continue;
 
-        // 候補 a を1手目に使い、残りは合法な確率最大の行動で想像する。
+        /* 候補 a を1手目に使い、残りは合法な確率最大の行動で想像する。 */
         double value = 0.0;
         double uncertainty_sum = 0.0;
         double discount_factor = 1.0;
@@ -1938,4 +1938,86 @@ std::size_t VariantShockDetector::search_budget_multiplier() const {
     return remaining_boost_ > 0 ? 2 : 1;
 }
 
-} // namespace kadoka::embodied
+/*
+{
+  "責務": {
+    "failure_mode_name": "失敗様式の名前（Issue #331 の表記）を返す"
+  },
+  "処理": [
+    "列挙値を大文字スネークケースの名前へ対応づける",
+    "定義外の値は拒否する"
+  ],
+  "引数": {
+    "mode": "失敗様式"
+  },
+  "戻り値": {
+    "std": ":string: 大文字スネークケースの名前"
+  },
+  "エラー": {
+    "定義外の値は std": ":invalid_argument"
+  },
+  "副作用": {}
+}
+*/
+std::string failure_mode_name(const FailureMode mode) {
+    switch (mode) {
+    case FailureMode::MuscleMemoryWrong:
+        return "MUSCLE_MEMORY_WRONG";
+    case FailureMode::LatentRuleAliasing:
+        return "LATENT_RULE_ALIASING";
+    case FailureMode::ModelExploitation:
+        return "MODEL_EXPLOITATION";
+    case FailureMode::ImaginationDrift:
+        return "IMAGINATION_DRIFT";
+    case FailureMode::ActionSpaceBlindness:
+        return "ACTION_SPACE_BLINDNESS";
+    case FailureMode::PredictionConfidentlyWrong:
+        return "PREDICTION_CONFIDENTLY_WRONG";
+    case FailureMode::NoveltyAddiction:
+        return "NOVELTY_ADDICTION";
+    case FailureMode::StrongOpponentTunnel:
+        return "STRONG_OPPONENT_TUNNEL";
+    case FailureMode::WeakOpponentOverfit:
+        return "WEAK_OPPONENT_OVERFIT";
+    case FailureMode::TransferNegative:
+        return "TRANSFER_NEGATIVE";
+    case FailureMode::VariantShockFailure:
+        return "VARIANT_SHOCK_FAILURE";
+    case FailureMode::ComputeDrownedByWorldModel:
+        return "COMPUTE_DROWNED_BY_WORLD_MODEL";
+    }
+    throw std::invalid_argument("未定義の FailureMode");
+}
+
+/*
+{
+  "責務": {
+    "pure_benchmark_name": "Pure ベンチマークの識別名を返す"
+  },
+  "処理": [
+    "列挙値を設計書の小文字スネークケース名へ対応づける",
+    "定義外の値は拒否する"
+  ],
+  "引数": {
+    "benchmark": "ベンチマーク"
+  },
+  "戻り値": {
+    "std": ":string: 小文字スネークケースの識別名"
+  },
+  "エラー": {
+    "定義外の値は std": ":invalid_argument"
+  },
+  "副作用": {}
+}
+*/
+std::string pure_benchmark_name(const PureBenchmark benchmark) {
+    switch (benchmark) {
+    case PureBenchmark::LatentGameDiscoveryV1:
+        return "pure_latent_game_discovery_v1";
+    case PureBenchmark::WorldModelRuleLearningV1:
+        return "pure_world_model_rule_learning_v1";
+    }
+    throw std::invalid_argument("未定義の PureBenchmark");
+}
+
+} /* namespace kadoka::embodied */

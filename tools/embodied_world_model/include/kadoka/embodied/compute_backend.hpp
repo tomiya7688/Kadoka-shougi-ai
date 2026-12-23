@@ -163,4 +163,4 @@ std::unique_ptr<ComputeBackend> make_cuda_backend();
 */
 std::unique_ptr<ComputeBackend> select_backend(BackendSelection* selection = nullptr);
 
-}  // namespace kadoka::embodied
+} /* namespace kadoka::embodied */

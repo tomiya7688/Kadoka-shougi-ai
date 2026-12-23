@@ -90,7 +90,7 @@ public:
     }
 };
 
-}  // namespace
+} /* namespace */
 
 std::unique_ptr<ComputeBackend> make_cuda_backend() {
     int count = 0;
@@ -99,4 +99,4 @@ std::unique_ptr<ComputeBackend> make_cuda_backend() {
     return std::make_unique<CudaBackend>();
 }
 
-}  // namespace kadoka::embodied
+} /* namespace kadoka::embodied */

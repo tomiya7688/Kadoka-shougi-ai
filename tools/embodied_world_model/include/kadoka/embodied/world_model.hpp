@@ -158,7 +158,7 @@ ComputeProfile clamp_profile(const ComputeProfile& requested, const ComputeProfi
   "副作用": {},
   "エラー": {},
   "補足": [
-    "学習率の既定値 0.05 は仮の値（#331）。実測で調整する"
+    "学習率の既定値 0.05 は実測前の提案値（#331）。実測で調整する"
   ]
 }
 */
@@ -1077,7 +1077,7 @@ PlanResult plan_with_imagination(const WorldModelEnsemble& ensemble, const std::
     "min_hits が 0、max_error が非有限または負なら std": ":invalid_argument"
   },
   "補足": [
-    "鍵は小数第2位で量子化する（誤差の影響は仮の値、#331）"
+    "鍵は小数第2位で量子化する（誤差の影響は実測前の提案値、#331）"
   ]
 }
 */
@@ -1431,4 +1431,117 @@ class VariantShockDetector {
     bool has_baseline_ = false;
 };
 
-} // namespace kadoka::embodied
+/*
+{
+  "責務": {
+    "FailureMode": "危ない筋肉の既知の失敗様式（Issue #331 の Failure 一覧）を値として表す"
+  },
+  "処理": [
+    "失敗様式ごとに一意な列挙値を持つ",
+    "検出の基準値は持たない（基準は対局評価の側で実測して定める）"
+  ],
+  "フィールド": {
+    "MuscleMemoryWrong": "即答に使った skill が誤っている",
+    "LatentRuleAliasing": "異なる状態が同じ latent に潰れている",
+    "ModelExploitation": "誤った world model の中だけで有利に見える",
+    "ImaginationDrift": "想像が実遷移から長く離れる",
+    "ActionSpaceBlindness": "未経験の行動を提案できない",
+    "PredictionConfidentlyWrong": "誤った予測を高い確信度で出す",
+    "NoveltyAddiction": "新奇性の追求で強さを失う",
+    "StrongOpponentTunnel": "強い相手だけに偏って学ぶ",
+    "WeakOpponentOverfit": "弱い相手だけに過適合する",
+    "TransferNegative": "転移が性能を下げる",
+    "VariantShockFailure": "variant 変更へ適応できない",
+    "ComputeDrownedByWorldModel": "world model の計算が対局の計算を圧迫する"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": [
+    "名前は failure_mode_name で Issue の表記（大文字スネークケース）へ変換する"
+  ]
+}
+*/
+enum class FailureMode {
+    MuscleMemoryWrong,
+    LatentRuleAliasing,
+    ModelExploitation,
+    ImaginationDrift,
+    ActionSpaceBlindness,
+    PredictionConfidentlyWrong,
+    NoveltyAddiction,
+    StrongOpponentTunnel,
+    WeakOpponentOverfit,
+    TransferNegative,
+    VariantShockFailure,
+    ComputeDrownedByWorldModel,
+};
+
+/*
+{
+  "責務": {
+    "failure_mode_name": "失敗様式の名前（Issue #331 の表記）を返す"
+  },
+  "処理": [
+    "列挙値ごとに MUSCLE_MEMORY_WRONG などの名前へ変換する"
+  ],
+  "引数": {
+    "mode": "失敗様式"
+  },
+  "戻り値": {
+    "std": ":string: 大文字スネークケースの名前"
+  },
+  "エラー": {
+    "定義外の値は std": ":invalid_argument"
+  },
+  "副作用": {}
+}
+*/
+std::string failure_mode_name(FailureMode mode);
+
+/*
+{
+  "責務": {
+    "PureBenchmark": "Issue #331 の Pure ベンチマーク名を値として表す"
+  },
+  "処理": [
+    "pure_latent_game_discovery_v1 と pure_world_model_rule_learning_v1 の2種を持つ"
+  ],
+  "フィールド": {
+    "LatentGameDiscoveryV1": "pure_latent_game_discovery_v1",
+    "WorldModelRuleLearningV1": "pure_world_model_rule_learning_v1"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": [
+    "ベンチマークの実行は対局評価に依存するため未実装（依存: 対局評価・Core）"
+  ]
+}
+*/
+enum class PureBenchmark {
+    LatentGameDiscoveryV1,
+    WorldModelRuleLearningV1,
+};
+
+/*
+{
+  "責務": {
+    "pure_benchmark_name": "Pure ベンチマークの識別名を返す"
+  },
+  "処理": [
+    "列挙値ごとに設計書の名前へ変換する"
+  ],
+  "引数": {
+    "benchmark": "ベンチマーク"
+  },
+  "戻り値": {
+    "std": ":string: 小文字スネークケースの識別名"
+  },
+  "エラー": {
+    "定義外の値は std": ":invalid_argument"
+  },
+  "副作用": {}
+}
+*/
+std::string pure_benchmark_name(PureBenchmark benchmark);
+
+} /* namespace kadoka::embodied */

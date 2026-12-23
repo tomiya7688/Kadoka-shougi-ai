@@ -43,14 +43,14 @@ public:
     }
 };
 
-}  // namespace
+} /* namespace */
 
 std::unique_ptr<ComputeBackend> make_cpu_backend() {
     return std::make_unique<CpuBackend>();
 }
 
 #ifndef KADOKA_WITH_CUDA
-// CUDA 無効ビルドでは GPU 実装が無いので常に nullptr を返す
+/* CUDA 無効ビルドでは GPU 実装が無いので常に nullptr を返す */
 std::unique_ptr<ComputeBackend> make_cuda_backend() {
     return nullptr;
 }
@@ -76,4 +76,4 @@ std::unique_ptr<ComputeBackend> select_backend(BackendSelection* selection) {
     return chosen;
 }
 
-}  // namespace kadoka::embodied
+} /* namespace kadoka::embodied */
