@@ -9,7 +9,12 @@
 
 namespace kadoka::pure_reference {
 
-// Dataset の source_family に入れる固定値（Issue #317）。
+/*
+{
+  "責務": "kSourceFamilyTechniqueReference: Dataset の source_family に入れる固定値を定める",
+  "補足": "Issue #317。変更すると既存の出自と一致しなくなる"
+}
+*/
 inline constexpr std::string_view kSourceFamilyTechniqueReference = "technique_reference";
 
 /*
@@ -267,4 +272,4 @@ best::Participant register_for_league(best::ParticipantRegistry& registry, const
 */
 std::vector<best::Participant> register_initial_batch(best::ParticipantRegistry& registry);
 
-} // namespace kadoka::pure_reference
+} /* namespace kadoka::pure_reference */

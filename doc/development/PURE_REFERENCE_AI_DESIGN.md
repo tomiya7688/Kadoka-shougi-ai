@@ -593,3 +593,23 @@ Pure / Reference AI の共通 manifest、安定した個体 ID、Dataset 出自�
 - #302 の Preset / Template との接続は、Preset 契約が設計案のみで実装が無いため未実装です（後続: #302）。
 - #205 配下で main に実装が無い Technique（Decision / Trajectory Transformer、Meta-learning など）の個体は未登録です（後続: #205）。
 - 本番 `ai_league` のスケジューラへの常設投入と、実対局成績を dashboard へ流す配線は未実装です（後続: #317、#473）。
+
+### 完了条件の状態（Issue #317）
+
+| 完了条件 | 状態 | 実装・根拠 |
+| --- | --- | --- |
+| Pure / Reference AI 共通 manifest | 実装済み | `TechniqueManifest`、`validate_technique_manifest` |
+| stable participant identity | 実装済み | `make_participant`。manifest hash から ID を作る |
+| technique provenance schema | 実装済み | `TechniqueProvenance`、`make_provenance`、`validate_provenance` |
+| Minimal / Reference / Tuned Pure 区分 | 区分は実装済み | `TechniqueTier`。Tuned Pure の実体は未実装（依存: #475 などの統計比較と各 Technique の tuning） |
+| League registration contract | 契約は実装済み | `register_for_league`。本番 `ai_league` への常設投入は未実装（依存: #473） |
+| training-only Technique の比較規約 | 規約は実装済み | `validate_training_only_pair`。学習済み checkpoint の適用は未実装（依存: 学習 Core） |
+| fair-compute control 規約 | 実装済み | `validate_fair_compute` |
+| #205 配下 Technique への適用 | 未実装（依存: #205） | main で League 登録まで実装があるのは 5 件のみ。他の #205 配下 Technique は実装後に `TechniqueManifest` を作る |
+| #302 Preset / Template との接続 | 未実装（依存: #302） | Preset 契約が未実装 |
+| initial Pure AI batch の League 投入 | 登録関数まで実装済み | `initial_pure_batch`、`register_initial_batch`。本番 `ai_league` への投入は未実装（依存: #473） |
+| Pure vs official AI 比較 dashboard | 集計と描画まで実装済み | `build_dashboard`、`render_dashboard`。実対局成績の配線は未実装（依存: #473） |
+| regression monitoring | 判定関数まで実装済み | `detect_regression`。定期実行と通知は未実装（依存: #473） |
+
+- Issue #317 は、依存先の完了を待つ項目が残るため未完了です。
+- 初期バッチの 5 件（`pure_best_first_search`、`pure_flat_monte_carlo`、`pure_simulated_annealing`、`pure_tabu_search`、`pure_thompson_sampling`）は、main に実装がある Technique のみです。

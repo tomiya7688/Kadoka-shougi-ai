@@ -51,7 +51,7 @@ double win_rate(int wins, int draws, int games) {
     return games > 0 ? (wins + 0.5 * draws) / games : 0.0;
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -417,4 +417,4 @@ std::vector<best::Participant> register_initial_batch(best::ParticipantRegistry&
     return out;
 }
 
-} // namespace kadoka::pure_reference
+} /* namespace kadoka::pure_reference */

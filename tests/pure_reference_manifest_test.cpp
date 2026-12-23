@@ -18,7 +18,7 @@ int main() {
     for (const auto& m : batch)
         assert(validate_technique_manifest(m).empty());
 
-    // identity は設定で変わり、順序や表示名に依存しない
+    /* identity は設定で変わり、順序や表示名に依存しない */
     auto a = batch[0];
     auto b = a;
     b.helper_components = {"standard_evaluator", "legal_move_generator", "game_adapter"};
@@ -26,7 +26,7 @@ int main() {
     b.inference_budget = "other_budget";
     assert(!(make_participant(a).id == make_participant(b).id));
 
-    // 不正 manifest
+    /* 不正 manifest */
     auto bad = a;
     bad.technique_id = "official_x";
     assert(!validate_technique_manifest(bad).empty());
@@ -38,12 +38,12 @@ int main() {
     bad.seed.clear();
     assert(!validate_technique_manifest(bad).empty());
 
-    // provenance
+    /* provenance */
     const auto prov = make_provenance(a);
     assert(prov.source_family == "technique_reference" && validate_provenance(prov).empty());
     assert(!validate_provenance({"x", "pure_a", "h"}).empty());
 
-    // League 契約
+    /* League 契約 */
     kadoka::best::ParticipantRegistry registry;
     assert(register_initial_batch(registry).size() == 5 && registry.participants().size() == 5);
     bool threw = false;
@@ -74,7 +74,7 @@ int main() {
     }
     assert(threw);
 
-    // training-only 比較と公平計算
+    /* training-only 比較と公平計算 */
     auto treat = a;
     treat.technique_id = "pure_novelty_search";
     treat.training_only = true;
@@ -89,7 +89,7 @@ int main() {
     assert(!validate_training_only_pair(treat, control, spec, spec2).empty());
     assert(!validate_training_only_pair(control, control, spec, spec).empty());
 
-    // dashboard と regression
+    /* dashboard と regression */
     const auto rows = build_dashboard({{"pure_a", "official_x", true, 6, 2, 2}, {"pure_a", "pure_b", false, 1, 1, 0}});
     assert(rows.size() == 1 && rows[0].official_games == 10 && rows[0].official_win_rate == 0.7);
     assert(rows[0].pure_games == 2 && rows[0].pure_win_rate == 0.5);
