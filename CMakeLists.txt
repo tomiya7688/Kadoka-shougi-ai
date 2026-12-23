@@ -640,6 +640,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_bonanza_ranking: 桐川南（#439）の教師手と代替手の順位損失・線形評価の勾配を純粋関数で提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_bonanza_ranking tools/bonanza_ranking/src/ranking_loss.cpp)
+
+target_include_directories(kadoka_shogi_bonanza_ranking PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/bonanza_ranking/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_bonanza_ranking_test: softplus・順位損失・勾配の数値微分一致と不正入力を検証する], 依存: [kadoka_shogi_bonanza_ranking] }
+  add_executable(kadoka_bonanza_ranking_test tests/bonanza_ranking_test.cpp)
+  target_link_libraries(kadoka_bonanza_ranking_test PRIVATE kadoka_shogi_bonanza_ranking)
+  add_test(NAME kadoka_bonanza_ranking_test COMMAND kadoka_bonanza_ranking_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty

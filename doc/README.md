@@ -141,6 +141,7 @@
 | [かたいやつ用 Dataset Recipe v1](training/KATAI_DATASET_RECIPE_V1.md)               | かたいやつ用の区分と既定重み                                                    |
 | [教師データの出所と過学習の防止 v1](training/TRAINING_DATA_SOURCES_V1.md)                    | リーグ対局・生成対局・外部棋譜の扱いと、外部棋譜を正解にしない規則                                 |
 | [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                                       |
+| [探索連動型の順位損失 v1（#439）](training/BONANZA_RANKING_LOSS_V1.md)                    | 教師手と代替手の順位損失と線形評価の勾配（純粋部分）。依存部分は未実装                               |
 | [かたいやつ用 Badness / Risk 評価I/F v1](ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)     | 合法手ごとの badness / risk / collapse と安全手選択（least-bad）の共通I/F          |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
@@ -178,6 +179,7 @@
 | [かたいやつ用 Dataset Recipe v1](training/KATAI_DATASET_RECIPE_V1.md)               | かたいやつ用の区分と既定重み                                                    |
 | [教師データの出所と過学習の防止 v1](training/TRAINING_DATA_SOURCES_V1.md)                    | リーグ対局・生成対局・外部棋譜の扱いと、外部棋譜を正解にしない規則                                 |
 | [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                                       |
+| [探索連動型の順位損失 v1（#439）](training/BONANZA_RANKING_LOSS_V1.md)                    | 教師手と代替手の順位損失と線形評価の勾配（純粋部分）。依存部分は未実装                               |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
 | [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback）                 |
