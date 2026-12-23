@@ -1192,6 +1192,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_test COMMAND kadoka_minimax_regret_test)
 endif()
 
+# { 責務: [kadoka_shogi_regularized_nash: 正則化Nash更新・搾取可能性・自己対戦の方策更新の制御を標準ライブラリだけで提供する（Issue #225）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_regularized_nash tools/regularized_nash/src/regularized_nash.cpp)
+
+target_include_directories(kadoka_shogi_regularized_nash PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/regularized_nash/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_regularized_nash_test: 利得行列・行動価値・搾取可能性・正則化Nash更新の閉形式・じゃんけんの自己対戦収束・不正入力を検証する], 依存: [kadoka_shogi_regularized_nash] }
+  add_executable(kadoka_regularized_nash_test tests/regularized_nash_test.cpp)
+  target_link_libraries(kadoka_regularized_nash_test PRIVATE kadoka_shogi_regularized_nash)
+  add_test(NAME kadoka_regularized_nash_test COMMAND kadoka_regularized_nash_test)
+endif()
+
 # { 責務: [kadoka_shogi_minimax_regret_ext: 場合の生成・Core（#217）から作る評価行列・学習器・Pure登録・局面単位のベンチマーク入口を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_minimax_regret] }
 add_library(
   kadoka_shogi_minimax_regret_ext
