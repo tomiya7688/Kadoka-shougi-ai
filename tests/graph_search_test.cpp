@@ -16,20 +16,24 @@ using namespace kadoka::shogi::graph_search;
 
 namespace {
 
-// {
-//   責務: [same_move: Move に等値比較が無いため、全フィールドを比べる],
-//   引数: [lhs: 比較する一方の手] [rhs: 比較するもう一方の手],
-//   戻り値: [同じ手なら true]
-// }
+/*
+{
+  "責務": { "same_move": "Move に等値比較が無いため、全フィールドを比べる" },
+  "引数": { "lhs": "比較する一方の手", "rhs": "比較するもう一方の手" },
+  "戻り値": "同じ手なら true"
+}
+*/
 bool same_move(const Move& lhs, const Move& rhs) {
     return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
 }
 
-// {
-//   責務: [is_legal_move: 手が局面の合法手の一つかを Core の生成結果で確かめる],
-//   引数: [position: 局面] [move: 確かめる手],
-//   戻り値: [合法手なら true]
-// }
+/*
+{
+  "責務": { "is_legal_move": "手が局面の合法手の一つかを Core の生成結果で確かめる" },
+  "引数": { "position": "局面", "move": "確かめる手" },
+  "戻り値": "合法手なら true"
+}
+*/
 bool is_legal_move(const Position& position, const Move& move) {
     for (const Move& legal : generate_legal_moves(position)) {
         if (same_move(legal, move)) {
@@ -39,18 +43,22 @@ bool is_legal_move(const Position& position, const Move& move) {
     return false;
 }
 
-// {
-//   責務: [make_material: 代用評価器を新しく作る（比較ごとに状態を混ぜないため）],
-//   戻り値: [評価器の unique_ptr]
-// }
+/*
+{
+  "責務": { "make_material": "代用評価器を新しく作る（比較ごとに状態を混ぜないため）" },
+  "戻り値": "評価器の unique_ptr"
+}
+*/
 std::unique_ptr<PolicyValueEvaluator> make_material() {
     return std::make_unique<MaterialPolicyValueEvaluator>(1000);
 }
 
-// {
-//   責務: [test_position_key_ignores_ply: 手数だけが違う局面の識別子が一致することを確かめる],
-//   戻り値: [なし。違えば assert で止まる]
-// }
+/*
+{
+  "責務": { "test_position_key_ignores_ply": "手数だけが違う局面の識別子が一致することを確かめる" },
+  "戻り値": "なし。違えば assert で止まる"
+}
+*/
 void test_position_key_ignores_ply() {
     const Position start = Position::startpos();
     const std::string sfen = start.to_sfen();
@@ -61,10 +69,12 @@ void test_position_key_ignores_ply() {
     assert(position_key(start) != sfen);
 }
 
-// {
-//   責務: [test_material_evaluator_output: 代用評価器の事前確率の合計と価値の範囲を確かめる],
-//   戻り値: [なし]
-// }
+/*
+{
+  "責務": { "test_material_evaluator_output": "代用評価器の事前確率の合計と価値の範囲を確かめる" },
+  "戻り値": "なし"
+}
+*/
 void test_material_evaluator_output() {
     const Position start = Position::startpos();
     const std::vector<Move> moves = generate_legal_moves(start);
@@ -89,10 +99,12 @@ void test_material_evaluator_output() {
     assert(rejected);
 }
 
-// {
-//   責務: [test_search_respects_budget_and_returns_legal_move: 固定 NN eval 回数の予算で止まり、合法手を返すことを確かめる],
-//   戻り値: [なし]
-// }
+/*
+{
+  "責務": { "test_search_respects_budget_and_returns_legal_move": "固定 NN eval 回数の予算で止まり、合法手を返すことを確かめる" },
+  "戻り値": "なし"
+}
+*/
 void test_search_respects_budget_and_returns_legal_move() {
     const Position start = Position::startpos();
     GraphSearchBudget budget;
@@ -110,10 +122,12 @@ void test_search_respects_budget_and_returns_legal_move() {
     assert(result.root_value >= -1.0 && result.root_value <= 1.0);
 }
 
-// {
-//   責務: [test_search_is_deterministic: 同じ局面・予算・評価器なら同じ結果になることを確かめる],
-//   戻り値: [なし]
-// }
+/*
+{
+  "責務": { "test_search_is_deterministic": "同じ局面・予算・評価器なら同じ結果になることを確かめる" },
+  "戻り値": "なし"
+}
+*/
 void test_search_is_deterministic() {
     const Position start = Position::startpos();
     GraphSearchBudget budget;
@@ -131,10 +145,12 @@ void test_search_is_deterministic() {
     assert(a.stop == b.stop);
 }
 
-// {
-//   責務: [test_graph_shares_transpositions: DAG 版が同一局面を共有し、再評価を省くことを確かめる],
-//   戻り値: [なし]
-// }
+/*
+{
+  "責務": { "test_graph_shares_transpositions": "DAG 版が同一局面を共有し、再評価を省くことを確かめる" },
+  "戻り値": "なし"
+}
+*/
 void test_graph_shares_transpositions() {
     const Position start = Position::startpos();
     GraphSearchBudget budget;
@@ -157,10 +173,12 @@ void test_graph_shares_transpositions() {
     assert(tree.stats.nodes == tree.stats.evals);
 }
 
-// {
-//   責務: [test_invalid_arguments_throw: 予算と定数の不正な値を拒否することを確かめる],
-//   戻り値: [なし]
-// }
+/*
+{
+  "責務": { "test_invalid_arguments_throw": "予算と定数の不正な値を拒否することを確かめる" },
+  "戻り値": "なし"
+}
+*/
 void test_invalid_arguments_throw() {
     const Position start = Position::startpos();
     MaterialPolicyValueEvaluator evaluator(1000);
@@ -191,10 +209,12 @@ void test_invalid_arguments_throw() {
     assert(rejected);
 }
 
-// {
-//   責務: [test_compare_sharing_records_evidence: A/B 判定が局面ごとの一致と棄却の証拠を一貫して残すことを確かめる],
-//   戻り値: [なし]
-// }
+/*
+{
+  "責務": { "test_compare_sharing_records_evidence": "A/B 判定が局面ごとの一致と棄却の証拠を一貫して残すことを確かめる" },
+  "戻り値": "なし"
+}
+*/
 void test_compare_sharing_records_evidence() {
     const std::vector<Position> positions{Position::startpos()};
     GraphSearchBudget budget;

@@ -21,11 +21,11 @@ NN は `PolicyValueEvaluator` という口だけを定めます。v1 の既定�
 
 ## 境界
 
-| 境界 | 役割 | v1 の実装 |
-| --- | --- | --- |
-| `PolicyValueEvaluator` | 局面から事前確率と手番側の価値を得る NN の口 | `MaterialPolicyValueEvaluator`（代用品、#223） |
-| `run_graph_search` | PUCT で予算内に探索し、根の最善手を選ぶ | Tree / Graph の切替つき |
-| `compare_sharing` | 同じ予算で Tree と Graph を比べ、基準との一致で判定する | 局面ごとの記録と棄却の証拠 |
+| 境界                     | 役割                                 | v1 の実装                                   |
+| ---------------------- | ---------------------------------- | ---------------------------------------- |
+| `PolicyValueEvaluator` | 局面から事前確率と手番側の価値を得る NN の口           | `MaterialPolicyValueEvaluator`（代用品、#223） |
+| `run_graph_search`     | PUCT で予算内に探索し、根の最善手を選ぶ             | Tree / Graph の切替つき                       |
+| `compare_sharing`      | 同じ予算で Tree と Graph を比べ、基準との一致で判定する | 局面ごとの記録と棄却の証拠                            |
 
 - 合法手と局面遷移は、Core（`generate_legal_moves` と `Position::after_move`）だけを使います。探索用の別の合法手生成は作りません。
 - 終端判定は Core の `adjudicate_terminal_position` を使います。
@@ -34,12 +34,12 @@ NN は `PolicyValueEvaluator` という口だけを定めます。v1 の既定�
 
 探索は次のいずれかに達したら止まります。停止理由は `GraphSearchResult::stop` に書きます。
 
-| 予算 | フィールド | 0 の扱い | 停止理由 |
-| --- | --- | --- | --- |
-| NN 評価の回数 | `max_evals`（1 以上） | 不可（例外） | `eval_limit` |
-| 格納ノード数 | `max_nodes` | 上限なし | `node_limit` |
+| 予算        | フィールド                   | 0 の扱い  | 停止理由               |
+| --------- | ----------------------- | ------ | ------------------ |
+| NN 評価の回数  | `max_evals`（1 以上）       | 不可（例外） | `eval_limit`       |
+| 格納ノード数    | `max_nodes`             | 上限なし   | `node_limit`       |
 | 選択と逆伝播の回数 | `max_simulations`（1 以上） | 不可（例外） | `simulation_limit` |
-| 経過時間 | `time_limit` | 上限なし | `time_limit` |
+| 経過時間      | `time_limit`            | 上限なし   | `time_limit`       |
 
 - `max_simulations` は、循環や終端だけを辿って評価が増えない場合でも必ず止まるための上限です。
 - 比較は、固定 NN 評価回数、固定ノード数、固定時間のいずれかで行います。時間は環境に依存するため、固定時間の結果は参考値です。
@@ -91,13 +91,13 @@ NN は `PolicyValueEvaluator` という口だけを定めます。v1 の既定�
 
 ### 測定の記録
 
-| 項目 | 意味 |
-| --- | --- |
-| `stats.evals` | NN 評価の回数（固定 NN eval 回数の比較に使う） |
-| `stats.nodes` | 格納ノード数（メモリの代理指標） |
-| `stats.simulations` | 選択と逆伝播の回数 |
-| `stats.transposition_hits` | 共有で評価を省いた回数（Tree は 0） |
-| `stats.cycle_draws` | 循環を引分にした回数 |
+| 項目                         | 意味                            |
+| -------------------------- | ----------------------------- |
+| `stats.evals`              | NN 評価の回数（固定 NN eval 回数の比較に使う） |
+| `stats.nodes`              | 格納ノード数（メモリの代理指標）              |
+| `stats.simulations`        | 選択と逆伝播の回数                     |
+| `stats.transposition_hits` | 共有で評価を省いた回数（Tree は 0）         |
+| `stats.cycle_draws`        | 循環を引分にした回数                    |
 
 ## 対象の局面と範囲
 

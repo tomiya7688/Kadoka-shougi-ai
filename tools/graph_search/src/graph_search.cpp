@@ -20,10 +20,12 @@
 namespace kadoka::shogi::graph_search {
 namespace {
 
-// {
-//   責務: [kNoChild: 子が未作成の辺を表す番号],
-//   戻り値: [辺の子ノード番号に入れる無効値]
-// }
+/*
+{
+  "責務": { "kNoChild": "子が未作成の辺を表す番号" },
+  "戻り値": { "value": "辺の子ノード番号に入れる無効値" }
+}
+*/
 constexpr std::size_t kNoChild = std::numeric_limits<std::size_t>::max();
 
 /*
@@ -159,7 +161,7 @@ class Searcher {
         "value": "新しく評価したときの手番側の視点の価値（出力）"
       },
       "戻り値": { "index": "ノード番号。予算に達したときは空" },
-      "副作用": { "nodes_・index_・stats_ を更新する。予算に達したときは何も変えない" },
+      "副作用": { "状態": "nodes_・index_・stats_ を更新する。予算に達したときは何も変えない" },
       "エラー": { "std::invalid_argument": "priors の長さが合法手数と違う、または有限でない・負の値を含む場合" }
     }
     */
@@ -174,7 +176,7 @@ class Searcher {
         "価値を経路の辺と親ノードへ、手番ごとに符号を反転して加える"
       ],
       "戻り値": { "done": "完了したら true。予算に達して途中で止めたら false（何も更新しない）" },
-      "副作用": { "nodes_・stats_ を更新する" }
+      "副作用": { "状態": "nodes_・stats_ を更新する" }
     }
     */
     bool simulate();
