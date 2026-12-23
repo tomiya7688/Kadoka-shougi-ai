@@ -1211,6 +1211,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
+# { 責務: [kadoka_nfsp: NFSP の補助記憶（reservoir）、情報集合ごとの平均戦略、anticipatory mixing の純粋部分と、学習系の口（インターフェース）を提供する。環境・学習器の実体は含まない], 依存: [標準ライブラリのみ] }
+add_library(kadoka_nfsp tools/nfsp/src/average_policy.cpp tools/nfsp/src/anticipatory.cpp)
+
+target_include_directories(kadoka_nfsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/nfsp/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_nfsp_test: 補助記憶の一様性と容量、平均戦略の頻度、混合比の境界、供給元の判定、不正入力の拒否を検証する], 依存: [kadoka_nfsp] }
+  add_executable(kadoka_nfsp_test tests/nfsp_test.cpp)
+  target_link_libraries(kadoka_nfsp_test PRIVATE kadoka_nfsp)
+  add_test(NAME kadoka_nfsp_test COMMAND kadoka_nfsp_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
 add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
                              tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
