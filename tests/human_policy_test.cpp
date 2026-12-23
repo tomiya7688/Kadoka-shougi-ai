@@ -1,0 +1,239 @@
+#include "kadoka/human_policy/human_policy.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::dataset::SplitName;
+using kadoka::human_policy::assign_mover_level;
+using kadoka::human_policy::assign_strength_level;
+using kadoka::human_policy::compute_policy_metrics;
+using kadoka::human_policy::PlayerSplitEntry;
+using kadoka::human_policy::PolicyObservation;
+using kadoka::human_policy::TemperatureSelector;
+using kadoka::human_policy::validate_player_isolation;
+using kadoka::move_selector::ScoredMove;
+using kadoka::shogi::Move;
+using kadoka::shogi::Square;
+
+// {
+//   責務: [require: Releaseでも回帰条件を評価し、失敗理由を報告する],
+//   処理: [1: 条件が偽なら例外を送出する],
+//   引数: [condition: 期待条件] [message: 失敗理由],
+//   戻り値: [],
+//   エラー: [期待条件が偽ならruntime_error]
+// }
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+// {
+//   責務: [expect_throw: 指定した例外型が送出されることを確認する],
+//   処理: [1: 関数を実行する] [2: 例外型が一致すれば成功とする],
+//   引数: [action: 実行する処理] [message: 失敗理由],
+//   戻り値: [],
+//   エラー: [例外が送出されない、または型が違う場合はruntime_error]
+// }
+template <typename Exception, typename Action> void expect_throw(Action action, const std::string& message) {
+    try {
+        action();
+    } catch (const Exception&) {
+        return;
+    }
+    throw std::runtime_error(message);
+}
+
+// {
+//   責務: [make_move: 行先のマスだけで区別できる指し手を作る],
+//   処理: [1: 行先の筋と段を設定する],
+//   引数: [file: 行先の筋] [rank: 行先の段],
+//   戻り値: [move: 作った指し手],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+Move make_move(const std::uint8_t file, const std::uint8_t rank) {
+    Move move{};
+    move.from = Square{7, 7};
+    move.to = Square{file, rank};
+    return move;
+}
+
+// {
+//   責務: [test_strength_level: 棋力帯の境界・欠損・不正な境界を検証する],
+//   処理: [1: 境界の上下と境界値そのものを検証する] [2: 非有限のRatingは除外されることを確かめる] [3: 不正な境界を拒否することを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検証に失敗した場合runtime_error]
+// }
+void test_strength_level() {
+    // 境界値はテストの入力として与える。実装側は数値を持たない。
+    const std::vector<double> boundaries{1000.0, 1500.0, 2000.0};
+    require(assign_strength_level(999.0, boundaries) == 0u, "below first boundary is level 0");
+    require(assign_strength_level(1000.0, boundaries) == 1u, "boundary value goes to the upper level");
+    require(assign_strength_level(1499.9, boundaries) == 1u, "inside second level");
+    require(assign_strength_level(2000.0, boundaries) == 3u, "last boundary goes to the top level");
+    require(assign_strength_level(5000.0, boundaries) == 3u, "above last boundary is the top level");
+    require(!assign_strength_level(std::numeric_limits<double>::quiet_NaN(), boundaries).has_value(),
+            "NaN rating is excluded");
+    require(!assign_strength_level(std::numeric_limits<double>::infinity(), boundaries).has_value(),
+            "infinite rating is excluded");
+
+    expect_throw<std::invalid_argument>([] { assign_strength_level(1.0, std::vector<double>{1.0, 2.0}); },
+                                        "wrong boundary count must throw");
+    expect_throw<std::invalid_argument>([] { assign_strength_level(1.0, std::vector<double>{1.0, 1.0, 2.0}); },
+                                        "equal boundaries must throw");
+    expect_throw<std::invalid_argument>([] { assign_strength_level(1.0, std::vector<double>{3.0, 2.0, 4.0}); },
+                                        "descending boundaries must throw");
+    expect_throw<std::invalid_argument>(
+        [] { assign_strength_level(1.0, std::vector<double>{1.0, std::numeric_limits<double>::quiet_NaN(), 2.0}); },
+        "NaN boundary must throw");
+}
+
+// {
+//   責務: [test_mover_level: 棋力帯の割り当てが着手者本人の Rating だけで決まることを検証する],
+//   処理: [1: 先手の手は先手の Rating で決まる] [2: 後手の手は後手の Rating で決まる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検証に失敗した場合runtime_error]
+// }
+void test_mover_level() {
+    const std::vector<double> boundaries{1000.0, 1500.0, 2000.0};
+    // 先手は下位、後手は上位。着手者ごとに別の帯へ入ることを確かめる。
+    require(assign_mover_level(true, 900.0, 2500.0, boundaries) == 0u, "sente move uses sente rating");
+    require(assign_mover_level(false, 900.0, 2500.0, boundaries) == 3u, "gote move uses gote rating");
+}
+
+// {
+//   責務: [test_policy_metrics: 順位・同点・確率0・不正入力の扱いを検証する],
+//   処理: [1: 順位別の一致と交差エントロピーを確かめる] [2: 同点を人間に有利に数えないことを確かめる] [3: 確率0で無限大になることを確かめる] [4: 不正入力を拒否する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検証に失敗した場合runtime_error]
+// }
+void test_policy_metrics() {
+    // 人間の手は2位（確率0.3）。top1は外れ、top3とtop5は当たる。
+    const std::vector<PolicyObservation> second{{{0.5, 0.3, 0.2}, 1}};
+    const auto second_metrics = compute_policy_metrics(second);
+    require(second_metrics.count == 1u, "count");
+    require(second_metrics.top1_accuracy == 0.0, "second place is not top1");
+    require(second_metrics.top3_recall == 1.0, "second place is in top3");
+    require(second_metrics.top5_recall == 1.0, "second place is in top5");
+    require(std::abs(second_metrics.mean_cross_entropy - (-std::log(0.3))) < 1e-12, "cross entropy of actual move");
+
+    // 同点の手は人間の手より上位として数え、人間の手は2位にする。
+    const std::vector<PolicyObservation> tie{{{0.5, 0.5}, 1}};
+    require(compute_policy_metrics(tie).top1_accuracy == 0.0, "ties count against the human move");
+
+    // 確率0の人間の手は平滑化せず、平均を無限大にする。
+    const std::vector<PolicyObservation> zero{{{1.0, 0.0}, 1}, {{0.5, 0.5}, 0}};
+    require(std::isinf(compute_policy_metrics(zero).mean_cross_entropy), "zero probability gives +inf");
+
+    // 1位の一致と平均の確認。
+    const std::vector<PolicyObservation> mixed{{{0.6, 0.4}, 0}, {{0.1, 0.9}, 0}};
+    const auto mixed_metrics = compute_policy_metrics(mixed);
+    require(mixed_metrics.top1_accuracy == 0.5, "one of two is top1");
+
+    expect_throw<std::invalid_argument>([] { compute_policy_metrics({}); }, "empty observations must throw");
+    expect_throw<std::invalid_argument>([] { compute_policy_metrics(std::vector<PolicyObservation>{{{0.5, 0.4}, 0}}); },
+                                        "sum must be one");
+    expect_throw<std::invalid_argument>(
+        [] { compute_policy_metrics(std::vector<PolicyObservation>{{{1.5, -0.5}, 0}}); },
+        "negative probability must throw");
+    expect_throw<std::invalid_argument>([] { compute_policy_metrics(std::vector<PolicyObservation>{{{1.0}, 1}}); },
+                                        "actual index out of range");
+    expect_throw<std::invalid_argument>([] { compute_policy_metrics(std::vector<PolicyObservation>{{{}, 0}}); },
+                                        "empty legal moves must throw");
+}
+
+// {
+//   責務: [test_temperature_selector: 温度付き抽選の再現性・極端な温度・無効候補・不正な温度を検証する],
+//   処理: [1: 空と無効候補の扱いを確かめる] [2: 同じseedで同じ列になることを確かめる] [3: 低温で最大logitの手になることを確かめる] [4: 不正な温度を拒否する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検証に失敗した場合runtime_error]
+// }
+void test_temperature_selector() {
+    const std::vector<ScoredMove> empty;
+    TemperatureSelector selector(1.0, 7u);
+    require(selector.name() == "temperature", "name");
+    require(!selector.select(empty).has_value(), "empty candidates give nullopt");
+
+    const std::vector<ScoredMove> invalid_only{{make_move(1, 1), std::numeric_limits<double>::quiet_NaN()},
+                                               {make_move(2, 2), std::numeric_limits<double>::infinity()}};
+    require(!selector.select(invalid_only).has_value(), "non-finite scores are ignored");
+
+    const std::vector<ScoredMove> candidates{
+        {make_move(1, 1), 0.0}, {make_move(2, 2), 1.0}, {make_move(3, 3), 2.0}, {make_move(4, 4), 0.5}};
+    TemperatureSelector first(1.0, 42u);
+    TemperatureSelector second(1.0, 42u);
+    for (int i = 0; i < 50; ++i) {
+        const auto lhs = first.select(candidates);
+        const auto rhs = second.select(candidates);
+        require(lhs.has_value() && rhs.has_value() && lhs->to == rhs->to, "same seed gives the same sequence");
+    }
+
+    // 温度を極端に下げると、最大logitの手に集中する。
+    TemperatureSelector cold(1e-6, 1u);
+    for (int i = 0; i < 20; ++i) {
+        const auto chosen = cold.select(candidates);
+        require(chosen.has_value() && chosen->to == make_move(3, 3).to, "low temperature picks the argmax");
+    }
+
+    expect_throw<std::invalid_argument>([] { static_cast<void>(TemperatureSelector(0.0, 1u)); },
+                                        "zero temperature must throw");
+    expect_throw<std::invalid_argument>(
+        [] { static_cast<void>(TemperatureSelector(std::numeric_limits<double>::infinity(), 1u)); },
+        "infinite temperature must throw");
+}
+
+// {
+//   責務: [test_player_isolation: 同じプレイヤーが複数の分割へ入る漏洩を検出する],
+//   処理: [1: 同じ分割だけに入る場合は通ることを確かめる] [2: 別の分割に入る場合は拒否することを確かめる] [3: 空のキーを拒否する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検証に失敗した場合runtime_error]
+// }
+void test_player_isolation() {
+    const std::vector<PlayerSplitEntry> clean{
+        {"hash-a", SplitName::training}, {"hash-a", SplitName::training}, {"hash-b", SplitName::test}};
+    validate_player_isolation(clean);
+
+    const std::vector<PlayerSplitEntry> leaked{{"hash-a", SplitName::training}, {"hash-a", SplitName::validation}};
+    expect_throw<std::runtime_error>([&leaked] { validate_player_isolation(leaked); },
+                                     "player in two splits must be detected");
+
+    const std::vector<PlayerSplitEntry> empty_key{{"", SplitName::training}};
+    expect_throw<std::invalid_argument>([&empty_key] { validate_player_isolation(empty_key); },
+                                        "empty player key must throw");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_strength_level();
+        test_mover_level();
+        test_policy_metrics();
+        test_temperature_selector();
+        test_player_isolation();
+    } catch (const std::exception& error) {
+        std::cerr << "human_policy_test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "human_policy_test passed\n";
+    return 0;
+}

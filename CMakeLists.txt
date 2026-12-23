@@ -417,6 +417,20 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
+# { 責務: [kadoka_shogi_human_policy: Shougi man の棋力帯割り当て・合法手上の方策指標・温度付き着手選択・プレイヤー単位の漏洩検査を提供する（Issue #361）], 依存: [kadoka_shogi_move_selector] [kadoka_dataset_splitter] }
+add_library(kadoka_shogi_human_policy tools/human_policy/src/human_policy.cpp)
+
+target_include_directories(kadoka_shogi_human_policy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/human_policy/include)
+
+target_link_libraries(kadoka_shogi_human_policy PUBLIC kadoka_shogi_move_selector kadoka_dataset_splitter)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_human_policy_test: 棋力帯の境界・着手者の棋力・方策指標・温度付き抽選・プレイヤー単位の漏洩検査を検証する], 依存: [kadoka_shogi_human_policy] }
+  add_executable(kadoka_human_policy_test tests/human_policy_test.cpp)
+  target_link_libraries(kadoka_human_policy_test PRIVATE kadoka_shogi_human_policy)
+  add_test(NAME kadoka_human_policy_test COMMAND kadoka_human_policy_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
