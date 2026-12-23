@@ -704,6 +704,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
+# { 責務: [kadoka_shogi_hyper_alcohol: ハイパーアルコール（#348）の Core 非依存の純粋部分（鬼殺し価値・急襲濃度・回収価値・奇襲依存度・territory 親和度・名前の表）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_hyper_alcohol tools/hyper_alcohol/src/hyper_alcohol.cpp)
+
+target_include_directories(kadoka_shogi_hyper_alcohol PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hyper_alcohol/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_hyper_alcohol_test: 鬼殺し価値・急襲濃度・罠の価値・下限判定・回収価値・奇襲依存度・親和度・名前の表を検証する], 依存: [kadoka_shogi_hyper_alcohol] }
+  add_executable(kadoka_hyper_alcohol_test tests/hyper_alcohol_test.cpp)
+  target_link_libraries(kadoka_hyper_alcohol_test PRIVATE kadoka_shogi_hyper_alcohol)
+  add_test(NAME kadoka_hyper_alcohol_test COMMAND kadoka_hyper_alcohol_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
