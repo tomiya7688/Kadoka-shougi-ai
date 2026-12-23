@@ -1,7 +1,7 @@
 #include "kadoka/seismic_radar/seismic_radar.hpp"
 
 /* {
-  "責務": "[SeismicRadar の実装: 構造グラフへの仮想摂動、有界な伝播、SeismicMap・FaultLine・候補手の震度評価]",
+  "責務": "[SeismicRadar の実装（#390）: 構造グラフへの仮想摂動、有界な伝播、SeismicMap・FaultLine・候補手の震度評価]",
   "依存": "[標準ライブラリのみ]"
 } */
 
