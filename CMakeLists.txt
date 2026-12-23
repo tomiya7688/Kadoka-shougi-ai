@@ -826,6 +826,17 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
+# { 責務: [kadoka_shogi_psro_pool_math: PSRO 型プールの純粋計算（ゼロ和近似均衡・搾取可能性・プール追加規則）を提供する（Issue #220）], 依存: [] }
+add_library(kadoka_shogi_psro_pool_math tools/psro_pool/src/pool_math.cpp)
+target_include_directories(kadoka_shogi_psro_pool_math PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/psro_pool/include)
+
+if(BUILD_TESTING)
+  # { 責務: [psro_pool_math_test: 近似均衡・搾取可能性・プール追加規則・入力検査をCTestで検証する], 依存: [kadoka_shogi_psro_pool_math] }
+  add_executable(psro_pool_math_test tests/psro_pool_math_test.cpp)
+  target_link_libraries(psro_pool_math_test PRIVATE kadoka_shogi_psro_pool_math)
+  add_test(NAME psro_pool_math_test COMMAND psro_pool_math_test)
+endif()
+
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
