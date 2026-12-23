@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_gnn_graph: 盤面の升・駒・関係をグラフとして表し、隣接と平均集約と検査を提供する（#266）], 依存: [なし（標準ライブラリのみ）] }
+add_library(kadoka_shogi_gnn_graph tools/gnn_graph/src/graph.cpp)
+
+target_include_directories(kadoka_shogi_gnn_graph PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/gnn_graph/include)
+
+if(BUILD_TESTING)
+  # { 責務: [gnn_graph_test: 升のグラフの構造、グラフの検査、平均集約を検査する], 依存: [kadoka_shogi_gnn_graph] }
+  add_executable(gnn_graph_test tests/gnn_graph_test.cpp)
+  target_link_libraries(gnn_graph_test PRIVATE kadoka_shogi_gnn_graph)
+  add_test(NAME gnn_graph_test COMMAND gnn_graph_test)
+endif()
