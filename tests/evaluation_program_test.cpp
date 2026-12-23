@@ -494,6 +494,14 @@ void test_optimizer() {
     const Node tuned = tune_constants(start, fitness, 30, 5, DslLimits{});
     require(fitness(tuned) >= fitness(start), "定数調整で適応度が下がりました");
     require(!check_program(tuned, DslLimits{}).has_value(), "定数調整の結果が検査を通りません");
+
+    const Node searched = tune_constants_random_search(start, fitness, 30, 5, DslLimits{});
+    require(fitness(searched) >= fitness(start), "定数のランダム探索で適応度が下がりました");
+    require(!check_program(searched, DslLimits{}).has_value(), "定数のランダム探索の結果が検査を通りません");
+    const Node no_const = parse_program("$own_pawn");
+    SplitMix64 const_rng(1);
+    require(to_canonical_text(mutate_constant_random(no_const, const_rng)) == to_canonical_text(no_const),
+            "定数の無い式を変えました");
 }
 
 /*

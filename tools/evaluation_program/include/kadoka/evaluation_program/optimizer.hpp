@@ -175,4 +175,32 @@ struct SearchOutcome {
 [[nodiscard]] Node tune_constants(const Node& program, const FitnessFunction& fitness, int trials, std::uint64_t seed,
                                   const DslLimits& limits);
 
+/*
+{
+  "責務": {
+    "tune_constants_random_search": "式の定数を一様乱数で繰り返し置き換えて調整する（定数だけを変え、改善した候補だけを受け入れる）"
+  },
+  "処理": [
+    "1: 元の式の適応度を求める",
+    "2: 定数の1つを一様乱数の値に置き換えた候補を作る",
+    "3: 検査を通り、適応度が厳密に上がった候補だけを採用する",
+    "4: trials 回繰り返す"
+  ],
+  "引数": {
+    "program": "元の式",
+    "fitness": "適応度",
+    "trials": "試す回数",
+    "seed": "乱数の種",
+    "limits": "式の検査の上限"
+  },
+  "戻り値": {
+    "best": "調整後の式（改善が無ければ元の式）"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+[[nodiscard]] Node tune_constants_random_search(const Node& program, const FitnessFunction& fitness, int trials,
+                                                std::uint64_t seed, const DslLimits& limits);
+
 } // namespace kadoka::evaluation_program

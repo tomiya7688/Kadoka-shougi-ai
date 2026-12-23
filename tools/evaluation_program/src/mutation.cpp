@@ -442,6 +442,47 @@ Node mutate_coefficient(const Node& root, SplitMix64& rng) {
 /*
 {
   "責務": {
+    "mutate_constant_random": "式の定数の1つを、±kRandomConstantLimit の一様乱数で置き換える（定数のランダム探索の候補）"
+  },
+  "処理": [
+    "1: 定数の節点を数える",
+    "2: 一様に1つ選ぶ",
+    "3: -kRandomConstantLimit から kRandomConstantLimit の一様乱数に置き換える"
+  ],
+  "引数": {
+    "root": "元の式",
+    "rng": "乱数器"
+  },
+  "戻り値": {
+    "child": "変えた式。定数が無ければ元の式と同じ"
+  },
+  "副作用": [
+    "rng の内部状態を進める"
+  ],
+  "エラー": {}
+}
+*/
+Node mutate_constant_random(const Node& root, SplitMix64& rng) {
+    std::vector<const Node*> nodes;
+    pre_order(root, nodes);
+    std::vector<std::size_t> constants;
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        if (nodes[i]->op == Op::Const)
+            constants.push_back(i);
+    }
+    if (constants.empty())
+        return root;
+
+    Node child = root;
+    Node* target = node_at(child, constants[static_cast<std::size_t>(rng.below(constants.size()))]);
+    const auto span = static_cast<std::uint64_t>(2 * kRandomConstantLimit + 1);
+    target->value = static_cast<std::int64_t>(rng.below(span)) - kRandomConstantLimit;
+    return child;
+}
+
+/*
+{
+  "責務": {
     "mutate_structure": "式の1つの部分木を、同じ型のランダムな部分木に差し替える（構造変異）"
   },
   "処理": [

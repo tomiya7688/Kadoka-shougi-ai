@@ -206,6 +206,31 @@ struct Provenance {
 /*
 {
   "責務": {
+    "mutate_constant_random": "式の定数の1つを、±kRandomConstantLimit の一様乱数で置き換える（定数のランダム探索の候補）"
+  },
+  "処理": [
+    "1: 定数の節点を数える",
+    "2: 一様に1つ選ぶ",
+    "3: -kRandomConstantLimit から kRandomConstantLimit の一様乱数に置き換える"
+  ],
+  "引数": {
+    "root": "元の式",
+    "rng": "乱数器"
+  },
+  "戻り値": {
+    "child": "変えた式。定数が無ければ元の式と同じ"
+  },
+  "副作用": [
+    "rng の内部状態を進める"
+  ],
+  "エラー": {}
+}
+*/
+[[nodiscard]] Node mutate_constant_random(const Node& root, SplitMix64& rng);
+
+/*
+{
+  "責務": {
     "mutate_structure": "式の1つの部分木を、同じ型のランダムな部分木に差し替える（構造変異）"
   },
   "処理": [
