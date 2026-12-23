@@ -1211,6 +1211,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
+# { 責務: [kadoka_shogi_multi_sample_deliberation: 独立サンプルの候補手を一致度と分散で評価し、再評価値で候補手を選ぶ（#257）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_multi_sample_deliberation tools/multi_sample_deliberation/src/multi_sample_deliberation.cpp)
+
+target_include_directories(kadoka_shogi_multi_sample_deliberation
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/multi_sample_deliberation/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_multi_sample_deliberation_test: 多数決に頼らない選択、一致度と分散による confidence、稀な代替、search seeds、不正入力の拒否を検証する], 依存: [kadoka_shogi_multi_sample_deliberation] }
+  add_executable(kadoka_multi_sample_deliberation_test tests/multi_sample_deliberation_test.cpp)
+  target_link_libraries(kadoka_multi_sample_deliberation_test PRIVATE kadoka_shogi_multi_sample_deliberation)
+  add_test(NAME kadoka_multi_sample_deliberation_test COMMAND kadoka_multi_sample_deliberation_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
 add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
                              tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)

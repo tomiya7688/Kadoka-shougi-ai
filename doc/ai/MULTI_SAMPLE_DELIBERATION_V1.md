@@ -1,0 +1,64 @@
+# Multi-sample Deliberation v1
+
+- 状態: v1 仕様（候補手の集計と選択まで実装。サンプル生成と探索・value モデルへの接続は未実装）
+- 最終確認日: 2026-12-23
+- 関連: [#257](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/257)（親 #205）、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
+
+## 要約
+
+独立に生成した複数の候補手と、そのサンプル自身の評価 trajectory を受け取り、一致度と分散から confidence を求めます。最終的な候補手は多数決では選びません。候補手ごとに value モデルまたは探索で再評価し、再評価値が最も高い手を選びます。得票の多い手が再評価で負ければ、その手は選ばれません。稀な代替と Full Engine 向けの search seeds も同じ集計から返します。
+
+## 目的と利用
+
+- candidate proposal: 再評価値の上位を候補手として返します。
+- uncertainty estimation: confidence と uncertainty を返します。Confidence Router（#213）の入力に使えます。
+- rare alternative discovery: 得票率が低いが再評価値が選択手に近い手を返します。
+- Full Engine への search seeds: 再評価値の上位 `seed_limit` 件を返します。
+
+実装は `kadoka::deliberation::deliberate` です。コードは `tools/multi_sample_deliberation/`、テストは `kadoka_multi_sample_deliberation_test` です。
+
+## 入力契約
+
+| 入力 | 内容 | 検証 |
+| ---- | ---- | ---- |
+| samples | 独立サンプル1件ごとの候補手（move）と、そのサンプルの評価値（value_cp、手番側から見て高いほど良い） | 空不可、move は空文字不可、value_cp は有限値 |
+| reevaluate | 候補手1つを value モデルまたは探索で評価し、cp を返す関数 | 空の関数は拒否、戻り値は有限値 |
+| options | seed_limit（1以上）、rare_share_threshold（0以上1以下）、rare_margin_cp（0以上）、spread_scale_cp（正） | 範囲外は拒否 |
+
+再評価は必須です。`reevaluate` が無い場合、または候補手の再評価値が有限でない場合は `std::invalid_argument` を送出します。再評価値を欠いたまま多数決へ戻すことはしません。
+
+## 選択規則
+
+1. 候補手名で集計し、得票数、評価値の平均、評価値の母標準偏差（spread_cp）を求めます。
+2. 候補手ごとに `reevaluate` を1回呼びます。
+3. 再評価値の降順、得票数の降順、候補手名の昇順で並べます。
+4. 先頭を選択手とします。同じ入力からは同じ結果になります。
+
+## confidence
+
+- agreement_rate = 選択手の得票数 / サンプル総数
+- spread_confidence = 1 / (1 + spread_cp / spread_scale_cp)
+- confidence = (agreement_rate + spread_confidence) / 2
+- uncertainty = 1 - confidence
+
+一致度と分散を等重みで平均します。これは CONFIDENCE_SCORER_V1 の「指標の単純平均」と同じ考え方です。spread_scale_cp の既定値は 100 cp です。これは CONFIDENCE_SCORER_V1 の候補差の基準（gap / (gap + 100)）に揃えた値です。
+
+## 稀な代替と search seeds
+
+- 稀な代替: 選択手以外で、得票率が rare_share_threshold 未満かつ再評価値が「選択手の再評価値 - rare_margin_cp」以上の候補手です。既定値は得票率 0.25 未満（サンプルの4分の1未満）と 50 cp です。
+- search seeds: 候補手の並び順の先頭 seed_limit 件です。既定値は 3 件です。
+
+既定値は v1 の基準値です。学習品質や対局成績で検証した閾値ではありません。変更する場合は、この文書とテストを同時に更新します。
+
+## 未実装（依存先）
+
+- 確率的 policy / model からの独立サンプル生成: 未実装（依存: stochastic policy または model の推論 API）。現在の入力は呼び出し側が作ったサンプルです。
+- value モデルまたは探索による `reevaluate` の接続: 未実装（依存: Full Engine の探索 API と value モデル）。現在は関数を注入する形です。
+- Full Engine の探索への search seeds の投入: 未実装（依存: Full Engine の探索 API）。
+- Confidence Router（#213）への uncertainty の接続: 未実装（依存: #213）。
+- 対局成績による効果の検証: 未実装（依存: 対局基盤での比較実験）。
+
+## 完了確認
+
+- kadoka_multi_sample_deliberation_test は、多数決に頼らない選択、一致度と分散による confidence の値、稀な代替、search seeds の上限と順序、同点の決め方、不正入力と再評価欠損の拒否を検査します。
+- kadoka_shogi_multi_sample_deliberation は通常のC++ビルドへ含まれます。
