@@ -1272,3 +1272,14 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_gumbel_search: Gumbel AlphaZero/MuZero の根の policy improvement（Gumbel top-k・Sequential Halving・補完価値）の純粋アルゴリズムを提供する（Issue #232）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_gumbel_search tools/gumbel_search/src/gumbel_search.cpp)
+target_include_directories(kadoka_shogi_gumbel_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/gumbel_search/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_gumbel_search_test: Gumbel雑音の決定性・top-k・Sequential Halving の計画・混合価値・少予算での選択・予算上限と登録を検証する], 依存: [kadoka_shogi_gumbel_search] }
+  add_executable(kadoka_gumbel_search_test tests/gumbel_search_test.cpp)
+  target_link_libraries(kadoka_gumbel_search_test PRIVATE kadoka_shogi_gumbel_search)
+  add_test(NAME kadoka_gumbel_search_test COMMAND kadoka_gumbel_search_test)
+endif()
