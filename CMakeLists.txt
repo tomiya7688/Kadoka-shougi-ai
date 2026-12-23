@@ -1230,6 +1230,15 @@ endif()
 
 # { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
 target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
+# { 責務: [kadoka_shogi_tsumeru_threat: つめるやつの必至・詰めろの判定ラベル、証明と推定の区別、相手の応手の分類を提供する（探索本体は未実装。依存: #191）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_tsumeru_threat tools/tsumeru_yatsu/src/threat_labels.cpp)
+target_include_directories(kadoka_shogi_tsumeru_threat PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru_yatsu/include)
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tsumeru_threat_test: 必至・詰めろの判定ラベルの名前、証明の要否、証明と推定の区別、fixture の網羅要件を検証する], 依存: [kadoka_shogi_tsumeru_threat] }
+  add_executable(kadoka_tsumeru_threat_test tests/tsumeru_threat_labels_test.cpp)
+  target_link_libraries(kadoka_tsumeru_threat_test PRIVATE kadoka_shogi_tsumeru_threat)
+  add_test(NAME kadoka_tsumeru_threat_test COMMAND kadoka_tsumeru_threat_test)
+endif()
 # { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_mei_promotion tools/mei_promotion/src/mei_promotion.cpp)
 
