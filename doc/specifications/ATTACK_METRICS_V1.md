@@ -17,17 +17,17 @@
 
 ## 指標の定義
 
-| 指標 | 定義 | 分母が 0 のとき |
-| --- | --- | --- |
-| 勝ち切り率 `win_conversion_rate` | 勝ちが独立に確認された局面で勝ち切った件数 ÷ 勝ちが確認された局面の件数 | nullopt |
-| 勝ち切り率の区間 `win_conversion_ci95` | 上の割合の 95% Wilson 区間（z = 1.959963984540054） | nullopt |
-| unknown の別集計 `known_win_unknown_count` | 勝ちが確認された局面で結果が unknown の件数（分母には入り、分子には入らない） | 0 件 |
-| 詰み発見率 `mate_detection_rate` | 詰みが真の記録のうち、詰みと主張した割合 | nullopt |
-| 詰み正答率 `mate_accuracy` | 真偽が確認できた記録のうち、主張と真偽が一致した割合 | nullopt |
-| 誤証明率 `false_proof_rate` | 詰みと主張し真偽が確認できた記録のうち、実際は詰みでない割合 | nullopt |
-| 攻撃失敗率 `attack_failure_rate` | 負けと引き分けの件数 ÷ 全件数 | nullopt |
-| 寄せ手数 `mean_win_plies` | 勝った記録の手数の平均 | nullopt |
-| 探索コスト `mean_nodes` / `mean_time_ms` | 1 件あたりの探索ノード数と時間の平均 | nullopt |
+| 指標                                     | 定義                                          | 分母が 0 のとき |
+| -------------------------------------- | ------------------------------------------- | --------- |
+| 勝ち切り率 `win_conversion_rate`            | 勝ちが独立に確認された局面で勝ち切った件数 ÷ 勝ちが確認された局面の件数       | nullopt   |
+| 勝ち切り率の区間 `win_conversion_ci95`         | 上の割合の 95% Wilson 区間（z = 1.959963984540054）  | nullopt   |
+| unknown の別集計 `known_win_unknown_count` | 勝ちが確認された局面で結果が unknown の件数（分母には入り、分子には入らない） | 0 件       |
+| 詰み発見率 `mate_detection_rate`            | 詰みが真の記録のうち、詰みと主張した割合                        | nullopt   |
+| 詰み正答率 `mate_accuracy`                  | 真偽が確認できた記録のうち、主張と真偽が一致した割合                  | nullopt   |
+| 誤証明率 `false_proof_rate`                | 詰みと主張し真偽が確認できた記録のうち、実際は詰みでない割合              | nullopt   |
+| 攻撃失敗率 `attack_failure_rate`            | 負けと引き分けの件数 ÷ 全件数                            | nullopt   |
+| 寄せ手数 `mean_win_plies`                  | 勝った記録の手数の平均                                 | nullopt   |
+| 探索コスト `mean_nodes` / `mean_time_ms`    | 1 件あたりの探索ノード数と時間の平均                         | nullopt   |
 
 寄せ成功数は、勝った記録の件数 `win_count` で表します。
 
