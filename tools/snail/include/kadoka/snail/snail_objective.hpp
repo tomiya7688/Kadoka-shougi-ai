@@ -1,10 +1,12 @@
 #pragma once
 
-// {
-//   "責務": "ゆっくりこっくりカタツムリ（Issue #344）の目的関数・報酬・遅延分類・進展制約・有利維持・知識消耗・反実仮想ラベルを純粋関数として提供する",
-//   "依存": ["kadoka_shogi_core（局面・合法手・千日手判定）", "標準ライブラリ"],
-//   "補足": ["数値の既定値はすべて暫定値であり #344 で実測により調整する"]
-// }
+/*
+{
+  "責務": "ゆっくりこっくりカタツムリ（Issue #344）の目的関数・報酬・遅延分類・進展制約・有利維持・知識消耗・反事実ラベルを純粋関数として提供する",
+  "依存": ["kadoka_shogi_core（局面・合法手・千日手判定）", "標準ライブラリ"],
+  "補足": ["数値の既定値は #344 で実測して決める。既存の類似実装の桁に合わせる"]
+}
+*/
 
 #include "kadoka/position.hpp"
 
@@ -102,18 +104,19 @@ struct TermMask {
 
 /*
 {
-  "責務": "Snail の調整値を保持する。すべて暫定値（#344）",
+  "責務": "Snail の調整値を保持する。すべて既定値（#344 で実測して決める）",
   "フィールド": {
-    "epsilon_win_cp": "Pwin 代理（評価値 cp）で最大からこの幅までの手を候補にする。暫定 #344",
-    "alpha": "LongGameBonus の上限（0以上1未満。1以上だと負けとの差を逆転し得るため不可）。暫定 #344",
-    "tau_ply": "LongGameBonus の飽和の時定数（手数）。暫定 #344",
-    "advantage_max_drop_cp": "有利な局面で評価をこれ以上落とす手は AdvantageFloor で除外する。暫定 #344",
-    "draw_penalty": "引き分けの候補に与える長期化リスクの罰。暫定 #344",
-    "escape_weight": "Domain Escape の重み。暫定 #344",
-    "familiarity_weight": "Familiarity Decay の重み。暫定 #344",
-    "progress_decay": "進展がない手の bonus に掛ける係数（0以上1以下）。暫定 #344",
-    "progress_window": "進展を数える直近の手数。暫定 #344",
-    "progress_min_ratio": "直近の window で進展のある手の割合の下限。下回ると減衰する。暫定 #344",
+    "epsilon_win_cp": "Pwin 代理（評価値 cp）で最大からこの幅までの手を候補にする。既定値（#344 で実測して決める）",
+    "alpha": "LongGameBonus の上限（0以上1未満。1以上だと負けとの差を逆転し得るため不可）。既定値（#344 で実測して決める）",
+    "tau_ply": "LongGameBonus の飽和の時定数（手数）。既定値（#344 で実測して決める）",
+    "advantage_max_drop_cp": "有利な局面で評価をこれ以上落とす手は AdvantageFloor で除外する。既定値（#344 で実測して決める）",
+    "king_safety_max_drop": "有利な局面で手番側の玉の安全度（KingSafetyTerm の点数）がこれ以上下がる手は除外する。既定値は味方1枚分の30点（#344 で実測して決める）",
+    "draw_penalty": "引き分けの候補に与える長期化リスクの罰。既定値（#344 で実測して決める）",
+    "escape_weight": "Domain Escape の重み。既定値（#344 で実測して決める）",
+    "familiarity_weight": "Familiarity Decay の重み。既定値（#344 で実測して決める）",
+    "progress_decay": "進展がない手の bonus に掛ける係数（0以上1以下）。既定値（#344 で実測して決める）",
+    "progress_window": "進展を数える直近の手数。既定値（#344 で実測して決める）",
+    "progress_min_ratio": "直近の window で進展のある手の割合の下限。下回ると減衰する。既定値（#344 で実測して決める）",
     "terms": "有効な項"
   }
 }
@@ -123,6 +126,7 @@ struct SnailOptions {
     double alpha = 0.5;
     double tau_ply = 60.0;
     double advantage_max_drop_cp = 300.0;
+    int king_safety_max_drop = 30;
     double draw_penalty = 2.0;
     double escape_weight = 1.0;
     double familiarity_weight = 1.0;
@@ -138,7 +142,7 @@ struct SnailOptions {
   "引数": { "options": "確かめる設定" },
   "戻り値": { "なし": "範囲外なら例外" },
   "エラー": {
-    "std::invalid_argument": "alpha が0未満か1以上、tau_ply が正でない、progress_decay が0から1の範囲外、progress_min_ratio が0から1の範囲外、epsilon_win_cp・advantage_max_drop_cp・draw_penalty・重みが負"
+    "std::invalid_argument": "alpha が0未満か1以上、tau_ply が正でない、progress_decay が0から1の範囲外、progress_min_ratio が0から1の範囲外、epsilon_win_cp・advantage_max_drop_cp・draw_penalty・重み・king_safety_max_drop が負"
   }
 }
 */
@@ -184,7 +188,8 @@ void validate_options(const SnailOptions& options);
     "novel": "局面が履歴に無い（新規性がある）か",
     "escape": "相手の領域の親和性が下がった量（正なら離脱）",
     "familiarity_drop": "相手の知識の親和性が下がった量（正なら減衰）",
-    "mate_postponed": "詰みが見つかっているのに、この手が詰みを延期する手か"
+    "mate_postponed": "詰みが見つかっているのに、この手が詰みを延期する手か",
+    "king_safety_drop": "手番側の玉の安全度の低下量（KingSafetyTerm の点数。正なら低下。king_safety_drop 関数で求める）"
   }
 }
 */
@@ -198,6 +203,7 @@ struct CandidateFacts {
     double escape = 0.0;
     double familiarity_drop = 0.0;
     bool mate_postponed = false;
+    int king_safety_drop = 0;
 };
 
 /*
@@ -245,6 +251,23 @@ struct SelectionContext {
 }
 */
 [[nodiscard]] bool passes_advantage_floor(int root_cp, int child_cp, double max_drop_cp);
+
+/*
+{
+  "責務": "候補の手の前後で、手番側の玉の安全度がどれだけ下がったかを求める（Advantage Preservation の玉の監視）",
+  "処理": [
+    "KingSafetyTerm は手番側の視点の差（手番側の玉安全点 - 相手側の玉安全点）を返す",
+    "根局面の KingSafetyTerm と、候補局面（相手番）の KingSafetyTerm を足す",
+    "KingSafetyTerm は（手番側 - 相手側）の差なので、和が手番側の玉の安全度の低下量になる（相手側の変化は含む）"
+  ],
+  "引数": { "root": "根局面（手番側が指す前）", "child": "候補の手を指した後の局面" },
+  "戻り値": { "drop": "正なら手番側の玉の安全度が下がった量（点数）" },
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": ["味方の駒が玉の隣接8マスから1枚離れると 30 点下がる（KingSafetyTerm の既定の点数）"]
+}
+*/
+[[nodiscard]] int king_safety_drop(const shogi::Position& root, const shogi::Position& child);
 
 /*
 {
@@ -356,7 +379,7 @@ class OpponentKnowledgeModel {
 /*
 {
   "責務": "相手データが無い時に使う既定の知識モデル。すべて 0 を返す",
-  "補足": ["相手の領域・定跡のデータが無いため Domain Escape と Familiarity Decay は働かない（仮。#344 #16 #323）"]
+  "補足": ["相手の領域・定跡のデータが無いため Domain Escape と Familiarity Decay は働かない（#344 #16 #323 で接続する）"]
 }
 */
 class NeutralKnowledgeModel final : public OpponentKnowledgeModel {
@@ -447,7 +470,7 @@ class TableKnowledgeModel final : public OpponentKnowledgeModel {
     "record で系統・手数・結果の報酬を記録する",
     "weight は長い対局（long_threshold_ply 以上）の平均報酬が短い対局の平均以上なら 1、未満なら 0、データが片方でも無ければ 1 を返す"
   ],
-  "フィールド": { "stats_": "系統ごとの（長い対局の報酬合計, 件数, 短い対局の報酬合計, 件数）", "long_threshold_ply": "長い対局とみなす手数（暫定 #344）" },
+  "フィールド": { "stats_": "系統ごとの（長い対局の報酬合計, 件数, 短い対局の報酬合計, 件数）", "long_threshold_ply": "長い対局とみなす手数（既定値。#344 で実測して決める）" },
   "補足": ["学習型への置き換えは #16 の League データで行う（未実装）"]
 }
 */
@@ -483,7 +506,7 @@ class OpponentBenefitLedger {
         std::size_t short_count = 0;
     };
     std::map<std::string, Stats> stats_;
-    std::uint32_t long_threshold_ply_ = 80; // 暫定値 #344
+    std::uint32_t long_threshold_ply_ = 80; /* 既定値（#344 で実測して決める） */
 };
 
 /*
@@ -493,7 +516,7 @@ class OpponentBenefitLedger {
   "引数": {
     "snail_win_rate": "Snail の勝率",
     "baseline_win_rate": "基準の勝率",
-    "tolerance": "勝率の許容差（暫定 #344）",
+    "tolerance": "勝率の許容差（既定値。#344 で実測して決める）",
     "snail_useful_win_length": "Snail の有益な勝ちの平均手数",
     "baseline_useful_win_length": "基準の有益な勝ちの平均手数"
   },
@@ -505,4 +528,4 @@ class OpponentBenefitLedger {
 [[nodiscard]] bool passes_matched_win_gate(double snail_win_rate, double baseline_win_rate, double tolerance,
                                            double snail_useful_win_length, double baseline_useful_win_length);
 
-} // namespace kadoka::snail
+} /* namespace kadoka::snail */

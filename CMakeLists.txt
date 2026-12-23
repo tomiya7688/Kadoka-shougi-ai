@@ -446,7 +446,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
   add_test(NAME kadoka_pure_simulated_annealing_test COMMAND kadoka_pure_simulated_annealing_test)
 
-  # { 責務: [kadoka_snail_test: Snailの辞書式目的・ε窓・飽和bonus・Safe Delay・進展制約・有利維持・千日手・知識モデル・反実仮想ラベル・Engine合法性・Registry登録を検証する], 依存: [kadoka_shogi_snail] }
+  # { 責務: [kadoka_snail_test: Snailの辞書式目的・ε窓・飽和bonus・Safe Delay・進展制約・有利維持・千日手・知識モデル・反事実ラベル・Engine合法性・Registry登録を検証する], 依存: [kadoka_shogi_snail] }
   add_executable(kadoka_snail_test tests/snail_test.cpp)
   target_link_libraries(kadoka_snail_test PRIVATE kadoka_shogi_snail)
   add_test(NAME kadoka_snail_test COMMAND kadoka_snail_test)

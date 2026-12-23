@@ -1,15 +1,18 @@
 #pragma once
 
-// {
-//   "責務": "ゆっくりこっくりカタツムリの根手探索を Core の Engine として動かす。Registry 登録用の個体情報と Pure/Reference の variant を提供する",
-//   "依存": ["kadoka_shogi_core（合法手・千日手・終局）", "kadoka_shogi_alpha_beta（評価関数と詰み点）", "kadoka_shogi_best_manifest（競技個体）", "kadoka_shogi_snail（目的関数）"],
-//   "補足": ["Issue #344。相手データ（#16 #323）は未接続のため既定は NeutralKnowledgeModel"]
-// }
+/*
+{
+  "責務": "ゆっくりこっくりカタツムリの根手探索を Core の Engine として動かす。Registry 登録用の個体情報と Pure/Reference の variant を提供する",
+  "依存": ["kadoka_shogi_core（合法手・千日手・終局）", "kadoka_shogi_alpha_beta（評価関数と詰み点）", "kadoka_shogi_best_manifest（競技個体）", "kadoka_shogi_snail（目的関数）"],
+  "補足": ["Issue #344。相手データ（#16 #323）は未接続のため既定は NeutralKnowledgeModel"]
+}
+*/
 
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/snail/snail_objective.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -21,21 +24,23 @@ namespace kadoka::snail {
 {
   "責務": "Snail の探索設定を保持する",
   "フィールド": {
-    "objective": "目的関数の調整値（暫定 #344）",
+    "objective": "目的関数の調整値（既定値。#344 で実測して決める）",
     "variant": "公式AIの variant（有効な項を絞る）",
-    "minimax_depth": "根手の評価に使う固定深さ（暫定 #344）",
-    "default_node_limit": "node_limit が無い時のノード上限（暫定 #344）",
-    "knowledge": "相手の知識モデル。空なら NeutralKnowledgeModel"
+    "minimax_depth": "根手の評価に使う固定深さ（既定値。#344 で実測して決める）",
+    "default_node_limit": "node_limit が無い時のノード上限（既定値。#344 で実測して決める）",
+    "knowledge": "相手の知識モデル。空なら NeutralKnowledgeModel",
+    "cancel": "取り消しフラグ。空なら取り消しなし。立つと探索を打ち切り、完了した評価だけで選ぶ（stop=cancel）"
   },
-  "補足": ["有効な項は objective.terms と variant の積集合で決まる"]
+  "補足": ["有効な項は objective.terms と variant の積集合で決まる", "cancel が指す先は探索の呼び出し中に寿命が尽きないこと"]
 }
 */
 struct SnailEngineOptions {
     SnailOptions objective{};
     SnailVariant variant = SnailVariant::Full;
-    int minimax_depth = 2;                   // 暫定値 #344
-    std::int64_t default_node_limit = 20000; // 暫定値 #344
+    int minimax_depth = 2;                   /* 既定値（#344 で実測して決める） */
+    std::int64_t default_node_limit = 20000; /* 既定値（#344 で実測して決める） */
     std::shared_ptr<const OpponentKnowledgeModel> knowledge{};
+    const std::atomic<bool>* cancel = nullptr;
 };
 
 /*
@@ -141,4 +146,4 @@ class SnailEngine final : public shogi::Engine {
 */
 [[nodiscard]] best::Participant make_snail_participant(SnailVariant variant = SnailVariant::Full);
 
-} // namespace kadoka::snail
+} /* namespace kadoka::snail */

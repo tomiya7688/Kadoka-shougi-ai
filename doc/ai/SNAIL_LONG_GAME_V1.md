@@ -1,19 +1,19 @@
 # ゆっくりこっくりカタツムリ v1（Issue #344）
 
-- 状態: v1 実装（一部は外部依存のため未接続）
-- 最終確認日: 2026-12-20
+- 状態: v1 の依存なし部分を実装。相手データ・対局評価・league は未実装（依存は後述）
+- 最終確認日: 2026-12-23
 
 ## 要約
 
-勝率を第一に守ったまま、勝てる手の中で長期戦の価値が高い手を選ぶ公式AIです。Pwin の代理（評価値の窓）で候補を絞り、AdvantageFloor を満たす手の中から LongGameValue が最大の手を選びます。LongGameValue は、相手の領域からの離脱、相手の既知度の減衰、飽和する長さ報酬、進展の無い手の減衰、千日手・連続王手・詰みの延期の扱いで構成します。
+勝率を第一に守ったまま、勝てる手の中で長期戦の価値が高い手を選ぶ公式AIです。評価値の窓（Pwin の代理）で候補を絞り、AdvantageFloor（評価値の床と玉の安全度）を満たす手の中から LongGameValue が最大の手を選びます。LongGameValue は、相手の領域からの離脱、相手の既知度の減衰、飽和する長さ報酬、進展の無い手の減衰で構成します。
 
-相手のデータ（領域の親和性、定跡の既知度）は #16 と #323 で接続するため、v1 の既定は相手データを持たない `NeutralKnowledgeModel`（すべて 0）です。このため Domain Escape と Familiarity Decay は機構として実装しましたが、実効果は相手データの接続後に出ます。
+相手の領域の親和性と定跡の既知度は、#16 と #323 で接続します。接続するまでの既定は相手データを持たない `NeutralKnowledgeModel`（すべて 0）です。このため Domain Escape と Familiarity Decay は機構として実装済みですが、効果が出るのは相手データの接続後です。
 
 ## 実装の場所
 
 | 役割 | ファイル |
 | --- | --- |
-| 目的関数・遅延分類・進展・有利維持・反実仮想・知識モデル | `tools/snail/include/kadoka/snail/snail_objective.hpp`、`tools/snail/src/snail_objective.cpp` |
+| 目的関数・遅延分類・進展・有利維持・玉の監視・反事実・知識モデル | `tools/snail/include/kadoka/snail/snail_objective.hpp`、`tools/snail/src/snail_objective.cpp` |
 | 根手探索 Engine・variant・Registry 個体 | `tools/snail/include/kadoka/snail/snail_engine.hpp`、`tools/snail/src/snail_engine.cpp` |
 | テスト | `tests/snail_test.cpp`（`kadoka_snail_test`） |
 | CMake | `kadoka_shogi_snail`（ライブラリ）と `kadoka_snail_test`（テスト） |
@@ -23,21 +23,21 @@
 ```
 Primary:   Pwin の代理（手番側の評価値 score_cp）が最大から epsilon_win_cp 以内の手を候補 C とする
 Secondary: C の中で AdvantageFloor を満たす手から LongGameValue が最大の手を選ぶ
-同点:      score_cp が大きい方、次に合法手の位置が小さい方
+同点:      LongGameValue が同じなら score_cp が大きい方、次に合法手の位置が小さい方
 ```
 
-Pwin は確率ではなく、固定深さ minimax の material 評価値で代用します（仮。#344）。このため `epsilon_win_cp` は cp 単位です。
+Pwin は確率ではなく、固定深さ minimax の material 評価値で代用します（#344）。このため `epsilon_win_cp` は cp 単位です。WDL の確率モデルは学習データが無いため使いません。
 
 ## 報酬
 
 ```
-勝ち:   R = 1 + LongGameBonus(ply)
+勝ち:   R = 1 + LongGameBonus(terminal_ply)
 引き分け: R = 0
 負け:   R = -1
 LongGameBonus(ply) = alpha * (1 - exp(-ply / tau_ply))   （0 以上 alpha 未満）
 ```
 
-`alpha` は 1 未満に制限します（検証して拒否）。これで bonus が負けとの差を逆転しません。既定値 `alpha = 0.5`、`tau_ply = 60` は仮です（#344）。
+`alpha` は 1 未満に制限します（検証して拒否）。これで bonus が負けとの差を逆転しません。
 
 ## LongGameValue
 
@@ -66,15 +66,18 @@ LongGameValue = escape_weight * escape
 ## 制約
 
 - Progress Constraint: 候補が新規局面・領域離脱・既知度減衰のいずれも満たさない時、bonus に `progress_decay` を掛けます。window 単位では直近 `progress_window` 手の新規局面割合が `progress_min_ratio` 未満なら同じ係数を掛けます。
-- AdvantageFloor: 根の評価値が正の時、候補の評価値が `根 - advantage_max_drop_cp` 未満なら除外します。全部除外される時は C のまま使います（安全側）。`+1000 を +50` の手は除外されます。
+- AdvantageFloor（評価値）: 根の評価値が正の時、候補の評価値が `根 - advantage_max_drop_cp` 未満なら除外します。
+- AdvantageFloor（玉の安全度）: 根の評価値が正の時、候補の手の前後で手番側の玉の安全度が `king_safety_max_drop` を超えて下がる手を除外します。玉の安全度は既存の `KingSafetyTerm`（味方の駒1枚につき 30 点）を使い、`king_safety_drop` で求めます。
+- 全部が除外される時は、評価値の窓 C のまま使います（安全側）。
 - 千日手・連続王手: Core の `adjudicate_repetition` で判定します。引き分けの手は、引き分けでない手があれば候補から外します。連続王手で手番側が負ける手は、他に手があれば外します。
 - 合法手・終局・千日手は Core のみを使い、独自の生成をしません。
 
-## 予算と合法 fallback
+## 予算・取り消しと合法 fallback
 
-- ノード上限（既定 20000、仮 #344）と時間上限を両方見ます。
-- 予算切れの時は、完了した根手の評価だけで選びます。評価が1つも無い時は合法手の先頭を返します。
-- `stop=budget_exhausted` と `stop=fallback` を `info` に出します。
+- ノード上限（既定 20000。`pure_simulated_annealing` の既定と `population` の対局の値に揃えた。#344）と時間上限を両方見ます。
+- 取り消しフラグ `cancel` が立つと打ち切ります。
+- 予算切れ・取り消しの時は、完了した根手の評価だけで選びます。評価が1つも無い時は合法手の先頭を返します。
+- `info` に `stop=completed`、`stop=budget_exhausted`、`stop=cancel`、`stop=fallback reason=...` を出します。
 
 ## Pure / Reference
 
@@ -88,28 +91,48 @@ LongGameValue = escape_weight * escape
 | `pure_familiarity_decay_v1` | 既知度の減衰のみ |
 | `pure_safe_delay_v1` | 遅延分類のみ |
 
-対局による比較（matched WinRate）は未実施です（後述）。
+## 既定値の決め方（#344）
+
+既定値は、実測して決めるまでの初期値です。値は設定で変えられ、変えると個体の `search_config_hash` と ID も変わります。
+
+| 項目 | 既定値 | 理由 | 確定に必要な測定 |
+| --- | --- | --- | --- |
+| `default_node_limit` | 20000 | `pure_simulated_annealing` の既定と `population` の対局の値に揃えた（#344） | 同一条件の対局での時間と勝率 |
+| `alpha` | 0.5 | 1 未満が必須。0.5 は負けとの差を十分に残す値（#344） | 勝率を保った長さの分布 |
+| `tau_ply` | 60 | 飽和の時定数（#344） | 勝ち局の手数分布 |
+| `epsilon_win_cp` | 50 | 評価値の窓（#344） | 同条件の勝率差 |
+| `advantage_max_drop_cp` | 300 | 有利の床（#344） | 有利局面の評価の推移 |
+| `king_safety_max_drop` | 30 | 味方1枚分（`KingSafetyTerm` の点数）（#344） | 玉の安全度の低下と敗着の関係 |
+| `draw_penalty` | 2.0 | 引き分けの罰（#344） | 引き分け率 |
+| `escape_weight` / `familiarity_weight` | 1.0 | 項の重み（#344） | 相手データ接続後の効果 |
+| `progress_decay` / `progress_window` / `progress_min_ratio` | 0.5 / 8 / 0.25 | 進展の判定（#344） | 千日手率と進展比 |
+| `minimax_depth` | 2 | 根手の評価の深さ（#344） | 時間と勝率 |
+| `long_threshold_ply` | 80 | 長い対局の境目（#344） | 勝ち局の手数分布 |
 
 ## 完了条件の状態
 
-| 完了条件 | 状態 | 根拠 |
+| 完了条件 | 状態 | 根拠・依存 |
 | --- | --- | --- |
-| Lexicographic long-game objective | 達成 | `select_snail_move` |
-| LongGameValue | 達成 | `long_game_value` |
-| Domain Escape Model | 部分 | 機構と `escape` 項は実装。相手データ未接続（#16 #323） |
-| Familiarity Decay | 部分 | 機構と `familiarity_drop` 項は実装。相手データ未接続（#16 #323） |
-| Safe Delay classifier | 達成 | `classify_delay` |
-| Progress Constraint | 達成 | 候補単位と window 単位の減衰 |
-| draw/repetition control | 達成 | Core の千日手判定、引き分けの罰、連続王手の除外 |
-| Advantage Preservation | 部分 | 評価値の床のみ。玉の安全度と戦術安全は未監視 |
-| Opponent Knowledge Exhaustion | 部分 | `knowledge_exhaustion` は実装。値の供給は相手データ待ち |
-| opponent adaptation model | 部分 | 系統ごとの 0/1 の重み（`OpponentBenefitLedger`）。学習型は未実装 |
-| specialist escape benchmark | 部分 | matched WinRate の判定関数のみ。専門AI #338〜#342 が未実装のため対局は未実施 |
-| counterfactual relabel | 部分 | 教師の選択関数 `relabel_counterfactual` のみ。データセット生成は未実装 |
-| Pure/Reference | 達成（登録） | variant と4個の Pure 個体。対局比較は未実施 |
-| #323 long-game dashboard | 未達 | #323 の GUI が未実装のため接続先が無い |
-| #343 symmetric benchmark | 未達 | #343（特急レモン号）が未実装のため対称実験の相手が無い |
-| #16 escape Expert integration | 未達 | #16 の League Memory Expert が未実装のため接続先が無い |
+| Lexicographic long-game objective | 実装済み | `select_snail_move` |
+| LongGameValue | 実装済み | `long_game_value` |
+| Domain Escape Model | 機構のみ実装 | `escape` 項。相手データは未実装（依存: #16 #323） |
+| Familiarity Decay | 機構のみ実装 | `familiarity_drop` 項。相手データは未実装（依存: #16 #323） |
+| Safe Delay classifier | 実装済み | `classify_delay` |
+| Progress Constraint | 実装済み | 候補単位と window 単位の減衰 |
+| draw/repetition control | 実装済み | Core の千日手判定、引き分けの罰、連続王手の除外 |
+| Advantage Preservation | 実装済み（評価値・玉の安全度）。戦術安全は未実装（依存: 戦術安全の指標の定義。#344） | `passes_advantage_floor`、`king_safety_drop` |
+| Opponent Knowledge Exhaustion | 機構のみ実装 | `knowledge_exhaustion`。値の供給は未実装（依存: #16 #323） |
+| opponent adaptation model | 0/1 の重みのみ実装 | `OpponentBenefitLedger`。学習型は未実装（依存: #16 の League データ） |
+| specialist escape benchmark | 判定関数のみ実装 | `passes_matched_win_gate`。対局は未実装（依存: 専門AI #338〜#342、league 対局ハーネス） |
+| counterfactual relabel | 選択関数のみ実装 | `relabel_counterfactual`。データセット生成は未実装（依存: 対局データ、#16） |
+| Pure/Reference | 登録のみ実装 | variant と4個の Pure 個体。対局比較は未実装（依存: league 対局ハーネス） |
+| #323 long-game dashboard | 未実装 | 依存: #323 の GUI |
+| #343 symmetric benchmark | 未実装 | 依存: #343（特急レモン号）の実装 |
+| #16 escape Expert integration | 未実装 | 依存: #16 の League Memory Expert |
+
+## 試験
+
+`kadoka_snail_test` で次を検証します。報酬の順序と飽和、窓の辞書式、玉の安全度の監視、同点（score_cp、位置）、Safe Delay、Progress、評価値の床、千日手と引き分けの除外、空候補と全除外、variant、反事実、知識モデル、matched WinRate の判定、合法性と予算切れ、取り消し、先後反転での評価の対称性、決定性と Registry。
 
 ## 退けた案
 
@@ -117,7 +140,4 @@ LongGameValue = escape_weight * escape
 - bonus を `ply` 直線で与える案: 無限長化と、無意味な手待ちの助長を招くため退けました。飽和関数と遅延分類を使います。
 - Useless Delay に負の値を与える案: 本文が「bonus を与えない」と定めるため、0 とします。
 - 相手の既知度を手数で減らす案: 本文が「時間で消費するのではなく局面遷移で適用不能にする」と定めるため、局面単位の差分で測ります。
-
-## 仮の値（#344）
-
-`epsilon_win_cp`、`alpha`、`tau_ply`、`advantage_max_drop_cp`、`draw_penalty`、`escape_weight`、`familiarity_weight`、`progress_decay`、`progress_window`、`progress_min_ratio`、`minimax_depth`、`default_node_limit`、`long_threshold_ply` は仮です。実測後に決めます。設定を変えたら個体の `search_config_hash` と ID も変わります。
+- 玉の安全度を独自の数え方で測る案: 既存の `KingSafetyTerm` と点数を揃えるため、既存の項を使います。

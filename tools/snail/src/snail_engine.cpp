@@ -5,6 +5,7 @@
 #include "kadoka/repetition.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -19,39 +20,51 @@ namespace kadoka::snail {
 
 namespace {
 
-// 時間上限を確認する間隔（ノード数）。時刻の取得を毎ノードでは行わない
+/* 時間上限を確認する間隔（ノード数）。時刻の取得を毎ノードでは行わない */
 constexpr std::uint64_t kClockCheckInterval = 256;
 
-// {
-//   "責務": "1回の根手探索で使うノード数と時間の上限を保持する",
-//   "フィールド": {
-//     "node_limit": "ノード数の上限",
-//     "nodes": "使ったノード数",
-//     "deadline": "時間上限の時刻（空なら時間制限なし）",
-//     "exhausted": "上限に達したか"
-//   }
-// }
+/*
+{
+  "責務": "1回の根手探索で使うノード数と時間の上限を保持する",
+  "フィールド": {
+    "node_limit": "ノード数の上限",
+    "nodes": "使ったノード数",
+    "deadline": "時間上限の時刻（空なら時間制限なし）",
+    "exhausted": "上限に達したか"
+  }
+}
+*/
 struct SearchBudget {
     std::uint64_t node_limit = 0;
     std::uint64_t nodes = 0;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
+    const std::atomic<bool>* cancel = nullptr;
     bool exhausted = false;
+    bool cancelled = false;
 };
 
-// {
-//   "責務": "固定深さの minimax で局面の手番側の評価を求める（αβ剪定なし）",
-//   "処理": [
-//     "上限に達していれば打ち切る",
-//     "ノードを数え、時間上限を定期的に確かめる",
-//     "合法手が無ければ詰み点、深さ0なら評価関数の値",
-//     "子の値の最大を返す"
-//   ],
-//   "引数": { "position": "局面", "depth": "残りの深さ", "ply": "根からの手数", "evaluator": "評価関数", "budget": "予算" },
-//   "戻り値": { "score": "手番側の視点の評価値。予算切れの時は budget.exhausted を見る" }
-// }
+/*
+{
+  "責務": "固定深さの minimax で局面の手番側の評価を求める（αβ剪定なし）",
+  "処理": [
+    "上限に達していれば打ち切る",
+    "ノードを数え、時間上限を定期的に確かめる",
+    "合法手が無ければ詰み点、深さ0なら評価関数の値",
+    "子の値の最大を返す"
+  ],
+  "引数": { "position": "局面", "depth": "残りの深さ", "ply": "根からの手数", "evaluator": "評価関数", "budget": "予算" },
+  "戻り値": { "score": "手番側の視点の評価値。予算切れの時は budget.exhausted を見る" }
+}
+*/
 int negamax(const shogi::Position& position, int depth, int ply, const alpha_beta::Evaluator& evaluator,
             SearchBudget& budget) {
     if (budget.exhausted) {
+        return 0;
+    }
+    /* 取り消しフラグが立っていれば、予算切れと同じく打ち切る（完了した評価だけで選ぶ） */
+    if (budget.cancel != nullptr && budget.cancel->load()) {
+        budget.cancelled = true;
+        budget.exhausted = true;
         return 0;
     }
     if (budget.nodes >= budget.node_limit) {
@@ -85,16 +98,18 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
     return best;
 }
 
-// {
-//   "責務": "履歴の進展比から window の係数を求める（Progress Constraint）",
-//   "処理": [
-//     "進展を見ない設定、または履歴が2未満なら 1",
-//     "直近 progress_window 手の局面のうち、履歴に無い（新規の）局面の割合を求める",
-//     "割合が progress_min_ratio 以上なら 1、未満なら progress_decay"
-//   ],
-//   "引数": { "history": "履歴（末尾が根局面）", "options": "調整値" },
-//   "戻り値": { "factor": "0以上1以下の係数" }
-// }
+/*
+{
+  "責務": "履歴の進展比から window の係数を求める（Progress Constraint）",
+  "処理": [
+    "進展を見ない設定、または履歴が2未満なら 1",
+    "直近 progress_window 手の局面のうち、履歴に無い（新規の）局面の割合を求める",
+    "割合が progress_min_ratio 以上なら 1、未満なら progress_decay"
+  ],
+  "引数": { "history": "履歴（末尾が根局面）", "options": "調整値" },
+  "戻り値": { "factor": "0以上1以下の係数" }
+}
+*/
 double window_progress_factor(const std::vector<shogi::Position>& history, const SnailOptions& options) {
     if (!options.terms.progress || history.size() < 2 || options.progress_window == 0) {
         return 1.0;
@@ -114,11 +129,13 @@ double window_progress_factor(const std::vector<shogi::Position>& history, const
     return ratio >= options.progress_min_ratio ? 1.0 : options.progress_decay;
 }
 
-// {
-//   "責務": "variant の項の組と設定の項の組の積集合を作る",
-//   "引数": { "objective": "目的関数の設定", "variant": "公式AIの variant" },
-//   "戻り値": { "objective": "有効な項だけを残した設定" }
-// }
+/*
+{
+  "責務": "variant の項の組と設定の項の組の積集合を作る",
+  "引数": { "objective": "目的関数の設定", "variant": "公式AIの variant" },
+  "戻り値": { "objective": "有効な項だけを残した設定" }
+}
+*/
 SnailOptions effective_objective(SnailOptions objective, SnailVariant variant) {
     const TermMask mask = terms_for(variant);
     objective.terms.long_bonus = objective.terms.long_bonus && mask.long_bonus;
@@ -129,21 +146,25 @@ SnailOptions effective_objective(SnailOptions objective, SnailVariant variant) {
     return objective;
 }
 
-// {
-//   "責務": "既定の知識モデルを1つ用意する（空の指定の時に使う）",
-//   "戻り値": { "model": "NeutralKnowledgeModel の共有ポインタ" }
-// }
+/*
+{
+  "責務": "既定の知識モデルを1つ用意する（空の指定の時に使う）",
+  "戻り値": { "model": "NeutralKnowledgeModel の共有ポインタ" }
+}
+*/
 std::shared_ptr<const OpponentKnowledgeModel> default_knowledge() {
     return std::make_shared<NeutralKnowledgeModel>();
 }
 
-} // namespace
+} /* namespace */
 
-// {
-//   "責務": "variant に対応する Registry ID を返す",
-//   "引数": { "variant": "公式AIの variant" },
-//   "戻り値": { "id": "Registry ID" }
-// }
+/*
+{
+  "責務": "variant に対応する Registry ID を返す",
+  "引数": { "variant": "公式AIの variant" },
+  "戻り値": { "id": "Registry ID" }
+}
+*/
 std::string_view snail_registry_id(SnailVariant variant) {
     switch (variant) {
     case SnailVariant::Full:
@@ -160,12 +181,14 @@ std::string_view snail_registry_id(SnailVariant variant) {
     return "snail_long_game_v1";
 }
 
-// {
-//   "責務": "探索の設定を保持して探索器を作る",
-//   "引数": { "options": "探索の設定" },
-//   "戻り値": { "engine": "作った探索器" },
-//   "エラー": { "std::invalid_argument": "目的関数の設定が範囲外、minimax_depth が1未満、default_node_limit が1未満" }
-// }
+/*
+{
+  "責務": "探索の設定を保持して探索器を作る",
+  "引数": { "options": "探索の設定" },
+  "戻り値": { "engine": "作った探索器" },
+  "エラー": { "std::invalid_argument": "目的関数の設定が範囲外、minimax_depth が1未満、default_node_limit が1未満" }
+}
+*/
 SnailEngine::SnailEngine(SnailEngineOptions options) : options_(std::move(options)) {
     validate_options(options_.objective);
     if (options_.minimax_depth < 1) {
@@ -180,36 +203,42 @@ SnailEngine::SnailEngine(SnailEngineOptions options) : options_(std::move(option
     objective_ = effective_objective(options_.objective, options_.variant);
 }
 
-// {
-//   "責務": "Engine の表示名（Registry ID）を返す",
-//   "戻り値": { "name": "variant に対応する Registry ID" }
-// }
+/*
+{
+  "責務": "Engine の表示名（Registry ID）を返す",
+  "戻り値": { "name": "variant に対応する Registry ID" }
+}
+*/
 std::string SnailEngine::name() const {
     return std::string(snail_registry_id(options_.variant));
 }
 
-// {
-//   "責務": "履歴なしで根手を選ぶ。履歴は局面1つとして扱う",
-//   "引数": { "position": "探索する局面（変更しない）", "limits": "探索の制限" },
-//   "戻り値": { "result": "合法手・評価値・ノード数・深さ・説明" }
-// }
+/*
+{
+  "責務": "履歴なしで根手を選ぶ。履歴は局面1つとして扱う",
+  "引数": { "position": "探索する局面（変更しない）", "limits": "探索の制限" },
+  "戻り値": { "result": "合法手・評価値・ノード数・深さ・説明" }
+}
+*/
 shogi::SearchResult SnailEngine::search(const shogi::Position& position, const shogi::SearchLimits& limits) {
     const std::vector<shogi::Position> history{position};
     return search(shogi::SearchRequest{position, limits, shogi::SearchHistoryView{history}});
 }
 
-// {
-//   "責務": "履歴つきで根手を選ぶ。千日手の判定と進展の判定に履歴を使う",
-//   "処理": [
-//     "合法手を生成する。無ければ詰みを返す",
-//     "各根手を minimax で評価し、千日手・連続王手・新規性・領域と知識の変化を調べる",
-//     "予算切れの時は完了した評価だけを使う",
-//     "select_snail_move で手を選ぶ。評価が無ければ最初の合法手を返す"
-//   ],
-//   "引数": { "request": "局面・制限・履歴" },
-//   "戻り値": { "result": "合法手・評価値・ノード数・深さ・説明" },
-//   "エラー": { "std::invalid_argument": "履歴の末尾が局面と一致しない" }
-// }
+/*
+{
+  "責務": "履歴つきで根手を選ぶ。千日手の判定と進展の判定に履歴を使う",
+  "処理": [
+    "合法手を生成する。無ければ詰みを返す",
+    "各根手を minimax で評価し、千日手・連続王手・新規性・領域と知識の変化を調べる",
+    "予算切れの時は完了した評価だけを使う",
+    "select_snail_move で手を選ぶ。評価が無ければ最初の合法手を返す"
+  ],
+  "引数": { "request": "局面・制限・履歴" },
+  "戻り値": { "result": "合法手・評価値・ノード数・深さ・説明" },
+  "エラー": { "std::invalid_argument": "履歴の末尾が局面と一致しない" }
+}
+*/
 shogi::SearchResult SnailEngine::search(const shogi::SearchRequest& request) {
     const shogi::Position& root = request.position;
     shogi::SearchResult out;
@@ -235,6 +264,7 @@ shogi::SearchResult SnailEngine::search(const shogi::SearchRequest& request) {
     if (request.limits.time_limit) {
         budget.deadline = std::chrono::steady_clock::now() + *request.limits.time_limit;
     }
+    budget.cancel = options_.cancel;
     const alpha_beta::MaterialEvaluator evaluator;
     const OpponentKnowledgeModel& knowledge = *options_.knowledge;
     const int root_cp = evaluator.evaluate(root);
@@ -267,10 +297,11 @@ shogi::SearchResult SnailEngine::search(const shogi::SearchRequest& request) {
         });
         fact.escape = root_affinity - knowledge.affinity(child);
         fact.familiarity_drop = root_familiarity - knowledge.familiarity(child);
+        fact.king_safety_drop = king_safety_drop(root, child);
         facts.push_back(fact);
     }
 
-    // 詰みが見つかっているのに、詰みでない手を選ぶ手を延期扱いにする
+    /* 詰みが見つかっているのに、詰みでない手を選ぶ手を延期扱いにする */
     const bool mate_found = std::any_of(facts.begin(), facts.end(), [](const CandidateFacts& fact) {
         return fact.score_cp >= alpha_beta::kMateScore / 2;
     });
@@ -283,7 +314,7 @@ shogi::SearchResult SnailEngine::search(const shogi::SearchRequest& request) {
     const std::string id(snail_registry_id(options_.variant));
     const SelectionContext context{root.ply() + 1, window_progress_factor(history, objective_)};
     const std::optional<std::size_t> chosen = select_snail_move(facts, objective_, context);
-    const std::string stop = budget.exhausted ? "budget_exhausted" : "completed";
+    const std::string stop = budget.cancelled ? "cancel" : (budget.exhausted ? "budget_exhausted" : "completed");
     if (chosen) {
         const CandidateFacts& picked = facts[*chosen];
         out.best_move = root_moves[picked.index];
@@ -293,32 +324,36 @@ shogi::SearchResult SnailEngine::search(const shogi::SearchRequest& request) {
                    " window_factor=" + std::to_string(context.window_progress_factor) +
                    " pwin_proxy_cp=" + std::to_string(picked.score_cp);
     } else {
-        // 評価が1つも終わらなかった時は、合法手の先頭を返す（合法 fallback）
+        /* 評価が1つも終わらなかった時は、合法手の先頭を返す（合法 fallback） */
         out.best_move = root_moves.front();
         out.score_cp = 0;
-        out.info = id + " stop=fallback evaluated=0 of=" + std::to_string(root_moves.size());
+        out.info = id + " stop=fallback reason=" + stop + " evaluated=0 of=" + std::to_string(root_moves.size());
     }
     return out;
 }
 
-// {
-//   "責務": "履歴を使うことを示す",
-//   "戻り値": { "aware": "true" }
-// }
+/*
+{
+  "責務": "履歴を使うことを示す",
+  "戻り値": { "aware": "true" }
+}
+*/
 bool SnailEngine::history_aware() const {
     return true;
 }
 
-// {
-//   "責務": "Registry に登録する Snail の競技個体を作る",
-//   "処理": [
-//     "family と model_id に variant の Registry ID を入れ、種別 classical・層 raw にする",
-//     "目的関数の調整値と探索設定を search_config_hash に入れる",
-//     "orchestrator と時間設定の hash を作り、個体 ID を生成する"
-//   ],
-//   "引数": { "variant": "公式AIの variant" },
-//   "戻り値": { "participant": "設定 hash と ID を設定した個体" }
-// }
+/*
+{
+  "責務": "Registry に登録する Snail の競技個体を作る",
+  "処理": [
+    "family と model_id に variant の Registry ID を入れ、種別 classical・層 raw にする",
+    "目的関数の調整値と探索設定を search_config_hash に入れる",
+    "orchestrator と時間設定の hash を作り、個体 ID を生成する"
+  ],
+  "引数": { "variant": "公式AIの variant" },
+  "戻り値": { "participant": "設定 hash と ID を設定した個体" }
+}
+*/
 best::Participant make_snail_participant(SnailVariant variant) {
     const SnailEngineOptions defaults{};
     const SnailOptions objective = effective_objective(defaults.objective, variant);
@@ -356,4 +391,4 @@ best::Participant make_snail_participant(SnailVariant variant) {
     return participant;
 }
 
-} // namespace kadoka::snail
+} /* namespace kadoka::snail */
