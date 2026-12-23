@@ -264,6 +264,7 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 - テスト: `tests/pure_best_first_search_test.cpp`（合成木）、`tests/pure_best_first_core_test.cpp`（Core 局面と Registry）、`tests/pure_best_first_match_test.cpp`（固定条件の2局と αβ 基準との消費量比較）
 - 千日手判定: 経路末尾の局面の同一性 hash（盤面・持ち駒・手番）を履歴で前もって数え、4回未満の子では履歴全体の判定を省く差分判定（`incremental_repetition`、既定 true）。false で従来どおり子ごとに履歴全体で判定する
 - 既定値: 深さ上限 4、展開回数 2000 は暫定の preset（#482 の比較で見直す）
+- 監査（#540）: `SearchResult.depth` は設定上限から完全探索深度へ変えた。展開の最深・最大生成深度・評価数・終局数は `info` に書き、設定 hash に `incremental_repetition` を加えた。詳細と判断は [PURE_BEST_FIRST_AUDIT_V1.md](../ai/PURE_BEST_FIRST_AUDIT_V1.md) を正本とする（#540）
 
 ### 欠落リスト（担当が実装前に書く）
 

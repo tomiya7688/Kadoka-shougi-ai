@@ -102,14 +102,23 @@ struct Options {
 
 /*
 {
-  "責務": { "SearchOutcome": "探索の結果（最善手・根視点の値・消費量・停止理由）を保持する" },
+  "責務": { "SearchOutcome": "探索の結果（最善手・根視点の値・消費量・到達深度・停止理由）を保持する" },
   "フィールド": {
     "best_move": "最善手。根に合法手が無ければ空",
     "value": "最善手の根視点の評価値",
-    "expansions": "実行した葉の展開回数",
-    "nodes_created": "作成したノード数（根の子を含む）",
+    "expansions": "実際に子を作った葉の展開回数（合法手が無く閉じた葉は含めない）",
+    "nodes_created": "作成したノード数（根の子を含む。終局・深さ上限の葉も含む）",
+    "evaluations": "静的評価を行ったノード数（終局ノードは含まない）",
+    "terminal_nodes": "終局と判定したノード数",
+    "max_created_depth": "作成したノードの最大深さ（最大生成深度）",
+    "max_expanded_depth": "展開した葉の最大深さ（最大展開深度。展開なしは0）",
+    "complete_depth": "全ての深さ以下のノードが展開済みか閉じている最大の深さ（完全探索深度）。未解決の葉が残るなら、その最浅の深さの1つ手前",
     "stop": "停止理由"
-  }
+  },
+  "補足": [
+    "完全探索深度は、未展開かつ閉じていないノードが無ければ最大生成深度と同じにする",
+    "予算や時間で止まった時、完全探索深度は設定上限より浅くなることがある"
+  ]
 }
 */
 template <typename Move> struct SearchOutcome {
@@ -117,6 +126,11 @@ template <typename Move> struct SearchOutcome {
     double value = 0.0;
     std::uint64_t expansions = 0;
     std::uint64_t nodes_created = 0;
+    std::uint64_t evaluations = 0;
+    std::uint64_t terminal_nodes = 0;
+    int max_created_depth = 0;
+    int max_expanded_depth = 0;
+    int complete_depth = 0;
     StopReason stop = StopReason::Exhausted;
 };
 
@@ -274,6 +288,10 @@ template <typename State, typename Move> class BestFirstSearch {
         "root_moves": "根の合法手（trees と同じ添字）",
         "seq": "次に付与する作成順の番号",
         "expansions": "展開回数",
+        "evaluations": "静的評価を行ったノード数",
+        "terminal_nodes": "終局と判定したノード数",
+        "max_created_depth": "作成したノードの最大深さ",
+        "max_expanded_depth": "展開した葉の最大深さ",
         "deadline": "時間上限の期限（空なら無し）"
       },
       "副作用": "探索中のみ内部状態を変更する。根の状態は変更しない"
@@ -345,8 +363,8 @@ template <typename State, typename Move> class BestFirstSearch {
                     trees_[tree_index].exhausted = true;
                     continue;
                 }
-                expand(leaf, tree_index);
-                ++expansions_;
+                if (expand(leaf, tree_index))
+                    ++expansions_;
             }
 
             std::size_t best = 0;
@@ -358,6 +376,11 @@ template <typename State, typename Move> class BestFirstSearch {
             outcome.value = nodes_[trees_[best].root_child].value;
             outcome.expansions = expansions_;
             outcome.nodes_created = nodes_.size();
+            outcome.evaluations = evaluations_;
+            outcome.terminal_nodes = terminal_nodes_;
+            outcome.max_created_depth = max_created_depth_;
+            outcome.max_expanded_depth = max_expanded_depth_;
+            outcome.complete_depth = complete_depth();
             outcome.stop = stop;
             return outcome;
         }
@@ -433,15 +456,44 @@ template <typename State, typename Move> class BestFirstSearch {
             node.parent = parent;
             node.depth = depth;
             node.terminal = callbacks_.terminal(path);
+            max_created_depth_ = std::max(max_created_depth_, depth);
             if (node.terminal.has_value()) {
                 node.closed = true;
                 node.value = to_root_view(depth, terminal_mover_value(depth, *node.terminal));
+                terminal_nodes_ += 1;
             } else {
                 node.closed = depth >= options_.max_depth;
                 node.value = to_root_view(depth, callbacks_.evaluate(state));
+                evaluations_ += 1;
             }
             nodes_.push_back(std::move(node));
             return nodes_.size() - 1;
+        }
+
+        /*
+        {
+          "責務": { "complete_depth": "全ての深さ以下のノードが展開済みか閉じている最大の深さを求める" },
+          "処理": [
+            "未展開かつ閉じていないノードの最浅の深さを求める",
+            "そのような葉が無ければ最大生成深度を返す",
+            "葉があれば、その深さの1つ手前を返す"
+          ],
+          "引数": {},
+          "戻り値": { "depth": "完全探索深度" },
+          "副作用": "なし"
+        }
+        */
+        [[nodiscard]] int complete_depth() const {
+            int shallowest_open = -1;
+            for (const Node& node : nodes_) {
+                if (node.expanded || node.closed)
+                    continue;
+                if (shallowest_open < 0 || node.depth < shallowest_open)
+                    shallowest_open = node.depth;
+            }
+            if (shallowest_open < 0)
+                return max_created_depth_;
+            return shallowest_open - 1;
         }
 
         /*
@@ -591,7 +643,7 @@ template <typename State, typename Move> class BestFirstSearch {
         {
           "責務": { "expand": "葉の子を全て作り、値を祖先へ伝播する" },
           "処理": [
-            "合法手が無ければ葉を展開不可にして終える",
+            "合法手が無ければ葉を展開不可にして false を返す（展開回数に数えない）",
             "各合法手の子を作り、展開可能な子を優先キューに入れる",
             "葉の値を子の min または max にし、祖先へ同じ規則で伝播する"
           ],
@@ -599,20 +651,21 @@ template <typename State, typename Move> class BestFirstSearch {
             "leaf": "展開する葉の添字",
             "tree_index": "葉の属する木の添字"
           },
-          "戻り値": {},
-          "副作用": "ノードと優先キューを増やし、祖先の値を更新する"
+          "戻り値": { "expanded": "子を作って展開したら true、合法手が無く閉じただけなら false" },
+          "副作用": "ノードと優先キューを増やし、祖先の値を更新する。最大展開深度を更新する"
         }
         */
-        void expand(std::size_t leaf, std::size_t tree_index) {
+        [[nodiscard]] bool expand(std::size_t leaf, std::size_t tree_index) {
             const State state = nodes_[leaf].state;
             const int depth = nodes_[leaf].depth;
             const std::vector<Move> moves = callbacks_.legal_moves(state);
             if (moves.empty()) {
                 nodes_[leaf].closed = true;
-                return;
+                return false;
             }
             nodes_[leaf].expanded = true;
             ++nodes_[leaf].version;
+            max_expanded_depth_ = std::max(max_expanded_depth_, depth);
 
             std::vector<std::size_t> children;
             children.reserve(moves.size());
@@ -634,6 +687,7 @@ template <typename State, typename Move> class BestFirstSearch {
                 if (nodes_[current].expanded)
                     nodes_[current].value = backup(current);
             }
+            return true;
         }
 
         /*
@@ -664,6 +718,10 @@ template <typename State, typename Move> class BestFirstSearch {
         std::vector<Move> root_moves_{};
         std::uint64_t seq_ = 0;
         std::uint64_t expansions_ = 0;
+        std::uint64_t evaluations_ = 0;
+        std::uint64_t terminal_nodes_ = 0;
+        int max_created_depth_ = 0;
+        int max_expanded_depth_ = 0;
         std::optional<std::chrono::steady_clock::time_point> deadline_{};
     };
 };
