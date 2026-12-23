@@ -640,6 +640,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_confidence_router: 確信度による振り分け（Confidence Router）と局面の段階による手法選択（Meta-selector）の純粋な判定規則を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_confidence_router tools/confidence_router/src/confidence_router.cpp)
+
+target_include_directories(kadoka_shogi_confidence_router
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_router/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_confidence_router_test: 確信度の振り分け・局面の段階・既定の退避・不正入力を検証する], 依存: [kadoka_shogi_confidence_router] }
+  add_executable(kadoka_confidence_router_test tests/confidence_router_test.cpp)
+  target_link_libraries(kadoka_confidence_router_test PRIVATE kadoka_shogi_confidence_router)
+  add_test(NAME kadoka_confidence_router_test COMMAND kadoka_confidence_router_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
