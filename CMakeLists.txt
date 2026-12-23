@@ -98,6 +98,11 @@ target_include_directories(kadoka_shogi_ai_package PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_ai_package PUBLIC kadoka_shogi_runtime kadoka_shogi_json)
 
+# { 責務: [kadoka_lyrical_slime: リリカルスライムの Board-MobileNet（inverted residual と共通 PV Head）を依存なしで提供する（Issue #400）], 依存: [] }
+add_library(kadoka_lyrical_slime tools/lyrical_slime/src/board_mobilenet.cpp)
+
+target_include_directories(kadoka_lyrical_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/lyrical_slime/include)
+
 add_library(
   kadoka_shogi_training_parser
   tools/training_parser/src/core_history_parser.cpp tools/training_parser/src/parser.cpp
@@ -904,6 +909,11 @@ if(BUILD_TESTING)
   add_executable(ai_package_inference_stop_policy_test tests/ai_package_inference_stop_policy_test.cpp)
   target_link_libraries(ai_package_inference_stop_policy_test PRIVATE kadoka_shogi_ai_package)
   add_test(NAME ai_package_inference_stop_policy_test COMMAND ai_package_inference_stop_policy_test)
+
+  # { 責務: [lyrical_slime_board_mobilenet_test: Board-MobileNet の畳み込み・順伝播・決定性・規模の単調性をCTestに登録する（Issue #400）] }
+  add_executable(lyrical_slime_board_mobilenet_test tests/lyrical_slime_board_mobilenet_test.cpp)
+  target_link_libraries(lyrical_slime_board_mobilenet_test PRIVATE kadoka_lyrical_slime)
+  add_test(NAME lyrical_slime_board_mobilenet_test COMMAND lyrical_slime_board_mobilenet_test)
 
   add_executable(ai_package_sandbox_backend_test tests/ai_package_sandbox_backend_test.cpp)
   target_link_libraries(ai_package_sandbox_backend_test PRIVATE kadoka_shogi_ai_package)
