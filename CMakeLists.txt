@@ -476,6 +476,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_tsumeru_yatsu_proof: つめるやつの証明状態（証明済み・不詰・未決定）とOR/AND節点の合成を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_tsumeru_yatsu_proof tools/tsumeru_yatsu/src/proof_status.cpp)
+
+target_include_directories(kadoka_shogi_tsumeru_yatsu_proof PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru_yatsu/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tsumeru_yatsu_proof_status_test: 状態の組み合わせ・OR/AND合成・不正入力・並び順不変性を検証する], 依存: [kadoka_shogi_tsumeru_yatsu_proof] }
+  add_executable(kadoka_tsumeru_yatsu_proof_status_test tests/tsumeru_yatsu_proof_status_test.cpp)
+  target_link_libraries(kadoka_tsumeru_yatsu_proof_status_test PRIVATE kadoka_shogi_tsumeru_yatsu_proof)
+  add_test(NAME kadoka_tsumeru_yatsu_proof_status_test COMMAND kadoka_tsumeru_yatsu_proof_status_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
