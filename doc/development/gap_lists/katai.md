@@ -37,15 +37,15 @@
 
 ## 2. 設計にあるが未実装（Issue 番号つき）
 
-| Issue | 内容                                                                                | 設計書                                                | 実装                                                                        |
-| ----- | --------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------- |
-| #15   | BadMoveEvaluator 共通 I/F（badness / risk / collapse / confidence、[0,1] 固定、合法手ごとに1件） | #15 本文                                             | 未実装                                                                       |
-| #15   | safety / least-bad selection helper、全候補 unsafe 時の least-bad                       | #15 本文（catalog 記載）                                 | 未実装                                                                       |
-| #198  | 学習 BadMoveEvaluator と悪手教師データ生成                                                    | doc/training/BAD_MOVE_LABEL_GENERATOR_V1.md（生成側）   | 未実装（BadnessHead 等の grep 該当なし）                                             |
-| #199  | Katai 用 Badness / Risk / Collapse Score Fusion                                    | 読了（Issue 本文を確認）                                    | 未実装（汎用の tools/score_fusion/ のみ。Katai 用は無い）                                |
-| #379  | 辞書順目的関数（LexicographicObjective、loss-risk → win-conversion → opponent-pressure）    | 設計書未作成（関連 doc/training/AUTO_TUNING_STRATEGY_V1.md） | 未実装                                                                       |
-| #201  | 防御性能ベンチマークと Champion 昇格 Profile（#200 採用条件の基準）                                     | 読了（Issue 本文を確認）                                    | 未実装（Katai 用 Profile は無い。汎用の tools/defense_metrics/defense_metrics.py は別物） |
-| #498  | 全公式AIの接続仕様レビュー（承認欄は未承認）                                                           | #498 本文                                            | 設計レビューのみ。実装なし                                                             |
+| Issue | 内容                                                                                | 設計書                                                                       | 実装                                                                        |
+| ----- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| #15   | BadMoveEvaluator 共通 I/F（badness / risk / collapse / confidence、[0,1] 固定、合法手ごとに1件） | #15 本文                                                                    | 未実装                                                                       |
+| #15   | safety / least-bad selection helper、全候補 unsafe 時の least-bad                       | #15 本文（catalog 記載）                                                        | 未実装                                                                       |
+| #198  | 学習 BadMoveEvaluator と悪手教師データ生成                                                    | doc/ai/katai_yatsu/BAD_MOVE_TEACHER_V1.md（教師データ生成。tools/bad_move_teacher） | 教師データ生成は実装済み。学習モデル本体は未実装（依存: 学習基盤、#198）                                   |
+| #199  | Katai 用 Badness / Risk / Collapse Score Fusion                                    | 読了（Issue 本文を確認）                                                           | 未実装（汎用の tools/score_fusion/ のみ。Katai 用は無い）                                |
+| #379  | 辞書順目的関数（LexicographicObjective、loss-risk → win-conversion → opponent-pressure）    | 設計書未作成（関連 doc/training/AUTO_TUNING_STRATEGY_V1.md）                        | 未実装                                                                       |
+| #201  | 防御性能ベンチマークと Champion 昇格 Profile（#200 採用条件の基準）                                     | 読了（Issue 本文を確認）                                                           | 未実装（Katai 用 Profile は無い。汎用の tools/defense_metrics/defense_metrics.py は別物） |
+| #498  | 全公式AIの接続仕様レビュー（承認欄は未承認）                                                           | #498 本文                                                                   | 設計レビューのみ。実装なし                                                             |
 
 ## 3. #200 本文の内容で、完了条件に無いもの（Issue 番号つき）
 
