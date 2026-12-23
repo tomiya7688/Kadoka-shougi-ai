@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_physics_backend: 3D Physics Decision Backend（#384）のエンジン非依存契約と、球・床だけを扱う固定ステップ参照実装・接触判定式・決定論的ハッシュを提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_physics_backend tools/physics_backend/src/physics_world.cpp)
+
+target_include_directories(kadoka_shogi_physics_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/physics_backend/include)
+
+if(BUILD_TESTING)
+  # { 責務: [physics_backend_test: 球・床の接触判定、自由落下の閉形式、力と衝撃量、反発、決定論的ハッシュ、予算と不正入力の拒否を検証する], 依存: [kadoka_shogi_physics_backend] }
+  add_executable(physics_backend_test tests/physics_backend_test.cpp)
+  target_link_libraries(physics_backend_test PRIVATE kadoka_shogi_physics_backend)
+  add_test(NAME physics_backend_test COMMAND physics_backend_test)
+endif()
