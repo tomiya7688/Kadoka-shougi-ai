@@ -423,6 +423,18 @@ add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/co
 target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/blame/include)
 target_link_libraries(kadoka_blame PUBLIC kadoka_shogi_bad_move_label)
 
+# { 責務: [kadoka_foreshadow: 遅延寄与・反実仮想の因果・即効性の分離・安全下限からの罰則で伏線スコアを計算し、候補から手を選ぶ（#371 仮の値）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_foreshadow tools/foreshadow/src/foreshadow.cpp)
+
+target_include_directories(kadoka_foreshadow PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/foreshadow/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_foreshadow_test: 遅延区間の係数・遅延寄与と即効性の分離・標本数の拒否・安全下限とプリセット・同点・不正入力の拒否を検証する], 依存: [kadoka_foreshadow] }
+  add_executable(kadoka_foreshadow_test tests/foreshadow_test.cpp)
+  target_link_libraries(kadoka_foreshadow_test PRIVATE kadoka_foreshadow)
+  add_test(NAME kadoka_foreshadow_test COMMAND kadoka_foreshadow_test)
+endif()
+
 # { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
 add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
 
