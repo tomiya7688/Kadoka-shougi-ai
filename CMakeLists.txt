@@ -314,8 +314,9 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
-# { 責務: [kadoka_shogi_tsumeru_yatsu: つめるやつの詰み証明の合成・予算判定・リーグ調整の純粋ロジックを提供する], 依存: [] }
-add_library(kadoka_shogi_tsumeru_yatsu tools/tsumeru_yatsu/src/mate_proof.cpp tools/tsumeru_yatsu/src/tuning.cpp)
+# { 責務: [kadoka_shogi_tsumeru_yatsu: つめるやつの詰み証明の合成・予算判定・リーグ集計と調整の純粋ロジックを提供する], 依存: [] }
+add_library(kadoka_shogi_tsumeru_yatsu tools/tsumeru_yatsu/src/mate_proof.cpp tools/tsumeru_yatsu/src/tuning.cpp
+                           tools/tsumeru_yatsu/src/league.cpp)
 
 target_include_directories(kadoka_shogi_tsumeru_yatsu
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumeru_yatsu/include)

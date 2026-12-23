@@ -1,5 +1,6 @@
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/position.hpp"
+#include "kadoka/tsumeru/league.hpp"
 #include "kadoka/tsumeru/mate_proof.hpp"
 #include "kadoka/tsumeru/mate_search.hpp"
 #include "kadoka/tsumeru/participant.hpp"
@@ -12,6 +13,7 @@
 
 using kadoka::tsumeru::attacker_node;
 using kadoka::tsumeru::budget_stop;
+using kadoka::tsumeru::collect_league_stats;
 using kadoka::tsumeru::defender_node;
 using kadoka::tsumeru::LeagueStats;
 using kadoka::tsumeru::MateProof;
@@ -19,6 +21,7 @@ using kadoka::tsumeru::ProofStatus;
 using kadoka::tsumeru::prove_mate;
 using kadoka::tsumeru::SearchBudget;
 using kadoka::tsumeru::StopReason;
+using kadoka::tsumeru::tune_after_league;
 using kadoka::tsumeru::TuningConfig;
 using kadoka::tsumeru::TuningPolicy;
 using kadoka::tsumeru::update_tuning;
@@ -313,6 +316,42 @@ void test_participant_registry() {
 }
 
 // {
+//   責務: [test_league_stats: リーグ集計の件数と、集計から作る調整の決定性を検査する],
+//   処理: [
+//     1: 空の集計が件数0になることを確認する,
+//     2: Unknown だけを未確定として数え、Proven と Disproven は数えないことを確認する,
+//     3: 試みが0件なら設定が変わらないことを確認する,
+//     4: 未確定率が閾値を超える集計で予算が増え、版番号が1増えることを確認する,
+//     5: 同じ入力で同じ結果になることを確認する
+//   ],
+//   引数: [],
+//   戻り値: []
+// }
+void test_league_stats() {
+    const LeagueStats empty = collect_league_stats({});
+    check(empty.proof_attempts == 0 && empty.unknown_results == 0, "empty league must have no attempts");
+
+    const std::vector<MateProof> attempts = {proven(1, 1), unknown(StopReason::NodeBudget), disproven(),
+                                             unknown(StopReason::DepthLimit), proven(3, 2)};
+    const LeagueStats stats = collect_league_stats(attempts);
+    check(stats.proof_attempts == 5, "attempt count must include every result");
+    check(stats.unknown_results == 2, "only Unknown results must count as unknown");
+
+    const TuningConfig base;
+    const TuningConfig unchanged = tune_after_league(base, {});
+    check(unchanged.node_budget == base.node_budget && unchanged.version == base.version,
+          "no attempts must keep the tuning");
+
+    const TuningConfig raised = tune_after_league(base, attempts);
+    check(raised.node_budget == base.node_budget * 5 / 4, "high unknown rate must raise the budget");
+    check(raised.version == base.version + 1, "changed budget must bump the version");
+
+    const TuningConfig again = tune_after_league(base, attempts);
+    check(again.node_budget == raised.node_budget && again.version == raised.version,
+          "league tuning must be deterministic");
+}
+
+// {
 //   責務: [main: 詰み証明の合成・予算判定・予算調整の境界を検査する],
 //   処理: [
 //     1: 攻め側・受け側・予算判定の合成規則を検査する,
@@ -327,6 +366,7 @@ int main() {
         test_defender_node();
         test_budget_stop();
         test_update_tuning();
+        test_league_stats();
         test_prove_mate();
         test_participant_registry();
     } catch (const std::exception& error) {
