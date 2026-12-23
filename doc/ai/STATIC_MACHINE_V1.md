@@ -3,7 +3,7 @@
 - 目的: 着手前後の盤面変化量を最小化する手を選ぶ単位と、その累積・強制変化量・識別名を定義する。
 - 状態: 実装中（Core 非依存の単位のみ。残りは後続単位で、依存先を各項目に明記）
 - 最終確認日: 2026-12-23
-- 関連: [Issue #360 スタティックマシン](../ai_catalog/ISSUES_428-357.md)、[ダイナミックマシン v1](tree/DYNAMIC_MACHINE_V1.md)（#359、BoardDelta の正本）、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
+- 関連: [Issue #360 スタティックマシン](../ai_catalog/ISSUES_428-357.md)、ダイナミックマシン v1（#359、BoardDelta の正本。origin/main の doc/ai/tree/DYNAMIC_MACHINE_V1.md。本ブランチの基点には未収録）、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
 - 範囲: 特徴量の変化量（StaticFootprint）の算出、argmin 選択、累積変化量（CumulativeFootprint）、強制変化量（ForcedChange）、Pure/Reference の識別名。
 - 対象外（未実装、依存を明記）: 下の「後続単位」を参照。
 
@@ -29,7 +29,7 @@ CumulativeFootprint::add(footprint)         対局全体の Σ StaticFootprint �
 
 ## BoardDelta の契約（現状と #359 との関係）
 
-現状の BoardDelta は4成分（`piece_placement`・`material`・`control_map`・`mobility`）の最小契約です。[ダイナミックマシン v1](tree/DYNAMIC_MACHINE_V1.md)（#359）の BoardDelta は10成分で、Core の局面から特徴量を作る `extract_features` を持ちます。両者の接続は未実装です。
+現状の BoardDelta は4成分（`piece_placement`・`material`・`control_map`・`mobility`）の最小契約です。ダイナミックマシン v1（#359）の BoardDelta は10成分で、Core の局面から特徴量を作る `extract_features` を持ちます。両者の接続は未実装です。
 
 - 未実装（依存: `kadoka_shogi_dynamic_machine` の `BoardDeltaEvaluator` と `extract_features`、Core の `Position`）: 本単位の4成分を #359 の10成分と同じ extractor・正規化・version に置き換え、selector だけを argmin に反転させる。
 - 同じ物差しで最大変化（#359）と最小変化（#360）を比べるため、置き換え後は両者が同じ `BoardDeltaEvaluator` を使う。
