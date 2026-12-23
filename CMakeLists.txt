@@ -656,7 +656,8 @@ add_library(
   tools/specialty/src/fear_state.cpp
   tools/specialty/src/panic_controller.cpp
   tools/specialty/src/scariest_response.cpp
-  tools/specialty/src/telemetry.cpp)
+  tools/specialty/src/telemetry.cpp
+  tools/specialty/src/trajectory_selection.cpp)
 
 add_dependencies(kadoka_shogi_specialty kadoka_rule_check)
 
@@ -670,6 +671,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_specialty_test tests/specialty_test.cpp)
   target_link_libraries(kadoka_specialty_test PRIVATE kadoka_shogi_specialty)
   add_test(NAME kadoka_specialty_test COMMAND kadoka_specialty_test)
+
+  # { 責務: [kadoka_trajectory_selection_test: 軌跡候補の最良選択・同点の決定的規則・手数と候補数の上限・不正入力の拒否を検証する], 依存: [kadoka_shogi_specialty] }
+  add_executable(kadoka_trajectory_selection_test tests/trajectory_selection_test.cpp)
+  target_link_libraries(kadoka_trajectory_selection_test PRIVATE kadoka_shogi_specialty)
+  add_test(NAME kadoka_trajectory_selection_test COMMAND kadoka_trajectory_selection_test)
 endif()
 
 # { 責務: [kadoka_shogi_seesaw: シーソーの左右対称性（LR MirrorTransform・成分別の対称度・RepairGain）・着手選択・exploiter・対局実験・overlay JSON を提供する], 依存: [kadoka_shogi_specialty] }
