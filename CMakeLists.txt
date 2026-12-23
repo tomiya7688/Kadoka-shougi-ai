@@ -435,6 +435,18 @@ endif()
 
 target_include_directories(kadoka_auto_tuning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/auto_tuning/include)
 
+# { 責務: [kadoka_algorithm_discovery: 候補の学習則・探索則の表現、探索空間の列挙と打ち切り、held-out評価の比較規則、採用候補の選択、manifestの出力を提供する（Issue #237）。学習の実行とCore接続は評価器の口として外に置く], 依存: [] }
+add_library(kadoka_algorithm_discovery tools/algorithm_discovery/src/discovery.cpp)
+
+target_include_directories(kadoka_algorithm_discovery PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/algorithm_discovery/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_algorithm_discovery_test: 混合基数の列挙順と打ち切り、不正な空間・候補の拒否、平均と採用条件、採用候補の選択、評価器の取り違え拒否、manifestの内容とescapeを検証する], 依存: [kadoka_algorithm_discovery] }
+  add_executable(kadoka_algorithm_discovery_test tests/kadoka_algorithm_discovery_test.cpp)
+  target_link_libraries(kadoka_algorithm_discovery_test PRIVATE kadoka_algorithm_discovery)
+  add_test(NAME kadoka_algorithm_discovery_test COMMAND kadoka_algorithm_discovery_test)
+endif()
+
 # { 責務: [kadoka_mistake_collector: 安全判定と後続評価の不一致を再学習候補として収集し優先度を付ける], 依存: [] }
 add_library(kadoka_mistake_collector tools/mistake_collector/src/mistake_collector.cpp)
 
