@@ -51,6 +51,7 @@ add_library(
   engine/src/movegen.cpp
   engine/src/position.cpp
   engine/src/repetition.cpp
+  engine/src/sennichite_objective.cpp
   engine/src/terminal.cpp
   engine/src/usi.cpp)
 
@@ -776,6 +777,10 @@ if(BUILD_TESTING)
   add_executable(repetition_test tests/repetition_test.cpp)
   target_link_libraries(repetition_test PRIVATE kadoka_shogi_core)
   add_test(NAME repetition_test COMMAND repetition_test)
+
+  add_executable(sennichite_objective_test tests/sennichite_objective_test.cpp)
+  target_link_libraries(sennichite_objective_test PRIVATE kadoka_shogi_core)
+  add_test(NAME sennichite_objective_test COMMAND sennichite_objective_test)
 
   add_executable(search_request_test tests/search_request_test.cpp)
   target_link_libraries(search_request_test PRIVATE kadoka_shogi_core)
