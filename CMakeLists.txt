@@ -476,6 +476,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_expert_iteration: 探索の訪問回数から方策の目標分布を作り、生徒方策の損失・勾配・更新を計算する（Expert Iteration の純粋部分）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_expert_iteration tools/expert_iteration/src/expert_iteration.cpp)
+
+target_include_directories(kadoka_shogi_expert_iteration PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/expert_iteration/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_expert_iteration_test: 目標分布・softmax・生徒の損失と勾配・更新・収束を検証する], 依存: [kadoka_shogi_expert_iteration] }
+  add_executable(kadoka_expert_iteration_test tests/expert_iteration_test.cpp)
+  target_link_libraries(kadoka_expert_iteration_test PRIVATE kadoka_shogi_expert_iteration)
+  add_test(NAME kadoka_expert_iteration_test COMMAND kadoka_expert_iteration_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
