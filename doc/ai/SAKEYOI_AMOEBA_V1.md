@@ -2,7 +2,7 @@
 
 - 目的: 自軍の利用可能な駒の個体数（盤上の自駒と持ち駒）を主目的とする公式AI「酒酔いアメーバ」の v1 の仕様と実装範囲を定めます。
 - 状態: 実装中（Issue #325）。学習版と #323 GUI 連携は未実装です。暫定値は #325 の注記つき
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -81,6 +81,7 @@
 | `summarize_side` | 手番記録から詳細 telemetry を求める |
 | `make_sakeyoi_amoeba_family` / `register_sakeyoi_amoeba_family` | 3個体の作成と Registry 登録 |
 | `run_sakeyoi_amoeba_league` | 総当たりの headless 対局と記録の集計 |
+| `ab_comparison_variants` | A/B 比較のうち既存設定で作れる3方式（pure_count_greedy・count_shallow_reply・population_alpha_beta） |
 
 ソース: `tools/sakeyoi_amoeba/`、テスト: `tests/sakeyoi_amoeba_test.cpp`（CMake の `kadoka_sakeyoi_amoeba_test`、League 部分も同じテストに含む）。
 
@@ -88,6 +89,10 @@
 
 - 学習版の Population Forecast と learned evaluator。依存先（学習データの形式、学習器の入出力、モデルの保存形式）が #325 本文と現在のリポジトリに定義されていないため、推測で作らず未実装です。
 - #323 GUI 連携（League GUI / Ranking Dashboard への参加者設定の表示と比較）。#323 の GUI の入口と参加者 identity の受け口が本作業の範囲で確認できないため、未実装です。
-- A/B 比較の7方式（pure count greedy、shallow reply、Alpha-Beta、駒価値の補正版、学習版、適応リスク、駒得の対照）。3個体の League は作れますが、7方式の比較は未実装です。
+- A/B 比較の7方式のうち、次の3方式は `ab_comparison_variants` で作れます（pure count greedy、count + shallow reply、Population Alpha-Beta。深さ・捕獲延長は Issue #325 の既存値の桁に合わせた）。残りは未実装です。
+  - 公式版（population + 駒価値の補正）は比較の4つ目として既存の `sakeyoi_amoeba_v1` を使います。
+  - 学習版（Population Forecast）: 依存先は学習器（上の学習版の項）。未実装（依存: 学習データ・学習器）。
+  - 適応リスク: 仕様（リスクの入力と更新則）が #325 に無いため未実装（依存: 仕様の確定）。
+  - 駒得の対照（駒価値だけの Engine）: 個体数の重みは正が必要なため、既存の MaterialEvaluator を Engine として登録する作業が必要。未実装（依存: Material 対照の Engine 化）。
 - 時間管理の専用設計、失敗収集（対局からの自動収集）。
 - 深い探索で千日手の引分けを評価する方式（現状は1手先の評価で比べます）。

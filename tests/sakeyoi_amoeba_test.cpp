@@ -576,7 +576,49 @@ void test_official_manifest_and_variants() {
 
 /*
 {
-  "責務": { "test_league_run": "公式版・Pure版・参照版の総当たり対局で、記録の手数と失敗類型の集計が整合することを検証する" },
+  "責務": { "test_ab_comparison_variants": "A/B比較の既存設定で作れる3方式の名前・設定・登録の一意性を検証する" },
+  "処理": [
+    "3方式の key と名前は互いに異なる",
+    "方式の深さ・捕獲延長・駒価値が仕様どおり（1・0・0、2・0・0、既定の深さ・1・0）",
+    "方式の個体ID は公式版・Pure版・参照版と互いに異なり、Registry へ登録できる"
+  ],
+  "引数": {},
+  "戻り値": { "なし": "失敗時は例外" }
+}
+*/
+void test_ab_comparison_variants() {
+    const auto variants = kadoka::amoeba::ab_comparison_variants();
+    expect(variants.size() == 3, "the A/B comparison must have the three buildable variants");
+
+    std::set<std::string> keys;
+    std::set<std::string> ids;
+    for (const auto& family_member : kadoka::amoeba::make_sakeyoi_amoeba_family()) {
+        ids.insert(family_member.id.value);
+    }
+    kadoka::best::ParticipantRegistry registry;
+    for (const auto& variant : variants) {
+        keys.insert(variant.key);
+        const auto participant = kadoka::amoeba::make_sakeyoi_amoeba_participant(variant.options);
+        expect(ids.insert(participant.id.value).second, "each A/B variant must have an ID distinct from the family");
+        registry.register_participant(participant);
+    }
+    expect(keys.size() == variants.size(), "the A/B variant keys must be unique");
+
+    expect(variants[0].options.max_depth == 1 && variants[0].options.capture_extension_plies == 0 &&
+               variants[0].options.weights.material_percent == 0,
+           "pure_count_greedy must use depth 1, no extension, and no piece value");
+    expect(variants[1].options.max_depth == 2 && variants[1].options.capture_extension_plies == 0 &&
+               variants[1].options.weights.material_percent == 0,
+           "count_shallow_reply must use depth 2, no extension, and no piece value");
+    expect(variants[2].options.max_depth == AmoebaOptions{}.max_depth &&
+               variants[2].options.capture_extension_plies == 1 &&
+               variants[2].options.weights.material_percent == 0,
+           "population_alpha_beta must use the default depth, extension 1, and no piece value");
+}
+
+/*
+{
+  "責務": { "test_league_run":"公式版・Pure版・参照版の総当たり対局で、記録の手数と失敗類型の集計が整合することを検証する" },
   "処理": [
     "3個体を ai_league の計画どおりに対局させる",
     "両側の手番記録の数の和は受理された手数と一致する",
@@ -633,6 +675,7 @@ int main() {
         test_replay_side();
         test_repetition_draw();
         test_official_manifest_and_variants();
+        test_ab_comparison_variants();
         test_league_run();
     } catch (const std::exception& error) {
         std::cerr << "sakeyoi_amoeba_test failed: " << error.what() << '\n';

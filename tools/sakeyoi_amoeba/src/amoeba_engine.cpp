@@ -188,6 +188,44 @@ AmoebaOptions pure_capture_growth_options() {
 
 /*
 {
+  "責務": { "ab_comparison_variants": "A/B比較の方式のうち、既存の設定だけで作れる3方式を返す" },
+  "処理": [
+    "深さ1・捕獲延長0・駒価値0の個体数だけの貪欲方式を作る（pure_count_greedy）",
+    "深さ2・捕獲延長0・駒価値0の1手先の応手を見る方式を作る（count_shallow_reply）",
+    "既定の深さ（3）・捕獲延長1・駒価値0のαβ方式を作る（population_alpha_beta）"
+  ],
+  "戻り値": { "variants": "方式の固定名と設定の一覧（上の順）" },
+  "副作用": { "なし": "純粋関数" },
+  "エラー": { "なし": "例外を投げない" },
+  "補足": ["深さ・捕獲延長は #325 の既存の値（公式版・Pure版・参照版）の桁に合わせた。Issue #325 は数値を指定していない"]
+}
+*/
+std::vector<AbComparisonVariant> ab_comparison_variants() {
+    AmoebaOptions count_greedy;
+    count_greedy.name = "ab_pure_count_greedy_v1";
+    count_greedy.max_depth = 1;
+    count_greedy.weights.material_percent = 0;
+    count_greedy.capture_extension_plies = 0;
+
+    AmoebaOptions shallow_reply;
+    shallow_reply.name = "ab_count_shallow_reply_v1";
+    shallow_reply.max_depth = 2;
+    shallow_reply.weights.material_percent = 0;
+    shallow_reply.capture_extension_plies = 0;
+
+    AmoebaOptions alpha_beta;
+    alpha_beta.name = "ab_population_alpha_beta_v1";
+    alpha_beta.weights.material_percent = 0;
+
+    return {
+        AbComparisonVariant{"pure_count_greedy", count_greedy},
+        AbComparisonVariant{"count_shallow_reply", shallow_reply},
+        AbComparisonVariant{"population_alpha_beta", alpha_beta},
+    };
+}
+
+/*
+{
   "責務": { "SakeyoiAmoebaEngine": "設定を検査して探索器を作る" },
   "引数": { "options": "探索の設定" },
   "戻り値": { "engine": "作った探索器" },

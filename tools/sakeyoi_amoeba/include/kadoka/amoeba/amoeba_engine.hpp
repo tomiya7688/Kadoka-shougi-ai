@@ -16,6 +16,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kadoka::amoeba {
 
@@ -102,6 +103,40 @@ struct AmoebaOptions {
 }
 */
 [[nodiscard]] AmoebaOptions pure_capture_growth_options();
+
+/*
+{
+  "責務": { "AbComparisonVariant": "A/B比較で使う、個体数の設定の組合せを1方式として保持する" },
+  "フィールド": {
+    "key": "比較表で使う方式の固定名（snake_case）",
+    "options": "その方式の探索と評価の設定（名前は ab_ で始まる）"
+  },
+  "補足": [
+    "学習版（Population Forecast）・適応リスク・駒得の対照は依存先が未実装のため含めない（doc/ai/SAKEYOI_AMOEBA_V1.md の未実装を参照）",
+    "公式版（sakeyoi_amoeba_v1）は population + 駒価値の補正の方式に当たるため、比較では公式版を使う"
+  ]
+}
+*/
+struct AbComparisonVariant {
+    std::string key;
+    AmoebaOptions options;
+};
+
+/*
+{
+  "責務": { "ab_comparison_variants": "A/B比較の方式のうち、既存の設定だけで作れる3方式を返す" },
+  "処理": [
+    "深さ1・捕獲延長0・駒価値0の個体数だけの貪欲方式を作る（pure_count_greedy）",
+    "深さ2・捕獲延長0・駒価値0の1手先の応手を見る方式を作る（count_shallow_reply）",
+    "既定の深さ（3）・捕獲延長1・駒価値0のαβ方式を作る（population_alpha_beta）"
+  ],
+  "戻り値": { "variants": "方式の固定名と設定の一覧（上の順）" },
+  "副作用": { "なし": "純粋関数" },
+  "エラー": { "なし": "例外を投げない" },
+  "補足": ["深さ・捕獲延長は #325 の既存の値（公式版・Pure版・参照版）の桁に合わせた。Issue #325 は数値を指定していない"]
+}
+*/
+[[nodiscard]] std::vector<AbComparisonVariant> ab_comparison_variants();
 
 /*
 {
