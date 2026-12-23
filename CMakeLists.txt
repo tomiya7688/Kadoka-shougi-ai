@@ -1180,6 +1180,19 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
 
+# { 責務: [kadoka_bad_move_learning: 学習型 BadMoveEvaluator の教師レコード・未観測を除いた損失・対局単位の分割・評価指標・false negative 収集・checkpoint metadata・学習済み予測器の接続を提供する], 依存: [kadoka_shogi_bad_move_evaluator, kadoka_dataset_splitter, kadoka_mistake_collector] }
+add_library(kadoka_bad_move_learning tools/bad_move_learning/src/bad_move_learning.cpp)
+
+target_include_directories(kadoka_bad_move_learning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/bad_move_learning/include)
+target_link_libraries(kadoka_bad_move_learning PUBLIC kadoka_shogi_bad_move_evaluator kadoka_dataset_splitter kadoka_mistake_collector)
+
+if(BUILD_TESTING)
+  # { 責務: [bad_move_learning_test: 教師契約・未観測を除く損失・対局単位の分割・評価指標・FN収集・metadata・学習済み予測器の接続を検証する], 依存: [kadoka_bad_move_learning] }
+  add_executable(bad_move_learning_test tests/bad_move_learning_test.cpp)
+  target_link_libraries(bad_move_learning_test PRIVATE kadoka_bad_move_learning)
+  add_test(NAME bad_move_learning_test COMMAND bad_move_learning_test)
+endif()
+
 # { 責務: [kadoka_shogi_minimax_regret: 未来の場合ごとの後知恵最善との差（後悔）を行列にし、Minimax・期待・CVaR・頑健な後悔で候補手を選ぶ計算を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp)
 
