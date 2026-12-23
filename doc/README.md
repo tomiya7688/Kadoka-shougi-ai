@@ -123,6 +123,7 @@
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [酒酔いアメーバ v1](ai/SAKEYOI_AMEBA_V1.md)                                      | 駒の個体数を主目的にする公式AIの評価・分析・失敗分類（部分実装）                    |
+| [Game Discovery 群 v1](ai/game_discovery/GAME_DISCOVERY_V1.md)                 | ルールを発見しながら強くなる AI 群の段階、Rule Belief、探索の混合スコア、失敗分類                |
 
 ## 画面（UI）
 

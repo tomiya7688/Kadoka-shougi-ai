@@ -1242,6 +1242,18 @@ if(BUILD_TESTING)
   add_test(NAME mei_promotion_test COMMAND mei_promotion_test)
 endif()
 
+# { 責務: [kadoka_shogi_game_discovery: Game Discovery 群の共通契約（Rule Knowledge Level、Rule Belief、Active Rule Discovery の価値、混合スコア、Rule Discovery Cost、失敗分類）を純粋な値と関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_game_discovery tools/game_discovery/src/rule_discovery.cpp)
+
+target_include_directories(kadoka_shogi_game_discovery PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/game_discovery/include)
+
+if(BUILD_TESTING)
+  # { 責務: [game_discovery_test: 段階の隠す側面、Rule Belief の確率と区分、価値と混合スコア、Rule Discovery Cost、失敗分類の名前を検査する], 依存: [kadoka_shogi_game_discovery] }
+  add_executable(game_discovery_test tests/game_discovery_test.cpp)
+  target_link_libraries(game_discovery_test PRIVATE kadoka_shogi_game_discovery)
+  add_test(NAME game_discovery_test COMMAND game_discovery_test)
+endif()
+
 # { 責務: [kadoka_shogi_mei_core: 鳴の評価入力を Core の盤面・合法手から作り（成り候補・PromotionDelta・侵入路・圧力・効用の各項）、固定条件の着手決定と Registry 登録を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_mei_promotion, kadoka_shogi_best_manifest, kadoka_shogi_dataset_transformer] }
 add_library(kadoka_shogi_mei_core tools/mei_promotion/src/core_adapter.cpp tools/mei_promotion/src/mei_decision.cpp)
 
