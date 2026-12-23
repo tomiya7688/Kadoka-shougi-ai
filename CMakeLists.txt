@@ -704,6 +704,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
+# { 責務: [kadoka_shogi_seismic_radar: 震度レーダー（#390 v0）の構造グラフ・固定 ProbeSet・有界な伝播・SeismicMap・FaultLine・候補手の震度評価を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_seismic_radar tools/seismic_radar/src/seismic_radar.cpp)
+
+target_include_directories(kadoka_shogi_seismic_radar PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/seismic_radar/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_seismic_radar_test: 震度レーダーの入力検査・固定 ProbeSet・有界な伝播・SeismicMap の決定性・断層の上限・候補手の選択を検証する], 依存: [kadoka_shogi_seismic_radar] }
+  add_executable(kadoka_seismic_radar_test tests/seismic_radar_test.cpp)
+  target_link_libraries(kadoka_seismic_radar_test PRIVATE kadoka_shogi_seismic_radar)
+  add_test(NAME kadoka_seismic_radar_test COMMAND kadoka_seismic_radar_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
