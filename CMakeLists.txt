@@ -354,6 +354,12 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_safe_conversion: 相手のミスの検出と SURVIVE・PRESSURE・CONVERT の安全な勝ち切り状態機械を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_safe_conversion tools/safe_conversion/src/safe_conversion.cpp)
+
+target_include_directories(kadoka_shogi_safe_conversion
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/safe_conversion/include)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -462,6 +468,11 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [safe_conversion_test: 状態遷移・hysteresis・危険時の rollback・安全不変条件・決定的な再現・telemetry を検証する], 依存: [kadoka_shogi_safe_conversion] }
+  add_executable(safe_conversion_test tests/safe_conversion_test.cpp)
+  target_link_libraries(safe_conversion_test PRIVATE kadoka_shogi_safe_conversion)
+  add_test(NAME safe_conversion_test COMMAND safe_conversion_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
