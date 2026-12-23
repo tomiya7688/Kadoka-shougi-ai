@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+
+# 公式生成ランナーの実行出力（追跡しない）
+/official_generation_runner_work/
