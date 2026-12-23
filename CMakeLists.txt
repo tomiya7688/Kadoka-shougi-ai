@@ -654,6 +654,7 @@ add_library(
   tools/specialty/src/fear_horizon.cpp
   tools/specialty/src/fear_ordering.cpp
   tools/specialty/src/fear_state.cpp
+  tools/specialty/src/lexicographic_objective.cpp
   tools/specialty/src/panic_controller.cpp
   tools/specialty/src/scariest_response.cpp
   tools/specialty/src/telemetry.cpp)

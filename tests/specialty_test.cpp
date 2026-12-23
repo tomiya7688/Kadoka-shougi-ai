@@ -8,6 +8,7 @@
 #include "kadoka/specialty/fear_transform.hpp"
 #include "kadoka/specialty/flow_objective.hpp"
 #include "kadoka/specialty/flow_state.hpp"
+#include "kadoka/specialty/lexicographic_objective.hpp"
 #include "kadoka/specialty/objective.hpp"
 #include "kadoka/specialty/panic_controller.hpp"
 #include "kadoka/specialty/piece_symmetry_objective.hpp"
@@ -902,6 +903,141 @@ void test_fear_horizon() {
 
 } // namespace
 
+/*
+{
+  "責務": "test_lexicographic_objective: 負けない段の優先、足切りと least-bad 接続、同程度の幅（連鎖させない）、勝つ段と圧力段の順、同点解消、重み付き和では上位目的を破れないこと、非有限・範囲外の invalid_argument を検証する",
+  "処理": [
+    "1: 空入力と範囲外・非有限の入力が invalid_argument になることを確かめる",
+    "2: 負けにくさの差が幅を超えれば、勝ちの大きさに関係なく負けにくい候補を選ぶことを確かめる",
+    "3: 全候補が足切りを超えたら LeastBad で最も負けにくい候補を選ぶことを確かめる",
+    "4: 同程度の負けにくさの中では勝ちに近い候補を選ぶことを確かめる",
+    "5: 勝ちが同程度の中では圧力の高い候補を選ぶことを確かめる",
+    "6: 同程度の幅は最小値から測り、連鎖で広がらないことを確かめる",
+    "7: 最後の同点は副次値の大きい方、同値なら添字の小さい方になることを確かめる",
+    "8: 同じ入力を2回評価して同じ結果になることを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": "なし",
+  "エラー": "期待と違えば runtime_error"
+}
+*/
+void test_lexicographic_objective() {
+    using kadoka::specialty::LexicographicCandidate;
+    using kadoka::specialty::LexicographicDecision;
+    using kadoka::specialty::LexicographicMode;
+    using kadoka::specialty::LexicographicProfile;
+    using kadoka::specialty::select_lexicographic;
+    using kadoka::specialty::validate_lexicographic_input;
+
+    const LexicographicProfile profile{0.5, 0.01, 0.05, 0.05};
+    const auto make = [](double risk, double win, double pressure, double secondary) {
+        return LexicographicCandidate{risk, win, pressure, secondary};
+    };
+
+    // 1: 空・範囲外・非有限は invalid_argument
+    bool rejected = false;
+    try {
+        (void)select_lexicographic(std::vector<LexicographicCandidate>{}, profile);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "empty candidates must be rejected");
+    const std::vector<LexicographicCandidate> bad_values = {
+        make(std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0, 0.0),
+        make(0.1, 1.5, 0.0, 0.0),
+        make(0.1, 0.0, std::numeric_limits<double>::infinity(), 0.0),
+        make(0.1, 0.0, 0.0, std::numeric_limits<double>::infinity()),
+        make(-0.1, 0.0, 0.0, 0.0),
+    };
+    for (const LexicographicCandidate& bad : bad_values) {
+        rejected = false;
+        try {
+            validate_lexicographic_input(std::vector<LexicographicCandidate>{bad}, profile);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "invalid candidate component must be rejected");
+    }
+    rejected = false;
+    try {
+        validate_lexicographic_input(std::vector<LexicographicCandidate>{make(0.1, 0.0, 0.0, 0.0)},
+                                     LexicographicProfile{0.5, -0.01, 0.05, 0.05});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "negative epsilon must be rejected");
+
+    // 2: 重み付き和では上位目的を破れない（勝ちが大きくても負けにくさの差が幅を超えれば負けにくい方）
+    const std::vector<LexicographicCandidate> risky_win = {
+        make(0.30, 1.0, 1.0, 1.0),
+        make(0.05, 0.0, 0.0, 0.0),
+    };
+    LexicographicDecision decision = select_lexicographic(risky_win, profile);
+    require(decision.mode == LexicographicMode::Normal, "safe candidate exists, must be Normal");
+    require(decision.selected == 1, "larger win must not override loss-avoidance priority");
+    require(decision.safe_set == std::vector<std::size_t>{1}, "unsafe candidate must not enter safe set");
+
+    // 3: 全候補が足切りを超えたら least-bad（最小 loss_risk、同値は添字の小さい方）
+    const std::vector<LexicographicCandidate> all_unsafe = {
+        make(0.8, 0.9, 0.9, 0.9),
+        make(0.6, 0.0, 0.0, 0.0),
+        make(0.6, 0.5, 0.5, 0.5),
+    };
+    decision = select_lexicographic(all_unsafe, profile);
+    require(decision.mode == LexicographicMode::LeastBad, "all unsafe must connect to least-bad");
+    require(decision.selected == 1, "least-bad must pick minimum loss_risk, lower index on tie");
+    require(decision.safe_set.empty() && decision.win_set.empty() && decision.pressure_set.empty(),
+            "LeastBad must not carry stage sets");
+
+    // 4: 同程度の負けにくさの中では勝ちに近い候補
+    const std::vector<LexicographicCandidate> win_stage = {
+        make(0.10, 0.20, 0.9, 0.0),
+        make(0.105, 0.50, 0.1, 0.0),
+    };
+    decision = select_lexicographic(win_stage, profile);
+    require(decision.mode == LexicographicMode::Normal, "win stage must be Normal");
+    require(decision.safe_set == std::vector<std::size_t>({0, 1}), "both within risk epsilon must be safe");
+    require(decision.selected == 1, "win stage must select larger win among equal-safety candidates");
+
+    // 5: 勝ちが同程度なら圧力が高い候補（幅内の勝ちは同程度）
+    const std::vector<LexicographicCandidate> pressure_stage = {
+        make(0.10, 0.49, 0.9, 0.0),
+        make(0.10, 0.50, 0.2, 0.0),
+    };
+    decision = select_lexicographic(pressure_stage, profile);
+    require(decision.win_set == std::vector<std::size_t>({0, 1}), "win within epsilon must be equivalent");
+    require(decision.pressure_set == std::vector<std::size_t>({0}), "pressure stage must pick higher pressure");
+    require(decision.selected == 0, "pressure stage must decide the selection");
+
+    // 6: 幅は最小値から測る（0.10, 0.105, 0.11 は通り 0.115 は連鎖で通らない）
+    const std::vector<LexicographicCandidate> chain = {
+        make(0.100, 0.0, 0.0, 0.0),
+        make(0.105, 0.0, 0.0, 0.0),
+        make(0.109, 0.0, 0.0, 0.0),
+        make(0.115, 0.0, 0.0, 0.0),
+    };
+    decision = select_lexicographic(chain, profile);
+    require(decision.safe_set == std::vector<std::size_t>({0, 1, 2}),
+            "risk epsilon must be measured from the minimum, not chained");
+
+    // 7: 最後の同点は副次値、同値なら添字の小さい方
+    const std::vector<LexicographicCandidate> secondary = {
+        make(0.10, 0.5, 0.5, 0.1),
+        make(0.10, 0.5, 0.5, 0.3),
+        make(0.10, 0.5, 0.5, 0.3),
+    };
+    decision = select_lexicographic(secondary, profile);
+    require(decision.pressure_set == std::vector<std::size_t>({0, 1, 2}), "all equal must reach last stage");
+    require(decision.selected == 1, "secondary must decide, lower index on exact tie");
+
+    // 8: 決定性
+    const LexicographicDecision again = select_lexicographic(secondary, profile);
+    require(again.selected == decision.selected && again.safe_set == decision.safe_set &&
+                again.win_set == decision.win_set && again.pressure_set == decision.pressure_set,
+            "same input must give same decision");
+}
+
 int main() {
     try {
         test_result_range_is_enforced();
@@ -917,6 +1053,7 @@ int main() {
         test_panic_controller();
         test_fear_ordering();
         test_fear_horizon();
+        test_lexicographic_objective();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
