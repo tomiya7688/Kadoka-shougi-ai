@@ -1,0 +1,339 @@
+#include "kadoka/hypernet_adapter/hypernet_adapter.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::hypernet_adapter::AdapterConfig;
+using kadoka::hypernet_adapter::compare_memory_and_speed;
+using kadoka::hypernet_adapter::ComparisonReport;
+using kadoka::hypernet_adapter::ConditionVector;
+using kadoka::hypernet_adapter::FullModelRouter;
+using kadoka::hypernet_adapter::HypernetAdapter;
+
+/*
+{
+  "責務": { "require": "Releaseでも回帰条件を評価し、失敗理由を報告する" },
+  "引数": { "condition": "期待条件", "message": "失敗理由" },
+  "エラー": { "runtime_error": "期待条件が偽の時" }
+}
+*/
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+/*
+{
+  "責務": { "near": "2つの浮動小数が許容誤差内で等しいかを判定する" },
+  "引数": { "left": "左の値", "right": "右の値", "tolerance": "許容誤差" },
+  "戻り値": { "equal": "許容誤差内なら true" }
+}
+*/
+bool near(const double left, const double right, const double tolerance) {
+    return std::fabs(left - right) <= tolerance;
+}
+
+/*
+{
+  "責務": { "make_condition": "テスト用の条件を作る" },
+  "引数": {
+    "opponent": "相手埋め込み",
+    "phase": "局面段階",
+    "family": "定跡系統",
+    "risk": "リスク選好",
+    "budget": "計算予算"
+  },
+  "戻り値": { "condition": "作った条件" }
+}
+*/
+ConditionVector make_condition(std::vector<double> opponent, const double phase, const std::size_t family,
+                               const double risk, const double budget) {
+    ConditionVector condition;
+    condition.opponent_embedding = std::move(opponent);
+    condition.game_phase = phase;
+    condition.opening_family = family;
+    condition.risk_profile = risk;
+    condition.compute_budget = budget;
+    return condition;
+}
+
+/*
+{
+  "責務": { "test_feature_layout": "特徴量の並びと長さが設計どおりかを確かめる" },
+  "処理": ["条件を特徴量へ変換する", "one-hot と定数1の位置を確かめる"],
+  "エラー": { "runtime_error": "並びが違う時" }
+}
+*/
+void test_feature_layout() {
+    const HypernetAdapter adapter(AdapterConfig{2, 3, 4});
+    require(adapter.feature_dim() == 9, "feature dimension must be opponent + 1 + family + 3");
+    const auto features = adapter.encode(make_condition({0.5, -0.5}, 0.25, 1, 0.75, 0.1));
+    const std::vector<double> expected{0.5, -0.5, 0.25, 0.0, 1.0, 0.0, 0.75, 0.1, 1.0};
+    require(features.size() == expected.size(), "encoded length mismatch");
+    for (std::size_t i = 0; i < expected.size(); ++i)
+        require(near(features[i], expected[i], 1e-12), "encoded feature mismatch");
+}
+
+/*
+{
+  "責務": { "test_zero_initial_adapter": "初期の adapter が0で、基盤モデルと同じ挙動になることを確かめる" },
+  "処理": ["生成した adapter が全部0か確かめる", "スコアが基盤の内積と一致するか確かめる"],
+  "エラー": { "runtime_error": "初期値が0でない時" }
+}
+*/
+void test_zero_initial_adapter() {
+    const HypernetAdapter adapter(AdapterConfig{2, 3, 4});
+    const auto condition = make_condition({0.1, 0.2}, 0.5, 2, 0.5, 0.5);
+    for (const double value : adapter.generate(condition))
+        require(value == 0.0, "initial adapter must be zero");
+    const std::vector<double> base{1.0, -2.0, 0.5, 3.0};
+    const std::vector<double> move{0.5, 1.0, 2.0, -1.0};
+    const double expected = 1.0 * 0.5 + (-2.0) * 1.0 + 0.5 * 2.0 + 3.0 * (-1.0);
+    require(near(adapter.score(condition, base, move), expected, 1e-12), "initial score must equal base score");
+}
+
+/*
+{
+  "責務": { "test_invalid_inputs": "不正な条件・次元・学習率が invalid_argument で拒否されることを確かめる" },
+  "処理": ["次元0を拒否する", "範囲外・長さ違い・有限でない値を拒否する", "負の学習率を拒否する"],
+  "エラー": { "runtime_error": "拒否されるべき入力が通った時" }
+}
+*/
+void test_invalid_inputs() {
+    bool rejected = false;
+    try {
+        const HypernetAdapter bad(AdapterConfig{0, 3, 4});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "zero dimension must be rejected");
+
+    HypernetAdapter adapter(AdapterConfig{2, 3, 4});
+    const std::vector<double> base(4, 0.0);
+    const std::vector<double> move(4, 1.0);
+    const std::vector<ConditionVector> bad_conditions{
+        make_condition({0.1, 0.2}, 1.5, 0, 0.5, 0.5),  make_condition({0.1, 0.2}, 0.5, 3, 0.5, 0.5),
+        make_condition({0.1}, 0.5, 0, 0.5, 0.5),       make_condition({0.1, 0.2}, 0.5, 0, std::nan(""), 0.5),
+        make_condition({0.1, 0.2}, 0.5, 0, 0.5, -0.1),
+    };
+    for (const auto& condition : bad_conditions) {
+        rejected = false;
+        try {
+            (void)adapter.score(condition, base, move);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "invalid condition must be rejected");
+    }
+
+    const std::vector<double> short_move(3, 1.0);
+    rejected = false;
+    try {
+        (void)adapter.score(make_condition({0.1, 0.2}, 0.5, 0, 0.5, 0.5), base, short_move);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "move feature length mismatch must be rejected");
+
+    rejected = false;
+    try {
+        adapter.update(make_condition({0.1, 0.2}, 0.5, 0, 0.5, 0.5), base, move, 1.0, -0.1);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "negative learning rate must be rejected");
+}
+
+/*
+{
+  "責務": { "test_update_shrinks_error": "1回の更新で、同じ局面の誤差が (1 - 学習率) 倍に縮むことを確かめる" },
+  "処理": ["更新前の誤差を取る", "学習率0.5で1回更新する", "更新後の誤差が半分になるか確かめる"],
+  "エラー": { "runtime_error": "誤差が期待どおりに縮まない時" }
+}
+*/
+void test_update_shrinks_error() {
+    HypernetAdapter adapter(AdapterConfig{2, 3, 4});
+    const auto condition = make_condition({0.3, -0.4}, 0.6, 1, 0.2, 0.9);
+    const std::vector<double> base{0.1, 0.2, -0.3, 0.4};
+    const std::vector<double> move{1.0, -2.0, 0.5, 1.5};
+    const double target = 2.0;
+    const double before = adapter.score(condition, base, move) - target;
+    const double reported = adapter.update(condition, base, move, target, 0.5);
+    require(near(reported, before, 1e-12), "update must return the error before the step");
+    const double after = adapter.score(condition, base, move) - target;
+    require(near(after, 0.5 * before, 1e-9), "error must shrink by (1 - learning rate)");
+}
+
+/*
+{
+  "責務": { "test_conditions_learn_distinct_behaviour": "条件ごとの目標値へ、同じ基盤と候補手から別々に収束することを確かめる" },
+  "処理": [
+    "線形の正解写像から条件ごとの目標値を作る",
+    "条件と候補手の組を巡回して正規化LMSで更新する",
+    "全組の誤差が許容内に入り、条件ごとの adapter が異なることを確かめる"
+  ],
+  "エラー": { "runtime_error": "収束しない、または条件ごとの違いが無い時" }
+}
+*/
+void test_conditions_learn_distinct_behaviour() {
+    const AdapterConfig config{2, 3, 4};
+    HypernetAdapter adapter(config);
+    const std::size_t feature_dim = adapter.feature_dim();
+
+    /* 正解の写像: 行 i、列 j の要素を決まった値にする（既知の線形写像）。 */
+    std::vector<double> truth(config.target_dim * feature_dim);
+    for (std::size_t row = 0; row < config.target_dim; ++row)
+        for (std::size_t column = 0; column < feature_dim; ++column)
+            truth[row * feature_dim + column] = 0.1 * static_cast<double>((row * 7 + column * 3) % 5) - 0.2;
+
+    const std::vector<ConditionVector> conditions{
+        make_condition({0.9, 0.1}, 0.1, 0, 0.2, 0.3),
+        make_condition({0.2, 0.8}, 0.5, 1, 0.6, 0.4),
+        make_condition({0.5, 0.5}, 0.8, 2, 0.9, 0.7),
+        make_condition({0.1, 0.4}, 0.9, 0, 0.1, 0.8),
+    };
+    const std::vector<std::vector<double>> moves{
+        {1.0, 0.0, 0.5, -1.0},
+        {0.2, 1.0, -0.5, 0.7},
+    };
+    const std::vector<double> base(config.target_dim, 0.0);
+
+    struct Sample {
+        ConditionVector condition;
+        std::vector<double> move;
+        double target;
+    };
+    std::vector<Sample> samples;
+    for (const auto& condition : conditions) {
+        const auto features = adapter.encode(condition);
+        for (const auto& move : moves) {
+            double target = 0.0;
+            for (std::size_t row = 0; row < config.target_dim; ++row) {
+                double generated = 0.0;
+                for (std::size_t column = 0; column < feature_dim; ++column)
+                    generated += truth[row * feature_dim + column] * features[column];
+                target += generated * move[row];
+            }
+            samples.push_back(Sample{condition, move, target});
+        }
+    }
+
+    for (int sweep = 0; sweep < 500; ++sweep)
+        for (const auto& sample : samples)
+            adapter.update(sample.condition, base, sample.move, sample.target);
+
+    for (const auto& sample : samples)
+        require(near(adapter.score(sample.condition, base, sample.move), sample.target, 1e-6),
+                "learned score must reach the target for every condition");
+
+    const auto first = adapter.generate(conditions[0]);
+    const auto second = adapter.generate(conditions[1]);
+    double difference = 0.0;
+    for (std::size_t i = 0; i < first.size(); ++i)
+        difference += std::fabs(first[i] - second[i]);
+    require(difference > 1e-3, "different conditions must produce different adapters");
+}
+
+/*
+{
+  "責務": { "test_memory_accounting": "生成行列のメモリ量が target_dim × feature_dim × double になることを確かめる" },
+  "処理": ["要素数を確かめる", "バイト数を確かめる"],
+  "エラー": { "runtime_error": "数が合わない時" }
+}
+*/
+void test_memory_accounting() {
+    const HypernetAdapter adapter(AdapterConfig{2, 3, 4});
+    require(adapter.parameter_count() == 36, "parameter count must be target_dim × feature_dim");
+    require(adapter.memory_bytes() == 36 * sizeof(double), "memory bytes must match parameter count");
+}
+
+/*
+{
+  "責務": { "test_router_selects_nearest_model": "完全モデル routing が最も近い代表条件のモデルを選ぶことを確かめる" },
+  "処理": [
+    "近い条件が正しいモデルへ向くか確かめる",
+    "距離が同じ代表条件では先のモデルを選ぶか確かめる",
+    "メモリ量が全モデル分になるか確かめる"
+  ],
+  "エラー": { "runtime_error": "選択やメモリ量が期待と違う時" }
+}
+*/
+void test_router_selects_nearest_model() {
+    const AdapterConfig config{2, 3, 4};
+    const FullModelRouter router(
+        config, {make_condition({0.0, 0.0}, 0.0, 0, 0.0, 0.0), make_condition({1.0, 1.0}, 1.0, 2, 1.0, 1.0)},
+        {std::vector<double>(4, 1.0), std::vector<double>(4, 2.0)});
+    const std::vector<double> move(4, 1.0);
+    require(router.route(make_condition({0.1, 0.0}, 0.1, 0, 0.0, 0.1)) == 0, "near condition must select model 0");
+    require(router.route(make_condition({0.9, 1.0}, 0.9, 2, 1.0, 0.9)) == 1, "near condition must select model 1");
+    require(near(router.score(make_condition({0.9, 1.0}, 0.9, 2, 1.0, 0.9), move), 8.0, 1e-12),
+            "score must use the selected full model");
+    require(router.memory_bytes() == 2 * 4 * sizeof(double), "routing memory must count every full model");
+
+    const FullModelRouter tied(
+        config, {make_condition({0.0, 0.0}, 0.0, 0, 0.0, 0.0), make_condition({0.0, 0.0}, 0.0, 0, 0.0, 0.0)},
+        {std::vector<double>(4, 1.0), std::vector<double>(4, 2.0)});
+    require(tied.route(make_condition({0.0, 0.0}, 0.0, 0, 0.0, 0.0)) == 0, "tie must select the earlier model");
+}
+
+/*
+{
+  "責務": { "test_comparison_report": "メモリ量と時間の比較が出ることを確かめる" },
+  "処理": ["報告のメモリ量を確かめる", "時間が有限の非負値か確かめる", "空の条件を拒否するか確かめる"],
+  "エラー": { "runtime_error": "報告が期待と違う時" }
+}
+*/
+void test_comparison_report() {
+    const AdapterConfig config{2, 3, 4};
+    const HypernetAdapter adapter(config);
+    const FullModelRouter router(
+        config, {make_condition({0.0, 0.0}, 0.0, 0, 0.0, 0.0), make_condition({1.0, 1.0}, 1.0, 2, 1.0, 1.0)},
+        {std::vector<double>(4, 1.0), std::vector<double>(4, 2.0)});
+    const std::vector<double> base(4, 0.0);
+    const std::vector<double> move(4, 1.0);
+    const std::vector<ConditionVector> conditions{
+        make_condition({0.0, 0.0}, 0.0, 0, 0.0, 0.0),
+        make_condition({1.0, 1.0}, 1.0, 2, 1.0, 1.0),
+    };
+    const ComparisonReport report = compare_memory_and_speed(adapter, router, base, move, conditions, 3);
+    require(report.adapter_bytes == adapter.memory_bytes(), "adapter bytes must be reported");
+    require(report.routing_bytes == router.memory_bytes(), "routing bytes must be reported");
+    require(std::isfinite(report.adapter_ns_per_score) && report.adapter_ns_per_score >= 0.0,
+            "adapter time must be finite and non-negative");
+    require(std::isfinite(report.routing_ns_per_score) && report.routing_ns_per_score >= 0.0,
+            "routing time must be finite and non-negative");
+
+    bool rejected = false;
+    try {
+        (void)compare_memory_and_speed(adapter, router, base, move, std::vector<ConditionVector>{}, 1);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "empty conditions must be rejected");
+}
+
+} /* namespace */
+
+int main() {
+    try {
+        test_feature_layout();
+        test_zero_initial_adapter();
+        test_invalid_inputs();
+        test_update_shrinks_error();
+        test_conditions_learn_distinct_behaviour();
+        test_memory_accounting();
+        test_router_selects_nearest_model();
+        test_comparison_report();
+    } catch (const std::exception& error) {
+        std::cerr << "hypernet_adapter_test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "hypernet_adapter_test passed\n";
+    return 0;
+}
