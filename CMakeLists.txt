@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_cfr: 不完全情報ゲーム用の tabular CFR family（CFR・CFR+・Discounted CFR）を、展開型ゲーム木の上の regret 最小化と平均戦略として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_cfr tools/cfr/src/cfr.cpp)
+
+target_include_directories(kadoka_cfr PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/cfr/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_cfr_test: Kuhn poker での3変種の収束、平均戦略と regret の保存、再開の一致、3人ゲーム、不正な木と引数を検証する], 依存: [kadoka_cfr] }
+  add_executable(kadoka_cfr_test tests/cfr_test.cpp)
+  target_link_libraries(kadoka_cfr_test PRIVATE kadoka_cfr)
+  add_test(NAME kadoka_cfr_test COMMAND kadoka_cfr_test)
+endif()
