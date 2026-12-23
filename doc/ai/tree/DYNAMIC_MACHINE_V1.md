@@ -116,7 +116,7 @@ Issue #359 の一覧にある6識別名を `kReferenceNames` に定めます。�
 1. `cmake --build build --target dynamic_machine_test`
 2. `ctest --test-dir build -R dynamic_machine_test --output-on-failure`
 
-確認結果: 16件すべて成功（`16/16 passed`）。JSON風コメントの検査（`tools/check_json_comments.py`）は件数62、無効0です。
+確認結果: 16件すべて成功（`16/16 passed`）。JSON風コメントの検査（`tools/check_json_comments.py`）は、今回の変更（テストファイル）で件数22、無効0です。
 
 ## 退けた案
 
