@@ -520,6 +520,11 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_inaniwa: 稲庭戦法（今年は不作だなあ）の純粋な数値指標（稲庭らしさ・待機手の余力・打開責任・強制された悪化量・反撃の起動・解除判定）、状態名、検査を提供する。Core に依存しない], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_inaniwa tools/inaniwa/src/inaniwa_metrics.cpp)
+
+target_include_directories(kadoka_shogi_inaniwa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/inaniwa/include)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
@@ -540,6 +545,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
   target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)
   add_test(NAME kadoka_not_minus_selector_test COMMAND kadoka_not_minus_selector_test)
+
+  # { 責務: [kadoka_inaniwa_metrics_test: 稲庭らしさの重み付き平均・待機手の余力・往復の検出・打開責任の符号・強制された悪化量・反撃の閾値・解除判定のハードな下限・LossToDrawConversion・状態名の一意性を検証する], 依存: [kadoka_shogi_inaniwa] }
+  add_executable(kadoka_inaniwa_metrics_test tests/inaniwa_metrics_test.cpp)
+  target_link_libraries(kadoka_inaniwa_metrics_test PRIVATE kadoka_shogi_inaniwa)
+  add_test(NAME kadoka_inaniwa_metrics_test COMMAND kadoka_inaniwa_metrics_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
