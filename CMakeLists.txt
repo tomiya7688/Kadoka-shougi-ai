@@ -520,6 +520,11 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_deep_cfr: Deep CFR の regret matching・reservoir replay・1隠れ層MLPの近似器を提供する。ゲーム非依存で、Mahjong Adapter と CFR family（#229）には依存しない], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_deep_cfr tools/deep_cfr/src/regret_matching.cpp tools/deep_cfr/src/mlp_approximator.cpp)
+
+target_include_directories(kadoka_shogi_deep_cfr PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/deep_cfr/include)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
@@ -540,6 +545,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
   target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)
   add_test(NAME kadoka_not_minus_selector_test COMMAND kadoka_not_minus_selector_test)
+
+  # { 責務: [kadoka_deep_cfr_test: regret matchingの正規化・合法性・一様fallback、reservoirの容量と再現性、MLPの近似と不正入力を検証する], 依存: [kadoka_shogi_deep_cfr] }
+  add_executable(kadoka_deep_cfr_test tests/deep_cfr_test.cpp)
+  target_link_libraries(kadoka_deep_cfr_test PRIVATE kadoka_shogi_deep_cfr)
+  add_test(NAME kadoka_deep_cfr_test COMMAND kadoka_deep_cfr_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
