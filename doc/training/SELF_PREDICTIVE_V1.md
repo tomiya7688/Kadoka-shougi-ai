@@ -1,0 +1,63 @@
+# Self-predictive Representation v1
+
+- 目的: 将来の状態を予測できるように表現（特徴）を自己教師ありで学ぶための、損失の純粋部分（予測の二乗誤差、目標側の指数移動平均、表現の崩壊検査）を定めます。
+- 状態: 実装済み（純粋部分のみ。テスト付き、CMake に登録済み）。NN の学習・盤面からの表現抽出・Core への接続は未実装（依存: 学習基盤 / Core。[#276](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/276)）
+- 最終確認日: 2026-12-23
+- 関連: [Trainer v1](TRAINER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)、[Issue カタログ](../ai_catalog/ISSUES_301-252.md)
+
+## 要約
+
+Self-predictive Representation v1 は、ラベルの無い対局ログから「将来の状態を予測できる表現」を学ぶ損失のうち、NN に依らない部分を C++ の純粋関数として提供します。含むのは次の3つです。
+
+- 予測の二乗誤差: 予測ベクトルと目標ベクトルの差の二乗和です。
+- 目標側の指数移動平均（EMA）: 目標ベクトルを、オンライン側の現在値へ緩やかに追わせます。目標は勾配の対象にしません。
+- 表現の崩壊の検査: 表現の次元ごとの分散の平均が下限を下回れば、表現が一点に潰れたとみなします。
+
+NN の学習、盤面からの表現抽出、Core への接続は、この版では含みません。それらは学習基盤と Core の実装に依存するため、次の版で扱います。
+
+## 範囲
+
+- 対象: 二乗誤差の計算、目標の EMA 更新、表現の次元ごとの分散の平均、崩壊判定、不正入力の拒否。
+- 対象外（未実装。依存先を明記）:
+  - NN の予測器と目標エンコーダの学習: 学習基盤（[Trainer v1](TRAINER_V1.md) は統計の集計のみで、重み更新を持たない）に依存します。
+  - 盤面から表現を取り出す処理: Core の盤面表現に依存します。
+  - 学習の結果を Raw Model の初期化に使うこと: [Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md) への保存と合わせて #276 で扱います。
+  - auxiliary target の一覧（next latent state、legal-action structure、future outcome distribution、masked board/tile tokens、temporal consistency）の個別の損失: 表現の学習器が決まってから追加します。
+
+## 実装の場所
+
+| ファイル                                                                       | 役割                                                                 |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `tools/self_predictive/include/kadoka/self_predictive/self_predictive.hpp` | 既定値と、3つの関数の宣言                                                      |
+| `tools/self_predictive/src/self_predictive.cpp`                            | 二乗誤差、EMA 更新、分散の平均、崩壊判定の実装                                          |
+| `tests/self_predictive_test.cpp`                                           | 既知の値、境界値（decay 0 と 1）、繰り返し更新、不正入力の検査                               |
+| `CMakeLists.txt`                                                           | `kadoka_shogi_self_predictive` と `kadoka_self_predictive_test` の登録 |
+
+## 関数の仕様
+
+- `squared_prediction_error(predicted, target)`: 長さが同じ、空でない、有限値、の3条件を満たす必要があります。違反は `invalid_argument` です。
+- `ema_update(target, online, decay)`: `target = decay * target + (1 - decay) * online` を各成分へ適用します。`decay` は 0 以上 1 以下です。1 なら目標は動かず、0 ならオンライン値の複製になります。検証に失敗した時は `target` を変えません。
+- `mean_dimension_variance(representations, dimension)`: 行優先の表現列を、`dimension` ごとに区切ります。行数は 2 以上が必要です。各次元の母分散（行数で割る）を平均します。
+- `is_collapsed(representations, dimension, variance_floor)`: `mean_dimension_variance` が `variance_floor` 未満なら true です。
+
+## 値の決め方
+
+既存の EMA 実装は、リポジトリ内に見つかりませんでした（[#252](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/252) の EMA も未実装です）。そのため、再利用する既存値はありません。
+
+| 値                                 | 既定値  | 理由                              | 確定に必要なこと                              | Issue |
+| --------------------------------- | ---- | ------------------------------- | ------------------------------------- | ----- |
+| 目標 EMA の減衰率 `kDefaultTargetDecay` | 0.99 | 自己予測系の手法で目標の EMA に用いられる一般的な桁です。 | NN で目標が予測器に追いつく速さを測り、学習の安定性で選びます。     | #276  |
+| 崩壊の分散の下限 `kDefaultVarianceFloor`  | 1e-6 | 表現の値がほぼ一点に潰れた状態を示す、小さい桁です。      | NN の表現の分散の分布を測り、正常時の最小値より十分小さい値へ定めます。 | #276  |
+
+どちらも NN での測定前の既定値です。確定するまでは、結論に使いません。
+
+## 検査
+
+- `tests/self_predictive_test.cpp` で、既知の二乗和、decay 0 と 1 の境界、繰り返し更新でオンライン値へ近づくこと、分散 1/3 の既知例、同一表現の崩壊判定、不正入力の拒否を確認します。
+- 未実施: NN での学習、表現の崩壊の実測、decay と下限の測定。
+
+## 未解決事項
+
+- 予測器と目標エンコーダの NN 実装、学習の反復、表現の保存先は未定です（#276）。
+- auxiliary target の重みの決め方は未定です（#276）。
+- 盤面からの表現抽出の入力形式は未定です（Core の接続。#276）。

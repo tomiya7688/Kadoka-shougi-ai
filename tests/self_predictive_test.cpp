@@ -1,0 +1,159 @@
+#include "kadoka/self_predictive/self_predictive.hpp"
+
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace kadoka::self_predictive;
+
+// {
+//   責務: [require: 失敗条件を Release でも評価し、違反なら例外を送出する],
+//   処理: [1: 条件が偽なら runtime_error を送出する],
+//   引数: [condition: 期待条件] [message: 失敗理由],
+//   戻り値: [],
+//   エラー: [期待条件が偽なら runtime_error]
+// }
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+// {
+//   責務: [near: 2つの浮動小数が許容誤差内で等しいかを判定する],
+//   処理: [1: 差の絶対値を許容誤差と比べる],
+//   引数: [lhs: 比較値] [rhs: 比較値],
+//   戻り値: [same: 許容誤差内なら true],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+bool near(const double lhs, const double rhs) {
+    return std::abs(lhs - rhs) < 1e-12;
+}
+
+// {
+//   責務: [expect_throw: 関数が invalid_argument を送出することを確認する],
+//   処理: [1: 関数を呼ぶ] [2: invalid_argument なら成功とする] [3: 送出しなければ失敗とする],
+//   引数: [label: 検査名] [call: 呼び出す処理],
+//   戻り値: [],
+//   エラー: [期待の例外が出ない場合は runtime_error]
+// }
+template <typename Callable> void expect_throw(const std::string& label, Callable call) {
+    try {
+        call();
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+    throw std::runtime_error("例外が出るべき検査で出なかった: " + label);
+}
+
+// {
+//   責務: [test_squared_error: 予測の二乗誤差と不正入力を検証する],
+//   処理: [1: 既知の値の二乗和を確認する] [2: 長さ不一致・空・非有限値を拒否することを確認する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検査が失敗すれば runtime_error]
+// }
+void test_squared_error() {
+    const std::vector<double> predicted{1.0, 2.0};
+    const std::vector<double> target{0.0, 0.0};
+    require(near(squared_prediction_error(predicted, target), 5.0), "二乗和が5にならない");
+    require(near(squared_prediction_error(target, target), 0.0), "同一ベクトルの損失が0にならない");
+
+    const std::vector<double> shorter{0.0};
+    expect_throw("長さ不一致", [&] { static_cast<void>(squared_prediction_error(predicted, shorter)); });
+    const std::vector<double> empty;
+    expect_throw("空", [&] { static_cast<void>(squared_prediction_error(empty, empty)); });
+    const std::vector<double> nan_values{std::numeric_limits<double>::quiet_NaN(), 0.0};
+    expect_throw("NaN", [&] { static_cast<void>(squared_prediction_error(nan_values, target)); });
+}
+
+// {
+//   責務: [test_ema_update: 指数移動平均の更新式と境界値、不正入力を検証する],
+//   処理: [1: 既知の値で更新式を確認する] [2: decay 0 と 1 の境界を確認する] [3: 繰り返しでオンライン値へ近づくことを確認する] [4: 不正な減衰率と長さ不一致で値を変えないことを確認する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検査が失敗すれば runtime_error]
+// }
+void test_ema_update() {
+    // decay 0.5 なら中点へ寄る
+    std::vector<double> target{0.0, 0.0};
+    const std::vector<double> online{1.0, 2.0};
+    ema_update(target, online, 0.5);
+    require(near(target[0], 0.5) && near(target[1], 1.0), "decay 0.5 の更新が一致しない");
+
+    // decay 1 は目標を動かさない
+    std::vector<double> frozen{3.0, -1.0};
+    ema_update(frozen, online, 1.0);
+    require(near(frozen[0], 3.0) && near(frozen[1], -1.0), "decay 1 で目標が動いた");
+
+    // decay 0 はオンライン値の複製になる
+    std::vector<double> copied{3.0, -1.0};
+    ema_update(copied, online, 0.0);
+    require(near(copied[0], 1.0) && near(copied[1], 2.0), "decay 0 でオンライン値の複製にならない");
+
+    // 既定値で繰り返すと、オンライン値へ近づく
+    std::vector<double> slow{0.0};
+    const std::vector<double> constant{1.0};
+    for (int i = 0; i < 2000; ++i)
+        ema_update(slow, constant, kDefaultTargetDecay);
+    require(std::abs(slow[0] - 1.0) < 1e-6, "繰り返し更新でオンライン値へ近づかない");
+
+    // 不正な減衰率と長さ不一致は例外になり、目標は変わらない
+    std::vector<double> guard{5.0, 6.0};
+    expect_throw("decay > 1", [&] { ema_update(guard, online, 1.5); });
+    expect_throw("decay < 0", [&] { ema_update(guard, online, -0.1); });
+    expect_throw("decay が NaN", [&] { ema_update(guard, online, std::numeric_limits<double>::quiet_NaN()); });
+    const std::vector<double> shorter{1.0};
+    expect_throw("長さ不一致", [&] { ema_update(guard, shorter, 0.5); });
+    require(near(guard[0], 5.0) && near(guard[1], 6.0), "例外後に目標が変わった");
+}
+
+// {
+//   責務: [test_collapse: 次元ごとの分散の平均と崩壊判定、不正入力を検証する],
+//   処理: [1: 既知の分散の平均を確認する] [2: 全行が同一なら崩壊と判定することを確認する] [3: 散らばった表現は崩壊しないと判定することを確認する] [4: 不正な次元・行数・下限を拒否することを確認する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検査が失敗すれば runtime_error]
+// }
+void test_collapse() {
+    // 行 (0,0), (1,0), (2,0) の次元0の母分散は 2/3、次元1は0。平均は 1/3
+    const std::vector<double> rows{0.0, 0.0, 1.0, 0.0, 2.0, 0.0};
+    require(near(mean_dimension_variance(rows, 2), 1.0 / 3.0), "平均分散が 1/3 にならない");
+    require(!is_collapsed(rows, 2, 0.1), "散らばった表現を崩壊と判定した");
+
+    // 全行が同一なら平均分散は 0 で、正の下限を下回る
+    const std::vector<double> same{0.5, -0.5, 0.5, -0.5, 0.5, -0.5};
+    require(near(mean_dimension_variance(same, 2), 0.0), "同一表現の分散が0にならない");
+    require(is_collapsed(same, 2, kDefaultVarianceFloor), "同一表現を崩壊と判定しなかった");
+
+    expect_throw("次元0", [&] { static_cast<void>(mean_dimension_variance(rows, 0)); });
+    expect_throw("長さが次元の倍数でない", [&] { static_cast<void>(mean_dimension_variance(rows, 4)); });
+    const std::vector<double> one_row{1.0, 2.0};
+    expect_throw("1行", [&] { static_cast<void>(mean_dimension_variance(one_row, 2)); });
+    expect_throw("下限が負", [&] { static_cast<void>(is_collapsed(rows, 2, -1.0)); });
+    const std::vector<double> with_inf{std::numeric_limits<double>::infinity(), 0.0, 1.0, 0.0};
+    expect_throw("無限大", [&] { static_cast<void>(mean_dimension_variance(with_inf, 2)); });
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_squared_error();
+        test_ema_update();
+        test_collapse();
+    } catch (const std::exception& error) {
+        std::cerr << "失敗: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "self_predictive_test: OK\n";
+    return 0;
+}

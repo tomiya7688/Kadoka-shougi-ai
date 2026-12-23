@@ -640,6 +640,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_self_predictive: 自己予測表現の純粋な損失（二乗誤差・目標EMA更新・崩壊検査）を提供する。NN学習と盤面からの表現抽出は未実装（#276）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_self_predictive tools/self_predictive/src/self_predictive.cpp)
+
+target_include_directories(kadoka_shogi_self_predictive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/self_predictive/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_self_predictive_test: 二乗誤差・EMA更新の境界・崩壊判定・不正入力を検証する], 依存: [kadoka_shogi_self_predictive] }
+  add_executable(kadoka_self_predictive_test tests/self_predictive_test.cpp)
+  target_link_libraries(kadoka_self_predictive_test PRIVATE kadoka_shogi_self_predictive)
+  add_test(NAME kadoka_self_predictive_test COMMAND kadoka_self_predictive_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
