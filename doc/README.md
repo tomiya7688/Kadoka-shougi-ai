@@ -91,6 +91,7 @@
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)               | Kadoka Best の構成の記録形式                                 |
+| [Model Merging / Task Arithmetic 純粋部分 v1](ai/MODEL_MERGE_V1.md)           | タスクベクトルの作成・係数倍の加算・係数の検査（統合後の評価は未実装）                  |
 | [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                     | 再評価の queue、予算付き実行、再開 cursor                          |
 | [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)              | 再評価する局面の優先順位付け                                       |
 | [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)            | 複数のAI backend による再評価と RelabelRecord                  |
