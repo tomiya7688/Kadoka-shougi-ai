@@ -464,6 +464,21 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
 endif()
 
+# { 責務: [kadoka_uncertainty_escalation: 悪手評価の不確実性から追加探索レベル（L0-L3）と budget を決め、不確実な安全判定を安全扱いしない決定的な方針を提供する], 依存: [kadoka_shogi_bad_move_evaluator] }
+add_library(kadoka_uncertainty_escalation tools/uncertainty_escalation/src/escalation_policy.cpp)
+
+target_include_directories(kadoka_uncertainty_escalation
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/uncertainty_escalation/include)
+
+target_link_libraries(kadoka_uncertainty_escalation PUBLIC kadoka_shogi_bad_move_evaluator)
+
+if(BUILD_TESTING)
+  # { 責務: [uncertainty_escalation_test: 不確実性の信号・追加探索の要求レベル・budget・unknown の非安全扱い・least-bad・決定性を検証する], 依存: [kadoka_uncertainty_escalation] }
+  add_executable(uncertainty_escalation_test tests/uncertainty_escalation_test.cpp)
+  target_link_libraries(uncertainty_escalation_test PRIVATE kadoka_uncertainty_escalation)
+  add_test(NAME uncertainty_escalation_test COMMAND uncertainty_escalation_test)
+endif()
+
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_tree_strategy tools/tree_strategy/src/tree_search_strategy.cpp)
 
