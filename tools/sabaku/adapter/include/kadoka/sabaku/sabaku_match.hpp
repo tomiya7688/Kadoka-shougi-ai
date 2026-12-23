@@ -47,13 +47,14 @@ struct LeagueMatchConfig {
 // {
 //   責務: [to_candidate_outcome: Runtime の対局結果を候補側から見た GameOutcome に直す],
 //   処理: [1: 先手勝ち・後手勝ちを候補側の手番と照らして勝ち・負けにする] [2: 引き分けは Draw にする]
-//         [3: 決着していない結果（ReplayRequired・Unresolved）は例外にする（千日手の扱いは段階4）],
-//   引数: [result: Runtime の対局結果] [candidate_is_black: 候補側が先手なら true],
+//         [3: 千日手（ReplayRequired かつ Repetition）は Draw にする（#304 暫定、段階4）]
+//         [4: その他の決着していない結果（手数上限・入玉宣言など）は例外にする],
+//   引数: [outcome: Runtime の対局結果（結果と終局理由）] [candidate_is_black: 候補側が先手なら true],
 //   戻り値: [outcome: 候補側から見た結果],
 //   副作用: [なし],
-//   エラー: [決着していない結果は runtime_error]
+//   エラー: [千日手以外の決着していない結果は runtime_error]
 // }
-[[nodiscard]] GameOutcome to_candidate_outcome(shogi::runtime::GameResult result, bool candidate_is_black);
+[[nodiscard]] GameOutcome to_candidate_outcome(const shogi::runtime::GameOutcome& outcome, bool candidate_is_black);
 
 // {
 //   責務: [make_match_play: リーグ1サイクルの play callback を作る。局ごとに Runtime の headless 対局を1局行い、候補側の結果を返す],

@@ -23,6 +23,7 @@ using kadoka::sabaku::SabakuEngineConfig;
 using kadoka::sabaku::to_candidate_outcome;
 using kadoka::shogi::EngineAction;
 using kadoka::shogi::Position;
+using kadoka::shogi::runtime::GameEndReason;
 using kadoka::shogi::runtime::GameResult;
 
 // {
@@ -87,31 +88,77 @@ SabakuEngine make_scored_engine(const std::uint64_t seed) {
 }
 
 // {
+//   責務: [runtime_outcome: Runtime の結果と終局理由から、対局結果（GameOutcome）を作る],
+//   引数: [result: 対局の結果] [reason: 終局理由],
+//   戻り値: [outcome: 勝者・敗者を持たない対局結果],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+kadoka::shogi::runtime::GameOutcome runtime_outcome(const GameResult result, const GameEndReason reason) {
+    return kadoka::shogi::runtime::GameOutcome{result, reason, std::nullopt, std::nullopt};
+}
+
+// {
+//   責務: [expect_rejected: 関数が例外を投げることを検査する],
+//   引数: [action: 例外を投げるはずの処理] [message: 拒否されなかった時の失敗理由],
+//   戻り値: [],
+//   副作用: [action を1回呼ぶ],
+//   エラー: [拒否されなければ runtime_error]
+// }
+template <typename Action> void expect_rejected(Action action, const char* message) {
+    bool rejected = false;
+    try {
+        action();
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    require(rejected, message);
+}
+
+// {
 //   責務: [test_result_mapping: 先後と結果の組み合わせを候補側の勝敗へ直すことを検査する],
-//   処理: [1: 先手勝ちを候補が先手・後手で検査する] [2: 後手勝ちを同様に検査する] [3: 引き分けを検査する] [4: 未決着は例外になることを確かめる],
+//   処理: [1: 先手勝ちを候補が先手・後手で検査する] [2: 後手勝ちを同様に検査する] [3: 引き分けを検査する] [4: 千日手を引き分けとして検査する] [5: 手数上限・入玉宣言は例外になることを確かめる],
 //   引数: [],
 //   戻り値: [],
 //   副作用: [なし],
 //   エラー: [不一致なら runtime_error]
 // }
 void test_result_mapping() {
-    require(to_candidate_outcome(GameResult::BlackWin, true) == GameOutcome::CandidateWin,
+    require(to_candidate_outcome(runtime_outcome(GameResult::BlackWin, GameEndReason::Checkmate), true) ==
+                GameOutcome::CandidateWin,
             "black win must be a candidate win when the candidate is black");
-    require(to_candidate_outcome(GameResult::BlackWin, false) == GameOutcome::CandidateLoss,
+    require(to_candidate_outcome(runtime_outcome(GameResult::BlackWin, GameEndReason::Checkmate), false) ==
+                GameOutcome::CandidateLoss,
             "black win must be a candidate loss when the candidate is white");
-    require(to_candidate_outcome(GameResult::WhiteWin, true) == GameOutcome::CandidateLoss,
+    require(to_candidate_outcome(runtime_outcome(GameResult::WhiteWin, GameEndReason::Checkmate), true) ==
+                GameOutcome::CandidateLoss,
             "white win must be a candidate loss when the candidate is black");
-    require(to_candidate_outcome(GameResult::WhiteWin, false) == GameOutcome::CandidateWin,
+    require(to_candidate_outcome(runtime_outcome(GameResult::WhiteWin, GameEndReason::Checkmate), false) ==
+                GameOutcome::CandidateWin,
             "white win must be a candidate win when the candidate is white");
-    require(to_candidate_outcome(GameResult::Draw, true) == GameOutcome::Draw, "draw must stay a draw");
+    require(to_candidate_outcome(runtime_outcome(GameResult::Draw, GameEndReason::Impasse), true) == GameOutcome::Draw,
+            "draw must stay a draw");
 
-    bool rejected = false;
-    try {
-        static_cast<void>(to_candidate_outcome(GameResult::Unresolved, true));
-    } catch (const std::runtime_error&) {
-        rejected = true;
-    }
-    require(rejected, "an unresolved game must not be counted as a result");
+    // 千日手は引き分けとして先後のどちらでも数える（#304 暫定）
+    require(to_candidate_outcome(runtime_outcome(GameResult::ReplayRequired, GameEndReason::Repetition), true) ==
+                GameOutcome::Draw,
+            "repetition must be a draw when the candidate is black");
+    require(to_candidate_outcome(runtime_outcome(GameResult::ReplayRequired, GameEndReason::Repetition), false) ==
+                GameOutcome::Draw,
+            "repetition must be a draw when the candidate is white");
+
+    expect_rejected(
+        [] {
+            static_cast<void>(
+                to_candidate_outcome(runtime_outcome(GameResult::Unresolved, GameEndReason::PlyLimit), true));
+        },
+        "a game cut off by the ply limit must not be counted");
+    expect_rejected(
+        [] {
+            static_cast<void>(
+                to_candidate_outcome(runtime_outcome(GameResult::ReplayRequired, GameEndReason::Impasse), true));
+        },
+        "an impasse replay must not be counted");
 }
 
 // {

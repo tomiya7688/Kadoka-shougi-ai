@@ -1,7 +1,7 @@
-# 砂漠のおてんば姫 v1（段階1〜3）
+# 砂漠のおてんば姫 v1（段階1〜4）
 
 - 状態: v1 段階1 仕様（承認: 主担当 / 承認日: 2026-12-22）
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-23
 - 親 Issue: [#304](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/304)
 - 欠落リスト: [sabaku](../development/gap_lists/sabaku.md)
 
@@ -119,15 +119,23 @@
 - 承認: 主担当 / 承認日: 2026-12-22
 - 実装: `tools/sabaku/adapter/include/kadoka/sabaku/sabaku_match.hpp`（`kadoka_shogi_sabaku_match`）。`make_match_play` が、Runtime の `run_headless_match` で1局行い、結果を候補側の勝ち・負け・引き分けに直して `LeagueCycleRequest::play` へ返します。
 - 対局の組み方: 呼び出し側の `LeaguePairingFunction` が、局番号と局の種類（`GamePhase`）から先手・後手のエンジンと候補側の手番を決めます。候補側の手番は、結果の先後反転に使います。
-- 決着の扱い: `BlackWin`・`WhiteWin` は候補側の手番と照らして勝ち・負けにし、`Draw` は引き分けにします。`ReplayRequired`（千日手など）と `Unresolved`（手数上限など）は例外にし、勝敗に数えません。千日手の扱いは段階4です。
+- 決着の扱い: `BlackWin`・`WhiteWin` は候補側の手番と照らして勝ち・負けにし、`Draw` は引き分けにします。千日手（段階4で引き分けに決定）以外の決着していない結果（手数上限・入玉宣言など）は例外にし、勝敗に数えません。
 - USI: USI 経由の対局の接続は本節の範囲外です。リーグの対局は Runtime の headless 経路で行います。
 - 検証: `kadoka_sabaku_match_test` は先後と結果の対応、pair・エンジンの不正入力、投了エンジンと SabakuEngine による Runtime 経由のリーグ1サイクル、手数上限による未決着の拒否を検査します。
 
+## 段階4: 千日手の扱い（#304 暫定）
+
+- 承認: 主担当 / 承認日: 2026-12-23
+- 実装: `tools/sabaku/adapter/src/sabaku_match.cpp` の `to_candidate_outcome`。入力は Runtime の結果と終局理由（`GameOutcome`）です。
+- 決定: 千日手（`ReplayRequired` かつ `Repetition`）は引き分けとして候補側の Draw に数えます（#304 暫定。千日手は将棋の標準的な引き分けに合わせる）。
+- 据え置き: 連続王手の千日手（`PerpetualCheckViolation`）は Runtime が反則の勝敗を決めるため、本節の対象外です。
+- 据え置き: 入玉宣言（`ReplayRequired` かつ `Impasse`）と手数上限（`Unresolved` かつ `PlyLimit`）は、勝敗にも引き分けにも数えず例外にします。評価の分け方を決めてから段階4の残りで扱います。
+- 検証: `kadoka_sabaku_match_test` が千日手の先後両方の引き分け、入玉宣言と手数上限の拒否を検査します。
+
 ## 未完了（段階4以降）
 
+- 連続王手・入玉宣言・手数上限の評価の分け方（段階4の据え置き分）。
 - 千日手・連続王手の判定を探索の中で使う統合（段階2は #217 の互換アダプタで受けるだけで、履歴は使わない）。
-  - 対局 callback（段階3追補）は、Runtime が `ReplayRequired`（千日手など）を返した局を例外にし、勝敗にも引き分けにも数えません。段階4で千日手の扱い（引き分け・反則・評価の分け方）を決め、callback の結果の対応を直します。
-  - `Unresolved`（手数上限など）も同様に例外にします。手数上限を指す局の扱いも段階4で決めます。
 - 固定条件の対局ベンチマーク。同一 compute 条件、matchup matrix、最悪相手層の退行 gate。
 - 強さの候補10項目の A/B による採否（順序は段階4で決める）。
 - periodic checkpoint の保持（retention）と、モデル重みの checkpoint 接続。
