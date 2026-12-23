@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_deep_cfr: Deep CFR の純粋部分（regret matching、後悔の累積、重み付き平均戦略、reservoir サンプリング）と学習器・環境接続の口を提供する（#230）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_deep_cfr tools/deep_cfr/src/deep_cfr.cpp)
+
+target_include_directories(kadoka_shogi_deep_cfr PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/deep_cfr/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_deep_cfr_test: regret matching・後悔の累積・平均戦略・reservoir・じゃんけんの自己対戦の収束を検証する], 依存: [kadoka_shogi_deep_cfr] }
+  add_executable(kadoka_deep_cfr_test tests/deep_cfr_test.cpp)
+  target_link_libraries(kadoka_deep_cfr_test PRIVATE kadoka_shogi_deep_cfr)
+  add_test(NAME kadoka_deep_cfr_test COMMAND kadoka_deep_cfr_test)
+endif()
