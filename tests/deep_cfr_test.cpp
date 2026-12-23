@@ -58,7 +58,7 @@ void test_regret_matching() {
     expect_throw([] { regret_matching(std::vector<double>{0.0, std::nan("")}); }, "regret_matching NaN");
 }
 
-/* {"責務": "test_regret_accumulation: 反実仮想後悔の式 reach*(v(a)-v_node) と期待価値を検証する", "処理": ["1: 一様戦略の期待価値を求める", "2: reach 0.5 で後悔を累積し期待値と一致するかを見る", "3: 不正な reach とサイズ不一致は例外になる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗時は runtime_error"} */
+/* {"責務": "test_regret_accumulation: 反事実後悔の式 reach*(v(a)-v_node) と期待価値を検証する", "処理": ["1: 一様戦略の期待価値を求める", "2: reach 0.5 で後悔を累積し期待値と一致するかを見る", "3: 不正な reach とサイズ不一致は例外になる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗時は runtime_error"} */
 void test_regret_accumulation() {
     const std::vector<double> sigma{0.5, 0.5};
     const std::vector<double> values{1.0, 3.0};
@@ -129,7 +129,7 @@ void test_reservoir() {
     expect_throw([] { ReservoirSampler<int> z(0, 1); }, "reservoir 容量0");
 }
 
-/* {"責務": "test_rps_self_play: 純粋な regret matching と平均戦略で、じゃんけんの自己対戦が均衡（一様）へ収束することを検証する", "処理": ["1: 両者が regret matching で戦略を決め、反実仮想後悔と重み付き平均戦略を累積する", "2: 平均戦略が各1/3に近づくことを見る"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗時は runtime_error"} */
+/* {"責務": "test_rps_self_play: 純粋な regret matching と平均戦略で、じゃんけんの自己対戦が均衡（一様）へ収束することを検証する", "処理": ["1: 両者が regret matching で戦略を決め、反事実後悔と重み付き平均戦略を累積する", "2: 平均戦略が各1/3に近づくことを見る"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗時は runtime_error"} */
 void test_rps_self_play() {
     /* 利得: 行が手番側の手、列が相手の手。0=グー 1=チョキ 2=パー として 勝ち+1 負け-1 引き分け0 の零和 */
     const double payoff[3][3] = {{0.0, 1.0, -1.0}, {-1.0, 0.0, 1.0}, {1.0, -1.0, 0.0}};
