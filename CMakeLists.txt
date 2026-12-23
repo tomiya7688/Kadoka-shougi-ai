@@ -1211,6 +1211,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
+# { 責務: [kadoka_shogi_plan_consistency: 諸葛亮二世（#375）の計画状態・計画一貫性・コミットメント・計画変更コスト・計画改訂・緊急改訂を純粋な計算として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_plan_consistency tools/plan_consistency/src/plan_consistency.cpp)
+
+target_include_directories(kadoka_shogi_plan_consistency PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/plan_consistency/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_plan_consistency_test: 計画の検査・一貫性と着手の分類・コミットメント更新・候補の選択（同点・空・緊急）・改訂判定・一貫性の集計を検証する], 依存: [kadoka_shogi_plan_consistency] }
+  add_executable(kadoka_plan_consistency_test tests/plan_consistency_test.cpp)
+  target_link_libraries(kadoka_plan_consistency_test PRIVATE kadoka_shogi_plan_consistency)
+  add_test(NAME kadoka_plan_consistency_test COMMAND kadoka_plan_consistency_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
 add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
                              tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
