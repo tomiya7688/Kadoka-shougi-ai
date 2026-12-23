@@ -22,14 +22,14 @@ JBR（2026、arXiv:2602.06599）は、PSRO で joint trajectories を一度集�
 
 Issue 本文の要求と、その実装状態です。完了条件は Issue のチェックボックスで管理し、この表は実装の所在を示します。
 
-| 要求（Issue 本文・カタログの完了条件） | 状態 | 実装場所 | テスト |
-| --- | --- | --- | --- |
-| 共通対局データを Main・Exploiters・Specialists の response 学習へ共有する | 一部実装（データの共有まで。学習器は未実装） | `tools/joint_experience/joint_experience.py` の `build_shared_pool`、`compare_modes` | `tests/joint_experience/joint_experience_test.py` の `test_one_game_is_shared_by_both_learners` |
-| 分布ずれ対策として conservative を比較する | 一部実装（データ選択まで。学習器と勝率比較は未実装） | `apply_mode`（mode=`conservative`） | `test_conservative_drops_actions_below_support` |
-| 分布ずれ対策として exploration-augmented を比較する | 一部実装（データ選択まで） | `apply_mode`（mode=`exploration_augmented`） | `test_exploration_augmented_caps_exploration_weight` |
-| 分布ずれ対策として hybrid を比較する | 一部実装（データ選択まで） | `apply_mode`（mode=`hybrid`） | `test_hybrid_combines_support_and_exploration` |
-| 3方式の結果を同じ条件で比べる | 未実装（依存: 学習器、評価対局） | 比較の入口は `compare_modes`（データの統計のみ） | 統計の比較は `test_compare_modes_uses_same_pool_for_all_modes` |
-| 共通データが複数の response 学習に使われる | 実装（データ側）、学習側は未実装 | `build_shared_pool`（1局が両方の学習者のサンプルになる） | `test_one_game_is_shared_by_both_learners` |
+| 要求（Issue 本文・カタログの完了条件）                                  | 状態                         | 実装場所                                                                               | テスト                                                                                            |
+| ------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 共通対局データを Main・Exploiters・Specialists の response 学習へ共有する | 一部実装（データの共有まで。学習器は未実装）     | `tools/joint_experience/joint_experience.py` の `build_shared_pool`、`compare_modes` | `tests/joint_experience/joint_experience_test.py` の `test_one_game_is_shared_by_both_learners` |
+| 分布ずれ対策として conservative を比較する                            | 一部実装（データ選択まで。学習器と勝率比較は未実装） | `apply_mode`（mode=`conservative`）                                                  | `test_conservative_drops_actions_below_support`                                                |
+| 分布ずれ対策として exploration-augmented を比較する                   | 一部実装（データ選択まで）              | `apply_mode`（mode=`exploration_augmented`）                                         | `test_exploration_augmented_caps_exploration_weight`                                           |
+| 分布ずれ対策として hybrid を比較する                                  | 一部実装（データ選択まで）              | `apply_mode`（mode=`hybrid`）                                                        | `test_hybrid_combines_support_and_exploration`                                                 |
+| 3方式の結果を同じ条件で比べる                                         | 未実装（依存: 学習器、評価対局）          | 比較の入口は `compare_modes`（データの統計のみ）                                                   | 統計の比較は `test_compare_modes_uses_same_pool_for_all_modes`                                       |
+| 共通データが複数の response 学習に使われる                              | 実装（データ側）、学習側は未実装           | `build_shared_pool`（1局が両方の学習者のサンプルになる）                                             | `test_one_game_is_shared_by_both_learners`                                                     |
 
 ## 入力と共有の規則
 
@@ -44,19 +44,19 @@ Issue 本文の要求と、その実装状態です。完了条件は Issue の�
 
 すべての方式は、同じ共有サンプルと同じ設定で比べます。League サンプルの重みは 1 のままです。
 
-| 方式（mode） | League サンプル | 探索サンプル | 目的 |
-| --- | --- | --- | --- |
-| `conservative` | 支持数（同じ局面で同じ手が League で指された回数、全学習者の合計）が下限以上のものだけ使う | 使わない | 共有データで支持されていない手を学習させない |
-| `exploration_augmented` | すべて使う | 使う。重みの合計は `L * cap / (1 - cap)` 以下に縮める（L は League サンプルの重みの合計） | 定跡の乱数手で得た多様な局面を加える |
-| `hybrid` | 支持数で絞る | 使う（上限は上と同じ） | 両方の効果を組み合わせる |
+| 方式（mode）                | League サンプル                                       | 探索サンプル                                                        | 目的                     |
+| ----------------------- | ------------------------------------------------- | ------------------------------------------------------------- | ---------------------- |
+| `conservative`          | 支持数（同じ局面で同じ手が League で指された回数、全学習者の合計）が下限以上のものだけ使う | 使わない                                                          | 共有データで支持されていない手を学習させない |
+| `exploration_augmented` | すべて使う                                             | 使う。重みの合計は `L * cap / (1 - cap)` 以下に縮める（L は League サンプルの重みの合計） | 定跡の乱数手で得た多様な局面を加える     |
+| `hybrid`                | 支持数で絞る                                            | 使う（上限は上と同じ）                                                   | 両方の効果を組み合わせる           |
 
 探索サンプルの上限は、重みの合計が全体の `cap` 割合を超えないように一様に縮める方式です。探索サンプルが少ない時は重みを上げません。学習者の League データを主とし、外部や乱数由来のデータは上限で抑えます（ユーザー指示 D-46・D-47 の方針。記録は [ユーザー指示の記録](../development/USER_DIRECTIVES.md) を参照）。
 
 ## 既定値と根拠
 
-| 設定 | 既定値 | 根拠 |
-| --- | --- | --- |
-| `min_support`（支持数の下限） | 2 | 1 回しか指されていない手は、偶然の選択かもしれません。2 回以上指されたものを支持とします。 |
+| 設定                                | 既定値 | 根拠                                                 |
+| --------------------------------- | --- | -------------------------------------------------- |
+| `min_support`（支持数の下限）             | 2   | 1 回しか指されていない手は、偶然の選択かもしれません。2 回以上指されたものを支持とします。    |
 | `exploration_share_cap`（探索の重みの上限） | 0.3 | 学習者の League データの重みを 70% 以上に保ちます。探索の割合は学習の評価で見直します。 |
 
 既定値は CLI の引数で変えられます。どちらの値が強さを上げるかは、学習器と評価対局で確かめます（未実施。依存: 学習器と評価対局）。
@@ -88,12 +88,12 @@ python3 tools/joint_experience/joint_experience.py \
 
 ## 未実装と依存先
 
-| 項目 | 状態 | 依存先 |
-| --- | --- | --- |
+| 項目                                     | 状態  | 依存先                                                                                                                                                       |
+| -------------------------------------- | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | offline RL の best-response 学習器（3方式の学習） | 未実装 | 学習基盤（[#428](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/428)、[Trainer v1](TRAINER_V1.md)）、学習器の選定（[Learning Profile v1](LEARNING_PROFILE_V1.md)） |
-| 3方式の勝率の比較（同じ相手・同じ条件） | 未実装 | League の対局実行（[LEAGUE_MATCH_SCHEDULER_V1](../ai/LEAGUE_MATCH_SCHEDULER_V1.md)）、学習前後の採用判定（[LEAGUE_LEARNING_ADOPTION_V1](LEAGUE_LEARNING_ADOPTION_V1.md)） |
-| Main・Exploiter・Specialist の役割ごとの既定値 | 未実装 | exploiter と specialist の設計（[#282](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/282)） |
-| 学習者 ID の正本（対局記録から自動で取る） | 未実装 | 参加者登録（[PARTICIPANT_REGISTRY_V1](../ai/PARTICIPANT_REGISTRY_V1.md)）。現状は CLI で指定します |
+| 3方式の勝率の比較（同じ相手・同じ条件）                   | 未実装 | League の対局実行（[LEAGUE_MATCH_SCHEDULER_V1](../ai/LEAGUE_MATCH_SCHEDULER_V1.md)）、学習前後の採用判定（[LEAGUE_LEARNING_ADOPTION_V1](LEAGUE_LEARNING_ADOPTION_V1.md)）    |
+| Main・Exploiter・Specialist の役割ごとの既定値    | 未実装 | exploiter と specialist の設計（[#282](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/282)）                                                             |
+| 学習者 ID の正本（対局記録から自動で取る）                | 未実装 | 参加者登録（[PARTICIPANT_REGISTRY_V1](../ai/PARTICIPANT_REGISTRY_V1.md)）。現状は CLI で指定します                                                                         |
 
 ## 検証
 
