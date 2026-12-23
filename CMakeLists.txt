@@ -1256,6 +1256,18 @@ if(BUILD_TESTING)
   add_test(NAME mei_core_test COMMAND mei_core_test)
 endif()
 
+# { 責務: [kadoka_shogi_fate_graph: 相手の未来と前提の依存グラフ、共有依存・臨界度・前提破壊の得点・予算つきの着手選択を、標準ライブラリだけの純粋関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_fate_graph tools/fate_graph/src/fate_graph.cpp)
+
+target_include_directories(kadoka_shogi_fate_graph PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fate_graph/include)
+
+if(BUILD_TESTING)
+  # { 責務: [fate_graph_test: 共有依存・臨界度・前提破壊の得点・強さの下限・同点・予算・空候補・不正入力を検査する], 依存: [kadoka_shogi_fate_graph] }
+  add_executable(fate_graph_test tests/fate_graph_test.cpp)
+  target_link_libraries(fate_graph_test PRIVATE kadoka_shogi_fate_graph)
+  add_test(NAME fate_graph_test COMMAND fate_graph_test)
+endif()
+
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
 add_library(kadoka_shogi_dynamic_machine tools/dynamic_machine/src/board_delta.cpp
                                          tools/dynamic_machine/src/dynamic_machine.cpp)
