@@ -24,7 +24,7 @@ bool is_valid_probability(double value) {
 
 /*
 {
-  "責務": "is_valid_non_negative: 指数や仮想対局数として使える値か判定する",
+  "責務": "is_valid_non_negative: 指数や事前対局数として使える値か判定する",
   "引数": "value: 判定する値",
   "戻り値": "0以上の有限値ならtrue"
 }
@@ -111,7 +111,7 @@ MatchupRecord MatchupMatrix::record_of(const best::ParticipantId& subject, const
   "引数": {
     "subject": "得点率を求める個体",
     "opponent": "相手の個体",
-    "prior_games": "事前に加える仮想対局数"
+    "prior_games": "事前に加える事前対局数"
   },
   "処理": "引き分けを0.5点とし (points + 0.5 * prior_games) / (games + prior_games) を計算する",
   "戻り値": "得点率。対局が無く prior_games が0なら0.5",

@@ -107,7 +107,7 @@ class MatchupMatrix {
       "引数": {
         "subject": "得点率を求める個体",
         "opponent": "相手の個体",
-        "prior_games": "事前に加える仮想対局数（0以上の有限値）"
+        "prior_games": "事前に加える事前対局数（0以上の有限値）"
       },
       "戻り値": "(wins + 0.5 * draws + 0.5 * prior_games) / (games + prior_games)。対局が無く prior_games が 0 の場合は 0.5",
       "例外": "prior_games が負または非有限の場合は std::invalid_argument を送出する"
