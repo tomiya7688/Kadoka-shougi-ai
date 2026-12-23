@@ -314,6 +314,12 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
+# { 責務: [kadoka_shogi_test_time_budget: 局面の難しさから探索量を下限・上限つきで配分する], 依存: [] }
+add_library(kadoka_shogi_test_time_budget tools/test_time_budget/src/test_time_budget.cpp)
+
+target_include_directories(kadoka_shogi_test_time_budget
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_time_budget/include)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -743,6 +749,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_test_time_budget_test: 難しさ指標、重み、探索量の配分と上限下限を検証する], 依存: [kadoka_shogi_test_time_budget] }
+  add_executable(kadoka_test_time_budget_test tests/kadoka_test_time_budget_test.cpp)
+  target_link_libraries(kadoka_test_time_budget_test PRIVATE kadoka_shogi_test_time_budget)
+  add_test(NAME kadoka_test_time_budget_test COMMAND kadoka_test_time_budget_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
