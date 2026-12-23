@@ -110,6 +110,18 @@ target_include_directories(kadoka_shogi_training_parser
 
 target_link_libraries(kadoka_shogi_training_parser PUBLIC kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_index_symmetry: ゲーム対称性（対象の添字を写す置換）の定義・検査・値への適用と逆変換を提供する（Core非依存の純粋部分。#267）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_index_symmetry tools/symmetry/src/index_symmetry.cpp)
+target_include_directories(kadoka_shogi_index_symmetry
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/symmetry/include)
+
+if(BUILD_TESTING)
+  # { 責務: [index_symmetry_test: 左右反転の対応・逆変換の往復・置換の検査・大きさの範囲と不一致を検証する], 依存: [kadoka_shogi_index_symmetry] }
+  add_executable(index_symmetry_test tests/index_symmetry_test.cpp)
+  target_link_libraries(index_symmetry_test PRIVATE kadoka_shogi_index_symmetry)
+  add_test(NAME index_symmetry_test COMMAND index_symmetry_test)
+endif()
+
 add_library(kadoka_shogi_pure_tree tools/pure_tree/src/pure_tree.cpp)
 set_target_properties(kadoka_shogi_pure_tree PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
