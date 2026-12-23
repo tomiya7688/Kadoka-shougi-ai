@@ -477,7 +477,7 @@ best::Participant register_league_index_participant(best::ParticipantRegistry& r
 
 /*
 {
-  "責務": { "league_percentile": "個体の評価値が、リーグ全体の評価値の中で占める位置を 0 から 1 で返す（中位仮説の計測用）" },
+  "責務": { "league_percentile": "個体の評価値が、リーグ全体の評価値の中で占める位置を 0 から 1 で返す（中位収束の計測用）" },
   "処理": ["自分より低い評価の割合に、同点の半分を足す"],
   "引数": {
     "rating": "対象個体の評価値",
@@ -560,7 +560,7 @@ inline constexpr double kMiddleBandHalfWidth = 0.25; // #346 暫定: 25〜75 パ
 
 /*
 {
-  "責務": { "MiddleRankEvaluation": "中位仮説の 1 回の実測結果を保持する" },
+  "責務": { "MiddleRankEvaluation": "中位収束の 1 回の実測結果を保持する" },
   "フィールド": {
     "rating": "対象個体の評価値",
     "median": "リーグ全体の評価値の中央値（偶数個なら中の 2 つの平均）",
@@ -568,7 +568,7 @@ inline constexpr double kMiddleBandHalfWidth = 0.25; // #346 暫定: 25〜75 パ
     "percentile": "リーグ内の位置（0 から 1）",
     "in_middle_band": "位置が中位の帯に入るか"
   },
-  "補足": ["仮説 H1（Rank ≈ 中位）の検証に使う。帯の幅は #346 暫定値"]
+  "補足": ["検証項目 H1（Rank ≈ 中位）の検証に使う。帯の幅は #346 暫定値"]
 }
 */
 struct MiddleRankEvaluation {
@@ -581,7 +581,7 @@ struct MiddleRankEvaluation {
 
 /*
 {
-  "責務": { "evaluate_middle_rank": "索引個体の評価値がリーグの中位に入るかを、リーグ全体の評価値から判定する（中位仮説の実測用）" },
+  "責務": { "evaluate_middle_rank": "索引個体の評価値がリーグの中位に入るかを、リーグ全体の評価値から判定する（中位収束の実測用）" },
   "処理": [
     "リーグ評価が空、または評価値・帯の幅が不正なら例外を投げる",
     "リーグ評価の中央値を求める",
@@ -602,7 +602,7 @@ struct MiddleRankEvaluation {
 
 /*
 {
-  "責務": { "middle_rank_record_row": "中位仮説の実測結果を、設計書へ貼る Markdown の表の 1 行にする" },
+  "責務": { "middle_rank_record_row": "中位収束の実測結果を、設計書へ貼る Markdown の表の 1 行にする" },
   "処理": ["索引の snapshot_id・評価値・中央値・距離・位置・中位の可否を固定の書式で並べる"],
   "引数": {
     "snapshot": "評価した索引の識別情報",

@@ -955,7 +955,7 @@ GoComparison compare_with_go(const LeagueDatabaseIndex& index, const std::vector
 
 /*
 {
-  "責務": { "league_percentile": "個体の評価値が、リーグ全体の評価値の中で占める位置を 0 から 1 で返す（中位仮説の計測用）" },
+  "責務": { "league_percentile": "個体の評価値が、リーグ全体の評価値の中で占める位置を 0 から 1 で返す（中位収束の計測用）" },
   "処理": ["自分より低い評価の割合に、同点の半分を足す"],
   "引数": {
     "rating": "対象個体の評価値",
@@ -1039,7 +1039,7 @@ best::Participant register_league_index_participant(best::ParticipantRegistry& r
 
 /*
 {
-  "責務": { "evaluate_middle_rank": "索引個体の評価値がリーグの中位に入るかを、リーグ全体の評価値から判定する（中位仮説の実測用）" },
+  "責務": { "evaluate_middle_rank": "索引個体の評価値がリーグの中位に入るかを、リーグ全体の評価値から判定する（中位収束の実測用）" },
   "処理": [
     "リーグ評価が空、または評価値・帯の幅が不正なら例外を投げる",
     "リーグ評価の中央値を求める",
@@ -1087,7 +1087,7 @@ MiddleRankEvaluation evaluate_middle_rank(double index_rating, const std::vector
 
 /*
 {
-  "責務": { "middle_rank_record_row": "中位仮説の実測結果を、設計書へ貼る Markdown の表の 1 行にする" },
+  "責務": { "middle_rank_record_row": "中位収束の実測結果を、設計書へ貼る Markdown の表の 1 行にする" },
   "処理": ["索引の snapshot_id・評価値・中央値・距離・位置・中位の可否を固定の書式で並べる"],
   "引数": {
     "snapshot": "評価した索引の識別情報",

@@ -337,7 +337,7 @@ int main() {
         assert(LeagueDatabaseIndex().family_shares().empty());
     }
 
-    // 中位仮説: 中央の評価は中位、端の評価は中位でない（#346 の H1 の実測用）
+    // 中位収束: 中央の評価は中位、端の評価は中位でない（#346 の H1 の実測用）
     {
         const std::vector<double> league{1.0, 2.0, 3.0, 4.0, 5.0};
         const MiddleRankEvaluation middle = evaluate_middle_rank(3.0, league);
