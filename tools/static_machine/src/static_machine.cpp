@@ -7,27 +7,34 @@
 namespace kadoka::static_machine {
 namespace {
 
-// {
-//   責務: [require_non_negative_finite: 値が0以上の有限値であることを確かめる],
-//   処理: [1: 値が有限かつ0以上か調べる] [2: 不正ならエラーを送出する],
-//   引数: [value: 検査する値] [message: 不正時のエラー文],
-//   戻り値: [],
-//   副作用: [なし],
-//   エラー: [不正ならinvalid_argument]
-// }
+/*
+{
+  "責務": { "require_non_negative_finite": "値が0以上の有限値であることを確かめる" },
+  "処理": ["値が有限かつ0以上か調べる", "不正ならエラーを送出する"],
+  "引数": {
+    "value": "検査する値",
+    "message": "不正時のエラー文"
+  },
+  "戻り値": [],
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "不正なとき" }
+}
+*/
 void require_non_negative_finite(const double value, const char* message) {
     if (!std::isfinite(value) || value < 0.0)
         throw std::invalid_argument(message);
 }
 
-// {
-//   責務: [validate_features: 局面の特徴量の全成分が使える値かを確かめる],
-//   処理: [1: 各成分を0以上の有限値として検査する],
-//   引数: [features: 検査する特徴量],
-//   戻り値: [],
-//   副作用: [なし],
-//   エラー: [不正な成分があればinvalid_argument]
-// }
+/*
+{
+  "責務": { "validate_features": "局面の特徴量の全成分が使える値かを確かめる" },
+  "処理": ["各成分を0以上の有限値として検査する"],
+  "引数": { "features": "検査する特徴量" },
+  "戻り値": [],
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "不正な成分があるとき" }
+}
+*/
 void validate_features(const BoardFeatures& features) {
     require_non_negative_finite(features.piece_placement, "piece_placement must be finite and non-negative");
     require_non_negative_finite(features.material, "material must be finite and non-negative");
@@ -35,14 +42,16 @@ void validate_features(const BoardFeatures& features) {
     require_non_negative_finite(features.mobility, "mobility must be finite and non-negative");
 }
 
-// {
-//   責務: [validate_weights: 重みの全成分が使える値かを確かめる],
-//   処理: [1: 各重みを0以上の有限値として検査する],
-//   引数: [weights: 検査する重み],
-//   戻り値: [],
-//   副作用: [なし],
-//   エラー: [不正な重みがあればinvalid_argument]
-// }
+/*
+{
+  "責務": { "validate_weights": "重みの全成分が使える値かを確かめる" },
+  "処理": ["各重みを0以上の有限値として検査する"],
+  "引数": { "weights": "検査する重み" },
+  "戻り値": [],
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "不正な重みがあるとき" }
+}
+*/
 void validate_weights(const StaticWeights& weights) {
     require_non_negative_finite(weights.piece_placement, "piece_placement weight must be finite and non-negative");
     require_non_negative_finite(weights.material, "material weight must be finite and non-negative");
@@ -55,7 +64,7 @@ void validate_weights(const StaticWeights& weights) {
 BoardDelta board_delta(const BoardFeatures& before, const BoardFeatures& after) {
     validate_features(before);
     validate_features(after);
-    // 方向を問わず大きく変わることを嫌うため、差の絶対値を取る。
+    /* 方向を問わず大きく変わることを嫌うため、差の絶対値を取る。 */
     BoardDelta delta;
     delta.piece_placement = std::fabs(after.piece_placement - before.piece_placement);
     delta.material = std::fabs(after.material - before.material);
@@ -79,7 +88,7 @@ std::optional<StaticSelection> select_static_move(const BoardFeatures& before,
         return std::nullopt;
 
     std::optional<StaticSelection> best;
-    // 比較キー: (StaticFootprint, 駒配置の変化量, move_key, 位置) の辞書順で最小を選ぶ。
+    /* 比較キー: (StaticFootprint, 駒配置の変化量, move_key, 位置) の辞書順で最小を選ぶ。 */
     std::tuple<double, double, std::string, std::size_t> best_key;
     for (std::size_t index = 0; index < candidates.size(); ++index) {
         const auto& candidate = candidates[index];
@@ -92,6 +101,29 @@ std::optional<StaticSelection> select_static_move(const BoardFeatures& before,
         }
     }
     return best;
+}
+
+void CumulativeFootprint::add(const double footprint) {
+    require_non_negative_finite(footprint, "footprint must be finite and non-negative");
+    total_ += footprint;
+    ++plies_;
+}
+
+double CumulativeFootprint::total() const noexcept {
+    return total_;
+}
+
+std::size_t CumulativeFootprint::plies() const noexcept {
+    return plies_;
+}
+
+std::optional<double> forced_change(const BoardFeatures& before, std::span<const StaticCandidate> candidates,
+                                    const StaticWeights& weights) {
+    /* 強制変化量は、最小の StaticFootprint と同じ値になる。 */
+    const auto selected = select_static_move(before, candidates, weights);
+    if (!selected.has_value())
+        return std::nullopt;
+    return selected->footprint;
 }
 
 } // namespace kadoka::static_machine

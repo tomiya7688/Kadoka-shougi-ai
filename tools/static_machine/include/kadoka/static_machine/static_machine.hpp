@@ -1,24 +1,36 @@
 #pragma once
 
-// {
-//   責務: [スタティックマシンの最初の単位として、着手前後の盤面特徴の変化量（StaticFootprint）を計算し、最も小さい手をargminで選ぶ],
-//   依存: [標準ライブラリのみ],
-//   補足: [BoardDeltaの型は#359と共有する契約の暫定版。#359の確定後に置き換える]
-// }
+/*
+{
+  "責務": { "static_machine": "合法手の中から着手前後の盤面特徴の変化量（StaticFootprint）が最小の手をargminで選ぶ公式AIの最初の単位と、累積変化量・強制変化量・Pure/Reference の識別名を提供する" },
+  "補足": [
+    "依存: 標準ライブラリのみ（Core には依存しない）",
+    "BoardDelta は #359 の契約（10成分）ではなく、本単位用の4成分の最小契約。#359 の BoardDeltaEvaluator と Core の盤面 adapter への接続は未実装（依存: kadoka_shogi_dynamic_machine の extract_features と Core の Position）"
+  ]
+}
+*/
 
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace kadoka::static_machine {
 
-// {
-//   責務: [BoardFeatures: 局面の特徴量の1時点分を保持する（呼び出し側が正規化して渡す）],
-//   フィールド: [piece_placement: 駒配置の特徴量（0以上の有限値）] [material: 駒割・持駒の特徴量（0以上の有限値）]
-//              [control_map: 利きの特徴量（0以上の有限値）] [mobility: 合法手数などの機動力の特徴量（0以上の有限値）],
-//   副作用: [なし]
-// }
+/*
+{
+  "責務": { "BoardFeatures": "局面の特徴量の1時点分を保持する（呼び出し側が正規化して渡す）" },
+  "フィールド": {
+    "piece_placement": "駒配置の特徴量（0以上の有限値）",
+    "material": "駒割・持駒の特徴量（0以上の有限値）",
+    "control_map": "利きの特徴量（0以上の有限値）",
+    "mobility": "合法手数などの機動力の特徴量（0以上の有限値）"
+  },
+  "副作用": "なし"
+}
+*/
 struct BoardFeatures {
     double piece_placement = 0.0;
     double material = 0.0;
@@ -26,12 +38,19 @@ struct BoardFeatures {
     double mobility = 0.0;
 };
 
-// {
-//   責務: [BoardDelta: 着手前後の特徴量の各成分の絶対差を保持する（#359と共有する契約の暫定版）],
-//   フィールド: [piece_placement: 駒配置の変化量] [material: 駒割・持駒の変化量]
-//              [control_map: 利きの変化量] [mobility: 機動力の変化量]（いずれも0以上の有限値）,
-//   副作用: [なし]
-// }
+/*
+{
+  "責務": { "BoardDelta": "着手前後の特徴量の各成分の絶対差を保持する（#359 の契約との接続は未実装。依存: #359 の BoardDeltaEvaluator）" },
+  "フィールド": {
+    "piece_placement": "駒配置の変化量",
+    "material": "駒割・持駒の変化量",
+    "control_map": "利きの変化量",
+    "mobility": "機動力の変化量"
+  },
+  "補足": ["いずれも0以上の有限値"],
+  "副作用": "なし"
+}
+*/
 struct BoardDelta {
     double piece_placement = 0.0;
     double material = 0.0;
@@ -39,11 +58,19 @@ struct BoardDelta {
     double mobility = 0.0;
 };
 
-// {
-//   責務: [StaticWeights: BoardDeltaの各成分に掛ける重みを保持する],
-//   フィールド: [piece_placement・material・control_map・mobility: 各成分の重み（0以上の有限値）],
-//   補足: [既定値は全成分1.0。同じ尺度の特徴量を前提にした固定の初期値で、実測後に見直す]
-// }
+/*
+{
+  "責務": { "StaticWeights": "BoardDelta の各成分に掛ける重みを保持する" },
+  "フィールド": {
+    "piece_placement": "駒配置の重み（0以上の有限値）",
+    "material": "駒割・持駒の重み（0以上の有限値）",
+    "control_map": "利きの重み（0以上の有限値）",
+    "mobility": "機動力の重み（0以上の有限値）"
+  },
+  "補足": ["既定値は全成分1.0。同じ尺度の特徴量を前提にした固定の初期値で、実測後に見直す（実測の Issue: #360）"],
+  "副作用": "なし"
+}
+*/
 struct StaticWeights {
     double piece_placement = 1.0;
     double material = 1.0;
@@ -51,55 +78,188 @@ struct StaticWeights {
     double mobility = 1.0;
 };
 
-// {
-//   責務: [StaticCandidate: 1つの合法手について、その手を指した後の特徴量と手の識別キーを保持する],
-//   フィールド: [move_key: 正準の手順序に使う手の識別子（例: USI表記）] [after: 着手後の局面の特徴量]
-// }
+/*
+{
+  "責務": { "StaticCandidate": "1つの合法手について、その手を指した後の特徴量と手の識別キーを保持する" },
+  "フィールド": {
+    "move_key": "正準の手順序に使う手の識別子（例: USI表記）",
+    "after": "着手後の局面の特徴量"
+  },
+  "副作用": "なし"
+}
+*/
 struct StaticCandidate {
     std::string move_key;
     BoardFeatures after;
 };
 
-// {
-//   責務: [StaticSelection: argminで選ばれた候補の位置と、そのStaticFootprintを保持する],
-//   フィールド: [index: 候補列の中の位置] [footprint: 選ばれた候補のStaticFootprint]
-// }
+/*
+{
+  "責務": { "StaticSelection": "argmin で選ばれた候補の位置と、そのStaticFootprintを保持する" },
+  "フィールド": {
+    "index": "候補列の中の位置",
+    "footprint": "選ばれた候補のStaticFootprint"
+  },
+  "副作用": "なし"
+}
+*/
 struct StaticSelection {
     std::size_t index = 0;
     double footprint = 0.0;
 };
 
-// {
-//   責務: [board_delta: 着手前後の特徴量の各成分の絶対差を求める],
-//   処理: [1: 各成分の入力を検査する] [2: 成分ごとに after と before の差の絶対値を取る],
-//   引数: [before: 着手前の特徴量] [after: 着手後の特徴量],
-//   戻り値: [BoardDelta: 成分ごとの変化量],
-//   副作用: [なし],
-//   エラー: [いずれかの成分が負または非有限ならinvalid_argument]
-// }
+/*
+{
+  "責務": { "CumulativeFootprint": "指した手のStaticFootprintを順に足し込み、対局全体の累積変化量（Σ StaticFootprint(move)）を保持する" },
+  "フィールド": {
+    "total_": "これまでのStaticFootprintの合計",
+    "plies_": "足し込んだ手数"
+  },
+  "処理": ["add で0以上の有限値を検査して合計と手数に加える", "total と plies で現在値を返す"],
+  "副作用": "add は内部の合計と手数を更新する",
+  "エラー": { "std::invalid_argument": "add に負または非有限の値が渡されたとき（状態は変わらない）" }
+}
+*/
+class CumulativeFootprint {
+  public:
+    /*
+    {
+      "責務": { "add": "1手分のStaticFootprintを累積に加える" },
+      "処理": ["footprint が0以上の有限値か検査する", "合計に加え、手数を1増やす"],
+      "引数": { "footprint": "加える1手分のStaticFootprint" },
+      "戻り値": [],
+      "副作用": "合計と手数を更新する",
+      "エラー": { "std::invalid_argument": "footprint が負または非有限のとき" }
+    }
+    */
+    void add(double footprint);
+
+    /*
+    {
+      "責務": { "total": "累積のStaticFootprintの合計を返す" },
+      "引数": {},
+      "戻り値": { "total": "加えた全手のStaticFootprintの合計（未追加なら0）" },
+      "副作用": "なし",
+      "エラー": "なし"
+    }
+    */
+    [[nodiscard]] double total() const noexcept;
+
+    /*
+    {
+      "責務": { "plies": "累積に加えた手数を返す" },
+      "引数": {},
+      "戻り値": { "plies": "add を呼んだ回数" },
+      "副作用": "なし",
+      "エラー": "なし"
+    }
+    */
+    [[nodiscard]] std::size_t plies() const noexcept;
+
+  private:
+    double total_ = 0.0;
+    std::size_t plies_ = 0;
+};
+
+/*
+{
+  "責務": { "board_delta": "着手前後の特徴量の各成分の絶対差を求める" },
+  "処理": ["各成分の入力を検査する", "成分ごとに after と before の差の絶対値を取る"],
+  "引数": {
+    "before": "着手前の特徴量",
+    "after": "着手後の特徴量"
+  },
+  "戻り値": { "delta": "成分ごとの変化量" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "いずれかの成分が負または非有限のとき" }
+}
+*/
 [[nodiscard]] BoardDelta board_delta(const BoardFeatures& before, const BoardFeatures& after);
 
-// {
-//   責務: [static_footprint: BoardDeltaを重み付きで合計し、1手分のStaticFootprintを求める],
-//   処理: [1: 重みが0以上の有限値か検査する] [2: 各成分に重みを掛けて合計する],
-//   引数: [delta: 変化量] [weights: 各成分の重み],
-//   戻り値: [double: StaticFootprint（小さいほど静かな手）],
-//   副作用: [なし],
-//   エラー: [重みが負または非有限ならinvalid_argument]
-// }
+/*
+{
+  "責務": { "static_footprint": "BoardDelta を重み付きで合計し、1手分の StaticFootprint を求める" },
+  "処理": ["重みが0以上の有限値か検査する", "各成分に重みを掛けて合計する"],
+  "引数": {
+    "delta": "変化量",
+    "weights": "各成分の重み"
+  },
+  "戻り値": { "footprint": "StaticFootprint（小さいほど静かな手）" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "重みが負または非有限のとき" }
+}
+*/
 [[nodiscard]] double static_footprint(const BoardDelta& delta, const StaticWeights& weights);
 
-// {
-//   責務: [select_static_move: 合法手の候補から、StaticFootprintが最小の手をargminで選ぶ],
-//   処理: [1: 重みと全候補の特徴量を検査する] [2: 各候補のBoardDeltaとStaticFootprintを求める]
-//         [3: StaticFootprint昇順、駒配置の変化量昇順、move_key昇順、候補の位置昇順で最小を選ぶ],
-//   引数: [before: 着手前の特徴量] [candidates: 合法手の候補列] [weights: 各成分の重み],
-//   戻り値: [StaticSelection: 選ばれた候補の位置とStaticFootprint。候補が空ならnullopt],
-//   副作用: [なし],
-//   エラー: [重み・特徴量が不正ならinvalid_argument]
-// }
+/*
+{
+  "責務": { "select_static_move": "合法手の候補から、StaticFootprint が最小の手を argmin で選ぶ" },
+  "処理": [
+    "重みと全候補の特徴量を検査する",
+    "各候補の BoardDelta と StaticFootprint を求める",
+    "StaticFootprint 昇順、駒配置の変化量昇順、move_key 昇順、候補の位置昇順で最小を選ぶ"
+  ],
+  "引数": {
+    "before": "着手前の特徴量",
+    "candidates": "合法手の候補列",
+    "weights": "各成分の重み"
+  },
+  "戻り値": { "selection": "選ばれた候補の位置と StaticFootprint。候補が空なら nullopt" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "重み・特徴量が不正なとき" }
+}
+*/
 [[nodiscard]] std::optional<StaticSelection> select_static_move(const BoardFeatures& before,
                                                                 std::span<const StaticCandidate> candidates,
                                                                 const StaticWeights& weights = StaticWeights{});
+
+/*
+{
+  "責務": { "forced_change": "局面の強制変化量（min_a BoardDelta(s,a)）を求める。唯一手や王手対応などで、どの手を選んでも大きな変化しか選べない局面ほど高くなる" },
+  "処理": ["select_static_move で最小の StaticFootprint を選ぶ", "その値を返す"],
+  "引数": {
+    "before": "着手前の特徴量",
+    "candidates": "合法手の候補列",
+    "weights": "各成分の重み"
+  },
+  "戻り値": { "change": "候補の中の最小 StaticFootprint。候補が空なら nullopt" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "重み・特徴量が不正なとき" }
+}
+*/
+[[nodiscard]] std::optional<double> forced_change(const BoardFeatures& before,
+                                                  std::span<const StaticCandidate> candidates,
+                                                  const StaticWeights& weights = StaticWeights{});
+
+/*
+{
+  "責務": { "kPureName": "公式Pure（強さガードなし）の識別名を保持する。Dynamic 側の kPureName と対になる名前" },
+  "補足": ["対応する Engine は Core 接続の後続単位（依存: Core の Engine・合法手）"]
+}
+*/
+inline constexpr std::string_view kPureName = "pure_static_position_v1";
+
+/*
+{
+  "責務": { "Pure/Reference の識別名": "設計書 doc/ai/STATIC_MACHINE_V1.md の対応表と一致させる識別名を保持する" },
+  "補足": ["いずれも識別名のみを予約し、対応する Engine は未実装（依存: Core の Engine・各 Delta・対局評価）"]
+}
+*/
+inline constexpr std::string_view kPureMinBoardStateDeltaName = "pure_min_board_state_delta_v1";
+inline constexpr std::string_view kPureMinControlMapDeltaName = "pure_min_control_map_delta_v1";
+inline constexpr std::string_view kPureStillnessBasinName = "pure_stillness_basin_v1";
+inline constexpr std::string_view kPureLatentStaticName = "pure_latent_static_v1";
+inline constexpr std::string_view kPureStaticHorizonName = "pure_static_horizon_v1";
+
+/*
+{
+  "責務": { "kReferenceNames": "Issue #360 の Pure/Reference の6識別名を、Issue の列挙順に保持する" },
+  "補足": ["順序は Issue の列挙順（pure_min_board_state_delta_v1 から pure_static_horizon_v1）"]
+}
+*/
+inline constexpr std::array<std::string_view, 6> kReferenceNames{
+    kPureMinBoardStateDeltaName, kPureName, kPureMinControlMapDeltaName, kPureStillnessBasinName, kPureLatentStaticName,
+    kPureStaticHorizonName,
+};
 
 } // namespace kadoka::static_machine
