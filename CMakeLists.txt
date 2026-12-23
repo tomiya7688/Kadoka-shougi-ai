@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_safe_conversion: かたいやつの Safe Conversion（SURVIVE・PRESSURE・CONVERT の遷移、確認期間つきの hysteresis、危険増加時の1段階ロールバック、ミス検出 I/F、telemetry）の純粋部分を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_safe_conversion tools/safe_conversion/src/safe_conversion.cpp)
+
+target_include_directories(kadoka_shogi_safe_conversion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/safe_conversion/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_safe_conversion_test: ミス検出の正規化、閾値の帯による hysteresis、確認期間、危険増加時のロールバック、勝ち筋の喪失、決定性、安全不変条件、telemetry を検証する], 依存: [kadoka_shogi_safe_conversion] }
+  add_executable(kadoka_safe_conversion_test tests/safe_conversion_test.cpp)
+  target_link_libraries(kadoka_safe_conversion_test PRIVATE kadoka_shogi_safe_conversion)
+  add_test(NAME kadoka_safe_conversion_test COMMAND kadoka_safe_conversion_test)
+endif()
