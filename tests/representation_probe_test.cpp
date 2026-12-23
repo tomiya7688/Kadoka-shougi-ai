@@ -1,0 +1,255 @@
+#include "kadoka/representation_probe/linear_probe.hpp"
+
+#include <cmath>
+#include <cstdlib>
+#include <exception>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using kadoka::representation_probe::evaluate_linear_probe;
+using kadoka::representation_probe::ProbeResult;
+using kadoka::representation_probe::ProbeSample;
+using kadoka::representation_probe::verify_probe_result;
+
+/* {
+  "責務": {
+    "require": "条件が偽なら例外を投げ、テストを失敗させる"
+  },
+  "処理": [
+    "条件を検査する"
+  ],
+  "引数": {
+    "condition": "満たすべき条件",
+    "message": "失敗時の理由"
+  },
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "条件が偽なら runtime_error"
+  ]
+} */
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+/* {
+  "責務": {
+    "near": "2つの実数がおおよそ等しいかを判定する"
+  },
+  "処理": [
+    "差の絶対値が許容差以下かを判定する"
+  ],
+  "引数": {
+    "actual": "実際の値",
+    "expected": "期待する値",
+    "tolerance": "許容差"
+  },
+  "戻り値": {
+    "close": "許容差以内なら true"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+bool near(const double actual, const double expected, const double tolerance = 1e-9) {
+    return std::abs(actual - expected) <= tolerance;
+}
+
+/* {
+  "責務": {
+    "expect_invalid": "関数が invalid_argument を投げることを確かめる"
+  },
+  "処理": [
+    "関数を実行し、invalid_argument を捕まえる"
+  ],
+  "引数": {
+    "action": "実行する処理"
+  },
+  "戻り値": {
+    "thrown": "invalid_argument が投げられたら true"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+template <typename Action> bool expect_invalid(Action action) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+    return false;
+}
+
+/* {
+  "責務": {
+    "check_exact_linear_target": "線形の目標（切片2・重み3・-1）を完全に復元し、決定係数と正答率が1になることを検証する"
+  },
+  "処理": [
+    "特徴2つの線形な正解を作る",
+    "評価して重みと決定係数と正答率を確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検証に失敗したら runtime_error"
+  ]
+} */
+void check_exact_linear_target() {
+    std::vector<ProbeSample> samples;
+    for (int a = 0; a < 4; ++a)
+        for (int b = 0; b < 3; ++b) {
+            const double x1 = a;
+            const double x2 = b;
+            samples.push_back({{x1, x2}, 2.0 + 3.0 * x1 - x2});
+        }
+    const ProbeResult result = evaluate_linear_probe(samples);
+    require(result.weights.size() == 3, "weight count must be feature count plus intercept");
+    require(near(result.weights[0], 2.0) && near(result.weights[1], 3.0) && near(result.weights[2], -1.0),
+            "exact linear target must be recovered");
+    require(near(result.r_squared, 1.0), "exact fit must have r_squared 1");
+    require(near(result.accuracy, 1.0), "exact fit must have accuracy 1");
+}
+
+/* {
+  "責務": {
+    "check_small_known_fit": "手で求めた最小二乗の解（傾き0.4・切片-0.1・決定係数0.8・正答率1）を検証する"
+  },
+  "処理": [
+    "特徴0,1,2,3と正解0,0,1,1を評価する",
+    "重みと決定係数と正答率を確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検証に失敗したら runtime_error"
+  ]
+} */
+void check_small_known_fit() {
+    const std::vector<ProbeSample> samples = {{{0.0}, 0.0}, {{1.0}, 0.0}, {{2.0}, 1.0}, {{3.0}, 1.0}};
+    const ProbeResult result = evaluate_linear_probe(samples);
+    require(near(result.weights[0], -0.1) && near(result.weights[1], 0.4), "least squares weights must match");
+    require(near(result.r_squared, 0.8), "r_squared must be 0.8");
+    require(near(result.accuracy, 1.0), "rounded predictions must match labels");
+    require(result.predictions.size() == samples.size(), "prediction count must match sample count");
+}
+
+/* {
+  "責務": {
+    "check_constant_label": "正解が全件同じ場合の決定係数を検証する"
+  },
+  "処理": [
+    "全件の正解を5にして評価する",
+    "決定係数と正答率が1になることを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検証に失敗したら runtime_error"
+  ]
+} */
+void check_constant_label() {
+    const std::vector<ProbeSample> samples = {{{0.0}, 5.0}, {{1.0}, 5.0}, {{2.0}, 5.0}};
+    const ProbeResult result = evaluate_linear_probe(samples);
+    require(near(result.r_squared, 1.0), "constant label with exact fit must have r_squared 1");
+    require(near(result.accuracy, 1.0), "constant label with exact fit must have accuracy 1");
+}
+
+/* {
+  "責務": {
+    "check_rejections": "不正な入力と特異な入力を拒否することを検証する"
+  },
+  "処理": [
+    "空、特徴0、特徴の数の不一致、非有限値を invalid_argument で拒否する",
+    "共線な特徴を runtime_error で拒否する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検証に失敗したら runtime_error"
+  ]
+} */
+void check_rejections() {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const std::vector<ProbeSample> empty;
+    require(expect_invalid([&] { static_cast<void>(evaluate_linear_probe(empty)); }), "empty samples must be rejected");
+    const std::vector<ProbeSample> no_feature = {{{}, 1.0}, {{}, 2.0}};
+    require(expect_invalid([&] { static_cast<void>(evaluate_linear_probe(no_feature)); }),
+            "zero features must be rejected");
+    const std::vector<ProbeSample> mismatch = {{{1.0}, 1.0}, {{1.0, 2.0}, 2.0}};
+    require(expect_invalid([&] { static_cast<void>(evaluate_linear_probe(mismatch)); }),
+            "feature count mismatch must be rejected");
+    const std::vector<ProbeSample> nan_feature = {{{nan}, 1.0}, {{2.0}, 2.0}};
+    require(expect_invalid([&] { static_cast<void>(evaluate_linear_probe(nan_feature)); }),
+            "non-finite feature must be rejected");
+    const std::vector<ProbeSample> nan_label = {{{1.0}, nan}, {{2.0}, 2.0}};
+    require(expect_invalid([&] { static_cast<void>(evaluate_linear_probe(nan_label)); }),
+            "non-finite label must be rejected");
+
+    // 2つ目の特徴が1つ目の2倍なので、正規方程式は特異になる。
+    const std::vector<ProbeSample> collinear = {{{1.0, 2.0}, 1.0}, {{2.0, 4.0}, 2.0}, {{3.0, 6.0}, 3.0}};
+    bool singular = false;
+    try {
+        static_cast<void>(evaluate_linear_probe(collinear));
+    } catch (const std::runtime_error&) {
+        singular = true;
+    }
+    require(singular, "collinear features must be rejected as singular");
+}
+
+/* {
+  "責務": {
+    "check_verify_result": "診断結果の件数一致・有限値・正答率の範囲を検査できることを検証する"
+  },
+  "処理": [
+    "正しい結果が通ることを確かめる",
+    "件数の不一致・非有限値・範囲外の正答率を拒否する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検証に失敗したら runtime_error"
+  ]
+} */
+void check_verify_result() {
+    const std::vector<ProbeSample> samples = {{{0.0}, 0.0}, {{1.0}, 1.0}, {{2.0}, 2.0}};
+    const ProbeResult result = evaluate_linear_probe(samples);
+    verify_probe_result(result, samples.size());
+    require(expect_invalid([&] { verify_probe_result(result, samples.size() + 1); }),
+            "prediction count mismatch must be rejected");
+    ProbeResult broken = result;
+    broken.weights[0] = std::numeric_limits<double>::infinity();
+    require(expect_invalid([&] { verify_probe_result(broken, samples.size()); }), "non-finite weight must be rejected");
+    ProbeResult out_of_range = result;
+    out_of_range.accuracy = 1.5;
+    require(expect_invalid([&] { verify_probe_result(out_of_range, samples.size()); }),
+            "accuracy above 1 must be rejected");
+}
+
+} // namespace
+
+int main() {
+    try {
+        check_exact_linear_target();
+        check_small_known_fit();
+        check_constant_label();
+        check_rejections();
+        check_verify_result();
+    } catch (const std::exception& error) {
+        std::cerr << "kadoka_representation_probe_test failed: " << error.what() << '\n';
+        return EXIT_FAILURE;
+    }
+    std::cout << "kadoka_representation_probe_test passed\n";
+    return EXIT_SUCCESS;
+}

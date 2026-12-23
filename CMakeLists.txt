@@ -1181,7 +1181,8 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_minimax_regret: 未来の場合ごとの後知恵最善との差（後悔）を行列にし、Minimax・期待・CVaR・頑健な後悔で候補手を選ぶ計算を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp)
+add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp
+  tools/minimax_regret/src/linear_solver.cpp)
 
 target_include_directories(kadoka_shogi_minimax_regret PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/minimax_regret/include)
 
@@ -1209,6 +1210,21 @@ if(BUILD_TESTING)
   add_executable(kadoka_minimax_regret_ext_test tests/minimax_regret_ext_test.cpp)
   target_link_libraries(kadoka_minimax_regret_ext_test PRIVATE kadoka_shogi_minimax_regret_ext)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
+endif()
+
+# { 責務: [kadoka_shogi_representation_probe: 内部表現から性質が線形に読み取れるかを、最小二乗の線形プローブの正答率・決定係数で診断する（NN の内部表現の取得は未実装 #289）], 依存: [kadoka_shogi_minimax_regret（連立方程式の解法）] }
+add_library(kadoka_shogi_representation_probe tools/representation_probe/src/linear_probe.cpp)
+
+target_include_directories(kadoka_shogi_representation_probe
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/representation_probe/include)
+
+target_link_libraries(kadoka_shogi_representation_probe PUBLIC kadoka_shogi_minimax_regret)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_representation_probe_test: 線形の目標の復元・正答率と決定係数・特異の拒否・診断結果の件数一致と有限性を検証する], 依存: [kadoka_shogi_representation_probe] }
+  add_executable(kadoka_representation_probe_test tests/representation_probe_test.cpp)
+  target_link_libraries(kadoka_representation_probe_test PRIVATE kadoka_shogi_representation_probe)
+  add_test(NAME kadoka_representation_probe_test COMMAND kadoka_representation_probe_test)
 endif()
 
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
