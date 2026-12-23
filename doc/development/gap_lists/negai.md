@@ -36,7 +36,7 @@
 | --------------------------------------- | ---------- | -------------------------- | ----------------------------------- | ---- |
 | TreeTrainingBaseModel の責務/API 文書化       | #197       | 未作成                        | なし                                  | 未実装  |
 | source別統計形式 v1                          | #197       | 未作成                        | なし                                  | 未実装  |
-| PureTreeModel → training base の更新器      | #197       | 未作成                        | なし                                  | 未実装  |
+| PureTreeModel → training base の更新器      | #197       | doc/ai/tree/TREE_TRAINING_BASE_V1.md | tools/tree_training（apply_training_games）。自己対局の接続なし | 部分  |
 | UCT reference search                    | #197       | TREE_SEARCH_STRATEGY_V1.md | UctStrategy                         | 実装済み |
 | TunedTreeModel strategy interface       | #197       | TREE_SEARCH_STRATEGY_V1.md | TreeSearchStrategy                  | 実装済み |
 | PUCT extension                          | #197       | TREE_SEARCH_STRATEGY_V1.md | PuctStrategy（prior hook あり）         | 実装済み |
