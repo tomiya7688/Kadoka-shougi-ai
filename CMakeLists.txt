@@ -628,8 +628,9 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
 endif()
 
-# { 責務: [kadoka_shogi_representation_transfer: ゲーム固有の行動を抽象概念の重みへ写す対応表と、概念重みの合成（和と正規化）を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_representation_transfer tools/representation_transfer/src/concept_transfer.cpp)
+# { 責務: [kadoka_shogi_representation_transfer: ゲーム固有の行動を抽象概念の重みへ写す対応表、概念重みの合成（和と正規化）、別ゲームの教師からの抽象 head 抽出と蒸留損失を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_representation_transfer tools/representation_transfer/src/concept_transfer.cpp
+                                                 tools/representation_transfer/src/cross_game_distillation.cpp)
 
 target_include_directories(kadoka_shogi_representation_transfer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/representation_transfer/include)
@@ -639,6 +640,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_representation_transfer_test tests/representation_transfer_test.cpp)
   target_link_libraries(kadoka_representation_transfer_test PRIVATE kadoka_shogi_representation_transfer)
   add_test(NAME kadoka_representation_transfer_test COMMAND kadoka_representation_transfer_test)
+
+  # { 責務: [kadoka_cross_game_distillation_test: 教師の出力から抽象 head だけを取り出す写像と、抽象 head の差の蒸留損失を検証する], 依存: [kadoka_shogi_representation_transfer] }
+  add_executable(kadoka_cross_game_distillation_test tests/cross_game_distillation_test.cpp)
+  target_link_libraries(kadoka_cross_game_distillation_test PRIVATE kadoka_shogi_representation_transfer)
+  add_test(NAME kadoka_cross_game_distillation_test COMMAND kadoka_cross_game_distillation_test)
 endif()
 
 # { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
