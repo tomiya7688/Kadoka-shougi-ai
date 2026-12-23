@@ -109,6 +109,7 @@
 | [鳴（Promotion 特化 AI）v1](ai/MEI_PROMOTION_V1.md)                            | 成りと敵陣侵入の評価、成り/不成の決定、固定条件の着手決定                        |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
+| [Joint Experience Best Response v1](ai/JOINT_EXPERIENCE_BR_V1.md)         | League 対局データの response 学習への共有と3方式の重み（純粋部分のみ）         |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)               | Kadoka Best の構成の記録形式                                 |
 | [メタルスライムのロム v0](ai/ROM_DISENGAGEMENT_V0.md)                               | 接触回避・一方的利益の特徴量と選択規則（#395 の一部）                        |
