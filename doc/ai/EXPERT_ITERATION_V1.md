@@ -1,0 +1,48 @@
+# Expert Iteration v1
+
+- 状態: 一部実装（教師目標の作成まで。探索の誘導と循環の反復は未実装）
+- 最終確認日: 2026-12-23
+- 関連: [Multi-engine Relabeling v1](MULTI_ENGINE_RELABELING_V1.md)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)、[再評価 Priority Sampler v1](RELABEL_PRIORITY_SAMPLER_V1.md)
+
+## 要約
+
+Full や Search を遅い expert、Raw や Integrated を速い apprentice とみなし、expert の探索結果を apprentice の教師にします。教師は「指した手＝正解」にせず、探索の分布と評価を soft target にします。Full の手は信頼度つきの観測ラベルとして、上限付きの重みで混ぜます。
+
+## 目的と使い方
+
+Expert Iteration（ExIt）は、tree search による計画と、NN による一般化を分けて、互いを反復的に改善する学習方式です（Anthony, Tian, Barber, NeurIPS 2017）。
+
+本 v1 では、1 局面分の教師目標を作る部品を提供します。学習器（`tools/learning_core/trainer.py`）は方策の目標を確率分布として受け取るため、ここで作った `pi` と `v` をそのまま渡せます。
+
+## 教師目標の作り方
+
+実装: `tools/learning_core/exit_targets.py`
+
+1. 探索の方策目標を作る（soft target）
+   - 評価値から作る: `search_policy_target(scores_cp, temperature_cp=100.0)`。softmax(評価値 / 温度)。
+   - 訪問回数から作る: `visit_policy_target(visits, temperature=1.0)`。訪問回数の 1/温度 乗を正規化。
+2. 価値目標を作る: `value_target_from_cp(score_cp, scale_cp=600.0)`。tanh(評価値 / 換算幅)。値ヘッドの tanh 出力（-1 から 1）に合わせます。
+3. Full 手を信頼度で混ぜる: `build_exit_target(...)`
+   - Full 手の重み = 信頼度（上限 `max_observed_weight`、既定 0.5）。
+   - 信頼度が `min_confidence`（既定 0.5）未満、または観測手がない局面では Full 手を使わず、探索の分布と価値だけにします。
+   - 方策は `(1 - 重み) * 探索の分布 + 重み * Full 手の one-hot`、価値は同じ重みで探索と Full の評価を混ぜます。
+   - 戻り値は `ExitTarget(pi, v, observed_weight)`。`observed_weight` を記録すると、どの程度 Full を信じたかを後から確認できます。
+
+### 既定値の根拠
+
+- `temperature_cp = 100`: 評価差 100cp で重みが約 e 倍になる設定です。学習の検証で調整する対象とし、この値を最終値とは扱いません。
+- `scale_cp = 600`: 値ヘッドの tanh 出力に合わせた換算の初期値です。
+- `max_observed_weight = 0.5`: Full 手を絶対正解にしないための上限です。外部棋譜など低い出所の記録には、さらに低い上限を呼び出し側で渡します（D-46 の重み上限に対応）。
+- `min_confidence = 0.5`: 信頼度が半分に満たない Full 手は教師に使いません。
+
+## 境界と未実装
+
+- 未実装（依存: 探索側に生徒の方策を prior として渡す入力）: apprentice が次の探索を誘導すること。探索（PUCT 系）の prior を外から与える経路が必要です。
+- 未実装（依存: 探索結果の訪問回数または候補評価値を取り出す経路、および ConfidenceScorer の出力を教師作成へ渡す配線）: 実行時の探索結果から本モジュールを呼ぶ処理。
+- 未実装（依存: 上の 2 つと学習の反復ループ）: expert の生成、apprentice の学習、再探索を繰り返す循環と、世代ごとの provenance 記録。
+- 本 v1 は、ゲーム固有の盤面や合法手に依存しません。方策の次元と添字は呼び出し側が揃えます。
+- 悪手ラベルは AI ごとに採る条件を変えます（D-45）。本モジュールは信頼度と上限を引数で受け取り、AI ごとに別の値を渡せます。
+
+## 検証
+
+- `tests/learning_core/exit_targets_test.py`: 分布の合計、温度による平滑化、訪問回数の比率、価値の範囲と符号、Full 手の上限、低信頼時の除外、観測手なし、不正入力の拒否を検査します。
