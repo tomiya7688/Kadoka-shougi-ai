@@ -826,6 +826,19 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
+# Quality-Diversity（MAP-Elites型）の戦い方セル保存。標準ライブラリのみに依存する純粋部品（#236）
+add_library(kadoka_shogi_quality_diversity tools/quality_diversity/src/behavior_grid.cpp
+                                           tools/quality_diversity/src/elite_archive.cpp)
+target_include_directories(kadoka_shogi_quality_diversity
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/quality_diversity/include)
+target_compile_features(kadoka_shogi_quality_diversity PUBLIC cxx_std_20)
+
+if(BUILD_TESTING)
+  add_executable(quality_diversity_test tests/quality_diversity_test.cpp)
+  target_link_libraries(quality_diversity_test PRIVATE kadoka_shogi_quality_diversity)
+  add_test(NAME quality_diversity_test COMMAND quality_diversity_test)
+endif()
+
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
