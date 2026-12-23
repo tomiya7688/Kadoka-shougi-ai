@@ -447,11 +447,20 @@ endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
+# { 責務: [kadoka_position_archive: 局面要約キーごとの到達集計と探索優先度を計算する（Archive-based Exploration の純粋部分）], 依存: [] }
+add_library(kadoka_position_archive tools/archive_exploration/src/position_archive.cpp)
+target_include_directories(kadoka_position_archive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/archive_exploration/include)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
   target_link_libraries(kadoka_mistake_collector_test PRIVATE kadoka_mistake_collector)
   add_test(NAME kadoka_mistake_collector_test COMMAND kadoka_mistake_collector_test)
+
+  # { 責務: [kadoka_position_archive_test: 要約キー・到達集計・珍しさ・探索優先度・未探索選択・不正入力・口の契約を検証する], 依存: [kadoka_position_archive] }
+  add_executable(kadoka_position_archive_test tests/kadoka_position_archive_test.cpp)
+  target_link_libraries(kadoka_position_archive_test PRIVATE kadoka_position_archive)
+  add_test(NAME kadoka_position_archive_test COMMAND kadoka_position_archive_test)
 
   # { 責務: [kadoka_move_selector_test: Selectorの選択・同点・非有限値・seed再現性・fallbackを検証する], 依存: [kadoka_shogi_move_selector] }
   add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
