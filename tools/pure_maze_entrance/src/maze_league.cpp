@@ -66,7 +66,7 @@ std::string_view time_control_name(TimeControlProfile profile) {
 
 /*
 {
-  "責務": { "search_limits_for": "時間設定の1手の制限を作る（暫定値 #326）" },
+  "責務": { "search_limits_for": "時間設定の1手の制限を作る（既定値 #326）" },
   "引数": { "profile": "時間設定" },
   "戻り値": { "limits": "時間上限だけを持つ探索の制限" }
 }
@@ -75,16 +75,16 @@ shogi::SearchLimits search_limits_for(TimeControlProfile profile) {
     shogi::SearchLimits limits;
     switch (profile) {
     case TimeControlProfile::UltraFast:
-        limits.time_limit = std::chrono::milliseconds(50); // 暫定値 #326
+        limits.time_limit = std::chrono::milliseconds(50); // 既定値 #326
         break;
     case TimeControlProfile::Fast:
-        limits.time_limit = std::chrono::milliseconds(200); // 暫定値 #326
+        limits.time_limit = std::chrono::milliseconds(200); // 既定値 #326
         break;
     case TimeControlProfile::Normal:
-        limits.time_limit = std::chrono::milliseconds(1000); // 暫定値 #326
+        limits.time_limit = std::chrono::milliseconds(1000); // 既定値 #326
         break;
     case TimeControlProfile::Long:
-        limits.time_limit = std::chrono::milliseconds(5000); // 暫定値 #326
+        limits.time_limit = std::chrono::milliseconds(5000); // 既定値 #326
         break;
     }
     return limits;

@@ -25,7 +25,7 @@ namespace kadoka::maze {
 /*
 {
   "責務": { "TimeControlProfile": "リーグの時間設定（ultra-fast・fast・normal・long）を表す。Issue #326 の time-control benchmark" },
-  "補足": ["各設定の1手の時間は暫定値（#326）。時間の違いで勝率がどう変わるかを比べるための区分"]
+  "補足": ["各設定の1手の時間は既定値（#326）。時間の違いで勝率がどう変わるかを比べるための区分"]
 }
 */
 enum class TimeControlProfile : std::uint8_t {
@@ -99,7 +99,7 @@ struct MazeLeagueRun {
 
 /*
 {
-  "責務": { "search_limits_for": "時間設定の1手の制限を作る（暫定値 #326）" },
+  "責務": { "search_limits_for": "時間設定の1手の制限を作る（既定値 #326）" },
   "引数": { "profile": "時間設定" },
   "戻り値": { "limits": "時間上限だけを持つ探索の制限" },
   "副作用": { "なし": true },

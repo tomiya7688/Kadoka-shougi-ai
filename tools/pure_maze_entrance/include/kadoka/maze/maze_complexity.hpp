@@ -35,19 +35,19 @@ enum class MazeBudget : std::uint8_t {
 {
   "責務": { "SafetyConfig": "安全帯と勝ち帯の閾値を保持する（単位はcp）" },
   "フィールド": {
-    "safety_cap_cp": "最善手からこの値より下の根手は、どの予算でも選ばない（安全の上限。暫定 #326）",
-    "winning_cp": "この値以上の評価を勝ちの局面とみなす（暫定 #326）",
-    "proven_win_cp": "この値以上を決着済みの勝ちとみなし、複雑化より変換を優先する（暫定 #326）",
+    "safety_cap_cp": "最善手からこの値より下の根手は、どの予算でも選ばない（安全の上限。既定値 #326）",
+    "winning_cp": "この値以上の評価を勝ちの局面とみなす（既定値 #326）",
+    "proven_win_cp": "この値以上を決着済みの勝ちとみなし、複雑化より変換を優先する（既定値 #326）",
     "forced_loss_score_cp": "この値以下を詰みや千日手による負けの評価とみなす（Core の詰み点 -1000000 の近傍）"
   },
-  "補足": ["既定値は暫定の設定（#326）。対局試験で変わり得るため、変えた時は設定の hash も変える"]
+  "補足": ["既定値は調整前の設定（#326）。対局試験で変わり得るため、変えた時は設定の hash も変える"]
 }
 */
 struct SafetyConfig {
-    int safety_cap_cp = 300;            // 暫定値 #326
-    int winning_cp = 300;               // 暫定値 #326
-    int proven_win_cp = 1500;           // 暫定値 #326
-    int forced_loss_score_cp = -500000; // 暫定値 #326
+    int safety_cap_cp = 300;            // 既定値 #326
+    int winning_cp = 300;               // 既定値 #326
+    int proven_win_cp = 1500;           // 既定値 #326
+    int forced_loss_score_cp = -500000; // 既定値 #326
 };
 
 /*
@@ -62,17 +62,17 @@ struct SafetyConfig {
     "self_per_reply": "未分析の子局面で自分が必要な相手応手数1つ当たりの自分の負荷の重み",
     "overpay_per_100cp": "最善手より下げた評価100cp当たりの損失の重み（複雑化の支払い）"
   },
-  "補足": ["学習データがまだ無いため、既定値は暫定の固定重み（#326）。学習型の重みは別途の承認で入れる"]
+  "補足": ["学習データがまだ無いため、既定値は調整前の固定重み（#326）。学習型の重みは別途の承認で入れる"]
 }
 */
 struct PredictorWeights {
-    double opponent_plausible = 1.0;  // 暫定値 #326
-    double opponent_replies = 0.02;   // 暫定値 #326
-    double tactical = 0.5;            // 暫定値 #326
-    double reply_instability = 0.01;  // 暫定値 #326
-    double method_disagreement = 1.0; // 暫定値 #326
-    double self_per_reply = 0.03;     // 暫定値 #326
-    double overpay_per_100cp = 0.5;   // 暫定値 #326
+    double opponent_plausible = 1.0;  // 既定値 #326
+    double opponent_replies = 0.02;   // 既定値 #326
+    double tactical = 0.5;            // 既定値 #326
+    double reply_instability = 0.01;  // 既定値 #326
+    double method_disagreement = 1.0; // 既定値 #326
+    double self_per_reply = 0.03;     // 既定値 #326
+    double overpay_per_100cp = 0.5;   // 既定値 #326
 };
 
 /*
@@ -133,7 +133,7 @@ struct ComplexityVector {
     "self_lost": "迷宮の後に自分が負けたか",
     "drew_from_winning": "勝ちの局面から引き分けへ落ちたか",
     "score_drop_cp": "迷宮の作成で下げた評価（cp。負の値は0として扱う）",
-    "overpay_threshold_cp": "複雑化の支払いが大きいとみなす評価の下げ幅（cp。暫定 #326）",
+    "overpay_threshold_cp": "複雑化の支払いが大きいとみなす評価の下げ幅（cp。既定値 #326）",
     "high_complexity": "迷宮の複雑性が上位にあったか",
     "legal_moves": "迷宮の局面の合法手数",
     "plausible_moves": "迷宮の局面の有力手数",
@@ -219,7 +219,7 @@ struct ConversionSample {
 {
   "責務": { "tolerance_for_budget": "予算ごとに、最善手からどれだけ下がる根手まで複雑化の候補にするかを返す" },
   "引数": { "budget": "予算" },
-  "戻り値": { "tolerance_cp": "許容する評価の下げ幅（cp）。safety_cap_cp 以下の値を返す（暫定 #326）" },
+  "戻り値": { "tolerance_cp": "許容する評価の下げ幅（cp）。safety_cap_cp 以下の値を返す（既定値 #326）" },
   "副作用": { "なし": true },
   "エラー": { "なし": true }
 }
@@ -354,5 +354,41 @@ struct ConversionSample {
 }
 */
 [[nodiscard]] std::optional<double> conversion_rate(const std::vector<ConversionSample>& samples, bool high_complexity);
+
+/*
+{
+  "責務": { "opponent_time_scarcity": "相手の残り時間から、時間の希少さ（OpponentTimeScarcity）を求める。残りが基準より少ないほど大きい" },
+  "処理": [
+    "基準時間を残り時間で割った値を求める（残り時間は 1ms 以上に切り上げて0除算を防ぐ）",
+    "既定の下限と上限の間に収める"
+  ],
+  "引数": {
+    "opponent_remaining_ms": "相手の残り時間（ミリ秒。0以上）",
+    "reference_ms": "時間の希少さが1になる基準時間（ミリ秒。正の値）"
+  },
+  "戻り値": { "scarcity": "下限以上・上限以下の希少さ。残りと基準が等しければ 1.0" },
+  "副作用": { "なし": true },
+  "エラー": { "残り時間が負・基準時間が0以下": "std::invalid_argument" },
+  "補足": ["下限と上限は既定値（#326）。対局の時計が無い対局では呼ばず、希少さを 1.0 とする（時計を使わない比較のため）"]
+}
+*/
+[[nodiscard]] double opponent_time_scarcity(std::int64_t opponent_remaining_ms, std::int64_t reference_ms);
+
+/*
+{
+  "責務": { "maze_pressure": "非対称な複雑性に相手の時間の希少さを掛け、迷宮の圧力（MazePressure）を求める" },
+  "処理": [
+    "複雑性と希少さの積を返す"
+  ],
+  "引数": {
+    "asymmetric": "非対称な複雑性（ComplexityVector::asymmetric）",
+    "scarcity": "相手の時間の希少さ（opponent_time_scarcity の値。時計を使わない時は 1.0）"
+  },
+  "戻り値": { "pressure": "迷宮の圧力。希少さが1なら複雑性と同じ値" },
+  "副作用": { "なし": true },
+  "エラー": { "希少さが0以下または有限でない": "std::invalid_argument" }
+}
+*/
+[[nodiscard]] double maze_pressure(double asymmetric, double scarcity);
 
 } // namespace kadoka::maze

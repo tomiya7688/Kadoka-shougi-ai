@@ -450,6 +450,66 @@ void test_league() {
     expect(threw, "a league with one entrant must be rejected");
 }
 
+/*
+{
+  "責務": {
+    "test_clock_pressure": "相手の時間の希少さと迷宮の圧力の境界・例外を検証する"
+  },
+  "処理": [
+    "基準と等しい残りは1.0、半分の残りは2.0になることを確かめる",
+    "0・極端な残りは既定の下限と上限へ収まることを確かめる",
+    "不正な入力は例外になることを確かめる",
+    "圧力は複雑性と希少さの積になることを確かめる"
+  ]
+}
+*/
+void test_clock_pressure() {
+    using kadoka::maze::maze_pressure;
+    using kadoka::maze::opponent_time_scarcity;
+
+    expect(std::abs(opponent_time_scarcity(1000, 1000) - 1.0) < 1e-12, "equal remaining time must give scarcity 1.0");
+    expect(std::abs(opponent_time_scarcity(500, 1000) - 2.0) < 1e-12, "half remaining time must give scarcity 2.0");
+    expect(std::abs(opponent_time_scarcity(0, 1000) - 4.0) < 1e-12,
+           "zero remaining time must clamp to the upper bound");
+    expect(std::abs(opponent_time_scarcity(1000000, 1000) - 0.25) < 1e-12,
+           "large remaining time must clamp to the lower bound");
+
+    bool threw = false;
+    try {
+        (void)opponent_time_scarcity(-1, 1000);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "negative remaining time must be rejected");
+
+    threw = false;
+    try {
+        (void)opponent_time_scarcity(1000, 0);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "non-positive reference time must be rejected");
+
+    expect(std::abs(maze_pressure(2.0, 2.0) - 4.0) < 1e-12, "pressure must be complexity times scarcity");
+    expect(std::abs(maze_pressure(2.0, 1.0) - 2.0) < 1e-12, "scarcity 1.0 must keep the complexity");
+
+    threw = false;
+    try {
+        (void)maze_pressure(1.0, 0.0);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "zero scarcity must be rejected");
+
+    threw = false;
+    try {
+        (void)maze_pressure(1.0, std::nan(""));
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "non-finite scarcity must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -461,6 +521,7 @@ int main() {
         test_engine();
         test_variants_and_registry();
         test_league();
+        test_clock_pressure();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

@@ -23,14 +23,14 @@ namespace kadoka::maze {
   "責務": { "MazeOptions": "迷宮の入口の探索の設定を保持する" },
   "フィールド": {
     "variant": "変種（公式版または純粋版）",
-    "minimax_depth": "根手の評価に使う固定深さ（search の depth_limit があればそれを使う。暫定値 #326）",
-    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（暫定値 #326）",
-    "memory_capacity": "Maze Memory に保持する子局面の上限（超えたら全て捨てる。暫定値 #326）",
-    "reply_tolerance_cp": "相手の有力応手とみなす、最善の応手からの評価の下げ幅（cp。暫定値 #326）",
+    "minimax_depth": "根手の評価に使う固定深さ（search の depth_limit があればそれを使う。既定値 #326）",
+    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限（既定値 #326）",
+    "memory_capacity": "Maze Memory に保持する子局面の上限（超えたら全て捨てる。既定値 #326）",
+    "reply_tolerance_cp": "相手の有力応手とみなす、最善の応手からの評価の下げ幅（cp。既定値 #326）",
     "safety": "安全帯と勝ち帯の閾値",
     "weights": "複雑性の線形モデルの重み"
   },
-  "補足": ["既定値は暫定の設定（#326）。変えた時は個体の設定 hash も変える"]
+  "補足": ["既定値は調整前の設定（#326）。変えた時は個体の設定 hash も変える"]
 }
 */
 struct MazeOptions {
@@ -92,7 +92,7 @@ struct MazeTelemetry {
   "責務": { "MazeMemory": "分析済みの子局面を保持し、同じ局面の再分析を避ける（Maze Memory）" },
   "処理": [
     "局面の盤面・持ち駒・手番から手数を除いた鍵で保存と検索をする",
-    "上限に達したら全て捨てる（暫定の単純な方式。#326）"
+    "上限に達したら全て捨てる（単純な方式。#326）"
   ],
   "フィールド": { "capacity_": "保持できる件数の上限", "entries_": "鍵から分析結果への対応" },
   "補足": ["探索器の状態であり、対局をまたいで共有しない（単独の探索器ごとに持つ）"]

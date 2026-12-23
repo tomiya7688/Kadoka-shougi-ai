@@ -8,8 +8,12 @@ namespace kadoka::maze {
 
 namespace {
 
-// 合法応手数がこの値以上で有力手が1つ以下なら、見かけだけの複雑さ（FAKE_COMPLEXITY）とみなす（暫定値 #326）
+// 合法応手数がこの値以上で有力手が1つ以下なら、見かけだけの複雑さ（FAKE_COMPLEXITY）とみなす（既定値 #326）
 constexpr std::uint32_t kFakeLegalMoveThreshold = 20;
+
+// 時間の希少さの下限と上限（既定値 #326）。相手の残りが基準の4分の1から4倍の範囲に収める
+constexpr double kMinTimeScarcity = 0.25; // 既定値 #326
+constexpr double kMaxTimeScarcity = 4.0;  // 既定値 #326
 
 // 根手が安全帯の内側かを、自分の負けの確定を除いて判定する共通の補助
 /*
@@ -118,13 +122,13 @@ std::string_view failure_name(MazeFailure failure) {
 int tolerance_for_budget(MazeBudget budget) {
     switch (budget) {
     case MazeBudget::Ahead:
-        return 100; // 暫定値 #326
+        return 100; // 既定値 #326
     case MazeBudget::Equal:
-        return 200; // 暫定値 #326
+        return 200; // 既定値 #326
     case MazeBudget::Behind:
-        return 300; // 暫定値 #326
+        return 300; // 既定値 #326
     case MazeBudget::ProvenWin:
-        return 0; // 決着済みの勝ちは変換を優先する（暫定値 #326）
+        return 0; // 決着済みの勝ちは変換を優先する（既定値 #326）
     }
     return 0;
 }
@@ -489,6 +493,59 @@ std::optional<double> conversion_rate(const std::vector<ConversionSample>& sampl
         return std::nullopt;
     }
     return static_cast<double>(wins) / static_cast<double>(total);
+}
+
+/*
+{
+  "責務": { "opponent_time_scarcity": "相手の残り時間から、時間の希少さ（OpponentTimeScarcity）を求める。残りが基準より少ないほど大きい" },
+  "処理": [
+    "残り時間を1ms以上に切り上げる",
+    "基準時間を残り時間で割る",
+    "既定の下限と上限の間に収める"
+  ],
+  "引数": {
+    "opponent_remaining_ms": "相手の残り時間（ミリ秒。0以上）",
+    "reference_ms": "希少さが1になる基準時間（ミリ秒。正の値）"
+  },
+  "戻り値": { "scarcity": "下限以上・上限以下の希少さ" },
+  "副作用": { "なし": true },
+  "エラー": { "残り時間が負・基準時間が0以下": "std::invalid_argument" }
+}
+*/
+double opponent_time_scarcity(std::int64_t opponent_remaining_ms, std::int64_t reference_ms) {
+    if (opponent_remaining_ms < 0) {
+        throw std::invalid_argument("opponent remaining time must not be negative");
+    }
+    if (reference_ms <= 0) {
+        throw std::invalid_argument("reference time must be positive");
+    }
+    // 残り時間が0でも割れるように、1ms 以上に切り上げてから比を取る
+    const auto remaining = static_cast<double>(std::max<std::int64_t>(opponent_remaining_ms, 1));
+    const double ratio = static_cast<double>(reference_ms) / remaining;
+    return std::clamp(ratio, kMinTimeScarcity, kMaxTimeScarcity);
+}
+
+/*
+{
+  "責務": { "maze_pressure": "非対称な複雑性に相手の時間の希少さを掛け、迷宮の圧力（MazePressure）を求める" },
+  "処理": [
+    "希少さが正の有限値かを確かめる",
+    "複雑性と希少さの積を返す"
+  ],
+  "引数": {
+    "asymmetric": "非対称な複雑性（ComplexityVector::asymmetric）",
+    "scarcity": "相手の時間の希少さ（時計を使わない時は 1.0）"
+  },
+  "戻り値": { "pressure": "迷宮の圧力" },
+  "副作用": { "なし": true },
+  "エラー": { "希少さが0以下または有限でない": "std::invalid_argument" }
+}
+*/
+double maze_pressure(double asymmetric, double scarcity) {
+    if (!(scarcity > 0.0) || !std::isfinite(scarcity)) {
+        throw std::invalid_argument("time scarcity must be positive and finite");
+    }
+    return asymmetric * scarcity;
 }
 
 } // namespace kadoka::maze
