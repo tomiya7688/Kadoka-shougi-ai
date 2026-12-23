@@ -826,6 +826,17 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
+# { 責務: [kadoka_shogi_meikizuna: 命絆（#391）の生態系 v0（Genome・Organism・EcoVote・誕生と死亡・突然変異・多様性指標）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_meikizuna tools/meikizuna/src/ecosystem.cpp)
+target_include_directories(kadoka_shogi_meikizuna PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/meikizuna/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_meikizuna_test: 命絆の seed 再現・個体数の上限・EcoVote と基本評価の下限・誕生と死亡・全滅時の復元・多様性指標を検証する], 依存: [kadoka_shogi_meikizuna] }
+  add_executable(kadoka_meikizuna_test tests/meikizuna_ecosystem_test.cpp)
+  target_link_libraries(kadoka_meikizuna_test PRIVATE kadoka_shogi_meikizuna)
+  add_test(NAME kadoka_meikizuna_test COMMAND kadoka_meikizuna_test)
+endif()
+
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
