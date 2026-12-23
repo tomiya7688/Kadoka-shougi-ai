@@ -144,6 +144,7 @@
 | [かたいやつ用 Badness / Risk 評価I/F v1](ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)     | 合法手ごとの badness / risk / collapse と安全手選択（least-bad）の共通I/F          |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
+| [非incremental学習器（勾配ブースティング木）の基準実装（v1）](training/BATCH_GBT_V1.md) | 全件をまとめて当てはめる勾配ブースティング木と早期停止（ゲーム別特徴量・蒸留は未実装）                 |
 | [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback）                 |
 | [探索戦略の交換可能な境界（UCT・PUCT）（v1）](training/TREE_SEARCH_STRATEGY_V1.md)             | 探索木の子選択を差し替える UCT・PUCT の境界と訪問・価値の更新                               |
 | [定跡の候補供給（Opening Provider）と探索候補への戻し（v1）](training/OPENING_PROVIDER_V1.md)     | 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続                                       |
@@ -180,6 +181,7 @@
 | [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                                       |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
+| [非incremental学習器（勾配ブースティング木）の基準実装（v1）](training/BATCH_GBT_V1.md) | 全件をまとめて当てはめる勾配ブースティング木と早期停止（ゲーム別特徴量・蒸留は未実装）                 |
 | [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback）                 |
 | [探索戦略の交換可能な境界（UCT・PUCT）（v1）](training/TREE_SEARCH_STRATEGY_V1.md)             | 探索木の子選択を差し替える UCT・PUCT の境界と訪問・価値の更新                               |
 | [定跡の候補供給（Opening Provider）と探索候補への戻し（v1）](training/OPENING_PROVIDER_V1.md)     | 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続                                       |
