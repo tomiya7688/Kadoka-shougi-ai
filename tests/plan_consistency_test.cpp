@@ -1,0 +1,361 @@
+#include "kadoka/plan_consistency/plan_consistency.hpp"
+
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace kadoka::plan_consistency;
+
+/* {
+  "責務": {
+    "require": "Releaseでも回帰条件を評価し、失敗理由を報告する"
+  },
+  "処理": [
+    "条件が偽なら例外を送出する"
+  ],
+  "引数": {
+    "condition": "期待条件",
+    "message": "失敗理由"
+  },
+  "戻り値": [],
+  "エラー": [
+    "期待条件が偽ならruntime_error"
+  ]
+} */
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+/* {
+  "責務": {
+    "near": "2つの浮動小数が許容誤差内で等しいかを判定する"
+  },
+  "処理": [
+    "差の絶対値を許容誤差と比べる"
+  ],
+  "引数": {
+    "lhs": "比較値",
+    "rhs": "比較値"
+  },
+  "戻り値": {
+    "same": "許容誤差内ならtrue"
+  }
+} */
+bool near(double lhs, double rhs) {
+    return std::fabs(lhs - rhs) < 1e-9;
+}
+
+/* {
+  "責務": {
+    "throws_invalid": "処理が invalid_argument を送出するかを判定する"
+  },
+  "処理": [
+    "関数を実行し、invalid_argument を捕まえたら true を返す"
+  ],
+  "引数": {
+    "fn": "実行する処理"
+  },
+  "戻り値": {
+    "thrown": "invalid_argument が送出されたら true"
+  },
+  "副作用": [
+    "fn の副作用を受ける"
+  ],
+  "エラー": []
+} */
+template <typename Fn> bool throws_invalid(Fn fn) {
+    try {
+        fn();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+/* {
+  "責務": {
+    "make_plan": "テスト用の妥当な計画の状態を作る"
+  },
+  "処理": [
+    "識別子・目的・中間目標2件を設定する"
+  ],
+  "戻り値": {
+    "plan": "妥当な計画の状態"
+  }
+} */
+PlanState make_plan() {
+    PlanState plan;
+    plan.plan_id = "P1";
+    plan.objective = "右辺から突破する";
+    plan.target_region = "右辺";
+    plan.subgoals = {Subgoal{"advance_pawn", false, 1.0}, Subgoal{"remove_blocker", false, 3.0}};
+    plan.start_ply = 10;
+    return plan;
+}
+
+/* {
+  "責務": {
+    "test_plan_contract": "計画の状態の契約（識別子・範囲・重み）を検証する"
+  },
+  "処理": [
+    "妥当な計画を受け入れる",
+    "識別子が空、進捗が範囲外、重みが負、Commitment が非有限の計画を拒否する"
+  ],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる結果なら runtime_error"
+  ]
+} */
+void test_plan_contract() {
+    require(!throws_invalid([] { validate_plan(make_plan()); }), "妥当な計画を拒否した");
+
+    PlanState empty_id = make_plan();
+    empty_id.plan_id.clear();
+    require(throws_invalid([&] { validate_plan(empty_id); }), "空の識別子を受理した");
+
+    PlanState over = make_plan();
+    over.progress = 1.5;
+    require(throws_invalid([&] { validate_plan(over); }), "進捗の範囲外を受理した");
+
+    PlanState negative_weight = make_plan();
+    negative_weight.subgoals[0].weight = -1.0;
+    require(throws_invalid([&] { validate_plan(negative_weight); }), "負の重みを受理した");
+
+    PlanState nan_commitment = make_plan();
+    nan_commitment.commitment = std::nan("");
+    require(throws_invalid([&] { validate_plan(nan_commitment); }), "非有限の Commitment を受理した");
+
+    require(near(make_plan().commitment, kReferenceInitialCommitment), "初期 Commitment が中立の値でない");
+}
+
+/* {
+  "責務": {
+    "test_subgoal_progress": "中間目標の重み付き達成率を検証する"
+  },
+  "処理": [
+    "達成済みの重みの割合を求める",
+    "中間目標が無い、または重みの合計が0なら0を返す"
+  ],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる結果なら runtime_error"
+  ]
+} */
+void test_subgoal_progress() {
+    PlanState plan = make_plan();
+    require(near(subgoal_progress(plan), 0.0), "未達成の中間目標の達成率が0でない");
+    plan.subgoals[1].achieved = true;
+    require(near(subgoal_progress(plan), 3.0 / 4.0), "重み付き達成率が違う");
+    plan.subgoals.clear();
+    require(near(subgoal_progress(plan), 0.0), "中間目標が無い時の達成率が0でない");
+    plan.subgoals = {Subgoal{"zero", true, 0.0}};
+    require(near(subgoal_progress(plan), 0.0), "重みの合計が0の時の達成率が0でない");
+}
+
+/* {
+  "責務": {
+    "test_consistency_and_cost": "PlanConsistency と PlanSwitchCost の式と入力契約を検証する"
+  },
+  "処理": [
+    "前進の和から矛盾を引く式を確かめる",
+    "範囲外の成分を拒否する",
+    "費用の4成分の和を確かめ、負の成分を拒否する"
+  ],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる結果なら runtime_error"
+  ]
+} */
+void test_consistency_and_cost() {
+    CandidateEffect effect;
+    effect.goal_progress = 0.5;
+    effect.subgoal_progress = 0.25;
+    effect.structural_alignment = 0.25;
+    effect.future_plan_enablement = 0.5;
+    effect.contradiction = 0.5;
+    require(near(plan_consistency(effect), 1.0), "PlanConsistency の式が違う");
+
+    CandidateEffect bad = effect;
+    bad.contradiction = 1.5;
+    require(throws_invalid([&] { (void)plan_consistency(bad); }), "矛盾の範囲外を受理した");
+
+    SwitchCostParts parts;
+    parts.abandoned_investment = 0.2;
+    parts.structural_incompatibility = 0.1;
+    parts.lost_tempo = 0.1;
+    parts.commitment_cost = 0.04;
+    require(near(plan_switch_cost(parts), 0.44), "PlanSwitchCost の和が違う");
+    parts.lost_tempo = -0.1;
+    require(throws_invalid([&] { (void)plan_switch_cost(parts); }), "負の費用を受理した");
+}
+
+/* {
+  "責務": {
+    "test_candidate_selection": "Score(a) による選択、Emergency Revision による無効化、同点、空候補を検証する"
+  },
+  "処理": [
+    "Issue #375 の例の桁（評価差が小さく計画に沿う手を選ぶ）を確かめる",
+    "緊急時は盤面の評価値だけで選ぶ",
+    "同点は添字の小さい候補を選ぶ",
+    "空の候補を拒否する"
+  ],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる結果なら runtime_error"
+  ]
+} */
+void test_candidate_selection() {
+    CandidateInput a;
+    a.board_value = 34.0;
+    a.effect.goal_progress = 0.82;
+    CandidateInput b;
+    b.board_value = 51.0;
+    b.effect.contradiction = 0.31;
+    b.switch_cost.lost_tempo = 0.44;
+    const std::vector<CandidateInput> candidates{a, b};
+    const ScoreParams params;
+
+    require(near(candidate_score(a, params, false), 34.0 + 30.0 * 0.82), "通常時の Score が違う");
+    require(select_plan_candidate(candidates, params, false) == 0, "計画に沿う手を選ばなかった");
+    require(select_plan_candidate(candidates, params, true) == 1, "緊急時に盤面の評価値だけで選ばなかった");
+
+    const std::vector<CandidateInput> tie{a, a};
+    require(select_plan_candidate(tie, params, false) == 0, "同点で添字の小さい候補を選ばなかった");
+
+    const std::span<const CandidateInput> empty;
+    require(throws_invalid([&] { (void)select_plan_candidate(empty, params, false); }), "空の候補を受理した");
+}
+
+/* {
+  "責務": {
+    "test_commitment": "Commitment の更新と範囲の切り詰めを検証する"
+  },
+  "処理": [
+    "進捗と中間目標の達成で増え、反証で減ることを確かめる",
+    "結果が0以上1以下に収まることを確かめる",
+    "範囲外の入力を拒否する"
+  ],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる結果なら runtime_error"
+  ]
+} */
+void test_commitment() {
+    const CommitmentParams params;
+    CommitmentSignals progress;
+    progress.progress_gain = 0.5;
+    progress.successful_subgoals = 1;
+    const double up = update_commitment(0.5, progress, params);
+    require(up > 0.5, "進捗で Commitment が増えなかった");
+
+    CommitmentSignals refuted;
+    refuted.tactical_refutation = true;
+    const double down = update_commitment(0.5, refuted, params);
+    require(down < 0.5, "反証で Commitment が減らなかった");
+
+    CommitmentSignals drop;
+    drop.eval_drop_cp = 1000.0;
+    require(near(update_commitment(0.5, drop, params), 0.0), "評価低下で下限に切り詰められない");
+    require(near(update_commitment(0.0, drop, params), 0.0), "下限で切り詰められない");
+
+    CommitmentSignals strong;
+    strong.progress_gain = 1.0;
+    strong.successful_subgoals = 100;
+    require(near(update_commitment(0.9, strong, params), 1.0), "上限で切り詰められない");
+
+    require(throws_invalid([&] { (void)update_commitment(1.5, progress, params); }), "範囲外の Commitment を受理した");
+    CommitmentSignals negative = progress;
+    negative.plies_elapsed = -1;
+    require(throws_invalid([&] { (void)update_commitment(0.5, negative, params); }), "負の手数を受理した");
+}
+
+/* {
+  "責務": {
+    "test_revision": "改訂の判定（閾値・費用・緊急時）と改訂後の状態を検証する"
+  },
+  "処理": [
+    "反証が閾値以下なら続ける",
+    "費用に見合う利得が無ければ続ける（無料ではない）",
+    "費用を超える利得があれば改訂する",
+    "緊急時は費用を無視して改訂する",
+    "改訂で改訂回数を増やし証拠を0に戻す"
+  ],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる結果なら runtime_error"
+  ]
+} */
+void test_revision() {
+    PlanState plan = make_plan();
+    const ScoreParams params;
+    const double threshold = kReferenceRevisionThreshold;
+
+    require(decide_revision(plan, 100.0, 0.0, params, threshold, false) == RevisionDecision::Continue,
+            "反証が閾値以下で続けなかった");
+
+    plan.evidence_against = threshold + 1.0;
+    require(decide_revision(plan, 0.5, 1.0, params, threshold, false) == RevisionDecision::Continue,
+            "費用に見合わない改訂をした");
+    require(decide_revision(plan, 40.0, 1.0, params, threshold, false) == RevisionDecision::Revise,
+            "費用を超える利得で改訂しなかった");
+    require(decide_revision(plan, 0.0, 1000.0, params, threshold, true) == RevisionDecision::EmergencyRevise,
+            "緊急時に改訂しなかった");
+
+    PlanState next = make_plan();
+    next.plan_id = "P2";
+    next.evidence_against = 2.0;
+    const PlanState revised = revise_plan(plan, next);
+    require(revised.revision_count == plan.revision_count + 1, "改訂回数が増えていない");
+    require(near(revised.evidence_against, 0.0), "改訂後に証拠が0に戻っていない");
+    require(revised.plan_id == "P2", "改訂後の計画が反映されていない");
+}
+
+/* {
+  "責務": {
+    "test_coherence": "CoherenceScore・矛盾率・改訂率の集計を検証する"
+  },
+  "処理": [
+    "tag の件数から式どおりに集計する",
+    "着手が無い時は全て0を返す"
+  ],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる結果なら runtime_error"
+  ]
+} */
+void test_coherence() {
+    const std::vector<MoveTag> tags{MoveTag::Progress, MoveTag::Support, MoveTag::Neutral, MoveTag::Contradiction,
+                                    MoveTag::Revision};
+    const CoherenceSummary summary = summarize_coherence(tags);
+    require(summary.moves == 5, "着手数が違う");
+    require(near(summary.coherence_score, (2.0 - 1.0) / 5.0), "CoherenceScore が違う");
+    require(near(summary.contradiction_rate, 1.0 / 5.0), "矛盾率が違う");
+    require(near(summary.revision_rate, 1.0 / 5.0), "改訂率が違う");
+
+    const CoherenceSummary none = summarize_coherence(std::span<const MoveTag>{});
+    require(none.moves == 0 && near(none.coherence_score, 0.0), "着手が無い時の集計が0でない");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_plan_contract();
+        test_subgoal_progress();
+        test_consistency_and_cost();
+        test_candidate_selection();
+        test_commitment();
+        test_revision();
+        test_coherence();
+    } catch (const std::exception& error) {
+        std::cerr << "plan_consistency_test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "plan_consistency_test passed\n";
+    return 0;
+}

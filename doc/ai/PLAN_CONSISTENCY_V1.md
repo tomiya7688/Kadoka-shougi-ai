@@ -1,0 +1,103 @@
+# 諸葛亮二世（計画の一貫性）v1
+
+- 目的: 一度立てた作戦を継続し、計画の変更にコストを課す公式AI「諸葛亮二世」（Issue #375）の純粋な計算部品を定めます。計画の状態・一貫性・継続の強さ（Commitment）・計画変更の費用・緊急時の改訂・一貫性の集計を、盤面や探索に依存しない形で提供します。
+- 状態: 一部実装（純粋な計算部品をテスト付きで CMake に登録済み）。計画の生成、Core（#217）への接続、学習データ、対局による比較、#323 の表示は未実装です。状態の詳細は「完了条件の状態」に書きます。
+- 最終確認日: 2026-12-23
+- 関連: [後悔を最小化する選択（Minimax Regret）（v1）](../training/MINIMAX_REGRET_V1.md)（#374。同じ構成の「場合ごとの差」を扱う別の方式）、[ノットマイナス v1](tree/NOT_MINUS_V1.md)（候補手を評価値で選ぶ既存の方式）
+
+> **この文書は日本語正本（canonical document）です。**
+
+## 要約
+
+通常のAIは局面ごとに最善手を選び直します。諸葛亮二世は、計画を立てて保持し、計画に沿う手を選びます。候補手のスコアは次の式で求めます。
+
+```
+Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
+```
+
+計画を変えるかどうかは、反証（evidence against）の積算が閾値を超えたうえで、代わりの計画の利得が変更費用を上回る時だけ決めます。変更は可能ですが無料ではありません。緊急時（王手・詰み・大駒損など）は、一貫性と変更費用の重みを0にして盤面の評価値だけで選びます（Emergency Revision）。
+
+## 範囲
+
+- 対象（実装済み）:
+  - PlanState の契約（識別子・目的・中間目標・進捗・確信度・Commitment・証拠の積算・改訂回数）と検証。
+  - 中間目標の重み付き達成率（subgoal progress）。
+  - PlanConsistency（前進の和から矛盾を引く）と PlanSwitchCost（費用の4成分の和）。
+  - 候補手スコア Score(a) と、同点を添字で決める選択（緊急時の無効化を含む）。
+  - Commitment の更新（進捗・中間目標の達成・相手の対策・戦術的反証・評価値の低下・時間経過）。
+  - 改訂の判定（Continue・Revise・EmergencyRevise）と、改訂後の状態（改訂回数の増加・証拠の初期化）。
+  - CoherenceScore の集計（着手ごとの tag の列から、一貫性・矛盾率・改訂率を求める）。
+- 未実装（依存を明記）:
+  - PlanGenerator（局面から中期計画の候補を作る）: 依存は Core の局面情報（#217）と、戦略テンプレートまたは探索で得た主要計画の定義。
+  - 局面からの PlanConsistency の入力作り（候補手ごとの前進の成分を盤面から求める部分）: 依存は Core（#217）の盤面と合法手。
+  - 階層計画（GrandPlan → Plan → Subgoal → Move）の上位維持: 依存は PlanGenerator（上位計画の生成）。
+  - 実着手のみで PlanState を更新する対局内の接続（探索枝の隔離を含む）: 依存は対局の制御（#217 の履歴と終局判定）。
+  - plan segmentation dataset（棋譜を計画の区間へ分割する学習）: 依存は学習基盤（学習データの生成と learning 系の部品）。
+  - anti-commitment benchmark（方針固定を突く対策型の相手）と対局による比較: 依存は対局評価（League）。
+  - Pure/Reference 登録（`pure_plan_consistency_v1` などの6件）と FIRST_LEAGUE_ROSTER への追記: 依存は Pure 登録の仕組みと対局評価。
+  - #323 のタイムライン表示（Plan A/B の区間、revision、EMERGENCY の tag）: 依存は GUI（#323）。
+
+## 構成
+
+| 部品                                                         | 場所                                                                            | 役割                                 |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------- |
+| `PlanState`・`Subgoal`                                      | `tools/plan_consistency/include/kadoka/plan_consistency/plan_consistency.hpp` | 計画の状態の契約。`validate_plan` で範囲を検証する  |
+| `subgoal_progress`                                         | 同上                                                                            | 中間目標の重み付き達成率                       |
+| `plan_consistency`・`CandidateEffect`                       | 同上                                                                            | 候補手の前進成分から一貫性を求める                  |
+| `plan_switch_cost`・`SwitchCostParts`                       | 同上                                                                            | 放棄した準備・陣形の不適合・失った手番・継続の費用の和        |
+| `candidate_score`・`select_plan_candidate`                  | 同上                                                                            | Score(a) と最大スコアの候補手の選択             |
+| `update_commitment`・`CommitmentSignals`・`CommitmentParams` | 同上                                                                            | 1手ごとの Commitment の更新               |
+| `decide_revision`・`RevisionDecision`                       | 同上                                                                            | 反証の閾値・変更費用・緊急時による改訂の判定             |
+| `revise_plan`                                              | 同上                                                                            | 改訂後の状態（改訂回数を増やし、証拠を0に戻す）           |
+| `summarize_coherence`・`MoveTag`                            | 同上                                                                            | 着手の tag からの CoherenceScore・矛盾率・改訂率 |
+
+実装は `tools/plan_consistency/src/plan_consistency.cpp`、テストは `tests/plan_consistency_test.cpp`（CMake の `kadoka_plan_consistency_test`）です。
+
+## 式と既定値
+
+| 項目                                             | 式・値                                             | 根拠                                                   |
+| ---------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------- |
+| PlanConsistency                                | 目的の前進 + 中間目標の前進 + 陣形の整合 + 後の準備 - 矛盾（各成分は0以上1以下） | Issue #375 の式どおり                                     |
+| PlanSwitchCost                                 | 放棄した準備 + 陣形の不適合 + 失った手番 + 継続の費用                 | Issue #375 の式どおり                                     |
+| lambda（`kReferenceConsistencyWeight`）          | 30（評価値の単位。センチポーン相当）                             | Issue #375 の例（評価差 17 程度の桁で一貫性 0.8 を選ぶ）に合わせる          |
+| mu（`kReferenceSwitchCostWeight`）               | 30（評価値の単位）                                      | Issue #375 の例に合わせる。lambda と同じ桁                       |
+| 改訂の閾値（`kReferenceRevisionThreshold`）           | 1.0（反証の積算）                                      | Issue #375 の初期値。既存の catastrophic_threshold（1.0）と同じ桁  |
+| Commitment の初期値（`kReferenceInitialCommitment`） | 0.5（0以上1以下）                                     | Issue #375 の中立値                                      |
+| 進捗の係数                                          | 0.2                                             | Issue #375。Commitment は 0〜1 の値のため、1手の進捗増分の桁を 0.2 とする |
+| 中間目標の係数                                        | 0.1 / 達成1件                                      | Issue #375                                           |
+| 相手の対策の係数                                       | 0.1                                             | Issue #375                                           |
+| 戦術的反証の減少量                                      | 0.3                                             | Issue #375。1回の反証で Commitment を大きく下げる                 |
+| 評価低下の係数                                        | 0.1 / 100 センチポーン                                | Issue #375。既存の評価値の桁（100 センチポーン）に合わせる                 |
+| 時間経過の増分                                        | 0.01 / 手                                        | Issue #375                                           |
+
+上の数値は Issue #375 の本文に桁の指定がないため、既存の類似実装（評価値の単位、閾値の1.0）の桁に合わせた値です。調整は対局評価（後続）で行います。
+
+## 判定の規則
+
+- 候補手: 緊急時は `Score(a) = BoardValue(a)` とします。通常時は lambda と mu の重みで加減します。同点は添字の小さい候補を採ります（決定的）。
+- 改訂: 反証の積算が閾値以下なら続けます（緊急時も同じ）。閾値を超え、緊急時なら費用を無視して改訂します。通常時は、代わりの計画の盤面の利得が `mu * PlanSwitchCost` を超える時だけ改訂します。超えなければ続けます。
+- Commitment: 進捗・中間目標の達成で増え、相手の対策・戦術的反証・評価値の低下で減ります。時間経過で小さく増えます。結果は0以上1以下に切り詰めます。
+
+## 完了条件の状態
+
+| 完了条件（Issue #375）          | 状態                                                       | テスト                                                    |
+| ------------------------- | -------------------------------------------------------- | ------------------------------------------------------ |
+| PlanState contract        | 実装済み（検証・初期値・中間目標の達成率）                                    | `test_plan_contract`・`test_subgoal_progress`           |
+| first PlanGenerator       | 未実装（依存: Core の局面情報（#217）と計画テンプレート）                       | なし                                                     |
+| PlanConsistency           | 実装済み（式と候補手の選択）。盤面からの成分の算出は未実装（依存: Core（#217））            | `test_consistency_and_cost`・`test_candidate_selection` |
+| Commitment controller     | 実装済み（1手の更新と切り詰め）                                         | `test_commitment`                                      |
+| PlanSwitchCost            | 実装済み（4成分の和）                                              | `test_consistency_and_cost`                            |
+| Plan Revision             | 実装済み（閾値・費用・改訂後の状態）                                       | `test_revision`                                        |
+| Emergency Revision        | 実装済み（判定と候補手の重みの無効化）。緊急局面の検出は未実装（依存: Core の王手・詰み判定（#217）） | `test_revision`・`test_candidate_selection`             |
+| hierarchical plan         | 未実装（依存: PlanGenerator）                                   | なし                                                     |
+| CoherenceScore            | 実装済み（tag からの集計）。棋譜からの tag の付与は未実装（依存: 対局の記録）             | `test_coherence`                                       |
+| plan segmentation dataset | 未実装（依存: 学習基盤と棋譜の区間分割）                                    | なし                                                     |
+| anti-commitment benchmark | 未実装（依存: 対局評価）                                            | なし                                                     |
+| Pure/Reference            | 未実装（依存: Pure 登録と対局評価）                                    | なし                                                     |
+| #323 Plan timeline        | 未実装（依存: GUI（#323））                                       | なし                                                     |
+| benchmark                 | 未実装（依存: 対局評価）                                            | なし                                                     |
+
+## 検証
+
+- `kadoka_plan_consistency_test` を ctest で実行します。Issue #375 の例（評価値 34 と 51、一貫性 0.82 と -0.31、変更費用 0.44）で計画に沿う手が選ばれること、緊急時に盤面の評価値だけで選ばれることを確かめます。
+- 範囲外の値、空の識別子、負の費用、空の候補手は `invalid_argument` で拒否します。

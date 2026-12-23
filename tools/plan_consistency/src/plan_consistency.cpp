@@ -1,0 +1,450 @@
+#include "kadoka/plan_consistency/plan_consistency.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace kadoka::plan_consistency {
+
+namespace {
+
+/* {
+  "責務": {
+    "require_finite_nonnegative": "値が0以上の有限値かを検証する"
+  },
+  "処理": [
+    "非有限または負なら例外を送出する"
+  ],
+  "引数": {
+    "value": "検証する値",
+    "name": "エラー文に出す名前"
+  },
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "値が負または非有限なら invalid_argument"
+  ]
+} */
+void require_finite_nonnegative(double value, const char* name) {
+    if (!std::isfinite(value) || value < 0.0)
+        throw std::invalid_argument(std::string(name) + " は0以上の有限値が必要です");
+}
+
+/* {
+  "責務": {
+    "require_unit": "値が0以上1以下の有限値かを検証する"
+  },
+  "処理": [
+    "非有限、または0未満・1超なら例外を送出する"
+  ],
+  "引数": {
+    "value": "検証する値",
+    "name": "エラー文に出す名前"
+  },
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "値が範囲外または非有限なら invalid_argument"
+  ]
+} */
+void require_unit(double value, const char* name) {
+    if (!std::isfinite(value) || value < 0.0 || value > 1.0)
+        throw std::invalid_argument(std::string(name) + " は0以上1以下の有限値が必要です");
+}
+
+/* {
+  "責務": {
+    "clamp_unit": "値を0以上1以下に切り詰める"
+  },
+  "処理": [
+    "0未満は0、1超は1にする"
+  ],
+  "引数": {
+    "value": "切り詰める値（有限値であること）"
+  },
+  "戻り値": {
+    "clamped": "0以上1以下の値"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+double clamp_unit(double value) {
+    return std::clamp(value, 0.0, 1.0);
+}
+
+} // namespace
+
+/* {
+  "責務": {
+    "validate_plan": "計画の状態が契約どおりかを検証する"
+  },
+  "処理": [
+    "識別子が空でないかを確かめる",
+    "各値の範囲を確かめる"
+  ],
+  "引数": {
+    "plan": "検証する計画の状態"
+  },
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "契約に反する場合は invalid_argument"
+  ]
+} */
+void validate_plan(const PlanState& plan) {
+    if (plan.plan_id.empty())
+        throw std::invalid_argument("plan_id は空にできません");
+    require_unit(plan.progress, "progress");
+    require_unit(plan.confidence, "confidence");
+    require_unit(plan.commitment, "commitment");
+    require_finite_nonnegative(plan.evidence_for, "evidence_for");
+    require_finite_nonnegative(plan.evidence_against, "evidence_against");
+    if (plan.start_ply < 0 || plan.revision_count < 0)
+        throw std::invalid_argument("start_ply と revision_count は0以上が必要です");
+    for (const auto& subgoal : plan.subgoals) {
+        if (subgoal.id.empty())
+            throw std::invalid_argument("subgoal の id は空にできません");
+        require_finite_nonnegative(subgoal.weight, "subgoal.weight");
+    }
+}
+
+/* {
+  "責務": {
+    "subgoal_progress": "中間目標の重み付き達成率を返す（0以上1以下）"
+  },
+  "処理": [
+    "達成済みの重みの合計を全体の重みの合計で割る",
+    "中間目標が無い、または重みの合計が0なら0を返す"
+  ],
+  "引数": {
+    "plan": "中間目標を持つ計画の状態"
+  },
+  "戻り値": {
+    "progress": "重み付き達成率"
+  },
+  "副作用": [],
+  "エラー": [
+    "重みが負または非有限なら invalid_argument"
+  ]
+} */
+double subgoal_progress(const PlanState& plan) {
+    double achieved = 0.0;
+    double total = 0.0;
+    for (const auto& subgoal : plan.subgoals) {
+        require_finite_nonnegative(subgoal.weight, "subgoal.weight");
+        total += subgoal.weight;
+        if (subgoal.achieved)
+            achieved += subgoal.weight;
+    }
+    if (total <= 0.0)
+        return 0.0;
+    return achieved / total;
+}
+
+/* {
+  "責務": {
+    "plan_consistency": "候補手の計画との一貫性を、前進の和から矛盾を引いて求める（PlanConsistency）"
+  },
+  "処理": [
+    "各成分が0以上1以下かを確かめる",
+    "目的・中間目標・陣形・準備の前進の和から矛盾を引く"
+  ],
+  "引数": {
+    "effect": "候補手の寄与"
+  },
+  "戻り値": {
+    "consistency": "一貫性（-1以上4以下）"
+  },
+  "副作用": [],
+  "エラー": [
+    "成分が範囲外または非有限なら invalid_argument"
+  ]
+} */
+double plan_consistency(const CandidateEffect& effect) {
+    require_unit(effect.goal_progress, "goal_progress");
+    require_unit(effect.subgoal_progress, "subgoal_progress");
+    require_unit(effect.structural_alignment, "structural_alignment");
+    require_unit(effect.future_plan_enablement, "future_plan_enablement");
+    require_unit(effect.contradiction, "contradiction");
+    return effect.goal_progress + effect.subgoal_progress + effect.structural_alignment +
+           effect.future_plan_enablement - effect.contradiction;
+}
+
+/* {
+  "責務": {
+    "plan_switch_cost": "計画変更の費用の合計を返す（PlanSwitchCost）"
+  },
+  "処理": [
+    "4成分が0以上の有限値かを確かめる",
+    "4成分の和を返す"
+  ],
+  "引数": {
+    "parts": "費用の内訳"
+  },
+  "戻り値": {
+    "cost": "費用の合計（0以上）"
+  },
+  "副作用": [],
+  "エラー": [
+    "成分が負または非有限なら invalid_argument"
+  ]
+} */
+double plan_switch_cost(const SwitchCostParts& parts) {
+    require_finite_nonnegative(parts.abandoned_investment, "abandoned_investment");
+    require_finite_nonnegative(parts.structural_incompatibility, "structural_incompatibility");
+    require_finite_nonnegative(parts.lost_tempo, "lost_tempo");
+    require_finite_nonnegative(parts.commitment_cost, "commitment_cost");
+    return parts.abandoned_investment + parts.structural_incompatibility + parts.lost_tempo + parts.commitment_cost;
+}
+
+/* {
+  "責務": {
+    "candidate_score": "候補手のスコアを求める（Score(a) = BoardValue + lambda * PlanConsistency - mu * PlanSwitchCost）"
+  },
+  "処理": [
+    "重みが0以上の有限値かを確かめる",
+    "緊急時は lambda と mu を0として扱い、盤面の評価値だけで比べる（Emergency Revision）",
+    "通常時は重みを掛けて加減する"
+  ],
+  "引数": {
+    "candidate": "候補手の入力",
+    "params": "重み",
+    "emergency": "緊急時ならtrue"
+  },
+  "戻り値": {
+    "score": "候補手のスコア"
+  },
+  "副作用": [],
+  "エラー": [
+    "評価値が非有限、または重みが負・非有限なら invalid_argument"
+  ]
+} */
+double candidate_score(const CandidateInput& candidate, const ScoreParams& params, bool emergency) {
+    if (!std::isfinite(candidate.board_value))
+        throw std::invalid_argument("board_value は有限値が必要です");
+    require_finite_nonnegative(params.consistency_weight, "consistency_weight");
+    require_finite_nonnegative(params.switch_cost_weight, "switch_cost_weight");
+    const double consistency = plan_consistency(candidate.effect);
+    const double cost = plan_switch_cost(candidate.switch_cost);
+    if (emergency)
+        return candidate.board_value;
+    return candidate.board_value + params.consistency_weight * consistency - params.switch_cost_weight * cost;
+}
+
+/* {
+  "責務": {
+    "select_plan_candidate": "候補手の中から最大スコアの候補手の添字を返す"
+  },
+  "処理": [
+    "候補が空なら例外を送出する",
+    "各候補のスコアを candidate_score で求める",
+    "同点なら添字の小さい候補を採る（決定的な選択）"
+  ],
+  "引数": {
+    "candidates": "候補手の入力の列",
+    "params": "重み",
+    "emergency": "緊急時ならtrue"
+  },
+  "戻り値": {
+    "index": "選んだ候補手の添字"
+  },
+  "副作用": [],
+  "エラー": [
+    "候補が空なら invalid_argument",
+    "個別の候補が不正なら candidate_score と同じ例外"
+  ]
+} */
+std::size_t select_plan_candidate(std::span<const CandidateInput> candidates, const ScoreParams& params,
+                                  bool emergency) {
+    if (candidates.empty())
+        throw std::invalid_argument("候補手が空です");
+    std::size_t best = 0;
+    double best_score = candidate_score(candidates[0], params, emergency);
+    for (std::size_t i = 1; i < candidates.size(); ++i) {
+        const double score = candidate_score(candidates[i], params, emergency);
+        if (score > best_score) {
+            best = i;
+            best_score = score;
+        }
+    }
+    return best;
+}
+
+/* {
+  "責務": {
+    "update_commitment": "1手の観測から Commitment を更新する（0以上1以下に収める）"
+  },
+  "処理": [
+    "入力の範囲を確かめる",
+    "進捗・中間目標の達成は増やす",
+    "相手の対策・戦術的反証・評価値の低下は減らす",
+    "時間経過は小さく増やす",
+    "結果を0以上1以下に切り詰める"
+  ],
+  "引数": {
+    "commitment": "現在の Commitment（0以上1以下）",
+    "signals": "今回の観測",
+    "params": "更新係数"
+  },
+  "戻り値": {
+    "commitment": "更新後の Commitment（0以上1以下）"
+  },
+  "副作用": [],
+  "エラー": [
+    "入力が範囲外または非有限なら invalid_argument"
+  ]
+} */
+double update_commitment(double commitment, const CommitmentSignals& signals, const CommitmentParams& params) {
+    require_unit(commitment, "commitment");
+    require_unit(signals.progress_gain, "progress_gain");
+    require_unit(signals.opponent_resistance, "opponent_resistance");
+    require_finite_nonnegative(signals.eval_drop_cp, "eval_drop_cp");
+    if (signals.successful_subgoals < 0 || signals.plies_elapsed < 0)
+        throw std::invalid_argument("successful_subgoals と plies_elapsed は0以上が必要です");
+    require_finite_nonnegative(params.progress_weight, "progress_weight");
+    require_finite_nonnegative(params.subgoal_weight, "subgoal_weight");
+    require_finite_nonnegative(params.resistance_weight, "resistance_weight");
+    require_finite_nonnegative(params.refutation_penalty, "refutation_penalty");
+    require_finite_nonnegative(params.eval_drop_weight, "eval_drop_weight");
+    require_finite_nonnegative(params.time_drift, "time_drift");
+
+    double next = commitment;
+    next += params.progress_weight * signals.progress_gain;
+    next += params.subgoal_weight * static_cast<double>(signals.successful_subgoals);
+    next += params.time_drift * static_cast<double>(signals.plies_elapsed);
+    next -= params.resistance_weight * signals.opponent_resistance;
+    if (signals.tactical_refutation)
+        next -= params.refutation_penalty;
+    // 評価値の低下は100センチポーンあたりの係数で減らす
+    next -= params.eval_drop_weight * (signals.eval_drop_cp / 100.0);
+    return clamp_unit(next);
+}
+
+/* {
+  "責務": {
+    "decide_revision": "反証の積算と、代わりの計画の利得・変更費用から改訂を判定する（Plan Revision と Emergency Revision）"
+  },
+  "処理": [
+    "入力の契約を確かめる",
+    "反証の積算が閾値以下なら Continue を返す（緊急時も閾値は適用する）",
+    "緊急時は費用を無視して EmergencyRevise を返す",
+    "代わりの計画の利得が変更費用（mu を掛けた値）を超える時だけ Revise を返す。超えなければ Continue"
+  ],
+  "引数": {
+    "plan": "現在の計画の状態",
+    "alternative_margin": "代わりの計画が現在の計画より盤面で勝る量（評価値の単位。0以上）",
+    "switch_cost": "計画変更の費用（plan_switch_cost の値。0以上）",
+    "params": "重み",
+    "threshold": "反証の閾値（0以上の有限値）",
+    "emergency": "緊急時ならtrue"
+  },
+  "戻り値": {
+    "decision": "判定結果"
+  },
+  "副作用": [],
+  "エラー": [
+    "計画の状態が契約に反する、または数値が負・非有限なら invalid_argument"
+  ],
+  "補足": [
+    "変更は可能だが無料ではない。反証があっても費用に見合う利得が無ければ計画を続ける"
+  ]
+} */
+RevisionDecision decide_revision(const PlanState& plan, double alternative_margin, double switch_cost,
+                                 const ScoreParams& params, double threshold, bool emergency) {
+    validate_plan(plan);
+    require_finite_nonnegative(alternative_margin, "alternative_margin");
+    require_finite_nonnegative(switch_cost, "switch_cost");
+    require_finite_nonnegative(params.switch_cost_weight, "switch_cost_weight");
+    require_finite_nonnegative(threshold, "threshold");
+
+    if (plan.evidence_against <= threshold)
+        return RevisionDecision::Continue;
+    if (emergency)
+        return RevisionDecision::EmergencyRevise;
+    if (alternative_margin > params.switch_cost_weight * switch_cost)
+        return RevisionDecision::Revise;
+    return RevisionDecision::Continue;
+}
+
+/* {
+  "責務": {
+    "revise_plan": "改訂後の新しい計画の状態を作る（改訂回数を1増やし、証拠の積算を0に戻す）"
+  },
+  "処理": [
+    "改訂前と新しい計画の状態を検証する",
+    "改訂回数を1増やす",
+    "証拠の積算を0に戻す"
+  ],
+  "引数": {
+    "previous": "改訂前の計画の状態",
+    "next": "新しい計画の状態"
+  },
+  "戻り値": {
+    "plan": "改訂後の計画の状態"
+  },
+  "副作用": [],
+  "エラー": [
+    "どちらかの状態が契約に反する場合は invalid_argument"
+  ]
+} */
+PlanState revise_plan(const PlanState& previous, PlanState next) {
+    validate_plan(previous);
+    validate_plan(next);
+    next.revision_count = previous.revision_count + 1;
+    next.evidence_for = 0.0;
+    next.evidence_against = 0.0;
+    return next;
+}
+
+/* {
+  "責務": {
+    "summarize_coherence": "着手ごとの tag の列から一貫性を集計する（CoherenceScore）"
+  },
+  "処理": [
+    "tag の件数を数える",
+    "一貫性は（前進＋支持−矛盾）を着手数で割る",
+    "矛盾率と改訂率を着手数で割る",
+    "着手数が0なら全て0の結果を返す"
+  ],
+  "引数": {
+    "tags": "着手ごとの tag の列"
+  },
+  "戻り値": {
+    "summary": "集計結果"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+CoherenceSummary summarize_coherence(std::span<const MoveTag> tags) {
+    CoherenceSummary summary;
+    summary.moves = tags.size();
+    if (tags.empty())
+        return summary;
+    double positive = 0.0;
+    double contradiction = 0.0;
+    double revision = 0.0;
+    for (const MoveTag tag : tags) {
+        switch (tag) {
+        case MoveTag::Progress:
+        case MoveTag::Support:
+            positive += 1.0;
+            break;
+        case MoveTag::Contradiction:
+            contradiction += 1.0;
+            break;
+        case MoveTag::Revision:
+        case MoveTag::Emergency:
+            revision += 1.0;
+            break;
+        case MoveTag::Neutral:
+            break;
+        }
+    }
+    const auto moves = static_cast<double>(tags.size());
+    summary.coherence_score = (positive - contradiction) / moves;
+    summary.contradiction_rate = contradiction / moves;
+    summary.revision_rate = revision / moves;
+    return summary;
+}
+
+} // namespace kadoka::plan_consistency

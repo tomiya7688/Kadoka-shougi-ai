@@ -98,6 +98,7 @@
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                              | 探索木の保存と再読込の形式                                        |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                                | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
+| [諸葛亮二世（計画の一貫性）v1](ai/PLAN_CONSISTENCY_V1.md)                              | 計画の一貫性・Commitment・計画変更の費用・緊急改訂の純粋な計算（盤面・探索への接続は後続）   |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張り（OpeningTerritory）と状態遷移（TerritoryTracker）の仕様      |
 | 文書                                                                        | 何が分かるか                                               |
@@ -121,6 +122,7 @@
 | [逃げ恥 Courage ablation・Pure/Reference・ベンチマーク v1](ai/FEAR_LAB_V1.md)        | 恐れの強さ別の着手差・参照実装・評価指標の集計                              |
 | [公式モデル 1世代の自動更新 Runner](specifications/OFFICIAL_GENERATION_RUNNER.md)     | selfplay・train・evaluate・promote を1世代分つなぎ、失敗後に再開する仕組み |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
+| [諸葛亮二世（計画の一貫性）v1](ai/PLAN_CONSISTENCY_V1.md)                              | 計画の一貫性・Commitment・計画変更の費用・緊急改訂の純粋な計算（盤面・探索への接続は後続）   |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [酒酔いアメーバ v1](ai/SAKEYOI_AMEBA_V1.md)                                      | 駒の個体数を主目的にする公式AIの評価・分析・失敗分類（部分実装）                    |
 
