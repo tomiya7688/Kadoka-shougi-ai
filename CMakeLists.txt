@@ -1272,3 +1272,17 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_physics_decision: Physics Decision Backend の共通I/Fと、外部物理ライブラリを使わない参照 backend（ToyBallBackend）を提供する], 依存: [] }
+add_library(kadoka_physics_decision tools/physics_decision/src/physics_decision_backend.cpp
+                                    tools/physics_decision/src/toy_ball_backend.cpp)
+
+target_include_directories(kadoka_physics_decision
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/physics_decision/include)
+
+if(BUILD_TESTING)
+  # { 責務: [physics_decision_backend_test: 決定性・seed 感度・reset 再利用・step 上限・物理の寄与・不正入力を検証する], 依存: [kadoka_physics_decision] }
+  add_executable(physics_decision_backend_test tests/physics_decision_backend_test.cpp)
+  target_link_libraries(physics_decision_backend_test PRIVATE kadoka_physics_decision)
+  add_test(NAME physics_decision_backend_test COMMAND physics_decision_backend_test)
+endif()
