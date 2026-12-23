@@ -335,6 +335,14 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_expert_iteration: 教師探索の集計・生徒への蒸留損失・循環の停止制御を提供する（Issue #233。Core局面への接続と学習の実行は口のみ）], 依存: [] }
+add_library(kadoka_shogi_expert_iteration tools/expert_iteration/src/expert_iteration.cpp)
+
+add_dependencies(kadoka_shogi_expert_iteration kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_expert_iteration
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/expert_iteration/include)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -403,6 +411,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
   target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+
+  # { 責務: [expert_iteration_test: soft target集計・蒸留損失・循環制御を検証する], 依存: [kadoka_shogi_expert_iteration] }
+  add_executable(expert_iteration_test tests/expert_iteration_test.cpp)
+  target_link_libraries(expert_iteration_test PRIVATE kadoka_shogi_expert_iteration)
+  add_test(NAME expert_iteration_test COMMAND expert_iteration_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
