@@ -12,16 +12,16 @@ namespace kadoka::shogi::last_maiden {
 
 /*
 {
-  "責務": { "RarityConfig": "希少性推定と状態分類の閾値を保持する。値はすべて暫定 preset（#350）" },
+  "責務": { "RarityConfig": "希少性推定と状態分類の閾値を保持する。値はすべて既定値 preset（#350）" },
   "フィールド": {
-    "prior_alpha": "Dirichlet 平滑化の疑似件数。0 より大きい（暫定 #350）",
-    "epsilon": "-log の下限。確率 0 の時も有限の希少度にする（暫定 #350）",
-    "min_samples": "局面の標本数がこの値未満なら未観測として扱う（暫定 #350）",
-    "colonized_threshold": "自己発見後に割当棋譜での観測がこの数以上で COLONIZED とする（暫定 #350）",
-    "discovery_credit_limit": "自己生成の回数がこの値以下の間だけ発見 credit を与える（暫定 #350）",
-    "discovery_bonus": "発見 credit の加点。希少度と同じ単位（暫定 #350）",
-    "common_probability": "確率がこの値以上なら COMMON（暫定 #350）",
-    "rare_probability": "確率がこの値未満なら RARE（暫定 #350）"
+    "prior_alpha": "Dirichlet 平滑化の疑似件数。0 より大きい（既定値 #350）",
+    "epsilon": "-log の下限。確率 0 の時も有限の希少度にする（既定値 #350）",
+    "min_samples": "局面の標本数がこの値未満なら未観測として扱う（既定値 #350）",
+    "colonized_threshold": "自己発見後に割当棋譜での観測がこの数以上で COLONIZED とする（既定値 #350）",
+    "discovery_credit_limit": "自己生成の回数がこの値以下の間だけ発見 credit を与える（既定値 #350）",
+    "discovery_bonus": "発見 credit の加点。希少度と同じ単位（既定値 #350）",
+    "common_probability": "確率がこの値以上なら COMMON（既定値 #350）",
+    "rare_probability": "確率がこの値未満なら RARE（既定値 #350）"
   },
   "補足": ["リーグ全件の棋譜は参照しない。入力は割当済みの FrequencyTable だけ（#350 データ境界）"]
 }

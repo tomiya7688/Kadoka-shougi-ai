@@ -10,10 +10,10 @@ namespace kadoka::shogi::last_maiden {
 
 namespace {
 
-// 金の新規性の下限。未踏の子孫の割合がこれ以上の枝を金として扱う（暫定 #350）
+// 金の新規性の下限。未踏の子孫の割合がこれ以上の枝を金として扱う（既定値 #350）
 constexpr double kGoldenDownstreamMin = 0.5;
 
-// 被覆状態の優先加点。CoverageDirected で VIRGIN と DEEP_VIRGIN を先に選ぶ（暫定 #350）
+// 被覆状態の優先加点。CoverageDirected で VIRGIN と DEEP_VIRGIN を先に選ぶ（既定値 #350）
 constexpr double kCoveragePriorityBonus = 1000.0;
 
 /*
@@ -170,10 +170,10 @@ std::vector<std::size_t> candidate_set(const std::vector<Candidate>& candidates,
 {
   "責務": { "preset_params": "preset から許容幅と床の値を返す" },
   "処理": [
-    "SafeRare は許容幅 0.01、床 50cp（暫定 #350）",
-    "Rare は許容幅 0.05、床 150cp（暫定 #350。公式 default）",
-    "DeepRare は許容幅 0.10、床 300cp（暫定 #350）",
-    "ChaoticDiscovery は許容幅 0.20、床 600cp（暫定 #350）"
+    "SafeRare は許容幅 0.01、床 50cp（既定値 #350）",
+    "Rare は許容幅 0.05、床 150cp（既定値 #350。公式 default）",
+    "DeepRare は許容幅 0.10、床 300cp（既定値 #350）",
+    "ChaoticDiscovery は許容幅 0.20、床 600cp（既定値 #350）"
   ],
   "引数": { "preset": "preset" },
   "戻り値": { "params": "許容幅と床" }
@@ -182,13 +182,13 @@ std::vector<std::size_t> candidate_set(const std::vector<Candidate>& candidates,
 PresetParams preset_params(Preset preset) {
     switch (preset) {
     case Preset::SafeRare:
-        return PresetParams{0.01, 50, -800}; // 許容幅・床ともに暫定（#350）
+        return PresetParams{0.01, 50, -800}; // 許容幅・床ともに既定値（#350）
     case Preset::Rare:
-        return PresetParams{0.05, 150, -800}; // 公式 default。値は暫定（#350）
+        return PresetParams{0.05, 150, -800}; // 公式 default。値は既定値（#350）
     case Preset::DeepRare:
-        return PresetParams{0.10, 300, -800}; // 許容幅・床ともに暫定（#350）
+        return PresetParams{0.10, 300, -800}; // 許容幅・床ともに既定値（#350）
     case Preset::ChaoticDiscovery:
-        return PresetParams{0.20, 600, -1000}; // 許容幅・床ともに暫定（#350）
+        return PresetParams{0.20, 600, -1000}; // 許容幅・床ともに既定値（#350）
     }
     return PresetParams{};
 }
@@ -217,13 +217,13 @@ const char* preset_name(Preset preset) {
 /*
 {
   "責務": { "win_probability": "評価値 cp を勝率の近似へ写す" },
-  "処理": ["1 / (1 + exp(-cp / 600)) を返す。600 は暫定の尺度（#350）"],
+  "処理": ["1 / (1 + exp(-cp / 600)) を返す。600 は既定値の尺度（#350）"],
   "引数": { "score_cp": "手番側の評価値（cp）" },
   "戻り値": { "probability": "(0,1) の勝率近似" }
 }
 */
 double win_probability(int score_cp) {
-    constexpr double kWinScaleCp = 600.0; // 暫定 #350
+    constexpr double kWinScaleCp = 600.0; // 既定値 #350
     return 1.0 / (1.0 + std::exp(-static_cast<double>(score_cp) / kWinScaleCp));
 }
 
@@ -447,6 +447,42 @@ std::optional<std::size_t> select_pure_reference(PureReference reference, const 
     }
     }
     return std::nullopt;
+}
+
+/*
+{
+  "責務": { "novelty_amplification": "自分の希少度・相手応手の期待希少度・未踏の割合を足し、相手まで未知へ引き込む度合いを返す（#350 の NoveltyAmplification）" },
+  "処理": [
+    "rarity・opponent_response_rarity・downstream_novelty の各項を、0 未満なら 0 に切り上げる",
+    "3 つの項の和を返す"
+  ],
+  "引数": { "candidate": "候補" },
+  "戻り値": { "amplification": "0 以上の指標。単位は希少度と同じ（自然対数）" }
+}
+*/
+double novelty_amplification(const Candidate& candidate) {
+    /* 負の寄与で指標が下がらないよう、各項を 0 以上に切り上げてから足す。 */
+    const double own = std::max(0.0, candidate.rarity);
+    const double opponent = std::max(0.0, candidate.opponent_response_rarity);
+    const double downstream = std::max(0.0, candidate.downstream_novelty);
+    return own + opponent + downstream;
+}
+
+/*
+{
+  "責務": { "summarize_coverage": "根手の被覆状態を状態ごとに数える（#350 Coverage Map の集約）" },
+  "処理": ["各候補の coverage に対応する添字の件数を 1 増やす"],
+  "引数": { "candidates": "根手の候補" },
+  "戻り値": { "summary": "状態ごとの件数。候補が空なら全て 0" }
+}
+*/
+CoverageSummary summarize_coverage(const std::vector<Candidate>& candidates) {
+    CoverageSummary summary;
+    for (const Candidate& candidate : candidates) {
+        /* CoverageState の値を添字にして件数を増やす。 */
+        ++summary.counts[static_cast<std::size_t>(candidate.coverage)];
+    }
+    return summary;
 }
 
 } // namespace kadoka::shogi::last_maiden

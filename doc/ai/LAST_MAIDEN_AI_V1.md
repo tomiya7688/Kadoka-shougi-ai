@@ -1,7 +1,7 @@
 # 最後の生娘 v1（#350）
 
 - 状態: v1 実装（一部未達。完了状況は後段に記載）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -50,6 +50,8 @@
 
 DEAD_END と GOLDEN_NOVELTY は品質の判定が要るため、分類（Classification）で扱います。
 
+根手の辺の状態は `summarize_coverage` で状態ごとの件数に集約します（#350）。局面全体の地図は、全局面を走査する仕組みが要るため未実装です（依存: 全局面を走査する Coverage 走査。Core の合法手列挙を使う）。
+
 ## 品質の床（QualityFloor）
 
 `passes_quality_floor` は次をすべて満たす手だけを希少度の比較へ回します。
@@ -58,7 +60,7 @@ DEAD_END と GOLDEN_NOVELTY は品質の判定が要るため、分類（Classif
 - 評価値が `catastrophic_floor_cp`（既定 -800）以上。
 - 評価値が最善より `dropout_cp` 未満しか下がらない。
 
-評価は、固定深さ（`reanalysis_depth`、既定 2）の minimax です。相手は最善応手を指すと仮定します（anti-rarity exploiter の役割）。千日手は、履歴つきの要求の根手だけ `adjudicate_repetition` で判定します。
+評価は、固定深さ（`reanalysis_depth`、既定 2）の minimax です。相手は最善応手を指すと想定します（anti-rarity exploiter の役割）。千日手は、履歴つきの要求の根手だけ `adjudicate_repetition` で判定します。
 
 ## 候補集合と選択
 
@@ -80,7 +82,7 @@ DEAD_END と GOLDEN_NOVELTY は品質の判定が要るため、分類（Classif
 | DEEP_RARE | 0.10 | 300 | -800 |
 | CHAOTIC_DISCOVERY | 0.20 | 600 | -1000 |
 
-値はすべて暫定です（#350）。実測後に見直します。
+値はすべて既定値です（#350）。実測後に見直します。
 
 ## 分類と金の新規性
 
@@ -129,8 +131,8 @@ DownstreamNovelty は `(上限 - horizon) / 上限` です。相手応手の期�
 | 完了条件 | 状況 | 根拠 |
 | --- | --- | --- |
 | Rarity Score | 達成 | `estimate_rarity`。テストあり |
-| exact/context/global frequency | 一部 | exact と context を実装。global は未実装（後述） |
-| Coverage Map | 一部 | 辺ごとの状態分類 `classify_coverage`。局面全体の地図の集約は未実装 |
+| exact/context/global frequency | 一部 | exact と context を実装。global は未実装（依存: 割当外の棋譜源。通常の dataset 割当に従う） |
+| Coverage Map | 一部 | 辺ごとの状態分類 `classify_coverage`。根手の件数集約 `summarize_coverage` は達成。局面全体の地図は未実装（依存: 全局面を走査する Coverage 走査） |
 | QualityFloor | 達成 | `passes_quality_floor`。テストあり |
 | Virgin edge detection | 達成 | VIRGIN と DEEP_VIRGIN。解析経由のテストあり |
 | rarity decay with DB growth | 達成 | 件数が増えると希少度が下がることをテストで確認 |
@@ -139,9 +141,9 @@ DownstreamNovelty は `(上限 - horizon) / 上限` です。相手応手の期�
 | DEAD_END classifier | 達成 | 床を通らない希少手。DB からは消さない（台帳の永続化は呼び出し側） |
 | DownstreamNovelty | 達成 | `walk_novelty`。解析経由のテストあり |
 | Novelty Horizon | 達成 | 同上 |
-| opponent novelty amplification | 一部 | 相手応手の期待希少度を求める。増幅の式（own + opp + downstream）の統合は未実装 |
-| anti-rarity exploiter | 一部 | 最善応手を仮定する minimax。独立した exploiter 対局は未実装 |
-| reanalysis pipeline | 一部 | 固定深さの再解析のみ。多予算・自己対局拡張は未実装 |
+| opponent novelty amplification | 一部 | 相手応手の期待希少度と、増幅の式 `novelty_amplification`（own + opp + downstream）は達成。選択への統合と効果の検証は未実装（依存: 対局評価） |
+| anti-rarity exploiter | 一部 | 最善応手を想定する minimax は達成。独立した exploiter 対局は未実装（依存: 対局評価） |
+| reanalysis pipeline | 一部 | 固定深さの再解析は達成。多予算・自己対局拡張は未実装（依存: 対局評価、Core 探索の多予算化） |
 | INDEX/RandomAvoid comparative benchmark | 未達 | #346（INDEX）と #207（RandomAvoid）の実装がリポジトリに無いため比較できない |
 | Pure/Reference | 達成 | 5規則を `select_pure_reference` で提供 |
 | #323 exploration dashboard | 未達 | GUI（#323）に依存するため、ここでは作らない |
@@ -153,9 +155,9 @@ DownstreamNovelty は `(上限 - horizon) / 上限` です。相手応手の期�
 - 希少手を床の外からも選ぶ案。勝率の第一性を崩すので退けました。
 - 千日手を探索木の内部まで扱う案。根手だけで十分な検証のため、今回は見送りました。
 
-## 暫定値（#350）
+## 既定値（#350）
 
-すべての閾値と係数は #350 の暫定値です。`rarity` の平滑化・閾値、`discovery_bonus`、`preset` の許容幅と床、`kWinScaleCp`（600）、`golden` の下限 0.5、`reanalysis_depth`（2）、`default_node_limit`（200000）、`horizon_max_plies`（16）が該当します。実測後に、同一条件の未学習評価で見直します。
+すべての閾値と係数は #350 の既定値です。`rarity` の平滑化・閾値、`discovery_bonus`、`preset` の許容幅と床、`kWinScaleCp`（600）、`golden` の下限 0.5、`reanalysis_depth`（2）、`default_node_limit`（200000）、`horizon_max_plies`（16）が該当します。実測後に、同一条件の未学習評価で見直します。
 
 ## 関連
 

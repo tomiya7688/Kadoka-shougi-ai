@@ -2,6 +2,7 @@
 
 #include "kadoka/last_maiden/rarity_model.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -25,11 +26,11 @@ enum class Preset : std::uint8_t {
 
 /*
 {
-  "責務": { "PresetParams": "preset ごとの勝率の許容幅と品質の床を保持する。値はすべて暫定（#350）" },
+  "責務": { "PresetParams": "preset ごとの勝率の許容幅と品質の床を保持する。値はすべて既定値（#350）" },
   "フィールド": {
-    "epsilon_win": "勝率の許容幅。Pwin(a) >= max Pwin - epsilon_win の手だけ希少度比較へ回す（暫定 #350）",
-    "dropout_cp": "最善評価からこの cp 以上下がる手は品質の床を通らない（暫定 #350）",
-    "catastrophic_floor_cp": "評価がこの値未満の手は品質の床を通らない（暫定 #350）"
+    "epsilon_win": "勝率の許容幅。Pwin(a) >= max Pwin - epsilon_win の手だけ希少度比較へ回す（既定値 #350）",
+    "dropout_cp": "最善評価からこの cp 以上下がる手は品質の床を通らない（既定値 #350）",
+    "catastrophic_floor_cp": "評価がこの値未満の手は品質の床を通らない（既定値 #350）"
   }
 }
 */
@@ -42,9 +43,9 @@ struct PresetParams {
 /*
 {
   "責務": { "preset_params": "preset から許容幅と床の値を返す" },
-  "処理": ["SafeRare・Rare・DeepRare・ChaoticDiscovery ごとの暫定値を返す（#350）"],
+  "処理": ["SafeRare・Rare・DeepRare・ChaoticDiscovery ごとの既定値を返す（#350）"],
   "引数": { "preset": "preset" },
-  "戻り値": { "params": "許容幅と床。値は暫定（#350）" }
+  "戻り値": { "params": "許容幅と床。値は既定値（#350）" }
 }
 */
 [[nodiscard]] PresetParams preset_params(Preset preset);
@@ -61,7 +62,7 @@ struct PresetParams {
 /*
 {
   "責務": { "win_probability": "評価値 cp を勝率の近似へ写す" },
-  "処理": ["1 / (1 + exp(-cp / 600)) を返す。600 は暫定の尺度（#350）"],
+  "処理": ["1 / (1 + exp(-cp / 600)) を返す。600 は既定値の尺度（#350）"],
   "引数": { "score_cp": "手番側の評価値（cp）" },
   "戻り値": { "probability": "(0,1) の勝率近似" }
 }
@@ -97,7 +98,7 @@ enum class Classification : std::uint8_t {
   "フィールド": {
     "move_key": "着手キー（USI 形式）",
     "evaluated": "予算内で評価が終わったか。未評価の手は選ばれない",
-    "score_cp": "再解析の評価値（手番側の視点。最善応手を仮定した minimax 値）",
+    "score_cp": "再解析の評価値（手番側の視点。最善応手を想定した minimax 値）",
     "mate_loss": "詰まされる、または即詰みを許すなどの致命的な損失があるか",
     "rarity": "MoveUncommonness（発見 credit 込み）",
     "probability": "推定確率（希少の判定に使う）",
@@ -163,7 +164,7 @@ struct Candidate {
     "config": "希少度の閾値"
   },
   "戻り値": { "classification": "分類" },
-  "補足": ["golden_downstream は 0.5（暫定 #350）。未踏の割合が半分以上の枝を金の新規性とする"]
+  "補足": ["golden_downstream は 0.5（既定値 #350）。未踏の割合が半分以上の枝を金の新規性とする"]
 }
 */
 [[nodiscard]] Classification classify_candidate(const Candidate& candidate, int best_cp, bool in_candidate_set,
@@ -243,5 +244,50 @@ enum class PureReference : std::uint8_t {
 [[nodiscard]] std::optional<std::size_t> select_pure_reference(PureReference reference,
                                                                const std::vector<Candidate>& candidates, Preset preset,
                                                                std::uint64_t seed);
+
+/*
+{
+  "責務": { "kCoverageStateCount": "被覆状態の総数（CoverageState の要素数）を保持する（#350 Coverage Map の集約用）" },
+  "補足": ["CoverageState の最後の要素の添字に 1 を足した値。状態を増やした時に自動で追従する"]
+}
+*/
+inline constexpr std::size_t kCoverageStateCount = static_cast<std::size_t>(CoverageState::Colonized) + 1;
+
+/*
+{
+  "責務": { "CoverageSummary": "根手の被覆状態の件数を状態ごとに保持する（Coverage Map の根手の辺の集約。#350）" },
+  "フィールド": {
+    "counts": "CoverageState の添字ごとの件数。全要素を 0 で初期化する"
+  },
+  "補足": ["局面全体の地図は未実装（依存: 全局面を走査する Coverage 走査。Core の合法手列挙を使う）"]
+}
+*/
+struct CoverageSummary {
+    std::array<std::size_t, kCoverageStateCount> counts{};
+};
+
+/*
+{
+  "責務": { "novelty_amplification": "自分の希少度・相手応手の期待希少度・未踏の割合を足し、相手まで未知へ引き込む度合いを返す（#350 の NoveltyAmplification）" },
+  "処理": [
+    "rarity・opponent_response_rarity・downstream_novelty の各項を、0 未満なら 0 に切り上げる",
+    "3 つの項の和を返す"
+  ],
+  "引数": { "candidate": "候補" },
+  "戻り値": { "amplification": "0 以上の指標。単位は希少度と同じ（自然対数）" },
+  "補足": ["選択には使わない。効果は対局評価で検証する（未実装。依存: 対局評価）"]
+}
+*/
+[[nodiscard]] double novelty_amplification(const Candidate& candidate);
+
+/*
+{
+  "責務": { "summarize_coverage": "根手の被覆状態を状態ごとに数える（#350 Coverage Map の集約）" },
+  "処理": ["各候補の coverage に対応する添字の件数を 1 増やす"],
+  "引数": { "candidates": "根手の候補" },
+  "戻り値": { "summary": "状態ごとの件数。候補が空なら全て 0" }
+}
+*/
+[[nodiscard]] CoverageSummary summarize_coverage(const std::vector<Candidate>& candidates);
 
 } // namespace kadoka::shogi::last_maiden

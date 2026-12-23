@@ -13,21 +13,21 @@
 
 namespace kadoka::shogi::last_maiden {
 
-// Registry 上の識別子。#350 の個体名として固定する（暫定 #350）
+// Registry 上の識別子。#350 の個体名として固定する（既定値 #350）
 inline constexpr const char* kLastMaidenRegistryId = "last_maiden";
 
 /*
 {
   "責務": { "LastMaidenOptions": "最後の生娘の予算・preset・希少度の設定を保持する" },
   "フィールド": {
-    "seed": "同点の決定に使う乱数の種（暫定 #350）",
+    "seed": "同点の決定に使う乱数の種（既定値 #350）",
     "preset": "希少性の強さ。既定は Rare（公式 default）",
-    "reanalysis_depth": "再解析の固定深さ。相手は最善応手を仮定する（anti-rarity exploiter、暫定 #350）",
-    "default_node_limit": "node_limit が無い時の再解析ノード上限（暫定 #350）",
-    "horizon_max_plies": "NoveltyHorizon と DownstreamNovelty の観測手数の上限（暫定 #350）",
+    "reanalysis_depth": "再解析の固定深さ。相手は最善応手を想定する（anti-rarity exploiter、既定値 #350）",
+    "default_node_limit": "node_limit が無い時の再解析ノード上限（既定値 #350）",
+    "horizon_max_plies": "NoveltyHorizon と DownstreamNovelty の観測手数の上限（既定値 #350）",
     "rarity": "希少度の平滑化と閾値"
   },
-  "補足": ["値はすべて暫定 preset（#350）。実測後に見直す"]
+  "補足": ["値はすべて既定値 preset（#350）。実測後に見直す"]
 }
 */
 struct LastMaidenOptions {
@@ -90,7 +90,7 @@ void validate_options(const LastMaidenOptions& options);
 {
   "責務": { "LastMaidenEngine": "割当済み棋譜の頻度表から希少手を選ぶ、Core 向けの Engine" },
   "処理": [
-    "合法手を Core で列挙し、各根手を再解析して評価値を求める（最善応手を仮定した minimax）",
+    "合法手を Core で列挙し、各根手を再解析して評価値を求める（最善応手を想定した minimax）",
     "頻度表から希少度・被覆状態・未踏の子孫を推定する",
     "品質の床を通る手の中で勝率の許容幅に入り、希少度が最大の手を返す",
     "予算切れ・中断・評価の無い時は合法手の先頭（または評価の最大）を返す"
@@ -113,7 +113,7 @@ class LastMaidenEngine final : public Engine {
     {
       "責務": { "LastMaidenEngine": "設定と頻度表を受けて Engine を作る" },
       "引数": {
-        "options": "設定。既定値は暫定 preset（#350）",
+        "options": "設定。既定値は既定値 preset（#350）",
         "table": "割当データの頻度表。空でもよい（全手が未観測の一様事前になる）"
       },
       "エラー": { "std::invalid_argument": "設定が不正（validate_options）、または table が空" }

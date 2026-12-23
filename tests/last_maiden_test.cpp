@@ -472,6 +472,40 @@ void test_options_and_registry() {
     expect(duplicate, "duplicate registration must be rejected");
 }
 
+/*
+{
+  "責務": { "test_novelty_and_coverage_summary": "NoveltyAmplification の和と負の項の切り上げ、被覆状態の件数集約を確かめる（#350）" },
+  "処理": [
+    "3 項の和が増幅の値になることを確かめる",
+    "負の項が 0 に切り上げられることを確かめる",
+    "被覆状態の件数が状態ごとに数えられ、空の候補が全て 0 になることを確かめる"
+  ],
+  "引数": { "なし": "なし" },
+  "戻り値": { "なし": "なし" },
+  "副作用": ["なし"],
+  "エラー": ["検証失敗で runtime_error"]
+}
+*/
+void test_novelty_and_coverage_summary() {
+    Candidate candidate;
+    candidate.rarity = 2.0;
+    candidate.opponent_response_rarity = 1.5;
+    candidate.downstream_novelty = 0.5;
+    expect(std::abs(novelty_amplification(candidate) - 4.0) < 1e-9, "amplification must be the sum of three terms");
+    candidate.downstream_novelty = -1.0;
+    expect(std::abs(novelty_amplification(candidate) - 3.5) < 1e-9, "negative term must be clamped to zero");
+
+    std::vector<Candidate> candidates(3);
+    candidates[0].coverage = CoverageState::Virgin;
+    candidates[1].coverage = CoverageState::Virgin;
+    candidates[2].coverage = CoverageState::Colonized;
+    const CoverageSummary summary = summarize_coverage(candidates);
+    expect(summary.counts[static_cast<std::size_t>(CoverageState::Virgin)] == 2, "two virgin edges");
+    expect(summary.counts[static_cast<std::size_t>(CoverageState::Colonized)] == 1, "one colonized edge");
+    expect(summary.counts[static_cast<std::size_t>(CoverageState::Common)] == 0, "other states are zero");
+    expect(summarize_coverage({}).counts[0] == 0, "empty candidates must give zeros");
+}
+
 } // namespace
 
 int main() {
@@ -489,6 +523,7 @@ int main() {
         test_engine_novelty_fields();
         test_engine_terminal();
         test_options_and_registry();
+        test_novelty_and_coverage_summary();
     } catch (const std::exception& error) {
         std::cerr << "last_maiden_test failed: " << error.what() << '\n';
         return 1;
