@@ -306,6 +306,13 @@ target_include_directories(kadoka_shogi_rating_store PUBLIC ${CMAKE_CURRENT_SOUR
 
 target_link_libraries(kadoka_shogi_rating_store PUBLIC kadoka_shogi_best_manifest)
 
+# { 責務: [kadoka_shogi_league_roles: リーグ役割・PFSP相手選択・役割割り当て・Exploiter作り直し判定の純粋規則を提供する（Issue #234）], 依存: [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_league_roles tools/ai_league/src/league_roles.cpp)
+
+target_include_directories(kadoka_shogi_league_roles PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
+
+target_link_libraries(kadoka_shogi_league_roles PUBLIC kadoka_shogi_best_manifest)
+
 # { 責務: [kadoka_shogi_confidence_scorer: 探索根拠から信頼度を計算する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_confidence_scorer tools/confidence_scorer/src/confidence_scorer.cpp)
 
@@ -733,6 +740,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_rating_store_test tests/kadoka_rating_store_test.cpp)
   target_link_libraries(kadoka_rating_store_test PRIVATE kadoka_shogi_rating_store)
   add_test(NAME kadoka_rating_store_test COMMAND kadoka_rating_store_test)
+
+  # { 責務: [kadoka_league_roles_test: 役割別の相手選択・PFSP重み・役割割り当て・作り直し判定を検証する（Issue #234）], 依存: [kadoka_shogi_league_roles] }
+  add_executable(kadoka_league_roles_test tests/kadoka_league_roles_test.cpp)
+  target_link_libraries(kadoka_league_roles_test PRIVATE kadoka_shogi_league_roles)
+  add_test(NAME kadoka_league_roles_test COMMAND kadoka_league_roles_test)
   # { 責務: [kadoka_model_registry_test: manifest・互換判定・再読込の回帰検証をCTestへ登録する], 依存: [kadoka_shogi_model_registry] }
   add_executable(kadoka_model_registry_test tests/kadoka_model_registry_test.cpp)
   target_link_libraries(kadoka_model_registry_test PRIVATE kadoka_shogi_model_registry)
