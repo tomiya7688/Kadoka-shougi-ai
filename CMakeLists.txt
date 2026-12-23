@@ -484,6 +484,12 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_pure_seismic: 震度レーダーの構造グラフ・仮想摂動・伝播・断層・震源・根候補の数値計算を提供する（Issue #390）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_seismic tools/pure_seismic/src/seismic_radar.cpp)
+set_target_properties(kadoka_shogi_pure_seismic PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_seismic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_seismic/include)
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
@@ -981,6 +987,16 @@ if(BUILD_TESTING)
   target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
                                                  kadoka_shogi_pure_cma_es_training)
   add_test(NAME pure_cma_es_test COMMAND pure_cma_es_test)
+
+  # { 責務: [pure_seismic_radar_test: 震度レーダーの有界伝播・震度・断層・震源・SeismicScore・根候補選択を検証する（Issue #390）], 依存: [kadoka_shogi_pure_seismic] }
+  add_executable(pure_seismic_radar_test tests/pure_seismic_radar_test.cpp)
+  target_link_libraries(pure_seismic_radar_test PRIVATE kadoka_shogi_pure_seismic)
+  add_test(NAME pure_seismic_radar_test COMMAND pure_seismic_radar_test)
+  if(MSVC)
+    target_compile_options(pure_seismic_radar_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_seismic_radar_test PRIVATE -UNDEBUG)
+  endif()
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
