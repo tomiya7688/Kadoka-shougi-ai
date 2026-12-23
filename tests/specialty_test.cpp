@@ -1,6 +1,7 @@
 #include "kadoka/json/json_document.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/risk_search/risk_search_strategy.hpp"
+#include "kadoka/specialty/decision_key.hpp"
 #include "kadoka/specialty/fear_components.hpp"
 #include "kadoka/specialty/fear_horizon.hpp"
 #include "kadoka/specialty/fear_ordering.hpp"
@@ -34,6 +35,8 @@ using kadoka::shogi::Position;
 using kadoka::shogi::Square;
 using kadoka::specialty::CandidateContext;
 using kadoka::specialty::catastrophe_penalty;
+using kadoka::specialty::decision_key_text;
+using kadoka::specialty::DecisionKey;
 using kadoka::specialty::EpisodeState;
 using kadoka::specialty::escape_value;
 using kadoka::specialty::fear_adjusted_score;
@@ -46,6 +49,7 @@ using kadoka::specialty::FearStateParams;
 using kadoka::specialty::FlowObjective;
 using kadoka::specialty::FlowStateV0;
 using kadoka::specialty::kFearHorizonExtensionPlies;
+using kadoka::specialty::make_decision_key;
 using kadoka::specialty::Metric;
 using kadoka::specialty::ObjectiveResult;
 using kadoka::specialty::OpponentReplyFeatures;
@@ -902,6 +906,66 @@ void test_fear_horizon() {
 
 } // namespace
 
+// {
+//   責務: [test_decision_key_and_replay: 状態ダイジェストと DecisionKey の決定性・履歴依存性・非破壊性を検証する],
+//   処理: [1: 同じ履歴を2回再生すると同じダイジェストと同じキーになることを確かめる] [2: 同一局面でも履歴が違えばキーが変わることを確かめる] [3: 設定hashが変わればキーが変わることを確かめる] [4: 候補評価でダイジェストが変わらないことを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗すれば runtime_error]
+// }
+void test_decision_key_and_replay() {
+    const Position black_capture = Position::from_sfen("k8/9/9/9/4R4/9/9/4b4/K8 b - 1");
+    const Move black_take = move_of(5, 5, 5, 8);
+    const Move black_quiet = move_of(5, 5, 5, 6);
+    const Position black_after = black_capture.after_move(black_take);
+    const Position black_quiet_after = black_capture.after_move(black_quiet);
+    const FlowObjective objective;
+    const std::uint64_t config_hash = 1;
+
+    // 同じ履歴を2回再生すると、ダイジェストもキーも一致する（replay determinism）
+    FlowStateV0 first;
+    first.on_game_start(black_capture);
+    first.on_transition(black_capture, black_take, black_after);
+    first.on_transition(black_capture, black_quiet, black_quiet_after);
+    FlowStateV0 replay;
+    replay.on_game_start(black_capture);
+    replay.on_transition(black_capture, black_take, black_after);
+    replay.on_transition(black_capture, black_quiet, black_quiet_after);
+    require(first.digest() == replay.digest(), "replaying the same history must give the same digest");
+    const DecisionKey first_key = make_decision_key(black_capture, first.digest(), config_hash);
+    const DecisionKey replay_key = make_decision_key(black_capture, replay.digest(), config_hash);
+    require(first_key == replay_key, "replaying the same history must give the same DecisionKey");
+    require(decision_key_text(first_key) == decision_key_text(replay_key), "same DecisionKey must give the same text");
+
+    // 同一局面でも履歴が違えばキーが変わる（stateful cache rule）
+    FlowStateV0 fresh;
+    fresh.on_game_start(black_capture);
+    require(fresh.digest() != first.digest(), "different history must give a different digest");
+    const DecisionKey fresh_key = make_decision_key(black_capture, fresh.digest(), config_hash);
+    require(!(fresh_key == first_key), "same position with different history must give a different DecisionKey");
+
+    // 設定hashが変わればキーが変わる
+    const DecisionKey other_config = make_decision_key(black_capture, first.digest(), 2);
+    require(!(other_config == first_key), "different config hash must give a different DecisionKey");
+
+    // キー文字列は「SFEN|ダイジェスト16桁|設定hash16桁」の形
+    const std::string text = decision_key_text(first_key);
+    require(text.size() == first_key.position_key.size() + 1 + 16 + 1 + 16,
+            "decision key text must have fixed-width hex parts");
+    require(text.compare(0, first_key.position_key.size(), first_key.position_key) == 0,
+            "decision key text must start with the SFEN");
+
+    // 候補評価（const）はダイジェストを変えない
+    const std::uint64_t before_eval = first.digest();
+    static_cast<void>(objective.evaluate(candidate_after(black_capture, black_take), first));
+    require(first.digest() == before_eval, "candidate evaluation must not change the digest");
+
+    // on_game_start で初期状態に戻ると、新規の状態と同じダイジェストになる
+    first.on_game_start(black_capture);
+    require(first.digest() == fresh.digest(), "on_game_start must restore the fresh digest");
+}
+
 int main() {
     try {
         test_result_range_is_enforced();
@@ -910,6 +974,7 @@ int main() {
         test_piece_symmetry_objective();
         test_score_fusion_adapter();
         test_flow_state_and_objective();
+        test_decision_key_and_replay();
         test_fear_transform();
         test_fear_components();
         test_fear_state();
