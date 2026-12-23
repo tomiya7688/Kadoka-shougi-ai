@@ -344,6 +344,15 @@ target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_move_ordering: 候補手をスコア降順に安定に並べ、上位k件の最善手的中率を返す純粋部分を提供する（NNの学習と探索への接続は未実装）], 依存: [kadoka_shogi_move_selector] }
+add_library(kadoka_shogi_move_ordering tools/move_ordering/src/move_ordering.cpp)
+
+add_dependencies(kadoka_shogi_move_ordering kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_move_ordering PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/move_ordering/include)
+
+target_link_libraries(kadoka_shogi_move_ordering PUBLIC kadoka_shogi_move_selector)
+
 # { 責務: [kadoka_shogi_bad_move_evaluator: 合法手ごとの badness / risk / collapse を返す交換可能な悪手評価I/Fと安全手選択helperを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_bad_move_evaluator tools/bad_move_evaluator/src/bad_move_evaluator.cpp)
 
@@ -457,6 +466,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
   target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
   add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
+
+  # { 責務: [kadoka_move_ordering_test: 候補手の安定な降順・同点の元の順・非有限値の除外・上位k件の的中割合を検証する], 依存: [kadoka_shogi_move_ordering] }
+  add_executable(kadoka_move_ordering_test tests/move_ordering_test.cpp)
+  target_link_libraries(kadoka_move_ordering_test PRIVATE kadoka_shogi_move_ordering)
+  add_test(NAME kadoka_move_ordering_test COMMAND kadoka_move_ordering_test)
 
   # { 責務: [bad_move_evaluator_test: 悪手評価の検証・安全手選択・least-bad fallback・参照評価器の決定性を検証する], 依存: [kadoka_shogi_bad_move_evaluator] }
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
