@@ -217,6 +217,15 @@ target_include_directories(kadoka_shogi_checkpoint_manager
 
 target_link_libraries(kadoka_shogi_checkpoint_manager PUBLIC kadoka_shogi_checkpoint_store)
 
+# { 責務: [kadoka_shogi_weight_averaging: EMAとSWAの平均重みと平均成果物の名前・役割を提供する（I/Oなし）], 依存: [kadoka_rule_check]
+# [kadoka_shogi_weight_averaging: C++20ライブラリtarget] }
+add_library(kadoka_shogi_weight_averaging tools/weight_averaging/src/weight_averaging.cpp)
+
+add_dependencies(kadoka_shogi_weight_averaging kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_weight_averaging
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/weight_averaging/include)
+
 # { 責務: [kadoka_shogi_preset_checkpoint: Preset checkpointの名前空間・系統・learning規則つき保存と読込を提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_checkpoint_manager kadoka_shogi_ai_package kadoka_shogi_json] }
 add_library(kadoka_shogi_preset_checkpoint tools/preset_checkpoint/src/preset_checkpoint_store.cpp)
@@ -1072,6 +1081,11 @@ if(BUILD_TESTING)
   add_executable(checkpoint_resume_continuity_test tests/checkpoint_resume_continuity_test.cpp)
   target_link_libraries(checkpoint_resume_continuity_test PRIVATE kadoka_shogi_checkpoint_store)
   add_test(NAME checkpoint_resume_continuity_test COMMAND checkpoint_resume_continuity_test)
+
+  # { 責務: [weight_averaging_test: EMA・SWAの更新式、入力検査、平均成果物の名前と推論用判定をCTestに登録する], 依存: [kadoka_shogi_weight_averaging] }
+  add_executable(weight_averaging_test tests/weight_averaging_test.cpp)
+  target_link_libraries(weight_averaging_test PRIVATE kadoka_shogi_weight_averaging)
+  add_test(NAME weight_averaging_test COMMAND weight_averaging_test)
 endif()
 
 # { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
