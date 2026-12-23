@@ -14,13 +14,13 @@
 
 実装は `tools/league_database_minor` にあり、ライブラリ `kadoka_shogi_league_database_minor` として提供します。名前空間は `kadoka::shogi::league_database_minor` です。
 
-| 名前 | 役割 |
-| --- | --- |
-| `LeagueDatabaseSnapshotBuilder` | 棋譜を1局ずつ Core の合法手で再生し、`add_game` で取り込み、`freeze` で凍結する |
-| `LeagueDatabaseSnapshot` | 凍結済みの出現表。作成後は変更しない。`snapshot_id` と `checksum` を持つ |
-| `select_least_played_move` | 候補から出現回数が最少の手を決定的に選ぶ |
-| `run_league_database_minor` | 局面と履歴から、千日手・SAFE の guard を経て選択し、探索結果と停止理由を返す |
-| `LeagueDatabaseMinorEngine` | 上記を Engine として包む。`MinorVariant::Official` は `league_database_minor`、`Safe` は `league_database_minor_safe` |
+| 名前                              | 役割                                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `LeagueDatabaseSnapshotBuilder` | 棋譜を1局ずつ Core の合法手で再生し、`add_game` で取り込み、`freeze` で凍結する                                                     |
+| `LeagueDatabaseSnapshot`        | 凍結済みの出現表。作成後は変更しない。`snapshot_id` と `checksum` を持つ                                                         |
+| `select_least_played_move`      | 候補から出現回数が最少の手を決定的に選ぶ                                                                                      |
+| `run_league_database_minor`     | 局面と履歴から、千日手・SAFE の guard を経て選択し、探索結果と停止理由を返す                                                              |
+| `LeagueDatabaseMinorEngine`     | 上記を Engine として包む。`MinorVariant::Official` は `league_database_minor`、`Safe` は `league_database_minor_safe` |
 
 Engine は `shared_ptr<const LeagueDatabaseSnapshot>` を借りて読むだけです。対局開始時に凍結した表を使い続けます。
 
@@ -68,10 +68,10 @@ move-pattern は局面に依らない形で手を表します。
 
 選んだ手の出現回数が 0 のとき、次のタグを付けます。
 
-| タグ | 条件 |
-| --- | --- |
-| `FIRST_LEAGUE_MOVE` | リーグ全体で一度も指されていない手 |
-| `FIRST_EXACT_EDGE` | 局面は既知だが、この手の出現が 0 |
+| タグ                      | 条件                              |
+| ----------------------- | ------------------------------- |
+| `FIRST_LEAGUE_MOVE`     | リーグ全体で一度も指されていない手               |
+| `FIRST_EXACT_EDGE`      | 局面は既知だが、この手の出現が 0               |
 | `FIRST_CONTEXT_PATTERN` | backoff した文脈で move-pattern が未出現 |
 
 ## 千日手と SAFE
@@ -117,21 +117,21 @@ move-pattern は局面に依らない形で手を表します。
 
 ## 未実装（依存先つき）
 
-| 項目 | 状態 | 依存先 |
-| --- | --- | --- |
-| FULL_LEAGUE_SNAPSHOT（リーグ DB から eligible 棋譜を取る経路） | 未実装 | リーグ棋譜の保存経路（#16） |
-| INDEX schema の共有 | 未実装 | INDEX #346 |
-| 競技個体 Registry への登録 | 未実装 | 競技個体 Registry（PARTICIPANT_REGISTRY_V1）と #16 |
-| リーグ対局ハーネスでの対局 | 未実装 | #16 リーグ対局、Core の対局評価 |
-| coverage-aware scheduling | 未実装 | #16 Scheduler、#323 |
-| 自己棋譜の自動取り込み（self-influence の運用） | 未実装 | 凍結 snapshot の更新運用（#16） |
-| reanalysis による分類（GOLDEN_MINOR など） | 未実装 | 強い汎用エンジンでの再評価（#16） |
-| RandomAvoid との比較ベンチ | 未実装 | RandomAvoid（#207）と対局評価 |
-| GO / INDEX / MINOR の比較ベンチ | 未実装 | GO #345、INDEX #346、対局評価 |
-| Pure / Reference の登録 | 未実装 | 対局評価 |
-| #323 の Coverage dashboard | 未実装 | #323 |
-| SAFE の深い forced loss 判定 | 未実装 | Core の詰み判定（1手先の判定のみ実装。#351） |
-| 帯幅 32 手の妥当性 | 未確定の値として既定値を採用 | 対局評価での実測（#351） |
+| 項目                                               | 状態             | 依存先                                         |
+| ------------------------------------------------ | -------------- | ------------------------------------------- |
+| FULL_LEAGUE_SNAPSHOT（リーグ DB から eligible 棋譜を取る経路） | 未実装            | リーグ棋譜の保存経路（#16）                             |
+| INDEX schema の共有                                 | 未実装            | INDEX #346                                  |
+| 競技個体 Registry への登録                               | 未実装            | 競技個体 Registry（PARTICIPANT_REGISTRY_V1）と #16 |
+| リーグ対局ハーネスでの対局                                    | 未実装            | #16 リーグ対局、Core の対局評価                        |
+| coverage-aware scheduling                        | 未実装            | #16 Scheduler、#323                          |
+| 自己棋譜の自動取り込み（self-influence の運用）                  | 未実装            | 凍結 snapshot の更新運用（#16）                      |
+| reanalysis による分類（GOLDEN_MINOR など）                | 未実装            | 強い汎用エンジンでの再評価（#16）                          |
+| RandomAvoid との比較ベンチ                              | 未実装            | RandomAvoid（#207）と対局評価                      |
+| GO / INDEX / MINOR の比較ベンチ                        | 未実装            | GO #345、INDEX #346、対局評価                     |
+| Pure / Reference の登録                             | 未実装            | 対局評価                                        |
+| #323 の Coverage dashboard                        | 未実装            | #323                                        |
+| SAFE の深い forced loss 判定                          | 未実装            | Core の詰み判定（1手先の判定のみ実装。#351）                 |
+| 帯幅 32 手の妥当性                                      | 未確定の値として既定値を採用 | 対局評価での実測（#351）                              |
 
 ## 判断記録
 
