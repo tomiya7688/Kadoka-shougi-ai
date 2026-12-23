@@ -1,8 +1,10 @@
 #include "kadoka/score_fusion/score_fusion.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -129,6 +131,171 @@ void test_invalid_inputs_rejected() {
     require(rejects({nan, 1.0, 1.0, 1.0}), "NaN value must be rejected");
 }
 
+/* {
+  "責務": "[make_input: 正規化済み（尺度1・重み1・信頼度1）の成分を作る]",
+  "処理": ["1: 値（欠損可）を持つ成分を尺度1・重み1・信頼度1で作る"],
+  "引数": {"value": "[評価値。nulloptなら欠損]"},
+  "戻り値": "[作った成分]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+FusionInput make_input(const std::optional<double> value) {
+    return FusionInput{value, 1.0, 1.0, 1.0};
+}
+
+/* {
+  "責務": "[make_candidate: badnessの1成分とrisk・collapseから候補手1件の危険評価を作る]",
+  "処理": ["1: badnessを1成分の列にする", "2: risk・collapseを正規化済みの成分にする"],
+  "引数": {"badness": "[badnessの値]", "risk": "[riskの値（欠損可）]", "collapse": "[collapseの値（欠損可）]"},
+  "戻り値": "[作った候補手の危険評価]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+kadoka::score_fusion::CandidateHeads make_candidate(const std::optional<double> badness,
+                                                    const std::optional<double> risk,
+                                                    const std::optional<double> collapse) {
+    kadoka::score_fusion::CandidateHeads candidate;
+    if (badness.has_value())
+        candidate.badness.push_back(make_input(badness));
+    candidate.risk = make_input(risk);
+    candidate.collapse = make_input(collapse);
+    return candidate;
+}
+
+/* {
+  "責務": "[make_ranker: 参照のweighted統合と閾値で順位付け器を作る]",
+  "処理": ["1: WeightedFusionを共有ポインタで持つ", "2: 閾値を渡して順位付け器を作る"],
+  "引数": {"risk_limit": "[riskの閾値]", "collapse_limit": "[collapseの閾値]"},
+  "戻り値": "[順位付け器]",
+  "副作用": "[なし]",
+  "エラー": "[閾値が非有限ならinvalid_argument]"
+} */
+kadoka::score_fusion::CatastropheFirstRanker make_ranker(const double risk_limit, const double collapse_limit) {
+    return kadoka::score_fusion::CatastropheFirstRanker(std::make_shared<const WeightedFusion>(),
+                                                        {risk_limit, collapse_limit});
+}
+
+/* {
+  "責務": "[test_catastrophe_gate_excludes_before_average: 崩壊の兆候がある候補は平均の良さで復活しないことを確かめる]",
+  "処理": ["1: 平均のbadnessが最も低いがriskが閾値以上の候補を置く", "2: 除外されて最後に並ぶか確かめる", "3: 通過した候補が先頭に並ぶか確かめる"],
+  "引数": "[なし]",
+  "戻り値": "[]",
+  "副作用": "[なし]",
+  "エラー": "[不一致ならruntime_error]"
+} */
+void test_catastrophe_gate_excludes_before_average() {
+    const auto ranker = make_ranker(0.8, 0.9);
+    const std::vector<kadoka::score_fusion::CandidateHeads> candidates{
+        make_candidate(0.05, 0.85, 0.1),
+        make_candidate(0.5, 0.2, 0.1),
+        make_candidate(0.3, 0.2, 0.95),
+    };
+    const auto ranked = ranker.rank(candidates);
+    require(ranked.size() == 3, "ranking must keep all candidates");
+    require(ranked[0].index == 1 && ranked[0].state == kadoka::score_fusion::RankState::Ranked &&
+                near(*ranked[0].score, 0.5),
+            "the passing candidate must be ranked first");
+    require(ranked[1].index == 0 && ranked[1].state == kadoka::score_fusion::RankState::Excluded &&
+                !ranked[1].score.has_value(),
+            "high-risk candidate must be excluded even with the lowest badness");
+    require(ranked[2].index == 2 && ranked[2].state == kadoka::score_fusion::RankState::Excluded,
+            "high-collapse candidate must be excluded");
+}
+
+/* {
+  "責務": "[test_missing_head_is_not_safe: 欠損のheadを0扱いせず、通過より後ろに置くことを確かめる]",
+  "処理": ["1: risk欠損・collapse欠損・badness欠損の候補を置く", "2: いずれもRankedにならないか確かめる", "3: 欠損のあるものは通過した候補より後ろに並ぶか確かめる"],
+  "引数": "[なし]",
+  "戻り値": "[]",
+  "副作用": "[なし]",
+  "エラー": "[不一致ならruntime_error]"
+} */
+void test_missing_head_is_not_safe() {
+    const auto ranker = make_ranker(0.8, 0.9);
+    const std::vector<kadoka::score_fusion::CandidateHeads> candidates{
+        make_candidate(0.0, std::nullopt, 0.1),
+        make_candidate(0.5, 0.2, 0.1),
+        make_candidate(0.1, 0.2, std::nullopt),
+        make_candidate(std::nullopt, 0.2, 0.1),
+    };
+    const auto ranked = ranker.rank(candidates);
+    require(ranked.size() == 4, "ranking must keep all candidates");
+    require(ranked[0].index == 1 && ranked[0].state == kadoka::score_fusion::RankState::Ranked,
+            "only the fully observed candidate may be Ranked");
+    require(ranked[1].index == 0 && ranked[1].state == kadoka::score_fusion::RankState::Unobserved &&
+                near(*ranked[1].score, 0.0),
+            "missing risk must not be treated as safe, even with badness 0");
+    require(ranked[2].index == 2 && ranked[2].state == kadoka::score_fusion::RankState::Unobserved &&
+                near(*ranked[2].score, 0.1),
+            "missing collapse must be Unobserved");
+    require(ranked[3].index == 3 && ranked[3].state == kadoka::score_fusion::RankState::Unobserved &&
+                !ranked[3].score.has_value(),
+            "missing badness must be Unobserved without a score");
+}
+
+/* {
+  "責務": "[test_deterministic_tie_by_index: 同点の候補は添字順に並び、同じ入力で同じ結果になることを確かめる]",
+  "処理": ["1: 同じbadnessの候補を3件置く", "2: 添字順に並ぶか確かめる", "3: 2回呼んで結果が同じか確かめる"],
+  "引数": "[なし]",
+  "戻り値": "[]",
+  "副作用": "[なし]",
+  "エラー": "[不一致ならruntime_error]"
+} */
+void test_deterministic_tie_by_index() {
+    const auto ranker = make_ranker(0.8, 0.9);
+    const std::vector<kadoka::score_fusion::CandidateHeads> candidates{
+        make_candidate(0.3, 0.1, 0.1),
+        make_candidate(0.3, 0.1, 0.1),
+        make_candidate(0.3, 0.1, 0.1),
+    };
+    const auto first = ranker.rank(candidates);
+    const auto second = ranker.rank(candidates);
+    require(first.size() == 3 && first[0].index == 0 && first[1].index == 1 && first[2].index == 2,
+            "ties must keep the candidate order");
+    require(first.size() == second.size(), "repeated ranking must have the same size");
+    for (std::size_t i = 0; i < first.size(); ++i)
+        require(first[i].index == second[i].index && first[i].state == second[i].state,
+                "repeated ranking must be identical");
+}
+
+/* {
+  "責務": "[test_ranker_rejects_invalid_arguments: 統合方式がnull・閾値が非有限・成分が不正なら拒否することを確かめる]",
+  "処理": ["1: nullの統合方式を渡す", "2: 非有限の閾値を渡す", "3: 尺度が0の危険成分を渡す"],
+  "引数": "[なし]",
+  "戻り値": "[]",
+  "副作用": "[なし]",
+  "エラー": "[拒否されなければruntime_error]"
+} */
+void test_ranker_rejects_invalid_arguments() {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    bool null_rejected = false;
+    try {
+        (void)kadoka::score_fusion::CatastropheFirstRanker(nullptr, {0.8, 0.9});
+    } catch (const std::invalid_argument&) {
+        null_rejected = true;
+    }
+    require(null_rejected, "null badness fusion must be rejected");
+
+    bool limit_rejected = false;
+    try {
+        (void)make_ranker(nan, 0.9);
+    } catch (const std::invalid_argument&) {
+        limit_rejected = true;
+    }
+    require(limit_rejected, "non-finite gate limit must be rejected");
+
+    bool input_rejected = false;
+    try {
+        auto candidate = make_candidate(0.3, 0.1, 0.1);
+        candidate.risk = FusionInput{0.1, 0.0, 1.0, 1.0};
+        const std::vector<kadoka::score_fusion::CandidateHeads> candidates{candidate};
+        (void)make_ranker(0.8, 0.9).rank(candidates);
+    } catch (const std::invalid_argument&) {
+        input_rejected = true;
+    }
+    require(input_rejected, "zero scale in the risk head must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -138,6 +305,10 @@ int main() {
         test_missing_component_renormalized();
         test_no_usable_component_is_nullopt();
         test_invalid_inputs_rejected();
+        test_catastrophe_gate_excludes_before_average();
+        test_missing_head_is_not_safe();
+        test_deterministic_tie_by_index();
+        test_ranker_rejects_invalid_arguments();
     } catch (const std::exception& error) {
         std::cerr << "score_fusion_test failed: " << error.what() << '\n';
         return 1;
