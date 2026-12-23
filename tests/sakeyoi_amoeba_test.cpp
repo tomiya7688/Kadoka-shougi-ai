@@ -611,8 +611,7 @@ void test_ab_comparison_variants() {
                variants[1].options.weights.material_percent == 0,
            "count_shallow_reply must use depth 2, no extension, and no piece value");
     expect(variants[2].options.max_depth == AmoebaOptions{}.max_depth &&
-               variants[2].options.capture_extension_plies == 1 &&
-               variants[2].options.weights.material_percent == 0,
+               variants[2].options.capture_extension_plies == 1 && variants[2].options.weights.material_percent == 0,
            "population_alpha_beta must use the default depth, extension 1, and no piece value");
 }
 
