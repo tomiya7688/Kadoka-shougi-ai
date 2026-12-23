@@ -145,6 +145,7 @@
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
 | [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback）                 |
+| [RandomAvoid（悪手回避付きランダム）v1](training/RANDOM_AVOID_V1.md)                    | 悪手を除いてから一様抽選する参加者と、全合法手の一様抽選（R0・R1）。seed で再現する       |
 | [探索戦略の交換可能な境界（UCT・PUCT）（v1）](training/TREE_SEARCH_STRATEGY_V1.md)             | 探索木の子選択を差し替える UCT・PUCT の境界と訪問・価値の更新                               |
 | [定跡の候補供給（Opening Provider）と探索候補への戻し（v1）](training/OPENING_PROVIDER_V1.md)     | 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続                                       |
 | [評価の統合（Score Fusion）の共通I/Fと加重平均（v1）](training/SCORE_FUSION_V1.md)             | ML評価と手書き評価を候補手スコアへ統合する交換可能なFusion                                 |
