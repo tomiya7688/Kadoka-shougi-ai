@@ -11,7 +11,12 @@ namespace gd = kadoka::game_discovery;
 
 int g_failures = 0;
 
-// { 責務: [check: 条件が偽なら失敗を表示して記録する], 引数: [condition: 検査する条件] [message: 失敗時の表示] }
+/*
+{
+  "責務": "条件が偽なら失敗を表示して記録する",
+  "引数": {"condition": "検査する条件", "message": "失敗時の表示"}
+}
+*/
 void check(bool condition, const char* message) {
     if (!condition) {
         std::fprintf(stderr, "FAILED: %s\n", message);
@@ -19,12 +24,22 @@ void check(bool condition, const char* message) {
     }
 }
 
-// { 責務: [near: 2つの実数が許容差の内で等しいかを判定する], 引数: [a: 値] [b: 値], 戻り値: [許容差 1e-9 以内なら true] }
+/*
+{
+  "責務": "2つの実数が許容差の内で等しいかを判定する",
+  "引数": {"a": "値", "b": "値"},
+  "戻り値": "許容差 1e-9 以内なら true"
+}
+*/
 bool near(double a, double b) {
     return std::fabs(a - b) < 1e-9;
 }
 
-// { 責務: [test_levels: 段階の名前と隠す側面（R1〜R5 の累積）を検査する] }
+/*
+{
+  "責務": "段階の名前と隠す側面（R1〜R5 の累積）を検査する"
+}
+*/
 void test_levels() {
     check(gd::to_string(gd::RuleKnowledgeLevel::R0) == "R0", "R0 の名前");
     check(gd::to_string(gd::RuleKnowledgeLevel::R5) == "R5", "R5 の名前");
@@ -44,7 +59,11 @@ void test_levels() {
     check(gd::is_hidden(gd::RuleKnowledgeLevel::R5, gd::RuleAspect::GameStructure), "R5 は構造を隠す");
 }
 
-// { 責務: [test_belief: Rule Belief の確率・確信度・反例・区分を検査する] }
+/*
+{
+  "責務": "Rule Belief の確率・確信度・反例・区分を検査する"
+}
+*/
 void test_belief() {
     gd::RuleBelief belief;
     check(belief.status() == gd::BeliefStatus::Unknown, "証拠が無い時は Unknown");
@@ -66,7 +85,7 @@ void test_belief() {
     check(belief.contradictions == 1, "食い違いは反例として数える");
     check(belief.status() == gd::BeliefStatus::Contested, "反例があれば Contested");
 
-    // 反例が無い別の仮説で、証拠を十分に集めると Confirmed になる
+    // 反例が無い別の予測で、証拠を十分に集めると Confirmed になる（#328）
     gd::RuleBelief confirmed;
     for (int i = 0; i < gd::RuleBelief::kMinEvidenceForConfirmed; ++i) {
         confirmed.observe(false, false);
@@ -80,7 +99,11 @@ void test_belief() {
     check(more.confidence() > confirmed.confidence(), "確信度は単調に増える");
 }
 
-// { 責務: [test_query_and_score: Active Rule Discovery の価値と混合スコアを検査する] }
+/*
+{
+  "責務": "Active Rule Discovery の価値と混合スコアを検査する"
+}
+*/
 void test_query_and_score() {
     gd::RuleQuery query;
     query.expected_strategic_gain = 3.0;
@@ -106,7 +129,11 @@ void test_query_and_score() {
     check(gd::to_string(gd::ExplorationMode::Tournament) == "tournament", "モードの名前");
 }
 
-// { 責務: [test_cost_and_failures: Rule Discovery Cost と失敗分類の名前を検査する] }
+/*
+{
+  "責務": "Rule Discovery Cost と失敗分類の名前を検査する"
+}
+*/
 void test_cost_and_failures() {
     gd::RuleDiscoveryCost cost;
     check(near(cost.illegal_rate(), 0.0), "相互作用が無ければ違法率は 0");

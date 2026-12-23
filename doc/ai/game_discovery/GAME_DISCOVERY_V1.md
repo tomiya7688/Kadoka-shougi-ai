@@ -18,12 +18,12 @@ Game Discovery 群は、ルールを「与えられた前提」ではなく「�
 
 ## 構成
 
-| 部品 | 場所 | 状態 |
-| --- | --- | --- |
-| 共通契約（段階・Belief・価値・混合スコア・コスト・失敗分類） | `tools/game_discovery/include/kadoka/game_discovery/rule_discovery.hpp`、`tools/game_discovery/src/rule_discovery.cpp` | 実装 |
-| 検査 | `tests/game_discovery_test.cpp`（CTest の `game_discovery_test`） | 実装 |
-| 学習器（legality head、反例生成） | #318 の成果を再利用する予定 | 前提不足（main に無い） |
-| Game Adapter（Othello・Chess・Mahjong・Tetris） | 未作成 | 後続単位 |
+| 部品                                         | 場所                                                                                                                    | 状態             |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 共通契約（段階・Belief・価値・混合スコア・コスト・失敗分類）          | `tools/game_discovery/include/kadoka/game_discovery/rule_discovery.hpp`、`tools/game_discovery/src/rule_discovery.cpp` | 実装             |
+| 検査                                         | `tests/game_discovery_test.cpp`（CTest の `game_discovery_test`）                                                        | 実装             |
+| 学習器（legality head、反例生成）                    | #318 の成果を再利用する予定                                                                                                      | 前提不足（main に無い） |
+| Game Adapter（Othello・Chess・Mahjong・Tetris） | 未作成                                                                                                                   | 後続単位           |
 
 依存は標準ライブラリのみです。盤面や合法手の取得は含めません。観測の結果（合法か、予測と一致したか）は呼び出し側が渡します。
 
@@ -31,14 +31,14 @@ Game Discovery 群は、ルールを「与えられた前提」ではなく「�
 
 同じ AI を R0〜R5 で評価し、どこまで自力で発見できるかを測ります。段階 Rn は、R1〜Rn の側面を未知にします（累積）。
 
-| 段階 | 未知にする側面（`RuleAspect`） | 意味 |
-| --- | --- | --- |
-| R0 | なし | 合法手が与えられる |
-| R1 | Legality | 行動の合法性が未知 |
-| R2 | Transition | 行動による状態遷移も未知 |
-| R3 | TerminalReward | 終局条件と報酬も未知 |
-| R4 | PieceRole | 駒・対象の役割も未知 |
-| R5 | GameStructure | ゲーム全体の構造も未知 |
+| 段階  | 未知にする側面（`RuleAspect`） | 意味           |
+| --- | --------------------- | ------------ |
+| R0  | なし                    | 合法手が与えられる    |
+| R1  | Legality              | 行動の合法性が未知    |
+| R2  | Transition            | 行動による状態遷移も未知 |
+| R3  | TerminalReward        | 終局条件と報酬も未知   |
+| R4  | PieceRole             | 駒・対象の役割も未知   |
+| R5  | GameStructure         | ゲーム全体の構造も未知  |
 
 `is_hidden(level, aspect)` は、段階 `Rn` で側面 `i`（R(i+1) に対応）が未知かを返します。
 
@@ -52,12 +52,12 @@ Game Discovery 群は、ルールを「与えられた前提」ではなく「�
 - `confidence()`: `n / (n + 10)`（仮の値。#328）。証拠が増えるほど 1 に近づく
 - `status()`: 次の区分を返す
 
-| 区分 | 条件 |
-| --- | --- |
-| Unknown | 証拠が無い |
-| Contested | 反例がある（確率が極端でも確定にしない） |
+| 区分        | 条件                                              |
+| --------- | ----------------------------------------------- |
+| Unknown   | 証拠が無い                                           |
+| Contested | 反例がある（確率が極端でも確定にしない）                            |
 | Confirmed | 反例が無く、証拠が 20 件以上（仮の値。#328）、確率が 0.95 以上か 0.05 以下 |
-| Uncertain | 上記以外 |
+| Uncertain | 上記以外                                            |
 
 反例は最重要のデータです。仮説が「合法」と予測し環境が「違法」と答えたら、`observe(false, true)` で記録します。反例の近傍の状態を生成して仮説の境界を絞る処理は、#318 の成果を使う後続単位です。
 
@@ -101,11 +101,11 @@ Score(action) = WinValue + beta * InformationGain - IllegalRisk - CatastrophicRi
 
 3つを混同しません。
 
-| モード | 規則の扱い | beta | 目的 |
-| --- | --- | --- | --- |
-| Online Discovery | 対局中に Rule Belief を更新する。時計を消費する | Training は 1.0 | 学習中の探索 |
-| Between-game Consolidation | 対局後に仮説を整理、圧縮、検証する | 対局では使わない | 仮説の整理 |
-| Frozen Tournament | 学習済みの Rule Model を固定する | 0.0 | 純粋な棋力の評価 |
+| モード                        | 規則の扱い                          | beta           | 目的       |
+| -------------------------- | ------------------------------ | -------------- | -------- |
+| Online Discovery           | 対局中に Rule Belief を更新する。時計を消費する | Training は 1.0 | 学習中の探索   |
+| Between-game Consolidation | 対局後に仮説を整理、圧縮、検証する              | 対局では使わない       | 仮説の整理    |
+| Frozen Tournament          | 学習済みの Rule Model を固定する         | 0.0            | 純粋な棋力の評価 |
 
 ## Rule Discovery Cost
 
@@ -160,20 +160,20 @@ RULE_HALLUCINATION、ILLEGAL_CONFIDENCE、RULE_UNDEREXPLORATION、RULE_OVEREXPLO
 
 ## 完了条件と状態
 
-| 完了条件 | 状態 | 根拠 |
-| --- | --- | --- |
-| Rule Knowledge Level 仕様 | 達成 | 本書の表、`RuleKnowledgeLevel`、`is_hidden` |
-| Rule Belief 共通 contract | 達成 | `RuleBelief`（確率、確信度、反例、区分） |
-| Active Rule Discovery | 達成（式と検査） | `rule_query_value` |
-| Rule/Strategy 分離 | 仕様のみ | 本書。Strategy 側の実装は後続 |
-| online/offline/frozen 評価 | 仕様のみ | `ExplorationMode`、`default_beta`。モードの実行は後続 |
-| Rule Discovery Cost telemetry | 達成（記録の型） | `RuleDiscoveryCost`。保存形式は後続 |
-| variant adaptation benchmark | 仕様のみ | 本書。実行は Game Adapter の後続 |
-| cross-game benchmark | 仕様のみ | 本書。Othello・Chess・Mahjong・Tetris の Adapter が無い（後続） |
-| failure taxonomy | 達成 | `FailureKind` と14の名前 |
-| Pure/Reference 登録 | 未達 | 候補名のみ。実装が無いため登録しない（後続） |
-| #323 統合 | 未達 | 表示は #323。依存 #323 |
-| 最初の公式AI の設計 | 達成（方針） | 本書の「最初の公式AI」。学習の実装は後続 |
+| 完了条件                          | 状態       | 根拠                                                |
+| ----------------------------- | -------- | ------------------------------------------------- |
+| Rule Knowledge Level 仕様       | 達成       | 本書の表、`RuleKnowledgeLevel`、`is_hidden`             |
+| Rule Belief 共通 contract       | 達成       | `RuleBelief`（確率、確信度、反例、区分）                        |
+| Active Rule Discovery         | 達成（式と検査） | `rule_query_value`                                |
+| Rule/Strategy 分離              | 仕様のみ     | 本書。Strategy 側の実装は後続                               |
+| online/offline/frozen 評価      | 仕様のみ     | `ExplorationMode`、`default_beta`。モードの実行は後続        |
+| Rule Discovery Cost telemetry | 達成（記録の型） | `RuleDiscoveryCost`。保存形式は後続                       |
+| variant adaptation benchmark  | 仕様のみ     | 本書。実行は Game Adapter の後続                           |
+| cross-game benchmark          | 仕様のみ     | 本書。Othello・Chess・Mahjong・Tetris の Adapter が無い（後続） |
+| failure taxonomy              | 達成       | `FailureKind` と14の名前                              |
+| Pure/Reference 登録             | 未達       | 候補名のみ。実装が無いため登録しない（後続）                            |
+| #323 統合                       | 未達       | 表示は #323。依存 #323                                  |
+| 最初の公式AI の設計                   | 達成（方針）   | 本書の「最初の公式AI」。学習の実装は後続                             |
 
 ## 前提の確認
 
