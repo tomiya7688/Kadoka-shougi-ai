@@ -335,6 +335,16 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_reevaluation: 不確実性の式・再評価の一致判定と優先度・ゲーム別confidence adapterを提供する（Core非依存）], 依存: [kadoka_shogi_confidence_scorer] }
+add_library(kadoka_reevaluation tools/reevaluation/src/uncertainty.cpp tools/reevaluation/src/reevaluation.cpp
+                                tools/reevaluation/src/game_adapters.cpp)
+
+add_dependencies(kadoka_reevaluation kadoka_rule_check)
+
+target_include_directories(kadoka_reevaluation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/reevaluation/include)
+
+target_link_libraries(kadoka_reevaluation PUBLIC kadoka_shogi_confidence_scorer)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -743,6 +753,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_reevaluation_test: 不確実性の式、再評価の契約と一致判定、優先度、ゲーム別adapterを検証する], 依存: [kadoka_reevaluation] }
+  add_executable(kadoka_reevaluation_test tests/kadoka_reevaluation_test.cpp)
+  target_link_libraries(kadoka_reevaluation_test PRIVATE kadoka_reevaluation)
+  add_test(NAME kadoka_reevaluation_test COMMAND kadoka_reevaluation_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
