@@ -714,6 +714,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
+# { 責務: [kadoka_shogi_search_extension: 枝ごとの延長・削減の規則と深さ配分・合計の検査を提供する（Issue #255）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_search_extension tools/search_extension/src/search_extension_policy.cpp)
+
+target_include_directories(kadoka_shogi_search_extension PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_extension/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_search_extension_policy_test: 延長・削減の閾値・深さ配分・合計上限・不正入力を検証する], 依存: [kadoka_shogi_search_extension] }
+  add_executable(kadoka_search_extension_policy_test tests/search_extension_policy_test.cpp)
+  target_link_libraries(kadoka_search_extension_policy_test PRIVATE kadoka_shogi_search_extension)
+  add_test(NAME kadoka_search_extension_policy_test COMMAND kadoka_search_extension_policy_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
