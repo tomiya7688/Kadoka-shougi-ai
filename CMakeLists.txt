@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_insurance: 候補手の事故後の復旧可能性を保険として評価する決定的な式（復旧 route・被覆・保険料・無保険の尾部）を提供する（#388）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_insurance tools/insurance/src/insurance.cpp)
+
+target_include_directories(kadoka_shogi_insurance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/insurance/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_insurance_test: 復旧の値・多様性・被覆・無保険の尾部・保険料・選択・不正入力・false insurance を検証する], 依存: [kadoka_shogi_insurance] }
+  add_executable(kadoka_insurance_test tests/insurance_test.cpp)
+  target_link_libraries(kadoka_insurance_test PRIVATE kadoka_shogi_insurance)
+  add_test(NAME kadoka_insurance_test COMMAND kadoka_insurance_test)
+endif()
