@@ -1211,6 +1211,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
+# { 責務: [kadoka_shogi_hypernetwork: 条件ベクトルから小型の線形専門家（重みとバイアス）を線形写像で生成し、入力から出力を計算する純粋部分（#273）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_hypernetwork tools/hypernetwork/src/hypernetwork.cpp)
+
+target_include_directories(kadoka_shogi_hypernetwork PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hypernetwork/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_hypernetwork_test: パラメータ数、条件からの重み・バイアス生成、条件による振る舞いの違い、形・個数・有限性の不正な入力の拒否を検証する], 依存: [kadoka_shogi_hypernetwork] }
+  add_executable(kadoka_hypernetwork_test tests/hypernetwork_test.cpp)
+  target_link_libraries(kadoka_hypernetwork_test PRIVATE kadoka_shogi_hypernetwork)
+  add_test(NAME kadoka_hypernetwork_test COMMAND kadoka_hypernetwork_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
 add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
                              tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
