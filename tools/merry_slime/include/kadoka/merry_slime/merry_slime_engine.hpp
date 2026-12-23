@@ -133,17 +133,24 @@ class AlphaBetaScorer final : public RootScorer {
     double weight_;
 };
 
-// {
-//   責務: [MerrySlimeTelemetry: 直近の探索の記録（停止理由・設定hash・randomizer発動の有無）を保持する],
-//   フィールド: [stop_reason: 停止理由（complete・time_limit・cancel・no_legal_moves）] [config_hash: 設定と部品名から作る16進hash]
-//   [candidates: 評価した候補数] [randomized: randomizerが最高点以外を選んだか] [selected_probability_pool: 同等候補集合の大きさ]
-// }
+/* {
+  "責務": "MerrySlimeTelemetry: 直近の探索の記録（停止理由・設定hash・randomizer発動の有無・部品の失敗）を保持する",
+  "フィールド": [
+    "stop_reason: 停止理由（complete・time_limit・cancel・no_legal_moves）",
+    "config_hash: 設定と部品名から作る16進hash",
+    "candidates: 評価した候補数",
+    "randomized: randomizerが最高点以外を選んだか",
+    "selected_probability_pool: 同等候補集合の大きさ",
+    "component_failures: 例外で失敗した部品名の一覧（1回の失敗ごとに1件。その入力だけを欠損として扱う）"
+  ]
+} */
 struct MerrySlimeTelemetry {
     std::string stop_reason;
     std::string config_hash;
     std::size_t candidates = 0;
     bool randomized = false;
     std::size_t selected_probability_pool = 0;
+    std::vector<std::string> component_failures;
 };
 
 // {

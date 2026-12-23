@@ -241,12 +241,69 @@ void test_invalid() {
     require(engine->search(shogi::Position::startpos(), limits).depth == 1, "depth_limit should cap depth");
 }
 
+/* {
+  "責務": "ThrowingScorer: 評価時に必ず例外を投げる障害再現用のRootScorer",
+  "フィールド": ["name_: 部品名"]
+} */
+class ThrowingScorer final : public merry_slime::RootScorer {
+  public:
+    /* {
+      "責務": "ThrowingScorer: 部品名を受けて作る",
+      "引数": ["label: 部品名"]
+    } */
+    explicit ThrowingScorer(std::string label) : name_(std::move(label)) {}
+
+    /* {
+      "責務": "name: 部品名を返す",
+      "戻り値": "name: 作成時の名前"
+    } */
+    [[nodiscard]] std::string name() const override {
+        return name_;
+    }
+
+    /* {
+      "責務": "score: 必ず runtime_error を投げる",
+      "エラー": "std::runtime_error: 常に送出する"
+    } */
+    [[nodiscard]] score_fusion::FusionInput score(const shogi::Position&, const shogi::Move&, int,
+                                                  std::int64_t) const override {
+        throw std::runtime_error("injected failure");
+    }
+
+  private:
+    std::string name_;
+};
+
+/* {
+  "責務": "test_component_failure: 1つの部品が例外を投げても探索が続き、失敗が記録され、全部品が失敗しても合法手先頭へ戻ることを確かめる"
+} */
+void test_component_failure() {
+    const auto pos = shogi::Position::startpos();
+    const auto moves = shogi::generate_legal_moves(pos);
+    std::vector<std::shared_ptr<const merry_slime::RootScorer>> mixed{
+        std::make_shared<ThrowingScorer>("thrower"),
+        std::make_shared<FuncScorer>("ok", [](std::size_t i) { return i == 3 ? 10.0 : 0.0; })};
+    MerrySlimeEngine engine({}, mixed);
+    const auto result = engine.search(pos, {});
+    require(same_move(result.best_move, moves[3]), "the healthy component should still decide the move");
+    require(engine.telemetry().component_failures.size() == moves.size(), "each failed call should be recorded once");
+    require(engine.telemetry().component_failures.front() == "thrower", "failure should name the component");
+    require(result.info.find("component_failures=") != std::string::npos, "info should report the failure count");
+
+    std::vector<std::shared_ptr<const merry_slime::RootScorer>> only{std::make_shared<ThrowingScorer>("thrower")};
+    MerrySlimeEngine all_failed({}, only);
+    const auto fallback = all_failed.search(pos, {});
+    require(same_move(fallback.best_move, moves.front()), "all failures must fall back to the first legal move");
+    require(all_failed.telemetry().candidates == 0, "no candidate should be scored");
+    require(all_failed.telemetry().component_failures.size() == moves.size(), "fallback failures should be recorded");
+}
+
 } // namespace
 
-// {
-//   責務: [main: 全テストを実行し、失敗があれば非0で終了する],
-//   戻り値: [code: 成功0・失敗1]
-// }
+/* {
+  "責務": "main: 全テストを実行し、失敗があれば非0で終了する",
+  "戻り値": "code: 成功0・失敗1"
+} */
 int main() {
     try {
         test_component_swap();
@@ -256,6 +313,7 @@ int main() {
         test_clear_gap();
         test_cancel_and_strict();
         test_invalid();
+        test_component_failure();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

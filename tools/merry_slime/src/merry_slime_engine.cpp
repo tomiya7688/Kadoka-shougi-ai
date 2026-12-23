@@ -171,10 +171,21 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
             break;
         }
         std::vector<score_fusion::FusionInput> inputs;
-        for (const auto& scorer : scorers_)
-            inputs.push_back(scorer->score(position, move, depth, node_limit));
-        for (const auto& prior : priors_)
-            inputs.push_back(prior->prior(position, move));
+        /* 部品の例外は隔離する。失敗した部品の入力だけを欠損にし、残りの部品で統合を続ける。 */
+        for (const auto& scorer : scorers_) {
+            try {
+                inputs.push_back(scorer->score(position, move, depth, node_limit));
+            } catch (...) {
+                telemetry_.component_failures.push_back(scorer->name());
+            }
+        }
+        for (const auto& prior : priors_) {
+            try {
+                inputs.push_back(prior->prior(position, move));
+            } catch (...) {
+                telemetry_.component_failures.push_back(prior->name());
+            }
+        }
         const std::optional<double> fused = fusion_.fuse(inputs);
         if (fused.has_value())
             scored.push_back({move, *fused});
@@ -185,6 +196,8 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
     if (scored.empty()) {
         result.best_move = moves.front();
         result.info = "stop=" + telemetry_.stop_reason + ";fallback=first_legal;hash=" + telemetry_.config_hash;
+        if (!telemetry_.component_failures.empty())
+            result.info += ";component_failures=" + std::to_string(telemetry_.component_failures.size());
         return result;
     }
 
@@ -213,6 +226,8 @@ shogi::SearchResult MerrySlimeEngine::search(const shogi::Position& position, co
     result.depth = static_cast<unsigned>(depth);
     result.info = "stop=" + telemetry_.stop_reason + ";randomized=" + (telemetry_.randomized ? "1" : "0") +
                   ";hash=" + telemetry_.config_hash;
+    if (!telemetry_.component_failures.empty())
+        result.info += ";component_failures=" + std::to_string(telemetry_.component_failures.size());
     return result;
 }
 
