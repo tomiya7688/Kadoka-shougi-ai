@@ -24,7 +24,7 @@ namespace kadoka::qd {
 */
 class BehaviorDescriptorSource {
   public:
-    // 派生クラスを基底ポインタで破棄するため仮想デストラクタを置く
+    // 派生クラスを基底ポインタから正しく破棄するため、デストラクタを virtual にする #236
     virtual ~BehaviorDescriptorSource() = default;
 
     /*
