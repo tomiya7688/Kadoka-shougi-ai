@@ -513,6 +513,14 @@ target_link_libraries(
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_decision_transformer: Decision Transformerの純粋部分（return-to-go・目標returnの条件付け入力・条件つき方策の選択）を提供する（Issue #246）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_decision_transformer tools/pure_decision_transformer/src/decision_transformer.cpp)
+
+set_target_properties(kadoka_shogi_pure_decision_transformer PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_decision_transformer
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_decision_transformer/include)
+
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
 
@@ -981,6 +989,11 @@ if(BUILD_TESTING)
   target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
                                                  kadoka_shogi_pure_cma_es_training)
   add_test(NAME pure_cma_es_test COMMAND pure_cma_es_test)
+
+  # { 責務: [pure_decision_transformer_test: return-to-goの割引と符号・条件付け入力の文脈・条件つき方策の選択と不正入力の拒否を検証する（Issue #246）], 依存: [kadoka_shogi_pure_decision_transformer] }
+  add_executable(pure_decision_transformer_test tests/pure_decision_transformer_test.cpp)
+  target_link_libraries(pure_decision_transformer_test PRIVATE kadoka_shogi_pure_decision_transformer)
+  add_test(NAME pure_decision_transformer_test COMMAND pure_decision_transformer_test)
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
