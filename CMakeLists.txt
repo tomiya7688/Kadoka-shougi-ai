@@ -484,6 +484,13 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_causal_feature: 評価項目を1つずつ無効化する介入で、合法な近傍局面の判断が変わるかを測る（Issue #265）], 依存: [kadoka_shogi_alpha_beta] }
+add_library(kadoka_causal_feature tools/causal_feature/src/causal_feature.cpp)
+
+target_include_directories(kadoka_causal_feature PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/causal_feature/include)
+
+target_link_libraries(kadoka_causal_feature PUBLIC kadoka_shogi_alpha_beta)
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
@@ -545,6 +552,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
   target_link_libraries(kadoka_evaluation_terms_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_evaluation_terms_test COMMAND kadoka_evaluation_terms_test)
+
+  # { 責務: [kadoka_causal_feature_test: 評価項目の解析・重み付き和・無効化・合法な近傍・判断の変化の集計を検証する], 依存: [kadoka_causal_feature] }
+  add_executable(kadoka_causal_feature_test tests/causal_feature_test.cpp)
+  target_link_libraries(kadoka_causal_feature_test PRIVATE kadoka_causal_feature)
+  add_test(NAME kadoka_causal_feature_test COMMAND kadoka_causal_feature_test)
 
   # { 責務: [kadoka_usi_go_time_test: go の時間指定（movetime・wtime/btime・byoyomi）の解析を検証する], 依存: [kadoka_shogi_core] }
   add_executable(kadoka_usi_go_time_test tests/usi_go_time_test.cpp)
