@@ -2,7 +2,7 @@
 
 - 目的: 全 eligible リーグ棋譜の統計から、リーグ全体の平均的な着手を決める公式AIの仕様を定める
 - 状態: 実装済み（v1）。CMake に `kadoka_shogi_league_database_index` と `league_database_index_test` を登録済み
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -76,6 +76,18 @@
 - `family_counts()` は系統ごとの取り込み棋譜数を返します。`family_shares()` は総数で割った割合を返します。
 - 強さで重みを変えません。人口比そのものが平均へ入ります（既定の population weighting）。系統別の内訳は観測用の値として公開します。
 
+## League Zeitgeist（棋風の比較）
+
+- `style_drift(lhs, rhs)` は 2 つの凍結索引の大域の手型分布の総変動距離を返します。同じ分布なら 0、完全に異なれば 1 です。
+- `zeitgeist_record_row(lhs, rhs, distance)` は、2 つの snapshot_id と距離を設計書へ貼る Markdown の表の 1 行にします。
+- 時系列の snapshot を並べた実測は未実施です（依存: 複数の凍結 snapshot の運用と定期的な再構築）。
+
+## GO との一致（局面単位）
+
+- `compare_with_go(index, sfens)` は、既知局面について INDEX（完全一致段階の最頻手）と GO 型（`select_by_win_rate` の勝率最大手）の一致を数えます。
+- `known` は GO 型が選べた局面の数です。`agreed` は INDEX が完全一致段階で GO 型と同じ手を選んだ数です。`agreement_rate` は `agreed / known` で、known が 0 なら 0 です。
+- 比較の参照だけを行い、公式の選択は変えません。読めない SFEN は例外にします。
+
 ## 中位仮説の評価
 
 - 仮説 H1 は「索引個体の順位がリーグの中央付近に来る」です。実測の結果は、リーグ対局で得た評価値から次の関数で判定します。
@@ -99,7 +111,7 @@
 - `pure_league_population_policy_v1`: Issue 本文に定義が無いため未実装です。
 - 確率の混合（blend）: 本版は硬い backoff のみです。
 - 中位仮説の実測: 判定と記録の関数までを提供します。リーグ対局の評価値はまだ得ていないため、結果は未記録です。
-- GO との比較ベンチ: 参照関数（`select_by_win_rate`）までです。同一 snapshot での対局比較は未実施です。
+- GO との比較ベンチ（対局）: 同一 snapshot での対局による勝率比較は未実施です（依存: Core の対局評価と #345 の GO 対局結果）。局面単位の一致率は `compare_with_go` で求めます。
 - #16 Expert 統合: Registry 登録（`register_league_index_participant`）までを提供します。#16 の Expert I/F の正本が未確定のため、それ以上の接続は未実装です。
 - #323 ダッシュボード: 依存先の GUI と #323 の実装が本リポジトリに無いため未実装です。
 
@@ -116,3 +128,5 @@
 - Registry の ID が設定から決まり、二重登録が拒否されること。
 - 系統別の人口（棋譜数と割合）が棋譜数の比どおりに出ること。
 - 中位仮説の判定（中央値・位置・帯の内外）と記録行の形、不正な入力の拒否。
+- League Zeitgeist の記録行の形（2 つの snapshot_id と距離）。
+- GO との一致（既知局面の一致数・未知局面の除外・空入力・不正な SFEN の拒否）。

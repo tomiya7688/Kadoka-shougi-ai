@@ -501,6 +501,60 @@ best::Participant register_league_index_participant(best::ParticipantRegistry& r
 */
 [[nodiscard]] double style_drift(const LeagueDatabaseIndex& lhs, const LeagueDatabaseIndex& rhs);
 
+/*
+{
+  "責務": { "zeitgeist_record_row": "2 つの索引 snapshot の棋風の差を、設計書へ貼る Markdown の表の 1 行にする（League Zeitgeist の記録用）" },
+  "処理": ["両 snapshot_id と総変動距離を固定の書式で並べる"],
+  "引数": {
+    "lhs": "比較する一方の索引の識別情報",
+    "rhs": "比較するもう一方の索引の識別情報",
+    "distance": "style_drift の戻り値"
+  },
+  "戻り値": { "row": "先頭と末尾に | を付けた 1 行の文字列（改行なし）" }
+}
+*/
+[[nodiscard]] std::string zeitgeist_record_row(const LeagueDBSnapshot& lhs, const LeagueDBSnapshot& rhs,
+                                               double distance);
+
+/*
+{
+  "責務": { "GoComparison": "同じ索引で既知局面について INDEX と GO 型の選択を比べた結果を保持する" },
+  "フィールド": {
+    "positions": "比べた局面の数",
+    "known": "GO 型（勝率最大）が選べた局面の数",
+    "agreed": "INDEX が完全一致段階で、GO 型と同じ手を選んだ局面の数",
+    "agreement_rate": "agreed を known で割った値。known が 0 なら 0"
+  },
+  "補足": ["局面は SFEN で渡す。合法手が無い局面は known に数えない"]
+}
+*/
+struct GoComparison {
+    std::uint64_t positions{0};
+    std::uint64_t known{0};
+    std::uint64_t agreed{0};
+    double agreement_rate{0.0};
+};
+
+/*
+{
+  "責務": { "compare_with_go": "同一索引で既知局面の INDEX（最頻手）と GO 型（勝率最大手）の一致を数える（#346 の GO 比較ベンチ用）" },
+  "処理": [
+    "各 SFEN を局面にし、Core の合法手を列挙する。合法手が無い局面は飛ばす",
+    "GO 型の選択が無い局面は known に数えない",
+    "INDEX の選択が完全一致段階で GO 型と同じ位置なら agreed に数える",
+    "agreed を known で割って一致率にする"
+  ],
+  "引数": {
+    "index": "比べる凍結済みの索引",
+    "sfens": "比べる局面の SFEN 列"
+  },
+  "戻り値": { "comparison": "局面数・既知局面数・一致数・一致率" },
+  "エラー": { "std::invalid_argument": "SFEN が読めない場合（Position::from_sfen の例外をそのまま返す）" },
+  "補足": ["公式の選択は変えない。比較の参照だけを行う"]
+}
+*/
+[[nodiscard]] GoComparison compare_with_go(const LeagueDatabaseIndex& index, const std::vector<std::string>& sfens);
+
 // 中位の帯の半幅（パーセンタイルの差）。0.25 なら 25〜75 パーセンタイルが中位（#346 暫定。実測後に見直す）
 inline constexpr double kMiddleBandHalfWidth = 0.25; // #346 暫定: 25〜75 パーセンタイルを中位とする
 

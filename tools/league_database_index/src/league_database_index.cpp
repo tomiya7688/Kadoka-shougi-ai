@@ -892,6 +892,69 @@ double style_drift(const LeagueDatabaseIndex& lhs, const LeagueDatabaseIndex& rh
 
 /*
 {
+  "責務": { "zeitgeist_record_row": "2 つの索引 snapshot の棋風の差を、設計書へ貼る Markdown の表の 1 行にする（League Zeitgeist の記録用）" },
+  "処理": ["両 snapshot_id と総変動距離を固定の書式で並べる"],
+  "引数": {
+    "lhs": "比較する一方の索引の識別情報",
+    "rhs": "比較するもう一方の索引の識別情報",
+    "distance": "style_drift の戻り値"
+  },
+  "戻り値": { "row": "先頭と末尾に | を付けた 1 行の文字列（改行なし）" }
+}
+*/
+std::string zeitgeist_record_row(const LeagueDBSnapshot& lhs, const LeagueDBSnapshot& rhs, double distance) {
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(4);
+    out << "| " << lhs.snapshot_id << " | " << rhs.snapshot_id << " | " << distance << " |";
+    return out.str();
+}
+
+/*
+{
+  "責務": { "compare_with_go": "同一索引で既知局面の INDEX（最頻手）と GO 型（勝率最大手）の一致を数える（#346 の GO 比較ベンチ用）" },
+  "処理": [
+    "各 SFEN を局面にし、Core の合法手を列挙する。合法手が無い局面は飛ばす",
+    "GO 型の選択が無い局面は known に数えない",
+    "INDEX の選択が完全一致段階で GO 型と同じ位置なら agreed に数える",
+    "agreed を known で割って一致率にする"
+  ],
+  "引数": {
+    "index": "比べる凍結済みの索引",
+    "sfens": "比べる局面の SFEN 列"
+  },
+  "戻り値": { "comparison": "局面数・既知局面数・一致数・一致率" },
+  "エラー": { "std::invalid_argument": "SFEN が読めない場合（Position::from_sfen の例外をそのまま返す）" },
+  "補足": ["公式の選択は変えない。比較の参照だけを行う"]
+}
+*/
+GoComparison compare_with_go(const LeagueDatabaseIndex& index, const std::vector<std::string>& sfens) {
+    GoComparison comparison;
+    comparison.positions = sfens.size();
+    for (const std::string& sfen : sfens) {
+        const Position position = Position::from_sfen(sfen);
+        const std::vector<Move> legal = generate_legal_moves(position);
+        if (legal.empty()) {
+            continue;
+        }
+        const std::optional<std::size_t> go = index.select_by_win_rate(position, legal);
+        if (!go) {
+            continue;
+        }
+        ++comparison.known;
+        /* INDEX 側が完全一致段階で選んだ場合だけ、GO 型と同じ手かを比べる */
+        const std::optional<IndexSelection> chosen = index.select(position, legal);
+        if (chosen && chosen->level == IndexLevel::Exact && chosen->move_index == *go) {
+            ++comparison.agreed;
+        }
+    }
+    if (comparison.known > 0) {
+        comparison.agreement_rate = static_cast<double>(comparison.agreed) / static_cast<double>(comparison.known);
+    }
+    return comparison;
+}
+
+/*
+{
   "責務": { "league_percentile": "個体の評価値が、リーグ全体の評価値の中で占める位置を 0 から 1 で返す（中位仮説の計測用）" },
   "処理": ["自分より低い評価の割合に、同点の半分を足す"],
   "引数": {

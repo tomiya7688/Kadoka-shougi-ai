@@ -230,6 +230,36 @@ int main() {
         assert(style_drift(lhs, rhs) > 0.0);
     }
 
+    /* Zeitgeist の記録行: 2 つの snapshot_id と距離を 1 行にする */
+    {
+        LeagueDBSnapshot lhs;
+        lhs.snapshot_id = "snap-a";
+        LeagueDBSnapshot rhs;
+        rhs.snapshot_id = "snap-b";
+        assert(zeitgeist_record_row(lhs, rhs, 0.5) == "| snap-a | snap-b | 0.5000 |");
+    }
+
+    /* GO 比較: 既知局面で最頻手（INDEX）と勝率最大手（GO 型）が違うことを数える */
+    {
+        LeagueDatabaseIndex index;
+        for (const LeagueGameRecord& record : build_frequency_vs_winrate()) {
+            assert(index.add_game(record));
+        }
+        const std::string start = Position::startpos().to_sfen();
+        const GoComparison differ = compare_with_go(index, {start});
+        assert(differ.positions == 1 && differ.known == 1 && differ.agreed == 0);
+        assert(differ.agreement_rate == 0.0);
+        /* 統計が無い局面は known に数えず、一致率は 0 */
+        const GoComparison unknown = compare_with_go(index, {"4k4/9/9/9/9/9/9/9/4K4 b - 1"});
+        assert(unknown.positions == 1 && unknown.known == 0 && unknown.agreed == 0);
+        assert(unknown.agreement_rate == 0.0);
+        /* 空の入力は局面 0 の結果になる */
+        const GoComparison empty = compare_with_go(index, {});
+        assert(empty.positions == 0 && empty.known == 0 && empty.agreement_rate == 0.0);
+        /* 読めない SFEN は拒否する */
+        expect_throws([&] { (void)compare_with_go(index, {"not-a-sfen"}); });
+    }
+
     // 中位の位置。空なら 0.5
     {
         assert(league_percentile(2.0, {1.0, 2.0, 3.0}) == 0.5);
