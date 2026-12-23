@@ -11,22 +11,22 @@
 
 ## 対象と対象外
 
-| 項目 | 扱い | 根拠 |
-| --- | --- | --- |
-| StructuralNode / StructuralEdge / StructuralGraph | 実装 | #390 の完了条件 |
-| fixed ProbeSet（7件）と SeismicResult | 実装 | #390 の完了条件 |
-| bounded propagation（深さ上限3）と Aftershock | 実装（ラウンド 1..3 を Aftershock とみなす） | #390 の完了条件 |
-| SeismicMap（重要地点の震度と安定の余裕） | 実装 | #390 の完了条件 |
-| FaultLine と Epicenter | 実装（辺をたどる有界な探索） | #390 の完了条件 |
-| AttackSeismicGain / ReinforcementGain / strength floor | 実装 | #390 の完了条件 |
-| TurnContext cache と telemetry | 実装（候補手の間で共有） | #390 の完了条件 |
-| deterministic fixtures | 実装（`tests/seismic_radar_test.cpp`） | #390 の完了条件 |
-| 盤面から構造グラフを作る Core adapter | 対象外（前提不足。下記） | 盤面と利きの取得部品が必要 |
-| 探索への統合（SpecialtyObjective 化） | 対象外（#378 の後続） | TurnContext を探索に渡す口が要る |
-| Pure / Reference（`pure_*_v1`） | 対象外（後続） | 統合版の部品が無いため、参照式を先に決める必要がある |
-| GUI（震度レーダーの表示） | 対象外（#323 の後続） | 表示の部品が無い |
-| データセットと学習（FragilityPredictor など） | 対象外（後続） | 実戦データの収集が要る |
-| 物理実験（PHYSICS_SEISMIC、#384） | 対象外（v0 の source of truth にしない） | 本文の方針 |
+| 項目                                                     | 扱い                                 | 根拠                         |
+| ------------------------------------------------------ | ---------------------------------- | -------------------------- |
+| StructuralNode / StructuralEdge / StructuralGraph      | 実装                                 | #390 の完了条件                 |
+| fixed ProbeSet（7件）と SeismicResult                      | 実装                                 | #390 の完了条件                 |
+| bounded propagation（深さ上限3）と Aftershock                 | 実装（ラウンド 1..3 を Aftershock とみなす）    | #390 の完了条件                 |
+| SeismicMap（重要地点の震度と安定の余裕）                              | 実装                                 | #390 の完了条件                 |
+| FaultLine と Epicenter                                  | 実装（辺をたどる有界な探索）                     | #390 の完了条件                 |
+| AttackSeismicGain / ReinforcementGain / strength floor | 実装                                 | #390 の完了条件                 |
+| TurnContext cache と telemetry                          | 実装（候補手の間で共有）                       | #390 の完了条件                 |
+| deterministic fixtures                                 | 実装（`tests/seismic_radar_test.cpp`） | #390 の完了条件                 |
+| 盤面から構造グラフを作る Core adapter                              | 対象外（前提不足。下記）                       | 盤面と利きの取得部品が必要              |
+| 探索への統合（SpecialtyObjective 化）                           | 対象外（#378 の後続）                      | TurnContext を探索に渡す口が要る     |
+| Pure / Reference（`pure_*_v1`）                          | 対象外（後続）                            | 統合版の部品が無いため、参照式を先に決める必要がある |
+| GUI（震度レーダーの表示）                                         | 対象外（#323 の後続）                      | 表示の部品が無い                   |
+| データセットと学習（FragilityPredictor など）                       | 対象外（後続）                            | 実戦データの収集が要る                |
+| 物理実験（PHYSICS_SEISMIC、#384）                             | 対象外（v0 の source of truth にしない）     | 本文の方針                      |
 
 ## 構成
 
@@ -54,16 +54,16 @@
 
 以下の値は v1 の既定案です。実測で定義し直す前提で、コードの同じ行に #390 を書いています。
 
-| 名前 | 既定値 | 役割 |
-| --- | --- | --- |
-| probe の損失（7件） | 0.20〜0.40 | probe ごとの仮想摂動の大きさ |
-| collapse_threshold | 0.1 | 崩壊とみなす残存安定度の下限 |
-| fault_coupling_threshold | 0.5 | 断層の辺とみなす伝達の下限 |
-| fault_intensity_threshold | 0.2 | 断層の震源とみなす震度の下限 |
-| max_fault_lines / fault_expansion_budget | 8 / 4096 | 断層の出力数と探索の予算 |
-| reinforcement_delta | 0.2 | 補強による安定度の増分 |
-| alpha / beta / gamma | 1.0 / 0.5 / 1.0 | SeismicScore の重み |
-| base_strength_floor | -0.5 | 基本評価の下限 |
+| 名前                                       | 既定値             | 役割                |
+| ---------------------------------------- | --------------- | ----------------- |
+| probe の損失（7件）                            | 0.20〜0.40       | probe ごとの仮想摂動の大きさ |
+| collapse_threshold                       | 0.1             | 崩壊とみなす残存安定度の下限    |
+| fault_coupling_threshold                 | 0.5             | 断層の辺とみなす伝達の下限     |
+| fault_intensity_threshold                | 0.2             | 断層の震源とみなす震度の下限    |
+| max_fault_lines / fault_expansion_budget | 8 / 4096        | 断層の出力数と探索の予算      |
+| reinforcement_delta                      | 0.2             | 補強による安定度の増分       |
+| alpha / beta / gamma                     | 1.0 / 0.5 / 1.0 | SeismicScore の重み  |
+| base_strength_floor                      | -0.5            | 基本評価の下限           |
 
 ## 採用した判断（未確定だった部分）
 
