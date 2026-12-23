@@ -704,6 +704,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
+# { 責務: [kadoka_shogi_safe_conversion: 相手のミスを検出し安全に勝ちへ変換する SURVIVE / PRESSURE / CONVERT の状態遷移を提供する（#380 の仮の閾値を含む）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_safe_conversion tools/safe_conversion/src/safe_conversion.cpp)
+
+target_include_directories(kadoka_shogi_safe_conversion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/safe_conversion/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_safe_conversion_test: 状態遷移・確認回数・転換の喪失・危険の上限・不変条件・決定性・不正入力を検証する], 依存: [kadoka_shogi_safe_conversion] }
+  add_executable(kadoka_safe_conversion_test tests/safe_conversion_test.cpp)
+  target_link_libraries(kadoka_safe_conversion_test PRIVATE kadoka_shogi_safe_conversion)
+  add_test(NAME kadoka_safe_conversion_test COMMAND kadoka_safe_conversion_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
