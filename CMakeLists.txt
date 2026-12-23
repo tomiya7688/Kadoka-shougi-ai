@@ -1211,6 +1211,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
+# { 責務: [kadoka_anytime_policy: 計算予算（ノード数）を段階の上限に割り振り、途中結果を採用規則で置き換えながら best-known move を返す anytime 方策の純粋部分を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_anytime_policy tools/anytime_policy/src/anytime_policy.cpp)
+
+target_include_directories(kadoka_anytime_policy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/anytime_policy/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_anytime_policy_test: 既定の段階、段階の検証、予算割り振り、採用規則、打ち切りの扱い、途中停止、不正結果の拒否、予算0を検証する], 依存: [kadoka_anytime_policy] }
+  add_executable(kadoka_anytime_policy_test tests/anytime_policy_test.cpp)
+  target_link_libraries(kadoka_anytime_policy_test PRIVATE kadoka_anytime_policy)
+  add_test(NAME kadoka_anytime_policy_test COMMAND kadoka_anytime_policy_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
 add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
                              tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
