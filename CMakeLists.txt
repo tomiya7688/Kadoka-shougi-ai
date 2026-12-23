@@ -826,6 +826,17 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
+# { 責務: [kadoka_shogi_novelty_search: 振る舞い特徴ベクトルの距離・近傍平均による新規性スコア・閾値付き新規性アーカイブの純粋関数を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_novelty_search tools/novelty_search/src/novelty_search.cpp)
+target_include_directories(kadoka_shogi_novelty_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/novelty_search/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_novelty_search_test: 振る舞い距離・近傍平均の新規性スコア・閾値の厳密比較によるアーカイブ追加・入力検証を検証する], 依存: [kadoka_shogi_novelty_search] }
+  add_executable(kadoka_novelty_search_test tests/novelty_search_test.cpp)
+  target_link_libraries(kadoka_novelty_search_test PRIVATE kadoka_shogi_novelty_search)
+  add_test(NAME kadoka_novelty_search_test COMMAND kadoka_novelty_search_test)
+endif()
+
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
