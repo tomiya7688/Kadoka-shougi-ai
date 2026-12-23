@@ -1076,7 +1076,8 @@ endif()
 
 # { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_checkpoint_store] }
-add_library(kadoka_shogi_reference_trainer tools/reference_trainer/src/reference_trainer.cpp)
+add_library(kadoka_shogi_reference_trainer tools/reference_trainer/src/reference_trainer.cpp
+                                           tools/reference_trainer/src/trainer_contract.cpp)
 add_dependencies(kadoka_shogi_reference_trainer kadoka_rule_check)
 target_include_directories(kadoka_shogi_reference_trainer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/reference_trainer/include)
@@ -1087,6 +1088,11 @@ if(BUILD_TESTING)
   add_executable(reference_trainer_test tests/reference_trainer_test.cpp)
   target_link_libraries(reference_trainer_test PRIVATE kadoka_shogi_reference_trainer)
   add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
+
+  # { 責務: [trainer_contract_test: 学習の契約（observed action と teacher target の分離・出所・共通設定の写像・検証の平均二乗誤差）をCTestに登録する], 依存: [kadoka_shogi_reference_trainer] }
+  add_executable(trainer_contract_test tests/trainer_contract_test.cpp)
+  target_link_libraries(trainer_contract_test PRIVATE kadoka_shogi_reference_trainer)
+  add_test(NAME trainer_contract_test COMMAND trainer_contract_test)
 endif()
 
 # { 責務: [kadoka_shogi_user_model_e2e: 指し手を採点する線形モデルと、作成・登録・読込のパイプラインを提供する], 依存: [kadoka_rule_check]
