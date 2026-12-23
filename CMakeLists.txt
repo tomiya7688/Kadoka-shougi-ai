@@ -484,6 +484,12 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_pure_successor_features: Successor Features と GPI の課題ごとの価値（内積）と最大の行動選択を提供する。学習・Core 接続は未実装（Issue #259）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_successor_features tools/pure_successor_features/src/successor_features.cpp)
+set_target_properties(kadoka_shogi_pure_successor_features PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(kadoka_shogi_pure_successor_features
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_successor_features/include)
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
@@ -976,6 +982,10 @@ if(BUILD_TESTING)
   add_executable(training_record_test tests/training_record_test.cpp)
   target_link_libraries(training_record_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME training_record_test COMMAND training_record_test)
+  # { 責務: [pure_successor_features_test: 課題重みと後継特徴量の内積・GPIの最大選択・同点の決定的な順・不正入力の拒否を検証する（Issue #259）], 依存: [kadoka_shogi_pure_successor_features] }
+  add_executable(pure_successor_features_test tests/pure_successor_features_test.cpp)
+  target_link_libraries(pure_successor_features_test PRIVATE kadoka_shogi_pure_successor_features)
+  add_test(NAME pure_successor_features_test COMMAND pure_successor_features_test)
   # { 責務: [pure_cma_es_test: CMA-ESの標本・更新・決定性・チェックポイント・AIの合法性・上限・中断・学習・昇格・比較・リーグを検証する（Issue #486）], 依存: [kadoka_shogi_pure_cma_es] [kadoka_shogi_pure_cma_es_engine] [kadoka_shogi_pure_cma_es_training] }
   add_executable(pure_cma_es_test tests/pure_cma_es_test.cpp)
   target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
