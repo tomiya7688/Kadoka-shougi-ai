@@ -1211,6 +1211,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
+# { 責務: [kadoka_shogi_psro_pool: 共通 AI Pool の総当たり勝率行列から、メタ戦略（fictitious play）・搾取されやすさ・苦手な相手・重複整理・Hall of Fame・特化候補を計算する PSRO / Population exploitability の解析層を提供する（#220）。対局の実行と応手の学習は含まない], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_psro_pool tools/psro/src/pool_analysis.cpp)
+
+target_include_directories(kadoka_shogi_psro_pool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/psro/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_psro_pool_test: 勝率行列の検証・メタ戦略の収束・搾取されやすさ・苦手な相手・重複整理・Hall of Fame・特化候補を検証する], 依存: [kadoka_shogi_psro_pool] }
+  add_executable(kadoka_psro_pool_test tests/psro_pool_analysis_test.cpp)
+  target_link_libraries(kadoka_psro_pool_test PRIVATE kadoka_shogi_psro_pool)
+  add_test(NAME kadoka_psro_pool_test COMMAND kadoka_psro_pool_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
 add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
                              tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
