@@ -11,7 +11,7 @@
 
 namespace kadoka::shogi::sequential_accept {
 
-// Registry 上の識別子。#322 の公式 AI の純粋基準（pure_sequential_accept_reject_v1）として固定する。
+/* Registry 上の識別子。#322 の公式 AI の純粋基準（pure_sequential_accept_reject_v1）として固定する。 */
 inline constexpr std::string_view kSequentialRegistryId = "pure_sequential_accept_reject_v1";
 
 /*
@@ -98,7 +98,7 @@ class SequentialAcceptEngine final : public Engine {
     /*
     {
       "責務": { "SequentialAcceptEngine": "設定を受けて Engine を作る" },
-      "引数": { "config": "順序・閾値・上限の設定。既定値は #322 の暫定値" }
+      "引数": { "config": "順序・閾値・上限の設定。既定値は #322 の初期値" }
     }
     */
     explicit SequentialAcceptEngine(SequentialConfig config = {});
@@ -169,4 +169,4 @@ class SequentialAcceptEngine final : public Engine {
     std::atomic<bool> cancel_{false};
 };
 
-} // namespace kadoka::shogi::sequential_accept
+} /* namespace kadoka::shogi::sequential_accept */

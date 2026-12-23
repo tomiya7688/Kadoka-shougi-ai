@@ -17,15 +17,15 @@ namespace kadoka::shogi::sequential_accept {
 
 namespace {
 
-// 詰みと反則の評価値（#322 暫定値。通常の駒得の範囲を大きく超える値にする）
-constexpr int kDecisiveCp = 100000; // #322 暫定値
+/* 詰みと反則の評価値（#322 初期値。通常の駒得の範囲を大きく超える値にする） */
+constexpr int kDecisiveCp = 100000; /* #322 初期値 */
 
-// 持ち駒の順（Hands の並び）に対応する駒の価値（#322 暫定値、cp）
-constexpr std::array<int, 7> kHandValueCp{100, 300, 300, 400, 500, 800, 1000}; // #322 暫定値
+/* 持ち駒の順（Hands の並び）に対応する駒の価値（#322 初期値、cp） */
+constexpr std::array<int, 7> kHandValueCp{100, 300, 300, 400, 500, 800, 1000}; /* #322 初期値 */
 
 /*
 {
-  "責務": { "piece_value_cp": "盤上の駒種の価値を cp で返す（#322 暫定値）" },
+  "責務": { "piece_value_cp": "盤上の駒種の価値を cp で返す（#322 初期値）" },
   "引数": { "type": "駒種" },
   "戻り値": { "value_cp": "駒の価値。玉は 0" }
 }
@@ -33,31 +33,31 @@ constexpr std::array<int, 7> kHandValueCp{100, 300, 300, 400, 500, 800, 1000}; /
 int piece_value_cp(PieceType type) {
     switch (type) {
     case PieceType::Pawn:
-        return 100; // #322 暫定値
+        return 100; /* #322 初期値 */
     case PieceType::Lance:
     case PieceType::Knight:
-        return 300; // #322 暫定値
+        return 300; /* #322 初期値 */
     case PieceType::Silver:
-        return 400; // #322 暫定値
+        return 400; /* #322 初期値 */
     case PieceType::Gold:
     case PieceType::ProPawn:
     case PieceType::ProLance:
     case PieceType::ProKnight:
     case PieceType::ProSilver:
-        return 500; // #322 暫定値
+        return 500; /* #322 初期値 */
     case PieceType::Bishop:
-        return 800; // #322 暫定値
+        return 800; /* #322 初期値 */
     case PieceType::Rook:
-        return 1000; // #322 暫定値
+        return 1000; /* #322 初期値 */
     case PieceType::Horse:
-        return 1000; // #322 暫定値
+        return 1000; /* #322 初期値 */
     case PieceType::Dragon:
-        return 1200; // #322 暫定値
+        return 1200; /* #322 初期値 */
     case PieceType::King:
     case PieceType::None:
-        return 0; // #322 暫定値
+        return 0; /* #322 初期値 */
     }
-    return 0; // #322 暫定値
+    return 0; /* #322 初期値 */
 }
 
 /*
@@ -260,7 +260,7 @@ bool elapsed_over(std::chrono::steady_clock::time_point start, const std::option
     return std::chrono::steady_clock::now() - start >= *limit;
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -300,7 +300,7 @@ SequentialDecision decide_sequential_move(const Position& position, const Search
         return decision;
     }
 
-    // 合法手は Core の列挙を正準順に並べ、先頭を規定の fallback として最初に確保する
+    /* 合法手は Core の列挙を正準順に並べ、先頭を規定の fallback として最初に確保する */
     std::vector<Move> moves = generate_legal_moves(position);
     if (moves.empty()) {
         result.info = "pure_sequential_accept_reject_v1 stop=no_legal_moves";
@@ -310,7 +310,7 @@ SequentialDecision decide_sequential_move(const Position& position, const Search
                      [](const Move& lhs, const Move& rhs) { return canonical_key(lhs) < canonical_key(rhs); });
     result.best_move = moves.front();
 
-    // node_limit は質問数の上限として扱い、質問数の硬い上限と合わせて小さい方を使う
+    /* node_limit は質問数の上限として扱い、質問数の硬い上限と合わせて小さい方を使う */
     SequentialConfig effective = config;
     if (limits.node_limit) {
         const std::uint64_t cap = *limits.node_limit;
@@ -392,7 +392,7 @@ double measure_order_sensitivity(std::span<const Position> positions, const Sequ
 /*
 {
   "責務": { "SequentialAcceptEngine": "設定を受けて Engine を作る" },
-  "引数": { "config": "順序・閾値・上限の設定。既定値は #322 の暫定値" }
+  "引数": { "config": "順序・閾値・上限の設定。既定値は #322 の初期値" }
 }
 */
 SequentialAcceptEngine::SequentialAcceptEngine(SequentialConfig config) : config_(config) {}
@@ -476,4 +476,4 @@ bool SequentialAcceptEngine::cancel_requested() const noexcept {
     return cancel_.load(std::memory_order_relaxed);
 }
 
-} // namespace kadoka::shogi::sequential_accept
+} /* namespace kadoka::shogi::sequential_accept */

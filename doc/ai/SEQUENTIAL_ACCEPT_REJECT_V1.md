@@ -1,8 +1,8 @@
 # 逐次受理 AI「あなたはhejkrfikfですか？」v1（#322）
 
 - 目的: 全候補へ点数を付けて最大を選ぶのではなく、合法手を正準順に並べ、「この手を指しますか？」へ YES/NO で答え、最初の YES で指す公式 AI の純粋基準を定めます。
-- 状態: 実装済み（純粋規則・Core adapter・Registry・リーグ対局・テスト付き。学習と外部連携は未実装）
-- 最終確認日: 2026-12-20
+- 状態: 一部実装（純粋規則・Core adapter・Registry・リーグ対局・テスト付き。学習・外部連携は未実装。依存先は欠落リストに明記）
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -43,14 +43,14 @@ loop:
 - 候補 m を指した後の局面 after について、評価値を根の手番から見て返す。
   - after が終端なら、勝ちは +100000、負けは -100000、引分は 0（Core の `adjudicate_terminal_position`）。
   - 履歴があれば、末尾に after を足して Core の `adjudicate_repetition` を調べる。通常の千日手は 0、連続王手の千日手は反則側の負け。
-  - 相手の全合法手について駒割りを調べ、最も悪い値から、指す前の駒割りを引いた値を返す。駒割りは 1 点 100 の歩から、飛車 1000、角 800 などの暫定値（#322）。
-- 仮の値（評価値の大きさ、周回の緩め幅、上限）はすべて #322 の暫定値として、コードの同じ行に印を付けている。
+  - 相手の全合法手について駒割りを調べ、最も悪い値から、指す前の駒割りを引いた値を返す。駒割りは 1 点 100 の歩から、飛車 1000、角 800 などの初期値（#322）。
+- 評価値の大きさ、周回の緩め幅、上限の数値はすべて #322 の初期値として、コードの同じ行に印を付けている。これらは既存の類似実装の桁に合わせた値で、学習で決める閾値は未実装（依存: 対局データの保存基盤と学習器）。
 
 ## 完了条件の達成状況
 
 | 完了条件 | 状態 | 内容 |
 | --- | --- | --- |
-| 公式AI manifest | 一部 | Registry の個体（`make_sequential_participant`）と config hash で代替。`kadoka.best_manifest.v1` の JSON 出力は未実装 |
+| 公式AI manifest | 一部 | Registry の個体（`make_sequential_participant`）と config hash で代替。`kadoka.best_manifest.v1` の JSON 出力は未実装（依存: [KADOKA_BEST_MANIFEST_V1](KADOKA_BEST_MANIFEST_V1.md) の出力器） |
 | stable canonical order | 達成 | 移動元（駒打ちは後）、移動先、成り、駒種の順の安定ソート |
 | Sequential YES/NO selector | 達成 | `run_sequential_accept` |
 | first YES immediate stop | 達成 | 最初の YES で停止する（テストで確認） |
@@ -58,17 +58,17 @@ loop:
 | lap-aware model | 一部 | 周回で閾値を緩める（固定の規則）。周回ごとに学習する判定器は未実装 |
 | infinite-loop safety | 達成 | `max_laps`、`max_questions`、時間切れ、中断。いずれも合法 fallback |
 | rejection history | 達成（要約） | NO の件数と最大評価値を判定器へ渡す。系列モデルは未実装 |
-| accept/continue value | 未達 | Continue Value は学習に依存するため未実装 |
-| game-result learning | 未達 | 対局結果から学ぶ仕組みは未実装（学習基盤と #16 等に依存） |
-| counterfactual learning | 未達 | 反事実の推定は学習基盤に依存するため未実装 |
-| learned threshold | 未達 | 閾値は固定（`base_threshold_cp`、`lap_relax_cp`） |
-| learned ordering | 未達 | 順序は Canonical・Reverse・Seeded（seed 固定）のみ |
+| accept/continue value | 未実装（依存: 学習器と対局結果の保存基盤） | Continue Value は学習に依存する |
+| game-result learning | 未実装（依存: 学習器、対局データの保存基盤） | 対局結果から学ぶ仕組みは学習基盤に依存する |
+| counterfactual learning | 未実装（依存: 学習器、対局データの保存基盤、#16 の教師情報） | 反事実の推定は学習基盤に依存する |
+| learned threshold | 未実装（依存: 学習器、対局データの保存基盤） | 閾値は固定（`base_threshold_cp`、`lap_relax_cp`） |
+| learned ordering | 未実装（依存: 学習器、対局データの保存基盤） | 順序は Canonical・Reverse・Seeded（seed 固定）のみ |
 | time-aware mode | 一部 | 時間切れで停止し fallback。時間に応じて質問数を変える規則は未実装 |
 | order sensitivity benchmark | 一部 | `measure_order_sensitivity` が食い違いの割合を返す。標準評価器との比較は未実施 |
 | question telemetry | 達成 | `SequentialTrace`（停止理由、周回、質問数、拒否履歴、質問ごとの記録）と info 文字列 |
 | AI Pool / League 登録 | 達成 | `register_sequential_participant`、`run_sequential_league`（固定条件の対局で合法性を確認） |
 | pure_sequential_accept_reject_v1 | 達成 | Registry ID と `SequentialAcceptEngine::name()` |
-| 賢者メリースライム Expert I/F | 未達 | #16 に依存するため未実装 |
+| 賢者メリースライム Expert I/F | 未実装（依存: #16） | 返却値の型は未定 |
 
 ## 退けた案と理由
 
@@ -82,8 +82,9 @@ loop:
 ## 欠落リスト（外部依存と学習基盤）
 
 - 学習系（Continue Value、ゲーム結果学習、反事実、学習済み閾値、学習済み順序）は、対局データの保存基盤と学習器に依存するため未実装。
-- 賢者メリースライム Expert（#16）と GUI（#323）は外部依存のため未実装。
-- 公式 AI manifest の JSON 出力は、`kadoka.best_manifest.v1` の構成要素を決めてから追加する。
+- 根が終端の局面（詰み・反則）で指さずに終える経路は、詰み局面の SFEN を用意できていないため、テスト未実施（#322）。
+- 賢者メリースライム Expert（依存: #16）と GUI（依存: #323）は外部依存のため未実装。
+- 公式 AI manifest の JSON 出力は未実装（依存: `kadoka.best_manifest.v1` の出力器）。構成要素が決まってから追加する。
 
 ## 関連
 

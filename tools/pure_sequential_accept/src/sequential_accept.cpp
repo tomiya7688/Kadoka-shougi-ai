@@ -71,7 +71,7 @@ std::optional<StopReason> check_before_question(const SequentialConfig& config, 
     return std::nullopt;
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -182,8 +182,8 @@ SequentialTrace run_sequential_accept(std::size_t count, const SequentialConfig&
                 trace.rejections.best_rejected_score_cp = score;
             }
         }
-        // 全 NO の周回が終わったら、次の周回で先頭へ戻る
+        /* 全 NO の周回が終わったら、次の周回で先頭へ戻る */
     }
 }
 
-} // namespace kadoka::shogi::sequential_accept
+} /* namespace kadoka::shogi::sequential_accept */

@@ -114,4 +114,4 @@ SequentialLeagueRun run_sequential_league(const std::vector<SequentialLeagueEntr
                                           const league::SchedulerOptions& options, const runtime::MatchLimits& limits,
                                           const Position& opening);
 
-} // namespace kadoka::shogi::sequential_accept
+} /* namespace kadoka::shogi::sequential_accept */

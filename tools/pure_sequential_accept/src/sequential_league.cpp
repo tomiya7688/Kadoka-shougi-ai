@@ -31,7 +31,7 @@ const char* result_name(runtime::GameResult result) {
     return "unknown";
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -140,4 +140,4 @@ SequentialLeagueRun run_sequential_league(const std::vector<SequentialLeagueEntr
     return run;
 }
 
-} // namespace kadoka::shogi::sequential_accept
+} /* namespace kadoka::shogi::sequential_accept */

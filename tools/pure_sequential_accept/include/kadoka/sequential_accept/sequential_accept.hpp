@@ -14,7 +14,7 @@ namespace kadoka::shogi::sequential_accept {
   "値": {
     "Canonical": "正準順のまま、先頭から質問する",
     "Reverse": "正準順の逆から質問する（順序依存性の測定用）",
-    "Seeded": "seed から決まる決定論的な並べ替えで質問する（#322 の暫定。学習型の順序は未実装）"
+    "Seeded": "seed から決まる決定論的な並べ替えで質問する（#322 の初期設定。学習型の順序は未実装）"
   },
   "補足": ["順序の変更は受理判定器の入力だけを変え、最終決定の規則（最初の YES で停止）は変えない"]
 }
@@ -29,23 +29,23 @@ enum class CandidateOrder : std::uint8_t {
 {
   "責務": { "SequentialConfig": "逐次受理の順序・閾値・上限を保持する" },
   "フィールド": {
-    "seed": "Seeded 順序の乱数の種。同じ seed なら同じ順序になる（#322 の暫定値）",
-    "order": "質問順の種類（#322 の暫定値は Canonical）",
-    "base_threshold_cp": "1 周目の受理閾値。評価値がこの値以上なら YES（#322 の暫定値 0）",
-    "lap_relax_cp": "周回ごとに閾値を下げる量。全 NO 後の再質問で受理を緩める（#322 の暫定値 100）",
-    "max_laps": "全 NO 後に先頭へ戻る周回数の上限。超えたら規定の fallback（#322 の暫定値 3）",
-    "max_questions": "質問数の硬い上限。超えたら規定の fallback（#322 の暫定値 512）"
+    "seed": "Seeded 順序の乱数の種。同じ seed なら同じ順序になる（#322 の初期値）",
+    "order": "質問順の種類（#322 の初期値は Canonical）",
+    "base_threshold_cp": "1 周目の受理閾値。評価値がこの値以上なら YES（#322 の初期値 0）",
+    "lap_relax_cp": "周回ごとに閾値を下げる量。全 NO 後の再質問で受理を緩める（#322 の初期値 100）",
+    "max_laps": "全 NO 後に先頭へ戻る周回数の上限。超えたら規定の fallback（#322 の初期値 3）",
+    "max_questions": "質問数の硬い上限。超えたら規定の fallback（#322 の初期値 512）"
   },
-  "補足": ["暫定値はすべて #322 の設定。学習で決める閾値は未実装"]
+  "補足": ["初期値はすべて #322 の設定。学習で決める閾値は未実装"]
 }
 */
 struct SequentialConfig {
-    std::uint64_t seed{1};                           // #322 暫定値
-    CandidateOrder order{CandidateOrder::Canonical}; // #322 暫定値
-    int base_threshold_cp{0};                        // #322 暫定値
-    int lap_relax_cp{100};                           // #322 暫定値
-    std::uint32_t max_laps{3};                       // #322 暫定値
-    std::uint32_t max_questions{512};                // #322 暫定値
+    std::uint64_t seed{1};                           /* #322 初期値 */
+    CandidateOrder order{CandidateOrder::Canonical}; /* #322 初期値 */
+    int base_threshold_cp{0};                        /* #322 初期値 */
+    int lap_relax_cp{100};                           /* #322 初期値 */
+    std::uint32_t max_laps{3};                       /* #322 初期値 */
+    std::uint32_t max_questions{512};                /* #322 初期値 */
 };
 
 /*
@@ -202,4 +202,4 @@ using StopCheck = std::function<std::optional<StopReason>()>;
 [[nodiscard]] SequentialTrace run_sequential_accept(std::size_t count, const SequentialConfig& config,
                                                     const AcceptJudge& judge, const StopCheck& stop = {});
 
-} // namespace kadoka::shogi::sequential_accept
+} /* namespace kadoka::shogi::sequential_accept */

@@ -20,20 +20,26 @@ namespace best = kadoka::best;
 
 namespace {
 
-// {
-//   責務: [same_move: Move に等値比較が無いため、全フィールドを比べる],
-//   引数: [lhs: 比較する一方の手] [rhs: 比較するもう一方の手],
-//   戻り値: [同じ手ならtrue]
-// }
+/* {
+  "責務": "same_move: Move に等値比較が無いため、全フィールドを比べる",
+  "引数": {
+    "lhs": "比較する一方の手",
+    "rhs": "比較するもう一方の手"
+  },
+  "戻り値": "同じ手ならtrue"
+} */
 bool same_move(const Move& lhs, const Move& rhs) {
     return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
 }
 
-// {
-//   責務: [contains_move: 合法手の列に指定の手があるかを判定する],
-//   引数: [moves: 合法手の列] [move: 探す手],
-//   戻り値: [含まれればtrue]
-// }
+/* {
+  "責務": "contains_move: 合法手の列に指定の手があるかを判定する",
+  "引数": {
+    "moves": "合法手の列",
+    "move": "探す手"
+  },
+  "戻り値": "含まれればtrue"
+} */
 bool contains_move(const std::vector<Move>& moves, const Move& move) {
     for (const Move& candidate : moves) {
         if (same_move(candidate, move)) {
@@ -43,10 +49,12 @@ bool contains_move(const std::vector<Move>& moves, const Move& move) {
     return false;
 }
 
-// {
-//   責務: [expect_throws: 関数が例外を投げることを確かめる],
-//   引数: [action: 試す処理]
-// }
+/* {
+  "責務": "expect_throws: 関数が例外を投げることを確かめる",
+  "引数": {
+    "action": "試す処理"
+  }
+} */
 template <typename Action> void expect_throws(Action&& action) {
     bool rejected = false;
     try {
@@ -57,19 +65,23 @@ template <typename Action> void expect_throws(Action&& action) {
     assert(rejected);
 }
 
-// {
-//   責務: [always: 全候補に同じ評価値を返す判定器を作る],
-//   引数: [score: 返す評価値],
-//   戻り値: [判定器]
-// }
+/* {
+  "責務": "always: 全候補に同じ評価値を返す判定器を作る",
+  "引数": {
+    "score": "返す評価値"
+  },
+  "戻り値": "判定器"
+} */
 AcceptJudge always(int score) {
     return [score](std::size_t, const RejectionHistory&) { return score; };
 }
 
-// {
-//   責務: [test_order_permutations: 順序が全位置を 1 回ずつ含むかを確かめる],
-//   引数: [count: 候補数]
-// }
+/* {
+  "責務": "test_order_permutations: 順序が全位置を 1 回ずつ含むかを確かめる",
+  "引数": {
+    "count": "候補数"
+  }
+} */
 void test_order_permutations() {
     for (const CandidateOrder order : {CandidateOrder::Canonical, CandidateOrder::Reverse, CandidateOrder::Seeded}) {
         const std::vector<std::size_t> positions = make_order(17, order, 42);
@@ -82,14 +94,16 @@ void test_order_permutations() {
     assert((canonical == std::vector<std::size_t>{0, 1, 2, 3}));
     const std::vector<std::size_t> reversed = make_order(4, CandidateOrder::Reverse, 0);
     assert((reversed == std::vector<std::size_t>{3, 2, 1, 0}));
-    // Seeded は同じ seed なら同じ順序になる
+    /* Seeded は同じ seed なら同じ順序になる */
     assert(make_order(30, CandidateOrder::Seeded, 7) == make_order(30, CandidateOrder::Seeded, 7));
 }
 
-// {
-//   責務: [test_first_yes_stops: 最初の YES で止まり、以降の候補を見ないことを確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_first_yes_stops: 最初の YES で止まり、以降の候補を見ないことを確かめる",
+  "引数": {
+    "": ""
+  }
+} */
 void test_first_yes_stops() {
     SequentialConfig config;
     const SequentialTrace trace = run_sequential_accept(10, config, always(1000));
@@ -100,15 +114,17 @@ void test_first_yes_stops() {
     assert(trace.log.size() == 1 && trace.log.front().accepted);
 }
 
-// {
-//   責務: [test_all_no_restarts_from_head: 全 NO の後に先頭へ戻り、閾値を緩めて次の周回で受理することを確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_all_no_restarts_from_head: 全 NO の後に先頭へ戻り、閾値を緩めて次の周回で受理することを確かめる",
+  "引数": {
+    "": ""
+  }
+} */
 void test_all_no_restarts_from_head() {
     SequentialConfig config;
     config.base_threshold_cp = 0;
     config.lap_relax_cp = 100;
-    // 1 周目は閾値 0 で全て NO、2 周目は閾値 -100 なので -50 は YES
+    /* 1 周目は閾値 0 で全て NO、2 周目は閾値 -100 なので -50 は YES */
     const AcceptJudge judge = [](std::size_t, const RejectionHistory&) { return -50; };
     const SequentialTrace trace = run_sequential_accept(5, config, judge);
     assert(trace.reason == StopReason::Accepted);
@@ -119,10 +135,12 @@ void test_all_no_restarts_from_head() {
     assert(trace.log[5].lap == 2 && trace.log[5].threshold_cp == -100);
 }
 
-// {
-//   責務: [test_lap_cap_and_question_cap: 周回と質問数の硬い上限で規定の停止理由になることを確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_lap_cap_and_question_cap: 周回と質問数の硬い上限で規定の停止理由になることを確かめる",
+  "引数": {
+    "": ""
+  }
+} */
 void test_lap_cap_and_question_cap() {
     SequentialConfig config;
     config.max_laps = 3;
@@ -141,10 +159,12 @@ void test_lap_cap_and_question_cap() {
     assert(question_capped.rejections.rejected_count == 5);
 }
 
-// {
-//   責務: [test_stop_check_and_empty: 停止確認と候補 0 件の扱いを確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_stop_check_and_empty: 停止確認と候補 0 件の扱いを確かめる",
+  "引数": {
+    "": ""
+  }
+} */
 void test_stop_check_and_empty() {
     const SequentialConfig config;
     const StopCheck cancel = []() -> std::optional<StopReason> { return StopReason::Cancel; };
@@ -158,10 +178,12 @@ void test_stop_check_and_empty() {
     assert(empty.questions == 0);
 }
 
-// {
-//   責務: [test_seeded_first_question: Seeded 順序の最初の質問が make_order の先頭と一致することを確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_seeded_first_question: Seeded 順序の最初の質問が make_order の先頭と一致することを確かめる",
+  "引数": {
+    "": ""
+  }
+} */
 void test_seeded_first_question() {
     SequentialConfig config;
     config.order = CandidateOrder::Seeded;
@@ -172,10 +194,12 @@ void test_seeded_first_question() {
     assert(trace.accepted_position == std::optional<std::size_t>(order.front()));
 }
 
-// {
-//   責務: [test_decide_legal_and_deterministic: 開始局面で合法手を返し、同じ入力なら同じ手になることを確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_decide_legal_and_deterministic: 開始局面で合法手を返し、同じ入力なら同じ手になることを確かめる",
+  "引数": {
+    "": ""
+  }
+} */
 void test_decide_legal_and_deterministic() {
     const Position start = Position::startpos();
     const std::vector<Move> legal = generate_legal_moves(start);
@@ -190,10 +214,43 @@ void test_decide_legal_and_deterministic() {
     assert(first.trace.questions == first.result.nodes);
 }
 
-// {
-//   責務: [test_limits_and_cancel_fallback: 質問数の上限・中断でも合法手（正準順の先頭）を返すことを確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_tie_takes_first_in_order: 同点の評価値では質問順で先に来た候補が YES になることを確かめる",
+  "引数": {},
+  "補足": ["同点の判定は順序（Reverse）に従い、候補番号の大小では決めない"]
+} */
+void test_tie_takes_first_in_order() {
+    SequentialConfig config;
+    config.order = CandidateOrder::Reverse;
+    const SequentialTrace trace = run_sequential_accept(3, config, always(0));
+    assert(trace.reason == StopReason::Accepted);
+    assert(trace.accepted_position == std::optional<std::size_t>(2));
+    assert(trace.questions == 1);
+}
+
+/* {
+  "責務": "test_side_flip_decides_for_white: 後手番の局面でも合法手を返し、同じ入力なら同じ手になることを確かめる",
+  "引数": {},
+  "補足": ["開始局面の盤面を後手番（w）にした SFEN を使う"]
+} */
+void test_side_flip_decides_for_white() {
+    const Position white = Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1");
+    const std::vector<Move> legal = generate_legal_moves(white);
+    const std::atomic<bool> never{false};
+    const SequentialConfig config;
+    const SequentialDecision first = decide_sequential_move(white, SearchLimits{}, {}, config, never);
+    const SequentialDecision second = decide_sequential_move(white, SearchLimits{}, {}, config, never);
+    assert(contains_move(legal, first.result.best_move));
+    assert(same_move(first.result.best_move, second.result.best_move));
+    assert(first.trace.reason == StopReason::Accepted);
+}
+
+/* {
+  "責務": "test_limits_and_cancel_fallback: 質問数の上限・中断でも合法手（正準順の先頭）を返すことを確かめる",
+  "引数": {
+    "": ""
+  }
+} */
 void test_limits_and_cancel_fallback() {
     const Position start = Position::startpos();
     const std::vector<Move> legal = generate_legal_moves(start);
@@ -213,10 +270,12 @@ void test_limits_and_cancel_fallback() {
     assert(contains_move(legal, stopped.result.best_move));
 }
 
-// {
-//   責務: [test_engine_history_and_cancel: Engine の履歴つき要求と中断旗、履歴の不一致の拒否を確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_engine_history_and_cancel: Engine の履歴つき要求と中断旗、履歴の不一致の拒否を確かめる",
+  "引数": {
+    "": ""
+  }
+} */
 void test_engine_history_and_cancel() {
     const Position start = Position::startpos();
     SequentialAcceptEngine engine;
@@ -241,10 +300,12 @@ void test_engine_history_and_cancel() {
     assert(!engine.cancel_requested());
 }
 
-// {
-//   責務: [test_registry_and_league: Registry への登録の一意性と、固定条件の対局で合法性を確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_registry_and_league: Registry への登録の一意性と、固定条件の対局で合法性を確かめる",
+  "引数": {
+    "": ""
+  }
+} */
 void test_registry_and_league() {
     const SequentialConfig config;
     const best::Participant participant = make_sequential_participant(config);
@@ -276,10 +337,12 @@ void test_registry_and_league() {
     expect_throws([&] { (void)run_sequential_league({entrants.front()}, {}, limits, Position::startpos()); });
 }
 
-// {
-//   責務: [test_order_sensitivity: 順序の違いで手が変わる割合が [0,1] に収まることを確かめる],
-//   引数: []
-// }
+/* {
+  "責務": "test_order_sensitivity: 順序の違いで手が変わる割合が [0,1",
+  "引数": {
+    "": ""
+  }
+} */
 void test_order_sensitivity() {
     const std::vector<Position> positions{Position::startpos()};
     const SequentialConfig base;
@@ -289,7 +352,7 @@ void test_order_sensitivity() {
     assert(measure_order_sensitivity({}, base, CandidateOrder::Canonical, CandidateOrder::Reverse, {}) == 0.0);
 }
 
-} // namespace
+} /* namespace */
 
 int main() {
     test_order_permutations();
@@ -299,6 +362,8 @@ int main() {
     test_stop_check_and_empty();
     test_seeded_first_question();
     test_decide_legal_and_deterministic();
+    test_tie_takes_first_in_order();
+    test_side_flip_decides_for_white();
     test_limits_and_cancel_fallback();
     test_engine_history_and_cancel();
     test_registry_and_league();
