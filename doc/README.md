@@ -159,6 +159,7 @@
 | [Learning Cycle Record v1](training/LEARNING_CYCLE_RECORD_V1.md)              | 1回の学習サイクルの記録（データセット・チェックポイント・採用判定）を作る                             |
 | [League Learning Trigger v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)          | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）                              |
 | [Learning Profile v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）                     |
+| [Forgetting-aware Replay v1](training/FORGETTING_AWARE_REPLAY_V1.md)          | 局面の忘却度（低下量×経過）から忘れかけた局面を選び、再生割合を計算する（学習は未実装）                      |
 | [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し                               |
 | [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込                        |
 | [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                                    |
