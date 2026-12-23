@@ -85,7 +85,7 @@ void test_average_strategy() {
     InfoSetAccumulator acc(2);
     add_strategy(acc, std::vector<double>{1.0, 0.0}, linear_iteration_weight(1));
     add_strategy(acc, std::vector<double>{0.0, 1.0}, linear_iteration_weight(3));
-    // 重み 1 と 3 なので平均は (1/4, 3/4)
+    /* 重み 1 と 3 なので平均は (1/4, 3/4) */
     require_vector_near(acc.strategy_sum, {1.0, 3.0}, 1e-12, "add_strategy 累積");
     require_vector_near(average_strategy(acc), {0.25, 0.75}, 1e-12, "average_strategy 重み付き平均");
 
@@ -122,7 +122,7 @@ void test_reservoir() {
             r.add(i);
         kept[static_cast<std::size_t>(r.items().front())] += 1;
     }
-    // 理想値は各 1000 回。大きく偏らないことだけを確かめる
+    /* 理想値は各 1000 回。大きく偏らないことだけを確かめる */
     for (const int count : kept)
         require(count > 800 && count < 1200, "reservoir の一様性（概算）");
 
@@ -131,7 +131,7 @@ void test_reservoir() {
 
 /* {"責務": "test_rps_self_play: 純粋な regret matching と平均戦略で、じゃんけんの自己対戦が均衡（一様）へ収束することを検証する", "処理": ["1: 両者が regret matching で戦略を決め、反実仮想後悔と重み付き平均戦略を累積する", "2: 平均戦略が各1/3に近づくことを見る"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "失敗時は runtime_error"} */
 void test_rps_self_play() {
-    // 利得: 行が手番側の手、列が相手の手。0=グー 1=チョキ 2=パー として 勝ち+1 負け-1 引き分け0 の零和
+    /* 利得: 行が手番側の手、列が相手の手。0=グー 1=チョキ 2=パー として 勝ち+1 負け-1 引き分け0 の零和 */
     const double payoff[3][3] = {{0.0, 1.0, -1.0}, {-1.0, 0.0, 1.0}, {1.0, -1.0, 0.0}};
     InfoSetAccumulator acc[2] = {InfoSetAccumulator(3), InfoSetAccumulator(3)};
     const std::int64_t iterations = 20000;
@@ -146,7 +146,7 @@ void test_rps_self_play() {
             std::vector<double> values(3, 0.0);
             for (int a = 0; a < 3; ++a) {
                 for (int b = 0; b < 3; ++b) {
-                    // 手番 p の利得（p=1 は符号を反転）
+                    /* 手番 p の利得（p=1 は符号を反転） */
                     const double u = (p == 0) ? payoff[a][b] : -payoff[b][a];
                     values[static_cast<std::size_t>(a)] += sigma[opponent][static_cast<std::size_t>(b)] * u;
                 }
@@ -163,7 +163,7 @@ void test_rps_self_play() {
     }
 }
 
-} // namespace
+} /* namespace */
 
 int main() {
     try {

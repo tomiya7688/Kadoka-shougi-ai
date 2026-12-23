@@ -316,4 +316,4 @@ class DeepCfrGameAdapter {
     virtual std::vector<float> encode_info_set(const std::string& info_set_key) const = 0;
 };
 
-} // namespace kadoka::deep_cfr
+} /* namespace kadoka::deep_cfr */

@@ -52,7 +52,7 @@ std::vector<double> normalize_or_uniform(const std::vector<double>& weights) {
     return result;
 }
 
-} // namespace
+} /* namespace */
 
 /* {
   "責務": "InfoSetAccumulator の行動数指定コンストラクタ。累積量を0で確保する",
@@ -188,4 +188,4 @@ double linear_iteration_weight(const std::int64_t iteration) {
     return static_cast<double>(iteration);
 }
 
-} // namespace kadoka::deep_cfr
+} /* namespace kadoka::deep_cfr */
