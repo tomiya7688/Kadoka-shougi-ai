@@ -29,6 +29,7 @@
 | [コンテキストルーティング](architecture/CONTEXT_ROUTING.md)                               | 作業内容ごとに、見るべきソース・テスト・文書             |
 | [兄弟プロジェクトの整合](architecture/SIBLING_PROJECT_ALIGNMENT.md)                      | 兄弟プロジェクトと共有する不変条件と手法               |
 | [手法移植の出典・ライセンス記録](architecture/METHOD_PORTING_PROVENANCE.md)                  | 外部・兄弟プロジェクトからの手法移植の記録形式            |
+| [ゲーム横断AI移植ベンチマーク](architecture/GAME_TRANSFER_BENCHMARK.md)                      | 手法のゲーム間移植を差分で評価する実験 manifest・結果 schema（#214） |
 | [C++安全性CI](architecture/CPP_SAFETY_CI.md)                                     | プルリクエストごとに実行する C++ の安全性検査          |
 | [図表](diagrams/README.md)                                                      | 設計図の置き場所と図の形式の方針                   |
 

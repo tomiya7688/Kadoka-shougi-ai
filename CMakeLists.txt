@@ -1211,6 +1211,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
+# { 責務: [kadoka_shogi_transfer_benchmark: ゲーム横断の手法移植評価の型（実験manifest・試行記録・ゲーム別集計・レビュー下書き）、Adapter の口、初期マトリクスの計画を提供する（#214）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_transfer_benchmark tools/transfer_benchmark/src/transfer_benchmark.cpp)
+
+target_include_directories(kadoka_shogi_transfer_benchmark
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/transfer_benchmark/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_transfer_benchmark_test: 初期マトリクス・Adapter 未実装セルの待ち・manifest と試行記録の検証・ペア差分・失敗の保存・集計・判断の下書きを検証する], 依存: [kadoka_shogi_transfer_benchmark] }
+  add_executable(kadoka_transfer_benchmark_test tests/transfer_benchmark_test.cpp)
+  target_link_libraries(kadoka_transfer_benchmark_test PRIVATE kadoka_shogi_transfer_benchmark)
+  add_test(NAME kadoka_transfer_benchmark_test COMMAND kadoka_transfer_benchmark_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
 add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
                              tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
