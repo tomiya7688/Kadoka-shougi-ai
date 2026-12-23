@@ -158,11 +158,21 @@ void test_invalid_inputs() {
 /*
 {
   "責務": { "test_soundness_floor_and_presets": "安全下限・近似最善・pure の選択の違いを確認する" },
-  "処理": [ "1: sound では下限外の高スコア手が除かれることを見る", "2: pure では下限がなく大きな伏線が選ばれることを見る", "3: near_equal では狭い幅で除かれることを見る", "4: 同点は先の候補が選ばれることを見る" ]
+  "処理": [ "1: sound では下限外の高スコア手が除かれることを見る", "2: pure では下限がなく大きな伏線が選ばれることを見る", "3: near_equal では狭い幅で除かれることを見る", "4: 同点は先の候補が選ばれることを見る", "5: 強さの差が正の候補で罰則が重み×差になり、スコアがその分下がることを見る" ]
 }
 */
 void test_soundness_floor_and_presets() {
     const ForeshadowConfig config;
+    // 最善より弱い候補（強さの差 0.5）の罰則が重み×差と一致し、伏線スコアがその分下がること。
+    const auto strong_best =
+        score_move(make_trace("w", 10, 0.0, 30, 1.0, 1.0, 0.0), 0.0, config, config.unsoundness_weight);
+    const auto weaker = score_move(make_trace("w", 10, 0.0, 30, 1.0, 1.0, 0.0), 0.5, config, config.unsoundness_weight);
+    expect(near(strong_best.unsoundness_penalty, 0.0), "best candidate must have no unsoundness penalty");
+    expect(near(weaker.unsoundness_penalty, config.unsoundness_weight * 0.5),
+           "unsoundness penalty must equal weight times strength_gap");
+    expect(near(strong_best.foreshadow_score - weaker.foreshadow_score, config.unsoundness_weight * 0.5),
+           "foreshadow score must drop by the unsoundness penalty");
+
     const std::vector<CandidateEvaluation> candidates = {
         {100.0, make_trace("a", 10, 0.0, 30, 1.0, 1.0, 0.0)},
         {40.0, make_trace("b", 10, 0.0, 30, 1.0, 6.0, 0.0)},
@@ -187,6 +197,19 @@ void test_soundness_floor_and_presets() {
     };
     const auto tie = select_foreshadow_move(ties, ForeshadowPreset::sound, config);
     expect(tie.chosen.move_id == "first", "tie must choose the earlier candidate");
+}
+
+/*
+{
+  "責務": { "test_negative_counterfactual_gap": "すべての採用比較の因果が負のとき、反事実の最大因果が負の最大値のまま返ることを確認する" },
+  "処理": [ "1: 実際の価値0・反事実の価値0.3の比較を1件与える", "2: 反事実の最大因果が -0.3 付近になることを見る" ]
+}
+*/
+void test_negative_counterfactual_gap() {
+    const ForeshadowConfig config;
+    const auto negative = score_move(make_trace("neg", 10, 0.0, 30, 1.0, 0.0, 0.3), 0.0, config, 1.0);
+    expect(near(negative.counterfactual_gap, -0.3),
+           "all-negative counterfactual gap must stay the negative maximum (-0.3)");
 }
 
 /*
@@ -218,6 +241,7 @@ int main() {
     test_delayed_credit_and_separation();
     test_invalid_inputs();
     test_soundness_floor_and_presets();
+    test_negative_counterfactual_gap();
     test_empty_candidates();
     std::cout << "kadoka_foreshadow_test: ok\n";
     return 0;

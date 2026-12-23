@@ -95,7 +95,24 @@ void validate_trace(const MoveCreditTrace& trace) {
 
 } // namespace
 
-// 遅延の係数は区間の内側で遅いほど大きくなる。上限を超えた遅延は価値を0にする。
+/*
+{
+  "責務": { "delay_preference": "着手から事象までの遅延に対する係数を返す" },
+  "処理": [
+    "1: 設定の値域を検査する",
+    "2: 遅延が0なら例外にする",
+    "3: 区間の外なら0、内側なら (遅延 - 下限 + 1) / (上限 - 下限 + 1) を返す"
+  ],
+  "引数": {
+    "delay": "事象の手数から着手の手数を引いた遅延（1以上）",
+    "config": "遅延の区間を含む伏線評価の設定"
+  },
+  "戻り値": { "coefficient": "0以上1以下の遅延の係数。区間の内側で遅いほど大きい" },
+  "副作用": {},
+  "エラー": "遅延が0、または設定の値域外なら std::invalid_argument",
+  "補足": [ "上限を超えた遅延は価値を0にする" ]
+}
+*/
 double delay_preference(const std::size_t delay, const ForeshadowConfig& config) {
     validate_config(config);
     if (delay == 0) {
@@ -109,7 +126,28 @@ double delay_preference(const std::size_t delay, const ForeshadowConfig& config)
     return numerator / denominator;
 }
 
-// 反事実の比較ごとに因果と遅延の係数を掛け、即効性の罰則と安全性の罰則を引く。
+/*
+{
+  "責務": { "score_move": "1手の伏線スコアと内訳を、遅延寄与・即効性の罰則・安全性の罰則から計算する" },
+  "処理": [
+    "1: 設定と記録と強さの差の値域を検査する",
+    "2: 標本数が足りない比較を除き、因果と遅延の係数の積を遅延寄与に足す",
+    "3: 最大の反事実因果、最早・最大の寄与の手数を記録する",
+    "4: 正の即効果に即効性の罰則を掛け、遅延寄与から引く",
+    "5: 強さの差に重みを掛けた安全性の罰則を伏線スコアから引く"
+  ],
+  "引数": {
+    "trace": "1手の反事実の記録",
+    "strength_gap": "最善評価との差（0以上）",
+    "config": "伏線評価の設定",
+    "unsoundness_weight": "安全性の罰則の重み（0以上）"
+  },
+  "戻り値": { "breakdown": "伏線スコアと各内訳。採用した反事実がなければ反事実の因果は 0" },
+  "副作用": {},
+  "エラー": "値域外や非有限の入力なら std::invalid_argument",
+  "補足": [ "すべての採用比較の因果が負なら、反事実の最大因果は負の最大値になる" ]
+}
+*/
 ForeshadowBreakdown score_move(const MoveCreditTrace& trace, const double strength_gap, const ForeshadowConfig& config,
                                const double unsoundness_weight) {
     validate_config(config);
@@ -125,13 +163,17 @@ ForeshadowBreakdown score_move(const MoveCreditTrace& trace, const double streng
 
     // 正の寄与の中で最も早い手数と、寄与が最大の手数を記録する。
     double best_contribution = 0.0;
+    // 反事実の最大因果は最初の採用比較で初期化し、すべて負なら負の最大値を残す。
+    bool has_credit = false;
     for (const CounterfactualObservation& observation : trace.observations) {
         if (observation.samples < config.min_samples) {
             ++breakdown.rejected_observations;
             continue;
         }
         const double credit = observation.actual_value - observation.counterfactual_value;
-        breakdown.counterfactual_gap = std::max(breakdown.counterfactual_gap, credit);
+        breakdown.counterfactual_gap =
+            has_credit ? std::max(breakdown.counterfactual_gap, credit) : credit; // #371 最初の寄与で初期化する
+        has_credit = true;
         const std::size_t delay = observation.event.ply - trace.ply;
         const double contribution = observation.event.importance * credit * delay_preference(delay, config);
         breakdown.delayed_contribution += contribution;
@@ -154,7 +196,26 @@ ForeshadowBreakdown score_move(const MoveCreditTrace& trace, const double streng
     return breakdown;
 }
 
-// 安全下限の内側の候補だけを対象に、伏線スコアが最大の手を選ぶ。同点は先の候補を選ぶ。
+/*
+{
+  "責務": { "select_foreshadow_move": "安全下限の内側の候補から、伏線スコアが最大の手を選ぶ" },
+  "処理": [
+    "1: 設定と候補の値域を検査し、最善の強さの評価を求める",
+    "2: プリセットに応じた下限の幅と罰則の重みを決める",
+    "3: 下限の外の候補を除外件数に数える",
+    "4: 残りの候補の伏線スコアを求め、最大のものを選ぶ。同点は先の候補を残す"
+  ],
+  "引数": {
+    "candidates": "候補の強さの評価と着手の記録の列（空でないこと）",
+    "preset": "pure・sound・near_equal のいずれかの選択方針",
+    "config": "伏線評価の設定"
+  },
+  "戻り値": { "selection": "選んだ手と内訳、下限で除外した件数、候補が見つかったかどうか" },
+  "副作用": {},
+  "エラー": "候補が空、または値域外や非有限の入力なら std::invalid_argument",
+  "補足": [ "pure は安全下限を持たず、罰則の重みも 0 にする" ]
+}
+*/
 ForeshadowSelection select_foreshadow_move(std::span<const CandidateEvaluation> candidates,
                                            const ForeshadowPreset preset, const ForeshadowConfig& config) {
     validate_config(config);
