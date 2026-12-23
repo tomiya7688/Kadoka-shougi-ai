@@ -180,6 +180,7 @@
 | [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                                       |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
+| [学習器の共通契約（Trainer family）v1](training/TRAINER_FAMILY_CONTRACT_V1.md) | 学習方式の共通設定・学習sampleの検証・checkpoint の照合と純粋計算（学習本体は未実装） |
 | [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback）                 |
 | [探索戦略の交換可能な境界（UCT・PUCT）（v1）](training/TREE_SEARCH_STRATEGY_V1.md)             | 探索木の子選択を差し替える UCT・PUCT の境界と訪問・価値の更新                               |
 | [定跡の候補供給（Opening Provider）と探索候補への戻し（v1）](training/OPENING_PROVIDER_V1.md)     | 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続                                       |
