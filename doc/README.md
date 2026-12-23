@@ -220,6 +220,7 @@
 | [名前なしReference AIの個別設計（#474〜#489）](development/PURE_REFERENCE_AI_DESIGN.md) | 16件の目的・設計・完了条件の転記と欠落リスト            |
 | [第1次 Tomiya AI リーグ 参加者名簿](development/FIRST_LEAGUE_ROSTER.md)               | 名前付き103体と名前なし手法単体59体（未実装）の名簿       |
 | [Codex ワークフロー](development/CODEX_WORKFLOW.md)                               | Codex に実装を任せる場面とタスクの形              |
+| [実装のサブエージェント委譲の仕組みと追跡](development/IMPLEMENTER_DELEGATION.md)               | 実装担当の定義・フックの規則・検査と完了条件の追跡（#169）    |
 | [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                          | PRバックログの判断と理由                      |
 | [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md)           | 証明書関連の更新に対する確認結果                   |
 | [ユーザー指示の記録](development/USER_DIRECTIVES.md)                                 | 作業の進め方、モデル配分、リーグと強さの順序の指示          |
