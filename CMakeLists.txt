@@ -462,11 +462,21 @@ add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.
 
 target_include_directories(kadoka_shogi_risk_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/risk_search/include)
 
+# { 責務: [kadoka_shogi_belief_search: 公開情報と秘匿状態の信念分布（public belief）を値として提供する（Issue #224）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_belief_search tools/belief_search/src/public_belief.cpp)
+
+target_include_directories(kadoka_shogi_belief_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/belief_search/include)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
   add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
   target_link_libraries(kadoka_risk_search_strategy_test PRIVATE kadoka_shogi_risk_search)
   add_test(NAME kadoka_risk_search_strategy_test COMMAND kadoka_risk_search_strategy_test)
+
+  # { 責務: [kadoka_public_belief_test: 信念の正規化・確率と期待値・最尤・公開情報による判定・不正入力を検証する], 依存: [kadoka_shogi_belief_search] }
+  add_executable(kadoka_public_belief_test tests/public_belief_test.cpp)
+  target_link_libraries(kadoka_public_belief_test PRIVATE kadoka_shogi_belief_search)
+  add_test(NAME kadoka_public_belief_test COMMAND kadoka_public_belief_test)
 
   # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
   add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
