@@ -2,7 +2,7 @@
 
 - 目的: リーグ内の全 eligible 棋譜を時点固定の snapshot にし、同一局面では経験勝率が最も高い合法手を、未知局面では全棋譜の重み付き一般化で手を決める公式AIの設計と実装範囲を示します。
 - 状態: 実装中（Issue #345）。完了条件のうち未完了の項目は末尾に書きます。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -19,6 +19,8 @@
 - `LeagueDBSnapshot`: 観測（`PlyObservation`）と完全一致の索引（局面キー → 手 → `MoveStats`）を持ちます。`checksum` は棋譜列の FNV-1a 64 bit です。
 - `decide_move`: 完全一致（`exact`）→ 重み付き一般化（`unknown`）→ 合法手の先頭（`fallback`）の順に決めます。類似 1 件の `similar_record` は Pure 構成要素だけが使います。
 - `LeagueDatabaseGoEngine`: Frozen は `begin_game` で pin した snapshot、Live は最新の snapshot を使います。中断・時間切れでも合法手の先頭を返します。
+- 世代タグ: `LeagueGameRecord::generation`（0 は世代不明）を snapshot の `generation_game_counts` に数えます。世代タグは重みと checksum に入れません。世代ごとの重み方針は未実装です（依存: 世代ごとの重み方針の決定 #345）。
+- `snapshot_metrics`: 完全一致索引の局面数・手の組数・最大件数・件数 1 の組・件数 1 で勝ちも 1 の組（1/1 の 100% 問題）・系統数・世代数を数える純粋関数です。判定には使わず、補正もしません（telemetry）。
 
 ## 決定規則
 
@@ -41,13 +43,20 @@
 
 ## 検証
 
-- `league_database_go_test`（ctest）: 完全一致の経験勝率（70%・75%・100% の 3 手から 100% を選ぶ）、同率の tie-break、再解析が完全一致を上書きしないこと、不正棋譜の保持と合法手、Frozen と Live の差、カットオフと除外、自己の上限と系統の逆頻度、未知局面の一般化、Pure 構成要素、中断と時間切れ、決定の再現、Registry、2 局の対局ハーネスを確かめます。
+- `league_database_go_test`（ctest）: 完全一致の経験勝率（70%・75%・100% の 3 手から 100% を選ぶ）、同率の tie-break、再解析が完全一致を上書きしないこと、不正棋譜の保持と合法手、Frozen と Live の差、カットオフと除外、自己の上限と系統の逆頻度、未知局面の一般化、Pure 構成要素、中断と時間切れ、決定の再現、Registry、2 局の対局ハーネス、世代タグの件数と snapshot_metrics の標本量を確かめます。
 
 ## 完了条件の状態（Issue #345）
 
-- 完了: FULL_LEAGUE_SNAPSHOT（`DataAccessPolicy`）、temporal immutable snapshot、exact position lookup、deterministic exact move、weighted unknown-position inference、similarity layers（埋め込みを除く）、source diversity correction、confidence、legality guard、frozen/live mode、self-influence correction、bad population robustness、provenance、temporal benchmark integrity、Pure/Reference components（4 種の名前に対応する構成要素）。
+- 完了: FULL_LEAGUE_SNAPSHOT（`DataAccessPolicy`）、temporal immutable snapshot、exact position lookup、deterministic exact move、weighted unknown-position inference、similarity layers（埋め込みを除く）、source diversity correction、confidence、legality guard、frozen/live mode、self-influence correction（自己の上限と重複除去。世代タグは件数の記録まで）、bad population robustness、provenance、temporal benchmark integrity、Pure/Reference components（4 種の名前に対応する構成要素）、標本量の telemetry（`snapshot_metrics`）。
 - 一部完了: reanalysis integration（再解析の観測を別の和として持つが、#36 の再解析データの取り込みは未実装）。
-- 未完了: #323 DB explorer（データ層の `explore_position` のみ。GUI は未実装）、#16 League Memory Expert integration（`league_memory_prior` の API のみ。Merry Slime 側の組み込みは未実装）、埋め込み層（Learned）、索引による高速化（現状は全観測の直接走査）。
+- 未実装（依存: 先に挙げたもの）:
+  - #323 DB explorer の GUI（依存: #323 の GUI 基盤。データ層の `explore_position` は実装済み）
+  - #16 League Memory Expert の組み込み（依存: #16 Merry Slime 側の統合。`league_memory_prior` の API は実装済み）
+  - 埋め込み層（Learned）（依存: 学習基盤。類似度の embedding 項と重み `w_embedding` を追加する）
+  - 索引による高速化（依存: 性能計測の基準。現状は全観測の直接走査で意味論は一致）
+  - #36 の再解析データの取り込み（依存: #36 の再解析データの生成）
+  - 世代ごとの重み方針（依存: 世代タグを持つ棋譜データの生成。#345）
+  - 棋譜データの生成と評価用の時系列 snapshot の運用（依存: 対局データの生成基盤）
 
 ## 関連
 

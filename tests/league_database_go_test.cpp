@@ -449,6 +449,49 @@ void test_registry_and_league() {
     expect_throws([&] { (void)run_league_database_go_league({entrants.front()}, {}, limits, Position::startpos()); });
 }
 
+/*
+{
+  "責務": { "test_generation_and_metrics": "世代タグの件数と標本量の telemetry が生の件数どおりに数えられることを確かめる" },
+  "処理": [
+    "exact_records に世代タグを付け、世代ごとの件数を確かめる",
+    "完全一致索引の局面数・手の組数・件数 1 の組・1/1 の組・系統数・世代数を確かめる",
+    "世代タグは重みに使わないため、決定が世代タグで変わらないことを確かめる"
+  ]
+}
+*/
+void test_generation_and_metrics() {
+    std::vector<LeagueGameRecord> records = exact_records();
+    records[0].generation = 2;
+    records[1].generation = 2;
+    records[2].generation = 1;
+    const auto snapshot = build_league_db_snapshot(records);
+    assert(snapshot->generation_game_counts.at(2) == 2);
+    assert(snapshot->generation_game_counts.at(1) == 1);
+    assert(snapshot->generation_game_counts.at(0) == 5);
+
+    /* 局面は開始局面・7g7f 後・2g2f 後の 3 つ。手の組は 3 + 3 + 4 = 10 */
+    const SnapshotMetrics metrics = snapshot_metrics(*snapshot);
+    assert(metrics.exact_position_count == 3);
+    assert(metrics.exact_move_count == 10);
+    assert(metrics.max_games_per_move == 4);
+    /* 件数 1 の組は 7g7f 後の 3 つ、2g2f 後の 4 つ、開始局面の 5g5f の 1 つ */
+    assert(metrics.single_game_move_count == 8);
+    /* 件数 1 で勝ちも 1 の組は 7c7d（7g7f 後）、2c2d（2g2f 後）、5g5f */
+    assert(metrics.single_win_move_count == 3);
+    assert(metrics.family_count == 3);
+    assert(metrics.generation_count == 3);
+
+    const SnapshotMetrics empty = snapshot_metrics(LeagueDBSnapshot{});
+    assert(empty.exact_move_count == 0);
+    assert(empty.max_games_per_move == 0);
+
+    /* 世代タグだけを変えても、完全一致の決定と snapshot の checksum は変わらない */
+    const auto untagged = build_league_db_snapshot(exact_records());
+    assert(untagged->checksum == snapshot->checksum);
+    LeagueDatabaseGoEngine engine(LeagueDatabaseGoConfig{}, snapshot);
+    assert(chosen_usi(decide_at(engine, Position::startpos())) == "5g5f");
+}
+
 } // namespace
 
 int main() {
@@ -464,5 +507,6 @@ int main() {
     test_cancel_and_time();
     test_determinism_and_history();
     test_registry_and_league();
+    test_generation_and_metrics();
     return 0;
 }

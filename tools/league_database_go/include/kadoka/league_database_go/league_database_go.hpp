@@ -139,7 +139,8 @@ struct PositionFeatures {
     "reliability": "データの信頼度 [0,1]。削除せず重みで調整する",
     "self_generated": "リーグデータベースゴー自身の棋譜なら true",
     "anomaly": "生成側が異常を付けた棋譜なら true。削除せず重みを下げる",
-    "reanalysis_cp_by_ply": "手数ごとの再解析評価値（cp）。無ければ空。観測と分けて使う（#36 連携）"
+    "reanalysis_cp_by_ply": "手数ごとの再解析評価値（cp）。無ければ空。観測と分けて使う（#36 連携）",
+    "generation": "棋譜を生んだ世代のタグ。0 は世代不明。snapshot の件数と provenance の集計に使い、重みには使わない（#345）"
   },
   "補足": ["不正な手が含まれると、その手の直前までを残して anomaly を立てる"]
 }
@@ -155,6 +156,7 @@ struct LeagueGameRecord {
     bool self_generated{false};
     bool anomaly{false};
     std::vector<std::optional<std::int32_t>> reanalysis_cp_by_ply;
+    std::uint32_t generation{0};
 };
 
 /*
@@ -258,6 +260,7 @@ struct MoveStats {
     "excluded_future_games": "カットオフより後として除いた件数",
     "anomaly_games": "異常として重みを下げた件数（削除はしない）",
     "family_game_counts": "系統ごとの棋譜数",
+    "generation_game_counts": "世代タグごとの棋譜数（0 は世代不明）。重みには使わない（#345）",
     "observations": "全手の観測。類似検索と一般化で全件を走査する",
     "exact_index": "局面キー → 手ごとの集計。完全一致の参照に使う"
   },
@@ -278,6 +281,7 @@ struct LeagueDBSnapshot {
     std::uint64_t excluded_future_games{0};
     std::uint64_t anomaly_games{0};
     std::map<std::string, std::uint64_t> family_game_counts{};
+    std::map<std::uint32_t, std::uint64_t> generation_game_counts{};
     std::vector<PlyObservation> observations{};
     std::map<std::string, std::map<std::string, MoveStats>> exact_index{};
 };
@@ -474,6 +478,41 @@ struct ExplorerView {
 }
 */
 [[nodiscard]] ExplorerView explore_position(const LeagueDBSnapshot& snapshot, const Position& position);
+
+/*
+{
+  "責務": { "SnapshotMetrics": "snapshot の標本量を telemetry として保持する。判定には使わない（#345）" },
+  "フィールド": {
+    "exact_position_count": "完全一致索引に入る局面の数",
+    "exact_move_count": "局面と手の組の数",
+    "max_games_per_move": "局面と手の組のうち最大の件数",
+    "single_game_move_count": "件数が 1 の組の数（標本 1 件の手）",
+    "single_win_move_count": "件数が 1 で勝ちも 1 の組の数（1/1 の 100% 問題の観測）",
+    "family_count": "系統の数",
+    "generation_count": "世代タグの種類の数"
+  },
+  "補足": ["補正をしない生の件数である。経験勝率を見直す材料として表示する（#345）"]
+}
+*/
+struct SnapshotMetrics {
+    std::size_t exact_position_count{0};
+    std::size_t exact_move_count{0};
+    std::uint64_t max_games_per_move{0};
+    std::size_t single_game_move_count{0};
+    std::size_t single_win_move_count{0};
+    std::size_t family_count{0};
+    std::size_t generation_count{0};
+};
+
+/*
+{
+  "責務": { "snapshot_metrics": "snapshot の標本量を数える純粋関数（telemetry 用）" },
+  "引数": { "snapshot": "対象の snapshot" },
+  "戻り値": { "metrics": "標本量の集計。空の snapshot では 0 を返す" },
+  "副作用": { "状態": "なし" }
+}
+*/
+[[nodiscard]] SnapshotMetrics snapshot_metrics(const LeagueDBSnapshot& snapshot);
 
 /*
 {

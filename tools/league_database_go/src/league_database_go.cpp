@@ -771,6 +771,7 @@ std::shared_ptr<const LeagueDBSnapshot> build_league_db_snapshot(std::span<const
         snapshot->max_game_id = std::max(snapshot->max_game_id, record->game_id);
         snapshot->max_timestamp = std::max(snapshot->max_timestamp, record->timestamp);
         ++snapshot->family_game_counts[record->source_family];
+        ++snapshot->generation_game_counts[record->generation];
         included.push_back(Included{record, std::move(plies), anomaly});
     }
     snapshot->game_count = included.size();
@@ -1005,6 +1006,39 @@ std::vector<std::pair<std::string, double>> league_memory_prior(const LeagueDBSn
         }
     }
     return prior;
+}
+
+/*
+{
+  "責務": { "snapshot_metrics": "snapshot の標本量を数える純粋関数（telemetry 用）" },
+  "処理": [
+    "完全一致索引の局面と手の組を走査し、件数の最大と件数 1 の組を数える",
+    "件数 1 で勝ちも 1 の組を別に数え、1/1 の 100% 問題を観測できるようにする",
+    "系統と世代タグの種類の数を数える"
+  ],
+  "引数": { "snapshot": "対象の snapshot" },
+  "戻り値": { "metrics": "標本量の集計" },
+  "副作用": { "状態": "なし" }
+}
+*/
+SnapshotMetrics snapshot_metrics(const LeagueDBSnapshot& snapshot) {
+    SnapshotMetrics metrics;
+    metrics.exact_position_count = snapshot.exact_index.size();
+    metrics.family_count = snapshot.family_game_counts.size();
+    metrics.generation_count = snapshot.generation_game_counts.size();
+    for (const auto& [key, moves] : snapshot.exact_index) {
+        for (const auto& [usi, stats] : moves) {
+            ++metrics.exact_move_count;
+            metrics.max_games_per_move = std::max(metrics.max_games_per_move, stats.games);
+            if (stats.games == 1) {
+                ++metrics.single_game_move_count;
+                if (stats.wins == 1) {
+                    ++metrics.single_win_move_count;
+                }
+            }
+        }
+    }
+    return metrics;
 }
 
 /*
