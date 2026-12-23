@@ -478,7 +478,8 @@ endif()
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
-                                    tools/alpha_beta/src/evaluation_terms.cpp)
+                                    tools/alpha_beta/src/evaluation_terms.cpp
+                                    tools/alpha_beta/src/feature_accumulator.cpp)
 
 target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/alpha_beta/include)
 
@@ -545,6 +546,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
   target_link_libraries(kadoka_evaluation_terms_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_evaluation_terms_test COMMAND kadoka_evaluation_terms_test)
+
+  # { 責務: [kadoka_feature_accumulator_test: 特徴の添字・増分更新と全再計算の一致（対局中の取る・打つ・成る手を含む）・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
+  add_executable(kadoka_feature_accumulator_test tests/feature_accumulator_test.cpp)
+  target_link_libraries(kadoka_feature_accumulator_test PRIVATE kadoka_shogi_alpha_beta)
+  add_test(NAME kadoka_feature_accumulator_test COMMAND kadoka_feature_accumulator_test)
 
   # { 責務: [kadoka_usi_go_time_test: go の時間指定（movetime・wtime/btime・byoyomi）の解析を検証する], 依存: [kadoka_shogi_core] }
   add_executable(kadoka_usi_go_time_test tests/usi_go_time_test.cpp)
