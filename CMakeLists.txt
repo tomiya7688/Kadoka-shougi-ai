@@ -464,8 +464,9 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
 endif()
 
-# { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_tree_strategy tools/tree_strategy/src/tree_search_strategy.cpp)
+# { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）と根ノードのGumbel探索（Issue #232）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_tree_strategy tools/tree_strategy/src/tree_search_strategy.cpp
+                                       tools/tree_strategy/src/gumbel_root.cpp)
 
 target_include_directories(kadoka_shogi_tree_strategy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_strategy/include)
 
@@ -474,6 +475,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_tree_search_strategy_test tests/tree_search_strategy_test.cpp)
   target_link_libraries(kadoka_tree_search_strategy_test PRIVATE kadoka_shogi_tree_strategy)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
+
+  # { 責務: [kadoka_gumbel_root_test: Gumbel-Top-k・Sequential Halving・completed Q・改善方策と不正入力を検証する], 依存: [kadoka_shogi_tree_strategy] }
+  add_executable(kadoka_gumbel_root_test tests/gumbel_root_test.cpp)
+  target_link_libraries(kadoka_gumbel_root_test PRIVATE kadoka_shogi_tree_strategy)
+  add_test(NAME kadoka_gumbel_root_test COMMAND kadoka_gumbel_root_test)
 endif()
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
