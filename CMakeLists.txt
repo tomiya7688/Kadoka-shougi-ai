@@ -826,6 +826,17 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
+# { 責務: [kadoka_shogi_weight_averaging: EMA更新・SWA累積平均・重み差分の純粋関数を提供する（#252。学習基盤との接続は未実装）] }
+add_library(kadoka_shogi_weight_averaging tools/weight_averaging/src/weight_averaging.cpp)
+target_include_directories(kadoka_shogi_weight_averaging
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/weight_averaging/include)
+
+if(BUILD_TESTING)
+  add_executable(weight_averaging_test tests/weight_averaging_test.cpp)
+  target_link_libraries(weight_averaging_test PRIVATE kadoka_shogi_weight_averaging)
+  add_test(NAME weight_averaging_test COMMAND weight_averaging_test)
+endif()
+
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
