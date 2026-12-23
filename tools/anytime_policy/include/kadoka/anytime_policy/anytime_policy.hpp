@@ -1,0 +1,302 @@
+#pragma once
+
+/* {
+  "責務": "Anytime Policy + Value（#256）の中核を提供する。段階（fast policy、value検証、候補展開、深い探索、再評価など）を期限つきで順に実行し、期限時点の best-known move を返す。段階ごとの実測時間と順位反転を履歴に残し、次の判断の予測に使う",
+  "依存": [
+    "標準ライブラリのみ"
+  ]
+} */
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace kadoka::anytime_policy {
+
+/* {
+  "責務": {
+    "CandidateScore": "候補手の添字と、段階が付けた評価値（大きいほど良い）を表す"
+  },
+  "フィールド": {
+    "move": "候補手の添字（呼び出し側の合法手の列における位置）",
+    "score": "有限な評価値。同点は列の先頭が勝つ"
+  }
+} */
+struct CandidateScore {
+    std::size_t move;
+    double score;
+};
+
+/* {
+  "責務": {
+    "StageContext": "段階が期限を確認するための情報を渡す"
+  },
+  "フィールド": {
+    "expired": "期限を過ぎていれば true を返す関数。長い段階は繰り返しの中で呼ぶ"
+  }
+} */
+struct StageContext {
+    std::function<bool()> expired;
+};
+
+/* {
+  "責務": {
+    "StageOutput": "1段階の出力を表す"
+  },
+  "フィールド": {
+    "completed": "段階が最後まで終わったら true。期限で途中で止めたら false",
+    "scores": "候補手ごとの評価。空なら best-known を更新しない"
+  },
+  "補足": [
+    "completed が false の scores は途中結果であり、完了した段階の結果より優先されない"
+  ]
+} */
+struct StageOutput {
+    bool completed;
+    std::vector<CandidateScore> scores;
+};
+
+/* {
+  "責務": {
+    "AnytimeStage": "名前と実行関数で1段階を表す。段階の並びは実行順である"
+  },
+  "フィールド": {
+    "name": "履歴と結果表示で使う段階名。同じ名前の段階は履歴を共有する",
+    "run": "期限内に評価を行い StageOutput を返す関数"
+  }
+} */
+struct AnytimeStage {
+    std::string name;
+    std::function<StageOutput(const StageContext&)> run;
+};
+
+/* {
+  "責務": {
+    "ClockFn": "現在時刻を返す関数。テストでは固定の時計を注入する"
+  },
+  "補足": [
+    "空の関数なら std::chrono::steady_clock::now を使う"
+  ]
+} */
+using ClockFn = std::function<std::chrono::steady_clock::time_point()>;
+
+/* {
+  "責務": {
+    "AnytimeOptions": "1回の実行の期限と時計を指定する"
+  },
+  "フィールド": {
+    "budget": "時間の上限。0以上",
+    "now": "現在時刻の関数（空なら steady_clock）"
+  }
+} */
+struct AnytimeOptions {
+    std::chrono::microseconds budget{};
+    ClockFn now{};
+};
+
+/* {
+  "責務": {
+    "StageStatus": "段階が完了・中断・省略のどれになったかを表す"
+  },
+  "補足": [
+    "to_string の文字列は安定させる",
+    "SkippedExpired は開始前に期限を過ぎていた場合",
+    "SkippedPredicted は履歴の平均時間が残り時間を超えると予測された場合"
+  ]
+} */
+enum class StageStatus : std::uint8_t {
+    Completed,
+    Interrupted,
+    SkippedExpired,
+    SkippedPredicted,
+};
+
+/* {
+  "責務": {
+    "BestSource": "返した best-known move の由来を表す"
+  },
+  "補足": [
+    "Completed は完了した段階の最良、Partial は完了した段階が無く途中の段階の最良、Fallback は段階の評価が無く呼び出し側の既定手"
+  ]
+} */
+enum class BestSource : std::uint8_t {
+    Completed,
+    Partial,
+    Fallback,
+};
+
+/* {
+  "責務": {
+    "StageRecord": "1回の実行で段階ごとに何が起きたかを記録する"
+  },
+  "フィールド": {
+    "name": "段階名",
+    "status": "完了・中断・省略の別",
+    "elapsed": "段階の実測時間（省略なら0）",
+    "changed_best": "完了した段階の最良が、前の完了済みの最良と違えば true（順位反転）"
+  }
+} */
+struct StageRecord {
+    std::string name;
+    StageStatus status;
+    std::chrono::microseconds elapsed;
+    bool changed_best;
+};
+
+/* {
+  "責務": {
+    "AnytimeResult": "期限時点の best-known move と、実行の記録を表す"
+  },
+  "フィールド": {
+    "move": "返す候補手の添字。候補が1つも無く既定手も無ければ nullopt",
+    "source": "move の由来",
+    "stages": "段階ごとの記録（実行順）",
+    "reversals": "この実行で起きた順位反転の回数",
+    "elapsed": "実行全体の時間",
+    "overran": "期限を過ぎてから戻ったら true（期限超過）"
+  }
+} */
+struct AnytimeResult {
+    std::optional<std::size_t> move;
+    BestSource source;
+    std::vector<StageRecord> stages;
+    std::size_t reversals;
+    std::chrono::microseconds elapsed;
+    bool overran;
+};
+
+/* {
+  "責務": {
+    "StageHistory": "同じ名前の段階の過去の実測から、次の判断に使う値を保持する"
+  },
+  "フィールド": {
+    "runs": "完了または中断した回数",
+    "interruptions": "期限で中断した回数",
+    "reversals": "完了時に最良が変わった回数",
+    "ema_micros": "実測時間の指数移動平均（マイクロ秒）。予測に使う"
+  },
+  "補足": [
+    "平滑化係数が大きいほど直近の実測を重く見る"
+  ]
+} */
+struct StageHistory {
+    std::size_t runs;
+    std::size_t interruptions;
+    std::size_t reversals;
+    double ema_micros;
+};
+
+/* {
+  "責務": {
+    "AnytimeOrchestrator": "段階を期限つきで順に実行し、期限時点の best-known move を返す。履歴を保持して次の予測に使う"
+  },
+  "処理": [
+    "段階を順に実行し、完了した段階の最良を best-known として更新する",
+    "中断された段階の途中結果は、完了した段階が無いときだけ使う",
+    "履歴の平均時間が残り時間を超える段階は実行せず省略する",
+    "実行ごとに期限超過と順位反転を集計する"
+  ],
+  "フィールド": {
+    "smoothing": "指数移動平均の平滑化係数（0より大きく1以下）",
+    "histories": "段階名ごとの履歴",
+    "calls": "実行回数",
+    "overrun_calls": "期限超過した実行回数"
+  },
+  "補足": [
+    "既定の平滑化係数 0.2 は直近約5回の実測を主に見るための値。学習品質の保証値ではない"
+  ]
+} */
+class AnytimeOrchestrator {
+  public:
+    /* {
+      "責務": "平滑化係数を指定して空の履歴で作る",
+      "引数": {"smoothing": "0より大きく1以下の係数"},
+      "エラー": ["係数が範囲外または非有限なら invalid_argument"]
+    } */
+    explicit AnytimeOrchestrator(double smoothing = 0.2);
+
+    /* {
+      "責務": "段階を期限内に実行し、期限時点の best-known move を返す",
+      "処理": [
+        "各段階の開始前に期限と履歴の予測を確認し、実行するか省略するかを決める",
+        "完了した段階の最良を best-known とし、順位反転を数える",
+        "中断された段階で止め、途中結果を Partial として保持する",
+        "best-known が無ければ fallback を返す"
+      ],
+      "引数": {
+        "stages": "実行順の段階の列",
+        "options": "期限と時計",
+        "fallback": "段階の評価が無いときの既定手（合法手の先頭など）"
+      },
+      "戻り値": "期限時点の best-known move と記録",
+      "副作用": ["履歴と実行回数を更新する"],
+      "エラー": [
+        "budget が負、段階の run が空、評価値が非有限なら invalid_argument"
+      ]
+    } */
+    AnytimeResult run(const std::vector<AnytimeStage>& stages, const AnytimeOptions& options,
+                      std::optional<std::size_t> fallback);
+
+    /* {
+      "責務": "段階名の履歴を返す",
+      "引数": {"name": "段階名"},
+      "戻り値": "履歴。まだ実行されていなければ nullopt",
+      "副作用": "なし"
+    } */
+    [[nodiscard]] std::optional<StageHistory> history(const std::string& name) const;
+
+    /* {
+      "責務": "期限超過率を返す",
+      "処理": "期限超過した実行回数を実行回数で割る",
+      "戻り値": "0から1の率。実行が無ければ 0",
+      "副作用": "なし"
+    } */
+    [[nodiscard]] double overrun_rate() const;
+
+    /* {
+      "責務": "実行回数を返す",
+      "戻り値": "run を呼んだ回数",
+      "副作用": "なし"
+    } */
+    [[nodiscard]] std::size_t calls() const noexcept;
+
+  private:
+    double smoothing_;
+    std::map<std::string, StageHistory> histories_;
+    std::size_t calls_{0};
+    std::size_t overrun_calls_{0};
+};
+
+/* {
+  "責務": {
+    "to_string": "段階の状態を安定した英字の文字列へ変換する"
+  },
+  "引数": {
+    "status": "変換する状態"
+  },
+  "戻り値": {
+    "text": "英字の名前（未知の値は unknown）"
+  }
+} */
+[[nodiscard]] std::string_view to_string(StageStatus status) noexcept;
+
+/* {
+  "責務": {
+    "to_string": "best-known move の由来を安定した英字の文字列へ変換する"
+  },
+  "引数": {
+    "source": "変換する由来"
+  },
+  "戻り値": {
+    "text": "英字の名前（未知の値は unknown）"
+  }
+} */
+[[nodiscard]] std::string_view to_string(BestSource source) noexcept;
+
+} /* namespace kadoka::anytime_policy */
