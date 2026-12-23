@@ -709,11 +709,21 @@ add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.
 
 target_include_directories(kadoka_shogi_risk_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/risk_search/include)
 
+# { 責務: [kadoka_shogi_student_of_games: 隠れた状態の信念・Bayes更新・信念による行動選択の純粋部品（Student of Games 型の入口。#219）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_student_of_games tools/student_of_games/src/information_set.cpp)
+
+target_include_directories(kadoka_shogi_student_of_games PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/student_of_games/include)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
   add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
   target_link_libraries(kadoka_risk_search_strategy_test PRIVATE kadoka_shogi_risk_search)
   add_test(NAME kadoka_risk_search_strategy_test COMMAND kadoka_risk_search_strategy_test)
+
+  # { 責務: [kadoka_student_of_games_test: 信念の正規化・Bayes更新・完全情報の退化・行動選択の結線を検証する], 依存: [kadoka_shogi_student_of_games] }
+  add_executable(kadoka_student_of_games_test tests/student_of_games_test.cpp)
+  target_link_libraries(kadoka_student_of_games_test PRIVATE kadoka_shogi_student_of_games)
+  add_test(NAME kadoka_student_of_games_test COMMAND kadoka_student_of_games_test)
 
   # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
   add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
