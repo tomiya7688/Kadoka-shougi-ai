@@ -65,17 +65,20 @@ def _normalize_game(game: Any, index: int) -> tuple[str, int, list[int]]:
 
 
 # {
-#   "責務": "しきい値引数が整数であることを確認する",
-#   "処理": ["bool を除く int であることを確認する"],
+#   "責務": "しきい値引数が 0 以上の整数であることを確認する",
+#   "処理": ["bool を除く int であることを確認する", "0 未満の値を弾く"],
 #   "引数": {"name": "引数名（エラー文に使う）", "value": "しきい値"},
 #   "戻り値": "なし（不正な場合は例外を送出する）",
-#   "エラー": "整数でない場合 ValueError",
-#   "補足": ["cp は整数の評価値単位"]
+#   "エラー": "整数でない場合または 0 未満の場合 ValueError",
+#   "補足": ["cp は整数の評価値単位", "負のしきい値は全手を悪手と数えてしまうため拒否する"]
 # }
 def _check_threshold(name: str, value: Any) -> None:
     # bool を含めて整数でない値を弾く
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{name} は整数である必要があります: {value!r}")
+    # 負のしきい値は意味を持たないので弾く
+    if value < 0:
+        raise ValueError(f"{name} は 0 以上である必要があります: {value!r}")
 
 
 # {
