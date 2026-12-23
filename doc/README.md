@@ -186,6 +186,7 @@
 | [評価の統合（Score Fusion）の共通I/Fと加重平均（v1）](training/SCORE_FUSION_V1.md)             | ML評価と手書き評価を候補手スコアへ統合する交換可能なFusion                                 |
 | [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                                      |
 | [後悔を最小化する選択（Minimax Regret）（v1）](training/MINIMAX_REGRET_V1.md)               | 場合ごとの後知恵最善との差を行列にし、最大後悔を最小化する候補手を選ぶ（Core接続・学習の入口・登録まで実装。#323 は後続） |
+| [延長・削減・剪定を選ぶ学習可能な方策（v1）](training/SEARCH_DECISION_POLICY_V1.md)       | 候補手ごとに延長・通常・削減・剪定を確率で選ぶ線形方策。王手・捕獲・成りは削減と剪定を禁止し、確信度不足は通常へ戻す（一部実装。探索への接続は #255 の後続） |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
