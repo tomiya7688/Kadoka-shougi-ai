@@ -649,6 +649,7 @@ add_library(
   tools/specialty/src/specialty_config.cpp
   tools/specialty/src/flow_objective.cpp
   tools/specialty/src/flow_state.cpp
+  tools/specialty/src/eggra_bank_ledger.cpp
   tools/specialty/src/fear_transform.cpp
   tools/specialty/src/fear_components.cpp
   tools/specialty/src/fear_horizon.cpp
@@ -670,6 +671,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_specialty_test tests/specialty_test.cpp)
   target_link_libraries(kadoka_specialty_test PRIVATE kadoka_shogi_specialty)
   add_test(NAME kadoka_specialty_test COMMAND kadoka_specialty_test)
+
+  # { 責務: [kadoka_eggra_bank_test: エッグラ銀行 v0 の債務台帳・利息・期限・延滞と Default・融資承認・銀行スコアを検証する（#389）], 依存: [kadoka_shogi_specialty] }
+  add_executable(kadoka_eggra_bank_test tests/eggra_bank_test.cpp)
+  target_link_libraries(kadoka_eggra_bank_test PRIVATE kadoka_shogi_specialty)
+  add_test(NAME kadoka_eggra_bank_test COMMAND kadoka_eggra_bank_test)
 endif()
 
 # { 責務: [kadoka_shogi_seesaw: シーソーの左右対称性（LR MirrorTransform・成分別の対称度・RepairGain）・着手選択・exploiter・対局実験・overlay JSON を提供する], 依存: [kadoka_shogi_specialty] }
