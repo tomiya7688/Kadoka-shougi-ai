@@ -4,10 +4,17 @@
 #include <array>
 #include <cassert>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
 using namespace kadoka::shogi;
+
+// 履歴ビューの要素は const な局面の span であり、探索側から局面を書き換えられない（コンパイル時に確かめる）
+static_assert(std::is_same_v<decltype(SearchHistoryView{}.positions), std::span<const Position>>);
+// 参照メンバを持つ SearchRequest は代入できない（#217 の寿命と不変条件の契約）
+static_assert(!std::is_copy_assignable_v<SearchRequest>);
 
 namespace {
 
@@ -147,6 +154,28 @@ int main() {
         assert(result.nodes == 7);
         assert(result.info == "legacy-path");
         assert(!engine->history_aware());
+    }
+
+    // f. 3局面以上の履歴は、末尾が一致すればレガシー search に渡り、先頭側は既定の adapter では検証しない
+    {
+        LegacyEngine legacy;
+        Engine& engine = legacy;
+        Move reply{};
+        reply.from = Square{3, 3};
+        reply.to = Square{3, 4};
+        const Position after_reply = after.after_move(reply);
+        const std::array<Position, 3> history{start, after, after_reply};
+        const SearchRequest request{after_reply, SearchLimits{}, SearchHistoryView{history}};
+
+        const SearchResult result = engine.search(request);
+        assert(legacy.calls == 1);
+        assert(result.score_cp == 42);
+
+        // 先頭の局面を差し替えても末尾が一致するため、既定の adapter は拒否しない（先頭の整合は呼び出し側の責務）
+        const std::array<Position, 3> tail_only{after, after, after_reply};
+        const SearchRequest tail_request{after_reply, SearchLimits{}, SearchHistoryView{tail_only}};
+        (void)engine.search(tail_request);
+        assert(legacy.calls == 2);
     }
 
     return 0;
