@@ -640,6 +640,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_meta_selector: ゲームに依らないDecisionContext・BudgetContract（時間・計算量・取消し）・順序つきルールのStrategyRouterを提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_meta_selector tools/meta_selector/src/meta_selector.cpp)
+
+target_include_directories(kadoka_meta_selector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/meta_selector/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_meta_selector_test: 同入力の同選択・ルール順・予算切れと取消しの代わり・不正入力の拒否を検証する], 依存: [kadoka_meta_selector] }
+  add_executable(kadoka_meta_selector_test tests/meta_selector_test.cpp)
+  target_link_libraries(kadoka_meta_selector_test PRIVATE kadoka_meta_selector)
+  add_test(NAME kadoka_meta_selector_test COMMAND kadoka_meta_selector_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
