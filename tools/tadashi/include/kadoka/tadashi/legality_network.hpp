@@ -28,8 +28,8 @@ inline constexpr std::size_t kInteractionSlotCount = 6;
 inline constexpr std::size_t kDisplacementSpan = 17;
 // 動く駒×終点、動く駒×成り、動く駒×終点の駒、始点×終点の占有、動く駒×移動量、動く駒×成り×終点の段の合計。
 inline constexpr std::size_t kInteractionFeatureCount =
-    kPieceCodeCount * kSquareCount + kPieceCodeCount * 2 + kPieceCodeCount * kPieceCodeCount +
-    kFromCodeCount * 3 + kPieceCodeCount * kDisplacementSpan * kDisplacementSpan + kPieceCodeCount * 2 * 9;
+    kPieceCodeCount * kSquareCount + kPieceCodeCount * 2 + kPieceCodeCount * kPieceCodeCount + kFromCodeCount * 3 +
+    kPieceCodeCount * kDisplacementSpan * kDisplacementSpan + kPieceCodeCount * 2 * 9;
 inline constexpr std::size_t kFeatureCount = kBoardFeatureCount + kActionFeatureCount + kInteractionFeatureCount;
 // 盤面の駒配置の写し。先頭81が升ごとの駒コード（28 は空）、末尾が手番（0 黒、1 白）。
 inline constexpr std::size_t kBoardMapSize = kSquareCount + 1;
@@ -127,7 +127,7 @@ struct NetworkParameters {
 {
   "責務": { "NetworkConfig": "ネットワークの大きさと初期化の設定を保持する" },
   "フィールド": {
-    "hidden": "隠れ層の幅。既定 64（暫定値 #318。実験ごとに設定する）",
+    "hidden": "隠れ層の幅。既定 64（既定値 #318。実験ごとに設定する）",
     "seed": "初期化の乱数の種",
     "init_scale": "初期重みの一様分布の半幅"
   }

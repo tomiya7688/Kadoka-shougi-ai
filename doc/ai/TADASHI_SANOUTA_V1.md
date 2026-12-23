@@ -1,7 +1,7 @@
 # タダシサノウタ（合法性学習 v1）
 
 - 状態: v1 実装（研究用。強さの評価ではなく、合法性の獲得を測る）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 - 関連: [Issue #318](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/318)、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[AIリーグ対局 Scheduler v1](LEAGUE_MATCH_SCHEDULER_V1.md)、[ISSUES_356-302 カタログ](../ai_catalog/ISSUES_356-302.md)
 
 ## 要約
@@ -40,16 +40,16 @@
 ### ネットワーク
 
 - 特徴量: 盤面・持ち駒・手番の one-hot（2,340 個）と、行動の始点・終点・成りの one-hot（171 個）。
-- 隠れ層: `h = ReLU(b1 + Σ盤面行 + Σ行動行)`。幅は既定 64（#318 暫定値）。
+- 隠れ層: `h = ReLU(b1 + Σ盤面行 + Σ行動行)`。幅は既定 64（#318 既定値）。
 - 2つのヘッド: 合法性 logit `zL = v_L·h + c_L`、提案の選好 logit `zP = v_P·h + c_P`。
 
 ### 学習（closed loop）
 
-1. 局面を1つ取り、提案ヘッドの softmax から行動を1つ引きます（確率 `exploration_rate` は一様ランダムの探索。#318 暫定値）。
+1. 局面を1つ取り、提案ヘッドの softmax から行動を1つ引きます（確率 `exploration_rate` は一様ランダムの探索。#318 既定値）。
 2. 環境が合法かを判定し、報酬 `legality_reward(legal)`（+1 または -1）を返します。
 3. 合法性ヘッドは二値交差エントロピー（合法と違法の重み `legal_loss_weight` と `illegal_loss_weight` を付ける）で更新します。
-4. 方策由来の提案は、報酬から移動平均（`baseline_rate`。#318 暫定値）を引いた値で REINFORCE により提案ヘッドを更新します。
-5. 合法が出たら次の局面へ進みます。方策から引く提案は 1 局面で `policy_attempts_per_position` 回までです。違法なら、局面ごとの提案数の上限（拒否予算 `max_proposals_per_position`。#318 暫定値）まで再提案します。上限を超えたら exhausted として数えます。
+4. 方策由来の提案は、報酬から移動平均（`baseline_rate`。#318 既定値）を引いた値で REINFORCE により提案ヘッドを更新します。
+5. 合法が出たら次の局面へ進みます。方策から引く提案は 1 局面で `policy_attempts_per_position` 回までです。違法なら、局面ごとの提案数の上限（拒否予算 `max_proposals_per_position`。#318 既定値）まで再提案します。上限を超えたら exhausted として数えます。
 
 同じ seed と局面なら学習結果は完全に一致します（テストで確認）。
 
@@ -92,7 +92,7 @@
 | 方式 | 合法性の扱い | 記録 |
 | --- | --- | --- |
 | `RawLegality` | 提案を事前に mask しない。違法手もそのまま返し、League が違法出力として数える | 提案数 |
-| `SafeFallback` | 違法なら retry_budget（#318 暫定値）まで再提案し、超えたら合法手の先頭を返す | 最初の提案の合法数、違法の提案数、fallback 件数 |
+| `SafeFallback` | 違法なら retry_budget（#318 既定値）まで再提案し、超えたら合法手の先頭を返す | 最初の提案の合法数、違法の提案数、fallback 件数 |
 
 fallback は `EngineTelemetry::fallbacks` に別に記録し、合法率には入れません。`pure_legality_learning_v1` の Registry ID で個体を登録します（`make_tadashi_participant`）。個体 ID は方式・予算・seed・温度・ネットワークの指紋から作ります。
 
@@ -104,20 +104,22 @@ fallback は `EngineTelemetry::fallbacks` に別に記録し、合法率には�
 
 | 完了条件 | 状態 | 根拠・残り |
 | --- | --- | --- |
-| 公式AI manifest | 実装（コード内の宣言） | `tadashi_official_manifest`。JSON ファイルとしての公開は未実施 |
+| 公式AI manifest | 実装（コード内の宣言） | `tadashi_official_manifest`。JSON としての公開は未実装（依存: 公開先の決定。`official/` は制限ライセンスの領域のため置かない） |
 | explicit rule feature なしの model input | 実装 | 観測は盤面・持ち駒・手番のみ。テストで特徴量の範囲を確認 |
 | legal/illegal feedback training | 実装 | `FeedbackTrainer::train` |
 | self-generated candidate learning | 実装 | 提案ヘッドの REINFORCE（方策由来の提案のみ更新） |
 | legal precision + recall benchmark | 実装 | `evaluate_legality`。数値は下の実験結果 |
-| rule 別 benchmark | 一部 | 手の種類別のみ。規則ごとの証明的な分類は未実施 |
-| counterfactual legality suite | 一部 | 歩を1枚足す編集のみ。駒の遮断除去、成り境界、玉位置の変更は未実施 |
-| OOD/procedural suite | 一部 | 学習に使わない段階で評価。異常な駒割の生成は未実施 |
+| rule 別 benchmark | 一部 | 手の種類別のみ。規則ごとの証明的な分類は未実装（依存: 違法理由を返す判定 API。Core の合法手生成は合法手の集合のみを返し、違法理由の API は確認できない） |
+| counterfactual legality suite | 一部 | 歩を1枚足す編集のみ。駒の遮断除去、成り境界、玉位置の変更は未実装（依存: 局面の編集 I/F。Core の Position に編集 API は確認できず、SFEN での組み立てのみ） |
+| OOD/procedural suite | 一部 | 学習に使わない段階で評価。異常な駒割の生成は未実装（依存: 駒割の分布の仕様。#318 に数値の定義が無い） |
+| 探索の取消 | 未実装（依存: 停止要求を `SearchLimits` に足す I/F の決定。現在の Engine は `limits` を使わない） | 取消の試験は無し |
+| 空候補・先後反転 | 実装 | `test_terminal_and_side_edge_cases`。合法手が無い局面は提案無しで記録し、手番の反転で観測が変わることを確認 |
 | rare-rule coverage | 一部 | 4種（成り、歩打ち、二歩候補、行き所なし候補）のみ |
 | raw legality League mode | 実装 | `LegalityMode::RawLegality`、`run_tadashi_league` |
 | safe fallback mode | 実装 | `LegalityMode::SafeFallback`、fallback は別記録 |
 | raw proposal telemetry | 一部 | 学習の提案は全件記録。RawLegality の合法判定は runtime の違法出力数に任せる |
-| League 登録 | 実装 | Registry 登録と headless 対局。ai_league の本番の参加者一覧への追加は未実施 |
-| emergent play metrics | 一部 | `summarize_play` を実装。ダッシュボードへの接続は未実施 |
+| League 登録 | 実装 | Registry 登録と headless 対局。ai_league 本番の参加者一覧への追加は未実装（依存: 本番の参加者一覧と #317 の方針） |
+| emergent play metrics | 一部 | `summarize_play` を実装。ダッシュボードへの接続は未実装（依存: 観測ダッシュボード） |
 | win/loss を core reward へ混ぜない保証 | 実装 | `legality_reward` は bool のみを受け取る。テストで確認 |
 | pure_legality_learning_v1 | 実装 | Registry ID と Engine の名前 |
 | checkpoint/save/load | 実装 | テキスト形式。完全一致をテストで確認 |
@@ -137,7 +139,7 @@ fallback は `EngineTelemetry::fallbacks` に別に記録し、合法率には�
 | サンプリング | 提案を方策の softmax だけにすると 1 提案が高価で、予算が増やせない。一様探索で提案数を増やすと合法の例が増える | 原因の一つ |
 | 報酬設計 | 方策提案の移動平均が -1 に張り付き、合法が稀なため advantage がほぼ 0 | 提案ヘッドが学習しにくい要因 |
 
-是正の内容は次のとおりです。値はすべて #318 の暫定値です。
+是正の内容は次のとおりです。値はすべて #318 の既定値です。
 
 | 項目 | 是正前 | 是正後 |
 | --- | --- | --- |
@@ -204,12 +206,13 @@ fallback は `EngineTelemetry::fallbacks` に別に記録し、合法率には�
 
 ## 検証
 
-- `tadashi_sanouta_test`: 語彙の往復、観測の範囲、報酬の入力、開始局面の合法手数（30）、チェックポイントの往復と拒否、学習の決定性と feedback 限定、学習後に合法と違法を区別できること（precision・recall・棄却率の下限）、反事実と被覆、Engine の方式と記録、Registry と League、manifest と振る舞い指標。
+- `tadashi_sanouta_test`: 語彙の往復、観測の範囲、報酬の入力、開始局面の合法手数（30）、チェックポイントの往復と拒否、学習の決定性と feedback 限定、学習後に合法と違法を区別できること（precision・recall・棄却率の下限）、反事実と被覆、Engine の方式と記録、Registry と League、manifest と振る舞い指標、空候補（合法手の無い局面）と先後反転（12 群）。
 - 実行: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`ctest -R tadashi_sanouta_test`。
 
 ## 未解決事項（主担当の判断が必要）
 
-- 学習率、温度、探索率、拒否予算、retry_budget、隠れ層の幅は、すべて暫定値です（#318）。実測後に定義します。
+- 学習率、温度、探索率、拒否予算、retry_budget、隠れ層の幅は、すべて #318 の既定値です。実測後に定義します。
+- 探索の取消は未実装です（依存: 停止要求を `SearchLimits` に足す I/F の決定）。同点の専用の試験も未実装です（合法手の先頭は配列順で決まります）。
 - 盤面と行動の積の特徴量で盤上の手の recall（0.001 から 0.39）と OOD の recall（0.002 から 0.095）は改善しましたが、盤上の手の precision・棄却率、成り、二歩の筋、始点が自駒でない手が残ります。始点の段と終点の段の積など、成りの特徴量の検討が必要です（#318）。
 - 規則別の証明的な分類（違法の理由ごとの分解）と、反事実の編集の種類の追加が必要です。
 - 本番の AI Pool / League への常設投入と、Pure / Reference 方針（#317）との接続は未決です。

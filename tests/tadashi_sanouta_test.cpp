@@ -195,9 +195,9 @@ void test_training_is_deterministic_and_feedback_only() {
 //   戻り値: [なし]
 // }
 void test_training_improves_legality() {
-    const std::vector<CurriculumStage> stages{CurriculumStage::Sparse,    CurriculumStage::SinglePiece,
-                                              CurriculumStage::Capture,   CurriculumStage::Promotion,
-                                              CurriculumStage::Drop,      CurriculumStage::PawnRestriction};
+    const std::vector<CurriculumStage> stages{CurriculumStage::Sparse,  CurriculumStage::SinglePiece,
+                                              CurriculumStage::Capture, CurriculumStage::Promotion,
+                                              CurriculumStage::Drop,    CurriculumStage::PawnRestriction};
     std::vector<Position> held_out;
     for (CurriculumStage stage : stages) {
         const std::vector<Position> part = generate_positions(stage, 76, 5000 + static_cast<std::uint64_t>(stage));
@@ -223,7 +223,8 @@ void test_training_improves_legality() {
               << " rejection=" << c.illegal_rejection() << " base=" << base_rate
               << " raw=" << after.proposal_legality_rate << " legal_proposals=" << report.legal_proposals << "\n";
     expect(report.legal_proposals > 0, "training saw legal examples");
-    expect(before.overall.tp + before.overall.fp == 0 || before.overall.recall() < 0.5, "untrained net is not a baseline");
+    expect(before.overall.tp + before.overall.fp == 0 || before.overall.recall() < 0.5,
+           "untrained net is not a baseline");
     expect(c.recall() >= 0.15, "recall floor: not collapsed to all-illegal");
     expect(c.illegal_rejection() >= 0.9, "rejection floor: not collapsed to all-legal");
     expect(c.precision() >= 10.0 * base_rate, "precision floor: at least 10x the legal base rate");
@@ -369,6 +370,28 @@ void test_manifest_and_play_metrics() {
     expect(metrics.capture_rate >= 0.0 && metrics.capture_rate <= 1.0, "capture rate is a rate");
 }
 
+// {
+//   責務: [test_terminal_and_side_edge_cases: 合法手が無い局面（空候補）を Engine が提案なしで記録し、先後の反転で観測が変わる],
+//   戻り値: [なし。失敗は expect で終了]
+// }
+void test_terminal_and_side_edge_cases() {
+    // 手番の白の玉が 9a で詰んでいる局面（前提として合法手が無いことを検査する）
+    const Position mated = Position::from_sfen("k7R/1G7/RP7/9/9/9/9/9/8K w - 1");
+    expect(generate_legal_moves(mated).empty(), "the fixture position has no legal moves");
+
+    const LegalityNetwork network(NetworkConfig{8, 9, 0.1f});
+    TadashiEngine safe(network, TadashiEngineConfig{LegalityMode::SafeFallback, 3, 1, 1.0f});
+    const SearchResult result = safe.search(mated, SearchLimits{});
+    expect(result.info == "no_legal_moves", "a position without legal moves returns no move");
+    expect(result.nodes == 0, "a position without legal moves costs no proposal");
+    expect(safe.telemetry().searches == 1 && safe.telemetry().proposals == 0 && safe.telemetry().fallbacks == 0,
+           "a position without legal moves is recorded as a search only");
+
+    // 盤面は同じで手番だけが反対の局面は、観測の手番の番号が変わる
+    const Position flipped = Position::from_sfen("k7R/1G7/RP7/9/9/9/9/9/8K b - 1");
+    expect(board_features(mated) != board_features(flipped), "side to move changes the observation");
+}
+
 } // namespace
 
 int main() {
@@ -383,6 +406,7 @@ int main() {
     test_engine_modes_and_telemetry();
     test_registry_and_league();
     test_manifest_and_play_metrics();
-    std::cout << "tadashi_sanouta_test: 11 groups passed\n";
+    test_terminal_and_side_edge_cases();
+    std::cout << "tadashi_sanouta_test: 12 groups passed\n";
     return 0;
 }

@@ -20,7 +20,7 @@ namespace kadoka::shogi::tadashi {
     "fn": "違法と予測したが合法",
     "tn": "違法と予測し、実際に違法"
   },
-  "補足": ["予測は legal logit の sigmoid が 0.5 を超えるかで決める（暫定の閾値 #318）"]
+  "補足": ["予測は legal logit の sigmoid が 0.5 を超えるかで決める（判定の閾値。既定 0.5 は #318）"]
 }
 */
 struct ConfusionCounts {

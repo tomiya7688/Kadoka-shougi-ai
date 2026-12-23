@@ -35,9 +35,9 @@ enum class LegalityMode : std::uint8_t {
   "責務": { "TadashiEngineConfig": "League 個体の提案方式・予算・乱数を保持する" },
   "フィールド": {
     "mode": "RawLegality か SafeFallback",
-    "retry_budget": "SafeFallback の1局面あたりの提案数の上限（暫定値 #318。実測後に定義する）",
+    "retry_budget": "SafeFallback の1局面あたりの提案数の上限（既定値 #318。実測後に定義する）",
     "seed": "提案の乱数の種。同じ局面・seed なら同じ手を返す",
-    "temperature": "提案の softmax の温度（暫定値 #318。正であること）"
+    "temperature": "提案の softmax の温度（既定値 #318。正であること）"
   }
 }
 */

@@ -4,8 +4,8 @@
 #include "kadoka/tadashi/legality_network.hpp"
 
 #include <cstddef>
-#include <limits>
 #include <cstdint>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -83,11 +83,11 @@ enum class CurriculumStage : std::uint8_t {
 {
   "責務": { "FeedbackConfig": "closed loop の学習の予算と重みを保持する" },
   "フィールド": {
-    "learning_rate": "SGD の学習率（暫定値 #318。実測後に定義する）",
+    "learning_rate": "SGD の学習率（既定値 #318。実測後に定義する）",
     "legal_loss_weight": "合法の例の損失の重み。クラス不均衡の調整に使う",
     "illegal_loss_weight": "違法の例の損失の重み",
-    "exploration_rate": "提案を一様ランダムな行動にする確率（暫定値 #318）",
-    "policy_temperature": "提案の softmax の温度（暫定値 #318。0 より大きいこと）",
+    "exploration_rate": "提案を一様ランダムな行動にする確率（既定値 #318）",
+    "policy_temperature": "提案の softmax の温度（既定値 #318。0 より大きいこと）",
     "max_proposals_per_position": "1局面あたりの提案数の上限。合法が出た時点で終わる（拒否予算）",
     "baseline_rate": "報酬の移動平均の更新率（報酬のみから作る）",
     "policy_attempts_per_position": "1局面のうち、提案ヘッドから引いてよい提案の回数の上限。残りの予算は一様ランダムの探索になる（softmax が高価なため。Issue #318）",
@@ -98,10 +98,10 @@ enum class CurriculumStage : std::uint8_t {
 }
 */
 struct FeedbackConfig {
-    float learning_rate{0.01f};                  // Issue #318: 0.05 から変更。全件違法の収束の是正
-    float legal_loss_weight{50.0f};              // Issue #318: 1 から変更。合法は約 0.4% のため不均衡を補う
+    float learning_rate{0.01f};     // Issue #318: 0.05 から変更。全件違法の収束の是正
+    float legal_loss_weight{50.0f}; // Issue #318: 1 から変更。合法は約 0.4% のため不均衡を補う
     float illegal_loss_weight{1.0f};
-    float exploration_rate{0.5f};                // Issue #318: 0.1 から変更。合法の例を集める
+    float exploration_rate{0.5f}; // Issue #318: 0.1 から変更。合法の例を集める
     float policy_temperature{1.0f};
     std::size_t max_proposals_per_position{500}; // Issue #318: 4 から変更。局面あたりの合法の例を増やす
     float baseline_rate{0.05f};
