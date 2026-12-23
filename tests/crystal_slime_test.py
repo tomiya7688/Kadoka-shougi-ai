@@ -21,6 +21,7 @@ from crystal_slime import action as ca  # noqa: E402
 from crystal_slime import checkpoint as cc  # noqa: E402
 from crystal_slime import features as cf  # noqa: E402
 from crystal_slime import model as cm  # noqa: E402
+from crystal_slime import mixture as cmx  # noqa: E402
 from crystal_slime import train as ct  # noqa: E402
 from crystal_slime.raw_player import RawPlayer  # noqa: E402
 
@@ -155,6 +156,76 @@ class TrainTests(unittest.TestCase):
     def test_empty_samples(self) -> None:
         with self.assertRaises(ValueError):
             ct.train(tiny_config(), [])
+
+
+class MixtureTests(unittest.TestCase):
+    # {"責務": {"pools": "試験用の母集団を種類ごとに作る"}, "処理": ["出典と結果と指し手を変えて一意な件を並べる"], "引数": {}, "戻り値": ["種類から件の列への辞書"]}
+    def pools(self) -> dict:
+        strong = [sample(p, r, "self_play") for p in ("7g7f", "2g2f", "2h2i") for r in ("win", "draw")][:5]
+        state = [sample("7g7f", "loss", "external"), sample("2g2f", "loss", "self_play")]
+        tactical = [sample("2h2i", "draw", "self_play"), sample("2g2f", "win", "external")]
+        rare = [sample("2h2i", "loss", "external")]
+        return {"strong_quality": strong, "state_coverage": state, "tactical_coverage": tactical, "rare_state": rare}
+
+    # {"責務": {"test_counts_follow_ratio": "既定の混合比で件数が決まり、記録と照合できることを検査する"}, "処理": ["総件数 10 で混合する", "件数が 5・2・2・1 になり verify が通ることを見る"], "引数": {}, "戻り値": []}
+    def test_counts_follow_ratio(self) -> None:
+        samples, manifest = cmx.build_mixture(self.pools(), cmx.DEFAULT_RATIOS, 10, seed=7)
+        self.assertEqual(len(samples), 10)
+        counts = {k: v["count"] for k, v in manifest["kinds"].items()}
+        self.assertEqual(counts, {"strong_quality": 5, "state_coverage": 2, "tactical_coverage": 2, "rare_state": 1})
+        self.assertEqual(manifest["schema"], cmx.MIXTURE_SCHEMA)
+        self.assertTrue(cmx.verify_mixture(manifest, samples))
+
+    # {"責務": {"test_allocate_remainder": "最大剰余法で同点の時は種類の順に割り振ることを検査する"}, "処理": ["総件数 3 の割り振りを見る"], "引数": {}, "戻り値": []}
+    def test_allocate_remainder(self) -> None:
+        counts = cmx.allocate_counts(cmx.DEFAULT_RATIOS, 3)
+        self.assertEqual(counts, {"strong_quality": 1, "state_coverage": 1, "tactical_coverage": 1, "rare_state": 0})
+        self.assertEqual(sum(counts.values()), 3)
+
+    # {"責務": {"test_same_seed_same_digest": "同じ種なら同じ混合になり、種が違えば並びが変わることを検査する"}, "処理": ["同じ種で 2 回混合して SHA-256 を比べる", "別の種で比べる"], "引数": {}, "戻り値": []}
+    def test_same_seed_same_digest(self) -> None:
+        _, a = cmx.build_mixture(self.pools(), cmx.DEFAULT_RATIOS, 10, seed=7)
+        _, b = cmx.build_mixture(self.pools(), cmx.DEFAULT_RATIOS, 10, seed=7)
+        _, c = cmx.build_mixture(self.pools(), cmx.DEFAULT_RATIOS, 10, seed=8)
+        self.assertEqual(a["mixture_sha256"], b["mixture_sha256"])
+        self.assertNotEqual(a["mixture_sha256"], c["mixture_sha256"])
+
+    # {"責務": {"test_shortage_rejected": "母集団が足りない時は重複で埋めず拒否することを検査する"}, "処理": ["希少な局面の母集団を空にして混合する"], "引数": {}, "戻り値": []}
+    def test_shortage_rejected(self) -> None:
+        pools = self.pools()
+        pools["rare_state"] = []
+        with self.assertRaises(ValueError):
+            cmx.build_mixture(pools, cmx.DEFAULT_RATIOS, 10, seed=7)
+
+    # {"責務": {"test_bad_inputs_rejected": "混合比・種類・総件数の不正を拒否することを検査する"}, "処理": ["合計が 1 でない比、欠けた種類、未知の種類、0 件の総数を試す"], "引数": {}, "戻り値": []}
+    def test_bad_inputs_rejected(self) -> None:
+        bad_sum = dict(cmx.DEFAULT_RATIOS, strong_quality=0.4)
+        missing = {k: v for k, v in cmx.DEFAULT_RATIOS.items() if k != "rare_state"}
+        for call in (
+            lambda: cmx.build_mixture(self.pools(), bad_sum, 10, seed=1),
+            lambda: cmx.build_mixture(self.pools(), missing, 10, seed=1),
+            lambda: cmx.build_mixture(dict(self.pools(), unknown=[]), cmx.DEFAULT_RATIOS, 10, seed=1),
+            lambda: cmx.build_mixture(self.pools(), cmx.DEFAULT_RATIOS, 0, seed=1),
+        ):
+            with self.assertRaises(ValueError):
+                call()
+
+    # {"責務": {"test_verify_rejects_change": "学習データを書き換えたら照合が失敗することを検査する"}, "処理": ["1 件の結果を変えて verify する"], "引数": {}, "戻り値": []}
+    def test_verify_rejects_change(self) -> None:
+        samples, manifest = cmx.build_mixture(self.pools(), cmx.DEFAULT_RATIOS, 10, seed=7)
+        changed = [dict(s) for s in samples]
+        changed[0] = dict(changed[0], result="loss" if changed[0]["result"] != "loss" else "win")
+        with self.assertRaises(ValueError):
+            cmx.verify_mixture(manifest, changed)
+
+    # {"責務": {"test_train_records_mixture": "学習の系譜に混合の記録が入り、照合が一致しない学習を拒否することを検査する"}, "処理": ["混合データで小さく学習して manifest を見る", "別のデータで学習して拒否されるか見る"], "引数": {}, "戻り値": []}
+    def test_train_records_mixture(self) -> None:
+        samples, manifest = cmx.build_mixture(self.pools(), cmx.DEFAULT_RATIOS, 10, seed=7)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = ct.run_training(tiny_config(seed=2, epochs=1), samples, Path(tmp) / "ok", mixture=manifest)
+            self.assertEqual(out["training"]["mixture"]["mixture_sha256"], manifest["mixture_sha256"])
+            with self.assertRaises(ValueError):
+                ct.run_training(tiny_config(seed=2, epochs=1), samples[:-1], Path(tmp) / "ng", mixture=manifest)
 
 
 class CheckpointAndRawTests(unittest.TestCase):

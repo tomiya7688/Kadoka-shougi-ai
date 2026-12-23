@@ -222,11 +222,30 @@ def load_samples(path: Path) -> List[Dict[str, Any]]:
 
 # {
 #   "責務": {"run_training": "学習して系譜付きのチェックポイントを保存する"},
-#   "処理": ["train で学習する", "学習データの SHA-256 と設定を付けて save_checkpoint で保存する"],
-#   "引数": {"config": "TrainConfig", "samples": "学習データの辞書の列", "out_dir": "保存先"},
+#   "処理": [
+#     "混合の記録があれば、学習データが記録と一致するか確かめる（一致しなければ ValueError）",
+#     "train で学習する",
+#     "学習データの SHA-256・設定・混合の記録を付けて save_checkpoint で保存する"
+#   ],
+#   "引数": {
+#     "config": "TrainConfig",
+#     "samples": "学習データの辞書の列",
+#     "out_dir": "保存先",
+#     "mixture": "混合の記録の辞書（省略可）"
+#   },
 #   "戻り値": {"manifest": "保存した manifest の辞書"}
 # }
-def run_training(config: TrainConfig, samples: Sequence[Dict[str, Any]], out_dir: Path) -> Dict[str, Any]:
+def run_training(
+    config: TrainConfig,
+    samples: Sequence[Dict[str, Any]],
+    out_dir: Path,
+    mixture: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    if mixture is not None:
+        # 循環 import を避けるため、使う時だけ読む
+        from .mixture import verify_mixture
+
+        verify_mixture(mixture, samples)
     model, history = train(config, samples)
     return save_checkpoint(
         model,
@@ -235,12 +254,16 @@ def run_training(config: TrainConfig, samples: Sequence[Dict[str, Any]], out_dir
         dataset_sha256=dataset_digest(samples),
         history=history,
         out_dir=out_dir,
+        mixture=mixture,
     )
 
 
 # {
 #   "責務": {"main": "コマンドラインから学習を実行する"},
-#   "処理": ["引数を読み、学習データを読み、run_training を呼ぶ"],
+#   "処理": [
+#     "引数を読み、学習データを読む",
+#     "--mixture があれば混合の記録を読み、run_training で学習データと照合して学習する"
+#   ],
 #   "引数": {"argv": "コマンドライン引数（省略時は実際の引数）"},
 #   "戻り値": {"code": "終了コード（成功なら 0）"}
 # }
@@ -251,9 +274,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--model-id", required=True, choices=sorted(CRYSTAL_SIZES))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--epochs", type=int, default=1)  # 仮の値、#397
+    parser.add_argument("--mixture", type=Path, default=None, help="混合の記録（JSON）。学習データと照合する")
     args = parser.parse_args(argv)
     config = config_for_size(args.model_id, seed=args.seed, epochs=args.epochs)
-    manifest = run_training(config, load_samples(args.data), args.out)
+    mixture = json.loads(args.mixture.read_text(encoding="utf-8")) if args.mixture else None
+    manifest = run_training(config, load_samples(args.data), args.out, mixture=mixture)
     print(json.dumps({"weights_sha256": manifest["weights_sha256"]}, ensure_ascii=False))
     return 0
 

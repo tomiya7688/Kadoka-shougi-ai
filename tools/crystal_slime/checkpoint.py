@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import torch
 from torch import nn
@@ -40,7 +40,7 @@ def weights_digest(model: nn.Module) -> str:
 #   "責務": {"save_checkpoint": "重みと系譜（manifest）を保存する"},
 #   "処理": [
 #     "保存先を作り、重みを weights.pt に書く",
-#     "特徴量・行動符号化・構成・重みのハッシュ・学習の記録を manifest.json に書く"
+#     "特徴量・行動符号化・構成・重みのハッシュ・学習の記録（混合の記録を含む）を manifest.json に書く"
 #   ],
 #   "引数": {
 #     "model": "保存する CrystalNet",
@@ -48,7 +48,8 @@ def weights_digest(model: nn.Module) -> str:
 #     "config": "学習設定の辞書",
 #     "dataset_sha256": "学習データの SHA-256",
 #     "history": "エポックごとの損失",
-#     "out_dir": "保存先"
+#     "out_dir": "保存先",
+#     "mixture": "混合の記録の辞書（省略時は null）"
 #   },
 #   "戻り値": {"manifest": "保存した manifest の辞書"}
 # }
@@ -60,6 +61,7 @@ def save_checkpoint(
     dataset_sha256: str,
     history: list,
     out_dir: Path,
+    mixture: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -73,7 +75,7 @@ def save_checkpoint(
         "width": model.width,
         "depth": model.depth,
         "weights_sha256": weights_digest(model),
-        "training": {"config": config, "dataset_sha256": dataset_sha256, "history": history},
+        "training": {"config": config, "dataset_sha256": dataset_sha256, "history": history, "mixture": mixture},
     }
     (out / MANIFEST_NAME).write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
     return manifest

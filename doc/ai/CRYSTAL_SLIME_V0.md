@@ -1,9 +1,9 @@
 # 泉のクリスタルスライム v0 設計
 
 - 目的: ResNet 系の Policy/Value モデルを正面から鍛える公式AIの v0 として、特徴量・行動符号化・モデルサイズ・学習・チェックポイントの系譜・Raw 着手を定める。
-- 状態: v0 初期実装（Issue #397 の一部）。特徴量 v1・行動符号化 v1・Crystal-S/M/L の構成・WDL 価値の学習・系譜付き保存・Raw 着手を実装済み。Core からの合法手取得、自己対局、再評価、Integrated/Full、Pure/Reference 登録、Dashboard、GPU 計測は後続単位（下の未実装事項）。
-- 最終確認日: 2026-12-22
-- 承認: 主担当 / 承認日: 2026-12-22
+- 状態: v0 初期実装（Issue #397 の一部）。特徴量 v1・行動符号化 v1・Crystal-S/M/L の構成・WDL 価値の学習・系譜付き保存・Raw 着手・学習データの混合（manifest）を実装済み。Core からの合法手取得、自己対局、再評価、Integrated/Full、Pure/Reference 登録、Dashboard、GPU 計測は後続単位（下の未実装事項）。
+- 最終確認日: 2026-12-23
+- 承認: 未承認（主担当の判断待ち）
 - 関連文書: [ROM（接触回避 v0）](ROM_DISENGAGEMENT_V0.md)、[公式モデル昇格ゲート](../specifications/CHAMPION_GATE.md)、[学習基盤（learning_core）](../../tools/learning_core/models.py)
 
 ## 要約
@@ -62,7 +62,17 @@
 - 最適化: AdamW（学習率 1e-3、重み減衰 1e-4、バッチ 32 はいずれも #397 の暫定値）。種（seed）を固定し、同じ入力と種なら同じ重みになることを試験します。
 - 損失の重み: 方策 1.0、価値 1.0（#397 の暫定値）。補助タスクは入れない（強さに寄与するものだけを後で採る方針）。
 
-### 学習データの扱い
+### 学習データの混合（dataset mixture manifest）
+
+- 対象: `tools/crystal_slime/mixture.py`。強い品質（`strong_quality`）・局面の広さ（`state_coverage`）・戦術の広さ（`tactical_coverage`）・希少な局面（`rare_state`）の 4 種の母集団を混合比どおりに抜き出す。
+- 混合比（仮の値、#397）: 強い品質 0.5、局面の広さ 0.2、戦術の広さ 0.2、希少な局面 0.1。合計が 1 でなければ拒否する。自動調整（リーグの結果による更新）は未実装（#397）。
+- 件数: 最大剰余法で総件数に割り振る。同点は上の順。母集団が件数に足りなければ、重複で埋めずに `ValueError` にする。
+- 抜き出し: 種（seed）で重複なしに選び、全体も種で並べ替える。同じ種と同じ母集団なら同じ混合になる。
+- 記録（`crystal_dataset_mixture_v1`）: 種・総件数・混合比・種類ごとの件数と母集団の SHA-256・出典の内訳・混合全体の SHA-256。
+- 学習: `run_training` に混合の記録を渡すと、学習データの SHA-256 が記録と一致するか確かめてから学習する。一致しなければ `ValueError`。記録は保存先の manifest の `training.mixture` に残す。
+- 出典の重みは学習側（`PROVENANCE_WEIGHT`）が持つ。混合は件の出典を変えない。
+
+## 学習データの扱い
 
 - 対局結果で数値を変える仕組みを求める Issue の意図に従い、学習を入れる。
 - 学習した数値の保存先は系譜付きのチェックポイントだけにする。
@@ -95,13 +105,13 @@
 ## 未実装事項（#397 の完了条件のうち残り）
 
 - Core からの合法手と局面の取得（#217 の契約）。現在は呼び出し側が USI 一覧を渡す。
-- 自己対局（checkpoint 母集団・過去の強い世代・exploiter）、再評価（reanalysis）、データ混合の manifest。
+- 自己対局（checkpoint 母集団・過去の強い世代・exploiter）、再評価（reanalysis）、混合比の自動調整。
 - 昇格ゲート（固定相手の対局、戦術・局面スイート）、Crystal Model Dashboard、Pure/Reference 登録。
 - Integrated/Full、蒸留、量子化、GTX1080 での実測、スケーリングの研究。
 - 仮の数値（幅・深さ・学習率・バッチ・出典の重み）の調整は実測後に行う（#397）。
 
 ## 試験
 
-- `tests/crystal_slime_test.py`（`unittest`、CMake の `crystal_slime_test`）。
+- `tests/crystal_slime_test.py`（`unittest`、CMake の `crystal_slime_test`）。混合の試験は件数の割り振り・同点・同じ種の再現・母集団不足の拒否・不正な混合比・内容の改変の拒否・混合の記録の学習への反映を確かめる。
 - 確認すること: 特徴量の形と駒の位置、手番の反転、持ち駒の枚数、行動符号化の往復と不正な USI の拒否、Crystal-S/M/L の大小関係、合法手マスクの効き、教師に非合法手があるとエラーになること、少数の学習で損失が下がること、同じ種で同じ重みになること、系譜の不一致を拒否すること、Raw 着手の空候補・同点・先後反転。
 - 学習の試験は CPU の小さな設定だけを使う（重い学習を同時に起動しない）。
