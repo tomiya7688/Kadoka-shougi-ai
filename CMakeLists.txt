@@ -354,6 +354,15 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_katai: かたいやつ Full Engine の設定値・悪手評価からの安全手選択（least-bad 含む）・Full 層 manifest 生成を提供する], 依存: [kadoka_shogi_bad_move_evaluator] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_katai tools/katai/src/full_engine.cpp)
+
+add_dependencies(kadoka_shogi_katai kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_katai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/katai/include)
+
+target_link_libraries(kadoka_shogi_katai PUBLIC kadoka_shogi_bad_move_evaluator kadoka_shogi_best_manifest)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -462,6 +471,11 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [katai_full_engine_test: Full Engineの設定検査・安全手選択・least-bad・信頼度fallback・manifest再現性を検証する], 依存: [kadoka_shogi_katai] }
+  add_executable(katai_full_engine_test tests/katai_full_engine_test.cpp)
+  target_link_libraries(katai_full_engine_test PRIVATE kadoka_shogi_katai)
+  add_test(NAME katai_full_engine_test COMMAND katai_full_engine_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
