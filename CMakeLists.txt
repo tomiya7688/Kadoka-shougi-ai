@@ -476,6 +476,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_world_model_imagination: 世界モデルの想像ロールアウト・割引収益・λ-return・出力検証を提供する（Issue #226）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_world_model_imagination tools/world_model/src/imagination.cpp)
+
+target_include_directories(kadoka_world_model_imagination PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/world_model/include)
+
+if(BUILD_TESTING)
+  # { 責務: [world_model_imagination_test: 手計算の割引収益・λ-return、不正な世界モデル出力の拒否、想像ロールアウトを検証する], 依存: [kadoka_world_model_imagination] }
+  add_executable(world_model_imagination_test tests/world_model_imagination_test.cpp)
+  target_link_libraries(world_model_imagination_test PRIVATE kadoka_world_model_imagination)
+  add_test(NAME world_model_imagination_test COMMAND world_model_imagination_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
