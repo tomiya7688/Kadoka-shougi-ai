@@ -152,7 +152,7 @@ double recovery_gain(const double crash_value, const double recovered_value) {
 
 /*
 {
-  "責務": {"recovery_probability": "復旧手段の種類ごとの成功確率から、少なくとも1つ成功する確率を独立性の仮定で求める"},
+  "責務": {"recovery_probability": "復旧手段の種類ごとの成功確率から、少なくとも1つ成功する確率を独立性の仮定（#388）で求める"},
   "処理": ["1: 各確率が [0,1] の有限値かを確かめる", "2: 1 から各確率の補数の積を引く"],
   "引数": {"kind_probabilities": "復旧手段の種類ごとの成功確率（同じ種類は代表1つだけを渡す）"},
   "戻り値": {"probability": "少なくとも1つ成功する確率（[0,1]）。空なら 0"},
