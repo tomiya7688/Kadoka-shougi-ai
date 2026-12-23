@@ -435,6 +435,19 @@ endif()
 
 target_include_directories(kadoka_auto_tuning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/auto_tuning/include)
 
+# { 責務: [kadoka_pbt: Population Based Trainingの個体群管理・打ち切りと複製・摂動・seed派生を、学習本体を含まない純粋部分として提供する], 依存: [kadoka_auto_tuning] }
+add_library(kadoka_pbt tools/pbt/src/population_based_training.cpp)
+
+target_include_directories(kadoka_pbt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pbt/include)
+target_link_libraries(kadoka_pbt PUBLIC kadoka_auto_tuning)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_pbt_test: 探索空間の検証、初期個体群の再現、打ち切りの組と同点の扱い、摂動の範囲、世代更新の入力不変性、seed派生を検証する], 依存: [kadoka_pbt] }
+  add_executable(kadoka_pbt_test tests/kadoka_pbt_test.cpp)
+  target_link_libraries(kadoka_pbt_test PRIVATE kadoka_pbt)
+  add_test(NAME kadoka_pbt_test COMMAND kadoka_pbt_test)
+endif()
+
 # { 責務: [kadoka_mistake_collector: 安全判定と後続評価の不一致を再学習候補として収集し優先度を付ける], 依存: [] }
 add_library(kadoka_mistake_collector tools/mistake_collector/src/mistake_collector.cpp)
 

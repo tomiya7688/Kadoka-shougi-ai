@@ -150,6 +150,7 @@
 | [評価の統合（Score Fusion）の共通I/Fと加重平均（v1）](training/SCORE_FUSION_V1.md)             | ML評価と手書き評価を候補手スコアへ統合する交換可能なFusion                                 |
 | [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                                      |
 | [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
+| [Population Based Training（純粋部分）v1](training/POPULATION_BASED_TRAINING_V1.md) | 個体群の打ち切りと複製・摂動・seed派生。学習本体は未実装（依存: 学習基盤）                          |
 | [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
 | [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
 | [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                                       |
