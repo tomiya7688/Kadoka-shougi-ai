@@ -117,6 +117,11 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
+# { 責務: [kadoka_shogi_tsume: 詰み証明探索（王手限定 AND/OR）の純粋な参照実装（証明数探索・df-pn・証明木の再検証）を提供する], 依存: [] }
+add_library(kadoka_shogi_tsume tools/tsume_search/src/tsume_search.cpp)
+
+target_include_directories(kadoka_shogi_tsume PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsume_search/include)
+
 # { 責務: [kadoka_shogi_pure_best_first: Core局面に載せた名前なしBest-First探索のEngine派生と参加者情報を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_best_first tools/pure_best_first_search/src/core_engine.cpp)
 
@@ -999,6 +1004,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_tree_source_stats_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_tree_source_stats_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [tsume_search_test: 詰み証明探索の1/3/5手詰・不詰・深さ制限・予算切れ・循環・違法手の判定と、証明木の全応手再検証を検証する], 依存: [kadoka_shogi_tsume] }
+  add_executable(tsume_search_test tests/tsume_search_test.cpp)
+  target_link_libraries(tsume_search_test PRIVATE kadoka_shogi_tsume)
+  add_test(NAME tsume_search_test COMMAND tsume_search_test)
+  if(MSVC)
+    target_compile_options(tsume_search_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(tsume_search_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [kadoka_pure_best_first_search_test: 合成木でのminimax一致・符号・終局優先・予算・時間・取り消し・決定性を検証する], 依存: [標準ライブラリのみ] }
