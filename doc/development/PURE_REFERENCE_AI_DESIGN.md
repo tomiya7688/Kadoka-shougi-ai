@@ -1,7 +1,7 @@
 # 名前なし手法単体AI（Reference AI）の個別設計
 
 - 状態: 現行
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 ## 要約
 
@@ -395,7 +395,7 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 - 新しい評価が最良値を更新したら tabu を全て解除する（aspiration_on_best_update、既定on）。
 - seed で候補の並べ順を決める（mt19937_64 の Fisher-Yates）。同じ seed と同じ入力なら同じ結果になる。
 - 予算はノード数の上限（既定20000。暫定値で #485 により調整）と、任意の時間上限。上限に達したら評価中の候補を捨てて止まり、評価済みの最良の根手を返す。評価が1つも終わらない時は合法手の先頭を返す（合法fallback）。
-- 合法手は Core の generate_legal_moves、局面遷移は after_move を使う。独自の合法手生成はしない。終局・千日手・連続王手は対局側の runtime（run_headless_match）が Core の判定で扱う。
+- 合法手は Core の generate_legal_moves、局面遷移は after_move を使う。独自の合法手生成はしない。千日手・連続王手は #542 の改訂で、根手評価の探索中に Core の adjudicate_repetition で履歴判定する（詳細は下の「#542 の改訂」）。
 - 学習は無い。相手の協力を前提にしない。
 
 ### 既存コードへの接続（確定）
@@ -436,6 +436,23 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 ### 承認
 
 - 承認日: 2026-12-19（主担当が承認。理由: ユーザーの指示「設計にあるものは全部作る」「判断待ちで止まらない」）
+
+### #542 の改訂（静的差分監査への対応）
+
+- 対象: tools/pure_tabu_search/src/tabu_search.cpp と pure_tabu_engine.cpp（監査対象の基点は origin/main）。
+- 千日手と連続王手: 根手評価の探索（negamax）が、子ごとに履歴へ局面を積み、Core の adjudicate_repetition で判定する。引き分けは0、反則側の敗けは詰み点の負値、相手の反則勝ちは詰み点の正値にし、いずれも手番側の視点で返す。履歴は SearchRequest の history を使い、Engine::search(position, limits) だけの呼び出しでは局面1つの履歴として扱う。history_aware() は true を返す。履歴の末尾が局面と一致しない、または空の時は std::invalid_argument にする。
+- 時間確認: 評価済みの候補だけで進む反復は評価関数を呼ばないため、反復の先頭で TabuConfig::time_up を呼んで時間上限を確かめる。期限切れなら評価せず合法fallbackを返す。
+- 深さ制限: depth_limit が無い時と0の時は既定の深さ（minimax_depth、既定2）を使う。上限（kMaxTabuDepth = 8、暫定値 #542）を超える値は上限へ丸める。報告する深さ（SearchResult.depth と説明の depth=）は実際に使った深さである。
+- 合法fallback: 評価が1つも終わらない時は合法手の先頭を返す（既存の動作）。未評価の候補は評価済みとして扱わない（評価値のキャッシュは評価が得られた時だけ書く）。
+- 設定の hash: 振る舞いが変わったため、Registry の model_version を v1 から v2 にした。個体 ID は変わる。
+- 既定値の暫定値: kMaxTabuDepth = 8（#542）。ほかの既定値（neighborhood 4、tenure 5、反復上限64、ノード上限20000）は変えていない。
+- 検証: tests/pure_tabu_search_test.cpp の test_time_check_and_depth で、time_up による停止、深さ0と巨大値の変換、期限切れ時の fallback、履歴つき要求の受理と拒否を確かめる。千日手の判定そのものの個別の検証は未実施。
+
+### #542 の未完了（後続）
+
+- 構造的近傍（合法な着手列・条件付き応手を含む解表現）と、ランダム非復元・tabu なしの比較（同じ評価器・時間・評価回数・seed）は未実施。tabu の有効性が示せなければ限界として明記する。
+- 上の改訂後の対局試験は未実施。上の対局試験の表は改訂前の結果である。
+- 承認: 未承認（主担当の判断待ち）
 
 ## pure_cma_es（#486）
 
@@ -569,12 +586,12 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 ### 欠落リスト（担当が実装前に書く）
 
 1. 評価器（対照群）の具体名が Issue に無い。決定: 同一 Core の終局判定と、seed 付き一様ランダム合法手による rollout を評価器とする（#488）。
-2. 予算の既定値（ノード数・時間・rollout 上限手数）が Issue に無い。Issue は「初期値は暫定 preset」とする。決定: 暫定 preset として定数で持ち、設定と一緒に記録する（#488）。
-3. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とし、打ち切りは引分（報酬 0.5）とする（#488）。
-4. 千日手の判定を rollout 内で行うかが Issue に無い。決定: 履歴つき探索（`search(const SearchRequest&)`、`history_aware() == true`）を実装し、rollout は実対局の履歴に rollout 中の局面を足して、`adjudicate_repetition` を各手の前に呼ぶ。引分は報酬 0.5、連続王手の千日手は反則側の負け（根視点で 0 または 1）。同一局面 4 回が前提のため、履歴が 13 局面未満のときは呼ばない（計算量の削減。判定結果は変わらない）。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#488）。
+1. 予算の既定値（ノード数・時間・rollout 上限手数）が Issue に無い。Issue は「初期値は暫定 preset」とする。決定: 暫定 preset として定数で持ち、設定と一緒に記録する（#488）。
+1. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とし、打ち切りは引分（報酬 0.5）とする（#488）。
+1. 千日手の判定を rollout 内で行うかが Issue に無い。決定: 履歴つき探索（`search(const SearchRequest&)`、`history_aware() == true`）を実装し、rollout は実対局の履歴に rollout 中の局面を足して、`adjudicate_repetition` を各手の前に呼ぶ。引分は報酬 0.5、連続王手の千日手は反則側の負け（根視点で 0 または 1）。同一局面 4 回が前提のため、履歴が 13 局面未満のときは呼ばない（計算量の削減。判定結果は変わらない）。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#488）。
    - `depth_limit` の扱い（確定）: 使わない。rollout の打ち切りは `max_rollout_plies`、探索の打ち切りは `node_limit` と `time_limit` だけで決まり、`depth_limit` を変えても結果は同じである（単体試験で確認）。退けた案: `depth_limit` を rollout の最大手数へ流用（rollout の深さは探索木の深さと意味が違い、他の AI と比較できなくなるため）（#488）。
-5. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
-6. 予算・評価 scale の暫定値: node 1000（`default_node_limit`）、rollout 上限 200 手、`score_scale_cp` 1000 はすべて暫定 preset（#488）。値は `search_config_hash` に入るため、変えると個体 ID が変わる。
+1. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
+1. 予算・評価 scale の暫定値: node 1000（`default_node_limit`）、rollout 上限 200 手、`score_scale_cp` 1000 はすべて暫定 preset（#488）。値は `search_config_hash` に入るため、変えると個体 ID が変わる。
 
 ### 統計（#488）
 

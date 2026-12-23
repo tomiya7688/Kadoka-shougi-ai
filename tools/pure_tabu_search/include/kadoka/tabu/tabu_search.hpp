@@ -21,9 +21,13 @@ namespace kadoka::tabu {
     "neighborhood_size": "1反復で評価・比較する候補の最大数。1以上",
     "tenure": "一度選んだ候補をtabuにする反復数。0ならtabuを使わない",
     "max_iterations": "反復の上限。0なら反復しない",
-    "aspiration_on_best_update": "最良値が更新された時にtabuを解除するか。falseなら解除しない"
+    "aspiration_on_best_update": "最良値が更新された時にtabuを解除するか。falseなら解除しない",
+    "time_up": "反復の先頭ごとに呼ぶ停止判定。true を返したら BudgetExhausted で止める。空なら判定しない（#542）"
   },
-  "補足": ["既定値は暫定の設定で、Issueの確定値ではない（実装時点の既定値）"]
+  "補足": [
+    "既定値は暫定の設定で、Issueの確定値ではない（実装時点の既定値。暫定値 #542）",
+    "評価済みの候補だけで進む反復は評価関数を呼ばないため、time_up で時間上限を確かめる（#542）"
+  ]
 }
 */
 struct TabuConfig {
@@ -32,6 +36,8 @@ struct TabuConfig {
     std::size_t tenure = 5;
     std::size_t max_iterations = 64;
     bool aspiration_on_best_update = true;
+    // 反復の先頭で呼ぶ停止判定（空なら判定しない）。時間上限の確認に使う（#542）
+    std::function<bool()> time_up{};
 };
 
 /*
@@ -95,6 +101,7 @@ struct TabuResult {
     "近傍の中で最も評価値が高い候補を選び、tabu列の末尾に加える（tenureを超えた古い項目は捨てる）",
     "全候補がtabuなら最も古いtabuを解除して近傍を作り直す",
     "新しい評価が最良値を更新したらaspiration_on_best_updateの時にtabuを全て解除する",
+    "反復の先頭で time_up を確かめ、真なら BudgetExhausted で止める（#542）",
     "反復上限に達するまで繰り返す"
   ],
   "引数": {
