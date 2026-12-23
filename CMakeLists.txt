@@ -1272,3 +1272,16 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_human_policy: 人間棋譜の Shougi man 向けに、棋力段階の振り分け・棋譜の採用判定・着手分布の正規化と温度・交差エントロピー・Top-k 選択・評価集計の純粋な計算を提供する。Core・NN・対局には依存しない], 依存: [なし（独立）] }
+add_library(kadoka_shogi_human_policy tools/human_policy/src/human_policy.cpp)
+
+target_include_directories(kadoka_shogi_human_policy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/human_policy/include)
+target_compile_features(kadoka_shogi_human_policy PUBLIC cxx_std_20)
+
+if(BUILD_TESTING)
+  # { 責務: [human_policy_test: 棋力段階の境界検査・棋譜の採用判定・分布の数値計算・Top-k 選択・評価集計を検証する], 依存: [kadoka_shogi_human_policy] }
+  add_executable(human_policy_test tests/human_policy_test.cpp)
+  target_link_libraries(human_policy_test PRIVATE kadoka_shogi_human_policy)
+  add_test(NAME human_policy_test COMMAND human_policy_test)
+endif()
