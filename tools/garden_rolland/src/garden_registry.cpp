@@ -66,4 +66,4 @@ std::vector<best::Participant> register_garden_participants(best::ParticipantReg
     return participants;
 }
 
-} // namespace kadoka::shogi::garden
+} /* namespace kadoka::shogi::garden */

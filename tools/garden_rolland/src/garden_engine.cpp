@@ -16,67 +16,76 @@ namespace kadoka::shogi::garden {
 
 namespace {
 
-// 千日手の判定に必要な最小の履歴数（同一局面 4 回には 13 局面が要る）
+/* 千日手の判定に必要な最小の履歴数（同一局面 4 回には 13 局面が要る） */
 constexpr std::size_t kMinHistoryForRepetition = 13;
 
-// 汎用 fallback（駒得）の重み。#349 の仮の値
+/* 汎用 fallback（駒得）の重み。#349 の既定値 */
 constexpr double kGeneralMaterialWeight = 0.1;
 
-// 仕掛け候補の評価の仮の値（#349）
+/* 仕掛け候補の評価の既定値（#349） */
 constexpr double kGateBaseWin = 0.5;
 constexpr double kGateWinPerPoint = 0.05;
 
-// 手待ちのボーナスと、仕掛けの時機に手待ちを減点する量（#349 の仮の値）
+/* 手待ちのボーナスと、仕掛けの時機に手待ちを減点する量（#349 の既定値） */
 constexpr double kWaitBonusWeight = 0.1;
 constexpr double kWaitPenaltyAtAttackTiming = 0.1;
 
-// 評価値を cp へ写す倍率（報告用）
+/* 評価値を cp へ写す倍率（報告用） */
 constexpr double kScoreToCp = 100.0;
 
-// {
-//   責務: [has_feature: 機能が有効かを判定する],
-//   引数: [features: 機能のビット], [feature: 調べる機能],
-//   戻り値: [有効なら true]
-// }
+/*
+{
+  "責務": { "has_feature": "機能が有効かを判定する" },
+  "引数": { "features": "機能のビット", "feature": "調べる機能" },
+  "戻り値": "有効なら true"
+}
+*/
 bool has_feature(std::uint32_t features, std::uint32_t feature) {
     return (features & feature) != 0;
 }
 
-// {
-//   責務: [general_value: 汎用の fallback の値（駒得）を返す],
-//   引数: [position: 指す前の局面], [move: 合法手],
-//   戻り値: [取る駒の価値を重み付けした値]
-// }
+/*
+{
+  "責務": { "general_value": "汎用の fallback の値（駒得）を返す" },
+  "引数": { "position": "指す前の局面", "move": "合法手" },
+  "戻り値": "取る駒の価値を重み付けした値"
+}
+*/
 double general_value(const Position& position, const Move& move) {
     return kGeneralMaterialWeight * static_cast<double>(material_gain(position, move));
 }
 
-// {
-//   責務: [gives_check_after: 指した後に相手へ王手が掛かるかを判定する],
-//   引数: [position: 指す前の局面], [move: 合法手], [me: 指す側],
-//   戻り値: [王手なら true]
-// }
+/*
+{
+  "責務": { "gives_check_after": "指した後に相手へ王手が掛かるかを判定する" },
+  "引数": { "position": "指す前の局面", "move": "合法手", "me": "指す側" },
+  "戻り値": "王手なら true"
+}
+*/
 bool gives_check_after(const Position& position, const Move& move, Color me) {
     const Color opponent = me == Color::Black ? Color::White : Color::Black;
     return is_in_check(position.after_move(move), opponent);
 }
 
-// {
-//   責務: [same_move: 2 つの合法手が同じかを判定する（Move に等値比較が無いため全フィールドを比べる）],
-//   引数: [lhs: 比較する一方の手], [rhs: 比較するもう一方の手],
-//   戻り値: [同じなら true]
-// }
+/*
+{
+  "責務": { "same_move": "2 つの合法手が同じかを判定する（Move に等値比較が無いため全フィールドを比べる）" },
+  "引数": { "lhs": "比較する一方の手", "rhs": "比較するもう一方の手" },
+  "戻り値": "同じなら true"
+}
+*/
 bool same_move(const Move& lhs, const Move& rhs) {
     return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
 }
 
-// {
-//   責務: [garden_value: 領域の評価（仕掛け・桂馬・角打ち・手待ち）を 1 手先で作る],
-//   処理: [有効な機能ごとに値を足す。定跡の深さは仕掛けの research_depth に入れる],
-//   引数: [position: 指す前の局面], [move: 合法手], [me: 指す側], [features: 機能],
-//   [wait: 最善の手待ち], [attack_timing: 仕掛けの時機か], [book: 定跡の枝（無ければ nullptr）],
-//   戻り値: [領域の評価]
-// }
+/*
+{
+  "責務": { "garden_value": "領域の評価（仕掛け・桂馬・角打ち・手待ち）を 1 手先で作る" },
+  "処理": ["有効な機能ごとに値を足す。定跡の深さは仕掛けの research_depth に入れる"],
+  "引数": { "position": "指す前の局面", "move": "合法手", "me": "指す側", "features": "機能", "wait": "最善の手待ち", "attack_timing": "仕掛けの時機か", "book": "定跡の枝（無ければ nullptr）" },
+  "戻り値": "領域の評価"
+}
+*/
 double garden_value(const Position& position, const Move& move, Color me, std::uint32_t features,
                     const std::optional<WaitEdge>& wait, bool attack_timing, const BookEntry* book) {
     double value = 0.0;
@@ -107,12 +116,14 @@ double garden_value(const Position& position, const Move& move, Color me, std::u
     return value;
 }
 
-// {
-//   責務: [candidate_repeats: 指した後の局面が Core の千日手判定に当たるかを調べる],
-//   処理: [履歴が足りなければ当たらないとする。足りれば履歴の末尾に指した後の局面を足して判定する],
-//   引数: [position: 指す前の局面], [history: 局面履歴（末尾は position）], [move: 合法手],
-//   戻り値: [千日手なら true]
-// }
+/*
+{
+  "責務": { "candidate_repeats": "指した後の局面が Core の千日手判定に当たるかを調べる" },
+  "処理": ["履歴が足りなければ当たらないとする。足りれば履歴の末尾に指した後の局面を足して判定する"],
+  "引数": { "position": "指す前の局面", "history": "局面履歴（末尾は position）", "move": "合法手" },
+  "戻り値": "千日手なら true"
+}
+*/
 bool candidate_repeats(const Position& position, std::span<const Position> history, const Move& move) {
     if (history.size() + 1 < kMinHistoryForRepetition) {
         return false;
@@ -122,7 +133,7 @@ bool candidate_repeats(const Position& position, std::span<const Position> histo
     return adjudicate_repetition(chain).status != RepetitionStatus::None;
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -316,7 +327,7 @@ SearchResult GardenRollandEngine::search_core(const Position& position, std::spa
     const std::uint32_t features = config_.features;
     const Color me = position.side_to_move();
 
-    // 定跡の枝が確からしければ、既知の最善手を指す（新手に変えない）
+    /* 定跡の枝が確からしければ、既知の最善手を指す（新手に変えない） */
     const BookEntry* book_entry = nullptr;
     if (has_feature(features, kFeatureTheoryBook) && book_) {
         book_entry = book_->find(position.to_sfen());
@@ -331,14 +342,14 @@ SearchResult GardenRollandEngine::search_core(const Position& position, std::spa
         }
     }
 
-    // 領域の信頼度。領域の機能が無ければ 1（fallback へ移らない）
+    /* 領域の信頼度。領域の機能が無ければ 1（fallback へ移らない） */
     const double confidence =
         has_feature(features, kFeatureTerritory) ? territory_confidence(territory_features(position, me)) : 1.0;
     const bool cancelled = cancel_requested();
     const bool exit_territory = has_feature(features, kFeatureTerritory) && confidence < config_.territory_threshold;
     const bool use_garden = !cancelled && !exit_territory;
 
-    // 手待ちと仕掛けの時機は局面ごとに 1 回だけ作る
+    /* 手待ちと仕掛けの時機は局面ごとに 1 回だけ作る */
     const std::vector<WaitEdge> waits = waiting_move_graph(position, legal, me);
     const std::optional<WaitEdge> wait = best_wait(waits);
     const bool attack_timing = tempo_state(position, legal, me).desired_attack_timing;
@@ -360,7 +371,7 @@ SearchResult GardenRollandEngine::search_core(const Position& position, std::spa
         candidates.push_back(Candidate{move, move_to_usi(move), score, candidate_repeats(position, history, move)});
     }
 
-    // 千日手でない手を優先し、同点は USI の文字列の小さい方を選ぶ
+    /* 千日手でない手を優先し、同点は USI の文字列の小さい方を選ぶ */
     std::optional<std::size_t> best;
     bool any_clean = false;
     for (const Candidate& candidate : candidates) {
@@ -393,4 +404,4 @@ SearchResult GardenRollandEngine::search_core(const Position& position, std::spa
     return result;
 }
 
-} // namespace kadoka::shogi::garden
+} /* namespace kadoka::shogi::garden */

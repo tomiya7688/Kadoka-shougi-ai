@@ -2,7 +2,7 @@
 
 - 目的: 角換わり腰掛け銀の局所最強を目指す公式 AI の v1 の実装範囲と、未達の理由を示します。
 - 状態: v1 実装（一部。完了条件は未達を含む）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 - Issue: [#349](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/349)
 
 ## 要約
@@ -32,14 +32,14 @@ CMake は `kadoka_shogi_garden_rolland` の静的ライブラリを追加し、C
 
 - 領域特徴（`TerritoryFeatures`）は、角交換（両者の持ち駒に角）、腰掛け銀の枠（先手視点の中央 4-6 筋・自陣 3 段）にある自分の銀の数（上限 2）、▲4八金（後手は 6二）、▲2九飛（後手は 8一）の 4 点です。
 - 信頼度は、角交換 0.35、銀 0.25 の比例配分、金 0.2、飛車 0.2 の和を [0,1] に丸めたものです。
-- 信頼度が `territory_threshold`（0.3、#349 の仮の値）を下回ると、汎用の fallback（駒得、同点は USI の小さい方）を指します。
+- 信頼度が `territory_threshold`（0.3、#349 の既定値）を下回ると、汎用の fallback（駒得、同点は USI の小さい方）を指します。
 - 領域の機能が無い Pure/Reference では信頼度を 1 とし、fallback へ移りません。
 
 ## 評価の式
 
 | 項目 | 関数 | 式（v1） |
 | --- | --- | --- |
-| 手待ち | `waiting_move_graph` `best_wait` | 玉・端歩のコスト 1、金銀 2、飛車 2.5（#349 の仮の値）。最小コストを BestWait とする |
+| 手待ち | `waiting_move_graph` `best_wait` | 玉・端歩のコスト 1、金銀 2、飛車 2.5（#349 の既定値）。最小コストを BestWait とする |
 | 手番の状態 | `tempo_state` | 手数の偶奇、コスト 1 以下の手待ちの数、王手・取りの有無、仕掛けの時機 |
 | 角打ち | `bishop_drop_score` | 王手 0.5、長い斜め 0.25、中央の筋 0.25 の和 |
 | 桂馬の突撃 | `knight_launch_value` | attack_tempo + silver_pressure + bishop_synergy + rook_synergy + forced_response − knight_capture_risk − counterattack − premature |
@@ -54,14 +54,14 @@ Engine は、有効な機能の値を足して領域の評価とし、`confidenc
 ## 定跡と由来
 
 - `TheoryBook` は SFEN をキーに、既知の最善手（USI）、枝の確からしさ、定跡の深さ、飽和度、強い Engine の一致度、由来を保存します。
-- 確からしさが `book_min_confidence`（0.5、#349 の仮の値）以上なら、既知の最善手を指します。新手に変える処理はありません。
+- 確からしさが `book_min_confidence`（0.5、#349 の既定値）以上なら、既知の最善手を指します。新手に変える処理はありません。
 - 由来（`Provenance`）は、出典の棋譜 ID、主体、日付と対局名、出典種別、正確な手順が必須です。欠けると `add` が `invalid_argument` を投げます。
 - 区分（`DatasetBucket`）は Issue #349 の 19 節の 15 区分です。`bucket_counts` で偏りを確かめられます。
 
 ## 昇格判定
 
 - `specialist_elo_delta` は専門 AI と同 base の汎用 AI のレートの差です。
-- `promotion_gate_passes` は、差が正で、対局数が必要数以上なら満たします。必要数は呼び出し側が渡し、試験では 200 を使います（#349 の仮の値）。
+- `promotion_gate_passes` は、差が正で、対局数が必要数以上なら満たします。必要数は呼び出し側が渡し、試験では 200 を使います（#349 の既定値）。
 - 測定は未実施です。値の根拠はありません。
 
 ## Pure/Reference
@@ -75,11 +75,11 @@ Engine は、有効な機能の値を足して領域の評価とし、`confidenc
 | `pure_koshikakegin_attack_gate_v1` | 仕掛け |
 | `pure_research_frontier_v1` | 定跡（frontier） |
 
-本体の Registry ID は `garden_rolland` です（#349 の仮の値）。
+本体の Registry ID は `garden_rolland` です（#349 の既定値）。
 
 ## 退けた案
 
-- 腰掛け銀の枠と ▲4八金 などの升を、棋譜の統計から求める案は退けました。統計のための棋譜が無いためです。仮の固定の升にしました（#349）。
+- 腰掛け銀の枠と ▲4八金 などの升を、棋譜の統計から求める案は退けました。統計のための棋譜が無いためです。既定の升にしました（#349）。
 - 手待ちの詳細な探索（rollout や深い探索）は退けました。1 手先の式で、予算の比較を公平にするための単純な基準を先に作るためです。
 - 定跡を使わずに新手を探す案は退けました。Issue の「既知の最善手が良ければそれを指す」に反するためです。
 - 桂馬の突撃のうち、取られる危険と反撃は 1 手先では計算しません（0 とする）。計算には 2 手以上の読みが要るためです。
@@ -88,32 +88,46 @@ Engine は、有効な機能の値を足して領域の評価とし、`confidenc
 
 | 完了条件 | 状態 | 理由・内容 |
 | --- | --- | --- |
-| Floating Garden Territory | 一部 | 特徴と信頼度と fallback を実装。枠・升・重みは仮の定義（#349） |
+| Floating Garden Territory | 一部 | 特徴と信頼度と fallback を実装。枠・升・重みは既定の定義（#349） |
 | modern theory ingestion | 未達 | 取り込み元の棋譜がリポジトリに無いため。定跡の受け口（`TheoryBook`）のみ |
 | Tempo Geometry | 一部 | 状態の作成と、手待ちの減点。手番の順番の深い評価は未実装 |
-| Waiting Move Graph | 一部 | 分類・コスト・BestWait を実装。手待ちの構造コストは仮の値（#349） |
+| Waiting Move Graph | 一部 | 分類・コスト・BestWait を実装。手待ちの構造コストは既定値（#349） |
 | Attack Gate | 一部 | GateValue と候補判定を実装。pwin は 1 手先の近似 |
 | BishopDropGraph | 一部 | 1 手先の角打ちの値のみ。盤上の潜在配置の全体グラフは未実装 |
 | KnightLaunchValue | 一部 | 式を実装。取られる危険と反撃は 1 手先で未計算（0）|
 | Research Frontier | 一部 | 定跡の指標の式のみ。定跡の本体が無い |
 | PreparationAsymmetry | 一部 | 式のみ。相手の研究の深さの推定の入力元が無い |
-| Branch Saturation | 一部 | 優先度の式と `branch_saturation` の受け口のみ。飽和度の算出は未実装 |
-| anti-specialist population | 未達 | 相手群の対局が要るため（同 compute の対局が未実施） |
+| Branch Saturation | 一部 | 優先度の式と `branch_saturation` の受け口、研究済みの子と合法な子の比 `branch_saturation_ratio` を実装。定跡木からの子の集計は未実装（依存: 定跡の取り込み） |
+| Garden State（4 節） | 一部 | 12 状態の値と名前を実装。局面から状態を判定する処理は未実装（依存: 手順の履歴と合法手の分類） |
+| anti-specialist population | 一部 | 相手の 11 種の値と名前を実装。相手群との対局は未実装（依存: 同 compute の対局） |
 | same-base benchmark | 未達 | 同 base の汎用 AI との同 compute 対局が未実施 |
 | Specialist Elo Delta promotion | 未達 | 式と判定関数のみ。測定が未実施 |
 | Pure/Reference | 実装済み | 6 種の個体を作り、Registry に登録。性能の評価は未実施 |
 | #323 visualization | 未達 | #323（GUI）に依存。外部依存のため未実装 |
 | #16 Expert integration | 未達 | #16 に依存。外部依存のため未実装 |
 
-## 仮の値（#349）
+## 既定値（#349）
 
-- 腰掛け銀の枠（4-6 筋・自陣 3 段）、▲4八金・▲2九飛の升、信頼度の重み（0.35・0.25・0.2・0.2）
-- 領域の閾値 0.3、定跡の閾値 0.5、定跡の深さの正規化 40 手
-- 手待ちのコスト（1・1・2・2.5）、角打ちの重み（0.5・0.25・0.25）、駒得の重み 0.1
+Issue #349 は数値を定めていないため、以下は既定値です。設定で変えられる初期値として扱い、実測後に見直します。
+
+- 腰掛け銀の枠（4-6 筋・自陣 3 段）、▲4八金・▲2九飛の升、信頼度の重み（0.35・0.25・0.2・0.2）（#349）
+- 領域の閾値 0.3、定跡の閾値 0.5、定跡の深さの正規化 40 手（#349）
+- 手待ちのコスト（1・1・2・2.5）、角打ちの重み（0.5・0.25・0.25）、駒得の重み 0.1（#349）
+- 昇格判定の必要な対局数 200（#349。試験で使う値であり、本番の値は測定後に定める）
+
+## 未実装（依存）
+
+- 取り込み: プロ棋譜・強い Engine による再解析の定跡の投入（未実装（依存: 取り込み元の棋譜データと再解析の手順。#349 の modern theory ingestion））
+- 定跡木の集計: 枝の飽和度と frontier の本体（未実装（依存: 定跡の取り込み））
+- 局面の段階の判定: Garden State の判定（未実装（依存: 手順の履歴と合法手の分類。#217 の Core 履歴））
+- 相手群: anti-specialist population と same-base benchmark の対局（未実装（依存: 同 compute の対局の実行基盤））
+- 昇格の測定: Specialist Elo Delta の実測（未実装（依存: 上記の対局））
+- 表示: #323 visualization（未実装（依存: #323））
+- 統合: #16 Expert integration（未実装（依存: #16））
 
 ## 検証
 
-- `garden_rolland_test`（CTest）: 先後の写し、領域の特徴と信頼度、手待ち・手番・角打ち、桂馬・仕掛けの式、定跡の由来拒否と既知の最善手の優先、領域外の fallback、中断、終局、履歴の不一致、Pure と Registry の一意性、式と昇格判定を検査します。
+- `garden_rolland_test`（CTest）: 先後の写し、領域の特徴と信頼度、手待ち・手番・角打ち、桂馬・仕掛けの式、定跡の由来拒否と既知の最善手の優先、領域外の fallback、中断、終局、履歴の不一致、Pure と Registry の一意性、式と昇格判定、段階と相手の名前、飽和度の比を検査します。
 - 変更ファイルは `check_json_comments.py --files` で検査します。
 
 ## 関連

@@ -43,4 +43,4 @@ namespace kadoka::shogi::garden {
 std::vector<best::Participant> register_garden_participants(best::ParticipantRegistry& registry,
                                                             const GardenEngineConfig& config = {});
 
-} // namespace kadoka::shogi::garden
+} /* namespace kadoka::shogi::garden */

@@ -13,17 +13,17 @@
 
 namespace kadoka::shogi::garden {
 
-// Registry 上の識別子。Issue #349 の個体 ID として仮に固定する（#349）。
+/* Registry 上の識別子。Issue #349 の個体 ID として固定する（#349）。 */
 inline constexpr std::string_view kGardenRegistryId = "garden_rolland";
 
 /*
 {
   "責務": { "TerritoryFeatures": "角換わり腰掛け銀の領域に入っているかを示す局面の特徴を保持する" },
   "フィールド": {
-    "angle_exchanged": "両者が持ち駒に角を持つ（角交換直後）なら true（#349 仮の定義）",
-    "formation_silvers": "自分の銀のうち腰掛け銀の枠（中央 4-6 筋・自陣側の 3 段）にある数。0 から 2 に丸める（#349 仮）",
-    "gold_placed": "▲4八金 / △6二金 に相当する位置に自分の金があれば true（#349 仮）",
-    "rook_placed": "▲2九飛 / △8一飛 に相当する位置に自分の飛車があれば true（#349 仮）",
+    "angle_exchanged": "両者が持ち駒に角を持つ（角交換直後）なら true（#349 既定の定義）",
+    "formation_silvers": "自分の銀のうち腰掛け銀の枠（中央 4-6 筋・自陣側の 3 段）にある数。0 から 2 に丸める（#349 既定値）",
+    "gold_placed": "▲4八金 / △6二金 に相当する位置に自分の金があれば true（#349 既定値）",
+    "rook_placed": "▲2九飛 / △8一飛 に相当する位置に自分の飛車があれば true（#349 既定値）",
     "ply": "局面の手数（参照用。信頼度の計算には使わない）"
   }
 }
@@ -80,7 +80,7 @@ enum class WaitKind : std::uint8_t {
   "フィールド": {
     "move": "合法手",
     "kind": "手待ちの種類",
-    "cost": "構造コスト。小さいほど望ましい（#349 仮の値）"
+    "cost": "構造コスト。小さいほど望ましい（#349 既定値）"
   }
 }
 */
@@ -247,6 +247,90 @@ enum class DatasetBucket : std::uint8_t {
 
 /*
 {
+  "責務": { "GardenState": "空中庭園の局面の段階（Issue #349 の 4 節の状態）を表す。状態の判定は未実装（依存: 手順の履歴と合法手の分類）" },
+  "値": {
+    "Foundation": "FOUNDATION（角交換直後）",
+    "Terrace": "TERRACE（腰掛け銀の形成）",
+    "FloatingGarden": "FLOATING_GARDEN（現代定跡形の完成）",
+    "TempoDance": "TEMPO_DANCE（手待ち・一手ずらし）",
+    "GateSelection": "GATE_SELECTION（仕掛け口の選択）",
+    "Bloom": "BLOOM（▲4五桂等の戦端）",
+    "AirBattle": "AIR_BATTLE（持ち駒を含む中盤戦）",
+    "CollapseLine": "COLLAPSE_LINE（tactical branch）",
+    "Replant": "REPLANT（仕掛けの延期・組み替え）",
+    "DeepGarden": "DEEP_GARDEN（定跡の末端以降）",
+    "Descendant": "DESCENDANT（派生の局面）",
+    "Outside": "OUTSIDE（領域の外）"
+  }
+}
+*/
+enum class GardenState : std::uint8_t {
+    Foundation,
+    Terrace,
+    FloatingGarden,
+    TempoDance,
+    GateSelection,
+    Bloom,
+    AirBattle,
+    CollapseLine,
+    Replant,
+    DeepGarden,
+    Descendant,
+    Outside,
+};
+
+/*
+{
+  "責務": { "garden_state_name": "局面の段階を Issue #349 の表記（大文字の名前）にする" },
+  "引数": { "state": "局面の段階" },
+  "戻り値": { "name": "保存用の名前。未知の値は UNKNOWN" }
+}
+*/
+[[nodiscard]] std::string_view garden_state_name(GardenState state);
+
+/*
+{
+  "責務": { "OpponentKind": "相手の集団（Issue #349 の 15 節 Anti-Specialist Population）の種類を表す。対局による比較は未実装（依存: 同 compute の対局）" },
+  "値": {
+    "SameSpecialist": "同じ腰掛け銀の専門 AI",
+    "StrongGeneralEngine": "強い汎用 AI",
+    "AntiBookDeviator": "定跡から外す指し手",
+    "EarlyHayakuriGin": "早繰り銀",
+    "BoginSwitch": "雁木への移行",
+    "UnusualKing": "玉の異形な配置",
+    "EarlyKnight": "早い 4 五桂",
+    "DelayedAttack": "仕掛けの延期",
+    "WaitingMoveSpecialist": "手待ちの専門",
+    "NoveltyGenerator": "新手の生成",
+    "ExternalStrongEngine": "許可された外部の強い Engine"
+  }
+}
+*/
+enum class OpponentKind : std::uint8_t {
+    SameSpecialist,
+    StrongGeneralEngine,
+    AntiBookDeviator,
+    EarlyHayakuriGin,
+    BoginSwitch,
+    UnusualKing,
+    EarlyKnight,
+    DelayedAttack,
+    WaitingMoveSpecialist,
+    NoveltyGenerator,
+    ExternalStrongEngine,
+};
+
+/*
+{
+  "責務": { "opponent_kind_name": "相手の種類を保存用の名前（大文字の名前）にする" },
+  "引数": { "kind": "相手の種類" },
+  "戻り値": { "name": "保存用の名前。未知の値は UNKNOWN" }
+}
+*/
+[[nodiscard]] std::string_view opponent_kind_name(OpponentKind kind);
+
+/*
+{
   "責務": { "Provenance": "局面 1 件の由来（出典・解析・研究の深さ）を保持する" },
   "フィールド": {
     "source_game": "出典の棋譜 ID。必須",
@@ -377,7 +461,7 @@ class TheoryBook {
   ],
   "引数": { "position": "局面", "me": "特徴を数える側" },
   "戻り値": { "features": "数えた特徴" },
-  "補足": ["枠と升の座標は #349 の仮の定義。実棋譜での検証は未達項目"]
+  "補足": ["枠と升の座標は #349 の既定の定義。実棋譜での検証は未達項目"]
 }
 */
 [[nodiscard]] TerritoryFeatures territory_features(const Position& position, Color me);
@@ -390,7 +474,7 @@ class TheoryBook {
     "合計を [0,1] に丸める"
   ],
   "引数": { "features": "領域の特徴" },
-  "戻り値": { "confidence": "信頼度 [0,1]。重みは #349 の仮の値" }
+  "戻り値": { "confidence": "信頼度 [0,1]。重みは #349 の既定値" }
 }
 */
 [[nodiscard]] double territory_confidence(const TerritoryFeatures& features);
@@ -410,7 +494,7 @@ class TheoryBook {
 
 /*
 {
-  "責務": { "wait_cost": "手待ちの種類ごとの構造コストを返す（#349 の仮の値）" },
+  "責務": { "wait_cost": "手待ちの種類ごとの構造コストを返す（#349 の既定値）" },
   "引数": { "kind": "手待ちの種類" },
   "戻り値": { "cost": "玉・端歩は 1、金銀は 2、飛車は 2.5。手待ちでなければ 0" }
 }
@@ -483,7 +567,7 @@ class TheoryBook {
   "処理": [
     "KnightLaunchValue = attack_tempo + silver_pressure + bishop_synergy + rook_synergy + forced_response",
     "  - knight_capture_risk - counterattack - premature を引く",
-    "ただし各項の重みは 1（式どおり）。#349 の仮の値"
+    "ただし各項の重みは 1（式どおり）。#349 の既定値"
   ],
   "引数": { "inputs": "入力" },
   "戻り値": { "value": "桂馬の突撃の値" }
@@ -556,10 +640,24 @@ class TheoryBook {
   ],
   "引数": { "entry": "定跡。無ければ nullptr" },
   "戻り値": { "frontier": "研究の深さの値" },
-  "補足": ["40 手は定跡の深さの正規化の仮の値（#349）"]
+  "補足": ["40 手は定跡の深さの正規化の既定値（#349）"]
 }
 */
 [[nodiscard]] double research_frontier(const BookEntry* entry);
+
+/*
+{
+  "責務": { "branch_saturation_ratio": "枝の飽和度（Branch Saturation）を、研究済みの子の数と合法な子の数の比で返す（本 v1 の定義）" },
+  "処理": [
+    "合法な子が 0 なら 0 を返す",
+    "研究済みの子の数を合法な子の数で割り、[0,1] に丸める"
+  ],
+  "引数": { "explored": "定跡に登録された子の数", "legal": "局面の合法手の数（Core が生成したもの）" },
+  "戻り値": { "saturation": "飽和度 [0,1]" },
+  "補足": ["子の集計（定跡の木の走査）は未実装（依存: 定跡の取り込み）。定義は Issue #349 に無いため本 v1 の定義とする"]
+}
+*/
+[[nodiscard]] double branch_saturation_ratio(std::size_t explored, std::size_t legal);
 
 /*
 {
@@ -602,10 +700,10 @@ class TheoryBook {
 {
   "責務": { "promotion_gate_passes": "Specialist Elo Delta の昇格条件を満たすかを判定する" },
   "処理": ["差が正で、対局数が min_games 以上なら満たす"],
-  "引数": { "delta": "Specialist Elo Delta", "games": "対局数", "min_games": "必要な対局数（#349 の仮の値）" },
+  "引数": { "delta": "Specialist Elo Delta", "games": "対局数", "min_games": "必要な対局数（#349 の既定値）" },
   "戻り値": { "passes": "満たせば true" }
 }
 */
 [[nodiscard]] bool promotion_gate_passes(double delta, std::uint64_t games, std::uint64_t min_games);
 
-} // namespace kadoka::shogi::garden
+} /* namespace kadoka::shogi::garden */

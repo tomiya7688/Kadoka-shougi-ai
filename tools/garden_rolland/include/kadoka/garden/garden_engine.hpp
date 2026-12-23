@@ -12,7 +12,7 @@
 
 namespace kadoka::shogi::garden {
 
-// 機能の有無を表すビット。ablation（Pure/Reference）で使う
+/* 機能の有無を表すビット。ablation（Pure/Reference）で使う */
 inline constexpr std::uint32_t kFeatureTerritory = 1u << 0;
 inline constexpr std::uint32_t kFeatureTempo = 1u << 1;
 inline constexpr std::uint32_t kFeatureWaitingGraph = 1u << 2;
@@ -27,8 +27,8 @@ inline constexpr std::uint32_t kAllGardenFeatures = 0x7fu;
   "責務": { "GardenEngineConfig": "空中庭園ロールランドの機能の有無と閾値を保持する" },
   "フィールド": {
     "features": "有効にする機能のビットの和（kFeature* の OR）",
-    "territory_threshold": "この信頼度を下回ると汎用の fallback へ移る（#349 の仮の値）",
-    "book_min_confidence": "定跡の枝の確からしさがこの値以上なら既知の最善手を指す（#349 の仮の値）"
+    "territory_threshold": "この信頼度を下回ると汎用の fallback へ移る（#349 の既定値）",
+    "book_min_confidence": "定跡の枝の確からしさがこの値以上なら既知の最善手を指す（#349 の既定値）"
   },
   "補足": ["territory 機能が無い場合は信頼度を 1 として扱い、fallback に移らない"]
 }
@@ -92,7 +92,7 @@ enum class PureVariant : std::uint8_t {
   "フィールド": { "config_": "機能と閾値", "book_": "定跡（空でもよい）", "cancel_": "中断要求の旗" },
   "補足": [
     "時間切れや中断でも必ず合法手を返す",
-    "探索は 1 手先の評価だけで、深さの探索は行わない（#349 の仮の実装）"
+    "探索は 1 手先の評価だけで、深さの探索は行わない（#349 の既定の実装）"
   ]
 }
 */
@@ -206,4 +206,4 @@ class GardenRollandEngine final : public Engine {
     std::atomic<bool> cancel_{false};
 };
 
-} // namespace kadoka::shogi::garden
+} /* namespace kadoka::shogi::garden */

@@ -12,33 +12,33 @@ namespace kadoka::shogi::garden {
 
 namespace {
 
-// 腰掛け銀の枠（先手視点の中央 4-6 筋・自陣 3 段）の下限と上限。#349 の仮の値
+/* 腰掛け銀の枠（先手視点の中央 4-6 筋・自陣 3 段）の下限と上限。#349 の既定値 */
 constexpr std::uint8_t kFormationFileMin = 4;
 constexpr std::uint8_t kFormationFileMax = 6;
 constexpr std::uint8_t kFormationRankMin = 7;
 constexpr std::uint8_t kFormationRankMax = 9;
 
-// 信頼度の重み。#349 の仮の値
+/* 信頼度の重み。#349 の既定値 */
 constexpr double kAngleWeight = 0.35;
 constexpr double kSilverWeight = 0.25;
 constexpr double kGoldWeight = 0.2;
 constexpr double kRookWeight = 0.2;
 
-// 手待ちの構造コスト。#349 の仮の値
+/* 手待ちの構造コスト。#349 の既定値 */
 constexpr double kKingWaitCost = 1.0;
 constexpr double kEdgePawnWaitCost = 1.0;
 constexpr double kSilverGoldWaitCost = 2.0;
 constexpr double kRookWaitCost = 2.5;
 
-// 仕掛けの値の重み。#349 の仮の値
+/* 仕掛けの値の重み。#349 の既定値 */
 constexpr double kBishopCheckValue = 0.5;
 constexpr double kBishopDiagonalValue = 0.25;
 constexpr double kBishopCentralValue = 0.25;
 
-// 定跡の深さの正規化の分母。#349 の仮の値
+/* 定跡の深さの正規化の分母。#349 の既定値 */
 constexpr double kTheoryDepthScale = 40.0;
 
-// 駒の価値（取った駒の評価用）。#349 の仮の値
+/* 駒の価値（取った駒の評価用）。#349 の既定値 */
 std::int32_t piece_value(PieceType type) {
     switch (type) {
     case PieceType::Pawn:
@@ -69,45 +69,53 @@ std::int32_t piece_value(PieceType type) {
     return 0;
 }
 
-// {
-//   責務: [clamp01: 値を [0,1] に丸める],
-//   引数: [value: 丸める値],
-//   戻り値: [丸めた値]
-// }
+/*
+{
+  "責務": { "clamp01": "値を [0,1] に丸める" },
+  "引数": { "value": "丸める値" },
+  "戻り値": "丸めた値"
+}
+*/
 double clamp01(double value) {
     return std::clamp(value, 0.0, 1.0);
 }
 
-// {
-//   責務: [in_formation_box: 先手視点の升が腰掛け銀の枠の中かを判定する],
-//   引数: [square: 先手視点の升],
-//   戻り値: [枠の中なら true]
-// }
+/*
+{
+  "責務": { "in_formation_box": "先手視点の升が腰掛け銀の枠の中かを判定する" },
+  "引数": { "square": "先手視点の升" },
+  "戻り値": "枠の中なら true"
+}
+*/
 bool in_formation_box(Square square) {
     return square.file >= kFormationFileMin && square.file <= kFormationFileMax && square.rank >= kFormationRankMin &&
            square.rank <= kFormationRankMax;
 }
 
-// {
-//   責務: [piece_at_me: 升の駒が me の駒で、その種類かを判定する],
-//   引数: [position: 局面], [square: 升], [me: 駒の持ち主], [type: 駒の種類],
-//   戻り値: [一致すれば true]
-// }
+/*
+{
+  "責務": { "piece_at_me": "升の駒が me の駒で、その種類かを判定する" },
+  "引数": { "position": "局面", "square": "升", "me": "駒の持ち主", "type": "駒の種類" },
+  "戻り値": "一致すれば true"
+}
+*/
 bool is_own_piece(const Position& position, Square square, Color me, PieceType type) {
     const Piece& piece = position.at(square);
     return piece.type == type && piece.color == me;
 }
 
-// {
-//   責務: [is_drop_or_capture_or_promotion: 合法手が打ち・取り・成りのいずれかかを判定する],
-//   引数: [position: 指す前の局面], [move: 合法手],
-//   戻り値: [いずれかなら true]
-// }
+/*
+{
+  "責務": { "is_drop_or_capture_or_promotion": "合法手が打ち・取り・成りのいずれかかを判定する" },
+  "引数": { "position": "指す前の局面", "move": "合法手" },
+  "戻り値": "いずれかなら true"
+}
+*/
 bool is_drop_or_capture_or_promotion(const Position& position, const Move& move) {
     return move.is_drop() || move.promote || !position.at(move.to).empty();
 }
 
-} // namespace
+} /* namespace */
 
 /*
 {
@@ -150,6 +158,78 @@ std::string_view dataset_bucket_name(DatasetBucket bucket) {
         return "DESCENDANT";
     }
     return "unknown";
+}
+
+/*
+{
+  "責務": { "garden_state_name": "局面の段階を Issue #349 の表記（大文字の名前）にする" },
+  "引数": { "state": "局面の段階" },
+  "戻り値": { "name": "保存用の名前。未知の値は UNKNOWN" }
+}
+*/
+std::string_view garden_state_name(GardenState state) {
+    switch (state) {
+    case GardenState::Foundation:
+        return "FOUNDATION";
+    case GardenState::Terrace:
+        return "TERRACE";
+    case GardenState::FloatingGarden:
+        return "FLOATING_GARDEN";
+    case GardenState::TempoDance:
+        return "TEMPO_DANCE";
+    case GardenState::GateSelection:
+        return "GATE_SELECTION";
+    case GardenState::Bloom:
+        return "BLOOM";
+    case GardenState::AirBattle:
+        return "AIR_BATTLE";
+    case GardenState::CollapseLine:
+        return "COLLAPSE_LINE";
+    case GardenState::Replant:
+        return "REPLANT";
+    case GardenState::DeepGarden:
+        return "DEEP_GARDEN";
+    case GardenState::Descendant:
+        return "DESCENDANT";
+    case GardenState::Outside:
+        return "OUTSIDE";
+    }
+    return "UNKNOWN";
+}
+
+/*
+{
+  "責務": { "opponent_kind_name": "相手の種類を保存用の名前（大文字の名前）にする" },
+  "引数": { "kind": "相手の種類" },
+  "戻り値": { "name": "保存用の名前。未知の値は UNKNOWN" }
+}
+*/
+std::string_view opponent_kind_name(OpponentKind kind) {
+    switch (kind) {
+    case OpponentKind::SameSpecialist:
+        return "SAME_SPECIALIST";
+    case OpponentKind::StrongGeneralEngine:
+        return "STRONG_GENERAL_ENGINE";
+    case OpponentKind::AntiBookDeviator:
+        return "ANTI_BOOK_DEVIATOR";
+    case OpponentKind::EarlyHayakuriGin:
+        return "EARLY_HAYAKURI_GIN";
+    case OpponentKind::BoginSwitch:
+        return "BOGIN_SWITCH";
+    case OpponentKind::UnusualKing:
+        return "UNUSUAL_KING";
+    case OpponentKind::EarlyKnight:
+        return "EARLY_KNIGHT";
+    case OpponentKind::DelayedAttack:
+        return "DELAYED_ATTACK";
+    case OpponentKind::WaitingMoveSpecialist:
+        return "WAITING_MOVE_SPECIALIST";
+    case OpponentKind::NoveltyGenerator:
+        return "NOVELTY_GENERATOR";
+    case OpponentKind::ExternalStrongEngine:
+        return "EXTERNAL_STRONG_ENGINE";
+    }
+    return "UNKNOWN";
 }
 
 /*
@@ -275,7 +355,7 @@ TerritoryFeatures territory_features(const Position& position, Color me) {
     "合計を [0,1] に丸める"
   ],
   "引数": { "features": "領域の特徴" },
-  "戻り値": { "confidence": "信頼度 [0,1]。重みは #349 の仮の値" }
+  "戻り値": { "confidence": "信頼度 [0,1]。重みは #349 の既定値" }
 }
 */
 double territory_confidence(const TerritoryFeatures& features) {
@@ -329,7 +409,7 @@ WaitKind wait_kind(const Position& position, const Move& move, Color me) {
 
 /*
 {
-  "責務": { "wait_cost": "手待ちの種類ごとの構造コストを返す（#349 の仮の値）" },
+  "責務": { "wait_cost": "手待ちの種類ごとの構造コストを返す（#349 の既定値）" },
   "引数": { "kind": "手待ちの種類" },
   "戻り値": { "cost": "玉・端歩は 1、金銀は 2、飛車は 2.5。手待ちでなければ 0" }
 }
@@ -476,7 +556,7 @@ double bishop_drop_score(const Position& position, const Move& move, Color me) {
   "処理": [
     "KnightLaunchValue = attack_tempo + silver_pressure + bishop_synergy + rook_synergy + forced_response",
     "  - knight_capture_risk - counterattack - premature を引く",
-    "ただし各項の重みは 1（式どおり）。#349 の仮の値"
+    "ただし各項の重みは 1（式どおり）。#349 の既定値"
   ],
   "引数": { "inputs": "入力" },
   "戻り値": { "value": "桂馬の突撃の値" }
@@ -604,6 +684,24 @@ double research_frontier(const BookEntry* entry) {
 
 /*
 {
+  "責務": { "branch_saturation_ratio": "枝の飽和度を、研究済みの子の数と合法な子の数の比で返す（本 v1 の定義）" },
+  "処理": [
+    "合法な子が 0 なら 0 を返す",
+    "研究済みの子の数を合法な子の数で割り、[0,1] に丸める"
+  ],
+  "引数": { "explored": "定跡に登録された子の数", "legal": "局面の合法手の数（Core が生成したもの）" },
+  "戻り値": { "saturation": "飽和度 [0,1]" }
+}
+*/
+double branch_saturation_ratio(std::size_t explored, std::size_t legal) {
+    if (legal == 0) {
+        return 0.0;
+    }
+    return clamp01(static_cast<double>(explored) / static_cast<double>(legal));
+}
+
+/*
+{
   "責務": { "preparation_asymmetry": "自分と相手の研究の深さの差（PreparationAsymmetry）を返す" },
   "引数": { "own_depth": "自分の研究の深さ", "opponent_depth": "相手の推定の研究の深さ" },
   "戻り値": { "asymmetry": "own_depth - opponent_depth" }
@@ -652,7 +750,7 @@ double specialist_elo_delta(double specialist, double general) {
 {
   "責務": { "promotion_gate_passes": "Specialist Elo Delta の昇格条件を満たすかを判定する" },
   "処理": ["差が正で、対局数が min_games 以上なら満たす"],
-  "引数": { "delta": "Specialist Elo Delta", "games": "対局数", "min_games": "必要な対局数（#349 の仮の値）" },
+  "引数": { "delta": "Specialist Elo Delta", "games": "対局数", "min_games": "必要な対局数（#349 の既定値）" },
   "戻り値": { "passes": "満たせば true" }
 }
 */
@@ -660,4 +758,4 @@ bool promotion_gate_passes(double delta, std::uint64_t games, std::uint64_t min_
     return delta > 0.0 && games >= min_games;
 }
 
-} // namespace kadoka::shogi::garden
+} /* namespace kadoka::shogi::garden */
