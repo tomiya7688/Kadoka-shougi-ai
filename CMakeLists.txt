@@ -1228,6 +1228,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_rom_test COMMAND kadoka_rom_test)
 endif()
 
+# { 責務: [kadoka_shogi_tsumero: 必至・詰めろの有限深さ全幅探索（証明結果のみ、反例の受けの記録、ノード上限つき）を、Core 非依存の純粋な型と関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_tsumero tools/tsumero/src/mate_threat.cpp)
+
+target_include_directories(kadoka_shogi_tsumero PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tsumero/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tsumero_mate_threat_test: 必至・詰めろの証明、反例の受け、想定手番と合法遷移の区別、ノード上限の unknown、循環の終了、不正引数を検証する], 依存: [kadoka_shogi_tsumero] }
+  add_executable(kadoka_tsumero_mate_threat_test tests/tsumero_mate_threat_test.cpp)
+  target_link_libraries(kadoka_tsumero_mate_threat_test PRIVATE kadoka_shogi_tsumero)
+  add_test(NAME kadoka_tsumero_mate_threat_test COMMAND kadoka_tsumero_mate_threat_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
 target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
 # { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
