@@ -344,6 +344,15 @@ target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_finish_evaluator: 寄せ専用の証明状態と特徴量から候補手を選ぶ純粋なI/Fと選択関数を提供する（#193）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_finish_evaluator tools/finish_evaluator/src/finish_evaluator.cpp)
+
+add_dependencies(kadoka_shogi_finish_evaluator kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_finish_evaluator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/finish_evaluator/include)
+
+target_link_libraries(kadoka_shogi_finish_evaluator PUBLIC kadoka_shogi_core)
+
 # { 責務: [kadoka_shogi_bad_move_evaluator: 合法手ごとの badness / risk / collapse を返す交換可能な悪手評価I/Fと安全手選択helperを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_bad_move_evaluator tools/bad_move_evaluator/src/bad_move_evaluator.cpp)
 
@@ -457,6 +466,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
   target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
   add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
+
+  # { 責務: [kadoka_finish_evaluator_test: 証明優先・王手連発・非王手の寄せ・駒捨て・初期局面・同点・全unknown・不詰の除外を検証する], 依存: [kadoka_shogi_finish_evaluator] }
+  add_executable(kadoka_finish_evaluator_test tests/finish_evaluator_test.cpp)
+  target_link_libraries(kadoka_finish_evaluator_test PRIVATE kadoka_shogi_finish_evaluator)
+  add_test(NAME kadoka_finish_evaluator_test COMMAND kadoka_finish_evaluator_test)
 
   # { 責務: [bad_move_evaluator_test: 悪手評価の検証・安全手選択・least-bad fallback・参照評価器の決定性を検証する], 依存: [kadoka_shogi_bad_move_evaluator] }
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
