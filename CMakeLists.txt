@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_seismic: 震度レーダー v0 の純粋層（構造グラフ・固定 probe・有界な伝播・SeismicMap・断層線・震源）を、盤面から抽出済みの特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_seismic tools/seismic/src/seismic_radar.cpp)
+
+target_include_directories(kadoka_shogi_seismic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/seismic/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_seismic_radar_test: 震度レーダー v0 の範囲検査・固定 probe・有界な伝播の数値・SeismicMap の決定性と断層線・震源を検証する], 依存: [kadoka_shogi_seismic] }
+  add_executable(kadoka_seismic_radar_test tests/seismic_radar_test.cpp)
+  target_link_libraries(kadoka_seismic_radar_test PRIVATE kadoka_shogi_seismic)
+  add_test(NAME kadoka_seismic_radar_test COMMAND kadoka_seismic_radar_test)
+endif()
