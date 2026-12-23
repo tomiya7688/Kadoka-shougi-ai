@@ -1,0 +1,49 @@
+{
+  "schema": "kadoka.ai_technique_manifest",
+  "schema_version": 1,
+  "technique_id": "alpha_beta_search",
+  "version": "1.0.0",
+  "name": "αβ探索（反復深化）",
+  "summary": "交換可能な評価関数を使い、反復深化つきのαβ探索で手を選ぶ。学習は不要。",
+  "applicable_games": ["shogi"],
+  "information_type": "full_state",
+  "role": "searcher",
+  "layer": "search",
+  "training_required": false,
+  "training_cost": "none",
+  "inference_cost": "medium",
+  "stochasticity": "deterministic",
+  "confidence_support": false,
+  "checkpoint_support": false,
+  "variants": [
+    {"variant_id": "cpu_light", "device": "cpu", "weight": "light"},
+    {"variant_id": "cpu_heavy", "device": "cpu", "weight": "heavy"}
+  ],
+  "input_contract": {
+    "observation": "full_state",
+    "format": "AI Package の盤面状態と合法手"
+  },
+  "output_contract": {
+    "kind": "move",
+    "format": "合法手 1 手"
+  },
+  "strengths": [
+    "同じ入力と評価関数なら同じ手を返し、再現しやすい",
+    "深さを上げると読みの精度が上がる"
+  ],
+  "failure_modes": [
+    "評価関数の質に結果が強く依存する",
+    "深さを上げると思考時間が急に伸びる"
+  ],
+  "source": {
+    "project": "Kadoka",
+    "origin_doc": "doc/ai/tree/ALPHA_BETA_SEARCH_V1.md",
+    "license": "Apache-2.0"
+  },
+  "experiment_evidence": [],
+  "cross_game_review": {
+    "status": "not_started",
+    "reviewed_games": []
+  },
+  "adapter_capabilities": ["full_state", "legal_moves", "terminal_detection"]
+}

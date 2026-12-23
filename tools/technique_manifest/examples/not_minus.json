@@ -1,0 +1,48 @@
+{
+  "schema": "kadoka.ai_technique_manifest",
+  "schema_version": 1,
+  "technique_id": "not_minus",
+  "version": "1.0.0",
+  "name": "ノットマイナス",
+  "summary": "seed から決まる候補順で、評価値 0 以上の最初の手を見つけた時点で採用する選択器。",
+  "applicable_games": ["shogi"],
+  "information_type": "full_state",
+  "role": "move_selector",
+  "layer": "decision",
+  "training_required": false,
+  "training_cost": "none",
+  "inference_cost": "low",
+  "stochasticity": "seeded",
+  "confidence_support": false,
+  "checkpoint_support": false,
+  "variants": [
+    {"variant_id": "cpu_light", "device": "cpu", "weight": "light"}
+  ],
+  "input_contract": {
+    "observation": "full_state",
+    "format": "AI Package の盤面状態と合法手、評価関数の境界（Evaluator）"
+  },
+  "output_contract": {
+    "kind": "move",
+    "format": "合法手 1 手"
+  },
+  "strengths": [
+    "負けていない手が早く見つかれば、探索を大きく省ける",
+    "同じ seed なら候補順と結果が再現する"
+  ],
+  "failure_modes": [
+    "最善手ではなく、負けていない手を返すため強さの上限が低い",
+    "全候補が負の時は評価の最大手に頼る"
+  ],
+  "source": {
+    "project": "Kadoka",
+    "origin_doc": "doc/ai/tree/NOT_MINUS_V1.md",
+    "license": "Apache-2.0"
+  },
+  "experiment_evidence": [],
+  "cross_game_review": {
+    "status": "not_started",
+    "reviewed_games": []
+  },
+  "adapter_capabilities": ["full_state", "legal_moves", "terminal_detection", "seeded_random"]
+}
