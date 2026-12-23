@@ -629,7 +629,7 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_score_fusion tools/score_fusion/src/score_fusion.cpp)
+add_library(kadoka_shogi_score_fusion tools/score_fusion/src/score_fusion.cpp tools/score_fusion/src/candidate_fusion.cpp)
 
 target_include_directories(kadoka_shogi_score_fusion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/score_fusion/include)
 
@@ -638,6 +638,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_score_fusion_test tests/score_fusion_test.cpp)
   target_link_libraries(kadoka_score_fusion_test PRIVATE kadoka_shogi_score_fusion)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
+  # { 責務: [kadoka_candidate_fusion_test: 候補危険の統合（weighted・catastrophe-first）・欠損・信頼度・決定的な同点処理を検証する], 依存: [kadoka_shogi_score_fusion] }
+  add_executable(kadoka_candidate_fusion_test tests/candidate_fusion_test.cpp)
+  target_link_libraries(kadoka_candidate_fusion_test PRIVATE kadoka_shogi_score_fusion)
+  add_test(NAME kadoka_candidate_fusion_test COMMAND kadoka_candidate_fusion_test)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
