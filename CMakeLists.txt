@@ -476,6 +476,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_latent_option: 数手続く方針（オプション）の定義・選択・継続判定の純粋部分を提供する。選択規則は tree_strategy を再利用する], 依存: [kadoka_shogi_tree_strategy] }
+add_library(kadoka_shogi_latent_option tools/latent_option/src/latent_option.cpp)
+
+target_include_directories(kadoka_shogi_latent_option PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_option/include)
+target_link_libraries(kadoka_shogi_latent_option PUBLIC kadoka_shogi_tree_strategy)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_latent_option_test: 開始・終了・最大手数・方針の選択・不正入力を検証する], 依存: [kadoka_shogi_latent_option] }
+  add_executable(kadoka_latent_option_test tests/latent_option_test.cpp)
+  target_link_libraries(kadoka_latent_option_test PRIVATE kadoka_shogi_latent_option)
+  add_test(NAME kadoka_latent_option_test COMMAND kadoka_latent_option_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
