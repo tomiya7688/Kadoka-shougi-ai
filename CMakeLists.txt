@@ -837,6 +837,17 @@ if(BUILD_TESTING)
   add_test(NAME champion_gate_test COMMAND champion_gate_test)
 endif()
 
+# { 責務: [kadoka_shogi_model_soup: 複数checkpointの重み平均と統合候補の採用判定の純粋部分を提供する（Issue #251）], 依存: [] }
+add_library(kadoka_shogi_model_soup STATIC tools/model_soup/src/model_soup.cpp)
+target_include_directories(kadoka_shogi_model_soup PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/model_soup/include)
+target_compile_features(kadoka_shogi_model_soup PUBLIC cxx_std_20)
+
+if(BUILD_TESTING)
+  add_executable(model_soup_test tests/model_soup_test.cpp)
+  target_link_libraries(model_soup_test PRIVATE kadoka_shogi_model_soup)
+  add_test(NAME model_soup_test COMMAND model_soup_test)
+endif()
+
 # { 責務: [kadoka_shogi_official_runner: 公式モデル1世代のRunnerと、trainer_v1を使う学習フック（Issue #69）を提供する], 依存: [kadoka_shogi_champion_gate] [kadoka_shogi_json] [kadoka_shogi_trainer_v1] }
 add_library(kadoka_shogi_official_runner STATIC tools/official_runner/src/generation_runner.cpp
                                                 tools/official_runner/src/hooks.cpp)
