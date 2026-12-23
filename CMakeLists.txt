@@ -1272,3 +1272,17 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_music_ai: 棋譜を音（MoveEvent・NoteEvent）へ決定論的に写し、短い音列の楽曲評価が最大の手を選ぶ公式Pure部品を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_music_ai tools/music_ai/src/music_ai.cpp)
+
+target_include_directories(kadoka_shogi_music_ai
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/music_ai/include)
+
+target_link_libraries(kadoka_shogi_music_ai PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  add_executable(music_ai_test tests/music_ai_test.cpp)
+  target_link_libraries(music_ai_test PRIVATE kadoka_shogi_music_ai)
+  add_test(NAME music_ai_test COMMAND music_ai_test)
+endif()
