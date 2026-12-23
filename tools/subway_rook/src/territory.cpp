@@ -9,16 +9,16 @@ namespace kadoka::shogi::subway {
 
 namespace {
 
-// 仮の値（Issue #338）。affinity の重み。対局試験で変える時は設定 hash も変える
-constexpr int kUndergroundAffinity = 100;   // 仮の値 #338
-constexpr int kDescentAffinity = 50;        // 仮の値 #338
-constexpr int kReachAffinityPerSquare = 20; // 仮の値 #338
-constexpr int kReachAffinityCap = 4;        // 仮の値 #338
-constexpr int kBlockerAffinityPenalty = 10; // 仮の値 #338
-// 仮の値（Issue #338）。行き先の薄さの重み
-constexpr int kWeaknessDefenseTarget = 6;      // 仮の値 #338
-constexpr int kWeaknessPerMissingDefender = 2; // 仮の値 #338
-constexpr int kWeaknessEdgeBonus = 2;          // 仮の値 #338
+// 初期値（Issue #338）。affinity の重み。対局試験で変える時は設定 hash も変える
+constexpr int kUndergroundAffinity = 100;   // 初期値 #338
+constexpr int kDescentAffinity = 50;        // 初期値 #338
+constexpr int kReachAffinityPerSquare = 20; // 初期値 #338
+constexpr int kReachAffinityCap = 4;        // 初期値 #338
+constexpr int kBlockerAffinityPenalty = 10; // 初期値 #338
+// 初期値（Issue #338）。行き先の薄さの重み
+constexpr int kWeaknessDefenseTarget = 6;      // 初期値 #338
+constexpr int kWeaknessPerMissingDefender = 2; // 初期値 #338
+constexpr int kWeaknessEdgeBonus = 2;          // 初期値 #338
 
 /*
 {
@@ -81,7 +81,7 @@ std::optional<Square> find_rook(const Position& position, Color color) {
   "処理": [
     "手番側の成っていない飛車を探す。無ければ has_rook を偽にして返す",
     "最下段・降下路の空き・最下段の横の到達幅・自駒の数を数える",
-    "affinity_cp を 100*地下 + 50*降下路空き + 20*min(到達幅,4) - 10*自駒 で作り、0 未満は 0 にする（仮の値 #338）"
+    "affinity_cp を 100*地下 + 50*降下路空き + 20*min(到達幅,4) - 10*自駒 で作り、0 未満は 0 にする（初期値 #338）"
   ],
   "引数": {
     "position": "評価する局面（変更しない）",
@@ -155,7 +155,7 @@ TerritoryFeatures extract_territory(const Position& position, Color color) {
   "責務": { "destination_weakness": "相手陣の指定の筋の薄さを整数で返す（Destination Weakness Model）" },
   "処理": [
     "相手陣の3段と筋 file-1..file+1 の範囲で相手の駒数 defense を数える",
-    "weakness = 2*max(0, 6 - defense) + 端筋なら 2（仮の値 #338）"
+    "weakness = 2*max(0, 6 - defense) + 端筋なら 2（初期値 #338）"
   ],
   "引数": {
     "position": "評価する局面（変更しない）",

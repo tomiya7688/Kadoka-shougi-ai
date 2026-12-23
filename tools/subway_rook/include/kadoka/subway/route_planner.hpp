@@ -25,7 +25,7 @@ inline constexpr std::size_t kNoNode = std::numeric_limits<std::size_t>::max();
     "square": "升",
     "parent": "この升へ来る直前の節（根は kNoNode）",
     "cost": "根からの手数（降下 1 手 + 横移動の手数）",
-    "preparation": "降下路にある駒の数（整理が必要な駒。仮の値 #338）",
+    "preparation": "降下路にある駒の数（整理が必要な駒。初期値 #338）",
     "capture": "この升が敵駒の取り込みになるか"
   }
 }
@@ -66,7 +66,7 @@ struct TrackGraph {
 
 /*
 {
-  "責務": { "RouteWeights": "RouteScore の重みを保持する（仮の値。Issue #338）" },
+  "責務": { "RouteWeights": "RouteScore の重みを保持する（初期値。Issue #338）" },
   "フィールド": {
     "weakness": "行き先の薄さ（destination_weakness）の重み",
     "flexibility": "最下段で到達できる升の数の重み",
@@ -78,11 +78,11 @@ struct TrackGraph {
 }
 */
 struct RouteWeights {
-    int weakness{1};    // 仮の値 #338
-    int flexibility{2}; // 仮の値 #338
-    int surprise{1};    // 仮の値 #338
-    int tempo{10};      // 仮の値 #338
-    int blockage{10};   // 仮の値 #338
+    int weakness{1};    // 初期値 #338
+    int flexibility{2}; // 初期値 #338
+    int surprise{1};    // 初期値 #338
+    int tempo{10};      // 初期値 #338
+    int blockage{10};   // 初期値 #338
 };
 
 /*
@@ -96,7 +96,7 @@ struct RouteWeights {
     "surface_exit": "行き先から敵陣方向へ1手で出られるか",
     "preparation_moves": "降下路の整理に必要な駒の数",
     "estimated_tempo": "手数の見積り（降下 + 横移動 + 整理）",
-    "blockage_risk": "遮断の危険（仮の値 #338）",
+    "blockage_risk": "遮断の危険（初期値 #338）",
     "destination_weakness": "行き先の薄さ",
     "route_score": "RouteScore（整数）"
   }

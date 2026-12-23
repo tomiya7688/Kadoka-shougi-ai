@@ -8,9 +8,9 @@ namespace kadoka::shogi::subway {
 
 namespace {
 
-// 仮の値（Issue #338）。遮断の危険のうち、降下路の駒1つあたりの重み
-constexpr int kPreparationBlockage = 2; // 仮の値 #338
-// 仮の値（Issue #338）。路線の筋の「意外さ」の基準の筋（中央の5筋）
+// 初期値（Issue #338）。遮断の危険のうち、降下路の駒1つあたりの重み
+constexpr int kPreparationBlockage = 2; // 初期値 #338
+// 初期値（Issue #338）。路線の筋の「意外さ」の基準の筋（中央の5筋）
 constexpr int kCentralFile = 5;
 
 /*

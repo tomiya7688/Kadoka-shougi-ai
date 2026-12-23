@@ -1,6 +1,8 @@
 #undef NDEBUG
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/subway/anti_subway.hpp"
+#include "kadoka/subway/descendant.hpp"
 #include "kadoka/subway/route_planner.hpp"
 #include "kadoka/subway/subway_engine.hpp"
 #include "kadoka/subway/territory.hpp"
@@ -247,6 +249,56 @@ void test_registry_ids() {
     expect_throws([&] { registry.register_participant(territory); });
 }
 
+/*
+{
+  "責務": "路線から地下鉄由来の保存項目を作り、1行の文字列にすることを確かめる",
+  "処理": ["地下の段と行き先の筋を写す", "区分は Descendant", "文字列の形式が正しい", "不正な迂回回数と筋は拒否する"]
+}
+*/
+void test_descendant_record() {
+    const Position position = Position::from_sfen(kUndergroundSfen);
+    const std::vector<RookRoute> routes = plan_routes(position, Color::Black);
+    assert(!routes.empty());
+    const RookRoute& route = routes.front();
+
+    const DescendantRecord record = make_descendant_record(route, RailwayState::Descendant, true, 2);
+    assert(record.subway_origin && record.underground_rank == 9);
+    assert(record.destination_file == route.destination_file && record.surface_exit == route.surface_exit);
+    assert(record.reroute_count == 2 && record.bucket == DatasetBucket::Descendant);
+
+    const std::string expected = std::string("subway_origin=true;route=9-") + std::to_string(route.destination_file) +
+                                 ";surface_exit=" + (route.surface_exit ? "true" : "false") + ";reroute_count=2";
+    assert(format_descendant_record(record) == expected);
+
+    expect_throws([&] { static_cast<void>(make_descendant_record(route, RailwayState::Descendant, true, -1)); });
+    RookRoute bad = route;
+    bad.destination_file = 10;
+    expect_throws([&] { static_cast<void>(make_descendant_record(bad, RailwayState::Descendant, true, 0)); });
+}
+
+/*
+{
+  "責務": "降下路の封鎖と横移動の制限を静的に検出し、飛車が無い時は空を返すことを確かめる",
+  "処理": ["降下路が塞がれた局面は BlockBottomRank", "最下段で横に進めない局面は RestrictLateral", "経路が空いた局面は検出なし", "飛車が無い局面は空"]
+}
+*/
+void test_static_anti_subway() {
+    const TerritoryFeatures blocked = extract_territory(Position::from_sfen(kBlockedDescentSfen), Color::Black);
+    const std::vector<AntiSubwayFinding> blocked_findings = detect_static_anti_subway(blocked);
+    assert(blocked_findings.size() == 1);
+    assert(blocked_findings[0].tactic == AntiSubwayTactic::BlockBottomRank);
+    assert(blocked_findings[0].bucket == DatasetBucket::AntiSubway);
+
+    const TerritoryFeatures locked = extract_territory(Position::from_sfen(kBlockedLineSfen), Color::Black);
+    const std::vector<AntiSubwayFinding> locked_findings = detect_static_anti_subway(locked);
+    assert(locked_findings.size() == 1);
+    assert(locked_findings[0].tactic == AntiSubwayTactic::RestrictLateral);
+
+    const TerritoryFeatures open = extract_territory(Position::from_sfen(kUndergroundSfen), Color::Black);
+    assert(detect_static_anti_subway(open).empty());
+    assert(detect_static_anti_subway(extract_territory(Position::from_sfen(kNoRookSfen), Color::White)).empty());
+}
+
 } // namespace
 
 int main() {
@@ -259,5 +311,7 @@ int main() {
     test_destination_weakness();
     test_engine_legal_and_fallback();
     test_registry_ids();
+    test_descendant_record();
+    test_static_anti_subway();
     return 0;
 }

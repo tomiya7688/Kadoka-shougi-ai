@@ -162,7 +162,8 @@ target_link_libraries(
 
 # { 責務: [kadoka_shogi_subway_rook: 地下鉄言霊線の Subway Territory・Track Graph・Route Planner・安全床つき Engine を提供する（Issue #338）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_subway_rook tools/subway_rook/src/territory.cpp tools/subway_rook/src/route_planner.cpp
-                                     tools/subway_rook/src/subway_engine.cpp)
+                                     tools/subway_rook/src/subway_engine.cpp tools/subway_rook/src/descendant.cpp
+                                     tools/subway_rook/src/anti_subway.cpp)
 set_target_properties(kadoka_shogi_subway_rook PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_subway_rook kadoka_rule_check)

@@ -35,25 +35,25 @@ enum class SubwayVariant : std::uint8_t {
   "責務": { "SubwayOptions": "地下鉄言霊線の探索の設定を保持する" },
   "フィールド": {
     "variant": "版（統合または Route Planner だけ）",
-    "depth": "根手の評価に使う固定深さの minimax（search の depth_limit があればそれを使う）。仮の値 #338",
-    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限。仮の値 #338",
-    "route_bonus_cap_cp": "路線の加点の上限（cp）。仮の値 #338",
-    "route_score_divisor": "RouteScore を cp にする除数。仮の値 #338",
-    "affinity_cap_cp": "Territory の親和性の加点の上限（cp）。仮の値 #338",
-    "safety_margin_cp": "安全床。最善の評価からこの cp 以上下回る手は、路線の加点があっても選ばない。仮の値 #338",
+    "depth": "根手の評価に使う固定深さの minimax（search の depth_limit があればそれを使う）。初期値 #338",
+    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限。初期値 #338",
+    "route_bonus_cap_cp": "路線の加点の上限（cp）。初期値 #338",
+    "route_score_divisor": "RouteScore を cp にする除数。初期値 #338",
+    "affinity_cap_cp": "Territory の親和性の加点の上限（cp）。初期値 #338",
+    "safety_margin_cp": "安全床。最善の評価からこの cp 以上下回る手は、路線の加点があっても選ばない。初期値 #338",
     "weights": "RouteScore の重み"
   },
-  "補足": ["既定値は仮の値。変えた時は設定の hash も変わる"]
+  "補足": ["既定値は初期値。変えた時は設定の hash も変わる"]
 }
 */
 struct SubwayOptions {
     SubwayVariant variant{SubwayVariant::Territory};
-    int depth{2};                            // 仮の値 #338
-    std::int64_t default_node_limit{200000}; // 仮の値 #338
-    int route_bonus_cap_cp{100};             // 仮の値 #338
-    int route_score_divisor{10};             // 仮の値 #338
-    int affinity_cap_cp{50};                 // 仮の値 #338
-    int safety_margin_cp{150};               // 仮の値 #338
+    int depth{2};                            // 初期値 #338
+    std::int64_t default_node_limit{200000}; // 初期値 #338
+    int route_bonus_cap_cp{100};             // 初期値 #338
+    int route_score_divisor{10};             // 初期値 #338
+    int affinity_cap_cp{50};                 // 初期値 #338
+    int safety_margin_cp{150};               // 初期値 #338
     RouteWeights weights{};
 };
 

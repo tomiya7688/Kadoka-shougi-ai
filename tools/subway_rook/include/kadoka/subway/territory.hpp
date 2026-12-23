@@ -102,7 +102,7 @@ enum class DatasetBucket : std::uint8_t {
     "horizontal_reach": "最下段で左右に進める升数（空升と最初の駒まで。敵駒は終点に含む）",
     "own_blockers_on_home_rank": "最下段にある自分の駒の数（飛車を除く）",
     "rook_in_enemy_camp": "飛車が敵陣（相手の3段）にいるか",
-    "affinity_cp": "SubwayRookAffinity（整数。仮の値 #338）"
+    "affinity_cp": "SubwayRookAffinity（整数。初期値 #338）"
   },
   "補足": ["局面だけから決まる値のみを持つ。手順・履歴は持たない"]
 }
@@ -126,7 +126,7 @@ struct TerritoryFeatures {
   "処理": [
     "手番側の成っていない飛車を探す。無ければ has_rook を偽にして返す",
     "最下段・降下路の空き・最下段の横の到達幅・自駒の数を数える",
-    "affinity_cp を 100*地下 + 50*降下路空き + 20*min(到達幅,4) - 10*自駒 で作り、0 未満は 0 にする（仮の値 #338）"
+    "affinity_cp を 100*地下 + 50*降下路空き + 20*min(到達幅,4) - 10*自駒 で作り、0 未満は 0 にする（初期値 #338）"
   ],
   "引数": {
     "position": "評価する局面（変更しない）",
@@ -143,7 +143,7 @@ struct TerritoryFeatures {
   "責務": { "destination_weakness": "相手陣の指定の筋の薄さを整数で返す（Destination Weakness Model）" },
   "処理": [
     "相手陣の3段（先手側から見て1〜3段）と筋 file-1..file+1 の3×3の範囲で、相手の駒数 defense を数える",
-    "weakness = 2*max(0, 6 - defense) + （端筋 1 筋・9 筋なら 2）（仮の値 #338）"
+    "weakness = 2*max(0, 6 - defense) + （端筋 1 筋・9 筋なら 2）（初期値 #338）"
   ],
   "引数": {
     "position": "評価する局面（変更しない）",
