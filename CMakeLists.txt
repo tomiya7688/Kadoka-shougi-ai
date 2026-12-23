@@ -520,7 +520,17 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_rosary_insurance: 十字架のロザリオの保険評価（Coverage・Premium・UninsuredTail・InsuredScore）の純粋な数値計算・状態・検査を提供する（Issue #388）], 依存: [] }
+add_library(kadoka_shogi_rosary_insurance tools/rosary_insurance/src/rosary_insurance.cpp)
+
+target_include_directories(kadoka_shogi_rosary_insurance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rosary_insurance/include)
+
 if(BUILD_TESTING)
+  # { 責務: [kadoka_rosary_insurance_test: 復旧価値・多様性・偽の保険・CVaR・保険料・InsuredScore・予算・根手の選択・不正入力の拒否を検証する（Issue #388）], 依存: [kadoka_shogi_rosary_insurance] }
+  add_executable(kadoka_rosary_insurance_test tests/rosary_insurance_test.cpp)
+  target_link_libraries(kadoka_rosary_insurance_test PRIVATE kadoka_shogi_rosary_insurance)
+  add_test(NAME kadoka_rosary_insurance_test COMMAND kadoka_rosary_insurance_test)
+
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
