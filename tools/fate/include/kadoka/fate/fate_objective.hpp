@@ -28,7 +28,7 @@ namespace kadoka::fate {
   "責務": { "FateObjectiveConfig": "目的関数の数値と予算、安全床の設定を保持する" },
   "フィールド": {
     "destroy_epsilon": "DestroyCost の 0 除算を避ける小さな正の値",
-    "hypothesis_discount": "仮説の前提の信頼度に掛ける割引（0 以上 1 以下）。仮の値 #387 実測後に定義",
+    "hypothesis_discount": "未確定の前提の信頼度に掛ける割引（0 以上 1 以下）。仮の値 #387 実測後に定義",
     "use_strength_floor": "true なら安全床を使う。false（PURE 参照向け）では全候補を対象にする",
     "floor_margin_cp": "安全床の許容差（cp）。BaseScore が最良 BaseScore - この値以上の候補だけを安全とする。仮の値 #387 実測後に定義",
     "max_root_candidates": "評価する候補手の上限 N。base_score の高い順に選ぶ"
@@ -103,7 +103,7 @@ struct FateSelection {
     "2: 生き残った経路が1つも無い未来は消えたものとして扱う",
     "3: 前提ごとに Necessity（生き残った経路での含有割合の最大）・FutureDamage（value×confidence の和）・SharedDependency（依存する未来の数）を集計する",
     "4: 壊れた前提は 0、それ以外は Necessity×FutureDamage×SharedDependency×Confidence/(DestroyCost+epsilon) とする",
-    "5: 仮説の前提の Confidence には hypothesis_discount を掛ける"
+    "5: 未確定の前提の Confidence には hypothesis_discount を掛ける"
   ],
   "引数": {
     "graph": "予算内の FateGraph",

@@ -54,7 +54,7 @@ enum class FateNodeType {
 
 /*
 {
-  "責務": { "EvidenceLevel": "前提が仮説か証明済みかを表す。仮説の辺は信頼度を割り引いて扱う" }
+  "責務": { "EvidenceLevel": "前提が未確定か証明済みかを表す。未確定の辺は信頼度を割り引いて扱う" }
 }
 */
 enum class EvidenceLevel {
@@ -90,7 +90,7 @@ struct FutureEvent {
   "フィールド": {
     "key": "前提の識別子（空と重複は不可）",
     "type": "前提の種類",
-    "evidence": "仮説か証明済みか",
+    "evidence": "未確定か証明済みか",
     "confidence": "前提の確からしさ（0 以上 1 以下）",
     "destroy_cost": "こちらがこの前提を壊す費用（0 以上の有限値）"
   }
@@ -138,7 +138,7 @@ struct FateBuildInput {
   "フィールド": {
     "key": "前提の識別子",
     "type": "前提の種類",
-    "evidence": "仮説か証明済みか",
+    "evidence": "未確定か証明済みか",
     "confidence": "前提の確からしさ（入力のまま）",
     "destroy_cost": "こちらがこの前提を壊す費用（入力のまま）",
     "budget_excluded": "予算外なら true。予算外の前提は未来の成立条件には使うが、破壊の対象にはしない"

@@ -226,10 +226,10 @@ void test_alternative_route() {
 /*
 {
   "責務": {
-    "test_hypothesis_discount": "仮説の前提は信頼度を割り引かれ、証明済みより小さい得になることを検査する"
+    "test_hypothesis_discount": "未確定の前提は信頼度を割り引かれ、証明済みより小さい得になることを検査する"
   },
   "処理": [
-    "1: 仮説の前提 A を持つ未来を作る",
+    "1: 未確定の前提 A を持つ未来を作る",
     "2: 既定の割引で得が 1 になることを確認する",
     "3: 割引なしの設定で得が 2 になることを確認する"
   ],
@@ -249,7 +249,7 @@ void test_hypothesis_discount() {
     FateObjectiveConfig discounted = exact_config();
     const auto before_d = criticality_map(graph, {}, discounted);
     const double score_d = fate_break_score(graph, before_d, RootCandidate{"X", 0.0, {"A"}}, discounted);
-    check(near(score_d, 1.0), "仮説の割引後の得は 1");
+    check(near(score_d, 1.0), "未確定の割引後の得は 1");
 
     FateObjectiveConfig undiscounted = exact_config();
     undiscounted.hypothesis_discount = 1.0;

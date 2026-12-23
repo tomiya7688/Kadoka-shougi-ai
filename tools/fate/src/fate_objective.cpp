@@ -45,7 +45,7 @@ void validate_config(const FateObjectiveConfig& config) {
   },
   "処理": [
     "1: 証明済みならノードの confidence をそのまま返す",
-    "2: 仮説なら hypothesis_discount を掛けて返す"
+    "2: 未確定なら hypothesis_discount を掛けて返す"
   ],
   "引数": {
     "node": "対象の前提",
@@ -76,7 +76,7 @@ double confidence_of(const FateNode& node, const FateObjectiveConfig& config) {
     "2: 生き残った経路が1つも無い未来は消えたものとして扱う",
     "3: 前提ごとに Necessity（生き残った経路での含有割合の最大）・FutureDamage（value×confidence の和）・SharedDependency（依存する未来の数）を集計する",
     "4: 壊れた前提は 0、それ以外は Necessity×FutureDamage×SharedDependency×Confidence/(DestroyCost+epsilon) とする",
-    "5: 仮説の前提の Confidence には hypothesis_discount を掛ける"
+    "5: 未確定の前提の Confidence には hypothesis_discount を掛ける"
   ],
   "引数": {
     "graph": "予算内の FateGraph",

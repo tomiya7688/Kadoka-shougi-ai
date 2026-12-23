@@ -1262,7 +1262,7 @@ add_library(kadoka_shogi_fate tools/fate/src/fate_graph.cpp tools/fate/src/fate_
 target_include_directories(kadoka_shogi_fate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fate/include)
 
 if(BUILD_TESTING)
-  # { 責務: [fate_test: 共有依存・代替経路・仮説の割引・予算（前提数・線本数・候補数）・辺の割合・安全床・同点の扱い・空の候補・入力検証を検査する], 依存: [kadoka_shogi_fate] }
+  # { 責務: [fate_test: 共有依存・代替経路・未確定の割引・予算（前提数・線本数・候補数）・辺の割合・安全床・同点の扱い・空の候補・入力検証を検査する], 依存: [kadoka_shogi_fate] }
   add_executable(fate_test tests/fate_test.cpp)
   target_link_libraries(fate_test PRIVATE kadoka_shogi_fate)
   add_test(NAME fate_test COMMAND fate_test)
