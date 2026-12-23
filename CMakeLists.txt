@@ -423,6 +423,18 @@ add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/co
 target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/blame/include)
 target_link_libraries(kadoka_blame PUBLIC kadoka_shogi_bad_move_label)
 
+# { 責務: [kadoka_counterfactual: 指さなかった候補手の評価を重み付きで集計し、採用条件を満たす候補を学習材料へ変換する（探索による評価計算は含まない）], 依存: [] }
+add_library(kadoka_counterfactual tools/counterfactual/src/counterfactual_eval.cpp)
+
+target_include_directories(kadoka_counterfactual PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/counterfactual/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_counterfactual_test: 重みの式、重み付き集計、事後結果の非使用、不正入力の拒否、採用条件の境界と捨て件数を検証する], 依存: [kadoka_counterfactual] }
+  add_executable(kadoka_counterfactual_test tests/kadoka_counterfactual_test.cpp)
+  target_link_libraries(kadoka_counterfactual_test PRIVATE kadoka_counterfactual)
+  add_test(NAME kadoka_counterfactual_test COMMAND kadoka_counterfactual_test)
+endif()
+
 # { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
 add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
 
