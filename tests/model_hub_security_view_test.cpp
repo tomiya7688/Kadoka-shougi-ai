@@ -1,7 +1,9 @@
 #include "kadoka/model_registry/security_view.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <limits>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -337,6 +339,133 @@ int main() {
         const SecurityView view = build_security_view(make_valid_manifest(), report, make_full_profile());
         check(!report.passed() && !view.decision.allowed, "real hash mismatch denies the package");
         check(has_denial(view.decision, DenialCode::integrity_error), "real hash mismatch yields integrity_error");
+    }
+
+    /* 17. 信頼状態 blocked は trust_blocked で拒否し、最初の拒否理由になる */
+    {
+        const SecurityView view =
+            build_security_view(make_valid_manifest(), make_clean_report(), TrustLevel::blocked, make_full_profile());
+        check(!view.decision.allowed && view.verdict == CheckVerdict::deny, "blocked trust denies");
+        check(!view.decision.denials.empty() && view.decision.denials[0].code == DenialCode::trust_blocked,
+              "blocked trust is the first denial");
+    }
+
+    /* 17-b. official / verified / unverified は拒否に使わない */
+    {
+        const TrustLevel levels[] = {TrustLevel::official, TrustLevel::verified, TrustLevel::unverified};
+        bool all_allowed = true;
+        for (const TrustLevel level : levels) {
+            const SecurityView view =
+                build_security_view(make_valid_manifest(), make_clean_report(), level, make_full_profile());
+            all_allowed = all_allowed && view.decision.allowed && !has_denial(view.decision, DenialCode::trust_blocked);
+        }
+        check(all_allowed, "non-blocked trust levels do not deny");
+    }
+
+    /* 18. 確認つきの権限は restricted になり、許可扱いのまま総合判定に現れる */
+    {
+        UserSecurityProfile profile = make_full_profile();
+        profile.allowed_kinds = {PermissionKind::network};
+        profile.confirm_kinds = {PermissionKind::gpu};
+        const SecurityView view = build_security_view(make_valid_manifest(), make_clean_report(), profile);
+        check(view.decision.allowed, "confirm kind with a granted target is allowed");
+        check(view.verdict == CheckVerdict::restricted, "confirm kind makes the total verdict restricted");
+        check(has_denial(view.decision, DenialCode::permission_kind_not_allowed) == false,
+              "confirm kind is not treated as not allowed");
+        check(format_security_view(view).find("利用のたびに確認") != std::string::npos,
+              "restricted permission is shown as confirm");
+    }
+
+    /* 18-b. 確認つきの種類でも対象が一覧に無ければ拒否する */
+    {
+        ManifestPermissions manifest;
+        manifest.permissions = {{PermissionKind::network, "evil.example.net", "外部へ送信するため"}};
+        UserSecurityProfile profile = make_full_profile();
+        profile.allowed_kinds.clear();
+        profile.confirm_kinds = {PermissionKind::network};
+        const SecurityView view = build_security_view(manifest, make_clean_report(), profile);
+        check(has_denial(view.decision, DenialCode::permission_target_not_allowed),
+              "confirm kind still checks the target");
+        check(view.verdict == CheckVerdict::deny, "target denial gives deny verdict");
+    }
+
+    /* 19. 組み込みの方針（strict / standard / permissive）を利用者の許可一覧へ写す */
+    {
+        const UserSecurityProfile grants = make_full_profile();
+        const UserSecurityProfile standard = apply_security_policy(make_builtin_security_profile("standard"), grants);
+        check(std::find(standard.confirm_kinds.begin(), standard.confirm_kinds.end(), PermissionKind::network) !=
+                  standard.confirm_kinds.end(),
+              "standard asks for network");
+        check(std::find(standard.allowed_kinds.begin(), standard.allowed_kinds.end(), PermissionKind::gpu) !=
+                  standard.allowed_kinds.end(),
+              "standard allows gpu");
+        check(std::find(standard.allowed_kinds.begin(), standard.allowed_kinds.end(), PermissionKind::child_process) ==
+                      standard.allowed_kinds.end() &&
+                  std::find(standard.confirm_kinds.begin(), standard.confirm_kinds.end(),
+                            PermissionKind::child_process) == standard.confirm_kinds.end(),
+              "standard denies child_process");
+        check(standard.allowed_targets == grants.allowed_targets && standard.limits == grants.limits,
+              "policy keeps grants for targets and limits");
+
+        const UserSecurityProfile strict = apply_security_policy(make_builtin_security_profile("strict"), grants);
+        ManifestPermissions manifest;
+        manifest.permissions = {{PermissionKind::network, "api.example.com", "重みを取得するため"}};
+        const SecurityView strict_view = build_security_view(manifest, make_clean_report(), strict);
+        check(has_denial(strict_view.decision, DenialCode::permission_kind_not_allowed), "strict denies network kind");
+
+        const UserSecurityProfile permissive =
+            apply_security_policy(make_builtin_security_profile("permissive"), grants);
+        const SecurityView permissive_view = build_security_view(manifest, make_clean_report(), permissive);
+        check(permissive_view.verdict == CheckVerdict::allow && permissive_view.decision.allowed,
+              "permissive allows granted network without confirmation");
+    }
+
+    /* 19-b. 利用者作成のプロファイル（custom）も同じ写し方で判定に使える */
+    {
+        SecurityProfile custom;
+        custom.name = "lab-custom";
+        custom.decisions = {
+            {PermissionKind::network, ProfileDecision::deny},
+            {PermissionKind::filesystem, ProfileDecision::deny},
+            {PermissionKind::child_process, ProfileDecision::deny},
+            {PermissionKind::native_library, ProfileDecision::deny},
+            {PermissionKind::environment, ProfileDecision::deny},
+            {PermissionKind::gpu, ProfileDecision::allow},
+        };
+        const UserSecurityProfile profile = apply_security_policy(custom, make_full_profile());
+        ManifestPermissions manifest;
+        manifest.permissions = {{PermissionKind::gpu, "", "行列演算を高速化するため"}};
+        const SecurityView view = build_security_view(manifest, make_clean_report(), profile);
+        check(view.verdict == CheckVerdict::allow, "custom profile allows gpu");
+        check(apply_security_policy(custom, make_full_profile()).confirm_kinds.empty(),
+              "custom profile without ask has no confirm kinds");
+    }
+
+    /* 20. 機械可読の結果は判定・拒否理由・権限の値を含み、文字列を escape する */
+    {
+        ManifestPermissions manifest;
+        manifest.permissions = {{PermissionKind::network, "api.example.com", "理由 \"A\" \\ B"}};
+        UserSecurityProfile profile = make_full_profile();
+        profile.confirm_kinds = {PermissionKind::network};
+        profile.allowed_kinds.clear();
+        const std::string json = serialize_security_view(
+            build_security_view(manifest, make_clean_report(), TrustLevel::unverified, profile));
+        check(json.find("\"verdict\":\"restricted\"") != std::string::npos, "json has restricted verdict");
+        check(json.find("\"allowed\":true") != std::string::npos, "json has allowed flag");
+        check(json.find("理由 \\\"A\\\" \\\\ B") != std::string::npos, "json escapes quotes and backslashes");
+
+        const std::string blocked_json =
+            serialize_security_view(build_security_view(manifest, make_clean_report(), TrustLevel::blocked, profile));
+        check(blocked_json.find("\"code\":\"trust_blocked\"") != std::string::npos, "json has trust_blocked code");
+        check(blocked_json.find("\"verdict\":\"deny\"") != std::string::npos, "json has deny verdict when blocked");
+    }
+
+    /* 21. 判定名は固定の英字名になる */
+    {
+        check(check_verdict_name(CheckVerdict::allow) == "allow", "allow name");
+        check(check_verdict_name(CheckVerdict::restricted) == "restricted", "restricted name");
+        check(check_verdict_name(CheckVerdict::deny) == "deny", "deny name");
+        check(denial_code_name(DenialCode::trust_blocked) == "trust_blocked", "trust_blocked name");
     }
 
     std::printf("checks: %d, failures: %d\n", g_checks, g_failures);

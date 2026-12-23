@@ -84,22 +84,44 @@ std::string_view resource_unit(ai_pkg::ResourceKind kind) noexcept {
 /*
 {
   "責務": {
-    "is_kind_allowed": "権限の種類が利用者の許可一覧にあるかを判定する"
+    "is_kind_allowed": "権限の種類が利用者の許可一覧、または確認つきの一覧にあるかを判定する"
   },
   "処理": [
-    "1: allowed_kinds を走査し、一致する種類があるかを調べる"
+    "1: allowed_kinds と confirm_kinds を走査し、一致する種類があるかを調べる"
   ],
   "引数": {
     "profile": "利用者の許可方針",
     "kind": "判定する権限の種類"
   },
   "戻り値": {
-    "allowed": "許可一覧にあればtrue"
+    "allowed": "どちらかの一覧にあればtrue"
   }
 }
 */
 bool is_kind_allowed(const UserSecurityProfile& profile, ai_pkg::PermissionKind kind) noexcept {
-    return std::find(profile.allowed_kinds.begin(), profile.allowed_kinds.end(), kind) != profile.allowed_kinds.end();
+    return std::find(profile.allowed_kinds.begin(), profile.allowed_kinds.end(), kind) != profile.allowed_kinds.end() ||
+           std::find(profile.confirm_kinds.begin(), profile.confirm_kinds.end(), kind) != profile.confirm_kinds.end();
+}
+
+/*
+{
+  "責務": {
+    "is_kind_confirmed": "権限の種類が利用のたびの確認つき（restricted）の一覧にあるかを判定する"
+  },
+  "処理": [
+    "1: confirm_kinds を走査し、一致する種類があるかを調べる"
+  ],
+  "引数": {
+    "profile": "利用者の許可方針",
+    "kind": "判定する権限の種類"
+  },
+  "戻り値": {
+    "confirmed": "確認つきの一覧にあればtrue"
+  }
+}
+*/
+bool is_kind_confirmed(const UserSecurityProfile& profile, ai_pkg::PermissionKind kind) noexcept {
+    return std::find(profile.confirm_kinds.begin(), profile.confirm_kinds.end(), kind) != profile.confirm_kinds.end();
 }
 
 /*
@@ -323,6 +345,7 @@ std::vector<DisplayPermission> build_permission_rows(const ai_pkg::ManifestPermi
         }
 
         row.allowed = true;
+        row.verdict = is_kind_confirmed(profile, request.kind) ? CheckVerdict::restricted : CheckVerdict::allow;
         rows.push_back(std::move(row));
     }
     return rows;
@@ -493,6 +516,8 @@ std::string_view denial_code_name(DenialCode code) noexcept {
         return "resource_over_limit";
     case DenialCode::runtime_not_allowed:
         return "runtime_not_allowed";
+    case DenialCode::trust_blocked:
+        return "trust_blocked";
     }
     return "";
 }
@@ -561,6 +586,109 @@ std::string_view resource_kind_label(ai_pkg::ResourceKind kind) noexcept {
     return "";
 }
 
+namespace {
+
+/*
+{
+  "責務": {
+    "add_trust_denial": "配布元の信頼状態が blocked なら trust_blocked の拒否理由を加える"
+  },
+  "処理": [
+    "1: trust が blocked でなければ何もしない",
+    "2: blocked なら trust_level を対象とする拒否理由を末尾へ加える"
+  ],
+  "引数": {
+    "trust": "配布元の信頼状態",
+    "decision": "拒否理由を加える判定結果"
+  },
+  "副作用": {
+    "内部状態": "decision の拒否理由へ要素を追加する場合がある"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する"
+  }
+}
+*/
+void add_trust_denial(TrustLevel trust, SecurityDecision& decision) {
+    if (trust != TrustLevel::blocked)
+        return;
+    Denial denial;
+    denial.code = DenialCode::trust_blocked;
+    denial.subject = "trust_level";
+    denial.message = "配布元の信頼状態が blocked のため、このAI Packageは拒否されます。";
+    denial.hint = "blocked の版は信頼状態を戻せません。配布元の新しい版を入手してください。";
+    decision.denials.push_back(std::move(denial));
+}
+
+/*
+{
+  "責務": {
+    "compute_verdict": "拒否理由と権限の判定から総合判定を決める"
+  },
+  "処理": [
+    "1: 拒否理由があれば deny とする",
+    "2: 確認つきの権限（restricted）が1件でもあれば restricted とする",
+    "3: それ以外は allow とする"
+  ],
+  "引数": {
+    "decision": "可否と拒否理由",
+    "permissions": "権限要求の表示一覧（判定つき）"
+  },
+  "戻り値": {
+    "verdict": "総合判定"
+  }
+}
+*/
+CheckVerdict compute_verdict(const SecurityDecision& decision,
+                             const std::vector<DisplayPermission>& permissions) noexcept {
+    if (!decision.allowed)
+        return CheckVerdict::deny;
+    for (const DisplayPermission& row : permissions) {
+        if (row.verdict == CheckVerdict::restricted)
+            return CheckVerdict::restricted;
+    }
+    return CheckVerdict::allow;
+}
+
+/*
+{
+  "責務": {
+    "fill_security_view": "権限・資源・整合性の判定を view へ追記し、可否と総合判定を決める"
+  },
+  "処理": [
+    "1: 整合性検査のErrorを拒否理由にする（入力順）",
+    "2: manifestの検査問題を拒否理由にする",
+    "3: 権限を種類と対象の順に並べ、種類と対象の許可と確認の要否を判定する",
+    "4: 資源を種類の順に並べ、上限と実行環境の許可を判定する",
+    "5: 拒否理由が無ければ許可とし、総合判定を決める"
+  ],
+  "引数": {
+    "manifest": "AI Packageの権限・資源の宣言",
+    "integrity": "整合性検査の結果（指摘の一覧）",
+    "profile": "利用者の許可方針",
+    "view": "追記先の判定結果。呼び出し前に拒否理由を入れてよい"
+  },
+  "副作用": {
+    "内部状態": "view の拒否理由・警告・権限・資源・必要資源・可否・総合判定を更新する"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する"
+  }
+}
+*/
+void fill_security_view(const ai_pkg::ManifestPermissions& manifest, const ai_pkg::IntegrityReport& integrity,
+                        const UserSecurityProfile& profile, SecurityView& view) {
+    add_integrity_results(integrity, view.decision, view.warnings);
+    add_manifest_issues(manifest, view.decision);
+    view.permissions = build_permission_rows(manifest, profile, view.decision);
+    view.resources = build_resource_rows(manifest, profile, view.decision, view.requirements);
+
+    view.decision.allowed = view.decision.denials.empty();
+    view.verdict = compute_verdict(view.decision, view.permissions);
+}
+
+} // namespace
+
 /*
 {
   "責務": {
@@ -596,14 +724,92 @@ std::string_view resource_kind_label(ai_pkg::ResourceKind kind) noexcept {
 SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest, const ai_pkg::IntegrityReport& integrity,
                                  const UserSecurityProfile& profile) {
     SecurityView view;
-
-    add_integrity_results(integrity, view.decision, view.warnings);
-    add_manifest_issues(manifest, view.decision);
-    view.permissions = build_permission_rows(manifest, profile, view.decision);
-    view.resources = build_resource_rows(manifest, profile, view.decision, view.requirements);
-
-    view.decision.allowed = view.decision.denials.empty();
+    fill_security_view(manifest, integrity, profile, view);
     return view;
+}
+
+/*
+{
+  "責務": {
+    "build_security_view": "信頼状態つきの版。配布元の信頼状態による拒否を加えて判定する"
+  },
+  "処理": [
+    "1: 信頼状態が blocked なら trust_blocked を最初の拒否理由にする",
+    "2: 以降は信頼状態なしの版と同じ順で判定し、総合判定を決める"
+  ],
+  "引数": {
+    "manifest": "AI Packageの権限・資源の宣言",
+    "integrity": "整合性検査の結果（指摘の一覧）",
+    "trust": "利用者が登録した配布元の信頼状態",
+    "profile": "利用者の許可方針"
+  },
+  "戻り値": {
+    "view": "判定、表示用の権限・資源一覧、必要資源、警告、総合判定"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する"
+  }
+}
+*/
+SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest, const ai_pkg::IntegrityReport& integrity,
+                                 TrustLevel trust, const UserSecurityProfile& profile) {
+    SecurityView view;
+    add_trust_denial(trust, view.decision);
+    fill_security_view(manifest, integrity, profile, view);
+    return view;
+}
+
+/*
+{
+  "責務": {
+    "apply_security_policy": "名前つき方針（strict / standard / permissive / custom）の判断を、利用者の許可一覧へ写す"
+  },
+  "処理": [
+    "1: 判断が allow の種類を allowed_kinds にし、ask の種類を confirm_kinds にする",
+    "2: deny の種類はどちらにも入れない",
+    "3: 対象・上限・実行環境は grants の値をそのまま引き継ぐ"
+  ],
+  "引数": {
+    "policy": "名前つき方針（6種の権限それぞれの allow / deny / ask）",
+    "grants": "対象・上限・実行環境の許可一覧。種類の許可は無視する"
+  },
+  "戻り値": {
+    "profile": "判定に使う利用者の許可方針"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "なし": "例外を投げない（方針の6種は SecurityProfile の不変条件で保証される）"
+  }
+}
+*/
+UserSecurityProfile apply_security_policy(const SecurityProfile& policy, const UserSecurityProfile& grants) {
+    UserSecurityProfile profile = grants;
+    profile.allowed_kinds.clear();
+    profile.confirm_kinds.clear();
+    for (const auto& entry : policy.decisions) {
+        if (entry.second == ProfileDecision::allow)
+            profile.allowed_kinds.push_back(entry.first);
+        else if (entry.second == ProfileDecision::ask)
+            profile.confirm_kinds.push_back(entry.first);
+    }
+    return profile;
+}
+
+std::string_view check_verdict_name(CheckVerdict verdict) noexcept {
+    switch (verdict) {
+    case CheckVerdict::allow:
+        return "allow";
+    case CheckVerdict::restricted:
+        return "restricted";
+    case CheckVerdict::deny:
+        return "deny";
+    }
+    return "";
 }
 
 /*
@@ -634,6 +840,7 @@ std::string format_security_view(const SecurityView& view) {
     std::string text;
 
     append_line(text, std::string("判定: ") + (view.decision.allowed ? "許可" : "拒否"));
+    append_line(text, "総合判定: " + std::string(check_verdict_name(view.verdict)));
 
     if (!view.decision.denials.empty()) {
         append_line(text, "拒否理由:");
@@ -647,8 +854,10 @@ std::string format_security_view(const SecurityView& view) {
         append_line(text, "要求する権限:");
         for (const DisplayPermission& row : view.permissions) {
             const std::string target = row.target.empty() ? "既定デバイス" : row.target;
-            append_line(text, "- " + row.kind_label + " 対象: " + target + " 理由: " + row.reason + " （" +
-                                  (row.allowed ? "許可" : "不許可") + "）");
+            const std::string status =
+                row.verdict == CheckVerdict::restricted ? "利用のたびに確認" : (row.allowed ? "許可" : "不許可");
+            append_line(text,
+                        "- " + row.kind_label + " 対象: " + target + " 理由: " + row.reason + " （" + status + "）");
         }
     }
 
@@ -675,6 +884,160 @@ std::string format_security_view(const SecurityView& view) {
     }
 
     return text;
+}
+
+namespace {
+
+/*
+{
+  "責務": {
+    "json_string": "文字列をJSONの文字列リテラルへ変換する"
+  },
+  "引数": {
+    "value": "変換する文字列"
+  },
+  "戻り値": {
+    "literal": "両端の引用符と必要な escape を付けた文字列"
+  },
+  "処理": [
+    "引用符・反斜線・制御文字だけを escape し、他のUTF-8はそのまま書く"
+  ]
+}
+*/
+std::string json_string(std::string_view value) {
+    constexpr std::string_view hex = "0123456789abcdef";
+    std::string out;
+    out.reserve(value.size() + 2);
+    out.push_back('"');
+    for (const char raw : value) {
+        const auto c = static_cast<unsigned char>(raw);
+        switch (c) {
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
+        default:
+            if (c < 0x20U) {
+                out += "\\u00";
+                out.push_back(hex[c >> 4U]);
+                out.push_back(hex[c & 0x0FU]);
+            } else {
+                out.push_back(static_cast<char>(c));
+            }
+            break;
+        }
+    }
+    out.push_back('"');
+    return out;
+}
+
+/*
+{
+  "責務": {
+    "json_bool": "真偽値をJSONの語へ変換する"
+  },
+  "引数": {
+    "value": "変換する真偽値"
+  },
+  "戻り値": {
+    "literal": "true または false"
+  }
+}
+*/
+std::string json_bool(bool value) {
+    return value ? "true" : "false";
+}
+
+} // namespace
+
+/*
+{
+  "責務": {
+    "serialize_security_view": "判定結果を機械可読のJSON文字列へ変換する"
+  },
+  "処理": [
+    "1: 総合判定・拒否理由・権限・資源・必要資源・警告を固定の順序で書く",
+    "2: 文字列は引用符・反斜線・制御文字だけを escape する"
+  ],
+  "引数": {
+    "view": "JSON化する判定結果"
+  },
+  "戻り値": {
+    "json": "verdict / allowed / denials / permissions / resources / requirements / warnings を持つJSON文字列"
+  },
+  "副作用": {
+    "なし": "表示や外部状態へ書き出さない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
+std::string serialize_security_view(const SecurityView& view) {
+    std::string out;
+    out += "{\"verdict\":" + json_string(check_verdict_name(view.verdict));
+    out += ",\"allowed\":" + json_bool(view.decision.allowed);
+
+    out += ",\"denials\":[";
+    for (std::size_t i = 0; i < view.decision.denials.size(); ++i) {
+        const Denial& denial = view.decision.denials[i];
+        if (i > 0)
+            out += ",";
+        out += "{\"code\":" + json_string(denial_code_name(denial.code)) +
+               ",\"subject\":" + json_string(denial.subject) + ",\"message\":" + json_string(denial.message) +
+               ",\"hint\":" + json_string(denial.hint) + "}";
+    }
+    out += "]";
+
+    out += ",\"permissions\":[";
+    for (std::size_t i = 0; i < view.permissions.size(); ++i) {
+        const DisplayPermission& row = view.permissions[i];
+        if (i > 0)
+            out += ",";
+        out += "{\"kind\":" + json_string(ai_pkg::permission_kind_name(row.kind)) +
+               ",\"target\":" + json_string(row.target) + ",\"reason\":" + json_string(row.reason) +
+               ",\"allowed\":" + json_bool(row.allowed) +
+               ",\"verdict\":" + json_string(check_verdict_name(row.verdict)) + "}";
+    }
+    out += "]";
+
+    out += ",\"resources\":[";
+    for (std::size_t i = 0; i < view.resources.size(); ++i) {
+        const DisplayResource& row = view.resources[i];
+        if (i > 0)
+            out += ",";
+        out += "{\"kind\":" + json_string(ai_pkg::resource_kind_name(row.kind)) +
+               ",\"amount\":" + std::to_string(row.amount) + ",\"runtime\":" + json_string(row.runtime) +
+               ",\"reason\":" + json_string(row.reason) + ",\"allowed\":" + json_bool(row.allowed) + "}";
+    }
+    out += "]";
+
+    out += ",\"requirements\":{\"cpu_cores\":" + std::to_string(view.requirements.cpu_cores) +
+           ",\"ram_mb\":" + std::to_string(view.requirements.ram_mb) +
+           ",\"vram_mb\":" + std::to_string(view.requirements.vram_mb) +
+           ",\"runtime\":" + json_string(view.requirements.runtime) + "}";
+
+    out += ",\"warnings\":[";
+    for (std::size_t i = 0; i < view.warnings.size(); ++i) {
+        const ai_pkg::IntegrityFinding& warning = view.warnings[i];
+        if (i > 0)
+            out += ",";
+        out += "{\"code\":" + json_string(ai_pkg::to_string(warning.code)) + ",\"path\":" + json_string(warning.path) +
+               ",\"message\":" + json_string(warning.message) + "}";
+    }
+    out += "]}";
+    return out;
 }
 
 } // namespace kadoka::model_registry
