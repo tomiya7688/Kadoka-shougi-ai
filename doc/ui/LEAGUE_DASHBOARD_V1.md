@@ -1,8 +1,8 @@
 # League GUI / Ranking Dashboard v1
 
 - 目的: 多数の AI・checkpoint を選んで League を組み、順位・勝率・相性・学習世代の強さを観測する画面の設計と契約を定めます。
-- 状態: 実装済み（v1。League 本体との接続は #302 待ち）
-- 最終確認日: 2026-12-20
+- 状態: 部分実装（v1。Issue #323 は未完了。League 本体との接続は #302 待ち）
+- 最終確認日: 2026-12-23
 - 関連: [GUI 技術の決定（ADR-0003）](../adr/0003-gui-technology.md)、[Rating Store](../ai/LEAGUE_RATING_STORE_V1.md)、[対局結果ストア](../specifications/MATCH_RESULT_STORE_V1.md)、Issue #323（親 #205）
 
 ## 要約
@@ -49,7 +49,7 @@ participant の同一性は `participantKey` が、ai_id・checkpoint・config h
 
 ## 統計
 
-Rating の既定は Glicko-1 形式で、[Rating Store](../ai/LEAGUE_RATING_STORE_V1.md) と同じ式（初期 1500・RD 350・RD 下限 30）です。`computeRatings(participants, matches, method)` と `buildRanking(bundle, {method})` で方式を切り替えます。方式は `glicko1`（既定）・`elo`（K=32。RD は持たないため null。区間は出さない）・`glicko2`（Glickman 2013、τ=0.5、初期 σ=0.06）です。Elo の K、Glicko-2 の τ と初期 σ は暫定で、League での確定は #323 の後続で決めます。TrueSkill 風・Bayesian paired は拒否します（#323）。現時点で、順位表以外（AI 詳細・Rating グラフ・版表など）は既定の glicko1 で計算します（#323）。勝率は Wilson 区間、再現可能な bootstrap 区間も用意します。30 局未満、または区間が 50% をまたぐ時は警告を出し、少数局の全勝を確定扱いにしません。
+Rating の既定は Glicko-1 形式で、[Rating Store](../ai/LEAGUE_RATING_STORE_V1.md) と同じ式（初期 1500・RD 350・RD 下限 30）です。`computeRatings(participants, matches, method)` と `buildRanking(bundle, {method})` で方式を切り替えます。方式は `glicko1`（既定）・`elo`（K=32。RD は持たないため null。区間は出さない）・`glicko2`（Glickman 2013、τ=0.5、初期 σ=0.06）です。Elo の K（32。1500 同士の対局で勝敗ごとに ±16）は一般的な既定値で、repo に既存の Elo K が無いため、League での確定は #323 で行います。Glicko-2 の τ（0.5）と初期 σ（0.06）は Glickman（2013）の標準値で、League での τ の確定も #323 で行います。TrueSkill 風・Bayesian paired は拒否します（#323）。現時点で、順位表以外（AI 詳細・Rating グラフ・版表など）は既定の glicko1 で計算します（#323）。勝率は Wilson 区間、再現可能な bootstrap 区間も用意します。30 局未満、または区間が 50% をまたぐ時は警告を出し、少数局の全勝を確定扱いにしません。
 
 ## 未達・今後（Issue 番号つき）
 

@@ -1,25 +1,25 @@
-// League Dashboard の純粋なロジック（DOM に触れない）。Node のテストからも読み込めます。
-// 入力は LeagueBundle（doc/ui/LEAGUE_DASHBOARD_V1.md）。League 本体（#302）が無くても、この形の JSON を渡せば動きます。
+/* League Dashboard の純粋なロジック（DOM に触れない）。Node のテストからも読み込めます。 */
+/* 入力は LeagueBundle（doc/ui/LEAGUE_DASHBOARD_V1.md）。League 本体（#302）が無くても、この形の JSON を渡せば動きます。 */
 "use strict";
 
-// 利用できる Rating 方式。glicko1（既定）・elo・glicko2 を実装する。TrueSkill 風と Bayesian paired は依存先の定義が無いため拒否のまま（#323）。
+/* 利用できる Rating 方式。glicko1（既定）・elo・glicko2 を実装する。TrueSkill 風と Bayesian paired は依存先の定義が無いため拒否する（#323）。 */
 const RATING_METHODS = ["glicko1", "elo", "glicko2"];
-// ハードウェア比較の別 benchmark（混ぜない）。
+/* ハードウェア比較の別 benchmark（混ぜない）。 */
 const BENCHMARK_MODES = ["same_hardware", "native_hardware", "same_wallclock", "cost_normalized"];
-// 標本が少ない時の警告に使う対局数の下限。
+/* 標本が少ない時の警告に使う対局数の下限。 */
 const MIN_GAMES = 30;
-// 初期 Rating・RD・RD の下限（tools/ai_league の RatingStore と同じ値）。
+/* 初期 Rating・RD・RD の下限（tools/ai_league の RatingStore と同じ値）。 */
 const INITIAL_RATING = 1500;
 const INITIAL_RD = 350;
 const MIN_RD = 30;
-// Elo の K 値（1 局あたりの最大変動）。標準的な値だが、League での確定値は未定のため暫定（#323）。
+/* Elo の K 値（1 局あたりの最大変動）。1500 同士の対局で勝敗ごとに ±16 となる一般的な既定値。repo に既存の Elo K は無いため、League での確定は #323 で行う。 */
 const ELO_K = 32;
-// Glicko-2 の尺度変換係数・初期ボラティリティ・τ（システム定数）。暫定値の確定は #323。
+/* Glicko-2 の尺度変換係数 173.7178・初期ボラティリティ 0.06・τ 0.5 は Glickman（2013）の例と標準値。League での τ の確定は #323 で行う。 */
 const GLICKO2_SCALE = 173.7178;
 const GLICKO2_INITIAL_SIGMA = 0.06;
 const GLICKO2_TAU = 0.5;
 
-// 組み込みの League プリセット。
+/* 組み込みの League プリセット。 */
 const BUILTIN_PRESETS = [
   { id: "all_official", name: "All Official", filter: { kinds: ["official"] }, version_select: "latest" },
   { id: "pure_reference", name: "Pure Reference", filter: { kinds: ["pure"] }, version_select: "latest" },
@@ -139,7 +139,7 @@ function glicko1Step(me, opp, s) {
 /*
 {
   "責務": { "eloStep": "Elo 方式で 1 局分の更新値を求める（RD は持たないので null）" },
-  "処理": ["期待得点 E = 1/(1+10^((相手-自分)/400)) を求める", "rating += K × (s − E) で更新する", "K は ELO_K（暫定、#323）"],
+  "処理": ["期待得点 E = 1/(1+10^((相手-自分)/400)) を求める", "rating += K × (s − E) で更新する", "K は ELO_K（確定は #323）"],
   "引数": { "me": "自分の {rating, games}", "opp": "相手の {rating, games}（対局前の値）", "s": "自分の得点（1・0.5・0）" },
   "戻り値": { "state": "更新後の {rating, rd: null, games}" }
 }
@@ -171,7 +171,7 @@ function glicko2Update(me, opps, tau) {
   }
   const v = 1 / vInv;
   const delta = v * deltaSum;
-  // σ' を求める関数（Glickman の f(x)）。引数: x 対数化したσ²。
+  /* σ' を求める関数（Glickman の f(x)）。引数: x 対数化したσ²。 */
   const f = (x) => {
     const ex = Math.exp(x);
     const d2 = delta * delta;
@@ -732,6 +732,14 @@ function buildLeagueConfig(bundle, form) {
 function savePreset(name, config) {
   return JSON.stringify({ schema: "kadoka.league_preset.v1", name: name, config: config });
 }
+/*
+{
+  "責務": { "loadPreset": "保存済みのプリセット文字列を検査し、設定を復元する" },
+  "引数": { "text": "kadoka.league_preset.v1 の JSON 文字列" },
+  "戻り値": { "preset": "検査済みの config" },
+  "エラー": { "不正": "schema が違う・設定の検査に失敗した時は Error" }
+}
+*/
 function loadPreset(text) {
   const p = JSON.parse(text);
   if (p.schema !== "kadoka.league_preset.v1") throw new Error("プリセットの schema が不正です。");
@@ -742,7 +750,7 @@ function loadPreset(text) {
 
 /*
 {
-  "責務": { "liveStatus": "実行中 League の進捗・暫定順位・ETA・worker 状態を返す" },
+  "責務": { "liveStatus": "実行中 League の進捗・途中経過の順位・ETA・worker 状態を返す" },
   "引数": { "bundle": "LeagueBundle（live 項目付き）" },
   "戻り値": { "status": "state・completed・scheduled・percent・etaSeconds・standings（provisional）・workers・errors・activeMatches" }
 }
@@ -782,6 +790,14 @@ function applyControl(state, command, leagueId) {
 function listMatches(bundle, a, b) {
   return bundle.matches.filter((m) => (!a || m.sente === a || m.gote === a) && (!b || m.sente === b || m.gote === b));
 }
+/*
+{
+  "責務": { "matchDetail": "対局 1 件の対局者・持ち時間・評価・失敗・来歴を一つにまとめる" },
+  "引数": { "bundle": "LeagueBundle", "matchId": "対局 ID" },
+  "戻り値": { "detail": "match・sente・gote・time_ms・eval_trace・decisive_position・failure・record_reference・provenance" },
+  "エラー": { "未発見": "対局 ID が無い時は Error" }
+}
+*/
 function matchDetail(bundle, matchId) {
   const m = bundle.matches.find((x) => x.match_id === matchId);
   if (!m) throw new Error("対局が見つかりません: " + matchId);
@@ -826,6 +842,14 @@ function compareParticipants(bundle, ids) {
     return { id: id, rating: ratings[id].rating, winPct: rec.games ? rec.score / rec.games : 0, latency_ms: res.latency_ms, nodes: res.nodes, memory_mb: res.memory_mb, vram_mb: res.vram_mb, power_w: res.power_w, calibration: res.calibration };
   });
 }
+/*
+{
+  "責務": { "paretoFrontier": "強さとコストの Pareto 最適集合を求める" },
+  "処理": ["costKey の値が数値の行だけを対象にする", "他の行に強さ・コストの両方で劣らず一方で勝る行を除く"],
+  "引数": { "rows": "rating・cost を持つ行の配列", "costKey": "コストの項目名（既定 latency_ms）" },
+  "戻り値": { "frontier": "他に支配されない行の配列" }
+}
+*/
 function paretoFrontier(rows, costKey) {
   const key = costKey || "latency_ms";
   const usable = rows.filter((r) => typeof r[key] === "number");

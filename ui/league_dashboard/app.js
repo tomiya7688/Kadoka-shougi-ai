@@ -1,9 +1,9 @@
-// League Dashboard の画面。ロジックは model.js（window.LeagueModel）に任せ、表示と操作だけを担当します。
+/* League Dashboard の画面。ロジックは model.js（window.LeagueModel）に任せ、表示と操作だけを担当します。 */
 "use strict";
 
-// 画面の状態。bundle は読み込んだ LeagueBundle。
+/* 画面の状態。bundle は読み込んだ LeagueBundle。 */
 const state = { bundle: null, tab: "builder", sortBy: "rating", desc: true, selectedId: null, aiId: null, matchId: null, hmMode: "participant", config: null, presets: {} };
-// タブの定義（id と表示名）。
+/* タブの定義（id と表示名）。 */
 const TABS = [["builder", "League Builder"], ["ranking", "Ranking"], ["detail", "AI Detail"], ["versions", "Versions"], ["graph", "Rating Graph"], ["h2h", "Head-to-head"], ["matches", "Match Explorer"], ["live", "Live"], ["promotion", "Promotion"], ["hof", "Hall of Fame"], ["compare", "Comparison"]];
 
 /*
@@ -109,7 +109,7 @@ function renderTab(b) {
   if (state.tab === "live") {
     const s = M.liveStatus(b);
     return "<h2>Live League</h2><p>状態 " + esc(s.state) + " / " + s.completed + " / " + s.scheduled + " 局（" + num(s.percent, 1) + "%） / ETA " + num(s.etaSeconds) + " 秒</p><div class='row'><button class='button' id='pause'>pause</button><button class='button' id='resume'>resume</button></div><pre id='ctl'></pre>" +
-      table(["Worker", "種別", "使用率"], s.workers.map((w) => [esc(w.name), esc(w.kind), pct(w.util)])) + "<h3>暫定順位</h3>" + table(["Rank", "AI", "Rating", "±RD"], s.standings.map((r) => [r.rank, esc(r.id), num(r.rating), num(r.rd)])) + "<p class='warn'>" + esc(s.errors.join(" ")) + "</p>";
+      table(["Worker", "種別", "使用率"], s.workers.map((w) => [esc(w.name), esc(w.kind), pct(w.util)])) + "<h3>途中経過の順位</h3>" + table(["Rank", "AI", "Rating", "±RD"], s.standings.map((r) => [r.rank, esc(r.id), num(r.rating), num(r.rd)])) + "<p class='warn'>" + esc(s.errors.join(" ")) + "</p>";
   }
   if (state.tab === "promotion") {
     return "<h2>Promotion workflow</h2>" + b.participants.filter((p) => !p.promoted).map((p) => {
@@ -137,9 +137,23 @@ function aiSelect(b, ai) {
   const ais = Array.from(new Set(b.participants.map((p) => p.ai_id)));
   return "<select id='ai-select'>" + ais.map((a) => "<option" + (a === ai ? " selected" : "") + ">" + esc(a) + "</option>").join("") + "</select>";
 }
+/*
+{
+  "責務": { "matrixHtml": "版行列・対戦表を HTML の表にする" },
+  "引数": { "m": "labels と cells（行ごとのセル）を持つ行列" },
+  "戻り値": { "html": "表の HTML 文字列" }
+}
+*/
 function matrixHtml(m) {
   return table([""].concat(m.labels), m.labels.map((l, i) => [esc(l)].concat(m.cells[i].map((c) => (c ? pct(c.winRate) + "<br>" + c.w + "-" + c.l + "-" + c.d + " (" + c.games + "局)<br>[" + pct(c.interval.low) + "," + pct(c.interval.high) + "]" + (c.warning ? " *" : "") : "-")))));
 }
+/*
+{
+  "責務": { "graphSvg": "Rating グラフの点列を SVG 文字列にする" },
+  "引数": { "pts": "low・high（信頼区間）を持つ点の配列" },
+  "戻り値": { "svg": "SVG の HTML 文字列。点が無い時は空文字列" }
+}
+*/
 function graphSvg(pts) {
   if (!pts.length) return "";
   const lo = Math.min.apply(null, pts.map((p) => p.low)), hi = Math.max.apply(null, pts.map((p) => p.high));

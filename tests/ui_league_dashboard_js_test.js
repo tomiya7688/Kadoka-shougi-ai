@@ -1,4 +1,4 @@
-// League Dashboard の model.js を Node で検査するテスト（実行: node tests/ui_league_dashboard_js_test.js）。
+/* League Dashboard の model.js を Node で検査するテスト（実行: node tests/ui_league_dashboard_js_test.js）。 */
 "use strict";
 const assert = require("assert");
 const path = require("path");
@@ -6,7 +6,7 @@ const M = require(path.join(__dirname, "..", "ui", "league_dashboard", "model.js
 const bundle = require(path.join(__dirname, "..", "ui", "league_dashboard", "sample_bundle.json"));
 
 const tests = [];
-// テストを登録する。引数: name 名前, fn 本体。
+/* テストを登録する。引数: name 名前, fn 本体。 */
 function test(name, fn) { tests.push([name, fn]); }
 
 test("バンドルの検査と複合キー", () => {
@@ -117,7 +117,7 @@ test("Elo: 初回更新は K=32 の値と一致し、合計 Rating は保存さ�
   assert.ok(Math.abs(total - 1500 * bundle.participants.length) < 1e-6);
 });
 test("Glicko-2: Glickman の例題（1500/200/0.06、τ=0.5）と一致する", () => {
-  // 出典: Glickman (2013) Glicko-2 の worked example。期待値は 1464.06・RD 151.52・σ 0.05999。
+  /* 出典: Glickman (2013) Glicko-2 の worked example。期待値は 1464.06・RD 151.52・σ 0.05999。 */
   const u = M.glicko2Update({ rating: 1500, rd: 200, sigma: 0.06 }, [{ rating: 1400, rd: 30, s: 1 }, { rating: 1550, rd: 100, s: 0 }, { rating: 1700, rd: 300, s: 0 }], M.GLICKO2_TAU);
   assert.ok(Math.abs(u.rating - 1464.06) < 0.01 && Math.abs(u.rd - 151.52) < 0.01 && Math.abs(u.sigma - 0.05999) < 0.00001);
   const r = M.computeRatings([{ id: "a" }, { id: "b" }], [{ sente: "a", gote: "b", result: "win_sente" }], "glicko2");
