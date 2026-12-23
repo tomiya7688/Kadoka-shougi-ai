@@ -1192,6 +1192,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_test COMMAND kadoka_minimax_regret_test)
 endif()
 
+# { 責務: [kadoka_shogi_imagination_rollout: DreamerV3型 World Model の想像ロールアウトの純粋部分（行動列の展開・報酬と終端の割引合計・最善計画の選択）を提供する。世界モデルのNN学習本体は未実装（依存: 学習基盤）（Issue #226）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_imagination_rollout tools/imagination_rollout/src/imagination_rollout.cpp)
+
+target_include_directories(kadoka_shogi_imagination_rollout
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/imagination_rollout/include)
+
+if(BUILD_TESTING)
+  # { 責務: [imagination_rollout_test: 行動列の列挙・割引報酬の合計・終端による重み付け・最善計画の選択・不正入力の拒否を検証する（Issue #226）], 依存: [kadoka_shogi_imagination_rollout] }
+  add_executable(imagination_rollout_test tests/imagination_rollout_test.cpp)
+  target_link_libraries(imagination_rollout_test PRIVATE kadoka_shogi_imagination_rollout)
+  add_test(NAME imagination_rollout_test COMMAND imagination_rollout_test)
+endif()
+
 # { 責務: [kadoka_shogi_minimax_regret_ext: 場合の生成・Core（#217）から作る評価行列・学習器・Pure登録・局面単位のベンチマーク入口を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_minimax_regret] }
 add_library(
   kadoka_shogi_minimax_regret_ext
