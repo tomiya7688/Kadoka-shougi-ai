@@ -2,6 +2,8 @@
 
 #include "kadoka/ai_package/integrity_checker.hpp"
 #include "kadoka/ai_package/manifest_permissions.hpp"
+#include "kadoka/model_registry/model_hub_security_profile.hpp"
+#include "kadoka/model_registry/model_hub_trust_store.hpp"
 
 #include <cstdint>
 #include <string>
@@ -31,6 +33,24 @@ enum class DenialCode : std::uint8_t {
     permission_target_not_allowed,
     resource_over_limit,
     runtime_not_allowed,
+    trust_blocked,
+};
+
+/*
+{
+  "責務": {
+    "CheckVerdict": "権限の判定結果を allow（許可）・restricted（利用者の確認つきで許可）・deny（拒否）の3段階で表す"
+  },
+  "処理": [
+    "deny は拒否理由がある場合、restricted は確認つきの権限（ask）の場合、allow はそれ以外を表す",
+    "総合判定は deny を最優先し、次に restricted、最後に allow とする"
+  ]
+}
+*/
+enum class CheckVerdict : std::uint8_t {
+    allow,
+    restricted,
+    deny,
 };
 
 /*
@@ -80,11 +100,13 @@ struct ResourceLimits {
     "allowed_kinds": "許可する権限の種類の一覧",
     "allowed_targets": "種類ごとに許可する対象の一覧",
     "limits": "計算資源の上限",
-    "allowed_runtimes": "許可する実行環境名の一覧"
+    "allowed_runtimes": "許可する実行環境名の一覧",
+    "confirm_kinds": "利用のたびに利用者の確認が必要な権限の種類の一覧（判定は restricted）。許可済みの種類と同様に対象の判定も行う"
   },
   "補足": [
     "既定値は何も許可しない安全側の設定である",
-    "権限の種類が許可されていても、対象が一覧になければ拒否する"
+    "権限の種類が許可されていても、対象が一覧になければ拒否する",
+    "confirm_kinds の種類は allowed_kinds に無くても使用可能とみなす（確認つき）"
   ]
 }
 */
@@ -93,6 +115,7 @@ struct UserSecurityProfile {
     std::vector<PermissionGrant> allowed_targets{};
     ResourceLimits limits{};
     std::vector<std::string> allowed_runtimes{};
+    std::vector<ai_pkg::PermissionKind> confirm_kinds{};
 
     friend bool operator==(const UserSecurityProfile&, const UserSecurityProfile&) = default;
 };
@@ -147,7 +170,8 @@ struct SecurityDecision {
     "kind_label": "権限の種類の日本語名",
     "target": "対象",
     "reason": "要求の理由（manifestの記述をそのまま使う）",
-    "allowed": "利用者の許可方針で許可されるならtrue"
+    "allowed": "利用者の許可方針で許可されるならtrue",
+    "verdict": "判定。拒否なら deny、確認つきの種類なら restricted、それ以外は allow"
   }
 }
 */
@@ -157,6 +181,7 @@ struct DisplayPermission {
     std::string target{};
     std::string reason{};
     bool allowed{false};
+    CheckVerdict verdict{CheckVerdict::deny};
 
     friend bool operator==(const DisplayPermission&, const DisplayPermission&) = default;
 };
@@ -219,7 +244,8 @@ struct ResourceRequirements {
     "permissions": "権限要求の表示一覧（種類の順、同じ種類では対象の昇順）",
     "resources": "資源要求の表示一覧（種類の順）",
     "requirements": "必要な資源の合計",
-    "warnings": "合否に影響しない警告（Warning重大度の指摘）"
+    "warnings": "合否に影響しない警告（Warning重大度の指摘）",
+    "verdict": "総合判定。拒否理由があれば deny、確認つきの権限があれば restricted、それ以外は allow"
   },
   "補足": [
     "同じ入力には常に同じ結果を返す"
@@ -232,6 +258,7 @@ struct SecurityView {
     std::vector<DisplayResource> resources{};
     ResourceRequirements requirements{};
     std::vector<ai_pkg::IntegrityFinding> warnings{};
+    CheckVerdict verdict{CheckVerdict::deny};
 };
 
 /*
@@ -349,5 +376,109 @@ struct SecurityView {
 }
 */
 [[nodiscard]] std::string format_security_view(const SecurityView& view);
+
+/*
+{
+  "責務": {
+    "build_security_view": "信頼状態つきの版。配布元の信頼状態による拒否を加えて判定する"
+  },
+  "処理": [
+    "1: 信頼状態が blocked なら trust_blocked を最初の拒否理由にする",
+    "2: 以降は build_security_view（信頼状態なし）と同じ順で判定する"
+  ],
+  "引数": {
+    "manifest": "AI Packageの権限・資源の宣言",
+    "integrity": "整合性検査の結果（指摘の一覧）",
+    "trust": "利用者が登録した配布元の信頼状態（official / verified / unverified / blocked）",
+    "profile": "利用者の許可方針"
+  },
+  "戻り値": {
+    "view": "判定、表示用の権限・資源一覧、必要資源、警告、総合判定"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列や一覧の確保に失敗した場合のみ送出する"
+  },
+  "補足": [
+    "信頼状態は blocked のみ拒否に使う。official / verified / unverified による追加の制限は行わない"
+  ]
+}
+*/
+[[nodiscard]] SecurityView build_security_view(const ai_pkg::ManifestPermissions& manifest,
+                                               const ai_pkg::IntegrityReport& integrity, TrustLevel trust,
+                                               const UserSecurityProfile& profile);
+
+/*
+{
+  "責務": {
+    "apply_security_policy": "名前つき方針（strict / standard / permissive / custom）の判断を、利用者の許可一覧へ写す"
+  },
+  "処理": [
+    "1: 判断が allow の種類を allowed_kinds にし、ask の種類を confirm_kinds にする",
+    "2: deny の種類はどちらにも入れない",
+    "3: 対象・上限・実行環境は grants の値をそのまま引き継ぐ"
+  ],
+  "引数": {
+    "policy": "名前つき方針（6種の権限それぞれの allow / deny / ask）",
+    "grants": "対象・上限・実行環境の許可一覧。種類の許可は無視する"
+  },
+  "戻り値": {
+    "profile": "判定に使う利用者の許可方針"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "なし": "例外を投げない（方針の6種は SecurityProfile の不変条件で保証される）"
+  }
+}
+*/
+[[nodiscard]] UserSecurityProfile apply_security_policy(const SecurityProfile& policy,
+                                                        const UserSecurityProfile& grants);
+
+/*
+{
+  "責務": {
+    "check_verdict_name": "判定の種類を機械可読の固定名へ変換する"
+  },
+  "処理": [
+    "1: 列挙値に対応する固定名を返す"
+  ],
+  "引数": {
+    "verdict": "変換する判定"
+  },
+  "戻り値": {
+    "name": "allow / restricted / deny のいずれか。未知の値では空文字列"
+  }
+}
+*/
+[[nodiscard]] std::string_view check_verdict_name(CheckVerdict verdict) noexcept;
+
+/*
+{
+  "責務": {
+    "serialize_security_view": "判定結果を機械可読のJSON文字列へ変換する"
+  },
+  "処理": [
+    "1: 総合判定・拒否理由・権限・資源・必要資源・警告を固定の順序で書く",
+    "2: 文字列は引用符・反斜線・制御文字だけを escape する"
+  ],
+  "引数": {
+    "view": "JSON化する判定結果"
+  },
+  "戻り値": {
+    "json": "verdict / allowed / denials / permissions / resources / requirements / warnings を持つJSON文字列"
+  },
+  "副作用": {
+    "なし": "表示や外部状態へ書き出さない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  }
+}
+*/
+[[nodiscard]] std::string serialize_security_view(const SecurityView& view);
 
 } // namespace kadoka::model_registry

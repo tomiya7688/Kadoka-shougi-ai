@@ -1,8 +1,8 @@
 # Model Hub の拒否理由と要求権限の表示 API
 
 - 目的: AI Package の起動やインストールが拒否された理由と、パッケージが要求する権限・計算資源を、人向けと機械向けの両方で返す純粋な API を定めます。
-- 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-05
+- 状態: 実装済み（テスト付き、CMake に登録済み）。信頼状態つきの判定と確認つきの権限（restricted）は実装済み。Model Hub 画面への組み込みは未実装（依存: パッケージ記録へ信頼状態を渡す経路）
+- 最終確認日: 2026-12-23
 
 > **この文書は日本語正本（canonical document）です。** 判定の仕様については、この日本語版を正として扱います。
 
@@ -42,6 +42,8 @@ Model Hub は、パッケージを起動またはインストールできない�
 | 権限と資源の宣言 | `ai_pkg::ManifestPermissions` | `ai_package/include/kadoka/ai_package/manifest_permissions.hpp` |
 | 整合性検査の結果 | `ai_pkg::IntegrityReport`     | `ai_package/include/kadoka/ai_package/integrity_checker.hpp`    |
 | 利用者の許可方針 | `UserSecurityProfile`         | この API が定義する                                                    |
+| 配布元の信頼状態 | `TrustLevel`（任意）           | `tools/model_registry/include/kadoka/model_registry/model_hub_trust_store.hpp`。信頼状態つきの版だけが使う |
+| 名前つき方針     | `SecurityProfile`（任意）       | `model_hub_security_profile.hpp`。`apply_security_policy` で `UserSecurityProfile` へ写す |
 
 `UserSecurityProfile` は次の項目を持ちます。
 
@@ -49,6 +51,7 @@ Model Hub は、パッケージを起動またはインストールできない�
 - `allowed_targets`: 種類ごとに許可する対象（種類と対象の組）
 - `limits`: CPU コア数、メモリ（MiB）、GPU メモリ（MiB）の上限
 - `allowed_runtimes`: 許可する実行環境名
+- `confirm_kinds`: 利用のたびに利用者の確認が必要な権限の種類（判定は `restricted`）。対象の判定は `allowed_targets` で行います。
 
 既定値は何も許可しない設定です。権限は一覧にある種類と対象だけ、資源は要求量が上限以下の場合に許可されます（上限 0 に対する要求量 0 は許可）。
 
@@ -58,6 +61,18 @@ Model Hub は、パッケージを起動またはインストールできない�
 
 - `allowed`: 拒否理由が 1 件も無ければ true です。
 - `denials`: 拒否理由の一覧です。判定の順序（後述）で並びます。
+
+### 総合判定（CheckVerdict）
+
+- `allow`: 拒否理由が無く、確認つきの権限も無い。
+- `restricted`: 拒否理由が無く、`confirm_kinds` の権限を1件以上含む。利用のたびに利用者の確認が必要です。
+- `deny`: 拒否理由が1件以上ある。
+
+権限ごとの判定（`permissions[].verdict`）も同じ語を使います。拒否なら `deny`、確認つきの種類なら `restricted`、それ以外は `allow` です。
+
+### 機械可読の結果
+
+`serialize_security_view` は、総合判定・可否・拒否理由・権限・資源・必要資源・警告を、固定の順序の JSON 文字列にします。文字列は引用符・反斜線・制御文字だけを escape します。判定名は `check_verdict_name` で `allow` / `restricted` / `deny` の固定名にします。
 
 拒否理由（Denial）は次の 4 項目を持ちます。
 
@@ -89,16 +104,30 @@ Warning 重大度の整合性指摘は、拒否せず `warnings` に写します
 | `permission_target_not_allowed` | 種類は許可されているが、対象が `allowed_targets` に無い | `種類:対象`     |
 | `resource_over_limit`           | CPU、メモリ、GPU メモリの要求が上限を超える             | 資源の種類の英字名   |
 | `runtime_not_allowed`           | 実行環境名が `allowed_runtimes` に無い         | 実行環境名       |
+| `trust_blocked`                 | 配布元の信頼状態が `blocked`（信頼状態つきの版のみ）  | `trust_level` |
+
+`trust_blocked` は、信頼状態つきの版で `blocked` を渡したときだけ作られます。`official`・`verified`・`unverified` では拒否に使いません。
 
 ## 判定の手順
 
 判定は次の順に行い、拒否理由は検出した順に並びます。
 
+0. 信頼状態つきの版で信頼状態が `blocked` なら、`trust_blocked` を最初の拒否理由にします。
 1. 整合性検査の Error 指摘を、入力順に `integrity_error` にします。Warning 指摘は警告に写します。
 2. manifest の検査（`validate_manifest_permissions`）の問題を、見つかった順に `manifest_invalid` にします。manifest が不正でも、表示用の一覧は作ります。
 3. 権限要求を種類と対象の順に並べ、種類が許可されているかを判定します。種類が許可されていなければ `permission_kind_not_allowed` のみを作り、対象は判定しません。種類が許可されていれば、対象が一覧にあるかを判定します。
 4. 資源要求を種類の順に並べ、数量は上限以下か、実行環境名は許可されているかを判定します。同じ種類の要求量の合計が桁あふれする場合、あふれた要求は `resource_over_limit` で拒否し、合計へは加えません。
 5. 拒否理由が 1 件も無ければ `allowed` を true にします。
+6. 総合判定を決めます（`CheckVerdict` の定義を参照）。
+
+## 名前つき方針の写し方
+
+`apply_security_policy` は、名前つき方針（strict / standard / permissive / 利用者作成のプロファイル）の6種の判断を、`UserSecurityProfile` の一覧へ写します。
+
+- 判断が `allow` の種類は `allowed_kinds` に入ります。
+- 判断が `ask` の種類は `confirm_kinds` に入ります。
+- 判断が `deny` の種類は、どちらにも入りません。
+- 対象・上限・実行環境は、利用者が渡した許可一覧（grants）の値をそのまま使います。方針は種類だけを決めます。
 
 ## 表示順と決定性
 
@@ -130,9 +159,13 @@ Warning 重大度の整合性指摘は、拒否せず `warnings` に写します
 
 ## テスト
 
-テストは次の観点を検査します（合計 28 件の検査）。
+テストは次の観点を検査します（合計 57 件の検査）。
 
 - 許可されるケース、空の権限・資源、整合性 Error による拒否、Warning による非拒否
+- 信頼状態 blocked の拒否（最初の拒否理由になること）と、他の信頼状態では拒否しないこと
+- 確認つきの権限の restricted 判定、確認つきの種類でも対象を判定すること
+- strict / standard / permissive / 利用者作成のプロファイルの写し方
+- JSON 結果の判定・拒否理由・文字列の escape
 - 各拒否理由（manifest 不備、種類の不許可、対象の不許可、上限超過、実行環境の不許可）
 - 表示順（権限と資源）、拒否理由コードの固定名、整形テキスト
 - 決定性、および実際の整合性検査器の結果を入力にした拒否
