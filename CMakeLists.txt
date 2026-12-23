@@ -435,6 +435,18 @@ endif()
 
 target_include_directories(kadoka_auto_tuning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/auto_tuning/include)
 
+# { 責務: [kadoka_adversarial_position: 候補局面の損失の平均・損失順の順位付け・上位k件の選択と選択結果の検査を提供する（合法性判定・生成・学習への接続は後続）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_adversarial_position tools/adversarial_position/src/adversarial_position.cpp)
+target_include_directories(kadoka_adversarial_position
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/adversarial_position/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_adversarial_position_test: 損失の平均・順位付け・同点の識別子順・上位k件・k下限・重複と非有限の拒否を検証する], 依存: [kadoka_adversarial_position] }
+  add_executable(kadoka_adversarial_position_test tests/kadoka_adversarial_position_test.cpp)
+  target_link_libraries(kadoka_adversarial_position_test PRIVATE kadoka_adversarial_position)
+  add_test(NAME kadoka_adversarial_position_test COMMAND kadoka_adversarial_position_test)
+endif()
+
 # { 責務: [kadoka_mistake_collector: 安全判定と後続評価の不一致を再学習候補として収集し優先度を付ける], 依存: [] }
 add_library(kadoka_mistake_collector tools/mistake_collector/src/mistake_collector.cpp)
 
