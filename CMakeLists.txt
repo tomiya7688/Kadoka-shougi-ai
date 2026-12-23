@@ -640,6 +640,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_policy_distillation: 複数teacherの方策分布を強さ・信頼度で統合した soft target と、soft target への交差エントロピーを提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_policy_distillation tools/policy_distillation/src/policy_distillation.cpp)
+
+target_include_directories(kadoka_shogi_policy_distillation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/policy_distillation/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_policy_distillation_test: soft target の統合・不一致度の保存・重みの扱い・交差エントロピーの勾配・不正入力を検証する], 依存: [kadoka_shogi_policy_distillation] }
+  add_executable(kadoka_policy_distillation_test tests/policy_distillation_test.cpp)
+  target_link_libraries(kadoka_policy_distillation_test PRIVATE kadoka_shogi_policy_distillation)
+  add_test(NAME kadoka_policy_distillation_test COMMAND kadoka_policy_distillation_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
