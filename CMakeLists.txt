@@ -335,6 +335,12 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_game_sequence: 対局の手の並びの系列化と次の手の損失の純粋関数を提供する（学習本体は依存: 学習基盤、Core接続は依存: Core で未実装、Issue #245）], 依存: [] }
+add_library(kadoka_game_sequence tools/game_sequence/src/game_sequence.cpp)
+
+target_include_directories(kadoka_game_sequence
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/game_sequence/include)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -403,6 +409,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
   target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+
+  # { 責務: [kadoka_game_sequence_test: 手の系列化・因果マスク・次の手の損失を検証する], 依存: [kadoka_game_sequence] }
+  add_executable(kadoka_game_sequence_test tests/game_sequence_test.cpp)
+  target_link_libraries(kadoka_game_sequence_test PRIVATE kadoka_game_sequence)
+  add_test(NAME kadoka_game_sequence_test COMMAND kadoka_game_sequence_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
