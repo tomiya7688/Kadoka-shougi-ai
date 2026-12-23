@@ -640,6 +640,21 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_adaptive_search: 手書きと学習の統合、収束判定、time/con/infの停止方針、確信度の接続、診断を提供する（Issue #204）], 依存: [kadoka_shogi_score_fusion] [kadoka_shogi_confidence_scorer] }
+add_library(kadoka_shogi_adaptive_search tools/adaptive_search/src/adaptive_search.cpp)
+
+target_include_directories(kadoka_shogi_adaptive_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/adaptive_search/include)
+
+target_link_libraries(kadoka_shogi_adaptive_search PUBLIC kadoka_shogi_score_fusion kadoka_shogi_confidence_scorer)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_adaptive_search_test: 統合・欠損fallback・収束の連続条件・time/con/infの停止規則・確信度の接続を検証する], 依存: [kadoka_shogi_adaptive_search] }
+  add_executable(kadoka_adaptive_search_test tests/adaptive_search_test.cpp)
+  target_link_libraries(kadoka_adaptive_search_test PRIVATE kadoka_shogi_adaptive_search)
+  add_test(NAME kadoka_adaptive_search_test COMMAND kadoka_adaptive_search_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
