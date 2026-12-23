@@ -484,6 +484,20 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_mate_search: 王手限定のAND/OR詰み証明探索の参照実装を提供する（Issue #191）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_mate_search tools/mate_search/src/mate_search.cpp)
+
+target_include_directories(kadoka_shogi_mate_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mate_search/include)
+
+target_link_libraries(kadoka_shogi_mate_search PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_mate_search_test: 1・3・5手詰、不詰（王手限定・深さ制限内）、予算切れ、千日手の調停、違法手、証明木の再検証を検証する], 依存: [kadoka_shogi_mate_search] }
+  add_executable(kadoka_mate_search_test tests/mate_search_test.cpp)
+  target_link_libraries(kadoka_mate_search_test PRIVATE kadoka_shogi_mate_search)
+  add_test(NAME kadoka_mate_search_test COMMAND kadoka_mate_search_test)
+endif()
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
