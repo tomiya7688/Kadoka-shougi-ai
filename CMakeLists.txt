@@ -335,6 +335,12 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_attention_cost: 注意機構の計算量の見積もりと比較表を提供する（純粋計算、学習・Core接続は #248 の後続）], 依存: [] }
+add_library(kadoka_shogi_attention_cost tools/attention_cost/src/attention_cost.cpp)
+
+target_include_directories(kadoka_shogi_attention_cost
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/attention_cost/include)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -403,6 +409,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
   target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+
+  # { 責務: [kadoka_attention_cost_test: 計算式・比・増え方の指数・不正入力・溢れを検証する], 依存: [kadoka_shogi_attention_cost] }
+  add_executable(kadoka_attention_cost_test tests/kadoka_attention_cost_test.cpp)
+  target_link_libraries(kadoka_attention_cost_test PRIVATE kadoka_shogi_attention_cost)
+  add_test(NAME kadoka_attention_cost_test COMMAND kadoka_attention_cost_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
