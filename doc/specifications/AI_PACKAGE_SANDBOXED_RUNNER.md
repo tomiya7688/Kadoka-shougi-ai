@@ -122,6 +122,8 @@ stateDiagram-v2
 - 出力の上限と打ち切り、run の二重呼び出しの拒否
 - 要約 JSON の形式と、本文を含まないこと
 
+`tests/ai_package_sandboxed_runner_posix_test.cpp` は `PosixProcessLauncher` と組み合わせ、実プロセスで検査します（POSIX のみ、CTest 名 `ai_package_sandboxed_runner_posix_test`）。完了と出力の捕捉、0以外の終了コード、timeout による SIGKILL、自分に SIGSEGV を送る子のクラッシュ報告と、その後の runner の再利用、キャンセル、相対パスの起動失敗を確かめます。クラッシュ隔離は、子が落ちても呼び出し側のプロセスが残ることで示します。
+
 標準の検査は次のコマンドで行います。
 
 ```text

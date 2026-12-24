@@ -899,6 +899,11 @@ if(BUILD_TESTING)
     add_executable(posix_process_launcher_test tests/posix_process_launcher_test.cpp)
     target_link_libraries(posix_process_launcher_test PRIVATE kadoka_shogi_ai_package)
     add_test(NAME posix_process_launcher_test COMMAND posix_process_launcher_test)
+
+    # { 責務: [ai_package_sandboxed_runner_posix_test: SandboxedRunner と POSIX launcher を組み合わせ、実プロセスの完了・timeout・クラッシュ隔離・キャンセル・起動失敗をCTestで検査する（Windowsでは対象外）], 依存: [kadoka_shogi_ai_package] }
+    add_executable(ai_package_sandboxed_runner_posix_test tests/ai_package_sandboxed_runner_posix_test.cpp)
+    target_link_libraries(ai_package_sandboxed_runner_posix_test PRIVATE kadoka_shogi_ai_package)
+    add_test(NAME ai_package_sandboxed_runner_posix_test COMMAND ai_package_sandboxed_runner_posix_test)
   endif()
 
   add_executable(ai_package_inference_stop_policy_test tests/ai_package_inference_stop_policy_test.cpp)
