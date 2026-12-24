@@ -4,7 +4,7 @@
 {
   "責務": "星屑の標本箱をCoreのEngineとして動かすadapterと、Registry登録用の個体情報を提供する",
   "依存": ["kadoka_shogi_core（合法手・局面遷移）", "kadoka_shogi_alpha_beta（評価関数の境界と詰み点）", "kadoka_shogi_best_manifest（競技個体）", "kadoka_stardust_specimen 純粋部分（specimen_archive）"],
-  "補足": ["設計は doc/ai/STARDUST_SPECIMEN_QD_V1.md に従う", "既定の予算（ノード数 20000）は暫定値（#556）"]
+  "補足": ["設計は doc/ai/STARDUST_SPECIMEN_QD_V1.md に従う", "既定の予算（ノード数 20000）は暫定値（#556）", "取消は request_cancel の旗を探索の各ノードで確かめる（#556）"]
 }
 */
 
@@ -12,6 +12,7 @@
 #include "kadoka/engine.hpp"
 #include "kadoka/stardust/specimen_archive.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -65,7 +66,8 @@ struct StrategyChoice {
   ],
   "フィールド": {
     "archive_": "標本箱（構築時に受け取り、探索中は変更しない）",
-    "options_": "探索の設定（構築時に固定）"
+    "options_": "探索の設定（構築時に固定）",
+    "cancel_": "中断要求の旗（別スレッドから立てられる。clear_cancel まで探索は打ち切られる）"
   },
   "補足": ["独自の合法手生成はしない", "学習や対局結果の反映は行わない（対局結果は SpecimenArchive::record_result で外から加える）"]
 }
@@ -120,9 +122,34 @@ class StardustSpecimenEngine final : public shogi::Engine {
     */
     [[nodiscard]] StrategyChoice choose(const shogi::Position& position) const;
 
+    /*
+    {
+      "責務": "request_cancel: 実行中または次の探索へ中断を要求する",
+      "処理": ["1: 中断の旗を立てる"],
+      "引数": "なし",
+      "戻り値": "なし",
+      "副作用": "cancel_ が true になる。clear_cancel を呼ぶまで探索は打ち切られる（別スレッドから呼んでよい）",
+      "エラー": "なし"
+    }
+    */
+    void request_cancel() noexcept;
+
+    /*
+    {
+      "責務": "clear_cancel: 中断要求を取り消す",
+      "処理": ["1: 中断の旗を下ろす"],
+      "引数": "なし",
+      "戻り値": "なし",
+      "副作用": "cancel_ が false になる",
+      "エラー": "なし"
+    }
+    */
+    void clear_cancel() noexcept;
+
   private:
     SpecimenArchive archive_;
     StardustOptions options_;
+    std::atomic<bool> cancel_{false}; // 中断要求の旗（#556）
 };
 
 /*

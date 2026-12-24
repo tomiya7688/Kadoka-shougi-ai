@@ -3,6 +3,7 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -23,7 +24,9 @@ namespace {
     "node_limit": "ノード数の上限",
     "nodes": "使ったノード数",
     "deadline": "時間上限の時刻（空なら時間制限なし）",
-    "exhausted": "上限に達したか"
+    "cancel": "中断要求の旗（null なら中断なし。#556）",
+    "exhausted": "上限に達したか（中断を含む）",
+    "cancelled": "中断要求で打ち切ったか（#556）"
   }
 }
 */
@@ -31,7 +34,9 @@ struct SearchBudget {
     std::uint64_t node_limit = 0;
     std::uint64_t nodes = 0;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
+    const std::atomic<bool>* cancel = nullptr;
     bool exhausted = false;
+    bool cancelled = false;
 };
 
 /*
@@ -84,20 +89,26 @@ class StrategyEvaluator final : public alpha_beta::Evaluator {
   "責務": "negamax: 固定深さのminimaxで局面の手番側の評価を求める（αβ剪定なし）",
   "処理": [
     "1: 上限に達していれば打ち切る",
-    "2: ノードを数え、時間上限を毎ノード確かめる（時間 0 なら最初のノードで打ち切る）",
-    "3: 合法手が無ければ詰み点を返す",
-    "4: 深さ0なら評価関数の値を返す",
-    "5: 子の値の最大を返す"
+    "2: 中断要求が立っていれば、ノードを数えずに打ち切る（#556）",
+    "3: ノードを数え、時間上限を毎ノード確かめる（時間 0 なら最初のノードで打ち切る）",
+    "4: 合法手が無ければ詰み点を返す",
+    "5: 深さ0なら評価関数の値を返す",
+    "6: 子の値の最大を返す"
   ],
   "引数": { "position": "局面", "depth": "残りの深さ", "ply": "根からの手数", "evaluator": "評価関数", "budget": "探索の予算" },
-  "戻り値": { "score": "手番側の視点の評価値。予算切れの時は budget.exhausted を見る" },
-  "副作用": "budget.nodes と budget.exhausted を書き換える",
+  "戻り値": { "score": "手番側の視点の評価値。予算切れ（中断を含む）の時は budget.exhausted を見る" },
+  "副作用": "budget.nodes・budget.exhausted・budget.cancelled を書き換える",
   "エラー": "なし"
 }
 */
 int negamax(const shogi::Position& position, int depth, int ply, const alpha_beta::Evaluator& evaluator,
             SearchBudget& budget) {
     if (budget.exhausted) {
+        return 0;
+    }
+    if (budget.cancel && budget.cancel->load()) {
+        budget.exhausted = true;
+        budget.cancelled = true;
         return 0;
     }
     if (budget.nodes >= budget.node_limit) {
@@ -138,7 +149,7 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
   "引数": {
     "choice": "選んだ方策と根拠（標本の id と方策）",
     "difficulty": "局面の難度の区分",
-    "stop": "停止理由の名前（completed・budget_exhausted・fallback）"
+    "stop": "停止理由の名前（completed・budget_exhausted・cancel・fallback）"
   },
   "戻り値": { "info": "1行の説明" },
   "副作用": "なし",
@@ -217,8 +228,8 @@ StrategyChoice StardustSpecimenEngine::choose(const shogi::Position& position) c
     "1: 合法手を生成し、無ければ詰み相当の結果を返す",
     "2: 不正な制限（depth_limit・node_limit が 0）は既定値（minimax_depth・default_node_limit）に置き換える",
     "3: 方策を choose で選ぶ",
-    "4: 根手を固定深さのminimaxで順に評価する（予算切れならその根手を捨てて止める）",
-    "5: 評価が終わった根手の最良を返す。1つも終わらなければ合法手の先頭を返す（合法fallback）"
+    "4: 根手を固定深さのminimaxで順に評価する（予算切れ・中断ならその根手を捨てて止める）",
+    "5: 評価が終わった根手の最良を返す。1つも終わらなければ合法手の先頭を返す（合法fallback）。停止理由は cancel・budget_exhausted・completed・fallback（#556）"
   ],
   "引数": { "position": "探索する局面（変更しない）", "limits": "探索の制限" },
   "戻り値": { "result": "合法手・評価値（手番側の視点）・ノード数・深さ・方策の説明" },
@@ -244,6 +255,7 @@ shogi::SearchResult StardustSpecimenEngine::search(const shogi::Position& positi
 
     SearchBudget budget;
     budget.node_limit = has_node ? *limits.node_limit : static_cast<std::uint64_t>(options_.default_node_limit);
+    budget.cancel = &cancel_;
     if (limits.time_limit) {
         budget.deadline = std::chrono::steady_clock::now() + *limits.time_limit;
     }
@@ -265,17 +277,52 @@ shogi::SearchResult StardustSpecimenEngine::search(const shogi::Position& positi
 
     out.nodes = budget.nodes;
     out.depth = static_cast<unsigned>(depth);
+    // 停止理由: 中断が最優先、次に予算切れ。評価が1つも終わらなければ fallback（#556）
+    std::string stop = "completed";
+    if (budget.cancelled) {
+        stop = "cancel";
+    } else if (budget.exhausted) {
+        stop = "budget_exhausted";
+    }
     if (best_index) {
         out.best_move = root_moves[*best_index];
         out.score_cp = best_score;
-        out.info = make_info(choice, choice.difficulty, budget.exhausted ? "budget_exhausted" : "completed");
+        out.info = make_info(choice, choice.difficulty, stop);
     } else {
         // 評価が1つも終わらなかった時は、合法手の先頭を返す（合法fallback）
         out.best_move = root_moves.front();
         out.score_cp = 0;
-        out.info = make_info(choice, choice.difficulty, "fallback");
+        out.info = make_info(choice, choice.difficulty, budget.cancelled ? "cancel" : "fallback");
     }
     return out;
+}
+
+/*
+{
+  "責務": "StardustSpecimenEngine::request_cancel: 実行中または次の探索へ中断を要求する",
+  "処理": ["1: 中断の旗を立てる（探索の各ノードで確かめられる）"],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "cancel_ が true になる",
+  "エラー": "なし"
+}
+*/
+void StardustSpecimenEngine::request_cancel() noexcept {
+    cancel_.store(true);
+}
+
+/*
+{
+  "責務": "StardustSpecimenEngine::clear_cancel: 中断要求を取り消す",
+  "処理": ["1: 中断の旗を下ろす"],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "cancel_ が false になる",
+  "エラー": "なし"
+}
+*/
+void StardustSpecimenEngine::clear_cancel() noexcept {
+    cancel_.store(false);
 }
 
 /*

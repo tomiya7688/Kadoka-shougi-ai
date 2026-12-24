@@ -332,6 +332,41 @@ void test_invalid_limits_and_time_budget() {
 
 /*
 {
+  "責務": "test_cancel: 中断要求で探索が合法手を返して止まり、取消後は同じ結果に戻ることを検証する",
+  "処理": [
+    "1: 中断を要求した状態で探索し、ノードを使わず stop=cancel で合法手を返すことを確かめる",
+    "2: 中断を取り消して探索し、停止理由が completed になることを確かめる",
+    "3: 取消後の結果が中断前の通常探索と同じになることを確かめる"
+  ],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "検証が失敗した時" }
+}
+*/
+void test_cancel() {
+    const Position start = Position::startpos();
+    const auto legal = kadoka::shogi::generate_legal_moves(start);
+    StardustSpecimenEngine engine{SpecimenArchive{}};
+
+    const SearchResult normal = engine.search(start, SearchLimits{});
+
+    engine.request_cancel();
+    const SearchResult cancelled = engine.search(start, SearchLimits{});
+    expect(is_legal_move(legal, cancelled.best_move), "a cancelled search must still return a legal move");
+    expect(cancelled.info.find("stop=cancel") != std::string::npos, "a cancelled search must report stop=cancel");
+    expect(cancelled.nodes == 0, "a search cancelled before the start must not count any node");
+
+    engine.clear_cancel();
+    const SearchResult resumed = engine.search(start, SearchLimits{});
+    expect(resumed.info.find("stop=completed") != std::string::npos, "a search after clear_cancel must complete");
+    expect(resumed.best_move.from == normal.best_move.from && resumed.best_move.to == normal.best_move.to &&
+               resumed.score_cp == normal.score_cp,
+           "a search after clear_cancel must match the normal result");
+}
+
+/*
+{
   "責務": "test_options_and_registry: 設定の拒否と、Registry 個体の作成・登録・重複拒否・digest による ID の変化を検証する",
   "処理": [
     "1: 不正な設定（深さ0、ノード上限0）が拒否されることを確かめる",
@@ -385,6 +420,7 @@ int main() {
         test_archive_replacement_and_fallback();
         test_engine_adapter();
         test_invalid_limits_and_time_budget();
+        test_cancel();
         test_options_and_registry();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
