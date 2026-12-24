@@ -1,3 +1,4 @@
+#include "kadoka/rule_belief/belief_metrics.hpp"
 #include "kadoka/rule_belief/diversity_scheduler.hpp"
 #include "kadoka/rule_belief/experiment_selector.hpp"
 #include "kadoka/rule_belief/robust_move.hpp"
@@ -18,10 +19,14 @@ namespace {
 using kadoka::rule_belief::ActionOption;
 using kadoka::rule_belief::apply_feedback;
 using kadoka::rule_belief::BeliefPolicy;
+using kadoka::rule_belief::BeliefSummary;
+using kadoka::rule_belief::binary_entropy_bits;
+using kadoka::rule_belief::CalibrationSample;
 using kadoka::rule_belief::compile_confirmed;
 using kadoka::rule_belief::CompiledRuleSet;
 using kadoka::rule_belief::DiversityWeights;
 using kadoka::rule_belief::evaluate_move_robustness;
+using kadoka::rule_belief::expected_calibration_error;
 using kadoka::rule_belief::filter_legal;
 using kadoka::rule_belief::HypothesisStatus;
 using kadoka::rule_belief::nearby_counterfactuals;
@@ -36,6 +41,7 @@ using kadoka::rule_belief::select_play_or_experiment;
 using kadoka::rule_belief::SelectionDecision;
 using kadoka::rule_belief::SelectionPolicy;
 using kadoka::rule_belief::strategic_information_value;
+using kadoka::rule_belief::summarize_beliefs;
 using kadoka::rule_belief::WorldScores;
 
 /*
@@ -377,6 +383,50 @@ void test_move_robustness() {
 
 /*
 {
+  "責務": { "test_belief_metrics": "要約の件数・エントロピー・反例数と、較正誤差の計算・不正入力の拒否を確かめる" },
+  "処理": [
+    "二値エントロピーが 0.5 で1、0 と 1 で0になることを確かめる",
+    "命題の状態・反例・reopen 回数が要約に反映されることを確かめる",
+    "較正誤差が完全に一致する予測で0、区間ごとのずれで期待値になることを確かめる",
+    "区間数0、範囲外・非有限の予測確率を拒否する"
+  ]
+}
+*/
+void test_belief_metrics() {
+    require(std::abs(binary_entropy_bits(0.5) - 1.0) < 1e-12, "entropy at 0.5 must be 1 bit");
+    require(binary_entropy_bits(0.0) == 0.0 && binary_entropy_bits(1.0) == 0.0, "entropy at 0 and 1 must be 0");
+
+    RuleBeliefGraph graph(BeliefPolicy{2, 0.6, 2});
+    graph.add_hypothesis(RuleHypothesis{"H_a", "legality", {}, 0, 0, 0});
+    graph.add_hypothesis(RuleHypothesis{"H_b", "legality", {}, 0, 0, 0});
+    for (int i = 0; i < 3; ++i) {
+        graph.record_support("H_a");
+    }
+    graph.record_contradiction("H_b");
+    const BeliefSummary summary = summarize_beliefs(graph);
+    require(summary.hypothesis_count == 2, "summary must count hypotheses");
+    require(summary.confirmed_count == 1, "H_a must be counted as confirmed");
+    require(summary.contested_count == 1, "H_b must be counted as contested");
+    require(summary.uncertain_count == 0, "no hypothesis must be uncertain");
+    require(summary.total_contradictions == 1 && summary.total_reopens == 0, "contradiction count mismatch");
+    require(summary.mean_entropy_bits > 0.0 && summary.mean_entropy_bits <= 1.0, "mean entropy out of range");
+    require(summarize_beliefs(RuleBeliefGraph{}).mean_entropy_bits == 0.0, "empty graph entropy must be 0");
+
+    const std::vector<CalibrationSample> perfect{{1.0, true}, {0.0, false}};
+    require(expected_calibration_error(perfect, 10) == 0.0, "perfect calibration must give 0");
+    // 区間 [0.8, 0.9) に予測0.8の件数4、正例2。ずれは |0.8 - 0.5| = 0.3 で、全4件が対象。
+    const std::vector<CalibrationSample> shifted{{0.8, true}, {0.8, false}, {0.8, true}, {0.8, false}};
+    require(std::abs(expected_calibration_error(shifted, 10) - 0.3) < 1e-12, "calibration gap mismatch");
+    require(expected_calibration_error({}, 10) == 0.0, "empty samples must give 0");
+
+    expect_throw([] { expected_calibration_error({{1.0, true}}, 0); }, "zero bins must be rejected");
+    expect_throw([] { binary_entropy_bits(1.5); }, "entropy input above 1 must be rejected");
+    expect_throw([] { binary_entropy_bits(std::nan("")); }, "entropy input NaN must be rejected");
+    expect_throw([] { expected_calibration_error({{1.2, true}}, 10); }, "predicted above 1 must be rejected");
+}
+
+/*
+{
   "責務": { "main": "Rule Belief関連の検査を順に実行し、結果を終了コードで返す" },
   "処理": [
     "各検査を実行する",
@@ -396,6 +446,7 @@ int main() {
         test_play_experiment();
         test_diversity();
         test_move_robustness();
+        test_belief_metrics();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_rule_belief_test failed: " << error.what() << '\n';
         return 1;

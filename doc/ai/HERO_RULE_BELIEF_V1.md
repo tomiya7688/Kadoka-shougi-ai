@@ -24,6 +24,7 @@
 | 選択 | `tools/rule_belief/include/kadoka/rule_belief/experiment_selector.hpp` | SIV、情報量、Play/Experimentの切替 |
 | 相手選択 | `tools/rule_belief/include/kadoka/rule_belief/diversity_scheduler.hpp` | 多様性指標による相手の選択 |
 | 頑健性 | `tools/rule_belief/include/kadoka/rule_belief/robust_move.hpp` | 競合仮説ごとの評価から、頑健な手と仮説に敏感な手を区別する |
+| 指標 | `tools/rule_belief/include/kadoka/rule_belief/belief_metrics.hpp` | 命題の状態別件数・不確実性（二値エントロピー）・反例と reopen の要約、較正誤差（ECE） |
 
 CMakeターゲットは `kadoka_shogi_rule_belief`、検査は `kadoka_rule_belief_test`（ctest）。
 
@@ -68,6 +69,14 @@ CMakeターゲットは `kadoka_shogi_rule_belief`、検査は `kadoka_rule_beli
 - 最悪値の降順、同値は行動ID昇順で並べる。
 - 閾値は呼び出し側が与える。既定値は持たず、実測後に定義する（#330）。
 - 探索器の評価値の生成（既存 engine との接続）は本関数の外側であり、未実装である。
+
+### 指標（Metrics の純ロジック）
+
+- `summarize_beliefs` は命題の状態別件数、信頼度の二値エントロピー（ビット）の平均、現在の反例数、reopen 回数の合計を返す。空の graph では平均エントロピーを0とする。
+- 二値エントロピーは `-p log2 p - (1-p) log2 (1-p)` で、p が 0 または 1 なら0、範囲外・非有限は拒否する。単位はビットとした（退けた案: 自然対数）。ビットは「確信の有無」を1以下で読めるため。
+- `expected_calibration_error` は予測確率を等間隔の `bins` 区間へ入れ、区間ごとの予測平均と観測の正例率の差を件数の比で重み付けして合計する（ECE）。p = 1 は最後の区間に入れる。空の入力は0とする。
+- `bins` の既定値は関数に持たせず、呼び出し側が与える。初期値は10（#330）。退けた案: 5 は区間が粗く、20 は1区間あたりの件数が少ない小規模な対局では不安定になりやすいため採らなかった。実測後に定義する（#330）。
+- 入力に教師ラベルは使わず、予測確率と観測された合法性・結果だけを使う。
 
 ## 閾値（初期値）
 
@@ -119,3 +128,4 @@ CMakeターゲットは `kadoka_shogi_rule_belief`、検査は `kadoka_rule_beli
 - Play と Experiment の区別、予算超過と情報不足の扱い。
 - 多様性による相手選択、held_out の除外、同点の順序、指標の範囲外の拒否。
 - 仮説間の頑健な手の順位、仮説に敏感な手の印、重複仮説・行動集合の不一致・非有限値・負の閾値の拒否。
+- 二値エントロピーの端点と中央（0.5）、命題の状態別件数・反例・reopen の要約、較正誤差の一致・ずれ・空入力、区間数0と範囲外の予測確率の拒否（`test_belief_metrics`）。
