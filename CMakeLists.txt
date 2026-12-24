@@ -314,8 +314,9 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
-# { 責務: [kadoka_shogi_opponent_router: 相手の行動カテゴリの観測から信頼度を推定し、搾取とrobustの振り分け・使用回数の上限・損失によるrollbackを提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_opponent_router tools/opponent_router/src/opponent_router.cpp)
+# { 責務: [kadoka_shogi_opponent_router: 相手の行動カテゴリの観測から信頼度を推定し、搾取とrobustの振り分け・使用回数の上限・損失によるrollbackを提供する。利得表からの robust 手（maxmin）と搾取手（期待利得最大）の純粋関数も含む], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_opponent_router tools/opponent_router/src/opponent_router.cpp
+                                          tools/opponent_router/src/matrix_policy.cpp)
 
 target_include_directories(kadoka_shogi_opponent_router
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opponent_router/include)

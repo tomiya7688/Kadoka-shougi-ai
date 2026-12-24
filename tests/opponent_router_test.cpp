@@ -1,3 +1,4 @@
+#include "kadoka/opponent/matrix_policy.hpp"
 #include "kadoka/opponent/opponent_router.hpp"
 
 #include <cmath>
@@ -250,6 +251,52 @@ void test_invalid_inputs() {
   "エラー": { "std::exception": "いずれかの検査が失敗した" }
 }
 */
+/*
+{
+  "責務": { "test_matrix_policy": "利得表から求める robust 手（maxmin）と搾取手（期待利得最大）の番号・評価値、同値の扱い、無効入力の拒否を検証する" },
+  "処理": [
+    "既知の2x2利得表で robust 手と搾取手が一致しない例を確かめる",
+    "分布が一様な時と1カテゴリへ集中した時の搾取手を確かめる",
+    "同値の時に小さい番号を選ぶことを確かめる",
+    "形・分布・有限性の不正入力を invalid_argument で拒否することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": { "std::runtime_error": "期待値と違う、または不正入力が拒否されなかった" }
+}
+*/
+void test_matrix_policy() {
+    // 行は自分の行動、列は相手のカテゴリ。行0は最悪利得が大きく、行1は相手の偏りに合わせて利得が大きい。
+    const std::vector<std::vector<double>> payoff = {{2.0, 2.0}, {-1.0, 5.0}};
+    const auto uniform = kadoka::opponent::choose_matrix_policy(payoff, {0.5, 0.5});
+    check(uniform.robust_action == 0, "maxmin の robust 手が違う");
+    check(uniform.robust_value == 2.0, "robust 手の最悪利得が違う");
+    // 一様分布では両行の期待利得が2.0で同値のため、小さい番号の行動0を選ぶ。
+    check(uniform.exploit_action == 0, "一様分布の搾取手は同値の先頭のはず");
+    check(std::fabs(uniform.exploit_value - 2.0) < 1e-12, "一様分布の期待利得が違う");
+
+    const auto focused = kadoka::opponent::choose_matrix_policy(payoff, {0.1, 0.9});
+    check(focused.robust_action == 0, "集中分布でも robust 手は変わらないはず");
+    check(focused.exploit_action == 1, "集中分布の搾取手が違う");
+    check(std::fabs(focused.exploit_value - 4.4) < 1e-12, "集中分布の期待利得が違う");
+
+    // 全行動が同じ評価の時は、小さい番号の行動を選ぶ。
+    const auto tie = kadoka::opponent::choose_matrix_policy({{1.0, 1.0}, {1.0, 1.0}}, {0.3, 0.7});
+    check(tie.robust_action == 0 && tie.exploit_action == 0, "同値の時は先頭の行動を選ぶはず");
+
+    expect_invalid_argument([] { kadoka::opponent::choose_matrix_policy({}, {1.0}); }, "空の利得表が拒否されなかった");
+    expect_invalid_argument([] { kadoka::opponent::choose_matrix_policy({{1.0, 2.0}, {1.0}}, {0.5, 0.5}); },
+                            "行の長さ不一致が拒否されなかった");
+    expect_invalid_argument([] { kadoka::opponent::choose_matrix_policy({{1.0, NAN}}, {0.5, 0.5}); },
+                            "非有限の利得が拒否されなかった");
+    expect_invalid_argument([&payoff] { kadoka::opponent::choose_matrix_policy(payoff, {1.0}); },
+                            "分布の長さ不一致が拒否されなかった");
+    expect_invalid_argument([&payoff] { kadoka::opponent::choose_matrix_policy(payoff, {-0.5, 1.5}); },
+                            "負の確率が拒否されなかった");
+    expect_invalid_argument([&payoff] { kadoka::opponent::choose_matrix_policy(payoff, {0.2, 0.2}); },
+                            "合計が1でない分布が拒否されなかった");
+}
+
 int main() {
     try {
         test_model_estimates();
@@ -257,6 +304,7 @@ int main() {
         test_router_gate();
         test_budget_and_rollback();
         test_invalid_inputs();
+        test_matrix_policy();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
