@@ -6,6 +6,7 @@
 #include "kadoka/runtime/headless_match.hpp"
 #include "kadoka/terminal.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -385,6 +386,76 @@ int main() {
         assert(!same_move(result.best_move, repeat));
         assert(result.info.find("repetition_excluded=1") != std::string::npos);
         assert(result.info.find("repetition=all_excluded") == std::string::npos);
+    }
+
+    // 1 手の教師 CE 更新は損失を下げ、教師の手を最良にする。不正な入力は重みを変えない
+    {
+        KirariPolicyNetwork network(KirariPolicyConfig{});
+        const Position start = Position::startpos();
+        const std::vector<Position> history{start};
+        const std::vector<Move> moves = generate_legal_moves(start);
+        const std::size_t teacher = moves.size() - 1U;
+        const std::string before = network.save_text();
+        const auto throws_invalid = [&network, &start, &history, &moves](std::size_t index, double rate) {
+            try {
+                network.train_step_cross_entropy(start, history, moves, index, rate);
+                return false;
+            } catch (const std::invalid_argument&) {
+                return true;
+            }
+        };
+        assert(throws_invalid(moves.size(), 0.1));
+        assert(throws_invalid(teacher, 0.0));
+        assert(throws_invalid(teacher, std::nan("")));
+        assert(network.save_text() == before);
+
+        const double first = network.train_step_cross_entropy(start, history, moves, teacher, 0.1);
+        double last = first;
+        for (int step = 0; step < 300; ++step) {
+            last = network.train_step_cross_entropy(start, history, moves, teacher, 0.1);
+        }
+        assert(std::isfinite(first) && first > 0.0);
+        assert(last < first);
+        const std::vector<double> logits = network.score_moves(start, history, moves);
+        const auto best = std::max_element(logits.begin(), logits.end()) - logits.begin();
+        assert(static_cast<std::size_t>(best) == teacher);
+    }
+
+    // 保存した重みは同じ logit を返し、壊れた入力は拒否する（モデル版の復元）
+    {
+        KirariPolicyConfig config;
+        config.seed = 7;
+        KirariPolicyNetwork network(config);
+        const Position start = Position::startpos();
+        const std::vector<Position> history{start};
+        const std::vector<Move> moves = generate_legal_moves(start);
+        network.train_step_cross_entropy(start, history, moves, 0, 0.05);
+        const std::string saved = network.save_text();
+
+        const KirariPolicyNetwork restored = KirariPolicyNetwork::load_text(saved);
+        assert(restored.save_text() == saved);
+        assert(restored.history_length() == config.history_length);
+        assert(restored.score_moves(start, history, moves) == network.score_moves(start, history, moves));
+
+        const auto rejects = [](const std::string& text) {
+            try {
+                static_cast<void>(KirariPolicyNetwork::load_text(text));
+                return false;
+            } catch (const std::invalid_argument&) {
+                return true;
+            }
+        };
+        std::string wrong_version = saved;
+        wrong_version.replace(wrong_version.find("v1"), 2, "v2");
+        assert(rejects(wrong_version));
+        assert(rejects(saved + "0.5\n"));
+        assert(rejects(saved.substr(0, saved.size() / 2)));
+        // 最後の行（出力層）を nan に置き換えると有限性の検査で拒否する
+        assert(rejects(saved.substr(0, saved.rfind('\n', saved.size() - 2) + 1) + "nan\n"));
+        assert(rejects("kirari_policy_weights v1\n-1 16 2282\n"));
+        assert(rejects("kirari_policy_weights v1\n0 16 999\n"));
+        assert(rejects("kirari_policy_weights v1\n0 0 2282\n"));
+        assert(rejects("not a weights text\n"));
     }
 
     // 固定条件の対局を 1 局行い、両者とも不正手を出さないことを確かめる（学習前の方策の合法性）

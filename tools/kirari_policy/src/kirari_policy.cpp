@@ -8,7 +8,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iomanip>
 #include <numeric>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -557,6 +559,196 @@ std::vector<double> KirariPolicyNetwork::score_moves(const Position& position, s
 */
 std::uint32_t KirariPolicyNetwork::history_length() const noexcept {
     return history_length_;
+}
+
+/*
+{
+  "責務": { "train_step_cross_entropy": "教師の着手 1 手について、合法手上の softmax 交差エントロピーで重みを 1 回だけ更新する" },
+  "処理": [
+    "入力と引数を検証する",
+    "合法手ごとに着手入力と隠れ層の活性 tanh(前活性 + 着手側の和) を作り、logit を求める",
+    "softmax の確率から教師の手の損失を求める",
+    "logit の勾配から出力層・着手側・局面側・バイアスの勾配を、更新前の重みで求める",
+    "勾配を学習率で掛けて重みを引く"
+  ],
+  "引数": {
+    "position": "現局面",
+    "history": "局面履歴。末尾は position",
+    "moves": "Core の合法手の列",
+    "teacher_index": "教師の着手の添字",
+    "learning_rate": "学習率"
+  },
+  "戻り値": { "loss": "更新前の損失" },
+  "副作用": { "重み": "一回の勾配降下で更新する" },
+  "エラー": { "std::invalid_argument": "入力が不正（重みは変わらない）" },
+  "補足": ["局面側の入力は score_moves と同じ前活性の式を使う"]
+}
+*/
+double KirariPolicyNetwork::train_step_cross_entropy(const Position& position, std::span<const Position> history,
+                                                     const std::vector<Move>& moves, std::size_t teacher_index,
+                                                     double learning_rate) {
+    if (moves.empty() || teacher_index >= moves.size()) {
+        throw std::invalid_argument("kirari teacher_index must index a legal move");
+    }
+    if (!std::isfinite(learning_rate) || learning_rate <= 0.0) {
+        throw std::invalid_argument("kirari learning_rate must be a positive finite value");
+    }
+    const std::vector<SparseEntry> state = build_position_input(position, history, history_length_);
+    std::vector<double> pre(bias_);
+    for (const SparseEntry& entry : state) {
+        for (std::size_t unit = 0; unit < hidden_; ++unit) {
+            pre[unit] += w_input_[unit * input_dim_ + entry.index] * entry.value;
+        }
+    }
+
+    // 合法手ごとの着手入力と隠れ層の活性（tanh の値）、logit を作る
+    const std::size_t count = moves.size();
+    std::vector<std::vector<SparseEntry>> move_inputs;
+    move_inputs.reserve(count);
+    std::vector<std::vector<double>> activations(count, std::vector<double>(hidden_, 0.0));
+    std::vector<double> logits(count, 0.0);
+    for (std::size_t move = 0; move < count; ++move) {
+        move_inputs.push_back(build_move_input(position, moves[move]));
+        for (std::size_t unit = 0; unit < hidden_; ++unit) {
+            double activation = pre[unit];
+            for (const SparseEntry& entry : move_inputs[move]) {
+                activation += w_move_[unit * kMoveInputDim + entry.index] * entry.value;
+            }
+            const double value = std::tanh(activation);
+            activations[move][unit] = value;
+            logits[move] += out_[unit] * value;
+        }
+    }
+
+    // softmax の確率と教師の手の損失（数値安定のため最大値を引く）
+    const double top = *std::max_element(logits.begin(), logits.end());
+    double denominator = 0.0;
+    for (const double logit : logits) {
+        denominator += std::exp(logit - top);
+    }
+    std::vector<double> probabilities(count, 0.0);
+    for (std::size_t move = 0; move < count; ++move) {
+        probabilities[move] = std::exp(logits[move] - top) / denominator;
+    }
+    const double loss = -(logits[teacher_index] - top - std::log(denominator));
+
+    // 勾配は更新前の重みから作り、最後にまとめて適用する
+    std::vector<double> grad_out(hidden_, 0.0);
+    std::vector<double> grad_pre(hidden_, 0.0);
+    std::vector<double> grad_move(hidden_ * kMoveInputDim, 0.0);
+    for (std::size_t move = 0; move < count; ++move) {
+        const double logit_grad = probabilities[move] - (move == teacher_index ? 1.0 : 0.0);
+        for (std::size_t unit = 0; unit < hidden_; ++unit) {
+            const double value = activations[move][unit];
+            grad_out[unit] += logit_grad * value;
+            // 活性の前の値に対する勾配（tanh の微分は 1 - tanh^2）
+            const double activation_grad = logit_grad * out_[unit] * (1.0 - value * value);
+            grad_pre[unit] += activation_grad;
+            for (const SparseEntry& entry : move_inputs[move]) {
+                grad_move[unit * kMoveInputDim + entry.index] += activation_grad * entry.value;
+            }
+        }
+    }
+    for (std::size_t unit = 0; unit < hidden_; ++unit) {
+        out_[unit] -= learning_rate * grad_out[unit];
+        bias_[unit] -= learning_rate * grad_pre[unit];
+        for (const SparseEntry& entry : state) {
+            w_input_[unit * input_dim_ + entry.index] -= learning_rate * grad_pre[unit] * entry.value;
+        }
+    }
+    for (std::size_t index = 0; index < grad_move.size(); ++index) {
+        w_move_[index] -= learning_rate * grad_move[index];
+    }
+    return loss;
+}
+
+/*
+{
+  "責務": { "save_text": "重みと構造を、読み戻せる 1 つのテキストにする" },
+  "処理": [
+    "形式名と版、H、隠れ層の幅、局面側の入力幅を 1 行ずつ書く",
+    "各重み列を空白区切りで 17 桁の有効数字で書く"
+  ],
+  "戻り値": { "text": "保存用のテキスト" }
+}
+*/
+std::string KirariPolicyNetwork::save_text() const {
+    std::ostringstream out;
+    out << std::setprecision(17);
+    out << "kirari_policy_weights v1\n";
+    out << history_length_ << ' ' << hidden_ << ' ' << input_dim_ << '\n';
+    const auto write_block = [&out](const std::vector<double>& values) {
+        for (std::size_t index = 0; index < values.size(); ++index) {
+            out << (index == 0 ? "" : " ") << values[index];
+        }
+        out << '\n';
+    };
+    write_block(w_input_);
+    write_block(w_move_);
+    write_block(bias_);
+    write_block(out_);
+    return out.str();
+}
+
+/*
+{
+  "責務": { "load_text": "save_text の出力から重みを復元する" },
+  "処理": [
+    "形式名と版を確かめる",
+    "H・隠れ層の幅・入力幅を符号付きで読み、範囲を確かめてから構造を作る",
+    "各重みを読み、有限値であることを確かめる",
+    "末尾に余分な値があれば拒否する"
+  ],
+  "引数": { "text": "save_text が作ったテキスト" },
+  "戻り値": { "network": "保存時と同じ構造と重み" },
+  "エラー": { "std::invalid_argument": "形式・版・範囲・個数・有限性のいずれかが不正" }
+}
+*/
+KirariPolicyNetwork KirariPolicyNetwork::load_text(const std::string& text) {
+    const auto reject = [](const char* message) { throw std::invalid_argument(message); };
+    std::istringstream in(text);
+    std::string magic;
+    std::string version;
+    if (!(in >> magic >> version) || magic != "kirari_policy_weights" || version != "v1") {
+        reject("kirari weights header must be kirari_policy_weights v1");
+    }
+    // 負の値を符号なしに読むと巨大な値になるため、符号付きで読んでから範囲を確かめる
+    long long history = 0;
+    long long hidden = 0;
+    long long input_dim = 0;
+    if (!(in >> history >> hidden >> input_dim)) {
+        reject("kirari weights shape is missing");
+    }
+    if (history < 0 || history > static_cast<long long>(kMaxHistoryLength)) {
+        reject("kirari weights history_length is out of range");
+    }
+    if (hidden < 1 || hidden > 256) {
+        reject("kirari weights hidden_dim is out of range");
+    }
+    KirariPolicyConfig config;
+    config.history_length = static_cast<std::uint32_t>(history);
+    config.hidden_dim = static_cast<std::uint32_t>(hidden);
+    config.init_scale = 0.0;
+    KirariPolicyNetwork network(config);
+    if (input_dim != static_cast<long long>(network.input_dim_)) {
+        reject("kirari weights input_dim does not match history_length");
+    }
+    const auto read_block = [&in, &reject](std::vector<double>& values) {
+        for (double& value : values) {
+            if (!(in >> value) || !std::isfinite(value)) {
+                reject("kirari weights value is missing or not finite");
+            }
+        }
+    };
+    read_block(network.w_input_);
+    read_block(network.w_move_);
+    read_block(network.bias_);
+    read_block(network.out_);
+    std::string extra;
+    if (in >> extra) {
+        reject("kirari weights has trailing data");
+    }
+    return network;
 }
 
 /*

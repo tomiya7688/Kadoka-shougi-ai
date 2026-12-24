@@ -46,7 +46,7 @@ enum class KirariSelection : std::uint8_t {
     "intuition_margin": "最良手と次善手の logit 差がこの値以上なら「確か」と記録する閾値（暫定 #469）"
   },
   "補足": [
-    "学習済み重みの読込と保存は未達（#469）。現在の重みは seed と init_scale から作る未学習の値",
+    "学習済み重みの保存と読込は KirariPolicyNetwork::save_text と load_text で行う。Engine への読込は未達（#469）。Engine の重みは seed と init_scale から作る未学習の値",
     "全ての既定値は実測前の仮の値であり、学習と検証で調整する（#469）"
   ]
 }
@@ -189,6 +189,64 @@ class KirariPolicyNetwork {
     }
     */
     [[nodiscard]] std::uint32_t history_length() const noexcept;
+
+    /*
+    {
+      "責務": { "train_step_cross_entropy": "教師の着手 1 手について、合法手上の softmax 交差エントロピーで重みを 1 回だけ更新する" },
+      "処理": [
+        "合法手ごとに logit と隠れ層の活性を求め、softmax の確率を作る",
+        "教師の手の確率の負の対数を損失とする",
+        "全勾配を更新前の重みから計算してから、確率的勾配降下で重みを更新する"
+      ],
+      "引数": {
+        "position": "現局面",
+        "history": "局面履歴。末尾は position",
+        "moves": "Core の合法手の列",
+        "teacher_index": "教師の着手の moves 内の添字",
+        "learning_rate": "更新の学習率。正の有限値（暫定 #469）"
+      },
+      "戻り値": { "loss": "更新前の損失（教師の手の確率の負の対数）" },
+      "副作用": { "重み": "隠れ層・着手側・出力層・バイアスを更新する" },
+      "エラー": {
+        "std::invalid_argument": "合法手が空、teacher_index が範囲外、学習率が不正、または履歴が不正（重みは変わらない）"
+      },
+      "補足": [
+        "教師棋譜の読込と学習ループは未達（#469）。この関数は 1 サンプルの更新だけを担う",
+        "試験は学習前後の損失の減少と、教師の手が最良になることで確かめる（数値微分との照合は未実施）"
+      ]
+    }
+    */
+    double train_step_cross_entropy(const Position& position, std::span<const Position> history,
+                                    const std::vector<Move>& moves, std::size_t teacher_index, double learning_rate);
+
+    /*
+    {
+      "責務": { "save_text": "重みと構造を、読み戻せる 1 つのテキストにする" },
+      "処理": [
+        "先頭行に形式名 kirari_policy_weights v1 を書く",
+        "次の行に H、隠れ層の幅、局面側の入力幅を書く",
+        "続けて各重みを 17 桁の有効数字で書き、同じ値を復元できるようにする"
+      ],
+      "戻り値": { "text": "保存用のテキスト" },
+      "補足": ["seed と init_scale は保存しない。読込後の重みは保存時の値そのもの"]
+    }
+    */
+    [[nodiscard]] std::string save_text() const;
+
+    /*
+    {
+      "責務": { "load_text": "save_text の出力から重みを復元する。モデル版の復元（ロールバック）にも使う" },
+      "処理": [
+        "形式名と版を確かめ、H・隠れ層の幅・入力幅を範囲内で読む",
+        "各重みを読み、有限値であることと個数が揃っていることを確かめる",
+        "末尾に余分な値があれば拒否する"
+      ],
+      "引数": { "text": "save_text が作ったテキスト" },
+      "戻り値": { "network": "保存時と同じ構造と重みのネットワーク" },
+      "エラー": { "std::invalid_argument": "形式・版・範囲・個数・有限性のいずれかが不正" }
+    }
+    */
+    [[nodiscard]] static KirariPolicyNetwork load_text(const std::string& text);
 
   private:
     std::uint32_t history_length_{0};
