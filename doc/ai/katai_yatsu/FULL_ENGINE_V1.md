@@ -1,7 +1,7 @@
 # かたいやつ Full Engine 統合 v1
 
 - 目的: 公式AI「かたいやつ」の Full Engine の統合点（設定値・着手選択・manifest 生成）を定め、依存せずに作れる部分を実装の範囲として明記します。
-- 状態: 一部実装（統合点・設定検査・manifest 生成・テスト済み、CMake に登録済み）。対局に必要な接続（risk・fusion・探索・USI・league 登録）は未実装です（各節の「依存」を参照）。
+- 状態: 一部実装（統合点・設定検査・manifest 生成・テスト済み、CMake に登録済み）。同じ kadoka_shogi_katai 内に、1局対局の核（`katai_game`）と Risk Search の変換（`katai_risk`）も入りました（[KATAI_ENGINE_V1](KATAI_ENGINE_V1.md)）。ただし Full Engine への組込みは未実装です。risk・fusion の組込みは #199 の仕様（未決）待ち、探索・USI・league 登録は依存先待ちです（各節の「依存」を参照）。
 - 最終確認日: 2026-12-23
 - 親ページ: [かたいやつ用 Badness / Risk 評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
 - 関連Issue: #200（本体）、#15（評価I/F）、#199（Katai 用 Score Fusion）、#498（接続仕様レビュー）
@@ -92,9 +92,15 @@ Position
 | 時間制御・キャンセル | 未実装（依存: USI 統合） | `doc/specifications/USI_MATCH_RUNNER.md` |
 | AI Package の生成（artifact 化） | 未実装（依存: AI Package の生成手順。manifest 生成は済み） | `doc/specifications/AI_PACKAGE_*` |
 | league participant 登録 | 未実装（依存: #498 の承認、#201 の Profile） | `tools/kadoka_best/include/kadoka/best/participant_registry.hpp` |
-| 1局の対局 smoke | 未実装（依存: USI 統合と対局 runner） | 上記すべて |
+| 1局の対局 smoke | 核は実装済み（`katai_game`、固定 sfen・固定 seed。[KATAI_ENGINE_V1](KATAI_ENGINE_V1.md)）。Full Engine 経由の smoke は未実装（依存: Full Engine への組込み、USI 統合） | 上記すべて |
 
-今回の deterministic smoke は、参照評価器を `startpos` に当てた決定性（同じ入力で同じ手）と、全候補危険時・信頼度不足時の fallback の検査までです。1局の対局 smoke ではありません。
+今回の deterministic smoke は、参照評価器を `startpos` に当てた決定性（同じ入力で同じ手）と、全候補危険時・信頼度不足時の fallback の検査までです。Full Engine 経由で1局を指す smoke ではありません。
+
+### 仕様不足で飛ばした項目
+
+- Katai 用 Score Fusion（#199）: 欠損 head（risk・collapse）を「安全」と誤認しない具体規則、同点の扱い、catastrophe gate の閾値が Issue と設計書に無いため、未実装です。`tools/score_fusion/` の汎用加重平均は既存のまま、Katai 用の組み方は決めていません。
+- USI 統合・時間制御・league 登録: #498 の接続仕様の承認待ちのため、未実装です。
+- AI Package の artifact 生成: 生成手順が設計書に無いため、未実装です（manifest 生成は済み）。
 
 ## 検証
 
