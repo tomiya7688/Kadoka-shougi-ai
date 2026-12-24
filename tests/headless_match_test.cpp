@@ -215,6 +215,39 @@ int main() {
     }
 
     {
+        // #543: 連続王手の違反が最終 ply で成立した場合、管理上限より先に PerpetualCheckViolation を裁定する。
+        const Position initial = Position::from_sfen("4k4/5R3/9/9/9/9/9/9/K8 b - 1");
+        SequenceEngine black({
+            Move{Square{4, 2}, Square{5, 2}, PieceType::None, false},
+            Move{Square{5, 2}, Square{4, 2}, PieceType::None, false},
+            Move{Square{4, 2}, Square{5, 2}, PieceType::None, false},
+            Move{Square{5, 2}, Square{4, 2}, PieceType::None, false},
+            Move{Square{4, 2}, Square{5, 2}, PieceType::None, false},
+            Move{Square{5, 2}, Square{4, 2}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 12;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+        assert(result.outcome.result == GameResult::WhiteWin);
+        assert(result.outcome.reason == GameEndReason::PerpetualCheckViolation);
+        assert(result.outcome.winner == Color::White);
+        assert(result.outcome.loser == Color::Black);
+        assert(!result.stopped_side.has_value());
+        assert(result.accepted_moves.size() == 12);
+        assert(result.final_position.ply() == 13);
+    }
+
+    {
         const Position initial = Position::from_sfen("k8/2G6/GG7/9/9/9/9/9/4K4 b - 1");
         SequenceEngine black({
             Move{Square{9, 3}, Square{9, 2}, PieceType::None, false},
