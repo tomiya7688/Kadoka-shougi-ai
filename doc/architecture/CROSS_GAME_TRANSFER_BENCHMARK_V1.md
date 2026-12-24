@@ -102,7 +102,7 @@ TD/Value、Uncertainty routing、Opponent modeling は、対局の経験や結�
 - `python3 tools/transfer_benchmark/transfer_benchmark.py validate-result <result.json> [--manifest <manifest.json>]`: 結果を検査し、manifest があれば照合します。
 - `python3 tools/transfer_benchmark/transfer_benchmark.py validate-review <review.json> [--manifest ...] [--result ...]`: review 記録を検査し、紐付け先を照合します。
 - `python3 tools/transfer_benchmark/transfer_benchmark.py hash <json>`: 正規化ハッシュを表示します。
-- テスト: `python3 -I tests/transfer_benchmark/transfer_benchmark_test.py`
+- テスト: `python3 -I tests/transfer_benchmark/transfer_benchmark_test.py`。CTest の名前は `transfer_benchmark_test` です（`CMakeLists.txt` に登録済み）。
 
 ## 未実装（依存先）
 
