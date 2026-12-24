@@ -4,7 +4,7 @@
 
 - 目的: 乱数を入れる場所を分けた探索AI群（R0〜R12）を作り、強さ（後悔の小ささ）と多様性（確率分布のエントロピー）の組で比較できるようにします。
 - 状態: 実装済み（部分）。方式と記録・指標の核、R0〜R12 の Registry 登録は実装しました。GUI、MINOR との比較、定跡からの分岐検出は未実装です（後述の「未達」）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[移動選択 v1](../training/MOVE_SELECTOR_V1.md)、Issue #352（親 #205、関連 #207 #317 #323 #351 #350 #16 #473 #428 #217）
 
@@ -87,7 +87,9 @@
 ## RandomnessBudget と DatasetValue
 
 - `RandomnessBudget`（`accumulate_budget`）は、決定数・確率が正の手が2つ以上あった決定数・エントロピーの合計・後悔の合計・`−log P(最善手)` の合計（KL(one-hot 最善 ‖ 選択分布) に等しい。確率0なら無限大）を集計します。
-- `dataset_value` は CoverageGain + Novelty + RelabelUtility + Diversity − CorruptionCost を返します。各項目の計算（カバレッジ・新規性など）は未実装です（#351・#352 の未達）。
+- `dataset_value` は CoverageGain + Novelty + RelabelUtility + Diversity − CorruptionCost を返します。
+- `measure_dataset_coverage` は、呼び出し側が作る鍵（局面の鍵・手の鍵）から一意な局面数・一意な辺数（局面と手の組）・基準集合に無い新しい辺数を数えます。Core に依存しない部品です。
+- 仕様不足のため未実装: CoverageGain の正規化と重み、Novelty・RelabelUtility・Diversity・CorruptionCost の定義（#352 の未達）。これらは数えた値を入力として後続で決めます。
 
 ## 指標と Pareto 前線
 
@@ -126,7 +128,7 @@ Issue #352 の完了条件21件のうち、次は未達です。
 
 ## 検証
 
-- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・指標・不正入力を検証します。
+- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・DatasetValue の部品（一意な局面・辺）・指標・不正入力を検証します。
 - Registry 登録: `kadoka_random_family_registry_test`（`tests/random_family_registry_test.cpp`）が、13方式のIDの一意性と再現性、対局ごとの識別子が ID に入らないこと、二重登録と範囲外の拒否、保存形式の往復を検証します。
 - 実行: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`ctest -R random_family`。
 

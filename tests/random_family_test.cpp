@@ -302,6 +302,19 @@ void test_pareto_and_benchmark() {
             "benchmark rows must keep the configured order");
 }
 
+/* {"責務": "test_dataset_coverage: 学習データの一意な局面数・辺数と新規辺数を検証する（#352 DatasetValue の部品）", "処理": ["1: 同じ局面と手の組が重複しても1つと数えることを確かめる", "2: 基準に含まれる辺を新規から外すことを確かめる", "3: 基準が空なら全辺が新規になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_dataset_coverage() {
+    using namespace kadoka::random_family;
+    const std::vector<DatasetCoverageRecord> records = {{1, 10}, {1, 10}, {1, 11}, {2, 10}};
+    const std::vector<DatasetCoverageRecord> reference = {{1, 10}};
+    const DatasetCoverage measured = measure_dataset_coverage(records, reference);
+    require(measured.unique_positions == 2, "unique positions must ignore duplicates");
+    require(measured.unique_edges == 3, "unique edges must count (position, move) pairs once");
+    require(measured.new_edges == 2, "edges in the reference must not be new");
+    const DatasetCoverage alone = measure_dataset_coverage(records, {});
+    require(alone.new_edges == alone.unique_edges, "an empty reference must make every edge new");
+}
+
 /* {"責務": "test_invalid_inputs: 不正な設定と手数が invalid_argument になることを検証する", "処理": ["1: 深さ0・epsilon超過・探索量の逆転・負の手数を投げるか確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "投げられなければ runtime_error"} */
 void test_invalid_inputs() {
     const auto throws = [](const RandomFamilyConfig& config, int ply) {
@@ -341,6 +354,7 @@ int main() {
         test_evaluator_mix_persona_opening_branch();
         test_records_and_budget();
         test_pareto_and_benchmark();
+        test_dataset_coverage();
         test_invalid_inputs();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';

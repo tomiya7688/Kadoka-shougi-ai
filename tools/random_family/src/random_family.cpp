@@ -12,6 +12,7 @@
 #include <map>
 #include <numeric>
 #include <random>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -749,6 +750,29 @@ double dataset_value(const DatasetValueInputs& inputs) {
 /* {"責務": "capped_sample_count: family cap を適用した有効なサンプル数を返す（Raw match store は変更しない）", "処理": ["1: 件数と上限の小さい方を返す"], "引数": {"count": "元の件数", "family_cap": "方式ごとの上限"}, "戻り値": {"effective": "有効な件数"}, "副作用": "なし（元の件数は変わらない）", "エラー": "なし"} */
 std::size_t capped_sample_count(std::size_t count, std::size_t family_cap) {
     return std::min(count, family_cap);
+}
+
+/* {"責務": "measure_dataset_coverage: 学習データの局面数・辺数と、基準集合に無い新しい辺数を数える", "処理": ["1: records の局面鍵を集合にして一意な局面数を求める", "2: records の (局面鍵, 手鍵) の組を集合にして一意な辺数を求める", "3: reference の辺の集合に無い辺を数えて new_edges とする"], "引数": {"records": "学習データの各件", "reference": "基準の件（空なら全件が新規）"}, "戻り値": {"coverage": "数えた結果"}, "副作用": "なし", "エラー": "なし"} */
+DatasetCoverage measure_dataset_coverage(std::span<const DatasetCoverageRecord> records,
+                                         std::span<const DatasetCoverageRecord> reference) {
+    std::set<std::uint64_t> positions;
+    std::set<std::pair<std::uint64_t, std::uint64_t>> edges;
+    for (const DatasetCoverageRecord& record : records) {
+        positions.insert(record.position_key);
+        edges.emplace(record.position_key, record.move_key);
+    }
+    std::set<std::pair<std::uint64_t, std::uint64_t>> reference_edges;
+    for (const DatasetCoverageRecord& record : reference)
+        reference_edges.emplace(record.position_key, record.move_key);
+
+    DatasetCoverage coverage;
+    coverage.unique_positions = positions.size();
+    coverage.unique_edges = edges.size();
+    for (const auto& edge : edges) {
+        if (reference_edges.find(edge) == reference_edges.end())
+            ++coverage.new_edges;
+    }
+    return coverage;
 }
 
 /* {"責務": "trace_to_json: 選択の記録を provenance 用の1行のJSON文字列にする", "処理": ["1: seed・rng版・段階・方式・source_family を並べる", "2: サンプル値・候補・評価・確率・選んだ手を並べる"], "引数": {"trace": "選択の記録"}, "戻り値": {"json": "1行のJSON文字列"}, "副作用": "なし", "エラー": "なし"} */

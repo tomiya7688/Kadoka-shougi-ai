@@ -192,6 +192,23 @@ struct DatasetValueInputs {
 /* {"責務": "capped_sample_count: family cap を適用した有効なサンプル数を返す（Raw match store は変更しない）", "処理": ["1: 件数と上限の小さい方を返す"], "引数": {"count": "元の件数", "family_cap": "方式ごとの上限"}, "戻り値": {"effective": "有効な件数"}, "副作用": "なし（元の件数は変わらない）", "エラー": "なし"} */
 [[nodiscard]] std::size_t capped_sample_count(std::size_t count, std::size_t family_cap);
 
+/* {"責務": "DatasetCoverageRecord: 学習データの1件（局面の鍵と指し手の鍵）を表す。鍵の作り方は呼び出し側が決める（Issue #352 の DatasetValue の部品。Core への依存を持たない）", "フィールド": {"position_key": "局面を識別する鍵（同じ局面は同じ値）", "move_key": "指し手を識別する鍵"}, "補足": "辺は (position_key, move_key) の組"} */
+struct DatasetCoverageRecord {
+    std::uint64_t position_key = 0;
+    std::uint64_t move_key = 0;
+};
+
+/* {"責務": "DatasetCoverage: 学習データの一意な局面数・一意な辺数・基準集合に無い新しい辺数を表す（正規化は含まない。CoverageGain の重みと正規化は仕様不足で未定義）", "フィールド": {"unique_positions": "一意な局面数", "unique_edges": "一意な辺（局面と手の組）数", "new_edges": "基準集合に無い一意な辺数（基準が空なら unique_edges と同じ）"}} */
+struct DatasetCoverage {
+    std::size_t unique_positions = 0;
+    std::size_t unique_edges = 0;
+    std::size_t new_edges = 0;
+};
+
+/* {"責務": "measure_dataset_coverage: 学習データの局面数・辺数と、基準集合に無い新しい辺数を数える", "処理": ["1: records の局面鍵を集めて一意な局面数を求める", "2: records の (局面鍵, 手鍵) の組を集めて一意な辺数を求める", "3: reference に無い辺を数えて new_edges とする"], "引数": {"records": "学習データの各件（変更しない）", "reference": "基準の件（空なら全件が新規）"}, "戻り値": {"coverage": "数えた結果"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] DatasetCoverage measure_dataset_coverage(std::span<const DatasetCoverageRecord> records,
+                                                       std::span<const DatasetCoverageRecord> reference);
+
 /* {"責務": "trace_to_json: 選択の記録を provenance 用の1行のJSON文字列にする", "処理": ["1: seed・rng版・段階・方式・source_family を並べる", "2: サンプル値・候補・評価・確率・選んだ手を並べる"], "引数": {"trace": "選択の記録"}, "戻り値": {"json": "1行のJSON文字列"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::string trace_to_json(const DecisionTrace& trace);
 
