@@ -7,7 +7,7 @@
   },
   "補足": [
     "取得の通信方式は注入する ArtifactFetcher に任せ、本ヘッダは通信に依存しない",
-    "確定配置は同じディレクトリの一時ファイルへ書いてから rename する"
+    "確定配置は同じディレクトリの一時ファイルへ書いてから hard link で確定名を作り、一時ファイルを外す（既存の配置先は上書きしない）"
   ]
 }
 */
@@ -346,7 +346,7 @@ class DownloadError : public std::runtime_error {
     "2: 配置先の衝突を確かめる",
     "3: 試行ごとに一時ファイルへ取得し、進捗を通知する",
     "4: 取得結果を照合し、不一致・一時的失敗なら待って再試行する",
-    "5: 一致したら同じディレクトリの一時ファイルを確定名へ rename する"
+    "5: 一致したら同じディレクトリの一時ファイルを確定名へ hard link で結びつけ、一時ファイルを削除する"
   ],
   "引数": {
     "request": "取得要求",
@@ -359,7 +359,7 @@ class DownloadError : public std::runtime_error {
   },
   "副作用": [
     "配置先ディレクトリを作成する",
-    "一時ファイル <destination>.download.part を作成し、成功時に rename、失敗時に削除する"
+    "一時ファイル <destination>.download.part を作成し、成功時に hard link で確定名を作って一時ファイルを削除、失敗時に削除する"
   ],
   "エラー": {
     "DownloadError": "種類は DownloadError::Code を参照"

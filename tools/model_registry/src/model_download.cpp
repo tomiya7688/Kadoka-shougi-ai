@@ -11,7 +11,7 @@
 namespace kadoka::model_registry {
 namespace {
 
-/* 一時ファイル名の接尾辞。確定名と同じディレクトリに置き、rename を同一ファイルシステム内の原子的操作にする */
+/* 一時ファイル名の接尾辞。確定名と同じディレクトリに置き、hard link を同一ファイルシステム内の原子的操作にする */
 constexpr const char* kTemporarySuffix = ".download.part";
 /* 断片読込みの単位。大きな配布物をメモリへ全部載せないための上限 */
 constexpr std::size_t kReadChunkBytes = 64 * 1024;
@@ -396,11 +396,12 @@ AttemptRecord run_attempt(const DownloadRequest& request, const ArtifactFetcher&
 /*
 {
   "責務": {
-    "install_verified": "照合済みの一時ファイルを確定名へ原子的に移す"
+    "install_verified": "照合済みの一時ファイルを、既存の配置先を上書きせずに確定名へ配置する"
   },
   "処理": [
-    "配置先に既存の項目がないかを確かめる",
-    "同じディレクトリ内の rename で確定名へ移す"
+    "同じディレクトリ内で hard link を作る。既存の配置先があれば失敗するため、確認と配置の間の競合でも上書きしない",
+    "hard link の作成に失敗した場合は、配置先の既存の有無で destination_exists か io_failure を決める",
+    "一時ファイルを削除する。削除に失敗した場合は作った確定名を消して io_failure にする"
   ],
   "引数": {
     "temporary": "照合済みの一時ファイル",
@@ -409,22 +410,30 @@ AttemptRecord run_attempt(const DownloadRequest& request, const ArtifactFetcher&
   },
   "戻り値": {},
   "副作用": {
-    "ファイル": "temporary を destination へ移す"
+    "ファイル": "destination を temporary と同じ実体へ結びつけ、temporary を削除する"
   },
   "エラー": {
     "destination_exists": "配置先に既に項目がある（上書きしない）",
-    "io_failure": "rename に失敗した"
+    "io_failure": "hard link の作成、または一時ファイルの削除に失敗した"
   }
 }
 */
 void install_verified(const std::filesystem::path& temporary, const std::filesystem::path& destination,
                       const std::vector<AttemptRecord>& history) {
-    if (path_entry_exists(destination, history))
-        throw DownloadError(DownloadError::Code::destination_exists, "destination already exists", history);
     std::error_code error;
-    std::filesystem::rename(temporary, destination, error);
-    if (error)
+    std::filesystem::create_hard_link(temporary, destination, error);
+    if (error) {
+        if (path_entry_exists(destination, history))
+            throw DownloadError(DownloadError::Code::destination_exists, "destination already exists", history);
         throw DownloadError(DownloadError::Code::io_failure, "cannot install downloaded artifact", history);
+    }
+    std::error_code remove_error;
+    std::filesystem::remove(temporary, remove_error);
+    if (remove_error) {
+        /* 一時ファイルを残すと配置が不完全になるため、作った確定名を戻してから失敗にする */
+        remove_quietly(destination);
+        throw DownloadError(DownloadError::Code::io_failure, "cannot remove download temporary file", history);
+    }
 }
 
 } /* namespace */
@@ -557,7 +566,7 @@ bool is_sha256_hex_lower(const std::string_view value) noexcept {
     "2: 配置先の衝突を確かめる",
     "3: 試行ごとに一時ファイルへ取得し、進捗を通知する",
     "4: 取得結果を照合し、不一致・一時的失敗なら待って再試行する",
-    "5: 一致したら同じディレクトリの一時ファイルを確定名へ rename する"
+    "5: 一致したら同じディレクトリの一時ファイルを確定名へ hard link で結びつけ、一時ファイルを削除する"
   ],
   "引数": {
     "request": "取得要求",
@@ -570,7 +579,7 @@ bool is_sha256_hex_lower(const std::string_view value) noexcept {
   },
   "副作用": [
     "配置先ディレクトリを作成する",
-    "一時ファイル <destination>.download.part を作成し、成功時に rename、失敗時に削除する"
+    "一時ファイル <destination>.download.part を作成し、成功時に hard link で確定名を作って一時ファイルを削除、失敗時に削除する"
   ],
   "エラー": {
     "DownloadError": "種類は DownloadError::Code を参照"

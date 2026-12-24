@@ -491,6 +491,40 @@ void test_existing_destination_is_kept(const std::filesystem::path& directory) {
 /*
 {
   "責務": {
+    "test_destination_created_during_download_is_kept": "取得中に他者が配置先を作っても、その内容を上書きせず失敗する"
+  },
+  "処理": [
+    "1: 取得処理の途中で配置先へ別の内容を書く（確認と配置の間の競合を再現する）",
+    "2: 配布物の照合は通り、配置で destination_exists になることを確かめる",
+    "3: 配置先の内容と一時ファイルの後始末を確かめる"
+  ],
+  "引数": {
+    "directory": "作業ディレクトリ"
+  },
+  "戻り値": {}
+}
+*/
+void test_destination_created_during_download_is_kept(const std::filesystem::path& directory) {
+    const std::string payload = "model payload";
+    const auto destination = directory / "race" / "model.bin";
+    std::filesystem::create_directories(destination.parent_path());
+    write_file(directory / "race-source.bin", payload);
+    const auto expected = mr::sha256_file_hex(directory / "race-source.bin");
+    const mr::ArtifactFetcher fetcher = [&](std::string_view, const mr::ByteSink& sink) {
+        sink(payload);
+        write_file(destination, "concurrent writer");
+        return mr::FetchReport{mr::FetchOutcome::delivered, ""};
+    };
+    check(expect_code([&] { run_download(make_request(destination, expected), fetcher, mr::RetryPolicy{}); },
+                      mr::DownloadError::Code::destination_exists),
+          "destination created during the download must be reported");
+    check(read_file(destination) == "concurrent writer", "concurrent destination content must not be overwritten");
+    check(!std::filesystem::exists(destination.string() + ".download.part"), "temporary file must be gone");
+}
+
+/*
+{
+  "責務": {
     "test_invalid_requests_are_rejected": "不正な要求と方針を取得前に拒否する"
   },
   "処理": [
@@ -583,6 +617,7 @@ int main() {
         test_retries_exhausted(directory.path);
         test_permanent_failure_is_not_retried(directory.path);
         test_existing_destination_is_kept(directory.path);
+        test_destination_created_during_download_is_kept(directory.path);
         test_invalid_requests_are_rejected(directory.path);
         test_fetcher_exception_cleans_up(directory.path);
         return 0;
