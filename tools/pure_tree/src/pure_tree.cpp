@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <iterator>
@@ -412,7 +413,187 @@ bool is_valid_usi_move(std::string_view move) {
     return valid_square(move[0], move[1]) && valid_square(move[2], move[3]);
 }
 
+/*
+{
+  責務: [
+    validate_source_stats: 出所別統計の表の整合性を検証する
+  ]
+  処理: [
+    1: 各出所について勝数と敗数の合計が訪問回数を超えないことを確認する
+    2: 評価値の合計が有限で、訪問回数の範囲内であることを確認する
+  ]
+  引数: [
+    table: 検証する出所別統計の表
+  ]
+  戻り値: [
+  ]
+  エラー: [
+    1: 整合しない統計があれば std::invalid_argument を送出する
+  ]
+}
+*/
+void validate_source_stats(const SourceStatsTable& table) {
+    for (const SourceStats& stats : table) {
+        if (stats.wins > stats.visits || stats.losses > stats.visits - stats.wins) {
+            throw std::invalid_argument("source outcome counts must not exceed visit count");
+        }
+        if (!std::isfinite(stats.value_sum) || std::fabs(stats.value_sum) > static_cast<double>(stats.visits)) {
+            throw std::invalid_argument("source value_sum must be finite and within visit count");
+        }
+    }
+}
+
+/*
+{
+  責務: [
+    add_checked_count: 件数の加算を溢れ検査付きで行う
+  ]
+  処理: [
+    1: 加算後の値が uint64 の上限を超えるか確認する
+    2: 溢れなければ加算結果を返す
+  ]
+  引数: [
+    total: 現在の合計 value: 加える件数
+  ]
+  戻り値: [
+    1: 加算後の件数
+  ]
+  エラー: [
+    1: 溢れる場合は std::overflow_error を送出する
+  ]
+}
+*/
+std::uint64_t add_checked_count(std::uint64_t total, std::uint64_t value) {
+    if (value > std::numeric_limits<std::uint64_t>::max() - total) {
+        throw std::overflow_error("source stats count overflow");
+    }
+    return total + value;
+}
+
+/*
+{
+  責務: [
+    write_source_records: 訪問回数のある出所の統計を1出所1行で書き出す
+  ]
+  処理: [
+    1: 訪問回数が0の出所は既定値と同じなので省略する
+    2: 出所名と統計を指定のレコード種別で1行ずつ出力する
+  ]
+  引数: [
+    output: 書き込み先 record: レコード種別 owner_id: 所有ノードまたは辺の識別子 table: 出所別統計の表
+  ]
+  戻り値: [
+  ]
+}
+*/
+void write_source_records(std::ostringstream& output, std::string_view record, std::string_view owner_id,
+                          const SourceStatsTable& table) {
+    for (std::size_t index = 0; index < table.size(); ++index) {
+        const SourceStats& stats = table[index];
+        if (stats.visits == 0) {
+            continue;
+        }
+        output << record << '\t' << escape_field(owner_id) << '\t' << tree_source_name(static_cast<TreeSource>(index))
+               << '\t' << stats.visits << '\t' << stats.wins << '\t' << stats.losses << '\t'
+               << format_double(stats.value_sum) << '\n';
+    }
+}
+
 } // namespace
+
+/*
+{
+  責務: [
+    tree_source_name: 出所を永続化用の名前へ変換する
+  ]
+  処理: [
+    1: 出所に対応する名前を返す
+  ]
+  引数: [
+    source: 変換する出所
+  ]
+  戻り値: [
+    1: 永続化用の名前
+  ]
+  エラー: [
+    1: 未知の出所なら std::invalid_argument を送出する
+  ]
+}
+*/
+std::string_view tree_source_name(TreeSource source) {
+    switch (source) {
+    case TreeSource::self:
+        return "self";
+    case TreeSource::league:
+        return "league";
+    case TreeSource::external:
+        return "external";
+    case TreeSource::human:
+        return "human";
+    case TreeSource::imported_model:
+        return "imported_model";
+    }
+    throw std::invalid_argument("unknown tree source");
+}
+
+/*
+{
+  責務: [
+    parse_tree_source: 永続化用の名前を出所へ変換する
+  ]
+  処理: [
+    1: 全出所の名前と順に比較する
+  ]
+  引数: [
+    name: 出所の名前
+  ]
+  戻り値: [
+    1: 対応する出所
+  ]
+  エラー: [
+    1: 未知の名前なら std::invalid_argument を送出する
+  ]
+}
+*/
+TreeSource parse_tree_source(std::string_view name) {
+    for (std::size_t index = 0; index < kTreeSourceCount; ++index) {
+        const auto source = static_cast<TreeSource>(index);
+        if (tree_source_name(source) == name) {
+            return source;
+        }
+    }
+    throw std::invalid_argument("unknown tree source name");
+}
+
+/*
+{
+  責務: [
+    aggregate_source_stats: 出所別の統計を全出所の合計へまとめる
+  ]
+  処理: [
+    1: 各出所の訪問回数・勝数・敗数・評価値の合計を求める
+  ]
+  引数: [
+    table: 出所別の統計の表
+  ]
+  戻り値: [
+    1: 全出所の合計
+  ]
+  エラー: [
+    1: 件数の合計が uint64 の上限を超える場合は std::overflow_error を送出する
+  ]
+}
+*/
+SourceStats aggregate_source_stats(const SourceStatsTable& table) {
+    SourceStats total{};
+    for (const SourceStats& stats : table) {
+        total.visits = add_checked_count(total.visits, stats.visits);
+        total.wins = add_checked_count(total.wins, stats.wins);
+        total.losses = add_checked_count(total.losses, stats.losses);
+        total.value_sum += stats.value_sum;
+    }
+    return total;
+}
 
 /*
 {
@@ -455,6 +636,7 @@ void PureTree::add_node(PureTreeNode node) {
     validate_identity(node.position_identity, "position identity");
     validate_identity(node.path_identity, "path identity");
     validate_stats(node.visits, node.wins, node.losses, node.draws, node.mean_value);
+    validate_source_stats(node.source_stats);
 
     const std::string identity = identity_key(node.position_identity, node.path_identity);
     if (node_ids_.contains(node.id)) {
@@ -533,6 +715,7 @@ void PureTree::add_edge(PureTreeEdge edge) {
     validate_identity(edge.child_node_id, "edge child node id");
     validate_identity(edge.move_usi, "edge move");
     validate_stats(edge.visits, edge.wins, edge.losses, edge.draws, edge.mean_value);
+    validate_source_stats(edge.source_stats);
     if (!is_valid_usi_move(edge.move_usi)) {
         throw std::invalid_argument("edge move is not valid USI syntax");
     }
@@ -612,6 +795,7 @@ void validate_pure_tree(const PureTree& tree) {
         validate_identity(node.position_identity, "position identity");
         validate_identity(node.path_identity, "path identity");
         validate_stats(node.visits, node.wins, node.losses, node.draws, node.mean_value);
+        validate_source_stats(node.source_stats);
         if (!by_id.emplace(node.id, &node).second) {
             throw std::invalid_argument("duplicate node id");
         }
@@ -633,6 +817,7 @@ void validate_pure_tree(const PureTree& tree) {
         validate_identity(edge.id, "edge id");
         validate_identity(edge.move_usi, "edge move");
         validate_stats(edge.visits, edge.wins, edge.losses, edge.draws, edge.mean_value);
+        validate_source_stats(edge.source_stats);
         if (!edge_ids.insert(edge.id).second) {
             throw std::invalid_argument("duplicate edge id");
         }
@@ -722,6 +907,13 @@ std::string serialize_pure_tree(const PureTree& tree) {
                << edge.wins << '\t' << edge.losses << '\t' << edge.draws << '\t' << format_double(edge.mean_value)
                << '\n';
     }
+    // 出所別の統計は、対応するノードと辺の後に別レコードとして出力する
+    for (const PureTreeNode& node : tree.nodes()) {
+        write_source_records(output, "NODE_SOURCE", node.id, node.source_stats);
+    }
+    for (const PureTreeEdge& edge : tree.edges()) {
+        write_source_records(output, "EDGE_SOURCE", edge.id, edge.source_stats);
+    }
     return output.str();
 }
 
@@ -744,13 +936,26 @@ std::string serialize_pure_tree(const PureTree& tree) {
 }
 */
 PureTree deserialize_pure_tree(std::string_view data) {
+    struct PendingNode {
+        std::size_t line_number;
+        PureTreeNode node;
+    };
     struct PendingEdge {
         std::size_t line_number;
         PureTreeEdge edge;
     };
+    struct PendingSource {
+        std::size_t line_number;
+        bool is_edge;
+        std::string owner_id;
+        TreeSource source;
+        SourceStats stats;
+    };
 
     PureTree tree = PureTree::empty();
+    std::vector<PendingNode> pending_nodes;
     std::vector<PendingEdge> pending_edges;
+    std::vector<PendingSource> pending_sources;
     std::size_t line_number = 0;
     std::size_t start = 0;
     bool saw_header = false;
@@ -791,15 +996,18 @@ PureTree deserialize_pure_tree(std::string_view data) {
                 if (fields.size() != 9) {
                     throw std::invalid_argument("NODE record has wrong field count");
                 }
-                tree.add_node(PureTreeNode{
-                    unescape_field(fields[1]),
-                    unescape_field(fields[2]),
-                    unescape_field(fields[3]),
-                    parse_integer<std::uint64_t>(fields[4], "visits"),
-                    parse_integer<std::uint64_t>(fields[5], "wins"),
-                    parse_integer<std::uint64_t>(fields[6], "losses"),
-                    parse_integer<std::uint64_t>(fields[7], "draws"),
-                    parse_double(fields[8]),
+                pending_nodes.push_back(PendingNode{
+                    line_number,
+                    PureTreeNode{
+                        unescape_field(fields[1]),
+                        unescape_field(fields[2]),
+                        unescape_field(fields[3]),
+                        parse_integer<std::uint64_t>(fields[4], "visits"),
+                        parse_integer<std::uint64_t>(fields[5], "wins"),
+                        parse_integer<std::uint64_t>(fields[6], "losses"),
+                        parse_integer<std::uint64_t>(fields[7], "draws"),
+                        parse_double(fields[8]),
+                    },
                 });
             } else if (fields[0] == "EDGE") {
                 if (fields.size() != 10) {
@@ -819,6 +1027,22 @@ PureTree deserialize_pure_tree(std::string_view data) {
                         parse_double(fields[9]),
                     },
                 });
+            } else if (fields[0] == "NODE_SOURCE" || fields[0] == "EDGE_SOURCE") {
+                if (fields.size() != 7) {
+                    throw std::invalid_argument("source stats record has wrong field count");
+                }
+                pending_sources.push_back(PendingSource{
+                    line_number,
+                    fields[0] == "EDGE_SOURCE",
+                    unescape_field(fields[1]),
+                    parse_tree_source(fields[2]),
+                    SourceStats{
+                        parse_integer<std::uint64_t>(fields[3], "visits"),
+                        parse_integer<std::uint64_t>(fields[4], "wins"),
+                        parse_integer<std::uint64_t>(fields[5], "losses"),
+                        parse_double(fields[6]),
+                    },
+                });
             } else {
                 throw std::invalid_argument("unknown Pure Tree record type");
             }
@@ -828,6 +1052,55 @@ PureTree deserialize_pure_tree(std::string_view data) {
     }
     if (!saw_header || !saw_root) {
         throw std::invalid_argument("Pure Tree data is missing header or root record");
+    }
+    // 出所別の統計は、対象のノードと辺を確定させてから割り当てる
+    std::unordered_map<std::string, std::size_t> node_index;
+    for (std::size_t index = 0; index < pending_nodes.size(); ++index) {
+        node_index.emplace(pending_nodes[index].node.id, index);
+    }
+    std::unordered_map<std::string, std::size_t> edge_index;
+    for (std::size_t index = 0; index < pending_edges.size(); ++index) {
+        edge_index.emplace(pending_edges[index].edge.id, index);
+    }
+    std::unordered_set<std::string> source_keys;
+    for (const PendingSource& pending : pending_sources) {
+        try {
+            // 保存は訪問回数0の出所を省略するため、0の出所行は保存形式に存在しない
+            if (pending.stats.visits == 0) {
+                throw std::invalid_argument("source stats with zero visits must be omitted");
+            }
+            const std::string_view kind = pending.is_edge ? "edge" : "node";
+            if (!source_keys
+                     .insert(identity_key(identity_key(kind, pending.owner_id), tree_source_name(pending.source)))
+                     .second) {
+                throw std::invalid_argument("duplicate source stats record");
+            }
+            const auto slot = static_cast<std::size_t>(pending.source);
+            if (pending.is_edge) {
+                const auto found = edge_index.find(pending.owner_id);
+                if (found == edge_index.end()) {
+                    throw std::invalid_argument("source stats reference an unknown edge");
+                }
+                pending_edges[found->second].edge.source_stats[slot] = pending.stats;
+            } else {
+                const auto found = node_index.find(pending.owner_id);
+                if (found == node_index.end()) {
+                    throw std::invalid_argument("source stats reference an unknown node");
+                }
+                pending_nodes[found->second].node.source_stats[slot] = pending.stats;
+            }
+        } catch (const std::exception& error) {
+            throw std::invalid_argument("invalid Pure Tree line " + std::to_string(pending.line_number) + ": " +
+                                        error.what());
+        }
+    }
+    for (const PendingNode& pending : pending_nodes) {
+        try {
+            tree.add_node(pending.node);
+        } catch (const std::exception& error) {
+            throw std::invalid_argument("invalid Pure Tree line " + std::to_string(pending.line_number) + ": " +
+                                        error.what());
+        }
     }
     for (const PendingEdge& pending : pending_edges) {
         try {
