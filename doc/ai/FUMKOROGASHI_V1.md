@@ -6,7 +6,7 @@
 
 ## 要約
 
-フンコロガシの評価式のうち、呼び出し側が与えた数値だけから計算できる部分を `kadoka::fumkorogashi` の純粋関数として実装します。入玉評価（EnteringKingValue）、玉の能動価値（ActiveKingValue）、前進回廊のスコア（CorridorScore）、王手の税（CheckTax）、同一性スコア（IdentityScore）、前進判定、同一性制約の下での候補選択を含みます。あわせて、棒玉の状態（Dung Beetle State）とデータ区分（Dataset buckets）の列挙と固定名を `state_labels.hpp` で与えます。Core の局面・合法手・探索、学習データ、対局評価には依存しません。経路探索、退却の判断、詰み探索予算、λ の自動調整、GUI は依存先の接続後に行います。
+フンコロガシの評価式のうち、呼び出し側が与えた数値だけから計算できる部分を `kadoka::fumkorogashi` の純粋関数として実装します。入玉評価（EnteringKingValue）、玉の能動価値（ActiveKingValue）、前進回廊のスコア（CorridorScore）、王手の税（CheckTax）、同一性スコア（IdentityScore）、前進判定、同一性制約の下での候補選択を含みます。あわせて、棒玉の状態（Dung Beetle State）、データ区分（Dataset buckets）、間宮久夢流の段階（Kyumu State）、資料の由来の層（Historical Reconstruction Dataset）、相手の棒玉殺しの分類（Anti-Bougyoku population）の列挙と固定名を `state_labels.hpp` で与えます。Core の局面・合法手・探索、学習データ、対局評価には依存しません。経路探索、退却の判断、詰み探索予算、λ の自動調整、GUI は依存先の接続後に行います。
 
 ## 目的と非目標
 
@@ -25,6 +25,7 @@
 | `identity_score`            | 3成分の和                                                                                                                                                                                                                                          | 0 以上              |
 | `should_push_forward`       | forward_value > tax のときだけ true（同値は押さない）                                                                                                                                                                                                        | 有限値               |
 | `dung_beetle_state_name`・`dataset_bucket_name` | 棒玉の状態（11値）とデータ区分（12値）の固定名（NEST・ENTRY など）を返す。範囲外は拒否 | 列挙値 |
+| `kyumu_state_name`・`historical_layer_name`・`anti_bougyoku_exploit_name` | 間宮久夢流の段階（12値）、由来の層（6値）、棒玉殺しの分類（9値）の固定名（DREAM_SEED・SOURCE_CONFIRMED・MATING_NET など）を返す。範囲外は拒否 | 列挙値 |
 | `select_identity_candidate` | 制約の内側かつ tactical_safety ≥ 安全下限の候補から WinValue + λ × IdentityScore が最大の添字を返す。同点は添字の小さい方                                                                                                                                                          | λ ≥ 0、安全下限 [0, 1] |
 
 成分は既定の重み 1.0 で合計します。範囲外・非有限・負（該当する成分）は `std::invalid_argument` で拒否します。
@@ -35,6 +36,13 @@
 - 安全下限 `kDefaultSafetyFloor = 0.5` は、既存の類似実装 `bad_move_evaluator` の `SafetySelectionConfig::unsafe_threshold`（0.5）と同じ桁に合わせました（#342）。
 - λ は Issue #342 で「自動調整」とされており、固定値を定めません。呼び出し側が引数で与えます。
 
+## 名前表の既定値
+
+- Kyumu State は Issue #342 の一覧（12 項目）を 12 値にそろえました。一覧の `RETREAT/RETRY` は 1 項目として書かれているため、既定では `RetreatRetry`（`RETREAT_RETRY`）の 1 値に統合しました（#342）。
+  - 退けた案: `Retreat` と `Retry` の 2 値に分ける案。段階の定義が無く、どちらを先に入れるかの根拠も無いため退けました。統合名は仮の値なので、対局評価で区別が必要になった時点で分けます（#342）。
+- 由来の層は Issue #342 の層 1 から 6 を宣言順と一致させました（SOURCE_CONFIRMED から WEIRD_DEVIATION）。
+- 棒玉殺しの分類は Issue #342 の一覧（9 項目）をそのまま 9 値にしました。分類を増やす時は列挙と名前の関数を同時に直します。
+
 ## 仕様不足で飛ばした項目
 
 Issue #342 の本文に式・規則が無いため、推測では作らず次の項目を未実装のままにします。
@@ -42,6 +50,9 @@ Issue #342 の本文に式・規則が無いため、推測では作らず次の
 - King-Forward Territory の `K(position) = BougyokuAffinity` の結合式: 特徴量の列挙はあるが、重みと結合方法が無い。
 - Dung Beetle State の状態遷移規則: 状態名だけがあり、どの条件でどの状態へ移るかが無い。
 - Dataset buckets への振り分け規則: 区分名だけがあり、局面をどの区分へ入れるかが無い。
+- Kyumu State の段階遷移規則: 段階名だけがあり、どの条件でどの段階へ移るかが無い。
+- 由来の層（provenance）の付与規則: 層の名前だけがあり、原典由来とAI生成派生をどの条件で判定するかが無い。
+- Anti-Bougyoku population の攻め方の探索規則: 分類名だけがあり、各分類の探索・検出の方法が無い。
 - Tactical Retreat の退却条件、retreat_correctness・second-advance success・trapped-king rate 等の指標の分母と定義: 数式が無い。
 - λ の自動調整の方法: 「自動調整」とだけあり、アルゴリズムと目標が無い。
 - Mate Horizon の予算増加量と王手優先の順序: 具体値・規則が無い。
@@ -64,9 +75,9 @@ Issue #342 の本文に式・規則が無いため、推測では作らず次の
 - [ ] Escort System: 未実装（依存: Core の駒配置）。
 - [x] Check Economy の式（`check_tax`・`should_push_forward`）: 実装済み・試験あり。王手の列挙は未実装（依存: #217 Core）。
 - [ ] Mate Horizon: 未実装（予算の規則が仕様不足。依存: 探索）。
-- [ ] Tactical Retreat / Second Advance: 未実装（退却条件が仕様不足。依存: 探索と対局評価）。
+- [ ] Tactical Retreat / Second Advance: 未実装（退却条件が仕様不足。依存: 探索と対局評価）。段階名 `RETREAT_RETRY` と棒玉の状態 `SECOND_ADVANCE` の名前のみ実装済み。
 - [x] Identity Constraint の選択（`select_identity_candidate`）: 実装済み・試験あり。λ の自動調整は未実装（依存: 対局評価）。
-- [ ] Anti-Bougyoku population: 未実装（依存: 対局評価）。
+- [ ] Anti-Bougyoku population: 攻め方の分類名（`anti_bougyoku_exploit_name`）のみ実装済み。探索・hard dataset への記録は未実装（依存: 対局評価）。
 - [ ] Constrained Supremacy benchmark: 未実装（依存: 対局評価と Registry）。
 - [ ] Pure/Reference: 未実装（依存: Core 接続後の AI 本体）。
 - [ ] #323 Oddball visualization: 未実装（依存: #323 GUI）。
@@ -75,7 +86,7 @@ Issue #342 の本文に式・規則が無いため、推測では作らず次の
 ## 試験
 
 - `tests/fumkorogashi_scoring_test.cpp`（`fumkorogashi_scoring_test`）: 各式の和差、同値の扱い、同一性制約・安全下限・λ・同点・対象無し、不正入力（NaN・無限大・範囲外・負）の拒否を確かめます。
-- `tests/fumkorogashi_labels_test.cpp`（`fumkorogashi_labels_test`）: 棒玉の状態とデータ区分の固定名が全値で重複せず、個数の定数と一致し、範囲外を拒否することを確かめます。
+- `tests/fumkorogashi_labels_test.cpp`（`fumkorogashi_labels_test`）: 棒玉の状態・データ区分・久夢流の段階・由来の層・棒玉殺しの分類の固定名が全値で重複せず、個数の定数と一致し、範囲外を拒否することを確かめます。
 - 試験は Release でも評価するため、`assert` を使いません。
 
 ## 関連

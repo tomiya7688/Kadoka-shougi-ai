@@ -105,6 +105,122 @@ void test_dataset_bucket_names() {
 }
 
 /* {
+  "責務": "間宮久夢流の段階・由来の層・棒玉殺しの分類の固定名が全値で重複せず、個数と一致することを確かめる",
+  "処理": [
+    "段階 12 値、由来の層 6 値、分類 9 値の名前を集め、空でなく重複しないことを確かめる",
+    "各列挙の個数の定数と一致することを確かめ、代表的な名前を照合する"
+  ],
+  "引数": "なし",
+  "戻り値": "なし",
+  "エラー": "条件が偽なら std::runtime_error",
+  "補足": "Issue #342 の完了条件に沿う名前の固定値を検査する"
+} */
+void test_kyumu_layer_and_exploit_names() {
+    using kadoka::fumkorogashi::anti_bougyoku_exploit_name;
+    using kadoka::fumkorogashi::AntiBougyokuExploit;
+    using kadoka::fumkorogashi::historical_layer_name;
+    using kadoka::fumkorogashi::HistoricalLayer;
+    using kadoka::fumkorogashi::kAntiBougyokuExploitCount;
+    using kadoka::fumkorogashi::kHistoricalLayerCount;
+    using kadoka::fumkorogashi::kKyumuStateCount;
+    using kadoka::fumkorogashi::kyumu_state_name;
+    using kadoka::fumkorogashi::KyumuState;
+
+    const KyumuState stages[] = {
+        KyumuState::DreamSeed,        KyumuState::ThirdRankKing,     KyumuState::FrontierClearing,
+        KyumuState::GoldRam,          KyumuState::BishopSilverDrill, KyumuState::KingRoll,
+        KyumuState::EnemyBorder,      KyumuState::EnteringKing,      KyumuState::EnemyCampFortress,
+        KyumuState::DeclarationBuild, KyumuState::RetreatRetry,      KyumuState::Descendant,
+    };
+    require(std::size(stages) == kKyumuStateCount, "久夢流の段階の個数が定数と一致しません");
+    std::set<std::string_view> stage_names;
+    for (const KyumuState stage : stages) {
+        const std::string_view name = kyumu_state_name(stage);
+        require(!name.empty(), "久夢流の段階の名前が空です");
+        stage_names.insert(name);
+    }
+    require(stage_names.size() == kKyumuStateCount, "久夢流の段階の名前が重複しています");
+    require(kyumu_state_name(KyumuState::DreamSeed) == "DREAM_SEED", "DREAM_SEED の名前が一致しません");
+    require(kyumu_state_name(KyumuState::KingRoll) == "KING_ROLL", "KING_ROLL の名前が一致しません");
+
+    const HistoricalLayer layers[] = {
+        HistoricalLayer::SourceConfirmed,   HistoricalLayer::ReconstructedCanonical, HistoricalLayer::ModernReanalysis,
+        HistoricalLayer::SelfPlayExtension, HistoricalLayer::AntiKyumuExploiter,     HistoricalLayer::WeirdDeviation,
+    };
+    require(std::size(layers) == kHistoricalLayerCount, "由来の層の個数が定数と一致しません");
+    std::set<std::string_view> layer_names;
+    for (const HistoricalLayer layer : layers) {
+        const std::string_view name = historical_layer_name(layer);
+        require(!name.empty(), "由来の層の名前が空です");
+        layer_names.insert(name);
+    }
+    require(layer_names.size() == kHistoricalLayerCount, "由来の層の名前が重複しています");
+    require(historical_layer_name(HistoricalLayer::SourceConfirmed) == "SOURCE_CONFIRMED",
+            "SOURCE_CONFIRMED の名前が一致しません");
+
+    const AntiBougyokuExploit exploits[] = {
+        AntiBougyokuExploit::ContinuousCheck,    AntiBougyokuExploit::SacrificeCheck,
+        AntiBougyokuExploit::RetreatLaneCut,     AntiBougyokuExploit::EscortRemoval,
+        AntiBougyokuExploit::LongRangeTargeting, AntiBougyokuExploit::MatingNet,
+        AntiBougyokuExploit::KingIsolation,      AntiBougyokuExploit::FakeOpeningCorridor,
+        AntiBougyokuExploit::ForwardKingTrap,
+    };
+    require(std::size(exploits) == kAntiBougyokuExploitCount, "棒玉殺しの分類の個数が定数と一致しません");
+    std::set<std::string_view> exploit_names;
+    for (const AntiBougyokuExploit exploit : exploits) {
+        const std::string_view name = anti_bougyoku_exploit_name(exploit);
+        require(!name.empty(), "棒玉殺しの分類の名前が空です");
+        exploit_names.insert(name);
+    }
+    require(exploit_names.size() == kAntiBougyokuExploitCount, "棒玉殺しの分類の名前が重複しています");
+    require(anti_bougyoku_exploit_name(AntiBougyokuExploit::MatingNet) == "MATING_NET",
+            "MATING_NET の名前が一致しません");
+}
+
+/* {
+  "責務": "新しい列挙の範囲外の値を名前の関数へ渡したとき、例外で拒否することを確かめる",
+  "処理": [
+    "範囲外の段階・由来の層・分類で名前を求め、std::invalid_argument が送出されることを確かめる"
+  ],
+  "引数": "なし",
+  "戻り値": "なし",
+  "エラー": "例外が送出されなければ std::runtime_error",
+  "補足": "不正な値を既定の名前で黙って通さない"
+} */
+void test_new_enums_out_of_range_is_rejected() {
+    using kadoka::fumkorogashi::anti_bougyoku_exploit_name;
+    using kadoka::fumkorogashi::AntiBougyokuExploit;
+    using kadoka::fumkorogashi::historical_layer_name;
+    using kadoka::fumkorogashi::HistoricalLayer;
+    using kadoka::fumkorogashi::kyumu_state_name;
+    using kadoka::fumkorogashi::KyumuState;
+
+    bool stage_rejected = false;
+    try {
+        (void)kyumu_state_name(static_cast<KyumuState>(200));
+    } catch (const std::invalid_argument&) {
+        stage_rejected = true;
+    }
+    require(stage_rejected, "範囲外の段階が拒否されていません");
+
+    bool layer_rejected = false;
+    try {
+        (void)historical_layer_name(static_cast<HistoricalLayer>(200));
+    } catch (const std::invalid_argument&) {
+        layer_rejected = true;
+    }
+    require(layer_rejected, "範囲外の由来の層が拒否されていません");
+
+    bool exploit_rejected = false;
+    try {
+        (void)anti_bougyoku_exploit_name(static_cast<AntiBougyokuExploit>(200));
+    } catch (const std::invalid_argument&) {
+        exploit_rejected = true;
+    }
+    require(exploit_rejected, "範囲外の棒玉殺しの分類が拒否されていません");
+}
+
+/* {
   "責務": "列挙の範囲外の値を名前の関数へ渡したとき、例外で拒否することを確かめる",
   "処理": [
     "範囲外の棒玉の状態で名前を求め、std::invalid_argument が送出されることを確かめる",
@@ -143,6 +259,8 @@ int main() {
         test_dung_beetle_state_names();
         test_dataset_bucket_names();
         test_out_of_range_is_rejected();
+        test_kyumu_layer_and_exploit_names();
+        test_new_enums_out_of_range_is_rejected();
     } catch (const std::exception& error) {
         std::cerr << "fumkorogashi_labels_test failed: " << error.what() << '\n';
         return 1;
