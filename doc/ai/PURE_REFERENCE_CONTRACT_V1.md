@@ -67,11 +67,11 @@ Registry の I/F（`Participant`、`ParticipantRegistry`、`participant_id()`、
 ## 登録規則
 
 1. 登録は、`validate_participant()` と `ParticipantRegistry::register_participant()` の既存の検査を通すことを前提にします。
-1. 1個体は、`technique_id`、`level`、`learning`、`model_id`、`model_version`、3つの設定 hash の組で一意に決まります。同じ組の再登録は既存の重複拒否に従います。
-1. `level` と `learning` のどちらかが違えば、別の個体として登録します。表示名は ID に使いません。
-1. 比較のための control 個体（同じ base architecture で、Technique を使う場合と使わない場合）は、manifest の `control_of` に対象の ID を書いて登録します。
-1. 既存の Pure / Reference 登録（SEESAW、SAKEYOI、名なし手法単体 AI の 474〜489）は、形式を変えずに有効のままにします。manifest は後から付与し、不足の項目は `unrecorded` と書きます（#317）。
-1. Pure AI の登録は、manifest が無い個体を拒否します。ただし、既存の登録の移行期間中は警告にとどめ、期限を決めてから拒否に変えます（#317）。
+2. 1個体は、`technique_id`、`level`、`learning`、`model_id`、`model_version`、3つの設定 hash の組で一意に決まります。同じ組の再登録は既存の重複拒否に従います。
+3. `level` と `learning` のどちらかが違えば、別の個体として登録します。表示名は ID に使いません。
+4. 比較のための control 個体（同じ base architecture で、Technique を使う場合と使わない場合）は、manifest の `control_of` に対象の ID を書いて登録します。
+5. 既存の Pure / Reference 登録（SEESAW、SAKEYOI、名なし手法単体 AI の 474〜489）は、形式を変えずに有効のままにします。manifest は後から付与し、不足の項目は `unrecorded` と書きます（#317）。
+6. Pure AI の登録は、manifest が無い個体を拒否します。ただし、既存の登録の移行期間中は警告にとどめ、期限を決めてから拒否に変えます（#317）。
 
 ## Technique manifest（必須項目）
 
