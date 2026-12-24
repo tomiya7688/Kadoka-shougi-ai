@@ -147,6 +147,30 @@ JudgeResult ObjectionJudge::judge(const Objection& objection) {
 
 /*
 {
+  "責務": "ObjectionJudge::judge_within_budget: 審議期限の残りが無ければ判定せず DeferDeadline を返し、残りがあれば judge に任せる（#419）",
+  "処理": [
+    "異議の値域を検査する",
+    "残り予算が無ければ既出へ登録せず DeferDeadline を返す",
+    "残り予算があれば judge を呼び、その結果を返す"
+  ],
+  "引数": {
+    "objection": "判定する異議",
+    "budget_left": "審議期限の残りがあるか"
+  },
+  "戻り値": "判定結果",
+  "副作用": "budget_left が true の時だけ judge の副作用（既出の登録）が起きる",
+  "エラー": "値域が不正なら invalid_argument"
+}
+*/
+JudgeResult ObjectionJudge::judge_within_budget(const Objection& objection, bool budget_left) {
+    validate_objection(objection);
+    if (!budget_left)
+        return JudgeResult::DeferDeadline;
+    return judge(objection);
+}
+
+/*
+{
   "責務": "objection_hash: 異議の内容から決定的な 64 ビット hash を作る（FNV-1a）",
   "処理": [
     "型・成分・対象手・根拠・評価版を区切り付きで混ぜる",

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -393,6 +394,39 @@ void test_counter_pv_version_and_hash() {
     require(objection_hash(counter) == objection_hash(counter), "hash must be deterministic");
 }
 
+/*
+{
+  "責務": "test_judge_defers_without_budget: 審議期限が尽きた時は異議を判定せず DeferDeadline とし、既出へ登録しないことを確かめる（#419）",
+  "処理": [
+    "予算なしで判定すると DeferDeadline になることを確かめる",
+    "同じ異議を予算ありで判定すると採択されることを確かめる（延期は既出にしない）",
+    "不正な重大度は予算なしでも例外になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば runtime_error"
+}
+*/
+void test_judge_defers_without_budget() {
+    ObjectionJudge judge(JudgePolicy{});
+    const auto grounded = make_objection(EvalComponent::KingSafety);
+    require(judge.judge_within_budget(grounded, false) == JudgeResult::DeferDeadline,
+            "no budget must defer the objection");
+    require(judge.judge_within_budget(grounded, true) == JudgeResult::AcceptObjection,
+            "deferred objection must still be accepted later");
+
+    auto invalid = make_objection(EvalComponent::Mobility);
+    invalid.severity = std::numeric_limits<double>::quiet_NaN();
+    bool threw = false;
+    try {
+        (void)judge.judge_within_budget(invalid, false);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    require(threw, "invalid severity must throw even without budget");
+}
+
 int main() {
     try {
         test_judge_accepts_grounded_objection();
@@ -405,6 +439,7 @@ int main() {
         test_repeated_objection_does_not_cycle();
         test_rebuttal_overrules_only_the_rebutted();
         test_counter_pv_version_and_hash();
+        test_judge_defers_without_budget();
     } catch (const std::exception& error) {
         std::cerr << "matsumoto_council_test failed: " << error.what() << '\n';
         return 1;

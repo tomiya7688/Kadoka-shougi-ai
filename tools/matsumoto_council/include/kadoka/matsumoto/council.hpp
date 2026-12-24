@@ -62,7 +62,8 @@ enum class ObjectionType : std::uint8_t {
   "責務": "JudgeResult: Objection Judge が異議に下す判定の種類",
   "値": [
     "AcceptObjection: 成立し再評価へ回す", "RejectObjection: 根拠や重大度が足りず元の評価を維持する",
-    "RequestMoreEvidence: 根拠が無く、追加の検証を要する", "MergeDuplicate: 既出の異議と同じため統合する"
+    "RequestMoreEvidence: 根拠が無く、追加の検証を要する", "MergeDuplicate: 既出の異議と同じため統合する",
+    "DeferDeadline: 計算量の審議期限が尽きていて再評価できないため、判定せず次回へ回す（#419）"
   ]
 }
 */
@@ -71,6 +72,7 @@ enum class JudgeResult : std::uint8_t {
     RejectObjection = 1,
     RequestMoreEvidence = 2,
     MergeDuplicate = 3,
+    DeferDeadline = 4,
 };
 
 /*
@@ -314,6 +316,25 @@ class ObjectionJudge {
     }
     */
     [[nodiscard]] JudgeResult judge(const Objection& objection);
+
+    /*
+    {
+      "責務": "judge_within_budget: 審議期限の残りを見て、再評価に回せない異議を判定せず DeferDeadline とする（#419）",
+      "処理": [
+        "異議の値域を検査する（不正なら例外）",
+        "残り予算が無ければ既出へ登録せず DeferDeadline を返す",
+        "残り予算があれば judge と同じ順序で判定する"
+      ],
+      "引数": {
+        "objection": "判定する異議",
+        "budget_left": "審議期限の残りがあるか（false なら再評価へ回せない）"
+      },
+      "戻り値": "判定結果",
+      "副作用": "budget_left が true で採択された時だけ既出の集合へ登録する",
+      "エラー": "値域が不正なら invalid_argument"
+    }
+    */
+    [[nodiscard]] JudgeResult judge_within_budget(const Objection& objection, bool budget_left);
 
     /*
     {
