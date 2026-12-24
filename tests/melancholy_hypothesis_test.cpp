@@ -1,3 +1,4 @@
+#include "kadoka/melancholy/contradiction.hpp"
 #include "kadoka/melancholy/decision.hpp"
 #include "kadoka/melancholy/evidence.hpp"
 #include "kadoka/melancholy/hypothesis.hpp"
@@ -50,7 +51,8 @@ Hypothesis make_hypothesis(const std::string& claim, const std::string& scope) {
 }
 */
 void test_validation() {
-    expect(validate(make_hypothesis("角が優勢の原因", "中盤")) == ValidationError::None, "正しい仮説（#418）が通らない");
+    expect(validate(make_hypothesis("角が優勢の原因", "中盤")) == ValidationError::None,
+           "正しい仮説（#418）が通らない");
 
     Hypothesis no_prediction = make_hypothesis("a", "b");
     no_prediction.predictions.clear();
@@ -286,6 +288,73 @@ void test_decision_synthesis() {
     expect(threw, "robustness が範囲外でも例外にならない");
 }
 
+/*
+{
+  "責務": { "test_contradiction_and_diversity": "矛盾辺の登録拒否、両方が高信念の矛盾の検出（矛盾仮説の fixture）、競合仮説の多様性の検査を確かめる（#418）" }
+}
+*/
+void test_contradiction_and_diversity() {
+    HypothesisSet set(4);
+    const std::uint32_t attack = set.add(make_hypothesis("攻めるべき", "中盤")).id;
+    const std::uint32_t defend = set.add(make_hypothesis("受けるべき", "中盤")).id;
+    Hypothesis intent = make_hypothesis("相手は玉を攻めている", "中盤");
+    intent.type = HypothesisType::OpponentIntent;
+    static_cast<void>(set.add(intent));
+
+    ContradictionMap map;
+    expect(!map.add(set, attack, attack, 0.5), "自己矛盾の辺が登録される");
+    expect(!map.add(set, attack, 999, 0.5), "存在しない端点の辺が登録される");
+    expect(!map.add(set, attack, defend, 0.0), "強さ 0 の辺が登録される");
+    expect(!map.add(set, attack, defend, 1.5), "強さ 1 を超える辺が登録される");
+    expect(map.add(set, attack, defend, 0.8), "正しい矛盾辺が登録されない");
+    expect(!map.add(set, defend, attack, 0.8), "無向の同じ組が二度登録される");
+    expect(map.edges().size() == 1, "矛盾辺の件数が一致しない");
+
+    // 既定の信念は 0.5 なので、閾値 0.5 では両方が閾値以上として報告される（閾値の境界は以上）。
+    expect(find_high_tension(set, map, 0.5).size() == 1, "両方が閾値以上の矛盾が報告されない");
+    expect(find_high_tension(set, map, 0.6).empty(), "閾値に届かない矛盾が報告される");
+
+    expect(set.set_confidence(attack, 0.9), "信念の更新が失敗する");
+    expect(find_high_tension(set, map, 0.6).empty(), "片方だけ高い矛盾が報告される");
+    expect(set.set_confidence(defend, 0.7), "信念の更新が失敗する");
+    const std::vector<TensionReport> tension = find_high_tension(set, map, 0.6);
+    expect(tension.size() == 1 && tension[0].joint_confidence == 0.7,
+           "両方が高い矛盾の報告と小さい方の信念が一致しない");
+
+    expect(set.mark_falsified(defend, "p1"), "反証が記録されない");
+    expect(find_high_tension(set, map, 0.6).empty(), "反証済みの仮説（#418）が矛盾として報告される");
+
+    bool threw = false;
+    try {
+        static_cast<void>(find_high_tension(set, map, 1.0));
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "閾値 1.0 が例外にならない");
+
+    // 生存は attack（Strategic）と opponent（OpponentIntent）の2種類。
+    DiversityConfig two_types{};
+    expect(!needs_alternatives(set, two_types), "2種類あるのに代替案が必要と判定される");
+    DiversityConfig three_types{};
+    three_types.min_distinct_types = 3;
+    expect(needs_alternatives(set, three_types), "2種類で下限3の時に代替案が不要と判定される");
+    expect(needs_alternatives(HypothesisSet(4), two_types), "生存仮説（#418）が無いのに代替案が不要と判定される");
+
+    HypothesisSet single(4);
+    static_cast<void>(single.add(make_hypothesis("攻めるべき", "中盤")));
+    expect(needs_alternatives(single, two_types), "1種類しかないのに代替案が不要と判定される");
+
+    DiversityConfig too_strict{};
+    too_strict.min_distinct_types = 6;
+    threw = false;
+    try {
+        static_cast<void>(needs_alternatives(set, too_strict));
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    expect(threw, "多様性の下限 6 が例外にならない");
+}
+
 } /* namespace */
 
 int main() {
@@ -298,6 +367,7 @@ int main() {
         test_confidence_and_correlation();
         test_evidence_ledger();
         test_decision_synthesis();
+        test_contradiction_and_diversity();
     } catch (const std::exception& error) {
         std::cerr << "melancholy_hypothesis_test failed: " << error.what() << '\n';
         return 1;

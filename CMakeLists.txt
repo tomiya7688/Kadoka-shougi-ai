@@ -601,7 +601,8 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 # { 責務: [kadoka_shogi_melancholy_hypothesis: どこか物憂げな少女（#418）の仮説スキーマ・証拠台帳・反証予算・決定合成を盤面に依存しない純粋ロジックとして提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_melancholy_hypothesis tools/melancholy_hypothesis/src/hypothesis.cpp
                                                tools/melancholy_hypothesis/src/evidence.cpp
-                                               tools/melancholy_hypothesis/src/decision.cpp)
+                                               tools/melancholy_hypothesis/src/decision.cpp
+                                               tools/melancholy_hypothesis/src/contradiction.cpp)
 target_include_directories(kadoka_shogi_melancholy_hypothesis
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/melancholy_hypothesis/include)
 
