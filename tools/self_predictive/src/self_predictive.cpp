@@ -1,5 +1,6 @@
 #include "kadoka/self_predictive/self_predictive.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <span>
@@ -96,6 +97,65 @@ bool is_collapsed(const std::span<const double> representations, const std::size
         throw std::invalid_argument("分散の下限は0以上の有限値である必要があります");
     // 平均分散が下限を下回れば、表現がほぼ一点に潰れたとみなす
     return mean_dimension_variance(representations, dimension) < variance_floor;
+}
+
+double temporal_consistency_loss(const std::span<const double> predicted, const std::span<const double> target) {
+    // 空・長さの不一致・非有限値を先に拒否する
+    if (predicted.empty())
+        throw std::invalid_argument("予測が空です");
+    if (predicted.size() != target.size())
+        throw std::invalid_argument("予測と目標の長さが一致しません");
+    require_finite(predicted, "予測");
+    require_finite(target, "目標");
+
+    // 内積と両ノルムの二乗を同時に求める
+    double dot = 0.0;
+    double predicted_sq = 0.0;
+    double target_sq = 0.0;
+    for (std::size_t i = 0; i < predicted.size(); ++i) {
+        dot += predicted[i] * target[i];
+        predicted_sq += predicted[i] * predicted[i];
+        target_sq += target[i] * target[i];
+    }
+    // ノルムが0の向きは定まらないので拒否する
+    if (predicted_sq == 0.0 || target_sq == 0.0)
+        throw std::invalid_argument("ノルムが0のベクトルは使えません");
+
+    // 負のコサイン類似度。丸め誤差で範囲を外れたら端に寄せる
+    const double cosine = dot / (std::sqrt(predicted_sq) * std::sqrt(target_sq));
+    return -std::clamp(cosine, -1.0, 1.0);
+}
+
+double future_outcome_cross_entropy(const std::span<const double> predicted, const std::span<const double> target) {
+    // 空・長さの不一致・非有限値を先に拒否する
+    if (predicted.empty())
+        throw std::invalid_argument("予測分布が空です");
+    if (predicted.size() != target.size())
+        throw std::invalid_argument("予測と目標の長さが一致しません");
+    require_finite(predicted, "予測");
+    require_finite(target, "目標");
+
+    // 分布の条件: 目標は0以上、予測は正（log が定まるため）、両者の総和は1
+    double predicted_sum = 0.0;
+    double target_sum = 0.0;
+    for (std::size_t i = 0; i < predicted.size(); ++i) {
+        if (target[i] < 0.0)
+            throw std::invalid_argument("目標分布に負の成分があります");
+        if (predicted[i] <= 0.0)
+            throw std::invalid_argument("予測分布は各成分が正である必要があります");
+        predicted_sum += predicted[i];
+        target_sum += target[i];
+    }
+    if (std::abs(predicted_sum - 1.0) > kOutcomeSumTolerance || std::abs(target_sum - 1.0) > kOutcomeSumTolerance)
+        throw std::invalid_argument("分布の総和が1ではありません");
+
+    // 目標が正の成分だけ -target * log(predicted) を足す
+    double loss = 0.0;
+    for (std::size_t i = 0; i < predicted.size(); ++i) {
+        if (target[i] > 0.0)
+            loss -= target[i] * std::log(predicted[i]);
+    }
+    return loss;
 }
 
 } // namespace kadoka::self_predictive

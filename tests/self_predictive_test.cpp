@@ -143,6 +143,59 @@ void test_collapse() {
     expect_throw("無限大", [&] { static_cast<void>(mean_dimension_variance(with_inf, 2)); });
 }
 
+// {
+//   責務: [test_temporal_and_outcome: 時間的一貫性の損失と将来結果の交差エントロピーを検証する],
+//   処理: [1: 同向き・逆向きの負のコサイン類似度を確認する] [2: 不正入力を拒否することを確認する] [3: 既知の交差エントロピーと不正分布の拒否を確認する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検査が失敗すれば runtime_error]
+// }
+void test_temporal_and_outcome() {
+    // 同じ向き（スケールだけ違う）なら -1、逆向きなら 1、直交なら 0
+    const std::vector<double> a{1.0, 2.0, 2.0};
+    const std::vector<double> scaled{2.0, 4.0, 4.0};
+    const std::vector<double> reversed{-1.0, -2.0, -2.0};
+    const std::vector<double> ortho_x{1.0, 0.0};
+    const std::vector<double> ortho_y{0.0, 1.0};
+    require(near(temporal_consistency_loss(a, scaled), -1.0), "同じ向きの損失が-1にならない");
+    require(near(temporal_consistency_loss(a, reversed), 1.0), "逆向きの損失が1にならない");
+    require(near(temporal_consistency_loss(ortho_x, ortho_y), 0.0), "直交の損失が0にならない");
+
+    // 空・長さ不一致・ノルム0・非有限値を拒否する
+    const std::vector<double> zero{0.0, 0.0, 0.0};
+    const std::vector<double> nan_value{std::numeric_limits<double>::quiet_NaN(), 1.0, 1.0};
+    expect_throw("損失: 空", [&] { static_cast<void>(temporal_consistency_loss({}, {})); });
+    expect_throw("損失: 長さ不一致", [&] { static_cast<void>(temporal_consistency_loss(a, ortho_x)); });
+    expect_throw("損失: 目標のノルム0", [&] { static_cast<void>(temporal_consistency_loss(a, zero)); });
+    expect_throw("損失: 予測のノルム0", [&] { static_cast<void>(temporal_consistency_loss(zero, a)); });
+    expect_throw("損失: NaN", [&] { static_cast<void>(temporal_consistency_loss(nan_value, a)); });
+
+    // 予測が一様 (0.5, 0.5) で目標が (1, 0) のとき、交差エントロピーは log 2
+    const std::vector<double> uniform{0.5, 0.5};
+    const std::vector<double> win{1.0, 0.0};
+    const std::vector<double> mixed{0.25, 0.75};
+    require(near(future_outcome_cross_entropy(uniform, win), std::log(2.0)), "既知の交差エントロピーが一致しない");
+    // 予測と目標が一致するとき、交差エントロピーは目標のエントロピーに等しい
+    const double entropy = -(0.25 * std::log(0.25) + 0.75 * std::log(0.75));
+    require(near(future_outcome_cross_entropy(mixed, mixed), entropy),
+            "自己交差エントロピーがエントロピーに一致しない");
+
+    // 不正な分布を拒否する
+    const std::vector<double> not_sum_one{0.5, 0.4};
+    const std::vector<double> has_zero{0.0, 1.0};
+    const std::vector<double> negative_target{1.5, -0.5};
+    expect_throw("分布: 空", [&] { static_cast<void>(future_outcome_cross_entropy({}, {})); });
+    const std::vector<double> one_entry{1.0};
+    expect_throw("分布: 長さ不一致", [&] { static_cast<void>(future_outcome_cross_entropy(uniform, one_entry)); });
+    expect_throw("分布: 予測に0", [&] { static_cast<void>(future_outcome_cross_entropy(has_zero, win)); });
+    expect_throw("分布: 目標に負", [&] { static_cast<void>(future_outcome_cross_entropy(uniform, negative_target)); });
+    expect_throw("分布: 予測の総和が1でない",
+                 [&] { static_cast<void>(future_outcome_cross_entropy(not_sum_one, win)); });
+    expect_throw("分布: 目標の総和が1でない",
+                 [&] { static_cast<void>(future_outcome_cross_entropy(uniform, not_sum_one)); });
+}
+
 } // namespace
 
 int main() {
@@ -150,6 +203,7 @@ int main() {
         test_squared_error();
         test_ema_update();
         test_collapse();
+        test_temporal_and_outcome();
     } catch (const std::exception& error) {
         std::cerr << "失敗: " << error.what() << '\n';
         return 1;
