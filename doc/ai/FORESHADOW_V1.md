@@ -27,10 +27,10 @@
 ## 評価式
 
 1. 遅延の係数（`delay_preference`）: 遅延 `k = event.ply - ply` について、区間 `[min_delay, max_delay]` の内側で `(k - min_delay + 1) / (max_delay - min_delay + 1)` とします。区間の外は 0 です。通常の割引とは逆に、区間内で遅いほど大きくなります。上限を超えた遅延の価値を 0 にするのは、遅ければ無限に良いとしないためです。
-1. 遅延寄与: `DelayedContribution = sum(importance * CausalCredit * DelayPreference(k))`。標本数が `min_samples` 未満の比較は採用せず、件数を `rejected_observations` に数えます。
-1. 即効性の分離: `ImmediatePenalty = lambda * max(0, immediate_effect)`、`Foreshadowness = DelayedContribution - ImmediatePenalty`。正の即効果だけに罰則を掛けます。即座に損をした手は、安全下限と罰則で別に扱います。
-1. 安全下限からの罰則: `UnsoundnessPenalty = weight * max(0, BestEval - StrongEval(a))`。
-1. 伏線スコア: `ForeshadowScore = Foreshadowness - UnsoundnessPenalty`。
+2. 遅延寄与: `DelayedContribution = sum(importance * CausalCredit * DelayPreference(k))`。標本数が `min_samples` 未満の比較は採用せず、件数を `rejected_observations` に数えます。
+3. 即効性の分離: `ImmediatePenalty = lambda * max(0, immediate_effect)`、`Foreshadowness = DelayedContribution - ImmediatePenalty`。正の即効果だけに罰則を掛けます。即座に損をした手は、安全下限と罰則で別に扱います。
+4. 安全下限からの罰則: `UnsoundnessPenalty = weight * max(0, BestEval - StrongEval(a))`。
+5. 伏線スコア: `ForeshadowScore = Foreshadowness - UnsoundnessPenalty`。
 
 同じ最終価値なら、今すぐ +300 になる手より、今は +20 で 25 手後に重要性が出る手が高くなります。
 
