@@ -39,7 +39,8 @@
 
 - 空の `directions`、指標数の不一致、NaN・無限大は `invalid_argument` で拒否します。
 - `pareto_front` は、途中で失敗して一部だけ処理される状態を避けるため、全候補を先に検査します。
-- テストは `tests/pareto_selection_test.cpp`（CTest 名 `kadoka_pareto_selection_test`）で、支配の判定、最小化の向き、入力順の保持、同値の扱い、空と単一の候補、不正入力の拒否を確かめます。
+- テストは `tests/pareto_selection_test.cpp`（CTest 名 `kadoka_pareto_selection_test`）で、支配の判定、最小化の向き、入力順の保持、同値の扱い、空と単一の候補、弱いが安い候補の保持、不正入力の拒否を確かめます。
+- 弱いが非常に安い候補は、強い候補に支配されない限り前線に残ります。これは dataset generation 資産として残す基礎ですが、資産として残す運用（保存先・件数の上限など）は仕様不足のため未定です。
 
 ## 未実装の範囲
 

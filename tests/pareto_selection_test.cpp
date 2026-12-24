@@ -110,6 +110,25 @@ void test_front_edge_cases() {
 }
 
 /* {
+  "責務": "test_weak_cheap_candidate_kept: 強さは弱いが遅さ・消費が小さい候補が、強い候補に支配されず前線に残ることを検証する",
+  "処理": "1: 強さ（最大化）と消費（最小化）の2指標で候補を作る 2: 弱く安い候補が前線に残ることを確かめる 3: 強く高い候補も残り、両方に劣る候補だけ除かれることを確かめる",
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と異なれば runtime_error"
+} */
+void test_weak_cheap_candidate_kept() {
+    const std::vector<Direction> directions{Direction::Maximize, Direction::Minimize};
+    const std::vector<std::vector<double>> candidates{
+        {10.0, 100.0}, // 0: 強いが高い（前線）
+        {2.0, 1.0},    // 1: 弱いが非常に安い（強い候補に支配されないので前線）
+        {1.0, 200.0},  // 2: 0 にも 1 にも劣るので除かれる
+    };
+    require(pareto_front(candidates, directions) == (std::vector<std::size_t>{0, 1}),
+            "weak but cheap candidate must stay on the front as dataset asset");
+}
+
+/* {
   "責務": "test_invalid_inputs_rejected: 空の向き・指標数の不一致・非有限値を拒否することを検証する",
   "処理": "1: 空の向きを拒否する 2: 指標数の不一致を拒否する 3: NaN と無限大を拒否する 4: 前線計算でも同じ検査が効くことを確かめる",
   "引数": "なし",
@@ -172,6 +191,7 @@ int main() {
         test_minimize_direction();
         test_front_keeps_input_order();
         test_front_edge_cases();
+        test_weak_cheap_candidate_kept();
         test_invalid_inputs_rejected();
     } catch (const std::exception& error) {
         std::cerr << "pareto_selection_test failed: " << error.what() << '\n';
