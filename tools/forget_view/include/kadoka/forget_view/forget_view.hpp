@@ -402,4 +402,78 @@ void validate_view_scores(const ViewScores& view_scores);
 [[nodiscard]] std::vector<double> final_scores(const std::vector<double>& base, const ViewScores& view_scores,
                                                const RobustConfig& config);
 
+/*
+{
+  "責務": { "PureReference": "Pure / Reference の純粋関数の名前に対応する識別子を表す（Issue #392）" },
+  "区分": {
+    "RegionForgetting": "pure_region_forgetting_v1",
+    "FeatureForgetting": "pure_feature_forgetting_v1",
+    "HistoryForgetting": "pure_history_forgetting_v1",
+    "SearchDetailForgetting": "pure_search_detail_forgetting_v1",
+    "ForgottenConsensus": "pure_forgotten_consensus_v1",
+    "ForgetInvariance": "pure_forget_invariance_v1"
+  },
+  "補足": ["名前は報告と照合に使う。対応する関数の意味を変えたら版を上げる"]
+}
+*/
+enum class PureReference : std::uint8_t {
+    RegionForgetting,
+    FeatureForgetting,
+    HistoryForgetting,
+    SearchDetailForgetting,
+    ForgottenConsensus,
+    ForgetInvariance,
+};
+
+/*
+{
+  "責務": { "pure_reference_name": "PureReference を参照名の文字列に変換する" },
+  "引数": { "reference": "参照の識別子" },
+  "戻り値": { "name": "pure_*_v1 形式の参照名" }
+}
+*/
+[[nodiscard]] const char* pure_reference_name(PureReference reference);
+
+/*
+{
+  "責務": { "field_visible": "1 つの view で、観測区分が評価器から見えるかを判定する（MaskedObservation の可視性）" },
+  "処理": [
+    "rule-critical な区分は常に見える（NeverForget）",
+    "view に mask があり、その mask の区分と一致すれば見えない",
+    "それ以外は見える"
+  ],
+  "引数": {
+    "view": "判定する view",
+    "field": "判定する観測区分"
+  },
+  "戻り値": { "visible": "見えるなら true" },
+  "副作用": { "なし": "引数を変更しない" },
+  "補足": [
+    "隠した区分は欠損であり、0 や空の値として扱ってはならない（呼び出し側の責務）",
+    "severity は可視性に使わない。部分的な隠し方は仕様不足（#392）のため未定義"
+  ]
+}
+*/
+[[nodiscard]] bool field_visible(const MaskedView& view, StateField field);
+
+/*
+{
+  "責務": { "within_budget": "MaskSet が ForgetBudget（v0 の予算）に収まるかを判定する" },
+  "処理": [
+    "validate_config で設定を検査する（違反は例外）",
+    "config_hash が設定の識別値と一致し、view 数が 1 以上 max_views 以下",
+    "views[0] は mask を持たない full view",
+    "以降の各 view は mask を 1 つだけ持ち、validate_mask が Ok、種類が enabled_types に含まれ、severity が severity_cap 以下"
+  ],
+  "引数": {
+    "mask_set": "判定する MaskSet",
+    "config": "予算を定める設定"
+  },
+  "戻り値": { "ok": "予算に収まるなら true" },
+  "副作用": { "なし": "引数を変更しない" },
+  "エラー": { "std::invalid_argument": "config が validate_config に違反したとき" }
+}
+*/
+[[nodiscard]] bool within_budget(const MaskSet& mask_set, const ForgetConfig& config);
+
 } // namespace kadoka::forget_view

@@ -349,4 +349,53 @@ std::vector<double> final_scores(const std::vector<double>& base, const ViewScor
     return result;
 }
 
+const char* pure_reference_name(PureReference reference) {
+    switch (reference) {
+    case PureReference::RegionForgetting:
+        return "pure_region_forgetting_v1";
+    case PureReference::FeatureForgetting:
+        return "pure_feature_forgetting_v1";
+    case PureReference::HistoryForgetting:
+        return "pure_history_forgetting_v1";
+    case PureReference::SearchDetailForgetting:
+        return "pure_search_detail_forgetting_v1";
+    case PureReference::ForgottenConsensus:
+        return "pure_forgotten_consensus_v1";
+    case PureReference::ForgetInvariance:
+        return "pure_forget_invariance_v1";
+    }
+    return "unknown";
+}
+
+bool field_visible(const MaskedView& view, StateField field) {
+    if (is_rule_critical(field))
+        return true;
+    if (view.mask.has_value() && view.mask->field == field)
+        return false;
+    return true;
+}
+
+bool within_budget(const MaskSet& mask_set, const ForgetConfig& config) {
+    validate_config(config);
+    if (mask_set.config_hash != hash_forget_config(config))
+        return false;
+    if (mask_set.views.empty() || mask_set.views.size() > config.max_views)
+        return false;
+    if (mask_set.views.front().mask.has_value())
+        return false;
+    for (std::size_t v = 1; v < mask_set.views.size(); ++v) {
+        const std::optional<InformationMask>& mask = mask_set.views[v].mask;
+        if (!mask.has_value())
+            return false;
+        if (validate_mask(*mask) != MaskCheck::Ok)
+            return false;
+        if (std::find(config.enabled_types.begin(), config.enabled_types.end(), mask->type) ==
+            config.enabled_types.end())
+            return false;
+        if (mask->severity > config.severity_cap)
+            return false;
+    }
+    return true;
+}
+
 } // namespace kadoka::forget_view

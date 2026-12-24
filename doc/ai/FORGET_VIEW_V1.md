@@ -2,7 +2,7 @@
 
 - 目的: 局面情報を意図的に忘却した複数の view を決定的に作り、判断の頑健性と情報への依存性を測る指標を定義します。
 - 状態: v1 仕様（純粋関数部分を実装済み、Engine・GUI・記録は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -13,6 +13,8 @@
 ## 対象範囲
 
 - 実装済み: `kadoka::forget_view` の純粋関数と値の型（`tools/forget_view`、テスト `forget_view_test`）。
+  - 追加分（#392）: 観測区分の可視性 `field_visible`、ForgetBudget の判定 `within_budget`、Pure / Reference の参照名 `PureReference`・`pure_reference_name`。
+- 設計のみ: GUI（Memory Fade Viewer）の表示仕様。実装は未着手。
 - 未実装: 評価器へ mask を適用する MaskedEvaluatorView、Engine 化、TurnContext 共有、telemetry、GUI、dataset・shortcut 診断モード。理由は「未実装の範囲」を参照してください。
 
 ## 観測区分と NeverForget
@@ -65,6 +67,42 @@
 
 忘却 view が無いとき、Invariance は 1、Sensitivity と ForgottenConsensus は 0 とし、RobustForgetScore は full view の値を平均とします。Invariance は一致を正しさの証明にしません。全情報の基礎評価（BaseScore）と併せて読みます。
 
+## 可視性と ForgetBudget
+
+`field_visible(view, field)` は、評価器へ渡す観測で区分が見えるかを返します。rule-critical な区分は常に見えます。view の mask と区分が一致する場合だけ見えません。隠した区分は欠損であり、0 や空の値として扱いません。severity は可視性に使いません（部分的な隠し方は仕様不足のため未定義）。
+
+`within_budget(mask_set, config)` は MaskSet が v0 の予算に収まるかを返します。判定は次のとおりです。
+
+- `config_hash` が設定の識別値と一致する。
+- view 数が 1 以上 `max_views` 以下である。
+- `views[0]` は mask を持たない full view である。
+- 以降の view は mask を 1 つだけ持ち、`validate_mask` が Ok で、種類が `enabled_types` に含まれ、severity が `severity_cap` 以下である。
+
+## Pure / Reference の参照名
+
+Issue #392 の Pure / Reference 名は `PureReference` と `pure_reference_name` で表します。対応は次のとおりです。
+
+| PureReference | 参照名 | 対応する関数・区分 |
+| --- | --- | --- |
+| RegionForgetting | pure_region_forgetting_v1 | Region の mask（`field_for`） |
+| FeatureForgetting | pure_feature_forgetting_v1 | 評価 feature 群の mask |
+| HistoryForgetting | pure_history_forgetting_v1 | History の mask |
+| SearchDetailForgetting | pure_search_detail_forgetting_v1 | SearchEvidenceDetail の mask |
+| ForgottenConsensus | pure_forgotten_consensus_v1 | `forgotten_consensus` |
+| ForgetInvariance | pure_forget_invariance_v1 | `invariance` |
+
+## GUI 設計（Memory Fade Viewer、設計のみ）
+
+Issue #323 の表示仕様に従い、局面と忘却 view を並べて表示します。表示する内容は次のとおりです。
+
+- 忘却した区分（盤面の領域と feature 群）
+- view ごとの候補の順位の変化と評価値の変化
+- ForgottenConsensus と CollapseSensitivity（区分ごと）
+- Invariance の値
+- ShortcutRisk（dataset・shortcut 診断モードの仕様が確定するまで表示しません）
+
+表示は AI の判断に使いません（AI core とは分離します）。
+
 ## 仮の値（Issue #392）
 
 以下は仮の値です。実測の後に定義を直します。
@@ -75,6 +113,13 @@
 ## 未実装の範囲と前提
 
 次の項目は本書の純粋関数に依存しないため、別の作業として残します。
+
+仕様不足（推測で作らず、仕様が決まるまで飛ばします）:
+
+- MaskedObservation の評価器への適用: 評価器の入力区分と、部分的な隠し方（severity の意味）が未定義です。
+- telemetry の項目: 記録する項目と保存形式が未定義です。
+- dataset・shortcut 診断モード: 診断の入力と ShortcutRisk の算出方法が未定義です。
+- TurnContext への MaskSet 共有: TurnContext の仕様が本リポジトリにありません。
 
 - MaskedEvaluatorView（評価器へ mask を適用する処理）: 確認できた範囲では、main の静的評価は駒価値（MaterialEvaluator）だけで、control・mobility・king-safety の feature 群や、区分ごとに隠せる評価器の入力がありません。この前提が無いと、忘却ありの評価値は作れません。
 - Engine 化・Registry 登録・TurnContext での MaskSet 共有（#378 の SpecialtyObjective への接続を含む）。

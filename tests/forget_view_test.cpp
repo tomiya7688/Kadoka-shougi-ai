@@ -316,6 +316,61 @@ void check_invalid_inputs() {
 
 /*
 {
+  "責務": { "check_visibility_and_reference_names": "観測区分の可視性・参照名・ForgetBudget の判定を検査する" },
+  "副作用": { "g_checks": "検証件数を増やす" },
+  "エラー": { "runtime_error": "検査に失敗したとき" }
+}
+*/
+void check_visibility_and_reference_names() {
+    const ForgetConfig config{};
+    const MaskSet set = generate_mask_set(7, config, 3);
+    check(within_budget(set, config), "生成した MaskSet は予算内");
+
+    MaskSet over = set;
+    over.views.push_back(MaskedView{});
+    check(!within_budget(over, config), "view 数の超過は予算外");
+
+    MaskSet full_masked = set;
+    full_masked.views.front().mask = set.views[1].mask;
+    check(!within_budget(full_masked, config), "full view に mask があれば予算外");
+
+    MaskSet strong = set;
+    strong.views[1].mask->severity = config.severity_cap + 0.1;
+    check(!within_budget(strong, config), "severity_cap 超過は予算外");
+
+    MaskSet other_config = set;
+    other_config.config_hash += 1;
+    check(!within_budget(other_config, config), "設定識別値の不一致は予算外");
+
+    MaskedView none{};
+    check(field_visible(none, StateField::BoardRegion), "mask が無ければ区分は見える");
+    check(field_visible(none, StateField::CanonicalBoard), "rule-critical は見える");
+
+    MaskedView region{};
+    region.mask = InformationMask{ForgetType::Region, StateField::BoardRegion, 0, 0.5, 1};
+    check(!field_visible(region, StateField::BoardRegion), "mask の区分は見えない");
+    check(field_visible(region, StateField::HistoryContext), "別の区分は見える");
+
+    MaskedView critical{};
+    critical.mask = InformationMask{ForgetType::Region, StateField::CanonicalBoard, 0, 0.5, 1};
+    check(field_visible(critical, StateField::CanonicalBoard), "rule-critical の mask は無効で見える");
+
+    check(std::string(pure_reference_name(PureReference::RegionForgetting)) == "pure_region_forgetting_v1",
+          "Region の参照名");
+    check(std::string(pure_reference_name(PureReference::FeatureForgetting)) == "pure_feature_forgetting_v1",
+          "Feature の参照名");
+    check(std::string(pure_reference_name(PureReference::HistoryForgetting)) == "pure_history_forgetting_v1",
+          "History の参照名");
+    check(std::string(pure_reference_name(PureReference::SearchDetailForgetting)) == "pure_search_detail_forgetting_v1",
+          "Search Detail の参照名");
+    check(std::string(pure_reference_name(PureReference::ForgottenConsensus)) == "pure_forgotten_consensus_v1",
+          "Consensus の参照名");
+    check(std::string(pure_reference_name(PureReference::ForgetInvariance)) == "pure_forget_invariance_v1",
+          "Invariance の参照名");
+}
+
+/*
+{
   "責務": { "run_checks": "全検査を順に実行する" }
 }
 */
@@ -327,6 +382,7 @@ void run_checks() {
     check_rank_metrics();
     check_robust_scores();
     check_invalid_inputs();
+    check_visibility_and_reference_names();
     if (g_checks < 40)
         throw std::runtime_error("expected at least 40 checks");
 }
