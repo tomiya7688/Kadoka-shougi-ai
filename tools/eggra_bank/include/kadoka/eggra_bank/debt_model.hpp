@@ -85,6 +85,30 @@ double default_interest_rate(DebtType type);
 
 /*
 {
+  "責務": { "is_repayment_source_for": "返済源が債務の種類の返済に使えるかを判定する（RepaymentDetector の対応表）" },
+  "処理": [
+    "Material は MaterialRecovery を返済源とする（駒の回収）",
+    "Tempo は InitiativeConversion と ForcedSequenceGain を返済源とする（主導権の回復・強制手順）",
+    "KingSafety は KingAttackGain を返済源とする（玉への攻め）",
+    "それ以外の種類は対応する返済源が仕様で定まらないため、どの返済源でも偽を返す"
+  ],
+  "引数": {
+    "type": "債務の種類",
+    "source": "返済源"
+  },
+  "戻り値": { "matches": "返済に使えるなら真" },
+  "副作用": {},
+  "エラー": { "invalid_argument": "未知の債務の種類または返済源" },
+  "補足": [
+    "Space・Mobility・Structure・Initiative と PromotionGain・BreakthroughGain の対応は仕様不足のため未定（Issue #389）。仕様が定まるまで返済に使わない",
+    "KingSafety の「玉囲いの回復」は返済源に無いため未対応（Issue #389）"
+  ]
+}
+*/
+bool is_repayment_source_for(DebtType type, RepaymentSource source);
+
+/*
+{
   "責務": { "to_string(DebtType)": "債務の種類の名前を返す（telemetry 用）" },
   "引数": { "type": "債務の種類" },
   "戻り値": { "name": "種類の英語名" },

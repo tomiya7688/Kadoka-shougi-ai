@@ -159,6 +159,41 @@ void test_repayment_allocation() {
     CHECK(near(ledger.outstanding(later, 12), 2.0));
 }
 
+// 返済源ごとの対応表と、返済源で絞った決定的な配分を確かめる（Issue #389 の RepaymentDetector）。
+void test_source_repayment() {
+    CHECK(is_repayment_source_for(DebtType::Material, RepaymentSource::MaterialRecovery));
+    CHECK(!is_repayment_source_for(DebtType::Material, RepaymentSource::KingAttackGain));
+    CHECK(is_repayment_source_for(DebtType::Tempo, RepaymentSource::InitiativeConversion));
+    CHECK(is_repayment_source_for(DebtType::Tempo, RepaymentSource::ForcedSequenceGain));
+    CHECK(is_repayment_source_for(DebtType::KingSafety, RepaymentSource::KingAttackGain));
+    // 仕様不足の種類と返済源は返済に使わない
+    CHECK(!is_repayment_source_for(DebtType::Space, RepaymentSource::MaterialRecovery));
+    CHECK(!is_repayment_source_for(DebtType::Initiative, RepaymentSource::InitiativeConversion));
+    CHECK(throws_invalid([] { (void)is_repayment_source_for(DebtType::Material, static_cast<RepaymentSource>(99)); }));
+
+    DebtLedger ledger;
+    const DebtId material =
+        ledger.issue(DebtType::Material, 8.0, 10, make_plan(RepaymentSource::MaterialRecovery, 10.0, 30, 0.8));
+    const DebtId king =
+        ledger.issue(DebtType::KingSafety, 2.0, 10, make_plan(RepaymentSource::KingAttackGain, 6.0, 24, 0.9));
+    // 駒の回収では玉の債務へは配分されず、駒損だけが返済される
+    const auto by_material = ledger.repay_from(RepaymentSource::MaterialRecovery, 1.0, 12);
+    CHECK(by_material.size() == 1);
+    CHECK(by_material.size() == 1 && by_material[0].id == material && near(by_material[0].amount, 1.0));
+    CHECK(near(ledger.outstanding(king, 12), 3.0));
+    // 対応する債務が無い返済源は空の配分を返し、帳簿を変えない
+    const auto none = ledger.repay_from(RepaymentSource::PromotionGain, 5.0, 12);
+    CHECK(none.empty());
+    CHECK(near(ledger.outstanding(king, 12), 3.0));
+    CHECK(throws_invalid([&] { (void)ledger.repay_from(RepaymentSource::MaterialRecovery, -1.0, 12); }));
+    CHECK(throws_invalid([&] { (void)ledger.repay_from(static_cast<RepaymentSource>(99), 1.0, 12); }));
+    // 玉攻めの返済は玉の債務だけへ配分される
+    const auto by_king = ledger.repay_from(RepaymentSource::KingAttackGain, 10.0, 12);
+    CHECK(by_king.size() == 1);
+    CHECK(by_king.size() == 1 && by_king[0].id == king && near(by_king[0].amount, 3.0));
+    CHECK(ledger.status(king, 12) == DebtStatus::Closed);
+}
+
 // 集計（残高の合計・件数・平均利率）を確かめる。
 void test_summary() {
     DebtLedger ledger;
@@ -315,6 +350,7 @@ int main() {
     test_status_transitions();
     test_default_and_limit();
     test_repayment_allocation();
+    test_source_repayment();
     test_summary();
     test_loan_approval_and_preview();
     test_loan_rejections();

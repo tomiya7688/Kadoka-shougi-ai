@@ -76,12 +76,25 @@ DebtId DebtLedger::issue(DebtType type, double principal, int issued_ply, const 
 }
 
 std::vector<RepaymentAllocation> DebtLedger::repay(double amount, int ply) {
+    return allocate(amount, ply, std::nullopt);
+}
+
+std::vector<RepaymentAllocation> DebtLedger::repay_from(RepaymentSource source, double amount, int ply) {
+    // 未知の返済源は、帳簿が空でも拒否する（対応表の検査を先に行う）
+    (void)is_repayment_source_for(DebtType::Material, source);
+    return allocate(amount, ply, source);
+}
+
+std::vector<RepaymentAllocation> DebtLedger::allocate(double amount, int ply, std::optional<RepaymentSource> source) {
     if (!std::isfinite(amount) || amount < 0.0) {
         throw std::invalid_argument("返済額は0以上の有限値である必要があります");
     }
-    // 残高が正の債務の添字を集める
+    // 残高が正の債務の添字を集める（返済源の指定があれば対応する種類だけ）
     std::vector<std::size_t> order;
     for (std::size_t i = 0; i < entries_.size(); ++i) {
+        if (source && !is_repayment_source_for(entries_[i].type, *source)) {
+            continue;
+        }
         if (balance_of(entries_[i], ply) > kBalanceEpsilon) {
             order.push_back(i);
         }

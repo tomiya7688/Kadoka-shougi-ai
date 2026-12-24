@@ -37,6 +37,29 @@ double default_interest_rate(DebtType type) {
     throw std::invalid_argument("未知の DebtType です");
 }
 
+bool is_repayment_source_for(DebtType type, RepaymentSource source) {
+    // 返済源は列挙の範囲内かを確かめる（範囲外の値は未知として拒否する）
+    if (static_cast<int>(source) < static_cast<int>(RepaymentSource::MaterialRecovery) ||
+        static_cast<int>(source) > static_cast<int>(RepaymentSource::ForcedSequenceGain)) {
+        throw std::invalid_argument("未知の RepaymentSource です");
+    }
+    switch (type) {
+    case DebtType::Material:
+        return source == RepaymentSource::MaterialRecovery;
+    case DebtType::Tempo:
+        return source == RepaymentSource::InitiativeConversion || source == RepaymentSource::ForcedSequenceGain;
+    case DebtType::KingSafety:
+        return source == RepaymentSource::KingAttackGain;
+    case DebtType::Space:
+    case DebtType::Mobility:
+    case DebtType::Structure:
+    case DebtType::Initiative:
+        // 仕様不足のため未定（Issue #389）。返済に使わない
+        return false;
+    }
+    throw std::invalid_argument("未知の DebtType です");
+}
+
 std::string_view to_string(DebtType type) {
     switch (type) {
     case DebtType::Material:

@@ -6,6 +6,7 @@
 #include "kadoka/eggra_bank/debt_model.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace kadoka::eggra_bank {
@@ -166,6 +167,27 @@ class DebtLedger {
 
     /*
     {
+      "責務": { "repay_from": "指定した返済源で返済できる債務だけへ、決定的な順序で返済額を配分する（RepaymentDetector の配分）" },
+      "処理": [
+        "返済額が 0 以上の有限値かを確かめる",
+        "残高が正で、返済源が債務の種類の返済に使える債務だけを repay と同じ順に並べる",
+        "順に残高を上限として配分し、返済累計を増やす"
+      ],
+      "引数": {
+        "source": "実際に起きた返済源",
+        "amount": "返済に充てる額（0 以上）",
+        "ply": "返済した手数"
+      },
+      "戻り値": { "allocations": "配分先と配分額の一覧（配分順）。対応する債務が無ければ空" },
+      "副作用": { "entries_": "配分された各債務の返済累計を増やす" },
+      "エラー": { "invalid_argument": "返済額が 0 以上の有限値でない、または未知の返済源" },
+      "補足": ["対応表は is_repayment_source_for に従う（Issue #389）"]
+    }
+    */
+    std::vector<RepaymentAllocation> repay_from(RepaymentSource source, double amount, int ply);
+
+    /*
+    {
       "責務": { "mark_default": "債務を破綻として明示する（返済計画の崩壊を Core の結果から知らせる入口）" },
       "引数": { "id": "破綻させる債務の識別子" },
       "戻り値": {},
@@ -267,6 +289,26 @@ class DebtLedger {
     LedgerConfig config_{};
     std::vector<DebtEntry> entries_{};
     DebtId next_id_ = 1;
+
+    /*
+    {
+      "責務": { "allocate": "返済額を決定的な順序で債務へ配分する（repay と repay_from の共通処理）" },
+      "処理": [
+        "返済額を検査する",
+        "残高が正の債務を、返済源の指定がある場合は対応する種類だけに絞って並べる",
+        "利率の高い順、発行の古い順、識別子の小さい順に配分する"
+      ],
+      "引数": {
+        "amount": "返済に充てる額（0 以上）",
+        "ply": "返済した手数",
+        "source": "返済源の指定（無ければ全債務が対象）"
+      },
+      "戻り値": { "allocations": "配分先と配分額の一覧（配分順）" },
+      "副作用": { "entries_": "配分された各債務の返済累計を増やす" },
+      "エラー": { "invalid_argument": "返済額が 0 以上の有限値でない" }
+    }
+    */
+    std::vector<RepaymentAllocation> allocate(double amount, int ply, std::optional<RepaymentSource> source);
 };
 
 } // namespace kadoka::eggra_bank
