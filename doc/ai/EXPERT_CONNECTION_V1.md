@@ -1,10 +1,10 @@
 # Expert 接続 v1（ユキムラ → 賢者メリースライム）
 
 - 目的: 賢者メリースライム（#443）が専門AIのユキムラ（#305）を Expert として呼ぶ時の、予算の割当と、根の証拠の統合の規則を定めます。
-- 状態: 一部実装（純粋部分と SearchLimits への変換のみ。取消しと対局への接続は未実装）
+- 状態: 一部実装（純粋部分、SearchLimits への変換、ExpertRunner の受け口のみ。取消しと対局への接続は未実装）
 - 最終確認日: 2026-12-23
 
-> 要約: 残り時間とノードを expert へ均等に割り当て、最終確定の分を予約します（`plan_budget`）。割当は `SearchLimits` の時間とノード上限へ変換できます（`to_search_limits`）。各 expert の根の証拠（厳密・推定・境界、完了深さ、停止理由、fallback）を、尺度が同じ時だけ統合します（`fuse_root_evidence`）。異尺度、矛盾する厳密な証拠、全 expert 失敗は、統合せずに理由を返します。この純粋部分は `tools/expert_connection` に実装済みです。ユキムラの Expert 実体と、メリースライムの ExpertRunner への接続は依存先の実装待ちで、未実装です。
+> 要約: 残り時間とノードを expert へ均等に割り当て、最終確定の分を予約します（`plan_budget`）。割当は `SearchLimits` の時間とノード上限へ変換できます（`to_search_limits`）。各 expert の根の証拠（厳密・推定・境界、完了深さ、停止理由、fallback）を、尺度が同じ時だけ統合します（`fuse_root_evidence`）。異尺度、矛盾する厳密な証拠、全 expert 失敗は、統合せずに理由を返します。この純粋部分と受け口（`run_experts`）は `tools/expert_connection` に実装済みです。ユキムラの Expert 実体と、メリースライムの ExpertRunner への接続は依存先の実装待ちで、未実装です。
 
 この文書の日本語版が正本です。
 
@@ -18,7 +18,7 @@ Issue #518 は「ユキムラ側の Expert 境界（`YukiExpert`・`ExpertManife
 
 1. `PositionDiagnosis` が残り時間と局面の難しさを見る（#443。未実装）
 2. `plan_budget` が残量を expert へ割り当て、最終確定分を予約する（実装済み）
-3. `ExpertRunner` が各 expert を呼ぶ（未実装。依存: #443 の ExpertRunner、#305 の YukiExpert）
+3. `ExpertRunner` が各 expert を呼ぶ（受け口の `run_experts` は実装済み。呼び出し口に YukiExpert を差す接続は未実装。依存: #443 の ExpertRunner、#305 の YukiExpert）
 4. `fuse_root_evidence` が根の証拠を統合する（実装済み）
 5. `MoveSelector` が最終手を決める（未実装。依存: #443）
 
@@ -36,6 +36,17 @@ Issue #518 の「BudgetPlanner が時間・ノード・取消を SearchLimits �
 | 取消し         | 取消しの伝達は未実装（依存: #443 の ExpertRunner と Engine の cancel 契約） | —                                                                    |
 
 実装: `tools/expert_connection/include/kadoka/expert_connection/expert_connection.hpp` の `plan_budget`。`to_search_limits` は、1つの expert の割当を `SearchLimits`（`engine/include/kadoka/engine.hpp`）の時間とノード上限へ変換します（実装済み）。取消しは `SearchLimits` に項目が無いため含めず、Engine の cancel 契約の確定後に追加します（未実装。依存: #443）。
+
+## ExpertRunner の受け口（run_experts）
+
+`run_experts` は、expert の一覧（`ExpertEntry`: expert_id と呼び出し口）と残量を受け取り、次を行います。
+
+1. `plan_budget` で expert ごとの割当を決める（expert 数は一覧の要素数）
+2. 各呼び出し口を、割当を `to_search_limits` で変換した `SearchLimits` を渡して順に呼ぶ
+3. 呼び出し口が例外を投げた expert は、expert_id を持つ `Failed` の根の証拠として記録する（他の expert の結果は続けて使う）
+4. 記録した根の証拠を `fuse_root_evidence` で統合し、`ExpertRunResult`（割当、記録、統合結果）を返す
+
+接続の仮定: 呼び出し口の中で YukiExpert の探索を行い、その結果を `RootEvidence` へ詰めて返す（#305 の実体と #443 の ExpertRunner が揃った時に差し込む）。割当時間が 0 の時の扱いと、途中の expert が時間を使い切った時の後続の扱いは、ExpertRunner 側で決める。
 
 ## 根の証拠の統合（fuse_root_evidence）
 
@@ -58,16 +69,17 @@ Lower と Upper は点の値ではないため、点の推定より後に置き�
 `tests/expert_connection_test.cpp`（`kadoka_expert_connection_test`）で次を検証します。
 
 - 予算: 均等割当、最終確定の予約、下限の適用、残量不足、ノード上限の端数、不正入力、SearchLimits への変換（時間・ノード上限・無制限・負の時間の拒否）
+- 受け口: 割当が呼び出し口へ渡ること、呼び出し口の例外が Failed として記録されること、全失敗、異尺度、空・不正な入力の拒否
 - 統合: 空の入力、全 expert 失敗、期限切れと取消しの途中結果、厳密な証拠の優先、境界の順位、異尺度（失敗した異尺度は除外）、矛盾する厳密な証拠、入力順に依らない決定、fallback の順位、不正入力
 
 ## 未実施（依存先を含む）
 
 | Issue #518 の項目                                                                 | 状態                                             | 依存                                                                        |
 | ------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------- |
-| ExpertRunner から YukiExpert を呼ぶ接続（ライブラリのリンクまたは `kadoka_yuki_cli search` の JSON） | 未実装                                            | #305（YukiExpert の実体と境界）、#443（ExpertRunner）                                |
+| ExpertRunner から YukiExpert を呼ぶ接続（ライブラリのリンクまたは `kadoka_yuki_cli search` の JSON） | 受け口（`run_experts`）は実装済み。YukiExpert の呼び出し口は未実装                                            | #305（YukiExpert の実体と境界）、#443（ExpertRunner）                                |
 | BudgetPlanner から SearchLimits への変換、取消しの伝達                                      | 変換（時間・ノード上限）は実装済み（`to_search_limits`）。取消しは未実装 | #443、Engine の cancel 契約                                                   |
 | RootEvidence を EvidenceFusion が尺度ごとに扱う                                         | 純粋部分を実装（統合の規則）。対局中の証拠の記録は未実装                   | #443、#305                                                                 |
-| 取消し・期限切れ・全 expert 失敗・異尺度の fixture                                              | 純粋関数の fixture は実装済み。Expert の実体を使う fixture は未実装 | #305、#443 の v3                                                            |
+| 取消し・期限切れ・全 expert 失敗・異尺度の fixture                                              | 純粋関数と受け口（呼び出し口の例外を含む）の fixture は実装済み。Expert の実体を使う fixture は未実装 | #305、#443 の v3                                                            |
 | メリースライムが時間の少ない・戦術局面でユキムラへ予算を割り当てる経路                                            | 未実装                                            | #443（PositionDiagnosis と BudgetPlanner の接続）、#305                          |
 | 対局での確認（ユキムラが Expert として呼ばれ、root evidence が記録される）                               | 未実施                                            | #305、#443、USI 対局ランナー（[USI 対局ランナー](../specifications/USI_MATCH_RUNNER.md)） |
 

@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -230,5 +231,51 @@ kadoka::shogi::SearchLimits to_search_limits(const ExpertBudget& budget);
   "エラー": "expert_id が空、評価値が有限でない、または完了・中断の証拠に根手が無い時は std::invalid_argument"
 } */
 FusionResult fuse_root_evidence(std::span<const RootEvidence> evidence);
+
+/* {
+  "責務": "ExpertEntry: 1つの expert の識別子と、予算内で根の証拠を返す呼び出し口を保持する（ExpertRunner の受け口。YukiExpert の実体は依存先の実装後に差し込む）",
+  "フィールド": {
+    "expert_id": "expert の識別子（空は不可）",
+    "invoke": "SearchLimits を受け取り、根の証拠を返す呼び出し。例外を投げたら失敗として扱う"
+  },
+  "補足": ["取消し（cancel）の伝達は未実装（依存: #443。Engine の cancel 契約の確定後）"]
+} */
+struct ExpertEntry {
+    std::string expert_id;
+    std::function<RootEvidence(const kadoka::shogi::SearchLimits&)> invoke;
+};
+
+/* {
+  "責務": "ExpertRunResult: 予算の割当、expert ごとの記録された根の証拠、統合結果を1回の実行の結果としてまとめる",
+  "フィールド": {
+    "plan": "予算の割当と最終確定の予約",
+    "records": "expert ごとの根の証拠（呼び出しの順。例外で失敗した expert は Failed の証拠として入る）",
+    "fusion": "records を fuse_root_evidence で統合した結果"
+  }
+} */
+struct ExpertRunResult {
+    BudgetPlan plan;
+    std::vector<RootEvidence> records;
+    FusionResult fusion;
+};
+
+/* {
+  "責務": "run_experts: 残量を expert へ割り当て、各 expert を順に呼び、根の証拠を記録して統合する",
+  "処理": [
+    "1: 入力を検証する（expert が空、呼び出し口が空なら例外）",
+    "2: input.expert_count を expert の数にして plan_budget で割り当てる",
+    "3: 各 expert に to_search_limits の結果を渡して呼ぶ。例外は expert_id を持つ Failed の証拠に変える",
+    "4: 記録した証拠を fuse_root_evidence で統合する"
+  ],
+  "引数": { "input": "残量（expert 数は experts の要素数で置き換える）", "experts": "呼び出す expert の一覧" },
+  "戻り値": "ExpertRunResult",
+  "副作用": "各 expert の呼び出し口を1回ずつ呼ぶ（探索の実行は呼び出し口の中で行う）",
+  "エラー": "expert が空、呼び出し口が空、expert_id が空、または呼び出し口が返した証拠が不正な時は std::invalid_argument",
+  "補足": [
+    "予算の時間は呼び出し順に配る。途中の expert が時間を使い切っても、後続の expert は 0 ms の割当を受けることがある（ExpertRunner 側の方針で決める）",
+    "統合の結果が Adopted でなくても records は返す（理由を残すため）"
+  ]
+} */
+ExpertRunResult run_experts(const BudgetInput& input, std::span<const ExpertEntry> experts);
 
 } /* namespace kadoka::expert_connection */

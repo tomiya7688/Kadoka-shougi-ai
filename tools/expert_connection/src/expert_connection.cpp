@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <stdexcept>
 
 namespace kadoka::expert_connection {
@@ -216,6 +217,54 @@ kadoka::shogi::SearchLimits to_search_limits(const ExpertBudget& budget) {
     limits.time_limit = budget.time;
     limits.node_limit = budget.node_limit;
     return limits;
+}
+
+/* {
+  "責務": "run_experts: 残量を expert へ割り当て、各 expert を順に呼び、根の証拠を記録して統合する",
+  "処理": [
+    "1: 入力を検証する（expert が空、呼び出し口が空、expert_id が空なら例外）",
+    "2: expert_count を expert の数にして plan_budget で割り当てる",
+    "3: 各 expert に to_search_limits の結果を渡して呼ぶ。例外は expert_id を持つ Failed の証拠に変える",
+    "4: 記録した証拠を fuse_root_evidence で統合する"
+  ],
+  "引数": { "input": "残量と予算の入力", "experts": "呼び出す expert の一覧" },
+  "戻り値": "ExpertRunResult",
+  "副作用": "各 expert の呼び出し口を1回ずつ呼ぶ",
+  "エラー": "expert が空、呼び出し口が空、expert_id が空、または呼び出し口が返した証拠が不正な時は std::invalid_argument"
+} */
+ExpertRunResult run_experts(const BudgetInput& input, std::span<const ExpertEntry> experts) {
+    if (experts.empty())
+        throw std::invalid_argument("expert は1つ以上必要です");
+    for (const auto& entry : experts) {
+        if (entry.expert_id.empty())
+            throw std::invalid_argument("expert_id は空にできません");
+        if (!entry.invoke)
+            throw std::invalid_argument("呼び出し口は空にできません");
+    }
+
+    BudgetInput budget_input = input;
+    budget_input.expert_count = experts.size();
+
+    ExpertRunResult result;
+    result.plan = plan_budget(budget_input);
+    result.records.reserve(experts.size());
+
+    for (std::size_t i = 0; i < experts.size(); ++i) {
+        const auto& entry = experts[i];
+        const auto limits = to_search_limits(result.plan.experts[i]);
+        try {
+            result.records.push_back(entry.invoke(limits));
+        } catch (const std::exception&) {
+            /* 例外は失敗として記録し、他の expert の結果は続けて使う。 */
+            RootEvidence failed;
+            failed.expert_id = entry.expert_id;
+            failed.stop = StopReason::Failed;
+            result.records.push_back(failed);
+        }
+    }
+
+    result.fusion = fuse_root_evidence(result.records);
+    return result;
 }
 
 } /* namespace kadoka::expert_connection */

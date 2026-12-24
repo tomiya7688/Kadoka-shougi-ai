@@ -398,6 +398,109 @@ void test_to_search_limits() {
     require(rejected, "負の時間が拒否されなかった");
 }
 
+/* {
+  "責務": "test_run_experts: 呼び出し口の受け口が、予算の割当・例外の失敗化・記録・統合を行うことを検証する（#518。YukiExpert の実体は使わない）",
+  "処理": [
+    "1: 予算 3000 ms、expert 3 個で各 expert に 1000 ms が渡ることを確認する",
+    "2: 1 個目が例外、2 個目が完了した厳密な証拠、3 個目が途中停止なら、2 個目が採用され records が 3 件で 1 個目は Failed になることを確認する",
+    "3: 全 expert が例外なら AllFailed になることを確認する",
+    "4: 尺度の違う完了結果が混在すれば MixedScale になることを確認する",
+    "5: expert が空、expert_id が空、呼び出し口が空なら invalid_argument になることを確認する"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば runtime_error"
+} */
+void test_run_experts() {
+    using kadoka::expert_connection::ExpertEntry;
+    using kadoka::expert_connection::run_experts;
+    using kadoka::shogi::SearchLimits;
+
+    /* 1: 予算の受け渡し。 */
+    std::vector<std::int64_t> seen_ms;
+    auto recorder = [&seen_ms](const SearchLimits& limits) {
+        seen_ms.push_back(limits.time_limit ? limits.time_limit->count() : -1);
+        return make_evidence("rec", "7g7f", Bound::Exact, 10, StopReason::Completed);
+    };
+    const std::vector<ExpertEntry> budget_experts{ExpertEntry{"a", recorder}, ExpertEntry{"b", recorder},
+                                                  ExpertEntry{"c", recorder}};
+    (void)run_experts(BudgetInput{std::chrono::milliseconds(3000), std::nullopt, 1}, budget_experts);
+    require(seen_ms.size() == 3, "呼び出し口が expert の数だけ呼ばれなかった");
+    for (const auto ms : seen_ms)
+        require(ms == 900 || ms == 1000, "割当時間が SearchLimits へ渡らなかった");
+
+    /* 2: 例外の失敗化と採用。 */
+    const std::vector<ExpertEntry> mixed{
+        ExpertEntry{"thrower", [](const SearchLimits&) -> RootEvidence { throw std::runtime_error("boom"); }},
+        ExpertEntry{
+            "good",
+            [](const SearchLimits&) { return make_evidence("good", "2g2f", Bound::Exact, 12, StopReason::Completed); }},
+        ExpertEntry{"late",
+                    [](const SearchLimits&) {
+                        return make_evidence("late", "7g7f", Bound::Estimate, 5, StopReason::Deadline);
+                    }},
+    };
+    const auto result = run_experts(BudgetInput{std::chrono::milliseconds(3000), std::nullopt, 1}, mixed);
+    require(result.records.size() == 3, "記録が expert の数と一致しない");
+    require(result.records[0].stop == StopReason::Failed && result.records[0].expert_id == "thrower",
+            "例外の expert が Failed として記録されなかった");
+    require(result.fusion.status == FusionStatus::Adopted, "統合が採用にならなかった");
+    require(result.fusion.chosen.has_value() && result.fusion.chosen->expert_id == "good",
+            "完了した厳密な証拠が採用されなかった");
+
+    /* 3: 全 expert 失敗。 */
+    const std::vector<ExpertEntry> all_failed{
+        ExpertEntry{"x", [](const SearchLimits&) -> RootEvidence { throw std::runtime_error("x"); }},
+        ExpertEntry{"y", [](const SearchLimits&) -> RootEvidence { throw std::runtime_error("y"); }},
+    };
+    const auto failed = run_experts(BudgetInput{std::chrono::milliseconds(2000), std::nullopt, 1}, all_failed);
+    require(failed.fusion.status == FusionStatus::AllFailed, "全 expert 失敗が AllFailed にならなかった");
+
+    /* 4: 異尺度の混在。 */
+    const std::vector<ExpertEntry> scales{
+        ExpertEntry{
+            "cp",
+            [](const SearchLimits&) { return make_evidence("cp", "7g7f", Bound::Exact, 8, StopReason::Completed); }},
+        ExpertEntry{"wr",
+                    [](const SearchLimits&) {
+                        auto evidence = make_evidence("wr", "7g7f", Bound::Exact, 8, StopReason::Completed);
+                        evidence.scale = ScoreScale::WinRate;
+                        evidence.score = 0.5;
+                        return evidence;
+                    }},
+    };
+    const auto mixed_scale = run_experts(BudgetInput{std::chrono::milliseconds(2000), std::nullopt, 1}, scales);
+    require(mixed_scale.fusion.status == FusionStatus::MixedScale, "異尺度が統合されてしまった");
+
+    /* 5: 不正な入力。 */
+    bool rejected_empty = false;
+    try {
+        (void)run_experts(BudgetInput{std::chrono::milliseconds(1000), std::nullopt, 1}, std::vector<ExpertEntry>{});
+    } catch (const std::invalid_argument&) {
+        rejected_empty = true;
+    }
+    require(rejected_empty, "expert が空の入力が拒否されなかった");
+
+    bool rejected_id = false;
+    try {
+        (void)run_experts(BudgetInput{std::chrono::milliseconds(1000), std::nullopt, 1},
+                          std::vector<ExpertEntry>{ExpertEntry{"", recorder}});
+    } catch (const std::invalid_argument&) {
+        rejected_id = true;
+    }
+    require(rejected_id, "expert_id が空の入力が拒否されなかった");
+
+    bool rejected_null = false;
+    try {
+        (void)run_experts(BudgetInput{std::chrono::milliseconds(1000), std::nullopt, 1},
+                          std::vector<ExpertEntry>{ExpertEntry{"n", nullptr}});
+    } catch (const std::invalid_argument&) {
+        rejected_null = true;
+    }
+    require(rejected_null, "呼び出し口が空の入力が拒否されなかった");
+}
+
 } /* namespace */
 
 int main() {
@@ -414,6 +517,7 @@ int main() {
         test_fusion_fallback_last();
         test_fusion_invalid();
         test_to_search_limits();
+        test_run_experts();
     } catch (const std::exception& error) {
         std::cerr << "expert_connection_test: " << error.what() << '\n';
         return 1;
