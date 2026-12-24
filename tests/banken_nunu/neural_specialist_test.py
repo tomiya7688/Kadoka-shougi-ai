@@ -123,13 +123,20 @@ class NeuralSpecialistTest(unittest.TestCase):
     # }
     def test_fit_records_sha256_and_predicts(self) -> None:
         content = b"fake-weights"
-        model = ns.NeuralSpecialist(lambda pos, moves: {"m2": 1.0, "m1": 0.2}, ns.NeuralSpecialistConfig(allow_cpu_fallback=True))
+        model = ns.NeuralSpecialist(
+            lambda pos, moves: {"m2": 1.0, "m1": 0.2},
+            ns.NeuralSpecialistConfig(allow_cpu_fallback=True),
+        )
         self.assertIsNone(model.to_dict())
         samples = [ns.NnSample("p1", "m1", 1.0), ns.NnSample("p2", "m2", 2.0)]
         with tempfile.TemporaryDirectory() as tmp:
             artifact = Path(tmp) / "weights.bin"
-            record = model.fit(samples, self._fake_trainer(content), artifact, gpu_available=False)
-            self.assertEqual(record.artifact_sha256, hashlib.sha256(content).hexdigest())
+            record = model.fit(
+                samples, self._fake_trainer(content), artifact, gpu_available=False
+            )
+            self.assertEqual(
+                record.artifact_sha256, hashlib.sha256(content).hexdigest()
+            )
             self.assertEqual(record.sample_count, 2)
             self.assertEqual(record.device, "cpu")
             self.assertEqual(model.to_dict()["artifact_sha256"], record.artifact_sha256)
@@ -150,7 +157,12 @@ class NeuralSpecialistTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 model.fit([], self._fake_trainer(b"x"), artifact, gpu_available=True)
             with self.assertRaises(RuntimeError):
-                model.fit([ns.NnSample("p1", "m1", 1.0)], lambda *args: None, artifact, gpu_available=True)
+                model.fit(
+                    [ns.NnSample("p1", "m1", 1.0)],
+                    lambda *args: None,
+                    artifact,
+                    gpu_available=True,
+                )
             called = []
             with self.assertRaises(RuntimeError):
                 model.fit(

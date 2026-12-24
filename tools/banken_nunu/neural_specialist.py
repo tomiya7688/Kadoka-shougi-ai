@@ -68,7 +68,9 @@ class NeuralSpecialistConfig:
         if self.device not in KNOWN_DEVICES:
             raise ValueError("device は cuda か cpu が必要です")
         if self.max_concurrent_jobs != 1:
-            raise ValueError("max_concurrent_jobs は 1 のみ使えます（共有キューが無いため）")
+            raise ValueError(
+                "max_concurrent_jobs は 1 のみ使えます（共有キューが無いため）"
+            )
 
     # {
     #   "責務": {"resolve_device": "GPU の有無と設定から、実際に使う実行先を決める"},
@@ -214,7 +216,9 @@ class NeuralSpecialist:
     def fit(
         self,
         samples: Sequence[NnSample],
-        trainer: Callable[[Sequence[NnSample], NeuralSpecialistConfig, Path, str], None],
+        trainer: Callable[
+            [Sequence[NnSample], NeuralSpecialistConfig, Path, str], None
+        ],
         artifact_path: Path,
         gpu_available: bool,
     ) -> NeuralSpecialistRecord:
