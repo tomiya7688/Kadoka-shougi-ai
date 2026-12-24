@@ -142,10 +142,40 @@ void test_claw_graph() {
                    "counting on an invalid graph must be rejected");
 }
 
+// {
+//   責務: [test_leaderboard: 専門 leaderboard の順位（delta の降順・同点の添字順・空入力・不正入力の拒否）を検証する],
+//   処理: [1: delta の異なる行と同点の行で順位を確かめる] [2: 空入力を確かめる] [3: 空 id・非有限のレーティングの拒否を確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証が失敗すれば std::runtime_error]
+// }
+void test_leaderboard() {
+    const std::vector<kk::LeaderboardEntry> entries = {
+        {"A", 1500.0, 1400.0}, // delta 100
+        {"B", 1600.0, 1400.0}, // delta 200
+        {"C", 1450.0, 1450.0}, // delta 0
+        {"D", 1450.0, 1450.0}, // delta 0（C と同点）
+        {"E", 1300.0, 1400.0}, // delta -100
+    };
+    const std::vector<std::size_t> order = kk::rank_specialist_leaderboard(entries);
+    const std::vector<std::size_t> expected = {1, 0, 2, 3, 4};
+    expect(order == expected, "leaderboard must sort by delta descending and keep index order on ties");
+    expect(kk::rank_specialist_leaderboard({}).empty(), "empty leaderboard must give an empty order");
+
+    expect_invalid([] { (void)kk::rank_specialist_leaderboard({{"", 1500.0, 1400.0}}); }, "empty id must be rejected");
+    expect_invalid(
+        [] { (void)kk::rank_specialist_leaderboard({{"X", std::numeric_limits<double>::quiet_NaN(), 1400.0}}); },
+        "NaN rating must be rejected");
+    expect_invalid(
+        [] { (void)kk::rank_specialist_leaderboard({{"X", 1500.0, std::numeric_limits<double>::infinity()}}); },
+        "infinite rating must be rejected");
+}
+
 } // namespace
 
 // {
-//   責務: [main: 分岐の優先度と協調攻撃グラフの検証を順に実行する],
+//   責務: [main: 分岐の優先度・協調攻撃グラフ・専門 leaderboard の検証を順に実行する],
 //   引数: [なし],
 //   戻り値: [0: 全て成功 / 1: いずれか失敗],
 //   処理: [1: 各検証を実行する] [2: 失敗は理由を標準エラーへ出す],
@@ -156,6 +186,7 @@ int main() {
     try {
         test_branch_priority();
         test_claw_graph();
+        test_leaderboard();
     } catch (const std::exception& error) {
         std::cerr << "kani_kani_structures_test failed: " << error.what() << '\n';
         return 1;

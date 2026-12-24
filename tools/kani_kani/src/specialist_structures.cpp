@@ -88,4 +88,24 @@ std::size_t count_edges(const ClawGraph& graph, ClawEdgeKind kind) {
                                                   [kind](const ClawEdge& edge) { return edge.kind == kind; }));
 }
 
+std::vector<std::size_t> rank_specialist_leaderboard(const std::vector<LeaderboardEntry>& entries) {
+    std::vector<double> deltas;
+    deltas.reserve(entries.size());
+    for (const LeaderboardEntry& entry : entries) {
+        if (entry.id.empty()) {
+            throw std::invalid_argument("leaderboard id must not be empty");
+        }
+        if (!std::isfinite(entry.rating_specialist) || !std::isfinite(entry.rating_general)) {
+            throw std::invalid_argument("leaderboard ratings must be finite");
+        }
+        deltas.push_back(entry.rating_specialist - entry.rating_general);
+    }
+    std::vector<std::size_t> order(entries.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    // 同点は添字の小さい順のまま（stable_sort）にして決定的にする
+    std::stable_sort(order.begin(), order.end(),
+                     [&deltas](std::size_t lhs, std::size_t rhs) { return deltas[lhs] > deltas[rhs]; });
+    return order;
+}
+
 } // namespace kadoka::kanikani

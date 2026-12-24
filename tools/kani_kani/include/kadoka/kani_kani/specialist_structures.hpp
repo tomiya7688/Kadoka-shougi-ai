@@ -6,6 +6,7 @@
 // }
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 namespace kadoka::kanikani {
@@ -174,5 +175,32 @@ void validate_claw_graph(const ClawGraph& graph);
 //   エラー: [graph が不正なら invalid_argument]
 // }
 [[nodiscard]] std::size_t count_edges(const ClawGraph& graph, ClawEdgeKind kind);
+
+/*
+{
+  "責務": { "LeaderboardEntry": "#323 の専門 leaderboard の1行。専門AIと汎用基準のレーティングを保持する（画面に依存しない純粋な型）" },
+  "フィールド": {
+    "id": "個体の内部 ID。空文字は不可",
+    "rating_specialist": "専門AIのレーティング（有限な値）",
+    "rating_general": "汎用基準のレーティング（有限な値）"
+  },
+  "補足": ["Specialist Elo Delta = rating_specialist - rating_general（仕様 #341 §15）", "territory 内の対局の実測値は本型に含めない（League の実測が必要）"]
+}
+*/
+struct LeaderboardEntry {
+    std::string id;
+    double rating_specialist = 0.0;
+    double rating_general = 0.0;
+};
+
+// {
+//   責務: [rank_specialist_leaderboard: 専門AIの leaderboard を Specialist Elo Delta の高い順に並べる（#323 の画面に依存しない順位の計算）],
+//   処理: [1: 各行の id が空でなく、レーティングが有限か検査する] [2: 各行の delta を求める] [3: delta の降順に並べ、同点は添字の小さい順にする],
+//   引数: [entries: leaderboard の行の列],
+//   戻り値: [order: 順位の高い順の添字の列。空入力なら空],
+//   副作用: [なし],
+//   エラー: [id が空、またはレーティングが NaN・無限大の行があれば invalid_argument]
+// }
+[[nodiscard]] std::vector<std::size_t> rank_specialist_leaderboard(const std::vector<LeaderboardEntry>& entries);
 
 } // namespace kadoka::kanikani

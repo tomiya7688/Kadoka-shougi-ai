@@ -446,7 +446,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_kani_kani_test PRIVATE kadoka_shogi_kani_kani)
   add_test(NAME kadoka_kani_kani_test COMMAND kadoka_kani_kani_test)
 
-  # { 責務: [kadoka_kani_structures_test: 夕焼けガニの分岐の優先度・網羅率・二枚銀の協調攻撃グラフの端点検査と辺の数を検証する], 依存: [kadoka_shogi_kani_kani] }
+  # { 責務: [kadoka_kani_structures_test: 夕焼けガニの分岐の優先度・網羅率・二枚銀の協調攻撃グラフの端点検査と辺の数・専門 leaderboard の順位を検証する], 依存: [kadoka_shogi_kani_kani] }
   add_executable(kadoka_kani_structures_test tests/kani_kani_structures_test.cpp)
   target_link_libraries(kadoka_kani_structures_test PRIVATE kadoka_shogi_kani_kani)
   add_test(NAME kadoka_kani_structures_test COMMAND kadoka_kani_structures_test)

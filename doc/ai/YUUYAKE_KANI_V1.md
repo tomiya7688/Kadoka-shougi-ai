@@ -1,7 +1,7 @@
 # 夕焼けガニ（カニカニ銀専門の公式AI）v1
 
 - 目的: カニカニ銀の局面で、汎用探索より専門の判断を使う公式AI「夕焼けガニ」の v1 の仕様と、Issue #341 の完了条件の達成状況を示します。
-- 状態: v1 実装（部分実装。未達の項目は本文の「未達と理由」に記載）
+- 状態: v1 実装（部分実装。未達の項目は本文の「完了条件ごとの状態」に記載）
 - 最終確認日: 2026-12-24
 
 > 要約: 夕焼けガニは、カニカニ銀の構造（二枚の銀、居玉、金、飛角の有無）から専門領域の所属度 `affinity` を [0,1] で求めます。所属度が低ければ汎用の αβ 探索へ fallback し、専門外でカニカニ銀の知識を使いません。所属度が十分あれば、各根手を固定深さの minimax で評価し、攻撃の効用（CrabAttackUtility）を加点した専門手を、評価損が許容値以下の時だけ選びます。合法手・終局・千日手は Core のみで扱い、時間切れやノード上限でも合法手を返します。Anti-Kani 集団、子孫データセット、#323 の画面、学習データ、League 実測は外部依存のため未実装です。
@@ -21,7 +21,7 @@
 | 特徴量・状態・攻撃モデル | `tools/kani_kani/src/crab_analysis.cpp`       | `extract_features`、`affinity_of`、`analyze_crab`、`promotion_gate_passes` |
 | Engine                   | `tools/kani_kani/src/yuuyake_kani_engine.cpp` | `YuuyakeKaniEngine`（専門 route・汎用 fallback・結果キャッシュ）           |
 | Registry 個体            | 同上                                          | `make_yuuyake_kani_participant`、`make_kani_general_reference_participant` |
-| 研究の構造               | `tools/kani_kani/src/specialist_structures.cpp` | `branch_priority`、`rank_branches`、`branch_coverage`、協調攻撃グラフ（`ClawGraph`）の検査と辺の数 |
+| 研究の構造               | `tools/kani_kani/src/specialist_structures.cpp` | `branch_priority`、`rank_branches`、`branch_coverage`、協調攻撃グラフ（`ClawGraph`）の検査と辺の数・専門 leaderboard の順位 |
 | 検査                     | `tests/kani_kani_test.cpp`                    | ctest 名 `kadoka_kani_kani_test`                                           |
 | 研究の構造の検査         | `tests/kani_kani_structures_test.cpp`         | ctest 名 `kadoka_kani_structures_test`                                     |
 
@@ -108,7 +108,7 @@ OUTSIDE（低信頼）→ BREAKTHROUGH（攻撃駒が相手陣段3以内）→ R
 | descendant dataset                                | 部分            | DESCENDANT 状態と系譜フラグまで。データセット化は未実装                                |
 | Specialist Promotion Gate                         | 部分            | Elo Delta の式と昇格条件の判定関数。実測の対局は League（#323 の画面と実測基盤）が必要 |
 | Pure/Reference                                    | 部分            | `pure_kani_general_reference_v1` を登録。Issue に挙がる他の pure\_\* 系 ID は未実装    |
-| #323 specialist leaderboard                       | 未達            | #323（GUI）に依存するため未実装                                                        |
+| #323 specialist leaderboard                       | 部分            | 専門 leaderboard の順位（Specialist Elo Delta の降順・同点は添字順）を `rank_specialist_leaderboard` で実装。画面と territory 別の実測対局は #323（GUI）と League に依存するため未実装 |
 | 既存の定石系公式AIへの Supremacy Requirement 反映 | 未達            | 対象の #337〜#340 の公式AI実装がリポジトリに無く、反映先が無い                         |
 
 ## 10. 仮の値
@@ -127,6 +127,6 @@ OUTSIDE（低信頼）→ BREAKTHROUGH（攻撃駒が相手陣段3以内）→ R
 
 ## 11. 検証
 
-- `kadoka_kani_structures_test`（ctest）: BranchPriority の和、範囲外・非有限の拒否、同点の添字順、網羅率、協調攻撃グラフの端点検査・自己ループの拒否・支えと辺の数を検証します。
+- `kadoka_kani_structures_test`（ctest）: BranchPriority の和、範囲外・非有限の拒否、同点の添字順、網羅率、協調攻撃グラフの端点検査・自己ループの拒否・支えと辺の数、専門 leaderboard の降順・同点の添字順・空 id と非有限値の拒否を検証します。
 - `kadoka_kani_kani_test`（ctest）: 所属度と状態、突破と停滞の優先順、系譜の DESCENDANT、低信頼の fallback、専門 route、許容値による選択、ノード上限での合法 fallback、キャッシュ、比較基準、昇格条件、Registry 登録、不正な設定の拒否を検証します。
 - 専門 route が汎用の最善手より強いことは、固定 compute と固定 time control の対局でのみ判定できます。v1 では対局の検証は行っていません（未達）。
