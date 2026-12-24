@@ -315,6 +315,24 @@ void test_dataset_coverage() {
     require(alone.new_edges == alone.unique_edges, "an empty reference must make every edge new");
 }
 
+/* {"責務": "test_branch_plies_detection: 定跡から分岐点（定跡手が2つ以上の手数）を求める部品を検証する（#352 の定跡からの分岐点検出の純粋部分）", "処理": ["1: 定跡手が2以上の手数だけを昇順に返すことを確かめる", "2: 空の列と分岐の無い列が空になることを確かめる", "3: 負の定跡手数が invalid_argument になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_branch_plies_detection() {
+    using namespace kadoka::random_family;
+    const std::vector<int> counts = {1, 2, 1, 3, 0, 2};
+    const std::vector<int> plies = detect_branch_plies(counts);
+    require((plies == std::vector<int>{1, 3, 5}), "branch plies must be the plies with two or more book moves");
+    require(detect_branch_plies(std::vector<int>{}).empty(), "an empty book must have no branch plies");
+    require(detect_branch_plies(std::vector<int>{1, 1, 1}).empty(), "a line without choices must have no branch plies");
+    bool threw = false;
+    try {
+        const std::vector<int> bad = {1, -1};
+        (void)detect_branch_plies(bad);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    require(threw, "a negative book move count must be rejected");
+}
+
 /* {"責務": "test_invalid_inputs: 不正な設定と手数が invalid_argument になることを検証する", "処理": ["1: 深さ0・epsilon超過・探索量の逆転・負の手数を投げるか確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "投げられなければ runtime_error"} */
 void test_invalid_inputs() {
     const auto throws = [](const RandomFamilyConfig& config, int ply) {
@@ -355,6 +373,7 @@ int main() {
         test_records_and_budget();
         test_pareto_and_benchmark();
         test_dataset_coverage();
+        test_branch_plies_detection();
         test_invalid_inputs();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';

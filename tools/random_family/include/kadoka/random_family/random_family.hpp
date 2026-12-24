@@ -209,6 +209,9 @@ struct DatasetCoverage {
 [[nodiscard]] DatasetCoverage measure_dataset_coverage(std::span<const DatasetCoverageRecord> records,
                                                        std::span<const DatasetCoverageRecord> reference);
 
+/* {"責務": "detect_branch_plies: 定跡の各手数で定跡手が2つ以上ある手数（分岐点）を昇順に返す。R12 の branch_plies を定跡から作る純粋部分（定跡の読み込みは含まない）", "処理": ["1: 手数0から順に、その手数の定跡手の数を見る", "2: 数が2以上の手数を集める（1手だけの手数は分岐ではない）"], "引数": {"book_move_counts": "手数0からの定跡手の数の列（各値は0以上）"}, "戻り値": {"plies": "分岐点の手数の列（昇順）"}, "副作用": "なし", "エラー": "負の定跡手数があれば invalid_argument"} */
+[[nodiscard]] std::vector<int> detect_branch_plies(std::span<const int> book_move_counts);
+
 /* {"責務": "trace_to_json: 選択の記録を provenance 用の1行のJSON文字列にする", "処理": ["1: seed・rng版・段階・方式・source_family を並べる", "2: サンプル値・候補・評価・確率・選んだ手を並べる"], "引数": {"trace": "選択の記録"}, "戻り値": {"json": "1行のJSON文字列"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::string trace_to_json(const DecisionTrace& trace);
 
