@@ -194,6 +194,9 @@ struct PureTreeEdge {
   戻り値: [
     1: 全出所の合計。平均は value_sum / visits で求める
   ]
+  エラー: [
+    1: 件数の合計が uint64 の上限を超える場合は std::overflow_error を送出する
+  ]
 }
 */
 [[nodiscard]] SourceStats aggregate_source_stats(const SourceStatsTable& table);
