@@ -8,6 +8,7 @@
 
 namespace {
 
+using kadoka::present_reasoner::hanging_balance_cp;
 using kadoka::present_reasoner::make_present_only_input;
 using kadoka::present_reasoner::PresentDecision;
 using kadoka::present_reasoner::PresentOnlyInput;
@@ -285,6 +286,61 @@ void test_rejects_non_legal_actions() {
 
 } // namespace
 
+/*
+{
+  "責務": { "test_hanging_balance_counts_undefended_pieces": "守られていない駒を取れる側に、その駒の価値の収支が付くことを確かめる" },
+  "処理": [
+    "先手の飛が後手の金を守られずに狙う局面を作る",
+    "手番を先手にすると +600、後手にすると -600 になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の値だけを使う" },
+  "エラー": { "std::runtime_error": "期待と違う場合" }
+}
+*/
+void test_hanging_balance_counts_undefended_pieces() {
+    const Position black_to_move = Position::from_sfen("9/9/9/9/4g4/9/9/4R4/4K4 b - 1");
+    require(hanging_balance_cp(black_to_move) == 600, "the undefended gold should add 600 for black");
+    const Position white_to_move = Position::from_sfen("9/9/9/9/4g4/9/9/4R4/4K4 w - 1");
+    require(hanging_balance_cp(white_to_move) == -600, "the same gold should subtract 600 for white");
+}
+
+/*
+{
+  "責務": { "test_hanging_balance_skips_defended_pieces": "守られている駒は収支に入らないことを確かめる" },
+  "処理": [
+    "後手の金を後手の玉が守る局面を作る",
+    "手番を先手にして収支が 0 になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の値だけを使う" },
+  "エラー": { "std::runtime_error": "期待と違う場合" }
+}
+*/
+void test_hanging_balance_skips_defended_pieces() {
+    const Position position = Position::from_sfen("9/9/9/5k3/4g4/9/9/4R4/4K4 b - 1");
+    require(hanging_balance_cp(position) == 0, "a gold defended by its king should not count");
+}
+
+/*
+{
+  "責務": { "test_hanging_balance_startpos_is_zero": "平手局面には取れる駒が無いことを確かめる" },
+  "処理": [
+    "平手局面の収支を求める",
+    "0 であることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の値だけを使う" },
+  "エラー": { "std::runtime_error": "期待と違う場合" }
+}
+*/
+void test_hanging_balance_startpos_is_zero() {
+    require(hanging_balance_cp(Position::startpos()) == 0, "the start position should have no hanging piece");
+}
+
 int main() {
     try {
         test_startpos_input();
@@ -296,6 +352,9 @@ int main() {
         test_stop_reason_and_cancel();
         test_terminal_position_has_no_candidates();
         test_rejects_non_legal_actions();
+        test_hanging_balance_counts_undefended_pieces();
+        test_hanging_balance_skips_defended_pieces();
+        test_hanging_balance_startpos_is_zero();
     } catch (const std::exception& error) {
         std::cerr << "present_reasoner_test failed: " << error.what() << '\n';
         return EXIT_FAILURE;

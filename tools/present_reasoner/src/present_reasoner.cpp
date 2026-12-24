@@ -1,8 +1,10 @@
 #include "kadoka/present_reasoner/present_reasoner.hpp"
 
+#include "kadoka/attack.hpp"
 #include "kadoka/movegen.hpp"
 
 #include <array>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -227,6 +229,48 @@ int static_material_value_cp(const Position& position) {
         const int hand_value = base_value_cp(kHandTypes[i]);
         value += static_cast<int>(own[i]) * hand_value;
         value -= static_cast<int>(opponent[i]) * hand_value;
+    }
+    return value;
+}
+
+/*
+{
+  "責務": { "hanging_balance_cp": "現在局面の、取られうるのに守られていない駒の収支を、手番側から見て返す（Pass 2 の現在の戦術的緊張）" },
+  "処理": [
+    "玉以外の盤上の駒を1枚ずつ調べる",
+    "相手の駒で、手番側の利きがあり、相手側の利きが無いものは、駒価値を加える",
+    "手番側の駒で、相手側の利きがあり、手番側の利きが無いものは、駒価値を引く",
+    "合計を返す"
+  ],
+  "引数": { "position": "評価する現在局面。利きは現在の盤面だけから求める" },
+  "戻り値": { "value_cp": "手番側から見たぶら下がり収支（センチポーン相当）" },
+  "副作用": { "なし": "局面は変更しない" },
+  "補足": [
+    "後続局面は作らない。合法手の適用も行わない",
+    "利きの有無は is_square_attacked（現在の盤面の利き）だけで判定する",
+    "持ち駒は対象外（盤上の駒だけを見る）"
+  ]
+}
+*/
+int hanging_balance_cp(const Position& position) {
+    const Color side = position.side_to_move();
+    const Color opponent = shogi::opposite(side);
+    int value = 0;
+    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+        for (std::uint8_t file = 1; file <= 9; ++file) {
+            const shogi::Square square{file, rank};
+            const Piece& piece = position.at(square);
+            if (piece.empty() || piece.type == shogi::PieceType::King) {
+                continue;
+            }
+            const int piece_value = base_value_cp(piece.type);
+            const bool attacked = shogi::is_square_attacked(position, square, shogi::opposite(piece.color));
+            const bool defended = shogi::is_square_attacked(position, square, piece.color);
+            if (!attacked || defended) {
+                continue;
+            }
+            value += piece.color == opponent ? piece_value : -piece_value;
+        }
     }
     return value;
 }
