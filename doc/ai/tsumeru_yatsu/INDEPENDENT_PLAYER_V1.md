@@ -1,7 +1,7 @@
 # つめるやつ 独立プレイヤー統合 v1（#196）
 
 - 目的: 詰み・必至・寄せの専用評価を、通常対局で動く独立プレイヤーとして統合する設計と、採否の理由を定めます。
-- 状態: 設計（日本語正本）。プレイヤーの実装は、先行 Issue #191〜#195 の完了後に着手します（未実装。依存: #191, #192, #193, #194, #195）。
+- 状態: 設計（日本語正本）。依存しない純粋部分（打切り・合法 fallback・独立性検査・登録情報）は実装済みで、[統合 v1](INTEGRATION_V1.md) に記録します。プレイヤー本体の実装は、先行 Issue #191〜#195 の完了後に着手します（未実装。依存: #191, #192, #193, #194, #195）。
 - 最終確認日: 2026-12-23
 - 関連: [Issue #196](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/196)、[Issue #190（親）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/190)、[Engine Runtime Contract](../../specifications/ENGINE_RUNTIME.md)、[Player JSON と対局履歴 v1](../../specifications/PLAYER_JSON_AND_GAME_HISTORY.md)、[PlayerObservation Parser](../integration/PLAYER_OBSERVATION_PARSER.md)、[AI モデルメタデータ](../../specifications/AI_MODEL_METADATA.md)、[欠落リスト tsumeru](../../development/gap_lists/tsumeru.md)
 
