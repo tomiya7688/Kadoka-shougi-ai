@@ -276,6 +276,82 @@ void test_council_max_rounds_and_invalid_reevaluation() {
     require(rejected_empty, "empty re-evaluation answer must be rejected");
 }
 
+/*
+{
+  "責務": "test_repeated_objection_does_not_cycle: 同じ異議が繰り返されても再評価は1回で止まり、循環しないことを確かめる（#419 の反論循環）",
+  "処理": [ "同一の異議を2件入れ、再評価が1回だけ呼ばれて採択が1件になることを確かめる" ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "不一致なら runtime_error"
+}
+*/
+void test_repeated_objection_does_not_cycle() {
+    const auto objection = make_objection(EvalComponent::KingSafety);
+    int calls = 0;
+    const auto result = run_council(
+        make_report(1.0, 0.5), {objection, objection},
+        [&calls](const EvaluationReport& current, const std::vector<Objection>&, RecheckMask) {
+            ++calls;
+            ReevaluationResult out;
+            out.report = current;
+            return out;
+        },
+        JudgePolicy{}, CouncilConfig{});
+    require(calls == 1, "repeated objection must trigger re-evaluation only once");
+    require(result.accepted.size() == 1, "repeated objection must be merged, not accepted twice");
+    require(result.stop == StopReason::NoAcceptedObjection, "council must stop after the merged objection");
+}
+
+/*
+{
+  "責務": "test_rebuttal_overrules_only_the_rebutted: 退けられた異議だけが取り除かれ、反論の無い異議は残ることを確かめる（#419 の反論1回）",
+  "処理": [
+    "退けた反論で2件目だけが消えることを確かめる",
+    "認める反論では全件が残ることを確かめる",
+    "添字の範囲外・同じ異議への2件目・未知の結論を拒否することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "不一致なら runtime_error"
+}
+*/
+void test_rebuttal_overrules_only_the_rebutted() {
+    const std::vector<Objection> accepted = {make_objection(EvalComponent::KingSafety),
+                                             make_objection(EvalComponent::Promotion)};
+    const auto after_overrule = apply_rebuttals(accepted, {{1, RebuttalVerdict::Overruled}});
+    require(after_overrule.size() == 1, "overruled objection must be removed");
+    require(after_overrule[0].target == EvalComponent::KingSafety, "remaining objection must keep its order");
+
+    const auto after_sustain = apply_rebuttals(accepted, {{0, RebuttalVerdict::Sustained}});
+    require(after_sustain.size() == 2, "sustained or unrebutted objections must remain");
+
+    bool rejected_index = false;
+    try {
+        (void)apply_rebuttals(accepted, {{2, RebuttalVerdict::Overruled}});
+    } catch (const std::invalid_argument&) {
+        rejected_index = true;
+    }
+    require(rejected_index, "out-of-range rebuttal index must be rejected");
+
+    bool rejected_twice = false;
+    try {
+        (void)apply_rebuttals(accepted, {{0, RebuttalVerdict::Sustained}, {0, RebuttalVerdict::Overruled}});
+    } catch (const std::invalid_argument&) {
+        rejected_twice = true;
+    }
+    require(rejected_twice, "a second rebuttal to the same objection must be rejected");
+
+    bool rejected_verdict = false;
+    try {
+        (void)apply_rebuttals(accepted, {{0, static_cast<RebuttalVerdict>(9)}});
+    } catch (const std::invalid_argument&) {
+        rejected_verdict = true;
+    }
+    require(rejected_verdict, "unknown rebuttal verdict must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -287,6 +363,8 @@ int main() {
         test_council_keeps_initial_without_accepted();
         test_council_deadline_discards_overbudget_answer();
         test_council_max_rounds_and_invalid_reevaluation();
+        test_repeated_objection_does_not_cycle();
+        test_rebuttal_overrules_only_the_rebutted();
     } catch (const std::exception& error) {
         std::cerr << "matsumoto_council_test failed: " << error.what() << '\n';
         return 1;

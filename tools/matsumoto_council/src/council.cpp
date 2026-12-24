@@ -325,4 +325,26 @@ CouncilResult run_council(const EvaluationReport& initial, const std::vector<Obj
     return result;
 }
 
+std::vector<Objection> apply_rebuttals(const std::vector<Objection>& accepted, const std::vector<Rebuttal>& rebuttals) {
+    std::vector<bool> rebutted(accepted.size(), false);
+    std::vector<bool> overruled(accepted.size(), false);
+    for (const auto& rebuttal : rebuttals) {
+        if (rebuttal.objection_index >= accepted.size())
+            throw std::invalid_argument("rebuttal index is out of range");
+        if (rebutted[rebuttal.objection_index])
+            throw std::invalid_argument("an objection may be rebutted only once");
+        if (rebuttal.verdict != RebuttalVerdict::Sustained && rebuttal.verdict != RebuttalVerdict::Overruled)
+            throw std::invalid_argument("unknown rebuttal verdict");
+        rebutted[rebuttal.objection_index] = true;
+        overruled[rebuttal.objection_index] = rebuttal.verdict == RebuttalVerdict::Overruled;
+    }
+
+    std::vector<Objection> surviving;
+    for (std::size_t i = 0; i < accepted.size(); ++i) {
+        if (!overruled[i])
+            surviving.push_back(accepted[i]);
+    }
+    return surviving;
+}
+
 } /* namespace kadoka::matsumoto */

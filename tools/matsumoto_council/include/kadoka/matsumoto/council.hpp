@@ -10,6 +10,7 @@
 }
 */
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -376,5 +377,53 @@ void validate_report(const EvaluationReport& report);
 [[nodiscard]] CouncilResult run_council(const EvaluationReport& initial, const std::vector<Objection>& objections,
                                         const ReevaluationFn& reevaluate, const JudgePolicy& policy,
                                         const CouncilConfig& config);
+
+/*
+{
+  "責務": "RebuttalVerdict: 評価器が異議への反論に下す結論。v0 では認める・退けるの2種だけを使う（partially_sustained は仕様不足のため未実装）",
+  "値": [
+    "Sustained: 異議を認め、再評価へ回す",
+    "Overruled: 異議を退け、元の評価を維持する"
+  ]
+}
+*/
+enum class RebuttalVerdict : std::uint8_t {
+    Sustained = 0,
+    Overruled = 1,
+};
+
+/*
+{
+  "責務": "Rebuttal: 採択された異議1件に対する評価器の反論1件を保持する。#419 の反論は1回までのため、同じ異議への反論は1件だけ",
+  "フィールド": {
+    "objection_index": "反論対象の採択異議の添字（採択異議の列の中の位置）",
+    "verdict": "反論の結論"
+  }
+}
+*/
+struct Rebuttal {
+    std::size_t objection_index = 0;
+    RebuttalVerdict verdict = RebuttalVerdict::Sustained;
+};
+
+/*
+{
+  "責務": "apply_rebuttals: 採択された異議の列に評価器の反論を当て、退けられた異議を除いた列を返す。反論の無い異議は認められたまま残す",
+  "処理": [
+    "反論の添字が範囲内で、同じ異議への反論が1件だけであることを確かめる",
+    "結論が未知の値なら拒否する",
+    "Overruled の異議を取り除き、元の順序の残りを返す"
+  ],
+  "引数": {
+    "accepted": "Objection Judge が採択した異議の列",
+    "rebuttals": "評価器の反論の列（1異議につき最大1件）"
+  },
+  "戻り値": "反論の後も成立している異議の列（元の順序）",
+  "副作用": "なし",
+  "エラー": "添字が範囲外、同じ異議への反論が2件以上、結論が未知の値なら invalid_argument"
+}
+*/
+[[nodiscard]] std::vector<Objection> apply_rebuttals(const std::vector<Objection>& accepted,
+                                                     const std::vector<Rebuttal>& rebuttals);
 
 } /* namespace kadoka::matsumoto */
