@@ -268,7 +268,7 @@ target_link_libraries(kadoka_shogi_training_sample PUBLIC kadoka_shogi_ai_packag
 
 # { 責務: [kadoka_shogi_trainer_v1: path-aware sampleを読み、history-aware・position-only のkeyごとの統計へ集計し checkpoint へ保存する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_training_sample kadoka_shogi_checkpoint_manager] }
-add_library(kadoka_shogi_trainer_v1 tools/trainer_v1/src/trainer_v1.cpp)
+add_library(kadoka_shogi_trainer_v1 tools/trainer_v1/src/trainer_v1.cpp tools/trainer_v1/src/path_adoption_gate.cpp)
 
 add_dependencies(kadoka_shogi_trainer_v1 kadoka_rule_check)
 
@@ -955,6 +955,11 @@ if(BUILD_TESTING)
   add_executable(trainer_v1_test tests/trainer_v1_test.cpp)
   target_link_libraries(trainer_v1_test PRIVATE kadoka_shogi_trainer_v1)
   add_test(NAME trainer_v1_test COMMAND trainer_v1_test)
+
+  # { 責務: [path_adoption_gate_test: 経路付き学習の採用判定（純粋関数）の判定規則・既定閾値・不正入力拒否をCTestに登録する], 依存: [kadoka_shogi_trainer_v1] }
+  add_executable(path_adoption_gate_test tests/path_adoption_gate_test.cpp)
+  target_link_libraries(path_adoption_gate_test PRIVATE kadoka_shogi_trainer_v1)
+  add_test(NAME path_adoption_gate_test COMMAND path_adoption_gate_test)
 
   add_executable(ai_package_integrity_checker_test tests/ai_package_integrity_checker_test.cpp)
   target_link_libraries(ai_package_integrity_checker_test PRIVATE kadoka_shogi_ai_package)
