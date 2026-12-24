@@ -184,6 +184,119 @@ class EscalationPolicy {
 };
 
 /* {
+  "責務": "TimeBudgetContext: 追加予算を決める時間管理の入力（残り時間・秒読み・候補数・不確かさ・局面の重大さ）を表す",
+  "処理": "生成時に各値を検査して保持する。予算（最大段階）への換算は行わない",
+  "引数": "なし（既定値を持たない）",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "無効な値は std::invalid_argument",
+  "補足": "残り時間から段階への換算規則は仕様未確定（#300、仕様不足）のため未実装。接続点は decide_escalation の max_level。"
+} */
+class TimeBudgetContext {
+  public:
+    /* {
+      "責務": "TimeBudgetContext: 既定値を持たせず、入力の全てを生成時に必ず指定させる",
+      "処理": "既定コンストラクタを削除し、引数なしの生成をコンパイル時に拒否する",
+      "引数": "なし",
+      "戻り値": "なし",
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "TimeBudgetContext{} と書くと必ずコンパイルエラーになる。"
+    } */
+    TimeBudgetContext() = delete;
+
+    /* {
+      "責務": "TimeBudgetContext: 時間管理の入力を検査して保持する",
+      "処理": [
+        "1: remaining_ms と byoyomi_ms が有限かつ0以上か検査する",
+        "2: candidate_count が1以上か検査する",
+        "3: uncertainty が有限かつ0以上1以下か検査する",
+        "4: 検査を通った値を保持する"
+      ],
+      "引数": [
+        "remaining_ms: 持ち時間の残り（ミリ秒）",
+        "byoyomi_ms: 秒読みの時間（ミリ秒）",
+        "candidate_count: 候補手の数",
+        "uncertainty: 最良候補の不確かさ（0以上1以下）",
+        "critical_state: 王手・詰み近傍などの危険な局面かどうか"
+      ],
+      "戻り値": "なし",
+      "副作用": "なし",
+      "エラー": "値が無効な場合は std::invalid_argument",
+      "補足": "単位はミリ秒で統一する。"
+    } */
+    TimeBudgetContext(double remaining_ms, double byoyomi_ms, std::size_t candidate_count, double uncertainty,
+                      bool critical_state);
+
+    /* {
+      "責務": "remaining_ms: 持ち時間の残り（ミリ秒）を返す",
+      "処理": "保持している値を返す",
+      "引数": "なし",
+      "戻り値": "0以上の有限値",
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "なし"
+    } */
+    [[nodiscard]] double remaining_ms() const noexcept;
+
+    /* {
+      "責務": "byoyomi_ms: 秒読みの時間（ミリ秒）を返す",
+      "処理": "保持している値を返す",
+      "引数": "なし",
+      "戻り値": "0以上の有限値",
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "なし"
+    } */
+    [[nodiscard]] double byoyomi_ms() const noexcept;
+
+    /* {
+      "責務": "candidate_count: 候補手の数を返す",
+      "処理": "保持している値を返す",
+      "引数": "なし",
+      "戻り値": "1以上の整数",
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "なし"
+    } */
+    [[nodiscard]] std::size_t candidate_count() const noexcept;
+
+    /* {
+      "責務": "uncertainty: 最良候補の不確かさを返す",
+      "処理": "保持している値を返す",
+      "引数": "なし",
+      "戻り値": "0以上1以下の値",
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "なし"
+    } */
+    [[nodiscard]] double uncertainty() const noexcept;
+
+    /* {
+      "責務": "critical_state: 危険な局面かどうかを返す",
+      "処理": "保持している値を返す",
+      "引数": "なし",
+      "戻り値": "危険な局面なら true",
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "なし"
+    } */
+    [[nodiscard]] bool critical_state() const noexcept;
+
+  private:
+    // 持ち時間の残り（ミリ秒）。コンストラクタで検査済み。
+    double remaining_ms_;
+    // 秒読みの時間（ミリ秒）。コンストラクタで検査済み。
+    double byoyomi_ms_;
+    // 候補手の数（1以上）。コンストラクタで検査済み。
+    std::size_t candidate_count_;
+    // 最良候補の不確かさ（0以上1以下）。コンストラクタで検査済み。
+    double uncertainty_;
+    // 危険な局面かどうか。
+    bool critical_state_;
+};
+
+/* {
   "責務": "EscalationDecision: 追加探索の判定結果を、テレメトリを兼ねる記録として表す",
   "処理": "値を保持するだけで、判定処理は持たない",
   "引数": "なし",

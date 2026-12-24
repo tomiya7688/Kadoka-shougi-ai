@@ -18,13 +18,14 @@
 - 入力の検査（非有限値・範囲外の拒否）
 - 不確かさ信号のスキーマ（`UncertaintySignal`）と方針（`EscalationPolicy`）
 - 追加探索の段階 L0〜L2 の参照規則（`decide_escalation`）と予算の上限
+- 時間管理の入力の型と検査（`TimeBudgetContext`: 残り時間・秒読み・候補数・不確かさ・危険な局面）
 - 全候補 unsafe の fallback（`choose_fallback`、least-bad）
 
 次は未実装です（#300）。
 
 - 不確かさの推定（信号の値を作る処理）: 依存: 学習基盤
 - 対局での評価と追加探索の実行（浅い返し手探索・最悪ケース探索）: 依存: 対局評価
-- Core・時間管理への接続（残り時間・秒読みから予算を決める）: 依存: Core。接続点は `decide_escalation` の `max_level` 引数で、仕様（残り時間から段階への換算）が未確定のため未接続（仕様不足）
+- Core・時間管理への接続（残り時間・秒読みから予算を決める）: 依存: Core。入力の型 `TimeBudgetContext` は定めたが、残り時間から `max_level` への換算規則は仕様が未確定のため未実装（仕様不足）。接続点は `decide_escalation` の `max_level` 引数
 - L3（追加の評価器）: 仕様不足。対局評価の依存先が無く、評価器の種類も未定
 - 決定性モードの固定 budget・seed・profile の組み込み: 依存: 対局評価。本 v1 の純粋関数は乱数や時刻を使わないため、同じ入力から同じ結果になる
 
@@ -75,6 +76,6 @@ L3（追加の評価器）は未実装です（#300）。`decide_escalation` は
 
 `kadoka_uncertainty_abstention_test` は、帯の内側と境界値、両閾値が等しい場合、閾値と不確かさの無効値の拒否、同じ入力での決定性を検査します。
 
-`kadoka_uncertainty_escalation_test` は、L0〜L2 の段階、予算の上限で段階だけが下がり行き先が変わらないこと、全候補 unsafe の least-bad と Unknown の扱い、無効な信号と方針の拒否、同じ入力での決定性を検査します。
+`kadoka_uncertainty_escalation_test` は、L0〜L2 の段階、予算の上限で段階だけが下がり行き先が変わらないこと、全候補 unsafe の least-bad と Unknown の扱い、無効な信号と方針の拒否、時間管理の入力（`TimeBudgetContext`）の値の保持と無効値の拒否、同じ入力での決定性を検査します。
 
 `kadoka_shogi_uncertainty_abstention` は外部依存を持たない純粋な library です。

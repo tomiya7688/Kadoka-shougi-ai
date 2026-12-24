@@ -109,6 +109,107 @@ double EscalationPolicy::max_disagreement() const noexcept {
 }
 
 /* {
+  "責務": "TimeBudgetContext: 時間管理の入力を検査して保持する",
+  "処理": [
+    "1: remaining_ms と byoyomi_ms が有限かつ0以上か検査する",
+    "2: candidate_count が1以上か検査する",
+    "3: uncertainty が有限かつ0以上1以下か検査する",
+    "4: 検査を通った値を保持する"
+  ],
+  "引数": [
+    "remaining_ms: 持ち時間の残り（ミリ秒）",
+    "byoyomi_ms: 秒読みの時間（ミリ秒）",
+    "candidate_count: 候補手の数",
+    "uncertainty: 最良候補の不確かさ",
+    "critical_state: 危険な局面かどうか"
+  ],
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "値が無効な場合は std::invalid_argument",
+  "補足": "残り時間から予算への換算は行わない（仕様未確定、#300）。"
+} */
+TimeBudgetContext::TimeBudgetContext(const double remaining_ms, const double byoyomi_ms,
+                                     const std::size_t candidate_count, const double uncertainty,
+                                     const bool critical_state)
+    : remaining_ms_(remaining_ms), byoyomi_ms_(byoyomi_ms), candidate_count_(candidate_count),
+      uncertainty_(uncertainty), critical_state_(critical_state) {
+    // 時間は有限かつ0以上であること。NaN と無限大は拒否する。
+    if (!std::isfinite(remaining_ms) || remaining_ms < 0.0)
+        throw std::invalid_argument("remaining_ms must be finite and non-negative");
+    if (!std::isfinite(byoyomi_ms) || byoyomi_ms < 0.0)
+        throw std::invalid_argument("byoyomi_ms must be finite and non-negative");
+    // 候補手が無い局面は時間管理の対象にしない。
+    if (candidate_count == 0)
+        throw std::invalid_argument("candidate_count must be at least 1");
+    require_unit_interval(uncertainty, "uncertainty must be finite and within [0, 1]");
+}
+
+/* {
+  "責務": "remaining_ms: 持ち時間の残り（ミリ秒）を返す",
+  "処理": "保持している値を返す",
+  "引数": "なし",
+  "戻り値": "0以上の有限値",
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": "なし"
+} */
+double TimeBudgetContext::remaining_ms() const noexcept {
+    return remaining_ms_;
+}
+
+/* {
+  "責務": "byoyomi_ms: 秒読みの時間（ミリ秒）を返す",
+  "処理": "保持している値を返す",
+  "引数": "なし",
+  "戻り値": "0以上の有限値",
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": "なし"
+} */
+double TimeBudgetContext::byoyomi_ms() const noexcept {
+    return byoyomi_ms_;
+}
+
+/* {
+  "責務": "candidate_count: 候補手の数を返す",
+  "処理": "保持している値を返す",
+  "引数": "なし",
+  "戻り値": "1以上の整数",
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": "なし"
+} */
+std::size_t TimeBudgetContext::candidate_count() const noexcept {
+    return candidate_count_;
+}
+
+/* {
+  "責務": "uncertainty: 最良候補の不確かさを返す",
+  "処理": "保持している値を返す",
+  "引数": "なし",
+  "戻り値": "0以上1以下の値",
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": "なし"
+} */
+double TimeBudgetContext::uncertainty() const noexcept {
+    return uncertainty_;
+}
+
+/* {
+  "責務": "critical_state: 危険な局面かどうかを返す",
+  "処理": "保持している値を返す",
+  "引数": "なし",
+  "戻り値": "危険な局面なら true",
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": "なし"
+} */
+bool TimeBudgetContext::critical_state() const noexcept {
+    return critical_state_;
+}
+
+/* {
   "責務": "decide_escalation: 不確かさの信号と方針から、行き先と追加探索の段階を決める（L0〜L2 の参照規則）",
   "処理": [
     "1: 数値の信号が0以上1以下の有限値か検査する",

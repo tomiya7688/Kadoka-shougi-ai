@@ -286,6 +286,26 @@ int main() {
             check(again.level == first.level && again.route == first.route && again.wanted_level == first.wanted_level,
                   "decision should be deterministic");
         }
+
+        // 時間管理の入力は有効な値を保持し、無効な値を拒否する。
+        const kadoka::uncertainty::TimeBudgetContext budget(1500.0, 0.0, 30, 0.4, true);
+        check(budget.remaining_ms() == 1500.0 && budget.byoyomi_ms() == 0.0, "time values should be kept");
+        check(budget.candidate_count() == 30 && budget.uncertainty() == 0.4 && budget.critical_state(),
+              "budget fields should be kept");
+        const auto rejects_budget = [](double remaining, double byoyomi, std::size_t count, double uncertainty) {
+            try {
+                (void)kadoka::uncertainty::TimeBudgetContext(remaining, byoyomi, count, uncertainty, false);
+            } catch (const std::invalid_argument&) {
+                return true;
+            }
+            return false;
+        };
+        check(rejects_budget(nan, 0.0, 1, 0.0), "NaN remaining_ms should be rejected");
+        check(rejects_budget(-1.0, 0.0, 1, 0.0), "negative remaining_ms should be rejected");
+        check(rejects_budget(1.0, inf, 1, 0.0), "infinite byoyomi_ms should be rejected");
+        check(rejects_budget(1.0, 0.0, 0, 0.0), "zero candidates should be rejected");
+        check(rejects_budget(1.0, 0.0, 1, 1.5), "uncertainty above 1 should be rejected");
+        check(rejects_budget(1.0, 0.0, 1, nan), "NaN uncertainty should be rejected");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
