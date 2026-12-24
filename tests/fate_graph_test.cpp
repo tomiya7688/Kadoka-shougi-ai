@@ -405,6 +405,83 @@ void test_fate_trace() {
           "候補がない時は NoCandidates で手を持たない");
 }
 
+// 代替の組（Or）の検査。結果 10 へ Or の辺が 1・2 から入り、And の辺が 3 から入る。
+// 組が2本あるので 1・2 は共有依存に数えず、3 だけが未来10に数えられる。
+void test_or_alternatives_not_counted() {
+    FateGraph graph;
+    graph.nodes.push_back(node(1, 1.0, 1.0, 1.0, 1.0));
+    graph.nodes.push_back(node(2, 1.0, 1.0, 1.0, 1.0));
+    graph.nodes.push_back(node(3, 1.0, 1.0, 1.0, 1.0));
+    graph.nodes.push_back(node(10, 1.0, 1.0, 1.0, 1.0));
+    FateEdge alt1 = edge(1, 10);
+    alt1.join = FateJoin::Or;
+    FateEdge alt2 = edge(2, 10);
+    alt2.join = FateJoin::Or;
+    graph.edges.push_back(alt1);
+    graph.edges.push_back(alt2);
+    graph.edges.push_back(edge(3, 10));
+    graph.goals.push_back(goal(1, 10));
+
+    const auto result = evaluate_criticality(graph);
+    check(result[0].shared_dependency == 0, "代替の組の前提 1 が共有依存に数えられた");
+    check(result[1].shared_dependency == 0, "代替の組の前提 2 が共有依存に数えられた");
+    check(result[2].shared_dependency == 1, "全部必要な前提 3 が共有依存に数えられない");
+}
+
+// 代替の組が1本だけなら And と同じに数える。
+void test_single_or_counts_as_and() {
+    FateGraph graph;
+    graph.nodes.push_back(node(1, 1.0, 1.0, 1.0, 1.0));
+    graph.nodes.push_back(node(10, 1.0, 1.0, 1.0, 1.0));
+    FateEdge alone = edge(1, 10);
+    alone.join = FateJoin::Or;
+    graph.edges.push_back(alone);
+    graph.goals.push_back(goal(1, 10));
+
+    const auto result = evaluate_criticality(graph);
+    check(result[0].shared_dependency == 1, "代替が1本の前提が And と同じに数えられない");
+}
+
+// 代替の組の先の前提は、組を通らないので数えない。
+void test_or_branch_upstream_not_counted() {
+    FateGraph graph;
+    graph.nodes.push_back(node(1, 1.0, 1.0, 1.0, 1.0));
+    graph.nodes.push_back(node(2, 1.0, 1.0, 1.0, 1.0));
+    graph.nodes.push_back(node(4, 1.0, 1.0, 1.0, 1.0));
+    graph.nodes.push_back(node(10, 1.0, 1.0, 1.0, 1.0));
+    graph.nodes.push_back(node(11, 1.0, 1.0, 1.0, 1.0));
+    FateEdge alt1 = edge(1, 10);
+    alt1.join = FateJoin::Or;
+    FateEdge alt2 = edge(2, 10);
+    alt2.join = FateJoin::Or;
+    graph.edges.push_back(alt1);
+    graph.edges.push_back(alt2);
+    graph.edges.push_back(edge(4, 1));
+    graph.goals.push_back(goal(1, 10));
+
+    const auto result = evaluate_criticality(graph);
+    check(result[0].shared_dependency == 0, "代替の組の先の前提 4 が数えられた");
+}
+
+// join の値が範囲外なら拒否される。
+void test_invalid_join_rejected() {
+    FateGraph graph;
+    graph.nodes.push_back(node(1, 1.0, 1.0, 1.0, 1.0));
+    graph.nodes.push_back(node(10, 1.0, 1.0, 1.0, 1.0));
+    FateEdge bad = edge(1, 10);
+    bad.join = static_cast<FateJoin>(7);
+    graph.edges.push_back(bad);
+    graph.goals.push_back(goal(1, 10));
+
+    bool thrown = false;
+    try {
+        (void)evaluate_criticality(graph);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    check(thrown, "範囲外の join が拒否されない");
+}
+
 } // namespace
 
 int main() {
@@ -420,6 +497,10 @@ int main() {
         {"names", test_names},
         {"fate_budget", test_fate_budget},
         {"fate_trace", test_fate_trace},
+        {"or_alternatives_not_counted", test_or_alternatives_not_counted},
+        {"single_or_counts_as_and", test_single_or_counts_as_and},
+        {"or_branch_upstream_not_counted", test_or_branch_upstream_not_counted},
+        {"invalid_join_rejected", test_invalid_join_rejected},
     };
 
     for (const auto& [name, test] : tests) {

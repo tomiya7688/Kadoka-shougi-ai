@@ -72,6 +72,21 @@ enum class FateEdgeStatus : std::uint8_t {
 
 /*
 {
+  "責務": { "FateJoin": "同じ結果ノードへ入る前提の辺が、全部必要（And）か代替の組（Or）かを表す" },
+  "補足": [
+    "And の辺は全部必要。Or の辺は同じ結果ノードへ入る Or の辺の組の、どれか1つが成立すれば足りる",
+    "有効な Or の辺が2本以上ある組の前提は、共有依存として数えない（1つを壊しても結果は残るため）",
+    "有効な Or の辺が1本だけなら And と同じに扱う（決定の根拠は設計書 FATE_GRAPH_V1.md の AND/OR の節）"
+  ]
+}
+*/
+enum class FateJoin : std::uint8_t {
+    And,
+    Or,
+};
+
+/*
+{
   "責務": { "FateNode": "相手の未来を成立させる前提条件の1つを表す" },
   "フィールド": {
     "id": "前提の識別子",
@@ -100,7 +115,8 @@ struct FateNode {
     "prerequisite": "前提側のノードの識別子",
     "consequence": "結果側のノードの識別子",
     "dependency_strength": "依存の強さ（0以上1以下）。0 の辺は依存として数えない",
-    "status": "辺が証明されているかの状態"
+    "status": "辺が証明されているかの状態",
+    "join": "この辺が全部必要（And、既定）か代替の組の1つ（Or）か。#387 の AND/OR の決定による"
   }
 }
 */
@@ -109,6 +125,7 @@ struct FateEdge {
     FateNodeId consequence{0};
     double dependency_strength{1.0};
     FateEdgeStatus status{FateEdgeStatus::Unproven};
+    FateJoin join{FateJoin::And};
 };
 
 /*

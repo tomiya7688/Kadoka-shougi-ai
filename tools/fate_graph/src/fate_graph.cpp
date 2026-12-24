@@ -45,14 +45,26 @@ std::unordered_map<FateNodeId, std::size_t> build_index(const FateGraph& graph) 
     return index;
 }
 
-// 辺を前提から結果へ向けて、結果ごとの前提の一覧を作る。依存の強さが0の辺は含めない
+// 辺を前提から結果へ向けて、結果ごとの前提の一覧を作る。依存の強さが0の辺は含めない。
+// 有効な Or の辺が2本以上ある結果の Or の辺は代替の組なので、前提の一覧に入れない
 std::vector<std::vector<std::size_t>> build_prerequisites(const FateGraph& graph,
                                                           const std::unordered_map<FateNodeId, std::size_t>& index) {
+    std::vector<std::size_t> active_or(graph.nodes.size(), 0);
+    for (const auto& edge : graph.edges) {
+        if (edge.dependency_strength > 0.0 && edge.join == FateJoin::Or) {
+            ++active_or[index.at(edge.consequence)];
+        }
+    }
     std::vector<std::vector<std::size_t>> prerequisites(graph.nodes.size());
     for (const auto& edge : graph.edges) {
-        if (edge.dependency_strength > 0.0) {
-            prerequisites[index.at(edge.consequence)].push_back(index.at(edge.prerequisite));
+        if (edge.dependency_strength <= 0.0) {
+            continue;
         }
+        const std::size_t consequence = index.at(edge.consequence);
+        if (edge.join == FateJoin::Or && active_or[consequence] >= 2) {
+            continue;
+        }
+        prerequisites[consequence].push_back(index.at(edge.prerequisite));
     }
     return prerequisites;
 }
@@ -74,6 +86,9 @@ void validate_structure(const FateGraph& graph) {
             fail("辺が自分自身を参照している");
         }
         require_unit_interval(edge.dependency_strength, "dependency_strength");
+        if (edge.join != FateJoin::And && edge.join != FateJoin::Or) {
+            fail("辺の join は And か Or であること");
+        }
     }
 
     std::unordered_set<std::uint32_t> goal_ids;
