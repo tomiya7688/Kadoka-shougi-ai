@@ -54,7 +54,7 @@ Issue #262 は、異なる loss・data・opponent・style を与えたメンバ�
 
 ## 未実装（依存先あり）
 
-- variant の生成（bootstrap datasets、opponent-specialized、opening/style-specialized、disagreement regularization、architecture diversity）。依存: 学習データ生成と学習パイプライン
+- variant の生成（bootstrap datasets、opponent-specialized、opening/style-specialized、architecture diversity）。依存: 学習データ生成と学習パイプライン。disagreement regularization の純粋部分（予測不一致率と多様性を入れた損失）は [Diversity-Regularized Ensemble v1](../ai/ENSEMBLE_DIVERSITY_REGULARIZER_V1.md) で実装済み（#262）
 - 直列化と版管理。依存: 利用先が決まった後の形式決定
 - 対局内容に基づく指標（move agreement など）。依存: 対局結果の記録形式
 
