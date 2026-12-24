@@ -40,7 +40,7 @@
 
 - キーの順序は `schema`、`position`、`depth`、`result`、`post_search_value`、`candidates`、`algorithm`、`provenance` の順です。候補の各要素は `move_usi`、`visits`、`prior`、`post_search_value` の順です。
 - 候補は訪問回数の多い順に並べます。同数の場合は着手の文字列順です。入力の順序には依存しません。
-- 数値は小数点を `.` とするロケール非依存の形式で、往復して同じ値になる最短の桁数で書きます。
+- 数値は小数点を `.` とするロケール非依存の形式で書きます。有効桁数 15・16・17 の順に試し、読み戻して同じ値になった最初の桁数を使います。
 - 文字列は JSON の規則に従って、引用符とバックスラッシュを `\"`・`\\` にし、制御文字は `\u00XX` にします。
 
 ## 決めた値と根拠
@@ -52,7 +52,7 @@
 
 ## 検証
 
-- `kadoka_shogi_search_log_export` が exporter 本体です。`search_log_export_test`（CTest 名は同じ）が形式・由来・候補の並び・境界値・不正入力の拒否・全件出力の不完全書き込みの禁止を検証します。
+- `kadoka_shogi_search_log_export` が exporter 本体です。`search_log_export_test`（CTest 名は同じ）が形式・由来（5種の出所の受理、空の出所の拒否）・候補の並び・境界値・多バイト文字の往復・不正入力の拒否（定義外の結果を含む）・全件出力の不完全書き込みの禁止を検証します。
 - 出力は `kadoka_shogi_json` の解析器で読み戻して、キーの順序と値を確認します。
 
 ## 範囲外

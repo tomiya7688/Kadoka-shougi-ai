@@ -244,6 +244,8 @@ std::string_view search_result_name(SearchResult result) {
 }
 
 void validate_search_log_record(const SearchLogRecord& record) {
+    // 定義外の結果は名前に変換できないため、ここで拒否する
+    static_cast<void>(search_result_name(record.result));
     check_text("position.position_identity", record.position.position_identity);
     check_text("position.sfen", record.position.sfen);
     check_text("algorithm.name", record.algorithm.name);

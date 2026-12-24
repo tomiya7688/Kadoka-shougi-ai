@@ -202,6 +202,45 @@ void test_accepts_boundaries() {
 
 /*
 {
+  "責務": "test_accepts_all_sources: 定められた5つの出所をすべて受け付け、provenance の値を出力に残すことを確認する",
+  "処理": ["self・league・external・human・imported_model のそれぞれで検査と変換を行い、出力の source を比べる"],
+  "引数": {},
+  "戻り値": { "なし": "返り値は無い" },
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "いずれかの出所が拒否された、または出力の値が違う場合" }
+}
+*/
+void test_accepts_all_sources() {
+    for (const char* source : {"self", "league", "external", "human", "imported_model"}) {
+        SearchLogRecord record = make_record();
+        record.provenance.source = source;
+        kadoka::shogi::search_log::validate_search_log_record(record);
+        const Node root = parse_line(kadoka::shogi::search_log::to_teacher_json_line(record));
+        check(root.find("provenance")->find("source")->text == source, "出所の値が出力に残っていません");
+    }
+}
+
+/*
+{
+  "責務": "test_multibyte_round_trip: 日本語の局面識別子が UTF-8 のまま出力され、解析後に元の文字列へ戻ることを確認する",
+  "処理": ["多バイト文字を含む局面識別子と実行の識別子を変換し、解析結果を比べる"],
+  "引数": {},
+  "戻り値": { "なし": "返り値は無い" },
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "文字列が戻らない場合" }
+}
+*/
+void test_multibyte_round_trip() {
+    SearchLogRecord record = make_record();
+    record.position.position_identity = "局面-歩交換";
+    record.provenance.run_id = "実行-47";
+    const Node root = parse_line(kadoka::shogi::search_log::to_teacher_json_line(record));
+    check(root.find("position")->find("position_identity")->text == "局面-歩交換", "局面識別子が戻りません");
+    check(root.find("provenance")->find("run_id")->text == "実行-47", "実行の識別子が戻りません");
+}
+
+/*
+{
   "責務": "test_rejects_invalid_records: 規則に違反する記録を invalid_argument で拒否することを確認する",
   "処理": ["空の項目・不正な着手・重複・範囲外の値・不正な由来を1件ずつ変換する"],
   "引数": {},
@@ -222,6 +261,15 @@ void test_rejects_invalid_records() {
     record = make_record();
     record.provenance.source = "unknown";
     expect_invalid([&] { kadoka::shogi::search_log::validate_search_log_record(record); }, "未知の出所を通しました");
+
+    record = make_record();
+    record.provenance.source.clear();
+    expect_invalid([&] { kadoka::shogi::search_log::validate_search_log_record(record); }, "空の出所を通しました");
+
+    record = make_record();
+    record.result = static_cast<SearchResult>(7);
+    expect_invalid([&] { kadoka::shogi::search_log::validate_search_log_record(record); },
+                   "定義外の探索結果を通しました");
 
     record = make_record();
     record.position.sfen.clear();
@@ -318,6 +366,8 @@ void test_result_names() {
     check(search_result_name(SearchResult::loss) == "loss", "loss の名前が違います");
     check(search_result_name(SearchResult::draw) == "draw", "draw の名前が違います");
     check(search_result_name(SearchResult::unknown) == "unknown", "unknown の名前が違います");
+    expect_invalid([&] { static_cast<void>(search_result_name(static_cast<SearchResult>(7))); },
+                   "定義外の探索結果の名前を返しました");
 }
 
 } // namespace
@@ -328,6 +378,8 @@ int main() {
         test_candidate_order();
         test_round_trip_values();
         test_accepts_boundaries();
+        test_accepts_all_sources();
+        test_multibyte_round_trip();
         test_rejects_invalid_records();
         test_jsonl_all_or_nothing();
         test_result_names();
