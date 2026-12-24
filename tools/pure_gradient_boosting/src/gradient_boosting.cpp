@@ -374,7 +374,7 @@ GradientBoostingModel GradientBoostingModel::deserialize(const std::string& text
             throw std::invalid_argument("木の節が空である");
         }
         RegressionTree tree;
-        tree.nodes.reserve(node_count);
+        /* 節は行を実際に読めた分だけ増やす。件数ぶんを先に確保すると、行が無い入力でも大きな領域を取ってしまうため reserve しない */
         for (std::size_t i = 0; i < node_count; ++i) {
             if (!std::getline(in, line)) {
                 throw std::invalid_argument("節の行が不足している");
