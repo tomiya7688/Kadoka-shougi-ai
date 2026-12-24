@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -114,6 +115,38 @@ std::string make_info(const InformationGainPriorityOptions& options, const Searc
 }
 
 } // namespace
+
+/* {
+  "責務": { "settings_fingerprint": "設定の版を識別する文字列を作る（設定とモデル版の識別、#555）" },
+  "引数": { "options": "識別する探索の設定" },
+  "戻り値": { "fingerprint": "\"igp-settings-v1:\" に続けて設定の FNV-1a 64bit の16進数16桁を付けた文字列" },
+  "処理": [
+    "各フィールドを固定の書式で1行に並べる（小数は %.17g で桁を固定する）",
+    "その行の各バイトを FNV-1a 64bit で畳み込む"
+  ],
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::string settings_fingerprint(const InformationGainPriorityOptions& options) {
+    // 小数の桁を固定して、同じ値が常に同じ文字列になるようにする
+    char prior[64];
+    std::snprintf(prior, sizeof(prior), "%.17g", options.prior_variance);
+    const std::string canonical = "max_expansions=" + std::to_string(options.max_expansions) +
+                                  ";minimax_depth=" + std::to_string(options.minimax_depth) +
+                                  ";default_node_limit=" + std::to_string(options.default_node_limit) +
+                                  ";prior_variance=" + prior;
+
+    // FNV-1a 64bit（オフセット基底とプライムは標準の値）。処理系に依存しない
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const unsigned char byte : canonical) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    }
+
+    char hex[17];
+    std::snprintf(hex, sizeof(hex), "%016llx", static_cast<unsigned long long>(hash));
+    return std::string("igp-settings-v1:") + hex;
+}
 
 /* {
   "責務": { "InformationGainPrioritySearchEngine": "探索の設定を保持して探索器を作る" },

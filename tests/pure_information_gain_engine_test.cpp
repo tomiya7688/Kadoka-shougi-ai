@@ -231,12 +231,48 @@ void test_invalid_options() {
     expect(rejects(variance_nan), "prior_variance of NaN must be rejected");
 }
 
+/* {
+  "責務": { "test_settings_fingerprint": "設定の版の文字列が同じ設定で一致し、どの項目が変わっても変わることを検証する" },
+  "引数": { "なし": "" },
+  "戻り値": { "なし": "検証の失敗は例外で知らせる" },
+  "処理": [
+    "1: 既定の設定の文字列が接頭辞で始まり、同じ設定なら同じ文字列になることを確認する",
+    "2: 4つの項目をそれぞれ変えると文字列が変わることを確認する"
+  ],
+  "副作用": "なし",
+  "エラー": "検証に失敗すると std::runtime_error"
+} */
+void test_settings_fingerprint() {
+    using namespace kadoka::information_gain;
+
+    const InformationGainPriorityOptions base;
+    const std::string fingerprint = settings_fingerprint(base);
+    expect(fingerprint.rfind("igp-settings-v1:", 0) == 0, "fingerprint must start with the version prefix");
+    expect(fingerprint == settings_fingerprint(InformationGainPriorityOptions{}), "same settings must give the same fingerprint");
+
+    InformationGainPriorityOptions changed = base;
+    changed.max_expansions = base.max_expansions + 1;
+    expect(settings_fingerprint(changed) != fingerprint, "max_expansions must change the fingerprint");
+
+    changed = base;
+    changed.minimax_depth = base.minimax_depth + 1;
+    expect(settings_fingerprint(changed) != fingerprint, "minimax_depth must change the fingerprint");
+
+    changed = base;
+    changed.default_node_limit = base.default_node_limit + 1;
+    expect(settings_fingerprint(changed) != fingerprint, "default_node_limit must change the fingerprint");
+
+    changed = base;
+    changed.prior_variance = base.prior_variance * 2.0;
+    expect(settings_fingerprint(changed) != fingerprint, "prior_variance must change the fingerprint");
+}
+
 } // namespace
 
 // {
 //   責務: [main: 情報獲得優先度の探索のCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 合法手と決定性を検証する] [2: fallbackを検証する] [3: 詰みを検証する] [4: 駒取りの選択を検証する] [5: 設定の検査を検証する],
+//   処理: [1: 合法手と決定性を検証する] [2: fallbackを検証する] [3: 詰みを検証する] [4: 駒取りの選択を検証する] [5: 設定の検査を検証する] [6: 設定の版の文字列を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -246,6 +282,7 @@ int main() {
         test_no_legal_moves();
         test_prefers_free_capture();
         test_invalid_options();
+        test_settings_fingerprint();
     } catch (const std::exception& error) {
         std::cerr << "pure_information_gain_engine_test failed: " << error.what() << '\n';
         return 1;

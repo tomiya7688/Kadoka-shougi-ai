@@ -46,6 +46,20 @@ struct InformationGainPriorityOptions {
 };
 
 /* {
+  "責務": { "settings_fingerprint": "設定の版を識別する文字列を作る。同じ設定なら同じ文字列、どれか1つでも変われば別の文字列になる（設定とモデル版の識別、#555）" },
+  "引数": { "options": "識別する探索の設定" },
+  "戻り値": { "fingerprint": "\"igp-settings-v1:\" に設定を正規化した文字列の FNV-1a 64bit の16進数を続けた文字列" },
+  "処理": [
+    "各フィールドを固定の書式（小数は %.17g）で1行に並べる",
+    "その文字列を FNV-1a 64bit で畳み込み、16進数16桁にする（処理系に依存しない値）"
+  ],
+  "副作用": "なし",
+  "エラー": "なし（不正な値も文字列として扱う。検査は構築時に行う）",
+  "補足": ["既定値の確定時は、この文字列も変わることを試験で確認する（#555）"]
+} */
+std::string settings_fingerprint(const InformationGainPriorityOptions& options);
+
+/* {
   "責務": { "InformationGainPrioritySearchEngine": "情報獲得優先度の探索を Core の Engine として動かす。合法手・終局判定は Core に従い、独自の合法手生成をしない" },
   "処理": [
     "合法手を生成し、無ければ詰み相当の結果を返す",
