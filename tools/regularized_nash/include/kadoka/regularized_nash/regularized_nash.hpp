@@ -8,6 +8,7 @@
 } */
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 namespace kadoka::regularized_nash {
@@ -141,6 +142,49 @@ std::vector<double> matchup_payoffs(const PayoffMatrix& matrix, const Policy& ro
   "エラー": "方策が確率分布でなければ std::invalid_argument を投げる"
 } */
 double exploitability(const PayoffMatrix& matrix, const Policy& row, const Policy& col);
+
+/* {
+  "責務": {
+    "ExploitabilityRecord": "1つの方策の搾取量と、相手ごとの対戦相性を、league へ記録できる1行分の値として保持する。保存先・列名は持たず、league 側の設計が決まるまでの値の入れ物とする（Issue #225）"
+  },
+  "フィールド": {
+    "policy_name": "記録対象の方策の名前（空でない）",
+    "exploitability": "搾取量（0以上）",
+    "opponent_names": "相手の名前の一覧（各要素は空でなく、互いに重複しない）",
+    "matchup": "opponent_names と同じ順序・同じ要素数の、相手ごとの期待利得 x^T A y_k"
+  },
+  "補足": [
+    "既定の記録形式は仮に決めた値。league の列名と保存先が決まったら、この構造体をそのまま写す（#225 仕様不足のため未確定）"
+  ]
+} */
+struct ExploitabilityRecord {
+    std::string policy_name;
+    double exploitability = 0.0;
+    std::vector<std::string> opponent_names;
+    std::vector<double> matchup;
+};
+
+/* {
+  "責務": "1つの方策について、搾取量と相手ごとの対戦相性を1行分の記録にまとめる。記録は純粋な値だけを作り、保存はしない",
+  "引数": {
+    "policy_name": "記録対象の方策の名前（空でない）",
+    "matrix": "利得行列",
+    "row": "記録対象の行プレイヤーの方策",
+    "col": "搾取量を求める時の列プレイヤーの方策",
+    "opponent_names": "相手の名前の一覧（各要素は空でなく、互いに重複しない）",
+    "opponents": "相手の列プレイヤーの方策の一覧。opponent_names と同じ要素数"
+  },
+  "戻り値": "搾取量と相手ごとの対戦相性を持つ記録",
+  "副作用": "なし",
+  "エラー": "名前が空・重複、名前と方策の数の不一致、または方策が不正なら std::invalid_argument を投げる",
+  "補足": [
+    "搾取量は exploitability(matrix, row, col) と同じ値、対戦相性は matchup_payoffs(matrix, row, opponents) と同じ値"
+  ]
+} */
+ExploitabilityRecord make_exploitability_record(const std::string& policy_name, const PayoffMatrix& matrix,
+                                                const Policy& row, const Policy& col,
+                                                const std::vector<std::string>& opponent_names,
+                                                const std::vector<Policy>& opponents);
 
 /* {
   "責務": {

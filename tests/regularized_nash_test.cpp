@@ -219,10 +219,8 @@ void test_matchup_payoffs() {
     require_near(payoffs[1], -1.0, "相手1に対する期待利得が一致しない");
     require_near(payoffs[2], 0.0, "相手2に対する期待利得が一致しない");
     require(matchup_payoffs(matrix, {1.0, 0.0}, {}).empty(), "相手が空のときに空でない結果になった");
-    expect_invalid([&] { matchup_payoffs(matrix, {0.5, 0.2}, opponents); },
-                   "合計が1でない行方策が拒否されない");
-    expect_invalid([&] { matchup_payoffs(matrix, {1.0, 0.0}, {{1.0}}); },
-                   "要素数の違う相手が拒否されない");
+    expect_invalid([&] { matchup_payoffs(matrix, {0.5, 0.2}, opponents); }, "合計が1でない行方策が拒否されない");
+    expect_invalid([&] { matchup_payoffs(matrix, {1.0, 0.0}, {{1.0}}); }, "要素数の違う相手が拒否されない");
 }
 
 /* {
@@ -266,6 +264,45 @@ void test_invalid_inputs_are_rejected() {
     require(out_of_range, "範囲外の添字が拒否されない");
 }
 
+/* {
+  "責務": "じゃんけんで、記録の搾取量と対戦相性が手計算の値と一致し、不正な名前が拒否されることを確かめる",
+  "引数": "なし",
+  "戻り値": "なし（不一致なら例外）",
+  "副作用": "なし",
+  "エラー": "値が一致しない、または不正な入力が拒否されない場合は std::runtime_error を投げる"
+} */
+void test_exploitability_record() {
+    const PayoffMatrix matrix = rock_paper_scissors();
+    const Policy rock = {1.0, 0.0, 0.0};
+    const Policy paper = {0.0, 1.0, 0.0};
+    const Policy uniform = uniform_policy(3);
+
+    /* 行は石のみ、列は一様。搾取量は手計算で 1、相手ごとの対戦相性は 0（一様）と -1（紙）*/
+    const auto record = kadoka::regularized_nash::make_exploitability_record("rock", matrix, rock, uniform,
+                                                                             {"uniform", "paper"}, {uniform, paper});
+    require(record.policy_name == "rock", "方策名が記録されない");
+    require_near(record.exploitability, 1.0, "記録の搾取量が手計算と一致しない");
+    require(record.opponent_names == std::vector<std::string>({"uniform", "paper"}), "相手の名前の順序が保たれない");
+    require(record.matchup.size() == 2, "対戦相性の要素数が一致しない");
+    require_near(record.matchup[0], 0.0, "一様な相手との対戦相性が手計算と一致しない");
+    require_near(record.matchup[1], -1.0, "紙の相手との対戦相性が手計算と一致しない");
+
+    expect_invalid([&] { kadoka::regularized_nash::make_exploitability_record("", matrix, rock, uniform, {}, {}); },
+                   "空の方策名が拒否されない");
+    expect_invalid(
+        [&] { kadoka::regularized_nash::make_exploitability_record("rock", matrix, rock, uniform, {"a"}, {}); },
+        "名前と方策の数の不一致が拒否されない");
+    expect_invalid(
+        [&] { kadoka::regularized_nash::make_exploitability_record("rock", matrix, rock, uniform, {""}, {paper}); },
+        "空の相手の名前が拒否されない");
+    expect_invalid(
+        [&] {
+            kadoka::regularized_nash::make_exploitability_record("rock", matrix, rock, uniform, {"a", "a"},
+                                                                 {paper, paper});
+        },
+        "重複した相手の名前が拒否されない");
+}
+
 } /* namespace */
 
 int main() {
@@ -275,6 +312,7 @@ int main() {
         test_symmetric_convergence();
         test_fixed_point_relation();
         test_matchup_payoffs();
+        test_exploitability_record();
         test_weaker_regularization_is_less_exploitable();
         test_invalid_inputs_are_rejected();
     } catch (const std::exception& error) {

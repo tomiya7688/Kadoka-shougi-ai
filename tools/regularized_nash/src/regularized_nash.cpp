@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -373,6 +374,51 @@ RegularizedNashResult solve_regularized_nash(const PayoffMatrix& matrix, const P
 
     result.exploitability = exploitability(matrix, result.row, result.col);
     return result;
+}
+
+/* {
+  "責務": "相手の名前が空でなく、互いに重複しないことを確かめる",
+  "引数": {
+    "names": "相手の名前の一覧"
+  },
+  "戻り値": "なし（不正なら例外）",
+  "副作用": "なし",
+  "エラー": "空の名前、または重複があれば std::invalid_argument を投げる"
+} */
+namespace {
+
+void require_unique_names(const std::vector<std::string>& names) {
+    std::set<std::string> seen;
+    for (const std::string& name : names) {
+        if (name.empty()) {
+            throw std::invalid_argument("相手の名前が空です");
+        }
+        if (!seen.insert(name).second) {
+            throw std::invalid_argument("相手の名前が重複しています: " + name);
+        }
+    }
+}
+
+} /* namespace */
+
+ExploitabilityRecord make_exploitability_record(const std::string& policy_name, const PayoffMatrix& matrix,
+                                                const Policy& row, const Policy& col,
+                                                const std::vector<std::string>& opponent_names,
+                                                const std::vector<Policy>& opponents) {
+    if (policy_name.empty()) {
+        throw std::invalid_argument("記録対象の方策の名前が空です");
+    }
+    if (opponent_names.size() != opponents.size()) {
+        throw std::invalid_argument("相手の名前と方策の数が一致しません");
+    }
+    require_unique_names(opponent_names);
+
+    ExploitabilityRecord record;
+    record.policy_name = policy_name;
+    record.exploitability = exploitability(matrix, row, col);
+    record.opponent_names = opponent_names;
+    record.matchup = matchup_payoffs(matrix, row, opponents);
+    return record;
 }
 
 } /* namespace kadoka::regularized_nash */

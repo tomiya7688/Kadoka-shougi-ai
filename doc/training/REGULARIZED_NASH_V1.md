@@ -1,8 +1,8 @@
 # 正則化ナッシュ均衡による非搾取的方策（DeepNash / R-NaD 型）（v1）
 
 - 目的: 探索を使わず、相手に搾取されにくい方策（Policy）を、正則化されたナッシュ均衡の不動点反復で求める計算の部品の仕様を定めます。Issue #225「DeepNash / Regularized Nash Dynamics型」の、依存せず作れる核です。
-- 状態: 部分実装（2人零和の行列ゲームの核、搾取量、相手ごとの対戦相性の純粋関数、テスト、CMake 登録を実装済み。league への記録、Mahjong への適用、探索を強くした Full Engine との比較は未実装（依存・仕様不足: 下記項目））。
-- 最終確認日: 2026-12-23
+- 状態: 部分実装（2人零和の行列ゲームの核、搾取量、相手ごとの対戦相性の純粋関数、記録の値の型（ExploitabilityRecord）、テスト、CMake 登録を実装済み。league への保存、Mahjong への適用、探索を強くした Full Engine との比較は未実装（依存・仕様不足: 下記項目））。
+- 最終確認日: 2026-12-24
 - 親ページ: [AI手法カタログ（#251〜#203）](../ai_catalog/ISSUES_251-203.md)
 - 関連: [後悔を最小化する選択（Minimax Regret）（v1）](MINIMAX_REGRET_V1.md)（対戦の不確実性を別の基準で選ぶ方式）
 
@@ -27,10 +27,11 @@
 
 - 対象（実装済み）:
   - 核（`kadoka::regularized_nash`）: 利得行列（検査つき）、期待利得（行・列）、搾取量、対戦相性（相手ごとの期待利得、`matchup_payoffs`）、正則化ナッシュ均衡の不動点反復（`solve_regularized_nash`）。
+  - 記録の値の型: `ExploitabilityRecord`（方策名、搾取量、相手の名前、相手ごとの対戦相性）と、それを作る純粋関数 `make_exploitability_record`。保存はしない。名前が空・重複、または名前と方策の数が違う時は拒否します。
   - 入力の検査: 参照方策は全要素が正、方策は確率分布、設定値は範囲内。範囲外は `std::invalid_argument` で拒否します。
   - CMake: `kadoka_shogi_regularized_nash`（標準ライブラリのみ）と `kadoka_regularized_nash_test`。
 - 未実装（依存: 以下の後続）:
-  - league への記録（仕様不足・依存: 対局結果を保存する league の記録項目の追加）。exploitability と対戦相性（`matchup_payoffs` の値）の列を記録します。記録の列名、保存先、exploitability と対戦相性を組にする形式は league 側の設計で未決定のため、本文書では定めません。
+  - league への保存（仕様不足・依存: 対局結果を保存する league の記録項目の追加）。`ExploitabilityRecord` の値を列へ写します。列名と保存先は league 側の設計で未決定のため、本文書では定めません。
   - Mahjong への適用（依存: Mahjong の行動と利得をこの行列へ写すアダプタ。Mahjong は多人数で一般和のため、2人零和の前提を外す設計が必要）。
   - 探索を強くした Full Engine との比較（依存: 同じ対局基盤での対局の実行。関連 #211 #214 の範囲）。
   - 多人数・一般和のゲームへの一般化（依存: 上記の Mahjong への適用の設計）。
@@ -77,9 +78,16 @@
 |----------|------|
 | 正則化ナッシュ均衡の思想をテンプレート化する | 実装済み（行列ゲームの核と不動点反復）。テスト: `kadoka_regularized_nash_test` |
 | exploitability を計算する | 実装済み（行列ゲームでの搾取量）。テスト: 手計算との一致 |
-| league で exploitability と対戦相性を記録する | 部分実装。搾取量と対戦相性の値を求める純粋関数は実装済み（`matchup_payoffs`、テスト: `kadoka_regularized_nash_test`）。league への記録は仕様不足・依存のため未実装 |
+| league で exploitability と対戦相性を記録する | 部分実装。搾取量と対戦相性の値を求める純粋関数（`matchup_payoffs`）と、記録の値の型（`ExploitabilityRecord`、`make_exploitability_record`）は実装済み（テスト: `kadoka_regularized_nash_test`）。league への保存は仕様不足・依存のため未実装 |
 | 探索なしの方策を search-heavy Full Engine と比較する | 未実装（依存: 対局基盤での Full Engine との対局） |
 | Mahjong の robust policy に使う | 未実装（依存: Mahjong のアダプタと多人数・一般和への一般化） |
+
+## 記録の形式（既定値と退けた案）
+
+- 既定: 1方策1行の `ExploitabilityRecord`。搾取量（1つの値）と対戦相性（相手の数だけの値）を、相手の名前と同じ順序で持つ。
+- 退けた案1: 相手ごとに1行（方策名、相手名、利得、搾取量の4列）。搾取量が相手ごとに重複して保存されるため、退けた。
+- 退けた案2: 搾取量と対戦相性を JSON 文字列1列にまとめる。列での集計ができず、league の既存の数値列と合わないため、退けた。
+- 既定の理由: 1方策の値を1行にまとめると、league の既存の行単位の保存と対応しやすい。列名は league 側で決めるまで仮の名前を持たない。
 
 ## 未解決事項
 
