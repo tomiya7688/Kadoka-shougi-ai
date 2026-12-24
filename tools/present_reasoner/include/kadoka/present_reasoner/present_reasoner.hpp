@@ -1,0 +1,217 @@
+#pragma once
+
+/*
+{
+  "責務": { "present_reasoner": "現在局面と合法手IDだけから静的に判断する推論器（未来局面を生成しない）の入力・出力型と関数を提供する" },
+  "依存": ["kadoka_shogi_core（Position、Move、合法手生成）"],
+  "補足": [
+    "合法手を適用した後続局面（successor）は作らない",
+    "探索・PV・ロールアウト・未来局面の評価は使わない",
+    "入力は現在の Position と合法手の列だけに限る"
+  ]
+}
+*/
+
+#include "kadoka/position.hpp"
+#include "kadoka/types.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace kadoka::present_reasoner {
+
+using shogi::Move;
+using shogi::PieceType;
+using shogi::Position;
+
+/*
+{
+  "責務": { "kDefaultPasses": "静的推論の既定の段数。1段は無反復の1-pass静的基準線を表す" },
+  "補足": ["#414 の v0 の1-pass静的基準線に合わせた既定値"]
+}
+*/
+constexpr unsigned kDefaultPasses = 1;
+
+/*
+{
+  "責務": { "kMaxPasses": "静的推論の段数の上限。設定値がこれを超えれば拒否する" },
+  "補足": [
+    "#414 の段数表（1, 2, 4, 8, 16, 32）の最大値に合わせた安全上限",
+    "無限段は採らない（有限の上限を設定値として扱う）"
+  ]
+}
+*/
+constexpr unsigned kMaxPasses = 32;
+
+/*
+{
+  "責務": { "PresentOnlyInput": "推論器へ渡せる唯一の入力。現在局面と、その局面の合法手（行動ID＝添字）の列だけを持つ" },
+  "フィールド": {
+    "position": "現在局面の複製。後続局面を作るための情報は含まない",
+    "legal_actions": "現在局面の合法手。添字を行動IDとして使う"
+  },
+  "補足": ["局面の履歴・探索結果・未来局面の情報はこの型に入らない"]
+}
+*/
+struct PresentOnlyInput {
+    Position position;
+    std::vector<Move> legal_actions;
+};
+
+/*
+{
+  "責務": { "PresentReasonerConfig": "静的推論の設定。現段階は段数だけを持つ" },
+  "フィールド": { "passes": "静的推論の段数。1 以上 kMaxPasses 以下" },
+  "補足": ["#414 の段数別の精度・費用の測定に使うため、設定値として外出しする"]
+}
+*/
+struct PresentReasonerConfig {
+    unsigned passes = kDefaultPasses;
+};
+
+/*
+{
+  "責務": { "PresentDecision": "推論器の判断結果。行動の選択、行動ごとのスコア、局面の評価、段数の記録をまとめる" },
+  "フィールド": {
+    "action_index": "選んだ行動ID（合法手の添字）。合法手が無ければ nullopt",
+    "action_scores": "行動IDごとのスコア（センチポーン相当。大きいほど良い）",
+    "value_cp": "手番側から見た現在局面の静的評価（センチポーン相当）",
+    "passes_run": "実際に回した段数",
+    "converged": "評価値が前段と一致して収束したら true",
+    "pass_values": "段ごとの評価値の記録"
+  }
+}
+*/
+struct PresentDecision {
+    std::optional<std::size_t> action_index{};
+    std::vector<double> action_scores{};
+    int value_cp = 0;
+    unsigned passes_run = 0;
+    bool converged = false;
+    std::vector<int> pass_values{};
+};
+
+/*
+{
+  "責務": { "make_present_only_input": "現在局面から、推論器へ渡す入力（局面の複製と合法手の列）を作る" },
+  "処理": [
+    "局面を複製する",
+    "コアの合法手生成で現在局面の合法手を列挙する",
+    "列挙順を行動IDの添字として保つ"
+  ],
+  "引数": { "current": "現在の局面。読み取りだけを行う" },
+  "戻り値": { "input": "現在局面と合法手の入力" },
+  "副作用": { "なし": "引数の局面は変更しない" },
+  "補足": ["後続局面は作らない"]
+}
+*/
+[[nodiscard]] PresentOnlyInput make_present_only_input(const Position& current);
+
+/*
+{
+  "責務": { "validate_present_only_input": "入力の合法手が、現在局面の合法手生成結果と一致するかを確かめる" },
+  "処理": [
+    "現在局面の合法手を生成する",
+    "入力の各行動が生成結果に含まれるかを調べる",
+    "含まれない行動が1つでもあれば拒否する"
+  ],
+  "引数": { "input": "検査する入力" },
+  "戻り値": {},
+  "副作用": { "なし": "入力は変更しない" },
+  "エラー": { "std::invalid_argument": "合法手でない行動が含まれる" }
+}
+*/
+void validate_present_only_input(const PresentOnlyInput& input);
+
+/*
+{
+  "責務": { "static_material_value_cp": "現在局面の素材収支を、手番側から見た静的評価として返す" },
+  "処理": [
+    "盤上の駒を、手番側の駒と相手側の駒に分けて駒価値を合計する",
+    "持ち駒を同じ駒価値で合計する",
+    "手番側の合計から相手側の合計を引く"
+  ],
+  "引数": { "position": "評価する現在局面" },
+  "戻り値": { "value_cp": "手番側から見た素材収支（センチポーン相当）" },
+  "副作用": { "なし": "局面は変更しない" },
+  "補足": ["玉の駒価値は0とする（玉は取られない前提）"]
+}
+*/
+[[nodiscard]] int static_material_value_cp(const Position& position);
+
+/*
+{
+  "責務": { "action_score_cp": "現在局面の1手について、その手が現在の局面から得る静的な利得を返す" },
+  "処理": [
+    "移動先に相手の駒があれば、取る駒の持ち駒価値を加える",
+    "成る手なら、成駒と元の駒の価値の差を加える",
+    "打つ手は利得を0とする"
+  ],
+  "引数": {
+    "position": "現在局面。後続局面は作らない",
+    "move": "評価する合法手"
+  },
+  "戻り値": { "score": "利得（センチポーン相当）" },
+  "副作用": { "なし": "局面は変更しない" },
+  "補足": ["移動元の駒と移動先の駒だけを現在局面から読む"]
+}
+*/
+[[nodiscard]] double action_score_cp(const Position& position, const Move& move);
+
+/*
+{
+  "責務": { "PresentStaticReasoner": "現在局面と合法手だけから、段数を指定して静的に判断する推論器" },
+  "フィールド": { "config_": "段数などの設定" },
+  "処理": [
+    "入力を検査する",
+    "段ごとに現在局面の静的評価を求め、前段と一致したら収束とする",
+    "合法手ごとの静的スコアを求め、最大のものを選ぶ（同点は先頭の行動）"
+  ],
+  "補足": [
+    "#414 の Pass 2 以降の関係解析（攻防・ぶら下がり・反復の補正）は未実装",
+    "その段は素材評価の再計算だけであり、収束判定の枠のみを持つ"
+  ]
+}
+*/
+class PresentStaticReasoner {
+  public:
+    /*
+    {
+      "責務": { "PresentStaticReasoner": "設定を受け取り推論器を作る" },
+      "引数": { "config": "段数などの設定" },
+      "エラー": { "std::invalid_argument": "段数が 1 未満、または kMaxPasses を超える" }
+    }
+    */
+    explicit PresentStaticReasoner(PresentReasonerConfig config);
+
+    /*
+    {
+      "責務": { "decide": "現在局面と合法手だけから、行動と評価を決める" },
+      "処理": [
+        "入力を検査する",
+        "段数だけ静的評価を回し、収束を記録する",
+        "各合法手の静的スコアを求め、最大のものを選ぶ"
+      ],
+      "引数": { "input": "現在局面と合法手の入力" },
+      "戻り値": { "decision": "行動、スコア、評価、段数の記録" },
+      "副作用": { "なし": "入力も推論器の状態も変更しない" },
+      "エラー": { "std::invalid_argument": "入力が合法手生成結果と一致しない" }
+    }
+    */
+    [[nodiscard]] PresentDecision decide(const PresentOnlyInput& input) const;
+
+    /*
+    {
+      "責務": { "config": "設定の読み取り専用の参照を返す" },
+      "戻り値": { "config": "段数などの設定" }
+    }
+    */
+    [[nodiscard]] const PresentReasonerConfig& config() const noexcept;
+
+  private:
+    PresentReasonerConfig config_{};
+};
+
+} // namespace kadoka::present_reasoner
