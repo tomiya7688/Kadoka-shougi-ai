@@ -3,6 +3,7 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/subway/anti_subway.hpp"
 #include "kadoka/subway/descendant.hpp"
+#include "kadoka/subway/reroute.hpp"
 #include "kadoka/subway/route_planner.hpp"
 #include "kadoka/subway/subway_engine.hpp"
 #include "kadoka/subway/territory.hpp"
@@ -359,6 +360,60 @@ void test_static_anti_subway() {
     assert(detect_static_anti_subway(extract_territory(Position::from_sfen(kNoRookSfen), Color::White)).empty());
 }
 
+// {
+//   責務: [test_choose_reroute: Rerouting の判断（続ける・転線・捨てる）と引数の検査を確かめる],
+//   処理: [行き先の筋と塞がれた筋の組ごとに判断と路線の番号を比べる] [不正な筋を拒否する]
+// }
+void test_choose_reroute() {
+    std::vector<RookRoute> routes(3);
+    routes[0].destination_file = 7;
+    routes[1].destination_file = 3;
+    routes[2].destination_file = 9;
+
+    const RerouteResult keep = choose_reroute(routes, 3, {7});
+    assert(keep.decision == RerouteDecision::Keep);
+    assert(keep.route_index == 1);
+
+    const RerouteResult switched = choose_reroute(routes, 3, {3});
+    assert(switched.decision == RerouteDecision::Switch);
+    assert(switched.route_index == 0);
+
+    const RerouteResult skip_blocked = choose_reroute(routes, 3, {3, 7});
+    assert(skip_blocked.decision == RerouteDecision::Switch);
+    assert(skip_blocked.route_index == 2);
+
+    const RerouteResult abandon = choose_reroute(routes, 3, {3, 7, 9});
+    assert(abandon.decision == RerouteDecision::Abandon);
+    assert(abandon.route_index == kNoRouteIndex);
+
+    const RerouteResult no_target = choose_reroute(routes, 0, {});
+    assert(no_target.decision == RerouteDecision::Switch);
+    assert(no_target.route_index == 0);
+
+    const RerouteResult empty = choose_reroute({}, 3, {});
+    assert(empty.decision == RerouteDecision::Abandon);
+
+    const RerouteResult gone = choose_reroute(routes, 5, {});
+    assert(gone.decision == RerouteDecision::Switch);
+    assert(gone.route_index == 0);
+
+    bool rejected = false;
+    try {
+        (void)choose_reroute(routes, 10, {});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    rejected = false;
+    try {
+        (void)choose_reroute(routes, 3, {0});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
 } // namespace
 
 int main() {
@@ -375,5 +430,6 @@ int main() {
     test_count_reroutes();
     test_save_descendant_records();
     test_static_anti_subway();
+    test_choose_reroute();
     return 0;
 }

@@ -19,6 +19,7 @@
 | リーグ対局ハーネス | `tools/subway_rook/include/kadoka/subway/subway_league.hpp`、`tools/subway_rook/src/subway_league.cpp` |
 | Descendant の保存項目 | `tools/subway_rook/include/kadoka/subway/descendant.hpp`、`tools/subway_rook/src/descendant.cpp` |
 | Anti-Subway の対策の値と静的検出 | `tools/subway_rook/include/kadoka/subway/anti_subway.hpp`、`tools/subway_rook/src/anti_subway.cpp` |
+| Rerouting の判断（続ける・転線・捨てる） | `tools/subway_rook/include/kadoka/subway/reroute.hpp`、`tools/subway_rook/src/reroute.cpp` |
 | 単体試験 | `tests/subway_rook_test.cpp`（ctest 名 `kadoka_subway_rook_test`） |
 | 対局試験 | `tests/subway_rook_match_test.cpp`（ctest 名 `kadoka_subway_rook_match_test`） |
 
@@ -36,6 +37,17 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 - 路線（`RookRoute`）: 最下段の各節を行き先とし、1つの筋につき1本作ります。`route_score = 1×薄さ + 2×到達升数 + 1×|筋−5| − 10×手数 − 10×遮断の危険` を計算し、高い順、同点は筋の小さい順に並べます（重みは初期値 #338）。
 - 遮断の危険: 降下路の駒数×2 + 行き先の筋 ±1 の最下段から敵陣3段にある敵駒数（初期値 #338）。
 - 出口: 行き先から敵陣方向へ1手で出られる（空か敵駒）かを `surface_exit` に入れます。
+
+## Rerouting の判断
+
+`choose_reroute` は、路線の列（良い順）、現在の行き先の筋（0 は行き先が無いこと）、相手に塞がれた行き先の筋の列から、次の1手の判断を返します（盤面は読みません）。
+
+1. 現在の行き先が塞がれておらず、その筋の路線があれば `Keep` にし、その路線を選びます。
+2. それ以外は、塞がれていない最初の路線（現在の行き先とは別の筋）へ `Switch` します。
+3. 通れる路線が無ければ `Abandon` にし、路線の番号は `kNoRouteIndex` にします。地下鉄を捨てて材料評価で指す扱いになります。
+4. 筋が 1〜9 の外なら `std::invalid_argument` を投げます。
+
+既定値（重みや閾値）は持ちません。反対向きへの転線と、攻撃を遅らせる判断は v1 では入れていません（#338 未決）。
 
 ## Engine と安全床
 
@@ -68,6 +80,7 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 - 路線を定跡の手順として固定する案: 手順一致に寄り、定跡から外れた局面で通常の AI に戻る問題が残るため退けました。路線は局面の特徴量から毎回作ります。
 - 路線の加点を材料評価と同じ重みで足す案: 地下鉄化のために駒損を許すことになるため退けました。加点は安全床の内側に限りました。
 - 路線を毎手の探索木の中で作り直す案: 探索量が増え、予算の中で安定しないため退けました。根手ごとに、指した後の局面で1回だけ作ります。
+- Rerouting で、塞がれた行き先から反対向きへ転線する案: 反対向きの路線は plan_routes の並びに含まれないため、v1 では退けました。転線先は良い順の路線から選びます。
 - 王の安全性のコストを RouteScore に入れる案: 王の危険は、材料評価の深さ2の探索と安全床で扱えるため、v1 では重みに入れていません（`RouteWeights` の補足を参照）。
 
 ## 完了条件の達成状況（Issue #338）
@@ -79,7 +92,7 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 | Route Planner | 達成 | `plan_routes` |
 | track graph | 達成 | `TrackGraph`、`build_track_graph` |
 | Destination Weakness Model | 達成（初期の重み） | `destination_weakness`。重みは #338 |
-| Rerouting | 部分 | 路線が無い時は地下鉄を捨てて材料評価で指す。残りの路線の中で最良を選ぶ。履歴から迂回回数を数える `count_reroutes` は実装済み。Engine が探索の履歴を集めて渡す部分は未実装（依存: Engine の履歴。#338） |
+| Rerouting | 部分 | 次の1手の判断（続ける・転線・捨てる）を `choose_reroute` で実装済み。履歴から迂回回数を数える `count_reroutes` も実装済み。Engine が探索の履歴を集めて Engine の選択に入れる部分は未実装（依存: Engine の履歴。#338） |
 | Safety Floor | 達成 | 安全床（`safety_margin_cp`）、合法 fallback、予算切れ時の合法手 |
 | Anti-Subway population | 部分 | 遮断の危険の指標（`blockage_risk`）、対策の値（`AntiSubwayTactic`）と静的検出（2種）まで。対策を探す敵の集団と、発見した対策の hard dataset 追加は未実装（依存: 対局評価・学習。#338） |
 | descendant dataset | 部分 | 区分の対応（`bucket_for_state`）と保存項目（`DescendantRecord`、1行の形式）、1件1行の書き出し（`save_descendant_records`）まで。データの生成は未実装（依存: 対局評価・学習。#338） |
@@ -90,7 +103,7 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 ## 検証
 
 - `ctest -R kadoka_subway_rook`: `kadoka_subway_rook_test` と `kadoka_subway_rook_match_test` が通ります。
-- 単体試験は、初期局面（降下路が塞がれた飛車）、地下の飛車（到達幅3、親和性200）、降下路の整理（駒数1）、横に進めない飛車（BlockedLine）、敵陣の飛車（SurfaceAttack）、飛車が無い（Outside）、行き先の弱点（相手玉の筋10、端の筋14）、合法 fallback（ノード上限1）、版ごとの登録 ID、Descendant の保存項目（形式と不正値の拒否）、保存項目の1件1行の書き出し（不正な件があれば何も書かないこと）、Anti-Subway の静的検出（降下路の封鎖と横移動の制限）、迂回回数の数え方（`count_reroutes`）を確かめます。
+- 単体試験は、初期局面（降下路が塞がれた飛車）、地下の飛車（到達幅3、親和性200）、降下路の整理（駒数1）、横に進めない飛車（BlockedLine）、敵陣の飛車（SurfaceAttack）、飛車が無い（Outside）、行き先の弱点（相手玉の筋10、端の筋14）、合法 fallback（ノード上限1）、版ごとの登録 ID、Descendant の保存項目（形式と不正値の拒否）、保存項目の1件1行の書き出し（不正な件があれば何も書かないこと）、Anti-Subway の静的検出（降下路の封鎖と横移動の制限）、迂回回数の数え方（`count_reroutes`）、Rerouting の判断（続ける・転線・捨てる、不正な筋の拒否）を確かめます。
 - 対局試験は、統合版と Route Planner 版、統合版と同じ材料評価の αβ 基準の対局で、不正手が0、手数が正、固定計画の再現を確かめます。
 
 ## 未解決
