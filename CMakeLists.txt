@@ -186,7 +186,8 @@ endif()
 
 # { 責務: [kadoka_shogi_best_manifest: 3層構成manifestと競技個体Registryを提供する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp
-                                       tools/kadoka_best/src/participant_registry.cpp)
+                                       tools/kadoka_best/src/participant_registry.cpp
+                                       tools/kadoka_best/src/yuki_participant.cpp)
 add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
@@ -723,6 +724,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
+  # { 責務: [kadoka_yuki_participant_test: 公式ユキムラの登録記録から個体を作りRegistryへ登録・保存復元する（#517）], 依存: [kadoka_shogi_best_manifest] }
+  add_executable(kadoka_yuki_participant_test tests/kadoka_yuki_participant_test.cpp)
+  target_link_libraries(kadoka_yuki_participant_test PRIVATE kadoka_shogi_best_manifest)
+  add_test(NAME kadoka_yuki_participant_test COMMAND kadoka_yuki_participant_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
