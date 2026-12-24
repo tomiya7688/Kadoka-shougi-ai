@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kadoka::shogi::skill_check {
 
@@ -127,7 +128,7 @@ struct SkillOutcomeCounts {
 }
 */
 class SkillCheckMetrics {
-public:
+  public:
     /*
     {
       "責務": { "record_check": "1 回の判定を、その技能の区分別件数へ計上する" },
@@ -179,7 +180,7 @@ public:
     */
     [[nodiscard]] std::uint64_t moves() const noexcept;
 
-private:
+  private:
     std::map<std::string, SkillOutcomeCounts> per_skill_;
     std::uint64_t moves_ = 0;
     std::uint64_t checks_ = 0;
@@ -196,7 +197,7 @@ private:
 }
 */
 class LabelDistribution {
-public:
+  public:
     /*
     {
       "責務": { "add": "ラベルの出現を 1 件計上する" },
@@ -239,9 +240,63 @@ public:
     */
     [[nodiscard]] const std::map<std::string, std::uint64_t>& counts() const noexcept;
 
-private:
+  private:
     std::map<std::string, std::uint64_t> counts_;
     std::uint64_t total_ = 0;
 };
+
+/*
+{
+  "責務": { "SeedSpread": "同一条件を複数 seed で回したときの得点の散らばりを保持する（Luck vs Skill の計測）" },
+  "フィールド": {
+    "count": "得点の件数",
+    "mean": "平均。件数が 0 なら std::nullopt",
+    "variance": "標本分散（件数 - 1 で割る）。件数が 2 未満なら std::nullopt"
+  },
+  "補足": [
+    "得点は呼び出し側が決める（対局なら game_score_for_black の 1・0.5・0）",
+    "計算量（compute）の散らばりにも同じ型を使える"
+  ]
+}
+*/
+struct SeedSpread {
+    std::size_t count = 0;
+    std::optional<double> mean;
+    std::optional<double> variance;
+};
+
+/*
+{
+  "責務": { "summarize_seed_scores": "複数 seed の得点から件数・平均・標本分散を求める" },
+  "処理": ["件数と合計から平均を求める", "平均からの二乗偏差の和を件数 - 1 で割って標本分散にする"],
+  "引数": { "scores": "seed ごとの得点（有限値）" },
+  "戻り値": { "spread": "件数・平均・標本分散" },
+  "補足": ["空の入力は件数 0 で、平均と分散は std::nullopt になる"]
+}
+*/
+[[nodiscard]] SeedSpread summarize_seed_scores(const std::vector<double>& scores);
+
+/*
+{
+  "責務": { "game_score_for_black": "対局結果名を先手側の得点（先手勝ち 1、引き分け 0.5、後手勝ち 0）へ変換する" },
+  "引数": { "result": "対局結果名（black_win・white_win・draw）" },
+  "戻り値": { "score": "先手側の得点" },
+  "エラー": { "std::invalid_argument": "定義外の結果名" }
+}
+*/
+[[nodiscard]] double game_score_for_black(std::string_view result);
+
+/*
+{
+  "責務": { "upset_rate": "番狂わせ（下位側の勝ち）の割合を求める" },
+  "引数": {
+    "upsets": "下位側が勝った対局数",
+    "decided_games": "勝敗が付いた対局数（引き分けは含めない）"
+  },
+  "戻り値": { "rate": "割合。勝敗が付いた対局が 0 件なら std::nullopt" },
+  "補足": ["どちらが下位かの判定（レーティング等）は呼び出し側が決める"]
+}
+*/
+[[nodiscard]] std::optional<double> upset_rate(std::uint64_t upsets, std::uint64_t decided_games) noexcept;
 
 } /* namespace kadoka::shogi::skill_check */

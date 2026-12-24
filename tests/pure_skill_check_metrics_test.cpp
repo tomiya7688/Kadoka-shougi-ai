@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cmath>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -147,6 +148,52 @@ void test_label_entropy() {
     assert(skewed.counts().at("a") == 3);
 }
 
+/*
+{
+  "責務": { "test_seed_spread_and_results": "複数 seed の得点の平均・標本分散、対局結果の得点化、番狂わせの割合を検証する（Issue #335 の Luck vs Skill）" },
+  "処理": [
+    "空・1 件では分散が無いことを確かめる",
+    "既知の値 1, 2, 3, 4 の平均 2.5 と標本分散 5/3 を確かめる",
+    "対局結果の得点と定義外の結果名の例外を確かめる",
+    "番狂わせの割合と勝敗なしの場合を確かめる"
+  ]
+}
+*/
+void test_seed_spread_and_results() {
+    const SeedSpread empty = summarize_seed_scores({});
+    assert(empty.count == 0);
+    assert(!empty.mean.has_value());
+    assert(!empty.variance.has_value());
+
+    const SeedSpread one = summarize_seed_scores({0.5});
+    assert(one.count == 1);
+    assert(near(*one.mean, 0.5));
+    assert(!one.variance.has_value());
+
+    const SeedSpread four = summarize_seed_scores({1.0, 2.0, 3.0, 4.0});
+    assert(four.count == 4);
+    assert(near(*four.mean, 2.5));
+    assert(near(*four.variance, 5.0 / 3.0));
+
+    const SeedSpread same = summarize_seed_scores({1.0, 1.0, 1.0});
+    assert(near(*same.variance, 0.0));
+
+    assert(near(game_score_for_black("black_win"), 1.0));
+    assert(near(game_score_for_black("draw"), 0.5));
+    assert(near(game_score_for_black("white_win"), 0.0));
+    bool thrown = false;
+    try {
+        (void)game_score_for_black("unknown");
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+
+    assert(near(*upset_rate(1, 4), 0.25));
+    assert(near(*upset_rate(0, 3), 0.0));
+    assert(!upset_rate(0, 0).has_value());
+}
+
 } /* namespace */
 
 int main() {
@@ -154,5 +201,6 @@ int main() {
     test_outcome_rates();
     test_metrics_aggregation();
     test_label_entropy();
+    test_seed_spread_and_results();
     return 0;
 }

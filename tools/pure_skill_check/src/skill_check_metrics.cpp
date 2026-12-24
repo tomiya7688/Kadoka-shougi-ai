@@ -5,8 +5,10 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kadoka::shogi::skill_check {
 
@@ -30,34 +32,34 @@ std::optional<double> ratio(std::uint64_t count, std::uint64_t total) noexcept {
 
 std::string_view failure_kind_name(FailureKind kind) noexcept {
     switch (kind) {
-        case FailureKind::BadLuckStreak:
-            return "BAD_LUCK_STREAK";
-        case FailureKind::SkillMisallocation:
-            return "SKILL_MISALLOCATION";
-        case FailureKind::CriticalWaste:
-            return "CRITICAL_WASTE";
-        case FailureKind::FumbleCatastrophe:
-            return "FUMBLE_CATASTROPHE";
-        case FailureKind::ToolDenialCollapse:
-            return "TOOL_DENIAL_COLLAPSE";
-        case FailureKind::Overrolling:
-            return "OVERROLLING";
-        case FailureKind::CheckSpam:
-            return "CHECK_SPAM";
-        case FailureKind::LuckDominatesSkill:
-            return "LUCK_DOMINATES_SKILL";
-        case FailureKind::SkillGrowthStagnation:
-            return "SKILL_GROWTH_STAGNATION";
-        case FailureKind::WrongCreditAssignment:
-            return "WRONG_CREDIT_ASSIGNMENT";
-        case FailureKind::DifficultyMisestimation:
-            return "DIFFICULTY_MISESTIMATION";
-        case FailureKind::ComputeSpikeCritical:
-            return "COMPUTE_SPIKE_CRITICAL";
-        case FailureKind::TimeManagementCheckFailure:
-            return "TIME_MANAGEMENT_CHECK_FAILURE";
-        case FailureKind::CharacterBuildOverfit:
-            return "CHARACTER_BUILD_OVERFIT";
+    case FailureKind::BadLuckStreak:
+        return "BAD_LUCK_STREAK";
+    case FailureKind::SkillMisallocation:
+        return "SKILL_MISALLOCATION";
+    case FailureKind::CriticalWaste:
+        return "CRITICAL_WASTE";
+    case FailureKind::FumbleCatastrophe:
+        return "FUMBLE_CATASTROPHE";
+    case FailureKind::ToolDenialCollapse:
+        return "TOOL_DENIAL_COLLAPSE";
+    case FailureKind::Overrolling:
+        return "OVERROLLING";
+    case FailureKind::CheckSpam:
+        return "CHECK_SPAM";
+    case FailureKind::LuckDominatesSkill:
+        return "LUCK_DOMINATES_SKILL";
+    case FailureKind::SkillGrowthStagnation:
+        return "SKILL_GROWTH_STAGNATION";
+    case FailureKind::WrongCreditAssignment:
+        return "WRONG_CREDIT_ASSIGNMENT";
+    case FailureKind::DifficultyMisestimation:
+        return "DIFFICULTY_MISESTIMATION";
+    case FailureKind::ComputeSpikeCritical:
+        return "COMPUTE_SPIKE_CRITICAL";
+    case FailureKind::TimeManagementCheckFailure:
+        return "TIME_MANAGEMENT_CHECK_FAILURE";
+    case FailureKind::CharacterBuildOverfit:
+        return "CHARACTER_BUILD_OVERFIT";
     }
     return "";
 }
@@ -80,18 +82,18 @@ std::optional<double> SkillOutcomeCounts::fumble_rate() const noexcept {
 
 void SkillOutcomeCounts::add(CheckOutcome outcome) noexcept {
     switch (outcome) {
-        case CheckOutcome::Success:
-            ++success;
-            return;
-        case CheckOutcome::Failure:
-            ++failure;
-            return;
-        case CheckOutcome::Critical:
-            ++critical;
-            return;
-        case CheckOutcome::Fumble:
-            ++fumble;
-            return;
+    case CheckOutcome::Success:
+        ++success;
+        return;
+    case CheckOutcome::Failure:
+        ++failure;
+        return;
+    case CheckOutcome::Critical:
+        ++critical;
+        return;
+    case CheckOutcome::Fumble:
+        ++fumble;
+        return;
     }
 }
 
@@ -153,6 +155,47 @@ std::optional<double> LabelDistribution::entropy_nats() const {
 
 const std::map<std::string, std::uint64_t>& LabelDistribution::counts() const noexcept {
     return counts_;
+}
+
+SeedSpread summarize_seed_scores(const std::vector<double>& scores) {
+    SeedSpread spread;
+    spread.count = scores.size();
+    if (scores.empty()) {
+        return spread;
+    }
+    double sum = 0.0;
+    for (const double score : scores) {
+        sum += score;
+    }
+    const double mean = sum / static_cast<double>(scores.size());
+    spread.mean = mean;
+    if (scores.size() < 2) {
+        return spread;
+    }
+    /* 二乗偏差を先に合計してから件数 - 1 で割る（標本分散）。 */
+    double squared = 0.0;
+    for (const double score : scores) {
+        squared += (score - mean) * (score - mean);
+    }
+    spread.variance = squared / static_cast<double>(scores.size() - 1);
+    return spread;
+}
+
+double game_score_for_black(std::string_view result) {
+    if (result == "black_win") {
+        return 1.0;
+    }
+    if (result == "draw") {
+        return 0.5;
+    }
+    if (result == "white_win") {
+        return 0.0;
+    }
+    throw std::invalid_argument("未知の対局結果です");
+}
+
+std::optional<double> upset_rate(std::uint64_t upsets, std::uint64_t decided_games) noexcept {
+    return ratio(upsets, decided_games);
 }
 
 } /* namespace kadoka::shogi::skill_check */

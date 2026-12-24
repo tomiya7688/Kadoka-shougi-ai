@@ -4,7 +4,7 @@
 
 - 目的: 将棋の合法手生成を使いながら、「何を考えるか」「どの探索機能を使うか」「最終的に指すか」を d100 の技能判定で決める探索器 `pure_skill_check_reasoner_v1` を提供する。
 - 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と対局ハーネスは実装済み（#335）。計測（区分別の率、1 手あたりの判定数、分布のエントロピー）の集計部品も実装済み（#335）。#323 の詳細表示、判定粒度、学習への接続は未実装（下の「未達」を参照）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連: Issue #335（本体）、#16（Merry Slime との関係）、#302・#317・#323（リーグと可視化）、[Engine 契約](../../engine/include/kadoka/engine.hpp)（コード）。
 - 適用範囲: `tools/pure_skill_check/` 配下の純粋ロジックと探索器、League 登録と対局ハーネス、`tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp`。対象外: 学習、可視化、盤外の UI。
 
@@ -69,6 +69,9 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 
 - `SkillCheckMetrics` は `record_check` で判定を技能別の区分件数（成功・失敗・致命・ファンブル）へ計上し、`record_move` で 1 手あたりの判定数を求める。
 - 率は件数が 0 のとき値を作らず `std::nullopt` を返す。成功率は Success と Critical を成功として数える（`CheckResult::succeeded` と同じ）。
+- `summarize_seed_scores` は複数 seed の得点（対局の 1・0.5・0 や計算量）から件数・平均・標本分散（件数 - 1 で割る）を求める。件数が 2 未満なら分散は求めない。
+- `game_score_for_black` は対局結果名（black_win・draw・white_win）を先手側の得点（1・0.5・0）へ変換する。定義外の結果名は `std::invalid_argument` にする。
+- `upset_rate` は、下位側が勝った対局数を勝敗の付いた対局数で割る。どちらが下位かは呼び出し側が決める。
 - `LabelDistribution` は、同一局面を複数 seed で回したときの思考経路（`format_thought_path` の文字列）や指し手の出現件数を数え、Shannon エントロピー（自然対数）を求める。1 種類だけなら 0 になる。
 - `FailureKind` は Issue の失敗の種類 14 件（BAD_LUCK_STREAK など）の語彙である。検出規則は対局結果の集計に依存するため未実装（依存: 対局評価）。
 
@@ -119,7 +122,7 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 | critical/fumble | 実装済み | `CheckOutcome`、`CheckRules` |
 | Knowledge State / Thought Path | 実装済み | `KnowledgeState`、`ThoughtStep`、`format_thought_path` |
 | skill growth/credit assignment | 実装済み（関数と記録。学習への接続は未実装） | `SkillCredit`、`leave_one_tool_out`、`apply_growth` |
-| Metrics（区分別の率、判定数、分布のエントロピー） | 実装済み（失敗の種類の自動検出は未実装） | `SkillCheckMetrics`、`LabelDistribution`、`FailureKind` |
+| Metrics（区分別の率、判定数、分布のエントロピー、seed 間の散らばり） | 実装済み（失敗の種類の自動検出は未実装） | `SkillCheckMetrics`、`LabelDistribution`、`FailureKind` |
 | compute/time integration | 実装済み | `ComputeLedger`、`time_limit` と `node_limit` の扱い |
 | deterministic seed replay | 実装済み | `DiceRoller::log`、テストで同 seed の一致を確認 |
 | cross-game skill mapping | 実装済み（対応表。ゲームは 3 種） | `SkillAdapter` と 3 つの対応表 |
@@ -134,7 +137,8 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 - 学習型の難易度推定（learned estimator、teacher-derived）: 未実装（依存: 学習。固定の難易度表だけを使う）。
 - 技能表の学習型（learned skills）と A/B 比較の自動実行: 未実装（依存: 学習と対局評価）。既存の設定フラグ（`gate_tools`、`gate_execution`、`critical_enabled`、`fumble_enabled`）で、固定条件の A/B は組める。
 - キャラクター構成の既定表（高探索・低戦術などの型）: 未実装（依存: 対局評価で構成の効果を測る手順）。
-- 対局結果の多様性（Rating の分散、upset 率、compute の分散）: 未実装（依存: 対局評価と #323）。計測の集計部品だけを提供する。
+- 対局結果の多様性（Rating の分散、upset 率、compute の分散）: 集計部品（`summarize_seed_scores`、`upset_rate`、`game_score_for_black`）は実装済み。対局結果から Rating の期待値と下位側の判定を求めて接続する処理は未実装（依存: 対局評価と #323）。
+- 破滅的敗北率（catastrophic loss rate）: 未実装（仕様不足）。「破滅的」と判定する手数や得点差の閾値が仕様に無いため、閾値を決めてから定義する。
 
 - #323 の詳細表示（技能シート、判定の分布、思考経路のタイムライン、同一局面の seed 探索）: 表示の実装は #323 の担当（依存先 #323、未実装）。対局ハーネスは結果と手数だけを残す。本探索器は `SkillCheckReport`（思考経路、判定、計算量、出目履歴）を出力するだけである。
 - 技能成長の学習への接続: 成長規則は関数として提供したが、対局結果から技能表を更新する処理はない（依存先 #335 の学習接続。専用 Issue 番号は未確定）。
