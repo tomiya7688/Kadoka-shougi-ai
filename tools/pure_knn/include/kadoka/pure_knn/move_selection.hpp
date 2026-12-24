@@ -65,7 +65,7 @@ struct SelectionResult {
     "評価値が有限でなければ拒否する",
     "同じ評価値は先に評価した手（候補列の番号が小さい手）を優先する",
     "1 手も評価できずに打ち切った時は先頭の合法手を fallback として返す",
-    "途中打ち切りで評価済みの手がある時は、その中で最大の評価値の手を返す（暫定。最後に評価完了した手との解釈の差は未確定、#480）"
+    "途中打ち切りで評価済みの手がある時は、最後に評価完了した合法手を返す（Issue #480 の完了条件「探索中断時は最後に評価完了した合法手を返す」に従う）"
   ],
   "引数": {
     "legal_moves": "Core が生成した合法手の候補列",
@@ -92,6 +92,9 @@ template <class Move, class Evaluate, class ShouldStop>
 
     SelectionResult result{};
     bool has_best = false;
+    // 途中打ち切り時に返す「最後に評価完了した手」の番号と評価値
+    std::size_t last_index = 0;
+    double last_value = 0.0;
     for (std::size_t i = 0; i < legal_moves.size(); ++i) {
         if (result.evaluated >= limits.max_evaluations || should_stop()) {
             result.interrupted = true;
@@ -102,6 +105,8 @@ template <class Move, class Evaluate, class ShouldStop>
             throw std::invalid_argument("評価値は有限な値が必要です");
         }
         ++result.evaluated;
+        last_index = i;
+        last_value = value;
         // 厳密な大小比較のみを使うため、同点では先に評価した（番号の小さい）手が残る
         if (!has_best || value > result.value) {
             has_best = true;
@@ -115,6 +120,10 @@ template <class Move, class Evaluate, class ShouldStop>
         result.index = 0;
         result.value = 0.0;
         result.fallback = true;
+    } else if (result.interrupted) {
+        // 途中打ち切りの時は最後に評価完了した合法手を返す（Issue #480 の完了条件）
+        result.index = last_index;
+        result.value = last_value;
     }
     return result;
 }

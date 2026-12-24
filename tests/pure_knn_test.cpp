@@ -400,6 +400,26 @@ void test_select_node_budget() {
 
 /*
 {
+  "責務": { "test_select_interrupt_returns_last_completed": "途中打ち切りでは最大値の手ではなく、最後に評価完了した手を返す" },
+  "処理": ["4 手の候補で上限 3 の時に、評価済みの最大値（番号 1）ではなく最後の評価完了の手（番号 2）を選ぶことを確認する"]
+}
+*/
+void test_select_interrupt_returns_last_completed() {
+    const std::vector<int> moves{0, 1, 2, 3};
+    const double values[] = {0.1, 0.9, 0.5, 1.0};
+    SelectionLimits limits{};
+    limits.max_evaluations = 3;
+    const SelectionResult result = select_best_move(
+        std::span<const int>(moves), [&values](const int& m) { return values[m]; }, [] { return false; }, limits);
+    assert(result.evaluated == 3);
+    assert(result.interrupted);
+    assert(!result.fallback);
+    assert(result.index == 2);
+    assert(near(result.value, 0.5));
+}
+
+/*
+{
   "責務": { "test_select_stop_request": "停止要求の後は評価済みの手から選び、打ち切りを記録する" },
   "処理": ["3 回目の確認で停止要求を返す場合に、2 手の評価の中から選ぶことを確認する"]
 }
@@ -495,6 +515,7 @@ int main() {
     test_select_ties_use_first_index();
     test_select_picks_max_value();
     test_select_node_budget();
+    test_select_interrupt_returns_last_completed();
     test_select_stop_request();
     test_select_immediate_stop_falls_back();
     test_select_rejects_invalid_input();
