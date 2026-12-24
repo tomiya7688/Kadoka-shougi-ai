@@ -331,7 +331,7 @@ void test_invalid_inputs_are_rejected() {
     assert(thrown);
 }
 
-} // namespace
+} /* namespace */
 
 int main() {
     test_default_config();

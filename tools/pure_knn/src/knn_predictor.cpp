@@ -175,7 +175,7 @@ bool candidate_precedes(const CandidateEntry& lhs, const CandidateEntry& rhs) {
     return lhs.index < rhs.index;
 }
 
-} // namespace
+} /* namespace */
 
 KnnPredictor::KnnPredictor(std::vector<KnnSample> samples, KnnConfig config)
     : config_(config), dimension_(0), samples_(std::move(samples)) {
