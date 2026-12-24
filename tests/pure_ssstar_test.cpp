@@ -1,11 +1,11 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/best/participant_registry.hpp"
+#include "kadoka/impasse.hpp"
 #include "kadoka/league/match_scheduler.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/pure_ssstar/pure_ssstar_engine.hpp"
 #include "kadoka/pure_ssstar/ssstar_core.hpp"
-#include "kadoka/impasse.hpp"
 #include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
@@ -25,8 +25,8 @@
 
 namespace {
 
-using kadoka::alpha_beta::MaterialEvaluator;
 using kadoka::alpha_beta::kMateScore;
+using kadoka::alpha_beta::MaterialEvaluator;
 using kadoka::pure_ssstar::NodeId;
 using kadoka::pure_ssstar::PureSsstarEngine;
 using kadoka::pure_ssstar::ShogiSsstarTree;
@@ -795,9 +795,9 @@ void test_fixed_trees_hand_values() {
          6,
          NodeId{1}},
         {"refutation",
-         {inner_node(true, {1, 2, 3}), inner_node(false, {4, 5}), inner_node(false, {6, 7}),
-          inner_node(false, {8, 9}), leaf_node(true, 10), leaf_node(true, 2), leaf_node(true, 1),
-          leaf_node(true, 1000), leaf_node(true, 4), leaf_node(true, 5)},
+         {inner_node(true, {1, 2, 3}), inner_node(false, {4, 5}), inner_node(false, {6, 7}), inner_node(false, {8, 9}),
+          leaf_node(true, 10), leaf_node(true, 2), leaf_node(true, 1), leaf_node(true, 1000), leaf_node(true, 4),
+          leaf_node(true, 5)},
          4,
          NodeId{3}},
         {"root_leaf", {leaf_node(true, -7)}, -7, std::nullopt},
@@ -894,6 +894,93 @@ void test_terminal_fixtures() {
     }
 }
 
+/*
+{
+  "責務": { "legal_move_of": "局面で合法な手のうち、USI が一致する手を返す（固定局面の手を検証する補助）" },
+  "引数": {
+    "position": "手を指す前の局面",
+    "move": "検証したい手（Move の構造体）"
+  },
+  "戻り値": { "手": "Core の合法手生成が返した同じ手" },
+  "処理": ["Core の合法手を列挙し、USI が一致する手を返す"],
+  "副作用": ["なし"],
+  "エラー": ["合法手に無ければ std::runtime_error"]
+}
+*/
+Move legal_move_of(const Position& position, const Move& move) {
+    const std::string usi = kadoka::shogi::move_to_usi(move);
+    for (const Move& legal : kadoka::shogi::generate_legal_moves(position)) {
+        if (kadoka::shogi::move_to_usi(legal) == usi) {
+            return legal;
+        }
+    }
+    throw std::runtime_error("fixture move must be legal: " + usi);
+}
+
+/*
+{
+  "責務": { "test_perpetual_check_fixture": "連続王手の反則で終わる固定局面で、SSS* の葉が反則側の負けの詰み点になることを確かめる" },
+  "処理": [
+    "黒の王手の循環を3回指した履歴を作る。履歴の末尾は白の手番の局面（根）で、白の1手で開始局面が4回目に現れる",
+    "Core の判定で、4回目の局面は BlackLosesPerpetualCheck になることを確かめる",
+    "深さ1の木で、その白の手の葉の値が根視点の詰み点（根側の勝ち、kMateScore - 1）になることを確かめる",
+    "Engine の深さ1の探索が同じ手を選び、評価値が kMateScore - 1 になることを確かめる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_perpetual_check_fixture() {
+    using kadoka::shogi::PieceType;
+    using kadoka::shogi::Square;
+    const auto move = [](Square from, Square to) { return Move{from, to, PieceType::None, false}; };
+    // Core の千日手の判定テスト（repetition_test）と同じ王手の循環。黒が4手ごとに王手を続ける
+    const Position start = Position::from_sfen("4k4/5R3/9/9/9/9/9/9/K8 b - 1");
+    std::vector<Position> history{start};
+    const Move cycle[] = {move(Square{4, 2}, Square{5, 2}), move(Square{5, 1}, Square{4, 1}),
+                          move(Square{5, 2}, Square{4, 2}), move(Square{4, 1}, Square{5, 1})};
+    for (int ply = 0; ply < 11; ++ply) {
+        const Position current = history.back();
+        history.push_back(current.after_move(legal_move_of(current, cycle[ply % 4])));
+    }
+    const Position root = history.back();
+    require(root.side_to_move() == Color::White, "perpetual fixture root must be white to move");
+    require(adjudicate_repetition_status(history) == RepetitionStatus::None,
+            "perpetual fixture root must not be a repetition yet");
+
+    // 根の白の手（4回目の開始局面を作る手）を求める
+    const Move repeating = legal_move_of(root, cycle[3]);
+    const std::string repeating_usi = kadoka::shogi::move_to_usi(repeating);
+    const MaterialEvaluator evaluator{};
+    kadoka::pure_ssstar::ShogiSsstarTree tree(history, root, 1, evaluator);
+    bool found = false;
+    for (const NodeId child : tree.children(tree.root())) {
+        const auto child_move = tree.move_of(child);
+        require(child_move.has_value(), "child must have a move");
+        if (kadoka::shogi::move_to_usi(*child_move) != repeating_usi) {
+            continue;
+        }
+        std::vector<Position> path = history;
+        path.push_back(root.after_move(*child_move));
+        require(adjudicate_repetition_status(path) == RepetitionStatus::BlackLosesPerpetualCheck,
+                "fourth occurrence must be black's perpetual check loss");
+        const auto value = tree.leaf_value(child);
+        require(value.has_value() && *value == kMateScore - 1,
+                "perpetual check foul by black must score the mate value for white at depth 1");
+        found = true;
+    }
+    require(found, "perpetual fixture must contain the repeating child");
+
+    PureSsstarEngine engine;
+    SearchLimits limits;
+    limits.depth_limit = 1u;
+    const kadoka::shogi::SearchResult result = engine.search(SearchRequest{root, limits, SearchHistoryView{history}});
+    require(result.action == EngineAction::Move, "perpetual fixture root must have a move");
+    require(kadoka::shogi::move_to_usi(result.best_move) == repeating_usi,
+            "engine must choose the perpetual check foul winning move at depth 1");
+    require(result.score_cp == kMateScore - 1, "engine must score the perpetual check foul as the mate value");
+}
+
 } // namespace
 
 int main() {
@@ -908,6 +995,7 @@ int main() {
         test_registry_entry();
         test_fixed_trees_hand_values();
         test_terminal_fixtures();
+        test_perpetual_check_fixture();
     } catch (const std::exception& error) {
         std::cerr << "pure_ssstar_test failed: " << error.what() << '\n';
         return 1;
