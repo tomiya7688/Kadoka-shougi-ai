@@ -1,6 +1,7 @@
 #include "kadoka/wec/worker_explainer_critic.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <map>
@@ -556,6 +557,32 @@ ClaimStatus aggregate_claim_status(const std::vector<ClaimCheck>& checks) {
             verified = true;
     }
     return verified ? ClaimStatus::Verified : ClaimStatus::Unverified;
+}
+
+/* {
+  "責務": "validate_explanation: Explanation の共通形の不整合を列挙する",
+  "処理": "信頼度の範囲、claim の識別子の空と重複、根拠を作れた説明の claim 不足を調べ、見つけた問題を文にして集める",
+  "引数": { "explanation": "検査する説明" },
+  "戻り値": "問題の文の列",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::vector<std::string> validate_explanation(const Explanation& explanation) {
+    std::vector<std::string> problems;
+    // 信頼度は自己申告だが、範囲外の値は比較の前提を壊すので拒否する。
+    if (!std::isfinite(explanation.confidence) || explanation.confidence < 0.0 || explanation.confidence > 1.0)
+        problems.push_back("confidence は 0 以上 1 以下の有限値であるべきです");
+    std::set<std::string> seen_ids;
+    for (const Claim& claim : explanation.claims) {
+        if (claim.id.empty())
+            problems.push_back("claim の識別子が空です");
+        else if (!seen_ids.insert(claim.id).second)
+            problems.push_back("claim の識別子が重複しています: " + claim.id);
+    }
+    // 根拠を作れたと申告しながら claim が無い説明は、検証すべき主張を持たない。
+    if (!explanation.cannot_justify && explanation.claims.empty())
+        problems.push_back("根拠を作れた説明には claim が1つ以上必要です");
+    return problems;
 }
 
 // ---- 反例記憶 ----

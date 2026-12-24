@@ -120,7 +120,7 @@ claim は種類（`ClaimKind`）ごとに、使う検証道具の並びが決ま
 | 完了条件 | 状態 | 実装場所 / テスト |
 | --- | --- | --- |
 | role contracts | 実装 | `WorkerPolicy`・`ExplainerPolicy`・`CriticPolicy` / テスト `kadoka_wec_test` |
-| explanation representation interface | 部分（契約のみ） | `Explanation`・`RepresentationKind`。各表現の生成と検証は未実装（依存: Core の局面表現、探索器） |
+| explanation representation interface | 部分（共通形の検査を実装） | `Explanation`・`RepresentationKind`・`validate_explanation`（信頼度の範囲、claim の識別子の空と重複、claim 不足を検出）/ テスト `validate_explanation`。各表現の生成と検証は未実装（依存: Core の局面表現、探索器） |
 | explanation vs move rejection | 実装 | `DebateController::decide`（突き返し先と失敗分類）/ テスト |
 | claim grounding/verification | 部分 | `tools_for`・`aggregate_claim_status`・必須 claim の強制。道具の実体（TacticalSolver など）は未実装（依存: Core、探索器、教師エンジン） |
 | adversarial training loop | 未実装（依存: 学習基盤、対局による評価） | 学習ループは無し。反例の保存先（`CounterexampleMemory`）のみ |
@@ -141,7 +141,7 @@ claim は種類（`ClaimKind`）ごとに、使う検証道具の並びが決ま
 
 ## 検証
 
-- `kadoka_wec_test`: 15件（説明と手の突き返しの区別、上限での停止、予算での fallback、反例の記憶と再利用、反例記憶の JSON Lines の往復と不正な行の拒否、言語だけの根拠の不採用、held-out の分離、JSON の escape など）。
+- `kadoka_wec_test`: 16件（説明の共通形の検査 `validate_explanation` を含む。説明と手の突き返しの区別、上限での停止、予算での fallback、反例の記憶と再利用、反例記憶の JSON Lines の往復と不正な行の拒否、言語だけの根拠の不採用、held-out の分離、JSON の escape など）。
 - `python3 tools/check_json_comments.py --files <変更ファイル>` で、変更したC++のJSON風コメントを検査します。
 
 ## 退けた案
