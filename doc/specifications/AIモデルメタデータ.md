@@ -87,7 +87,7 @@ metadataはモデルの識別、由来、要求環境、再現性、license、be
 | Othello | [`family-model-metadata.md`](https://github.com/tomiya7688/Kadoka-othello-AI/blob/main/doc/family-model-metadata.md)                                           | packageの`metadata.json`、共通validator                                                                                                                    | `manifest.json`からmetadataを参照。binary形式はゲーム固有 |
 | Tetris  | [`AIモデルメタデータ.md`](https://github.com/tomiya7688/kadoka_tetris_ai/blob/main/docs/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | [`family_metadata.json`](https://github.com/tomiya7688/kadoka_tetris_ai/blob/main/models/examples/family_metadata.json)、共通validator                    | Python設定と将来のC++ runtime形式から独立               |
 
-3 repoの仕様とvalidatorを照合し、必須項目、format identifier、対応game値が一致することを確認しています。Othello validatorは加えてbenchmark数値の有限性を検査します。
+3 repoの仕様とvalidatorを照合し、必須項目、format identifier、対応game値が一致することを確認しています（前回の照合の記録です。2026-12-24 の作業では、Othello と Tetris の repo に GitHub からアクセスできず、再照合していません）。Othello validatorは加えてbenchmark数値の有限性を検査します。
 
 ## 検証例
 
