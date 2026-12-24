@@ -1,13 +1,16 @@
 #undef NDEBUG
 #include "kadoka/movegen.hpp"
 #include "kadoka/successor/sf_gpi_engine.hpp"
+#include "kadoka/successor/sf_gpi_league.hpp"
 
 #include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cstdint>
 #include <span>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 using namespace kadoka::shogi;
 using namespace kadoka::shogi::successor;
@@ -277,6 +280,43 @@ int main() {
         assert(result.nodes == 0);
         assert(same_move(result.best_move, generate_legal_moves(position).front()));
         assert(result.info == "pure_successor_features_gpi stop=node_limit evaluated=0");
+    }
+
+    /*
+    {
+      "責務": "リーグ: 2 個体を Registry に登録し、先後交換を含む総当たりを headless 対局させ、不正手 0 と先後交換を確かめる（#552 の先後交換対局の最小単位）"
+    }
+    */
+    {
+        SuccessorFeatureGpiConfig second_config;
+        second_config.reward_weights = {1.0, 0.0, 0.0};
+        SuccessorFeatureGpiEngine first;
+        SuccessorFeatureGpiEngine second(second_config);
+        const std::vector<GpiLeagueEntrant> entrants{
+            {make_gpi_participant(), &first},
+            {make_gpi_participant(second_config), &second},
+        };
+        assert(entrants.front().participant.id.value != entrants.back().participant.id.value);
+        kadoka::shogi::runtime::MatchLimits limits;
+        limits.black_search.node_limit = 6;
+        limits.white_search.node_limit = 6;
+        limits.max_plies = 12;
+        const GpiLeagueRun run =
+            run_gpi_league(entrants, kadoka::league::SchedulerOptions{}, limits, Position::startpos());
+        assert(run.games.size() == 2);
+        assert(run.registry_text.find("pure_successor_features_gpi") != std::string::npos);
+        assert(run.games.front().black_id != run.games.back().black_id);
+        for (const GpiLeagueGameLog& game : run.games) {
+            assert(game.black_illegal == 0 && game.white_illegal == 0);
+            assert(game.plies > 0);
+        }
+        bool threw = false;
+        try {
+            (void)run_gpi_league({entrants.front()}, {}, limits, Position::startpos());
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        assert(threw);
     }
 
     return 0;

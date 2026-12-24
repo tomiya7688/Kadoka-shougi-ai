@@ -146,6 +146,14 @@ target_include_directories(kadoka_shogi_pure_successor_features_gpi
 
 target_link_libraries(kadoka_shogi_pure_successor_features_gpi PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_pure_successor_features_gpi_league: 成功特徴量 GPI 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #552）], 依存: [kadoka_shogi_pure_successor_features_gpi] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_successor_features_gpi_league tools/pure_successor_features_gpi/src/sf_gpi_league.cpp)
+set_target_properties(kadoka_shogi_pure_successor_features_gpi_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_successor_features_gpi_league PUBLIC kadoka_shogi_pure_successor_features_gpi
+                                                                             kadoka_shogi_runtime kadoka_shogi_best_manifest
+                                                                             kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_thompson_league: Thompson Sampling 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #488）], 依存: [kadoka_shogi_pure_thompson] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
 add_library(kadoka_shogi_pure_thompson_league tools/pure_thompson/src/thompson_league.cpp)
 set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1037,7 +1045,8 @@ if(BUILD_TESTING)
 
   # { 責務: [pure_successor_features_gpi_test: 特徴量・GPI の値・固定局面の選択・予算と中断の挙動を検証する（Issue #552）], 依存: [kadoka_shogi_pure_successor_features_gpi] }
   add_executable(pure_successor_features_gpi_test tests/pure_successor_features_gpi_test.cpp)
-  target_link_libraries(pure_successor_features_gpi_test PRIVATE kadoka_shogi_pure_successor_features_gpi)
+  target_link_libraries(pure_successor_features_gpi_test PRIVATE kadoka_shogi_pure_successor_features_gpi
+                                                    kadoka_shogi_pure_successor_features_gpi_league)
   add_test(NAME pure_successor_features_gpi_test COMMAND pure_successor_features_gpi_test)
   if(MSVC)
     target_compile_options(pure_successor_features_gpi_test PRIVATE /UNDEBUG)
