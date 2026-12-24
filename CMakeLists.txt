@@ -435,8 +435,10 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
-# { 責務: [kadoka_shogi_fuzzy_logic: membership・min/max演算・Mamdani/Sugeno推論を局面非依存の純粋関数として提供する（長老ピヨル #440 の核）], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_fuzzy_logic tools/fuzzy_logic/src/fuzzy_logic.cpp)
+# { 責務: [kadoka_shogi_fuzzy_logic: membership・min/max演算・Mamdani/Sugeno推論と特徴仕様（FeatureSpec）の正規化・先後視点変換を局面非依存の純粋関数として提供する（長老ピヨル #440 の核）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_fuzzy_logic
+            tools/fuzzy_logic/src/fuzzy_logic.cpp
+            tools/fuzzy_logic/src/feature_spec.cpp)
 
 target_include_directories(kadoka_shogi_fuzzy_logic
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzzy_logic/include)
@@ -446,6 +448,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_fuzzy_logic_test tests/fuzzy_logic_test.cpp)
   target_link_libraries(kadoka_fuzzy_logic_test PRIVATE kadoka_shogi_fuzzy_logic)
   add_test(NAME kadoka_fuzzy_logic_test COMMAND kadoka_fuzzy_logic_test)
+
+  # { 責務: [kadoka_fuzzy_feature_spec_test: 特徴仕様の検証、正規化の端点と切り詰め、欠損と0の区別、先後反転を検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_feature_spec_test tests/fuzzy_feature_spec_test.cpp)
+  target_link_libraries(kadoka_fuzzy_feature_spec_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_feature_spec_test COMMAND kadoka_fuzzy_feature_spec_test)
 endif()
 
 if(BUILD_TESTING)
