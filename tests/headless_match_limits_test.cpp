@@ -3,6 +3,8 @@
 
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -286,6 +288,113 @@ int main() {
         assert(result.outcome.reason == GameEndReason::PlyLimit);
         assert(result.accepted_moves.size() == 2);
         assert(!result.stopped_side.has_value());
+    }
+
+    {
+        // 既定値は従来どおり 512 手と再試行 3 回。不正手を出し続ける先手は 3 回で止まる。
+        const MatchLimits defaults;
+        assert(defaults.max_plies == std::optional<std::uint32_t>{512});
+        assert(defaults.max_engine_attempts_per_turn == std::optional<std::uint32_t>{3});
+        assert(defaults.automatic_impasse_rule == AutomaticImpasseRule::Jsa500Moves);
+
+        const Position initial = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+        ScriptedEngine black({Move{Square{5, 9}, Square{5, 5}, PieceType::None, false}});
+        ScriptedEngine white({legal_white_pawn()});
+
+        const MatchResult result = run_headless_match(black, white, initial, defaults);
+
+        assert(result.outcome.result == GameResult::Unresolved);
+        assert(result.outcome.reason == GameEndReason::EngineAttemptLimit);
+        assert(result.stopped_side == Color::Black);
+        assert(result.black_illegal_outputs == 3);
+        assert(black.calls() == 3);
+        assert(white.calls() == 0);
+        assert(result.accepted_moves.empty());
+    }
+
+    {
+        // 500 手規則は手数上限と独立。手数無制限でも、規則が有効なら 501 手目で持将棋になる。
+        const Position initial = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 500");
+        ScriptedEngine black({Move{Square{5, 9}, Square{4, 9}, PieceType::None, false}});
+        ScriptedEngine white({Move{Square{5, 1}, Square{4, 1}, PieceType::None, false}});
+
+        MatchLimits limits;
+        limits.max_plies = std::nullopt;
+        limits.max_engine_attempts_per_turn = std::nullopt;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.reason == GameEndReason::Impasse);
+        assert(result.outcome.result == GameResult::ReplayRequired);
+        assert(result.accepted_moves.size() == 1);
+        assert(black.calls() == 1);
+        assert(white.calls() == 0);
+    }
+
+    {
+        // 500 手規則を無効にし、手数を無制限にすると、501 手目以降も対局は続く（上限 2 手で止まる）。
+        const Position initial = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 500");
+        ScriptedEngine black({Move{Square{5, 9}, Square{4, 9}, PieceType::None, false}});
+        ScriptedEngine white({Move{Square{5, 1}, Square{4, 1}, PieceType::None, false}});
+
+        MatchLimits limits;
+        limits.max_plies = 2;
+        limits.automatic_impasse_rule = AutomaticImpasseRule::Disabled;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.reason == GameEndReason::PlyLimit);
+        assert(result.outcome.result == GameResult::Unresolved);
+        assert(result.accepted_moves.size() == 2);
+        assert(result.final_position.ply() == 502);
+        assert(black.calls() == 1);
+        assert(white.calls() == 1);
+    }
+
+    {
+        // 実効上限の記録。無制限は文字列 unlimited、0 は 0、停止要求は記録に含めない。
+        MatchLimits defaults;
+        const std::string default_text = describe_match_limits(defaults);
+        assert(default_text == "{\"schema\":\"match_limits.v1\",\"max_engine_attempts_per_turn\":3,"
+                               "\"max_plies\":512,\"automatic_impasse_rule\":\"jsa_500_moves\","
+                               "\"mutual_impasse_policy\":\"jsa_24_point\"}");
+
+        MatchLimits zero;
+        zero.max_plies = 0;
+        zero.max_engine_attempts_per_turn = 0;
+        assert(describe_match_limits(zero).find("\"max_plies\":0,") != std::string::npos);
+        assert(describe_match_limits(zero).find("\"max_engine_attempts_per_turn\":0,") != std::string::npos);
+
+        MatchLimits unlimited;
+        unlimited.max_plies = std::nullopt;
+        unlimited.max_engine_attempts_per_turn = std::nullopt;
+        assert(describe_match_limits(unlimited).find("\"max_plies\":\"unlimited\"") != std::string::npos);
+        assert(describe_match_limits(unlimited) != describe_match_limits(zero));
+
+        MatchLimits cancellable = defaults;
+        cancellable.cancel_requested = [] { return true; };
+        assert(describe_match_limits(cancellable) == default_text);
+
+        MatchLimits rule_off = defaults;
+        rule_off.automatic_impasse_rule = AutomaticImpasseRule::Disabled;
+        assert(describe_match_limits(rule_off).find("\"automatic_impasse_rule\":\"disabled\"") != std::string::npos);
+    }
+
+    {
+        // 識別子は同じ実効値なら同じ、違う実効値なら違う。形式は fnv1a64: と 16 桁の 16 進数。
+        const MatchLimits defaults;
+        const std::string hash = match_limits_hash(defaults);
+        assert(hash.size() == 8 + 16);
+        assert(hash.rfind("fnv1a64:", 0) == 0);
+        assert(hash == match_limits_hash(MatchLimits{}));
+
+        MatchLimits unlimited = defaults;
+        unlimited.max_plies = std::nullopt;
+        assert(match_limits_hash(unlimited) != hash);
+
+        MatchLimits rule_off = defaults;
+        rule_off.automatic_impasse_rule = AutomaticImpasseRule::Disabled;
+        assert(match_limits_hash(rule_off) != hash);
     }
 
     return 0;

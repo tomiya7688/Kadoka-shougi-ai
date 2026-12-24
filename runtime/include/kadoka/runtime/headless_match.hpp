@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace kadoka::shogi::runtime {
@@ -70,5 +71,31 @@ struct MatchResult {
 // Only accepted legal moves enter accepted_moves and advance final_position.
 [[nodiscard]] MatchResult run_headless_match(Engine& black_engine, Engine& white_engine,
                                              const Position& initial_position, const MatchLimits& limits = {});
+
+/* {
+  "責務": {"describe_match_limits": "対局の実効上限を、ログや棋譜に保存できる正規化文字列にする"},
+  "処理": [
+    "1: 手数上限と再試行上限は、無制限を文字列 unlimited、有限を整数で書く",
+    "2: 500手規則と合意持将棋の点数方針を、固定の英字名で書く",
+    "3: 停止要求（cancel_requested）と探索・時計の設定は含めない"
+  ],
+  "引数": {"limits": "記録する対局上限"},
+  "戻り値": {"text": "schema match_limits.v1 を含む JSON 風の正規化文字列"},
+  "副作用": [],
+  "エラー": {"std::invalid_argument": "未知の列挙値が渡された時"},
+  "補足": ["同じ実効値からは常に同じ文字列になる", "既定値（3回・512手）も明示的に書く"]
+} */
+[[nodiscard]] std::string describe_match_limits(const MatchLimits& limits);
+
+/* {
+  "責務": {"match_limits_hash": "describe_match_limits の結果から設定の識別子を作る"},
+  "処理": ["1: 正規化文字列の各バイトを FNV-1a 64bit で畳み込む", "2: fnv1a64: 接頭辞と16桁の16進数で返す"],
+  "引数": {"limits": "識別子を作る対局上限"},
+  "戻り値": {"hash": "fnv1a64:<16桁の16進数>"},
+  "副作用": [],
+  "エラー": {"std::invalid_argument": "未知の列挙値が渡された時"},
+  "補足": ["識別のための値であり、暗号学的な改ざん検出ではない", "正規化文字列も併せて保存する"]
+} */
+[[nodiscard]] std::string match_limits_hash(const MatchLimits& limits);
 
 } // namespace kadoka::shogi::runtime

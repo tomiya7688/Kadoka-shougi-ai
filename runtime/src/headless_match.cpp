@@ -8,6 +8,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace kadoka::shogi::runtime {
@@ -259,6 +261,93 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
     result.outcome = make_unresolved_outcome(GameEndReason::PlyLimit);
     result.stopped_side.reset();
     return result;
+}
+
+namespace {
+
+/* {
+  "責務": {"limit_text": "任意の上限を、無制限は unlimited、有限は十進数の文字列にする"},
+  "処理": ["1: 値が無ければ unlimited を返す", "2: 値があれば十進数で書く"],
+  "引数": {"value": "記録する上限（std::nullopt は無制限）"},
+  "戻り値": {"text": "JSON 風の値として使う文字列（引用符なし）"},
+  "副作用": [],
+  "エラー": {},
+  "補足": ["0 は無制限ではなく 0 と書く"]
+} */
+std::string limit_text(const std::optional<std::uint32_t>& value) {
+    if (!value.has_value()) {
+        return "\"unlimited\"";
+    }
+    return std::to_string(*value);
+}
+
+/* {
+  "責務": {"rule_name": "500手規則の種類を固定の英字名にする"},
+  "処理": ["1: 無効なら disabled を返す", "2: JSA 500手規則なら jsa_500_moves を返す"],
+  "引数": {"rule": "500手規則の種類"},
+  "戻り値": {"name": "記録用の英字名"},
+  "副作用": [],
+  "エラー": {"std::invalid_argument": "未知の列挙値の時"},
+  "補足": ["列挙値の追加時は記録名も追加し、既存の名前は変えない"]
+} */
+std::string rule_name(AutomaticImpasseRule rule) {
+    switch (rule) {
+    case AutomaticImpasseRule::Disabled:
+        return "disabled";
+    case AutomaticImpasseRule::Jsa500Moves:
+        return "jsa_500_moves";
+    }
+    throw std::invalid_argument("unknown AutomaticImpasseRule");
+}
+
+/* {
+  "責務": {"policy_name": "合意持将棋の点数方針を固定の英字名にする"},
+  "処理": ["1: 方針ごとに固定の英字名を返す"],
+  "引数": {"policy": "合意持将棋の点数方針"},
+  "戻り値": {"name": "記録用の英字名"},
+  "副作用": [],
+  "エラー": {"std::invalid_argument": "未知の列挙値の時"},
+  "補足": ["列挙値の追加時は記録名も追加し、既存の名前は変えない"]
+} */
+std::string policy_name(MutualImpassePolicy policy) {
+    switch (policy) {
+    case MutualImpassePolicy::Jsa24Point:
+        return "jsa_24_point";
+    case MutualImpassePolicy::Tournament27PointReplayTie:
+        return "tournament_27_point_replay_tie";
+    case MutualImpassePolicy::Tournament27PointWhiteWinsTie:
+        return "tournament_27_point_white_wins_tie";
+    }
+    throw std::invalid_argument("unknown MutualImpassePolicy");
+}
+
+} // namespace
+
+std::string describe_match_limits(const MatchLimits& limits) {
+    std::string text = "{\"schema\":\"match_limits.v1\"";
+    text += ",\"max_engine_attempts_per_turn\":" + limit_text(limits.max_engine_attempts_per_turn);
+    text += ",\"max_plies\":" + limit_text(limits.max_plies);
+    text += ",\"automatic_impasse_rule\":\"" + rule_name(limits.automatic_impasse_rule) + "\"";
+    text += ",\"mutual_impasse_policy\":\"" + policy_name(limits.mutual_impasse_policy) + "\"}";
+    return text;
+}
+
+std::string match_limits_hash(const MatchLimits& limits) {
+    // FNV-1a 64bit。設定の識別に使い、改ざん検出には使わない。
+    constexpr std::uint64_t kOffsetBasis = 14695981039346656037ULL;
+    constexpr std::uint64_t kPrime = 1099511628211ULL;
+    std::uint64_t hash = kOffsetBasis;
+    for (const char byte : describe_match_limits(limits)) {
+        hash ^= static_cast<std::uint8_t>(byte);
+        hash *= kPrime;
+    }
+
+    static constexpr char kDigits[] = "0123456789abcdef";
+    std::string hex(16, '0');
+    for (std::size_t i = 0; i < 16; ++i) {
+        hex[15 - i] = kDigits[(hash >> (4 * i)) & 0xFU];
+    }
+    return "fnv1a64:" + hex;
 }
 
 } // namespace kadoka::shogi::runtime

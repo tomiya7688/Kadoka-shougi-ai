@@ -26,6 +26,12 @@
 
 randomモードは残数を `n` とするFisher-Yates手順を降順で適用します。各indexは `threshold = (0 - n) % n` を使った棄却法でengine出力から一様に選び、棄却されなかった出力を `value % n` に変換します。シャッフル後は同じengineから出力順に1値ずつ取り出し、各matchのseedへ割り当てます。round_robinはシャッフルを省くため、異なるmode間で対局seedの一致は保証しません。
 
+## 対局上限の扱い（#548）
+
+`MatchConfig` は対局上限を持ちません。手数上限と再試行上限は、呼び出し側が `runtime::MatchLimits` として対局の実行時に渡します。公式リーグは両方を無制限にでき、データ生成とbenchmarkは有限値を明示して選びます。個別の AI が上限を上書きしてはいけません。
+
+接続の仮定: 共通の `LeagueConfig` は main にまだ無いため、今は設定型を追加していません。接続時は `LeagueConfig` から `MatchLimits` を作り、`describe_match_limits()` と `match_limits_hash()` の結果を各対局の記録に保存します。詳細は [Headless Match Runtime](../specifications/HEADLESS_MATCH_RUNTIME.ja.md) を参照してください。
+
 ## C++ API
 
 `tools/ai_league/include/kadoka/league/match_scheduler.hpp` が `ScheduleMode`、`SchedulerOptions`、`MatchConfig` と `create_schedule()` を提供します。入力Registryを変更せず、出力は値型のvectorとして返します。
