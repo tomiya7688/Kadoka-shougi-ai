@@ -77,6 +77,14 @@ python3 tools/league_dataset/export_games.py <games.jsonl>... \
 | `game_count`                                     | 書き出した局数                              |
 | `skipped_count`                                  | 対象外の行数                               |
 
+## 対局上限の記録（#548）
+
+データ生成リーグの対局上限は、`runtime::MatchLimits` の実効値で決まります。手数上限と再試行上限は、有限の値または無制限を明示して選びます。0 は無制限の意味にしません。
+
+- 対局ごとの実効値は `describe_match_limits()` の正規化文字列（`schema` は `match_limits.v1`）で、識別子は `match_limits_hash()`（`fnv1a64:` と16桁の16進数）で表します。
+- 手数上限で止まった局は `PlyLimit`、再試行上限で止まった局は `EngineAttemptLimit`、管理上の停止は `Cancelled` で、どれも未解決です。引き分けや負けとして数えません。
+- 上の記録を `manifest.json` へ入れる作業は、リーグ設定（共通の `LeagueConfig`）が main に入った後の後続です（#548）。現在の `games.jsonl` の4キーと `manifest.json` の表は変えていません。
+
 ## エラー条件
 
 | 条件                                       | 結果                          |
