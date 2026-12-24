@@ -438,7 +438,8 @@ target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kado
 # { 責務: [kadoka_shogi_fuzzy_logic: membership・min/max演算・Mamdani/Sugeno推論と特徴仕様（FeatureSpec）の正規化・先後視点変換を局面非依存の純粋関数として提供する（長老ピヨル #440 の核）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_fuzzy_logic
             tools/fuzzy_logic/src/fuzzy_logic.cpp
-            tools/fuzzy_logic/src/feature_spec.cpp)
+            tools/fuzzy_logic/src/feature_spec.cpp
+            tools/fuzzy_logic/src/firing_log.cpp)
 
 target_include_directories(kadoka_shogi_fuzzy_logic
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzzy_logic/include)
@@ -453,6 +454,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_fuzzy_feature_spec_test tests/fuzzy_feature_spec_test.cpp)
   target_link_libraries(kadoka_fuzzy_feature_spec_test PRIVATE kadoka_shogi_fuzzy_logic)
   add_test(NAME kadoka_fuzzy_feature_spec_test COMMAND kadoka_fuzzy_feature_spec_test)
+
+  # { 責務: [kadoka_fuzzy_firing_log_test: fallback名、発火規則の抽出、発火ログの決定的な整形と欠損・非発火の区別、ID のエスケープを検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_firing_log_test tests/fuzzy_firing_log_test.cpp)
+  target_link_libraries(kadoka_fuzzy_firing_log_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_firing_log_test COMMAND kadoka_fuzzy_firing_log_test)
 endif()
 
 if(BUILD_TESTING)

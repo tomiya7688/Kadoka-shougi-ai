@@ -32,18 +32,21 @@
 | `infer_sugeno` | 高速版の比較対象 | 発火度の加重平均 |
 | `FeatureSpec` | 特徴の名前・単位・範囲・先後差の区分・版 | 実装済み（`make_feature_spec`） |
 | 特徴の正規化・視点変換 | 範囲 [min,max] の線形正規化、後手番での先後差反転 | 実装済み（`normalize_feature`、`view_for_mover`） |
+| 発火ログ | 推論結果から発火規則・欠損・fallback理由を決定的な1行に整形する | 実装済み（`firing_log.hpp`、`fired_rules`・`format_firing_log`・`fallback_name`） |
 | 将棋の特徴抽出 | 局面から観測量を得る | 未達（#440。局面 API への接続が必要） |
 
 ## 推論結果の記録
 
 `InferenceResult` は値、`FallbackReason`、規則ごとの `RuleTrace` を持ちます。`RuleStatus` は `Fired`、`NotFired`、`MissingInput` のいずれかです。Mamdani型の重心は標本点による離散化の近似であり、固定局面の参照値として扱います。
 
+`format_firing_log` は trace から1行の決定的な文字列を作ります。形式は `{"value":..,"fallback":..,"fired":[{"id":..,"degree":..}],"missing_input":[..],"not_fired":[..]}` で、規則IDは JSON の文字列としてエスケープします。説明は、この発火ログから生成し、後付けしません。実装は `tools/fuzzy_logic/src/firing_log.cpp`、試験は `tests/fuzzy_firing_log_test.cpp`（`kadoka_fuzzy_firing_log_test`）です。
+
 ## 状態
 
 | 完了条件（Issue #440） | 状態 |
 | --- | --- |
 | ファジィ集合・推論器・数値境界テスト | 実装済み（`fuzzy_logic_test`） |
-| 将棋特徴抽出と初期規則集、発火ログ | 一部実装（特徴仕様・正規化・先後反転・欠損と0の区別）。局面からの抽出、初期規則集、発火ログは未達（#440。局面 API への接続が必要） |
+| 将棋特徴抽出と初期規則集、発火ログ | 一部実装（特徴仕様・正規化・先後反転・欠損と0の区別、発火ログの整形）。局面からの抽出と初期規則集は未達（#440。局面 API への接続と初期規則数の確定が必要） |
 | 1-plyとAlpha-Beta統合、同特徴baseline | 未達（#440。探索 Adapter が必要） |
 | membership/規則重み学習、知恵袋archive | 未達（#440。対局外の学習基盤が必要） |
 | 規則構造改善、独立評価、Champion管理 | 未達（#440） |
