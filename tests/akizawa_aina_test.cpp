@@ -1,12 +1,14 @@
 #include "kadoka/akizawa/akizawa_engine.hpp"
 #include "kadoka/akizawa/box_features.hpp"
 #include "kadoka/akizawa/decision_terms.hpp"
+#include "kadoka/akizawa/escape_graph.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/movegen.hpp"
 
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -209,6 +211,56 @@ void test_decision_terms() {
     expect(defender_lock_cost(negative) == 1, "negative DefenderLockCost terms must count as 0");
 }
 
+// {
+//   責務: [test_escape_graph: 逃走の graph の k手の升の数・層の幅・dead-end・準備数を固定の graph で検証する],
+//   処理: [1: 安全な升だけを通る到達数を確かめる] [2: Blocked 升の準備数を確かめる] [3: 範囲外の開始升と Closed 升の扱いを確かめる],
+//   引数: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗した時は std::runtime_error を送出する],
+//   戻り値: [なし]
+// }
+void test_escape_graph() {
+    using namespace kadoka::akizawa;
+    using Kind = EscapeNodeKind;
+
+    // 0(玉) - 1(Safe) - 3(Safe) と 0 - 2(Blocked) - 4(Safe) - 5(Safe) の graph
+    EscapeGraph graph;
+    graph.kinds = {Kind::Safe, Kind::Safe, Kind::Blocked, Kind::Safe, Kind::Safe, Kind::Safe};
+    graph.adjacency = {{1, 2}, {0, 3}, {0, 4}, {1}, {2, 5}, {4}};
+    graph.start = 0;
+
+    expect(k_step_escape_volume(graph, 1) == 1, "k=1 must count only the adjacent safe square");
+    expect(k_step_escape_volume(graph, 2) == 2, "k=2 must add the safe square two steps away");
+    expect(k_step_escape_volume(graph, 0) == 0, "k=0 must count nothing");
+    expect(bottleneck_width(graph, 2) == 1, "each layer has one safe square, so the width must be 1");
+    expect(bottleneck_width(graph, 0) == 0, "k below 1 must give width 0");
+    expect(!is_dead_end(graph, 2), "a graph with safe squares within k must not be a dead end");
+    expect(escape_preparation_cost(graph, 1) == std::optional<int>{0}, "a directly adjacent safe square must cost 0");
+
+    // 玉の隣が Blocked の1本道: 準備1手で Safe 升へ届く
+    EscapeGraph blocked;
+    blocked.kinds = {Kind::Safe, Kind::Blocked, Kind::Safe};
+    blocked.adjacency = {{1}, {0, 2}, {1}};
+    blocked.start = 0;
+    expect(k_step_escape_volume(blocked, 2) == 0, "a blocked square must not be counted or passed as an escape square");
+    expect(is_dead_end(blocked, 1), "no safe square within 1 step must be a dead end");
+    expect(escape_preparation_cost(blocked, 1) == std::nullopt, "one step cannot reach through the blocked square");
+    expect(escape_preparation_cost(blocked, 2) == std::optional<int>{1}, "one blocked square must cost 1 preparation");
+
+    // 出口が1層目で途切れる graph は bottleneck width 0
+    EscapeGraph dead;
+    dead.kinds = {Kind::Safe, Kind::Safe, Kind::Closed};
+    dead.adjacency = {{1, 2}, {0}, {0}};
+    dead.start = 0;
+    expect(bottleneck_width(dead, 2) == 0, "an empty layer must make the bottleneck width 0");
+
+    // 範囲外の開始升は何も数えない
+    EscapeGraph broken = graph;
+    broken.start = 99;
+    expect(k_step_escape_volume(broken, 2) == 0, "an out-of-range start must count nothing");
+    expect(escape_preparation_cost(broken, 2) == std::nullopt, "an out-of-range start must give no cost");
+}
+
 } // namespace
 
 int main() {
@@ -218,6 +270,7 @@ int main() {
         test_mate_and_options();
         test_registry();
         test_decision_terms();
+        test_escape_graph();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

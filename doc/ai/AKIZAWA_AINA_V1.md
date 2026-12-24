@@ -2,7 +2,7 @@
 
 - 目的: 箱入り娘の玉の局所的な安全性と、逃走自由度・攻撃資源・手数の代償を分けて評価する囲いの公式AIの v1 仕様を示します。
 - 状態: v1 実装（Issue #340）。完了条件は一部が達成、一部が未達です（後述の状態表）。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -89,7 +89,7 @@ v1 では `unboxing`・`escaped`・`reboxing`・`descendant` は作りません�
 | --- | --- | --- |
 | Box Territory | 達成（v1） | 箱の位置・守備駒・攻撃資源の数え方を実装。学習型の類似度は未実装 |
 | Box State | 達成（v1） | 1局面だけで決まる6状態を実装。履歴の状態は未実装 |
-| Escape Graph | 部分 | 合法手の玉の手数と2手以内の安全升の数。bottleneck width・dead-end 確率・escape preparation cost は未実装 |
+| Escape Graph | 部分 | 合法手の玉の手数と2手以内の安全升の数。graph 上の k手の安全升の数・bottleneck width・dead-end の判定・escape preparation cost は `escape_graph.hpp` の純粋関数として実装（盤面から graph を作る部分は #217 待ち）。dead-end 確率は未実装 |
 | Box Pressure Model | 部分 | 玉の8近傍の利きと2升以内の相手駒。攻撃方向・犠牲の推定・詰みの確率は未実装 |
 | Unboxing Decision | 部分 | 探索の評価で選ぶ。箱の中の玉を動かす手は説明に出す。UnboxValue の式は `unbox_value` として実装（項の値の求め方は仕様不足で未実装） |
 | Defender Mobility | 部分 | 合法手が無い守備駒の数。DefenderLockCost の式は `defender_lock_cost` として実装（4つの項の求め方は仕様不足で未実装） |
@@ -99,6 +99,24 @@ v1 では `unboxing`・`escaped`・`reboxing`・`descendant` は作りません�
 | Pure/Reference | 未達 | 4つの pure 参照（`pure_hakoiri_musume_book_v1` 等）は未作成。同じ予算の参照比較は未実施 |
 | #323 integration | 未達 | GUI（#323）が無いため表示の連携は未実装（外部依存） |
 | #339 castle specialist benchmark | 未達 | #339（炭素呼吸）の公式AIが本リポジトリに無いため比較できない（外部依存） |
+
+## 逃走 graph の純粋関数（依存なしの部品）
+
+盤面に依存しない部品として `escape_graph.hpp` を置きます。入力は呼び出し側が作る `EscapeGraph`（升の種類 `EscapeNodeKind`、隣接一覧、玉の升）です。
+
+- 升の種類: `Safe` は今いける安全な升、`Blocked` は1手の準備で開けられる一時的に塞がった升、`Closed` は開けられず通れない升。
+- `k_step_escape_volume(graph, k)`: 玉から Safe 升だけを通って k 手以内に届く升の数。開始升は数えず、Blocked 升は通らない。
+- `bottleneck_width(graph, k)`: 距離 1 から k までの各層の Safe 升の数の最小値。途中に空の層があれば 0。仮の定義（#340）。
+- `is_dead_end(graph, k)`: k 手以内の Safe 升が 0 なら true。
+- `escape_preparation_cost(graph, k)`: k 手以内に Safe 升へ届くまでに通る Blocked 升の最小数。準備手1回で1升開けると仮定する。届かなければ `std::nullopt`。
+
+既定の手数の上限は `kEscapeHorizonDefault = 2`（仮の値 #340）です。範囲外の開始升と k が 0 以下の時は、数えずに 0 または `std::nullopt` を返します。
+
+退けた案:
+- 層の幅を「最も狭い層」ではなく「全層の合計」で定義する案: 合計は逃走の出口が途切れたことを表せないため退けました。最小の層なら途切れが 0 として出ます。
+- Blocked 升を通れる Safe 升として数える案: 準備前に玉が動けない升を逃走升として数えると、硬いが詰みやすい局面を過大評価するため退けました。
+- 1手で複数升を開ける準備の費用: 手の組み合わせが増え、仕様も無いため退けました。1手1升の仮定にします（#340）。
+- dead-end の確率: 対局や学習の結果が必要なため、この部品では決定的な判定だけにします（#340 の未達）。
 
 ## 判断の式（純粋関数）
 
@@ -116,5 +134,5 @@ v1 では `unboxing`・`escaped`・`reboxing`・`descendant` は作りません�
 
 ## 検証
 
-- 単体テスト `kadoka_akizawa_aina_test` は、箱の状態（boxed・packing・open_room・outside）、守備駒の数、評価の上限、探索の合法性・決定性・予算切れの fallback・seed、詰みの局面、不正な設定、Registry 登録、判断の式（UnboxValue・DefenderLockCost）を確認します。
+- 単体テスト `kadoka_akizawa_aina_test` は、箱の状態（boxed・packing・open_room・outside）、守備駒の数、評価の上限、探索の合法性・決定性・予算切れの fallback・seed、詰みの局面、不正な設定、Registry 登録、判断の式（UnboxValue・DefenderLockCost）、逃走 graph の数え方（k手の升の数・層の幅・dead-end・準備数・範囲外の開始升）を確認します。
 - 仮の値は `#340` を同じ行に書いています。
