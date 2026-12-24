@@ -171,6 +171,36 @@ int main() {
     }
 
     {
+        // 不正・不完全な JSON は必ず PlayerObservationParseError になる。
+        assert_parse_error([&] { (void)parser.parse("{"); });
+        assert_parse_error([&] { (void)parser.parse(""); });
+        assert_parse_error([&] {
+            (void)parser.parse(R"({"schema":"kadoka.player_observation","version":"1"})");
+        });
+        assert_parse_error([&] {
+            (void)parser.parse(R"({
+                "schema":"kadoka.player_observation",
+                "version":1,
+                "board":{"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"},
+                "side_to_move":"black"
+            })");
+        });
+        assert_parse_error([&] {
+            (void)parser.parse(R"({
+                "schema":"kadoka.player_observation",
+                "version":1,
+                "board":{"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"},
+                "side_to_move":"black",
+                "clock":{
+                    "black":{"main_ms":-1,"byoyomi_ms":0,"increment_ms":0},
+                    "white":{"main_ms":0,"byoyomi_ms":0,"increment_ms":0},
+                    "per_move_limit_ms":null
+                }
+            })");
+        });
+    }
+
+    {
         ThrowingConverter converter;
         assert_parse_error([&] {
             parser.parse_into(serialize_player_observation(make_player_observation(Position::startpos())), converter);
