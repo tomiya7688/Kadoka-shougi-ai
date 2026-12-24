@@ -5,14 +5,20 @@
 区分（開始の種類・縄張りの段階）ごとの集計、fallback の使用率、gate の判定を行います。
 gate の閾値は `tune_gate_threshold` でリーグ結果から自動調整できる入口を持ちます。
 引き分けは対局数に数え、勝ち数には数えません（usi_match の summarize の 0.5 点とは別の集計です）。
+games.jsonl の対局番号に、番犬側の区分・fallback の数を結び付けるのは `records_from_league` です（区分の付け方は caller が決めます）。
+CLI の `main` は、通常学習と OpeningProvider-only の 2 組の games.jsonl と区分の JSONL から、合否の JSON を出します（#516）。
 """
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
+import json
 import math
+import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 RESULT_WIN = "win"
 RESULT_LOSS = "loss"
@@ -384,3 +390,172 @@ def supremacy_decision(
                 reasons.append(f"{baseline}・{zone} の Elo 差が 0 以下です（{delta}）")
     return SupremacyDecision(passed=not reasons, elo_deltas=deltas, reasons=tuple(reasons))
 
+
+# JSONL（1 行 1 つの JSON 辞書）を読む。空行は読み飛ばす。
+# {
+#   "責務": {"load_jsonl": "JSONL の各行を辞書として読む"},
+#   "引数": {"path": "読む JSONL のパス"},
+#   "戻り値": {"rows": "行ごとの辞書の列（行の順）"},
+#   "副作用": ["ファイルを読み取りで開く"],
+#   "エラー": {"ValueError": "行が JSON として読めない・辞書でない時（行番号を含む）", "OSError": "ファイルを開けない時"}
+# }
+def load_jsonl(path: Path) -> list[dict]:
+    rows: list[dict] = []
+    with Path(path).open(encoding="utf-8") as handle:
+        for number, line in enumerate(handle, start=1):
+            text = line.strip()
+            if not text:
+                continue
+            try:
+                row = json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path} の {number} 行目が JSON ではありません") from exc
+            if not isinstance(row, dict):
+                raise ValueError(f"{path} の {number} 行目は辞書が必要です")
+            rows.append(row)
+    return rows
+
+
+# 整数の項目を取り出す（bool は整数として受けない）。
+# {
+#   "責務": {"_int_field": "辞書から整数の項目を取り出し、型を検査する"},
+#   "引数": {"row": "検査する辞書", "key": "項目名", "label": "エラー文に使う行の説明"},
+#   "戻り値": {"value": "整数の値"},
+#   "エラー": {"ValueError": "項目が無い・整数でない時"}
+# }
+def _int_field(row: Mapping[str, object], key: str, label: str) -> int:
+    value = row.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError(f"{label} の {key} は整数が必要です")
+    return value
+
+
+# games.jsonl の対局と区分の行を結び付け、番犬側の 1 局ずつの記録にする。
+# {
+#   "責務": {"records_from_league": "対局番号で games と区分を結び付け、BenchmarkRecord の列を作る"},
+#   "処理": [
+#     "区分の対局番号が重複していないか検査する",
+#     "各対局に区分が 1 つあるか検査する（無い対局は落とす）",
+#     "区分が対局に無い（余り）なら落とす",
+#     "区分の項目（banken_is_a・arm・bucket・fallback_moves・moves）を検査し、record_from_game で記録にする"
+#   ],
+#   "引数": {
+#     "games": "games.jsonl の行（対局番号 game と result を含む辞書）",
+#     "annotations": "区分の行（game・banken_is_a・arm・bucket・fallback_moves・moves を含む辞書）"
+#   },
+#   "戻り値": {"records": "番犬側の 1 局ごとの記録（games の順）"},
+#   "副作用": ["なし"],
+#   "エラー": {"ValueError": "対局番号の重複・区分の欠け・余り・項目の型や範囲が不正な時"},
+#   "補足": ["区分の作り方（対局の走らせ方と fallback の数の集め方）は未実装で、#516 の残件です。前提は #202 の分割 7（USI 化）と #512 の専門モデルの学習済み成果物（main に無い）"]
+# }
+def records_from_league(games: Sequence[Mapping[str, object]], annotations: Sequence[Mapping[str, object]]) -> list[BenchmarkRecord]:
+    by_game: dict[int, Mapping[str, object]] = {}
+    for row in annotations:
+        number = _int_field(row, "game", "区分")
+        if number in by_game:
+            raise ValueError(f"区分の対局番号 {number} が重複しています")
+        by_game[number] = row
+    seen: set[int] = set()
+    records: list[BenchmarkRecord] = []
+    for game in games:
+        number = _int_field(game, "game", "対局")
+        if number in seen:
+            raise ValueError(f"対局番号 {number} が重複しています")
+        seen.add(number)
+        row = by_game.get(number)
+        if row is None:
+            raise ValueError(f"対局番号 {number} の区分がありません")
+        banken_is_a = row.get("banken_is_a")
+        if not isinstance(banken_is_a, bool):
+            raise ValueError(f"区分 {number} の banken_is_a は真偽値が必要です")
+        arm = row.get("arm")
+        bucket = row.get("bucket")
+        if not isinstance(arm, str) or not isinstance(bucket, str):
+            raise ValueError(f"区分 {number} の arm と bucket は文字列が必要です")
+        records.append(
+            record_from_game(
+                game,
+                banken_is_a=banken_is_a,
+                arm=arm,
+                bucket=bucket,
+                fallback_moves=_int_field(row, "fallback_moves", f"区分 {number}"),
+                moves=_int_field(row, "moves", f"区分 {number}"),
+            )
+        )
+    extra = sorted(set(by_game) - seen)
+    if extra:
+        raise ValueError(f"games に無い区分があります（対局番号 {extra[0]} など）")
+    return records
+
+
+# 専門モデル対 baseline の判定と、baseline ごとの集計を 1 つの辞書にまとめる。
+# {
+#   "責務": {"benchmark_report": "supremacy_decision と summarize_benchmark の結果を JSON にできる辞書にまとめる"},
+#   "処理": ["supremacy_decision で合否を求める", "baseline ごとに summarize_benchmark で集計する", "Elo 差の組を「baseline/領域」の文字列の鍵にする"],
+#   "引数": {
+#     "records_by_baseline": "baseline 名から、その相手との番犬側の記録の列",
+#     "thresholds": "gate の閾値",
+#     "core_margin": "CORE で必要な Elo 差"
+#   },
+#   "戻り値": {"report": "passed・reasons・elo_deltas・summary を持つ辞書"},
+#   "副作用": ["なし"],
+#   "エラー": {"ValueError": "supremacy_decision と同じ条件で不正な時"}
+# }
+def benchmark_report(
+    records_by_baseline: Mapping[str, Sequence[BenchmarkRecord]],
+    thresholds: GateThresholds,
+    core_margin: float = CORE_MARGIN_ELO,
+) -> dict[str, object]:
+    decision = supremacy_decision(records_by_baseline, thresholds, core_margin)
+    return {
+        "passed": decision.passed,
+        "reasons": list(decision.reasons),
+        "elo_deltas": {f"{baseline}/{zone}": delta for (baseline, zone), delta in decision.elo_deltas.items()},
+        "summary": {baseline: summarize_benchmark(records_by_baseline[baseline]) for baseline in BASELINES},
+    }
+
+
+# CLI の引数を解析して、2 組の games.jsonl と区分から合否の JSON を出す。
+# {
+#   "責務": {"main": "通常学習と OpeningProvider-only の比較を読み、gate の合否を JSON で出す"},
+#   "処理": [
+#     "引数を解析する（各 baseline の games と区分、閾値、core_margin、出力先）",
+#     "JSONL を読み、records_from_league で記録にする",
+#     "benchmark_report で判定し、JSON を標準出力（または --out）へ書く"
+#   ],
+#   "引数": {"argv": "コマンドライン引数（None なら sys.argv）"},
+#   "戻り値": {"code": "合格 0、不合格 1、入力や引数の誤り 2"},
+#   "副作用": ["--out が指定されたら、そのファイルへ JSON を書く"],
+#   "エラー": {"ValueError": "入力が不正（終了コード 2 で報告）", "OSError": "ファイルを開けない（終了コード 2 で報告）"}
+# }
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="番犬ヌーヌーの専門モデル対 baseline の比較（#516）")
+    for baseline in BASELINES:
+        flag = baseline.replace("_", "-")
+        parser.add_argument(f"--{flag}-games", dest=f"{baseline}_games", required=True, type=Path)
+        parser.add_argument(f"--{flag}-annotations", dest=f"{baseline}_annotations", required=True, type=Path)
+    parser.add_argument("--min-games", type=int, default=DEFAULT_MIN_GAMES)
+    parser.add_argument("--core-margin", type=float, default=CORE_MARGIN_ELO)
+    parser.add_argument("--out", type=Path, default=None)
+    args = parser.parse_args(argv)
+    try:
+        thresholds = GateThresholds(min_games=args.min_games)
+        records_by_baseline = {}
+        for baseline in BASELINES:
+            records_by_baseline[baseline] = records_from_league(
+                load_jsonl(getattr(args, f"{baseline}_games")),
+                load_jsonl(getattr(args, f"{baseline}_annotations")),
+            )
+        report = benchmark_report(records_by_baseline, thresholds, args.core_margin)
+    except (ValueError, OSError) as exc:
+        print(f"入力が不正です: {exc}", file=sys.stderr)
+        return 2
+    text = json.dumps(report, ensure_ascii=False, indent=2)
+    if args.out is not None:
+        args.out.write_text(text + "\n", encoding="utf-8")
+    print(text)
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

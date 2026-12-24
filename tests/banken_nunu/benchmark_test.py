@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -188,6 +192,124 @@ class SupremacyTest(unittest.TestCase):
         bad = both_baselines([rec("full", "CENTER", bm.RESULT_WIN)])
         with self.assertRaises(ValueError):
             bm.supremacy_decision(bad, self.thresholds)
+
+
+
+def annotation(game: int, banken_is_a: bool = True, bucket: str = "CORE", fallback: int = 0, moves: int = 10) -> dict:
+    return {"game": game, "banken_is_a": banken_is_a, "arm": "full", "bucket": bucket, "fallback_moves": fallback, "moves": moves}
+
+
+class LeagueJoinTest(unittest.TestCase):
+    def test_games_and_annotations_join_into_banken_records(self) -> None:
+        games = [{"game": 1, "result": "a_win"}, {"game": 2, "result": "b_win"}, {"game": 3, "result": "draw"}]
+        notes = [annotation(1, True, "CORE"), annotation(2, False, "FRINGE", fallback=3), annotation(3, True, "OUTSIDE")]
+        records = bm.records_from_league(games, notes)
+        self.assertEqual([r.result for r in records], ["win", "win", "draw"])
+        self.assertEqual([r.bucket for r in records], ["CORE", "FRINGE", "OUTSIDE"])
+        self.assertEqual(records[1].fallback_moves, 3)
+
+    def test_missing_annotation_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            bm.records_from_league([{"game": 1, "result": "a_win"}], [])
+
+    def test_extra_annotation_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            bm.records_from_league([], [annotation(5)])
+
+    def test_duplicate_game_or_annotation_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            bm.records_from_league([{"game": 1, "result": "a_win"}, {"game": 1, "result": "b_win"}], [annotation(1)])
+        with self.assertRaises(ValueError):
+            bm.records_from_league([{"game": 1, "result": "a_win"}], [annotation(1), annotation(1)])
+
+    def test_bad_annotation_fields_are_rejected(self) -> None:
+        games = [{"game": 1, "result": "a_win"}]
+        bad_rows = [
+            {**annotation(1), "fallback_moves": "1"},
+            {**annotation(1), "moves": True},
+            {**annotation(1), "banken_is_a": 1},
+            {**annotation(1), "bucket": ""},
+            {**annotation(1), "fallback_moves": 11, "moves": 10},
+        ]
+        for row in bad_rows:
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                bm.records_from_league(games, [row])
+
+    def test_unknown_result_symbol_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            bm.records_from_league([{"game": 1, "result": "x"}], [annotation(1)])
+
+
+class JsonlAndCliTest(unittest.TestCase):
+    def write_league(self, directory: Path, baseline: str, wins: dict[str, tuple[int, int]]) -> None:
+        # 各領域の勝ち数・負け数から games.jsonl と区分の JSONL を作る（対局番号は 1 から連番）。
+        games: list[dict] = []
+        notes: list[dict] = []
+        number = 0
+        for zone, (win_count, loss_count) in wins.items():
+            for result, count in (("a_win", win_count), ("b_win", loss_count)):
+                for _ in range(count):
+                    number += 1
+                    games.append({"game": number, "result": result})
+                    notes.append({"game": number, "banken_is_a": True, "arm": "full", "bucket": zone, "fallback_moves": 0, "moves": 10})
+        (directory / f"{baseline}_games.jsonl").write_text("\n".join(json.dumps(g) for g in games) + "\n", encoding="utf-8")
+        (directory / f"{baseline}_annotations.jsonl").write_text("\n".join(json.dumps(n) for n in notes) + "\n", encoding="utf-8")
+
+    def argv(self, directory: Path) -> list[str]:
+        args: list[str] = []
+        for baseline in bm.BASELINES:
+            flag = baseline.replace("_", "-")
+            args += [f"--{flag}-games", str(directory / f"{baseline}_games.jsonl"), f"--{flag}-annotations", str(directory / f"{baseline}_annotations.jsonl")]
+        return args
+
+    def run_main(self, args: list[str]) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = bm.main(args)
+        return code, out.getvalue()
+
+    def test_load_jsonl_skips_blank_lines_and_reports_bad_line(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ok.jsonl"
+            path.write_text('{"game": 1}\n\n{"game": 2}\n', encoding="utf-8")
+            self.assertEqual([row["game"] for row in bm.load_jsonl(path)], [1, 2])
+            path.write_text('{"game": 1}\n[1]\n', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bm.load_jsonl(path)
+            path.write_text('{"game": \n', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bm.load_jsonl(path)
+
+    def test_cli_passes_and_writes_report(self) -> None:
+        winning = {"CORE": (15, 5), "FRINGE": (12, 8), "OUTSIDE": (12, 8)}
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for baseline in bm.BASELINES:
+                self.write_league(directory, baseline, winning)
+            out_path = directory / "report.json"
+            code, _ = self.run_main(self.argv(directory) + ["--out", str(out_path)])
+            self.assertEqual(code, 0)
+            report = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertTrue(report["passed"])
+            self.assertGreater(report["elo_deltas"]["normal_learning/CORE"], 20.0)
+            # 3 領域の勝ち数は 15 + 12 + 12 = 39、対局数は 20 × 3 = 60
+            self.assertEqual(report["summary"]["opening_provider_only"]["overall"], [39, 60])
+
+    def test_cli_fails_with_exit_one_when_core_loses(self) -> None:
+        losing = {"CORE": (5, 15), "FRINGE": (12, 8), "OUTSIDE": (12, 8)}
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for baseline in bm.BASELINES:
+                self.write_league(directory, baseline, losing)
+            code, out = self.run_main(self.argv(directory))
+            self.assertEqual(code, 1)
+            self.assertFalse(json.loads(out)["passed"])
+
+    def test_cli_reports_bad_input_with_exit_two(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            code, _ = self.run_main(self.argv(directory))
+            self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":
