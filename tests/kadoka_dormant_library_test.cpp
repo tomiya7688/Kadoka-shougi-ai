@@ -1,0 +1,283 @@
+#include "kadoka/dormant/dormant_library.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+using kadoka::dormant::DormantConfig;
+using kadoka::dormant::DormantLibrary;
+using kadoka::dormant::ReplayReservoir;
+using kadoka::dormant::Sample;
+
+/*
+{
+  "責務": { "check": "条件が偽ならテストを失敗させる" },
+  "処理": ["条件が偽なら std::runtime_error を投げる"],
+  "引数": {
+    "condition": "検証条件",
+    "message": "失敗理由"
+  },
+  "戻り値": {}
+}
+*/
+void check(const bool condition, const char* message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+/*
+{
+  "責務": { "expect_invalid": "処理が std::invalid_argument を投げることを検証する" },
+  "処理": ["関数を呼び、invalid_argument が出なければ失敗させる"],
+  "引数": {
+    "action": "検証する処理",
+    "message": "失敗理由"
+  },
+  "戻り値": {}
+}
+*/
+template <typename Action> void expect_invalid(Action action, const char* message) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+    throw std::runtime_error(message);
+}
+
+/*
+{
+  "責務": { "make_samples": "y = 2x0 - x1 + 0.5 の決定的な学習例を作る" },
+  "処理": ["[-1,1] の格子点を用いて、指定の世代の例を count 件作る。先頭2成分だけを教師値に使う"],
+  "引数": {
+    "count": "件数",
+    "generation": "所属世代",
+    "scale": "教師値の倍率（世代ごとに異なる関数を作るため）",
+    "dimension": "特徴量の次元。2 以上"
+  },
+  "戻り値": { "samples": "学習例の列" }
+}
+*/
+std::vector<Sample> make_samples(std::size_t count, std::uint32_t generation, double scale, std::size_t dimension = 2) {
+    std::vector<Sample> samples;
+    for (std::size_t k = 0; k < count; ++k) {
+        Sample sample;
+        for (std::size_t j = 0; j < dimension; ++j) {
+            sample.features.push_back(-1.0 + 2.0 * static_cast<double>((k * (j + 3)) % 17) / 16.0);
+        }
+        const double x0 = sample.features[0];
+        const double x1 = sample.features[1];
+        sample.target = scale * (2.0 * x0 - x1 + 0.5);
+        sample.generation = generation;
+        samples.push_back(sample);
+    }
+    return samples;
+}
+
+/*
+{
+  "責務": { "test_reservoir": "標本庫の容量・件数・再現性を検証する" },
+  "処理": [
+    "容量 0 は拒否する",
+    "100件を入れても保持は容量までで、件数は100になる",
+    "同じ seed と同じ入力順なら同じ標本が残る"
+  ],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_reservoir() {
+    expect_invalid([] { ReplayReservoir bad(0, 1); }, "容量 0 を拒否しない");
+
+    const auto fill = [](std::uint64_t seed) {
+        ReplayReservoir reservoir(4, seed);
+        for (std::size_t k = 0; k < 100; ++k) {
+            Sample sample;
+            sample.features = {static_cast<double>(k)};
+            sample.target = static_cast<double>(k);
+            sample.generation = 1;
+            reservoir.offer(sample);
+        }
+        return reservoir;
+    };
+    const ReplayReservoir first = fill(7);
+    const ReplayReservoir second = fill(7);
+    check(first.samples().size() == 4, "保持件数が容量と一致しない");
+    check(first.seen() == 100, "offer 件数が一致しない");
+    check(first.capacity() == 4, "容量が一致しない");
+    for (std::size_t i = 0; i < first.samples().size(); ++i) {
+        check(first.samples()[i].target == second.samples()[i].target, "同じ seed で標本が再現しない");
+    }
+}
+
+/*
+{
+  "責務": { "test_config_validation": "設定の範囲外の値を拒否する" },
+  "処理": ["次元 0、学習率 0、負の蒸留重み、epochs 0 を拒否する"],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_config_validation() {
+    DormantConfig config;
+    config.dimension = 0;
+    expect_invalid([&] { DormantLibrary library(config); }, "次元 0 を拒否しない");
+
+    config = DormantConfig{};
+    config.learning_rate = 0.0;
+    expect_invalid([&] { DormantLibrary library(config); }, "学習率 0 を拒否しない");
+
+    config = DormantConfig{};
+    config.distill_weight = -1.0;
+    expect_invalid([&] { DormantLibrary library(config); }, "負の蒸留重みを拒否しない");
+
+    config = DormantConfig{};
+    config.epochs = 0;
+    expect_invalid([&] { DormantLibrary library(config); }, "epochs 0 を拒否しない");
+}
+
+/*
+{
+  "責務": { "test_learning": "新世代の学習で教師への誤差が減ることを検証する" },
+  "処理": ["学習前後で同じ学習例の平均二乗誤差を比べ、大きく減ることを確かめる"],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_learning() {
+    DormantConfig config;
+    config.dimension = 2;
+    config.learning_rate = 0.05;
+    config.epochs = 20;
+    config.distill_weight = 0.0;
+    DormantLibrary library(config);
+    const std::vector<Sample> data = make_samples(200, 1, 1.0);
+    library.begin_generation(1, 0);
+    const double before = library.mse(data);
+    library.train_generation(data);
+    const double after = library.mse(data);
+    check(after < before * 0.1, "学習で誤差が十分に減らない");
+    check(library.replay_size() == data.size(), "学習後の標本庫の件数が一致しない");
+    library.end_generation();
+    check(library.replay_size() == data.size(), "凍結後に標本庫の件数が変わった");
+}
+
+/*
+{
+  "責務": { "test_isolation": "凍結した世代の所有重みが、以後の学習で変わらないことを検証する" },
+  "処理": [
+    "世代1が重み2つを所有し、凍結する",
+    "世代2は未所有の重みだけを所有して学習する",
+    "世代1の所有重みと切片以外の値は、世代2の学習で変化しない"
+  ],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_isolation() {
+    DormantConfig config;
+    config.dimension = 6;
+    config.learning_rate = 0.05;
+    config.epochs = 5;
+    DormantLibrary library(config);
+
+    library.begin_generation(1, 2);
+    check(library.owner(0) == 1 && library.owner(1) == 1, "世代1の所有が一致しない");
+    library.train_generation(make_samples(50, 1, 1.0, 6));
+    library.end_generation();
+    const std::vector<double> frozen = library.weights();
+
+    expect_invalid([&] { library.begin_generation(2, 5); }, "未所有数を超える割り当てを拒否しない");
+    library.begin_generation(2, 4);
+    check(library.owner(2) == 2 && library.owner(5) == 2, "世代2の所有が一致しない");
+    library.train_generation(make_samples(50, 2, -1.0, 6));
+    library.end_generation();
+
+    const std::vector<double> after = library.weights();
+    check(after[0] == frozen[0] && after[1] == frozen[1], "凍結した世代1の重みが変化した");
+}
+
+/*
+{
+  "責務": { "test_distillation_reduces_forgetting": "蒸留項がある場合、共有重みでも旧世代の忘却が小さいことを検証する" },
+  "処理": [
+    "世代1と世代2の教師を異なる倍率で作り、共有重み（所有なし）で学習する",
+    "蒸留の重み 0 と 2 で、世代1 holdout の忘却量を比べる"
+  ],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_distillation_reduces_forgetting() {
+    const auto run = [](double distill_weight) {
+        DormantConfig config;
+        config.dimension = 2;
+        config.learning_rate = 0.05;
+        config.epochs = 10;
+        config.replay_batch_size = 8;
+        config.distill_weight = distill_weight;
+        DormantLibrary library(config);
+        const std::vector<Sample> old_data = make_samples(120, 1, 1.0);
+        const std::vector<Sample> holdout = make_samples(60, 1, 1.0);
+        library.begin_generation(1, 0);
+        library.train_generation(old_data);
+        library.end_generation();
+        const double before = library.mse(holdout);
+        library.begin_generation(2, 0);
+        library.train_generation(make_samples(120, 2, -1.0));
+        library.end_generation();
+        return kadoka::dormant::forgetting_amount(before, library.mse(holdout));
+    };
+    const double without = run(0.0);
+    const double with = run(2.0);
+    check(with < without, "蒸留ありの忘却量が蒸留なしより小さくない");
+}
+
+/*
+{
+  "責務": { "test_invalid_usage": "状態の順序違い・次元違い・不正な値を拒否する" },
+  "処理": [
+    "学習中でない世代への学習・凍結を拒否する",
+    "世代の二重開始、番号の逆行、世代不一致の学習例を拒否する",
+    "次元違い、空データの mse、負の誤差の忘却量を拒否する"
+  ],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_invalid_usage() {
+    DormantConfig config;
+    config.dimension = 2;
+    DormantLibrary library(config);
+    const std::vector<Sample> data = make_samples(4, 1, 1.0);
+    expect_invalid([&] { library.train_generation(data); }, "学習中でないのに学習できる");
+    expect_invalid([&] { library.end_generation(); }, "学習中でないのに凍結できる");
+    expect_invalid([&] { library.begin_generation(0, 0); }, "世代 0 を拒否しない");
+    library.begin_generation(1, 0);
+    expect_invalid([&] { library.begin_generation(2, 0); }, "学習中の二重開始を拒否しない");
+    expect_invalid([&] { library.train_generation(make_samples(2, 3, 1.0)); }, "世代不一致を拒否しない");
+    expect_invalid([&] { (void)library.predict({1.0}); }, "次元違いの予測を拒否しない");
+    expect_invalid([&] { (void)library.mse({}); }, "空データの mse を拒否しない");
+    expect_invalid([] { (void)kadoka::dormant::forgetting_amount(-1.0, 0.0); }, "負の誤差を拒否しない");
+    library.end_generation();
+    expect_invalid([&] { library.begin_generation(1, 0); }, "凍結済みの番号の再利用を拒否しない");
+}
+
+int main() {
+    try {
+        test_reservoir();
+        test_config_validation();
+        test_learning();
+        test_isolation();
+        test_distillation_reduces_forgetting();
+        test_invalid_usage();
+    } catch (const std::exception& error) {
+        std::cerr << "kadoka_dormant_library_test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "kadoka_dormant_library_test passed\n";
+    return 0;
+}

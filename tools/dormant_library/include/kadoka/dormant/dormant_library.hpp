@@ -1,0 +1,285 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace kadoka::dormant {
+
+/*
+{
+  "責務": { "Sample": "1件の学習例（特徴量・教師値・所属世代）を表す" },
+  "フィールド": {
+    "features": "特徴量。長さは DormantLibrary の次元と一致する",
+    "target": "教師値（有限な実数）",
+    "generation": "この例を集めた世代番号（1以上）"
+  },
+  "補足": ["値として扱い、所有権は持たない"]
+}
+*/
+struct Sample {
+    std::vector<double> features;
+    double target = 0.0;
+    std::uint32_t generation = 0;
+};
+
+/*
+{
+  "責務": { "ReplayReservoir": "1世代ぶんの再生用標本を、Algorithm R による一様抽出で容量内に保つ" },
+  "処理": [
+    "容量未満の間は全例を保持する",
+    "容量に達した後は n 件目の例を確率 capacity/n で保持し、一様に選んだ枠と置き換える",
+    "乱数は splitmix64 を使い、同じ seed と同じ入力順なら同じ標本を残す"
+  ],
+  "フィールド": {
+    "capacity_": "保持する最大件数（1以上）",
+    "seen_": "offer された件数の総数",
+    "samples_": "保持中の標本",
+    "state_": "splitmix64 の内部状態"
+  },
+  "補足": ["乱数は標準ライブラリの分布を使わず、処理系によらず同じ結果になるようにする"]
+}
+*/
+class ReplayReservoir {
+  public:
+    /*
+    {
+      "責務": { "ReplayReservoir": "容量と乱数 seed を受けて空の標本庫を作る" },
+      "引数": {
+        "capacity": "保持する最大件数。0 は不可",
+        "seed": "乱数の種"
+      },
+      "エラー": { "std::invalid_argument": "capacity が 0 の場合" }
+    }
+    */
+    ReplayReservoir(std::size_t capacity, std::uint64_t seed);
+
+    /*
+    {
+      "責務": { "offer": "1件の学習例を標本庫へ入れるかを一様抽出で決める" },
+      "処理": [
+        "保持件数が容量未満なら末尾へ追加する",
+        "そうでなければ一様乱数 j を 0 以上 seen 未満で引き、j が容量未満なら枠 j を置き換える"
+      ],
+      "引数": { "sample": "入れる学習例。特徴量は有限値であること" },
+      "副作用": { "状態": "seen と標本庫と乱数の内部状態を更新する" }
+    }
+    */
+    void offer(const Sample& sample);
+
+    /*
+    {
+      "責務": { "samples": "保持中の標本を読み取り専用で返す" },
+      "戻り値": { "samples": "保持中の標本の参照。offer で無効になる" }
+    }
+    */
+    [[nodiscard]] const std::vector<Sample>& samples() const noexcept;
+
+    /*
+    {
+      "責務": { "seen": "offer された件数の総数を返す" },
+      "戻り値": { "seen": "offer 件数。容量を超えることがある" }
+    }
+    */
+    [[nodiscard]] std::size_t seen() const noexcept;
+
+    /*
+    {
+      "責務": { "capacity": "保持できる最大件数を返す" },
+      "戻り値": { "capacity": "容量" }
+    }
+    */
+    [[nodiscard]] std::size_t capacity() const noexcept;
+
+  private:
+    std::size_t capacity_;
+    std::size_t seen_ = 0;
+    std::vector<Sample> samples_;
+    std::uint64_t state_;
+};
+
+/*
+{
+  "責務": { "DormantConfig": "冬眠する図書館 v1 の学習の既定値を保持する（値の根拠は設計書 DORMANT_LIBRARY_CL_V1 の「既定値」）" },
+  "フィールド": {
+    "dimension": "特徴量の次元。1以上",
+    "replay_capacity_per_generation": "世代ごとの再生標本の容量。既定 256",
+    "replay_batch_size": "新しい1例ごとに混ぜる再生標本の件数。既定 8",
+    "learning_rate": "確率的勾配降下の学習率。既定 0.01",
+    "distill_weight": "蒸留項の重み λ。0 なら蒸留なし。既定 0.5",
+    "epochs": "新世代データの走査回数。既定 5",
+    "seed": "再生標本の乱数の種。既定 1"
+  },
+  "補足": ["設定と一緒に記録すれば、同じ設定と入力から同じ重みが再現する"]
+}
+*/
+struct DormantConfig {
+    std::size_t dimension = 1;
+    std::size_t replay_capacity_per_generation = 256;
+    std::size_t replay_batch_size = 8;
+    double learning_rate = 0.01;
+    double distill_weight = 0.5;
+    std::size_t epochs = 5;
+    std::uint64_t seed = 1;
+};
+
+/*
+{
+  "責務": { "DormantLibrary": "世代ごとに重みの一部を所有させ、凍結した世代を再生と蒸留で守りながら新世代を学習する線形モデル" },
+  "処理": [
+    "begin_generation で未所有の重みを指定数だけ新世代へ割り当て、直前の重みを蒸留の教師として保存する",
+    "train_generation で新例ごとに、新例の二乗誤差と再生標本への誤差・蒸留項の勾配で更新する",
+    "end_generation で新世代を凍結し、以後その所有重みは更新しない",
+    "凍結世代の標本庫は再生に使い続ける"
+  ],
+  "フィールド": {
+    "config_": "学習の既定値",
+    "weights_": "次元ぶんの重みと末尾の切片",
+    "owner_": "各パラメータの所有世代。0 は未所有（共有）",
+    "teacher_": "begin_generation 時点の重みの写し（蒸留の教師）",
+    "current_": "学習中の世代。0 は学習中でない",
+    "frozen_": "凍結済みの世代番号の一覧",
+    "reservoirs_": "世代ごとの再生標本庫",
+    "replay_cursor_": "再生標本を巡回する位置"
+  },
+  "補足": [
+    "予測は線形（重み・特徴量の内積と切片）で、対局中は呼び出し側が重みを更新しない限り変わらない",
+    "凍結した世代の重みは、以後どの世代の学習でも変化しない"
+  ]
+}
+*/
+class DormantLibrary {
+  public:
+    /*
+    {
+      "責務": { "DormantLibrary": "設定を検証して空のライブラリを作る" },
+      "引数": { "config": "学習の既定値。dimension などは 1 以上であること" },
+      "エラー": { "std::invalid_argument": "次元・容量・バッチ・学習率・λ・epochs が範囲外、または有限でない場合" }
+    }
+    */
+    explicit DormantLibrary(DormantConfig config);
+
+    /*
+    {
+      "責務": { "predict": "特徴量から線形予測値を返す" },
+      "処理": ["重みと特徴量の内積に切片を加える"],
+      "引数": { "features": "特徴量。長さは次元と一致し、有限値であること" },
+      "戻り値": { "value": "予測値" },
+      "エラー": { "std::invalid_argument": "長さが次元と違う、または有限でない場合" }
+    }
+    */
+    [[nodiscard]] double predict(const std::vector<double>& features) const;
+
+    /*
+    {
+      "責務": { "begin_generation": "新世代を開始し、未所有の重みを指定数だけ割り当てる" },
+      "処理": [
+        "世代番号が 1 以上で、直前に開始した世代より大きく、凍結済みでないことを確かめる",
+        "学習中の世代が無いことを確かめる",
+        "未所有の重みを添字の小さい順に claim_count 個選んで新世代の所有にする",
+        "現在の重みを教師として保存し、新世代の標本庫を作る"
+      ],
+      "引数": {
+        "generation": "新世代の番号",
+        "claim_count": "割り当てる重みの数。切片を除く未所有の重みの数以下であること"
+      },
+      "副作用": { "状態": "所有・教師・学習中の世代・標本庫を更新する" },
+      "エラー": { "std::invalid_argument": "番号が不正、学習中の世代がある、または割り当て数が未所有数を超える場合" }
+    }
+    */
+    void begin_generation(std::uint32_t generation, std::size_t claim_count);
+
+    /*
+    {
+      "責務": { "train_generation": "学習中の世代のデータを使って重みを更新する" },
+      "処理": [
+        "各 epochs について、データを先頭から順に走査する",
+        "各例は新例の二乗誤差の勾配で更新し、続けて再生標本 replay_batch_size 件を巡回して取り出し、教師値への誤差と教師への蒸留項の勾配で更新する",
+        "各例は一度だけ標本庫へ入れる",
+        "更新できるのは未所有の重みと学習中の世代が所有する重みだけ"
+      ],
+      "引数": { "data": "学習中の世代の学習例。generation は学習中の世代と一致すること" },
+      "副作用": { "状態": "重み・標本庫・巡回位置を更新する" },
+      "エラー": { "std::invalid_argument": "学習中の世代が無い、例の世代や次元が不正、または値が有限でない場合" }
+    }
+    */
+    void train_generation(const std::vector<Sample>& data);
+
+    /*
+    {
+      "責務": { "end_generation": "学習中の世代を凍結し、以後その所有重みを更新しないようにする" },
+      "処理": [
+        "学習中の世代を凍結一覧へ加える",
+        "学習中の世代を無しに戻し、教師の写しを捨てる"
+      ],
+      "副作用": { "状態": "凍結一覧・学習中の世代・教師を更新する" },
+      "エラー": { "std::invalid_argument": "学習中の世代が無い場合" }
+    }
+    */
+    void end_generation();
+
+    /*
+    {
+      "責務": { "mse": "学習例に対する平均二乗誤差を返す（旧世代 holdout の忘却量の測定に使う）" },
+      "処理": ["各例の予測と教師値の差の二乗を平均する"],
+      "引数": { "data": "評価する学習例。空は不可" },
+      "戻り値": { "mse": "平均二乗誤差（0 以上）" },
+      "副作用": { "状態": "なし" },
+      "エラー": { "std::invalid_argument": "データが空、または次元・値が不正な場合" }
+    }
+    */
+    [[nodiscard]] double mse(const std::vector<Sample>& data) const;
+
+    /*
+    {
+      "責務": { "owner": "パラメータの所有世代を返す" },
+      "引数": { "index": "パラメータ添字。次元と同じ添字は切片" },
+      "戻り値": { "generation": "所有世代。0 は未所有" },
+      "エラー": { "std::out_of_range": "添字が範囲外の場合" }
+    }
+    */
+    [[nodiscard]] std::uint32_t owner(std::size_t index) const;
+
+    /*
+    {
+      "責務": { "weights": "現在の重み（末尾が切片）の写しを返す" },
+      "戻り値": { "weights": "重みの写し" }
+    }
+    */
+    [[nodiscard]] std::vector<double> weights() const;
+
+    /*
+    {
+      "責務": { "replay_size": "全世代の再生標本の保持件数の合計を返す" },
+      "戻り値": { "size": "保持件数の合計" }
+    }
+    */
+    [[nodiscard]] std::size_t replay_size() const noexcept;
+
+  private:
+    DormantConfig config_;
+    std::vector<double> weights_;
+    std::vector<std::uint32_t> owner_;
+    std::vector<double> teacher_;
+    std::uint32_t current_ = 0;
+    std::uint32_t last_begun_ = 0;
+    std::vector<std::uint32_t> frozen_;
+    std::vector<ReplayReservoir> reservoirs_;
+    std::size_t replay_cursor_ = 0;
+};
+
+/*
+{
+  "責務": { "forgetting_amount": "学習前後の旧世代 holdout の平均二乗誤差から忘却量を求める" },
+  "処理": ["学習後から学習前を引く。正なら忘却、負なら改善を表す"],
+  "引数": {
+    "before_mse": "学習前の旧世代 holdout の平均二乗誤差",
+    "after_mse": "学習後の旧世代 holdout の平均二乗誤差"
+  },
+  "戻り値": { "amount": "忘却量（after - before）" },
+  "エラー": { "std::invalid_argument": "どちらかが有限でない、または負の場合" }
+}
+*/
+[[nodiscard]] double forgetting_amount(double before_mse, double after_mse);
+
+} // namespace kadoka::dormant
