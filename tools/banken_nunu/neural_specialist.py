@@ -3,7 +3,7 @@
 
 torch は import しません。runner 経由の学習は learning_core.budget の資源設定（1 コア指定）だけを使います。
 
-軽量モデル（specialist.py の FrequencySpecialist）と同じ I/F（fit / select_move / to_dict）で、
+軽量モデル（v1 の出現回数モデル。参照先の specialist.py は main に無く未確認のため仕様不足、#512）と同じ I/F（fit / select_move / to_dict）で、
 NN の推論器と学習器を caller が注入して差し替えられるようにします。
 この部品は torch を import せず、GPU の確保や実際の学習も行いません。
 実際の NN・学習の実行は、学習データの規模と学習環境を決めた後の別作業です（#512）。
