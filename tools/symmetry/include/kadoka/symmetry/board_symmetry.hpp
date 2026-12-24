@@ -344,6 +344,35 @@ void validate_shogi_declaration(const std::vector<BoardSymmetry>& symmetries);
 /*
 {
   "責務": {
+    "transform_output": "元の局面の合法手ごとの出力を、変換後の局面の合法手の順へ写す（equivariant な出力写しの本体）"
+  },
+  "処理": [
+    "1: legal_move_permutation で対応 perm を得る",
+    "2: 出力の件数と有限性を検査する",
+    "3: 元の出力 output[i] を変換後の出力の perm[i] 番目へ置く"
+  ],
+  "引数": {
+    "position": "元の局面",
+    "symmetry": "成立する変換であること",
+    "output": "元の局面の各合法手に対する出力（合法手の順）"
+  },
+  "戻り値": [
+    "変換後の局面の合法手の順に並べ替えた出力。合法手が無ければ空"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "出力の件数が合法手と違う・非有限値は std::invalid_argument。変換が成立しなければ例外を伝える"
+  ]
+}
+*/
+[[nodiscard]] std::vector<double> transform_output(const shogi::Position& position, BoardSymmetry symmetry,
+                                                   const std::vector<double>& output);
+
+/*
+{
+  "責務": {
     "SymmetrySample": "学習データの1件（局面と指し手）を変換した結果を表す"
   },
   "フィールド": {

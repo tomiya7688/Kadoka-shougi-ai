@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -313,6 +314,75 @@ void test_augment_sample_set() {
   ]
 }
 */
+/*
+{
+  "責務": {
+    "test_output_transform": "出力の写し transform_output が恒等で不変、成立する変換で往復すると元に戻り、件数と非有限値を拒否することを確かめる"
+  },
+  "処理": [
+    "1: 恒等変換で出力が変わらないことを確かめる",
+    "2: 成立する各変換で写し、変換後の局面で再び写すと元の出力に戻ることを確かめる",
+    "3: 件数違いと非有限値が std::invalid_argument で拒否されることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検査が失敗すると std::runtime_error"
+  ]
+}
+*/
+void test_output_transform() {
+    std::uint64_t state = 20261224ULL;
+    const auto next_index = [&state](std::size_t bound) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<std::size_t>((state >> 33) % bound);
+    };
+
+    Position position = Position::startpos();
+    for (int ply = 0; ply < 12; ++ply) {
+        const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+        require(!legal.empty(), "random game must continue for the output transform check");
+
+        std::vector<double> output;
+        for (std::size_t i = 0; i < legal.size(); ++i)
+            output.push_back(static_cast<double>(i) + 0.5);
+
+        const std::vector<double> identity_output = transform_output(position, kIdentitySymmetry, output);
+        require(identity_output == output, "identity transform must keep the output unchanged");
+
+        for (const BoardSymmetry& symmetry : valid_shogi_symmetries()) {
+            const std::vector<double> transformed = transform_output(position, symmetry, output);
+            require(transformed.size() == output.size(), "transformed output must keep the legal move count");
+
+            // 4 個の成立する変換はいずれも対合（二回適用で恒等）なので、写した局面で再び写すと元に戻る。
+            const Position mirrored_position = transform_position(position, symmetry);
+            const std::vector<double> restored = transform_output(mirrored_position, symmetry, transformed);
+            require(restored == output, "applying a valid symmetry twice must restore the output");
+        }
+
+        position = position.after_move(legal[next_index(legal.size())]);
+    }
+
+    bool rejected_size = false;
+    try {
+        (void)transform_output(Position::startpos(), kIdentitySymmetry, std::vector<double>{1.0});
+    } catch (const std::invalid_argument&) {
+        rejected_size = true;
+    }
+    require(rejected_size, "output size different from the legal move count must be rejected");
+
+    bool rejected_nan = false;
+    try {
+        std::vector<double> output(kadoka::shogi::generate_legal_moves(Position::startpos()).size(), 0.0);
+        output[0] = std::numeric_limits<double>::quiet_NaN();
+        (void)transform_output(Position::startpos(), kIdentitySymmetry, output);
+    } catch (const std::invalid_argument&) {
+        rejected_nan = true;
+    }
+    require(rejected_nan, "non-finite output must be rejected");
+}
+
 void test_random_games() {
     std::uint64_t state = 20261223ULL;
     const auto next_index = [&state](std::size_t bound) {
@@ -390,6 +460,7 @@ int main() {
         test_rejections();
         test_sample_transform();
         test_augment_sample_set();
+        test_output_transform();
         test_random_games();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_symmetry_test failed: " << error.what() << '\n';

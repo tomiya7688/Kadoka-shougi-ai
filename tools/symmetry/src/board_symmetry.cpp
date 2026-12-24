@@ -895,6 +895,47 @@ double output_consistency_error(const Position& position, BoardSymmetry symmetry
 /*
 {
   "責務": {
+    "transform_output": "元の局面の合法手ごとの出力を、変換後の局面の合法手の順へ写す（equivariant な出力写しの本体）"
+  },
+  "処理": [
+    "1: legal_move_permutation で対応 perm を得る",
+    "2: 出力の件数と有限性を検査する",
+    "3: 元の出力 output[i] を変換後の出力の perm[i] 番目へ置く"
+  ],
+  "引数": {
+    "position": "元の局面",
+    "symmetry": "成立する変換であること",
+    "output": "元の局面の各合法手に対する出力（合法手の順）"
+  },
+  "戻り値": [
+    "変換後の局面の合法手の順に並べ替えた出力。合法手が無ければ空"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "出力の件数が合法手と違う・非有限値は std::invalid_argument。変換が成立しなければ例外を伝える"
+  ]
+}
+*/
+std::vector<double> transform_output(const Position& position, BoardSymmetry symmetry,
+                                     const std::vector<double>& output) {
+    const std::vector<std::size_t> permutation = legal_move_permutation(position, symmetry);
+    if (output.size() != permutation.size())
+        throw std::invalid_argument("symmetry: output size must equal the legal move count");
+    for (const double value : output) {
+        if (!std::isfinite(value))
+            throw std::invalid_argument("symmetry: output must be finite");
+    }
+    std::vector<double> transformed(permutation.size(), 0.0);
+    for (std::size_t i = 0; i < permutation.size(); ++i)
+        transformed[permutation[i]] = output[i];
+    return transformed;
+}
+
+/*
+{
+  "責務": {
     "transform_sample": "局面と指し手の組を変換し、データ拡張（data augmentation）用の1件を作る"
   },
   "処理": [
