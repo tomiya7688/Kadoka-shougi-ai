@@ -1,7 +1,7 @@
 # 物理意思決定バックエンド v1
 
 - 目的: 合法手を物理世界の穴へ写し、物理simulationの結果から着手を選ぶ公式AI群が共有する、軽量な2D物理の土台と公開契約を定めます。
-- 状態: 一部実装済み（参照実装の純粋部分のみ。外部の物理ライブラリと Core・物理AI Family への接続は未実装）
+- 状態: 一部実装済み（参照実装と、決定・測定の純粋関数のみ。外部の物理ライブラリと Core・物理AI Family への接続は未実装）
 - 最終確認日: 2026-12-24
 - 親ページ: 設計書の目次（[doc/README.md](../README.md)）
 - 関連: Issue #383（親 #205、関連 #324 #317 #323 #382）、[AI Runtime バックエンド境界](../ai-runtime-backend.md)、[Issue カタログ](../ai_catalog/ISSUES_428-357.md)
@@ -72,6 +72,9 @@ Issue #383 は数値の確定を求めていません。既存の類似実装が
 | `pull_acceleration`  | 1.0    | 正規化座標の桁、#383                      | 未実施（#324 の実測）              |
 | `drag`（毎秒）           | 1.0    | 正規化座標の桁、#383                      | 未実施                        |
 | `restitution`        | 0.5    | 反発係数の一般的な桁、#383                   | 未実施                        |
+| 決定規則（`choose_move_index`） | 質量最大、同点は到達が早い方、次に添字 | #383 の「最も集まった餌」「最初に入った穴」を1つの規則にまとめた | 未実施（#324 と玉転がしの実測）         |
+
+決定規則の退けた案: (a) 最初に捕獲された穴を選ぶ案は、同時刻の捕獲が多い場合に集中の度合いを見ないため退けました。(b) softmax で確率的に選ぶ案は、温度という新しい既定値と乱数の扱いを増やすため退けました。
 
 ## 検証
 
@@ -83,6 +86,14 @@ Issue #383 は数値の確定を求めていません。既存の類似実装が
   - 全物体の捕獲で早期に止まり、捕獲数・質量・到達時刻が保存則と整合すること。
   - max_steps で止まり、経過時間が時間刻みの積と一致すること。
   - 反発係数1・減衰0・引力0のとき、衝突と壁反射で運動エネルギーが保存され、物体が世界の外へ出ないこと。
+
+## 決定と測定の純粋関数
+
+- `physics_decision_metrics.hpp` の関数は、`PhysicsObservation` と決定の添字の列だけを入力にします。乱数・時刻・物理ライブラリに依存しません。
+- `choose_move_index`: 質量が0より大きい穴だけを候補にし、質量が最大の穴の添字を返します。全て0なら `kNoDecision` を返します。
+- `seed_sensitivity`: 同じ局面を複数 seed で実行した決定の列について、1 から最多の件数の割合を引いた値を返します（0 で全 seed が一致）。
+- `direct_agreement` と `physics_contribution`: 物理の決定と直接評価の決定の一致率と、その補数（物理が直接評価の手を変えた割合）を返します。`kNoDecision` 同士は一致とみなしません。
+- 閾値（何%以上で感度ありとするか）は既定値を置かず、呼び出し側が判定します。Issue #383 の simulation sensitivity は「摂動の与え方」の定義が必要なため未実装です。
 
 ## 依存の記録
 
@@ -96,6 +107,10 @@ Issue #383 は数値の確定を求めていません。既存の類似実装が
 - 計測の結果、既定の物理量では多くの組で全物体が 50 ステップ前後で捕獲され、上限ステップを大きくしても実行ステップは増えません。上限ステップの桁は、#324 の実測で決め直す必要があります。
 - 出力の時間は実行環境に依存します。確定値は別途の計測で記録します。
 
+## 検証の追加
+
+- `tests/kadoka_physics_decision_metrics_test.cpp`（CTest の `kadoka_physics_decision_metrics_test`）で、決定規則の同点処理、全0の捕獲無し、seed の割れの値、一致率と寄与、不正な長さの拒否を検査します。
+
 ## 未実装（依存つき・仕様不足）
 
 - Box2D の proof-of-concept（依存: 依存先の選定。採用の判断と version・license の記録が必要）
@@ -106,5 +121,6 @@ Issue #383 は数値の確定を求めていません。既存の類似実装が
 - #324 アリの巣 adapter（依存: #324 と上の PhysicsWorldEncoder）
 - 玉転がし AI prototype（依存: PhysicsWorldEncoder と物理AI Family の実行）
 - physics trace の League GUI 表示（依存: League GUI の trace 表示口）
-- 物理AI Family の評価指標（simulation sensitivity・seed sensitivity・physics contribution）（依存: 物理AI Family の実行）
+- simulation sensitivity（依存: 摂動の与え方の定義と物理AI Family の実行）
+- steps to decision の定義と計測（依存: 物理AI Family の実行）
 - Jolt Physics（3D の optional backend。依存: 3D の研究 preset の必要性の判断）
