@@ -192,12 +192,23 @@ void test_isolation() {
 
     expect_invalid([&] { library.begin_generation(2, 5); }, "未所有数を超える割り当てを拒否しない");
     library.begin_generation(2, 4);
-    check(library.owner(2) == 2 && library.owner(5) == 2, "世代2の所有が一致しない");
+    // 全添字の所有を確かめる。添字 6 は切片で、所有の対象外のため未所有（0）のままです。
+    const std::vector<std::uint32_t> expected_owner = {1, 1, 2, 2, 2, 2, 0};
+    check(library.owner(expected_owner.size() - 1) == 0, "切片が所有されている");
+    for (std::size_t i = 0; i < expected_owner.size(); ++i) {
+        check(library.owner(i) == expected_owner[i], "全添字の所有が一致しない");
+    }
     library.train_generation(make_samples(50, 2, -1.0, 6));
     library.end_generation();
 
     const std::vector<double> after = library.weights();
-    check(after[0] == frozen[0] && after[1] == frozen[1], "凍結した世代1の重みが変化した");
+    check(after.size() == frozen.size(), "重みの件数が変わった");
+    // 全添字を調べ、世代1が所有する添字の重みが変わっていないことを確かめる。
+    for (std::size_t i = 0; i < frozen.size(); ++i) {
+        if (expected_owner[i] == 1) {
+            check(after[i] == frozen[i], "凍結した世代1の重みが変化した");
+        }
+    }
 }
 
 /*

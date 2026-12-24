@@ -115,12 +115,12 @@ class ReplayReservoir {
 */
 struct DormantConfig {
     std::size_t dimension = 1;
-    std::size_t replay_capacity_per_generation = 256;
-    std::size_t replay_batch_size = 8;
-    double learning_rate = 0.01;
-    double distill_weight = 0.5;
-    std::size_t epochs = 5;
-    std::uint64_t seed = 1;
+    std::size_t replay_capacity_per_generation = 256; // 既定値（#557）
+    std::size_t replay_batch_size = 8; // 既定値（#557）
+    double learning_rate = 0.01; // 既定値（#557）
+    double distill_weight = 0.5; // 既定値（#557）
+    std::size_t epochs = 5; // 既定値（#557）
+    std::uint64_t seed = 1; // 既定値（#557）
 };
 
 /*
