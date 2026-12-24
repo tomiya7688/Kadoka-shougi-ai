@@ -1,7 +1,7 @@
 # 一揆千日 先後別の目的関数 v1 設計
 
 - 目的: 先手は勝ち、後手は千日手を主目的とする先後非対称の目的関数と、後手の千日手評価の純粋な部品を定める。
-- 状態: v1 実装済み（Issue #356 の純粋部分）。探索・学習・対局評価に依存する部分は未実装（下の「未実装」を参照）。
+- 状態: v1 実装済み、v1.1 で RepetitionGraph・代償モデル・先後別集計の純粋部分を追加（Issue #356）。探索・学習・対局評価に依存する部分は未実装（下の「未実装」を参照）。
 - 最終確認日: 2026-12-24
 - 関連文書: [ISSUES_356-302（#356 の完了条件）](../ai_catalog/ISSUES_356-302.md)、[千日手判定の仕様](../specifications/REPETITION_ADJUDICATION.md)
 
@@ -13,6 +13,7 @@
 
 - 対象: `engine/include/kadoka/sennichite_objective.hpp`、`engine/src/sennichite_objective.cpp`、試験 `tests/sennichite_objective_test.cpp`（ctest 名 `sennichite_objective_test`）。
 - 既存の再利用: 千日手の判定は `adjudicate_repetition`（連続王手の反則を含む）を使います。新規の判定は作りません。
+- v1.1 の追加: `engine/include/kadoka/repetition_graph.hpp` と `engine/src/repetition_graph.cpp`、`engine/include/kadoka/refusal_model.hpp` と `engine/src/refusal_model.cpp`、`engine/include/kadoka/sennichite_split_metrics.hpp` と `engine/src/sennichite_split_metrics.cpp`、試験 `tests/ikki_sennichite_parts_test.cpp`（ctest 名 `ikki_sennichite_parts_test`）。
 
 ## 目的関数
 
@@ -68,6 +69,12 @@
   - 不正な入力（範囲外、合計が 1 でない、負の補正項、非有限）は `std::invalid_argument` で拒否される。
   - 履歴から出現回数・サイクルの長さ・連続王手の状態を数える（空の履歴、初期局面、2 手順後、3 手順後）。
   - 局面の同一性は手数を無視し、手番を見る。
+- `tests/ikki_sennichite_parts_test.cpp` で次を確認します。
+  - 代償は重み付き和になり、既定の重みは 1、負・非有限の入力は拒否される。
+  - 閉じた 4 節点のサイクルを認め、順序の逆転・重複・欠けた辺・1 節点は閉じていないと判定する。
+  - 脱出辺は相手の手番の節点から外へ出る辺だけを数え、入口辺は外からサイクルへ入る辺だけを数える。
+  - 閉じていないサイクル、未登録の端点、手番の食い違い、重複する辺は拒否される。
+  - 先後別の集計は手番ごとの局だけを数え、局数は 4 つの結果の和に一致する。局数が 0 の率は 0 となる。
 
 ## 完了条件の状態（#356）
 
@@ -77,18 +84,18 @@
 | exact repetition rules integration | 既存の engine で実装済み                     | `adjudicate_repetition`。対局への接続は未実装（依存: 対局評価）                      |
 | perpetual-check handling           | 一部実装済み                               | 判定は `adjudicate_repetition`。分類は `classify_cycle`                  |
 | RepetitionState                    | 一部実装（履歴から出現回数・手数・連続王手の状態）          | `RepetitionState`、`build_repetition_state`。脱出辺・次の出現距離・サイクル署名は未実装（依存: 探索）     |
-| RepetitionGraph                    | 未実装（依存: 探索の局面グラフ）                    | —                                                                 |
+| RepetitionGraph                    | 純粋部分を実装済み（`RepetitionGraph` の辺・入口辺・脱出辺）。探索の局面グラフからの構築は未実装（依存: 探索）                    | —                                                                 |
 | Draw Funnel                        | 値の計算のみ実装済み                           | `draw_funnel_value`。入力の推定は未実装（依存: 探索・学習）                          |
 | CycleQuality                       | 分類とスコアを実装済み                          | `classify_cycle`、`cycle_quality_score`。P(draw) の推定は未実装（依存: 学習・探索） |
 | repetition-aware search            | 未実装（依存: 探索）                          | —                                                                 |
-| refusal model                      | 未実装（依存: 探索・学習・対局評価）                  | —                                                                 |
+| refusal model                      | 純粋部分を実装済み（`refusal_cost`、重み付き和）。成分の推定は未実装（依存: 探索・学習・対局評価）                  | —                                                                 |
 | anti-sennichite exploiter          | 未実装（依存: 学習・対局評価）                     | —                                                                 |
 | Gote draw/repetition heads         | 未実装（依存: 学習）                          | —                                                                 |
 | strong Sente engine                | 未実装（依存: 探索・学習の基盤）                    | —                                                                 |
 | Sente mainstream opening portfolio | 未実装（依存: 定跡・#349）                     | —                                                                 |
 | #349 teacher/expert integration    | 未実装（依存: #349）                        | —                                                                 |
 | time-control benchmark             | 未実装（依存: 対局評価）                        | —                                                                 |
-| Sente/Gote split metrics           | 未実装（依存: 対局評価の集計）                     | —                                                                 |
+| Sente/Gote split metrics           | 純粋部分を実装済み（`split_metrics`、先後別の集計）。対局の記録の取得は未実装（依存: 対局評価）                     | —                                                                 |
 | Pure/Reference                     | 未実装（依存: Registry・Pure/Reference の登録） | —                                                                 |
 | #323 visualization                 | 未実装（依存: #323 の画面）                    | —                                                                 |
 | #16 stress-test integration        | 未実装（依存: #16）                         | —                                                                 |
@@ -109,6 +116,29 @@
 - `distance_to_next_occurrence`: 将来の出現を見るため、探索の展開が必要です。
 - `cycle_signature`、`escape_edges`、`opponent_break_edges`: サイクルの署名と脱出辺の定義が #356 に無く、探索の局面グラフが必要です。
 
+## 追加の純粋部品（v1.1）
+
+探索に依存しない部品のうち、#356 の完了条件に対応するものを追加しました。いずれも局面や対局の中身を持たない純粋な型と関数です。
+
+### RepetitionGraph（`repetition_graph.hpp`）
+
+- 節点は呼び出し側が決める局面の鍵（`uint64_t`）と手番、辺は着手元・着手先・着手の識別子です。探索の局面グラフからの構築は、探索の実装後に行います。
+- 閉じたサイクルは節点の並びで表し、節点数が 2 以上、重複がなく、各節点から次の節点（最後は先頭）へ辺がある場合だけ閉じているとみなします。
+- 脱出辺（`escape_edges`）は、後手（keeper）以外の手番の節点から出る辺のうち、着手先がサイクルの外にあるものです。`CycleMetrics::opponent_can_escape` は、脱出辺が空かどうかから与えられます。
+- 入口辺（`entry_edges`）は、サイクルの外からサイクル内の節点へ入る辺です。
+- 既定値の理由: #356 は脱出辺の定義を示していないため、上の定義を採用しました。退けた案は次のとおりです。(a) 後手の着手からの逃げ道も数える案。目的関数の側で後手の千日手の価値を見るため、ここでは相手の脱出だけを数えることにしました。(b) 辺の情報から千日手を再計算する案。判定の正本 `adjudicate_repetition` と二重実装になるため退けました。
+
+### 代償モデル（`refusal_model.hpp`）
+
+- `refusal_cost` は、評価の損失・玉の安全度の損失・歩の弱体化・駒の譲歩・消費時間・複雑さの 6 成分の重み付き和です。
+- 既定の重みは、すべて 1.0 としました（#356 の未確定値）。成分の単位が #356 に無いため、呼び出し側が単位を揃える前提です。退けた案は、成分を探索や学習から自動で推定する案です。探索も学習も無い段階では値が得られないため退けました。
+
+### 先後別の集計（`sennichite_split_metrics.hpp`）
+
+- `GameRecord` は、AI が指した手番と、AI の立場から見た結果（勝ち・負け・千日手・その他の引き分け）です。
+- `split_metrics` は、先手（`sente`）と後手（`gote`）の集計を分けて返します。`sente.win_rate` が SenteWinRate、`gote.repetition_draw_rate` が GoteSennichiteRate に当たり、#356 の Primary KPI に従って別々に評価します。
+- 局数が 0 の手番の率は 0 とします。退けた案は NaN を返す案です。集計を受け取る側で例外の扱いが増えるため退けました。
+
 ## 未実装（依存）
 
 - 探索に依存するもの（RepetitionState の脱出辺・次の出現距離、RepetitionGraph、repetition-aware search、refusal model）は、探索の局面グラフと合法手生成の接続が必要です。
@@ -117,6 +147,7 @@
 
 ## 未解決事項
 
-- 脱出辺・サイクル署名の定義（#356 に仕様が無い）。
+- サイクル署名の定義（#356 に仕様が無い）。脱出辺は v1.1 で上の定義を仮に採用しました。
+- 代償の各成分の単位と重み（既定 1.0、#356 の未確定値）。探索の値を入れて実測後に決めます。
 - 重み 1.0 / 0.5、罰則 1.0、閾値 0.5 は #356 の未確定値です。実測後に設定化して決めます。
 - PRACTICAL の「明白な勝ちとみなす条件」は #356 で数値が未定のため、`keep_forced_win` の二値だけを置いています。

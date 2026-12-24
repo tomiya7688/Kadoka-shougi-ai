@@ -50,8 +50,11 @@ add_library(
   engine/src/legal.cpp
   engine/src/movegen.cpp
   engine/src/position.cpp
+  engine/src/refusal_model.cpp
   engine/src/repetition.cpp
+  engine/src/repetition_graph.cpp
   engine/src/sennichite_objective.cpp
+  engine/src/sennichite_split_metrics.cpp
   engine/src/terminal.cpp
   engine/src/usi.cpp)
 
@@ -781,6 +784,10 @@ if(BUILD_TESTING)
   add_executable(sennichite_objective_test tests/sennichite_objective_test.cpp)
   target_link_libraries(sennichite_objective_test PRIVATE kadoka_shogi_core)
   add_test(NAME sennichite_objective_test COMMAND sennichite_objective_test)
+
+  add_executable(ikki_sennichite_parts_test tests/ikki_sennichite_parts_test.cpp)
+  target_link_libraries(ikki_sennichite_parts_test PRIVATE kadoka_shogi_core)
+  add_test(NAME ikki_sennichite_parts_test COMMAND ikki_sennichite_parts_test)
 
   add_executable(search_request_test tests/search_request_test.cpp)
   target_link_libraries(search_request_test PRIVATE kadoka_shogi_core)
