@@ -161,6 +161,12 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_gradient_boosting: 固定特徴の回帰木を逐次適合する Gradient Boosting の純粋アルゴリズムを提供する（Issue #478）], 依存: [] }
+add_library(kadoka_shogi_pure_gradient_boosting tools/pure_gradient_boosting/src/gradient_boosting.cpp)
+set_target_properties(kadoka_shogi_pure_gradient_boosting PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(kadoka_shogi_pure_gradient_boosting
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_gradient_boosting/include)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1042,6 +1048,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_gradient_boosting_test: 残差の減少・早期停止・木の深さ・決定性・テキスト保存と復元・不正入力の拒否を検証する（Issue #478）], 依存: [kadoka_shogi_pure_gradient_boosting] }
+  add_executable(pure_gradient_boosting_test tests/pure_gradient_boosting_test.cpp)
+  target_link_libraries(pure_gradient_boosting_test PRIVATE kadoka_shogi_pure_gradient_boosting)
+  add_test(NAME pure_gradient_boosting_test COMMAND pure_gradient_boosting_test)
+  if(MSVC)
+    target_compile_options(pure_gradient_boosting_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_gradient_boosting_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
