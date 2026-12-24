@@ -1,5 +1,6 @@
 # PSRO / Population exploitability 解析層 v1
 
+- 目的: 共通 AI Pool を学習対象として扱うための解析の規則を定める。
 - 状態: v1 仕様（解析層のみ実装。対局割当・応手学習は未実装）
 - 最終確認日: 2026-12-24
 - 関連: [Issue #220](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/220)（親 #205、関連 #4 #5 #214）、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[リーグ対局スケジューラ v1](LEAGUE_MATCH_SCHEDULER_V1.md)、[後悔を最小化する選択（Minimax Regret）](../training/MINIMAX_REGRET_V1.md)
