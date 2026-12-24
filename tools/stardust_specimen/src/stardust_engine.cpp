@@ -18,13 +18,6 @@ namespace {
 
 /*
 {
-  "責務": "kClockCheckInterval: 時間上限を確認する間隔（ノード数）。時刻の取得を毎ノードでは行わない"
-}
-*/
-constexpr std::uint64_t kClockCheckInterval = 256;
-
-/*
-{
   "責務": "SearchBudget: 1回の根手探索で使うノード数と時間の上限を保持する",
   "フィールド": {
     "node_limit": "ノード数の上限",
@@ -91,7 +84,7 @@ class StrategyEvaluator final : public alpha_beta::Evaluator {
   "責務": "negamax: 固定深さのminimaxで局面の手番側の評価を求める（αβ剪定なし）",
   "処理": [
     "1: 上限に達していれば打ち切る",
-    "2: ノードを数え、時間上限を定期的に確かめる",
+    "2: ノードを数え、時間上限を毎ノード確かめる（時間 0 なら最初のノードで打ち切る）",
     "3: 合法手が無ければ詰み点を返す",
     "4: 深さ0なら評価関数の値を返す",
     "5: 子の値の最大を返す"
@@ -112,8 +105,7 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
         return 0;
     }
     ++budget.nodes;
-    if (budget.deadline && budget.nodes % kClockCheckInterval == 0 &&
-        std::chrono::steady_clock::now() >= *budget.deadline) {
+    if (budget.deadline && std::chrono::steady_clock::now() >= *budget.deadline) {
         budget.exhausted = true;
         return 0;
     }
@@ -223,9 +215,10 @@ StrategyChoice StardustSpecimenEngine::choose(const shogi::Position& position) c
   "責務": "StardustSpecimenEngine::search: 局面の根手を、選んだ方策の評価で選ぶ",
   "処理": [
     "1: 合法手を生成し、無ければ詰み相当の結果を返す",
-    "2: 方策を choose で選ぶ",
-    "3: 根手を固定深さのminimaxで順に評価する（予算切れならその根手を捨てて止める）",
-    "4: 評価が終わった根手の最良を返す。1つも終わらなければ合法手の先頭を返す（合法fallback）"
+    "2: 不正な制限（depth_limit・node_limit が 0）は既定値（minimax_depth・default_node_limit）に置き換える",
+    "3: 方策を choose で選ぶ",
+    "4: 根手を固定深さのminimaxで順に評価する（予算切れならその根手を捨てて止める）",
+    "5: 評価が終わった根手の最良を返す。1つも終わらなければ合法手の先頭を返す（合法fallback）"
   ],
   "引数": { "position": "探索する局面（変更しない）", "limits": "探索の制限" },
   "戻り値": { "result": "合法手・評価値（手番側の視点）・ノード数・深さ・方策の説明" },
@@ -244,11 +237,13 @@ shogi::SearchResult StardustSpecimenEngine::search(const shogi::Position& positi
 
     const StrategyChoice choice = choose(position);
     const StrategyEvaluator evaluator(choice.params);
-    const int depth = limits.depth_limit ? static_cast<int>(*limits.depth_limit) : options_.minimax_depth;
+    // 不正な制限（0）は既定値に置き換える（search の契約）
+    const bool has_depth = limits.depth_limit && *limits.depth_limit > 0;
+    const bool has_node = limits.node_limit && *limits.node_limit > 0;
+    const int depth = has_depth ? static_cast<int>(*limits.depth_limit) : options_.minimax_depth;
 
     SearchBudget budget;
-    budget.node_limit =
-        limits.node_limit ? *limits.node_limit : static_cast<std::uint64_t>(options_.default_node_limit);
+    budget.node_limit = has_node ? *limits.node_limit : static_cast<std::uint64_t>(options_.default_node_limit);
     if (limits.time_limit) {
         budget.deadline = std::chrono::steady_clock::now() + *limits.time_limit;
     }

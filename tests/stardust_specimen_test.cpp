@@ -5,6 +5,7 @@
 #include "kadoka/stardust/stardust_engine.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -296,6 +297,41 @@ void test_engine_adapter() {
 
 /*
 {
+  "責務": "test_invalid_limits_and_time_budget: 0 の制限は既定値に置き換えられ、時間 0 は最初のノードで打ち切ることを検証する",
+  "処理": [
+    "1: depth_limit = 0 と node_limit = 0 で、既定値に置き換えて完了することを確かめる",
+    "2: 時間上限 0 で、ノード数が1以下の fallback になることを確かめる"
+  ],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "検証が失敗した時" }
+}
+*/
+void test_invalid_limits_and_time_budget() {
+    const Position start = Position::startpos();
+    const auto legal = kadoka::shogi::generate_legal_moves(start);
+    StardustSpecimenEngine engine{SpecimenArchive{}};
+
+    SearchLimits zero_limits;
+    zero_limits.depth_limit = 0;
+    zero_limits.node_limit = 0;
+    const SearchResult replaced = engine.search(start, zero_limits);
+    expect(is_legal_move(legal, replaced.best_move), "replaced limits must still return a legal move");
+    expect(replaced.info.find("stop=completed") != std::string::npos,
+           "depth_limit 0 and node_limit 0 must be replaced by the defaults and complete the search");
+    expect(replaced.depth == 2u, "depth_limit 0 must be replaced by minimax_depth");
+
+    SearchLimits no_time;
+    no_time.time_limit = std::chrono::milliseconds(0);
+    const SearchResult timed = engine.search(start, no_time);
+    expect(is_legal_move(legal, timed.best_move), "a zero time budget must still return a legal move");
+    expect(timed.info.find("stop=fallback") != std::string::npos, "a zero time budget must stop at once");
+    expect(timed.nodes <= 1, "a zero time budget must not search beyond the first node");
+}
+
+/*
+{
   "責務": "test_options_and_registry: 設定の拒否と、Registry 個体の作成・登録・重複拒否・digest による ID の変化を検証する",
   "処理": [
     "1: 不正な設定（深さ0、ノード上限0）が拒否されることを確かめる",
@@ -348,6 +384,7 @@ int main() {
         test_quality_and_selection_by_opponent();
         test_archive_replacement_and_fallback();
         test_engine_adapter();
+        test_invalid_limits_and_time_budget();
         test_options_and_registry();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";

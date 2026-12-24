@@ -39,7 +39,7 @@
 | --- | --- | --- | --- |
 | 戦型（style） | 4 | `min(3, mobility_weight / 8)` | 手数の重みが大きいほど、手数を広げる戦型とみなす。区分の幅 8 は、範囲 0〜30 を4分割した暫定値（#556） |
 | 攻守（attack） | 3 | `material_percent < 90` で攻(0)、`90〜110` で中(1)、`111` 以上で守(2) | 駒の重みを下げると駒を取られにくさより攻めを優先する、と読む。境界 90・110 は暫定値（#556） |
-| 局面難度（difficulty） | 3 | 合法手数が 20 以下で0、51 以上で2、それ以外は1 | 手数が多い局面ほど選択が難しい、とみなす。境界 20・50 は暫定値（#556） |
+| 局面難度（difficulty） | 3 | 合法手数が 20 以下で0、51 以上で2、それ以外は1 | 手数が多い局面ほど選択が難しい、とみなす。境界 20・51 は暫定値（#556） |
 
 - 区画の番号は `(difficulty * 4 + style) * 3 + attack` です。
 - 駒交換の軸は v1 では入れません（未実装一覧 #556）。
@@ -61,18 +61,20 @@
 
 - `StardustSpecimenEngine` は `shogi::Engine` を実装します。合法手は `generate_legal_moves`、局面遷移は `after_move` を使い、独自の合法手生成をしません。
 - 合法手が無ければ詰み相当の結果を返します（`no_legal_moves`）。
-- 予算はノード数の上限（既定 20000、暫定値 #556）と、任意の時間上限です。上限に達したら、評価途中の根手を捨てて、評価が終わった根手の最良を返します。1つも終わらなければ合法手の先頭を返します（合法fallback）。
+- 予算はノード数の上限（既定 20000、暫定値 #556）と、任意の時間上限です。時間上限は毎ノードで確かめ、時間 0 なら最初のノードで打ち切ります。`depth_limit`・`node_limit` が 0 の時は、既定値（`minimax_depth`・`default_node_limit`）に置き換えます。上限に達したら、評価途中の根手を捨てて、評価が終わった根手の最良を返します。1つも終わらなければ合法手の先頭を返します（合法fallback）。
 - 選んだ標本の区画と、使った方策は `info` に書きます。
 
 ## Registry 登録（確定）
 
 - family: `stardust_specimen`、種別: `classical`、層: `raw`、model_id: `stardust_specimen`、model_version: `v1`。
-- model_digest: 標本箱の内容（区画ごとの方策・対局数・得点）を正規化して `compute_config_hash` で作ります。標本箱が変わると個体のIDも変わります。
-- 探索設定の hash は既定の `StardustOptions` から作ります。
+- 標本箱の内容（区画ごとの方策・対局数・得点）を正規化し、`compute_config_hash` で archive の digest にします。この digest は `search_config_hash` に含めます（Participant に model_digest の項目は無いため）。標本箱が変わると個体のIDも変わります。
+- `search_config_hash` は、探索設定（`minimax_depth`・`default_node_limit`）と archive の digest から作ります。
 
 ## 未実装（Issue 番号つき）
 
 - 駒交換の記述子の軸（捕獲数の計測が必要）: #556
+- 取消（探索の外から止める仕組み。v1 は時間上限のみ）: #556
+- 独立データ recipe（学習データの作成手順を本体から切り離す）: #556
 - 対局ツールと、対局結果から `record_result` へつなぐ仕組み（固定 seed の対局。比較の結果を書く）: #556
 - 方策アーカイブの保存形式（JSON）と、外部棋譜を補助に使う仕組み: #556
 - 純粋版 `pure_quality_diversity`（#473）との同予算比較、固有手法を外したablation、先後交換、未見相手の試験: #556

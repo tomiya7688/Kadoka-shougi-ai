@@ -113,7 +113,7 @@ int difficulty_bin(int legal_move_count) {
     if (legal_move_count < 0) {
         throw std::invalid_argument("legal_move_count must be non-negative");
     }
-    // 境界の 20 と 50 は暫定値（#556）
+    // 境界の 20 と 51 は暫定値（#556）。設計書の区分（20以下・51以上）に合わせる
     if (legal_move_count <= 20) {
         return 0;
     }
