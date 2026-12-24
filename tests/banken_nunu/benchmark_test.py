@@ -312,5 +312,20 @@ class JsonlAndCliTest(unittest.TestCase):
             self.assertEqual(code, 2)
 
 
+class ZoneForStateTest(unittest.TestCase):
+    # 縄張りの段階から領域への対応（IN→CORE・NEAR→FRINGE・OUT→OUTSIDE）と、対応の無い段階の拒否を検査する。
+    # {"処理": ["3 つの段階を領域に対応させる", "ROUTE と未知の値は ValueError にする"]}
+    def test_in_near_out_map_to_zones(self) -> None:
+        self.assertEqual(bm.zone_for_state("IN_TERRITORY"), "CORE")
+        self.assertEqual(bm.zone_for_state("NEAR_TERRITORY"), "FRINGE")
+        self.assertEqual(bm.zone_for_state("OUT_OF_TERRITORY"), "OUTSIDE")
+
+    def test_route_and_unknown_are_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            bm.zone_for_state("ROUTE")
+        with self.assertRaises(ValueError):
+            bm.zone_for_state("UNKNOWN")
+
+
 if __name__ == "__main__":
     unittest.main()

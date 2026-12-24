@@ -177,6 +177,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 判定: `supremacy_decision` は、組ごとに対局数が `GateThresholds.min_games` 未満なら落とします（その組の Elo 差は None）。CORE は Elo 差が `CORE_MARGIN_ELO` 以上を要します。FRINGE と OUTSIDE は Elo 差が 0 より大きいことを要します（`SpecialistEloDelta(zone) > 0`、#202 のコメント 2026-12-16）。すべての組を満たした時だけ合格とし、落ちた理由はすべて書きます。
 - baseline の組: `BASELINES` の 2 つと完全に一致しなければ失敗します（片方だけの比較は合格にできません）。
 - 仮の値（#202）: `CORE_MARGIN_ELO` は 20.0 とします。根拠は、20 Elo が勝率で約 0.53 に当たり、CORE の差を見る最小の目安として置くことです。実測の対局数で誤差幅を見て、実測後に定義し直します。
+- 領域の対応（#516）: `zone_for_state` は、縄張りの段階を領域にします（IN を CORE、NEAR を FRINGE、OUT を OUTSIDE。仮の対応 #202）。ROUTE は領域に無いため ValueError にします（仕様不足）。
 - 受け口（#516）: `records_from_league` は、games.jsonl の対局番号ごとに区分の行（`game`・`banken_is_a`・`arm`・`bucket`・`fallback_moves`・`moves`）を結び付けます。対局番号の重複・区分の欠けや余り・項目の型や範囲の違反は ValueError にします。
 - 集計の CLI（#516）: `python3 tools/banken_nunu/benchmark.py --normal-learning-games G1 --normal-learning-annotations A1 --opening-provider-only-games G2 --opening-provider-only-annotations A2 [--min-games N] [--core-margin M] [--out O]` は、2 組の結果から `benchmark_report`（合否・Elo 差・baseline ごとの集計）を JSON で出します。終了コードは合格 0、不合格 1、入力の誤り 2 です。`min-games` の既定は仮の値（#202）です。
 - 接続の仮定（#516）: 区分の行は、専門モデルを USI エンジンとして `tools/usi_match` で baseline と対局させた後の走らせ方で作ります。前提は #202 の分割 7（専門モデルの USI 化、main に未実装）と、#512 の NN 学習の成果物（main に無い）です。依存先が無い間は、区分の行を手で作る入力で試験します。

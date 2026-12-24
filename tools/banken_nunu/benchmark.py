@@ -165,6 +165,23 @@ def record_from_game(
     return BenchmarkRecord(arm=arm, bucket=bucket, result=result, fallback_moves=fallback_moves, moves=moves)
 
 
+# 縄張りの段階を領域（ZONES）に対応させる。IN を CORE、NEAR を FRINGE、OUT を OUTSIDE にする（仮の対応: #202）。
+# ROUTE は領域に無い情報のため、対応を決めず ValueError にする（仕様不足: #516）。
+# {
+#   "責務": {"zone_for_state": "TerritoryState の段階を領域の名前にする"},
+#   "処理": ["値（IN_TERRITORY など）から対応表を引く", "対応が無い段階（ROUTE など）は ValueError にする"],
+#   "引数": {"state": "TerritoryState の値、または同じ文字列"},
+#   "戻り値": {"zone": "CORE・FRINGE・OUTSIDE のどれか"},
+#   "エラー": {"ValueError": "対応の無い段階（ROUTE・未知の値）の時"}
+# }
+def zone_for_state(state: object) -> str:
+    key = getattr(state, "value", state)
+    zones = {"IN_TERRITORY": "CORE", "NEAR_TERRITORY": "FRINGE", "OUT_OF_TERRITORY": "OUTSIDE"}
+    if key not in zones:
+        raise ValueError(f"段階 {key} は領域に対応しません（ROUTE などは仕様不足のため未対応、#516）")
+    return zones[key]
+
+
 # （勝ち数, 対局数）を数える。引き分けは対局数だけに数える。
 # {
 #   "責務": {"count_wins": "対象の記録の（勝ち数, 対局数）を数える"},
