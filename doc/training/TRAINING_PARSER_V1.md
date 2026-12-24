@@ -335,3 +335,42 @@ Trainer
 
 これによりユーザーは最終的に親folderを1つ選択するだけで、
 配下のCore履歴をまとめてAI Toolsへ流せる。
+
+## Issue #11 完了条件の対応
+
+Issue #11 の完了条件と、対応する実装・試験の対応は次のとおりです。
+
+| 完了条件 | 対応 |
+| --- | --- |
+| Parser I/F | `tools/training_parser/include/kadoka/training/parser.hpp` の `Parser` と `ParsedRecordSink` |
+| 共通中間表現 | 同ファイルの `ParsedRecord`、`ParsedEvent`、`SourceProvenance`、`ParseError` |
+| Core JSONL parser | `core_history_parser.cpp`（`kadoka.core_history.v1`、BoardState と GameAux を `game_id + ply` で結合） |
+| 追加reference parser | `sfen_lines_parser.cpp`（`reference.sfen_lines.v1`） |
+| tests | `tests/training_parser_test.cpp` |
+| doc | 本書 |
+
+### 試験の対象
+
+- Core JSONL の取り込みと、ソースの順序によらない役割判定（schema で識別）
+- BoardState と GameAux の結合（違法手の複数 event を含む）
+- 不正入力: ソース数、空 stream、同名 source、不正な JSON、JoinMismatch、OrderingViolation
+- ply の飛び（0 開始・1 ずつ増加）、terminal 後の BoardState と GameAux event、対応 BoardState のない GameAux event
+- provenance の行番号（BoardState と GameAux の両方）
+- stream 入力（`std::istream` の供給）
+- 追加 parser（SFEN 行の reference parser と、parser registry の ID 重複拒否）
+
+### 既定値と退けた案
+
+| 項目 | 既定値 | 退けた案と理由 |
+| --- | --- | --- |
+| Core parser の data error | 最初の error で停止し、`completed` を false にする | 継続する案は退けた。結合中に error が出ると、2 stream の同期位置が保証できないため。SFEN parser は行単位なので継続する。 |
+| source 数 | Core parser は 2 つ固定 | 可変数の案は退けた。BoardState と GameAux の役割を 2 つに限定するため。 |
+| 同名 source | `DuplicateSourceName` で拒否する | 名前で役割を区別する案は退けた。役割は schema で判定するため、名前の一致は入力の誤りとみなす。 |
+| 空の stream | `UnsupportedInput` として報告し、成功扱いにしない | 空を 0 件の成功とする案は退けた。取り込み漏れを隠すため。 |
+| 出力済みの record | sink へ逐次送り、取り消さない | 全件をバッファしてから確定する案は退けた。大量データを逐次保存するため。 |
+
+この作業では、仕様が足りない値（仮の値）は作っていません。そのため Issue 番号を付けた仮の値はありません。
+
+### 依存して未実装の部分
+
+- 盤面からの特徴量（#217）、探索、学習の実行、対局評価、GUI（#323）、統合（#16）は本書の対象外です。
