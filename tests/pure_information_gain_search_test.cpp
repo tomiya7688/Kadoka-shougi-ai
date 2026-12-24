@@ -228,7 +228,7 @@ void test_run_search_finds_best_and_is_deterministic() {
     expect(first.expansions == 60, "費用1の評価を予算の回数だけ行うこと");
 }
 
-}
+} // namespace
 
 int main() {
     try {

@@ -176,4 +176,4 @@ std::optional<std::size_t> select_next_candidate(const std::vector<CandidateStat
 SearchResult run_search(std::vector<CandidateStats> candidates, const SearchConfig& config,
                         const SampleFunction& sample);
 
-}
+} // namespace kadoka::information_gain

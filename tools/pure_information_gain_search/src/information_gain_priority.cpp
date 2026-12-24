@@ -73,7 +73,7 @@ void validate_config(const SearchConfig& config) {
     }
 }
 
-}
+} // namespace
 
 double normal_cdf(double z) {
     return 0.5 * std::erfc(-z / std::sqrt(2.0));
@@ -185,4 +185,4 @@ SearchResult run_search(std::vector<CandidateStats> candidates, const SearchConf
     return result;
 }
 
-}
+} // namespace kadoka::information_gain

@@ -615,3 +615,36 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 ### 承認
 
 - 承認日: 未承認
+
+## information_gain_priority（#555）
+
+### 目的
+
+#473 の pure_information_gain_search（純粋版）を比較基準として維持し、その固有手法を中核に強化する別個体。名称は提案で、ユーザー確定前の暫定値。第1回参加者と実装承認は変更しない。正式参加は別承認。
+
+### 探索の方式（実装の決定、#555）
+
+- 根手を候補とし、候補ごとに「評価値の平均・分散・訪問数・計算費用」を持つ。計算費用は1回の評価を1とする（暫定 #555）。
+- 優先度は、候補の順位の逆転確率と、1回の評価による期待改善（knowledge gradient 型）の積を計算費用で割った値とする（`priority_index`）。首位は2位と、それ以外は首位と比べる。エントロピーは使わない。
+- 予算は評価回数の上限（既定64。暫定 #555）と計算費用の合計で止める。上限に達したら止まり、評価済みの最良の根手を返す。
+- 評価は根手ごとの固定深さminimax（既定2。評価器は MaterialEvaluator に固定）。同じ根手は同じ局面なので決定的に同じ値になり、再評価せず値を使い回す。
+- 時間上限・ノード上限（既定20000。暫定 #555）は tabu の adapter と同じ方式で、超えたら評価中の根手を捨てて止まる。評価が1つも得られない時は合法手の先頭を返す（合法fallback）。
+- 事前分散は cp の二乗の単位で 10000（暫定 #555）。1 cp^2 のような小さい値だと優先度が全候補で0に潰れるため、評価値の単位に合わせた。
+
+### 実装ファイル（#555）
+
+- tools/pure_information_gain_search/include/kadoka/information_gain/information_gain_priority.hpp と src/information_gain_priority.cpp（純粋な数式と探索ループ。局面に依存しない）
+- tools/pure_information_gain_search/include/kadoka/information_gain/information_gain_engine.hpp と src/information_gain_engine.cpp（Core adapter。Engine::search を実装する）
+- tests/pure_information_gain_search_test.cpp（純粋な数式と停止理由。kadoka_pure_information_gain_search_test）
+- tests/pure_information_gain_engine_test.cpp（adapter の合法手・fallback・詰み・駒取り・設定の検査。kadoka_pure_information_gain_engine_test）
+
+### 完了条件の状況（#555）
+
+- 済み: 数式の検証、予算・取消・評価回数の停止、合法fallback、詰み、設定の検査（上記2つの自動テスト）。
+- 未実施（別作業）: 純粋版（#473）と同予算の対局比較、固有手法を外した ablation、先後交換、未見相手、速度・メモリ・棋力の測定。対局の比較は #473 の共通枠と対局ハーネスが要るため、本節の実装には含めない。
+- 未実施（別承認）: Registry 登録（正式参加）。第1回参加者と承認は変えない。
+- 既存名前付き AI との重複照合: 本文・コードの照合は #555 の残件。tabu の negamax と同じ関数が adapter にあるため、共通化は別Issueで扱う。
+
+### 承認
+
+- 承認日: 未承認（正式参加は別承認）
