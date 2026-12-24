@@ -173,6 +173,44 @@ void check_profile_name(const std::string_view name, const std::string& path) {
 /*
 {
   "責務": {
+    "check_package_id": "パッケージ識別子の長さと文字種を検査する（プロファイル名と同じ規則）"
+  },
+  "処理": [
+    "1: 1文字以上64文字以下であることを確認する",
+    "2: 先頭は英数字、以降は英数字・_・.・- だけであることを確認する"
+  ],
+  "引数": {
+    "package_id": "検査するパッケージ識別子",
+    "path": "エラーに載せる場所"
+  },
+  "戻り値": {},
+  "副作用": {
+    "なし": "検査のみを行う"
+  },
+  "エラー": {
+    "invalid_value": "文字数または文字種が不正な場合に投げる"
+  }
+}
+*/
+void check_package_id(const std::string_view package_id, const std::string& path) {
+    if (package_id.empty() || package_id.size() > kMaxSecurityProfileNameLength)
+        throw SecurityProfileError(SecurityProfileErrorCode::invalid_value, path,
+                                   "パッケージ識別子は1文字以上64文字以下で指定してください。");
+    for (std::size_t index = 0; index < package_id.size(); ++index) {
+        const char c = package_id[index];
+        const bool alnum = is_ascii_alnum(c);
+        if (index == 0 && !alnum)
+            throw SecurityProfileError(SecurityProfileErrorCode::invalid_value, path,
+                                       "パッケージ識別子は英数字で始めてください。");
+        if (!alnum && c != '_' && c != '.' && c != '-')
+            throw SecurityProfileError(SecurityProfileErrorCode::invalid_value, path,
+                                       "パッケージ識別子に使えるのは英数字と_.-だけです。");
+    }
+}
+
+/*
+{
+  "責務": {
     "is_known_kind": "権限種別が定義済みの6種のいずれかかを判定する"
   },
   "処理": [
@@ -844,6 +882,10 @@ std::string_view security_profile_error_name(const SecurityProfileErrorCode code
         return "too_many_profiles";
     case SecurityProfileErrorCode::too_large:
         return "too_large";
+    case SecurityProfileErrorCode::profile_in_use:
+        return "profile_in_use";
+    case SecurityProfileErrorCode::too_many_overrides:
+        return "too_many_overrides";
     }
     return "unknown";
 }
@@ -953,7 +995,8 @@ SecurityProfileStore::SecurityProfileStore() {
   ],
   "引数": {
     "profiles": "検査済みのプロファイル写像",
-    "default_name": "既定プロファイル名（写像に存在すること）"
+    "default_name": "既定プロファイル名（写像に存在すること）",
+    "package_overrides": "検査済みのパッケージ上書きの写像（割り当て先が profiles に存在すること）"
   },
   "戻り値": {
     "store": "組み立てたストア"
@@ -967,8 +1010,10 @@ SecurityProfileStore::SecurityProfileStore() {
 }
 */
 SecurityProfileStore::SecurityProfileStore(std::map<std::string, SecurityProfile, std::less<>> profiles,
-                                           std::string default_name)
-    : profiles_(std::move(profiles)), default_name_(std::move(default_name)) {}
+                                           std::string default_name,
+                                           std::map<std::string, std::string, std::less<>> package_overrides)
+    : profiles_(std::move(profiles)), default_name_(std::move(default_name)),
+      package_overrides_(std::move(package_overrides)) {}
 
 /*
 {
@@ -1069,8 +1114,9 @@ std::vector<SecurityProfile> SecurityProfileStore::list_profiles() const {
   },
   "処理": [
     "1: 組み込み名なら工場出荷時の内容で置き換える",
-    "2: 利用者作成のプロファイルなら削除する",
-    "3: 削除した名前が既定だった場合は既定を standard に戻す"
+    "2: 利用者作成のプロファイルなら、パッケージ上書きに使われていないか確認する",
+    "3: 削除する",
+    "4: 削除した名前が既定だった場合は既定を standard に戻す"
   ],
   "引数": {
     "name": "対象プロファイル名"
@@ -1080,7 +1126,8 @@ std::vector<SecurityProfile> SecurityProfileStore::list_profiles() const {
     "状態変更": "プロファイル集合と既定を更新する"
   },
   "エラー": {
-    "unknown_profile": "登録されていない名前の場合に投げる"
+    "unknown_profile": "登録されていない名前の場合に投げる",
+    "profile_in_use": "パッケージ上書きに使われている利用者作成のプロファイルを削除しようとした場合に投げる（上書きを先に外すか付け替える）"
   }
 }
 */
@@ -1092,6 +1139,12 @@ void SecurityProfileStore::reset_profile(const std::string_view name) {
     const auto found = profiles_.find(name);
     if (found == profiles_.end())
         throw SecurityProfileError(SecurityProfileErrorCode::unknown_profile, "name", "プロファイルが見つかりません。");
+    for (const auto& item : package_overrides_) {
+        if (std::string_view(item.second) == name)
+            throw SecurityProfileError(
+                SecurityProfileErrorCode::profile_in_use, "name",
+                "パッケージ上書きに使われているため削除できません。先に上書きを外すか付け替えてください。");
+    }
     profiles_.erase(found);
     if (std::string_view(default_name_) == name)
         default_name_ = std::string(kDefaultSecurityProfileName);
@@ -1103,7 +1156,7 @@ void SecurityProfileStore::reset_profile(const std::string_view name) {
     "reset_all": "全体を工場出荷時の状態（組み込み3種・既定 standard）に戻す"
   },
   "処理": [
-    "1: 全プロファイルを消す",
+    "1: 全プロファイルとパッケージ上書きを消す",
     "2: 組み込み3種を工場出荷時の内容で登録する",
     "3: 既定を standard にする"
   ],
@@ -1119,6 +1172,7 @@ void SecurityProfileStore::reset_profile(const std::string_view name) {
 */
 void SecurityProfileStore::reset_all() {
     profiles_.clear();
+    package_overrides_.clear();
     for (const auto& entry : kBuiltins)
         profiles_[std::string(entry.name)] = make_builtin_security_profile(entry.name);
     default_name_ = std::string(kDefaultSecurityProfileName);
@@ -1204,12 +1258,194 @@ SecurityProfile SecurityProfileStore::default_profile() const {
 /*
 {
   "責務": {
+    "set_package_override": "パッケージに既定とは別のプロファイルを割り当てる（同じパッケージは置き換える）"
+  },
+  "処理": [
+    "1: package_id の文字種と長さを検査する（プロファイル名と同じ規則）",
+    "2: profile_name が登録済みか確認する",
+    "3: 新規のパッケージなら上書きの件数上限を確認する",
+    "4: 同じパッケージの割り当てを置き換える"
+  ],
+  "引数": {
+    "package_id": "対象の AI Package の識別子",
+    "profile_name": "割り当てるプロファイル名"
+  },
+  "戻り値": {},
+  "副作用": {
+    "状態変更": "パッケージ上書きの集合を更新する"
+  },
+  "エラー": {
+    "invalid_value": "package_id の文字数または文字種が不正な場合に投げる",
+    "unknown_profile": "profile_name が登録されていない場合に投げる",
+    "too_many_overrides": "新規の割り当てで件数上限を超える場合に投げる"
+  }
+}
+*/
+void SecurityProfileStore::set_package_override(const std::string_view package_id,
+                                                const std::string_view profile_name) {
+    check_package_id(package_id, "package_id");
+    if (profiles_.find(profile_name) == profiles_.end())
+        throw SecurityProfileError(SecurityProfileErrorCode::unknown_profile, "profile_name",
+                                   "プロファイルが見つかりません。");
+    if (package_overrides_.find(package_id) == package_overrides_.end() &&
+        package_overrides_.size() >= kMaxPackageOverrides)
+        throw SecurityProfileError(SecurityProfileErrorCode::too_many_overrides, "package_id",
+                                   "パッケージ上書きの件数が上限に達しています。");
+    package_overrides_[std::string(package_id)] = std::string(profile_name);
+}
+
+/*
+{
+  "責務": {
+    "clear_package_override": "パッケージの上書きを外し、既定のプロファイルに従わせる"
+  },
+  "処理": [
+    "1: 上書きがあれば削除する",
+    "2: 上書きが無ければ何もしない"
+  ],
+  "引数": {
+    "package_id": "対象の AI Package の識別子"
+  },
+  "戻り値": {},
+  "副作用": {
+    "状態変更": "パッケージ上書きの集合から1件を削除する（無ければ変化なし）"
+  },
+  "エラー": {
+    "なし": "未登録のパッケージでも例外を投げない（冪等）"
+  }
+}
+*/
+void SecurityProfileStore::clear_package_override(const std::string_view package_id) {
+    const auto found = package_overrides_.find(package_id);
+    if (found != package_overrides_.end())
+        package_overrides_.erase(found);
+}
+
+/*
+{
+  "責務": {
+    "package_override": "パッケージに割り当てられたプロファイル名を返す"
+  },
+  "処理": [
+    "1: パッケージ識別子で検索する",
+    "2: 見つかればプロファイル名を返し、無ければ std::nullopt を返す"
+  ],
+  "引数": {
+    "package_id": "対象の AI Package の識別子"
+  },
+  "戻り値": {
+    "profile_name": "割り当てられたプロファイル名。上書きが無ければ std::nullopt"
+  },
+  "副作用": {
+    "なし": "読み取りのみを行う"
+  },
+  "エラー": {
+    "なし": "例外を投げない"
+  }
+}
+*/
+std::optional<std::string> SecurityProfileStore::package_override(const std::string_view package_id) const {
+    const auto found = package_overrides_.find(package_id);
+    if (found == package_overrides_.end())
+        return std::nullopt;
+    return found->second;
+}
+
+/*
+{
+  "責務": {
+    "list_package_overrides": "パッケージ上書きを、パッケージ識別子の順に列挙する"
+  },
+  "処理": [
+    "1: パッケージ識別子の順に並べた組を複製して返す"
+  ],
+  "引数": {},
+  "戻り値": {
+    "overrides": "（パッケージ識別子, プロファイル名）の一覧"
+  },
+  "副作用": {
+    "なし": "読み取りのみを行う"
+  },
+  "エラー": {
+    "なし": "例外を投げない"
+  }
+}
+*/
+std::vector<std::pair<std::string, std::string>> SecurityProfileStore::list_package_overrides() const {
+    std::vector<std::pair<std::string, std::string>> overrides;
+    overrides.reserve(package_overrides_.size());
+    for (const auto& item : package_overrides_)
+        overrides.emplace_back(item.first, item.second);
+    return overrides;
+}
+
+/*
+{
+  "責務": {
+    "effective_profile_name": "パッケージに実際に適用されるプロファイル名を返す（上書きが既定より優先）"
+  },
+  "処理": [
+    "1: パッケージの上書きがあればそのプロファイル名を返す",
+    "2: 上書きが無ければ既定のプロファイル名を返す"
+  ],
+  "引数": {
+    "package_id": "対象の AI Package の識別子"
+  },
+  "戻り値": {
+    "profile_name": "適用されるプロファイル名"
+  },
+  "副作用": {
+    "なし": "読み取りのみを行う"
+  },
+  "エラー": {
+    "なし": "既定が必ず存在する不変条件に従い、例外を投げない"
+  }
+}
+*/
+std::string SecurityProfileStore::effective_profile_name(const std::string_view package_id) const {
+    const auto found = package_overrides_.find(package_id);
+    if (found != package_overrides_.end())
+        return found->second;
+    return default_name_;
+}
+
+/*
+{
+  "責務": {
+    "effective_profile": "パッケージに実際に適用されるプロファイルの内容を複製して返す"
+  },
+  "処理": [
+    "1: effective_profile_name で適用されるプロファイル名を求める",
+    "2: その名前の内容を複製して返す"
+  ],
+  "引数": {
+    "package_id": "対象の AI Package の識別子"
+  },
+  "戻り値": {
+    "profile": "適用されるプロファイルの複製"
+  },
+  "副作用": {
+    "なし": "読み取りのみを行う"
+  },
+  "エラー": {
+    "なし": "不変条件（上書き先と既定が必ず登録済み）に従い、通常は例外を投げない"
+  }
+}
+*/
+SecurityProfile SecurityProfileStore::effective_profile(const std::string_view package_id) const {
+    return get_profile(effective_profile_name(package_id));
+}
+
+/*
+{
+  "責務": {
     "serialize": "ストア全体を決定的なJSON文字列へ変換する"
   },
   "処理": [
     "1: schema・version・既定・プロファイルを固定の順序で出力する",
     "2: プロファイルは名前順、権限種別は定義順に並べる",
-    "3: 2個の空白による固定の字下げを用いる"
+    "3: 2個の空白による固定の字下げを用いる",
+    "4: パッケージ上書きは空でなければ package_overrides として出力し、空なら省略する（旧版と同じバイト列）"
   ],
   "引数": {},
   "戻り値": {
@@ -1230,27 +1466,37 @@ std::string SecurityProfileStore::serialize() const {
     out += "  \"version\": " + std::to_string(kSecurityProfileVersion) + ",\n";
     out += "  \"default_profile\": \"" + default_name_ + "\",\n";
     if (profiles_.empty()) {
-        out += "  \"profiles\": []\n}";
-        return out;
-    }
-    out += "  \"profiles\": [\n";
-    std::size_t profile_index = 0;
-    for (const auto& item : profiles_) {
-        const SecurityProfile& profile = item.second;
-        out += "    {\n";
-        out += "      \"name\": \"" + profile.name + "\",\n";
-        out += "      \"decisions\": {\n";
-        for (std::size_t index = 0; index < kPermissionKeys.size(); ++index) {
-            const auto& entry = kPermissionKeys[index];
-            out += "        \"" + std::string(entry.key) + "\": \"" +
-                   std::string(decision_name(profile.decisions.at(entry.kind))) + "\"";
-            out += index + 1 < kPermissionKeys.size() ? ",\n" : "\n";
+        out += "  \"profiles\": []";
+    } else {
+        out += "  \"profiles\": [\n";
+        std::size_t profile_index = 0;
+        for (const auto& item : profiles_) {
+            const SecurityProfile& profile = item.second;
+            out += "    {\n";
+            out += "      \"name\": \"" + profile.name + "\",\n";
+            out += "      \"decisions\": {\n";
+            for (std::size_t index = 0; index < kPermissionKeys.size(); ++index) {
+                const auto& entry = kPermissionKeys[index];
+                out += "        \"" + std::string(entry.key) + "\": \"" +
+                       std::string(decision_name(profile.decisions.at(entry.kind))) + "\"";
+                out += index + 1 < kPermissionKeys.size() ? ",\n" : "\n";
+            }
+            out += "      }\n";
+            out += "    }";
+            out += ++profile_index < profiles_.size() ? ",\n" : "\n";
         }
-        out += "      }\n";
-        out += "    }";
-        out += ++profile_index < profiles_.size() ? ",\n" : "\n";
+        out += "  ]";
     }
-    out += "  ]\n}";
+    if (!package_overrides_.empty()) {
+        out += ",\n  \"package_overrides\": {\n";
+        std::size_t override_index = 0;
+        for (const auto& item : package_overrides_) {
+            out += "    \"" + item.first + "\": \"" + item.second + "\"";
+            out += ++override_index < package_overrides_.size() ? ",\n" : "\n";
+        }
+        out += "  }";
+    }
+    out += "\n}";
     return out;
 }
 
@@ -1265,6 +1511,7 @@ std::string SecurityProfileStore::serialize() const {
     "3: schema と version を確認する",
     "4: 未知の項目・未知の権限種別・判断値・型・必須項目を検査する",
     "5: 名前の重複・件数上限（組み込み3種を含む総数で64件まで）・既定の存在を確認する",
+    "6: package_overrides があれば、パッケージ識別子・割り当て先のプロファイル・件数上限（256件）を確認する",
     "補足: 組み込み名（strict / standard / permissive）のエントリがあれば、その内容で組み込みを置き換える。reset_profile で工場出荷時に戻せる"
   ],
   "引数": {
@@ -1290,7 +1537,8 @@ std::string SecurityProfileStore::serialize() const {
     "duplicate_entry": "キーやプロファイル名が重複する場合に投げる",
     "unknown_profile": "既定が一覧に無い場合に投げる",
     "too_many_profiles": "件数上限を超える場合に投げる",
-    "too_large": "入力が上限を超える場合に投げる"
+    "too_large": "入力が上限を超える場合に投げる",
+    "too_many_overrides": "パッケージ上書きの件数が上限を超える場合に投げる"
   }
 }
 */
@@ -1322,7 +1570,7 @@ SecurityProfileStore SecurityProfileStore::deserialize(const std::string_view js
         throw SecurityProfileError(SecurityProfileErrorCode::unsupported_version, "$.version",
                                    "対応していないversionです。");
 
-    check_known_keys(root, {"schema", "version", "default_profile", "profiles"}, "$");
+    check_known_keys(root, {"schema", "version", "default_profile", "profiles", "package_overrides"}, "$");
 
     const JsonValue* default_profile = find_member(root, "default_profile");
     if (default_profile == nullptr)
@@ -1363,7 +1611,31 @@ SecurityProfileStore SecurityProfileStore::deserialize(const std::string_view js
     if (loaded.find(default_profile->text) == loaded.end())
         throw SecurityProfileError(SecurityProfileErrorCode::unknown_profile, "$.default_profile",
                                    "既定のプロファイルが一覧にありません。");
-    return SecurityProfileStore(std::move(loaded), default_profile->text);
+
+    std::map<std::string, std::string, std::less<>> overrides;
+    const JsonValue* package_overrides = find_member(root, "package_overrides");
+    if (package_overrides != nullptr) {
+        if (package_overrides->kind != JsonValue::Kind::object)
+            throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, "$.package_overrides",
+                                       "package_overridesはobjectで指定してください。");
+        for (std::size_t index = 0; index < package_overrides->keys.size(); ++index) {
+            const std::string& package_id = package_overrides->keys[index];
+            const std::string path = "$.package_overrides." + package_id;
+            check_package_id(package_id, path);
+            const JsonValue& raw = package_overrides->values[index];
+            if (raw.kind != JsonValue::Kind::string)
+                throw SecurityProfileError(SecurityProfileErrorCode::invalid_type, path,
+                                           "割り当て先のプロファイル名は文字列で指定してください。");
+            if (loaded.find(raw.text) == loaded.end())
+                throw SecurityProfileError(SecurityProfileErrorCode::unknown_profile, path,
+                                           "上書き先のプロファイルが一覧にありません。");
+            if (overrides.size() >= kMaxPackageOverrides)
+                throw SecurityProfileError(SecurityProfileErrorCode::too_many_overrides, "$.package_overrides",
+                                           "パッケージ上書きの件数が上限を超えています。");
+            overrides.emplace(package_id, raw.text);
+        }
+    }
+    return SecurityProfileStore(std::move(loaded), default_profile->text, std::move(overrides));
 }
 
 } // namespace kadoka::model_registry
