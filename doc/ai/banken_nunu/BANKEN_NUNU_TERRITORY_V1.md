@@ -45,6 +45,10 @@ score      = 距離の分 × coverage の分（小数 6 桁）
 
 実測は `tools/banken_nunu/familiarity_survey.py` で行います（#513）。観測ごとの（距離、visit、専門の優位）の JSON Lines を与えると、段階ごとの件数と平均を出し、HIGH ≥ MEDIUM ≥ LOW の単調性を確かめます。閾値は、この集計を見て決めます。実測データはまだ無いため、閾値は仮の値のままです（#513）。
 
+入力の JSON Lines は #512 の出力を想定します（#512 は main に無いため、接続は未実施です）。想定は次のとおりです。`distance` は anchor からの手数、`coverage_visits` は `specialist.coverage_from_samples` と同じ visit の数、`outcome` は専門を続けた時の勝率から fallback の勝率を引いた値（-1 から 1）です。接続の仮定が #512 の出力と違う時は、この部品を直す前に #512 側の定義に合わせます（#513）。
+
+1 コアの小さな実測（#513）は、#512 の出力が無いため行っていません。既定値（high 0.8、low 0.4、max_distance 4、min_coverage 10）は仮の値（#202・#513）のままです。
+
 ## 状態遷移
 
 判定は観測ごとに行い、定跡へ戻す遷移を作りません。

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -281,6 +285,33 @@ class FamiliaritySurveyTest(unittest.TestCase):
             fs.parse_sample_line('{"distance": true, "coverage_visits": 10, "outcome": 0.25}')
         with self.assertRaises(ValueError):
             fs.parse_sample_line("not json")
+
+    # {
+    #   "責務": {"test_main_writes_json_and_rejects_bad_input": "CLI の入口が正しい JSON Lines で 0、不正な行で 1 を返すことを確かめる"},
+    #   "処理": ["正しい 3 行のファイルで終了コード 0 と段階の件数を見る", "不正な行のファイルで終了コード 1 を見る"]
+    # }
+    def test_main_writes_json_and_rejects_bad_input(self) -> None:
+        good = [
+            '{"distance": 0, "coverage_visits": 10, "outcome": 0.5}',
+            '{"distance": 1, "coverage_visits": 10, "outcome": 0.2}',
+            '{"distance": 3, "coverage_visits": 10, "outcome": -0.3}',
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            good_path = Path(tmp) / "good.jsonl"
+            good_path.write_text("\n".join(good) + "\n", encoding="utf-8")
+            bad_path = Path(tmp) / "bad.jsonl"
+            bad_path.write_text("not json\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = fs.main([str(good_path)])
+            self.assertEqual(code, 0)
+            result = json.loads(out.getvalue())
+            self.assertTrue(result["ordered"])
+            self.assertEqual([level["count"] for level in result["levels"]], [1, 1, 1])
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(fs.main([str(bad_path)]), 1)
+            self.assertIn("入力の誤り", err.getvalue())
 
 
 if __name__ == "__main__":

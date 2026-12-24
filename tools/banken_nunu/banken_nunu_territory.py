@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Sequence
 
+
 # 縄張りの状態。単純な bool の in_book にしないため、4 状態に分ける。
 # {
 #   "責務": {"TerritoryState": "対局中の局面が定跡・専門領域のどこにあるかを表す状態"},
@@ -107,14 +108,14 @@ class OpeningTerritory:
 #     "min_coverage": "学習データの visit がこの回数以上で coverage の分を 1 にする"
 #   },
 #   "エラー": {"ValueError": "しきい値が 0 から 1 の範囲外、または low が high を超える時"},
-#   "補足": ["既定値の仮の値は #202 の実測後に定義する"]
+#   "補足": ["既定値の仮の値は #202 の実測後に定義する。集計部品は #513（familiarity_survey.py）"]
 # }
 @dataclass(frozen=True)
 class FamiliarityPolicy:
-    high_threshold: float = 0.8  # 仮の値: #202（実測後に定義）
-    low_threshold: float = 0.4  # 仮の値: #202（実測後に定義）
-    max_distance: int = 4  # 仮の値: #202（実測後に定義）
-    min_coverage: int = 10  # 仮の値: #202（実測後に定義）
+    high_threshold: float = 0.8  # 仮の値: #202・#513（実測の結果が無いため未定義）
+    low_threshold: float = 0.4  # 仮の値: #202・#513（実測の結果が無いため未定義）
+    max_distance: int = 4  # 仮の値: #202・#513（実測の結果が無いため未定義）
+    min_coverage: int = 10  # 仮の値: #202・#513（実測の結果が無いため未定義）
 
     # {
     #   "責務": {"__post_init__": "しきい値の範囲と大小関係を検査する"},
@@ -264,20 +265,32 @@ def classify(territory: OpeningTerritory, obs: Observation, policy: FamiliarityP
 
     # 正規経路の上で anchor に届いていない
     if on_route and anchor_kind is MatchKind.NONE:
-        return TerritoryDecision(TerritoryState.ROUTE, MatchKind.EXACT_ROUTE, level, False, "canonical route 上で anchor に未到達", True)
+        return TerritoryDecision(
+            TerritoryState.ROUTE, MatchKind.EXACT_ROUTE, level, False, "canonical route 上で anchor に未到達", True
+        )
     # 正規経路の上で anchor に届いた
     if on_route:
-        return TerritoryDecision(TerritoryState.IN_TERRITORY, anchor_kind, level, False, "canonical route 上で anchor に到達", True)
+        return TerritoryDecision(
+            TerritoryState.IN_TERRITORY, anchor_kind, level, False, "canonical route 上で anchor に到達", True
+        )
     # 定跡から外れた後の判定（段階で決める）
     if level is FamiliarityLevel.HIGH:
         # anchor に合流していれば IN、そうでなければ NEAR として専門モデルを続ける
         if anchor_kind is not MatchKind.NONE:
-            return TerritoryDecision(TerritoryState.IN_TERRITORY, anchor_kind, level, False, "逸脱後も anchor に合流し信頼度が高い", False)
-        return TerritoryDecision(TerritoryState.NEAR_TERRITORY, MatchKind.NEAR, level, False, "逸脱後も信頼度が高い", False)
+            return TerritoryDecision(
+                TerritoryState.IN_TERRITORY, anchor_kind, level, False, "逸脱後も anchor に合流し信頼度が高い", False
+            )
+        return TerritoryDecision(
+            TerritoryState.NEAR_TERRITORY, MatchKind.NEAR, level, False, "逸脱後も信頼度が高い", False
+        )
     if level is FamiliarityLevel.MEDIUM:
         # 専門モデルと fallback の候補を比べる
-        return TerritoryDecision(TerritoryState.NEAR_TERRITORY, MatchKind.NEAR, level, True, "逸脱後で信頼度が中程度のため候補を比較", False)
-    return TerritoryDecision(TerritoryState.OUT_OF_TERRITORY, MatchKind.NONE, level, False, "信頼度が低く縄張りの外", False)
+        return TerritoryDecision(
+            TerritoryState.NEAR_TERRITORY, MatchKind.NEAR, level, True, "逸脱後で信頼度が中程度のため候補を比較", False
+        )
+    return TerritoryDecision(
+        TerritoryState.OUT_OF_TERRITORY, MatchKind.NONE, level, False, "信頼度が低く縄張りの外", False
+    )
 
 
 # 対局中の縄張り状態を履歴付きで追う。ROUTE に一度戻ることを禁止する。
@@ -317,4 +330,3 @@ class TerritoryTracker:
             raise RuntimeError("逸脱の後に ROUTE へ戻る判定は禁止です")
         self.history.append(decision)
         return decision
-
