@@ -89,6 +89,32 @@ class ExternalApprovalTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ea.write_external_approval_record(directory, "ds_1", other)
 
+    def test_read_returns_saved_approval_and_none_when_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self.assertIsNone(ea.read_external_approval_record(directory, "ds_1"))
+            ea.write_external_approval_record(directory, "ds_1", self._approval())
+            self.assertEqual(ea.read_external_approval_record(directory, "ds_1"), self._approval())
+
+    def test_read_refuses_broken_or_mismatched_record(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            path = directory / "ds_1.approval.json"
+            ea.write_external_approval_record(directory, "ds_1", self._approval())
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["dataset_id"] = "ds_2"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                ea.read_external_approval_record(directory, "ds_1")
+            path.write_text("{ broken", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                ea.read_external_approval_record(directory, "ds_1")
+            path.write_text(json.dumps({"dataset_id": "ds_1", "approver_id": "a@b", "approved_at": "2026-12-23T10:00:00+09:00"}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                ea.read_external_approval_record(directory, "ds_1")
+            with self.assertRaises(ValueError):
+                ea.read_external_approval_record(directory, "a.b")
+
     def test_external_data_without_approval_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             ea.require_external_approval(True, None)

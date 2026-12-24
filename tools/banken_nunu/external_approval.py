@@ -118,6 +118,37 @@ def write_external_approval_record(directory: Path, dataset_id: str, approval: E
     return path
 
 
+# 保存済みの承認の記録を読む。記録が無ければ None（承認なし）を返す。
+# {
+#   "責務": {"read_external_approval_record": "保存済みの承認の記録を検査して ExternalApproval に戻す"},
+#   "処理": [
+#     "dataset_id の形式を検査する",
+#     "<保存先>/<dataset_id>.approval.json が無ければ None を返す",
+#     "JSON を読み、項目が dataset_id・approver_id・approved_at の 3 つだけか検査する",
+#     "記録の dataset_id が引数と一致するか検査する",
+#     "承認者 ID と承認日時を ExternalApproval として検査しながら作る"
+#   ],
+#   "引数": {
+#     "directory": "保存先のディレクトリ",
+#     "dataset_id": "承認を読む Dataset の識別子"
+#   },
+#   "戻り値": "承認の値（ExternalApproval）。記録が無ければ None",
+#   "エラー": {"ValueError": "形式が不正な時、JSON が壊れている時、dataset_id が一致しない時"},
+#   "補足": ["Pool 側は、この戻り値が None なら外部データを使わない（#511、#197 で接続）"]
+# }
+def read_external_approval_record(directory: Path, dataset_id: str) -> ExternalApproval | None:
+    _check_dataset_id(dataset_id)
+    path = Path(directory) / f"{dataset_id}.approval.json"
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or set(data) != {"dataset_id", "approver_id", "approved_at"}:
+        raise ValueError("承認の記録の項目が不正です")
+    if data["dataset_id"] != dataset_id:
+        raise ValueError("承認の記録の dataset_id が一致しません")
+    return ExternalApproval(approver_id=data["approver_id"], approved_at=data["approved_at"])
+
+
 # 外部データを含む時に承認があることを要求する。Recipe 作成の前に呼ぶ。
 # {
 #   "責務": {"require_external_approval": "外部データを含む時は承認の無い作成を拒否する"},

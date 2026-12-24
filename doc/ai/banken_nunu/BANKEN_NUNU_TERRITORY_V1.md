@@ -182,6 +182,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 記録する値: `ExternalApproval(approver_id, approved_at)`。`approver_id` は承認者の不透明な ID（空白と @ を含まない。氏名やメールアドレスは使わない）、`approved_at` はタイムゾーン付きの ISO 8601 の日時です。
 - 既定: 承認は無い状態です。外部データを含む Recipe は `require_external_approval` で拒否します。承認を自動で作る経路は作りません。承認は人が行い、呼び出し側が `ExternalApproval` を渡します。
 - 保存: `write_external_approval_record` が `<保存先>/<dataset_id>.approval.json` に dataset_id・承認者の ID・承認日時を書きます。同じ内容は再書込みせず、違う内容への上書きは失敗します。
+- 読み戻し: `read_external_approval_record` が保存済みの記録を検査して `ExternalApproval` に戻します。記録が無ければ `None`（承認なし）を返し、項目の不一致や dataset_id の不一致は失敗にします。
 - 登録の項目（C++ の DatasetMetadata の 13 項目）は変えません。承認の記録は登録の行に入れず、別ファイルで残します。
 
 ### 共有 Dataset Pool を使う時の手順（Recipe を独立させる）
@@ -189,7 +190,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 1. 番犬の Recipe は、縄張りの provenance だけから作ります。他の Recipe の record を混ぜません。
 2. 番犬の Dataset を `dataset-add` で登録します。dataset_id は番犬の生成設定 hash の先頭 16 桁です（仮の値: #202、#511）。同じ内容は `exists`、同じ ID で内容が違えば失敗します。
 3. Pool（#197）は番犬の Dataset を参照するだけです。Pool 側へ入れる時は dataset_id と digest で指定し、番犬の Recipe の records は書き換えません。
-4. Pool から外部の出所を参照する時は、承認の記録（`<dataset_id>.approval.json`）が無ければ使いません。Pool 側の検査は #197 で実装します（未実装）。
+4. Pool から外部の出所を参照する時は、`read_external_approval_record` で承認の記録（`<dataset_id>.approval.json`）を読み、`None`（記録が無い）なら使いません。Pool 側の呼び出しは #197 で接続します（未接続）。
 
 ### 決定事項と退けた案
 
