@@ -12,6 +12,7 @@
 #include "kadoka/subway/territory.hpp"
 
 #include <string>
+#include <vector>
 
 namespace kadoka::shogi::subway {
 
@@ -72,5 +73,20 @@ struct DescendantRecord {
 }
 */
 [[nodiscard]] std::string format_descendant_record(const DescendantRecord& record);
+
+/*
+{
+  "責務": { "count_reroutes": "進行段階の履歴から、迂回（Rerouting へ入った回数）を数える（Issue #338 の 9. Rerouting）" },
+  "処理": [
+    "履歴を先頭から順に見て、直前が Rerouting 以外で今回が Rerouting の箇所を1回と数える",
+    "Rerouting が続く間は数えない（1つの迂回として扱う）",
+    "履歴が空なら 0"
+  ],
+  "引数": { "history": "手ごとの Railway State の並び（古い順）" },
+  "戻り値": { "count": "迂回の回数（0 以上）" },
+  "補足": ["reroute_count の値として make_descendant_record に渡せる", "探索の履歴を集める部分は未実装（依存: Engine の履歴。#338）"]
+}
+*/
+[[nodiscard]] int count_reroutes(const std::vector<RailwayState>& history);
 
 } /* namespace kadoka::shogi::subway */

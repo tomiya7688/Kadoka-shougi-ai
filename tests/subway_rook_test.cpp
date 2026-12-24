@@ -278,6 +278,28 @@ void test_descendant_record() {
 
 /*
 {
+  "責務": "進行段階の履歴から迂回の回数を数えることを確かめる",
+  "処理": ["空の履歴は0", "Rerouting へ入るたびに1回", "Rerouting が続く間は1回", "迂回が無い履歴は0"]
+}
+*/
+void test_count_reroutes() {
+    assert(count_reroutes({}) == 0);
+    assert(count_reroutes({RailwayState::Underground, RailwayState::Transfer, RailwayState::BlockedLine}) == 0);
+    assert(count_reroutes({RailwayState::Rerouting}) == 1);
+    assert(count_reroutes({RailwayState::BlockedLine, RailwayState::Rerouting, RailwayState::Rerouting,
+                           RailwayState::Transfer, RailwayState::Rerouting}) == 2);
+
+    /* 数えた回数を保存項目へ渡せる */
+    const Position position = Position::from_sfen(kUndergroundSfen);
+    const std::vector<RookRoute> routes = plan_routes(position, Color::Black);
+    assert(!routes.empty());
+    const int reroutes = count_reroutes({RailwayState::BlockedLine, RailwayState::Rerouting});
+    const DescendantRecord record = make_descendant_record(routes.front(), RailwayState::Rerouting, true, reroutes);
+    assert(record.reroute_count == 1 && record.bucket == DatasetBucket::Reroute);
+}
+
+/*
+{
   "責務": "降下路の封鎖と横移動の制限を静的に検出し、飛車が無い時は空を返すことを確かめる",
   "処理": ["降下路が塞がれた局面は BlockBottomRank", "最下段で横に進めない局面は RestrictLateral", "経路が空いた局面は検出なし", "飛車が無い局面は空"]
 }
@@ -312,6 +334,7 @@ int main() {
     test_engine_legal_and_fallback();
     test_registry_ids();
     test_descendant_record();
+    test_count_reroutes();
     test_static_anti_subway();
     return 0;
 }

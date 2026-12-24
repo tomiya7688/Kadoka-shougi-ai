@@ -50,4 +50,18 @@ std::string format_descendant_record(const DescendantRecord& record) {
            ";reroute_count=" + std::to_string(record.reroute_count);
 }
 
+int count_reroutes(const std::vector<RailwayState>& history) {
+    int count = 0;
+    /* 直前の段階。先頭は Rerouting ではないものとして扱う */
+    RailwayState previous = RailwayState::Outside;
+    for (const RailwayState state : history) {
+        /* Rerouting へ入った時だけ1回と数える（続く間は同じ迂回） */
+        if (state == RailwayState::Rerouting && previous != RailwayState::Rerouting) {
+            ++count;
+        }
+        previous = state;
+    }
+    return count;
+}
+
 } /* namespace kadoka::shogi::subway */
