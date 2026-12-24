@@ -57,6 +57,10 @@
 
 実装: `tools/cross_game_transfer/concept_transfer.py`。検査: `tests/cross_game_transfer_test.py`（標準ライブラリの unittest）。
 
+## 純粋部分（対応表と概念重みの合成）
+
+- 概念ごとの重みへの写し（`ConceptMappingTable`）と、重みの和・総和1への正規化（`compose_concept_weights`）は C++ で実装済みです。詳細は [CONCEPT_TRANSFER_V1](../training/CONCEPT_TRANSFER_V1.md) を参照してください（検査: `kadoka_representation_transfer_test`）。
+
 ## 未実装（依存）
 
 - 各ゲームの学習器から概念 head を取り出し、補助 head・対照学習・蒸留で実際に転移すること（依存: 各ゲームの学習基盤、[#292](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/292) の蒸留）。
@@ -74,4 +78,4 @@ print(summarize([rec])["negative_transfers"])
 write_ledger(Path("ledger.jsonl"), [rec])
 ```
 
-検査の実行: `python3 -m unittest tests/cross_game_transfer_test.py`
+検査の実行: `python3 -I tests/cross_game_transfer_test.py`
