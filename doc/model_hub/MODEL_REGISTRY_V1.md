@@ -58,3 +58,11 @@ registry保存先はアプリケーション専用ディレクトリとし、同
 
 `kadoka_model_registry_test` はJSON往復、非互換形式・API、重複版、再読込、
 削除、破損・不正入力の拒否を検査します。
+
+## Package 登録の版の運用（#515）
+
+`add` は重複を内容によらず拒否します。番犬ヌーヌーの Package を `model-add` で登録するときの、
+同じ ID・版で内容が違う場合の扱い（上書きしない、版を上げて登録する）は
+[番犬ヌーヌーの領域仕様](../ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md)の「Package 登録の版の運用（#515）」の判定規則に従います。同じ内容の再登録を `exists` として扱うには、bridge が `get` の結果を
+`tools/banken_nunu/model_version_policy.py` の `decide_model_add` に渡す必要があります。
+この接続は本文書の範囲外で、接続の仮定として [#515](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/515) に残します。
