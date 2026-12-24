@@ -282,31 +282,42 @@ PresentStaticReasoner::PresentStaticReasoner(PresentReasonerConfig config) : con
   "責務": { "decide": "現在局面と合法手だけから、行動と評価を決める" },
   "処理": [
     "入力を検査する",
+    "段ごとに取消の旗を見る。真なら行動を返さずに止める",
     "段数だけ静的評価を回す。前段と一致した段で収束とし、そこで止める",
     "各合法手の静的スコアを求め、最大のものを選ぶ（同点は先頭の行動）"
   ],
-  "引数": { "input": "現在局面と合法手の入力" },
-  "戻り値": { "decision": "行動、スコア、評価、段数の記録" },
-  "副作用": { "なし": "入力も推論器の状態も変更しない" },
+  "引数": {
+    "input": "現在局面と合法手の入力",
+    "cancel": "取消要求の旗。nullptr なら取消を見ない。真になったら次の段の前に止める"
+  },
+  "戻り値": { "decision": "行動、スコア、評価、段数の記録、停止理由、版" },
+  "副作用": { "なし": "入力も推論器の状態も変更しない（取消の旗は読むだけ）" },
   "エラー": { "std::invalid_argument": "入力が合法手生成結果と一致しない" },
   "補足": [
     "#414 の Pass 2 以降の関係解析は未実装。現段階の各段は素材評価の再計算である",
-    "合法手が無ければ action_index は nullopt になる"
+    "合法手が無ければ action_index は nullopt になる",
+    "取消で止めた場合は行動と候補スコアを返さない（安全側の既定値）"
   ]
 }
 */
-PresentDecision PresentStaticReasoner::decide(const PresentOnlyInput& input) const {
+PresentDecision PresentStaticReasoner::decide(const PresentOnlyInput& input, const std::atomic<bool>* cancel) const {
     validate_present_only_input(input);
 
     PresentDecision decision;
     decision.pass_values.reserve(config_.passes);
+    decision.stop_reason = StopReason::PassLimit;
     for (unsigned pass = 1; pass <= config_.passes; ++pass) {
+        if (cancel != nullptr && cancel->load()) {
+            decision.stop_reason = StopReason::Cancelled;
+            return decision;
+        }
         const int value = static_material_value_cp(input.position);
         decision.pass_values.push_back(value);
         decision.value_cp = value;
         decision.passes_run = pass;
         if (pass >= 2 && decision.pass_values[pass - 2] == value) {
             decision.converged = true;
+            decision.stop_reason = StopReason::Converged;
             break;
         }
     }

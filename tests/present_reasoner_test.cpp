@@ -1,5 +1,6 @@
 #include "kadoka/present_reasoner/present_reasoner.hpp"
 
+#include <atomic>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
@@ -183,7 +184,48 @@ void test_pass_limits() {
 
 /*
 {
-  "責務": { "test_terminal_position_has_no_candidates": "合法手が無い終局の局面では、候補の無い判断を返すことを確かめる" },
+  "責務": { "test_stop_reason_and_cancel": "停止理由・版の記録と、取消の旗が真なら行動を返さずに止まることを確かめる" },
+  "処理": [
+    "段数1の判断は上限到達、段数4の判断は収束として記録されることを確かめる",
+    "判断に版の名前が載ることを確かめる",
+    "取消の旗が真の状態で動かすと、段を回さず行動も返さないことを確かめる",
+    "取消の旗が偽の状態では取消と同じ判断にならないことを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の値だけを使う" },
+  "エラー": { "std::runtime_error": "期待と違う場合" }
+}
+*/
+void test_stop_reason_and_cancel() {
+    const PresentOnlyInput input = make_present_only_input(Position::startpos());
+    const PresentDecision limited = PresentStaticReasoner(PresentReasonerConfig{1}).decide(input);
+    require(limited.stop_reason == kadoka::present_reasoner::StopReason::PassLimit,
+            "one pass should stop at the pass limit");
+    const PresentDecision converged = PresentStaticReasoner(PresentReasonerConfig{4}).decide(input);
+    require(converged.stop_reason == kadoka::present_reasoner::StopReason::Converged,
+            "static passes should stop by convergence");
+    require(std::string(converged.version) == kadoka::present_reasoner::kPresentReasonerVersion,
+            "decision should carry the version");
+
+    std::atomic<bool> cancel_on{true};
+    const PresentDecision cancelled = PresentStaticReasoner(PresentReasonerConfig{4}).decide(input, &cancel_on);
+    require(cancelled.stop_reason == kadoka::present_reasoner::StopReason::Cancelled,
+            "a set cancel flag should stop the run");
+    require(cancelled.passes_run == 0 && cancelled.pass_values.empty(), "a cancelled run should not run any pass");
+    require(!cancelled.action_index.has_value() && cancelled.action_scores.empty(),
+            "a cancelled run should not return an action");
+
+    std::atomic<bool> cancel_off{false};
+    const PresentDecision not_cancelled = PresentStaticReasoner(PresentReasonerConfig{4}).decide(input, &cancel_off);
+    require(not_cancelled.stop_reason == kadoka::present_reasoner::StopReason::Converged,
+            "a clear cancel flag should not stop the run");
+    require(not_cancelled.action_index.has_value(), "a clear cancel flag should return an action");
+}
+
+/*
+{
+  "責務": { "test_terminal_position_has_no_candidates":"合法手が無い終局の局面では、候補の無い判断を返すことを確かめる" },
   "処理": [
     "合法手が無い局面（白玉が1a、黒金が1b、黒香が1c）を作り、合法手が空であることを確かめる",
     "空の入力で推論器を動かし、行動が無く、段数と評価が記録されることを確かめる"
@@ -251,6 +293,7 @@ int main() {
         test_promotion_is_preferred();
         test_ties_pick_first();
         test_pass_limits();
+        test_stop_reason_and_cancel();
         test_terminal_position_has_no_candidates();
         test_rejects_non_legal_actions();
     } catch (const std::exception& error) {

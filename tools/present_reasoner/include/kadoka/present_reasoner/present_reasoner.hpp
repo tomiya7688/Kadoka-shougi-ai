@@ -15,6 +15,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -47,6 +48,14 @@ constexpr unsigned kMaxPasses = 32; // #414 仮の安全上限（段数表の最
 
 /*
 {
+  "責務": { "kPresentReasonerVersion": "推論器の版の名前。判断の出力に載せ、結果の再現と比較に使う" },
+  "補足": ["v0 は1-pass基準線と段数の受け口を持つ版"]
+}
+*/
+inline constexpr const char* kPresentReasonerVersion = "present_reasoner_v0";
+
+/*
+{
   "責務": { "PresentOnlyInput": "推論器へ渡せる唯一の入力。現在局面と、その局面の合法手（行動ID＝添字）の列だけを持つ" },
   "フィールド": {
     "position": "現在局面の複製。後続局面を作るための情報は含まない",
@@ -73,14 +82,28 @@ struct PresentReasonerConfig {
 
 /*
 {
-  "責務": { "PresentDecision": "推論器の判断結果。行動の選択、行動ごとのスコア、局面の評価、段数の記録をまとめる" },
+  "責務": { "StopReason": "推論器が段を止めた理由。判断の出力（停止理由）に載せる" },
+  "値": {
+    "Converged": "前段と評価が一致して収束した",
+    "PassLimit": "段数の上限に達した",
+    "Cancelled": "取消要求を受けて止めた（行動は返さない）"
+  }
+}
+*/
+enum class StopReason { Converged, PassLimit, Cancelled };
+
+/*
+{
+  "責務": { "PresentDecision": "推論器の判断結果。行動の選択、行動ごとのスコア、局面の評価、段数の記録、停止理由、版をまとめる" },
   "フィールド": {
-    "action_index": "選んだ行動ID（合法手の添字）。合法手が無ければ nullopt",
-    "action_scores": "行動IDごとのスコア（センチポーン相当。大きいほど良い）",
+    "action_index": "選んだ行動ID（合法手の添字）。合法手が無い、または取消で止めた時は nullopt",
+    "action_scores": "行動IDごとのスコア（センチポーン相当。大きいほど良い）。取消時は空",
     "value_cp": "手番側から見た現在局面の静的評価（センチポーン相当）",
     "passes_run": "実際に回した段数",
     "converged": "評価値が前段と一致して収束したら true",
-    "pass_values": "段ごとの評価値の記録"
+    "pass_values": "段ごとの評価値の記録",
+    "stop_reason": "段を止めた理由（StopReason）",
+    "version": "推論器の版の名前（kPresentReasonerVersion）"
   }
 }
 */
@@ -91,6 +114,8 @@ struct PresentDecision {
     unsigned passes_run = 0;
     bool converged = false;
     std::vector<int> pass_values{};
+    StopReason stop_reason = StopReason::PassLimit;
+    const char* version = kPresentReasonerVersion;
 };
 
 /*
@@ -191,16 +216,21 @@ class PresentStaticReasoner {
       "責務": { "decide": "現在局面と合法手だけから、行動と評価を決める" },
       "処理": [
         "入力を検査する",
+        "段ごとに取消の旗を見て、真なら次の段へ進まずに止め、行動を返さない",
         "段数だけ静的評価を回し、収束を記録する",
         "各合法手の静的スコアを求め、最大のものを選ぶ"
       ],
-      "引数": { "input": "現在局面と合法手の入力" },
-      "戻り値": { "decision": "行動、スコア、評価、段数の記録" },
-      "副作用": { "なし": "入力も推論器の状態も変更しない" },
+      "引数": {
+        "input": "現在局面と合法手の入力",
+        "cancel": "取消要求の旗。nullptr なら取消を見ない。真になったら次の段の前に止める"
+      },
+      "戻り値": { "decision": "行動、スコア、評価、段数の記録、停止理由、版" },
+      "副作用": { "なし": "入力も推論器の状態も変更しない（取消の旗は読むだけ）" },
       "エラー": { "std::invalid_argument": "入力が合法手生成結果と一致しない" }
     }
     */
-    [[nodiscard]] PresentDecision decide(const PresentOnlyInput& input) const;
+    [[nodiscard]] PresentDecision decide(const PresentOnlyInput& input,
+                                         const std::atomic<bool>* cancel = nullptr) const;
 
     /*
     {
