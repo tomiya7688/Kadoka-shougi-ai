@@ -56,6 +56,95 @@ ReplayFailure classify_illegal_move(const Position& root, const Move& move) {
 
 /*
 {
+  "責務": { "is_promotion_zone": "段が敵陣（成りが可能な段）かを返す" },
+  "引数": { "color": "手番側", "rank": "段（1 から 9）" },
+  "戻り値": { "zone": "敵陣なら true" }
+}
+*/
+bool is_promotion_zone(Color color, std::uint8_t rank) {
+    return color == Color::Black ? rank <= 3 : rank >= 7;
+}
+
+/*
+{
+  "責務": { "is_promotable_type": "駒の種類が成れる種類かを返す（金・玉・成駒以外）" },
+  "引数": { "type": "駒の種類" },
+  "戻り値": { "promotable": "成れる種類なら true" }
+}
+*/
+bool is_promotable_type(PieceType type) {
+    switch (type) {
+    case PieceType::Pawn:
+    case PieceType::Lance:
+    case PieceType::Knight:
+    case PieceType::Silver:
+    case PieceType::Bishop:
+    case PieceType::Rook:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/*
+{
+  "責務": { "classify_basic_rule_violation": "合法手に無く、疑似合法手にも無い着手について、基本規則のどの違反かを決める" },
+  "処理": [
+    "打つ着手は、持駒の有無、行き所のない駒、二歩の順に確かめる",
+    "盤上の着手は、出発升が手番側の駒か、成りの条件（成れない駒の成り・成るべき駒の不成）を確かめる",
+    "どれにも当たらなければ一般の基本規則違反（空き升・敵駒への打ちなど）とする"
+  ],
+  "引数": { "root": "着手前の局面", "move": "基本規則に反する着手" },
+  "戻り値": { "failure": "個別の不整合の種類" },
+  "補足": ["Core の疑似合法手の生成と同じ条件（drop_allowed・mandatory_promotion・can_promote）を用いる。Core の内部関数は使わない"]
+}
+*/
+ReplayFailure classify_basic_rule_violation(const Position& root, const Move& move) {
+    const Color mover = root.side_to_move();
+    if (move.is_drop()) {
+        const PieceType piece = move.drop_piece;
+        if (root.hand_count(mover, piece) == 0) {
+            return ReplayFailure::DropWithoutPiece;
+        }
+        const int last = mover == Color::Black ? 1 : 9;
+        const int second_last = mover == Color::Black ? 2 : 8;
+        const int rank = move.to.rank;
+        if ((piece == PieceType::Pawn || piece == PieceType::Lance) && rank == last) {
+            return ReplayFailure::DeadRankDrop;
+        }
+        if (piece == PieceType::Knight && (rank == last || rank == second_last)) {
+            return ReplayFailure::DeadRankDrop;
+        }
+        if (piece == PieceType::Pawn) {
+            for (std::uint8_t r = 1; r <= 9; ++r) {
+                const Piece& own = root.at(Square{move.to.file, r});
+                if (!own.empty() && own.color == mover && own.type == PieceType::Pawn) {
+                    return ReplayFailure::NifuPawnDrop;
+                }
+            }
+        }
+        return ReplayFailure::NotPseudoLegal;
+    }
+    const Square from = *move.from;
+    const Piece& piece = root.at(from);
+    if (piece.empty() || piece.color != mover) {
+        return ReplayFailure::NotPseudoLegal;
+    }
+    const int last = mover == Color::Black ? 1 : 9;
+    const int second_last = mover == Color::Black ? 2 : 8;
+    const bool must_promote =
+        ((piece.type == PieceType::Pawn || piece.type == PieceType::Lance) && move.to.rank == last) ||
+        (piece.type == PieceType::Knight && (move.to.rank == last || move.to.rank == second_last));
+    const bool can_promote = is_promotable_type(piece.type) &&
+                             (is_promotion_zone(mover, from.rank) || is_promotion_zone(mover, move.to.rank));
+    if ((move.promote && !can_promote) || (!move.promote && must_promote)) {
+        return ReplayFailure::IllegalPromotion;
+    }
+    return ReplayFailure::NotPseudoLegal;
+}
+
+/*
+{
   "責務": { "splitmix": "64bit の整数を混ぜて、再現できる擬似乱数の値を作る" },
   "引数": { "state": "更新される状態" },
   "戻り値": { "value": "次の乱数値" }
@@ -176,7 +265,7 @@ FutureReplay replay_future(const Position& root, std::span<const Position> histo
         if (!contains_move(legal, *decoded)) {
             replay.failure = contains_move(generate_pseudo_legal_moves(current), *decoded)
                                  ? classify_illegal_move(current, *decoded)
-                                 : ReplayFailure::NotPseudoLegal;
+                                 : classify_basic_rule_violation(current, *decoded);
             replay.failure_ply = ply;
             break;
         }

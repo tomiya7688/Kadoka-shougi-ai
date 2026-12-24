@@ -170,6 +170,44 @@ void test_replay_diagnostics() {
     std::copy(drop_tokens.begin(), drop_tokens.end(), pawn_drop.begin());
     assert(replay_future(pawn_mate, pawn_mate_history, pawn_drop, aaa).failure == ReplayFailure::PawnDropMate);
 
+    // 基本規則違反の個別区分（二歩・持駒不足・行き所のない駒・成りの違反）を、1 手だけの系列で確かめる
+    const auto single_move_failure = [&](const Position& pos, const Move& move) {
+        std::vector<Token> future(aaa.slot_count());
+        const std::array<Token, kMoveTokens> tokens = encode_move(move);
+        std::copy(tokens.begin(), tokens.end(), future.begin());
+        const Position history[1] = {pos};
+        return replay_future(pos, history, future, aaa).failure;
+    };
+    // 5 七に自分の歩があるので、5 五への歩打ちは二歩
+    Move nifu_drop;
+    nifu_drop.drop_piece = PieceType::Pawn;
+    nifu_drop.to = Square{5, 5};
+    assert(single_move_failure(Position::from_sfen("4k4/9/9/9/9/9/4P4/9/4K4 b P 1"), nifu_drop) ==
+           ReplayFailure::NifuPawnDrop);
+    // 持駒に金が無いのに金を打つのは持駒不足
+    Move gold_drop;
+    gold_drop.drop_piece = PieceType::Gold;
+    gold_drop.to = Square{5, 5};
+    assert(single_move_failure(Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1"), gold_drop) ==
+           ReplayFailure::DropWithoutPiece);
+    // 1 一（一段目）への歩打ちは行き所のない駒
+    Move dead_drop;
+    dead_drop.drop_piece = PieceType::Pawn;
+    dead_drop.to = Square{1, 1};
+    assert(single_move_failure(Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b P 1"), dead_drop) ==
+           ReplayFailure::DeadRankDrop);
+    // 1 二の歩を成らずに 1 一へ動かすのは、成るべき駒の不成
+    assert(single_move_failure(Position::from_sfen("4k4/8P/9/9/9/9/9/9/4K4 b - 1"), make_move(1, 2, 1, 1)) ==
+           ReplayFailure::IllegalPromotion);
+    // 金は成れないので、5 四から 5 三へ成りの指定で動かすのは成りの違反
+    Move gold_promote = make_move(5, 4, 5, 3);
+    gold_promote.promote = true;
+    assert(single_move_failure(Position::from_sfen("4k4/9/9/4G4/9/9/9/9/4K4 b - 1"), gold_promote) ==
+           ReplayFailure::IllegalPromotion);
+    // 空き升からの移動は個別区分に当たらないので、従来どおり NotPseudoLegal
+    assert(single_move_failure(Position::from_sfen("4k4/9/9/4G4/9/9/9/9/4K4 b - 1"), make_move(5, 5, 5, 4)) ==
+           ReplayFailure::NotPseudoLegal);
+
     // 1 手しか無い系列は 2 手目を TERM、盤面を TERM で埋める
     const std::vector<Move> short_moves = {make_move(7, 7, 7, 6)};
     const SequenceRecord shortened = build_record_from_moves(root, short_moves, layout, meta);

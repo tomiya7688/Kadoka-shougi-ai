@@ -19,10 +19,14 @@ namespace kadoka::shogi::diffusearch {
   "責務": { "ReplayFailure": "生成した未来を Core で再生したとき、最初に見つかった不整合の種類を表す" },
   "フィールド": {
     "None": "不整合なし", "Malformed": "着手トークンが復元できない（MASK・種類違い）", "Ended": "対局がすでに終了している局面から先の手がある",
-    "NotPseudoLegal": "駒の動き・持駒不足・二歩・成りの条件などの基本規則に反する",
+    "NotPseudoLegal": "駒の動き・空き升・敵駒への打ちなど、下の個別区分に当たらない基本規則違反",
     "KingInCheck": "基本規則は満たすが、自玉を王手に晒したままの着手（王手放置）で不合法",
     "PawnDropMate": "基本規則は満たすが、王手による歩の打ち歩詰めで不合法",
-    "RepetitionDecided": "千日手・連続王手の千日手で勝敗または引分が確定済み"
+    "RepetitionDecided": "千日手・連続王手の千日手で勝敗または引分が確定済み",
+    "NifuPawnDrop": "同じ筋に自分の成っていない歩がある所へ歩を打つ（二歩）",
+    "DropWithoutPiece": "持駒にない駒を打つ（持駒不足）",
+    "DeadRankDrop": "歩・香は一段目、桂は一・二段目へ打つ（行き所のない駒）",
+    "IllegalPromotion": "成れない駒を成る、または成らなければならない駒を成らずに動かす（成りの違反）"
   }
 }
 */
@@ -33,7 +37,11 @@ enum class ReplayFailure : std::uint8_t {
     NotPseudoLegal,
     KingInCheck,
     PawnDropMate,
-    RepetitionDecided
+    RepetitionDecided,
+    NifuPawnDrop,
+    DropWithoutPiece,
+    DeadRankDrop,
+    IllegalPromotion
 };
 
 /*
