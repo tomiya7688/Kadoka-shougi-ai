@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/trend_machine/trend_machine.hpp"
 #include "kadoka/usi.hpp"
@@ -303,6 +304,32 @@ void game_commit_rejects_illegal_stage_without_changes() {
     assert(buffer.pending_count("g1") == 1);
 }
 
+// 処理: Registry 個体が検証を通り、設定で ID が変わり、Registry が重複を拒否することを確かめる（Issue #415 の Pure/Reference 登録）。
+void registry_participant_is_valid_and_reproducible() {
+    const TrendMachineConfig config;
+    const auto participant = make_trend_machine_participant(config);
+    assert(kadoka::best::validate_participant(participant).empty());
+    assert(participant.family == kPureLatestOpponentMoveName);
+    assert(participant.id.value.rfind("sha256:", 0) == 0);
+    assert(make_trend_machine_participant(config).id == participant.id);
+
+    TrendMachineConfig other_seed = config;
+    other_seed.seed = 2;
+    assert(!(make_trend_machine_participant(other_seed).id == participant.id));
+
+    kadoka::best::ParticipantRegistry registry;
+    registry.register_participant(participant);
+    const kadoka::best::Participant* found = registry.find(participant.id);
+    assert(found != nullptr && found->family == kPureLatestOpponentMoveName);
+    bool duplicate_rejected = false;
+    try {
+        registry.register_participant(participant);
+    } catch (const std::invalid_argument&) {
+        duplicate_rejected = true;
+    }
+    assert(duplicate_rejected);
+}
+
 } // namespace
 
 int main() {
@@ -321,5 +348,6 @@ int main() {
     game_commit_is_invisible_until_commit();
     game_commit_order_decides_recency();
     game_commit_rejects_illegal_stage_without_changes();
+    registry_participant_is_valid_and_reproducible();
     return 0;
 }

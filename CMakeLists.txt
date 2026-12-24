@@ -591,11 +591,11 @@ target_link_libraries(kadoka_population_dataset PRIVATE kadoka_shogi_population)
 add_executable(kadoka_population_match tools/population/app/match_main.cpp)
 target_link_libraries(kadoka_population_match PRIVATE kadoka_shogi_population)
 
-# { 責務: [kadoka_shogi_trend_machine: 相手の着手を append-only に観測し、完全一致局面の最新手を指す Trend Machine の DB・選択・Engine を提供する（Issue #415）], 依存: [kadoka_shogi_core] }
+# { 責務: [kadoka_shogi_trend_machine: 相手の着手を append-only に観測し、完全一致局面の最新手を指す Trend Machine の DB・選択・Engine・Registry 個体を提供する（Issue #415）], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_trend_machine tools/trend_machine/src/trend_machine.cpp)
 target_include_directories(kadoka_shogi_trend_machine
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/trend_machine/include)
-target_link_libraries(kadoka_shogi_trend_machine PUBLIC kadoka_shogi_core)
+target_link_libraries(kadoka_shogi_trend_machine PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
 
 # { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp

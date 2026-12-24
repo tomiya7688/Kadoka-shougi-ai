@@ -270,4 +270,24 @@ std::size_t TrendGameCommitBuffer::pending_count(std::string_view game_id) const
     return found->second.size();
 }
 
+// 処理: Registry 登録用の個体を、設定 hash と個体 ID つきで作る（Issue #415 の Pure/Reference 登録）。
+kadoka::best::Participant make_trend_machine_participant(const TrendMachineConfig& config) {
+    kadoka::best::Participant participant;
+    participant.kind = kadoka::best::ParticipantKind::classical;
+    participant.family = std::string(kPureLatestOpponentMoveName);
+    participant.layer = kadoka::best::LayerType::raw;
+    participant.model_id = "trend_machine";
+    participant.model_version = "v1";
+    const std::string scope = config.scope == TrendScope::Global ? "global" : "per_opponent";
+    participant.search_config_hash = kadoka::best::compute_config_hash({
+        {"scope", scope},
+        {"opponent_id", config.opponent_id},
+        {"seed", std::to_string(config.seed)},
+    });
+    participant.orchestrator_config_hash = kadoka::best::compute_config_hash({{"mode", "none"}});
+    participant.time_control_config_hash = kadoka::best::compute_config_hash({{"limit", "not_used"}});
+    participant.id = kadoka::best::participant_id(participant);
+    return participant;
+}
+
 } // namespace kadoka::shogi::trend_machine

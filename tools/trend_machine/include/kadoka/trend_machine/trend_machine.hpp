@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
@@ -375,6 +376,25 @@ inline constexpr std::string_view kPureLatestOpponentMoveName = "pure_latest_opp
 inline constexpr std::string_view kPureTrendLiveWriteName = "pure_trend_live_write_v1";
 inline constexpr std::string_view kPureTrendGameCommitName = "pure_trend_game_commit_v1";
 inline constexpr std::string_view kPurePerOpponentLatestName = "pure_per_opponent_latest_v1";
+
+/*
+{
+  "責務": { "make_trend_machine_participant": "Registry に登録する pure_latest_opponent_move_v1 の個体を作る（Issue #415 の Pure/Reference 登録）" },
+  "処理": [
+    "family に kPureLatestOpponentMoveName、kind に classical、layer に raw、model_id に trend_machine を設定する",
+    "scope・opponent_id・seed から search_config_hash を作る。limit と orchestrator は使わないため固定値の hash を入れる",
+    "participant_id で個体 ID を計算する"
+  ],
+  "引数": { "config": "登録する設定（選択範囲・相手・乱数の種）" },
+  "戻り値": { "participant": "設定 hash と ID を設定した個体" },
+  "副作用": { "なし": "DB や設定は変更しない" },
+  "補足": [
+    "DB のスナップショット ID（max_sequence_id・schema_version・ruleset）は個体 ID に含めていない。schema_version と ruleset の定義が仕様不足のため（Issue #415）",
+    "観測 DB を使う対局では、この個体 ID だけでは過去時点の再現が決まらない"
+  ]
+}
+*/
+[[nodiscard]] kadoka::best::Participant make_trend_machine_participant(const TrendMachineConfig& config);
 
 /*
 {
