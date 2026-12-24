@@ -12,10 +12,12 @@ namespace {
 
 using kadoka::exploration::adjusted_threshold;
 using kadoka::exploration::AdmissionDecision;
+using kadoka::exploration::allows_direct_teacher_label;
 using kadoka::exploration::BehaviorDescriptor;
 using kadoka::exploration::novelty_score;
 using kadoka::exploration::NoveltyArchive;
 using kadoka::exploration::NoveltyCandidate;
+using kadoka::exploration::NoveltyEntry;
 using kadoka::exploration::NoveltyPolicy;
 using kadoka::exploration::RelabelStatus;
 
@@ -213,6 +215,12 @@ void test_archive_invariants() {
     const auto& entry = archive.entries().front();
     require(entry.exploration_only, "保存個体は探索元に限定されるべきです");
     require(entry.relabel_status == RelabelStatus::pending, "保存直後の個体は未再評価であるべきです");
+    require(!allows_direct_teacher_label(entry), "保存個体を教師ラベルへ直接使うべきではありません");
+
+    /* 探索元限定でない個体だけが判定を通ることを確認する（判定関数の分岐の検証） */
+    NoveltyEntry teacher_candidate = entry;
+    teacher_candidate.exploration_only = false;
+    require(allows_direct_teacher_label(teacher_candidate), "探索元限定でない個体は判定を通るべきです");
 }
 
 /* {

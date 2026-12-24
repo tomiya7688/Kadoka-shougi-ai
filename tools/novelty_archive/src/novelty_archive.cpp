@@ -258,4 +258,24 @@ const NoveltyPolicy& NoveltyArchive::policy() const noexcept {
     return policy_;
 }
 
+/* {
+  "責務": {
+    "allows_direct_teacher_label": "保存個体を教師ラベルへ直接使ってよいかを判定する"
+  },
+  "処理": [
+    "exploration_only が true なら許可しない",
+    "false の場合だけ許可する"
+  ],
+  "引数": {
+    "entry": "判定する保存個体"
+  },
+  "戻り値": {
+    "allowed": "直接の教師ラベル利用を許すならtrue"
+  }
+} */
+bool allows_direct_teacher_label(const NoveltyEntry& entry) {
+    // 探索元に限定された個体は、強AIによる再評価を経ても教師ラベルへ直接使わない
+    return !entry.exploration_only;
+}
+
 } /* namespace kadoka::exploration */

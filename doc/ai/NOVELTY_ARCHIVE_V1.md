@@ -74,6 +74,7 @@ threshold は min_threshold 以上 max_threshold 以下に収める
 ## 不変条件
 
 - 保存個体の `exploration_only` は常に `true` です。この個体を教師ラベルへ直接使いません。
+- 教師ラベルへの直接利用の判定は `allows_direct_teacher_label()` に集約します。`exploration_only` が `true` の個体は拒否されます。
 - 保存直後の `relabel_status` は `pending` です。強AIによる再評価を経るまで `relabeled` にしません。
 - 勝率は `win_rate` に記録するだけで、採否と差し替えには使いません。
 

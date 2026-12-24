@@ -165,6 +165,26 @@ double adjusted_threshold(const NoveltyPolicy& policy, std::size_t offered, std:
 
 /* {
   "責務": {
+    "allows_direct_teacher_label": "保存個体を教師ラベルへ直接使ってよいかを判定する。探索元に限定された個体は使えない"
+  },
+  "処理": [
+    "exploration_only が true なら直接の教師利用を拒否する",
+    "false の個体だけ許可する（現状、アーカイブが作る個体は常に true）"
+  ],
+  "引数": {
+    "entry": "判定する保存個体"
+  },
+  "戻り値": {
+    "allowed": "直接の教師ラベル利用を許すならtrue"
+  },
+  "補足": [
+    "強AIによる再評価（relabeled）の有無は判定に使わない。教師化の可否は別の設計で判断する（#212）"
+  ]
+} */
+bool allows_direct_teacher_label(const NoveltyEntry& entry);
+
+/* {
+  "責務": {
     "NoveltyArchive": "勝率と独立に挙動の新規性で探索元個体を保存する。Quality-Diversity archiveとは別の型にする"
   },
   "フィールド": {
