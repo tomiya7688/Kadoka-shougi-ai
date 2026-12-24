@@ -32,6 +32,15 @@
 - 依存順の処理は、Issue 本文の積み上げ例（#136 → #137 → … → #145）が現在の open 一覧に無いため、この一覧では実施できない。
 - 単独の PR 統合と依存の再検証は、本書の判定を基に別の作業として行う。
 
+## 失敗の共通原因
+
+- 対象: #630（claude/ai-issue-372-w26-1797998756）、#629（claude/ai-issue-371-w26-1797998756）、#628（claude/ai-issue-498-w22-1797996376）の3件。取得時点: 2026-12-24（head SHA は 8b094a0、6a100f4、d75a663 で始まる）。
+- 取得方法: `gh api .../commits/<head sha>/check-runs` の output.summary は失敗 check では空だった。原因は `gh api .../actions/jobs/<job id>/logs` の末尾エラー行（行数を絞って読んだ）で確定した。
+- 原因 1（metadata）: PR 本文の「自己レビュー」の4項目のうち、未チェック（`- [ ]`）が残っている。`tools/pr_metadata_check.py` が「自己レビューの4項目を確認して [x] にしてください」を出し、exit 1 になる。3件とも、チェック済みが3件でも1件未チェックなら失敗する（#630: 未チェック1・チェック済み3、#629: 同 1・3、#628: 未チェック2・チェック済み2）。対応は、PR 本文の4項目を確認して [x] にすること（PR 本文の編集は本書の作業では行わない）。
+- 原因 2（build-test）: `mdformat --check` が失敗し、「is not formatted」で終了する。対象は、3件が共通で変更している `doc/README.md` と、各 PR の設計書（#630: `doc/ai/FLOW_METER_V1.md`、`doc/ai_catalog/ISSUES_428-357.md`、#629: `doc/ai/FORESHADOW_V1.md`、#628: `doc/ai/OFFICIAL_AI_CONNECTION_AUDIT_V1.md`）。ビルド・C++ の検査ではなく、Markdown の整形検査で止まっている。対応は、該当ファイルに mdformat を適用すること。
+- 補足: #628 の「Sanitizers (clang++)」は cancelled で、失敗の原因には含めない（再実行の対象）。CodeRabbit と Sourcery は skipped（OSS の手動レビュー設定と無料枠の上限）で、CI の失敗原因ではない。
+- 結論: 3件の build-test と metadata の失敗は、コードではなく文書（PR 本文のチェック欄と Markdown の整形）が原因。依存順の確認は、この2点を直した後に行う。
+
 ## 一覧（57 件）
 
 分類と根拠は、GitHub API から取得した PR のブランチ・差分行数・最新 CI 結果を基にしている（取得時点: 2026-12-24）。
