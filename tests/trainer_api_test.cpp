@@ -83,4 +83,38 @@ int main() {
         invalid_example_rejected = true;
     }
     assert(invalid_example_rejected);
+
+    bool zero_interval_rejected = false;
+    try {
+        (void)trainer.train(training, validation, TrainingConfig{1, 1, 0});
+    } catch (const std::invalid_argument&) {
+        zero_interval_rejected = true;
+    }
+    assert(zero_interval_rejected);
+
+    // hook の例外は握りつぶされず、呼び出し元へ伝わる。
+    bool hook_exception_propagated = false;
+    try {
+        ReferenceTrainer failing_trainer;
+        const TrainerCallbacks failing{
+            {},
+            [](const TrainerCheckpoint&) {
+                throw std::runtime_error("checkpoint hook failure");
+            },
+        };
+        (void)failing_trainer.train(training, validation, config, failing);
+    } catch (const std::runtime_error&) {
+        hook_exception_propagated = true;
+    }
+    assert(hook_exception_propagated);
+
+    // 同数の正解は辞書順で小さい方を選ぶ（sfen-a では 2g2f と 7g7f が同数）。
+    ReferenceTrainer tie_trainer;
+    const std::vector<TrainingExample> tied{
+        {"sfen-tie", "7g7f"},
+        {"sfen-tie", "2g2f"},
+    };
+    (void)tie_trainer.train(tied, {}, TrainingConfig{1, 1, 1});
+    assert(tie_trainer.evaluate(std::vector<TrainingExample>{{"sfen-tie", "2g2f"}}).correct == 1);
+    assert(tie_trainer.evaluate(std::vector<TrainingExample>{{"sfen-tie", "7g7f"}}).correct == 0);
 }

@@ -1,5 +1,9 @@
 # Training Preprocessing Pipeline v1
 
+- 目的: 解析済みの対局レコードを、再現可能な学習入力へ変換する前処理パイプラインを定めます（Issue #41 の範囲）。
+- 状態: 実装済み（テスト付き、CMake に登録済み）
+- 最終確認日: 2026-12-24
+
 ## Purpose
 
 Convert parser `ParsedRecord` values into reproducible training inputs before
