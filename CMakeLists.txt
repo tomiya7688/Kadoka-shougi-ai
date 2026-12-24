@@ -132,6 +132,10 @@ target_include_directories(kadoka_shogi_world_model_planning
 # { 責務: [kadoka_shogi_official_ai_manifest: 公式 AI「まだない世界」の名前・版・checkpoint の manifest を検査する純粋関数を提供する（#301。学習・Core 接続は未実装）], 依存: [kadoka_shogi_world_model_planning] }
 add_library(kadoka_shogi_official_ai_manifest tools/world_model_planning/src/official_ai_manifest.cpp)
 target_link_libraries(kadoka_shogi_official_ai_manifest PUBLIC kadoka_shogi_world_model_planning)
+# { 責務: [kadoka_shogi_learning_setting: 学習の unroll 長と policy・value・reward・consistency の損失の別計測を検査する純粋関数を提供する（#301。学習基盤への接続は未実装）], 依存: [] }
+add_library(kadoka_shogi_learning_setting tools/world_model_planning/src/learning_setting.cpp)
+target_include_directories(kadoka_shogi_learning_setting
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/world_model_planning/include)
 
 add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
                                        tools/pure_thompson/src/thompson_engine.cpp)
@@ -1031,6 +1035,15 @@ if(BUILD_TESTING)
   add_executable(official_ai_manifest_test tests/official_ai_manifest_test.cpp)
   target_link_libraries(official_ai_manifest_test PRIVATE kadoka_shogi_official_ai_manifest)
   add_test(NAME official_ai_manifest_test COMMAND official_ai_manifest_test)
+  # { 責務: [learning_setting_test: 学習の unroll 長と損失の別計測の違反検査を確かめる], 依存: [kadoka_shogi_learning_setting] }
+  add_executable(learning_setting_test tests/learning_setting_test.cpp)
+  target_link_libraries(learning_setting_test PRIVATE kadoka_shogi_learning_setting)
+  add_test(NAME learning_setting_test COMMAND learning_setting_test)
+  if(MSVC)
+    target_compile_options(learning_setting_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(learning_setting_test PRIVATE -UNDEBUG)
+  endif()
   if(MSVC)
     target_compile_options(official_ai_manifest_test PRIVATE /UNDEBUG)
   else()
