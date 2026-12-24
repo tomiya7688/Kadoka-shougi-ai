@@ -1275,7 +1275,9 @@ endif()
 
 # { 責務: [kadoka_shogi_music_sonifier: 棋譜の着手列を決定論的に音へ変換する Sonifier（第1プリセット）と、音列を規則で採点する rule-based MusicEvaluator・差分更新の MusicState を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_music_sonifier tools/music_sonifier/src/sonifier.cpp
-                                        tools/music_sonifier/src/music_evaluator.cpp)
+                                        tools/music_sonifier/src/music_evaluator.cpp
+                                        tools/music_sonifier/src/music_selector.cpp
+                                        tools/music_sonifier/src/music_guard.cpp)
 
 target_include_directories(kadoka_shogi_music_sonifier
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/music_sonifier/include)
@@ -1285,4 +1287,8 @@ if(BUILD_TESTING)
   add_executable(music_sonifier_test tests/music_sonifier_test.cpp)
   target_link_libraries(music_sonifier_test PRIVATE kadoka_shogi_music_sonifier)
   add_test(NAME music_sonifier_test COMMAND music_sonifier_test)
+  # { 責務: [music_selector_test: 候補の着手選択（空・終局・拒否・同点・手動の最大との一致）と退化検出（反復・循環・空の音列・設定の検査）を検証する], 依存: [kadoka_shogi_music_sonifier] }
+  add_executable(music_selector_test tests/music_selector_test.cpp)
+  target_link_libraries(music_selector_test PRIVATE kadoka_shogi_music_sonifier)
+  add_test(NAME music_selector_test COMMAND music_selector_test)
 endif()

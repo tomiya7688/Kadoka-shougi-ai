@@ -1,8 +1,8 @@
 # 音楽AI Sonifier と rule-based MusicEvaluator v1
 
 - 目的: 棋譜の着手列を決定論的に音へ変換する Sonifier の契約と第1プリセット、音列を規則で採点する rule-based MusicEvaluator、手ごとに差分更新する MusicState の純粋部分を定めます。
-- 状態: 一部実装（純粋部分のみ、テスト付き、CMake に登録済み）。Core・探索・学習・対局評価への接続は未実装です。
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（純粋部分のみ、テスト付き、CMake に登録済み）。Core・探索・学習・対局評価への接続は未実装です。着手選択（1手先）と退化の規則検出の純粋部分を追加しました。
+- 最終確認日: 2026-12-24
 - 関連: [音楽AI（Issue #362）の設計方針](../ai_catalog/ISSUES_428-357.md)、[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)、[MEI_PROMOTION_V1](MEI_PROMOTION_V1.md)
 
 ## 目的と利用
@@ -20,9 +20,9 @@
 | first SonifierPreset            | 実装済み                                | `first_sonifier_preset()`                             |
 | rule-based MusicEvaluator       | 実装済み                                | `evaluate_notes`、`EvaluatorConfig`                    |
 | incremental MusicState          | 実装済み                                | `MusicState`（`append`、`append_move`、`score`）          |
-| legal-move Music selector       | 未実装（依存: Core の合法手、探索。#217）          | -                                                     |
+| legal-move Music selector       | 純粋部分のみ実装（候補の列挙は Core の合法手。#217） | `select_music_move`（`music_selector.hpp`）             |
 | multi-ply Music Search          | 未実装（依存: 探索と評価の接続）                   | -                                                     |
-| reward hacking detection        | 未実装（依存: held-out 評価器と対局評価）          | -                                                     |
+| reward hacking detection        | 規則検出のみ実装（held-out 評価器と対局評価は未実装）   | `detect_degeneracy`（`music_guard.hpp`）               |
 | Music/strength benchmark        | 未実装（依存: 対局評価と棋力測定）                  | -                                                     |
 | Pure/Reference registration     | 未実装（依存: Registry 登録）                | -                                                     |
 | AI Creation components          | 未実装（依存: AI 作成ツール）                   | -                                                     |
@@ -103,8 +103,20 @@ pitch = 主音 + (後手なら -12) + 音階[駒種番号 mod 5] + 12 * ((段 - 
   - `append_move` の拒否時に状態が変わらないこと。
   - 設定の検査（重みの和、主音の範囲、負の重み）と、不正な設定の例外。
 
+## 着手選択と退化検出（純粋部分）
+
+- `select_music_move` は、呼び出し側が作った合法手の候補ごとに `MusicState` の複製へ1手追加し、合計点が最大の候補を選びます。状態は変えません。取消は結果を捨てることです。
+  - 終局は `Terminal`、候補が空は `NoCandidates`、手数の不正な候補があれば `Rejected`（理由に候補番号を入れる）を返します。
+  - 同点は先頭の候補を選びます（決定論的）。
+- `detect_degeneracy` は音列を規則で検査し、次の退化を理由として返します。しきい値は `DegeneracyConfig` で、既定値は #362 で実測後に確定します。
+  - 同じ音の連続が `max_same_pitch_run` を超える（既定 4、#362）。
+  - 音の種類が `min_distinct_pitches` 未満（既定 3、#362。音が `min_notes_for_diversity` 以上の時だけ）。
+  - 最も多い3音の並びが全体の `max_trigram_share_permille` を超える（既定 500、#362）。
+- 割合は千分率の整数で、同じ音列なら同じ結果です。学習型の検知と held-out 評価器は含みません。
+- 試験は `music_selector_test`（`tests/music_selector_test.cpp`）です。
+
 ## 未解決事項
 
-- Core からの `MoveEvent` 生成（#217 の履歴・合法手に依存）。
-- 合法手 selector と多手探索、reward hacking の検知（対局評価に依存）。
+- Core からの `MoveEvent` 生成と合法手の列挙（#217 の履歴・合法手に依存）。
+- 多手探索（探索と評価の接続に依存）と、held-out 評価器による reward hacking の検知（対局評価に依存）。
 - 第2以降のプリセット、MIDI/WAV の書き出し（#323 に依存）。
