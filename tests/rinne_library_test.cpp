@@ -357,6 +357,20 @@ void test_research_frontier() {
     expect_invalid([&] { rl::select_research_frontier(candidates, 2); }, "不正な候補が拒否されない");
 }
 
+/* {"責務": "test_unexplored_moves: 資料の候補に無い合法手だけを、与えた順に limit 件まで返し、不正な合法手を拒否することを確かめる", "処理": ["1: 候補手（7g7f, 9i9h）を除いた合法手が返ることを確かめる", "2: limit で打ち切られることと、0で空になることを確かめる", "3: 空・重複の合法手を拒否することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_unexplored_moves() {
+    namespace rl = kadoka::rinne_library;
+    const LibraryEntry entry = make_entry("pos_frontier", "7g7f", 0.3, 12, 0.8);
+    const std::vector<std::string> legal = {"7g7f", "2g2f", "9i9h", "6i5h"};
+
+    const auto moves = rl::unexplored_moves(entry, legal, 10);
+    require((moves == std::vector<std::string>{"2g2f", "6i5h"}), "候補に無い合法手が与えた順で返らない");
+    require(rl::unexplored_moves(entry, legal, 1) == std::vector<std::string>{"2g2f"}, "limit で打ち切られない");
+    require(rl::unexplored_moves(entry, legal, 0).empty(), "上限0で空を返さない");
+    expect_invalid([&] { rl::unexplored_moves(entry, {"7g7f", ""}, 5); }, "空の合法手が拒否されない");
+    expect_invalid([&] { rl::unexplored_moves(entry, {"2g2f", "2g2f"}, 5); }, "重複した合法手が拒否されない");
+}
+
 /* {"責務": "test_mode_gains: Raw・Library・Full から LibraryGain と SearchGain を求め、非有限を拒否することを確かめる", "処理": ["1: 2つの差を確かめる", "2: 非有限の Rating を拒否することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
 void test_mode_gains() {
     namespace rl = kadoka::rinne_library;
@@ -477,6 +491,7 @@ int main() {
         {"entry_text_round_trip", test_entry_text_round_trip},
         {"research_priority", test_research_priority},
         {"research_frontier", test_research_frontier},
+        {"unexplored_moves", test_unexplored_moves},
         {"mode_gains", test_mode_gains},
         {"self_confirmation", test_self_confirmation},
         {"held_out_plan", test_held_out_plan},

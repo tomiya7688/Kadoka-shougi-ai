@@ -200,4 +200,8 @@ class LibraryStore {
     std::vector<KnowledgeRevision> revisions_;
 };
 
+/* {"責務": "unexplored_moves: 既知の資料の候補に無い合法手を、Library frontier の候補手として返す（「既知局面のすぐ隣」を掘る材料）", "処理": ["1: legal_moves の各手が空でなく制御文字・空白・カンマを含まないかを確かめ、重複が無いかを確かめる", "2: 資料の候補手に含まれない手を、呼び出し側が与えた順のまま集める", "3: limit 件に絞って返す"], "引数": {"entry": "既知の資料", "legal_moves": "その局面の合法手（呼び出し側が与える。順序は保たれる）", "limit": "返す件数の上限（0なら空）"}, "戻り値": {"moves": "未探索の合法手"}, "副作用": "なし", "エラー": "legal_moves に不正な手または重複があると invalid_argument", "補足": "応手（相手の返し手）側の frontier は局面の着手適用が要るため未実装（#406 依存先未達）"} */
+std::vector<std::string> unexplored_moves(const LibraryEntry& entry, const std::vector<std::string>& legal_moves,
+                                          std::size_t limit);
+
 } // namespace kadoka::rinne_library

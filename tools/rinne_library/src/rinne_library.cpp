@@ -492,4 +492,28 @@ LibraryStore LibraryStore::load(const std::string& path, QualityPolicy policy, c
     return store;
 }
 
+/* {"責務": "unexplored_moves: 既知の資料の候補に無い合法手を、与えた順のまま limit 件まで返す", "処理": ["1: 合法手を検査し、重複を拒否する", "2: 候補手の集合を作る", "3: 候補に無い手を順に集め、limit 件で打ち切る"], "引数": {"entry": "既知の資料", "legal_moves": "合法手", "limit": "上限"}, "戻り値": {"moves": "未探索の合法手"}, "副作用": "なし", "エラー": "不正な手または重複で invalid_argument"} */
+std::vector<std::string> unexplored_moves(const LibraryEntry& entry, const std::vector<std::string>& legal_moves,
+                                          const std::size_t limit) {
+    std::set<std::string> seen;
+    for (const auto& move : legal_moves) {
+        if (!is_safe_token(move))
+            throw std::invalid_argument("合法手の表記が不正です");
+        if (!seen.insert(move).second)
+            throw std::invalid_argument("合法手に重複があります");
+    }
+    std::set<std::string> explored;
+    for (const auto& candidate : entry.candidates)
+        explored.insert(candidate.move);
+
+    std::vector<std::string> moves;
+    for (const auto& move : legal_moves) {
+        if (moves.size() >= limit)
+            break;
+        if (explored.count(move) == 0)
+            moves.push_back(move);
+    }
+    return moves;
+}
+
 } // namespace kadoka::rinne_library
