@@ -282,6 +282,23 @@ std::vector<std::string> judge_ab(const SearchResult& tree, const SearchResult& 
                                   double graph_regret);
 
 /* {
+  "責務": "木版とgraph版が同じ予算の同じ停止条件で止まったかを確かめ、固定予算の A/B として比べられるかの注記を返す。悪化の判定（judge_ab）には使わない",
+  "引数": {
+    "tree": "木版の結果",
+    "graph": "graph 版の結果"
+  },
+  "処理": [
+    "停止理由が違えば注記に加える（例: 評価回数の上限で止まった木版と、反復上限で止まった graph 版）",
+    "完了した反復回数が違えば注記に加える"
+  ],
+  "戻り値": "注記の一覧（空なら両方式が同じ条件で止まった）",
+  "副作用": [],
+  "エラー": [],
+  "補足": "注記があっても rejected にはしない。固定予算の比較として読む前に、記録の注記を確かめるために使う"
+} */
+std::vector<std::string> budget_use_notes(const SearchResult& tree, const SearchResult& graph);
+
+/* {
   "責務": "1回の A/B 結果を、評価の記録に残す1行の文字列にする（rejected evidence の保存用）",
   "引数": {
     "case_name": "事例の名前（空白を含まない）",

@@ -493,6 +493,18 @@ std::vector<std::string> judge_ab(const SearchResult& tree, const SearchResult& 
     return reasons;
 }
 
+std::vector<std::string> budget_use_notes(const SearchResult& tree, const SearchResult& graph) {
+    std::vector<std::string> notes;
+    if (tree.stop_reason != graph.stop_reason) {
+        notes.push_back(std::string("停止理由が違う（木版: ") + stop_name(tree.stop_reason) +
+                        "、graph版: " + stop_name(graph.stop_reason) + "）");
+    }
+    if (tree.iterations != graph.iterations) {
+        notes.push_back("完了した反復回数が違う");
+    }
+    return notes;
+}
+
 AbReport run_ab(const Game& game, const SearchBudget& budget, const SearchConfig& config) {
     validate(budget, config);
     AbReport report;

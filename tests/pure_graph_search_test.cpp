@@ -384,6 +384,31 @@ void test_evidence_is_appended_not_overwritten() {
     expect(!std::ifstream(path).good(), "拒否した行でファイルが作られた");
 }
 
+/* {
+  "責務": "予算の使い方の注記が、停止理由と反復回数の違いを正しく拾うことを確かめる",
+  "処理": [
+    "同じ停止理由と反復回数なら注記は空",
+    "停止理由が違えば注記が1件増える",
+    "反復回数も違えば注記が2件になる"
+  ],
+  "戻り値": "なし",
+  "副作用": [],
+  "エラー": "検証に失敗すると std::runtime_error"
+} */
+void test_budget_use_notes() {
+    gs::SearchResult tree;
+    tree.stop_reason = gs::StopReason::kEvaluations;
+    tree.iterations = 8;
+    gs::SearchResult graph = tree;
+    expect(gs::budget_use_notes(tree, graph).empty(), "同じ停止条件なのに注記が出た");
+
+    graph.stop_reason = gs::StopReason::kIterations;
+    expect(gs::budget_use_notes(tree, graph).size() == 1, "停止理由の違いが注記されない");
+
+    graph.iterations = 9;
+    expect(gs::budget_use_notes(tree, graph).size() == 2, "反復回数の違いが注記されない");
+}
+
 } // namespace
 
 int main() {
@@ -398,6 +423,7 @@ int main() {
         {"determinism_and_legal_best_move", test_determinism_and_legal_best_move},
         {"exact_solver_negamax_consistency", test_exact_solver_negamax_consistency},
         {"judge_keeps_rejected_evidence", test_judge_keeps_rejected_evidence},
+        {"budget_use_notes", test_budget_use_notes},
         {"run_ab_is_consistent", test_run_ab_is_consistent},
         {"evidence_is_appended_not_overwritten", test_evidence_is_appended_not_overwritten},
     };
