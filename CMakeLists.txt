@@ -864,7 +864,7 @@ add_library(kadoka_shogi_dataset_recipe_resolver STATIC tools/dataset_registry/s
 target_include_directories(kadoka_shogi_dataset_recipe_resolver
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
 target_compile_features(kadoka_shogi_dataset_recipe_resolver PUBLIC cxx_std_20)
-target_link_libraries(kadoka_shogi_dataset_recipe_resolver PUBLIC kadoka_shogi_json)
+target_link_libraries(kadoka_shogi_dataset_recipe_resolver PUBLIC kadoka_shogi_json kadoka_shogi_dataset_transformer)
 
 if(BUILD_TESTING)
   add_executable(dataset_recipe_resolver_test tests/dataset_recipe_resolver_test.cpp)
