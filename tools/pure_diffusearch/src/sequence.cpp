@@ -1,6 +1,7 @@
 #include "kadoka/diffusearch/sequence.hpp"
 
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
+#include "kadoka/attack.hpp"
 #include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
 
@@ -32,6 +33,25 @@ bool same_move(const Move& lhs, const Move& rhs) {
 */
 bool contains_move(const std::vector<Move>& moves, const Move& move) {
     return std::any_of(moves.begin(), moves.end(), [&](const Move& candidate) { return same_move(candidate, move); });
+}
+
+/*
+{
+  "責務": { "classify_illegal_move": "基本規則は満たすが合法手に無い着手の不整合の種類を決める" },
+  "処理": [
+    "着手後に自玉が王手に晒されていれば王手放置とする",
+    "それ以外は、Core の合法判定が pseudo-legal から除く理由（王手放置と打ち歩詰め）の残りなので打ち歩詰めとする（legal.cpp の generate_legal_moves を参照）"
+  ],
+  "引数": { "root": "着手前の局面", "move": "不合法と判定された pseudo-legal な着手" },
+  "戻り値": { "failure": "KingInCheck または PawnDropMate" }
+}
+*/
+ReplayFailure classify_illegal_move(const Position& root, const Move& move) {
+    const Color mover = root.side_to_move();
+    if (is_in_check(root.after_move(move), mover)) {
+        return ReplayFailure::KingInCheck;
+    }
+    return ReplayFailure::PawnDropMate;
 }
 
 /*
@@ -155,7 +175,7 @@ FutureReplay replay_future(const Position& root, std::span<const Position> histo
         const std::vector<Move> legal = generate_legal_moves(current);
         if (!contains_move(legal, *decoded)) {
             replay.failure = contains_move(generate_pseudo_legal_moves(current), *decoded)
-                                 ? ReplayFailure::KingInCheckOrPawnDropMate
+                                 ? classify_illegal_move(current, *decoded)
                                  : ReplayFailure::NotPseudoLegal;
             replay.failure_ply = ply;
             break;

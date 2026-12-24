@@ -20,7 +20,8 @@ namespace kadoka::shogi::diffusearch {
   "フィールド": {
     "None": "不整合なし", "Malformed": "着手トークンが復元できない（MASK・種類違い）", "Ended": "対局がすでに終了している局面から先の手がある",
     "NotPseudoLegal": "駒の動き・持駒不足・二歩・成りの条件などの基本規則に反する",
-    "KingInCheckOrPawnDropMate": "基本規則は満たすが、王手放置または打歩詰めで不合法",
+    "KingInCheck": "基本規則は満たすが、自玉を王手に晒したままの着手（王手放置）で不合法",
+    "PawnDropMate": "基本規則は満たすが、王手による歩の打ち歩詰めで不合法",
     "RepetitionDecided": "千日手・連続王手の千日手で勝敗または引分が確定済み"
   }
 }
@@ -30,7 +31,8 @@ enum class ReplayFailure : std::uint8_t {
     Malformed,
     Ended,
     NotPseudoLegal,
-    KingInCheckOrPawnDropMate,
+    KingInCheck,
+    PawnDropMate,
     RepetitionDecided
 };
 

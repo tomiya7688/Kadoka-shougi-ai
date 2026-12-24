@@ -2,7 +2,7 @@
 
 - 目的: 離散拡散で未来の着手と盤面を共同生成し、現在手を反復修正する「誰も知らないせかい」（Issue #444）の v1 実装の構成、使い方、達成状況を定めます。
 - 状態: v1 実装（一部未達、未達は Issue #444 に残します）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -15,9 +15,9 @@
 `kadoka_shogi_diffusearch`（`tools/pure_diffusearch`）を使う C++ 開発者向けです。流れは次のとおりです。
 
 1. `generate_teacher_dataset`（教師 PV）または `build_record_from_moves`（観測棋譜など）で `SequenceRecord` を作ります。
-2. `split_by_game` で対局単位に学習・検証・保留へ分けます。
-3. `DiffusionModel` を作り、`train_model` で学習します。計算装置は `TrainConfig::compute`（既定 Auto）で選ばれ、GPU が無ければ CPU で動きます。
-4. `DiffuSearchEngine` に共有モデルと `InferenceConfig` を渡して対局に使います。Registry 登録は `register_diffusearch_participant`、対局は `run_diffusearch_league` です。
+1. `split_by_game` で対局単位に学習・検証・保留へ分けます。
+1. `DiffusionModel` を作り、`train_model` で学習します。計算装置は `TrainConfig::compute`（既定 Auto）で選ばれ、GPU が無ければ CPU で動きます。
+1. `DiffuSearchEngine` に共有モデルと `InferenceConfig` を渡して対局に使います。Registry 登録は `register_diffusearch_participant`、対局は `run_diffusearch_league` です。
 
 ## 構成
 
@@ -53,7 +53,7 @@ Issue #444 の項目ごとの状況です。未達は同じ行に Issue 番号�
 | ライセンス記録                                                  | 一部。公開実装は Apache-2.0 表示と Issue に記録。コードは流用していない。依存・データの権利の確認は未達（#444）        |
 | 将棋 tokenizer（盤面・成駒・双方持駒・手番・着手 from/to/drop/promote）      | 達成。往復の試験あり                                                                 |
 | 履歴の token 化・終局 mask                                      | 一部。終局は TERM・PAD で表す。履歴 token は未達（#444）                                     |
-| 合法 replay（合法性・持駒保存・成り・王手放置・二歩・打歩詰め・千日手・連続王手）             | 達成。基本規則違反・王手放置または打歩詰め・終局後の手・千日手確定を区別。王手放置と打歩詰めの細分化は未達（#444）                |
+| 合法 replay（合法性・持駒保存・成り・王手放置・二歩・打歩詰め・千日手・連続王手）             | 達成。基本規則違反・王手放置・打歩詰め・終局後の手・千日手確定を区別。二歩・成り・持駒の個別の区分は未達（#444）                 |
 | 生成盤面と replay 盤面の不一致の計測                                   | 達成                                                                         |
 | 系列 dataset と出典管理、教師版・予算の記録、架空棋譜の印、対局単位の分割                | 達成。誰かのメモ帳（#441）の希少局面・他 AI 対局の実データ取り込みは未達（#444）                             |
 | one-step baseline と離散拡散 s-asa                            | 達成。s-aaa・s-asv の構成も実装。比較の系列（autoregressive future・MCTS 付き policy）は未達（#444） |

@@ -157,7 +157,18 @@ void test_replay_diagnostics() {
     const std::array<Token, kMoveTokens> side = encode_move(make_move(5, 8, 6, 8));
     std::copy(side.begin(), side.end(), exposing.begin());
     const Position pinned_history[1] = {pinned};
-    assert(replay_future(pinned, pinned_history, exposing, aaa).failure == ReplayFailure::KingInCheckOrPawnDropMate);
+    assert(replay_future(pinned, pinned_history, exposing, aaa).failure == ReplayFailure::KingInCheck);
+
+    // 歩を 1 二に打つと白玉 1 一に王手がかかる。2 一・2 二は金（3 二）、1 二は金（2 三）が守り、玉は逃げられない（打ち歩詰め）
+    const Position pawn_mate = Position::from_sfen("8k/6G2/7G1/9/9/9/9/9/4K4 b P 1");
+    const Position pawn_mate_history[1] = {pawn_mate};
+    std::vector<Token> pawn_drop(aaa.slot_count());
+    Move pawn_drop_move;
+    pawn_drop_move.drop_piece = PieceType::Pawn;
+    pawn_drop_move.to = Square{1, 2};
+    const std::array<Token, kMoveTokens> drop_tokens = encode_move(pawn_drop_move);
+    std::copy(drop_tokens.begin(), drop_tokens.end(), pawn_drop.begin());
+    assert(replay_future(pawn_mate, pawn_mate_history, pawn_drop, aaa).failure == ReplayFailure::PawnDropMate);
 
     // 1 手しか無い系列は 2 手目を TERM、盤面を TERM で埋める
     const std::vector<Move> short_moves = {make_move(7, 7, 7, 6)};
