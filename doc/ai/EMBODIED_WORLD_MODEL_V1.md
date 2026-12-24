@@ -138,6 +138,7 @@ Issue #331 の Failure 一覧は `FailureMode` と `failure_mode_name` で値と
 - ensemble の不確実性が有限で、member 間で差が出ること
 - reality check の件数・範囲・k=0 の拒否
 - 信頼領域で想像 step 数が変わること、割引の範囲外を拒否すること
+- 候補が空なら found=false になり想像しないこと、終局の次状態で候補ごとに 1 step で止まること（同点の選択は未試験。取消と先後反転は Core の局面が必要なため未試験、依存: Core、#331）
 - muscle memory の採用・不採用、Planning と FastMuscle の選択
 - SamplingPriority の式、同点の選択、不正値の拒否
 - variant shock の検知と予算倍率の復帰

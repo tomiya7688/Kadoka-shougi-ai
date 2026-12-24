@@ -433,6 +433,62 @@ void test_planner_trust_region() {
 /*
 {
   "責務": {
+    "test_planner_edge_cases": "想像 planner の空候補と終局での打ち切りを検査する"
+  },
+  "処理": [
+    "合法確率の閾値を 1.0 にすると候補が空になり found=false を返す",
+    "全行動が合法で終局になる学習済み model では、各候補は 1 step で打ち切られる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": [
+    "条件違反は runtime_error"
+  ],
+  "副作用": {}
+}
+*/
+void test_planner_edge_cases() {
+    const std::vector<double> observation = {0.6, -0.2, 0.4, 0.1};
+    const ComputeProfile profile = standard_profile();
+
+    /* 空候補: 合法確率は 1 未満なので、閾値 1.0 では候補が残らない。 */
+    WorldModelEnsemble untrained(make_config(profile, 17));
+    const std::vector<double> z0 = untrained.encode(observation);
+    for (std::size_t a = 0; a < 3; ++a)
+        require(untrained.predict(z0, a).legal_probability < 1.0, "legal probability must stay below 1.0");
+    PlanOptions none;
+    none.horizon = 4;
+    none.legal_threshold = 1.0;
+    const PlanResult empty_plan = plan_with_imagination(untrained, observation, none);
+    require(!empty_plan.found, "no candidate above the legal threshold must give found=false");
+    require(empty_plan.value == 0.0, "empty plan must not carry a value");
+    require(empty_plan.rollout_steps == 0, "empty plan must not imagine");
+
+    /* 終局: 全遷移が合法かつ終局の学習データで、想像は候補ごとに 1 step で止まる。 */
+    std::vector<Transition> terminal_data = make_trajectory(150, 43, true);
+    for (Transition& t : terminal_data) {
+        t.legal = true;
+        t.terminal = true;
+    }
+    WorldModelEnsemble terminal_model(make_config(profile, 19));
+    terminal_model.train(terminal_data, 20);
+    const std::vector<double> z1 = terminal_model.encode(observation);
+    const std::size_t candidates = 3;
+    for (std::size_t a = 0; a < candidates; ++a) {
+        require(terminal_model.predict(z1, a).legal_probability >= 0.5, "all actions must be learned as legal");
+        require(terminal_model.predict(z1, a).terminal_probability >= 0.5, "next state must be learned as terminal");
+    }
+    PlanOptions terminal_options;
+    terminal_options.horizon = 4;
+    terminal_options.trust_uncertainty = 1e9;
+    const PlanResult terminal_plan = plan_with_imagination(terminal_model, observation, terminal_options);
+    require(terminal_plan.found, "a legal action must be found in the terminal model");
+    require(terminal_plan.rollout_steps == candidates, "terminal next state must stop each candidate after one step");
+}
+
+/*
+{
+  "責務": {
     "test_muscle_memory": "頻出 transition の skill 化と採用条件を検査する"
   },
   "処理": [
@@ -759,6 +815,7 @@ int main() {
         {"ensemble_uncertainty", test_ensemble_uncertainty},
         {"reality_check", test_reality_check},
         {"planner_trust_region", test_planner_trust_region},
+        {"planner_edge_cases", test_planner_edge_cases},
         {"muscle_memory", test_muscle_memory},
         {"priority_curriculum", test_priority_curriculum},
         {"variant_shock", test_variant_shock},
