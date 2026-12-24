@@ -2,6 +2,8 @@
 #include "kadoka/graph_search/synthetic_dag.hpp"
 
 #include <cstdint>
+#include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -343,6 +345,45 @@ void test_run_ab_is_consistent() {
            "evidence の行に方式ごとの項目が無い");
 }
 
+/* {
+  "責務": "rejected の evidence が追記専用の保存で消えず、改行を含む行は拒否されることを確かめる",
+  "処理": [
+    "一時ファイルへ2行を追記し、先の行が残ることを確かめる",
+    "改行を含む行は std::invalid_argument になることを確かめる",
+    "一時ファイルを削除する"
+  ],
+  "戻り値": "なし",
+  "副作用": ["一時ファイルを作成して削除する"],
+  "エラー": "検証に失敗すると std::runtime_error"
+} */
+void test_evidence_is_appended_not_overwritten() {
+    const std::string path = "kadoka_pure_graph_search_evidence_test.txt";
+    std::remove(path.c_str());
+    gs::append_evidence_line(path, "case=first verdict=rejected");
+    gs::append_evidence_line(path, "case=second verdict=accepted");
+    std::ifstream in(path);
+    expect(static_cast<bool>(in), "evidence のファイルが作られていない");
+    std::string first;
+    std::string second;
+    std::string extra;
+    expect(static_cast<bool>(std::getline(in, first)), "1行目が読めない");
+    expect(static_cast<bool>(std::getline(in, second)), "2行目が読めない");
+    expect(!std::getline(in, extra), "余分な行がある");
+    expect(first == "case=first verdict=rejected", "先の rejected 行が消えた");
+    expect(second == "case=second verdict=accepted", "後の行が正しく追記されていない");
+    in.close();
+    std::remove(path.c_str());
+
+    bool rejected_newline = false;
+    try {
+        gs::append_evidence_line(path, "a\nb");
+    } catch (const std::invalid_argument&) {
+        rejected_newline = true;
+    }
+    expect(rejected_newline, "改行を含む行が拒否されない");
+    expect(!std::ifstream(path).good(), "拒否した行でファイルが作られた");
+}
+
 } // namespace
 
 int main() {
@@ -358,6 +399,7 @@ int main() {
         {"exact_solver_negamax_consistency", test_exact_solver_negamax_consistency},
         {"judge_keeps_rejected_evidence", test_judge_keeps_rejected_evidence},
         {"run_ab_is_consistent", test_run_ab_is_consistent},
+        {"evidence_is_appended_not_overwritten", test_evidence_is_appended_not_overwritten},
     };
     for (const auto& test : tests) {
         try {

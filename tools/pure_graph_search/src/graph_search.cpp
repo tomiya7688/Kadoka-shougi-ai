@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -529,6 +530,34 @@ std::string format_evidence_line(const std::string& case_name, const AbReport& r
         }
     }
     return out.str();
+}
+
+/* {
+  "責務": "1行の evidence を追記専用のファイルへ末尾に加える",
+  "引数": {
+    "path": "保存先のファイルパス",
+    "line": "改行を含まない1行"
+  },
+  "戻り値": "なし",
+  "副作用": ["path の末尾に line と改行を書く"],
+  "エラー": "不正な引数は std::invalid_argument、I/O 失敗は std::runtime_error"
+} */
+void append_evidence_line(const std::string& path, const std::string& line) {
+    if (path.empty()) {
+        throw std::invalid_argument("evidence の保存先が空です");
+    }
+    if (line.find('\n') != std::string::npos || line.find('\r') != std::string::npos) {
+        throw std::invalid_argument("evidence の行に改行を含めることはできません");
+    }
+    std::ofstream out(path, std::ios::app);
+    if (!out) {
+        throw std::runtime_error("evidence のファイルを開けません: " + path);
+    }
+    out << line << '\n';
+    out.flush();
+    if (!out) {
+        throw std::runtime_error("evidence のファイルへ書けません: " + path);
+    }
 }
 
 } // namespace kadoka::graph_search

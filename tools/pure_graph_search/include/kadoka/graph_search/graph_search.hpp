@@ -294,6 +294,23 @@ std::vector<std::string> judge_ab(const SearchResult& tree, const SearchResult& 
 std::string format_evidence_line(const std::string& case_name, const AbReport& report);
 
 /* {
+  "責務": "1行の evidence を追記専用のファイルへ末尾に加え、rejected の記録を消さずに残す",
+  "引数": {
+    "path": "保存先のファイルパス（空なら不可）",
+    "line": "format_evidence_line の戻り値（改行を含まないこと）"
+  },
+  "処理": [
+    "行に改行が含まれていれば拒否する",
+    "ファイルを追記モードで開き、行と改行1つを末尾に書く",
+    "既存の内容は書き換えない"
+  ],
+  "戻り値": "なし",
+  "副作用": ["path のファイルの末尾に1行を追加する（無ければ作成する）"],
+  "エラー": "行に改行がある、または path が空なら std::invalid_argument。開けない・書けない場合は std::runtime_error"
+} */
+void append_evidence_line(const std::string& path, const std::string& line);
+
+/* {
   "責務": "木版またはgraph版で1回の探索を行う",
   "引数": {
     "game": "探索対象のゲーム（非巡回の有向グラフ）",
