@@ -983,11 +983,69 @@ void test_perpetual_check_fixture() {
 
 } // namespace
 
+/*
+{
+  "責務": { "check_shogi_tree_matches_alpha_beta": "同じ局面・同じ深さ・同じ葉評価で、SSS* の根値と αβ の根の評価値が一致することを確かめる" },
+  "引数": {
+    "history": "根までの履歴（末尾は根の局面）",
+    "root": "探索の根の局面",
+    "depth": "探索の深さ"
+  },
+  "処理": [
+    "同じ MaterialEvaluator で ShogiSsstarTree を作り、SSS* の根値を求める",
+    "同じ深さの αβ を時間制限なしで求め、完了した深さが指定の深さであることを確かめる",
+    "両者の値を比べる（αβ の評価値は手番側の視点、SSS* の値は根視点で、根は手番側）"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致、または αβ が指定の深さまで完了しない場合は std::runtime_error"]
+}
+*/
+void check_shogi_tree_matches_alpha_beta(const std::vector<Position>& history, const Position& root, unsigned depth) {
+    const kadoka::alpha_beta::MaterialEvaluator evaluator;
+    kadoka::pure_ssstar::ShogiSsstarTree tree(history, root, depth, evaluator);
+    const SsstarResult result = kadoka::pure_ssstar::run_ssstar(tree, SsstarOptions{});
+    require(result.status == SsstarStatus::Completed, "shogi tree must complete for alpha-beta comparison");
+
+    kadoka::alpha_beta::SearchOptions options;
+    options.max_depth = static_cast<int>(depth);
+    options.node_limit = 100000000; // 時間制限を使わず、深さを完了させるための大きな上限（#483）
+    const kadoka::alpha_beta::AlphaBetaSearch search(evaluator);
+    const kadoka::alpha_beta::SearchResult alpha_beta = search.search(root, options);
+    require(alpha_beta.depth_reached == static_cast<int>(depth),
+            "alpha-beta must complete depth " + std::to_string(depth));
+    require(alpha_beta.score == result.value,
+            "SSS* root value must equal alpha-beta score at depth " + std::to_string(depth));
+}
+
+/*
+{
+  "責務": { "test_shogi_tree_matches_alpha_beta": "将棋の固定深さ木で SSS* の根値が同じ葉評価の αβ の評価値と一致することを確かめる" },
+  "処理": [
+    "初期局面で深さ2と3を比べる",
+    "初期局面から1手進めた局面で深さ2を比べる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_shogi_tree_matches_alpha_beta() {
+    const Position start = Position::startpos();
+    const std::vector<Position> start_history{start};
+    check_shogi_tree_matches_alpha_beta(start_history, start, 2);
+    check_shogi_tree_matches_alpha_beta(start_history, start, 3);
+
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(start);
+    const Position after_first = start.after_move(legal.front());
+    const std::vector<Position> history{start, after_first};
+    check_shogi_tree_matches_alpha_beta(history, after_first, 2);
+}
+
 int main() {
     try {
         test_random_trees_match_minimax();
         test_budgets_stop_without_value();
         test_shogi_tree_matches_minimax();
+        test_shogi_tree_matches_alpha_beta();
         test_engine_finds_mate_in_one();
         test_engine_validates_request();
         test_self_play_is_legal_and_deterministic();
