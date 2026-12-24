@@ -420,6 +420,34 @@ void test_denoise_behaviour() {
 }
 
 // {
+//   責務: [test_side_reversal: 盤面が同じで手番だけ反転した局面でも、現在手は手番側の合法手から選ばれ、両者の合法手が混ざらないことを確かめる]
+// }
+void test_side_reversal() {
+    const DiffusionModel model = small_model(SequenceVariant::StateAction, 2);
+    const std::atomic<bool> never{false};
+    InferenceConfig config;
+    config.passes = 2;
+    const Position black = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    const Position white = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 w - 1");
+    const std::vector<Move> black_moves = generate_legal_moves(black);
+    const std::vector<Move> white_moves = generate_legal_moves(white);
+    assert(!black_moves.empty() && !white_moves.empty());
+    for (const Move& move : black_moves) {
+        assert(!contains(white_moves, move));
+    }
+    const Position black_history[1] = {black};
+    const Position white_history[1] = {white};
+    const DenoiseOutcome for_black =
+        run_denoise(model, black, black_history, SearchLimits{}, config, never);
+    const DenoiseOutcome for_white =
+        run_denoise(model, white, white_history, SearchLimits{}, config, never);
+    assert(for_black.stop == "completed" && for_white.stop == "completed");
+    assert(contains(black_moves, for_black.legal_moves[for_black.best_index]));
+    assert(contains(white_moves, for_white.legal_moves[for_white.best_index]));
+    assert(for_black.legal_moves.size() == black_moves.size() && for_white.legal_moves.size() == white_moves.size());
+}
+
+// {
 //   責務: [test_evaluation_and_variants: 1 手方策・s-aaa・s-asa の学習後評価が動き、指標が妥当な範囲にあることを確かめる],
 //   引数: [records: 教師系列]
 // }
@@ -457,6 +485,7 @@ int main() {
     test_device_selection();
     test_training(records);
     test_denoise_behaviour();
+    test_side_reversal();
     test_evaluation_and_variants(records);
     return 0;
 }
