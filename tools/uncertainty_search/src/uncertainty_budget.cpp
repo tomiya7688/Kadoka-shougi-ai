@@ -31,6 +31,31 @@ double require_uncertainties(const std::vector<double>& uncertainties) {
     return sum;
 }
 
+/*
+{
+  "責務": "評価値と半幅が racing の判定に使えるかを検証する",
+  "処理": ["件数が一致し 1 以上かを調べる", "評価値が有限かを調べる", "半幅が有限かつ非負かを調べる"],
+  "引数": { "scores": "候補手ごとの評価値", "radii": "候補手ごとの区間の半幅" },
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "件数の不一致、空、評価値の非有限、半幅の非有限または負は std::invalid_argument"
+}
+*/
+void require_scores_and_radii(const std::vector<double>& scores, const std::vector<double>& radii) {
+    if (scores.empty())
+        throw std::invalid_argument("scores must not be empty");
+    if (scores.size() != radii.size())
+        throw std::invalid_argument("scores and radii must have the same size");
+    for (const double score : scores) {
+        if (!std::isfinite(score))
+            throw std::invalid_argument("score must be finite");
+    }
+    for (const double radius : radii) {
+        if (!std::isfinite(radius) || radius < 0.0)
+            throw std::invalid_argument("radius must be finite and nonnegative");
+    }
+}
+
 } // namespace
 
 namespace kadoka::uncertainty_search {
@@ -96,6 +121,88 @@ void validate_allocation(const std::vector<double>& allocation, const double tot
         throw std::invalid_argument("sum of allocation must be finite");
     if (sum > total_units)
         throw std::invalid_argument("allocation exceeds total_units");
+}
+
+/*
+{
+  "責務": "候補手の評価値の区間が首位と重なり、順位が不確かな候補だけを判定する",
+  "処理": [
+    "評価値と半幅を検証し、評価値が最大の候補（同値は先頭）を首位とする",
+    "首位の区間の下端を 首位の評価値 − 首位の半幅 として求める",
+    "首位以外は 評価値 + 半幅 が下端以上なら不確かとする",
+    "首位は、首位以外の 評価値 + 半幅 のいずれかが下端以上なら不確かとする"
+  ],
+  "引数": { "scores": "候補手ごとの評価値", "radii": "候補手ごとの区間の半幅" },
+  "戻り値": "候補手ごとの不確かさの判定（入力と同じ順序）",
+  "副作用": "なし",
+  "エラー": "件数の不一致、空、評価値の非有限、半幅の非有限または負は std::invalid_argument"
+}
+*/
+std::vector<bool> select_ambiguous_candidates(const std::vector<double>& scores, const std::vector<double>& radii) {
+    require_scores_and_radii(scores, radii);
+    const std::size_t count = scores.size();
+    std::size_t best = 0;
+    for (std::size_t i = 1; i < count; ++i) {
+        if (scores[i] > scores[best])
+            best = i;
+    }
+
+    std::vector<bool> ambiguous(count, false);
+    if (count == 1)
+        return ambiguous;
+
+    // 首位の区間の下端。他候補の上端がこれ以上なら順位が重なる
+    const double leader_lower = scores[best] - radii[best];
+    bool any_rival_overlaps = false;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (i == best)
+            continue;
+        const bool overlaps = scores[i] + radii[i] >= leader_lower;
+        ambiguous[i] = overlaps;
+        any_rival_overlaps = any_rival_overlaps || overlaps;
+    }
+    ambiguous[best] = any_rival_overlaps;
+    return ambiguous;
+}
+
+/*
+{
+  "責務": "順位が不確かな候補だけへ、半幅に比例して探索量を配分する",
+  "処理": [
+    "select_ambiguous_candidates で不確かな候補を判定する",
+    "不確かな候補の半幅だけを集め、allocate_by_uncertainty で合計予算を配分する",
+    "配分を元の候補の位置へ戻し、不確かでない候補は 0 のままにする"
+  ],
+  "引数": {
+    "scores": "候補手ごとの評価値",
+    "radii": "候補手ごとの区間の半幅",
+    "total_units": "全候補の合計予算"
+  },
+  "戻り値": "候補手ごとの配分量（入力と同じ順序）",
+  "副作用": "なし",
+  "エラー": "select_ambiguous_candidates と同じ条件で std::invalid_argument"
+}
+*/
+std::vector<std::uint64_t> allocate_racing_budget(const std::vector<double>& scores, const std::vector<double>& radii,
+                                                  const std::uint64_t total_units) {
+    const std::vector<bool> ambiguous = select_ambiguous_candidates(scores, radii);
+    std::vector<std::uint64_t> units(scores.size(), 0);
+
+    std::vector<std::size_t> positions;
+    std::vector<double> ambiguous_radii;
+    for (std::size_t i = 0; i < scores.size(); ++i) {
+        if (ambiguous[i]) {
+            positions.push_back(i);
+            ambiguous_radii.push_back(radii[i]);
+        }
+    }
+    if (positions.empty())
+        return units;
+
+    const std::vector<std::uint64_t> shares = allocate_by_uncertainty(ambiguous_radii, total_units);
+    for (std::size_t k = 0; k < positions.size(); ++k)
+        units[positions[k]] = shares[k];
+    return units;
 }
 
 } // namespace kadoka::uncertainty_search

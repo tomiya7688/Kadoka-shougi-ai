@@ -52,4 +52,56 @@ namespace kadoka::uncertainty_search {
 */
 void validate_allocation(const std::vector<double>& allocation, double total_units);
 
+/*
+{
+  "責務": "候補手の評価値の区間が首位と重なり、順位が不確かな候補だけを判定する（racing の判定、探索は行わない）",
+  "処理": [
+    "評価値と半幅の件数が一致し、件数が 1 以上で、値が有限かつ半幅が非負であることを検証する",
+    "評価値が最大の候補（同値は先頭）を首位とし、その区間の下端 首位の評価値 − 半幅 を求める",
+    "首位以外の候補は 評価値 + 半幅 が首位の下端以上なら不確かとする",
+    "首位は、首位以外のいずれかの 評価値 + 半幅 が首位の下端以上なら不確かとする"
+  ],
+  "引数": {
+    "scores": "候補手ごとの評価値（有限）",
+    "radii": "候補手ごとの区間の半幅（有限かつ非負。不確かさの尺度は呼び出し側が決める）"
+  },
+  "戻り値": "候補手ごとの不確かさの判定（入力と同じ順序。true は追加の探索量を投入する候補）",
+  "副作用": "なし。同じ入力から同じ結果を返す",
+  "エラー": "件数の不一致、空、評価値の非有限、半幅の非有限または負の場合は std::invalid_argument",
+  "補足": [
+    "候補が 1 件だけの場合は比べる相手がないため、全て false を返す",
+    "区間の端が接する場合（等号）は重なるとみなし、不確かとする",
+    "探索の実行は含まない。判定結果を探索量へ変換するのは allocate_racing_budget である"
+  ]
+}
+*/
+[[nodiscard]] std::vector<bool> select_ambiguous_candidates(const std::vector<double>& scores,
+                                                            const std::vector<double>& radii);
+
+/*
+{
+  "責務": "順位が不確かな候補だけへ、半幅に比例して探索量を配分する（racing による探索量の集中）",
+  "処理": [
+    "select_ambiguous_candidates で不確かな候補を判定する",
+    "不確かな候補の半幅を不確かさとして allocate_by_uncertainty で合計予算を配分する",
+    "不確かでない候補へは 0 を割り当て、入力と同じ順序で返す"
+  ],
+  "引数": {
+    "scores": "候補手ごとの評価値（有限）",
+    "radii": "候補手ごとの区間の半幅（有限かつ非負）",
+    "total_units": "全候補の合計予算（node数または ms）"
+  },
+  "戻り値": "候補手ごとの配分量（入力と同じ順序）。合計は total_units 以下",
+  "副作用": "なし",
+  "エラー": "select_ambiguous_candidates と同じ条件で std::invalid_argument",
+  "補足": [
+    "不確かな候補が無い場合、または不確かな候補の半幅が全て 0 の場合は全候補へ 0 を返す",
+    "整数化の端数は配らないため、予算を使い切らないことがある（#284 の探索側で扱う）",
+    "同じ入力で全候補へ均等に配る場合と比べ、探索量を受け取る候補数を減らせる（#284）"
+  ]
+}
+*/
+[[nodiscard]] std::vector<std::uint64_t>
+allocate_racing_budget(const std::vector<double>& scores, const std::vector<double>& radii, std::uint64_t total_units);
+
 } // namespace kadoka::uncertainty_search

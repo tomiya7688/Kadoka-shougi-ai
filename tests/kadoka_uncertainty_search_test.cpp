@@ -106,6 +106,52 @@ int main() {
     expect_invalid([=] { (void)allocate_by_uncertainty({inf}, 10); });
     expect_invalid([] { (void)allocate_by_uncertainty({1e308, 1e308}, 10); });
 
+    // 順位が明確な候補（首位の下端より上端が低い）には探索量を使わない
+    using kadoka::uncertainty_search::allocate_racing_budget;
+    using kadoka::uncertainty_search::select_ambiguous_candidates;
+    const auto clear = select_ambiguous_candidates({10.0, 5.0, 1.0}, {1.0, 1.0, 1.0});
+    check(clear == std::vector<bool>({false, false, false}), "clear ranking is not ambiguous");
+    check(allocate_racing_budget({10.0, 5.0, 1.0}, {1.0, 1.0, 1.0}, 100) == std::vector<std::uint64_t>({0, 0, 0}),
+          "clear ranking gets no budget");
+
+    // 首位と 2 位の区間が重なる候補だけに配分し、区間の外の候補は 0 のままにする
+    const std::vector<double> close_scores{10.0, 9.5, 1.0};
+    const std::vector<double> close_radii{1.0, 1.0, 0.5};
+    check(select_ambiguous_candidates(close_scores, close_radii) == std::vector<bool>({true, true, false}),
+          "overlapping leader and rival are ambiguous");
+    const auto racing = allocate_racing_budget(close_scores, close_radii, 100);
+    check(racing == std::vector<std::uint64_t>({50, 50, 0}), "budget goes to ambiguous candidates");
+
+    // 同じ入力を全候補へ均等に配る場合と比べ、探索量を受け取る候補数が減る
+    std::size_t receivers = 0;
+    for (const auto units : racing)
+        receivers += units > 0 ? 1 : 0;
+    check(receivers < close_scores.size(), "fewer candidates receive budget than uniform");
+
+    // 端の接触（等号）は重なるとみなす
+    check(select_ambiguous_candidates({10.0, 8.0}, {1.0, 1.0}) == std::vector<bool>({true, true}),
+          "touching interval counts as overlap");
+    check(select_ambiguous_candidates({10.0, 7.9}, {1.0, 1.0}) == std::vector<bool>({false, false}),
+          "separated interval is not ambiguous");
+
+    // 候補が 1 件なら比べる相手がないため不確かではない
+    check(select_ambiguous_candidates({3.0}, {5.0}) == std::vector<bool>({false}), "single candidate");
+
+    // 同値は先頭を首位とし、両方とも不確かとする
+    check(select_ambiguous_candidates({5.0, 5.0}, {1.0, 1.0}) == std::vector<bool>({true, true}), "tie");
+
+    // 不確かな候補の半幅が全て 0 なら配分は 0
+    check(allocate_racing_budget({10.0, 9.5}, {0.0, 0.0}, 100) == std::vector<std::uint64_t>({0, 0}),
+          "zero radii get no budget");
+
+    // 不正入力（件数の不一致、空、非有限、負の半幅）は拒否する
+    expect_invalid([] { (void)select_ambiguous_candidates({}, {}); });
+    expect_invalid([] { (void)select_ambiguous_candidates({1.0, 2.0}, {1.0}); });
+    expect_invalid([=] { (void)select_ambiguous_candidates({nan, 1.0}, {1.0, 1.0}); });
+    expect_invalid([=] { (void)select_ambiguous_candidates({1.0, inf}, {1.0, 1.0}); });
+    expect_invalid([] { (void)select_ambiguous_candidates({1.0, 2.0}, {1.0, -1.0}); });
+    expect_invalid([=] { (void)allocate_racing_budget({1.0, 2.0}, {1.0, nan}, 10); });
+
     std::cout << "kadoka_uncertainty_search_test: ok\n";
     return 0;
 }
