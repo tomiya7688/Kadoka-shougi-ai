@@ -9,10 +9,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -627,6 +631,169 @@ std::size_t SearchCache::size() const noexcept {
 */
 std::uint64_t SearchCache::collisions() const noexcept {
     return collisions_;
+}
+
+namespace {
+
+constexpr std::string_view kSnapshotHeader = "underground_search_cache_snapshot v1";
+
+/*
+{
+  "責務": { "key_to_hex": "鍵を 16 桁の小文字の 16 進文字列へ変換する" },
+  "引数": { "key": "局面の鍵" },
+  "戻り値": { "hex": "16 桁の 16 進文字列" }
+}
+*/
+std::string key_to_hex(std::uint64_t key) {
+    static constexpr char kDigits[] = "0123456789abcdef";
+    std::string hex(16, '0');
+    for (std::size_t i = 0; i < 16; ++i) {
+        hex[15 - i] = kDigits[(key >> (4 * i)) & 0xFULL];
+    }
+    return hex;
+}
+
+/*
+{
+  "責務": { "hex_to_key": "16 桁の小文字の 16 進文字列を鍵へ戻す" },
+  "引数": { "token": "16 桁の 16 進文字列" },
+  "戻り値": { "key": "復元した鍵" },
+  "エラー": { "std::invalid_argument": "16 桁でない、または小文字の 16 進でない" }
+}
+*/
+std::uint64_t hex_to_key(std::string_view token) {
+    if (token.size() != 16) {
+        throw std::invalid_argument("snapshot key must be 16 hex digits");
+    }
+    std::uint64_t key = 0;
+    for (const char c : token) {
+        key <<= 4;
+        if (c >= '0' && c <= '9') {
+            key |= static_cast<std::uint64_t>(c - '0');
+        } else if (c >= 'a' && c <= 'f') {
+            key |= static_cast<std::uint64_t>(c - 'a' + 10);
+        } else {
+            throw std::invalid_argument("snapshot key must be lowercase hex");
+        }
+    }
+    return key;
+}
+
+} // namespace
+
+/*
+{
+  "責務": { "to_snapshot": "記録と世代を、版つきの文字列 snapshot へ書き出す" },
+  "処理": [
+    "1 行目に形式名、2 行目に評価版、3 行目に世代を書く",
+    "記録を鍵の昇順に、鍵・評価値・命中数・最終使用世代・SFEN の順で 1 行ずつ書く"
+  ],
+  "戻り値": { "snapshot": "書き出した文字列。同じ内容なら同じ文字列になる" },
+  "副作用": { "なし": "cache は変更しない" }
+}
+*/
+std::string SearchCache::to_snapshot() const {
+    std::vector<std::uint64_t> keys;
+    keys.reserve(records_.size());
+    for (const auto& entry : records_) {
+        keys.push_back(entry.first);
+    }
+    std::sort(keys.begin(), keys.end());
+
+    std::string text;
+    text += kSnapshotHeader;
+    text += '\n';
+    text += "ruleset " + std::to_string(kRulesetVersion) + '\n';
+    text += "generation " + std::to_string(generation_) + '\n';
+    for (const std::uint64_t key : keys) {
+        const Record& record = records_.at(key);
+        text += "record " + key_to_hex(key) + ' ' + std::to_string(record.mover_cp) + ' ' +
+                std::to_string(record.hits) + ' ' + std::to_string(record.last_used) + ' ' + record.position.to_sfen() +
+                '\n';
+    }
+    return text;
+}
+
+/*
+{
+  "責務": { "load_snapshot": "to_snapshot の文字列から記録と世代を読み込み、現在の内容を置き換える" },
+  "処理": [
+    "形式名と評価版を確かめ、評価版が kRulesetVersion と違えば古い cache として拒否する",
+    "各行を解析し、SFEN から局面を復元する。解析できない行、同じ鍵の重複があれば拒否する",
+    "全行が正しい場合だけ内容を置き換え、上限を超える間は追い出す"
+  ],
+  "引数": { "text": "to_snapshot が書いた文字列" },
+  "副作用": { "records_": "読み込んだ記録で置き換える", "bytes_": "読み込んだ記録の推定バイト数にする", "generation_": "snapshot の世代にする" },
+  "エラー": { "std::invalid_argument": "形式名・評価版・行の形式・SFEN・鍵の重複のいずれかが不正。失敗時は内容を変えない" }
+}
+*/
+void SearchCache::load_snapshot(std::string_view text) {
+    std::istringstream lines{std::string(text)};
+    std::string line;
+    if (!std::getline(lines, line) || line != kSnapshotHeader) {
+        throw std::invalid_argument("snapshot header is invalid");
+    }
+
+    std::uint32_t ruleset = 0;
+    if (!std::getline(lines, line)) {
+        throw std::invalid_argument("snapshot ruleset line is missing");
+    }
+    std::istringstream ruleset_fields(line);
+    std::string label;
+    ruleset_fields >> label >> ruleset;
+    if (ruleset_fields.fail() || label != "ruleset") {
+        throw std::invalid_argument("snapshot ruleset line is invalid");
+    }
+    if (ruleset != kRulesetVersion) {
+        throw std::invalid_argument("snapshot ruleset is stale");
+    }
+
+    std::uint64_t generation = 0;
+    if (!std::getline(lines, line)) {
+        throw std::invalid_argument("snapshot generation line is missing");
+    }
+    std::istringstream generation_fields(line);
+    generation_fields >> label >> generation;
+    if (generation_fields.fail() || label != "generation") {
+        throw std::invalid_argument("snapshot generation line is invalid");
+    }
+
+    std::unordered_map<std::uint64_t, Record> loaded;
+    std::size_t loaded_bytes = 0;
+    while (std::getline(lines, line)) {
+        std::istringstream fields(line);
+        std::string tag;
+        std::string key_token;
+        std::int32_t mover_cp = 0;
+        std::uint64_t hits = 0;
+        std::uint64_t last_used = 0;
+        fields >> tag >> key_token >> mover_cp >> hits >> last_used;
+        if (fields.fail() || tag != "record") {
+            throw std::invalid_argument("snapshot record line is invalid");
+        }
+        std::string sfen;
+        std::getline(fields >> std::ws, sfen);
+        const std::uint64_t key = hex_to_key(key_token);
+
+        Record record;
+        try {
+            record.position = Position::from_sfen(sfen);
+        } catch (const std::exception&) {
+            throw std::invalid_argument("snapshot SFEN is invalid");
+        }
+        record.mover_cp = mover_cp;
+        record.hits = hits;
+        record.last_used = last_used;
+        if (!loaded.emplace(key, std::move(record)).second) {
+            throw std::invalid_argument("snapshot key is duplicated");
+        }
+        loaded_bytes += cache_record_bytes();
+    }
+
+    records_ = std::move(loaded);
+    bytes_ = loaded_bytes;
+    generation_ = generation;
+    evict_to_budget();
 }
 
 /*

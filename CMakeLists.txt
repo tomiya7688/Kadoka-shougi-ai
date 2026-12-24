@@ -1055,7 +1055,7 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
   endif()
 
-  # { 責務: [pure_underground_search_test: 地底探索の決定性・node 上限・完了層・メモリ上限・中断・cache の同等性・鍵の衝突・追い出し・Engine 契約を検証する（Issue #416）], 依存: [kadoka_shogi_pure_underground_search] }
+  # { 責務: [pure_underground_search_test: 地底探索の決定性・node 上限・完了層・メモリ上限・中断・cache の同等性・鍵の衝突・追い出し・snapshot の往復と版の拒否・Engine 契約を検証する（Issue #416）], 依存: [kadoka_shogi_pure_underground_search] }
   add_executable(pure_underground_search_test tests/pure_underground_search_test.cpp)
   target_link_libraries(pure_underground_search_test PRIVATE kadoka_shogi_pure_underground_search)
   add_test(NAME pure_underground_search_test COMMAND pure_underground_search_test)

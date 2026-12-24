@@ -10,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -251,7 +252,7 @@ class TranspositionTable {
   },
   "補足": [
     "保持するのは手番側視点の静的評価値だけ。終端判定は毎回 Core で行う",
-    "L3（圧縮した長期 cache）と snapshot の保存・読込は #416 の残りの項目で未実装"
+    "snapshot の文字列化と読込は to_snapshot / load_snapshot で行う（版の不一致は拒否）。ファイルへの原子的保存と L3（圧縮した長期 cache）は #416 の残りの項目で未実装"
   ]
 }
 */
@@ -333,6 +334,35 @@ class SearchCache {
     }
     */
     [[nodiscard]] std::uint64_t collisions() const noexcept;
+
+    /*
+    {
+      "責務": { "to_snapshot": "記録と世代を、版つきの文字列 snapshot へ書き出す" },
+      "処理": [
+        "1 行目に形式名、2 行目に評価版 kRulesetVersion、3 行目に世代を書く",
+        "記録を鍵の昇順に、鍵（16 桁の 16 進）・評価値・命中数・最終使用世代・SFEN の順で 1 行ずつ書く"
+      ],
+      "戻り値": { "snapshot": "書き出した文字列。同じ内容なら同じ文字列になる" }
+    }
+    */
+    [[nodiscard]] std::string to_snapshot() const;
+
+    /*
+    {
+      "責務": { "load_snapshot": "to_snapshot の文字列から記録と世代を読み込み、現在の内容を置き換える" },
+      "処理": [
+        "形式名と評価版を確かめ、評価版が kRulesetVersion と違えば古い cache として拒否する",
+        "各行を解析し、局面の SFEN を復元する。解析に失敗した行、同じ鍵の重複があれば拒否する",
+        "全行が正しい場合だけ内容を置き換え、上限を超える間は追い出す",
+        "途中で失敗した場合は内容を変えない"
+      ],
+      "引数": { "text": "to_snapshot が書いた文字列" },
+      "副作用": { "records_": "読み込んだ記録で置き換える", "bytes_": "読み込んだ記録の推定バイト数にする", "generation_": "snapshot の世代にする" },
+      "エラー": { "std::invalid_argument": "形式名・評価版・行の形式・SFEN・鍵の重複のいずれかが不正" },
+      "補足": ["鍵と局面の対応は検査しない。find は従来どおり局面の完全照合で衝突を除く"]
+    }
+    */
+    void load_snapshot(std::string_view text);
 
   private:
     /*

@@ -257,6 +257,64 @@ void test_cache_eviction() {
 
 /*
 {
+  "責務": { "test_cache_snapshot": "snapshot の往復・評価版の拒否・不正な行の拒否で内容が変わらないことを確かめる（Issue #416）" }
+}
+*/
+void test_cache_snapshot() {
+    const Position start = Position::startpos();
+    const std::vector<Move> moves = generate_legal_moves(start);
+    const Position a = start.after_move(moves[0]);
+    const Position b = start.after_move(moves[1]);
+
+    SearchCache source(1ULL << 20);
+    source.begin_generation();
+    source.store(11, a, 10);
+    source.store(22, b, -20);
+    const std::string snapshot = source.to_snapshot();
+
+    SearchCache restored(1ULL << 20);
+    restored.load_snapshot(snapshot);
+    check(restored.size() == 2, "snapshot: roundtrip keeps the records");
+    check(restored.to_snapshot() == snapshot, "snapshot: roundtrip text is identical");
+    check(restored.find(11, a) == std::optional<std::int32_t>(10), "snapshot: restored value is found");
+    check(restored.find(22, b) == std::optional<std::int32_t>(-20), "snapshot: restored negative value is found");
+
+    const std::string stale_text = std::string("underground_search_cache_snapshot v1\nruleset ") +
+                                   std::to_string(kRulesetVersion + 1) +
+                                   snapshot.substr(snapshot.find('\n', snapshot.find("ruleset")));
+    SearchCache stale(1ULL << 20);
+    stale.store(7, start, 1);
+    bool stale_rejected = false;
+    try {
+        stale.load_snapshot(stale_text);
+    } catch (const std::invalid_argument&) {
+        stale_rejected = true;
+    }
+    check(stale_rejected, "snapshot: stale ruleset is rejected");
+    check(stale.size() == 1 && stale.find(7, start).has_value(), "snapshot: rejected load keeps the old content");
+
+    const std::string broken_text = snapshot + "record zz 0 0 0 broken\n";
+    bool broken_rejected = false;
+    try {
+        stale.load_snapshot(broken_text);
+    } catch (const std::invalid_argument&) {
+        broken_rejected = true;
+    }
+    check(broken_rejected, "snapshot: broken record line is rejected");
+    check(stale.size() == 1, "snapshot: broken load keeps the old content");
+
+    const std::string duplicate_text = snapshot + snapshot.substr(snapshot.find("record"));
+    bool duplicate_rejected = false;
+    try {
+        stale.load_snapshot(duplicate_text);
+    } catch (const std::invalid_argument&) {
+        duplicate_rejected = true;
+    }
+    check(duplicate_rejected, "snapshot: duplicated key is rejected");
+}
+
+/*
+{
   "責務": { "test_engine": "Engine 派生の名前・履歴つき探索・中断・不正な履歴の拒否を確かめる" }
 }
 */
@@ -312,6 +370,7 @@ int main() {
     test_cache_equivalence();
     test_hash_collision();
     test_cache_eviction();
+    test_cache_snapshot();
     test_engine();
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";
