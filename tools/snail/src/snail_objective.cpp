@@ -159,7 +159,7 @@ DelayClass classify_delay(const CandidateFacts& facts, const SnailOptions& optio
     }
     const bool escape = options.terms.escape && facts.escape > 0.0;
     const bool familiarity = options.terms.familiarity && facts.familiarity_drop > 0.0;
-    const bool meaningful = facts.novel || escape || familiarity;
+    const bool meaningful = facts.novel || facts.structure_changed || escape || familiarity;
     if (options.terms.progress && !meaningful) {
         return DelayClass::Useless;
     }
@@ -204,6 +204,50 @@ int king_safety_drop(const shogi::Position& root, const shogi::Position& child) 
     return term.evaluate(root) + term.evaluate(child);
 }
 
+namespace {
+
+/*
+{
+  "責務": "局面の駒の構成（盤上の駒種ごと・持ち駒ごとの枚数）を数える",
+  "処理": [
+    "盤面の81マスを走査し、駒の種類と色の組ごとに枚数を加える",
+    "持ち駒は両色の基本の駒種（歩から飛まで）の枚数を加える"
+  ],
+  "引数": { "position": "数える局面" },
+  "戻り値": { "counts": "駒の構成。要素は（色, 駒種, 枚数）の並び。持ち駒は盤上と区別するため成りを含まない" },
+  "副作用": "なし",
+  "エラー": "なし"
+}
+*/
+std::vector<int> structure_counts(const shogi::Position& position) {
+    /* 盤上：色2 × 駒種（None を含め 16 種）、持ち駒：色2 × 基本の駒種 7 種 */
+    std::vector<int> counts(2 * 16 + 2 * 7, 0);
+    for (std::uint8_t file = 1; file <= 9; ++file) {
+        for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+            const shogi::Piece piece = position.at(shogi::Square{file, rank});
+            if (piece.empty()) {
+                continue;
+            }
+            const std::size_t color = piece.color == shogi::Color::Black ? 0 : 1;
+            counts[color * 16 + static_cast<std::size_t>(piece.type)] += 1;
+        }
+    }
+    constexpr std::size_t hand_base = 2 * 16;
+    for (std::size_t color = 0; color < 2; ++color) {
+        const shogi::Color side = color == 0 ? shogi::Color::Black : shogi::Color::White;
+        for (std::size_t type = 1; type <= 7; ++type) {
+            counts[hand_base + color * 7 + (type - 1)] = position.hand_count(side, static_cast<shogi::PieceType>(type));
+        }
+    }
+    return counts;
+}
+
+} // namespace
+
+bool material_structure_changed(const shogi::Position& root, const shogi::Position& child) {
+    return structure_counts(root) != structure_counts(child);
+}
+
 /*
 {
   "責務": "LongGameValue（長期戦の価値）を1手について求める",
@@ -235,7 +279,8 @@ double long_game_value(const CandidateFacts& facts, const SnailOptions& options,
             }
         }
         double progress_factor = context.window_progress_factor;
-        if (options.terms.progress && !facts.novel && !(facts.escape > 0.0) && !(facts.familiarity_drop > 0.0)) {
+        if (options.terms.progress && !facts.novel && !facts.structure_changed && !(facts.escape > 0.0) &&
+            !(facts.familiarity_drop > 0.0)) {
             progress_factor *= options.progress_decay;
         }
         value += long_game_bonus(context.ply, options) * delay_weight * progress_factor;

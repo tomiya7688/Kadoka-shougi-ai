@@ -178,6 +178,33 @@ void test_safe_delay_classifier() {
 
 /*
 {
+  "責務": "駒の構成が変わる手（捕獲・打ち駒）が進展として数えられ、手番だけの違いは進展にならないことを検証する",
+  "処理": [
+    "持ち駒が1枚増えた局面は構成が変わったと判定する",
+    "手番だけが違う同じ駒の配置は構成が変わらないと判定する",
+    "構成が変わった候補は structure_changed だけでも遅延分類が Useless にならない"
+  ],
+  "戻り値": { "なし": "" }
+}
+*/
+void test_structure_change_counts_as_progress() {
+    const auto root = kadoka::shogi::Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    const auto captured = kadoka::shogi::Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b P 2");
+    expect(kadoka::snail::material_structure_changed(root, captured),
+           "a changed hand must count as a structure change");
+    const auto flipped = kadoka::shogi::Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 w - 2");
+    expect(!kadoka::snail::material_structure_changed(root, flipped),
+           "a side-to-move change alone must not count as a structure change");
+
+    SnailOptions options;
+    CandidateFacts structure = make_facts(4, 0);
+    structure.structure_changed = true;
+    expect(kadoka::snail::classify_delay(structure, options) == DelayClass::Neutral,
+           "a structure change without escape must be neutral, not useless");
+}
+
+/*
+{
   "責務": "進展のない window で bonus が減衰し、進展のある手は減衰しないことを検証する",
   "処理": ["進展フラグが無い手の value は、進展がある手より小さい"],
   "戻り値": { "なし": "" }
@@ -556,6 +583,7 @@ int main() {
         test_reward_order_and_saturation();
         test_epsilon_window_is_lexicographic_primary();
         test_safe_delay_classifier();
+        test_structure_change_counts_as_progress();
         test_progress_constraint_decays_bonus();
         test_advantage_floor_rejects_large_drop();
         test_draw_and_perpetual_loss_are_excluded();

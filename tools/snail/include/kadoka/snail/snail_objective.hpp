@@ -186,6 +186,7 @@ void validate_options(const SnailOptions& options);
     "draw": "千日手などで引き分けになる手か（Pdraw を別に扱う）",
     "perpetual_loss": "連続王手の千日手で手番側が負ける手か",
     "novel": "局面が履歴に無い（新規性がある）か",
+    "structure_changed": "手番側と相手側の駒の種類ごとの枚数（盤上と持ち駒）が変わったか（Progress Constraint の材料差分。material_structure_changed で求める）",
     "escape": "相手の領域の親和性が下がった量（正なら離脱）",
     "familiarity_drop": "相手の知識の親和性が下がった量（正なら減衰）",
     "mate_postponed": "詰みが見つかっているのに、この手が詰みを延期する手か",
@@ -200,6 +201,7 @@ struct CandidateFacts {
     bool draw = false;
     bool perpetual_loss = false;
     bool novel = false;
+    bool structure_changed = false;
     double escape = 0.0;
     double familiarity_drop = 0.0;
     bool mate_postponed = false;
@@ -225,7 +227,7 @@ struct SelectionContext {
   "責務": "候補の進展の有無から遅延の種類を分類する（Safe Delay classifier）",
   "処理": [
     "draw・mate_postponed は Useless",
-    "terms.progress が有効で進展（novel・escape・familiarity_drop のいずれか）が無い手は Useless",
+    "terms.progress が有効で進展（novel・structure_changed・escape・familiarity_drop のいずれか）が無い手は Useless",
     "escape > 0 または familiarity_drop > 0 は Strategic（terms.escape・terms.familiarity が無効なら値は 0 として扱う）",
     "それ以外は Neutral"
   ],
@@ -268,6 +270,23 @@ struct SelectionContext {
 }
 */
 [[nodiscard]] int king_safety_drop(const shogi::Position& root, const shogi::Position& child);
+
+/*
+{
+  "責務": "候補の手の前後で、駒の種類ごとの枚数（盤上と持ち駒の両方）が変わったかを求める（Progress Constraint の材料）",
+  "処理": [
+    "盤面の全マスを走査し、手番側・相手側ごとに駒の種類（成りは区別する）の枚数を数える",
+    "両側の持ち駒（玉を除く基本の駒種）の枚数を数える",
+    "根と候補の枚数の組が一つでも違えば true（手番だけの違いは含めない）"
+  ],
+  "引数": { "root": "根局面", "child": "候補の手を指した後の局面" },
+  "戻り値": { "changed": "駒の構成が変わったら true" },
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": ["捕獲・成り・打ち駒で true になる。通常の駒の移動だけでは false になる"]
+}
+*/
+[[nodiscard]] bool material_structure_changed(const shogi::Position& root, const shogi::Position& child);
 
 /*
 {

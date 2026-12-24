@@ -1,7 +1,7 @@
 # ゆっくりこっくりカタツムリ v1（Issue #344）
 
 - 状態: v1 の依存なし部分を実装。相手データ・対局評価・league は未実装（依存は後述）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -65,7 +65,7 @@ LongGameValue = escape_weight * escape
 
 ## 制約
 
-- Progress Constraint: 候補が新規局面・領域離脱・既知度減衰のいずれも満たさない時、bonus に `progress_decay` を掛けます。window 単位では直近 `progress_window` 手の新規局面割合が `progress_min_ratio` 未満なら同じ係数を掛けます。
+- Progress Constraint: 候補が新規局面・駒の構成の変化（捕獲・成り・打ち駒。`material_structure_changed`）・領域離脱・既知度減衰のいずれも満たさない時、bonus に `progress_decay` を掛けます。window 単位では直近 `progress_window` 手の新規局面割合が `progress_min_ratio` 未満なら同じ係数を掛けます。
 - AdvantageFloor（評価値）: 根の評価値が正の時、候補の評価値が `根 - advantage_max_drop_cp` 未満なら除外します。
 - AdvantageFloor（玉の安全度）: 根の評価値が正の時、候補の手の前後で手番側の玉の安全度が `king_safety_max_drop` を超えて下がる手を除外します。玉の安全度は既存の `KingSafetyTerm`（味方の駒1枚につき 30 点）を使い、`king_safety_drop` で求めます。
 - 全部が除外される時は、評価値の窓 C のまま使います（安全側）。
@@ -118,9 +118,9 @@ LongGameValue = escape_weight * escape
 | Domain Escape Model | 機構のみ実装 | `escape` 項。相手データは未実装（依存: #16 #323） |
 | Familiarity Decay | 機構のみ実装 | `familiarity_drop` 項。相手データは未実装（依存: #16 #323） |
 | Safe Delay classifier | 実装済み | `classify_delay` |
-| Progress Constraint | 実装済み | 候補単位と window 単位の減衰 |
+| Progress Constraint | 実装済み | 候補単位（新規局面・駒の構成の変化・領域離脱・既知度減衰）と window 単位の減衰 |
 | draw/repetition control | 実装済み | Core の千日手判定、引き分けの罰、連続王手の除外 |
-| Advantage Preservation | 実装済み（評価値・玉の安全度）。戦術安全は未実装（依存: 戦術安全の指標の定義。#344） | `passes_advantage_floor`、`king_safety_drop` |
+| Advantage Preservation | 実装済み（評価値・玉の安全度）。戦術安全は仕様不足のため未実装（#344。指標の定義が本文に無い） | `passes_advantage_floor`、`king_safety_drop` |
 | Opponent Knowledge Exhaustion | 機構のみ実装 | `knowledge_exhaustion`。値の供給は未実装（依存: #16 #323） |
 | opponent adaptation model | 0/1 の重みのみ実装 | `OpponentBenefitLedger`。学習型は未実装（依存: #16 の League データ） |
 | specialist escape benchmark | 判定関数のみ実装 | `passes_matched_win_gate`。対局は未実装（依存: 専門AI #338〜#342、league 対局ハーネス） |
@@ -132,7 +132,7 @@ LongGameValue = escape_weight * escape
 
 ## 試験
 
-`kadoka_snail_test` で次を検証します。報酬の順序と飽和、窓の辞書式、玉の安全度の監視、同点（score_cp、位置）、Safe Delay、Progress、評価値の床、千日手と引き分けの除外、空候補と全除外、variant、反事実、知識モデル、matched WinRate の判定、合法性と予算切れ、取り消し、先後反転での評価の対称性、決定性と Registry。
+`kadoka_snail_test` で次を検証します。駒の構成の変化の判定と進展への扱い、報酬の順序と飽和、窓の辞書式、玉の安全度の監視、同点（score_cp、位置）、Safe Delay、Progress、評価値の床、千日手と引き分けの除外、空候補と全除外、variant、反事実、知識モデル、matched WinRate の判定、合法性と予算切れ、取り消し、先後反転での評価の対称性、決定性と Registry。
 
 ## 退けた案
 

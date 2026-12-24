@@ -295,6 +295,7 @@ shogi::SearchResult SnailEngine::search(const shogi::SearchRequest& request) {
         fact.novel = !std::any_of(history.begin(), history.end(), [&](const shogi::Position& past) {
             return shogi::detail::same_position(past, child);
         });
+        fact.structure_changed = material_structure_changed(root, child);
         fact.escape = root_affinity - knowledge.affinity(child);
         fact.familiarity_drop = root_familiarity - knowledge.familiarity(child);
         fact.king_safety_drop = king_safety_drop(root, child);
