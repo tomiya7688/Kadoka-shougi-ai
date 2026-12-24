@@ -73,8 +73,8 @@
 
 ### 実装状況（Issue #500）
 
-- 実装済み: 60参加者（基本48体の12 family × R0〜R3、特殊12体）の設定と Registry 登録、family 重み（balanced は全特徴1、対象特徴は仮値3倍）、候補選択 R0〜R3、選択の入力検査（`tools/data_generation_league`）。先後入替ジョブ、job key と派生 seed、再開用の完了台帳と重複排除。生成品質レポート（合法性・停止理由・参加者別件数・重複除外後の cell 反復率・cell エントロピー・CPU 時間）の純粋関数（`generation_quality.hpp`）。
-- 未実装: 特殊12体の固有規則の本体、候補の合法手列挙と特徴計算（Core 接続）、先後ペアの並列 headless 生成器、履歴の復元（GameHistory 接続）、学習 recipe への接続（#548 の規則設定が main に無いため）、pilot による対照比較と配分の承認。
+- 実装済み: 60参加者（基本48体の12 family × R0〜R3、特殊12体）の設定と Registry 登録、family 重み（balanced は全特徴1、対象特徴は仮値3倍）、候補選択 R0〜R3、選択の入力検査（`tools/data_generation_league`）。先後入替ジョブ、job key と派生 seed、再開用の完了台帳と重複排除。生成品質レポート（合法性・停止理由・参加者別件数・重複除外後の cell 反復率・cell エントロピー・CPU 時間）の純粋関数（`generation_quality.hpp`）。初期局面と指し手列の合法再生による履歴の復元（`game_restore.hpp` の `restore_history`。手数ごとの SFEN 列を返し、途中からの再開と全体の復元が一致することを試験で確認）。
+- 未実装: 特殊12体の固有規則の本体、候補の合法手列挙と特徴計算（Core 接続）、先後ペアの並列 headless 生成器、GameHistory への接続による履歴の復元、学習 recipe への接続（#548 の規則設定が main に無いため）、pilot による対照比較と配分の承認。
 - 仮の値（#500）: 特徴重みの3倍、R1〜R3 の帯と温度（正規化 score が歩1相当に校正されるまで未確定）、固定node数の予算。R1〜R3 は校正済み score だけを受け付けます。
 
 ## 学習サイクル

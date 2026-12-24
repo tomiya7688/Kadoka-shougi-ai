@@ -1,6 +1,8 @@
+#include "kadoka/datagen/game_restore.hpp"
 #include "kadoka/datagen/generation_quality.hpp"
 #include "kadoka/datagen/league_config.hpp"
 #include "kadoka/datagen/league_schedule.hpp"
+#include "kadoka/position.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -63,7 +65,7 @@ int expected_target_index(const std::string& family) {
   "責務": "main: 60参加者の構成・登録・重み・選択段階・検証を確認する",
   "引数": "なし",
   "戻り値": "全検証成功時0",
-  "処理": "設定数と名前、登録の再現性と重複拒否、family重みと特徴fixture、選択段階と入力検証、先後入替ジョブ・再開・台帳、生成品質レポートを順に検証する"
+  "処理": "設定数と名前、登録の再現性と重複拒否、family重みと特徴fixture、選択段階と入力検証、先後入替ジョブ・再開・台帳、履歴の合法再生、生成品質レポートを順に検証する"
 } */
 int main() {
     using kadoka::datagen::EvalFeature;
@@ -324,6 +326,25 @@ int main() {
     expect_throws_invalid(
         [] { return kadoka::datagen::compute_generation_quality({{"q", 0, true, GameEnd::normal, {""}, 0}}, 1); },
         "an empty cell key must be rejected");
+
+    // 13. 履歴復元: 合法な指し手列は各手後の局面を再現し、途中からの再開と全体の復元が一致する。非合法手は拒否する
+    const std::string start = kadoka::shogi::Position::startpos().to_sfen();
+    const std::vector<std::string> moves{"7g7f", "3c3d", "2g2f"};
+    const auto full = kadoka::datagen::restore_history(start, moves);
+    expect(full.sfen_by_ply.size() == moves.size() + 1, "history must hold the start and one position per move");
+    expect(full.sfen_by_ply.front() == start, "the first history entry must be the initial position");
+    expect(full.sfen_by_ply[1] != full.sfen_by_ply[0] && full.sfen_by_ply[2] != full.sfen_by_ply[1],
+           "each legal move must change the position");
+    const auto prefix = kadoka::datagen::restore_history(start, {"7g7f", "3c3d"});
+    const auto resumed = kadoka::datagen::restore_history(prefix.sfen_by_ply.back(), {"2g2f"});
+    expect(resumed.sfen_by_ply.back() == full.sfen_by_ply.back(),
+           "resuming from the restored prefix must reach the same final position");
+    expect(kadoka::datagen::restore_history(start, {}).sfen_by_ply.size() == 1,
+           "an empty move list must return only the initial position");
+    expect_throws_invalid([&start] { return kadoka::datagen::restore_history(start, {"5e5d"}); },
+                          "an illegal move must be rejected");
+    expect_throws_invalid([] { return kadoka::datagen::restore_history("not a sfen", {}); },
+                          "an invalid initial SFEN must be rejected");
 
     return 0;
 }
