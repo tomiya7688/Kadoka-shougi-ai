@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <span>
+#include <vector>
 
 namespace kadoka::opponent_probing {
 
@@ -125,8 +126,8 @@ void validate_candidates(std::span<const ProbeCandidate> candidates);
 {
   "責務": { "ProbeBudget": "探りの回数の上限と、最良の強さからの許容する強さの低下幅を保持する（勝率を犠牲にした過剰な探りを防ぐ制約）" },
   "フィールド": {
-    "max_probes": "探り手を選べる回数の上限。0 なら探らない。値は呼び出し側が決める（既定値は定めない。依存: 対局評価、#286）",
-    "max_strength_loss": "選ぶ候補の強さが最良の強さから下がってよい幅 [0,1]。値は呼び出し側が決める（既定値は定めない。依存: 対局評価、#286）"
+    "max_probes": "探り手を選べる回数の上限。0 なら探らない。既定値は default_max_probes（仮の値 #286）。",
+    "max_strength_loss": "選ぶ候補の強さが最良の強さから下がってよい幅 [0,1]。既定値は default_max_strength_loss（仮の値 #286）。"
   },
   "補足": [
     "本構造体は値を持たない。値の妥当性は validate_budget で確かめる",
@@ -180,5 +181,65 @@ void validate_budget(const ProbeBudget& budget);
 */
 [[nodiscard]] SelectionResult select_within_budget(std::span<const ProbeCandidate> candidates, double weight,
                                                    const ProbeBudget& budget, std::size_t probes_used);
+
+/*
+{
+  "責務": { "default_probe_weight": "探り手の重みの既定値を与える定数（仮の値。対局評価で測るまでの暫定値（#286）" },
+  "補足": [
+    "仮の値（Issue #286）。0.1 は情報価値を 1 割だけ混ぜ、強さを主とするため",
+    "重み 0 は探らないため既定値には採らない（探りの研究が成立しない）。退けた案は doc/ai/DUAL_CONTROL_PROBING_V1.md に書く"
+  ]
+}
+*/
+inline constexpr double default_probe_weight = 0.1; // 仮の値 #286
+
+/*
+{
+  "責務": { "default_max_probes": "1 局あたりの探り手の回数の上限の既定値を与える定数（仮の値。対局評価で測るまでの暫定値（#286）" },
+  "補足": ["仮の値（Issue #286）。3 回は探りを少数に限り、勝率への影響を抑えるため"]
+}
+*/
+inline constexpr std::size_t default_max_probes = 3; // 仮の値 #286
+
+/*
+{
+  "責務": { "default_max_strength_loss": "探る時に許す強さの低下幅の上限の既定値を与える定数（仮の値。対局評価で測るまでの暫定値（#286）" },
+  "補足": ["仮の値（Issue #286）。0.05 は強さの 5 ポイント以内の低下に限るため"]
+}
+*/
+inline constexpr double default_max_strength_loss = 0.05; // 仮の値 #286
+
+/*
+{
+  "責務": { "default_probe_budget": "既定値の定数から探りの予算を作って返す" },
+  "処理": ["default_max_probes と default_max_strength_loss を入れた ProbeBudget を返す"],
+  "引数": {},
+  "戻り値": { "budget": "既定値の探りの予算（validate_budget を通る）" },
+  "副作用": { "状態": "なし" },
+  "エラー": {},
+  "補足": ["既定値は仮の値（Issue #286）。本関数は値の根拠を持たない"]
+}
+*/
+[[nodiscard]] ProbeBudget default_probe_budget();
+
+/*
+{
+  "責務": { "pareto_front": "強さと情報価値のトレードオフで、他のどの候補にも両方で劣らない候補（パレート最適）の添字を返す" },
+  "処理": [
+    "候補の値を検査する",
+    "各候補 i について、強さ・情報価値の両方が以上で、どちらかが厳密に大きい候補 j が存在しなければ i を残す",
+    "残した添字を入力列の順に並べて返す"
+  ],
+  "引数": { "candidates": "比較する候補の列（空不可）" },
+  "戻り値": { "indices": "非劣な候補の添字の列（昇順）。少なくとも 1 つ含む" },
+  "副作用": { "状態": "なし。入力は変更しない" },
+  "エラー": { "std::invalid_argument": "候補が空、または候補の値が範囲外" },
+  "補足": [
+    "完全に同じ値の候補はどちらも残す（互いに厳密な優越ではないため）",
+    "重みを動かして得られる選択肢のうち、どの重みでも選ばれ得る候補の範囲を研究する材料になる"
+  ]
+}
+*/
+[[nodiscard]] std::vector<std::size_t> pareto_front(std::span<const ProbeCandidate> candidates);
 
 } // namespace kadoka::opponent_probing

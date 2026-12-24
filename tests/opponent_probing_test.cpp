@@ -13,6 +13,11 @@
 namespace {
 
 using kadoka::opponent_probing::blended_score;
+using kadoka::opponent_probing::default_max_probes;
+using kadoka::opponent_probing::default_max_strength_loss;
+using kadoka::opponent_probing::default_probe_budget;
+using kadoka::opponent_probing::default_probe_weight;
+using kadoka::opponent_probing::pareto_front;
 using kadoka::opponent_probing::ProbeBudget;
 using kadoka::opponent_probing::ProbeCandidate;
 using kadoka::opponent_probing::select_weighted;
@@ -366,6 +371,50 @@ void test_budget_rejects_bad_inputs() {
 
 /*
 {
+  "責務": { "test_defaults": "既定値の定数と既定の予算が検査を通り、既定の重みが範囲内であることを確かめる" },
+  "処理": ["既定の重みを validate_weight で検査する", "既定の予算を作り、validate_budget で検査し、値が定数と一致することを確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "状態": "なし" },
+  "エラー": { "std::runtime_error": "既定値が検査を通らない、または定数と一致しない" }
+}
+*/
+void test_defaults() {
+    validate_weight(default_probe_weight);
+    const ProbeBudget budget = default_probe_budget();
+    validate_budget(budget);
+    require(budget.max_probes == default_max_probes, "default budget max_probes mismatch");
+    require(budget.max_strength_loss == default_max_strength_loss, "default budget max_strength_loss mismatch");
+}
+
+/*
+{
+  "責務": { "test_pareto_front": "非劣な候補の添字が正しく残り、完全に同じ候補はどちらも残り、空と範囲外を拒否することを確かめる" },
+  "処理": [
+    "強さと情報価値が互いにトレードオフの候補を与え、劣る候補だけが除かれることを確かめる",
+    "同一の候補は両方残ることを確かめる",
+    "空の列と範囲外の値を拒否することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "状態": "なし" },
+  "エラー": { "std::runtime_error": "期待と異なる結果、または拒否されるべき入力が通った" }
+}
+*/
+void test_pareto_front() {
+    const std::vector<ProbeCandidate> candidates{{0.9, 0.1}, {0.5, 0.5}, {0.1, 0.9}, {0.4, 0.4}, {0.5, 0.5}};
+    const std::vector<std::size_t> expected{0, 1, 2, 4};
+    require(pareto_front(candidates) == expected, "pareto front should drop only the dominated candidate");
+
+    const std::vector<ProbeCandidate> single{{0.3, 0.3}};
+    require(pareto_front(single) == std::vector<std::size_t>{0}, "single candidate must remain");
+
+    expect_throw([] { (void)pareto_front(std::vector<ProbeCandidate>{}); }, "empty candidates must be rejected");
+    expect_throw([] { (void)pareto_front(std::vector<ProbeCandidate>{{1.5, 0.0}}); }, "out of range must be rejected");
+}
+
+/*
+{
   "責務": { "main": "重み付き探り手選択の純粋部分の試験を実行し、失敗があれば終了コードを非0にする" },
   "処理": ["各試験を順に実行する", "例外が出た試験の理由を標準エラーへ書く"],
   "引数": {},
@@ -390,6 +439,8 @@ int main() {
         {"test_budget_probe_count", test_budget_probe_count},
         {"test_budget_strength_loss", test_budget_strength_loss},
         {"test_budget_rejects_bad_inputs", test_budget_rejects_bad_inputs},
+        {"test_defaults", test_defaults},
+        {"test_pareto_front", test_pareto_front},
     };
     int failures = 0;
     for (const auto& [name, test] : tests) {

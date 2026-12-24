@@ -106,4 +106,33 @@ SelectionResult select_within_budget(std::span<const ProbeCandidate> candidates,
     return chosen;
 }
 
+ProbeBudget default_probe_budget() {
+    // 既定値の定数から予算を組み立てる（仮の値 #286）
+    return ProbeBudget{default_max_probes, default_max_strength_loss};
+}
+
+std::vector<std::size_t> pareto_front(std::span<const ProbeCandidate> candidates) {
+    validate_candidates(candidates);
+
+    std::vector<std::size_t> indices;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        bool dominated = false;
+        for (std::size_t j = 0; j < candidates.size() && !dominated; ++j) {
+            if (j == i) {
+                continue;
+            }
+            // j が両方で以上、かつどちらかで厳密に大きければ、i は優越されている
+            const bool both_geq = candidates[j].strength >= candidates[i].strength &&
+                                  candidates[j].information >= candidates[i].information;
+            const bool one_gt = candidates[j].strength > candidates[i].strength ||
+                                candidates[j].information > candidates[i].information;
+            dominated = both_geq && one_gt;
+        }
+        if (!dominated) {
+            indices.push_back(i);
+        }
+    }
+    return indices;
+}
+
 } // namespace kadoka::opponent_probing
