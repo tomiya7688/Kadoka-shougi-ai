@@ -1,5 +1,6 @@
 #include "kadoka/training/training_recipe.hpp"
 
+#include "kadoka/dataset/dataset_transformer.hpp"
 #include "kadoka/json/json_document.hpp"
 
 #include <algorithm>
@@ -637,6 +638,19 @@ OfficialTrainingRecipe deserialize_training_recipe(std::string_view json,
     OfficialTrainingRecipe recipe = deserialize_training_recipe(json);
     validate_training_recipe(recipe, registered_datasets);
     return recipe;
+}
+
+// {
+//   責務: [compute_config_hash: 有効設定JSONから再現用のconfig_hashを計算する]
+//   処理: [canonicalize_effective_configで正規化し、結果のUTF-8バイト列をSHA-256で要約する]
+//   引数: [effective_config_json: 有効設定JSON]
+//   戻り値: [sha256:付きの小文字16進64桁]
+//   エラー: [不正JSONまたはobject以外はinvalid_argumentを送出する]
+//   補足: [空白や鍵の順序が異なる同値の設定は同じhashになる]
+// }
+std::string compute_config_hash(std::string_view effective_config_json) {
+    const std::string canonical = canonicalize_effective_config(effective_config_json);
+    return "sha256:" + kadoka::dataset::sha256_hex(canonical);
 }
 
 } // namespace kadoka::shogi::training

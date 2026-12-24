@@ -242,5 +242,28 @@ int main() {
         check(decoded.datasets.back().dataset_id == "quoted\"id\n雪");
     }
 
+    // The reproduction hash of the sample effective config matches the recorded config_hash.
+    {
+        const auto recipe = sample_recipe();
+        check(compute_config_hash(recipe.effective_config_json) == recipe.config_hash);
+    }
+
+    // Whitespace and key order do not change the reproduction hash, because the config is canonicalized first.
+    {
+        const auto recipe = sample_recipe();
+        const std::string reordered = "{ \"optimizer\" : \"adam\", \"learning_rate\": 0.01, \"batch_size\": 32 }";
+        check(compute_config_hash(reordered) == recipe.config_hash);
+    }
+
+    // A changed effective config value produces a different reproduction hash.
+    { check(compute_config_hash("{\"batch_size\":64}") != compute_config_hash("{\"batch_size\":32}")); }
+
+    // Reproduction hashing rejects malformed JSON and non-object configs.
+    {
+        assert_invalid([] { static_cast<void>(compute_config_hash("{")); });
+        assert_invalid([] { static_cast<void>(compute_config_hash("[1,2]")); });
+        assert_invalid([] { static_cast<void>(compute_config_hash("\"text\"")); });
+    }
+
     return 0;
 }
