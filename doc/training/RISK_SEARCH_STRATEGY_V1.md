@@ -1,7 +1,7 @@
 # 危険度を重視する探索戦略（最悪ケース・CVaR）（v1）
 
 - 目的: 相手の応手ごとの評価から、平均より厳しい応手を重視する危険度つきの評価を作る交換可能な `RiskSearchStrategy` の仕様を定めます。参照実装として最悪ケース（`WorstCaseStrategy`）と条件付きVaR（`CvarStrategy`）を置きます。
-- 状態: 実装済み（テスト付き、CMake に登録済み）。`BadMoveEvaluator` への接続は、この版の対象外です（リポジトリに該当の型が無いため）。
+- 状態: 実装済み（テスト付き、CMake に登録済み）。`BadMoveEvaluator` との接続は、本版の「BadMoveEvaluator との接続」節で設計します（型の定義は [BAD_MOVE_EVALUATOR_V1.md](../ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md) にあります）。
 - 最終確認日: 2026-12-08
 - 親ページ: [着手選択器（Move Selector）の共通I/Fと2方式（v1）](MOVE_SELECTOR_V1.md)
 
@@ -14,7 +14,8 @@
 ## 範囲
 
 - 対象: `RiskSearchStrategy` の共通I/F、最悪ケース、CVaR、候補手の選択（`select_safest`）、不正入力の拒否。
-- 対象外: `BadMoveEvaluator` との接続、応手の生成と評価（探索木）、学習による危険度の推定。
+- 対象: `BadMoveEvaluator` との接続（本版の節で定める adapter）。
+- 対象外: 応手の生成と評価（多段の探索木）、学習による危険度の推定。
 
 ## インターフェース
 
@@ -31,6 +32,35 @@
 - 応手の評価は有限値でなければなりません。非有限の値は `invalid_argument` です。
 - `select_safest` は応手が無い候補手を除きます。同点は先の候補手を残します。使える候補が無ければ `nullopt` です。
 - 処理は純粋な計算です。乱数を使わないため、同じ入力なら同じ結果になります。
+
+## BadMoveEvaluator との接続（v1 設計）
+
+`BadMoveEvaluator` の出力は「高いほど危険」（badness ∈ [0, 1]）で、`RiskSearchStrategy` は「高いほど良い」効用を集約します。両者の向きを揃えるため、adapter を次の規則で定めます。
+
+1. 効用: 候補手 m の応手 r の効用は `u(r) = -(駒損)` です。駒損は `badness × full_loss_value` で求めます。`full_loss_value` は `BadMoveEvaluator` の既定値 10（飛車相当）です。新しい定数は増やしません。
+2. 効用の列: v1 の `BadMoveEvaluator` は相手の最大の駒損を既に 1 つに集約しています。したがって候補手 m の効用の列は長さ 1 の `[-badness(m) × full_loss_value]` です。
+3. 集約: `WorstCaseStrategy` または `CvarStrategy` で `agg(m)` を求めます。長さ 1 のときは両者とも `agg(m) = u` です。
+4. 符号反転と正規化: `risk(m) = clamp(-agg(m) / full_loss_value, 0, 1)` です。効用は常に 0 以下なので、`risk` は `badness` と一致します。
+5. 出力: `BadMoveScore.risk` に `risk(m)` を入れます。`confidence` と `badness` は `BadMoveEvaluator` の値をそのまま使います。
+
+### 規則
+
+- `full_loss_value` が 0 以下、または有限でない場合は `invalid_argument` です。
+- 入力の `badness` が `[0, 1]` の外、または有限でない場合は `invalid_argument` です。
+- 候補手ごとの出力は入力と同じ順序で、件数も一致させます。
+- 同じ入力なら同じ結果になります。乱数を使いません。
+
+### 対象外（後続Issue）
+
+- 応手の生成と多段の探索木（相手の応手ごとの評価列）。v1 では長さ 1 の列だけを扱います。
+- `RiskSearchStrategy` を探索器へ組み込むこと。
+- 「相手の応手の数が 2 以上の列」で CVaR の差が出ることの実測。
+
+### 検査（追加分）
+
+- 長さ 1 の列で、worst-case と CVaR が `badness × full_loss_value` と一致すること。
+- `risk` が `[0, 1]` に収まり、`badness` と一致すること。
+- `full_loss_value` と `badness` の不正値が拒否されること。
 
 ## 検査
 
