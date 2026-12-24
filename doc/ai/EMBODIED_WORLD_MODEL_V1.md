@@ -1,7 +1,7 @@
 # 危ない筋肉 World Model v1
 
 - 状態: v1 実装（部分実装。未実装の部分は「完了条件の状態」に依存先つきで明記）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連 Issue: [#331](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/331)（親 #328、関連 #205 #302 #317 #323 #301）
 
 ## 要約
@@ -44,6 +44,7 @@
 | Transfer | `LatentWorldModel::transfer_from` | encoder と dynamics を引き継ぎ、行動埋め込みと head は再初期化する |
 | Compute profile | `standard_profile` / `strong_profile` / `clamp_profile` | latent・rollout・batch・ensemble・top-k の上限 |
 | Compute meter | `ComputeMeter` | 推論呼び出し数、想像 step 数、更新 step 数を回数で数える |
+| Registry 個体 | `make_embodied_participant` | 設定から `kadoka::best::Participant`（kind は experimental、search hash は設定の hash）を作る。登録と保存は Participant Registry v1 の API を使う |
 
 ## 学習と更新
 
@@ -81,7 +82,7 @@
 | muscle memory | 実装 | 量子化鍵と採用条件 |
 | continual adaptation | 部分実装 | shock 検知と予算倍率まで。between-game consolidation の運用は未実装（依存: 対局評価の frozen tournament、#331） |
 | cross-game transfer | 部分実装 | encoder・dynamics の引き継ぎまで。転移効果の評価は未実装（依存: 対局評価と複数ゲームの実遷移、#331） |
-| League integration | 未実装（依存: PARTICIPANT_REGISTRY_V1 との接続、League 対局） | Registry 登録と League 対局は未実装（#331） |
+| League integration | 部分実装 | Registry へ入れる個体の作成・id・検証・保存は実装（`make_embodied_participant`）。League 対局と対局スケジューラへの組込みは未実装（依存: 対局評価、#331）。層（layer）と orchestrator・時間制御の hash は未定のため呼び出し側が指定する（仕様不足、#331） |
 
 ## 失敗様式（FailureMode）
 
@@ -144,8 +145,16 @@ Issue #331 の Failure 一覧は `FailureMode` と `failure_mode_name` で値と
 - 計算上限が想像 step を制限すること
 - 失敗様式の名前が Issue の表記と一致し、定義外の値を拒否すること（`FailureMode`、`PureBenchmark`）
 
+`tests/kadoka_embodied_participant_test.cpp`（`kadoka_embodied_participant_test`）は次を確認します。
+
+- 個体が Registry の検証を通り、登録と保存・復元で id が一致すること
+- 同じ設定は同じ id、seed・profile・層が違えば別の id になること
+- 寸法 0、空の family、不正な hash を拒否すること
+
 ## 実装場所
 
 - `tools/embodied_world_model/include/kadoka/embodied/world_model.hpp`
 - `tools/embodied_world_model/src/world_model.cpp`
-- CMake: `kadoka_shogi_embodied_world_model`（ライブラリ）、`kadoka_embodied_world_model_test`（テスト）
+- `tools/embodied_world_model/include/kadoka/embodied/participant.hpp`
+- `tools/embodied_world_model/src/participant.cpp`
+- CMake: `kadoka_shogi_embodied_world_model`（ライブラリ）、`kadoka_embodied_world_model_test`（テスト）、`kadoka_shogi_embodied_participant`（個体作成のライブラリ、`kadoka_shogi_best_manifest` に依存）、`kadoka_embodied_participant_test`（テスト）

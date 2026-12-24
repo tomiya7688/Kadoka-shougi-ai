@@ -327,6 +327,10 @@ endif()
 target_include_directories(kadoka_shogi_embodied_world_model
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/embodied_world_model/include)
 
+# { 責務: [kadoka_shogi_embodied_participant: 危ない筋肉の設定から Registry 用の競技個体を作る（#331 League integration の登録部分）], 依存: [kadoka_shogi_embodied_world_model, kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_embodied_participant tools/embodied_world_model/src/participant.cpp)
+target_link_libraries(kadoka_shogi_embodied_participant PUBLIC kadoka_shogi_embodied_world_model kadoka_shogi_best_manifest)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -373,6 +377,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_embodied_world_model_test tests/kadoka_embodied_world_model_test.cpp)
   target_link_libraries(kadoka_embodied_world_model_test PRIVATE kadoka_shogi_embodied_world_model)
   add_test(NAME kadoka_embodied_world_model_test COMMAND kadoka_embodied_world_model_test)
+
+  # { 責務: [kadoka_embodied_participant_test: 危ない筋肉の競技個体の id・検証・Registry 登録を検証する], 依存: [kadoka_shogi_embodied_participant] }
+  add_executable(kadoka_embodied_participant_test tests/kadoka_embodied_participant_test.cpp)
+  target_link_libraries(kadoka_embodied_participant_test PRIVATE kadoka_shogi_embodied_participant)
+  add_test(NAME kadoka_embodied_participant_test COMMAND kadoka_embodied_participant_test)
 
   # { 責務: [kadoka_priority_sampler_test: 抽選の再現性と境界を検証する], 依存: [kadoka_shogi_priority_sampler] }
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
