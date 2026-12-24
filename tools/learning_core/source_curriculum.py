@@ -218,3 +218,53 @@ def compute_source_distribution(
     for name, extra in zip(sources, adaptive):
         distribution[name] = policy.min_coverage + audit_each + extra
     return distribution
+
+
+# {
+#   "責務": {"allocate_batch_counts": "source 配分（割合）を、1 batch の件数（整数）へ最大剰余法で割り振る"},
+#   "処理": [
+#     "割合が有限で 0 以上か、合計が 1 に近いかを検査する",
+#     "各 source の件数を切り捨てて整数の基本分を作る",
+#     "不足分を、小数部の大きい順に 1 件ずつ配る（同じ小数部は ALL_SOURCES の順）",
+#     "件数の合計が batch_size と一致することを保証する"
+#   ],
+#   "引数": {
+#     "distribution": "source 名から割合への辞書（compute_source_distribution の戻り値）",
+#     "batch_size": "1 batch の件数（1 以上の整数）"
+#   },
+#   "戻り値": {"counts": "source 名から件数への辞書（ALL_SOURCES の順、合計は batch_size）"},
+#   "エラー": {
+#     "ValueError": "配分が空、未知の source がある、割合が有限でない・負・合計が 1 から外れる、または batch_size が 1 未満"
+#   },
+#   "副作用": {},
+#   "補足": [
+#     "batch_size が小さいと最低 coverage の件数が 0 になりうる。小 batch の下限保証は仕様が未確定のため未実装（依存: 学習 batch 仕様。Issue #263）",
+#     "学習ループへの接続は未実装（依存: trainer.py / dataset_stream.py の batch 作成）"
+#   ]
+# }
+def allocate_batch_counts(distribution: Mapping[str, float], batch_size: int) -> Dict[str, int]:
+    if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
+        raise ValueError("batch_size は 1 以上の整数です")
+    if not distribution:
+        raise ValueError("配分が空です。少なくとも 1 つの source が必要です")
+    unknown = [name for name in distribution if name not in ALL_SOURCES]
+    if unknown:
+        raise ValueError(f"未知の source です: {sorted(unknown)}")
+    for name, share in distribution.items():
+        if not math.isfinite(share) or share < 0.0:
+            raise ValueError(f"{name} の割合は 0 以上の有限な値です: {share}")
+    total = sum(distribution.values())
+    if abs(total - 1.0) > 1e-6:
+        raise ValueError(f"配分の合計は 1 である必要があります: {total}")
+
+    # 並び順は ALL_SOURCES の順に固定し、同じ小数部のときも結果が変わらないようにする。
+    sources = [name for name in ALL_SOURCES if name in distribution]
+    exact = {name: distribution[name] * batch_size for name in sources}
+    counts = {name: int(math.floor(exact[name])) for name in sources}
+    shortfall = batch_size - sum(counts.values())
+    if shortfall < 0 or shortfall > len(sources):
+        raise ValueError("配分の合計が 1 から外れており、件数を割り振れません")
+    by_remainder = sorted(sources, key=lambda name: (-(exact[name] - counts[name]), sources.index(name)))
+    for name in by_remainder[:shortfall]:
+        counts[name] += 1
+    return counts

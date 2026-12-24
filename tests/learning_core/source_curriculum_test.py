@@ -17,6 +17,7 @@ from learning_core.source_curriculum import (  # noqa: E402
     SOURCE_SELF_PLAY,
     CurriculumPolicy,
     SourceSignals,
+    allocate_batch_counts,
     compute_source_distribution,
 )
 
@@ -138,6 +139,66 @@ class ValidationTest(unittest.TestCase):
                 uncertainty_weight=0.0,
                 forgetting_weight=0.0,
             )
+
+
+# {
+#   "責務": {"BatchCountTest": "source 配分を 1 batch の整数件数へ割り振る関数を検査する"},
+#   "補足": ["依存: 学習 batch の作成（Issue #263 の学習ループ接続は未実装）"]
+# }
+class BatchCountTest(unittest.TestCase):
+    def test_counts_sum_to_batch_size(self) -> None:
+        dist = compute_source_distribution(make_all(SourceSignals(0.9, 0.2, 0.5, 0.1)))
+        counts = allocate_batch_counts(dist, 1000)
+        self.assertEqual(sum(counts.values()), 1000)
+        self.assertEqual(set(counts), set(ALL_SOURCES))
+
+    def test_minimum_coverage_and_audit_give_each_source_a_floor(self) -> None:
+        # 最低 coverage 0.02 と監査 0.10 / 8 の合計は各 source 0.0325。1000 件では 32 件以上になる。
+        dist = compute_source_distribution(make_all(ZERO))
+        counts = allocate_batch_counts(dist, 1000)
+        for name in ALL_SOURCES:
+            self.assertGreaterEqual(counts[name], 32)
+
+    def test_exact_shares_map_to_exact_counts(self) -> None:
+        counts = allocate_batch_counts({SOURCE_SELF_PLAY: 0.5, SOURCE_OLD_GENERATION: 0.25, SOURCE_EXTERNAL_DATA: 0.25}, 4)
+        self.assertEqual(counts, {SOURCE_SELF_PLAY: 2, SOURCE_OLD_GENERATION: 1, SOURCE_EXTERNAL_DATA: 1})
+
+    def test_tie_in_remainder_goes_to_earlier_source(self) -> None:
+        # 3 等分を 4 件に割ると余り 1 件は ALL_SOURCES で先の source へ行く。
+        third = 1.0 / 3.0
+        counts = allocate_batch_counts(
+            {SOURCE_OLD_GENERATION: third, SOURCE_SELF_PLAY: third, SOURCE_EXTERNAL_DATA: third}, 4
+        )
+        self.assertEqual(counts, {SOURCE_SELF_PLAY: 2, SOURCE_OLD_GENERATION: 1, SOURCE_EXTERNAL_DATA: 1})
+
+    def test_zero_share_source_gets_zero_count(self) -> None:
+        counts = allocate_batch_counts({SOURCE_SELF_PLAY: 1.0, SOURCE_EXTERNAL_DATA: 0.0}, 10)
+        self.assertEqual(counts[SOURCE_EXTERNAL_DATA], 0)
+        self.assertEqual(counts[SOURCE_SELF_PLAY], 10)
+
+    def test_empty_distribution_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            allocate_batch_counts({}, 10)
+
+    def test_unknown_source_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            allocate_batch_counts({"unknown": 1.0}, 10)
+
+    def test_negative_or_non_finite_share_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            allocate_batch_counts({SOURCE_SELF_PLAY: 1.5, SOURCE_EXTERNAL_DATA: -0.5}, 10)
+        with self.assertRaises(ValueError):
+            allocate_batch_counts({SOURCE_SELF_PLAY: float("nan"), SOURCE_EXTERNAL_DATA: 1.0}, 10)
+
+    def test_sum_not_one_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            allocate_batch_counts({SOURCE_SELF_PLAY: 0.4, SOURCE_EXTERNAL_DATA: 0.4}, 10)
+
+    def test_invalid_batch_size_is_rejected(self) -> None:
+        dist = {SOURCE_SELF_PLAY: 1.0}
+        for bad in (0, -3, 2.0, True):
+            with self.assertRaises(ValueError):
+                allocate_batch_counts(dist, bad)
 
 
 if __name__ == "__main__":
