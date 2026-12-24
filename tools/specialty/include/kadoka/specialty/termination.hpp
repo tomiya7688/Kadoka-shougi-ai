@@ -299,6 +299,21 @@ struct GameLengthSummary {
 [[nodiscard]] GameLengthSummary summarize_game_lengths(const std::vector<std::uint32_t>& lengths);
 
 /* {
+  "責務": "is_earlier_termination: 候補側の対局が基準側より終局が早まっているかを判定する（Buzzer vs Snail の判定の部品。#405）",
+  "処理": [
+    "1: 両方の一覧について平均手数を求める（空の一覧は例外）",
+    "2: 候補側の平均手数が基準側より厳密に小さい時だけ true を返す",
+    "3: 判定の閾値（許容差）は実測後に定義するため、現時点では厳密な比較のみを行う（#405 の数値閾値は実測後）"
+  ],
+  "引数": ["candidate_lengths: 候補側（例: Buzzer）の終局済み対局の手数", "baseline_lengths: 基準側（例: Snail）の終局済み対局の手数"],
+  "戻り値": "候補側の平均手数が基準側より小さければ true",
+  "副作用": "なし",
+  "エラー": "どちらかの一覧が空なら std::invalid_argument"
+} */
+[[nodiscard]] bool is_earlier_termination(const std::vector<std::uint32_t>& candidate_lengths,
+                                          const std::vector<std::uint32_t>& baseline_lengths);
+
+/* {
   "責務": "RemainingPliesRecord: 対局の各局面について、実際の終局までの残り手数を表す（remaining plies telemetry）",
   "フィールド": {
     "ply_index": "対局開始からの手数（0 が開始局面、total_plies が終局局面）",

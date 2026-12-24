@@ -17,13 +17,14 @@ using kadoka::shogi::RepetitionStatus;
 using kadoka::shogi::TerminalPositionStatus;
 using kadoka::specialty::classify_terminal_reason;
 using kadoka::specialty::GameLengthSummary;
-using kadoka::specialty::make_remaining_plies_records;
+using kadoka::specialty::is_earlier_termination;
 using kadoka::specialty::is_rule_terminal;
+using kadoka::specialty::make_remaining_plies_records;
 using kadoka::specialty::preset_weights;
+using kadoka::specialty::RemainingPliesRecord;
 using kadoka::specialty::SearchTerminationEvidence;
 using kadoka::specialty::select_termination_candidate;
 using kadoka::specialty::summarize_game_lengths;
-using kadoka::specialty::RemainingPliesRecord;
 using kadoka::specialty::TerminalReason;
 using kadoka::specialty::TerminationAnalysis;
 using kadoka::specialty::TerminationAnalyzer;
@@ -277,6 +278,28 @@ void test_remaining_plies_telemetry() {
                   "an ongoing game must not be recorded as finished");
 }
 
+/* {
+  "責務": "test_earlier_termination: 候補側の平均手数が基準側より小さい時だけ終局が早まったと判定することを確かめる（#405 の Buzzer vs Snail の判定の部品）",
+  "処理": [
+    "1: 候補側の平均が小さい時に true になることを確かめる",
+    "2: 候補側の平均が大きい時と同じ時は false になることを確かめる",
+    "3: 空の一覧を拒否することを確かめる"
+  ],
+  "引数": [],
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と異なれば std::runtime_error"
+} */
+void test_earlier_termination() {
+    require(is_earlier_termination({10, 20}, {30, 40}), "a shorter average must count as earlier termination");
+    require(!is_earlier_termination({30, 40}, {10, 20}), "a longer average must not count as earlier termination");
+    require(!is_earlier_termination({10, 20}, {10, 20}), "an equal average must not count as earlier termination");
+    expect_throws([] { static_cast<void>(is_earlier_termination({}, {1})); },
+                  "an empty candidate list must be rejected");
+    expect_throws([] { static_cast<void>(is_earlier_termination({1}, {})); },
+                  "an empty baseline list must be rejected");
+}
+
 } /* namespace */
 
 int main() {
@@ -289,6 +312,7 @@ int main() {
         test_pure_and_end_it_selection();
         test_game_length_summary();
         test_remaining_plies_telemetry();
+        test_earlier_termination();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

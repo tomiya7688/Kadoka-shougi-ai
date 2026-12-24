@@ -293,6 +293,24 @@ GameLengthSummary summarize_game_lengths(const std::vector<std::uint32_t>& lengt
 }
 
 /* {
+  "責務": "is_earlier_termination: 候補側の対局が基準側より終局が早まっているかを判定する（Buzzer vs Snail の判定の部品。#405）",
+  "処理": [
+    "1: 両方の一覧について平均手数を求める（空の一覧は summarize_game_lengths が例外にする）",
+    "2: 候補側の平均手数が基準側より厳密に小さい時だけ true を返す"
+  ],
+  "引数": ["candidate_lengths: 候補側の終局済み対局の手数", "baseline_lengths: 基準側の終局済み対局の手数"],
+  "戻り値": "候補側の平均手数が基準側より小さければ true",
+  "副作用": "なし",
+  "エラー": "どちらかの一覧が空なら std::invalid_argument"
+} */
+bool is_earlier_termination(const std::vector<std::uint32_t>& candidate_lengths,
+                            const std::vector<std::uint32_t>& baseline_lengths) {
+    const GameLengthSummary candidate = summarize_game_lengths(candidate_lengths);
+    const GameLengthSummary baseline = summarize_game_lengths(baseline_lengths);
+    return candidate.average < baseline.average;
+}
+
+/* {
   "責務": "make_remaining_plies_records: 終局した対局から、各局面の実際の残り手数の記録を作る（#405 の remaining plies telemetry）",
   "処理": [
     "1: 終了理由がルール上の終了でなければ例外にする（探索打切りでは実際の終局ではない）",
