@@ -1,5 +1,7 @@
 #include "kadoka/model_registry/model_hub_package_detail.hpp"
 
+#include "kadoka/model_registry/model_hub_security_profile.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <optional>
@@ -392,7 +394,8 @@ SignatureStatus classify_signature(const std::optional<SignatureEvidence>& signa
     "1: 識別情報と SHA-256 の形式を確認する",
     "2: build_security_view で #64 の判定・権限一覧・資源の合計を作る",
     "3: 署名の記録から署名の状態と補足を決める",
-    "4: CPU・RAM・VRAM・実行環境の順に、要求と申告値を比較する"
+    "4: CPU・RAM・VRAM・実行環境の順に、要求と申告値を比較する",
+    "5: 権限要求から推奨プロファイルを決める"
   ],
   "引数": {
     "record": "パッケージの記録一式",
@@ -437,6 +440,8 @@ PackageDetailView build_package_detail(const PackageRecord& record, const UserSe
     view.resources.push_back(make_resource_row(ai_pkg::ResourceKind::vram_mb, requirements, machine));
     view.resources.push_back(make_resource_row(ai_pkg::ResourceKind::runtime, requirements, machine));
 
+    view.recommended = recommend_security_profile(record.manifest);
+
     view.machine_stated = machine.has_value();
     return view;
 }
@@ -451,7 +456,9 @@ PackageDetailView build_package_detail(const PackageRecord& record, const UserSe
     "2: 判定（許可・拒否）と拒否理由を、コードと対応の案内つきで並べる",
     "3: 権限要求を理由つきで並べ、許可の有無を付ける",
     "4: 署名の状態を日本語ラベルで示す",
-    "5: 資源の比較を固定順に並べ、警告を最後に並べる"
+    "5: 資源の比較を固定順に並べる",
+    "6: 推奨プロファイルを名前と理由つきで示す",
+    "7: 警告を最後に並べる"
   ],
   "引数": {
     "view": "整形する詳細画面の view model"
@@ -526,7 +533,10 @@ std::string format_package_detail(const PackageDetailView& view) {
         append_line(text, format_resource_line(row));
     }
 
-    // 6: 警告。合否に影響しない指摘を、コードつきで並べる。
+    append_line(text, "");
+    append_line(text, "■ 推奨プロファイル");
+    append_line(text, "- 推奨: " + view.recommended.name + "（" + view.recommended.reason + "）");
+
     if (!view.security.warnings.empty()) {
         append_line(text, "");
         append_line(text, "■ 警告");
@@ -539,6 +549,59 @@ std::string format_package_detail(const PackageDetailView& view) {
         }
     }
     return text;
+}
+
+/*
+{
+  "責務": {
+    "recommend_security_profile": "権限要求の種類から、拒否されない最も厳しい組み込みプロファイルを推奨する"
+  },
+  "処理": [
+    "1: 権限要求が無ければ strict を推奨する",
+    "2: strict、standard、permissive の順に、要求された権限のいずれも deny でないものを選ぶ",
+    "3: permissive は deny を含まないため、通常はここで必ず選ばれる"
+  ],
+  "引数": {
+    "permissions": "パッケージの manifest の権限宣言"
+  },
+  "戻り値": {
+    "recommended": "推奨する組み込みプロファイルの名前と理由"
+  },
+  "副作用": {
+    "なし": "入力を変更せず、ファイルや外部状態を読み書きしない"
+  },
+  "エラー": {
+    "std::bad_alloc": "文字列の確保に失敗した場合のみ送出する"
+  },
+  "補足": [
+    "機器情報と資源の要求は見ない。判定（許可・拒否）も変えない"
+  ]
+}
+*/
+RecommendedProfile recommend_security_profile(const ai_pkg::ManifestPermissions& permissions) {
+    if (permissions.permissions.empty()) {
+        return RecommendedProfile{std::string(kStrictSecurityProfileName),
+                                  "権限の要求が無いため、最も厳しいプロファイルを推奨します"};
+    }
+
+    const std::string_view candidates[] = {kStrictSecurityProfileName, kStandardSecurityProfileName,
+                                           kPermissiveSecurityProfileName};
+    for (const std::string_view name : candidates) {
+        const SecurityProfile profile = make_builtin_security_profile(name);
+        bool denied = false;
+        for (const ai_pkg::PermissionRequest& request : permissions.permissions) {
+            const auto found = profile.decisions.find(request.kind);
+            if (found != profile.decisions.end() && found->second == ProfileDecision::deny) {
+                denied = true;
+                break;
+            }
+        }
+        if (!denied)
+            return RecommendedProfile{std::string(name), "要求された権限を拒否しない、最も厳しいプロファイルです"};
+    }
+
+    return RecommendedProfile{std::string(kPermissiveSecurityProfileName),
+                              "要求された権限を拒否しない組み込みプロファイルです"};
 }
 
 } // namespace kadoka::model_registry
