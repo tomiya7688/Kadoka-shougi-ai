@@ -589,4 +589,115 @@ void validate_hierarchy(const HierarchicalPlan& hierarchy);
 } */
 [[nodiscard]] bool keeps_grand_plan(const HierarchicalPlan& before, const HierarchicalPlan& after);
 
+/* {
+  "責務": {
+    "kReferenceMajorLossThresholdCp": "大駒損とみなす損失の閾値（評価値の単位。センチポーン相当）。Issue #375 に桁の指定がないため仮の値である"
+  },
+  "補足": [
+    "仮の値（#375）。既存の評価値の桁に合わせた暫定値で、対局評価（後続）で調整する"
+  ]
+} */
+inline constexpr double kReferenceMajorLossThresholdCp = 500.0; // 仮の値 #375
+
+/* {
+  "責務": {
+    "EmergencyFacts": "緊急局面の判定に使う、盤面から得た事実（王手・詰みの脅威・大駒損の量）"
+  },
+  "フィールド": {
+    "in_check": "自玉が王手されているか",
+    "mate_threat": "詰みの脅威があるか",
+    "major_piece_loss_cp": "大駒損の量（評価値の単位。0以上の有限値）"
+  },
+  "補足": [
+    "事実の算出（王手・詰みの判定）は Core（#217）に依存するため、本構造体は呼び出し側が埋める"
+  ]
+} */
+struct EmergencyFacts {
+    bool in_check = false;
+    bool mate_threat = false;
+    double major_piece_loss_cp = 0.0;
+};
+
+/* {
+  "責務": {
+    "is_emergency": "盤面から得た事実が緊急局面（Emergency Revision の対象）に当たるかを判定する"
+  },
+  "処理": [
+    "major_piece_loss_cp と threshold_cp が0以上の有限値かを検証する",
+    "王手・詰みの脅威のいずれかがあれば緊急とする",
+    "大駒損の量が閾値以上なら緊急とする"
+  ],
+  "引数": {
+    "facts": "盤面から得た事実",
+    "threshold_cp": "大駒損とみなす閾値（0以上の有限値。既定は kReferenceMajorLossThresholdCp）"
+  },
+  "戻り値": {
+    "emergency": "緊急局面ならtrue"
+  },
+  "副作用": [],
+  "エラー": [
+    "大駒損の量または閾値が負・非有限なら invalid_argument を送出する"
+  ]
+} */
+[[nodiscard]] bool is_emergency(const EmergencyFacts& facts, double threshold_cp);
+
+/* {
+  "責務": {
+    "PlanSegment": "棋譜の連続した手の区間1つ。同じ計画が続いた範囲を表す"
+  },
+  "フィールド": {
+    "plan_id": "区間の計画の識別子（空でないこと）",
+    "start_ply": "区間の先頭の手数（0始まり）",
+    "length": "区間の手数（1以上）"
+  }
+} */
+struct PlanSegment {
+    std::string plan_id;
+    std::size_t start_ply = 0;
+    std::size_t length = 0;
+};
+
+/* {
+  "責務": {
+    "segment_by_plan": "手ごとの計画の識別子の列を、同じ計画が連続する区間の列に分ける（計画の区間分割の純粋な部分）"
+  },
+  "処理": [
+    "各手の計画の識別子が空でないかを確かめる",
+    "同じ識別子が連続する範囲を1つの区間にまとめ、先頭の手数と長さを求める"
+  ],
+  "引数": {
+    "plan_ids": "手ごとの計画の識別子（先頭の手から順）"
+  },
+  "戻り値": {
+    "segments": "区間の列（手数の昇順）。空の列なら空"
+  },
+  "副作用": [],
+  "エラー": [
+    "空の識別子が含まれる場合は invalid_argument を送出する"
+  ],
+  "補足": [
+    "棋譜の計画の付与（学習データの生成）は学習基盤に依存するため、本関数は付与済みの列だけを扱う"
+  ]
+} */
+[[nodiscard]] std::vector<PlanSegment> segment_by_plan(const std::vector<std::string>& plan_ids);
+
+/* {
+  "責務": {
+    "average_plan_duration": "区間の長さの平均（Plan duration の平均）を求める"
+  },
+  "処理": [
+    "区間の列が空なら0を返す（定義上の値）",
+    "各区間の長さの総和を区間数で割る"
+  ],
+  "引数": {
+    "segments": "区間の列"
+  },
+  "戻り値": {
+    "average": "区間の長さの平均（手数）"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+[[nodiscard]] double average_plan_duration(const std::vector<PlanSegment>& segments);
+
 } // namespace kadoka::plan_consistency

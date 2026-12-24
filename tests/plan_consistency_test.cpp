@@ -438,6 +438,78 @@ void test_hierarchy() {
             "負の重みを受理した");
 }
 
+/* {
+  "責務": {
+    "test_emergency": "緊急局面の判定（王手・詰みの脅威・大駒損の閾値）と不正な入力の拒否を検証する"
+  },
+  "処理": [
+    "王手・詰みの脅威は閾値に関係なく緊急とする",
+    "大駒損が閾値未満なら緊急でなく、閾値以上なら緊急とする",
+    "負・非有限の値は invalid_argument で拒否する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる場合は runtime_error"
+  ]
+} */
+void test_emergency() {
+    const double threshold = kReferenceMajorLossThresholdCp;
+    require(threshold == 500.0, "仮の閾値が想定と異なる（#375）");
+
+    require(!is_emergency(EmergencyFacts{false, false, 0.0}, threshold), "平穏な局面を緊急と判定した");
+    require(is_emergency(EmergencyFacts{true, false, 0.0}, threshold), "王手を緊急と判定しなかった");
+    require(is_emergency(EmergencyFacts{false, true, 0.0}, threshold), "詰みの脅威を緊急と判定しなかった");
+    require(!is_emergency(EmergencyFacts{false, false, threshold - 1.0}, threshold),
+            "閾値未満の大駒損を緊急と判定した");
+    require(is_emergency(EmergencyFacts{false, false, threshold}, threshold),
+            "閾値ちょうどの大駒損を緊急と判定しなかった");
+    require(is_emergency(EmergencyFacts{false, false, threshold + 1.0}, threshold),
+            "閾値超の大駒損を緊急と判定しなかった");
+
+    require(throws_invalid([&] { static_cast<void>(is_emergency(EmergencyFacts{false, false, -1.0}, threshold)); }),
+            "負の大駒損を受理した");
+    require(throws_invalid([&] { static_cast<void>(is_emergency(EmergencyFacts{false, false, 0.0}, -1.0)); }),
+            "負の閾値を受理した");
+    require(
+        throws_invalid([&] { static_cast<void>(is_emergency(EmergencyFacts{false, false, std::nan("")}, threshold)); }),
+        "非有限の大駒損を受理した");
+}
+
+/* {
+  "責務": {
+    "test_segmentation": "計画の区間分割と区間の平均長（Plan duration）を検証する"
+  },
+  "処理": [
+    "同じ計画が連続する範囲を1区間にまとめ、先頭の手数と長さを求める",
+    "空の列は空の区間列になり、平均長は0になる",
+    "空の識別子は invalid_argument で拒否する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる場合は runtime_error"
+  ]
+} */
+void test_segmentation() {
+    const std::vector<PlanSegment> segments = segment_by_plan({"a", "a", "b", "a"});
+    require(segments.size() == 3, "区間の数が想定と異なる");
+    require(segments[0].plan_id == "a" && segments[0].start_ply == 0 && segments[0].length == 2,
+            "先頭の区間が想定と異なる");
+    require(segments[1].plan_id == "b" && segments[1].start_ply == 2 && segments[1].length == 1,
+            "中間の区間が想定と異なる");
+    require(segments[2].plan_id == "a" && segments[2].start_ply == 3 && segments[2].length == 1,
+            "末尾の区間が想定と異なる");
+
+    require(segment_by_plan({}).empty(), "空の列が空の区間列にならない");
+    require(average_plan_duration({}) == 0.0, "区間が無い時の平均長が0にならない");
+    require(std::abs(average_plan_duration(segments) - 4.0 / 3.0) < 1e-12, "区間の平均長が想定と異なる");
+
+    require(throws_invalid([&] { static_cast<void>(segment_by_plan({"a", ""})); }), "空の識別子を受理した");
+}
+
 } // namespace
 
 int main() {
@@ -450,6 +522,8 @@ int main() {
         test_revision();
         test_coherence();
         test_hierarchy();
+        test_emergency();
+        test_segmentation();
     } catch (const std::exception& error) {
         std::cerr << "plan_consistency_test failed: " << error.what() << '\n';
         return 1;

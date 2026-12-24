@@ -2,7 +2,7 @@
 
 - 目的: 一度立てた作戦を継続し、計画の変更にコストを課す公式AI「諸葛亮二世」（Issue #375）の純粋な計算部品を定めます。計画の状態・一貫性・継続の強さ（Commitment）・計画変更の費用・緊急時の改訂・一貫性の集計を、盤面や探索に依存しない形で提供します。
 - 状態: 一部実装（純粋な計算部品をテスト付きで CMake に登録済み）。計画の生成、Core（#217）への接続、学習データ、対局による比較、#323 の表示は未実装です。状態の詳細は「完了条件の状態」に書きます。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連: [後悔を最小化する選択（Minimax Regret）（v1）](../training/MINIMAX_REGRET_V1.md)（#374。同じ構成の「場合ごとの差」を扱う別の方式）、[ノットマイナス v1](tree/NOT_MINUS_V1.md)（候補手を評価値で選ぶ既存の方式）
 
 > **この文書は日本語正本（canonical document）です。**
@@ -28,12 +28,14 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
   - Commitment の更新（進捗・中間目標の達成・相手の対策・戦術的反証・評価値の低下・時間経過）。
   - 改訂の判定（Continue・Revise・EmergencyRevise）と、改訂後の状態（改訂回数の増加・証拠の初期化）。
   - CoherenceScore の集計（着手ごとの tag の列から、一貫性・矛盾率・改訂率を求める）。
+  - 緊急局面の判定（王手・詰みの脅威・大駒損の閾値）。事実は呼び出し側が渡す純粋関数。
+  - 計画の区間分割（付与済みの手ごとの計画の識別子から、連続する区間と平均の区間長を求める）。
 - 未実装（依存を明記）:
   - PlanGenerator（局面から中期計画の候補を作る）: 依存は Core の局面情報（#217）と、戦略テンプレートまたは探索で得た主要計画の定義。
   - 局面からの PlanConsistency の入力作り（候補手ごとの前進の成分を盤面から求める部分）: 依存は Core（#217）の盤面と合法手。
   - 階層計画の上位計画を生成する部分（GrandPlan の作成と、局面からの手段の列の作成）: 依存は PlanGenerator（上位計画の生成）と Core（#217）。
   - 実着手のみで PlanState を更新する対局内の接続（探索枝の隔離を含む）: 依存は対局の制御（#217 の履歴と終局判定）。
-  - plan segmentation dataset（棋譜を計画の区間へ分割する学習）: 依存は学習基盤（学習データの生成と learning 系の部品）。
+  - plan segmentation dataset（棋譜へ計画を付与し、学習データを生成する部分）: 依存は学習基盤（学習データの生成と learning 系の部品）。区間分割の純粋な部分は実装済み。
   - anti-commitment benchmark（方針固定を突く対策型の相手）と対局による比較: 依存は対局評価（League）。
   - Pure/Reference 登録（`pure_plan_consistency_v1` などの6件）と FIRST_LEAGUE_ROSTER への追記: 依存は Pure 登録の仕組みと対局評価。
   - #323 のタイムライン表示（Plan A/B の区間、revision、EMERGENCY の tag）: 依存は GUI（#323）。
@@ -53,6 +55,8 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 | `summarize_coherence`・`MoveTag`                            | 同上                                                                            | 着手の tag からの CoherenceScore・矛盾率・改訂率 |
 | `HierarchicalPlan`・`validate_hierarchy`                   | 同上                                                                            | 上位計画・計画の列・現在の計画の添字を検証する       |
 | `replace_means`・`keeps_grand_plan`                        | 同上                                                                            | 下位の手段だけを入れ替え、上位計画の維持を判定する   |
+| `EmergencyFacts`・`is_emergency`・`kReferenceMajorLossThresholdCp` | 同上 | 王手・詰みの脅威・大駒損から緊急局面を判定する（閾値は仮の値 #375） |
+| `PlanSegment`・`segment_by_plan`・`average_plan_duration` | 同上 | 付与済みの計画の列を区間に分け、平均の区間長を求める |
 
 実装は `tools/plan_consistency/src/plan_consistency.cpp`、テストは `tests/plan_consistency_test.cpp`（CMake の `kadoka_plan_consistency_test`）です。
 
@@ -72,6 +76,7 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 | 戦術的反証の減少量                                      | 0.3                                             | Issue #375。1回の反証で Commitment を大きく下げる                 |
 | 評価低下の係数                                        | 0.1 / 100 センチポーン                                | Issue #375。既存の評価値の桁（100 センチポーン）に合わせる                 |
 | 時間経過の増分                                        | 0.01 / 手                                        | Issue #375                                           |
+| 大駒損の閾値（`kReferenceMajorLossThresholdCp`） | 500（評価値の単位。仮の値 #375） | Issue #375 に桁の指定がないため、既存の評価値の桁に合わせた暫定値 |
 
 上の数値は Issue #375 の本文に桁の指定がないため、既存の類似実装（評価値の単位、閾値の1.0）の桁に合わせた値です。調整は対局評価（後続）で行います。
 
@@ -91,10 +96,10 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 | Commitment controller     | 実装済み（1手の更新と切り詰め）                                         | `test_commitment`                                      |
 | PlanSwitchCost            | 実装済み（4成分の和）                                              | `test_consistency_and_cost`                            |
 | Plan Revision             | 実装済み（閾値・費用・改訂後の状態）                                       | `test_revision`                                        |
-| Emergency Revision        | 実装済み（判定と候補手の重みの無効化）。緊急局面の検出は未実装（依存: Core の王手・詰み判定（#217）） | `test_revision`・`test_candidate_selection`             |
+| Emergency Revision        | 実装済み（判定と候補手の重みの無効化）。緊急局面の判定は純粋関数として実装済み（`test_emergency`）。盤面からの王手・詰み・大駒損の算出は未実装（依存: Core の王手・詰み判定（#217）） | `test_revision`・`test_candidate_selection`             |
 | hierarchical plan         | 一部実装（階層の契約・手段の入れ替え・上位計画の維持の判定）。GrandPlan の生成は未実装（依存: PlanGenerator） | `test_hierarchy`                                       |
 | CoherenceScore            | 実装済み（tag からの集計）。棋譜からの tag の付与は未実装（依存: 対局の記録）             | `test_coherence`                                       |
-| plan segmentation dataset | 未実装（依存: 学習基盤と棋譜の区間分割）                                    | なし                                                     |
+| plan segmentation dataset | 一部実装（付与済みの計画の列の区間分割と平均の区間長、`test_segmentation`）。棋譜への計画の付与と学習データ生成は未実装（依存: 学習基盤）                                    | なし                                                     |
 | anti-commitment benchmark | 未実装（依存: 対局評価）                                            | なし                                                     |
 | Pure/Reference            | 未実装（依存: Pure 登録と対局評価）                                    | なし                                                     |
 | #323 Plan timeline        | 未実装（依存: GUI（#323））                                       | なし                                                     |

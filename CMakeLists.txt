@@ -1217,7 +1217,7 @@ add_library(kadoka_shogi_plan_consistency tools/plan_consistency/src/plan_consis
 target_include_directories(kadoka_shogi_plan_consistency PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/plan_consistency/include)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_plan_consistency_test: 計画の契約・中間目標の達成率・PlanConsistency・PlanSwitchCost・候補選択・Commitment・改訂・CoherenceScore・階層計画の手段の入れ替えを検証する], 依存: [kadoka_shogi_plan_consistency] }
+  # { 責務: [kadoka_plan_consistency_test: 計画の契約・中間目標の達成率・PlanConsistency・PlanSwitchCost・候補選択・Commitment・改訂・CoherenceScore・階層計画の手段の入れ替え・緊急局面の判定・区間分割を検証する], 依存: [kadoka_shogi_plan_consistency] }
   add_executable(kadoka_plan_consistency_test tests/plan_consistency_test.cpp)
   target_link_libraries(kadoka_plan_consistency_test PRIVATE kadoka_shogi_plan_consistency)
   add_test(NAME kadoka_plan_consistency_test COMMAND kadoka_plan_consistency_test)

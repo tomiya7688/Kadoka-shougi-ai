@@ -550,4 +550,94 @@ bool keeps_grand_plan(const HierarchicalPlan& before, const HierarchicalPlan& af
            before.plans[before.active_index].plan_id == after.plans[after.active_index].plan_id;
 }
 
+/* {
+  "責務": {
+    "is_emergency": "盤面から得た事実が緊急局面（Emergency Revision の対象）に当たるかを判定する"
+  },
+  "処理": [
+    "major_piece_loss_cp と threshold_cp が0以上の有限値かを検証する",
+    "王手・詰みの脅威のいずれかがあれば緊急とする",
+    "大駒損の量が閾値以上なら緊急とする"
+  ],
+  "引数": {
+    "facts": "盤面から得た事実",
+    "threshold_cp": "大駒損とみなす閾値（0以上の有限値）"
+  },
+  "戻り値": {
+    "emergency": "緊急局面ならtrue"
+  },
+  "副作用": [],
+  "エラー": [
+    "大駒損の量または閾値が負・非有限なら invalid_argument を送出する"
+  ]
+} */
+bool is_emergency(const EmergencyFacts& facts, double threshold_cp) {
+    require_finite_nonnegative(facts.major_piece_loss_cp, "大駒損");
+    require_finite_nonnegative(threshold_cp, "大駒損の閾値");
+    if (facts.in_check || facts.mate_threat)
+        return true;
+    return facts.major_piece_loss_cp >= threshold_cp;
+}
+
+/* {
+  "責務": {
+    "segment_by_plan": "手ごとの計画の識別子の列を、同じ計画が連続する区間の列に分ける（計画の区間分割の純粋な部分）"
+  },
+  "処理": [
+    "各手の計画の識別子が空でないかを確かめる",
+    "同じ識別子が連続する範囲を1つの区間にまとめ、先頭の手数と長さを求める"
+  ],
+  "引数": {
+    "plan_ids": "手ごとの計画の識別子（先頭の手から順）"
+  },
+  "戻り値": {
+    "segments": "区間の列（手数の昇順）。空の列なら空"
+  },
+  "副作用": [],
+  "エラー": [
+    "空の識別子が含まれる場合は invalid_argument を送出する"
+  ]
+} */
+std::vector<PlanSegment> segment_by_plan(const std::vector<std::string>& plan_ids) {
+    for (const std::string& id : plan_ids) {
+        if (id.empty())
+            throw std::invalid_argument("計画の識別子が空です");
+    }
+    std::vector<PlanSegment> segments;
+    for (std::size_t ply = 0; ply < plan_ids.size(); ++ply) {
+        if (!segments.empty() && segments.back().plan_id == plan_ids[ply]) {
+            ++segments.back().length;
+            continue;
+        }
+        segments.push_back(PlanSegment{plan_ids[ply], ply, 1});
+    }
+    return segments;
+}
+
+/* {
+  "責務": {
+    "average_plan_duration": "区間の長さの平均（Plan duration の平均）を求める"
+  },
+  "処理": [
+    "区間の列が空なら0を返す（定義上の値）",
+    "各区間の長さの総和を区間数で割る"
+  ],
+  "引数": {
+    "segments": "区間の列"
+  },
+  "戻り値": {
+    "average": "区間の長さの平均（手数）"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+double average_plan_duration(const std::vector<PlanSegment>& segments) {
+    if (segments.empty())
+        return 0.0;
+    double total = 0.0;
+    for (const PlanSegment& segment : segments)
+        total += static_cast<double>(segment.length);
+    return total / static_cast<double>(segments.size());
+}
+
 } // namespace kadoka::plan_consistency
