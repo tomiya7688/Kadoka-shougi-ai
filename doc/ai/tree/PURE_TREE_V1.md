@@ -1,48 +1,44 @@
-# Pure Tree v1
+# Pure Tree v1 永続形式
 
-Pure Tree is a persistent, game-independent record of search nodes and edges.
-It stores caller-supplied node and edge IDs, position identity, path identity,
-visit/outcome counts, mean value, the root reference, and child connections.
-It does not calculate shogi positions or define how identity strings are made.
+- 目的: 探索木のノードと辺を、形式検証付きで保存・再読込するための永続形式を定義します。
+- 状態: v1 仕様
+- 最終確認日: 2026-12-21
 
-## Identity and topology
+## 対象読者と使い方
 
-- A node is identified by its `id`; IDs are unique within the node collection.
-- `position_identity` and `path_identity` are opaque, non-empty strings. Their
-  pair must be unique. The same position with a different path is allowed.
-- An edge has a unique ID, a parent node, a child node, and a USI move string.
-- Each non-root node has exactly one parent. Every node must be reachable from
-  the root, so cycles, disconnected nodes, and shared children are rejected.
-- An empty model has no root, nodes, or edges. A non-empty model must name an
-  existing root node.
+探索木を保存・再読込するC++開発者向けの仕様です。ノードと辺を作り、ルートを設定してから `save_pure_tree` を呼びます。再利用時は `load_pure_tree` で読み込みます。読込時には形式・統計・木構造が検証され、不正なデータは例外になります。
 
-The caller supplies stable IDs. This v1 API does not generate IDs or canonicalize
-position/path identities.
+## データモデル
 
-## Statistics
+Pure Tree は探索ノードと辺を保存するゲーム非依存の構造です。将棋局面の生成や識別子の作成方法は定めず、識別子は呼び出し側が指定します。
 
-Node and edge statistics include visits, wins, losses, draws, and mean value.
-Outcome counts cannot exceed visits. `mean_value` must be finite and between
--1 and 1. The API does not define the perspective or scoring convention for
-mean value; producers and consumers must use the same convention.
+- ノードは一意な `id`、不透明な `position_identity` と `path_identity` を持ちます。
+- 局面識別子と経路識別子の組は一意です。同じ局面でも異なる経路なら別ノードとして保持できます。
+- 辺は一意な `id`、親・子ノードID、USI形式の着手を持ちます。
+- 各ノードには訪問回数、勝数、敗数、引分数、平均評価値を保存します。
+- 非ルートノードには親が1つ必要です。すべてのノードはルートから到達できなければなりません。循環、孤立ノード、複数の親を持つノードは拒否されます。
+- 空木はルート・ノード・辺を持ちません。ノードがある木には既存ノードをルートとして設定します。
 
-## File format
+## 統計
 
-The UTF-8 text format is line-oriented and versioned. The header is
-`KADOKA_PURE_TREE<TAB>1`. It is followed by one `ROOT` record, then `NODE` and
-`EDGE` records. Fields are tab-separated. Backslash, tab, newline, carriage
-return, and other control bytes in string fields use `\\`, `\t`, `\n`, `\r`,
-and `\xHH` escapes. Numeric values use locale-independent text; doubles retain
-enough digits for a round trip.
+勝数・敗数・引分数の合計は訪問回数以下でなければなりません。平均評価値は有限値かつ -1 以上 1 以下です。評価値の視点や計算方法は規定しないため、書き手と読み手で同じ規約を使ってください。
 
-Unknown record types, unsupported versions, invalid counts, duplicate
-identities, missing references, malformed escapes, and invalid tree topology
-are rejected. The implementation exposes stream and filesystem load/save
-helpers. `save_pure_tree` truncates the destination file; atomic replacement is
-not part of this format contract.
+## 出所別統計
 
-## Scope
+ノードと辺は、統計の出所（`self`・`league`・`external`・`human`・`imported_model`）ごとの統計を `source_stats` に別々に保持します。各出所は訪問回数、勝数、敗数、評価値の合計（`value_sum`）を持ち、平均は `value_sum / visits` で求めます。出所別の勝数と敗数の合計は訪問回数以下、`value_sum` は有限値かつ絶対値が訪問回数以下でなければなりません。引分数は出所別には持ちません。
 
-Pure Tree does not implement UCT/PUCT selection, policy/value adjustment,
-auto-tuning, or a model registry. Those consumers can use the validated node
-and edge records without changing the persisted format.
+`aggregate_source_stats` は、1つのノードまたは辺の全出所の合計を返します。出所別の合計と全体の `visits` などの値は相互に検証しません。
+
+出所別統計は `NODE_SOURCE` と `EDGE_SOURCE` レコードで保存します。訪問回数が0の出所は保存しません。出所別統計を持たない従来の v1 ファイルは、そのまま読み込み、全出所が既定値になります。
+
+## ファイル形式
+
+ファイルはUTF-8の行形式です。先頭行は `KADOKA_PURE_TREE<TAB>1`、次行は `ROOT` レコード、その後に `NODE` および `EDGE` レコードを任意の順序で置き、出所別統計の `NODE_SOURCE` および `EDGE_SOURCE` レコードはそれらの後に置きます。`NODE_SOURCE` は `id<TAB>source<TAB>visits<TAB>wins<TAB>losses<TAB>value_sum` の7フィールド（レコード種別を含む）、`EDGE_SOURCE` も同じ形で辺の識別子を持ちます。各フィールドはタブで区切ります。辺の着手は通常形式（例: `7g7f`）、成り形式（例: `7g7f+`）、駒打ち形式（例: `P*5e`）を受け付け、それ以外は拒否します。
+
+文字列フィールド内のバックスラッシュ、タブ、改行、復帰、および制御バイトは、それぞれ `\\`（バックスラッシュ2文字）、`\t`（バックスラッシュとt）、`\n`（バックスラッシュとn）、`\r`（バックスラッシュとr）、`\xHH`（バックスラッシュ・x・16進数2桁）で表します。不正なUTF-8シーケンスに含まれる各バイトも個別に `\xHH` で表します。数値はロケールに依存しない形式で出力し、doubleは往復に十分な桁数を保持します。
+
+未対応バージョン、不正なエスケープ、統計の矛盾（出所別統計を含む）、重複識別子、存在しない参照（出所別統計の対象を含む）、不正な木構造は読み込み時に拒否されます。ファイル保存は既存ファイルを切り詰めて書き込み、flushとcloseの両方の結果を確認します。原子的な置換は保証しません。
+
+## 範囲外
+
+UCT/PUCT探索、Policy/Value補正、Auto Tuning、Model Hubはこの形式の対象外です。これらの機能は検証済みのノード・辺データを利用できます。
