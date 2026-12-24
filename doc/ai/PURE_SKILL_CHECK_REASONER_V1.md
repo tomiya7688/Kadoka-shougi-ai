@@ -3,7 +3,7 @@
 ## 要約
 
 - 目的: 将棋の合法手生成を使いながら、「何を考えるか」「どの探索機能を使うか」「最終的に指すか」を d100 の技能判定で決める探索器 `pure_skill_check_reasoner_v1` を提供する。
-- 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と対局ハーネスは実装済み（#335）。計測（区分別の率、1 手あたりの判定数、分布のエントロピー）の集計部品も実装済み（#335）。#323 の詳細表示、判定粒度、学習への接続は未実装（下の「未達」を参照）。
+- 状態: 一部実装。完了条件の大半は純粋ロジックとテストで満たす。League Registry 登録と対局ハーネスは実装済み（#335）。計測（区分別の率、1 手あたりの判定数、分布のエントロピー）の集計部品も実装済み（#335）。探索者の型（構成）の技能表も実装済み（#335）。#323 の詳細表示、判定粒度、学習への接続は未実装（下の「未達」を参照）。
 - 最終確認日: 2026-12-24
 - 関連: Issue #335（本体）、#16（Merry Slime との関係）、#302・#317・#323（リーグと可視化）、[Engine 契約](../../engine/include/kadoka/engine.hpp)（コード）。
 - 適用範囲: `tools/pure_skill_check/` 配下の純粋ロジックと探索器、League 登録と対局ハーネス、`tests/pure_skill_check_test.cpp`、`tests/pure_skill_check_league_test.cpp`。対象外: 学習、可視化、盤外の UI。
@@ -81,6 +81,12 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 - `apply_growth` は、成功した使用で寄与が正のときだけ技能を上げる（増分は 1 以上 `max_step` 以下）。有害な使用（ファンブル）は `harm_penalty` だけ下げる。勝敗だけでは上げない。
 - 探索器は寄与の記録（`SkillCheckReport::credits`）を出すだけで、技能表は更新しない。更新は学習の手順が行う。
 
+## 探索者の型（Character Build Diversity）
+
+- `make_character_build` は型の名前から技能表を作る。型は `character_build_names` の 5 件（`all_round`、`high_search_low_tactics`、`high_danger_low_planning`、`high_memory_low_insight`、`specialist_search`）。
+- 型は既定の技能表（全件 50）に、高める技能（80）と下げる技能（20）を入れる。`specialist_search` は探索を 90、他の汎用技能を 10 にする。値はすべて設定値（#335）。
+- 未知の型名は `std::invalid_argument` にする。型の効果（対局での強さ）は対局評価で測る。この節では測らない。
+
 ## 技能表と cross-game
 
 - 汎用技能は `generic_skill_ids()` の 22 件（認知 12、行動 10）。既定値は全件 50（設定、#335）。
@@ -108,6 +114,7 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 | 致命の追加計算量 | 32 | `SkillCheckReasonerConfig::critical_bonus_nodes` |
 | 深読みの難易度境界 | 合法手 10 以下 Easy、30 以下 Normal、それ以上 Hard | `kEasyMaxLegal`、`kNormalMaxLegal` |
 | 成長係数・上限・有害減点 | 2.0、2、1 | `GrowthRule` |
+| 型の高い値・低い値 | 80、20（特化は 90、10） | `make_character_build` |
 
 これらは実測後に定義し直す。
 
@@ -127,6 +134,7 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 | deterministic seed replay | 実装済み | `DiceRoller::log`、テストで同 seed の一致を確認 |
 | cross-game skill mapping | 実装済み（対応表。ゲームは 3 種） | `SkillAdapter` と 3 つの対応表 |
 | Pure/Reference | 実装済み（名前と設定の対応） | `make_reasoner_config` |
+| Character Build Diversity（探索者の型の技能表） | 実装済み（型は 5 件。値は設定値） | `make_character_build`、`character_build_names` |
 | League Registry 登録と対局ハーネス | 実装済み | `make_skill_check_participant`、`register_skill_check_participant`、`run_skill_check_league` |
 | #323 integration（詳細表示） | 未達 | 下記（#323） |
 
@@ -136,7 +144,6 @@ CMake の対象は `kadoka_shogi_pure_skill_check`（依存: `kadoka_shogi_core`
 - 判定粒度（Fine・Medium・Coarse）の切り替え: 未実装（依存: 探索器の判定点の設定と、対局評価による粒度ごとの比較）。現在の探索器は Medium 相当の判定点（局面評価・深読み・実行）だけを持つ。
 - 学習型の難易度推定（learned estimator、teacher-derived）: 未実装（依存: 学習。固定の難易度表だけを使う）。
 - 技能表の学習型（learned skills）と A/B 比較の自動実行: 未実装（依存: 学習と対局評価）。既存の設定フラグ（`gate_tools`、`gate_execution`、`critical_enabled`、`fumble_enabled`）で、固定条件の A/B は組める。
-- キャラクター構成の既定表（高探索・低戦術などの型）: 未実装（依存: 対局評価で構成の効果を測る手順）。
 - 対局結果の多様性（Rating の分散、upset 率、compute の分散）: 集計部品（`summarize_seed_scores`、`upset_rate`、`game_score_for_black`）は実装済み。対局結果から Rating の期待値と下位側の判定を求めて接続する処理は未実装（依存: 対局評価と #323）。
 - 破滅的敗北率（catastrophic loss rate）: 未実装（仕様不足）。「破滅的」と判定する手数や得点差の閾値が仕様に無いため、閾値を決めてから定義する。
 

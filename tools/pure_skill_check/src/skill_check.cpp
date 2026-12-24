@@ -193,6 +193,68 @@ SkillSheet SkillSheet::make_default() {
     return sheet;
 }
 
+namespace {
+
+// 型で高める技能の値、下げる技能の値（設定値、#335。実測後に定義し直す）
+constexpr int kBuildHighValue = 80;
+constexpr int kBuildLowValue = 20;
+constexpr int kSpecialistHighValue = 90;
+constexpr int kSpecialistLowValue = 10;
+
+/*
+{
+  "責務": { "apply_build_pair": "技能表の 2 件を、高める技能と下げる技能の値へ設定する" },
+  "引数": {
+    "sheet": "変更する技能表",
+    "high": "高める技能 id",
+    "low": "下げる技能 id"
+  },
+  "副作用": { "sheet": "2 件の技能値が変わる" }
+}
+*/
+void apply_build_pair(SkillSheet& sheet, const std::string& high, const std::string& low) {
+    sheet.set(high, kBuildHighValue);
+    sheet.set(low, kBuildLowValue);
+}
+
+} // namespace
+
+const std::vector<std::string>& character_build_names() {
+    static const std::vector<std::string> names = {
+        "all_round",         "high_search_low_tactics", "high_danger_low_planning", "high_memory_low_insight",
+        "specialist_search",
+    };
+    return names;
+}
+
+SkillSheet make_character_build(std::string_view build) {
+    SkillSheet sheet = SkillSheet::make_default();
+    if (build == "all_round") {
+        return sheet;
+    }
+    if (build == "high_search_low_tactics") {
+        apply_build_pair(sheet, "search", "tactics");
+        return sheet;
+    }
+    if (build == "high_danger_low_planning") {
+        apply_build_pair(sheet, "danger_sense", "long_term_planning");
+        return sheet;
+    }
+    if (build == "high_memory_low_insight") {
+        apply_build_pair(sheet, "memory_recall", "opponent_insight");
+        return sheet;
+    }
+    if (build == "specialist_search") {
+        // 探索以外の汎用技能をすべて低くし、探索だけを極端に高くする
+        for (const std::string& id : generic_skill_ids()) {
+            sheet.set(id, kSpecialistLowValue);
+        }
+        sheet.set("search", kSpecialistHighValue);
+        return sheet;
+    }
+    throw std::invalid_argument("unknown character build: " + std::string(build));
+}
+
 // ---------------------------------------------------------------- 判定
 
 int difficulty_modifier(const DifficultyTable& table, Difficulty difficulty) {

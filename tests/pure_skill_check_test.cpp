@@ -444,12 +444,65 @@ void test_reasoner_fumble_and_critical() {
     assert(has_evaluation_credit);
 }
 
+// {
+//   責務: [test_character_builds: 探索者の型の名前、型ごとの技能値（高める・下げる・既定）、未知の型の拒否を検証する],
+//   引数: なし,
+//   戻り値: なし
+// }
+void test_character_builds() {
+    const std::vector<std::string>& names = character_build_names();
+    assert(names.size() == 5);
+    for (const std::string& name : names) {
+        const SkillSheet sheet = make_character_build(name);
+        // 型は汎用技能をすべて持つ（欠けた技能は無い）
+        for (const std::string& id : generic_skill_ids()) {
+            assert(sheet.has(id));
+            assert(sheet.get(id) >= 0 && sheet.get(id) <= 100);
+        }
+    }
+
+    // all_round は既定の技能表と同じ
+    const SkillSheet round = make_character_build("all_round");
+    assert(round.values() == SkillSheet::make_default().values());
+
+    // 高探索・低戦術
+    const SkillSheet search_type = make_character_build("high_search_low_tactics");
+    assert(search_type.get("search") > search_type.get("tactics"));
+    assert(search_type.get("deep_read") == 50);
+
+    // 高危険察知・低長期計画
+    const SkillSheet danger_type = make_character_build("high_danger_low_planning");
+    assert(danger_type.get("danger_sense") > danger_type.get("long_term_planning"));
+
+    // 高記憶・低洞察
+    const SkillSheet memory_type = make_character_build("high_memory_low_insight");
+    assert(memory_type.get("memory_recall") > memory_type.get("opponent_insight"));
+
+    // 極端な探索特化: 探索だけが高く、他の汎用技能はすべて低い
+    const SkillSheet specialist = make_character_build("specialist_search");
+    assert(specialist.get("search") == 90);
+    for (const std::string& id : generic_skill_ids()) {
+        if (id != "search") {
+            assert(specialist.get(id) == 10);
+        }
+    }
+
+    bool thrown = false;
+    try {
+        (void)make_character_build("unknown_build");
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+}
+
 } // namespace
 
 int main() {
     test_dice_roller_is_replayable();
     test_dice_expression();
     test_skill_sheet();
+    test_character_builds();
     test_resolve_check_outcomes();
     test_compute_ledger();
     test_knowledge_and_thought_path();

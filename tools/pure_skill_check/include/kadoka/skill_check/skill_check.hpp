@@ -236,6 +236,31 @@ class SkillSheet {
 
 /*
 {
+  "責務": { "character_build_names": "探索者の型（構成）の名前の一覧を返す（Character Build Diversity 節）" },
+  "戻り値": { "names": "型の名前の列（all_round・high_search_low_tactics など）" },
+  "補足": ["型の数と名前は設定値（#335）。学習や対局評価で型の効果を測るのは別の作業"]
+}
+*/
+const std::vector<std::string>& character_build_names();
+
+/*
+{
+  "責務": { "make_character_build": "探索者の型の名前から、その技能表を作る（Character Build Diversity 節）" },
+  "処理": [
+    "既定の技能表（汎用技能すべて 50）を作る",
+    "型ごとに高める技能と下げる技能を設定する（値は設定値、#335）",
+    "未知の型名は例外にする"
+  ],
+  "引数": { "build": "型の名前（character_build_names の要素）" },
+  "戻り値": { "sheet": "型に対応する技能表" },
+  "エラー": { "std::invalid_argument": "未知の型名の場合" },
+  "補足": ["型は技能値の組み合わせだけで表す。思考経路の生成規則は変えない"]
+}
+*/
+SkillSheet make_character_build(std::string_view build);
+
+/*
+{
   "責務": { "DifficultyTable": "難易度ごとの目標値の補正（effective_target = skill + modifier）を保持する" },
   "フィールド": {
     "easy": "Easy の補正（設定値、#335）",
