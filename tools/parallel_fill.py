@@ -120,7 +120,7 @@ def main():
     print(f"目安 {args.slots} 件、実行中 {len(running)} 件、今回の起動数 {need} 件")
     print("")
     print("## 補充候補（番号順。枝・commit・main の状態では除外しない）")
-    for number, title in candidates[: max(need, 1) * 4]:
+    for number, title in candidates:
         print(f"{number}\t{title[:70]}")
     print("")
     print("## PR ゲート（open な PR の先頭コミットの CI）")
