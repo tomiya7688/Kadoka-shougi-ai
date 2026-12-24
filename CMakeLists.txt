@@ -129,6 +129,9 @@ target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kado
 add_library(kadoka_shogi_world_model_planning tools/world_model_planning/src/world_model_planning.cpp)
 target_include_directories(kadoka_shogi_world_model_planning
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/world_model_planning/include)
+# { 責務: [kadoka_shogi_official_ai_manifest: 公式 AI「まだない世界」の名前・版・checkpoint の manifest を検査する純粋関数を提供する（#301。学習・Core 接続は未実装）], 依存: [kadoka_shogi_world_model_planning] }
+add_library(kadoka_shogi_official_ai_manifest tools/world_model_planning/src/official_ai_manifest.cpp)
+target_link_libraries(kadoka_shogi_official_ai_manifest PUBLIC kadoka_shogi_world_model_planning)
 
 add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
                                        tools/pure_thompson/src/thompson_engine.cpp)
@@ -1024,6 +1027,15 @@ if(BUILD_TESTING)
   add_executable(world_model_planning_test tests/world_model_planning_test.cpp)
   target_link_libraries(world_model_planning_test PRIVATE kadoka_shogi_world_model_planning)
   add_test(NAME world_model_planning_test COMMAND world_model_planning_test)
+  # { 責務: [official_ai_manifest_test: 公式 AI の manifest の名前・版・深さ・空の項目の検査を確かめる], 依存: [kadoka_shogi_official_ai_manifest] }
+  add_executable(official_ai_manifest_test tests/official_ai_manifest_test.cpp)
+  target_link_libraries(official_ai_manifest_test PRIVATE kadoka_shogi_official_ai_manifest)
+  add_test(NAME official_ai_manifest_test COMMAND official_ai_manifest_test)
+  if(MSVC)
+    target_compile_options(official_ai_manifest_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(official_ai_manifest_test PRIVATE -UNDEBUG)
+  endif()
   if(MSVC)
     target_compile_options(world_model_planning_test PRIVATE /UNDEBUG)
   else()

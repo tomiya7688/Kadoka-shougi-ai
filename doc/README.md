@@ -80,6 +80,7 @@
 | [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
 | [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約               |
 | [World Model + Planning 純粋部分 v1](ai/WORLD_MODEL_PLANNING_PURE_V1.md)                                           | 世界モデルの遷移型とモデル上の先読みの純粋部分（学習と Core 接続は未実装）        |
+| [公式 AI「まだない世界」の manifest 純粋部分 v1](ai/OFFICIAL_AI_MANIFEST_V1.md) | 公式 AI の名前・版・checkpoint の manifest と検査（学習と League 登録は未実装） |
 
 ## AI リーグと評価
 
