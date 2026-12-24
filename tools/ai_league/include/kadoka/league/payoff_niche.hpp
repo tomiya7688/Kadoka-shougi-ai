@@ -193,4 +193,77 @@ NicheResult find_game_theoretic_niche(const PayoffMatrix& matrix);
 NicheChampion select_niche_champion(const PayoffMatrix& matrix, const NicheResult& niche,
                                     const std::vector<double>& ratings);
 
+/* {
+  "責務": {
+    "MatchOutcome": "1局の対局結果を、先手側の得点（1勝・0.5引き分け・0敗）つきで保持する"
+  },
+  "フィールド": {
+    "first_id": "先手側の参加者ID",
+    "second_id": "後手側の参加者ID。first_id と異なること",
+    "first_points": "先手側が得た得点。0、0.5、1のいずれか"
+  }
+} */
+struct MatchOutcome {
+    std::string first_id;
+    std::string second_id;
+    double first_points = 0.5;
+};
+
+/* {
+  "責務": {
+    "build_payoff_matrix": "対局結果の一覧から、参加者同士の期待得点の得点行列を作る"
+  },
+  "処理": [
+    "参加者IDを検査し、各対局の両者が参加者であり、同一でないことを確かめる",
+    "各対局の先手側得点を組ごとに合計し、対局数で割って先手側の期待得点とする",
+    "後手側の期待得点は1から引いて対称にし、対角は0.5とする"
+  ],
+  "引数": {
+    "ids": "参加者IDの並び。得点行列の行と列の順になる",
+    "outcomes": "対局結果の一覧"
+  },
+  "戻り値": "得点行列",
+  "エラー": {
+    "invalid_argument": "IDが不正、対局の参加者が不明か同一、得点が0・0.5・1以外、または対局の無い組があるとき"
+  },
+  "補足": [
+    "対局の無い組は期待得点が定まらないため、推測で埋めず拒否する",
+    "同じ組の対局が複数あれば、その平均を用いる"
+  ]
+} */
+PayoffMatrix build_payoff_matrix(const std::vector<std::string>& ids, const std::vector<MatchOutcome>& outcomes);
+
+/* {
+  "責務": {
+    "HallOfFame": "ニッチの代表を重複なく並べた殿堂の名簿を保持する（メモリ上の値。永続化は #236 の担当）"
+  },
+  "フィールド": {
+    "member_ids": "殿堂に入った参加者IDの並び。登録順で、同じIDは1回だけ入る"
+  }
+} */
+struct HallOfFame {
+    std::vector<std::string> member_ids;
+};
+
+/* {
+  "責務": {
+    "register_niche_champions": "ニッチの代表を殿堂へ登録する。殿堂に既にあるIDは追加しない"
+  },
+  "処理": [
+    "代表を入力の並びで順に見る",
+    "殿堂に同じIDが無ければ末尾へ追加する",
+    "追加した件数を数える"
+  ],
+  "引数": {
+    "hall": "登録先の殿堂。追加された結果に書き換わる",
+    "champions": "登録する代表の一覧"
+  },
+  "戻り値": "新たに追加した件数",
+  "副作用": "hall.member_ids に末尾追加する",
+  "補足": [
+    "殿堂の保存先と名簿への反映は未実装（依存: #236 のアーカイブ）。本関数は登録規則だけを定める"
+  ]
+} */
+std::size_t register_niche_champions(HallOfFame& hall, const std::vector<NicheChampion>& champions);
+
 } /* namespace kadoka::league */

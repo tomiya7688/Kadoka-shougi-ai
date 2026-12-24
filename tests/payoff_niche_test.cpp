@@ -263,6 +263,62 @@ void run_tests() {
     check(nonnegative && std::fabs(sum - 1.0) < 1e-9, "random Nash weights are a distribution");
     check(std::fabs(random_niche.exploitability) < 1e-7, "random exploitability is near zero");
     check(!random_niche.niche_ids.empty(), "random niche is non-empty");
+
+    /* 対局結果からの得点行列と殿堂への登録を検証する。 */
+    const std::vector<std::string> names = {"x", "y", "z"};
+    std::vector<league::MatchOutcome> outcomes = {
+        {"x", "y", 1.0}, {"x", "y", 0.5}, {"y", "z", 1.0}, {"z", "x", 1.0}, {"y", "x", 0.5}, {"z", "x", 0.0},
+    };
+    const league::PayoffMatrix built = league::build_payoff_matrix(names, outcomes);
+    /* x対yは (1 + 0.5 + 0.5) / 3 = 2/3 で、y対xは 1/3 である。 */
+    check(std::fabs(built.score[0 * 3 + 1] - 2.0 / 3.0) < 1e-12, "built x over y is the mean");
+    check(std::fabs(built.score[1 * 3 + 0] - 1.0 / 3.0) < 1e-12, "built y over x is the complement");
+    check(std::fabs(built.score[1 * 3 + 2] - 1.0) < 1e-12, "built y over z from one win");
+    /* z対xは1勝1敗なので 0.5 である。 */
+    check(std::fabs(built.score[2 * 3 + 0] - 0.5) < 1e-12, "built z over x from one win and one loss");
+    check(std::fabs(built.score[0 * 3 + 0] - 0.5) < 1e-12, "built diagonal is one half");
+    const league::PayoffMatrix built_cycle =
+        league::build_payoff_matrix(names, {{"x", "y", 1.0}, {"y", "z", 1.0}, {"z", "x", 1.0}});
+    check(league::analyze_non_transitivity(built_cycle, {}).has_cycle, "built matrix shows the cycle");
+
+    bool rejected_missing_pair = false;
+    try {
+        league::build_payoff_matrix(names, {{"x", "y", 1.0}, {"y", "z", 1.0}});
+    } catch (const std::invalid_argument&) {
+        rejected_missing_pair = true;
+    }
+    check(rejected_missing_pair, "pair without games is rejected");
+
+    bool rejected_bad_points = false;
+    try {
+        league::build_payoff_matrix(names, {{"x", "y", 0.7}, {"y", "z", 1.0}, {"x", "z", 1.0}});
+    } catch (const std::invalid_argument&) {
+        rejected_bad_points = true;
+    }
+    check(rejected_bad_points, "points other than 0, 0.5, 1 are rejected");
+
+    bool rejected_self = false;
+    try {
+        league::build_payoff_matrix(names, {{"x", "x", 1.0}});
+    } catch (const std::invalid_argument&) {
+        rejected_self = true;
+    }
+    check(rejected_self, "self match is rejected");
+
+    /* 殿堂には重複なく、登録順で追加されることを確かめる。 */
+    league::HallOfFame hall;
+    const std::vector<league::NicheChampion> first_round = {{"x", 0, 1500.0}, {"z", 2, 1400.0}};
+    check(league::register_niche_champions(hall, first_round) == 2, "first registration adds two");
+    const std::vector<league::NicheChampion> second_round = {{"x", 0, 1600.0}, {"y", 1, 1300.0}};
+    check(league::register_niche_champions(hall, second_round) == 1, "duplicate champion is skipped");
+    check(hall.member_ids.size() == 3 && hall.member_ids[2] == "y", "hall keeps order without duplicates");
+    bool rejected_empty_champion = false;
+    try {
+        league::register_niche_champions(hall, {{"", 0, 1.0}});
+    } catch (const std::invalid_argument&) {
+        rejected_empty_champion = true;
+    }
+    check(rejected_empty_champion, "empty champion id is rejected");
 }
 
 } /* namespace */

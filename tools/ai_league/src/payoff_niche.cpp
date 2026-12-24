@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -393,6 +394,108 @@ NicheChampion select_niche_champion(const PayoffMatrix& matrix, const NicheResul
         throw std::invalid_argument("ニッチが空のため代表を選べません");
     }
     return champion;
+}
+
+/* {
+  "責務": {
+    "build_payoff_matrix": "対局結果の一覧から、参加者同士の期待得点の得点行列を作る"
+  },
+  "処理": [
+    "参加者IDが空でなく重複せず、人数が上限以内であることを確かめる",
+    "各対局の両者が参加者で、同一でなく、先手側得点が0・0.5・1のいずれかであることを確かめる",
+    "組ごとに得点と対局数を合計する",
+    "対局の無い組が無いことを確かめ、先手側の期待得点を平均で求めて対称に置く"
+  ],
+  "引数": {
+    "ids": "参加者IDの並び",
+    "outcomes": "対局結果の一覧"
+  },
+  "戻り値": "得点行列",
+  "エラー": {
+    "invalid_argument": "IDが不正、対局の参加者が不明か同一、得点が不正、または対局の無い組があるとき"
+  }
+} */
+PayoffMatrix build_payoff_matrix(const std::vector<std::string>& ids, const std::vector<MatchOutcome>& outcomes) {
+    const std::size_t n = ids.size();
+    if (n == 0 || n > kMaxPayoffParticipants) {
+        throw std::invalid_argument("参加者数は1以上、上限以下である必要があります");
+    }
+    std::map<std::string, std::size_t> index;
+    for (std::size_t i = 0; i < n; ++i) {
+        if (ids[i].empty() || !index.emplace(ids[i], i).second) {
+            throw std::invalid_argument("参加者IDは空でなく、重複してはなりません");
+        }
+    }
+
+    std::vector<double> points(n * n, 0.0);
+    std::vector<std::size_t> games(n * n, 0);
+    for (const MatchOutcome& outcome : outcomes) {
+        const auto first = index.find(outcome.first_id);
+        const auto second = index.find(outcome.second_id);
+        if (first == index.end() || second == index.end() || first->second == second->second) {
+            throw std::invalid_argument("対局の参加者は既知の別の参加者である必要があります");
+        }
+        const double p = outcome.first_points;
+        if (!(p == 0.0 || p == 0.5 || p == 1.0)) {
+            throw std::invalid_argument("対局の得点は0、0.5、1のいずれかである必要があります");
+        }
+        const std::size_t a = first->second;
+        const std::size_t b = second->second;
+        points[a * n + b] += p;
+        points[b * n + a] += 1.0 - p;
+        ++games[a * n + b];
+        ++games[b * n + a];
+    }
+
+    PayoffMatrix matrix;
+    matrix.ids = ids;
+    matrix.score.assign(n * n, 0.5);
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = i + 1; j < n; ++j) {
+            /* 対局の無い組は期待得点が定まらないため、推測で埋めずに拒否する。 */
+            if (games[i * n + j] == 0) {
+                throw std::invalid_argument("対局の無い組があるため得点行列を作れません");
+            }
+            const double s = points[i * n + j] / static_cast<double>(games[i * n + j]);
+            matrix.score[i * n + j] = s;
+            matrix.score[j * n + i] = 1.0 - s;
+        }
+    }
+    validate_matrix(matrix);
+    return matrix;
+}
+
+/* {
+  "責務": {
+    "register_niche_champions": "ニッチの代表を殿堂へ登録する。殿堂に既にあるIDは追加しない"
+  },
+  "処理": [
+    "代表を入力の並びで順に見る",
+    "IDが空なら拒否する",
+    "殿堂に同じIDが無ければ末尾へ追加し、件数を数える"
+  ],
+  "引数": {
+    "hall": "登録先の殿堂",
+    "champions": "登録する代表の一覧"
+  },
+  "戻り値": "新たに追加した件数",
+  "エラー": {
+    "invalid_argument": "代表のIDが空のとき"
+  }
+} */
+std::size_t register_niche_champions(HallOfFame& hall, const std::vector<NicheChampion>& champions) {
+    std::size_t added = 0;
+    for (const NicheChampion& champion : champions) {
+        if (champion.participant_id.empty()) {
+            throw std::invalid_argument("殿堂へ登録する参加者IDは空であってはなりません");
+        }
+        if (std::find(hall.member_ids.begin(), hall.member_ids.end(), champion.participant_id) ==
+            hall.member_ids.end()) {
+            hall.member_ids.push_back(champion.participant_id);
+            ++added;
+        }
+    }
+    return added;
 }
 
 } /* namespace kadoka::league */
