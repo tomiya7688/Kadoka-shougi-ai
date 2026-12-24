@@ -327,7 +327,7 @@ void test_training_runner() {
     request.cores = 2;
     bool rejected = false;
     try {
-        run_training_via_runner(store, request, Position::startpos());
+        static_cast<void>(run_training_via_runner(store, request, Position::startpos()));
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
