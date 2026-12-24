@@ -105,6 +105,34 @@ struct MaskedLoss {
                                                   const MaskingPolicy& policy = {});
 
 /* {
+  "責務": {"make_observed_masked_sequence": "観測できない位置を入力にも正解にも残さないように、観測できる位置だけから隠す位置を選ぶ"},
+  "処理": [
+    "1: 系列の検証と、観測できる位置の数が min_masked_count 以上であることを確かめる",
+    "2: 観測できる位置の中から、seed と方針で隠す位置を選ぶ",
+    "3: 入力は観測できる位置の値だけを残し、それ以外の位置を mask_token に置く",
+    "4: 隠した位置の正解を targets へ写し、入力の該当位置を mask_token に置き換える"
+  ],
+  "引数": {
+    "tokens": "元の系列。観測できない位置の値は読まれず、結果にも残らない",
+    "observable": "tokens と同じ長さ。true の位置だけ観測でき、隠す対象と正解になりうる",
+    "seed": "隠す位置を決める乱数初期値",
+    "policy": "マスクの確率・最低数・マスク記号"
+  },
+  "戻り値": {"sequence": "マスク済み入力、隠した位置（観測できる位置だけ）、正解の組"},
+  "エラー": {
+    "invalid_argument": "系列が空、observable の長さが一致しない、観測できる位置の値が mask_token と同じ、観測できる位置が最低数に届かない、または方針の値が不正な場合"
+  },
+  "副作用": {"なし": "入力を変更せず、結果を新しい値として返す"},
+  "補足": [
+    "麻雀のように観測できない情報を含む系列で、山や他家の手牌が学習の入力・正解に混ざらないようにするための純粋な検査（隠れ情報の扱い）",
+    "どの位置が観測できるかは呼び出し側が決める。Core からの観測範囲の算出は依存先の実装で行う（未実装、依存: Core）"
+  ]
+} */
+[[nodiscard]] MaskedSequence make_observed_masked_sequence(std::span<const Token> tokens,
+                                                           const std::vector<bool>& observable, std::uint64_t seed,
+                                                           const MaskingPolicy& policy = {});
+
+/* {
   "責務": {"masked_match_loss": "隠した位置の予測が正解と一致しない割合を損失として返す"},
   "処理": [
     "1: 予測の件数が入力系列と一致することを検証する",

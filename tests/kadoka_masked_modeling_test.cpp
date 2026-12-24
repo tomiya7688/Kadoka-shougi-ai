@@ -11,6 +11,7 @@
 namespace {
 
 using kadoka::pretrain::make_masked_sequence;
+using kadoka::pretrain::make_observed_masked_sequence;
 using kadoka::pretrain::masked_match_loss;
 using kadoka::pretrain::MaskedSequence;
 using kadoka::pretrain::MaskingPolicy;
@@ -276,6 +277,68 @@ void test_invalid_input_does_not_change_seed_result() {
     require(before == after, "a rejected call must not affect later results");
 }
 
+/* {
+   "責務": {"test_observable_masking_hides_unobservable_positions": "観測できない位置が入力にも正解にも現れず、観測できる位置だけが隠される"},
+   "処理": [
+     "1: 観測できない位置を含む系列で、全確率のマスクを作る",
+     "2: 観測できない位置が隠れず、入力に元の値が残らないことを確かめる",
+     "3: 正解と隠した位置が観測できる位置だけであることを確かめる",
+     "4: 観測できる位置が最低数に届かない、または値の衝突がある入力を拒否する"
+   ],
+   "引数": {},
+   "戻り値": [],
+   "エラー": {"runtime_error": "検査が失敗した場合"}
+} */
+void test_observable_masking_hides_unobservable_positions() {
+    const std::vector<Token> tokens = sample_tokens(40);
+    std::vector<bool> observable(tokens.size(), true);
+    for (std::size_t index = 0; index < tokens.size(); index += 3)
+        observable[index] = false;
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        const MaskedSequence masked =
+            make_observed_masked_sequence(tokens, observable, seed, {.mask_probability = 0.5});
+        require(masked.tokens.size() == tokens.size(), "observable masking must keep the length");
+        std::size_t target_index = 0;
+        for (std::size_t index = 0; index < tokens.size(); ++index) {
+            if (!observable[index]) {
+                require(masked.tokens[index] == MaskingPolicy{}.mask_token,
+                        "an unobservable position must not appear in the input");
+                continue;
+            }
+            const bool is_masked =
+                target_index < masked.masked_positions.size() && masked.masked_positions[target_index] == index;
+            if (is_masked) {
+                require(masked.tokens[index] == MaskingPolicy{}.mask_token,
+                        "a masked observable position must be replaced in the input");
+                require(masked.targets[target_index] == tokens[index], "targets must record the original value");
+                ++target_index;
+            } else {
+                require(masked.tokens[index] == tokens[index], "an unmasked observable position must keep its value");
+            }
+        }
+        require(target_index == masked.masked_positions.size(), "every masked position must be an observable one");
+        for (const std::size_t position : masked.masked_positions)
+            require(observable[position], "a hidden position must never be chosen as a target");
+    }
+
+    // 観測できる位置が最低数に届かなければ拒否する。
+    std::vector<bool> mostly_hidden(tokens.size(), false);
+    mostly_hidden[0] = true;
+    expect_invalid_argument("observable positions below min_masked_count", [&] {
+        (void)make_observed_masked_sequence(tokens, mostly_hidden, 1, {.min_masked_count = 2});
+    });
+    // observable の長さが一致しなければ拒否する。
+    expect_invalid_argument("observable length mismatch",
+                            [&] { (void)make_observed_masked_sequence(tokens, std::vector<bool>(3, true), 1); });
+    // 観測できる位置が mask_token と同じ値なら拒否する。
+    std::vector<Token> conflicting = sample_tokens(4);
+    conflicting[2] = std::numeric_limits<Token>::max();
+    expect_invalid_argument("observable mask-token conflict",
+                            [&] { (void)make_observed_masked_sequence(conflicting, std::vector<bool>(4, true), 1); });
+    // 観測できない位置の値が mask_token と同じでも、入力と見なさないので拒否しない。
+    (void)make_observed_masked_sequence(conflicting, std::vector<bool>{true, true, false, true}, 1);
+}
+
 } // namespace
 
 /* {
@@ -295,6 +358,7 @@ int main() {
         test_loss_bounds();
         test_invalid_inputs_are_rejected();
         test_invalid_input_does_not_change_seed_result();
+        test_observable_masking_hides_unobservable_positions();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_masked_modeling_test failed: " << error.what() << '\n';
         return 1;
