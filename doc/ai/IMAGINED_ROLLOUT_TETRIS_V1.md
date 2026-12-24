@@ -1,15 +1,15 @@
 # 想像ロールアウト（Tetris）v1
 
 - 目的: Issue #226 の DreamerV3 型 World Model の研究枠について、Tetris を題材に、実際のシミュレータで進める real rollout と、学習した model で進める imagined rollout の費用を比べる土台を定めます。
-- 状態: 一部実装（Tetris の盤面・7-bag・特徴量・real rollout の費用計測を実装。想像ロールアウトの純粋な部品（割引収益・λ-return）は [世界モデルの想像ロールアウト](../training/WORLD_MODEL_IMAGINATION_V1.md) に実装済み。Tetris への接続と学習は未実装。依存: #221、#211、#208）
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（Tetris の盤面・7-bag・特徴量・real rollout の費用計測に加え、既知シミュレータを想像ロールアウトの動力学として渡す基準線（`simulator_dynamics`）を実装。想像ロールアウトの純粋な部品（割引収益・λ-return）は [世界モデルの想像ロールアウト](../training/WORLD_MODEL_IMAGINATION_V1.md) に実装済み。学習した model による想像と学習は未実装。依存: #221、#211、#208）
+- 最終確認日: 2026-12-24
 - 親ページ: [設計書の目次](../README.md)
 - 関連: #226（本件）、#205（手法カタログ）、#211（学習の共通 Trainer）、#221（MuZero 系の dynamics 分離）、#208（Game Adapter 契約）、#331（潜在 World Model の公式 AI）
-- 実装: `tools/tetris_imagination/`、テスト `tests/tetris_imagination_test.cpp`（CMake の `kadoka_tetris_imagination_test`）
+- 実装: `tools/tetris_imagination/`（動力学の口は `tetris_dynamics.hpp`）、テスト `tests/tetris_imagination_test.cpp`（CMake の `kadoka_tetris_imagination_test`）
 
 ## 要約
 
-> 要約: Tetris の盤面を、手（回転と列）を選んで hard drop で進める環境として作ります。実際のシミュレータで試した回数（費用）を数える real rollout を実装しました。想像ロールアウトは、学習した世界モデルを使う必要があるため未実装です（依存: #221、#211）。Shougi など他のゲームは、この研究枠では優先度を低くします。
+> 要約: Tetris の盤面を、手（回転と列）を選んで hard drop で進める環境として作ります。実際のシミュレータで試した回数（費用）を数える real rollout を実装しました。既知のシミュレータは、想像ロールアウトの動力学の口（`(状態, 手) -> ModelTransition`）として使えます。学習した世界モデルで想像する部分は未実装です（依存: #221、#211）。Shougi など他のゲームは、この研究枠では優先度を低くします。
 
 ## Issue #226 の要求の書き移し
 
@@ -69,14 +69,26 @@ Issue の本文を、欠落なく書き移します（D-06）。
 
 | 項目 | 依存先 | 理由 |
 | --- | --- | --- |
-| imagined rollout の Tetris への接続（学習した model による進行） | #221（representation・dynamics の分離） | 部品は実装済み（`imagine_rollout`）。学習した model の入出力と Tetris の状態表現の対応が未定 |
+| 学習した model による imagined rollout の Tetris への接続 | #221（representation・dynamics の分離） | 既知シミュレータの動力学（`simulator_dynamics`）と `imagine_rollout` は実装済み。学習した model の入出力と Tetris の状態表現の対応が未定 |
 | 価値・方策の学習（穴・高さ・将来 piece 列を使う） | #211（共通 Trainer） | 学習の共通の仕組みが未実装 |
 | real と imagined の費用対効果の比較実験 | 上の2つ | 比較には両方の rollout が必要 |
 | 公式 AI・Preset への接続 | #208（Game Adapter）、#205（manifest） | Tetris を Preset として選べるようにする契約が未実装 |
 
+## 動力学の口（既知シミュレータ）
+
+`simulator_dynamics` は、既知の Tetris シミュレータを `imagine_rollout` の動力学として渡す関数です（`kadoka::tetris`、`tetris_dynamics.hpp`）。学習した世界モデルと同じ口で比べられるように、基準線として使います。
+
+| 項目 | 既定値 | 根拠・退けた案 |
+| --- | --- | --- |
+| 報酬 | 消した行数（1手の `lines_cleared`） | 環境の報酬をそのまま使う。退けた案: `EvaluationWeights` の加点を報酬にする。評価式は方策側の heuristic で、環境の報酬ではないため退けた |
+| 継続確率 | 終局していなければ 1、終局したら 0 | 割引収益と λ-return は継続 0 で末端を切るため、終端を表す値として使える。退けた案: 終局に罰の報酬を与える。罰の大きさは環境の定義にないため退けた |
+| 終局後の呼び出し | 報酬 0・継続 0・盤面不変の吸収状態 | `apply_placement` は終局後に拒否するため、`imagine_rollout` が終局後も呼んでも落ちないようにした。`imagine_rollout` は継続 0 で打ち切らない（既存の契約を変えない） |
+| 合法でない手 | `apply_placement` の `std::invalid_argument` をそのまま送出 | 黙って無視すると、方策の誤りが費用や報酬に隠れるため |
+
 ## 検証
 
 - 単体テスト: `kadoka_tetris_imagination_test` が、回転と置き方の数、落下先、行消去、特徴量、7-bag の決定性、終局、拒否される手、real rollout の決定性と費用を検証します。
+- 単体テスト（動力学の口）: `test_simulator_dynamics` が、空盤面の報酬と継続、行消去の報酬、合法でない手の拒否、終局後の吸収、`imagine_rollout` への組込みを検証します。
 - 実行: `cmake --build <build> --target kadoka_tetris_imagination_test` の後、テストバイナリを実行します。
 
 ## 関連資料
