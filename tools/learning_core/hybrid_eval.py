@@ -113,7 +113,7 @@ def long_range_delta(scores_a: Mapping[str, float], scores_b: Mapping[str, float
 #   "フィールド": {
 #     "model_name": "モデルの名前（例: hihiru_hybrid_v1）",
 #     "level": "EVAL_LEVELS の一つ（raw・integrated・full）",
-#     "rating": "測定した Rating。未測定は None（仮の値を入れない）",
+#     "rating": "測定した Rating。未測定は None（仮の値を入れない）（#402）",
 #     "time_control": "持ち時間の条件。full では必須",
 #     "hardware": "計測した環境。full では必須"
 #   }
