@@ -10,7 +10,7 @@
 
 JBR（2026、arXiv:2602.06599）は、PSRO で joint trajectories を一度集め、それを複数エージェントの best-response 計算へ offline RL として再利用し、sample efficiency を上げる手法です。Kadoka では、League の対局を 1 つの学習に一度使って終わりにせず、Main・Exploiter・Specialist の response 学習で共有します。その際の分布ずれ（対局データと学習者の現在の方策のずれ）は、方式を3つ用意して比べます。
 
-実装済みなのは、対局データの共有（1局を両方の学習者へ渡す）、局面と手の支持数の数え方、探索サンプルの上限、方式ごとのデータ選択と統計です。学習器（offline RL 本体）と、方式を同条件の対局で比べる評価は、依存先が未実装のため未実装です。
+実装済みなのは、対局データの共有（1局を両方の学習者へ渡す）、局面と手の支持数の数え方、探索サンプルの上限、方式ごとのデータ選択と統計、学習者ごと・方式ごとの学習データ（JSONL、`--out-dir`）の書き出しです。学習データは学習器の入力として使えますが、学習器はまだ読みません。学習器（offline RL 本体）と、方式を同条件の対局で比べる評価は、依存先が未実装のため未実装です。
 
 ## 背景と範囲
 
@@ -29,7 +29,7 @@ Issue 本文の要求と、その実装状態です。完了条件は Issue の�
 | 分布ずれ対策として exploration-augmented を比較する                   | 一部実装（データ選択まで）              | `apply_mode`（mode=`exploration_augmented`）                                         | `test_exploration_augmented_caps_exploration_weight`                                           |
 | 分布ずれ対策として hybrid を比較する                                  | 一部実装（データ選択まで）              | `apply_mode`（mode=`hybrid`）                                                        | `test_hybrid_combines_support_and_exploration`                                                 |
 | 3方式の結果を同じ条件で比べる                                         | 未実装（依存: 学習器、評価対局）          | 比較の入口は `compare_modes`（データの統計のみ）                                                   | 統計の比較は `test_compare_modes_uses_same_pool_for_all_modes`                                       |
-| 共通データが複数の response 学習に使われる                              | 実装（データ側）、学習側は未実装           | `build_shared_pool`（1局が両方の学習者のサンプルになる）                                             | `test_one_game_is_shared_by_both_learners`                                                     |
+| 共通データが複数の response 学習に使われる                              | 実装（データ側。学習データの JSONL 書き出しまで）、学習側は未実装 | `build_shared_pool`（1局が両方の学習者のサンプルになる）                                             | `test_one_game_is_shared_by_both_learners`                                                     |
 
 ## 入力と共有の規則
 
@@ -69,12 +69,13 @@ CLI は `tools/joint_experience/joint_experience.py` です。
 python3 tools/joint_experience/joint_experience.py \
   --match <games.jsonl> <a の学習者 ID> <b の学習者 ID> \
   --learner-role <ID>=main --learner-role <ID>=exploiter \
-  [--min-support 2] [--exploration-share-cap 0.3]
+  [--min-support 2] [--exploration-share-cap 0.3] [--out-dir <DIR>]
 ```
 
 - `--match` は games.jsonl と、その対局の a・b の学習者 ID を1組として繰り返し指定します。
 - `--learner-role` は学習者の役割（`main`・`exploiter`・`specialist`）を指定します。役割のない学習者はエラーにします（推測しません）。
 - 出力は JSON です。学習者ごとに、役割と3方式の統計（League と探索の件数・重み、探索の割合、支持数で落とした件数、関わった局数）を書きます。
+- `--out-dir` を指定すると、学習者ごと・方式ごとに `learner{番号}.{方式}.jsonl` を書きます（番号は学習者 ID の昇順。ファイル名に ID を使わず、各行の `learner` に ID を書きます）。各行は1サンプルで、`mode` と `weight` を持ちます。書いたパスは出力 JSON の `written` に並びます。
 - 終了コードは、合格 0、不正な入力や設定 1、ファイルの読み込み失敗 2 です。
 
 関数の一覧は `tools/joint_experience/joint_experience.py` の宣言直前の JSON コメントを正本とします。
@@ -97,6 +98,6 @@ python3 tools/joint_experience/joint_experience.py \
 
 ## 検証
 
-- 単体テスト: `python3 -I tests/joint_experience/joint_experience_test.py`（15件。報酬、不正行の除外、手番の割り当て、定跡の探索区分、共有、3方式の選択と上限、CLI の終了コード）。
+- 単体テスト: `python3 -I tests/joint_experience/joint_experience_test.py`（18件。報酬、不正行の除外、手番の割り当て、定跡の探索区分、共有、3方式の選択と上限、学習データの書き出し、CLI の終了コード）。
 - Python の整形ツールは、リポジトリで固定されていません。
 - 完了条件: 学習器と勝率比較が入るまで、Issue #238 の完了条件は閉じません。

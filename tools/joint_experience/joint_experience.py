@@ -300,9 +300,7 @@ def apply_mode(pool, learner: str, mode: str, min_support: int = DEFAULT_MIN_SUP
 def compare_modes(pool, learners: dict, min_support: int = DEFAULT_MIN_SUPPORT, exploration_share_cap: float = DEFAULT_EXPLORATION_SHARE_CAP) -> dict:
     check_min_support(min_support)
     check_share_cap(exploration_share_cap)
-    for learner, role in learners.items():
-        if role not in ROLES:
-            raise JointExperienceError(f"学習者 {learner} の役割は {', '.join(ROLES)} のいずれかで指定してください")
+    check_learners(learners)
     counts = support_counts(pool)
     report = {}
     for learner, role in learners.items():
@@ -311,6 +309,47 @@ def compare_modes(pool, learners: dict, min_support: int = DEFAULT_MIN_SUPPORT, 
             modes[mode] = apply_mode(pool, learner, mode, min_support, exploration_share_cap, counts)["stats"]
         report[learner] = {"role": role, "modes": modes}
     return report
+
+
+# {
+#   "責務": {"write_mode_datasets": "学習者ごと・方式ごとの重み付きサンプルを JSONL に書き出し、学習器が読める入力にする"},
+#   "処理": ["設定と役割を検査する", "支持数を1回だけ数える", "学習者を ID の昇順に並べて番号を振る", "方式ごとに apply_mode し、1行1サンプルで書く"],
+#   "引数": {"pool": "共有サンプルの配列", "learners": "学習者 ID と役割の辞書", "out_dir": "出力先ディレクトリ（無ければ作る）", "min_support": "支持数の下限", "exploration_share_cap": "探索の上限"},
+#   "戻り値": {"files": "書いたファイルのパスの文字列の配列（学習者番号、方式の順）"},
+#   "エラー": {"JointExperienceError": "役割・設定が不正なとき"},
+#   "副作用": {"ファイル": "out_dir に learner{番号}.{方式}.jsonl を書く（同名は上書き）"},
+#   "補足": ["ファイル名に学習者 ID を使わない（パス区切りなどの不正文字を避けるため）。各行の learner に ID を書く", "各行は sample の項目に mode と weight を加えたもの"]
+# }
+def write_mode_datasets(pool, learners: dict, out_dir, min_support: int = DEFAULT_MIN_SUPPORT, exploration_share_cap: float = DEFAULT_EXPLORATION_SHARE_CAP) -> list:
+    check_min_support(min_support)
+    check_share_cap(exploration_share_cap)
+    check_learners(learners)
+    counts = support_counts(pool)
+    directory = Path(out_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    files = []
+    for index, learner in enumerate(sorted(learners), start=1):
+        for mode in MODES:
+            result = apply_mode(pool, learner, mode, min_support, exploration_share_cap, counts)
+            path = directory / f"learner{index}.{mode}.jsonl"
+            with path.open("w", encoding="utf-8") as handle:
+                for sample in result["samples"]:
+                    handle.write(json.dumps(dict(sample, mode=mode), ensure_ascii=False) + "\n")
+            files.append(str(path))
+    return files
+
+
+# {
+#   "責務": {"check_learners": "学習者の役割が ROLES のどれかであることを検査する"},
+#   "処理": ["各学習者の役割を ROLES と照合する"],
+#   "引数": {"learners": "学習者 ID と役割の辞書"},
+#   "戻り値": {},
+#   "エラー": {"JointExperienceError": "役割が ROLES にないとき"}
+# }
+def check_learners(learners: dict) -> None:
+    for learner, role in learners.items():
+        if role not in ROLES:
+            raise JointExperienceError(f"学習者 {learner} の役割は {', '.join(ROLES)} のいずれかで指定してください")
 
 
 # {
@@ -348,12 +387,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--learner-role", action="append", metavar="ID=ROLE", default=[], help="学習者の役割（main / exploiter / specialist）")
     parser.add_argument("--min-support", type=int, default=DEFAULT_MIN_SUPPORT, help="conservative で必要な支持数（既定 2）")
     parser.add_argument("--exploration-share-cap", type=float, default=DEFAULT_EXPLORATION_SHARE_CAP, help="探索サンプルの重みの上限（既定 0.3）")
+    parser.add_argument("--out-dir", default=None, help="学習者ごと・方式ごとの学習データ（JSONL）を書く先（省略時は書かない）")
     return parser
 
 
 # {
 #   "責務": {"main": "CLI を実行し、方式ごとの統計を JSON で標準出力に書く"},
-#   "処理": ["引数を読む", "各 games.jsonl から joint trajectory を作る", "共有サンプルを作り、compare_modes で統計を作る", "JSON を出力する"],
+#   "処理": ["引数を読む", "各 games.jsonl から joint trajectory を作る", "共有サンプルを作り、compare_modes で統計を作る", "--out-dir があれば write_mode_datasets で学習データを書く", "JSON を出力する"],
 #   "引数": {"argv": "コマンドライン引数の配列（None なら sys.argv）"},
 #   "戻り値": {"code": "終了コード（合格 0、不正な入力 1、読み込み失敗 2）"},
 #   "副作用": {"標準出力": "統計の JSON を書く"},
@@ -388,15 +428,27 @@ def main(argv: list[str] | None = None) -> int:
         if missing:
             raise JointExperienceError("役割が指定されていない学習者があります: " + ", ".join(missing))
         pool = build_shared_pool(trajectories)
-        report = compare_modes(pool, {learner: learners[learner] for learner in all_ids}, args.min_support, args.exploration_share_cap)
+        roles = {learner: learners[learner] for learner in all_ids}
+        report = compare_modes(pool, roles, args.min_support, args.exploration_share_cap)
     except JointExperienceError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_INVALID
+    written = []
+    if args.out_dir is not None:
+        try:
+            written = write_mode_datasets(pool, roles, args.out_dir, args.min_support, args.exploration_share_cap)
+        except JointExperienceError as exc:
+            print(str(exc), file=sys.stderr)
+            return EXIT_INVALID
+        except OSError as exc:
+            print(f"学習データを書けませんでした: {args.out_dir}: {exc}", file=sys.stderr)
+            return EXIT_READ_ERROR
     output = {
         "games": len(trajectories),
         "skipped": skipped_total,
         "samples": len(pool),
         "report": report,
+        "written": written,
     }
     json.dump(output, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")

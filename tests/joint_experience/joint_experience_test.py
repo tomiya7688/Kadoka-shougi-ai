@@ -266,6 +266,48 @@ class ModeTest(unittest.TestCase):
         with self.assertRaises(err):
             joint_experience.compare_modes(pool, {"A": "unknown_role"})
 
+    # {
+    #   "責務": {"test_write_mode_datasets_writes_weighted_rows_per_learner_and_mode": "方式ごとの学習データが学習者番号と方式の名前で書かれ、重みの合計が統計と一致することを検査する"},
+    #   "処理": ["一時ディレクトリへ書き出す", "学習者2人 x 方式3つ = 6ファイルを確認する", "各行の learner・mode・weight を確認する", "重みの合計を apply_mode の統計と比べる"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {}
+    # }
+    def test_write_mode_datasets_writes_weighted_rows_per_learner_and_mode(self):
+        pool = self.make_pool()
+        learners = {"A": "main", "B": "exploiter"}
+        with tempfile.TemporaryDirectory() as tmp:
+            files = joint_experience.write_mode_datasets(pool, learners, Path(tmp) / "out")
+            self.assertEqual(len(files), 6)
+            self.assertTrue(all(Path(f).exists() for f in files))
+            self.assertIn("learner1.conservative.jsonl", files[0])
+            for index, learner in enumerate(["A", "B"], start=1):
+                for mode in joint_experience.MODES:
+                    path = Path(tmp) / "out" / f"learner{index}.{mode}.jsonl"
+                    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+                    expected = joint_experience.apply_mode(pool, learner, mode)
+                    self.assertEqual(len(rows), len(expected["samples"]))
+                    self.assertTrue(all(r["learner"] == learner and r["mode"] == mode for r in rows))
+                    total = sum(r["weight"] for r in rows)
+                    self.assertAlmostEqual(total, expected["stats"]["league_weight"] + expected["stats"]["exploration_weight"])
+
+    # {
+    #   "責務": {"test_write_mode_datasets_rejects_invalid_settings": "書き出しで役割・設定が不正なとき、ファイルを作らずにエラーにすることを検査する"},
+    #   "処理": ["未知の役割を渡す", "支持数 0 を渡す", "JointExperienceError が出ることを確認する"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {}
+    # }
+    def test_write_mode_datasets_rejects_invalid_settings(self):
+        pool = self.make_pool()
+        err = joint_experience.JointExperienceError
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(err):
+                joint_experience.write_mode_datasets(pool, {"A": "unknown_role"}, Path(tmp) / "x")
+            with self.assertRaises(err):
+                joint_experience.write_mode_datasets(pool, {"A": "main"}, Path(tmp) / "y", min_support=0)
+            self.assertFalse((Path(tmp) / "x").exists())
+
 
 class CliTest(unittest.TestCase):
     # {
@@ -318,6 +360,31 @@ class CliTest(unittest.TestCase):
             missing = Path(tmp) / "none.jsonl"
             code, _, _ = run_cli(["--match", str(missing), "A", "B", "--learner-role", "A=main", "--learner-role", "B=main"])
         self.assertEqual(code, joint_experience.EXIT_READ_ERROR)
+
+    # {
+    #   "責務": {"test_cli_out_dir_writes_datasets": "--out-dir を指定すると、学習データのファイルを書き、written にそのパスを出すことを検査する"},
+    #   "処理": ["一時ディレクトリに games.jsonl を作る", "--out-dir つきで CLI を実行する", "終了コード 0、written の件数 6、ファイルの存在を確認する"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {}
+    # }
+    def test_cli_out_dir_writes_datasets(self):
+        rows = [make_row(["7g7f"]), make_row(["7g7f", "3c3d"], opening=["2g2f"], result="b_win")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "games.jsonl"
+            path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+            out_dir = Path(tmp) / "datasets"
+            code, out, err = run_cli([
+                "--match", str(path), "A", "B",
+                "--learner-role", "A=main",
+                "--learner-role", "B=exploiter",
+                "--out-dir", str(out_dir),
+            ])
+            written = json.loads(out)["written"]
+            exists = [Path(p).exists() for p in written]
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(written), 6)
+        self.assertTrue(all(exists))
 
 
 if __name__ == "__main__":
