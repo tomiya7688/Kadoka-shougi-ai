@@ -83,7 +83,7 @@
 
 ## 未実装（依存先）
 
-- Raw / Integrated への接続（仕様不足）: manifest の作成は実装済みです。ただし model と checkpoint の id と version の付け方（命名規則）と、manifest の `package_version` の決め方は、設計書に定義がありません。この v1 では呼び出し側が値を渡し、契約は空でないことだけを検査します。命名規則は [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) 側で決めるまで保留します。
+- Raw / Integrated への接続（仕様不足）: manifest の作成は実装済みです。ただし model と checkpoint の id と version の付け方（命名規則）と、manifest の `package_version` の決め方は、設計書に定義がありません。この v1 では呼び出し側が値を渡し、契約は空でないことだけを検査します。命名規則の既定値は [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の「学習器由来の参照の既定値」に定めました（#211。理由と退けた案も同じ節にあります）。
 - manifest の config の key（`trainer_family`、`feature_count`、`learning_rate`、`seed`、`trainer_config_hash`、`dataset_version`）は v1 の仮決めです（#211）。Issue 本文に指定がないため、変更するときは本書と tests/trainer_manifest_test.cpp を更新します。
 - 重み付き学習: `source_strength` と `confidence` を損失の重みに使う学習器は未実装です（依存: 系統ごとの学習器の Issue）。`LinearSgdTrainer` は重みを使いません。
 - 系統ごとの学習器: TD、Policy、Value、Offline RL、Distillation などの更新式は未実装です（依存: それぞれの学習の Issue）。
