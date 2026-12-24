@@ -57,4 +57,53 @@ std::vector<CandidatePosition> rank_candidates(std::span<const CandidatePosition
 } */
 std::vector<CandidatePosition> select_top_k(std::span<const CandidatePosition> candidates, std::size_t k);
 
+/* {
+  "責務": {"RelabelSource": "硬いデータへ入れる前の再評価（relabel）の評価元を表す"},
+  "値": {"none": "再評価していない", "search": "探索による再評価", "strong_ensemble": "強いアンサンブルによる再評価"}
+} */
+enum class RelabelSource {
+    none,
+    search,
+    strong_ensemble,
+};
+
+/* {
+  "責務": {"GenerationVerdict": "生成局面1件の検証結果（到達可能性・合法性・妥当性・再評価の有無）を表す"},
+  "フィールド": {
+    "position_id": "生成局面の識別子（空不可）",
+    "reachable": "ルール上到達可能か（検証器が判定した結果）",
+    "legal": "合法な局面か（検証器が判定した結果）",
+    "realistic": "妥当な局面か（検証器が判定した結果）",
+    "relabel": "探索または強いアンサンブルによる再評価の評価元"
+  },
+  "補足": {"検証器": "各真偽値は呼び出し側が与える。合法性判定の実装は Core 側の依存で未実装"}
+} */
+struct GenerationVerdict {
+    std::string position_id;
+    bool reachable = false;
+    bool legal = false;
+    bool realistic = false;
+    RelabelSource relabel = RelabelSource::none;
+};
+
+/* {
+  "責務": {"AdmissionDecision": "硬いデータセットへの採用可否と、その理由を表す"},
+  "フィールド": {"admitted": "採用するなら真", "reason": "判定理由（採用時は admitted、不採用時は最初に満たさなかった条件）"}
+} */
+struct AdmissionDecision {
+    bool admitted = false;
+    std::string reason;
+};
+
+/* {
+  "責務": {"decide_hard_dataset_admission": "生成局面を硬いデータセットへ入れてよいかを、検証結果から判定する"},
+  "処理": ["識別子が空でないか検査する", "到達可能・合法・妥当の順に真か確かめ、偽なら不採用の理由を返す", "再評価の評価元が none なら不採用の理由を返す", "すべて満たせば採用する"],
+  "引数": {"verdict": "生成局面の検証結果"},
+  "戻り値": {"decision": "採用可否と理由"},
+  "副作用": {},
+  "エラー": {"invalid_argument": "識別子が空の場合"},
+  "補足": {"採用条件": "到達可能・合法・妥当の3つをすべて満たし、探索または強いアンサンブルで再評価済みであること。閾値は使わない"}
+} */
+AdmissionDecision decide_hard_dataset_admission(const GenerationVerdict& verdict);
+
 } // namespace kadoka::adversarial

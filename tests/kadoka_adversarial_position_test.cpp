@@ -11,8 +11,11 @@ namespace {
 
 using kadoka::adversarial::aggregate_losses;
 using kadoka::adversarial::CandidatePosition;
+using kadoka::adversarial::decide_hard_dataset_admission;
+using kadoka::adversarial::GenerationVerdict;
 using kadoka::adversarial::LossSample;
 using kadoka::adversarial::rank_candidates;
+using kadoka::adversarial::RelabelSource;
 using kadoka::adversarial::select_top_k;
 
 /* {
@@ -131,6 +134,41 @@ void test_select_top_k() {
     expect_invalid("empty id in select", [] { select_top_k(std::vector<CandidatePosition>{candidate("", 1.0)}, 1); });
 }
 
+/* {
+  "責務": {"test_hard_dataset_admission": "硬いデータセットへの採用判定が、3つの検証と再評価の条件を正しく扱うことを確認する"},
+  "処理": ["全条件を満たす局面は採用されることを確認する", "到達不可・非合法・非妥当・未再評価をそれぞれ不採用にし理由を確認する", "探索と強いアンサンブルの再評価は採用の根拠になることを確認する", "空の識別子を拒否することを確認する"],
+  "引数": {},
+  "戻り値": {},
+  "エラー": {"runtime_error": "期待と異なる判定になった場合"}
+} */
+void test_hard_dataset_admission() {
+    const auto verdict = [](const bool reachable, const bool legal, const bool realistic, const RelabelSource relabel) {
+        return GenerationVerdict{"p", reachable, legal, realistic, relabel};
+    };
+
+    const auto ok = decide_hard_dataset_admission(verdict(true, true, true, RelabelSource::search));
+    require(ok.admitted && ok.reason == "admitted", "admission: 全条件を満たせば採用であるべき");
+    require(decide_hard_dataset_admission(verdict(true, true, true, RelabelSource::strong_ensemble)).admitted,
+            "admission: 強いアンサンブルの再評価も採用の根拠であるべき");
+
+    const auto unreachable = decide_hard_dataset_admission(verdict(false, true, true, RelabelSource::search));
+    require(!unreachable.admitted && unreachable.reason == "not reachable", "admission: 到達不可は不採用であるべき");
+    const auto illegal = decide_hard_dataset_admission(verdict(true, false, true, RelabelSource::search));
+    require(!illegal.admitted && illegal.reason == "not legal", "admission: 非合法は不採用であるべき");
+    const auto unrealistic = decide_hard_dataset_admission(verdict(true, true, false, RelabelSource::search));
+    require(!unrealistic.admitted && unrealistic.reason == "not realistic", "admission: 非妥当は不採用であるべき");
+    const auto unlabeled = decide_hard_dataset_admission(verdict(true, true, true, RelabelSource::none));
+    require(!unlabeled.admitted && unlabeled.reason == "not relabeled", "admission: 未再評価は不採用であるべき");
+
+    // 最初に満たさない条件を理由にする（複数満たさない場合は到達可能性が優先）
+    require(decide_hard_dataset_admission(verdict(false, false, false, RelabelSource::none)).reason == "not reachable",
+            "admission: 複数の条件を満たさない時は到達可能性を理由にすべき");
+
+    expect_invalid("empty id in admission", [] {
+        decide_hard_dataset_admission(GenerationVerdict{"", true, true, true, RelabelSource::search});
+    });
+}
+
 } // namespace
 
 int main() {
@@ -138,6 +176,7 @@ int main() {
         test_aggregate();
         test_rank();
         test_select_top_k();
+        test_hard_dataset_admission();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_adversarial_position_test: " << error.what() << '\n';
         return 1;

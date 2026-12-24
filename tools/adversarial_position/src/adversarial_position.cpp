@@ -133,4 +133,31 @@ std::vector<CandidatePosition> select_top_k(const std::span<const CandidatePosit
     return selected;
 }
 
+/* {
+  "責務": {"decide_hard_dataset_admission": "生成局面を硬いデータセットへ入れてよいかを、検証結果から判定する"},
+  "処理": ["識別子が空でないか検査する", "到達可能・合法・妥当の順に真か確かめ、偽なら不採用の理由を返す", "再評価の評価元が none なら不採用の理由を返す", "すべて満たせば採用する"],
+  "引数": {"verdict": "生成局面の検証結果"},
+  "戻り値": {"decision": "採用可否と理由"},
+  "副作用": {},
+  "エラー": {"invalid_argument": "識別子が空の場合"}
+} */
+AdmissionDecision decide_hard_dataset_admission(const GenerationVerdict& verdict) {
+    // 1: 識別子が空の局面は採用の判定対象にしない
+    require_id(verdict.position_id);
+
+    // 2: 到達可能・合法・妥当の順に確かめ、最初に満たさない条件を理由にする
+    if (!verdict.reachable)
+        return AdmissionDecision{false, "not reachable"};
+    if (!verdict.legal)
+        return AdmissionDecision{false, "not legal"};
+    if (!verdict.realistic)
+        return AdmissionDecision{false, "not realistic"};
+
+    // 3: 探索または強いアンサンブルによる再評価がなければ採用しない
+    if (verdict.relabel == RelabelSource::none)
+        return AdmissionDecision{false, "not relabeled"};
+
+    return AdmissionDecision{true, "admitted"};
+}
+
 } // namespace kadoka::adversarial
