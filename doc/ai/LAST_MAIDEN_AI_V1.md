@@ -44,13 +44,25 @@
 | --- | --- |
 | COLONIZED | 自己生成があり、割当件数が `colonized_threshold`（既定 5）以上 |
 | DISCOVERED | 自己生成だけがある |
-| VIRGIN | 根拠が未観測。または局面は観測済みで件数 0、子局面も観測済み |
-| DEEP_VIRGIN | 局面は観測済みで件数 0、子局面が未観測 |
+| VIRGIN | 根拠が未観測。または UnplayedCandidate（exact 根拠で件数 0 かつ局面の合計が `unplayed_min_samples` 以上（既定 20。仮の値 #350）、子局面も観測済み） |
+| DEEP_VIRGIN | UnplayedCandidate のうち、子局面が未観測 |
 | COMMON / UNCOMMON / RARE | 確率が 0.2 以上 / 0.02 以上 / 未満 |
 
 DEAD_END と GOLDEN_NOVELTY は品質の判定が要るため、分類（Classification）で扱います。
 
-根手の辺の状態は `summarize_coverage` で状態ごとの件数に集約します（#350）。頻度表の全局面は `summarize_table_coverage` で走査し、局面数・標本不足の局面数・観測された辺数・1件の辺数・自己生成だけの辺数を数えます。未観測の合法手の件数は Core の合法手列挙が要るため未実装です（依存: 合法手付きの全局面走査）。
+標本が `unplayed_min_samples` 未満の局面の件数 0 は VIRGIN にせず、確率の分類（UNCOMMON・RARE）に回します。件数 0 だけで判定すると、標本が少ない局面の 0 を未観測と区別できないためです。
+
+`is_unplayed_candidate` は、局面の合計が標本数の下限以上で、着手の件数（割当と自己生成の和）が 0 の時に UnplayedCandidate と判定します。合法手であることは呼び出し側が保証します。
+
+根手の辺の状態は `summarize_coverage` で状態ごとの件数に集約します（#350）。頻度表の観測部分は `summarize_table_coverage` で数えます（局面数・標本不足の局面数・観測された辺数・1件の辺数・自己生成だけの辺数）。
+
+頻度表の全局面は `summarize_full_coverage` で走査し、観測部分に加えて次を数えます。
+
+- 表の局面の合法手の総数（`legal_moves`）と、表に無い合法手（`unobserved_legal_moves`）。
+- UnplayedCandidate の総数（`unplayed_candidates`）。
+- 表に観測されたが合法手に無い着手（`mismatched_moves`。0 が正常）。
+
+合法手は `legal_move_keys` が Core の `generate_legal_moves` で列挙します。局面キーに手数 1 を足して SFEN を復元します。表に現れない局面の合法手は数えません。
 
 ## 品質の床（QualityFloor）
 
@@ -69,7 +81,13 @@ DEAD_END と GOLDEN_NOVELTY は品質の判定が要るため、分類（Classif
 1. 床を通る手を残します。
 2. 残りの最大勝率を求めます。勝率は `1 / (1 + exp(-cp / 600))` の近似です。
 3. `Pwin(a) >= max Pwin - epsilon_win` の手を候補集合 C とします。
-4. C の中で希少度が最大の手を選びます。同点は勝率が高い手、さらに `seed` 付きのハッシュが小さい手です。
+4. C の中で希少度が最大の手を選びます。同点は次の順で決めます。
+
+1. `novelty_amplification`（自分の希少度・相手応手の期待希少度・未踏の割合の和）が大きい手。相手まで未知へ引き込む手を優先します（#350）。
+2. 勝率が高い手。
+3. `seed` 付きのハッシュが小さい手。
+
+比較用の規則（Pure/Reference）は、従来どおり勝率と seed の順で同点を決めます。
 
 床を通る手が無い時は、評価の最大の手を返します。評価が無ければ合法手の先頭を返します。
 
@@ -132,16 +150,16 @@ DownstreamNovelty は `(上限 - horizon) / 上限` です。相手応手の期�
 | --- | --- | --- |
 | Rarity Score | 達成 | `estimate_rarity`。テストあり |
 | exact/context/global frequency | 一部 | exact と context を実装。global は `global_move_frequency` で割当表の中の出現割合として実装（選択には未使用）。割当外の棋譜源による global は未実装（依存: 割当外の棋譜源は使わない方針。通常の dataset 割当に従う） |
-| Coverage Map | 一部 | 辺ごとの状態分類 `classify_coverage`。根手の件数集約 `summarize_coverage` は達成。頻度表全体の観測部分の集計 `summarize_table_coverage` は達成。未観測の合法手を含む全局面の地図は未実装（依存: Core の合法手列挙を使う全局面走査） |
+| Coverage Map | 達成 | 辺ごとの状態分類 `classify_coverage`。根手の件数集約 `summarize_coverage`。頻度表の観測部分 `summarize_table_coverage`。未観測の合法手を含む全局面 `summarize_full_coverage`（合法手は Core の `legal_move_keys`）。テストあり |
 | QualityFloor | 達成 | `passes_quality_floor`。テストあり |
-| Virgin edge detection | 達成 | VIRGIN と DEEP_VIRGIN。解析経由のテストあり |
+| Virgin edge detection | 達成 | 完全な Virgin（UnplayedCandidate。exact 文脈の標本が 20 件以上で件数 0）。VIRGIN と DEEP_VIRGIN。解析経由のテストあり（#350） |
 | rarity decay with DB growth | 達成 | 件数が増えると希少度が下がることをテストで確認 |
 | self-generated frequency handling | 達成 | 自己生成を頻度に入れ、credit を初期数回に限る |
 | Golden Novelty classifier | 達成 | `classify_candidate` |
 | DEAD_END classifier | 達成 | 床を通らない希少手。DB からは消さない（台帳の永続化は呼び出し側） |
 | DownstreamNovelty | 達成 | `walk_novelty`。解析経由のテストあり |
 | Novelty Horizon | 達成 | 同上 |
-| opponent novelty amplification | 一部 | 相手応手の期待希少度と、増幅の式 `novelty_amplification`（own + opp + downstream）は達成。選択への統合と効果の検証は未実装（依存: 対局評価） |
+| opponent novelty amplification | 一部 | 相手応手の期待希少度と、増幅の式 `novelty_amplification`（own + opp + downstream）は達成。`select_rare_strong` の希少度の同点処理へ統合（主指標は希少度のまま）。効果の対局評価は未実装（依存: 対局評価） |
 | anti-rarity exploiter | 一部 | 最善応手を想定する minimax は達成。独立した exploiter 対局は未実装（依存: 対局評価） |
 | reanalysis pipeline | 一部 | 固定深さの再解析は達成。多予算・自己対局拡張は未実装（依存: 対局評価、Core 探索の多予算化） |
 | INDEX/RandomAvoid comparative benchmark | 未達 | #346（INDEX）と #207（RandomAvoid）の実装がリポジトリに無いため比較できない |
@@ -151,13 +169,17 @@ DownstreamNovelty は `(上限 - horizon) / 上限` です。相手応手の期�
 
 ## 退けた案
 
+- 件数 0 だけで UnplayedCandidate と判定する案。標本が少ない局面の 0 は、未観測と区別できないので退けました。標本数の下限を置きます。
+- 全リーグ DB の件数を参照して未踏を判定する案。データ境界（#345、#346 との差）に反するので退けました。
 - 全リーグ DB の頻度を使う案。#345・#346 との差を出すため、データ境界に反するので退けました。
 - 希少手を床の外からも選ぶ案。勝率の第一性を崩すので退けました。
 - 千日手を探索木の内部まで扱う案。根手だけで十分な検証のため、今回は見送りました。
 
 ## 既定値（#350）
 
-すべての閾値と係数は #350 の既定値です。`rarity` の平滑化・閾値、`discovery_bonus`、`preset` の許容幅と床、`kWinScaleCp`（600）、`golden` の下限 0.5、`reanalysis_depth`（2）、`default_node_limit`（200000）、`horizon_max_plies`（16）が該当します。実測後に、同一条件の未学習評価で見直します。
+すべての閾値と係数は #350 の既定値です。`rarity` の平滑化・閾値、`discovery_bonus`、`preset` の許容幅と床、`kWinScaleCp`（600）、`golden` の下限 0.5、`reanalysis_depth`（2）、`default_node_limit`（200000）、`horizon_max_plies`（16）が該当します。
+
+UnplayedCandidate の標本数の下限 `unplayed_min_samples` は 20 です（仮の値 #350）。実測後に、同一条件の未学習評価で見直します。
 
 ## 関連
 

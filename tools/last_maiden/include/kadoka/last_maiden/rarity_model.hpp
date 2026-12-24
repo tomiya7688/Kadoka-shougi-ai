@@ -22,7 +22,8 @@ namespace kadoka::shogi::last_maiden {
     "discovery_credit_limit": "自己生成の回数がこの値以下の間だけ発見 credit を与える（既定値 #350）",
     "discovery_bonus": "発見 credit の加点。希少度と同じ単位（既定値 #350）",
     "common_probability": "確率がこの値以上なら COMMON（既定値 #350）",
-    "rare_probability": "確率がこの値未満なら RARE（既定値 #350）"
+    "rare_probability": "確率がこの値未満なら RARE（既定値 #350）",
+    "unplayed_min_samples": "exact 文脈の観測件数がこの値以上の時だけ、件数 0 の合法手を UnplayedCandidate（VIRGIN・DEEP_VIRGIN）とする（仮の値 #350）"
   },
   "補足": ["リーグ全件の棋譜は参照しない。入力は割当済みの FrequencyTable だけ（#350 データ境界）"]
 }
@@ -36,6 +37,7 @@ struct RarityConfig {
     double discovery_bonus{1.0};
     double common_probability{0.2};
     double rare_probability{0.02};
+    std::uint64_t unplayed_min_samples{20}; // 仮の値 #350（exact 文脈の標本数の下限。UnplayedCandidate の判定に使う）
 };
 
 /*
@@ -274,6 +276,30 @@ struct RarityEstimate {
 
 /*
 {
+  "責務": { "is_unplayed_candidate": "exact 文脈で件数 0 の合法手を UnplayedCandidate（完全な Virgin）と判定する（#350）" },
+  "処理": [
+    "局面の合計が 0 なら false（標本が無い局面は exact ではない）",
+    "局面の合計が unplayed_min_samples 未満なら false（仮の値 #350）",
+    "着手の割当件数と自己生成件数の和が 0 なら true、それ以外は false"
+  ],
+  "引数": {
+    "table": "割当データの頻度表",
+    "config": "閾値（unplayed_min_samples を使う）",
+    "position_key": "局面キー",
+    "move_key": "着手キー（呼び出し側が合法手だと保証する）"
+  },
+  "戻り値": { "unplayed": "UnplayedCandidate なら true" },
+  "補足": [
+    "件数 0 だけでは判定しない。標本が少ない局面の 0 は未観測と区別できないため（退けた案）",
+    "リーグ全件の棋譜は参照しない（#350 データ境界）"
+  ]
+}
+*/
+[[nodiscard]] bool is_unplayed_candidate(const FrequencyTable& table, const RarityConfig& config,
+                                         std::string_view position_key, std::string_view move_key);
+
+/*
+{
   "責務": { "GlobalFrequency": "表全体での着手の出現割合を保持する（global 頻度。割当データの中だけで数える）" },
   "フィールド": {
     "count": "全局面での着手件数（割当と自己生成の和）",
@@ -325,7 +351,7 @@ enum class CoverageState : std::uint8_t {
   "処理": [
     "自己生成があり割当の件数が colonized_threshold 以上なら COLONIZED",
     "自己生成だけがあれば DISCOVERED",
-    "局面の標本があり件数が 0 なら、子局面が未観測なら DEEP_VIRGIN、それ以外は VIRGIN",
+    "exact 根拠で件数が 0 かつ局面の合計が unplayed_min_samples 以上（UnplayedCandidate。#350）なら、子局面が未観測なら DEEP_VIRGIN、それ以外は VIRGIN",
     "根拠が未観測なら VIRGIN",
     "確率が common_probability 以上なら COMMON、rare_probability 以上なら UNCOMMON、未満なら RARE"
   ],
@@ -387,5 +413,71 @@ struct TableCoverage {
 }
 */
 [[nodiscard]] TableCoverage summarize_table_coverage(const FrequencyTable& table, const RarityConfig& config);
+
+/*
+{
+  "責務": { "LegalMoveLister": "局面キーから合法手の USI 一覧を返す関数の型。Core に依らない集計のために差し替えられる（#350）" },
+  "引数": { "position_key": "局面キー（SFEN の先頭3欄）" },
+  "戻り値": { "moves": "合法手の着手キー（USI）の一覧。重複しない" }
+}
+*/
+using LegalMoveLister = std::function<std::vector<std::string>(std::string_view position_key)>;
+
+/*
+{
+  "責務": { "legal_move_keys": "局面キーから合法手を Core で列挙し、USI の一覧を返す（#350 Coverage Map の合法手）" },
+  "処理": [
+    "局面キーに手数 1 を足して SFEN を作り Position を復元する",
+    "generate_legal_moves で合法手を列挙し、move_to_usi で文字列にする"
+  ],
+  "引数": { "position_key": "局面キー（SFEN の先頭3欄）" },
+  "戻り値": { "moves": "合法手の USI 一覧" },
+  "エラー": { "std::invalid_argument": "局面キーの SFEN が不正な時（Position::from_sfen の例外をそのまま送る）" },
+  "補足": ["終局の局面でも合法手を返す（終局判定は行わない）"]
+}
+*/
+[[nodiscard]] std::vector<std::string> legal_move_keys(std::string_view position_key);
+
+/*
+{
+  "責務": { "FullCoverage": "頻度表の全局面について、観測と未観測の合法手を数えた地図（#350 Coverage Map の全局面）" },
+  "フィールド": {
+    "observed": "観測部分（summarize_table_coverage の結果）",
+    "legal_moves": "表の局面の合法手の総数",
+    "unobserved_legal_moves": "表の局面で、表に無い合法手の総数（未観測の合法手）",
+    "unplayed_candidates": "UnplayedCandidate の総数（exact 文脈の標本が足り、件数 0 の合法手）",
+    "mismatched_moves": "表に観測されたが合法手に無い着手の数。0 が正常（表と Core の食い違いの検出）"
+  },
+  "補足": ["表に現れない局面の合法手は数えない（局面の列挙は表の局面だけ）", "リーグ全件の棋譜は参照しない（#350 データ境界）"]
+}
+*/
+struct FullCoverage {
+    TableCoverage observed;
+    std::size_t legal_moves{0};
+    std::size_t unobserved_legal_moves{0};
+    std::size_t unplayed_candidates{0};
+    std::size_t mismatched_moves{0};
+};
+
+/*
+{
+  "責務": { "summarize_full_coverage": "頻度表の全局面を走査し、合法手と未観測の合法手を数える（#350 Coverage Map の全局面）" },
+  "処理": [
+    "summarize_table_coverage で観測部分を求める",
+    "表の各局面について list_legal で合法手を得る",
+    "観測された着手のうち合法手に無いものを mismatched_moves に数える",
+    "合法手のうち表に無いものを unobserved_legal_moves に数え、is_unplayed_candidate なら unplayed_candidates にも数える"
+  ],
+  "引数": {
+    "table": "割当データの頻度表",
+    "config": "閾値",
+    "list_legal": "局面キーから合法手の USI 一覧を得る関数（既定は legal_move_keys）"
+  },
+  "戻り値": { "coverage": "全局面の集計。空の表なら全て 0" },
+  "補足": ["計算量は表の局面数と合法手数に比例する。Core の合法手列挙を使うため大きな表では時間がかかる"]
+}
+*/
+[[nodiscard]] FullCoverage summarize_full_coverage(const FrequencyTable& table, const RarityConfig& config,
+                                                   const LegalMoveLister& list_legal = legal_move_keys);
 
 } // namespace kadoka::shogi::last_maiden

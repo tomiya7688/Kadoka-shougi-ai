@@ -50,9 +50,10 @@ double candidate_win_probability(const Candidate& candidate) {
 
 /*
 {
-  "責務": { "argmax_by": "候補の添字の中から主指標が最大のものを選ぶ（同点は勝率、さらに seed 付きハッシュ）" },
+  "責務": { "argmax_by": "候補の添字の中から主指標が最大のものを選ぶ（同点は必要に応じて新規性、勝率、さらに seed 付きハッシュ）" },
   "処理": [
     "主指標が大きい手を優先する",
+    "同じで novelty_tie が真なら、opponent 新規性を含む amplification（novelty_amplification）が大きい手を優先する（#350）",
     "同じなら勝率が高い手を優先する",
     "それでも同じなら tie_hash が小さい手を優先する"
   ],
@@ -60,14 +61,15 @@ double candidate_win_probability(const Candidate& candidate) {
     "candidates": "根手の候補",
     "pool": "対象の添字",
     "primary": "主指標を返す関数（大きいほど良い）",
-    "seed": "同点の決定に使う乱数の種"
+    "seed": "同点の決定に使う乱数の種",
+    "novelty_tie": "主指標の同点を新規性で決めるかどうか（既定は偽。比較用の規則は偽のまま）"
   },
   "戻り値": { "index": "選んだ添字。対象が空なら空" }
 }
 */
 template <typename Primary>
 std::optional<std::size_t> argmax_by(const std::vector<Candidate>& candidates, const std::vector<std::size_t>& pool,
-                                     Primary primary, std::uint64_t seed) {
+                                     Primary primary, std::uint64_t seed, bool novelty_tie = false) {
     std::optional<std::size_t> best;
     for (const std::size_t index : pool) {
         if (!best) {
@@ -83,6 +85,16 @@ std::optional<std::size_t> argmax_by(const std::vector<Candidate>& candidates, c
                 best = index;
             }
             continue;
+        }
+        if (novelty_tie) {
+            const double lhs_novelty = novelty_amplification(current);
+            const double rhs_novelty = novelty_amplification(incumbent);
+            if (lhs_novelty != rhs_novelty) {
+                if (lhs_novelty > rhs_novelty) {
+                    best = index;
+                }
+                continue;
+            }
         }
         const double lhs_win = candidate_win_probability(current);
         const double rhs_win = candidate_win_probability(incumbent);
@@ -351,7 +363,7 @@ double golden_novelty_score(const Candidate& candidate, int best_cp, const Prese
   "処理": [
     "評価済みの最善評価値を求め、床を通る候補だけを残す",
     "残りの候補の最大勝率から epsilon_win 以内の手を C とする",
-    "C の中で rarity 最大の手を選ぶ。同点は勝率、さらに seed 付きハッシュの小さい手"
+    "C の中で rarity 最大の手を選ぶ。同点は novelty_amplification（相手の新規性を含む。#350）、勝率、さらに seed 付きハッシュの小さい手"
   ],
   "引数": { "candidates": "根手の候補", "preset": "preset", "seed": "同点の決定に使う乱数の種" },
   "戻り値": { "index": "選んだ添字。床を通る手が無ければ空" }
@@ -362,7 +374,7 @@ std::optional<std::size_t> select_rare_strong(const std::vector<Candidate>& cand
     const PresetParams params = preset_params(preset);
     const std::vector<std::size_t> pool = floor_indices(candidates, params);
     const std::vector<std::size_t> set = candidate_set(candidates, pool, params);
-    return argmax_by(candidates, set, [](const Candidate& candidate) { return candidate.rarity; }, seed);
+    return argmax_by(candidates, set, [](const Candidate& candidate) { return candidate.rarity; }, seed, true);
 }
 
 /*

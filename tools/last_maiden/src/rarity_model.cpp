@@ -1,8 +1,14 @@
 #include "kadoka/last_maiden/rarity_model.hpp"
 
+#include "kadoka/movegen.hpp"
+#include "kadoka/position.hpp"
+#include "kadoka/usi.hpp"
+
 #include <cmath>
 #include <cstdio>
+#include <set>
 #include <stdexcept>
+#include <string>
 
 namespace kadoka::shogi::last_maiden {
 
@@ -382,16 +388,43 @@ bool discovery_eligible(std::uint64_t self_count, const RarityConfig& config) {
 
 /*
 {
+  "責務": { "is_unplayed_candidate": "exact 文脈で件数 0 の合法手を UnplayedCandidate（完全な Virgin）と判定する（#350）" },
+  "処理": [
+    "局面の合計が 0、または unplayed_min_samples 未満なら false",
+    "着手の割当件数と自己生成件数の和が 0 なら true"
+  ],
+  "引数": {
+    "table": "割当データの頻度表",
+    "config": "閾値",
+    "position_key": "局面キー",
+    "move_key": "着手キー"
+  },
+  "戻り値": { "unplayed": "UnplayedCandidate なら true" },
+  "補足": ["件数 0 だけの判定や全リーグ DB の参照は行わない（退けた案）"]
+}
+*/
+bool is_unplayed_candidate(const FrequencyTable& table, const RarityConfig& config, std::string_view position_key,
+                           std::string_view move_key) {
+    const std::uint64_t total = table.position_total(position_key);
+    if (total == 0 || total < config.unplayed_min_samples) {
+        return false;
+    }
+    return table.move_count(position_key, move_key) + table.self_count(position_key, move_key) == 0;
+}
+
+/*
+{
   "責務": { "classify_coverage": "希少度の推定と子局面の標本から被覆状態を決める" },
   "処理": [
     "自己生成があり割当件数が colonized_threshold 以上なら COLONIZED",
     "自己生成だけなら DISCOVERED",
     "根拠が未観測なら VIRGIN",
-    "局面の標本があり件数が 0 なら、子が未観測なら DEEP_VIRGIN、それ以外は VIRGIN",
+    "exact 根拠で件数 0 かつ局面の合計が unplayed_min_samples 以上なら、子が未観測なら DEEP_VIRGIN、それ以外は VIRGIN（#350）",
     "確率で COMMON・UNCOMMON・RARE を決める"
   ],
   "引数": { "estimate": "希少度の推定", "child_unobserved": "着手後の局面が未観測か", "config": "閾値" },
-  "戻り値": { "state": "被覆状態" }
+  "戻り値": { "state": "被覆状態" },
+  "補足": ["標本が少ない局面の件数 0 は VIRGIN にしない。確率の分類に回す（完全な Virgin の判定。#350）"]
 }
 */
 CoverageState classify_coverage(const RarityEstimate& estimate, bool child_unobserved, const RarityConfig& config) {
@@ -404,7 +437,7 @@ CoverageState classify_coverage(const RarityEstimate& estimate, bool child_unobs
     if (estimate.basis == Basis::Unobserved) {
         return CoverageState::Virgin;
     }
-    if (estimate.basis == Basis::Exact && estimate.count == 0) {
+    if (estimate.basis == Basis::Exact && estimate.count == 0 && estimate.total >= config.unplayed_min_samples) {
         return child_unobserved ? CoverageState::DeepVirgin : CoverageState::Virgin;
     }
     if (estimate.probability >= config.common_probability) {
@@ -474,6 +507,78 @@ TableCoverage summarize_table_coverage(const FrequencyTable& table, const Rarity
             }
             if (count.assigned == 0 && count.self > 0) {
                 ++coverage.self_only_edges;
+            }
+        }
+    }
+    return coverage;
+}
+
+/*
+{
+  "責務": { "legal_move_keys": "局面キーから合法手を Core で列挙し、USI の一覧を返す（#350 Coverage Map の合法手）" },
+  "処理": [
+    "局面キーに手数 1 を足して SFEN を作り、Position を復元する",
+    "generate_legal_moves で合法手を列挙し、move_to_usi で文字列にする"
+  ],
+  "引数": { "position_key": "局面キー（SFEN の先頭3欄）" },
+  "戻り値": { "moves": "合法手の USI 一覧" },
+  "エラー": { "std::invalid_argument": "局面キーの SFEN が不正な時（Position::from_sfen の例外をそのまま送る）" },
+  "補足": ["終局の局面でも合法手を返す（終局判定は行わない）"]
+}
+*/
+std::vector<std::string> legal_move_keys(std::string_view position_key) {
+    // 手数は局面キーに含まれないため、合法手の生成に影響しない値 1 を足す。
+    const Position position = Position::from_sfen(std::string(position_key) + " 1");
+    std::vector<std::string> moves;
+    for (const Move& move : generate_legal_moves(position)) {
+        moves.push_back(move_to_usi(move));
+    }
+    return moves;
+}
+
+/*
+{
+  "責務": { "summarize_full_coverage": "頻度表の全局面を走査し、合法手と未観測の合法手を数える（#350 Coverage Map の全局面）" },
+  "処理": [
+    "summarize_table_coverage で観測部分を求める",
+    "表の各局面について list_legal で合法手を得る",
+    "観測された着手のうち合法手に無いものを mismatched_moves に数える",
+    "合法手のうち表に無いものを unobserved_legal_moves に数え、is_unplayed_candidate なら unplayed_candidates にも数える"
+  ],
+  "引数": {
+    "table": "割当データの頻度表",
+    "config": "閾値",
+    "list_legal": "局面キーから合法手の USI 一覧を得る関数"
+  },
+  "戻り値": { "coverage": "全局面の集計。空の表なら全て 0" },
+  "補足": ["表に現れない局面の合法手は数えない"]
+}
+*/
+FullCoverage summarize_full_coverage(const FrequencyTable& table, const RarityConfig& config,
+                                     const LegalMoveLister& list_legal) {
+    FullCoverage coverage;
+    coverage.observed = summarize_table_coverage(table, config);
+    for (const std::string& position_key : table.position_keys()) {
+        const std::vector<std::string> legal_list = list_legal(position_key);
+        const std::set<std::string> legal(legal_list.begin(), legal_list.end());
+        coverage.legal_moves += legal.size();
+
+        const auto* moves = table.moves_at(position_key);
+        std::set<std::string> observed;
+        if (moves != nullptr) {
+            for (const auto& entry : *moves) {
+                observed.insert(entry.first);
+                if (legal.count(entry.first) == 0) {
+                    ++coverage.mismatched_moves;
+                }
+            }
+        }
+        for (const std::string& move_key : legal) {
+            if (observed.count(move_key) == 0) {
+                ++coverage.unobserved_legal_moves;
+                if (is_unplayed_candidate(table, config, position_key, move_key)) {
+                    ++coverage.unplayed_candidates;
+                }
             }
         }
     }

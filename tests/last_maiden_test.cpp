@@ -15,6 +15,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -166,7 +167,7 @@ void test_self_generated() {
 void test_coverage_states() {
     FrequencyTable table;
     const RarityConfig config;
-    table.observe_assigned("P", "a", "move:1", 10);
+    table.observe_assigned("P", "a", "move:1", 20); // 仮の値 #350（UnplayedCandidate の標本数）
     const RarityEstimate unseen = estimate_rarity(table, config, "P", "z", "move:1", 5);
     expect(classify_coverage(unseen, false, config) == CoverageState::Virgin, "unseen edge in known position");
     expect(classify_coverage(unseen, true, config) == CoverageState::DeepVirgin, "unseen child makes deep virgin");
@@ -393,6 +394,8 @@ void test_engine_novelty_fields() {
     auto table = std::make_shared<FrequencyTable>();
     table->observe_assigned(position_key_of(start), move_to_usi(known), "move:1", 5);
     table->observe_assigned(position_key_of(start), move_to_usi(legal.back()), "move:1", 1);
+    table->observe_assigned(position_key_of(start), move_to_usi(legal[2]), "move:1",
+                            14); // 仮の値 #350（標本数 20 を満たす）
 
     LastMaidenEngine engine(LastMaidenOptions{}, table);
     const std::vector<RootAnalysis> roots = engine.analyze(start, SearchLimits{}, {}).roots;
@@ -558,6 +561,117 @@ void test_table_coverage() {
     expect(empty.positions == 0 && empty.edges == 0 && empty.sparse_positions == 0, "empty table must give zeros");
 }
 
+// {
+//   責務: [test_unplayed_candidate: exact 文脈の標本が標本数の下限以上の時だけ件数 0 の合法手を UnplayedCandidate と判定することを確かめる（#350）],
+//   処理: [標本 19 では判定しない] [標本 20 で判定する] [指された手・自己生成の手・標本の無い局面は判定しない],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証失敗で runtime_error]
+// }
+void test_unplayed_candidate() {
+    FrequencyTable table;
+    const RarityConfig config;
+    table.observe_assigned("P", "a", "move:1", 19);
+    expect(!is_unplayed_candidate(table, config, "P", "z"), "19 samples is below the floor (#350)");
+    const RarityEstimate below = estimate_rarity(table, config, "P", "z", "move:1", 5);
+    expect(classify_coverage(below, false, config) != CoverageState::Virgin, "below the floor must not be virgin");
+
+    table.observe_assigned("P", "a", "move:1");
+    expect(is_unplayed_candidate(table, config, "P", "z"), "20 samples with zero count is unplayed (#350)");
+    expect(!is_unplayed_candidate(table, config, "P", "a"), "played move is not unplayed");
+    expect(!is_unplayed_candidate(table, config, "Q", "z"), "empty position is not exact");
+
+    table.observe_self("P", "y", "move:1");
+    expect(!is_unplayed_candidate(table, config, "P", "y"), "self-generated move is played");
+}
+
+// {
+//   責務: [test_full_coverage: 表の全局面で合法手と未観測の合法手、UnplayedCandidate、不整合の着手を数えることを確かめる（#350）],
+//   処理: [固定の合法手一覧を返す関数で集計する] [空の表で 0 になることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証失敗で runtime_error]
+// }
+void test_full_coverage() {
+    FrequencyTable table;
+    const RarityConfig config;
+    table.observe_assigned("P", "a", "move:1", 19);
+    table.observe_assigned("P", "q", "move:1");
+    table.observe_assigned("Q", "x", "move:1");
+    const LegalMoveLister lister = [](std::string_view key) -> std::vector<std::string> {
+        if (key == "P") {
+            return {"a", "b", "c", "d"};
+        }
+        if (key == "Q") {
+            return {"x", "y"};
+        }
+        return {};
+    };
+
+    const FullCoverage coverage = summarize_full_coverage(table, config, lister);
+    expect(coverage.observed.positions == 2, "full coverage must count observed positions");
+    expect(coverage.legal_moves == 6, "legal moves must be summed over observed positions");
+    expect(coverage.unobserved_legal_moves == 4, "unobserved legal moves are b, c, d and y");
+    expect(coverage.unplayed_candidates == 3, "only exact position P (20 samples) gives unplayed candidates");
+    expect(coverage.mismatched_moves == 1, "a move that is not legal must be counted as mismatch");
+
+    const FullCoverage empty = summarize_full_coverage(FrequencyTable{}, config, lister);
+    expect(empty.legal_moves == 0 && empty.unobserved_legal_moves == 0 && empty.unplayed_candidates == 0,
+           "empty table must give zeros");
+    expect(empty.mismatched_moves == 0, "empty table must have no mismatch");
+}
+
+// {
+//   責務: [test_legal_move_keys: Core の合法手列挙で全局面の未観測の合法手を数えることを確かめる（#350）],
+//   処理: [平手の合法手数を Core と比べる] [1手だけ 20 件観測し、残りが未観測の合法手として数えられることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証失敗で runtime_error]
+// }
+void test_legal_move_keys() {
+    const Position start = Position::startpos();
+    const std::vector<std::string> keys = legal_move_keys(position_key_of(start));
+    expect(keys.size() == generate_legal_moves(start).size(), "legal move keys must match the core count");
+
+    FrequencyTable table;
+    table.observe_assigned(position_key_of(start), keys.front(), "move:1", 20);
+    const FullCoverage coverage = summarize_full_coverage(table, RarityConfig{});
+    expect(coverage.legal_moves == keys.size(), "legal moves of the observed start position");
+    expect(coverage.unobserved_legal_moves == keys.size() - 1, "all other legal moves are unobserved");
+    expect(coverage.unplayed_candidates == keys.size() - 1, "20 samples make the unobserved moves unplayed");
+    expect(coverage.mismatched_moves == 0, "core legal moves must contain the observed move");
+}
+
+// {
+//   責務: [test_novelty_tie: 希少度が同点の時、相手の新規性を含む amplification が大きい手を選ぶことを確かめる（#350）],
+//   処理: [希少度と勝率が同じ2手を両方の並びで選ぶ] [希少度が大きい手は新規性に関係なく選ばれることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証失敗で runtime_error]
+// }
+void test_novelty_tie() {
+    Candidate low = make_candidate("a", 0, 2.0, 0.1, 0.0);
+    low.opponent_response_rarity = 0.1;
+    Candidate high = make_candidate("b", 0, 2.0, 0.1, 0.0);
+    high.opponent_response_rarity = 1.0;
+    const std::vector<Candidate> forward{low, high};
+    const std::vector<Candidate> backward{high, low};
+    expect(select_rare_strong(forward, Preset::Rare, 1) == std::optional<std::size_t>(1),
+           "tie must prefer larger novelty amplification");
+    expect(select_rare_strong(backward, Preset::Rare, 1) == std::optional<std::size_t>(0),
+           "tie must not depend on candidate order");
+
+    Candidate rarer = make_candidate("c", 0, 2.5, 0.1, 0.0);
+    rarer.opponent_response_rarity = 0.0;
+    const std::vector<Candidate> with_rarer{low, high, rarer};
+    expect(select_rare_strong(with_rarer, Preset::Rare, 1) == std::optional<std::size_t>(2),
+           "rarity must stay the primary key");
+}
+
 } // namespace
 
 int main() {
@@ -578,6 +692,10 @@ int main() {
         test_novelty_and_coverage_summary();
         test_global_frequency();
         test_table_coverage();
+        test_unplayed_candidate();
+        test_full_coverage();
+        test_legal_move_keys();
+        test_novelty_tie();
     } catch (const std::exception& error) {
         std::cerr << "last_maiden_test failed: " << error.what() << '\n';
         return 1;

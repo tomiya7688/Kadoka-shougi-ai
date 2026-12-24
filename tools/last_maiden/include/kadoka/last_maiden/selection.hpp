@@ -186,7 +186,7 @@ struct Candidate {
   "処理": [
     "評価済みの最善評価値を求め、床を通る候補だけを残す",
     "残りの候補の最大勝率から epsilon_win 以内の手を C とする",
-    "C の中で rarity 最大の手を選ぶ。同点は勝率が高い手、さらに seed 付きハッシュの小さい手"
+    "C の中で rarity 最大の手を選ぶ。同点は novelty_amplification（相手の新規性を含む。#350）が大きい手、次に勝率が高い手、さらに seed 付きハッシュの小さい手"
   ],
   "引数": {
     "candidates": "根手の候補",
@@ -275,7 +275,7 @@ struct CoverageSummary {
   ],
   "引数": { "candidate": "候補" },
   "戻り値": { "amplification": "0 以上の指標。単位は希少度と同じ（自然対数）" },
-  "補足": ["選択には使わない。効果は対局評価で検証する（未実装。依存: 対局評価）"]
+  "補足": ["select_rare_strong の希少度の同点処理（novelty_tie）にだけ使う。主指標は希少度のまま（#350）。効果の対局評価は未実装（依存: 対局評価）"]
 }
 */
 [[nodiscard]] double novelty_amplification(const Candidate& candidate);
