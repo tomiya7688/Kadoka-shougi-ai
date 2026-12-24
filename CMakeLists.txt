@@ -364,6 +364,10 @@ add_library(kadoka_shogi_latent_jepa_provenance tools/latent_jepa/src/jepa_prove
 target_link_libraries(kadoka_shogi_latent_jepa_provenance PUBLIC kadoka_shogi_latent_jepa kadoka_shogi_dataset_transformer)
 target_include_directories(kadoka_shogi_latent_jepa_provenance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
 
+# { 責務: [kadoka_shogi_latent_jepa_root_choice: JEPA型予測の探索で使う根手の選択（平均最大・合法fallback）と停止判定（ノード数・時間・取消）を純粋関数で提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_latent_jepa_root_choice tools/latent_jepa/src/jepa_root_choice.cpp)
+target_include_directories(kadoka_shogi_latent_jepa_root_choice PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -482,6 +486,11 @@ if(BUILD_TESTING)
   add_executable(latent_jepa_provenance_test tests/latent_jepa_provenance_test.cpp)
   target_link_libraries(latent_jepa_provenance_test PRIVATE kadoka_shogi_latent_jepa_provenance)
   add_test(NAME latent_jepa_provenance_test COMMAND latent_jepa_provenance_test)
+
+  # { 責務: [latent_jepa_root_choice_test: 根手の選択（平均最大・同点・合法fallback・不正入力）と探索の停止判定（取消・ノード数・時間）を検証する], 依存: [kadoka_shogi_latent_jepa_root_choice] }
+  add_executable(latent_jepa_root_choice_test tests/latent_jepa_root_choice_test.cpp)
+  target_link_libraries(latent_jepa_root_choice_test PRIVATE kadoka_shogi_latent_jepa_root_choice)
+  add_test(NAME latent_jepa_root_choice_test COMMAND latent_jepa_root_choice_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
