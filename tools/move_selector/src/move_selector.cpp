@@ -1,142 +1,148 @@
-#include "kadoka/selector/move_selector.hpp"
+#include "kadoka/move_selector/move_selector.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
-#include <unordered_map>
-#include <unordered_set>
+#include <utility>
 #include <vector>
 
-namespace kadoka::shogi::selector {
+namespace kadoka::move_selector {
 namespace {
 
-struct LegalScore {
-    std::string move;
-    double score;
-};
-
-std::vector<LegalScore> legal_scores(const SelectionRequest& request) {
-    std::unordered_set<std::string_view> legal;
-    legal.reserve(request.legal_moves.size());
-    for (const std::string& move : request.legal_moves) {
-        if (!move.empty()) legal.insert(move);
+// {
+//   責務: [valid_candidates: 有限のスコアを持つ候補だけを、元の順序を保って取り出す],
+//   処理: [1: 非有限のスコアを除外する] [2: 残りを元の順序で並べる],
+//   引数: [candidates: スコア付きの候補手],
+//   戻り値: [valid: 有効な候補の列],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::vector<ScoredMove> valid_candidates(std::span<const ScoredMove> candidates) {
+    std::vector<ScoredMove> valid;
+    valid.reserve(candidates.size());
+    for (const auto& candidate : candidates) {
+        // NaNと無限大は比較が成り立たないため、候補から外す。
+        if (std::isfinite(candidate.score))
+            valid.push_back(candidate);
     }
-
-    std::unordered_map<std::string, double> best_score;
-    for (const ScoredMove& candidate : request.scored_moves) {
-        if (candidate.usi.empty() || !std::isfinite(candidate.score)
-            || !legal.contains(candidate.usi)) {
-            continue;
-        }
-        auto [entry, inserted] = best_score.emplace(candidate.usi, candidate.score);
-        if (!inserted && candidate.score > entry->second) {
-            entry->second = candidate.score;
-        }
-    }
-
-    std::vector<LegalScore> result;
-    result.reserve(best_score.size());
-    for (auto& [move, score] : best_score) {
-        result.push_back(LegalScore{std::move(move), score});
-    }
-    std::sort(result.begin(), result.end(), [](const auto& lhs, const auto& rhs) {
-        if (lhs.score != rhs.score) return lhs.score > rhs.score;
-        return lhs.move < rhs.move;
-    });
-    return result;
+    return valid;
 }
 
-MoveSelection fallback(const SelectionRequest& request) {
-    if (request.fallback_move.has_value() && !request.fallback_move->empty()) {
-        const auto match = std::find(
-            request.legal_moves.begin(),
-            request.legal_moves.end(),
-            *request.fallback_move
-        );
-        if (match != request.legal_moves.end()) {
-            return MoveSelection{*match, true};
-        }
-    }
-    for (const std::string& move : request.legal_moves) {
-        if (!move.empty()) return MoveSelection{move, true};
-    }
-    return {};
-}
-
-std::uint64_t next_random(std::uint64_t& state) noexcept {
-    state += 0x9e3779b97f4a7c15ULL;
-    std::uint64_t value = state;
-    value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
-    return value ^ (value >> 31);
-}
-
-MoveSelection choose_random(
-    const std::vector<LegalScore>& candidates,
-    std::uint64_t& state) {
-    if (candidates.empty()) return {};
-    std::size_t index = 0;
-    if (candidates.size() > 1) {
-        const std::uint64_t bound = static_cast<std::uint64_t>(candidates.size());
-        const std::uint64_t threshold = -bound % bound;
-        std::uint64_t value = 0;
-        do {
-            value = next_random(state);
-        } while (value < threshold);
-        index = static_cast<std::size_t>(value % bound);
-    }
-    return MoveSelection{candidates[index].move, false};
+// {
+//   責務: [sort_descending: 有効な候補をスコア降順に並べる（同点は元の順序を保つ）],
+//   処理: [1: 安定ソートでスコア降順にする],
+//   引数: [candidates: 並べ替える候補の列]（参照で直接並べ替える）,
+//   戻り値: [],
+//   副作用: [candidatesの順序が変わる],
+//   エラー: [なし]
+// }
+void sort_descending(std::vector<ScoredMove>& candidates) {
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const ScoredMove& lhs, const ScoredMove& rhs) { return lhs.score > rhs.score; });
 }
 
 } // namespace
 
-std::string_view ArgmaxSelector::id() const noexcept {
-    return "kadoka.selector.argmax.v1";
+std::string ArgmaxSelector::name() const {
+    return "argmax";
 }
 
-MoveSelection ArgmaxSelector::select(const SelectionRequest& request) {
-    const std::vector<LegalScore> candidates = legal_scores(request);
-    if (candidates.empty()) return fallback(request);
-    return MoveSelection{candidates.front().move, false};
-}
-
-TopKSelector::TopKSelector(std::size_t k, std::uint64_t seed)
-    : k_(k), state_(seed) {
-    if (k_ == 0) throw std::invalid_argument("top-k must be greater than zero");
-}
-
-std::string_view TopKSelector::id() const noexcept {
-    return "kadoka.selector.top_k.v1";
-}
-
-MoveSelection TopKSelector::select(const SelectionRequest& request) {
-    std::vector<LegalScore> candidates = legal_scores(request);
-    if (candidates.empty()) return fallback(request);
-    if (candidates.size() > k_) candidates.resize(k_);
-    return choose_random(candidates, state_);
-}
-
-ThresholdSelector::ThresholdSelector(double threshold, std::uint64_t seed)
-    : threshold_(threshold), state_(seed) {
-    if (!std::isfinite(threshold_)) {
-        throw std::invalid_argument("threshold must be finite");
+std::optional<Move> ArgmaxSelector::select(std::span<const ScoredMove> candidates) {
+    // 最高点を更新するときだけ採用するので、同点は先に並んだ手が残る。
+    std::optional<ScoredMove> best;
+    for (const auto& candidate : candidates) {
+        if (!std::isfinite(candidate.score))
+            continue;
+        if (!best || candidate.score > best->score)
+            best = candidate;
     }
+    if (!best)
+        return std::nullopt;
+    return best->move;
 }
 
-std::string_view ThresholdSelector::id() const noexcept {
-    return "kadoka.selector.threshold.v1";
+TopKSelector::TopKSelector(const std::size_t k, const std::uint64_t seed) : k_(k), rng_(seed) {
+    if (k == 0)
+        throw std::invalid_argument("TopKSelector requires k >= 1");
 }
 
-MoveSelection ThresholdSelector::select(const SelectionRequest& request) {
-    std::vector<LegalScore> candidates = legal_scores(request);
-    candidates.erase(
-        std::remove_if(candidates.begin(), candidates.end(), [this](const auto& item) {
-            return item.score < threshold_;
-        }),
-        candidates.end()
-    );
-    if (candidates.empty()) return fallback(request);
-    return choose_random(candidates, state_);
+std::string TopKSelector::name() const {
+    return "top_k";
 }
 
-} // namespace kadoka::shogi::selector
+std::optional<Move> TopKSelector::select(std::span<const ScoredMove> candidates) {
+    auto valid = valid_candidates(candidates);
+    if (valid.empty())
+        return std::nullopt;
+    sort_descending(valid);
+
+    // 候補がk未満なら全部を抽選の対象にする。
+    const std::size_t pool_size = std::min(k_, valid.size());
+    // std::uniform_int_distribution は実装ごとに結果が変わるため使わず、
+    // 64bit乱数の剰余で引く。k が小さい場合の偏りは無視できる程度で、結果は処理系に依存しない。
+    const auto draw = static_cast<std::size_t>(rng_() % pool_size);
+    return valid[draw].move;
+}
+
+NearBestRandomizer::NearBestRandomizer(const double threshold, const double rate, const std::uint64_t seed)
+    : threshold_(threshold), rate_(rate), rng_(seed) {
+    if (!std::isfinite(threshold) || threshold < 0.0)
+        throw std::invalid_argument("NearBestRandomizer threshold must be finite and non-negative");
+    if (!std::isfinite(rate) || rate < 0.0 || rate > 1.0)
+        throw std::invalid_argument("NearBestRandomizer rate must be finite and within [0, 1]");
+}
+
+std::string NearBestRandomizer::name() const {
+    return "near_best_randomizer";
+}
+
+std::optional<Move> NearBestRandomizer::select(std::span<const ScoredMove> candidates) {
+    const auto valid = valid_candidates(candidates);
+    if (valid.empty())
+        return std::nullopt;
+
+    double best_score = valid.front().score;
+    for (const auto& candidate : valid)
+        best_score = std::max(best_score, candidate.score);
+
+    // 閾値内の候補を元の順のまま集める。
+    std::vector<Move> near;
+    for (const auto& candidate : valid) {
+        if (candidate.score >= best_score - threshold_)
+            near.push_back(candidate.move);
+    }
+    // 近似候補が1手だけなら明確差なので、乱数を使わず唯一の手を返す（明確差では不発）。
+    if (near.size() == 1)
+        return near.front();
+    // 最高点の手（同点なら先の手）。
+    const auto best_move = std::find_if(valid.begin(), valid.end(), [best_score](const ScoredMove& c) {
+                               return c.score == best_score;
+                           })->move;
+    // 散らす確率が0なら乱数を消費せず最高点を返す（zero mode）。
+    if (rate_ == 0.0)
+        return best_move;
+
+    // 確率の判定と抽選は、標準ライブラリの分布を使わず64bit乱数から直接作る（処理系に依存しないため）。
+    const double roll = static_cast<double>(rng_() >> 11) * 0x1.0p-53;
+    if (roll >= rate_)
+        return best_move;
+    return near[static_cast<std::size_t>(rng_() % near.size())];
+}
+
+FallbackSelector::FallbackSelector(std::unique_ptr<MoveSelector> primary, std::unique_ptr<MoveSelector> fallback)
+    : primary_(std::move(primary)), fallback_(std::move(fallback)) {
+    if (!primary_ || !fallback_)
+        throw std::invalid_argument("FallbackSelector requires both primary and fallback selectors");
+}
+
+std::string FallbackSelector::name() const {
+    return primary_->name() + "+fallback(" + fallback_->name() + ")";
+}
+
+std::optional<Move> FallbackSelector::select(std::span<const ScoredMove> candidates) {
+    if (auto move = primary_->select(candidates))
+        return move;
+    return fallback_->select(candidates);
+}
+
+} // namespace kadoka::move_selector

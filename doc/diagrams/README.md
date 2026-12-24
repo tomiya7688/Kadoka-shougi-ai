@@ -1,5 +1,9 @@
-# Diagrams
+# 図表
 
-Store architecture diagrams, dependency maps, state-machine diagrams, benchmark tables, and other visual design material in this directory.
+- 状態: 現行
+- 目的: 設計を図で示す資料の置き場所と、図の形式の方針を示します。
+- 最終確認日: 2026-12-05
 
-Prefer text-based source formats that can be reviewed in Git when practical. If a rendered image is committed, keep the editable source beside it when possible.
+この場所には、アーキテクチャ図、依存関係図、状態遷移図、ベンチマーク表など、設計を図で示す資料を置きます。
+
+図は、Gitで差分を確認できるテキスト形式（Mermaid、PlantUML、SVG など）を優先します。描画済みの画像をコミットする場合は、編集可能な元ファイルを同じ場所に置きます。

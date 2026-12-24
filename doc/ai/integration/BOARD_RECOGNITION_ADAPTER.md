@@ -1,5 +1,9 @@
 # Board Recognition Adapter
 
+- 状態: v1 仕様
+- 最終確認日: 2026-12-05
+- 行数の理由: 1つの機能の仕様と検証項目を1文書にまとめているため。分割は内容の移動が大きく、別作業とします。
+
 ## 目的
 
 AI PackageがKadoka ShougiのPlayer JSONだけでなく、他の将棋ソフトの
