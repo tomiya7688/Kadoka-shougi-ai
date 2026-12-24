@@ -14,7 +14,11 @@ namespace {
 
 using kadoka::world_model::ActionValue;
 using kadoka::world_model::plan_lookahead;
+using kadoka::world_model::plan_within_budget;
+using kadoka::world_model::PlanningBudget;
 using kadoka::world_model::PlanningRequest;
+using kadoka::world_model::select_best_index;
+using kadoka::world_model::StopReason;
 using kadoka::world_model::TransitionResult;
 
 // 失敗した検査の回数。0 なら全部成功
@@ -218,6 +222,131 @@ void test_overflow_rejection() {
                                      "overflowing planning result is rejected");
 }
 
+/*
+{
+  "責務": { "test_terminal_stops_lookahead": "遷移が終局を示すとき、その先の期待値を 0 として model を再び呼ばないことを確かめる" },
+  "処理": [
+    "どの遷移も終局を返すモデルで depth 3 を実行し、値が即時報酬と一致することを検査する",
+    "終局の後に呼ばれたら失敗するよう、呼び出し回数を数える"
+  ]
+}
+*/
+void test_terminal_stops_lookahead() {
+    int calls = 0;
+    const auto terminal = [&calls](const std::vector<double>&, std::uint32_t action) {
+        ++calls;
+        return TransitionResult{{0.0}, static_cast<double>(action), true};
+    };
+    const auto values = plan_lookahead(terminal, make_request({0.0}, {2, 5}, 3));
+    check(values.size() == 2 && near(values[0].value, 2.0) && near(values[1].value, 5.0),
+          "terminal transition returns only its immediate reward");
+    check(calls == 2, "terminal transition does not call model for the successor");
+}
+
+/*
+{
+  "責務": { "test_select_best_index": "最大値の添字を選び、同点では先頭を、空や非有限値では例外を返すことを確かめる" },
+  "処理": [
+    "値 {0.5, 0.9, 0.9, 0.1} で添字 1 を返す（同点は先頭）",
+    "空の並びは invalid_argument、NaN を含む並びは runtime_error で拒否する"
+  ]
+}
+*/
+void test_select_best_index() {
+    const std::vector<ActionValue> tied{{10, 0.5}, {11, 0.9}, {12, 0.9}, {13, 0.1}};
+    check(select_best_index(tied) == 1, "tie is resolved to the first best candidate");
+    expect_throw<std::invalid_argument>([] { return select_best_index({}); }, "empty values are rejected");
+    expect_throw<std::runtime_error>(
+        [] { return select_best_index({ActionValue{0, std::numeric_limits<double>::quiet_NaN()}}); },
+        "non-finite value is rejected");
+}
+
+/*
+{
+  "責務": { "test_budget_outcomes": "予算の上限で完了した根候補だけが残り、停止理由と呼び出し回数が正しいことを確かめる" },
+  "処理": [
+    "toy_model の depth 2 は根候補 1 つあたり model を 3 回呼ぶ。上限 6 なら全候補が完了する",
+    "上限 3 なら最初の候補だけ完了し、2 つめは途中で kBudgetExhausted になる",
+    "上限 2 なら完了した候補が無く、着手は無い",
+    "深さ 0 は上限 0 でも完了する"
+  ]
+}
+*/
+void test_budget_outcomes() {
+    const auto model = toy_model();
+    const auto no_cancel = kadoka::world_model::CancelFn{};
+
+    const auto full = plan_within_budget(model, make_request({0.0}, {0, 1}, 2), PlanningBudget{6, 7, "v1"}, no_cancel);
+    check(full.stop_reason == StopReason::kCompleted && full.values.size() == 2,
+          "full budget completes all candidates");
+    check(full.model_calls == 6 && full.seed == 7 && full.version == "v1", "trace keeps calls, seed and version");
+    check(full.has_choice && full.chosen.action == 1 && near(full.chosen.value, 2.5),
+          "best completed candidate is chosen");
+
+    const auto partial =
+        plan_within_budget(model, make_request({0.0}, {0, 1}, 2), PlanningBudget{3, 0, "v1"}, no_cancel);
+    check(partial.stop_reason == StopReason::kBudgetExhausted, "budget of 3 stops with kBudgetExhausted");
+    check(partial.values.size() == 1 && partial.values[0].action == 0 && near(partial.values[0].value, 1.5),
+          "only the completed first candidate remains");
+    check(partial.has_choice && partial.chosen.action == 0 && partial.model_calls == 3,
+          "choice comes from completed candidates");
+
+    const auto none = plan_within_budget(model, make_request({0.0}, {0, 1}, 2), PlanningBudget{2, 0, "v1"}, no_cancel);
+    check(none.stop_reason == StopReason::kBudgetExhausted && none.values.empty() && !none.has_choice,
+          "budget of 2 completes no candidate and makes no choice");
+    check(none.model_calls == 2, "budget of 2 uses exactly 2 model calls");
+
+    const auto depth_zero =
+        plan_within_budget(model, make_request({0.0}, {1, 0}, 0), PlanningBudget{0, 0, "v1"}, no_cancel);
+    check(depth_zero.stop_reason == StopReason::kCompleted && depth_zero.values.size() == 2 &&
+              depth_zero.model_calls == 0,
+          "depth 0 completes without model calls even with budget 0");
+}
+
+/*
+{
+  "責務": { "test_cancel_outcomes": "取消の確認が真を返した時点で止まり、完了した候補だけが残ることを確かめる" },
+  "処理": [
+    "取消の確認を呼ぶ回数を数え、5 回目から真を返す（候補 0 の確認 4 回ののち、候補 1 の開始で止まる）",
+    "最初から真を返す取消では、候補が 1 つも完了しない"
+  ]
+}
+*/
+void test_cancel_outcomes() {
+    const auto model = toy_model();
+    int queries = 0;
+    const kadoka::world_model::CancelFn after_five = [&queries] { return ++queries >= 5; };
+    const auto stopped =
+        plan_within_budget(model, make_request({0.0}, {0, 1}, 2), PlanningBudget{100, 0, "v1"}, after_five);
+    check(stopped.stop_reason == StopReason::kCancelled, "cancel request stops with kCancelled");
+    check(stopped.values.size() == 1 && stopped.values[0].action == 0 && near(stopped.values[0].value, 1.5),
+          "cancel keeps only the candidate completed before the request");
+    check(stopped.model_calls == 3, "cancel stops before the next model call");
+
+    const kadoka::world_model::CancelFn always = [] { return true; };
+    const auto immediate =
+        plan_within_budget(model, make_request({0.0}, {0, 1}, 2), PlanningBudget{100, 0, "v1"}, always);
+    check(immediate.stop_reason == StopReason::kCancelled && immediate.values.empty() && !immediate.has_choice,
+          "immediate cancel completes no candidate");
+}
+
+/*
+{
+  "責務": { "test_budget_input_rejection": "予算つき先読みの version が空または空白だけの時に拒否することを確かめる" },
+  "処理": ["空の version と空白だけの version を invalid_argument で拒否する"]
+}
+*/
+void test_budget_input_rejection() {
+    const auto model = toy_model();
+    const auto no_cancel = kadoka::world_model::CancelFn{};
+    expect_throw<std::invalid_argument>(
+        [&] { return plan_within_budget(model, make_request({0.0}, {0}, 1), PlanningBudget{5, 0, ""}, no_cancel); },
+        "empty budget version is rejected");
+    expect_throw<std::invalid_argument>(
+        [&] { return plan_within_budget(model, make_request({0.0}, {0}, 1), PlanningBudget{5, 0, " \t"}, no_cancel); },
+        "blank budget version is rejected");
+}
+
 } // namespace
 
 /*
@@ -233,6 +362,11 @@ int main() {
     test_input_rejection();
     test_model_output_rejection();
     test_overflow_rejection();
+    test_terminal_stops_lookahead();
+    test_select_best_index();
+    test_budget_outcomes();
+    test_cancel_outcomes();
+    test_budget_input_rejection();
     if (failures != 0) {
         std::cerr << failures << " world model planning check(s) failed\n";
         return EXIT_FAILURE;
