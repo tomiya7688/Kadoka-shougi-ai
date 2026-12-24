@@ -1,0 +1,124 @@
+"""魔女ヒヒル（Issue #402）の融合モデルの単体テスト。
+
+形状・価値の範囲・mode ごとの層の有無・局所と全体の到達範囲・設定値の検査を確かめる。
+"""
+
+import sys
+import unittest
+from pathlib import Path
+
+import torch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+from learning_core.hybrid_models import HybridSpec, build_hybrid, count_parameters  # noqa: E402
+
+IN_SHAPE = (6, 9, 9)
+POLICY_DIM = 10
+
+
+def _small(**kwargs) -> HybridSpec:
+    # テストを速くするための小さな設定。既定値は本体の HybridSpec 側
+    base = dict(in_shape=IN_SHAPE, policy_dim=POLICY_DIM, cnn_blocks=2, dim=16, attn_layers=1, heads=2)
+    base.update(kwargs)
+    return HybridSpec(**base)
+
+
+class HybridModelShapeTest(unittest.TestCase):
+    # {"責務": {"test_shapes_for_all_combinations": "全ての mode・融合・文脈・位置符号で出力の形と価値の範囲を確かめる"}, "処理": ["組み合わせごとにモデルを作る", "方策の形・価値の形・WDL の確率の和を確かめる"], "引数": {}, "戻り値": []}
+    def test_shapes_for_all_combinations(self):
+        x = torch.randn(3, IN_SHAPE[0] * 81)
+        for mode in ("hybrid", "cnn_only", "attention_only"):
+            for fusion in ("sequential", "residual"):
+                for context in ("none", "global_token"):
+                    for pos in ("learned", "file_rank", "none"):
+                        with self.subTest(mode=mode, fusion=fusion, context=context, pos=pos):
+                            model = build_hybrid(_small(mode=mode, fusion=fusion, context=context, pos=pos)).eval()
+                            logits, value = model(x)
+                            self.assertEqual(tuple(logits.shape), (3, POLICY_DIM))
+                            self.assertEqual(tuple(value.shape), (3,))
+                            self.assertTrue(bool(((value >= -1) & (value <= 1)).all()))
+                            _, wdl_logits = model.forward_wdl(x)
+                            self.assertEqual(tuple(wdl_logits.shape), (3, 3))
+                            probs = torch.softmax(wdl_logits, dim=1)
+                            self.assertTrue(torch.allclose(probs.sum(dim=1), torch.ones(3), atol=1e-5))
+                            self.assertTrue(torch.allclose(value, probs[:, 0] - probs[:, 2], atol=1e-6))
+
+    # {"責務": {"test_token_count_and_global_token": "文脈トークンが先頭に 1 つ付き、cnn_only では付かないことを確かめる"}, "処理": ["global_token の hybrid と cnn_only でトークン数を比べる"], "引数": {}, "戻り値": []}
+    def test_token_count_and_global_token(self):
+        x = torch.randn(2, IN_SHAPE[0] * 81)
+        with_global = build_hybrid(_small(context="global_token")).eval()
+        self.assertEqual(tuple(with_global.forward_tokens(x).shape), (2, 82, 16))
+        no_global = build_hybrid(_small(context="none")).eval()
+        self.assertEqual(tuple(no_global.forward_tokens(x).shape), (2, 81, 16))
+        cnn_only = build_hybrid(_small(mode="cnn_only", context="global_token")).eval()
+        self.assertIsNone(cnn_only.global_token)
+        self.assertEqual(tuple(cnn_only.forward_tokens(x).shape), (2, 81, 16))
+
+
+class HybridModelStructureTest(unittest.TestCase):
+    # {"責務": {"test_mode_selects_layers": "mode に応じて CNN・埋め込み・エンコーダの有無が変わることを確かめる"}, "処理": ["mode ごとに属性の有無を見る", "attn_layers の数だけエンコーダ層があるか見る"], "引数": {}, "戻り値": []}
+    def test_mode_selects_layers(self):
+        hybrid = build_hybrid(_small(mode="hybrid"))
+        self.assertIsNotNone(hybrid.cnn)
+        self.assertIsNone(hybrid.embed)
+        self.assertEqual(len(hybrid.encoder.layers), 1)
+        cnn_only = build_hybrid(_small(mode="cnn_only"))
+        self.assertIsNotNone(cnn_only.cnn)
+        self.assertIsNone(cnn_only.encoder)
+        attn_only = build_hybrid(_small(mode="attention_only"))
+        self.assertIsNone(attn_only.cnn)
+        self.assertIsNotNone(attn_only.embed)
+        self.assertEqual(len(attn_only.encoder.layers), 1)
+
+    # {"責務": {"test_local_only_cannot_reach_far_square": "CNN のみは受容野の外の升の入力が別の升のトークンに届かず、Attention 融合は届くことを確かめる"}, "処理": ["評価モードで遠い升（8,8）の入力に対する近い升（0,0）のトークンの勾配を求める", "cnn_only の勾配が 0、hybrid の勾配が 0 でないことを比べる"], "引数": {}, "戻り値": []}
+    def test_local_only_cannot_reach_far_square(self):
+        # cnn_blocks=1 の受容野は半径 3 なので、距離 8 の升には届かない
+        x = torch.randn(1, IN_SHAPE[0] * 81, requires_grad=True)
+        far_index = [c * 81 + 80 for c in range(IN_SHAPE[0])]
+
+        def grad_to_far(model):
+            model.eval()
+            x.grad = None
+            tokens = model.forward_tokens(x)
+            # 文脈トークンが無い設定なので先頭が升 0（(0,0)）
+            tokens[0, 0].sum().backward()
+            return x.grad[0, far_index].abs().sum().item()
+
+        torch.manual_seed(0)
+        cnn_only_grad = grad_to_far(build_hybrid(_small(mode="cnn_only", cnn_blocks=1)))
+        torch.manual_seed(0)
+        hybrid_grad = grad_to_far(build_hybrid(_small(mode="hybrid", cnn_blocks=1)))
+        self.assertEqual(cnn_only_grad, 0.0)
+        self.assertGreater(hybrid_grad, 0.0)
+
+    # {"責務": {"test_default_spec_values": "既定値が Issue #402 の初期値（D=192・Attention 2 層・CNN 4 ブロック）であることを確かめる"}, "処理": ["既定の HybridSpec を作る", "既定の構造を作ってパラメータ数が正であることを見る"], "引数": {}, "戻り値": []}
+    def test_default_spec_values(self):
+        spec = HybridSpec(in_shape=IN_SHAPE, policy_dim=POLICY_DIM)
+        self.assertEqual((spec.cnn_blocks, spec.dim, spec.attn_layers, spec.heads), (4, 192, 2, 4))
+        self.assertGreater(count_parameters(build_hybrid(spec)), 0)
+        self.assertEqual(spec.to_dict()["in_shape"], list(IN_SHAPE))
+
+
+class HybridSpecValidationTest(unittest.TestCase):
+    # {"責務": {"test_rejects_invalid_spec": "盤の大きさ・列挙外の値・heads で割り切れない dim を拒否することを確かめる"}, "処理": ["不正な設定を作り ValueError を確かめる"], "引数": {}, "戻り値": []}
+    def test_rejects_invalid_spec(self):
+        with self.assertRaises(ValueError):
+            HybridSpec(in_shape=(6, 8, 8), policy_dim=POLICY_DIM)
+        with self.assertRaises(ValueError):
+            _small(mode="unknown")
+        with self.assertRaises(ValueError):
+            _small(fusion="interleaved")
+        with self.assertRaises(ValueError):
+            _small(context="side")
+        with self.assertRaises(ValueError):
+            _small(pos="relative")
+        with self.assertRaises(ValueError):
+            _small(dim=18, heads=4)
+        with self.assertRaises(ValueError):
+            _small(cnn_blocks=-1)
+
+
+if __name__ == "__main__":
+    unittest.main()

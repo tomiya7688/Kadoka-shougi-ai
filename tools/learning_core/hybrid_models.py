@@ -1,0 +1,224 @@
+"""魔女ヒヒル（Issue #402）: 局所 CNN と 81 升 Global Attention の融合モデル（PyTorch）。
+
+盤面 (C, 9, 9) を局所 CNN で特徴にし、81 升のトークンへ変換して全升 self-attention で統合する。
+比較用に CNN のみ（cnn_only）と Attention のみ（attention_only）を同じ入出力で作れる。
+方策は升ごとのトークンから、価値は WDL（勝・分・負）の期待値（勝率 - 敗率）から出す。
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Any, Tuple
+
+import torch
+from torch import nn
+
+from .models import _ResBlock
+
+MODES = ("hybrid", "cnn_only", "attention_only")
+FUSIONS = ("sequential", "residual")
+CONTEXTS = ("none", "global_token")
+POSITIONS = ("learned", "file_rank", "none")
+BOARD_SIDE = 9
+
+
+# {
+#   "責務": {"HybridSpec": "ヒヒルの比較条件（局所の深さ・トークン幅・融合・文脈・位置符号）を表す"},
+#   "フィールド": {
+#     "in_shape": "入力の面 (C, 9, 9)。入力行は C*9*9 個の平坦な値",
+#     "policy_dim": "方策の出力次元",
+#     "mode": "hybrid（CNN と Attention）/ cnn_only（Attention を使わない）/ attention_only（CNN を使わない）",
+#     "cnn_blocks": "Attention の前に置く残差ブロック数（局所の成熟度の sweep 軸）。attention_only では使わない",
+#     "dim": "トークン幅 D。CNN のチャンネル数と Attention の幅を兼ねる",
+#     "attn_layers": "Attention 層数。cnn_only では使わない",
+#     "heads": "Attention のヘッド数。dim の約数",
+#     "fusion": "sequential（CNN → Attention → ヘッド）/ residual（エンコーダ出力に CNN トークンを足してからヘッド）",
+#     "context": "none（盤面升のみ）/ global_token（学習する文脈トークンを先頭に置く。cnn_only では使わない）",
+#     "pos": "learned（81 升の学習埋め込み）/ file_rank（筋と段の埋め込みの和）/ none（対照）"
+#   },
+#   "補足": [
+#     "既定値は初期値で、実測に基づく調整は Issue #402 で行う",
+#     "持駒の入力形式は共有 feature schema（#397-#401 と調整中）が未確定のため、この版では盤面面だけを使う",
+#     "C（interleaved）融合と相対位置バイアスは未実装。依存: 共有 feature schema と学習実行（#428）"
+#   ]
+# }
+@dataclass(frozen=True)
+class HybridSpec:
+    in_shape: Tuple[int, int, int]
+    policy_dim: int
+    mode: str = "hybrid"
+    cnn_blocks: int = 4  # 初期値、Issue #402（Local maturity sweep で 2/4/6/10 を比較）
+    dim: int = 192  # 初期値、Issue #402（2 層 192D を基準）
+    attn_layers: int = 2  # 初期値、Issue #402（Attention budget の基準）
+    heads: int = 4  # 初期値、Issue #402（192 は 4・6・8 で割り切れる）
+    fusion: str = "sequential"
+    context: str = "none"
+    pos: str = "learned"
+
+    # {
+    #   "責務": {"__post_init__": "設定値の組み合わせを検査する"},
+    #   "処理": ["盤が 9x9 か確かめる", "列挙値と数値の範囲を確かめる", "dim が heads で割り切れるか確かめる"],
+    #   "引数": {},
+    #   "戻り値": [],
+    #   "エラー": {"ValueError": "盤が 9x9 でない、列挙外の値、範囲外、dim が heads で割り切れない"}
+    # }
+    def __post_init__(self) -> None:
+        if tuple(self.in_shape[1:]) != (BOARD_SIDE, BOARD_SIDE):
+            raise ValueError(f"盤は 9x9 である必要があります: {self.in_shape}")
+        for name, value, allowed in (
+            ("mode", self.mode, MODES),
+            ("fusion", self.fusion, FUSIONS),
+            ("context", self.context, CONTEXTS),
+            ("pos", self.pos, POSITIONS),
+        ):
+            if value not in allowed:
+                raise ValueError(f"{name} は {allowed} のいずれかです: {value}")
+        if self.cnn_blocks < 0 or self.attn_layers < 0 or self.dim <= 0 or self.heads <= 0:
+            raise ValueError("cnn_blocks・attn_layers は 0 以上、dim・heads は正の数である必要があります")
+        if self.mode != "cnn_only" and self.dim % self.heads != 0:
+            raise ValueError("dim は heads で割り切れる必要があります")
+
+    # {"責務": {"to_dict": "JSON 用の辞書にする"}, "処理": ["asdict で辞書化し in_shape をリストにする"], "引数": {}, "戻り値": {"record": "辞書"}}
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["in_shape"] = list(self.in_shape)
+        return d
+
+
+# {
+#   "責務": {"LocalBoardCNN": "盤面面を残差 CNN で局所特徴にする。9x9 を保つ"},
+#   "フィールド": {"stem": "入力の 3x3 畳み込み", "blocks": "残差ブロック列"}
+# }
+class LocalBoardCNN(nn.Module):
+    # {"責務": {"__init__": "層を作る"}, "処理": ["入力の畳み込みを作る", "残差ブロックを cnn_blocks 個並べる"], "引数": {"in_channels": "入力の面の数", "spec": "HybridSpec"}, "戻り値": []}
+    def __init__(self, in_channels: int, spec: HybridSpec) -> None:
+        super().__init__()
+        self.stem = nn.Sequential(nn.Conv2d(in_channels, spec.dim, 3, padding=1, bias=False), nn.BatchNorm2d(spec.dim), nn.ReLU())
+        self.blocks = nn.Sequential(*[_ResBlock(spec.dim) for _ in range(spec.cnn_blocks)])
+
+    # {"責務": {"forward": "盤面面を局所特徴の面にする"}, "処理": ["stem を通す", "残差ブロックを順に通す"], "引数": {"planes": "(N, C, 9, 9)"}, "戻り値": {"feature": "(N, dim, 9, 9)"}}
+    def forward(self, planes: Any) -> Any:
+        return self.blocks(self.stem(planes))
+
+
+# {
+#   "責務": {"BoardTokenizer": "81 升のトークンに位置符号を足す"},
+#   "フィールド": {"pos": "学習位置埋め込み（learned のとき）", "file_emb": "筋の埋め込み（file_rank のとき）", "rank_emb": "段の埋め込み（file_rank のとき）"}
+# }
+class BoardTokenizer(nn.Module):
+    # {"責務": {"__init__": "位置符号の層を作る"}, "処理": ["pos の種類に応じて学習埋め込みか筋と段の埋め込みを作る"], "引数": {"dim": "トークン幅", "pos": "位置符号の種類"}, "戻り値": []}
+    def __init__(self, dim: int, pos: str) -> None:
+        super().__init__()
+        self.pos_kind = pos
+        if pos == "learned":
+            self.pos = nn.Parameter(torch.zeros(1, BOARD_SIDE * BOARD_SIDE, dim))
+            nn.init.normal_(self.pos, std=0.02)
+        elif pos == "file_rank":
+            index = torch.arange(BOARD_SIDE * BOARD_SIDE)
+            self.register_buffer("file_idx", index % BOARD_SIDE)
+            self.register_buffer("rank_idx", index // BOARD_SIDE)
+            self.file_emb = nn.Embedding(BOARD_SIDE, dim)
+            self.rank_emb = nn.Embedding(BOARD_SIDE, dim)
+
+    # {"責務": {"forward": "トークン列に位置符号を足す"}, "処理": ["pos が none なら何もしない", "learned なら学習埋め込みを足す", "file_rank なら筋と段の埋め込みを足す"], "引数": {"tokens": "(N, 81, dim)"}, "戻り値": {"tokens": "(N, 81, dim)"}}
+    def forward(self, tokens: Any) -> Any:
+        if self.pos_kind == "learned":
+            return tokens + self.pos
+        if self.pos_kind == "file_rank":
+            return tokens + self.file_emb(self.file_idx) + self.rank_emb(self.rank_idx)
+        return tokens
+
+
+# {
+#   "責務": {"HybridPV": "局所 CNN と 81 升 Attention を融合し、方策と WDL 価値を出す。mode で CNN のみ・Attention のみに切り替える"},
+#   "フィールド": {
+#     "cnn": "局所 CNN（CNN を使う mode のみ）",
+#     "embed": "升ごとの線形埋め込み（attention_only のみ）",
+#     "tokenizer": "位置符号",
+#     "global_token": "文脈トークン（context が global_token のときのみ）",
+#     "encoder": "Attention のエンコーダ（Attention を使う mode のみ）",
+#     "norm": "出力の正規化",
+#     "policy": "方策ヘッド（升ごとのトークンから）",
+#     "wdl": "WDL ヘッド（勝・分・負の 3 値）"
+#   }
+# }
+class HybridPV(nn.Module):
+    # {"責務": {"__init__": "mode に応じて層を作る"}, "処理": ["mode に応じて CNN・埋め込み・エンコーダを作る", "文脈トークンと位置符号を作る", "方策と WDL のヘッドを作る"], "引数": {"spec": "HybridSpec"}, "戻り値": []}
+    def __init__(self, spec: HybridSpec) -> None:
+        super().__init__()
+        c, h, w = spec.in_shape
+        self.in_shape = spec.in_shape
+        self.mode = spec.mode
+        self.fusion = spec.fusion
+        self.cnn = LocalBoardCNN(c, spec) if spec.mode in ("hybrid", "cnn_only") else None
+        self.embed = nn.Linear(c, spec.dim) if spec.mode == "attention_only" else None
+        self.tokenizer = BoardTokenizer(spec.dim, spec.pos)
+        # cnn_only には文脈トークンを入れない（Attention で結ばれないため）
+        use_global = spec.context == "global_token" and spec.mode != "cnn_only"
+        self.global_token = nn.Parameter(torch.zeros(1, 1, spec.dim)) if use_global else None
+        has_attn = spec.mode != "cnn_only" and spec.attn_layers > 0
+        if has_attn:
+            layer = nn.TransformerEncoderLayer(
+                spec.dim, spec.heads, 4 * spec.dim, dropout=0.0, activation="gelu", batch_first=True, norm_first=True
+            )
+            self.encoder = nn.TransformerEncoder(layer, spec.attn_layers, enable_nested_tensor=False)
+        else:
+            self.encoder = None
+        self.norm = nn.LayerNorm(spec.dim)
+        self.policy = nn.Sequential(nn.Linear(spec.dim, 4), nn.Flatten(), nn.Linear(4 * h * w, spec.policy_dim))
+        self.wdl = nn.Sequential(nn.Linear(spec.dim, 64), nn.ReLU(), nn.Linear(64, 3))
+
+    # {"責務": {"forward_tokens": "升ごとの出力トークンを返す（局所と全体の到達範囲の検査に使う）"}, "処理": ["盤面を CNN または升埋め込みでトークンにする", "位置符号と文脈トークンを足す", "エンコーダと融合を通して正規化する"], "引数": {"x": "(N, C*9*9)"}, "戻り値": {"tokens": "(N, 81 または 82, dim)。文脈トークンがあれば先頭"}}
+    def forward_tokens(self, x: Any) -> Any:
+        n = x.shape[0]
+        c, h, w = self.in_shape
+        planes = x.reshape(n, c, h, w)
+        if self.cnn is not None:
+            tokens = self.cnn(planes).flatten(2).transpose(1, 2)
+        else:
+            tokens = self.embed(planes.reshape(n, c, h * w).transpose(1, 2))
+        tokens = self.tokenizer(tokens)
+        if self.global_token is not None:
+            tokens = torch.cat([self.global_token.expand(n, -1, -1), tokens], dim=1)
+        z = self.encoder(tokens) if self.encoder is not None else tokens
+        if self.fusion == "residual" and self.encoder is not None:
+            z = z + tokens
+        return self.norm(z)
+
+    # {"責務": {"forward_heads": "トークンから方策ロジットと WDL のロジットを出す"}, "処理": ["文脈トークンを除いた升で方策を作る", "文脈トークンか升の平均で WDL を作る"], "引数": {"z": "(N, 81 または 82, dim)"}, "戻り値": {"logits": "(N, policy_dim)", "wdl_logits": "(N, 3)。0 が勝・1 が分・2 が負"}}
+    def forward_heads(self, z: Any) -> Tuple[Any, Any]:
+        offset = 1 if self.global_token is not None else 0
+        squares = z[:, offset:]
+        pooled = z[:, 0] if offset else squares.mean(dim=1)
+        return self.policy(squares), self.wdl(pooled)
+
+    # {"責務": {"forward_wdl": "方策ロジットと WDL のロジットを返す"}, "処理": ["トークンを作る", "ヘッドを通す"], "引数": {"x": "(N, C*9*9)"}, "戻り値": {"logits": "(N, policy_dim)", "wdl_logits": "(N, 3)"}}
+    def forward_wdl(self, x: Any) -> Tuple[Any, Any]:
+        return self.forward_heads(self.forward_tokens(x))
+
+    # {"責務": {"forward": "方策ロジットと価値を返す（learning_core の共通契約）"}, "処理": ["forward_wdl で WDL のロジットを得る", "勝率から敗率を引いて価値とする"], "引数": {"x": "(N, C*9*9)"}, "戻り値": {"logits": "(N, policy_dim)", "value": "(N,)。-1 から 1 の範囲"}}
+    def forward(self, x: Any) -> Tuple[Any, Any]:
+        logits, wdl_logits = self.forward_wdl(x)
+        probs = torch.softmax(wdl_logits, dim=1)
+        return logits, probs[:, 0] - probs[:, 2]
+
+
+# {
+#   "責務": {"build_hybrid": "HybridSpec から融合モデルを作る"},
+#   "処理": ["HybridPV を作る"],
+#   "引数": {"spec": "HybridSpec"},
+#   "戻り値": {"model": "HybridPV。forward(x) は (logits, value)"},
+#   "エラー": {"ValueError": "HybridSpec の検査に失敗した場合（HybridSpec 側で送出）"}
+# }
+def build_hybrid(spec: HybridSpec) -> HybridPV:
+    return HybridPV(spec)
+
+
+# {
+#   "責務": {"count_parameters": "学習可能な重みの総数を数える（同 parameter 比較の確認に使う）"},
+#   "処理": ["requires_grad のパラメータの要素数を合計する"],
+#   "引数": {"model": "nn.Module"},
+#   "戻り値": {"count": "重みの総数"}
+# }
+def count_parameters(model: nn.Module) -> int:
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
