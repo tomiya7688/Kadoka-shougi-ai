@@ -2,7 +2,7 @@
 
 - 目的: 角換わり腰掛け銀の局所最強を目指す公式 AI の v1 の実装範囲と、未達の理由を示します。
 - 状態: v1 実装（一部。完了条件は未達を含む）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - Issue: [#349](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/349)
 
 ## 要約
@@ -97,7 +97,7 @@ Engine は、有効な機能の値を足して領域の評価とし、`confidenc
 | KnightLaunchValue | 一部 | 式を実装。取られる危険と反撃は 1 手先で未計算（0）|
 | Research Frontier | 一部 | 定跡の指標の式のみ。定跡の本体が無い |
 | PreparationAsymmetry | 一部 | 式のみ。相手の研究の深さの推定の入力元が無い |
-| Branch Saturation | 一部 | 優先度の式と `branch_saturation` の受け口、研究済みの子と合法な子の比 `branch_saturation_ratio` を実装。定跡木からの子の集計は未実装（依存: 定跡の取り込み） |
+| Branch Saturation | 一部 | 優先度の式と `branch_saturation` の受け口、研究済みの子と合法な子の比 `branch_saturation_ratio` と、合法な子の SFEN から定跡に登録された数を数える `branch_saturation_from_book` を実装（直下の子のみ。定跡木の深い走査と、定跡の本体の取り込みは未実装） |
 | Garden State（4 節） | 一部 | 12 状態の値と名前を実装。局面から状態を判定する処理は未実装（依存: 手順の履歴と合法手の分類） |
 | anti-specialist population | 一部 | 相手の 11 種の値と名前を実装。相手群との対局は未実装（依存: 同 compute の対局） |
 | same-base benchmark | 未達 | 同 base の汎用 AI との同 compute 対局が未実施 |
@@ -118,7 +118,7 @@ Issue #349 は数値を定めていないため、以下は既定値です。設
 ## 未実装（依存）
 
 - 取り込み: プロ棋譜・強い Engine による再解析の定跡の投入（未実装（依存: 取り込み元の棋譜データと再解析の手順。#349 の modern theory ingestion））
-- 定跡木の集計: 枝の飽和度と frontier の本体（未実装（依存: 定跡の取り込み））
+- 定跡木の集計: 枝の飽和度の直下の子の集計は実装済み。深い木の走査と frontier の本体は未実装（依存: 定跡の取り込み）
 - 局面の段階の判定: Garden State の判定（未実装（依存: 手順の履歴と合法手の分類。#217 の Core 履歴））
 - 相手群: anti-specialist population と same-base benchmark の対局（未実装（依存: 同 compute の対局の実行基盤））
 - 昇格の測定: Specialist Elo Delta の実測（未実装（依存: 上記の対局））

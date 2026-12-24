@@ -410,6 +410,15 @@ void test_states_opponents_saturation() {
     assert(branch_saturation_ratio(3, 0) == 0.0);
     assert(branch_saturation_ratio(2, 8) == 0.25);
     assert(branch_saturation_ratio(9, 8) == 1.0);
+
+    /* 定跡に登録された合法な子だけを数える。未登録の子と、空の定跡は数えない */
+    TheoryBook children;
+    children.add(book_entry(kKingsOnly, "5i4h", 0.9));
+    const std::vector<std::string> legal_children{kKingsOnly, "unregistered-child-sfen-a", "unregistered-child-sfen-b",
+                                                  "unregistered-child-sfen-c"};
+    assert(branch_saturation_from_book(children, legal_children) == 0.25);
+    assert(branch_saturation_from_book(TheoryBook{}, legal_children) == 0.0);
+    assert(branch_saturation_from_book(children, {}) == 0.0);
 }
 
 } /* namespace */

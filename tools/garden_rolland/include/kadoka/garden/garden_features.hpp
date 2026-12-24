@@ -661,6 +661,23 @@ class TheoryBook {
 
 /*
 {
+  "責務": { "branch_saturation_from_book": "合法な子のうち定跡に登録されている数を数え、枝の飽和度（Branch Saturation）を返す" },
+  "処理": [
+    "legal_child_sfens の各局面について book.find が非 nullptr なら explored を 1 増やす",
+    "explored と legal_child_sfens.size() を branch_saturation_ratio へ渡す"
+  ],
+  "引数": {
+    "book": "定跡。空なら explored は 0 になる",
+    "legal_child_sfens": "現局面の各合法手を適用した後の局面の SFEN（Core が生成した合法手から呼び出し側が作る。重複は含めない）"
+  },
+  "戻り値": { "saturation": "飽和度 [0,1]。合法な子が 0 なら 0" },
+  "補足": ["子の SFEN の作成（合法手の適用）は呼び出し側の責務。定跡木を深く辿らず、直下の子だけを数える（本 v1 の定義）"]
+}
+*/
+[[nodiscard]] double branch_saturation_from_book(const TheoryBook& book, const std::vector<std::string>& legal_child_sfens);
+
+/*
+{
   "責務": { "preparation_asymmetry": "自分と相手の研究の深さの差（PreparationAsymmetry）を返す" },
   "引数": { "own_depth": "自分の研究の深さ", "opponent_depth": "相手の推定の研究の深さ" },
   "戻り値": { "asymmetry": "own_depth - opponent_depth" }
