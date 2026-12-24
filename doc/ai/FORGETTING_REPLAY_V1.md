@@ -1,7 +1,7 @@
 # Forgetting-aware Replay v1
 
-- 状態: v1（指標・分類・優先選択を実装。監査の定期実行と学習ループへの接続は未実装）
-- 最終確認日: 2026-12-23
+- 状態: v1（指標・分類・優先選択・監査スケジュール判定・投入件数の算出を実装。監査の実行と学習ループへの接続は未実装）
+- 最終確認日: 2026-12-24
 - 関連: [Issue #271](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/271)（親 #205）、[再評価 Priority Sampler v1](RELABEL_PRIORITY_SAMPLER_V1.md)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
 
 ## 要約
@@ -81,10 +81,31 @@ source diversity は指標として記録し、同順位の決め手に使いま
 - 実装: `tools/forgetting_replay/src/forgetting_replay.cpp`
 - 検証: `tests/kadoka_forgetting_replay_test.cpp`（CMake target `kadoka_forgetting_replay_test`）。外部依存は標準ライブラリのみです。
 
+## 監査スケジュール
+
+`is_audit_epoch` は、epochが監査の対象かを判定します。`AuditSchedule` の `first_epoch` から数えて `interval_epochs` ごとに監査します。
+
+| 項目 | 既定 | 理由 |
+| --- | --- | --- |
+| `first_epoch` | 0 | 学習の開始から監査する（#271） |
+| `interval_epochs` | 5 | 仮の値（#271）。毎epochは監査の計算量が大きく、10以上は忘却の検出が遅れるため、その中間を選ぶ |
+
+退けた案: 毎epoch監査（計算量が大きい）、監査の時刻を学習の世代単位で固定する案（世代の長さが未定のため判定できない）。interval_epochs が0の場合は `std::invalid_argument` で拒否します。
+
+## 投入件数
+
+`compute_replay_quota` は、1バッチのうち忘れかけた局面に割り当てる件数を求めます。`batch_size × ratio` を切り捨てた値で、`batch_size` を超えません。
+
+| 項目 | 既定 | 理由 |
+| --- | --- | --- |
+| `ratio` | 0.1 | 仮の値（#271）。学習結果で調整するまで、新規の局面の学習を大きく妨げない割合として選んだ |
+
+退けた案: 切り上げ（小さいバッチで忘れかけた局面が大半を占める）、件数の固定値（バッチ幅が変わると比率が崩れる）。ratio が非有限、または0未満か1を超える場合は `std::invalid_argument` で拒否します。
+
 ## 未実装（依存）
 
-- 過去sampleを定期的に監査する仕組み（依存: 学習ループの監査フックと、監査結果の保存先）。仕様不足: 監査の間隔（epochの単位と開始位置）が本文に無いため、判定規則は未定義
-- 選ばれたsampleの priority replay への投入比率（仕様不足: 本文に比率の指定が無い）
+- 過去sampleを実際に監査して結果を保存する仕組み（依存: 学習ループの監査フックと、監査結果の保存先）。判定規則（`is_audit_epoch`）は実装済み
+- 投入件数の既定 ratio は仮の値（#271）。学習結果による調整は依存: 学習の実行
 - 監査結果を `AuditRecord` へ変換する処理（依存: 学習ループの出力形式）
-- 選ばれたsampleをpriority replayのbatchへ入れる処理（依存: Trainer の replay 入力と、再評価バッチの後続）
+- 選ばれたsampleをpriority replayのbatchへ入れる処理（依存: Trainer の replay 入力と、再評価バッチの後続。件数は `compute_replay_quota` で求める）
 - 複数の継続学習手法との比較（依存: #270）

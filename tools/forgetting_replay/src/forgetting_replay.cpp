@@ -217,4 +217,57 @@ std::vector<ForgettingReplayChoice> select_forgetting_replay(std::span<const Sam
     return eligible;
 }
 
+/* {
+  "責務": {"is_audit_epoch": "指定epochが監査の対象かを判定する"},
+  "処理": [
+    "1: interval_epochsが1以上かを確かめる",
+    "2: epochがfirst_epoch以上で、first_epochからの差がinterval_epochsの倍数かを判定する"
+  ],
+  "引数": {
+    "epoch": "判定する学習epoch",
+    "schedule": "監査の開始位置と間隔"
+  },
+  "戻り値": {"is_audit": "監査するepochならtrue"},
+  "エラー": {
+    "invalid_argument": "interval_epochsが0の場合"
+  },
+  "副作用": {"入力": "変更しない"},
+  "補足": ["監査の実行や結果の保存は学習ループ側の依存で、本関数は判定のみを行う"]
+} */
+bool is_audit_epoch(const std::uint64_t epoch, const AuditSchedule& schedule) {
+    if (schedule.interval_epochs == 0)
+        throw std::invalid_argument("interval_epochs must be at least 1");
+    if (epoch < schedule.first_epoch)
+        return false;
+    return (epoch - schedule.first_epoch) % schedule.interval_epochs == 0;
+}
+
+/* {
+  "責務": {"compute_replay_quota": "1バッチのうち忘れかけた局面に割り当てる件数を求める"},
+  "処理": [
+    "1: ratioが有限で0以上1以下かを確かめる",
+    "2: batch_sizeにratioを掛けた値を切り捨て、batch_sizeを超えないようにする"
+  ],
+  "引数": {
+    "batch_size": "1バッチの件数",
+    "ratio": "忘れかけた局面の割合。0以上1以下"
+  },
+  "戻り値": {"quota": "割り当て件数。0以上batch_size以下"},
+  "エラー": {
+    "invalid_argument": "ratioが非有限、または0未満か1を超える場合"
+  },
+  "副作用": {"入力": "変更しない"},
+  "補足": [
+    "切り捨てを選ぶ理由: 切り上げると小さいバッチで忘れかけた局面が大半を占めるため（退けた案）",
+    "件数の固定値を選ばない理由: バッチ幅が変わると比率が崩れるため（退けた案）"
+  ]
+} */
+std::size_t compute_replay_quota(const std::size_t batch_size, const double ratio) {
+    require_finite(ratio, "ratio");
+    if (ratio < 0.0 || ratio > 1.0)
+        throw std::invalid_argument("ratio must be within [0, 1]");
+    /* 切り捨てた値は0以上batch_size以下に収まる。 */
+    return static_cast<std::size_t>(std::floor(static_cast<double>(batch_size) * ratio));
+}
+
 } /* namespace kadoka::replay */

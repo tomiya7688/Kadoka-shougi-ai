@@ -163,4 +163,60 @@ struct ForgettingReplayChoice {
 select_forgetting_replay(std::span<const SampleAuditHistory> histories, const ForgettingReplayRequest& request,
                          const ForgettingReplayPolicy& policy = {});
 
+/* {
+  "責務": {"AuditSchedule": "過去sampleを監査するepochの開始位置と間隔を保持する"},
+  "フィールド": {
+    "first_epoch": "最初に監査するepoch。既定0（#271）",
+    "interval_epochs": "監査の間隔（epoch数）。1以上。既定5は監査の計算量と忘却の検出遅れを両立する仮の値（#271）"
+  }
+} */
+struct AuditSchedule {
+    std::uint64_t first_epoch = 0;
+    std::uint64_t interval_epochs = 5;
+};
+
+/* {
+  "責務": {"is_audit_epoch": "指定epochが監査の対象かを判定する"},
+  "処理": [
+    "1: interval_epochsが1以上かを確かめる",
+    "2: epochがfirst_epoch以上で、first_epochからの差がinterval_epochsの倍数かを判定する"
+  ],
+  "引数": {
+    "epoch": "判定する学習epoch",
+    "schedule": "監査の開始位置と間隔"
+  },
+  "戻り値": {"is_audit": "監査するepochならtrue"},
+  "エラー": {
+    "invalid_argument": "interval_epochsが0の場合"
+  },
+  "副作用": {"入力": "変更しない"},
+  "補足": ["監査の実行や結果の保存は学習ループ側の依存で、本関数は判定のみを行う"]
+} */
+[[nodiscard]] bool is_audit_epoch(std::uint64_t epoch, const AuditSchedule& schedule = {});
+
+/* 優先replayの既定投入比率。バッチに占める忘れかけた局面の割合（#271 仮の値。学習結果による調整は未実施）。 */
+inline constexpr double kDefaultReplayRatio = 0.1;
+
+/* {
+  "責務": {"compute_replay_quota": "1バッチのうち忘れかけた局面に割り当てる件数を求める"},
+  "処理": [
+    "1: ratioが有限で0以上1以下かを確かめる",
+    "2: batch_sizeにratioを掛けた値を切り捨て、batch_sizeを超えないようにする"
+  ],
+  "引数": {
+    "batch_size": "1バッチの件数",
+    "ratio": "忘れかけた局面の割合。0以上1以下。既定は kDefaultReplayRatio（#271）"
+  },
+  "戻り値": {"quota": "割り当て件数。0以上batch_size以下"},
+  "エラー": {
+    "invalid_argument": "ratioが非有限、または0未満か1を超える場合"
+  },
+  "副作用": {"入力": "変更しない"},
+  "補足": [
+    "切り捨てを選ぶ理由: 切り上げると小さいバッチで忘れかけた局面が大半を占めるため（退けた案）",
+    "件数の固定値を選ばない理由: バッチ幅が変わると比率が崩れるため（退けた案）"
+  ]
+} */
+[[nodiscard]] std::size_t compute_replay_quota(std::size_t batch_size, double ratio = kDefaultReplayRatio);
+
 } /* namespace kadoka::replay */

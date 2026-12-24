@@ -232,6 +232,32 @@ int main() {
         const std::vector<SampleAuditHistory> duplicate_ids = {forgotten, forgotten};
         expect_invalid([&] { static_cast<void>(select_forgetting_replay(duplicate_ids, {.count = 1})); },
                        "duplicate sample_id accepted by selection");
+        /* 監査間隔は開始位置からの倍数で判定し、0間隔は拒否する。 */
+        require(kadoka::replay::is_audit_epoch(0) && kadoka::replay::is_audit_epoch(5) &&
+                    !kadoka::replay::is_audit_epoch(4),
+                "default schedule must audit epochs 0, 5 and skip 4");
+        require(!kadoka::replay::is_audit_epoch(2, {.first_epoch = 3, .interval_epochs = 2}) &&
+                    kadoka::replay::is_audit_epoch(3, {.first_epoch = 3, .interval_epochs = 2}) &&
+                    kadoka::replay::is_audit_epoch(7, {.first_epoch = 3, .interval_epochs = 2}),
+                "schedule must start at first_epoch and step by interval");
+        expect_invalid([] { static_cast<void>(kadoka::replay::is_audit_epoch(1, {.interval_epochs = 0})); },
+                       "zero audit interval accepted");
+
+        /* 割当件数は切り捨てで求め、範囲外の比率は拒否する。 */
+        require(kadoka::replay::compute_replay_quota(256) == 25, "default ratio must give 25 of 256");
+        require(kadoka::replay::compute_replay_quota(30, 0.1) == 3, "30 at ratio 0.1 must give 3");
+        require(kadoka::replay::compute_replay_quota(7, 0.5) == 3, "quota must floor, not round up");
+        require(kadoka::replay::compute_replay_quota(9, 1.0) == 9 && kadoka::replay::compute_replay_quota(0, 0.5) == 0,
+                "ratio 1 must fill the batch and empty batch must give 0");
+        expect_invalid([] { static_cast<void>(kadoka::replay::compute_replay_quota(8, 1.5)); },
+                       "ratio above 1 accepted");
+        expect_invalid([] { static_cast<void>(kadoka::replay::compute_replay_quota(8, -0.1)); },
+                       "negative ratio accepted");
+        expect_invalid(
+            [] {
+                static_cast<void>(kadoka::replay::compute_replay_quota(8, std::numeric_limits<double>::quiet_NaN()));
+            },
+            "NaN ratio accepted");
     } catch (const std::exception& error) {
         std::cerr << "kadoka_forgetting_replay_test failed: " << error.what() << '\n';
         return 1;
