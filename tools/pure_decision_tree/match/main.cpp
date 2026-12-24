@@ -16,6 +16,10 @@
 #include <string>
 #include <vector>
 
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
+#endif
+
 using namespace kadoka::shogi;
 using namespace kadoka::shogi::runtime;
 using namespace kadoka::shogi::decision_tree;
@@ -134,6 +138,28 @@ double percentile95(std::vector<double> times) {
     std::sort(times.begin(), times.end());
     const auto index = static_cast<std::size_t>((times.size() * 95 + 99) / 100) - 1;
     return times[std::min(index, times.size() - 1)];
+}
+
+// {
+//   責務: [peak_rss_kb: このプロセスの最大常駐メモリ（KB）を返す（#476 のメモリ記録）],
+//   戻り値: [最大常駐メモリ（KB）。取得できない環境では -1],
+//   処理: [1: POSIX では getrusage の ru_maxrss を読む（Linux は KB、macOS はバイト）] [2: 他の環境では -1 を返す],
+//   補足: [取得方法が環境ごとに違うため、比較は同じ環境の値同士で行う]
+// }
+long peak_rss_kb() {
+#if defined(__unix__) || defined(__APPLE__)
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0) {
+        return -1;
+    }
+#if defined(__APPLE__)
+    return static_cast<long>(usage.ru_maxrss / 1024);
+#else
+    return static_cast<long>(usage.ru_maxrss);
+#endif
+#else
+    return -1;
+#endif
 }
 
 } // namespace
@@ -265,6 +291,7 @@ int main(int argc, char** argv) {
               << " tree_p95_ms=" << percentile95(tree_times) << " baseline_p95_ms=" << percentile95(baseline_times)
               << " tree_blunder_rate=" << rate(tree_blunders, tree_moves)
               << " baseline_blunder_rate=" << rate(base_blunders, base_moves)
+              << " model_text_bytes=" << chosen.tree.serialize().size() << " peak_rss_kb=" << peak_rss_kb()
               << " tree_nodes_per_move=" << rate(tree_nodes, tree_moves)
               << " baseline_nodes_per_move=" << rate(base_nodes, base_moves) << "\n";
     return illegal_outputs == 0 ? 0 : 1;

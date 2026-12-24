@@ -323,6 +323,30 @@ void test_selfplay_dataset() {
 }
 
 // {
+//   責務: [test_seed_reproduction: 同じ seed の自己生成から学習まで通すと、木の保存テキストと検証誤差が同じになるか確かめる（#476 の固定 seed 再現）],
+//   処理: [1: 同じ設定で 2 回、生成と検証付き学習を行う] [2: 保存テキストと検証誤差が一致するか確かめる] [3: 別の seed では保存テキストが変わるか確かめる]
+// }
+void test_seed_reproduction() {
+    SelfPlayOptions options;
+    options.seed = 5;
+    options.games = 8;
+    options.max_plies = 60;
+    options.heldout_modulo = 4;
+    const auto run = [&](std::uint64_t seed) {
+        SelfPlayOptions chosen_options = options;
+        chosen_options.seed = seed;
+        const SplitDataset split = generate_selfplay_dataset(chosen_options);
+        return fit_with_validation(split.train, split.heldout, default_tree_grid());
+    };
+    const ValidationResult first = run(5);
+    const ValidationResult second = run(5);
+    expect(first.tree.serialize() == second.tree.serialize(), "same seed must give the same tree text");
+    expect(first.heldout_mse == second.heldout_mse, "same seed must give the same heldout error");
+    const ValidationResult other = run(6);
+    expect(first.tree.serialize() != other.tree.serialize(), "another seed should change the tree text");
+}
+
+// {
 //   責務: [trained_model: 自己生成データで決定木を学習して返す],
 //   戻り値: [tree: 既定の検証候補から選んだ木]
 // }
@@ -618,6 +642,7 @@ int main() {
         {"validation_selection", test_validation_selection},
         {"features", test_features},
         {"selfplay_dataset", test_selfplay_dataset},
+        {"seed_reproduction", test_seed_reproduction},
         {"engine_choices", test_engine_choices},
         {"mate_priority", test_mate_priority},
         {"terminal_root", test_terminal_root},
