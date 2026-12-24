@@ -1,8 +1,8 @@
 # 震度レーダー（#390）純粋部分 v1
 
 - 目的: 盤面の構造を節点と依存辺で表し、固定の摂動（probe）の伝播から、揺れに弱い地点・断層線・震源・攻めと守りの利得・SeismicScore を求める純粋な計算を定義する
-- 状態: v1 仕様（純粋部分は実装済み。telemetry の要約と 1 手分のキャッシュも純粋部分として実装済み。Core の局面から節点を作る adapter、探索への接続、学習、GUI、対局評価は未実装）
-- 最終確認日: 2026-12-23
+- 状態: v1 仕様（純粋部分は実装済み。telemetry の要約、1 手分のキャッシュ、Pure / Reference の参照式と断層の判定も純粋部分として実装済み。Core の局面から節点を作る adapter、探索への接続、学習、GUI の描画、対局評価は未実装）
+- 最終確認日: 2026-12-24
 - 関連: [震度レーダーの Issue #390 の対応状況](../ai_catalog/ISSUES_428-357.md)、[逃げ恥 Courage ablation v1](FEAR_LAB_V1.md)（同じ桁の既定値の参照先）
 
 ## 要約
@@ -22,14 +22,19 @@
 | 合法手・局面から節点と候補の効果を作る adapter                                    | 未実装（依存: #217 Core の局面・合法手、探索）                     | 純粋部分は Core に依存させない方針                         |
 | probe の KeySquareOccupation・MobilityReduction                  | 未実装（依存: Core の駒の可動域と玉の逃げ道の情報）                     | 合法手と可動域は Core の情報                            |
 | TurnContext のキャッシュ（TurnSeismicCache）・telemetry の要約（SeismicTelemetry） | 実装（手の識別子は呼び出し側が与える）                               | Issue #390 の完了条件。Core の局面の識別子と探索への接続は未実装（依存: 探索の1手の文脈、#384 の telemetry 規約） |
-| Pure / Reference（pure_seismic_probe_v1 など）                     | 未実装（依存: #317 の参照実装の規約と、上の adapter）                | 参照実装の突き合わせは adapter の後                       |
-| GUI（震度の色・断層線の表示）・dataset・学習（FragilityPredictor など）             | 未実装（依存: #323 GUI、学習の dataset、#384 の物理実験は v0 の対象外） | Issue #390 の後続項目                             |
-| 物理エンジン（#384）                                                   | 対象外（v0 の source of truth にしない）                    | Issue #390 の方針                               |
+| Pure / Reference（pure_*_v1 の4件）・断層の判定（evaluate_fault_detection） | 実装（統合版の式を単独で書いた参照式と、統合版との一致を試験で確かめる） | #317 の命名規約（FEAR_LAB と同じ `pure_*_v1`）。Core に依存しない |
+| pure_seismic_probe_v1・探索の adapter との突き合わせ                   | 未実装（依存: 探索の adapter、#217 Core の局面）                  | 局面から節点を作る部品は Core の情報が要る                       |
+| GUI（震度の色・断層線の表示）                                           | 設計のみ（表示の仕様。描画は未実装。依存: #323 GUI）                 | 下の「GUI の表示仕様」                              |
+| dataset recipe                                                 | 設計のみ（取得項目と校正の手順。学習は未実装。依存: 実戦の記録） | 下の「dataset recipe」                             |
+| 学習（FragilityPredictor・PropagationPredictor・FaultLinePredictor） | 未実装（依存: dataset の蓄積）                                | Issue #390 の後続項目                              |
+| 物理エンジン（#384）・optional physics experiment                      | 対象外（任意。v0 の source of truth にしない）                 | Issue #390 の方針                               |
 
 ## 構成
 
 - `tools/seismic_radar/include/kadoka/seismic/seismic_radar.hpp` と `src/seismic_radar.cpp`: 型と計算。
+- `tools/seismic_radar/include/kadoka/seismic/seismic_reference.hpp` と `src/seismic_reference.cpp`: Pure / Reference の参照式（`pure_*_v1`）と断層の判定。
 - `tests/seismic_radar_test.cpp`: 検証（CTest 名 `kadoka_seismic_radar_test`）。
+- `tests/seismic_reference_test.cpp`: 参照式と統合版の一致、断層の判定（CTest 名 `kadoka_seismic_reference_test`）。
 - `CMakeLists.txt`: ライブラリ `kadoka_shogi_seismic_radar` とテストの追記のみ。
 
 ## 節点・辺・probe
@@ -82,6 +87,44 @@ Issue 本文で値が決まっている項目（propagation_depth ≤ 3、import
 - SeismicTelemetry（`summarize_telemetry`）: 節点ごとの probe の結果から、伝播の深さ・広がり・増幅率の最大と、震度の最大を求めます。節点が無ければ全て 0 です。断層線の数も含みます。出力先（探索の telemetry 規約 #384）は未実装です。
 - TurnSeismicCache: 1 手の中で `analysis_for` を候補ごとに呼んでも、手の識別子と調整値（SeismicParams の既定の等値比較）が同じ間は解析を 1 回だけ作ります。手の識別子は呼び出し側が与えます。解析に失敗した時は、保持している内容を変えません。`compute_count` は実行回数で、キャッシュの効きを検査します。
 
+## Pure / Reference と断層の判定
+
+#317 の命名規約に従い、機械名は `pure_*_v1` にします。統合版の関数を呼ばず、式を単独で書きます。
+
+| 機械名                              | 式                                               | 統合版との対応                  |
+| -------------------------------- | ----------------------------------------------- | ------------------------ |
+| pure_structural_sensitivity_v1   | 摂動の大きさ × (1 - 安定度)                              | 節点の局所の損傷（支えの無い節点の震度） |
+| pure_attack_seismic_v1           | 揺さぶった節点の強さの最大                                   | AttackSeismicGain        |
+| pure_reinforcement_seismic_v1    | min(補強量, 1 - 安定度) × 震度（節点ごと）                     | ReinforcementGain の1項      |
+| pure_fault_line_v1               | 経路上の震度の平均（2節点以上）                                 | FaultLine のスコア            |
+
+`evaluate_fault_detection` は、予測した断層の升と実際に崩れた升を比べます（benchmark の fault precision・recall・false fault rate）。
+
+- precision = 一致数 / 予測数、recall = 一致数 / 崩れの数、false_rate = 1 - precision。予測が無ければ precision と false_rate は 0、崩れが無ければ recall は 0 です。
+- 見逃し（missed_count）は崩れの数から一致数を引いた値です。
+- 升は 0 以上 80 以下で、同じ列の中の重複は invalid_argument です。
+
+pure_seismic_probe_v1 は、探索の adapter と合わせて突き合わせる段階で追加します（未実装）。physics の参照（pure_physics_seismic_v1）は #384 の任意実験のため対象外です。
+
+## GUI の表示仕様（設計のみ）
+
+描画は #323 の GUI に従い、この節は表示の仕様だけを定めます。core の値は連続値のまま保持し、段階への変換は表示側で行います。
+
+- 盤面の heatmap: SeismicIntensity を色へ写す。低い地点は安定、高い地点は脆弱。実際の色は theme に従う。段階（0〜7 風）は表示のための写像であり、core の値は変えない。
+- 表示する項目: Epicenter（震源）・Fault Lines（断層線の節点を順に示す）・Seismic Intensity・Amplification・Propagation Depth・Stability Reserve・Aftershock の連鎖（v0 では未実装の項目は表示しない）。
+- 候補手の内訳: 震源刺激（AttackSeismicGain）・自陣補強（ReinforcementGain）・最大震度・増幅率を並べる。値が無い項目は「-」と表示し、0 と区別する。
+- 説明文: 震源の升、局所の変化の大きさ、伝播の大きさを、断層線の節点の順に文にする。
+
+## dataset recipe（設計のみ）
+
+学習の dataset は、実戦の局面を後から再解析して作ります。1 件の record は次の項目を持ちます。
+
+- 局面（position）、probe の種類と位置、予測した崩れ（SeismicMap の升と断層線）
+- 実際に後で崩れた構造（実戦の後の局面から、同じ節点の定義で作る）
+- 伝播の経路、増幅率、false fault（予測したが崩れなかった）と missed fault（崩れたが予測しなかった）
+
+FaultLinePredictor などの学習は、この record を集めてから行います。評価は evaluate_fault_detection の値（precision・recall・false_rate）と見逃しの数で行い、学習の結果を正解として扱わないよう、実戦の崩れと予測を分けて保存します。学習そのものは v1 の対象外です。
+
 ## 有界性と失敗
 
 - 伝播の深さは 1 以上 3 以下。断層線の列挙は 4096 件で止めます。節点は 256 件まで。無限の伝播はしません。
@@ -100,3 +143,6 @@ Issue 本文で値が決まっている項目（propagation_depth ≤ 3、import
 - 不正な入力の例外。
 - telemetry の要約（安定度1は全て0、安定度0の直線は深さ・広がりが上限内、空のグラフは全て0）。
 - 1 手分のキャッシュ（同じ手と調整値で再計算しない、手や調整値の変更で作り直す、clear の後は作り直す、失敗時に内容を保つ）。
+- 参照式の手計算の値、範囲外と経路の不足の拒否（`kadoka_seismic_reference_test`）。
+- 統合版の単独の震度・断層線のスコア・補強の利得・攻めの利得が、参照式と一致すること（同じ試験）。
+- 断層の判定の手計算（一致率 2/3、recall 1/2、false_rate 1/3）、空の予測と空の崩れ、重複と範囲外の拒否。

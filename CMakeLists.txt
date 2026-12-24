@@ -705,7 +705,7 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_seismic_radar: 震度レーダー（#390）の純粋部分（構造グラフの固定 ProbeSet 伝播・SeismicMap・FaultLine・Epicenter・SeismicScore）を提供する。Core に依存しない], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_seismic_radar tools/seismic_radar/src/seismic_radar.cpp)
+add_library(kadoka_shogi_seismic_radar tools/seismic_radar/src/seismic_radar.cpp tools/seismic_radar/src/seismic_reference.cpp)
 
 target_include_directories(kadoka_shogi_seismic_radar PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/seismic_radar/include)
 
@@ -714,6 +714,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_seismic_radar_test tests/seismic_radar_test.cpp)
   target_link_libraries(kadoka_seismic_radar_test PRIVATE kadoka_shogi_seismic_radar)
   add_test(NAME kadoka_seismic_radar_test COMMAND kadoka_seismic_radar_test)
+
+  # { 責務: [kadoka_seismic_reference_test: 震度レーダーの Pure / Reference の参照式（pure_*_v1）と統合版の一致、断層の判定（一致率・外れの割合）を検証する], 依存: [kadoka_shogi_seismic_radar] }
+  add_executable(kadoka_seismic_reference_test tests/seismic_reference_test.cpp)
+  target_link_libraries(kadoka_seismic_reference_test PRIVATE kadoka_shogi_seismic_radar)
+  add_test(NAME kadoka_seismic_reference_test COMMAND kadoka_seismic_reference_test)
 endif()
 
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
