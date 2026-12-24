@@ -526,7 +526,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
-  # { 責務: [kadoka_melancholy_hypothesis_test: 仮説（#418）スキーマ・容量・改訂系譜・反証予算・信念の相関減衰・決定合成を検証する], 依存: [kadoka_shogi_melancholy_hypothesis] }
+  # { 責務: [kadoka_melancholy_hypothesis_test: 仮説（#418）スキーマ・容量・改訂系譜・反証予算・信念の相関減衰・決定合成・反証検査の価値・計算予算の配分・ジャーナルを検証する], 依存: [kadoka_shogi_melancholy_hypothesis] }
   add_executable(kadoka_melancholy_hypothesis_test tests/melancholy_hypothesis_test.cpp)
   target_link_libraries(kadoka_melancholy_hypothesis_test PRIVATE kadoka_shogi_melancholy_hypothesis)
   add_test(NAME kadoka_melancholy_hypothesis_test COMMAND kadoka_melancholy_hypothesis_test)
@@ -602,7 +602,9 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 add_library(kadoka_shogi_melancholy_hypothesis tools/melancholy_hypothesis/src/hypothesis.cpp
                                                tools/melancholy_hypothesis/src/evidence.cpp
                                                tools/melancholy_hypothesis/src/decision.cpp
-                                               tools/melancholy_hypothesis/src/contradiction.cpp)
+                                               tools/melancholy_hypothesis/src/contradiction.cpp
+                                               tools/melancholy_hypothesis/src/falsification.cpp
+                                               tools/melancholy_hypothesis/src/journal.cpp)
 target_include_directories(kadoka_shogi_melancholy_hypothesis
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/melancholy_hypothesis/include)
 

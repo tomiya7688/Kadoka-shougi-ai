@@ -1,11 +1,14 @@
 #include "kadoka/melancholy/contradiction.hpp"
 #include "kadoka/melancholy/decision.hpp"
 #include "kadoka/melancholy/evidence.hpp"
+#include "kadoka/melancholy/falsification.hpp"
 #include "kadoka/melancholy/hypothesis.hpp"
+#include "kadoka/melancholy/journal.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -355,6 +358,117 @@ void test_contradiction_and_diversity() {
     expect(threw, "多様性の下限 6 が例外にならない");
 }
 
+/*
+{
+  "責務": { "throws_invalid_argument": "関数が std::invalid_argument を投げることを確認する" },
+  "引数": { "action": "実行する処理" },
+  "戻り値": { "threw": "invalid_argument が投げられたか" }
+}
+*/
+template <typename Action> bool throws_invalid_argument(Action action) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+/*
+{
+  "責務": { "test_falsification_value": "反証検査の価値 P*Impact*Confidence/Cost と入力検査を検証する" },
+  "処理": ["既知の値と比例関係を確認し、範囲外・非有限の入力が拒否されることを確認する"],
+  "副作用": ["なし。失敗時は例外を投げる"]
+}
+*/
+void test_falsification_value() {
+    expect(falsification_value(0.5, 2.0, 0.4, 4.0) == 0.1, "反証検査の価値の計算が一致しない（#418）");
+    expect(falsification_value(0.0, 2.0, 0.4, 4.0) == 0.0, "反証確率 0 の価値が 0 にならない（#418）");
+    expect(falsification_value(0.5, 2.0, 0.4, 2.0) == 2.0 * falsification_value(0.5, 2.0, 0.4, 4.0),
+           "検査コストに反比例しない（#418）");
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    expect(throws_invalid_argument([] { static_cast<void>(falsification_value(1.5, 1.0, 0.5, 1.0)); }),
+           "反証確率 1.5 が拒否されない（#418）");
+    expect(throws_invalid_argument([] { static_cast<void>(falsification_value(0.5, -1.0, 0.5, 1.0)); }),
+           "負の影響度が拒否されない（#418）");
+    expect(throws_invalid_argument([nan] { static_cast<void>(falsification_value(0.5, 1.0, nan, 1.0)); }),
+           "NaN の信念が拒否されない（#418）");
+    expect(throws_invalid_argument([] { static_cast<void>(falsification_value(0.5, 1.0, 0.5, 0.0)); }),
+           "検査コスト 0 が拒否されない（#418）");
+}
+
+/*
+{
+  "責務": { "test_compute_split": "計算予算の最大剰余配分が合計を保ち、比率の不正を拒否することを検証する" },
+  "処理": ["既定比率で100を割ると比率どおりになることを確認する", "7 の配分で剰余の順に1ずつ配られることを確認する"],
+  "副作用": ["なし。失敗時は例外を投げる"]
+}
+*/
+void test_compute_split() {
+    const ComputeSplitRatios defaults;
+    const ComputeBudget even = split_compute_budget(100, defaults);
+    expect(even.generation == 15 && even.support == 20 && even.falsification == 35 && even.alternatives == 10 &&
+               even.synthesis == 20 && even.total == 100,
+           "既定比率の配分が 100 で一致しない（#418）");
+
+    // 7 の床値は 1,1,2,0,1（合計5）。剰余は 0.7（alternatives）と 0.45（falsification）の順に1ずつ配る
+    const ComputeBudget small = split_compute_budget(7, defaults);
+    expect(small.generation + small.support + small.falsification + small.alternatives + small.synthesis == 7,
+           "最大剰余配分の合計が総量に一致しない（#418）");
+    expect(small.generation == 1 && small.support == 1 && small.falsification == 3 && small.alternatives == 1 &&
+               small.synthesis == 1,
+           "最大剰余配分の順序が仕様と違う（#418）");
+
+    const ComputeBudget zero = split_compute_budget(0, defaults);
+    expect(zero.total == 0 && zero.generation == 0 && zero.synthesis == 0, "総量 0 の配分が 0 にならない（#418）");
+
+    ComputeSplitRatios bad_sum = defaults;
+    bad_sum.synthesis = 0.10;
+    expect(throws_invalid_argument([&bad_sum] { static_cast<void>(split_compute_budget(10, bad_sum)); }),
+           "合計 0.9 の比率が拒否されない（#418）");
+    ComputeSplitRatios negative = defaults;
+    negative.generation = -0.15;
+    negative.support = 0.50;
+    expect(throws_invalid_argument([&negative] { static_cast<void>(split_compute_budget(10, negative)); }),
+           "負の比率が拒否されない（#418）");
+}
+
+/*
+{
+  "責務": { "test_journal": "終了した仮説（#418）だけが系譜つきで残り、生存仮説は含まれないことを検証する" },
+  "処理": [
+    "仮説（#418）を反証して棄却し、別の仮説を改訂して後継を作る",
+    "ジャーナルに棄却と改訂の記録が残り、反例の予測の識別子と系譜が一致することを確認する"
+  ],
+  "副作用": ["なし。失敗時は例外を投げる"]
+}
+*/
+void test_journal() {
+    HypothesisSet set(8);
+    const AddOutcome first = set.add(make_hypothesis("角が優勢の原因", "中盤"));
+    expect(first.result == AddResult::Added, "仮説の追加に失敗した（#418）");
+    const std::uint32_t falsified_id = first.id;
+    const std::string falsified_prediction = set.find(falsified_id)->predictions.front().id;
+    expect(set.mark_falsified(falsified_id, falsified_prediction), "反証の記録に失敗した（#418）");
+
+    const AddOutcome second = set.add(make_hypothesis("玉の守りが原因", "中盤"));
+    expect(second.result == AddResult::Added, "仮説の追加に失敗した（#418）");
+    const AddOutcome narrowed = set.revise(second.id, make_hypothesis("玉の守りが原因（条件付き）", "中盤・玉が危険"));
+    expect(narrowed.result == AddResult::Added, "改訂に失敗した（#418）");
+
+    const std::vector<JournalEntry> journal = build_journal(set);
+    expect(journal.size() == 2, "ジャーナルの件数が棄却と改訂の 2 件にならない（#418）");
+    expect(journal[0].id == falsified_id && journal[0].status == HypothesisStatus::Falsified,
+           "棄却された仮説が残らない（#418）");
+    expect(journal[0].falsified_predictions.size() == 1 && journal[0].falsified_predictions[0] == falsified_prediction,
+           "反例の予測が記録されない（#418）");
+    expect(journal[1].id == second.id && journal[1].status == HypothesisStatus::Revised,
+           "改訂された仮説の系譜が残らない（#418）");
+    expect(journal[1].falsified_predictions.empty(), "未検査の仮説に反例が付く（#418）");
+    expect(set.live_count() == 1, "ジャーナルの作成で集合が変わった（#418）");
+    expect(build_journal(HypothesisSet(4)).empty(), "空の集合のジャーナルが空にならない（#418）");
+}
+
 } /* namespace */
 
 int main() {
@@ -368,6 +482,9 @@ int main() {
         test_evidence_ledger();
         test_decision_synthesis();
         test_contradiction_and_diversity();
+        test_falsification_value();
+        test_compute_split();
+        test_journal();
     } catch (const std::exception& error) {
         std::cerr << "melancholy_hypothesis_test failed: " << error.what() << '\n';
         return 1;
