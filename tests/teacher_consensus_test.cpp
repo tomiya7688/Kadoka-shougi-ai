@@ -1,9 +1,13 @@
 #include "kadoka/teacher_consensus/teacher_consensus.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -276,6 +280,192 @@ void test_invalid_inputs() {
     expect_throws(ConsensusInput{2, {failed_with_value}}, "failed teacher with a value");
 }
 
+/*
+{
+  "責務": { "random_column": "乱数で1教師分の列を作り、欠損と失敗・同点を含める（Issue #563）" },
+  "処理": [
+    "1: 10分の1の確率で教師全体を失敗にし、失敗でなければ値を作る",
+    "2: 各値は10分の1の確率で欠損にし、残りは同点が出やすい小さな整数・WDL刻み・詰み尺度から選ぶ"
+  ],
+  "引数": {
+    "rng": "固定seedの乱数生成器",
+    "id": "教師ID",
+    "candidate_count": "候補手数"
+  },
+  "戻り値": { "column": "生成した教師列" },
+  "副作用": { "rng": "乱数の状態を進める" },
+  "エラー": {}
+}
+*/
+TeacherColumn random_column(std::mt19937& rng, const std::string& id, const std::size_t candidate_count) {
+    if (rng() % 10 == 0)
+        return failed_column(id, candidate_count);
+
+    const std::uint32_t pick = rng() % 3;
+    const ScaleKind scale = pick == 0 ? ScaleKind::cp : (pick == 1 ? ScaleKind::wdl : ScaleKind::mate);
+    std::vector<std::optional<double>> values(candidate_count);
+    for (std::optional<double>& value : values) {
+        if (rng() % 10 == 0)
+            continue;
+        switch (scale) {
+        case ScaleKind::cp:
+            value = static_cast<double>(static_cast<int>(rng() % 7) - 3) * 50.0;
+            break;
+        case ScaleKind::wdl:
+            value = static_cast<double>(rng() % 5) * 0.25;
+            break;
+        case ScaleKind::mate:
+            value = 1000000.0 - static_cast<double>(rng() % 4);
+            break;
+        }
+    }
+    return column(id, scale, std::move(values));
+}
+
+/*
+{
+  "責務": { "reference_consensus": "全比較の素朴な参照実装で順位・regret・1位集合・合意を求める（照合用）" },
+  "処理": [
+    "1: 失敗教師と全欠損の教師は順位を持たない",
+    "2: 各候補の順位を、同じ教師内で自分より大きい値の数+1として求める",
+    "3: 1位集合の票を数え、最多票（同数は添字の小さい方）を合意候補とする"
+  ],
+  "引数": {
+    "input": "照合する入力"
+  },
+  "戻り値": { "report": "参照実装の結果（本実装と同じ形）" },
+  "副作用": { "なし": "入力を変更しない" },
+  "エラー": {}
+}
+*/
+ConsensusReport reference_consensus(const ConsensusInput& input) {
+    ConsensusReport report;
+    std::vector<std::size_t> votes(input.candidate_count, 0);
+    for (const TeacherColumn& column_value : input.teachers) {
+        TeacherResult result;
+        result.teacher_id = column_value.teacher_id;
+        result.scale = column_value.scale;
+        result.failed = column_value.failed;
+        result.ranks.assign(input.candidate_count, std::nullopt);
+        result.regrets.assign(input.candidate_count, std::nullopt);
+        if (column_value.failed) {
+            ++report.failed_teachers;
+        } else {
+            ++report.evaluated_teachers;
+            std::optional<double> best;
+            for (const std::optional<double>& value : column_value.values) {
+                if (value && (!best || *value > *best))
+                    best = value;
+            }
+            for (std::size_t candidate = 0; candidate < input.candidate_count && best; ++candidate) {
+                const std::optional<double>& value = column_value.values[candidate];
+                if (!value)
+                    continue;
+                std::size_t greater = 0;
+                for (const std::optional<double>& other : column_value.values) {
+                    if (other && *other > *value)
+                        ++greater;
+                }
+                result.ranks[candidate] = greater + 1;
+                result.regrets[candidate] = *best - *value;
+                if (greater == 0) {
+                    result.top_candidates.push_back(candidate);
+                    ++votes[candidate];
+                }
+            }
+        }
+        report.teachers.push_back(result);
+    }
+
+    std::size_t best_votes = 0;
+    for (std::size_t candidate = 0; candidate < input.candidate_count; ++candidate) {
+        if (votes[candidate] > best_votes) {
+            best_votes = votes[candidate];
+            report.consensus_candidate = candidate;
+        }
+    }
+    if (report.consensus_candidate) {
+        for (const TeacherResult& result : report.teachers) {
+            if (!result.failed && std::find(result.top_candidates.begin(), result.top_candidates.end(),
+                                            *report.consensus_candidate) != result.top_candidates.end())
+                ++report.agreeing_teachers;
+        }
+        report.agreement =
+            static_cast<double>(report.agreeing_teachers) / static_cast<double>(report.evaluated_teachers);
+    }
+    return report;
+}
+
+/*
+{
+  "責務": { "test_fixed_seed_matches_reference": "固定seed 563 の乱数入力で本実装を参照実装と照合し、教師順を逆にしても結果が変わらないことを確かめる" },
+  "処理": [
+    "1: 乱数で教師数1-5・候補数1-6の入力を500件作る",
+    "2: 各入力の教師内順位・regret・1位集合・合意候補・合意度を参照実装と照合する",
+    "3: 教師順を逆にした入力で、教師IDごとの順位・1位集合・合意が変わらないことを確かめる",
+    "4: 件数と合意の集計を標準出力へ1行で記録する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "標準出力": "件数と合意の集計を1行表示する" },
+  "エラー": { "runtime_error": "照合または順序入替の結果が一致しないとき" }
+}
+*/
+void test_fixed_seed_matches_reference() {
+    std::mt19937 rng(563u);
+    std::size_t with_consensus = 0;
+    std::size_t agreeing_sum = 0;
+    std::size_t evaluated_sum = 0;
+    for (std::size_t trial = 0; trial < 500; ++trial) {
+        const std::size_t candidate_count = 1 + rng() % 6;
+        const std::size_t teacher_count = 1 + rng() % 5;
+        ConsensusInput input{candidate_count, {}};
+        for (std::size_t index = 0; index < teacher_count; ++index)
+            input.teachers.push_back(random_column(rng, "t" + std::to_string(index), candidate_count));
+
+        const ConsensusReport actual = build_teacher_consensus(input);
+        const ConsensusReport expected = reference_consensus(input);
+        require(actual.consensus_candidate == expected.consensus_candidate, "consensus candidate must match reference");
+        require(actual.evaluated_teachers == expected.evaluated_teachers &&
+                    actual.failed_teachers == expected.failed_teachers &&
+                    actual.agreeing_teachers == expected.agreeing_teachers,
+                "teacher counts must match reference");
+        require(actual.agreement.has_value() == expected.agreement.has_value() &&
+                    (!actual.agreement || near(*actual.agreement, *expected.agreement)),
+                "agreement must match reference");
+        for (std::size_t index = 0; index < teacher_count; ++index) {
+            const TeacherResult& got = actual.teachers[index];
+            const TeacherResult& want = expected.teachers[index];
+            require(got.ranks == want.ranks, "ranks must match reference");
+            require(got.top_candidates == want.top_candidates, "top candidates must match reference");
+            for (std::size_t candidate = 0; candidate < candidate_count; ++candidate) {
+                require(got.regrets[candidate].has_value() == want.regrets[candidate].has_value(),
+                        "regret presence must match reference");
+                require(!got.regrets[candidate] || near(*got.regrets[candidate], *want.regrets[candidate]),
+                        "regret must match reference");
+            }
+        }
+
+        ConsensusInput reversed{candidate_count, {input.teachers.rbegin(), input.teachers.rend()}};
+        const ConsensusReport swapped = build_teacher_consensus(reversed);
+        require(swapped.consensus_candidate == actual.consensus_candidate,
+                "consensus must not depend on teacher order (fixed seed)");
+        require(swapped.agreeing_teachers == actual.agreeing_teachers,
+                "agreement count must not depend on teacher order (fixed seed)");
+        for (const TeacherResult& result : actual.teachers) {
+            require(find_result(swapped, result.teacher_id).ranks == result.ranks,
+                    "ranks must not depend on teacher order (fixed seed)");
+        }
+
+        if (actual.consensus_candidate)
+            ++with_consensus;
+        agreeing_sum += actual.agreeing_teachers;
+        evaluated_sum += actual.evaluated_teachers;
+    }
+    std::cout << "teacher_consensus fixed seed 563: cases=500 with_consensus=" << with_consensus
+              << " agreeing_sum=" << agreeing_sum << " evaluated_sum=" << evaluated_sum << '\n';
+}
+
 } // namespace
 
 /*
@@ -295,6 +485,7 @@ int main() {
         test_teacher_order_is_irrelevant();
         test_no_evaluable_teacher();
         test_invalid_inputs();
+        test_fixed_seed_matches_reference();
     } catch (const std::exception& error) {
         std::cerr << "teacher_consensus_test failed: " << error.what() << '\n';
         return 1;
