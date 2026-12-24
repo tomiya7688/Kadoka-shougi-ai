@@ -91,7 +91,7 @@ Preset manifest（[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)）と同じ項目�
 
 ## 検証
 
-- 単体テスト: `python3 -I tests/efficient_sequence_test.py`（9 件。因果性、dense 実装との一致、manifest の拒否、backend の差し替え、採用判定、計測の動作、CLI）
+- 単体テスト: `python3 -I tests/efficient_sequence_test.py`（10 件。因果性、chunked と memory の dense 実装との一致、linear のループ実装との一致、manifest の拒否、backend の差し替え、採用判定、計測の動作、推定要素数の増え方、CLI の JSON 出力）
 - 因果性は全 backend で、未来の入力を変えても過去の出力が変わらないことで確かめます。
 
 ## 未実装（依存先）
