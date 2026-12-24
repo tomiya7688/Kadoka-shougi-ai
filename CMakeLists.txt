@@ -526,6 +526,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_pure_information_gain_search_test: 正規分布の基準値・逆転確率・情報獲得・費用による割り算・候補選択・探索の停止理由と決定性を検証する], 依存: [kadoka_shogi_pure_information_gain_search] }
+  add_executable(kadoka_pure_information_gain_search_test tests/pure_information_gain_search_test.cpp)
+  target_link_libraries(kadoka_pure_information_gain_search_test PRIVATE kadoka_shogi_pure_information_gain_search)
+  add_test(NAME kadoka_pure_information_gain_search_test COMMAND kadoka_pure_information_gain_search_test)
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -592,6 +597,11 @@ add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search
 target_include_directories(kadoka_shogi_pure_tabu_search
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tabu_search/include)
 target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_pure_information_gain_search: 根候補の逆転確率と期待改善を計算費用で割って次の評価先を選ぶ探索優先度と予算付き探索ループを提供する（Issue #555）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_information_gain_search tools/pure_information_gain_search/src/information_gain_priority.cpp)
+target_include_directories(kadoka_shogi_pure_information_gain_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_information_gain_search/include)
 
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
