@@ -99,6 +99,7 @@ flowchart LR
 - 呼び出し元 / 呼び出し先: 呼び出し元は `Engine` を使う対局側（未接続）。呼び出し先は Core の `generate_legal_moves`、`adjudicate_terminal_position`、`detail::same_position`。
 - API・イベント・永続化: `kadoka::shogi::kazeyomi::KazeyomiMetaEngine`。永続化はしません。
 - 互換性: `Engine` の派生です。既存の API は変更していません。
+- モデル版: `kModelVersion`（v1）を `info` の `model=v1` に書きます。特徴の並びや重みの意味を変えたら版を上げ、結果を版ごとに区別します。
 - 個体名: `kazeyomi_meta_learning`（提案。名称は #558 の本文で「ユーザー確定前」とされているため、確定まで変えてよい）。Registry ID の `pure_meta_learning`（#473 の比較基準）とは別の個体です。
 
 ## 失敗時・運用
@@ -114,6 +115,7 @@ flowchart LR
 ## 検証
 
 - 正常系（`tests/kazeyomi_meta_test.cpp`）:
+  - 履歴つき探索の `info` に `model=v1` が入り、モデル版で結果を区別できる。
   - 先手の7六歩は前進 1/8、中央の着地 1 になる。
   - 先後の視点が揃う（後手の3四歩と先手の7六歩は、前進と中央の特徴が同じ）。
   - 相手の手だけが支持集合になり、自分の手は入らない。

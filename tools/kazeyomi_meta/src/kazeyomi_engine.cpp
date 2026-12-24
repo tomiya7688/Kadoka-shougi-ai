@@ -517,12 +517,12 @@ SearchResult KazeyomiMetaEngine::search_with_history(const Position& position, c
     const auto started = std::chrono::steady_clock::now();
     const TerminalPositionResult root_terminal = adjudicate_terminal_position(position);
     if (root_terminal.status != TerminalPositionStatus::Ongoing) {
-        result.info = "kazeyomi_meta_learning stop=terminal";
+        result.info = "kazeyomi_meta_learning model=v" + std::to_string(kModelVersion) + " stop=terminal";
         return result;
     }
     const std::vector<Move> moves = generate_legal_moves(position);
     if (moves.empty()) {
-        result.info = "kazeyomi_meta_learning stop=no_legal_moves";
+        result.info = "kazeyomi_meta_learning model=v" + std::to_string(kModelVersion) + " stop=no_legal_moves";
         return result;
     }
     result.best_move = moves.front();
@@ -536,7 +536,8 @@ SearchResult KazeyomiMetaEngine::search_with_history(const Position& position, c
     const AdaptResult adapted = adapt_weights(support, config_, cancel_, deadline);
     result.nodes = adapted.evaluations;
     if (adapted.cancelled || cancel_requested()) {
-        result.info = "kazeyomi_meta_learning stop=cancel support=" + std::to_string(support.size());
+        result.info = "kazeyomi_meta_learning model=v" + std::to_string(kModelVersion) +
+                      " stop=cancel support=" + std::to_string(support.size());
         return result;
     }
     const ScoredMoves scored = score_moves(position, moves, adapted.theta);
@@ -553,8 +554,8 @@ SearchResult KazeyomiMetaEngine::search_with_history(const Position& position, c
     result.score_cp = static_cast<std::int32_t>(std::lround((scored.logits[best] - mean_logit) * kScoreScaleCp));
     result.nodes += moves.size();
     const std::string stop = adapted.timed_out ? "time_limit" : "done";
-    result.info = "kazeyomi_meta_learning stop=" + stop + " support=" + std::to_string(support.size()) +
-                  " adapt_steps=" + std::to_string(adapted.steps) +
+    result.info = "kazeyomi_meta_learning model=v" + std::to_string(kModelVersion) + " stop=" + stop +
+                  " support=" + std::to_string(support.size()) + " adapt_steps=" + std::to_string(adapted.steps) +
                   " shift=" + std::to_string(distance_from_theta0(adapted.theta, config_.theta0));
     return result;
 }

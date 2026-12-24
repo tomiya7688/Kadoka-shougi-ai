@@ -25,6 +25,14 @@ inline constexpr std::size_t kFeatureCount = 5;
 
 /*
 {
+  "責務": { "kModelVersion": "風読みの渡り鳥のモデル版。特徴の並びや重みの意味を変えたら上げ、info に書いて結果を区別する" },
+  "補足": ["v1 は Issue #558 の最小実装（特徴5次元、線形 softmax、外側ループ未実装）"]
+}
+*/
+inline constexpr std::uint32_t kModelVersion = 1;
+
+/*
+{
   "責務": { "FeatureVector": "手の特徴ベクトルと、方策の重み（線形 softmax）の型" }
 }
 */

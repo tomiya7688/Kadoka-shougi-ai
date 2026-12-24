@@ -170,6 +170,8 @@ int main() {
         assert(result.nodes > 0);
         assert(result.info.find("stop=done") != std::string::npos);
         assert(result.info.find("support=1") != std::string::npos);
+        // モデル版は info に書かれ、結果を版ごとに区別できる（Issue #558）
+        assert(result.info.find("model=v" + std::to_string(kModelVersion)) != std::string::npos);
         assert(engine.history_aware());
         assert(engine.name() == "kazeyomi_meta_learning");
     }
