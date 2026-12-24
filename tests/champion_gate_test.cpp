@@ -294,6 +294,15 @@ void test_input_validation() {
     check(!kadoka::best::evaluate_champion_gate(empty_candidate).decision,
           "対局0の候補は下限0の入力でも昇格判定に進まない");
 
+    /* { "既定の閾値": "検証を通り、標準的な候補を昇格判定へ進める。公式 Runner の既定設定が常に拒否されないことを確認する" } */
+    GateInput with_defaults = make_base_input();
+    with_defaults.thresholds = kadoka::best::GateThresholds{};
+    check(kadoka::best::validate_gate_input(with_defaults).empty(), "既定の閾値は検証を通る");
+    const auto default_evaluation = kadoka::best::evaluate_champion_gate(with_defaults);
+    check(default_evaluation.decision &&
+              default_evaluation.decision->decision == kadoka::best::GateDecisionKind::promote,
+          "既定の閾値で標準的な候補は昇格する");
+
     // 検証に失敗した入力では決定を返さない
     auto evaluation = kadoka::best::evaluate_champion_gate(nan_input);
     check(!evaluation.decision && !evaluation.issues.empty(), "不正な入力では決定を作らず問題を返す");
