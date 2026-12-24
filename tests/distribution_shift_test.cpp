@@ -1,3 +1,4 @@
+#include "kadoka/distribution_shift/heldout_families.hpp"
 #include "kadoka/distribution_shift/robust_loss.hpp"
 
 #include <cmath>
@@ -14,8 +15,11 @@ using kadoka::distribution_shift::Aggregate;
 using kadoka::distribution_shift::aggregate_losses;
 using kadoka::distribution_shift::Distribution;
 using kadoka::distribution_shift::expected_losses;
+using kadoka::distribution_shift::find_heldout_leaks;
+using kadoka::distribution_shift::HeldOutSplit;
 using kadoka::distribution_shift::LossTable;
 using kadoka::distribution_shift::select_robust;
+using kadoka::distribution_shift::validate_heldout_split;
 
 /* {
   "責務": {
@@ -251,6 +255,39 @@ void test_table_rejects_bad_values_and_missing_cells() {
     require(throws([&] { (void)select_robust(table, set); }), "selection over missing cells is rejected");
 }
 
+/* {
+  "責務": "held-out 系統の分割の検査と、学習入力への混入の検出を確かめる（Issue #287）",
+  "処理": [
+    "妥当な分割が通ることを確かめる",
+    "held-out が空・重複・空文字・学習との重なりを拒否することを確かめる",
+    "混入の検出が重複なしで辞書順に返すことを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "期待と違えば runtime_error"
+  ]
+} */
+void test_heldout_split() {
+    const HeldOutSplit good{{"ai_a", "ai_b"}, {"ai_c"}};
+    require(!throws([&] { validate_heldout_split(good); }), "valid split is accepted");
+    require(throws([] { validate_heldout_split(HeldOutSplit{{"ai_a"}, {}}); }), "empty held-out list is rejected");
+    require(throws([] { validate_heldout_split(HeldOutSplit{{"ai_a", "ai_a"}, {"ai_c"}}); }),
+            "duplicate training id is rejected");
+    require(throws([] { validate_heldout_split(HeldOutSplit{{"ai_a"}, {"ai_c", "ai_c"}}); }),
+            "duplicate held-out id is rejected");
+    require(throws([] { validate_heldout_split(HeldOutSplit{{""}, {"ai_c"}}); }), "empty family id is rejected");
+    require(throws([] { validate_heldout_split(HeldOutSplit{{"ai_a", "ai_c"}, {"ai_c"}}); }),
+            "overlap between train and held-out is rejected");
+    const std::vector<std::string> training = {"ai_c", "ai_a", "ai_c", "ai_b"};
+    const std::vector<std::string> heldout = {"ai_c", "ai_d"};
+    const std::vector<std::string> leaks = find_heldout_leaks(training, heldout);
+    require(leaks == std::vector<std::string>{"ai_c"}, "leak is reported once");
+    require(find_heldout_leaks(std::vector<std::string>{"ai_a"}, heldout).empty(),
+            "no leak when training avoids held-out");
+}
+
 } // namespace
 
 int main() {
@@ -265,6 +302,7 @@ int main() {
         test_no_candidates_returns_nullopt();
         test_invalid_inputs_are_rejected();
         test_table_rejects_bad_values_and_missing_cells();
+        test_heldout_split();
     } catch (const std::exception& error) {
         std::cerr << "distribution_shift_test failed: " << error.what() << '\n';
         return 1;
