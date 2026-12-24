@@ -160,4 +160,29 @@ AdmissionDecision decide_hard_dataset_admission(const GenerationVerdict& verdict
     return AdmissionDecision{true, "admitted"};
 }
 
+/* {
+  "責務": {"summarize_admissions": "採用判定の結果の一覧を、採用件数と理由ごとの不採用件数に集計する"},
+  "処理": ["各判定を順に見る", "採用なら採用件数を増やす", "不採用なら不採用件数と理由ごとの件数を増やす"],
+  "引数": {"decisions": "採用判定の結果の一覧（順不同可）"},
+  "戻り値": {"summary": "採用件数・不採用件数・理由ごとの不採用件数"},
+  "副作用": {},
+  "エラー": {},
+  "補足": {"空の一覧": "判定が無い場合は全ての件数を0にした集計を返す。判定の順序は集計結果に影響しない"}
+} */
+AdmissionSummary summarize_admissions(const std::span<const AdmissionDecision> decisions) {
+    // 1: 採用と不採用を分けて数える。不採用の理由は文字列の昇順に並ぶ map で数える
+    AdmissionSummary summary;
+    for (const auto& decision : decisions) {
+        if (decision.admitted) {
+            ++summary.admitted;
+            continue;
+        }
+        ++summary.rejected;
+        ++summary.rejected_by_reason[decision.reason];
+    }
+
+    // 2: 集計結果を返す
+    return summary;
+}
+
 } // namespace kadoka::adversarial

@@ -9,6 +9,7 @@
 
 namespace {
 
+using kadoka::adversarial::AdmissionDecision;
 using kadoka::adversarial::aggregate_losses;
 using kadoka::adversarial::CandidatePosition;
 using kadoka::adversarial::decide_hard_dataset_admission;
@@ -17,6 +18,7 @@ using kadoka::adversarial::LossSample;
 using kadoka::adversarial::rank_candidates;
 using kadoka::adversarial::RelabelSource;
 using kadoka::adversarial::select_top_k;
+using kadoka::adversarial::summarize_admissions;
 
 /* {
   "責務": {"require": "Releaseでも回帰条件を評価し、失敗理由を報告する"},
@@ -169,6 +171,30 @@ void test_hard_dataset_admission() {
     });
 }
 
+/* {
+  "責務": {"test_admission_summary": "採用判定の集計が採用件数と理由ごとの不採用件数を正しく数えることを確認する"},
+  "処理": ["採用と不採用の混在を集計し件数を確認する", "理由ごとの不採用件数を確認する", "空の一覧が全件数0になることを確認する"],
+  "引数": {},
+  "戻り値": {},
+  "エラー": {"runtime_error": "期待と異なる集計になった場合"}
+} */
+void test_admission_summary() {
+    const std::vector<AdmissionDecision> decisions{
+        {true, "admitted"}, {false, "not reachable"}, {false, "not relabeled"},
+        {true, "admitted"}, {false, "not reachable"},
+    };
+    const auto summary = summarize_admissions(decisions);
+    require(summary.admitted == 2, "summary: 採用件数は2であるべき");
+    require(summary.rejected == 3, "summary: 不採用件数は3であるべき");
+    require(summary.rejected_by_reason.size() == 2, "summary: 不採用の理由は2種類であるべき");
+    require(summary.rejected_by_reason.at("not reachable") == 2, "summary: 到達不可の件数は2であるべき");
+    require(summary.rejected_by_reason.at("not relabeled") == 1, "summary: 未再評価の件数は1であるべき");
+
+    const auto empty = summarize_admissions(std::span<const AdmissionDecision>{});
+    require(empty.admitted == 0 && empty.rejected == 0 && empty.rejected_by_reason.empty(),
+            "summary: 空の一覧は全件数0であるべき");
+}
+
 } // namespace
 
 int main() {
@@ -177,6 +203,7 @@ int main() {
         test_rank();
         test_select_top_k();
         test_hard_dataset_admission();
+        test_admission_summary();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_adversarial_position_test: " << error.what() << '\n';
         return 1;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -105,5 +106,30 @@ struct AdmissionDecision {
   "補足": {"採用条件": "到達可能・合法・妥当の3つをすべて満たし、探索または強いアンサンブルで再評価済みであること。閾値は使わない"}
 } */
 AdmissionDecision decide_hard_dataset_admission(const GenerationVerdict& verdict);
+
+/* {
+  "責務": {"AdmissionSummary": "採用判定の結果を件数で集計した値を表す"},
+  "フィールド": {
+    "admitted": "採用した件数",
+    "rejected": "不採用の件数",
+    "rejected_by_reason": "不採用の理由ごとの件数（理由の文字列の昇順に並ぶ）"
+  }
+} */
+struct AdmissionSummary {
+    std::size_t admitted = 0;
+    std::size_t rejected = 0;
+    std::map<std::string, std::size_t> rejected_by_reason;
+};
+
+/* {
+  "責務": {"summarize_admissions": "採用判定の結果の一覧を、採用件数と理由ごとの不採用件数に集計する"},
+  "処理": ["各判定を順に見る", "採用なら採用件数を増やす", "不採用なら不採用件数と理由ごとの件数を増やす"],
+  "引数": {"decisions": "採用判定の結果の一覧（順不同可）"},
+  "戻り値": {"summary": "採用件数・不採用件数・理由ごとの不採用件数"},
+  "副作用": {},
+  "エラー": {},
+  "補足": {"空の一覧": "判定が無い場合は全ての件数を0にした集計を返す。判定の順序は集計結果に影響しない"}
+} */
+AdmissionSummary summarize_admissions(std::span<const AdmissionDecision> decisions);
 
 } // namespace kadoka::adversarial
