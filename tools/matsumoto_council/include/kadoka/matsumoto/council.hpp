@@ -156,7 +156,9 @@ struct EvaluationReport {
     "severity": "重大度（0以上1以下）",
     "confidence": "異議側の信頼度（0以上1以下）",
     "evidence_id": "根拠の識別子（反例PVの hash など。空は根拠なし）",
-    "requested_recheck": "再評価を求める成分（RecheckMask）"
+    "requested_recheck": "再評価を求める成分（RecheckMask）",
+    "counter_pv": "反例となる読み筋（手の列。Counterexample の根拠として使う。空なら反例PVなし）",
+    "evaluator_version": "異議の対象になった評価器の版（空なら版が不明で、根拠不足として扱う）"
   }
 }
 */
@@ -168,7 +170,24 @@ struct Objection {
     double confidence = 0.0;
     std::string evidence_id;
     RecheckMask requested_recheck;
+    std::vector<std::string> counter_pv;
+    std::string evaluator_version;
 };
+
+/*
+{
+  "責務": "objection_hash: 異議の内容（型・成分・対象手・根拠・反例PV・評価版・再検査要求）から決定的な 64 ビット hash を作る。同一反論の循環防止に使う",
+  "処理": [
+    "各フィールドを区切り付きで FNV-1a の 64 ビット hash に順に混ぜる",
+    "反例PVは手の数と各手を混ぜる"
+  ],
+  "引数": { "objection": "hash を作る異議" },
+  "戻り値": "異議の hash（同じ内容なら同じ値）",
+  "副作用": "なし",
+  "エラー": "なし"
+}
+*/
+[[nodiscard]] std::uint64_t objection_hash(const Objection& objection);
 
 /*
 {
@@ -255,14 +274,15 @@ struct CouncilResult {
   "責務": "ObjectionJudge: 異議が採択できるかを、根拠・重大度・信頼度・重複で判定する。評価値は変更しない",
   "処理": [
     "異議の値域を検査する",
-    "既出の異議（型・成分・対象手が同じ）なら MergeDuplicate にする",
-    "根拠が無ければ RequestMoreEvidence にする",
+    "既出の異議（型・成分・対象手が同じ、または hash が同じ）なら MergeDuplicate にする",
+    "根拠（根拠の識別子・評価版。Counterexample は反例PVも）が無ければ RequestMoreEvidence にする",
     "重大度・信頼度が基準未満なら RejectObjection にする",
     "残りを AcceptObjection にする"
   ],
   "フィールド": {
     "policy": "採択基準",
-    "seen": "既出の異議のキー（型・成分・対象手）の集合。周回をまたいで循環を防ぐ"
+    "seen": "既出の異議のキー（型・成分・対象手）の集合。周回をまたいで循環を防ぐ",
+    "seen_hashes": "採択済みの異議の objection_hash の集合。同一内容の反論の再投入を防ぐ"
   }
 }
 */
@@ -282,8 +302,8 @@ class ObjectionJudge {
       "責務": "judge: 1件の異議を判定し、採択なら既出の集合へ登録する",
       "処理": [
         "異議の値域（重大度・信頼度が0以上1以下の有限値、対象手が空でないか）を検査する",
-        "既出なら MergeDuplicate を返す",
-        "根拠が無ければ RequestMoreEvidence を返す",
+        "既出（キーまたは hash）なら MergeDuplicate を返す",
+        "根拠識別子・評価版が空、または Counterexample で反例PVが無ければ RequestMoreEvidence を返す",
         "基準未満なら RejectObjection を返す",
         "採択なら既出へ登録して AcceptObjection を返す"
       ],
@@ -306,6 +326,7 @@ class ObjectionJudge {
   private:
     JudgePolicy policy_;
     std::set<std::tuple<ObjectionType, EvalComponent, std::string>> seen_;
+    std::set<std::uint64_t> seen_hashes_;
 };
 
 /*

@@ -62,6 +62,7 @@ Objection make_objection(const EvalComponent target, const ObjectionType type = 
     objection.severity = 0.9;
     objection.confidence = 0.9;
     objection.evidence_id = "pv:abc";
+    objection.evaluator_version = "v1";
     return objection;
 }
 
@@ -354,6 +355,44 @@ void test_rebuttal_overrules_only_the_rebutted() {
 
 } // namespace
 
+/*
+{
+  "責務": "test_counter_pv_version_and_hash: 反例PV・評価版が無い異議は根拠不足になり、同一内容の再投入は統合され、hash は内容が違えば変わることを確かめる",
+  "処理": [
+    "Counterexample で反例PVが無い異議を RequestMoreEvidence にする",
+    "評価版が空の異議を RequestMoreEvidence にする",
+    "反例PVを入れた異議を採択し、同じ内容の再投入を MergeDuplicate にする",
+    "評価版や反例PVが違えば hash が変わることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "不一致なら runtime_error"
+}
+*/
+void test_counter_pv_version_and_hash() {
+    ObjectionJudge judge(JudgePolicy{});
+    Objection counter = make_objection(EvalComponent::Activity, ObjectionType::Counterexample);
+    require(judge.judge(counter) == JudgeResult::RequestMoreEvidence,
+            "counterexample without counter_pv needs evidence");
+
+    counter.counter_pv = {"7g7f", "3c3d"};
+    Objection unversioned = counter;
+    unversioned.evaluator_version.clear();
+    require(judge.judge(unversioned) == JudgeResult::RequestMoreEvidence, "missing evaluator_version needs evidence");
+
+    require(judge.judge(counter) == JudgeResult::AcceptObjection, "grounded counterexample must be accepted");
+    require(judge.judge(counter) == JudgeResult::MergeDuplicate, "same objection must be merged");
+
+    Objection other_version = counter;
+    other_version.evaluator_version = "v2";
+    require(objection_hash(counter) != objection_hash(other_version), "hash must reflect evaluator_version");
+    Objection other_pv = counter;
+    other_pv.counter_pv = {"7g7f", "3c3c"};
+    require(objection_hash(counter) != objection_hash(other_pv), "hash must reflect counter_pv");
+    require(objection_hash(counter) == objection_hash(counter), "hash must be deterministic");
+}
+
 int main() {
     try {
         test_judge_accepts_grounded_objection();
@@ -365,6 +404,7 @@ int main() {
         test_council_max_rounds_and_invalid_reevaluation();
         test_repeated_objection_does_not_cycle();
         test_rebuttal_overrules_only_the_rebutted();
+        test_counter_pv_version_and_hash();
     } catch (const std::exception& error) {
         std::cerr << "matsumoto_council_test failed: " << error.what() << '\n';
         return 1;

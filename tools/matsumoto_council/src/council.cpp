@@ -117,8 +117,8 @@ ObjectionJudge::ObjectionJudge(JudgePolicy policy) : policy_(policy) {
   "責務": "ObjectionJudge::judge: 1件の異議を値域・重複・根拠・基準の順に判定し、採択なら既出へ登録する",
   "処理": [
     "異議の値域を検査する",
-    "型・成分・対象手が既出なら MergeDuplicate を返す",
-    "根拠の識別子が空なら RequestMoreEvidence を返す",
+    "型・成分・対象手、または hash が既出なら MergeDuplicate を返す",
+    "根拠の識別子・評価版が空、または Counterexample で反例PVが無ければ RequestMoreEvidence を返す",
     "重大度または信頼度が基準未満なら RejectObjection を返す",
     "残りは既出へ登録して AcceptObjection を返す"
   ],
@@ -131,14 +131,55 @@ ObjectionJudge::ObjectionJudge(JudgePolicy policy) : policy_(policy) {
 JudgeResult ObjectionJudge::judge(const Objection& objection) {
     validate_objection(objection);
     auto key = std::make_tuple(objection.type, objection.target, objection.target_move);
-    if (seen_.count(key) != 0)
+    const std::uint64_t hash = objection_hash(objection);
+    if (seen_.count(key) != 0 || seen_hashes_.count(hash) != 0)
         return JudgeResult::MergeDuplicate;
-    if (objection.evidence_id.empty())
+    if (objection.evidence_id.empty() || objection.evaluator_version.empty())
+        return JudgeResult::RequestMoreEvidence;
+    if (objection.type == ObjectionType::Counterexample && objection.counter_pv.empty())
         return JudgeResult::RequestMoreEvidence;
     if (objection.severity < policy_.min_severity || objection.confidence < policy_.min_confidence)
         return JudgeResult::RejectObjection;
     seen_.insert(std::move(key));
+    seen_hashes_.insert(hash);
     return JudgeResult::AcceptObjection;
+}
+
+/*
+{
+  "責務": "objection_hash: 異議の内容から決定的な 64 ビット hash を作る（FNV-1a）",
+  "処理": [
+    "型・成分・対象手・根拠・評価版を区切り付きで混ぜる",
+    "反例PVの手の数と各手を混ぜる",
+    "再検査要求のビットを混ぜる"
+  ],
+  "引数": { "objection": "hash を作る異議" },
+  "戻り値": "異議の hash",
+  "副作用": "なし",
+  "エラー": "なし"
+}
+*/
+std::uint64_t objection_hash(const Objection& objection) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    const auto mix_byte = [&hash](const unsigned char byte) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    };
+    const auto mix_string = [&mix_byte](const std::string& text) {
+        for (const char c : text)
+            mix_byte(static_cast<unsigned char>(c));
+        mix_byte(0xFF); // 区切り（文字列の境界を曖昧にしない）
+    };
+    mix_byte(static_cast<unsigned char>(objection.type));
+    mix_byte(static_cast<unsigned char>(objection.target));
+    mix_string(objection.target_move);
+    mix_string(objection.evidence_id);
+    mix_string(objection.evaluator_version);
+    mix_byte(static_cast<unsigned char>(objection.counter_pv.size()));
+    for (const auto& move : objection.counter_pv)
+        mix_string(move);
+    mix_byte(static_cast<unsigned char>(objection.requested_recheck.bits & 0xFFu));
+    return hash;
 }
 
 /*
