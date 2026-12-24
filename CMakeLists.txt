@@ -773,6 +773,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_benchmark_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/benchmark_test.py)
 
+  # 番犬ヌーヌーの benchmark の実行計画（baseline ごとの usi_match 設定・1 組ずつの実行の入口。実対局は行わない）の検査（#516）
+  add_test(NAME banken_nunu_benchmark_plan_test
+           COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/benchmark_plan_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)

@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-24
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -161,7 +161,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                                                                                             |
 | 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                                                                                            |
 | 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                                                                                          |
-| 9   | 専用 benchmark / Champion gate                  | 実装済み: `tools/banken_nunu/benchmark.py`（`BenchmarkRecord`・`count_wins`・`summarize_benchmark`・`gate_decision`・`tune_gate_threshold`・`elo_delta`・`supremacy_decision`。`records_from_league`・`benchmark_report`・CLI `main`。試験: `tests/banken_nunu/benchmark_test.py`）。区分と fallback の数の作成と、実対局の実行は未実装（#516 の残件） |
+| 9   | 専用 benchmark / Champion gate                  | 実装済み: `tools/banken_nunu/benchmark.py`（`BenchmarkRecord`・`count_wins`・`summarize_benchmark`・`gate_decision`・`tune_gate_threshold`・`elo_delta`・`supremacy_decision`。`records_from_league`・`benchmark_report`・CLI `main`。試験: `tests/banken_nunu/benchmark_test.py`）。実行計画（baseline ごとの usi_match 設定と 1 組ずつの実行。`benchmark_plan.py`、#516）は実装済み。区分と fallback の数の作成と、実対局の実行・結果は未実施（#516 の残件） |
 
 本 v1 の制約:
 
@@ -180,7 +180,9 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 受け口（#516）: `records_from_league` は、games.jsonl の対局番号ごとに区分の行（`game`・`banken_is_a`・`arm`・`bucket`・`fallback_moves`・`moves`）を結び付けます。対局番号の重複・区分の欠けや余り・項目の型や範囲の違反は ValueError にします。
 - 集計の CLI（#516）: `python3 tools/banken_nunu/benchmark.py --normal-learning-games G1 --normal-learning-annotations A1 --opening-provider-only-games G2 --opening-provider-only-annotations A2 [--min-games N] [--core-margin M] [--out O]` は、2 組の結果から `benchmark_report`（合否・Elo 差・baseline ごとの集計）を JSON で出します。終了コードは合格 0、不合格 1、入力の誤り 2 です。`min-games` の既定は仮の値（#202）です。
 - 接続の仮定（#516）: 区分の行は、専門モデルを USI エンジンとして `tools/usi_match` で baseline と対局させた後の走らせ方で作ります。前提は #202 の分割 7（専門モデルの USI 化、main に未実装）と、#512 の NN 学習の成果物（main に無い）です。依存先が無い間は、区分の行を手で作る入力で試験します。
-- 未実装（#516 の残件）: 専門モデルを USI エンジンとして動かす処理、対局ごとの fallback の数と区分を集める処理、実対局の結果（領域別の勝率・fallback の使用率）の記録。CORE_MARGIN_ELO と閾値の実測後の定義も残ります。
+- 実行計画（#516）: `tools/banken_nunu/benchmark_plan.py` は、番犬側（a）と各 baseline（b）の 1 組ごとに `tools/usi_match` の設定 JSON（`<baseline>.config.json`）を作り、`usi_match` の検証を通します。既定では設定の書き出しだけを行います。`--run` を付けた時だけ、`normal_learning`、`opening_provider_only` の順に 1 組ずつ `python3 -I tools/usi_match/usi_match.py` を実行し、失敗したら残りを止めます。結果は `<出力先>/<baseline>/games.jsonl` に出ます。
+- 実行計画の既定値（対局数 100、seed 1、nodes 20000、並列 1）は仮の値（#516）です。番犬側のエンジンの command は caller が指定します（専門モデルの USI 化は #202 の分割 7 で、main に未実装のため）。
+- 未実装（#516 の残件）: 対局ごとの fallback の数と区分（arm・bucket）を集める処理。番犬側の USI エンジンが fallback を報告する仕様（info の形式など）が未定のため、仕様不足として飛ばしています。games.jsonl から benchmark の入力（区分の行）を作るまでが残ります。実対局の結果（領域別の勝率・fallback の使用率）の記録も未実施です。CORE_MARGIN_ELO と閾値の実測後の定義も残ります。
 
 ## 未確定の点
 
