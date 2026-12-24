@@ -112,6 +112,24 @@ std::vector<double> col_payoffs(const PayoffMatrix& matrix, const Policy& row);
 double expected_payoff(const PayoffMatrix& matrix, const Policy& row, const Policy& col);
 
 /* {
+  "責務": "1つの方策（行プレイヤー）の対戦相性を、相手ごとの期待利得として求める。league へ記録する対戦相性の列の元になる純粋関数",
+  "引数": {
+    "matrix": "利得行列",
+    "row": "記録対象の行プレイヤーの方策",
+    "opponents": "相手の列プレイヤーの方策の一覧（空でもよい）"
+  },
+  "戻り値": "相手ごとの期待利得 x^T A y_k。opponents と同じ順序・同じ要素数",
+  "副作用": "なし",
+  "エラー": "方策が確率分布でない、または要素数が一致しなければ std::invalid_argument を投げる",
+  "補足": [
+    "league への記録項目（列名、保存先）は未決定（仕様不足）のため、この関数は記録せず値だけを返す",
+    "搾取量は exploitability を使う。二つの値を組にした記録形式は league 側の設計で決める"
+  ]
+} */
+std::vector<double> matchup_payoffs(const PayoffMatrix& matrix, const Policy& row,
+                                    const std::vector<Policy>& opponents);
+
+/* {
   "責務": "方策の組の搾取量（exploitability, NashConv）を求める。各プレイヤーが相手の方策に対する最善応答へ変えた時の利得の増分の和で、ナッシュ均衡の組では0、搾取されやすい組ほど大きい",
   "引数": {
     "matrix": "利得行列",

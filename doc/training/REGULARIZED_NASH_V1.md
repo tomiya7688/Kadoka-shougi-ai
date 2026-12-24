@@ -1,7 +1,7 @@
 # 正則化ナッシュ均衡による非搾取的方策（DeepNash / R-NaD 型）（v1）
 
 - 目的: 探索を使わず、相手に搾取されにくい方策（Policy）を、正則化されたナッシュ均衡の不動点反復で求める計算の部品の仕様を定めます。Issue #225「DeepNash / Regularized Nash Dynamics型」の、依存せず作れる核です。
-- 状態: 部分実装（2人零和の行列ゲームの核、搾取量、テスト、CMake 登録を実装済み。Mahjong への適用、league への記録、探索を強くした Full Engine との比較は未実装（依存: 後続の下記項目））。
+- 状態: 部分実装（2人零和の行列ゲームの核、搾取量、相手ごとの対戦相性の純粋関数、テスト、CMake 登録を実装済み。league への記録、Mahjong への適用、探索を強くした Full Engine との比較は未実装（依存・仕様不足: 下記項目））。
 - 最終確認日: 2026-12-23
 - 親ページ: [AI手法カタログ（#251〜#203）](../ai_catalog/ISSUES_251-203.md)
 - 関連: [後悔を最小化する選択（Minimax Regret）（v1）](MINIMAX_REGRET_V1.md)（対戦の不確実性を別の基準で選ぶ方式）
@@ -26,11 +26,11 @@
 ## 範囲
 
 - 対象（実装済み）:
-  - 核（`kadoka::regularized_nash`）: 利得行列（検査つき）、期待利得（行・列）、搾取量、正則化ナッシュ均衡の不動点反復（`solve_regularized_nash`）。
+  - 核（`kadoka::regularized_nash`）: 利得行列（検査つき）、期待利得（行・列）、搾取量、対戦相性（相手ごとの期待利得、`matchup_payoffs`）、正則化ナッシュ均衡の不動点反復（`solve_regularized_nash`）。
   - 入力の検査: 参照方策は全要素が正、方策は確率分布、設定値は範囲内。範囲外は `std::invalid_argument` で拒否します。
   - CMake: `kadoka_shogi_regularized_nash`（標準ライブラリのみ）と `kadoka_regularized_nash_test`。
 - 未実装（依存: 以下の後続）:
-  - league への記録（依存: 対局結果を保存する league の記録項目の追加）。exploitability と対戦相性（相手ごとの期待利得）の列を記録します。
+  - league への記録（仕様不足・依存: 対局結果を保存する league の記録項目の追加）。exploitability と対戦相性（`matchup_payoffs` の値）の列を記録します。記録の列名、保存先、exploitability と対戦相性を組にする形式は league 側の設計で未決定のため、本文書では定めません。
   - Mahjong への適用（依存: Mahjong の行動と利得をこの行列へ写すアダプタ。Mahjong は多人数で一般和のため、2人零和の前提を外す設計が必要）。
   - 探索を強くした Full Engine との比較（依存: 同じ対局基盤での対局の実行。関連 #211 #214 の範囲）。
   - 多人数・一般和のゲームへの一般化（依存: 上記の Mahjong への適用の設計）。
@@ -67,7 +67,7 @@
 
 ## 検査
 
-- 単体テスト: `kadoka_regularized_nash_test`（利得の読み取り、搾取量の手計算、対称なじゃんけんの収束、不動点の関係、正則化を弱めると搾取量が減ること、入力の拒否）。
+- 単体テスト: `kadoka_regularized_nash_test`（利得の読み取り、搾取量の手計算、対戦相性の手計算、対称なじゃんけんの収束、不動点の関係、正則化を弱めると搾取量が減ること、入力の拒否）。
 - 文書検査: `python3 tools/check_docs.py doc`、`python3 tools/check_links.py doc/README.md`。
 - コメント検査: `python3 tools/check_json_comments.py origin/main HEAD`。
 
@@ -77,10 +77,11 @@
 |----------|------|
 | 正則化ナッシュ均衡の思想をテンプレート化する | 実装済み（行列ゲームの核と不動点反復）。テスト: `kadoka_regularized_nash_test` |
 | exploitability を計算する | 実装済み（行列ゲームでの搾取量）。テスト: 手計算との一致 |
-| league で exploitability と対戦相性を記録する | 未実装（依存: league の記録項目の追加） |
+| league で exploitability と対戦相性を記録する | 部分実装。搾取量と対戦相性の値を求める純粋関数は実装済み（`matchup_payoffs`、テスト: `kadoka_regularized_nash_test`）。league への記録は仕様不足・依存のため未実装 |
 | 探索なしの方策を search-heavy Full Engine と比較する | 未実装（依存: 対局基盤での Full Engine との対局） |
 | Mahjong の robust policy に使う | 未実装（依存: Mahjong のアダプタと多人数・一般和への一般化） |
 
 ## 未解決事項
 
 - 2人零和以外（多人数、一般和）の搾取量の定義は、Mahjong の適用時に決めます。
+- league の記録項目（列名、保存先、組にする形式）は仕様不足のため未決定です。

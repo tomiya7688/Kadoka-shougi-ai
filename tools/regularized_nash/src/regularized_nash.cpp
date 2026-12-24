@@ -265,6 +265,28 @@ double expected_payoff(const PayoffMatrix& matrix, const Policy& row, const Poli
 }
 
 /* {
+  "責務": "1つの行方策について、相手ごとの期待利得 x^T A y_k を順に求める",
+  "引数": {
+    "matrix": "利得行列",
+    "row": "記録対象の行プレイヤーの方策",
+    "opponents": "相手の列プレイヤーの方策の一覧"
+  },
+  "戻り値": "相手ごとの期待利得。opponents と同じ順序",
+  "副作用": "なし",
+  "エラー": "方策が不正なら std::invalid_argument"
+} */
+std::vector<double> matchup_payoffs(const PayoffMatrix& matrix, const Policy& row,
+                                    const std::vector<Policy>& opponents) {
+    require_policy(row, matrix.rows, "行プレイヤーの方策");
+    std::vector<double> payoffs;
+    payoffs.reserve(opponents.size());
+    for (const Policy& opponent : opponents) {
+        payoffs.push_back(expected_payoff(matrix, row, opponent));
+    }
+    return payoffs;
+}
+
+/* {
   "責務": "方策の組の搾取量 max_i (Ay)_i - x^T A y と x^T A y - min_j (x^T A)_j の和を求める",
   "引数": {
     "matrix": "利得行列",

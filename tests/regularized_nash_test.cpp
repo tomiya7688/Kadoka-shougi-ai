@@ -14,6 +14,7 @@ using kadoka::regularized_nash::col_payoffs;
 using kadoka::regularized_nash::expected_payoff;
 using kadoka::regularized_nash::exploitability;
 using kadoka::regularized_nash::make_payoff_matrix;
+using kadoka::regularized_nash::matchup_payoffs;
 using kadoka::regularized_nash::PayoffMatrix;
 using kadoka::regularized_nash::Policy;
 using kadoka::regularized_nash::RegularizedNashOptions;
@@ -203,6 +204,28 @@ void test_weaker_regularization_is_less_exploitable() {
 }
 
 /* {
+  "責務": "対戦相性（相手ごとの期待利得）が手計算と一致し、相手の並びと同じ順で返ることを確かめる",
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "不一致なら std::runtime_error"
+} */
+void test_matchup_payoffs() {
+    const PayoffMatrix matrix = matching_pennies();
+    const std::vector<Policy> opponents = {{1.0, 0.0}, {0.0, 1.0}, {0.5, 0.5}};
+    const std::vector<double> payoffs = matchup_payoffs(matrix, {1.0, 0.0}, opponents);
+    require(payoffs.size() == 3, "対戦相性の件数が相手の数と一致しない");
+    require_near(payoffs[0], 1.0, "相手0に対する期待利得が一致しない");
+    require_near(payoffs[1], -1.0, "相手1に対する期待利得が一致しない");
+    require_near(payoffs[2], 0.0, "相手2に対する期待利得が一致しない");
+    require(matchup_payoffs(matrix, {1.0, 0.0}, {}).empty(), "相手が空のときに空でない結果になった");
+    expect_invalid([&] { matchup_payoffs(matrix, {0.5, 0.2}, opponents); },
+                   "合計が1でない行方策が拒否されない");
+    expect_invalid([&] { matchup_payoffs(matrix, {1.0, 0.0}, {{1.0}}); },
+                   "要素数の違う相手が拒否されない");
+}
+
+/* {
   "責務": "入力の検査（利得行列、方策、設定値）が不正な値を拒否することを確かめる",
   "引数": {},
   "戻り値": "なし",
@@ -251,6 +274,7 @@ int main() {
         test_exploitability();
         test_symmetric_convergence();
         test_fixed_point_relation();
+        test_matchup_payoffs();
         test_weaker_regularization_is_less_exploitable();
         test_invalid_inputs_are_rejected();
     } catch (const std::exception& error) {
