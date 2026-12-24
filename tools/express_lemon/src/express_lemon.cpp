@@ -326,6 +326,7 @@ CandidateTrace evaluate_candidate(const shogi::Position& root, const shogi::Move
     if (options.mate_attacker_moves > 1 && !trace.proven_win) {
         Budget mate{options.mate_node_limit, 0, minimax.deadline, false};
         const std::optional<int> after = defender_replies_mate(child, options.mate_attacker_moves - 1, mate);
+        trace.compute_nodes += mate.nodes;
         if (!mate.exhausted && after) {
             trace.proven_win = true;
             trace.mate_plies = static_cast<std::uint32_t>(1 + *after);
@@ -380,19 +381,24 @@ shogi::SearchResult run_search(const ExpressOptions& options, const shogi::Posit
     std::vector<CandidateTrace> traces;
     traces.reserve(legal.size());
     bool cut = false;
+    std::uint64_t mate_nodes = 0;
     for (const auto& move : legal) {
         if (minimax.exhausted || (minimax.deadline && std::chrono::steady_clock::now() >= *minimax.deadline)) {
             cut = true;
             break;
         }
+        const std::uint64_t nodes_before = minimax.nodes;
         CandidateTrace trace = evaluate_candidate(root, move, history, has_history, effective, evaluator, minimax);
+        trace.compute_nodes += minimax.nodes - nodes_before;
         if (!trace.evaluated) {
             cut = true;
             break;
         }
+        mate_nodes += trace.compute_nodes - (minimax.nodes - nodes_before);
         traces.push_back(trace);
     }
-    out.nodes = minimax.nodes;
+    // 報告するノード数は minimax と詰み探索の合計（詰み探索は別の予算で数えるため加える）
+    out.nodes = minimax.nodes + mate_nodes;
 
     const std::optional<std::size_t> chosen = select_candidate(traces, effective);
     if (!chosen) {
@@ -412,6 +418,7 @@ shogi::SearchResult run_search(const ExpressOptions& options, const shogi::Posit
          << " proven_win=" << (picked.proven_win ? 1 : 0) << " mate_plies=" << picked.mate_plies
          << " forcingness=" << picked.forcingness << " opponent_replies=" << picked.opponent_replies
          << " terminal=" << terminal_name(picked.terminal) << " nodes=" << out.nodes
+         << " candidate_nodes=" << picked.compute_nodes
          << " stop=" << (cut ? "budget_exhausted" : "complete");
     out.info = text.str();
     return out;

@@ -59,8 +59,9 @@
 ## 完了条件の状態（Issue #343）
 
 - 実装済み（単体試験あり）: Lexicographic objective、Outcome と WinDistance の頭、分布、Fastest Safe（詰みの優先）、Opponent Survival（近似）、Forcingness（近似）、mate solver（Core のみ、#190 の再利用はしない）、終局の区別、昇格判定の関数、Pure/Reference の4方式（Registry 登録）。
-- 部分: Victory Route Planner（`CandidateTrace` と辞書式の選択のみ。`route_stability` と `compute_cost` は未実装）、counterfactual speed relabel（ラベルの関数のみ。実局面の再解析と教師データの生成は未実施）、anti-speed adversarial dataset（合成の罠表のみ。実局面の罠データは未作成）。
-- 未実装: WallClockWinHead（ゲームの時計は Core の外のため）、#323 の speed dashboard（画面が無い）、#16 conversion Expert integration（Merry Slime の実装がリポジトリに無い）、league 対局ハーネス（`run_*_league` 相当）。
+- 部分: Victory Route Planner（`CandidateTrace` と辞書式の選択。`route_stability` は `route_variance`、`compute_cost` は `compute_nodes`（根手ごとの minimax と詰み探索の合計ノード数）として記録する。計算量を選択の順序には使っていない）、counterfactual speed relabel（ラベルの関数のみ。実局面の再解析と教師データの生成は未実施）、anti-speed adversarial dataset（合成の罠表のみ。実局面の罠データは未作成）。
+- 仕様不足（未実装）: WallClockWinHead。入力になる時計の値と単位が Core の外にあり、仕様が未定義のため。
+- 依存先が無く未実装: #323 の speed dashboard（画面が無い）、#16 conversion Expert integration（Merry Slime の実装がリポジトリに無い）、league 対局ハーネス（`run_*_league` 相当）。
 
 ## 検証
 

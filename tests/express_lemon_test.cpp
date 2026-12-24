@@ -245,6 +245,30 @@ void test_engine_contract() {
 }
 
 /* {
+  "責務": ["test_compute_cost: 選んだ根手の計算量（candidate_nodes）が記録され、全体のノード数を超えないことを検証する"],
+  "処理": ["1: 探索の info から candidate_nodes を読む", "2: 0より大きいことを確かめる", "3: 全体の nodes 以下であることを確かめる"],
+  "引数": ["なし"],
+  "戻り値": ["なし"]
+} */
+void test_compute_cost() {
+    using namespace kadoka::shogi;
+    using namespace kadoka::express_lemon;
+    ExpressOptions options;
+    options.minimax_depth = 1;
+    ExpressLemonEngine engine(options);
+    SearchLimits limits;
+    limits.node_limit = 5000;
+    const SearchResult result = engine.search(Position::startpos(), limits);
+
+    const std::string key = " candidate_nodes=";
+    const std::size_t at = result.info.find(key);
+    expect(at != std::string::npos, "info must carry candidate_nodes");
+    const std::uint64_t candidate = std::stoull(result.info.substr(at + key.size()));
+    expect(candidate > 0, "chosen candidate must record a positive compute cost");
+    expect(candidate <= result.nodes, "candidate compute cost must not exceed total nodes");
+}
+
+/* {
   "責務": ["test_history_request: 履歴つき探索が千日手を判定し、不正な履歴を拒否することを検証する"],
   "処理": ["1: 履歴が空なら拒否する", "2: 末尾が局面と違えば拒否する", "3: 正しい履歴なら合法手を返す", "4: 履歴を使うと宣言する"],
   "引数": ["なし"],
@@ -407,6 +431,7 @@ int main() {
         test_selection_rules();
         test_anti_speed_dataset();
         test_engine_contract();
+        test_compute_cost();
         test_history_request();
         test_fixed_condition_game();
         test_registry_and_gate();

@@ -49,7 +49,7 @@ enum class ExpressMode : std::uint8_t {
 
 /*
 {
-  "責務": { "ExpressOptions": "特急レモン号の設定を保持する。既定値は暫定で、変えたら設定の hash も変える" },
+  "責務": { "ExpressOptions": "特急レモン号の設定を保持する。既定値は暫定で、変えたら設定の hash も変える（#343）" },
   "フィールド": {
     "mode": "選択方式",
     "seed": "同点の並べ替えに使う seed",
@@ -166,7 +166,8 @@ enum class TerminalKind : std::uint8_t {
     "survival_horizon": "相手が粘れる量の近似（合法応手数の対数）",
     "opponent_replies": "根手の後の相手の合法手数",
     "route_variance": "探索値と静的評価の差（ポーン単位）。経路の不安定さの近似",
-    "material_cp": "探索値（手番側の視点の評価値）"
+    "material_cp": "探索値（手番側の視点の評価値）",
+    "compute_nodes": "根手の評価に使った探索ノード数（minimax と詰み探索の合計）。Victory Route の計算量の近似"
   }
 }
 */
@@ -183,6 +184,7 @@ struct CandidateTrace {
     std::uint32_t opponent_replies = 0;
     double route_variance = 0.0;
     int material_cp = 0;
+    std::uint64_t compute_nodes = 0;
 };
 
 /* {
@@ -361,7 +363,7 @@ struct GateSample {
 
 /*
 {
-  "責務": { "GateThresholds": "昇格判定の閾値を保持する（暫定値。実測後に定義する）" },
+  "責務": { "GateThresholds": "昇格判定の閾値を保持する（暫定値。実測後に定義する。#343）" },
   "フィールド": {
     "score_tolerance": "勝率（勝ち+引き分けの半分）の許容低下（暫定 #343）",
     "max_catastrophic_loss_rate": "大敗率の上限（暫定 #343）",
