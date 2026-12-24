@@ -1,7 +1,7 @@
 # 砂漠のおてんば姫 v1（段階1〜4）
 
 - 状態: v1 段階1 仕様（承認: 主担当 / 承認日: 2026-12-22）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 親 Issue: [#304](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/304)
 - 欠落リスト: [sabaku](../development/gap_lists/sabaku.md)
 
@@ -132,11 +132,21 @@
 - 据え置き: 入玉宣言（`ReplayRequired` かつ `Impasse`）と手数上限（`Unresolved` かつ `PlyLimit`）は、勝敗にも引き分けにも数えず例外にします。評価の分け方を決めてから段階4の残りで扱います。
 - 検証: `kadoka_sabaku_match_test` が千日手の先後両方の引き分け、入玉宣言と手数上限の拒否を検査します。
 
+## 段階4追補: 相手層別の退行 gate（純粋ロジック）
+
+- 承認: 未承認（本作業で提案。閾値は #304 の実測後に主担当が見直します）
+- 実装: `tools/league_learning/population_gate.py`。試験は `tests/league_learning/population_gate_test.py`（`python3 -I` で実行）。
+- 範囲: 対局・学習は起動しない純粋関数です。依存（対局基盤・checkpoint 接続）は持ちません。
+- 局数配分（`allocate_quota`）: 全体の局数を相手（自己対局・旧世代・異種対戦など）の重みの比で整数に分けます（最大剰余法、同点は名前順）。
+- 勝率（`population_rate`）: 相手層ごとの勝ち数・局数を有理数で求めます。
+- 退行判定（`judge_population_gate`）: 学習前後で、両方とも `min_games` 以上の相手層について勝率の低下を求めます。低下が `max_drop` を超える相手層があれば reject、局数不足があれば undetermined、それ以外は pass です。採用の改善判定とは別の拒否権として使います。
+- 初期値（#304 提案値）: `min_games` と `max_drop` は既存の判定規模に合わせた提案値です。実測後に見直します。
+
 ## 未完了（段階4以降）
 
 - 連続王手・入玉宣言・手数上限の評価の分け方（段階4の据え置き分）。
 - 千日手・連続王手の判定を探索の中で使う統合（段階2は #217 の互換アダプタで受けるだけで、履歴は使わない）。
-- 固定条件の対局ベンチマーク。同一 compute 条件、matchup matrix、最悪相手層の退行 gate。
+- 固定条件の対局ベンチマークの実行。同一 compute 条件、matchup matrix（相手層別の退行 gate の判定関数は段階4追補で作成済み）。
 - 強さの候補10項目の A/B による採否（順序は段階4で決める）。
 - periodic checkpoint の保持（retention）と、モデル重みの checkpoint 接続。
 - 採用条件の既存制約一覧と、exploitability 系指標の定義（厳密な exploitability とは呼ばない）。
