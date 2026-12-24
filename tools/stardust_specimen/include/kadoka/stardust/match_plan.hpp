@@ -8,10 +8,25 @@
 }
 */
 
+#include "kadoka/stardust/specimen_archive.hpp"
+
+#include <cstdint>
 #include <string>
 #include <vector>
 
 namespace kadoka::stardust {
+
+/*
+{
+  "責務": { "GameResult": "1局の結果を、先手・後手の視点で表す（対局ツールの結果を標本側の結果へ変換する入力）" },
+  "値": { "BlackWin": "先手の勝ち", "WhiteWin": "後手の勝ち", "Draw": "引き分け" }
+}
+*/
+enum class GameResult : std::uint8_t {
+    BlackWin,
+    WhiteWin,
+    Draw,
+};
 
 /*
 {
@@ -81,5 +96,24 @@ struct OpponentSplit {
 */
 [[nodiscard]] OpponentSplit split_unseen_opponents(const std::vector<std::string>& all_opponents,
                                                    const std::vector<std::string>& seen_opponents);
+
+/*
+{
+  "責務": "1局の結果を、標本側の結果（Outcome）へ変換する。対局ツールの結果を SpecimenArchive::record_result へつなぐ前段の純粋関数",
+  "処理": [
+    "1: 先手勝ちなら、標本が先手のとき Win、後手のとき Loss にする",
+    "2: 後手勝ちなら、標本が先手のとき Loss、後手のとき Win にする",
+    "3: 引き分けなら、どちらの手番でも Draw にする"
+  ],
+  "引数": {
+    "result": "1局の結果（先手・後手の視点）",
+    "specimen_is_black": "標本が先手なら true。後手なら false"
+  },
+  "戻り値": { "outcome": "標本側の結果" },
+  "副作用": "なし",
+  "エラー": "なし（未知の結果値は std::invalid_argument を投げる）"
+}
+*/
+[[nodiscard]] Outcome specimen_outcome(GameResult result, bool specimen_is_black);
 
 } // namespace kadoka::stardust

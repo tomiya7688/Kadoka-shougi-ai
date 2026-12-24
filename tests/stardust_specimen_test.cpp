@@ -463,6 +463,16 @@ void test_match_plan() {
     const auto none_seen = split_unseen_opponents({"a"}, {});
     expect(none_seen.seen.empty() && none_seen.unseen == std::vector<std::string>{"a"},
            "with no seen opponents every opponent must be unseen");
+
+    // 先後の視点から標本側の結果への変換
+    expect(specimen_outcome(GameResult::BlackWin, true) == Outcome::Win, "black win must be a win for a black specimen");
+    expect(specimen_outcome(GameResult::BlackWin, false) == Outcome::Loss, "black win must be a loss for a white specimen");
+    expect(specimen_outcome(GameResult::WhiteWin, true) == Outcome::Loss, "white win must be a loss for a black specimen");
+    expect(specimen_outcome(GameResult::WhiteWin, false) == Outcome::Win, "white win must be a win for a white specimen");
+    expect(specimen_outcome(GameResult::Draw, true) == Outcome::Draw && specimen_outcome(GameResult::Draw, false) == Outcome::Draw,
+           "a draw must be a draw for either color");
+    expect(throws([] { (void)specimen_outcome(static_cast<GameResult>(99), true); }),
+           "an unknown GameResult must be rejected");
 }
 
 } // namespace

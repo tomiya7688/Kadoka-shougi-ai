@@ -56,4 +56,18 @@ OpponentSplit split_unseen_opponents(const std::vector<std::string>& all_opponen
     return split;
 }
 
+Outcome specimen_outcome(GameResult result, bool specimen_is_black) {
+    // 引き分けは手番に関係なく Draw にする
+    switch (result) {
+    case GameResult::Draw:
+        return Outcome::Draw;
+    case GameResult::BlackWin:
+        return specimen_is_black ? Outcome::Win : Outcome::Loss;
+    case GameResult::WhiteWin:
+        return specimen_is_black ? Outcome::Loss : Outcome::Win;
+    }
+    // 未知の値（範囲外の整数を変換された場合など）は例外にする
+    throw std::invalid_argument("unknown GameResult");
+}
+
 } // namespace kadoka::stardust
