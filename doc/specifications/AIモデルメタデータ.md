@@ -46,6 +46,31 @@
 
 metadataには重み、dataset、secret、端末固有の絶対パスを入れません。外部モデルはsource、hash、license、再配布条件を残します。benchmarkは比較条件を再現できる設定・hardware情報を含めます。
 
+## 検証と型の規則
+
+検査は `tools/family_metadata/script/validate_metadata.py` が行います。CI では `--game shogi` を付けて `models/examples/family_metadata.json` を検査します。単体テストは `tests/family_metadata_test.py` です。
+
+| 項目                                                                                                              | 型・規則                                                      | エラーコード          |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | --------------- |
+| `format_version`、`variant`、`created_at`                                                                         | 空でない文字列。`created_at` は `YYYY-MM-DD`                       | META112、META110 |
+| `runtime_requirements`、`search_config`、`training_recipe`、`determinism`、`source`、`distribution`、`game_extension` | オブジェクト                                                    | META107         |
+| `dataset_provenance`、`benchmark_results`                                                                        | 配列。`dataset_provenance` の各要素は `dataset_id` を持つオブジェクト      | META108、META111 |
+| 全体                                                                                                              | 端末固有の絶対パス（`/`、`C:\`、`file://`）を入れない。`https://` の URL は対象外 | META109         |
+
+## ゲーム固有の拡張点
+
+ゲーム固有の情報は、トップレベルの `game_extension` オブジェクトに入れます。共通項目の意味は変えず、`game_extension` の中身は各ゲームが決めます。検査は `game_extension` がオブジェクトであることだけを確認します。`game_extension` 以外の未知のトップレベル項目も許可します。
+
+```json
+"game_extension": {"shogi_eval": "nnue-like", "book": "none"}
+```
+
+## provenanceとlicense
+
+- `dataset_provenance` は出自の配列です。各要素は `dataset_id` を必須とし、`recipe_id`、`sha256` を推奨します。
+- `license` は文字列か、`technical` を持つオブジェクトです。キャラクターの条件を分けるときは `character` などを追加します。
+- 外部モデルの `distribution` は `kind`、`sha256`、`source_url`、`redistribution` を残します。
+
 ## 既存manifestとの関係
 
 metadataはモデルの識別、由来、要求環境、再現性、license、benchmarkを記録します。AI package/runtime manifestは実行時に何をどうloadするかを定義します。両者を混同せず、同じ情報を重複管理する場合はIDとversionの一致を確認します。
