@@ -12,7 +12,15 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from learning_core.hybrid_models import HybridSpec, build_hybrid, count_parameters  # noqa: E402
+from learning_core.hybrid_models import (  # noqa: E402
+    HybridSpec,
+    attention_entropy,
+    average_attention_distance,
+    build_hybrid,
+    count_parameters,
+    hybrid_gain,
+    is_hybrid_success,
+)
 
 IN_SHAPE = (6, 9, 9)
 POLICY_DIM = 10
@@ -118,6 +126,41 @@ class HybridSpecValidationTest(unittest.TestCase):
             _small(dim=18, heads=4)
         with self.assertRaises(ValueError):
             _small(cnn_blocks=-1)
+
+
+class HybridGainTest(unittest.TestCase):
+    # {"責務": {"test_gain_uses_the_better_ablation": "HybridGain が CNN のみと Attention のみの高い方との差になることを確かめる"}, "処理": ["数値の組で差を求める", "成功判定が gain > 0 と一致するか見る"], "引数": {}, "戻り値": []}
+    def test_gain_uses_the_better_ablation(self):
+        self.assertEqual(hybrid_gain(1500.0, 1400.0, 1450.0), 50.0)
+        self.assertEqual(hybrid_gain(1400.0, 1500.0, 1450.0), -100.0)
+        self.assertTrue(is_hybrid_success(50.0))
+        self.assertFalse(is_hybrid_success(0.0))
+        self.assertFalse(is_hybrid_success(-1.0))
+
+
+class AttentionDiagnosticTest(unittest.TestCase):
+    # {"責務": {"test_uniform_and_self_attention": "一様な注意は最大エントロピー ln 81、自分だけを見る注意はエントロピー 0 と距離 0 になることを確かめる"}, "処理": ["一様な重みと単位行列の重みで診断値を求める", "期待値と比べる"], "引数": {}, "戻り値": []}
+    def test_uniform_and_self_attention(self):
+        n = 81
+        uniform = torch.full((1, n, n), 1.0 / n)
+        self.assertTrue(torch.allclose(attention_entropy(uniform), torch.full((1, n), torch.log(torch.tensor(float(n)))), atol=1e-5))
+        identity = torch.eye(n).unsqueeze(0)
+        self.assertTrue(torch.allclose(attention_entropy(identity), torch.zeros(1, n), atol=1e-6))
+        self.assertTrue(torch.allclose(average_attention_distance(identity), torch.zeros(1, n)))
+
+    # {"責務": {"test_chebyshev_distance_to_corner": "升 0（1 一）から升 80（9 九）へ注意が向くと距離 8 になることを確かめる"}, "処理": ["升 0 だけが升 80 を見る重みを作る", "升 0 の平均距離が 8 であることを見る"], "引数": {}, "戻り値": []}
+    def test_chebyshev_distance_to_corner(self):
+        weights = torch.zeros(1, 81, 81)
+        weights[0, 0, 80] = 1.0
+        distance = average_attention_distance(weights)
+        self.assertAlmostEqual(float(distance[0, 0]), 8.0, places=5)
+
+    # {"責務": {"test_rejects_wrong_shape": "末尾が 81x81 でない注意重みを拒否することを確かめる"}, "処理": ["8x8 の重みを渡して ValueError を確かめる"], "引数": {}, "戻り値": []}
+    def test_rejects_wrong_shape(self):
+        with self.assertRaises(ValueError):
+            attention_entropy(torch.zeros(1, 8, 8))
+        with self.assertRaises(ValueError):
+            average_attention_distance(torch.zeros(1, 8, 8))
 
 
 if __name__ == "__main__":

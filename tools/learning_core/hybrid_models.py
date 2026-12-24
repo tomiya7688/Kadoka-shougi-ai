@@ -222,3 +222,66 @@ def build_hybrid(spec: HybridSpec) -> HybridPV:
 # }
 def count_parameters(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+# {
+#   "責務": {"hybrid_gain": "融合モデルの強さの利得を求める（HybridGain = Rating(Hybrid) - max(Rating(CNNOnly), Rating(AttentionOnly))）"},
+#   "処理": ["CNN のみと Attention のみの高い方の Rating を求める", "融合の Rating からその値を引く"],
+#   "引数": {"rating_hybrid": "融合モデルの Rating", "rating_cnn_only": "CNN のみの Rating", "rating_attention_only": "Attention のみの Rating"},
+#   "戻り値": {"gain": "HybridGain（正なら融合が両者を上回る）"},
+#   "補足": ["Rating の算出は #397-#401 の共有評価に依存するため、この関数は値を受け取るだけ"]
+# }
+def hybrid_gain(rating_hybrid: float, rating_cnn_only: float, rating_attention_only: float) -> float:
+    return float(rating_hybrid) - max(float(rating_cnn_only), float(rating_attention_only))
+
+
+# {
+#   "責務": {"is_hybrid_success": "HybridGain が成功条件（正）を満たすかを判定する"},
+#   "処理": ["gain が 0 より大きいかを返す"],
+#   "引数": {"gain": "hybrid_gain の戻り値"},
+#   "戻り値": {"success": "gain > 0 なら True"}
+# }
+def is_hybrid_success(gain: float) -> bool:
+    return float(gain) > 0.0
+
+
+# {
+#   "責務": {"_square_coordinates": "81 升の筋と段の座標を作る（診断の距離計算用）"},
+#   "処理": ["升番号 0 から 80 の筋（0 から 8）と段（0 から 8）を作る"],
+#   "引数": {},
+#   "戻り値": {"file_rank": "(81, 2) の整数テンソル。列 0 が筋、列 1 が段"}
+# }
+def _square_coordinates() -> Any:
+    index = torch.arange(BOARD_SIDE * BOARD_SIDE)
+    return torch.stack([index % BOARD_SIDE, index // BOARD_SIDE], dim=1)
+
+
+# {
+#   "責務": {"attention_entropy": "各問い合わせ升の注意分布のエントロピーを求める（診断用。説明とは断定しない）"},
+#   "処理": ["各行の確率に対して -Σ p log p を求める", "値が 0 の要素は寄与 0 とする"],
+#   "引数": {"weights": "(N, 81, 81) の注意重み。各行の和が 1"},
+#   "戻り値": {"entropy": "(N, 81)。単位は nat"},
+#   "エラー": {"ValueError": "末尾の形が (81, 81) でない場合"}
+# }
+def attention_entropy(weights: Any) -> Any:
+    if tuple(weights.shape[-2:]) != (BOARD_SIDE * BOARD_SIDE, BOARD_SIDE * BOARD_SIDE):
+        raise ValueError(f"注意重みの末尾は (81, 81) である必要があります: {tuple(weights.shape)}")
+    # 1e-30 は log の数値下限（p が 0 のときも有限に保つ）。0 の要素は p * log p が 0 になる
+    return -(weights * torch.log(weights.clamp_min(1e-30))).sum(dim=-1)
+
+
+# {
+#   "責務": {"average_attention_distance": "各問い合わせ升が注意を向ける升までの平均距離を求める（診断用）"},
+#   "処理": ["升間のチェビシェフ距離（筋と段の差の大きい方）の表を作る", "注意重みで距離を重み付き平均する"],
+#   "引数": {"weights": "(N, 81, 81) の注意重み。各行の和が 1"},
+#   "戻り値": {"distance": "(N, 81)。単位は升"},
+#   "エラー": {"ValueError": "末尾の形が (81, 81) でない場合"},
+#   "補足": ["距離の定義（チェビシェフ）は初期値。Issue #402 の診断で見直す"]
+# }
+def average_attention_distance(weights: Any) -> Any:
+    if tuple(weights.shape[-2:]) != (BOARD_SIDE * BOARD_SIDE, BOARD_SIDE * BOARD_SIDE):
+        raise ValueError(f"注意重みの末尾は (81, 81) である必要があります: {tuple(weights.shape)}")
+    coords = _square_coordinates().to(weights.dtype)
+    diff = (coords[:, None, :] - coords[None, :, :]).abs()
+    chebyshev = diff.max(dim=-1).values
+    return (weights * chebyshev).sum(dim=-1)
