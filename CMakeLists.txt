@@ -604,7 +604,8 @@ add_library(kadoka_shogi_melancholy_hypothesis tools/melancholy_hypothesis/src/h
                                                tools/melancholy_hypothesis/src/decision.cpp
                                                tools/melancholy_hypothesis/src/contradiction.cpp
                                                tools/melancholy_hypothesis/src/falsification.cpp
-                                               tools/melancholy_hypothesis/src/journal.cpp)
+                                               tools/melancholy_hypothesis/src/journal.cpp
+                                               tools/melancholy_hypothesis/src/metrics.cpp)
 target_include_directories(kadoka_shogi_melancholy_hypothesis
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/melancholy_hypothesis/include)
 

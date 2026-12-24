@@ -4,6 +4,7 @@
 #include "kadoka/melancholy/falsification.hpp"
 #include "kadoka/melancholy/hypothesis.hpp"
 #include "kadoka/melancholy/journal.hpp"
+#include "kadoka/melancholy/metrics.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -469,6 +470,55 @@ void test_journal() {
     expect(build_journal(HypothesisSet(4)).empty(), "空の集合のジャーナルが空にならない（#418）");
 }
 
+/*
+{
+  "責務": { "test_identity_metrics": "予測精度・反証率・改訂カバー率が分母 0 を未定義にし、手で数えた値と一致することを確かめる" },
+  "処理": [
+    "空の集合と未検査のみの集合では全指標が未定義（nullopt）になる",
+    "検査済み4件（支持2・反例2）・反証1・改訂1の集合で、各指標が手計算と一致する"
+  ]
+}
+*/
+void test_identity_metrics() {
+    expect(!prediction_accuracy(HypothesisSet(4)).has_value(), "空の集合の予測精度が未定義にならない");
+    expect(!falsification_rate(HypothesisSet(4)).has_value(), "空の集合の反証率が未定義にならない");
+    expect(!revision_coverage_rate(HypothesisSet(4)).has_value(), "空の集合の改訂カバー率が未定義にならない");
+
+    HypothesisSet untested(4);
+    expect(untested.add(make_hypothesis("未検査", "中盤")).result == AddResult::Added,
+           "未検査の仮説（#418）の追加に失敗する");
+    const HypothesisMetrics none = compute_metrics(untested);
+    expect(!none.prediction_accuracy.has_value() && !none.falsification_rate.has_value(),
+           "検査済みが無いのに指標が定義される（#418）");
+
+    HypothesisSet set(8);
+    Hypothesis two = make_hypothesis("A", "中盤");
+    two.predictions.push_back(Prediction{"p2", "別の攻めが残る", "別の枝を比較する", false, false});
+    const AddOutcome a = set.add(two);
+    const AddOutcome b = set.add(make_hypothesis("B", "中盤"));
+    const AddOutcome d = set.add(make_hypothesis("D", "終盤"));
+    expect(a.result == AddResult::Added && b.result == AddResult::Added && d.result == AddResult::Added,
+           "指標の検査用仮説（#418）の追加に失敗する");
+
+    expect(set.mark_prediction_tested(a.id, "p1"), "Aの予測1の検査記録に失敗する");
+    expect(set.mark_falsified(a.id, "p2"), "Aの反証記録に失敗する");
+    expect(set.mark_prediction_tested(b.id, "p1") && set.set_status(b.id, HypothesisStatus::Supported),
+           "Bの支持記録に失敗する");
+    expect(set.mark_falsified(d.id, "p1"), "Dの反証記録に失敗する");
+    const AddOutcome child = set.revise(a.id, make_hypothesis("A'", "中盤・交換後"));
+    expect(child.result == AddResult::Added, "Aの改訂に失敗する");
+
+    // 検査済み4件（A.p1 支持・A.p2 反例・B.p1 支持・D.p1 反例）→ 支持2/4
+    const std::optional<double> accuracy = prediction_accuracy(set);
+    expect(accuracy.has_value() && *accuracy == 0.5, "予測精度が手計算の 0.5 と一致しない（#418）");
+    // 検査済み予測を持つ A・B・D のうち Falsified は D だけ → 1/3（A は Revised のため数えない）
+    const std::optional<double> rate = falsification_rate(set);
+    expect(rate.has_value() && *rate == 1.0 / 3.0, "反証率が手計算の 1/3 と一致しない（#418）");
+    // 終了（Falsified/Revised）は A・D。改訂後継があるのは A だけ → 1/2
+    const std::optional<double> coverage = revision_coverage_rate(set);
+    expect(coverage.has_value() && *coverage == 0.5, "改訂カバー率が手計算の 1/2 と一致しない（#418）");
+}
+
 } /* namespace */
 
 int main() {
@@ -485,6 +535,7 @@ int main() {
         test_falsification_value();
         test_compute_split();
         test_journal();
+        test_identity_metrics();
     } catch (const std::exception& error) {
         std::cerr << "melancholy_hypothesis_test failed: " << error.what() << '\n';
         return 1;
