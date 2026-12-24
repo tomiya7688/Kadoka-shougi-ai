@@ -1,8 +1,8 @@
 # かたいやつ用 Over-Defense / Passivity 回帰判定（v1）
 
 - 目的: 公式AI「かたいやつ」が「安全に勝てる手」を拒否する過剰防御・消極化（Passivity）へ退化していないかを、手の役割の列から数えて基準と比べる純粋関数を定めます。
-- 状態: 実装済み（純粋判定のみ。テスト付き、CMake に登録済み）。役割を決める判定基準（Core）・対局の実行・学習への接続は未実装です（依存: Core / 対局評価）。
-- 最終確認日: 2026-12-23
+- 状態: 実装済み（純粋判定のみ。テスト付き、CMake に登録済み）。役割を決める判定基準（Core）・対局の実行・学習への接続は未実装です（依存: Core / 対局評価）。安全性指標（safe-regret・千日手依存）の純粋判定を追補しました（閾値は呼び出し側が指定）。
+- 最終確認日: 2026-12-24
 - 親ページ: [設計書の目次](../../README.md)
 - 関連: [Issue #299 の元となる方針（#201 / #379 / #380）](../../ai_catalog/ISSUES_301-252.md)、[悪手評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
 
@@ -22,7 +22,7 @@
   - 守りの手・攻めの手を判定する基準（Core の責務）。
   - 対局の実行と、対局記録から役割の列を作ること（対局評価の責務）。
   - 学習への接続と、Champion Gate への統合（依存: 上記の完了後）。
-  - 安全手の regret・千日手の依存・勝ち切り率・pressure の放棄など、Issue #299 の他の指標（未実装）。
+  - 勝ち切り率・pressure の放棄など、Issue #299 の他の指標（未実装。安全手の regret と千日手の依存は追補の節を参照）。
 
 ## 要件
 
@@ -70,10 +70,18 @@
 
 ## 検証
 
-- 実行: `python3 -m unittest tests/passivity_regression_test.py`（CMake の ctest `passivity_regression_test` に登録）。
+- 実行: `python3 -I tests/passivity_regression_test.py` と `python3 -I tests/passivity_safety_metrics_test.py`（CMake の ctest `passivity_regression_test` と `passivity_safety_metrics_test` に登録）。
 - 正常系: 手計算の割合と差、過剰防御の検出、消極化の検出、長期戦で割合が同じなら回帰としないこと。
 - 異常系: 件数 0、範囲外の役割、list 以外、不正な閾値（bool・nan・範囲外）、閾値の省略。
 - 完了条件: 上記テストの通過、`check_json_comments`・`check_shortcuts`・`check_docs`・`check_links` の通過。
+
+## 安全性指標 v1 の追補（safe-regret・千日手依存）
+
+実装は `tools/passivity_regression/safety_metrics.py`、テストは `tests/passivity_safety_metrics_test.py`（CMake: `passivity_safety_metrics_test`）です。局面ごとの判断は `{"chosen": 手, "candidates": [{"move", "risk"（小さいほど安全）, "utility"（大きいほど良い）, "is_repetition"（千日手の手か。千日手依存だけ必要）}]}` の形で、呼び出し側が作ります。
+
+- `judge_safe_regret(decisions, *, risk_limit)`: 危険度が `risk_limit` 以下の候補（安全候補）の中で、選んだ手が最良 utility からどれだけ離れたかを集計します。選んだ手が危険なら採点せず `n_unsafe_choice` に数えます。採点 0 件のとき平均と最大は `None` です。
+- `judge_repetition_dependency(decisions, *, risk_tolerance, advantage_margin)`: 千日手を選んだ局面で、危険度が選んだ手の `risk_tolerance` 以内かつ utility が `advantage_margin` 以上高い非千日手があれば依存とみなします。率は全局面数に対する割合です。千日手が最も安全で他が明らかに危険な局面は依存としません。
+- 閾値（`risk_limit`・`risk_tolerance`・`advantage_margin`）は既定値を持ちません。値は実測後に定めます（依存: 対局評価での実測）。
 
 ## 未実装（依存先つき）
 
@@ -81,7 +89,8 @@
 - 対局記録から役割の列を作ること、対局の実行（依存: 対局評価）。
 - 実測に基づく閾値の決定（依存: 対局評価での実測）。
 - Champion Gate への統合と学習への接続（依存: 上記すべて）。
-- Issue #299 の safe-regret、千日手の依存、winning conversion、pressure abandonment（未実装。依存: Core / 対局評価）。
+- Issue #299 の winning conversion（勝ち切りの判定基準が必要。仕様不足）、safe opportunity rejection / unnecessary retreat（機会の閾値が必要。仕様不足）、pressure abandonment（SURVIVE/PRESSURE の分類が必要。依存: Core）。
+- benchmark fixtures（局面セットの作成。依存: 対局評価）。
 
 ## 関連資料
 
