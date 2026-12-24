@@ -20,15 +20,15 @@
 
 `SearchLogRecord` は次の項目を持ちます。
 
-| 項目                  | 内容                                                   | 制約                                                                       |
-| --------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------- |
-| position              | 局面の識別子（`position_identity`）と SFEN（`sfen`）   | 両方とも空不可。UTF-8 で制御文字を含まない                                 |
-| depth                 | 探索木での深さ（根は0）                                | 0以上の整数                                                                |
-| result                | ノードの結果（`win`・`loss`・`draw`・`unknown`）        | 手番側の視点。定義外の値は拒否する                                         |
-| post_search_value     | 探索後のノードの評価値                                 | 有限で -1 以上 1 以下（手番側の視点）                                      |
-| candidates            | 候補手の一覧（`move_usi`・`visits`・`prior`・`post_search_value`） | 1件以上。着手は USI 形式で重複不可。`prior` は有限で 0 以上 1 以下。`post_search_value` は有限で -1 以上 1 以下 |
-| algorithm             | 探索方式の名前（`name`）と版（`version`）              | 両方とも空不可                                                             |
-| provenance            | 統計の出所（`source`）と実行の識別子（`run_id`）       | `source` は `self`・`league`・`external`・`human`・`imported_model` のいずれか。`run_id` は空不可 |
+| 項目                | 内容                                                      | 制約                                                                                 |
+| ----------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| position          | 局面の識別子（`position_identity`）と SFEN（`sfen`）               | 両方とも空不可。UTF-8 で制御文字を含まない                                                           |
+| depth             | 探索木での深さ（根は0）                                            | 0以上の整数                                                                             |
+| result            | ノードの結果（`win`・`loss`・`draw`・`unknown`）                   | 手番側の視点。定義外の値は拒否する                                                                  |
+| post_search_value | 探索後のノードの評価値                                             | 有限で -1 以上 1 以下（手番側の視点）                                                             |
+| candidates        | 候補手の一覧（`move_usi`・`visits`・`prior`・`post_search_value`） | 1件以上。着手は USI 形式で重複不可。`prior` は有限で 0 以上 1 以下。`post_search_value` は有限で -1 以上 1 以下    |
+| algorithm         | 探索方式の名前（`name`）と版（`version`）                            | 両方とも空不可                                                                            |
+| provenance        | 統計の出所（`source`）と実行の識別子（`run_id`）                        | `source` は `self`・`league`・`external`・`human`・`imported_model` のいずれか。`run_id` は空不可 |
 
 ## 出力
 
