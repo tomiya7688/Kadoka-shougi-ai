@@ -178,11 +178,12 @@ target_include_directories(kadoka_shogi_hyper_fast PUBLIC ${CMAKE_CURRENT_SOURCE
 target_link_libraries(kadoka_shogi_hyper_fast PUBLIC kadoka_shogi_hyper_fast_core kadoka_shogi_core
                                                      kadoka_shogi_best_manifest)
 
-# { 責務: [kadoka_shogi_hyper_fast_league: Hyper Fast の Registry 登録、公式 League と data-generation League の対局ハーネスを提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast] [kadoka_shogi_runtime] [kadoka_shogi_league_scheduler] }
+# { 責務: [kadoka_shogi_hyper_fast_league: Hyper Fast の Registry 登録、公式 League と data-generation League の対局ハーネスを提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast] [kadoka_shogi_runtime] [kadoka_shogi_league_scheduler] [kadoka_shogi_dataset_registry] }
 add_library(kadoka_shogi_hyper_fast_league tools/hyper_fast/src/hyper_fast_league.cpp)
 set_target_properties(kadoka_shogi_hyper_fast_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 target_link_libraries(kadoka_shogi_hyper_fast_league PUBLIC kadoka_shogi_hyper_fast kadoka_shogi_runtime
-                                                            kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+                                                            kadoka_shogi_best_manifest kadoka_shogi_league_scheduler
+                                                            kadoka_shogi_dataset_registry)
 
 # { 責務: [kadoka_shogi_hyper_fast_bench: quality-latency benchmark、teacher 比較、offline の tiny 重み学習を提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_hyper_fast_bench tools/hyper_fast/src/hyper_fast_bench.cpp)

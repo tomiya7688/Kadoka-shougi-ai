@@ -5,6 +5,7 @@
 
 #include <cassert>
 #include <cstdint>
+#include <filesystem>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -292,11 +293,79 @@ void test_data_generation_league() {
     assert(results.find("loss") == results.end() && results.find("win") != results.end());
 }
 
+/*
+{
+  "責務": { "test_dataset_registration": "candidate trajectory の出自が dataset registry へ正しく登録され、不正な組み合わせを拒否することを確かめる（#503）" },
+  "処理": [
+    "同じ provenance の 2 判断から出自を作り、self_play・生成元・config hash を確かめる",
+    "空の判断列と provenance の混在を std::invalid_argument で拒否する",
+    "registry へ登録し、同じ ID の再登録は false になることを確かめる"
+  ],
+  "戻り値": { "void": "assert で失敗を報告する" }
+}
+*/
+void test_dataset_registration() {
+    namespace fs = std::filesystem;
+    const fs::path directory = fs::current_path() / "hyper_fast_dataset_registry_test";
+    fs::remove_all(directory);
+
+    DecisionTrajectory decision;
+    decision.provenance = make_provenance(HyperFastConfig{});
+    decision.position_id =
+        Position::from_sfen("lns3gnl/rg1k1+B1b1/p3p3p/2pp3p1/1p1P1p3/P1P3P2/1Ps1PPNPP/4G1R1L/LNSK1GS2 b P 49")
+            .to_sfen();
+    decision.side = "b";
+    decision.selected_move = "7g7f";
+    decision.final_result = "win";
+    decision.stop_reason = "converged";
+    const std::vector<DecisionTrajectory> decisions{decision, decision};
+    const auto role = kadoka::dataset::DatasetRole::training;
+    const std::string dataset_id = "hyper_fast_trajectory_test";
+
+    const auto metadata =
+        make_trajectory_dataset_metadata(decisions, dataset_id, "2026-12-24T00:00:00Z", "internal-test", role);
+    assert(metadata.source_type == "self_play");
+    assert(metadata.generator_model_id == "hyper_fast");
+    assert(metadata.generator_model_version == decision.provenance.c_core_version);
+    assert(metadata.search_config_hash.size() == 64);
+    assert(decision.provenance.config_hash == "sha256:" + metadata.search_config_hash);
+    assert(metadata.opponent_model_id.empty() && metadata.parent_dataset_id.empty() && metadata.generation == 0);
+
+    bool rejected = false;
+    try {
+        static_cast<void>(
+            make_trajectory_dataset_metadata({}, dataset_id, "2026-12-24T00:00:00Z", "internal-test", role));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    DecisionTrajectory mixed = decision;
+    mixed.provenance.config_hash = std::string(64, 'a');
+    rejected = false;
+    try {
+        static_cast<void>(make_trajectory_dataset_metadata({decision, mixed}, dataset_id, "2026-12-24T00:00:00Z",
+                                                           "internal-test", role));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    kadoka::dataset::DatasetRegistry registry(directory);
+    assert(register_trajectory_dataset(registry, decisions, dataset_id, "2026-12-24T00:00:00Z", "internal-test", role));
+    assert(
+        !register_trajectory_dataset(registry, decisions, dataset_id, "2026-12-24T00:00:00Z", "internal-test", role));
+    const auto stored = registry.get(dataset_id);
+    assert(stored.has_value() && stored->search_config_hash == metadata.search_config_hash);
+    assert(registry.list_by_role(role).size() == 1);
+    fs::remove_all(directory);
+}
+
 } // namespace
 
 /*
 {
-  "責務": { "main": "Hyper Fast の Engine・Registry・League の試験を順に実行する" },
+  "責務": { "main": "Hyper Fast の Engine・Registry・League・dataset 登録の試験を順に実行する" },
   "戻り値": { "exit_code": "失敗すれば assert で異常終了、成功なら 0" }
 }
 */
@@ -306,5 +375,6 @@ int main() {
     test_registry();
     test_official_league();
     test_data_generation_league();
+    test_dataset_registration();
     return 0;
 }

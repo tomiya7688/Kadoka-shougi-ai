@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kadoka/best/participant_registry.hpp"
+#include "kadoka/dataset/dataset_registry.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/hyper_fast/hyper_fast.hpp"
 #include "kadoka/league/match_scheduler.hpp"
@@ -118,5 +119,58 @@ struct LeagueRun {
                                                               const league::SchedulerOptions& options,
                                                               const runtime::MatchLimits& limits,
                                                               const Position& opening);
+
+/*
+{
+  "責務": { "make_trajectory_dataset_metadata": "candidate trajectory 群から dataset registry 用の出自（DatasetMetadata）を作る（#503）" },
+  "処理": [
+    "trajectory が 1 件以上あり、全件の engine・config_hash・C core version が同じことを確かめる",
+    "source_type を self_play、生成元を hyper_fast と C core version にする",
+    "対戦相手は League の組ごとに異なるため空にし、派生元を持たない root dataset（generation 0）にする",
+    "search_config_hash は config_hash の sha256: 接頭辞を除いた 64 桁 hex にする（#503）",
+    "学習を行わない dataset のため、training_config_hash は空にする",
+    "validate_metadata で検証してから返す"
+  ],
+  "引数": {
+    "trajectories": "判断ごとの記録",
+    "dataset_id": "dataset の安定 ID",
+    "created_at": "UTC の作成日時（YYYY-MM-DDTHH:MM:SSZ）",
+    "license": "利用条件",
+    "role": "用途（training・validation・benchmark・league_eval）"
+  },
+  "戻り値": { "metadata": "検証済みの DatasetMetadata" },
+  "エラー": { "std::invalid_argument": "trajectory が空、provenance が混在、config_hash が空、または metadata が不正" },
+  "補足": ["接続の仮定: 対戦相手 ID の欄は空。複数の相手を含むため（#503）"]
+}
+*/
+[[nodiscard]] kadoka::dataset::DatasetMetadata
+make_trajectory_dataset_metadata(const std::vector<DecisionTrajectory>& trajectories, const std::string& dataset_id,
+                                 const std::string& created_at, const std::string& license,
+                                 kadoka::dataset::DatasetRole role);
+
+/*
+{
+  "責務": { "register_trajectory_dataset": "candidate trajectory 群の出自を dataset registry へ登録する（#503）" },
+  "処理": [
+    "make_trajectory_dataset_metadata で出自を作る",
+    "registry.add で登録する。同じ dataset_id が既にあれば何もしない"
+  ],
+  "引数": {
+    "registry": "登録先の dataset registry",
+    "trajectories": "判断ごとの記録",
+    "dataset_id": "dataset の安定 ID",
+    "created_at": "UTC の作成日時（YYYY-MM-DDTHH:MM:SSZ）",
+    "license": "利用条件",
+    "role": "用途"
+  },
+  "戻り値": { "added": "新規登録なら true、同じ ID が既にあれば false" },
+  "エラー": { "std::invalid_argument": "make_trajectory_dataset_metadata と同じ条件、または registry が拒否した値" },
+  "補足": ["接続の仮定: trajectory 本体（JSON 行）のファイル書き出しは呼び出し側が行う。本関数は出自の record だけを登録する（#503）"]
+}
+*/
+[[nodiscard]] bool register_trajectory_dataset(kadoka::dataset::DatasetRegistry& registry,
+                                               const std::vector<DecisionTrajectory>& trajectories,
+                                               const std::string& dataset_id, const std::string& created_at,
+                                               const std::string& license, kadoka::dataset::DatasetRole role);
 
 } // namespace kadoka::shogi::hyper_fast

@@ -2,7 +2,7 @@
 
 - 目的: どの瞬間に止められても、その時点でできるだけまともな手を返す「候補更新型」の公式AI Hyper Fast の仕様、C 高速コアの境界、計測結果、完了条件の達成状況を定めます。
 - 状態: v1 実装（Issue #503）。完了条件は一部が達成、一部が部分、残りが未達です（後述の状態表）。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 - 関連: [探索要求 Search Request v1](../../specifications/SEARCH_REQUEST_V1.md)、[持ち時間と探索時間の要件](../../development/TIME_CONTROL_V1.md)、[αβ探索 v1](../tree/ALPHA_BETA_SEARCH_V1.md)、[競技個体 Registry v1](../PARTICIPANT_REGISTRY_V1.md)
 
 ## 要約
@@ -115,7 +115,15 @@ Hyper Fast は、極端に短い時間でも合法で致命的でない手を返
 | `budget_class`、`hardware_profile`   | 予算の名前、wall-clock 比較時のハードウェア名 |
 | `trajectory_schema_version`         | 1                            |
 
-dataset registry への登録と、ファイルへの書き出しは未達です（#503）。現状は JSON 文字列を返すところまでです。
+dataset registry への登録は、出自の record だけ行えます（`make_trajectory_dataset_metadata` と `register_trajectory_dataset`）。接続の仮定は次のとおりです（#503）。
+
+- `source_type` は `self_play`、生成元は `hyper_fast` と C コアの版です。
+- 対戦相手は League の組ごとに異なるため、相手の欄は空です。
+- `search_config_hash` は provenance の `config_hash` から `sha256:` 接頭辞を除いた 64 桁 hex です。
+- 学習を行わないため `training_config_hash` は空です。作成日時と利用条件は呼び出し側が渡します。
+- 全判断の engine・config hash・C コアの版が同じでなければ拒否します。
+
+trajectory 本体（JSON 行）のファイル書き出しは未達です（#503）。現状は JSON 文字列を返すところまでです。
 
 ## Registry と League
 
@@ -204,7 +212,7 @@ hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` �
 | #206 の時間制限つき基準との比較                         | 部分  | 既存 αβ で代用。#206 本体との比較は未達（#503）                                                      |
 | offline で学習した tiny パラメータのプリセット             | 部分  | 9 個の重みのみ。keep/drop 閾値、予備方針、refinement 優先度、予算別の停止閾値の学習は未達（#503）                      |
 | candidate trajectory のスキーマ                 | 達成  | スキーマ版 1                                                                             |
-| dataset provenance                         | 達成  | 必須項目を持つ。dataset registry への登録は未達（#503）                                              |
+| dataset provenance                         | 達成  | 必須項目を持つ。出自の record を dataset registry へ登録できる。trajectory 本体の書き出しは未達（#503）          |
 | 公式 League 登録                               | 達成  | Registry 登録と対局ハーネス。名簿への追記は[第1次 League 名簿](../../development/FIRST_LEAGUE_ROSTER.md) |
 | data-generation League 登録                  | 部分  | ハーネスは達成。RandomAvoid・specialist・過去の checkpoint を含む実運用の相手の組は未達（#503）                  |
 | sanitizer と correctness の試験                | 部分  | 達成。連続王手の千日手を避ける経路の統合試験は未作成（#503）                                                    |

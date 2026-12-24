@@ -193,4 +193,49 @@ LeagueRun run_hyper_fast_data_generation_league(const std::vector<LeagueEntrant>
     return play_schedule(entrants, options, limits, opening, true);
 }
 
+kadoka::dataset::DatasetMetadata make_trajectory_dataset_metadata(const std::vector<DecisionTrajectory>& trajectories,
+                                                                  const std::string& dataset_id,
+                                                                  const std::string& created_at,
+                                                                  const std::string& license,
+                                                                  kadoka::dataset::DatasetRole role) {
+    if (trajectories.empty()) {
+        throw std::invalid_argument("empty trajectories have no dataset provenance");
+    }
+    const DatasetProvenance& first = trajectories.front().provenance;
+    if (first.config_hash.empty()) {
+        throw std::invalid_argument("trajectory without config hash");
+    }
+    for (const DecisionTrajectory& decision : trajectories) {
+        const DatasetProvenance& p = decision.provenance;
+        if (p.engine != first.engine || p.config_hash != first.config_hash ||
+            p.c_core_version != first.c_core_version) {
+            throw std::invalid_argument("mixed trajectory provenance in one dataset");
+        }
+    }
+    kadoka::dataset::DatasetMetadata metadata;
+    metadata.dataset_id = dataset_id;
+    metadata.source_type = "self_play";
+    metadata.generator_model_id = std::string(kHyperFastRegistryId);
+    metadata.generator_model_version = first.c_core_version;
+    // config_hash は best::compute_config_hash の "sha256:" 付きの形式なので、dataset registry の 64 桁 hex 形式へ直す（#503）
+    const std::string kHashPrefix = "sha256:";
+    std::string search_hash = first.config_hash;
+    if (search_hash.rfind(kHashPrefix, 0) == 0) {
+        search_hash.erase(0, kHashPrefix.size());
+    }
+    metadata.search_config_hash = search_hash;
+    metadata.created_at = created_at;
+    metadata.license = license;
+    metadata.role = role;
+    kadoka::dataset::validate_metadata(metadata);
+    return metadata;
+}
+
+bool register_trajectory_dataset(kadoka::dataset::DatasetRegistry& registry,
+                                 const std::vector<DecisionTrajectory>& trajectories, const std::string& dataset_id,
+                                 const std::string& created_at, const std::string& license,
+                                 kadoka::dataset::DatasetRole role) {
+    return registry.add(make_trajectory_dataset_metadata(trajectories, dataset_id, created_at, license, role));
+}
+
 } // namespace kadoka::shogi::hyper_fast
