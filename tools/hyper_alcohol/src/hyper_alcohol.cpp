@@ -1,6 +1,9 @@
 #include "kadoka/hyper_alcohol/hyper_alcohol.hpp"
 
+#include <array>
 #include <cmath>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 
@@ -442,6 +445,73 @@ RepairLoopStage next_repair_stage(RepairLoopStage stage) {
         return RepairLoopStage::Onigoroshi;
     }
     return RepairLoopStage::Onigoroshi;
+}
+
+namespace {
+
+/*
+{
+  "責務": { "kPureReferenceKinds": "参照の種類を Issue #348 の一覧の順に並べた静的な表" },
+  "補足": ["識別名の検索と全件取得の両方に使う。順序は変更しない"]
+}
+*/
+constexpr std::array<PureReferenceKind, 5> kPureReferenceKinds = {
+    PureReferenceKind::ClassicOnigoroshi,     PureReferenceKind::NewOnigoroshi,
+    PureReferenceKind::AdvancedKnightAttack,  PureReferenceKind::RefutationMapPure,
+    PureReferenceKind::TrapSoundnessTradeoff,
+};
+
+} // namespace
+
+/*
+{
+  "責務": { "to_string": "PureReferenceKind を Issue #348 の参照の識別名へ変換する" },
+  "処理": ["種類ごとに識別名を返す"],
+  "引数": { "kind": "変換する参照の種類" },
+  "戻り値": { "name": "識別名（例: pure_classical_onigoroshi_v1）" }
+}
+*/
+std::string_view to_string(PureReferenceKind kind) {
+    switch (kind) {
+    case PureReferenceKind::ClassicOnigoroshi:
+        return "pure_classical_onigoroshi_v1";
+    case PureReferenceKind::NewOnigoroshi:
+        return "pure_new_onigoroshi_v1";
+    case PureReferenceKind::AdvancedKnightAttack:
+        return "pure_advanced_knight_attack_v1";
+    case PureReferenceKind::RefutationMapPure:
+        return "pure_refutation_map_v1";
+    case PureReferenceKind::TrapSoundnessTradeoff:
+        return "pure_trap_soundness_tradeoff_v1";
+    }
+    return "";
+}
+
+/*
+{
+  "責務": { "pure_reference_from_name": "参照の識別名から種類を引く。未知の名前は空を返す" },
+  "処理": ["全種類の識別名と比べ、完全一致したものを返す", "一致しなければ std::nullopt を返す"],
+  "引数": { "name": "識別名（例: pure_new_onigoroshi_v1）" },
+  "戻り値": { "kind": "一致した種類。未知の名前なら std::nullopt" }
+}
+*/
+std::optional<PureReferenceKind> pure_reference_from_name(std::string_view name) {
+    for (PureReferenceKind kind : kPureReferenceKinds) {
+        if (to_string(kind) == name) {
+            return kind;
+        }
+    }
+    return std::nullopt;
+}
+
+/*
+{
+  "責務": { "all_pure_reference_kinds": "参照の種類を Issue #348 に書かれた順で返す" },
+  "戻り値": { "kinds": "全種類の列。内容は変更されない静的な配列への参照" }
+}
+*/
+std::span<const PureReferenceKind> all_pure_reference_kinds() {
+    return std::span<const PureReferenceKind>(kPureReferenceKinds);
 }
 
 } // namespace kadoka::hyper_alcohol

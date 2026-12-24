@@ -1,7 +1,7 @@
 # ハイパーアルコール（鬼殺し Family の修復 AI）v1
 
 - 目的: 鬼殺し Family の枝の分類、攻めの濃度・桂の価値・鬼殺しの価値・回収価値・奇襲依存度の式、既知の反駁を持つ RefutationMap を、探索や学習に依存しない純粋部分として定めます。
-- 状態: v1 実装中（純粋な式と枝の管理、および種類の名前の第2単位。探索・Core 接続・対局評価・学習は後続単位）
+- 状態: v1 実装中（純粋な式と枝の管理、種類の名前、Pure/Reference の識別名の第3単位。探索・Core 接続・対局評価・学習は後続単位）
 - 最終確認日: 2026-12-24
 - 関連: [Issue #348](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/348)（親 #205）、[鳴（Promotion 特化 AI）v1](MEI_PROMOTION_V1.md)、[シーソー v1](SEESAW_V1.md)
 
@@ -74,7 +74,7 @@ OnigoroshiValue は BestResponseValue を既定値なしの必須入力にして
 | second attack / Ishida transition          | IshidaTransition などの枝の種類 | 変形の探索（依存: 対局評価）          |
 | anti-Onigoroshi exploiter population       | exploiter の種類（ExploiterKind、9 種） | exploiter の学習（依存: 学習基盤）  |
 | repair loop                                | AiRepairedBranch の登録、修復ループの段階と循環（RepairLoopStage、next_repair_stage） | 修復の反復（依存: 学習基盤、対局評価）     |
-| Pure/Reference                             | 未実装                      | 参照実装（依存: 探索）             |
+| Pure/Reference                             | 参照の識別名の種類（PureReferenceKind、5 種） | 参照版の実行（依存: 探索、対局評価）  |
 | #323 visualization                         | 未実装                      | GUI（依存: #323）            |
 | #16 stress-test integration                | 未実装                      | 統合（依存: #16）              |
 
@@ -84,6 +84,7 @@ OnigoroshiValue は BestResponseValue を既定値なしの必須入力にして
 - AntiRefutationKind: Anti-Refutation Search の 8 種（1手前からの逸脱、手順の入れ替え、桂跳ねの遅延、角交換の時機、飛車の配置換え、歩の犠牲、石田流への転換、攻めの中止と代償の保持）。
 - ExploiterKind: 対策済み相手の 8 種（古典的反駁、駒損回避、玉の反撃、高跳び桂の狩り、落ち着いた駒組み、定跡どおりの受け、戦術計算、強い汎用エンジン）と、AI が発見した鬼殺し破り（DiscoveredRefuter）。
 - KnownDefenseKind: 既知の受けの 8 種（古典的な受け、金で受ける筋、桂跳ね封じ、角交換の拒否または選択、7筋反撃、居玉咎め、高跳び桂への罠、安全な駒組み）。
+- PureReferenceKind: Pure/Reference の 5 つの識別名（pure_classical_onigoroshi_v1、pure_new_onigoroshi_v1、pure_advanced_knight_attack_v1、pure_refutation_map_v1、pure_trap_soundness_tradeoff_v1）。`pure_reference_from_name` で逆引きし、未知の名前は空を返します。参照版の実行は含みません。
 - RepairLoopStage と next_repair_stage: Onigoroshi → ExploiterRefutes → RefutationMapUpdate → BranchMutation → TransitionRecoveryRepair → Rematch → Onigoroshi の循環。段階の実行条件は持ちません。
 
 いずれも名前と順序だけで、探索・学習・対局の結果は含みません。Oni Territory の親和度の式（O(position) = OnigoroshiAffinity）は Issue #348 に定義がないため仕様不足として未実装です。
@@ -102,3 +103,4 @@ OnigoroshiValue は BestResponseValue を既定値なしの必須入力にして
 - Family の内側は Outside 以外で、表示名が enum と一致すること
 - 死んだ枝が自己対局候補から外れ、入力の順序が保たれること
 - 修復枝を登録しても、元の死んだ枝が候補に戻らないこと
+- Pure/Reference の識別名が5件で重複せず、逆引きで元の種類に戻り、未知の名前を拒否すること

@@ -6,6 +6,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -14,6 +15,7 @@ using kadoka::hyper_alcohol::advanced_knight_value;
 using kadoka::hyper_alcohol::AdvancedKnightFeatures;
 using kadoka::hyper_alcohol::alcohol_concentration;
 using kadoka::hyper_alcohol::AlcoholState;
+using kadoka::hyper_alcohol::all_pure_reference_kinds;
 using kadoka::hyper_alcohol::AntiRefutationKind;
 using kadoka::hyper_alcohol::BranchFamily;
 using kadoka::hyper_alcohol::ConcentrationFeatures;
@@ -24,6 +26,8 @@ using kadoka::hyper_alcohol::onigoroshi_value;
 using kadoka::hyper_alcohol::OnigoroshiFeature;
 using kadoka::hyper_alcohol::OnigoroshiValueInput;
 using kadoka::hyper_alcohol::Provenance;
+using kadoka::hyper_alcohol::pure_reference_from_name;
+using kadoka::hyper_alcohol::PureReferenceKind;
 using kadoka::hyper_alcohol::recovery_value;
 using kadoka::hyper_alcohol::RecoveryInput;
 using kadoka::hyper_alcohol::RefutationMap;
@@ -270,6 +274,38 @@ void test_pure_type_names() {
 }
 
 /* {
+  "責務": "[test_pure_reference_names: Pure/Reference の5つの識別名、順序、名前からの逆引き、未知の名前の拒否を検査する]",
+  "処理": [
+    "5つの識別名が Issue #348 の文字列どおりであることを確認する",
+    "全件の取得が5件で、識別名が重複せず、逆引きで元の種類に戻ることを確認する",
+    "未知の名前と空の名前は std::nullopt になることを確認する"
+  ],
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[runtime_error: 検査の失敗]",
+  "補足": "[参照版の実行は含まない。識別名だけを検査する]"
+} */
+void test_pure_reference_names() {
+    require(to_string(PureReferenceKind::ClassicOnigoroshi) == "pure_classical_onigoroshi_v1",
+            "pure_classical_onigoroshi_v1 の識別名が一致しません");
+    require(to_string(PureReferenceKind::TrapSoundnessTradeoff) == "pure_trap_soundness_tradeoff_v1",
+            "pure_trap_soundness_tradeoff_v1 の識別名が一致しません");
+
+    const auto kinds = all_pure_reference_kinds();
+    require(kinds.size() == 5, "Pure/Reference の識別名が5件ではありません");
+    std::unordered_map<std::string, int> seen;
+    for (PureReferenceKind kind : kinds) {
+        const std::string name(to_string(kind));
+        require(++seen[name] == 1, "Pure/Reference の識別名が重複しています: " + name);
+        const auto back = pure_reference_from_name(name);
+        require(back.has_value() && *back == kind, "逆引きで元の種類に戻りません: " + name);
+    }
+    require(!pure_reference_from_name("pure_unknown_v1").has_value(), "未知の名前が拒否されません");
+    require(!pure_reference_from_name("").has_value(), "空の名前が拒否されません");
+}
+
+/* {
   "責務": "[test_refutation_map: 反駁の記録、死んだ枝の除外、入力順の維持、修復枝の登録を検査する]",
   "処理": [
     "枝を登録し、反駁を記録する",
@@ -347,6 +383,7 @@ int main() {
         test_identity_and_names();
         test_refutation_map();
         test_pure_type_names();
+        test_pure_reference_names();
     } catch (const std::exception& error) {
         std::cerr << "hyper_alcohol_test failed: " << error.what() << '\n';
         return 1;

@@ -1242,13 +1242,13 @@ if(BUILD_TESTING)
   add_test(NAME mei_promotion_test COMMAND mei_promotion_test)
 endif()
 
-# { 責務: [kadoka_shogi_hyper_alcohol: ハイパーアルコール（#348）の純粋部分（Family・Provenance・状態名・AlcoholConcentration・AdvancedKnightValue・OnigoroshiValue・RecoveryValue・SurpriseDependency・RefutationMap・特徴/変形/exploiter/受けの種類・修復ループの段階）を、数値を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
+# { 責務: [kadoka_shogi_hyper_alcohol: ハイパーアルコール（#348）の純粋部分（Family・Provenance・状態名・AlcoholConcentration・AdvancedKnightValue・OnigoroshiValue・RecoveryValue・SurpriseDependency・RefutationMap・特徴/変形/exploiter/受けの種類・修復ループの段階・Pure/Reference の識別名）を、数値を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_hyper_alcohol tools/hyper_alcohol/src/hyper_alcohol.cpp)
 
 target_include_directories(kadoka_shogi_hyper_alcohol PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hyper_alcohol/include)
 
 if(BUILD_TESTING)
-  # { 責務: [hyper_alcohol_test: 濃度・桂の価値・鬼殺し価値・回収価値・奇襲依存度の式、Family の内外、RefutationMap の死んだ枝の除外と入力検査、種類の表示名と修復ループの循環を検査する], 依存: [kadoka_shogi_hyper_alcohol] }
+  # { 責務: [hyper_alcohol_test: 濃度・桂の価値・鬼殺し価値・回収価値・奇襲依存度の式、Family の内外、RefutationMap の死んだ枝の除外と入力検査、種類の表示名と修復ループの循環、Pure/Reference の識別名を検査する], 依存: [kadoka_shogi_hyper_alcohol] }
   add_executable(hyper_alcohol_test tests/hyper_alcohol_test.cpp)
   target_link_libraries(hyper_alcohol_test PRIVATE kadoka_shogi_hyper_alcohol)
   add_test(NAME hyper_alcohol_test COMMAND hyper_alcohol_test)
