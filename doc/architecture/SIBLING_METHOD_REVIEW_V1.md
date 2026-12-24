@@ -73,10 +73,10 @@
 `tools/sibling_review/review_record_check.py` は、記録のJSONファイルを読み、次を検査します。
 
 1. 最上位がJSONオブジェクトであること。
-1. 必須項目が欠けていないこと。余分な項目がないこと。
-1. 文字列項目が空でなく、雛形の角括弧のままでないこと。
-1. `target_game`、`decision`、`license.status` が許可された値であること。
-1. `decision` が `採用` のとき、`license.status` が `確認済み` であること。
+2. 必須項目が欠けていないこと。余分な項目がないこと。
+3. 文字列項目が空でなく、雛形の角括弧のままでないこと。
+4. `target_game`、`decision`、`license.status` が許可された値であること。
+5. `decision` が `採用` のとき、`license.status` が `確認済み` であること。
 
 使い方: `python3 tools/sibling_review/review_record_check.py <記録.json> [<記録.json> ...]`
 

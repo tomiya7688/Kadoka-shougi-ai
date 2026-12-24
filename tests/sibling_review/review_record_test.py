@@ -111,13 +111,13 @@ class ReviewRecordValidateTest(unittest.TestCase):
                 self.assertTrue(any(f"license.{field}" in message for message in errors), errors)
 
     # {
-    #   "責務": {"test_blank_and_placeholder_text_is_rejected": "空白だけの値と雛形の角括弧のままの値を不備にすることを確認する"},
+    #   "責務": {"test_blank_and_unfilled_text_is_rejected": "空白だけの値と角括弧だけの雛形の値を不備にすることを確認する"},
     #   "処理": ["文字列項目に空白と角括弧の値を入れる", "未記入の説明が出るか見る"],
     #   "引数": {},
     #   "戻り値": {},
     #   "エラー": {"AssertionError": "未記入として扱われないとき"}
     # }
-    def test_blank_and_placeholder_text_is_rejected(self):
+    def test_blank_and_unfilled_text_is_rejected(self):
         for value in ("", "   ", "[記入]"):
             with self.subTest(value=value):
                 record = valid_record()
