@@ -704,16 +704,17 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
 endif()
 
-# { 責務: [kadoka_shogi_game_discovery: Game Discovery のルール知識段階・ルール信念・能動発見の式・費用計上・失敗分類・Discovery dataset の1件の検査の純粋部分を提供する], 依存: [標準ライブラリのみ] }
+# { 責務: [kadoka_shogi_game_discovery: Game Discovery のルール知識段階・ルール信念・競合する規則仮説・能動発見の式・費用計上・失敗分類・Discovery dataset の1件の検査の純粋部分を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_game_discovery tools/game_discovery/src/rule_knowledge.cpp
                                         tools/game_discovery/src/active_discovery.cpp
                                         tools/game_discovery/src/discovery_telemetry.cpp
+                                        tools/game_discovery/src/rule_hypothesis.cpp
                                         tools/game_discovery/src/discovery_dataset.cpp)
 
 target_include_directories(kadoka_shogi_game_discovery PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/game_discovery/include)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_game_discovery_test: 知識段階の累積、ルール信念の確定と反例保存、行動スコアとルール価値、費用と失敗分類、dataset の検査と食い違い判定を検証する], 依存: [kadoka_shogi_game_discovery] }
+  # { 責務: [kadoka_game_discovery_test: 知識段階の累積、ルール信念の確定と反例保存、競合する規則仮説の最有力選択、行動スコアとルール価値、費用と失敗分類、dataset の検査と食い違い判定を検証する], 依存: [kadoka_shogi_game_discovery] }
   add_executable(kadoka_game_discovery_test tests/game_discovery_test.cpp)
   target_link_libraries(kadoka_game_discovery_test PRIVATE kadoka_shogi_game_discovery)
   add_test(NAME kadoka_game_discovery_test COMMAND kadoka_game_discovery_test)

@@ -1,6 +1,7 @@
 #include "kadoka/game_discovery/active_discovery.hpp"
 #include "kadoka/game_discovery/discovery_dataset.hpp"
 #include "kadoka/game_discovery/discovery_telemetry.hpp"
+#include "kadoka/game_discovery/rule_hypothesis.hpp"
 #include "kadoka/game_discovery/rule_knowledge.hpp"
 
 #include <cmath>
@@ -296,6 +297,51 @@ void test_discovery_dataset() {
     check(gd::is_contradiction(false, true), "反対の合法性なら食い違いになること");
 }
 
+/* {
+  "責務": {"test_rule_hypothesis_set": "競合する規則仮説の登録、同時観測、最有力の選択、Frozenと不正入力の拒否を検証する"},
+  "処理": ["1: 名前の検査と登録を確かめる", "2: 食い違いに応じた更新と最有力の選択を確かめる", "3: 不正な入力で状態が変わらないことを確かめる"],
+  "引数": {},
+  "戻り値": []
+} */
+void test_rule_hypothesis_set() {
+    gd::RuleHypothesisSet set;
+    check(!set.leading().has_value(), "仮説が無ければ最有力は無いこと");
+    check(set.add("legal_always") == 0, "最初の仮説の添字は0であること");
+    check(set.add("illegal_always") == 1, "次の仮説の添字は1であること");
+    check(set.size() == 2, "登録件数が一致すること");
+    check(std::string(set.name(1)) == "illegal_always", "名前が登録順に読めること");
+    expect_throw([&set] { set.add(""); }, "空の名前を拒否すること");
+    expect_throw([&set] { set.add("legal_always"); }, "重複した名前を拒否すること");
+    expect_throw([&set] { (void)set.belief(2); }, "範囲外の添字の信念を拒否すること");
+    expect_throw([&set] { (void)set.name(2); }, "範囲外の添字の名前を拒否すること");
+
+    // 観測が合法で、片方だけ予測が当たる場合。食い違いは違法と予測した仮説に出る。
+    const std::vector<bool> flags = set.observe(true, {true, false}, gd::EvaluationPhase::OnlineDiscovery);
+    check(flags.size() == 2 && !flags[0] && flags[1], "予測が外れた仮説だけ食い違いになること");
+    check(set.belief(0).evidence_count() == 1 && set.belief(1).evidence_count() == 1, "両方に観測が加わること");
+    check(set.belief(1).contradiction_count() == 1, "食い違いの件数が加わること");
+    check(set.leading().value() == 0, "食い違いが少ない仮説が最有力になること");
+
+    // 件数の不一致と Frozen は、何も変えずに拒否する。
+    expect_throw([&set] { set.observe(true, {true}, gd::EvaluationPhase::OnlineDiscovery); },
+                 "予測の件数の不一致を拒否すること");
+    expect_throw([&set] { set.observe(true, {true, true}, gd::EvaluationPhase::Frozen); },
+                 "Frozen での更新を拒否すること");
+    check(set.belief(0).evidence_count() == 1 && set.belief(1).evidence_count() == 1,
+          "拒否された観測で件数が変わらないこと");
+
+    // 同点は観測件数の多い仮説、さらに同点は登録順で選ぶ。
+    gd::RuleHypothesisSet tie;
+    tie.add("first");
+    tie.add("second");
+    check(tie.leading().value() == 0, "同点なら登録順が先の仮説を選ぶこと");
+    tie.observe(false, {false, false}, gd::EvaluationPhase::BetweenGameConsolidation);
+    tie.observe(true, {true, false}, gd::EvaluationPhase::BetweenGameConsolidation);
+    check(tie.belief(0).contradiction_count() == 0 && tie.belief(1).contradiction_count() == 1,
+          "食い違いの件数を仮説ごとに数えること");
+    check(tie.leading().value() == 0, "食い違いが少ない仮説を選ぶこと");
+}
+
 int main(int, char**) {
     try {
         test_rule_knowledge();
@@ -303,6 +349,7 @@ int main(int, char**) {
         test_active_discovery();
         test_discovery_telemetry();
         test_discovery_dataset();
+        test_rule_hypothesis_set();
     } catch (const std::exception& error) {
         std::cerr << "game_discovery_test failed: " << error.what() << '\n';
         return 1;
