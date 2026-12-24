@@ -127,6 +127,39 @@ class PassivitySafetyMetricsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             sm.judge_repetition_dependency([ok], risk_tolerance=-1.0, advantage_margin=0.5)
 
+    # {
+    #   "責務": {"test_long_game_is_not_penalized": "長期戦そのものを罰しないことを確かめる"},
+    #   "処理": ["200 局面の安全な最良手で regret 0 を確かめる", "200 局面の千日手で依存 0 を確かめる"],
+    #   "戻り値": "なし（unittest の検査）",
+    #   "補足": ["手数が長いことだけで指標を悪化させない"]
+    # }
+    def test_long_game_is_not_penalized(self) -> None:
+        # 長期戦そのものは罰しない: 200 局面すべてで安全な最良手を選ぶ → regret は 0、依存もない
+        long_safe = [self._decision("a", [self._cand("a", 0.1, 1.0), self._cand("b", 0.2, 0.5)]) for _ in range(200)]
+        r = sm.judge_safe_regret(long_safe, risk_limit=0.5)
+        self.assertEqual(r["n_scored"], 200)
+        self.assertEqual(r["mean_regret"], 0.0)
+        self.assertEqual(r["max_regret"], 0.0)
+        # 200 局面で千日手を選ぶが、代わりの非千日手が同程度に有利でない → 依存しない
+        long_rep = [self._decision("rep", [self._cand("rep", 0.1, 0.0, True), self._cand("push", 0.1, 0.2, False)]) for _ in range(200)]
+        d = sm.judge_repetition_dependency(long_rep, risk_tolerance=0.1, advantage_margin=0.5)
+        self.assertEqual(d["n_repetition_chosen"], 200)
+        self.assertEqual(d["n_dependent"], 0)
+        self.assertEqual(d["rate"], 0.0)
+
+    # {
+    #   "責務": {"test_repetition_alternative_that_is_also_repetition_is_not_a_clear_alternative": "千日手同士を非千日手の代案とみなさないことを確かめる"},
+    #   "処理": ["代案も千日手の局面を作る", "依存が 0 であることを確かめる"],
+    #   "戻り値": "なし（unittest の検査）",
+    #   "補足": ["代案が千日手なら依存としない"]
+    # }
+    def test_repetition_alternative_that_is_also_repetition_is_not_a_clear_alternative(self) -> None:
+        # 代わりの手も千日手なら、非千日手の代案とはみなさず依存としない
+        d = self._decision("rep", [self._cand("rep", 0.1, 0.0, True), self._cand("rep2", 0.1, 3.0, True)])
+        r = sm.judge_repetition_dependency([d], risk_tolerance=0.1, advantage_margin=0.5)
+        self.assertEqual(r["n_repetition_chosen"], 1)
+        self.assertEqual(r["n_dependent"], 0)
+
     # ---- 共通の入力検査 ----
 
     def test_invalid_decisions_are_rejected(self) -> None:

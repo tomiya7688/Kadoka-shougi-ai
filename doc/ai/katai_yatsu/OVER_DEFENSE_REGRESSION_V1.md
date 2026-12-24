@@ -82,6 +82,11 @@
 - `judge_safe_regret(decisions, *, risk_limit)`: 危険度が `risk_limit` 以下の候補（安全候補）の中で、選んだ手が最良 utility からどれだけ離れたかを集計します。選んだ手が危険なら採点せず `n_unsafe_choice` に数えます。採点 0 件のとき平均と最大は `None` です。
 - `judge_repetition_dependency(decisions, *, risk_tolerance, advantage_margin)`: 千日手を選んだ局面で、危険度が選んだ手の `risk_tolerance` 以内かつ utility が `advantage_margin` 以上高い非千日手があれば依存とみなします。率は全局面数に対する割合です。千日手が最も安全で他が明らかに危険な局面は依存としません。
 - 閾値（`risk_limit`・`risk_tolerance`・`advantage_margin`）は既定値を持ちません。値は実測後に定めます（依存: 対局評価での実測）。
+- 長期戦の扱い: 200 局面すべてで安全な最良手を選ぶ場合は regret 0、千日手の代案が同程度に有利でない場合は依存 0 になることを試験で確かめます（`test_long_game_is_not_penalized`）。代案も千日手なら依存としないことも試験します。
+- 完了条件の状況（Issue #299）:
+  - 達成: safe-regret、context-aware repetition dependency（純粋関数と試験）。長期戦を罰しないこと（試験）。
+  - 仕様不足（飛ばした項目）: winning conversion（「十分な優勢」の基準が未定）、safe opportunity rejection / unnecessary retreat（「明確な機会」「大きく捨てた」の基準と、material / activity の扱いが未定）、pressure abandonment（SURVIVE / PRESSURE の分類基準が未定）。
+  - 依存先待ち: Champion Gate への統合、benchmark fixtures（局面セットは対局評価の依存）、#379 / #380 との整合の確認。
 
 ## 未実装（依存先つき）
 
