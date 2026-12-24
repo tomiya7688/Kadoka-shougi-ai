@@ -203,6 +203,61 @@ void testInvalidInputs() {
     check(threw, "return_success が return_attempts を超えると例外");
 }
 
+/* {"責務": "testRevisitCycle: 再訪の循環は空の archive では何もせず、復元の失敗では探索しない、復元の成功では候補を挿入し、由来の違う候補は拒否する", "引数": {}, "戻り値": "なし", "副作用": "check で結果を記録する"} */
+void testRevisitCycle() {
+    // 空の archive では選択されず、復元も探索も呼ばれない。
+    Archive empty(ArchiveOptions{});
+    bool replay_called = false;
+    const auto none = kadoka::memo::runRevisitCycle(
+        empty, RecordSource::SelfGenerated, 1,
+        [&replay_called](const CellRecord&) {
+            replay_called = true;
+            return true;
+        },
+        [](const CellRecord&) { return std::optional<CellRecord>{}; });
+    check(!none.selected && !replay_called, "空の archive では循環が何もしない");
+
+    // 復元に失敗した再訪は試行として記録され、探索は呼ばれず候補も挿入されない。
+    Archive archive(ArchiveOptions{});
+    const CoarseCellKey key = makeKey(1, {9});
+    archive.insert(makeRecord(key, "R1", 0.3, 1.0));
+    bool explore_called = false;
+    const auto failed = kadoka::memo::runRevisitCycle(
+        archive, RecordSource::SelfGenerated, 3, [](const CellRecord&) { return false; },
+        [&explore_called](const CellRecord&) {
+            explore_called = true;
+            return std::optional<CellRecord>{};
+        });
+    check(failed.selected && !failed.replay_verified && !failed.inserted.has_value(),
+          "復元に失敗した循環は挿入を行わない");
+    check(!explore_called, "復元に失敗したら探索は呼ばれない");
+    const auto after_fail = archive.representatives(RecordSource::SelfGenerated, key);
+    check(after_fail.size() == 1 && after_fail.front().visits == 2, "選択で訪問回数が増える");
+    check(after_fail.size() == 1 && after_fail.front().return_attempts == 1 && after_fail.front().return_success == 0,
+          "復元の失敗は試行だけ増える");
+
+    // 復元に成功すると、探索の候補が同じ由来の cell へ挿入される。
+    const auto done = kadoka::memo::runRevisitCycle(
+        archive, RecordSource::SelfGenerated, 3, [](const CellRecord&) { return true; },
+        [](const CellRecord&) { return std::optional<CellRecord>(makeRecord(makeKey(1, {10}), "N1", 0.7, 0.5)); });
+    check(done.replay_verified && done.inserted == InsertStatus::Added, "候補は新しい cell として挿入される");
+    check(archive.cellCount(RecordSource::SelfGenerated) == 2, "循環の後は cell が2つ");
+
+    // 由来の違う候補は例外にする（外部seed と自己生成を混ぜない）。
+    bool threw = false;
+    try {
+        kadoka::memo::runRevisitCycle(
+            archive, RecordSource::SelfGenerated, 3, [](const CellRecord&) { return true; },
+            [](const CellRecord&) {
+                return std::optional<CellRecord>(
+                    makeRecord(makeKey(1, {11}), "X1", 0.7, 0.5, Outcome::Unknown, RecordSource::ExternalSeed));
+            });
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    check(threw, "由来の違う候補は例外");
+}
+
 } // namespace
 
 int main() {
@@ -213,6 +268,7 @@ int main() {
     testSeedReproduction();
     testExternalSeedSeparation();
     testInvalidInputs();
+    testRevisitCycle();
     if (failures != 0) {
         std::fprintf(stderr, "%d 件の検査が失敗しました\n", failures);
         return 1;

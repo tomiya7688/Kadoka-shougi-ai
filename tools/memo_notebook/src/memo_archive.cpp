@@ -160,11 +160,11 @@ InsertStatus Archive::insert(const CellRecord& record) {
     return InsertStatus::Replaced;
 }
 
-bool Archive::recordReturn(RecordSource source, const CoarseCellKey& coarse_key,
-                           const ExactHistoryKey& exact_history_key, bool success) {
+CellRecord* Archive::findRepresentative(RecordSource source, const CoarseCellKey& coarse_key,
+                                        const ExactHistoryKey& exact_history_key) {
     const auto bucket_it = cells_.find({static_cast<int>(source), hashOf(coarse_key)});
     if (bucket_it == cells_.end()) {
-        return false;
+        return nullptr;
     }
     for (auto& cell : bucket_it->second) {
         if (!sameCoarseCell(cell.front().coarse_key, coarse_key)) {
@@ -172,15 +172,65 @@ bool Archive::recordReturn(RecordSource source, const CoarseCellKey& coarse_key,
         }
         for (auto& representative : cell) {
             if (representative.exact_history_key.identity == exact_history_key.identity) {
-                ++representative.return_attempts;
-                if (success) {
-                    ++representative.return_success;
-                }
-                return true;
+                return &representative;
             }
         }
     }
-    return false;
+    return nullptr;
+}
+
+bool Archive::recordReturn(RecordSource source, const CoarseCellKey& coarse_key,
+                           const ExactHistoryKey& exact_history_key, bool success) {
+    CellRecord* representative = findRepresentative(source, coarse_key, exact_history_key);
+    if (representative == nullptr) {
+        return false;
+    }
+    ++representative->return_attempts;
+    if (success) {
+        ++representative->return_success;
+    }
+    return true;
+}
+
+bool Archive::recordVisit(RecordSource source, const CoarseCellKey& coarse_key,
+                          const ExactHistoryKey& exact_history_key) {
+    CellRecord* representative = findRepresentative(source, coarse_key, exact_history_key);
+    if (representative == nullptr) {
+        return false;
+    }
+    ++representative->visits;
+    return true;
+}
+
+RevisitCycleReport runRevisitCycle(Archive& archive, RecordSource source, std::uint64_t seed,
+                                   const std::function<bool(const CellRecord&)>& replay,
+                                   const std::function<std::optional<CellRecord>(const CellRecord&)>& explore) {
+    RevisitCycleReport report;
+    // 1. archive から再訪する代表を選ぶ。対象が無ければ何もしない。
+    const std::optional<CellRecord> chosen = archive.selectRevisit(source, seed);
+    if (!chosen.has_value()) {
+        return report;
+    }
+    report.selected = true;
+    report.selected_record = chosen;
+    archive.recordVisit(source, chosen->coarse_key, chosen->exact_history_key);
+
+    // 2. 訓練時だけ、局面・履歴・手番を復元して照合する。失敗は再訪の失敗として記録する。
+    report.replay_verified = replay(*chosen);
+    archive.recordReturn(source, chosen->coarse_key, chosen->exact_history_key, report.replay_verified);
+    if (!report.replay_verified) {
+        return report;
+    }
+
+    // 3. 復元した局面から未踏の応答を探索し、得られた候補を由来を確かめてから挿入する。
+    const std::optional<CellRecord> candidate = explore(*chosen);
+    if (candidate.has_value()) {
+        if (candidate->source != source) {
+            throw std::invalid_argument("runRevisitCycle: 探索の候補の由来が選択した由来と違います");
+        }
+        report.inserted = archive.insert(*candidate);
+    }
+    return report;
 }
 
 std::optional<CellRecord> Archive::selectRevisit(RecordSource source, std::uint64_t seed) const {

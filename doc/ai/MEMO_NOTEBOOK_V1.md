@@ -123,12 +123,12 @@
 
 ## 実装状況
 
-- 実装済み（依存の無い部品）: `tools/memo_notebook/`。`CoarseCellKey`（版と特徴列、衝突は特徴列の完全一致で判定）、`ExactHistoryKey`、`CellRecord`、`Archive`（由来ごとの分割、cell 数と代表数の上限、Pareto 基準の代表保持、再訪の試行と成否の記録、seed 付きの重み抽選）。
+- 実装済み（依存の無い部品）: `tools/memo_notebook/`。`CoarseCellKey`（版と特徴列、衝突は特徴列の完全一致で判定）、`ExactHistoryKey`、`CellRecord`、`Archive`（由来ごとの分割、cell 数と代表数の上限、Pareto 基準の代表保持、再訪の試行と成否の記録、訪問回数の記録、seed 付きの重み抽選）。加えて、選択・復元・探索・更新の1回の循環 `runRevisitCycle`（復元と探索は関数として注入し、実戦では呼ばない）。
 - 特徴列の具体的な定義、履歴鍵の実値（`FullMovePathHistory::identity()` の接続）は未定のため、呼び出し側が与えます（#441、#217）。
 - 未達（仕様不足または依存先が未完了のため未実装）:
   - 原論文・Nature 版の本文の確認、研究登録（外部の確認作業のため、コードの範囲外。#441）。
   - snapshot / replay 復元のテスト（Core の合法手判定と履歴が必要。#217）。
-  - archive 選択から探索・代表更新までの runner、同予算 ablation（Engine・SearchRequest の接続が必要。#217、#498）。
+  - 実際の探索（Engine・SearchRequest への接続と予算・seed の契約が必要。#217、#498）と、同予算 ablation。循環の骨組みは `runRevisitCycle` として実装済みで、復元（replay）と探索は呼び出し側が関数で与えます（#441）。
   - 対戦相手分岐を含む robustification と方策学習（目的別指標が未確定。#428、#498）。
   - checkpoint と容量管理の永続化（保存形式が未確定。#498）。
   - Champion 昇格、rollback、USI / AI Package、リーグ登録（#428、#498 の完了後）。

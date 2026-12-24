@@ -90,6 +90,9 @@ class Archive {
     bool recordReturn(RecordSource source, const CoarseCellKey& coarse_key, const ExactHistoryKey& exact_history_key,
                       bool success);
 
+    /* {"責務": "recordVisit: 指定した代表が探索のために選ばれたことを記録する（訪問回数を1増やす）", "引数": {"source": "由来", "coarse_key": "cell の粗い鍵", "exact_history_key": "代表の完全な履歴鍵"}, "戻り値": "代表が見つかって記録できたなら true、見つからなければ false", "副作用": "visits を1増やす"} */
+    bool recordVisit(RecordSource source, const CoarseCellKey& coarse_key, const ExactHistoryKey& exact_history_key);
+
     /* {"責務": "selectRevisit: 指定した由来の代表から、未試行のフロンティアが多く訪問の少ない代表を seed 付きの重み抽選で1件選ぶ", "引数": {"source": "選択する由来（他方の由来は対象外）", "seed": "抽選の seed（同じ seed と同じ archive なら同じ結果）"}, "戻り値": "選んだ代表。対象が無ければ空", "副作用": "なし"} */
     std::optional<CellRecord> selectRevisit(RecordSource source, std::uint64_t seed) const;
 
@@ -108,10 +111,27 @@ class Archive {
     /* {"責務": "hashOf: 粗い鍵のハッシュを返す（hash_fn が未指定なら FNV-1a）", "引数": {"key": "粗い鍵"}, "戻り値": "64 bit のハッシュ値", "副作用": "なし"} */
     std::uint64_t hashOf(const CoarseCellKey& key) const;
 
+    /* {"責務": "findRepresentative: 由来・粗い鍵・完全な履歴鍵が一致する代表を探す（更新用）", "引数": {"source": "由来", "coarse_key": "粗い鍵", "exact_history_key": "完全な履歴鍵"}, "戻り値": "見つかった代表への参照。無ければ nullptr", "副作用": "なし"} */
+    CellRecord* findRepresentative(RecordSource source, const CoarseCellKey& coarse_key,
+                                   const ExactHistoryKey& exact_history_key);
+
     ArchiveOptions options_{};
     std::map<BucketKey, std::vector<std::vector<CellRecord>>> cells_{};
     std::size_t cell_counts_[2] = {0, 0};
     std::uint64_t collisions_ = 0;
 };
+
+/* {"責務": "RevisitCycleReport: 1回の再訪循環の結果を表す", "フィールド": {"selected": "archive から代表を選べたか（空の archive なら false）", "replay_verified": "復元と照合（局面・履歴・手番）に成功したか", "inserted": "探索で得た候補の挿入結果（候補が無い、または復元に失敗した時は空）", "selected_record": "選ばれた代表の複製（選ばれなければ空）"}} */
+struct RevisitCycleReport {
+    bool selected = false;
+    bool replay_verified = false;
+    std::optional<InsertStatus> inserted{};
+    std::optional<CellRecord> selected_record{};
+};
+
+/* {"責務": "runRevisitCycle: archive から再訪する代表を選び、訓練時の復元と探索を行い、結果を archive へ戻す1回の循環（select→replay→explore→update）を実行する。実戦では呼ばない", "引数": {"archive": "更新する archive", "source": "選択する由来", "seed": "選択の seed", "replay": "代表の局面・履歴・手番を復元して照合する関数。成功なら true（訓練専用。対局中には呼ばない）", "explore": "復元した代表から未踏の応答を探索し、新しい候補を返す関数。候補が無ければ空（探索の予算と seed は #217 の契約が決まるまで呼び出し側が閉じ込める）"}, "戻り値": "循環の報告", "エラー": "explore が返した候補の由来が source と違う時は std::invalid_argument を投げる", "副作用": "visits と再訪の試行・成否を記録し、候補があれば archive へ挿入する"} */
+RevisitCycleReport runRevisitCycle(Archive& archive, RecordSource source, std::uint64_t seed,
+                                   const std::function<bool(const CellRecord&)>& replay,
+                                   const std::function<std::optional<CellRecord>(const CellRecord&)>& explore);
 
 } // namespace kadoka::memo
