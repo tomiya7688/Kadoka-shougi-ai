@@ -1,3 +1,4 @@
+#include "kadoka/reevaluation/generic_confidence_adapter.hpp"
 #include "kadoka/reevaluation/reevaluation.hpp"
 #include "kadoka/reevaluation/shogi_confidence_adapter.hpp"
 
@@ -196,6 +197,108 @@ void test_shogi_adapter() {
     expect_invalid([&] { (void)adapter.adapt(rating_only); }, "rating-only input must be rejected");
 }
 
+/* {
+  "責務": "得点差のadapterが差の大きさで単調に信頼度を変え、無効な入力を拒否することを確かめる",
+  "処理": [
+    "1: 差0で信頼度0、差と尺度が等しければ0.5になることを確かめる",
+    "2: 差が大きいほど信頼度が大きくなることを確かめる",
+    "3: 不一致の有無で根拠数が変わり、無効な尺度・得点・不一致が拒否されることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と異なればstd::runtime_error"
+} */
+void test_score_margin_adapter() {
+    kadoka::reevaluation::ScoreMarginConfidenceAdapter adapter;
+    kadoka::reevaluation::ScoreMarginConfidenceInputs inputs;
+    inputs.best_score = 100.0;
+    inputs.runner_up_score = 100.0;
+    inputs.margin_scale = 50.0;
+
+    const auto tie = adapter.adapt(inputs);
+    require(std::abs(tie.confidence) < 1e-12, "zero margin must give zero confidence");
+    require(std::abs(tie.uncertainty - 1.0) < 1e-12, "uncertainty must be the complement");
+    require(tie.evidence_count == 1 && !tie.engine_disagreement, "no disagreement gives one evidence");
+
+    inputs.runner_up_score = 50.0;
+    require(std::abs(adapter.adapt(inputs).confidence - 0.5) < 1e-12, "margin equal to scale must give 0.5");
+
+    // 次点が最良より大きくても差の絶対値を使う。
+    inputs.best_score = 50.0;
+    inputs.runner_up_score = 100.0;
+    require(std::abs(adapter.adapt(inputs).confidence - 0.5) < 1e-12, "absolute margin must be used");
+
+    inputs.best_score = 0.0;
+    inputs.runner_up_score = -150.0;
+    const double wide = adapter.adapt(inputs).confidence;
+    require(wide > 0.5 && wide < 1.0, "larger margin must give larger confidence below 1");
+
+    inputs.engine_disagreement = 0.25;
+    const auto with_disagreement = adapter.adapt(inputs);
+    require(with_disagreement.evidence_count == 2, "disagreement adds one evidence");
+    require(with_disagreement.engine_disagreement && *with_disagreement.engine_disagreement == 0.25,
+            "disagreement must be kept");
+
+    auto bad_scale = inputs;
+    bad_scale.margin_scale = 0.0;
+    expect_invalid([&] { (void)adapter.adapt(bad_scale); }, "non-positive scale must be rejected");
+
+    auto nan_score = inputs;
+    nan_score.best_score = std::nan("");
+    expect_invalid([&] { (void)adapter.adapt(nan_score); }, "NaN score must be rejected");
+
+    auto bad_disagreement = inputs;
+    bad_disagreement.engine_disagreement = 1.5;
+    expect_invalid([&] { (void)adapter.adapt(bad_disagreement); }, "disagreement outside [0, 1] must be rejected");
+}
+
+/* {
+  "責務": "確率分布のadapterがエントロピーから信頼度を求め、無効な分布を拒否することを確かめる",
+  "処理": [
+    "1: 一点集中で信頼度1、一様分布で信頼度0になることを確かめる",
+    "2: 0の確率を含む分布が正しく扱われ、根拠数が要素数に依らないことを確かめる",
+    "3: 要素不足・範囲外・和が1でない分布が拒否されることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と異なればstd::runtime_error"
+} */
+void test_probability_adapter() {
+    kadoka::reevaluation::ProbabilityConfidenceAdapter adapter;
+    kadoka::reevaluation::ProbabilityConfidenceInputs inputs;
+
+    inputs.outcome_probabilities = {1.0, 0.0, 0.0, 0.0};
+    const auto certain = adapter.adapt(inputs);
+    require(std::abs(certain.confidence - 1.0) < 1e-12, "point mass must give confidence 1");
+    require(certain.evidence_count == 1, "distribution counts as one evidence");
+
+    inputs.outcome_probabilities = {0.25, 0.25, 0.25, 0.25};
+    require(std::abs(adapter.adapt(inputs).confidence) < 1e-12, "uniform distribution must give confidence 0");
+
+    inputs.outcome_probabilities = {0.5, 0.5, 0.0};
+    require(std::abs(adapter.adapt(inputs).confidence - (1.0 - std::log(2.0) / std::log(3.0))) < 1e-12,
+            "zero probability must contribute nothing to entropy");
+
+    inputs.outcome_probabilities = {0.7, 0.3};
+    inputs.engine_disagreement = 0.1;
+    const auto with_disagreement = adapter.adapt(inputs);
+    require(with_disagreement.evidence_count == 2, "disagreement adds one evidence");
+
+    inputs.outcome_probabilities = {1.0};
+    expect_invalid([&] { (void)adapter.adapt(inputs); }, "a single outcome must be rejected");
+
+    inputs.outcome_probabilities = {0.6, 0.6};
+    expect_invalid([&] { (void)adapter.adapt(inputs); }, "distribution not summing to 1 must be rejected");
+
+    inputs.outcome_probabilities = {1.2, -0.2};
+    expect_invalid([&] { (void)adapter.adapt(inputs); }, "probability outside [0, 1] must be rejected");
+
+    inputs.outcome_probabilities = {0.5, std::nan("")};
+    expect_invalid([&] { (void)adapter.adapt(inputs); }, "NaN probability must be rejected");
+}
+
 } /* namespace */
 
 int main() {
@@ -203,6 +306,8 @@ int main() {
         test_request_validation();
         test_weighted_priority();
         test_shogi_adapter();
+        test_score_margin_adapter();
+        test_probability_adapter();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_reevaluation_test failed: " << error.what() << '\n';
         return 1;

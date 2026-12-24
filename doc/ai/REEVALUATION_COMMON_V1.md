@@ -1,11 +1,11 @@
 # 再評価の共通部品 v1（ゲーム横断）
 
 - 目的: 不確実性・Active Learning・Multi-engine Relabelingを、ゲームに依存しない共通部品として定めます。
-- 状態: v1 仕様（共通の型・優先度・将棋adapterは実装済み。他ゲームのadapterと結果の蓄積は未実装）
+- 状態: v1 仕様（共通の型・優先度・将棋adapter・勝敗以外の得点と確率分布の汎用adapterは実装済み。盤面からの入力抽出と結果の蓄積は未実装）
 - 親Issue: #205 / Issue: #212
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 
-> 要約: 再評価の依頼（ReevaluationRequest）と結果（ReevaluationResult）、信頼度根拠（ReevaluationEvidence）、優先度の計算境界（ReevaluationPriority）、ゲーム別の信頼度adapter境界（ConfidenceAdapter）を定めます。将棋の既存部品（Confidence Scorer、Priority Sampler、Relabeler）はそのまま使い、将棋adapterで共通の形へ接続します。Tetrisの得点・Mahjongの確率と隠れ情報のadapterは、各ゲームの実装に依存するため未実装です。
+> 要約: 再評価の依頼（ReevaluationRequest）と結果（ReevaluationResult）、信頼度根拠（ReevaluationEvidence）、優先度の計算境界（ReevaluationPriority）、ゲーム別の信頼度adapter境界（ConfidenceAdapter）を定めます。将棋の既存部品（Confidence Scorer、Priority Sampler、Relabeler）はそのまま使い、将棋adapterで共通の形へ接続します。Tetrisの得点差とMahjongの確率分布は、ゲーム非依存の数値入力を受けるadapterを実装しました。盤面や隠れ情報から入力を作る部分は、各ゲームの特徴量（#217）に依存するため未実装です。
 
 ## 目的と範囲
 
@@ -67,10 +67,31 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 | ゲーム | adapter | 状態 |
 | --- | --- | --- |
 | 将棋 | `ShogiConfidenceAdapter`（入力は `ConfidenceInputs`） | 実装済み（`kadoka_shogi_reevaluation_adapter`） |
-| Tetris | 得点（score）を根拠にするadapter | 未実装（依存: Kadoka Tetris AI 側のゲーム状態と得点の入力定義） |
-| Mahjong | 確率と隠れ情報を根拠にするadapter | 未実装（依存: 麻雀ゲームの実装と、隠れ情報を含む入力の定義） |
+| Tetris（勝敗以外の得点） | `ScoreMarginConfidenceAdapter`（入力は `ScoreMarginConfidenceInputs`） | 数値入力の変換は実装済み（`kadoka_reevaluation`）。盤面から得点入力を作る部分は未実装（依存: #217） |
+| Mahjong（確率と隠れ情報） | `ProbabilityConfidenceAdapter`（入力は `ProbabilityConfidenceInputs`） | 分布からの変換は実装済み（`kadoka_reevaluation`）。隠れ情報から分布を作る部分は未実装（依存: #217と麻雀の隠れ情報の定義） |
 
 将棋adapterは、既存の `DefaultConfidenceScorer` で信頼度を計算し、engine_disagreement と根拠数を共通の形へ写します。出典ratingは信頼度へ加算せず、根拠にも含めません（[Confidence Scorer v1](CONFIDENCE_SCORER_V1.md) の契約どおりです）。
+
+### Tetris向け: 得点差adapter（ScoreMarginConfidenceAdapter）
+
+- 信頼度 = |best − runner_up| / (|best − runner_up| + margin_scale) です。差0で0、差が尺度と等しければ0.5、差が大きいほど1へ近づきます（[0, 1) に収まります）。
+- margin_scale の既定値は 1.0 です。これは得点の単位が決まっていない段階の仮の値で、#212 に紐づけます。実際の得点単位が決まったら、ゲームごとに設定し直します。
+- 根拠数は、差の根拠1件と、不一致が提供されていれば1件を加えた数です。
+
+退けた案:
+- 差を線形に [0, 1] へ切り詰める案: 尺度を超えた差が一律1になり、大きな差の順位を失うため退けました。
+- 差の符号を使う案（best が runner_up を上回るときだけ信頼度を出す）: 次点が上回る場合も、どちらの候補に確信が持てないという点では同じ不確実性なので退けました。
+
+### Mahjong向け: 確率分布adapter（ProbabilityConfidenceAdapter）
+
+- 信頼度 = 1 − H(p) / ln K です。H は分布のエントロピー、K は要素数（2以上）です。一点集中で1、一様分布で0になります。
+- 0の確率は寄与0として扱います（0 log 0 = 0）。
+- 分布の和は 1 に対して 1e-9 以内、各要素は有限な [0, 1] 内でなければなりません。1e-9 は浮動小数点の和の誤差を許す数値上の許容値です。
+- 根拠数は、分布1件と不一致（提供時）を加えた数です。
+
+退けた案:
+- 最大確率（1 − max p）を使う案: 2位以下の確率の広がりを捨てるため、隠れ状態が多いときの不確実性を過小評価するので退けました。
+- ジニ不純度を使う案: 比較的近い性質を持ちますが、情報量の意味が明確なエントロピーを採りました。
 
 ## 既存部品との関係
 
@@ -85,7 +106,7 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 
 ## 未実装（依存）
 
-- Tetris・Mahjong の信頼度adapter（依存: 各ゲームの入力定義）
+- 盤面・隠れ情報から、Tetris の得点入力と Mahjong の確率分布を作る部分（依存: #217 の盤面特徴量と各ゲームの入力定義）
 - Priority Sampler と本書の優先度I/Fの統合（依存: 重みの調整方法）
 - RelabelRecord と ReevaluationResult の相互変換（依存: 両型の利用箇所の整理）
 - 評価結果の蓄積と、経験からの重み調整（依存: 結果の保存先の設計）
@@ -97,3 +118,5 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 - 依頼の検証（空の識別子、評価器の0件・重複・空文字、範囲外・非整合の根拠、priorityの範囲）が拒否されること
 - 重み付き優先度の既定値・指定重み・不一致の未提供時の値、無効な重みの拒否
 - 将棋adapterが、正規化値（RD 350 → 0.5、depth 8 → 0.5、disagreement 0.25 → 0.75）を平均し、補数と根拠数3を返すこと、出典ratingだけの入力を拒否すること
+- 得点差adapterが、差0で0、差と尺度が等しいときに0.5、絶対値の差を使い、不正な尺度・得点・不一致を拒否すること
+- 確率分布adapterが、一点集中で1、一様分布で0、0の確率を正しく扱い、要素不足・範囲外・和が1でない分布を拒否すること
