@@ -1,7 +1,7 @@
 # Counterfactual Punishability 教師 v1
 
 - 目的: ある手を指したときに、相手がその手を罰せる（報復できる）度合いを反事実の評価から求め、教師信号にする仕様を定めます。
-- 状態: 現行（v1。正規化・CVaR・来歴・hidden false negative の抽出・budget-aware サンプリングの純粋部分を実装。反事実の評価の実行と学習への接続は未実装）
+- 状態: 現行（v1。正規化・CVaR・来歴・hidden false negative と false positive 候補の判定・budget-aware サンプリングの純粋部分を実装。反事実の評価の実行と学習への接続は未実装）
 - 最終確認日: 2026-12-24
 - 関連: [Issue #298](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/298)、[Issue #264](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/264)、[悪手ラベル生成器 v1](BAD_MOVE_LABEL_GENERATOR_V1.md)
 
@@ -19,6 +19,7 @@
 - 度合いが閾値以上の手だけを教師に変換する（重みは度合い）
 - 教師の出所（source）の既知の識別名の判定と、来歴（provenance）の検査・設定
 - hidden false negative の抽出（安全判定・実戦結果・反事実の度合いの判定）
+- false positive 候補の抽出（浅い探索の度合いと深い探索の度合いの判定。探索の実行は含まない）
 - budget-aware サンプリング（予算の中で優先度の高い候補手から選ぶ）
 - 入力の検査（非有限値・値域外・応手が空・件数や予算の不正を拒否）
 
@@ -28,7 +29,7 @@
 - 応手を探索から作り、教師を生成する一連の処理。依存: 対局評価
 - Core への接続と、学習本体への接続、教師の保存形式。依存: Core / 学習基盤
 - observed punishment（実戦で実際に咎められた）と proven punishment（詰み等の証明）を実際に判定する処理。本版は識別名と来歴の型だけを用意します。反事実の教師は `source` が `counterfactual` です
-- 浅い探索だけが危険と判定し、深い探索では安全だった手（false positive 候補）の抽出。依存: 対局評価（深い探索と浅い探索の両方の結果）
+- 浅い探索と深い探索の結果そのものの生成（false positive 候補の判定の純粋関数は実装済み）。依存: 対局評価
 - #198 dataset pipeline への接続。依存: 学習データ生成（#198）。仕様が未確定のため、接続の形式は未定です
 
 ## API
@@ -51,6 +52,9 @@
 - `mine_hidden_false_negatives(moves, config)`: hidden false negative の候補手名を入力の順に返します。
 - `SamplingCandidate`: 再評価の予算配分に使う候補手の属性（`candidate_action`、`safe_high_confidence`、`played_in_practice`、`distance_to_threshold`、`disagreement`）。
 - `sample_for_relabeling(candidates, budget)`: 再評価に回す候補手名を返します（下記の優先度に従い、予算まで）。
+- `DepthReview`: 同じ候補手の浅い探索と深い探索の結果（`candidate_action`、`shallow_degree`、`deep_degree`、`shallow_depth`、`deep_depth`）。
+- `is_false_positive_candidate(review, config)`: 浅い探索の度合いが採用条件を満たし、深い探索の度合いが満たさない手かを判定します。
+- `mine_false_positive_candidates(reviews, config)`: false positive 候補の候補手名を入力の順に返します。
 
 評価値は手番側から見た値で、-1 以上 1 以下とします（#264 の評価値の範囲と揃えます）。範囲外・非有限値は `std::invalid_argument` で拒否します。
 
@@ -95,7 +99,13 @@
 - 実戦で咎められていない
 - 反事実の度合いが 0 より大きく、`min_degree` 以上
 
-閾値ちょうどの度合いは含みます。浅い探索だけが危険と判定した手（false positive 候補）は本版の対象外です。
+閾値ちょうどの度合いは含みます。浅い探索だけが危険と判定した手（false positive 候補）は、次の判定で抽出します。
+
+- 浅い探索の度合いが採用条件を満たす（0 より大きく `min_degree` 以上）
+- 深い探索の度合いが採用条件を満たさない
+- 浅い探索の深さは 1 以上で、深い探索より浅い
+
+この手は、浅い探索の危険判定が誤りだった候補です。安全の教師にはせず、再評価の確認対象として扱います。深い探索の結果を生成する処理は対象外です。
 
 ## budget-aware サンプリング
 

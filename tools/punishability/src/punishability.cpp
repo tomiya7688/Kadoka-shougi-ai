@@ -274,4 +274,28 @@ std::vector<std::string> sample_for_relabeling(std::span<const SamplingCandidate
     return actions;
 }
 
+bool is_false_positive_candidate(const DepthReview& review, const PunishabilityConfig& config) {
+    if (review.candidate_action.empty())
+        throw std::invalid_argument("candidate_action must not be empty");
+    if (!is_unit_interval(review.shallow_degree) || !is_unit_interval(review.deep_degree))
+        throw std::invalid_argument("degree must be finite and within [0, 1]");
+    if (review.shallow_depth < 1 || review.deep_depth <= review.shallow_depth)
+        throw std::invalid_argument("search depth must satisfy 1 <= shallow_depth < deep_depth");
+    validate_punishability_config(config);
+
+    // 浅い探索だけが採用条件を満たす危険を見つけ、深い探索では採用条件を満たさない手
+    return is_adoptable_degree(review.shallow_degree, config.min_degree) &&
+           !is_adoptable_degree(review.deep_degree, config.min_degree);
+}
+
+std::vector<std::string> mine_false_positive_candidates(std::span<const DepthReview> reviews,
+                                                        const PunishabilityConfig& config) {
+    std::vector<std::string> actions;
+    for (const DepthReview& review : reviews) {
+        if (is_false_positive_candidate(review, config))
+            actions.push_back(review.candidate_action);
+    }
+    return actions;
+}
+
 } // namespace kadoka::punishability

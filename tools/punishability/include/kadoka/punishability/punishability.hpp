@@ -322,4 +322,62 @@ void validate_punishability_config(const PunishabilityConfig& config);
 [[nodiscard]] std::vector<std::string> sample_for_relabeling(std::span<const SamplingCandidate> candidates,
                                                              std::size_t budget);
 
+/*
+{
+  "責務": { "DepthReview": "同じ候補手を浅い探索と深い探索で再評価した結果を保持する" },
+  "フィールド": {
+    "candidate_action": "候補手の表記。空は不可",
+    "shallow_degree": "浅い探索で求めた罰せる度合い（0以上1以下）",
+    "deep_degree": "深い探索で求めた罰せる度合い（0以上1以下）",
+    "shallow_depth": "浅い探索の深さ（1以上）",
+    "deep_depth": "深い探索の深さ（shallow_depth より大きいこと）"
+  },
+  "補足": ["false positive 候補（浅い探索だけが危険と判定した手）の抽出に使う（#298）。探索の実行は対象外で、結果は呼び出し側が用意する"]
+}
+*/
+struct DepthReview {
+    std::string candidate_action;
+    double shallow_degree = 0.0;
+    double deep_degree = 0.0;
+    int shallow_depth = 0;
+    int deep_depth = 0;
+};
+
+/*
+{
+  "責務": { "is_false_positive_candidate": "浅い探索では危険と判定され、深い探索では危険と判定されなかった手かを判定する" },
+  "処理": [
+    "候補手の表記、度合いの範囲、探索の深さ（浅い < 深い）、採用条件を検査する",
+    "浅い探索の度合いが採用条件を満たす（0より大きく min_degree 以上）ことを確認する",
+    "深い探索の度合いが採用条件を満たさない（危険と判定されない）ことを確認する"
+  ],
+  "引数": {
+    "review": "浅い探索と深い探索の再評価結果",
+    "config": "採用条件（min_degree）"
+  },
+  "戻り値": { "result": "false positive 候補なら真" },
+  "エラー": { "std::invalid_argument": "候補手が空、度合いが範囲外、探索の深さが不正、または採用条件が不正なとき" },
+  "補足": ["深い探索で安全だった手は、浅い探索の危険判定を誤りとみなす候補であり、安全の教師にはしない（#298）。閾値は min_degree と同じ値を使う（仮の扱い。実測後に見直す）"]
+}
+*/
+[[nodiscard]] bool is_false_positive_candidate(const DepthReview& review, const PunishabilityConfig& config);
+
+/*
+{
+  "責務": { "mine_false_positive_candidates": "再評価結果の一覧から false positive 候補の候補手名を入力の順に抽出する" },
+  "処理": [
+    "各結果を is_false_positive_candidate で判定する",
+    "該当した候補手の表記を入力の順に集める"
+  ],
+  "引数": {
+    "reviews": "浅い探索と深い探索の再評価結果の一覧",
+    "config": "採用条件（min_degree）"
+  },
+  "戻り値": { "actions": "false positive 候補の候補手の表記の一覧" },
+  "エラー": { "std::invalid_argument": "いずれかの入力が不正なとき" }
+}
+*/
+[[nodiscard]] std::vector<std::string> mine_false_positive_candidates(std::span<const DepthReview> reviews,
+                                                                      const PunishabilityConfig& config);
+
 } // namespace kadoka::punishability

@@ -281,6 +281,39 @@ int main() {
                 (void)pun::sample_for_relabeling(bad, 1);
             },
             "disagreement out of range rejected");
+        // false positive 候補: 浅い探索で危険、深い探索で安全な手
+        const pun::DepthReview fp{"fp", 0.8, 0.1, 1, 3};
+        check(pun::is_false_positive_candidate(fp, config), "shallow danger deep safe is a candidate");
+        // 両方で危険な手は false positive 候補にしない
+        check(!pun::is_false_positive_candidate(pun::DepthReview{"both", 0.8, 0.7, 1, 3}, config),
+              "danger in both depths is not a candidate");
+        // 浅い探索で安全な手は候補にしない
+        check(!pun::is_false_positive_candidate(pun::DepthReview{"shallowsafe", 0.1, 0.0, 1, 3}, config),
+              "shallow safe is not a candidate");
+        // 閾値ちょうどの浅い危険は含み、深い閾値ちょうどは危険と判定する（候補にしない）
+        check(pun::is_false_positive_candidate(pun::DepthReview{"edge", 0.5, 0.4, 2, 4}, config),
+              "shallow threshold is included");
+        check(!pun::is_false_positive_candidate(pun::DepthReview{"edge2", 0.9, 0.5, 2, 4}, config),
+              "deep threshold counts as danger");
+        const std::vector<pun::DepthReview> reviews{fp, pun::DepthReview{"both", 0.8, 0.7, 1, 3},
+                                                    pun::DepthReview{"x", 0.6, 0.0, 1, 2}};
+        check(pun::mine_false_positive_candidates(reviews, config) == std::vector<std::string>{"fp", "x"},
+              "mine keeps input order");
+        expect_invalid_argument(
+            [&] { (void)pun::is_false_positive_candidate(pun::DepthReview{"", 0.8, 0.1, 1, 3}, config); },
+            "empty action rejected");
+        expect_invalid_argument(
+            [&] { (void)pun::is_false_positive_candidate(pun::DepthReview{"x", nan, 0.1, 1, 3}, config); },
+            "nan shallow degree rejected");
+        expect_invalid_argument(
+            [&] { (void)pun::is_false_positive_candidate(pun::DepthReview{"x", 0.8, 1.5, 1, 3}, config); },
+            "deep degree out of range rejected");
+        expect_invalid_argument(
+            [&] { (void)pun::is_false_positive_candidate(pun::DepthReview{"x", 0.8, 0.1, 3, 3}, config); },
+            "deep depth must be greater than shallow depth");
+        expect_invalid_argument(
+            [&] { (void)pun::is_false_positive_candidate(pun::DepthReview{"x", 0.8, 0.1, 0, 3}, config); },
+            "shallow depth must be at least 1");
     } catch (const std::exception& error) {
         std::cerr << "kadoka_punishability_test failed: " << error.what() << '\n';
         return 1;
