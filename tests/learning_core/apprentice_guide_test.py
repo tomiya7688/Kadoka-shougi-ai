@@ -62,6 +62,47 @@ class ApprenticeGuideTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             apprentice_guide.guided_search_prior([0.5, 0.0], [False, True])
 
+    # {
+    #   "責務": {"test_mix_keeps_legal_only_and_sums_to_one": "一様分布との混合で合計 1 と非合法手 0 が保たれ、混合比どおりになることを確認する"},
+    #   "処理": ["合法手 3 手の prior を epsilon 0.5 で混ぜ、各値と合計を見る"],
+    #   "副作用": {}
+    # }
+    def test_mix_keeps_legal_only_and_sums_to_one(self) -> None:
+        mixed = apprentice_guide.mix_prior_with_uniform([0.5, 0.5, 0.0, 0.0], [True, True, True, False], epsilon=0.5)
+        self.assertAlmostEqual(float(mixed.sum()), 1.0)
+        self.assertEqual(float(mixed[3]), 0.0)
+        self.assertAlmostEqual(float(mixed[0]), 0.5 * 0.5 + 0.5 / 3.0)
+        self.assertAlmostEqual(float(mixed[2]), 0.5 / 3.0)
+
+    # {
+    #   "責務": {"test_mix_with_zero_epsilon_returns_prior": "epsilon 0 では prior がそのまま返ることを確認する"},
+    #   "処理": ["epsilon を 0 にして prior と同じ値になるかを見る"],
+    #   "副作用": {}
+    # }
+    def test_mix_with_zero_epsilon_returns_prior(self) -> None:
+        mixed = apprentice_guide.mix_prior_with_uniform([0.2, 0.8], [True, True], epsilon=0.0)
+        self.assertAlmostEqual(float(mixed[0]), 0.2)
+        self.assertAlmostEqual(float(mixed[1]), 0.8)
+
+    # {
+    #   "責務": {"test_mix_rejects_invalid_input": "次元不一致、合計 1 でない prior、非合法手の正の値、範囲外の epsilon を拒否することを確認する"},
+    #   "処理": ["不正な引数を 1 つずつ渡し、ValueError を確認する"],
+    #   "副作用": {}
+    # }
+    def test_mix_rejects_invalid_input(self) -> None:
+        with self.assertRaises(ValueError):
+            apprentice_guide.mix_prior_with_uniform([0.5, 0.5], [True])
+        with self.assertRaises(ValueError):
+            apprentice_guide.mix_prior_with_uniform([0.3, 0.3], [True, True])
+        with self.assertRaises(ValueError):
+            apprentice_guide.mix_prior_with_uniform([0.5, 0.5], [True, False])
+        with self.assertRaises(ValueError):
+            apprentice_guide.mix_prior_with_uniform([0.5, 0.5], [False, False])
+        with self.assertRaises(ValueError):
+            apprentice_guide.mix_prior_with_uniform([0.5, 0.5], [True, True], epsilon=1.5)
+        with self.assertRaises(ValueError):
+            apprentice_guide.mix_prior_with_uniform([0.5, 0.5], [True, True], epsilon=-0.1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 # Expert Iteration v1
 
-- 状態: 一部実装（教師目標の作成と、生徒方策から prior への変換まで。探索への接続と循環の反復は未実装）
+- 状態: 一部実装（教師目標の作成、生徒方策から prior への変換、prior と一様分布の混合、世代の provenance 記録と循環の継続判定まで。探索への接続と循環の反復は未実装）
 - 最終確認日: 2026-12-24
 - 関連: [Multi-engine Relabeling v1](MULTI_ENGINE_RELABELING_V1.md)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)、[再評価 Priority Sampler v1](RELABEL_PRIORITY_SAMPLER_V1.md)
 
@@ -41,19 +41,44 @@ Expert Iteration（ExIt）は、tree search による計画と、NN による一
 
 - `guided_search_prior(apprentice_pi, legal_mask)`: 生徒の方策を合法手だけに絞り、合計 1 に正規化して prior にします。非合法手は 0 になります。
 - 合法手の確率の合計が 0、合法手がない、次元が合わない場合は `ValueError` にします（一様分布への退避はしません）。
-- 探索の prior と一様分布（または Dirichlet ノイズ）との混合比は、仕様が決まっていないため本関数では決めません（Issue #233 の未決事項）。
+- 探索の prior と一様分布との混合は、次の `mix_prior_with_uniform` で行います（混合比の既定値は下記）。
 - 戻り値を探索へ渡す経路は未実装のため、現時点では呼び出されません。
+
+### prior と一様分布の混合
+
+実装: `tools/learning_core/apprentice_guide.py` の `mix_prior_with_uniform(prior, legal_mask, epsilon=0.25)`
+
+- 合法手だけの一様分布を作り、`(1 - epsilon) * prior + epsilon * 一様分布` を返します。非合法手は 0 のままで、合計は 1 です。
+- 入力の prior は合計 1 である必要があります（合計が違えば `ValueError`）。
+- Dirichlet ノイズは使いません。v1 は決定的な混合だけにして、再現性を検査しやすくします。
+
+既定値の根拠（仮の値、Issue #233）:
+
+- `epsilon = 0.25`: AlphaZero 系の根の雑音比（0.25）に倣う仮の値です。学習の検証で調整する対象とし、最終値とは扱いません。
+- 退けた案: `epsilon = 0`（生徒の方策に固定され、探索の多様性が失われる）、`epsilon >= 0.5`（教師としての生徒の影響が強すぎて、探索の教師としての役割が薄れる）。
+
+## 世代の provenance と循環の継続判定
+
+実装: `tools/learning_core/exit_cycle.py`
+
+- `summarize_generation(targets, generation, expert_label, apprentice_label)`: 1 世代分の `ExitTarget` の列から `ExItGenerationRecord` を作ります。重みが 0 より大きい目標を観測（Full 手を使った目標）として数え、観測の重みの平均を取ります。観測が 0 件なら平均は 0.0 です。
+- `ExItGenerationRecord`: 世代番号、教師と生徒の識別名、教師目標の件数、観測件数、観測の平均重みを保持します。作成時に範囲と空文字を検査します。
+- `ExItCyclePolicy(max_generations=3, min_teacher_count=1000)`: 世代数の上限と、次へ進むための最小の教師件数です。既定値はいずれも仮の値（Issue #233）で、学習の検証で決めます。
+- `decide_next_generation(last, policy)`: 直前の世代の記録から `CycleDecision(proceed, reason)` を返します。教師件数が最小件数に満たなければ止め、次の世代番号が上限に達すれば止めます。
+
+対局による採用判定（gate）は対局評価の仕様に依存するため、この判定には含めていません（依存項目）。
 
 ## 境界と未実装
 
-- 未実装（依存: 探索側に生徒の方策を prior として渡す入力、および prior と一様分布の混合比の仕様）: apprentice が次の探索を誘導すること。`guided_search_prior` は部品のみ提供します。
+- 未実装（依存: 探索側に生徒の方策を prior として渡す入力）: apprentice が次の探索を誘導すること。`guided_search_prior` と `mix_prior_with_uniform` は部品のみ提供します。
 - 未実装（依存: 探索結果の訪問回数または候補評価値を取り出す経路、および ConfidenceScorer の出力を教師作成へ渡す配線）: 実行時の探索結果から本モジュールを呼ぶ処理。
-- 未実装（依存: 上の 2 つと学習の反復ループ）: expert の生成、apprentice の学習、再探索を繰り返す循環と、世代ごとの provenance 記録。
+- 未実装（依存: 上の 2 つと学習の反復ループ、対局評価の gate）: expert の生成、apprentice の学習、再探索を繰り返す循環。`exit_cycle` の判定は部品のみ提供します。
 - 本 v1 は、ゲーム固有の盤面や合法手に依存しません。方策の次元と添字は呼び出し側が揃えます。
 - 悪手ラベルは AI ごとに採る条件を変えます（D-45）。本モジュールは信頼度と上限を引数で受け取り、AI ごとに別の値を渡せます。
 
 ## 検証
 
 - `tests/learning_core/exit_targets_test.py`: 分布の合計、温度による平滑化、訪問回数の比率、価値の範囲と符号、Full 手の上限、低信頼時の除外、観測手なし、不正入力の拒否を検査します。
-- `tests/learning_core/apprentice_guide_test.py`: 合法手への制限、合計 1 への正規化、不正入力の拒否を検査します。
-- 実行: `python3 -I tests/learning_core/exit_targets_test.py`、`python3 -I tests/learning_core/apprentice_guide_test.py`
+- `tests/learning_core/apprentice_guide_test.py`: 合法手への制限、合計 1 への正規化、一様分布との混合（合計 1、非合法手 0、混合比）、不正入力の拒否を検査します。
+- `tests/learning_core/exit_cycle_test.py`: 観測件数と平均重みの集計、観測 0 件の平均、記録の範囲検査、循環の継続と停止（件数不足、上限）、型の拒否を検査します。
+- 実行: `python3 -I tests/learning_core/exit_targets_test.py`、`python3 -I tests/learning_core/apprentice_guide_test.py`、`python3 -I tests/learning_core/exit_cycle_test.py`
