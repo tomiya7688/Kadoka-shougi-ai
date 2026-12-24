@@ -66,10 +66,8 @@ double sigmoid(const double x) {
   "エラー": { "std::invalid_argument": "次元0、大きさの不一致、非有限値のいずれか" }
 }
 */
-SquareGatedFusion::SquareGatedFusion(
-    const std::size_t dim,
-    const std::span<const double> gate_weight,
-    const std::span<const double> gate_bias)
+SquareGatedFusion::SquareGatedFusion(const std::size_t dim, const std::span<const double> gate_weight,
+                                     const std::span<const double> gate_bias)
     : dim_(dim) {
     if (dim == 0)
         throw std::invalid_argument("SquareGatedFusion: dim must be positive");
@@ -100,9 +98,8 @@ SquareGatedFusion::SquareGatedFusion(
   "エラー": { "std::invalid_argument": "入力の大きさが81*dimと違う、または非有限値を含む" }
 }
 */
-SquareGatedFusionOutput SquareGatedFusion::fuse(
-    const std::span<const double> cnn,
-    const std::span<const double> graph) const {
+SquareGatedFusionOutput SquareGatedFusion::fuse(const std::span<const double> cnn,
+                                                const std::span<const double> graph) const {
     const std::size_t expected = kSquareCount * dim_;
     if (cnn.size() != expected || graph.size() != expected)
         throw std::invalid_argument("SquareGatedFusion::fuse: input size must be 81 * dim");
@@ -185,10 +182,8 @@ double fusion_gain(const RatingSet& ratings) {
   "補足": ["不一致の局面は追加学習・再解析・不確実性の候補に使う（保存先は本関数の対象外）"]
 }
 */
-std::optional<DisagreementRecord> make_disagreement_record(
-    const std::string& position_key,
-    const std::string& cnn_move,
-    const std::string& gnn_move) {
+std::optional<DisagreementRecord> make_disagreement_record(const std::string& position_key, const std::string& cnn_move,
+                                                           const std::string& gnn_move) {
     if (position_key.empty())
         throw std::invalid_argument("make_disagreement_record: position_key must not be empty");
     // どちらかの枝が候補を持たない場合は、不一致とも一致とも判定しない
@@ -197,6 +192,67 @@ std::optional<DisagreementRecord> make_disagreement_record(
     if (cnn_move == gnn_move)
         return std::nullopt;
     return DisagreementRecord{position_key, cnn_move, gnn_move};
+}
+
+/*
+{
+  "責務": "不一致データを1件追加する（同じ局面キーは重複として無視する）",
+  "処理": ["局面キーが空でないか確かめる", "両手が空でなく、かつ異なるか確かめる", "局面キーが未登録なら登録して追加する"],
+  "引数": { "record": "追加する不一致データ" },
+  "戻り値": { "added": "新たに追加したらtrue。同じ局面キーが登録済みならfalse" },
+  "副作用": { "内部状態": "登録済みの記録と局面キーの集合を更新する" },
+  "エラー": { "std::invalid_argument": "局面キーが空、いずれかの手が空、または両手が同じ" }
+}
+*/
+bool DisagreementDataset::add(DisagreementRecord record) {
+    if (record.position_key.empty())
+        throw std::invalid_argument("DisagreementDataset: position_key must not be empty");
+    if (record.cnn_move.empty() || record.gnn_move.empty() || record.cnn_move == record.gnn_move)
+        throw std::invalid_argument("DisagreementDataset: both moves must be non-empty and different");
+    if (keys_.contains(record.position_key))
+        return false;
+    keys_.insert(record.position_key);
+    records_.push_back(std::move(record));
+    return true;
+}
+
+/*
+{
+  "責務": "局面キーが登録済みかを返す",
+  "引数": { "position_key": "判定する局面キー" },
+  "戻り値": { "contained": "登録済みならtrue" },
+  "副作用": "なし",
+  "エラー": "なし"
+}
+*/
+bool DisagreementDataset::contains(const std::string& position_key) const {
+    return keys_.contains(position_key);
+}
+
+/*
+{
+  "責務": "登録済みの不一致データの件数を返す",
+  "引数": "なし",
+  "戻り値": { "count": "登録件数" },
+  "副作用": "なし",
+  "エラー": "なし"
+}
+*/
+std::size_t DisagreementDataset::size() const noexcept {
+    return records_.size();
+}
+
+/*
+{
+  "責務": "登録済みの不一致データを登録順に読み取り専用で返す",
+  "引数": "なし",
+  "戻り値": { "records": "登録順の不一致データ（参照は次の変更まで有効）" },
+  "副作用": "なし",
+  "エラー": "なし"
+}
+*/
+std::span<const DisagreementRecord> DisagreementDataset::records() const noexcept {
+    return records_;
 }
 
 } // namespace kadoka::yukina_fusion

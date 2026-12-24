@@ -54,8 +54,7 @@ bool near(const double lhs, const double rhs) {
   "エラー": "invalid_argument以外の例外は再送出する"
 }
 */
-template <typename Fn>
-bool throws_invalid(Fn fn) {
+template <typename Fn> bool throws_invalid(Fn fn) {
     try {
         fn();
     } catch (const std::invalid_argument&) {
@@ -217,9 +216,7 @@ void test_fusion_gain_uses_best_single_branch() {
     // CNN単独が良い場合は融合がそれを下回れば負になる
     require(near(kadoka::yukina_fusion::fusion_gain(RatingSet{1300.0, 1400.0, 1000.0}), -100.0),
             "negative gain must be reported when fusion is below the best single branch");
-    require(throws_invalid([] {
-                (void)kadoka::yukina_fusion::fusion_gain(RatingSet{std::nan(""), 1.0, 1.0});
-            }),
+    require(throws_invalid([] { (void)kadoka::yukina_fusion::fusion_gain(RatingSet{std::nan(""), 1.0, 1.0}); }),
             "non-finite rating must be rejected");
 }
 
@@ -246,6 +243,36 @@ void test_disagreement_record_rules() {
             "empty position key must be rejected");
 }
 
+/*
+{
+  "責務": "test_disagreement_dataset_deduplicates: 不一致データ集合が局面キーの重複を除き、不正入力を拒否することを検証する",
+  "処理": ["新規追加はtrueになる", "同じ局面キーの再登録は無視されfalseになる", "空の局面キーや同一の手は拒否する"],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "失敗時は例外を送出する",
+  "エラー": { "std::runtime_error": "期待と異なる結果のとき" }
+}
+*/
+void test_disagreement_dataset_deduplicates() {
+    using kadoka::yukina_fusion::DisagreementDataset;
+    using kadoka::yukina_fusion::DisagreementRecord;
+    DisagreementDataset dataset;
+    require(dataset.size() == 0, "new dataset must be empty");
+    require(dataset.add(DisagreementRecord{"sfen-a", "7g7f", "2g2f"}), "first record must be added");
+    require(!dataset.add(DisagreementRecord{"sfen-a", "1g1f", "9g9f"}), "same position key must be ignored");
+    require(dataset.add(DisagreementRecord{"sfen-b", "7g7f", "2g2f"}), "other position must be added");
+    require(dataset.size() == 2, "dataset must hold two distinct positions");
+    require(dataset.contains("sfen-a") && !dataset.contains("sfen-c"), "contains must reflect registered keys");
+    require(dataset.records()[0].cnn_move == "7g7f", "the first registered record must be kept");
+    require(throws_invalid([&] { dataset.add(DisagreementRecord{"", "7g7f", "2g2f"}); }),
+            "empty position key must be rejected");
+    require(throws_invalid([&] { dataset.add(DisagreementRecord{"sfen-d", "", "2g2f"}); }),
+            "empty CNN move must be rejected");
+    require(throws_invalid([&] { dataset.add(DisagreementRecord{"sfen-d", "7g7f", "7g7f"}); }),
+            "identical moves must be rejected");
+    require(dataset.size() == 2, "rejected records must not change the dataset");
+}
+
 } // namespace
 
 /*
@@ -267,6 +294,7 @@ int main(int /*argc*/, char** /*argv*/) {
         test_rejects_invalid_shapes_and_values();
         test_fusion_gain_uses_best_single_branch();
         test_disagreement_record_rules();
+        test_disagreement_dataset_deduplicates();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_yukina_fusion_test failed: " << error.what() << '\n';
         return 1;

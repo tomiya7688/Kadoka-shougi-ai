@@ -15,6 +15,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace kadoka::yukina_fusion {
@@ -192,9 +193,66 @@ struct DisagreementRecord {
   "補足": ["不一致の局面は追加学習・再解析・不確実性の候補に使う（保存先は本関数の対象外）"]
 }
 */
-[[nodiscard]] std::optional<DisagreementRecord> make_disagreement_record(
-    const std::string& position_key,
-    const std::string& cnn_move,
-    const std::string& gnn_move);
+[[nodiscard]] std::optional<DisagreementRecord>
+make_disagreement_record(const std::string& position_key, const std::string& cnn_move, const std::string& gnn_move);
+
+/*
+{
+  "責務": "不一致データの集合を、局面キーの重複を除いて保持する（追加学習・再解析の候補の蓄積先）",
+  "処理": [
+    "add: 局面キーと両手を検証し、同じ局面キーが未登録なら追加する",
+    "contains: 局面キーが登録済みかを返す",
+    "records: 登録順の不一致データを読み取り専用で返す"
+  ],
+  "フィールド": {
+    "records_": "登録順の不一致データ",
+    "keys_": "登録済みの局面キーの集合（重複判定用）"
+  },
+  "補足": ["保存先（ファイル・DB）は本クラスの対象外（#404）。永続化は呼び出し側が行う", "同じ局面の再登録は無視し、最初の記録を残す"]
+}
+*/
+class DisagreementDataset final {
+  public:
+    /*
+    {
+      "責務": "不一致データを1件追加する",
+      "処理": ["局面キーが空でないか確かめる", "両手が空でなく、かつ異なるか確かめる", "局面キーが未登録なら登録して追加する"],
+      "引数": { "record": "追加する不一致データ" },
+      "戻り値": { "added": "新たに追加したらtrue。同じ局面キーが登録済みならfalse" },
+      "副作用": { "内部状態": "登録済みの記録と局面キーの集合を更新する" },
+      "エラー": { "std::invalid_argument": "局面キーが空、いずれかの手が空、または両手が同じ" }
+    }
+    */
+    bool add(DisagreementRecord record);
+
+    /*
+    {
+      "責務": "局面キーが登録済みかを返す",
+      "引数": { "position_key": "判定する局面キー" },
+      "戻り値": { "contained": "登録済みならtrue" }
+    }
+    */
+    [[nodiscard]] bool contains(const std::string& position_key) const;
+
+    /*
+    {
+      "責務": "登録済みの不一致データの件数を返す",
+      "戻り値": { "count": "登録件数" }
+    }
+    */
+    [[nodiscard]] std::size_t size() const noexcept;
+
+    /*
+    {
+      "責務": "登録済みの不一致データを登録順に読み取り専用で返す",
+      "戻り値": { "records": "登録順の不一致データ（参照は次の変更まで有効）" }
+    }
+    */
+    [[nodiscard]] std::span<const DisagreementRecord> records() const noexcept;
+
+  private:
+    std::vector<DisagreementRecord> records_;
+    std::unordered_set<std::string> keys_;
+};
 
 } // namespace kadoka::yukina_fusion
