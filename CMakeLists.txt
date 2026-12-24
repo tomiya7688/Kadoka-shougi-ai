@@ -494,9 +494,10 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_formula_generator_test COMMAND kadoka_formula_generator_test)
 endif()
 
-# { 責務: [kadoka_shogi_formula_league: paired対局の平均差・信頼区間、生成・選抜・最終評価のholdout分離、Championの昇格条件とrollbackを提供する。対局実行とエンジン接続は含まない], 依存: [] }
+# { 責務: [kadoka_shogi_formula_league: paired対局の平均差・信頼区間、生成・選抜・最終評価のholdout分離、Championの昇格条件とrollback、固定局面screeningの段階計画と選抜を提供する。対局実行とエンジン接続は含まない], 依存: [] }
 add_library(kadoka_shogi_formula_league tools/formula_search/src/paired_league.cpp
-                                        tools/formula_search/src/champion_registry.cpp)
+                                        tools/formula_search/src/champion_registry.cpp
+                                        tools/formula_search/src/screening.cpp)
 target_include_directories(kadoka_shogi_formula_league PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/formula_search/include)
 
 if(BUILD_TESTING)
@@ -504,6 +505,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_formula_league_test tests/formula_league_test.cpp)
   target_link_libraries(kadoka_formula_league_test PRIVATE kadoka_shogi_formula_league)
   add_test(NAME kadoka_formula_league_test COMMAND kadoka_formula_league_test)
+
+  # { 責務: [kadoka_formula_screening_test: successive halvingの段階計画・同点を含む選抜の決定性・不正入力の拒否・段階1を昇格根拠にしない判定を検証する], 依存: [kadoka_shogi_formula_league] }
+  add_executable(kadoka_formula_screening_test tests/formula_screening_test.cpp)
+  target_link_libraries(kadoka_formula_screening_test PRIVATE kadoka_shogi_formula_league)
+  add_test(NAME kadoka_formula_screening_test COMMAND kadoka_formula_screening_test)
 endif()
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
