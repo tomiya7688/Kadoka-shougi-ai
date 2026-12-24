@@ -32,7 +32,7 @@ using shogi::Position;
   "補足": ["#414 の v0 の1-pass静的基準線に合わせた既定値"]
 }
 */
-constexpr unsigned kDefaultPasses = 1;
+constexpr unsigned kDefaultPasses = 1; // #414 仮の既定値（v0 の1-pass基準線）
 
 /*
 {
@@ -43,7 +43,7 @@ constexpr unsigned kDefaultPasses = 1;
   ]
 }
 */
-constexpr unsigned kMaxPasses = 32;
+constexpr unsigned kMaxPasses = 32; // #414 仮の安全上限（段数表の最大値）
 
 /*
 {

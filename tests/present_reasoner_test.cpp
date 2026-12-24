@@ -183,6 +183,31 @@ void test_pass_limits() {
 
 /*
 {
+  "責務": { "test_terminal_position_has_no_candidates": "合法手が無い終局の局面では、候補の無い判断を返すことを確かめる" },
+  "処理": [
+    "合法手が無い局面（白玉が1a、黒金が1b、黒香が1c）を作り、合法手が空であることを確かめる",
+    "空の入力で推論器を動かし、行動が無く、段数と評価が記録されることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "なし": "テスト内の局面だけを使う" },
+  "エラー": { "std::runtime_error": "期待と違う場合" }
+}
+*/
+void test_terminal_position_has_no_candidates() {
+    // #414 終局（詰み）の局面。後手番の玉は逃げも取りも遮りもできない。
+    const Position mated = Position::from_sfen("k8/G8/L8/9/9/9/9/9/4K4 w - 1");
+    const PresentOnlyInput input = make_present_only_input(mated);
+    require(input.legal_actions.empty(), "the mated position should have no legal actions");
+
+    const PresentDecision decision = PresentStaticReasoner(PresentReasonerConfig{2}).decide(input);
+    require(!decision.action_index.has_value(), "a terminal position should not choose an action");
+    require(decision.action_scores.empty(), "a terminal position should have no action scores");
+    require(decision.passes_run == 2 && decision.converged, "static passes should still run on a terminal position");
+}
+
+/*
+{
   "責務": { "test_rejects_non_legal_actions": "合法手でない行動や個数の違う入力を拒否することを確かめる" },
   "処理": [
     "合法手の1つを別の手に置き換えた入力を拒否する",
@@ -226,6 +251,7 @@ int main() {
         test_promotion_is_preferred();
         test_ties_pick_first();
         test_pass_limits();
+        test_terminal_position_has_no_candidates();
         test_rejects_non_legal_actions();
     } catch (const std::exception& error) {
         std::cerr << "present_reasoner_test failed: " << error.what() << '\n';
