@@ -336,6 +336,22 @@ RarityEstimate estimate_rarity(const FrequencyTable& table, const RarityConfig& 
 
 /*
 {
+  "責務": { "FrequencyTable::position_keys": "表に観測された局面キーを辞書順で返す" },
+  "戻り値": { "keys": "局面キーの一覧。空の表なら空" },
+  "補足": ["positions_ が std::map のため、戻り値は辞書順になる"]
+}
+*/
+std::vector<std::string> FrequencyTable::position_keys() const {
+    std::vector<std::string> keys;
+    keys.reserve(positions_.size());
+    for (const auto& entry : positions_) {
+        keys.push_back(entry.first);
+    }
+    return keys;
+}
+
+/*
+{
   "責務": { "global_move_frequency": "着手キーの表全体での出現割合を返す（局面を問わない global 頻度）" },
   "処理": ["move_count_anywhere と grand_total から割合を作る", "total が 0 なら share は 0"],
   "引数": { "table": "割当データの頻度表", "move_key": "着手キー" },
@@ -425,6 +441,43 @@ const char* coverage_state_name(CoverageState state) {
         return "colonized";
     }
     return "unknown";
+}
+
+/*
+{
+  "責務": { "summarize_table_coverage": "頻度表の全局面を走査し、局面と辺の密度の件数を返す（#350 Coverage Map の局面全体）" },
+  "処理": [
+    "position_keys の各局面について、合計が min_samples 未満なら sparse_positions を増やす",
+    "moves_at の各辺について、件数の和が 1 なら singleton_edges を、assigned が 0 なら self_only_edges を増やす",
+    "局面数と辺数を数える"
+  ],
+  "引数": { "table": "割当データの頻度表", "config": "閾値（min_samples を使う）" },
+  "戻り値": { "coverage": "局面と辺の件数。空の表なら全て 0" },
+  "補足": ["局面全体の地図の観測部分。未観測の合法手の件数は含まない"]
+}
+*/
+TableCoverage summarize_table_coverage(const FrequencyTable& table, const RarityConfig& config) {
+    TableCoverage coverage;
+    for (const std::string& position_key : table.position_keys()) {
+        ++coverage.positions;
+        if (table.position_total(position_key) < config.min_samples) {
+            ++coverage.sparse_positions;
+        }
+        const auto* moves = table.moves_at(position_key);
+        if (moves == nullptr) {
+            continue;
+        }
+        for (const auto& [move, count] : *moves) {
+            ++coverage.edges;
+            if (count.assigned + count.self == 1) {
+                ++coverage.singleton_edges;
+            }
+            if (count.assigned == 0 && count.self > 0) {
+                ++coverage.self_only_edges;
+            }
+        }
+    }
+    return coverage;
 }
 
 } // namespace kadoka::shogi::last_maiden

@@ -50,7 +50,7 @@
 
 DEAD_END と GOLDEN_NOVELTY は品質の判定が要るため、分類（Classification）で扱います。
 
-根手の辺の状態は `summarize_coverage` で状態ごとの件数に集約します（#350）。局面全体の地図は、全局面を走査する仕組みが要るため未実装です（依存: 全局面を走査する Coverage 走査。Core の合法手列挙を使う）。
+根手の辺の状態は `summarize_coverage` で状態ごとの件数に集約します（#350）。頻度表の全局面は `summarize_table_coverage` で走査し、局面数・標本不足の局面数・観測された辺数・1件の辺数・自己生成だけの辺数を数えます。未観測の合法手の件数は Core の合法手列挙が要るため未実装です（依存: 合法手付きの全局面走査）。
 
 ## 品質の床（QualityFloor）
 
@@ -132,7 +132,7 @@ DownstreamNovelty は `(上限 - horizon) / 上限` です。相手応手の期�
 | --- | --- | --- |
 | Rarity Score | 達成 | `estimate_rarity`。テストあり |
 | exact/context/global frequency | 一部 | exact と context を実装。global は `global_move_frequency` で割当表の中の出現割合として実装（選択には未使用）。割当外の棋譜源による global は未実装（依存: 割当外の棋譜源は使わない方針。通常の dataset 割当に従う） |
-| Coverage Map | 一部 | 辺ごとの状態分類 `classify_coverage`。根手の件数集約 `summarize_coverage` は達成。局面全体の地図は未実装（依存: 全局面を走査する Coverage 走査） |
+| Coverage Map | 一部 | 辺ごとの状態分類 `classify_coverage`。根手の件数集約 `summarize_coverage` は達成。頻度表全体の観測部分の集計 `summarize_table_coverage` は達成。未観測の合法手を含む全局面の地図は未実装（依存: Core の合法手列挙を使う全局面走査） |
 | QualityFloor | 達成 | `passes_quality_floor`。テストあり |
 | Virgin edge detection | 達成 | VIRGIN と DEEP_VIRGIN。解析経由のテストあり |
 | rarity decay with DB growth | 達成 | 件数が増えると希少度が下がることをテストで確認 |

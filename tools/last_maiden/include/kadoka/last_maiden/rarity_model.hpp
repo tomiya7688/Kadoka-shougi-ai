@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kadoka::shogi::last_maiden {
 
@@ -179,6 +180,14 @@ class FrequencyTable {
 
     /*
     {
+      "責務": { "position_keys": "表に観測された局面キーを辞書順で返す（局面全体の被覆の走査に使う）" },
+      "戻り値": { "keys": "局面キーの一覧。空の表なら空" }
+    }
+    */
+    [[nodiscard]] std::vector<std::string> position_keys() const;
+
+    /*
+    {
       "責務": { "fingerprint": "表の内容から再現可能な16進の指紋を作る" },
       "処理": ["キー順に全件を直列化し、FNV-1a 64bit で畳み込む"],
       "戻り値": { "fingerprint": "16桁の16進文字列" }
@@ -339,5 +348,44 @@ enum class CoverageState : std::uint8_t {
 }
 */
 [[nodiscard]] const char* coverage_state_name(CoverageState state);
+
+/*
+{
+  "責務": { "TableCoverage": "頻度表全体の被覆の地図。局面・辺の密度を数えたもの（#350 Coverage Map の局面全体）" },
+  "フィールド": {
+    "positions": "表に観測された局面の数",
+    "sparse_positions": "局面の合計が min_samples 未満の局面の数（Exact の根拠が無い）",
+    "edges": "観測された着手の辺（局面と着手の組）の数",
+    "singleton_edges": "件数（割当と自己生成の和）が 1 の辺の数",
+    "self_only_edges": "自己生成だけで観測された辺の数（発見の枝）"
+  },
+  "補足": [
+    "合法手の列挙は含まない。未観測の合法手は Core を使う呼び出し側が数える（依存: 合法手付きの全局面走査）",
+    "リーグ全件の棋譜は参照しない（#350 データ境界）"
+  ]
+}
+*/
+struct TableCoverage {
+    std::size_t positions{0};
+    std::size_t sparse_positions{0};
+    std::size_t edges{0};
+    std::size_t singleton_edges{0};
+    std::size_t self_only_edges{0};
+};
+
+/*
+{
+  "責務": { "summarize_table_coverage": "頻度表の全局面を走査し、局面と辺の密度の件数を返す（#350 Coverage Map の局面全体）" },
+  "処理": [
+    "position_keys の各局面について、合計が min_samples 未満なら sparse_positions を増やす",
+    "moves_at の各辺について、件数の和が 1 なら singleton_edges を、assigned が 0 なら self_only_edges を増やす",
+    "局面数と辺数を数える"
+  ],
+  "引数": { "table": "割当データの頻度表", "config": "閾値（min_samples を使う）" },
+  "戻り値": { "coverage": "局面と辺の件数。空の表なら全て 0" },
+  "補足": ["局面全体の地図の観測部分。未観測の合法手の件数は含まない"]
+}
+*/
+[[nodiscard]] TableCoverage summarize_table_coverage(const FrequencyTable& table, const RarityConfig& config);
 
 } // namespace kadoka::shogi::last_maiden

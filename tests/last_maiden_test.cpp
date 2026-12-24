@@ -532,6 +532,32 @@ void test_global_frequency() {
     expect(empty.total == 0 && empty.share == 0.0, "empty table must give zero share");
 }
 
+// {
+//   責務: [test_table_coverage: 頻度表全体の局面と辺の密度の件数が正しく数えられ、空の表で 0 になることを確かめる],
+//   処理: [局面 P1 は標本が足り辺が 2 本、P2 は標本不足の辺が 1 本の表を作る] [件数を検証する] [空の表を検証する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証失敗で runtime_error]
+// }
+void test_table_coverage() {
+    FrequencyTable table;
+    table.observe_assigned("P1", "a", "move:1", 3);
+    table.observe_self("P1", "b", "move:1");
+    table.observe_assigned("P2", "c", "move:1");
+    const RarityConfig config;
+
+    const TableCoverage coverage = summarize_table_coverage(table, config);
+    expect(coverage.positions == 2, "table coverage must count observed positions");
+    expect(coverage.sparse_positions == 1, "position under min_samples must be sparse");
+    expect(coverage.edges == 3, "table coverage must count observed edges");
+    expect(coverage.singleton_edges == 2, "edges with total count one must be singletons");
+    expect(coverage.self_only_edges == 1, "self-only edges must be counted");
+
+    const TableCoverage empty = summarize_table_coverage(FrequencyTable{}, config);
+    expect(empty.positions == 0 && empty.edges == 0 && empty.sparse_positions == 0, "empty table must give zeros");
+}
+
 } // namespace
 
 int main() {
@@ -551,6 +577,7 @@ int main() {
         test_options_and_registry();
         test_novelty_and_coverage_summary();
         test_global_frequency();
+        test_table_coverage();
     } catch (const std::exception& error) {
         std::cerr << "last_maiden_test failed: " << error.what() << '\n';
         return 1;
