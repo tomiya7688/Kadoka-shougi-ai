@@ -175,8 +175,22 @@ int main() {
     near(*points[4].mean_strength, 2.0 / 3.0, "shogi strength at 0.5 should be 2/3");
     near(*points[3].mean_strength, 0.4, "shogi strength at 0 should be 0.4");
 
+    /* ゲーム別の被覆率は、ゲーム名の順に並び、件数の合計が全体の被覆率と一致する */
+    const auto by_game = kadoka::confidence::measure_conformal_coverage_by_game(model, threshold, all);
+    check(by_game.size() == 2 && by_game[0].game == "gomoku" && by_game[1].game == "shogi",
+          "coverage should be ordered by game");
+    check(by_game[0].total_count == 2 && by_game[1].total_count == 5, "per-game counts should be 2 and 5");
+    const double overall = kadoka::confidence::measure_conformal_coverage(model, threshold, all);
+    const auto covered_total = by_game[0].covered_count + by_game[1].covered_count;
+    check(std::llround(overall * 7.0) == static_cast<long long>(covered_total),
+          "per-game covered counts should sum to the overall coverage");
+    /* shogi の5件は較正データと同じなので、被覆率は全体と同じ4/5になる */
+    near(by_game[1].coverage, 0.8, "shogi coverage on the calibration set should be 4/5");
+
     /* 不正な入力は拒否する */
     expect_invalid_argument([] { kadoka::confidence::measure_calibration({}, 2); });
+    expect_invalid_argument(
+        [&model, &threshold] { kadoka::confidence::measure_conformal_coverage_by_game(model, threshold, {}); });
     expect_invalid_argument([&samples] { kadoka::confidence::measure_calibration(samples, 0); });
     expect_invalid_argument([] {
         kadoka::confidence::measure_calibration(

@@ -225,6 +225,42 @@ double measure_conformal_coverage(const CalibrationModel& model, const Conformal
                                   const std::vector<CalibrationSample>& samples);
 
 /* {
+  "責務": { "ConformalGameCoverage": "ゲーム1つについて、予測集合が正解を含んだ件数と割合を保持する" },
+  "フィールド": {
+    "game": "ゲーム名",
+    "total_count": "ゲーム内の評価件数",
+    "covered_count": "予測集合が正解を含んだ件数",
+    "coverage": "被覆率（covered_count / total_count）"
+  }
+} */
+struct ConformalGameCoverage {
+    std::string game;
+    std::size_t total_count = 0;
+    std::size_t covered_count = 0;
+    double coverage = 0.0;
+};
+
+/* {
+  "責務": { "measure_conformal_coverage_by_game": "予測集合が実測結果を含んだ割合を、ゲームごとに測る" },
+  "処理": [
+    "入力を検証する",
+    "ゲーム名の順に予測を分ける",
+    "各予測の非適合度が分位点以下なら、そのゲームの被覆件数として数える",
+    "ゲームごとの被覆件数と割合を返す"
+  ],
+  "引数": {
+    "model": "confidenceを校正する対応表",
+    "threshold": "fit_conformalで得た分位点",
+    "samples": "評価に使う実測結果（空は不可）"
+  },
+  "戻り値": { "coverages": "ゲーム名の順に並んだ被覆率の一覧" },
+  "エラー": { "std::invalid_argument": "件数0、または値が無効な場合" }
+} */
+std::vector<ConformalGameCoverage> measure_conformal_coverage_by_game(const CalibrationModel& model,
+                                                                      const ConformalThreshold& threshold,
+                                                                      const std::vector<CalibrationSample>& samples);
+
+/* {
   "責務": { "tradeoff_by_game": "ゲームごと・閾値ごとに回答率、正解率、強さの関係を測る" },
   "処理": [
     "入力を検証する",
