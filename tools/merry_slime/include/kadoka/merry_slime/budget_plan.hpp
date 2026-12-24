@@ -1,9 +1,9 @@
 #pragma once
 
 // {
-//   責務: [賢者メリースライムの探索予算の配分を表す型と、残り時間・ノード数を専門AIへ比例配分する純粋関数を提供する（Issue #443）],
+//   責務: [賢者メリースライムの探索予算の配分を表す型と、残り時間・ノード数を専門AIへ比例配分する純粋関数と、使用量を差し引く純粋関数を提供する（Issue #443）],
 //   依存: [kadoka/merry_slime/evidence_fusion.hpp（ExpertSpec）] [標準ライブラリのみ],
-//   補足: [最終確定分（reserve）を先に確保し、残りを重みに比例して専門AIへ割り当てる。実行・取消・最後の完了結果への復帰は含まない]
+//   補足: [最終確定分（reserve）を先に確保し、残りを重みに比例して専門AIへ割り当てる。実行・取消・最後の完了結果への復帰は含まない（使用量は呼び出し側が計測して渡す）]
 // }
 
 #include "kadoka/merry_slime/evidence_fusion.hpp"
@@ -58,5 +58,16 @@ struct BudgetPlan {
 // }
 [[nodiscard]] BudgetPlan plan_expert_budget(const BudgetRequest& request, std::span<const ExpertSpec> experts,
                                             std::span<const double> weights);
+
+// {
+//   責務: [consume_budget: 専門AIが実際に使った時間・ノード数を残り予算から差し引き、次の配分に使う残りを返す],
+//   処理: [1: 使用量が有限・非負かを検査する] [2: 使用時間が予約を除いた残り時間を超えないことを確かめる（予約は最終確定のため残す）]
+//         [3: 使用ノード数が予約を除いた残りノード数を超えないことを確かめる] [4: 残り時間・ノード数から使用量を引き、予約はそのまま残す],
+//   引数: [before: 使用前の予算要求] [spent_ms: 専門AIが使った時間（ミリ秒）] [spent_nodes: 専門AIが使ったノード数],
+//   戻り値: [after: 使用後の予算要求。予約は before と同じ値を保つ],
+//   副作用: [なし],
+//   エラー: [使用量が不正、または予約を侵す場合 invalid_argument]
+// }
+[[nodiscard]] BudgetRequest consume_budget(const BudgetRequest& before, double spent_ms, std::uint64_t spent_nodes);
 
 } // namespace kadoka::merry_slime

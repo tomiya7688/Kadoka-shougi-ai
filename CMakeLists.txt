@@ -651,7 +651,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_merry_slime_fusion_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_fusion_test COMMAND kadoka_merry_slime_fusion_test)
 
-  # { 責務: [kadoka_merry_slime_budget_test: 残り予算の予約・重みに比例した配分・ノードの切り捨て・不正入力（取消不可・識別子重複を含む）の拒否を検証する], 依存: [kadoka_shogi_merry_slime] }
+  # { 責務: [kadoka_merry_slime_budget_test: 残り予算の予約・重みに比例した配分・ノードの切り捨て・使用量の差し引きと予約超過の拒否・不正入力（取消不可・識別子重複を含む）の拒否を検証する], 依存: [kadoka_shogi_merry_slime] }
   add_executable(kadoka_merry_slime_budget_test tests/merry_slime_budget_test.cpp)
   target_link_libraries(kadoka_merry_slime_budget_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_budget_test COMMAND kadoka_merry_slime_budget_test)

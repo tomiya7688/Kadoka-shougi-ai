@@ -94,4 +94,32 @@ BudgetPlan plan_expert_budget(const BudgetRequest& request, std::span<const Expe
     return plan;
 }
 
+// {
+//   責務: [consume_budget: 専門AIが実際に使った時間・ノード数を残り予算から差し引き、次の配分に使う残りを返す],
+//   処理: [1: 使用前の予算要求を検査する] [2: 使用量が有限・非負か確かめる] [3: 使用量が予約を除いた残りを超えないか確かめる]
+//         [4: 残りから使用量を引き、予約はそのまま保つ],
+//   引数: [before: 使用前の予算要求] [spent_ms: 使用時間（ミリ秒）] [spent_nodes: 使用ノード数],
+//   戻り値: [after: 使用後の予算要求],
+//   副作用: [なし],
+//   エラー: [不正な使用量や予約超過は invalid_argument]
+// }
+BudgetRequest consume_budget(const BudgetRequest& before, double spent_ms, std::uint64_t spent_nodes) {
+    validate_request(before);
+    if (!std::isfinite(spent_ms) || spent_ms < 0.0)
+        throw std::invalid_argument("spent_ms must be finite and non-negative");
+    // 予約は最終確定のために残すため、使用量は予約を除いた残りまでとする。
+    if (spent_ms > before.remaining_ms - before.reserve_ms)
+        throw std::invalid_argument("spent_ms must not exceed the budget without the reserve");
+    if (spent_nodes > before.remaining_nodes - before.reserve_nodes)
+        throw std::invalid_argument("spent_nodes must not exceed the budget without the reserve");
+
+    BudgetRequest after = before;
+    after.remaining_ms = before.remaining_ms - spent_ms;
+    after.remaining_nodes = before.remaining_nodes - spent_nodes;
+    // 浮動小数点の誤差で残りが予約を下回らないよう、予約までに丸める。
+    if (after.remaining_ms < after.reserve_ms)
+        after.remaining_ms = after.reserve_ms;
+    return after;
+}
+
 } // namespace kadoka::merry_slime

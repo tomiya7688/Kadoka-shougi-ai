@@ -11,6 +11,7 @@ namespace {
 
 using kadoka::merry_slime::BudgetPlan;
 using kadoka::merry_slime::BudgetRequest;
+using kadoka::merry_slime::consume_budget;
 using kadoka::merry_slime::ExpertSpec;
 using kadoka::merry_slime::plan_expert_budget;
 
@@ -153,6 +154,55 @@ void test_invalid_inputs() {
     expect_throw(ok, std::vector<ExpertSpec>{fixed}, weights, "non-cancellable expert must throw");
 }
 
+// {
+//   責務: [test_consume_budget: 使用量が残りから差し引かれ、予約が保たれ、予約を侵す使用量が拒否されることを検証する],
+//   処理: [1: 使用後の残りと予約を確かめる] [2: 予約を侵す時間・ノード数が拒否されることを確かめる] [3: 不正な使用量が拒否されることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_consume_budget() {
+    BudgetRequest before;
+    before.remaining_ms = 1000.0;
+    before.remaining_nodes = 500;
+    before.reserve_ms = 100.0;
+    before.reserve_nodes = 50;
+
+    const BudgetRequest after = consume_budget(before, 300.0, 200);
+    require(std::abs(after.remaining_ms - 700.0) < 1e-9, "spent time is subtracted from remaining time");
+    require(after.remaining_nodes == 300, "spent nodes are subtracted from remaining nodes");
+    require(after.reserve_ms == 100.0 && after.reserve_nodes == 50, "reserve is kept after consumption");
+
+    const BudgetRequest exact = consume_budget(before, 900.0, 450);
+    require(std::abs(exact.remaining_ms - 100.0) < 1e-9 && exact.remaining_nodes == 50,
+            "using up everything except the reserve is allowed");
+
+    bool time_rejected = false;
+    try {
+        (void)consume_budget(before, 900.5, 0);
+    } catch (const std::invalid_argument&) {
+        time_rejected = true;
+    }
+    require(time_rejected, "spending into the time reserve must throw");
+
+    bool node_rejected = false;
+    try {
+        (void)consume_budget(before, 0.0, 451);
+    } catch (const std::invalid_argument&) {
+        node_rejected = true;
+    }
+    require(node_rejected, "spending into the node reserve must throw");
+
+    bool negative_rejected = false;
+    try {
+        (void)consume_budget(before, -1.0, 0);
+    } catch (const std::invalid_argument&) {
+        negative_rejected = true;
+    }
+    require(negative_rejected, "negative spent time must throw");
+}
+
 } // namespace
 
 int main() {
@@ -160,6 +210,7 @@ int main() {
         test_proportional_split();
         test_reserve_all_leaves_nothing();
         test_invalid_inputs();
+        test_consume_budget();
     } catch (const std::exception& error) {
         std::cerr << "merry_slime_budget_test failed: " << error.what() << '\n';
         return 1;
