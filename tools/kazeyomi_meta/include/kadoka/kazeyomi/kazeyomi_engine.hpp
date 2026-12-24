@@ -47,11 +47,12 @@ using FeatureVector = std::array<double, kFeatureCount>;
 }
 */
 struct KazeyomiConfig {
-    FeatureVector theta0{1.0, 0.5, 0.0, 0.2, 0.1};
-    std::uint32_t adapt_steps{1};
-    std::uint32_t support_size{8};
-    double inner_lr{0.5};
-    double l2_reg{0.1};
+    FeatureVector theta0{1.0, 0.5, 0.0, 0.2,
+                         0.1}; // 仮の値。#558 で測定して決める（根拠と測定方法は設計書の「仮の値」表）
+    std::uint32_t adapt_steps{1}; // 仮の値。#558 で測定して決める（根拠と測定方法は設計書の「仮の値」表）
+    std::uint32_t support_size{8}; // 仮の値。#558 で測定して決める（根拠と測定方法は設計書の「仮の値」表）
+    double inner_lr{0.5}; // 仮の値。#558 で測定して決める（根拠と測定方法は設計書の「仮の値」表）
+    double l2_reg{0.1}; // 仮の値。#558 で測定して決める（根拠と測定方法は設計書の「仮の値」表）
 };
 
 /*
