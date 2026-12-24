@@ -5,6 +5,7 @@
 //   依存: [標準ライブラリのみ]
 // }
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -99,5 +100,62 @@ struct HumanGame {
   ]
 } */
 bool is_human_vs_human(const HumanGame& game);
+
+/* {
+  "責務": { "TrainingUse": "1局の棋譜を学習上どの用途に回すかを表す。Human Policy の教師と自己評価を混ぜないための境界" },
+  "値": {
+    "policy_teacher": "Human Policy の教師に使う（人間同士・確認済み・指し手ありのみ）",
+    "self_evaluation_only": "自己評価（自分の対局と結果）にだけ使う。Human Policy の教師には入れない",
+    "excluded": "どちらにも使わない"
+  },
+  "補足": [
+    "自己対局は Human Policy の教師にしない（Issue #361「自己対局でHuman Policy教師を置き換えない」）",
+    "エンジン対局・AI棋譜・由来不明は自己評価にも回さない（安全側の既定値）"
+  ]
+} */
+enum class TrainingUse {
+    policy_teacher,
+    self_evaluation_only,
+    excluded,
+};
+
+/* {
+  "責務": { "classify_training_use": "1局の棋譜の学習上の用途を決め、教師と自己評価の境界を保つ" },
+  "処理": [
+    "is_human_vs_human が真なら policy_teacher を返す",
+    "由来が self_play で指し手が1手以上あるなら self_evaluation_only を返す",
+    "それ以外は excluded を返す"
+  ],
+  "引数": { "game": "分類する棋譜" },
+  "戻り値": { "use": "TrainingUse の値" },
+  "副作用": [ "なし" ],
+  "エラー": { "なし": "不完全な棋譜は例外にせず excluded とする" },
+  "補足": [
+    "自己評価の具体的な処理（対局結果からの評価）は後続単位。この関数は用途の境界だけを決める"
+  ]
+} */
+TrainingUse classify_training_use(const HumanGame& game);
+
+/* {
+  "責務": { "find_human_move_index": "人間が指した手の文字列が合法手の列の何番目かを返す。合法手の列挙自体は Core 側の責務" },
+  "処理": [
+    "合法手の列に重複が無いことを確かめる",
+    "人間の手と一致する合法手の添字を探す",
+    "一致が無い、または人間の手が空なら nullopt を返す"
+  ],
+  "引数": {
+    "legal_moves": "Core が列挙した合法手の文字列の列（USI 形式などの表記は呼び出し側で統一する）",
+    "human_move": "人間が実際に指した手の文字列"
+  },
+  "戻り値": { "index": "一致した合法手の添字。見つからない場合は nullopt" },
+  "副作用": [ "なし" ],
+  "エラー": { "invalid_argument": "legal_moves に重複がある場合（添字が一意に決まらないため）" },
+  "補足": [
+    "人間の手が合法手に無い棋譜は教師から除外する（呼び出し側の責務）",
+    "表記の揺れ（先後の表記、成りの表記など）は吸収しない。取得元と Core の表記を揃える"
+  ]
+} */
+std::optional<std::size_t> find_human_move_index(const std::vector<std::string>& legal_moves,
+                                                 const std::string& human_move);
 
 } // namespace kadoka::human_policy

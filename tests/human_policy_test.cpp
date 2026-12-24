@@ -18,11 +18,13 @@ namespace {
 using kadoka::dataset::SplitName;
 using kadoka::human_policy::assign_mover_level;
 using kadoka::human_policy::assign_strength_level;
+using kadoka::human_policy::classify_training_use;
 using kadoka::human_policy::compute_level_cross_evaluation;
 using kadoka::human_policy::compute_policy_metrics;
 using kadoka::human_policy::decide_next_fetch;
 using kadoka::human_policy::FetchAction;
 using kadoka::human_policy::FetchPolicy;
+using kadoka::human_policy::find_human_move_index;
 using kadoka::human_policy::GameOrigin;
 using kadoka::human_policy::GameResult;
 using kadoka::human_policy::HumanGame;
@@ -31,6 +33,7 @@ using kadoka::human_policy::kLevelCount;
 using kadoka::human_policy::PlayerSplitEntry;
 using kadoka::human_policy::PolicyObservation;
 using kadoka::human_policy::TemperatureSelector;
+using kadoka::human_policy::TrainingUse;
 using kadoka::human_policy::validate_player_isolation;
 using kadoka::move_selector::ScoredMove;
 using kadoka::shogi::Move;
@@ -371,6 +374,48 @@ void test_gentle_fetch() {
                                         "backoff maximum below base must be rejected");
 }
 
+// {
+//   責務: [test_training_use_boundary: 教師と自己評価の境界、および合法手上の人間の手の添字対応を検証する],
+//   処理: [1: 人間同士の棋譜だけが教師になることを確かめる] [2: 自己対局は自己評価に回り教師にならないことを確かめる] [3: 添字の一致・不一致・空・重複を確かめる],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [条件が違えばruntime_error]
+// }
+void test_training_use_boundary() {
+    HumanGame human;
+    human.origin = GameOrigin::human_vs_human;
+    human.human_verified = true;
+    human.moves = {"7g7f"};
+    require(classify_training_use(human) == TrainingUse::policy_teacher, "verified human game must be a teacher");
+
+    HumanGame self_play = human;
+    self_play.origin = GameOrigin::self_play;
+    require(classify_training_use(self_play) == TrainingUse::self_evaluation_only,
+            "self-play game must be used only for self-evaluation");
+
+    HumanGame self_play_empty = self_play;
+    self_play_empty.moves.clear();
+    require(classify_training_use(self_play_empty) == TrainingUse::excluded,
+            "self-play game without moves must be excluded");
+
+    HumanGame engine = human;
+    engine.origin = GameOrigin::engine_game;
+    require(classify_training_use(engine) == TrainingUse::excluded, "engine game must be excluded");
+
+    HumanGame unverified = human;
+    unverified.human_verified = false;
+    require(classify_training_use(unverified) == TrainingUse::excluded, "unverified human game must not be a teacher");
+
+    const std::vector<std::string> legal = {"7g7f", "2g2f", "1g1f"};
+    require(find_human_move_index(legal, "2g2f") == std::optional<std::size_t>{1},
+            "matching legal move must return its index");
+    require(!find_human_move_index(legal, "9a9b").has_value(), "illegal human move must not match");
+    require(!find_human_move_index(legal, "").has_value(), "empty human move must not match");
+    require(!find_human_move_index({}, "7g7f").has_value(), "empty legal list must not match");
+    expect_throw<std::invalid_argument>([] { find_human_move_index({"7g7f", "7g7f"}, "7g7f"); },
+                                        "duplicate legal moves must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -382,6 +427,7 @@ int main() {
         test_temperature_selector();
         test_player_isolation();
         test_human_game_filter();
+        test_training_use_boundary();
         test_gentle_fetch();
     } catch (const std::exception& error) {
         std::cerr << "human_policy_test failed: " << error.what() << '\n';

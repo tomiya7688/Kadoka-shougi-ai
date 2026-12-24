@@ -66,10 +66,26 @@ CMake の登録は `kadoka_shogi_human_policy`（ライブラリ）と `kadoka_h
 
 ## 人間同士の棋譜の判定
 
+
 - `HumanGame` は Issue #361 の Dataset schema に沿った1局のレコードです。プレイヤーの生 ID は持たず、対局 ID はハッシュ値だけを持ちます。棋力は先手・後手ごとに `std::optional<double>` で持ち、不明な値を推測で埋めません。
 - 由来は `GameOrigin`（human_vs_human・self_play・engine_game・ai_record・unknown）で表します。
 - `is_human_vs_human` は、由来が human_vs_human で、取得元で人間同士と確認でき（human_verified）、指し手が1手以上ある棋譜だけを true にします。自己対局・エンジン対局・AI 棋譜は教師に入りません。由来が不明な棋譜も安全側で除外します。
 - 取得元の棋譜形式（bot 判定の項目）は未確定なので、human_verified の具体的な判定は取得器の実装側で行います。
+
+### 学習用途の境界（教師と自己評価）
+
+- `classify_training_use` は1局の用途を `TrainingUse` で返します。`policy_teacher` は `is_human_vs_human` が真の棋譜だけです。
+- 由来が `self_play` で指し手が1手以上ある棋譜は `self_evaluation_only` です。自己評価（自分の対局と結果）にだけ使い、Human Policy の教師には入れません（Issue #361「自己対局でHuman Policy教師を置き換えない」）。
+- それ以外（エンジン対局、AI 棋譜、由来不明、人間同士と確認できない棋譜、指し手なし）は `excluded` です。
+- 既定値の理由: 自己評価に回す対象を自己対局だけに限りました。エンジン対局と AI 棋譜は、Issue #361 が自己評価の入力として挙げる「own games / outcomes」に当たらず、他者の強さを混ぜるおそれがあるため除外します。
+- 退けた案: 「由来が不明なものは自己評価に回す」案は、取得元の由来が確定するまで不確かな棋譜を評価に混ぜるため退けました。
+
+### 合法手上の人間の手の添字
+
+- `find_human_move_index` は、Core が列挙した合法手の文字列の列から、人間が指した手の添字を返します。一致が無い（合法手にない手）、または空の手は `nullopt` で、その棋譜は教師から除外します。
+- 合法手の重複は添字が一意に決まらないため `invalid_argument` にします。
+- 表記の揺れ（USI 形式と別表記など）は吸収しません。取得元と Core の表記を揃えるのは呼び出し側の責務です。
+- 退けた案: 文字列の正規化（先後や成りの表記の変換）を入れる案は、表記の仕様が取得元と Core で確定するまで推測になるため入れません。
 
 ## Gentle Fetcher の待機判定
 
@@ -89,13 +105,13 @@ CMake の登録は `kadoka_shogi_human_policy`（ライブラリ）と `kadoka_h
 | Rating 分布の調査と Lv1〜Lv4 境界の決定           | 未実装       | 取得後の Rating 分布                                                |
 | Lv別データセットの生成                          | 未実装       | 上の3項目                                                         |
 | Lv別 Human Policy の学習                  | 未実装       | 学習基盤とデータセット                                                   |
-| 合法手の列挙と人間の手の添字への対応付け                  | 未実装       | Core（合法手生成、#217）                                              |
+| 合法手の列挙と人間の手の添字への対応付け                  | 添字の一致を求める関数のみ実装 | Core（合法手生成、#217）の列挙と表記の統一                                  |
 | held-out 評価の実行（帯別の Top-1 など）          | 指標と帯の組の判定関数のみ実装 | 同一条件の held-out データ、対局評価への接続                                   |
-| 自己評価との学習境界の実装                         | 由来による除外のみ実装 | 対局評価と学習サイクル                                                   |
+| 自己評価との学習境界の実装                         | 用途の分類（教師・自己評価・除外）のみ実装 | 対局評価と学習サイクル（自己評価の具体的な処理）                                   |
 | #323 の表示（League GUI）                  | 未実装       | #323                                                          |
 | Pure / Reference への登録                 | 未実装       | Registry（participant registry）と着手選択の接続                        |
 
 ## 検証
 
-- `ctest -R kadoka_human_policy_test` で、境界の割り当て（境界値・欠損・不正な境界）、着手者の棋力の使い分け、順位・同点・確率0・不正入力、温度選択の seed 再現性と低温での argmax、プレイヤー単位の漏洩検出、human-vs-human の判定、待機判定（成功・バックオフ・Retry-After・上限・停止・不正入力）、帯の組ごとの厳密な最良判定（同点・件数不一致・空の列）を確かめます。
+- `ctest -R kadoka_human_policy_test` で、学習用途の分類（教師・自己評価・除外）と合法手の添字の一致（不一致・空・重複）を確かめるほか、境界の割り当て（境界値・欠損・不正な境界）、着手者の棋力の使い分け、順位・同点・確率0・不正入力、温度選択の seed 再現性と低温での argmax、プレイヤー単位の漏洩検出、human-vs-human の判定、待機判定（成功・バックオフ・Retry-After・上限・停止・不正入力）、帯の組ごとの厳密な最良判定（同点・件数不一致・空の列）を確かめます。
 - 完了時は `python3 tools/check_json_comments.py origin/main HEAD` と `python3 tools/check_shortcuts.py --base origin/main --head HEAD` を通します。
