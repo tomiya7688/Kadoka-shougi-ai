@@ -24,6 +24,8 @@
 | 研究の構造               | `tools/kani_kani/src/specialist_structures.cpp` | `branch_priority`、`rank_branches`、`branch_coverage`、協調攻撃グラフ（`ClawGraph`）の検査と辺の数・専門 leaderboard の順位 |
 | 検査                     | `tests/kani_kani_test.cpp`                    | ctest 名 `kadoka_kani_kani_test`                                           |
 | 研究の構造の検査         | `tests/kani_kani_structures_test.cpp`         | ctest 名 `kadoka_kani_structures_test`                                     |
+| 協調攻撃グラフの評価・停滞予測 | `tools/kani_kani/src/claw_evaluation.cpp`、`tools/kani_kani/src/stall_forecast.cpp` | `evaluate_claw_graph`（6項の評価）、`forecast_stall`・`select_stall_response`（停滞の予測と対応） |
+| 協調攻撃グラフの評価・停滞予測の検査 | `tests/kani_kani_forecast_test.cpp` | ctest 名 `kadoka_kani_forecast_test` |
 
 ## 3. 専門領域の所属度（Crab Territory）
 
@@ -91,6 +93,9 @@ OUTSIDE（低信頼）→ BREAKTHROUGH（攻撃駒が相手陣段3以内）→ R
 - **専門手を汎用の最善手より常に優先する案**: 評価損の上限なしでは専門手への誘導で大きく弱くなるため退けました。許容値を超える時は汎用手を選びます。
 - **専門外でもカニカニ銀の加点を続ける案**: 専門外の誤用を防ぐため、低信頼では加点を使わず汎用 fallback にしました。
 - **キャッシュを時間制限のある探索にも使う案**: 時間で結果が変わるため、時間制限がある時はキャッシュしません。
+- **協調攻撃グラフの評価を学習した重みで行う案**: 学習データが無いため、6項の重みは仮の値 #341 の手で決めた値にしました。League の結果で調整します。
+- **停滞を探索で数手先まで読んで予測する案**: 探索と盤面の特徴量（#217）に依存するため v1 では退けました。入力の数値（資源・相手の固め・反撃までの手数）から式で予測します。
+- **停滞時の対応を重み付き得点で選ぶ案**: 玉の安全を最優先にする規則を単純に保つため、優先順の規則にしました。
 - **相対段の定義を盤の向きで別々に書く案**: 先後の対称性を保つため、一つの関数（相対段）に集めました。
 
 ## 9. 完了条件ごとの状態（Issue #341）
@@ -98,16 +103,16 @@ OUTSIDE（低信頼）→ BREAKTHROUGH（攻撃駒が相手陣段3以内）→ R
 | 完了条件                                          | 状態            | 内容・理由                                                                             |
 | ------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------- |
 | Crab Territory                                    | 達成（v1 の式） | 所属度と特徴量。埋め込み類似度と手順距離は未実装                                       |
-| Dual-Claw Attack Graph                            | 部分            | 支えの数と攻撃駒数の式。協調攻撃グラフの型（頂点・辺・端点検査・支えの数）は実装。グラフの評価式（two-claw coordination 等）は仕様不足のため未実装 |
+| Dual-Claw Attack Graph                            | 部分            | 支えの数と攻撃駒数の式。協調攻撃グラフの型と検査、6項の評価（`evaluate_claw_graph`。仮の重み #341）を実装。盤面からグラフを作る部分（#217 の特徴量に依存）は未実装 |
 | Multi-Front Attack                                | 部分            | 前線数、中央封鎖、SIDE_ATTACK の状態。交換列と遅延突破の探索は未実装                   |
-| King Exposure/Stall Model                         | 部分            | 静的な式。手数単位の停滞予測は未実装                                                   |
+| King Exposure/Stall Model                         | 部分            | 静的な式に加え、手数単位の停滞予測（`forecast_stall`）と停滞時の対応の選択（`select_stall_response`）を実装。入力の盤面からの取得（#217 に依存）と、対応の実測は未実装 |
 | Anti-Kani population                              | 未達            | 対策集団の生成と hard dataset は学習基盤と棋譜データが必要（外部依存）                 |
 | branch saturation                                 | 部分            | 根手の完了数（coverage）、BranchPriority の式（`branch_priority`）と優先順（`rank_branches`）、網羅率（`branch_coverage`）を実装。各入力項への対応付けと深い枝の探索は未実装 |
 | specialist precompute/cache                       | 部分            | 局面の結果キャッシュ（時間制限が無い時のみ）。定石グラフと置換表は未実装               |
 | territory confidence/fallback                     | 達成            | 高・境界・低の経路と汎用 fallback                                                      |
 | descendant dataset                                | 部分            | DESCENDANT 状態と系譜フラグまで。データセット化は未実装                                |
 | Specialist Promotion Gate                         | 部分            | Elo Delta の式と昇格条件の判定関数。実測の対局は League（#323 の画面と実測基盤）が必要 |
-| Pure/Reference                                    | 部分            | `pure_kani_general_reference_v1` を登録。Issue に挙がる他の pure\_\* 系 ID は未実装    |
+| Pure/Reference                                    | 部分            | `pure_kani_general_reference_v1` を登録。Issue に挙がる他の pure\_\* 系 ID は未実装（学習・対局の比較の設定が必要）    |
 | #323 specialist leaderboard                       | 部分            | 専門 leaderboard の順位（Specialist Elo Delta の降順・同点は添字順）を `rank_specialist_leaderboard` で実装。画面と territory 別の実測対局は #323（GUI）と League に依存するため未実装 |
 | 既存の定石系公式AIへの Supremacy Requirement 反映 | 未達            | 対象の #337〜#340 の公式AI実装がリポジトリに無く、反映先が無い                         |
 
@@ -124,9 +129,35 @@ OUTSIDE（低信頼）→ BREAKTHROUGH（攻撃駒が相手陣段3以内）→ R
 | 根手の探索深さ・ノード上限 | 2 / 20000    | `YuuyakeKaniOptions`                      |
 | キャッシュの上限件数       | 4096         | `YuuyakeKaniOptions::cache_capacity`      |
 | 昇格の枝検査の割合         | 0.9          | `kMinBranchCoverage`                      |
+| 協調攻撃グラフの6項の重み  | 0.25 / 0.20 / 0.20 / 0.20 / 0.15 / 減点 0.10 | `ClawWeights`                             |
+| 協調攻撃グラフの各項の飽和基準 | 2 / 2 / 2 / 2 / 3 / 2 個（個数で 1.0 に達する） | `claw_evaluation.cpp` の定数              |
+| 停滞予測: 資源1つの支える手数 | 2 手         | `kMovesPerAttackResource`                 |
+| 停滞予測: 停滞の地平        | 10 手        | `kStallHorizonMoves`                      |
+| 停滞時の緊急の玉の安全（反撃までの手数） | 2 手 | `kEmergencyArrivalMoves`                  |
+| 攻撃点の種類の上限          | 4            | `kMaxAttackFronts`                        |
 
 ## 11. 検証
 
 - `kadoka_kani_structures_test`（ctest）: BranchPriority の和、範囲外・非有限の拒否、同点の添字順、網羅率、協調攻撃グラフの端点検査・自己ループの拒否・支えと辺の数、専門 leaderboard の降順・同点の添字順・空 id と非有限値の拒否を検証します。
+- `kadoka_kani_forecast_test`（ctest）: 協調攻撃グラフの6項（相互の支え・過負荷・交換列・突破・第二波・捨て駒）の飽和と合計、捨て駒の減点、不正な辺・重みの拒否、停滞の予測手数とリスク、停滞時の対応の優先順（玉の安全 → 攻撃点の変更 → 構えの変更 → 単純化）、不正な入力の拒否を検証します。
 - `kadoka_kani_kani_test`（ctest）: 所属度と状態、突破と停滞の優先順、系譜の DESCENDANT、低信頼の fallback、専門 route、許容値による選択、ノード上限での合法 fallback、キャッシュ、比較基準、昇格条件、Registry 登録、不正な設定の拒否を検証します。
 - 専門 route が汎用の最善手より強いことは、固定 compute と固定 time control の対局でのみ判定できます。v1 では対局の検証は行っていません（未達）。
+
+## 12. 協調攻撃グラフの評価と停滞予測（v1 の追加）
+
+盤面に依存しない純粋な関数として、次を提供します。
+
+- `evaluate_claw_graph`（`claw_evaluation.hpp`）: 二枚銀の協調攻撃グラフを6項で評価します。各項は [0,1] に飽和させます（基準は §10）。
+  - two-claw coordination: 両端が攻撃する銀の支えの辺の数。
+  - central overload: 入力辺が2本以上ある守備駒の数。
+  - defender removal: 守備駒を端点に含む交換列の辺の数。
+  - attack continuity: 突破への依存の辺の数。
+  - second wave: 飛・角・桂のうち辺に関わる駒の数。
+  - sacrifice dependency: 捨て駒への依存の辺の数（減点に使う）。
+  - 合計は正の項の重み付き和から捨て駒の減点を引いた値です。既定の重みでは正の項の和が1.0になります。
+- `forecast_stall` と `select_stall_response`（`stall_forecast.hpp`）: 攻めが止まるまでの手数と停滞リスクを式で求め、停滞リスクが閾値以上の時に対応を選びます。
+  - 式: 攻めが止まる手数 = min(攻撃資源の数 × 2, 相手が固めるのに要する手数)。停滞リスク = clamp(1 − 手数 / 10, 0, 1)。
+  - 対応の優先順: 反撃までの手数が2以下なら玉の安全（EmergencyKingSafety）、攻撃点が2以上なら攻撃点の変更、攻撃資源が1以上なら構えの変換、それ以外は単純化。
+  - 閾値の既定は 0.6（`TerritoryThresholds::stall_high` と同じ仮の値 #341）。
+
+**未達:** 盤面からグラフを作る処理と、停滞の入力（資源・相手の固め・反撃までの手数）を盤面から得る処理は #217（特徴量）に依存するため未実装です。これらの式は入力の数値だけを扱い、学習や探索を使いません。
