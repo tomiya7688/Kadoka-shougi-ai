@@ -1151,6 +1151,9 @@ endif()
 if(BUILD_TESTING)
   add_test(NAME usi_match_test COMMAND ${Python3_EXECUTABLE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
+  # Joint Experience Best Response（#238）の純粋関数と CLI の試験。
+  add_test(NAME joint_experience_test COMMAND ${Python3_EXECUTABLE}
+                                              ${CMAKE_CURRENT_SOURCE_DIR}/tests/joint_experience/joint_experience_test.py)
 endif()
 
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }

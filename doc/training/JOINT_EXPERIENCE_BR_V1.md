@@ -99,5 +99,6 @@ python3 tools/joint_experience/joint_experience.py \
 ## 検証
 
 - 単体テスト: `python3 -I tests/joint_experience/joint_experience_test.py`（18件。報酬、不正行の除外、手番の割り当て、定跡の探索区分、共有、3方式の選択と上限、学習データの書き出し、CLI の終了コード）。
+- CTest: `joint_experience_test`（CMake の `BUILD_TESTING` 内で登録。`ctest -R joint_experience_test` で実行）。
 - Python の整形ツールは、リポジトリで固定されていません。
 - 完了条件: 学習器と勝率比較が入るまで、Issue #238 の完了条件は閉じません。
