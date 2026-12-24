@@ -24,7 +24,10 @@ namespace kadoka::research_registry {
     "philosophy: AI の設計思想",
     "paper: 参照論文",
     "experiment: 実験と結果",
-    "decision: 採用・不採用の理由"
+    "decision: 採用・不採用の理由",
+    "technique: 手法の案（Technique）",
+    "implementation: 手法の実装（Implementation）",
+    "result: 実験の結果（Result）"
   ],
   "補足": [
     "取り込み元（論文の自動取得・実験の自動記録）は未実装 (#293) で、種類だけを扱う",
@@ -37,6 +40,9 @@ enum class EntryKind : std::uint8_t {
     paper,
     experiment,
     decision,
+    technique,
+    implementation,
+    result,
 };
 
 /*

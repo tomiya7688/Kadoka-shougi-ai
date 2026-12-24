@@ -1,7 +1,7 @@
 # Research Registry / Evidence Graph v1
 
 - 状態: v1 仕様（純粋部分のみ実装。状態と不採用の理由を含む）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連: [Issue #293](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/293)、[再評価Priority Sampler v1](RELABEL_PRIORITY_SAMPLER_V1.md)
 
 ## 要約
@@ -16,23 +16,32 @@ AI の設計思想・参照論文・実験結果・採否の理由を、根拠�
 台帳は値として完結し、ファイル・時刻・乱数に依存しません。同じ入力からは同じ結果を返します。
 
 ```text
-philosophy（設計思想）  paper（論文）
+philosophy（設計思想）  technique（手法）
         ^                   ^
         |                   |
-   experiment（実験） ------+
-        ^
-        |
-   decision（採否理由）
+        |             paper（論文）
+        |                   ^
+        |                   |
+        |             implementation（実装）
+        |                   ^
+        |                   |
+        +----------- experiment（実験）
+                            ^
+                            |
+                       result（結果）
+                            ^
+                            |
+                       decision（採否理由）
 ```
 
-矢印は「根拠として参照する」向きです。`decision` の根拠をたどると、`experiment` と `paper` と `philosophy` の全集合が得られます。
+矢印は「根拠として参照する」向きです。`decision` の根拠をたどると、`result` と `experiment` と `implementation` と `paper` と `technique` と `philosophy` の全集合が得られます。手法の鎖は、どの種類からどの種類へ根拠を張ってもよい（v1 は種類の組み合わせを制限しない）ものとします。
 
 ## 登録項目
 
 | フィールド          | 内容                                                 |
 | -------------- | -------------------------------------------------- |
 | `id`           | 一意な識別子。英数字で始まり、英数字・`.`・`_`・`-` のみ。128文字以下          |
-| `kind`         | `philosophy` / `paper` / `experiment` / `decision` |
+| `kind`         | `philosophy` / `technique` / `paper` / `implementation` / `experiment` / `result` / `decision`。Technique → Paper → Implementation → Experiment → Result → Decision の順に根拠を張る |
 | `summary`      | 本文の要約。空でなく、4096バイト以下                               |
 | `evidence_ids` | 根拠として参照する項目の識別子の列。登録順を保ち、重複を持たない                   |
 | `status`       | 状態。`proposed` / `implementing` / `tested` / `adopted` / `rejected` / `superseded`。登録時は `proposed` |
@@ -72,5 +81,5 @@ philosophy（設計思想）  paper（論文）
 
 ## 検証
 
-- `tests/research_registry_test.cpp`: 識別子の規則、`add` の拒否と状態不変、`link` の循環拒否、根拠の全集合と昇順、一覧の順序、状態の文字列変換、`reject` の理由の保存と拒否、不採用の項目が削除されないことを検査します。
+- `tests/research_registry_test.cpp`: 識別子の規則、Technique から Decision までの6種類の鎖と全根拠の集合、`add` の拒否と状態不変、`link` の循環拒否、根拠の全集合と昇順、一覧の順序、状態の文字列変換、`reject` の理由の保存と拒否、不採用の項目が削除されないことを検査します。
 - ビルド: CMake の `kadoka_shogi_research_registry` と `research_registry_test`（`BUILD_TESTING=ON`）。

@@ -223,6 +223,32 @@ void test_trace_returns_full_sorted_closure() {
 
 /*
 {
+  "責務": "Technique -> Paper -> Implementation -> Experiment -> Result -> Decision の全種類を鎖で登録し、最後の Decision から全根拠をたどれることを検査する",
+  "処理": [
+    "6種類の項目を根拠の鎖で add する",
+    "Decision から trace_evidence し、残りの5項目が昇順で全て返ることを確かめる"
+  ],
+  "副作用": {
+    "標準出力": "失敗した検査の場所を表示する"
+  }
+}
+*/
+void test_evidence_chain_covers_all_kinds() {
+    ResearchRegistry registry{};
+    registry.add(make_entry("technique", EntryKind::technique));
+    registry.add(make_entry("paper", EntryKind::paper, {"technique"}));
+    registry.add(make_entry("implementation", EntryKind::implementation, {"paper"}));
+    registry.add(make_entry("experiment", EntryKind::experiment, {"implementation"}));
+    registry.add(make_entry("result", EntryKind::result, {"experiment"}));
+    registry.add(make_entry("decision", EntryKind::decision, {"result"}));
+
+    const std::vector<std::string> expected{"experiment", "implementation", "paper", "result", "technique"};
+    CHECK(registry.trace_evidence("decision") == expected);
+    CHECK(registry.trace_evidence("technique").empty());
+}
+
+/*
+{
   "責務": {
     "test_listing_is_sorted": "ids が識別子の昇順で、find が登録した内容を返すことを確かめる"
   },
@@ -356,6 +382,7 @@ int main() {
     test_add_rejects_invalid_entries();
     test_link_rejects_cycles();
     test_trace_returns_full_sorted_closure();
+    test_evidence_chain_covers_all_kinds();
     test_listing_is_sorted();
     test_status_names();
     test_status_and_reject();
