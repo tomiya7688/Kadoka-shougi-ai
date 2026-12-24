@@ -16,6 +16,8 @@ import sys
 import threading
 import time
 
+from branch_fluctuation import FluctuationProfile, choose_branch_move
+
 # 95% 信頼区間の標準正規分布の両側 z 値
 Z_95 = 1.959963984540054
 # 開始局面生成で使う候補数（MultiPV）
@@ -224,6 +226,11 @@ def validate_config(cfg):
     if not isinstance(go, dict):
         raise ConfigError("match.go がありません")
     _validate_go(go)
+    if "fluctuation" in match:
+        try:
+            FluctuationProfile.from_dict(match["fluctuation"])
+        except ValueError as exc:
+            raise ConfigError(f"match.fluctuation の設定が不正です: {exc}") from exc
     return cfg
 
 
@@ -468,7 +475,7 @@ def _consume_clock(clocks, color, elapsed_ms):
 
 # {
 #   "責務": {"play_game": "1 局を指して結果の辞書を返す"},
-#   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "手番のエンジンへ go し（main_time_only は残り - stop_margin_ms で stop を送る）、手ごとの消費時間を move_times に記録する（main_time_only は手番ごとの残りを減らし time_forfeit を判定。切れた手も記録する）", "エンジンを閉じる"],
+#   "処理": ["エンジン 2 つを起動・初期化する", "開始局面が無ければ乱数で作る", "設定があれば分岐の手数の間だけ MultiPV を top_k にして揺らぎの手を選ぶ", "手番のエンジンへ go し（main_time_only は残り - stop_margin_ms で stop を送る）、手ごとの消費時間を move_times に記録する（main_time_only は手番ごとの残りを減らし time_forfeit を判定。切れた手も記録する）", "エンジンを閉じる"],
 #   "引数": {"cfg": "検証済み設定", "game_no": "局番号", "opening_idx": "開始局面の番号", "a_is_black": "a が先手か", "opening": "開始局面の手列か None", "rng": "開始局面用の乱数", "out_dir": "出力先", "abort": "中断イベント"},
 #   "戻り値": ["結果の辞書（moves・move_times を含む。moves は開始局面の手から始まる全手列、move_times の各要素は ply・color・elapsed_ms・budget_ms・remaining_after_ms・stopped。stopped は我々が stop を送った手）", "開始局面の手列"],
 #   "エラー": {"EngineStartError": "起動・初期化・開始局面生成の失敗"}
@@ -481,6 +488,11 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
         clocks = {"black": match["go"]["main_time_ms"], "white": match["go"]["main_time_ms"]}
     sides = {}
     engines = {}
+    # 揺らぎは設定があり、かつ開始局面の後の手数が branch_depth 未満の手だけに入れる（無ければ決定的に指す）
+    profile = FluctuationProfile.from_dict(match["fluctuation"]) if "fluctuation" in match else None
+    branch_rng = random.Random(f"{match['seed']}:fluctuation:{game_no}")
+    # 各エンジンの現在の MultiPV（揺らぎの候補取得に合わせて切り替える）
+    multipv = {"a": 1, "b": 1}
     try:
         for side in ("a", "b"):
             path = os.path.join(out_dir, f"engine_stderr_g{game_no}_{side}.log")
@@ -491,6 +503,8 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
         if opening is None:
             opening = _make_opening(engines, sides, match, rng)
         moves = list(opening)
+        # 揺らぎの手数（branch_depth）は開始局面の後から数える
+        start_len = len(moves)
         # 送信時の EngineCrash は起動失敗として扱い、中断処理に乗せる
         try:
             for e in engines.values():
@@ -514,9 +528,15 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
             stop_after_s = None
             if clocks is not None:
                 stop_after_s = (clocks[color] - match["go"]["stop_margin_ms"]) / 1000.0
+            # 揺らぎの手だけ MultiPV を top_k にして上位候補を取る。それ以外は 1 に戻す
+            branch_ply = len(moves) - start_len
+            want = profile.top_k if profile is not None and branch_ply < profile.branch_depth else 1
             started = time.monotonic()
             try:
-                best, _ = engines[mover].go(moves, go_args, wait_s, stop_after_s)
+                if multipv[mover] != want:
+                    engines[mover].send(f"setoption name MultiPV value {want}")
+                    multipv[mover] = want
+                best, cands = engines[mover].go(moves, go_args, wait_s, stop_after_s)
             except EngineTimeout:
                 result, reason = f"{other}_win", "timeout"
                 break
@@ -550,6 +570,10 @@ def play_game(cfg, game_no, opening_idx, a_is_black, opening, rng, out_dir, abor
             if best == "none":
                 result, reason = f"{other}_win", "none"
                 break
+            if profile is not None and branch_ply < profile.branch_depth:
+                # 最善手を先頭にした候補から揺らぎを入れて 1 手を選ぶ
+                ordered = [best] + [c for c in cands if c != best]
+                best = choose_branch_move(ordered, branch_rng, profile, branch_ply)
             moves.append(best)
         record = {
             "game": game_no,

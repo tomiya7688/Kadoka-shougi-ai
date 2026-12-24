@@ -165,7 +165,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 本 v1 の制約:
 
-- 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡します。
+- 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、対局 runner の `match.fluctuation` として接続しました（`tools/usi_match/branch_fluctuation.py`、#510）。値は仮の値（#202）で、呼び出し側が指定します。`derive_branch_seed`（縄張り・anchor を使う seed の導出）は未実装で、anchor 側の生成計画が入った後に作ります（#202）。
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
