@@ -7,6 +7,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace kadoka::tuning {
@@ -50,6 +51,40 @@ struct FitnessWeights {
   "エラー": "指標または重みが不正なら std::invalid_argument"
 } */
 double combine_fitness(const FitnessComponents& components, const FitnessWeights& weights);
+
+/* {
+  "責務": "robustness_from_scores: 複数の対局条件・局面集合での成績から、最悪側の成績を robustness として求める",
+  "処理": ["1: 成績が空でないか確かめる", "2: 各成績が有限で0以上1以下か確かめる", "3: 最小値を返す"],
+  "引数": {"scores": "対局条件ごと・局面集合ごとの成績（0から1）"},
+  "戻り値": "robustness（0から1。最悪側の成績）",
+  "副作用": "なし",
+  "エラー": "成績が空、または範囲外・非有限なら std::invalid_argument"
+} */
+double robustness_from_scores(std::span<const double> scores);
+
+/* {
+  "責務": "EvolutionTarget: Issue #249 の対象の7項目（進化で最適化する構成の種類）を表す",
+  "補足": "型は対象の選定を強制しない。読み込み経路（#205 の manifest、#213 の Orchestrator）が未実装のため、値の接続は行わない"
+} */
+enum class EvolutionTarget {
+    EvaluationWeights,
+    SearchConstants,
+    MoveOrderingWeights,
+    OrchestratorThresholds,
+    Randomizer,
+    OpeningSelectionMixture,
+    SpecialistRouting,
+};
+
+/* {
+  "責務": "evolution_target_name: 進化の対象を表示用の名前に変える",
+  "処理": ["1: 対象ごとの名前を返す"],
+  "引数": {"target": "対象"},
+  "戻り値": "Issue #249 の表記に合わせた名前（英語）",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+std::string_view evolution_target_name(EvolutionTarget target);
 
 /* {
   "責務": "EvolutionOptions: 進化探索の個体数・子の数・突然変異幅・交叉率を保持する",

@@ -6,6 +6,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -359,6 +360,41 @@ void test_step_adaptation() {
 
 } /* namespace */
 
+/* {
+  "責務": "test_robustness_and_targets: robustness の最悪側の取り方、不正な成績の拒否、対象7項目の名前を検証する",
+  "処理": ["1: 最小値が robustness になることを確かめる", "2: 空・範囲外・非有限の成績が拒否されることを確かめる", "3: 対象7項目がそれぞれ名前を持つことを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と異なれば runtime_error"
+} */
+void test_robustness_and_targets() {
+    const std::vector<double> scores{0.7, 0.4, 0.9};
+    require(std::abs(kadoka::tuning::robustness_from_scores(scores) - 0.4) < 1e-12,
+            "robustness must be the worst score");
+    const std::vector<double> single{0.25};
+    require(std::abs(kadoka::tuning::robustness_from_scores(single) - 0.25) < 1e-12,
+            "a single score must be its own robustness");
+    const std::vector<double> empty;
+    expect_invalid([&] { kadoka::tuning::robustness_from_scores(empty); }, "empty scores must be rejected");
+    const std::vector<double> above{0.5, 1.2};
+    expect_invalid([&] { kadoka::tuning::robustness_from_scores(above); }, "scores above 1 must be rejected");
+    const std::vector<double> nan{0.5, std::numeric_limits<double>::quiet_NaN()};
+    expect_invalid([&] { kadoka::tuning::robustness_from_scores(nan); }, "NaN score must be rejected");
+
+    const std::vector<kadoka::tuning::EvolutionTarget> targets{
+        kadoka::tuning::EvolutionTarget::EvaluationWeights,   kadoka::tuning::EvolutionTarget::SearchConstants,
+        kadoka::tuning::EvolutionTarget::MoveOrderingWeights, kadoka::tuning::EvolutionTarget::OrchestratorThresholds,
+        kadoka::tuning::EvolutionTarget::Randomizer,          kadoka::tuning::EvolutionTarget::OpeningSelectionMixture,
+        kadoka::tuning::EvolutionTarget::SpecialistRouting,
+    };
+    for (const auto target : targets) {
+        require(!kadoka::tuning::evolution_target_name(target).empty(), "every target must have a name");
+    }
+    require(kadoka::tuning::evolution_target_name(kadoka::tuning::EvolutionTarget::Randomizer) == "randomizer",
+            "randomizer target name must match the issue wording");
+}
+
 int main() {
     try {
         test_combine_fitness();
@@ -367,6 +403,7 @@ int main() {
         test_deterministic_and_bounded();
         test_best_improves();
         test_step_adaptation();
+        test_robustness_and_targets();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_evolution_search_test: " << error.what() << '\n';
         return 1;

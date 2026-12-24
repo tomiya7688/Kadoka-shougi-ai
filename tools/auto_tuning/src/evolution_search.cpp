@@ -5,7 +5,9 @@
 #include <initializer_list>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace kadoka::tuning {
@@ -90,6 +92,37 @@ double combine_fitness(const FitnessComponents& components, const FitnessWeights
                             components.diversity * weights.diversity;
     /* 重みの合計で割るため、重みの大きさに依らず結果は0から1に収まる */
     return weighted / total;
+}
+
+double robustness_from_scores(std::span<const double> scores) {
+    if (scores.empty())
+        throw std::invalid_argument("robustness needs at least one score");
+    for (const double score : scores) {
+        if (!std::isfinite(score) || score < 0.0 || score > 1.0)
+            throw std::invalid_argument("robustness score must be finite and within [0, 1]");
+    }
+    /* 最悪側の成績を取るため、最小値を robustness にする */
+    return *std::min_element(scores.begin(), scores.end());
+}
+
+std::string_view evolution_target_name(const EvolutionTarget target) {
+    switch (target) {
+    case EvolutionTarget::EvaluationWeights:
+        return "evaluation weights";
+    case EvolutionTarget::SearchConstants:
+        return "search constants";
+    case EvolutionTarget::MoveOrderingWeights:
+        return "move ordering weights";
+    case EvolutionTarget::OrchestratorThresholds:
+        return "Orchestrator thresholds";
+    case EvolutionTarget::Randomizer:
+        return "randomizer";
+    case EvolutionTarget::OpeningSelectionMixture:
+        return "opening selection mixture";
+    case EvolutionTarget::SpecialistRouting:
+        return "specialist routing";
+    }
+    throw std::invalid_argument("unknown evolution target");
 }
 
 void validate_evolution_options(const EvolutionOptions& options) {
