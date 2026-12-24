@@ -376,6 +376,90 @@ void test_reproducible_self_play() {
   ]
 }
 */
+/*
+{
+  "責務": { "test_home_blocked_uses_neighbour": "住処が他の自駒で塞がれている時、住処の近傍の空き升を帰宅先として戻ることを確かめる" },
+  "処理": [
+    "先手の銀を 7h に置き、住処 7i には金があって塞がれている手動の対局状態を作る",
+    "昼にすると、銀は近傍の空き升 6i か 8i へ斜め後退して戻る手を選ぶ（Return）"
+  ]
+}
+*/
+void test_home_blocked_uses_neighbour() {
+    const Position position = Position::from_sfen("4k4/9/9/9/9/9/9/2S6/2G1K4 b - 1");
+    EpisodeState state;
+    state.own = Color::Black;
+    state.own_turn = 1;
+    state.phase = Phase::Day;
+    state.pieces.push_back(TrackedPiece{1, sq(7, 9), sq(7, 8), PieceType::Silver, true});
+    state.next_id = 2;
+    const ObakeNanaDecision decision = choose_move(position, state, ObakeNanaConfig{});
+    expect(decision.reason == MoveReason::Return, "blocked home uses a neighbour as the return target");
+    expect(is_legal(position, decision.move), "blocked-home return move is legal");
+    expect(decision.move.from.has_value() && *decision.move.from == sq(7, 8), "blocked-home return starts from 7h");
+    expect(decision.move.to == sq(6, 9) || decision.move.to == sq(8, 9), "blocked-home return goes to 6i or 8i");
+}
+
+/*
+{
+  "責務": { "test_win_opportunity_preferred": "勝利機会優先が有効なら、詰みになる手を昼夜の行動より先に選ぶことを確かめる" },
+  "処理": [
+    "後手玉 5a に対し、5b への手が詰みになる局面を作る（先手の飛 9b・金 4c が 5b を支える）",
+    "設定が有効なら WinOpportunity を選び、詰みの手（金 4c→5b、または飛 9b→5b の成り）になる",
+    "設定が無効なら WinOpportunity を選ばない"
+  ]
+}
+*/
+void test_win_opportunity_preferred() {
+    // SFEN の筋は 9 から 1 の順。飛は 9b（筋 9・段 2）、金は 4c（筋 4・段 3）、先手玉は 1i
+    const Position position = Position::from_sfen("4k4/R8/5G3/9/9/9/9/9/8K b - 1");
+    ObakeNanaConfig config;
+    config.prefer_win_opportunity = true;
+    const EpisodeState state = build_episode_state(std::vector<Position>{position}, config);
+    const ObakeNanaDecision decision = choose_move(position, state, config);
+    expect(decision.reason == MoveReason::WinOpportunity, "win opportunity reason is recorded");
+    // 成った飛（竜）も斜めに利くため 9b→5b の成りも詰みになる。どちらの詰みでも可
+    const bool from_gold = decision.move.from.has_value() && *decision.move.from == sq(4, 3);
+    const bool from_rook = decision.move.from.has_value() && *decision.move.from == sq(9, 2) && decision.move.promote;
+    expect(from_gold || from_rook, "winning move is a mate by the gold or the promoted rook");
+    expect(decision.move.to == sq(5, 2), "winning move goes to 5b");
+
+    const ObakeNanaDecision plain = choose_move(position, state, ObakeNanaConfig{});
+    expect(plain.reason != MoveReason::WinOpportunity, "win opportunity is not preferred when disabled");
+}
+
+/*
+{
+  "責務": { "test_no_legal_moves_is_terminal": "合法手が無い（詰み）局面では、指す手が無い NoLegalMoves を記録することを確かめる" },
+  "処理": ["後手玉 5a が先手の金 5b に詰まされた局面で、後手番の選択は NoLegalMoves になる"]
+}
+*/
+void test_no_legal_moves_is_terminal() {
+    const Position mated = Position::from_sfen("4k4/R3G4/9/9/9/9/9/9/8K w - 1");
+    const EpisodeState state = build_episode_state(std::vector<Position>{mated}, ObakeNanaConfig{});
+    const ObakeNanaDecision decision = choose_move(mated, state, ObakeNanaConfig{});
+    expect(generate_legal_moves(mated).empty(), "mated position has no legal moves");
+    expect(decision.reason == MoveReason::NoLegalMoves, "mated position records no-legal-moves");
+}
+
+/*
+{
+  "責務": { "test_check_evasion_is_legal": "王手を受けている局面では、Core の合法手（玉の逃げ）だけを選ぶことを確かめる" },
+  "処理": [
+    "先手玉 5i が後手の飛 5a に王手されている局面を作る",
+    "選んだ手は合法手で、玉が 5i から逃げる手になる"
+  ]
+}
+*/
+void test_check_evasion_is_legal() {
+    const Position position = Position::from_sfen("4r4/9/9/9/9/9/9/9/4K4 b - 1");
+    const EpisodeState state = build_episode_state(std::vector<Position>{position}, ObakeNanaConfig{});
+    const ObakeNanaDecision decision = choose_move(position, state, ObakeNanaConfig{});
+    expect(is_legal(position, decision.move), "check evasion move is legal");
+    expect(decision.move.from.has_value() && *decision.move.from == sq(5, 9), "check is evaded by the king");
+    expect(decision.reason != MoveReason::NoLegalMoves, "check position still has evasions");
+}
+
 void test_rejects_bad_input() {
     bool threw = false;
     try {
@@ -419,6 +503,10 @@ int main() {
     test_drop_creates_new_id();
     test_promotion_updates_type();
     test_reproducible_self_play();
+    test_home_blocked_uses_neighbour();
+    test_win_opportunity_preferred();
+    test_no_legal_moves_is_terminal();
+    test_check_evasion_is_legal();
     test_rejects_bad_input();
     if (failures != 0) {
         std::fprintf(stderr, "obake_nana_test: %d failure(s)\n", failures);

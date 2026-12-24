@@ -70,3 +70,4 @@
 - 実装: `tools/obake_nana/src/obake_nana.cpp`
 - 試験: `tests/obake_nana_test.cpp`（ターゲット `obake_nana_test`）
 - CMake ターゲット: `kadoka_shogi_obake_nana`、`kadoka_shogi_obake_nana_registration`
+- 試験の範囲: 位相の周期、先後反転、帰宅、戻れない駒、捕獲、打ち、成り、住処が塞がれた時の近傍帰宅、勝利機会優先（詰み）、合法手が無い終局、王手回避、同じ seed の再現（`tests/obake_nana_test.cpp`）。千日手は #217 の履歴判定に依存するため未試験（#467）。
