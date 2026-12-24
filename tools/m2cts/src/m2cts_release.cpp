@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <numeric>
 #include <stdexcept>
 #include <string>
@@ -346,6 +347,61 @@ HoldoutSplit split_holdout(std::span<const std::uint64_t> group_keys, const Hold
     }
     for (; index < ranked.size(); ++index) {
         split.holdout.push_back(ranked[index].second);
+    }
+    std::sort(split.train.begin(), split.train.end());
+    std::sort(split.select.begin(), split.select.end());
+    std::sort(split.holdout.begin(), split.holdout.end());
+    return split;
+}
+
+HoldoutSplit split_holdout_positions(std::span<const PositionEntry> positions, const HoldoutRatios& ratios,
+                                     std::uint64_t seed) {
+    // 局面 ID の重複は同じ局面が2つの集合に入るため拒否する
+    std::vector<std::uint64_t> ids;
+    ids.reserve(positions.size());
+    for (const PositionEntry& entry : positions) {
+        ids.push_back(entry.position_id);
+    }
+    std::sort(ids.begin(), ids.end());
+    if (std::adjacent_find(ids.begin(), ids.end()) != ids.end()) {
+        throw std::invalid_argument("holdout の局面 ID が重複しています");
+    }
+
+    // グループの重複を除いて split_holdout に渡し、各グループの集合を得る
+    std::vector<std::uint64_t> groups;
+    groups.reserve(positions.size());
+    for (const PositionEntry& entry : positions) {
+        groups.push_back(entry.group_key);
+    }
+    std::sort(groups.begin(), groups.end());
+    groups.erase(std::unique(groups.begin(), groups.end()), groups.end());
+    const HoldoutSplit group_split = split_holdout(groups, ratios, seed);
+
+    // 各グループの集合を、そのグループの局面へ引き継ぐ
+    std::map<std::uint64_t, int> set_of_group;
+    for (const std::uint64_t key : group_split.train) {
+        set_of_group[key] = 0;
+    }
+    for (const std::uint64_t key : group_split.select) {
+        set_of_group[key] = 1;
+    }
+    for (const std::uint64_t key : group_split.holdout) {
+        set_of_group[key] = 2;
+    }
+
+    HoldoutSplit split;
+    for (const PositionEntry& entry : positions) {
+        switch (set_of_group.at(entry.group_key)) {
+        case 0:
+            split.train.push_back(entry.position_id);
+            break;
+        case 1:
+            split.select.push_back(entry.position_id);
+            break;
+        default:
+            split.holdout.push_back(entry.position_id);
+            break;
+        }
     }
     std::sort(split.train.begin(), split.train.end());
     std::sort(split.select.begin(), split.select.end());

@@ -64,7 +64,7 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 | `kadoka_m2cts_test`          | 校正・出力の契約・重みのマスク・Router・特徴・探索の再現・単一評価・欠損・版固定・選択方式・詰みの優先・期限と中断・Engine 境界 |
 | `kadoka_m2cts_training_test` | JS divergence・反事実教師・バケット学習・regret・崩壊と同質化の診断                            |
 | `kadoka_m2cts_match_test`    | Registry 登録と ID の安定、先後交換の対局、同じ評価回数での比較軸                                |
-| `kadoka_m2cts_release_test`  | Wilson 下限・Dataset Recipe の件数配分・昇格判定・Champion 組の昇格と rollback・予測校正 ECE・グループ単位の holdout 分割 |
+| `kadoka_m2cts_release_test`  | Wilson 下限・Dataset Recipe の件数配分・昇格判定・Champion 組の昇格と rollback・予測校正 ECE・グループ単位と局面単位の holdout 分割 |
 
 ## 実装状況（Issue #435 の項目）
 
@@ -73,7 +73,7 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 | 原論文 M2CTS の書誌・アルゴリズム・ライセンス確認、#293 へ登録                 | 未実装 | 外部文献の確認が必要。本書は提案（#435、#293）                                                                                                 |
 | 三専門家の共通 I/F、Value 校正、固定 router baseline               | 達成  | 専門家は固定評価器の代替（#435）                                                                                                          |
 | ノード単位 router と専門家別バッチ推論                               | 達成  | virtual loss によるバッチ選択と専門家別の評価                                                                                               |
-| 探索中の専門家変更の契約（新規展開・明示的再評価）                             | 部分  | 展開時のみ変更可能。明示的再評価は未実装（#435）                                                                                                  |
+| 探索中の専門家変更の契約（新規展開・明示的再評価） | 達成 | 展開時のみ変更可能。明示的再評価は認めないため作らない（#435。「再評価の決定」を参照） |
 | 詰み証明・終局判定の優先                                          | 達成  | Core の終端判定・千日手判定。詰み専用探索は含まない                                                                                                |
 | top-1 と曖昧時の top-2/3、追加推論の期待改善と費用の比較                   | 達成  | `AdaptiveTopK`。期待改善は重み×尺度の簡易式（#435）                                                                                         |
 | 専門 Dataset Recipe、router 教師生成、学習 runner               | 部分  | router 教師生成とバケット学習は達成。Dataset Recipe は配合の型・検査・件数配分まで達成（`DatasetRecipe`。実データへの接続と学習 runner は未実装）（#435）                       |
@@ -82,7 +82,7 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 | 負荷偏り・専門家崩壊・同質化の監視                                     | 達成  | `diagnose_usage`。負荷正則化と多様性制約の比較は未実装（#435）                                                                                   |
 | 同予算ablation（固定ノード数・固定実時間・先後交換）                        | 部分  | 比較軸と先後交換の対局、勝率の Wilson 下限による統計比較（`decide_promotion`）、予測校正の ECE（`expected_calibration_error`）、専門領域別の対局集計（`tally_by_domain`）は達成。同総パラメータ比較と実対局の実行は未実装（#435） |
 | router regret・専門家利用分布・推論遅延・メモリ・探索ノード数の記録              | 達成  | `M2ctsOutcome` と `router_regret`                                                                                            |
-| 学習・選抜・最終 holdout の分離、未見相手での検証                         | 部分  | `split_holdout` が相手などのグループを学習・選抜・holdout に互いに素に割り当てる（決定的）。局面単位の分離と未見相手の実対局は未実装（#435）                      |
+| 学習・選抜・最終 holdout の分離、未見相手での検証 | 部分 | `split_holdout` が相手などのグループを学習・選抜・holdout に互いに素に割り当てる（決定的）。`split_holdout_positions` は同じグループの局面を同じ集合へ入れ、group_key を局面 ID にすると局面単位に分けられる（#435）。未見相手の実対局は未実装（#435） |
 | 旧 router × 新 expert の交差評価、校正ずれの検出、一体ずつ更新と同時更新の比較      | 未実装 | 複数世代の専門家が必要（#435）                                                                                                           |
 | Champion 昇格・rollback、checkpoint 組の原子的な昇格（bundle 単位）   | 部分  | `ChampionSlot` が bundle と Router 版の組を検査してから差し替え、1段階の rollback を行う。対局結果から昇格へ流す処理は `promote_from_match` で達成し、対局の実行と学習の runner は未実装（#435）                             |
 | USI / AI Package 統合                                   | 未実装 | `Engine` 境界と Registry 登録までが達成。USI と AI Package への統合は未実装（#435）                                                               |
@@ -92,6 +92,14 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 
 `decide_promotion` は候補の勝ち・引き分け・負けから得点率（引き分けは 0.5）を求め、その Wilson 片側下限が `0.5 + margin` を超えた時だけ昇格とします。対局数が `min_games` に満たない時は保留します。`ChampionSlot` は bundle と Router 版を組として持ち、昇格の判定が Promoted で、かつ候補の組が完全で版が現行と異なる時だけ差し替えます。差し替えは検査の後に行い、失敗時は状態を変えません。`DatasetRecipe` は専門家ごとの自己生成・他者データ・一般能力セットの比率を持ち、合計が 1 であることを検査してから件数を配分します。
 
+## 再評価の決定（#435）
+
+探索中に同一 node の専門家を変えて評価し直すこと（明示的再評価）は認めず、実装も作りません。契約表のとおり、同一 node の評価は一度だけで、展開後に value・policy を上書きしません。
+
+- 理由: 過去の backup を無断で書き換えると、探索の結果が再現できなくなり、版の固定（bundle 版・Router 版）とも衝突します。
+- 退けた案1: 明示的再評価を作り、専門家を途中で差し替えて過去の backup を更新する。過去の backup の上書きになるため退けました。
+- 退けた案2: 再評価を専用の契約として作る。新しく展開する node で評価し直せば足りるため、追加の契約は作りません。
+
 ## 暫定値
 
-次の値は初期設定で、比較の結果を見て見直します（#435）。`ValueCalibration`（専門家ごとの尺度）、`FixedPhaseRouter` の境界（0.25・0.6）、`M2ctsConfig` の既定（`playouts=400`、`c_puct=1.5`、`batch_size=8`、`ambiguity_ratio=0.8` など）、`PromotionOptions` の `min_games=400` と `margin=0.0`、`HoldoutRatios`（0.7・0.15・0.15）。いずれも `search_config_hash` へ入り、変えると個体 ID が変わります。
+次の値は初期設定で、比較の結果を見て見直します（#435）。`ValueCalibration`（専門家ごとの尺度）、`FixedPhaseRouter` の境界（0.25・0.6）、`M2ctsConfig` の既定（`playouts=400`、`c_puct=1.5`、`batch_size=8`、`ambiguity_ratio=0.8` など）、`PromotionOptions` の `min_games=400` と `margin=0.0`、`HoldoutRatios`（0.7・0.15・0.15。仮の値、#435）。いずれも `search_config_hash` へ入り、変えると個体 ID が変わります。

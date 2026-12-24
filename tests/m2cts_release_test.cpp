@@ -2,6 +2,7 @@
 #include "kadoka/m2cts/m2cts.hpp"
 #include "kadoka/m2cts/m2cts_release.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
@@ -303,6 +304,67 @@ void test_split_holdout() {
     expect_throws([&dup] { (void)split_holdout(dup, HoldoutRatios{}, 1); });
 }
 
+// {
+//   責務: [test_split_holdout_positions: 局面単位の分割（group_key = position_id）と、同じグループの局面を同じ集合へ入れる規則を確かめる]
+// }
+void test_split_holdout_positions() {
+    // 局面単位: 100 局面を 70・15・15 に分け、3集合は互いに素で全局面を含む
+    std::vector<PositionEntry> positions;
+    for (std::uint64_t id = 0; id < 100; ++id) {
+        positions.push_back(PositionEntry{id * 11 + 5, id * 11 + 5});
+    }
+    const HoldoutSplit split = split_holdout_positions(positions, HoldoutRatios{}, 42); // 比率は暫定（#435）
+    assert(split.train.size() == 70 && split.select.size() == 15 && split.holdout.size() == 15);
+    std::set<std::uint64_t> all;
+    for (const auto* part : {&split.train, &split.select, &split.holdout}) {
+        all.insert(part->begin(), part->end());
+    }
+    assert(all.size() == 100);
+
+    // 入力の並びを変えても、同じ入力と seed なら同じ分割になる
+    std::vector<PositionEntry> reversed(positions.rbegin(), positions.rend());
+    const HoldoutSplit again = split_holdout_positions(reversed, HoldoutRatios{}, 42);
+    assert(again.train == split.train && again.select == split.select && again.holdout == split.holdout);
+
+    // グループ単位: 同じ group_key の局面（10局面ずつ10グループ）は同じ集合に入る
+    std::vector<PositionEntry> grouped;
+    for (std::uint64_t game = 0; game < 10; ++game) {
+        for (std::uint64_t ply = 0; ply < 10; ++ply) {
+            grouped.push_back(PositionEntry{game * 100 + ply, 9000 + game});
+        }
+    }
+    const HoldoutSplit by_group = split_holdout_positions(grouped, HoldoutRatios{}, 3);
+    assert(by_group.train.size() + by_group.select.size() + by_group.holdout.size() == 100);
+    for (std::uint64_t game = 0; game < 10; ++game) {
+        // 同じグループの10局面は、どれか1つの集合にまとめて入る
+        int found_in = -1;
+        int members = 0;
+        for (std::uint64_t ply = 0; ply < 10; ++ply) {
+            const std::uint64_t id = game * 100 + ply;
+            const std::vector<std::uint64_t>* sets[] = {&by_group.train, &by_group.select, &by_group.holdout};
+            for (int s = 0; s < 3; ++s) {
+                if (std::find(sets[s]->begin(), sets[s]->end(), id) != sets[s]->end()) {
+                    if (found_in == -1) {
+                        found_in = s;
+                    }
+                    assert(found_in == s);
+                    ++members;
+                }
+            }
+        }
+        assert(members == 10);
+    }
+
+    // 空の入力は全集合が空になる
+    const HoldoutSplit none = split_holdout_positions(std::vector<PositionEntry>{}, HoldoutRatios{}, 1);
+    assert(none.train.empty() && none.select.empty() && none.holdout.empty());
+
+    // 局面 ID の重複、不正な比率は拒否する
+    const std::vector<PositionEntry> dup{PositionEntry{1, 10}, PositionEntry{1, 11}};
+    expect_throws([&dup] { (void)split_holdout_positions(dup, HoldoutRatios{}, 1); });
+    expect_throws([&positions] { (void)split_holdout_positions(positions, HoldoutRatios{0.5, 0.2, 0.2}, 1); });
+}
+
 } // namespace
 
 int main() {
@@ -314,5 +376,6 @@ int main() {
     test_tally_by_domain();
     test_promote_from_match();
     test_split_holdout();
+    test_split_holdout_positions();
     return 0;
 }

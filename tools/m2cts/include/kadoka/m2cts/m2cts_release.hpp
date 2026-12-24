@@ -411,4 +411,42 @@ struct HoldoutSplit {
 [[nodiscard]] HoldoutSplit split_holdout(std::span<const std::uint64_t> group_keys, const HoldoutRatios& ratios,
                                          std::uint64_t seed);
 
+/*
+{
+  "責務": { "PositionEntry": "局面の ID と、同じ対局・同じ相手などをまとめるグループのキーを保持する（#435）" },
+  "フィールド": {
+    "position_id": "局面の一意な ID。同じ ID を2回入れると拒否する",
+    "group_key": "同じ値の局面は同じ集合へ入るグループのキー。局面単位で分けたい時は position_id と同じ値にする"
+  },
+  "補足": ["group_key の値が同じ局面は学習・選抜・holdout の同じ集合に入る（#435）"]
+}
+*/
+struct PositionEntry {
+    std::uint64_t position_id{0}; // 局面の一意な ID（#435）
+    std::uint64_t group_key{0};   // 同じ値の局面は同じ集合へ入る（#435）
+};
+
+/*
+{
+  "責務": { "split_holdout_positions": "局面を学習・選抜・最終 holdout に分ける。同じグループの局面は同じ集合に入れ、グループの割当は split_holdout と同じ規則（局面 ID や group_key のハッシュ、同じ比率、#435）で決める" },
+  "処理": [
+    "局面 ID が重複しないことを確かめる",
+    "group_key の重複を除き、split_holdout で各グループを3集合のいずれかへ割り当てる（比率の検査もこの中で行う）",
+    "各局面を、自分の group_key が割り当てられた集合へ入れる",
+    "各集合の局面 ID を昇順に整える"
+  ],
+  "引数": {
+    "positions": "分ける局面。空でもよい",
+    "ratios": "学習・選抜・holdout の比率（既定は暫定、#435）",
+    "seed": "分割の乱数種"
+  },
+  "戻り値": { "split": "局面 ID を入れた互いに素な3集合。全局面を含む" },
+  "エラー": { "std::invalid_argument": "比率が不正、または局面 ID が重複する" },
+  "副作用": { "なし": "入力は変更しない" },
+  "補足": ["group_key を局面 ID と同じ値にすると局面単位の分離になる。対局相手単位で分けたい時は相手の ID を group_key にする（#435）"]
+}
+*/
+[[nodiscard]] HoldoutSplit split_holdout_positions(std::span<const PositionEntry> positions,
+                                                   const HoldoutRatios& ratios, std::uint64_t seed);
+
 } // namespace kadoka::shogi::m2cts
