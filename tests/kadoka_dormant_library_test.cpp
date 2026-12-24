@@ -168,6 +168,62 @@ void test_learning() {
 
 /*
 {
+  "責務": { "test_default_config_learns": "既定の設定（学習率 0.01・epochs 5）でも、新世代の学習で誤差が減ることを検証する（#557）" },
+  "処理": [
+    "既定の設定で、線形の教師を持つ例を1世代ぶん学習する",
+    "学習前より学習後の平均二乗誤差が小さいことを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_default_config_learns() {
+    DormantConfig config;
+    config.dimension = 2;
+    DormantLibrary library(config);
+    const std::vector<Sample> data = make_samples(200, 1, 1.0);
+    library.begin_generation(1, 2);
+    const double before = library.mse(data);
+    library.train_generation(data);
+    const double after = library.mse(data);
+    check(after < before, "既定の設定で誤差が減らない");
+}
+
+/*
+{
+  "責務": { "test_ablation_config": "除去実験の設定が、対象の手法だけを外し、検証を通ることを検証する（#557）" },
+  "処理": [
+    "kFull は既定の設定と同じになる",
+    "kNoReplay は再生バッチだけを 0 にする",
+    "kNoDistill は蒸留の重みだけを 0 にする",
+    "除去実験の設定で DormantLibrary を作れる"
+  ],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_ablation_config() {
+    const DormantConfig base;
+    const DormantConfig full = kadoka::dormant::apply_ablation(base, kadoka::dormant::Ablation::kFull);
+    check(full.replay_batch_size == base.replay_batch_size && full.distill_weight == base.distill_weight,
+          "kFull が設定を変えた");
+
+    const DormantConfig no_replay = kadoka::dormant::apply_ablation(base, kadoka::dormant::Ablation::kNoReplay);
+    check(no_replay.replay_batch_size == 0, "kNoReplay が再生バッチを 0 にしない");
+    check(no_replay.distill_weight == base.distill_weight, "kNoReplay が蒸留の重みを変えた");
+
+    const DormantConfig no_distill = kadoka::dormant::apply_ablation(base, kadoka::dormant::Ablation::kNoDistill);
+    check(no_distill.distill_weight == 0.0, "kNoDistill が蒸留の重みを 0 にしない");
+    check(no_distill.replay_batch_size == base.replay_batch_size, "kNoDistill が再生バッチを変えた");
+
+    // 除去実験の設定は検証を通り、そのまま学習器を作れること（#557）
+    DormantLibrary library_no_replay(no_replay);
+    DormantLibrary library_no_distill(no_distill);
+    check(library_no_replay.weights().size() == base.dimension + 1, "除去実験の学習器の重み数が違う");
+}
+
+/*
+{
   "責務": { "test_isolation": "凍結した世代の所有重みが、以後の学習で変わらないことを検証する" },
   "処理": [
     "世代1が重み2つを所有し、凍結する",
@@ -319,6 +375,8 @@ int main() {
         test_reservoir();
         test_config_validation();
         test_learning();
+        test_default_config_learns();
+        test_ablation_config();
         test_isolation();
         test_distillation_reduces_forgetting();
         test_invalid_usage();

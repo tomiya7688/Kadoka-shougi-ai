@@ -285,4 +285,40 @@ class DormantLibrary {
 */
 [[nodiscard]] double forgetting_amount(double before_mse, double after_mse);
 
+/*
+{
+  "責務": { "Ablation": "固有手法を1つ外した除去実験の種類を表す（#557 の固有手法除去ablation）" },
+  "値": {
+    "kFull": "全部の手法を使う（既定）",
+    "kNoReplay": "再生を使わない（replay_batch_size を 0 にする）",
+    "kNoDistill": "蒸留を使わない（distill_weight を 0 にする）"
+  },
+  "補足": ["parameter isolation の除去は、凍結の扱いを決める仕様が未定のため含めない（仕様不足、#557）"]
+}
+*/
+enum class Ablation {
+    kFull,
+    kNoReplay,
+    kNoDistill,
+};
+
+/*
+{
+  "責務": { "apply_ablation": "既定の設定から、指定した除去実験の設定を作る" },
+  "処理": [
+    "kFull なら設定をそのまま返す",
+    "kNoReplay なら再生バッチを 0 にし、他の設定は変えない",
+    "kNoDistill なら蒸留の重みを 0 にし、他の設定は変えない"
+  ],
+  "引数": {
+    "base": "除去前の設定",
+    "ablation": "除去する手法の種類"
+  },
+  "戻り値": { "config": "除去実験に使う設定。DormantLibrary の検証を通る" },
+  "副作用": { "状態": "なし" },
+  "補足": ["同じ base と同じ入力順で学習すれば、除去した手法だけが異なる比較になる"]
+}
+*/
+[[nodiscard]] DormantConfig apply_ablation(const DormantConfig& base, Ablation ablation);
+
 } // namespace kadoka::dormant

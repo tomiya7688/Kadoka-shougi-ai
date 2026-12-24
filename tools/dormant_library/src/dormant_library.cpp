@@ -292,4 +292,21 @@ double forgetting_amount(double before_mse, double after_mse) {
     return after_mse - before_mse;
 }
 
+DormantConfig apply_ablation(const DormantConfig& base, Ablation ablation) {
+    DormantConfig config = base;
+    switch (ablation) {
+    case Ablation::kFull:
+        break;
+    case Ablation::kNoReplay:
+        // 再生バッチを 0 にすると、新例だけで更新する（#557）
+        config.replay_batch_size = 0;
+        break;
+    case Ablation::kNoDistill:
+        // 蒸留の重みを 0 にすると、蒸留項が勾配に入らない（#557）
+        config.distill_weight = 0.0;
+        break;
+    }
+    return config;
+}
+
 } // namespace kadoka::dormant
