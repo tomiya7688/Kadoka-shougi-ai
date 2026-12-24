@@ -2,7 +2,7 @@
 
 - 目的: 既存のDatasetサンプルの局面を複数のAI backendで評価し、元レコードを保持したままRelabelRecordとして返す機能を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-24
 
 ## 目的と利用
 
@@ -46,3 +46,22 @@ RelabelRecordは以下をまとめて返します。
 ## 単一sampleの完了確認
 
 kadoka_relabeler_testは異なる2個のAI出力、元ラベルとprovenanceの保持、途中AI失敗後の継続、重複個体と不足・未設定入力の拒否を検査します。
+
+## 完了条件の対応
+
+- relabel API: `evaluate_relabel_sample`（tools/relabeler/include/kadoka/relabel/relabeler.hpp）
+- 2つ以上のAIで再評価: evaluatorが2個以上の場合だけ受け付け、1個でも失敗しても残りの結果を保持する
+- provenance保存: 評価前のsource、各個体のmodel version・config hash・rating（任意）、要求SearchLimitsを `RelabelRecord` に残す
+- tests: kadoka_relabeler_test（上記の検査項目）
+
+## 既定値と退けた案
+
+仕様が未定だった値は次のとおり定めます。
+
+- 探索制限 `SearchLimits`: 既定は全項目 `nullopt`（時間・ノード・深さの制限なし）。呼び出し側が必ず指定する前提のため、既定で固定の制限を入れると評価条件が暗黙になり再現性を損なうので退けました。固定の既定時間（例 1秒）は、評価条件が暗黙になるため退けました。
+- rating snapshot: 既定は `nullopt`（未評価）。評価時点のratingを持たない個体を偽の値で埋めないためです。0や仮のratingで埋める案は、比較時に誤った値として使われうるので退けました。
+- 決定時間 `decision_time`: 既定は0。backend未実行時の値であり、実行時間は成功した評価の値だけを有効とします。
+- 元サンプルの置換: 行わない。上書き案は元ラベルを失うため退けました。追記のみとします。
+- 失敗した個体: 結果を捨てず `failed` で残す。全体を失敗させる案は、他AIの結果を失うため退けました。
+
+この文書の追加は、既存実装の既定値を明文化するもので、コードの挙動は変更していません。
