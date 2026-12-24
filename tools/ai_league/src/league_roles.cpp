@@ -444,4 +444,59 @@ std::vector<OpponentPriority> plan_opponents(const LeagueRoleTable& roles, const
     return rank_opponents(matrix, focal, candidate_opponents(roles, focal));
 }
 
+/* {
+  "責務": {"promote_main": "候補を新しいMainへ昇格し、既存のMainを historical へ降格する。公式昇格判定は呼び出し側で済ませる"},
+  "引数": {"table": "更新する役割表（失敗時は変更されない）", "registry": "登録済み個体のRegistry", "candidate": "新しいMainにする個体ID"},
+  "処理": ["候補が既にMainなら何もしない", "既存のMainがあれば historical に変更する", "候補を main に割り当てる", "全処理を複製表で行い成功時だけ反映する"],
+  "戻り値": "なし",
+  "エラー": {"std::invalid_argument": "候補が未登録"}
+} */
+void promote_main(LeagueRoleTable& table, const best::ParticipantRegistry& registry,
+                  const best::ParticipantId& candidate) {
+    const std::optional<best::ParticipantId> current_main = table.main();
+    if (current_main.has_value() && *current_main == candidate)
+        return;
+    // 途中で例外が出ても元の表を壊さないよう、複製表で順に割り当てる。
+    LeagueRoleTable updated = table;
+    if (current_main.has_value())
+        updated.assign(registry, *current_main, LeagueRole::historical);
+    updated.assign(registry, candidate, LeagueRole::main);
+    table = std::move(updated);
+}
+
+/* {
+  "責務": {"specialist_kind_name": "SpecialistKindを保存形式の英小文字名へ変換する"},
+  "引数": {"kind": "変換する局面種別"},
+  "戻り値": "opening / endgame / defense / aggressionのいずれか"
+} */
+std::string_view specialist_kind_name(SpecialistKind kind) noexcept {
+    switch (kind) {
+    case SpecialistKind::opening:
+        return "opening";
+    case SpecialistKind::endgame:
+        return "endgame";
+    case SpecialistKind::defense:
+        return "defense";
+    case SpecialistKind::aggression:
+        return "aggression";
+    }
+    return "invalid";
+}
+
+/* {
+  "責務": {"parse_specialist_kind": "保存形式の名前をSpecialistKindへ変換する"},
+  "引数": {"name": "specialist_kind_nameと同じ名前"},
+  "戻り値": "対応する局面種別",
+  "エラー": {"std::invalid_argument": "未知の名前"}
+} */
+SpecialistKind parse_specialist_kind(std::string_view name) {
+    constexpr std::array<SpecialistKind, 4> kinds{SpecialistKind::opening, SpecialistKind::endgame,
+                                                  SpecialistKind::defense, SpecialistKind::aggression};
+    for (const SpecialistKind kind : kinds) {
+        if (specialist_kind_name(kind) == name)
+            return kind;
+    }
+    throw std::invalid_argument("unknown specialist kind name");
+}
+
 } /* namespace kadoka::league */

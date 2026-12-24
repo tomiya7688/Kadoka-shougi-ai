@@ -108,6 +108,48 @@ void test_role_table() {
 }
 
 /* {
+  "責務": {"test_main_promotion": "昇格で旧Mainがhistoricalへ降格し、未登録の候補では表が変わらないことを検証する"}
+} */
+void test_main_promotion() {
+    using kadoka::league::LeagueRole;
+    using kadoka::league::LeagueRoleTable;
+    const kadoka::best::ParticipantRegistry registry = make_registry();
+    const std::vector<kadoka::best::ParticipantId> ids = ids_of(registry);
+
+    LeagueRoleTable table;
+    table.assign(registry, ids[0], LeagueRole::main);
+    table.assign(registry, ids[1], LeagueRole::main_exploiter);
+
+    kadoka::league::promote_main(table, registry, ids[1]);
+    expect(table.main().has_value() && *table.main() == ids[1], "promoted candidate must become main");
+    expect(table.role_of(ids[0]) == LeagueRole::historical, "old main must be demoted to historical");
+
+    kadoka::league::promote_main(table, registry, ids[1]);
+    expect(table.main().has_value() && *table.main() == ids[1], "promoting the current main must be a no-op");
+
+    kadoka::best::ParticipantId unknown = ids[0];
+    unknown.value = "sha256:" + std::string(64, 'e');
+    const LeagueRoleTable before = table;
+    expect_throws<std::invalid_argument>([&] { kadoka::league::promote_main(table, registry, unknown); },
+                                         "unregistered candidate must be rejected");
+    expect(table.roles() == before.roles(), "a rejected promotion must leave the table unchanged");
+}
+
+/* {
+  "責務": {"test_specialist_kinds": "局面種別の名前の往復変換と未知名の拒否を検証する"}
+} */
+void test_specialist_kinds() {
+    using kadoka::league::SpecialistKind;
+    for (const SpecialistKind kind :
+         {SpecialistKind::opening, SpecialistKind::endgame, SpecialistKind::defense, SpecialistKind::aggression}) {
+        expect(kadoka::league::parse_specialist_kind(kadoka::league::specialist_kind_name(kind)) == kind,
+               "specialist kind name must round-trip");
+    }
+    expect_throws<std::invalid_argument>([] { (void)kadoka::league::parse_specialist_kind("tactics"); },
+                                         "unknown specialist kind must be rejected");
+}
+
+/* {
   "責務": {"test_matchup_matrix": "成績の加算、視点の反転、事前分布による勝率推定を検証する"}
 } */
 void test_matchup_matrix() {
@@ -279,6 +321,8 @@ void test_history_matrix() {
 int main() {
     test_role_names();
     test_role_table();
+    test_main_promotion();
+    test_specialist_kinds();
     test_matchup_matrix();
     test_candidates_by_role();
     test_pfsp_order();

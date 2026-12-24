@@ -90,6 +90,38 @@ class LeagueRoleTable {
                                                        std::string_view serialized);
 
 /* {
+  "責務": {"promote_main": "候補を新しいMainへ昇格し、既存のMainを historical へ降格する。公式昇格判定は呼び出し側で済ませる"},
+  "引数": {"table": "更新する役割表（失敗時は変更されない）", "registry": "登録済み個体のRegistry", "candidate": "新しいMainにする個体ID"},
+  "処理": ["候補が既にMainなら何もしない", "既存のMainがあれば historical に変更する", "候補を main に割り当てる", "全処理を複製表で行い成功時だけ反映する"],
+  "戻り値": "なし",
+  "エラー": {"std::invalid_argument": "候補が未登録"},
+  "補足": {"依存": "公式モデル昇格ゲート（CHAMPION_GATE）の合格判定は未実装。その決定を受けて本関数を呼ぶ"}
+} */
+void promote_main(LeagueRoleTable& table, const best::ParticipantRegistry& registry,
+                  const best::ParticipantId& candidate);
+
+/* {
+  "責務": {"SpecialistKind": "Specialist Exploiterが狙う局面種別を表す。既定は序盤・終盤・防御・攻撃の4種"},
+  "補足": {"opening": "序盤", "endgame": "終盤", "defense": "防御", "aggression": "攻撃", "未実装": "局面種別の分類（局面種別Issue）が無いため、対局相手の絞り込みには使っていない"}
+} */
+enum class SpecialistKind { opening, endgame, defense, aggression };
+
+/* {
+  "責務": {"specialist_kind_name": "SpecialistKindを保存形式の英小文字名へ変換する"},
+  "引数": {"kind": "変換する局面種別"},
+  "戻り値": "opening / endgame / defense / aggressionのいずれか"
+} */
+[[nodiscard]] std::string_view specialist_kind_name(SpecialistKind kind) noexcept;
+
+/* {
+  "責務": {"parse_specialist_kind": "保存形式の名前をSpecialistKindへ変換する"},
+  "引数": {"name": "specialist_kind_nameと同じ名前"},
+  "戻り値": "対応する局面種別",
+  "エラー": {"std::invalid_argument": "未知の名前"}
+} */
+[[nodiscard]] SpecialistKind parse_specialist_kind(std::string_view name);
+
+/* {
   "責務": {"MatchupRecord": "視点の参加者から見た2個体の対局成績を表す"},
   "フィールド": {"wins": "視点の参加者の勝ち数", "losses": "視点の参加者の負け数", "draws": "引分け数"}
 } */

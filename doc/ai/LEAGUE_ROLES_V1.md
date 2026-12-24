@@ -1,8 +1,8 @@
 # AIリーグ League Roles v1
 
 - 目的: AI Pool の参加者に Main、Main Exploiter、League Exploiter、Historical、Specialist Exploiter の役割を割り当て、役割ごとの対局相手を対局結果から選ぶ方式を定めます。
-- 状態: 一部実装（v1、テスト付き、CMake に登録済み）。Main の昇格、Historical の凍結、局面種別による Specialist の絞り込みは未実装です。
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（v1、テスト付き、CMake に登録済み）。Main の昇格関数と局面種別の名前は実装済みです。Historical の凍結、局面種別による Specialist の絞り込み、昇格判定の接続は未実装です。
+- 最終確認日: 2026-12-24
 - 関連: [AIリーグ対局 Scheduler v1](LEAGUE_MATCH_SCHEDULER_V1.md)、[AIリーグ Rating Store v1](LEAGUE_RATING_STORE_V1.md)、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、Issue #234（親 #205）
 
 ## 要約
@@ -14,6 +14,7 @@
 - 解決する問題: AlphaStar 型の league training では、Main が多様な相手と対局し、Exploiter が Main や Pool の弱点を狙うことで、単純な Elo だけでは見えない弱点を見つけます。Issue #234 の「役割を AI Pool へ導入する」「苦手な相手を優先して対局させる」「matchup matrix を保持する」を、Registry と Rating Store の上に作ります。
 - 対象: 役割の定義と割当、役割表の保存、対局成績表の更新・保存・再構成、役割に従う相手候補、PFSP重みによる優先順。
 - 対象外: 学習の実行、対局の実行、Main の昇格判定（公式モデル昇格ゲート）、Historical の checkpoint 凍結、局面種別の分類、Scheduler への組込み。
+- 実装済みの独立部分: Main 昇格の表操作（`promote_main()`）と局面種別の名前（`SpecialistKind`）。昇格の合否は含まず、呼び出し側が決めます。
 
 ## 役割
 
@@ -66,12 +67,28 @@ weight = (1 - p)^2
 - `LeagueRoleTable`（`assign()`、`role_of()`、`main()`、`roles()`）と `serialize_league_roles()` / `deserialize_league_roles()`
 - `MatchupMatrix`（`record_result()`、`record()`、`win_probability()`、`entries()`）、`matchup_matrix_from_history()`、`serialize_matchup_matrix()` / `deserialize_matchup_matrix()`
 - `pfsp_weight()`、`candidate_opponents()`、`rank_opponents()`、`plan_opponents()`
+- `promote_main()`（既存 Main を `historical` へ降格し、候補を `main` にする。失敗時は表を変えない）
+- `SpecialistKind`（`opening` / `endgame` / `defense` / `aggression`）、`specialist_kind_name()`、`parse_specialist_kind()`
 
 CMake の `kadoka_shogi_league_roles` と、テスト `kadoka_league_roles_test` が対応します。
 
+## 既定値と退けた案
+
+Issue #234 の完了条件は仕様が足りない値を含むため、次の既定値を決めました。
+
+| 項目 | 既定値 | 理由 | 退けた案 |
+| ---- | ------ | ---- | -------- |
+| 勝率の事前分布 | 1勝1敗（`+1` / `+2`） | 0局の組を有利にも不利にも見積もらない。Laplace 推定と同じ | 事前分布なし（0局で0除算または極端な値になる）。Elo 差からの初期値（Rating 依存が増える） |
+| PFSP 重み | `(1 - p)^2`（hard） | 負け越す相手を強く優先する AlphaStar の hard 型に合わせる | 線形 `1 - p`（優先の差が小さい）。`p(1-p)`（五分の相手を優先し、弱点を探せない） |
+| 同重みの順序 | ID の辞書順 | 乱数を使わず、同じ入力から同じ順にする | 乱数で選ぶ（再現性が落ちる） |
+| Main は同時に1個体 | 制約として拒否 | Kadoka Best 候補を一つに保つ | 複数 Main を許す（昇格判定の対象が曖昧になる） |
+| 局面種別 | opening / endgame / defense / aggression の4種 | Issue 本文の例示をそのまま採る。増減は `SpecialistKind` の追加で行う | 自由文字列（保存形式の検証が効かない） |
+
+仮の値はありません。Specialist Exploiter の絞り込みは局面種別の分類 Issue に依存するため、今は Main のみを相手とします。
+
 ## 未実装（依存先）
 
-- Main の昇格と旧 Main の `historical` への変更: 公式モデル昇格ゲート（CHAMPION_GATE）の決定を受けて呼び出す処理が必要です。
+- Main の昇格判定の接続: `promote_main()` は表の操作だけを行います。公式モデル昇格ゲート（CHAMPION_GATE）の合格判定を受けて呼び出す処理が必要です。
 - Historical の frozen checkpoint の生成と参照: checkpoint 管理（CHECKPOINT_MANAGER）が必要です。
 - Specialist Exploiter の局面種別による絞り込み: 局面種別の分類（specialty）が必要です。
 - Scheduler への組込み: 対局カードを `plan_opponents()` の結果から作る処理は、LEAGUE_MATCH_SCHEDULER_V1 の拡張として別に扱います。
