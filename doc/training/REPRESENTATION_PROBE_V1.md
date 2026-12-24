@@ -1,14 +1,14 @@
 # 内部表現の診断（Mechanistic Probing / Representation Diagnostics）（v1）
 
 - 目的: モデルの内部表現に、駒の位置・玉の安全度・機動力などの性質が線形に読み取れるかを診断する純粋部分の仕様を定めます。Issue #289 の中核です。
-- 状態: 一部実装（線形プローブの評価と診断結果の検査を、テスト付きで CMake に登録済み）。NN の内部表現の取得、学習、Core への接続は未実装（依存: 学習基盤 / Core。#289）。
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（線形プローブの評価・診断結果の検査・学習と評価を分けた汎化の診断（保留出し・交差検証）を、テスト付きで CMake に登録済み）。NN の内部表現の取得、性質の正解ラベルの生成、Core への接続は未実装（依存: 学習基盤 / Core。#289）。
+- 最終確認日: 2026-12-24
 
 > **この文書は日本語正本（canonical document）です。**
 
 ## 要約
 
-内部表現から性質を線形に読み出せるか（線形プローブ）を、最小二乗の重みと、学習データ上の決定係数・正答率で測ります。結果は、モデルの正しさの証明ではなく、世代比較・negative transfer・feature collapse の診断に使う値として扱います。今回実装したのは純粋部分だけで、内部表現の取得と学習は後続です。
+内部表現から性質を線形に読み出せるか（線形プローブ）を、最小二乗の重みと、学習データ上の決定係数・正答率で測ります。結果は、モデルの正しさの証明ではなく、世代比較・negative transfer・feature collapse の診断に使う値として扱います。学習に含めないデータ（保留出し）や交差検証で測ると、学習データ上の値より汎化の度合いが分かります。今回実装したのは純粋部分だけで、内部表現の取得と学習は後続です。
 
 ## 範囲
 
@@ -19,11 +19,12 @@
 | NN の内部表現（Raw / Integrated）の取得 | 未実装（依存: 学習基盤。#289） |
 | 性質（機動力・玉の安全度・駒損など）の正解ラベルの生成   | 未実装（依存: Core。#289） |
 | Core への接続と局面単位の診断の実行          | 未実装（依存: Core。#289） |
-| 学習と評価を分けた汎化の診断（交差検証・別局面での評価）  | 未実装（後続。#289）       |
+| 学習と評価を分けた汎化の診断（保留出し・交差検証）     | 実装済み（分け方は呼び出し側。#289） |
+| 別局面・別対局単位での分け方（漏れの防止）      | 未実装（仕様不足。#289）       |
 
 ## 構成
 
-- `kadoka::representation_probe`（`tools/representation_probe/`）: `ProbeSample`・`ProbeResult`・`evaluate_linear_probe`・`verify_probe_result`。
+- `kadoka::representation_probe`（`tools/representation_probe/`）: `ProbeSample`・`ProbeResult`・`ProbeScore`・`CrossValidationResult`・`evaluate_linear_probe`・`verify_probe_result`・`evaluate_held_out_probe`・`cross_validate_linear_probe`・`assign_fold_ids`。
 - `kadoka::minimax_regret::solve_linear_system`（`tools/minimax_regret/include/kadoka/minimax_regret/linear_solver.hpp`）: 連立一次方程式の解法。#374 の RegretPredictor が使っていた部分を共通部品へ移し、両者で共用します（重複させない）。
 - CMake: `kadoka_shogi_representation_probe`（依存は `kadoka_shogi_minimax_regret` のみ。Core には依存しない）と、テスト `kadoka_representation_probe_test`。
 
@@ -35,10 +36,14 @@
    - 決定係数 `R² = 1 - (残差平方和 / 偏差平方和)`。
    - 正答率。予測値と正解をそれぞれ四捨五入した値が一致した件数の割合（0 以上 1 以下）。
 4. 正解の分散が 0（全件同じ正解）の場合は、決定係数を定義できないため、予測が正解と一致すれば 1、そうでなければ 0 とします。
+5. 保留出し（`evaluate_held_out_probe`）: 学習データだけで重みを求め、学習に含めない評価データで決定係数と正答率を測ります。決定係数の分母は評価データ自身の平均です。
+6. 交差検証（`cross_validate_linear_probe`）: 件数の順に `i % fold_count` で分割番号を割り当て（`assign_fold_ids`、乱数は使いません）、分割ごとに保留出しを行い、決定係数と正答率の平均を返します。分割数は 2 以上で件数以下とします。
 
 ## 検査
 
 - `evaluate_linear_probe` は、件数 0・特徴の数 0・特徴の数の不一致・非有限値を `invalid_argument` で拒否します。特徴が共線などで正規方程式が特異なときは `runtime_error` を投げます（件数が特徴の数に対して不足する場合も含む）。
+- `evaluate_held_out_probe` は、評価データの件数 0・特徴の数の不一致・非有限値を `invalid_argument` で拒否します（学習データの特異より先に検査します）。
+- `cross_validate_linear_probe` は、分割数が 2 未満または件数超過のとき `invalid_argument` で拒否します。
 - `verify_probe_result` は、予測値の件数が入力の件数と一致すること、重み・予測値・決定係数が有限であること、正答率が 0 以上 1 以下であることを確かめます。
 
 ## 規則
@@ -50,5 +55,5 @@
 
 - NN の内部表現の取得（Raw / Integrated）と、学習基盤との接続。
 - 性質の正解ラベルの生成（Core 由来の機動力・玉の安全度・駒損など）。
-- 学習と評価を分けた汎化の診断（現状は学習データ上の値のみ）。
+- 別局面・別対局単位で分けて漏れを防ぐ規則（現状は呼び出し側が分け方を決める。仕様不足。#289）。
 - #273 の hypernetwork の成果は main に存在しないため、この作業では参照していません。

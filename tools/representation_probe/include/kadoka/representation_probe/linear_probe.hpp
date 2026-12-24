@@ -94,4 +94,112 @@ struct ProbeResult {
 } */
 void verify_probe_result(const ProbeResult& result, std::size_t sample_count);
 
+/* {
+  "責務": {
+    "ProbeScore": "1つの評価データ上の決定係数と正答率を保持する"
+  },
+  "フィールド": {
+    "r_squared": "決定係数（評価データ上。1 が完全な一致）",
+    "accuracy": "正答率（0 以上 1 以下）"
+  }
+} */
+struct ProbeScore {
+    double r_squared = 0.0;
+    double accuracy = 0.0;
+};
+
+/* {
+  "責務": {
+    "CrossValidationResult": "交差検証の各分割の評価と、その平均を保持する"
+  },
+  "フィールド": {
+    "folds": "分割ごとの評価（分割の番号順）",
+    "mean_r_squared": "分割ごとの決定係数の平均",
+    "mean_accuracy": "分割ごとの正答率の平均"
+  }
+} */
+struct CrossValidationResult {
+    std::vector<ProbeScore> folds;
+    double mean_r_squared = 0.0;
+    double mean_accuracy = 0.0;
+};
+
+/* {
+  "責務": {
+    "evaluate_held_out_probe": "学習データだけで重みを求め、別の評価データ上で決定係数と正答率を測る（汎化の診断）"
+  },
+  "処理": [
+    "学習データで evaluate_linear_probe により重みを求める",
+    "評価データの各件を、その重みで予測して決定係数と正答率を測る"
+  ],
+  "引数": {
+    "train": "重みを求めるための学習データ",
+    "test": "評価に使う、学習に含めなかったデータ"
+  },
+  "戻り値": {
+    "result": "重み・評価データ上の予測値・決定係数・正答率（予測値は評価データの件数と同じ）"
+  },
+  "副作用": [],
+  "エラー": [
+    "評価データの件数0・特徴の数の不一致・非有限値は invalid_argument。学習データが特異なときは runtime_error"
+  ],
+  "補足": [
+    "評価データの決定係数は評価データ自身の平均を基準にする（学習データの平均は使わない）",
+    "評価データの正解が全件同じ場合の決定係数は、evaluate_linear_probe と同じ規則に従う",
+    "同じ対局や同じ局面由来のデータを学習と評価に分けると漏れが生じるため、分け方は呼び出し側が決める（#289）"
+  ]
+} */
+[[nodiscard]] ProbeResult evaluate_held_out_probe(std::span<const ProbeSample> train,
+                                                  std::span<const ProbeSample> test);
+
+/* {
+  "責務": {
+    "cross_validate_linear_probe": "データを fold_count 個の分割に分け、各分割を評価データとして汎化の決定係数と正答率を測り、平均を返す"
+  },
+  "処理": [
+    "件数と分割数（2以上、件数以下）を検証する",
+    "各件の分割番号を assign_fold_ids で決める（件数の順に 0, 1, ... と循環させる）",
+    "分割ごとに、その分割以外を学習、その分割を評価として evaluate_held_out_probe を呼ぶ",
+    "分割ごとの決定係数と正答率の平均を求める"
+  ],
+  "引数": {
+    "samples": "診断データの列",
+    "fold_count": "分割の数（2 以上で件数以下）"
+  },
+  "戻り値": {
+    "result": "分割ごとの評価と、その平均"
+  },
+  "副作用": [],
+  "エラー": [
+    "件数0・分割数が2未満または件数超過・特徴の数の不一致・非有限値は invalid_argument。いずれかの分割の学習データが特異なときは runtime_error"
+  ],
+  "補足": [
+    "分割は件数の順に循環させる決定的な割り当てで、乱数は使わない",
+    "件数の順に並んだデータで偏りがある場合は、呼び出し側が並べ替えてから渡す"
+  ]
+} */
+[[nodiscard]] CrossValidationResult cross_validate_linear_probe(std::span<const ProbeSample> samples,
+                                                                std::size_t fold_count);
+
+/* {
+  "責務": {
+    "assign_fold_ids": "各件の分割番号（0 から fold_count - 1 の循環）を返す"
+  },
+  "処理": [
+    "件数の番号 i に対して i を fold_count で割った余りを分割番号とする"
+  ],
+  "引数": {
+    "sample_count": "件数",
+    "fold_count": "分割の数（1 以上）"
+  },
+  "戻り値": {
+    "fold_ids": "各件の分割番号（入力と同じ順）"
+  },
+  "副作用": [],
+  "エラー": [
+    "分割数が0なら invalid_argument"
+  ]
+} */
+[[nodiscard]] std::vector<std::size_t> assign_fold_ids(std::size_t sample_count, std::size_t fold_count);
+
 } // namespace kadoka::representation_probe

@@ -11,6 +11,7 @@
 
 namespace {
 
+using kadoka::representation_probe::evaluate_held_out_probe;
 using kadoka::representation_probe::evaluate_linear_probe;
 using kadoka::representation_probe::ProbeResult;
 using kadoka::representation_probe::ProbeSample;
@@ -237,6 +238,83 @@ void check_verify_result() {
             "accuracy above 1 must be rejected");
 }
 
+/* {
+  "責務": {
+    "check_held_out_probe": "学習に含めないデータへの汎化の決定係数と正答率を検証する"
+  },
+  "処理": [
+    "線形の目標を学習し、学習に含めない件で完全に当たることを確かめる",
+    "学習の外れた予測では正答率と決定係数が下がることを確かめる",
+    "評価データの件数0・特徴の数の不一致を拒否することを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検証に失敗したら runtime_error"
+  ]
+} */
+void check_held_out_probe() {
+    const std::vector<ProbeSample> train = {{{0.0}, 1.0}, {{1.0}, 3.0}, {{2.0}, 5.0}, {{3.0}, 7.0}, {{4.0}, 9.0}};
+    const std::vector<ProbeSample> good_test = {{{5.0}, 11.0}, {{6.0}, 13.0}};
+    const ProbeResult exact = evaluate_held_out_probe(train, good_test);
+    require(near(exact.r_squared, 1.0), "held-out fit on a linear target must have r_squared 1");
+    require(near(exact.accuracy, 1.0), "held-out fit on a linear target must have accuracy 1");
+    require(exact.predictions.size() == good_test.size(), "held-out predictions must match the test count");
+
+    // 学習の直線から外れた評価データは、正答率と決定係数が下がる。
+    const std::vector<ProbeSample> bad_test = {{{4.0}, 0.0}, {{5.0}, 0.0}};
+    const ProbeResult off = evaluate_held_out_probe(train, bad_test);
+    require(near(off.accuracy, 0.0), "wrong held-out labels must have accuracy 0");
+    require(near(off.r_squared, 0.0), "constant wrong held-out labels must have r_squared 0");
+
+    const std::vector<ProbeSample> empty;
+    require(expect_invalid([&] { static_cast<void>(evaluate_held_out_probe(train, empty)); }),
+            "empty held-out data must be rejected");
+    const std::vector<ProbeSample> wide_test = {{{1.0, 2.0}, 3.0}};
+    require(expect_invalid([&] { static_cast<void>(evaluate_held_out_probe(train, wide_test)); }),
+            "held-out feature count mismatch must be rejected");
+}
+
+/* {
+  "責務": {
+    "check_cross_validation": "分割の番号の割り当てと、交差検証の平均・分割数の拒否を検証する"
+  },
+  "処理": [
+    "件数と分割数から循環する分割番号を確かめる",
+    "線形の目標では、すべての分割で決定係数と正答率が1になることを確かめる",
+    "分割数が2未満・件数超過・0を拒否することを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "検証に失敗したら runtime_error"
+  ]
+} */
+void check_cross_validation() {
+    const std::vector<std::size_t> ids = kadoka::representation_probe::assign_fold_ids(5, 2);
+    require(ids == std::vector<std::size_t>({0, 1, 0, 1, 0}), "fold ids must cycle in sample order");
+
+    std::vector<ProbeSample> samples;
+    for (int i = 0; i < 6; ++i)
+        samples.push_back({{static_cast<double>(i)}, 2.0 * i + 1.0});
+    const kadoka::representation_probe::CrossValidationResult cv =
+        kadoka::representation_probe::cross_validate_linear_probe(samples, 3);
+    require(cv.folds.size() == 3, "cross validation must return one score per fold");
+    require(near(cv.mean_r_squared, 1.0), "linear target must have mean r_squared 1");
+    require(near(cv.mean_accuracy, 1.0), "linear target must have mean accuracy 1");
+
+    require(expect_invalid(
+                [&] { static_cast<void>(kadoka::representation_probe::cross_validate_linear_probe(samples, 1)); }),
+            "fold count below 2 must be rejected");
+    require(expect_invalid(
+                [&] { static_cast<void>(kadoka::representation_probe::cross_validate_linear_probe(samples, 7)); }),
+            "fold count above the sample count must be rejected");
+    require(expect_invalid([&] { static_cast<void>(kadoka::representation_probe::assign_fold_ids(5, 0)); }),
+            "zero folds must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -246,6 +324,8 @@ int main() {
         check_constant_label();
         check_rejections();
         check_verify_result();
+        check_held_out_probe();
+        check_cross_validation();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_representation_probe_test failed: " << error.what() << '\n';
         return EXIT_FAILURE;
