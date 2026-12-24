@@ -1180,13 +1180,13 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
 
-# { 責務: [kadoka_punishment_event: 崩壊と罰の出来事の共通スキーマ（種類・発生手数・局面の識別子・重大度・信頼度・根拠・由来）と、範囲・空の識別子・由来の欠落・重複の検査、種類ごとの絞り込み、決定的な直列化を提供する（局面からの検出・学習・Core への接続は未実装、#297）], 依存: [なし（独立）] }
+# { 責務: [kadoka_punishment_event: 崩壊と罰の出来事の共通スキーマ（種類・発生手数・局面の識別子・重大度・信頼度・根拠・由来）と、範囲・空の識別子・由来の欠落・反撃の時期・重複の検査、生の悪化量の重大度への写像、同じ対局内の重なりの判定、種類ごとの絞り込み、決定的な直列化を提供する（局面からの検出・学習・Core への接続は未実装、#297）], 依存: [なし（独立）] }
 add_library(kadoka_punishment_event tools/punishment_event/src/punishment_event.cpp)
 
 target_include_directories(kadoka_punishment_event PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/punishment_event/include)
 
 if(BUILD_TESTING)
-  # { 責務: [punishment_event_test: 重大度と信頼度と発生手数の境界、範囲外の値・種類、空の局面の識別子と由来、重複の拒否、種類ごとの絞り込みの順番、直列化の形式と順番に依らない一致、エスケープを検証する], 依存: [kadoka_punishment_event] }
+  # { 責務: [punishment_event_test: 重大度と信頼度と発生手数の境界、範囲外の値・種類、空の局面の識別子と由来、反撃の時期、重複の拒否、種類ごとの絞り込みの順番、任意項目の直列化、重大度の写像、重なりの判定、直列化の形式と順番に依らない一致、エスケープを検証する], 依存: [kadoka_punishment_event] }
   add_executable(punishment_event_test tests/punishment_event_test.cpp)
   target_link_libraries(punishment_event_test PRIVATE kadoka_punishment_event)
   add_test(NAME punishment_event_test COMMAND punishment_event_test)

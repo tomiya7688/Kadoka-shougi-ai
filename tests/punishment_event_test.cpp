@@ -10,7 +10,9 @@
 
 namespace {
 
+using kadoka::punishment::calibrate_severity;
 using kadoka::punishment::filter_by_kind;
+using kadoka::punishment::is_temporal_overlap;
 using kadoka::punishment::PunishmentEvent;
 using kadoka::punishment::PunishmentKind;
 using kadoka::punishment::validate_event;
@@ -341,7 +343,7 @@ void test_serialize_is_exact_and_order_independent() {
         R"([{"kind":"EvalDrop","observed_ply":3,"position_id":"pos-a","severity":0.5,"confidence":0.75,)"
         R"("evidence":"test","provenance":{"dataset_id":"dataset-1","game_id":"game-1","sample_id":"sample-1",)"
         R"("detector_id":"detector-eval-drop","detector_version":"1","evaluator_source":"eval-a",)"
-        R"("config_hash":"hash-1"}}])";
+        R"("config_hash":"hash-1"},"refutation_start_ply":null,"forced_loss_distance":null}])";
     expect(kadoka::punishment::serialize_events(one) == expected_single, "single event serialization must be exact");
 
     const auto other = make_event(PunishmentKind::MateThreat, 2, "pos-b", 1.0);
@@ -397,6 +399,117 @@ void test_serialize_rejects_invalid_list() {
 
 } // namespace
 
+/*
+{
+  "責務": {"test_optional_fields_are_validated": "反撃の開始手数が発生手数より前なら拒否し、等しいか後なら受理し、任意項目の省略を許すことを検証する"},
+  "処理": ["省略した場合を受理する", "発生手数と同じ値・後の値を受理する", "前の値を拒否する"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": {},
+  "補足": []
+}
+*/
+void test_optional_fields_are_validated() {
+    const auto omitted = make_event(PunishmentKind::EvalDrop, 5, "pos-a", 0.5);
+    validate_event(omitted);
+
+    auto same = omitted;
+    same.refutation_start_ply = 5;
+    same.forced_loss_distance = 0;
+    validate_event(same);
+
+    auto later = omitted;
+    later.refutation_start_ply = 7;
+    validate_event(later);
+
+    auto before = omitted;
+    before.refutation_start_ply = 4;
+    expect_invalid([&] { validate_event(before); }, "refutation before observed_ply must be rejected");
+}
+
+/*
+{
+  "責務": {"test_serialize_writes_optional_fields": "任意項目が無ければ null、あれば数値で直列化されることを検証する"},
+  "処理": ["省略時の文字列に null が出ることを確認する", "値を指定した時の数値の文字列を確認する"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": {},
+  "補足": []
+}
+*/
+void test_serialize_writes_optional_fields() {
+    auto event = make_event(PunishmentKind::ForcedLossEntry, 5, "pos-a", 0.5);
+    event.refutation_start_ply = 6;
+    event.forced_loss_distance = 3;
+    const std::vector<PunishmentEvent> one = {event};
+    const std::string text = kadoka::punishment::serialize_events(one);
+    expect(text.find(R"("config_hash":"hash-1"},"refutation_start_ply":6,"forced_loss_distance":3}])") !=
+               std::string::npos,
+           "set optional fields must be written as numbers");
+
+    const std::vector<PunishmentEvent> omitted = {make_event(PunishmentKind::EvalDrop, 5, "pos-a", 0.5)};
+    expect(kadoka::punishment::serialize_events(omitted).find(
+               R"("refutation_start_ply":null,"forced_loss_distance":null}])") != std::string::npos,
+           "omitted optional fields must be written as null");
+}
+
+/*
+{
+  "責務": {"test_calibrate_severity_is_monotone_and_bounded": "重大度の写像が境界値で正しく、単調で、[0, 1) に収まり、不正な入力を拒否することを検証する"},
+  "処理": ["0 と半値点の値を確認する", "悪化量が増えると値が増えることを確認する", "不正な入力を拒否する"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": {},
+  "補足": []
+}
+*/
+void test_calibrate_severity_is_monotone_and_bounded() {
+    expect(calibrate_severity(0.0, 2.0) == 0.0, "zero deterioration must give severity 0");
+    expect(calibrate_severity(2.0, 2.0) == 0.5, "deterioration equal to half_point must give 0.5");
+    double previous = -1.0;
+    for (const double d : {0.0, 0.5, 1.0, 10.0, 100.0, 1e9}) {
+        const double severity = calibrate_severity(d, 2.0);
+        expect(severity >= 0.0 && severity <= 1.0, "severity must stay within [0, 1]");
+        expect(severity > previous || (d == 0.0 && severity == 0.0), "severity must increase with deterioration");
+        previous = severity;
+    }
+    expect_invalid([&] { calibrate_severity(-0.1, 2.0); }, "negative deterioration must be rejected");
+    expect_invalid([&] { calibrate_severity(std::numeric_limits<double>::quiet_NaN(), 2.0); },
+                   "NaN deterioration must be rejected");
+    expect_invalid([&] { calibrate_severity(1.0, 0.0); }, "zero half_point must be rejected");
+    expect_invalid([&] { calibrate_severity(1.0, -1.0); }, "negative half_point must be rejected");
+    expect_invalid([&] { calibrate_severity(1.0, std::numeric_limits<double>::infinity()); },
+                   "infinite half_point must be rejected");
+}
+
+/*
+{
+  "責務": {"test_temporal_overlap_uses_game_and_window": "重なりの判定が対局と手数の窓で決まり、順番に依存しないことを検証する"},
+  "処理": ["同じ対局で窓以内なら重なるとみなす", "窓を超える、または別の対局なら重ならないとみなす", "引数の順番を入れ替えても結果が同じことを確認する"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": {},
+  "補足": []
+}
+*/
+void test_temporal_overlap_uses_game_and_window() {
+    const auto a = make_event(PunishmentKind::EvalDrop, 10, "pos-a", 0.5);
+    const auto near = make_event(PunishmentKind::MaterialLoss, 12, "pos-b", 0.5);
+    const auto far = make_event(PunishmentKind::MaterialLoss, 20, "pos-c", 0.5);
+    auto other_game = near;
+    other_game.provenance.game_id = "game-2";
+
+    expect(is_temporal_overlap(a, near, 2), "a gap equal to the window must overlap");
+    expect(is_temporal_overlap(near, a, 2), "overlap must be symmetric");
+    expect(!is_temporal_overlap(a, far, 2), "a gap larger than the window must not overlap");
+    expect(!is_temporal_overlap(a, other_game, 2), "different games must not overlap");
+    expect(is_temporal_overlap(a, a, 0), "the same ply must overlap even with window 0");
+}
+
 int main() {
     test_boundary_values_are_accepted();
     test_out_of_range_severity_is_rejected();
@@ -410,6 +523,10 @@ int main() {
     test_serialize_is_exact_and_order_independent();
     test_serialize_escapes_strings();
     test_serialize_rejects_invalid_list();
+    test_optional_fields_are_validated();
+    test_serialize_writes_optional_fields();
+    test_calibrate_severity_is_monotone_and_bounded();
+    test_temporal_overlap_uses_game_and_window();
     std::cout << "punishment_event_test passed\n";
     return 0;
 }

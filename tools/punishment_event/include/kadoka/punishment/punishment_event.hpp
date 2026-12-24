@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -66,10 +67,13 @@ struct Provenance {
     "severity": "重大度（有限、0以上1以下）。悪手確率ではなく観測された悪化の深刻度",
     "confidence": "信頼度（有限、0以上1以下）。検出の確からしさで、重大度とは別に持つ",
     "evidence": "根拠（検出に使った情報の説明文）",
-    "provenance": "由来情報（Provenance の全項目が空でないこと）"
+    "provenance": "由来情報（Provenance の全項目が空でないこと）",
+    "refutation_start_ply": "反撃の開始手数（任意）。指定する場合は observed_ply 以上",
+    "forced_loss_distance": "強制負けまでの手数（任意）。値域は未決のため、この版では制約しない"
   },
   "補足": [
     "重大度の値域は CollapseEvent（blame）と同じ [0, 1] とする",
+    "任意項目は末尾に置き、既存の初期化の順番を変えない",
     "局面からの検出・学習・Core への接続は未実装（依存: Core / 学習基盤、#297）"
   ]
 }
@@ -82,6 +86,8 @@ struct PunishmentEvent {
     double confidence = 0.0;
     std::string evidence;
     Provenance provenance;
+    std::optional<std::size_t> refutation_start_ply;
+    std::optional<std::size_t> forced_loss_distance;
 };
 
 /*
@@ -104,12 +110,13 @@ std::string_view kind_name(PunishmentKind kind);
     "種類が列挙の範囲内か確認する",
     "重大度と信頼度が有限かつ0以上1以下か確認する",
     "局面の識別子が空でないか確認する",
-    "由来情報の全項目が空でないか確認する"
+    "由来情報の全項目が空でないか確認する",
+    "反撃の開始手数がある場合、発生手数以上か確認する"
   ],
   "引数": {"event": "検査する出来事"},
   "戻り値": {},
   "副作用": {},
-  "エラー": {"std::invalid_argument": "種類が範囲外、重大度または信頼度が非有限または範囲外、局面の識別子または由来の項目が空の場合"},
+  "エラー": {"std::invalid_argument": "種類が範囲外、重大度または信頼度が非有限または範囲外、局面の識別子または由来の項目が空、反撃の開始手数が発生手数より前の場合"},
   "補足": ["発生手数は std::size_t のため負にならない。根拠は自由記述で、ここでは検査しない"]
 }
 */
@@ -152,11 +159,56 @@ std::vector<PunishmentEvent> filter_by_kind(std::span<const PunishmentEvent> eve
 
 /*
 {
+  "責務": {"calibrate_severity": "観測された悪化量を、重大度の値域 [0, 1) へ飽和させて写す"},
+  "処理": [
+    "悪化量が有限かつ0以上、半値点が有限かつ正であることを確認する",
+    "悪化量 / (悪化量 + 半値点) を返す"
+  ],
+  "引数": {
+    "deterioration": "検出器が観測した悪化量（非負。単位は検出器ごとの生の値）",
+    "half_point": "重大度が 0.5 になる悪化量（正。検出器ごとに実測して決める）"
+  },
+  "戻り値": {"severity": "[0, 1) の重大度。悪化量が大きいほど単調に増える"},
+  "副作用": {},
+  "エラー": {"std::invalid_argument": "悪化量が非有限または負、または半値点が非有限または0以下の場合"},
+  "補足": [
+    "未較正の生の値（評価値の centipawn など）を直接 [0, 1] へ入れないため、この写像を通す",
+    "半値点の具体的な値は検出器ごとの実測後に決める（未決。依存: 学習基盤、#297）。この関数は値を持たない"
+  ]
+}
+*/
+double calibrate_severity(double deterioration, double half_point);
+
+/*
+{
+  "責務": {"is_temporal_overlap": "2つの出来事が同じ対局で発生手数の差が窓以内か判定する（重複統合の候補の境界）"},
+  "処理": [
+    "dataset_id と game_id が両方一致するか確認する",
+    "発生手数の差の絶対値が window_plies 以下か確認する"
+  ],
+  "引数": {
+    "a": "比較する出来事",
+    "b": "比較する出来事",
+    "window_plies": "重なりとみなす手数の差（呼び出し側が決める）"
+  },
+  "戻り値": {"overlap": "同じ対局で手数の差が窓以内ならtrue"},
+  "副作用": {},
+  "エラー": {},
+  "補足": [
+    "統合の規則（どちらを残すか、重大度をどう合わせるか）は未決（依存: 学習基盤、#297）。この関数は候補の判定だけを行う",
+    "検出器の族（detector family）の定義は未決のため、ここでは使わない"
+  ]
+}
+*/
+bool is_temporal_overlap(const PunishmentEvent& a, const PunishmentEvent& b, std::size_t window_plies);
+
+/*
+{
   "責務": {"serialize_events": "出来事の一覧を、入力の順番に依存しない決定的な JSON 配列の文字列にする"},
   "処理": [
     "validate_events で一覧全体を検査する",
     "（局面の識別子、発生手数、種類）の順に並べた複製を作る",
-    "各出来事をキーの順番を固定した JSON オブジェクトとして書く",
+    "各出来事をキーの順番を固定した JSON オブジェクトとして書く（任意項目は null または数値）",
     "重大度と信頼度は最短の往復可能な表現（std::to_chars）で書く",
     "文字列は JSON の規則に従ってエスケープする"
   ],

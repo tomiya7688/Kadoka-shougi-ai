@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <tuple>
@@ -103,10 +104,32 @@ void append_json_number(std::string& out, const double value) {
 
 /*
 {
+  "責務": {"append_optional_number": "任意の非負整数を、値があれば数値、無ければ null として出力列へ追加する"},
+  "処理": ["値が無ければ null を書く", "値があれば十進数で書く"],
+  "引数": {
+    "out": "追加先の文字列",
+    "value": "書く任意の整数"
+  },
+  "戻り値": {},
+  "副作用": {"out": "数値または null を末尾へ追加する"},
+  "エラー": {},
+  "補足": ["JSON の null で欠落を表し、0 と区別する"]
+}
+*/
+void append_optional_number(std::string& out, const std::optional<std::size_t>& value) {
+    if (value.has_value())
+        out += std::to_string(*value);
+    else
+        out += "null";
+}
+
+/*
+{
   "責務": {"append_event_json": "1つの出来事を固定の順番のキーを持つ JSON オブジェクトとして出力列へ追加する"},
   "処理": [
     "種類・発生手数・局面の識別子・重大度・信頼度・根拠を、この順に書く",
-    "由来情報を、Provenance の宣言順に書く"
+    "由来情報を、Provenance の宣言順に書く",
+    "任意項目（反撃の開始手数・強制負けまでの手数）を、無ければ null で書く"
   ],
   "引数": {
     "out": "追加先の文字列",
@@ -146,7 +169,12 @@ void append_event_json(std::string& out, const PunishmentEvent& event) {
     append_json_string(out, p.evaluator_source);
     out += ",\"config_hash\":";
     append_json_string(out, p.config_hash);
-    out += "}}";
+    out += "}";
+    out += ",\"refutation_start_ply\":";
+    append_optional_number(out, event.refutation_start_ply);
+    out += ",\"forced_loss_distance\":";
+    append_optional_number(out, event.forced_loss_distance);
+    out += "}";
 }
 
 } // namespace
@@ -191,12 +219,13 @@ std::string_view kind_name(const PunishmentKind kind) {
     "種類が列挙の範囲内か確認する",
     "重大度と信頼度が有限かつ0以上1以下か確認する",
     "局面の識別子が空でないか確認する",
-    "由来情報の全項目が空でないか確認する"
+    "由来情報の全項目が空でないか確認する",
+    "反撃の開始手数がある場合、発生手数以上か確認する"
   ],
   "引数": {"event": "検査する出来事"},
   "戻り値": {},
   "副作用": {},
-  "エラー": {"std::invalid_argument": "種類が範囲外、重大度または信頼度が非有限または範囲外、局面の識別子または由来の項目が空の場合"},
+  "エラー": {"std::invalid_argument": "種類が範囲外、重大度または信頼度が非有限または範囲外、局面の識別子または由来の項目が空、反撃の開始手数が発生手数より前の場合"},
   "補足": ["負の発生手数は std::size_t の型で表せないため検査しない"]
 }
 */
@@ -213,6 +242,8 @@ void validate_event(const PunishmentEvent& event) {
         throw std::invalid_argument("position_id must not be empty");
     if (!is_complete_provenance(event.provenance))
         throw std::invalid_argument("provenance fields must not be empty");
+    if (event.refutation_start_ply.has_value() && *event.refutation_start_ply < event.observed_ply)
+        throw std::invalid_argument("refutation_start_ply must not be before observed_ply");
 }
 
 /*
@@ -256,6 +287,57 @@ std::vector<PunishmentEvent> filter_by_kind(const std::span<const PunishmentEven
             filtered.push_back(event);
     }
     return filtered;
+}
+
+/*
+{
+  "責務": {"calibrate_severity": "観測された悪化量を、重大度の値域 [0, 1) へ飽和させて写す"},
+  "処理": [
+    "悪化量が有限かつ0以上、半値点が有限かつ正であることを確認する",
+    "悪化量 / (悪化量 + 半値点) を返す"
+  ],
+  "引数": {
+    "deterioration": "検出器が観測した悪化量（非負。単位は検出器ごとの生の値）",
+    "half_point": "重大度が 0.5 になる悪化量（正。検出器ごとに実測して決める）"
+  },
+  "戻り値": {"severity": "[0, 1) の重大度。悪化量が大きいほど単調に増える"},
+  "副作用": {},
+  "エラー": {"std::invalid_argument": "悪化量が非有限または負、または半値点が非有限または0以下の場合"},
+  "補足": ["半値点の具体的な値は未決のため、この関数は値を持たない（依存: 学習基盤、#297）"]
+}
+*/
+double calibrate_severity(const double deterioration, const double half_point) {
+    if (!std::isfinite(deterioration) || deterioration < 0.0)
+        throw std::invalid_argument("deterioration must be finite and non-negative");
+    if (!std::isfinite(half_point) || half_point <= 0.0)
+        throw std::invalid_argument("half_point must be finite and positive");
+    return deterioration / (deterioration + half_point);
+}
+
+/*
+{
+  "責務": {"is_temporal_overlap": "2つの出来事が同じ対局で発生手数の差が窓以内か判定する（重複統合の候補の境界）"},
+  "処理": [
+    "dataset_id と game_id が両方一致するか確認する",
+    "発生手数の差の絶対値が window_plies 以下か確認する"
+  ],
+  "引数": {
+    "a": "比較する出来事",
+    "b": "比較する出来事",
+    "window_plies": "重なりとみなす手数の差（呼び出し側が決める）"
+  },
+  "戻り値": {"overlap": "同じ対局で手数の差が窓以内ならtrue"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["統合の規則は未決のため、この関数は候補の判定だけを行う（依存: 学習基盤、#297）"]
+}
+*/
+bool is_temporal_overlap(const PunishmentEvent& a, const PunishmentEvent& b, const std::size_t window_plies) {
+    if (a.provenance.dataset_id != b.provenance.dataset_id || a.provenance.game_id != b.provenance.game_id)
+        return false;
+    const std::size_t gap =
+        a.observed_ply > b.observed_ply ? a.observed_ply - b.observed_ply : b.observed_ply - a.observed_ply;
+    return gap <= window_plies;
 }
 
 /*
