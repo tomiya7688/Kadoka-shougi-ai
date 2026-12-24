@@ -2,7 +2,7 @@
 
 - 目的: 学習出力のスコアから実際の着手を選ぶ部分を差し替え可能にする共通インターフェース `MoveSelector` と、その2つの実装（argmax、top-k 抽選）、代わりの選択器による fallback の仕様を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-08
+- 最終確認日: 2026-12-24
 - 親ページ: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -14,7 +14,7 @@
 - `ArgmaxSelector`: 最高点の手を選びます。同点は先に並んだ手を選びます。
 - `TopKSelector`: 点数の高い上位 k 手の中から、seed で決まる乱数で1手を選びます。
 - `FallbackSelector`: 主の選択器が手を返さないとき、代わりの選択器で指します。
-- `NearBestRandomizer`: 最高点から閾値以内の近似候補だけで、確率的に手を散らします。明確に差がある場合や確率が 0 の場合は、最高点を指します。
+- `NearBestRandomizer`: 最高点から閾値以内の近似候補だけで、確率的に手を散らします。明確に差がある場合や確率が 0 の場合は、最高点を指します。散らすときの重みは、一様（uniform、既定）か最高点との差に応じた線形（linear_gap）から選びます。既定値と重みの詳細は [近似候補の散らし v1](../ai/NEAR_BEST_RANDOMIZER_V1.md) に書きます。
 
 ## 範囲
 
@@ -29,7 +29,7 @@
 | `MoveSelector`                              | 抽象クラス                                                                              | `name()` で表示名を返し、`select(candidates)` で1手を返します。                     |
 | `ArgmaxSelector`                            | 実装                                                                                 | 状態を持ちません。                                                           |
 | `TopKSelector(k, seed)`                     | 実装                                                                                 | `k` が 0 のときは `std::invalid_argument` になります。                         |
-| `NearBestRandomizer(threshold, rate, seed)` | 閾値 `threshold` は 0 以上の有限値、確率 `rate` は 0 以上 1 以下です。範囲外は `std::invalid_argument` です。 |                                                                     |
+| `NearBestRandomizer(threshold, rate, seed, weighting)` | 閾値 `threshold` は 0 以上の有限値、確率 `rate` は 0 以上 1 以下です。`weighting` は `uniform`（既定）か `linear_gap` です。範囲外は `std::invalid_argument` です。 |                                                                     |
 | `FallbackSelector(primary, fallback)`       | 組み合わせ                                                                              | どちらかが空のときは `std::invalid_argument` になります。表示名は `主+fallback(代わり)` です。 |
 
 ## 規則

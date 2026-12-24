@@ -84,8 +84,9 @@ std::optional<Move> TopKSelector::select(std::span<const ScoredMove> candidates)
     return valid[draw].move;
 }
 
-NearBestRandomizer::NearBestRandomizer(const double threshold, const double rate, const std::uint64_t seed)
-    : threshold_(threshold), rate_(rate), rng_(seed) {
+NearBestRandomizer::NearBestRandomizer(const double threshold, const double rate, const std::uint64_t seed,
+                                       const NearBestWeighting weighting)
+    : threshold_(threshold), rate_(rate), weighting_(weighting), rng_(seed) {
     if (!std::isfinite(threshold) || threshold < 0.0)
         throw std::invalid_argument("NearBestRandomizer threshold must be finite and non-negative");
     if (!std::isfinite(rate) || rate < 0.0 || rate > 1.0)
@@ -93,6 +94,9 @@ NearBestRandomizer::NearBestRandomizer(const double threshold, const double rate
 }
 
 std::string NearBestRandomizer::name() const {
+    // 重みの方式ごとに表示名を変え、ログと設定から区別できるようにする。
+    if (weighting_ == NearBestWeighting::linear_gap)
+        return "near_best_randomizer_linear_gap";
     return "near_best_randomizer";
 }
 
@@ -106,14 +110,14 @@ std::optional<Move> NearBestRandomizer::select(std::span<const ScoredMove> candi
         best_score = std::max(best_score, candidate.score);
 
     // 閾値内の候補を元の順のまま集める。
-    std::vector<Move> near;
+    std::vector<ScoredMove> near;
     for (const auto& candidate : valid) {
         if (candidate.score >= best_score - threshold_)
-            near.push_back(candidate.move);
+            near.push_back(candidate);
     }
     // 近似候補が1手だけなら明確差なので、乱数を使わず唯一の手を返す（明確差では不発）。
     if (near.size() == 1)
-        return near.front();
+        return near.front().move;
     // 最高点の手（同点なら先の手）。
     const auto best_move = std::find_if(valid.begin(), valid.end(), [best_score](const ScoredMove& c) {
                                return c.score == best_score;
@@ -126,7 +130,29 @@ std::optional<Move> NearBestRandomizer::select(std::span<const ScoredMove> candi
     const double roll = static_cast<double>(rng_() >> 11) * 0x1.0p-53;
     if (roll >= rate_)
         return best_move;
-    return near[static_cast<std::size_t>(rng_() % near.size())];
+
+    if (weighting_ == NearBestWeighting::uniform)
+        return near[static_cast<std::size_t>(rng_() % near.size())].move;
+
+    // linear_gap: 重みは threshold - (最高点との差) で、最高点が threshold、閾値の境目が 0 になる。
+    // 閾値が 0 のときは重みの合計が 0 になるため、全候補を重み 1 とする（一様と同じ）。
+    std::vector<double> weights;
+    weights.reserve(near.size());
+    double total = 0.0;
+    for (const auto& candidate : near) {
+        const double weight = threshold_ > 0.0 ? std::max(0.0, threshold_ - (best_score - candidate.score)) : 1.0;
+        weights.push_back(weight);
+        total += weight;
+    }
+    // 0以上 total 未満の一様な実数で、重みの区間を引く（末尾は丸め誤差の吸収先）。
+    const double pick = static_cast<double>(rng_() >> 11) * 0x1.0p-53 * total;
+    double accumulated = 0.0;
+    for (std::size_t i = 0; i < near.size(); ++i) {
+        accumulated += weights[i];
+        if (pick < accumulated)
+            return near[i].move;
+    }
+    return near.back().move;
 }
 
 FallbackSelector::FallbackSelector(std::unique_ptr<MoveSelector> primary, std::unique_ptr<MoveSelector> fallback)

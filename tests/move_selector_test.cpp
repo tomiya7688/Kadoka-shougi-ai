@@ -347,6 +347,94 @@ void test_randomizer_rejects_bad_parameters() {
     require(rejects(std::numeric_limits<double>::infinity(), 0.5), "infinite threshold must be rejected");
 }
 
+// {
+//   責務: [test_randomizer_linear_gap_prefers_closer: linear_gap では最高点に近い候補ほど多く選ばれ、閾値外は出ないことを確かめる],
+//   処理: [1: 最高点・差0.05・差0.09の近似候補と閾値外の手を置く] [2: 固定seedで3000回引く] [3: 件数の大小と閾値外の不在を確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [件数の大小が崩れた場合や閾値外が出た場合はruntime_error]
+// }
+void test_randomizer_linear_gap_prefers_closer() {
+    kadoka::move_selector::NearBestRandomizer randomizer(0.1, 1.0, 4242,
+                                                         kadoka::move_selector::NearBestWeighting::linear_gap);
+    const std::vector<ScoredMove> candidates{
+        {make_move(1, 1), 0.95}, {make_move(2, 2), 0.90}, {make_move(3, 3), 0.86}, {make_move(4, 4), 0.40}};
+    std::vector<int> counts(5, 0);
+    for (int trial = 0; trial < 3000; ++trial) {
+        const auto move = randomizer.select(candidates);
+        require(move.has_value(), "linear_gap randomizer must return a move");
+        require(move->to.file >= 1 && move->to.file <= 3, "linear_gap must stay within the near set");
+        ++counts[move->to.file];
+    }
+    require(counts[1] > counts[2] && counts[2] > counts[3] && counts[3] > 0,
+            "linear_gap must favor the closer candidates");
+    require(randomizer.name() == "near_best_randomizer_linear_gap", "linear_gap name");
+}
+
+// {
+//   責務: [test_randomizer_linear_gap_zero_threshold_uses_ties: 閾値0の linear_gap は同点の候補だけを一様に選ぶことを確かめる],
+//   処理: [1: 同点2手と低い1手を置き、閾値0で作る] [2: 多数回引く] [3: 同点2手だけが両方出るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [低い手が出た場合や片方の同点が出ない場合はruntime_error]
+// }
+void test_randomizer_linear_gap_zero_threshold_uses_ties() {
+    kadoka::move_selector::NearBestRandomizer randomizer(0.0, 1.0, 9,
+                                                         kadoka::move_selector::NearBestWeighting::linear_gap);
+    const std::vector<ScoredMove> candidates{{make_move(1, 1), 0.7}, {make_move(2, 2), 0.7}, {make_move(3, 3), 0.5}};
+    std::set<std::uint8_t> seen;
+    for (int trial = 0; trial < 200; ++trial) {
+        const auto move = randomizer.select(candidates);
+        require(move.has_value() && (move->to.file == 1 || move->to.file == 2), "zero threshold must only pick ties");
+        seen.insert(move->to.file);
+    }
+    require(seen.size() == 2, "zero threshold should use both tied candidates");
+}
+
+// {
+//   責務: [test_randomizer_seed_replay_linear_gap: linear_gap でも同じseedと同じ呼び出し順なら同じ手順になることを確かめる],
+//   処理: [1: 同じ条件の2つの選択器で同じ回数引く] [2: 出力列が一致するか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_randomizer_seed_replay_linear_gap() {
+    kadoka::move_selector::NearBestRandomizer first(0.2, 0.7, 31, kadoka::move_selector::NearBestWeighting::linear_gap);
+    kadoka::move_selector::NearBestRandomizer second(0.2, 0.7, 31,
+                                                     kadoka::move_selector::NearBestWeighting::linear_gap);
+    const std::vector<ScoredMove> candidates{{make_move(1, 1), 0.5}, {make_move(2, 2), 0.6}, {make_move(3, 3), 0.55}};
+    for (int trial = 0; trial < 60; ++trial) {
+        const auto a = first.select(candidates);
+        const auto b = second.select(candidates);
+        require(a.has_value() && b.has_value() && same_move(*a, *b), "linear_gap seed must replay the same sequence");
+    }
+}
+
+// {
+//   責務: [test_randomizer_defaults_are_zero_mode: 既定値は散らさない（rate 0）ことと、有効な範囲であることを確かめる],
+//   処理: [1: 既定値で選択器を作る] [2: 近似候補が複数ある状態で最高点が返るか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [既定値が範囲外、または最高点以外が返った場合はruntime_error]
+// }
+void test_randomizer_defaults_are_zero_mode() {
+    require(kadoka::move_selector::kNearBestDefaultRate == 0.0, "default rate must be zero mode");
+    require(std::isfinite(kadoka::move_selector::kNearBestDefaultThreshold) &&
+                kadoka::move_selector::kNearBestDefaultThreshold >= 0.0,
+            "default threshold must be finite and non-negative");
+    kadoka::move_selector::NearBestRandomizer randomizer(kadoka::move_selector::kNearBestDefaultThreshold,
+                                                         kadoka::move_selector::kNearBestDefaultRate, 1);
+    const std::vector<ScoredMove> candidates{{make_move(1, 1), 0.90}, {make_move(2, 2), 0.91}};
+    for (int trial = 0; trial < 20; ++trial) {
+        const auto move = randomizer.select(candidates);
+        require(move.has_value() && same_move(*move, make_move(2, 2)), "default zero mode must return the best move");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -365,6 +453,10 @@ int main() {
         test_randomizer_stays_within_near_set();
         test_randomizer_seed_replay();
         test_randomizer_rejects_bad_parameters();
+        test_randomizer_linear_gap_prefers_closer();
+        test_randomizer_linear_gap_zero_threshold_uses_ties();
+        test_randomizer_seed_replay_linear_gap();
+        test_randomizer_defaults_are_zero_mode();
     } catch (const std::exception& error) {
         std::cerr << "move_selector_test failed: " << error.what() << '\n';
         return 1;
