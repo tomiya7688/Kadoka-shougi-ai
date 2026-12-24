@@ -8,10 +8,10 @@
 #include <string>
 #include <vector>
 
+using kadoka::training::best_candidate;
 using kadoka::training::CandidateKind;
 using kadoka::training::CandidateMetrics;
 using kadoka::training::ComparedMetric;
-using kadoka::training::best_candidate;
 using kadoka::training::missing_metrics;
 
 namespace {
@@ -63,8 +63,7 @@ CandidateMetrics complete(CandidateKind kind, double loss, double rating, double
   },
   "戻り値": "invalid_argument が投げられたら true"
 } */
-template <typename Fn>
-bool throws_invalid_argument(Fn fn) {
+template <typename Fn> bool throws_invalid_argument(Fn fn) {
     try {
         fn();
     } catch (const std::invalid_argument&) {
