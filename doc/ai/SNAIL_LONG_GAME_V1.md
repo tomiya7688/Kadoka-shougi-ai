@@ -123,7 +123,7 @@ LongGameValue = escape_weight * escape
 | Advantage Preservation | 実装済み（評価値・玉の安全度）。戦術安全は仕様不足のため未実装（#344。指標の定義が本文に無い） | `passes_advantage_floor`、`king_safety_drop` |
 | Opponent Knowledge Exhaustion | 機構のみ実装 | `knowledge_exhaustion`。値の供給は未実装（依存: #16 #323） |
 | opponent adaptation model | 0/1 の重みのみ実装 | `OpponentBenefitLedger`。学習型は未実装（依存: #16 の League データ） |
-| specialist escape benchmark | 判定関数のみ実装 | `passes_matched_win_gate`。対局は未実装（依存: 専門AI #338〜#342、league 対局ハーネス） |
+| specialist escape benchmark | 判定と集計の関数のみ実装 | `passes_matched_win_gate`（matched WinRate）、`summarize_specialist_escape`（離脱率・有利の減少・距離との相関）。対局は未実装（依存: 専門AI #338〜#342、league 対局ハーネス） |
 | counterfactual relabel | 選択関数のみ実装 | `relabel_counterfactual`。データセット生成は未実装（依存: 対局データ、#16） |
 | Pure/Reference | 登録のみ実装 | variant と4個の Pure 個体。対局比較は未実装（依存: league 対局ハーネス） |
 | #323 long-game dashboard | 未実装 | 依存: #323 の GUI |
@@ -132,7 +132,7 @@ LongGameValue = escape_weight * escape
 
 ## 試験
 
-`kadoka_snail_test` で次を検証します。駒の構成の変化の判定と進展への扱い、報酬の順序と飽和、窓の辞書式、玉の安全度の監視、同点（score_cp、位置）、Safe Delay、Progress、評価値の床、千日手と引き分けの除外、空候補と全除外、variant、反事実、知識モデル、matched WinRate の判定、合法性と予算切れ、取り消し、先後反転での評価の対称性、決定性と Registry。
+`kadoka_snail_test` で次を検証します。駒の構成の変化の判定と進展への扱い、報酬の順序と飽和、窓の辞書式、玉の安全度の監視、同点（score_cp、位置）、Safe Delay、Progress、評価値の床、千日手と引き分けの除外、空候補と全除外、variant、反事実、知識モデル、matched WinRate の判定、専門AI との局の集計（離脱率・有利の減少・距離との相関、不正入力）、合法性と予算切れ、取り消し、先後反転での評価の対称性、決定性と Registry。
 
 ## 退けた案
 

@@ -387,6 +387,61 @@ void test_matched_win_gate() {
 
 /*
 {
+  "責務": "専門AI との局の集計（離脱率・平均の有利の減少・距離との相関）と不正入力の拒否を検証する",
+  "処理": [
+    "離脱率と平均の減少を正しく求める",
+    "距離が増えるほど有利の減少が増える局では相関が正",
+    "件数1や分散0では相関を求めず nullopt",
+    "空と範囲外の値は例外"
+  ],
+  "戻り値": { "なし": "" }
+}
+*/
+void test_specialist_escape_summary() {
+    using kadoka::snail::SpecialistEscapeRecord;
+    using kadoka::snail::summarize_specialist_escape;
+
+    const std::vector<SpecialistEscapeRecord> rising = {
+        {true, 2.0, 100.0, 90.0},
+        {true, 4.0, 100.0, 70.0},
+        {false, 6.0, 100.0, 50.0},
+    };
+    const auto summary = summarize_specialist_escape(rising);
+    expect(summary.games == 3, "games must count all records");
+    expect(std::abs(summary.escape_rate - 2.0 / 3.0) < 1e-9, "escape rate must be the exited fraction");
+    expect(std::abs(summary.mean_advantage_drop_cp - 30.0) < 1e-9, "mean drop must average before minus after");
+    expect(summary.distance_drop_correlation.has_value() && *summary.distance_drop_correlation > 0.9,
+           "drop rising with distance must correlate positively");
+
+    const std::vector<SpecialistEscapeRecord> single = {{true, 2.0, 100.0, 90.0}};
+    expect(!summarize_specialist_escape(single).distance_drop_correlation.has_value(), "one game gives no correlation");
+
+    const std::vector<SpecialistEscapeRecord> flat = {
+        {true, 2.0, 100.0, 90.0},
+        {true, 2.0, 100.0, 80.0},
+    };
+    expect(!summarize_specialist_escape(flat).distance_drop_correlation.has_value(),
+           "zero distance variance gives no correlation");
+
+    bool rejected_empty = false;
+    try {
+        (void)summarize_specialist_escape({});
+    } catch (const std::invalid_argument&) {
+        rejected_empty = true;
+    }
+    expect(rejected_empty, "empty records must be rejected");
+
+    bool rejected_distance = false;
+    try {
+        (void)summarize_specialist_escape({{true, -1.0, 100.0, 90.0}});
+    } catch (const std::invalid_argument&) {
+        rejected_distance = true;
+    }
+    expect(rejected_distance, "negative distance must be rejected");
+}
+
+/*
+{
   "責務": "Engine が合法手を返し、予算切れ・詰み・履歴の不一致でも落ちないことを検証する",
   "処理": [
     "開始局面で合法手を返す",
@@ -592,6 +647,7 @@ int main() {
         test_counterfactual_relabel_prefers_kept_long_win();
         test_opponent_models();
         test_matched_win_gate();
+        test_specialist_escape_summary();
         test_engine_legality_and_budget();
         test_determinism_and_registry();
         test_king_safety_gate_excludes_large_drop();

@@ -547,4 +547,61 @@ class OpponentBenefitLedger {
 [[nodiscard]] bool passes_matched_win_gate(double snail_win_rate, double baseline_win_rate, double tolerance,
                                            double snail_useful_win_length, double baseline_useful_win_length);
 
+/*
+{
+  "責務": "専門AI との1局から取った、領域離脱の記録（Specialist Escape Benchmark の入力）",
+  "フィールド": {
+    "exited": "領域を抜けたか",
+    "distance": "領域からの距離（抜けた後の手数。0以上）",
+    "advantage_before_cp": "抜ける前の相手の専門領域での有利（評価値, cp）",
+    "advantage_after_cp": "抜けた後の有利（評価値, cp）"
+  }
+}
+*/
+struct SpecialistEscapeRecord {
+    bool exited = false;
+    double distance = 0.0;
+    double advantage_before_cp = 0.0;
+    double advantage_after_cp = 0.0;
+};
+
+/*
+{
+  "責務": "専門AI との局の記録から、離脱率・平均の有利の減少・距離との相関を求める（仮説「距離が増えるほど専門領域の有利が下がる」の判定。#344）",
+  "処理": [
+    "records が空なら例外",
+    "escape_rate は抜けた局の割合",
+    "mean_advantage_drop_cp は（抜ける前 - 抜けた後）の平均",
+    "distance と advantage drop の Pearson 相関を求める。件数が2未満、または分散が0なら nullopt"
+  ],
+  "引数": { "records": "専門AI との局の記録。distance は0以上の有限値、評価値は有限値" },
+  "戻り値": {
+    "games": "局数",
+    "escape_rate": "離脱率（0から1）",
+    "mean_advantage_drop_cp": "平均の有利の減少（cp）",
+    "distance_drop_correlation": "距離と有利の減少の相関（-1から1）。求まらなければ nullopt"
+  },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "records が空、または値が範囲外・有限でない" }
+}
+*/
+struct SpecialistEscapeSummary {
+    std::size_t games = 0;
+    double escape_rate = 0.0;
+    double mean_advantage_drop_cp = 0.0;
+    std::optional<double> distance_drop_correlation;
+};
+
+/*
+{
+  "責務": "専門AI との局の記録を集計する（Specialist Escape Benchmark の集計部分）",
+  "処理": ["SpecialistEscapeRecord の検証", "離脱率・平均の有利の減少・Pearson 相関を求める"],
+  "引数": { "records": "専門AI との局の記録" },
+  "戻り値": { "summary": "集計結果" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "records が空、または値が範囲外・有限でない" }
+}
+*/
+[[nodiscard]] SpecialistEscapeSummary summarize_specialist_escape(const std::vector<SpecialistEscapeRecord>& records);
+
 } /* namespace kadoka::snail */

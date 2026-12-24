@@ -514,4 +514,50 @@ bool passes_matched_win_gate(double snail_win_rate, double baseline_win_rate, do
     return snail_win_rate >= baseline_win_rate - tolerance && snail_useful_win_length > baseline_useful_win_length;
 }
 
+SpecialistEscapeSummary summarize_specialist_escape(const std::vector<SpecialistEscapeRecord>& records) {
+    if (records.empty()) {
+        throw std::invalid_argument("specialist escape records must not be empty");
+    }
+    SpecialistEscapeSummary summary;
+    summary.games = records.size();
+    std::size_t exited_count = 0;
+    double drop_sum = 0.0;
+    for (const SpecialistEscapeRecord& record : records) {
+        if (!std::isfinite(record.distance) || record.distance < 0.0 || !std::isfinite(record.advantage_before_cp) ||
+            !std::isfinite(record.advantage_after_cp)) {
+            throw std::invalid_argument("specialist escape record has a value out of range");
+        }
+        if (record.exited) {
+            ++exited_count;
+        }
+        drop_sum += record.advantage_before_cp - record.advantage_after_cp;
+    }
+    const auto count = static_cast<double>(records.size());
+    summary.escape_rate = static_cast<double>(exited_count) / count;
+    summary.mean_advantage_drop_cp = drop_sum / count;
+
+    // 距離と有利の減少の Pearson 相関。件数が2未満、または分散が0なら求まらない
+    if (records.size() >= 2) {
+        double mean_distance = 0.0;
+        for (const SpecialistEscapeRecord& record : records) {
+            mean_distance += record.distance;
+        }
+        mean_distance /= count;
+        double covariance = 0.0;
+        double variance_distance = 0.0;
+        double variance_drop = 0.0;
+        for (const SpecialistEscapeRecord& record : records) {
+            const double dx = record.distance - mean_distance;
+            const double dy = (record.advantage_before_cp - record.advantage_after_cp) - summary.mean_advantage_drop_cp;
+            covariance += dx * dy;
+            variance_distance += dx * dx;
+            variance_drop += dy * dy;
+        }
+        if (variance_distance > 0.0 && variance_drop > 0.0) {
+            summary.distance_drop_correlation = covariance / std::sqrt(variance_distance * variance_drop);
+        }
+    }
+    return summary;
+}
+
 } /* namespace kadoka::snail */
