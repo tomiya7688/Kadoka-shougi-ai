@@ -68,3 +68,10 @@ manifest が無い、JSON でない、`dataset_id` や `games_file_sha256` が�
 - Dataset Registry への登録（[Dataset Registry v1](DATASET_REGISTRY_V1.md) が扱います）。
 - リアルタイムの契機判定（対局数の累計による判定は [League Learning Trigger v1](LEAGUE_LEARNING_TRIGGER_V1.md) が扱います）。
 - 記録の再読込と再判定。
+
+## 学習スモーク実行の記録（#428）
+
+- 実施: 既存の受け口 `tools/learning_core/trainer.py`（CLI）を、合成データ（各 64 行、`write_shard` で作成）で 1 回だけ回しました（#428）。GPU は使わず、`taskset -c 0` と `nice -n 19` の下で、時間上限 240 秒（`KADOKA_LEARN_TIME_LIMIT_SEC`）を付けました（#428）。
+- 条件: `residual_mlp`、in-shape 2×3×3、policy-dim 9、width 16、depth 1、seed 428、light と official の各 1 エポック（#428）。
+- 結果（仮の値。合成データの動作確認であり、棋力の評価ではありません（#428））: 終了コード 0（#428）、実行時間 約 8.2 秒（#428）、結果 JSON は 64 行、学習履歴は 2 件（#428）。
+- 未実施（#428）: リーグ結果による実データでの学習、`learn_cycle.py` / `learn_slot.py` / `learn_cycle_test.py`（依頼文の名前。リポジトリに存在しません）の実行。
