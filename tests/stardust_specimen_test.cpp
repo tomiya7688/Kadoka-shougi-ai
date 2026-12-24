@@ -1,6 +1,7 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/stardust/match_plan.hpp"
 #include "kadoka/stardust/specimen_archive.hpp"
 #include "kadoka/stardust/stardust_engine.hpp"
 
@@ -410,6 +411,60 @@ void test_options_and_registry() {
     expect(changed.id.value != participant.id.value, "changing the archive must change the participant id");
 }
 
+/*
+{
+  "責務": "test_match_plan: 先後交換の対局計画と未見相手の切り分けを検証する（#556）",
+  "処理": [
+    "1: 件数が標本数×相手数×回数×2 で、各組で先手と後手が同数になることを確かめる",
+    "2: 空の入力と回数 0 が invalid_argument になることを確かめる",
+    "3: 未見相手の切り分けで、順序の保持・重複の除去・既知の相手の除外を確かめる"
+  ],
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "検証が偽なら expect が std::runtime_error を投げる"
+}
+*/
+void test_match_plan() {
+    const std::vector<std::string> specimens{"s1", "s2"};
+    const std::vector<std::string> opponents{"a", "b", "c"};
+    const auto plan = make_color_swapped_plan(specimens, opponents, 2);
+    expect(plan.size() == 2 * 3 * 2 * 2, "plan size must be specimens*opponents*rounds*2");
+
+    int black_count = 0;
+    for (const auto& game : plan) {
+        black_count += game.specimen_is_black ? 1 : 0;
+    }
+    expect(black_count * 2 == static_cast<int>(plan.size()), "each game pair must have one black and one white game");
+
+    // 同じ組の先後が対になって並ぶことを確かめる
+    expect(plan[0].specimen_id == "s1" && plan[0].opponent_id == "a" && plan[0].specimen_is_black,
+           "the first game must be specimen black against the first opponent");
+    expect(plan[1].specimen_id == "s1" && plan[1].opponent_id == "a" && !plan[1].specimen_is_black,
+           "the second game must be specimen white against the same opponent");
+
+    // 同じ入力からは同じ計画が得られる（決定性）
+    const auto again = make_color_swapped_plan(specimens, opponents, 2);
+    expect(again.size() == plan.size() && std::equal(plan.begin(), plan.end(), again.begin(),
+                                                     [](const MatchGame& x, const MatchGame& y) {
+                                                         return x.specimen_id == y.specimen_id &&
+                                                                x.opponent_id == y.opponent_id &&
+                                                                x.specimen_is_black == y.specimen_is_black;
+                                                     }),
+           "the same input must give the same plan");
+
+    expect(throws([] { (void)make_color_swapped_plan({}, {"a"}, 1); }), "empty specimens must be rejected");
+    expect(throws([] { (void)make_color_swapped_plan({"s"}, {}, 1); }), "empty opponents must be rejected");
+    expect(throws([] { (void)make_color_swapped_plan({"s"}, {"a"}, 0); }), "rounds_per_pair 0 must be rejected");
+
+    const auto split = split_unseen_opponents({"a", "b", "a", "c", "d"}, {"c", "a", "x"});
+    expect((split.seen == std::vector<std::string>{"a", "c"}), "seen must keep order, drop duplicates and unknown ids");
+    expect((split.unseen == std::vector<std::string>{"b", "d"}), "unseen must keep order and drop duplicates");
+
+    const auto none_seen = split_unseen_opponents({"a"}, {});
+    expect(none_seen.seen.empty() && none_seen.unseen == std::vector<std::string>{"a"},
+           "with no seen opponents every opponent must be unseen");
+}
+
 } // namespace
 
 int main() {
@@ -422,6 +477,7 @@ int main() {
         test_invalid_limits_and_time_budget();
         test_cancel();
         test_options_and_registry();
+        test_match_plan();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

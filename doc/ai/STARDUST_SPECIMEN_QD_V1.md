@@ -19,7 +19,7 @@
 
 ## 対象と範囲
 
-- 対象: `tools/stardust_specimen/`（純粋な箱とadapter）、`tests/stardust_specimen_test.cpp`（単体試験）、`CMakeLists.txt` の登録。
+- 対象: `tools/stardust_specimen/`（純粋な箱とadapter、対局計画の純粋関数）、`tests/stardust_specimen_test.cpp`（単体試験）、`CMakeLists.txt` の登録。
 - 対象外: 対局ツール、学習データの作成、Rating・League への登録、方策の保存形式（JSON）、外部棋譜の利用。
 - 正式参加は別承認（Issue #556 の本文どおり）。名前「Tomiya stardust specimen AI」は提案で、ユーザーの確定前です。
 
@@ -76,12 +76,18 @@
 
 - 駒交換の記述子の軸（捕獲数の計測が必要）: #556
 - 独立データ recipe（学習データの作成手順を本体から切り離す）: #556
-- 対局ツールと、対局結果から `record_result` へつなぐ仕組み（固定 seed の対局。比較の結果を書く）: #556
+- 対局ツールと、対局結果から `record_result` へつなぐ仕組み（固定 seed の対局。比較の結果を書く。先後交換の計画は `match_plan.hpp` で作成済み）: #556
 - 方策アーカイブの保存形式（JSON）と、外部棋譜を補助に使う仕組み: #556
-- 純粋版 `pure_quality_diversity`（#473）との同予算比較、固有手法を外したablation、先後交換、未見相手の試験: #556
+- 純粋版 `pure_quality_diversity`（#473）との同予算比較（#473 の対象の実装がリポジトリに無いため未着手）、固有手法を外したablation、先後交換と未見相手の対局の実行: #556
 - 強さの測定（速度・メモリ・棋力）と、正式参加の承認: #556（別承認）
+
+## 対局計画（先後交換・未見相手の純粋部品）
+
+- 対象: `kadoka/stardust/match_plan.hpp`。対局の実行や結果の保存は含みません。
+- `make_color_swapped_plan(標本, 相手, rounds_per_pair)`: 組（標本・相手）ごとに、標本が先手の対局と後手の対局を交互に並べます。件数は 標本数 × 相手数 × rounds_per_pair × 2 です。空の入力、または `rounds_per_pair` が 1 未満なら `std::invalid_argument` を投げます。`rounds_per_pair` の既定値は持ちません。
+- `split_unseen_opponents(全相手, 学習で見た相手)`: 全相手の順に、見た相手（seen）と未見の相手（unseen）へ分けます。同じ識別子は1回だけ入れ、見ていない識別子（学習側のみ）は結果に入れません。
 
 ## 検証
 
-- 単体試験 `kadoka_stardust_specimen_test`: 難度区分の境界、記述子の区分、標本の置き換えと同点の扱い、品質の更新、相手別の選択、区画が空の時の fallback、合法手ゼロ、予算切れ、取消と取消後の再開、決定性、Registry 登録を確かめます。
+- 単体試験 `kadoka_stardust_specimen_test`: 難度区分の境界、記述子の区分、標本の置き換えと同点の扱い、品質の更新、相手別の選択、区画が空の時の fallback、合法手ゼロ、予算切れ、取消と取消後の再開、決定性、Registry 登録、先後交換の対局計画と未見相手の切り分けを確かめます。
 - 実装の完了条件（Issue #556 の本文）のうち、対局の比較と学習の接続は上の未実装一覧に残します。
