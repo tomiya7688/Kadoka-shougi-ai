@@ -161,6 +161,17 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_underground_search: 根の下を層ごとに幅優先で展開し、TT・L2 cache・メモリ上限・完了層の結果を持つ地底探索の Engine を提供する（Issue #416 の一部）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_pure_underground_search tools/pure_underground_search/src/underground_search.cpp)
+set_target_properties(kadoka_shogi_pure_underground_search PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_underground_search kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_underground_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_underground_search/include)
+
+target_link_libraries(kadoka_shogi_pure_underground_search PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1042,6 +1053,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_underground_search_test: 地底探索の決定性・node 上限・完了層・メモリ上限・中断・cache の同等性・鍵の衝突・追い出し・Engine 契約を検証する（Issue #416）], 依存: [kadoka_shogi_pure_underground_search] }
+  add_executable(pure_underground_search_test tests/pure_underground_search_test.cpp)
+  target_link_libraries(pure_underground_search_test PRIVATE kadoka_shogi_pure_underground_search)
+  add_test(NAME pure_underground_search_test COMMAND pure_underground_search_test)
+  if(MSVC)
+    target_compile_options(pure_underground_search_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_underground_search_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
