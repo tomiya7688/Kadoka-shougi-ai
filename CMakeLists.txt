@@ -125,6 +125,14 @@ target_include_directories(kadoka_shogi_pure_best_first
 
 target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
                                                           kadoka_shogi_best_manifest)
+# { 責務: [kadoka_shogi_pure_bstar_interval: Core局面に載せた名前なしB*型区間探索のEngine派生と参加者情報を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_bstar_interval tools/pure_bstar_interval_search/src/core_engine.cpp)
+
+target_include_directories(kadoka_shogi_pure_bstar_interval
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_bstar_interval_search/include)
+
+target_link_libraries(kadoka_shogi_pure_bstar_interval PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                          kadoka_shogi_best_manifest)
 add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
                                        tools/pure_thompson/src/thompson_engine.cpp)
 set_target_properties(kadoka_shogi_pure_thompson PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1005,6 +1013,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_best_first_search_test tests/pure_best_first_search_test.cpp)
   target_link_libraries(kadoka_pure_best_first_search_test PRIVATE kadoka_shogi_pure_best_first)
   add_test(NAME kadoka_pure_best_first_search_test COMMAND kadoka_pure_best_first_search_test)
+  # { 責務: [kadoka_pure_bstar_interval_search_test: 合成木でのminimax一致・終局の符号・経験的区間の非証明・予算・取り消し・決定性・校正・Core接続を検証する], 依存: [kadoka_shogi_pure_bstar_interval] }
+  add_executable(kadoka_pure_bstar_interval_search_test tests/pure_bstar_interval_search_test.cpp)
+  target_link_libraries(kadoka_pure_bstar_interval_search_test PRIVATE kadoka_shogi_pure_bstar_interval)
+  add_test(NAME kadoka_pure_bstar_interval_search_test COMMAND kadoka_pure_bstar_interval_search_test)
 
   # { 責務: [kadoka_pure_best_first_core_test: Core局面での合法性・履歴・Registry登録・制限変換を検証する], 依存: [kadoka_shogi_pure_best_first] }
   add_executable(kadoka_pure_best_first_core_test tests/pure_best_first_core_test.cpp)
