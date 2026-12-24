@@ -353,6 +353,55 @@ void test_counterattack_candidates() {
            "no enemy king must give zero");
 }
 
+// {
+//   責務: [test_engine_budget_and_side_flip: 予算の途中停止と後手の完成形での探索を検証する],
+//   処理: [1: 予算を倍々に増やし、途中停止（budget_exhausted）になる予算があることを確かめ、その時も合法手を返すことを確かめる] [2: 後手の完成形で探索が完了し合法手を返し、同じ結果になることを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗すると std::runtime_error]
+// }
+void test_engine_budget_and_side_flip() {
+    using namespace kadoka::carbon;
+    using namespace kadoka::shogi;
+
+    // 指定した手が局面の合法手の中にあるかを判定する（合法性は Core の生成に従う）
+    const auto is_legal = [](const Position& position, const Move& move) {
+        for (const auto& candidate : generate_legal_moves(position)) {
+            if (candidate.to == move.to && candidate.from == move.from && candidate.drop_piece == move.drop_piece &&
+                candidate.promote == move.promote) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    CarbonBreathingEngine engine;
+    const Position start = Position::startpos();
+    bool partial_seen = false;
+    // 予算を倍々に増やし、一部の根手だけ完了する予算を探す（探索は決定的なので結果も固定）
+    for (std::uint64_t limit = 1; limit <= 200000 && !partial_seen; limit *= 2) {
+        SearchLimits limits;
+        limits.node_limit = limit;
+        const SearchResult partial = engine.search(start, limits);
+        if (partial.info.find("stop=budget_exhausted") != std::string::npos) {
+            partial_seen = true;
+            expect(is_legal(start, partial.best_move), "a budget stopped mid-search must still return a legal move");
+        }
+    }
+    expect(partial_seen, "some node budget must stop the search mid-way (budget_exhausted)");
+
+    const Position white = Position::from_sfen(kWhiteDiamond);
+    const SearchResult white_full = engine.search(white, SearchLimits{});
+    expect(white_full.info.find("stop=complete") != std::string::npos,
+           "the white diamond must evaluate every root move");
+    expect(is_legal(white, white_full.best_move), "the white side must get a legal move from the search");
+    const SearchResult white_again = engine.search(white, SearchLimits{});
+    expect(white_full.best_move.to == white_again.best_move.to &&
+               white_full.best_move.from == white_again.best_move.from && white_full.score_cp == white_again.score_cp,
+           "the white side search must be deterministic");
+}
+
 } // namespace
 
 // {
@@ -371,6 +420,7 @@ int main() {
         test_engine_adapter();
         test_registry();
         test_counterattack_candidates();
+        test_engine_budget_and_side_flip();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
