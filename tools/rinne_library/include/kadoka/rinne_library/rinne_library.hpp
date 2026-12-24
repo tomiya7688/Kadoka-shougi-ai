@@ -30,7 +30,7 @@ inline constexpr double kContradictionRisk = 0.5;
 /* {"責務": "kNoveltyOfContradiction: 既存資料と矛盾する時の Novelty", "補足": "初期値0.5は #406 の暫定値。実測後に見直す"} */
 inline constexpr double kNoveltyOfContradiction = 0.5;
 
-/* {"責務": "Shelf: 収蔵棚の区分。kVerifiedは証明済み、kStrongは高品質、kWorkingNotesは暫定の資料を表す", "補足": "Archive（置換された旧資料）は収蔵棚ではなく KnowledgeRevision で保持する"} */
+/* {"責務": "Shelf: 収蔵棚の区分。kVerifiedは証明済み、kStrongは高品質、kWorkingNotesは未確定の資料を表す（#406）", "補足": "Archive（置換された旧資料）は収蔵棚ではなく KnowledgeRevision で保持する"} */
 enum class Shelf {
     kVerified,
     kStrong,
