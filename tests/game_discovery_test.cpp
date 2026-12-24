@@ -1,9 +1,12 @@
 #include "kadoka/game_discovery/active_discovery.hpp"
+#include "kadoka/game_discovery/discovery_dataset.hpp"
 #include "kadoka/game_discovery/discovery_telemetry.hpp"
 #include "kadoka/game_discovery/rule_knowledge.hpp"
 
 #include <cmath>
 #include <iostream>
+#include <limits>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -193,12 +196,104 @@ void test_discovery_telemetry() {
   "引数": {"argc": "引数の数（未使用）", "argv": "引数（未使用）"},
   "戻り値": {"exit_code": "全検査が通れば0"}
 } */
+/* {
+  "責務": {"test_discovery_dataset": "DiscoveryRecord の検査と食い違い判定が仕様どおりかを検証する"},
+  "処理": [
+    "1: 正しいレコードが通ることを確認する",
+    "2: 空の行動・空のモデル版・範囲外の確信度・負の情報利得・非有限の値を拒否することを確認する",
+    "3: 食い違いは予測と feedback が両方あり値が異なる時だけ真になることを確認する"
+  ],
+  "引数": [],
+  "戻り値": []
+} */
+void test_discovery_dataset() {
+    gd::DiscoveryRecord record;
+    record.observation = "obs-1";
+    record.proposed_action = "move_a";
+    record.predicted_legal = true;
+    record.rule_hypothesis = "h1";
+    record.confidence = 0.8;
+    record.actual_legal = false;
+    record.contradiction = gd::is_contradiction(record.predicted_legal, record.actual_legal);
+    record.information_gain = 0.3;
+    record.strategic_value = -0.1;
+    record.model_version = "v1";
+    gd::validate_record(record);
+    check(record.contradiction, "予測と feedback が違えば食い違いになること");
+
+    // 境界値の確認（確信度 0 と 1 は許す）。
+    gd::DiscoveryRecord edge = record;
+    edge.confidence = 0.0;
+    gd::validate_record(edge);
+    edge.confidence = 1.0;
+    gd::validate_record(edge);
+
+    gd::DiscoveryRecord bad = record;
+    bad.proposed_action.clear();
+    bool rejected = false;
+    try {
+        gd::validate_record(bad);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "空の提案行動を拒否すること");
+
+    bad = record;
+    bad.model_version.clear();
+    rejected = false;
+    try {
+        gd::validate_record(bad);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "空のモデル版を拒否すること");
+
+    const double invalid_confidences[] = {-0.01, 1.01, std::nan("")};
+    for (const double value : invalid_confidences) {
+        bad = record;
+        bad.confidence = value;
+        rejected = false;
+        try {
+            gd::validate_record(bad);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        check(rejected, "範囲外の確信度を拒否すること");
+    }
+
+    bad = record;
+    bad.information_gain = -1.0;
+    rejected = false;
+    try {
+        gd::validate_record(bad);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "負の情報利得を拒否すること");
+
+    bad = record;
+    bad.strategic_value = std::numeric_limits<double>::infinity();
+    rejected = false;
+    try {
+        gd::validate_record(bad);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "非有限の戦略価値を拒否すること");
+
+    check(!gd::is_contradiction(std::nullopt, true), "予測が無ければ食い違いにならないこと");
+    check(!gd::is_contradiction(true, std::nullopt), "feedback が無ければ食い違いにならないこと");
+    check(!gd::is_contradiction(true, true), "同じ合法性なら食い違いにならないこと");
+    check(gd::is_contradiction(false, true), "反対の合法性なら食い違いになること");
+}
+
 int main(int, char**) {
     try {
         test_rule_knowledge();
         test_rule_belief();
         test_active_discovery();
         test_discovery_telemetry();
+        test_discovery_dataset();
     } catch (const std::exception& error) {
         std::cerr << "game_discovery_test failed: " << error.what() << '\n';
         return 1;

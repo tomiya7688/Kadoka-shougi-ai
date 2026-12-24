@@ -2,7 +2,7 @@
 
 - 目的: ルールを事前に完全には与えず、環境との相互作用からルールを発見しながら強くなるAI群の、純粋な共通部品（知識段階・ルール信念・能動発見の式・費用計上・失敗分類）を定義します。
 - 状態: v1 仕様（純粋部分を実装済み。ゲーム側・学習・Core への接続は未実装で、依存先を明記）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連: [Issue #328](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/328)、[タダシサノウタ #318](../ai_catalog/ISSUES_356-302.md)、[Pure / Reference #317](../ai_catalog/ISSUES_356-302.md)、[#323 可視化](../ai_catalog/ISSUES_356-302.md)、[Cross-game 親 #205](../ai_catalog/ISSUES_251-203.md)
 
 ## 要約
@@ -13,7 +13,7 @@ Game Discovery は、ルールを学ぶことを手段とし、未知のゲー�
 
 | 区分       | 内容                                                                  |
 | -------- | ------------------------------------------------------------------- |
-| 対象（実装済み） | 知識段階の項目、Rule Belief、反例の保存、評価段階、行動スコア、ルール価値、回復までの相互作用数、Cost の計上、失敗分類 |
+| 対象（実装済み） | 知識段階の項目、Rule Belief、反例の保存、評価段階、行動スコア、ルール価値、回復までの相互作用数、Cost の計上、失敗分類、Discovery dataset の1件の検査と食い違い判定 |
 | 対象外（未実装） | 下の「未実装と依存先」に列挙した項目。ゲームの Adapter・学習・Core の接続を要する                     |
 
 ## Rule Knowledge Level
@@ -84,6 +84,14 @@ TotalCompute = RuleDiscovery + ActionProposal + LegalityInference + TransitionIn
 - `rule_discovery_share` は、Total Compute に占める Rule Discovery の割合です。合計が 0 なら 0 を返します。
 - 通常の AI との比較では、この不利を隠しません。
 
+## Discovery dataset（1件の記録）
+
+Rule Discovery dataset の1件を `DiscoveryRecord` で表します。observation、提案行動、予測の合法性と遷移、規則仮説、確信度、実際の feedback、食い違い、情報利得、戦略価値、モデル版を持ちます。失敗した行動も捨てず、このレコードとして残す対象です。
+
+- `validate_record` は、提案行動とモデル版が空でないこと、確信度が 0 以上 1 以下であること、情報利得が有限かつ 0 以上であること、戦略価値が有限であることを検査し、違反は `std::invalid_argument` で拒否します。
+- `is_contradiction` は、予測と feedback の両方があり値が異なる時だけ真にします。どちらか欠ければ偽です。
+- observation は利用側が直列化した文字列を入れます。直列化の形式は仕様不足のため未定です。保存先（dataset_registry）への登録は未実装です。
+
 ## 失敗分類（failure taxonomy）
 
 `DiscoveryFailure` は次の 14 件です。識別名は `to_string` で得られ、この表と一致します。
@@ -126,6 +134,7 @@ TotalCompute = RuleDiscovery + ActionProposal + LegalityInference + TransitionIn
 | Rule Belief 共通 contract       | 実装済み（Beta 事後分布、状態、反例の保存）。競合する複数の規則候補は未実装（依存: Rule Hypothesis の定義） |
 | Active Rule Discovery         | 実装済み（行動スコア、ルール価値、対局目的の β）。どの規則を先に調べるかの選択は未実装（依存: ゲームの状態と行動の列挙）    |
 | Rule / Strategy 分離            | 未実装（依存: Core の探索・評価との接続）                                          |
+| Discovery dataset の1件         | 実装済み（レコードの型、検査、食い違い判定）。保存は未実装（依存: dataset_registry）                  |
 | online / offline / frozen 評価  | 実装済み（評価段階と更新の可否）。実際の運用は未実装（依存: リーグの対局実行）                          |
 | Rule Discovery Cost telemetry | 実装済み（相互作用、計算種別、節目）。実測値の収集は未実装（依存: 学習・対局の計測）                       |
 | variant adaptation benchmark  | 指標のみ実装済み（回復までの相互作用数）。変種の定義は未実装（依存: ゲーム側の変種定義）                     |
@@ -144,6 +153,7 @@ Issue の候補名は、登録の条件（学習と評価の実装）が揃う�
 - ゲームの状態生成・合法手の列挙・近傍状態の生成: ゲーム側の Adapter（依存: #205 の共通 I/F）
 - Rule Hypothesis（競合する規則候補）の表現と選択: 依存: 規則候補の定義
 - Rule / Strategy 分離の接続: 依存: Core の探索・評価
-- Dataset の保存（observation、予測、食い違い、information gain、モデル版）: 依存: dataset_registry への登録
+- Dataset の保存（レコードの型と検査は実装済み）: 依存: dataset_registry への登録
+- observation の直列化形式: 仕様不足（利用側の表現が決まってから定める）
 - cross-game と variant のベンチマーク、#323 の表示: 依存: #205、#323
 - 学習と公式 AI の設計: 依存: 上記すべて
