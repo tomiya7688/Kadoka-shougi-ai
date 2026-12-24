@@ -1,7 +1,7 @@
 # Masked Game Modeling v1
 
-- 状態: v1 仕様（純粋部分のみ実装。NN の学習・棋譜と牌履歴の収集・Core への接続は未実装）
-- 最終確認日: 2026-12-23
+- 状態: v1 仕様（純粋部分のみ実装。NN の学習・棋譜と牌履歴の収集・Core への接続・対局評価は未実装）
+- 最終確認日: 2026-12-24
 - 関連: [Issue #277](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/277)、親 [Issue #205](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/205)、系列モデル [Issue #245](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/245)、[教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)、[Dataset Splitter v1](DATASET_SPLITTER_V1.md)
 
 ## 要約
@@ -11,6 +11,7 @@
 - 隠す位置の選び方。確率と seed で決まり、同じ入力から同じ結果になります。
 - マスク済みの系列の作成。隠した位置と正解を一緒に記録します。
 - 隠した位置の予測誤差。正解と一致しない割合を、0以上1以下の損失として返します。
+- 学習曲線の比較。scratch と pretrained の曲線から、目標に届いたサンプル数、サンプル数で重み付けした平均スコア、差を求めます。スコア自体は呼び出し側が与えます。
 
 NN の学習、棋譜や牌履歴の収集、Core への接続は、この版では扱いません。それらは学習基盤と Core の仕様に依存するため、未実装として分けて記録します。
 
@@ -54,6 +55,26 @@ NN の学習、棋譜や牌履歴の収集、Core への接続は、この版で
 | `min_masked_count` | 1            | 損失の分母が0になる系列を作らないための値です                                                     |
 | `mask_token`       | `UINT32_MAX` | 通常の盤面・牌・着手の符号と衝突しにくい値です。符号化の仕様が決まった時に見直します（依存: Core）                        |
 
+## サンプル効率の比較
+
+`tools/masked_pretrain/include/kadoka/pretrain/sample_efficiency.hpp` が、学習曲線の数値比較を提供します。名前空間は `kadoka::pretrain` です。
+
+- `CurvePoint`: 累積サンプル数 `samples` と評価スコア `score` の1点です。
+- `samples_to_reach(curve, target)`: スコアが目標以上になった最初の点のサンプル数を返します。届かなければ無しを返します。点の間は補間しません。
+- `mean_score(curve)`: 隣り合う点の台形面積の合計を、サンプル数の範囲で割った値を返します。2点以上が必要です。
+- `compare_pretraining(scratch, pretrained, target)`: 両曲線の到達サンプル数、比（scratch を pretrained で割った値）、平均スコアの差、最後のスコアの差を返します。
+
+既定の定義と理由は次のとおりです。
+
+| 項目 | 定義 | 理由と退けた案 |
+| --- | --- | --- |
+| 到達の判定 | 観測点のうち、スコアが目標以上の最初の点を使う | 点の間を線形補間すると、観測していない値を推測することになります。退けた案: 線形補間（観測していない途中の値を作るため） |
+| 平均スコア | サンプル数の軸で台形則により重み付けした平均 | 点の数で割る平均は、観測間隔の取り方で値が変わります。退けた案: 点の単純平均（測定間隔に依存するため）、対数軸の平均（既定の基準として根拠が足りないため） |
+| 比 | 両方が目標に届き、pretrained のサンプル数が0より大きい時だけ求める | 0で割る値と、0サンプルで届く場合の比は意味を持たないため |
+| 目標スコア | 呼び出し側が与える。既定値は置かない | 目標の値は、対局評価の尺度が決まってから学習基盤の実装時に決める（未確定、依存: 対局評価、学習基盤） |
+
+スコアは、方策や価値の強さを対局で測った値を想定します。対局による測定は未実装です（依存: 対局評価）。この関数は数値の比較だけを行い、対局や学習は行いません。
+
 ## 損失
 
 `masked_match_loss` は、隠した位置だけを比べ、不一致の件数を隠した件数で割ります。結果は0以上1以下です。全位置が一致すれば0、全位置が不一致なら1になります。
@@ -70,9 +91,13 @@ NN の学習、棋譜や牌履歴の収集、Core への接続は、この版で
 - 棋譜と牌履歴の収集、前処理、保存（依存: 学習基盤）。
 - 盤面・牌・着手の系列への符号化と Core への接続（依存: Core）。
 - 確率分布を使う損失、例えば交差エントロピー（依存: 学習基盤）。
+- 対局評価による downstream の強さの測定、scratch と pretrained の学習（依存: 対局評価、学習基盤）。
+- 目標スコアの既定値の確定（依存: 対局評価、学習基盤）。
 - 既定値の確定。`mask_probability` と `mask_token` は、上の既定値の表のとおり、依存先の実装時に見直します（依存: 学習基盤、Core）。
 
 ## テスト
+
+`tests/kadoka_sample_efficiency_test.cpp` が、到達サンプル数、台形平均、比較の値（比、平均と最後の差）、比が無しになる場合、不正な曲線の拒否を確かめます。
 
 `tests/kadoka_masked_modeling_test.cpp` が次を確かめます。
 
@@ -90,3 +115,4 @@ NN の学習、棋譜や牌履歴の収集、Core への接続は、この版で
 1. `cmake -S . -B <build> -DBUILD_TESTING=ON`
 2. `cmake --build <build> --target kadoka_masked_modeling_test`
 3. `ctest -R kadoka_masked_modeling_test`
+4. `cmake --build <build> --target kadoka_sample_efficiency_test` と `ctest -R kadoka_sample_efficiency_test`

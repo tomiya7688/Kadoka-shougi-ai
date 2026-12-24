@@ -429,6 +429,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_masked_modeling_test COMMAND kadoka_masked_modeling_test)
 endif()
 
+# { 責務: [kadoka_sample_efficiency: 学習曲線から目標到達のサンプル数・平均スコアを求め、scratch と pretrained を数値として比較する純粋部分（対局評価・学習は未実装）], 依存: [] }
+add_library(kadoka_sample_efficiency tools/masked_pretrain/src/sample_efficiency.cpp)
+
+target_include_directories(kadoka_sample_efficiency PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/masked_pretrain/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_sample_efficiency_test: 目標到達・台形平均・比較の値と、不正な曲線の拒否を検証する], 依存: [kadoka_sample_efficiency] }
+  add_executable(kadoka_sample_efficiency_test tests/kadoka_sample_efficiency_test.cpp)
+  target_link_libraries(kadoka_sample_efficiency_test PRIVATE kadoka_sample_efficiency)
+  add_test(NAME kadoka_sample_efficiency_test COMMAND kadoka_sample_efficiency_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
