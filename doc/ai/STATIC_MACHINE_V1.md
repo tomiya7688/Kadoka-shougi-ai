@@ -20,11 +20,15 @@ select_static_move(before, candidates, weights)
   -> argmin（同点処理つき）                 StaticSelection
 
 forced_change(before, candidates, weights)  = 候補の最小 StaticFootprint（nullopt は候補が空）
+select_strength_guarded_static_move(before, evaluated, epsilon, weights)
+  -> 評価値が 最良値 - epsilon 以上の候補に絞ってから argmin（strength-guard variant）
+count_low_delta_moves(before, candidates, threshold, weights)
+  -> StaticFootprint が閾値以下の合法手数（StillnessBasin の特徴量の1つ）
 CumulativeFootprint::add(footprint)         対局全体の Σ StaticFootprint と手数
 ```
 
 - 実装: `tools/static_machine/include/kadoka/static_machine/static_machine.hpp` と `tools/static_machine/src/static_machine.cpp`
-- 検証: `tests/static_machine_test.cpp`（CMakeのターゲット `kadoka_static_machine_test`、9件）
+- 検証: `tests/static_machine_test.cpp`（CMakeのターゲット `kadoka_static_machine_test`、11件）
 - 依存: 標準ライブラリのみ。Core には依存しない。
 
 ## BoardDelta の契約（現状と #359 との関係）
@@ -83,12 +87,12 @@ Issue #360 の完了条件のうち、次は本単位の対象外で、依存先
 - [ ] #359 BoardDelta contract の共有（未実装。依存: `kadoka_shogi_dynamic_machine` の `BoardDeltaEvaluator` と `extract_features`、Core の `Position`）
 - [x] CumulativeFootprint（本単位で実装）
 - [x] ForcedChange（本単位で実装）
-- [ ] StillnessBasin（未実装。依存: Core の局面グラフと、低遷移とみなす閾値の実測）
+- [ ] StillnessBasin（部分実装: 低変化量の合法手数 `count_low_delta_moves` のみ。閾値は呼び出し側が指定し、既定値は実測後に定義する（実測の Issue: #360）。局面グラフ・循環の特徴は未実装。依存: Core の局面グラフ）
 - [ ] opponent-induced delta（未実装。依存: Core の相手手生成と、相手手の変化量の定義）
 - [ ] reversibility telemetry（未実装。依存: Core の局面の取り消し）
 - [ ] Anti-Static benchmark（未実装。依存: 対局評価の基盤と対戦相手の Engine）
 - [ ] Dynamic vs Static paired benchmark（未実装。依存: #359 の対局評価と Core の対局実行）
-- [ ] strength-guard variant（未実装。依存: Core の評価値と対局評価）
+- [x] strength-guard variant（選択の純粋関数 `select_strength_guarded_static_move` を本単位で実装。epsilon は既定値を持たず、実測後に定義する（実測の Issue: #360）。評価値の出所は Core の評価で、依存: Core の評価値と対局評価）
 - [ ] latent-static research（未実装。依存: 学習モデル）
 - [ ] incremental Delta Engine 共有（未実装。依存: #359 の Delta Engine）
 - [ ] low-transition dataset tags（未実装。依存: #359 の `dataset_tags` と閾値の実測）

@@ -233,6 +233,65 @@ class CumulativeFootprint {
 
 /*
 {
+  "責務": { "EvaluatedStaticCandidate": "合法手の候補に、強さガード用の評価値を添えて保持する" },
+  "フィールド": {
+    "candidate": "手の識別子と着手後の特徴量",
+    "eval": "その手の評価値（大きいほど良い。単位は呼び出し側が統一する）"
+  },
+  "補足": ["評価値の出所（Core の評価・探索）は後続単位。本単位は値を受け取るだけ（依存: Core の評価）"],
+  "副作用": "なし"
+}
+*/
+struct EvaluatedStaticCandidate {
+    StaticCandidate candidate;
+    double eval = 0.0;
+};
+
+/*
+{
+  "責務": { "select_strength_guarded_static_move": "評価値が最良値から epsilon 以内の候補に限り、その中で StaticFootprint が最小の手を argmin で選ぶ（strength-guard variant）" },
+  "処理": [
+    "epsilon・重み・特徴量・評価値が使える値かを検査する",
+    "全候補の評価値の最大（最良値）を求める",
+    "評価値が 最良値 - epsilon 以上の候補に絞る",
+    "絞った候補に select_static_move を適用し、元の候補列の位置へ戻す"
+  ],
+  "引数": {
+    "before": "着手前の特徴量",
+    "candidates": "評価値付きの合法手候補列",
+    "epsilon": "許容する評価値の低下幅（0以上。既定値は持たない。実測後に定義する。実測の Issue: #360）",
+    "weights": "各成分の重み"
+  },
+  "戻り値": { "selection": "選ばれた候補の元の位置と StaticFootprint。候補が空なら nullopt" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "epsilon・重み・特徴量・評価値が不正なとき" }
+}
+*/
+[[nodiscard]] std::optional<StaticSelection>
+select_strength_guarded_static_move(const BoardFeatures& before, std::span<const EvaluatedStaticCandidate> candidates,
+                                    double epsilon, const StaticWeights& weights = StaticWeights{});
+
+/*
+{
+  "責務": { "count_low_delta_moves": "着手前後の StaticFootprint が閾値以下の合法手の数を数える（StillnessBasin の特徴量の1つ）" },
+  "処理": ["閾値・重み・特徴量を検査する", "各候補の StaticFootprint を求め、閾値以下の件数を数える"],
+  "引数": {
+    "before": "着手前の特徴量",
+    "candidates": "合法手の候補列",
+    "threshold": "低遷移とみなす StaticFootprint の上限（0以上。既定値は持たない。閾値の実測後に定義。実測の Issue: #360）",
+    "weights": "各成分の重み"
+  },
+  "戻り値": { "count": "閾値以下の候補数（候補が空なら0）" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "閾値・重み・特徴量が不正なとき" }
+}
+*/
+[[nodiscard]] std::size_t count_low_delta_moves(const BoardFeatures& before,
+                                                std::span<const StaticCandidate> candidates, double threshold,
+                                                const StaticWeights& weights = StaticWeights{});
+
+/*
+{
   "責務": { "kPureName": "公式Pure（強さガードなし）の識別名を保持する。Dynamic 側の kPureName と対になる名前" },
   "補足": ["対応する Engine は Core 接続の後続単位（依存: Core の Engine・合法手）"]
 }

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <tuple>
+#include <vector>
 
 namespace kadoka::static_machine {
 namespace {
@@ -124,6 +125,53 @@ std::optional<double> forced_change(const BoardFeatures& before, std::span<const
     if (!selected.has_value())
         return std::nullopt;
     return selected->footprint;
+}
+
+std::optional<StaticSelection> select_strength_guarded_static_move(const BoardFeatures& before,
+                                                                   std::span<const EvaluatedStaticCandidate> candidates,
+                                                                   const double epsilon, const StaticWeights& weights) {
+    require_non_negative_finite(epsilon, "epsilon must be finite and non-negative");
+    validate_weights(weights);
+    validate_features(before);
+    if (candidates.empty())
+        return std::nullopt;
+
+    double best_eval = candidates.front().eval;
+    for (const auto& evaluated : candidates) {
+        if (!std::isfinite(evaluated.eval))
+            throw std::invalid_argument("eval must be finite");
+        if (evaluated.eval > best_eval)
+            best_eval = evaluated.eval;
+    }
+
+    /* 絞り込み後も元の候補列の順序を保つため、位置の対応表を作る。 */
+    std::vector<StaticCandidate> guarded;
+    std::vector<std::size_t> original_index;
+    for (std::size_t index = 0; index < candidates.size(); ++index) {
+        if (candidates[index].eval >= best_eval - epsilon) {
+            guarded.push_back(candidates[index].candidate);
+            original_index.push_back(index);
+        }
+    }
+
+    const auto selected = select_static_move(before, guarded, weights);
+    if (!selected.has_value())
+        return std::nullopt;
+    return StaticSelection{original_index[selected->index], selected->footprint};
+}
+
+std::size_t count_low_delta_moves(const BoardFeatures& before, std::span<const StaticCandidate> candidates,
+                                  const double threshold, const StaticWeights& weights) {
+    require_non_negative_finite(threshold, "threshold must be finite and non-negative");
+    validate_weights(weights);
+    validate_features(before);
+    std::size_t count = 0;
+    for (const auto& candidate : candidates) {
+        const BoardDelta delta = board_delta(before, candidate.after);
+        if (static_footprint(delta, weights) <= threshold)
+            ++count;
+    }
+    return count;
 }
 
 } // namespace kadoka::static_machine

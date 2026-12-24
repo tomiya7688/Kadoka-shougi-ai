@@ -293,6 +293,69 @@ void test_reference_names_are_unique() {
     require(contains_pure, "reference names must contain the official pure name");
 }
 
+/*
+{
+  "責務": { "test_strength_guard_limits_argmin": "評価値が最良値から epsilon 以内の候補に限って argmin を選ぶことを検証する" },
+  "処理": ["epsilon を変えて選択結果を比べる", "空候補・不正な epsilon・不正な評価値を確かめる"],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "条件を満たさないとき" }
+}
+*/
+void test_strength_guard_limits_argmin() {
+    using kadoka::static_machine::EvaluatedStaticCandidate;
+    using kadoka::static_machine::select_strength_guarded_static_move;
+    const BoardFeatures before{0.0, 0.0, 0.0, 0.0};
+    const std::vector<EvaluatedStaticCandidate> candidates{
+        {{"a", BoardFeatures{0.0, 0.0, 0.0, 0.5}}, 10.0}, /* 最良評価。変化量 0.5 */
+        {{"b", BoardFeatures{0.0, 0.0, 0.0, 0.1}}, 9.5},  /* 評価差 0.5。変化量 0.1 */
+        {{"c", BoardFeatures{0.0, 0.0, 0.0, 0.0}}, 5.0}, /* 評価差 5.0。変化量 0（最小だが評価が低い） */
+    };
+
+    const auto wide = select_strength_guarded_static_move(before, candidates, 1.0);
+    require(wide.has_value() && wide->index == 1, "epsilon 1.0 must allow b and pick the smaller footprint");
+    require(near(wide->footprint, 0.1), "selected footprint must match b");
+
+    const auto strict = select_strength_guarded_static_move(before, candidates, 0.0);
+    require(strict.has_value() && strict->index == 0, "epsilon 0 must keep only the best eval");
+
+    const auto all = select_strength_guarded_static_move(before, candidates, 10.0);
+    require(all.has_value() && all->index == 2, "a wide epsilon must reduce to plain argmin");
+
+    require(!select_strength_guarded_static_move(before, {}, 1.0).has_value(),
+            "strength guard must return nullopt without candidates");
+    expect_throws([&] { (void)select_strength_guarded_static_move(before, candidates, -1.0); },
+                  "negative epsilon must throw");
+    const std::vector<EvaluatedStaticCandidate> nan_eval{
+        {{"n", BoardFeatures{}}, std::numeric_limits<double>::quiet_NaN()},
+    };
+    expect_throws([&] { (void)select_strength_guarded_static_move(before, nan_eval, 1.0); },
+                  "non-finite eval must throw");
+}
+
+/*
+{
+  "責務": { "test_count_low_delta_moves": "StaticFootprint が閾値以下の合法手だけが数えられることを検証する" },
+  "処理": ["閾値ちょうどの手も数えることを確かめる", "空候補と不正な閾値を確かめる"],
+  "引数": {},
+  "戻り値": [],
+  "エラー": { "std::runtime_error": "条件を満たさないとき" }
+}
+*/
+void test_count_low_delta_moves() {
+    using kadoka::static_machine::count_low_delta_moves;
+    const BoardFeatures before{0.0, 0.0, 0.0, 0.0};
+    const std::vector<StaticCandidate> candidates{
+        {"x", BoardFeatures{0.0, 0.0, 0.0, 0.0}}, /* 変化量 0 */
+        {"y", BoardFeatures{0.0, 0.0, 0.0, 0.5}}, /* 変化量 0.5（閾値ちょうど） */
+        {"z", BoardFeatures{0.0, 0.0, 0.0, 2.0}}, /* 変化量 2.0 */
+    };
+    require(count_low_delta_moves(before, candidates, 0.5) == 2, "threshold must count equal values too");
+    require(count_low_delta_moves(before, candidates, 0.0) == 1, "threshold 0 must count only unchanged moves");
+    require(count_low_delta_moves(before, {}, 1.0) == 0, "empty candidates must count zero");
+    expect_throws([&] { (void)count_low_delta_moves(before, candidates, -0.1); }, "negative threshold must throw");
+}
+
 } // namespace
 
 int main() {
@@ -306,10 +369,12 @@ int main() {
         test_cumulative_footprint_sums_plies();
         test_forced_change_is_minimum_footprint();
         test_reference_names_are_unique();
+        test_strength_guard_limits_argmin();
+        test_count_low_delta_moves();
     } catch (const std::exception& error) {
         std::cerr << "static_machine_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "static_machine_test passed: 9 cases\n";
+    std::cout << "static_machine_test passed: 11 cases\n";
     return 0;
 }
