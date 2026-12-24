@@ -42,6 +42,21 @@ bool all_experts_present(const ChampionSet& set) {
                        [](const auto& expert) { return static_cast<bool>(expert); });
 }
 
+/*
+{
+  "責務": { "mix_hash": "64bit の値を決定的に撹拌し、分割の順序に使うハッシュを作る（splitmix64）" },
+  "引数": { "value": "撹拌する値" },
+  "戻り値": { "hash": "撹拌後の値" },
+  "副作用": { "なし": "同じ入力に同じ値を返す" }
+}
+*/
+std::uint64_t mix_hash(std::uint64_t value) {
+    value += 0x9E3779B97F4A7C15ULL;
+    value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
+    return value ^ (value >> 31U);
+}
+
 } // namespace
 
 double wilson_lower_bound(double successes, double trials, double z) {
@@ -272,6 +287,70 @@ PromotionDecision promote_from_match(ChampionSlot& slot, ChampionSet candidate, 
         slot.promote(std::move(candidate), decision);
     }
     return decision;
+}
+
+HoldoutSplit split_holdout(std::span<const std::uint64_t> group_keys, const HoldoutRatios& ratios, std::uint64_t seed) {
+    const std::array<double, 3> fractions{ratios.train, ratios.select, ratios.holdout};
+    for (const double fraction : fractions) {
+        if (!std::isfinite(fraction) || fraction < 0.0) {
+            throw std::invalid_argument("holdout の比率は 0 以上の有限値である必要があります");
+        }
+    }
+    if (std::abs(fractions[0] + fractions[1] + fractions[2] - 1.0) > kRatioSumTolerance) {
+        throw std::invalid_argument("holdout の比率の合計は 1 である必要があります");
+    }
+
+    // 重複したキーは同じグループが2つの集合に入るため拒否する
+    std::vector<std::uint64_t> sorted_keys(group_keys.begin(), group_keys.end());
+    std::sort(sorted_keys.begin(), sorted_keys.end());
+    if (std::adjacent_find(sorted_keys.begin(), sorted_keys.end()) != sorted_keys.end()) {
+        throw std::invalid_argument("holdout のグループキーが重複しています");
+    }
+
+    // seed と各キーから決まるハッシュの順に並べ、同じ入力なら同じ分割にする
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> ranked;
+    ranked.reserve(sorted_keys.size());
+    for (const std::uint64_t key : sorted_keys) {
+        ranked.emplace_back(mix_hash(seed ^ mix_hash(key)), key);
+    }
+    std::sort(ranked.begin(), ranked.end());
+
+    // 件数は最大剰余法で配分する。比率0の集合は剰余も0のため件数を受け取らない
+    const std::uint64_t total = ranked.size();
+    std::array<std::uint64_t, 3> counts{};
+    std::array<double, 3> remainders{};
+    std::uint64_t assigned = 0;
+    for (std::size_t i = 0; i < fractions.size(); ++i) {
+        const double exact = fractions[i] * static_cast<double>(total);
+        const double floored = std::floor(exact);
+        counts[i] = static_cast<std::uint64_t>(floored);
+        remainders[i] = exact - floored;
+        assigned += counts[i];
+    }
+    std::vector<std::size_t> order(fractions.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(),
+                     [&remainders](std::size_t lhs, std::size_t rhs) { return remainders[lhs] > remainders[rhs]; });
+    for (std::size_t k = 0; assigned < total && k < order.size(); ++k, ++assigned) {
+        ++counts[order[k]];
+    }
+
+    // 順位の先頭から train・select、残りを holdout へ割り当てる
+    HoldoutSplit split;
+    std::size_t index = 0;
+    for (std::size_t i = 0; i < counts[0]; ++i, ++index) {
+        split.train.push_back(ranked[index].second);
+    }
+    for (std::size_t i = 0; i < counts[1]; ++i, ++index) {
+        split.select.push_back(ranked[index].second);
+    }
+    for (; index < ranked.size(); ++index) {
+        split.holdout.push_back(ranked[index].second);
+    }
+    std::sort(split.train.begin(), split.train.end());
+    std::sort(split.select.begin(), split.select.end());
+    std::sort(split.holdout.begin(), split.holdout.end());
+    return split;
 }
 
 } // namespace kadoka::shogi::m2cts

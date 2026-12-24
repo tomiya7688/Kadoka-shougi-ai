@@ -64,7 +64,7 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 | `kadoka_m2cts_test`          | 校正・出力の契約・重みのマスク・Router・特徴・探索の再現・単一評価・欠損・版固定・選択方式・詰みの優先・期限と中断・Engine 境界 |
 | `kadoka_m2cts_training_test` | JS divergence・反事実教師・バケット学習・regret・崩壊と同質化の診断                            |
 | `kadoka_m2cts_match_test`    | Registry 登録と ID の安定、先後交換の対局、同じ評価回数での比較軸                                |
-| `kadoka_m2cts_release_test`  | Wilson 下限・Dataset Recipe の件数配分・昇格判定・Champion 組の昇格と rollback・予測校正 ECE   |
+| `kadoka_m2cts_release_test`  | Wilson 下限・Dataset Recipe の件数配分・昇格判定・Champion 組の昇格と rollback・予測校正 ECE・グループ単位の holdout 分割 |
 
 ## 実装状況（Issue #435 の項目）
 
@@ -82,6 +82,7 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 | 負荷偏り・専門家崩壊・同質化の監視                                     | 達成  | `diagnose_usage`。負荷正則化と多様性制約の比較は未実装（#435）                                                                                   |
 | 同予算ablation（固定ノード数・固定実時間・先後交換）                        | 部分  | 比較軸と先後交換の対局、勝率の Wilson 下限による統計比較（`decide_promotion`）、予測校正の ECE（`expected_calibration_error`）、専門領域別の対局集計（`tally_by_domain`）は達成。同総パラメータ比較と実対局の実行は未実装（#435） |
 | router regret・専門家利用分布・推論遅延・メモリ・探索ノード数の記録              | 達成  | `M2ctsOutcome` と `router_regret`                                                                                            |
+| 学習・選抜・最終 holdout の分離、未見相手での検証                         | 部分  | `split_holdout` が相手などのグループを学習・選抜・holdout に互いに素に割り当てる（決定的）。局面単位の分離と未見相手の実対局は未実装（#435）                      |
 | 旧 router × 新 expert の交差評価、校正ずれの検出、一体ずつ更新と同時更新の比較      | 未実装 | 複数世代の専門家が必要（#435）                                                                                                           |
 | Champion 昇格・rollback、checkpoint 組の原子的な昇格（bundle 単位）   | 部分  | `ChampionSlot` が bundle と Router 版の組を検査してから差し替え、1段階の rollback を行う。対局結果から昇格へ流す処理は `promote_from_match` で達成し、対局の実行と学習の runner は未実装（#435）                             |
 | USI / AI Package 統合                                   | 未実装 | `Engine` 境界と Registry 登録までが達成。USI と AI Package への統合は未実装（#435）                                                               |
@@ -93,4 +94,4 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 
 ## 暫定値
 
-次の値は初期設定で、比較の結果を見て見直します（#435）。`ValueCalibration`（専門家ごとの尺度）、`FixedPhaseRouter` の境界（0.25・0.6）、`M2ctsConfig` の既定（`playouts=400`、`c_puct=1.5`、`batch_size=8`、`ambiguity_ratio=0.8` など）、`PromotionOptions` の `min_games=400` と `margin=0.0`。いずれも `search_config_hash` へ入り、変えると個体 ID が変わります。
+次の値は初期設定で、比較の結果を見て見直します（#435）。`ValueCalibration`（専門家ごとの尺度）、`FixedPhaseRouter` の境界（0.25・0.6）、`M2ctsConfig` の既定（`playouts=400`、`c_puct=1.5`、`batch_size=8`、`ambiguity_ratio=0.8` など）、`PromotionOptions` の `min_games=400` と `margin=0.0`、`HoldoutRatios`（0.7・0.15・0.15）。いずれも `search_config_hash` へ入り、変えると個体 ID が変わります。

@@ -5,9 +5,12 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <exception>
+#include <set>
 #include <span>
 #include <string>
+#include <vector>
 
 using namespace kadoka::shogi::m2cts;
 
@@ -262,6 +265,44 @@ void test_promote_from_match() {
     assert(slot.current().router_version == "router-v2");
 }
 
+// {
+//   責務: [test_split_holdout: グループの互いに素な分割・決定性・比率0・不正入力を確かめる]
+// }
+void test_split_holdout() {
+    std::vector<std::uint64_t> keys;
+    for (std::uint64_t k = 0; k < 100; ++k) {
+        keys.push_back(k * 7 + 3);
+    }
+
+    // 既定の比率で 70・15・15 に分かれ、3集合は互いに素で全件を含む
+    const HoldoutSplit split = split_holdout(keys, HoldoutRatios{}, 42);
+    assert(split.train.size() == 70 && split.select.size() == 15 && split.holdout.size() == 15);
+    std::set<std::uint64_t> all;
+    for (const auto* part : {&split.train, &split.select, &split.holdout}) {
+        all.insert(part->begin(), part->end());
+    }
+    assert(all.size() == 100);
+
+    // 同じ入力と seed なら同じ分割になる（入力の並びには依存しない）
+    std::vector<std::uint64_t> reversed(keys.rbegin(), keys.rend());
+    const HoldoutSplit again = split_holdout(reversed, HoldoutRatios{}, 42);
+    assert(again.train == split.train && again.select == split.select && again.holdout == split.holdout);
+
+    // 比率0の集合には件数を配らない
+    const HoldoutSplit only_train = split_holdout(keys, HoldoutRatios{1.0, 0.0, 0.0}, 7);
+    assert(only_train.train.size() == 100 && only_train.select.empty() && only_train.holdout.empty());
+
+    // 空の入力は全集合が空になる
+    const HoldoutSplit none = split_holdout(std::vector<std::uint64_t>{}, HoldoutRatios{}, 1);
+    assert(none.train.empty() && none.select.empty() && none.holdout.empty());
+
+    // 合計が 1 でない比率、負の比率、重複するキーは拒否する
+    expect_throws([&keys] { (void)split_holdout(keys, HoldoutRatios{0.5, 0.2, 0.2}, 1); });
+    expect_throws([&keys] { (void)split_holdout(keys, HoldoutRatios{-0.1, 0.6, 0.5}, 1); });
+    const std::vector<std::uint64_t> dup{1, 2, 2};
+    expect_throws([&dup] { (void)split_holdout(dup, HoldoutRatios{}, 1); });
+}
+
 } // namespace
 
 int main() {
@@ -272,5 +313,6 @@ int main() {
     test_expected_calibration_error();
     test_tally_by_domain();
     test_promote_from_match();
+    test_split_holdout();
     return 0;
 }

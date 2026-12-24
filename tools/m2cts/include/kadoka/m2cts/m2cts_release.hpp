@@ -8,6 +8,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace kadoka::shogi::m2cts {
 
@@ -351,5 +352,63 @@ using DomainTallies = std::array<MatchTally, 3>;
 */
 [[nodiscard]] PromotionDecision promote_from_match(ChampionSlot& slot, ChampionSet candidate, const MatchTally& tally,
                                                    const PromotionOptions& options = {});
+
+/*
+{
+  "責務": { "HoldoutRatios": "学習・選抜・最終 holdout へ割り当てるグループの比率を保持する（初期値は暫定、#435）" },
+  "フィールド": {
+    "train": "学習に使うグループの比率",
+    "select": "候補の選抜に使うグループの比率",
+    "holdout": "最終評価だけに使うグループの比率"
+  },
+  "補足": ["既定値は暫定（#435）。合計が 1 でなければ split_holdout が拒否する"]
+}
+*/
+struct HoldoutRatios {
+    double train{0.7};    // 暫定（#435）
+    double select{0.15};  // 暫定（#435）
+    double holdout{0.15}; // 暫定（#435）
+};
+
+/*
+{
+  "責務": { "HoldoutSplit": "学習・選抜・最終 holdout に分けたグループのキーを保持する" },
+  "フィールド": {
+    "train": "学習に使うグループのキー（昇順）",
+    "select": "選抜に使うグループのキー（昇順）",
+    "holdout": "最終評価に使うグループのキー（昇順）"
+  },
+  "補足": ["3つの集合は互いに素で、入力のキーをすべて含む"]
+}
+*/
+struct HoldoutSplit {
+    std::vector<std::uint64_t> train;
+    std::vector<std::uint64_t> select;
+    std::vector<std::uint64_t> holdout;
+};
+
+/*
+{
+  "責務": { "split_holdout": "対局相手などのグループ単位で、学習・選抜・最終 holdout を互いに素に分ける（学習・選抜・最終 holdout の分離と未見相手の検証の材料、#435）" },
+  "処理": [
+    "比率が有限かつ0以上で、合計が 1 であることを確かめる",
+    "グループのキーが重複しないことを確かめる",
+    "seed と各キーから決まるハッシュの順に並べ、同じ入力・seed なら同じ分割になるようにする",
+    "比率に従って件数を配分する（最大剰余法。比率0の集合には件数を配らない）",
+    "先頭から train・select・残りを holdout へ割り当て、各集合を昇順に整える"
+  ],
+  "引数": {
+    "group_keys": "分割するグループのキー（対局相手の ID など）。空でもよい",
+    "ratios": "学習・選抜・holdout の比率",
+    "seed": "分割の乱数種"
+  },
+  "戻り値": { "split": "互いに素な3集合" },
+  "エラー": { "std::invalid_argument": "比率が負・非有限・合計が 1 でない、またはキーが重複する" },
+  "副作用": { "なし": "入力は変更しない" },
+  "補足": ["同じキーは必ず同じ集合へ入るため、相手単位の分離に使う。局面単位の分離は呼び出し側がキーを局面にして行う"]
+}
+*/
+[[nodiscard]] HoldoutSplit split_holdout(std::span<const std::uint64_t> group_keys, const HoldoutRatios& ratios,
+                                         std::uint64_t seed);
 
 } // namespace kadoka::shogi::m2cts
