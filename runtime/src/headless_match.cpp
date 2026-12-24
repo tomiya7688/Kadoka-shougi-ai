@@ -1,11 +1,13 @@
 #include "kadoka/runtime/headless_match.hpp"
 
 #include "kadoka/impasse.hpp"
-#include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/repetition.hpp"
+#include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/terminal.hpp"
 
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace kadoka::shogi::runtime {
@@ -33,10 +35,82 @@ std::optional<Color> repetition_loser(RepetitionStatus status) {
     return std::nullopt;
 }
 
-bool apply_automatic_impasse_if_ready(
-    const std::vector<Position>& history,
-    const MatchLimits& limits,
-    MatchResult& result) {
+/* {
+  "責務": {"attempt_allowed": "1手番の Engine::search 呼び出し回数が上限内かを判定する"},
+  "処理": ["1: 上限が無制限（std::nullopt）なら常に許可する", "2: 有限なら attempt が上限未満か比べる"],
+  "引数": {"attempt": "これまでの呼び出し回数（0始まり）", "limits": "対局の上限"},
+  "戻り値": {"allowed": "次の呼び出しを許可するなら true"},
+  "副作用": [],
+  "エラー": {},
+  "補足": ["attempt は 64bit で数え、無制限の再試行でも桁あふれしない"]
+} */
+bool attempt_allowed(std::uint64_t attempt, const MatchLimits& limits) {
+    if (!limits.max_engine_attempts_per_turn.has_value()) {
+        return true;
+    }
+    return attempt < static_cast<std::uint64_t>(*limits.max_engine_attempts_per_turn);
+}
+
+/* {
+  "責務": {"ply_limit_reached": "確定した手数が管理上の手数上限に達したかを判定する"},
+  "処理": ["1: 手数上限が無制限なら false を返す", "2: 有限なら確定手数が上限以上かを比べる"],
+  "引数": {"accepted_plies": "確定した手数", "limits": "対局の上限"},
+  "戻り値": {"reached": "上限に達していれば true"},
+  "副作用": [],
+  "エラー": {},
+  "補足": ["無制限は 0 手と同じ意味にしない。500手規則の判定は別に行う"]
+} */
+bool ply_limit_reached(std::size_t accepted_plies, const MatchLimits& limits) {
+    if (!limits.max_plies.has_value()) {
+        return false;
+    }
+    return accepted_plies >= static_cast<std::size_t>(*limits.max_plies);
+}
+
+/* {
+  "責務": {"cancellation_requested": "管理上の停止要求が出ているかを問い合わせる"},
+  "処理": ["1: 停止要求関数が空なら要求なしとする", "2: 関数があれば呼び出して結果を返す"],
+  "引数": {"limits": "対局の上限（cancel_requested を含む）"},
+  "戻り値": {"requested": "停止要求があれば true"},
+  "副作用": ["cancel_requested を1回呼び出す"],
+  "エラー": {},
+  "補足": ["公式の終局を判定した後に呼ぶ。正式終局はキャンセルより優先する"]
+} */
+bool cancellation_requested(const MatchLimits& limits) {
+    return limits.cancel_requested && limits.cancel_requested();
+}
+
+/* {
+  "責務": {"increment_saturating": "不正着手数を上限で飽和させて増やす"},
+  "処理": ["1: 最大値未満なら1増やす", "2: 最大値なら据え置く"],
+  "引数": {"counter": "増やす対象のカウンタ"},
+  "戻り値": [],
+  "副作用": {"counter": "最大値未満の時だけ1増える"},
+  "エラー": {},
+  "補足": ["無制限の再試行で uint32 が桁あふれしないようにする"]
+} */
+void increment_saturating(std::uint32_t& counter) {
+    if (counter < std::numeric_limits<std::uint32_t>::max()) {
+        ++counter;
+    }
+}
+
+/* {
+  "責務": {"mark_cancelled": "管理上の停止要求で対局を Unresolved として確定する"},
+  "処理": ["1: 結果を Unresolved（Cancelled）にする", "2: 停止した手番を記録する"],
+  "引数": {"side": "停止時に手番だった側", "result": "確定させる対局結果"},
+  "戻り値": [],
+  "副作用": {"result": "outcome と stopped_side を書き換える"},
+  "エラー": {},
+  "補足": ["真の引分・敗北ではない。勝敗の集計では Unresolved として扱う"]
+} */
+void mark_cancelled(Color side, MatchResult& result) {
+    result.outcome = make_unresolved_outcome(GameEndReason::Cancelled);
+    result.stopped_side = side;
+}
+
+bool apply_automatic_impasse_if_ready(const std::vector<Position>& history, const MatchLimits& limits,
+                                      MatchResult& result) {
     if (limits.automatic_impasse_rule == AutomaticImpasseRule::Disabled) {
         return false;
     }
@@ -52,11 +126,8 @@ bool apply_automatic_impasse_if_ready(
 
 } // namespace
 
-MatchResult run_headless_match(
-    Engine& black_engine,
-    Engine& white_engine,
-    const Position& initial_position,
-    const MatchLimits& limits) {
+MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const Position& initial_position,
+                               const MatchLimits& limits) {
     MatchResult result;
     result.final_position = initial_position;
 
@@ -64,37 +135,27 @@ MatchResult run_headless_match(
     result.clock = clock.snapshot();
 
     std::vector<Position> history;
-    history.reserve(static_cast<std::size_t>(limits.max_plies) + 1);
     history.push_back(initial_position);
 
     if (apply_automatic_impasse_if_ready(history, limits, result)) {
         return result;
     }
 
-    while (result.accepted_moves.size() < static_cast<std::size_t>(limits.max_plies)) {
+    while (!ply_limit_reached(result.accepted_moves.size(), limits)) {
         const Color side = result.final_position.side_to_move();
         Engine& engine = engine_for(side, black_engine, white_engine);
         const SearchLimits& configured_search_limits = search_limits_for(side, limits);
         clock.begin_turn(side);
 
         bool move_applied = false;
-        for (std::uint32_t attempt = 0; attempt < limits.max_engine_attempts_per_turn; ++attempt) {
-            const SearchLimits search_limits =
-                clock.effective_search_limits(side, configured_search_limits);
-            const TurnResult turn = run_engine_turn(
-                engine,
-                result.final_position,
-                search_limits
-            );
+        for (std::uint64_t attempt = 0; attempt_allowed(attempt, limits); ++attempt) {
+            const SearchLimits search_limits = clock.effective_search_limits(side, configured_search_limits);
+            const TurnResult turn = run_engine_turn(engine, result.final_position, search_limits);
 
-            const ClockChargeResult clock_charge =
-                clock.charge(side, turn.decision_time);
+            const ClockChargeResult clock_charge = clock.charge(side, turn.decision_time);
             result.clock = clock.snapshot();
             if (clock_charge.time_forfeit) {
-                result.outcome = make_win_outcome(
-                    opposite(side),
-                    GameEndReason::TimeForfeit
-                );
+                result.outcome = make_win_outcome(opposite(side), GameEndReason::TimeForfeit);
                 result.stopped_side.reset();
                 return result;
             }
@@ -126,33 +187,42 @@ MatchResult run_headless_match(
             }
 
             if (turn.status == TurnStatus::MutualImpasseOffered) {
-                if (!is_mutual_impasse_agreement_position(result.final_position)) {
-                    continue;
+                // 合意持将棋の申し出は、局面が合意の条件を満たす時だけ相手に確かめる。
+                if (is_mutual_impasse_agreement_position(result.final_position)) {
+                    Engine& opponent = engine_for(opposite(side), black_engine, white_engine);
+                    const MutualImpasseResponse response =
+                        opponent.respond_to_mutual_impasse_offer(result.final_position);
+                    if (response == MutualImpasseResponse::Accept) {
+                        const MutualImpasseResult impasse =
+                            adjudicate_mutual_impasse_points(result.final_position, limits.mutual_impasse_policy);
+                        result.outcome = mutual_impasse_outcome(impasse);
+                        result.stopped_side.reset();
+                        return result;
+                    }
                 }
 
-                Engine& opponent = engine_for(
-                    opposite(side),
-                    black_engine,
-                    white_engine
-                );
-                const MutualImpasseResponse response =
-                    opponent.respond_to_mutual_impasse_offer(result.final_position);
-                if (response == MutualImpasseResponse::Accept) {
-                    const MutualImpasseResult impasse =
-                        adjudicate_mutual_impasse_points(
-                            result.final_position,
-                            limits.mutual_impasse_policy
-                        );
-                    result.outcome = mutual_impasse_outcome(impasse);
-                    result.stopped_side.reset();
+                // 受理されなかった申し出は、再試行の前に停止要求を確かめる。
+                if (cancellation_requested(limits)) {
+                    mark_cancelled(side, result);
                     return result;
                 }
                 continue;
             }
 
             if (turn.status == TurnStatus::IllegalMove) {
-                ++illegal_counter_for(side, result);
+                // 不正着手は履歴に入れず、時計だけ消費した上で再試行する。
+                increment_saturating(illegal_counter_for(side, result));
+                if (cancellation_requested(limits)) {
+                    mark_cancelled(side, result);
+                    return result;
+                }
                 continue;
+            }
+
+            // 正式終局の判定の後で、確定前の合法手だけを停止要求で破棄する。
+            if (cancellation_requested(limits)) {
+                mark_cancelled(side, result);
+                return result;
             }
 
             result.accepted_moves.push_back(turn.search_result->best_move);

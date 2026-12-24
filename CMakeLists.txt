@@ -1139,6 +1139,10 @@ if(BUILD_TESTING)
   target_link_libraries(headless_impasse_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME headless_impasse_test COMMAND headless_impasse_test)
 
+  add_executable(headless_match_limits_test tests/headless_match_limits_test.cpp)
+  target_link_libraries(headless_match_limits_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME headless_match_limits_test COMMAND headless_match_limits_test)
+
   add_executable(process_ai_backend_helper tests/process_ai_backend_helper.cpp)
 
   add_executable(process_ai_backend_test tests/process_ai_backend_test.cpp)

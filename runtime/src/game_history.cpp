@@ -209,6 +209,8 @@ const char* reason_name(GameEndReason reason) {
         return "engine_attempt_limit";
     case GameEndReason::PlyLimit:
         return "ply_limit";
+    case GameEndReason::Cancelled:
+        return "cancelled";
     }
     throw std::invalid_argument("unknown GameEndReason");
 }
@@ -234,6 +236,8 @@ GameEndReason parse_reason(std::string_view value) {
     }
     if (value == "ply_limit")
         return GameEndReason::PlyLimit;
+    if (value == "cancelled")
+        return GameEndReason::Cancelled;
     throw std::invalid_argument("unknown terminal reason");
 }
 

@@ -125,6 +125,12 @@ reason = PlyLimit
 
 これは runtime の安全装置であり、対局規則上の引き分けではありません。
 
+`max_plies` and `max_engine_attempts_per_turn` are `std::optional`: `std::nullopt` means unlimited, and `0` keeps its existing meaning (stop immediately). Unlimited plies do not disable the 500-move rule (`automatic_impasse_rule`), which is set independently.
+
+## Cancellation (Cancelled)
+
+`MatchLimits::cancel_requested` is an optional administrative stop request, checked after each engine output and before it is accepted or retried. When it returns true, the result is `Unresolved` with `reason = Cancelled`. It is not a draw or a loss. Official terminal results (checkmate, resignation, time forfeit, repetition, impasse, and so on) are decided before the request is checked. Illegal outputs saturate their counter and do not overflow.
+
 ## MatchResult fields（MatchResult のフィールド）
 
 `MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。

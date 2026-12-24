@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 - 関連: [英語版（補助翻訳）](HEADLESS_MATCH_RUNTIME.md)、[1手API（ENGINE_RUNTIME）](ENGINE_RUNTIME.ja.md)、[対局結果契約](GAME_OUTCOME.md)、[対局時計と時間切れ負け](MATCH_CLOCK.md)
 
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
@@ -51,6 +51,9 @@ run_engine_turn validation
 `EngineAction::Resign` は、即座に投了による敗北として対局を終わらせます。通常の不正な指し手の試行は、対局の規則上の上限なしに再試行可能なままです。
 
 headless のテスト/benchmark が、繰り返される不正な出力に対する安全停止を明示的に設定している場合、その停止に達すると、未解決のツール/runtime の結果を返します。これは将棋の敗北ではなく、通常の対局規則の一部でもありません。
+
+再試行上限 `max_engine_attempts_per_turn` は `std::optional` で表します。`std::nullopt` は無制限、`0` は従来どおり直ちに停止（`EngineAttemptLimit`）を意味し、`0` を無制限と解釈しません。既定値の `3` は従来の安全上限で、既定の挙動を変えません。無制限の再試行は、停止要求（後述の `cancel_requested`）または外部の監視と組で使います。
+
 
 ## 対局時計と時間切れ
 
@@ -125,6 +128,26 @@ reason = PlyLimit
 ```
 
 これは runtime の安全装置であり、対局規則上の引き分けではありません。
+
+`max_plies` も `std::optional` で表します。`std::nullopt` は無制限、`0` は対局を開始せず `PlyLimit` で止まることを意味します。無制限の手数は JSA の 500 手による自動持将棋規則（`automatic_impasse_rule`）の無効化を意味しません。500 手規則の有効・無効は、手数上限とは独立に設定します。千日手の判定も、手数上限の有無に関係なく従来どおり行います。
+
+## 停止要求（Cancelled）
+
+`MatchLimits::cancel_requested` は、管理上の停止要求を返す任意の関数です。空の関数は、停止要求がないことを意味します。
+
+- 各 Engine の出力を確定した後、その出力を受理または再試行する前に呼び出されます。
+- 真を返すと、次のように終わります。
+
+```text
+result = Unresolved
+reason = Cancelled
+stopped_side = 停止時の手番
+```
+
+- 停止要求は、真の引き分けや敗北ではありません。勝敗の集計では未解決として扱います。
+- 正式な終局（詰み、投了、時間切れ、千日手、入玉宣言、合意持将棋など）は、停止要求より先に判定します。詰みの局面では、停止要求が真でも `Checkmate` を返します。
+- 停止要求で破棄された出力は、時計を消費済みのまま `accepted_moves` に入りません。
+- 不正な出力の数は上限で飽和させ、無制限の再試行でも桁あふれしません。
 
 ## MatchResult のフィールド
 
