@@ -253,3 +253,65 @@ def assign_styles(profiles: Any, representatives: Any) -> list[dict[str, Any]]:
                 best_distance = distance
         assigned.append({"style": best_style, "distance": best_distance})
     return assigned
+
+
+# 強さの下限（勝率）。これ未満のスタイルは保存しない（仮の値 #275。基準の対局評価の結果から後で決める）
+STYLE_STRENGTH_MIN = 0.45
+# 固有の対戦の割合の下限。既存の AI Pool と対戦の偏りが違うと言える最小の割合（仮の値 #275）
+STYLE_UNIQUE_MATCHUP_MIN = 0.10
+# データ多様性（既存の代表との分布の距離）の下限。これ未満は既存と同じ扱いとみなす（仮の値 #275）
+STYLE_DATA_DIVERSITY_MIN = 0.10
+
+
+# {
+#   "責務": "数値 1 つが 0 以上 1 以下の有限な数であることを確かめる（判定の入力の検査）",
+#   "処理": ["bool を除外し、int / float であることを確認する", "有限であることを確認する", "0 以上 1 以下であることを確認する"],
+#   "引数": {"value": "検査する値", "name": "エラー文に使う引数名"},
+#   "戻り値": "検査済みの float",
+#   "副作用": "なし",
+#   "エラー": "数でない、有限でない、範囲外の場合 ValueError",
+#   "補足": ["bool は数として扱わない"]
+# }
+def _check_rate(value: Any, name: str) -> float:
+    # bool を除外して、数であることを確認する
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} は数である必要があります: {value!r}")
+    number = float(value)
+    # 有限で 0 以上 1 以下であることを確認する
+    if not math.isfinite(number) or number < 0.0 or number > 1.0:
+        raise ValueError(
+            f"{name} は 0 以上 1 以下の有限な数である必要があります: {value!r}"
+        )
+    return number
+
+
+# {
+#   "責務": "発見したスタイルを保存する価値があるかを、3 つの指標の閾値で決める（保存の判定だけを行う純粋な規則）",
+#   "処理": ["3 つの入力を検査する", "強さが STYLE_STRENGTH_MIN 以上か確かめる", "固有の対戦の割合が STYLE_UNIQUE_MATCHUP_MIN 以上か確かめる", "データ多様性が STYLE_DATA_DIVERSITY_MIN 以上か確かめる", "全て満たす時だけ保存する"],
+#   "引数": {
+#     "strength_rate": "対局評価で得た勝率（0 以上 1 以下）",
+#     "unique_matchup_rate": "既存の AI Pool と比べて偏りが違う対戦の割合（0 以上 1 以下）",
+#     "data_diversity": "既存の代表の分布との距離（style_distance の値。0 以上 1 以下）"
+#   },
+#   "戻り値": "{\"keep\": 保存するなら True, \"reasons\": 満たさなかった指標名の list（判定の順に並ぶ。保存する時は空）}",
+#   "副作用": "なし",
+#   "エラー": "いずれかの入力が数でない、有限でない、0 から 1 の範囲外の場合 ValueError",
+#   "補足": ["閾値は仮の値（Issue #275）で、対局評価の結果が入るまでの既定値", "学習や対局は行わず、渡された数だけで判定する（依存: 対局評価は未実装）", "退けた案: 重み付き合計の点数（重みの根拠が無いため）、閾値を学習で決める案（依存: 学習基盤は未実装）"]
+# }
+def judge_style_keep(
+    strength_rate: Any, unique_matchup_rate: Any, data_diversity: Any
+) -> dict[str, Any]:
+    # 3 つの入力を検査する
+    strength = _check_rate(strength_rate, "strength_rate")
+    unique = _check_rate(unique_matchup_rate, "unique_matchup_rate")
+    diversity = _check_rate(data_diversity, "data_diversity")
+    # 満たさなかった指標を、判定の順に集める
+    reasons: list[str] = []
+    if strength < STYLE_STRENGTH_MIN:
+        reasons.append("strength")
+    if unique < STYLE_UNIQUE_MATCHUP_MIN:
+        reasons.append("unique_matchup")
+    if diversity < STYLE_DATA_DIVERSITY_MIN:
+        reasons.append("data_diversity")
+    # 1 つも欠けていなければ保存する
+    return {"keep": len(reasons) == 0, "reasons": reasons}

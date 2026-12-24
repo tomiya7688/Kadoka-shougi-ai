@@ -193,6 +193,48 @@ class UnsupervisedStyleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             us.trajectory_diversity([1.0, 0.0])
 
+    # {
+    #   "責務": {"test_judge_style_keep_thresholds": "保存の判定が閾値の境界で正しく分かれることを確かめる"},
+    #   "処理": ["3 指標とも閾値ちょうどの時は保存する", "強さだけ閾値未満の時は strength だけを理由にする", "全て閾値未満の時は判定の順に 3 件の理由を返す"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_judge_style_keep_thresholds(self) -> None:
+        s, u, d = (
+            us.STYLE_STRENGTH_MIN,
+            us.STYLE_UNIQUE_MATCHUP_MIN,
+            us.STYLE_DATA_DIVERSITY_MIN,
+        )
+        self.assertEqual(us.judge_style_keep(s, u, d), {"keep": True, "reasons": []})
+        self.assertEqual(
+            us.judge_style_keep(s - 0.01, u, d),
+            {"keep": False, "reasons": ["strength"]},
+        )
+        self.assertEqual(
+            us.judge_style_keep(1.0, 0.0, 0.0),
+            {"keep": False, "reasons": ["unique_matchup", "data_diversity"]},
+        )
+        self.assertEqual(
+            us.judge_style_keep(0.0, 0.0, 0.0),
+            {
+                "keep": False,
+                "reasons": ["strength", "unique_matchup", "data_diversity"],
+            },
+        )
+
+    # {
+    #   "責務": {"test_judge_style_keep_rejects_invalid_input": "判定の入力が数でない・範囲外・有限でない時に拒否することを確かめる"},
+    #   "処理": ["bool、文字列、None を拒否する", "負の値、1 より大きい値、NaN、無限大を拒否する"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_judge_style_keep_rejects_invalid_input(self) -> None:
+        for bad in [True, "0.5", None, -0.1, 1.1, math.nan, math.inf]:
+            with self.assertRaises(ValueError):
+                us.judge_style_keep(bad, 0.5, 0.5)
+            with self.assertRaises(ValueError):
+                us.judge_style_keep(0.5, bad, 0.5)
+            with self.assertRaises(ValueError):
+                us.judge_style_keep(0.5, 0.5, bad)
+
 
 if __name__ == "__main__":
     unittest.main()
