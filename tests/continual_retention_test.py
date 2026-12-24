@@ -197,6 +197,63 @@ class ContinualRetentionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             cr.regularization_penalty([], [], [], strength=1.0)
 
+    def test_temperature_kl_hand_values(self) -> None:
+        # 手計算: logits [1,0] と [0,1] の softmax は (e/(e+1), 1/(e+1)) と逆順。
+        # KL = (a - b) × ln(a/b) で、ln(a/b) = 1、a - b = tanh(0.5) になる。
+        expected = math.tanh(0.5)
+        self.assertAlmostEqual(cr.distillation_kl_with_temperature([1.0, 0.0], [0.0, 1.0]), expected, places=9)
+        # 温度 2 で logits を 2 倍にすると、T=1 の値の T^2 = 4 倍になる。
+        self.assertAlmostEqual(
+            cr.distillation_kl_with_temperature([2.0, 0.0], [0.0, 2.0], temperature=2.0),
+            4.0 * expected,
+            places=9,
+        )
+        self.assertAlmostEqual(cr.distillation_kl_with_temperature([0.3, 0.7], [0.3, 0.7]), 0.0, places=12)
+        self.assertEqual(cr.DEFAULT_DISTILL_TEMPERATURE, 1.0)
+
+    def test_temperature_kl_rejects_invalid_input(self) -> None:
+        with self.assertRaises(ValueError):
+            cr.distillation_kl_with_temperature([1.0, 0.0], [0.0, 1.0], temperature=0.0)
+        with self.assertRaises(ValueError):
+            cr.distillation_kl_with_temperature([1.0, 0.0], [0.0, 1.0], temperature=-1.0)
+        with self.assertRaises(ValueError):
+            cr.distillation_kl_with_temperature([1.0, 0.0], [0.0])
+        with self.assertRaises(ValueError):
+            cr.distillation_kl_with_temperature([], [])
+        with self.assertRaises(ValueError):
+            cr.distillation_kl_with_temperature([float("inf"), 0.0], [0.0, 1.0])
+
+    def test_normalize_importance_mean_is_one(self) -> None:
+        self.assertEqual(cr.normalize_importance([1.0, 3.0]), [0.5, 1.5])
+        self.assertEqual(cr.normalize_importance([2.0, 2.0, 2.0]), [1.0, 1.0, 1.0])
+        self.assertEqual(cr.normalize_importance([0.0, 4.0]), [0.0, 2.0])
+        with self.assertRaises(ValueError):
+            cr.normalize_importance([0.0, 0.0])
+        with self.assertRaises(ValueError):
+            cr.normalize_importance([-1.0, 2.0])
+        with self.assertRaises(ValueError):
+            cr.normalize_importance([])
+
+    def test_adapter_size_hand_values(self) -> None:
+        # 手計算: 64 × 32 の全体は 2048 要素。rank 8 のアダプタは 8 × 96 = 768 要素で、比は 0.375。
+        size = cr.adapter_size(64, 32, rank=8)
+        self.assertEqual(size["full"], 2048)
+        self.assertEqual(size["adapter"], 768)
+        self.assertAlmostEqual(size["ratio"], 0.375, places=12)
+        self.assertEqual(cr.adapter_size(64, 32)["adapter"], cr.DEFAULT_ADAPTER_RANK * 96)
+
+    def test_adapter_size_rejects_invalid_input(self) -> None:
+        with self.assertRaises(ValueError):
+            cr.adapter_size(64, 32, rank=33)
+        with self.assertRaises(ValueError):
+            cr.adapter_size(64, 32, rank=0)
+        with self.assertRaises(ValueError):
+            cr.adapter_size(0, 32)
+        with self.assertRaises(ValueError):
+            cr.adapter_size(64.0, 32)
+        with self.assertRaises(ValueError):
+            cr.adapter_size(True, 32)
+
     def test_candidate_status_names_dependencies(self) -> None:
         for name, status in cr.CANDIDATE_STATUS.items():
             if status.startswith("未実装"):

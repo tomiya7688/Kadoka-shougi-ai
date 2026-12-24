@@ -473,3 +473,119 @@ def regularization_penalty(
         _require_finite_number(w, "importance", minimum=0.0)
         total += w * (p - a) ** 2
     return strength * total
+
+
+# Issue #270: 温度付き蒸留の既定温度。温度 1 は既存の KL と一致する。温度 2 や 4 は実測の根拠が無いため退けた（#270 仮の既定）
+DEFAULT_DISTILL_TEMPERATURE = 1.0  # Issue #270
+
+# Issue #270: 低ランク差分（アダプタ）の既定 rank。学習前で根拠が無いため仮に 8 とし、候補比較で変える（#270 仮の既定）
+DEFAULT_ADAPTER_RANK = 8  # Issue #270
+
+
+# {
+#   "責務": "温度付きの softmax で logits を確率の列に変換する（蒸留の教師・生徒の分布を作る）",
+#   "処理": ["最大値を引いて指数の桁あふれを防ぐ", "exp(logit / T) を正規化して合計を 1 にする"],
+#   "引数": {"logits": "実数の列（有限）", "temperature": "温度（正の有限数）"},
+#   "戻り値": "確率の list（合計 1）",
+#   "エラー": "空・非有限・温度が 0 以下の時は ValueError"
+# }
+def _softmax(logits: Sequence[float], temperature: float) -> List[float]:
+    if isinstance(logits, (str, bytes)) or not isinstance(logits, Sequence) or len(logits) == 0:
+        raise ValueError("logits は空でない数値の列である必要があります")
+    for z in logits:
+        _require_finite_number(z, "logits")
+    scaled = [z / temperature for z in logits]
+    top = max(scaled)
+    exps = [math.exp(s - top) for s in scaled]
+    total = sum(exps)
+    return [e / total for e in exps]
+
+
+# {
+#   "責務": "温度付き蒸留の損失を、教師と生徒の logits から求める（温度の二乗で勾配の大きさを揃える）",
+#   "処理": [
+#     "温度が正の有限数であることを確かめる",
+#     "両 logits を温度で割って softmax し、確率にする",
+#     "distillation_kl で KL(教師 || 生徒) を求め、温度の二乗を掛ける"
+#   ],
+#   "引数": {
+#     "teacher_logits": "教師（前世代）の logits の列",
+#     "student_logits": "生徒（新世代）の logits の列（教師と同じ長さ）",
+#     "temperature": "温度。省略時は DEFAULT_DISTILL_TEMPERATURE（1.0）"
+#   },
+#   "戻り値": "T^2 × KL の非負の値（nat 単位）",
+#   "エラー": "温度・logits が不正、または長さが違う時は ValueError",
+#   "補足": [
+#     "学習器への組み込みは未実装（依存: 世代 checkpoint CHECKPOINT_MANAGER_V1）",
+#     "重み（蒸留損失と本来の損失の比）は学習側の設定で決めるため、ここでは含めない"
+#   ]
+# }
+def distillation_kl_with_temperature(
+    teacher_logits: Sequence[float],
+    student_logits: Sequence[float],
+    temperature: float = DEFAULT_DISTILL_TEMPERATURE,
+) -> float:
+    _require_finite_number(temperature, "temperature", minimum=0.0)
+    if temperature == 0.0:
+        raise ValueError("temperature は正の値である必要があります")
+    if len(teacher_logits) != len(student_logits):
+        raise ValueError("teacher_logits と student_logits は同じ長さである必要があります")
+    teacher = _softmax(teacher_logits, temperature)
+    student = _softmax(student_logits, temperature)
+    return temperature * temperature * distillation_kl(teacher, student)
+
+
+# {
+#   "責務": "重要度の列を平均が 1 になるように正規化する（正則化の強さを候補間で比べやすくする）",
+#   "処理": [
+#     "空でなく、各値が 0 以上の有限数であることを確かめる",
+#     "合計が 0 でないことを確かめる（全部 0 は正規化できない）",
+#     "各値を平均で割る"
+#   ],
+#   "引数": {"importance": "各パラメータの重要度（0 以上）"},
+#   "戻り値": "平均 1 の重要度の list",
+#   "エラー": "空・負・非有限・全部 0 の時は ValueError",
+#   "補足": ["重要度の推定方法（Fisher 情報量など）は仕様不足のため含めない"]
+# }
+def normalize_importance(importance: Sequence[float]) -> List[float]:
+    if isinstance(importance, (str, bytes)) or not isinstance(importance, Sequence) or len(importance) == 0:
+        raise ValueError("importance は空でない数値の列である必要があります")
+    for w in importance:
+        _require_finite_number(w, "importance", minimum=0.0)
+    total = float(sum(importance))
+    if total == 0.0:
+        raise ValueError("importance の合計は 0 より大きい必要があります")
+    mean = total / len(importance)
+    return [float(w) / mean for w in importance]
+
+
+# {
+#   "責務": "重み行列 1 枚を低ランク差分（アダプタ）で持つ時の容量を求め、全体を持つ場合と比べる",
+#   "処理": [
+#     "入出力の次元が 1 以上の整数であることを確かめる",
+#     "rank が 1 以上、かつ min(入力, 出力) 以下の整数であることを確かめる",
+#     "全体の要素数 in × out と、アダプタの要素数 rank × (in + out) を求める"
+#   ],
+#   "引数": {
+#     "in_dim": "入力の次元（1 以上の整数）",
+#     "out_dim": "出力の次元（1 以上の整数）",
+#     "rank": "低ランクの rank。省略時は DEFAULT_ADAPTER_RANK（8）"
+#   },
+#   "戻り値": "{\"full\": 全体の要素数, \"adapter\": アダプタの要素数, \"ratio\": adapter ÷ full}",
+#   "エラー": "次元・rank が整数でない、または範囲外の時は ValueError",
+#   "補足": [
+#     "アダプタの学習や保存形式は未実装（依存: パラメータ構造 TRAINER_V1）",
+#     "rank の既定 8 は仮。退けた案: 4（表現力が不足しやすい）、16（容量の削減効果が薄い）"
+#   ]
+# }
+def adapter_size(in_dim: int, out_dim: int, rank: int = DEFAULT_ADAPTER_RANK) -> Dict[str, Any]:
+    for value, name in ((in_dim, "in_dim"), (out_dim, "out_dim"), (rank, "rank")):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"{name} は整数である必要があります: {value!r}")
+    if in_dim < 1 or out_dim < 1:
+        raise ValueError("in_dim と out_dim は 1 以上である必要があります")
+    if rank < 1 or rank > min(in_dim, out_dim):
+        raise ValueError("rank は 1 以上、かつ min(in_dim, out_dim) 以下である必要があります")
+    full = in_dim * out_dim
+    adapter = rank * (in_dim + out_dim)
+    return {"full": full, "adapter": adapter, "ratio": adapter / full}
