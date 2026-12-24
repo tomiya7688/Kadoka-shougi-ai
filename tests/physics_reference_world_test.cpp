@@ -1,6 +1,7 @@
 #include "kadoka/physics/physics_reference_world.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -237,6 +238,41 @@ void test_hash_sensitivity_and_order() {
     check(snap.completed_steps == 1, "snapshot: 完了 step 数を含む");
 }
 
+/* { "責務": "軌跡が 1 step ごとの snapshot を含み、1 回の step(N) と最終状態が一致することを確認する", "処理": ["フレーム数が step 数 + 1 になる", "各フレームの completed_steps が 0 から順に増える", "最終フレームが step(N) の結果と同じ", "step 数 0 の要求を拒否する"], "引数": {}, "戻り値": {}, "副作用": {}, "エラー": {}, "補足": [] } */
+void test_trajectory_frames() {
+    const std::uint32_t steps = 30;
+    ReferencePhysicsWorld stepped(make_config(-9.8, steps));
+    stepped.add_body(make_sphere(1, Vec3{0.0, 2.0, 0.0}, 0.5, 1.0, 0.3, 0.2));
+    ReferencePhysicsWorld whole(make_config(-9.8, steps));
+    whole.add_body(make_sphere(1, Vec3{0.0, 2.0, 0.0}, 0.5, 1.0, 0.3, 0.2));
+
+    const kadoka::physics::PhysicsTrajectory trajectory = kadoka::physics::record_trajectory(stepped, steps);
+    check(trajectory.frames.size() == steps + 1, "trajectory: フレーム数は step 数 + 1");
+    bool counts_ok = true;
+    for (std::size_t k = 0; k < trajectory.frames.size(); ++k) {
+        if (trajectory.frames[k].completed_steps != k) {
+            counts_ok = false;
+        }
+    }
+    check(counts_ok, "trajectory: 各フレームの completed_steps が 0 から順に増える");
+
+    whole.step(steps);
+    const PhysicsSnapshot last = trajectory.frames.back();
+    const PhysicsSnapshot expected = whole.snapshot();
+    check(last.bodies.size() == 1 && expected.bodies.size() == 1 &&
+              last.bodies[0].position.y == expected.bodies[0].position.y &&
+              last.bodies[0].linear_velocity.y == expected.bodies[0].linear_velocity.y,
+          "trajectory: 最終フレームは step(N) と同じ状態");
+
+    bool rejected = false;
+    try {
+        kadoka::physics::record_trajectory(stepped, 0);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "trajectory: step 数 0 の要求を拒否する");
+}
+
 } // namespace
 
 /* { "責務": "参照実装の試験を全て実行し、失敗があれば非0で終了する", "処理": ["各試験を順に呼ぶ", "失敗件数に応じた終了コードを返す"], "引数": {}, "戻り値": { "exit_code": "0 なら全て成功" }, "副作用": { "標準出力": "失敗した検査名を出す" }, "エラー": {}, "補足": [] } */
@@ -248,6 +284,7 @@ int main() {
     test_rejections();
     test_deterministic_replay();
     test_hash_sensitivity_and_order();
+    test_trajectory_frames();
     if (failures != 0) {
         std::cout << failures << " 件の検査が失敗しました\n";
         return 1;

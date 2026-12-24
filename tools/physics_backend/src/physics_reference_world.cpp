@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
 #include <utility>
 
@@ -188,6 +189,21 @@ void ReferencePhysicsWorld::advance_one_step() {
         state.pending_force = Vec3{};
     }
     ++completed_steps_;
+}
+
+/* { "責務": "参照実装を step_count 回 step(1) で進め、初期状態を含む 1 step ごとの軌跡を返す", "処理": ["step_count が 0 なら拒否する", "初期状態の snapshot を記録する", "step(1) と snapshot を step_count 回繰り返す"], "引数": { "world": "進める参照実装（呼び出し後は進んだ状態になる）", "step_count": "進める step 数（1 以上）" }, "戻り値": { "trajectory": "初期状態を含む軌跡" }, "副作用": { "world": "step_count 分だけ状態が進む" }, "エラー": { "step_count が 0": "std::invalid_argument を投げる", "予算超過": "World の step が std::invalid_argument を投げる" }, "補足": ["軌跡は step(1) の繰り返しで得るため、1 回の step(N) と結果が一致する"] } */
+PhysicsTrajectory record_trajectory(ReferencePhysicsWorld& world, std::uint32_t step_count) {
+    if (step_count == 0) {
+        throw std::invalid_argument("軌跡の step 数は 1 以上が必要");
+    }
+    PhysicsTrajectory trajectory;
+    trajectory.frames.reserve(static_cast<std::size_t>(step_count) + 1);
+    trajectory.frames.push_back(world.snapshot());
+    for (std::uint32_t i = 0; i < step_count; ++i) {
+        world.step(1);
+        trajectory.frames.push_back(world.snapshot());
+    }
+    return trajectory;
 }
 
 } // namespace kadoka::physics

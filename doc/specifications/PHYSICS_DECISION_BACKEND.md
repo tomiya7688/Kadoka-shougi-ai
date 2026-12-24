@@ -1,7 +1,7 @@
 # 3D Physics Decision Backend の契約（Issue #384）
 
 - 目的: 複数の公式AIが共有する3D物理 backend の engine 非依存な契約（型、入力検査、決定論的ハッシュ）を定めます。
-- 状態: 一部実装（契約・検査・床と球だけの参照実装まで。Jolt adapter と公式AIへの接続は未実装）
+- 状態: 一部実装（契約・検査・床と球だけの参照実装と軌跡まで。Jolt adapter と公式AIへの接続は未実装）
 - 最終確認日: 2026-12-24
 - 関連: [Physics Decision Backend 基盤（#383）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/383)、[#384 本文](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/384)、[指し手生成の仕様](MOVE_GENERATION.md)
 
@@ -10,7 +10,7 @@
 ## 要約
 
 - 物理 backend の AI 側の契約（`IPhysicsWorld`）、剛体・実行条件の型、入力検査、決定論的ハッシュを `tools/physics_backend` に置きます。
-- 床（y = 0 の平面）と dynamic な球だけを固定 timestep で進める参照実装（`ReferencePhysicsWorld`）を置きます。力・impulse の適用、snapshot、状態ハッシュを持ちます。
+- 床（y = 0 の平面）と dynamic な球だけを固定 timestep で進める参照実装（`ReferencePhysicsWorld`）を置きます。力・impulse の適用、snapshot、状態ハッシュを持ちます。step ごとの snapshot の列は `record_trajectory` が返します。
 - 依存ライブラリはありません。標準ライブラリだけで動き、描画・window・GPU を使いません（headless）。
 - 物理エンジン（Jolt など）の adapter は未実装です（依存: #383 の物理エンジン基盤）。参照実装は外部 engine を使いません。
 - 公式AIへの接続（#324 アリの巣の移行、第二の Physics AI による汎用性の確認）は未実装です（依存: #324、#382）。
@@ -79,7 +79,7 @@
 - `apply_force` の力は次の 1 step だけ効き、その後 0 に戻ります。`apply_impulse` は速度を impulse / 質量 だけ変えます。
 - 受け付けるのは backend が `kAuto`、mode が `dynamic`、shape が `sphere` の剛体だけです。box・capsule・static・kinematic は #383 まで拒否します。
 - 剛体どうしの衝突は扱いません。乱数を使わないため seed は結果に影響しません。
-- 軌跡は `step(1)` と `snapshot()` の繰り返しで得ます。
+- 軌跡（`PhysicsTrajectory`）は `record_trajectory` で得ます。初期状態を含め step 数 + 1 個の snapshot を持ち、`step(1)` と `snapshot()` の繰り返しで作るため、1 回の `step(N)` と最終状態が一致します。step 数 0 は拒否します。
 - 浮動小数点の演算は同じバイナリ・同じ環境での再現を対象とします。環境をまたぐ保証は、#383 で範囲を決めるまで行いません。
 - 試験は `tests/physics_reference_world_test.cpp` です。自由落下の閉形式、床との接触、反発と摩擦、impulse と force、予算と拒否、登録順を変えた replay、状態ハッシュの感度を確かめます。
 
@@ -98,4 +98,4 @@
 - 剛体どうしの衝突、拘束（constraint）の型は仕様不足です。#384 本文に ConstraintDesc の定義が無いため、定義を決めてから作ります。
 - 浮動小数点の差で結果が変わる範囲は、backend が保証する範囲を実装時に明記します。参照実装と検査は同じ実行環境での同一性だけを対象にします。
 - 公式AIへの接続（#324 の移行、第二の Physics AI）は未実装です。
-- 実行結果の snapshot と trajectory、ログへの記録（#323 の physics telemetry）は未実装です。
+- 実行結果のログへの記録（#323 の physics telemetry）は未実装です。snapshot と trajectory（`record_trajectory`）は参照実装で実装済みです。
