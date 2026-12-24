@@ -1,4 +1,4 @@
-# AI Package PlayerObservation Parser
+# AI Package PlayerObservation Parser（PlayerObservation 解析器）
 
 - 状態: v1 仕様
 - 最終確認日: 2026-12-05
