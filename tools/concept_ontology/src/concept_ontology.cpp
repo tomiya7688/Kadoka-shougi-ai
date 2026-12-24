@@ -252,6 +252,83 @@ std::size_t ConceptOntology::mapping_count() const {
 
 /*
 {
+  "責務": { "declare_concept_support": "Game Adapter が概念の推定器と教師ラベル源の有無を宣言して登録する" },
+  "処理": [
+    "ゲーム名が空でないか確かめる",
+    "概念IDが辞書に存在し、そのゲームの対象に含まれるか確かめる",
+    "同じ(ゲーム名, 概念ID)の宣言が無いか確かめて登録する"
+  ],
+  "引数": {
+    "game": "ゲーム名",
+    "concept_id": "宣言する概念ID",
+    "has_estimator": "概念の推定器を持つか",
+    "has_label_source": "教師ラベル源を持つか"
+  },
+  "戻り値": [],
+  "副作用": { "宣言表": "宣言を1つ追加する" },
+  "エラー": {
+    "invalid_argument": "空のゲーム名、未登録の概念、対象外のゲーム、重複した宣言"
+  },
+  "補足": ["宣言は上書きせず拒否する。宣言の変更は辞書を作り直して行う"]
+}
+*/
+void ConceptOntology::declare_concept_support(std::string game, std::string concept_id, bool has_estimator,
+                                              bool has_label_source) {
+    if (game.empty())
+        throw std::invalid_argument("adapter game name must be non-empty");
+    const auto concept_found = concepts_.find(concept_id);
+    if (concept_found == concepts_.end())
+        throw std::invalid_argument("declared concept is not registered");
+    // 対象外のゲームの宣言は、そのゲームの対象概念の範囲を超えるため拒否する。
+    if (!concept_found->second.games.contains(game))
+        throw std::invalid_argument("concept is not declared for this game");
+    auto key = std::make_pair(game, concept_id);
+    if (supports_.contains(key))
+        throw std::invalid_argument("duplicate concept support declaration");
+    ConceptSupport support{std::move(game), std::move(concept_id), has_estimator, has_label_source};
+    supports_.emplace(std::move(key), std::move(support));
+}
+
+/*
+{
+  "責務": { "find_concept_support": "(ゲーム名, 概念ID)に対応する推定器・教師ラベル源の宣言を探す" },
+  "処理": ["(ゲーム名, 概念ID)の組で宣言を探す"],
+  "引数": {
+    "game": "ゲーム名",
+    "concept_id": "概念ID"
+  },
+  "戻り値": { "support": "見つかった宣言。無ければnullopt" },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+std::optional<ConceptSupport> ConceptOntology::find_concept_support(std::string_view game,
+                                                                    std::string_view concept_id) const {
+    const auto found = supports_.find(std::make_pair(std::string(game), std::string(concept_id)));
+    if (found == supports_.end())
+        return std::nullopt;
+    return found->second;
+}
+
+/*
+{
+  "責務": { "is_declared_for_game": "ゲームが概念を宣言しているかを返す。宣言に無い概念を補助学習や分析に使わないための検査に使う" },
+  "処理": ["(ゲーム名, 概念ID)の宣言が登録されているかを調べる"],
+  "引数": {
+    "game": "ゲーム名",
+    "concept_id": "使おうとする概念ID"
+  },
+  "戻り値": { "declared": "宣言が登録されていればtrue" },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+bool ConceptOntology::is_declared_for_game(std::string_view game, std::string_view concept_id) const {
+    return supports_.contains(std::make_pair(std::string(game), std::string(concept_id)));
+}
+
+/*
+{
   "責務": { "register_initial_concepts": "kInitialConcepts の12種を、指定した対象ゲームつきで辞書へ登録する" },
   "処理": [
     "定義を順に取り出す",

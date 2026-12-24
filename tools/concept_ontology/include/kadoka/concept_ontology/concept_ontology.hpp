@@ -95,16 +95,38 @@ struct ConceptEntry {
 
 /*
 {
-  "責務": { "ConceptOntology": "抽象概念の辞書と、ゲーム固有の要素から概念への写像を保持し、登録時に検査する" },
+  "責務": { "ConceptSupport": "Game Adapter が1つの概念について、推定器と教師ラベル源を持つかの宣言を保持する" },
+  "フィールド": {
+    "game": "宣言したゲーム名",
+    "concept_id": "宣言の対象の概念ID（そのゲームの対象概念であること）",
+    "has_estimator": "概念の推定器を持つならtrue",
+    "has_label_source": "教師ラベル源を持つならtrue"
+  },
+  "補足": ["宣言の無い (ゲーム, 概念) の組は、補助学習や分析に使わない（Issue #283）"]
+}
+*/
+struct ConceptSupport {
+    std::string game;
+    std::string concept_id;
+    bool has_estimator;
+    bool has_label_source;
+};
+
+/*
+{
+  "責務": { "ConceptOntology": "抽象概念の辞書と、ゲーム固有の要素から概念への写像と、Adapterの宣言を保持し、登録時に検査する" },
   "フィールド": {
     "concepts_": "概念ID から概念の定義への対応。IDは一意",
-    "mappings_": "(ゲーム名, ゲーム固有の要素) から概念IDへの対応。同じ組は1つだけ持つ"
+    "mappings_": "(ゲーム名, ゲーム固有の要素) から概念IDへの対応。同じ組は1つだけ持つ",
+    "supports_": "(ゲーム名, 概念ID) から推定器・教師ラベル源の宣言への対応。同じ組は1つだけ持つ"
   },
   "処理": [
     "概念を検査して登録する",
     "ゲーム固有の要素を、そのゲームが対象とする概念へ写像する",
     "写像を組で探す",
-    "ゲームごとに対象の概念を返す"
+    "ゲームごとに対象の概念を返す",
+    "Adapterの推定器・教師ラベル源の有無を検査して登録する",
+    "宣言の有無を組で判定する"
   ],
   "補足": [
     "個々のゲームの局面への接続と学習は含まない（未実装。依存: Core / 学習基盤）",
@@ -233,11 +255,68 @@ class ConceptOntology {
     */
     [[nodiscard]] std::size_t mapping_count() const;
 
+    /*
+    {
+      "責務": { "declare_concept_support": "Game Adapter が概念の推定器と教師ラベル源の有無を宣言して登録する" },
+      "処理": [
+        "ゲーム名が空でないか確かめる",
+        "概念IDが辞書に存在し、そのゲームの対象に含まれるか確かめる",
+        "同じ(ゲーム名, 概念ID)の宣言が無いか確かめて登録する"
+      ],
+      "引数": {
+        "game": "ゲーム名",
+        "concept_id": "宣言する概念ID",
+        "has_estimator": "概念の推定器を持つか",
+        "has_label_source": "教師ラベル源を持つか"
+      },
+      "戻り値": [],
+      "副作用": { "宣言表": "宣言を1つ追加する" },
+      "エラー": {
+        "invalid_argument": "空のゲーム名、未登録の概念、対象外のゲーム、重複した宣言"
+      },
+      "補足": ["宣言は上書きせず拒否する。宣言の変更は辞書を作り直して行う"]
+    }
+    */
+    void declare_concept_support(std::string game, std::string concept_id, bool has_estimator, bool has_label_source);
+
+    /*
+    {
+      "責務": { "find_concept_support": "(ゲーム名, 概念ID)に対応する推定器・教師ラベル源の宣言を探す" },
+      "処理": ["(ゲーム名, 概念ID)の組で宣言を探す"],
+      "引数": {
+        "game": "ゲーム名",
+        "concept_id": "概念ID"
+      },
+      "戻り値": { "support": "見つかった宣言。無ければnullopt" },
+      "副作用": {},
+      "エラー": {}
+    }
+    */
+    [[nodiscard]] std::optional<ConceptSupport> find_concept_support(std::string_view game,
+                                                                     std::string_view concept_id) const;
+
+    /*
+    {
+      "責務": { "is_declared_for_game": "ゲームが概念を宣言しているかを返す。宣言に無い概念を補助学習や分析に使わないための検査に使う" },
+      "処理": ["(ゲーム名, 概念ID)の宣言が登録されているかを調べる"],
+      "引数": {
+        "game": "ゲーム名",
+        "concept_id": "使おうとする概念ID"
+      },
+      "戻り値": { "declared": "宣言が登録されていればtrue" },
+      "副作用": {},
+      "エラー": {}
+    }
+    */
+    [[nodiscard]] bool is_declared_for_game(std::string_view game, std::string_view concept_id) const;
+
   private:
     // 概念IDから概念の内容への対応。IDは一意。
     std::map<std::string, ConceptEntry, std::less<>> concepts_;
     // (ゲーム名, 要素)から概念IDへの対応。同じ組は1つだけ持つ。
     std::map<std::pair<std::string, std::string>, std::string> mappings_;
+    // (ゲーム名, 概念ID)から推定器・教師ラベル源の宣言への対応。同じ組は1つだけ持つ。
+    std::map<std::pair<std::string, std::string>, ConceptSupport> supports_;
 };
 
 /*

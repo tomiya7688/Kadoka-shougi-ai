@@ -228,6 +228,50 @@ void test_game_mapping() {
     require(ontology.mapping_count() == 1, "rejected mappings must not be stored");
 }
 
+/*
+{
+  "責務": { "test_adapter_support": "Adapterの推定器・教師ラベル源の宣言の登録、検査、宣言に無い概念の判定を検証する" },
+  "処理": [
+    "正しい宣言が保存され、有無の値が取り出せることを確かめる",
+    "宣言の無い概念は使えないと判定されることを確かめる",
+    "未登録の概念、対象外のゲーム、空の名前、重複した宣言が拒否され保存されないことを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": {},
+  "エラー": {
+    "runtime_error": "期待と異なるとき"
+  }
+}
+*/
+void test_adapter_support() {
+    ConceptOntology ontology;
+    ontology.add_concept("risk", "説明", {"shogi", "game_b"});
+    ontology.add_concept("stability", "説明", {"game_b"});
+
+    ontology.declare_concept_support("shogi", "risk", true, false);
+    require(ontology.find_concept_support("shogi", "risk").has_value(), "declared support must be found");
+    const auto support = ontology.find_concept_support("shogi", "risk");
+    require(support.has_value() && support->has_estimator && !support->has_label_source,
+            "estimator and label source flags must be kept");
+    require(ontology.is_declared_for_game("shogi", "risk"), "declared concept must be usable");
+    require(!ontology.is_declared_for_game("shogi", "stability"), "undeclared concept must not be usable");
+    require(!ontology.is_declared_for_game("game_b", "risk"), "concept declared for another game must not be usable");
+    require(!ontology.find_concept_support("game_b", "risk").has_value(), "undeclared support must not be found");
+
+    expect_invalid([&] { ontology.declare_concept_support("shogi", "not_registered", true, true); },
+                   "unregistered concept must be rejected");
+    expect_invalid([&] { ontology.declare_concept_support("game_c", "risk", true, true); },
+                   "game outside the concept targets must be rejected");
+    expect_invalid([&] { ontology.declare_concept_support("", "risk", true, true); }, "empty game must be rejected");
+    expect_invalid([&] { ontology.declare_concept_support("shogi", "risk", false, true); },
+                   "duplicate declaration must be rejected");
+    require(ontology.find_concept_support("shogi", "risk")->has_estimator,
+            "rejected declaration must not overwrite the stored one");
+    require(!ontology.is_declared_for_game("game_b", "stability") && ontology.is_declared_for_game("shogi", "risk"),
+            "rejected declarations must not be stored");
+}
+
 } // namespace
 
 int main() {
@@ -237,6 +281,7 @@ int main() {
         test_register_and_lookup();
         test_add_concept_rejects();
         test_game_mapping();
+        test_adapter_support();
     } catch (const std::exception& error) {
         std::cerr << "concept_ontology_test failed: " << error.what() << '\n';
         return 1;
