@@ -44,7 +44,9 @@ DISTRIBUTION_TOLERANCE = 1e-9
 def _check_vocabulary(vocabulary: Any) -> list[str]:
     # 語彙が list か tuple であることを確認する
     if not isinstance(vocabulary, (list, tuple)):
-        raise ValueError(f"vocabulary は list である必要があります: {type(vocabulary).__name__}")
+        raise ValueError(
+            f"vocabulary は list である必要があります: {type(vocabulary).__name__}"
+        )
     # 空の語彙は分布を作れないので拒否する
     if len(vocabulary) == 0:
         raise ValueError("vocabulary は 1 件以上必要です")
@@ -53,7 +55,9 @@ def _check_vocabulary(vocabulary: Any) -> list[str]:
     checked: list[str] = []
     for index, label in enumerate(vocabulary):
         if not isinstance(label, str) or label == "":
-            raise ValueError(f"vocabulary[{index}] は空でない文字列である必要があります: {label!r}")
+            raise ValueError(
+                f"vocabulary[{index}] は空でない文字列である必要があります: {label!r}"
+            )
         if label in seen:
             raise ValueError(f"vocabulary に重複があります: {label!r}")
         seen.add(label)
@@ -75,14 +79,20 @@ def build_frequency_profile(actions: Any, vocabulary: Any) -> list[float]:
     position = {label: i for i, label in enumerate(labels)}
     # 行動の記録が空でない list か tuple であることを確認する
     if not isinstance(actions, (list, tuple)):
-        raise ValueError(f"actions は list である必要があります: {type(actions).__name__}")
+        raise ValueError(
+            f"actions は list である必要があります: {type(actions).__name__}"
+        )
     if len(actions) == 0:
-        raise ValueError("actions は 1 件以上必要です（空の記録からは分布を作れません）")
+        raise ValueError(
+            "actions は 1 件以上必要です（空の記録からは分布を作れません）"
+        )
     # 語彙の順に出現数を数え、語彙外のラベルは拒否する
     counts = [0] * len(labels)
     for index, label in enumerate(actions):
         if not isinstance(label, str) or label not in position:
-            raise ValueError(f"actions[{index}] は vocabulary に含まれる必要があります: {label!r}")
+            raise ValueError(
+                f"actions[{index}] は vocabulary に含まれる必要があります: {label!r}"
+            )
         counts[position[label]] += 1
     # 記録の件数で割って頻度の分布にする
     total = len(actions)
@@ -100,10 +110,14 @@ def build_frequency_profile(actions: Any, vocabulary: Any) -> list[float]:
 def _check_distribution(distribution: Any, size: int, name: str) -> list[float]:
     # list か tuple であることを確認する
     if not isinstance(distribution, (list, tuple)):
-        raise ValueError(f"{name} は list である必要があります: {type(distribution).__name__}")
+        raise ValueError(
+            f"{name} は list である必要があります: {type(distribution).__name__}"
+        )
     # 長さが期待と一致することを確認する
     if len(distribution) != size:
-        raise ValueError(f"{name} の長さは {size} である必要があります: {len(distribution)}")
+        raise ValueError(
+            f"{name} の長さは {size} である必要があります: {len(distribution)}"
+        )
     # 各要素が有限な 0 以上の数であることを確認する（bool は除外）
     values: list[float] = []
     for index, value in enumerate(distribution):
@@ -111,7 +125,9 @@ def _check_distribution(distribution: Any, size: int, name: str) -> list[float]:
             raise ValueError(f"{name}[{index}] は数である必要があります: {value!r}")
         number = float(value)
         if not math.isfinite(number) or number < 0.0:
-            raise ValueError(f"{name}[{index}] は有限な 0 以上の数である必要があります: {value!r}")
+            raise ValueError(
+                f"{name}[{index}] は有限な 0 以上の数である必要があります: {value!r}"
+            )
         values.append(number)
     # 合計が 1 に許容誤差内で一致することを確認する
     if abs(sum(values) - 1.0) > DISTRIBUTION_TOLERANCE:
@@ -154,10 +170,49 @@ def style_distance(p: Any, q: Any) -> float:
     right = _check_distribution(q, len(left), "q")
     # 混合分布を作り、両側の情報量の平均を求める
     mixture = [(a + b) / 2.0 for a, b in zip(left, right)]
-    divergence = 0.5 * _kl_to_mixture(left, mixture) + 0.5 * _kl_to_mixture(right, mixture)
+    divergence = 0.5 * _kl_to_mixture(left, mixture) + 0.5 * _kl_to_mixture(
+        right, mixture
+    )
     # 計算誤差で範囲から外れた値を 0 以上 1 以下に収める
     divergence = min(1.0, max(0.0, divergence))
     return math.sqrt(divergence)
+
+
+# {
+#   "責務": "特徴（分布）の集合の多様性を、全組の Jensen-Shannon 距離の平均として測る",
+#   "処理": ["各特徴を検査して要素数をそろえる", "全ての 2 件の組（i < j）について距離を求める", "距離の平均を取る"],
+#   "引数": {"profiles": "多様性を測る特徴（分布）の list"},
+#   "戻り値": "平均距離（float、0 以上 1 以下）。特徴が 2 件未満なら 0.0（組が無いため）",
+#   "副作用": "なし",
+#   "エラー": "profiles が list / tuple でない、または特徴の形式が不正・要素数が揃わない場合 ValueError",
+#   "補足": ["値は style_distance と同じ規則に従う", "同じ特徴だけなら 0.0、台が重ならない特徴同士なら 1.0 に近づく", "学習（代表の発見）には使わない純粋な指標（依存: 学習基盤は未実装）"]
+# }
+def trajectory_diversity(profiles: Any) -> float:
+    # 特徴の list であることを確認する
+    if not isinstance(profiles, (list, tuple)):
+        raise ValueError(
+            f"profiles は list である必要があります: {type(profiles).__name__}"
+        )
+    # 各特徴を検査し、要素数をそろえる（空の list は 0 件として扱う）
+    checked: list[list[float]] = []
+    if profiles:
+        # 最初の特徴の要素数を基準にし、全件をその長さに合わせて検査する
+        size = len(profiles[0]) if isinstance(profiles[0], (list, tuple)) else 0
+        checked = [
+            _check_distribution(p, size, f"profiles[{i}]")
+            for i, p in enumerate(profiles)
+        ]
+    # 2 件未満は組が無いので 0.0 を返す
+    if len(checked) < 2:
+        return 0.0
+    # 全ての組（i < j）の距離を足し、組の数で割って平均にする
+    total = 0.0
+    pairs = 0
+    for i in range(len(checked)):
+        for j in range(i + 1, len(checked)):
+            total += style_distance(checked[i], checked[j])
+            pairs += 1
+    return total / pairs
 
 
 # {
@@ -174,11 +229,18 @@ def assign_styles(profiles: Any, representatives: Any) -> list[dict[str, Any]]:
     if not isinstance(representatives, (list, tuple)) or len(representatives) == 0:
         raise ValueError("representatives は 1 件以上の list である必要があります")
     # 代表の要素数を最初の代表に合わせ、全代表を検査する
-    size = len(representatives[0]) if isinstance(representatives[0], (list, tuple)) else 0
-    reps = [_check_distribution(rep, size, f"representatives[{k}]") for k, rep in enumerate(representatives)]
+    size = (
+        len(representatives[0]) if isinstance(representatives[0], (list, tuple)) else 0
+    )
+    reps = [
+        _check_distribution(rep, size, f"representatives[{k}]")
+        for k, rep in enumerate(representatives)
+    ]
     # 特徴の list であることを確認する
     if not isinstance(profiles, (list, tuple)):
-        raise ValueError(f"profiles は list である必要があります: {type(profiles).__name__}")
+        raise ValueError(
+            f"profiles は list である必要があります: {type(profiles).__name__}"
+        )
     # 各特徴について、距離が最も小さい代表を選ぶ（同率は先に出た番号を残す）
     assigned: list[dict[str, Any]] = []
     for profile in profiles:

@@ -27,7 +27,9 @@ class UnsupervisedStyleTest(unittest.TestCase):
     #   "戻り値": "なし（unittest の検査）"
     # }
     def test_frequency_profile_known(self) -> None:
-        profile = us.build_frequency_profile(["attack", "attack", "defend", "trade"], VOCAB)
+        profile = us.build_frequency_profile(
+            ["attack", "attack", "defend", "trade"], VOCAB
+        )
         self.assertEqual(profile, [0.5, 0.25, 0.25])
 
     # {
@@ -73,7 +75,9 @@ class UnsupervisedStyleTest(unittest.TestCase):
     #   "戻り値": "なし（unittest の検査）"
     # }
     def test_distance_disjoint_is_one(self) -> None:
-        self.assertTrue(math.isclose(us.style_distance([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), 1.0))
+        self.assertTrue(
+            math.isclose(us.style_distance([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), 1.0)
+        )
 
     # {
     #   "責務": {"test_distance_known_value_and_symmetry": "既知の値の手計算と対称性を確かめる"},
@@ -113,7 +117,9 @@ class UnsupervisedStyleTest(unittest.TestCase):
         profiles = [[0.9, 0.1, 0.0], [0.2, 0.8, 0.0]]
         result = us.assign_styles(profiles, reps)
         self.assertEqual([item["style"] for item in result], [0, 1])
-        self.assertTrue(math.isclose(result[0]["distance"], us.style_distance(profiles[0], reps[0])))
+        self.assertTrue(
+            math.isclose(result[0]["distance"], us.style_distance(profiles[0], reps[0]))
+        )
 
     # {
     #   "責務": {"test_assign_tie_takes_smaller_index": "距離が同じ代表が複数あるとき番号の小さい方を選ぶことを確かめる"},
@@ -148,7 +154,44 @@ class UnsupervisedStyleTest(unittest.TestCase):
         second = us.build_frequency_profile(actions, VOCAB)
         self.assertEqual(first, second)
         reps = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
-        self.assertEqual(us.assign_styles([first], reps), us.assign_styles([second], reps))
+        self.assertEqual(
+            us.assign_styles([first], reps), us.assign_styles([second], reps)
+        )
+
+    # {
+    #   "責務": {"test_trajectory_diversity_known": "多様性が組の距離の平均として出ることを確かめる"},
+    #   "処理": ["同一の特徴 2 件を渡して 0.0 を確認する", "台が重ならない 2 件を渡して 1.0 を確認する", "3 件の平均が組の距離の平均と一致することを確認する"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_trajectory_diversity_known(self) -> None:
+        same = [[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]]
+        self.assertEqual(us.trajectory_diversity(same), 0.0)
+        disjoint = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+        self.assertAlmostEqual(us.trajectory_diversity(disjoint), 1.0, places=12)
+        three = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+        pairs = [
+            us.style_distance(three[i], three[j])
+            for i in range(3)
+            for j in range(i + 1, 3)
+        ]
+        self.assertAlmostEqual(
+            us.trajectory_diversity(three), sum(pairs) / 3, places=12
+        )
+
+    # {
+    #   "責務": {"test_trajectory_diversity_small_inputs": "2 件未満は 0.0、不正な入力は拒否されることを確かめる"},
+    #   "処理": ["空の list と 1 件で 0.0 を確認する", "要素数の違う特徴と list でない入力で ValueError を確認する"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_trajectory_diversity_small_inputs(self) -> None:
+        self.assertEqual(us.trajectory_diversity([]), 0.0)
+        self.assertEqual(us.trajectory_diversity([[1.0, 0.0, 0.0]]), 0.0)
+        with self.assertRaises(ValueError):
+            us.trajectory_diversity([[1.0, 0.0, 0.0], [1.0, 0.0]])
+        with self.assertRaises(ValueError):
+            us.trajectory_diversity("abc")
+        with self.assertRaises(ValueError):
+            us.trajectory_diversity([1.0, 0.0])
 
 
 if __name__ == "__main__":
