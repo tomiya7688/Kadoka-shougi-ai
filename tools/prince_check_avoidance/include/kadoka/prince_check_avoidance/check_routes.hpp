@@ -22,12 +22,14 @@ enum class CheckKind : std::uint8_t {
     Promotion,
 };
 
-/* { "責務": { "CheckRoute": "相手の1手が王手になる経路（指し手・分類・着地点）を表す" }, "フィールド": { "move": "王手になる合法手", "usi": "指し手の USI 表記", "kind": "王手イベントの分類", "to": "着地点" } } */
+/* { "責務": { "CheckRoute": "相手の1手が王手になる経路（指し手・分類・着地点・詰みと接触の印）を表す" }, "フィールド": { "move": "王手になる合法手", "usi": "指し手の USI 表記", "kind": "王手イベントの分類", "to": "着地点", "mate": "王手の後に相手（非手番側）の合法手が1つも無い場合 true（MateCheck）", "contact": "着地点が相手玉の周囲8マスのいずれかである場合 true（ContactCheck）" }, "補足": [ "mate と contact は kind とは独立の印である（1手が Drop かつ mate になりうる）" ] } */
 struct CheckRoute {
     shogi::Move move{};
     std::string usi{};
     CheckKind kind{CheckKind::Direct};
     shogi::Square to{};
+    bool mate{false};
+    bool contact{false};
 };
 
 /* { "責務": { "CheckScan": "手番側の合法手を1回走査した結果（王手経路と合法手数）を表す" }, "フィールド": { "routes": "王手になる合法手の一覧", "legal_count": "手番側の合法手の総数（確率の分母に使う）" } } */
@@ -50,7 +52,7 @@ struct CheckabilityMap {
 /* { "責務": { "with_side_to_move": "局面の盤面と持駒を変えずに手番だけを指定の色にした局面を作る（ヌルムーブの近似に使う）" }, "処理": [ "SFEN を手番の欄だけ差し替えて再構成する" ], "引数": { "position": "元の局面", "color": "新しい手番の色" }, "戻り値": { "position": "手番を変えた局面" }, "副作用": {}, "エラー": { "invalid_argument": "SFEN の再構成に失敗した場合" } } */
 [[nodiscard]] shogi::Position with_side_to_move(const shogi::Position& position, shogi::Color color);
 
-/* { "責務": { "scan_checks": "手番側の合法手を走査し、相手（非手番側）に王手を掛ける手を列挙する（canonical な王手判定のみを使う）" }, "処理": [ "手番側の合法手を generate_legal_moves で得る", "各手を after_move で進め、is_in_check で非手番側への王手かを判定する", "王手の手を CheckRoute にし、分類と USI を付ける" ], "引数": { "position": "手番側が指す局面" }, "戻り値": { "scan": "王手経路と合法手数" }, "副作用": {}, "エラー": { "invalid_argument": "合法手の適用に失敗した場合（通常は起きない）" } } */
+/* { "責務": { "scan_checks": "手番側の合法手を走査し、相手（非手番側）に王手を掛ける手を列挙する（canonical な王手判定のみを使う）" }, "処理": [ "手番側の合法手を generate_legal_moves で得る", "各手を after_move で進め、is_in_check で非手番側への王手かを判定する", "王手の手を CheckRoute にし、分類と USI を付ける", "王手の後に相手の合法手が無ければ mate を、着地点が相手玉の周囲8マスなら contact を立てる" ], "引数": { "position": "手番側が指す局面" }, "戻り値": { "scan": "王手経路と合法手数" }, "副作用": {}, "エラー": { "invalid_argument": "合法手の適用に失敗した場合（通常は起きない）" } } */
 [[nodiscard]] CheckScan scan_checks(const shogi::Position& position);
 
 /* { "責務": { "build_checkability_map": "王手経路の着地点ごとの数を CheckabilityMap にまとめる" }, "処理": [ "各経路の着地点の index の数を1増やす" ], "引数": { "routes": "王手経路の一覧" }, "戻り値": { "map": "着地点ごとの王手手の数" }, "副作用": {}, "エラー": {} } */

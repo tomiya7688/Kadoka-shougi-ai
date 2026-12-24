@@ -14,7 +14,7 @@
 ## 範囲と対象外
 
 - 対象: 即時の王手手の列挙、王手経路の分類（直接・打ち・成り）、CheckabilityMap、CheckRouteCount と CheckRouteSuppression、P(Check≤1)・P(Check≤3)（一様方策）、CheckAversion、PRINCE_SANE・STRICT・NEVER_CHECK_ME・PURE_CHECK_AVOIDANCE の選択規則、telemetry（schema `prince_check_telemetry_v1`）。
-- 対象外（完了条件の残り）: 発見王手・遠隔王手の分類、CheckChainRisk、CheckRouteGraph、H=2・H=4・H=8 の確率、league benchmark、counterfactual reanalysis labels、学習による multi-horizon head、GUI（#323）。理由は「完了条件と後続単位」に書きます。
+- 対象外（完了条件の残り）: 発見王手・遠隔王手の分類、CheckChainRisk（式は仕様不足）、CheckRouteGraph（構造は仕様不足）、CheckRouteGraph、H=2・H=4・H=8 の確率、league benchmark、counterfactual reanalysis labels、学習による multi-horizon head、GUI（#323）。理由は「完了条件と後続単位」に書きます。
 
 ## 構成
 
@@ -42,7 +42,16 @@ CMake は `CMakeLists.txt` に `kadoka_shogi_prince_check_avoidance` と `kadoka
 | Promotion | 成りを伴う王手        |
 | Direct    | 上記以外の盤上の手による王手 |
 
-発見王手は、攻撃線の解析が必要なため未実装です（`check_routes.hpp` の補足に残します）。
+王手の印（分類と独立）:
+
+| 印       | 条件                                                 |
+| ------- | -------------------------------------------------- |
+| mate    | 王手の後に相手の合法手が1つも無い（MateCheck）。`generate_legal_moves` の空判定 |
+| contact | 着地点が相手玉の周囲8マスの中（ContactCheck）                     |
+
+詰み王手は、王手の手だけで合法手を1回列挙して判定します。
+
+発見王手は、攻撃線の解析が必要なため未実装です（`check_routes.hpp` の補足に残します）。Core の `is_square_attacked` は駒種ごとの攻撃を分けて返さないため、駒単位の攻撃の問い合わせが Core に入るまで判定できません（Issue #410 の残り）。
 
 ## CheckabilityMap と抑止数
 
@@ -100,6 +109,7 @@ Score(a)         = base_weight * BaseCp(a) - lambda_check * CheckAversion(a)
 | 完了条件                                                | 状態                      | 検査                                                                                         |
 | --------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
 | canonical check event telemetry                     | 実装済み（1行 JSON）           | `test_telemetry`                                                                           |
+| MateCheck・ContactCheck の印                          | 実装済み（mate・contact の印）      | `test_mate_and_contact`                                                                    |
 | immediate opponent-check enumeration                | 実装済み（直接・打ち・成り）          | `test_rook_checks_and_suppression`・`test_drop_checks`                                      |
 | CheckabilityMap と CheckRouteCount / suppression     | 実装済み（負の抑止数を含む）          | `test_rook_checks_and_suppression`・`test_negative_suppression`・`test_king_move_adds_route` |
 | shallow P(Check≤H)（H=1・H=3）                         | 実装済み（H=2 は拒否、H=4 以上は後続） | `test_rook_checks_and_suppression`・`test_no_check_possible`                                |

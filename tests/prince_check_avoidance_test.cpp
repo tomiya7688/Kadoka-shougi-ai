@@ -156,6 +156,28 @@ void test_no_check_possible() {
     require(rejected, "horizon 2 must be rejected");
 }
 
+/* { "確認": "白玉 1a を黒金 2b（2h の飛車が守る）で王手する 3c→2b は詰み（mate）かつ接触（contact）の王手。飛車 2h→1h の王手は玉が 2b を取れるので詰みでなく、接触でもない" } */
+void test_mate_and_contact() {
+    const Position position = Position::from_sfen("8k/9/6G2/9/9/9/9/7R1/K8 b - 1");
+    const auto scan = scan_checks(position);
+    bool found_mate = false;
+    bool found_non_mate = false;
+    for (const auto& route : scan.routes) {
+        if (route.usi == "3c2b") {
+            found_mate = true;
+            require(route.mate, "3c2b must be a mating check");
+            require(route.contact, "3c2b must be a contact check (2b is next to 1a)");
+        }
+        if (route.usi == "2h1h") {
+            found_non_mate = true;
+            require(!route.mate, "2h1h must not be a mating check (the king can take 2b)");
+            require(!route.contact, "2h1h must not be a contact check");
+        }
+    }
+    require(found_mate, "3c2b must be among the checking routes");
+    require(found_non_mate, "2h1h must be among the checking routes");
+}
+
 /* { "確認": "王子様の係数とプリセットの違い（PURE は基準評価と Outcome Floor を使わない）" } */
 void test_presets_and_aversion() {
     const PrinceWeights sane = preset_weights(PrinceProfile::Sane);
@@ -237,6 +259,7 @@ int main() {
     test_negative_suppression();
     test_king_move_adds_route();
     test_drop_checks();
+    test_mate_and_contact();
     test_no_check_possible();
     test_presets_and_aversion();
     test_selection();

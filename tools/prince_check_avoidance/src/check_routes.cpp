@@ -4,7 +4,9 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/usi.hpp"
 
+#include <cstdlib>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 
@@ -53,11 +55,36 @@ CheckKind classify_kind(const shogi::Move& move) {
 
 } // namespace
 
-/* { "責務": { "scan_checks": "手番側の合法手を走査し、相手（非手番側）に王手を掛ける手を列挙する（canonical な王手判定のみを使う）" }, "処理": [ "手番側の合法手を generate_legal_moves で得る", "各手を after_move で進め、is_in_check で非手番側への王手かを判定する", "王手の手を CheckRoute にし、分類と USI を付ける" ], "引数": { "position": "手番側が指す局面" }, "戻り値": { "scan": "王手経路と合法手数" }, "副作用": {}, "エラー": { "invalid_argument": "合法手の適用に失敗した場合（通常は起きない）" } } */
+namespace {
+
+/* { "責務": { "find_king_square": "指定の色の玉の位置を盤面から探す" }, "処理": [ "9筋・9段を走査し、その色の玉の位置を返す" ], "引数": { "position": "探す局面", "color": "玉の色" }, "戻り値": { "square": "玉の位置（玉が無い場合は空）" }, "副作用": {}, "エラー": {} } */
+std::optional<shogi::Square> find_king_square(const shogi::Position& position, const shogi::Color color) {
+    for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+        for (std::uint8_t file = 1; file <= 9; ++file) {
+            const shogi::Square square{file, rank};
+            const shogi::Piece& piece = position.at(square);
+            if (piece.type == shogi::PieceType::King && piece.color == color)
+                return square;
+        }
+    }
+    return std::nullopt;
+}
+
+/* { "責務": { "is_adjacent_to_king": "マスが玉の周囲8マスの中かどうかを判定する（ContactCheck の判定）" }, "処理": [ "筋と段の差がともに1以下で、かつ同じマスでないかを調べる" ], "引数": { "square": "判定するマス", "king": "玉の位置" }, "戻り値": { "adjacent": "周囲8マスの中なら true" }, "副作用": {}, "エラー": {} } */
+bool is_adjacent_to_king(const shogi::Square square, const shogi::Square king) {
+    const int file_gap = std::abs(static_cast<int>(square.file) - static_cast<int>(king.file));
+    const int rank_gap = std::abs(static_cast<int>(square.rank) - static_cast<int>(king.rank));
+    return file_gap <= 1 && rank_gap <= 1 && !(file_gap == 0 && rank_gap == 0);
+}
+
+} // namespace
+
+/* { "責務": { "scan_checks": "手番側の合法手を走査し、相手（非手番側）に王手を掛ける手を列挙する（canonical な王手判定のみを使う）" }, "処理": [ "手番側の合法手を generate_legal_moves で得る", "各手を after_move で進め、is_in_check で非手番側への王手かを判定する", "王手の手を CheckRoute にし、分類と USI を付ける", "王手の後に相手の合法手が無ければ mate を、着地点が相手玉の周囲8マスなら contact を立てる" ], "引数": { "position": "手番側が指す局面" }, "戻り値": { "scan": "王手経路と合法手数" }, "副作用": {}, "エラー": { "invalid_argument": "合法手の適用に失敗した場合（通常は起きない）" } } */
 CheckScan scan_checks(const shogi::Position& position) {
     CheckScan scan;
     const shogi::Color defender = shogi::opposite(position.side_to_move());
     const std::vector<shogi::Move> moves = shogi::generate_legal_moves(position);
+    const std::optional<shogi::Square> king = find_king_square(position, defender);
     scan.legal_count = moves.size();
     for (const shogi::Move& move : moves) {
         const shogi::Position next = position.after_move(move);
@@ -68,6 +95,9 @@ CheckScan scan_checks(const shogi::Position& position) {
         route.usi = shogi::move_to_usi(move);
         route.kind = classify_kind(move);
         route.to = move.to;
+        // 詰み判定は王手の手だけで行う（王手の数は少なく、合法手の列挙は1回で済む）
+        route.mate = shogi::generate_legal_moves(next).empty();
+        route.contact = king.has_value() && is_adjacent_to_king(move.to, *king);
         scan.routes.push_back(route);
     }
     return scan;
