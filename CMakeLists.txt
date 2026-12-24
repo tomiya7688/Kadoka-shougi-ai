@@ -525,6 +525,11 @@ add_library(kadoka_shogi_opponent_probing tools/opponent_probing/src/probe_selec
 
 target_include_directories(kadoka_shogi_opponent_probing PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opponent_probing/include)
 
+# { 責務: [kadoka_shogi_information_gain: 相手の型の離散事前分布と反応の尤度から、探り手の情報価値（相互情報量を ln(K) で割った [0,1] の値）を求める純粋関数を提供する（Issue #286）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_information_gain tools/opponent_probing/src/information_gain.cpp)
+
+target_include_directories(kadoka_shogi_information_gain PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opponent_probing/include)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
@@ -550,6 +555,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_opponent_probing_test tests/opponent_probing_test.cpp)
   target_link_libraries(kadoka_opponent_probing_test PRIVATE kadoka_shogi_opponent_probing)
   add_test(NAME kadoka_opponent_probing_test COMMAND kadoka_opponent_probing_test)
+
+  # { 責務: [kadoka_information_gain_test: 無情報・完全情報・確定事前・単一型・二値通信路の解析値・ノイズ単調性・0確率の反応・再現性・不正入力を検証する], 依存: [kadoka_shogi_information_gain] }
+  add_executable(kadoka_information_gain_test tests/information_gain_test.cpp)
+  target_link_libraries(kadoka_information_gain_test PRIVATE kadoka_shogi_information_gain)
+  add_test(NAME kadoka_information_gain_test COMMAND kadoka_information_gain_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
