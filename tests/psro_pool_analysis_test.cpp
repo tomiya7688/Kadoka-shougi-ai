@@ -1,5 +1,6 @@
 #include "kadoka/psro/pool_analysis.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <numeric>
@@ -9,9 +10,11 @@
 
 namespace {
 
+using kadoka::psro::build_win_rate_matrix;
 using kadoka::psro::exploitability;
 using kadoka::psro::hall_of_fame;
 using kadoka::psro::normalize_weights;
+using kadoka::psro::PairTally;
 using kadoka::psro::redundancy_representatives;
 using kadoka::psro::response_targets;
 using kadoka::psro::solve_meta_strategy;
@@ -291,6 +294,81 @@ void test_specialists() {
             "margin が大きすぎれば候補は無い");
 }
 
+/* {
+  "責務": {
+    "expect_invalid": "関数が std::invalid_argument を送出するかを判定する"
+  },
+  "処理": [
+    "関数を呼び、std::invalid_argument が送出されれば true を返す"
+  ],
+  "引数": {
+    "action": "呼び出す処理"
+  },
+  "戻り値": {
+    "rejected": "std::invalid_argument が送出されたら true"
+  },
+  "副作用": [],
+  "エラー": [
+    "std::invalid_argument 以外の例外は呼び出し元へ伝播する"
+  ]
+} */
+template <typename Action> bool expect_invalid(Action action) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+/* {
+  "責務": {
+    "test_build_matrix": "対局集計から勝率行列を作る規則（引き分け0.5勝、逆順の集計、不正な入力の拒否）を検証する"
+  },
+  "処理": [
+    "3 AI の集計から各セルの勝率を確認する",
+    "不正な集計（欠落、重複、対局数0、範囲外、同一AI、AI数0）は std::invalid_argument で拒否されることを確認する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "期待に反すれば std::runtime_error"
+  ]
+} */
+void test_build_matrix() {
+    // 0対1: 3勝1分0敗 -> 0.875、0対2: 1勝1分1敗 -> 0.5（逆順で集計）、1対2: 0勝0分4敗 -> 0
+    const std::vector<PairTally> tallies = {
+        {0, 1, 3, 1, 0},
+        {2, 0, 1, 0, 1},
+        {1, 2, 0, 0, 4},
+    };
+    const WinRateMatrix matrix = build_win_rate_matrix(3, tallies);
+    require(matrix.size() == 3, "行列の大きさは3");
+    require(near(matrix.at(0, 1), 0.875, 1e-9), "0対1の勝率は0.875");
+    require(near(matrix.at(1, 0), 0.125, 1e-9), "1対0の勝率は0.125");
+    require(near(matrix.at(0, 2), 0.5, 1e-9), "0対2の勝率は0.5（逆順の集計でも同じ）");
+    require(near(matrix.at(2, 0), 0.5, 1e-9), "2対0の勝率は0.5");
+    require(near(matrix.at(1, 2), 0.0, 1e-9), "1対2の勝率は0");
+    require(near(matrix.at(2, 1), 1.0, 1e-9), "2対1の勝率は1");
+    require(near(matrix.at(1, 1), 0.5, 1e-9), "対角は0.5");
+
+    const std::vector<PairTally> complete = {{0, 1, 1, 0, 0}, {0, 2, 1, 0, 0}, {1, 2, 1, 0, 0}};
+    require(build_win_rate_matrix(1, {}).size() == 1, "AI が1つなら集計は不要");
+
+    require(expect_invalid([] { build_win_rate_matrix(0, {}); }), "AI 数0は拒否");
+    require(expect_invalid([&] { build_win_rate_matrix(3, {{0, 1, 1, 0, 0}, {0, 2, 1, 0, 0}}); }),
+            "集計されていない組は拒否（未対局は仕様不足）");
+    require(expect_invalid([&] {
+                build_win_rate_matrix(3, {{0, 1, 1, 0, 0}, {1, 0, 1, 0, 0}, {0, 2, 1, 0, 0}, {1, 2, 1, 0, 0}});
+            }),
+            "同じ組の重複は拒否");
+    require(expect_invalid([] { build_win_rate_matrix(2, {{0, 1, 0, 0, 0}}); }), "対局数0の組は拒否");
+    require(expect_invalid([] { build_win_rate_matrix(2, {{0, 2, 1, 0, 0}}); }), "範囲外の番号は拒否");
+    require(expect_invalid([] { build_win_rate_matrix(2, {{1, 1, 1, 0, 0}}); }), "同一AI同士は拒否");
+    require(build_win_rate_matrix(3, complete).at(0, 2) == 1.0, "完全な集計は拒否されない");
+}
+
 } /* namespace */
 
 int main() {
@@ -302,6 +380,7 @@ int main() {
         test_redundancy();
         test_hall_of_fame();
         test_specialists();
+        test_build_matrix();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

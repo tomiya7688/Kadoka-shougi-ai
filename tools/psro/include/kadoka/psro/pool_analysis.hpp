@@ -160,6 +160,57 @@ struct SpecialistCandidate {
 
 /* {
   "責務": {
+    "PairTally": "2つの AI の間の対局結果の集計（勝敗と引き分けの回数）を保持する"
+  },
+  "処理": [
+    "first と second の対局の結果を、first 側の勝ち・引き分け・second 側の勝ちとして保持する"
+  ],
+  "フィールド": {
+    "first": "1つ目の AI の番号",
+    "second": "2つ目の AI の番号",
+    "first_wins": "first が勝った回数",
+    "draws": "引き分けの回数（0.5勝として数える）",
+    "second_wins": "second が勝った回数"
+  },
+  "副作用": [],
+  "エラー": [],
+  "補足": "リーグの Rating Store からの取り出しは未接続（#220 の依存）。本構造体は対局結果の純粋な入力形式"
+} */
+struct PairTally {
+    std::size_t first = 0;
+    std::size_t second = 0;
+    std::size_t first_wins = 0;
+    std::size_t draws = 0;
+    std::size_t second_wins = 0;
+};
+
+/* {
+  "責務": {
+    "build_win_rate_matrix": "AI 同士の対局集計から総当たり勝率行列を作る"
+  },
+  "処理": [
+    "各組（無順序）がちょうど1回だけ集計されているかを検証する",
+    "各組の対局数（勝ち・引き分け・負け の合計）が1以上かを検証する",
+    "first が second に勝つ割合を (first_wins + 0.5 * draws) / 合計 とし、逆側は (second_wins + 0.5 * draws) / 合計 とする",
+    "対角は0.5とし、WinRateMatrix の検証を通して行列を作る"
+  ],
+  "引数": {
+    "size": "Pool の AI の数（1以上）",
+    "tallies": "組ごとの対局集計"
+  },
+  "戻り値": {
+    "matrix": "作成した総当たり勝率行列"
+  },
+  "副作用": [],
+  "エラー": [
+    "size が0、組の番号が範囲外または同一AI同士、同じ組の重複、組の欠落、対局数0の組がある場合は std::invalid_argument"
+  ],
+  "補足": "対局数0の組（未対局）の扱いは仕様未定のため拒否する（仕様不足）。最小対局数の閾値は持たない（仕様不足）"
+} */
+WinRateMatrix build_win_rate_matrix(std::size_t size, const std::vector<PairTally>& tallies);
+
+/* {
+  "責務": {
     "solve_meta_strategy": "Pool のゼロ和ゲームを反復（fictitious play）で解き、メタ戦略と近似の幅を返す"
   },
   "処理": [

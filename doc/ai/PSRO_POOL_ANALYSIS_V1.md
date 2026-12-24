@@ -1,7 +1,7 @@
 # PSRO / Population exploitability 解析層 v1
 
 - 状態: v1 仕様（解析層のみ実装。対局割当・応手学習は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連: [Issue #220](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/220)（親 #205、関連 #4 #5 #214）、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[リーグ対局スケジューラ v1](LEAGUE_MATCH_SCHEDULER_V1.md)、[後悔を最小化する選択（Minimax Regret）](../training/MINIMAX_REGRET_V1.md)
 
 ## 要約
@@ -28,6 +28,16 @@
 行列はゼロ和ゲームとして扱うため、この相補関係を要求します。対局数が少ない組は、勝率の推定誤差が大きい点に注意してください。
 
 ## 処理の詳細
+
+### 対局集計から勝率行列を作る（`build_win_rate_matrix`）
+
+`PairTally`（2つの AI の勝ち・引き分け・負けの回数）を組ごとに1件ずつ受け取り、`rate(i, j) = (勝ち + 0.5 × 引き分け) / 合計` の行列を作ります。逆順の集計も受け付けます。次は拒否します（`std::invalid_argument`）。
+
+- AI 数が0であること。
+- 番号が範囲外、または同一 AI 同士であること。
+- 同じ組が2回以上現れること。
+- 集計されていない組があること。未対局の組の扱いは仕様未定のため、拒否します（仕様不足）。
+- 対局数が0の組があること。最小対局数の閾値も仕様未定のため持ちません（仕様不足）。
 
 ### メタ戦略（`solve_meta_strategy`）
 
@@ -73,7 +83,7 @@
 
 - 応手の生成（苦手な相手に対する新しい AI の学習）: 未実装（依存: 学習器の共通 I/F と対局実行の接続。[学習器の共通I/F](../training/REFERENCE_TRAINER_V1.md)）
 - 対局割当（exploitability と diversity による次の対局の選択）: 未実装（依存: [リーグ対局スケジューラ v1](LEAGUE_MATCH_SCHEDULER_V1.md) へ勝率行列を渡す接続）
-- 勝率行列の作成（リーグの対局結果から `WinRateMatrix` を作る）: 未実装（依存: [リーグ評価の Rating Store](LEAGUE_RATING_STORE_V1.md) の結果の取り出し）
+- 勝率行列の Rating Store への接続（リーグの対局結果から `PairTally` を取り出す）: 未実装（依存: [リーグ評価の Rating Store](LEAGUE_RATING_STORE_V1.md) の結果の取り出し）。対局集計から `WinRateMatrix` を作る純粋関数 `build_win_rate_matrix` は実装済み
 - Hall of Fame と特化候補の Registry 登録: 未実装（依存: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md) への登録 I/F）
 - Shougi/Othello/Chess への適用と Mahjong の多人数拡張: 未実装（依存: 各ゲームの対局結果の集計と #205 の共通 I/F）
 
@@ -82,6 +92,7 @@
 `tests/psro_pool_analysis_test.cpp`（実行ファイル `kadoka_psro_pool_test`）で次を検証します。
 
 - 不正な行列と重みが拒否されること。
+- 対局集計から作った行列の値（引き分け 0.5 勝、逆順の集計）と、不正な集計の拒否。
 - じゃんけんのメタ戦略が一様分布に近づき、決定的であること。
 - 搾取されやすさの値（純戦略 0.5、一様分布 0）。
 - 苦手な相手の順序、件数の切り詰め、同点の順序。

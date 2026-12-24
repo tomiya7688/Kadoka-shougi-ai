@@ -324,4 +324,66 @@ std::vector<SpecialistCandidate> specialist_candidates(const WinRateMatrix& matr
     return candidates;
 }
 
+/* {
+  "責務": {
+    "build_win_rate_matrix": "組ごとの対局集計から総当たり勝率行列を作る"
+  },
+  "処理": [
+    "AI 数が1以上かを検証する",
+    "各集計の番号が範囲内かつ同一でないか、組が重複していないかを検証する",
+    "各組の対局数が1以上かを検証し、勝率を (勝ち + 0.5 * 引き分け) / 合計 で求める",
+    "集計されなかった組があれば拒否する",
+    "対角0.5を入れ、WinRateMatrix の検証を通して返す"
+  ],
+  "引数": {
+    "size": "Pool の AI の数",
+    "tallies": "組ごとの対局集計"
+  },
+  "戻り値": {
+    "matrix": "作成した総当たり勝率行列"
+  },
+  "副作用": [],
+  "エラー": [
+    "条件を満たさなければ std::invalid_argument"
+  ],
+  "補足": "未対局の組は仕様未定のため拒否する（仕様不足）"
+} */
+WinRateMatrix build_win_rate_matrix(const std::size_t size, const std::vector<PairTally>& tallies) {
+    require(size >= 1, "AI の数は1以上");
+
+    // 組（番号の小さい方, 大きい方）ごとに集計済みかを記録する
+    std::vector<std::vector<bool>> seen(size, std::vector<bool>(size, false));
+    std::vector<std::vector<double>> rates(size, std::vector<double>(size, 0.5));
+
+    for (const PairTally& tally : tallies) {
+        require(tally.first < size && tally.second < size, "対局集計の番号が範囲外");
+        require(tally.first != tally.second, "同一AI同士の対局集計は不可");
+
+        const std::size_t low = std::min(tally.first, tally.second);
+        const std::size_t high = std::max(tally.first, tally.second);
+        require(!seen[low][high], "同じ組の対局集計が重複");
+        seen[low][high] = true;
+
+        const std::size_t total = tally.first_wins + tally.draws + tally.second_wins;
+        require(total >= 1, "対局数0の組は拒否する（仕様不足）");
+
+        const double denominator = static_cast<double>(total);
+        const double first_rate =
+            (static_cast<double>(tally.first_wins) + 0.5 * static_cast<double>(tally.draws)) / denominator;
+        const double second_rate =
+            (static_cast<double>(tally.second_wins) + 0.5 * static_cast<double>(tally.draws)) / denominator;
+
+        rates[tally.first][tally.second] = first_rate;
+        rates[tally.second][tally.first] = second_rate;
+    }
+
+    for (std::size_t low = 0; low < size; ++low) {
+        for (std::size_t high = low + 1; high < size; ++high) {
+            require(seen[low][high], "集計されていない組がある（未対局は仕様不足）");
+        }
+    }
+
+    return WinRateMatrix(rates);
+}
+
 } /* namespace kadoka::psro */
