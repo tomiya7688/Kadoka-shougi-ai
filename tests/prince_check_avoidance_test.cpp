@@ -247,6 +247,37 @@ void test_tie_breaking() {
             "lexicographic mode: a complete tie must choose the smallest index");
 }
 
+/* { "確認": "終局: 王手で詰まされた側（手番側）は合法手が無く、経路も合法手数も 0 になる" } */
+void test_terminal_side_has_no_moves() {
+    const Position mated_side = Position::from_sfen("8k/9/6G2/9/9/9/9/7R1/K8 b - 1");
+    const auto mating = kadoka::shogi::move_from_usi(mated_side, "3c2b");
+    require(mating.has_value(), "3c2b must be a legal move in the mate position");
+    if (!mating) {
+        return;
+    }
+    const Position after = mated_side.after_move(*mating);
+    const auto scan = scan_checks(after);
+    require(scan.legal_count == 0, "the mated side must have no legal moves");
+    require(scan.routes.empty(), "the mated side must have no checking routes");
+}
+
+/* { "確認": "先後反転: 局面を180度回転して色を入れ替えても、王手経路の本数と分類と合法手数は同じになる（白の王手局面の鏡像）" } */
+void test_side_flip_symmetry() {
+    const auto original = scan_checks(Position::from_sfen("k7r/9/9/9/9/9/9/3G5/4K4 w - 1"));
+    const auto mirrored = scan_checks(Position::from_sfen("4k4/5g3/9/9/9/9/9/9/K7R b - 1"));
+    require(mirrored.routes.size() == original.routes.size(), "side flip must keep the number of checking routes");
+    require(mirrored.legal_count == original.legal_count, "side flip must keep the number of legal moves");
+    std::size_t direct = 0;
+    std::size_t promotion = 0;
+    for (const auto& route : mirrored.routes) {
+        if (route.kind == CheckKind::Direct)
+            ++direct;
+        if (route.kind == CheckKind::Promotion)
+            ++promotion;
+    }
+    require(direct == 2 && promotion == 1, "side flip must keep the direct and promotion counts (2 and 1)");
+}
+
 /* { "確認": "telemetry は1行の JSON で、schema と分類を含む" } */
 void test_telemetry() {
     const Position position = Position::from_sfen(kDropPosition);
@@ -279,6 +310,8 @@ int main() {
     test_presets_and_aversion();
     test_selection();
     test_tie_breaking();
+    test_terminal_side_has_no_moves();
+    test_side_flip_symmetry();
     test_telemetry();
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";
