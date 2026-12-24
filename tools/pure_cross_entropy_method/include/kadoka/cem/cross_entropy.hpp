@@ -182,6 +182,24 @@ enum class CrossEntropyStop : std::uint8_t {
 
 /*
 {
+  "責務": { "CrossEntropyTrace": "1 反復の分布の推移（収束の記録）を保持する" },
+  "フィールド": {
+    "iteration": "反復の番号（0 から）",
+    "best_score": "この反復の終わりまでに得た最良の評価値",
+    "max_probability": "分布を更新した後の最大確率",
+    "entropy": "分布を更新した後のエントロピー（単位は nat）"
+  }
+}
+*/
+struct CrossEntropyTrace {
+    std::uint32_t iteration{0};
+    int best_score{0};
+    double max_probability{0.0};
+    double entropy{0.0};
+};
+
+/*
+{
   "責務": { "CrossEntropyResult": "交差エントロピー法の探索結果を保持する" },
   "フィールド": {
     "best_arm": "評価値が最大の候補（同値は添字が小さい方）。1 つも評価できなければ空",
@@ -191,7 +209,8 @@ enum class CrossEntropyStop : std::uint8_t {
     "evaluations": "評価関数を呼んで得た候補数（重複を除いた数）",
     "duplicate_trials": "既に評価済みの候補を引いた回数。計算量には数えない",
     "stop": "止まった理由",
-    "final_probabilities": "最後の分布"
+    "final_probabilities": "最後の分布",
+    "trace": "完了した反復ごとの分布の推移（打ち切られた反復は含まない）"
   }
 }
 */
@@ -204,6 +223,7 @@ struct CrossEntropyResult {
     std::uint64_t duplicate_trials{0};
     CrossEntropyStop stop{CrossEntropyStop::IterationLimit};
     std::vector<double> final_probabilities{};
+    std::vector<CrossEntropyTrace> trace{};
 };
 
 /*

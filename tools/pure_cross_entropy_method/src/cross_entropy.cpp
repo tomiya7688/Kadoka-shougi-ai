@@ -282,6 +282,19 @@ CrossEntropyResult run_cross_entropy(std::size_t arm_count, const CrossEntropyCo
                          [&](std::size_t lhs, std::size_t rhs) { return better_sample(lhs, rhs, cache); });
         const std::vector<std::size_t> elites(samples.begin(), samples.begin() + static_cast<std::ptrdiff_t>(elite_n));
         sampler.update_from_elites(elites);
+
+        // 更新後の分布から収束の記録（最大確率とエントロピー）を取る
+        const std::vector<double>& probabilities = sampler.probabilities();
+        CrossEntropyTrace row;
+        row.iteration = iteration;
+        row.best_score = result.best_score;
+        row.max_probability = *std::max_element(probabilities.begin(), probabilities.end());
+        for (const double probability : probabilities) {
+            if (probability > 0.0) {
+                row.entropy -= probability * std::log(probability);
+            }
+        }
+        result.trace.push_back(row);
     }
     result.stop = CrossEntropyStop::IterationLimit;
     result.final_probabilities = sampler.probabilities();

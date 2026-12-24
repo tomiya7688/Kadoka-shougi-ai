@@ -231,6 +231,19 @@ void test_synthetic_fixture_finds_best_arm() {
     assert(result.iterations == config.max_iterations);
     assert(result.final_probabilities[5] > 1.0 / 12.0);
 
+    // 収束の記録は完了した反復ごとに 1 件ずつ残り、最後の行は最終分布と一致する
+    assert(result.trace.size() == result.iterations);
+    for (std::size_t index = 0; index < result.trace.size(); ++index) {
+        assert(result.trace[index].iteration == index);
+        assert(result.trace[index].entropy >= 0.0);
+        assert(result.trace[index].max_probability > 0.0 && result.trace[index].max_probability <= 1.0);
+    }
+    const CrossEntropyTrace& last = result.trace.back();
+    assert(last.best_score == 500);
+    assert(near(last.max_probability,
+                *std::max_element(result.final_probabilities.begin(), result.final_probabilities.end())));
+    assert(last.entropy < std::log(12.0));
+
     // 対照群（一様標本）は分布を変えないが、最良は同じ候補を見つける
     CrossEntropyConfig uniform = config;
     uniform.adapt_distribution = false;
