@@ -409,6 +409,19 @@ int main() {
         EXPECT(has_code_at(declared, IntegrityFindingCode::SymlinkInsideRoot, "lib/alias.txt"));
     }
 
+    // 18: 通常ファイルとディレクトリは、親経路にルート外へ出るリンクがあれば SymlinkEscape にする
+    {
+        auto input = clean_input();
+        input.entries.push_back({"lib/up", IntegrityEntryKind::Symlink, "../../secret", 0, ""});
+        input.entries.push_back({"lib/up/x.txt", IntegrityEntryKind::Regular, "", 1, digest('a')});
+        input.entries.push_back({"lib/up/sub", IntegrityEntryKind::Directory, "", 0, ""});
+        const auto report = check_package_integrity(input);
+        EXPECT(!report.passed());
+        EXPECT(has_code_at(report, IntegrityFindingCode::SymlinkEscape, "lib/up"));
+        EXPECT(has_code_at(report, IntegrityFindingCode::SymlinkEscape, "lib/up/x.txt"));
+        EXPECT(has_code_at(report, IntegrityFindingCode::SymlinkEscape, "lib/up/sub"));
+    }
+
     // 13: 指摘の名前は安定した英字になる
     EXPECT(to_string(IntegrityFindingCode::HashMismatch) == "HashMismatch");
     EXPECT(to_string(IntegritySeverity::Error) == "Error");
