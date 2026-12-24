@@ -1,5 +1,6 @@
 #include "kadoka/rinne_library/research_scheduler.hpp"
 #include "kadoka/rinne_library/rinne_library.hpp"
+#include "kadoka/rinne_library/self_confirmation.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -9,6 +10,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -365,6 +367,100 @@ void test_mode_gains() {
                    "非有限の Rating が拒否されない");
 }
 
+/* {"責務": "make_sample: 学習候補を1件作る", "引数": {"key": "局面キー", "origin": "由来", "evaluator": "評価器", "proven": "証明済みか"}, "戻り値": {"sample": "学習候補"}, "副作用": "なし", "エラー": "なし"} */
+kadoka::rinne_library::TrainingSample make_sample(const std::string& key,
+                                                  const kadoka::rinne_library::EvidenceOrigin origin,
+                                                  const std::string& evaluator, const bool proven) {
+    kadoka::rinne_library::TrainingSample sample;
+    sample.position_key = key;
+    sample.origin = origin;
+    sample.evaluator = evaluator;
+    sample.proven = proven;
+    return sample;
+}
+
+/* {"責務": "test_self_confirmation: 同じ評価器の未証明な自己資料を除外し、証明済み・別評価器・外部資料は学習に使うことを確かめる", "処理": ["1: held-out を 0% にして規則だけを見る", "2: 各由来の判定を確かめる", "3: 不正な要素と割合を拒否することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_self_confirmation() {
+    namespace rl = kadoka::rinne_library;
+    const auto self = rl::EvidenceOrigin::kSelfSearch;
+    const auto external = rl::EvidenceOrigin::kExternal;
+    const auto league = rl::EvidenceOrigin::kLeague;
+
+    const auto same = rl::decide_training_sample(make_sample("p1", self, "trainer", false), "trainer", 0);
+    require(!same.train && !same.validation && same.reason == "self_confirmation",
+            "同じ評価器の未証明な自己資料が除外されない");
+
+    const auto proven = rl::decide_training_sample(make_sample("p2", self, "trainer", true), "trainer", 0);
+    require(proven.train && proven.reason == "proven", "証明済み資料が学習に使われない");
+
+    const auto other = rl::decide_training_sample(make_sample("p3", self, "old_model", false), "trainer", 0);
+    require(other.train && other.reason == "other_evaluator", "別評価器の自己資料が学習に使われない");
+
+    const auto ext = rl::decide_training_sample(make_sample("p4", external, "x", false), "trainer", 0);
+    require(ext.train && ext.reason == "external_or_league", "外部資料が学習に使われない");
+    const auto lg = rl::decide_training_sample(make_sample("p5", league, "trainer", false), "trainer", 0);
+    require(lg.train && lg.reason == "external_or_league", "リーグ資料が学習に使われない");
+
+    const auto all_held = rl::decide_training_sample(make_sample("p6", league, "x", false), "trainer", 100);
+    require(all_held.validation && !all_held.train && all_held.reason == "held_out", "100% で held-out に回らない");
+
+    expect_invalid(
+        [] {
+            rl::decide_training_sample(
+                make_sample("bad key", kadoka::rinne_library::EvidenceOrigin::kLeague, "x", false), "trainer", 0);
+        },
+        "空白を含む局面キーが拒否されない");
+    expect_invalid(
+        [] {
+            rl::decide_training_sample(make_sample("p7", kadoka::rinne_library::EvidenceOrigin::kLeague, "x", false),
+                                       "trainer", 101);
+        },
+        "held_out_percent の 101 が拒否されない");
+    expect_invalid(
+        [] {
+            rl::decide_training_sample(make_sample("p8", kadoka::rinne_library::EvidenceOrigin::kLeague, "x", false),
+                                       "", 0);
+        },
+        "空の学習評価器が拒否されない");
+}
+
+/* {"責務": "test_held_out_plan: held-out の区分が決定的であり、分割の件数と添字が全件を重複なく覆うことを確かめる", "処理": ["1: 区分が0以上99以下で同じ局面に同じ値を返すことを確かめる", "2: 分割の添字が全件を一度ずつ覆うことを確かめる", "3: 由来ごとの学習件数を確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_held_out_plan() {
+    namespace rl = kadoka::rinne_library;
+    require(rl::held_out_bucket("position_a") == rl::held_out_bucket("position_a"), "区分が決定的でない");
+    require(rl::held_out_bucket("position_a") < 100, "区分が100以上");
+
+    const auto league = rl::EvidenceOrigin::kLeague;
+    const auto self = rl::EvidenceOrigin::kSelfSearch;
+    std::vector<rl::TrainingSample> samples;
+    for (int i = 0; i < 40; ++i)
+        samples.push_back(make_sample("pos_" + std::to_string(i), i % 2 == 0 ? league : self, "trainer", i % 5 == 0));
+
+    const auto plan = rl::plan_training_samples(samples, "trainer", 30);
+    std::vector<int> seen(samples.size(), 0);
+    for (const auto index : plan.train_indices)
+        ++seen[index];
+    for (const auto index : plan.validation_indices)
+        ++seen[index];
+    for (const auto index : plan.excluded_indices)
+        ++seen[index];
+    for (const int count : seen)
+        require(count == 1, "分割が全件を一度ずつ覆わない");
+
+    std::size_t self_train = 0;
+    std::size_t external_train = 0;
+    for (const auto index : plan.train_indices) {
+        if (samples[index].origin == self)
+            ++self_train;
+        else
+            ++external_train;
+    }
+    require(plan.self_search_train_count == self_train, "自己探索資料の学習件数が違う");
+    require(plan.external_train_count == external_train, "外部・リーグ資料の学習件数が違う");
+
+    expect_invalid([&] { rl::plan_training_samples(samples, "trainer", 200); }, "割合の範囲外が拒否されない");
+}
+
 } // namespace
 
 int main() {
@@ -382,6 +478,8 @@ int main() {
         {"research_priority", test_research_priority},
         {"research_frontier", test_research_frontier},
         {"mode_gains", test_mode_gains},
+        {"self_confirmation", test_self_confirmation},
+        {"held_out_plan", test_held_out_plan},
     };
     try {
         for (const auto& [name, test] : tests) {
