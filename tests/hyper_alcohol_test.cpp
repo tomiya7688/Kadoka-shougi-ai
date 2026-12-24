@@ -14,7 +14,9 @@ namespace {
 using kadoka::hyper_alcohol::advanced_knight_value;
 using kadoka::hyper_alcohol::AdvancedKnightFeatures;
 using kadoka::hyper_alcohol::alcohol_concentration;
+using kadoka::hyper_alcohol::alcohol_state_for_concentration;
 using kadoka::hyper_alcohol::AlcoholState;
+using kadoka::hyper_alcohol::AlcoholThresholds;
 using kadoka::hyper_alcohol::all_pure_reference_kinds;
 using kadoka::hyper_alcohol::AntiRefutationKind;
 using kadoka::hyper_alcohol::BranchFamily;
@@ -22,7 +24,9 @@ using kadoka::hyper_alcohol::ConcentrationFeatures;
 using kadoka::hyper_alcohol::ExploiterKind;
 using kadoka::hyper_alcohol::KnownDefenseKind;
 using kadoka::hyper_alcohol::next_repair_stage;
+using kadoka::hyper_alcohol::onigoroshi_affinity;
 using kadoka::hyper_alcohol::onigoroshi_value;
+using kadoka::hyper_alcohol::OnigoroshiAffinityInput;
 using kadoka::hyper_alcohol::OnigoroshiFeature;
 using kadoka::hyper_alcohol::OnigoroshiValueInput;
 using kadoka::hyper_alcohol::Provenance;
@@ -356,6 +360,54 @@ void test_refutation_map() {
     expect_invalid([&] { map.selfplay_targets(unknown_candidates); }, "未登録の候補を拒否しません");
 }
 
+/* {
+  "責務": "[test_affinity_and_thresholds: 仮の既定式の親和度と攻めの段階の閾値判定を確認する（#348）]",
+  "処理": "[1: 親和度が筋の割合と一致し、範囲外を拒否することを確認する 2: 段階の境界値と閾値の順序の検査を確認する]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[runtime_error: 検査の失敗]",
+  "補足": "[既定式と既定の閾値は仮の値（#348）。値が変わればこの検査の期待値も合わせて変える]"
+} */
+void test_affinity_and_thresholds() {
+    OnigoroshiAffinityInput affinity;
+    affinity.passable_files = 3;
+    require_near(onigoroshi_affinity(affinity), 3.0 / 9.0, "OnigoroshiAffinity の割合が一致しません");
+
+    affinity.passable_files = 0;
+    require_near(onigoroshi_affinity(affinity), 0.0, "候補手が通る筋が 0 の親和度が 0 になりません");
+    affinity.passable_files = 9;
+    require_near(onigoroshi_affinity(affinity), 1.0, "全筋を通る親和度が 1 になりません");
+
+    affinity.passable_files = 10;
+    expect_invalid([&] { onigoroshi_affinity(affinity); }, "筋の数が total_files を超えるのを拒否しません");
+    affinity.passable_files = -1;
+    expect_invalid([&] { onigoroshi_affinity(affinity); }, "負の筋の数を拒否しません");
+    affinity.passable_files = 0;
+    affinity.total_files = 0;
+    expect_invalid([&] { onigoroshi_affinity(affinity); }, "総筋数 0 を拒否しません");
+
+    AlcoholThresholds thresholds;
+    require(alcohol_state_for_concentration(0.0, thresholds) == AlcoholState::SoberSetup,
+            "濃度 0 が SoberSetup になりません");
+    require(alcohol_state_for_concentration(0.999, thresholds) == AlcoholState::SoberSetup,
+            "first_shot 未満が SoberSetup になりません");
+    require(alcohol_state_for_concentration(1.0, thresholds) == AlcoholState::FirstShot,
+            "first_shot の境界が FirstShot になりません");
+    require(alcohol_state_for_concentration(2.0, thresholds) == AlcoholState::High, "high の境界が High になりません");
+    require(alcohol_state_for_concentration(3.0, thresholds) == AlcoholState::Hyper,
+            "hyper の境界が Hyper になりません");
+    expect_invalid([&] { alcohol_state_for_concentration(-0.1, thresholds); }, "負の濃度を拒否しません");
+    expect_invalid([&] { alcohol_state_for_concentration(kNaN, thresholds); }, "NaN の濃度を拒否しません");
+
+    AlcoholThresholds unordered = thresholds;
+    unordered.high = 0.5;
+    expect_invalid([&] { alcohol_state_for_concentration(1.0, unordered); }, "閾値の順序違反を拒否しません");
+    AlcoholThresholds negative = thresholds;
+    negative.first_shot = -1.0;
+    expect_invalid([&] { alcohol_state_for_concentration(1.0, negative); }, "負の閾値を拒否しません");
+}
+
 } // namespace
 
 /* {
@@ -366,7 +418,8 @@ void test_refutation_map() {
     "OnigoroshiValue を検査する",
     "RecoveryValue と SurpriseDependency を検査する",
     "Family の内外と表示名を検査する",
-    "RefutationMap を検査する"
+    "RefutationMap を検査する",
+    "親和度の既定式と攻めの段階の閾値を検査する"
   ],
   "引数": "[なし]",
   "戻り値": "[終了コード: 全検査が成功すれば 0]",
@@ -384,6 +437,7 @@ int main() {
         test_refutation_map();
         test_pure_type_names();
         test_pure_reference_names();
+        test_affinity_and_thresholds();
     } catch (const std::exception& error) {
         std::cerr << "hyper_alcohol_test failed: " << error.what() << '\n';
         return 1;

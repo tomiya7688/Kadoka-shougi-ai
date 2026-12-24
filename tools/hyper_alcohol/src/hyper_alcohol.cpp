@@ -187,6 +187,37 @@ double surprise_dependency(double win_rate_hidden, double win_rate_open) {
     return win_rate_hidden - win_rate_open;
 }
 
+double onigoroshi_affinity(const OnigoroshiAffinityInput& input) {
+    if (input.total_files < 1) {
+        throw std::invalid_argument("total_files は 1 以上である必要があります");
+    }
+    if (input.passable_files < 0 || input.passable_files > input.total_files) {
+        throw std::invalid_argument("passable_files は 0 以上 total_files 以下である必要があります");
+    }
+    // 仮の既定式（#348）: 候補手が通る筋の割合
+    return static_cast<double>(input.passable_files) / static_cast<double>(input.total_files);
+}
+
+AlcoholState alcohol_state_for_concentration(double concentration, const AlcoholThresholds& thresholds) {
+    require_non_negative(concentration, "concentration");
+    require_non_negative(thresholds.first_shot, "first_shot");
+    require_non_negative(thresholds.high, "high");
+    require_non_negative(thresholds.hyper, "hyper");
+    if (!(thresholds.first_shot <= thresholds.high && thresholds.high <= thresholds.hyper)) {
+        throw std::invalid_argument("閾値は first_shot <= high <= hyper の順である必要があります");
+    }
+    if (concentration >= thresholds.hyper) {
+        return AlcoholState::Hyper;
+    }
+    if (concentration >= thresholds.high) {
+        return AlcoholState::High;
+    }
+    if (concentration >= thresholds.first_shot) {
+        return AlcoholState::FirstShot;
+    }
+    return AlcoholState::SoberSetup;
+}
+
 void RefutationMap::add_branch(std::string branch_id, BranchFamily family, Provenance provenance) {
     if (branch_id.empty()) {
         throw std::invalid_argument("branch_id は空にできません");

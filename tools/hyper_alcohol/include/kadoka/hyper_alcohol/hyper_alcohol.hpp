@@ -66,7 +66,7 @@ enum class Provenance {
 
 /*
 {
-  "責務": { "AlcoholState": "攻めの段階を表す。遷移の判定は対局評価に依存するため本ファイルでは扱わず、名前だけを提供する" }
+  "責務": { "AlcoholState": "攻めの段階を表す。履歴を使う遷移は対局評価に依存するため扱わず、濃度からの段階判定（alcohol_state_for_concentration）のみ提供する" }
 }
 */
 enum class AlcoholState {
@@ -299,10 +299,83 @@ double surprise_dependency(double win_rate_hidden, double win_rate_open);
 
 /*
 {
+  "責務": { "OnigoroshiAffinityInput": "Oni Territory の親和度（OnigoroshiAffinity）の入力を表す。仮の既定式（筋の被覆率）の入力に使う" },
+  "フィールド": {
+    "passable_files": "鬼殺しの候補手が通る筋の数（0 以上、total_files 以下）",
+    "total_files": "筋の総数（将棋盤の 9 筋。1 以上）"
+  },
+  "補足": [
+    "Issue #348 に OnigoroshiAffinity の式がないため、既定式は仮の式である（#348）",
+    "候補手が通る筋を数える処理は Core に依存するため、ここでは数だけを受け取る"
+  ]
+}
+*/
+struct OnigoroshiAffinityInput {
+    int passable_files = 0;
+    int total_files = 9;
+};
+
+/*
+{
+  "責務": { "onigoroshi_affinity": "Oni Territory の親和度を、鬼殺しの候補手が通る筋の割合として返す（仮の既定式、#348）" },
+  "処理": [
+    "total_files が 1 以上かを検査する",
+    "passable_files が 0 以上 total_files 以下かを検査する",
+    "passable_files を total_files で割った値を返す"
+  ],
+  "引数": { "input": "筋の数の入力" },
+  "戻り値": { "affinity": "0 以上 1 以下の親和度" },
+  "エラー": { "std::invalid_argument": "total_files が 1 未満、または passable_files が 0 から total_files の外" },
+  "補足": [
+    "既定式（仮、#348）: OnigoroshiAffinity = passable_files / total_files",
+    "退けた案と理由は doc/ai/HYPER_ALCOHOL_V1.md の「親和度の既定式」を参照"
+  ]
+}
+*/
+double onigoroshi_affinity(const OnigoroshiAffinityInput& input);
+
+/*
+{
+  "責務": { "AlcoholThresholds": "攻めの段階を濃度から判定するための閾値を表す。既定値はすべて仮の値である（#348、対局評価で置き換える）" },
+  "フィールド": {
+    "first_shot": "SoberSetup から FirstShot へ入る最小の濃度（仮の値、#348）",
+    "high": "FirstShot から High へ入る最小の濃度（仮の値、#348）",
+    "hyper": "High から Hyper へ入る最小の濃度（仮の値、#348）"
+  },
+  "補足": ["0 以上の有限値で、first_shot <= high <= hyper であること"]
+}
+*/
+struct AlcoholThresholds {
+    double first_shot = 1.0; // 仮の値（#348）
+    double high = 2.0;       // 仮の値（#348）
+    double hyper = 3.0;      // 仮の値（#348）
+};
+
+/*
+{
+  "責務": { "alcohol_state_for_concentration": "攻めの濃度から攻めの段階を判定する。履歴を使う遷移（TrapTriggered など）は扱わない" },
+  "処理": [
+    "濃度が 0 以上の有限値かを検査する",
+    "閾値が 0 以上の有限値で、first_shot <= high <= hyper かを検査する",
+    "濃度が hyper 以上なら Hyper、high 以上なら High、first_shot 以上なら FirstShot、それ未満なら SoberSetup を返す"
+  ],
+  "引数": { "concentration": "AlcoholConcentration の値", "thresholds": "段階の閾値" },
+  "戻り値": { "state": "SoberSetup・FirstShot・High・Hyper のいずれか" },
+  "エラー": { "std::invalid_argument": "濃度または閾値が NaN、無限大、負、または閾値の順序が不正" },
+  "補足": [
+    "濃度だけで決める静的な判定である。罠の発動・反撃・二日酔いなど履歴による遷移は対局評価の後に扱う",
+    "既定の閾値は仮の値（#348）"
+  ]
+}
+*/
+AlcoholState alcohol_state_for_concentration(double concentration, const AlcoholThresholds& thresholds);
+
+/*
+{
   "責務": { "OnigoroshiFeature": "Oni Territory（鬼殺しへの親和度）の局面の特徴の種類を表す。局面からの抽出は Core に依存するため、ここでは種類の名前だけを提供する" },
   "補足": [
     "Issue #348 の Oni Territory の feature 一覧（14 項目）に対応する",
-    "親和度の式（O(position) = OnigoroshiAffinity）は Issue #348 に定義がないため未実装（仕様不足）"
+    "親和度の式（O(position) = OnigoroshiAffinity）は Issue #348 に定義がないため、仮の既定式を onigoroshi_affinity に置く（#348）。局面からの特徴抽出は未実装（Core 依存）"
   ]
 }
 */
