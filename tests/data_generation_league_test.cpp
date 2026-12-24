@@ -1,4 +1,5 @@
 #include "kadoka/datagen/league_config.hpp"
+#include "kadoka/datagen/league_schedule.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -61,7 +62,7 @@ int expected_target_index(const std::string& family) {
   "責務": "main: 60参加者の構成・登録・重み・選択段階・検証を確認する",
   "引数": "なし",
   "戻り値": "全検証成功時0",
-  "処理": "設定数と名前、登録の再現性と重複拒否、family重みと特徴fixture、選択段階と入力検証を順に検証する"
+  "処理": "設定数と名前、登録の再現性と重複拒否、family重みと特徴fixture、選択段階と入力検証、先後入替ジョブ・再開・台帳を順に検証する"
 } */
 int main() {
     using kadoka::datagen::EvalFeature;
@@ -216,6 +217,65 @@ int main() {
         }
     }
     expect(special_r2 == 12, "all special participants must use the balanced R2 base");
+
+    // 9. 先後入替ジョブ: 60体は1770組×2で3540件。キーは一意で、同じ組は両方の先後を持つ
+    const auto jobs = kadoka::datagen::make_round_robin_jobs(configs, "initial", 7);
+    expect(jobs.size() == 3540, "60 participants must give 3540 side-swapped jobs per seed");
+    std::set<std::string> job_keys;
+    std::set<std::pair<std::size_t, std::size_t>> ordered_pairs;
+    for (const auto& job : jobs) {
+        expect(job_keys.insert(job.key).second, "job keys must be unique");
+        expect(job.black_index != job.white_index, "a job must not pair a participant with itself");
+        ordered_pairs.insert({job.black_index, job.white_index});
+    }
+    expect(ordered_pairs.size() == 3540, "every ordered pair must appear exactly once");
+    expect(jobs[0].black_index == 0 && jobs[0].white_index == 1 && jobs[1].black_index == 1 && jobs[1].white_index == 0,
+           "the two sides of a pair must be adjacent with the first participant black first");
+    expect(kadoka::datagen::job_key(configs[0].name, configs[1].name, "initial", 7) == jobs[0].key,
+           "a job key must match job_key for the same inputs");
+    expect(kadoka::datagen::derive_job_seed(7, jobs[0].key) == jobs[0].seed,
+           "a job seed must be derived from the root seed and the key");
+    expect(kadoka::datagen::make_round_robin_jobs(configs, "initial", 8)[0].seed != jobs[0].seed,
+           "a different root seed must give a different job seed");
+    expect_throws_invalid([] { return kadoka::datagen::job_key("a|b", "c", "initial", 1); },
+                          "a '|' in a participant name must be rejected");
+    expect_throws_invalid([] { return kadoka::datagen::job_key("a", "b", "", 1); },
+                          "an empty opening id must be rejected");
+    expect_throws_invalid(
+        [&] {
+            const std::vector<LeagueParticipantConfig> duplicated{configs[0], configs[0]};
+            return kadoka::datagen::make_round_robin_jobs(duplicated, "initial", 1);
+        },
+        "duplicate participant names must be rejected");
+
+    // 10. 再開と重複排除: 完了キーを飛ばし、同じジョブが2回あっても1件だけ残す
+    std::set<std::string> done;
+    for (std::size_t index = 0; index < 100; ++index)
+        done.insert(jobs[index].key);
+    const auto rest = kadoka::datagen::pending_jobs(jobs, done);
+    expect(rest.size() == 3440, "completed jobs must be skipped on resume");
+    expect(rest.front().key == jobs[100].key, "resume must keep the original job order");
+    std::vector<kadoka::datagen::GameJob> doubled = jobs;
+    doubled.insert(doubled.end(), jobs.begin(), jobs.end());
+    expect(kadoka::datagen::pending_jobs(doubled, {}).size() == 3540, "duplicate jobs must be kept once");
+
+    // 11. 台帳: 2回目の登録は拒否し、保存と復元で完了集合が失われない
+    kadoka::datagen::JobLedger ledger;
+    expect(ledger.commit(jobs[0].key), "the first commit of a job must be accepted");
+    expect(!ledger.commit(jobs[0].key), "a second commit of the same job must be rejected");
+    expect(ledger.contains(jobs[0].key) && ledger.size() == 1, "the ledger must hold the committed key");
+    for (std::size_t index = 1; index < 50; ++index)
+        expect(ledger.commit(jobs[index].key), "distinct jobs must be committed");
+    const auto restored_ledger = kadoka::datagen::JobLedger::deserialize(ledger.serialize());
+    expect(restored_ledger.size() == 50 && restored_ledger.serialize() == ledger.serialize(),
+           "the ledger must restore the same keys after serialize");
+    expect(kadoka::datagen::pending_jobs(jobs, restored_ledger.completed_keys()).size() == 3490,
+           "a restored ledger must resume the remaining jobs");
+    expect(kadoka::datagen::JobLedger::deserialize("").size() == 0, "an empty ledger text must give an empty ledger");
+    expect_throws_invalid([] { return kadoka::datagen::JobLedger::deserialize("k\nk\n"); },
+                          "a duplicate key in the ledger text must be rejected");
+    expect_throws_invalid([&] { return ledger.commit(""); }, "an empty ledger key must be rejected");
+    expect_throws_invalid([&] { return ledger.commit("a\nb"); }, "a line break in a ledger key must be rejected");
 
     return 0;
 }

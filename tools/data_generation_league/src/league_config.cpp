@@ -17,7 +17,7 @@ namespace {
   "責務": "kFamilyMultiplier: 対象特徴に掛ける重み（pilot前の仮値、#500）を保持する",
   "補足": "#500 の初期案は2〜4倍。pilot の結果で確定するまで中央値3を仮に使う（仮値: #500）"
 } */
-inline constexpr double kFamilyMultiplier = 3.0;
+inline constexpr double kFamilyMultiplier = 3.0; // 仮値 #500
 
 /* {
   "責務": "FamilyEntry: family 名と強める特徴の対応を保持する",
