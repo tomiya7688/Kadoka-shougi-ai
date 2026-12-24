@@ -122,6 +122,16 @@ struct SeismicParams {
     double strength_floor = -0.5; // #390
     // 評価する根の候補数（1以上8以下）。上限は #390 の root_top_n
     int root_top_n = 8; // #390
+
+    /* {
+      "責務": "[operator==: 2つの調整値が全てのフィールドで等しいかを返す（TurnSeismicCache が調整値の変更を検知するために使う）]",
+      "処理": "[1: 全フィールドを既定の比較で比べる]",
+      "引数": "[lhs: 比べる調整値] [rhs: 比べる調整値]",
+      "戻り値": "[equal: 全て等しければ真]",
+      "副作用": "[なし]",
+      "エラー": "[なし]"
+    } */
+    friend bool operator==(const SeismicParams& lhs, const SeismicParams& rhs) = default;
 };
 
 /* {
@@ -294,5 +304,85 @@ struct CandidateScore {
   "補足": "[下限を満たす候補が無い場合の扱い（既存の手へ戻すか、評価を外すか）は呼び出し側が決める]"
 } */
 [[nodiscard]] std::optional<std::size_t> choose_candidate(std::span<const CandidateScore> scores);
+
+/* {
+  "責務": "[SeismicTelemetry: 震度解析の観測値（#390 の telemetry: PropagationDepth・PropagationBreadth・Amplification と震度の要約）]",
+  "フィールド": "[node_count: 節点の数] [fault_line_count: 断層線の数] [max_propagation_depth: 節点の伝播の深さの最大] [max_propagation_breadth: 節点の伝播の広がりの最大] [max_amplification: 節点の増幅率の最大] [max_intensity: SeismicIntensity の最大]",
+  "補足": "[出力先（探索の telemetry 規約 #384）は未実装のため、集計値の構造体だけを定義する]"
+} */
+struct SeismicTelemetry {
+    // 節点の数
+    std::size_t node_count = 0;
+    // 断層線の数
+    std::size_t fault_line_count = 0;
+    // 節点の伝播の深さの最大
+    int max_propagation_depth = 0;
+    // 節点の伝播の広がりの最大
+    int max_propagation_breadth = 0;
+    // 節点の増幅率の最大
+    double max_amplification = 0.0;
+    // SeismicIntensity の最大
+    double max_intensity = 0.0;
+};
+
+/* {
+  "責務": "[summarize_telemetry: 震度解析の結果から telemetry の要約（深さ・広がり・増幅率・震度の最大）を求める]",
+  "処理": "[1: 節点ごとの probe の結果の深さ・広がり・増幅率と震度の最大を取る] [2: 節点数と断層線数を数える] [3: 節点が無ければ全て0の要約を返す]",
+  "引数": "[analysis: analyze_seismic の結果]",
+  "戻り値": "[telemetry: 要約]",
+  "副作用": "[なし]",
+  "エラー": "[なし]",
+  "補足": "[Core の局面を読まず、解析結果の値だけから作る]"
+} */
+[[nodiscard]] SeismicTelemetry summarize_telemetry(const SeismicAnalysis& analysis);
+
+/* {
+  "責務": "[TurnSeismicCache: 1手の文脈の中で震度解析（SeismicAnalysis）を1回だけ作り、候補ごとに共有する単一枠のキャッシュ（#390 の TurnContext cache）]",
+  "フィールド": "[key_: 呼び出し側が与えた手の識別子（局面の識別子など。未設定は nothing）] [params_: 解析に使った調整値] [analysis_: 保持している解析結果] [compute_count_: 解析を実行した回数]",
+  "補足": "[手の識別子は呼び出し側が与える。同じ識別子で節点グラフを変えた場合の一致の確認は行わない（呼び出し側の責務）。Core の局面からの識別子の作成は未実装（依存: #217）]"
+} */
+class TurnSeismicCache {
+  public:
+    /* {
+      "責務": "[analysis_for: 手の識別子と調整値が前回と同じなら保持している解析を返し、違えば解析を作り直す]",
+      "処理": "[1: 識別子と調整値が前回と同じで解析を保持していれば、その解析を返す] [2: 違えば analyze_seismic で解析を作り直し、識別子と調整値を記録する] [3: 解析の実行回数を1増やす]",
+      "引数": "[turn_key: 手の識別子] [graph: 構造グラフ（作り直す時だけ使う）] [params: 調整値]",
+      "戻り値": "[analysis: 保持している解析への参照（次の呼び出しまで有効）]",
+      "副作用": "[キャッシュの内容と解析の実行回数を変更する]",
+      "エラー": "[analyze_seismic と同じ（不正な入力は invalid_argument、未知の節点は out_of_range）。エラー時はキャッシュを変更しない]"
+    } */
+    [[nodiscard]] const SeismicAnalysis& analysis_for(std::uint64_t turn_key, const StructuralGraph& graph,
+                                                      const SeismicParams& params);
+
+    /* {
+      "責務": "[compute_count: これまでに analyze_seismic を実行した回数を返す（キャッシュが効いているかの検査に使う）]",
+      "処理": "[1: 実行回数を返す]",
+      "引数": "[なし]",
+      "戻り値": "[count: 実行回数]",
+      "副作用": "[なし]",
+      "エラー": "[なし]"
+    } */
+    [[nodiscard]] std::size_t compute_count() const noexcept;
+
+    /* {
+      "責務": "[clear: キャッシュの内容を捨てる（次の analysis_for は必ず解析を作る）]",
+      "処理": "[1: 手の識別子と解析を未設定にする] [2: 実行回数は保つ]",
+      "引数": "[なし]",
+      "戻り値": "[なし]",
+      "副作用": "[キャッシュの内容を変更する]",
+      "エラー": "[なし]"
+    } */
+    void clear() noexcept;
+
+  private:
+    // 保持している手の識別子（未設定は nothing）
+    std::optional<std::uint64_t> key_;
+    // 解析に使った調整値
+    SeismicParams params_;
+    // 保持している解析結果
+    std::optional<SeismicAnalysis> analysis_;
+    // 解析を実行した回数
+    std::size_t compute_count_ = 0;
+};
 
 } // namespace kadoka::seismic

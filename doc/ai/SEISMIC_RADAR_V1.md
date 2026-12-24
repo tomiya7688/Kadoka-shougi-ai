@@ -1,7 +1,7 @@
 # 震度レーダー（#390）純粋部分 v1
 
 - 目的: 盤面の構造を節点と依存辺で表し、固定の摂動（probe）の伝播から、揺れに弱い地点・断層線・震源・攻めと守りの利得・SeismicScore を求める純粋な計算を定義する
-- 状態: v1 仕様（純粋部分は実装済み。Core の局面から節点を作る adapter、探索への接続、学習、GUI、対局評価は未実装）
+- 状態: v1 仕様（純粋部分は実装済み。telemetry の要約と 1 手分のキャッシュも純粋部分として実装済み。Core の局面から節点を作る adapter、探索への接続、学習、GUI、対局評価は未実装）
 - 最終確認日: 2026-12-23
 - 関連: [震度レーダーの Issue #390 の対応状況](../ai_catalog/ISSUES_428-357.md)、[逃げ恥 Courage ablation v1](FEAR_LAB_V1.md)（同じ桁の既定値の参照先）
 
@@ -21,7 +21,7 @@
 | 有界な伝播（深さ・断層線の列挙数・節点数）                                          | 実装                                                | Issue #390 の無限伝播の禁止                          |
 | 合法手・局面から節点と候補の効果を作る adapter                                    | 未実装（依存: #217 Core の局面・合法手、探索）                     | 純粋部分は Core に依存させない方針                         |
 | probe の KeySquareOccupation・MobilityReduction                  | 未実装（依存: Core の駒の可動域と玉の逃げ道の情報）                     | 合法手と可動域は Core の情報                            |
-| TurnContext のキャッシュ・telemetry の出力                               | 未実装（依存: 探索の1手の文脈、#384 の周辺の telemetry 規約）          | 探索への接続の後で行う                                  |
+| TurnContext のキャッシュ（TurnSeismicCache）・telemetry の要約（SeismicTelemetry） | 実装（手の識別子は呼び出し側が与える）                               | Issue #390 の完了条件。Core の局面の識別子と探索への接続は未実装（依存: 探索の1手の文脈、#384 の telemetry 規約） |
 | Pure / Reference（pure_seismic_probe_v1 など）                     | 未実装（依存: #317 の参照実装の規約と、上の adapter）                | 参照実装の突き合わせは adapter の後                       |
 | GUI（震度の色・断層線の表示）・dataset・学習（FragilityPredictor など）             | 未実装（依存: #323 GUI、学習の dataset、#384 の物理実験は v0 の対象外） | Issue #390 の後続項目                             |
 | 物理エンジン（#384）                                                   | 対象外（v0 の source of truth にしない）                    | Issue #390 の方針                               |
@@ -77,6 +77,11 @@
 
 Issue 本文で値が決まっている項目（propagation_depth ≤ 3、important_squares ≤ 16、probes_per_square ≤ 4、root_top_n ≤ 8）は、その値を上限として扱います。
 
+## telemetry と 1 手分のキャッシュ
+
+- SeismicTelemetry（`summarize_telemetry`）: 節点ごとの probe の結果から、伝播の深さ・広がり・増幅率の最大と、震度の最大を求めます。節点が無ければ全て 0 です。断層線の数も含みます。出力先（探索の telemetry 規約 #384）は未実装です。
+- TurnSeismicCache: 1 手の中で `analysis_for` を候補ごとに呼んでも、手の識別子と調整値（SeismicParams の既定の等値比較）が同じ間は解析を 1 回だけ作ります。手の識別子は呼び出し側が与えます。解析に失敗した時は、保持している内容を変えません。`compute_count` は実行回数で、キャッシュの効きを検査します。
+
 ## 有界性と失敗
 
 - 伝播の深さは 1 以上 3 以下。断層線の列挙は 4096 件で止めます。節点は 256 件まで。無限の伝播はしません。
@@ -93,3 +98,5 @@ Issue 本文で値が決まっている項目（propagation_depth ≤ 3、import
 - 断層線の経路と平均スコア、降順、上限。SeismicMap の升の降順と上限。
 - 候補の攻めの利得と震源、補強の式、基礎評価の下限、同点の選択、候補数の上限。
 - 不正な入力の例外。
+- telemetry の要約（安定度1は全て0、安定度0の直線は深さ・広がりが上限内、空のグラフは全て0）。
+- 1 手分のキャッシュ（同じ手と調整値で再計算しない、手や調整値の変更で作り直す、clear の後は作り直す、失敗時に内容を保つ）。

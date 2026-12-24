@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace kadoka::seismic {
@@ -532,6 +533,77 @@ std::optional<std::size_t> choose_candidate(std::span<const CandidateScore> scor
         }
     }
     return chosen;
+}
+
+/* {
+  "責務": "[summarize_telemetry: 震度解析の結果から telemetry の要約を求める]",
+  "処理": "[1: 節点の伝播の深さ・広がり・増幅率・震度の最大を取る] [2: 節点数と断層線数を数える] [3: 節点が無ければ全て0のまま返す]",
+  "引数": "[analysis: analyze_seismic の結果]",
+  "戻り値": "[telemetry: 要約]",
+  "副作用": "[なし]",
+  "エラー": "[なし]",
+  "補足": "[Core の局面を読まず、解析結果の値だけから作る]"
+} */
+SeismicTelemetry summarize_telemetry(const SeismicAnalysis& analysis) {
+    SeismicTelemetry telemetry;
+    telemetry.node_count = analysis.map.nodes.size();
+    telemetry.fault_line_count = analysis.fault_lines.size();
+    for (const NodeSeismic& node : analysis.map.nodes) {
+        telemetry.max_propagation_depth = std::max(telemetry.max_propagation_depth, node.result.propagation_depth);
+        telemetry.max_propagation_breadth =
+            std::max(telemetry.max_propagation_breadth, node.result.propagation_breadth);
+        telemetry.max_amplification = std::max(telemetry.max_amplification, node.result.amplification);
+        telemetry.max_intensity = std::max(telemetry.max_intensity, node.intensity);
+    }
+    return telemetry;
+}
+
+/* {
+  "責務": "[TurnSeismicCache::analysis_for: 手の識別子と調整値が前回と同じなら保持している解析を返し、違えば解析を作り直す]",
+  "処理": "[1: 識別子と調整値が前回と同じで解析があれば、それを返す] [2: 違えば analyze_seismic で新しい解析を作る] [3: 作成に成功した後で識別子・調整値・解析を置き換え、実行回数を1増やす]",
+  "引数": "[turn_key: 手の識別子] [graph: 構造グラフ] [params: 調整値]",
+  "戻り値": "[analysis: 保持している解析への参照]",
+  "副作用": "[キャッシュの内容と実行回数を変更する]",
+  "エラー": "[analyze_seismic と同じ。失敗した時はキャッシュを変更しない]",
+  "補足": "[同じ手の中で候補ごとに呼んでも、解析は1回だけ作られる]"
+} */
+const SeismicAnalysis& TurnSeismicCache::analysis_for(std::uint64_t turn_key, const StructuralGraph& graph,
+                                                      const SeismicParams& params) {
+    if (analysis_ && key_ && *key_ == turn_key && params_ == params) {
+        return *analysis_;
+    }
+    // 作成に失敗した時に古い内容を壊さないため、先に新しい解析を作る
+    SeismicAnalysis analysis = analyze_seismic(graph, params);
+    analysis_ = std::move(analysis);
+    key_ = turn_key;
+    params_ = params;
+    ++compute_count_;
+    return *analysis_;
+}
+
+/* {
+  "責務": "[TurnSeismicCache::compute_count: これまでに解析を実行した回数を返す]",
+  "処理": "[1: 実行回数を返す]",
+  "引数": "[なし]",
+  "戻り値": "[count: 実行回数]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+std::size_t TurnSeismicCache::compute_count() const noexcept {
+    return compute_count_;
+}
+
+/* {
+  "責務": "[TurnSeismicCache::clear: キャッシュの内容を捨て、次の analysis_for が必ず解析を作るようにする]",
+  "処理": "[1: 手の識別子と解析を未設定にする] [2: 実行回数は保つ]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[キャッシュの内容を変更する]",
+  "エラー": "[なし]"
+} */
+void TurnSeismicCache::clear() noexcept {
+    key_.reset();
+    analysis_.reset();
 }
 
 } // namespace kadoka::seismic

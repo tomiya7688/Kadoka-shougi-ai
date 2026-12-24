@@ -26,6 +26,8 @@ using kadoka::seismic::StructuralEdge;
 using kadoka::seismic::StructuralFeatureType;
 using kadoka::seismic::StructuralGraph;
 using kadoka::seismic::StructuralNode;
+using kadoka::seismic::summarize_telemetry;
+using kadoka::seismic::TurnSeismicCache;
 
 int g_failures = 0;
 
@@ -352,6 +354,68 @@ void test_invalid_inputs() {
                                         [&] { consume(analyze_seismic(make_chain(0, 0, 0), wide_root)); });
 }
 
+/* {
+  "責務": "[test_telemetry: telemetry の要約（深さ・広がり・増幅率・震度の最大）を検証する]",
+  "処理": "[1: 安定度1の地盤は全て0になることを確かめる] [2: 安定度0の直線グラフは節点数と深さの上限（3）の範囲に収まることを確かめる] [3: 空のグラフは全て0になることを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[失敗数を変更する]",
+  "エラー": "[なし]"
+} */
+void test_telemetry() {
+    const auto solid = summarize_telemetry(analyze_seismic(make_chain(1, 1, 1), SeismicParams{}));
+    check(solid.node_count == 3 && solid.max_propagation_depth == 0 && solid.max_propagation_breadth == 0,
+          "安定度1の地盤は伝播が0");
+    check(near(solid.max_amplification, 0.0) && near(solid.max_intensity, 0.0), "安定度1の地盤は増幅率と震度が0");
+
+    const auto weak = summarize_telemetry(analyze_seismic(make_chain(0, 0, 0), SeismicParams{}));
+    check(weak.node_count == 3 && weak.max_propagation_depth >= 1 && weak.max_propagation_depth <= 3,
+          "安定度0の直線は深さが1以上3以下");
+    check(weak.max_propagation_breadth >= 1 && weak.max_propagation_breadth <= 3, "安定度0の直線は広がりが1以上3以下");
+    check(weak.max_intensity > 0.0 && weak.max_amplification >= 1.0, "安定度0の直線は震度と増幅率が正");
+
+    const auto empty = summarize_telemetry(analyze_seismic(StructuralGraph{}, SeismicParams{}));
+    check(empty.node_count == 0 && empty.fault_line_count == 0 && empty.max_intensity == 0.0, "空のグラフは全て0");
+}
+
+/* {
+  "責務": "[test_turn_cache: TurnSeismicCache が同じ手の中で解析を1回だけ作り、調整値・手の変更で作り直し、失敗時に内容を壊さないことを検証する]",
+  "処理": "[1: 同じ手と調整値で2回呼び、実行回数が1のままで同じ参照を返すことを確かめる] [2: 手の識別子を変えると作り直すことを確かめる] [3: 調整値を変えると作り直すことを確かめる] [4: clear の後は作り直すことを確かめる] [5: 不正な入力の失敗では保持している解析が残ることを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[失敗数を変更する]",
+  "エラー": "[不正な入力は invalid_argument として検査する]"
+} */
+void test_turn_cache() {
+    TurnSeismicCache cache;
+    const StructuralGraph graph = make_chain(0, 0.5, 1);
+    const SeismicParams params;
+
+    const SeismicAnalysis& first = cache.analysis_for(7, graph, params);
+    const SeismicAnalysis* first_address = &first;
+    check(cache.compute_count() == 1, "初回は解析を1回作る");
+    const SeismicAnalysis& second = cache.analysis_for(7, graph, params);
+    check(cache.compute_count() == 1 && &second == first_address, "同じ手と調整値では再計算しない");
+
+    consume(cache.analysis_for(8, graph, params));
+    check(cache.compute_count() == 2, "手の識別子が変わると作り直す");
+
+    SeismicParams changed = params;
+    changed.alpha = 2.0;
+    consume(cache.analysis_for(8, graph, changed));
+    check(cache.compute_count() == 3, "調整値が変わると作り直す");
+
+    cache.clear();
+    consume(cache.analysis_for(8, graph, changed));
+    check(cache.compute_count() == 4, "clear の後は作り直す");
+
+    const StructuralGraph bad = make_chain(1.5, 0.5, 0.5);
+    expect_throw<std::invalid_argument>("不正な入力は例外", [&] { consume(cache.analysis_for(9, bad, changed)); });
+    check(cache.compute_count() == 4, "失敗した時は実行回数を増やさない");
+    consume(cache.analysis_for(8, graph, changed));
+    check(cache.compute_count() == 4, "失敗の後も保持している解析が残る");
+}
+
 } // namespace
 
 int main() {
@@ -361,6 +425,8 @@ int main() {
     test_fault_lines_and_map();
     test_candidates();
     test_invalid_inputs();
+    test_telemetry();
+    test_turn_cache();
     if (g_failures != 0) {
         std::cout << "seismic_radar_test: 失敗 " << g_failures << " 件\n";
         return 1;
