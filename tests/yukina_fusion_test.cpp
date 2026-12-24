@@ -273,6 +273,32 @@ void test_disagreement_dataset_deduplicates() {
     require(dataset.size() == 2, "rejected records must not change the dataset");
 }
 
+/*
+{
+  "責務": "参加者識別子の既知判定が#317の7件だけを受け付け、別名や空を拒否することを検証する",
+  "処理": ["7件の識別子が既知であることを確かめる", "別名・大文字違い・空文字・前後の空白が未知であることを確かめる"],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "判定結果が期待と違うとき" }
+}
+*/
+void test_known_participant_ids() {
+    using namespace kadoka::yukina_fusion;
+    require(is_known_yukina_participant(kPureCnnGnnFusionV1), "pure_cnn_gnn_fusion_v1 must be known");
+    require(is_known_yukina_participant(kPureSquareGatedFusionV1), "pure_square_gated_fusion_v1 must be known");
+    require(is_known_yukina_participant(kPureDualBranchPolicyValueV1),
+            "pure_dual_branch_policy_value_v1 must be known");
+    require(is_known_yukina_participant(kPureCnnGnnGuidedSearchV1), "pure_cnn_gnn_guided_search_v1 must be known");
+    require(is_known_yukina_participant(kYukinaCnnOnlyV1), "yukina_cnn_only_v1 must be known");
+    require(is_known_yukina_participant(kYukinaGnnOnlyV1), "yukina_gnn_only_v1 must be known");
+    require(is_known_yukina_participant(kYukinaFusionV1), "yukina_fusion_v1 must be known");
+    require(!is_known_yukina_participant(""), "empty id must be unknown");
+    require(!is_known_yukina_participant("YUKINA_FUSION_V1"), "ids are case sensitive");
+    require(!is_known_yukina_participant(" yukina_fusion_v1"), "surrounding spaces must be unknown");
+    require(!is_known_yukina_participant("yukina_fusion"), "aliases must be unknown");
+}
+
 } // namespace
 
 /*
@@ -295,6 +321,7 @@ int main(int /*argc*/, char** /*argv*/) {
         test_fusion_gain_uses_best_single_branch();
         test_disagreement_record_rules();
         test_disagreement_dataset_deduplicates();
+        test_known_participant_ids();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_yukina_fusion_test failed: " << error.what() << '\n';
         return 1;

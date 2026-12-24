@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -253,6 +254,25 @@ std::size_t DisagreementDataset::size() const noexcept {
 */
 std::span<const DisagreementRecord> DisagreementDataset::records() const noexcept {
     return records_;
+}
+
+/*
+{
+  "責務": "参加者識別子が#317で定義された案山子のユキナの比較参加者のいずれかかを判定する",
+  "処理": ["定義済み7件の識別子と完全一致するかを順に調べる"],
+  "引数": { "participant_id": "判定する参加者識別子" },
+  "戻り値": { "known": "定義済みならtrue" },
+  "副作用": "なし",
+  "エラー": "なし"
+}
+*/
+bool is_known_yukina_participant(const std::string_view participant_id) noexcept {
+    constexpr std::string_view kKnownIds[] = {
+        kPureCnnGnnFusionV1,       kPureSquareGatedFusionV1, kPureDualBranchPolicyValueV1,
+        kPureCnnGnnGuidedSearchV1, kYukinaCnnOnlyV1,         kYukinaGnnOnlyV1,
+        kYukinaFusionV1,
+    };
+    return std::find(std::begin(kKnownIds), std::end(kKnownIds), participant_id) != std::end(kKnownIds);
 }
 
 } // namespace kadoka::yukina_fusion

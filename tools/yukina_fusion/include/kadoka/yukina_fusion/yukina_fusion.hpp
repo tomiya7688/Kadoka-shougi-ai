@@ -15,10 +15,77 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
 namespace kadoka::yukina_fusion {
+
+/*
+{
+  "責務": { "kPureCnnGnnFusionV1": "Pure #317の比較参加者 pure_cnn_gnn_fusion_v1 の識別子" },
+  "補足": ["識別子の値は#317の本文どおり。レジストリ本体は本件の対象外（#404）"]
+}
+*/
+inline constexpr std::string_view kPureCnnGnnFusionV1 = "pure_cnn_gnn_fusion_v1";
+
+/*
+{
+  "責務": { "kPureSquareGatedFusionV1": "Pure #317の比較参加者 pure_square_gated_fusion_v1 の識別子" },
+  "補足": ["識別子の値は#317の本文どおり。レジストリ本体は本件の対象外（#404）"]
+}
+*/
+inline constexpr std::string_view kPureSquareGatedFusionV1 = "pure_square_gated_fusion_v1";
+
+/*
+{
+  "責務": { "kPureDualBranchPolicyValueV1": "Pure #317の比較参加者 pure_dual_branch_policy_value_v1 の識別子" },
+  "補足": ["識別子の値は#317の本文どおり。Policy/WDL本体は依存先のため未実装（#404）"]
+}
+*/
+inline constexpr std::string_view kPureDualBranchPolicyValueV1 = "pure_dual_branch_policy_value_v1";
+
+/*
+{
+  "責務": { "kPureCnnGnnGuidedSearchV1": "Pure #317の比較参加者 pure_cnn_gnn_guided_search_v1 の識別子" },
+  "補足": ["識別子の値は#317の本文どおり。探索側の本体は本件の対象外（#404）"]
+}
+*/
+inline constexpr std::string_view kPureCnnGnnGuidedSearchV1 = "pure_cnn_gnn_guided_search_v1";
+
+/*
+{
+  "責務": { "kYukinaCnnOnlyV1": "アブレーション参加者 yukina_cnn_only_v1 の識別子（CNN単独枝）" }
+}
+*/
+inline constexpr std::string_view kYukinaCnnOnlyV1 = "yukina_cnn_only_v1";
+
+/*
+{
+  "責務": { "kYukinaGnnOnlyV1": "アブレーション参加者 yukina_gnn_only_v1 の識別子（GNN単独枝）" }
+}
+*/
+inline constexpr std::string_view kYukinaGnnOnlyV1 = "yukina_gnn_only_v1";
+
+/*
+{
+  "責務": { "kYukinaFusionV1": "アブレーション参加者 yukina_fusion_v1 の識別子（融合）" }
+}
+*/
+inline constexpr std::string_view kYukinaFusionV1 = "yukina_fusion_v1";
+
+/*
+{
+  "責務": "参加者識別子が#317で定義された案山子のユキナの比較参加者（Pure・アブレーション）のいずれかかを判定する",
+  "処理": ["定義済み7件の識別子と完全一致するかを調べる"],
+  "引数": { "participant_id": "判定する参加者識別子" },
+  "戻り値": { "known": "定義済みならtrue" },
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": ["大文字小文字と前後の空白は区別する（別名は受け付けない）"]
+}
+*/
+[[nodiscard]] bool is_known_yukina_participant(std::string_view participant_id) noexcept;
 
 /*
 {
