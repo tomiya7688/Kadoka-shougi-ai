@@ -3,10 +3,12 @@
 #include "kadoka/tabu/tabu_search.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -253,12 +255,104 @@ void test_no_legal_moves() {
     }
 }
 
+/* {
+  "責務": "test_time_check_and_depth: 時間確認の反復境界・深さ制限の変換・履歴つき要求の契約を検証する（#542）",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 評価済みの候補だけで進む反復でも time_up が止めることを確かめる",
+    "2: 深さ制限の0は既定値、巨大値は上限に丸め、報告する深さを確かめる",
+    "3: 期限切れの時間上限では評価せず合法fallbackを返すことを確かめる",
+    "4: 履歴つき要求で履歴の末尾が局面と合わない・空の時は例外にすることを確かめる"
+  ]
+}
+*/
+void test_time_check_and_depth() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    // 1: 評価関数を呼ばない反復でも、反復の先頭の停止判定で止まる
+    {
+        TabuConfig config;
+        config.neighborhood_size = 1;
+        config.tenure = 0;
+        config.max_iterations = 100;
+        std::size_t time_checks = 0;
+        config.time_up = [&time_checks]() { return ++time_checks >= 3; };
+        const std::vector<int> scores{5, 4, 3};
+        std::size_t calls = 0;
+        const RootScorer scorer = make_scorer(scores, 100, calls);
+        const TabuResult result = run_tabu_search(3, config, scorer);
+        expect(result.stop == StopReason::BudgetExhausted, "time_up must stop the search as budget exhausted");
+        expect(result.iterations == 2, "time_up at the third check must stop after two iterations");
+    }
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+    PureTabuSearchEngine engine;
+
+    // 2: 深さ制限の0は既定値（2）に置き換え、巨大値は上限（8）に丸めて報告する
+    SearchLimits zero_depth;
+    zero_depth.node_limit = 3000;
+    zero_depth.depth_limit = 0U;
+    const SearchResult zero = engine.search(start, zero_depth);
+    expect(zero.depth == 2, "depth_limit 0 must fall back to the configured depth");
+    expect(is_legal_move(legal, zero.best_move), "depth_limit 0 must still return a legal move");
+
+    SearchLimits huge_depth;
+    huge_depth.node_limit = 3000;
+    huge_depth.depth_limit = 0xFFFFFFFFU;
+    const SearchResult huge = engine.search(start, huge_depth);
+    expect(huge.depth == 8, "huge depth_limit must be clamped to the depth cap");
+    expect(huge.info.find(" depth=8 ") != std::string::npos, "info must report the applied depth");
+    expect(is_legal_move(legal, huge.best_move), "clamped depth must still return a legal move");
+
+    // 3: 時間上限が0なら、反復の先頭で止まり評価せず合法fallbackを返す
+    SearchLimits expired;
+    expired.time_limit = std::chrono::milliseconds(0);
+    const SearchResult timed = engine.search(start, expired);
+    expect(timed.nodes == 0, "an expired time limit must stop before any evaluation");
+    expect(is_legal_move(legal, timed.best_move), "expired time limit must return a legal fallback move");
+    expect(timed.info.find("stop=fallback") != std::string::npos, "expired time limit must report fallback");
+
+    // 4: 履歴つき要求は末尾が局面と一致する時だけ受け付け、同じ結果を返す
+    SearchLimits limits;
+    limits.node_limit = 5000;
+    expect(engine.history_aware(), "pure tabu engine must report history awareness");
+    const std::vector<Position> history{start};
+    const SearchRequest request{start, limits, SearchHistoryView{std::span<const Position>(history)}};
+    const SearchResult with_history = engine.search(request);
+    const SearchResult plain = engine.search(start, limits);
+    expect(same_move(with_history.best_move, plain.best_move) && with_history.nodes == plain.nodes,
+           "a one-position history must give the same result as the plain search");
+
+    bool empty_rejected = false;
+    try {
+        const SearchRequest empty{start, limits, SearchHistoryView{}};
+        (void)engine.search(empty);
+    } catch (const std::invalid_argument&) {
+        empty_rejected = true;
+    }
+    expect(empty_rejected, "empty history must be rejected");
+
+    const Position other = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    bool mismatch_rejected = false;
+    try {
+        const SearchRequest mismatch{other, limits, SearchHistoryView{std::span<const Position>(history)}};
+        (void)engine.search(mismatch);
+    } catch (const std::invalid_argument&) {
+        mismatch_rejected = true;
+    }
+    expect(mismatch_rejected, "history not ending at the position must be rejected");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する],
+//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する]
+//   [4: 合法手ゼロの局面を検証する] [5: 時間確認・深さ制限・履歴つき要求を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -267,6 +361,7 @@ int main() {
         test_tenure_and_aspiration();
         test_engine_adapter();
         test_no_legal_moves();
+        test_time_check_and_depth();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
