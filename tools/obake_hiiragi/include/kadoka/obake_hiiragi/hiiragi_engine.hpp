@@ -171,6 +171,35 @@ class ObakeHiiragiEngine final : public shogi::Engine {
 
     /*
     {
+      "責務": { "history_aware": "履歴つき探索 search(const SearchRequest&) を実装しているため true を返す" },
+      "処理": ["常に true を返す"],
+      "戻り値": { "aware": "履歴を読む実装なので true" },
+      "副作用": {},
+      "エラー": {},
+      "補足": ["履歴による千日手・入玉の判定は #470 で未確定。現在は履歴の検証と trace への件数の記録のみ"]
+    }
+    */
+    [[nodiscard]] bool history_aware() const override;
+
+    /*
+    {
+      "責務": { "search": "履歴つきの探索要求を受け、履歴を検証してから局面の探索を行う" },
+      "処理": [
+        "基底の互換アダプタで履歴の空と末尾の一致を検証する",
+        "検証が通れば局面の探索（search(position, limits)）へ委譲する",
+        "info に履歴の件数を追記する"
+      ],
+      "引数": { "request": "局面・制限・履歴をまとめた探索要求（変更しない）" },
+      "戻り値": { "result": "局面の探索の結果。info に history 件数を含む" },
+      "副作用": {},
+      "エラー": { "std::invalid_argument": "履歴が空、または末尾が request.position と一致しない" },
+      "補足": ["履歴による千日手・入玉の判定は #470 で承認待ち（仕様不足）"]
+    }
+    */
+    [[nodiscard]] shogi::SearchResult search(const shogi::SearchRequest& request) override;
+
+    /*
+    {
       "責務": { "choose": "候補の順位付けと Core への提出を行い、受理された手と trace を返す" },
       "処理": [
         "取消（node_limit または time_limit が0）なら提出せず Cancelled を返す",

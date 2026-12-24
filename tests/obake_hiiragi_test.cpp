@@ -390,6 +390,42 @@ void test_mirror_symmetry() {
 }
 
 // {
+//   責務: [test_history_request: 履歴つき探索要求を検証し、正しい履歴では局面の探索と同じ着手を返すことを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   処理: [1: 履歴が1件の要求で探索して受理手を確かめる] [2: 空の履歴と末尾が不一致の履歴が拒否されることを確かめる]
+// }
+void test_history_request() {
+    ObakeHiiragiEngine engine;
+    expect(engine.history_aware(), "engine must report that it reads history");
+    const Position position = Position::startpos();
+    const std::vector<Position> history{position};
+    const kadoka::shogi::SearchRequest request{position, kadoka::shogi::SearchLimits{}, {history}};
+    const auto result = engine.search(request);
+    expect(result.action == kadoka::shogi::EngineAction::Move, "history request must return an accepted move");
+    expect(result.info.find(":history=1") != std::string::npos, "info must record the history size");
+
+    const std::vector<Position> empty_history{};
+    bool empty_rejected = false;
+    try {
+        (void)engine.search(kadoka::shogi::SearchRequest{position, kadoka::shogi::SearchLimits{}, {empty_history}});
+    } catch (const std::invalid_argument&) {
+        empty_rejected = true;
+    }
+    expect(empty_rejected, "empty history must be rejected");
+
+    const Position other = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    const std::vector<Position> mismatch{other};
+    bool mismatch_rejected = false;
+    try {
+        (void)engine.search(kadoka::shogi::SearchRequest{position, kadoka::shogi::SearchLimits{}, {mismatch}});
+    } catch (const std::invalid_argument&) {
+        mismatch_rejected = true;
+    }
+    expect(mismatch_rejected, "history ending at another position must be rejected");
+}
+
+// {
 //   責務: [test_participant_registration: Registry に登録できる個体情報と ID の整合を検証する],
 //   引数: [なし],
 //   戻り値: [なし],
@@ -419,6 +455,7 @@ int main() {
         test_budget_and_cancel();
         test_seed_is_deterministic();
         test_mirror_symmetry();
+        test_history_request();
         test_participant_registration();
     } catch (const std::exception& error) {
         std::cerr << "obake_hiiragi test failed: " << error.what() << '\n';
