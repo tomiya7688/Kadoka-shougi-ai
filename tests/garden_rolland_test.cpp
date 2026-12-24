@@ -421,6 +421,35 @@ void test_states_opponents_saturation() {
     assert(branch_saturation_from_book(children, {}) == 0.0);
 }
 
+/*
+{
+  "責務": { "test_static_garden_state": "領域の特徴から静的な段階を判定できることを確かめる" },
+  "処理": ["角交換が無ければ判定しない。腰掛け銀 2 枚で金と飛車が揃えば FLOATING_GARDEN、腰掛け銀だけなら TERRACE、他は FOUNDATION となることを検査する"],
+  "引数": { },
+  "戻り値": "なし"
+}
+*/
+void test_static_garden_state() {
+    TerritoryFeatures features;
+    /* 角交換が無ければ判定しない（#349 に定義が無い） */
+    assert(!static_garden_state(features).has_value());
+    features.gold_placed = true;
+    features.rook_placed = true;
+    features.formation_silvers = 2;
+    assert(!static_garden_state(features).has_value());
+
+    features.angle_exchanged = true;
+    assert(static_garden_state(features) == GardenState::FloatingGarden);
+    features.rook_placed = false;
+    assert(static_garden_state(features) == GardenState::Terrace);
+    features.formation_silvers = 1;
+    assert(static_garden_state(features) == GardenState::Foundation);
+    features.gold_placed = false;
+    features.rook_placed = true;
+    features.formation_silvers = 2;
+    assert(static_garden_state(features) == GardenState::Terrace);
+}
+
 } /* namespace */
 
 int main() {
@@ -432,5 +461,6 @@ int main() {
     test_pure_and_registry();
     test_formulas_and_promotion();
     test_states_opponents_saturation();
+    test_static_garden_state();
     return 0;
 }

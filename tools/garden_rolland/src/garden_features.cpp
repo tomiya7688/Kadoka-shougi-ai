@@ -199,6 +199,28 @@ std::string_view garden_state_name(GardenState state) {
 
 /*
 {
+  "責務": { "static_garden_state": "領域の特徴から静的な段階を判定する" },
+  "処理": ["角交換が無ければ空を返す（#349 に定義が無い）。腰掛け銀 2 枚で金と飛車も揃えば FLOATING_GARDEN、腰掛け銀 2 枚なら TERRACE、それ以外は FOUNDATION"],
+  "引数": { "features": "領域の特徴" },
+  "戻り値": { "state": "判定した段階。判定できなければ空" }
+}
+*/
+std::optional<GardenState> static_garden_state(const TerritoryFeatures& features) {
+    if (!features.angle_exchanged) {
+        /* 角交換前の段階は #349 に定義が無いため判定しない（仕様不足） */
+        return std::nullopt;
+    }
+    if (features.formation_silvers >= 2) {
+        if (features.gold_placed && features.rook_placed) {
+            return GardenState::FloatingGarden;
+        }
+        return GardenState::Terrace;
+    }
+    return GardenState::Foundation;
+}
+
+/*
+{
   "責務": { "opponent_kind_name": "相手の種類を保存用の名前（大文字の名前）にする" },
   "引数": { "kind": "相手の種類" },
   "戻り値": { "name": "保存用の名前。未知の値は UNKNOWN" }

@@ -247,7 +247,7 @@ enum class DatasetBucket : std::uint8_t {
 
 /*
 {
-  "責務": { "GardenState": "空中庭園の局面の段階（Issue #349 の 4 節の状態）を表す。状態の判定は未実装（依存: 手順の履歴と合法手の分類）" },
+  "責務": { "GardenState": "空中庭園の局面の段階（Issue #349 の 4 節の状態）を表す。領域の特徴から判定できるのは FOUNDATION・TERRACE・FLOATING_GARDEN の 3 つだけ（static_garden_state）。他は手順の履歴が要るため未実装（依存: 手順の履歴と合法手の分類）" },
   "値": {
     "Foundation": "FOUNDATION（角交換直後）",
     "Terrace": "TERRACE（腰掛け銀の形成）",
@@ -287,6 +287,21 @@ enum class GardenState : std::uint8_t {
 }
 */
 [[nodiscard]] std::string_view garden_state_name(GardenState state);
+
+/*
+{
+  "責務": { "static_garden_state": "領域の特徴だけから、静的な段階（FOUNDATION・TERRACE・FLOATING_GARDEN）を判定する。手順の履歴を要する段階は判定しない（依存: 手順の履歴と合法手の分類）" },
+  "処理": [
+    "角交換が無ければ判定しない（#349 に角交換前の段階の定義が無いため、仕様不足）",
+    "腰掛け銀が 2 枚揃い、▲4八金と▲2九飛もあれば FLOATING_GARDEN",
+    "腰掛け銀が 2 枚揃っていれば TERRACE",
+    "それ以外の角交換後は FOUNDATION"
+  ],
+  "引数": { "features": "領域の特徴（角交換・腰掛け銀の枚数・金・飛車）" },
+  "戻り値": { "state": "判定した段階。角交換が無い時は空（仕様不足）" }
+}
+*/
+[[nodiscard]] std::optional<GardenState> static_garden_state(const TerritoryFeatures& features);
 
 /*
 {
@@ -674,7 +689,8 @@ class TheoryBook {
   "補足": ["子の SFEN の作成（合法手の適用）は呼び出し側の責務。定跡木を深く辿らず、直下の子だけを数える（本 v1 の定義）"]
 }
 */
-[[nodiscard]] double branch_saturation_from_book(const TheoryBook& book, const std::vector<std::string>& legal_child_sfens);
+[[nodiscard]] double branch_saturation_from_book(const TheoryBook& book,
+                                                 const std::vector<std::string>& legal_child_sfens);
 
 /*
 {

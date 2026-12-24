@@ -98,7 +98,7 @@ Engine は、有効な機能の値を足して領域の評価とし、`confidenc
 | Research Frontier | 一部 | 定跡の指標の式のみ。定跡の本体が無い |
 | PreparationAsymmetry | 一部 | 式のみ。相手の研究の深さの推定の入力元が無い |
 | Branch Saturation | 一部 | 優先度の式と `branch_saturation` の受け口、研究済みの子と合法な子の比 `branch_saturation_ratio` と、合法な子の SFEN から定跡に登録された数を数える `branch_saturation_from_book` を実装（直下の子のみ。定跡木の深い走査と、定跡の本体の取り込みは未実装） |
-| Garden State（4 節） | 一部 | 12 状態の値と名前を実装。局面から状態を判定する処理は未実装（依存: 手順の履歴と合法手の分類） |
+| Garden State（4 節） | 一部 | 12 状態の値と名前を実装。領域の特徴だけで判定できる FOUNDATION・TERRACE・FLOATING_GARDEN を `static_garden_state` で判定します（角交換が無い局面は判定しない。#349 に定義が無いため仕様不足）。他の 9 状態は手順の履歴と合法手の分類が要るため未実装（依存: 手順の履歴と合法手の分類） |
 | anti-specialist population | 一部 | 相手の 11 種の値と名前を実装。相手群との対局は未実装（依存: 同 compute の対局） |
 | same-base benchmark | 未達 | 同 base の汎用 AI との同 compute 対局が未実施 |
 | Specialist Elo Delta promotion | 未達 | 式と判定関数のみ。測定が未実施 |
@@ -119,7 +119,7 @@ Issue #349 は数値を定めていないため、以下は既定値です。設
 
 - 取り込み: プロ棋譜・強い Engine による再解析の定跡の投入（未実装（依存: 取り込み元の棋譜データと再解析の手順。#349 の modern theory ingestion））
 - 定跡木の集計: 枝の飽和度の直下の子の集計は実装済み。深い木の走査と frontier の本体は未実装（依存: 定跡の取り込み）
-- 局面の段階の判定: Garden State の判定（未実装（依存: 手順の履歴と合法手の分類。#217 の Core 履歴））
+- 局面の段階の判定: 静的な 3 段階以外（TEMPO_DANCE から DESCENDANT まで・OUTSIDE）の判定（未実装（依存: 手順の履歴と合法手の分類。#217 の Core 履歴））
 - 相手群: anti-specialist population と same-base benchmark の対局（未実装（依存: 同 compute の対局の実行基盤））
 - 昇格の測定: Specialist Elo Delta の実測（未実装（依存: 上記の対局））
 - 表示: #323 visualization（未実装（依存: #323））
@@ -127,7 +127,7 @@ Issue #349 は数値を定めていないため、以下は既定値です。設
 
 ## 検証
 
-- `garden_rolland_test`（CTest）: 先後の写し、領域の特徴と信頼度、手待ち・手番・角打ち、桂馬・仕掛けの式、定跡の由来拒否と既知の最善手の優先、領域外の fallback、中断、終局、履歴の不一致、Pure と Registry の一意性、式と昇格判定、段階と相手の名前、飽和度の比を検査します。
+- `garden_rolland_test`（CTest）: 静的な段階の判定、先後の写し、領域の特徴と信頼度、手待ち・手番・角打ち、桂馬・仕掛けの式、定跡の由来拒否と既知の最善手の優先、領域外の fallback、中断、終局、履歴の不一致、Pure と Registry の一意性、式と昇格判定、段階と相手の名前、飽和度の比を検査します。
 - 変更ファイルは `check_json_comments.py --files` で検査します。
 
 ## 関連
