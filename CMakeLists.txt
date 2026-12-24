@@ -154,6 +154,13 @@ target_include_directories(kadoka_shogi_pure_svm PUBLIC ${CMAKE_CURRENT_SOURCE_D
 
 target_link_libraries(kadoka_shogi_pure_svm PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_pure_svm_league: SVM 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #479）], 依存: [kadoka_shogi_pure_svm] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_svm_league tools/pure_svm/src/svm_league.cpp)
+set_target_properties(kadoka_shogi_pure_svm_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_svm_league PUBLIC kadoka_shogi_pure_svm kadoka_shogi_runtime
+                                                          kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1044,6 +1051,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_svm_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_svm_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_svm_match_test: SVM の Registry 登録、リーグ対局、固定の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_svm_league] [kadoka_shogi_alpha_beta] }
+  add_executable(pure_svm_match_test tests/pure_svm_match_test.cpp)
+  target_link_libraries(pure_svm_match_test PRIVATE kadoka_shogi_pure_svm_league kadoka_shogi_alpha_beta)
+  add_test(NAME pure_svm_match_test COMMAND pure_svm_match_test)
+  if(MSVC)
+    target_compile_options(pure_svm_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_svm_match_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
