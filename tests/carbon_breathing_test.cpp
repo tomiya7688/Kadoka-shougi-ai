@@ -405,6 +405,30 @@ void test_engine_budget_and_side_flip() {
 } // namespace
 
 // {
+//   責務: [test_recapture_support: 守備駒の取り返しの近似（味方の利き）と取り返せない攻撃された守備駒の数を検証する（#339）],
+//   処理: [1: 玉の隣の守備駒を攻撃されていても取り返せると数える] [2: 玉から離れていて攻撃された守備駒を取り返せないと数える],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗すると std::runtime_error]
+// }
+void test_recapture_support() {
+    using namespace kadoka::carbon;
+    using namespace kadoka::shogi;
+
+    // 玉5i・金5h・後手の銀4g: 金は銀に攻撃されるが、隣の玉が取り返せる
+    const BondGraph covered = build_bond_graph(Position::from_sfen("4k4/9/9/9/9/9/5s3/4G4/4K4 b - 1"), Color::Black);
+    expect(covered.attacked_defenders == 1, "gold on 5h must be attacked by the white silver");
+    expect(covered.unrecaptured_attacked_defenders == 0, "king on 5i must recapture the attacked gold");
+
+    // 玉3i・金5h: 金は銀に攻撃され、玉の利きは届かないので取り返せない
+    const BondGraph uncovered = build_bond_graph(Position::from_sfen("4k4/9/9/9/9/9/5s3/4G4/6K2 b - 1"), Color::Black);
+    expect(uncovered.attacked_defenders == 1, "gold on 5h must be attacked when the king is on 3i");
+    expect(uncovered.unrecaptured_attacked_defenders == 1, "gold on 5h must be counted as unrecaptured");
+    expect(!uncovered.nodes[1].recapture_support, "gold on 5h must not have recapture support");
+}
+
+// {
 //   責務: [main: 炭素呼吸の守備構造モデルとEngine adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
 //   処理: [1: 一致度と結合グラフを検証する] [2: 状態・崩れ・再結晶化を検証する] [3: 資源配分と無限補強の禁止を検証する] [4: 後手と受け方を検証する] [5: Engine adapter と Registry を検証する],
@@ -421,6 +445,7 @@ int main() {
         test_registry();
         test_counterattack_candidates();
         test_engine_budget_and_side_flip();
+        test_recapture_support();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

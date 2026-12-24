@@ -132,7 +132,8 @@ struct DiamondTerritory {
     "square": "頂点の升",
     "is_king": "玉かどうか",
     "attacked": "相手の駒に攻撃されているか",
-    "degree": "同じ側の隣接する頂点（玉を含む）の数"
+    "degree": "同じ側の隣接する頂点（玉を含む）の数",
+    "recapture_support": "味方の駒の利きがこの升に届くか（取られた後に取り返せるかの近似。仮の定義 #339）"
   }
 }
 */
@@ -141,6 +142,7 @@ struct BondNode {
     bool is_king = false;
     bool attacked = false;
     int degree = 0;
+    bool recapture_support = false; // 味方の利きがある（仮の定義。固定の結合を取り返す辺の近似）#339
 };
 
 /* {
@@ -157,6 +159,7 @@ struct BondNode {
     "local_overload": "攻撃されていて支持が1以下の守備駒の数",
     "unsupported_defenders": "隣接する味方の頂点が無い守備駒の数",
     "attacked_defenders": "攻撃されている守備駒の数",
+    "unrecaptured_attacked_defenders": "攻撃されていて、味方の利きで取り返せない守備駒の数（取り返しの辺が無い近似。仮の定義 #339）",
     "fracture_risk": "(未支持 + 過負荷) / 守備駒の数（0〜1）",
     "escape_squares": "玉の隣（盤内）の空き升の数",
     "protected_escape_squares": "escape_squares のうち、玉を除く守る側の金・銀の利きが届く升の数（脱出路の保護の辺）"
@@ -176,6 +179,7 @@ struct BondGraph {
     int local_overload = 0;
     int unsupported_defenders = 0;
     int attacked_defenders = 0;
+    int unrecaptured_attacked_defenders = 0; // 攻撃され、取り返せない守備駒の数 #339
     double fracture_risk = 0.0;
     int escape_squares = 0;           // 玉の隣の空き升の数（脱出路の保護の辺の対象）
     int protected_escape_squares = 0; // 玉を除く守る側の金銀の利きが届く脱出路の数

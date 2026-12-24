@@ -276,10 +276,12 @@ BondGraph build_bond_graph(const shogi::Position& position, shogi::Color side) {
     const shogi::Color attacker = shogi::opposite(side);
     graph.king_present = true;
     graph.king_attacked = shogi::is_square_attacked(position, *king, attacker);
-    graph.nodes.push_back({*king, true, graph.king_attacked, 0});
+    graph.nodes.push_back({*king, true, graph.king_attacked, 0, false});
     for (const auto& candidate : candidates) {
         const bool attacked = shogi::is_square_attacked(position, candidate.square, attacker);
-        graph.nodes.push_back({candidate.square, false, attacked, 0});
+        // 取り返しの近似: 味方の利きがこの升に届くか（固定の結合を取り返す辺の仮の定義 #339）
+        const bool recapture = shogi::is_square_attacked(position, candidate.square, side);
+        graph.nodes.push_back({candidate.square, false, attacked, 0, recapture});
     }
 
     // 隣接（Chebyshev 距離1）を支持の辺とする
@@ -306,6 +308,9 @@ BondGraph build_bond_graph(const shogi::Position& position, shogi::Color side) {
         const BondNode& node = graph.nodes[i];
         if (node.attacked) {
             ++graph.attacked_defenders;
+            if (!node.recapture_support) {
+                ++graph.unrecaptured_attacked_defenders;
+            }
         }
         if (node.degree == 0) {
             ++graph.unsupported_defenders;
