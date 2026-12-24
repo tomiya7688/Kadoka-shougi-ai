@@ -107,4 +107,75 @@ struct ActionProposal {
 [[nodiscard]] ActionProposal propose_actions(std::span<const ActionPrior> legal_actions, const ProposalRequest& request,
                                              const ProposalPolicy& policy = {});
 
+/* {
+  "責務": "SampledAction: サンプルした候補手1つと、その事前確率・Q値を保持する",
+  "フィールド": {
+    "action_id": "合法手の識別子。サンプル集合の中で一意",
+    "prior": "policyの事前確率。有限かつ0より大きい",
+    "q": "探索が与えたQ値。有限"
+  }
+} */
+struct SampledAction {
+    std::uint32_t action_id = 0;
+    double prior = 0.0;
+    double q = 0.0;
+};
+
+/* {
+  "責務": "ImprovedAction: sampled subset上で改善した方策の確率を1手分保持する",
+  "フィールド": {
+    "action_id": "合法手の識別子",
+    "probability": "改善後の確率。0から1。サンプル集合全体の和は1"
+  }
+} */
+struct ImprovedAction {
+    std::uint32_t action_id = 0;
+    double probability = 0.0;
+};
+
+/* {
+  "責務": "sample_action_subset: 事前確率に比例する重みで、重複なしに候補手をサンプルする（Gumbel-top-k）",
+  "処理": [
+    "1: 合法手と事前確率を検証し、action_id の重複を拒否する",
+    "2: 事前確率が0の手を除き、action_id 昇順に並べる",
+    "3: 各手に1つ一様乱数を割り当て、log(事前確率) + Gumbel雑音 の大きい順に並べる（同点は action_id 昇順）",
+    "4: 上位 min(subset_size, 候補数) 手を取り、action_id 昇順で返す"
+  ],
+  "引数": [
+    "legal_actions: 合法手と事前確率。空は不可",
+    "subset_size: サンプルする手数。1以上",
+    "seed: 再現用の乱数初期値"
+  ],
+  "戻り値": "サンプルした action_id の昇順の列。候補が足りなければ全ての正の事前確率の手",
+  "エラー": [
+    "空の合法手、負または非有限の事前確率、action_id の重複は std::invalid_argument",
+    "subset_size が0、事前確率の正の手が1つも無い場合は std::invalid_argument"
+  ],
+  "副作用": "引数を変更しない。同じ入力と seed なら同じ結果を返す",
+  "補足": "Gumbel雑音は一様乱数 u を -log(-log(u)) で作る。u は (0, 1) の値のみを使う。Sampled MuZero の sampled subset の作り方の部品（依存: #221、#210 の探索との接続は未実装）"
+} */
+[[nodiscard]] std::vector<std::uint32_t> sample_action_subset(std::span<const ActionPrior> legal_actions,
+                                                              std::size_t subset_size, std::uint64_t seed);
+
+/* {
+  "責務": "improve_sampled_policy: sampled subset上で、事前確率とQ値から改善後の方策を作る",
+  "処理": [
+    "1: サンプル集合・温度を検証し、action_id の重複を拒否する",
+    "2: 各手の logit を log(事前確率) + Q値 / 温度 とする",
+    "3: 最大値を引いてから指数を取り、和で割って確率にする"
+  ],
+  "引数": [
+    "sampled: サンプルした候補手、事前確率、Q値。空は不可",
+    "temperature: Q値の重みの温度。0より大きい有限値。既定値1.0は仮の値（#222）で、見直しは比較実験で行う"
+  ],
+  "戻り値": "入力と同じ順序の改善後の確率。確率の和は1",
+  "エラー": [
+    "空の集合、事前確率が0以下または非有限、Q値が非有限、action_id の重複、温度が不正は std::invalid_argument"
+  ],
+  "副作用": "引数を変更しない",
+  "補足": "探索の訪問回数や価値の正規化は含まない。探索との接続（依存: #210、#221）で決める"
+} */
+[[nodiscard]] std::vector<ImprovedAction> improve_sampled_policy(std::span<const SampledAction> sampled,
+                                                                 double temperature = 1.0); // 仮の値 #222
+
 } /* namespace kadoka::proposal */

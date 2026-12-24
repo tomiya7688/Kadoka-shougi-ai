@@ -156,4 +156,131 @@ ActionProposal propose_actions(std::span<const ActionPrior> legal_actions, const
     return result;
 }
 
+/* {
+  "責務": "sample_action_subset: 事前確率に比例する重みで、重複なしに候補手をサンプルする（Gumbel-top-k）",
+  "処理": [
+    "1: 合法手と事前確率を検証し、action_id の重複を拒否する",
+    "2: 事前確率が0の手を除き、action_id 昇順に並べる",
+    "3: 各手に1つ一様乱数を割り当て、log(事前確率) + Gumbel雑音 の大きい順に並べる（同点は action_id 昇順）",
+    "4: 上位 min(subset_size, 候補数) 手を取り、action_id 昇順で返す"
+  ],
+  "引数": [
+    "legal_actions: 合法手と事前確率。空は不可",
+    "subset_size: サンプルする手数。1以上",
+    "seed: 再現用の乱数初期値"
+  ],
+  "戻り値": "サンプルした action_id の昇順の列",
+  "エラー": "空の合法手、不正な事前確率、重複、subset_size が0、正の事前確率が無い場合は std::invalid_argument",
+  "副作用": "引数を変更しない。同じ入力と seed なら同じ結果を返す"
+} */
+std::vector<std::uint32_t> sample_action_subset(std::span<const ActionPrior> legal_actions, std::size_t subset_size,
+                                                std::uint64_t seed) {
+    if (subset_size == 0)
+        throw std::invalid_argument("subset_size は1以上にしてください");
+    if (legal_actions.empty())
+        throw std::invalid_argument("合法手が空です");
+
+    std::vector<ActionPrior> sorted(legal_actions.begin(), legal_actions.end());
+    for (const ActionPrior& action : sorted) {
+        if (!std::isfinite(action.prior) || action.prior < 0.0)
+            throw std::invalid_argument("事前確率は0以上の有限値にしてください");
+    }
+    std::sort(sorted.begin(), sorted.end(),
+              [](const ActionPrior& lhs, const ActionPrior& rhs) { return lhs.action_id < rhs.action_id; });
+    for (std::size_t i = 1; i < sorted.size(); ++i) {
+        if (sorted[i - 1].action_id == sorted[i].action_id)
+            throw std::invalid_argument("action_id が重複しています");
+    }
+
+    /* 事前確率0の手は確率的にも選ばれないため、サンプル候補から除く。 */
+    struct Keyed {
+        std::uint32_t action_id;
+        double key;
+    };
+    std::vector<Keyed> keyed;
+    keyed.reserve(sorted.size());
+    std::mt19937_64 engine(seed);
+    for (const ActionPrior& action : sorted) {
+        if (action.prior <= 0.0)
+            continue;
+        /* u は (0, 1) の値にする。0 と 1 を避けるため、半分の刻みを足す。 */
+        const double u = (static_cast<double>(engine() >> 11) + 0.5) * (1.0 / 9007199254740992.0);
+        const double gumbel = -std::log(-std::log(u));
+        keyed.push_back({action.action_id, std::log(action.prior) + gumbel});
+    }
+    if (keyed.empty())
+        throw std::invalid_argument("事前確率が正の合法手がありません");
+
+    std::sort(keyed.begin(), keyed.end(), [](const Keyed& lhs, const Keyed& rhs) {
+        if (lhs.key != rhs.key)
+            return lhs.key > rhs.key;
+        return lhs.action_id < rhs.action_id;
+    });
+
+    const std::size_t take = std::min(subset_size, keyed.size());
+    std::vector<std::uint32_t> chosen;
+    chosen.reserve(take);
+    for (std::size_t i = 0; i < take; ++i)
+        chosen.push_back(keyed[i].action_id);
+    std::sort(chosen.begin(), chosen.end());
+    return chosen;
+}
+
+/* {
+  "責務": "improve_sampled_policy: sampled subset上で、事前確率とQ値から改善後の方策を作る",
+  "処理": [
+    "1: サンプル集合・温度を検証し、action_id の重複を拒否する",
+    "2: 各手の logit を log(事前確率) + Q値 / 温度 とする",
+    "3: 最大値を引いてから指数を取り、和で割って確率にする"
+  ],
+  "引数": [
+    "sampled: サンプルした候補手、事前確率、Q値。空は不可",
+    "temperature: Q値の重みの温度。0より大きい有限値"
+  ],
+  "戻り値": "入力と同じ順序の改善後の確率。確率の和は1",
+  "エラー": "空の集合、事前確率が0以下または非有限、Q値が非有限、重複、温度が不正、logit が非有限は std::invalid_argument",
+  "副作用": "引数を変更しない"
+} */
+std::vector<ImprovedAction> improve_sampled_policy(std::span<const SampledAction> sampled, double temperature) {
+    if (sampled.empty())
+        throw std::invalid_argument("サンプル集合が空です");
+    if (!std::isfinite(temperature) || temperature <= 0.0)
+        throw std::invalid_argument("temperature は0より大きい有限値にしてください");
+
+    std::vector<std::uint32_t> ids;
+    ids.reserve(sampled.size());
+    std::vector<double> logits;
+    logits.reserve(sampled.size());
+    for (const SampledAction& action : sampled) {
+        if (!std::isfinite(action.prior) || action.prior <= 0.0)
+            throw std::invalid_argument("サンプルした手の事前確率は0より大きい有限値にしてください");
+        if (!std::isfinite(action.q))
+            throw std::invalid_argument("Q値は有限値にしてください");
+        const double logit = std::log(action.prior) + action.q / temperature;
+        if (!std::isfinite(logit))
+            throw std::invalid_argument("logit が非有限です（温度またはQ値が大きすぎます）");
+        ids.push_back(action.action_id);
+        logits.push_back(logit);
+    }
+    std::sort(ids.begin(), ids.end());
+    if (std::adjacent_find(ids.begin(), ids.end()) != ids.end())
+        throw std::invalid_argument("action_id が重複しています");
+
+    /* 最大値を引いてから指数を取り、桁あふれを防ぐ。 */
+    const double top = *std::max_element(logits.begin(), logits.end());
+    std::vector<double> weights;
+    weights.reserve(logits.size());
+    double total = 0.0;
+    for (const double logit : logits) {
+        weights.push_back(std::exp(logit - top));
+        total += weights.back();
+    }
+
+    std::vector<ImprovedAction> result;
+    result.reserve(sampled.size());
+    for (std::size_t i = 0; i < sampled.size(); ++i)
+        result.push_back({sampled[i].action_id, weights[i] / total});
+    return result;
+}
+
 } /* namespace kadoka::proposal */

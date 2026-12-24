@@ -222,6 +222,96 @@ void check_invalid() {
 }
 
 /* {
+  "責務": "check_sample_subset: Gumbel-top-kサンプルの個数・除外・再現性・頻度と入力検証を検査する",
+  "処理": [
+    "1: 事前確率0の手が除かれ、個数と昇順が正しいことを確認する",
+    "2: 同じ seed で同じ結果、候補が足りなければ全ての正の手を返すことを確認する",
+    "3: 事前確率0.9と0.1の2手で、k=1の選択頻度が事前確率に近いことを確認する",
+    "4: 不正な入力を拒否することを確認する"
+  ],
+  "引数": [],
+  "戻り値": "なし"
+} */
+void check_sample_subset() {
+    const auto legal = make_legal({0.5, 0.0, 0.3, 0.2});
+    const auto subset = proposal::sample_action_subset(legal, 2, 7);
+    check(subset.size() == 2, "subset size should match subset_size");
+    check(subset[0] < subset[1], "subset should be sorted by action_id without duplicates");
+    check(!contains(subset, 2), "zero prior action must not be sampled");
+    check(subset == proposal::sample_action_subset(legal, 2, 7), "same seed should give the same subset");
+
+    const auto all = proposal::sample_action_subset(legal, 10, 3);
+    check((all == std::vector<std::uint32_t>{1, 3, 4}), "large subset_size should return all positive-prior actions");
+
+    const auto skew = make_legal({0.9, 0.1});
+    int hits = 0;
+    for (std::uint64_t seed = 1; seed <= 2000; ++seed) {
+        if (contains(proposal::sample_action_subset(skew, 1, seed), 1))
+            ++hits;
+    }
+    check(hits > 1700 && hits < 1900, "selection frequency should be close to the prior 0.9");
+
+    expect_invalid([&] { (void)proposal::sample_action_subset(legal, 0, 1); });
+    expect_invalid([&] { (void)proposal::sample_action_subset(std::span<const proposal::ActionPrior>{}, 1, 1); });
+    expect_invalid([&] { (void)proposal::sample_action_subset(make_legal({0.0, 0.0}), 1, 1); });
+    expect_invalid([&] {
+        const auto bad = make_legal({std::numeric_limits<double>::quiet_NaN(), 0.5});
+        (void)proposal::sample_action_subset(bad, 1, 1);
+    });
+    expect_invalid([&] {
+        const std::vector<proposal::ActionPrior> bad{{5, 0.5}, {5, 0.4}};
+        (void)proposal::sample_action_subset(bad, 1, 1);
+    });
+}
+
+/* {
+  "責務": "check_improve_sampled: sampled subset上の改善方策が確率の和1・Q値の単調性・温度の効きを満たすことを検査する",
+  "処理": [
+    "1: Q値が同じなら事前確率に比例し、和が1になることを確認する",
+    "2: Q値が高い手の確率が高くなることを確認する",
+    "3: 温度を下げると最大Q値の手に集中することを確認する",
+    "4: 不正な入力を拒否することを確認する"
+  ],
+  "引数": [],
+  "戻り値": "なし"
+} */
+void check_improve_sampled() {
+    const std::vector<proposal::SampledAction> same_q{{1, 0.6, 0.0}, {2, 0.4, 0.0}};
+    const auto even = proposal::improve_sampled_policy(same_q, 1.0);
+    check(std::abs(even[0].probability - 0.6) < 1e-12, "equal Q should keep the prior ratio");
+    check(std::abs(even[1].probability - 0.4) < 1e-12, "equal Q should keep the prior ratio");
+
+    const std::vector<proposal::SampledAction> higher{{1, 0.5, 0.0}, {2, 0.5, 1.0}};
+    const auto better = proposal::improve_sampled_policy(higher, 1.0);
+    check(better[1].probability > better[0].probability, "higher Q should get higher probability");
+    check(std::abs(better[0].probability + better[1].probability - 1.0) < 1e-12, "probabilities should sum to 1");
+
+    const std::vector<proposal::SampledAction> sharp{{1, 0.5, 0.0}, {2, 0.5, 0.5}};
+    const auto cold = proposal::improve_sampled_policy(sharp, 0.01);
+    check(cold[1].probability > 0.999, "low temperature should concentrate on the best Q");
+
+    expect_invalid([&] { (void)proposal::improve_sampled_policy(std::span<const proposal::SampledAction>{}, 1.0); });
+    expect_invalid([&] {
+        const std::vector<proposal::SampledAction> bad{{1, 0.0, 0.0}, {2, 0.5, 0.0}};
+        (void)proposal::improve_sampled_policy(bad, 1.0);
+    });
+    expect_invalid([&] {
+        const std::vector<proposal::SampledAction> bad{{1, 0.5, std::numeric_limits<double>::infinity()}};
+        (void)proposal::improve_sampled_policy(bad, 1.0);
+    });
+    expect_invalid([&] { (void)proposal::improve_sampled_policy(same_q, 0.0); });
+    expect_invalid([&] { (void)proposal::improve_sampled_policy(same_q, std::numeric_limits<double>::quiet_NaN()); });
+    expect_invalid([&] {
+        const std::vector<proposal::SampledAction> huge{{1, 0.5, 1e308}, {2, 0.5, 0.0}};
+        (void)proposal::improve_sampled_policy(huge, 1e-10);
+    });
+    expect_invalid([&] {
+        const std::vector<proposal::SampledAction> bad{{3, 0.5, 0.0}, {3, 0.4, 0.0}};
+        (void)proposal::improve_sampled_policy(bad, 1.0);
+    });
+}
+
+/* {
   "責務": "main: 候補集合の選び方、拡張、監査、削減率、入力検証を検査する",
   "処理": [
     "1: 事前確率の順序と拡張を確認する",
@@ -238,6 +328,8 @@ int main(int, char**) {
         check_audit();
         check_sizes();
         check_invalid();
+        check_sample_subset();
+        check_improve_sampled();
     } catch (const std::exception& error) {
         std::cerr << "action_proposal test failed: " << error.what() << '\n';
         return 1;

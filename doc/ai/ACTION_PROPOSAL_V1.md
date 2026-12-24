@@ -1,8 +1,8 @@
 # Action Proposal v1
 
-- 状態: v1（依存しない核の実装）。探索との接続と対局での比較は未実装です（依存: #221、#210）。
+- 状態: v1（依存しない核の実装）。Sampled subset の抽出（`sample_action_subset`）と sampled subset 上の方策改善（`improve_sampled_policy`）を追加しました。探索との接続と対局での比較は未実装です（依存: #221、#210）。
 - 親の Issue: [#222](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/222)（親 #205、関連 #210 #213）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -39,6 +39,27 @@ uncertainty は [Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md) �
 
 乱数の値は `next_unit`（上位53bitを2の53乗で割る）と `next_index`（拒否法）で作ります。標準の分布クラスは処理系で値が変わるため使いません。同じ入力と seed なら同じ結果を返します。
 
+## Sampled subset の抽出と方策改善（v1 追加）
+
+Sampled MuZero の「sampled action subset 上での policy improvement」の純粋な部品です。盤面や探索に依存しません。
+
+### `sample_action_subset`（Gumbel-top-k）
+
+- 各合法手の事前確率に比例する重みで、重複なしに `subset_size` 手を選びます。
+- 方法: 事前確率が正の手ごとに一様乱数 `u`（0と1を含まない）から Gumbel 雑音 `-log(-log(u))` を作り、`log(事前確率) + 雑音` の大きい順に上位を取ります。Gumbel-max の性質により、1手だけを選ぶ場合の確率は事前確率に比例します。
+- 事前確率0の手は選ばれません。候補が `subset_size` に足りなければ、正の事前確率の全手を返します。
+- 戻り値は `action_id` の昇順です（集合として扱うため）。同じ入力と seed なら同じ結果です。
+- 退けた案:
+  - 事前確率の上位 k（決定的）: 多様性が無く、監査や探索の分散を作れないため退けました。
+  - 事前確率に比例する復元抽出: 同じ手の重複を除く処理が必要になり、サンプル数が実効的に減るため退けました。
+
+### `improve_sampled_policy`
+
+- サンプルした各手の logit を `log(事前確率) + Q値 / 温度` とし、最大値を引いてから指数を取り、和で割って確率にします。戻り値は入力と同じ順序で、確率の和は1です。
+- 温度を下げると、最大 Q 値の手に集中します。温度が0以下、Q値・事前確率が非有限、logit が非有限（オーバーフロー）の場合は `std::invalid_argument` です。
+- Q値の正規化（min-max）や訪問回数による重みは含めません。探索の Q 値の出し方（依存: #210）が決まってから決めます。
+- 温度の既定値 `1.0` は仮の値です（#222）。本文に数値の指定が無いため置いた値で、Q値の尺度によって効き方が変わります。退けた案は、Q値を正規化して温度を固定する案（探索の尺度が未確定のため未採用）です。見直しは対局での比較（依存: #221、#210）で行います。
+
 ## 既定値
 
 | 設定 | 既定値 | 意味 |
@@ -47,6 +68,7 @@ uncertainty は [Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md) �
 | `expanded_size` | 24 | 不確実性が高い時の提案数 |
 | `uncertainty_threshold` | 0.5 | 拡張する uncertainty の下限 |
 | `audit_probability` | 0.1 | 提案外から1手を監査する確率 |
+| `improve_sampled_policy` の `temperature` | 1.0（仮の値、#222） | Q値の重みの温度 |
 
 既定値は、本文に数値の指定が無いため、v1 の核が動くことを確かめるための値です。根拠は次のとおりです。
 
@@ -72,11 +94,15 @@ uncertainty は [Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md) �
 - 同じ seed で同じ結果、監査確率0.5で頻度が約半数になること
 - 評価手数と削減率
 - 合法手の空、負の事前確率、重複 ID、不正な設定、範囲外の uncertainty の拒否
+- サンプルの個数、事前確率0の除外、同じ seed での再現、候補が足りない時の全返却、事前確率1:9の選択頻度（2000回で1700から1900）
+- 改善方策の確率の和1、事前確率比例（Q値が同じ時）、Q値の単調性、低温での集中
+- 不正入力（subset_size が0、正の事前確率が無い、Q値・温度・logit の非有限、重複）の拒否
 
 `kadoka_shogi_action_proposal` は標準ライブラリだけに依存するライブラリとして通常のC++ビルドに含まれます。
 
 ## 未実装（依存）
 
 - 探索が `proposed` と `audited` だけを重点評価する連携（依存: #210 の探索 Strategy）。
-- policy から事前確率を作る部分と、sampled subset 上の policy improvement（依存: #221 の MuZero 系 policy）。
+- policy から事前確率を作る部分（依存: #221 の MuZero 系 policy）。
+- 探索のQ値を `SampledAction::q` に入れ、改善方策で探索の行動を選ぶ連携（依存: #210）。温度の既定値の見直し（依存: #221、#210）。
 - 将棋・チェス・麻雀の候補手削減、Tetris の配置候補削減の比較（依存: 各ゲームの合法手列挙と対局評価、#208 の Game Adapter 契約）。
