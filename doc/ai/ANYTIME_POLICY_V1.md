@@ -1,14 +1,14 @@
 # Anytime Policy + Value v1
 
 - 状態: v1（中核の実装済み。学習モデルと対局接続は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連: [Issue #256](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/256)、[親 #205](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/205)、[関連 #213](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/213)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)、[Minimax Regret v1](../training/MINIMAX_REGRET_V1.md)
 
 ## 要約
 
 Anytime Orchestratorは、段階（fast policy、value検証、候補展開、深い探索、再評価など）を期限つきで順に実行し、期限時点の best-known move を返します。1ms、10ms、100ms、1sごとに別のAIを持つ代わりに、同じ段階列が時間に応じて途中まで進む構造です。
 
-v1で実装したのは、段階の実行・期限・best-known の選択・順位反転と期限超過の記録・実測時間による省略です。評価を行うモデルや、各ゲームへの接続は依存先があるため未実装です。
+v1で実装したのは、段階の実行・期限・best-known の選択・順位反転と期限超過の記録・実測時間による省略です。あわせて、段階の種類（`StageKind`）と、構成例の順に並んでいるかを判定する `follows_reference_order` を持ちます。評価を行うモデルや、各ゲームへの接続は依存先があるため未実装です。
 
 ## 目的と範囲
 
@@ -33,6 +33,8 @@ flowchart LR
 | `AnytimeOrchestrator::run` | 段階を順に実行し、完了した段階の最良を best-known とする |
 | `AnytimeOrchestrator::history` | 同じ名前の段階の実測履歴を返す |
 | `AnytimeResult` | 返す手、由来（完了・途中・既定）、段階ごとの記録、反転回数、期限超過の有無 |
+| `StageKind` | 段階の種類（fast_policy、cheap_value_verification、candidate_expansion、deeper_search、re_evaluation）。ensemble は再評価の一形態として扱う |
+| `follows_reference_order` | 段階の種類の列が、構成例の順に重複なく並んでいるかを判定する純粋関数。空の列と部分集合は true |
 
 ## 実行規則
 
@@ -72,12 +74,13 @@ flowchart LR
 - 予算0での期限切れ、同点、同じ最良での反転なし。
 - 履歴の予測による省略と、後続の軽い段階の実行。
 - 指数移動平均の値、期限超過率、不正入力（係数、負の予算、非有限な評価値、空の段階）の拒否。
+- 段階の種類の名前が安定していること、構成例の順・空・部分集合が受理され、逆順・重複・未知の値が拒否されること。
 
 ## 未実装（依存: 先行の作業）
 
 | 項目 | 依存先 |
 | ---- | ---- |
-| fast policy、cheap value verification、candidate expansion、deeper search、ensemble または re-evaluation の段階の実装 | 学習済みモデルと評価器（#205 の manifest と Strategy/Trainer 共通I/F） |
+| fast policy、cheap value verification、candidate expansion、deeper search、ensemble または re-evaluation の段階の実行関数 | 学習済みモデルと評価器（#205 の manifest と Strategy/Trainer 共通I/F） |
 | 将来の段階（実行関数）へ渡す DecisionContext と Budget contract | [#213](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/213) |
 | 各予算帯（1ms、10ms、100ms、1s）の棋力測定と、順位反転の対局結果への結び付け | 対局ベンチマーク（league 系の評価基盤） |
 | Shougi、Chess、Othello の時間制御と、Tetris のリアルタイム判断への接続 | 各ゲームの Core adapter と合法手生成 |

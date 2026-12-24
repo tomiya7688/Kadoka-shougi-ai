@@ -258,4 +258,75 @@ std::string_view to_string(BestSource source) noexcept {
     return "unknown";
 }
 
+/* {
+  "責務": {
+    "to_string": "段階の種類を安定した英字の文字列へ変換する"
+  },
+  "引数": {
+    "kind": "変換する段階の種類"
+  },
+  "戻り値": {
+    "text": "英字の名前（未知の値は unknown）"
+  }
+} */
+std::string_view to_string(StageKind kind) noexcept {
+    switch (kind) {
+    case StageKind::FastPolicy:
+        return "fast_policy";
+    case StageKind::CheapValueVerification:
+        return "cheap_value_verification";
+    case StageKind::CandidateExpansion:
+        return "candidate_expansion";
+    case StageKind::DeeperSearch:
+        return "deeper_search";
+    case StageKind::ReEvaluation:
+        return "re_evaluation";
+    }
+    return "unknown";
+}
+
+/* {
+  "責務": {
+    "follows_reference_order": "段階の種類の列が、構成例の順に重複なく並んでいるかを判定する"
+  },
+  "処理": [
+    "前の種類の順位より後ろの種類だけを許し、同じ種類や逆順が現れたら false を返す",
+    "未知の値（範囲外の列挙値）は順位が定まらないため false を返す"
+  ],
+  "引数": {
+    "kinds": "判定する段階の種類の列（実行順）"
+  },
+  "戻り値": {
+    "ordered": "構成例の順に重複なく並んでいれば true"
+  },
+  "副作用": "なし"
+} */
+bool follows_reference_order(const std::vector<StageKind>& kinds) noexcept {
+    // 構成例の順位。値の大小が実行順の大小に対応する
+    auto rank = [](StageKind kind) noexcept -> int {
+        switch (kind) {
+        case StageKind::FastPolicy:
+            return 0;
+        case StageKind::CheapValueVerification:
+            return 1;
+        case StageKind::CandidateExpansion:
+            return 2;
+        case StageKind::DeeperSearch:
+            return 3;
+        case StageKind::ReEvaluation:
+            return 4;
+        }
+        return -1;
+    };
+    int previous = -1;
+    for (const StageKind kind : kinds) {
+        const int current = rank(kind);
+        if (current < 0 || current <= previous) {
+            return false;
+        }
+        previous = current;
+    }
+    return true;
+}
+
 } /* namespace kadoka::anytime_policy */

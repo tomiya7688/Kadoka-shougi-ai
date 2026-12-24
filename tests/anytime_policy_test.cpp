@@ -16,6 +16,8 @@ using kadoka::anytime_policy::AnytimeOrchestrator;
 using kadoka::anytime_policy::AnytimeStage;
 using kadoka::anytime_policy::BestSource;
 using kadoka::anytime_policy::CandidateScore;
+using kadoka::anytime_policy::follows_reference_order;
+using kadoka::anytime_policy::StageKind;
 using kadoka::anytime_policy::StageOutput;
 using kadoka::anytime_policy::StageStatus;
 using kadoka::anytime_policy::to_string;
@@ -392,6 +394,41 @@ void check_to_string_is_stable() {
     require(to_string(BestSource::Partial) == "partial", "source name must be stable");
 }
 
+/* {
+  "責務": {
+    "check_stage_kind_order": "段階の種類の名前と、構成例の順序の判定を検査する"
+  },
+  "処理": [
+    "各種類の名前が安定していることを確認する",
+    "構成例の順・空・部分集合は true、逆順・重複・未知の値は false になることを確認する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "エラー": [
+    "期待と異なる場合は runtime_error"
+  ]
+} */
+void check_stage_kind_order() {
+    require(to_string(StageKind::CandidateExpansion) == "candidate_expansion", "stage kind name must be stable");
+    require(to_string(StageKind::ReEvaluation) == "re_evaluation", "stage kind name must be stable");
+    require(to_string(static_cast<StageKind>(200)) == "unknown", "unknown stage kind must map to unknown");
+
+    const std::vector<StageKind> reference = {
+        StageKind::FastPolicy,   StageKind::CheapValueVerification, StageKind::CandidateExpansion,
+        StageKind::DeeperSearch, StageKind::ReEvaluation,
+    };
+    require(follows_reference_order(reference), "reference order must be accepted");
+    require(follows_reference_order({}), "empty stage list must be accepted");
+    require(follows_reference_order({StageKind::FastPolicy, StageKind::DeeperSearch}),
+            "subsequence in reference order must be accepted");
+    require(!follows_reference_order({StageKind::DeeperSearch, StageKind::FastPolicy}),
+            "reversed order must be rejected");
+    require(!follows_reference_order({StageKind::FastPolicy, StageKind::FastPolicy}),
+            "duplicate kind must be rejected");
+    require(!follows_reference_order({StageKind::FastPolicy, static_cast<StageKind>(200)}),
+            "unknown kind must be rejected");
+}
+
 } /* namespace */
 
 int main() {
@@ -407,6 +444,7 @@ int main() {
         check_ema_and_overrun_rate();
         check_invalid_inputs_are_rejected();
         check_to_string_is_stable();
+        check_stage_kind_order();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_anytime_policy_test failed: " << error.what() << '\n';
         return 1;

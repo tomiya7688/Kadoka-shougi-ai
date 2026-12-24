@@ -299,4 +299,51 @@ class AnytimeOrchestrator {
 } */
 [[nodiscard]] std::string_view to_string(BestSource source) noexcept;
 
+/* {
+  "責務": {
+    "StageKind": "段階の種類を表す。構成例の順（fast policy → value検証 → 候補展開 → 深い探索 → 再評価）に並ぶ。ensemble は再評価の一形態として扱い、別の種類にしない"
+  },
+  "補足": [
+    "種類そのものは段階の実行関数を持たない。実行関数は学習済みモデルへの依存があるため、呼び出し側が AnytimeStage として与える"
+  ]
+} */
+enum class StageKind : std::uint8_t {
+    FastPolicy,
+    CheapValueVerification,
+    CandidateExpansion,
+    DeeperSearch,
+    ReEvaluation,
+};
+
+/* {
+  "責務": {
+    "to_string": "段階の種類を安定した英字の文字列へ変換する"
+  },
+  "引数": {
+    "kind": "変換する段階の種類"
+  },
+  "戻り値": {
+    "text": "英字の名前（未知の値は unknown）"
+  }
+} */
+[[nodiscard]] std::string_view to_string(StageKind kind) noexcept;
+
+/* {
+  "責務": {
+    "follows_reference_order": "段階の種類の列が、構成例の順に重複なく並んでいるかを判定する。段階を組む前の検査に使う"
+  },
+  "処理": [
+    "各種類の順位（FastPolicy が最も小さい）が厳密に増えるかを確認する",
+    "空の列と部分集合（一部の種類のみ）は順序に従うとみなす"
+  ],
+  "引数": {
+    "kinds": "判定する段階の種類の列（実行順）"
+  },
+  "戻り値": {
+    "ordered": "構成例の順に重複なく並んでいれば true"
+  },
+  "副作用": "なし"
+} */
+[[nodiscard]] bool follows_reference_order(const std::vector<StageKind>& kinds) noexcept;
+
 } /* namespace kadoka::anytime_policy */
