@@ -641,4 +641,67 @@ SkillAdapter chess_adapter();
 */
 SkillAdapter othello_adapter();
 
+/*
+{
+  "責務": { "CheckGranularity": "技能判定を行う粒度（Issue #335 の判定の粒度 Fine・Medium・Coarse）を表す" },
+  "値": {
+    "Fine": "局面評価・深読み・実行の各段階に加え、実行の候補ごとに判定する",
+    "Medium": "局面評価・深読み・実行の段階ごとに判定する（League 標準候補。#335）",
+    "Coarse": "1 手につき実行の段階だけで 1 回判定する（#335）"
+  },
+  "補足": ["粒度ごとの判定点の定義だけを持つ。探索器への組み込みは探索に依存するため未実装"]
+}
+*/
+enum class CheckGranularity : std::uint8_t {
+    Fine,
+    Medium,
+    Coarse,
+};
+
+/*
+{
+  "責務": { "CheckPlan": "粒度に対応する判定点の有無を保持する" },
+  "フィールド": {
+    "evaluation": "局面評価の段階で判定するか",
+    "deep_read": "深読みの段階で判定するか",
+    "execution": "実行の段階で判定するか",
+    "per_candidate": "実行の候補ごとに判定するか"
+  },
+  "補足": ["既定は Medium 相当（局面評価・深読み・実行）。値は設定値（#335）"]
+}
+*/
+struct CheckPlan {
+    bool evaluation{true};
+    bool deep_read{true};
+    bool execution{true};
+    bool per_candidate{false};
+};
+
+/*
+{
+  "責務": { "check_plan_for": "判定の粒度から判定点の有無を求める" },
+  "引数": { "granularity": "判定の粒度" },
+  "戻り値": { "plan": "判定点の有無" }
+}
+*/
+CheckPlan check_plan_for(CheckGranularity granularity);
+
+/*
+{
+  "責務": { "checkpoint_count": "判定計画の固定の判定段階（局面評価・深読み・実行）の数を数える" },
+  "引数": { "plan": "判定計画" },
+  "戻り値": { "count": "有効な固定段階の数（0 から 3）。候補ごとの判定は含まない" }
+}
+*/
+int checkpoint_count(const CheckPlan& plan);
+
+/*
+{
+  "責務": { "granularity_name": "判定の粒度の名前（fine・medium・coarse）を返す" },
+  "引数": { "granularity": "判定の粒度" },
+  "戻り値": { "name": "粒度の名前" }
+}
+*/
+std::string_view granularity_name(CheckGranularity granularity);
+
 } // namespace kadoka::shogi::skill_check

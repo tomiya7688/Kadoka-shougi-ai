@@ -299,4 +299,48 @@ struct SeedSpread {
 */
 [[nodiscard]] std::optional<double> upset_rate(std::uint64_t upsets, std::uint64_t decided_games) noexcept;
 
+/*
+{
+  "責務": { "CatastrophicRule": "大敗（破滅的敗北）の判定規則を保持する" },
+  "フィールド": {
+    "deficit_threshold": "敗者の駒価値差（歩 = 1 換算）の閾値。この値以上の負けを大敗とする。仮の値（#335。対局評価で実測後に定義し直す）"
+  },
+  "補足": [
+    "駒価値差は呼び出し側が盤面から求める（盤面特徴量 #217 に依存するため、ここでは数値だけを受け取る）",
+    "既定値 8.0 は角 1 枚分の目安（#335）。手数や評価値を基準にしない理由は設計書の「大敗の判定」を参照"
+  ]
+}
+*/
+struct CatastrophicRule {
+    double deficit_threshold{8.0};
+};
+
+/*
+{
+  "責務": { "is_catastrophic_loss": "1 局の負けが大敗かを、敗者の駒価値差から判定する" },
+  "処理": ["駒価値差が閾値以上なら大敗とする"],
+  "引数": {
+    "loser_material_deficit": "敗者の駒価値差（歩 = 1 換算、0 以上の有限値）",
+    "rule": "大敗の判定規則"
+  },
+  "戻り値": { "catastrophic": "大敗なら true" },
+  "エラー": { "std::invalid_argument": "駒価値差が負または有限でない" }
+}
+*/
+[[nodiscard]] bool is_catastrophic_loss(double loser_material_deficit, const CatastrophicRule& rule);
+
+/*
+{
+  "責務": { "catastrophic_loss_rate": "負けのうち大敗だった割合を求める" },
+  "引数": {
+    "catastrophic_losses": "大敗の対局数",
+    "losses": "負けの対局数"
+  },
+  "戻り値": { "rate": "割合。負けの対局が 0 件なら std::nullopt" },
+  "補足": ["大敗の判定は is_catastrophic_loss が行う。ここは件数の割合だけを求める"]
+}
+*/
+[[nodiscard]] std::optional<double> catastrophic_loss_rate(std::uint64_t catastrophic_losses,
+                                                           std::uint64_t losses) noexcept;
+
 } /* namespace kadoka::shogi::skill_check */

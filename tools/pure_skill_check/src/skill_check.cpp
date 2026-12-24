@@ -438,4 +438,36 @@ SkillAdapter othello_adapter() {
                         }};
 }
 
+// ---------------------------------------------------------------- 判定の粒度
+
+CheckPlan check_plan_for(CheckGranularity granularity) {
+    switch (granularity) {
+    case CheckGranularity::Fine:
+        // 候補ごとの判定を加える。段階の判定は Medium と同じ。
+        return CheckPlan{true, true, true, true};
+    case CheckGranularity::Medium:
+        return CheckPlan{true, true, true, false};
+    case CheckGranularity::Coarse:
+        // 1 手につき実行の段階だけで判定する。
+        return CheckPlan{false, false, true, false};
+    }
+    return CheckPlan{true, true, true, false};
+}
+
+int checkpoint_count(const CheckPlan& plan) {
+    return static_cast<int>(plan.evaluation) + static_cast<int>(plan.deep_read) + static_cast<int>(plan.execution);
+}
+
+std::string_view granularity_name(CheckGranularity granularity) {
+    switch (granularity) {
+    case CheckGranularity::Fine:
+        return "fine";
+    case CheckGranularity::Medium:
+        return "medium";
+    case CheckGranularity::Coarse:
+        return "coarse";
+    }
+    return "medium";
+}
+
 } // namespace kadoka::shogi::skill_check

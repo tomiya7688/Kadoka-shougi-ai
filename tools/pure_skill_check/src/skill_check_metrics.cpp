@@ -198,4 +198,15 @@ std::optional<double> upset_rate(std::uint64_t upsets, std::uint64_t decided_gam
     return ratio(upsets, decided_games);
 }
 
+bool is_catastrophic_loss(double loser_material_deficit, const CatastrophicRule& rule) {
+    if (!std::isfinite(loser_material_deficit) || loser_material_deficit < 0.0) {
+        throw std::invalid_argument("駒価値差は 0 以上の有限値である必要があります");
+    }
+    return loser_material_deficit >= rule.deficit_threshold;
+}
+
+std::optional<double> catastrophic_loss_rate(std::uint64_t catastrophic_losses, std::uint64_t losses) noexcept {
+    return ratio(catastrophic_losses, losses);
+}
+
 } /* namespace kadoka::shogi::skill_check */

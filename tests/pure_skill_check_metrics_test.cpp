@@ -194,6 +194,64 @@ void test_seed_spread_and_results() {
     assert(!upset_rate(0, 0).has_value());
 }
 
+/*
+{
+  "責務": { "test_catastrophic_loss": "大敗の判定（閾値の境界・既定値・不正入力）と大敗率を検証する" },
+  "処理": ["閾値ちょうどは大敗、閾値未満は非大敗を確かめる", "負の値と NaN は例外にする", "負けが 0 件なら率を作らない"]
+}
+*/
+void test_catastrophic_loss() {
+    const CatastrophicRule rule{};
+    assert(near(rule.deficit_threshold, 8.0));
+    assert(is_catastrophic_loss(8.0, rule));
+    assert(is_catastrophic_loss(12.0, rule));
+    assert(!is_catastrophic_loss(7.5, rule));
+    assert(!is_catastrophic_loss(0.0, rule));
+
+    bool thrown = false;
+    try {
+        (void)is_catastrophic_loss(-1.0, rule);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+
+    thrown = false;
+    try {
+        (void)is_catastrophic_loss(std::nan(""), rule);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+
+    assert(near(*catastrophic_loss_rate(1, 4), 0.25));
+    assert(!catastrophic_loss_rate(0, 0).has_value());
+}
+
+/*
+{
+  "責務": { "test_check_granularity": "判定の粒度ごとの判定点（Fine・Medium・Coarse）と名前を検証する" },
+  "処理": ["Medium は既存の 3 段階を判定する", "Coarse は実行の段階だけにする", "Fine は候補ごとの判定を加える"]
+}
+*/
+void test_check_granularity() {
+    const CheckPlan medium = check_plan_for(CheckGranularity::Medium);
+    assert(medium.evaluation && medium.deep_read && medium.execution && !medium.per_candidate);
+    assert(checkpoint_count(medium) == 3);
+
+    const CheckPlan coarse = check_plan_for(CheckGranularity::Coarse);
+    assert(!coarse.evaluation && !coarse.deep_read && coarse.execution && !coarse.per_candidate);
+    assert(checkpoint_count(coarse) == 1);
+
+    const CheckPlan fine = check_plan_for(CheckGranularity::Fine);
+    assert(fine.evaluation && fine.deep_read && fine.execution && fine.per_candidate);
+    assert(checkpoint_count(fine) == 3);
+
+    assert(granularity_name(CheckGranularity::Fine) == "fine");
+    assert(granularity_name(CheckGranularity::Medium) == "medium");
+    assert(granularity_name(CheckGranularity::Coarse) == "coarse");
+}
+
 } /* namespace */
 
 int main() {
@@ -202,5 +260,7 @@ int main() {
     test_metrics_aggregation();
     test_label_entropy();
     test_seed_spread_and_results();
+    test_catastrophic_loss();
+    test_check_granularity();
     return 0;
 }
