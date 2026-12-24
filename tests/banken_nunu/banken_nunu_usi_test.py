@@ -1,7 +1,7 @@
 """番犬ヌーヌーの USI 入口と合法手の出所の検査（標準ライブラリの unittest のみを使う）。
 
 使い方: python3 tests/banken_nunu/banken_nunu_usi_test.py <kadoka_banken_nunu_legal のパス>
-環境変数 KADOKA_BANKEN_NUNU_LEGAL でも指定できる。指定が無ければ実物の検査は飛ばす。
+環境変数 KADOKA_BANKEN_NUNU_LEGAL でも指定できる。指定が無ければ実物の検査は失敗する（skip はしない）。
 """
 
 from __future__ import annotations
@@ -169,7 +169,7 @@ class BankenUsiEntryTest(unittest.TestCase):
     # {
     #   "責務": {"test_legal_source_real_binary": "実行ファイルの合法手が、平手の 30 手と 1 手後の応手を返すことを確かめる"},
     #   "処理": [
-    #     "実行ファイルが無ければこの検査を飛ばす",
+    #     "実行ファイルが無ければ skip せず失敗させる",
     #     "startpos の合法手の数を見る",
     #     "7g7f の後の局面が後手番で、3c3d を含むことを見る",
     #     "平手で 1a1b（先手の番に後手の駒を動かす手）は不正として LegalMoveError になることを見る"
@@ -177,7 +177,12 @@ class BankenUsiEntryTest(unittest.TestCase):
     # }
     def test_legal_source_real_binary(self) -> None:
         if BINARY is None:
-            self.skipTest("kadoka_banken_nunu_legal のパスが指定されていません")
+            # 通過扱いにしないため、skip ではなく失敗にする。
+            # 実行ファイルは CMake の add_test（$<TARGET_FILE:kadoka_banken_nunu_legal>）から引数で渡る前提。
+            self.fail(
+                "kadoka_banken_nunu_legal のパスが指定されていません。"
+                "CMake の ctest 経由で実行するか、引数または環境変数 KADOKA_BANKEN_NUNU_LEGAL で指定してください"
+            )
         source = lm.LegalMoveSource(BINARY)
         start = source.query(["startpos"])
         self.assertEqual(len(start.moves), STARTPOS_LEGAL_COUNT)
