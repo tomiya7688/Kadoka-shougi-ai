@@ -97,6 +97,40 @@ enum class PureReference {
     ForcedCommitmentV1,
 };
 
+// 修復ループの失敗の種類（Issue #347 の Repair Loop の failure）
+enum class FailureKind {
+    StructuralHole,
+    WaitingReserveExhaustion,
+    UnavoidableBreak,
+    KingTrap,
+    MaterialConcession,
+    RepetitionLossOrDraw,
+    ClockFailure,
+    LateCounterattack,
+    NoEscapeRoute,
+};
+
+// 修復ループの失敗の種類数
+inline constexpr std::size_t kFailureKindCount = 9;
+
+// 専用の敵（exploiter）の攻め方（Issue #347 の Anti-Inaniwa Exploiter Population）
+enum class ExploiterAttack {
+    CentralBuildup,
+    PawnSacrifice,
+    KnightConcentration,
+    LongRangePenetration,
+    EdgeKingHeadBreak,
+    WaitingMoveSuperiority,
+    ZugzwangPressure,
+    RepetitionControl,
+    SlowImprovement,
+    ClocklessBreak,
+    ForcedStructuralConcession,
+};
+
+// exploiter の攻め方の種類数
+inline constexpr std::size_t kExploiterAttackCount = 11;
+
 // 離脱の判断の結果
 enum class ExitDecision {
     Stay,
@@ -424,6 +458,52 @@ struct ProvenanceSplit {
     std::vector<HistoricalEntry> ai_generated;
 };
 
+/*
+{
+  "責務": { "FailureSignals": "修復ループで観測された失敗の兆候を表す。各フィールドが1つの失敗の種類に対応する" },
+  "フィールド": {
+    "structural_hole": "陣形に穴がある（StructuralHole）",
+    "waiting_reserve_exhausted": "待機手の余力が尽きた（WaitingReserveExhaustion）",
+    "unavoidable_break": "避けられない打開を迫られた（UnavoidableBreak）",
+    "king_trap": "玉が詰まされる形になった（KingTrap）",
+    "material_concession": "駒損を強いられた（MaterialConcession）",
+    "repetition_loss_or_draw": "反復で負けまたは引き分けになった（RepetitionLossOrDraw）",
+    "clock_failure": "時計の切れ負けになった（ClockFailure）",
+    "late_counterattack": "反撃が遅れた（LateCounterattack）",
+    "no_escape_route": "稲庭形から安全に変形する経路が無い（NoEscapeRoute）"
+  },
+  "補足": ["既定値は全て false（兆候なし）。兆候の判定は呼び出し側が行う"]
+}
+*/
+struct FailureSignals {
+    bool structural_hole = false;
+    bool waiting_reserve_exhausted = false;
+    bool unavoidable_break = false;
+    bool king_trap = false;
+    bool material_concession = false;
+    bool repetition_loss_or_draw = false;
+    bool clock_failure = false;
+    bool late_counterattack = false;
+    bool no_escape_route = false;
+};
+
+/*
+{
+  "責務": { "ExploiterSpec": "exploiter population の1体（識別子・攻め方・由来）を表す" },
+  "フィールド": {
+    "id": "exploiter の識別子。空は不可で、population 内で重複できない",
+    "attack": "攻め方の種類",
+    "provenance": "由来（source-confirmed・reconstructed・AI-generated を混ぜない）"
+  },
+  "補足": ["出典の要件の検査は行わない。出典の確認が必要な由来は HistoricalEntry で扱う"]
+}
+*/
+struct ExploiterSpec {
+    std::string id;
+    ExploiterAttack attack = ExploiterAttack::CentralBuildup;
+    Provenance provenance = Provenance::AiGenerated;
+};
+
 // 稲庭領域の作物状態の名前を返す
 [[nodiscard]] std::string_view crop_state_name(CropState state);
 
@@ -432,6 +512,18 @@ struct ProvenanceSplit {
 
 // 歴史 bucket の名前を返す
 [[nodiscard]] std::string_view historical_bucket_name(HistoricalBucket bucket);
+
+// 修復ループの失敗の種類の名前を返す
+[[nodiscard]] std::string_view failure_kind_name(FailureKind kind);
+
+// 観測された兆候を失敗の種類の一覧（種類の順）に変換する。兆候が無ければ空
+[[nodiscard]] std::vector<FailureKind> classify_failures(const FailureSignals& signals);
+
+// exploiter の攻め方の名前を返す
+[[nodiscard]] std::string_view exploiter_attack_name(ExploiterAttack attack);
+
+// exploiter population の識別子が空でなく重複しないかを検査する。不正なら invalid_argument
+void validate_exploiter_population(std::span<const ExploiterSpec> population);
 
 // Pure / Reference の参照実装の名前を返す
 [[nodiscard]] std::string_view pure_reference_name(PureReference reference);

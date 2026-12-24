@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <unordered_set>
 #include <utility>
 
 namespace kadoka::inaniwa {
@@ -163,6 +164,110 @@ std::string_view historical_bucket_name(const HistoricalBucket bucket) {
         return "DESCENDANT";
     }
     throw std::invalid_argument("未知の歴史 bucket");
+}
+
+/*
+{
+  "責務": { "failure_kind_name": "修復ループの失敗の種類の名前（Issue #347 の表記）を返す" },
+  "処理": ["1: 失敗の種類に対応する名前を返す"],
+  "引数": { "kind": "失敗の種類" },
+  "戻り値": { "string_view": "失敗の種類の名前" },
+  "エラー": ["未知の失敗の種類は invalid_argument"]
+}
+*/
+std::string_view failure_kind_name(const FailureKind kind) {
+    switch (kind) {
+    case FailureKind::StructuralHole:
+        return "STRUCTURAL_HOLE";
+    case FailureKind::WaitingReserveExhaustion:
+        return "WAITING_RESERVE_EXHAUSTION";
+    case FailureKind::UnavoidableBreak:
+        return "UNAVOIDABLE_BREAK";
+    case FailureKind::KingTrap:
+        return "KING_TRAP";
+    case FailureKind::MaterialConcession:
+        return "MATERIAL_CONCESSION";
+    case FailureKind::RepetitionLossOrDraw:
+        return "REPETITION_LOSS_OR_DRAW";
+    case FailureKind::ClockFailure:
+        return "CLOCK_FAILURE";
+    case FailureKind::LateCounterattack:
+        return "LATE_COUNTERATTACK";
+    case FailureKind::NoEscapeRoute:
+        return "NO_ESCAPE_ROUTE";
+    }
+    throw std::invalid_argument("未知の失敗の種類");
+}
+
+/*
+{
+  "責務": { "classify_failures": "修復ループの兆候を失敗の種類へ1対1で対応づける。優先順位は付けない" },
+  "処理": [
+    "1: 兆候のフィールドを、対応する失敗の種類の順に確認する",
+    "2: 真の兆候だけを一覧へ追加する"
+  ],
+  "引数": { "signals": "観測された失敗の兆候" },
+  "戻り値": { "vector<FailureKind>": "観測された失敗の種類（種類の順）。兆候が無ければ空" }
+}
+*/
+std::vector<FailureKind> classify_failures(const FailureSignals& signals) {
+    std::vector<FailureKind> kinds;
+    if (signals.structural_hole)
+        kinds.push_back(FailureKind::StructuralHole);
+    if (signals.waiting_reserve_exhausted)
+        kinds.push_back(FailureKind::WaitingReserveExhaustion);
+    if (signals.unavoidable_break)
+        kinds.push_back(FailureKind::UnavoidableBreak);
+    if (signals.king_trap)
+        kinds.push_back(FailureKind::KingTrap);
+    if (signals.material_concession)
+        kinds.push_back(FailureKind::MaterialConcession);
+    if (signals.repetition_loss_or_draw)
+        kinds.push_back(FailureKind::RepetitionLossOrDraw);
+    if (signals.clock_failure)
+        kinds.push_back(FailureKind::ClockFailure);
+    if (signals.late_counterattack)
+        kinds.push_back(FailureKind::LateCounterattack);
+    if (signals.no_escape_route)
+        kinds.push_back(FailureKind::NoEscapeRoute);
+    return kinds;
+}
+
+/*
+{
+  "責務": { "exploiter_attack_name": "exploiter の攻め方の名前（Issue #347 の表記）を返す" },
+  "処理": ["1: 攻め方に対応する名前を返す"],
+  "引数": { "attack": "exploiter の攻め方" },
+  "戻り値": { "string_view": "攻め方の名前" },
+  "エラー": ["未知の攻め方は invalid_argument"]
+}
+*/
+std::string_view exploiter_attack_name(const ExploiterAttack attack) {
+    switch (attack) {
+    case ExploiterAttack::CentralBuildup:
+        return "CENTRAL_BUILDUP";
+    case ExploiterAttack::PawnSacrifice:
+        return "PAWN_SACRIFICE";
+    case ExploiterAttack::KnightConcentration:
+        return "KNIGHT_CONCENTRATION";
+    case ExploiterAttack::LongRangePenetration:
+        return "LONG_RANGE_PENETRATION";
+    case ExploiterAttack::EdgeKingHeadBreak:
+        return "EDGE_KING_HEAD_BREAK";
+    case ExploiterAttack::WaitingMoveSuperiority:
+        return "WAITING_MOVE_SUPERIORITY";
+    case ExploiterAttack::ZugzwangPressure:
+        return "ZUGZWANG_PRESSURE";
+    case ExploiterAttack::RepetitionControl:
+        return "REPETITION_CONTROL";
+    case ExploiterAttack::SlowImprovement:
+        return "SLOW_IMPROVEMENT";
+    case ExploiterAttack::ClocklessBreak:
+        return "CLOCKLESS_BREAK";
+    case ExploiterAttack::ForcedStructuralConcession:
+        return "FORCED_STRUCTURAL_CONCESSION";
+    }
+    throw std::invalid_argument("未知の exploiter の攻め方");
 }
 
 /*
@@ -588,6 +693,27 @@ ProvenanceSplit split_by_provenance(std::span<const HistoricalEntry> entries) {
         }
     }
     return split;
+}
+
+/*
+{
+  "責務": { "validate_exploiter_population": "exploiter population の識別子が空でなく、重複しないことを検査する" },
+  "処理": [
+    "1: 各 exploiter の識別子が空でないかを確認する",
+    "2: 識別子が既出でないかを確認する"
+  ],
+  "引数": { "population": "検査する exploiter の一覧" },
+  "エラー": ["空の識別子または重複は invalid_argument"]
+}
+*/
+void validate_exploiter_population(const std::span<const ExploiterSpec> population) {
+    std::unordered_set<std::string> seen;
+    for (const ExploiterSpec& spec : population) {
+        if (spec.id.empty())
+            throw std::invalid_argument("exploiter の識別子は空不可");
+        if (!seen.insert(spec.id).second)
+            throw std::invalid_argument("exploiter の識別子が重複");
+    }
 }
 
 } // namespace kadoka::inaniwa

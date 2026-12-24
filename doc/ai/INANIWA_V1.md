@@ -1,8 +1,8 @@
 # 今年は不作だなあ（稲庭戦法の Oddball 公式AI）v1
 
 - 目的: 稲庭戦法の制約（低い陣形・待機・打開責任の押し付け）を純粋な評価式として定め、依存しない部分を実装します。
-- 状態: v1 実装中（純粋評価層の第1単位。Core 接続、探索、学習、対局評価への接続は後続単位）
-- 最終確認日: 2026-12-23
+- 状態: v1 実装中（純粋評価層の第1・第2単位。Core 接続、探索、学習、対局評価への接続は後続単位）
+- 最終確認日: 2026-12-24
 - 関連: [Issue #347](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/347)（親 #205）、[鳴（Promotion 特化 AI）v1](MEI_PROMOTION_V1.md)（同じ構成の純粋評価層の参照）
 
 ## 要約
@@ -39,6 +39,9 @@
 | 離脱の判断                | Pwin または戦術的安全が床未満なら安全のため離脱。離脱の価値が留まる価値を余裕以上に上回れば価値のため離脱。それ以外は留まる | Pwin・戦術的安全の床 0.5、余裕 0.1、同一性の記録の床 0.5 |
 | LossToDrawConversion | 負けの局面から引き分けに持ち込めた数 / 負けの数。負けが無い時は空                               | —                                    |
 | 引き分けの価値（draw != win） | 勝ち 1、負け 0、引き分けは draw_value                                       | draw_value は 0.5                     |
+| 修復ループの失敗の分類 | 兆候（9項目）を失敗の種類へ1対1で対応づける。優先順位は付けず、兆候の無い種類は出さない | 既定値は全て偽（兆候なし）                        |
+| exploiter の攻め方 | 11種類の列挙（CENTRAL_BUILDUP から FORCED_STRUCTURAL_CONCESSION まで）と名前           | —                                    |
+| exploiter population の検査 | 識別子は空不可で、population 内で重複不可                                     | —                                    |
 
 既定値は、既存の 0〜1 閾値（0.5）の桁に合わせ、Issue #347 の初期値として置きます。実測の後に設定から変えられます。
 
@@ -62,7 +65,8 @@ Issue 本文の `con` は意味が確定しないため、この版では区分�
 | -------------------------------------------- | ---------- | ---------------------- |
 | historical lineage research                  | 未実装        | 外部資料の収集と出典の確認          |
 | Modern Inaniwa optimizer                     | 未実装        | 探索・学習の後続単位             |
-| exploiter population / repair loop           | 未実装        | 対局評価・学習                |
+| exploiter population の個体群（育成・攻め方の探索） | 未実装        | 対局評価・学習                |
+| repair loop（失敗の分類は実装済み。分岐の修復は未実装） | 一部実装       | 対局評価・探索・学習              |
 | 盤面からの特徴量（Core adapter）                       | 未実装        | #217 Core の履歴・合法手・終局判定 |
 | Registry 登録と固定条件の対局                          | 未実装        | Core adapter、Registry  |
 | constrained / general benchmarks、General Gap | 未実装        | 対局評価（Rating の算出）       |
@@ -73,4 +77,4 @@ Issue 本文の `con` は意味が確定しないため、この版では区分�
 
 ## 検証
 
-- `kadoka_inaniwa_test` で、適合度の境界、待機手の余力、循環の分類、打開責任の符号、ForcedCommitment、反撃の式、離脱の hard floor、引き分けの価値、時間制御別の集計、由来の分離、不正入力の拒否を確認します。
+- `kadoka_inaniwa_test` で、適合度の境界、待機手の余力、循環の分類、打開責任の符号、ForcedCommitment、反撃の式、離脱の hard floor、引き分けの価値、時間制御別の集計、由来の分離、失敗の分類と exploiter の識別子、不正入力の拒否を確認します。

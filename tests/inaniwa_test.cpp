@@ -374,6 +374,64 @@ void test_provenance() {
     expect_invalid([&] { static_cast<void>(split_by_provenance(no_id)); }, "空の識別子は失敗");
 }
 
+/*
+{
+  "責務": {
+    "test_repair_and_exploiter": "修復ループの失敗の分類と exploiter の名前・識別子の検査を行う"
+  },
+  "処理": [
+    "1: 兆候が無ければ失敗は空、全て真なら9種類が種類の順に並ぶことを確認する",
+    "2: 1つだけの兆候が対応する種類になることを確認する",
+    "3: 失敗の種類・exploiter の攻め方の名前と件数を確認する",
+    "4: 空の識別子と重複を不正として拒否することを確認する"
+  ],
+  "戻り値": [
+    ""
+  ]
+}
+*/
+void test_repair_and_exploiter() {
+    check(classify_failures(FailureSignals{}).empty(), "兆候が無ければ失敗は空");
+
+    const FailureSignals all{true, true, true, true, true, true, true, true, true};
+    const std::vector<FailureKind> kinds = classify_failures(all);
+    check(kinds.size() == kFailureKindCount, "全ての兆候から9種類の失敗");
+    check(kinds.front() == FailureKind::StructuralHole && kinds.back() == FailureKind::NoEscapeRoute,
+          "失敗の種類は種類の順");
+
+    FailureSignals one{};
+    one.king_trap = true;
+    const std::vector<FailureKind> only_king = classify_failures(one);
+    check(only_king.size() == 1 && only_king.front() == FailureKind::KingTrap, "玉の詰みの兆候は KingTrap だけ");
+
+    FailureSignals clock{};
+    clock.clock_failure = true;
+    clock.late_counterattack = true;
+    const std::vector<FailureKind> pair = classify_failures(clock);
+    check(pair.size() == 2 && pair[0] == FailureKind::ClockFailure && pair[1] == FailureKind::LateCounterattack,
+          "複数の兆候は種類の順に並ぶ");
+
+    check(failure_kind_name(FailureKind::RepetitionLossOrDraw) == "REPETITION_LOSS_OR_DRAW", "失敗の名前");
+    check(failure_kind_name(FailureKind::NoEscapeRoute) == "NO_ESCAPE_ROUTE", "失敗 NO_ESCAPE_ROUTE の名前");
+    check(kExploiterAttackCount == 11, "exploiter の攻め方は11種類");
+    check(exploiter_attack_name(ExploiterAttack::ClocklessBreak) == "CLOCKLESS_BREAK", "攻め方の名前");
+    check(exploiter_attack_name(ExploiterAttack::ForcedStructuralConcession) == "FORCED_STRUCTURAL_CONCESSION",
+          "攻め方 FORCED_STRUCTURAL_CONCESSION の名前");
+
+    const std::vector<ExploiterSpec> population{
+        ExploiterSpec{"e1", ExploiterAttack::CentralBuildup, Provenance::SourceConfirmed},
+        ExploiterSpec{"e2", ExploiterAttack::PawnSacrifice, Provenance::AiGenerated}};
+    validate_exploiter_population(population);
+
+    const std::vector<ExploiterSpec> no_id{
+        ExploiterSpec{"", ExploiterAttack::SlowImprovement, Provenance::AiGenerated}};
+    expect_invalid([&] { validate_exploiter_population(no_id); }, "空の識別子は失敗");
+    const std::vector<ExploiterSpec> dup{
+        ExploiterSpec{"e1", ExploiterAttack::SlowImprovement, Provenance::AiGenerated},
+        ExploiterSpec{"e1", ExploiterAttack::ZugzwangPressure, Provenance::AiGenerated}};
+    expect_invalid([&] { validate_exploiter_population(dup); }, "重複した識別子は失敗");
+}
+
 } // namespace
 
 int main() {
@@ -387,6 +445,7 @@ int main() {
         test_outcomes();
         test_time_control();
         test_provenance();
+        test_repair_and_exploiter();
     } catch (const std::exception& error) {
         std::cerr << "inaniwa_test failed: " << error.what() << '\n';
         return 1;
