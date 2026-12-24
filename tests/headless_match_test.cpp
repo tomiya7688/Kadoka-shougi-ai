@@ -214,5 +214,122 @@ int main() {
         assert(result.accepted_moves.size() == 12);
     }
 
+    {
+        const Position initial = Position::from_sfen("k8/2G6/GG7/9/9/9/9/9/4K4 b - 1");
+        SequenceEngine black({
+            Move{Square{9, 3}, Square{9, 2}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 1;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+        assert(result.outcome.result == GameResult::BlackWin);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(result.outcome.winner == Color::Black);
+        assert(result.outcome.loser == Color::White);
+        assert(!result.stopped_side.has_value());
+        assert(result.accepted_moves.size() == 1);
+        assert(result.accepted_moves[0].from == (Square{9, 3}));
+        assert(result.accepted_moves[0].to == (Square{9, 2}));
+        assert(result.final_position.at(Square{9, 3}).type == PieceType::None);
+        assert(result.final_position.side_to_move() == Color::White);
+        assert(result.final_position.at(Square{9, 2}).type == PieceType::Gold);
+        assert(black.calls() == 1);
+        assert(white.calls() == 0);
+    }
+
+    {
+        const Position mate = Position::from_sfen("4k4/9/9/9/9/9/9/3grg3/4K4 b - 1");
+        SequenceEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 0;
+
+        const MatchResult result = run_headless_match(black, white, mate, limits);
+        assert(result.outcome.result == GameResult::WhiteWin);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(result.outcome.winner == Color::White);
+        assert(result.outcome.loser == Color::Black);
+        assert(result.accepted_moves.empty());
+        assert(black.calls() == 0);
+        assert(white.calls() == 0);
+    }
+
+    {
+        const Position mate = Position::from_sfen("4k4/9/9/9/9/9/9/3grg3/4K4 b - 1");
+        SequenceEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_engine_attempts_per_turn = 0;
+
+        const MatchResult result = run_headless_match(black, white, mate, limits);
+        assert(result.outcome.result == GameResult::WhiteWin);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(!result.stopped_side.has_value());
+        assert(black.calls() == 0);
+        assert(white.calls() == 0);
+    }
+
+    {
+        const Position initial = Position::from_sfen("k8/2G6/GG7/9/9/9/9/9/4K4 b - 500");
+        SequenceEngine black({
+            Move{Square{9, 3}, Square{9, 2}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 1;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+        assert(result.outcome.result == GameResult::BlackWin);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(result.accepted_moves.size() == 1);
+        assert(result.final_position.ply() == 501);
+    }
+
+    {
+        const Position initial = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+        SequenceEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+            Move{Square{4, 9}, Square{5, 9}, PieceType::None, false},
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+            Move{Square{4, 9}, Square{5, 9}, PieceType::None, false},
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+            Move{Square{4, 9}, Square{5, 9}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+            Move{Square{4, 1}, Square{5, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 12;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+        assert(result.outcome.result == GameResult::ReplayRequired);
+        assert(result.outcome.reason == GameEndReason::Repetition);
+        assert(result.accepted_moves.size() == 12);
+    }
+
     return 0;
 }

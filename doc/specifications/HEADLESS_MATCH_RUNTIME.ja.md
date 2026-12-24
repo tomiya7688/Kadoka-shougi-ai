@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 - 関連: [英語版（補助翻訳）](HEADLESS_MATCH_RUNTIME.md)、[1手API（ENGINE_RUNTIME）](ENGINE_RUNTIME.ja.md)、[対局結果契約](GAME_OUTCOME.md)、[対局時計と時間切れ負け](MATCH_CLOCK.md)
 
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
@@ -60,11 +60,27 @@ headless のテスト/benchmark が、繰り返される不正な出力に対す
 
 不正/拒否された試行も、同じ手番の時計を消費します。遅れて届いた意味的な action が、時間切れの結果を覆すことはありません。`MatchResult::clock` は、残りの持ち時間と、計測された決定時間の合計を公開します。詳細は [対局時計と時間切れ負け（MATCH_CLOCK）](MATCH_CLOCK.md) を参照してください。
 
+## 終局の裁定順序（初期局面と着手直後）
+
+終局の裁定は、対局の初期局面と、受理された指し手の直後の局面の両方で、同じ順序で行います。
+
+```text
+1. 手番側の詰み・合法手なし（Core の adjudicate_terminal_position）
+2. 千日手（通常の四回の千日手、連続王手の千日手）
+3. JSA の 500手による自動持将棋（選択時のみ）
+4. 管理上限 max_plies（上の 1〜3 で未決着の場合にだけ適用）
+```
+
+- 最終手で詰みが成立した場合は、`max_plies` に達していても `Checkmate` になります（`PlyLimit` にはなりません）。
+- 初期局面が詰みの場合は、`max_plies = 0` や `max_engine_attempts_per_turn = 0` でも、engine を呼ばずに `Checkmate` になります。
+- 詰みと 500手規則が同時に成立した場合は、詰みを優先します。
+- 1〜3 の裁定は engine を呼びません。また、対局時計を消費しません。
+
 ## 詰みと合法手なしの扱い
 
 `run_engine_turn()` は、勝者を割り当てずに `NoLegalMoves` を報告します。
 
-その後、Headless Match Runtime は、単一局面の権威ある事実を Core の `adjudicate_terminal_position()` に問い合わせます。
+Headless Match Runtime は、初期局面と着手直後の局面で、単一局面の権威ある事実を Core の `adjudicate_terminal_position()` に問い合わせます。
 
 手番側が詰まされている場合は、次のようになります。
 
@@ -117,7 +133,7 @@ winner/loser = present
 
 ## 手数の安全ガード
 
-公式の結果に達する前に `max_plies` に到達した場合は、次のようになります。
+「終局の裁定順序」の 1〜3 で決着せず、`max_plies` に到達した場合は、次のようになります。管理上限は未決着の場合にだけ適用されます。
 
 ```text
 result = Unresolved
