@@ -20,7 +20,8 @@ double sign_test_p_value(std::uint64_t wins, std::uint64_t losses) {
     double tail = 0.0;
     // 浮動小数の誤差を抑えるため、確率を対数で足してから指数に戻す（n が大きくても桁あふれしない）
     for (std::uint64_t k = wins; k <= n; ++k) {
-        const double log_choose = std::lgamma(static_cast<double>(n) + 1.0) - std::lgamma(static_cast<double>(k) + 1.0) -
+        const double log_choose = std::lgamma(static_cast<double>(n) + 1.0) -
+                                  std::lgamma(static_cast<double>(k) + 1.0) -
                                   std::lgamma(static_cast<double>(n - k) + 1.0);
         tail += std::exp(log_choose + log_half_pow);
     }
