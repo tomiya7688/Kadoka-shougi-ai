@@ -34,11 +34,17 @@ class ModelVersionPolicyTest(unittest.TestCase):
         base.update(overrides)
         return base
 
+    # {
+    #   "責務": {"test_新規は_added_になる": "登録済みが無い時に added になることを確かめる"}
+    # }
     def test_新規は_added_になる(self) -> None:
         self.assertEqual(
             mvp.decide_model_add(None, self._manifest()), mvp.ModelAddDecision.ADDED
         )
 
+    # {
+    #   "責務": {"test_同じ内容は_exists_になり_キー順は問わない": "同じ内容が exists になり、キー順に依存しないことを確かめる"}
+    # }
     def test_同じ内容は_exists_になり_キー順は問わない(self) -> None:
         existing = self._manifest()
         incoming = dict(reversed(list(self._manifest().items())))
@@ -46,6 +52,9 @@ class ModelVersionPolicyTest(unittest.TestCase):
             mvp.decide_model_add(existing, incoming), mvp.ModelAddDecision.EXISTS
         )
 
+    # {
+    #   "責務": {"test_同じ版で内容が違えば_conflict_になる": "同じ版で内容が違う時に conflict になることを確かめる"}
+    # }
     def test_同じ版で内容が違えば_conflict_になる(self) -> None:
         existing = self._manifest()
         incoming = self._manifest(artifact_sha256="b" * 64)
@@ -53,6 +62,9 @@ class ModelVersionPolicyTest(unittest.TestCase):
             mvp.decide_model_add(existing, incoming), mvp.ModelAddDecision.CONFLICT
         )
 
+    # {
+    #   "責務": {"test_版を上げれば別の版として_added_になる": "版を上げた内容が added として扱えることを確かめる"}
+    # }
     def test_版を上げれば別の版として_added_になる(self) -> None:
         existing = self._manifest()
         incoming = self._manifest(model_version="1.0.1", artifact_sha256="b" * 64)
@@ -62,17 +74,26 @@ class ModelVersionPolicyTest(unittest.TestCase):
         )
         self.assertNotEqual(existing["model_version"], incoming["model_version"])
 
+    # {
+    #   "責務": {"test_版の形式の不正を拒否する": "不正な版の形式を ValueError で拒否することを確かめる"}
+    # }
     def test_版の形式の不正を拒否する(self) -> None:
         bad_versions = ["", "-1", ".1", "1..0", "1/0", "a" * 129, "版1", None]
         for version in bad_versions:
             with self.subTest(version=version), self.assertRaises(ValueError):
                 mvp.validate_model_version(version)  # type: ignore[arg-type]
 
+    # {
+    #   "責務": {"test_版の形式の正しい値を受け入れる": "正しい版の形式を受け入れることを確かめる"}
+    # }
     def test_版の形式の正しい値を受け入れる(self) -> None:
         for version in ["1", "1.0.0", "v2_rc-1", "a" * 128]:
             with self.subTest(version=version):
                 mvp.validate_model_version(version)
 
+    # {
+    #   "責務": {"test_登録済みと_ID_版が違う時は拒否する": "登録済みと ID・版が違う入力を拒否することを確かめる"}
+    # }
     def test_登録済みと_ID_版が違う時は拒否する(self) -> None:
         existing = self._manifest()
         with self.assertRaises(ValueError):
@@ -80,6 +101,9 @@ class ModelVersionPolicyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             mvp.decide_model_add(existing, self._manifest(model_version="2.0.0"))
 
+    # {
+    #   "責務": {"test_model_id_が空か無い時は拒否する": "model_id が空か無い入力を拒否することを確かめる"}
+    # }
     def test_model_id_が空か無い時は拒否する(self) -> None:
         with self.assertRaises(ValueError):
             mvp.decide_model_add(None, self._manifest(model_id=""))
