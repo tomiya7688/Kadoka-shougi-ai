@@ -71,6 +71,72 @@ struct SandboxLaunchConfig {
 /*
 {
   "責務": {
+    "LaunchConfigIssueCode": "起動設定の形式の問題の種類を表す"
+  },
+  "処理": [
+    "empty_executable は実行ファイルが空",
+    "nul_character は文字列にNUL文字が含まれる（OSへ渡すとき文字列が切れるため）",
+    "empty_environment_name は環境変数名が空",
+    "environment_name_has_equals は環境変数名に '=' が含まれる",
+    "duplicate_environment_name は環境変数名が重複する"
+  ]
+}
+*/
+enum class LaunchConfigIssueCode {
+    empty_executable,
+    nul_character,
+    empty_environment_name,
+    environment_name_has_equals,
+    duplicate_environment_name,
+};
+
+/*
+{
+  "責務": {
+    "LaunchConfigIssue": "起動設定の形式の問題1件を、場所と理由つきで保持する"
+  },
+  "フィールド": {
+    "code": "問題の種類",
+    "path": "問題のある場所（例: $.environment[1].name）",
+    "message": "人が読むための日本語の理由"
+  }
+}
+*/
+struct LaunchConfigIssue {
+    LaunchConfigIssueCode code{LaunchConfigIssueCode::empty_executable};
+    std::string path{};
+    std::string message{};
+
+    friend bool operator==(const LaunchConfigIssue&, const LaunchConfigIssue&) = default;
+};
+
+/*
+{
+  "責務": {
+    "validate_launch_config": "起動設定の形式を検査し、問題の一覧を返す（起動はしない）"
+  },
+  "処理": [
+    "実行ファイルが空なら問題にする",
+    "実行ファイル・引数・作業ディレクトリ・環境変数の名前と値にNUL文字があれば問題にする",
+    "環境変数名の空・'='の混入・重複を問題にする",
+    "作業ディレクトリが空の場合は既定（runner または backend が決める）として扱い、検査しない"
+  ],
+  "引数": {
+    "launch": "検査する起動設定"
+  },
+  "戻り値": {
+    "issues": "見つかった問題の一覧。空なら形式は正しい"
+  },
+  "副作用": {
+    "内部状態": "なし。プロセスは起動しない"
+  }
+}
+*/
+[[nodiscard]] std::vector<LaunchConfigIssue> validate_launch_config(const SandboxLaunchConfig& launch);
+
+/*
+{
+  "責務": {
     "SandboxPrepareStatus": "起動前の判定結果（受理・未隔離での受理・拒否）を表す"
   },
   "処理": [
@@ -196,7 +262,7 @@ class SandboxBackend {
         "prepare": "ポリシーと起動設定を検査し、起動してよいかを判定する"
       },
       "処理": [
-        "起動設定の実行ファイルが空なら拒否する",
+        "validate_launch_config で起動設定の形式に問題があれば拒否する（実行ファイルが空を含む）",
         "ポリシーの要求項目を required_enforcement で求める",
         "capabilities の報告に無い要求項目を未対応として集める",
         "未対応が無ければ accepted、あれば allows_unenforced_policy の許可に応じて判定する"
