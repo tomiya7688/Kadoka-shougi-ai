@@ -142,11 +142,22 @@
 - 退行判定（`judge_population_gate`）: 学習前後で、両方とも `min_games` 以上の相手層について勝率の低下を求めます。低下が `max_drop` を超える相手層があれば reject、局数不足があれば undetermined、それ以外は pass です。採用の改善判定とは別の拒否権として使います。
 - 初期値（#304 提案値）: `min_games` と `max_drop` は既存の判定規模に合わせた提案値です。実測後に見直します。
 
+## 段階4追補: 固定条件の benchmark 集計（純粋ロジック）
+
+- 承認: 未承認（本作業で提案。最少局数 `min_games` の値は #304 の実測後に主担当が見直します）
+- 実装: `tools/league_learning/benchmark_matrix.py` の `build_benchmark`。試験は `tests/league_learning/benchmark_matrix_test.py`（`python3 -I` で実行）。
+- 範囲: 対局を起動しない集計関数です。対局結果（候補・相手層・局数・勝ち数・固定条件）を入力に、matchup matrix と最悪相手層の勝率を作ります。
+- 固定条件: 全件の `condition`（予算・seed・版など）が一致しないと拒否します。条件の違う結果を同じ表に並べないためです。
+- matrix: 候補ごと・相手層ごとの局数、勝ち数、勝率（有理数）。
+- robustness: 候補ごとに、局数が `min_games` 以上の相手層の中で最も低い勝率を `worst_rate` とします。判定できる相手層が無ければ None にします。局数不足の相手層と、組が無い相手層を一覧に出します。
+- 注意: `worst_rate` は robustness の指標であり、厳密な exploitability とは呼びません（#304）。
+- 未実装: 対局の実行（固定 compute 条件での実際の対局の起動）と、結果の保存は段階4の残りで扱います。
+
 ## 未完了（段階4以降）
 
 - 連続王手・入玉宣言・手数上限の評価の分け方（段階4の据え置き分）。
 - 千日手・連続王手の判定を探索の中で使う統合（段階2は #217 の互換アダプタで受けるだけで、履歴は使わない）。
-- 固定条件の対局ベンチマークの実行。同一 compute 条件、matchup matrix（相手層別の退行 gate の判定関数は段階4追補で作成済み）。
+- 固定条件の対局ベンチマークの実行（同一 compute 条件での対局の起動）。matchup matrix と最悪相手層の集計、相手層別の退行 gate の判定関数は段階4追補で作成済み。
 - 強さの候補10項目の A/B による採否（順序は段階4で決める）。
 - periodic checkpoint の保持（retention）と、モデル重みの checkpoint 接続。
 - 採用条件の既存制約一覧と、exploitability 系指標の定義（厳密な exploitability とは呼ばない）。
