@@ -267,7 +267,38 @@ void test_sample_transform() {
 /*
 {
   "責務": {
-    "test_random_games": "ランダムに進めた局面で、各成立変換が合法手を1対1に写し、出力の整合誤差が0になり、ずれた出力では正になることを確かめる"
+    "test_augment_sample_set": "データ拡張の集合が成立する変換の数だけあり、先頭は恒等、各写しの指し手が写し後の局面で合法であることを確かめる"
+  },
+  "処理": [
+    "1: 初期局面の 7g7f で augment_sample_set を呼ぶ",
+    "2: 件数が4であることと、先頭の写しが元の局面と指し手に一致することを確かめる",
+    "3: 各写しの指し手が写し後の局面で合法であることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "不一致なら std::runtime_error"
+  ]
+}
+*/
+void test_augment_sample_set() {
+    const Position start = Position::startpos();
+    const auto move = kadoka::shogi::move_from_usi(start, "7g7f");
+    require(move.has_value(), "7g7f must be legal in the initial position");
+    const std::vector<SymmetrySample> samples = augment_sample_set(start, *move);
+    require(samples.size() == 4, "augmentation set must have one sample per valid shogi symmetry");
+    require(kadoka::shogi::move_to_usi(samples[0].move) == "7g7f", "first augmented sample must be the identity");
+    for (const SymmetrySample& sample : samples) {
+        require(kadoka::shogi::move_from_usi(sample.position, kadoka::shogi::move_to_usi(sample.move)).has_value(),
+                "every augmented move must be legal in its augmented position");
+    }
+}
+
+/*
+{
+  "責務": {
+    "test_random_games":"ランダムに進めた局面で、各成立変換が合法手を1対1に写し、出力の整合誤差が0になり、ずれた出力では正になることを確かめる"
   },
   "処理": [
     "1: 固定の線形合同法で、各局面から合法手を1つ選んで進める",
@@ -358,6 +389,7 @@ int main() {
         test_position_transforms();
         test_rejections();
         test_sample_transform();
+        test_augment_sample_set();
         test_random_games();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_symmetry_test failed: " << error.what() << '\n';

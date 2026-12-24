@@ -392,4 +392,30 @@ struct SymmetrySample {
 [[nodiscard]] SymmetrySample transform_sample(const shogi::Position& position, const shogi::Move& move,
                                               BoardSymmetry symmetry);
 
+/*
+{
+  "責務": {
+    "augment_sample_set": "1つの局面と指し手の組から、将棋で成立する全変換による写しを作る（恒等を含む、データ拡張の集合）"
+  },
+  "処理": [
+    "1: valid_shogi_symmetries の順に、各変換で transform_sample を呼ぶ",
+    "2: 得られた写しを順に並べて返す"
+  ],
+  "引数": {
+    "position": "元の局面",
+    "move": "元の局面の合法手"
+  },
+  "戻り値": [
+    "成立する変換の数だけの写し（符号順、先頭は恒等）"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "非合法手は std::invalid_argument"
+  ]
+}
+*/
+[[nodiscard]] std::vector<SymmetrySample> augment_sample_set(const shogi::Position& position, const shogi::Move& move);
+
 } /* namespace kadoka::symmetry */
