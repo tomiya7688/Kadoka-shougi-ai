@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace kadoka::search_decision {
 
@@ -101,6 +102,27 @@ FeatureVector feature_vector(const CandidateFeatures& features);
 const char* action_name(SearchAction action);
 
 /* {
+  "責務": "[TrainingSample: 学習データ1件（候補手の特徴と、その枝に与えるべき正解の行動）を保持する]",
+  "フィールド": "[features: 候補手の特徴] [target: 正解の行動（固定規則で禁止される行動は指定できない）]",
+  "補足": "[正解の行動を結果（Refuted・Confirmed）からどう決めるかは未定（仕様不足・Issue #255）。本構造体は呼び出し側が決めた正解を受け取るだけ]"
+} */
+struct TrainingSample {
+    CandidateFeatures features;
+    SearchAction target = SearchAction::Normal;
+};
+
+/* {
+  "責務": "[TrainingOptions: 重みの学習（全件のソフトマックス回帰）の反復回数・学習率・L2 正則化の係数を保持する]",
+  "フィールド": "[epochs: 反復回数（1以上、既定200）] [learning_rate: 1回の更新量（0より大きく1以下、既定0.1）] [l2: 重みの二乗に掛ける正則化の係数（0以上、既定0.001）]",
+  "補足": "[全件を使う決定的な勾配法のため、同じ入力からは必ず同じ重みになる（乱数を使わない）]"
+} */
+struct TrainingOptions {
+    int epochs = 200;
+    double learning_rate = 0.1;
+    double l2 = 0.001;
+};
+
+/* {
   "責務": "[SearchDecisionPolicy: 候補手の特徴から確率的に行動を決め、結果に応じて重みを調整する線形の方策を提供する]",
   "処理": "[1: 行動ごとの線形スコアを求める] [2: 行動を禁止する規則（王手・捕獲・成り・打ち、剪定の無効）を適用する] [3: softmax で確率にする] [4: 最も確率の高い行動の確率が下限未満なら通常に戻す] [5: 結果を record_outcome で重みに反映する]",
   "フィールド": "[config_: 方策の設定] [weights_: 行動ごとの重み（初期値は学習前の既定値）] [prune_refutations_: 剪定が誤りだった回数]",
@@ -117,6 +139,14 @@ class SearchDecisionPolicy {
       "エラー": "[設定が範囲外なら invalid_argument]"
     } */
     explicit SearchDecisionPolicy(PolicyConfig config = {});
+
+    /* {
+      "責務": "[SearchDecisionPolicy: 設定を検査し、学習済みの重みで方策を作る]",
+      "引数": "[config: 方策の設定] [weights: 行動（Extend・Normal・Reduce・Prune の順）ごとの特徴の重み（有限値で、絶対値が weight_limit 以下）]",
+      "副作用": "[なし]",
+      "エラー": "[設定が範囲外、または重みが有限でない・上限を超えるなら invalid_argument]"
+    } */
+    SearchDecisionPolicy(PolicyConfig config, const std::array<FeatureVector, kActionCount>& weights);
 
     /* {
       "責務": "[decide: 候補手の特徴から採用する行動と確率を求める]",
@@ -159,5 +189,17 @@ class SearchDecisionPolicy {
     std::array<FeatureVector, kActionCount> weights_{};
     int prune_refutations_ = 0;
 };
+
+/* {
+  "責務": "[fit_weights: 学習データから、方策の行動ごとの重みを決定的な勾配法で求める]",
+  "処理": "[1: 学習データと設定・反復の条件を検査する] [2: 学習前の既定の重みから始める] [3: 各データで、固定規則で許される行動の中のソフトマックスを求める] [4: 正解との差の勾配に L2 正則化を足して重みを更新する] [5: 重みを weight_limit の範囲に収める]",
+  "引数": "[samples: 学習データ（空でないこと）] [config: 方策の設定（prune_enabled と weight_limit を使う）] [options: 反復の条件]",
+  "戻り値": "[weights: 学習後の行動ごとの特徴の重み]",
+  "副作用": "[なし]",
+  "エラー": "[学習データが空、特徴が範囲外、正解が固定規則で禁止される行動、設定や反復の条件が範囲外なら invalid_argument]",
+  "補足": "[正解の決め方（結果の集計）は本関数の外で決める。学習率は更新量の倍率で、方策の学習率（config.learning_rate）とは別]"
+} */
+std::array<FeatureVector, kActionCount> fit_weights(const std::vector<TrainingSample>& samples,
+                                                    const PolicyConfig& config, const TrainingOptions& options);
 
 } /* namespace kadoka::search_decision */

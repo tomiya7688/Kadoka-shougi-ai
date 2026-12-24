@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 namespace kadoka::search_decision {
 
@@ -155,6 +156,24 @@ SearchDecisionPolicy::SearchDecisionPolicy(PolicyConfig config) : config_(config
 }
 
 /* {
+  "責務": "[SearchDecisionPolicy: 設定を検査し、学習済みの重みで方策を作る]",
+  "処理": "[1: 設定を検査する] [2: 重みが有限で、絶対値が weight_limit 以下かを調べる] [3: 重みを保持する]",
+  "引数": "[config: 方策の設定] [weights: 行動ごとの特徴の重み]",
+  "副作用": "[なし]",
+  "エラー": "[設定が範囲外、または重みが有限でない・上限を超えるなら invalid_argument]"
+} */
+SearchDecisionPolicy::SearchDecisionPolicy(PolicyConfig config, const std::array<FeatureVector, kActionCount>& weights)
+    : config_(config), weights_(weights) {
+    validate_config(config_);
+    for (const FeatureVector& row : weights_) {
+        for (const double w : row) {
+            if (!std::isfinite(w) || std::abs(w) > config_.weight_limit)
+                throw std::invalid_argument("重みは有限で、絶対値が weight_limit 以下である必要があります");
+        }
+    }
+}
+
+/* {
   "責務": "[decide: 候補手の特徴から採用する行動と確率を求める]",
   "処理": "[1: 特徴を検査し、線形スコアを求める] [2: 固定規則で禁止される行動を除く（通常は除かない）] [3: 最大値を引いてから softmax で確率にする] [4: 最も確率の高い行動の確率が下限未満なら通常に戻す]",
   "引数": "[features: 候補手の特徴]",
@@ -255,6 +274,101 @@ const std::array<FeatureVector, kActionCount>& SearchDecisionPolicy::weights() c
 } */
 int SearchDecisionPolicy::prune_refutations() const noexcept {
     return prune_refutations_;
+}
+
+/* {
+  "責務": "[fit_weights: 学習データから、方策の行動ごとの重みを決定的な勾配法で求める]",
+  "処理": "[1: 条件を検査し、各データの特徴・禁止される行動・正解を前計算する] [2: 学習前の既定の重みから始める] [3: 各データで、許される行動のソフトマックスと正解との差の勾配を足す] [4: 平均の勾配と L2 正則化で重みを更新し、weight_limit の範囲に収める] [5: 一度も許されなかった行動の重みは既定値のまま残す]",
+  "引数": "[samples: 学習データ] [config: 方策の設定] [options: 反復の条件]",
+  "戻り値": "[weights: 学習後の行動ごとの特徴の重み]",
+  "副作用": "[なし]",
+  "エラー": "[学習データが空、特徴が範囲外、正解が禁止される行動、設定や反復の条件が範囲外なら invalid_argument]"
+} */
+std::array<FeatureVector, kActionCount> fit_weights(const std::vector<TrainingSample>& samples,
+                                                    const PolicyConfig& config, const TrainingOptions& options) {
+    validate_config(config);
+    if (samples.empty())
+        throw std::invalid_argument("学習データが空です");
+    if (options.epochs < 1)
+        throw std::invalid_argument("epochs は1以上である必要があります");
+    if (!(options.learning_rate > 0.0 && options.learning_rate <= kMaxRate))
+        throw std::invalid_argument("学習率は0より大きく1以下である必要があります");
+    if (!(options.l2 >= 0.0))
+        throw std::invalid_argument("l2 は0以上である必要があります");
+
+    /* 各データの特徴・許される行動・正解の番号。剪定の誤りは学習前なので0として扱う。 */
+    struct Row {
+        FeatureVector x{};
+        std::array<bool, kActionCount> allowed{};
+        std::size_t target = 0;
+    };
+    std::vector<Row> rows;
+    rows.reserve(samples.size());
+    std::array<bool, kActionCount> ever_allowed{};
+    for (const TrainingSample& sample : samples) {
+        Row row;
+        row.x = feature_vector(sample.features);
+        for (std::size_t a = 0; a < kActionCount; ++a) {
+            row.allowed[a] = !is_forbidden(static_cast<SearchAction>(a), sample.features, config, 0);
+            ever_allowed[a] = ever_allowed[a] || row.allowed[a];
+        }
+        row.target = static_cast<std::size_t>(sample.target);
+        if (row.target >= kActionCount)
+            throw std::invalid_argument("正解の行動の値が範囲外です");
+        if (!row.allowed[row.target])
+            throw std::invalid_argument("正解の行動が固定規則で禁止されています");
+        rows.push_back(row);
+    }
+
+    /* 学習前の既定の重みから始める（決定的にするため乱数は使わない）。既定値が上限を超えるなら上限に収める。 */
+    std::array<FeatureVector, kActionCount> weights{};
+    for (std::size_t a = 0; a < kActionCount; ++a) {
+        for (std::size_t i = 0; i < kFeatureCount; ++i)
+            weights[a][i] = clamp_weight(kDefaultWeights[a][i], config.weight_limit);
+    }
+    const double inv_n = 1.0 / static_cast<double>(rows.size());
+    for (int epoch = 0; epoch < options.epochs; ++epoch) {
+        std::array<FeatureVector, kActionCount> grad{};
+        for (const Row& row : rows) {
+            /* 許される行動だけで softmax を求める（禁止された行動の勾配は0）。 */
+            std::array<double, kActionCount> logits{};
+            double max_logit = -std::numeric_limits<double>::infinity();
+            for (std::size_t a = 0; a < kActionCount; ++a) {
+                if (!row.allowed[a])
+                    continue;
+                double score = 0.0;
+                for (std::size_t i = 0; i < kFeatureCount; ++i)
+                    score += weights[a][i] * row.x[i];
+                logits[a] = score;
+                max_logit = std::max(max_logit, score);
+            }
+            std::array<double, kActionCount> p{};
+            double sum = 0.0;
+            for (std::size_t a = 0; a < kActionCount; ++a) {
+                if (!row.allowed[a])
+                    continue;
+                p[a] = std::exp(logits[a] - max_logit);
+                sum += p[a];
+            }
+            for (std::size_t a = 0; a < kActionCount; ++a) {
+                if (!row.allowed[a])
+                    continue;
+                /* 交差エントロピーの勾配は（確率 - 正解なら1、そうでなければ0）× 特徴。 */
+                const double diff = p[a] / sum - (a == row.target ? 1.0 : 0.0);
+                for (std::size_t i = 0; i < kFeatureCount; ++i)
+                    grad[a][i] += diff * row.x[i];
+            }
+        }
+        for (std::size_t a = 0; a < kActionCount; ++a) {
+            if (!ever_allowed[a])
+                continue;
+            for (std::size_t i = 0; i < kFeatureCount; ++i) {
+                const double g = grad[a][i] * inv_n + options.l2 * weights[a][i];
+                weights[a][i] = clamp_weight(weights[a][i] - options.learning_rate * g, config.weight_limit);
+            }
+        }
+    }
+    return weights;
 }
 
 } /* namespace kadoka::search_decision */

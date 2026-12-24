@@ -1,9 +1,11 @@
 #include "kadoka/search_decision/search_decision_policy.hpp"
 
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -263,6 +265,138 @@ void test_invalid_configuration() {
     require(threw, "範囲外の行動が例外にならない");
 }
 
+/* {
+  "責務": "[throws_invalid: 関数が invalid_argument を送出するかを調べる]",
+  "処理": "[1: 関数を呼び、invalid_argument が出たら真を返す]",
+  "引数": "[action: 呼び出す処理]",
+  "戻り値": "[threw: invalid_argument が出たら真]",
+  "副作用": "[処理の副作用をそのまま起こす]",
+  "エラー": "[invalid_argument 以外の例外は呼び出し元へ送出する]"
+} */
+template <typename Action> bool throws_invalid(Action action) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+/* {
+  "責務": "[training_samples: 学習データを作る。後ろで浅い静かな手は削減、早い静かな手は通常を正解とする]",
+  "処理": "[1: 早い静かな手（通常）を複数件作る] [2: 後ろで浅い静かな手（削減）を複数件作る] [3: 2つを連結する]",
+  "引数": "[なし]",
+  "戻り値": "[samples: 学習データ]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+std::vector<kadoka::search_decision::TrainingSample> training_samples() {
+    using kadoka::search_decision::TrainingSample;
+    std::vector<TrainingSample> samples;
+    for (int i = 0; i < 4; ++i) {
+        samples.push_back(TrainingSample{quiet(i, 3), SearchAction::Normal});
+        samples.push_back(TrainingSample{quiet(30 + i, 1), SearchAction::Reduce});
+    }
+    return samples;
+}
+
+/* {
+  "責務": "[test_fit_weights: 学習データから求めた重みが正解の傾向を再現し、決定的で、上限内に収まることを確認する]",
+  "処理": "[1: 学習データから重みを求める] [2: 同じ入力から同じ重みになることを確認する] [3: 重みが上限内か確認する] [4: 後ろで浅い手の削減の確率が通常より高く、早い手は通常が高いことを確認する]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[期待と違えば runtime_error]"
+} */
+void test_fit_weights() {
+    using kadoka::search_decision::fit_weights;
+    using kadoka::search_decision::TrainingOptions;
+    const PolicyConfig config{};
+    TrainingOptions options;
+    options.epochs = 400;
+    options.learning_rate = 0.5;
+    const auto samples = training_samples();
+
+    const auto first = fit_weights(samples, config, options);
+    const auto second = fit_weights(samples, config, options);
+    require(first == second, "同じ入力から同じ重みにならない");
+    for (const auto& row : first) {
+        for (const double w : row)
+            require(std::abs(w) <= config.weight_limit, "学習後の重みが上限を超えている");
+    }
+
+    const SearchDecisionPolicy policy(config, first);
+    const auto late = policy.decide(quiet(30, 1));
+    const auto early = policy.decide(quiet(0, 3));
+    const auto reduce = static_cast<std::size_t>(SearchAction::Reduce);
+    const auto normal = static_cast<std::size_t>(SearchAction::Normal);
+    require(late.probabilities[reduce] > late.probabilities[normal], "後ろで浅い手の削減が通常より高くない");
+    require(early.probabilities[normal] > early.probabilities[reduce], "早い手の通常が削減より高くない");
+}
+
+/* {
+  "責務": "[test_fit_weights_rejects_invalid: 学習データと条件の不正を例外にすることを確認する]",
+  "処理": "[1: 空の学習データ・反復0・学習率0・負の正則化・範囲外の正解を拒否する] [2: 固定規則で禁止される正解（捕獲の削減）を拒否する]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[期待と違えば runtime_error]"
+} */
+void test_fit_weights_rejects_invalid() {
+    using kadoka::search_decision::fit_weights;
+    using kadoka::search_decision::TrainingOptions;
+    using kadoka::search_decision::TrainingSample;
+    const PolicyConfig config{};
+    const auto samples = training_samples();
+    require(throws_invalid([&] { fit_weights({}, config, TrainingOptions{}); }), "空の学習データが拒否されない");
+
+    TrainingOptions no_epochs;
+    no_epochs.epochs = 0;
+    require(throws_invalid([&] { fit_weights(samples, config, no_epochs); }), "反復0が拒否されない");
+
+    TrainingOptions no_rate;
+    no_rate.learning_rate = 0.0;
+    require(throws_invalid([&] { fit_weights(samples, config, no_rate); }), "学習率0が拒否されない");
+
+    TrainingOptions negative_l2;
+    negative_l2.l2 = -1.0;
+    require(throws_invalid([&] { fit_weights(samples, config, negative_l2); }), "負の正則化が拒否されない");
+
+    const std::vector<TrainingSample> out_of_range{TrainingSample{quiet(0, 3), static_cast<SearchAction>(9)}};
+    require(throws_invalid([&] { fit_weights(out_of_range, config, TrainingOptions{}); }),
+            "範囲外の正解が拒否されない");
+
+    CandidateFeatures capture = quiet(30, 1);
+    capture.is_capture = true;
+    const std::vector<TrainingSample> forbidden{TrainingSample{capture, SearchAction::Reduce}};
+    require(throws_invalid([&] { fit_weights(forbidden, config, TrainingOptions{}); }),
+            "固定規則で禁止される正解（捕獲の削減）が拒否されない");
+}
+
+/* {
+  "責務": "[test_weight_constructor: 学習済みの重みを受け取る構築の検査を確認する]",
+  "処理": "[1: 有限でない重みと上限を超える重みを拒否する] [2: 上限内の重みは受け入れる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[期待と違えば runtime_error]"
+} */
+void test_weight_constructor() {
+    using kadoka::search_decision::FeatureVector;
+    using kadoka::search_decision::kActionCount;
+    const PolicyConfig config{};
+    std::array<FeatureVector, kActionCount> weights{};
+    require(!throws_invalid([&] { SearchDecisionPolicy(config, weights); }), "零の重みが拒否された");
+
+    auto nan_weights = weights;
+    nan_weights[1][0] = std::nan("");
+    require(throws_invalid([&] { SearchDecisionPolicy(config, nan_weights); }), "NaN の重みが拒否されない");
+
+    auto large_weights = weights;
+    large_weights[2][5] = config.weight_limit + 1.0;
+    require(throws_invalid([&] { SearchDecisionPolicy(config, large_weights); }), "上限を超える重みが拒否されない");
+}
+
 } /* namespace */
 
 /* {
@@ -282,6 +416,9 @@ int main() {
         test_refutation_adjusts_weights();
         test_confirmation_and_prune_limit();
         test_invalid_configuration();
+        test_fit_weights();
+        test_fit_weights_rejects_invalid();
+        test_weight_constructor();
     } catch (const std::exception& error) {
         std::cerr << "search_decision_policy_test failed: " << error.what() << '\n';
         return 1;
