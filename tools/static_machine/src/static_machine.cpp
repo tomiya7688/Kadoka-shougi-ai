@@ -174,4 +174,44 @@ std::size_t count_low_delta_moves(const BoardFeatures& before, std::span<const S
     return count;
 }
 
+/*
+{
+  "責務": { "expected_total_delta": "SelfDelta + gamma * ExpectedOpponentReplyDelta を求める" },
+  "引数": { "delta": "自分と相手応手の変化量", "gamma": "相手応手の重み" },
+  "戻り値": { "total": "合計値" },
+  "エラー": { "std::invalid_argument": "gamma または変化量が不正なとき" }
+}
+*/
+double expected_total_delta(const OpponentInducedDelta& delta, const double gamma) {
+    require_non_negative_finite(gamma, "gamma must be finite and non-negative");
+    require_non_negative_finite(delta.self_delta, "self_delta must be finite and non-negative");
+    require_non_negative_finite(delta.opponent_reply_delta, "opponent_reply_delta must be finite and non-negative");
+    return delta.self_delta + gamma * delta.opponent_reply_delta;
+}
+
+/*
+{
+  "責務": { "tag_transition": "StaticFootprint を low・middle・high の区分へ写す" },
+  "引数": {
+    "footprint": "1手の StaticFootprint",
+    "low_threshold": "低遷移の上限",
+    "high_threshold": "高遷移の下限"
+  },
+  "戻り値": { "tag": "区分" },
+  "エラー": { "std::invalid_argument": "閾値の順序または値が不正なとき" }
+}
+*/
+TransitionTag tag_transition(const double footprint, const double low_threshold, const double high_threshold) {
+    require_non_negative_finite(footprint, "footprint must be finite and non-negative");
+    require_non_negative_finite(low_threshold, "low_threshold must be finite and non-negative");
+    require_non_negative_finite(high_threshold, "high_threshold must be finite and non-negative");
+    if (low_threshold > high_threshold)
+        throw std::invalid_argument("low_threshold must not exceed high_threshold");
+    if (footprint <= low_threshold)
+        return TransitionTag::low;
+    if (footprint > high_threshold)
+        return TransitionTag::high;
+    return TransitionTag::middle;
+}
+
 } // namespace kadoka::static_machine

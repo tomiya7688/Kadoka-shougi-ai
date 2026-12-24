@@ -356,6 +356,35 @@ void test_count_low_delta_moves() {
     expect_throws([&] { (void)count_low_delta_moves(before, candidates, -0.1); }, "negative threshold must throw");
 }
 
+/*
+{
+  "責務": { "test_opponent_delta_and_transition_tags": "相手応手を含む合計変化量と低遷移タグの境界・不正入力を検証する" },
+  "副作用": "なし"
+}
+*/
+void test_opponent_delta_and_transition_tags() {
+    using kadoka::static_machine::expected_total_delta;
+    using kadoka::static_machine::OpponentInducedDelta;
+    using kadoka::static_machine::tag_transition;
+    using kadoka::static_machine::TransitionTag;
+
+    const OpponentInducedDelta delta{1.0, 2.0};
+    require(expected_total_delta(delta, 0.5) == 2.0, "total must be self + gamma * reply");
+    require(expected_total_delta(delta, 0.0) == 1.0, "gamma 0 must ignore the reply delta");
+    expect_throws([&] { (void)expected_total_delta(delta, -0.1); }, "negative gamma must throw");
+    expect_throws(
+        [&] { (void)expected_total_delta(OpponentInducedDelta{std::numeric_limits<double>::quiet_NaN(), 0.0}, 1.0); },
+        "NaN self delta must throw");
+
+    require(tag_transition(0.5, 1.0, 3.0) == TransitionTag::low, "below low threshold must be low");
+    require(tag_transition(1.0, 1.0, 3.0) == TransitionTag::low, "low threshold itself must be low");
+    require(tag_transition(2.0, 1.0, 3.0) == TransitionTag::middle, "between thresholds must be middle");
+    require(tag_transition(3.0, 1.0, 3.0) == TransitionTag::middle, "high threshold itself must be middle");
+    require(tag_transition(3.5, 1.0, 3.0) == TransitionTag::high, "above high threshold must be high");
+    expect_throws([&] { (void)tag_transition(0.5, 3.0, 1.0); }, "low threshold above high threshold must throw");
+    expect_throws([&] { (void)tag_transition(-1.0, 1.0, 3.0); }, "negative footprint must throw");
+}
+
 } // namespace
 
 int main() {
@@ -371,10 +400,11 @@ int main() {
         test_reference_names_are_unique();
         test_strength_guard_limits_argmin();
         test_count_low_delta_moves();
+        test_opponent_delta_and_transition_tags();
     } catch (const std::exception& error) {
         std::cerr << "static_machine_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "static_machine_test passed: 11 cases\n";
+    std::cout << "static_machine_test passed: 12 cases\n";
     return 0;
 }

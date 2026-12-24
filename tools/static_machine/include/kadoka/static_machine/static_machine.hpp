@@ -292,6 +292,60 @@ select_strength_guarded_static_move(const BoardFeatures& before, std::span<const
 
 /*
 {
+  "責務": { "OpponentInducedDelta": "自分の着手による変化量と、相手の応手による変化量を分けて保持する（opponent-induced delta）" },
+  "フィールド": {
+    "self_delta": "自分の着手の StaticFootprint（0以上の有限値）",
+    "opponent_reply_delta": "相手の応手による変化量の集計値（0以上の有限値。集計方法は呼び出し側の責務で、仕様不足のため本型では定義しない）"
+  },
+  "副作用": "なし"
+}
+*/
+struct OpponentInducedDelta {
+    double self_delta = 0.0;
+    double opponent_reply_delta = 0.0;
+};
+
+/*
+{
+  "責務": { "expected_total_delta": "自分の変化量と、重み付きの相手応手の変化量を足し合わせ、ExpectedTotalDelta = SelfDelta + gamma * ExpectedOpponentReplyDelta を求める" },
+  "処理": ["gamma・各変化量が 0以上の有限値かを検査する", "self_delta + gamma * opponent_reply_delta を返す"],
+  "引数": {
+    "delta": "自分の変化量と相手応手の変化量",
+    "gamma": "相手応手の変化量の重み（0以上。既定値は持たない。実測後に定義する。実測の Issue: #360）"
+  },
+  "戻り値": { "total": "ExpectedTotalDelta" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "gamma または変化量が不正なとき" }
+}
+*/
+[[nodiscard]] double expected_total_delta(const OpponentInducedDelta& delta, double gamma);
+
+/*
+{
+  "責務": { "TransitionTag": "1手の StaticFootprint を低遷移・中間・高遷移の3区分に分けた、データセット用のタグを表す" },
+  "補足": ["区分の閾値は呼び出し側が指定する（既定値は持たない。閾値の実測後に定義。実測の Issue: #360）"]
+}
+*/
+enum class TransitionTag { low, middle, high };
+
+/*
+{
+  "責務": { "tag_transition": "StaticFootprint を low_threshold 以下なら low、high_threshold 超なら high、それ以外は middle と判定する" },
+  "処理": ["閾値が 0以上の有限値で low_threshold <= high_threshold かを検査する", "footprint と各閾値を比べて区分を返す"],
+  "引数": {
+    "footprint": "1手の StaticFootprint（0以上の有限値）",
+    "low_threshold": "低遷移の上限（0以上。既定値は持たない。実測の Issue: #360）",
+    "high_threshold": "高遷移の下限（low_threshold 以上。既定値は持たない。実測の Issue: #360）"
+  },
+  "戻り値": { "tag": "低遷移・中間・高遷移の区分" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "閾値の順序または値・変化量が不正なとき" }
+}
+*/
+[[nodiscard]] TransitionTag tag_transition(double footprint, double low_threshold, double high_threshold);
+
+/*
+{
   "責務": { "kPureName": "公式Pure（強さガードなし）の識別名を保持する。Dynamic 側の kPureName と対になる名前" },
   "補足": ["対応する Engine は Core 接続の後続単位（依存: Core の Engine・合法手）"]
 }

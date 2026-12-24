@@ -2,7 +2,7 @@
 
 - 目的: 着手前後の盤面変化量を最小化する手を選ぶ単位と、その累積・強制変化量・識別名を定義する。
 - 状態: 実装中（Core 非依存の単位のみ。残りは後続単位で、依存先を各項目に明記）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連: [Issue #360 スタティックマシン](../ai_catalog/ISSUES_428-357.md)、ダイナミックマシン v1（#359、BoardDelta の正本。origin/main の doc/ai/tree/DYNAMIC_MACHINE_V1.md。本ブランチの基点には未収録）、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
 - 範囲: 特徴量の変化量（StaticFootprint）の算出、argmin 選択、累積変化量（CumulativeFootprint）、強制変化量（ForcedChange）、Pure/Reference の識別名。
 - 対象外（未実装、依存を明記）: 下の「後続単位」を参照。
@@ -24,11 +24,15 @@ select_strength_guarded_static_move(before, evaluated, epsilon, weights)
   -> 評価値が 最良値 - epsilon 以上の候補に絞ってから argmin（strength-guard variant）
 count_low_delta_moves(before, candidates, threshold, weights)
   -> StaticFootprint が閾値以下の合法手数（StillnessBasin の特徴量の1つ）
+tag_transition(footprint, low_threshold, high_threshold)
+  -> low / middle / high の遷移タグ（low-transition dataset tags の判定部）
+expected_total_delta(OpponentInducedDelta, gamma)
+  -> SelfDelta + gamma * OpponentReplyDelta（相手応手の変化量は呼び出し側が集計して渡す）
 CumulativeFootprint::add(footprint)         対局全体の Σ StaticFootprint と手数
 ```
 
 - 実装: `tools/static_machine/include/kadoka/static_machine/static_machine.hpp` と `tools/static_machine/src/static_machine.cpp`
-- 検証: `tests/static_machine_test.cpp`（CMakeのターゲット `kadoka_static_machine_test`、11件）
+- 検証: `tests/static_machine_test.cpp`（CMakeのターゲット `kadoka_static_machine_test`、12件）
 - 依存: 標準ライブラリのみ。Core には依存しない。
 
 ## BoardDelta の契約（現状と #359 との関係）
@@ -78,6 +82,8 @@ CumulativeFootprint::add(footprint)         対局全体の Σ StaticFootprint �
 - 不正入力が拒否されること。
 - 累積変化量が手ごとの合計と手数になり、不正な値で状態が変わらないこと。
 - 強制変化量が候補の最小 StaticFootprint と一致し、候補が空なら `nullopt` になること。
+- 相手応手を含む合計変化量が `self + gamma * reply` になり、gamma 0 で自分の変化量だけになること。不正な gamma・変化量が拒否されること。
+- 遷移タグの境界（low 閾値・high 閾値の値そのもの）と、閾値の順序・不正値が拒否されること。
 - Pure/Reference の識別名が6件あり、公式Pureを含み、重複しないこと。
 
 ## 後続単位（未実装）
@@ -88,14 +94,14 @@ Issue #360 の完了条件のうち、次は本単位の対象外で、依存先
 - [x] CumulativeFootprint（本単位で実装）
 - [x] ForcedChange（本単位で実装）
 - [ ] StillnessBasin（部分実装: 低変化量の合法手数 `count_low_delta_moves` のみ。閾値は呼び出し側が指定し、既定値は実測後に定義する（実測の Issue: #360）。局面グラフ・循環の特徴は未実装。依存: Core の局面グラフ）
-- [ ] opponent-induced delta（未実装。依存: Core の相手手生成と、相手手の変化量の定義）
+- [ ] opponent-induced delta（合計式の純粋関数 `expected_total_delta` のみ実装。相手応手の変化量の集計方法は仕様不足で未定義。gamma は既定値を持たず実測後に定義（実測の Issue: #360）。依存: Core の相手手生成）
 - [ ] reversibility telemetry（未実装。依存: Core の局面の取り消し）
 - [ ] Anti-Static benchmark（未実装。依存: 対局評価の基盤と対戦相手の Engine）
 - [ ] Dynamic vs Static paired benchmark（未実装。依存: #359 の対局評価と Core の対局実行）
 - [x] strength-guard variant（選択の純粋関数 `select_strength_guarded_static_move` を本単位で実装。epsilon は既定値を持たず、実測後に定義する（実測の Issue: #360）。評価値の出所は Core の評価で、依存: Core の評価値と対局評価）
 - [ ] latent-static research（未実装。依存: 学習モデル）
 - [ ] incremental Delta Engine 共有（未実装。依存: #359 の Delta Engine）
-- [ ] low-transition dataset tags（未実装。依存: #359 の `dataset_tags` と閾値の実測）
+- [ ] low-transition dataset tags（区分の判定 `tag_transition` のみ実装。閾値は既定値を持たず実測後に定義（実測の Issue: #360）。依存: #359 の `dataset_tags` と閾値の実測）
 - [ ] Pure/Reference の Engine 接続（識別名は本単位で予約。依存: Core の Engine）
 - [ ] #323 visualization（未実装。依存: #323 の表示基盤）
 - [ ] AI creation component（未実装。依存: #359 の BoardDeltaEvaluator の直列化）
