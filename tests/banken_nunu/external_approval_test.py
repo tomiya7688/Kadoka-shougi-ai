@@ -61,6 +61,16 @@ class ExternalApprovalTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ea.external_approval_record(bad, self._approval())
 
+    def test_dataset_id_length_boundary_is_64_chars(self) -> None:
+        # 16 桁の表示長は仮の値です（#202、#511）。ここでは保存用の上限 64 文字だけを検査します。
+        ok_id = "x" * 64
+        record = ea.external_approval_record(ok_id, self._approval())
+        self.assertEqual(record["dataset_id"], ok_id)
+        with self.assertRaises(ValueError):
+            ea.external_approval_record("x" * 65, self._approval())
+        with self.assertRaises(ValueError):
+            ea.external_approval_record("a.b", self._approval())
+
     def test_write_creates_file_and_same_content_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp) / "approvals"

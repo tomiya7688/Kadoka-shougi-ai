@@ -187,7 +187,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 ### 共有 Dataset Pool を使う時の手順（Recipe を独立させる）
 
 1. 番犬の Recipe は、縄張りの provenance だけから作ります。他の Recipe の record を混ぜません。
-2. 番犬の Dataset を `dataset-add` で登録します。dataset_id は番犬の生成設定 hash の先頭 16 桁です（仮の値: #202）。同じ内容は `exists`、同じ ID で内容が違えば失敗します。
+2. 番犬の Dataset を `dataset-add` で登録します。dataset_id は番犬の生成設定 hash の先頭 16 桁です（仮の値: #202、#511）。同じ内容は `exists`、同じ ID で内容が違えば失敗します。
 3. Pool（#197）は番犬の Dataset を参照するだけです。Pool 側へ入れる時は dataset_id と digest で指定し、番犬の Recipe の records は書き換えません。
 4. Pool から外部の出所を参照する時は、承認の記録（`<dataset_id>.approval.json`）が無ければ使いません。Pool 側の検査は #197 で実装します（未実装）。
 
@@ -197,7 +197,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 承認者の表記: 不透明な ID を採ります。退けた案は氏名やメールアドレスです（個人情報を記録しないため）。
 - 既定の承認: 手動の承認だけにします。退けた案は外部データを自動で承認することです。ライセンスが確認できない外部データを黙って使うことになるためです。
 - Pool との関係: 番犬の Recipe は独立させ、参照だけにします。退けた案は Pool の共有 Recipe へ番犬の record を混ぜることです。縄張りの検査と provenance が崩れるためです。
-- dataset_id の表示長: 16 桁のままにします。仮の値です（#202。実測後に定義します）。
+- dataset_id の表示長: 16 桁のままにします。仮の値です（#202、#511。実測後に定義します）。
 
 ## 未確定の点
 
