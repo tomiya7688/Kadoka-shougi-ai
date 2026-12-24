@@ -87,6 +87,15 @@ struct PopulationDecision {
 void validate_options(const PopulationOptions& options);
 
 /* {
+  "責務": "default_learning_space: 学習設定の既定の探索空間を返し、PBTが進化させる対象を定める",
+  "処理": ["1: 学習率、エントロピー係数、リプレイ混合率、探索予算、探索の揺らぎ、方策と価値の損失の重み、TD lambda、蒸留の重みの範囲を並べる", "2: 各範囲を ParameterSpace として返す"],
+  "引数": {},
+  "戻り値": "既定の探索空間（validate_space を通り、名前の順は上の対象の順）",
+  "補足": "範囲は仮の既定値で、学習の実測に基づかない（#235）。根拠と退けた案は doc/training/POPULATION_TRAINING_V1.md の既定の探索空間を参照"
+} */
+ParameterSpace default_learning_space();
+
+/* {
   "責務": "PopulationScheduler: 小規模populationを逐次、または非同期に進め、結果から下位個体を上位個体の継承で置き換える",
   "処理": [
     "1: 初期個体を RandomSearchStrategy で生成し、どれも初期checkpointから始める",

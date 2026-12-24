@@ -7,7 +7,7 @@
 
 Population Based Training（PBT）は、複数の個体を並行または逐次に学習し、結果の良い個体の checkpoint と学習設定を下位の個体が受け継ぎ、受け継いだ設定を少し変異させる方式です。この文書は、その判断を行う純粋な scheduler を定めます。学習は実行せず、目的関数の計算もしません。呼び出し側が scheduler の判断に従って学習を進めます。
 
-対象は学習率、entropy、replay mix、search budget、exploration、loss weights、TD lambda、distillation weight などの数値のハイパーパラメータです。探索空間は既存の `ParameterSpace` を使います。
+対象は学習率、entropy、replay mix、search budget、exploration、loss weights、TD lambda、distillation weight などの数値のハイパーパラメータです。探索空間は既存の `ParameterSpace` を使い、既定の9項目は `default_learning_space()` が返します（[既定の探索空間](#既定の探索空間)を参照）。
 
 ## 目的と範囲
 
@@ -42,6 +42,27 @@ Population Based Training（PBT）は、複数の個体を並行または逐次�
 ### 変異
 
 各パラメータは、`resample_probability` の確率で範囲内を一様に抽選し直します。それ以外は、継承元の値に `perturb_low`（既定0.8）か `perturb_high`（既定1.2）を等確率で掛けます。結果は範囲内に収めます。
+
+## 既定の探索空間
+
+`default_learning_space()` は、進化させる学習設定の9項目と範囲を返します。順序は次のとおりです。範囲はすべて仮の既定値で、学習の実測による調整は後で行います（#235）。
+
+| 項目 | 範囲（下限, 上限） | 根拠（#235） |
+| --- | --- | --- |
+| learning_rate | 1e-5, 1e-2 | 小さな値から中程度の値まで。線形の範囲で、摂動は倍率なので小さな値でも動きます。 |
+| entropy_coef | 0, 0.05 | 0 は「エントロピーを使わない」設定を含めるため。 |
+| replay_mix | 0, 1 | 混合率は定義上 0 から 1 です。 |
+| search_budget | 16, 4096 | 探索予算の下限と上限です。実装側で整数に丸めます。 |
+| exploration | 0, 2 | 探索の揺らぎの係数です。0 で揺らぎなし、2 で強い揺らぎを許します。 |
+| loss_weight_policy / loss_weight_value | 0.1, 2 | 0 にすると損失が消えるため、下限を 0.1 にします。 |
+| td_lambda | 0, 1 | TD(λ) の定義域です。 |
+| distillation_weight | 0, 1 | 蒸留の重みは 0 から 1 で扱います。 |
+
+退けた案は次のとおりです。
+
+- 学習率などを対数の範囲で持つ案は退けました。`ParameterSpace` は線形の範囲だけを扱うため、対数の対応は Auto Tuning 側の変更を伴います。倍率の摂動で桁の変化は表せるため、当面は線形の範囲で足ります。
+- search_budget を整数型で持つ案は退けました。`ParameterSpace` は実数だけを扱うため、整数の扱いは実装側で丸めます。
+- 学習設定の範囲を学習の実装から読み込む案は退けました。学習の実装（依存: Trainer の設定入力。#235）が未実装のため、この純粋な部分では範囲を固定します。
 
 ## 既定値と根拠
 

@@ -188,10 +188,42 @@ void test_invalid_inputs_are_rejected() {
     expect_throw<std::out_of_range>([&] { scheduler.member(99); }, "unknown member lookup must be rejected");
 }
 
+/* {
+  "責務": "test_default_learning_space_is_valid: 既定の探索空間が9項目で、個体の変異が範囲内に収まることを確認する",
+  "処理": ["1: validate_space の通過と項目名の順を確認する", "2: 既定の空間で個体を進化させ、全個体の値が範囲内か確認する"],
+  "引数": {},
+  "戻り値": "なし",
+  "エラー": "条件が偽ならruntime_error"
+} */
+void test_default_learning_space_is_valid() {
+    const ParameterSpace space = kadoka::tuning::default_learning_space();
+    kadoka::tuning::validate_space(space);
+    const std::vector<std::string> expected = {"learning_rate",     "entropy_coef", "replay_mix",
+                                               "search_budget",     "exploration",  "loss_weight_policy",
+                                               "loss_weight_value", "td_lambda",    "distillation_weight"};
+    require(space.parameters.size() == expected.size(), "default space must have nine learning settings");
+    for (std::size_t i = 0; i < expected.size(); ++i)
+        require(space.parameters[i].name == expected[i], "default space must keep the documented order");
+
+    PopulationOptions options;
+    options.population_size = 4;
+    options.seed = 20261224;
+    options.resample_probability = 0.5;
+    PopulationScheduler scheduler(space, options, "init");
+    for (std::size_t step = 0; step < 100; ++step) {
+        const std::size_t picked = scheduler.next_member();
+        const double score = static_cast<double>((step * 13 + picked * 7) % 29) / 29.0;
+        scheduler.report(picked, score, 1, "ckpt-" + std::to_string(step));
+    }
+    for (const auto& member : scheduler.members())
+        require(in_range(member.values, space), "default learning settings must stay in range");
+}
+
 } /* namespace */
 
 int main() {
     try {
+        test_default_learning_space_is_valid();
         test_sequential_selection_is_round_robin();
         test_keep_until_two_members_are_scored();
         test_bottom_member_inherits_from_top();

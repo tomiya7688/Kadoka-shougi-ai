@@ -179,4 +179,27 @@ const PopulationMember& PopulationScheduler::member(const std::size_t member_id)
     return members_[member_id];
 }
 
+/* {
+  "責務": "default_learning_space: 学習設定の既定の探索空間を返す",
+  "処理": ["1: 9項目の学習設定の範囲を並べて ParameterSpace を作る"],
+  "引数": {},
+  "戻り値": "既定の探索空間",
+  "補足": "範囲は仮の既定値（#235）。実測に基づく調整は学習の実装後に行う"
+} */
+ParameterSpace default_learning_space() {
+    ParameterSpace space;
+    space.parameters = {
+        {"learning_rate", 1e-5, 1e-2, 1},     /* 学習率（#235） */
+        {"entropy_coef", 0.0, 0.05, 1},       /* エントロピー係数（#235） */
+        {"replay_mix", 0.0, 1.0, 1},          /* リプレイ混合率（#235） */
+        {"search_budget", 16.0, 4096.0, 1},   /* 探索予算。実装側で整数に丸める（#235） */
+        {"exploration", 0.0, 2.0, 1},         /* 探索の揺らぎ（#235） */
+        {"loss_weight_policy", 0.1, 2.0, 1},  /* 方策の損失の重み（#235） */
+        {"loss_weight_value", 0.1, 2.0, 1},   /* 価値の損失の重み（#235） */
+        {"td_lambda", 0.0, 1.0, 1},           /* TD lambda（#235） */
+        {"distillation_weight", 0.0, 1.0, 1}, /* 蒸留の重み（#235） */
+    };
+    return space;
+}
+
 } /* namespace kadoka::tuning */
