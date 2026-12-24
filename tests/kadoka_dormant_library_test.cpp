@@ -370,6 +370,43 @@ void test_allocation_failure_keeps_state() {
     check(allocation_failed, "確保の失敗後の再開始が確保以外の理由で拒否された");
 }
 
+/*
+{
+  "責務": { "test_unseen_split": "未見相手の分割が相手の集合で正しく振り分け、不正入力を拒否することを検証する" },
+  "処理": ["学習に使った相手と使わない相手の例を作って分割し、件数と順序、不正入力の拒否を確かめる"],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_unseen_split() {
+    const std::vector<kadoka::dormant::OpponentRecord> records = {
+        {Sample{{0.1}, 1.0, 1}, 10},
+        {Sample{{0.2}, 2.0, 1}, 20},
+        {Sample{{0.3}, 3.0, 1}, 10},
+        {Sample{{0.4}, 4.0, 1}, 30},
+    };
+    const auto split = kadoka::dormant::split_unseen_opponents(records, {10});
+    check(split.seen.size() == 2, "学習に使った相手の例は 2 件であること");
+    check(split.unseen.size() == 2, "未見相手の例は 2 件であること");
+    check(split.seen[0].target == 1.0 && split.seen[1].target == 3.0, "seen は入力順を保つこと");
+    check(split.unseen[0].target == 2.0 && split.unseen[1].target == 4.0, "unseen は入力順を保つこと");
+
+    const auto all_unseen = kadoka::dormant::split_unseen_opponents(records, {});
+    check(all_unseen.seen.empty() && all_unseen.unseen.size() == 4, "空の集合なら全例が unseen であること");
+
+    const std::vector<kadoka::dormant::OpponentRecord> ragged = {
+        {Sample{{0.1}, 1.0, 1}, 10},
+        {Sample{{0.1, 0.2}, 1.0, 1}, 10},
+    };
+    expect_invalid([&] { (void)kadoka::dormant::split_unseen_opponents(ragged, {10}); },
+                   "特徴量の長さが揃っていない入力を拒否すること");
+    const std::vector<kadoka::dormant::OpponentRecord> nan_input = {
+        {Sample{{std::numeric_limits<double>::quiet_NaN()}, 1.0, 1}, 10},
+    };
+    expect_invalid([&] { (void)kadoka::dormant::split_unseen_opponents(nan_input, {10}); },
+                   "値が有限でない入力を拒否すること");
+}
+
 int main() {
     try {
         test_reservoir();
@@ -381,6 +418,7 @@ int main() {
         test_distillation_reduces_forgetting();
         test_invalid_usage();
         test_allocation_failure_keeps_state();
+        test_unseen_split();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_dormant_library_test failed: " << error.what() << '\n';
         return 1;

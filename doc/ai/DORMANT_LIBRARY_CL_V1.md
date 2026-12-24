@@ -61,6 +61,7 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 - 旧世代 holdout は、その世代の学習に使わなかった例です。
 - 忘却量は `学習後の平均二乗誤差 − 学習前の平均二乗誤差` です。正なら忘却、負なら改善です。
 - 同じ holdout で学習前後を測ります。新世代の棋力は、将棋の評価の対局（#557 の残件）で測ります。
+- 未見相手の holdout は `split_unseen_opponents` で作ります。各例に相手の識別番号を付け、学習に使った相手の集合に含まれない例を unseen として分けます。入力の順序は保ちます。相手の識別番号を Engine や League からどう得るかは未定のため、この関数は識別番号を受け取るだけです（#557）。
 
 ## 完了条件の達成状況（Issue #557）
 
@@ -71,16 +72,17 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 | 凍結世代の重みが、以後の学習で変わらないこと | 実装済み（単体試験 `test_isolation`） |
 | 蒸留の有無で旧世代の忘却量が変わること | 単体試験で確認（`test_distillation_reduces_forgetting`、単純な線形問題のみ） |
 | 不正入力・状態の順序違いの拒否 | 実装済み（単体試験 `test_invalid_usage`） |
-| 将棋の特徴量と教師（Core 由来のデータ） | 未実装（#557） |
+| 将棋の特徴量と教師（Core 由来のデータ） | 未実装。Core 由来の特徴量の仕様が未定のため仕様不足（#557） |
 | Engine 接続（時間・取り消し・合法手 fallback） | 未実装（#557） |
 | League 登録、設定とモデル版、独立データ recipe | 未実装（#557） |
 | `pure_continual_learning` との同予算比較、固有手法の除去 ablation の学習比較 | 未実装（#557） |
-| 先後交換、未見相手、速度・メモリ・棋力の測定 | 未実装（#557） |
+| 未見相手の holdout 分割 | 純粋関数のみ実装（`split_unseen_opponents`、試験 `test_unseen_split`）。対局の相手の識別番号の出所は仕様不足（#557） |
+| 先後交換、速度・メモリ・棋力の測定 | 未実装（#557）。先後交換は将棋の特徴量の仕様が未定のため仕様不足（#557） |
 | 既存の名前付きAIとの重複の照合（本文・コード） | 未実施（#557）。v1 は `tools/dormant_library/` の新規追加で、既存の Engine 実装は変えていません |
 
 ## 検証
 
-- 単体試験: `kadoka_dormant_library_test`。標本庫の容量・再現性、設定の範囲、学習の減少、凍結の不変性、蒸留による忘却の低減、不正入力を確かめます。
+- 単体試験: `kadoka_dormant_library_test`。標本庫の容量・再現性、設定の範囲、学習の減少、凍結の不変性、蒸留による忘却の低減、未見相手の分割、不正入力を確かめます。
 - 実行: `cmake --build <build-dir> --target kadoka_dormant_library_test -j2` のあと、`ctest -R kadoka_dormant_library_test` で確かめます。
 - 文書の検査: `python3 tools/check_docs.py doc` と `python3 tools/check_links.py doc/ai/DORMANT_LIBRARY_CL_V1.md`。
 

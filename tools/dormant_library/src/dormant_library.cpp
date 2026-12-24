@@ -309,4 +309,27 @@ DormantConfig apply_ablation(const DormantConfig& base, Ablation ablation) {
     return config;
 }
 
+UnseenSplit split_unseen_opponents(const std::vector<OpponentRecord>& records,
+                                   const std::set<std::uint32_t>& training_opponents) {
+    UnseenSplit split;
+    // 特徴量の長さは先頭の例に揃える（#557）
+    const std::size_t dimension = records.empty() ? 0 : records.front().sample.features.size();
+    for (const OpponentRecord& record : records) {
+        const Sample& sample = record.sample;
+        if (sample.features.size() != dimension) {
+            throw std::invalid_argument("学習例の特徴量の長さが揃っていません");
+        }
+        for (const double value : sample.features) {
+            require_finite(value, "特徴量");
+        }
+        require_finite(sample.target, "教師値");
+        if (training_opponents.count(record.opponent) > 0) {
+            split.seen.push_back(sample);
+        } else {
+            split.unseen.push_back(sample);
+        }
+    }
+    return split;
+}
+
 } // namespace kadoka::dormant

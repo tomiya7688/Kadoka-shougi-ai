@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <vector>
 
 namespace kadoka::dormant {
@@ -320,5 +321,54 @@ enum class Ablation {
 }
 */
 [[nodiscard]] DormantConfig apply_ablation(const DormantConfig& base, Ablation ablation);
+
+/*
+{
+  "責務": { "OpponentRecord": "1件の学習例と、その例を生んだ相手の識別番号を表す（未見相手の holdout 分割に使う。#557）" },
+  "フィールド": {
+    "sample": "学習例",
+    "opponent": "相手の識別番号。学習に使った相手の集合と照合する"
+  },
+  "補足": ["値として扱い、所有権は持たない"]
+}
+*/
+struct OpponentRecord {
+    Sample sample;
+    std::uint32_t opponent = 0;
+};
+
+/*
+{
+  "責務": { "UnseenSplit": "未見相手の分割結果を表す（#557）" },
+  "フィールド": {
+    "seen": "学習に使った相手の例。入力の順序を保つ",
+    "unseen": "学習に使わなかった相手の例（未見相手の holdout）。入力の順序を保つ"
+  }
+}
+*/
+struct UnseenSplit {
+    std::vector<Sample> seen;
+    std::vector<Sample> unseen;
+};
+
+/*
+{
+  "責務": { "split_unseen_opponents": "学習に使った相手の集合で学習例を分け、未見相手の holdout を作る（#557 の未見相手の評価）" },
+  "処理": [
+    "各例の相手が training_opponents に含まれれば seen、含まれなければ unseen へ入れる",
+    "入力の順序を保つ",
+    "全例の特徴量の長さが先頭の例と一致し、値が有限であることを確かめる"
+  ],
+  "引数": {
+    "records": "相手の識別番号つきの学習例。空は可",
+    "training_opponents": "学習に使った相手の識別番号の集合。空なら全例が unseen"
+  },
+  "戻り値": { "split": "seen と unseen に分けた学習例" },
+  "副作用": { "状態": "なし" },
+  "エラー": { "std::invalid_argument": "特徴量の長さが揃っていない、または値が有限でない場合" }
+}
+*/
+[[nodiscard]] UnseenSplit split_unseen_opponents(const std::vector<OpponentRecord>& records,
+                                                 const std::set<std::uint32_t>& training_opponents);
 
 } // namespace kadoka::dormant
