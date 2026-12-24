@@ -296,6 +296,24 @@ void test_no_candidates_resigns() {
 }
 
 // {
+//   責務: [test_checkmate_position_resigns: 詰んでいて合法手が無い局面で指し手を返さず投了相当になることを検証する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   処理: [1: 詰みの局面を作り合法手が無いことを Core で確かめる] [2: 候補がすべて拒否され受理手が無いことを確かめる] [3: search が Resign を返すことを確かめる]
+// }
+void test_checkmate_position_resigns() {
+    // 黒玉5i、白飛1i、白金5g、白玉5a。黒玉は5i（飛の利き）で王手され、4h・5h・6h は金、4i・6i は飛の利きで塞がる。
+    const Position position = Position::from_sfen("4k4/9/9/9/9/9/4g4/9/4K3r b - 1");
+    expect(kadoka::shogi::generate_legal_moves(position).empty(), "fixture must be checkmate with no legal moves");
+    ObakeHiiragiEngine engine;
+    const auto result = engine.choose(position, kadoka::shogi::SearchLimits{});
+    expect(result.reason == HiiraginStopReason::CandidatesExhausted, "checkmated side should exhaust its candidates");
+    expect(!result.move.has_value() && result.submissions > 0, "checkmated side must not get an accepted move");
+    const auto searched = engine.search(position, kadoka::shogi::SearchLimits{});
+    expect(searched.action == kadoka::shogi::EngineAction::Resign, "checkmate must resign");
+}
+
+// {
 //   責務: [test_budget_and_cancel: 提出予算の上限と、予算0の取消を検証する],
 //   引数: [なし],
 //   戻り値: [なし],
@@ -397,6 +415,7 @@ int main() {
         test_rejection_retries_next_candidate();
         test_exhaustion_is_finite_and_resigns();
         test_no_candidates_resigns();
+        test_checkmate_position_resigns();
         test_budget_and_cancel();
         test_seed_is_deterministic();
         test_mirror_symmetry();

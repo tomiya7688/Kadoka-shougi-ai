@@ -47,7 +47,7 @@ struct ImpressionWeights {
     "max_submissions": "search の node_limit が無い時の Core への提出回数の上限（1以上。暫定値 #470）",
     "weights": "盤面の素朴な印象の重み"
   },
-  "補足": ["既定値は暫定。時間制限・深さ制限は使わない（提出は高速な判定だけ）"]
+  "補足": ["既定値は暫定（#470）。時間制限・深さ制限は使わない（提出は高速な判定だけ）"]
 }
 */
 struct HiiragiOptions {
