@@ -250,10 +250,96 @@ void test_listing_is_sorted() {
 /*
 {
   "責務": {
+    "test_status_names": "状態の文字列変換が往復し、未知の文字列を拒否することを確かめる"
+  },
+  "処理": [
+    "6つの状態を文字列に変換し、読み戻して同じ値になることを確かめる",
+    "未知の文字列は空になることを確かめる"
+  ]
+}
+*/
+void test_status_names() {
+    const Status all[] = {Status::proposed, Status::implementing, Status::tested,
+                          Status::adopted,  Status::rejected,     Status::superseded};
+    for (const Status status : all) {
+        const auto parsed = parse_status(status_name(status));
+        CHECK(parsed.has_value() && *parsed == status);
+    }
+    CHECK(status_name(Status::rejected) == "rejected");
+    CHECK(!parse_status("unknown").has_value());
+    CHECK(!parse_status("").has_value());
+}
+
+/*
+{
+  "責務": {
+    "test_status_and_reject": "状態の変更と不採用の理由の保存が、削除せずに行われることを確かめる"
+  },
+  "処理": [
+    "既定の状態が proposed であることを確かめる",
+    "rejected への set_status を拒否し、reject では理由を保存することを確かめる",
+    "理由が空の reject を拒否し、項目を変更しないことを確かめる",
+    "不採用の項目が一覧と根拠のたどりに残ることを確かめる",
+    "不採用の理由を伴わない rejected の add を拒否することを確かめる"
+  ]
+}
+*/
+void test_status_and_reject() {
+    ResearchRegistry registry;
+    registry.add(make_entry("idea", EntryKind::philosophy));
+    CHECK(registry.find("idea")->status == Status::proposed);
+
+    registry.set_status("idea", Status::implementing);
+    CHECK(registry.find("idea")->status == Status::implementing);
+    CHECK(throws_invalid([&] { registry.set_status("idea", Status::rejected); }));
+    CHECK(throws_out_of_range([&] { registry.set_status("missing", Status::tested); }));
+    CHECK(registry.find("idea")->status == Status::implementing);
+
+    const Verdict verdict{"学習率0.1で比較", "過学習で勝率が低下", "データ量が増えたら再検証"};
+    registry.add(make_entry("experiment", EntryKind::experiment));
+    registry.add(make_entry("decision", EntryKind::decision, {"experiment"}));
+    registry.reject("experiment", verdict);
+    CHECK(registry.find("experiment")->status == Status::rejected);
+    CHECK(registry.find("experiment")->verdict == verdict);
+
+    // 空の理由は拒否され、項目は変更されない。
+    CHECK(throws_invalid([&] { registry.reject("idea", Verdict{"", "x", "y"}); }));
+    CHECK(throws_invalid([&] { registry.reject("idea", Verdict{"x", "", "y"}); }));
+    CHECK(throws_invalid([&] { registry.reject("idea", Verdict{"x", "y", std::string(4097, 'z')}); }));
+    CHECK(throws_out_of_range([&] { registry.reject("missing", verdict); }));
+    CHECK(registry.find("idea")->status == Status::implementing);
+    CHECK(registry.find("idea")->verdict == Verdict{});
+
+    // 不採用は削除されず、根拠のたどりにも残る。
+    CHECK(registry.size() == 3);
+    CHECK(registry.trace_evidence("decision") == std::vector<std::string>{"experiment"});
+
+    // 状態を別の値へ変えても、保存した理由は残る。
+    registry.set_status("experiment", Status::superseded);
+    CHECK(registry.find("experiment")->status == Status::superseded);
+    CHECK(registry.find("experiment")->verdict == verdict);
+
+    // 不採用の項目は理由を伴わないと登録できない。
+    CHECK(throws_invalid([&] {
+        Entry entry = make_entry("bad-reject", EntryKind::experiment);
+        entry.status = Status::rejected;
+        registry.add(entry);
+    }));
+    CHECK(registry.find("bad-reject") == nullptr);
+    Entry accepted = make_entry("good-reject", EntryKind::experiment);
+    accepted.status = Status::rejected;
+    accepted.verdict = verdict;
+    registry.add(accepted);
+    CHECK(registry.find("good-reject")->verdict == verdict);
+}
+
+/*
+{
+  "責務": {
     "main": "研究台帳の純粋部分の回帰検査を実行する"
   },
   "処理": [
-    "識別子の規則、add の拒否、link の循環拒否、根拠のたどり、一覧の順序を検査する",
+    "識別子の規則、add の拒否、link の循環拒否、根拠のたどり、一覧の順序、状態と不採用の理由の保存を検査する",
     "失敗件数が0なら成功とする"
   ],
   "引数": {},
@@ -271,6 +357,8 @@ int main() {
     test_link_rejects_cycles();
     test_trace_returns_full_sorted_closure();
     test_listing_is_sorted();
+    test_status_names();
+    test_status_and_reject();
     if (g_failures != 0) {
         std::printf("research_registry_test: %d failure(s)\n", g_failures);
         return 1;

@@ -1,5 +1,6 @@
 #include "kadoka/research_registry/research_registry.hpp"
 
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -63,6 +64,52 @@ bool reaches(const std::map<std::string, Entry, std::less<>>& entries, std::stri
         }
     }
     return false;
+}
+
+/*
+{
+  "責務": {
+    "is_valid_text": "不採用の理由の1項目が利用可能か判定する"
+  },
+  "処理": [
+    "空でないことを確かめる",
+    "要約と同じ上限（4096バイト）以下か確かめる"
+  ],
+  "引数": {
+    "text": "検査する文字列"
+  },
+  "戻り値": {
+    "valid": "利用可能ならtrue"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+bool is_valid_text(std::string_view text) {
+    return !text.empty() && text.size() <= max_summary_bytes;
+}
+
+/*
+{
+  "責務": {
+    "is_valid_verdict": "不採用の理由の3つのフィールドがすべて利用可能か判定する"
+  },
+  "処理": [
+    "条件・失敗理由・再検証条件のそれぞれに is_valid_text を適用する"
+  ],
+  "引数": {
+    "verdict": "検査する不採用の理由"
+  },
+  "戻り値": {
+    "valid": "3つすべて利用可能ならtrue"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+bool is_valid_verdict(const Verdict& verdict) {
+    return is_valid_text(verdict.conditions) && is_valid_text(verdict.failure_reason) &&
+           is_valid_text(verdict.revalidation_condition);
 }
 
 } // namespace
@@ -142,6 +189,9 @@ void ResearchRegistry::add(Entry entry) {
     }
     if (entries_.find(entry.id) != entries_.end()) {
         throw std::invalid_argument("項目の識別子が重複しています: " + entry.id);
+    }
+    if (entry.status == Status::rejected && !is_valid_verdict(entry.verdict)) {
+        throw std::invalid_argument("不採用の項目には条件・失敗理由・再検証条件が必要です: " + entry.id);
     }
     // 検査済みの根拠。重複の検出に使う。
     std::set<std::string, std::less<>> seen{};
@@ -325,6 +375,144 @@ std::vector<std::string> ResearchRegistry::ids() const {
 */
 std::size_t ResearchRegistry::size() const {
     return entries_.size();
+}
+
+/*
+{
+  "責務": {
+    "set_status": "既存の項目の状態を変更する（rejected は reject を使う）"
+  },
+  "処理": [
+    "識別子が登録済みか確認する",
+    "rejected への変更は拒否する",
+    "項目の status を更新する"
+  ],
+  "引数": {
+    "id": "状態を変更する項目の識別子",
+    "status": "新しい状態"
+  },
+  "戻り値": {},
+  "副作用": {
+    "entries_": "対象の項目の status を変更する"
+  },
+  "エラー": {
+    "std::out_of_range": "識別子が未登録",
+    "std::invalid_argument": "status が rejected"
+  }
+}
+*/
+void ResearchRegistry::set_status(std::string_view id, Status status) {
+    const auto found = entries_.find(id);
+    if (found == entries_.end()) {
+        throw std::out_of_range("未登録の項目です: " + std::string(id));
+    }
+    if (status == Status::rejected) {
+        throw std::invalid_argument("不採用には reject を使ってください: " + std::string(id));
+    }
+    found->second.status = status;
+}
+
+/*
+{
+  "責務": {
+    "reject": "既存の項目を不採用にし、条件・失敗理由・再検証条件を保存する"
+  },
+  "処理": [
+    "識別子が登録済みか確認する",
+    "3つの理由がすべて利用可能か検査する",
+    "状態を rejected にし、理由を保存する（項目は削除しない）"
+  ],
+  "引数": {
+    "id": "不採用にする項目の識別子",
+    "verdict": "不採用の理由"
+  },
+  "戻り値": {},
+  "副作用": {
+    "entries_": "対象の項目の status と verdict を更新する（失敗時は変更しない）"
+  },
+  "エラー": {
+    "std::out_of_range": "識別子が未登録",
+    "std::invalid_argument": "理由のいずれかが空、または4096バイト超"
+  }
+}
+*/
+void ResearchRegistry::reject(std::string_view id, Verdict verdict) {
+    const auto found = entries_.find(id);
+    if (found == entries_.end()) {
+        throw std::out_of_range("未登録の項目です: " + std::string(id));
+    }
+    if (!is_valid_verdict(verdict)) {
+        throw std::invalid_argument("条件・失敗理由・再検証条件は空でなく4096バイト以下にしてください: " +
+                                    std::string(id));
+    }
+    found->second.status = Status::rejected;
+    found->second.verdict = std::move(verdict);
+}
+
+/*
+{
+  "責務": {
+    "status_name": "状態を英語の識別子の文字列に変換する"
+  },
+  "処理": [
+    "Status の各値に対応する文字列を返す"
+  ],
+  "引数": {
+    "status": "変換する状態"
+  },
+  "戻り値": {
+    "name": "proposed などの文字列"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+std::string_view status_name(Status status) {
+    switch (status) {
+    case Status::proposed:
+        return "proposed";
+    case Status::implementing:
+        return "implementing";
+    case Status::tested:
+        return "tested";
+    case Status::adopted:
+        return "adopted";
+    case Status::rejected:
+        return "rejected";
+    case Status::superseded:
+        return "superseded";
+    }
+    return "";
+}
+
+/*
+{
+  "責務": {
+    "parse_status": "文字列から状態を読み取る"
+  },
+  "処理": [
+    "全状態の文字列と比較し、一致する状態を返す",
+    "一致しなければ空を返す"
+  ],
+  "引数": {
+    "name": "proposed などの文字列"
+  },
+  "戻り値": {
+    "status": "読み取れた状態。未知の文字列なら空"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+std::optional<Status> parse_status(std::string_view name) {
+    constexpr Status all[] = {Status::proposed, Status::implementing, Status::tested,
+                              Status::adopted,  Status::rejected,     Status::superseded};
+    for (const Status status : all) {
+        if (status_name(status) == name) {
+            return status;
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace kadoka::research_registry

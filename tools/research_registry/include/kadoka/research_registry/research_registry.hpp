@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,16 +42,71 @@ enum class EntryKind : std::uint8_t {
 /*
 {
   "責務": {
+    "Status": "項目の進み具合（状態）を表す"
+  },
+  "処理": [
+    "proposed: 提案済み",
+    "implementing: 実装中",
+    "tested: 検査済み",
+    "adopted: 採用",
+    "rejected: 不採用（Verdict を必ず伴う）",
+    "superseded: 別の項目に置き換えられた"
+  ],
+  "補足": [
+    "状態の遷移規則は仕様不足のため、任意の遷移を許す（Issue #293）",
+    "不採用の項目も台帳から削除しない"
+  ]
+}
+*/
+enum class Status : std::uint8_t {
+    proposed,
+    implementing,
+    tested,
+    adopted,
+    rejected,
+    superseded,
+};
+
+/*
+{
+  "責務": {
+    "Verdict": "不採用の理由として、条件・失敗理由・再検証条件を保存する"
+  },
+  "フィールド": {
+    "conditions": "試した条件（空でない、4096バイト以下）",
+    "failure_reason": "失敗理由（空でない、4096バイト以下）",
+    "revalidation_condition": "再検証の条件（空でない、4096バイト以下）"
+  },
+  "補足": [
+    "rejected の項目は3つのフィールドがすべて必要",
+    "値として完結し、台帳を参照しない"
+  ]
+}
+*/
+struct Verdict {
+    std::string conditions{};
+    std::string failure_reason{};
+    std::string revalidation_condition{};
+
+    friend bool operator==(const Verdict&, const Verdict&) = default;
+};
+
+/*
+{
+  "責務": {
     "Entry": "台帳の1項目（識別子・種類・要約・根拠の識別子の列）を保持する"
   },
   "フィールド": {
     "id": "項目の一意な識別子（英数字で始まり、英数字・.・_・- のみ。128文字以下）",
     "kind": "項目の種類",
     "summary": "本文の要約（空でない、4096バイト以下）",
-    "evidence_ids": "根拠として参照する項目の識別子の列（登録順を保持し、重複は持たない）"
+    "evidence_ids": "根拠として参照する項目の識別子の列（登録順を保持し、重複は持たない）",
+    "status": "項目の状態（登録時は proposed が既定）",
+    "verdict": "不採用の理由（rejected の項目では必須。それ以外では空でもよい）"
   },
   "補足": [
-    "値として完結し、台帳を参照しない"
+    "値として完結し、台帳を参照しない",
+    "status と verdict は末尾に追加した（既存の初期化順を変えない）"
   ]
 }
 */
@@ -59,6 +115,8 @@ struct Entry {
     EntryKind kind{};
     std::string summary{};
     std::vector<std::string> evidence_ids{};
+    Status status{Status::proposed};
+    Verdict verdict{};
 
     friend bool operator==(const Entry&, const Entry&) = default;
 };
@@ -105,6 +163,61 @@ class ResearchRegistry {
     }
     */
     void add(Entry entry);
+
+    /*
+    {
+      "責務": {
+        "set_status": "既存の項目の状態を変更する（rejected は reject を使う）"
+      },
+      "処理": [
+        "識別子が登録済みか確認する",
+        "rejected への変更は拒否する（不採用の理由を伴う reject を使わせる）",
+        "項目の状態を更新する。不採用の理由は消さない"
+      ],
+      "引数": {
+        "id": "状態を変更する項目の識別子",
+        "status": "新しい状態（rejected 以外）"
+      },
+      "戻り値": {},
+      "副作用": {
+        "entries_": "対象の項目の status を変更する（失敗時は変更しない）"
+      },
+      "エラー": {
+        "std::out_of_range": "識別子が未登録",
+        "std::invalid_argument": "status が rejected"
+      },
+      "補足": [
+        "状態の遷移規則は仕様不足のため、任意の遷移を許す（Issue #293）"
+      ]
+    }
+    */
+    void set_status(std::string_view id, Status status);
+
+    /*
+    {
+      "責務": {
+        "reject": "既存の項目を不採用にし、条件・失敗理由・再検証条件を保存する"
+      },
+      "処理": [
+        "識別子が登録済みか確認する",
+        "条件・失敗理由・再検証条件がすべて空でなく4096バイト以下か検査する",
+        "状態を rejected にし、理由を保存する。項目は削除しない"
+      ],
+      "引数": {
+        "id": "不採用にする項目の識別子",
+        "verdict": "不採用の理由"
+      },
+      "戻り値": {},
+      "副作用": {
+        "entries_": "対象の項目の status と verdict を更新する（失敗時は変更しない）"
+      },
+      "エラー": {
+        "std::out_of_range": "識別子が未登録",
+        "std::invalid_argument": "理由のいずれかのフィールドが空、または4096バイト超"
+      }
+    }
+    */
+    void reject(std::string_view id, Verdict verdict);
 
     /*
     {
@@ -223,6 +336,47 @@ class ResearchRegistry {
     // 識別子をキーとする項目の表。キー順に並ぶため、列挙が決定的になる。
     std::map<std::string, Entry, std::less<>> entries_{};
 };
+
+/*
+{
+  "責務": {
+    "status_name": "状態を英語の識別子の文字列に変換する"
+  },
+  "処理": [
+    "Status の各値に対応する文字列を返す"
+  ],
+  "引数": {
+    "status": "変換する状態"
+  },
+  "戻り値": {
+    "name": "proposed などの文字列"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+[[nodiscard]] std::string_view status_name(Status status);
+
+/*
+{
+  "責務": {
+    "parse_status": "文字列から状態を読み取る"
+  },
+  "処理": [
+    "status_name の逆変換を行う",
+    "未知の文字列は無効として扱う"
+  ],
+  "引数": {
+    "name": "proposed などの文字列"
+  },
+  "戻り値": {
+    "status": "読み取れた状態。未知の文字列なら空"
+  },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+[[nodiscard]] std::optional<Status> parse_status(std::string_view name);
 
 /*
 {
