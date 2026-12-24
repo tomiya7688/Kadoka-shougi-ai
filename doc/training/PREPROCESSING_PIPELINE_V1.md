@@ -34,6 +34,10 @@ The default stage order is deterministic. Applications may save another order
 or omit stages. The order matters; for example, deduplication after expansion
 also removes mirrored collisions.
 
+The normalization and expansion stages assume that the SFEN can be parsed. Put
+`exclude_invalid` before them. If a malformed SFEN reaches them, they throw
+`std::invalid_argument`; the error is not counted as an invalid record.
+
 ## Configuration
 
 Configurations use versioned JSON and stable preprocessor IDs:
@@ -70,3 +74,13 @@ the deduplication state and summary counters.
 
 Dataset splitting, training targets, and trainer behavior are outside this
 pipeline's scope.
+
+## 既定値と退けた案（Issue #41）
+
+- 段の順序: 既定は exclude_invalid、normalize_side_to_move、expand_file_mirror、deduplicate とした。反転を先に行うと、同一局面の重複が反転の衝突として残るため、重複除去を最後に置く。
+- 重複キー: 正規化した SFEN、時計、イベント列（種類・行為者・指し手・結果・終局）から作る。ゲームID・手数・出所は含めない。含めると、別ゲームの同一局面が残り、学習データの重複が増えるため。退けた案は「出所を含めて重複を残す」。
+- 設定の形式: 版付きの JSON 文字列とし、未知・重複フィールド、未対応の版、空の段IDを拒否する。退けた案は汎用 JSON ライブラリでの読み込みで、依存を増やすため採らない。
+- ファイルへの保存: この層は文字列の往復（serialize と deserialize）のみを持つ。保存先とファイル入出力の方針は呼び出し側（データセット管理）が決める。退けた案は本モジュール内のファイル入出力で、保存先の決定を二重に持つため採らない。
+- 不正な SFEN の扱い: 変換段は不正な SFEN を黙って捨てない。exclude_invalid を前段に置く前提とし、違反時は std::invalid_argument を上流へ伝える。退けた案は変換段で静かに除外する方法（不正の見落としにつながる）と、ParseError へ変換する方法（パーサの例外処理と二重になる）である。
+- コピーと移動: PreprocessingPipeline は集計先のポインタを持つため、コピーと移動を禁止する。
+- 依存: 本モジュールは他 Issue の実装に依存しない。学習ターゲットの生成（ActionResultStatus の利用）は後段の仕事であり、本 Issue の範囲外とする。
