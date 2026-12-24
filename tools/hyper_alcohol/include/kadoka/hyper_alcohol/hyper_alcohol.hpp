@@ -299,7 +299,7 @@ double surprise_dependency(double win_rate_hidden, double win_rate_open);
 
 /*
 {
-  "責務": { "OnigoroshiAffinityInput": "Oni Territory の親和度（OnigoroshiAffinity）の入力を表す。仮の既定式（筋の被覆率）の入力に使う" },
+  "責務": { "OnigoroshiAffinityInput": "Oni Territory の親和度（OnigoroshiAffinity）の入力を表す。仮の既定式（筋の被覆率、#348）の入力に使う" },
   "フィールド": {
     "passable_files": "鬼殺しの候補手が通る筋の数（0 以上、total_files 以下）",
     "total_files": "筋の総数（将棋盤の 9 筋。1 以上）"
