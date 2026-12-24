@@ -1,7 +1,7 @@
 # 音楽AI Sonifier と rule-based MusicEvaluator v1
 
 - 目的: 棋譜の着手列を決定論的に音へ変換する Sonifier の契約と第1プリセット、音列を規則で採点する rule-based MusicEvaluator、手ごとに差分更新する MusicState の純粋部分を定めます。
-- 状態: 一部実装（純粋部分のみ、テスト付き、CMake に登録済み）。Core・探索・学習・対局評価への接続は未実装です。着手選択（1手先）と退化の規則検出の純粋部分、MIDI 書き出しの符号化の純粋部分を追加しました。
+- 状態: 一部実装（純粋部分のみ、テスト付き、CMake に登録済み）。Core・探索・学習・対局評価への接続は未実装です。着手選択（1手先）と退化の規則検出の純粋部分、MIDI 書き出しの符号化の純粋部分に加え、多手先の集約選択（呼び出し側が与えた手順の評価）の純粋部分を追加しました。
 - 最終確認日: 2026-12-24
 - 関連: [音楽AI（Issue #362）の設計方針](../ai_catalog/ISSUES_428-357.md)、[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)、[MEI_PROMOTION_V1](MEI_PROMOTION_V1.md)
 
@@ -21,7 +21,7 @@
 | rule-based MusicEvaluator       | 実装済み                                | `evaluate_notes`、`EvaluatorConfig`                    |
 | incremental MusicState          | 実装済み                                | `MusicState`（`append`、`append_move`、`score`）          |
 | legal-move Music selector       | 純粋部分のみ実装（候補の列挙は Core の合法手。#217） | `select_music_move`（`music_selector.hpp`）             |
-| multi-ply Music Search          | 未実装（依存: 探索と評価の接続）                   | -                                                     |
+| multi-ply Music Search          | 純粋部分のみ実装（手順の列挙と探索は未実装。#362 の探索との接続に依存） | `select_music_line`（`music_selector.hpp`）             |
 | reward hacking detection        | 規則検出のみ実装（held-out 評価器と対局評価は未実装）   | `detect_degeneracy`（`music_guard.hpp`）               |
 | Music/strength benchmark        | 未実装（依存: 対局評価と棋力測定）                  | -                                                     |
 | Pure/Reference registration     | 未実装（依存: Registry 登録）                | -                                                     |
@@ -115,6 +115,16 @@ pitch = 主音 + (後手なら -12) + 音階[駒種番号 mod 5] + 12 * ((段 - 
 - 割合は千分率の整数で、同じ音列なら同じ結果です。学習型の検知と held-out 評価器は含みません。
 - 試験は `music_selector_test`（`tests/music_selector_test.cpp`）です。
 
+## 多手先の集約選択（純粋部分）
+
+- `select_music_line` は、候補ごとに `CandidateLines`（候補の着手と、その後に続く手順の集合）を受け取り、手順ごとに `MusicState` の複製へ追加して点を求めます。
+  - 集約は `LineAggregate` で選びます。`Best` は手順の最大、`Mean` は手順の整数平均（切り捨て）です。既定値は呼び出し側が指定します。既定の集約は #362 の実測で決めます。
+  - 手順が空の候補は、候補の着手だけを1つの手順とみなします。その時の点は一手先の点と一致します。
+  - 手順の中に妥当でない着手（ply の不連続など）があれば `Rejected` を返し、理由に候補と手順の番号を入れます。状態は変えません。
+  - 終局は `Terminal`、候補が空は `NoCandidates`、同点は先頭の候補です。
+- 手順の列挙（rollout や木探索）は含みません。手順の長さが違う候補同士の比較は公平ではないため、長さの正規化は #362 の実測後に決めます。
+- 試験は `music_selector_test` の多手先の項目です（手で求めた期待値との一致、拒否、空・終局・一手先との一致）。
+
 ## MIDI 書き出し（純粋部分）
 
 - `encode_midi` は、`MusicNote` の列を Standard MIDI File（形式 0・1トラック・PPQ 既定 480）のバイト列にします。ファイルへの保存は行いません（呼び出し側が保存します）。
@@ -127,5 +137,6 @@ pitch = 主音 + (後手なら -12) + 音階[駒種番号 mod 5] + 12 * ((段 - 
 ## 未解決事項
 
 - Core からの `MoveEvent` 生成と合法手の列挙（#217 の履歴・合法手に依存）。
-- 多手探索（探索と評価の接続に依存）と、held-out 評価器による reward hacking の検知（対局評価に依存）。
+- 多手探索の手順の列挙（探索と評価の接続に依存）と、held-out 評価器による reward hacking の検知（対局評価に依存）。
+- 既定の集約（Best か Mean か）と、長さの正規化の値（#362 の実測に依存）。
 - 第2以降のプリセット、WAV の書き出しと GUI からの保存（#323 に依存）。

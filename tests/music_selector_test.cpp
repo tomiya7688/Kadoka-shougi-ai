@@ -1,6 +1,7 @@
 #include "kadoka/music/music_guard.hpp"
 #include "kadoka/music/music_selector.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -332,6 +333,160 @@ void test_degeneracy_empty_and_config() {
   "戻り値": ["0: 全て成功。1 以上: 失敗したテストの数"]
 }
 */
+/*
+{
+  "責務": {
+    "line_total": "候補の着手と手順を複製へ追加して合計点を求める（期待値の計算）"
+  },
+  "処理": [
+    "1: state の複製へ first と手順を順に追加する",
+    "2: 合計点を返す"
+  ],
+  "引数": {
+    "state": "現在の音列の状態",
+    "first": "候補の着手",
+    "continuation": "後に続く手順",
+    "preset": "Sonifier の写像"
+  },
+  "戻り値": [
+    "int: 手順を追加した後の合計点"
+  ]
+}
+*/
+int line_total(const MusicState& state, const MoveEvent& first, const std::vector<MoveEvent>& continuation,
+               const SonifierPreset& preset) {
+    MusicState trial = state;
+    check(!trial.append_move(first, preset).has_value(), "期待値の計算では着手が妥当");
+    for (const MoveEvent& event : continuation)
+        check(!trial.append_move(event, preset).has_value(), "期待値の計算では手順が妥当");
+    return trial.score().total;
+}
+
+/*
+{
+  "責務": {
+    "test_line_empty_terminal_and_single_ply": "多手先の選択で、空・終局の扱いと、手順が無い場合の一手先との一致を確認する"
+  },
+  "処理": [
+    "1: 空の候補は NoCandidates、終局は Terminal を返すことを確認する",
+    "2: 手順が無い候補の点が select_music_move の点と一致することを確認する",
+    "3: どの場合も状態の手数が変わらないことを確認する"
+  ],
+  "引数": {},
+  "戻り値": [""]
+}
+*/
+void test_line_empty_terminal_and_single_ply() {
+    const SonifierPreset preset = first_sonifier_preset();
+    MusicState state(EvaluatorConfig{});
+    const std::vector<CandidateLines> none;
+    check(select_music_line(state, none, preset, false, LineAggregate::Best).status == SelectionStatus::NoCandidates,
+          "空の候補は NoCandidates");
+    const std::vector<CandidateLines> one = {
+        CandidateLines{make_move(1, Side::Black, PieceKind::Pawn, {7, 7}, {7, 6}), {}}};
+    const auto terminal = select_music_line(state, one, preset, true, LineAggregate::Mean);
+    check(terminal.status == SelectionStatus::Terminal, "終局は Terminal");
+    check(terminal.totals.empty(), "終局では点を記録しない");
+
+    const std::vector<MoveEvent> candidates = {
+        make_move(1, Side::Black, PieceKind::Pawn, {7, 7}, {7, 6}),
+        make_move(1, Side::Black, PieceKind::Silver, {4, 8}, {5, 7}),
+    };
+    std::vector<CandidateLines> lines;
+    for (const MoveEvent& candidate : candidates)
+        lines.push_back(CandidateLines{candidate, {}});
+    const auto single = select_music_move(state, candidates, preset, false);
+    const auto multi = select_music_line(state, lines, preset, false, LineAggregate::Best);
+    check(multi.status == SelectionStatus::Selected, "手順が無くても候補は選べる");
+    check(multi.totals == single.totals, "手順が無い時の点は一手先の点と一致する");
+    check(multi.index == single.index, "手順が無い時の選択は一手先の選択と一致する");
+    check(state.size() == 0, "多手先の選択も状態を変えない");
+}
+
+/*
+{
+  "責務": {
+    "test_line_best_and_mean_match_manual": "Best は手順の最大、Mean は手順の整数平均と一致し、同点は先頭を選ぶことを確認する"
+  },
+  "処理": [
+    "1: 2つの候補それぞれに手順の集合を与える",
+    "2: 手順ごとの点を手で求め、Best と Mean の期待値を作る",
+    "3: select_music_line の点と選択が期待値と一致することを確認する"
+  ],
+  "引数": {},
+  "戻り値": [""]
+}
+*/
+void test_line_best_and_mean_match_manual() {
+    const SonifierPreset preset = first_sonifier_preset();
+    MusicState state(EvaluatorConfig{});
+    const MoveEvent first_a = make_move(1, Side::Black, PieceKind::Pawn, {7, 7}, {7, 6});
+    const MoveEvent first_b = make_move(1, Side::Black, PieceKind::Silver, {4, 8}, {5, 7});
+    const std::vector<MoveEvent> line_a1 = {make_move(2, Side::White, PieceKind::Pawn, {3, 3}, {3, 4})};
+    const std::vector<MoveEvent> line_a2 = {
+        make_move(2, Side::White, PieceKind::Gold, {4, 2}, {5, 3}),
+        make_move(3, Side::Black, PieceKind::Rook, {2, 8}, {2, 4}),
+    };
+    const std::vector<MoveEvent> line_b1 = {make_move(2, Side::White, PieceKind::Pawn, {7, 3}, {7, 4})};
+
+    const std::vector<CandidateLines> candidates = {
+        CandidateLines{first_a, {line_a1, line_a2}},
+        CandidateLines{first_b, {line_b1}},
+    };
+    const int a1 = line_total(state, first_a, line_a1, preset);
+    const int a2 = line_total(state, first_a, line_a2, preset);
+    const int b1 = line_total(state, first_b, line_b1, preset);
+
+    const auto best = select_music_line(state, candidates, preset, false, LineAggregate::Best);
+    check(best.status == SelectionStatus::Selected, "Best は選択される");
+    check(best.totals.size() == 2, "候補ごとに点を記録する");
+    check(best.totals[0] == std::max(a1, a2), "Best は手順の最大と一致する");
+    check(best.totals[1] == b1, "手順が1つの Best は、その手順の点と一致する");
+
+    const auto mean = select_music_line(state, candidates, preset, false, LineAggregate::Mean);
+    check(mean.status == SelectionStatus::Selected, "Mean は選択される");
+    check(mean.totals[0] == (a1 + a2) / 2, "Mean は手順の整数平均と一致する");
+    check(mean.totals[1] == b1, "手順が1つの Mean は、その手順の点と一致する");
+    const int expected_index = (mean.totals[1] > mean.totals[0]) ? 1 : 0;
+    check(mean.index == static_cast<std::size_t>(expected_index), "Mean の選択は高い点の候補");
+
+    // 同点は先頭を選ぶ
+    const std::vector<CandidateLines> tie = {
+        CandidateLines{first_a, {line_a1}},
+        CandidateLines{first_a, {line_a1}},
+    };
+    const auto tied = select_music_line(state, tie, preset, false, LineAggregate::Best);
+    check(tied.index == 0, "同点は先頭を選ぶ");
+    check(state.size() == 0, "多手先の選択も状態を変えない");
+}
+
+/*
+{
+  "責務": {
+    "test_line_rejects_bad_continuation": "手順の中に妥当でない着手があれば、選ばず拒否し、状態を変えないことを確認する"
+  },
+  "処理": [
+    "1: ply が連番でない手順を与える",
+    "2: Rejected と理由を確認する",
+    "3: 点が記録されず、状態が変わらないことを確認する"
+  ],
+  "引数": {},
+  "戻り値": [""]
+}
+*/
+void test_line_rejects_bad_continuation() {
+    const SonifierPreset preset = first_sonifier_preset();
+    MusicState state(EvaluatorConfig{});
+    const MoveEvent first = make_move(1, Side::Black, PieceKind::Pawn, {7, 7}, {7, 6});
+    const std::vector<MoveEvent> skipped = {make_move(3, Side::White, PieceKind::Pawn, {3, 3}, {3, 4})};
+    const std::vector<CandidateLines> candidates = {CandidateLines{first, {skipped}}};
+    const auto result = select_music_line(state, candidates, preset, false, LineAggregate::Best);
+    check(result.status == SelectionStatus::Rejected, "連番でない手順は Rejected");
+    check(result.error.has_value(), "拒否理由を返す");
+    check(result.totals.empty(), "拒否では点を記録しない");
+    check(state.size() == 0, "拒否では状態を変えない");
+}
+
 int main() {
     const std::vector<std::pair<const char*, void (*)()>> tests = {
         {"selector_empty_and_terminal", test_selector_empty_and_terminal},
@@ -341,6 +496,9 @@ int main() {
         {"degeneracy_constant_run", test_degeneracy_constant_run},
         {"degeneracy_varied_cycle", test_degeneracy_varied_cycle},
         {"degeneracy_empty_and_config", test_degeneracy_empty_and_config},
+        {"line_empty_terminal_and_single_ply", test_line_empty_terminal_and_single_ply},
+        {"line_best_and_mean_match_manual", test_line_best_and_mean_match_manual},
+        {"line_rejects_bad_continuation", test_line_rejects_bad_continuation},
     };
     int failed = 0;
     for (const auto& [name, test] : tests) {
