@@ -2,6 +2,7 @@
 #include "kadoka/engine.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/obake_nana/obake_nana.hpp"
+#include "kadoka/repetition.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -490,9 +491,49 @@ void test_rejects_bad_input() {
     expect(threw, "non-legal transition must throw");
 }
 
+/*
+{
+  "責務": { "test_repetition_keeps_legal_candidates": "千日手が成立した履歴でも、探索が Core の合法手だけから 1 手を返し、候補から外さないことを確かめる（Issue #467）" },
+  "処理": [
+    "玉だけの局面で 5i-5h、5a-5b、5h-5i、5b-5a を 3 回繰り返し、初期局面が 4 回目に現れる履歴を作る",
+    "Core の千日手判定が Draw になることで履歴の作りを確かめる",
+    "履歴つきの探索が合法手を返し、その手が合法手の一覧に含まれることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": "不一致なら failures を増やす"
+}
+*/
+void test_repetition_keeps_legal_candidates() {
+    const Position start = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    const Move cycle[4] = {
+        move_from(sq(5, 9), sq(5, 8)),
+        move_from(sq(5, 1), sq(5, 2)),
+        move_from(sq(5, 8), sq(5, 9)),
+        move_from(sq(5, 2), sq(5, 1)),
+    };
+    std::vector<Position> history{start};
+    for (int round = 0; round < 3; ++round) {
+        for (const Move& move : cycle) {
+            history.push_back(history.back().after_move(move));
+        }
+    }
+    expect(adjudicate_repetition(history).status == RepetitionStatus::Draw,
+           "fourth occurrence of the start position is a repetition draw");
+
+    ObakeNanaConfig config;
+    config.seed = 3;
+    ObakeNanaEngine engine(config);
+    const SearchRequest request{history.back(), SearchLimits{}, SearchHistoryView{std::span<const Position>(history)}};
+    const SearchResult result = engine.search(request);
+    expect(is_legal(history.back(), result.best_move), "repetition history still yields a legal move");
+}
+
 } // namespace
 
 int main() {
+    test_repetition_keeps_legal_candidates();
     test_phase_cycle();
     test_start_state();
     test_night_excursion();
