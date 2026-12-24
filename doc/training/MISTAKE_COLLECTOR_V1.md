@@ -29,6 +29,7 @@
    - false negative で、信頼度が `high_priority_confidence` 以上のものを `high` にします。
    - それ以外は `normal` にします。
 3. 一致したサンプルは `agreed` に数えます。
+4. 閾値の既定値（`min_confidence` 0.6、`high_priority_confidence` 0.9）は仮の値です。理由と確定の手順は [MISTAKE_COLLECTOR_THRESHOLDS_V1.md](../ai/katai_yatsu/MISTAKE_COLLECTOR_THRESHOLDS_V1.md) を参照してください（#71）。
 
 ## 入力と例外
 

@@ -55,8 +55,8 @@ struct JudgementCase {
 //              [high_priority_confidence: false negative を高優先度にする信頼度の下限]
 // }
 struct MistakeThresholds {
-    double min_confidence = 0.6;
-    double high_priority_confidence = 0.9;
+    double min_confidence = 0.6; // 仮の値: 既定値の理由は doc/ai/katai_yatsu/MISTAKE_COLLECTOR_THRESHOLDS_V1.md（#71）
+    double high_priority_confidence = 0.9; // 仮の値: 既定値の理由は doc/ai/katai_yatsu/MISTAKE_COLLECTOR_THRESHOLDS_V1.md（#71）
 };
 
 // {
