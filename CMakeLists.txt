@@ -437,7 +437,7 @@ target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kado
 
 # { 責務: [kadoka_shogi_m2cts: 探索木の各 leaf で Router が専門家を選び、校正済みの value と policy を混合する龍門の三姉妹の公式AI（M2CTS）を提供する（Issue #435）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_m2cts tools/m2cts/src/m2cts.cpp tools/m2cts/src/m2cts_training.cpp
-                               tools/m2cts/src/m2cts_participant.cpp)
+                               tools/m2cts/src/m2cts_participant.cpp tools/m2cts/src/m2cts_release.cpp)
 set_target_properties(kadoka_shogi_m2cts PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_m2cts kadoka_rule_check)
@@ -465,6 +465,16 @@ if(BUILD_TESTING)
     target_compile_options(kadoka_m2cts_training_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(kadoka_m2cts_training_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [kadoka_m2cts_release_test: 勝率のWilson下限・Dataset Recipe の配分・昇格判定・Champion組の昇格とrollback・予測校正ECEを検証する], 依存: [kadoka_shogi_m2cts] }
+  add_executable(kadoka_m2cts_release_test tests/m2cts_release_test.cpp)
+  target_link_libraries(kadoka_m2cts_release_test PRIVATE kadoka_shogi_m2cts)
+  add_test(NAME kadoka_m2cts_release_test COMMAND kadoka_m2cts_release_test)
+  if(MSVC)
+    target_compile_options(kadoka_m2cts_release_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(kadoka_m2cts_release_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [kadoka_m2cts_match_test: Registry登録と、Engine境界からの先後交換の固定条件対局・同総予算の比較を検証する], 依存: [kadoka_shogi_m2cts] [kadoka_shogi_runtime] }
