@@ -1277,7 +1277,8 @@ endif()
 add_library(kadoka_shogi_music_sonifier tools/music_sonifier/src/sonifier.cpp
                                         tools/music_sonifier/src/music_evaluator.cpp
                                         tools/music_sonifier/src/music_selector.cpp
-                                        tools/music_sonifier/src/music_guard.cpp)
+                                        tools/music_sonifier/src/music_guard.cpp
+                                        tools/music_sonifier/src/midi_export.cpp)
 
 target_include_directories(kadoka_shogi_music_sonifier
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/music_sonifier/include)
@@ -1291,4 +1292,8 @@ if(BUILD_TESTING)
   add_executable(music_selector_test tests/music_selector_test.cpp)
   target_link_libraries(music_selector_test PRIVATE kadoka_shogi_music_sonifier)
   add_test(NAME music_selector_test COMMAND music_selector_test)
+  # { 責務: [midi_export_test: MIDI 書き出しの既知のバイト列（1音・可変長の差分・同時刻の並び・空の音列）と入力順の独立性、範囲外の音と設定の拒否を検証する], 依存: [kadoka_shogi_music_sonifier] }
+  add_executable(midi_export_test tests/midi_export_test.cpp)
+  target_link_libraries(midi_export_test PRIVATE kadoka_shogi_music_sonifier)
+  add_test(NAME midi_export_test COMMAND midi_export_test)
 endif()

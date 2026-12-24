@@ -1,7 +1,7 @@
 # 音楽AI Sonifier と rule-based MusicEvaluator v1
 
 - 目的: 棋譜の着手列を決定論的に音へ変換する Sonifier の契約と第1プリセット、音列を規則で採点する rule-based MusicEvaluator、手ごとに差分更新する MusicState の純粋部分を定めます。
-- 状態: 一部実装（純粋部分のみ、テスト付き、CMake に登録済み）。Core・探索・学習・対局評価への接続は未実装です。着手選択（1手先）と退化の規則検出の純粋部分を追加しました。
+- 状態: 一部実装（純粋部分のみ、テスト付き、CMake に登録済み）。Core・探索・学習・対局評価への接続は未実装です。着手選択（1手先）と退化の規則検出の純粋部分、MIDI 書き出しの符号化の純粋部分を追加しました。
 - 最終確認日: 2026-12-24
 - 関連: [音楽AI（Issue #362）の設計方針](../ai_catalog/ISSUES_428-357.md)、[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)、[MEI_PROMOTION_V1](MEI_PROMOTION_V1.md)
 
@@ -26,7 +26,7 @@
 | Music/strength benchmark        | 未実装（依存: 対局評価と棋力測定）                  | -                                                     |
 | Pure/Reference registration     | 未実装（依存: Registry 登録）                | -                                                     |
 | AI Creation components          | 未実装（依存: AI 作成ツール）                   | -                                                     |
-| #323 visualization/audio export | 未実装（依存: #323 の GUI と MIDI/WAV 書き出し） | -                                                     |
+| #323 visualization/audio export | 一部実装（MIDI の符号化のみ。GUI・保存・WAV は未実装） | `encode_midi`（`midi_export.hpp`）                     |
 | self-play experiment            | 未実装（依存: 自己対局の基盤と学習）                 | -                                                     |
 
 学習型の評価器（learned Music Model）と人間の選好（Human Preference）は、この版の対象外です。
@@ -115,8 +115,17 @@ pitch = 主音 + (後手なら -12) + 音階[駒種番号 mod 5] + 12 * ((段 - 
 - 割合は千分率の整数で、同じ音列なら同じ結果です。学習型の検知と held-out 評価器は含みません。
 - 試験は `music_selector_test`（`tests/music_selector_test.cpp`）です。
 
+## MIDI 書き出し（純粋部分）
+
+- `encode_midi` は、`MusicNote` の列を Standard MIDI File（形式 0・1トラック・PPQ 既定 480）のバイト列にします。ファイルへの保存は行いません（呼び出し側が保存します）。
+  - 先頭にテンポ（既定 120 BPM、#362 の仮の値）と音色（既定 0、#362 の仮の値）を書きます。
+  - 各音は発音と消音のイベントにし、時刻順に並べます。同時刻では消音を先に置きます。入力の順序には依存しません。
+  - 差分時刻は MIDI の可変長数で書きます。0x0FFFFFFF を超える差分、範囲外の音高（0〜127）・強さ（1〜127）・長さ（1以上）・開始（0以上）、範囲外の設定は拒否し、`bytes` を空にします。
+- 試験は `midi_export_test`（`tests/midi_export_test.cpp`）です。1音・可変長の差分・同時刻の並び・空の音列の既知のバイト列と、拒否の条件を確認します。
+- WAV の書き出しと、#323 の GUI からの保存は含みません。
+
 ## 未解決事項
 
 - Core からの `MoveEvent` 生成と合法手の列挙（#217 の履歴・合法手に依存）。
 - 多手探索（探索と評価の接続に依存）と、held-out 評価器による reward hacking の検知（対局評価に依存）。
-- 第2以降のプリセット、MIDI/WAV の書き出し（#323 に依存）。
+- 第2以降のプリセット、WAV の書き出しと GUI からの保存（#323 に依存）。
