@@ -47,11 +47,11 @@
 全 AI は、次の仕様に従って接続します。個別の AI で別の方針を取る時は、欠落リストに理由を書き、主担当が承認します。
 
 1. **C-1 Engine 接続**: 既存の `Engine` 派生、または既存の外部エンジン adapter を使います。AI 独自の評価値は `score_cp` と混同しません。校正できる場合だけ `score_cp` へ変換します。固有の目的値は trace に残します。`SearchResult` に存在しない seed・cancel・version を、勝手に追加しません（K-04、K-14、K-15）。
-1. **C-2 履歴の扱い**: `SearchRequest` の参照・span を、対局の後に保存しません。永続化するのは、所有する局面表現と履歴 key です。履歴が必要な AI は `history_aware()` を true にします。履歴を使えない時は、偽の履歴を作らず、対応可否を欄に明示します（K-02、K-03、K-16）。
-1. **C-3 終局と合法手**: 終局時は既存の `EngineAction` と対局側の規約を使います。合法手が無い時に `Move{}` を返すことを、合法な fallback とみなしません。通常の局面では、予算の開始前に合法な fallback を確保します（K-05）。意図的な誤ルールの AI は、既存の候補拒否の契約を優先します。隠れた合法手の選択で、キャラクターを変えません。
-1. **C-4 学習型**: 学習型は、固有の目的・データ選択・採用 gate を設定します。非学習型に学習を強制しません（K-06）。悪手ラベルは、判定元を付けた教師候補です。共通の正解とはみなしません（[#52](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/52)・[#297](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/297)）。
-1. **C-5 欠落リスト**: 各 AI の欠落リストには、既存のファイルと型、追加予定のモジュール、依存、固有アルゴリズムの fixture、データ形式、予算停止、リーグ登録、学習の有無を書きます。既存設計の省略は、承認なしに行いません（[AI 構築キュー](../development/AI_BUILD_QUEUE.md)）。
-1. **C-6 ParticipantRegistry 登録**: `family`、`kind`、`layer`、`model_id`、`model_version`、`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash` を、既存の Registry 仕様に従って設定します（K-07）。
+2. **C-2 履歴の扱い**: `SearchRequest` の参照・span を、対局の後に保存しません。永続化するのは、所有する局面表現と履歴 key です。履歴が必要な AI は `history_aware()` を true にします。履歴を使えない時は、偽の履歴を作らず、対応可否を欄に明示します（K-02、K-03、K-16）。
+3. **C-3 終局と合法手**: 終局時は既存の `EngineAction` と対局側の規約を使います。合法手が無い時に `Move{}` を返すことを、合法な fallback とみなしません。通常の局面では、予算の開始前に合法な fallback を確保します（K-05）。意図的な誤ルールの AI は、既存の候補拒否の契約を優先します。隠れた合法手の選択で、キャラクターを変えません。
+4. **C-4 学習型**: 学習型は、固有の目的・データ選択・採用 gate を設定します。非学習型に学習を強制しません（K-06）。悪手ラベルは、判定元を付けた教師候補です。共通の正解とはみなしません（[#52](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/52)・[#297](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/297)）。
+5. **C-5 欠落リスト**: 各 AI の欠落リストには、既存のファイルと型、追加予定のモジュール、依存、固有アルゴリズムの fixture、データ形式、予算停止、リーグ登録、学習の有無を書きます。既存設計の省略は、承認なしに行いません（[AI 構築キュー](../development/AI_BUILD_QUEUE.md)）。
+6. **C-6 ParticipantRegistry 登録**: `family`、`kind`、`layer`、`model_id`、`model_version`、`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash` を、既存の Registry 仕様に従って設定します（K-07）。
 
 ## 4. 学習の判定規則
 
