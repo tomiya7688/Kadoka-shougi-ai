@@ -408,6 +408,34 @@ void test_engine_returns_legal_move_with_budget() {
 }
 
 // {
+//   責務: [test_engine_info_records_trace: 探索結果の info に完了した反復ごとの収束の推移が載ることを確かめる（#487）],
+//   処理: [1: 予算を 3000 にして初期局面を探索 2: trace= の中の行数が iterations と一致し、先頭が反復 0 であることを確かめる]
+// }
+void test_engine_info_records_trace() {
+    CrossEntropyMethodEngine engine;
+    SearchLimits limits;
+    limits.node_limit = 3000;
+    const SearchResult result = engine.search(Position::startpos(), limits);
+
+    const std::string key = "iterations=";
+    const std::size_t at = result.info.find(key);
+    assert(at != std::string::npos);
+    const std::size_t iterations = std::stoul(result.info.substr(at + key.size()));
+    assert(iterations > 0);
+
+    const std::size_t open = result.info.find("trace=[");
+    assert(open != std::string::npos);
+    const std::size_t close = result.info.find(']', open);
+    assert(close != std::string::npos);
+    const std::string trace = result.info.substr(open + 7, close - open - 7);
+    // 行は ';' で区切られ、各行は 反復:最良評価値:最大確率:エントロピー の 4 項目
+    const std::size_t rows =
+        trace.empty() ? 0 : static_cast<std::size_t>(std::count(trace.begin(), trace.end(), ';')) + 1;
+    assert(rows == iterations);
+    assert(trace.rfind("0:", 0) == 0);
+}
+
+// {
 //   責務: [test_engine_time_limit_falls_back: 時間上限が 0 のとき評価せず、先頭の合法手を返すことを確かめる],
 //   処理: [1: time_limit を 0 にして探索 2: nodes が 0、先頭の合法手、停止理由 time_limit を確かめる]
 // }
@@ -717,6 +745,7 @@ int main() {
     test_seed_is_deterministic();
     test_rejects_invalid_arguments();
     test_engine_returns_legal_move_with_budget();
+    test_engine_info_records_trace();
     test_engine_time_limit_falls_back();
     test_cancel_api();
     test_history_request();

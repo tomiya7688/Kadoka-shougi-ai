@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdio>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -180,21 +181,32 @@ int negamax(std::vector<Position>& path, int depth, int ply, const alpha_beta::E
 
 /*
 {
-  "責務": { "make_info": "探索の統計と停止理由を 1 行の説明にする" },
+  "責務": { "make_info": "探索の統計、停止理由、収束の推移を 1 行の説明にする（収束の推移は #487 の記録）" },
   "引数": {
     "config": "個体の設定",
-    "result": "交差エントロピー法の結果",
+    "result": "交差エントロピー法の結果（trace を含む）",
     "stop": "停止理由の名前"
   },
+  "処理": "trace の各反復を 反復:最良評価値:最大確率:エントロピー の形で「;」区切りに並べ、trace=[...] として末尾に付ける",
   "戻り値": { "info": "1 行の説明" }
 }
 */
 std::string make_info(const CemEngineConfig& config, const CrossEntropyResult& result, const std::string& stop) {
+    std::string trace_text;
+    for (const CrossEntropyTrace& row : result.trace) {
+        char buffer[96];
+        std::snprintf(buffer, sizeof(buffer), "%u:%d:%.4f:%.4f", static_cast<unsigned>(row.iteration), row.best_score,
+                      row.max_probability, row.entropy);
+        if (!trace_text.empty()) {
+            trace_text += ';';
+        }
+        trace_text += buffer;
+    }
     return "pure_cross_entropy_method seed=" + std::to_string(config.distribution.seed) +
            " adapt=" + (config.distribution.adapt_distribution ? "1" : "0") +
            " iterations=" + std::to_string(result.iterations) + " draws=" + std::to_string(result.samples) +
            " evaluations=" + std::to_string(result.evaluations) +
-           " duplicates=" + std::to_string(result.duplicate_trials) + " stop=" + stop;
+           " duplicates=" + std::to_string(result.duplicate_trials) + " stop=" + stop + " trace=[" + trace_text + "]";
 }
 
 } // namespace
