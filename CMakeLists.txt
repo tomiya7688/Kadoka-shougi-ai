@@ -1230,9 +1230,9 @@ endif()
 
 # { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
 target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
-# { 責務: [kadoka_shogi_eggra_bank: エッグラ銀行（Issue #389）の債務モデル・DebtLedger（発行・返済配分・状態・集計）・与信判定（LoanApproval）・銀行スコアの純粋部分を提供する], 依存: [標準ライブラリのみ] }
+# { 責務: [kadoka_shogi_eggra_bank: エッグラ銀行（Issue #389）の債務モデル・DebtLedger（発行・返済配分・状態・集計）・与信判定（LoanApproval）・銀行スコア・債務イベントの記録（DebtTelemetry）の純粋部分を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_eggra_bank tools/eggra_bank/src/debt_model.cpp tools/eggra_bank/src/debt_ledger.cpp
-                                    tools/eggra_bank/src/loan_policy.cpp)
+                                    tools/eggra_bank/src/loan_policy.cpp tools/eggra_bank/src/debt_telemetry.cpp)
 
 target_include_directories(kadoka_shogi_eggra_bank PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/eggra_bank/include)
 

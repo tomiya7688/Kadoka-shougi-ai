@@ -1,8 +1,8 @@
 # エッグラ銀行 v0 設計
 
 - 目的: 現在の損失を「借金」として帳簿に記録し、返済計画・利息・満期・債務不履行で採算を管理する公式AIの純粋部分を定める。
-- 状態: v0 純粋部分の実装済み（Issue #389 の一部）。債務モデル・帳簿・返済配分・与信判定・銀行スコアを実装した。探索・Core・EpisodeState・対局評価への接続、学習、GUI は未実装（下の未実装事項）。
-- 最終確認日: 2026-12-23
+- 状態: v0 純粋部分の実装済み（Issue #389 の一部）。債務モデル・帳簿・返済配分・与信判定・銀行スコア・債務イベントの記録（テレメトリ）を実装した。探索・Core・EpisodeState・対局評価への接続、学習、GUI は未実装（下の未実装事項）。
+- 最終確認日: 2026-12-24
 - 関連文書: [ISSUES_428-357（#389 の完了条件）](../ai_catalog/ISSUES_428-357.md)、[ROM v0（同じ構成の純粋部分の例）](ROM_DISENGAGEMENT_V0.md)
 
 ## 要約
@@ -18,6 +18,7 @@
   - 利率の既定値 `default_interest_rate`、必要返済額 `required_repayment`、危険度 `default_risk_from_confidence`、信用度 `credit_score`。
   - 帳簿 `DebtLedger`（発行 `issue`、決定的な返済配分 `repay`、破綻の明示 `mark_default`、状態 `status`、残高 `outstanding`、集計 `summarize`）。
   - 与信 `evaluate_loan`（試算、帳簿を変えない）、`commit_loan`（承認時だけ発行）、銀行スコア `bank_score`。
+  - 債務イベント `DebtEventKind`（LOAN_ISSUED・PAYMENT・FULLY_REPAID・DELINQUENT・DEFAULT）と記録 `DebtTelemetry`（発行・返済配分・状態の変化を発生順に残す。同じ状態を重複して記録しない）。
 
 ## 未実装（依存）
 
@@ -30,8 +31,8 @@
 | candidate preview と selected move issuance の探索への組込み     | 未実装 | 探索・EpisodeState（#378）     |
 | search stability・相手の抵抗・評価器の一致を含む信用度                     | 未実装 | 探索（SearchEvidence）        |
 | Debt spiral の検出（新規債務が旧債務の返済に充てられた場合）                    | 未実装 | 対局の履歴（返済の由来）              |
-| 再融資（REFINANCE）と返済の部分的な引当の履歴                             | 未実装 | 対局の履歴                     |
-| Pure/Reference 登録、Engine、ベンチマーク、telemetry の保存           | 未実装 | Registry・対局評価・学習（#323 以降） |
+| 再融資（REFINANCE）と返済の部分的な引当の履歴、DEBT_SPIRAL の記録            | 未実装 | 対局の履歴                     |
+| Pure/Reference 登録、Engine、ベンチマーク、telemetry の保存           | 未実装 | Registry・対局評価・学習（#323 以降）。純粋な記録（DebtTelemetry）は実装済み |
 | GUI（Eggra Bank Dashboard）、データセットレシピ、Merry Slime（#16）の経路 | 未実装 | GUI・学習・#16                |
 
 ## 構成
@@ -97,6 +98,19 @@ flowchart LR
   - 集計（残高の合計・件数・平均利率）。
   - 与信の承認、試算（evaluate_loan）が帳簿を変えないこと、承認時だけ発行すること、4 つの不承認理由。
   - 銀行スコアの上限、承認時だけのボーナスと危険の計上、既存残高のペナルティ。
+  - 債務イベントの記録: 発行・返済・期限超過・破綻・完済の発生、同じ状態の重複なし、未知の識別子と負の手数の拒否。
+
+## テレメトリ（DebtTelemetry）
+
+- 記録する事象: `LOAN_ISSUED`（発行時の元本）、`PAYMENT`（返済の配分ごと）、`DELINQUENT`・`DEFAULT`・`FULLY_REPAID`（状態が変わった時の残高）。
+- 観測: `observe(ledger, ply)` は帳簿の発行順に状態を読み、直前に観測した状態と違う時だけ記録する。同じ状態の再観測では記録しない。
+- 規則: 帳簿は変えない。候補の試算では呼ばず、採用された着手の後に呼ぶ（#378 の規則）。
+- 未実装: `REFINANCED`・`DEBT_SPIRAL` は対局の履歴（返済の由来・旧債務）が必要なため後続単位。
+
+## データセットとGUI（設計案・未実装）
+
+- データセット（1債務1行）: 発行局面、種類と元本、返済計画（源・期待返済額・満期・確信度）、実際の返済履歴、実際の満期、破綻、再融資、最終結果。学習対象は RepaymentPredictor・DefaultRiskPredictor・MaturityPredictor・信用度の較正。失敗した犠牲を負例として残す。学習は対局評価の後に別単位で行う。
+- GUI（Eggra Bank Dashboard）: 常時表示は総債務・与信上限・利用可能残高・平均利率・危険度・銀行の健全性。債務表は ID・種類・元本・残高・利率・満期・状態。候補には新規元本・期待返済額・利息・信用度・採算・承認可否を出す。描画は `LedgerSummary` と `DebtTelemetry` の読み取りだけで行い、AIの判断に使わない。
 
 ## 判断記録
 

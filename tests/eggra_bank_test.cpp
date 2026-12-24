@@ -2,6 +2,7 @@
 
 #include "kadoka/eggra_bank/debt_ledger.hpp"
 #include "kadoka/eggra_bank/debt_model.hpp"
+#include "kadoka/eggra_bank/debt_telemetry.hpp"
 #include "kadoka/eggra_bank/loan_policy.hpp"
 
 #include <cmath>
@@ -260,6 +261,51 @@ void test_bank_score() {
     CHECK(throws_invalid([&] { (void)bank_score(1.0, approved, -1.0, policy); }));
 }
 
+// 債務イベントの記録（発行・返済・期限超過・破綻・完済）が発生順に残り、同じ状態では重複しないかを確かめる。
+void test_telemetry() {
+    DebtTelemetry telemetry;
+    DebtLedger ledger;
+    const RepaymentPlan plan = make_plan(RepaymentSource::MaterialRecovery, 10.0, 10, 0.8);
+    const DebtId id = ledger.issue(DebtType::Material, 8.0, 0, plan);
+    telemetry.record_issue(ledger, id);
+    CHECK(telemetry.events().size() == 1);
+    CHECK(telemetry.events()[0].kind == DebtEventKind::LoanIssued);
+    CHECK(near(telemetry.events()[0].amount, 8.0));
+    CHECK(to_string(DebtEventKind::FullyRepaid) == "FULLY_REPAID");
+
+    // 返済は PAYMENT として配分ごとに残る
+    telemetry.record_repayment(ledger.repay(3.0, 4), 4);
+    CHECK(telemetry.count(DebtEventKind::Payment) == 1);
+    CHECK(near(telemetry.events().back().amount, 3.0));
+
+    // 満期後は期限超過、同じ状態の再観測では重複しない
+    telemetry.observe(ledger, 11);
+    CHECK(telemetry.count(DebtEventKind::Delinquent) == 1);
+    telemetry.observe(ledger, 12);
+    CHECK(telemetry.count(DebtEventKind::Delinquent) == 1);
+
+    // 猶予を超えると破綻として記録される
+    telemetry.observe(ledger, 15);
+    CHECK(telemetry.count(DebtEventKind::Default) == 1);
+    CHECK(telemetry.count(DebtEventKind::FullyRepaid) == 0);
+
+    // 完済は FULLY_REPAID として1回だけ記録される
+    DebtTelemetry paid_telemetry;
+    DebtLedger paid;
+    const DebtId paid_id = paid.issue(DebtType::Tempo, 2.0, 0, make_plan(RepaymentSource::PromotionGain, 3.0, 20, 0.9));
+    paid_telemetry.record_issue(paid, paid_id);
+    paid_telemetry.record_repayment(paid.repay(100.0, 5), 5);
+    paid_telemetry.observe(paid, 5);
+    paid_telemetry.observe(paid, 6);
+    CHECK(paid_telemetry.count(DebtEventKind::FullyRepaid) == 1);
+    CHECK(paid_telemetry.count(DebtEventKind::Delinquent) == 0);
+
+    // 不正な入力は例外、未知の識別子も例外
+    CHECK(throws_invalid([&] { telemetry.observe(ledger, -1); }));
+    CHECK(throws_invalid([&] { telemetry.record_repayment({}, -1); }));
+    CHECK(throws_invalid([&] { telemetry.record_issue(ledger, 999); }));
+}
+
 } // namespace
 
 int main() {
@@ -273,6 +319,7 @@ int main() {
     test_loan_approval_and_preview();
     test_loan_rejections();
     test_bank_score();
+    test_telemetry();
     if (g_failures != 0) {
         std::cerr << g_failures << " 件の検査が失敗しました\n";
         return 1;
