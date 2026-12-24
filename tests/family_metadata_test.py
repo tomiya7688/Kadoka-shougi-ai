@@ -191,6 +191,62 @@ class FamilyMetadataTest(unittest.TestCase):
         data["game"] = "othello"
         self.assertEqual(self._codes(data), ["104"])
 
+    # {
+    #   "責務": {"_manifest": "既存の将棋 model manifest（同梱例）を読む"},
+    #   "処理": ["models/examples/model_manifest_v1.json を辞書として返す"],
+    #   "戻り値": "model manifest の dict"
+    # }
+    @staticmethod
+    def _manifest() -> dict:
+        path = REPO / "models" / "examples" / "model_manifest_v1.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    # {
+    #   "責務": {"test_bundled_metadata_matches_bundled_manifest": "同梱の metadata と既存 manifest が重複項目で一致することを確かめる"},
+    #   "処理": ["同梱の metadata と model manifest を check_manifest_consistency に渡す"],
+    #   "戻り値": "エラーが無いこと"
+    # }
+    def test_bundled_metadata_matches_bundled_manifest(self) -> None:
+        path = REPO / "models" / "examples" / "family_metadata.json"
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(vm.check_manifest_consistency(metadata, self._manifest(), "m"), [])
+
+    # {
+    #   "責務": {"test_manifest_mismatch_reports_each_field": "重複項目の値が違うとき、項目ごとのエラーコードが出ることを確かめる"},
+    #   "処理": ["各項目を一つずつ既存 manifest と違う値にして検査する"],
+    #   "戻り値": "META120 から META126 がそれぞれ出ること"
+    # }
+    def test_manifest_mismatch_reports_each_field(self) -> None:
+        cases = {
+            "120": ("model_id", "kadoka.shogi.other"),
+            "121": ("model_version", "0.2.0"),
+            "122": ("architecture", "search_only"),
+            "123": ("license", {"technical": "Apache-2.0"}),
+            "124": ("source", {"repository": "other/repo"}),
+            "125": ("runtime_requirements", {"runtime": "other_runtime"}),
+            "126": ("distribution", {"kind": "downloaded"}),
+        }
+        for code, (field, value) in cases.items():
+            with self.subTest(code=code):
+                data = copy.deepcopy(self._base())
+                data["runtime_requirements"] = {"runtime": "kadoka_shogi_runtime"}
+                data[field] = value
+                errors = vm.check_manifest_consistency(data, self._manifest(), "m")
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(f"META{code}", errors[0])
+
+    # {
+    #   "責務": {"test_missing_values_are_not_compared": "どちらかに無い項目は比べず、入れ子が辞書でなくても落ちないことを確かめる"},
+    #   "処理": ["manifest に無い項目と、source が文字列の metadata を検査する"],
+    #   "戻り値": "エラーが無いこと"
+    # }
+    def test_missing_values_are_not_compared(self) -> None:
+        manifest = {"model_id": "kadoka.shogi.example", "model_version": "0.1.0"}
+        data = copy.deepcopy(self._base())
+        data["source"] = "not-an-object"
+        self.assertEqual(vm.check_manifest_consistency(data, manifest, "m"), [])
+        self.assertEqual(vm.check_manifest_consistency(data, self._manifest() | {"source_reference": None}, "m"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

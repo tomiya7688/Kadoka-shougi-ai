@@ -78,6 +78,7 @@
 | [Model Hub の信頼状態ストア](specifications/MODEL_HUB_TRUST_STORE.md)                                                  | パッケージ版ごとの信頼状態と監査情報                              |
 | [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
 | [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
+| [AIモデルメタデータ v1 の既定値と判断](ai/AI_MODEL_METADATA_V1_DEFAULTS.md) | 正本で定まらなかった既定値、既存 manifest との照合対応、退けた案 |
 | [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約               |
 
 ## AI リーグと評価
