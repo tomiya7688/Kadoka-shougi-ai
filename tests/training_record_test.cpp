@@ -1,0 +1,168 @@
+#undef NDEBUG
+#include "kadoka/runtime/training_record.hpp"
+
+#include <array>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace kadoka::shogi;
+using namespace kadoka::shogi::runtime;
+
+namespace {
+
+template <class Function> void assert_invalid(Function&& function) {
+    bool failed = false;
+    try {
+        function();
+    } catch (const std::invalid_argument&) {
+        failed = true;
+    }
+    assert(failed);
+}
+
+HistoryClock sample_clock() {
+    HistoryClock clock;
+    clock.black_main_ms = 60000;
+    clock.white_main_ms = 59000;
+    return clock;
+}
+
+TrainingRecord full_record(const std::string& game_id) {
+    TrainingRecord record;
+    record.game_id = game_id;
+    record.ply = 1;
+    record.source = TrainingParticipant{"self-play-a", "self_play"};
+    record.opponent = TrainingParticipant{"league-b", "league"};
+    // observed move（実際に指された手）と training target（学習に使う手）は別の値にする
+    record.observed_action = PlayerAction::move_action(move_from_usi("7g7f"));
+    record.training_target.action = PlayerAction::move_action(move_from_usi("2g2f"));
+    record.provenance.model_id = "model\n\"x\"";
+    record.provenance.checkpoint_hash = "sha256:abc";
+    record.provenance.config_hash = std::nullopt;
+    return record;
+}
+
+} // namespace
+
+int main() {
+    const std::string game_id = make_ulid(0, std::array<std::uint8_t, 10>{});
+
+    {
+        const TrainingRecord record = full_record(game_id);
+        const std::string json = serialize_training_record(record);
+        assert(json.find('\n') == std::string::npos);
+
+        const TrainingRecord decoded = deserialize_training_record(json);
+        assert(decoded.schema_version == kTrainingRecordSchemaVersion);
+        assert(decoded.game_id == game_id);
+        assert(decoded.ply == 1);
+        assert(decoded.source.participant == "self-play-a");
+        assert(decoded.source.layer == "self_play");
+        assert(decoded.opponent.has_value());
+        assert(decoded.opponent->participant == "league-b");
+        assert(decoded.observed_action.has_value());
+        assert(move_to_usi(*decoded.observed_action->move) == "7g7f");
+        assert(decoded.training_target.action.has_value());
+        assert(move_to_usi(*decoded.training_target.action->move) == "2g2f");
+        assert(decoded.provenance.model_id == "model\n\"x\"");
+        assert(decoded.provenance.checkpoint_hash == "sha256:abc");
+        assert(!decoded.provenance.config_hash.has_value());
+        assert(serialize_training_record(decoded) == json);
+    }
+
+    {
+        TrainingRecord record;
+        record.game_id = game_id;
+        record.source = TrainingParticipant{"ext", "external"};
+        record.observed_action = PlayerAction::resign_action();
+        const TrainingRecord decoded = deserialize_training_record(serialize_training_record(record));
+        assert(!decoded.opponent.has_value());
+        assert(!decoded.training_target.action.has_value());
+        assert(decoded.observed_action.has_value());
+        assert(decoded.observed_action->type == PlayerActionType::Resign);
+        assert(!decoded.provenance.model_id.has_value());
+    }
+
+    {
+        std::string json = serialize_training_record(full_record(game_id));
+        json.pop_back();
+        json += R"(,"future":{"nested":[1,true,null,{"x":"y"}]}})";
+        const TrainingRecord decoded = deserialize_training_record(json);
+        assert(decoded.game_id == game_id);
+        assert(decoded.ply == 1);
+    }
+
+    {
+        std::string json = serialize_training_record(full_record(game_id));
+        const std::string from = "\"version\":1";
+        json.replace(json.find(from), from.size(), "\"version\":2");
+        assert_invalid([&] { (void)deserialize_training_record(json); });
+    }
+
+    {
+        TrainingRecord record = full_record(game_id);
+        record.schema_version = 2;
+        assert_invalid([&] { (void)serialize_training_record(record); });
+    }
+
+    {
+        TrainingRecord record = full_record(game_id);
+        record.source.layer.clear();
+        assert_invalid([&] { (void)serialize_training_record(record); });
+    }
+
+    {
+        TrainingRecord record = full_record("not-a-ulid");
+        assert_invalid([&] { (void)serialize_training_record(record); });
+    }
+
+    {
+        const std::vector<TrainingRecord> records{full_record(game_id), full_record(game_id)};
+        std::string jsonl = serialize_training_record_jsonl(records);
+        assert(jsonl.back() == '\n');
+        jsonl += "\n   \n";
+        const std::vector<TrainingRecord> decoded = deserialize_training_record_jsonl(jsonl);
+        assert(decoded.size() == 2);
+        assert(decoded[1].ply == 1);
+    }
+
+    {
+        // BoardState と GameAux を原本として対局を進め、game_id と ply で join する
+        GameHistoryRecorder recorder(Position::startpos(), sample_clock(), game_id);
+        const ActionResult result =
+            recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7f")), sample_clock());
+        assert(result.status == ActionResultStatus::Accepted);
+
+        TrainingRecord record = full_record(game_id);
+        record.ply = 1;
+
+        const std::optional<BoardStateRecord> board = join_board_state(record, recorder.board_states());
+        assert(board.has_value());
+        assert(board->ply == 1);
+        assert(board->sfen == recorder.board_states()[1].sfen);
+
+        record.ply = 99;
+        assert(!join_board_state(record, recorder.board_states()).has_value());
+
+        record.ply = 1;
+        std::size_t expected_events = 0;
+        for (const GameAuxRecord& event : recorder.events()) {
+            if (event.ply == 1) {
+                ++expected_events;
+            }
+        }
+        const std::vector<GameAuxRecord> events = find_game_aux_events(record, recorder.events());
+        assert(events.size() == expected_events);
+        for (const GameAuxRecord& event : events) {
+            assert(event.game_id == game_id);
+            assert(event.ply == 1);
+        }
+    }
+
+    return 0;
+}
