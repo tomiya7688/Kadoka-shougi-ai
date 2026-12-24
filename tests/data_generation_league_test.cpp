@@ -1,3 +1,4 @@
+#include "kadoka/datagen/generation_quality.hpp"
 #include "kadoka/datagen/league_config.hpp"
 #include "kadoka/datagen/league_schedule.hpp"
 
@@ -62,7 +63,7 @@ int expected_target_index(const std::string& family) {
   "責務": "main: 60参加者の構成・登録・重み・選択段階・検証を確認する",
   "引数": "なし",
   "戻り値": "全検証成功時0",
-  "処理": "設定数と名前、登録の再現性と重複拒否、family重みと特徴fixture、選択段階と入力検証、先後入替ジョブ・再開・台帳を順に検証する"
+  "処理": "設定数と名前、登録の再現性と重複拒否、family重みと特徴fixture、選択段階と入力検証、先後入替ジョブ・再開・台帳、生成品質レポートを順に検証する"
 } */
 int main() {
     using kadoka::datagen::EvalFeature;
@@ -276,6 +277,53 @@ int main() {
                           "a duplicate key in the ledger text must be rejected");
     expect_throws_invalid([&] { return ledger.commit(""); }, "an empty ledger key must be rejected");
     expect_throws_invalid([&] { return ledger.commit("a\nb"); }, "a line break in a ledger key must be rejected");
+
+    // 12. 生成品質レポート: 重複ジョブは除外し、打切りを引分にせず、cell の反復率とエントロピーを出す
+    using kadoka::datagen::GameEnd;
+    using kadoka::datagen::GeneratedGameSummary;
+    const std::vector<GeneratedGameSummary> games{
+        {"a", 0, true, GameEnd::normal, {"x", "y"}, 10},
+        {"b", 1, true, GameEnd::budget_cut, {"x"}, 20},
+        {"a", 2, false, GameEnd::abnormal, {"z"}, 99},
+        {"c", 1, false, GameEnd::abnormal, {"x", "x"}, 30},
+    };
+    const auto report = kadoka::datagen::compute_generation_quality(games, 3);
+    expect(report.game_count == 3 && report.duplicate_job_count == 1,
+           "a repeated job key must be counted once and reported");
+    expect(report.legal_game_count == 2 && report.normal_end_count == 1 && report.budget_cut_count == 1 &&
+               report.abnormal_end_count == 1,
+           "legality and end reasons must be counted without treating a budget cut as a draw");
+    expect(report.games_per_config == std::vector<std::size_t>({1, 2, 0}),
+           "games must be counted per participant index");
+    expect(report.position_count == 5 && report.unique_cell_count == 2,
+           "positions and unique cells must come from the non-duplicate games");
+    expect(std::abs(report.repeated_cell_rate - 0.6) < 1e-12, "the repeated cell rate must be (5-2)/5");
+    expect(report.total_cpu_micros == 60 && std::abs(report.cpu_micros_per_unique_cell - 30.0) < 1e-12,
+           "cpu time must exclude duplicate jobs and divide by unique cells");
+    const double expected_entropy = -(0.8 * std::log2(0.8) + 0.2 * std::log2(0.2));
+    expect(std::abs(report.cell_entropy_bits - expected_entropy) < 1e-12, "the cell entropy must match Shannon");
+
+    const std::vector<GeneratedGameSummary> four_cells{
+        {"p", 0, true, GameEnd::normal, {"a", "b", "c", "d"}, 0},
+    };
+    const auto uniform = kadoka::datagen::compute_generation_quality(four_cells, 1);
+    expect(std::abs(uniform.cell_entropy_bits - 2.0) < 1e-12, "four equal cells must give 2 bits");
+    expect(uniform.repeated_cell_rate == 0.0, "distinct cells must give a repeated rate of 0");
+    expect(uniform.cpu_micros_per_unique_cell == 0.0, "zero cpu must give zero cost per cell");
+
+    const auto empty_report = kadoka::datagen::compute_generation_quality({}, 3);
+    expect(empty_report.game_count == 0 && empty_report.games_per_config.size() == 3 &&
+               empty_report.repeated_cell_rate == 0.0 && empty_report.cell_entropy_bits == 0.0,
+           "an empty input must give a zero report");
+    expect_throws_invalid(
+        [] { return kadoka::datagen::compute_generation_quality({{"", 0, true, GameEnd::normal, {}, 0}}, 1); },
+        "an empty job key must be rejected");
+    expect_throws_invalid(
+        [] { return kadoka::datagen::compute_generation_quality({{"q", 1, true, GameEnd::normal, {}, 0}}, 1); },
+        "a config index outside config_count must be rejected");
+    expect_throws_invalid(
+        [] { return kadoka::datagen::compute_generation_quality({{"q", 0, true, GameEnd::normal, {""}, 0}}, 1); },
+        "an empty cell key must be rejected");
 
     return 0;
 }

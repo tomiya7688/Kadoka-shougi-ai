@@ -191,9 +191,10 @@ add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
-# { 責務: [kadoka_shogi_data_generation_league: データ生成リーグの60参加者設定・重み・候補選択（R0〜R3）・先後入替ジョブ・再開台帳とRegistry登録を提供する（Issue #500）], 依存: [kadoka_shogi_best_manifest] }
+# { 責務: [kadoka_shogi_data_generation_league: データ生成リーグの60参加者設定・重み・候補選択（R0〜R3）・先後入替ジョブ・再開台帳・生成品質レポートとRegistry登録を提供する（Issue #500）], 依存: [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_data_generation_league tools/data_generation_league/src/league_config.cpp
-                             tools/data_generation_league/src/league_schedule.cpp)
+                             tools/data_generation_league/src/league_schedule.cpp
+                             tools/data_generation_league/src/generation_quality.cpp)
 target_include_directories(kadoka_shogi_data_generation_league
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/data_generation_league/include)
 target_link_libraries(kadoka_shogi_data_generation_league PUBLIC kadoka_shogi_best_manifest)
