@@ -6,6 +6,7 @@
 #include "kadoka/eggra_bank/debt_model.hpp"
 
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -16,17 +17,20 @@ namespace kadoka::eggra_bank {
   "責務": { "LedgerConfig": "帳簿の上限と猶予の設定を保持する" },
   "フィールド": {
     "max_open_debts": "同時に未返済でいられる債務の数の上限（既定値 8、#389）",
-    "default_grace_plies": "満期を過ぎてから Default とみなすまでの猶予の手数（既定値 4、#389）"
+    "default_grace_plies": "満期を過ぎてから Default とみなすまでの猶予の手数（既定値 4、#389）",
+    "debt_spiral_depth": "再融資が連鎖した長さがこの値以上で Debt spiral とみなす（既定値 3、#389 仮）"
   },
   "補足": [
     "max_open_debts の既定値は Issue #389 の search budget（max_open_debts <= 8）に合わせた（#389）",
-    "default_grace_plies の既定値は Issue #389 の repayment_pv_count <= 4 の桁に合わせた（#389）"
+    "default_grace_plies の既定値は Issue #389 の repayment_pv_count <= 4 の桁に合わせた（#389）",
+    "debt_spiral_depth の既定値 3 は仮の値で、対局評価で較正する（#389）"
   ]
 }
 */
 struct LedgerConfig {
     int max_open_debts = 8;      // 既定値 8（#389）
     int default_grace_plies = 4; // 既定値 4（#389）
+    int debt_spiral_depth = 3;   // 既定値 3（#389 仮）
 };
 
 /*
@@ -285,10 +289,72 @@ class DebtLedger {
     */
     [[nodiscard]] const LedgerConfig& config() const noexcept;
 
+    /*
+    {
+      "責務": { "record_refinance": "新規の債務が旧債務の返済に充てられたことを、新規から旧への由来として帳簿に記録する（Issue #389 の REFINANCE）" },
+      "処理": [
+        "両方の識別子が帳簿にあるかを確かめる",
+        "旧債務の識別子が新規より小さい（先に発行された）ことを確かめる",
+        "同じ組が既に記録されていれば拒否する",
+        "新規の由来に旧債務の識別子を追加する"
+      ],
+      "引数": {
+        "new_id": "充当して発行された新規債務の識別子",
+        "old_id": "返済に充てられた旧債務の識別子"
+      },
+      "戻り値": {},
+      "副作用": { "origins_": "新規の由来に旧債務を追加する" },
+      "エラー": { "invalid_argument": "未知の識別子、旧が新以上、同じ組の重複" },
+      "補足": ["由来は帳簿の状態（残高・状態）を変えない。候補の試算では呼ばず、採用された着手の後に呼ぶ（#378 の規則）"]
+    }
+    */
+    void record_refinance(DebtId new_id, DebtId old_id);
+
+    /*
+    {
+      "責務": { "refinanced_from": "債務を発行するために充当された旧債務の識別子を、記録された順に返す" },
+      "引数": { "id": "新規債務の識別子" },
+      "戻り値": { "old_ids": "充当された旧債務の識別子の一覧（由来が無ければ空）" },
+      "副作用": {},
+      "エラー": { "invalid_argument": "未知の識別子" }
+    }
+    */
+    [[nodiscard]] std::vector<DebtId> refinanced_from(DebtId id) const;
+
+    /*
+    {
+      "責務": { "refinance_depth": "再融資が連鎖した長さを返す（由来が無ければ 0、由来があれば旧債務の連鎖の最長 + 1）" },
+      "処理": [
+        "由来の旧債務ごとに連鎖の長さを求める",
+        "最も長い連鎖に 1 を足す"
+      ],
+      "引数": { "id": "債務の識別子" },
+      "戻り値": { "depth": "連鎖の長さ（0 以上）" },
+      "副作用": {},
+      "エラー": { "invalid_argument": "未知の識別子" },
+      "補足": ["由来は旧から新へだけ記録されるため、再帰は必ず終わる"]
+    }
+    */
+    [[nodiscard]] int refinance_depth(DebtId id) const;
+
+    /*
+    {
+      "責務": { "is_debt_spiral": "新規債務が旧債務の返済に充てられる連鎖が、設定の深さ以上かを判定する（Issue #389 の Debt spiral）" },
+      "処理": ["refinance_depth を求め、config の debt_spiral_depth 以上かを返す"],
+      "引数": { "id": "債務の識別子" },
+      "戻り値": { "spiral": "Debt spiral とみなすなら真" },
+      "副作用": {},
+      "エラー": { "invalid_argument": "未知の識別子" }
+    }
+    */
+    [[nodiscard]] bool is_debt_spiral(DebtId id) const;
+
   private:
     LedgerConfig config_{};
     std::vector<DebtEntry> entries_{};
     DebtId next_id_ = 1;
+    // 新規債務の識別子から、充当された旧債務の識別子の列への対応（再融資の由来、#389）
+    std::map<DebtId, std::vector<DebtId>> origins_{};
 
     /*
     {

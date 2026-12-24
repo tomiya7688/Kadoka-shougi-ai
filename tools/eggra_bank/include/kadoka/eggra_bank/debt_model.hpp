@@ -90,7 +90,7 @@ double default_interest_rate(DebtType type);
     "Material は MaterialRecovery を返済源とする（駒の回収）",
     "Tempo は InitiativeConversion と ForcedSequenceGain を返済源とする（主導権の回復・強制手順）",
     "KingSafety は KingAttackGain を返済源とする（玉への攻め）",
-    "それ以外の種類は対応する返済源が仕様で定まらないため、どの返済源でも偽を返す"
+    "Space は BreakthroughGain（突破）、Mobility は PromotionGain（成り）、Structure は ForcedSequenceGain（強制手順）、Initiative は InitiativeConversion（主導権の転換）を返済源とする（仮、#389）"
   ],
   "引数": {
     "type": "債務の種類",
@@ -100,7 +100,7 @@ double default_interest_rate(DebtType type);
   "副作用": {},
   "エラー": { "invalid_argument": "未知の債務の種類または返済源" },
   "補足": [
-    "Space・Mobility・Structure・Initiative と PromotionGain・BreakthroughGain の対応は仕様不足のため未定（Issue #389）。仕様が定まるまで返済に使わない",
+    "Space・Mobility・Structure・Initiative の対応は仕様不足のための既定値であり、対局評価で見直す（仮、#389）。判断の理由と退けた案は EGGRA_BANK_V0.md の判断記録",
     "KingSafety の「玉囲いの回復」は返済源に無いため未対応（Issue #389）"
   ]
 }

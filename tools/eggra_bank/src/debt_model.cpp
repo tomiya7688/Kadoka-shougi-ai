@@ -51,11 +51,17 @@ bool is_repayment_source_for(DebtType type, RepaymentSource source) {
     case DebtType::KingSafety:
         return source == RepaymentSource::KingAttackGain;
     case DebtType::Space:
+        // 空間の損は突破で取り戻す（仮、#389）
+        return source == RepaymentSource::BreakthroughGain;
     case DebtType::Mobility:
+        // 機動力の損は成りで取り戻す（仮、#389）
+        return source == RepaymentSource::PromotionGain;
     case DebtType::Structure:
+        // 構造の損は強制手順で整える（仮、#389）
+        return source == RepaymentSource::ForcedSequenceGain;
     case DebtType::Initiative:
-        // 仕様不足のため未定（Issue #389）。返済に使わない
-        return false;
+        // 主導権の損は主導権の転換で取り戻す（仮、#389）
+        return source == RepaymentSource::InitiativeConversion;
     }
     throw std::invalid_argument("未知の DebtType です");
 }

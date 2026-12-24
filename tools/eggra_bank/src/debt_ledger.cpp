@@ -42,6 +42,16 @@ DebtStatus status_of(const DebtEntry& entry, int ply, const LedgerConfig& config
     return DebtStatus::Default;
 }
 
+// 識別子の債務を帳簿から探す（無ければ null）。
+const DebtEntry* find_entry(const std::vector<DebtEntry>& entries, DebtId id) {
+    for (const DebtEntry& entry : entries) {
+        if (entry.id == id) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
 
 DebtLedger::DebtLedger(LedgerConfig config) : config_(config) {
@@ -50,6 +60,9 @@ DebtLedger::DebtLedger(LedgerConfig config) : config_(config) {
     }
     if (config_.default_grace_plies < 0) {
         throw std::invalid_argument("default_grace_plies は0以上である必要があります");
+    }
+    if (config_.debt_spiral_depth < 1) {
+        throw std::invalid_argument("debt_spiral_depth は1以上である必要があります");
     }
 }
 
@@ -210,6 +223,49 @@ const std::vector<DebtEntry>& DebtLedger::entries() const noexcept {
 
 const LedgerConfig& DebtLedger::config() const noexcept {
     return config_;
+}
+
+void DebtLedger::record_refinance(DebtId new_id, DebtId old_id) {
+    if (find_entry(entries_, new_id) == nullptr || find_entry(entries_, old_id) == nullptr) {
+        throw std::invalid_argument("未知の債務の識別子です");
+    }
+    // 旧債務は新規より先に発行されているはず（由来は旧から新への一方向で、循環しない）
+    if (old_id >= new_id) {
+        throw std::invalid_argument("由来の旧債務は新規債務より先に発行されている必要があります");
+    }
+    std::vector<DebtId>& olds = origins_[new_id];
+    if (std::find(olds.begin(), olds.end(), old_id) != olds.end()) {
+        throw std::invalid_argument("同じ由来が既に記録されています");
+    }
+    olds.push_back(old_id);
+}
+
+std::vector<DebtId> DebtLedger::refinanced_from(DebtId id) const {
+    if (find_entry(entries_, id) == nullptr) {
+        throw std::invalid_argument("未知の債務の識別子です");
+    }
+    const auto it = origins_.find(id);
+    if (it == origins_.end()) {
+        return {};
+    }
+    return it->second;
+}
+
+int DebtLedger::refinance_depth(DebtId id) const {
+    // 未知の識別子は refinanced_from が拒否する
+    const std::vector<DebtId> olds = refinanced_from(id);
+    if (olds.empty()) {
+        return 0;
+    }
+    int deepest = 0;
+    for (const DebtId old_id : olds) {
+        deepest = std::max(deepest, refinance_depth(old_id));
+    }
+    return deepest + 1;
+}
+
+bool DebtLedger::is_debt_spiral(DebtId id) const {
+    return refinance_depth(id) >= config_.debt_spiral_depth;
 }
 
 } // namespace kadoka::eggra_bank

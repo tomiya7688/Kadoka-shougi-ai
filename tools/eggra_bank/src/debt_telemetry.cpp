@@ -45,6 +45,10 @@ std::string_view to_string(DebtEventKind kind) {
         return "DELINQUENT";
     case DebtEventKind::Default:
         return "DEFAULT";
+    case DebtEventKind::Refinanced:
+        return "REFINANCED";
+    case DebtEventKind::DebtSpiral:
+        return "DEBT_SPIRAL";
     }
     throw std::invalid_argument("未知の債務イベントの種類です");
 }
@@ -97,6 +101,25 @@ std::size_t DebtTelemetry::count(DebtEventKind kind) const noexcept {
         }
     }
     return n;
+}
+
+void DebtTelemetry::record_refinance(const DebtLedger& ledger, DebtId new_id, int ply) {
+    if (ply < 0) {
+        throw std::invalid_argument("手数は0以上である必要があります");
+    }
+    // 由来が無い・未知の識別子は refinanced_from が拒否する
+    const std::vector<DebtId> olds = ledger.refinanced_from(new_id);
+    if (olds.empty()) {
+        throw std::invalid_argument("再融資の由来がありません");
+    }
+    // 旧債務ごとに、充当された時点の残高を額として記録する（由来の記録順）
+    for (const DebtId old_id : olds) {
+        events_.push_back(DebtEvent{DebtEventKind::Refinanced, new_id, ply, ledger.outstanding(old_id, ply), old_id});
+    }
+    if (ledger.is_debt_spiral(new_id)) {
+        events_.push_back(
+            DebtEvent{DebtEventKind::DebtSpiral, new_id, ply, static_cast<double>(ledger.refinance_depth(new_id)), 0});
+    }
 }
 
 } // namespace kadoka::eggra_bank

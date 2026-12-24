@@ -1,7 +1,7 @@
 # エッグラ銀行 v0 設計
 
 - 目的: 現在の損失を「借金」として帳簿に記録し、返済計画・利息・満期・債務不履行で採算を管理する公式AIの純粋部分を定める。
-- 状態: v0 純粋部分の実装済み（Issue #389 の一部）。債務モデル・帳簿・返済配分（返済源の対応表を含む）・与信判定・銀行スコア・債務イベントの記録（テレメトリ）を実装した。探索・Core・EpisodeState・対局評価への接続、学習、GUI は未実装（下の未実装事項）。
+- 状態: v0 純粋部分の実装済み（Issue #389 の一部）。債務モデル・帳簿・返済配分（返済源の対応表を含む）・与信判定・銀行スコア・債務イベントの記録（テレメトリ）・再融資の由来と Debt spiral の判定を実装した。探索・Core・EpisodeState・対局評価への接続、学習、GUI は未実装（下の未実装事項）。
 - 最終確認日: 2026-12-24
 - 関連文書: [ISSUES_428-357（#389 の完了条件）](../ai_catalog/ISSUES_428-357.md)、[ROM v0（同じ構成の純粋部分の例）](ROM_DISENGAGEMENT_V0.md)
 
@@ -18,7 +18,8 @@
   - 利率の既定値 `default_interest_rate`、必要返済額 `required_repayment`、危険度 `default_risk_from_confidence`、信用度 `credit_score`。
   - 帳簿 `DebtLedger`（発行 `issue`、決定的な返済配分 `repay`、破綻の明示 `mark_default`、状態 `status`、残高 `outstanding`、集計 `summarize`）。
   - 与信 `evaluate_loan`（試算、帳簿を変えない）、`commit_loan`（承認時だけ発行）、銀行スコア `bank_score`。
-  - 債務イベント `DebtEventKind`（LOAN_ISSUED・PAYMENT・FULLY_REPAID・DELINQUENT・DEFAULT）と記録 `DebtTelemetry`（発行・返済配分・状態の変化を発生順に残す。同じ状態を重複して記録しない）。
+  - 債務イベント `DebtEventKind`（LOAN_ISSUED・PAYMENT・FULLY_REPAID・DELINQUENT・DEFAULT・REFINANCED・DEBT_SPIRAL）と記録 `DebtTelemetry`（発行・返済配分・状態の変化を発生順に残す。同じ状態を重複して記録しない）。
+  - 再融資の由来（新規債務 ID → 充当した旧債務 ID の列）を帳簿 `DebtLedger` が持つ。連鎖の深さ `refinance_depth` と Debt spiral の判定 `is_debt_spiral`（深さが `debt_spiral_depth` 以上）。
 
 ## 未実装（依存）
 
@@ -26,12 +27,12 @@
 | ------------------------------------------------------- | --- | ------------------------- |
 | DebtDetector（候補手の即時損失の算出）                               | 未実装 | Core の盤面差分（#217）          |
 | RepaymentPlan の生成（SearchEvidence・PV からの返済事象の抽出）         | 未実装 | 探索との接続（SearchEvidence）    |
-| RepaymentDetector（実際の盤面変化から返済を認識）                       | 一部  | 対応表と返済源で絞った配分は実装済み。盤面変化からの認識は Core の遷移（#217）が必要。Space・Mobility・Structure・Initiative の返済源は仕様不足 |
+| RepaymentDetector（実際の盤面変化から返済を認識）                       | 一部  | 対応表（Space・Mobility・Structure・Initiative を含む。仮の対応、#389）と返済源で絞った配分は実装済み。盤面変化からの認識は Core の遷移（#217）が必要 |
 | DebtLedgerState : EpisodeState                          | 未実装 | EpisodeState 接続（#378）     |
 | candidate preview と selected move issuance の探索への組込み     | 未実装 | 探索・EpisodeState（#378）     |
 | search stability・相手の抵抗・評価器の一致を含む信用度                     | 未実装 | 探索（SearchEvidence）        |
-| Debt spiral の検出（新規債務が旧債務の返済に充てられた場合）                    | 未実装 | 対局の履歴（返済の由来）              |
-| 再融資（REFINANCE）と返済の部分的な引当の履歴、DEBT_SPIRAL の記録            | 未実装 | 対局の履歴                     |
+| Debt spiral の検出（新規債務が旧債務の返済に充てられた場合）                    | 一部  | 由来と連鎖の深さの判定は実装済み。充当の入力（どの旧債務に充てたか）は対局の履歴（#378）が必要 |
+| 再融資（REFINANCE）と返済の部分的な引当の履歴、DEBT_SPIRAL の記録            | 一部  | 由来の記録・REFINANCED・DEBT_SPIRAL は実装済み。部分的な引当と再融資の回数上限は未実装。対局からの入力は #378 が必要 |
 | Pure/Reference 登録、Engine、ベンチマーク、telemetry の保存           | 未実装 | Registry・対局評価・学習（#323 以降）。純粋な記録（DebtTelemetry）は実装済み |
 | GUI（Eggra Bank Dashboard）、データセットレシピ、Merry Slime（#16）の経路 | 未実装 | GUI・学習・#16                |
 
@@ -87,6 +88,7 @@ flowchart LR
 | tolerance_weight                  | 0.5  | 採算の半分を許容ボーナスとする                   |
 | tolerance_bonus_cap               | 2.0  | ボーナスの上限                           |
 | existing_debt_weight              | 0.1  | 既存残高のペナルティ                        |
+| debt_spiral_depth                 | 3    | 仮（#389）。再融資の連鎖がこの長さ以上で Debt spiral |
 
 ## 検証
 
@@ -100,13 +102,16 @@ flowchart LR
   - 銀行スコアの上限、承認時だけのボーナスと危険の計上、既存残高のペナルティ。
   - 債務イベントの記録: 発行・返済・期限超過・破綻・完済の発生、同じ状態の重複なし、未知の識別子と負の手数の拒否。
   - 返済源の対応表（種類ごと。未知の返済源の拒否）と、返済源で絞った配分（対応する債務だけへ配分し、対応が無ければ空・帳簿不変）。
+- 返済源の仮の対応（Space・Mobility・Structure・Initiative）と、対応しない組が返済に使われないこと。
+- 再融資の由来（記録・重複と循環の拒否・未知の識別子の拒否）、連鎖の深さ（由来が無ければ 0、複数の由来は最も長い連鎖 + 1）、Debt spiral の判定（設定の境界）。
+- テレメトリの REFINANCED（旧債務ごと、額は旧債務の残高、由来の識別子）と DEBT_SPIRAL（1件、額は連鎖の長さ）。由来が無い・未知・負の手数は拒否し、記録を増やさない。
 
 ## テレメトリ（DebtTelemetry）
 
-- 記録する事象: `LOAN_ISSUED`（発行時の元本）、`PAYMENT`（返済の配分ごと）、`DELINQUENT`・`DEFAULT`・`FULLY_REPAID`（状態が変わった時の残高）。
+- 記録する事象: `LOAN_ISSUED`（発行時の元本）、`PAYMENT`（返済の配分ごと）、`DELINQUENT`・`DEFAULT`・`FULLY_REPAID`（状態が変わった時の残高）、`REFINANCED`（充当された旧債務ごと。額は旧債務の残高、`from` に旧債務）、`DEBT_SPIRAL`（連鎖が深さに達した時に1件。額は連鎖の長さ）。
 - 観測: `observe(ledger, ply)` は帳簿の発行順に状態を読み、直前に観測した状態と違う時だけ記録する。同じ状態の再観測では記録しない。
 - 規則: 帳簿は変えない。候補の試算では呼ばず、採用された着手の後に呼ぶ（#378 の規則）。
-- 未実装: `REFINANCED`・`DEBT_SPIRAL` は対局の履歴（返済の由来・旧債務）が必要なため後続単位。
+- 由来: `record_refinance(ledger, new_id, ply)` は帳簿の由来から記録する。同じ新規債務について1回だけ呼ぶ（重複の防止は呼び出し側）。充当の入力を対局の履歴から得る部分は後続単位（#378）。
 
 ## データセットとGUI（設計案・未実装）
 
@@ -118,9 +123,19 @@ flowchart LR
 - 残高を保持せず手数から求める: 返済累計だけを持つことで、残高と返済の食い違いと二重計上を防ぐ。
 - 試算と発行を分ける: 候補の評価で帳簿を変えない（#378 の EpisodeState の規則を純粋部分で先取りする）。
 - 返済予定額を BaseValue に直接足さない: 採算は上限付きのボーナスとして換算する。
+- 返済源の対応（Space・Mobility・Structure・Initiative、仮、#389）: 既存の返済源 6 種から、各種の損を取り戻す源を1対1で選んだ。Space は BreakthroughGain（突破で空間を取り戻す）、Mobility は PromotionGain（成りで機動が増える）、Structure は ForcedSequenceGain（強制手順で構造を整える）、Initiative は InitiativeConversion（主導権の転換）。最も単純な表とし、入力や閾値を持たせない（閾値を持つ判定は盤面の認識が要るため Core の遷移（#217）の後）。
+  - 退けた案1: 対応させず未定のままにする。前版の方式で、返済の判定が無いまま配分の効果を検証できない。
+  - 退けた案2: Structure を対応させない（安全側）。強制手順の対応が Tempo と重なるが、構造の損を返済できる源が無いと Structure の債務は必ず不履行になるため、対応を置いた。対局評価で見直す。
+- 再融資の由来は帳簿が持つ（新規債務 ID → 充当した旧債務 ID の列）: 由来を帳簿に置くことで、連鎖の深さと Debt spiral を帳簿だけから決定的に求められる。由来は旧から新への一方向（旧の ID が小さい）で、循環しない。
+  - 退けた案1: 由来をテレメトリ側だけに持つ。テレメトリは読み取りだけの記録のため、判定の入力にできず、判定が二箇所に分かれる。
+  - 退けた案2: 債務の発行に由来を含める。充当は発行の後に採用された着手で決まるため、発行と分けて記録する（試算では記録しない、#378 の規則）。
+- Debt spiral の判定は連鎖の深さで行う: 新規債務が旧債務の返済に充てられ、その連鎖が `debt_spiral_depth`（仮の既定値 3、#389）以上になった時を Debt spiral とする。退けた案: 充当の割合（新規元本に対する返済額の比）で判定する案は、充当額を帳簿が持たない段階では入力が無いため採らなかった。
+- 公式既定の再融資の回数上限は未実装。上限の値は対局評価で決める（未解決事項）。
 
 ## 未解決事項
 
 - 既定値（上の表）は v0 の初期値であり、対局評価での較正が必要。
 - 利率が 1 手あたりの単利のため、長い満期では必要返済額が大きくなる。較正の対象に含める。
 - Default の猶予（4 手）は探索予算の桁からの推定であり、実測で定める。
+- 再融資の回数上限（公式既定）と部分的な引当は未実装。対局評価で上限の値を決める。
+- 返済源の仮の対応（Space・Mobility・Structure・Initiative）と `debt_spiral_depth`（3）は仮の値（#389）であり、対局評価で較正する。

@@ -1,7 +1,7 @@
 #pragma once
 
 // エッグラ銀行（Issue #389）の債務イベントの記録 DebtTelemetry を提供する。発行・返済・期限超過・完済・破綻を決定的な順序で残す。
-// 依存: kadoka_shogi_eggra_bank（debt_ledger）。標準ライブラリのみ。Refinanced と DebtSpiral は対局の履歴が必要なため後続単位。
+// 依存: kadoka_shogi_eggra_bank（debt_ledger）。標準ライブラリのみ。再融資（REFINANCED）と Debt spiral（DEBT_SPIRAL）は帳簿の由来から記録する。
 
 #include "kadoka/eggra_bank/debt_ledger.hpp"
 
@@ -20,19 +20,21 @@ namespace kadoka::eggra_bank {
     "Payment": "PAYMENT。返済額が1件の債務へ配分された",
     "FullyRepaid": "FULLY_REPAID。残高が0になり完済した",
     "Delinquent": "DELINQUENT。満期を過ぎて期限超過になった",
-    "Default": "DEFAULT。債務不履行（破綻の明示、または猶予の超過）になった"
+    "Default": "DEFAULT。債務不履行（破綻の明示、または猶予の超過）になった",
+    "Refinanced": "REFINANCED。新規債務が旧債務の返済に充てられた（旧債務の残高が額）",
+    "DebtSpiral": "DEBT_SPIRAL。再融資の連鎖が設定の深さに達した（連鎖の長さが額）"
   },
-  "補足": ["REFINANCED と DEBT_SPIRAL は対局の履歴（返済の由来・旧債務）が必要なため未実装（#389）"]
+  "補足": ["REFINANCED と DEBT_SPIRAL は DebtLedger の由来（新規から旧への対応）から記録する（#389）"]
 }
 */
-enum class DebtEventKind { LoanIssued, Payment, FullyRepaid, Delinquent, Default };
+enum class DebtEventKind { LoanIssued, Payment, FullyRepaid, Delinquent, Default, Refinanced, DebtSpiral };
 
 /*
 {
   "責務": { "to_string": "債務イベントの種類を Issue #389 の表記（英大文字の名前）で返す" },
   "処理": ["種類ごとの表記を返す"],
   "引数": { "kind": "債務イベントの種類" },
-  "戻り値": { "name": "表記（LOAN_ISSUED・PAYMENT・FULLY_REPAID・DELINQUENT・DEFAULT のいずれか）" },
+  "戻り値": { "name": "表記（LOAN_ISSUED・PAYMENT・FULLY_REPAID・DELINQUENT・DEFAULT・REFINANCED・DEBT_SPIRAL のいずれか）" },
   "副作用": {},
   "エラー": {}
 }
@@ -46,7 +48,8 @@ std::string_view to_string(DebtEventKind kind);
     "kind": "イベントの種類",
     "id": "対象の債務の識別子",
     "ply": "イベントが起きた手数",
-    "amount": "関係する額（発行は元本、返済は配分額、期限超過と完済と破綻は発生時点の残高）"
+    "amount": "関係する額（発行は元本、返済は配分額、期限超過と完済と破綻は発生時点の残高、再融資は充当された旧債務の残高、Debt spiral は連鎖の長さ）",
+    "from": "REFINANCED の旧債務の識別子（それ以外は 0）"
   },
   "補足": ["記録の順序は呼び出し順で決まり、同じ入力なら同じ列になる（決定性）"]
 }
@@ -56,6 +59,7 @@ struct DebtEvent {
     DebtId id = 0;
     int ply = 0;
     double amount = 0.0;
+    DebtId from = 0;
 };
 
 /*
@@ -124,6 +128,27 @@ class DebtTelemetry {
     }
     */
     void observe(const DebtLedger& ledger, int ply);
+
+    /*
+    {
+      "責務": { "record_refinance": "新規債務の由来から REFINANCED を旧債務ごとに記録し、連鎖が深さに達していれば DEBT_SPIRAL を記録する" },
+      "処理": [
+        "由来の旧債務を取り出す（由来が無ければ拒否する）",
+        "旧債務ごとに、手数時点の残高を額として REFINANCED を記録する",
+        "新規債務が Debt spiral なら、連鎖の長さを額として DEBT_SPIRAL を1件記録する"
+      ],
+      "引数": {
+        "ledger": "新規債務を含む帳簿（由来の記録後）",
+        "new_id": "充当して発行された新規債務の識別子",
+        "ply": "再融資した手数（0 以上）"
+      },
+      "戻り値": {},
+      "副作用": { "events_": "REFINANCED と DEBT_SPIRAL を追記する" },
+      "エラー": { "invalid_argument": "手数が 0 未満、未知の識別子、由来が無い" },
+      "補足": ["帳簿は変えない。同じ新規債務について呼ぶのは1回だけとする（重複の防止は呼び出し側の責務）"]
+    }
+    */
+    void record_refinance(const DebtLedger& ledger, DebtId new_id, int ply);
 
     /*
     {

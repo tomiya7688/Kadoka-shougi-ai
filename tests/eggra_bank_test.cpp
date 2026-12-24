@@ -166,9 +166,14 @@ void test_source_repayment() {
     CHECK(is_repayment_source_for(DebtType::Tempo, RepaymentSource::InitiativeConversion));
     CHECK(is_repayment_source_for(DebtType::Tempo, RepaymentSource::ForcedSequenceGain));
     CHECK(is_repayment_source_for(DebtType::KingSafety, RepaymentSource::KingAttackGain));
-    // 仕様不足の種類と返済源は返済に使わない
+    // 仮の対応（#389）: 空間は突破、機動は成り、構造は強制手順、主導権は主導権の転換
+    CHECK(is_repayment_source_for(DebtType::Space, RepaymentSource::BreakthroughGain));
+    CHECK(is_repayment_source_for(DebtType::Mobility, RepaymentSource::PromotionGain));
+    CHECK(is_repayment_source_for(DebtType::Structure, RepaymentSource::ForcedSequenceGain));
+    CHECK(is_repayment_source_for(DebtType::Initiative, RepaymentSource::InitiativeConversion));
+    // 対応しない組は返済に使わない
     CHECK(!is_repayment_source_for(DebtType::Space, RepaymentSource::MaterialRecovery));
-    CHECK(!is_repayment_source_for(DebtType::Initiative, RepaymentSource::InitiativeConversion));
+    CHECK(!is_repayment_source_for(DebtType::Initiative, RepaymentSource::MaterialRecovery));
     CHECK(throws_invalid([] { (void)is_repayment_source_for(DebtType::Material, static_cast<RepaymentSource>(99)); }));
 
     DebtLedger ledger;
@@ -341,6 +346,88 @@ void test_telemetry() {
     CHECK(throws_invalid([&] { telemetry.record_issue(ledger, 999); }));
 }
 
+// 再融資の由来・連鎖の深さ・Debt spiral の判定と、テレメトリの REFINANCED・DEBT_SPIRAL を確かめる。
+void test_refinance_and_spiral() {
+    const RepaymentPlan plan = make_plan(RepaymentSource::MaterialRecovery, 10.0, 30, 0.8);
+    // 設定の深さは 1 以上（既定値 3、#389 仮）
+    CHECK(throws_invalid([] {
+        DebtLedger bad(LedgerConfig{8, 4, 0});
+        (void)bad;
+    }));
+    DebtLedger ledger;
+    CHECK(ledger.config().debt_spiral_depth == 3);
+
+    const DebtId a = ledger.issue(DebtType::Material, 8.0, 10, plan);
+    const DebtId b = ledger.issue(DebtType::Material, 2.0, 12, plan);
+    // 由来が未記録なら空、連鎖の深さは 0、Debt spiral ではない
+    CHECK(ledger.refinanced_from(b).empty());
+    CHECK(ledger.refinance_depth(b) == 0);
+    CHECK(!ledger.is_debt_spiral(b));
+
+    // b は a の返済に充てられた（再融資）
+    ledger.record_refinance(b, a);
+    CHECK(ledger.refinanced_from(b).size() == 1 && ledger.refinanced_from(b)[0] == a);
+    CHECK(ledger.refinance_depth(b) == 1);
+    CHECK(!ledger.is_debt_spiral(b));
+    // 同じ組の重複、旧が新以上、未知の識別子は拒否する
+    CHECK(throws_invalid([&] { ledger.record_refinance(b, a); }));
+    CHECK(throws_invalid([&] { ledger.record_refinance(a, b); }));
+    CHECK(throws_invalid([&] { ledger.record_refinance(b, 999); }));
+    CHECK(throws_invalid([&] { (void)ledger.refinanced_from(999); }));
+    CHECK(throws_invalid([&] { (void)ledger.refinance_depth(999); }));
+
+    // 連鎖: c は b の返済に、d は c の返済に充てられた。深さ 3 で Debt spiral
+    const DebtId c = ledger.issue(DebtType::Material, 3.0, 14, plan);
+    ledger.record_refinance(c, b);
+    CHECK(ledger.refinance_depth(c) == 2);
+    CHECK(!ledger.is_debt_spiral(c));
+    const DebtId d = ledger.issue(DebtType::Material, 4.0, 16, plan);
+    ledger.record_refinance(d, c);
+    CHECK(ledger.refinance_depth(d) == 3);
+    CHECK(ledger.is_debt_spiral(d));
+
+    // 複数の旧債務からの再融資は、最も長い連鎖に 1 を足す。由来は記録順
+    const DebtId e = ledger.issue(DebtType::Material, 1.0, 18, plan);
+    ledger.record_refinance(e, a);
+    ledger.record_refinance(e, d);
+    CHECK(ledger.refinanced_from(e).size() == 2);
+    CHECK(ledger.refinanced_from(e).size() == 2 && ledger.refinanced_from(e)[0] == a &&
+          ledger.refinanced_from(e)[1] == d);
+    CHECK(ledger.refinance_depth(e) == 4);
+
+    // 深さの設定を 4 にすると、深さ 3 の連鎖は Debt spiral ではない（設定の境界）
+    DebtLedger strict(LedgerConfig{8, 4, 4});
+    const DebtId sa = strict.issue(DebtType::Material, 8.0, 10, plan);
+    const DebtId sb = strict.issue(DebtType::Material, 2.0, 12, plan);
+    const DebtId sc = strict.issue(DebtType::Material, 3.0, 14, plan);
+    const DebtId sd = strict.issue(DebtType::Material, 4.0, 16, plan);
+    strict.record_refinance(sb, sa);
+    strict.record_refinance(sc, sb);
+    strict.record_refinance(sd, sc);
+    CHECK(strict.refinance_depth(sd) == 3 && !strict.is_debt_spiral(sd));
+    CHECK(!strict.is_debt_spiral(sc));
+
+    // テレメトリ: 旧債務ごとに REFINANCED、連鎖が深さに達すれば DEBT_SPIRAL を1件
+    CHECK(to_string(DebtEventKind::Refinanced) == "REFINANCED");
+    CHECK(to_string(DebtEventKind::DebtSpiral) == "DEBT_SPIRAL");
+    DebtTelemetry telemetry;
+    telemetry.record_refinance(ledger, b, 13);
+    CHECK(telemetry.count(DebtEventKind::Refinanced) == 1);
+    CHECK(telemetry.count(DebtEventKind::DebtSpiral) == 0);
+    CHECK(telemetry.events().size() == 1 && telemetry.events()[0].id == b && telemetry.events()[0].from == a);
+    CHECK(telemetry.events().size() == 1 && near(telemetry.events()[0].amount, ledger.outstanding(a, 13)));
+    telemetry.record_refinance(ledger, d, 16);
+    CHECK(telemetry.count(DebtEventKind::Refinanced) == 2);
+    CHECK(telemetry.count(DebtEventKind::DebtSpiral) == 1);
+    CHECK(telemetry.events().back().kind == DebtEventKind::DebtSpiral);
+    CHECK(near(telemetry.events().back().amount, 3.0));
+    // 由来が無い・未知の識別子・負の手数は拒否し、記録を増やさない
+    CHECK(throws_invalid([&] { telemetry.record_refinance(ledger, a, 16); }));
+    CHECK(throws_invalid([&] { telemetry.record_refinance(ledger, 999, 16); }));
+    CHECK(throws_invalid([&] { telemetry.record_refinance(ledger, d, -1); }));
+    CHECK(telemetry.events().size() == 3);
+}
+
 } // namespace
 
 int main() {
@@ -356,6 +443,7 @@ int main() {
     test_loan_rejections();
     test_bank_score();
     test_telemetry();
+    test_refinance_and_spiral();
     if (g_failures != 0) {
         std::cerr << g_failures << " 件の検査が失敗しました\n";
         return 1;
