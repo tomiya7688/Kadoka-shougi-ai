@@ -634,8 +634,35 @@ double knight_launch_score(const Position& position, const Move& move, Color me)
     inputs.rook_synergy = features.rook_placed ? 1.0 : 0.0;
     inputs.forced_response =
         (!position.at(move.to).empty() || is_in_check(position.after_move(move), opponent)) ? 1.0 : 0.0;
+    inputs.knight_capture_risk = knight_capture_risk_1ply(position, move, me);
     inputs.premature = features.formation_silvers == 0 ? 1.0 : 0.0;
     return knight_launch_value(inputs);
+}
+
+/*
+{
+  "責務": { "knight_capture_risk_1ply": "桂馬の突撃で、移動先の桂が取られる危険を 1 手先の利きで数える" },
+  "処理": [
+    "突撃でなければ 0 を返す",
+    "指した後の局面で、移動先に相手の利きが無ければ 0",
+    "相手の利きがあり、味方の利きも無ければ 1",
+    "相手の利きがあり、味方の利きで守られていれば 0.5（#349 の既定値）"
+  ],
+  "引数": { "position": "指す前の局面", "move": "合法手", "me": "指す側" },
+  "戻り値": { "risk": "取られる危険（0・0.5・1）" }
+}
+*/
+double knight_capture_risk_1ply(const Position& position, const Move& move, Color me) {
+    if (!is_knight_launch(position, move, me)) {
+        return 0.0;
+    }
+    const Color opponent = me == Color::Black ? Color::White : Color::Black;
+    const Position after = position.after_move(move);
+    if (!is_square_attacked(after, move.to, opponent)) {
+        return 0.0;
+    }
+    // 味方の利きがあれば、取り合いは交換になるため危険を半分とする（#349 の既定値）
+    return is_square_attacked(after, move.to, me) ? 0.5 : 1.0;
 }
 
 /*

@@ -206,6 +206,19 @@ void test_knight_and_gate() {
     gate.initiative = 1.0;
     gate.counterattack_risk = 0.2;
     assert(gate_value(gate) > 1.39 && gate_value(gate) < 1.41);
+
+    /* 桂が 4 五へ進み、後手の飛車（4 一）の利きに入る。守りが無ければ危険は 1 */
+    const Position rook_attack = Position::from_sfen("4kr3/9/9/9/9/9/4N4/9/4K4 b - 1");
+    assert(knight_capture_risk_1ply(rook_attack, launch, Color::Black) == 1.0);
+    /* 4 六の歩が 4 五を守るなら、取り合いで危険は 0.5 */
+    const Position defended = Position::from_sfen("4kr3/9/9/9/9/5P3/4N4/9/4K4 b - 1");
+    assert(knight_capture_risk_1ply(defended, launch, Color::Black) == 0.5);
+    /* 利きが無い 4 五（先手の玉だけの局面）では危険は 0、突撃でない手も 0 */
+    assert(knight_capture_risk_1ply(knight, launch, Color::Black) == 0.0);
+    assert(knight_capture_risk_1ply(rook_attack, quiet, Color::Black) == 0.0);
+    /* 式の値: 攻め 1 + 取られる 1 の減点で −1（未守り）、守られると −0.5 */
+    assert(knight_launch_score(rook_attack, launch, Color::Black) == -1.0);
+    assert(knight_launch_score(defended, launch, Color::Black) == -0.5);
 }
 
 /*

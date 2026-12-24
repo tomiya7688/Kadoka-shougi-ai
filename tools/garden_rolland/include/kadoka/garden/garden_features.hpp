@@ -616,6 +616,22 @@ class TheoryBook {
 
 /*
 {
+  "責務": { "knight_capture_risk_1ply": "桂馬の突撃で、移動先の桂が取られる危険を 1 手先の利きで数える（Core の is_square_attacked を使う）" },
+  "処理": [
+    "突撃でなければ 0 を返す",
+    "指した後の局面で、移動先に相手の利きが無ければ 0",
+    "相手の利きがあり、味方の利きも無ければ 1（取られて損をする）",
+    "相手の利きがあり、味方の利きで守られていれば 0.5（交換になる。#349 の既定値）",
+    "合法性や pin は見ない（1 手先の近似。#349）"
+  ],
+  "引数": { "position": "指す前の局面", "move": "合法手", "me": "指す側" },
+  "戻り値": { "risk": "取られる危険（0・0.5・1）" }
+}
+*/
+[[nodiscard]] double knight_capture_risk_1ply(const Position& position, const Move& move, Color me);
+
+/*
+{
   "責務": { "gate_value": "GateValue（Issue #349 の 9 節の式）を計算する" },
   "処理": ["GateValue = pwin + initiative + research_depth + tactical_forcingness + descendant_familiarity - counterattack_risk - novelty_uncertainty"],
   "引数": { "inputs": "仕掛けの入力" },
