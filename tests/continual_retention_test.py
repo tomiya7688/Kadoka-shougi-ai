@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -154,6 +155,47 @@ class ContinualRetentionTest(unittest.TestCase):
             cr.passes_retention_gate(cr.retention_report(self._history()), 1.5, 0.5)
         with self.assertRaises(ValueError):
             cr.adjust_replay_share(0.2, 0.1, 0.1, step=0.0)
+
+    def test_distillation_kl_hand_computed(self) -> None:
+        # 手計算: KL([0.5, 0.5] || [0.25, 0.75]) = 0.5*ln2 + 0.5*ln(2/3)
+        expected = 0.5 * math.log(2.0) + 0.5 * math.log(2.0 / 3.0)
+        self.assertAlmostEqual(cr.distillation_kl([0.5, 0.5], [0.25, 0.75]), expected, places=12)
+        self.assertAlmostEqual(cr.distillation_kl([0.2, 0.8], [0.2, 0.8]), 0.0, places=12)
+        # 教師の確率 0 の項は寄与 0
+        self.assertAlmostEqual(cr.distillation_kl([0.0, 1.0], [0.3, 0.7]), math.log(1.0 / 0.7), places=12)
+        # 生徒が 0 で教師が正なら無限大
+        self.assertEqual(cr.distillation_kl([0.5, 0.5], [1.0, 0.0]), math.inf)
+
+    def test_distillation_kl_rejects_invalid(self) -> None:
+        with self.assertRaises(ValueError):
+            cr.distillation_kl([0.5, 0.5], [1.0])
+        with self.assertRaises(ValueError):
+            cr.distillation_kl([0.6, 0.6], [0.5, 0.5])
+        with self.assertRaises(ValueError):
+            cr.distillation_kl([1.2, -0.2], [0.5, 0.5])
+        with self.assertRaises(ValueError):
+            cr.distillation_kl([], [])
+        with self.assertRaises(ValueError):
+            cr.distillation_kl([True, 0.0], [0.5, 0.5])
+
+    def test_regularization_penalty_hand_computed(self) -> None:
+        # 手計算: 2 * (1*(1-0)^2 + 0.5*(2-4)^2) = 2 * (1 + 2) = 6
+        self.assertAlmostEqual(
+            cr.regularization_penalty([1.0, 2.0], [0.0, 4.0], [1.0, 0.5], strength=2.0), 6.0
+        )
+        self.assertEqual(cr.regularization_penalty([3.0], [3.0], [1.0], strength=0.0), 0.0)
+
+    def test_regularization_penalty_rejects_invalid(self) -> None:
+        with self.assertRaises(ValueError):
+            cr.regularization_penalty([1.0], [1.0, 2.0], [1.0], strength=1.0)
+        with self.assertRaises(ValueError):
+            cr.regularization_penalty([1.0], [1.0], [-1.0], strength=1.0)
+        with self.assertRaises(ValueError):
+            cr.regularization_penalty([1.0], [1.0], [1.0], strength=-0.1)
+        with self.assertRaises(ValueError):
+            cr.regularization_penalty([float("nan")], [1.0], [1.0], strength=1.0)
+        with self.assertRaises(ValueError):
+            cr.regularization_penalty([], [], [], strength=1.0)
 
     def test_candidate_status_names_dependencies(self) -> None:
         for name, status in cr.CANDIDATE_STATUS.items():

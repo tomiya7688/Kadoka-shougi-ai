@@ -25,6 +25,7 @@
 # }
 from __future__ import annotations
 
+import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 MEASURE_KINDS = ("current", "old_generation", "rare_style", "specialist")
@@ -37,8 +38,8 @@ CANDIDATE_STATUS = {
     "balanced_replay": (
         "塊ごとの等配分は実装済み。学習データへの実混入は未実装" "（依存: 学習データの供給経路 DATASET_REGISTRY_V1）"
     ),
-    "distillation": "未実装（依存: 前世代の方策を保存・読込する世代 checkpoint CHECKPOINT_MANAGER_V1）",
-    "regularization": "未実装（依存: 学習器の損失関数とパラメータ構造 TRAINER_V1）",
+    "distillation": "損失の純粋関数（KL）は実装済み。学習器への組み込みは未実装（依存: 前世代の方策を保存・読込する世代 checkpoint CHECKPOINT_MANAGER_V1）",
+    "regularization": "罰則の純粋関数は実装済み。重要度の推定と学習器への組み込みは未実装（依存: 学習器の損失関数とパラメータ構造 TRAINER_V1）",
     "parameter_isolation": "未実装（依存: 学習器のパラメータ構造 TRAINER_V1）",
     "hall_of_fame_rehearsal": "未実装（依存: Hall of Fame の難所局面の保存と再評価。現時点で実装は無い）",
 }
@@ -361,3 +362,114 @@ def adjust_replay_share(
     else:
         adjusted = current_share
     return min(max(adjusted, lower), upper)
+
+
+# Issue #270: 確率の合計が 1 からこの値以上ずれた分布を不正とする（検査用の仮の許容誤差）
+_PROB_SUM_TOLERANCE = 1e-6  # Issue #270
+
+
+# {
+#   "責務": "有限の数値 1 つを検査する（bool は数値として扱わない）",
+#   "処理": ["bool・非数・無限大・NaN を弾く", "minimum が与えられ、下回る場合も弾く"],
+#   "引数": {"value": "検査する値", "name": "エラー文に出す引数名", "minimum": "許す最小値（省略可）"},
+#   "戻り値": "なし（不正なら例外）",
+#   "エラー": "有限の実数でない、または minimum 未満なら ValueError"
+# }
+def _require_finite_number(value: Any, name: str, minimum: Optional[float] = None) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{name} は有限の数値である必要があります: {value!r}")
+    if minimum is not None and value < minimum:
+        raise ValueError(f"{name} は {minimum} 以上である必要があります: {value!r}")
+
+
+# {
+#   "責務": "方策分布を検査し、確率の列として返す（蒸留の損失の入力用）",
+#   "処理": ["空でないことを確かめる", "各値が 0 以上の有限数であることを確かめる", "合計が 1 に近いことを確かめる"],
+#   "引数": {"probs": "確率の列", "name": "エラー文に出す引数名"},
+#   "戻り値": "float に揃えた確率のリスト",
+#   "エラー": "空・負・非有限・合計が 1 から外れる時は ValueError"
+# }
+def _require_distribution(probs: Any, name: str) -> List[float]:
+    if isinstance(probs, (str, bytes)) or not isinstance(probs, Sequence) or len(probs) == 0:
+        raise ValueError(f"{name} は空でない数値の列である必要があります")
+    values: List[float] = []
+    for p in probs:
+        _require_finite_number(p, name, minimum=0.0)
+        values.append(float(p))
+    if abs(sum(values) - 1.0) > _PROB_SUM_TOLERANCE:
+        raise ValueError(f"{name} の合計は 1 である必要があります: {sum(values)!r}")
+    return values
+
+
+# {
+#   "責務": "蒸留の損失として、教師の方策分布から生徒の方策分布への KL ダイバージェンスを計算する",
+#   "処理": [
+#     "両分布を検査し、長さが同じことを確かめる",
+#     "教師の確率が 0 の項は寄与 0 とする",
+#     "教師の確率が正で生徒の確率が 0 の項があれば無限大を返す",
+#     "残りの項 p * log(p / q) を合計する"
+#   ],
+#   "引数": {
+#     "teacher_probs": "教師（前世代）の方策の確率の列",
+#     "student_probs": "生徒（新世代）の方策の確率の列"
+#   },
+#   "戻り値": "KL(教師 || 生徒) の非負の値（nat 単位）。生徒が 0 の所で教師が正なら math.inf",
+#   "エラー": "分布として不正、または長さが違う時は ValueError",
+#   "補足": [
+#     "学習器への組み込みは未実装（依存: 世代 checkpoint CHECKPOINT_MANAGER_V1）",
+#     "温度付き蒸留の温度と重みは仕様不足のため含めない"
+#   ]
+# }
+def distillation_kl(teacher_probs: Sequence[float], student_probs: Sequence[float]) -> float:
+    teacher = _require_distribution(teacher_probs, "teacher_probs")
+    student = _require_distribution(student_probs, "student_probs")
+    if len(teacher) != len(student):
+        raise ValueError("teacher_probs と student_probs は同じ長さである必要があります")
+    total = 0.0
+    for p, q in zip(teacher, student):
+        if p == 0.0:
+            continue
+        if q == 0.0:
+            return math.inf
+        total += p * math.log(p / q)
+    return max(total, 0.0)
+
+
+# {
+#   "責務": "正則化の損失として、重要なパラメータが前世代から動いた量を重み付きの二乗和で求める",
+#   "処理": [
+#     "パラメータ・基準値・重要度の長さが同じことを確かめる",
+#     "重要度と強さが 0 以上の有限数であることを確かめる",
+#     "強さ × Σ 重要度_i × (パラメータ_i − 基準値_i)^2 を返す"
+#   ],
+#   "引数": {
+#     "params": "新世代のパラメータ値の列",
+#     "anchor": "前世代のパラメータ値の列（基準）",
+#     "importance": "各パラメータの重要度（0 以上）",
+#     "strength": "損失全体の係数（0 以上）"
+#   },
+#   "戻り値": "0 以上の罰則の値",
+#   "エラー": "長さ違い・空・不正な数値の時は ValueError",
+#   "補足": [
+#     "重要度の推定方法（Fisher 情報量など）は仕様不足のため含めない",
+#     "学習器への組み込みは未実装（依存: 学習器の損失関数とパラメータ構造 TRAINER_V1）"
+#   ]
+# }
+def regularization_penalty(
+    params: Sequence[float],
+    anchor: Sequence[float],
+    importance: Sequence[float],
+    strength: float,
+) -> float:
+    _require_finite_number(strength, "strength", minimum=0.0)
+    if len(params) == 0:
+        raise ValueError("params は空でない必要があります")
+    if not (len(params) == len(anchor) == len(importance)):
+        raise ValueError("params・anchor・importance は同じ長さである必要があります")
+    total = 0.0
+    for p, a, w in zip(params, anchor, importance):
+        _require_finite_number(p, "params")
+        _require_finite_number(a, "anchor")
+        _require_finite_number(w, "importance", minimum=0.0)
+        total += w * (p - a) ** 2
+    return strength * total

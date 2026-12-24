@@ -1,7 +1,7 @@
 # 継続学習の保持評価 v1
 
 - 目的: 世代更新や新しい dataset の追加で、古い戦略を忘れていないかを測り、候補手法を同じ基準で比べます。
-- 状態: 一部実装済み（保持の評価・合否・比較表・balanced replay の配分・混入率の調整規則）。学習の実行（replay の実混入、蒸留、正則化、アダプタ）は未実装です。
+- 状態: 一部実装済み（保持の評価・合否・比較表・balanced replay の配分・混入率の調整規則・蒸留の KL と正則化の罰則の純粋関数）。学習器への組み込み（replay の実混入、蒸留、正則化、アダプタ）は未実装です。
 - 最終確認日: 2026-12-23
 - 関連: 親 [Issue #270](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/270)（親 #205）、[CHECKPOINT_MANAGER_V1](../training/CHECKPOINT_MANAGER_V1.md)、[DATASET_REGISTRY_V1](../training/DATASET_REGISTRY_V1.md)、[TRAINER_V1](../training/TRAINER_V1.md)、[LEAGUE_RATING_STORE_V1](LEAGUE_RATING_STORE_V1.md)
 
@@ -15,8 +15,8 @@
 | ---- | ---- | ---- |
 | replay | 過去の対局・局面を新しい学習に混ぜる | 評価と混入率の調整は実装済み。学習データへの実混入は未実装（依存: [DATASET_REGISTRY_V1](../training/DATASET_REGISTRY_V1.md) の供給経路） |
 | balanced replay | 混ぜる塊（古い世代、稀な戦型、Hall of Fame の難所）ごとに等しい配分を与える | 配分の計算は実装済み。学習データへの実混入は未実装（依存: 同上） |
-| distillation | 前世代の方策を教師として出力を合わせる | 未実装（依存: [CHECKPOINT_MANAGER_V1](../training/CHECKPOINT_MANAGER_V1.md) の世代 checkpoint の保存・読込） |
-| regularization | 重要なパラメータの変化を損失で抑える | 未実装（依存: [TRAINER_V1](../training/TRAINER_V1.md) の損失関数とパラメータ構造） |
+| distillation | 前世代の方策を教師として出力を合わせる | KL の純粋関数は実装済み（`distillation_kl`）。学習器への組み込みは未実装（依存: [CHECKPOINT_MANAGER_V1](../training/CHECKPOINT_MANAGER_V1.md) の世代 checkpoint の保存・読込） |
+| regularization | 重要なパラメータの変化を損失で抑える | 罰則の純粋関数は実装済み（`regularization_penalty`）。重要度の推定と学習器への組み込みは未実装（依存: [TRAINER_V1](../training/TRAINER_V1.md) の損失関数とパラメータ構造） |
 | parameter isolation / adapters | 世代ごとに差分だけを持つ | 未実装（依存: 同上のパラメータ構造） |
 | Hall of Fame rehearsal | 殿堂の難所局面を再学習に混ぜる | 未実装（依存: Hall of Fame の局面の保存と再評価。現時点で実装は無い） |
 
@@ -52,6 +52,17 @@
 
 既定の step は 0.05、混入率の範囲は 0 以上 0.5 以下です。
 
+## 損失の純粋関数
+
+- `distillation_kl(teacher_probs, student_probs)`: 教師から生徒への KL ダイバージェンス（nat）を返します。生徒が 0 で教師が正の項があれば無限大です。
+- `regularization_penalty(params, anchor, importance, strength)`: strength × Σ importance × (params − anchor)² を返します。重要度は 0 以上を要求します。
+
+## 仕様不足（飛ばした項目）
+
+- Hall of Fame rehearsal: 殿堂の難所局面の保存形式と選び方が未定のため、実装しません。
+- 温度付き蒸留の温度と重み、重要度（Fisher 情報量など）の推定方法は未定のため、含めません。
+- アダプタ: パラメータ構造の仕様（差分の保存単位）が未定のため、含めません。
+
 ## 未実装（依存先）
 
 - 学習データへの実際の混入（依存: 学習データの供給経路）。
@@ -61,5 +72,5 @@
 
 ## 検証
 
-- `python3 -m unittest tests/continual_retention_test.py` で、忘却量・合否・比較の並び・配分・調整規則・不正入力を検査します。
+- `python3 -I tests/continual_retention_test.py` で、忘却量・合否・比較の並び・配分・調整規則・KL と罰則の手計算・不正入力を検査します。
 - 期待値は対局記録から手計算で書いています。
