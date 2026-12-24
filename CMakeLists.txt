@@ -467,6 +467,11 @@ if(BUILD_TESTING)
   add_executable(fumkorogashi_scoring_test tests/fumkorogashi_scoring_test.cpp)
   target_link_libraries(fumkorogashi_scoring_test PRIVATE kadoka_shogi_fumkorogashi)
   add_test(NAME fumkorogashi_scoring_test COMMAND fumkorogashi_scoring_test)
+
+  # { 責務: [fumkorogashi_labels_test: フンコロガシの棒玉の状態とデータ区分の固定名、範囲外の拒否を検証する（Issue #342）], 依存: [kadoka_shogi_fumkorogashi] }
+  add_executable(fumkorogashi_labels_test tests/fumkorogashi_labels_test.cpp)
+  target_link_libraries(fumkorogashi_labels_test PRIVATE kadoka_shogi_fumkorogashi)
+  add_test(NAME fumkorogashi_labels_test COMMAND fumkorogashi_labels_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
@@ -518,8 +523,8 @@ target_link_libraries(
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
-# { 責務: [kadoka_shogi_fumkorogashi: フンコロガシの入玉評価・王手の税・同一性制約の選択を行う純粋関数を提供する（Issue #342）], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_fumkorogashi tools/fumkorogashi/src/kyumu_scoring.cpp)
+# { 責務: [kadoka_shogi_fumkorogashi: フンコロガシの入玉評価・王手の税・同一性制約の選択と、棒玉の状態・データ区分の固定名を提供する純粋関数（Issue #342）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_fumkorogashi tools/fumkorogashi/src/kyumu_scoring.cpp tools/fumkorogashi/src/state_labels.cpp)
 
 set_target_properties(kadoka_shogi_fumkorogashi PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 

@@ -2,11 +2,11 @@
 
 - 目的: Issue #342 のフンコロガシ（間宮久夢流を核とする入玉志向の Oddball 公式AI）について、Core・探索・学習に依存せず作れる純粋な評価部分の仕様と、完了条件ごとの達成状況を定めます。
 - 状態: v1 純粋部分のみ実装（探索・学習・対局評価への接続は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 
 ## 要約
 
-フンコロガシの評価式のうち、呼び出し側が与えた数値だけから計算できる部分を `kadoka::fumkorogashi` の純粋関数として実装します。入玉評価（EnteringKingValue）、玉の能動価値（ActiveKingValue）、前進回廊のスコア（CorridorScore）、王手の税（CheckTax）、同一性スコア（IdentityScore）、前進判定、同一性制約の下での候補選択を含みます。Core の局面・合法手・探索、学習データ、対局評価には依存しません。経路探索、退却の判断、詰み探索予算、λ の自動調整、GUI は依存先の接続後に行います。
+フンコロガシの評価式のうち、呼び出し側が与えた数値だけから計算できる部分を `kadoka::fumkorogashi` の純粋関数として実装します。入玉評価（EnteringKingValue）、玉の能動価値（ActiveKingValue）、前進回廊のスコア（CorridorScore）、王手の税（CheckTax）、同一性スコア（IdentityScore）、前進判定、同一性制約の下での候補選択を含みます。あわせて、棒玉の状態（Dung Beetle State）とデータ区分（Dataset buckets）の列挙と固定名を `state_labels.hpp` で与えます。Core の局面・合法手・探索、学習データ、対局評価には依存しません。経路探索、退却の判断、詰み探索予算、λ の自動調整、GUI は依存先の接続後に行います。
 
 ## 目的と非目標
 
@@ -24,6 +24,7 @@
 | `check_tax`                 | 4成分の和                                                                                                                                                                                                                                          | 0 以上              |
 | `identity_score`            | 3成分の和                                                                                                                                                                                                                                          | 0 以上              |
 | `should_push_forward`       | forward_value > tax のときだけ true（同値は押さない）                                                                                                                                                                                                        | 有限値               |
+| `dung_beetle_state_name`・`dataset_bucket_name` | 棒玉の状態（11値）とデータ区分（12値）の固定名（NEST・ENTRY など）を返す。範囲外は拒否 | 列挙値 |
 | `select_identity_candidate` | 制約の内側かつ tactical_safety ≥ 安全下限の候補から WinValue + λ × IdentityScore が最大の添字を返す。同点は添字の小さい方                                                                                                                                                          | λ ≥ 0、安全下限 [0, 1] |
 
 成分は既定の重み 1.0 で合計します。範囲外・非有限・負（該当する成分）は `std::invalid_argument` で拒否します。
@@ -33,6 +34,17 @@
 - 式の係数は Issue #342 に明記がないため、重みは全成分 1.0 としました（式そのものに係数が無い）。
 - 安全下限 `kDefaultSafetyFloor = 0.5` は、既存の類似実装 `bad_move_evaluator` の `SafetySelectionConfig::unsafe_threshold`（0.5）と同じ桁に合わせました（#342）。
 - λ は Issue #342 で「自動調整」とされており、固定値を定めません。呼び出し側が引数で与えます。
+
+## 仕様不足で飛ばした項目
+
+Issue #342 の本文に式・規則が無いため、推測では作らず次の項目を未実装のままにします。
+
+- King-Forward Territory の `K(position) = BougyokuAffinity` の結合式: 特徴量の列挙はあるが、重みと結合方法が無い。
+- Dung Beetle State の状態遷移規則: 状態名だけがあり、どの条件でどの状態へ移るかが無い。
+- Dataset buckets への振り分け規則: 区分名だけがあり、局面をどの区分へ入れるかが無い。
+- Tactical Retreat の退却条件、retreat_correctness・second-advance success・trapped-king rate 等の指標の分母と定義: 数式が無い。
+- λ の自動調整の方法: 「自動調整」とだけあり、アルゴリズムと目標が無い。
+- Mate Horizon の予算増加量と王手優先の順序: 具体値・規則が無い。
 
 ## 未実装（依存先）
 
@@ -47,12 +59,12 @@
 
 - [x] EnteringKingValue の式（`entering_king_value`）: 実装済み・試験あり。Core 接続前の数値の式のみ。
 - [x] ActiveKingValue（`active_king_value`）: 実装済み・試験あり。
-- [ ] King-Forward Territory: 未実装（依存: #217 Core の局面と玉の位置）。
+- [ ] King-Forward Territory: 未実装。結合式が仕様不足（上記）。依存: #217 Core の局面と玉の位置。
 - [ ] Forward Corridor: 式（`corridor_score`）のみ実装済み。経路グラフは未実装（依存: #217 Core）。
 - [ ] Escort System: 未実装（依存: Core の駒配置）。
 - [x] Check Economy の式（`check_tax`・`should_push_forward`）: 実装済み・試験あり。王手の列挙は未実装（依存: #217 Core）。
-- [ ] Mate Horizon: 未実装（依存: 探索）。
-- [ ] Tactical Retreat / Second Advance: 未実装（依存: 探索と対局評価）。
+- [ ] Mate Horizon: 未実装（予算の規則が仕様不足。依存: 探索）。
+- [ ] Tactical Retreat / Second Advance: 未実装（退却条件が仕様不足。依存: 探索と対局評価）。
 - [x] Identity Constraint の選択（`select_identity_candidate`）: 実装済み・試験あり。λ の自動調整は未実装（依存: 対局評価）。
 - [ ] Anti-Bougyoku population: 未実装（依存: 対局評価）。
 - [ ] Constrained Supremacy benchmark: 未実装（依存: 対局評価と Registry）。
@@ -63,6 +75,7 @@
 ## 試験
 
 - `tests/fumkorogashi_scoring_test.cpp`（`fumkorogashi_scoring_test`）: 各式の和差、同値の扱い、同一性制約・安全下限・λ・同点・対象無し、不正入力（NaN・無限大・範囲外・負）の拒否を確かめます。
+- `tests/fumkorogashi_labels_test.cpp`（`fumkorogashi_labels_test`）: 棒玉の状態とデータ区分の固定名が全値で重複せず、個数の定数と一致し、範囲外を拒否することを確かめます。
 - 試験は Release でも評価するため、`assert` を使いません。
 
 ## 関連
