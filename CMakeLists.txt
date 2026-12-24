@@ -354,8 +354,8 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
-# { 責務: [kadoka_shogi_random_avoid: 悪手を除外してから一様抽選するRandomAvoid（R1）と全合法手の一様抽選（R0）を提供する], 依存: [kadoka_shogi_bad_move_evaluator] }
-add_library(kadoka_shogi_random_avoid tools/random_avoid/src/random_avoid.cpp)
+# { 責務: [kadoka_shogi_random_avoid: 悪手を除外してから一様抽選するRandomAvoid（R1）と全合法手の一様抽選（R0）、Softmax（R2）・Epsilon-Greedy（R4）・Rank（R5）・Random Family の設定とRandomnessBudget を提供する], 依存: [kadoka_shogi_bad_move_evaluator] }
+add_library(kadoka_shogi_random_avoid tools/random_avoid/src/random_avoid.cpp tools/random_avoid/src/random_family.cpp)
 
 add_dependencies(kadoka_shogi_random_avoid kadoka_rule_check)
 
@@ -476,6 +476,11 @@ if(BUILD_TESTING)
   add_executable(random_avoid_test tests/random_avoid_test.cpp)
   target_link_libraries(random_avoid_test PRIVATE kadoka_shogi_random_avoid)
   add_test(NAME random_avoid_test COMMAND random_avoid_test)
+
+  # { 責務: [random_family_test: Softmax・Epsilon-Greedy・Rank・設定スキーマ・RandomnessBudget の測定を検証する], 依存: [kadoka_shogi_random_avoid] }
+  add_executable(random_family_test tests/random_family_test.cpp)
+  target_link_libraries(random_family_test PRIVATE kadoka_shogi_random_avoid)
+  add_test(NAME random_family_test COMMAND random_family_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }

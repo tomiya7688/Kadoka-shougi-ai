@@ -1,7 +1,7 @@
 # RandomAvoid（悪手回避付きランダム）v1
 
 - 目的: 明らかな悪手を除いてから一様に抽選する RandomAvoid（R1）と、全合法手から一様に抽選する Uniform（R0）を、対戦データを生成する参加者の方式として定めます。
-- 状態: 一部実装（R0・R1・seed 再現性・悪手評価器の差し替えを実装。評価軸の variant・Random Family の残りの方式・ベンチマークは未実装）
+- 状態: 一部実装（R0・R1・R2 Softmax・R4 Epsilon-Greedy・R5 Rank・Random Family の設定スキーマ・RandomnessBudget・seed 再現性・悪手評価器の差し替えを実装。評価軸の variant・残りの方式・ベンチマークは未実装）
 - 最終確認日: 2026-12-23
 - 親ページ: [悪手ラベル生成器 v1](BAD_MOVE_LABEL_GENERATOR_V1.md)、[着手選択器（Move Selector）の共通I/Fと2方式（v1）](MOVE_SELECTOR_V1.md)
 - 関連 Issue: #207（本体）、#206（手作りの評価器。評価軸 variant の特徴量に依存）
@@ -58,24 +58,49 @@ RandomAvoid は、局面の合法手ごとの悪さ（`badness`）を悪手評�
   - `seed`、`evaluator_name`、`rng_version`
 - 評価器が契約に反する結果を返したら、`validate_evaluation` の `std::invalid_argument` をそのまま返します。
 
+## Random Family の追加方式（R2・R4・R5）と測定
+
+RandomAvoid 以外の方式は、評価値や最善手を入力に受け取る純粋関数として実装します。評価器には依存しません。
+
+- Softmax（R2）: `P(a|s) = softmax(score(a) / T)`。温度 `T` は有限かつ 0 より大きい値です。評価値の件数が合法手と違う場合や非有限の場合は拒否します。候補は合法手全体です。
+- Epsilon-Greedy（R4）: 確率 `1 - epsilon` で最善手、残りの確率で合法手から一様に選びます。最善手の確率は `1 - epsilon + epsilon / n`、他の手は `epsilon / n` です。
+- Rank（R5）: 順位 `r`（0 が最善）の手を `exp(-lambda * r)` の正規化確率で選びます。`lambda = 0` は一様です。
+- 乱数: 実数は mt19937_64 の上位53ビットから作ります（処理系に依存しない作り方。版は `mt19937_64_unit_v1`）。seed は `derive_seed` と同じものです。
+- 設定スキーマ（`RandomFamilyConfig`）: 方式の種類と、各方式のパラメータ（`avoid_preset`・`temperature`・`epsilon`・`lambda`）を持ちます。範囲外の値は `validate_family_config` が拒否します。方式の provenance 名は `pure_uniform_random_v1`・`pure_random_avoid_v1`・`pure_softmax_move_sampling_v1`・`pure_epsilon_greedy_v1`・`pure_rank_sampling_v1` です。
+- RandomnessBudget: 抽選分布のエントロピー（nat）、`KL(greedy || policy) = -log p(最善手)`、後悔量（最大の評価値との差）を、対局全体で累積します。候補が2手以上で確率が1つに決まらない抽選を stochastic として数えます。
+
 ## 実装の場所
 
 - `tools/random_avoid/include/kadoka/random_avoid/random_avoid.hpp`
 - `tools/random_avoid/src/random_avoid.cpp`
+- `tools/random_avoid/include/kadoka/random_avoid/random_family.hpp`
+- `tools/random_avoid/src/random_family.cpp`
 - `tests/random_avoid_test.cpp`（CMake の `random_avoid_test`）
+- `tests/random_family_test.cpp`（CMake の `random_family_test`）
 
 ## 未実施（依存先）
 
 - Material・KingSafety・Tactical・Balanced・Mobility の評価軸 variant: 現状は駒損の参照評価器（`rule_based_material_loss`）だけがあります。他の評価軸は、手作りの評価器の特徴量が必要なため未実施です（依存: #206）。
 - RandomAvoid-Mix（重みのサンプリング）: 将来拡張です。重みの保存と再現の方式を決めてから扱います（依存: 上記の variant）。
-- Softmax（R2）・Epsilon-Greedy（R4）・Rank（R5）・Confidence（R6）・Phase（R7）・Search-Budget（R8）・Evaluator Mix（R9）・Persona（R10）・Opening（R11）・Branch（R12）: 未実施です。
+- Confidence（R6）: 仕様不足です。`Randomness(s) = f(uncertainty, candidate_gap, disagreement)` の f と、各量の定義が本文にありません。
+- Phase（R7）: 仕様不足です。opening・middlegame・endgame の境界と、各 phase の randomness の値が本文にありません。
+- Search-Budget（R8）: 探索の深さ・ノード数の供給元（探索器の I/F）が未実装です（依存: 探索器の I/F）。
+- Evaluator Mix（R9）: 依存（評価器の集合と Dirichlet の alpha）が仕様不足です。
+- Persona（R10）: persona の候補集合と各 objective の重みが仕様不足です。
+- Opening（R11）・Branch（R12）: 定跡と対局の流れの接続が必要なため未実施です（依存: 定跡・対局駆動）。
 - Top-K（R3）: 既存の `TopKSelector`（`tools/move_selector`）があります。本文書の参加者とは未接続です（依存: 参加者登録）。
 - ParticipantRegistry への登録、provenance の保存先、対局への組み込み: 未実施です（依存: リーグの参加者登録）。
 - Strength × Diversity のベンチマーク、同一相手・同一 seed group での variant 比較、ダッシュボード: 未実施です（依存: #323 と対局データ）。
-- RandomnessBudget（確率的な判断の回数や累積の悪さ）: 未実施です。
 
 ## テスト
 
+- `random_family_test` は次を確かめます。
+  - 設定スキーマの既定値・方式の名前・温度 0、非有限値、epsilon の範囲外、負の lambda の拒否
+  - Softmax の確率が `exp(score / T)` の正規化と一致し、同じ入力で同じ手になること、温度が大きいと一様に近づき小さいと最善に寄ること
+  - Softmax の件数不一致・非有限の評価・温度 0 の拒否と、合法手が無いときの `nullopt`
+  - Epsilon-Greedy で epsilon 0 は常に最善、epsilon 1 は確率 1/n、最善手と他の手の記録確率
+  - Rank で lambda 0 は一様、lambda 1 は正規化された `exp(-r)`、負の lambda の拒否
+  - エントロピー（一様は log n）・KL（-log p(最善)）・後悔量・累積と stochastic の件数
 - `random_avoid_test` は次を確かめます。
   - preset の閾値と名前
   - seed が決定的で、各要素で変わること
