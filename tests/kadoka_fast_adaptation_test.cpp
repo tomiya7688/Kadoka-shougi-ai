@@ -230,6 +230,49 @@ void test_gain_and_judgement() {
     expect_invalid([&] { (void)kadoka::adaptation::adaptation_gain(none, zero); }, "評価 episode が空は拒否されるはず");
 }
 
+/* {
+  "責務": "[test_unseen_task_evaluation: 未見 task の評価手順が、支援での適応と評価用の改善量・判定を正しく組み合わせ、不正入力を拒否することを検証する]",
+  "処理": "[1: Reptile で学んだ初期値から支援 episode で適応し、結果が個別の手順と一致することを確認する] [2: 改善量と判定が最低改善量と整合することを確認する] [3: 不正入力の拒否を確認する]",
+  "引数": "[]",
+  "戻り値": "[]"
+} */
+void test_unseen_task_evaluation() {
+    const std::vector<std::vector<Episode>> tasks{
+        {make_episode({1.0}, 0.0, 0.8), make_episode({1.0}, 0.0, 0.8)},
+        {make_episode({1.0}, 0.0, 0.9), make_episode({1.0}, 0.0, 0.9)},
+    };
+    const std::vector<double> zero{0.0};
+    AdaptationConfig inner;
+    inner.steps = 5;
+    inner.regularization = 0.0;
+    const std::vector<double> meta = meta_train_reptile(tasks, zero, 50, 0.5, inner);
+
+    /* 未見 task は結果 0.85。支援 episode と評価用 episode は別々に用意する。 */
+    const std::vector<Episode> support{make_episode({1.0}, 0.0, 0.85)};
+    const std::vector<Episode> query{make_episode({1.0}, 0.0, 0.85), make_episode({1.0}, 0.0, 0.85)};
+    const auto result = kadoka::adaptation::evaluate_unseen_task(meta, support, query, inner, 0.0);
+    const std::vector<double> expected_adapter = adapt(meta, support, inner);
+    require(result.adapter.size() == 1 && near(result.adapter[0], expected_adapter[0]),
+            "評価の適応器は支援 episode での適応と一致するはず");
+    require(near(result.gain, kadoka::adaptation::adaptation_gain(query, expected_adapter)),
+            "評価の改善量は評価用 episode での改善量と一致するはず");
+    require(result.gain > 0.0 && result.improved, "学んだ初期値からの適応は改善と判定されるはず");
+
+    const auto strict = kadoka::adaptation::evaluate_unseen_task(meta, support, query, inner, 10.0);
+    require(!strict.improved, "最低改善量を大きくすると改善と判定されないはず");
+
+    const std::vector<Episode> none;
+    expect_invalid([&] { (void)kadoka::adaptation::evaluate_unseen_task(meta, support, none, inner, 0.0); },
+                   "評価用 episode が空は拒否されるはず");
+    expect_invalid([&] { (void)kadoka::adaptation::evaluate_unseen_task(meta, support, query, inner, -0.1); },
+                   "最低改善量が負は拒否されるはず");
+    expect_invalid([&] { (void)kadoka::adaptation::evaluate_unseen_task(meta, support, query, inner, std::nan("")); },
+                   "最低改善量が非有限は拒否されるはず");
+    const std::vector<double> wrong_dim{0.0, 0.0};
+    expect_invalid([&] { (void)kadoka::adaptation::evaluate_unseen_task(wrong_dim, support, query, inner, 0.0); },
+                   "次元違いの初期値は拒否されるはず");
+}
+
 } // namespace
 
 int main() {
@@ -240,6 +283,7 @@ int main() {
         test_adapt_edge_cases();
         test_reptile();
         test_gain_and_judgement();
+        test_unseen_task_evaluation();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_fast_adaptation_test failed: " << error.what() << '\n';
         return 1;

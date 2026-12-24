@@ -83,4 +83,25 @@ double adaptation_gain(std::span<const Episode> query, std::span<const double> a
 } */
 bool is_adaptation_improved(double gain, double min_gain);
 
+/* {
+  "責務": "[UnseenTaskResult: 未見の相手・規則 variant 1件の評価結果（適応後の重み・改善量・改善判定）を表す]",
+  "フィールド": "[adapter: 支援 episode で適応した後の適応器の重み] [gain: 評価用 episode に対する改善量（adaptation_gain の値）] [improved: 改善量が最低改善量以上なら true]"
+} */
+struct UnseenTaskResult {
+    std::vector<double> adapter;
+    double gain = 0.0;
+    bool improved = false;
+};
+
+/* {
+  "責務": "[evaluate_unseen_task: 未見の task について、少数の支援 episode で適応し、別の評価用 episode で改善を判定する（対局の評価基盤には依存しない純粋な手順）]",
+  "処理": "[1: 最低改善量が有効か検査する] [2: 支援 episode で meta_initial を adapt する] [3: 評価用 episode で adaptation_gain を求める] [4: is_adaptation_improved で判定する]",
+  "引数": "[meta_initial: メタ初期値の適応器（空でないこと）] [support: 適応に使う少数の episode] [query: 適応に使っていない評価用 episode（空でないこと）] [config: 内側ループの設定] [min_gain: 改善と認める最低の改善量（0以上の有限値）]",
+  "戻り値": "[result: 適応後の重み・改善量・改善判定]",
+  "エラー": "[入力が不正（次元違い・空の評価用 episode・min_gain が不正など）なら invalid_argument]",
+  "補足": "[支援と評価用の episode は呼び出し元が分けること。同じ episode を両方に入れると改善量が過大になる]"
+} */
+UnseenTaskResult evaluate_unseen_task(std::span<const double> meta_initial, std::span<const Episode> support,
+                                      std::span<const Episode> query, const AdaptationConfig& config, double min_gain);
+
 } /* namespace kadoka::adaptation */

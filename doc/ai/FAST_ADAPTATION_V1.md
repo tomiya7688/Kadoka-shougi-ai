@@ -36,6 +36,7 @@
   - `meta_train_reptile`: 各 task を adapt で適応させ、適応後の重みと初期値の差の平均へ meta_rate だけ近づける外側ループ（Reptile 型）。
   - `adaptation_gain`: 未見の評価用 episode で、零の適応器（基礎モデルのみ）に対する平均損失の改善量を返す（依存なしの評価の数値）。
   - `is_adaptation_improved`: 改善量が定めた最低改善量以上かを判定する純粋関数。
+  - `evaluate_unseen_task`: 未見 task について、支援 episode で meta 初期値から適応し、別の評価用 episode で改善量と判定を返す純粋な手順（結果は `UnseenTaskResult`）。対局からの episode の作成（#208 依存）とは別に、評価の手順だけを先に提供します。
 - データ形式・状態: 適応器は `std::vector<double>`。基礎モデルの出力と学習済みの値は変更しません。
 - 入力・出力・エラー: 不正な入力（次元違い、非有限値、結果が [0,1] の外、学習率や係数が範囲外、空の task）は `std::invalid_argument` で拒否します。
 - 権限・セキュリティ: 外部入力を扱わず、ファイルや通信を行いません。
@@ -86,7 +87,7 @@ flowchart LR
   - [x] 少数 episode の適応（`adapt`）で、平均損失が step ごとに下がる（テスト: `tests/kadoka_fast_adaptation_test.cpp` の `test_adapt_reduces_loss`）。
   - [x] 再学習なしの適応として、基礎モデルを変えずに適応器だけを更新する（設計: 基礎スコアは入力の値で、`adapt` は適応器だけを返す。テスト: `test_adapt_reduces_loss`）。
   - [x] 外側ループで学んだ初期値が、新しい task の少数 episode で零初期値より良く適応する（テスト: `test_reptile`）。
-  - [ ] 未見 opponent・variant の評価への適用（判定の純粋関数 `adaptation_gain` と `is_adaptation_improved` は実装済み。対局からの評価データの作成は未実装。依存: #208 Game Adapter）。
+  - [ ] 未見 opponent・variant の評価への適用（判定の純粋関数 `adaptation_gain`・`is_adaptation_improved` と、評価手順 `evaluate_unseen_task` は実装済み（テスト: `test_unseen_task_evaluation`）。対局からの評価データの作成は未実装。依存: #208 Game Adapter）。
   - [ ] Mahjong の opponent adaptation への適用（未実装。依存: #208 Game Adapter、Mahjong の対局 Adapter）。
   - [ ] Tetris の rule または piece distribution variant への適用（未実装。依存: #208 Game Adapter、Tetris の Adapter）。
   - [ ] 将棋・チェス・オセロの unknown opponent への評価（未実装。依存: 対局の評価基盤と Game Adapter）。

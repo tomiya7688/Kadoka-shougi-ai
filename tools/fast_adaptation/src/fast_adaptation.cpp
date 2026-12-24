@@ -244,4 +244,22 @@ bool is_adaptation_improved(const double gain, const double min_gain) {
     return gain >= min_gain;
 }
 
+/* {
+  "責務": "[evaluate_unseen_task: 未見の task について、少数の支援 episode で適応し、別の評価用 episode で改善を判定する]",
+  "処理": "[1: 最低改善量を検査する] [2: 支援 episode で meta_initial を adapt する] [3: 評価用 episode で改善量を求める] [4: 最低改善量で判定して結果にまとめる]",
+  "引数": "[meta_initial: メタ初期値の適応器] [support: 適応に使う episode 群] [query: 評価用 episode 群] [config: 内側ループの設定] [min_gain: 最低改善量]",
+  "戻り値": "[result: 適応後の重み・改善量・改善判定]",
+  "エラー": "[入力が不正なら invalid_argument]"
+} */
+UnseenTaskResult evaluate_unseen_task(const std::span<const double> meta_initial,
+                                      const std::span<const Episode> support, const std::span<const Episode> query,
+                                      const AdaptationConfig& config, const double min_gain) {
+    require(std::isfinite(min_gain) && min_gain >= 0.0, "最低改善量は0以上の有限値である必要があります");
+    UnseenTaskResult result;
+    result.adapter = adapt(meta_initial, support, config);
+    result.gain = adaptation_gain(query, result.adapter);
+    result.improved = is_adaptation_improved(result.gain, min_gain);
+    return result;
+}
+
 } /* namespace kadoka::adaptation */
