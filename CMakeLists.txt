@@ -359,6 +359,11 @@ add_library(kadoka_shogi_latent_jepa tools/latent_jepa/src/jepa_core.cpp)
 
 target_include_directories(kadoka_shogi_latent_jepa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
 
+# { 責務: [kadoka_shogi_latent_jepa_provenance: JEPA型予測器の独立学習 recipe を正規化し、設定 hash と seed の記録を作る], 依存: [kadoka_shogi_latent_jepa, kadoka_shogi_dataset_transformer（sha256_hex）] }
+add_library(kadoka_shogi_latent_jepa_provenance tools/latent_jepa/src/jepa_provenance.cpp)
+target_link_libraries(kadoka_shogi_latent_jepa_provenance PUBLIC kadoka_shogi_latent_jepa kadoka_shogi_dataset_transformer)
+target_include_directories(kadoka_shogi_latent_jepa_provenance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -472,6 +477,11 @@ if(BUILD_TESTING)
   add_executable(latent_jepa_test tests/latent_jepa_test.cpp)
   target_link_libraries(latent_jepa_test PRIVATE kadoka_shogi_latent_jepa)
   add_test(NAME latent_jepa_test COMMAND latent_jepa_test)
+
+  # { 責務: [latent_jepa_provenance_test: recipe の正規化・設定 hash・seed の記録・照合と不正 recipe の拒否を検証する], 依存: [kadoka_shogi_latent_jepa_provenance] }
+  add_executable(latent_jepa_provenance_test tests/latent_jepa_provenance_test.cpp)
+  target_link_libraries(latent_jepa_provenance_test PRIVATE kadoka_shogi_latent_jepa_provenance)
+  add_test(NAME latent_jepa_provenance_test COMMAND latent_jepa_provenance_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }

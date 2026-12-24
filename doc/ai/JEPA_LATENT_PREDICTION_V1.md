@@ -1,7 +1,7 @@
 # JEPA型潜在表現予測 v1（第2回リーグ候補 #551）
 
 - 目的: 局面と合法手から将来の潜在表現を予測する JEPA 型の学習コアを、盤面再構成に頼らず定めます。
-- 状態: 一部実装（線形版の学習コアとテスト）。残りは #551 の後続作業です。
+- 状態: 一部実装（線形版の学習コア・独立学習 recipe と provenance とテスト）。残りは #551 の後続作業です。
 - 最終確認日: 2026-12-24
 - 関連: [まだない世界（#301）のカタログ](../ai_catalog/ISSUES_301-252.md)、[悪手評価I/F（かたいやつ）](katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)
 
@@ -37,6 +37,18 @@ v1 は依存のない線形・決定的な学習コアです。盤面からの�
 - 更新後の重みが有限でなくなったら `std::runtime_error` を投げます（学習率を下げるよう案内）。
 - `train_step` は更新後に非有限を検出するため、throw 時には W/V が非有限値を含んだまま更新済みです（巻き戻しなし）。呼び出し側は、その学習器の状態を捨てること。
 
+## 独立学習 recipe と provenance
+
+`LatentJepaRecipe`（recipe 名・構成・step 数）から `LatentJepaProvenance` を作ります。記録は次の項目です。
+
+- `schema_version`: `latent_jepa_provenance/v1`。
+- `recipe_id`、`steps`、`seed`（構成の seed の写し）。
+- `config_hash`: 正規化した構成 JSON の SHA-256 を `sha256:` の後ろに小文字16進64桁で付けた値。
+
+正規化は、キーを辞書順に並べ、空白を入れず、実数を `%.17g` で書きます。digest は `kadoka_shogi_dataset_transformer` の `sha256_hex` を使います。`verify_provenance` は recipe から作り直した記録と保存された記録を比べ、一項目でも違えば不一致とします。空の recipe 名、step 0、値域外の構成は `invalid_argument` で拒否します。
+
+検査は `tests/latent_jepa_provenance_test.cpp`（CMake の `latent_jepa_provenance_test`）で行います。
+
 ## 学習の式
 
 1. 不変性: `L_inv = mean_{b,d} (p - t)^2`。`t` は EMA 教師で、勾配を流しません。
@@ -65,6 +77,5 @@ v1 は依存のない線形・決定的な学習コアです。盤面からの�
 - 相手応手条件付き予測、複数未来の予測。#551
 - Policy/WDL と探索への接続、先後交換対局、未見相手での測定。#551
 - 同予算での既存手法とのablation、速度・メモリ・停止遵守の測定。#551
-- 独立学習 recipe と provenance（設定 hash、固定 seed の記録）。#551
 - GPU による大規模学習。学習基盤の選定は #551 の後続で決めます。#551
 - 第2回参加承認は別途です（本文の位置付けに従い、この文書は承認を含みません）。
