@@ -10,6 +10,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools" / "banken_nunu"))
 
 import banken_nunu_territory as bt  # noqa: E402
+import familiarity_survey as fs  # noqa: E402
 
 
 # {
@@ -107,7 +108,9 @@ class BankenNunuTerritoryTest(unittest.TestCase):
     #   "処理": ["逸脱の経路で距離 0・visit 十分の観測を渡す", "NEAR で比較なしになることを見る"]
     # }
     def test_deviation_with_high_familiarity_continues(self) -> None:
-        decision = bt.classify(self._territory(), self._obs("Q1", ("z",), distance=0, visits=10), bt.FamiliarityPolicy())
+        decision = bt.classify(
+            self._territory(), self._obs("Q1", ("z",), distance=0, visits=10), bt.FamiliarityPolicy()
+        )
         self.assertIs(decision.state, bt.TerritoryState.NEAR_TERRITORY)
         self.assertIs(decision.familiarity_level, bt.FamiliarityLevel.HIGH)
         self.assertFalse(decision.fallback_comparison)
@@ -128,7 +131,9 @@ class BankenNunuTerritoryTest(unittest.TestCase):
     #   "処理": ["距離が上限を超える観測を渡す", "OUT になることを見る"]
     # }
     def test_deviation_with_low_familiarity_is_out(self) -> None:
-        decision = bt.classify(self._territory(), self._obs("Q1", ("z",), distance=9, visits=50), bt.FamiliarityPolicy())
+        decision = bt.classify(
+            self._territory(), self._obs("Q1", ("z",), distance=9, visits=50), bt.FamiliarityPolicy()
+        )
         self.assertIs(decision.state, bt.TerritoryState.OUT_OF_TERRITORY)
         self.assertIs(decision.familiarity_level, bt.FamiliarityLevel.LOW)
 
@@ -192,6 +197,90 @@ class BankenNunuTerritoryTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             tracker.observe(self._obs("Q2", ("a", "b")))
         self.assertEqual(len(tracker.history), 2)
+
+
+# {
+#   "責務": {"FamiliaritySurveyTest": "familiarity の境界の実測集計（familiarity_survey）の計算と入力検査を確かめる"},
+#   "処理": ["段階ごとの件数と平均を手計算と比べる", "単調性の判定を確かめる", "空の観測と入力の誤りを確かめる"],
+#   "補足": ["期待値は手計算で書く（既定の FamiliarityPolicy で、距離 0・1・3 と visit 10・20 を使う）"]
+# }
+class FamiliaritySurveyTest(unittest.TestCase):
+    # {
+    #   "責務": {"_samples": "段階 HIGH・MEDIUM・LOW に 1 件以上ずつ入る観測の列を作る"},
+    #   "処理": ["距離 0・visit 10 は score 1.0（HIGH）", "距離 1・visit 10 は score 0.75（MEDIUM）", "距離 3・visit 10 は score 0.25（LOW）", "距離 0・visit 20 も HIGH"],
+    #   "引数": {"low_outcome": "LOW の観測の専門の優位"},
+    #   "戻り値": "SurveySample の列"
+    # }
+    @staticmethod
+    def _samples(low_outcome: float) -> list[fs.SurveySample]:
+        return [
+            fs.SurveySample(0, 10, 0.5),
+            fs.SurveySample(0, 20, 0.7),
+            fs.SurveySample(1, 10, 0.2),
+            fs.SurveySample(3, 10, low_outcome),
+        ]
+
+    # {
+    #   "責務": {"test_survey_counts_and_means": "段階ごとの件数と平均を手計算と比べ、単調な境界を OK と判定することを確かめる"},
+    #   "処理": ["HIGH は件数 2・平均 0.6", "MEDIUM は件数 1・平均 0.2", "LOW は件数 1・平均 -0.3", "ordered が True になる"]
+    # }
+    def test_survey_counts_and_means(self) -> None:
+        report = fs.survey_familiarity(self._samples(-0.3), bt.FamiliarityPolicy())
+        counts = {summary.level: (summary.count, summary.mean_outcome) for summary in report.levels}
+        self.assertEqual(counts[bt.FamiliarityLevel.HIGH], (2, 0.6))
+        self.assertEqual(counts[bt.FamiliarityLevel.MEDIUM], (1, 0.2))
+        self.assertEqual(counts[bt.FamiliarityLevel.LOW], (1, -0.3))
+        self.assertTrue(report.comparable)
+        self.assertTrue(report.ordered)
+
+    # {
+    #   "責務": {"test_survey_detects_non_monotone_boundary": "LOW の平均が MEDIUM を超える時は ordered が False になることを確かめる"},
+    #   "処理": ["LOW の専門の優位を 0.9 にする", "ordered が False、comparable は True になる"]
+    # }
+    def test_survey_detects_non_monotone_boundary(self) -> None:
+        report = fs.survey_familiarity(self._samples(0.9), bt.FamiliarityPolicy())
+        self.assertTrue(report.comparable)
+        self.assertFalse(report.ordered)
+
+    # {
+    #   "責務": {"test_survey_empty_is_not_comparable": "観測が空でも例外にせず、平均を None として比べられないと返すことを確かめる"},
+    #   "処理": ["空の列で集計する", "comparable と ordered は False、平均は None"]
+    # }
+    def test_survey_empty_is_not_comparable(self) -> None:
+        report = fs.survey_familiarity([], bt.FamiliarityPolicy())
+        self.assertFalse(report.comparable)
+        self.assertFalse(report.ordered)
+        self.assertTrue(all(summary.count == 0 and summary.mean_outcome is None for summary in report.levels))
+
+    # {
+    #   "責務": {"test_sample_validation": "範囲外の距離・visit・outcome と、有限でない outcome を拒否することを確かめる"},
+    #   "処理": ["距離と visit が負なら ValueError", "outcome が 1.5 や nan なら ValueError"]
+    # }
+    def test_sample_validation(self) -> None:
+        with self.assertRaises(ValueError):
+            fs.SurveySample(-1, 0, 0.0)
+        with self.assertRaises(ValueError):
+            fs.SurveySample(0, -1, 0.0)
+        with self.assertRaises(ValueError):
+            fs.SurveySample(0, 0, 1.5)
+        with self.assertRaises(ValueError):
+            fs.SurveySample(0, 0, float("nan"))
+
+    # {
+    #   "責務": {"test_parse_sample_line": "JSON Lines の 1 行を観測にし、項目の欠落と型の誤りを拒否することを確かめる"},
+    #   "処理": ["正しい行は観測になる", "項目が足りない行は ValueError", "bool の距離と JSON として不正な行は ValueError"]
+    # }
+    def test_parse_sample_line(self) -> None:
+        self.assertEqual(
+            fs.parse_sample_line('{"distance": 1, "coverage_visits": 10, "outcome": 0.25}'),
+            fs.SurveySample(1, 10, 0.25),
+        )
+        with self.assertRaises(ValueError):
+            fs.parse_sample_line('{"distance": 1, "outcome": 0.25}')
+        with self.assertRaises(ValueError):
+            fs.parse_sample_line('{"distance": true, "coverage_visits": 10, "outcome": 0.25}')
+        with self.assertRaises(ValueError):
+            fs.parse_sample_line("not json")
 
 
 if __name__ == "__main__":
