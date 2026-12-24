@@ -307,7 +307,7 @@ target_include_directories(kadoka_shogi_rating_store PUBLIC ${CMAKE_CURRENT_SOUR
 target_link_libraries(kadoka_shogi_rating_store PUBLIC kadoka_shogi_best_manifest)
 
 # { 責務: [kadoka_shogi_map_elites_archive: 行動特徴のセルごとに最強個体を1つ保持する Quality-Diversity archive を提供する（Issue #236）], 依存: [kadoka_shogi_best_manifest] }
-add_library(kadoka_shogi_map_elites_archive tools/ai_league/src/map_elites_archive.cpp)
+add_library(kadoka_shogi_map_elites_archive tools/ai_league/src/map_elites_archive.cpp tools/ai_league/src/map_elites_snapshot.cpp)
 
 target_include_directories(kadoka_shogi_map_elites_archive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
 
@@ -745,6 +745,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_map_elites_archive_test tests/kadoka_map_elites_archive_test.cpp)
   target_link_libraries(kadoka_map_elites_archive_test PRIVATE kadoka_shogi_map_elites_archive)
   add_test(NAME kadoka_map_elites_archive_test COMMAND kadoka_map_elites_archive_test)
+
+  # { 責務: [kadoka_map_elites_snapshot_test: archive の版付き text 形式の往復と形式違反の拒否を検証する], 依存: [kadoka_shogi_map_elites_archive] }
+  add_executable(kadoka_map_elites_snapshot_test tests/kadoka_map_elites_snapshot_test.cpp)
+  target_link_libraries(kadoka_map_elites_snapshot_test PRIVATE kadoka_shogi_map_elites_archive)
+  add_test(NAME kadoka_map_elites_snapshot_test COMMAND kadoka_map_elites_snapshot_test)
   # { 責務: [kadoka_model_registry_test: manifest・互換判定・再読込の回帰検証をCTestへ登録する], 依存: [kadoka_shogi_model_registry] }
   add_executable(kadoka_model_registry_test tests/kadoka_model_registry_test.cpp)
   target_link_libraries(kadoka_model_registry_test PRIVATE kadoka_shogi_model_registry)
