@@ -641,7 +641,7 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_pareto_selection: 複数指標（強さ・速度・多様性・安定性）のパレート前線を求める純粋部分を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_pareto_selection tools/pareto_selection/src/pareto_selection.cpp)
+add_library(kadoka_shogi_pareto_selection tools/pareto_selection/src/pareto_selection.cpp tools/pareto_selection/src/usage_profile.cpp)
 
 target_include_directories(kadoka_shogi_pareto_selection PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pareto_selection/include)
 
@@ -650,6 +650,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_pareto_selection_test tests/pareto_selection_test.cpp)
   target_link_libraries(kadoka_pareto_selection_test PRIVATE kadoka_shogi_pareto_selection)
   add_test(NAME kadoka_pareto_selection_test COMMAND kadoka_pareto_selection_test)
+  # { 責務: [kadoka_pareto_usage_profile_test: 用途別プロファイル（Fast・Standard・Strong・Research）の評価軸と前線を検証する], 依存: [kadoka_shogi_pareto_selection] }
+  add_executable(kadoka_pareto_usage_profile_test tests/pareto_usage_profile_test.cpp)
+  target_link_libraries(kadoka_pareto_usage_profile_test PRIVATE kadoka_shogi_pareto_selection)
+  add_test(NAME kadoka_pareto_usage_profile_test COMMAND kadoka_pareto_usage_profile_test)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
