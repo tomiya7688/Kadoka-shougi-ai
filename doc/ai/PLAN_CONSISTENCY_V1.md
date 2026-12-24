@@ -22,6 +22,7 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 - 対象（実装済み）:
   - PlanState の契約（識別子・目的・中間目標・進捗・確信度・Commitment・証拠の積算・改訂回数）と検証。
   - 中間目標の重み付き達成率（subgoal progress）。
+  - 階層計画（GrandPlan → Plan → 中間目標）の状態と検証、下位の手段（中間目標）だけを入れ替える操作。上位計画と現在の計画は変わらず、改訂回数も増えない。
   - PlanConsistency（前進の和から矛盾を引く）と PlanSwitchCost（費用の4成分の和）。
   - 候補手スコア Score(a) と、同点を添字で決める選択（緊急時の無効化を含む）。
   - Commitment の更新（進捗・中間目標の達成・相手の対策・戦術的反証・評価値の低下・時間経過）。
@@ -30,7 +31,7 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 - 未実装（依存を明記）:
   - PlanGenerator（局面から中期計画の候補を作る）: 依存は Core の局面情報（#217）と、戦略テンプレートまたは探索で得た主要計画の定義。
   - 局面からの PlanConsistency の入力作り（候補手ごとの前進の成分を盤面から求める部分）: 依存は Core（#217）の盤面と合法手。
-  - 階層計画（GrandPlan → Plan → Subgoal → Move）の上位維持: 依存は PlanGenerator（上位計画の生成）。
+  - 階層計画の上位計画を生成する部分（GrandPlan の作成と、局面からの手段の列の作成）: 依存は PlanGenerator（上位計画の生成）と Core（#217）。
   - 実着手のみで PlanState を更新する対局内の接続（探索枝の隔離を含む）: 依存は対局の制御（#217 の履歴と終局判定）。
   - plan segmentation dataset（棋譜を計画の区間へ分割する学習）: 依存は学習基盤（学習データの生成と learning 系の部品）。
   - anti-commitment benchmark（方針固定を突く対策型の相手）と対局による比較: 依存は対局評価（League）。
@@ -50,6 +51,8 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 | `decide_revision`・`RevisionDecision`                       | 同上                                                                            | 反証の閾値・変更費用・緊急時による改訂の判定             |
 | `revise_plan`                                              | 同上                                                                            | 改訂後の状態（改訂回数を増やし、証拠を0に戻す）           |
 | `summarize_coherence`・`MoveTag`                            | 同上                                                                            | 着手の tag からの CoherenceScore・矛盾率・改訂率 |
+| `HierarchicalPlan`・`validate_hierarchy`                   | 同上                                                                            | 上位計画・計画の列・現在の計画の添字を検証する       |
+| `replace_means`・`keeps_grand_plan`                        | 同上                                                                            | 下位の手段だけを入れ替え、上位計画の維持を判定する   |
 
 実装は `tools/plan_consistency/src/plan_consistency.cpp`、テストは `tests/plan_consistency_test.cpp`（CMake の `kadoka_plan_consistency_test`）です。
 
@@ -89,7 +92,7 @@ Score(a) = BoardValue(a) + lambda * PlanConsistency(a) - mu * PlanSwitchCost(a)
 | PlanSwitchCost            | 実装済み（4成分の和）                                              | `test_consistency_and_cost`                            |
 | Plan Revision             | 実装済み（閾値・費用・改訂後の状態）                                       | `test_revision`                                        |
 | Emergency Revision        | 実装済み（判定と候補手の重みの無効化）。緊急局面の検出は未実装（依存: Core の王手・詰み判定（#217）） | `test_revision`・`test_candidate_selection`             |
-| hierarchical plan         | 未実装（依存: PlanGenerator）                                   | なし                                                     |
+| hierarchical plan         | 一部実装（階層の契約・手段の入れ替え・上位計画の維持の判定）。GrandPlan の生成は未実装（依存: PlanGenerator） | `test_hierarchy`                                       |
 | CoherenceScore            | 実装済み（tag からの集計）。棋譜からの tag の付与は未実装（依存: 対局の記録）             | `test_coherence`                                       |
 | plan segmentation dataset | 未実装（依存: 学習基盤と棋譜の区間分割）                                    | なし                                                     |
 | anti-commitment benchmark | 未実装（依存: 対局評価）                                            | なし                                                     |

@@ -341,6 +341,103 @@ void test_coherence() {
     require(none.moves == 0 && near(none.coherence_score, 0.0), "着手が無い時の集計が0でない");
 }
 
+/* {
+  "責務": {
+    "make_hierarchy": "テスト用の妥当な階層計画（上位計画と2つの下位の計画）を作る"
+  },
+  "処理": [
+    "上位計画の識別子と目的を設定し、make_plan の計画を2件並べる"
+  ],
+  "戻り値": {
+    "hierarchy": "妥当な階層計画"
+  }
+} */
+HierarchicalPlan make_hierarchy() {
+    HierarchicalPlan hierarchy;
+    hierarchy.grand_id = "grand_attack";
+    hierarchy.grand_objective = "相手の玉を攻める";
+    PlanState second = make_plan();
+    second.plan_id = "plan_center";
+    hierarchy.plans = {make_plan(), second};
+    hierarchy.active_index = 0;
+    return hierarchy;
+}
+
+/* {
+  "責務": {
+    "test_hierarchy": "階層計画の契約・手段の入れ替え・上位計画の維持・改訂との区別を検証する"
+  },
+  "処理": [
+    "妥当な階層計画を受け入れる",
+    "上位計画の識別子・目的が空、計画の列が空、添字が範囲外、計画の識別子が重複の場合を拒否する",
+    "手段の入れ替えで上位計画・現在の計画・改訂回数・元の階層が変わらないことを確かめる",
+    "空の手段や空の中間目標の識別子を拒否する"
+  ],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる結果なら runtime_error"
+  ]
+} */
+void test_hierarchy() {
+    const HierarchicalPlan base = make_hierarchy();
+    require(!throws_invalid([&] { validate_hierarchy(base); }), "妥当な階層計画を拒否した");
+
+    HierarchicalPlan no_grand = base;
+    no_grand.grand_id.clear();
+    require(throws_invalid([&] { validate_hierarchy(no_grand); }), "空の上位計画の識別子を受理した");
+
+    HierarchicalPlan no_objective = base;
+    no_objective.grand_objective.clear();
+    require(throws_invalid([&] { validate_hierarchy(no_objective); }), "空の上位計画の目的を受理した");
+
+    HierarchicalPlan no_plans = base;
+    no_plans.plans.clear();
+    require(throws_invalid([&] { validate_hierarchy(no_plans); }), "計画の無い階層を受理した");
+
+    HierarchicalPlan out_of_range = base;
+    out_of_range.active_index = 2;
+    require(throws_invalid([&] { validate_hierarchy(out_of_range); }), "範囲外の添字を受理した");
+
+    HierarchicalPlan duplicated = base;
+    duplicated.plans[1].plan_id = base.plans[0].plan_id;
+    require(throws_invalid([&] { validate_hierarchy(duplicated); }), "重複した計画の識別子を受理した");
+
+    // 手段（現在の計画の中間目標）だけを入れ替える
+    const std::vector<Subgoal> new_means{Subgoal{"open_file", false, 2.0}};
+    const HierarchicalPlan updated = replace_means(base, new_means);
+    require(updated.grand_id == base.grand_id && updated.grand_objective == base.grand_objective,
+            "手段の入れ替えで上位計画が変わった");
+    require(updated.active_index == base.active_index, "手段の入れ替えで現在の計画が変わった");
+    require(updated.plans[updated.active_index].plan_id == base.plans[base.active_index].plan_id,
+            "手段の入れ替えで計画の識別子が変わった");
+    require(updated.plans[updated.active_index].subgoals.size() == 1 &&
+                updated.plans[updated.active_index].subgoals[0].id == "open_file",
+            "中間目標が入れ替わっていない");
+    require(updated.plans[updated.active_index].revision_count == base.plans[base.active_index].revision_count,
+            "手段の入れ替えが改訂回数を増やした");
+    require(updated.plans[1].subgoals.size() == base.plans[1].subgoals.size(), "使わない計画が変わった");
+    require(base.plans[0].subgoals.size() == 2, "元の階層計画が書き換わった");
+    require(keeps_grand_plan(base, updated), "上位計画の維持を判定できない");
+
+    // 上位計画または現在の計画が変わった場合は維持されないと判定する
+    HierarchicalPlan other_grand = updated;
+    other_grand.grand_objective = "守りを固める";
+    require(!keeps_grand_plan(base, other_grand), "上位計画の変更を見逃した");
+
+    HierarchicalPlan switched = updated;
+    switched.active_index = 1;
+    require(!keeps_grand_plan(base, switched), "現在の計画の変更を見逃した");
+
+    require(throws_invalid([&] { static_cast<void>(replace_means(base, std::vector<Subgoal>{})); }),
+            "空の手段を受理した");
+    require(
+        throws_invalid([&] { static_cast<void>(replace_means(base, std::vector<Subgoal>{Subgoal{"", false, 1.0}})); }),
+        "空の中間目標の識別子を受理した");
+    require(throws_invalid(
+                [&] { static_cast<void>(replace_means(base, std::vector<Subgoal>{Subgoal{"x", false, -1.0}})); }),
+            "負の重みを受理した");
+}
+
 } // namespace
 
 int main() {
@@ -352,6 +449,7 @@ int main() {
         test_commitment();
         test_revision();
         test_coherence();
+        test_hierarchy();
     } catch (const std::exception& error) {
         std::cerr << "plan_consistency_test failed: " << error.what() << '\n';
         return 1;

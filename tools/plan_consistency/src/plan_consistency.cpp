@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace kadoka::plan_consistency {
 
@@ -445,6 +446,108 @@ CoherenceSummary summarize_coherence(std::span<const MoveTag> tags) {
     summary.contradiction_rate = contradiction / moves;
     summary.revision_rate = revision / moves;
     return summary;
+}
+
+/* {
+  "責務": {
+    "validate_hierarchy": "階層計画の状態が契約どおりかを検証する"
+  },
+  "処理": [
+    "上位計画の識別子と目的が空でないかを確かめる",
+    "計画の列が空でなく、各計画が validate_plan の契約を満たすかを確かめる",
+    "計画の識別子が重複しないかを確かめる",
+    "active_index が計画の列の範囲内かを確かめる"
+  ],
+  "引数": {
+    "hierarchy": "検証する階層計画の状態"
+  },
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "契約に反する場合は invalid_argument を送出する"
+  ]
+} */
+void validate_hierarchy(const HierarchicalPlan& hierarchy) {
+    if (hierarchy.grand_id.empty())
+        throw std::invalid_argument("上位計画の識別子は空にできません");
+    if (hierarchy.grand_objective.empty())
+        throw std::invalid_argument("上位計画の目的は空にできません");
+    if (hierarchy.plans.empty())
+        throw std::invalid_argument("下位の計画は1件以上必要です");
+    if (hierarchy.active_index >= hierarchy.plans.size())
+        throw std::invalid_argument("現在の計画の添字が範囲外です");
+
+    // 計画の識別子の重複を、先頭から順に比べて検出する（件数は少ないため二重走査で足りる）
+    for (std::size_t i = 0; i < hierarchy.plans.size(); ++i) {
+        validate_plan(hierarchy.plans[i]);
+        for (std::size_t j = 0; j < i; ++j) {
+            if (hierarchy.plans[i].plan_id == hierarchy.plans[j].plan_id)
+                throw std::invalid_argument("計画の識別子が重複しています");
+        }
+    }
+}
+
+/* {
+  "責務": {
+    "replace_means": "現在の計画の中間目標（下位の手段）を入れ替えた新しい階層計画を返す。上位計画・計画の識別子・目的・改訂回数は変えない"
+  },
+  "処理": [
+    "現在の階層計画を検証する",
+    "新しい手段が空でないこと、各中間目標の識別子と重みを確かめる",
+    "現在の計画の中間目標だけを new_means に置き換えた複製を作る"
+  ],
+  "引数": {
+    "hierarchy": "現在の階層計画",
+    "new_means": "入れ替え後の中間目標の列"
+  },
+  "戻り値": {
+    "updated": "手段だけを入れ替えた階層計画"
+  },
+  "副作用": [],
+  "エラー": [
+    "契約に反する場合は invalid_argument を送出する"
+  ]
+} */
+HierarchicalPlan replace_means(const HierarchicalPlan& hierarchy, std::vector<Subgoal> new_means) {
+    validate_hierarchy(hierarchy);
+    if (new_means.empty())
+        throw std::invalid_argument("入れ替え後の手段は1件以上必要です");
+    for (const Subgoal& subgoal : new_means) {
+        if (subgoal.id.empty())
+            throw std::invalid_argument("中間目標の識別子は空にできません");
+        require_finite_nonnegative(subgoal.weight, "中間目標の重み");
+    }
+
+    // 上位計画と現在の計画の識別子・目的・改訂回数は保ち、中間目標の列だけを差し替える（手段の変更は改訂ではない）
+    HierarchicalPlan updated = hierarchy;
+    updated.plans[updated.active_index].subgoals = std::move(new_means);
+    validate_hierarchy(updated);
+    return updated;
+}
+
+/* {
+  "責務": {
+    "keeps_grand_plan": "2つの階層計画が同じ上位計画と同じ現在の計画を指しているかを判定する"
+  },
+  "処理": [
+    "添字が範囲内かを確かめる",
+    "上位計画の識別子と目的、現在の計画の識別子が一致するかを比べる"
+  ],
+  "引数": {
+    "before": "変更前の階層計画",
+    "after": "変更後の階層計画"
+  },
+  "戻り値": {
+    "kept": "上位計画と現在の計画が同じならtrue"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+bool keeps_grand_plan(const HierarchicalPlan& before, const HierarchicalPlan& after) {
+    if (before.active_index >= before.plans.size() || after.active_index >= after.plans.size())
+        return false;
+    return before.grand_id == after.grand_id && before.grand_objective == after.grand_objective &&
+           before.plans[before.active_index].plan_id == after.plans[after.active_index].plan_id;
 }
 
 } // namespace kadoka::plan_consistency

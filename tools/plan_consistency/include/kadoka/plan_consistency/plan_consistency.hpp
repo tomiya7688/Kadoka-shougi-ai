@@ -503,4 +503,90 @@ struct CoherenceSummary {
 } */
 [[nodiscard]] CoherenceSummary summarize_coherence(std::span<const MoveTag> tags);
 
+/* {
+  "責務": {
+    "HierarchicalPlan": "上位計画（GrandPlan）の下に計画（Plan）の列と、現在採用している計画を持つ階層の状態を表す（Issue #375 の Hierarchical Plans）"
+  },
+  "処理": [
+    "上位計画の識別子と目的を保持し、下位の計画の列から現在の計画（active_index）を選ぶ",
+    "下位の手段（計画の中間目標の列）だけを入れ替えても上位計画を変えない"
+  ],
+  "フィールド": {
+    "grand_id": "上位計画の識別子（空文字は不可）",
+    "grand_objective": "上位計画の目的（空文字は不可）",
+    "plans": "下位の計画の列（1件以上。各要素は validate_plan の契約に従う）",
+    "active_index": "現在採用している計画の添字（plans の範囲内）"
+  }
+} */
+struct HierarchicalPlan {
+    std::string grand_id;
+    std::string grand_objective;
+    std::vector<PlanState> plans;
+    std::size_t active_index = 0;
+};
+
+/* {
+  "責務": {
+    "validate_hierarchy": "階層計画の状態が契約どおりかを検証する"
+  },
+  "処理": [
+    "上位計画の識別子と目的が空でないかを確かめる",
+    "計画の列が空でなく、各計画が validate_plan の契約を満たすかを確かめる",
+    "計画の識別子が重複しないかを確かめる",
+    "active_index が計画の列の範囲内かを確かめる"
+  ],
+  "引数": {
+    "hierarchy": "検証する階層計画の状態"
+  },
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "契約に反する場合は invalid_argument を送出する"
+  ]
+} */
+void validate_hierarchy(const HierarchicalPlan& hierarchy);
+
+/* {
+  "責務": {
+    "replace_means": "現在の計画の中間目標（下位の手段）を入れ替えた新しい階層計画を返す。上位計画・計画の識別子・目的・改訂回数は変えない"
+  },
+  "処理": [
+    "現在の階層計画を検証する",
+    "新しい手段が空でないことを確かめる",
+    "現在の計画の中間目標だけを new_means に置き換えた複製を作る",
+    "これは計画の改訂（Plan Revision）ではないため、revision_count と証拠の積算は変えない"
+  ],
+  "引数": {
+    "hierarchy": "現在の階層計画（validate_hierarchy 済みであること）",
+    "new_means": "入れ替え後の中間目標の列（1件以上）"
+  },
+  "戻り値": {
+    "updated": "手段だけを入れ替えた階層計画"
+  },
+  "副作用": [],
+  "エラー": [
+    "階層計画が契約に反する、または new_means が空、または中間目標の重みが不正なら invalid_argument を送出する"
+  ]
+} */
+[[nodiscard]] HierarchicalPlan replace_means(const HierarchicalPlan& hierarchy, std::vector<Subgoal> new_means);
+
+/* {
+  "責務": {
+    "keeps_grand_plan": "2つの階層計画が同じ上位計画と同じ現在の計画を指しているかを判定する"
+  },
+  "処理": [
+    "上位計画の識別子と目的、現在の計画の識別子が一致するかを比べる"
+  ],
+  "引数": {
+    "before": "変更前の階層計画",
+    "after": "変更後の階層計画"
+  },
+  "戻り値": {
+    "kept": "上位計画と現在の計画が同じならtrue"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+[[nodiscard]] bool keeps_grand_plan(const HierarchicalPlan& before, const HierarchicalPlan& after);
+
 } // namespace kadoka::plan_consistency
