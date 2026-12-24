@@ -190,7 +190,7 @@ class EscalationPolicy {
   "戻り値": "なし",
   "副作用": "なし",
   "エラー": "無効な値は std::invalid_argument",
-  "補足": "残り時間から段階への換算規則は仕様未確定（#300、仕様不足）のため未実装。接続点は decide_escalation の max_level。"
+  "補足": "残り時間から段階への換算は budget_max_level で行う。換算の閾値は仮の値（#300）。接続点は decide_escalation の max_level。"
 } */
 class TimeBudgetContext {
   public:
@@ -515,6 +515,23 @@ struct FallbackChoice {
 } */
 [[nodiscard]] EscalationDecision decide_escalation(const UncertaintySignal& signal, const EscalationPolicy& policy,
                                                    EscalationLevel max_level);
+
+/* {
+  "責務": "budget_max_level: 時間管理の入力から、予算が許す追加探索の最大段階を決める（時間管理の接続点）",
+  "処理": [
+    "1: 残り時間と秒読みの合計を、候補手の数で割って1候補あたりの時間を求める",
+    "2: 1候補あたりの時間が短い段階から順に L0・L1・L2 の上限を選ぶ",
+    "3: 決めた上限を返す。危険な局面かどうかは上限を変えない"
+  ],
+  "引数": [
+    "budget: 検査済みの時間管理の入力"
+  ],
+  "戻り値": "EscalationLevel: decide_escalation の max_level に渡す段階",
+  "副作用": "なし",
+  "エラー": "なし（入力は TimeBudgetContext の生成時に検査済み）",
+  "補足": "換算の閾値は Issue #300 の仮の値で、実測後に見直す。危険な局面でも時間を超えて深く探さない（時間切れは fallback で扱う）。同じ入力からは必ず同じ結果を返す。"
+} */
+[[nodiscard]] EscalationLevel budget_max_level(const TimeBudgetContext& budget);
 
 /* {
   "責務": "choose_fallback: 候補から最後に指す手を選ぶ。全候補 unsafe なら least-bad を選ぶ",

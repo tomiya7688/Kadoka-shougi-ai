@@ -296,4 +296,33 @@ FallbackChoice choose_fallback(const std::vector<CandidateJudgement>& candidates
     return FallbackChoice{best, !any_safe};
 }
 
+/* {
+  "責務": "budget_max_level: 時間管理の入力から、予算が許す追加探索の最大段階を決める（時間管理の接続点）",
+  "処理": [
+    "1: 残り時間と秒読みの合計を、候補手の数で割って1候補あたりの時間を求める",
+    "2: 1候補あたりの時間が L1 の下限未満なら L0、L2 の下限未満なら L1、それ以外は L2 を返す"
+  ],
+  "引数": [
+    "budget: 検査済みの時間管理の入力"
+  ],
+  "戻り値": "EscalationLevel: decide_escalation の max_level に渡す段階",
+  "副作用": "なし",
+  "エラー": "なし（入力は TimeBudgetContext の生成時に検査済み）",
+  "補足": "換算の閾値は Issue #300 の仮の値で、実測後に見直す。危険な局面でも時間を超えて深く探さない。"
+} */
+EscalationLevel budget_max_level(const TimeBudgetContext& budget) {
+    // 1候補あたりの時間（ミリ秒）。残り時間と秒読みを合計し、候補数で割る。候補数は1以上が検査済み。
+    const double per_candidate_ms =
+        (budget.remaining_ms() + budget.byoyomi_ms()) / static_cast<double>(budget.candidate_count());
+    // L1 を許す下限（1候補あたりのミリ秒）。仮の値（#300）。
+    constexpr double l1_min_ms_per_candidate = 100.0; // #300 仮
+    // L2 を許す下限（1候補あたりのミリ秒）。仮の値（#300）。
+    constexpr double l2_min_ms_per_candidate = 500.0; // #300 仮
+    if (per_candidate_ms < l1_min_ms_per_candidate)
+        return EscalationLevel::L0;
+    if (per_candidate_ms < l2_min_ms_per_candidate)
+        return EscalationLevel::L1;
+    return EscalationLevel::L2;
+}
+
 } // namespace kadoka::uncertainty

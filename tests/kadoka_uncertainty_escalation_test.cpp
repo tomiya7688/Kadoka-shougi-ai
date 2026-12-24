@@ -306,6 +306,43 @@ int main() {
         check(rejects_budget(1.0, 0.0, 0, 0.0), "zero candidates should be rejected");
         check(rejects_budget(1.0, 0.0, 1, 1.5), "uncertainty above 1 should be rejected");
         check(rejects_budget(1.0, 0.0, 1, nan), "NaN uncertainty should be rejected");
+
+        // 時間管理の接続点: 1候補あたりの時間で予算の上限を決める（閾値は仮の値、#300）。
+        // 1候補あたり 100ms 未満は L0、100ms 以上 500ms 未満は L1、500ms 以上は L2。
+        using kadoka::uncertainty::EscalationLevel;
+        using kadoka::uncertainty::Route;
+        using kadoka::uncertainty::TimeBudgetContext;
+        using kadoka::uncertainty::UncertaintySignal;
+        check(kadoka::uncertainty::budget_max_level(TimeBudgetContext(1000.0, 0.0, 30, 0.0, false)) ==
+                  EscalationLevel::L0,
+              "33ms per candidate should allow only L0");
+        check(kadoka::uncertainty::budget_max_level(TimeBudgetContext(3000.0, 0.0, 10, 0.0, false)) ==
+                  EscalationLevel::L1,
+              "300ms per candidate should allow L1");
+        // 秒読みも時間に含める。持ち時間が無くても秒読みだけで L2 まで許す。
+        check(kadoka::uncertainty::budget_max_level(TimeBudgetContext(0.0, 5000.0, 10, 0.0, false)) ==
+                  EscalationLevel::L2,
+              "byoyomi should count toward the budget");
+        // 境界値: 1候補あたり丁度 100ms は L1、丁度 500ms は L2。
+        check(kadoka::uncertainty::budget_max_level(TimeBudgetContext(1000.0, 0.0, 10, 0.0, false)) ==
+                  EscalationLevel::L1,
+              "exactly 100ms per candidate should allow L1");
+        check(kadoka::uncertainty::budget_max_level(TimeBudgetContext(5000.0, 0.0, 10, 0.0, false)) ==
+                  EscalationLevel::L2,
+              "exactly 500ms per candidate should allow L2");
+        // 危険な局面でも時間を超えて深く探さない。
+        check(kadoka::uncertainty::budget_max_level(TimeBudgetContext(0.0, 0.0, 1, 0.0, true)) == EscalationLevel::L0,
+              "critical state must not bypass the time budget");
+        // 予算の上限で段階が下がっても、行き先は Escalate のまま（Act にならない）。
+        const auto capped = kadoka::uncertainty::decide_escalation(
+            kadoka::uncertainty::UncertaintySignal{0.7, 0.0, 0.0, false, false, true}, policy, EscalationLevel::L0);
+        check(capped.route == Route::Escalate && capped.capped_by_budget && capped.level == EscalationLevel::L0,
+              "budget cap should keep the escalate route");
+        // 同じ入力には同じ上限を返す（決定性）。
+        const TimeBudgetContext same(2000.0, 0.0, 10, 0.2, false);
+        const auto level_first = kadoka::uncertainty::budget_max_level(same);
+        for (int i = 0; i < 3; ++i)
+            check(kadoka::uncertainty::budget_max_level(same) == level_first, "budget level should be deterministic");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
