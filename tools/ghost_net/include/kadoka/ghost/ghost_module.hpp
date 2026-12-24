@@ -115,4 +115,24 @@ struct GhostModuleCost {
 */
 [[nodiscard]] double mean_abs_channel_correlation(const std::vector<std::vector<double>>& activations);
 
+/*
+{
+  "責務": { "effective_rank": "チャンネル活性の実効ランク（特異値分布のエントロピー指数）を返し、特徴の次元の広がりを測る" },
+  "処理": [
+    "チャンネルごとにサンプル方向の平均を引いて中心化する",
+    "チャンネル間の Gram 行列（C x C）を作り、Jacobi 法で固有値を求める",
+    "固有値の平方根を特異値 sigma_i とし、p_i = sigma_i / sum(sigma) のエントロピー H = -sum(p_i log p_i) を求める",
+    "exp(H) を返す"
+  ],
+  "引数": { "activations": "activations[channel][sample] の活性。全チャンネルのサンプル数は同じであること" },
+  "戻り値": { "effective_rank": "[1, チャンネル数] の実数。全チャンネルが定数（分散 0）なら 0" },
+  "補足": [
+    "全チャンネルが互いに独立で同じ大きさなら値はチャンネル数に近づく。1 本に潰れていれば 1 に近づく",
+    "チャンネルが 1 未満かサンプルが 2 未満なら 0 を返す",
+    "固有値分解は固定回数の sweep を上限とし、収束判定で打ち切る（Jacobi の既定上限、#401）"
+  ]
+}
+*/
+[[nodiscard]] double effective_rank(const std::vector<std::vector<double>>& activations);
+
 } // namespace kadoka::shogi::ghost

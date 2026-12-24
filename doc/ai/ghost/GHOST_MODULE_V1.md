@@ -1,7 +1,7 @@
 # Ghost Module v1
 
 - 目的: おばけのゆゆる君（#401）の Ghost Module の形状とコストを、学習なしで計算できる部品として定義します。
-- 状態: v1 部品（学習・Board-GhostNet 本体は未実装）
+- 状態: v1 部品（学習・Board-GhostNet 本体は未実装。effective rank を追加）
 - 最終確認日: 2026-12-24
 
 ## 要約
@@ -33,7 +33,9 @@ Board-GhostNet を組む開発者向けの仕様です。`ghost_module_spec_erro
 
 ## チャンネル冗長性
 
-`mean_abs_channel_correlation` は、チャンネルの組ごとのサンプル方向の Pearson 相関の絶対値の平均を返します。分散 0 のチャンネルは相関 0 として扱います。effective rank などの指標は未実装です（#401）。
+`mean_abs_channel_correlation` は、チャンネルの組ごとのサンプル方向の Pearson 相関の絶対値の平均を返します。分散 0 のチャンネルは相関 0 として扱います。
+
+`effective_rank` は、サンプル方向に中心化した活性の特異値 `sigma_i` から `p_i = sigma_i / sum(sigma)` を作り、`exp(-sum(p_i log p_i))` を返します。値は 1（1 本に潰れている）からチャンネル数（全て独立）の間に入ります。特異値は Gram 行列の Jacobi 固有値分解で求めます。分散 0 の全チャンネルは 0 を返します。
 
 ## 未実装（依存先あり）
 

@@ -106,5 +106,41 @@ int main() {
         assert(near(mean_abs_channel_correlation({{1.0}, {2.0}}), 0.0));
     }
 
+    {
+        // 直交する 2 チャンネル（同じ分散）は実効ランク 2 になる
+        const std::vector<double> plus{1.0, -1.0, 1.0, -1.0};
+        const std::vector<double> minus{1.0, 1.0, -1.0, -1.0};
+        assert(near(effective_rank({plus, minus}), 2.0, 1e-6));
+    }
+
+    {
+        // 同じ特徴の複製は 1 本に潰れて実効ランク 1 になる
+        const std::vector<double> base{1.0, 2.0, 3.0, 4.0};
+        assert(near(effective_rank({base, base, base}), 1.0, 1e-6));
+        assert(near(effective_rank({base, {2.0, 4.0, 6.0, 8.0}}), 1.0, 1e-6));
+    }
+
+    {
+        // 定数チャンネルは分散 0 なので寄与せず、全部定数なら 0 になる
+        const std::vector<double> constant{3.0, 3.0, 3.0, 3.0};
+        const std::vector<double> base{1.0, 2.0, 3.0, 4.0};
+        assert(near(effective_rank({constant, constant}), 0.0));
+        assert(near(effective_rank({constant, base}), 1.0, 1e-6));
+    }
+
+    {
+        // 3 本の直交特徴（同じ分散）は実効ランク 3 になる
+        const std::vector<double> a{1.0, 1.0, -1.0, -1.0};
+        const std::vector<double> b{1.0, -1.0, 1.0, -1.0};
+        const std::vector<double> c{1.0, -1.0, -1.0, 1.0};
+        assert(near(effective_rank({a, b, c}), 3.0, 1e-6));
+    }
+
+    {
+        // 不正な入力（チャンネル 0 本、サンプル 1 つ）は 0 を返す
+        assert(near(effective_rank({}), 0.0));
+        assert(near(effective_rank({{1.0}, {2.0}}), 0.0));
+    }
+
     return 0;
 }

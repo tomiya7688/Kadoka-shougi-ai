@@ -10,7 +10,65 @@ namespace {
 
 constexpr std::uint64_t kBoardSquares = 9 * 9;
 
+/*
+{
+  "責務": { "symmetric_eigenvalues": "対称行列の固有値を Jacobi 法の回転で求める" },
+  "処理": [
+    "非対角成分の二乗和が十分小さくなるまで、最大の非対角成分を選んで回転で消す（cyclic sweep）",
+    "sweep の上限は 100 回。上限に達したら、その時点の対角成分を固有値とみなす",
+    "対角成分を固有値として返す"
+  ],
+  "引数": { "matrix": "対称な正方行列。matrix[i][j] と matrix[j][i] は同じ値であること" },
+  "戻り値": { "eigenvalues": "固有値の一覧（順序は問わない）" },
+  "補足": ["呼び出し側が C x C の Gram 行列だけを渡す。小さい行列（チャンネル数程度）を想定する"]
 }
+*/
+std::vector<double> symmetric_eigenvalues(std::vector<std::vector<double>> matrix) {
+    const std::size_t n = matrix.size();
+    constexpr int kMaxSweeps = 100; // Jacobi の sweep 上限（Issue #401 の暫定。実測後に見直す）
+    for (int sweep = 0; sweep < kMaxSweeps; ++sweep) {
+        double off = 0.0;
+        for (std::size_t p = 0; p < n; ++p) {
+            for (std::size_t q = p + 1; q < n; ++q) {
+                off += matrix[p][q] * matrix[p][q];
+            }
+        }
+        if (off <= 1e-30) {
+            break;
+        }
+        for (std::size_t p = 0; p < n; ++p) {
+            for (std::size_t q = p + 1; q < n; ++q) {
+                if (matrix[p][q] == 0.0) {
+                    continue;
+                }
+                // 2x2 部分の回転角を求めて p, q 成分を消す
+                const double theta = (matrix[q][q] - matrix[p][p]) / (2.0 * matrix[p][q]);
+                const double t = (theta >= 0.0 ? 1.0 : -1.0) / (std::fabs(theta) + std::sqrt(theta * theta + 1.0));
+                const double c = 1.0 / std::sqrt(t * t + 1.0);
+                const double s = t * c;
+                for (std::size_t k = 0; k < n; ++k) {
+                    const double mkp = matrix[k][p];
+                    const double mkq = matrix[k][q];
+                    matrix[k][p] = c * mkp - s * mkq;
+                    matrix[k][q] = s * mkp + c * mkq;
+                }
+                for (std::size_t k = 0; k < n; ++k) {
+                    const double mpk = matrix[p][k];
+                    const double mqk = matrix[q][k];
+                    matrix[p][k] = c * mpk - s * mqk;
+                    matrix[q][k] = s * mpk + c * mqk;
+                }
+            }
+        }
+    }
+    std::vector<double> eigenvalues(n, 0.0);
+    for (std::size_t i = 0; i < n; ++i) {
+        eigenvalues[i] = matrix[i][i];
+    }
+    return eigenvalues;
+}
+
+} // namespace
 
 std::optional<std::string> ghost_module_spec_error(const GhostModuleSpec& spec) {
     if (spec.in_channels == 0) {
@@ -98,6 +156,67 @@ double mean_abs_channel_correlation(const std::vector<std::vector<double>>& acti
         }
     }
     return total / static_cast<double>(pairs);
+}
+
+double effective_rank(const std::vector<std::vector<double>>& activations) {
+    const std::size_t channels = activations.size();
+    if (channels < 1) {
+        return 0.0;
+    }
+    const std::size_t samples = activations.front().size();
+    if (samples < 2) {
+        return 0.0;
+    }
+
+    // チャンネルごとにサンプル方向の平均を引いた行列 X（C x S）を作る
+    std::vector<std::vector<double>> centered(channels, std::vector<double>(samples, 0.0));
+    for (std::size_t c = 0; c < channels; ++c) {
+        double sum = 0.0;
+        for (const double v : activations[c]) {
+            sum += v;
+        }
+        const double mean = sum / static_cast<double>(samples);
+        for (std::size_t s = 0; s < samples; ++s) {
+            centered[c][s] = activations[c][s] - mean;
+        }
+    }
+
+    // Gram 行列 G = X X^T の固有値が特異値の二乗になる
+    std::vector<std::vector<double>> gram(channels, std::vector<double>(channels, 0.0));
+    for (std::size_t i = 0; i < channels; ++i) {
+        for (std::size_t j = i; j < channels; ++j) {
+            double dot = 0.0;
+            for (std::size_t s = 0; s < samples; ++s) {
+                dot += centered[i][s] * centered[j][s];
+            }
+            gram[i][j] = dot;
+            gram[j][i] = dot;
+        }
+    }
+
+    const std::vector<double> eigen = symmetric_eigenvalues(gram);
+    std::vector<double> sigma;
+    sigma.reserve(eigen.size());
+    double sigma_sum = 0.0;
+    for (const double lambda : eigen) {
+        // 数値誤差で負になった固有値は 0 とみなす
+        const double s = std::sqrt(lambda > 0.0 ? lambda : 0.0);
+        sigma.push_back(s);
+        sigma_sum += s;
+    }
+    if (sigma_sum <= 0.0) {
+        return 0.0;
+    }
+
+    double entropy = 0.0;
+    for (const double s : sigma) {
+        if (s <= 0.0) {
+            continue;
+        }
+        const double p = s / sigma_sum;
+        entropy -= p * std::log(p);
+    }
+    return std::exp(entropy);
 }
 
 } // namespace kadoka::shogi::ghost
