@@ -1,0 +1,323 @@
+#include "kadoka/rinne_library/rinne_library.hpp"
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+using kadoka::rinne_library::CandidateEvidence;
+using kadoka::rinne_library::JudgeFactors;
+using kadoka::rinne_library::LibraryEntry;
+using kadoka::rinne_library::LibraryStore;
+using kadoka::rinne_library::QualityFactors;
+using kadoka::rinne_library::QualityJudge;
+using kadoka::rinne_library::QualityPolicy;
+using kadoka::rinne_library::Shelf;
+
+/* {"責務": "require: 条件が偽なら回帰失敗として例外にする（Releaseでも評価する）", "処理": ["1: 条件が偽なら runtime_error を送出する"], "引数": {"condition": "期待条件", "message": "失敗理由"}, "戻り値": {}, "副作用": "なし", "エラー": "条件が偽ならruntime_error"} */
+void require(const bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+/* {"責務": "near: 2つの実数が許容誤差内で等しいかを判定する", "引数": {"a": "値1", "b": "値2"}, "戻り値": {"same": "許容誤差内なら true"}, "副作用": "なし", "エラー": "なし"} */
+bool nearly_equal(const double a, const double b) {
+    return std::fabs(a - b) < 1e-12;
+}
+
+/* {"責務": "expect_invalid: 処理が invalid_argument を送出することを確かめる", "処理": ["1: 処理を実行する", "2: invalid_argument なら成功とする", "3: 送出しなければ失敗とする"], "引数": {"action": "確かめる処理", "message": "失敗理由"}, "戻り値": {}, "副作用": "処理を実行する", "エラー": "送出しない、または別の例外なら runtime_error"} */
+void expect_invalid(const std::function<void()>& action, const std::string& message) {
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+    throw std::runtime_error(message);
+}
+
+/* {"責務": "make_entry: 最善手と評価値を指定した、検査を通る資料を作る（2番目の候補は評価値の0.2低い固定の手）", "引数": {"key": "局面キー", "best": "最善手", "value": "最善手の評価値", "depth": "探索深さ", "confidence": "信頼度"}, "戻り値": {"entry": "資料"}, "副作用": "なし", "エラー": "なし"} */
+LibraryEntry make_entry(const std::string& key, const std::string& best, const double value, const int depth,
+                        const double confidence) {
+    LibraryEntry entry;
+    entry.position_key = key;
+    entry.feature_schema = "feature_v1";
+    entry.ruleset = "ruleset_v1";
+    entry.evaluator = "evaluator_a";
+    entry.search_config_hash = "config_1";
+    entry.depth = depth;
+    entry.nodes = 1000;
+    entry.confidence = confidence;
+    entry.created_at = 1700000000;
+    entry.best_move = best;
+    entry.value = value;
+
+    CandidateEvidence best_candidate;
+    best_candidate.move = best;
+    best_candidate.rank = 1;
+    best_candidate.score = value;
+    best_candidate.depth = depth;
+    best_candidate.nodes = 1000;
+    best_candidate.confidence = confidence;
+    best_candidate.pv = {best, "8c8d"};
+    best_candidate.lower_bound = value - 0.1;
+    best_candidate.upper_bound = value + 0.1;
+    entry.candidates.push_back(best_candidate);
+
+    CandidateEvidence second;
+    second.move = "9i9h";
+    second.rank = 2;
+    second.score = value - 0.2;
+    second.depth = depth;
+    second.nodes = 500;
+    second.confidence = confidence * 0.5;
+    entry.candidates.push_back(second);
+    return entry;
+}
+
+/* {"責務": "test_quality_score: QualityScore の重み付き和、罰則、棚の区分と閾値境界を検証する", "処理": ["1: 正の要素が全て1なら1.0になることを確かめる", "2: 罰則が引かれることを確かめる", "3: 棚の区分と閾値の境界を確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_quality_score() {
+    QualityJudge judge;
+    QualityFactors all_one;
+    all_one.confidence = 1.0;
+    all_one.search_strength = 1.0;
+    all_one.novelty = 1.0;
+    all_one.decision_importance = 1.0;
+    all_one.reuse_potential = 1.0;
+    require(nearly_equal(judge.score(all_one), 1.0), "正の要素が全て1の時 QualityScore は1.0のはず");
+
+    QualityFactors penalized = all_one;
+    penalized.contradiction_risk = 1.0;
+    penalized.storage_cost = 1.0;
+    require(nearly_equal(judge.score(penalized), 0.7), "罰則 0.2 + 0.1 が引かれるはず");
+
+    require(judge.shelf(0.9, true) == Shelf::kVerified, "証明済みで閾値以上なら Verified のはず");
+    require(judge.shelf(0.9, false) == Shelf::kStrong, "strong_threshold 以上なら Strong のはず");
+    require(judge.shelf(0.6, false) == Shelf::kWorkingNotes, "閾値以上で strong 未満なら WorkingNotes のはず");
+    require(judge.shelf(0.5, false) == Shelf::kWorkingNotes, "accept_threshold ちょうどは収蔵するはず");
+    require(!judge.shelf(0.49, true).has_value(), "閾値未満は証明済みでも収蔵しないはず");
+}
+
+/* {"責務": "test_judge_validation: 不正な要素と不正な方針を invalid_argument で拒否することを検証する", "処理": ["1: 要素が範囲外なら拒否する", "2: accept_threshold が strong_threshold を超えるなら拒否する"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "拒否されなければ runtime_error"} */
+void test_judge_validation() {
+    QualityJudge judge;
+    QualityFactors bad;
+    bad.confidence = 1.5;
+    expect_invalid([&] { static_cast<void>(judge.score(bad)); }, "範囲外の要素が拒否されなかった");
+
+    QualityPolicy policy;
+    policy.accept_threshold = 0.9;
+    policy.strong_threshold = 0.5;
+    expect_invalid([&] { QualityJudge invalid(policy); }, "accept_threshold > strong_threshold が拒否されなかった");
+}
+
+/* {"責務": "test_top_k_and_rank: 候補が top-K に絞られ、順位と best_move と value が先頭候補から導かれることを検証する", "処理": ["1: 7候補を入れ、top-K=3 で収蔵する", "2: 3件に絞られ評価値の降順で順位が1から振られることを確かめる", "3: best_move と value が先頭候補と一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_top_k_and_rank() {
+    LibraryEntry entry = make_entry("P_topk", "7g7f", 0.5, 20, 1.0);
+    for (int i = 0; i < 5; ++i) {
+        CandidateEvidence extra;
+        extra.move = "extra" + std::to_string(i);
+        extra.score = 0.1 * i - 0.3;
+        extra.depth = 20;
+        extra.confidence = 0.5;
+        entry.candidates.push_back(extra);
+    }
+    LibraryStore store(QualityPolicy{}, 3);
+    const auto result = store.put(entry);
+    require(result.accepted, "top-K 検査の資料が収蔵されなかった");
+    const auto stored = store.find_exact("P_topk", "feature_v1", "ruleset_v1");
+    require(stored.has_value(), "収蔵した資料が見つからない");
+    require(stored->entry.candidates.size() == 3, "候補が top-K=3 に絞られていない");
+    for (std::size_t i = 0; i < 3; ++i)
+        require(stored->entry.candidates[i].rank == static_cast<int>(i + 1), "順位が1始まりの連番ではない");
+    require(stored->entry.candidates[0].score >= stored->entry.candidates[1].score, "候補が評価値の降順ではない");
+    require(stored->entry.best_move == "7g7f" && nearly_equal(stored->entry.value, 0.5),
+            "best_move と value が先頭候補と一致しない");
+}
+
+/* {"責務": "test_exact_retrieval_and_versions: 局面キーと特徴量版・ルール版が完全一致する時だけ資料が見つかることを検証する", "処理": ["1: 収蔵する", "2: 完全一致で見つかることを確かめる", "3: 特徴量版やルール版が違えば見つからないことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_exact_retrieval_and_versions() {
+    LibraryStore store;
+    require(store.put(make_entry("P1", "7g7f", 0.4, 20, 1.0)).accepted, "P1 が収蔵されなかった");
+    require(store.find_exact("P1", "feature_v1", "ruleset_v1").has_value(), "完全一致で見つからない");
+    require(!store.find_exact("P1", "feature_v2", "ruleset_v1").has_value(), "特徴量版が違うのに見つかった");
+    require(!store.find_exact("P1", "feature_v1", "ruleset_v2").has_value(), "ルール版が違うのに見つかった");
+    require(!store.find_exact("P2", "feature_v1", "ruleset_v1").has_value(), "局面キーが違うのに見つかった");
+    require(store.size() == 1, "収蔵数が1ではない");
+}
+
+/* {"責務": "test_quality_threshold: 閾値未満の資料は収蔵されず、高品質な資料は棚へ入ることを検証する", "処理": ["1: 信頼度と深さが低い資料は収蔵されないことを確かめる", "2: 深く信頼度の高い資料は Strong に入ることを確かめる", "3: 証明済みは Verified に入ることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_quality_threshold() {
+    LibraryStore store;
+    const auto weak = store.put(make_entry("W", "7g7f", 0.1, 1, 0.0));
+    require(!weak.accepted && weak.reason == "quality_below_threshold", "閾値未満が拒否されなかった");
+    require(store.size() == 0, "閾値未満の資料が収蔵された");
+
+    const auto strong = store.put(make_entry("S", "7g7f", 0.1, 20, 1.0));
+    require(strong.accepted && strong.shelf == Shelf::kStrong, "高品質な資料が Strong に入らなかった");
+
+    LibraryEntry proven = make_entry("V", "7g7f", 0.1, 20, 1.0);
+    proven.proven = true;
+    const auto verified = store.put(proven);
+    require(verified.accepted && verified.shelf == Shelf::kVerified, "証明済みの資料が Verified に入らなかった");
+}
+
+/* {"責務": "test_invalid_entries: 版・識別子・候補・数値の不正な資料を invalid_argument で拒否することを検証する", "処理": ["1: 版違い、区切り文字入りの手、空の候補、非有限の評価値、範囲外の信頼度を拒否する"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "拒否されなければ runtime_error"} */
+void test_invalid_entries() {
+    LibraryStore store;
+    LibraryEntry wrong_version = make_entry("I1", "7g7f", 0.1, 20, 1.0);
+    wrong_version.schema_version = 2;
+    expect_invalid([&] { store.put(wrong_version); }, "版違いが拒否されなかった");
+
+    LibraryEntry spaced = make_entry("I2", "7g 7f", 0.1, 20, 1.0);
+    expect_invalid([&] { store.put(spaced); }, "空白入りの手が拒否されなかった");
+
+    LibraryEntry empty = make_entry("I3", "7g7f", 0.1, 20, 1.0);
+    empty.candidates.clear();
+    expect_invalid([&] { store.put(empty); }, "空の候補が拒否されなかった");
+
+    LibraryEntry nan_score = make_entry("I4", "7g7f", std::numeric_limits<double>::quiet_NaN(), 20, 1.0);
+    expect_invalid([&] { store.put(nan_score); }, "非有限の評価値が拒否されなかった");
+
+    LibraryEntry bad_confidence = make_entry("I5", "7g7f", 0.1, 20, 1.2);
+    expect_invalid([&] { store.put(bad_confidence); }, "範囲外の信頼度が拒否されなかった");
+
+    expect_invalid([] { LibraryStore zero(QualityPolicy{}, 0); }, "top_k=0 が拒否されなかった");
+    require(store.size() == 0, "不正な資料が収蔵された");
+}
+
+/* {"責務": "test_contradiction_and_revision: 同じ局面の矛盾を、深い資料だけが置き換え、旧資料は履歴に残ることを検証する", "処理": ["1: 浅い資料を収蔵する", "2: 矛盾する深い資料で置き換え、旧資料が履歴に残ることを確かめる", "3: 矛盾する浅い資料は記録のみで収蔵しないことを確かめる", "4: 同じ手で評価差が小さい資料は重複として扱うことを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_contradiction_and_revision() {
+    LibraryStore store;
+    require(store.put(make_entry("C", "7g7f", 1.0, 10, 0.9)).accepted, "初期資料が収蔵されなかった");
+
+    const auto deeper = store.put(make_entry("C", "2g2f", 0.2, 20, 0.9));
+    require(deeper.accepted && deeper.revision_recorded && deeper.reason == "replaced_by_deeper",
+            "深い矛盾資料が置き換えなかった");
+    require(store.revisions().size() == 1, "置き換えの履歴が1件ではない");
+    require(store.revisions()[0].old_entry.best_move == "7g7f", "旧資料が履歴に残っていない");
+    require(nearly_equal(store.revisions()[0].disagreement, 0.8), "評価差の記録が一致しない");
+    require(store.find_exact("C", "feature_v1", "ruleset_v1")->entry.best_move == "2g2f",
+            "active が新資料になっていない");
+
+    const auto shallower = store.put(make_entry("C", "3c3d", -0.5, 5, 0.9));
+    require(!shallower.accepted && shallower.revision_recorded && shallower.reason == "kept_existing_deeper",
+            "浅い矛盾資料が記録のみにならなかった");
+    require(store.revisions().size() == 2, "浅い矛盾資料の履歴が残っていない");
+    require(store.find_exact("C", "feature_v1", "ruleset_v1")->entry.best_move == "2g2f",
+            "浅い矛盾資料で active が変わった");
+
+    const auto duplicate = store.put(make_entry("C", "2g2f", 0.22, 20, 0.5));
+    require(!duplicate.accepted && duplicate.reason == "duplicate_kept",
+            "同じ手で評価差が小さい資料が重複として扱われなかった");
+    require(store.revisions().size() == 2, "重複が履歴に記録された");
+}
+
+/* {"責務": "test_duplicate_quality: 同じ手の重複は品質が高い方だけを残すことを検証する", "処理": ["1: 低い要素で収蔵する", "2: 高い要素の重複で置き換わることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_duplicate_quality() {
+    LibraryStore store;
+    JudgeFactors low;
+    low.decision_importance = 0.0;
+    low.reuse_potential = 0.0;
+    require(store.put(make_entry("D", "7g7f", 0.3, 20, 0.6), low).accepted, "低い要素の資料が収蔵されなかった");
+    JudgeFactors high;
+    high.decision_importance = 1.0;
+    high.reuse_potential = 1.0;
+    const auto replaced = store.put(make_entry("D", "7g7f", 0.3, 20, 0.6), high);
+    require(replaced.accepted && replaced.reason == "replaced_by_higher_quality", "高品質な重複で置き換わらなかった");
+    require(store.size() == 1 && store.revisions().empty(), "重複の置き換えで件数か履歴が変わった");
+}
+
+/* {"責務": "test_snapshot_and_persistence: snapshot identity が内容で決まり、保存と読込で保たれることを検証する", "処理": ["1: 同じ内容の蔵書は同じ snapshot id になることを確かめる", "2: 内容を変えると id が変わることを確かめる", "3: 保存して読み込み、資料・履歴・id が一致することを確かめる", "4: 壊れたファイルは runtime_error になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "一時ディレクトリへファイルを書いて削除する", "エラー": "期待と違えば runtime_error"} */
+void test_snapshot_and_persistence() {
+    LibraryStore first;
+    LibraryStore second;
+    for (LibraryStore* store : {&first, &second}) {
+        store->put(make_entry("A", "7g7f", 0.25, 20, 1.0));
+        store->put(make_entry("B", "2g2f", -0.1, 12, 0.8));
+        store->put(make_entry("A", "3c3d", 0.9, 20, 1.0));
+    }
+    require(first.snapshot_id() == second.snapshot_id(), "同じ内容の snapshot id が一致しない");
+    const std::string before = first.snapshot_id();
+    first.put(make_entry("C", "6i7h", 0.0, 16, 0.9));
+    require(first.snapshot_id() != before, "内容を変えても snapshot id が変わらない");
+
+    const auto path = std::filesystem::temp_directory_path() / "kadoka_rinne_library_test.txt";
+    first.save(path.string());
+    const LibraryStore loaded = LibraryStore::load(path.string());
+    require(loaded.size() == first.size(), "読込後の資料数が一致しない");
+    require(loaded.revisions().size() == first.revisions().size(), "読込後の履歴数が一致しない");
+    require(loaded.snapshot_id() == first.snapshot_id(), "読込後の snapshot id が一致しない");
+    const auto original = first.find_exact("A", "feature_v1", "ruleset_v1");
+    const auto restored = loaded.find_exact("A", "feature_v1", "ruleset_v1");
+    require(original.has_value() && restored.has_value(), "読込後に資料が見つからない");
+    require(restored->entry.value == original->entry.value, "評価値が往復で変わった");
+    require(restored->entry.candidates[0].lower_bound == original->entry.candidates[0].lower_bound,
+            "境界値が往復で変わった");
+    require(restored->entry.candidates[0].pv == original->entry.candidates[0].pv, "PVが往復で変わった");
+    require(restored->shelf == original->shelf, "読込後の棚が一致しない");
+
+    {
+        std::ofstream broken(path, std::ios::binary | std::ios::trunc);
+        broken << "wrong_header\n";
+    }
+    bool rejected = false;
+    try {
+        LibraryStore::load(path.string());
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    require(rejected, "ヘッダが不正なファイルが拒否されなかった");
+    std::filesystem::remove(path);
+}
+
+/* {"責務": "test_entry_text_round_trip: 1行の保存文字列から資料が同じ値で復元されることを検証する", "処理": ["1: 資料を文字列にして戻す", "2: 境界値と PV と終局フラグが一致することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_entry_text_round_trip() {
+    LibraryEntry entry = make_entry("R", "7g7f", 0.125, 18, 0.75);
+    entry.candidates[0].terminal = true;
+    entry.candidates[0].tactical = true;
+    entry.quality_score = 0.6171875;
+    entry.proven = true;
+    const std::string text = kadoka::rinne_library::serialize_entry(entry);
+    require(text.find('\n') == std::string::npos && text.find('\t') == std::string::npos,
+            "保存文字列に行区切りやタブが含まれる");
+    const LibraryEntry restored = kadoka::rinne_library::parse_entry(text);
+    require(restored.best_move == "7g7f" && nearly_equal(restored.value, 0.125), "最善手または評価値が復元されない");
+    require(restored.candidates.size() == 2 && restored.candidates[1].move == "9i9h", "候補が復元されない");
+    require(restored.candidates[0].terminal && restored.candidates[0].tactical, "フラグが復元されない");
+    require(!restored.candidates[1].lower_bound.has_value(), "無い境界が有りに変わった");
+    require(restored.candidates[0].pv == std::vector<std::string>({"7g7f", "8c8d"}), "PVが復元されない");
+    require(restored.proven && nearly_equal(restored.quality_score, 0.6171875), "証明と品質が復元されない");
+}
+
+} // namespace
+
+int main() {
+    const std::pair<const char*, void (*)()> tests[] = {
+        {"quality_score", test_quality_score},
+        {"judge_validation", test_judge_validation},
+        {"top_k_and_rank", test_top_k_and_rank},
+        {"exact_retrieval_and_versions", test_exact_retrieval_and_versions},
+        {"quality_threshold", test_quality_threshold},
+        {"invalid_entries", test_invalid_entries},
+        {"contradiction_and_revision", test_contradiction_and_revision},
+        {"duplicate_quality", test_duplicate_quality},
+        {"snapshot_and_persistence", test_snapshot_and_persistence},
+        {"entry_text_round_trip", test_entry_text_round_trip},
+    };
+    try {
+        for (const auto& [name, test] : tests) {
+            test();
+            std::cout << "ok: " << name << '\n';
+        }
+    } catch (const std::exception& error) {
+        std::cerr << "failed: " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
