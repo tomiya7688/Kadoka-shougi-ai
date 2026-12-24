@@ -1,87 +1,95 @@
-# Context Routing
+# コンテキストルーティング
 
-Use the smallest route that matches the task. Expand only when a shared/public contract or uncertain dependency requires it.
+- 状態: 現行
+- 目的: 作業内容に応じて、対象ソース・テスト・文書・検証方法を最小限に絞るためのルートを示します。
+- 最終確認日: 2026-12-05
+
+> **日本語正本**: 本ページは日本語の正本（canonical document）です。
+
+## 要約
+
+作業に合う、最も小さいルートを使います。共有された・公開された契約や、不確実な依存関係が必要な場合にのみ、範囲を広げます。各ルートは、対象ソース、テスト、文書、検証方法を示します。
 
 ## core-state
 
-Board, hands, SFEN, make/unmake, hashing and canonical position state.
+盤面、持ち駒、SFEN、make/unmake、ハッシュ、正規化された局面状態。
 
-- Source: `engine/src/position.cpp` and matching headers under `engine/include/`
-- Tests: `tests/core_smoke_test.cpp` plus the nearest regression test
-- Docs: `doc/architecture/ARCHITECTURE.md`
-- Validation: targeted test -> core test group -> full CTest for public/core API changes
+- ソース: `engine/src/position.cpp` と、`engine/include/` 配下の対応するヘッダ
+- テスト: `tests/core_smoke_test.cpp` と、最も近い回帰テスト
+- 文書: `doc/architecture/ARCHITECTURE.md`
+- 検証: 対象を絞ったテスト -> coreのテストグループ -> 公開/coreのAPIを変更する場合は全体のCTest
 
 ## move-generation
 
-Piece movement, promotion, drops, attack detection and legal-move filtering.
+駒の動き、成り、打ち、利きの判定、合法手の絞り込み。
 
-- Source: `engine/src/movegen.cpp`, `engine/src/legal.cpp`, `engine/src/attack.cpp`
-- Tests: `tests/movegen_test.cpp`, `tests/legal_move_test.cpp`
-- Docs: `doc/specifications/MOVE_GENERATION.md`, `doc/specifications/LEGAL_MOVE_GENERATION.md`
-- Validation: SFEN-based targeted regression positions first
+- ソース: `engine/src/movegen.cpp`、`engine/src/legal.cpp`、`engine/src/attack.cpp`
+- テスト: `tests/movegen_test.cpp`、`tests/legal_move_test.cpp`
+- 文書: `doc/specifications/MOVE_GENERATION.md`、`doc/specifications/LEGAL_MOVE_GENERATION.md`
+- 検証: SFENに基づく、対象を絞った回帰局面を先に確認する
 
 ## runtime
 
-Engine invocation, move acceptance/rejection and canonical state preservation.
+エンジン呼び出し、指し手の受理/拒否、正規の状態の保持。
 
-- Source: `runtime/src/turn_runner.cpp` and `runtime/include/`
-- Tests: `tests/runtime_turn_runner_test.cpp`
-- Docs: `doc/specifications/ENGINE_RUNTIME.md`, `doc/architecture/ARCHITECTURE.md`
-- Invariant: engine output is non-authoritative until validated by core legality
+- ソース: `runtime/src/turn_runner.cpp` と `runtime/include/`
+- テスト: `tests/runtime_turn_runner_test.cpp`
+- 文書: `doc/specifications/ENGINE_RUNTIME.md`、`doc/architecture/ARCHITECTURE.md`
+- 不変条件: エンジンの出力は、coreの合法性で検証されるまで非権威的です。
 
 ## protocol
 
-CLI/USI/external adapters.
+CLI/USIと外部アダプタ。
 
-- Source: `protocol/`
-- Tests: matching protocol tests when present
-- Docs: relevant protocol specification; architecture when the common boundary changes
-- Validation: producer + consumer smoke; protocol must not duplicate rules
+- ソース: `protocol/`
+- テスト: 存在する場合は、対応するprotocolテスト
+- 文書: 関連するprotocol仕様。共通の境界が変わる場合はアーキテクチャ文書
+- 検証: producerとconsumerのスモークテスト。protocolはルールを重複実装してはいけません。
 
 ## engines
 
-Concrete AI/search/evaluation/learning implementations.
+具体的なAI、探索、評価、学習の実装。
 
-- Source: `engines/` when present
-- Contracts: engine interface + `SearchLimits` / `SearchResult`
-- Validation: fixed SFEN + fixed limits/seed where applicable; compare deterministic outputs before broad self-play
-- Performance: benchmark search/evaluation hot paths under identical inputs
+- ソース: 存在する場合は `engines/`
+- 契約: エンジンのインターフェース + `SearchLimits` / `SearchResult`
+- 検証: 固定SFENと、該当する場合は固定の制限・シード。広範囲の自己対局の前に、同一の入力で決定的な出力を比較する。
+- 性能: 同一の入力で、探索・評価のホットパスをベンチマークする。
 
 ## tooling
 
-Training, self-play, dataset conversion, benchmarks and analysis.
+学習、自己対局、データセット変換、ベンチマーク、分析。
 
-- Source: `tools/`
-- Boundary: tooling may depend on runtime; runtime must not depend on tooling
-- Validation: disposable output paths, bounded datasets/logs and reproducible inputs
+- ソース: `tools/`
+- 境界: toolingはruntimeに依存してよいが、runtimeはtoolingに依存してはいけません。
+- 検証: 使い捨ての出力先、上限のあるデータセットとログ、再現可能な入力。
 
 ## build-policy
 
-CMake, CI, checker, formatter and one-command build behavior.
+CMake、CI、チェッカー、フォーマッタ、ワンコマンドのビルドの挙動。
 
-- Source: `CMakeLists.txt`, `build.bat`, `.github/workflows/`, `tools/kadoka_rule_checker/`
-- Validation: rule checker -> Linux CMake/CTest -> Windows `build.bat` when platform/build behavior changes
+- ソース: `CMakeLists.txt`、`build.bat`、`.github/workflows/`、`tools/kadoka_rule_checker/`
+- 検証: ルールチェッカー -> LinuxのCMake/CTest -> プラットフォームやビルドの挙動が変わる場合はWindowsの `build.bat`
 
-## Broadening Rules
+## 検証範囲を広げる規則
 
-Broaden validation when any of these changes:
+次のいずれかが変わる場合は、検証範囲を広げます:
 
-- engine/core public API
-- legal-move semantics
-- runtime/common engine contract
-- CMake target/dependency direction
-- protocol contract
-- package/distribution boundary
+- engine/coreの公開API
+- 合法手の意味
+- runtime/共通のengine契約
+- CMakeのターゲットと依存の向き
+- protocolの契約
+- パッケージ/配布の境界
 
-Otherwise prefer targeted evidence and stop when acceptance is satisfied.
+それ以外の場合は、対象を絞った根拠を優先し、受け入れ条件が満たされた時点で止めます。
 
-## Ignore Normally
+## 通常は無視するもの
 
 - `build/`
-- generated models/datasets
-- large logs
-- unrelated docs/issues/history
+- 生成されたモデルとデータセット
+- 大きなログ
+- 無関係な文書、Issue、履歴
 
-## Compact Completion Report
+## 簡潔な完了報告
 
-Record changed responsibility, behavior/compatibility impact, validation performed and relevant unverified areas only.
+変更された責務、動作と互換性への影響、実施した検証、関連する未検証の領域のみを記録します。

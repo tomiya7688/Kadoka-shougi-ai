@@ -1,0 +1,1 @@
+{"schema":"kadoka.game_aux","version":2,"game_id":"00000000000000000000000000","ply":0,"event_index":0,"event_type":"action","actor":"black","action":{"type":"move","move":"7g7e"},"result":{"status":"illegal","reason":"illegal_move"},"terminal":null}
