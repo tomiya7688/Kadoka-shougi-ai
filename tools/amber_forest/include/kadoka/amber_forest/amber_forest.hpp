@@ -235,4 +235,46 @@ struct AmberForestFit {
 [[nodiscard]] AmberForestFit train_amber_forest(const AmberForestSamples& samples,
                                                 const kadoka::gradient_boosting::GradientBoostingConfig& config);
 
+/*
+{
+  "責務": { "fit_wdl_temperature": "検証データの WDL 予測から、負の対数尤度を最小にする温度を選ぶ（Issue #559）" },
+  "処理": [
+    "温度の候補は 0.25 から 4.0 の対数等間隔の 61 点（Issue #559 の欠落項目 3 の v1 の決め）",
+    "各候補で予測の各確率を 1/温度 乗して和で割り、結果の確率の負の対数尤度を検証データ全体で平均する",
+    "尤度を最小にする候補を選ぶ。同点なら候補の添字が小さい方（温度が小さい方）を選ぶ",
+    "確率が 0 の項は 1e-12 に切り上げて対数を取る（Issue #559 の数値下限）"
+  ],
+  "引数": {
+    "heldout": "検証の局面の WDL 予測。predict_wdl の出力",
+    "outcome": "検証の結果。heldout と同じ行数で、0 から 2 の値"
+  },
+  "戻り値": { "temperature": "選んだ温度。0 より大きく有限" },
+  "副作用": { "なし": "引数は変更しない。乱数を使わないため同じ入力なら同じ結果になる" },
+  "エラー": {
+    "std::invalid_argument": "検証データが空、行数の不一致、結果が 0 から 2 の外"
+  },
+  "補足": ["温度は呼び出し側が保存する。保存形式（amber_forest v1）は変えない"]
+}
+*/
+[[nodiscard]] double fit_wdl_temperature(const std::vector<WdlOutput>& heldout, const std::vector<int>& outcome);
+
+/*
+{
+  "責務": { "apply_wdl_temperature": "WDL の確率に温度を適用し、和が 1 の確率に戻す" },
+  "処理": [
+    "各確率を 1/温度 乗し、和で割る",
+    "入力の和が 0 のときは 1/3 ずつの一様分布にする"
+  ],
+  "引数": {
+    "raw": "校正前の WDL 確率",
+    "temperature": "温度。0 より大きく有限"
+  },
+  "戻り値": { "output": "校正後の WDL 確率。和は 1" },
+  "副作用": { "なし": "引数は変更しない" },
+  "エラー": { "std::invalid_argument": "温度が 0 以下、または有限でない" },
+  "補足": ["温度 1 は入力をそのまま返す。温度が大きいほど 3 値が一様に近づく"]
+}
+*/
+[[nodiscard]] WdlOutput apply_wdl_temperature(const WdlOutput& raw, double temperature);
+
 } // namespace kadoka::amber_forest

@@ -174,6 +174,42 @@ void test_invalid_inputs_are_rejected() {
     expect_invalid([&] { discard(fit.model.select_move(Matrix{})); });
 }
 
+/*
+{
+  "責務": { "test_wdl_temperature": "温度 1 は恒等、温度の適用は和 1 を保ち、校正の温度は尤度を最小にする候補を選ぶ（Issue #559）" },
+  "処理": [
+    "温度 1 は入力をそのまま返すことを確かめる",
+    "温度 4 で一様に近づき、温度 0.25 で尖ることを確かめる",
+    "結果に合わせた予測が過信なら、校正の温度は 1 より大きくなることを確かめる"
+  ]
+}
+*/
+void test_wdl_temperature() {
+    const WdlOutput raw{0.6, 0.3, 0.1};
+    const WdlOutput same = apply_wdl_temperature(raw, 1.0);
+    assert(std::abs(same.win - 0.6) < 1e-12 && std::abs(same.draw - 0.3) < 1e-12 && std::abs(same.loss - 0.1) < 1e-12);
+
+    const WdlOutput soft = apply_wdl_temperature(raw, 4.0);
+    const WdlOutput sharp = apply_wdl_temperature(raw, 0.25);
+    assert(std::abs(soft.win + soft.draw + soft.loss - 1.0) < 1e-12);
+    assert(std::abs(sharp.win + sharp.draw + sharp.loss - 1.0) < 1e-12);
+    assert(sharp.win > raw.win && soft.win < raw.win);
+
+    const WdlOutput zero = apply_wdl_temperature(WdlOutput{0.0, 0.0, 0.0}, 1.0);
+    assert(std::abs(zero.win - 1.0 / 3.0) < 1e-12 && std::abs(zero.loss - 1.0 / 3.0) < 1e-12);
+
+    // 予測が結果より自信過剰（常に 0.9 の勝ち）なら、温度は 1 より大きくなる
+    std::vector<WdlOutput> heldout;
+    std::vector<int> outcome;
+    for (int row = 0; row < 20; ++row) {
+        heldout.push_back(WdlOutput{0.9, 0.05, 0.05});
+        outcome.push_back(row < 12 ? 0 : 2);
+    }
+    const double temperature = fit_wdl_temperature(heldout, outcome);
+    assert(temperature > 1.0);
+    assert(fit_wdl_temperature(heldout, outcome) == temperature);
+}
+
 } // namespace
 
 int main() {
@@ -182,5 +218,6 @@ int main() {
     test_serialize_round_trip_is_exact();
     test_training_is_deterministic();
     test_invalid_inputs_are_rejected();
+    test_wdl_temperature();
     return 0;
 }

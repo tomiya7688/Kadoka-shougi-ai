@@ -1,5 +1,6 @@
 #include "kadoka/amber_forest/amber_forest.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <sstream>
@@ -207,6 +208,98 @@ AmberForestFit train_amber_forest(const AmberForestSamples& samples, const gb::G
 
     AmberForestModel model(wdl_fits[0].model, wdl_fits[1].model, wdl_fits[2].model, rank_fit.model);
     return AmberForestFit{std::move(model), std::move(wdl_fits), std::move(rank_fit)};
+}
+
+namespace {
+
+// 温度の探索範囲と点数は Issue #559 の欠落項目 3 の v1 の決めた値（対数等間隔、1 を含む）
+constexpr double kTemperatureMin = 0.25;
+constexpr double kTemperatureMax = 4.0;
+constexpr std::size_t kTemperatureSteps = 61;
+// 対数の発散を避けるための確率の下限（Issue #559 の数値下限）
+constexpr double kProbabilityFloor = 1e-12;
+
+/*
+{
+  "責務": { "temperature_at": "温度の候補の添字から、対数等間隔の温度を返す" },
+  "引数": { "index": "0 以上 kTemperatureSteps 未満の添字" },
+  "戻り値": { "temperature": "候補の温度" }
+}
+*/
+double temperature_at(std::size_t index) {
+    const double log_min = std::log(kTemperatureMin);
+    const double log_max = std::log(kTemperatureMax);
+    const double ratio = static_cast<double>(index) / static_cast<double>(kTemperatureSteps - 1);
+    return std::exp(log_min + (log_max - log_min) * ratio);
+}
+
+/*
+{
+  "責務": { "probability_of": "WDL の確率から結果の添字に対応する確率を返す" },
+  "引数": {
+    "output": "WDL の確率",
+    "outcome": "0 は勝ち、1 は引き分け、2 は負け"
+  },
+  "戻り値": { "probability": "その結果の確率" }
+}
+*/
+double probability_of(const WdlOutput& output, int outcome) {
+    if (outcome == 0) {
+        return output.win;
+    }
+    if (outcome == 1) {
+        return output.draw;
+    }
+    return output.loss;
+}
+
+} // namespace
+
+double fit_wdl_temperature(const std::vector<WdlOutput>& heldout, const std::vector<int>& outcome) {
+    require(!heldout.empty(), "校正の検証データが空です");
+    require(heldout.size() == outcome.size(), "校正の予測と結果の件数が一致しません");
+    for (const int value : outcome) {
+        require(value >= 0 && value < static_cast<int>(kOutcomeCount),
+                "校正の結果は 0 から 2 の値である必要があります");
+    }
+
+    double best_temperature = 1.0;
+    double best_nll = 0.0;
+    bool has_best = false;
+    for (std::size_t i = 0; i < kTemperatureSteps; ++i) {
+        const double temperature = temperature_at(i);
+        double total = 0.0;
+        for (std::size_t row = 0; row < heldout.size(); ++row) {
+            const WdlOutput calibrated = apply_wdl_temperature(heldout[row], temperature);
+            const double probability = probability_of(calibrated, outcome[row]);
+            total += -std::log(std::max(probability, kProbabilityFloor));
+        }
+        const double nll = total / static_cast<double>(heldout.size());
+        // 同点は先に見た（温度の小さい）候補を残す
+        if (!has_best || nll < best_nll) {
+            best_nll = nll;
+            best_temperature = temperature;
+            has_best = true;
+        }
+    }
+    return best_temperature;
+}
+
+WdlOutput apply_wdl_temperature(const WdlOutput& raw, double temperature) {
+    require(std::isfinite(temperature) && temperature > 0.0, "温度は 0 より大きく有限である必要があります");
+    for (const double value : {raw.win, raw.draw, raw.loss}) {
+        require(std::isfinite(value) && value >= 0.0, "WDL の確率は 0 以上の有限値である必要があります");
+    }
+    const double inverse = 1.0 / temperature;
+    const double win = std::pow(raw.win, inverse);
+    const double draw = std::pow(raw.draw, inverse);
+    const double loss = std::pow(raw.loss, inverse);
+    const double sum = win + draw + loss;
+    if (!(sum > 0.0)) {
+        // 全部が 0 の入力は一様分布に戻す
+        return WdlOutput{};
+    }
+    return WdlOutput{win / sum, draw / sum, loss / sum};
 }
 
 } // namespace kadoka::amber_forest
