@@ -23,6 +23,10 @@ DEFAULT_MIN_WIN_RATE = 0.55  # 仮の値: #202（実測後に定義）
 DEFAULT_MAX_FALLBACK_RATE = 0.3  # 仮の値: #202（実測後に定義）
 WIN_RATE_STEP = 0.02  # 仮の値: #202（実測後に定義）
 WIN_RATE_BOUNDS = (0.5, 0.7)  # 仮の値: #202（実測後に定義）
+ZONES = ("CORE", "FRINGE", "OUTSIDE")  # 領域の名前（#202 のコメント 2026-12-16）
+BASELINES = ("normal_learning", "opening_provider_only")  # 比べる baseline（#202 の完了条件）
+ELO_SCALE = 400.0  # Elo の換算（標準の値）
+CORE_MARGIN_ELO = 20.0  # 仮の値: #202（実測後に定義。CORE は専門モデルが baseline に少なくともこの差で勝つ必要がある）
 
 
 # 1 局分の番犬側の結果。
@@ -288,4 +292,95 @@ def tune_gate_threshold(
         moved -= step
     clamped = min(high_bound, max(low_bound, moved))
     return dataclasses.replace(thresholds, min_win_rate=clamped)
+
+
+# 専門モデル（番犬側）の記録から、baseline に対する Elo 差を求める（区分は問わない）。
+# {
+#   "責務": {"elo_delta": "番犬（専門モデル）側の記録から Elo 差を求める（正なら専門モデルが強い）"},
+#   "処理": [
+#     "勝ち 1 点・引き分け 0.5 点・負け 0 点で得点を数える",
+#     "(得点 + 0.5) / (対局数 + 1) で平滑化した勝率 s を求める",
+#     "400 * log10(s / (1 - s)) を求める"
+#   ],
+#   "引数": {"records": "番犬側の 1 局分の結果の列"},
+#   "戻り値": {"elo": "Elo 差（小数 6 桁）"},
+#   "副作用": ["なし"],
+#   "エラー": {"ValueError": "対局数が 0 の時"},
+#   "補足": ["平滑化は全勝や全敗で無限大にしないための方式（#202。実測後に見直す）"]
+# }
+def elo_delta(records: Sequence[BenchmarkRecord]) -> float:
+    games = len(records)
+    if games == 0:
+        raise ValueError("Elo 差を求めるには対局が 1 局以上必要です")
+    points = sum(1.0 if r.result == RESULT_WIN else 0.5 if r.result == RESULT_DRAW else 0.0 for r in records)
+    smoothed = (points + 0.5) / (games + 1)
+    return round(ELO_SCALE * math.log10(smoothed / (1.0 - smoothed)), 6)
+
+
+# 専門モデル対 baseline の比較の判定結果。合否と、組ごとの Elo 差と、落ちた理由を持つ。
+# {
+#   "責務": {"SupremacyDecision": "専門モデルが baseline に勝つかの合否と根拠を保持する"},
+#   "フィールド": {
+#     "passed": "全ての（baseline, 領域）の組が条件を満たせば True",
+#     "elo_deltas": "（baseline, 領域）ごとの Elo 差（対局数が足りない組は None）",
+#     "reasons": "落ちた理由の一覧（合格なら空）"
+#   }
+# }
+@dataclass(frozen=True)
+class SupremacyDecision:
+    passed: bool
+    elo_deltas: Mapping[tuple[str, str], float | None]
+    reasons: tuple[str, ...]
+
+
+# 専門モデルが各 baseline・各領域で勝つかを判定する（Specialist Supremacy gate）。
+# {
+#   "責務": {"supremacy_decision": "領域ごとの Elo 差が条件を満たすかで専門モデルの合否を決める"},
+#   "処理": [
+#     "baseline の組が BASELINES と一致するか検査する",
+#     "各 baseline と各領域（ZONES）の記録を数え、対局数が min_games 未満なら落とす",
+#     "CORE は Elo 差が core_margin 以上、それ以外は Elo 差が 0 より大きければ通す",
+#     "落ちた理由をすべて書く"
+#   ],
+#   "引数": {
+#     "records_by_baseline": "baseline 名から、その相手との番犬側の記録の列（記録の bucket が領域）",
+#     "thresholds": "対局数の下限（min_games）を含む閾値",
+#     "core_margin": "CORE で必要な Elo 差"
+#   },
+#   "戻り値": {"decision": "合否・組ごとの Elo 差・落ちた理由"},
+#   "副作用": ["なし"],
+#   "エラー": {"ValueError": "baseline の組や領域の名前が想定外の時、または core_margin が有限でない時"},
+#   "補足": ["領域の判定は caller が bucket に入れた値（CORE・FRINGE・OUTSIDE）で行う（#202）"]
+# }
+def supremacy_decision(
+    records_by_baseline: Mapping[str, Sequence[BenchmarkRecord]],
+    thresholds: GateThresholds,
+    core_margin: float = CORE_MARGIN_ELO,
+) -> SupremacyDecision:
+    if set(records_by_baseline) != set(BASELINES):
+        raise ValueError(f"baseline は {BASELINES} の組が必要です")
+    if not math.isfinite(core_margin):
+        raise ValueError("core_margin は有限値が必要です")
+    deltas: dict[tuple[str, str], float | None] = {}
+    reasons: list[str] = []
+    for baseline in BASELINES:
+        records = records_by_baseline[baseline]
+        for record in records:
+            if record.bucket not in ZONES:
+                raise ValueError(f"bucket は {ZONES} のどれかが必要です")
+        for zone in ZONES:
+            zone_records = [r for r in records if r.bucket == zone]
+            games = len(zone_records)
+            if games < thresholds.min_games:
+                deltas[(baseline, zone)] = None
+                reasons.append(f"{baseline}・{zone} の対局数が足りません（{games} < {thresholds.min_games}）")
+                continue
+            delta = elo_delta(zone_records)
+            deltas[(baseline, zone)] = delta
+            if zone == "CORE":
+                if delta < core_margin:
+                    reasons.append(f"{baseline}・CORE の Elo 差が margin に届きません（{delta} < {core_margin}）")
+            elif delta <= 0.0:
+                reasons.append(f"{baseline}・{zone} の Elo 差が 0 以下です（{delta}）")
+    return SupremacyDecision(passed=not reasons, elo_deltas=deltas, reasons=tuple(reasons))
 

@@ -113,5 +113,82 @@ class TuneTest(unittest.TestCase):
             bm.tune_gate_threshold(base, (1, 2), bounds=(0.8, 0.2))
 
 
+def zone_records(zone: str, wins: int, losses: int, draws: int = 0) -> list[bm.BenchmarkRecord]:
+    return (
+        [rec("full", zone, bm.RESULT_WIN) for _ in range(wins)]
+        + [rec("full", zone, bm.RESULT_LOSS) for _ in range(losses)]
+        + [rec("full", zone, bm.RESULT_DRAW) for _ in range(draws)]
+    )
+
+
+def both_baselines(records: list[bm.BenchmarkRecord]) -> dict[str, list[bm.BenchmarkRecord]]:
+    return {name: list(records) for name in bm.BASELINES}
+
+
+class EloTest(unittest.TestCase):
+    def test_even_record_is_zero_and_draw_counts_half(self) -> None:
+        self.assertEqual(bm.elo_delta(zone_records("CORE", 5, 5)), 0.0)
+        self.assertEqual(bm.elo_delta(zone_records("CORE", 0, 0, 2)), 0.0)
+
+    def test_sign_follows_result_and_is_finite_for_all_wins(self) -> None:
+        self.assertGreater(bm.elo_delta(zone_records("CORE", 8, 2)), 0.0)
+        self.assertLess(bm.elo_delta(zone_records("CORE", 2, 8)), 0.0)
+        self.assertTrue(-1e6 < bm.elo_delta(zone_records("CORE", 10, 0)) < 1e6)
+
+    def test_no_games_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            bm.elo_delta([])
+
+
+class SupremacyTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.thresholds = bm.GateThresholds(min_games=4)
+
+    def winning_all_zones(self) -> list[bm.BenchmarkRecord]:
+        # CORE は 15 勝 5 敗（Elo 差は約 +180）、FRINGE と OUTSIDE は 6 勝 4 敗（約 +64）で、いずれも条件を満たす。
+        return zone_records("CORE", 15, 5) + zone_records("FRINGE", 6, 4) + zone_records("OUTSIDE", 6, 4)
+
+    def test_passes_when_every_zone_beats_both_baselines(self) -> None:
+        decision = bm.supremacy_decision(both_baselines(self.winning_all_zones()), self.thresholds)
+        self.assertTrue(decision.passed)
+        self.assertEqual(decision.reasons, ())
+        self.assertGreater(decision.elo_deltas[("normal_learning", "FRINGE")], 0.0)
+
+    def test_core_below_margin_fails_even_if_positive(self) -> None:
+        # 11 勝 9 敗は Elo 差が約 +33 で、CORE の margin 20 は超えるが、margin を 100 にすると落ちる。
+        records = zone_records("CORE", 11, 9) + zone_records("FRINGE", 6, 4) + zone_records("OUTSIDE", 6, 4)
+        self.assertTrue(bm.supremacy_decision(both_baselines(records), self.thresholds, 20.0).passed)
+        decision = bm.supremacy_decision(both_baselines(records), self.thresholds, 100.0)
+        self.assertFalse(decision.passed)
+        self.assertTrue(any("CORE" in reason and "margin" in reason for reason in decision.reasons))
+
+    def test_non_core_zone_needs_positive_delta(self) -> None:
+        records = zone_records("CORE", 15, 5) + zone_records("FRINGE", 4, 6) + zone_records("OUTSIDE", 6, 4)
+        decision = bm.supremacy_decision(both_baselines(records), self.thresholds)
+        self.assertFalse(decision.passed)
+        self.assertTrue(any("FRINGE" in reason and "0 以下" in reason for reason in decision.reasons))
+
+    def test_too_few_games_is_listed_as_none_and_fails(self) -> None:
+        records = zone_records("CORE", 15, 5) + zone_records("FRINGE", 1, 1) + zone_records("OUTSIDE", 6, 4)
+        decision = bm.supremacy_decision(both_baselines(records), self.thresholds)
+        self.assertFalse(decision.passed)
+        self.assertIsNone(decision.elo_deltas[("opening_provider_only", "FRINGE")])
+        self.assertTrue(any("対局数が足りません" in reason for reason in decision.reasons))
+
+    def test_one_failing_baseline_fails_the_whole_gate(self) -> None:
+        records_by_baseline = both_baselines(self.winning_all_zones())
+        records_by_baseline["opening_provider_only"] = zone_records("CORE", 2, 8) + zone_records("FRINGE", 2, 8) + zone_records("OUTSIDE", 2, 8)
+        decision = bm.supremacy_decision(records_by_baseline, self.thresholds)
+        self.assertFalse(decision.passed)
+        self.assertTrue(all(reason.startswith("opening_provider_only") for reason in decision.reasons))
+
+    def test_wrong_baseline_set_or_zone_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            bm.supremacy_decision({"normal_learning": []}, self.thresholds)
+        bad = both_baselines([rec("full", "CENTER", bm.RESULT_WIN)])
+        with self.assertRaises(ValueError):
+            bm.supremacy_decision(bad, self.thresholds)
+
+
 if __name__ == "__main__":
     unittest.main()
