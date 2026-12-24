@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 using namespace kadoka::shogi::ghost;
@@ -185,6 +186,81 @@ int main() {
             thrown = true;
         }
         assert(thrown);
+    }
+
+    {
+        // 前段の出力と次段の入力が一致する連結は通り、残差の有無は段ごとに決まる
+        const BoardGhostChainSpec chain{
+            .stem_channels = 32,
+            .board_size = 9,
+            .stride = 1,
+            .stages =
+                {
+                    GhostBottleneckSpec{.in_channels = 32, .mid_channels = 64, .out_channels = 32},
+                    GhostBottleneckSpec{.in_channels = 32, .mid_channels = 64, .out_channels = 48},
+                },
+        };
+        assert(!board_ghost_chain_spec_error(chain).has_value());
+    }
+
+    {
+        // 段の出力と次段の入力が食い違えば、その段番号つきで弾く
+        const BoardGhostChainSpec chain{
+            .stem_channels = 32,
+            .stages =
+                {
+                    GhostBottleneckSpec{.in_channels = 32, .mid_channels = 64, .out_channels = 32},
+                    GhostBottleneckSpec{.in_channels = 24, .mid_channels = 64, .out_channels = 24},
+                },
+        };
+        const auto error = board_ghost_chain_spec_error(chain);
+        assert(error.has_value());
+        assert(error->find("stage 1") != std::string::npos);
+    }
+
+    {
+        // stem の出力と先頭段の入力が食い違えば弾く
+        const BoardGhostChainSpec chain{
+            .stem_channels = 16,
+            .stages = {GhostBottleneckSpec{.in_channels = 32, .mid_channels = 64, .out_channels = 32}},
+        };
+        const auto error = board_ghost_chain_spec_error(chain);
+        assert(error.has_value());
+        assert(error->find("stage 0") != std::string::npos);
+    }
+
+    {
+        // 9x9 以外の盤面（downsample 相当の 5x5 や 3x3）は弾く
+        const GhostBottleneckSpec block{.in_channels = 32, .mid_channels = 32, .out_channels = 32};
+        const BoardGhostChainSpec board5{.stem_channels = 32, .board_size = 5, .stages = {block}};
+        assert(board_ghost_chain_spec_error(board5).has_value());
+        const BoardGhostChainSpec board3{.stem_channels = 32, .board_size = 3, .stages = {block}};
+        assert(board_ghost_chain_spec_error(board3).has_value());
+    }
+
+    {
+        // stride 2 以上（downsample あり）は弾く
+        const GhostBottleneckSpec block{.in_channels = 32, .mid_channels = 32, .out_channels = 32};
+        const BoardGhostChainSpec strided{.stem_channels = 32, .stride = 2, .stages = {block}};
+        assert(board_ghost_chain_spec_error(strided).has_value());
+    }
+
+    {
+        // 段が 0 本、stem が 0 チャンネル、段の個別違反（ratio 5）はそれぞれ弾く
+        const BoardGhostChainSpec empty{.stem_channels = 32, .stages = {}};
+        assert(board_ghost_chain_spec_error(empty).has_value());
+        const BoardGhostChainSpec zero_stem{
+            .stem_channels = 0,
+            .stages = {GhostBottleneckSpec{.in_channels = 0, .mid_channels = 8, .out_channels = 8}},
+        };
+        assert(board_ghost_chain_spec_error(zero_stem).has_value());
+        const BoardGhostChainSpec bad_block{
+            .stem_channels = 8,
+            .stages = {GhostBottleneckSpec{.in_channels = 8, .mid_channels = 8, .out_channels = 8, .ratio = 5}},
+        };
+        const auto error = board_ghost_chain_spec_error(bad_block);
+        assert(error.has_value());
+        assert(error->find("stage 0") != std::string::npos);
     }
 
     return 0;

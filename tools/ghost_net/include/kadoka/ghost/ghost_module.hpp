@@ -210,4 +210,41 @@ struct GhostBottleneckCost {
 */
 [[nodiscard]] GhostBottleneckCost ghost_bottleneck_cost(const GhostBottleneckSpec& spec);
 
+/*
+{
+  "責務": { "BoardGhostChainSpec": "Board-GhostNet の stem 出力から Ghost Bottleneck 群までの連結形状を保持する（依存なしの純粋な形状、#401）" },
+  "フィールド": {
+    "stem_channels": "stem の出力チャンネル数。最初の段の in_channels と一致しなければならない。1 以上",
+    "board_size": "盤面の一辺。9 でなければならない（9x9 を維持する）",
+    "stride": "段の stride。1 でなければならない（downsample なし、#401 の v0）",
+    "stages": "Ghost Bottleneck の列。前段の out_channels が次段の in_channels と一致すること。1 段以上"
+  },
+  "補足": ["学習や Trainer には依存しない。BoardGhostNet 本体は学習基盤の整備後に作る（#401）"]
+}
+*/
+struct BoardGhostChainSpec {
+    std::uint32_t stem_channels{1};
+    std::uint32_t board_size{9};
+    std::uint32_t stride{1};
+    std::vector<GhostBottleneckSpec> stages{};
+};
+
+/*
+{
+  "責務": { "board_ghost_chain_spec_error": "Board-GhostNet の連結形状が仕様内か検査し、違反の理由を返す" },
+  "処理": [
+    "stages が 1 段以上かを確かめる",
+    "board_size が 9 か、stride が 1 かを確かめる（9x9 維持と downsample なし）",
+    "stem_channels が 1 以上かを確かめる",
+    "各段を ghost_bottleneck_spec_error で検査する",
+    "先頭段の in_channels が stem_channels と一致するかを確かめる",
+    "各段の out_channels が次段の in_channels と一致するかを確かめる"
+  ],
+  "引数": { "spec": "検査する連結形状" },
+  "戻り値": { "error": "違反が無ければ空。違反があれば最初の理由を日本語で返す（段の違反は stage 番号つき）" },
+  "補足": ["例外を投げず、呼び出し側が判断できるよう理由を返す"]
+}
+*/
+[[nodiscard]] std::optional<std::string> board_ghost_chain_spec_error(const BoardGhostChainSpec& spec);
+
 } // namespace kadoka::shogi::ghost

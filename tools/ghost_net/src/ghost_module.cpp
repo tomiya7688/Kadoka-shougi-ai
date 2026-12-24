@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
+#include <string>
 
 namespace kadoka::shogi::ghost {
 
@@ -254,6 +255,52 @@ GhostBottleneckCost ghost_bottleneck_cost(const GhostBottleneckSpec& spec) {
     cost.total_macs =
         cost.expand.primary_macs + cost.expand.cheap_macs + cost.project.primary_macs + cost.project.cheap_macs;
     return cost;
+}
+
+/*
+{
+  "責務": { "board_ghost_chain_spec_error": "Board-GhostNet の連結形状（stem と段の列）を検査し、最初の違反を返す" },
+  "処理": [
+    "段が 1 つも無ければ違反とする",
+    "board_size が 9 でなければ違反とする（9x9 維持）",
+    "stride が 1 でなければ違反とする（downsample なし）",
+    "stem_channels が 0 なら違反とする",
+    "各段を ghost_bottleneck_spec_error で検査し、違反なら段番号つきで返す",
+    "前段の出力（初めは stem_channels）と次段の in_channels が一致しなければ違反とする"
+  ],
+  "引数": { "spec": "検査する連結形状" },
+  "戻り値": { "error": "違反が無ければ std::nullopt。違反があれば最初の理由を日本語の文字列で返す" },
+  "補足": ["例外は投げない。計算は行わず、形状の整合だけを見る"]
+}
+*/
+std::optional<std::string> board_ghost_chain_spec_error(const BoardGhostChainSpec& spec) {
+    if (spec.stages.empty()) {
+        return std::string("stages は 1 段以上にする");
+    }
+    if (spec.board_size != 9) {
+        return std::string("board_size は 9 にする（9x9 を維持する）");
+    }
+    if (spec.stride != 1) {
+        return std::string("stride は 1 にする（downsample なし）");
+    }
+    if (spec.stem_channels == 0) {
+        return std::string("stem_channels は 1 以上にする");
+    }
+
+    std::uint32_t previous_out = spec.stem_channels;
+    for (std::size_t index = 0; index < spec.stages.size(); ++index) {
+        const GhostBottleneckSpec& stage = spec.stages[index];
+        const std::string stage_label = "stage " + std::to_string(index) + ": ";
+        if (const auto error = ghost_bottleneck_spec_error(stage)) {
+            return stage_label + *error;
+        }
+        if (stage.in_channels != previous_out) {
+            return stage_label + "in_channels " + std::to_string(stage.in_channels) + " が前段の出力 " +
+                   std::to_string(previous_out) + " と一致しない";
+        }
+        previous_out = stage.out_channels;
+    }
+    return std::nullopt;
 }
 
 } // namespace kadoka::shogi::ghost
