@@ -1,7 +1,7 @@
 # かたいやつ用 Over-Defense / Passivity 回帰判定（v1）
 
 - 目的: 公式AI「かたいやつ」が「安全に勝てる手」を拒否する過剰防御・消極化（Passivity）へ退化していないかを、手の役割の列から数えて基準と比べる純粋関数を定めます。
-- 状態: 実装済み（純粋判定のみ。テスト付き、CMake に登録済み）。役割を決める判定基準（Core）・対局の実行・学習への接続は未実装です（依存: Core / 対局評価）。安全性指標（safe-regret・千日手依存）の純粋判定を追補しました（閾値は呼び出し側が指定）。
+- 状態: 実装済み（純粋判定のみ。テスト付き、CMake に登録済み）。役割を決める判定基準（Core）・対局の実行・学習への接続は未実装です（依存: Core / 対局評価）。安全性指標（safe-regret・千日手依存）の純粋判定を追補しました（閾値は呼び出し側が指定）。勝ち切り・後退・圧力放棄の純粋判定も追補しました（既定値は仮の値・#299）。
 - 最終確認日: 2026-12-24
 - 親ページ: [設計書の目次](../../README.md)
 - 関連: [Issue #299 の元となる方針（#201 / #379 / #380）](../../ai_catalog/ISSUES_301-252.md)、[悪手評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
@@ -22,7 +22,7 @@
   - 守りの手・攻めの手を判定する基準（Core の責務）。
   - 対局の実行と、対局記録から役割の列を作ること（対局評価の責務）。
   - 学習への接続と、Champion Gate への統合（依存: 上記の完了後）。
-  - 勝ち切り率・pressure の放棄など、Issue #299 の他の指標（未実装。安全手の regret と千日手の依存は追補の節を参照）。
+  - 勝ち切り率・pressure の放棄などの指標は後の追補節で純粋判定を追加（安全手の regret と千日手の依存は前の追補節を参照）。
 
 ## 要件
 
@@ -85,8 +85,30 @@
 - 長期戦の扱い: 200 局面すべてで安全な最良手を選ぶ場合は regret 0、千日手の代案が同程度に有利でない場合は依存 0 になることを試験で確かめます（`test_long_game_is_not_penalized`）。代案も千日手なら依存としないことも試験します。
 - 完了条件の状況（Issue #299）:
   - 達成: safe-regret、context-aware repetition dependency（純粋関数と試験）。長期戦を罰しないこと（試験）。
-  - 仕様不足（飛ばした項目）: winning conversion（「十分な優勢」の基準が未定）、safe opportunity rejection / unnecessary retreat（「明確な機会」「大きく捨てた」の基準と、material / activity の扱いが未定）、pressure abandonment（SURVIVE / PRESSURE の分類基準が未定）。
+  - 追補済み（仮の既定値）: winning conversion・unnecessary retreat・pressure abandonment（前節）。safe opportunity rejection は未実装（unnecessary retreat で代替。material / activity の扱いは未定）。
   - 依存先待ち: Champion Gate への統合、benchmark fixtures（局面セットは対局評価の依存）、#379 / #380 との整合の確認。
+
+## 勝ち切り・後退・圧力放棄 v1 の追補（仮の既定値・#299）
+
+実装は `tools/passivity_regression/conversion_metrics.py`、テストは `tests/passivity_conversion_metrics_test.py`（CMake: `passivity_conversion_metrics_test`）です。utility と risk は 0 から 1 の実数とし、utility は有利さ（0.5 が互角、勝率に近い値）、risk は危険度（負け確率に近い値）とします。盤面からの分類（圧力・防戦、勝ち切りに当たる手）は呼び出し側が与えます（依存: #217 特徴量、Core）。
+
+- `judge_winning_conversion(positions, *, advantage_threshold, risk_limit)`: 局面の utility が `advantage_threshold` 以上の優勢局面を母数に、選んだ手の risk が `risk_limit` 以下かつ `converts` が真の局面の割合を求めます。優勢局面が 0 件なら `rate` は `None` です。
+- `judge_unnecessary_retreat(decisions, *, utility_drop, safety_gain_eps)`: 候補の中で utility が最大の手を基準にします。選んだ手が基準と違い、有利さの差が `utility_drop` 以上で、危険度の改善（基準との差）が `safety_gain_eps` 未満の局面を後退とみなします。
+- `judge_pressure_abandonment(decisions, *, risk_limit, risk_tolerance)`: `mode` が `pressure` か `survive` の局面を母数に、選んだ手が判断を要求しない（`demands_response` が偽）のに、危険度が `risk_limit` 以下かつ選んだ手との差が `risk_tolerance` 以内の判断を要求する手があった局面を放棄とみなします。`other` の局面は母数に数えません。
+
+既定値（すべて仮の値。#299 実測後に定め直す）:
+
+| 名前 | 既定値 | 理由 | 退けた案 |
+| --- | --- | --- | --- |
+| `DEFAULT_ADVANTAGE_THRESHOLD` | 0.75 | 勝率 75% 相当を「十分な優勢」とする | 0.6（互角寄りが多く入り、勝ち切りでない手まで母数になるため退けた） |
+| `DEFAULT_RISK_LIMIT` | 0.05 | 負け確率 5% 以下を安全とする | 0.01（安全候補が少なく、わずかな評価差で成功が消えるため退けた） |
+| `DEFAULT_UTILITY_DROP` | 0.10 | 勝率 10 ポイント以上の捨てを「大きい」とする | 0.03（通常の手の選び分けまで後退に入るため退けた） |
+| `DEFAULT_SAFETY_GAIN_EPS` | 0.01 | 負け確率 1 ポイント未満の改善を「ほぼ無い」とする | 0（評価のわずかな揺れで後退が消えるため退けた） |
+| `DEFAULT_PRESSURE_RISK_TOLERANCE` | 0.02 | 負け確率 2 ポイント以内を「同程度に安全」とする | 0.05（安全性の差が大きい手まで同程度と見なすため退けた） |
+
+- 既定値は評価の単位（勝率と負け確率）に基づく仮の値であり、実測の根拠はありません。対局評価の実測後に定め直します（依存: 対局評価）。
+- 長期戦の扱い: 互角で危険を抑えて維持する手は、有利さを大きく捨てていないので後退に数えません。勝ち切りの母数は優勢局面だけで、互角や劣勢の長期化は母数に入りません（`test_long_game_is_not_penalized`）。
+- 完了条件の状況（Issue #299）: winning conversion・unnecessary retreat・pressure abandonment の純粋判定と試験は達成（既定値は仮）。safe opportunity rejection は unnecessary retreat で代えたため未実装。盤面からの局面分類、benchmark fixtures、Champion Gate への統合は依存先待ちです。
 
 ## 未実装（依存先つき）
 
@@ -94,7 +116,7 @@
 - 対局記録から役割の列を作ること、対局の実行（依存: 対局評価）。
 - 実測に基づく閾値の決定（依存: 対局評価での実測）。
 - Champion Gate への統合と学習への接続（依存: 上記すべて）。
-- Issue #299 の winning conversion（勝ち切りの判定基準が必要。仕様不足）、safe opportunity rejection / unnecessary retreat（機会の閾値が必要。仕様不足）、pressure abandonment（SURVIVE/PRESSURE の分類が必要。依存: Core）。
+- 盤面から優勢・圧力・勝ち切りの手を分類すること（依存: #217 特徴量、Core）。
 - benchmark fixtures（局面セットの作成。依存: 対局評価）。
 
 ## 関連資料
