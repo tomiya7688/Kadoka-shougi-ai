@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "kadoka/runtime/player_api.hpp"
 
 #include <cassert>
@@ -10,14 +11,10 @@ using namespace kadoka::shogi::runtime;
 namespace {
 
 bool same_move(const Move& lhs, const Move& rhs) {
-    return lhs.from == rhs.from
-        && lhs.to == rhs.to
-        && lhs.drop_piece == rhs.drop_piece
-        && lhs.promote == rhs.promote;
+    return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
 }
 
-template <class Function>
-void assert_invalid(Function&& function) {
+template <class Function> void assert_invalid(Function&& function) {
     bool failed = false;
     try {
         function();
@@ -67,15 +64,12 @@ int main() {
         clock.per_move_limit_ms = std::nullopt;
 
         const Position start = Position::startpos();
-        const PlayerObservation observation =
-            make_player_observation(start, clock);
+        const PlayerObservation observation = make_player_observation(start, clock);
         assert(observation.sfen == start.to_sfen());
         assert(observation.side_to_move == Color::Black);
 
-        const std::string json =
-            serialize_player_observation(observation);
-        const PlayerObservation decoded =
-            deserialize_player_observation(json);
+        const std::string json = serialize_player_observation(observation);
+        const PlayerObservation decoded = deserialize_player_observation(json);
         assert(decoded.sfen == observation.sfen);
         assert(decoded.side_to_move == Color::Black);
         assert(decoded.clock.black.main_ms == 60000);
@@ -85,29 +79,22 @@ int main() {
 
     {
         const Position start = Position::startpos();
-        std::string json = serialize_player_observation(
-            make_player_observation(start)
-        );
+        std::string json = serialize_player_observation(make_player_observation(start));
         assert(!json.empty() && json.back() == '}');
         json.pop_back();
         json += R"(,"future":{"numbers":[1,1.5,true,null,{"text":"ok"}]},"optional":"ignored"})";
-        const PlayerObservation decoded =
-            deserialize_player_observation(json);
+        const PlayerObservation decoded = deserialize_player_observation(json);
         assert(decoded.sfen == start.to_sfen());
     }
 
     {
         const Position start = Position::startpos();
-        std::string json = serialize_player_observation(
-            make_player_observation(start)
-        );
+        std::string json = serialize_player_observation(make_player_observation(start));
         const std::string needle = R"("side_to_move":"black")";
         const std::size_t at = json.find(needle);
         assert(at != std::string::npos);
         json.replace(at, needle.size(), R"("side_to_move":"white")");
-        assert_invalid([&] {
-            (void)deserialize_player_observation(json);
-        });
+        assert_invalid([&] { (void)deserialize_player_observation(json); });
     }
 
     {
@@ -116,23 +103,18 @@ int main() {
             "version":1,
             "type":"resign"
         })";
-        assert_invalid([&] {
-            (void)deserialize_player_action(wrong_schema);
-        });
+        assert_invalid([&] { (void)deserialize_player_action(wrong_schema); });
 
         const std::string wrong_version = R"({
             "schema":"kadoka.player_action",
             "version":2,
             "type":"resign"
         })";
-        assert_invalid([&] {
-            (void)deserialize_player_action(wrong_version);
-        });
+        assert_invalid([&] { (void)deserialize_player_action(wrong_version); });
     }
 
     {
-        const PlayerAction move =
-            PlayerAction::move_action(move_from_usi("7g7f"));
+        const PlayerAction move = PlayerAction::move_action(move_from_usi("7g7f"));
         const std::string json = serialize_player_action(move);
         const PlayerAction decoded = deserialize_player_action(json);
         assert(decoded.type == PlayerActionType::Move);
@@ -140,8 +122,7 @@ int main() {
         assert(same_move(*decoded.move, *move.move));
 
         const PlayerAction resign = PlayerAction::resign_action();
-        const PlayerAction resign_decoded =
-            deserialize_player_action(serialize_player_action(resign));
+        const PlayerAction resign_decoded = deserialize_player_action(serialize_player_action(resign));
         assert(resign_decoded.type == PlayerActionType::Resign);
         assert(!resign_decoded.move.has_value());
 
@@ -160,10 +141,8 @@ int main() {
         const Position start = Position::startpos();
         const std::string before = start.to_sfen();
 
-        const NativeActionApplication legal = apply_player_action(
-            start,
-            PlayerAction::move_action(move_from_usi("7g7f"))
-        );
+        const NativeActionApplication legal =
+            apply_player_action(start, PlayerAction::move_action(move_from_usi("7g7f")));
         assert(legal.result.status == ActionResultStatus::Accepted);
         assert(!legal.result.reason.has_value());
         assert(legal.next_position.has_value());
@@ -171,10 +150,8 @@ int main() {
         assert(legal.next_position->side_to_move() == Color::White);
         assert(start.to_sfen() == before);
 
-        const NativeActionApplication illegal = apply_player_action(
-            start,
-            PlayerAction::move_action(move_from_usi("7g7e"))
-        );
+        const NativeActionApplication illegal =
+            apply_player_action(start, PlayerAction::move_action(move_from_usi("7g7e")));
         assert(illegal.result.status == ActionResultStatus::Illegal);
         assert(illegal.result.reason == "illegal_move");
         assert(!illegal.next_position.has_value());
@@ -182,10 +159,7 @@ int main() {
         assert(start.to_sfen() == before);
         assert(start.side_to_move() == Color::Black);
 
-        const NativeActionApplication resigned = apply_player_action(
-            start,
-            PlayerAction::resign_action()
-        );
+        const NativeActionApplication resigned = apply_player_action(start, PlayerAction::resign_action());
         assert(resigned.result.status == ActionResultStatus::Accepted);
         assert(!resigned.next_position.has_value());
         assert(resigned.resigned);
@@ -197,20 +171,15 @@ int main() {
             ActionResultStatus::Accepted,
             std::nullopt,
         };
-        const ActionResult accepted_decoded =
-            deserialize_action_result(serialize_action_result(accepted));
-        assert(
-            accepted_decoded.status
-            == ActionResultStatus::Accepted
-        );
+        const ActionResult accepted_decoded = deserialize_action_result(serialize_action_result(accepted));
+        assert(accepted_decoded.status == ActionResultStatus::Accepted);
         assert(!accepted_decoded.reason.has_value());
 
         const ActionResult illegal{
             ActionResultStatus::Illegal,
             std::string("illegal_move"),
         };
-        const ActionResult illegal_decoded =
-            deserialize_action_result(serialize_action_result(illegal));
+        const ActionResult illegal_decoded = deserialize_action_result(serialize_action_result(illegal));
         assert(illegal_decoded.status == ActionResultStatus::Illegal);
         assert(illegal_decoded.reason == "illegal_move");
 
@@ -226,14 +195,8 @@ int main() {
     {
         PlayerClock invalid_clock;
         invalid_clock.black.main_ms = -1;
-        assert_invalid([&] {
-            (void)serialize_player_observation(
-                make_player_observation(
-                    Position::startpos(),
-                    invalid_clock
-                )
-            );
-        });
+        assert_invalid(
+            [&] { (void)serialize_player_observation(make_player_observation(Position::startpos(), invalid_clock)); });
 
         assert_invalid([] {
             (void)deserialize_player_observation(R"({

@@ -1,0 +1,5 @@
+# 宣言されていないリンク: lib/alias.txt はルート内を指すが、マニフェストに宣言されていないため UndeclaredFile とする
+dir lib
+manifest 3 @a lib/core.txt
+file 3 @a lib/core.txt
+symlink lib/alias.txt core.txt

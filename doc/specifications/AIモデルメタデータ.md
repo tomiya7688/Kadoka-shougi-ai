@@ -1,5 +1,9 @@
 # AIモデルメタデータ
 
+- 目的: 共通メタデータ `kadoka.ai_metadata.v1` の必須フィールドと規則を定めます。
+- 状態: 現行仕様（正本）です。
+- 最終確認日: 2026-12-05
+
 ## この文書の目的
 
 `kadoka.ai_metadata.v1` は、Kadoka Shougi AI、Kadoka Othello AI、Kadoka Tetris AIで共有するモデル・AIの横断メタデータ形式です。Model Hub、AI作成ツール、学習、ベンチマークが、ゲーム固有のモデル形式を読み解かずに識別情報や出典を扱えるようにします。
@@ -20,15 +24,15 @@
 }
 ```
 
-| 項目 | 意味 |
-| --- | --- |
-| `format` | `kadoka.ai_metadata.v1` 固定 |
-| `model_id` | 安定した機械可読ID |
-| `model_name` | 表示名 |
-| `model_version` | モデルまたはpackageの版 |
-| `architecture` | AI方式の大分類 |
-| `game` | `shogi`、`othello`、`tetris` のいずれか |
-| `license` | ライセンス文字列。技術モデルとキャラクター等の条件が異なる場合はobjectで分ける |
+| 項目              | 意味                                         |
+| --------------- | ------------------------------------------ |
+| `format`        | `kadoka.ai_metadata.v1` 固定                 |
+| `model_id`      | 安定した機械可読ID                                 |
+| `model_name`    | 表示名                                        |
+| `model_version` | モデルまたはpackageの版                            |
+| `architecture`  | AI方式の大分類                                   |
+| `game`          | `shogi`、`othello`、`tetris` のいずれか           |
+| `license`       | ライセンス文字列。技術モデルとキャラクター等の条件が異なる場合はobjectで分ける |
 
 ## 共通optional項目
 
@@ -50,11 +54,11 @@ metadataはモデルの識別、由来、要求環境、再現性、license、be
 
 ## 兄弟repoの対応表
 
-| Project | 仕様書 | 例・validator | game固有manifestとの関係 |
-| --- | --- | --- | --- |
-| Shougi | [`AI_MODEL_METADATA.md`](AI_MODEL_METADATA.md) | [`family_metadata.json`](../../models/examples/family_metadata.json)、[`validate_metadata.py`](../../tools/family_metadata/script/validate_metadata.py) | runtime/package manifestとは独立 |
-| Othello | [`family-model-metadata.md`](https://github.com/tomiya7688/Kadoka-othello-AI/blob/main/doc/family-model-metadata.md) | packageの`metadata.json`、共通validator | `manifest.json`からmetadataを参照。binary形式はゲーム固有 |
-| Tetris | [`AIモデルメタデータ.md`](https://github.com/tomiya7688/kadoka_tetris_ai/blob/main/docs/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | [`family_metadata.json`](https://github.com/tomiya7688/kadoka_tetris_ai/blob/main/models/examples/family_metadata.json)、共通validator | Python設定と将来のC++ runtime形式から独立 |
+| Project | 仕様書                                                                                                                                                            | 例・validator                                                                                                                                            | game固有manifestとの関係                          |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| Shougi  | [`AI_MODEL_METADATA.md`](AI_MODEL_METADATA.md)                                                                                                                 | [`family_metadata.json`](../../models/examples/family_metadata.json)、[`validate_metadata.py`](../../tools/family_metadata/script/validate_metadata.py) | runtime/package manifestとは独立                |
+| Othello | [`family-model-metadata.md`](https://github.com/tomiya7688/Kadoka-othello-AI/blob/main/doc/family-model-metadata.md)                                           | packageの`metadata.json`、共通validator                                                                                                                    | `manifest.json`からmetadataを参照。binary形式はゲーム固有 |
+| Tetris  | [`AIモデルメタデータ.md`](https://github.com/tomiya7688/kadoka_tetris_ai/blob/main/docs/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | [`family_metadata.json`](https://github.com/tomiya7688/kadoka_tetris_ai/blob/main/models/examples/family_metadata.json)、共通validator                    | Python設定と将来のC++ runtime形式から独立               |
 
 3 repoの仕様とvalidatorを照合し、必須項目、format identifier、対応game値が一致することを確認しています。Othello validatorは加えてbenchmark数値の有限性を検査します。
 
