@@ -640,4 +640,159 @@ double average_plan_duration(const std::vector<PlanSegment>& segments) {
     return total / static_cast<double>(segments.size());
 }
 
+namespace {
+
+/* {
+  "責務": {
+    "contains_feature": "事実の列に指定の名前が含まれるかを判定する"
+  },
+  "処理": [
+    "事実の列を先頭から比べる"
+  ],
+  "引数": {
+    "features": "成り立っている事実の列",
+    "name": "探す事実の名前"
+  },
+  "戻り値": {
+    "found": "含まれればtrue"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+bool contains_feature(const std::vector<std::string>& features, const std::string& name) {
+    return std::find(features.begin(), features.end(), name) != features.end();
+}
+
+/* {
+  "責務": {
+    "present_fraction": "列の事実のうち局面で成り立つものの割合を求める"
+  },
+  "処理": [
+    "列が空なら1を返す（条件が無いことを満たすとみなす）",
+    "成り立つ事実の数を列の長さで割る"
+  ],
+  "引数": {
+    "names": "判定する事実の名前の列",
+    "facts": "局面で成り立つ事実"
+  },
+  "戻り値": {
+    "fraction": "0以上1以下の割合"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+double present_fraction(const std::vector<std::string>& names, const PositionFacts& facts) {
+    if (names.empty())
+        return 1.0;
+    std::size_t present = 0;
+    for (const std::string& name : names) {
+        if (contains_feature(facts.features, name))
+            ++present;
+    }
+    return static_cast<double>(present) / static_cast<double>(names.size());
+}
+
+/* {
+  "責務": {
+    "validate_template": "戦略テンプレート1件の契約を検証する"
+  },
+  "処理": [
+    "計画の識別子が空でないかを確かめる",
+    "価値が0以上1以下の有限値かを確かめる",
+    "想定寿命が1以上かを確かめる"
+  ],
+  "引数": {
+    "plan_template": "検証するテンプレート"
+  },
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "契約に反する場合は invalid_argument を送出する"
+  ]
+} */
+void validate_template(const PlanTemplate& plan_template) {
+    if (plan_template.plan_id.empty())
+        throw std::invalid_argument("plan_id は空にできません");
+    require_unit(plan_template.value, "PlanTemplate.value");
+    if (plan_template.horizon_plies < 1)
+        throw std::invalid_argument("horizon_plies は1以上が必要です");
+}
+
+} // namespace
+
+std::vector<PlanCandidate> generate_plan_candidates(std::span<const PlanTemplate> templates, const PositionFacts& facts,
+                                                    double risk_weight) {
+    require_finite_nonnegative(risk_weight, "risk_weight");
+
+    for (std::size_t i = 0; i < templates.size(); ++i) {
+        validate_template(templates[i]);
+        for (std::size_t j = 0; j < i; ++j) {
+            if (templates[j].plan_id == templates[i].plan_id)
+                throw std::invalid_argument("plan_id が重複しています: " + templates[i].plan_id);
+        }
+    }
+
+    std::vector<PlanCandidate> candidates;
+    for (std::size_t i = 0; i < templates.size(); ++i) {
+        const PlanTemplate& plan_template = templates[i];
+
+        bool blocked = false;
+        for (const std::string& name : plan_template.blocking_features) {
+            if (contains_feature(facts.features, name)) {
+                blocked = true;
+                break;
+            }
+        }
+        if (blocked)
+            continue;
+
+        const double feasibility = present_fraction(plan_template.required_features, facts);
+        if (feasibility <= 0.0)
+            continue;
+
+        // 危険の事実が無いテンプレートは危険度0とする（present_fraction は空の列に1を返すため別扱い）
+        const double risk =
+            plan_template.risk_features.empty() ? 0.0 : present_fraction(plan_template.risk_features, facts);
+
+        PlanCandidate candidate;
+        candidate.template_index = i;
+        candidate.plan_id = plan_template.plan_id;
+        candidate.feasibility = feasibility;
+        candidate.value = plan_template.value;
+        candidate.risk = risk;
+        candidate.score = feasibility * plan_template.value - risk_weight * risk;
+        candidate.horizon_plies = plan_template.horizon_plies;
+        candidates.push_back(candidate);
+    }
+
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const PlanCandidate& lhs, const PlanCandidate& rhs) { return lhs.score > rhs.score; });
+    return candidates;
+}
+
+PlanState start_plan_state(const PlanTemplate& plan_template, const PlanCandidate& candidate, std::int32_t start_ply) {
+    if (candidate.plan_id != plan_template.plan_id)
+        throw std::invalid_argument("候補の plan_id がテンプレートと一致しません");
+
+    PlanState plan;
+    plan.plan_id = plan_template.plan_id;
+    plan.objective = plan_template.objective;
+    plan.target_region = plan_template.target_region;
+    plan.subgoals.reserve(plan_template.subgoal_ids.size());
+    for (const std::string& subgoal_id : plan_template.subgoal_ids) {
+        Subgoal subgoal;
+        subgoal.id = subgoal_id;
+        plan.subgoals.push_back(subgoal);
+    }
+    plan.start_ply = start_ply;
+    plan.progress = 0.0;
+    plan.confidence = candidate.feasibility;
+    plan.commitment = kReferenceInitialCommitment;
+    plan.evidence_for = 0.0;
+    plan.evidence_against = 0.0;
+    plan.revision_count = 0;
+    validate_plan(plan);
+    return plan;
+}
+
 } // namespace kadoka::plan_consistency

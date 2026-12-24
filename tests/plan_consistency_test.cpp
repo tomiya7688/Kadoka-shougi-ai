@@ -510,6 +510,133 @@ void test_segmentation() {
     require(throws_invalid([&] { static_cast<void>(segment_by_plan({"a", ""})); }), "空の識別子を受理した");
 }
 
+/* {
+  "責務": {
+    "test_plan_generator": "局面の事実と戦略テンプレートから計画の候補を作る純粋な部分（PlanGenerator）を検証する"
+  },
+  "処理": [
+    "阻害の事実が成り立つテンプレートと、必要な事実が欠けるテンプレートが除かれることを確かめる",
+    "実現度の割合、危険度、スコアの式、降順と同点の順を確かめる",
+    "候補が無い時は空を返すことを確かめる",
+    "契約違反（識別子の重複・空、価値の範囲外、負の危険の重み）を拒否することを確かめる",
+    "採用した候補から、検証を通る計画の状態を作ることを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる場合は runtime_error を送出する"
+  ]
+} */
+void test_plan_generator() {
+    PlanTemplate rook_attack;
+    rook_attack.plan_id = "rook_file";
+    rook_attack.objective = "飛車を筋に通す";
+    rook_attack.target_region = "右辺";
+    rook_attack.subgoal_ids = {"open_file", "advance_rook"};
+    rook_attack.required_features = {"file_open"};
+    rook_attack.risk_features = {"king_exposed"};
+    rook_attack.value = 0.8;
+    rook_attack.horizon_plies = 10;
+
+    PlanTemplate half_break;
+    half_break.plan_id = "half_break";
+    half_break.objective = "歩で突破する";
+    half_break.target_region = "右辺";
+    half_break.required_features = {"pawn_ready", "file_open"};
+    half_break.value = 0.6;
+    half_break.horizon_plies = 5;
+
+    PlanTemplate blocked;
+    blocked.plan_id = "blocked";
+    blocked.objective = "角を封じる";
+    blocked.required_features = {};
+    blocked.blocking_features = {"file_open"};
+    blocked.value = 0.9;
+    blocked.horizon_plies = 5;
+
+    PlanTemplate quiet;
+    quiet.plan_id = "quiet";
+    quiet.objective = "陣形を整える";
+    quiet.subgoal_ids = {"castle"};
+    quiet.value = 0.4;
+    quiet.horizon_plies = 20;
+
+    const std::vector<PlanTemplate> templates = {rook_attack, half_break, blocked, quiet};
+
+    // 事実: file_open と king_exposed が成り立つ。pawn_ready は成り立たない
+    // blocked は file_open で除外される。half_break は必要な2件のうち1件だけ成り立つため実現度0.5
+    // 候補のスコア: quiet = 1 * 0.4 = 0.4、rook_file = 1 * 0.8 - 0.5 * 1 = 0.3、half_break = 0.5 * 0.5 = 0.25
+    const PositionFacts facts{{"file_open", "king_exposed"}};
+    const std::vector<PlanCandidate> candidates = generate_plan_candidates(templates, facts, 0.5);
+    require(candidates.size() == 3, "実行可能な候補の数が想定と異なる");
+    require(candidates[0].plan_id == "quiet" && near(candidates[0].score, 0.4), "スコアの高い候補が先頭でない");
+    require(candidates[1].plan_id == "rook_file" && near(candidates[1].score, 0.3), "2番目の候補が想定と異なる");
+    require(near(candidates[1].feasibility, 1.0), "実現度が想定と異なる");
+    require(near(candidates[1].risk, 1.0), "危険度が想定と異なる");
+    require(candidates[1].template_index == 0 && candidates[1].horizon_plies == 10, "添字や想定寿命が想定と異なる");
+    require(candidates[2].plan_id == "half_break" && near(candidates[2].feasibility, 0.5),
+            "部分的な実現度が想定と異なる");
+    require(near(candidates[0].risk, 0.0), "危険の事実が無い候補の危険度が0にならない");
+
+    // 必要な事実が1つも成り立たない候補は除かれる
+    PlanTemplate needs_pawn;
+    needs_pawn.plan_id = "needs_pawn";
+    needs_pawn.objective = "歩を進める";
+    needs_pawn.required_features = {"pawn_ready"};
+    needs_pawn.value = 0.7;
+    needs_pawn.horizon_plies = 5;
+    const std::vector<PlanTemplate> needs = {needs_pawn};
+    require(generate_plan_candidates(needs, PositionFacts{{"file_open"}}, 0.5).empty(), "実現度0の候補が除かれない");
+    const std::vector<PlanCandidate> with_pawn = generate_plan_candidates(
+        std::vector<PlanTemplate>{half_break}, PositionFacts{{"file_open", "pawn_ready"}}, 0.5);
+    require(with_pawn.size() == 1 && near(with_pawn[0].feasibility, 1.0),
+            "必要な事実が揃った候補の実現度が想定と異なる");
+
+    // 同点は添字の小さい方を先にする
+    PlanTemplate tie_a = quiet;
+    tie_a.plan_id = "tie_a";
+    PlanTemplate tie_b = quiet;
+    tie_b.plan_id = "tie_b";
+    const std::vector<PlanTemplate> ties = {tie_a, tie_b};
+    const std::vector<PlanCandidate> tied = generate_plan_candidates(ties, PositionFacts{}, 0.5);
+    require(tied.size() == 2 && tied[0].plan_id == "tie_a" && tied[1].plan_id == "tie_b",
+            "同点の候補の順序が決定的でない");
+
+    // 候補が無ければ空
+    require(generate_plan_candidates(std::vector<PlanTemplate>{}, facts, 0.5).empty(),
+            "テンプレートが無い時に空にならない");
+
+    // 契約違反は拒否する
+    require(throws_invalid([&] {
+                static_cast<void>(generate_plan_candidates(std::vector<PlanTemplate>{quiet, quiet}, facts, 0.5));
+            }),
+            "識別子の重複を受理した");
+    PlanTemplate empty_id = quiet;
+    empty_id.plan_id = "";
+    require(throws_invalid(
+                [&] { static_cast<void>(generate_plan_candidates(std::vector<PlanTemplate>{empty_id}, facts, 0.5)); }),
+            "空の識別子を受理した");
+    PlanTemplate over_value = quiet;
+    over_value.value = 1.5;
+    require(throws_invalid([&] {
+                static_cast<void>(generate_plan_candidates(std::vector<PlanTemplate>{over_value}, facts, 0.5));
+            }),
+            "価値の範囲外を受理した");
+    require(throws_invalid([&] { static_cast<void>(generate_plan_candidates(templates, facts, -0.1)); }),
+            "負の危険の重みを受理した");
+
+    // 採用した候補から計画の状態を作る
+    const PlanState plan = start_plan_state(rook_attack, candidates[1], 12);
+    require(plan.plan_id == "rook_file" && plan.start_ply == 12, "計画の状態の識別子や手数が想定と異なる");
+    require(plan.subgoals.size() == 2 && plan.subgoals[0].id == "open_file" && !plan.subgoals[0].achieved,
+            "中間目標が想定と異なる");
+    require(near(plan.commitment, kReferenceInitialCommitment) && near(plan.confidence, 1.0),
+            "Commitment や確信度が想定と異なる");
+    require(throws_invalid([&] { static_cast<void>(start_plan_state(half_break, candidates[1], 0)); }),
+            "識別子の違う候補を受理した");
+}
+
 } // namespace
 
 int main() {
@@ -524,6 +651,7 @@ int main() {
         test_hierarchy();
         test_emergency();
         test_segmentation();
+        test_plan_generator();
     } catch (const std::exception& error) {
         std::cerr << "plan_consistency_test failed: " << error.what() << '\n';
         return 1;

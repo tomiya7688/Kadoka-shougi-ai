@@ -700,4 +700,133 @@ struct PlanSegment {
 } */
 [[nodiscard]] double average_plan_duration(const std::vector<PlanSegment>& segments);
 
+/* {
+  "責務": {
+    "kReferenceRiskWeight": "PlanGenerator の候補スコアで危険の成分に掛ける重みの初期値（Issue #375。候補の価値の尺度 0〜1 に合わせた値）"
+  },
+  "補足": [
+    "仮の値 #375: 桁の指定が Issue #375 本文に無いため、価値（0〜1）と同じ桁の 0.5 とした。調整は対局評価（後続）で行う"
+  ]
+} */
+inline constexpr double kReferenceRiskWeight = 0.5; // 仮の値 #375
+
+/* {
+  "責務": {
+    "PlanTemplate": "局面から計画の候補を作るための戦略テンプレート1件（PlanGenerator の入力）。内容は呼び出し側が定める（Core（#217）未接続のため、盤面には依存しない）"
+  },
+  "フィールド": {
+    "plan_id": "計画の識別子（空文字は不可。テンプレート間で重複不可）",
+    "objective": "計画の目的（例: 右辺から突破する）",
+    "target_region": "対象の領域（例: 右辺）",
+    "subgoal_ids": "中間目標の識別子の列（順序は手段の順）",
+    "required_features": "計画の成立に必要な事実の列。割合を実現度とする",
+    "blocking_features": "1つでも成り立つと計画を採れない事実の列（実現度0）",
+    "risk_features": "計画に伴う危険の事実の列。成り立つ割合を危険度とする",
+    "value": "計画の見込みの価値（0以上1以下）",
+    "horizon_plies": "想定寿命（手数。1以上）"
+  }
+} */
+struct PlanTemplate {
+    std::string plan_id;
+    std::string objective;
+    std::string target_region;
+    std::vector<std::string> subgoal_ids;
+    std::vector<std::string> required_features;
+    std::vector<std::string> blocking_features;
+    std::vector<std::string> risk_features;
+    double value = 0.0;
+    std::int32_t horizon_plies = 1;
+};
+
+/* {
+  "責務": {
+    "PositionFacts": "呼び出し側が局面から求めた事実（名前の集合）。盤面の解釈は呼び出し側の責務"
+  },
+  "フィールド": {
+    "features": "成り立っている事実の名前の列"
+  }
+} */
+struct PositionFacts {
+    std::vector<std::string> features;
+};
+
+/* {
+  "責務": {
+    "PlanCandidate": "局面から生成した計画の候補1件とそのスコア内訳"
+  },
+  "フィールド": {
+    "template_index": "元の PlanTemplate の添字",
+    "plan_id": "計画の識別子",
+    "feasibility": "実現度（必要な事実の割合。0より大きく1以下）",
+    "value": "テンプレートの価値（0以上1以下）",
+    "risk": "危険度（危険の事実の割合。0以上1以下）",
+    "score": "候補のスコア = 実現度 * 価値 - 危険の重み * 危険度",
+    "horizon_plies": "想定寿命（手数）"
+  }
+} */
+struct PlanCandidate {
+    std::size_t template_index = 0;
+    std::string plan_id;
+    double feasibility = 0.0;
+    double value = 0.0;
+    double risk = 0.0;
+    double score = 0.0;
+    std::int32_t horizon_plies = 1;
+};
+
+/* {
+  "責務": {
+    "generate_plan_candidates": "局面の事実と戦略テンプレートから、実行可能な計画の候補をスコアの高い順に作る（PlanGenerator の純粋な部分）"
+  },
+  "処理": [
+    "テンプレートの契約（識別子の空・重複、価値と想定寿命の範囲）を検証する",
+    "阻害の事実が1つでも成り立つテンプレートを除く",
+    "必要な事実の割合を実現度とし、0のテンプレートを除く",
+    "危険の事実の割合を危険度として、score = 実現度 * 価値 - 危険の重み * 危険度を求める",
+    "スコアの降順に並べる。同点は添字の小さい方を先にする（決定的）"
+  ],
+  "引数": {
+    "templates": "戦略テンプレートの列",
+    "facts": "局面から求めた事実",
+    "risk_weight": "危険の重み（0以上の有限値）"
+  },
+  "戻り値": {
+    "candidates": "候補の列（スコアの降順）。実行可能な候補が無ければ空"
+  },
+  "副作用": [],
+  "エラー": [
+    "識別子の空・重複、価値や想定寿命や危険の重みの範囲外は invalid_argument を送出する"
+  ],
+  "補足": [
+    "局面からの事実の作成（盤面の解釈）は Core（#217）に依存するため、本関数は事実の集合だけを扱う"
+  ]
+} */
+[[nodiscard]] std::vector<PlanCandidate> generate_plan_candidates(std::span<const PlanTemplate> templates,
+                                                                  const PositionFacts& facts, double risk_weight);
+
+/* {
+  "責務": {
+    "start_plan_state": "採用された候補から、実際に指した手で進める計画の状態（PlanState）を作る"
+  },
+  "処理": [
+    "テンプレートの中間目標の識別子から、未達の中間目標の列を作る",
+    "確信度を候補の実現度とし、Commitment は初期値、進捗は0とする",
+    "作った状態を validate_plan で検証する"
+  ],
+  "引数": {
+    "plan_template": "候補の元になった戦略テンプレート",
+    "candidate": "採用された候補（plan_id が一致すること）",
+    "start_ply": "計画を採用した手数（0以上）"
+  },
+  "戻り値": {
+    "plan": "作成した計画の状態"
+  },
+  "副作用": [],
+  "エラー": [
+    "候補の識別子と一致しない、または契約に反する場合は invalid_argument を送出する"
+  ]
+} */
+[[nodiscard]] PlanState start_plan_state(const PlanTemplate& plan_template, const PlanCandidate& candidate,
+                                         std::int32_t start_ply);
+
 } // namespace kadoka::plan_consistency
