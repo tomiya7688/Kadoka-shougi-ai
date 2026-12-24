@@ -417,8 +417,8 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
-# { 責務: [kadoka_shogi_human_policy: Shougi man の棋力帯割り当て・合法手上の方策指標・温度付き着手選択・プレイヤー単位の漏洩検査を提供する（Issue #361）], 依存: [kadoka_shogi_move_selector] [kadoka_dataset_splitter] }
-add_library(kadoka_shogi_human_policy tools/human_policy/src/human_policy.cpp)
+# { 責務: [kadoka_shogi_human_policy: Shougi man の棋力帯割り当て・合法手上の方策指標・温度付き着手選択・プレイヤー単位の漏洩検査・人間棋譜の判定・Gentle Fetcher の待機判定を提供する（Issue #361）], 依存: [kadoka_shogi_move_selector] [kadoka_dataset_splitter] }
+add_library(kadoka_shogi_human_policy tools/human_policy/src/human_policy.cpp tools/human_policy/src/human_game.cpp tools/human_policy/src/gentle_fetch.cpp)
 
 target_include_directories(kadoka_shogi_human_policy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/human_policy/include)
 

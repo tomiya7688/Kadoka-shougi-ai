@@ -1,3 +1,5 @@
+#include "kadoka/human_policy/gentle_fetch.hpp"
+#include "kadoka/human_policy/human_game.hpp"
 #include "kadoka/human_policy/human_policy.hpp"
 
 #include <cmath>
@@ -14,6 +16,13 @@ namespace {
 
 using kadoka::dataset::SplitName;
 using kadoka::human_policy::assign_mover_level;
+using kadoka::human_policy::decide_next_fetch;
+using kadoka::human_policy::FetchAction;
+using kadoka::human_policy::FetchPolicy;
+using kadoka::human_policy::GameOrigin;
+using kadoka::human_policy::GameResult;
+using kadoka::human_policy::HumanGame;
+using kadoka::human_policy::is_human_vs_human;
 using kadoka::human_policy::assign_strength_level;
 using kadoka::human_policy::compute_policy_metrics;
 using kadoka::human_policy::PlayerSplitEntry;
@@ -221,6 +230,96 @@ void test_player_isolation() {
                                         "empty player key must throw");
 }
 
+// {
+//   責務: [test_human_game_filter: 人間同士の棋譜だけを教師に使えるかの判定を検証する],
+//   処理: [1: 人間同士・確認済み・指し手ありの棋譜が通ることを確かめる] [2: 由来・確認・指し手の欠けた棋譜が落ちることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [条件が違えばruntime_error]
+// }
+void test_human_game_filter() {
+    HumanGame game;
+    game.origin = GameOrigin::human_vs_human;
+    game.human_verified = true;
+    game.moves = {"7g7f", "3c3d"};
+    game.result = GameResult::sente_win;
+    require(is_human_vs_human(game), "verified human game with moves must be usable");
+
+    HumanGame self_play = game;
+    self_play.origin = GameOrigin::self_play;
+    require(!is_human_vs_human(self_play), "self-play record must not be a teacher");
+
+    HumanGame engine = game;
+    engine.origin = GameOrigin::engine_game;
+    require(!is_human_vs_human(engine), "engine game must not be a teacher");
+
+    HumanGame ai_record = game;
+    ai_record.origin = GameOrigin::ai_record;
+    require(!is_human_vs_human(ai_record), "AI record must not be a teacher");
+
+    HumanGame unknown = game;
+    unknown.origin = GameOrigin::unknown;
+    require(!is_human_vs_human(unknown), "unknown origin must not be a teacher");
+
+    HumanGame unverified = game;
+    unverified.human_verified = false;
+    require(!is_human_vs_human(unverified), "unverified game must not be a teacher");
+
+    HumanGame empty_moves = game;
+    empty_moves.moves.clear();
+    require(!is_human_vs_human(empty_moves), "game without moves must not be a teacher");
+}
+
+// {
+//   責務: [test_gentle_fetch: Gentle Fetcher の待機と再試行の判定を検証する],
+//   処理: [1: 成功・バックオフ・Retry-After・上限・停止の判定を確かめる] [2: 不正な入力が拒否されることを確かめる],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [条件が違えばruntime_errorまたは例外型の不一致]
+// }
+void test_gentle_fetch() {
+    const FetchPolicy policy{1.0, 2.0, 60.0, 0.5, 3};
+
+    const auto ok = decide_next_fetch(policy, 200, std::nullopt, 0, 0.0, false);
+    require(ok.action == FetchAction::proceed && ok.wait_seconds == 1.0, "2xx must proceed after base interval");
+    const auto jittered = decide_next_fetch(policy, 200, std::nullopt, 0, 0.5, false);
+    require(jittered.wait_seconds == 1.25, "jitter must add ratio times unit to the interval");
+
+    const auto first_429 = decide_next_fetch(policy, 429, std::nullopt, 0, 0.0, false);
+    require(first_429.action == FetchAction::retry && first_429.wait_seconds == 2.0, "first backoff must be base");
+    const auto second_503 = decide_next_fetch(policy, 503, std::nullopt, 1, 0.0, false);
+    require(second_503.action == FetchAction::retry && second_503.wait_seconds == 4.0, "backoff must double");
+    const auto exhausted = decide_next_fetch(policy, 503, std::nullopt, 2, 0.0, false);
+    require(exhausted.action == FetchAction::stop, "attempts at the limit must stop");
+
+    const auto honored = decide_next_fetch(policy, 429, 10.0, 1, 0.0, false);
+    require(honored.wait_seconds == 10.0, "Retry-After longer than backoff must be honored");
+    const auto short_hint = decide_next_fetch(policy, 429, 1.0, 1, 0.0, false);
+    require(short_hint.wait_seconds == 4.0, "short Retry-After must not shorten the backoff");
+
+    const FetchPolicy long_run{1.0, 2.0, 60.0, 0.0, 100};
+    const auto capped = decide_next_fetch(long_run, 500, std::nullopt, 10, 0.0, false);
+    require(capped.action == FetchAction::retry && capped.wait_seconds == 60.0, "backoff must respect the maximum");
+
+    const auto killed = decide_next_fetch(policy, 200, std::nullopt, 0, 0.0, true);
+    require(killed.action == FetchAction::stop, "kill switch must stop even on success");
+    const auto forbidden = decide_next_fetch(policy, 403, std::nullopt, 0, 0.0, false);
+    require(forbidden.action == FetchAction::stop, "policy-change statuses must stop");
+    const auto not_found = decide_next_fetch(policy, 404, std::nullopt, 0, 0.0, false);
+    require(not_found.action == FetchAction::stop, "404 must stop");
+
+    expect_throw<std::invalid_argument>([&policy] { decide_next_fetch(policy, 200, std::nullopt, 0, 1.0, false); },
+                                        "jitter_unit at 1 must be rejected");
+    expect_throw<std::invalid_argument>([&policy] { decide_next_fetch(policy, 429, -1.0, 0, 0.0, false); },
+                                        "negative Retry-After must be rejected");
+    const FetchPolicy bad_jitter{1.0, 2.0, 60.0, 2.0, 3};
+    expect_throw<std::invalid_argument>([&bad_jitter] { decide_next_fetch(bad_jitter, 200, std::nullopt, 0, 0.0, false); },
+                                        "jitter_ratio above 1 must be rejected");
+    const FetchPolicy bad_max{1.0, 2.0, 1.0, 0.0, 3};
+    expect_throw<std::invalid_argument>([&bad_max] { decide_next_fetch(bad_max, 200, std::nullopt, 0, 0.0, false); },
+                                        "backoff maximum below base must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -230,6 +329,8 @@ int main() {
         test_policy_metrics();
         test_temperature_selector();
         test_player_isolation();
+        test_human_game_filter();
+        test_gentle_fetch();
     } catch (const std::exception& error) {
         std::cerr << "human_policy_test failed: " << error.what() << '\n';
         return 1;

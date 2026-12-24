@@ -2,12 +2,12 @@
 
 - 目的: 棋力帯別の人間棋譜から「人間が打ちやすい手」を学ぶ Shougi man Lv1〜Lv4 の、依存なしに作れる純粋部分（棋力帯の割り当て、合法手上の方策指標、温度付き着手選択、プレイヤー単位の漏洩検査）を定めます。
 - 状態: v1 実装中（純粋部分の第1単位。探索・学習・Core・対局評価への接続は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連: [Issue #361](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/361)、[シーソー v1](SEESAW_V1.md)、[鳴 v1](MEI_PROMOTION_V1.md)
 
 ## 要約
 
-Shougi man は、棋力帯ごとに人間同士の棋譜だけを分け、その帯の人が実際に指した手を教師として Policy を学習する AI です。この文書は、学習や取得に依存せずに作れる部分を定めます。具体的には、Rating から棋力帯の添字を決める規則、人間の手が方策の何位だったかを測る指標、温度付きの着手選択、同じプレイヤーが訓練と検証に混ざらないことを確かめる検査です。
+Shougi man は、棋力帯ごとに人間同士の棋譜だけを分け、その帯の人が実際に指した手を教師として Policy を学習する AI です。この文書は、学習や取得に依存せずに作れる部分を定めます。具体的には、Rating から棋力帯の添字を決める規則、人間の手が方策の何位だったかを測る指標、温度付きの着手選択、同じプレイヤーが訓練と検証に混ざらないことを確かめる検査です。加えて、人間同士の棋譜だけを教師に使う判定（human-vs-human filter）と、Gentle Fetcher の待機・再試行の判定を定めます。
 
 純粋部分は `tools/human_policy`（標準ライブラリと既存の `move_selector` と `dataset_splitter` だけに依存）にあります。棋譜の取得、Lv別データセットの生成、Policy の学習、Core の合法手との接続、対局評価は後続単位です。
 
@@ -23,7 +23,10 @@ Shougi man は、棋力帯ごとに人間同士の棋譜だけを分け、その
 | ----------------------------------------------------------------- | ---------------------------- | ---------------------------------- |
 | `tools/human_policy/include/kadoka/human_policy/human_policy.hpp` | 棋力帯・方策指標・温度選択・漏洩検査の公開宣言      | `move_selector`、`dataset_splitter` |
 | `tools/human_policy/src/human_policy.cpp`                         | 上の宣言の実装                      | 標準ライブラリ                            |
-| `tests/human_policy_test.cpp`                                     | 境界・順位・同点・確率0・seed再現性・漏洩検出の検証 | `kadoka_shogi_human_policy`        |
+| `tools/human_policy/include/kadoka/human_policy/human_game.hpp`   | 棋譜のデータ型・由来・human-vs-human 判定 | 標準ライブラリ                            |
+| `tools/human_policy/include/kadoka/human_policy/gentle_fetch.hpp` | Gentle Fetcher の待機・再試行の判定（通信なし） | 標準ライブラリ                            |
+| `tools/human_policy/src/human_game.cpp`, `tools/human_policy/src/gentle_fetch.cpp` | 上の2つの実装                      | 標準ライブラリ                            |
+| `tests/human_policy_test.cpp`                                     | 境界・順位・同点・確率0・seed再現性・漏洩検出・human-vs-human 判定・待機判定の検証 | `kadoka_shogi_human_policy`        |
 
 CMake の登録は `kadoka_shogi_human_policy`（ライブラリ）と `kadoka_human_policy_test`（テスト）です。
 
@@ -60,22 +63,38 @@ CMake の登録は `kadoka_shogi_human_policy`（ライブラリ）と `kadoka_h
 - 入力は `PlayerSplitEntry`（プレイヤーのハッシュ値と分割）です。生のプレイヤー ID は学習 dataset に残さない方針なので、ハッシュ値だけを渡します。
 - 空のキーは拒否し、同じプレイヤーが別の分割に現れたら runtime_error にします。
 
+## 人間同士の棋譜の判定
+
+- `HumanGame` は Issue #361 の Dataset schema に沿った1局のレコードです。プレイヤーの生 ID は持たず、対局 ID はハッシュ値だけを持ちます。棋力は先手・後手ごとに `std::optional<double>` で持ち、不明な値を推測で埋めません。
+- 由来は `GameOrigin`（human_vs_human・self_play・engine_game・ai_record・unknown）で表します。
+- `is_human_vs_human` は、由来が human_vs_human で、取得元で人間同士と確認でき（human_verified）、指し手が1手以上ある棋譜だけを true にします。自己対局・エンジン対局・AI 棋譜は教師に入りません。由来が不明な棋譜も安全側で除外します。
+- 取得元の棋譜形式（bot 判定の項目）は未確定なので、human_verified の具体的な判定は取得器の実装側で行います。
+
+## Gentle Fetcher の待機判定
+
+- `decide_next_fetch` は、HTTP 応答・試行番号・Retry-After・キルスイッチから、次の動作（proceed・retry・stop）と待機秒数を返します。通信とスリープは行いません。
+- 2xx は基本間隔に jitter を加えた秒数を待って次へ進みます。
+- 429 と 5xx は、試行回数に余裕がある時だけ retry にします。待機は指数バックオフを上限（backoff_max）で抑えたものに jitter を加え、Retry-After があればそれ以上にします。試行回数の上限に達したら stop です。
+- 401・403・404 などは取得元の方針が変わった可能性があるため stop にします。キルスイッチが入っていれば状態によらず stop です。
+- `FetchPolicy` の数値は既定値を持ちません。利用条件と負荷方針が決まるまで、取得器を呼ぶ側が明示的に与えます。jitter は乱数を使わず、呼び出し側が [0, 1) の値として与えます（再現性のため）。
+- 並列数は1固定の方針で、この判定は扱いません。
+
 ## 未実装（依存つき）
 
 | 項目                                    | 状態        | 依存                                                            |
 | ------------------------------------- | --------- | ------------------------------------------------------------- |
-| 人間棋譜の取得（gentle fetcher、resume、キルスイッチ） | 未実装       | データ源の確定と利用条件の確認（Issue #361 完了条件「human game source確定」「利用条件確認」） |
-| human-vs-human の抽出（AI・bot 除外）         | 未実装       | 取得元の棋譜形式（bot 判定の項目）の確定                                        |
+| 人間棋譜の取得（通信、resume、cursor、local cache、重複排除） | 判定部分のみ実装 | データ源の確定と利用条件の確認（Issue #361 完了条件「human game source確定」「利用条件確認」） |
+| human-vs-human の抽出（取得元の bot 判定）    | 判定関数のみ実装 | 取得元の棋譜形式（bot 判定の項目）の確定                                        |
 | Rating 分布の調査と Lv1〜Lv4 境界の決定           | 未実装       | 取得後の Rating 分布                                                |
 | Lv別データセットの生成                          | 未実装       | 上の3項目                                                         |
 | Lv別 Human Policy の学習                  | 未実装       | 学習基盤とデータセット                                                   |
 | 合法手の列挙と人間の手の添字への対応付け                  | 未実装       | Core（合法手生成、#217）                                              |
 | held-out 評価の実行（帯別の Top-1 など）          | 指標の関数のみ実装 | 同一条件の held-out データ、対局評価への接続                                   |
-| 自己評価との学習境界の実装                         | 未実装       | 対局評価と学習サイクル                                                   |
+| 自己評価との学習境界の実装                         | 由来による除外のみ実装 | 対局評価と学習サイクル                                                   |
 | #323 の表示（League GUI）                  | 未実装       | #323                                                          |
 | Pure / Reference への登録                 | 未実装       | Registry（participant registry）と着手選択の接続                        |
 
 ## 検証
 
-- `ctest -R kadoka_human_policy_test` で、境界の割り当て（境界値・欠損・不正な境界）、着手者の棋力の使い分け、順位・同点・確率0・不正入力、温度選択の seed 再現性と低温での argmax、プレイヤー単位の漏洩検出を確かめます。
+- `ctest -R kadoka_human_policy_test` で、境界の割り当て（境界値・欠損・不正な境界）、着手者の棋力の使い分け、順位・同点・確率0・不正入力、温度選択の seed 再現性と低温での argmax、プレイヤー単位の漏洩検出、human-vs-human の判定、待機判定（成功・バックオフ・Retry-After・上限・停止・不正入力）を確かめます。
 - 完了時は `python3 tools/check_json_comments.py origin/main HEAD` と `python3 tools/check_shortcuts.py --base origin/main --head HEAD` を通します。
