@@ -526,6 +526,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_melancholy_hypothesis_test: 仮説スキーマ・容量・改訂系譜・反証予算・信念の相関減衰・決定合成を検証する], 依存: [kadoka_shogi_melancholy_hypothesis] }
+  add_executable(kadoka_melancholy_hypothesis_test tests/melancholy_hypothesis_test.cpp)
+  target_link_libraries(kadoka_melancholy_hypothesis_test PRIVATE kadoka_shogi_melancholy_hypothesis)
+  add_test(NAME kadoka_melancholy_hypothesis_test COMMAND kadoka_melancholy_hypothesis_test)
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -592,6 +597,13 @@ add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search
 target_include_directories(kadoka_shogi_pure_tabu_search
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tabu_search/include)
 target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_melancholy_hypothesis: どこか物憂げな少女（#418）の仮説スキーマ・証拠台帳・反証予算・決定合成を盤面に依存しない純粋ロジックとして提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_melancholy_hypothesis tools/melancholy_hypothesis/src/hypothesis.cpp
+                                               tools/melancholy_hypothesis/src/evidence.cpp
+                                               tools/melancholy_hypothesis/src/decision.cpp)
+target_include_directories(kadoka_shogi_melancholy_hypothesis
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/melancholy_hypothesis/include)
 
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
