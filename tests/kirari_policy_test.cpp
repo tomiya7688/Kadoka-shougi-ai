@@ -2,6 +2,7 @@
 #include "kadoka/kirari_policy/kirari_participant.hpp"
 #include "kadoka/kirari_policy/kirari_policy.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 #include "kadoka/runtime/headless_match.hpp"
 #include "kadoka/terminal.hpp"
 
@@ -359,6 +360,31 @@ int main() {
             duplicate_rejected = true;
         }
         assert(duplicate_rejected);
+    }
+
+    // 千日手になる手は除外する（Core の千日手判定を使う。仮の既定、Issue #469）
+    {
+        KirariPolicyEngine engine(KirariPolicyConfig{});
+        // 玉だけの局面で、5i5h 5a5b 5h5i 5b5a を 2 周してから 5i5h 5a5b 5h5i と進めた 11 手の局面を作る
+        const std::uint8_t steps[4][4] = {{5, 9, 5, 8}, {5, 1, 5, 2}, {5, 8, 5, 9}, {5, 2, 5, 1}};
+        std::vector<Position> chain{Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1")};
+        for (std::size_t ply = 0; ply < 11U; ++ply) {
+            const auto& step = steps[ply % 4U];
+            chain.push_back(chain.back().after_move(find_step(chain.back(), step[0], step[1], step[2], step[3])));
+        }
+        const Position current = chain.back();
+        // 後手の 5b5a で開始局面が 4 回目に現れ、Core の判定は引き分けになる
+        const Move repeat = find_step(current, 5, 2, 5, 1);
+        std::vector<Position> with_repeat = chain;
+        with_repeat.push_back(current.after_move(repeat));
+        assert(adjudicate_repetition(with_repeat).status != RepetitionStatus::None);
+
+        const SearchRequest request{current, SearchLimits{}, SearchHistoryView{chain}};
+        const SearchResult result = engine.search(request);
+        assert(contains_move(generate_legal_moves(current), result.best_move));
+        assert(!same_move(result.best_move, repeat));
+        assert(result.info.find("repetition_excluded=1") != std::string::npos);
+        assert(result.info.find("repetition=all_excluded") == std::string::npos);
     }
 
     // 固定条件の対局を 1 局行い、両者とも不正手を出さないことを確かめる（学習前の方策の合法性）

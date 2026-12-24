@@ -1,6 +1,7 @@
 #include "kadoka/kirari_policy/kirari_policy.hpp"
 
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
 
 #include <algorithm>
@@ -304,6 +305,38 @@ std::size_t sample_top_k(const std::vector<std::size_t>& order, const std::vecto
 */
 bool is_flow_changed(const Transition& transition) {
     return transition.present && (transition.capture || transition.promote);
+}
+
+/*
+{
+  "責務": { "repetition_excluded_moves": "各合法手を指した後の局面を Core の千日手判定にかけ、判定が None 以外の手に除外の印を付ける（Issue #469）" },
+  "処理": [
+    "履歴の末尾に着手後の局面を足した列で adjudicate_repetition を呼ぶ",
+    "判定が None 以外（同形反復の引き分けや連続王手の反則）なら除外する",
+    "履歴の列は 1 本の vector を使い回し、手ごとに末尾を取り除く"
+  ],
+  "引数": {
+    "position": "探索対象の局面",
+    "history": "局面履歴。末尾は position",
+    "moves": "Core が列挙した合法手"
+  },
+  "戻り値": { "excluded": "合法手ごとに、除外するなら true" },
+  "補足": [
+    "全ての手が除外される場合の扱いは呼び出し側が決める（仮の既定は全手から選ぶ。#469）",
+    "履歴は呼び出し側が渡した窓をそのまま使う。窓より前の反復は判定できない（#469）"
+  ]
+}
+*/
+std::vector<bool> repetition_excluded_moves(const Position& position, std::span<const Position> history,
+                                            const std::vector<Move>& moves) {
+    std::vector<bool> excluded(moves.size(), false);
+    std::vector<Position> extended(history.begin(), history.end());
+    for (std::size_t i = 0; i < moves.size(); ++i) {
+        extended.push_back(position.after_move(moves[i]));
+        excluded[i] = adjudicate_repetition(extended).status != RepetitionStatus::None;
+        extended.pop_back();
+    }
+    return excluded;
 }
 
 } // namespace
@@ -638,7 +671,7 @@ const KirariPolicyConfig& KirariPolicyEngine::config() const noexcept {
     "根の終局を Core で確かめ、終局なら指さずに理由を info へ書く",
     "合法手を列挙し、先頭を fallback として確保する。空なら理由を書いて返す",
     "中断旗が立っていれば fallback を返す",
-    "方策 logit を計算し、選択方式で 1 手を選ぶ",
+    "方策 logit を計算し、千日手になる手を除いて、選択方式で 1 手を選ぶ（全手が除外なら全手から選ぶ）",
     "直近の遷移（捕獲・成り）と logit 差から直感ラベルを作り、info に書く"
   ],
   "引数": {
@@ -672,7 +705,21 @@ SearchResult KirariPolicyEngine::decide(const Position& position, std::span<cons
     }
 
     const std::vector<double> logits = network_.score_moves(position, history, moves);
-    const std::vector<std::size_t> order = ranked_indices(logits);
+    // 千日手になる手は除外する。全手が除外される時は仮に全手から選び、info に書く（#469）
+    const std::vector<bool> excluded = repetition_excluded_moves(position, history, moves);
+    const std::size_t excluded_count = static_cast<std::size_t>(std::count(excluded.begin(), excluded.end(), true));
+    const std::vector<std::size_t> all_order = ranked_indices(logits);
+    std::vector<std::size_t> order;
+    order.reserve(all_order.size());
+    for (const std::size_t index : all_order) {
+        if (!excluded[index]) {
+            order.push_back(index);
+        }
+    }
+    const bool all_excluded = order.empty();
+    if (all_excluded) {
+        order = all_order;
+    }
     std::size_t chosen = order.front();
     if (config_.selection == KirariSelection::SampleTopK) {
         chosen = sample_top_k(order, logits, config_, position.to_sfen());
@@ -682,8 +729,8 @@ SearchResult KirariPolicyEngine::decide(const Position& position, std::span<cons
     result.depth = 1;
 
     // 直感ラベル。台詞への対応づけは UI 側の未達項目（#469）
-    const double margin = moves.size() >= 2U ? logits[order[0]] - logits[order[1]] : 0.0;
-    const bool sure = moves.size() == 1U || margin >= config_.intuition_margin;
+    const double margin = order.size() >= 2U ? logits[order[0]] - logits[order[1]] : 0.0;
+    const bool sure = order.size() == 1U || margin >= config_.intuition_margin;
     Transition latest;
     const std::size_t count = history.size();
     if (count >= 2U) {
@@ -700,7 +747,8 @@ SearchResult KirariPolicyEngine::decide(const Position& position, std::span<cons
                   std::string(config_.selection == KirariSelection::Argmax ? "argmax" : "sample_topk") +
                   " history=" + std::to_string(available) + "/" + std::to_string(config_.history_length) +
                   " legal=" + std::to_string(moves.size()) + " margin=" + std::to_string(margin) +
-                  " intuition=" + intuition;
+                  " repetition_excluded=" + std::to_string(excluded_count) +
+                  std::string(all_excluded ? " repetition=all_excluded" : "") + " intuition=" + intuition;
     return result;
 }
 

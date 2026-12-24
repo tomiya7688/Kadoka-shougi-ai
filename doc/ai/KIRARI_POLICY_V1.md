@@ -112,7 +112,7 @@ Issue #469 の本文に書かれた設計項目を、すべて列挙する。未
 | 初期値を設定化 | 達成 | KirariPolicyConfig |
 | 既存 Engine・SearchRequest・SearchResult・ParticipantRegistry に接続 | 達成 | KirariPolicyEngine、make_kirari_participant |
 | 内部型は既存型と照合して確定 | 達成 | Position、Move、Square、SearchResult と照合 |
-| 千日手の判定 | 未達 | #469（adjudicate_repetition を使う手の除外は未実装） |
+| 千日手になる手の除外 | 一部達成 | adjudicate_repetition で判定が None 以外の手を除外する。全手が除外される時は全手から選ぶ（仮の既定 #469）。窓より前の反復は見ない（#469） |
 
 ## 検証
 
@@ -125,6 +125,7 @@ kadoka_kirari_policy_test は次を検査します。
 - 同じ現局面でも履歴が違えば入力が違う。
 - 先後反転（180 度回転）した同形の局面は、対応する手に同じ logit を返す（H = 0 と H = 8）。
 - 初期重み 0 の同点は、手の並びが先の合法手を返す。
+- 千日手になる手（同形の局面が 4 回目に現れる着手。試験は後手の玉 5b5a）は除外され、info に repetition_excluded=1 と書く。
 - 履歴つき要求で 40 手進め、各手が合法であることを確かめる。
 - 履歴が空、または末尾が局面と一致しない要求を拒否する。
 - 終局（詰み、合法手なし）は指さず理由を返す。
@@ -145,5 +146,5 @@ ctest --test-dir <build dir> -R kadoka_kirari_policy_test --output-on-failure
 
 - 学習（教師 CE、自己対局による改善）、学習済み重みの保存と読込、モデル版の管理は #469 で扱う。
 - 利き変化の入力は #498 で扱う。
-- 千日手の判定と手の除外は #469 で扱う。
+- 千日手になる手の除外は実装済み。全手が除外される時の扱い（仮は全手から選ぶ）と、窓より前の反復の扱いは #469 で決める。
 - 既定値（H = 8、隠れ層 16、init_scale 0.1、top_k 3、温度 1.0、直感閾値 0.5）は実測前の仮の値であり、#469 で調整する。
