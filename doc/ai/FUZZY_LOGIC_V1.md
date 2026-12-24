@@ -1,7 +1,7 @@
 # ファジィ推論 v1（長老ピヨルの推論核）
 
 - 目的: 長老ピヨル（Issue #440）の推論核として、ファジィ集合・min/max演算・Mamdani型とSugeno型の推論を局面に依存しない純粋関数で定めます。
-- 状態: v1 実装（Issue #440）。推論核と特徴仕様の純粋関数を実装済みです。将棋の特徴抽出・探索統合・学習・Champion管理は未達です（後述の状態表）。
+- 状態: v1 実装（Issue #440）。推論核、特徴仕様、発火ログ、規則の監査の純粋関数を実装済みです。将棋の特徴抽出・探索統合・学習・Champion管理は未達です（後述の状態表）。
 - 最終確認日: 2026-12-24
 
 ## 要約
@@ -33,6 +33,7 @@
 | `FeatureSpec` | 特徴の名前・単位・範囲・先後差の区分・版 | 実装済み（`make_feature_spec`） |
 | 特徴の正規化・視点変換 | 範囲 [min,max] の線形正規化、後手番での先後差反転 | 実装済み（`normalize_feature`、`view_for_mover`） |
 | 発火ログ | 推論結果から発火規則・欠損・fallback理由を決定的な1行に整形する | 実装済み（`firing_log.hpp`、`fired_rules`・`format_firing_log`・`fallback_name`） |
+| 規則の監査 | 複数局面の trace から未被覆・fallback の割合、規則ごとの件数、低支持を集計する | 実装済み（`rule_audit.hpp`、`audit_rules`・`uncovered_ratio`・`fallback_ratio`） |
 | 将棋の特徴抽出 | 局面から観測量を得る | 未達（#440。局面 API への接続が必要） |
 
 ## 推論結果の記録
@@ -52,6 +53,10 @@
 | 規則構造改善、独立評価、Champion管理 | 未達（#440） |
 | USI/AI Package・リーグ登録、古典研究の出典確認 | 未達（#440。人格・初期規則数の確定が必要） |
 | MembershipSpec / FuzzyRule の内部契約型（#498） | 未実装（Issue 本文が承認前の実装を禁じているため。推論核の `Membership` / `Rule` は契約型ではなく汎用の型） |
+
+## 規則の監査
+
+`audit_rules` は推論結果の列を集計します。局面数、どの規則も発火しなかった未被覆局面数、fallback した局面数、規則ごとの発火・欠損・非発火の件数を求めます。低支持は発火局面数が呼び出し側の `min_support` 未満の規則です。`min_support` の既定値は持たず、閾値は呼び出し側が事前に固定します。局面数が0の時、未被覆・fallback の割合は 0 と区別するため `std::nullopt` を返します。実装は `tools/fuzzy_logic/src/rule_audit.cpp`、試験は `tests/fuzzy_rule_audit_test.cpp`（`kadoka_fuzzy_rule_audit_test`）です。規則の矛盾・重複・依存のDAG検査は未実装です（#440）。
 
 ## 特徴仕様（FeatureSpec）
 

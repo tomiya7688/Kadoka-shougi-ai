@@ -439,7 +439,8 @@ target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kado
 add_library(kadoka_shogi_fuzzy_logic
             tools/fuzzy_logic/src/fuzzy_logic.cpp
             tools/fuzzy_logic/src/feature_spec.cpp
-            tools/fuzzy_logic/src/firing_log.cpp)
+            tools/fuzzy_logic/src/firing_log.cpp
+            tools/fuzzy_logic/src/rule_audit.cpp)
 
 target_include_directories(kadoka_shogi_fuzzy_logic
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzzy_logic/include)
@@ -459,6 +460,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_fuzzy_firing_log_test tests/fuzzy_firing_log_test.cpp)
   target_link_libraries(kadoka_fuzzy_firing_log_test PRIVATE kadoka_shogi_fuzzy_logic)
   add_test(NAME kadoka_fuzzy_firing_log_test COMMAND kadoka_fuzzy_firing_log_test)
+
+  # { 責務: [kadoka_fuzzy_rule_audit_test: 空の監査、未被覆・fallback の件数と割合、規則ごとの件数、低支持の閾値を検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_rule_audit_test tests/fuzzy_rule_audit_test.cpp)
+  target_link_libraries(kadoka_fuzzy_rule_audit_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_rule_audit_test COMMAND kadoka_fuzzy_rule_audit_test)
 endif()
 
 if(BUILD_TESTING)
