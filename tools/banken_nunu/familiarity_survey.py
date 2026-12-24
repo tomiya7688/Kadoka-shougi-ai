@@ -3,7 +3,7 @@
 
 観測ごとの（anchor からの距離、学習データの visit、専門の優位）を集め、段階（HIGH / MEDIUM / LOW）ごとの件数と平均を出します。
 段階の境界が妥当かは「HIGH の平均 ≥ MEDIUM の平均 ≥ LOW の平均」が保たれるかで確かめます。
-閾値そのものは決めません。実測データを与えて、結果を見て決めます（閾値の既定値は banken_nunu_territory.py の仮の値）。
+閾値そのものは決めません。実測データを与えて、結果を見て決めます（閾値の既定値は banken_nunu_territory.py の仮の値。#202・#513）。
 """
 
 from __future__ import annotations
