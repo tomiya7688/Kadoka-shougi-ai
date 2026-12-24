@@ -1274,7 +1274,7 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_proof_number: 証明数・反証数の共通型とOR/AND節点の飽和付き更新則を提供する（Issue #436 の最小部品）], 依存: [] }
-add_library(kadoka_shogi_proof_number tools/proof_number/src/proof_number.cpp)
+add_library(kadoka_shogi_proof_number tools/proof_number/src/proof_number.cpp tools/proof_number/src/proposition.cpp)
 
 target_include_directories(kadoka_shogi_proof_number PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/proof_number/include)
 
@@ -1283,4 +1283,9 @@ if(BUILD_TESTING)
   add_executable(kadoka_proof_number_test tests/proof_number_test.cpp)
   target_link_libraries(kadoka_proof_number_test PRIVATE kadoka_shogi_proof_number)
   add_test(NAME kadoka_proof_number_test COMMAND kadoka_proof_number_test)
+
+  # { 責務: [kadoka_proof_search_test: 命題キー・証明キャッシュ・作業記録・独立checker・PN探索（OR/AND/未展開/千日手/手数上限/中断再開/全探索照合）を検証する], 依存: [kadoka_shogi_proof_number] }
+  add_executable(kadoka_proof_search_test tests/proof_search_test.cpp)
+  target_link_libraries(kadoka_proof_search_test PRIVATE kadoka_shogi_proof_number)
+  add_test(NAME kadoka_proof_search_test COMMAND kadoka_proof_search_test)
 endif()
