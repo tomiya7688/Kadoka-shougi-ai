@@ -85,13 +85,16 @@ class HybridModelStructureTest(unittest.TestCase):
         # cnn_blocks=1 の受容野は半径 3 なので、距離 8 の升には届かない
         x = torch.randn(1, IN_SHAPE[0] * 81, requires_grad=True)
         far_index = [c * 81 + 80 for c in range(IN_SHAPE[0])]
+        # 次元 16（_small の dim）に合わせた固定の重み
+        weights = torch.randn(16)
 
         def grad_to_far(model):
             model.eval()
             x.grad = None
             tokens = model.forward_tokens(x)
-            # 文脈トークンが無い設定なので先頭が升 0（(0,0)）
-            tokens[0, 0].sum().backward()
+            # 文脈トークンが無い設定なので先頭が升 0（(0,0)）。
+            # 末尾の LayerNorm の後では和を取ると勾配が 0 になるため、固定の重みで内積を取る
+            tokens[0, 0].mul(weights).sum().backward()
             return x.grad[0, far_index].abs().sum().item()
 
         torch.manual_seed(0)
