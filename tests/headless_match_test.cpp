@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -276,6 +277,52 @@ int main() {
         assert(result.final_position.at(Square{9, 2}).type == PieceType::Gold);
         assert(black.calls() == 1);
         assert(white.calls() == 0);
+    }
+
+    {
+        // #543: 棋譜の回帰。最終 ply の詰みでも、accepted_moves を初期局面から再生すると最終局面と一致し、手数と勝者が学習ラベル用の値と揃う。
+        const Position initial = Position::from_sfen("k8/2G6/GG7/9/9/9/9/9/4K4 b - 1");
+        SequenceEngine black({
+            Move{Square{9, 3}, Square{9, 2}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 1;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(result.outcome.winner == Color::Black);
+
+        Position replayed = initial;
+        for (const Move& move : result.accepted_moves) {
+            replayed = replayed.after_move(move);
+        }
+        assert(replayed.to_sfen() == result.final_position.to_sfen());
+        assert(replayed.ply() == initial.ply() + static_cast<std::uint32_t>(result.accepted_moves.size()));
+        assert(replayed.ply() == 2);
+    }
+
+    {
+        // #543: 棋譜の回帰。初期詰みでは棋譜が空で、最終局面は初期局面と一致し、手数も変わらない。
+        const Position mate = Position::from_sfen("4k4/9/9/9/9/9/9/3grg3/4K4 b - 1");
+        SequenceEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 0;
+
+        const MatchResult result = run_headless_match(black, white, mate, limits);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(result.accepted_moves.empty());
+        assert(result.final_position.to_sfen() == mate.to_sfen());
+        assert(result.final_position.ply() == mate.ply());
     }
 
     {
