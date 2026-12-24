@@ -161,7 +161,8 @@ target_link_libraries(
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
 # { 責務: [kadoka_shogi_tatsumaki: たつまき（#337）の親和度・Territory 判定・安全下限つき探索 Engine を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
-add_library(kadoka_shogi_tatsumaki tools/tatsumaki/src/territory.cpp tools/tatsumaki/src/tatsumaki_engine.cpp)
+add_library(kadoka_shogi_tatsumaki tools/tatsumaki/src/territory.cpp tools/tatsumaki/src/tatsumaki_engine.cpp
+                                   tools/tatsumaki/src/measurement.cpp)
 set_target_properties(kadoka_shogi_tatsumaki PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_tatsumaki kadoka_rule_check)

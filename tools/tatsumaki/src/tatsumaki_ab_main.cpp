@@ -5,6 +5,7 @@
 // }
 
 #include "kadoka/movegen.hpp"
+#include "kadoka/tatsumaki/measurement.hpp"
 #include "kadoka/tatsumaki/tatsumaki_engine.hpp"
 #include "kadoka/tatsumaki/tatsumaki_league.hpp"
 #include "kadoka/terminal.hpp"
@@ -108,6 +109,8 @@ int main(int argc, char** argv) {
     }
     std::cout << "games=" << games << " tatsumaki_wins=" << wins << " tatsumaki_losses=" << losses << " draws=" << draws
               << " other=" << other << " wins_as_black=" << wins_black << " wins_as_white=" << wins_white << "\n";
+    // 決着した対局だけの片側符号検定（千日手・未決着は含めない）。有意水準は #337 の実測後に定義する
+    std::cout << "sign_test_p_value=" << sign_test_p_value(wins, losses) << "\n";
     for (const auto& [name, count] : result_counts) {
         std::cout << "result " << name << "=" << count << "\n";
     }

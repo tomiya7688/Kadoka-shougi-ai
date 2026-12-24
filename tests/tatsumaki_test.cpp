@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include "kadoka/movegen.hpp"
+#include "kadoka/tatsumaki/measurement.hpp"
 #include "kadoka/tatsumaki/tatsumaki_engine.hpp"
 #include "kadoka/tatsumaki/tatsumaki_league.hpp"
 #include "kadoka/tatsumaki/territory.hpp"
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cassert>
+#include <cmath>
 #include <chrono>
 #include <optional>
 #include <span>
@@ -327,6 +329,17 @@ void test_registry_registration() {
 
 } // namespace
 
+// {
+//   責務: [test_sign_test_p_value: 片側符号検定の p 値が二項分布の値と一致し、決着が無い時は 1.0 になることを確かめる],
+//   処理: [1: 0 勝 0 敗は 1.0 2: 5 勝 0 敗は 1/32 3: 4 勝 1 敗は 6/32 4: 0 勝 5 敗は 1.0]
+// }
+void test_sign_test_p_value() {
+    assert(sign_test_p_value(0, 0) == 1.0);
+    assert(std::abs(sign_test_p_value(5, 0) - 1.0 / 32.0) < 1e-12);
+    assert(std::abs(sign_test_p_value(4, 1) - 6.0 / 32.0) < 1e-12);
+    assert(std::abs(sign_test_p_value(0, 5) - 1.0) < 1e-12);
+}
+
 int main() {
     test_affinity_model();
     test_territory_states();
@@ -338,5 +351,6 @@ int main() {
     test_generic_base_has_no_bonus();
     test_config_validation();
     test_registry_registration();
+    test_sign_test_p_value();
     return 0;
 }
