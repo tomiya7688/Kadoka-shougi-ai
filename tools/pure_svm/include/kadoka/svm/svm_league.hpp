@@ -105,6 +105,54 @@ struct LeagueRun {
 
 /*
 {
+  "責務": { "ParticipantSummary": "対局ログから 1 個体の勝敗・勝率・合法手違反数を集計した結果を保持する" },
+  "フィールド": {
+    "participant_id": "集計した個体の Registry ID",
+    "games": "その個体が出場した対局数（未決着・再生要求を含む）",
+    "wins": "勝ちの対局数",
+    "losses": "負けの対局数",
+    "draws": "引き分けの対局数",
+    "undecided": "未決着・再生要求の対局数",
+    "win_rate": "勝率。(勝ち + 0.5 × 引き分け) ÷ 対局数。対局数が 0 のときは 0",
+    "illegal_moves": "その個体が出した不正手の合計回数"
+  },
+  "補足": ["勝率は未決着を負けとして扱わず、対局数の分母にだけ含める（#479 の記録項目）"]
+}
+*/
+struct ParticipantSummary {
+    std::string participant_id;
+    std::size_t games{0};
+    std::size_t wins{0};
+    std::size_t losses{0};
+    std::size_t draws{0};
+    std::size_t undecided{0};
+    double win_rate{0.0};
+    std::uint64_t illegal_moves{0};
+};
+
+/*
+{
+  "責務": { "summarize_participant": "対局ログから指定した個体の勝敗・勝率・不正手の回数を集計する" },
+  "処理": [
+    "対局の先後と ID から、指定の個体が先手か後手かを決める。出場しない対局は数えない",
+    "結果が勝ち負けなら、その個体の側に対して勝ちか負けかを数える。引き分けは draws に数える",
+    "未決着・再生要求は undecided に数える。先後が同じ個体の自己対局は勝敗を決めず undecided に数える",
+    "勝率 = (勝ち + 0.5 × 引き分け) ÷ 対局数。不正手は個体の側の回数を合計する"
+  ],
+  "引数": {
+    "games": "league 対局ログ",
+    "participant_id": "集計する個体の Registry ID"
+  },
+  "戻り値": { "summary": "集計結果" },
+  "副作用": { "状態": "なし" },
+  "エラー": { "std::invalid_argument": "participant_id が空のとき" }
+}
+*/
+[[nodiscard]] ParticipantSummary summarize_participant(const std::vector<LeagueGameLog>& games,
+                                                       const std::string& participant_id);
+
+/*
+{
   "責務": { "run_svm_league": "個体を ParticipantRegistry へ登録し、ai_league の計画どおりに headless 対局する" },
   "処理": [
     "個体数と Engine を検証し、Registry へ登録する",

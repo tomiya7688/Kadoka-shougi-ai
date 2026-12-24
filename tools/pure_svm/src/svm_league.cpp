@@ -181,4 +181,45 @@ LeagueRun run_svm_league(const std::vector<LeagueEntrant>& entrants, const leagu
     return run;
 }
 
+ParticipantSummary summarize_participant(const std::vector<LeagueGameLog>& games, const std::string& participant_id) {
+    if (participant_id.empty()) {
+        throw std::invalid_argument("集計する個体の ID が空です");
+    }
+    ParticipantSummary summary;
+    summary.participant_id = participant_id;
+    for (const LeagueGameLog& game : games) {
+        const bool as_black = game.black_id == participant_id;
+        const bool as_white = game.white_id == participant_id;
+        if (!as_black && !as_white) {
+            continue;
+        }
+        ++summary.games;
+        // 先後が同じ個体の自己対局は勝敗を決めず、不正手だけを合計する
+        if (as_black && as_white) {
+            ++summary.undecided;
+            summary.illegal_moves += static_cast<std::uint64_t>(game.black_illegal) + game.white_illegal;
+            continue;
+        }
+        summary.illegal_moves += as_black ? game.black_illegal : game.white_illegal;
+        if (game.result == "draw") {
+            ++summary.draws;
+        } else if (game.result == "black_win" || game.result == "white_win") {
+            const bool won = (as_black && game.result == "black_win") || (as_white && game.result == "white_win");
+            if (won) {
+                ++summary.wins;
+            } else {
+                ++summary.losses;
+            }
+        } else {
+            // unresolved と replay_required は勝敗を決めない
+            ++summary.undecided;
+        }
+    }
+    if (summary.games > 0) {
+        summary.win_rate = (static_cast<double>(summary.wins) + 0.5 * static_cast<double>(summary.draws)) /
+                           static_cast<double>(summary.games);
+    }
+    return summary;
+}
+
 } // namespace kadoka::shogi::svm

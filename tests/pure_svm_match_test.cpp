@@ -236,6 +236,7 @@ void test_baseline_match() {
     const SvmModel model = trained_model();
     SvmEngine svm_engine(model);
     AlphaBetaBaseline baseline;
+    const std::string model_id = make_svm_participant(model).id.value;
     const std::vector<LeagueEntrant> entrants{{make_svm_participant(model), &svm_engine},
                                               {make_baseline_participant(), &baseline}};
     const LeagueRun run =
@@ -247,6 +248,57 @@ void test_baseline_match() {
         assert(game.result == "black_win" || game.result == "white_win" || game.result == "draw" ||
                game.result == "unresolved" || game.result == "replay_required");
     }
+    const ParticipantSummary summary = summarize_participant(run.games, model_id);
+    assert(summary.games == run.games.size());
+    assert(summary.wins + summary.losses + summary.draws + summary.undecided == summary.games);
+    assert(summary.illegal_moves == 0);
+}
+
+/*
+{
+  "責務": { "test_summary_counts_outcomes": "対局ログの集計が先後・結果・不正手を正しく数えることを確かめる（#479 の勝率・不正手の記録）" },
+  "処理": [
+    "勝ち・負け・引き分け・未決着・自己対局・出場しない対局を含む固定ログを作る",
+    "集計結果の件数、勝率、不正手の合計を確かめる",
+    "実際の league 対局の集計で、合法手違反ゼロと件数の整合を確かめる"
+  ]
+}
+*/
+void test_summary_counts_outcomes() {
+    LeagueGameLog won;
+    won.black_id = "a";
+    won.white_id = "b";
+    won.result = "black_win";
+    LeagueGameLog lost = won;
+    lost.black_id = "b";
+    lost.white_id = "a";
+    LeagueGameLog drawn = won;
+    drawn.result = "draw";
+    LeagueGameLog undecided = won;
+    undecided.result = "unresolved";
+    undecided.black_illegal = 2;
+    LeagueGameLog self_play = won;
+    self_play.black_id = "a";
+    self_play.white_id = "a";
+    self_play.black_illegal = 1;
+    self_play.white_illegal = 1;
+    LeagueGameLog other = won;
+    other.black_id = "b";
+    other.white_id = "c";
+    other.result = "white_win";
+    const std::vector<LeagueGameLog> games{won, lost, drawn, undecided, self_play, other};
+    const ParticipantSummary summary = summarize_participant(games, "a");
+    assert(summary.participant_id == "a");
+    assert(summary.games == 5);
+    assert(summary.wins == 1);
+    assert(summary.losses == 1);
+    assert(summary.draws == 1);
+    assert(summary.undecided == 2);
+    assert(summary.illegal_moves == 4);
+    assert(summary.win_rate == 0.3);
+    assert(summarize_participant({}, "a").games == 0);
+    assert(summarize_participant({}, "a").win_rate == 0.0);
+    expect_throws([&] { (void)summarize_participant(games, ""); });
 }
 
 } // namespace
@@ -256,5 +308,6 @@ int main() {
     test_league_harness();
     test_fixed_seed_league_reproducible();
     test_baseline_match();
+    test_summary_counts_outcomes();
     return 0;
 }

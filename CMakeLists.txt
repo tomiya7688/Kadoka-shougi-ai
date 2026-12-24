@@ -142,10 +142,11 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
-# { 責務: [kadoka_shogi_pure_svm: 固定盤面特徴の線形・RBF SVR の学習と推論、および後継評価の Engine を提供する（Issue #479）], 依存: [kadoka_shogi_core] }
+# { 責務: [kadoka_shogi_pure_svm: 固定盤面特徴の線形・RBF SVR の学習と推論、後継評価の Engine、p95 とモデルのメモリ量の記録を提供する（Issue #479）], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_pure_svm tools/pure_svm/src/svm_model.cpp
                                     tools/pure_svm/src/svm_features.cpp
-                                    tools/pure_svm/src/svm_engine.cpp)
+                                    tools/pure_svm/src/svm_engine.cpp
+                                    tools/pure_svm/src/svm_metrics.cpp)
 set_target_properties(kadoka_shogi_pure_svm PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_pure_svm kadoka_rule_check)

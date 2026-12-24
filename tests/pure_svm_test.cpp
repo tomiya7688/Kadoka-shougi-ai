@@ -2,6 +2,7 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/svm/svm_engine.hpp"
 #include "kadoka/svm/svm_features.hpp"
+#include "kadoka/svm/svm_metrics.hpp"
 #include "kadoka/svm/svm_model.hpp"
 
 #include <cassert>
@@ -272,6 +273,44 @@ void test_engine_accepts_history_request() {
     });
 }
 
+/*
+{
+  "責務": { "test_p95_nearest_rank": "p95 の最近傍順位法と、空・NaN の拒否を確かめる（#479 の p95 着手時間の記録）" },
+  "処理": ["既知の標本で順位を確かめ、空と NaN で例外が出ることを確かめる"]
+}
+*/
+void test_p95_nearest_rank() {
+    std::vector<double> twenty;
+    for (int value = 1; value <= 20; ++value) {
+        twenty.push_back(static_cast<double>(value));
+    }
+    assert(p95_nearest_rank(twenty) == 19.0);
+    std::vector<double> hundred;
+    for (int value = 100; value >= 1; --value) {
+        hundred.push_back(static_cast<double>(value));
+    }
+    assert(p95_nearest_rank(hundred) == 95.0);
+    assert(p95_nearest_rank({7.5}) == 7.5);
+    assert(p95_nearest_rank({3.0, 1.0, 2.0}) == 3.0);
+    expect_throws<std::invalid_argument>([] { (void)p95_nearest_rank({}); });
+    expect_throws<std::invalid_argument>([] { (void)p95_nearest_rank({1.0, std::nan("")}); });
+}
+
+/*
+{
+  "責務": { "test_model_memory_counts_support_vectors": "モデルのメモリ見積もりが support vector の追加分だけ増えることを確かめる（#479 のメモリの記録）" },
+  "処理": ["線形の定数モデルに 95 次元の support vector を 1 行足し、増分が行の配列と要素の大きさに一致することを確かめる"]
+}
+*/
+void test_model_memory_counts_support_vectors() {
+    SvmModel model = constant_model(0.0);
+    const std::size_t base = model_memory_bytes(model);
+    assert(base >= sizeof(SvmModel));
+    model.support_vectors.push_back(std::vector<double>(kBoardFeatureDimension, 1.0));
+    const std::size_t grown = model_memory_bytes(model);
+    assert(grown == base + sizeof(std::vector<double>) + kBoardFeatureDimension * sizeof(double));
+}
+
 } // namespace
 
 int main() {
@@ -288,5 +327,7 @@ int main() {
     test_engine_returns_fallback_on_cancel();
     test_engine_respects_node_limit();
     test_engine_accepts_history_request();
+    test_p95_nearest_rank();
+    test_model_memory_counts_support_vectors();
     return 0;
 }
