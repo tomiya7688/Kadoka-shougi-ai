@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -232,6 +233,90 @@ void append_clock_side(std::string& out, const PlayerClockSide& side) {
     out += ",\"increment_ms\":";
     append_optional_integer(out, side.increment_ms);
     out += '}';
+}
+
+/*
+{
+  "責務": "プレイヤーに見えない AI 内部情報や対局の付随情報を表す、禁止フィールド名の一覧を保持する",
+  "補足": "doc/specifications/PLAYER_JSON_AND_GAME_HISTORY.md の『渡さない情報』に対応する。名前は完全一致で比べる。observation と action と result の正規のフィールド名とは重ならない"
+}
+*/
+constexpr std::string_view kForbiddenPlayerApiFields[] = {
+    "legal_moves",
+    "legal_move_list",
+    "check",
+    "is_check",
+    "repetition",
+    "repetition_history",
+    "perpetual_check",
+    "previous_move_analysis",
+    "candidate_moves",
+    "evaluation",
+    "evaluation_features",
+    "features",
+    "policy",
+    "value",
+    "q",
+    "search_depth",
+    "node_limit",
+    "game_id",
+    "match_id",
+    "dataset_id",
+    "league_id",
+    "internal_state",
+};
+
+/*
+{
+  "責務": "フィールド名が禁止一覧に含まれるかを判定する",
+  "引数": {
+    "name": "判定するフィールド名"
+  },
+  "戻り値": {
+    "forbidden": "禁止一覧に含まれる場合 true"
+  },
+  "補足": "比較は大文字と小文字を区別する"
+}
+*/
+bool is_forbidden_player_api_field(std::string_view name) {
+    for (const std::string_view forbidden : kForbiddenPlayerApiFields) {
+        if (name == forbidden) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+{
+  "責務": "JSON の値を再帰的にたどり、禁止フィールドの場所を一覧へ追加する",
+  "引数": {
+    "value": "調べる JSON の値",
+    "path": "この値までの場所。ルートは '$'、オブジェクトのキーは '.key'、配列の要素は '[n]' で表す",
+    "found": "見つかった禁止フィールドの場所を追加する一覧"
+  },
+  "戻り値": "なし",
+  "副作用": "found に場所を追加する",
+  "補足": "オブジェクトは std::map のため、キーは辞書順にたどり、結果の順序は決まる"
+}
+*/
+void collect_forbidden_fields(const JsonValue& value, const std::string& path, std::vector<std::string>& found) {
+    if (value.kind == JsonValue::Kind::Array) {
+        for (std::size_t index = 0; index < value.array.size(); ++index) {
+            collect_forbidden_fields(value.array[index], path + "[" + std::to_string(index) + "]", found);
+        }
+        return;
+    }
+    if (value.kind != JsonValue::Kind::Object) {
+        return;
+    }
+    for (const auto& [key, child] : value.object) {
+        const std::string child_path = path + "." + key;
+        if (is_forbidden_player_api_field(key)) {
+            found.push_back(child_path);
+        }
+        collect_forbidden_fields(child, child_path, found);
+    }
 }
 
 } // namespace
@@ -470,6 +555,13 @@ ActionResult deserialize_action_result(std::string_view json) {
         };
     }
     throw std::invalid_argument("unsupported action result status");
+}
+
+std::vector<std::string> find_forbidden_player_api_fields(std::string_view json) {
+    const JsonValue root = internal_json::parse_json_value(json);
+    std::vector<std::string> found;
+    collect_forbidden_fields(root, "$", found);
+    return found;
 }
 
 } // namespace kadoka::shogi::runtime

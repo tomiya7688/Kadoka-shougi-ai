@@ -2,7 +2,7 @@
 
 - 目的: プレイヤー向け Player API（JSON）と対局履歴（BoardState / GameAux の JSON Lines）の仕様を定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-23
 
 このドキュメントは、プレイヤー向けの公開 Player API（JSON）と、対局終了時に出力する対局履歴（BoardState / GameAux の JSON Lines）の仕様を定義します。
 Player API は、通常のプレイヤーが見たり知ったりできる情報だけを扱います。合法手一覧などの AI 内部の情報は含みません。
@@ -159,6 +159,8 @@ move_from_usi(...)
 
 入力の `Position` は変更されません。
 
+`find_forbidden_player_api_fields()` は、Player API の JSON に「渡さない情報」のフィールドが含まれていないかを検査します。見つかった場所は `$.clock.black.candidate_moves` のような形式の一覧で返します。検査は送信側の出力を対象とします。読み取り側は、未知のフィールドを従来どおり無視します。禁止するフィールド名は、合法手一覧、王手フラグ、繰り返し履歴、候補手、評価特徴量、方策・価値、探索の制限、対局 ID などです。名前は完全一致で比べ、値の中の文字列は対象にしません。
+
 ### JSON の互換性
 
 v1 のデコーダは、次のように動作します。
@@ -181,6 +183,23 @@ v1 のデコーダは、次のように動作します。
 - `resign`
 
 入玉宣言、相互合意による持将棋、リーグのメタデータ、探索の制限、合法手一覧、その他の内部・大会用の手続きは、Player API v1 には含まれません。Runtime は、これらの手続きを別の内部経路または互換経路を通じてサポートしてもかまいません。ただし、通常のプレイヤー向けの契約は拡張しません。
+
+## Issue #84 の完了状況
+
+Issue #84 の「Game-facing Player API v1」のうち、Core・Runtime・対局評価に依存しない部分を実装済みです。
+
+- 実装済み: schema v1 の型（`PlayerObservation` / `PlayerAction` / `ActionResult`）
+- 実装済み: JSON の直列化と逆直列化、schema と version の検査
+- 実装済み: native adapter（`make_player_observation()` と `apply_player_action()`）。不正な手は盤面と手番を変えません。
+- 実装済み: 渡さない情報の検査（`find_forbidden_player_api_fields()`）
+- 実装済み: 往復、未知フィールドの無視、SFEN と USI の往復、時間の値、不正な手、投了の検査（`tests/player_api_test.cpp`）
+- 未実装（依存: Runtime の対局ループ。`runtime/src/turn_runner.cpp`）: 対局中の各手番で observation を組み立てて Player へ渡す経路。持ち時間の値も対局ループの時計から供給します。
+- 未実装（依存: Human / Native / External / Script Player の Runtime 側の Player 抽象）: 各 Player 種別への接続。
+- 未実装（依存: GUI / CLI）: 違法手の表示と、人間が挙動を見るテスト。
+- 未実装（依存: AI Package の画面認識アダプタ）: 画面認識入力を observation へ変換する経路。
+- 未実装（依存: 対局評価）: 対局を通した Player API の評価。
+
+数値の既定値は、既存の Player API の実装に合わせています。新しい数値の決定はありません。
 
 ## 通常CIでの回帰検証
 
