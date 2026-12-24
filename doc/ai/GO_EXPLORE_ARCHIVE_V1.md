@@ -60,9 +60,19 @@ priority  = novelty * (rarity_weight * rarity + disagreement_weight * max_disagr
 - 値域外の閾値・重み・不正な出典は `invalid_argument` で拒否します。
 - 検証は `tests/kadoka_position_archive_test.cpp` で行い、CTestの `kadoka_position_archive_test` として登録しています。
 
+## Active Re-evaluationへの変換層
+
+`kadoka/archive/relabel_bridge.hpp` は、archiveの保存局面を再評価の入力 `RelabelSource` へ変換します。
+
+- `to_relabel_source` は出典（dataset_id、dataset_revision、sample_id）と局面を写します。出典が空なら `invalid_argument` で拒否します。
+- 元の着手ラベルと評価ラベルは archive に保持しないため、空（nullopt）のまま残します。
+- `select_relabel_sources(archive, count)` は `select_branch_roots` の優先度順に変換した一覧を返します。得た一覧は `evaluate_relabel_sample` へそのまま渡せます。
+
+CMakeのターゲットは `kadoka_shogi_archive_relabel_bridge`、試験は CTest の `kadoka_archive_relabel_bridge_test` です。
+
 ## 未実装（依存）
 
 - branch rolloutの実行: 合法手生成と対局の前向き進行が必要です（依存: 合法手生成API、Runtime の対局進行）。
-- Active Re-evaluationへの接続: 起点を `RelabelSource` へ変換して再評価へ渡す統合層が必要です（依存: [Multi-engine Relabeling](MULTI_ENGINE_RELABELING_V1.md) の `evaluate_relabel_sample`、[Priority Sampler](RELABEL_PRIORITY_SAMPLER_V1.md)）。
+- 再評価バッチへの投入: 変換した一覧を再評価バッチの queue へ入れ、結果を保存する統合が必要です（依存: [再評価バッチ実行 v1](RELABEL_BATCH_V1.md)）。
 - 経験・結果からの調整: rolloutの結果（再評価でのdisagreementの変化など）を優先度へ戻す仕組みが必要です（依存: 再評価結果の保存、Active Re-evaluation）。現在は、rollout回数による新規性の低下だけを行います。
 - 不一致・弱点の値の算出: engine disagreementと損失の深刻度は呼び出し側が与えます。算出方法は別の設計が必要です（依存: [Confidence Scorer](CONFIDENCE_SCORER_V1.md) の入力、対局結果の集計）。
