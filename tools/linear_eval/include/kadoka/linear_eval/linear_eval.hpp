@@ -1,0 +1,212 @@
+#pragma once
+
+/* {
+  "責務": ["線形評価 E(s)=w・phi(s) の疎特徴の内積、差分更新、探索連動学習の pairwise softplus 損失と勾配、L2 正則化項を提供する"],
+  "依存": ["標準ライブラリのみ"],
+  "補足": ["局面・探索・教師データ・学習器には依存しない。特徴は index と value の組で、同じ呼び出し内での index の重複は不正とする。Issue #439 の探索連動学習の数式部品"]
+} */
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace kadoka::linear_eval {
+
+/* {
+  "責務": ["SparseFeatureEntry: 疎特徴の1要素（重みの添字と特徴値）を保持する"],
+  "フィールド": ["index: 重みの添字（0以上、重みの個数未満）", "value: 特徴値（有限値）"],
+  "副作用": ["なし"],
+  "エラー": ["なし"],
+  "補足": ["値は0でもよい。添字の範囲と重複の検査は各関数が行う"]
+} */
+struct SparseFeatureEntry {
+    std::uint32_t index = 0;
+    double value = 0.0;
+};
+
+/* {
+  "責務": ["SparseFeatures: 1局面の疎特徴の一覧を表す"],
+  "補足": ["同じ index を1つの一覧に重複して入れてはならない"]
+} */
+using SparseFeatures = std::vector<SparseFeatureEntry>;
+
+/* {
+  "責務": ["LinearEvaluator: 重み w と疎特徴 phi(s) の内積で評価値 E(s)=w・phi(s) を返す"],
+  "フィールド": ["weights_: 重みの一覧（有限値）"],
+  "副作用": ["重みの更新は add_to_weights のみが行う"],
+  "エラー": ["重みが有限値でない場合は invalid_argument"]
+} */
+class LinearEvaluator {
+  public:
+    /* {
+      "責務": ["コンストラクタ: 指定個数の重みを0で初期化する"],
+      "処理": ["1: 重みの個数分の0を確保する"],
+      "引数": ["feature_count: 重みの個数"],
+      "戻り値": ["なし"],
+      "副作用": ["なし"],
+      "エラー": ["なし"],
+      "補足": ["0個の重みも許す"]
+    } */
+    explicit LinearEvaluator(std::size_t feature_count);
+
+    /* {
+      "責務": ["コンストラクタ: 与えた重みをそのまま持つ"],
+      "処理": ["1: 重みが全て有限値か検査する 2: 重みを保持する"],
+      "引数": ["weights: 初期の重み"],
+      "戻り値": ["なし"],
+      "副作用": ["なし"],
+      "エラー": ["重みに NaN または無限大があれば invalid_argument"]
+    } */
+    explicit LinearEvaluator(std::vector<double> weights);
+
+    /* {
+      "責務": ["feature_count: 重みの個数を返す"],
+      "引数": ["なし"],
+      "戻り値": ["重みの個数"],
+      "副作用": ["なし"],
+      "エラー": ["なし"]
+    } */
+    [[nodiscard]] std::size_t feature_count() const noexcept;
+
+    /* {
+      "責務": ["weights: 重みの一覧を参照で返す"],
+      "引数": ["なし"],
+      "戻り値": ["重みの一覧（変更不可の参照）"],
+      "副作用": ["なし"],
+      "エラー": ["なし"]
+    } */
+    [[nodiscard]] const std::vector<double>& weights() const noexcept;
+
+    /* {
+      "責務": ["evaluate: 疎特徴との内積を評価値として返す"],
+      "処理": ["1: 添字の範囲・重複・有限性を検査する 2: 各要素の重み×値を足し合わせる"],
+      "引数": ["features: 1局面の疎特徴"],
+      "戻り値": ["E(s)=w・phi(s)"],
+      "副作用": ["なし"],
+      "エラー": ["添字が範囲外なら out_of_range、重複または値が非有限なら invalid_argument"]
+    } */
+    [[nodiscard]] double evaluate(const SparseFeatures& features) const;
+
+    /* {
+      "責務": ["add_to_weights: 重みに増分を加える（学習器の更新用）"],
+      "処理": ["1: 増分の個数と有限性を検査する 2: 各重みに増分を加える"],
+      "引数": ["delta: 重みと同じ個数の増分"],
+      "戻り値": ["なし"],
+      "副作用": ["重みを変更する"],
+      "エラー": ["個数が違う、または増分が非有限なら invalid_argument"]
+    } */
+    void add_to_weights(const std::vector<double>& delta);
+
+  private:
+    std::vector<double> weights_;
+};
+
+/* {
+  "責務": ["IncrementalLinearScore: 疎特徴の追加と削除を差分で反映し、評価値を O(特徴数) で更新する"],
+  "フィールド": ["evaluator_: 重みを参照する評価器（呼び出し側が生存を保証する）", "state_: 特徴番号ごとの現在の特徴値の和", "score_: 差分で保持する評価値"],
+  "副作用": ["add と remove は内部状態を変更する"],
+  "エラー": ["add と remove の検査はそれぞれの関数の定義に従う"],
+  "補足": ["重みを変えた後は recompute で再計算する。full_recompute は差分の誤差検査に使う"]
+} */
+class IncrementalLinearScore {
+  public:
+    /* {
+      "責務": ["コンストラクタ: 空の状態（評価値0）を作る"],
+      "処理": ["1: 評価器の重みの個数分の状態を0で確保する"],
+      "引数": ["evaluator: 重みを参照する評価器（生存期間は呼び出し側が保証する）"],
+      "戻り値": ["なし"],
+      "副作用": ["なし"],
+      "エラー": ["なし"]
+    } */
+    explicit IncrementalLinearScore(const LinearEvaluator& evaluator);
+
+    /* {
+      "責務": ["add: 疎特徴を現在の状態に加える"],
+      "処理": ["1: 添字・重複・有限性を検査する 2: 特徴値の和を更新し、評価値へ重み×値を加える"],
+      "引数": ["features: 加える疎特徴"],
+      "戻り値": ["なし"],
+      "副作用": ["状態と評価値を変更する"],
+      "エラー": ["添字が範囲外なら out_of_range、重複または値が非有限なら invalid_argument"]
+    } */
+    void add(const SparseFeatures& features);
+
+    /* {
+      "責務": ["remove: 以前に add した疎特徴を現在の状態から引く"],
+      "処理": ["1: 添字・重複・有限性を検査する 2: 特徴値の和を減らし、評価値から重み×値を引く"],
+      "引数": ["features: 引く疎特徴（以前の add と同じ値）"],
+      "戻り値": ["なし"],
+      "副作用": ["状態と評価値を変更する"],
+      "エラー": ["添字が範囲外なら out_of_range、重複または値が非有限なら invalid_argument"]
+    } */
+    void remove(const SparseFeatures& features);
+
+    /* {
+      "責務": ["score: 差分で保持している評価値を返す"],
+      "引数": ["なし"],
+      "戻り値": ["現在の評価値"],
+      "副作用": ["なし"],
+      "エラー": ["なし"]
+    } */
+    [[nodiscard]] double score() const noexcept;
+
+    /* {
+      "責務": ["full_recompute: 現在の状態から評価値を先頭から全件で計算する（差分の誤差検査用）"],
+      "処理": ["1: 特徴番号ごとの和と重みの内積を計算する"],
+      "引数": ["なし"],
+      "戻り値": ["全件で計算した評価値"],
+      "副作用": ["なし"],
+      "エラー": ["なし"]
+    } */
+    [[nodiscard]] double full_recompute() const;
+
+    /* {
+      "責務": ["recompute: 評価値を全件計算で置き換える（重み変更後や誤差の蓄積後に使う）"],
+      "処理": ["1: full_recompute の結果を score_ に保存する"],
+      "引数": ["なし"],
+      "戻り値": ["なし"],
+      "副作用": ["score_ を変更する"],
+      "エラー": ["なし"]
+    } */
+    void recompute();
+
+  private:
+    const LinearEvaluator* evaluator_;
+    std::vector<double> state_;
+    double score_;
+};
+
+/* {
+  "責務": ["pairwise_softplus_loss: 教師手と代替手の評価値差に対する softplus 損失 L=softplus((V(a)-V(a*))/tau) を返す"],
+  "処理": ["1: tau と評価値の有限性を検査する 2: d=(V(a)-V(a*))/tau を求める 3: 数値的に安定な softplus(d) を返す"],
+  "引数": ["teacher_value: 教師手 a* の評価値 V(a*)", "alternative_value: 代替手 a の評価値 V(a)", "tau: 正の温度（正の有限値）"],
+  "戻り値": ["損失（0以上）"],
+  "副作用": ["なし"],
+  "エラー": ["tau が正の有限値でない、または評価値が非有限なら invalid_argument"],
+  "補足": ["教師手の評価値が代替手より十分高いほど損失は0へ近づく"]
+} */
+double pairwise_softplus_loss(double teacher_value, double alternative_value, double tau);
+
+/* {
+  "責務": ["accumulate_pairwise_gradient: 1組の教師手と代替手について損失を求め、重み勾配へ特徴差の寄与を加える"],
+  "処理": ["1: 両手の評価値を評価器で求める 2: 損失を求める 3: sigmoid(d)/tau × (phi(a)-phi(a*)) を gradient へ加える"],
+  "引数": ["evaluator: 現在の重み", "teacher_features: 教師手の疎特徴", "alternative_features: 代替手の疎特徴", "tau: 正の温度", "gradient: 重み個数と同じ大きさの勾配（加算先）"],
+  "戻り値": ["この組の損失"],
+  "副作用": ["gradient へ加算する"],
+  "エラー": ["gradient の大きさが違う、または検査エラーは各関数の定義に従う"],
+  "補足": ["PV 固定区間の末端特徴差による近似として使う。PV の再探索は呼び出し側の責務"]
+} */
+double accumulate_pairwise_gradient(const LinearEvaluator& evaluator, const SparseFeatures& teacher_features,
+                                    const SparseFeatures& alternative_features, double tau,
+                                    std::vector<double>& gradient);
+
+/* {
+  "責務": ["add_l2_regularization: L2 正則化項 R(w)=0.5*||w||^2 の値を返し、その勾配 lambda*w を gradient へ加える"],
+  "処理": ["1: lambda の有効性を検査する 2: 勾配 lambda*w を加える 3: lambda*R(w) を返す"],
+  "引数": ["evaluator: 現在の重み", "lambda: 0以上の有限な係数", "gradient: 重み個数と同じ大きさの勾配（加算先）"],
+  "戻り値": ["lambda*R(w)"],
+  "副作用": ["gradient へ加算する"],
+  "エラー": ["lambda が負または非有限、または gradient の大きさが違えば invalid_argument"]
+} */
+double add_l2_regularization(const LinearEvaluator& evaluator, double lambda, std::vector<double>& gradient);
+
+} /* namespace kadoka::linear_eval */
