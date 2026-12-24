@@ -1,5 +1,6 @@
 #include "kadoka/akizawa/akizawa_engine.hpp"
 #include "kadoka/akizawa/box_features.hpp"
+#include "kadoka/akizawa/decision_terms.hpp"
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/movegen.hpp"
@@ -183,6 +184,31 @@ void test_registry() {
     expect(duplicate_rejected, "registry must reject a duplicate participant");
 }
 
+// {
+//   責務: [test_decision_terms: UnboxValue と DefenderLockCost の式が項どおりに計算されることを検証する],
+//   処理: [1: 全項0の時に UnboxValue と DefenderLockCost が0になることを確認する] [2: 正の項と損失の項の和差を確認する]
+//   [3: 負の入力が DefenderLockCost で0として数えられることを確認する] [4: 損失が大きい時に UnboxValue が下がることを確認する],
+//   引数: [なし],
+//   戻り値: [なし]
+// }
+void test_decision_terms() {
+    using namespace kadoka::akizawa;
+
+    expect(unbox_value(UnboxTerms{}) == 0, "all-zero unbox terms must give UnboxValue 0");
+    const UnboxTerms open{10, 4, 3, 2, 5, 1};
+    expect(unbox_value(open) == 10 + 4 + 3 + 2 - 5 - 1, "UnboxValue must add gains and subtract losses");
+
+    UnboxTerms costly = open;
+    costly.immediate_safety_loss += 20;
+    expect(unbox_value(costly) < unbox_value(open), "larger safety loss must lower UnboxValue");
+
+    expect(defender_lock_cost(DefenderLockTerms{}) == 0, "all-zero lock terms must give DefenderLockCost 0");
+    const DefenderLockTerms lock{2, 1, 3, 4};
+    expect(defender_lock_cost(lock) == 10, "DefenderLockCost must be the sum of its four terms");
+    const DefenderLockTerms negative{-5, 1, -2, 0};
+    expect(defender_lock_cost(negative) == 1, "negative DefenderLockCost terms must count as 0");
+}
+
 } // namespace
 
 int main() {
@@ -191,6 +217,7 @@ int main() {
         test_search_contract();
         test_mate_and_options();
         test_registry();
+        test_decision_terms();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

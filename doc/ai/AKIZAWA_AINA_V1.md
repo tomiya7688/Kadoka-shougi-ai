@@ -91,8 +91,8 @@ v1 では `unboxing`・`escaped`・`reboxing`・`descendant` は作りません�
 | Box State | 達成（v1） | 1局面だけで決まる6状態を実装。履歴の状態は未実装 |
 | Escape Graph | 部分 | 合法手の玉の手数と2手以内の安全升の数。bottleneck width・dead-end 確率・escape preparation cost は未実装 |
 | Box Pressure Model | 部分 | 玉の8近傍の利きと2升以内の相手駒。攻撃方向・犠牲の推定・詰みの確率は未実装 |
-| Unboxing Decision | 部分 | 探索の評価で選ぶ。箱の中の玉を動かす手は説明に出す。UnboxValue の式は未実装 |
-| Defender Mobility | 部分 | 合法手が無い守備駒の数。守備駒の再配置の損失は未実装 |
+| Unboxing Decision | 部分 | 探索の評価で選ぶ。箱の中の玉を動かす手は説明に出す。UnboxValue の式は `unbox_value` として実装（項の値の求め方は仕様不足で未実装） |
+| Defender Mobility | 部分 | 合法手が無い守備駒の数。DefenderLockCost の式は `defender_lock_cost` として実装（4つの項の求め方は仕様不足で未実装） |
 | attack compatibility | 部分 | 自陣の奥2段より前の攻撃資源の数。急戦との組み合わせの学習は未実装 |
 | Anti-Box population | 未達 | 対抗個体群（学習・探索の対戦）が必要。本リポジトリに該当の仕組みが無い（外部依存） |
 | descendant dataset | 未達 | 棋譜の生成とデータセットの作成が必要。外部依存（学習データ方針） |
@@ -100,7 +100,21 @@ v1 では `unboxing`・`escaped`・`reboxing`・`descendant` は作りません�
 | #323 integration | 未達 | GUI（#323）が無いため表示の連携は未実装（外部依存） |
 | #339 castle specialist benchmark | 未達 | #339（炭素呼吸）の公式AIが本リポジトリに無いため比較できない（外部依存） |
 
+## 判断の式（純粋関数）
+
+依存する局面や探索が無い部品として、次の式を `decision_terms.hpp` に実装します。
+
+- `unbox_value(UnboxTerms)`: UnboxValue = SurvivalGain + EscapeVolumeGain + DefenderActivation + CounterattackGain - ImmediateSafetyLoss - TempoCost。項の値は呼び出し側が与えます。
+- `defender_lock_cost(DefenderLockTerms)`: DefenderLockCost = lost_attack_options + lost_redeployment + congestion + future_escape_obstruction。負の入力は0として数えます。
+
+仕様不足（#340）のため、次は未実装です。
+
+- 各項の値を局面から求める方法（2つの局面の比較、相手番の合法手の数え方）。
+- `unboxing`・`escaped`・`reboxing`・`descendant` の状態遷移（履歴の入力の形と判定条件）。
+- bottleneck width・dead-end 確率・escape preparation cost の定義。
+- Pure/Reference の4つの参照（内容と比較条件）。
+
 ## 検証
 
-- 単体テスト `kadoka_akizawa_aina_test` は、箱の状態（boxed・packing・open_room・outside）、守備駒の数、評価の上限、探索の合法性・決定性・予算切れの fallback・seed、詰みの局面、不正な設定、Registry 登録を確認します。
+- 単体テスト `kadoka_akizawa_aina_test` は、箱の状態（boxed・packing・open_room・outside）、守備駒の数、評価の上限、探索の合法性・決定性・予算切れの fallback・seed、詰みの局面、不正な設定、Registry 登録、判断の式（UnboxValue・DefenderLockCost）を確認します。
 - 仮の値は `#340` を同じ行に書いています。

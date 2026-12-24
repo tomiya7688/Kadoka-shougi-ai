@@ -486,7 +486,8 @@ target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_sear
 
 # { 責務: [kadoka_shogi_akizawa_aina: 箱入り娘の箱状態・逃走自由度・攻撃資源の特徴量と、隣の席の秋沢愛菜の根手探索とRegistry個体を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_akizawa_aina tools/akizawa_aina/src/box_features.cpp
-                                      tools/akizawa_aina/src/akizawa_engine.cpp)
+                                      tools/akizawa_aina/src/akizawa_engine.cpp
+                                      tools/akizawa_aina/src/decision_terms.cpp)
 target_include_directories(kadoka_shogi_akizawa_aina
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/akizawa_aina/include)
 target_link_libraries(kadoka_shogi_akizawa_aina PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
