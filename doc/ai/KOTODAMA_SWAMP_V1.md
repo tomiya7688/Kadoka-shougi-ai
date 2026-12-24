@@ -2,7 +2,7 @@
 
 - 目的: 評価関数を足し合わせず、論理と推論規則だけで着手を決め、すべての決定を実行された論理から再現できる公式AIの v1 設計を定めます。
 - 状態: v1 実装（Issue #445）。実装順の5項目はいずれも最小の形で実装済みです。実戦の棋力と昇格は未計測です（後述の状態表）。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 - 関連: [ノットマイナス v1](tree/NOT_MINUS_V1.md)、[Participant Registry v1](PARTICIPANT_REGISTRY_V1.md)、[Kadoka Best 構成 manifest v1](KADOKA_BEST_MANIFEST_V1.md)
 
 ## 要約
@@ -22,6 +22,7 @@
 | 部品 | ファイル | 役割 |
 | --- | --- | --- |
 | 論理と推論器 | `tools/kotodama_swamp/src/logic.cpp` | 規則 DSL、検証（範囲制限・層化）、3値の推論 |
+| 型宣言 | `src/types.cpp` | 述語の引数の型と型領域の検査（試験は `tests/kotodama_swamp_types_test.cpp`） |
 | Core 事実抽出 | `src/core_facts.cpp` | 合法手・利き・王手・終局・千日手から型付き事実を作る |
 | 論証と決定 | `src/decision.cpp` | 論証、grounded ラベル、候補の判定、trace の JSON、説明文 |
 | 独立 replay checker | `src/replay_checker.cpp` | trace だけから結論を再計算、反事実の忠実性検査 |
@@ -89,7 +90,7 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 | 項目 | 状態 | 根拠・理由 |
 | --- | --- | --- |
 | 述語・規則DSLとCore事実抽出 | 達成 | `logic.cpp`、`core_facts.cpp`。DSL の往復、検証、3値推論の試験あり |
-| 引数の型宣言（型付き述語） | 部分 | 述語は有限領域の定数文字列で、引数の型は宣言していません。型検査は #445 で続けます |
+| 引数の型宣言（型付き述語） | 部分 | `types.hpp` で述語の型宣言と型領域を作り、基底の事実と規則束の型（引数の数、定数の所属、変数の型の矛盾、未宣言の述語）を検査します。`parse_rules` と `fact_add` には未接続で、既定の規則束の型表は未作成です（#445） |
 | 有限量化 | 部分 | 本体の結合（存在）と否定・例外で表します。全称量化の専用構文は未実装（#445） |
 | 推論器・論証比較・合法fallback | 達成 | `decision.cpp`。対立の未確定、時間切れ、全棄却、空候補の試験あり |
 | grounded と辞書式優先の比較 | 部分 | 両者を組み合わせて実装済みですが、代替方式との比較実験は未実施（#445） |
@@ -104,6 +105,7 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 
 ## 検証
 
+- `kotodama_swamp_types_test`（`tests/kotodama_swamp_types_test.cpp`）: 型環境の整合、基底の事実の型、規則束の型（変数の型の矛盾、領域外の定数、引数の数、例外内、未宣言の述語）。
 - `kotodama_swamp_test`（`tests/kotodama_swamp_test.cpp`）: DSL と検証、3値推論、詰み・駒取り・棄却、対立・未確認・全棄却、予算とfallback、千日手、replay の改ざん検出、反事実、学習、版管理、Engine と Registry、比較と昇格。先後反転・取消・空候補・同点・終局を含みます。
 - `kotodama_swamp_match_test`（`tests/kotodama_swamp_match_test.cpp`）: Registry 登録、リーグ対局、不正手0、全着手の replay、固定条件の再現、αβ 基準との対局。
 
