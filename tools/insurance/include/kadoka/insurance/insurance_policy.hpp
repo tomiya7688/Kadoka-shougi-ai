@@ -43,6 +43,15 @@ inline constexpr double kSurvivalFloorCp = -1000.0;
 inline constexpr std::size_t kDefaultMaxRecoveryRoutes = 4;
 
 /* {
+  "責務": "[kDefaultCvarAlpha: CVaR 型の尾部集約の既定の alpha（最悪側の事故の割合）を表す。集約そのものは未実装のため値だけを置く]",
+  "値": "[0.1]",
+  "補足": "[#388 仮の既定値。最悪の10%の事故の質量を尾部として扱う想定。対局での比較で決めるまでの初期値]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+inline constexpr double kDefaultCvarAlpha = 0.1; // #388 仮の既定値（CVaR 型の集約は未実装）
+
+/* {
   "責務": "[AccidentType: 事故の種類（#388 v0 の8種）を表す]",
   "値": "[TacticalRefutation: 戦術的反駁] [MajorPieceLoss: 大駒損] [KingAttack: 王への攻撃] [FailedAttack: 攻めの失敗] [FailedSacrifice: 駒損の犠牲の失敗] [PromotionFailure: 成りの失敗] [StructureCollapse: 陣形の崩壊] [SearchUncertainty: 探索の不確かさ]",
   "副作用": "[なし]",
@@ -338,5 +347,38 @@ std::vector<InsurancePolicy> evaluate_candidates(std::span<const CandidateInput>
   "エラー": "[非有限の insured_score があれば invalid_argument]"
 } */
 std::optional<std::size_t> select_insured(std::span<const InsurancePolicy> policies);
+
+/* {
+  "責務": "[insurance_effective: この手で保険が効いているかを判定する。RecoveryValue が無保険の値より高いときだけ真（GUI の「この手は保険が効いている」）]",
+  "処理": "[1: 各事故の質量と復旧幅が有限かを確かめる] [2: 生還した事故（insured）の質量と正の復旧幅の積を合計する] [3: 合計が 0 より大きければ真]",
+  "引数": "[policy: 候補手の保険つき評価]",
+  "戻り値": "[effective: 保険が効いていれば true]",
+  "副作用": "[なし]",
+  "エラー": "[事故の質量または復旧幅が非有限なら invalid_argument]",
+  "補足": "[#388 既定値。RecoveryValue は生還した事故では max(crash, recovered)、それ以外では crash とし、無保険の値（全事故の crash）との差で判定する。切り捨て分（dropped_weight）は crash が無いため含めない]"
+} */
+bool insurance_effective(const InsurancePolicy& policy);
+
+/* {
+  "責務": "[is_uninsured_accident: 1事故が UninsuredTail に該当するか（この事故だけ無保険）を判定する]",
+  "処理": "[1: 事故の質量と復旧幅が有限かを確かめる] [2: 質量が正で、生還の補償が無い（insured が偽）なら真]",
+  "引数": "[accident: 1事故の補償の結果]",
+  "戻り値": "[uninsured: UninsuredTail に該当すれば true]",
+  "副作用": "[なし]",
+  "エラー": "[事故の質量または復旧幅が非有限なら invalid_argument]",
+  "補足": "[#388 既定値。偽の保険（false_insurance）も補償外として該当する。質量が 0 の事故は尾部の質量が無いため該当しない]"
+} */
+bool is_uninsured_accident(const AccidentCoverage& accident);
+
+/* {
+  "責務": "[is_unused_insurance: 保険を買ったが、その保険の事故が実際に発生しなかった局面かを判定する（dataset の unused insurance ラベル）]",
+  "処理": "[1: 実際に起きた事故の種類が有効かを確かめる] [2: 保険の事故（insured で質量が正）が1件以上あれば購入とみなす] [3: 購入があり、起きた事故が保険の事故の種類と一致しない（または起きなかった）なら真]",
+  "引数": "[policy: 候補手の保険つき評価] [occurred: 実際の局面で起きた事故の種類（起きなければ nullopt）]",
+  "戻り値": "[unused: 保険を買ったが使われなかった局面なら true]",
+  "副作用": "[なし]",
+  "エラー": "[事故の種類が範囲外、または事故の質量・復旧幅が非有限なら invalid_argument]",
+  "補足": "[#388 既定値。購入は『保険の事故が1件以上ある』で定める。起きた事故が保険の事故の種類と一致すれば保険は使われたので偽]"
+} */
+bool is_unused_insurance(const InsurancePolicy& policy, std::optional<AccidentType> occurred);
 
 } // namespace kadoka::insurance

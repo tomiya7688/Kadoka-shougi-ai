@@ -384,4 +384,62 @@ std::optional<std::size_t> select_insured(const std::span<const InsurancePolicy>
     return best;
 }
 
+/* {
+  "責務": "[insurance_effective: この手で保険が効いているかを判定する。RecoveryValue が無保険の値より高いときだけ真]",
+  "処理": "[1: 各事故の質量と復旧幅を有限で検査する] [2: 生還した事故の質量×正の復旧幅を合計する] [3: 合計が 0 より大きければ真]",
+  "引数": "[policy: 候補手の保険つき評価]",
+  "戻り値": "[effective: 保険が効いていれば true]",
+  "副作用": "[なし]",
+  "エラー": "[事故の質量または復旧幅が非有限なら invalid_argument]"
+} */
+bool insurance_effective(const InsurancePolicy& policy) {
+    double gained = 0.0;
+    for (const AccidentCoverage& accident : policy.accidents) {
+        require_finite(accident.accident_weight, "accident_weight");
+        require_finite(accident.recovery_gain, "recovery_gain");
+        if (accident.insured && accident.recovery_gain > 0.0)
+            gained += accident.accident_weight * accident.recovery_gain;
+    }
+    return gained > 0.0;
+}
+
+/* {
+  "責務": "[is_uninsured_accident: 1事故が UninsuredTail に該当するか（この事故だけ無保険）を判定する]",
+  "処理": "[1: 質量と復旧幅を有限で検査する] [2: 質量が正で生還の補償が無ければ真]",
+  "引数": "[accident: 1事故の補償の結果]",
+  "戻り値": "[uninsured: UninsuredTail に該当すれば true]",
+  "副作用": "[なし]",
+  "エラー": "[事故の質量または復旧幅が非有限なら invalid_argument]"
+} */
+bool is_uninsured_accident(const AccidentCoverage& accident) {
+    require_finite(accident.accident_weight, "accident_weight");
+    require_finite(accident.recovery_gain, "recovery_gain");
+    return accident.accident_weight > 0.0 && !accident.insured;
+}
+
+/* {
+  "責務": "[is_unused_insurance: 保険を買ったが、その保険の事故が実際に発生しなかった局面かを判定する]",
+  "処理": "[1: 起きた事故の種類を名前へ写して範囲を確かめる] [2: 質量が正で生還する事故があれば購入とみなす] [3: 購入があり、起きた事故が保険の事故の種類と一致しなければ真]",
+  "引数": "[policy: 候補手の保険つき評価] [occurred: 実際に起きた事故の種類（起きなければ nullopt）]",
+  "戻り値": "[unused: 保険を買ったが使われなかった局面なら true]",
+  "副作用": "[なし]",
+  "エラー": "[事故の種類が範囲外、または事故の質量・復旧幅が非有限なら invalid_argument]"
+} */
+bool is_unused_insurance(const InsurancePolicy& policy, const std::optional<AccidentType> occurred) {
+    if (occurred)
+        (void)accident_type_name(*occurred);
+    bool bought = false;
+    bool insured_occurred = false;
+    for (const AccidentCoverage& accident : policy.accidents) {
+        require_finite(accident.accident_weight, "accident_weight");
+        require_finite(accident.recovery_gain, "recovery_gain");
+        if (!accident.insured || accident.accident_weight <= 0.0)
+            continue;
+        bought = true;
+        if (occurred && *occurred == accident.type)
+            insured_occurred = true;
+    }
+    return bought && !insured_occurred;
+}
+
 } // namespace kadoka::insurance

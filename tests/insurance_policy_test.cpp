@@ -10,6 +10,7 @@
 
 namespace {
 
+using kadoka::insurance::AccidentCoverage;
 using kadoka::insurance::AccidentScenario;
 using kadoka::insurance::AccidentType;
 using kadoka::insurance::CandidateInput;
@@ -295,6 +296,61 @@ void test_selection_prefers_insured_aggression() {
 }
 
 /* {
+  "責務": "[test_judgements: GUI の保険判定と unused insurance ラベルの既定値を固定フィクスチャで確かめる]",
+  "処理": "[1: 保険が効く手（生還する事故あり）で効いていると判定する] [2: 全事故が無保険の手は効いていないと判定する] [3: 復旧後が下限内で生還しても復旧幅が負なら効いていないと判定する] [4: 無保険の事故だけが尾部に該当する] [5: 購入と起きた事故の一致で unused を判定する] [6: CVaR の既定 alpha が 0.1 である]"
+} */
+void test_judgements() {
+    // 1: 生還する事故（復旧幅 +5000）があれば保険が効いている
+    const CandidateInput effective_candidate{0, 100.0, {}, {recoverable_scenario(0.3)}, 0.0};
+    const InsurancePolicy effective = kadoka::insurance::build_policy(effective_candidate);
+    require(kadoka::insurance::insurance_effective(effective), "生還する事故があるのに保険が効いていないと判定した");
+
+    // 2: 復旧経路が無い事故だけなら保険は効いていない（尾部に該当する）
+    const CandidateInput bare_candidate{
+        1, 100.0, {}, {scenario(AccidentType::KingAttack, 0.2, -5000.0, -5000.0, 0.0, {})}, 0.0};
+    const InsurancePolicy bare = kadoka::insurance::build_policy(bare_candidate);
+    require(!kadoka::insurance::insurance_effective(bare), "無保険の手で保険が効いていると判定した");
+    require(kadoka::insurance::is_uninsured_accident(bare.accidents[0]), "無保険の事故が尾部に該当しない");
+
+    // 3: 生還の下限内の復旧で、復旧幅が負（crash より悪い）なら保険は効いていない
+    const CandidateInput worse_candidate{
+        2,
+        100.0,
+        {},
+        {scenario(AccidentType::FailedAttack, 0.2, -800.0, -900.0, 0.9, {route(RecoveryCategory::Counterplay, 1.0)})},
+        0.0};
+    const InsurancePolicy worse = kadoka::insurance::build_policy(worse_candidate);
+    require(worse.accidents[0].insured, "下限内の復旧が生還と見なされていない");
+    require(!kadoka::insurance::insurance_effective(worse), "復旧幅が負なのに保険が効いていると判定した");
+
+    // 4: 生還した事故は尾部に該当せず、無保険の事故だけが該当する（この事故だけ無保険）
+    const CandidateInput mixed_candidate{
+        3,
+        100.0,
+        {},
+        {recoverable_scenario(0.3), scenario(AccidentType::KingAttack, 0.2, -5000.0, -5000.0, 0.0, {})},
+        0.0};
+    const InsurancePolicy mixed = kadoka::insurance::build_policy(mixed_candidate);
+    require(!kadoka::insurance::is_uninsured_accident(mixed.accidents[0]), "生還した事故が尾部に該当した");
+    require(kadoka::insurance::is_uninsured_accident(mixed.accidents[1]), "無保険の事故が尾部に該当しない");
+    require(!kadoka::insurance::is_uninsured_accident(AccidentCoverage{}), "質量0の事故が尾部に該当した");
+
+    // 5: 購入（生還する事故）があり、起きた事故がそれと一致しなければ unused
+    const std::optional<AccidentType> none;
+    require(kadoka::insurance::is_unused_insurance(effective, none), "起きなかった局面を unused と判定しない");
+    require(!kadoka::insurance::is_unused_insurance(effective, AccidentType::MajorPieceLoss),
+            "保険の事故が起きたのに unused と判定した");
+    require(kadoka::insurance::is_unused_insurance(effective, AccidentType::KingAttack),
+            "別の事故が起きた局面を unused と判定しない");
+    require(!kadoka::insurance::is_unused_insurance(bare, none), "購入が無いのに unused と判定した");
+    expect_invalid([&] { (void)kadoka::insurance::is_unused_insurance(effective, static_cast<AccidentType>(200)); },
+                   "範囲外の事故の種類を拒否していない");
+
+    // 6: CVaR 型の既定 alpha（#388 仮の値）
+    require(near(kadoka::insurance::kDefaultCvarAlpha, 0.1), "CVaR の既定 alpha が 0.1 でない");
+}
+
+/* {
   "責務": "[test_names: 事故と復旧手段の識別子が範囲外で拒否されることを確かめる]",
   "処理": "[1: 範囲外の事故の種類を拒否する] [2: 範囲外の復旧手段を拒否する]"
 } */
@@ -321,6 +377,7 @@ int main() {
         test_premium_and_policy_validation();
         test_budget_bounds_candidates_and_accidents();
         test_selection_prefers_insured_aggression();
+        test_judgements();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_insurance_policy_test failed: " << error.what() << '\n';
         return 1;

@@ -1,7 +1,7 @@
 # 十字架のロザリオ（#388）保険評価 v1
 
 - 目的: 候補手の後の事故と、事故後の復旧経路から「保険」の補償・保険料・補償外の尾部を求め、保険つきの評価で候補を選ぶ純粋な計算部品を定義します。
-- 状態: v1 仕様（純粋部分と参照実装6件を実装済み。探索・Core・対局評価への接続は未実装）
+- 状態: v1 仕様（純粋部分・参照実装6件・GUI と unused insurance の判定関数を実装済み。探索・Core・対局評価・描画・保存への接続は未実装）
 - 最終確認日: 2026-12-24
 - 関連: [十字架のロザリオの Issue #388 の対応状況](../ai_catalog/ISSUES_428-357.md)、[逃げ恥 Courage ablation v1](FEAR_LAB_V1.md)、[Risk Search 戦略](../training/RISK_SEARCH_STRATEGY_V1.md)
 
@@ -22,13 +22,13 @@
 | AccidentSet from existing search                              | 未実装（依存: 既存探索の SearchEvidence・Risk Search の応手列の接続） | 探索由来の入力を作る部分                                   |
 | RecoverySearchPolicy（復旧探索の候補順）                                | 候補順の部品のみ実装（`order_recovery_moves`）。AlphaBeta への接続は未実装（依存: AlphaBeta／SearchEvidence への探索方針の追加） | 探索の変更を伴うため                                     |
 | 測定値の作成（復旧経路の確率・復旧後の評価の実測）                                     | 未実装（依存: 上の探索接続）                                   | 入力を作る処理のため                                     |
-| CVaR 型の尾部集約（公式既定の集約）                                          | 未実装（依存: 事故の分布の値。#308 の DistributionalValue）       | 本 v1 は重み付き和だけを実装                               |
+| CVaR 型の尾部集約（公式既定の集約）の alpha | 既定値のみ実装（`kDefaultCvarAlpha` = 0.1、#388 仮の値）。集約そのものは未実装（依存: 事故の分布の値。#308 の DistributionalValue） | 本 v1 は重み付き和だけを実装 |
 | Pure / Reference 6件（#317 の manifest 形式）                        | 参照実装と manifest を実装（`pure_reference_value`）。Registry への登録は未実装（依存: Registry） | 登録口が無いため                                  |
 | Insurance Reserve（局面をまたぐ保険資源）                                 | 未実装（依存: EpisodeState。v0 は局面由来のみ）                  | 本 v1 は局面のみで計算する                                |
 | TurnContext での候補ごとの cache                                     | 未実装（依存: 統合版の TurnContext #378）                    | 統合の段階で行う                                       |
 | Core adapter・Registry・固定条件対局での評価                              | 未実装（依存: #217 の Core・対局評価基盤）                       | 依頼の範囲外                                         |
-| Insurance Dashboard（GUI）                                      | 未実装（依存: #323）                                     | GUI は後続                                        |
-| dataset recipe（自己棋譜からの保存）                                     | 未実装（依存: league／self-play の再評価基盤）                  | 学習の段階で行う                                       |
+| Insurance Dashboard（GUI）の判定 | 判定関数を実装（`insurance_effective`・`is_uninsured_accident`）。描画（Recovery Tree）は未実装（依存: #323） | 判定条件は下の「仕様不足の既定値」で決めた |
+| dataset recipe と unused insurance ラベル | ラベルの判定関数を実装（`is_unused_insurance`）。保存は未実装（依存: league／self-play の再評価基盤） | 保存は学習の段階で行う |
 
 ## 構成
 
@@ -81,6 +81,20 @@ InsuredScore       = PrimaryValue + coverage_bonus_cp * InsuranceCoverage
 | `root_top_n`                | 8       | Issue 本文の root_top_n \<= 8。#388                       |
 | `accident_top_k`            | 4       | Issue 本文の accident_top_k \<= 4。#388                   |
 
+## 仕様不足の既定値（#388 担当判断）
+
+GUI の判定条件、unused insurance の判定条件、CVaR 型の alpha は、Issue #388 に値が無かったため既定値を決めました。いずれも `kadoka::insurance` の純粋関数で、Registry・Core・探索には接続していません。
+
+| 項目 | 決めた既定値 | 関数・定数 | 決めた理由 | 退けた案 |
+| --- | --- | --- | --- | --- |
+| GUI「この手は保険が効いている」 | RecoveryValue が無保険の値より高いとき。RecoveryValue は生還した事故では max(crash, recovered)、それ以外では crash。無保険の値は全事故の crash（#388） | `insurance_effective` | 生還しても元より悪くなる事故で「効いている」と表示しないため。実際に得する分（生還の事故の質量×正の復旧幅）だけで判定する | 補償（coverage）> 0 だけで判定する案（復旧後が損でも効いて見えるため退けた）。保険料と尾部の減点を含む InsuredScore で比べる案（保険料の有無で表示が変わり、説明の式とずれるため退けた） |
+| GUI「この事故だけ無保険」 | 質量が正で、生還の補償が無い事故（偽の保険を含む）。Recovery Tree の行ごとに判定する（#388） | `is_uninsured_accident` | 一行一事故の表に対応させるため。偽の保険も補償外として数える v1 の定義と一致させるため | 手単位で集計して判定する案（どの事故か分からなくなるため退けた）。偽の保険を別の表示にする案（尾部の定義が増えるため退けた） |
+| GUI の表示形式 | Recovery Tree の一行一事故の表。列は #323 の項目（事故・質量・復旧幅・復旧経路・補償・無保険か） | 描画は未実装（依存: #323） | #323 の表示項目をそのまま列にすれば決める数が少ないため | 木構造の描画を v1 に含める案（描画部品が無く依存が増えるため退けた） |
+| dataset「unused insurance」 | 保険の購入（生還する事故の質量が正のものが1件以上）があり、起きた事故が保険の事故の種類と一致しない局面。起きなかった局面を含む（#388） | `is_unused_insurance` | 「保険を買ったが、その事故は起きなかった」を表すため。別の事故が起きた場合も保険は使われていないため含める | 保険料が正なら購入とする案（補償の無い手も購入になるため退けた）。どの事故も起きなかった局面だけを対象とする案（別の事故で使われなかった局面を落とすため退けた） |
+| CVaR 型の alpha | 0.1（#388 仮の値。最悪の10%の事故の質量を尾部とする） | `kDefaultCvarAlpha` | Issue 本文に alpha の値が無い。既定の尾部を広げすぎず、対局での比較で決めるまでの初期値にするため | 0.05 は尾部が狭く、危険な事故の質量を過小評価しやすいため退けた。0.2 は保険を買う手を減らしすぎるため退けた |
+
+判定の確認は `kadoka_insurance_policy_test` の `test_judgements` で行います（保険が効く手・効かない手・復旧幅が負の下限内の復旧・尾部の該当・unused の判定・alpha の既定値）。
+
 ## 予算と安全側の扱い
 
 - `apply_budget` は基準評価の高い順に安定して並べ、上位 `root_top_n` 件を残します。
@@ -109,7 +123,7 @@ InsuredScore       = PrimaryValue + coverage_bonus_cp * InsuranceCoverage
 
 ## 未決事項
 
-- 既定値（上の表）は、対局での比較（same-base Insurance OFF・recovery-depth ablation）で決める。それまでは #388 の初期値を使う。
+- CVaR 型の alpha（0.1、#388 仮の値）と既定値（上の表）は、対局での比較（same-base Insurance OFF・recovery-depth ablation）で決める。それまでは #388 の初期値を使う。
 - 尾部の集約は、v1 では重み付き和だけです。CVaR 型の集約は後続で、事故の分布の値が揃ってから加える。
-- GUI（Insurance Dashboard）の画面設計は仕様不足です。#323 の表示項目（候補ごとの PrimaryValue・InsuranceCoverage・Premium・UninsuredTail・InsuredScore、事故ごとの復旧経路）は決まっているが、「この手は保険が効いている」「この事故だけ無保険」と表示する判定条件と、Recovery Tree の表示形式が未定。判定条件が決まるまで実装しない。
-- dataset recipe（保存する項目とラベル）の保存元は league／self-play の再評価基盤です。保存項目（候補手・危険な応手・事故後の局面・復旧の試行・成功した復旧・最終の回復）は #388 に書かれているが、ラベルの「unused insurance（使われなかった保険）」の判定条件が未定（仕様不足）。判定が決まるまで、そのラベルは保存しない。
+- GUI（Insurance Dashboard）の判定条件は「仕様不足の既定値」で決めました（判定関数は実装済み）。Recovery Tree の描画は #323 の後続で行います。
+- dataset recipe（保存する項目とラベル）の保存元は league／self-play の再評価基盤です。ラベル「unused insurance」の判定条件は「仕様不足の既定値」で決めました（判定関数は実装済み）。保存は再評価基盤の後で行います。
