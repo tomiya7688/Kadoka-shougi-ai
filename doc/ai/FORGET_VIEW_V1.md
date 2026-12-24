@@ -1,7 +1,7 @@
 # 灯火（忘却 view）v1 仕様
 
 - 目的: 局面情報を意図的に忘却した複数の view を決定的に作り、判断の頑健性と情報への依存性を測る指標を定義します。
-- 状態: v1 仕様（純粋関数部分を実装済み、Engine・GUI・記録は未実装）
+- 状態: v1 仕様（純粋関数と評価器への駒価値の隠し方・記録項目の値を実装済み、Engine・Registry・対局・GUI・保存は未実装）
 - 最終確認日: 2026-12-24
 
 ## 要約
@@ -14,8 +14,9 @@
 
 - 実装済み: `kadoka::forget_view` の純粋関数と値の型（`tools/forget_view`、テスト `forget_view_test`）。
   - 追加分（#392）: 観測区分の可視性 `field_visible`、欠損を含む観測値 `observe_value`、ForgetBudget の判定 `within_budget`、Pure / Reference の参照名 `PureReference`・`pure_reference_name`。
+  - 追加分（#392、既定値の反映）: 評価器へ渡す直前に駒価値を隠す `masked_evaluator_view`（MaskedEvaluatorView）、記録項目を作る `forget_telemetry`（ForgetTelemetry）、MaskSet の識別値 `mask_set_id`。
 - 設計のみ: GUI（Memory Fade Viewer）の表示仕様。実装は未着手。
-- 未実装: 評価器へ mask を適用する MaskedEvaluatorView、Engine 化、TurnContext 共有、telemetry、GUI、dataset・shortcut 診断モード。理由は「未実装の範囲」を参照してください。
+- 未実装: Engine 化、Registry 登録、対局、TurnContext 共有、GUI、dataset・shortcut 診断モード。理由は「未実装の範囲」を参照してください。
 
 ## 観測区分と NeverForget
 
@@ -93,6 +94,47 @@ Issue #392 の Pure / Reference 名は `PureReference` と `pure_reference_name`
 | ForgottenConsensus | pure_forgotten_consensus_v1 | `forgotten_consensus` |
 | ForgetInvariance | pure_forget_invariance_v1 | `invariance` |
 
+## 評価器への適用と telemetry（既定値、#392）
+
+Issue #392 の未決定項目を、次の既定値で決めます。どれも後から実測で直せるよう、関数と定数に分けています。
+
+### 評価器の入力区分（決定）
+
+- 評価器の入力区分は `kEvaluatorInputField` = `PieceValueFeature`（駒価値）の 1 つだけとします。main の静的評価は駒価値（MaterialEvaluator）だけを使い、control・mobility・king-safety の入力を持たないためです。
+- 理由: 「駒価値」は `ForgetType::PieceValue` と `PieceValueFeature` の対応がそのまま当たります。
+- 退けた案: `MaterialFeature` を評価器の入力にする案。v0 の Feature Forgetting の「material」の群として定義されており、駒価値の 1 区分と一致する保証がないため退けました。
+- 仮の値（#392）。評価器の入力区分が増えたら版を上げて見直します。
+
+### MaskedEvaluatorView（決定）
+
+`masked_evaluator_view(view, material_value)` は、評価器へ渡す直前に駒価値だけを隠す純粋関数です。結果は `MaskedEvaluatorView`（`material` と `hidden_field_count`）です。
+
+| view の状態 | 結果 |
+| --- | --- |
+| mask が無い | 観測値を見せる（`hidden_field_count` 0） |
+| severity が 0 | 完全可視（見せる） |
+| severity が (0, 1]、区分が `PieceValueFeature` | 区分を隠す。`material` は欠損（`std::nullopt`、0 ではない）。`hidden_field_count` 1 |
+| severity が (0, 1]、区分が他 | 見せる（評価器の入力ではないため） |
+| severity が [0, 1] の外、または有限でない / 観測値が有限でない | `std::invalid_argument` |
+
+- severity 0 は完全可視、1 は欠損とします。0 と 1 の間の値の意味は未定義のため、0 より大きい値は全て隠す側に倒します（情報を残すより隠すことを安全側とします）。これは仮の値 #392 です。
+- 退けた案: 0 と 1 の間を連続的な信頼度で表す案。評価器の出力の混ぜ方が未定義なため退けました。0.5 以下を見せる案も、既定の `severity_cap` が 0.5 のため、既定の mask が常に見えてしまうので退けました。
+- `field_visible` の可視性（severity を使わない）は変えません。severity の扱いは評価器へ渡す層だけの規則です。
+
+### telemetry（決定）
+
+記録する項目は次の三つに限ります。
+
+| 項目 | 内容 |
+| --- | --- |
+| `mask_set_id` | MaskSet の 64bit 識別値（version・position_key・config_hash・seed の混合） |
+| `hidden_field_count` | その view で隠した評価器の入力区分の数（0 または 1） |
+| `within_budget` | ForgetBudget（`within_budget`）の判定結果 |
+
+- 理由: 忘却 view の再現（識別値）、どれだけ隠したか（隠した数）、予算に収まったか（判定）の三つで、評価の再現と予算の監査に足りるためです。
+- 退けた案: 候補手ごとの評価値や局面そのものを記録する案。局面情報を残すことになり、忘却の目的に反するため退けました。また、候補ごとの値は指標の計算で別に扱うため、ここには含めません。
+- 保存形式（ファイル形式・書き出し先）は未定義のため、この関数は値を返すだけで記録しません。
+
 ## GUI 設計（Memory Fade Viewer、設計のみ）
 
 Issue #323 の表示仕様に従い、局面と忘却 view を並べて表示します。表示する内容は次のとおりです。
@@ -118,14 +160,15 @@ Issue #323 の表示仕様に従い、局面と忘却 view を並べて表示し
 
 仕様不足（推測で作らず、仕様が決まるまで飛ばします）:
 
-- MaskedObservation の評価器への適用: 評価器の入力区分と、部分的な隠し方（severity の意味）が未定義です。
-- telemetry の項目: 記録する項目と保存形式が未定義です。
+- 部分的な隠し方（0 より大きく 1 未満の severity の意味）: 未定義です。既定では欠損として隠します（上記の決定を参照）。
+- telemetry の保存形式: 未定義です。項目は上記の三つに限り、保存は行いません。
+- 既定の設定で駒価値が隠れない点: 既定の `enabled_types` に `PieceValue` を含めていないため、既定の MaskSet では評価器の駒価値は隠れません。含めるかは、対局での効果を測ってから決めます（本節では変えません）。
 - dataset・shortcut 診断モード: 診断の入力と ShortcutRisk の算出方法が未定義です。
 - TurnContext への MaskSet 共有: TurnContext の仕様が本リポジトリにありません。
 
-- MaskedEvaluatorView（評価器へ mask を適用する処理）: 確認できた範囲では、main の静的評価は駒価値（MaterialEvaluator）だけで、control・mobility・king-safety の feature 群や、区分ごとに隠せる評価器の入力がありません。この前提が無いと、忘却ありの評価値は作れません。
+- 忘却ありの評価値の計算: 評価器の入力は駒価値の 1 区分だけのため、control・mobility・king-safety の feature 群を隠した評価値は作れません。
 - Engine 化・Registry 登録・TurnContext での MaskSet 共有（#378 の SpecialtyObjective への接続を含む）。
-- 忘却なし対照の対局、telemetry、Pure/Reference、GUI（Memory Fade Viewer）、dataset・shortcut 診断モード。
+- 忘却なし対照の対局、telemetry の保存、Pure/Reference の実測、GUI（Memory Fade Viewer）、dataset・shortcut 診断モード。
 - ForgetBudget の動的な変更と、Selective Amnesia（対局内の永続的な忘却）。v0 では毎 turn 正本から view を作るため対象外です。
 
 ## 関連

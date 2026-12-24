@@ -497,4 +497,96 @@ enum class PureReference : std::uint8_t {
 */
 [[nodiscard]] bool within_budget(const MaskSet& mask_set, const ForgetConfig& config);
 
+/*
+{
+  "責務": { "kEvaluatorInputField": "評価器の入力区分の既定値。main の静的評価は駒価値（MaterialEvaluator）だけを使うため PieceValueFeature とする（Issue #392 の仮の値）" },
+  "補足": ["評価器の入力区分は rule-critical な区分にしない。Material 以外の feature を評価器へ入れる時は版を上げて見直す"]
+}
+*/
+inline constexpr StateField kEvaluatorInputField = StateField::PieceValueFeature; // 仮の値 #392
+
+/*
+{
+  "責務": { "MaskedEvaluatorView": "評価器へ渡す直前の駒価値の入力を表す。隠したかどうかの結果を保持する（Issue #392）" },
+  "フィールド": {
+    "material": "駒価値の観測値。隠した場合は欠損（std::nullopt）。0 や空の値で代用しない",
+    "hidden_field_count": "隠した評価器の入力区分の数（0 または 1）"
+  },
+  "補足": ["合法手生成と局面遷移には使わない。評価器へ渡す観測だけに作用させる"]
+}
+*/
+struct MaskedEvaluatorView {
+    std::optional<double> material{};
+    std::size_t hidden_field_count{0};
+};
+
+/*
+{
+  "責務": { "masked_evaluator_view": "評価器へ渡す直前に、駒価値の観測値を view の mask で隠す（MaskedEvaluatorView、Issue #392）" },
+  "処理": [
+    "material_value が有限値でなければ拒否する",
+    "mask があり severity が [0, 1] の外、または有限でなければ拒否する",
+    "mask が無い、severity が 0、または mask の区分が kEvaluatorInputField 以外なら、観測値をそのまま見せる",
+    "それ以外（severity が (0, 1]）は区分を隠し、観測値を欠損にする（部分的な隠し方は未定義のため、0 より大きい値は全て隠す #392）"
+  ],
+  "引数": {
+    "view": "評価器へ渡す view",
+    "material_value": "駒価値の観測値（有限値）"
+  },
+  "戻り値": { "masked": "評価器へ渡す直前の入力。隠した数と観測値を含む" },
+  "副作用": { "なし": "引数を変更しない" },
+  "エラー": { "std::invalid_argument": "material_value が有限でない、または severity が [0, 1] の外・有限でないとき" }
+}
+*/
+[[nodiscard]] MaskedEvaluatorView masked_evaluator_view(const MaskedView& view, double material_value);
+
+/*
+{
+  "責務": { "ForgetTelemetry": "忘却 view の記録項目。MaskSet の識別子・隠した区分数・ForgetBudget の判定結果の三つに限る（Issue #392）" },
+  "フィールド": {
+    "mask_set_id": "MaskSet の 64bit 識別値（mask_set_id の戻り値）",
+    "hidden_field_count": "その view で隠した評価器の入力区分の数",
+    "within_budget": "ForgetBudget（within_budget）の判定結果"
+  },
+  "補足": ["保存形式は未定義（#392）。この三つ以外の項目は記録しない"]
+}
+*/
+struct ForgetTelemetry {
+    std::uint64_t mask_set_id{0};
+    std::size_t hidden_field_count{0};
+    bool within_budget{false};
+};
+
+/*
+{
+  "責務": { "mask_set_id": "MaskSet の識別値を、version・position_key・config_hash・seed から 64bit で作る" },
+  "処理": ["各フィールドを固定の順で混ぜ合わせる。同じ MaskSet なら同じ値"],
+  "引数": { "mask_set": "識別する MaskSet" },
+  "戻り値": { "id": "MaskSet の識別値" },
+  "副作用": { "なし": "引数を変更しない" }
+}
+*/
+[[nodiscard]] std::uint64_t mask_set_id(const MaskSet& mask_set);
+
+/*
+{
+  "責務": { "forget_telemetry": "1 つの view の記録項目（MaskSet の識別子・隠した区分数・ForgetBudget の判定）を作る" },
+  "処理": [
+    "mask_set_id で MaskSet の識別値を求める",
+    "masked の hidden_field_count をそのまま記録する",
+    "within_budget で予算内かを判定する（違反は例外）"
+  ],
+  "引数": {
+    "mask_set": "記録元の MaskSet",
+    "config": "予算を定める設定",
+    "masked": "評価器へ渡した直前の入力"
+  },
+  "戻り値": { "telemetry": "記録項目。この三つ以外は含まない" },
+  "副作用": { "なし": "引数を変更しない" },
+  "エラー": { "std::invalid_argument": "config が validate_config に違反したとき" }
+}
+*/
+[[nodiscard]] ForgetTelemetry forget_telemetry(const MaskSet& mask_set, const ForgetConfig& config,
+                                               const MaskedEvaluatorView& masked);
+
 } // namespace kadoka::forget_view

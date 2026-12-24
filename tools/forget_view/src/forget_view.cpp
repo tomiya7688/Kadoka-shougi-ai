@@ -413,4 +413,39 @@ bool within_budget(const MaskSet& mask_set, const ForgetConfig& config) {
     return true;
 }
 
+MaskedEvaluatorView masked_evaluator_view(const MaskedView& view, double material_value) {
+    require(std::isfinite(material_value), "駒価値の観測値は有限値である必要があります");
+    if (view.mask.has_value()) {
+        const double severity = view.mask->severity;
+        require(std::isfinite(severity) && severity >= 0.0 && severity <= 1.0,
+                "severity は [0, 1] の有限値である必要があります");
+    }
+
+    // severity 0 は完全可視。0 より大きい値は、部分的な隠し方が未定義のため欠損として隠す（仮の値 #392）。
+    const bool hidden =
+        view.mask.has_value() && view.mask->severity > 0.0 && !field_visible(view, kEvaluatorInputField);
+    MaskedEvaluatorView result;
+    result.hidden_field_count = hidden ? 1 : 0;
+    if (!hidden)
+        result.material = material_value;
+    return result;
+}
+
+std::uint64_t mask_set_id(const MaskSet& mask_set) {
+    std::uint64_t h = mix64(mask_set.version);
+    h = mix64(h ^ mask_set.position_key);
+    h = mix64(h ^ mask_set.config_hash);
+    h = mix64(h ^ mask_set.seed);
+    return h;
+}
+
+ForgetTelemetry forget_telemetry(const MaskSet& mask_set, const ForgetConfig& config,
+                                 const MaskedEvaluatorView& masked) {
+    ForgetTelemetry telemetry;
+    telemetry.mask_set_id = mask_set_id(mask_set);
+    telemetry.hidden_field_count = masked.hidden_field_count;
+    telemetry.within_budget = within_budget(mask_set, config);
+    return telemetry;
+}
+
 } // namespace kadoka::forget_view

@@ -378,6 +378,72 @@ void check_visibility_and_reference_names() {
 
 /*
 {
+  "責務": { "check_masked_evaluator_and_telemetry": "評価器へ渡す駒価値の隠し方と、記録項目（三つに限る）を確かめる（Issue #392）" },
+  "副作用": { "g_checks": "検証件数を増やす" },
+  "エラー": { "runtime_error": "検査に失敗したとき" }
+}
+*/
+void check_masked_evaluator_and_telemetry() {
+    const MaskedView none{};
+    const MaskedEvaluatorView plain = masked_evaluator_view(none, 1.5);
+    check(plain.material.has_value() && *plain.material == 1.5 && plain.hidden_field_count == 0,
+          "mask が無ければ駒価値は見える");
+
+    MaskedView zero{};
+    zero.mask = InformationMask{ForgetType::PieceValue, StateField::PieceValueFeature, 0, 0.0, 1};
+    const MaskedEvaluatorView zero_view = masked_evaluator_view(zero, 2.0);
+    check(zero_view.material.has_value() && *zero_view.material == 2.0 && zero_view.hidden_field_count == 0,
+          "severity 0 は完全可視");
+
+    MaskedView full{};
+    full.mask = InformationMask{ForgetType::PieceValue, StateField::PieceValueFeature, 0, 1.0, 1};
+    const MaskedEvaluatorView full_view = masked_evaluator_view(full, 2.0);
+    check(!full_view.material.has_value() && full_view.hidden_field_count == 1,
+          "severity 1 の駒価値は欠損（nullopt）で隠れる");
+
+    MaskedView half{};
+    half.mask = InformationMask{ForgetType::PieceValue, StateField::PieceValueFeature, 0, 0.5, 1};
+    const MaskedEvaluatorView half_view = masked_evaluator_view(half, 2.0);
+    check(!half_view.material.has_value() && half_view.hidden_field_count == 1,
+          "0 より大きい severity は既定で欠損として隠す（仮の値 #392）");
+
+    MaskedView region{};
+    region.mask = InformationMask{ForgetType::Region, StateField::BoardRegion, 0, 1.0, 1};
+    const MaskedEvaluatorView region_view = masked_evaluator_view(region, 2.0);
+    check(region_view.material.has_value() && region_view.hidden_field_count == 0,
+          "評価器の入力区分以外の mask では駒価値は見える");
+
+    expect_throw([&] { static_cast<void>(masked_evaluator_view(none, std::numeric_limits<double>::infinity())); },
+                 "駒価値の無限大は拒否");
+    MaskedView over = full;
+    over.mask->severity = 1.5;
+    expect_throw([&] { static_cast<void>(masked_evaluator_view(over, 2.0)); }, "severity 1.5 は拒否");
+    MaskedView negative = full;
+    negative.mask->severity = -0.1;
+    expect_throw([&] { static_cast<void>(masked_evaluator_view(negative, 2.0)); }, "severity 負は拒否");
+    MaskedView nan_severity = full;
+    nan_severity.mask->severity = std::nan("");
+    expect_throw([&] { static_cast<void>(masked_evaluator_view(nan_severity, 2.0)); }, "severity NaN は拒否");
+
+    const ForgetConfig config{};
+    const MaskSet set = generate_mask_set(7, config, 3);
+    const ForgetTelemetry telemetry = forget_telemetry(set, config, plain);
+    check(telemetry.mask_set_id == mask_set_id(set), "記録の識別値は MaskSet の識別値と一致する");
+    check(telemetry.within_budget, "生成した MaskSet は予算内と記録される");
+    check(telemetry.hidden_field_count == 0, "隠していない view は隠した数 0 と記録される");
+    check(mask_set_id(set) == mask_set_id(generate_mask_set(7, config, 3)), "識別値は同じ入力で同じ");
+    check(mask_set_id(set) != mask_set_id(generate_mask_set(7, config, 4)), "seed が違えば識別値も違う");
+
+    MaskSet pieces = set;
+    pieces.views[1].mask = InformationMask{ForgetType::PieceValue, StateField::PieceValueFeature, 0, 0.5, 1};
+    const ForgetTelemetry hidden_telemetry =
+        forget_telemetry(pieces, config, masked_evaluator_view(pieces.views[1], 2.0));
+    check(hidden_telemetry.hidden_field_count == 1, "駒価値を隠した view は隠した数 1 と記録される");
+    check(!hidden_telemetry.within_budget, "既定の enabled_types に無い駒価値の mask は予算外と記録される");
+}
+
+/*
+{
   "責務": { "run_checks": "全検査を順に実行する" }
 }
 */
@@ -390,6 +456,7 @@ void run_checks() {
     check_robust_scores();
     check_invalid_inputs();
     check_visibility_and_reference_names();
+    check_masked_evaluator_and_telemetry();
     if (g_checks < 40)
         throw std::runtime_error("expected at least 40 checks");
 }
