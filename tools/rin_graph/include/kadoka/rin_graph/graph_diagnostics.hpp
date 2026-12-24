@@ -18,7 +18,7 @@ namespace kadoka::shogi::rin {
   "戻り値": { "distance": "ノードごとの距離の平均。ノードが0個の時は 0" },
   "エラー": { "std::invalid_argument": "ノード数または次元が一致しない時" },
   "副作用": { "なし": "入力を変更しない" },
-  "補足": ["関係の寄与を見る ablation の計測に使う。仮の値は含まない"]
+  "補足": ["関係の寄与を見る ablation の計測に使う。固定の値は使わず入力から計算する"]
 }
 */
 double embedding_distance(const NodeEmbeddings& lhs, const NodeEmbeddings& rhs);
