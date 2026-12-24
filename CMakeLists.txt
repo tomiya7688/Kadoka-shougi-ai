@@ -1211,8 +1211,9 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
-# { 責務: [kadoka_shogi_opponent_model: トラップネズミ（#307）の純粋部分として、相手の応手分布の縮約推定・信頼度・安全条件つき搾取選択を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_opponent_model tools/opponent_model/src/opponent_model.cpp)
+# { 責務: [kadoka_shogi_opponent_model: トラップネズミ（#307）の純粋部分として、相手の応手分布の縮約推定・信頼度・安全条件つき搾取選択と、較正・搾取利得・対戦表・held-out分割・罠の失敗監視・版の指紋の評価関数を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_opponent_model tools/opponent_model/src/opponent_model.cpp
+                                        tools/opponent_model/src/evaluation.cpp)
 
 target_include_directories(kadoka_shogi_opponent_model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/opponent_model/include)
 
@@ -1221,6 +1222,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_opponent_model_test tests/opponent_model_test.cpp)
   target_link_libraries(kadoka_opponent_model_test PRIVATE kadoka_shogi_opponent_model)
   add_test(NAME kadoka_opponent_model_test COMMAND kadoka_opponent_model_test)
+
+  # { 責務: [kadoka_opponent_model_evaluation_test: 信頼度の較正、搾取利得の信頼区間、対戦表、held-out分割、罠の失敗と最悪ケース回帰、版の指紋を検証する], 依存: [kadoka_shogi_opponent_model] }
+  add_executable(kadoka_opponent_model_evaluation_test tests/opponent_model_evaluation_test.cpp)
+  target_link_libraries(kadoka_opponent_model_evaluation_test PRIVATE kadoka_shogi_opponent_model)
+  add_test(NAME kadoka_opponent_model_evaluation_test COMMAND kadoka_opponent_model_evaluation_test)
 endif()
 
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }

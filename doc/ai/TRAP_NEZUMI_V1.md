@@ -1,8 +1,8 @@
 # トラップネズミ：相手モデルと安全な搾取の純粋部分（v1）
 
 - 目的: 公式AI「トラップネズミ」（#307）のうち、Core・探索・学習・対局評価へ依存しない純粋部分の仕様を定めます。相手の観測から応手分布を縮約推定し、観測数に応じた信頼度で搾取の重みを決め、安全条件を満たす候補から着手を選ぶ計算を扱います。
-- 状態: 一部実装（純粋部分を `kadoka_shogi_opponent_model` としてテスト付きで CMake に登録済み）。Core 接続・探索との接続・学習・対局A/B測定・AI Pool 登録は未実装です（後述）。
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（純粋部分と評価の純粋部分を `kadoka_shogi_opponent_model` としてテスト付きで CMake に登録済み）。Core 接続・探索との接続・学習・対局の実行・AI Pool 登録は未実装です（後述）。
+- 最終確認日: 2026-12-24
 - 関連: [後悔を最小化する選択（Minimax Regret）（v1）](../training/MINIMAX_REGRET_V1.md)、[危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](../training/RISK_SEARCH_STRATEGY_V1.md)、[着手選択器（Move Selector）の共通I/Fと2方式（v1）](../training/MOVE_SELECTOR_V1.md)
 
 > **この文書は日本語正本（canonical document）です。**
@@ -115,6 +115,29 @@ p(r) = (count(r) + k × prior(r)) / (n + k)
 - 被覆不足の候補は基準評価だけで比べる。
 - 空候補と全除外の戻り値。
 - 同点の決定規則と、同じ入力で同じ結果になること。
+
+## 評価の純粋部分（追補）
+
+対局の実行や League に依存しない評価関数を `evaluation.hpp`（`kadoka_shogi_opponent_model` に同梱）に実装しました。テストは `kadoka_opponent_model_evaluation_test` です。
+
+| 関数 | 役割 | 対応する完了条件 |
+| ---- | ---- | ---- |
+| `compute_calibration` | 予測確率と実測割合を等幅区間で比べ、ECE と最大誤差を出します（診断用。初期値の根拠にはしません） | confidence calibration（判定部品） |
+| `measure_exploit_gain` | 同一 Base Engine の OFF と ON の対局から、搾取利得の平均と95%信頼区間（正規近似）を出します | baseline比の exploit gain 測定（判定部品） |
+| `MatchupMatrix` | 相手どうしの勝率を記録し、対戦表として返します（記録の無い組は未記録として返します） | matchup matrix 評価（データ型） |
+| `split_held_out` | 相手IDを seed に応じて決定的に学習用と held-out 用に分けます（互いに素） | held-out opponent test（分割部品） |
+| `evaluate_trap_risk` | 搾取を選んだ局の失敗率、全局の最悪の回帰、閾値を下回る局数を出します | trap failure / worst-case regression 監視（判定部品） |
+| `model_fingerprint` | 設定と版名から 64bit の指紋を作ります（相手IDは含めません） | checkpoint/versioning（版の識別子） |
+
+- 95%信頼区間は z = 1.96 の正規近似です。対局数が少ない時は粗くなるため、確定の判断は十分な対局数で行います（#307）。
+- `split_held_out` は held-out を学習に混ぜないことを保証しません。学習側が held-out を除外する責務は呼び出し側にあります。
+- 指紋は FNV-1a による識別子で、暗号用途ではありません。
+
+### 未実装（評価の追補）
+
+- 公式AI manifest、AI Pool / League 登録、賢者メリースライム Expert I/F（依存: #16 と League の仕様。仕様不足のため未着手）。
+- 対局A/B測定の実行（依存: 対局評価基盤）。本追補は測定結果を受け取って統計量を出すだけです。
+- 汎用 Opponent Modeling preset との分離（依存: #302）。
 
 ## 関連する未決事項
 
