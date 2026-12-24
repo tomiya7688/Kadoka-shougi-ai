@@ -1,6 +1,7 @@
 #include "kadoka/representation_probe/linear_probe.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -11,10 +12,17 @@
 
 namespace {
 
+using kadoka::representation_probe::assign_group_fold_ids;
+using kadoka::representation_probe::cross_validate_grouped_probe;
+using kadoka::representation_probe::DiagnosisThresholds;
 using kadoka::representation_probe::evaluate_held_out_probe;
 using kadoka::representation_probe::evaluate_linear_probe;
+using kadoka::representation_probe::judge_probe_transfer;
+using kadoka::representation_probe::prediction_variance_ratio;
+using kadoka::representation_probe::ProbeDiagnosis;
 using kadoka::representation_probe::ProbeResult;
 using kadoka::representation_probe::ProbeSample;
+using kadoka::representation_probe::ProbeScore;
 using kadoka::representation_probe::verify_probe_result;
 
 /* {
@@ -315,6 +323,119 @@ void check_cross_validation() {
             "zero folds must be rejected");
 }
 
+/* {
+  "責務": {
+    "check_group_fold_ids": "同じ群が同じ分割に入り、群の出現順で分割番号が決まることを検証する"
+  },
+  "処理": [
+    "既知の鍵の列で分割番号を求め、期待値と比べる",
+    "分割数0が拒否されることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "不一致があれば runtime_error"
+  ]
+} */
+void check_group_fold_ids() {
+    const std::vector<std::uint64_t> keys{7, 7, 9, 4, 9, 4};
+    const std::vector<std::size_t> folds = assign_group_fold_ids(keys, 2);
+    // 群の出現順は 7, 9, 4 なので、分割番号は 0, 0, 1, 0, 1, 0 になる。
+    require(folds == std::vector<std::size_t>({0, 0, 1, 0, 1, 0}), "group fold ids must follow first appearance");
+    bool rejected = false;
+    try {
+        (void)assign_group_fold_ids(keys, 0);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "zero fold count must be rejected");
+}
+
+/* {
+  "責務": {
+    "check_grouped_cross_validation": "群単位の交差検証が正しく分割し、群数を超える分割数と件数の不一致を拒否することを検証する"
+  },
+  "処理": [
+    "y = 2x + 1 の完全な関係で、群ごとに分割して決定係数が1になることを確かめる",
+    "群の数超過と鍵の件数不一致が拒否されることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "不一致があれば runtime_error"
+  ]
+} */
+void check_grouped_cross_validation() {
+    std::vector<ProbeSample> samples;
+    for (int x = 0; x < 6; ++x)
+        samples.push_back(ProbeSample{{static_cast<double>(x)}, 2.0 * x + 1.0});
+    const std::vector<std::uint64_t> keys{0, 0, 1, 1, 2, 2};
+    const auto result = cross_validate_grouped_probe(samples, keys, 3);
+    require(result.folds.size() == 3, "grouped CV must have one fold per group subset");
+    require(std::abs(result.mean_r_squared - 1.0) < 1e-9, "grouped CV on an exact target must give R2 of 1");
+    require(std::abs(result.mean_accuracy - 1.0) < 1e-9, "grouped CV on an exact target must give accuracy of 1");
+
+    bool too_many_folds = false;
+    try {
+        (void)cross_validate_grouped_probe(samples, keys, 4);
+    } catch (const std::invalid_argument&) {
+        too_many_folds = true;
+    }
+    require(too_many_folds, "fold count above the group count must be rejected");
+
+    bool size_mismatch = false;
+    try {
+        (void)cross_validate_grouped_probe(samples, std::vector<std::uint64_t>{0, 1}, 2);
+    } catch (const std::invalid_argument&) {
+        size_mismatch = true;
+    }
+    require(size_mismatch, "group key count must match the sample count");
+}
+
+/* {
+  "責務": {
+    "check_diagnosis": "予測値のばらつきの比と、世代間の診断（崩壊・negative transfer・問題なし）の判定を検証する"
+  },
+  "処理": [
+    "ばらつきの比の既知の値（同じ・平坦・正解が一定）を確かめる",
+    "崩壊を優先し、次に決定係数の下がりで判定することを確かめる",
+    "負のしきい値が拒否されることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "不一致があれば runtime_error"
+  ]
+} */
+void check_diagnosis() {
+    const std::vector<double> labels{1.0, 2.0, 3.0};
+    require(std::abs(prediction_variance_ratio(labels, labels) - 1.0) < 1e-12, "same spread must give ratio 1");
+    require(std::abs(prediction_variance_ratio(std::vector<double>{2.0, 2.0, 2.0}, labels)) < 1e-12,
+            "flat predictions must give ratio 0");
+    require(prediction_variance_ratio(std::vector<double>{0.1, 0.9, 0.5}, std::vector<double>{5.0, 5.0, 5.0}) == 1.0,
+            "constant labels must give ratio 1");
+
+    const DiagnosisThresholds thresholds{};
+    const ProbeScore previous{0.9, 1.0};
+    require(judge_probe_transfer(previous, ProbeScore{0.5, 1.0}, 1.0, thresholds) == ProbeDiagnosis::NegativeTransfer,
+            "a large drop must be negative transfer");
+    require(judge_probe_transfer(previous, ProbeScore{0.89, 1.0}, 1.0, thresholds) == ProbeDiagnosis::Stable,
+            "a small drop must be stable");
+    require(judge_probe_transfer(previous, ProbeScore{0.5, 1.0}, 0.001, thresholds) == ProbeDiagnosis::FeatureCollapse,
+            "collapse must take priority over the drop");
+
+    bool rejected = false;
+    try {
+        (void)judge_probe_transfer(previous, previous, 1.0, DiagnosisThresholds{-0.1, 0.01});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "negative threshold must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -326,6 +447,9 @@ int main() {
         check_verify_result();
         check_held_out_probe();
         check_cross_validation();
+        check_group_fold_ids();
+        check_grouped_cross_validation();
+        check_diagnosis();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_representation_probe_test failed: " << error.what() << '\n';
         return EXIT_FAILURE;

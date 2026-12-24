@@ -3,7 +3,9 @@
 #include "kadoka/minimax_regret/linear_solver.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
+#include <unordered_map>
 #include <utility>
 
 namespace kadoka::representation_probe {
@@ -154,6 +156,85 @@ ProbeResult score_with_weights(std::vector<double> weights, const std::span<cons
     return result;
 }
 
+/* {
+  "責務": {
+    "group_indices": "群の鍵を出現順の群番号へ直し、各件の群番号と群の数を返す"
+  },
+  "処理": [
+    "鍵の初出に 0, 1, ... の群番号を順に割り当てる",
+    "各件の鍵に対応する群番号を入力と同じ順に並べる"
+  ],
+  "引数": {
+    "group_keys": "各件の群の鍵"
+  },
+  "戻り値": {
+    "indices": "各件の群番号（入力と同じ順）",
+    "group_count": "群の数"
+  },
+  "副作用": [],
+  "エラー": []
+} */
+std::pair<std::vector<std::size_t>, std::size_t> group_indices(const std::span<const std::uint64_t> group_keys) {
+    std::unordered_map<std::uint64_t, std::size_t> index_of_key;
+    std::vector<std::size_t> indices;
+    indices.reserve(group_keys.size());
+    for (const std::uint64_t key : group_keys) {
+        // 初出の鍵には次の群番号を割り当て、以後は同じ番号を返す。
+        const auto inserted = index_of_key.try_emplace(key, index_of_key.size());
+        indices.push_back(inserted.first->second);
+    }
+    return {indices, index_of_key.size()};
+}
+
+/* {
+  "責務": {
+    "cross_validate_with_folds": "与えられた分割番号に従い、各分割を評価データとして汎化の決定係数と正答率の平均を求める"
+  },
+  "処理": [
+    "分割ごとに、その分割の件を評価、それ以外の件を学習として evaluate_held_out_probe を呼ぶ",
+    "分割ごとの決定係数と正答率の平均を求める"
+  ],
+  "引数": {
+    "samples": "診断データの列",
+    "fold_ids": "各件の分割番号（samples と同じ件数。値は 0 から fold_count - 1）",
+    "fold_count": "分割の数"
+  },
+  "戻り値": {
+    "result": "分割ごとの評価と、その平均"
+  },
+  "副作用": [],
+  "エラー": [
+    "いずれかの分割の学習データが特異なときは runtime_error"
+  ]
+} */
+CrossValidationResult cross_validate_with_folds(const std::span<const ProbeSample> samples,
+                                                const std::vector<std::size_t>& fold_ids,
+                                                const std::size_t fold_count) {
+    CrossValidationResult result;
+    result.folds.reserve(fold_count);
+    for (std::size_t fold = 0; fold < fold_count; ++fold) {
+        // この分割を評価データ、それ以外を学習データとして汎化の診断を行う。
+        std::vector<ProbeSample> train;
+        std::vector<ProbeSample> test;
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            if (fold_ids[i] == fold)
+                test.push_back(samples[i]);
+            else
+                train.push_back(samples[i]);
+        }
+        const ProbeResult held_out = evaluate_held_out_probe(train, test);
+        result.folds.push_back(ProbeScore{held_out.r_squared, held_out.accuracy});
+    }
+
+    // 分割ごとの決定係数と正答率の平均を求める。
+    const auto count = static_cast<double>(fold_count);
+    for (const ProbeScore& score : result.folds) {
+        result.mean_r_squared += score.r_squared / count;
+        result.mean_accuracy += score.accuracy / count;
+    }
+    return result;
+}
+
 } // namespace
 
 ProbeResult evaluate_linear_probe(const std::span<const ProbeSample> samples) {
@@ -201,29 +282,82 @@ CrossValidationResult cross_validate_linear_probe(const std::span<const ProbeSam
         throw std::invalid_argument("fold count must be at least 2 and at most the sample count");
 
     const std::vector<std::size_t> fold_ids = assign_fold_ids(samples.size(), fold_count);
-    CrossValidationResult result;
-    result.folds.reserve(fold_count);
-    for (std::size_t fold = 0; fold < fold_count; ++fold) {
-        // この分割を評価データ、それ以外を学習データとして汎化の診断を行う。
-        std::vector<ProbeSample> train;
-        std::vector<ProbeSample> test;
-        for (std::size_t i = 0; i < samples.size(); ++i) {
-            if (fold_ids[i] == fold)
-                test.push_back(samples[i]);
-            else
-                train.push_back(samples[i]);
-        }
-        const ProbeResult held_out = evaluate_held_out_probe(train, test);
-        result.folds.push_back(ProbeScore{held_out.r_squared, held_out.accuracy});
-    }
+    return cross_validate_with_folds(samples, fold_ids, fold_count);
+}
 
-    // 分割ごとの決定係数と正答率の平均を求める。
-    const auto count = static_cast<double>(fold_count);
-    for (const ProbeScore& score : result.folds) {
-        result.mean_r_squared += score.r_squared / count;
-        result.mean_accuracy += score.accuracy / count;
-    }
-    return result;
+CrossValidationResult cross_validate_grouped_probe(const std::span<const ProbeSample> samples,
+                                                   const std::span<const std::uint64_t> group_keys,
+                                                   const std::size_t fold_count) {
+    check_samples(samples);
+    if (group_keys.size() != samples.size())
+        throw std::invalid_argument("group key count must match the sample count");
+
+    // 群の数が分割数以上でなければ、空の分割が生じるため拒否する。
+    const auto [indices, group_count] = group_indices(group_keys);
+    if (fold_count < 2 || fold_count > group_count)
+        throw std::invalid_argument("fold count must be at least 2 and at most the group count");
+
+    std::vector<std::size_t> fold_ids(indices.size());
+    for (std::size_t i = 0; i < indices.size(); ++i)
+        fold_ids[i] = indices[i] % fold_count;
+    return cross_validate_with_folds(samples, fold_ids, fold_count);
+}
+
+std::vector<std::size_t> assign_group_fold_ids(const std::span<const std::uint64_t> group_keys,
+                                               const std::size_t fold_count) {
+    if (fold_count == 0)
+        throw std::invalid_argument("fold count must be positive");
+    const std::vector<std::size_t> indices = group_indices(group_keys).first;
+    std::vector<std::size_t> fold_ids(indices.size());
+    for (std::size_t i = 0; i < indices.size(); ++i)
+        fold_ids[i] = indices[i] % fold_count;
+    return fold_ids;
+}
+
+double prediction_variance_ratio(const std::span<const double> predictions, const std::span<const double> labels) {
+    if (predictions.size() != labels.size())
+        throw std::invalid_argument("prediction count must match the label count");
+    if (predictions.empty())
+        throw std::invalid_argument("prediction count must be positive");
+    for (const double value : predictions)
+        require_finite_value(value, "prediction must be finite");
+    for (const double value : labels)
+        require_finite_value(value, "label must be finite");
+
+    // 母分散（件数で割る）を、予測値と正解のそれぞれで求める。
+    const auto count = static_cast<double>(predictions.size());
+    auto variance = [count](const std::span<const double> values) {
+        double mean = 0.0;
+        for (const double value : values)
+            mean += value / count;
+        double sum = 0.0;
+        for (const double value : values)
+            sum += (value - mean) * (value - mean);
+        return sum / count;
+    };
+    const double label_variance = variance(labels);
+    // 正解が全件同じなら崩壊を判定できないため、1 を返す。
+    if (label_variance == 0.0)
+        return 1.0;
+    return variance(predictions) / label_variance;
+}
+
+ProbeDiagnosis judge_probe_transfer(const ProbeScore& previous, const ProbeScore& current, const double variance_ratio,
+                                    const DiagnosisThresholds& thresholds) {
+    require_finite_value(previous.r_squared, "previous r_squared must be finite");
+    require_finite_value(current.r_squared, "current r_squared must be finite");
+    require_finite_value(variance_ratio, "variance ratio must be finite");
+    require_finite_value(thresholds.max_r_squared_drop, "drop threshold must be finite");
+    require_finite_value(thresholds.min_prediction_variance_ratio, "variance threshold must be finite");
+    if (variance_ratio < 0.0 || thresholds.max_r_squared_drop < 0.0 || thresholds.min_prediction_variance_ratio < 0.0)
+        throw std::invalid_argument("variance ratio and thresholds must not be negative");
+
+    // 崩壊を先に判定し、次に決定係数の下がり幅で negative transfer を判定する。
+    if (variance_ratio < thresholds.min_prediction_variance_ratio)
+        return ProbeDiagnosis::FeatureCollapse;
+    if (previous.r_squared - current.r_squared > thresholds.max_r_squared_drop)
+        return ProbeDiagnosis::NegativeTransfer;
+    return ProbeDiagnosis::Stable;
 }
 
 void verify_probe_result(const ProbeResult& result, const std::size_t sample_count) {

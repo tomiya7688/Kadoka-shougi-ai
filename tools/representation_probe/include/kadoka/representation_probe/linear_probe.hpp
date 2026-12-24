@@ -8,6 +8,7 @@
 } */
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -201,5 +202,148 @@ struct CrossValidationResult {
   ]
 } */
 [[nodiscard]] std::vector<std::size_t> assign_fold_ids(std::size_t sample_count, std::size_t fold_count);
+
+/* {
+  "責務": {
+    "assign_group_fold_ids": "同じ群（同じ対局・同じ局面由来など）の件を同じ分割に入れ、学習と評価の漏れを防ぐ分割番号を返す"
+  },
+  "処理": [
+    "群の鍵を出現順に 0, 1, ... の群番号へ直す",
+    "各件の分割番号を、その件の群番号を fold_count で割った余りとする"
+  ],
+  "引数": {
+    "group_keys": "各件の群の鍵（入力と同じ順。同じ値は同じ群）",
+    "fold_count": "分割の数（1 以上）"
+  },
+  "戻り値": {
+    "fold_ids": "各件の分割番号（入力と同じ順）"
+  },
+  "副作用": [],
+  "エラー": [
+    "分割数が0なら invalid_argument"
+  ],
+  "補足": [
+    "乱数は使わず、群の出現順で決まる決定的な割り当てとする（既定値の理由は doc/ai/REPRESENTATION_PROBE_DEFAULTS_V1.md）",
+    "群の数が分割数より少ないと空の分割が生じるため、cross_validate_grouped_probe が拒否する"
+  ]
+} */
+[[nodiscard]] std::vector<std::size_t> assign_group_fold_ids(std::span<const std::uint64_t> group_keys,
+                                                             std::size_t fold_count);
+
+/* {
+  "責務": {
+    "cross_validate_grouped_probe": "同じ群の件を同じ分割に入れて交差検証し、群をまたぐ漏れのない汎化の決定係数と正答率を返す"
+  },
+  "処理": [
+    "件数・特徴の数・分割数を検証し、群の数が分割数以上かを確かめる",
+    "assign_group_fold_ids で各件の分割番号を決める",
+    "分割ごとに evaluate_held_out_probe で評価し、決定係数と正答率の平均を求める"
+  ],
+  "引数": {
+    "samples": "診断データの列",
+    "group_keys": "各件の群の鍵（samples と同じ件数）",
+    "fold_count": "分割の数（2 以上で群の数以下）"
+  },
+  "戻り値": {
+    "result": "分割ごとの評価と、その平均"
+  },
+  "副作用": [],
+  "エラー": [
+    "件数0・群の鍵と件数の不一致・分割数が2未満または群の数超過・特徴の数の不一致・非有限値は invalid_argument。いずれかの分割の学習データが特異なときは runtime_error"
+  ],
+  "補足": [
+    "群の鍵は呼び出し側が決める（例: 対局 ID や局面の元データの ID）。仕様の詳細は doc/ai/REPRESENTATION_PROBE_DEFAULTS_V1.md"
+  ]
+} */
+[[nodiscard]] CrossValidationResult cross_validate_grouped_probe(std::span<const ProbeSample> samples,
+                                                                 std::span<const std::uint64_t> group_keys,
+                                                                 std::size_t fold_count);
+
+/* {
+  "責務": {
+    "ProbeDiagnosis": "線形プローブの世代間の診断結果（問題なし・negative transfer・feature collapse）を表す"
+  },
+  "値": {
+    "Stable": "明らかな問題は見つからない",
+    "NegativeTransfer": "前の世代より決定係数が閾値以上に下がった（negative transfer の疑い）",
+    "FeatureCollapse": "予測値のばらつきが正解のばらつきに比べて閾値未満に縮んだ（feature collapse の疑い）"
+  }
+} */
+enum class ProbeDiagnosis {
+    Stable,
+    NegativeTransfer,
+    FeatureCollapse,
+};
+
+/* {
+  "責務": {
+    "DiagnosisThresholds": "診断の判定に使うしきい値を保持する"
+  },
+  "フィールド": {
+    "max_r_squared_drop": "前の世代に対する決定係数の下がり幅の上限（これを超えると negative transfer）。仮の値 #289",
+    "min_prediction_variance_ratio": "予測値の分散と正解の分散の比の下限（これ未満で feature collapse）。仮の値 #289"
+  },
+  "補足": [
+    "既定値の理由と退けた案は doc/ai/REPRESENTATION_PROBE_DEFAULTS_V1.md に書く"
+  ]
+} */
+struct DiagnosisThresholds {
+    double max_r_squared_drop = 0.05;            // 仮の値 #289
+    double min_prediction_variance_ratio = 0.01; // 仮の値 #289
+};
+
+/* {
+  "責務": {
+    "prediction_variance_ratio": "予測値の母分散と正解の母分散の比を返し、表現が性質の変化を保っているかの目安にする"
+  },
+  "処理": [
+    "予測値と正解の件数が一致し、1件以上で値が有限かを検証する",
+    "正解の母分散が0なら 1 を返す（崩壊と判定できないため）",
+    "予測値の母分散を正解の母分散で割って返す"
+  ],
+  "引数": {
+    "predictions": "線形プローブの予測値",
+    "labels": "正解ラベル（予測値と同じ件数）"
+  },
+  "戻り値": {
+    "ratio": "予測値の分散と正解の分散の比（0 以上）"
+  },
+  "副作用": [],
+  "エラー": [
+    "件数の不一致・0件・非有限値は invalid_argument"
+  ]
+} */
+[[nodiscard]] double prediction_variance_ratio(std::span<const double> predictions, std::span<const double> labels);
+
+/* {
+  "責務": {
+    "judge_probe_transfer": "前後の世代の決定係数と予測値のばらつきから、線形プローブの診断結果を1つ返す"
+  },
+  "処理": [
+    "thresholds の値が有効（下がり幅は0以上、比は0以上）かを検証する",
+    "予測値のばらつきの比が下限未満なら FeatureCollapse を返す",
+    "決定係数の下がり幅が上限を超えれば NegativeTransfer を返す",
+    "それ以外は Stable を返す"
+  ],
+  "引数": {
+    "previous": "前の世代の決定係数と正答率",
+    "current": "現在の世代の決定係数と正答率",
+    "variance_ratio": "現在の世代の prediction_variance_ratio の値",
+    "thresholds": "判定のしきい値"
+  },
+  "戻り値": {
+    "diagnosis": "診断結果（崩壊を優先して判定する）"
+  },
+  "副作用": [],
+  "エラー": [
+    "しきい値が負・非有限、または variance_ratio が負・非有限なら invalid_argument"
+  ],
+  "補足": [
+    "崩壊を先に判定する。崩壊していれば決定係数の下がりは崩壊の結果とみなす",
+    "正答率は判定に使わない（四捨五入の境界に敏感なため。決定係数で判定する）"
+  ]
+} */
+[[nodiscard]] ProbeDiagnosis judge_probe_transfer(const ProbeScore& previous, const ProbeScore& current,
+                                                  double variance_ratio, const DiagnosisThresholds& thresholds);
 
 } // namespace kadoka::representation_probe
