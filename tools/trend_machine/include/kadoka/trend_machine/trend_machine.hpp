@@ -206,6 +206,21 @@ class TrendMemory {
     */
     [[nodiscard]] static TrendMemory replay(std::vector<TrendObservation> observations);
 
+    /*
+    {
+      "責務": { "snapshot_upto": "指定の sequence_id 以下の観測だけを持つ DB を作る。過去時点の再現で、未来の観測を混ぜないために使う（Issue #415 の Snapshot / replay）" },
+      "処理": [
+        "log_ のうち sequence_id が max_sequence_id 以下のものを、追記順を保ったまま集める",
+        "集めた観測を replay して索引を作り直す"
+      ],
+      "引数": { "max_sequence_id": "含める最大の sequence_id。0 なら観測を含まない空の DB" },
+      "戻り値": { "memory": "過去時点の観測だけを持つ新しい DB" },
+      "副作用": { "なし": "元の DB は変更しない" },
+      "補足": ["戻り値の max_sequence_id() は、含まれた観測の最大値になる（観測が無ければ 0）"]
+    }
+    */
+    [[nodiscard]] TrendMemory snapshot_upto(std::uint64_t max_sequence_id) const;
+
   private:
     /*
     {
@@ -261,6 +276,20 @@ struct TrendMachineConfig {
     std::string opponent_id{};
     std::uint64_t seed{1};
 };
+
+/*
+{
+  "責務": { "kPureLatestOpponentMoveName など": "Issue #415 の Pure / Reference 名を文字列定数として保持する" },
+  "補足": [
+    "pure_latest_opponent_move_v1 は TrendMachineEngine の名前。残り3つは対局ハーネス（LIVE / GAME_COMMIT / PER_OPPONENT）の設定名で、対局ハーネス未実装のため参照のみ",
+    "GUI（Trend Dashboard）は Issue #415 の仕様不足のため未実装"
+  ]
+}
+*/
+inline constexpr std::string_view kPureLatestOpponentMoveName = "pure_latest_opponent_move_v1";
+inline constexpr std::string_view kPureTrendLiveWriteName = "pure_trend_live_write_v1";
+inline constexpr std::string_view kPureTrendGameCommitName = "pure_trend_game_commit_v1";
+inline constexpr std::string_view kPurePerOpponentLatestName = "pure_per_opponent_latest_v1";
 
 /*
 {

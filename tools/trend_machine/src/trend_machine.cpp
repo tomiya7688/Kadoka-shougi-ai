@@ -152,6 +152,28 @@ TrendMemory TrendMemory::replay(std::vector<TrendObservation> observations) {
     return memory;
 }
 
+/*
+{
+  "責務": { "snapshot_upto": "指定の sequence_id 以下の観測だけを持つ DB を作る。過去時点の再現で、未来の観測を混ぜないために使う（Issue #415）" },
+  "処理": [
+    "log_ のうち sequence_id が max_sequence_id 以下のものを、追記順を保ったまま集める",
+    "集めた観測を replay して索引を作り直す"
+  ],
+  "引数": { "max_sequence_id": "含める最大の sequence_id。0 なら観測を含まない空の DB" },
+  "戻り値": { "memory": "過去時点の観測だけを持つ新しい DB" },
+  "副作用": { "なし": "元の DB は変更しない" }
+}
+*/
+TrendMemory TrendMemory::snapshot_upto(std::uint64_t max_sequence_id) const {
+    std::vector<TrendObservation> prefix;
+    for (const TrendObservation& observation : log_) {
+        if (observation.sequence_id <= max_sequence_id) {
+            prefix.push_back(observation);
+        }
+    }
+    return replay(std::move(prefix));
+}
+
 void TrendMemory::index_observation(const TrendObservation& observation) {
     global_latest_[observation.position_key] = observation;
     opponent_latest_[std::make_pair(observation.position_key, observation.opponent_id)] = observation;
@@ -190,7 +212,7 @@ TrendMachineEngine::TrendMachineEngine(TrendMemory memory, TrendMachineConfig co
     : memory_(std::move(memory)), config_(std::move(config)) {}
 
 std::string TrendMachineEngine::name() const {
-    return "pure_latest_opponent_move_v1";
+    return std::string(kPureLatestOpponentMoveName);
 }
 
 SearchResult TrendMachineEngine::search(const Position& position, const SearchLimits& limits) {

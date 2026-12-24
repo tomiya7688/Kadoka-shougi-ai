@@ -203,6 +203,49 @@ void engine_returns_reproducible_legal_move() {
     assert(engine.memory().observation_count() == 1);
 }
 
+// 処理: snapshot_upto は指定時点までの観測だけを持ち、未来の観測を混ぜず、元の DB を変えないことを確かめる。
+void snapshot_hides_future_observations() {
+    const Position start = Position::from_sfen(std::string(kStartSfen));
+    TrendMemory live;
+    live.observe(start, usi_move(start, "7g7f"), "A", "g1");
+    live.observe(start, usi_move(start, "2g2f"), "B", "g2");
+
+    const TrendMemory past = live.snapshot_upto(1);
+    assert(past.observation_count() == 1);
+    assert(past.max_sequence_id() == 1);
+    const std::optional<TrendObservation> seen = past.latest(start, TrendScope::Global, "");
+    assert(seen.has_value() && move_to_usi(seen->move) == "7g7f");
+
+    const TrendMemory empty = live.snapshot_upto(0);
+    assert(empty.observation_count() == 0);
+    assert(!empty.latest(start, TrendScope::Global, "").has_value());
+
+    assert(live.observation_count() == 2);
+    assert(move_to_usi(live.latest(start, TrendScope::Global, "")->move) == "2g2f");
+}
+
+// 処理: 盤面が同じでも手番が違えば別の局面として扱い、完全一致で引かないことを確かめる。
+void side_to_move_flip_is_a_different_position() {
+    const Position black_to_move = Position::from_sfen(std::string(kStartSfen));
+    const Position white_to_move =
+        Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1");
+    assert(canonical_position_key(black_to_move) != canonical_position_key(white_to_move));
+
+    TrendMemory memory;
+    memory.observe(black_to_move, usi_move(black_to_move, "7g7f"), "A", "g1");
+    const TrendSelection selection = select_trend_move(white_to_move, memory, TrendScope::Global, "", 9);
+    assert(selection.reason == "random_unobserved");
+    assert(is_legal(white_to_move, selection.move));
+}
+
+// 処理: Pure / Reference の名前定数が Issue #415 の名前と一致することを確かめる。
+void pure_reference_names_match_the_issue() {
+    assert(kPureLatestOpponentMoveName == "pure_latest_opponent_move_v1");
+    assert(kPureTrendLiveWriteName == "pure_trend_live_write_v1");
+    assert(kPureTrendGameCommitName == "pure_trend_game_commit_v1");
+    assert(kPurePerOpponentLatestName == "pure_per_opponent_latest_v1");
+}
+
 } // namespace
 
 int main() {
@@ -215,5 +258,8 @@ int main() {
     illegal_latest_falls_back_to_random_legal_move();
     replay_rebuilds_latest_index_and_rejects_bad_sequences();
     engine_returns_reproducible_legal_move();
+    snapshot_hides_future_observations();
+    side_to_move_flip_is_a_different_position();
+    pure_reference_names_match_the_issue();
     return 0;
 }
