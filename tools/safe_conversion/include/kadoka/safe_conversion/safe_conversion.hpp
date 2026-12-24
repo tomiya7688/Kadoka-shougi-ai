@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace kadoka::safe_conversion {
 
@@ -203,6 +204,81 @@ struct MoveEvaluationInput {
 }
 */
 [[nodiscard]] MistakeEvidence build_mistake_evidence(const MoveEvaluationInput& input);
+
+/*
+{
+  "責務": { "EvaluatorVerdict": "1つの評価器が与えた着手後の評価値と信頼度を表す。複数評価器の一致を見るための入力（#380 の候補 signal）" },
+  "フィールド": {
+    "score_cp": "評価器の着手後の評価値（cp。有限値）",
+    "confidence": "評価器の信頼度（0以上1以下）"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": ["値の出所は評価器の実装側。本モジュールは評価器を呼ばない"]
+}
+*/
+struct EvaluatorVerdict {
+    double score_cp = 0.0;
+    double confidence = 1.0;
+};
+
+/*
+{
+  "責務": { "AgreementConfig": "評価器間の不一致を高信頼の不一致と数えるための既定の閾値" },
+  "フィールド": {
+    "min_confidence": "不一致と数えるために全評価器が満たす信頼度の下限（0以上1以下）。既定 0.6 は #380 の仮の採用値で、実測後に定める",
+    "disagreement_spread_cp": "不一致と数える評価値の開き（cp。0以上）。既定 100 cp は kMistakeScaleCp の 1 割で mistake_enter と同じ桁（#380）"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": ["数値は仕様不足のための既定値（#380）。理由と退けた案は SAFE_CONVERSION_V1 に書く"]
+}
+*/
+struct AgreementConfig {
+    double min_confidence = 0.6;
+    double disagreement_spread_cp = 100.0;
+};
+
+/*
+{
+  "責務": { "EvaluatorAgreement": "複数評価器の着手評価の一致の結果（開き・一致の信頼度・高信頼の不一致の有無）を表す" },
+  "フィールド": {
+    "spread_cp": "評価値の最大と最小の差（cp。0以上）",
+    "confidence": "一致の信頼度（0以上1以下）。最低の評価器信頼度に、開きの割合（1 で頭打ち）を掛けた値。ミスの根拠の confidence へ渡せる",
+    "high_confidence_disagreement": "全評価器の信頼度が下限以上で、開きが閾値以上の時に真"
+  },
+  "副作用": {},
+  "エラー": {},
+  "補足": ["解消の状態遷移は本関数の外（呼び出し側）の責任とする"]
+}
+*/
+struct EvaluatorAgreement {
+    double spread_cp = 0.0;
+    double confidence = 0.0;
+    bool high_confidence_disagreement = false;
+};
+
+/*
+{
+  "責務": { "assess_evaluator_agreement": "複数評価器の着手評価の一致を純粋に評価し、高信頼の不一致を判定する（#380 の既定式）" },
+  "処理": [
+    "評価器が2つ以上あるか、評価値が有限か、信頼度と閾値が範囲内かを検査する",
+    "開きを最大値と最小値の差とする",
+    "一致の信頼度を、最低の評価器信頼度 × (1 - min(1, 開き / kMistakeScaleCp)) とする",
+    "全評価器の信頼度が下限以上、かつ開きが 0 より大きく閾値以上の時に高信頼の不一致とする"
+  ],
+  "引数": {
+    "verdicts": "評価器ごとの評価値と信頼度（2件以上）",
+    "config": "不一致の閾値（既定値は AgreementConfig）"
+  },
+  "戻り値": { "agreement": "開き・一致の信頼度・高信頼の不一致の有無" },
+  "副作用": {},
+  "エラー": { "invalid_argument": "評価器が2件未満、評価値が有限でない、信頼度や閾値が範囲外" },
+  "補足": ["純粋関数。同じ入力には必ず同じ結果を返す（deterministic profile）"]
+}
+*/
+[[nodiscard]] EvaluatorAgreement assess_evaluator_agreement(const std::vector<EvaluatorVerdict>& verdicts,
+                                                            const AgreementConfig& config = {});
 
 /*
 {

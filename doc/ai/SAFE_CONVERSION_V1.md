@@ -2,7 +2,7 @@
 
 - 目的: 「かたいやつ」が相手のミスを検出し、安全性を保ったまま勝ちを回収する3モード（SURVIVE・PRESSURE・CONVERT）の遷移規則を定める。
 - 状態: 純粋部分を実装済み（Issue #380）。探索・局面・対局評価への接続、公式AIへの組み込みは未実装（依存: 独立再探索の結果、#297 の PunishmentEvent、Core の局面、対局評価）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連文書: [ISSUES_428-357（#380 の完了条件）](../ai_catalog/ISSUES_428-357.md)、[ISSUES_301-252（#297・#298・#300 の関連）](../ai_catalog/ISSUES_301-252.md)、[ROM_DISENGAGEMENT_V0](ROM_DISENGAGEMENT_V0.md)
 
 ## 要約
@@ -12,10 +12,10 @@ Safe Conversion は、通常は SURVIVE（負けないことを優先する通�
 ## 範囲
 
 - 対象: `tools/safe_conversion`（ライブラリ `kadoka_shogi_safe_conversion`）、`tests/safe_conversion_test.cpp`（試験 `kadoka_safe_conversion_test`）。
-- 実装済み: モードと遷移の純粋関数（`step`）、ミス検出 I/F（`OpponentMistakeDetector`）と既定の検出器（`ScaledMistakeDetector`）、着手の評価値・駒得・玉の安全度からミスの根拠を作る純粋関数（`build_mistake_evidence`、入力 `MoveEvaluationInput`）、安全な勝ち筋の判定（`is_safe_conversion`）、1手分の判断記録と JSON Lines の1行化（`telemetry_to_json_line`）、既定の閾値（`default_conversion_config`、deterministic profile の基準）。
+- 実装済み: モードと遷移の純粋関数（`step`）、ミス検出 I/F（`OpponentMistakeDetector`）と既定の検出器（`ScaledMistakeDetector`）、着手の評価値・駒得・玉の安全度からミスの根拠を作る純粋関数（`build_mistake_evidence`、入力 `MoveEvaluationInput`）、複数評価器の一致の既定式と高信頼の不一致の判定（`assess_evaluator_agreement`、入力 `EvaluatorVerdict`、閾値 `AgreementConfig`）、安全な勝ち筋の判定（`is_safe_conversion`）、1手分の判断記録と JSON Lines の1行化（`telemetry_to_json_line`）、既定の閾値（`default_conversion_config`、deterministic profile の基準）。
 - 未実装（依存を明記）:
   - 相手のミスの根拠の入力値（最善手と着手の評価値、着手前後の駒得と玉の安全度、強制負けの圏）の取得。依存: 独立再探索の結果と複数評価器（#380 の候補 signal）。純粋な差分の計算（`build_mistake_evidence`）は実装済み。
-  - 複数評価器の一致の信頼度（confidence）の算出式。仕様不足のため未定義（呼び出し側が与える）。
+  - 評価器の実際の評価値と信頼度の取得。依存: 評価器と対局評価。一致の既定式（`assess_evaluator_agreement`）は実装済みで、その出力を根拠の `confidence` へ渡すのは呼び出し側の責任とする。
   - ミスの根拠の共通型としての接続。依存: #297 の PunishmentEvent（未実装）。
   - 危険の度合い（catastrophic_risk）と勝ち筋の信頼下限（win_lower_bound）の算出。依存: 対局評価（#300 の uncertainty と CVaR の評価器）。
   - 局面と探索からの入力作成と公式AIへの組み込み。依存: Core の局面と対局評価。
@@ -57,6 +57,8 @@ SURVIVE <--(危険超過で1段階)-- PRESSURE
 | `danger_cap`             | 0.05           | 致命的な危険を確率の桁で扱う採用値。実測後に定める（#380）                    |
 | `win_lower_bound_min`    | 0.9            | 勝ち筋の信頼下限の採用値。実測後に定める（#380）                         |
 | `min_advantage_plies`    | 4              | `pressure_confirm_plies` と同じ桁（#380）                |
+| `AgreementConfig::min_confidence` | 0.6       | 全評価器の信頼度の下限。仕様不足のための仮の採用値（#380、実測後に定める） |
+| `AgreementConfig::disagreement_spread_cp` | 100 cp | `kMistakeScaleCp` の 1 割で `mistake_enter` と同じ桁。仕様不足のための仮の採用値（#380） |
 
 `minimax_regret` の破局閾値（1.0）と `kReferenceCvarAlpha`（0.2）は、本モジュールの危険の定義が異なるため直接は用いません。
 
@@ -65,6 +67,22 @@ SURVIVE <--(危険超過で1段階)-- PRESSURE
 - `OpponentMistakeDetector::detect` は、根拠（`MistakeEvidence`）からミスの信号（`MistakeSignal`）を返す。実装は Core や対局評価へ接続する時に差し替える。
 - 既定の `ScaledMistakeDetector` は、強制負けの圏へ入った手を強さ 1 とし、それ以外は `max(regret_cp, tactical_drop_cp) / kMistakeScaleCp` を 1 で頭打ちにして信頼度を掛ける。
 - 根拠は `build_mistake_evidence` で作る。regret は `max(0, best_cp - played_cp)`、悪化量は駒得と玉の安全度の `max(0, before - after)` の大きい方とする。独立再探索の値と信頼度は呼び出し側が与える。
+
+## 評価器の一致（既定式）
+
+候補 signal の「複数評価器での高信頼の不一致」は、仕様が未定のため次の既定式を採る（#380）。
+
+- 開き `spread_cp` は評価値の最大と最小の差。
+- 一致の信頼度 `confidence` は、最低の評価器信頼度 × (1 - min(1, 開き / `kMistakeScaleCp`))。ミスの根拠の `confidence` へ渡せる。
+- 高信頼の不一致 `high_confidence_disagreement` は、全評価器の信頼度が `min_confidence` 以上で、開きが 0 より大きく `disagreement_spread_cp` 以上の時だけ真。
+- 評価器が2件未満、評価値が有限でない、信頼度や閾値が範囲外なら拒否する。
+
+理由: 信頼度の下限で低信頼の評価器を不一致の根拠から外し、開きの閾値で評価ノイズを不一致と数えない。開きの正規化は既存の `kMistakeScaleCp` を使い、桁を揃える。
+
+退けた案:
+- 標準偏差や中央値で外れ値を除く案: 評価器が2件の時に意味が薄く、閾値の仕様も増えるため退けた。
+- 多数決で不一致を決める案: 評価器が2件では決まらず、信頼度を反映できないため退けた。
+- 不一致の解消を本関数の中で状態として持つ案: 解消の遷移は確認期間（`convert_confirm_plies` など）と重複するため、呼び出し側の責任とした。
 
 ## telemetry
 
@@ -76,6 +94,7 @@ SURVIVE <--(危険超過で1段階)-- PRESSURE
 ## テスト観点
 
 - ミスの正規化、信頼度と強制負けの扱い（`test_detector`）。
+- 評価器の一致の既定式（一致の信頼度、開きの頭打ち、高信頼の不一致の閾値、信頼度の下限未満の除外、開き 0 の扱い）と不正入力の拒否（`test_evaluator_agreement`）。
 - 着手の評価からの根拠の作成（regret は最善手との差の負でない部分、悪化量は駒得と玉の安全度の減少分の大きい方、NaN・範囲外の拒否）（`test_build_evidence`）。
 - 閾値の帯による連続数の保持と解消（hysteresis）。
 - 交互のノイズで PRESSURE へ飛ばないこと。
@@ -89,6 +108,6 @@ SURVIVE <--(危険超過で1段階)-- PRESSURE
 
 ## 未解決事項
 
-- 採用値（`danger_cap`・`win_lower_bound_min`・確認期間・閾値）の実測による見直し（#380）。
+- 採用値（`danger_cap`・`win_lower_bound_min`・確認期間・閾値・`AgreementConfig`）の実測による見直し（#380）。
 - 相手のミスの根拠の計算（独立再探索）と、#297 の PunishmentEvent との接続（依存: 探索・#297）。
 - 公式AIへの組み込みと、同一条件の未学習評価での採用条件の測定（依存: 対局評価）。

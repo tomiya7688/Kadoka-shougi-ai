@@ -345,6 +345,68 @@ void test_safety_invariant() {
 
 } // namespace
 
+namespace {
+
+// 複数評価器の一致の既定式と、高信頼の不一致の判定（#380）
+void test_evaluator_agreement() {
+    using kadoka::safe_conversion::AgreementConfig;
+    using kadoka::safe_conversion::assess_evaluator_agreement;
+    using kadoka::safe_conversion::EvaluatorVerdict;
+    const auto verdict = [](double score_cp, double confidence) {
+        EvaluatorVerdict value;
+        value.score_cp = score_cp;
+        value.confidence = confidence;
+        return value;
+    };
+
+    // 開きが 10 cp の一致は、不一致と数えない
+    auto agreed = assess_evaluator_agreement({verdict(100.0, 0.9), verdict(110.0, 0.8)});
+    expect(agreed.spread_cp == 10.0, "開きは最大と最小の差");
+    expect(!agreed.high_confidence_disagreement, "開きが閾値 100 cp 未満なら不一致と数えない");
+    expect(std::fabs(agreed.confidence - 0.8 * (1.0 - 10.0 / 1000.0)) < 1e-9,
+           "一致の信頼度は最低信頼度 × (1 - 開き/1000)");
+
+    // 信頼できる評価器が 300 cp 開いて食い違えば高信頼の不一致
+    auto disagreed = assess_evaluator_agreement({verdict(0.0, 0.9), verdict(300.0, 0.8)});
+    expect(disagreed.high_confidence_disagreement, "全評価器が 0.6 以上で開きが 100 cp 以上なら高信頼の不一致");
+    expect(std::fabs(disagreed.confidence - 0.8 * 0.7) < 1e-9, "不一致時の信頼度は最低信頼度 × 0.7");
+
+    // 1 つでも信頼度が下限未満なら高信頼の不一致ではない
+    expect(!assess_evaluator_agreement({verdict(0.0, 0.9), verdict(300.0, 0.5)}).high_confidence_disagreement,
+           "信頼度が下限未満の評価器があれば高信頼の不一致ではない");
+
+    // 同じ評価値は開き 0 とし、不一致と数えない（閾値 0 でも）
+    AgreementConfig zero_threshold;
+    zero_threshold.disagreement_spread_cp = 0.0;
+    expect(!assess_evaluator_agreement({verdict(50.0, 1.0), verdict(50.0, 1.0)}, zero_threshold)
+                .high_confidence_disagreement,
+           "開き 0 は閾値 0 でも不一致と数えない");
+
+    // 開きが 1000 cp 以上なら一致の信頼度は 0 に頭打ち
+    expect(assess_evaluator_agreement({verdict(0.0, 1.0), verdict(5000.0, 1.0)}).confidence == 0.0,
+           "開きの割合は 1 で頭打ちし、一致の信頼度は 0 になる");
+
+    // 3 評価器では最大と最小の差を用いる
+    expect(assess_evaluator_agreement({verdict(0.0, 1.0), verdict(200.0, 1.0), verdict(-150.0, 1.0)}).spread_cp ==
+               350.0,
+           "3 評価器の開きは最大と最小の差");
+
+    // 不正な入力は拒否する
+    expect_invalid([&] { static_cast<void>(assess_evaluator_agreement({verdict(0.0, 1.0)})); },
+                   "評価器が 1 件なら拒否する");
+    expect_invalid(
+        [&] { static_cast<void>(assess_evaluator_agreement({verdict(std::nan(""), 1.0), verdict(0.0, 1.0)})); },
+        "評価値が NaN なら拒否する");
+    expect_invalid([&] { static_cast<void>(assess_evaluator_agreement({verdict(0.0, 1.5), verdict(0.0, 1.0)})); },
+                   "評価器の信頼度が範囲外なら拒否する");
+    AgreementConfig bad;
+    bad.min_confidence = 1.5;
+    expect_invalid([&] { static_cast<void>(assess_evaluator_agreement({verdict(0.0, 1.0), verdict(0.0, 1.0)}, bad)); },
+                   "不一致の信頼度の下限が範囲外なら拒否する");
+}
+
+} // namespace
+
 int main() {
     test_mode_names();
     test_detector();
@@ -359,6 +421,7 @@ int main() {
     test_validation();
     test_determinism_and_telemetry();
     test_safety_invariant();
+    test_evaluator_agreement();
     if (failures != 0) {
         std::cerr << failures << " 件の検査が失敗しました\n";
         return 1;

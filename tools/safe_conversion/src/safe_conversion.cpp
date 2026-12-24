@@ -216,6 +216,40 @@ MistakeEvidence build_mistake_evidence(const MoveEvaluationInput& input) {
     return evidence;
 }
 
+// 複数評価器の着手評価の一致を純粋に評価し、高信頼の不一致を判定する
+EvaluatorAgreement assess_evaluator_agreement(const std::vector<EvaluatorVerdict>& verdicts,
+                                              const AgreementConfig& config) {
+    if (verdicts.size() < 2) {
+        throw std::invalid_argument("評価器は 2 つ以上必要です");
+    }
+    if (!in_unit_interval(config.min_confidence) || !is_non_negative_finite(config.disagreement_spread_cp)) {
+        throw std::invalid_argument("不一致の閾値は範囲内の有限値である必要があります");
+    }
+    double lowest_cp = verdicts.front().score_cp;
+    double highest_cp = verdicts.front().score_cp;
+    double lowest_confidence = 1.0;
+    for (const EvaluatorVerdict& verdict : verdicts) {
+        if (!std::isfinite(verdict.score_cp)) {
+            throw std::invalid_argument("評価値は有限値である必要があります");
+        }
+        if (!in_unit_interval(verdict.confidence)) {
+            throw std::invalid_argument("評価器の信頼度は 0 以上 1 以下である必要があります");
+        }
+        lowest_cp = std::min(lowest_cp, verdict.score_cp);
+        highest_cp = std::max(highest_cp, verdict.score_cp);
+        lowest_confidence = std::min(lowest_confidence, verdict.confidence);
+    }
+    EvaluatorAgreement agreement;
+    agreement.spread_cp = highest_cp - lowest_cp;
+    // 開きを kMistakeScaleCp で正規化し、1 で頭打ちにして一致の信頼度を下げる
+    const double spread_ratio = std::min(1.0, agreement.spread_cp / kMistakeScaleCp);
+    agreement.confidence = lowest_confidence * (1.0 - spread_ratio);
+    // 全評価器が信頼でき、かつ開きが閾値以上（0 より大きい）の時だけ高信頼の不一致とする
+    agreement.high_confidence_disagreement = lowest_confidence >= config.min_confidence && agreement.spread_cp > 0.0 &&
+                                             agreement.spread_cp >= config.disagreement_spread_cp;
+    return agreement;
+}
+
 ConversionConfig default_conversion_config() {
     return ConversionConfig{};
 }
