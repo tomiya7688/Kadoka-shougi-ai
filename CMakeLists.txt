@@ -117,6 +117,12 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
+# { 責務: [kadoka_shogi_pure_random_forest: 対局単位 bootstrap と特徴部分抽出の回帰木の森を連結配列で保持し平均予測を返す純粋手法（Issue #477）], 依存: [] }
+add_library(kadoka_shogi_pure_random_forest tools/pure_random_forest/src/random_forest.cpp)
+set_target_properties(kadoka_shogi_pure_random_forest PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_random_forest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_random_forest/include)
+
 # { 責務: [kadoka_shogi_pure_best_first: Core局面に載せた名前なしBest-First探索のEngine派生と参加者情報を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_best_first tools/pure_best_first_search/src/core_engine.cpp)
 
@@ -1015,6 +1021,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
   target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
+  # { 責務: [pure_random_forest_test: 森の決定性・単木との比較・保存復元・構造規則・不正入力の拒否を検証する（Issue #477）], 依存: [kadoka_shogi_pure_random_forest] }
+  add_executable(pure_random_forest_test tests/pure_random_forest_test.cpp)
+  target_link_libraries(pure_random_forest_test PRIVATE kadoka_shogi_pure_random_forest)
+  add_test(NAME pure_random_forest_test COMMAND pure_random_forest_test)
+  if(MSVC)
+    target_compile_options(pure_random_forest_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_random_forest_test PRIVATE -UNDEBUG)
+  endif()
+
   add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
   target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
   add_test(NAME pure_thompson_test COMMAND pure_thompson_test)
