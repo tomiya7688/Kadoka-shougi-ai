@@ -117,4 +117,26 @@ std::vector<CounterfactualEntry> build_counterfactual_entries(const RelabelRecor
     return entries;
 }
 
+/*
+{
+  "責務": { "is_storable_counterfactual": "反事実エントリに不確かさが定義されているかを判定し、保存してよいかを返す" },
+  "処理": [
+    "推定器が2個以上かを確認する（不確かさは推定器間の比較で定まるため）",
+    "同意率が0以上1以下かを確認する",
+    "評価値の散らばりが負でないかを確認する"
+  ],
+  "引数": { "entry": "判定する反事実エントリ。手で組んだ値も対象" },
+  "戻り値": { "storable": "不確かさが揃っていればtrue。揃っていなければfalse" },
+  "副作用": { "entry": "変更しない" }
+}
+*/
+bool is_storable_counterfactual(const CounterfactualEntry& entry) {
+    const CounterfactualConfidence& confidence = entry.confidence;
+    if (confidence.estimator_count < 2)
+        return false;
+    if (confidence.agreement < 0.0 || confidence.agreement > 1.0)
+        return false;
+    return confidence.score_spread_cp >= 0;
+}
+
 } /* namespace kadoka::relabel */

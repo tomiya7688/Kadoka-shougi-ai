@@ -164,6 +164,20 @@ int main() {
               "agreement should count the estimators choosing each candidate");
         check(no_observed_entries[0].confidence.score_spread_cp == 47,
               "score spread should use all completed estimators");
+
+        /* 生成されたエントリは保存条件を満たし、不確かさを欠く手組みの値は保存条件を満たさない。 */
+        for (const relabel::CounterfactualEntry& entry : no_observed_entries)
+            check(relabel::is_storable_counterfactual(entry), "generated entries must carry uncertainty");
+        relabel::CounterfactualEntry unmeasured = no_observed_entries.front();
+        unmeasured.confidence = relabel::CounterfactualConfidence{};
+        check(!relabel::is_storable_counterfactual(unmeasured),
+              "an entry without enough estimators must not be storable");
+        relabel::CounterfactualEntry out_of_range = no_observed_entries.front();
+        out_of_range.confidence.agreement = 1.5;
+        check(!relabel::is_storable_counterfactual(out_of_range), "agreement above 1 must not be storable");
+        relabel::CounterfactualEntry negative_spread = no_observed_entries.front();
+        negative_spread.confidence.score_spread_cp = -1;
+        check(!relabel::is_storable_counterfactual(negative_spread), "negative spread must not be storable");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

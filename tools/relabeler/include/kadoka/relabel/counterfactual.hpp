@@ -93,4 +93,23 @@ struct CounterfactualEntry {
 */
 [[nodiscard]] std::vector<CounterfactualEntry> build_counterfactual_entries(const RelabelRecord& record);
 
+/*
+{
+  "責務": { "is_storable_counterfactual": "反事実エントリに不確かさが定義されているかを判定し、保存してよいかを返す" },
+  "処理": [
+    "推定器が2個以上かを確認する（不確かさは推定器間の比較で定まるため）",
+    "同意率が0以上1以下かを確認する",
+    "評価値の散らばりが負でないかを確認する"
+  ],
+  "引数": { "entry": "判定する反事実エントリ。手で組んだ値も対象" },
+  "戻り値": { "storable": "不確かさが揃っていればtrue。揃っていなければfalse" },
+  "副作用": { "entry": "変更しない" },
+  "補足": [
+    "build_counterfactual_entriesが作るエントリは常にtrueになる",
+    "保存処理は本関数がtrueのエントリだけを受け付けること（保存先の仕様は未定: 仕様不足）"
+  ]
+}
+*/
+[[nodiscard]] bool is_storable_counterfactual(const CounterfactualEntry& entry);
+
 } /* namespace kadoka::relabel */
