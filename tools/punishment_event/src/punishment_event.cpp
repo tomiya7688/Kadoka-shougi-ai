@@ -1,5 +1,7 @@
 #include "kadoka/punishment/punishment_event.hpp"
 
+#include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <set>
 #include <stdexcept>
@@ -10,29 +12,191 @@ namespace {
 
 /*
 {
-  "責務": {"is_valid_severity": "重大度が有限かつ0以上1以下か判定する"},
+  "責務": {"is_unit_interval": "値が有限かつ0以上1以下か判定する"},
   "処理": ["有限かを確認する", "0以上1以下かを確認する"],
-  "引数": {"severity": "判定する重大度"},
+  "引数": {"value": "判定する値（重大度または信頼度）"},
   "戻り値": {"valid": "有効な値ならtrue"},
   "副作用": {},
   "エラー": {},
-  "補足": ["値域は blame の CollapseEvent 検査と同じ"]
+  "補足": ["値域は blame の CollapseEvent 検査と同じ [0, 1]"]
 }
 */
-bool is_valid_severity(const double severity) {
-    return std::isfinite(severity) && severity >= 0.0 && severity <= 1.0;
+bool is_unit_interval(const double value) {
+    return std::isfinite(value) && value >= 0.0 && value <= 1.0;
+}
+
+/*
+{
+  "責務": {"is_complete_provenance": "由来情報の全項目が空でないか判定する"},
+  "処理": ["Provenance の全項目を確認し、一つでも空があれば偽にする"],
+  "引数": {"provenance": "判定する由来情報"},
+  "戻り値": {"complete": "全項目が空でなければtrue"},
+  "副作用": {},
+  "エラー": {},
+  "補足": ["書式（識別子の形など）は未決のため、ここでは空かどうかだけを見る（依存: 学習基盤、#297）"]
+}
+*/
+bool is_complete_provenance(const Provenance& provenance) {
+    return !provenance.dataset_id.empty() && !provenance.game_id.empty() && !provenance.sample_id.empty() &&
+           !provenance.detector_id.empty() && !provenance.detector_version.empty() &&
+           !provenance.evaluator_source.empty() && !provenance.config_hash.empty();
+}
+
+/*
+{
+  "責務": {"append_json_string": "文字列を JSON の文字列リテラルとして出力列へ追加する"},
+  "処理": [
+    "引用符と円記号をバックスラッシュでエスケープする",
+    "制御文字（0x20未満）を \\u00XX の形で書く",
+    "それ以外の文字はそのまま書く"
+  ],
+  "引数": {
+    "out": "追加先の文字列",
+    "text": "書く文字列"
+  },
+  "戻り値": {},
+  "副作用": {"out": "文字列リテラルを末尾へ追加する"},
+  "エラー": {},
+  "補足": ["16進数は小文字で書き、出力を一意にする"]
+}
+*/
+void append_json_string(std::string& out, const std::string_view text) {
+    constexpr char hex[] = "0123456789abcdef";
+    out.push_back('"');
+    for (const char c : text) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (c == '"') {
+            out += "\\\"";
+        } else if (c == '\\') {
+            out += "\\\\";
+        } else if (byte < 0x20) {
+            out += "\\u00";
+            out.push_back(hex[byte >> 4]);
+            out.push_back(hex[byte & 0x0f]);
+        } else {
+            out.push_back(c);
+        }
+    }
+    out.push_back('"');
+}
+
+/*
+{
+  "責務": {"append_json_number": "有限な実数を最短の往復可能な表現で出力列へ追加する"},
+  "処理": ["std::to_chars で最短表現を作る", "作った文字列を末尾へ追加する"],
+  "引数": {
+    "out": "追加先の文字列",
+    "value": "書く実数（validate_event 済みの有限値）"
+  },
+  "戻り値": {},
+  "副作用": {"out": "数値の文字列を末尾へ追加する"},
+  "エラー": {},
+  "補足": ["同じ値は常に同じ文字列になり、処理系の書式設定（ロケール）に依存しない"]
+}
+*/
+void append_json_number(std::string& out, const double value) {
+    // 最短表現は 64 文字に収まる（倍精度の場合）
+    char buffer[64];
+    const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+    out.append(buffer, result.ptr);
+}
+
+/*
+{
+  "責務": {"append_event_json": "1つの出来事を固定の順番のキーを持つ JSON オブジェクトとして出力列へ追加する"},
+  "処理": [
+    "種類・発生手数・局面の識別子・重大度・信頼度・根拠を、この順に書く",
+    "由来情報を、Provenance の宣言順に書く"
+  ],
+  "引数": {
+    "out": "追加先の文字列",
+    "event": "書く出来事（validate_event 済み）"
+  },
+  "戻り値": {},
+  "副作用": {"out": "JSON オブジェクトを末尾へ追加する"},
+  "エラー": {},
+  "補足": ["キーの順番は直列化の形式の一部のため、変更しない"]
+}
+*/
+void append_event_json(std::string& out, const PunishmentEvent& event) {
+    const auto& p = event.provenance;
+    out += "{\"kind\":";
+    append_json_string(out, kind_name(event.kind));
+    out += ",\"observed_ply\":";
+    out += std::to_string(event.observed_ply);
+    out += ",\"position_id\":";
+    append_json_string(out, event.position_id);
+    out += ",\"severity\":";
+    append_json_number(out, event.severity);
+    out += ",\"confidence\":";
+    append_json_number(out, event.confidence);
+    out += ",\"evidence\":";
+    append_json_string(out, event.evidence);
+    out += ",\"provenance\":{\"dataset_id\":";
+    append_json_string(out, p.dataset_id);
+    out += ",\"game_id\":";
+    append_json_string(out, p.game_id);
+    out += ",\"sample_id\":";
+    append_json_string(out, p.sample_id);
+    out += ",\"detector_id\":";
+    append_json_string(out, p.detector_id);
+    out += ",\"detector_version\":";
+    append_json_string(out, p.detector_version);
+    out += ",\"evaluator_source\":";
+    append_json_string(out, p.evaluator_source);
+    out += ",\"config_hash\":";
+    append_json_string(out, p.config_hash);
+    out += "}}";
 }
 
 } // namespace
 
 /*
 {
+  "責務": {"kind_name": "出来事の種類を直列化用の固定の名前に変換する"},
+  "処理": ["列挙値ごとに固定の英語名を返す", "範囲外の値は例外にする"],
+  "引数": {"kind": "変換する種類"},
+  "戻り値": {"name": "種類の固定の名前（例: EvalDrop）"},
+  "副作用": {},
+  "エラー": {"std::invalid_argument": "種類が列挙の範囲外の場合"},
+  "補足": ["名前は列挙名と同じ。直列化の形式の一部のため、変更しない"]
+}
+*/
+std::string_view kind_name(const PunishmentKind kind) {
+    switch (kind) {
+    case PunishmentKind::EvalDrop:
+        return "EvalDrop";
+    case PunishmentKind::MaterialLoss:
+        return "MaterialLoss";
+    case PunishmentKind::KingSafetyCollapse:
+        return "KingSafetyCollapse";
+    case PunishmentKind::TacticalRefutation:
+        return "TacticalRefutation";
+    case PunishmentKind::ForcedLossEntry:
+        return "ForcedLossEntry";
+    case PunishmentKind::MateThreat:
+        return "MateThreat";
+    case PunishmentKind::MobilityCollapse:
+        return "MobilityCollapse";
+    case PunishmentKind::Other:
+        return "Other";
+    }
+    throw std::invalid_argument("kind is out of range");
+}
+
+/*
+{
   "責務": {"validate_event": "1つの出来事が共通スキーマの値域を満たすか確認する"},
-  "処理": ["種類が列挙の範囲内か確認する", "重大度が有限かつ0以上1以下か確認する", "局面の識別子が空でないか確認する"],
+  "処理": [
+    "種類が列挙の範囲内か確認する",
+    "重大度と信頼度が有限かつ0以上1以下か確認する",
+    "局面の識別子が空でないか確認する",
+    "由来情報の全項目が空でないか確認する"
+  ],
   "引数": {"event": "検査する出来事"},
   "戻り値": {},
   "副作用": {},
-  "エラー": {"std::invalid_argument": "種類が範囲外、重大度が非有限または範囲外、局面の識別子が空の場合"},
+  "エラー": {"std::invalid_argument": "種類が範囲外、重大度または信頼度が非有限または範囲外、局面の識別子または由来の項目が空の場合"},
   "補足": ["負の発生手数は std::size_t の型で表せないため検査しない"]
 }
 */
@@ -41,10 +205,14 @@ void validate_event(const PunishmentEvent& event) {
     const auto kind_value = static_cast<unsigned>(event.kind);
     if (kind_value > static_cast<unsigned>(PunishmentKind::Other))
         throw std::invalid_argument("kind is out of range");
-    if (!is_valid_severity(event.severity))
+    if (!is_unit_interval(event.severity))
         throw std::invalid_argument("severity must be finite and within [0, 1]");
+    if (!is_unit_interval(event.confidence))
+        throw std::invalid_argument("confidence must be finite and within [0, 1]");
     if (event.position_id.empty())
         throw std::invalid_argument("position_id must not be empty");
+    if (!is_complete_provenance(event.provenance))
+        throw std::invalid_argument("provenance fields must not be empty");
 }
 
 /*
@@ -55,7 +223,7 @@ void validate_event(const PunishmentEvent& event) {
   "戻り値": {},
   "副作用": {},
   "エラー": {"std::invalid_argument": "いずれかの出来事が無効、または同じ組の出来事が重複する場合"},
-  "補足": ["重複の判定は組だけで行う。重大度と根拠は見ない"]
+  "補足": ["重複の判定は組だけで行う。重大度・信頼度・根拠・由来は見ない"]
 }
 */
 void validate_events(const std::span<const PunishmentEvent> events) {
@@ -88,6 +256,46 @@ std::vector<PunishmentEvent> filter_by_kind(const std::span<const PunishmentEven
             filtered.push_back(event);
     }
     return filtered;
+}
+
+/*
+{
+  "責務": {"serialize_events": "出来事の一覧を、入力の順番に依存しない決定的な JSON 配列の文字列にする"},
+  "処理": [
+    "validate_events で一覧全体を検査する",
+    "（局面の識別子、発生手数、種類）の順に並べたポインタの一覧を作る",
+    "各出来事を append_event_json で書き、カンマで区切って角括弧で囲む"
+  ],
+  "引数": {"events": "直列化する出来事の一覧"},
+  "戻り値": {"json": "出来事の JSON 配列の文字列（一覧が空なら []）"},
+  "副作用": {},
+  "エラー": {"std::invalid_argument": "validate_events が拒否する一覧の場合"},
+  "補足": [
+    "同じ出来事の集合は、入力の順番が違っても同じ文字列になる（組が一意なので並びは全順序で決まる）",
+    "直列化の形式は保存済みの記録と対応するため、変更する場合は版を上げる"
+  ]
+}
+*/
+std::string serialize_events(const std::span<const PunishmentEvent> events) {
+    validate_events(events);
+
+    std::vector<const PunishmentEvent*> ordered;
+    ordered.reserve(events.size());
+    for (const auto& event : events)
+        ordered.push_back(&event);
+    std::sort(ordered.begin(), ordered.end(), [](const PunishmentEvent* a, const PunishmentEvent* b) {
+        return std::make_tuple(a->position_id, a->observed_ply, static_cast<unsigned>(a->kind)) <
+               std::make_tuple(b->position_id, b->observed_ply, static_cast<unsigned>(b->kind));
+    });
+
+    std::string json = "[";
+    for (std::size_t i = 0; i < ordered.size(); ++i) {
+        if (i > 0)
+            json.push_back(',');
+        append_event_json(json, *ordered[i]);
+    }
+    json.push_back(']');
+    return json;
 }
 
 } // namespace kadoka::punishment
