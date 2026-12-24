@@ -397,4 +397,40 @@ double apply_isotonic(const IsotonicFit& fit, double score) {
     return fit.knot_value[index];
 }
 
+/*
+{
+  "責務": { "select_legal_move": "合法な候補のうち順位スコアが最大の添字を返す（Issue #559）" },
+  "処理": [
+    "入力の長さ・空・有限性を検査し、合法な候補が無ければ例外にする",
+    "合法な候補を先頭から走査し、厳密に大きいスコアの候補だけで更新する。同点は先に見た（添字が小さい）候補を残す"
+  ],
+  "引数": {
+    "score": "候補ごとの順位スコア",
+    "legal": "候補ごとの合法フラグ"
+  },
+  "戻り値": { "index": "選んだ候補の添字" },
+  "エラー": { "std::invalid_argument": "入力が不正、または合法な候補が無い" }
+}
+*/
+std::size_t select_legal_move(const std::vector<double>& score, const std::vector<bool>& legal) {
+    require(!score.empty(), "候補が空です（合法手が無い局面は呼び出し側で扱います）");
+    require(score.size() == legal.size(), "スコアと合法フラグの長さが一致しません");
+    for (const double value : score) {
+        require(std::isfinite(value), "候補のスコアは有限値である必要があります");
+    }
+    bool found = false;
+    std::size_t best = 0;
+    for (std::size_t i = 0; i < score.size(); ++i) {
+        if (!legal[i]) {
+            continue;
+        }
+        if (!found || score[i] > score[best]) {
+            best = i;
+            found = true;
+        }
+    }
+    require(found, "合法な候補がありません");
+    return best;
+}
+
 } // namespace kadoka::amber_forest

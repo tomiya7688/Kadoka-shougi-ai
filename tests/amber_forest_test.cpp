@@ -249,6 +249,27 @@ void test_isotonic_regression() {
     expect_invalid([&] { discard(apply_isotonic(IsotonicFit{}, 0.0)); });
 }
 
+/*
+{
+  "責務": { "test_select_legal_move": "合法フラグで不合法な最大を飛ばし、同点は添字の小さい合法手を選ぶことを検証する（Issue #559）" },
+  "処理": ["合法な候補の最大、同点、不合法な最大の回避、例外の各場合を確かめる"]
+}
+*/
+void test_select_legal_move() {
+    // 不合法な最大の候補は選ばない（合法 fallback）
+    assert(select_legal_move({0.2, 0.9, 0.5}, {true, false, true}) == 2);
+    // 同点の合法候補は添字が小さい方を選ぶ
+    assert(select_legal_move({0.7, 0.7, 0.1}, {true, true, true}) == 0);
+    assert(select_legal_move({0.9, 0.7, 0.7}, {false, true, true}) == 1);
+    // 合法な候補が 1 つだけならそれを選ぶ
+    assert(select_legal_move({-3.0, 5.0, 1.0}, {true, false, false}) == 0);
+
+    expect_invalid([&] { discard(select_legal_move({}, {})); });
+    expect_invalid([&] { discard(select_legal_move({1.0}, {true, false})); });
+    expect_invalid([&] { discard(select_legal_move({1.0, std::nan("")}, {true, true})); });
+    expect_invalid([&] { discard(select_legal_move({1.0, 2.0}, {false, false})); });
+}
+
 } // namespace
 
 int main() {
@@ -259,5 +280,6 @@ int main() {
     test_invalid_inputs_are_rejected();
     test_wdl_temperature();
     test_isotonic_regression();
+    test_select_legal_move();
     return 0;
 }

@@ -339,4 +339,28 @@ struct IsotonicFit {
 */
 [[nodiscard]] double apply_isotonic(const IsotonicFit& fit, double score);
 
+/*
+{
+  "責務": { "select_legal_move": "合法手の候補のうち順位スコアが最大の候補の添字を返す。モデルが不合法な手を選んだ時の合法 fallback を兼ねる（Issue #559）" },
+  "処理": [
+    "スコアと合法フラグの長さが一致し、空でないことを確かめる。全スコアが有限であることも確かめる",
+    "合法フラグが立つ候補の中で、スコアが最大の候補を選ぶ。同点なら添字が小さい候補を選ぶ"
+  ],
+  "引数": {
+    "score": "候補ごとの順位スコア。有限値",
+    "legal": "候補ごとの合法フラグ。true の候補だけを選ぶ"
+  },
+  "戻り値": { "index": "選んだ候補の添字。合法な候補のどれか" },
+  "副作用": { "なし": "引数は変更しない。同じ入力なら同じ結果になる" },
+  "エラー": {
+    "std::invalid_argument": "候補が空、長さの不一致、スコアが有限でない、または合法な候補が 1 つも無い"
+  },
+  "補足": [
+    "合法手が無い局面は呼び出し側で扱う（本関数は例外にする）",
+    "合法手の生成そのものは行わない。合法性は呼び出し側が legal に入れる"
+  ]
+}
+*/
+[[nodiscard]] std::size_t select_legal_move(const std::vector<double>& score, const std::vector<bool>& legal);
+
 } // namespace kadoka::amber_forest
