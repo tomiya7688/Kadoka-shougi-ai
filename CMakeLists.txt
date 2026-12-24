@@ -1180,6 +1180,18 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
 
+# { 責務: [kadoka_shogi_search_log_export: 探索ログを Kadoka Best 教師候補の JSON Lines 形式へ出力し、由来と形式を検査する], 依存: [なし（独立）] }
+add_library(kadoka_shogi_search_log_export tools/search_log_export/src/search_log_export.cpp)
+
+target_include_directories(kadoka_shogi_search_log_export PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_log_export/include)
+
+if(BUILD_TESTING)
+  # { 責務: [search_log_export_test: 教師候補の1行形式・由来・候補の並び・境界値・不正入力の拒否を検証する], 依存: [kadoka_shogi_search_log_export] [kadoka_shogi_json] }
+  add_executable(search_log_export_test tests/search_log_export_test.cpp)
+  target_link_libraries(search_log_export_test PRIVATE kadoka_shogi_search_log_export kadoka_shogi_json)
+  add_test(NAME search_log_export_test COMMAND search_log_export_test)
+endif()
+
 # { 責務: [kadoka_shogi_minimax_regret: 未来の場合ごとの後知恵最善との差（後悔）を行列にし、Minimax・期待・CVaR・頑健な後悔で候補手を選ぶ計算を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp)
 
