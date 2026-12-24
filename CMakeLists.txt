@@ -522,6 +522,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの専門AI根評価（RootEvidence/ExpertSpec）と、候補手ごとの証拠を選択・統合する純粋関数を提供する（Issue #443）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_merry_slime tools/merry_slime/src/evidence_fusion.cpp)
+
+target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/merry_slime/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_merry_slime_fusion_test: 検証済み証明の優先・矛盾証明・境界の非点推定・視点の反転・タイムアウトと異尺度の除外・全失敗のfallback・決定性・不正入力を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_fusion_test tests/merry_slime_fusion_test.cpp)
+  target_link_libraries(kadoka_merry_slime_fusion_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_fusion_test COMMAND kadoka_merry_slime_fusion_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty

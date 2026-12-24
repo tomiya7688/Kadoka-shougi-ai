@@ -48,6 +48,7 @@
 | [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.md)                  | GUIなしで2つのエンジンを対戦させる仕様                       |
 | [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                             | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                  |
 | [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
+| [賢者メリースライムの根評価の統合](specifications/MERRY_SLIME_FUSION_V1.md)                 | 専門AIの根評価を検証・視点統一・区分で統合する純粋関数 v1      |
 | [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)           | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |
 | [賢者メリースライムの構成と部品の評価](specifications/SAGE_COMPOSITION_V1.md)                  | 多様な手法の組み合わせと、役割ごとの評価方法                      |
 | [賢者メリースライムの再設計 Meta-AI v1](specifications/SAGE_META_AI_REDESIGN_V1.md) | 全公式AIの成果を選択的に統合する Meta-AI の入力、選択、評価 |
