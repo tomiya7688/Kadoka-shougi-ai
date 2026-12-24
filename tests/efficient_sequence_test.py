@@ -189,8 +189,30 @@ class EfficientSequenceTest(unittest.TestCase):
                 self.assertEqual(result["finite_step_ratio"], 1.0)
                 self.assertTrue(0.0 <= result["accuracy"] <= 1.0)
                 self.assertIsNone(result["peak_memory_bytes"])
+                self.assertGreater(result["estimated_intermediate_elements"], 0)
                 self.assertGreater(result["param_count"], 0)
                 self.assertTrue(math.isfinite(result["latency_ms_fwd_bwd"]))
+
+    # {
+    #   "責務": {"test_estimate_scaling": "中間要素数の見積もりが、理論どおりの伸び方と大小関係になることを確かめる"},
+    #   "処理": ["T を 64 と 128 にして比の伸び方を見る", "既定の設定で T=1024 の大小関係を見る", "切り上げの割り切れない T を確かめる"],
+    #   "引数": {},
+    #   "戻り値": []
+    # }
+    def test_estimate_scaling(self) -> None:
+        def estimate(backend: str, seq_len: int, batch: int = 1) -> int:
+            return es.estimate_intermediate_elements(es.make_manifest(backend), seq_len, batch)
+
+        for backend, ratio in (("softmax", 4), ("linear", 2), ("chunked", 2), ("recurrent", 2)):
+            with self.subTest(backend=backend):
+                self.assertEqual(estimate(backend, 128), ratio * estimate(backend, 64))
+        self.assertEqual(estimate("softmax", 16, batch=3), 3 * 4 * 16 * 16)
+        long = {backend: estimate(backend, 1024) for backend in es.BACKENDS}
+        self.assertGreater(long["softmax"], long["memory"])
+        self.assertGreater(long["memory"], long["chunked"])
+        self.assertGreater(long["softmax"], long["linear"])
+        # 割り切れない系列長は、区間の倍数に切り上げて数える（chunk 16 で T=17 は 32 件分）。
+        self.assertEqual(estimate("chunked", 17), 4 * 32 * 16)
 
     # {
     #   "責務": {"test_main_writes_json": "コマンド行の入口が 0 で終わり、結果の JSON を出すことを確かめる"},

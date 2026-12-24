@@ -395,6 +395,48 @@ def make_recall_batch(batch: int, seq_len: int, vocab: int, generator: Any) -> t
 
 
 # {
+#   "責務": {"estimate_intermediate_elements": "1 層の中間テンソルの要素数を理論式で見積もる（VRAM の比較用。実測ではない）"},
+#   "処理": [
+#     "softmax は N*H*T*T（スコア行列）",
+#     "linear は N*H*T*d_h*d_h（k と v の外積の累積）",
+#     "chunked は N*H*T'*C（T' は C の倍数に切り上げた長さ）",
+#     "memory は N*H*T'*(B+P)（B は区間数、P は区間長、T' = B*P）",
+#     "recurrent は N*T*D（時間方向の状態列）"
+#   ],
+#   "引数": {"manifest": "TechniqueManifest", "seq_len": "系列長 T", "batch": "バッチ件数 N"},
+#   "戻り値": {"elements": "中間テンソルの要素数（整数）"},
+#   "補足": [
+#     "GPU で測る peak_memory_bytes とは別物。パラメータや backward の他の一時領域は含めない",
+#     "float32 なら要素数の 4 倍がバイト数の目安になる",
+#     "Issue #248 の VRAM の実測は GPU 環境でのみ行えるため、CPU でも比較できるようにこの見積もりを置く"
+#   ]
+# }
+def estimate_intermediate_elements(manifest: TechniqueManifest, seq_len: int, batch: int) -> int:
+    t = seq_len
+    n = batch
+    heads = manifest.config["heads"]
+    d_model = manifest.config["d_model"]
+    d_head = d_model // heads
+    chunk = manifest.config["chunk_size"]
+    pool = manifest.config["pool_size"]
+    backend = manifest.backend
+    if backend == "softmax":
+        return n * heads * t * t
+    if backend == "linear":
+        return n * heads * t * d_head * d_head
+    if backend == "chunked":
+        padded = -(-t // chunk) * chunk
+        return n * heads * padded * chunk
+    if backend == "memory":
+        blocks = -(-t // pool)
+        padded = blocks * pool
+        return n * heads * padded * (blocks + pool)
+    if backend == "recurrent":
+        return n * t * d_model
+    raise ValueError(f"未知の backend です: {backend}")
+
+
+# {
 #   "責務": {"measure_backend": "1 候補を想起課題で学習し、精度・安定性・時間・メモリを計測する"},
 #   "処理": [
 #     "seed を固定してモデルを作る",
@@ -414,7 +456,7 @@ def make_recall_batch(batch: int, seq_len: int, vocab: int, generator: Any) -> t
 #     "device": "torch.device",
 #     "repeats": "時間計測の回数"
 #   },
-#   "戻り値": {"result": "backend・精度・finite の割合・最大勾配ノルム・loss の先頭と末尾・時間（ms）・ピークメモリ（CPU は None）・パラメータ数"},
+#   "戻り値": {"result": "backend・精度・finite の割合・最大勾配ノルム・loss の先頭と末尾・時間（ms）・ピークメモリ（CPU は None）・中間要素数の見積もり・パラメータ数"},
 #   "補足": ["CPU ではメモリを計測せず None を返す。GPU の計測は GPU 環境で行う"]
 # }
 def measure_backend(
@@ -488,6 +530,7 @@ def measure_backend(
         "loss_tail_mean": sum(losses[-window:]) / window if window else None,
         "latency_ms_fwd_bwd": sum(times) / len(times),
         "peak_memory_bytes": peak,
+        "estimated_intermediate_elements": estimate_intermediate_elements(manifest, seq_len, batch),
         "param_count": sum(p.numel() for p in model.parameters()),
     }
 

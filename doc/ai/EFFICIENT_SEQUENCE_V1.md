@@ -2,7 +2,7 @@
 
 - 目的: 長いaction/observation historyを扱う時の標準 attention（O(n^2)）の代わりになる候補を、同じ interface と同じ計測手順で比べられるようにします。
 - 状態: 一部実装（Issue #248）。候補 5 種（softmax 基準、linear、chunked、memory compression、diagonal recurrent）、Technique Manifest、合成課題での計測、採用判定を実装済みです。Mahjong / Tetris の対局履歴での計測と、GPU での VRAM の計測は未実装です（依存先は「未実装」の節）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連文書: [Preset と公式 AI の契約](PRESET_CONTRACT_V1.md)、[Issue カタログ（#251〜#203）](../ai_catalog/ISSUES_251-203.md)、親 Issue #205（手法カタログ）
 
 ## 要約
@@ -11,8 +11,8 @@
 
 ## 範囲
 
-- 対象: `tools/efficient_sequence/efficient_sequence.py`（モジュール）、`tests/efficient_sequence_test.py`（unittest 9 件）。
-- 実装済み: 5 候補の層、`TechniqueManifest`（検査と辞書化）、`build_mixer`、合成の想起課題の学習と計測（`measure_backend`）、採用判定（`select_backend`）、CLI（`python3 tools/efficient_sequence/efficient_sequence.py`）。
+- 対象: `tools/efficient_sequence/efficient_sequence.py`（モジュール）、`tests/efficient_sequence_test.py`（unittest 10 件）。
+- 実装済み: 5 候補の層、`TechniqueManifest`（検査と辞書化）、`build_mixer`、合成の想起課題の学習と計測（`measure_backend`）、中間要素数の見積もり（`estimate_intermediate_elements`）、採用判定（`select_backend`）、CLI（`python3 tools/efficient_sequence/efficient_sequence.py`）。
 - 未実装（依存先が必要な部分）は「未実装」の節を参照します。
 
 ## 候補と計算量
@@ -66,6 +66,7 @@ Preset manifest（[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)）と同じ項目�
 - `loss_head_mean` と `loss_tail_mean`: 先頭 10 ステップと末尾 10 ステップの loss の平均
 - `latency_ms_fwd_bwd`: forward と backward の時間の平均（repeats 回）
 - `peak_memory_bytes`: CUDA の時だけ測る。CPU では None
+- `estimated_intermediate_elements`: 1 層の attention 中間テンソルの要素数の理論見積もり（VRAM の比較用。実測ではない。float32 なら × 4 がバイト数の目安）。式は次のとおり。softmax は N·H·T·T、linear は N·H·T·d_h²、chunked は N·H·T'·C、memory は N·H·T'·(B+P)（T' は区間で切り上げた長さ）、recurrent は N·T·D
 - `param_count`: パラメータ数
 
 ## 合成課題の結果（参考）
@@ -96,9 +97,15 @@ Preset manifest（[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)）と同じ項目�
 ## 未実装（依存先）
 
 - Mahjong / Tetris の履歴での計測（依存: #245 の系列モデル基盤と、各ゲームの履歴 Adapter。未実装）。精度・latency・VRAM・学習安定性を、同じ課題で比べる本計測はこの依存の後に行います。
-- GPU での VRAM の計測（依存: GPU のある実行環境。この作業の環境には GPU が無く、CPU で動かしました。CPU では `peak_memory_bytes` は None です）。
+- GPU での VRAM の実測（依存: GPU のある実行環境。この作業の環境には GPU が無く、CPU で動かしました。CPU では `peak_memory_bytes` は None です）。CPU では `estimated_intermediate_elements` で代替して比べます。実測の合格基準は未定義です（下の「仕様不足」）。
 - Technique Manifest の Preset カタログ登録（依存: #302 の手法ごとの Preset 登録。`tools/preset_catalog` へ登録する作業は、ここでは行っていません）。
 - 系列長を伸ばした計測（T=1024 以上など）の既定の条件（未決定。CLI の `--seq-len` で指定すれば実行できます）。
+
+## 仕様不足（推測で作らず飛ばした項目）
+
+- Issue #248 の本文には完了条件の箇条書きがなく、「精度・latency・VRAM・学習安定性を Mahjong / Tetris で計測する」と「Technique Manifest で backend を差し替え可能にする」だけが書かれています。後者は実装済みです。前者の数値の合格基準（例: 精度の下限、latency や VRAM の上限）は仕様がないため作っていません。
+- Mahjong / Tetris の本計測の評価条件（系列長の既定値、学習量、保留データの作り方）は未決定です。
+- recurrent が合成課題の 200 ステップで学習できなかった原因（学習量、減衰率の初期値、学習率）は、切り分けの仕様がないため未着手です。
 
 ## 判断記録
 
