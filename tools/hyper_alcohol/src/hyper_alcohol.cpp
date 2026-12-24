@@ -257,4 +257,191 @@ std::size_t RefutationMap::size() const {
     return order_.size();
 }
 
+/*
+{
+  "責務": { "to_string": "OnigoroshiFeature を英字名へ変換する" },
+  "処理": ["enum の値を対応する英字名へ変換する"],
+  "引数": { "feature": "変換する特徴の種類" },
+  "戻り値": { "name": "英字名" }
+}
+*/
+std::string_view to_string(OnigoroshiFeature feature) {
+    switch (feature) {
+    case OnigoroshiFeature::KnightAdvanceToCenter:
+        return "KnightAdvanceToCenter";
+    case OnigoroshiFeature::KnightTrajectory:
+        return "KnightTrajectory";
+    case OnigoroshiFeature::BishopLine:
+        return "BishopLine";
+    case OnigoroshiFeature::BishopExchangeState:
+        return "BishopExchangeState";
+    case OnigoroshiFeature::File7PawnPosition:
+        return "File7PawnPosition";
+    case OnigoroshiFeature::RookOnFile7:
+        return "RookOnFile7";
+    case OnigoroshiFeature::OpponentFile6And7Defense:
+        return "OpponentFile6And7Defense";
+    case OnigoroshiFeature::GoldSilverDefense:
+        return "GoldSilverDefense";
+    case OnigoroshiFeature::TacticalForkAvailability:
+        return "TacticalForkAvailability";
+    case OnigoroshiFeature::KingStillnessExposure:
+        return "KingStillnessExposure";
+    case OnigoroshiFeature::AttackTempo:
+        return "AttackTempo";
+    case OnigoroshiFeature::AdvancedKnightRetreatRoute:
+        return "AdvancedKnightRetreatRoute";
+    case OnigoroshiFeature::TransitionToIshidaOrRook:
+        return "TransitionToIshidaOrRook";
+    case OnigoroshiFeature::TrapFamiliarity:
+        return "TrapFamiliarity";
+    }
+    return "Unknown";
+}
+
+/*
+{
+  "責務": { "to_string": "AntiRefutationKind を英字名へ変換する" },
+  "処理": ["enum の値を対応する英字名へ変換する"],
+  "引数": { "kind": "変換する変形の種類" },
+  "戻り値": { "name": "英字名" }
+}
+*/
+std::string_view to_string(AntiRefutationKind kind) {
+    switch (kind) {
+    case AntiRefutationKind::OneMoveEarlierDeviation:
+        return "OneMoveEarlierDeviation";
+    case AntiRefutationKind::MoveOrderChange:
+        return "MoveOrderChange";
+    case AntiRefutationKind::DelayedKnightJump:
+        return "DelayedKnightJump";
+    case AntiRefutationKind::AngleExchangeTiming:
+        return "AngleExchangeTiming";
+    case AntiRefutationKind::RookRelocation:
+        return "RookRelocation";
+    case AntiRefutationKind::PawnSacrifice:
+        return "PawnSacrifice";
+    case AntiRefutationKind::TransposeToIshida:
+        return "TransposeToIshida";
+    case AntiRefutationKind::AbortAttackKeepCompensation:
+        return "AbortAttackKeepCompensation";
+    }
+    return "Unknown";
+}
+
+/*
+{
+  "責務": { "to_string": "ExploiterKind を英字名へ変換する" },
+  "処理": ["enum の値を対応する英字名へ変換する"],
+  "引数": { "kind": "変換する exploiter の種類" },
+  "戻り値": { "name": "英字名" }
+}
+*/
+std::string_view to_string(ExploiterKind kind) {
+    switch (kind) {
+    case ExploiterKind::ClassicalRefutationBot:
+        return "ClassicalRefutationBot";
+    case ExploiterKind::MaterialPreservationBot:
+        return "MaterialPreservationBot";
+    case ExploiterKind::KingCounterattackBot:
+        return "KingCounterattackBot";
+    case ExploiterKind::AdvancedKnightHunter:
+        return "AdvancedKnightHunter";
+    case ExploiterKind::CalmDevelopmentBot:
+        return "CalmDevelopmentBot";
+    case ExploiterKind::BookPerfectDefender:
+        return "BookPerfectDefender";
+    case ExploiterKind::TacticalSolver:
+        return "TacticalSolver";
+    case ExploiterKind::StrongGeneralEngine:
+        return "StrongGeneralEngine";
+    case ExploiterKind::DiscoveredRefuter:
+        return "DiscoveredRefuter";
+    }
+    return "Unknown";
+}
+
+/*
+{
+  "責務": { "to_string": "KnownDefenseKind を英字名へ変換する" },
+  "処理": ["enum の値を対応する英字名へ変換する"],
+  "引数": { "kind": "変換する受けの種類" },
+  "戻り値": { "name": "英字名" }
+}
+*/
+std::string_view to_string(KnownDefenseKind kind) {
+    switch (kind) {
+    case KnownDefenseKind::ClassicalDefense:
+        return "ClassicalDefense";
+    case KnownDefenseKind::GoldDefense:
+        return "GoldDefense";
+    case KnownDefenseKind::KnightJumpBlock:
+        return "KnightJumpBlock";
+    case KnownDefenseKind::BishopExchangeChoice:
+        return "BishopExchangeChoice";
+    case KnownDefenseKind::File7Counterattack:
+        return "File7Counterattack";
+    case KnownDefenseKind::KingLeftInCenterPunish:
+        return "KingLeftInCenterPunish";
+    case KnownDefenseKind::AdvancedKnightTrap:
+        return "AdvancedKnightTrap";
+    case KnownDefenseKind::SafeDevelopment:
+        return "SafeDevelopment";
+    }
+    return "Unknown";
+}
+
+/*
+{
+  "責務": { "to_string": "RepairLoopStage を英字名へ変換する" },
+  "処理": ["enum の値を対応する英字名へ変換する"],
+  "引数": { "stage": "変換する修復ループの段階" },
+  "戻り値": { "name": "英字名" }
+}
+*/
+std::string_view to_string(RepairLoopStage stage) {
+    switch (stage) {
+    case RepairLoopStage::Onigoroshi:
+        return "Onigoroshi";
+    case RepairLoopStage::ExploiterRefutes:
+        return "ExploiterRefutes";
+    case RepairLoopStage::RefutationMapUpdate:
+        return "RefutationMapUpdate";
+    case RepairLoopStage::BranchMutation:
+        return "BranchMutation";
+    case RepairLoopStage::TransitionRecoveryRepair:
+        return "TransitionRecoveryRepair";
+    case RepairLoopStage::Rematch:
+        return "Rematch";
+    }
+    return "Unknown";
+}
+
+/*
+{
+  "責務": { "next_repair_stage": "修復ループの次の段階を返す。Rematch の次は Onigoroshi に戻る循環である" },
+  "処理": ["Onigoroshi から Rematch までの順に次の段階を選ぶ", "Rematch の次は Onigoroshi とする"],
+  "引数": { "stage": "現在の段階" },
+  "戻り値": { "next": "次の段階" },
+  "補足": ["循環の定義は Issue #348 の Repair Loop の矢印に従う。段階の実行条件は持たない"]
+}
+*/
+RepairLoopStage next_repair_stage(RepairLoopStage stage) {
+    switch (stage) {
+    case RepairLoopStage::Onigoroshi:
+        return RepairLoopStage::ExploiterRefutes;
+    case RepairLoopStage::ExploiterRefutes:
+        return RepairLoopStage::RefutationMapUpdate;
+    case RepairLoopStage::RefutationMapUpdate:
+        return RepairLoopStage::BranchMutation;
+    case RepairLoopStage::BranchMutation:
+        return RepairLoopStage::TransitionRecoveryRepair;
+    case RepairLoopStage::TransitionRecoveryRepair:
+        return RepairLoopStage::Rematch;
+    case RepairLoopStage::Rematch:
+        return RepairLoopStage::Onigoroshi;
+    }
+    return RepairLoopStage::Onigoroshi;
+}
+
 } // namespace kadoka::hyper_alcohol

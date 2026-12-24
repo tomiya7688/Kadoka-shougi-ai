@@ -14,14 +14,20 @@ using kadoka::hyper_alcohol::advanced_knight_value;
 using kadoka::hyper_alcohol::AdvancedKnightFeatures;
 using kadoka::hyper_alcohol::alcohol_concentration;
 using kadoka::hyper_alcohol::AlcoholState;
+using kadoka::hyper_alcohol::AntiRefutationKind;
 using kadoka::hyper_alcohol::BranchFamily;
 using kadoka::hyper_alcohol::ConcentrationFeatures;
+using kadoka::hyper_alcohol::ExploiterKind;
+using kadoka::hyper_alcohol::KnownDefenseKind;
+using kadoka::hyper_alcohol::next_repair_stage;
 using kadoka::hyper_alcohol::onigoroshi_value;
+using kadoka::hyper_alcohol::OnigoroshiFeature;
 using kadoka::hyper_alcohol::OnigoroshiValueInput;
 using kadoka::hyper_alcohol::Provenance;
 using kadoka::hyper_alcohol::recovery_value;
 using kadoka::hyper_alcohol::RecoveryInput;
 using kadoka::hyper_alcohol::RefutationMap;
+using kadoka::hyper_alcohol::RepairLoopStage;
 using kadoka::hyper_alcohol::surprise_dependency;
 using kadoka::hyper_alcohol::to_string;
 using kadoka::hyper_alcohol::within_identity;
@@ -229,6 +235,41 @@ void test_identity_and_names() {
 }
 
 /* {
+  "責務": "[test_pure_type_names: 特徴・変形・exploiter・受けの種類と修復ループの段階の表示名と循環を確認する]",
+  "処理": [
+    "各種類の表示名が enum の名前と一致することを確認する",
+    "修復ループが Onigoroshi から6段階で一周し、Onigoroshi に戻ることを確認する",
+    "Rematch の次が Onigoroshi であることを確認する"
+  ],
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[runtime_error: 検査の失敗]",
+  "補足": "[Issue #348 の一覧に対応する種類の名前。探索や学習は含まない]"
+} */
+void test_pure_type_names() {
+    require(to_string(OnigoroshiFeature::KnightTrajectory) == "KnightTrajectory",
+            "OnigoroshiFeature の表示名が一致しません");
+    require(to_string(OnigoroshiFeature::TrapFamiliarity) == "TrapFamiliarity",
+            "OnigoroshiFeature の末尾の表示名が一致しません");
+    require(to_string(AntiRefutationKind::TransposeToIshida) == "TransposeToIshida",
+            "AntiRefutationKind の表示名が一致しません");
+    require(to_string(ExploiterKind::DiscoveredRefuter) == "DiscoveredRefuter", "ExploiterKind の表示名が一致しません");
+    require(to_string(KnownDefenseKind::GoldDefense) == "GoldDefense", "KnownDefenseKind の表示名が一致しません");
+    require(to_string(RepairLoopStage::BranchMutation) == "BranchMutation", "RepairLoopStage の表示名が一致しません");
+
+    RepairLoopStage stage = RepairLoopStage::Onigoroshi;
+    for (int step = 0; step < 6; ++step) {
+        stage = next_repair_stage(stage);
+    }
+    require(stage == RepairLoopStage::Onigoroshi, "修復ループが6段階で一周して Onigoroshi に戻りません");
+    require(next_repair_stage(RepairLoopStage::Rematch) == RepairLoopStage::Onigoroshi,
+            "Rematch の次が Onigoroshi ではありません");
+    require(next_repair_stage(RepairLoopStage::Onigoroshi) == RepairLoopStage::ExploiterRefutes,
+            "Onigoroshi の次が ExploiterRefutes ではありません");
+}
+
+/* {
   "責務": "[test_refutation_map: 反駁の記録、死んだ枝の除外、入力順の維持、修復枝の登録を検査する]",
   "処理": [
     "枝を登録し、反駁を記録する",
@@ -305,6 +346,7 @@ int main() {
         test_recovery_and_surprise();
         test_identity_and_names();
         test_refutation_map();
+        test_pure_type_names();
     } catch (const std::exception& error) {
         std::cerr << "hyper_alcohol_test failed: " << error.what() << '\n';
         return 1;

@@ -298,6 +298,158 @@ double surprise_dependency(double win_rate_hidden, double win_rate_open);
 
 /*
 {
+  "責務": { "OnigoroshiFeature": "Oni Territory（鬼殺しへの親和度）の局面の特徴の種類を表す。局面からの抽出は Core に依存するため、ここでは種類の名前だけを提供する" },
+  "補足": [
+    "Issue #348 の Oni Territory の feature 一覧（14 項目）に対応する",
+    "親和度の式（O(position) = OnigoroshiAffinity）は Issue #348 に定義がないため未実装（仕様不足）"
+  ]
+}
+*/
+enum class OnigoroshiFeature {
+    KnightAdvanceToCenter,      // 7筋/中央への桂進出
+    KnightTrajectory,           // 7七桂 / 6五桂系の trajectory
+    BishopLine,                 // 角道
+    BishopExchangeState,        // 角交換状態
+    File7PawnPosition,          // 7筋歩位
+    RookOnFile7,                // 飛車の7筋参加
+    OpponentFile6And7Defense,   // 相手の6筋/7筋の守りの形
+    GoldSilverDefense,          // 金銀の守りの配置
+    TacticalForkAvailability,   // 両取りの可否
+    KingStillnessExposure,      // 玉の静止・露出
+    AttackTempo,                // 攻めの手番
+    AdvancedKnightRetreatRoute, // 高跳びした桂の退路
+    TransitionToIshidaOrRook,   // 石田流・三間飛車への移行
+    TrapFamiliarity,            // 罠への習熟
+};
+
+/*
+{
+  "責務": { "AntiRefutationKind": "既知の反駁の後に戦える形を作るための変形の種類を表す。探索は依存先（探索・Core）に依存するため、ここでは種類だけを提供する" },
+  "補足": ["Issue #348 の Anti-Refutation Search の 8 種に対応する"]
+}
+*/
+enum class AntiRefutationKind {
+    OneMoveEarlierDeviation,     // 1手前からの逸脱
+    MoveOrderChange,             // 手順の入れ替え
+    DelayedKnightJump,           // 桂跳ねの遅延
+    AngleExchangeTiming,         // 角交換の時機の変更
+    RookRelocation,              // 飛車の配置換え
+    PawnSacrifice,               // 歩の犠牲
+    TransposeToIshida,           // 石田流への転換
+    AbortAttackKeepCompensation, // 攻めを中止して代償を保つ
+};
+
+/*
+{
+  "責務": { "ExploiterKind": "対策済み相手（exploiter 群）の種類を表す。学習基盤に依存するため、ここでは種類だけを提供する" },
+  "補足": [
+    "Issue #348 の exploiter population の 8 種に、AI 自身が発見した鬼殺し破り（DiscoveredRefuter）を加えた 9 種",
+    "DiscoveredRefuter は Issue #348 本文の「AI 自身に新しい鬼殺し破りを発見させる」に対応する"
+  ]
+}
+*/
+enum class ExploiterKind {
+    ClassicalRefutationBot,  // 古典的な反駁を指す相手
+    MaterialPreservationBot, // 駒損を避ける相手
+    KingCounterattackBot,    // 玉側からの反撃を狙う相手
+    AdvancedKnightHunter,    // 高跳びした桂を狙う相手
+    CalmDevelopmentBot,      // 落ち着いた駒組みの相手
+    BookPerfectDefender,     // 定跡どおりに受ける相手
+    TacticalSolver,          // 戦術計算に長けた相手
+    StrongGeneralEngine,     // 強い汎用エンジン
+    DiscoveredRefuter,       // AI が発見した鬼殺し破り
+};
+
+/*
+{
+  "責務": { "KnownDefenseKind": "対策済み相手の教師データで優先する既知の受けの種類を表す。教師データの生成は学習基盤に依存するため、ここでは種類だけを提供する" },
+  "補足": ["Issue #348 の known-defense-first training の受けの一覧に対応する"]
+}
+*/
+enum class KnownDefenseKind {
+    ClassicalDefense,       // 古典的な受け
+    GoldDefense,            // 金で受ける筋
+    KnightJumpBlock,        // 桂跳ねを封じる手
+    BishopExchangeChoice,   // 角交換の拒否または選択
+    File7Counterattack,     // 7筋からの反撃
+    KingLeftInCenterPunish, // 居玉を咎める手
+    AdvancedKnightTrap,     // 高跳びした桂への罠
+    SafeDevelopment,        // 安全な駒組み
+};
+
+/*
+{
+  "責務": { "RepairLoopStage": "修復ループの段階を表す。段階の順序だけを定め、各段階の処理は依存先（対局評価・学習基盤）に任せる" },
+  "補足": ["Issue #348 の Repair Loop（Onigoroshi → exploiter refutes → RefutationMap update → branch mutation → transition/recovery repair → rematch）に対応する"]
+}
+*/
+enum class RepairLoopStage {
+    Onigoroshi,
+    ExploiterRefutes,
+    RefutationMapUpdate,
+    BranchMutation,
+    TransitionRecoveryRepair,
+    Rematch,
+};
+
+/*
+{
+  "責務": { "to_string": "OnigoroshiFeature を表示用の名前へ変換する" },
+  "引数": { "feature": "変換する特徴の種類" },
+  "戻り値": { "name": "英字名（例: KnightTrajectory）" }
+}
+*/
+std::string_view to_string(OnigoroshiFeature feature);
+
+/*
+{
+  "責務": { "to_string": "AntiRefutationKind を表示用の名前へ変換する" },
+  "引数": { "kind": "変換する変形の種類" },
+  "戻り値": { "name": "英字名（例: TransposeToIshida）" }
+}
+*/
+std::string_view to_string(AntiRefutationKind kind);
+
+/*
+{
+  "責務": { "to_string": "ExploiterKind を表示用の名前へ変換する" },
+  "引数": { "kind": "変換する exploiter の種類" },
+  "戻り値": { "name": "英字名（例: DiscoveredRefuter）" }
+}
+*/
+std::string_view to_string(ExploiterKind kind);
+
+/*
+{
+  "責務": { "to_string": "KnownDefenseKind を表示用の名前へ変換する" },
+  "引数": { "kind": "変換する受けの種類" },
+  "戻り値": { "name": "英字名（例: GoldDefense）" }
+}
+*/
+std::string_view to_string(KnownDefenseKind kind);
+
+/*
+{
+  "責務": { "to_string": "RepairLoopStage を表示用の名前へ変換する" },
+  "引数": { "stage": "変換する修復ループの段階" },
+  "戻り値": { "name": "英字名（例: BranchMutation）" }
+}
+*/
+std::string_view to_string(RepairLoopStage stage);
+
+/*
+{
+  "責務": { "next_repair_stage": "修復ループの次の段階を返す。Rematch の次は Onigoroshi に戻る循環である" },
+  "処理": ["Onigoroshi から Rematch までの順に次の段階を選ぶ", "Rematch の次は Onigoroshi とする"],
+  "引数": { "stage": "現在の段階" },
+  "戻り値": { "next": "次の段階" },
+  "補足": ["循環の定義は Issue #348 の Repair Loop の矢印に従う。段階の実行条件は持たない"]
+}
+*/
+RepairLoopStage next_repair_stage(RepairLoopStage stage);
+
+/*
+{
   "責務": { "RefutationMap": "鬼殺しの枝ごとの既知の最善応手と反駁を保持し、死んだ枝を自己対局の対象から外す" },
   "フィールド": {
     "branches_": "枝ID から枝の情報（Family・Provenance・既知の最善応手・反駁の有無）への対応",

@@ -1,8 +1,8 @@
 # ハイパーアルコール（鬼殺し Family の修復 AI）v1
 
 - 目的: 鬼殺し Family の枝の分類、攻めの濃度・桂の価値・鬼殺しの価値・回収価値・奇襲依存度の式、既知の反駁を持つ RefutationMap を、探索や学習に依存しない純粋部分として定めます。
-- 状態: v1 実装中（純粋な式と枝の管理の第1単位。探索・Core 接続・対局評価・学習は後続単位）
-- 最終確認日: 2026-12-23
+- 状態: v1 実装中（純粋な式と枝の管理、および種類の名前の第2単位。探索・Core 接続・対局評価・学習は後続単位）
+- 最終確認日: 2026-12-24
 - 関連: [Issue #348](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/348)（親 #205）、[鳴（Promotion 特化 AI）v1](MEI_PROMOTION_V1.md)、[シーソー v1](SEESAW_V1.md)
 
 ## 要約
@@ -15,6 +15,7 @@
 
 - 対象:
   - 枝の種類（BranchFamily）、由来（Provenance）、攻めの段階の名前（AlcoholState）、相手の識別（IdentityMode）
+  - Oni Territory の特徴の種類、Anti-Refutation Search の変形の種類、exploiter の種類、既知の受けの種類、修復ループの段階と循環（名前と順序だけ）
   - AlcoholConcentration、AdvancedKnightValue、OnigoroshiValue、RecoveryValue、SurpriseDependency の式と入力検査
   - RefutationMap（既知の最善応手の記録、死んだ枝の除外、修復枝の登録）
 - 対象外（依存: 探索・Core・対局評価・学習）:
@@ -62,20 +63,30 @@ OnigoroshiValue は BestResponseValue を既定値なしの必須入力にして
 | ------------------------------------------ | ------------------------ | ------------------------ |
 | historical/classical branch reconstruction | 枝の種類と由来の型のみ              | 棋譜由来の枝の構築（依存: 棋譜データ）     |
 | New Onigoroshi branch                      | NewOnigoroshi の枝の種類のみ    | 新鬼殺しの局面の定義（依存: 探索・Core）  |
-| Oni Territory                              | 未実装                      | 局面からの affinity（依存: Core） |
+| Oni Territory                              | 特徴の種類（OnigoroshiFeature、14 項目） | 親和度の式は仕様不足（Issue #348 に定義なし）。局面からの抽出（依存: Core） |
 | RefutationMap                              | 記録・死んだ枝の除外               | 反駁の自動発見（依存: 探索）          |
-| known-defense-first training               | 未実装                      | 教師データの生成（依存: 学習基盤）       |
-| Anti-Refutation Search                     | 未実装                      | 探索（依存: 探索、Core）          |
+| known-defense-first training               | 既知の受けの種類（KnownDefenseKind） | 教師データの生成（依存: 学習基盤）       |
+| Anti-Refutation Search                     | 変形の種類（AntiRefutationKind、8 種） | 探索（依存: 探索、Core）          |
 | AdvancedKnightValue                        | 式と入力検査                   | 盤面からの特徴量（依存: Core）       |
 | AlcoholConcentration                       | 式と入力検査                   | 局面からの特徴量（依存: Core）       |
 | OPEN/HIDDEN identity benchmark             | SurpriseDependency の式    | 対局での勝率の測定（依存: 対局評価）      |
 | failed attack recovery                     | RecoveryValue の式         | 回収方策（依存: 対局評価）           |
 | second attack / Ishida transition          | IshidaTransition などの枝の種類 | 変形の探索（依存: 対局評価）          |
-| anti-Onigoroshi exploiter population       | 未実装                      | exploiter の学習（依存: 学習基盤）  |
-| repair loop                                | AiRepairedBranch の登録     | 修復の反復（依存: 学習基盤、対局評価）     |
+| anti-Onigoroshi exploiter population       | exploiter の種類（ExploiterKind、9 種） | exploiter の学習（依存: 学習基盤）  |
+| repair loop                                | AiRepairedBranch の登録、修復ループの段階と循環（RepairLoopStage、next_repair_stage） | 修復の反復（依存: 学習基盤、対局評価）     |
 | Pure/Reference                             | 未実装                      | 参照実装（依存: 探索）             |
 | #323 visualization                         | 未実装                      | GUI（依存: #323）            |
 | #16 stress-test integration                | 未実装                      | 統合（依存: #16）              |
+
+## 種類の名前（第2単位）
+
+- OnigoroshiFeature: Oni Territory の 14 項目（桂の進出・桂の軌跡・角道・角交換・7筋歩位・飛車の7筋参加・相手の6筋/7筋の守り・金銀の守り・両取り・玉の露出・攻めの手番・桂の退路・石田流/三間飛車への移行・罠への習熟）。
+- AntiRefutationKind: Anti-Refutation Search の 8 種（1手前からの逸脱、手順の入れ替え、桂跳ねの遅延、角交換の時機、飛車の配置換え、歩の犠牲、石田流への転換、攻めの中止と代償の保持）。
+- ExploiterKind: 対策済み相手の 8 種（古典的反駁、駒損回避、玉の反撃、高跳び桂の狩り、落ち着いた駒組み、定跡どおりの受け、戦術計算、強い汎用エンジン）と、AI が発見した鬼殺し破り（DiscoveredRefuter）。
+- KnownDefenseKind: 既知の受けの 8 種（古典的な受け、金で受ける筋、桂跳ね封じ、角交換の拒否または選択、7筋反撃、居玉咎め、高跳び桂への罠、安全な駒組み）。
+- RepairLoopStage と next_repair_stage: Onigoroshi → ExploiterRefutes → RefutationMapUpdate → BranchMutation → TransitionRecoveryRepair → Rematch → Onigoroshi の循環。段階の実行条件は持ちません。
+
+いずれも名前と順序だけで、探索・学習・対局の結果は含みません。Oni Territory の親和度の式（O(position) = OnigoroshiAffinity）は Issue #348 に定義がないため仕様不足として未実装です。
 
 ## 未決定の数値
 
