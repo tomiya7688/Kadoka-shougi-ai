@@ -170,6 +170,35 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
 
+## 分割 4 の残件（#511）
+
+- 承認: 未記入（主担当が記録する）
+- 責務: 共有 Dataset Pool（#197）を使う時も番犬の Recipe を独立させる手順を定め、外部データの承認を誰がどう記録するかを決めます。
+- 依存先: Recipe 本体（`territory_dataset.py` の `build_recipe`・登録の `registry_bridge`）は、この main には未取り込みです（#202 の分割 4 のブランチにのみ存在）。そのため、Recipe への接続は本体の取り込み後に行います（未実装）。承認の部品は本体に依存しません。
+
+### 外部データの承認の記録（実装済み）
+
+- 部品: `tools/banken_nunu/external_approval.py`（試験: `tests/banken_nunu/external_approval_test.py`）。
+- 記録する値: `ExternalApproval(approver_id, approved_at)`。`approver_id` は承認者の不透明な ID（空白と @ を含まない。氏名やメールアドレスは使わない）、`approved_at` はタイムゾーン付きの ISO 8601 の日時です。
+- 既定: 承認は無い状態です。外部データを含む Recipe は `require_external_approval` で拒否します。承認を自動で作る経路は作りません。承認は人が行い、呼び出し側が `ExternalApproval` を渡します。
+- 保存: `write_external_approval_record` が `<保存先>/<dataset_id>.approval.json` に dataset_id・承認者の ID・承認日時を書きます。同じ内容は再書込みせず、違う内容への上書きは失敗します。
+- 登録の項目（C++ の DatasetMetadata の 13 項目）は変えません。承認の記録は登録の行に入れず、別ファイルで残します。
+
+### 共有 Dataset Pool を使う時の手順（Recipe を独立させる）
+
+1. 番犬の Recipe は、縄張りの provenance だけから作ります。他の Recipe の record を混ぜません。
+2. 番犬の Dataset を `dataset-add` で登録します。dataset_id は番犬の生成設定 hash の先頭 16 桁です（仮の値: #202）。同じ内容は `exists`、同じ ID で内容が違えば失敗します。
+3. Pool（#197）は番犬の Dataset を参照するだけです。Pool 側へ入れる時は dataset_id と digest で指定し、番犬の Recipe の records は書き換えません。
+4. Pool から外部の出所を参照する時は、承認の記録（`<dataset_id>.approval.json`）が無ければ使いません。Pool 側の検査は #197 で実装します（未実装）。
+
+### 決定事項と退けた案
+
+- 承認の保存先: 別ファイル（JSON）を採ります。退けた案は DatasetMetadata に承認の項目を足すことです。C++ の登録形式と `dataset-add` の 13 項目を変えることになり、既存の Registry の試験に影響するためです。
+- 承認者の表記: 不透明な ID を採ります。退けた案は氏名やメールアドレスです（個人情報を記録しないため）。
+- 既定の承認: 手動の承認だけにします。退けた案は外部データを自動で承認することです。ライセンスが確認できない外部データを黙って使うことになるためです。
+- Pool との関係: 番犬の Recipe は独立させ、参照だけにします。退けた案は Pool の共有 Recipe へ番犬の record を混ぜることです。縄張りの検査と provenance が崩れるためです。
+- dataset_id の表示長: 16 桁のままにします。仮の値です（#202。実測後に定義します）。
+
 ## 未確定の点
 
 - 昇格条件（SpecialistEloDelta など）は未定です。
