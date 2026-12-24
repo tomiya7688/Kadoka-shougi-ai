@@ -22,7 +22,7 @@
 対象外は次のとおりです。
 
 - 学習済み重みの作成と、教師データの準備。
-- 重みファイルの sha256 の計算。計算は `yuki_pool.py`（未実装）の責務です。本 v1 は、登録記録に入った値の形式だけを検査します。
+- 重みファイルの sha256 の計算は `tools/yuki_pool/yuki_pool.py` が行います（登録記録を標準出力へ書く CLI。`official/yuki/pool_registry.json` への書込みは仕様不足のため未実装）。
 - `official/yuki/pool_registry.json` への実エントリの登録。
 - League の USI 対局の実行と、レーティングの記録。
 - 同一 compute の A/B 判定。
@@ -42,7 +42,7 @@
 
 依存先が main に無い部分は、次の仮定で接続します。依存先が入った時に、この仮定と一致するかを確かめます。
 
-1. `yuki_pool.py`（未実装）は、重みファイルの sha256 を計算し、この登録記録の形式で `official/yuki/pool_registry.json` を書きます。
+1. `tools/yuki_pool/yuki_pool.py` は、重みファイルの sha256 を計算し、この登録記録の形式で JSON を作ります。`official/yuki/pool_registry.json` への書込みは、ファイル構造の仕様が決まった後に行います。
 2. 学習済み重みは、#305 の完了条件（強さ・教師方針）を満たした後に作られます。その時点の重みの sha256 が `weight_sha256` に入ります。
 3. League の USI 対局（`kadoka_yuki_cli usi`、未実装）は、登録された個体の `ID` で対局を識別し、League の個体として保存・復元します。
 4. 登録の受け口は `ParticipantRegistry` のみに依存し、League の対局予定・Rating には依存しません（Registry の責務に従います）。
@@ -52,12 +52,14 @@
 | 項目 | 状態 | 理由 |
 | --- | --- | --- |
 | 公式として登録できる強さの学習済み重みを作る | 未実装 | 学習と教師データが必要で、GPU の学習を伴うため、この作業の範囲外です。 |
-| `yuki_pool.py` で `pool_registry.json` へ実エントリを登録する | 未実装 | `yuki_pool.py` と重みが main に無いため、接続できません。 |
+| `yuki_pool.py` で `pool_registry.json` へ実エントリを登録する | 一部実装 | `tools/yuki_pool/yuki_pool.py` は登録記録（sha256 と 3 つの config hash、model_version）を JSON で作れます。実重みが無いため実エントリは作らず、`pool_registry.json` の構造は仕様不足のため書込みは未実装です。 |
 | `make_yuki_participant` の個体を ParticipantRegistry へ登録し保存・復元する | 実装済み（受け口とテスト） | 本 v1 の `make_yuki_participant`、`register_yuki_participant`、テスト `kadoka_yuki_participant_test` で確認します。 |
 | `kadoka_yuki_cli usi` を使った League の USI 対局 | 未実装 | CLI が main に無く、重みも無いため、対局を実行できません。 |
 | 同一 compute の判定で登録版が直前の採用版より強いこと | 未実装 | 対局結果が無いため判定できません。 |
 
 ## 検証
+
+Python の試験 `tools/yuki_pool/test_yuki_pool.py`（`python3 -I` で実行）は、sha256 の既知値、設定 hash の形式検査、model_version の作り方、登録記録の作成と CLI の終了コードを確かめます。
 
 テスト `kadoka_yuki_participant_test`（`tests/kadoka_yuki_participant_test.cpp`）は次を確かめます。
 
