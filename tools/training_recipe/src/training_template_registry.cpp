@@ -332,11 +332,13 @@ std::size_t TrainingTemplateRegistry::size() const {
     "vector<TrainingTemplate>": "すべて版1の有効なテンプレート"
   },
   "補足": [
-    "学習処理そのものは含まない。値は宣言であり、学習結果の性能を保証しない"
+    "学習処理そのものは含まない。値は宣言であり、学習結果の性能を保証しない",
+    "仮の値（#66）: 下の範囲・既定値・必要メモリは宣言例で、学習や実機測定による確認は未実施。設計書の仮の値の表を参照する"
   ]
 }
 */
 std::vector<TrainingTemplate> reference_training_templates() {
+    // 仮の値（#66）: 以下の数値はすべて宣言例であり、確定値ではありません。
     std::vector<TrainingTemplate> templates;
 
     TrainingTemplate supervised;
