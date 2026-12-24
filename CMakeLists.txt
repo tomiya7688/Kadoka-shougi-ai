@@ -1272,3 +1272,15 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_proof_number: 証明数・反証数の共通型とOR/AND節点の飽和付き更新則を提供する（Issue #436 の最小部品）], 依存: [] }
+add_library(kadoka_shogi_proof_number tools/proof_number/src/proof_number.cpp)
+
+target_include_directories(kadoka_shogi_proof_number PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/proof_number/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_proof_number_test: pn/dnの飽和・確定状態・OR/AND更新・未展開手・視点反転・不正入力を検証する], 依存: [kadoka_shogi_proof_number] }
+  add_executable(kadoka_proof_number_test tests/proof_number_test.cpp)
+  target_link_libraries(kadoka_proof_number_test PRIVATE kadoka_shogi_proof_number)
+  add_test(NAME kadoka_proof_number_test COMMAND kadoka_proof_number_test)
+endif()
