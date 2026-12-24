@@ -14,14 +14,18 @@ namespace {
 
 using kadoka::linear_eval::accumulate_pairwise_gradient;
 using kadoka::linear_eval::add_l2_regularization;
-using kadoka::linear_eval::IncrementalLinearScore;
-using kadoka::linear_eval::LinearEvaluator;
+using kadoka::linear_eval::BoundKind;
 using kadoka::linear_eval::FixedPairTrainingConfig;
-using kadoka::linear_eval::PairwiseTrainingPair;
+using kadoka::linear_eval::IncrementalLinearScore;
+using kadoka::linear_eval::judge_search_order;
+using kadoka::linear_eval::LinearEvaluator;
 using kadoka::linear_eval::pairwise_softplus_loss;
-using kadoka::linear_eval::train_fixed_pairs;
+using kadoka::linear_eval::PairwiseTrainingPair;
+using kadoka::linear_eval::SearchOrderJudgement;
+using kadoka::linear_eval::SearchValue;
 using kadoka::linear_eval::SparseFeatureEntry;
 using kadoka::linear_eval::SparseFeatures;
+using kadoka::linear_eval::train_fixed_pairs;
 
 /* {
   "責務": ["require: Releaseでも回帰条件を評価し、失敗理由を報告する"],
@@ -290,7 +294,8 @@ void test_fixed_pair_training() {
     const std::vector<PairwiseTrainingPair> pairs{{teacher, alternative}};
 
     LinearEvaluator forward(std::vector<double>(2, 0.0));
-    const std::vector<double> objectives = train_fixed_pairs(forward, pairs, FixedPairTrainingConfig{1.0, 0.1, 0.0, 30});
+    const std::vector<double> objectives =
+        train_fixed_pairs(forward, pairs, FixedPairTrainingConfig{1.0, 0.1, 0.0, 30});
     require(objectives.size() == 30, "エポック数と目的値の個数が一致しません");
     for (std::size_t i = 1; i < objectives.size(); ++i) {
         require(objectives[i] <= objectives[i - 1] + 1e-12, "目的値が単調に減りません");
@@ -309,14 +314,62 @@ void test_fixed_pair_training() {
     require(near(single.weights()[0], 0.05, 1e-12) && near(single.weights()[1], -0.05, 1e-12),
             "1エポックの更新量が一致しません");
 
-    expect_throw([&] {
-        LinearEvaluator target(std::vector<double>(2, 0.0));
-        static_cast<void>(train_fixed_pairs(target, std::vector<PairwiseTrainingPair>{}, FixedPairTrainingConfig{}));
-    }, "空の組を拒否しません");
-    expect_throw([&] {
-        LinearEvaluator target(std::vector<double>(2, 0.0));
-        static_cast<void>(train_fixed_pairs(target, pairs, FixedPairTrainingConfig{1.0, 0.0, 0.0, 1}));
-    }, "学習率0を拒否しません");
+    expect_throw(
+        [&] {
+            LinearEvaluator target(std::vector<double>(2, 0.0));
+            static_cast<void>(
+                train_fixed_pairs(target, std::vector<PairwiseTrainingPair>{}, FixedPairTrainingConfig{}));
+        },
+        "空の組を拒否しません");
+    expect_throw(
+        [&] {
+            LinearEvaluator target(std::vector<double>(2, 0.0));
+            static_cast<void>(train_fixed_pairs(target, pairs, FixedPairTrainingConfig{1.0, 0.0, 0.0, 1}));
+        },
+        "学習率0を拒否しません");
+}
+
+/* {
+  "責務": ["test_search_order: 境界種別による探索値の大小判定が、確定する場合と保留する場合を正しく分けることを検証する"],
+  "処理": ["1: 正確値同士の大小と同点を検査する 2: 下界・上界と正確値の組で確定と保留を検査する 3: 非有限値を拒否することを検査する"],
+  "引数": ["なし"],
+  "戻り値": ["なし"],
+  "副作用": ["失敗時は例外を送出する"],
+  "エラー": ["期待と異なる判定や拒否漏れは require が例外を送出する"],
+  "補足": ["Issue #439 の境界種別による比較可能性の検査（仮定ではなく区間判定の定義に基づく）"]
+} */
+void test_search_order() {
+    const auto exact = [](double v) { return SearchValue{v, BoundKind::Exact}; };
+    const auto lower = [](double v) { return SearchValue{v, BoundKind::Lower}; };
+    const auto upper = [](double v) { return SearchValue{v, BoundKind::Upper}; };
+
+    require(judge_search_order(exact(1.0), exact(0.5)) == SearchOrderJudgement::TeacherHigher,
+            "正確値で教師が高い判定になりません");
+    require(judge_search_order(exact(0.5), exact(1.0)) == SearchOrderJudgement::AlternativeHigher,
+            "正確値で代替が高い判定になりません");
+    require(judge_search_order(exact(1.0), exact(1.0)) == SearchOrderJudgement::Undecided, "同点が保留になりません");
+
+    require(judge_search_order(lower(2.0), exact(1.0)) == SearchOrderJudgement::TeacherHigher,
+            "下界の教師が確定しません");
+    require(judge_search_order(exact(1.0), upper(0.5)) == SearchOrderJudgement::TeacherHigher,
+            "上界の代替が確定しません");
+    require(judge_search_order(lower(1.0), exact(1.0)) == SearchOrderJudgement::Undecided,
+            "下界と同値の境界が保留になりません");
+    require(judge_search_order(exact(1.0), upper(1.0)) == SearchOrderJudgement::Undecided,
+            "上界と同値の境界が保留になりません");
+    require(judge_search_order(upper(3.0), lower(0.0)) == SearchOrderJudgement::Undecided,
+            "重なる区間が保留になりません");
+    require(judge_search_order(lower(0.0), upper(3.0)) == SearchOrderJudgement::Undecided,
+            "重なる区間が保留になりません");
+    require(judge_search_order(lower(5.0), upper(-5.0)) == SearchOrderJudgement::TeacherHigher,
+            "下界と上界の確定が反映されません");
+    require(judge_search_order(upper(1.0), lower(2.0)) == SearchOrderJudgement::AlternativeHigher,
+            "上界と下界の確定が反映されません");
+
+    expect_throw([&] { static_cast<void>(judge_search_order(exact(std::nan("")), exact(0.0))); },
+                 "NaN の探索値を拒否しません");
+    expect_throw([&] { static_cast<void>(judge_search_order(lower(0.0), upper(INFINITY))); },
+                 "無限大の探索値を拒否しません");
 }
 
 } /* namespace */
@@ -330,6 +383,7 @@ int main() {
         test_l2();
         test_same_features();
         test_fixed_pair_training();
+        test_search_order();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_linear_eval_test 失敗: " << error.what() << '\n';
         return 1;

@@ -247,4 +247,45 @@ struct FixedPairTrainingConfig {
 std::vector<double> train_fixed_pairs(LinearEvaluator& evaluator, const std::vector<PairwiseTrainingPair>& pairs,
                                       const FixedPairTrainingConfig& config);
 
+/* {
+  "責務": ["BoundKind: 探索結果の値が真の値に対してどの種別かを表す（正確値、下界、上界）"],
+  "フィールド": ["Exact: 真の値と一致する", "Lower: 真の値以上（fail-high 相当）", "Upper: 真の値以下（fail-low 相当）"],
+  "副作用": ["なし"],
+  "エラー": ["なし"],
+  "補足": ["根側視点に統一済みの値を前提とする。詰み値の扱いは含めない"]
+} */
+enum class BoundKind { Exact, Lower, Upper };
+
+/* {
+  "責務": ["SearchValue: 根側視点に統一した探索値と、その境界種別を保持する"],
+  "フィールド": ["value: 探索値（有限値）", "bound: 境界種別"],
+  "副作用": ["なし"],
+  "エラー": ["なし（検査は judge_search_order が行う）"],
+  "補足": ["教師手と代替手の PV 末端の探索値の比較に使う"]
+} */
+struct SearchValue {
+    double value = 0.0;
+    BoundKind bound = BoundKind::Exact;
+};
+
+/* {
+  "責務": ["SearchOrderJudgement: 2つの探索値の大小判定結果を表す"],
+  "フィールド": ["TeacherHigher: 教師手が代替手より真に高いと確定する", "AlternativeHigher: 代替手が教師手より真に高いと確定する", "Undecided: 境界や同点のため大小を確定できない（学習では保留または重みを下げる）"],
+  "副作用": ["なし"],
+  "エラー": ["なし"],
+  "補足": ["区間判定の結果であり、確定しない比較を学習の正例・負例に使わないための区別"]
+} */
+enum class SearchOrderJudgement { TeacherHigher, AlternativeHigher, Undecided };
+
+/* {
+  "責務": ["judge_search_order: 教師手と代替手の探索値の境界種別から、真の値の大小が確定するかを判定する"],
+  "処理": ["1: 両値が有限値か検査する 2: 各値を区間へ変換する（Exact は [v,v]、Lower は [v,+inf)、Upper は (-inf,v]） 3: 教師の区間下端が代替の区間上端より大きければ TeacherHigher 4: 逆なら AlternativeHigher 5: それ以外は Undecided"],
+  "引数": ["teacher: 教師手の探索値", "alternative: 代替手の探索値"],
+  "戻り値": ["大小判定の結果"],
+  "副作用": ["なし"],
+  "エラー": ["探索値が非有限なら invalid_argument"],
+  "補足": ["同点の正確値同士は Undecided になる。判定は厳密な不等号のみを用いる"]
+} */
+SearchOrderJudgement judge_search_order(const SearchValue& teacher, const SearchValue& alternative);
+
 } /* namespace kadoka::linear_eval */

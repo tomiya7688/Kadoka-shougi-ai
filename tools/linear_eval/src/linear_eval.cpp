@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -264,6 +265,54 @@ std::vector<double> train_fixed_pairs(LinearEvaluator& evaluator, const std::vec
         evaluator.add_to_weights(delta);
     }
     return objectives;
+}
+
+namespace {
+
+/* {
+  "責務": ["to_search_interval: 探索値を真の値が入る閉区間へ変換する（下界は上側へ、上界は下側へ無限に開く）"],
+  "処理": ["1: 値が有限か検査する 2: Exact は [v,v]、Lower は [v,+inf]、Upper は [-inf,v] を返す"],
+  "引数": ["search_value: 変換する探索値"],
+  "戻り値": ["区間の下端と上端の組"],
+  "副作用": ["なし"],
+  "エラー": ["値が非有限なら invalid_argument"],
+  "補足": ["無限端は比較のみに使い、学習の数値計算には使わない"]
+} */
+std::pair<double, double> to_search_interval(const SearchValue& search_value) {
+    require_finite(search_value.value, "探索値は有限値である必要があります");
+    constexpr double infinity = std::numeric_limits<double>::infinity();
+    switch (search_value.bound) {
+    case BoundKind::Exact:
+        return {search_value.value, search_value.value};
+    case BoundKind::Lower:
+        return {search_value.value, infinity};
+    case BoundKind::Upper:
+        return {-infinity, search_value.value};
+    }
+    throw std::invalid_argument("未知の境界種別です");
+}
+
+} /* namespace */
+
+/* {
+  "責務": ["judge_search_order: 教師手と代替手の探索値の境界種別から、真の値の大小が確定するかを判定する"],
+  "処理": ["1: 両値を区間へ変換する（有限性を検査） 2: 教師の区間下端が代替の区間上端より大きければ TeacherHigher 3: 代替の区間下端が教師の区間上端より大きければ AlternativeHigher 4: それ以外は Undecided"],
+  "引数": ["teacher: 教師手の探索値", "alternative: 代替手の探索値"],
+  "戻り値": ["大小判定の結果"],
+  "副作用": ["なし"],
+  "エラー": ["探索値が非有限なら invalid_argument"],
+  "補足": ["同点の正確値同士は Undecided になる。判定は厳密な不等号のみを用いる"]
+} */
+SearchOrderJudgement judge_search_order(const SearchValue& teacher, const SearchValue& alternative) {
+    const auto [teacher_low, teacher_high] = to_search_interval(teacher);
+    const auto [alternative_low, alternative_high] = to_search_interval(alternative);
+    if (teacher_low > alternative_high) {
+        return SearchOrderJudgement::TeacherHigher;
+    }
+    if (alternative_low > teacher_high) {
+        return SearchOrderJudgement::AlternativeHigher;
+    }
+    return SearchOrderJudgement::Undecided;
 }
 
 } /* namespace kadoka::linear_eval */
