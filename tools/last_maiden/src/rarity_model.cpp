@@ -164,6 +164,42 @@ std::uint64_t FrequencyTable::context_total() const {
 
 /*
 {
+  "責務": { "FrequencyTable::grand_total": "表全体の着手件数（全局面の割当と自己生成の和）を返す" },
+  "処理": ["全局面の全着手の割当件数と自己生成件数を足し合わせる"],
+  "戻り値": { "total": "合計件数。空の表なら 0" }
+}
+*/
+std::uint64_t FrequencyTable::grand_total() const {
+    std::uint64_t total = 0;
+    for (const auto& [position_key, moves] : positions_) {
+        for (const auto& [move_key, count] : moves) {
+            total += count.assigned + count.self;
+        }
+    }
+    return total;
+}
+
+/*
+{
+  "責務": { "FrequencyTable::move_count_anywhere": "着手キーの件数を全局面で合計する（global 頻度の分子）" },
+  "処理": ["各局面で着手キーを引き、見つかった件数（割当と自己生成）を足す"],
+  "引数": { "move_key": "着手キー" },
+  "戻り値": { "count": "全局面での件数の和。未観測は 0" }
+}
+*/
+std::uint64_t FrequencyTable::move_count_anywhere(std::string_view move_key) const {
+    std::uint64_t count = 0;
+    for (const auto& [position_key, moves] : positions_) {
+        const auto move = moves.find(move_key);
+        if (move != moves.end()) {
+            count += move->second.assigned + move->second.self;
+        }
+    }
+    return count;
+}
+
+/*
+{
   "責務": { "FrequencyTable::moves_at": "局面に観測された着手の件数表を返す" },
   "処理": ["局面を引き、見つかれば件数表への参照を返す"],
   "引数": { "position_key": "局面キー" },
@@ -296,6 +332,24 @@ RarityEstimate estimate_rarity(const FrequencyTable& table, const RarityConfig& 
     }
     estimate.rarity = -std::log(estimate.probability + config.epsilon);
     return estimate;
+}
+
+/*
+{
+  "責務": { "global_move_frequency": "着手キーの表全体での出現割合を返す（局面を問わない global 頻度）" },
+  "処理": ["move_count_anywhere と grand_total から割合を作る", "total が 0 なら share は 0"],
+  "引数": { "table": "割当データの頻度表", "move_key": "着手キー" },
+  "戻り値": { "frequency": "件数・合計・割合" }
+}
+*/
+GlobalFrequency global_move_frequency(const FrequencyTable& table, std::string_view move_key) {
+    GlobalFrequency frequency;
+    frequency.count = table.move_count_anywhere(move_key);
+    frequency.total = table.grand_total();
+    if (frequency.total > 0) {
+        frequency.share = static_cast<double>(frequency.count) / static_cast<double>(frequency.total);
+    }
+    return frequency;
 }
 
 /*

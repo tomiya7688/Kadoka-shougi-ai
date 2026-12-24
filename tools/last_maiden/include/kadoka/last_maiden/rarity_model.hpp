@@ -144,6 +144,23 @@ class FrequencyTable {
 
     /*
     {
+      "責務": { "grand_total": "表全体の着手件数（全局面の割当と自己生成の和）を返す" },
+      "戻り値": { "total": "合計件数。空の表なら 0" }
+    }
+    */
+    [[nodiscard]] std::uint64_t grand_total() const;
+
+    /*
+    {
+      "責務": { "move_count_anywhere": "着手キーの件数を全局面で合計する（global 頻度の分子）" },
+      "引数": { "move_key": "着手キー" },
+      "戻り値": { "count": "全局面での件数の和（割当と自己生成）。未観測は 0" }
+    }
+    */
+    [[nodiscard]] std::uint64_t move_count_anywhere(std::string_view move_key) const;
+
+    /*
+    {
       "責務": { "moves_at": "局面に観測された着手の件数表を返す" },
       "引数": { "position_key": "局面キー" },
       "戻り値": { "moves": "着手キーから件数への表。未観測なら nullptr" }
@@ -245,6 +262,34 @@ struct RarityEstimate {
 }
 */
 [[nodiscard]] bool discovery_eligible(std::uint64_t self_count, const RarityConfig& config);
+
+/*
+{
+  "責務": { "GlobalFrequency": "表全体での着手の出現割合を保持する（global 頻度。割当データの中だけで数える）" },
+  "フィールド": {
+    "count": "全局面での着手件数（割当と自己生成の和）",
+    "total": "表全体の着手件数",
+    "share": "count を total で割った値。total が 0 なら 0"
+  },
+  "補足": ["希少度の選択には使わない。割当外の棋譜源は使わない（#350 データ境界）"]
+}
+*/
+struct GlobalFrequency {
+    std::uint64_t count{0};
+    std::uint64_t total{0};
+    double share{0.0};
+};
+
+/*
+{
+  "責務": { "global_move_frequency": "着手キーの表全体での出現割合を返す（局面を問わない global 頻度）" },
+  "処理": ["move_count_anywhere と grand_total から割合を作る", "total が 0 なら share は 0"],
+  "引数": { "table": "割当データの頻度表", "move_key": "着手キー" },
+  "戻り値": { "frequency": "件数・合計・割合" },
+  "補足": ["リーグ全件の棋譜は参照しない（#350 データ境界）"]
+}
+*/
+[[nodiscard]] GlobalFrequency global_move_frequency(const FrequencyTable& table, std::string_view move_key);
 
 /*
 {

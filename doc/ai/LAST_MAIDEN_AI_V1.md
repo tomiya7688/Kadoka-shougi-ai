@@ -1,7 +1,7 @@
 # 最後の生娘 v1（#350）
 
 - 状態: v1 実装（一部未達。完了状況は後段に記載）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -131,7 +131,7 @@ DownstreamNovelty は `(上限 - horizon) / 上限` です。相手応手の期�
 | 完了条件 | 状況 | 根拠 |
 | --- | --- | --- |
 | Rarity Score | 達成 | `estimate_rarity`。テストあり |
-| exact/context/global frequency | 一部 | exact と context を実装。global は未実装（依存: 割当外の棋譜源。通常の dataset 割当に従う） |
+| exact/context/global frequency | 一部 | exact と context を実装。global は `global_move_frequency` で割当表の中の出現割合として実装（選択には未使用）。割当外の棋譜源による global は未実装（依存: 割当外の棋譜源は使わない方針。通常の dataset 割当に従う） |
 | Coverage Map | 一部 | 辺ごとの状態分類 `classify_coverage`。根手の件数集約 `summarize_coverage` は達成。局面全体の地図は未実装（依存: 全局面を走査する Coverage 走査） |
 | QualityFloor | 達成 | `passes_quality_floor`。テストあり |
 | Virgin edge detection | 達成 | VIRGIN と DEEP_VIRGIN。解析経由のテストあり |

@@ -506,6 +506,32 @@ void test_novelty_and_coverage_summary() {
     expect(summarize_coverage({}).counts[0] == 0, "empty candidates must give zeros");
 }
 
+// {
+//   責務: [test_global_frequency: 表全体での着手の出現割合が局面を問わず合算され、空の表で 0 になることを確かめる],
+//   処理: [複数局面に同じ着手を積み、件数・合計・割合を確かめる] [未観測の着手と空の表を確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証失敗で runtime_error]
+// }
+void test_global_frequency() {
+    FrequencyTable table;
+    table.observe_assigned("P1", "a", "move:1", 3);
+    table.observe_self("P2", "a", "move:1");
+    table.observe_assigned("P2", "b", "move:1", 4);
+    expect(table.grand_total() == 8, "grand total must add assigned and self counts");
+    expect(table.move_count_anywhere("a") == 4, "move count must sum over positions and self counts");
+
+    const GlobalFrequency a = global_move_frequency(table, "a");
+    expect(a.count == 4 && a.total == 8, "global frequency must carry count and total");
+    expect(std::abs(a.share - 0.5) < 1e-12, "global share must be count over total");
+    const GlobalFrequency unseen = global_move_frequency(table, "z");
+    expect(unseen.count == 0 && unseen.share == 0.0, "unseen move must have zero global frequency");
+
+    const GlobalFrequency empty = global_move_frequency(FrequencyTable{}, "a");
+    expect(empty.total == 0 && empty.share == 0.0, "empty table must give zero share");
+}
+
 } // namespace
 
 int main() {
@@ -524,6 +550,7 @@ int main() {
         test_engine_terminal();
         test_options_and_registry();
         test_novelty_and_coverage_summary();
+        test_global_frequency();
     } catch (const std::exception& error) {
         std::cerr << "last_maiden_test failed: " << error.what() << '\n';
         return 1;
