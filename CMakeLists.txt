@@ -307,10 +307,11 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
-# { 責務: [kadoka_shogi_rule_belief: 愉快なヒーローの明示Rule Belief・反例更新・Experiment選択・多様性スケジューラを提供する（#330）], 依存: [] }
+# { 責務: [kadoka_shogi_rule_belief: 愉快なヒーローの明示Rule Belief・反例更新・Experiment選択・多様性スケジューラ・仮説間の頑健性判定を提供する（#330）], 依存: [] }
 add_library(kadoka_shogi_rule_belief tools/rule_belief/src/rule_belief.cpp
                                      tools/rule_belief/src/experiment_selector.cpp
-                                     tools/rule_belief/src/diversity_scheduler.cpp)
+                                     tools/rule_belief/src/diversity_scheduler.cpp
+                                     tools/rule_belief/src/robust_move.cpp)
 
 target_include_directories(kadoka_shogi_rule_belief PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rule_belief/include)
 
@@ -361,7 +362,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
 
-  # { 責務: [kadoka_rule_belief_test: 明示Rule Belief・反例更新・Play/Experiment選択・多様性スケジュールを検証する（#330）], 依存: [kadoka_shogi_rule_belief] }
+  # { 責務: [kadoka_rule_belief_test: 明示Rule Belief・反例更新・Play/Experiment選択・多様性スケジュール・頑健性判定を検証する（#330）], 依存: [kadoka_shogi_rule_belief] }
   add_executable(kadoka_rule_belief_test tests/kadoka_rule_belief_test.cpp)
   target_link_libraries(kadoka_rule_belief_test PRIVATE kadoka_shogi_rule_belief)
   add_test(NAME kadoka_rule_belief_test COMMAND kadoka_rule_belief_test)

@@ -1,5 +1,6 @@
 #include "kadoka/rule_belief/diversity_scheduler.hpp"
 #include "kadoka/rule_belief/experiment_selector.hpp"
+#include "kadoka/rule_belief/robust_move.hpp"
 #include "kadoka/rule_belief/rule_belief.hpp"
 
 #include <cmath>
@@ -20,6 +21,7 @@ using kadoka::rule_belief::BeliefPolicy;
 using kadoka::rule_belief::compile_confirmed;
 using kadoka::rule_belief::CompiledRuleSet;
 using kadoka::rule_belief::DiversityWeights;
+using kadoka::rule_belief::evaluate_move_robustness;
 using kadoka::rule_belief::filter_legal;
 using kadoka::rule_belief::HypothesisStatus;
 using kadoka::rule_belief::nearby_counterfactuals;
@@ -34,6 +36,7 @@ using kadoka::rule_belief::select_play_or_experiment;
 using kadoka::rule_belief::SelectionDecision;
 using kadoka::rule_belief::SelectionPolicy;
 using kadoka::rule_belief::strategic_information_value;
+using kadoka::rule_belief::WorldScores;
 
 /*
 {
@@ -335,6 +338,41 @@ void test_diversity() {
     expect_throw([&weights, &bad] { schedule_opponents({bad}, weights, 1); }, "metric outside [0,1] must be rejected");
 }
 
+/*
+{
+  "責務": { "test_move_robustness": "仮説間で評価がぶれる手と頑健な手を区別し、不正な入力を拒否する" },
+  "処理": [
+    "最悪値の高い頑健な手が先頭になることを確かめる",
+    "ばらつきが閾値を超える手が仮説に敏感と印されることを確かめる",
+    "空の一覧、仮説IDの重複、行動集合の不一致、非有限値、負の閾値を拒否する"
+  ]
+}
+*/
+void test_move_robustness() {
+    WorldScores world_a{"h_a", {{"steady", 0.5}, {"gamble", 0.9}, {"tie_b", 0.2}}};
+    WorldScores world_b{"h_b", {{"steady", 0.5}, {"gamble", 0.1}, {"tie_b", 0.2}}};
+    const auto ranked = evaluate_move_robustness({world_a, world_b}, 0.2);
+    require(ranked.size() == 3, "every action must be ranked");
+    require(ranked[0].action_key == "steady" && ranked[0].worst_value == 0.5 && !ranked[0].hypothesis_sensitive,
+            "the action with the best worst-case value must come first and be robust");
+    require(ranked[1].action_key == "tie_b" && ranked[1].spread == 0.0,
+            "equal worst-case values must be ordered by action id");
+    require(ranked[2].action_key == "gamble" && ranked[2].hypothesis_sensitive && ranked[2].spread > 0.7,
+            "a large spread across hypotheses must mark the move as hypothesis-sensitive");
+    require(std::abs(ranked[2].mean_value - 0.5) < 1e-12, "mean must be the average over worlds");
+    expect_throw([] { evaluate_move_robustness({}, 0.1); }, "empty worlds must be rejected");
+    expect_throw([&world_a] { evaluate_move_robustness({world_a, world_a}, 0.1); },
+                 "duplicate hypothesis ids must be rejected");
+    WorldScores missing{"h_c", {{"steady", 0.5}}};
+    expect_throw([&world_a, &missing] { evaluate_move_robustness({world_a, missing}, 0.1); },
+                 "different action sets must be rejected");
+    WorldScores nan_world{"h_d", {{"steady", std::nan("")}, {"gamble", 0.1}, {"tie_b", 0.2}}};
+    expect_throw([&world_a, &nan_world] { evaluate_move_robustness({world_a, nan_world}, 0.1); },
+                 "non-finite values must be rejected");
+    expect_throw([&world_a, &world_b] { evaluate_move_robustness({world_a, world_b}, -0.1); },
+                 "negative threshold must be rejected");
+}
+
 } /* namespace */
 
 /*
@@ -357,6 +395,7 @@ int main() {
         test_siv();
         test_play_experiment();
         test_diversity();
+        test_move_robustness();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_rule_belief_test failed: " << error.what() << '\n';
         return 1;

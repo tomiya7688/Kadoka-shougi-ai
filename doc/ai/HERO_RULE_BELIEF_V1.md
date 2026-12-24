@@ -1,7 +1,7 @@
 # 愉快なヒーロー Rule Belief v1
 
 - 状態: v1 部分実装（純ロジック層）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 親Issue: #330（Parent #328）
 
 ## 要約
@@ -23,6 +23,7 @@
 | Graph | `tools/rule_belief/include/kadoka/rule_belief/rule_belief.hpp` | 命題、前提、支持、反例、確定判定、コンパイル |
 | 選択 | `tools/rule_belief/include/kadoka/rule_belief/experiment_selector.hpp` | SIV、情報量、Play/Experimentの切替 |
 | 相手選択 | `tools/rule_belief/include/kadoka/rule_belief/diversity_scheduler.hpp` | 多様性指標による相手の選択 |
+| 頑健性 | `tools/rule_belief/include/kadoka/rule_belief/robust_move.hpp` | 競合仮説ごとの評価から、頑健な手と仮説に敏感な手を区別する |
 
 CMakeターゲットは `kadoka_shogi_rule_belief`、検査は `kadoka_rule_belief_test`（ctest）。
 
@@ -59,6 +60,15 @@ CMakeターゲットは `kadoka_shogi_rule_belief`、検査は `kadoka_rule_beli
 - held_out の相手は学習の選択から除外する。レーティングは入力に含めない。
 - スコア降順、同値は相手ID昇順で決定的に選ぶ。
 
+### 仮説間の頑健性（rule-conditioned search の純ロジック）
+
+- 競合する仮説ごとに、各行動の評価値（`WorldScores`）を受け取る。全仮説で行動集合は同じでなければならない。
+- 行動ごとに最悪値（maximin の基準）、平均、ばらつき（最大と最小の差）を求める。
+- ばらつきが `sensitivity_threshold` を超える行動は `hypothesis_sensitive` とする。仮説の取り方で評価が大きく変わる手である。
+- 最悪値の降順、同値は行動ID昇順で並べる。
+- 閾値は呼び出し側が与える。既定値は持たず、実測後に定義する（#330）。
+- 探索器の評価値の生成（既存 engine との接続）は本関数の外側であり、未実装である。
+
 ## 閾値（初期値）
 
 `BeliefPolicy` と `SelectionPolicy` の既定値は初期値である（#330）。実測後に定義する。
@@ -90,7 +100,7 @@ CMakeターゲットは `kadoka_shogi_rule_belief`、検査は `kadoka_rule_beli
 | Rule Belief Graph | 達成（純ロジック） | `RuleBeliefGraph`、テスト `test_graph_status` |
 | Experiment selector | 達成（純ロジック） | `select_play_or_experiment`、テスト `test_play_experiment` |
 | counterexample engine | 部分達成 | 反例の抽出と更新は実装。近傍の反事実は `nearby_counterfactuals` で距離を呼び出し側が与える。状態からの距離計算は未実装 |
-| rule-conditioned search | 未達 | 探索器と命題の接続が必要。探索側（既存 engine）の改修を伴うため次の作業とする |
+| rule-conditioned search | 部分達成 | 仮説間の頑健性判定（`evaluate_move_robustness`、テスト `test_move_robustness`）は実装。複数worldの探索器と既存 engine の接続は未実装（依存: 既存 engine の改修、#330） |
 | diversity scheduler | 達成（純ロジック） | `schedule_opponents`、テスト `test_diversity` |
 | Rule Compiler | 達成（純ロジック） | `compile_confirmed` / `filter_legal`、テスト `test_compiler` |
 | variant adaptation | 部分達成 | 反例蓄積による reopen は実装。variant変更の検出は未実装 |
@@ -108,3 +118,4 @@ CMakeターゲットは `kadoka_shogi_rule_belief`、検査は `kadoka_rule_beli
 - SIVの式、順位付け、コスト0の拒否。
 - Play と Experiment の区別、予算超過と情報不足の扱い。
 - 多様性による相手選択、held_out の除外、同点の順序、指標の範囲外の拒否。
+- 仮説間の頑健な手の順位、仮説に敏感な手の印、重複仮説・行動集合の不一致・非有限値・負の閾値の拒否。
