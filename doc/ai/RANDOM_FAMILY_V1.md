@@ -90,7 +90,7 @@
 - `RandomnessBudget`（`accumulate_budget`）は、決定数・確率が正の手が2つ以上あった決定数・エントロピーの合計・後悔の合計・`−log P(最善手)` の合計（KL(one-hot 最善 ‖ 選択分布) に等しい。確率0なら無限大）を集計します。
 - `dataset_value` は CoverageGain + Novelty + RelabelUtility + Diversity − CorruptionCost を返します。
 - `measure_dataset_coverage` は、呼び出し側が作る鍵（局面の鍵・手の鍵）から一意な局面数・一意な辺数（局面と手の組）・基準集合に無い新しい辺数を数えます。Core に依存しない部品です。
-- 仕様不足のため未実装: CoverageGain の正規化と重み、Novelty・RelabelUtility・Diversity・CorruptionCost の定義（#352 の未達）。これらは数えた値を入力として後続で決めます。
+- 各項目は 0 以上 1 以下の割合を返す純粋関数です（`coverage_gain_score`・`novelty_score`・`relabel_utility_score`・`diversity_score`・`corruption_cost_score`。共通部分は `unit_ratio`）。重みは `DatasetValueWeights` で、既定値は仮の 1.0（#352）です。`weighted_dataset_value` が重み付きの和を返します。定義と既定値は次の節を正とします。
 
 ## 指標と Pareto 前線
 
@@ -102,6 +102,23 @@
 
 `mark_pareto_frontier` は、後悔の小ささと多様性の大きさの両方で他に支配されない方式に `pareto_optimal` を付けます。局面の手数は、列の添字とします。
 
+## 純粋部品の既定値と退けた案
+
+Issue #352 で仕様が未定の項目は、次の仮の定義で純粋関数にしています。値はすべて 0 以上 1 以下です。実測後に決めます（#352）。
+
+| 部品 | 既定の定義（仮、#352） | 退けた案 |
+| --- | --- | --- |
+| `coverage_gain_score` | 基準に無い新しい辺数 ÷ 一意な辺数 | 対数で飽和させる案（件数の多い学習で差が潰れるため退けた） |
+| `novelty_score` | 基準に無い新しい局面数 ÷ 一意な局面数 | 辺の新規率と足す案（同じ新しさを二重に数えるため退けた） |
+| `relabel_utility_score` | 再評価で最善手が変わった局面数 ÷ 再評価した局面数 | 評価値の差の総和（評価値の単位と上限が未定のため退けた） |
+| `diversity_score` | 異なる手の数 ÷ 件数 | エントロピー（決定ごとの分布を持たず、件数が少ないと不安定なため退けた） |
+| `corruption_cost_score` | 不正と判定された件数 ÷ 件数 | 件数に比例させる案（学習データの規模に依存するため退けた） |
+| `DatasetValueWeights` | 全項目 1.0（#352） | 項目ごとに 0.5 などを置く案（根拠となる実測が無いため退けた） |
+| `disagreement_score`（R6） | (評価器数 − 最善手の最多件数) ÷ 評価器数。0 または 1 個なら 0 | 最善手の分布のエントロピー（評価器数が少ないと段階が粗く、log の底も決める必要があるため退けた）。全員一致か否かの2値（段階が無いため退けた） |
+| `move_rarity_scores`（R10） | 1 − 出現数 ÷ 総出現数。総出現数が 0 なら全て 0 | 1 ÷ 出現数（上限が無く正規化が必要なため退けた）。−log(出現割合)（上限が無いため退けた） |
+
+`disagreement_score` と `move_rarity_scores` は純粋関数だけです。R6 の評価器の並びへの接続と、R10 の rare_move の重みへの組み込みは後続の作業で、対局や定跡の読み込みには依存しません。
+
 ## 未達と後回し
 
 Issue #352 の完了条件21件のうち、次は未達です。
@@ -110,11 +127,8 @@ Issue #352 の完了条件21件のうち、次は未達です。
 - #323 の画面（dashboard）は未実装（依存: #323 の画面基盤）。本設計は JSON の記録と指標の値までです。
 - #351 の MINOR との比較は未実装（依存: #351 の coverage-aware の方式と対局評価）。
 - 定跡の読み込みは未実装（依存: 定跡のファイル形式と読み込み。`detect_branch_plies` は手数ごとの定跡手の数の列を受け取り、2手以上の手数を分岐点として返す純粋部分。その結果を R12 の `branch_plies` に渡す接続も後続）。
-- 人格の希少手の選好は未実装（依存: 希少性の指標。rare_move は素材評価と同じ重みの初期値、#352）。
-- R6 の disagreement（複数の評価器の不一致）は未実装（依存: 複数評価器の一致の定義。v1 は gap のみ、#352）。
 - 実際の棋譜を使う Strength × Diversity のベンチマークは未実装（依存: 対局の実行と学習済み評価。局面の数も未決、#352）。
 - AI creation tool の GUI は未実装（依存: #323 の画面基盤。`component_catalog_json` は対応表の JSON まで）。
-- DatasetValue の各項目（CoverageGain・Novelty・RelabelUtility・Diversity・CorruptionCost）の計算は未実装（依存: Core の局面集合と学習データ、#351・#352）。
 
 初期値（悪手の閾値・人格の重み・整数化の倍率 100）は、Issue #352 の番号つきで実装に書いています。実測後に決めます。
 
