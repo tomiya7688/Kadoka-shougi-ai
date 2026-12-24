@@ -30,7 +30,7 @@
 ## 実装の場所
 
 - 実装: `tools/successor_features/successor_features.py`（標準ライブラリのみ）
-- 検査: `tests/successor_features_test.py`（unittest）
+- 検査: `tests/successor_features_test.py`（unittest）。CMake の CTest に `successor_features_test` として登録し、`python3 -I` で実行します。
 
 ## 未実装（依存あり）
 

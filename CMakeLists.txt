@@ -1272,3 +1272,10 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+if(BUILD_TESTING)
+  # { 責務: [successor_features_test: 後継特徴・GPI の純粋部分の unittest を python3 -I でCTestに登録する（Issue #259）], 依存: [python3] [tests/successor_features_test.py] }
+  find_program(KADOKA_PYTHON3_EXECUTABLE python3 REQUIRED)
+  add_test(NAME successor_features_test
+           COMMAND ${KADOKA_PYTHON3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/successor_features_test.py)
+endif()
