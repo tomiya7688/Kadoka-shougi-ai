@@ -1,7 +1,9 @@
+#include "kadoka/dataset/dataset_recipe_resolver.hpp"
 #include "kadoka/tsume/tsume_dataset.hpp"
 
 #include <algorithm>
 #include <iostream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -322,6 +324,54 @@ void test_failure_collection() {
                    "confidence out of range must be rejected");
 }
 
+/*
+{
+  "責務": "test_recipe_resolution: 詰み教師の専用 recipe の形と、dataset pool への解決（digest 固定を含む）を検証する",
+  "処理": [
+    "1: recipe の用途 training と固定 digest 必須の方針を確認する",
+    "2: 固定 digest の catalog に対して解決が成功し、件数が合計されることを確認する",
+    "3: digest が無い source は固定方針により解決で拒否されることを確認する",
+    "4: 空の source と空の dataset_id を拒否することを確認する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": "期待と異なれば runtime_error"
+}
+*/
+void test_recipe_resolution() {
+    using kadoka::dataset::DatasetCatalogEntry;
+    using kadoka::dataset::DatasetRole;
+    using kadoka::tsume::TsumeRecipeSource;
+
+    const std::vector<TsumeRecipeSource> sources{
+        TsumeRecipeSource{"tsume-a", "pinned-a", 1.0},
+        TsumeRecipeSource{"tsume-b", "pinned-b", 1.0},
+    };
+    const auto recipe = kadoka::tsume::make_tsume_recipe(sources);
+    require(recipe.split_policy.role == DatasetRole::training, "tsume recipe must target training");
+    require(recipe.split_policy.require_pinned_digest, "tsume recipe must require pinned digests");
+    require(recipe.sources.size() == 2, "tsume recipe keeps every source");
+
+    const std::vector<DatasetCatalogEntry> catalog{
+        DatasetCatalogEntry{"tsume-a", "pinned-a", DatasetRole::training, 10},
+        DatasetCatalogEntry{"tsume-b", "pinned-b", DatasetRole::training, 20},
+    };
+    const auto resolved = kadoka::dataset::resolve_dataset_recipe(recipe, catalog);
+    require(resolved.ok(), "pinned tsume recipe must resolve");
+    require(resolved.plan->total_record_count == 30, "record counts are summed");
+
+    // digest を固定していない source は専用 recipe の方針で拒否する。
+    const std::vector<TsumeRecipeSource> unpinned{TsumeRecipeSource{"tsume-a", "", 1.0}};
+    const auto rejected = kadoka::dataset::resolve_dataset_recipe(kadoka::tsume::make_tsume_recipe(unpinned), catalog);
+    require(!rejected.ok(), "unpinned source must be rejected by the tsume recipe");
+
+    expect_invalid([] { kadoka::tsume::make_tsume_recipe(std::span<const TsumeRecipeSource>{}); },
+                   "empty source list must be rejected");
+    const std::vector<TsumeRecipeSource> blank{TsumeRecipeSource{"", "pinned-a", 1.0}};
+    expect_invalid([&] { kadoka::tsume::make_tsume_recipe(blank); }, "empty dataset_id must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -332,6 +382,7 @@ int main() {
         test_split_is_game_level_and_reproducible();
         test_position_leak_detection();
         test_failure_collection();
+        test_recipe_resolution();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_tsume_dataset_test: " << error.what() << '\n';
         return 1;

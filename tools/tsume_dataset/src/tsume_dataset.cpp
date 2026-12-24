@@ -207,4 +207,38 @@ TsumeFailureResult collect_tsume_failures(std::span<const TsumeOutcome> outcomes
     return result;
 }
 
+/*
+{
+  "責務": "make_tsume_recipe: 詰み教師の専用 Dataset Recipe を作る",
+  "処理": [
+    "1: source が空なら invalid_argument にする",
+    "2: 各 source の dataset_id が空なら invalid_argument にする",
+    "3: 用途 training と固定digest必須の方針で recipe を組み立てる"
+  ],
+  "引数": { "sources": "混合に使う Dataset の一覧" },
+  "戻り値": { "recipe": "専用 recipe" },
+  "副作用": "なし",
+  "エラー": "source が空、または dataset_id が空の場合は std::invalid_argument"
+}
+*/
+dataset::DatasetRecipe make_tsume_recipe(std::span<const TsumeRecipeSource> sources) {
+    if (sources.empty()) {
+        throw std::invalid_argument("tsume recipe needs at least one source");
+    }
+    dataset::DatasetRecipe recipe;
+    recipe.split_policy.role = dataset::DatasetRole::training;
+    recipe.split_policy.require_pinned_digest = true;
+    recipe.sources.reserve(sources.size());
+    for (const TsumeRecipeSource& source : sources) {
+        require_text(source.dataset_id, "dataset_id");
+        dataset::DatasetRecipeSource out;
+        out.dataset_id = source.dataset_id;
+        out.expected_digest = source.expected_digest;
+        out.role = dataset::DatasetRole::training;
+        out.weight = source.weight;
+        recipe.sources.push_back(std::move(out));
+    }
+    return recipe;
+}
+
 } /* namespace kadoka::tsume */

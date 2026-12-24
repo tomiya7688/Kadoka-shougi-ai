@@ -1,13 +1,13 @@
 # 詰み教師データ v1
 
-- 状態: v1 仕様（純粋部分のみ実装。学習・対局評価は未実装）
-- 最終確認日: 2026-12-23
+- 状態: v1 仕様（純粋部分のみ実装。専用 recipe の宣言までを実装。学習・対局評価は未実装）
+- 最終確認日: 2026-12-24
 - 対象: [#194](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/194)（つめるやつ専用の教師データと学習・失敗収集）
 - 関連: [Dataset Registry v1](DATASET_REGISTRY_V1.md)、[Dataset Splitter v1](DATASET_SPLITTER_V1.md)、[Mistake Collector v1](MISTAKE_COLLECTOR_V1.md)、[欠落リスト tsumeru](../development/gap_lists/tsumeru.md)
 
 ## 要約
 
-証明の結果から、詰み教師の正例・負例・unknown を決めます。正例は証明済みの勝ち、負例は証明済みの不成立だけにします。予算切れ・循環・未検査は unknown にし、負例にしません。分割は対局単位で行い、同じ局面が複数の分割に入ったら検出します。後続の結果との食い違いは、既存の Mistake Collector で収集します。学習本体と対局評価は未実装です。
+証明の結果から、詰み教師の正例・負例・unknown を決めます。正例は証明済みの勝ち、負例は証明済みの不成立だけにします。予算切れ・循環・未検査は unknown にし、負例にしません。分割は対局単位で行い、同じ局面が複数の分割に入ったら検出します。後続の結果との食い違いは、既存の Mistake Collector で収集します。専用の Dataset Recipe は、固定 digest を必須にする宣言として作ります。学習本体と対局評価は未実装です。
 
 ## 目的と範囲
 
@@ -18,8 +18,9 @@
 - 出所の重複を拒否し、出所の順に整列する。
 - 対局単位で再現可能に分割し、同じ局面が複数の分割に入る場合を検出する。
 - 正負のラベルと後続の結果から誤判定を収集する。
+- 専用 Dataset Recipe（用途 training、固定 digest 必須）の宣言を作り、既存の `resolve_dataset_recipe` で解決できることを確認する。
 
-対象外は次のとおりです。証明探索（詰み・必至・寄せの判定そのもの）、学習、対局による後続評価、保存形式（JSONL など）、専用 recipe の登録です。
+対象外は次のとおりです。証明探索（詰み・必至・寄せの判定そのもの）、学習、対局による後続評価、保存形式（JSONL など）、dataset pool への Dataset の登録と digest の確定です。
 
 ## 証明状態とラベル
 
@@ -58,16 +59,32 @@
 - 退けた案: 予算切れを負例にする案。探索の限界を「不成立」と誤認し、負例が偏るため退けました。
 - 退けた案: 新しい分割器を作る案。既存の分割器と役割が重なるため退けました。
 
+## 専用 Dataset Recipe
+
+`make_tsume_recipe` は、`TsumeRecipeSource`（`dataset_id`、`expected_digest`、`weight`）の一覧から `dataset::DatasetRecipe` を作ります。
+
+- 用途は `training` に固定し、`require_pinned_digest` を true にします。digest を空にした source は、解決時に拒否されます。
+- source が空、または `dataset_id` が空なら `std::invalid_argument` を送出します。重み・重複の検査は、既存の `resolve_dataset_recipe` に任せます。
+- Dataset の登録（dataset pool への追加）と digest の確定は、#196 の統合で行います。この文書の recipe は、その受け皿の形だけを定めます。
+
 ## 未実装（依存先つき）
 
 - 詰み・必至・寄せの証明探索（依存: [#191](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/191)、[#192](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/192)）。この文書の `ProofStatus` は、その出力を受け取る入口です。
 - 後続の結果（攻撃が成立したか）の取得（依存: 通常対局の評価。[#195](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/195)）。
 - 局面の識別子（SFEN など）の生成（依存: Core の局面表現）。
 - 勝ちを逃した原因手への帰属（依存: 既存の `tools/blame` への接続。未着手）。
-- 専用 recipe の登録と学習（依存: Dataset Recipe の登録と学習本体。[#196](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/196) で統合）。
+- Dataset pool への登録、digest の確定、学習本体（依存: Dataset Recipe の登録と学習本体。[#196](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/196) で統合）。
 - 棋譜や詰将棋の権利と出典の管理（依存: Dataset Registry の `license` 項目の運用。実データの確認は出典確認後）。
 - 保存形式（JSONL など）と保存先。
 
 ## テスト
 
-`kadoka_tsume_dataset_test` は、証明状態からのラベル、証明記録の要否、出所の重複と順序、対局単位の分割と再現性、局面の漏洩の検出、誤判定の収集（unknown の除外と信頼度の下限を含む）を確認します。CTest に登録しています。
+`kadoka_tsume_dataset_test` は、証明状態からのラベル、証明記録の要否、出所の重複と順序、対局単位の分割と再現性、局面の漏洩の検出、誤判定の収集（unknown の除外と信頼度の下限を含む）、専用 recipe の形と解決（固定 digest の必須を含む）を確認します。CTest に `kadoka_tsume_dataset_test` の名前で登録しています。
+
+再現手順は次のとおりです（1コアに限定して実行します）。
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+taskset -c 0 nice -n 19 cmake --build build --target kadoka_tsume_dataset_test -j1
+ctest --test-dir build -R kadoka_tsume_dataset_test --output-on-failure
+```

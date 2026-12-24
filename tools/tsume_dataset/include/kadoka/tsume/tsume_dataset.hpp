@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kadoka/dataset/dataset_recipe_resolver.hpp"
 #include "kadoka/dataset/dataset_splitter.hpp"
 #include "kadoka/mining/mistake_collector.hpp"
 
@@ -267,5 +268,38 @@ std::vector<std::string> find_position_leaks(std::span<const TsumeLabeledSample>
 */
 TsumeFailureResult collect_tsume_failures(std::span<const TsumeOutcome> outcomes,
                                           const mining::MistakeThresholds& thresholds);
+
+/*
+{
+  "責務": "TsumeRecipeSource: 詰み教師の専用 recipe に含める1つのDatasetと混合比を表す",
+  "フィールド": {
+    "dataset_id": "Datasetの安定ID。空は不可",
+    "expected_digest": "固定するdigest。空なら固定しない（専用 recipe は固定digestを必須にするため解決で拒否される）",
+    "weight": "混合比。有限かつ正の値である必要がある（検査は解決時に行う）"
+  }
+}
+*/
+struct TsumeRecipeSource {
+    std::string dataset_id;
+    std::string expected_digest;
+    double weight = 1.0;
+};
+
+/*
+{
+  "責務": "make_tsume_recipe: 詰み教師の専用 Dataset Recipe を作る。用途は training に固定し、全 source の digest 固定を必須にする",
+  "処理": [
+    "1: source が空なら拒否する",
+    "2: 各 source の dataset_id が空なら拒否する",
+    "3: 用途 training・require_pinned_digest を true にした recipe を作り、source を写す"
+  ],
+  "引数": { "sources": "混合に使う Dataset の一覧" },
+  "戻り値": { "recipe": "dataset::resolve_dataset_recipe に渡せる専用 recipe" },
+  "副作用": "なし",
+  "補足": "Dataset の登録（dataset pool への追加）と digest の確定は #196 で行う。この関数は宣言の形だけを作る",
+  "エラー": "source が空、または dataset_id が空の場合は std::invalid_argument"
+}
+*/
+dataset::DatasetRecipe make_tsume_recipe(std::span<const TsumeRecipeSource> sources);
 
 } /* namespace kadoka::tsume */
