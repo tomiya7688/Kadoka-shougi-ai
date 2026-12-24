@@ -27,7 +27,7 @@ namespace kadoka::latent_jepa {
     "seed": "初期重みを決める決定的な種"
   },
   "補足": [
-    "既定値は doc/ai/latent_jepa/JEPA_LATENT_PREDICTION_V1.md の『決めた値と根拠』による",
+    "既定値は doc/ai/JEPA_LATENT_PREDICTION_V1.md の『決めた値と根拠』による",
     "学習率 0.01 は doc/training/TRAINING_RECIPE_V1.md の既定値と揃える",
     "重み 25 / 25 / 1 と gamma 1 は VICReg の既定値、EMA 0.996 は I-JEPA の開始値に従う"
   ]
@@ -196,7 +196,7 @@ class LatentJepa {
       "引数": {"batch": "遷移の列（2件以上）"},
       "戻り値": {"terms": "更新前の損失の内訳"},
       "副作用": {"encoder": "W を更新する", "predictor": "V を更新する", "target": "EMA 教師を更新する"},
-      "エラー": {"invalid_argument": "compute_gradients と同じ", "runtime_error": "更新後の重みが有限でなくなった（学習率が大きすぎる）"}
+      "エラー": {"invalid_argument": "compute_gradients と同じ", "runtime_error": "更新後の重みが有限でなくなった（学習率が大きすぎる）。throw 時は W/V が部分的に更新されている。呼び出し側は状態を捨てること"}
     } */
     LossTerms train_step(std::span<const Transition> batch);
 
@@ -212,9 +212,9 @@ class LatentJepa {
 
     /* {
       "責務": {"encoder_weights": "オンライン・エンコーダの重みを返す"},
-      "処理": ["重みのコピーを返す"],
+      "処理": ["重みへの const 参照を返す（コピーはしない）"],
       "引数": {},
-      "戻り値": {"weights": "W（行優先）"},
+      "戻り値": {"weights": "W（行優先）への const 参照。次の train_step や重みの更新で内容が変わる"},
       "副作用": {},
       "エラー": {}
     } */

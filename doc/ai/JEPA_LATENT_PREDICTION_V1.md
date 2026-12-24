@@ -35,6 +35,7 @@ v1 は依存のない線形・決定的な学習コアです。盤面からの�
 - `LatentJepa`: `encode`、`predict`、`compute_gradients`、`loss`、`train_step`、`collapse_report`、重みの参照と設定。
 - 入力の件数・有限性は検査し、違えば `std::invalid_argument` を投げます。
 - 更新後の重みが有限でなくなったら `std::runtime_error` を投げます（学習率を下げるよう案内）。
+- `train_step` は更新後に非有限を検出するため、throw 時には W/V が既に部分的に更新されています。呼び出し側は、その学習器の状態を捨てること（巻き戻しはしません）。
 
 ## 学習の式
 

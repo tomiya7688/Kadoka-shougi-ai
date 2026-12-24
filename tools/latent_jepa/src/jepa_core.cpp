@@ -277,6 +277,7 @@ LossTerms LatentJepa::train_step(std::span<const Transition> batch) {
     for (std::size_t i = 0; i < predictor_.size(); ++i) {
         predictor_[i] -= config_.learning_rate * gradients.predictor[i];
     }
+    /* 非有限の検出は更新の後になるため、throw 時には W/V が既に書き換わっている（部分的な更新）。呼び出し側は状態を捨てること。巻き戻しはしない */
     if (contains_non_finite(encoder_) || contains_non_finite(predictor_)) {
         throw std::runtime_error("更新後の重みが有限でなくなりました。learning_rate を下げてください");
     }
