@@ -151,5 +151,34 @@ int main() {
         assert(white.calls() == 0);
     }
 
+    {
+        // 不正着手の思考時間も公式時計から消費される。持ち時間 1 秒の先手が 10ms 考えた不正着手は、履歴に入らず残り時間だけ減る。
+        const Position initial = Position::startpos();
+        TimedMoveEngine black{
+            Move{Square{7, 7}, Square{7, 5}, PieceType::None, false},
+            10ms,
+        };
+        TimedMoveEngine white{
+            Move{Square{3, 3}, Square{3, 4}, PieceType::None, false},
+            0ms,
+        };
+
+        MatchLimits limits;
+        limits.black_time_control = PlayerTimeControl{1s, 0ms};
+        limits.max_engine_attempts_per_turn = 1;
+        limits.max_plies = 10;
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.reason == GameEndReason::EngineAttemptLimit);
+        assert(result.accepted_moves.empty());
+        assert(result.black_illegal_outputs == 1);
+        assert(black.calls() == 1);
+        assert(white.calls() == 0);
+        assert(result.clock.black_elapsed >= 10ms);
+        assert(result.clock.black_main_remaining.has_value());
+        assert(*result.clock.black_main_remaining <= 990ms);
+    }
+
     return 0;
 }
