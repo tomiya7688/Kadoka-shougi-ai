@@ -1,7 +1,7 @@
 # 震度レーダー（#390）純粋部分 v1
 
 - 目的: 盤面の構造を節点と依存辺で表し、固定の摂動（probe）の伝播から、揺れに弱い地点・断層線・震源・攻めと守りの利得・SeismicScore を求める純粋な計算を定義する
-- 状態: v1 仕様（純粋部分は実装済み。telemetry の要約、1 手分のキャッシュ、Pure / Reference の参照式と断層の判定も純粋部分として実装済み。Core の局面から節点を作る adapter、探索への接続、学習、GUI の描画、対局評価は未実装）
+- 状態: v1 仕様（純粋部分は実装済み。telemetry の要約、1 手分のキャッシュ、Pure / Reference の参照式と断層の判定も純粋部分として実装済み。盤面の規則（節点と辺）、玉の probe の感度、Core の局面から作る盤面 adapter も実装済み。探索への接続、候補手の効果の作成、学習、GUI の描画、対局評価は未実装）
 - 最終確認日: 2026-12-24
 - 関連: [震度レーダーの Issue #390 の対応状況](../ai_catalog/ISSUES_428-357.md)、[逃げ恥 Courage ablation v1](FEAR_LAB_V1.md)（同じ桁の既定値の参照先）
 
@@ -19,11 +19,12 @@
 | Epicenter・AttackSeismicGain・ReinforcementGain・StabilityReserve | 実装（候補の効果は節点の集合で与える）                               | Issue #390 の完了条件                             |
 | strength floor・SeismicScore・候補の選択                              | 実装                                                | Issue #390 の完了条件                             |
 | 有界な伝播（深さ・断層線の列挙数・節点数）                                          | 実装                                                | Issue #390 の無限伝播の禁止                          |
-| 合法手・局面から節点と候補の効果を作る adapter                                    | 未実装（依存: #217 Core の局面・合法手、探索）                     | 純粋部分は Core に依存させない方針                         |
-| probe の KeySquareOccupation・MobilityReduction                  | 未実装（依存: Core の駒の可動域と玉の逃げ道の情報）                     | 合法手と可動域は Core の情報                            |
+| 局面から節点を作る盤面 adapter（盤面の規則） | 実装（平手の局面の節点と玉の probe まで） | Core の盤面 API（is_square_attacked・generate_legal_moves）だけを使う。Core は改造しない（#390 の既定値） |
+| 候補手の効果（CandidateEffect）を Core の着手から作る adapter | 未実装（依存: 探索の1手の文脈）                                | 候補の効果は呼び出し側が節点の集合で与える                       |
+| probe の KeySquareOccupation・MobilityReduction                  | 感度の式を実装（ProbeSet の先頭4件には入れない）                     | 下の「玉の probe」。#390 の既定の定義                          |
 | TurnContext のキャッシュ（TurnSeismicCache）・telemetry の要約（SeismicTelemetry） | 実装（手の識別子は呼び出し側が与える）                               | Issue #390 の完了条件。Core の局面の識別子と探索への接続は未実装（依存: 探索の1手の文脈、#384 の telemetry 規約） |
 | Pure / Reference（pure_*_v1 の4件）・断層の判定（evaluate_fault_detection） | 実装（統合版の式を単独で書いた参照式と、統合版との一致を試験で確かめる） | #317 の命名規約（FEAR_LAB と同じ `pure_*_v1`）。Core に依存しない |
-| pure_seismic_probe_v1・探索の adapter との突き合わせ                   | 未実装（依存: 探索の adapter、#217 Core の局面）                  | 局面から節点を作る部品は Core の情報が要る                       |
+| pure_seismic_probe_v1                                          | 実装（感度つき probe の局所の損傷の参照式）。探索の adapter との突き合わせは未実装 | 下の「Pure / Reference と断層の判定」                 |
 | GUI（震度の色・断層線の表示）                                           | 設計のみ（表示の仕様。描画は未実装。依存: #323 GUI）                 | 下の「GUI の表示仕様」                              |
 | dataset recipe                                                 | 設計のみ（取得項目と校正の手順。学習は未実装。依存: 実戦の記録） | 下の「dataset recipe」                             |
 | 学習（FragilityPredictor・PropagationPredictor・FaultLinePredictor） | 未実装（依存: dataset の蓄積）                                | Issue #390 の後続項目                              |
@@ -34,8 +35,11 @@
 - `tools/seismic_radar/include/kadoka/seismic/seismic_radar.hpp` と `src/seismic_radar.cpp`: 型と計算。
 - `tools/seismic_radar/include/kadoka/seismic/seismic_reference.hpp` と `src/seismic_reference.cpp`: Pure / Reference の参照式（`pure_*_v1`）と断層の判定。
 - `tests/seismic_radar_test.cpp`: 検証（CTest 名 `kadoka_seismic_radar_test`）。
-- `tests/seismic_reference_test.cpp`: 参照式と統合版の一致、断層の判定（CTest 名 `kadoka_seismic_reference_test`）。
-- `CMakeLists.txt`: ライブラリ `kadoka_shogi_seismic_radar` とテストの追記のみ。
+- `tests/seismic_reference_test.cpp`: 参照式と統合版の一致、probe の参照式、断層の判定（CTest 名 `kadoka_seismic_reference_test`）。
+- `tools/seismic_radar/include/kadoka/seismic/seismic_board_rules.hpp` と `src/seismic_board_rules.cpp`: 盤面の入力（BoardCell）から構造グラフを作る規則と、玉の probe の感度（Core 非依存）。
+- `tools/seismic_radar/include/kadoka/seismic/seismic_board_adapter.hpp` と `src/seismic_board_adapter.cpp`: Core の局面（Position）から BoardCell・構造グラフ・玉の probe の感度を作る adapter（Core に依存する唯一の部分）。
+- `tests/seismic_board_rules_test.cpp`（CTest 名 `kadoka_seismic_board_rules_test`）、`tests/seismic_board_adapter_test.cpp`（CTest 名 `kadoka_seismic_board_adapter_test`）。
+- `CMakeLists.txt`: ライブラリ `kadoka_shogi_seismic_radar`（純粋部分）と `kadoka_shogi_seismic_board_adapter`（Core に依存する adapter）と、上の試験の追記。
 
 ## 節点・辺・probe
 
@@ -50,6 +54,25 @@
 | DefenderRemoval  | 支えから依存先（Forward）  | 守りを外すと依存先が崩れる、という規則  |
 | AttackerAddition | 依存先から支え（Backward） | 攻めを足すと支えへ負担が戻る、という規則 |
 | LineOpenClose    | 両方向（Both）         | 筋の開閉。両方向へ伝える         |
+
+### 盤面の規則（節点と辺）
+
+盤面の規則（`build_structural_graph`）は、Core の局面を読んだ `BoardCell`（81升の入力）から構造グラフを作ります。Core の関数は adapter だけが呼びます。
+
+- 節点: 駒のある升ごとに1つ。種類は MaterialSupport、升は升の番号、識別子も升の番号にします（0以上80以下）。
+- 安定度: 駒の側の利き（守り）と相手側の利き（攻め）の有無で決めます。両方あれば 0.5、攻めだけなら 0、それ以外は 1（#390 の仮の値）。
+- 辺: 同じ側の駒が8近傍で隣り合うとき、両向きに1本ずつ作ります。伝わりやすさは 0.5（#390 の仮の値）。
+
+退けた案: 利きの数で安定度を決める案と、駒の利きの経路から支えの辺の向きを作る案を退けました。Core の `is_square_attacked` は利きの有無を返すだけで、数と向きを得るには Core の改造が要るためです。
+
+### 玉の probe
+
+手番側の玉に対する2つの probe の感度を、[0,1] の値として求めます（`king_probe_features`）。
+
+- KeySquareOccupation: 玉の8近傍のうち駒がある数 / 8。
+- MobilityReduction: （玉が行けうる升の数 − 玉の合法手の数）/ 8。玉が行けうる升は、8近傍のうち手番側の駒が無い升です。合法手は `generate_legal_moves` のうち玉を動かす手の数です。
+
+退けた案: 架空の着手（`after_move`）や駒を1つ足した局面の合法手数で減少を測る案を退けました。架空の局面の探索は重く、Position に駒を足す API も無いためです。両 probe は ProbeSet の先頭4件（probes_per_square ≤ 4）の外なので、`analyze_seismic` の伝播は変えません。
 
 ## 計算
 
@@ -79,6 +102,10 @@
 | fault_lines_max    | 8    | 根の候補数の上限（root_top_n 8）と同程度の桁に合わせた               |
 | alpha・beta・gamma   | 1.0  | score_fusion の既定の重み 1.0 に合わせた                   |
 | strength_floor     | -0.5 | 評価値の範囲 [-1,1] の半分に合わせた                          |
+| kContestedStability | 0.5 | 利きが両側にある升の安定度（盤面の規則の仮の値。#390）          |
+| kUndefendedStability | 0.0 | 相手の利きだけがある升の安定度（盤面の規則の仮の値。#390）      |
+| kAdjacencyCoupling | 0.5 | 同じ側の隣接の伝わりやすさ（盤面の規則の仮の値。#390）          |
+| 玉の感度の割る数    | 8 | 玉の周辺の升の数（KeySquareOccupation・MobilityReduction の正規化。#390） |
 
 Issue 本文で値が決まっている項目（propagation_depth ≤ 3、important_squares ≤ 16、probes_per_square ≤ 4、root_top_n ≤ 8）は、その値を上限として扱います。
 
@@ -96,7 +123,8 @@ Issue 本文で値が決まっている項目（propagation_depth ≤ 3、import
 | pure_structural_sensitivity_v1   | 摂動の大きさ × (1 - 安定度)                              | 節点の局所の損傷（支えの無い節点の震度） |
 | pure_attack_seismic_v1           | 揺さぶった節点の強さの最大                                   | AttackSeismicGain        |
 | pure_reinforcement_seismic_v1    | min(補強量, 1 - 安定度) × 震度（節点ごと）                     | ReinforcementGain の1項      |
-| pure_fault_line_v1               | 経路上の震度の平均（2節点以上）                                 | FaultLine のスコア            |
+| pure_fault_line_v1 | 経路上の震度の平均（2節点以上） | FaultLine のスコア |
+| pure_seismic_probe_v1 | 感度 × 摂動の大きさ × (1 - 安定度) | probe の局所の損傷（感度 1 で pure_structural_sensitivity_v1 と同じ） |
 
 `evaluate_fault_detection` は、予測した断層の升と実際に崩れた升を比べます（benchmark の fault precision・recall・false fault rate）。
 
@@ -104,7 +132,7 @@ Issue 本文で値が決まっている項目（propagation_depth ≤ 3、import
 - 見逃し（missed_count）は崩れの数から一致数を引いた値です。
 - 升は 0 以上 80 以下で、同じ列の中の重複は invalid_argument です。
 
-pure_seismic_probe_v1 は、探索の adapter と合わせて突き合わせる段階で追加します（未実装）。physics の参照（pure_physics_seismic_v1）は #384 の任意実験のため対象外です。
+pure_seismic_probe_v1 は、感度つき probe（KeySquareOccupation・MobilityReduction）の局所の損傷の参照式として追加しました。探索の adapter との突き合わせは未実装です。physics の参照（pure_physics_seismic_v1）は #384 の任意実験のため対象外です。
 
 ## GUI の表示仕様（設計のみ）
 
@@ -146,3 +174,6 @@ FaultLinePredictor などの学習は、この record を集めてから行い�
 - 参照式の手計算の値、範囲外と経路の不足の拒否（`kadoka_seismic_reference_test`）。
 - 統合版の単独の震度・断層線のスコア・補強の利得・攻めの利得が、参照式と一致すること（同じ試験）。
 - 断層の判定の手計算（一致率 2/3、recall 1/2、false_rate 1/3）、空の予測と空の崩れ、重複と範囲外の拒否。
+- probe の参照式の手計算（感度 1.0・摂動 0.5・安定度 0.2 で 0.4）と範囲外の拒否（`kadoka_seismic_reference_test`）。
+- 盤面の規則（`kadoka_seismic_board_rules_test`）: 安定度の3段階、同じ側の隣接の両向きの辺だけ、升の数と駒の側の拒否、解析が通ること、玉の感度の手計算と範囲外の拒否。
+- 盤面 adapter（`kadoka_seismic_board_adapter_test`）: 平手の局面の駒数（40、各20）、節点が40、解析が通ること、玉の感度（周辺の占有 2/8、合法手の減少 0）、玉が無い局面の拒否。

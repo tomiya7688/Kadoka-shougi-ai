@@ -45,6 +45,17 @@ struct FaultDetectionScore {
 [[nodiscard]] double pure_structural_sensitivity_v1(double magnitude, double stability);
 
 /* {
+  "責務": "[pure_seismic_probe_v1: 感度つきの probe（KeySquareOccupation・MobilityReduction など）の局所の損傷を単独の式で求める]",
+  "処理": "[1: sensitivity・magnitude・stability が [0,1] の有限値かを確かめる] [2: sensitivity * magnitude * (1 - stability) を返す]",
+  "引数": "[sensitivity: probe の感度（[0,1]。玉の周辺の占有数や合法手の減少量を8で割った値）] [magnitude: 摂動の大きさ（[0,1]）] [stability: 節点の安定度（[0,1]）]",
+  "戻り値": "[damage: 局所の損傷（[0,1]）]",
+  "副作用": "[なし]",
+  "エラー": "[範囲外または非有限の値は invalid_argument]",
+  "補足": "[感度を1にすると pure_structural_sensitivity_v1 と同じ式になる。#390 の probe の定義を損傷の式へ写す参照式]"
+} */
+[[nodiscard]] double pure_seismic_probe_v1(double sensitivity, double magnitude, double stability);
+
+/* {
   "責務": "[pure_attack_seismic_v1: 揺さぶった節点の強さの最大を単独の式で求める（統合版の AttackSeismicGain の参照式）]",
   "処理": "[1: 強さの列の各値が非負の有限値か確かめる] [2: 列の最大を返す。空の列は 0 を返す]",
   "引数": "[strengths: 揺さぶった各節点の強さ（震度と断層線スコアの大きい方）]",

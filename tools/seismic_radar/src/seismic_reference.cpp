@@ -72,6 +72,13 @@ double pure_structural_sensitivity_v1(double magnitude, double stability) {
     return magnitude * (1.0 - stability);
 }
 
+double pure_seismic_probe_v1(double sensitivity, double magnitude, double stability) {
+    require_unit(sensitivity, "sensitivity");
+    require_unit(magnitude, "magnitude");
+    require_unit(stability, "stability");
+    return sensitivity * magnitude * (1.0 - stability);
+}
+
 double pure_attack_seismic_v1(std::span<const double> strengths) {
     double best = 0.0;
     for (double strength : strengths) {

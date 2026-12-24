@@ -21,6 +21,7 @@ using kadoka::seismic::NodeSeismic;
 using kadoka::seismic::pure_attack_seismic_v1;
 using kadoka::seismic::pure_fault_line_v1;
 using kadoka::seismic::pure_reinforcement_seismic_v1;
+using kadoka::seismic::pure_seismic_probe_v1;
 using kadoka::seismic::pure_structural_sensitivity_v1;
 using kadoka::seismic::score_candidates;
 using kadoka::seismic::SeismicAnalysis;
@@ -260,10 +261,29 @@ void test_fault_detection() {
     });
 }
 
+/* {
+  "責務": "[test_probe_formula: probe の局所の損傷の参照式（pure_seismic_probe_v1）を手計算と比べ、範囲外を拒否する]",
+  "処理": "[1: 感度 1.0・摂動 0.5・安定度 0.2 で 0.4 を確かめる] [2: 感度 0.25 で 0.1 を確かめる] [3: 感度を1にすると pure_structural_sensitivity_v1 と一致することを確かめる] [4: 範囲外の感度を拒否する]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[失敗数を増やすことがある]",
+  "エラー": "[なし]"
+} */
+void test_probe_formula() {
+    check(near(pure_seismic_probe_v1(1.0, 0.5, 0.2), 0.4), "probe: 感度1・摂動0.5・安定度0.2 は 0.4");
+    check(near(pure_seismic_probe_v1(0.25, 0.5, 0.2), 0.1), "probe: 感度0.25 は損傷を1/4にする");
+    check(near(pure_seismic_probe_v1(1.0, 0.5, 0.2), pure_structural_sensitivity_v1(0.5, 0.2)),
+          "probe: 感度1は構造の局所の損傷と一致する");
+    expect_throw<std::invalid_argument>("probe: 感度が範囲外", [] { consume(pure_seismic_probe_v1(1.5, 0.5, 0.2)); });
+    expect_throw<std::invalid_argument>("probe: 安定度が範囲外",
+                                        [] { consume(pure_seismic_probe_v1(0.5, 0.5, -0.1)); });
+}
+
 } // namespace
 
 int main() {
     test_pure_formulas();
+    test_probe_formula();
     test_reference_matches_integrated();
     test_fault_detection();
     if (g_failures != 0) {
