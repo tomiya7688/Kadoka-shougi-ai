@@ -8,12 +8,14 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <random>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <sys/resource.h>
 #include <utility>
 #include <vector>
 
@@ -70,6 +72,28 @@ struct MatchSetting {
 
 /*
 {
+  "責務": { "MoveRecord": "1手の記録（全手ログの1行）を保持する" },
+  "フィールド": {
+    "ply": "手数（0始まり）",
+    "role": "手の出所（opening・bstar・opponent）",
+    "usi": "指した手（USI）",
+    "nodes": "その手の探索ノード数（相手の手と初手は0）",
+    "time_us": "その手の時間（マイクロ秒）",
+    "blunder": "B*型区間探索の悪手か"
+  }
+}
+*/
+struct MoveRecord {
+    int ply = 0;
+    std::string role{};
+    std::string usi{};
+    std::uint64_t nodes = 0;
+    std::int64_t time_us = 0;
+    bool blunder = false;
+};
+
+/*
+{
   "責務": { "GameRecord": "1局の結果と消費量を保持する" },
   "フィールド": {
     "setting": "比較条件の名前",
@@ -82,7 +106,9 @@ struct MatchSetting {
     "bstar_nodes": "B*型区間探索の展開・ノードの合計",
     "bstar_time_us": "B*型区間探索の1手ごとの時間（マイクロ秒）",
     "ended_by": "終局の理由（ply_cap・no_legal_move）",
-    "winner": "勝者（black・white・draw）"
+    "winner": "勝者（black・white・draw）",
+    "usi_moves": "指された手（USI）の列",
+    "moves": "全手の記録（全手ログ用）"
   }
 }
 */
@@ -99,6 +125,7 @@ struct GameRecord {
     std::string ended_by{};
     std::string winner{};
     std::vector<std::string> usi_moves{};
+    std::vector<MoveRecord> moves{};
 };
 
 /*
@@ -288,13 +315,24 @@ GameRecord play_game(const MatchSetting& setting, const int game_index, const Mo
             record.illegal_moves += 1;
             break;
         }
+        bool blunder = false;
         if (bstar_turn && ply > 0) {
             record.bstar_nodes += nodes;
             record.bstar_time_us.push_back(time_us);
-            if (ply > 0 && is_blunder(position, *chosen))
+            if (ply > 0 && is_blunder(position, *chosen)) {
                 record.blunders += 1;
+                blunder = true;
+            }
         }
         record.usi_moves.push_back(usi);
+        MoveRecord move_record;
+        move_record.ply = ply;
+        move_record.role = ply == 0 ? "opening" : (bstar_turn ? "bstar" : "opponent");
+        move_record.usi = usi;
+        move_record.nodes = nodes;
+        move_record.time_us = time_us;
+        move_record.blunder = blunder;
+        record.moves.push_back(move_record);
         position = position.after_move(*chosen);
         history.push_back(position);
         record.plies += 1;
@@ -361,11 +399,73 @@ int summarize(const MatchSetting& setting, const std::vector<GameRecord>& games)
     const double rate = games.empty() ? 0.0 : (wins + 0.5 * draws) / games_count;
     const double blunder_rate = moves == 0 ? 0.0 : static_cast<double>(blunders) / moves;
     const double nodes_per_move = moves == 0 ? 0.0 : static_cast<double>(nodes) / moves;
+    double max_ms = 0.0;
+    for (const double time_ms : times_ms)
+        max_ms = std::max(max_ms, time_ms);
     std::cout << "stats setting=" << setting_name(setting) << " games=" << games.size() << " wins=" << wins
               << " draws=" << draws << " win_rate=" << rate << " blunder_rate=" << blunder_rate
-              << " consumption_per_move=" << nodes_per_move << " p95_ms=" << p95(times_ms)
+              << " consumption_per_move=" << nodes_per_move << " p95_ms=" << p95(times_ms) << " max_ms=" << max_ms
               << " illegal=" << illegal_total << '\n';
     return illegal_total;
+}
+
+/*
+{
+  "責務": { "write_move_log": "全局の全手をタブ区切りのファイルへ書く（要約ではなく全手）" },
+  "処理": ["ヘッダ行を書く", "各局の各手を1行（move）、各局の結果を1行（game）で書く"],
+  "引数": { "path": "出力先のファイル", "games": "全局" },
+  "戻り値": {},
+  "副作用": "ファイルを作成または上書きする",
+  "エラー": { "std::runtime_error": "ファイルを開けない時" }
+}
+*/
+void write_move_log(const std::string& path, const std::vector<GameRecord>& games) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out)
+        throw std::runtime_error("cannot open match log: " + path);
+    out << "record\tsetting\tgame\topening\tbstar_color\tply\trole\tusi\tnodes\ttime_"
+           "us\tblunder\tplies\tillegal\tended_by\twinner\n";
+    for (const auto& game : games) {
+        const std::string color = game.bstar_is_black ? "black" : "white";
+        for (const auto& move : game.moves) {
+            out << "move\t" << game.setting << '\t' << game.game_index << '\t' << game.opening << '\t' << color << '\t'
+                << move.ply << '\t' << move.role << '\t' << move.usi << '\t' << move.nodes << '\t' << move.time_us
+                << '\t' << (move.blunder ? 1 : 0) << "\t-\t-\t-\t-\n";
+        }
+        out << "game\t" << game.setting << '\t' << game.game_index << '\t' << game.opening << '\t' << color
+            << "\t-\t-\t-\t-\t-\t-\t" << game.plies << '\t' << game.illegal_moves << '\t' << game.ended_by << '\t'
+            << game.winner << '\n';
+    }
+}
+
+/*
+{
+  "責務": { "verify_move_log": "保存した全手ログを読み戻し、全局の全手が欠けずに保存されていることを確かめる" },
+  "処理": ["ファイルを読み、move 行の数が全局の手数の合計と一致し、game 行の数が局数と一致することを確かめる"],
+  "引数": { "path": "ログのファイル", "games": "全局" },
+  "戻り値": {},
+  "エラー": { "std::runtime_error": "行数が一致しない時" }
+}
+*/
+void verify_move_log(const std::string& path, const std::vector<GameRecord>& games) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::runtime_error("cannot read match log: " + path);
+    std::size_t move_lines = 0;
+    std::size_t game_lines = 0;
+    std::string line;
+    std::getline(in, line); // ヘッダ行
+    while (std::getline(in, line)) {
+        if (line.rfind("move\t", 0) == 0)
+            move_lines += 1;
+        else if (line.rfind("game\t", 0) == 0)
+            game_lines += 1;
+    }
+    std::size_t expected_moves = 0;
+    for (const auto& game : games)
+        expected_moves += game.moves.size();
+    if (move_lines != expected_moves || game_lines != games.size())
+        throw std::runtime_error("match log must contain every move of every game");
 }
 
 /*
@@ -396,6 +496,7 @@ void test_match_settings() {
         {Opponent::Unseen, false},
         {Opponent::AlphaBeta, true},
     };
+    std::vector<GameRecord> all_games;
     for (const auto& setting : settings) {
         std::vector<GameRecord> games;
         int index = 0;
@@ -421,7 +522,14 @@ void test_match_settings() {
         }
         if (summarize(setting, games) != 0)
             throw std::runtime_error("illegal moves must be zero");
+        all_games.insert(all_games.end(), games.begin(), games.end());
     }
+    // 全手ログ（TSV）。出力先は環境変数 KADOKA_PURE_BSTAR_LOG（無ければ作業ディレクトリの既定名）（#553）
+    const char* configured = std::getenv("KADOKA_PURE_BSTAR_LOG"); // #553 環境変数
+    const std::string path = configured != nullptr ? configured : "pure_bstar_interval_match_log.tsv";
+    write_move_log(path, all_games);
+    verify_move_log(path, all_games);
+    std::cout << "match log saved path=" << path << " games=" << all_games.size() << '\n';
 }
 
 } // namespace
@@ -433,6 +541,10 @@ int main() {
         std::cerr << "pure bstar interval match test failed: " << error.what() << '\n';
         return 1;
     }
+    // プロセス全体の最大常駐メモリ（KiB、Linux の ru_maxrss）。消費の測定の一部（#553）
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) == 0)
+        std::cout << "max_rss_kib=" << usage.ru_maxrss << '\n';
     std::cout << "pure bstar interval match tests passed\n";
     return 0;
 }
