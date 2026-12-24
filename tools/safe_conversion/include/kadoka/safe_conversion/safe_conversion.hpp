@@ -2,7 +2,7 @@
 
 /*
 かたいやつの Safe Conversion（SURVIVE・PRESSURE・CONVERT の3モード）の純粋部分を提供する（#380）。
-相手のミスの検出 I/F、確認期間（hysteresis）つきの遷移、危険増加時の1段階ロールバック、
+相手のミスの検出 I/F と着手評価からの根拠の純粋な作成、確認期間（hysteresis）つきの遷移、危険増加時の1段階ロールバック、
 1手分の telemetry を、入力値を受け取る純粋関数として持つ。
 依存: 標準ライブラリのみ。
 未実装（依存: 独立再探索の結果、#297 の PunishmentEvent、Core の局面、対局評価）: 相手のミスの実測、局面からの入力作成、公式AIへの組み込み。
@@ -156,6 +156,53 @@ class ScaledMistakeDetector final : public OpponentMistakeDetector {
     */
     [[nodiscard]] MistakeSignal detect(const MistakeEvidence& evidence) const override;
 };
+
+/*
+{
+  "責務": { "MoveEvaluationInput": "相手の1手について、呼び出し側が求めた評価値と駒得・玉の安全度から、ミスの根拠を作るための入力を表す" },
+  "フィールド": {
+    "best_cp": "その局面の最善手の評価（相手の手番からの cp、有限）",
+    "played_cp": "相手が実際に指した手の評価（相手の手番からの cp、有限）",
+    "material_before_cp": "着手前の駒得（cp、有限）",
+    "material_after_cp": "着手後の駒得（cp、有限）",
+    "king_safety_before_cp": "着手前の玉の安全度（cp、有限、大きいほど安全）",
+    "king_safety_after_cp": "着手後の玉の安全度（cp、有限、大きいほど安全）",
+    "forced_loss_entered": "着手後に強制負けの圏へ入ったか",
+    "confidence": "複数の評価器の一致の信頼度（0以上1以下）。算出式は仕様不足のため呼び出し側が与える"
+  },
+  "副作用": {},
+  "エラー": { "invalid_argument": "cp 値が有限でない、または confidence が 0 から 1 の範囲外" },
+  "補足": ["regret は best_cp と played_cp の差の負でない部分、駒得・玉の安全度の悪化量は着手前後の減少分の負でない部分とする（#380 の候補 signal の定義）。独立再探索の値そのものは本入力に含まない"]
+}
+*/
+struct MoveEvaluationInput {
+    double best_cp = 0.0;
+    double played_cp = 0.0;
+    double material_before_cp = 0.0;
+    double material_after_cp = 0.0;
+    double king_safety_before_cp = 0.0;
+    double king_safety_after_cp = 0.0;
+    bool forced_loss_entered = false;
+    double confidence = 1.0;
+};
+
+/*
+{
+  "責務": { "build_mistake_evidence": "相手の1手の評価値・駒得・玉の安全度から、ミスの根拠（MistakeEvidence）を純粋に作る" },
+  "処理": [
+    "cp 値が有限か、信頼度が 0 から 1 の範囲かを検査する",
+    "regret を max(0, best_cp - played_cp) とする",
+    "駒得と玉の安全度の悪化量を、着手前後の減少分の max(0, before - after) とする",
+    "悪化量は両者の大きい方とする"
+  ],
+  "引数": { "input": "着手の評価値・駒得・玉の安全度・信頼度" },
+  "戻り値": { "evidence": "regret・悪化量・強制負けの圏・信頼度を持つ根拠" },
+  "副作用": {},
+  "エラー": { "invalid_argument": "cp 値が有限でない、または confidence が範囲外" },
+  "補足": ["純粋関数。同じ入力には必ず同じ根拠を返す（deterministic profile）"]
+}
+*/
+[[nodiscard]] MistakeEvidence build_mistake_evidence(const MoveEvaluationInput& input);
 
 /*
 {

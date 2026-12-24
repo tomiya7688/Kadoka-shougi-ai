@@ -12,9 +12,10 @@ Safe Conversion は、通常は SURVIVE（負けないことを優先する通�
 ## 範囲
 
 - 対象: `tools/safe_conversion`（ライブラリ `kadoka_shogi_safe_conversion`）、`tests/safe_conversion_test.cpp`（試験 `kadoka_safe_conversion_test`）。
-- 実装済み: モードと遷移の純粋関数（`step`）、ミス検出 I/F（`OpponentMistakeDetector`）と既定の検出器（`ScaledMistakeDetector`）、安全な勝ち筋の判定（`is_safe_conversion`）、1手分の判断記録と JSON Lines の1行化（`telemetry_to_json_line`）、既定の閾値（`default_conversion_config`、deterministic profile の基準）。
+- 実装済み: モードと遷移の純粋関数（`step`）、ミス検出 I/F（`OpponentMistakeDetector`）と既定の検出器（`ScaledMistakeDetector`）、着手の評価値・駒得・玉の安全度からミスの根拠を作る純粋関数（`build_mistake_evidence`、入力 `MoveEvaluationInput`）、安全な勝ち筋の判定（`is_safe_conversion`）、1手分の判断記録と JSON Lines の1行化（`telemetry_to_json_line`）、既定の閾値（`default_conversion_config`、deterministic profile の基準）。
 - 未実装（依存を明記）:
-  - 相手のミスの根拠（regret・駒得と玉の安全度の悪化量・強制負けの圏）の計算。依存: 独立再探索の結果と複数評価器（#380 の候補 signal）。
+  - 相手のミスの根拠の入力値（最善手と着手の評価値、着手前後の駒得と玉の安全度、強制負けの圏）の取得。依存: 独立再探索の結果と複数評価器（#380 の候補 signal）。純粋な差分の計算（`build_mistake_evidence`）は実装済み。
+  - 複数評価器の一致の信頼度（confidence）の算出式。仕様不足のため未定義（呼び出し側が与える）。
   - ミスの根拠の共通型としての接続。依存: #297 の PunishmentEvent（未実装）。
   - 危険の度合い（catastrophic_risk）と勝ち筋の信頼下限（win_lower_bound）の算出。依存: 対局評価（#300 の uncertainty と CVaR の評価器）。
   - 局面と探索からの入力作成と公式AIへの組み込み。依存: Core の局面と対局評価。
@@ -63,7 +64,7 @@ SURVIVE <--(危険超過で1段階)-- PRESSURE
 
 - `OpponentMistakeDetector::detect` は、根拠（`MistakeEvidence`）からミスの信号（`MistakeSignal`）を返す。実装は Core や対局評価へ接続する時に差し替える。
 - 既定の `ScaledMistakeDetector` は、強制負けの圏へ入った手を強さ 1 とし、それ以外は `max(regret_cp, tactical_drop_cp) / kMistakeScaleCp` を 1 で頭打ちにして信頼度を掛ける。
-- 根拠の値（regret・悪化量・信頼度）は呼び出し側が計算する。本モジュールは計算しない。
+- 根拠は `build_mistake_evidence` で作る。regret は `max(0, best_cp - played_cp)`、悪化量は駒得と玉の安全度の `max(0, before - after)` の大きい方とする。独立再探索の値と信頼度は呼び出し側が与える。
 
 ## telemetry
 
@@ -75,6 +76,7 @@ SURVIVE <--(危険超過で1段階)-- PRESSURE
 ## テスト観点
 
 - ミスの正規化、信頼度と強制負けの扱い（`test_detector`）。
+- 着手の評価からの根拠の作成（regret は最善手との差の負でない部分、悪化量は駒得と玉の安全度の減少分の大きい方、NaN・範囲外の拒否）（`test_build_evidence`）。
 - 閾値の帯による連続数の保持と解消（hysteresis）。
 - 交互のノイズで PRESSURE へ飛ばないこと。
 - PRESSURE から CONVERT へ、確認期間の後だけ移ること。有利の手数不足では移らないこと、強制勝ちは条件を満たすこと。

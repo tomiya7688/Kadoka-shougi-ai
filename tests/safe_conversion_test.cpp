@@ -98,6 +98,57 @@ void test_detector() {
     expect_invalid([&] { static_cast<void>(detector.detect(bad)); }, "信頼度の範囲外は拒否する");
 }
 
+// 着手の評価から根拠を作る純粋関数の定義と検査（#380 の候補 signal の定義）
+void test_build_evidence() {
+    using kadoka::safe_conversion::build_mistake_evidence;
+    using kadoka::safe_conversion::MoveEvaluationInput;
+    const ScaledMistakeDetector detector;
+
+    MoveEvaluationInput input;
+    input.best_cp = 500.0;
+    input.played_cp = 300.0;
+    MistakeEvidence evidence = build_mistake_evidence(input);
+    expect(evidence.regret_cp == 200.0, "regret は最善手との差 200 cp");
+    expect(evidence.tactical_drop_cp == 0.0, "駒得・玉の安全度に変化がなければ悪化量は 0");
+
+    input.played_cp = 700.0;
+    expect(build_mistake_evidence(input).regret_cp == 0.0, "最善手より良い手の regret は 0 に頭打ち");
+
+    input = MoveEvaluationInput{};
+    input.material_before_cp = 100.0;
+    input.material_after_cp = 0.0;
+    input.king_safety_before_cp = 0.0;
+    input.king_safety_after_cp = -300.0;
+    evidence = build_mistake_evidence(input);
+    expect(evidence.tactical_drop_cp == 300.0, "悪化量は駒得と玉の安全度の減少分の大きい方（300）");
+
+    input.material_after_cp = 150.0;
+    expect(build_mistake_evidence(input).tactical_drop_cp == 300.0, "駒得の増加は悪化量に含めない");
+
+    input = MoveEvaluationInput{};
+    input.forced_loss_entered = true;
+    input.confidence = 0.25;
+    evidence = build_mistake_evidence(input);
+    expect(evidence.forced_loss_entered && evidence.confidence == 0.25, "強制負けの圏と信頼度を引き継ぐ");
+    expect(detector.detect(evidence).strength == 1.0, "強制負けの圏は検出で強さ 1");
+
+    input = MoveEvaluationInput{};
+    input.best_cp = 200.0;
+    input.played_cp = 0.0;
+    input.confidence = 0.5;
+    expect(detector.detect(build_mistake_evidence(input)).strength == 0.1, "regret 200 cp・信頼度 0.5 は強さ 0.1");
+
+    MoveEvaluationInput bad;
+    bad.best_cp = std::nan("");
+    expect_invalid([&] { static_cast<void>(build_mistake_evidence(bad)); }, "NaN の cp は拒否する");
+    bad = MoveEvaluationInput{};
+    bad.material_after_cp = INFINITY;
+    expect_invalid([&] { static_cast<void>(build_mistake_evidence(bad)); }, "無限大の駒得は拒否する");
+    bad = MoveEvaluationInput{};
+    bad.confidence = -0.1;
+    expect_invalid([&] { static_cast<void>(build_mistake_evidence(bad)); }, "信頼度の範囲外は拒否する");
+}
+
 // 閾値の帯の中の手は確認期間を保ち、閾値未満の手で解消されること（hysteresis）
 void test_survive_hysteresis() {
     ConversionState state;
@@ -297,6 +348,7 @@ void test_safety_invariant() {
 int main() {
     test_mode_names();
     test_detector();
+    test_build_evidence();
     test_survive_hysteresis();
     test_noise_does_not_escalate();
     test_convert_confirmation();

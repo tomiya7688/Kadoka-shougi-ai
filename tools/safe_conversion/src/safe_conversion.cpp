@@ -186,6 +186,36 @@ MistakeSignal ScaledMistakeDetector::detect(const MistakeEvidence& evidence) con
     return signal;
 }
 
+// 着手の評価値・駒得・玉の安全度から、ミスの根拠を純粋に作る
+MistakeEvidence build_mistake_evidence(const MoveEvaluationInput& input) {
+    const double values[] = {
+        input.best_cp,
+        input.played_cp,
+        input.material_before_cp,
+        input.material_after_cp,
+        input.king_safety_before_cp,
+        input.king_safety_after_cp,
+    };
+    for (const double value : values) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument("評価値・駒得・玉の安全度は有限値である必要があります");
+        }
+    }
+    if (!in_unit_interval(input.confidence)) {
+        throw std::invalid_argument("confidence は 0 以上 1 以下である必要があります");
+    }
+    MistakeEvidence evidence;
+    // 最善手との差のうち負でない部分を regret とする
+    evidence.regret_cp = std::max(0.0, input.best_cp - input.played_cp);
+    // 駒得と玉の安全度の減少分（負でない部分）のうち大きい方を悪化量とする
+    const double material_drop = std::max(0.0, input.material_before_cp - input.material_after_cp);
+    const double king_safety_drop = std::max(0.0, input.king_safety_before_cp - input.king_safety_after_cp);
+    evidence.tactical_drop_cp = std::max(material_drop, king_safety_drop);
+    evidence.forced_loss_entered = input.forced_loss_entered;
+    evidence.confidence = input.confidence;
+    return evidence;
+}
+
 ConversionConfig default_conversion_config() {
     return ConversionConfig{};
 }
