@@ -77,7 +77,7 @@ canonical route
 - OUT: fallback。fallback が無い時は失敗にし、既定の着手で代用しません。
 - MEDIUM の比較: 両方の候補を記録します。既定では専門モデルの候補を選びます（比較の選び方は #202 の分割 7 で決めます）。
 
-fallback は固定の AI に依存させず、`MoveSource`（`select_move(position_id, legal_moves)`）の I/F で差し替えます。fallback を使った割合は benchmark で必ず記録します。`MoveSource` の I/F は本書で定義し、コードは未実装です（依存: 分割 7）。
+fallback は固定の AI に依存させず、`MoveSource`（`select_move(position_id, legal_moves)`）の I/F で差し替えます。fallback を使った割合は benchmark で必ず記録します。`MoveSource` の I/F と、状態・信頼度から着手の供給源を選ぶ `select_move` は `tools/banken_nunu/fallback_select.py` に実装済みです。Full Engine への組み込みは未実装です（依存: 分割 2・5）。
 
 ## anchor-start 学習
 
@@ -90,7 +90,7 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 
 ## 逸脱の mining と bucket
 
-本節は定義です。分類の関数と Recipe への登録は未実装です（依存: 分割 4）。
+分類は `tools/banken_nunu/deviation.py` の `classify_deviation` に実装済みです（咎めたかどうかは呼び出し側が与えます）。Recipe への登録は未実装です（依存: 分割 4）。
 
 相手が定跡から外れた局面を、専用の Dataset として集めます。`classify_deviation` で次の 3 つに分けます（定義は未確定で、#202 で決めます）。
 
@@ -169,10 +169,10 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 1   | OpeningTerritory / TerritoryTracker の I/F     | 実装済み: `tools/banken_nunu/banken_nunu_territory.py`（テスト: `tests/banken_nunu/banken_nunu_territory_test.py`）                                                       |
 | 2   | anchor / route の取り込みと OpeningProvider adapter | 未実装（依存: #217 の履歴付き局面・合法手、SFEN と USI の変換）。C++ の `OpeningProvider` は `tools/opening_provider` に既存です。                                                               |
 | 3   | anchor-start / deviation self-play 生成計画       | 未実装（依存: 対局 runner への開始局面の受け渡し。`tools/usi_match` は既存）                                                                                                             |
-| 4   | Territory Dataset Recipe / provenance         | 一部実装: provenance の schema と採用判定（`tools/banken_nunu/provenance.py`、テスト: `tests/banken_nunu/provenance_test.py`）。Recipe の登録は未実装（依存: `tools/dataset_registry` の登録口） |
+| 4   | Territory Dataset Recipe / provenance         | 一部実装: provenance の schema と採用判定（`tools/banken_nunu/provenance.py`、テスト: `tests/banken_nunu/provenance_test.py`）、逸脱の分類（`tools/banken_nunu/deviation.py`）。Recipe の登録は未実装（依存: `tools/dataset_registry` の登録口） |
 | 5   | SpecialistModel の学習                           | 未実装（依存: 分割 3 の生成データ）                                                                                                                                             |
 | 6   | familiarity / OOD 境界                          | 一部実装: 決定的な scorer と段階（`banken_nunu_territory.py` の `familiarity_score`・`level_of`）。学習データの coverage 集計は未実装（依存: 分割 4）                                              |
-| 7   | Full Engine / fallback 統合                     | 未実装（依存: 分割 2・5・6）。`MoveSource` の I/F は本書で定義のみ                                                                                                                    |
+| 7   | Full Engine / fallback 統合                     | 一部実装: 着手選択と fallback 境界（`tools/banken_nunu/fallback_select.py`、テスト: `tests/banken_nunu/fallback_select_test.py`）。Full Engine への組み込みは未実装（依存: 分割 2・5・6）                                                                    |
 | 8   | BankenNunu Package                            | 未実装（依存: 分割 5・7、`tools/model_registry` の登録口）                                                                                                                      |
 | 9   | 専用 benchmark / Champion gate                  | 未実装（依存: 分割 7）。比較方法と指標の一覧は本書で定義のみ                                                                                                                                 |
 
@@ -182,11 +182,11 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | ---------------------------------------------- | ----------------------------------------------------- |
 | `OpeningTerritory` の意味と I/F を確定                | 済（「OpeningTerritory」節と `banken_nunu_territory.py`）    |
 | ROUTE / IN / NEAR / OUT の状態遷移を定義               | 済（「状態遷移」節と `classify`・`TerritoryTracker`）             |
-| 相手の定跡逸脱時の継続・fallback 境界を定義                     | 済（境界の定義と判定）。fallback の選択の実装は未実装（依存: 分割 7）             |
+| 相手の定跡逸脱時の継続・fallback 境界を定義                     | 済（境界の定義と判定、`select_move`）。Full Engine への組み込みは未実装（依存: 分割 2・5）             |
 | anchor-start 学習方式を定義                           | 済（定義）。生成は未実装（依存: 分割 3）                                |
-| deviation mining を Dataset Recipe に含める         | 定義済み。Recipe への組み込みは未実装（依存: 分割 4）                      |
+| deviation mining を Dataset Recipe に含める         | 分類は実装済み（`classify_deviation`）。Recipe への組み込みは未実装（依存: 分割 4）                      |
 | provenance schema を定義                          | 済（`provenance.py` と `provenance_test.py`）             |
-| specialist / familiarity / fallback を交換可能にする   | 未実装（依存: 分割 5・7）。familiarity の入力は実装済み、I/F は定義のみ        |
+| specialist / familiarity / fallback を交換可能にする   | 一部実装: `MoveSource` の I/F と familiarity の入力。専門モデルの学習は未実装（依存: 分割 5）        |
 | #74 OpeningProvider との責務境界・再利用方法を文書化           | 済（「#74 OpeningProvider との境界」節）。adapter は未実装（依存: #217） |
 | 通常学習 / OpeningProvider-only baseline との比較方法を定義 | 定義済み（「比較方法」節）。実行は未実装（依存: 分割 9）                        |
 | 将棋以外へ転用可能なゲーム非依存境界を維持                          | 済（コアは不透明な文字列。provenance も文字列の識別子）                     |
