@@ -1,7 +1,7 @@
 #pragma once
 
 /* {
-  "責務": { "self_predictive": "自己予測表現（Self-predictive Representation）の純粋な損失部分を提供する。予測の二乗誤差、目標側の指数移動平均（EMA）更新、表現の崩壊検査、時間的一貫性の損失（負のコサイン類似度）、将来結果の交差エントロピーを含む。NNの学習・盤面からの表現抽出・Coreへの接続は含まない（依存: 学習基盤 / Core。#276）" },
+  "責務": { "self_predictive": "自己予測表現（Self-predictive Representation）の純粋な損失部分を提供する。予測の二乗誤差、目標側の指数移動平均（EMA）更新、表現の崩壊検査、時間的一貫性の損失（負のコサイン類似度）、将来結果の交差エントロピー、合法手構造の二値交差エントロピー、マスク付きトークンの交差エントロピーを含む。NNの学習・盤面からの表現抽出・Coreへの接続は含まない（依存: 学習基盤 / Core。#276）" },
   "依存": ["標準ライブラリのみ"]
 }
 */
@@ -91,5 +91,31 @@ void ema_update(std::span<double> target, std::span<const double> online, double
 }
 */
 [[nodiscard]] double future_outcome_cross_entropy(std::span<const double> predicted, std::span<const double> target);
+
+/* {
+  "責務": { "legal_action_bce": "全行動の合法性の予測確率に対する、多ラベルの二値交差エントロピーの平均を返す（legal-action structure の損失）" },
+  "処理": ["予測が空でないことを検証する", "予測の各成分が開区間(0,1)の有限値であることを検証する", "合法手の添字が範囲内で重複しないことを検証する", "全行動について合法なら log(p)、非合法なら log(1-p) の負値を足す", "行動数で割って平均にする"],
+  "引数": { "predicted": "行動ごとの合法である確率（各成分は開区間(0,1)）", "legal_indices": "合法な行動の添字（重複なし・predicted の範囲内）。空は全行動が非合法を意味する" },
+  "戻り値": { "loss": "行動ごとの二値交差エントロピーの平均（自然対数）。0以上" },
+  "副作用": {},
+  "エラー": { "invalid_argument": "予測が空、非有限値、0以下または1以上の成分、添字の範囲外または重複のいずれか" },
+  "補足": ["平均（総和ではない）を既定とし、行動数に依らない大きさにする（#276）", "合法手の形式（手の符号化）は呼び出し側が決める。本関数は添字の集合だけを扱う"]
+}
+*/
+[[nodiscard]] double legal_action_bce(std::span<const double> predicted, std::span<const std::size_t> legal_indices);
+
+/* {
+  "責務": { "masked_token_cross_entropy": "マスクされた位置の目標トークンに対する予測分布の交差エントロピーの平均を返す（masked board/tile tokens の損失）" },
+  "処理": ["語彙数・位置数・目標・マスク位置の長さと範囲を検証する", "各位置の予測分布が正で総和1であることを検証する", "マスク位置の重複を拒否する", "マスク位置ごとに -log(p[目標トークン]) を求める", "マスク位置の数で割って平均にする"],
+  "引数": { "probabilities": "位置ごとの語彙上の予測分布を行優先で並べた列（位置数 × vocabulary_size）", "vocabulary_size": "語彙数（1以上）", "targets": "位置ごとの正解トークン番号（位置数、各要素は語彙数未満）", "masked_positions": "損失を計算する位置の添字（1つ以上、重複なし）" },
+  "戻り値": { "loss": "マスク位置の交差エントロピーの平均（自然対数）。0以上" },
+  "副作用": {},
+  "エラー": { "invalid_argument": "語彙数0、長さが語彙数の倍数でない、目標の数不一致、トークン番号・位置の範囲外、マスク位置が空または重複、予測の非正・非有限値、総和が1でないのいずれか" },
+  "補足": ["平均（総和ではない）を既定とする（#276）", "マスクの選び方と語彙（盤面・駒・タイルの符号化）は呼び出し側が決める。本関数は確率と正解の対応だけを扱う"]
+}
+*/
+[[nodiscard]] double masked_token_cross_entropy(std::span<const double> probabilities, std::size_t vocabulary_size,
+                                                std::span<const std::size_t> targets,
+                                                std::span<const std::size_t> masked_positions);
 
 } // namespace kadoka::self_predictive

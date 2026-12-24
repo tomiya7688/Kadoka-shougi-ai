@@ -1,6 +1,7 @@
 #include "kadoka/self_predictive/self_predictive.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -196,6 +197,73 @@ void test_temporal_and_outcome() {
                  [&] { static_cast<void>(future_outcome_cross_entropy(uniform, not_sum_one)); });
 }
 
+// {
+//   責務: [test_auxiliary_targets: 合法手の二値交差エントロピーとマスク付きトークンの交差エントロピーを検証する],
+//   処理: [1: 既知の値で一致を確認する] [2: 境界と不正入力を拒否することを確認する],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検証に失敗すると runtime_error]
+// }
+void test_auxiliary_targets() {
+    // 全行動の確率が0.5なら、合法数に依らず log 2 になる（平均のため）
+    const std::vector<double> half{0.5, 0.5, 0.5, 0.5};
+    const std::vector<std::size_t> two_legal{0, 2};
+    require(near(legal_action_bce(half, two_legal), std::log(2.0)), "一様な合法手の損失が log 2 にならない");
+    // 合法手の予測が1に近く非合法の予測が0に近いとき、損失は小さい
+    const std::vector<double> sharp{0.999, 0.001};
+    const std::vector<std::size_t> first_legal{0};
+    require(legal_action_bce(sharp, first_legal) < 0.01, "合法手を正しく予測した時の損失が小さくならない");
+    // 合法手がなければ全て非合法として扱う
+    const std::vector<std::size_t> none{};
+    require(near(legal_action_bce(half, none), -std::log(0.5)), "非合法のみの既知の損失が一致しない");
+
+    // 不正な合法手の集合を拒否する
+    const std::vector<std::size_t> out_of_range{4};
+    const std::vector<std::size_t> duplicated{1, 1};
+    const std::vector<double> edge{1.0, 0.5};
+    expect_throw("合法手: 予測が空", [&] { static_cast<void>(legal_action_bce({}, none)); });
+    expect_throw("合法手: 添字が範囲外", [&] { static_cast<void>(legal_action_bce(half, out_of_range)); });
+    expect_throw("合法手: 添字が重複", [&] { static_cast<void>(legal_action_bce(half, duplicated)); });
+    expect_throw("合法手: 確率が1", [&] { static_cast<void>(legal_action_bce(edge, none)); });
+
+    // マスク付きトークン: 2位置・語彙3。位置0の正解は語彙1、位置1の正解は語彙2
+    const std::vector<double> probs{0.2, 0.5, 0.3, 0.1, 0.1, 0.8};
+    const std::vector<std::size_t> targets{1, 2};
+    const std::vector<std::size_t> both{0, 1};
+    const std::vector<std::size_t> only_first{0};
+    const double expected_both = -(std::log(0.5) + std::log(0.8)) / 2.0;
+    require(near(masked_token_cross_entropy(probs, 3, targets, both), expected_both),
+            "マスク付きトークンの平均が既知の値と一致しない");
+    require(near(masked_token_cross_entropy(probs, 3, targets, only_first), -std::log(0.5)),
+            "マスク位置が1つの損失が一致しない");
+
+    // 不正入力を拒否する
+    const std::vector<double> bad_sum{0.2, 0.5, 0.4, 0.1, 0.1, 0.8};
+    const std::vector<double> zero_prob{0.0, 0.5, 0.5, 0.1, 0.1, 0.8};
+    const std::vector<std::size_t> bad_target{3, 2};
+    const std::vector<std::size_t> bad_position{2};
+    const std::vector<std::size_t> duplicate_position{0, 0};
+    const std::vector<std::size_t> empty{};
+    expect_throw("マスク: 語彙数0", [&] { static_cast<void>(masked_token_cross_entropy(probs, 0, targets, both)); });
+    expect_throw("マスク: 長さが語彙数の倍数でない",
+                 [&] { static_cast<void>(masked_token_cross_entropy(probs, 4, targets, both)); });
+    expect_throw("マスク: 目標の数が位置数と違う",
+                 [&] { static_cast<void>(masked_token_cross_entropy(probs, 3, only_first, both)); });
+    expect_throw("マスク: 目標が語彙外",
+                 [&] { static_cast<void>(masked_token_cross_entropy(probs, 3, bad_target, both)); });
+    expect_throw("マスク: 総和が1でない",
+                 [&] { static_cast<void>(masked_token_cross_entropy(bad_sum, 3, targets, both)); });
+    expect_throw("マスク: 確率に0",
+                 [&] { static_cast<void>(masked_token_cross_entropy(zero_prob, 3, targets, both)); });
+    expect_throw("マスク: マスク位置が空",
+                 [&] { static_cast<void>(masked_token_cross_entropy(probs, 3, targets, empty)); });
+    expect_throw("マスク: マスク位置が範囲外",
+                 [&] { static_cast<void>(masked_token_cross_entropy(probs, 3, targets, bad_position)); });
+    expect_throw("マスク: マスク位置が重複",
+                 [&] { static_cast<void>(masked_token_cross_entropy(probs, 3, targets, duplicate_position)); });
+}
+
 } // namespace
 
 int main() {
@@ -204,6 +272,7 @@ int main() {
         test_ema_update();
         test_collapse();
         test_temporal_and_outcome();
+        test_auxiliary_targets();
     } catch (const std::exception& error) {
         std::cerr << "失敗: " << error.what() << '\n';
         return 1;

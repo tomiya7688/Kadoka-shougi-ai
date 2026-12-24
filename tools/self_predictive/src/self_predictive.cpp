@@ -6,6 +6,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace kadoka::self_predictive {
 
@@ -156,6 +157,86 @@ double future_outcome_cross_entropy(const std::span<const double> predicted, con
             loss -= target[i] * std::log(predicted[i]);
     }
     return loss;
+}
+
+double legal_action_bce(const std::span<const double> predicted, const std::span<const std::size_t> legal_indices) {
+    // 空と非有限値を先に拒否する
+    if (predicted.empty())
+        throw std::invalid_argument("行動の予測が空です");
+    require_finite(predicted, "行動の予測");
+
+    // 各成分は確率なので開区間(0,1)。log(p) と log(1-p) が定まるための条件
+    for (const double probability : predicted) {
+        if (probability <= 0.0 || probability >= 1.0)
+            throw std::invalid_argument("行動の予測は開区間(0,1)である必要があります");
+    }
+
+    // 合法手の添字は範囲内で重複しないこと（重複は二重計上になるため拒否する）
+    std::vector<std::size_t> sorted(legal_indices.begin(), legal_indices.end());
+    std::sort(sorted.begin(), sorted.end());
+    for (std::size_t i = 0; i < sorted.size(); ++i) {
+        if (sorted[i] >= predicted.size())
+            throw std::invalid_argument("合法手の添字が行動数の範囲外です");
+        if (i > 0 && sorted[i] == sorted[i - 1])
+            throw std::invalid_argument("合法手の添字が重複しています");
+    }
+
+    // 全行動について、合法なら log(p)、非合法なら log(1-p) の負値を足し、行動数で割る
+    std::vector<bool> legal(predicted.size(), false);
+    for (const std::size_t index : sorted)
+        legal[index] = true;
+    double loss = 0.0;
+    for (std::size_t i = 0; i < predicted.size(); ++i) {
+        loss -= legal[i] ? std::log(predicted[i]) : std::log(1.0 - predicted[i]);
+    }
+    return loss / static_cast<double>(predicted.size());
+}
+
+double masked_token_cross_entropy(const std::span<const double> probabilities, const std::size_t vocabulary_size,
+                                  const std::span<const std::size_t> targets,
+                                  const std::span<const std::size_t> masked_positions) {
+    // 語彙数は1以上。確率列は位置数 × 語彙数の長さでなければならない
+    if (vocabulary_size == 0)
+        throw std::invalid_argument("語彙数は1以上である必要があります");
+    if (probabilities.empty() || probabilities.size() % vocabulary_size != 0)
+        throw std::invalid_argument("確率列の長さが語彙数の倍数ではありません");
+    const std::size_t positions = probabilities.size() / vocabulary_size;
+    if (targets.size() != positions)
+        throw std::invalid_argument("目標トークンの数が位置数と一致しません");
+    if (masked_positions.empty())
+        throw std::invalid_argument("マスク位置が空です");
+    require_finite(probabilities, "確率");
+
+    // 各位置の分布は正の成分で、総和が1でなければならない
+    for (std::size_t position = 0; position < positions; ++position) {
+        double row_sum = 0.0;
+        for (std::size_t token = 0; token < vocabulary_size; ++token) {
+            const double probability = probabilities[position * vocabulary_size + token];
+            if (probability <= 0.0)
+                throw std::invalid_argument("確率分布は各成分が正である必要があります");
+            row_sum += probability;
+        }
+        if (std::abs(row_sum - 1.0) > kOutcomeSumTolerance)
+            throw std::invalid_argument("確率分布の総和が1ではありません");
+        if (targets[position] >= vocabulary_size)
+            throw std::invalid_argument("目標トークンが語彙数の範囲外です");
+    }
+
+    // マスク位置は範囲内で重複しないこと
+    std::vector<std::size_t> sorted(masked_positions.begin(), masked_positions.end());
+    std::sort(sorted.begin(), sorted.end());
+    for (std::size_t i = 0; i < sorted.size(); ++i) {
+        if (sorted[i] >= positions)
+            throw std::invalid_argument("マスク位置が位置数の範囲外です");
+        if (i > 0 && sorted[i] == sorted[i - 1])
+            throw std::invalid_argument("マスク位置が重複しています");
+    }
+
+    // マスク位置ごとに正解トークンの負の対数確率を足し、位置数で割る
+    double loss = 0.0;
+    for (const std::size_t position : sorted)
+        loss -= std::log(probabilities[position * vocabulary_size + targets[position]]);
+    return loss / static_cast<double>(sorted.size());
 }
 
 } // namespace kadoka::self_predictive
