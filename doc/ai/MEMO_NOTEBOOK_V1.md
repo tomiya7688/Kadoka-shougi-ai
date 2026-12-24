@@ -119,4 +119,16 @@
 - リンク検査: `python3 tools/check_links.py doc/README.md`
 - 整形: `python3 -m mdformat --number --end-of-line keep --extensions gfm --extensions frontmatter doc/ai/MEMO_NOTEBOOK_V1.md`
 
-実装のテスト（coarse 鍵の衝突、相手の応手による再訪の失敗、archive の上限、同じ seed の再現、外部seed の分離）は、承認後の実装で行います（#498）。
+実装のテスト（coarse 鍵の衝突、相手の応手による再訪の失敗、archive の上限、同じ seed の再現、外部seed の分離）は、`tests/memo_archive_test.cpp`（ctest の `kadoka_memo_archive_test`）で行っています（#498）。
+
+## 実装状況
+
+- 実装済み（依存の無い部品）: `tools/memo_notebook/`。`CoarseCellKey`（版と特徴列、衝突は特徴列の完全一致で判定）、`ExactHistoryKey`、`CellRecord`、`Archive`（由来ごとの分割、cell 数と代表数の上限、Pareto 基準の代表保持、再訪の試行と成否の記録、seed 付きの重み抽選）。
+- 特徴列の具体的な定義、履歴鍵の実値（`FullMovePathHistory::identity()` の接続）は未定のため、呼び出し側が与えます（#441、#217）。
+- 未達（仕様不足または依存先が未完了のため未実装）:
+  - 原論文・Nature 版の本文の確認、研究登録（外部の確認作業のため、コードの範囲外。#441）。
+  - snapshot / replay 復元のテスト（Core の合法手判定と履歴が必要。#217）。
+  - archive 選択から探索・代表更新までの runner、同予算 ablation（Engine・SearchRequest の接続が必要。#217、#498）。
+  - 対戦相手分岐を含む robustification と方策学習（目的別指標が未確定。#428、#498）。
+  - checkpoint と容量管理の永続化（保存形式が未確定。#498）。
+  - Champion 昇格、rollback、USI / AI Package、リーグ登録（#428、#498 の完了後）。
