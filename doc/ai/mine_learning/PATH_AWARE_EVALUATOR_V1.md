@@ -3,7 +3,7 @@
 - 目的: 現在局面と経路履歴（PathHistory）を入力に、候補手の評価値を返す最小の評価器境界と、学習モデルが無い時の退避を定めます。
 - 状態: v1 実装中（評価器の境界・経路特徴量・線形モデル・fallback を実装。学習による係数の更新と採用条件の実測は後続単位）
 - 最終確認日: 2026-12-24
-- 関連: [Issue #57](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/57)、[経路履歴 v1](PATH_HISTORY_V1.md)、[Training Sample v1](../../training/TRAINING_SAMPLE_V1.md)
+- 関連: Issue #57、[経路履歴 v1](PATH_HISTORY_V1.md)、[Training Sample v1](../../training/TRAINING_SAMPLE_V1.md)
 
 ## 要約
 

@@ -213,6 +213,7 @@ class PathAwareEvaluator final : public CandidateEvaluator {
       "処理": [
         "候補手を検査する",
         "モデルがあれば係数で線形結合する",
+        "線形結合の和が有限か検査する",
         "無ければ0.0を入れる"
       ],
       "引数": {
@@ -221,7 +222,7 @@ class PathAwareEvaluator final : public CandidateEvaluator {
       },
       "戻り値": "候補手ごとのCandidateScore（入力と同じ順序）",
       "副作用": "なし",
-      "エラー": "空の候補手があればstd::invalid_argument"
+      "エラー": "空の候補手、または和が無限大・NaNになる場合はstd::invalid_argument"
     }
     */
     [[nodiscard]] std::vector<CandidateScore> evaluate(const kadoka::shogi::ai_package::PathHistory& history,

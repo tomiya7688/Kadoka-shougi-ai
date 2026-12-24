@@ -229,6 +229,29 @@ void test_invalid_inputs() {
     assert_invalid([&] { (void)PathAwareEvaluator{LinearWeights{0.0, std::numeric_limits<double>::infinity(), 0.0}}; });
 }
 
+/*
+{
+  "責務": {
+    "test_overflow_rejected": "有限な係数でも和が無限大になる評価を拒否する"
+  },
+  "処理": [
+    "係数が有限だが2倍すると無限大になる評価器を作る",
+    "出現回数2の候補手を評価すると拒否されることを確認する",
+    "順位付けでも同じ例外が送出されることを確認する"
+  ],
+  "戻り値": [],
+  "副作用": "なし"
+}
+*/
+void test_overflow_rejected() {
+    const FullMovePathHistory history = make_history({"7g7f", "7g7f"});
+    const PathAwareEvaluator evaluator{LinearWeights{0.0, std::numeric_limits<double>::max(), 0.0}};
+    const std::vector<std::string> candidates{"7g7f"};
+
+    assert_invalid([&] { (void)evaluator.evaluate(history, candidates); });
+    assert_invalid([&] { (void)rank_candidates(evaluator, history, candidates); });
+}
+
 } // namespace
 
 int main() {
@@ -238,6 +261,7 @@ int main() {
         test_path_input_changes_score();
         test_model_ranking();
         test_invalid_inputs();
+        test_overflow_rejected();
     } catch (const std::exception&) {
         return 1;
     }

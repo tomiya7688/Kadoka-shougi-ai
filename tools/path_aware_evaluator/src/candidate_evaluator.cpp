@@ -131,6 +131,7 @@ bool PathAwareEvaluator::has_model() const noexcept {
   "処理": [
     "候補手を検査する",
     "モデルがあれば係数で線形結合する",
+    "線形結合の和が有限か検査する",
     "無ければ0.0を入れる"
   ],
   "引数": {
@@ -139,7 +140,7 @@ bool PathAwareEvaluator::has_model() const noexcept {
   },
   "戻り値": "候補手ごとのCandidateScore（入力と同じ順序）",
   "副作用": "なし",
-  "エラー": "空の候補手があればstd::invalid_argument"
+  "エラー": "空の候補手、または和が無限大・NaNになる場合はstd::invalid_argument"
 }
 */
 std::vector<CandidateScore> PathAwareEvaluator::evaluate(const kadoka::shogi::ai_package::PathHistory& history,
@@ -158,6 +159,10 @@ std::vector<CandidateScore> PathAwareEvaluator::evaluate(const kadoka::shogi::ai
         const PathFeatures features = extract_path_features(history, move);
         const double score = weights_->bias + weights_->repeat_weight * static_cast<double>(features.repeat_count) +
                              weights_->last_move_weight * (features.is_last_move ? 1.0 : 0.0);
+        /* 有限な係数でも和が無限大・NaNになり得るため、評価値を保存する前に検査する。 */
+        if (!std::isfinite(score)) {
+            throw std::invalid_argument("path-aware score must be finite");
+        }
         result.push_back(CandidateScore{move, score, true});
     }
     return result;
