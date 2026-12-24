@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -277,6 +278,42 @@ void test_invalid_usage() {
     expect_invalid([&] { library.begin_generation(1, 0); }, "凍結済みの番号の再利用を拒否しない");
 }
 
+/*
+{
+  "責務": { "test_allocation_failure_keeps_state": "標本庫の確保に失敗した begin_generation が、学習中の世代や最後に開始した番号を変えないことを検証する" },
+  "処理": [
+    "replay_capacity_per_generation を確保が必ず失敗する巨大な値にして begin_generation を呼び、std::length_error を確かめる（#557）",
+    "失敗後は学習中の世代が無いので、凍結と学習が invalid_argument で拒否されることを確かめる",
+    "同じ世代番号での再開始も、番号の拒否ではなく確保の失敗で止まることを確かめる"
+  ],
+  "エラー": { "std::runtime_error": "期待する例外が出ない場合" }
+}
+*/
+void test_allocation_failure_keeps_state() {
+    DormantConfig config;
+    config.dimension = 2;
+    /* 確保が必ず失敗する巨大な容量。SIZE_MAX / 2 は vector の最大要素数を超えるため std::length_error になる（#557） */
+    config.replay_capacity_per_generation = std::numeric_limits<std::size_t>::max() / 2;
+    DormantLibrary library(config);
+    bool allocation_failed = false;
+    try {
+        library.begin_generation(1, 2);
+    } catch (const std::length_error&) {
+        allocation_failed = true;
+    }
+    check(allocation_failed, "巨大な容量の確保が失敗しない");
+    expect_invalid([&] { library.end_generation(); }, "確保の失敗後に学習中の世代が残っている");
+    const std::vector<Sample> none;
+    expect_invalid([&] { library.train_generation(none); }, "確保の失敗後に学習中の世代が残っている");
+    allocation_failed = false;
+    try {
+        library.begin_generation(1, 2);
+    } catch (const std::length_error&) {
+        allocation_failed = true;
+    }
+    check(allocation_failed, "確保の失敗後の再開始が確保以外の理由で拒否された");
+}
+
 int main() {
     try {
         test_reservoir();
@@ -285,6 +322,7 @@ int main() {
         test_isolation();
         test_distillation_reduces_forgetting();
         test_invalid_usage();
+        test_allocation_failure_keeps_state();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_dormant_library_test failed: " << error.what() << '\n';
         return 1;

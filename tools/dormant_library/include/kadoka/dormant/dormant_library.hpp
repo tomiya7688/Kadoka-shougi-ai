@@ -116,11 +116,11 @@ class ReplayReservoir {
 struct DormantConfig {
     std::size_t dimension = 1;
     std::size_t replay_capacity_per_generation = 256; // 既定値（#557）
-    std::size_t replay_batch_size = 8; // 既定値（#557）
-    double learning_rate = 0.01; // 既定値（#557）
-    double distill_weight = 0.5; // 既定値（#557）
-    std::size_t epochs = 5; // 既定値（#557）
-    std::uint64_t seed = 1; // 既定値（#557）
+    std::size_t replay_batch_size = 8;                // 既定値（#557）
+    double learning_rate = 0.01;                      // 既定値（#557）
+    double distill_weight = 0.5;                      // 既定値（#557）
+    std::size_t epochs = 5;                           // 既定値（#557）
+    std::uint64_t seed = 1;                           // 既定値（#557）
 };
 
 /*
@@ -184,7 +184,10 @@ class DormantLibrary {
         "claim_count": "割り当てる重みの数。切片を除く未所有の重みの数以下であること"
       },
       "副作用": { "状態": "所有・教師・学習中の世代・標本庫を更新する" },
-      "エラー": { "std::invalid_argument": "番号が不正、学習中の世代がある、または割り当て数が未所有数を超える場合" }
+      "エラー": {
+        "std::invalid_argument": "番号が不正、学習中の世代がある、または割り当て数が未所有数を超える場合",
+        "std::length_error / std::bad_alloc": "標本庫などの確保に失敗した場合。例外を投げても状態は変わらない（#557）"
+      }
     }
     */
     void begin_generation(std::uint32_t generation, std::size_t claim_count);

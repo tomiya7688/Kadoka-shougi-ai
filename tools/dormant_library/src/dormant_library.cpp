@@ -170,14 +170,17 @@ void DormantLibrary::begin_generation(std::uint32_t generation, std::size_t clai
     if (claim_count > free_indices.size()) {
         throw std::invalid_argument("割り当てる重みが未所有の重みの数を超えている");
     }
+    /* 例外が出うる確保（標本庫・教師の写し・標本庫の配列への追加）を先に行い、状態の設定は最後にまとめて行う（失敗時に状態を変えないため。#557） */
+    ReplayReservoir reservoir(config_.replay_capacity_per_generation,
+                              config_.seed + static_cast<std::uint64_t>(generation));
+    std::vector<double> teacher = weights_;
+    reservoirs_.push_back(std::move(reservoir));
     for (std::size_t k = 0; k < claim_count; ++k) {
         owner_[free_indices[k]] = generation;
     }
-    teacher_ = weights_;
+    teacher_ = std::move(teacher);
     current_ = generation;
     last_begun_ = generation;
-    reservoirs_.emplace_back(config_.replay_capacity_per_generation,
-                             config_.seed + static_cast<std::uint64_t>(generation));
 }
 
 void DormantLibrary::train_generation(const std::vector<Sample>& data) {
