@@ -1,7 +1,7 @@
 # 想像ロールアウト（Tetris）v1
 
 - 目的: Issue #226 の DreamerV3 型 World Model の研究枠について、Tetris を題材に、実際のシミュレータで進める real rollout と、学習した model で進める imagined rollout の費用を比べる土台を定めます。
-- 状態: 一部実装（Tetris の盤面・7-bag・特徴量・real rollout の費用計測を実装。想像ロールアウトと学習は未実装。依存: #221、#211、#208）
+- 状態: 一部実装（Tetris の盤面・7-bag・特徴量・real rollout の費用計測を実装。想像ロールアウトの純粋な部品（割引収益・λ-return）は [世界モデルの想像ロールアウト](../training/WORLD_MODEL_IMAGINATION_V1.md) に実装済み。Tetris への接続と学習は未実装。依存: #221、#211、#208）
 - 最終確認日: 2026-12-23
 - 親ページ: [設計書の目次](../README.md)
 - 関連: #226（本件）、#205（手法カタログ）、#211（学習の共通 Trainer）、#221（MuZero 系の dynamics 分離）、#208（Game Adapter 契約）、#331（潜在 World Model の公式 AI）
@@ -69,7 +69,7 @@ Issue の本文を、欠落なく書き移します（D-06）。
 
 | 項目 | 依存先 | 理由 |
 | --- | --- | --- |
-| imagined rollout（学習した model による進行） | #221（representation・dynamics の分離） | model の入出力と学習の仕組みが未定 |
+| imagined rollout の Tetris への接続（学習した model による進行） | #221（representation・dynamics の分離） | 部品は実装済み（`imagine_rollout`）。学習した model の入出力と Tetris の状態表現の対応が未定 |
 | 価値・方策の学習（穴・高さ・将来 piece 列を使う） | #211（共通 Trainer） | 学習の共通の仕組みが未実装 |
 | real と imagined の費用対効果の比較実験 | 上の2つ | 比較には両方の rollout が必要 |
 | 公式 AI・Preset への接続 | #208（Game Adapter）、#205（manifest） | Tetris を Preset として選べるようにする契約が未実装 |
