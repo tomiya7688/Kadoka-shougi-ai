@@ -193,6 +193,36 @@ class BankenUsiEntryTest(unittest.TestCase):
         with self.assertRaises(lm.LegalMoveError):
             source.query(["startpos", "moves", "1a1b"])
 
+    # {
+    #   "責務": {"test_usi_session_real_binary": "実物の C++ core を合法手の出所にして、USI の対局の応答を端から端まで確かめる"},
+    #   "処理": [
+    #     "実物の出所で BankenUsiSession を作り、chooser は合法手の先頭を返す",
+    #     "position 7g7f の後の go で、実物の合法手の先頭が bestmove になることを見る",
+    #     "不正な position は前の局面を保ち、標準エラーに報告することを見る",
+    #     "chooser が None を返した時は resign になることを見る"
+    #   ],
+    #   "エラー": {"BINARY が無い": "skip ではなく失敗にする（#514）"}
+    # }
+    def test_usi_session_real_binary(self) -> None:
+        if BINARY is None:
+            # 通過扱いにしないため、skip ではなく失敗にする。
+            self.fail("kadoka_banken_nunu_legal のパスが指定されていません（#514）")
+        source = lm.LegalMoveSource(BINARY)
+        expected = source.query(["startpos", "moves", "7g7f"]).moves[0]
+        # 先頭の合法手を選ぶ chooser で、実物の局面から手が返ることを確かめる
+        session = ue.BankenUsiSession(source, lambda p: p.moves[0])
+        out, _ = self._run(session, ["position startpos moves 7g7f", "go", "quit"])
+        self.assertEqual(out, f"bestmove {expected}\n")
+        # 不正な position は前の局面（7g7f の後）を保ち、go は同じ手を返す
+        session = ue.BankenUsiSession(source, lambda p: p.moves[0])
+        out, err = self._run(session, ["position startpos moves 7g7f", "position startpos moves 1a1b", "go", "quit"])
+        self.assertEqual(out, f"bestmove {expected}\n")
+        self.assertIn("position を読めませんでした", err)
+        # chooser が None を返した時は投了する
+        session = ue.BankenUsiSession(source, lambda p: None)
+        out, _ = self._run(session, ["position startpos", "go", "quit"])
+        self.assertEqual(out, "bestmove resign\n")
+
 
 # {
 #   "責務": {"resolve_binary": "検査する実行ファイルのパスを引数か環境変数から得る"},
