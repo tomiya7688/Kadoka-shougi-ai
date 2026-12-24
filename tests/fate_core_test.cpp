@@ -144,6 +144,110 @@ void test_detect_rejects_missing_king() {
     check(thrown, "自玉が無い局面が拒否されない");
 }
 
+/*
+{
+  "責務": { "test_detects_line_opening": "手の前は閉じ、手の後に玉へ届く相手の線（筋の開通）を検出できるかを検査する（#387）" },
+  "処理": [
+    "1: 白の金（5g）が、5a の白の飛車と 5i の黒の玉の間を遮っている局面を作る（金は玉に利いていない）",
+    "2: 金が筋の外へ動くと筋が開くため、LineOpening は金の手（移動元 5g）だけで起き、4h への手を含むことを確かめる"
+  ],
+  "引数": [],
+  "戻り値": []
+}
+*/
+void test_detects_line_opening() {
+    // 白の飛車 5a、白の金 5g（遮り）、黒の玉 5i。白番。黒玉は王手されていない。
+    const Position position = Position::from_sfen("4r3k/9/9/9/9/9/4g4/9/4K4 w - 1");
+    const auto events = detect_future_events(position);
+    const bool opened = std::any_of(events.begin(), events.end(), [](const DetectedFutureEvent& event) {
+        return event.type == FutureEventType::LineOpening && event.opponent_move.to == Square{4, 8};
+    });
+    check(opened, "金が 5g から 4h へ動いて筋が開く手が LineOpening として検出されない");
+    const bool only_blocker = std::all_of(events.begin(), events.end(), [](const DetectedFutureEvent& event) {
+        return event.type != FutureEventType::LineOpening || event.opponent_move.from == Square{5, 7};
+    });
+    check(only_blocker, "遮りの金を動かさない手が LineOpening として検出された");
+}
+
+/*
+{
+  "責務": { "test_detects_breakthrough": "白の金が自陣（黒から見て7〜9段）へ入り、その先が黒の利きに無い突破を検出できるかを検査する（#387）" },
+  "処理": [
+    "1: 白の金（2f）が前へ進むと、自陣の 2g・1g・3g へ入る",
+    "2: Breakthrough は元が自陣でない金の手で、入った先が自分の利きに無いものとして検出されることを確かめる",
+    "3: 自陣の外へ動く手は Breakthrough にならないことを確かめる"
+  ],
+  "引数": [],
+  "戻り値": []
+}
+*/
+void test_detects_breakthrough() {
+    // 白の金 2f、白の玉 9a は遠い。黒の玉 5i は 2g の利きが無い。白番。
+    const Position position = Position::from_sfen("8k/9/9/9/9/7g1/9/9/4K4 w - 1");
+    const auto events = detect_future_events(position);
+    const bool entered = std::any_of(events.begin(), events.end(), [](const DetectedFutureEvent& event) {
+        return event.type == FutureEventType::Breakthrough && event.opponent_move.to == Square{2, 7} &&
+               event.opponent_move.from == Square{2, 6};
+    });
+    check(entered, "金の 2f→2g が Breakthrough として検出されない");
+    const bool inside_camp_only = std::all_of(events.begin(), events.end(), [](const DetectedFutureEvent& event) {
+        return event.type != FutureEventType::Breakthrough || event.opponent_move.to.rank >= 7;
+    });
+    check(inside_camp_only, "自陣の外へ動く手が Breakthrough として検出された");
+}
+
+/*
+{
+  "責務": { "test_detects_important_square_occupation": "白の金が中央（5五周辺の3×3）へ入り、その先が黒の利きに無い占有を検出できるかを検査する（#387）" },
+  "処理": [
+    "1: 白の金（4c）が前へ進むと、中央の 4d と 5d へ入る",
+    "2: ImportantSquareOccupation は中央へ入る手だけで、元が中央の駒ではないことを確かめる"
+  ],
+  "引数": [],
+  "戻り値": []
+}
+*/
+void test_detects_important_square_occupation() {
+    // 白の金 4c、白の玉 1a。黒の玉 5i は中央の利きを持たない。白番。
+    const Position position = Position::from_sfen("8k/9/5g3/9/9/9/9/9/4K4 w - 1");
+    const auto events = detect_future_events(position);
+    const bool occupied = std::any_of(events.begin(), events.end(), [](const DetectedFutureEvent& event) {
+        return event.type == FutureEventType::ImportantSquareOccupation && event.opponent_move.to == Square{4, 4};
+    });
+    check(occupied, "金の 4c→4d が ImportantSquareOccupation として検出されない");
+    const bool center_only = std::all_of(events.begin(), events.end(), [](const DetectedFutureEvent& event) {
+        return event.type != FutureEventType::ImportantSquareOccupation ||
+               (event.opponent_move.to.file >= 4 && event.opponent_move.to.file <= 6 &&
+                event.opponent_move.to.rank >= 4 && event.opponent_move.to.rank <= 6);
+    });
+    check(center_only, "中央の外へ入る手が ImportantSquareOccupation として検出された");
+}
+
+/*
+{
+  "責務": { "test_detects_escape_square_removal": "黒の玉 9i の逃げ道（8i）を白の桂の一手が消し、王手ではないため EscapeSquareRemoval になることを検査する（#387）" },
+  "処理": [
+    "1: 手の前は 8i だけが利きが無く、逃げ道が1つある",
+    "2: 白の桂 6e→7g で 8i が利き下に入り、逃げ道が0になる",
+    "3: 白の金 8g の手は王手になるか逃げ道が残るため、EscapeSquareRemoval にならない"
+  ],
+  "引数": [],
+  "戻り値": []
+}
+*/
+void test_detects_escape_square_removal() {
+    // 黒の玉 9i。白の金 8g が 8h・9h を押さえ、白の桂 6e が 8i を押さえていない。白番。
+    const Position position = Position::from_sfen("8k/9/9/9/3n5/9/1g7/9/K8 w - 1");
+    const auto events = detect_future_events(position);
+    const bool removed = std::any_of(events.begin(), events.end(), [](const DetectedFutureEvent& event) {
+        return event.type == FutureEventType::EscapeSquareRemoval && event.opponent_move.to == Square{7, 7} &&
+               event.opponent_move.from == Square{6, 5};
+    });
+    check(removed, "桂の 6e→7g で逃げ道が0にならない（EscapeSquareRemoval が出ない）");
+    const std::size_t count = count_events(events, FutureEventType::EscapeSquareRemoval);
+    check(count == 1, "逃げ道の除去が桂の一手以外で検出された（王手の手を含む）");
+}
+
 } // namespace
 
 int main() {
@@ -151,6 +255,10 @@ int main() {
         {"detects_mate_attack", test_detects_mate_attack},
         {"detects_material_gain_and_check", test_detects_material_gain_and_check},
         {"detects_promotion", test_detects_promotion},
+        {"detects_line_opening", test_detects_line_opening},
+        {"detects_breakthrough", test_detects_breakthrough},
+        {"detects_important_square_occupation", test_detects_important_square_occupation},
+        {"detects_escape_square_removal", test_detects_escape_square_removal},
         {"destroy_cost", test_destroy_cost},
         {"destroy_cost_rejects_illegal_move", test_destroy_cost_rejects_illegal_move},
         {"detect_rejects_missing_king", test_detect_rejects_missing_king},
