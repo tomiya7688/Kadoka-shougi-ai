@@ -2,6 +2,7 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/rin_graph/graph_builder.hpp"
+#include "kadoka/rin_graph/graph_diagnostics.hpp"
 #include "kadoka/rin_graph/graph_policy_value.hpp"
 #include "kadoka/rin_graph/relational_gnn.hpp"
 
@@ -253,6 +254,42 @@ void test_drop_move_scoring() {
 
 } // namespace
 
+/* {
+  "責務": { "test_diagnostics": "メッセージ距離・over-smoothing 指標・関係別の寄与を確認する" },
+  "処理": [
+    "同じ埋め込みの距離が0になることを確認する",
+    "既知の2点の距離と、次元の不一致の例外を確認する",
+    "駒打ちの辺が無い局面では駒打ち関係の寄与が厳密に0になり、隣接関係の寄与は正になることを確認する"
+  ],
+  "副作用": { "なし": "テスト内の局面と設定だけを使う" }
+}
+*/
+void test_diagnostics() {
+    const PositionGraph graph = build_position_graph(Position::startpos());
+    RelationalGnnConfig config;
+    config.seed = 3;
+    const NodeEmbeddings embeddings = RelationalGnn(config).encode(graph);
+
+    assert(embedding_distance(embeddings, embeddings) == 0.0);
+    assert(mean_pairwise_distance({{0.0F, 0.0F}}) == 0.0);
+    assert(std::abs(mean_pairwise_distance({{0.0F, 0.0F}, {3.0F, 4.0F}}) - 5.0) < 1e-9);
+    assert(std::abs(embedding_distance({{0.0F, 0.0F}}, {{3.0F, 4.0F}}) - 5.0) < 1e-9);
+
+    bool dimension_mismatch_rejected = false;
+    try {
+        (void)embedding_distance({{0.0F, 0.0F}}, {{0.0F}});
+    } catch (const std::invalid_argument&) {
+        dimension_mismatch_rejected = true;
+    }
+    assert(dimension_mismatch_rejected);
+
+    // 駒打ちの辺は持駒が無い startpos では作られない（Issue #403 の寄与は 0 になる）。
+    assert(count_edges(graph, EdgeType::HandCanDrop) == 0);
+    assert(relation_contribution(graph, config, EdgeType::HandCanDrop) == 0.0);
+    assert(relation_contribution(graph, config, EdgeType::Adjacent) > 0.0);
+    assert(relation_contribution(graph, config, EdgeType::Occupies) > 0.0);
+}
+
 int main() {
     test_startpos_graph();
     test_graph_is_deterministic();
@@ -262,5 +299,6 @@ int main() {
     test_invalid_config();
     test_policy_value();
     test_drop_move_scoring();
+    test_diagnostics();
     return 0;
 }
