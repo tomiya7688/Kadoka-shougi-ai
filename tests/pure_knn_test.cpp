@@ -1,11 +1,14 @@
 #undef NDEBUG
 #include "kadoka/pure_knn/knn_predictor.hpp"
+#include "kadoka/pure_knn/move_selection.hpp"
 
 #include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -331,6 +334,149 @@ void test_invalid_inputs_are_rejected() {
     assert(thrown);
 }
 
+/*
+{
+  "責務": { "test_perspective_sign": "根視点から手番視点への符号反転を確認する" },
+  "処理": ["手番が根の側なら同じ値、異なる側なら符号を反転する"]
+}
+*/
+void test_perspective_sign() {
+    assert(near(to_mover_value(0.4, true), 0.4));
+    assert(near(to_mover_value(0.4, false), -0.4));
+    assert(near(to_mover_value(-0.9, false), 0.9));
+}
+
+/*
+{
+  "責務": { "test_select_ties_use_first_index": "評価値が同点の合法手では候補列の番号が小さい手を選ぶ" },
+  "処理": ["同じ評価値の 3 手から先頭の手を選ぶことを確認する"]
+}
+*/
+void test_select_ties_use_first_index() {
+    const std::vector<int> moves{10, 11, 12};
+    const SelectionResult result =
+        select_best_move(std::span<const int>(moves), [](const int&) { return 0.5; }, [] { return false; });
+    assert(result.index == 0);
+    assert(result.evaluated == 3);
+    assert(!result.interrupted);
+    assert(!result.fallback);
+}
+
+/*
+{
+  "責務": { "test_select_picks_max_value": "全件を評価して最大の評価値の手を選ぶ" },
+  "処理": ["評価値が途中と最後で最大になる手を選ぶことを確認する"]
+}
+*/
+void test_select_picks_max_value() {
+    const std::vector<int> moves{0, 1, 2, 3};
+    const double values[] = {0.1, -0.2, 0.7, 0.3};
+    const SelectionResult result = select_best_move(
+        std::span<const int>(moves), [&values](const int& m) { return values[m]; }, [] { return false; });
+    assert(result.index == 2);
+    assert(near(result.value, 0.7));
+    assert(result.evaluated == 4);
+}
+
+/*
+{
+  "責務": { "test_select_node_budget": "固定の評価回数上限で打ち切り、評価済みの手から選ぶ" },
+  "処理": ["4 手の候補で上限 2 の時に 2 手だけ評価し、打ち切りを記録することを確認する"]
+}
+*/
+void test_select_node_budget() {
+    const std::vector<int> moves{0, 1, 2, 3};
+    const double values[] = {0.1, 0.5, 0.9, 1.0};
+    SelectionLimits limits{};
+    limits.max_evaluations = 2;
+    const SelectionResult result = select_best_move(
+        std::span<const int>(moves), [&values](const int& m) { return values[m]; }, [] { return false; }, limits);
+    assert(result.evaluated == 2);
+    assert(result.interrupted);
+    assert(!result.fallback);
+    assert(result.index == 1);
+    assert(near(result.value, 0.5));
+}
+
+/*
+{
+  "責務": { "test_select_stop_request": "停止要求の後は評価済みの手から選び、打ち切りを記録する" },
+  "処理": ["3 回目の確認で停止要求を返す場合に、2 手の評価の中から選ぶことを確認する"]
+}
+*/
+void test_select_stop_request() {
+    const std::vector<int> moves{0, 1, 2};
+    const double values[] = {-0.3, 0.2, 0.8};
+    int checks = 0;
+    const SelectionResult result = select_best_move(
+        std::span<const int>(moves), [&values](const int& m) { return values[m]; }, [&checks] { return ++checks > 2; });
+    assert(result.evaluated == 2);
+    assert(result.interrupted);
+    assert(!result.fallback);
+    assert(result.index == 1);
+}
+
+/*
+{
+  "責務": { "test_select_immediate_stop_falls_back": "1 手も評価できない打ち切りでは先頭の合法手を fallback として返す" },
+  "処理": ["最初の確認で停止要求が出た場合に、先頭の手と評価値 0 を返すことを確認する"]
+}
+*/
+void test_select_immediate_stop_falls_back() {
+    const std::vector<int> moves{7, 8};
+    bool called = false;
+    const SelectionResult result = select_best_move(
+        std::span<const int>(moves), [](const int&) { return 1.0; },
+        [&called] {
+            called = true;
+            return true;
+        });
+    assert(called);
+    assert(result.index == 0);
+    assert(result.evaluated == 0);
+    assert(result.interrupted);
+    assert(result.fallback);
+    assert(near(result.value, 0.0));
+}
+
+/*
+{
+  "責務": { "test_select_rejects_invalid_input": "空の候補、0 の評価回数上限、有限でない評価値を拒否する" },
+  "処理": ["各不正入力で std::invalid_argument が出ることを確認する"]
+}
+*/
+void test_select_rejects_invalid_input() {
+    const std::vector<int> moves{1};
+    const std::vector<int> empty;
+    bool thrown = false;
+    try {
+        (void)select_best_move(std::span<const int>(empty), [](const int&) { return 0.0; }, [] { return false; });
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+
+    thrown = false;
+    SelectionLimits zero{};
+    zero.max_evaluations = 0;
+    try {
+        (void)select_best_move(std::span<const int>(moves), [](const int&) { return 0.0; }, [] { return false; }, zero);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+
+    thrown = false;
+    try {
+        (void)select_best_move(
+            std::span<const int>(moves), [](const int&) { return std::numeric_limits<double>::quiet_NaN(); },
+            [] { return false; });
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+}
+
 } /* namespace */
 
 int main() {
@@ -345,5 +491,12 @@ int main() {
     test_constant_feature_is_safe();
     test_deterministic();
     test_invalid_inputs_are_rejected();
+    test_perspective_sign();
+    test_select_ties_use_first_index();
+    test_select_picks_max_value();
+    test_select_node_budget();
+    test_select_stop_request();
+    test_select_immediate_stop_falls_back();
+    test_select_rejects_invalid_input();
     return 0;
 }
