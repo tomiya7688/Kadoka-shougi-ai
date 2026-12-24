@@ -20,10 +20,10 @@ namespace kadoka::melancholy {
   "フィールド": {
     "move": "候補手の表示名（ログ用）",
     "base_strength": "候補手自体の強さ（既存の評価値を正規化した値）。有限値",
-    "supported_utility": "支持されている仮説がこの手を支持する度合いの合計。0以上",
-    "robustness": "生存する仮説のうち、この手が許容される割合。[0,1]",
-    "falsified_assumptions": "この手が前提にしている反証済み仮説の数",
-    "unresolved_risk": "未検査の仮説に由来する未解決リスク。0以上"
+    "supported_utility": "支持されている仮説（#418）がこの手を支持する度合いの合計。0以上",
+    "robustness": "生存する仮説（#418）のうち、この手が許容される割合。[0,1]",
+    "falsified_assumptions": "この手が前提にしている反証済み仮説（#418）の数",
+    "unresolved_risk": "未検査の仮説（#418）に由来する未解決リスク。0以上"
   }
 }
 */
@@ -40,7 +40,7 @@ struct CandidateEvaluation {
 {
   "責務": { "DecisionWeights": "DecisionScore の各項の重みを保持する" },
   "フィールド": {
-    "supported_utility": "支持された仮説の効用の重み",
+    "supported_utility": "支持された仮説（#418）の効用の重み",
     "robustness": "頑健性の重み",
     "falsified_penalty": "反証済み前提1つあたりの減点の重み",
     "unresolved_risk": "未解決リスクの減点の重み"
@@ -101,7 +101,7 @@ double decision_score(const CandidateEvaluation& candidate, const DecisionWeight
   "戻り値": { "outcome": "候補が1つも無ければ std::nullopt。ある時は選んだ添字と点数" },
   "エラー": { "std::invalid_argument": "候補の評価値が不正（decision_score と同じ条件）" },
   "副作用": ["なし"],
-  "補足": ["未検査の仮説が残っていても、期限内の最善の堅実な手を選ぶ（Endless Doubt の防止）"]
+  "補足": ["未検査の仮説（#418）が残っていても、期限内の最善の堅実な手を選ぶ（Endless Doubt の防止）"]
 }
 */
 std::optional<DecisionOutcome> synthesize_decision(std::span<const CandidateEvaluation> candidates,

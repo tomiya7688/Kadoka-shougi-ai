@@ -58,7 +58,7 @@ void validate_evidence(const Evidence& item) {
   ],
   "引数": {
     "prior": "事前の信念。(0,1) の開区間",
-    "evidence": "対象仮説の証拠の列",
+    "evidence": "対象仮説（#418）の証拠の列",
     "config": "信念更新の設定"
   },
   "戻り値": { "confidence": "更新後の信念" },
@@ -113,9 +113,9 @@ void EvidenceLedger::add(Evidence evidence) {
 
 /*
 {
-  "責務": { "EvidenceLedger::for_hypothesis": "1仮説の証拠を追加された順に返す" },
-  "引数": { "hypothesis_id": "対象の仮説の識別子" },
-  "戻り値": { "evidence": "その仮説の証拠の列（コピー）" }
+  "責務": { "EvidenceLedger::for_hypothesis": "1仮説（#418）の証拠を追加された順に返す" },
+  "引数": { "hypothesis_id": "対象の仮説（#418）の識別子" },
+  "戻り値": { "evidence": "その仮説（#418）の証拠の列（コピー）" }
 }
 */
 std::vector<Evidence> EvidenceLedger::for_hypothesis(std::uint32_t hypothesis_id) const {
@@ -130,8 +130,8 @@ std::vector<Evidence> EvidenceLedger::for_hypothesis(std::uint32_t hypothesis_id
 
 /*
 {
-  "責務": { "EvidenceLedger::counterexamples": "1仮説の反証の数を返す" },
-  "引数": { "hypothesis_id": "対象の仮説の識別子" },
+  "責務": { "EvidenceLedger::counterexamples": "1仮説（#418）の反証の数を返す" },
+  "引数": { "hypothesis_id": "対象の仮説（#418）の識別子" },
   "戻り値": { "count": "Refute の証拠の数" }
 }
 */

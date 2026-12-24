@@ -29,9 +29,9 @@ void expect(bool condition, const char* message) {
 
 /*
 {
-  "責務": { "make_hypothesis": "必須項目を満たす仮説の雛形を作る" },
+  "責務": { "make_hypothesis": "必須項目を満たす仮説（#418）の雛形を作る" },
   "引数": { "claim": "主張", "scope": "適用範囲" },
-  "戻り値": { "hypothesis": "予測1つ・反証条件1つを持つ仮説" }
+  "戻り値": { "hypothesis": "予測1つ・反証条件1つを持つ仮説（#418）" }
 }
 */
 Hypothesis make_hypothesis(const std::string& claim, const std::string& scope) {
@@ -50,15 +50,15 @@ Hypothesis make_hypothesis(const std::string& claim, const std::string& scope) {
 }
 */
 void test_validation() {
-    expect(validate(make_hypothesis("角が優勢の原因", "中盤")) == ValidationError::None, "正しい仮説が通らない");
+    expect(validate(make_hypothesis("角が優勢の原因", "中盤")) == ValidationError::None, "正しい仮説（#418）が通らない");
 
     Hypothesis no_prediction = make_hypothesis("a", "b");
     no_prediction.predictions.clear();
-    expect(validate(no_prediction) == ValidationError::NoPrediction, "予測の無い仮説が通ってしまう");
+    expect(validate(no_prediction) == ValidationError::NoPrediction, "予測の無い仮説（#418）が通ってしまう");
 
     Hypothesis no_falsifier = make_hypothesis("a", "b");
     no_falsifier.falsifiers.clear();
-    expect(validate(no_falsifier) == ValidationError::NoFalsifier, "反証条件の無い仮説が通ってしまう");
+    expect(validate(no_falsifier) == ValidationError::NoFalsifier, "反証条件の無い仮説（#418）が通ってしまう");
 
     Hypothesis empty_claim = make_hypothesis("", "b");
     expect(validate(empty_claim) == ValidationError::EmptyClaim, "主張が空でも通ってしまう");
@@ -84,7 +84,7 @@ void test_set_capacity_and_dedupe() {
 
     HypothesisSet set(2);
     const AddOutcome first = set.add(make_hypothesis("A", "中盤"));
-    expect(first.result == AddResult::Added && first.id != 0, "最初の仮説が追加されない");
+    expect(first.result == AddResult::Added && first.id != 0, "最初の仮説（#418）が追加されない");
     expect(set.add(make_hypothesis("A", "中盤")).result == AddResult::DuplicateActive, "生存中の重複が拒否されない");
 
     const AddOutcome second = set.add(make_hypothesis("B", "中盤"));
@@ -96,7 +96,7 @@ void test_set_capacity_and_dedupe() {
     expect(set.add(make_hypothesis("A", "中盤")).result == AddResult::RefusedFalsified,
            "反証済みの主張の再提案が拒否されない（HypothesisAmnesia）");
     expect(set.find(first.id) != nullptr && set.find(first.id)->status == HypothesisStatus::Falsified,
-           "反証された仮説が系譜として残らない");
+           "反証された仮説（#418）が系譜として残らない");
 }
 
 /*
@@ -128,7 +128,7 @@ void test_revision_lineage() {
 
 /*
 {
-  "責務": { "test_falsification_budget": "最有力仮説へ反証予算を多く配分し、合計を保つことを確かめる" }
+  "責務": { "test_falsification_budget": "最有力仮説（#418）へ反証予算を多く配分し、合計を保つことを確かめる" }
 }
 */
 void test_falsification_budget() {
@@ -140,14 +140,14 @@ void test_falsification_budget() {
            "信念の設定に失敗する");
 
     const std::vector<FalsificationQuota> quotas = allocate_falsification_budget(set, 10, FalsificationConfig{});
-    expect(quotas.size() == 3, "割り当ての件数が生存仮説数と一致しない");
+    expect(quotas.size() == 3, "割り当ての件数が生存仮説（#418）数と一致しない");
     std::size_t sum = 0;
     for (const FalsificationQuota& q : quotas) {
         sum += q.tests;
     }
     expect(sum == 10, "反証予算の合計が total_tests と一致しない");
     expect(quotas[1].tests > quotas[0].tests && quotas[1].tests > quotas[2].tests,
-           "最有力仮説へ予算が優先配分されない");
+           "最有力仮説（#418）へ予算が優先配分されない");
 
     const std::vector<FalsificationQuota> again = allocate_falsification_budget(set, 10, FalsificationConfig{});
     for (std::size_t i = 0; i < quotas.size(); ++i) {
@@ -168,14 +168,14 @@ void test_falsification_budget() {
 
 /*
 {
-  "責務": { "test_hypothesis_debt": "未検査の予測を持つ生存仮説の数を数えることを確かめる" }
+  "責務": { "test_hypothesis_debt": "未検査の予測を持つ生存仮説（#418）の数を数えることを確かめる" }
 }
 */
 void test_hypothesis_debt() {
     HypothesisSet set(4);
     const AddOutcome a = set.add(make_hypothesis("A", "中盤"));
     expect(set.add(make_hypothesis("B", "中盤")).result == AddResult::Added, "B が追加されない");
-    expect(hypothesis_debt(set) == 2, "未検査の仮説数が数えられない");
+    expect(hypothesis_debt(set) == 2, "未検査の仮説（#418）数が数えられない");
     expect(set.mark_prediction_tested(a.id, "p1"), "予測の検査記録に失敗する");
     expect(hypothesis_debt(set) == 1, "検査済みの予測が負債に残る");
 }
@@ -230,7 +230,7 @@ void test_confidence_and_correlation() {
 
 /*
 {
-  "責務": { "test_evidence_ledger": "反例を消さずに仮説ごとに保持することを確かめる" }
+  "責務": { "test_evidence_ledger": "反例を消さずに仮説（#418）ごとに保持することを確かめる" }
 }
 */
 void test_evidence_ledger() {
@@ -247,9 +247,9 @@ void test_evidence_ledger() {
     refute.reason = "交換後も攻めが残った";
     ledger.add(refute);
 
-    expect(ledger.for_hypothesis(7).size() == 2, "仮説ごとの証拠が保持されない");
+    expect(ledger.for_hypothesis(7).size() == 2, "仮説（#418）ごとの証拠が保持されない");
     expect(ledger.counterexamples(7) == 1, "反例の数が数えられない");
-    expect(ledger.for_hypothesis(8).empty(), "別の仮説の証拠が混ざる");
+    expect(ledger.for_hypothesis(8).empty(), "別の仮説（#418）の証拠が混ざる");
 }
 
 /*

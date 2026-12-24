@@ -526,7 +526,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
-  # { 責務: [kadoka_melancholy_hypothesis_test: 仮説スキーマ・容量・改訂系譜・反証予算・信念の相関減衰・決定合成を検証する], 依存: [kadoka_shogi_melancholy_hypothesis] }
+  # { 責務: [kadoka_melancholy_hypothesis_test: 仮説（#418）スキーマ・容量・改訂系譜・反証予算・信念の相関減衰・決定合成を検証する], 依存: [kadoka_shogi_melancholy_hypothesis] }
   add_executable(kadoka_melancholy_hypothesis_test tests/melancholy_hypothesis_test.cpp)
   target_link_libraries(kadoka_melancholy_hypothesis_test PRIVATE kadoka_shogi_melancholy_hypothesis)
   add_test(NAME kadoka_melancholy_hypothesis_test COMMAND kadoka_melancholy_hypothesis_test)

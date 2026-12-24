@@ -22,7 +22,7 @@ bool probability_ok(double value) {
 
 /*
 {
-  "責務": { "same_proposition": "2つの仮説が同じ命題（種類・主張・範囲の完全一致）かを判定する" },
+  "責務": { "same_proposition": "2つの仮説（#418）が同じ命題（種類・主張・範囲の完全一致）かを判定する" },
   "引数": { "lhs": "比較する一方", "rhs": "比較するもう一方" },
   "戻り値": { "same": "種類・主張・範囲がすべて一致すれば true" }
 }
@@ -35,8 +35,8 @@ bool same_proposition(const Hypothesis& lhs, const Hypothesis& rhs) {
 
 /*
 {
-  "責務": { "validate": "仮説が予測・反証条件・主張などの必須項目を満たすかを検査する" },
-  "引数": { "h": "検査する仮説" },
+  "責務": { "validate": "仮説（#418）が予測・反証条件・主張などの必須項目を満たすかを検査する" },
+  "引数": { "h": "検査する仮説（#418）" },
   "戻り値": { "error": "最初に見つかった不備。不備が無ければ None" }
 }
 */
@@ -77,8 +77,8 @@ bool is_live(HypothesisStatus status) {
 
 /*
 {
-  "責務": { "HypothesisSet::HypothesisSet": "容量を検査して空の仮説集合を作る" },
-  "引数": { "capacity": "生存仮説の上限 K" },
+  "責務": { "HypothesisSet::HypothesisSet": "容量を検査して空の仮説（#418）集合を作る" },
+  "引数": { "capacity": "生存仮説（#418）の上限 K" },
   "エラー": { "std::invalid_argument": "capacity が 0 または kMaxCapacity を超える" }
 }
 */
@@ -90,16 +90,16 @@ HypothesisSet::HypothesisSet(std::size_t capacity) : capacity_(capacity) {
 
 /*
 {
-  "責務": { "HypothesisSet::add": "仮説を検査して集合へ追加し、採番した識別子を返す" },
+  "責務": { "HypothesisSet::add": "仮説（#418）を検査して集合へ追加し、採番した識別子を返す" },
   "処理": [
     "validate で必須項目を検査する",
     "状態が生存状態でなければ Invalid",
     "同じ命題で反証済みがあれば RefusedFalsified",
-    "同じ命題で生存仮説があれば DuplicateActive",
-    "生存仮説数が容量に達していれば BudgetFull",
+    "同じ命題で生存仮説（#418）があれば DuplicateActive",
+    "生存仮説（#418）数が容量に達していれば BudgetFull",
     "通ったら識別子を採番して追加する"
   ],
-  "引数": { "h": "追加する仮説。id・parent は呼び出し側の値を無視する" },
+  "引数": { "h": "追加する仮説（#418）。id・parent は呼び出し側の値を無視する" },
   "戻り値": { "outcome": "結果と識別子" },
   "副作用": ["集合の内容と採番カウンタを変える"]
 }
@@ -131,7 +131,7 @@ AddOutcome HypothesisSet::add(Hypothesis h) {
 
 /*
 {
-  "責務": { "HypothesisSet::revise": "反証された、または生存する仮説の条件を狭めた後継仮説を追加する（H から H' へ）" },
+  "責務": { "HypothesisSet::revise": "反証された、または生存する仮説（#418）の条件を狭めた後継仮説を追加する（H から H' へ）" },
   "処理": [
     "親が存在し、Revised でないことを確かめる",
     "narrowed を validate で検査する",
@@ -176,8 +176,8 @@ AddOutcome HypothesisSet::revise(std::uint32_t parent_id, Hypothesis narrowed) {
 /*
 {
   "責務": { "HypothesisSet::mark_prediction_tested": "予測を検査済みにする" },
-  "引数": { "id": "仮説の識別子", "prediction_id": "予測の識別子" },
-  "戻り値": { "ok": "仮説と予測が見つかれば true" },
+  "引数": { "id": "仮説（#418）の識別子", "prediction_id": "予測の識別子" },
+  "戻り値": { "ok": "仮説（#418）と予測が見つかれば true" },
   "副作用": ["予測の tested を true にする"]
 }
 */
@@ -199,11 +199,11 @@ bool HypothesisSet::mark_prediction_tested(std::uint32_t id, const std::string& 
 
 /*
 {
-  "責務": { "HypothesisSet::mark_falsified": "予測が外れた反例として仮説を反証済みにする。仮説は削除しない" },
-  "処理": ["予測を tested かつ failed にし、仮説の状態を Falsified にする"],
-  "引数": { "id": "仮説の識別子", "prediction_id": "反例になった予測の識別子" },
-  "戻り値": { "ok": "仮説と予測が見つかり、未反証だった時に true" },
-  "副作用": ["予測と仮説の状態を変える"]
+  "責務": { "HypothesisSet::mark_falsified": "予測が外れた反例として仮説（#418）を反証済みにする。仮説は削除しない" },
+  "処理": ["予測を tested かつ failed にし、仮説（#418）の状態を Falsified にする"],
+  "引数": { "id": "仮説（#418）の識別子", "prediction_id": "反例になった予測の識別子" },
+  "戻り値": { "ok": "仮説（#418）と予測が見つかり、未反証だった時に true" },
+  "副作用": ["予測と仮説（#418）の状態を変える"]
 }
 */
 bool HypothesisSet::mark_falsified(std::uint32_t id, const std::string& prediction_id) {
@@ -230,9 +230,9 @@ bool HypothesisSet::mark_falsified(std::uint32_t id, const std::string& predicti
 /*
 {
   "責務": { "HypothesisSet::set_status": "生存状態の間で状態を変える" },
-  "引数": { "id": "仮説の識別子", "status": "新しい状態（Falsified と Revised は不可）" },
+  "引数": { "id": "仮説（#418）の識別子", "status": "新しい状態（Falsified と Revised は不可）" },
   "戻り値": { "ok": "変更できた時に true" },
-  "副作用": ["仮説の状態を変える"]
+  "副作用": ["仮説（#418）の状態を変える"]
 }
 */
 bool HypothesisSet::set_status(std::uint32_t id, HypothesisStatus status) {
@@ -253,11 +253,11 @@ bool HypothesisSet::set_status(std::uint32_t id, HypothesisStatus status) {
 
 /*
 {
-  "責務": { "HypothesisSet::set_confidence": "仮説の現在の信念を更新する" },
-  "引数": { "id": "仮説の識別子", "confidence": "(0,1) の開区間の新しい信念" },
-  "戻り値": { "ok": "仮説が見つかった時に true" },
+  "責務": { "HypothesisSet::set_confidence": "仮説（#418）の現在の信念を更新する" },
+  "引数": { "id": "仮説（#418）の識別子", "confidence": "(0,1) の開区間の新しい信念" },
+  "戻り値": { "ok": "仮説（#418）が見つかった時に true" },
   "エラー": { "std::invalid_argument": "confidence が (0,1) の開区間に無い" },
-  "副作用": ["仮説の confidence を変える"]
+  "副作用": ["仮説（#418）の confidence を変える"]
 }
 */
 bool HypothesisSet::set_confidence(std::uint32_t id, double confidence) {
@@ -275,9 +275,9 @@ bool HypothesisSet::set_confidence(std::uint32_t id, double confidence) {
 
 /*
 {
-  "責務": { "HypothesisSet::find": "識別子で仮説を探す" },
-  "引数": { "id": "探す仮説の識別子" },
-  "戻り値": { "hypothesis": "見つかった仮説へのポインタ。無ければ nullptr" }
+  "責務": { "HypothesisSet::find": "識別子で仮説（#418）を探す" },
+  "引数": { "id": "探す仮説（#418）の識別子" },
+  "戻り値": { "hypothesis": "見つかった仮説（#418）へのポインタ。無ければ nullptr" }
 }
 */
 const Hypothesis* HypothesisSet::find(std::uint32_t id) const {
@@ -291,8 +291,8 @@ const Hypothesis* HypothesisSet::find(std::uint32_t id) const {
 
 /*
 {
-  "責務": { "HypothesisSet::entries": "追加された順の全仮説を読み取り専用で返す" },
-  "戻り値": { "entries": "仮説の列への参照" }
+  "責務": { "HypothesisSet::entries": "追加された順の全仮説（#418）を読み取り専用で返す" },
+  "戻り値": { "entries": "仮説（#418）の列への参照" }
 }
 */
 const std::vector<Hypothesis>& HypothesisSet::entries() const {
@@ -301,8 +301,8 @@ const std::vector<Hypothesis>& HypothesisSet::entries() const {
 
 /*
 {
-  "責務": { "HypothesisSet::live_count": "容量に数えられる生存仮説の数を返す" },
-  "戻り値": { "count": "is_live が true の仮説の数" }
+  "責務": { "HypothesisSet::live_count": "容量に数えられる生存仮説（#418）の数を返す" },
+  "戻り値": { "count": "is_live が true の仮説（#418）の数" }
 }
 */
 std::size_t HypothesisSet::live_count() const {
@@ -312,7 +312,7 @@ std::size_t HypothesisSet::live_count() const {
 
 /*
 {
-  "責務": { "HypothesisSet::capacity": "生存仮説の上限 K を返す" },
+  "責務": { "HypothesisSet::capacity": "生存仮説（#418）の上限 K を返す" },
   "戻り値": { "capacity": "容量" }
 }
 */
@@ -322,18 +322,18 @@ std::size_t HypothesisSet::capacity() const {
 
 /*
 {
-  "責務": { "allocate_falsification_budget": "総検査数を生存仮説へ配分し、最有力仮説に重みを多く与える" },
+  "責務": { "allocate_falsification_budget": "総検査数を生存仮説（#418）へ配分し、最有力仮説に重みを多く与える" },
   "処理": [
-    "生存仮説の中で信念が最大のものを最有力とする。同点は先に追加された方",
+    "生存仮説（#418）の中で信念が最大のものを最有力とする。同点は先に追加された方",
     "重みは最有力だけ leader_weight、他は1",
-    "最大剰余法で整数の検査数に割り当てる。同じ剰余は先の仮説を優先する"
+    "最大剰余法で整数の検査数に割り当てる。同じ剰余は先の仮説（#418）を優先する"
   ],
   "引数": {
-    "set": "仮説集合",
+    "set": "仮説（#418）集合",
     "total_tests": "配分する検査数の総数",
     "config": "配分の設定"
   },
-  "戻り値": { "quotas": "生存仮説の順の割り当て。合計は生存仮説があれば total_tests に一致する" },
+  "戻り値": { "quotas": "生存仮説（#418）の順の割り当て。合計は生存仮説があれば total_tests に一致する" },
   "エラー": { "std::invalid_argument": "leader_weight が 1 未満" }
 }
 */
@@ -388,9 +388,9 @@ std::vector<FalsificationQuota> allocate_falsification_budget(const HypothesisSe
 
 /*
 {
-  "責務": { "hypothesis_debt": "検査されていない予測を持つ生存仮説の数を返す" },
-  "引数": { "set": "仮説集合" },
-  "戻り値": { "debt": "is_live が true で、未検査の予測が1つ以上ある仮説の数" }
+  "責務": { "hypothesis_debt": "検査されていない予測を持つ生存仮説（#418）の数を返す" },
+  "引数": { "set": "仮説（#418）集合" },
+  "戻り値": { "debt": "is_live が true で、未検査の予測が1つ以上ある仮説（#418）の数" }
 }
 */
 std::size_t hypothesis_debt(const HypothesisSet& set) {

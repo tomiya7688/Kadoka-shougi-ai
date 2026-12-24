@@ -17,10 +17,10 @@ namespace kadoka::melancholy {
 
 /*
 {
-  "責務": { "EvidenceDirection": "証拠が仮説を支持するか反証するかを表す" },
+  "責務": { "EvidenceDirection": "証拠が仮説（#418）を支持するか反証するかを表す" },
   "値": {
-    "Support": "仮説の予測が観測された、または支持する証拠",
-    "Refute": "仮説の予測が外れた、または反証する証拠（反例）"
+    "Support": "仮説（#418）の予測が観測された、または支持する証拠",
+    "Refute": "仮説（#418）の予測が外れた、または反証する証拠（反例）"
   }
 }
 */
@@ -33,11 +33,11 @@ enum class EvidenceDirection : std::uint8_t {
 {
   "責務": { "Evidence": "1つの証拠（対象・向き・強さ・独立性グループ・出所）を保持する" },
   "フィールド": {
-    "hypothesis_id": "証拠の対象となる仮説の識別子",
+    "hypothesis_id": "証拠の対象となる仮説（#418）の識別子",
     "direction": "支持か反証か",
     "strength": "証拠の強さ。[0,1]",
     "independence_group": "根拠の独立性グループ名。同じPV・同じ探索由来の証拠には同じ名前を付ける",
-    "source": "出所の説明（探索 PV・相手の実着手・反実仮想など）",
+    "source": "出所の説明（探索 PV・相手の実着手・反実仮想（#418）など）",
     "depth": "探索の深さ。証拠を作らない場合は0",
     "prediction_id": "反例になった予測の識別子。支持の証拠なら空",
     "reason": "反証の理由の説明。Negative evidence を残すため空にしない場合が望ましい"
@@ -85,7 +85,7 @@ struct LedgerConfig {
   ],
   "引数": {
     "prior": "事前の信念。(0,1) の開区間",
-    "evidence": "対象仮説の証拠の列",
+    "evidence": "対象仮説（#418）の証拠の列",
     "config": "信念更新の設定"
   },
   "戻り値": { "confidence": "更新後の信念" },
@@ -98,8 +98,8 @@ double update_confidence(double prior, std::span<const Evidence> evidence, const
 
 /*
 {
-  "責務": { "EvidenceLedger": "仮説ごとの証拠と反例（Negative evidence）を追加された順に保持する" },
-  "補足": ["棄却された仮説の証拠も消さない。系譜と再提案の防止に使う"]
+  "責務": { "EvidenceLedger": "仮説（#418）ごとの証拠と反例（Negative evidence）を追加された順に保持する" },
+  "補足": ["棄却された仮説（#418）の証拠も消さない。系譜と再提案の防止に使う"]
 }
 */
 class EvidenceLedger {
@@ -116,17 +116,17 @@ class EvidenceLedger {
 
     /*
     {
-      "責務": { "for_hypothesis": "1仮説の証拠を追加された順に返す" },
-      "引数": { "hypothesis_id": "対象の仮説の識別子" },
-      "戻り値": { "evidence": "その仮説の証拠の列（コピー）" }
+      "責務": { "for_hypothesis": "1仮説（#418）の証拠を追加された順に返す" },
+      "引数": { "hypothesis_id": "対象の仮説（#418）の識別子" },
+      "戻り値": { "evidence": "その仮説（#418）の証拠の列（コピー）" }
     }
     */
     std::vector<Evidence> for_hypothesis(std::uint32_t hypothesis_id) const;
 
     /*
     {
-      "責務": { "counterexamples": "1仮説の反証（Refute）の数を返す" },
-      "引数": { "hypothesis_id": "対象の仮説の識別子" },
+      "責務": { "counterexamples": "1仮説（#418）の反証（Refute）の数を返す" },
+      "引数": { "hypothesis_id": "対象の仮説（#418）の識別子" },
       "戻り値": { "count": "Refute の証拠の数" }
     }
     */
