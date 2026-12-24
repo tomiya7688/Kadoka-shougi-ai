@@ -80,10 +80,10 @@ M2CTS は、共通の PUCT 探索の各 leaf で「どの専門家に評価さ�
 | 共通初期モデルからの分岐と独立初期化の比較、共有 trunk との同メモリ比較               | 未実装 | 学習対象のモデルが無い（#435）                                                                                                           |
 | 専門家別の自己生成データ・他者データ比率、改善 policy の専門家別帰属、固定一般能力セット      | 部分  | 比率と一般能力セットの比率を `DatasetRecipe` で保持・配分する。改善 policy の帰属と実データは未実装（#435）                                                        |
 | 負荷偏り・専門家崩壊・同質化の監視                                     | 達成  | `diagnose_usage`。負荷正則化と多様性制約の比較は未実装（#435）                                                                                   |
-| 同予算ablation（固定ノード数・固定実時間・先後交換）                        | 部分  | 比較軸と先後交換の対局、勝率の Wilson 下限による統計比較（`decide_promotion`）、予測校正の ECE（`expected_calibration_error`）は達成。専門領域別勝率と同総パラメータ比較は未実装（#435） |
+| 同予算ablation（固定ノード数・固定実時間・先後交換）                        | 部分  | 比較軸と先後交換の対局、勝率の Wilson 下限による統計比較（`decide_promotion`）、予測校正の ECE（`expected_calibration_error`）、専門領域別の対局集計（`tally_by_domain`）は達成。同総パラメータ比較と実対局の実行は未実装（#435） |
 | router regret・専門家利用分布・推論遅延・メモリ・探索ノード数の記録              | 達成  | `M2ctsOutcome` と `router_regret`                                                                                            |
 | 旧 router × 新 expert の交差評価、校正ずれの検出、一体ずつ更新と同時更新の比較      | 未実装 | 複数世代の専門家が必要（#435）                                                                                                           |
-| Champion 昇格・rollback、checkpoint 組の原子的な昇格（bundle 単位）   | 部分  | `ChampionSlot` が bundle と Router 版の組を検査してから差し替え、1段階の rollback を行う。対局結果から昇格へ流す runner は未実装（#435）                             |
+| Champion 昇格・rollback、checkpoint 組の原子的な昇格（bundle 単位）   | 部分  | `ChampionSlot` が bundle と Router 版の組を検査してから差し替え、1段階の rollback を行う。対局結果から昇格へ流す処理は `promote_from_match` で達成し、対局の実行と学習の runner は未実装（#435）                             |
 | USI / AI Package 統合                                   | 未実装 | `Engine` 境界と Registry 登録までが達成。USI と AI Package への統合は未実装（#435）                                                               |
 | 既存の Engine / SearchRequest / ParticipantRegistry への接続 | 達成  | 履歴つき探索と登録を実装                                                                                                                |
 

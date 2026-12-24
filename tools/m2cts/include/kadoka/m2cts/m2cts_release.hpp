@@ -2,6 +2,7 @@
 
 #include "kadoka/m2cts/m2cts.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -270,5 +271,85 @@ class ChampionSlot {
 */
 [[nodiscard]] double expected_calibration_error(std::span<const double> probabilities, std::span<const bool> outcomes,
                                                 std::size_t bins = 10);
+
+/*
+{
+  "責務": { "PhaseDomain": "専門領域（序盤・中盤・終盤）を表す。局面の分類は呼び出し側が決める（#435）" },
+  "フィールド": {
+    "Opening": "序盤の専門領域（長女の初期カリキュラム）",
+    "Middlegame": "中盤の専門領域（次女の初期カリキュラム）",
+    "Endgame": "終盤の専門領域（三女の初期カリキュラム）"
+  },
+  "補足": ["専門領域は手数で固定しない。局面ごとに呼び出し側が割り当てる"]
+}
+*/
+enum class PhaseDomain : std::uint8_t { Opening, Middlegame, Endgame };
+
+/*
+{
+  "責務": { "MatchOutcome": "候補側から見た1局の結果を表す" },
+  "フィールド": {
+    "Win": "候補の勝ち",
+    "Draw": "引き分け（得点は 0.5）",
+    "Loss": "候補の負け"
+  }
+}
+*/
+enum class MatchOutcome : std::uint8_t { Win, Draw, Loss };
+
+/*
+{
+  "責務": { "DomainGame": "1局の専門領域と候補側から見た結果の組を保持する" },
+  "フィールド": {
+    "domain": "局面の専門領域。対局中の注目局面で決める",
+    "outcome": "候補側から見た結果"
+  }
+}
+*/
+struct DomainGame {
+    PhaseDomain domain{PhaseDomain::Opening};
+    MatchOutcome outcome{MatchOutcome::Draw};
+};
+
+/*
+{
+  "責務": { "DomainTallies": "専門領域ごとの対局結果を、PhaseDomain の値を添字として保持する" },
+  "補足": ["添字は static_cast<std::size_t>(PhaseDomain) で得る。3要素の固定長"]
+}
+*/
+using DomainTallies = std::array<MatchTally, 3>;
+
+/*
+{
+  "責務": { "tally_by_domain": "1局ごとの結果を専門領域別の MatchTally に集計する（専門領域別勝率の材料、#435）" },
+  "処理": ["各局の専門領域の添字の MatchTally に、結果を勝ち・引き分け・負けとして1件加える", "入力の順序に依存しない"],
+  "引数": { "games": "専門領域と結果を並べた対局列。空でもよい" },
+  "戻り値": { "tallies": "専門領域ごとの集計。対局が無い領域は全て 0" },
+  "エラー": { "std::invalid_argument": "専門領域または結果の値が定義外" }
+}
+*/
+[[nodiscard]] DomainTallies tally_by_domain(std::span<const DomainGame> games);
+
+/*
+{
+  "責務": { "promote_from_match": "対局結果の判定が Promoted の時だけ、候補の組を Champion 組へ昇格する（対局結果から昇格へ流す処理、#435）" },
+  "処理": [
+    "decide_promotion で候補の対局結果を判定する",
+    "判定が Promoted の時だけ ChampionSlot::promote で候補を現行にする",
+    "判定が保留・不採用の時は候補を使わず、Champion 組を変えない"
+  ],
+  "引数": {
+    "slot": "昇格先の Champion 組",
+    "candidate": "候補の checkpoint 組",
+    "tally": "候補と基準の対局結果",
+    "options": "昇格判定の閾値"
+  },
+  "戻り値": { "decision": "判定結果。昇格した時は promote が true" },
+  "エラー": { "std::invalid_argument": "判定の閾値が不正、候補の組が不完全、または候補の版が現行と同じ（判定が Promoted の時のみ）" },
+  "副作用": ["昇格した時だけ slot の現行と前段を変える。例外時は slot を変えない"]
+}
+*/
+[[nodiscard]] PromotionDecision promote_from_match(ChampionSlot& slot, ChampionSet candidate, const MatchTally& tally,
+                                                   const PromotionOptions& options = {});
 
 } // namespace kadoka::shogi::m2cts

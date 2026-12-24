@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <numeric>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kadoka::shogi::m2cts {
@@ -208,6 +210,68 @@ double expected_calibration_error(std::span<const double> probabilities, std::sp
         ece += (n / total) * std::abs(sum_outcome[b] / n - sum_probability[b] / n);
     }
     return std::clamp(ece, 0.0, 1.0);
+}
+
+/*
+{
+  "責務": { "tally_by_domain": "1局ごとの結果を専門領域別の MatchTally に集計する（専門領域別勝率の材料、#435）" },
+  "処理": ["各局の専門領域の添字の MatchTally に、結果を勝ち・引き分け・負けとして1件加える", "入力の順序に依存しない"],
+  "引数": { "games": "専門領域と結果を並べた対局列。空でもよい" },
+  "戻り値": { "tallies": "専門領域ごとの集計。対局が無い領域は全て 0" },
+  "エラー": { "std::invalid_argument": "専門領域または結果の値が定義外" }
+}
+*/
+DomainTallies tally_by_domain(std::span<const DomainGame> games) {
+    DomainTallies tallies{};
+    for (const auto& game : games) {
+        const auto index = static_cast<std::size_t>(game.domain);
+        if (index >= tallies.size()) {
+            throw std::invalid_argument("専門領域の値が定義外");
+        }
+        MatchTally& tally = tallies[index];
+        switch (game.outcome) {
+        case MatchOutcome::Win:
+            ++tally.wins;
+            break;
+        case MatchOutcome::Draw:
+            ++tally.draws;
+            break;
+        case MatchOutcome::Loss:
+            ++tally.losses;
+            break;
+        default:
+            throw std::invalid_argument("対局結果の値が定義外");
+        }
+    }
+    return tallies;
+}
+
+/*
+{
+  "責務": { "promote_from_match": "対局結果の判定が Promoted の時だけ、候補の組を Champion 組へ昇格する（対局結果から昇格へ流す処理、#435）" },
+  "処理": [
+    "decide_promotion で候補の対局結果を判定する",
+    "判定が Promoted の時だけ ChampionSlot::promote で候補を現行にする",
+    "判定が保留・不採用の時は候補を使わず、Champion 組を変えない"
+  ],
+  "引数": {
+    "slot": "昇格先の Champion 組",
+    "candidate": "候補の checkpoint 組",
+    "tally": "候補と基準の対局結果",
+    "options": "昇格判定の閾値"
+  },
+  "戻り値": { "decision": "判定結果。昇格した時は promote が true" },
+  "エラー": { "std::invalid_argument": "判定の閾値が不正、候補の組が不完全、または候補の版が現行と同じ（判定が Promoted の時のみ）" },
+  "副作用": ["昇格した時だけ slot の現行と前段を変える。例外時は slot を変えない"]
+}
+*/
+PromotionDecision promote_from_match(ChampionSlot& slot, ChampionSet candidate, const MatchTally& tally,
+                                     const PromotionOptions& options) {
+    const PromotionDecision decision = decide_promotion(tally, options);
+    if (decision.promote) {
+        slot.promote(std::move(candidate), decision);
+    }
+    return decision;
 }
 
 } // namespace kadoka::shogi::m2cts

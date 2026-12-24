@@ -187,6 +187,81 @@ void test_expected_calibration_error() {
     });
 }
 
+// {
+//   責務: [test_tally_by_domain: 専門領域別の対局集計と定義外の値の拒否を確かめる]
+// }
+void test_tally_by_domain() {
+    const std::array<DomainGame, 5> games{
+        DomainGame{PhaseDomain::Opening, MatchOutcome::Win},     DomainGame{PhaseDomain::Opening, MatchOutcome::Draw},
+        DomainGame{PhaseDomain::Middlegame, MatchOutcome::Loss}, DomainGame{PhaseDomain::Endgame, MatchOutcome::Win},
+        DomainGame{PhaseDomain::Endgame, MatchOutcome::Win},
+    };
+    const DomainTallies tallies = tally_by_domain(games);
+    assert(tallies[0].wins == 1 && tallies[0].draws == 1 && tallies[0].losses == 0);
+    assert(tallies[1].wins == 0 && tallies[1].draws == 0 && tallies[1].losses == 1);
+    assert(tallies[2].wins == 2 && tallies[2].draws == 0 && tallies[2].losses == 0);
+
+    // 対局が無い領域は全て 0。空の入力も受け付ける
+    const DomainTallies empty = tally_by_domain(std::span<const DomainGame>{});
+    for (const auto& tally : empty) {
+        assert(tally.wins == 0 && tally.draws == 0 && tally.losses == 0);
+    }
+
+    // 定義外の専門領域・結果は拒否する
+    expect_throws([] {
+        const std::array<DomainGame, 1> bad{DomainGame{static_cast<PhaseDomain>(7), MatchOutcome::Win}};
+        (void)tally_by_domain(bad);
+    });
+    expect_throws([] {
+        const std::array<DomainGame, 1> bad{DomainGame{PhaseDomain::Opening, static_cast<MatchOutcome>(9)}};
+        (void)tally_by_domain(bad);
+    });
+}
+
+// {
+//   責務: [test_promote_from_match: 対局結果から Champion 組への昇格を確かめる]
+// }
+void test_promote_from_match() {
+    ChampionSlot slot(make_set("bundle-v1", "router-v1"));
+
+    // 対局数が足りなければ保留し、候補を使わず現行を変えない
+    const PromotionDecision pending = promote_from_match(slot, make_set("bundle-v2", "router-v2"), MatchTally{1, 0, 0});
+    assert(!pending.promote && pending.reason == PromotionReason::TooFewGames);
+    assert(slot.current().bundle.version == "bundle-v1" && !slot.previous().has_value());
+
+    // 統計的に上回らなければ昇格しない（得点率 0.525、400 局）
+    const PromotionDecision not_significant =
+        promote_from_match(slot, make_set("bundle-v2", "router-v2"), MatchTally{210, 0, 190});
+    assert(!not_significant.promote && not_significant.reason == PromotionReason::NotSignificant);
+    assert(slot.current().bundle.version == "bundle-v1");
+
+    // 不正な閾値は例外になり、状態を変えない
+    PromotionOptions bad;
+    bad.z = 0.0;
+    expect_throws([&slot, &bad] {
+        (void)promote_from_match(slot, make_set("bundle-v2", "router-v2"), MatchTally{300, 0, 100}, bad);
+    });
+    assert(slot.current().bundle.version == "bundle-v1");
+
+    // 不完全な候補で Promoted になった時は拒否し、状態を変えない
+    ChampionSet incomplete = make_set("bundle-v2", "router-v2");
+    incomplete.bundle.experts[0].reset();
+    expect_throws([&slot, &incomplete] { (void)promote_from_match(slot, incomplete, MatchTally{300, 0, 100}); });
+    assert(slot.current().bundle.version == "bundle-v1" && !slot.previous().has_value());
+
+    // 統計的に上回れば昇格し、1段階前の組を保持する
+    const PromotionDecision promoted =
+        promote_from_match(slot, make_set("bundle-v2", "router-v2"), MatchTally{300, 0, 100});
+    assert(promoted.promote && promoted.reason == PromotionReason::Promoted);
+    assert(slot.current().bundle.version == "bundle-v2" && slot.current().router_version == "router-v2");
+    assert(slot.previous().has_value() && slot.previous()->bundle.version == "bundle-v1");
+
+    // 版が現行と同じ候補は、判定が Promoted でも拒否する
+    expect_throws(
+        [&slot] { (void)promote_from_match(slot, make_set("bundle-v2", "router-v9"), MatchTally{300, 0, 100}); });
+    assert(slot.current().router_version == "router-v2");
+}
+
 } // namespace
 
 int main() {
@@ -195,5 +270,7 @@ int main() {
     test_promotion_decision();
     test_champion_slot();
     test_expected_calibration_error();
+    test_tally_by_domain();
+    test_promote_from_match();
     return 0;
 }
