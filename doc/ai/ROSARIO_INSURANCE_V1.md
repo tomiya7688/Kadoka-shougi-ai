@@ -1,8 +1,8 @@
 # 十字架のロザリオ（#388）保険評価 v1
 
 - 目的: 候補手の後の事故と、事故後の復旧経路から「保険」の補償・保険料・補償外の尾部を求め、保険つきの評価で候補を選ぶ純粋な計算部品を定義します。
-- 状態: v1 仕様（純粋部分を実装済み。探索・Core・対局評価への接続は未実装）
-- 最終確認日: 2026-12-23
+- 状態: v1 仕様（純粋部分と参照実装6件を実装済み。探索・Core・対局評価への接続は未実装）
+- 最終確認日: 2026-12-24
 - 関連: [十字架のロザリオの Issue #388 の対応状況](../ai_catalog/ISSUES_428-357.md)、[逃げ恥 Courage ablation v1](FEAR_LAB_V1.md)、[Risk Search 戦略](../training/RISK_SEARCH_STRATEGY_V1.md)
 
 ## 要約
@@ -20,10 +20,10 @@
 | bounded top-N/K budget と切り捨て分の補償外計上                           | 実装                                                | Issue #388 の v0 algorithm                      |
 | deterministic fixtures（逃走路消失・偽の反撃・複数事故）                       | 実装（テスト）                                           | Issue #388 の fixture                           |
 | AccidentSet from existing search                              | 未実装（依存: 既存探索の SearchEvidence・Risk Search の応手列の接続） | 探索由来の入力を作る部分                                   |
-| RecoverySearchPolicy（復旧探索の候補順）                                | 未実装（依存: AlphaBeta／SearchEvidence への探索方針の追加）       | 探索の変更を伴うため                                     |
+| RecoverySearchPolicy（復旧探索の候補順）                                | 候補順の部品のみ実装（`order_recovery_moves`）。AlphaBeta への接続は未実装（依存: AlphaBeta／SearchEvidence への探索方針の追加） | 探索の変更を伴うため                                     |
 | 測定値の作成（復旧経路の確率・復旧後の評価の実測）                                     | 未実装（依存: 上の探索接続）                                   | 入力を作る処理のため                                     |
 | CVaR 型の尾部集約（公式既定の集約）                                          | 未実装（依存: 事故の分布の値。#308 の DistributionalValue）       | 本 v1 は重み付き和だけを実装                               |
-| Pure / Reference 6件の登録（#317 の manifest）                       | 未実装（依存: Registry・#317 の manifest 書式）              | 参照実装の登録口が無いため                                  |
+| Pure / Reference 6件（#317 の manifest 形式）                        | 参照実装と manifest を実装（`pure_reference_value`）。Registry への登録は未実装（依存: Registry） | 登録口が無いため                                  |
 | Insurance Reserve（局面をまたぐ保険資源）                                 | 未実装（依存: EpisodeState。v0 は局面由来のみ）                  | 本 v1 は局面のみで計算する                                |
 | TurnContext での候補ごとの cache                                     | 未実装（依存: 統合版の TurnContext #378）                    | 統合の段階で行う                                       |
 | Core adapter・Registry・固定条件対局での評価                              | 未実装（依存: #217 の Core・対局評価基盤）                       | 依頼の範囲外                                         |
@@ -34,6 +34,9 @@
 
 - `tools/insurance/include/kadoka/insurance/insurance_policy.hpp` と `src/insurance_policy.cpp`: 型、計算、予算、選択。
 - `tests/insurance_policy_test.cpp`: 検証（CTest 名 `kadoka_insurance_policy_test`）。
+- `tools/insurance/include/kadoka/insurance/pure_reference.hpp` と `src/pure_reference.cpp`: Pure / Reference の参照実装6件（`pure_recovery_value_v1` など）と manifest。統合版に頼らず式を独立に書き、統合版と突き合わせる。
+- `tools/insurance/include/kadoka/insurance/recovery_search_policy.hpp` と `src/recovery_search_policy.cpp`: 復旧探索の候補手の優先順（KingEscape → ThreatRemoval → ExchangeSimplification → CounterCheck → RecaptureMaterialRecovery → Retreat）を決める純粋な部品。AlphaBeta への接続は含まない。
+- `tests/insurance_reference_test.cpp`: 参照実装と統合版の一致、手計算の期待値、不正入力の拒否、復旧探索の優先順（CTest 名 `kadoka_insurance_reference_test`）。
 - `CMakeLists.txt`: ライブラリ `kadoka_shogi_insurance` とテストの追記のみ。依存は標準ライブラリだけです。
 
 ## 入力と計算
@@ -96,7 +99,17 @@ InsuredScore       = PrimaryValue + coverage_bonus_cp * InsuranceCoverage
 - 予算による候補と事故の切り詰め、切り捨て分の補償外計上、件数0の拒否。
 - 保険がある攻めの候補を選ぶこと、無保険の尾部を減点して安全な候補を選ぶこと、空と同点の扱い。
 
+`kadoka_insurance_reference_test` が次を確かめます。
+
+- 参照実装6件の機械名・manifest の一意性と、機械名から識別子への往復。
+- 固定フィクスチャで、参照実装の補償・尾部・保険料・保険つき評価・多様性・復旧幅が統合版 `build_policy` と手計算の値に一致すること。
+- 事故の無い候補で、保険つき評価が基準から保険料だけを引いた値になること。
+- 経路の上限0、質量の超過、非有限の基準評価、未知の識別子を拒否すること。
+- 復旧探索の優先順が仕様どおりで、同順位は生成順を保つこと。範囲外の手の種類を拒否すること。
+
 ## 未決事項
 
 - 既定値（上の表）は、対局での比較（same-base Insurance OFF・recovery-depth ablation）で決める。それまでは #388 の初期値を使う。
 - 尾部の集約は、v1 では重み付き和だけです。CVaR 型の集約は後続で、事故の分布の値が揃ってから加える。
+- GUI（Insurance Dashboard）の画面設計は仕様不足です。#323 の表示項目（候補ごとの PrimaryValue・InsuranceCoverage・Premium・UninsuredTail・InsuredScore、事故ごとの復旧経路）は決まっているが、「この手は保険が効いている」「この事故だけ無保険」と表示する判定条件と、Recovery Tree の表示形式が未定。判定条件が決まるまで実装しない。
+- dataset recipe（保存する項目とラベル）の保存元は league／self-play の再評価基盤です。保存項目（候補手・危険な応手・事故後の局面・復旧の試行・成功した復旧・最終の回復）は #388 に書かれているが、ラベルの「unused insurance（使われなかった保険）」の判定条件が未定（仕様不足）。判定が決まるまで、そのラベルは保存しない。

@@ -710,7 +710,7 @@ add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.
 target_include_directories(kadoka_shogi_risk_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/risk_search/include)
 
 # { 責務: [kadoka_shogi_insurance: 十字架のロザリオ（#388）の保険評価（事故・復旧経路・補償・保険料・補償外の尾部・予算つき選択）の純粋な計算部品を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_insurance tools/insurance/src/insurance_policy.cpp)
+add_library(kadoka_shogi_insurance tools/insurance/src/insurance_policy.cpp tools/insurance/src/pure_reference.cpp tools/insurance/src/recovery_search_policy.cpp)
 
 target_include_directories(kadoka_shogi_insurance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/insurance/include)
 
@@ -724,6 +724,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_insurance_policy_test tests/insurance_policy_test.cpp)
   target_link_libraries(kadoka_insurance_policy_test PRIVATE kadoka_shogi_insurance)
   add_test(NAME kadoka_insurance_policy_test COMMAND kadoka_insurance_policy_test)
+
+  # { 責務: [kadoka_insurance_reference_test: 十字架のロザリオの参照実装6件の一致・手計算・不正入力と、復旧探索の候補手の優先順を固定フィクスチャで検証する], 依存: [kadoka_shogi_insurance] }
+  add_executable(kadoka_insurance_reference_test tests/insurance_reference_test.cpp)
+  target_link_libraries(kadoka_insurance_reference_test PRIVATE kadoka_shogi_insurance)
+  add_test(NAME kadoka_insurance_reference_test COMMAND kadoka_insurance_reference_test)
 
   # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
   add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
