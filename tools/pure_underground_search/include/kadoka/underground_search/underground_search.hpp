@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
@@ -466,6 +467,22 @@ class SearchCache {
 [[nodiscard]] UndergroundOutcome run_underground_search(const Position& position, std::span<const Position> history,
                                                         const SearchLimits& limits, const UndergroundConfig& config,
                                                         SearchCache& cache, const std::atomic<bool>& cancel);
+
+/*
+{
+  "責務": { "make_registry_participant": "地底探索の設定から、Registry へ登録する参加者情報を作る" },
+  "処理": [
+    "設定を固定の名前と値の map にし、設定 hash を作る（評価版を含む）",
+    "family を pure_underground_search、種別を classical、層を raw にする",
+    "個体 ID を参加者情報から作る"
+  ],
+  "引数": { "config": "地底探索の設定" },
+  "戻り値": { "participant": "検証済みの参加者情報（ID を含む）" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "max_depth が 0、score_scale_cp が 1 未満、または参加者情報が登録条件を満たさない時" }
+}
+*/
+[[nodiscard]] best::Participant make_registry_participant(const UndergroundConfig& config);
 
 /*
 {

@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -1140,6 +1141,56 @@ bool UndergroundSearchEngine::cancel_requested() const noexcept {
 */
 const SearchCache& UndergroundSearchEngine::cache() const noexcept {
     return cache_;
+}
+
+/*
+{
+  "責務": { "make_registry_participant": "地底探索の設定から、Registry へ登録する参加者情報を作る" },
+  "処理": [
+    "設定を検証し、固定の名前と値の map から設定 hash を作る",
+    "family・種別・層を固定値にし、個体 ID を参加者情報から作る",
+    "参加者情報を検査し、問題があれば例外にする"
+  ],
+  "引数": { "config": "地底探索の設定" },
+  "戻り値": { "participant": "検証済みの参加者情報（ID を含む）" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "max_depth が 0、score_scale_cp が 1 未満、または参加者情報が登録条件を満たさない時" }
+}
+*/
+best::Participant make_registry_participant(const UndergroundConfig& config) {
+    if (config.max_depth == 0) {
+        throw std::invalid_argument("underground search max_depth must be at least 1");
+    }
+    if (config.score_scale_cp < 1) {
+        throw std::invalid_argument("underground search score_scale_cp must be at least 1");
+    }
+    best::Participant participant;
+    participant.kind = best::ParticipantKind::classical;
+    participant.family = "pure_underground_search";
+    participant.layer = best::LayerType::raw;
+    participant.model_id = "none";
+    participant.model_version = "v1";
+    // 評価版と設定の全項目を hash へ入れ、版や設定が違う個体を同じ ID にしない
+    participant.search_config_hash = best::compute_config_hash(std::map<std::string, std::string>{
+        {"evaluator", "material"},
+        {"ruleset_version", std::to_string(kRulesetVersion)},
+        {"max_depth", std::to_string(config.max_depth)},
+        {"memory_budget_bytes", std::to_string(config.memory_budget_bytes)},
+        {"cache_budget_bytes", std::to_string(config.cache_budget_bytes)},
+        {"score_scale_cp", std::to_string(config.score_scale_cp)},
+    });
+    participant.orchestrator_config_hash = best::compute_config_hash(std::map<std::string, std::string>{
+        {"orchestrator", "none"},
+    });
+    participant.time_control_config_hash = best::compute_config_hash(std::map<std::string, std::string>{
+        {"time_control", "limits_per_call"},
+    });
+    participant.id = best::participant_id(participant);
+    const auto errors = best::validate_participant(participant);
+    if (!errors.empty()) {
+        throw std::invalid_argument("underground search participant is invalid: " + errors.front());
+    }
+    return participant;
 }
 
 } // namespace kadoka::shogi::underground_search
