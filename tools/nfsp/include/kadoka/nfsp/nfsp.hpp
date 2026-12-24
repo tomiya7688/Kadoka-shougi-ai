@@ -366,4 +366,43 @@ class NfspAgent {
     Policy current_ = Policy::best_response;
 };
 
+/*
+{
+  "責務": { "mixed_policy": "応答方策と平均戦略の確率を eta で混ぜた確率分布を返す（判定の純粋関数）" },
+  "引数": {
+    "best_response": "応答方策の確率分布（合計1）",
+    "average": "平均戦略の確率分布（best_response と同じ長さ、合計1）",
+    "eta": "best_response の混合率（0以上1以下）"
+  },
+  "戻り値": { "mixed": "eta * best_response + (1 - eta) * average の確率分布（合計1）" },
+  "エラー": { "invalid_argument": "長さが違う、空、確率が負や有限でない、合計が1でない、eta が範囲外の場合" },
+  "補足": ["混合率 eta は応答方策の確率であり、平均戦略の確率ではない", "実装ではなく期待値の計算に使う（行動の抽選は NfspAgent が行う）"]
+}
+*/
+std::vector<double> mixed_policy(const std::vector<double>& best_response, const std::vector<double>& average,
+                                 double eta);
+
+/*
+{
+  "責務": { "policy_entropy": "確率分布のShannonエントロピー（自然対数）を返す。多様性の指標に使う（判定の純粋関数）" },
+  "引数": { "probabilities": "確率分布（空不可、各要素は0以上1以下、合計1）" },
+  "戻り値": { "entropy": "エントロピー（nats）。一点集中で0、一様分布で log(要素数)" },
+  "エラー": { "invalid_argument": "空、確率が負や有限でない、または合計が1でない場合" }
+}
+*/
+double policy_entropy(const std::vector<double>& probabilities);
+
+/*
+{
+  "責務": { "total_variation_distance": "2つの確率分布の全変動距離を返す。平均戦略と応答方策の違いの指標に使う（判定の純粋関数）" },
+  "引数": {
+    "lhs": "確率分布（合計1）",
+    "rhs": "確率分布（lhs と同じ長さ、合計1）"
+  },
+  "戻り値": { "distance": "0.5 * sum |lhs_i - rhs_i|。同じ分布で0、素な台の分布で1" },
+  "エラー": { "invalid_argument": "長さが違う、空、確率が負や有限でない、または合計が1でない場合" }
+}
+*/
+double total_variation_distance(const std::vector<double>& lhs, const std::vector<double>& rhs);
+
 } /* namespace kadoka::nfsp */

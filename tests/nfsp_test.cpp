@@ -263,6 +263,39 @@ void test_agent_train_average() {
     require_near(mean_nll, 0.0, "確定した頻度の平均損失が0になりません");
 }
 
+/*
+{
+  "責務": { "test_pure_policy_functions": "混合分布・エントロピー・全変動距離の値と、不正な入力の拒否を確かめる" },
+  "戻り値": {}
+}
+*/
+void test_pure_policy_functions() {
+    const std::vector<double> best{1.0, 0.0, 0.0};
+    const std::vector<double> average{0.0, 0.5, 0.5};
+    const std::vector<double> mixed = kadoka::nfsp::mixed_policy(best, average, 0.25);
+    require_near(mixed[0], 0.25, "混合分布の応答方策側の確率が eta と一致しません");
+    require_near(mixed[1], 0.375, "混合分布の平均戦略側の確率が (1 - eta) と一致しません");
+    require_near(mixed[2], 0.375, "混合分布の平均戦略側の確率が (1 - eta) と一致しません");
+
+    require_near(kadoka::nfsp::policy_entropy({1.0, 0.0}), 0.0, "一点集中のエントロピーが0になりません");
+    require_near(kadoka::nfsp::policy_entropy({0.5, 0.5}), std::log(2.0),
+                 "一様分布のエントロピーが log(2) になりません");
+
+    require_near(kadoka::nfsp::total_variation_distance(best, best), 0.0, "同じ分布の全変動距離が0になりません");
+    require_near(kadoka::nfsp::total_variation_distance({1.0, 0.0}, {0.0, 1.0}), 1.0,
+                 "素な台の分布の全変動距離が1になりません");
+
+    require_throws<std::invalid_argument>([&] { kadoka::nfsp::mixed_policy(best, {0.5, 0.5}, 0.5); },
+                                          "長さの違う分布が拒否されていません");
+    require_throws<std::invalid_argument>([&] { kadoka::nfsp::mixed_policy(best, average, 1.5); },
+                                          "範囲外の eta が拒否されていません");
+    require_throws<std::invalid_argument>([&] { kadoka::nfsp::policy_entropy({0.5, 0.4}); },
+                                          "合計が1でない分布が拒否されていません");
+    require_throws<std::invalid_argument>([&] { kadoka::nfsp::policy_entropy({}); }, "空の分布が拒否されていません");
+    require_throws<std::invalid_argument>([&] { kadoka::nfsp::total_variation_distance({-0.5, 1.5}, {0.5, 0.5}); },
+                                          "負の確率が拒否されていません");
+}
+
 } /* namespace */
 
 /*
@@ -280,6 +313,7 @@ int main() {
         test_invalid_inputs();
         test_anticipatory_mixing();
         test_agent_train_average();
+        test_pure_policy_functions();
     } catch (const std::exception& error) {
         std::cerr << "nfsp_test failed: " << error.what() << '\n';
         return 1;

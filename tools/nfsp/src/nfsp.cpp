@@ -330,4 +330,71 @@ const AveragePolicy& NfspAgent::average_policy() const {
     return average_;
 }
 
+namespace {
+
+/*
+{
+  "責務": { "require_distribution": "確率分布として有効（空でなく、各要素が0以上1以下の有限値、合計が1）であることを確かめる" },
+  "引数": { "probabilities": "検査する確率分布", "name": "エラー文に出す項目名" },
+  "エラー": { "invalid_argument": "空、確率が負や有限でない、または合計が1から1e-9を超えて離れる場合" },
+  "補足": ["合計の許容差 1e-9 は浮動小数点の丸め誤差を許すための値"]
+}
+*/
+void require_distribution(const std::vector<double>& probabilities, const std::string& name) {
+    if (probabilities.empty()) {
+        throw std::invalid_argument(name + " は空にできません");
+    }
+    double total = 0.0;
+    for (const double prob : probabilities) {
+        if (!std::isfinite(prob) || prob < 0.0 || prob > 1.0) {
+            throw std::invalid_argument(name + " の各要素は 0 以上 1 以下の有限値である必要があります");
+        }
+        total += prob;
+    }
+    if (std::fabs(total - 1.0) > 1e-9) {
+        throw std::invalid_argument(name + " の合計は 1 である必要があります");
+    }
+}
+
+} /* namespace */
+
+std::vector<double> mixed_policy(const std::vector<double>& best_response, const std::vector<double>& average,
+                                 double eta) {
+    require_probability(eta, "anticipatory_eta");
+    require_distribution(best_response, "best_response");
+    require_distribution(average, "average");
+    if (best_response.size() != average.size()) {
+        throw std::invalid_argument("best_response と average の長さが一致しません");
+    }
+    std::vector<double> mixed(best_response.size(), 0.0);
+    for (std::size_t i = 0; i < mixed.size(); ++i) {
+        mixed[i] = eta * best_response[i] + (1.0 - eta) * average[i];
+    }
+    return mixed;
+}
+
+double policy_entropy(const std::vector<double>& probabilities) {
+    require_distribution(probabilities, "probabilities");
+    double entropy = 0.0;
+    for (const double prob : probabilities) {
+        if (prob > 0.0) {
+            entropy -= prob * std::log(prob);
+        }
+    }
+    return entropy;
+}
+
+double total_variation_distance(const std::vector<double>& lhs, const std::vector<double>& rhs) {
+    require_distribution(lhs, "lhs");
+    require_distribution(rhs, "rhs");
+    if (lhs.size() != rhs.size()) {
+        throw std::invalid_argument("lhs と rhs の長さが一致しません");
+    }
+    double sum = 0.0;
+    for (std::size_t i = 0; i < lhs.size(); ++i) {
+        sum += std::fabs(lhs[i] - rhs[i]);
+    }
+    return 0.5 * sum;
+}
+
 } /* namespace kadoka::nfsp */
