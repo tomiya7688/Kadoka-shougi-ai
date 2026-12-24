@@ -640,6 +640,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_matsumoto_council: 松本陽菜生徒会長（#419）の異議申立てと再評価の手続き（EvaluationReport・型付きObjection・Objection Judge・RecheckMask・審議期限）を評価器に依存しない純粋な型で提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_matsumoto_council tools/matsumoto_council/src/council.cpp)
+
+target_include_directories(kadoka_shogi_matsumoto_council PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/matsumoto_council/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_matsumoto_council_test: 異議の採択・根拠なし・重複・再評価マスク・反転・審議期限・不正入力を検証する], 依存: [kadoka_shogi_matsumoto_council] }
+  add_executable(kadoka_matsumoto_council_test tests/matsumoto_council_test.cpp)
+  target_link_libraries(kadoka_matsumoto_council_test PRIVATE kadoka_shogi_matsumoto_council)
+  add_test(NAME kadoka_matsumoto_council_test COMMAND kadoka_matsumoto_council_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
