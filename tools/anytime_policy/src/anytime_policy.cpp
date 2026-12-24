@@ -329,4 +329,81 @@ bool follows_reference_order(const std::vector<StageKind>& kinds) noexcept {
     return true;
 }
 
+/* {
+  "責務": "既定の予算帯（1ms、10ms、100ms、1s）を昇順で返す。値は Issue #256 の記載どおり",
+  "戻り値": {"budgets": "昇順の予算の列"},
+  "副作用": "なし"
+} */
+std::vector<std::chrono::microseconds> default_budget_bands() {
+    return {
+        std::chrono::microseconds{1000},
+        std::chrono::microseconds{10000},
+        std::chrono::microseconds{100000},
+        std::chrono::microseconds{1000000},
+    };
+}
+
+/* {
+  "責務": "予算帯ごとに実行結果を集計する",
+  "処理": [
+    "予算と負の値を検査する",
+    "budgets の各予算について、予算が一致する観測の期限超過・由来・順位反転を数える",
+    "期限超過率は runs が0のとき0とする"
+  ],
+  "引数": {
+    "observations": "実行ごとの予算と結果の列",
+    "budgets": "集計する予算帯の列"
+  },
+  "戻り値": {"summaries": "budgets と同じ順の集計"},
+  "副作用": "なし",
+  "エラー": ["予算が負なら invalid_argument"]
+} */
+std::vector<BandSummary> summarize_by_band(const std::vector<BandObservation>& observations,
+                                           const std::vector<Micros>& budgets) {
+    for (const Micros budget : budgets) {
+        if (budget < Micros{0}) {
+            throw std::invalid_argument("budget band must not be negative");
+        }
+    }
+    for (const BandObservation& observation : observations) {
+        if (observation.budget < Micros{0}) {
+            throw std::invalid_argument("observed budget must not be negative");
+        }
+    }
+
+    std::vector<BandSummary> summaries;
+    summaries.reserve(budgets.size());
+    for (const Micros budget : budgets) {
+        BandSummary summary{budget, 0, 0, 0.0, 0, 0, 0, 0};
+        for (const BandObservation& observation : observations) {
+            // 予算が一致しない観測は、この予算帯の集計に含めない
+            if (observation.budget != budget) {
+                continue;
+            }
+            ++summary.runs;
+            const AnytimeResult& result = observation.result;
+            if (result.overran) {
+                ++summary.overrun_runs;
+            }
+            switch (result.source) {
+            case BestSource::Completed:
+                ++summary.completed_runs;
+                break;
+            case BestSource::Partial:
+                ++summary.partial_runs;
+                break;
+            case BestSource::Fallback:
+                ++summary.fallback_runs;
+                break;
+            }
+            summary.reversals += result.reversals;
+        }
+        if (summary.runs > 0) {
+            summary.overrun_rate = static_cast<double>(summary.overrun_runs) / static_cast<double>(summary.runs);
+        }
+        summaries.push_back(summary);
+    }
+    return summaries;
+}
+
 } /* namespace kadoka::anytime_policy */

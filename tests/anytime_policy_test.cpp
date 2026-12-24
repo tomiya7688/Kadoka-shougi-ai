@@ -429,6 +429,81 @@ void check_stage_kind_order() {
             "unknown kind must be rejected");
 }
 
+/* {
+  "責務": {
+    "make_result": "集計テスト用に AnytimeResult を作る"
+  },
+  "引数": {
+    "source": "best-known の由来",
+    "overran": "期限超過の有無",
+    "reversals": "順位反転の回数"
+  },
+  "戻り値": {
+    "result": "テスト用の実行結果"
+  }
+} */
+kadoka::anytime_policy::AnytimeResult make_result(BestSource source, bool overran, std::size_t reversals) {
+    return kadoka::anytime_policy::AnytimeResult{
+        std::optional<std::size_t>{1}, source, {}, reversals, Micros{0}, overran,
+    };
+}
+
+/* {
+  "責務": {
+    "check_band_summary": "予算帯の集計が、期限超過率・由来の内訳・順位反転を予算ごとに正しく数え、不正な予算を拒否することを検査する"
+  },
+  "処理": [
+    "予算が一致する観測だけを集計すること",
+    "観測が無い予算帯は runs が0で期限超過率が0になること",
+    "既定の予算帯が 1ms、10ms、100ms、1s であること",
+    "負の予算は invalid_argument で拒否されること"
+  ],
+  "戻り値": [],
+  "エラー": ["検査に失敗したら runtime_error"]
+} */
+void check_band_summary() {
+    using kadoka::anytime_policy::BandObservation;
+    using kadoka::anytime_policy::BandSummary;
+    using kadoka::anytime_policy::default_budget_bands;
+    using kadoka::anytime_policy::summarize_by_band;
+
+    const std::vector<Micros> bands = default_budget_bands();
+    require(bands == std::vector<Micros>({Micros{1000}, Micros{10000}, Micros{100000}, Micros{1000000}}),
+            "default budget bands must be 1ms, 10ms, 100ms and 1s");
+
+    const std::vector<BandObservation> observations = {
+        {Micros{1000}, make_result(BestSource::Completed, false, 1)},
+        {Micros{1000}, make_result(BestSource::Fallback, true, 0)},
+        {Micros{10000}, make_result(BestSource::Partial, false, 2)},
+        {Micros{5000}, make_result(BestSource::Completed, true, 3)},
+    };
+    const std::vector<BandSummary> summaries =
+        summarize_by_band(observations, {Micros{1000}, Micros{10000}, Micros{100000}});
+    require(summaries.size() == 3, "one summary per requested budget must be returned");
+
+    require(summaries[0].budget == Micros{1000} && summaries[0].runs == 2, "1ms band must count two runs");
+    require(summaries[0].overrun_runs == 1 && std::abs(summaries[0].overrun_rate - 0.5) < 1e-12,
+            "overrun rate must be 1 of 2");
+    require(summaries[0].completed_runs == 1 && summaries[0].fallback_runs == 1 && summaries[0].partial_runs == 0,
+            "source breakdown must match the 1ms band");
+    require(summaries[0].reversals == 1, "reversals must be summed over the 1ms band");
+
+    require(summaries[1].runs == 1 && summaries[1].partial_runs == 1 && summaries[1].reversals == 2,
+            "10ms band must count the partial run and its reversals");
+    require(summaries[1].overrun_runs == 0 && summaries[1].overrun_rate == 0.0, "10ms band must have no overrun");
+
+    require(summaries[2].budget == Micros{100000} && summaries[2].runs == 0 && summaries[2].overrun_rate == 0.0,
+            "band without observations must have zero runs and zero rate");
+
+    bool rejected = false;
+    try {
+        static_cast<void>(summarize_by_band({}, {Micros{-1}}));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "negative budget band must be rejected");
+}
+
 } /* namespace */
 
 int main() {
@@ -445,6 +520,7 @@ int main() {
         check_invalid_inputs_are_rejected();
         check_to_string_is_stable();
         check_stage_kind_order();
+        check_band_summary();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_anytime_policy_test failed: " << error.what() << '\n';
         return 1;

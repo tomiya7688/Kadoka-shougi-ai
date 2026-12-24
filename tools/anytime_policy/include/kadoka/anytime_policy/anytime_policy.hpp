@@ -346,4 +346,82 @@ enum class StageKind : std::uint8_t {
 } */
 [[nodiscard]] bool follows_reference_order(const std::vector<StageKind>& kinds) noexcept;
 
+/* {
+  "責務": {
+    "BandObservation": "1回の実行の予算と結果を組にし、予算帯ごとの集計の入力にする"
+  },
+  "フィールド": {
+    "budget": "この実行に与えた時間予算",
+    "result": "AnytimeOrchestrator::run の戻り値"
+  }
+} */
+struct BandObservation {
+    std::chrono::microseconds budget;
+    AnytimeResult result;
+};
+
+/* {
+  "責務": {
+    "BandSummary": "1つの予算帯について、実行の期限超過・由来・順位反転を集計した結果を表す"
+  },
+  "フィールド": {
+    "budget": "集計した予算帯の時間予算",
+    "runs": "この予算帯の実行回数",
+    "overrun_runs": "期限を過ぎてから戻った実行回数",
+    "overrun_rate": "期限超過率（overrun_runs / runs。runs が0なら 0）",
+    "completed_runs": "best-known が完了段階の最良だった実行回数",
+    "partial_runs": "best-known が途中結果だった実行回数",
+    "fallback_runs": "best-known が既定手だった実行回数",
+    "reversals": "この予算帯の実行で起きた順位反転の総数"
+  },
+  "補足": [
+    "棋力は対局結果が必要なため、この集計には含めない（対局ベンチマークの依存）"
+  ]
+} */
+struct BandSummary {
+    std::chrono::microseconds budget;
+    std::size_t runs;
+    std::size_t overrun_runs;
+    double overrun_rate;
+    std::size_t completed_runs;
+    std::size_t partial_runs;
+    std::size_t fallback_runs;
+    std::size_t reversals;
+};
+
+/* {
+  "責務": {
+    "default_budget_bands": "Anytime の既定の予算帯（1ms、10ms、100ms、1s）を返す。Issue #256 の記載の値"
+  },
+  "戻り値": {
+    "budgets": "昇順の予算の列"
+  },
+  "副作用": "なし"
+} */
+[[nodiscard]] std::vector<std::chrono::microseconds> default_budget_bands();
+
+/* {
+  "責務": {
+    "summarize_by_band": "予算帯ごとに実行結果を集計する。期限超過率と、各実行の由来（完了・途中・既定）と順位反転を数える"
+  },
+  "処理": [
+    "budgets の各予算について、予算が一致する観測だけを集計する",
+    "観測が無い予算帯は runs が0の集計として返す",
+    "期限超過率は overrun_runs を runs で割り、runs が0なら0とする"
+  ],
+  "引数": {
+    "observations": "実行ごとの予算と結果の列",
+    "budgets": "集計する予算帯の列（この順で結果を返す）"
+  },
+  "戻り値": {
+    "summaries": "予算帯ごとの集計（budgets と同じ順）"
+  },
+  "副作用": "なし",
+  "エラー": [
+    "budgets または observations の予算が負なら invalid_argument"
+  ]
+} */
+[[nodiscard]] std::vector<BandSummary> summarize_by_band(const std::vector<BandObservation>& observations,
+                                                         const std::vector<std::chrono::microseconds>& budgets);
+
 } /* namespace kadoka::anytime_policy */
