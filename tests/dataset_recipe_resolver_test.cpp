@@ -399,6 +399,57 @@ int main() {
     }
     CHECK(throws_invalid([] { (void)serialize_dataset_resolved_plan(ResolvedDatasetPlan{}); }));
 
+    // 重み付き選択: 正規化重みは a=0.25、b=0.75 の計画を使う
+    {
+        const ResolvedDatasetPlan golden = deserialize_dataset_resolved_plan(kGoldenJson);
+
+        // 同じ計画と同じseedからは同じ列になり、件数は draw_count と一致する
+        const auto first = select_weighted_dataset_stream(golden, 12345, 1000);
+        const auto second = select_weighted_dataset_stream(golden, 12345, 1000);
+        CHECK(first.size() == 1000);
+        CHECK(first == second);
+        CHECK(select_weighted_dataset_stream(golden, 12345, 0).empty());
+
+        // 添字は entries の範囲内で、seedが違えば列も変わる
+        bool in_range = true;
+        for (const auto index : first) {
+            in_range = in_range && index < golden.entries.size();
+        }
+        CHECK(in_range);
+        CHECK(select_weighted_dataset_stream(golden, 99999, 1000) != first);
+
+        // 長い列では出現比が正規化重み（0.25 / 0.75）に近づく（seed固定なので結果も固定）
+        const auto long_run = select_weighted_dataset_stream(golden, 2024, 200000);
+        std::size_t count_b = 0;
+        for (const auto index : long_run) {
+            count_b += (index == 1) ? 1 : 0;
+        }
+        const double ratio_b = static_cast<double>(count_b) / static_cast<double>(long_run.size());
+        CHECK(std::fabs(ratio_b - 0.75) < 0.01);
+
+        // 宣言順を変えて解決した計画でも、同じseedで同じ選択列になる（entriesは dataset_id 順）
+        const auto forward = resolve_dataset_recipe(
+            recipe_of({source("a", 1.0), source("b", 3.0)}),
+            std::vector<DatasetCatalogEntry>{entry("a", "digest-a", DatasetRole::training, 100),
+                                             entry("b", "digest-b", DatasetRole::training, 300)});
+        const auto backward = resolve_dataset_recipe(
+            recipe_of({source("b", 3.0), source("a", 1.0)}),
+            std::vector<DatasetCatalogEntry>{entry("b", "digest-b", DatasetRole::training, 300),
+                                             entry("a", "digest-a", DatasetRole::training, 100)});
+        CHECK(forward.ok() && backward.ok());
+        CHECK(select_weighted_dataset_stream(*forward.plan, 7, 500) ==
+              select_weighted_dataset_stream(*backward.plan, 7, 500));
+
+        // 不正な計画（空のentries、改ざんされた正規化重み）は例外で拒否する
+        CHECK(throws_invalid([] { (void)select_weighted_dataset_stream(ResolvedDatasetPlan{}, 1, 10); }));
+        {
+            ResolvedDatasetPlan tampered = golden;
+            tampered.entries[0].normalized_weight = 0.5;
+            tampered.entries[1].normalized_weight = 0.5;
+            CHECK(throws_invalid([&tampered] { (void)select_weighted_dataset_stream(tampered, 1, 10); }));
+        }
+    }
+
     std::cout << "dataset_recipe_resolver_test: " << g_checks << " checks, " << g_failures << " failures\n";
     if (g_failures == 0) {
         std::cout << "PASS\n";
