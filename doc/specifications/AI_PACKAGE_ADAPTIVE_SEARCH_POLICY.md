@@ -1,7 +1,7 @@
 # AI パッケージ適応探索方針
 
 - 目的: 探索の停止モード（time・con・inf）と、収束の判定を、純粋な値と判定器として定めます。
-- 状態: 一部実装（停止モードの検査、収束判定、time・con・infの停止判定を実装。Hybrid評価器、ConfidenceScorer 接続、Engine 接続は未実装です）
+- 状態: 一部実装（停止モードの検査、収束判定、time・con・infの停止判定を実装。Hybrid評価器と ConfidenceScorer の adapter は [Hybrid 評価と探索観測](AI_PACKAGE_HYBRID_EVALUATION.md) で実装済み。Engine 接続は未実装です）
 - 最終確認日: 2026-12-23
 
 ## 要約
@@ -84,8 +84,8 @@ CMake の target は `ai_package_adaptive_search_policy_test` で、CTest に登
 
 次の部分は依存先が必要なため、本仕様の範囲外です。
 
-- Hybrid 評価器（手作り評価と学習評価の融合）: 学習済み評価器と、`ScoreFusion` への接続が必要です。
-- ConfidenceScorer への接続（探索の反復結果から観測を作る adapter）: 探索の反復結果の取り出しが必要です。
+- Hybrid 評価器の学習評価の供給: 学習済み評価器が必要です。境界（`HybridEvaluator`）は [Hybrid 評価と探索観測](AI_PACKAGE_HYBRID_EVALUATION.md) で実装済みです。
+- ConfidenceScorer への接続（探索の反復結果から観測を作る処理）: adapter 本体は実装済みです。探索の反復結果の取り出しが必要です。
 - Engine 接続（`SearchLimits` への変換、対局時計 `MatchClock` との整合）: 探索エンジンの変更が必要です。
 - 構造化された診断（停止理由、完了深さ、ノード数、経過時間、手作り評価・学習評価・融合後の評価値の内訳）: 探索エンジンの計測と合わせて実装します。
 - 学習評価と手作り評価の不一致（disagreement）の記録: 学習パイプラインの接続が必要です。
