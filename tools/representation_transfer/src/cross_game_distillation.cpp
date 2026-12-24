@@ -169,7 +169,8 @@ double abstract_distillation_loss(const ConceptWeights& student, const ConceptWe
   }
 }
 */
-ScratchBaselineComparison compare_with_scratch_baseline(const double transfer_loss, const double scratch_loss, const double margin) {
+ScratchBaselineComparison compare_with_scratch_baseline(const double transfer_loss, const double scratch_loss,
+                                                        const double margin) {
     if (!is_valid_weight(transfer_loss) || !is_valid_weight(scratch_loss) || !is_valid_weight(margin))
         throw std::invalid_argument("losses and margin must be finite and non-negative");
     ScratchBaselineComparison comparison;
@@ -178,6 +179,26 @@ ScratchBaselineComparison compare_with_scratch_baseline(const double transfer_lo
     comparison.margin = margin;
     comparison.negative_transfer = transfer_loss > scratch_loss + margin;
     return comparison;
+}
+
+/*
+{
+  "責務": { "compare_with_scratch_baseline（既定の許容差版）": "許容差を省略し、kDefaultNegativeTransferMargin で負の転移を判定する" },
+  "処理": ["kDefaultNegativeTransferMargin を許容差として、3引数版に委譲する"],
+  "引数": {
+    "transfer_loss": "転移（蒸留）を使った場合の損失",
+    "scratch_loss": "scratch baseline の損失"
+  },
+  "戻り値": { "comparison": "許容差に既定値を使った比較結果" },
+  "副作用": {},
+  "エラー": {
+    "invalid_argument": "いずれかが負・NaN・無限大である"
+  }
+}
+*/
+ScratchBaselineComparison compare_with_scratch_baseline(const double transfer_loss, const double scratch_loss) {
+    // 既定の許容差（仮の値。#292）を使って、3引数版と同じ判定を行う
+    return compare_with_scratch_baseline(transfer_loss, scratch_loss, kDefaultNegativeTransferMargin);
 }
 
 } // namespace kadoka::representation_transfer

@@ -124,7 +124,7 @@ struct AbstractHeadExtraction {
   },
   "補足": [
     "scratch_loss を必ず持つため、比較せずに転移の結果だけを記録する型にはならない（#292 の完了条件）",
-    "許容差の既定値は仕様が無いため持たない（仕様不足。#292）"
+    "許容差を省略した既定版（compare_with_scratch_baseline の2引数版）は kDefaultNegativeTransferMargin を使う（仮の値。#292）"
   ]
 }
 */
@@ -134,6 +134,19 @@ struct ScratchBaselineComparison {
     double margin = 0.0;
     bool negative_transfer = false;
 };
+
+/*
+{
+  "責務": { "kDefaultNegativeTransferMargin": "負の転移を判定する既定の許容差を与える（仮の値。#292）" },
+  "値": 0.0,
+  "補足": [
+    "0は厳密比較（転移の損失が scratch を1つでも上回れば負の転移）。負の転移を見逃さない安全側の既定値",
+    "仮の値: 学習の揺らぎ（seed 間のばらつき）は学習基盤が未実装のため測れない。測定後に #292 で見直す",
+    "退けた案: 0.01 など固定の正値（揺らぎの測定が無く根拠が無い）、相対許容差（scratch の損失の尺度が未確定）"
+  ]
+}
+*/
+inline constexpr double kDefaultNegativeTransferMargin = 0.0;
 
 /*
 {
@@ -155,6 +168,24 @@ struct ScratchBaselineComparison {
   "補足": ["損失は小さいほど良いため、転移の方が大きいことを負の転移とする（指標の向きは呼び出し側で揃える）"]
 }
 */
-[[nodiscard]] ScratchBaselineComparison compare_with_scratch_baseline(double transfer_loss, double scratch_loss, double margin);
+[[nodiscard]] ScratchBaselineComparison compare_with_scratch_baseline(double transfer_loss, double scratch_loss,
+                                                                      double margin);
+
+/*
+{
+  "責務": { "compare_with_scratch_baseline（既定の許容差版）": "許容差を省略し、kDefaultNegativeTransferMargin で負の転移を判定する" },
+  "処理": ["kDefaultNegativeTransferMargin を許容差として、3引数版に委譲する"],
+  "引数": {
+    "transfer_loss": "転移（蒸留）を使った場合の損失",
+    "scratch_loss": "scratch baseline の損失"
+  },
+  "戻り値": { "comparison": "許容差に既定値を使った比較結果" },
+  "副作用": {},
+  "エラー": {
+    "invalid_argument": "いずれかが負・NaN・無限大である"
+  }
+}
+*/
+[[nodiscard]] ScratchBaselineComparison compare_with_scratch_baseline(double transfer_loss, double scratch_loss);
 
 } // namespace kadoka::representation_transfer

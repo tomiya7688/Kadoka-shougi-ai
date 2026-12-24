@@ -11,8 +11,8 @@
 namespace {
 
 using kadoka::representation_transfer::abstract_distillation_loss;
-using kadoka::representation_transfer::compare_with_scratch_baseline;
 using kadoka::representation_transfer::AbstractHeadExtraction;
+using kadoka::representation_transfer::compare_with_scratch_baseline;
 using kadoka::representation_transfer::Concept;
 using kadoka::representation_transfer::concept_id;
 using kadoka::representation_transfer::ConceptWeights;
@@ -20,6 +20,7 @@ using kadoka::representation_transfer::extract_abstract_head;
 using kadoka::representation_transfer::game_specific_keys;
 using kadoka::representation_transfer::is_abstract_head_key;
 using kadoka::representation_transfer::kConceptCount;
+using kadoka::representation_transfer::kDefaultNegativeTransferMargin;
 using kadoka::representation_transfer::TeacherHead;
 
 /*
@@ -262,13 +263,18 @@ void test_scratch_baseline_comparison() {
     require(worse.negative_transfer, "transfer worse than scratch must be negative transfer");
     require(near(worse.transfer_loss, 0.3) && near(worse.scratch_loss, 0.2), "losses must be kept in the result");
 
-    require(!compare_with_scratch_baseline(0.2, 0.3, 0.0).negative_transfer, "transfer better than scratch must not be negative");
+    require(!compare_with_scratch_baseline(0.2, 0.3, 0.0).negative_transfer,
+            "transfer better than scratch must not be negative");
     require(!compare_with_scratch_baseline(0.2, 0.2, 0.0).negative_transfer, "tie must not be negative transfer");
-    require(!compare_with_scratch_baseline(0.25, 0.2, 0.1).negative_transfer, "difference within margin must not be negative");
-    require(compare_with_scratch_baseline(0.35, 0.2, 0.1).negative_transfer, "difference beyond margin must be negative");
+    require(!compare_with_scratch_baseline(0.25, 0.2, 0.1).negative_transfer,
+            "difference within margin must not be negative");
+    require(compare_with_scratch_baseline(0.35, 0.2, 0.1).negative_transfer,
+            "difference beyond margin must be negative");
 
     const std::vector<std::vector<double>> invalid = {
-        {-0.1, 0.2, 0.0}, {0.2, -0.1, 0.0}, {0.2, 0.2, -0.1},
+        {-0.1, 0.2, 0.0},
+        {0.2, -0.1, 0.0},
+        {0.2, 0.2, -0.1},
         {std::numeric_limits<double>::quiet_NaN(), 0.2, 0.0},
         {0.2, std::numeric_limits<double>::infinity(), 0.0},
         {0.2, 0.2, std::numeric_limits<double>::infinity()},
@@ -282,6 +288,14 @@ void test_scratch_baseline_comparison() {
         }
         require(rejected, "negative, NaN or infinite input must be rejected");
     }
+
+    // 既定の許容差（仮の値。#292）は0で、厳密比較になる
+    require(kDefaultNegativeTransferMargin == 0.0, "default margin must be the strict comparison (#292)");
+    require(compare_with_scratch_baseline(0.2001, 0.2).negative_transfer,
+            "default margin must flag any worse transfer");
+    require(!compare_with_scratch_baseline(0.2, 0.2).negative_transfer, "default margin must not flag a tie");
+    require(near(compare_with_scratch_baseline(0.3, 0.2).margin, kDefaultNegativeTransferMargin),
+            "default overload must report the default margin");
 }
 
 } // namespace
