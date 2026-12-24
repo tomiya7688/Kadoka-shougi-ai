@@ -95,6 +95,48 @@ void test_grid_count_limit() {
 }
 
 // {
+//   責務: [test_grid_single_step_uses_lower_bound: 分割数1のパラメータが下限だけを使うことを検証する],
+//   処理: [1: 分割数1のパラメータと分割数2のパラメータで格子を作る] [2: 分割数1の値が常に下限であることを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_grid_single_step_uses_lower_bound() {
+    ParameterSpace space;
+    space.parameters.push_back(ParameterSpec{"fixed", 0.25, 0.75, 1});
+    space.parameters.push_back(ParameterSpec{"free", 1.0, 3.0, 2});
+    const auto candidates = GridSearchStrategy{}.generate(space, 10, 0);
+    require(candidates.size() == 2, "grid of 1x2 must produce two points");
+    for (const auto& candidate : candidates)
+        require(candidate.values[0].value == 0.25, "single step parameter must use the lower bound");
+    require(candidates[0].values[1].value == 1.0 && candidates[1].values[1].value == 3.0,
+            "two step parameter must include both end points");
+}
+
+// {
+//   責務: [test_grid_zero_count_and_overflow: 件数0は空を返し、格子の総数が溢れる場合は拒否することを検証する],
+//   処理: [1: count=0で空になることを確認する] [2: 総数がsize_tを超える空間でlength_errorになることを確認する],
+//   引数: [],
+//   戻り値: [],
+//   エラー: [期待と異なる場合はruntime_error]
+// }
+void test_grid_zero_count_and_overflow() {
+    require(GridSearchStrategy{}.generate(make_space(), 0, 0).empty(), "count 0 must give no candidates");
+
+    // 分割数の積が size_t を超える空間は、件数を求める時点で拒否する
+    ParameterSpace huge;
+    const std::size_t big = std::size_t{1} << 40;
+    huge.parameters.push_back(ParameterSpec{"a", 0.0, 1.0, big});
+    huge.parameters.push_back(ParameterSpec{"b", 0.0, 1.0, big});
+    bool rejected = false;
+    try {
+        (void)GridSearchStrategy{}.generate(huge, 1, 0);
+    } catch (const std::length_error&) {
+        rejected = true;
+    }
+    require(rejected, "overflowing grid size must be rejected with length_error");
+}
+
+// {
 //   責務: [test_random_is_deterministic_and_in_range: 乱数探索が再現でき、範囲内に収まることを検証する],
 //   処理: [1: 同じseedで2回生成して一致を確認する] [2: 値が範囲内にあることを確認する] [3: 別seedで結果が変わることを確認する],
 //   引数: [],
@@ -179,6 +221,8 @@ int main() {
     try {
         test_grid_is_lexicographic();
         test_grid_count_limit();
+        test_grid_single_step_uses_lower_bound();
+        test_grid_zero_count_and_overflow();
         test_random_is_deterministic_and_in_range();
         test_invalid_space_is_rejected();
         test_select_best();
