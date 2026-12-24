@@ -354,6 +354,11 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_latent_jepa: JEPA型潜在表現予測の線形版（エンコーダ・予測器・EMA教師・分散共分散正則化）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_latent_jepa tools/latent_jepa/src/jepa_core.cpp)
+
+target_include_directories(kadoka_shogi_latent_jepa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -462,6 +467,11 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [latent_jepa_test: 潜在予測器の構成検査・勾配検査・EMA追従・崩壊ablation・決定性を検証する], 依存: [kadoka_shogi_latent_jepa] }
+  add_executable(latent_jepa_test tests/latent_jepa_test.cpp)
+  target_link_libraries(latent_jepa_test PRIVATE kadoka_shogi_latent_jepa)
+  add_test(NAME latent_jepa_test COMMAND latent_jepa_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
