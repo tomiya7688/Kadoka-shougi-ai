@@ -709,6 +709,18 @@ add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.
 
 target_include_directories(kadoka_shogi_risk_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/risk_search/include)
 
+# { 責務: [kadoka_shogi_bad_move_risk_adapter: 悪手評価の badness を効用へ接続し、RiskSearchStrategy で集約した risk を返す adapter を提供する], 依存: [kadoka_shogi_risk_search] [kadoka_shogi_bad_move_evaluator] }
+add_library(kadoka_shogi_bad_move_risk_adapter tools/risk_search/src/bad_move_risk_adapter.cpp)
+
+target_link_libraries(kadoka_shogi_bad_move_risk_adapter PUBLIC kadoka_shogi_risk_search kadoka_shogi_bad_move_evaluator)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_bad_move_risk_adapter_test: 長さ1の列の一致・件数と順序・値域・不正値の拒否を検証する], 依存: [kadoka_shogi_bad_move_risk_adapter] }
+  add_executable(kadoka_bad_move_risk_adapter_test tests/bad_move_risk_adapter_test.cpp)
+  target_link_libraries(kadoka_bad_move_risk_adapter_test PRIVATE kadoka_shogi_bad_move_risk_adapter)
+  add_test(NAME kadoka_bad_move_risk_adapter_test COMMAND kadoka_bad_move_risk_adapter_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
   add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
