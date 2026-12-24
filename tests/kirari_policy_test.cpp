@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -469,6 +470,58 @@ int main() {
         assert(played.black_illegal_outputs == 0U);
         assert(played.white_illegal_outputs == 0U);
         assert(!played.accepted_moves.empty());
+    }
+
+    // 最近値法の百分位は、昇順の順位 ceil(p × n / 100) の値を返す（推論時間の p50 と p95 の算出）
+    {
+        const std::vector<double> samples{5.0, 1.0, 4.0, 2.0, 3.0};
+        assert(nearest_rank_percentile(samples, 50.0) == 3.0);
+        assert(nearest_rank_percentile(samples, 95.0) == 5.0);
+        assert(nearest_rank_percentile(samples, 100.0) == 5.0);
+        // 小さい百分位は 1 位に丸める
+        assert(nearest_rank_percentile(samples, 1.0) == 1.0);
+        // 20 件での 95 パーセンタイルは 19 位（浮動小数の丸めで 20 位にならない）
+        std::vector<double> twenty;
+        for (int value = 1; value <= 20; ++value) {
+            twenty.push_back(static_cast<double>(value));
+        }
+        assert(nearest_rank_percentile(twenty, 95.0) == 19.0);
+        // 空の測定、範囲外の百分位、非有限の測定は拒否する
+        const auto rejects_percentile = [](const std::vector<double>& values, double percent) {
+            try {
+                (void)nearest_rank_percentile(values, percent);
+                return false;
+            } catch (const std::invalid_argument&) {
+                return true;
+            }
+        };
+        assert(rejects_percentile({}, 50.0));
+        assert(rejects_percentile(samples, 0.0));
+        assert(rejects_percentile(samples, 100.5));
+        assert(rejects_percentile(samples, std::nan("")));
+        assert(rejects_percentile({1.0, std::nan("")}, 50.0));
+    }
+
+    // モデルの重みの総数は、保存テキストに書かれる値の数と一致する
+    {
+        KirariPolicyConfig config;
+        config.history_length = 2;
+        const KirariPolicyNetwork network(config);
+        const std::string saved = network.save_text();
+        std::size_t values = 0;
+        std::istringstream lines(saved);
+        std::string line;
+        std::getline(lines, line);
+        std::getline(lines, line);
+        while (std::getline(lines, line)) {
+            std::istringstream tokens(line);
+            std::string token;
+            while (tokens >> token) {
+                ++values;
+            }
+        }
+        assert(network.parameter_count() == values);
+        assert(network.parameter_count() > 0U);
     }
 
     return 0;

@@ -131,6 +131,27 @@ inline constexpr std::size_t kMoveInputDim = 192;
 
 /*
 {
+  "責務": { "nearest_rank_percentile": "測定値の列から最近値法で百分位を返す（推論時間の p50 と p95 の算出に使う）" },
+  "処理": [
+    "測定値を昇順に並べる",
+    "順位を ceil(percent / 100 × 件数) とし、1 以上件数以下に丸める",
+    "その順位の値を返す"
+  ],
+  "引数": {
+    "samples": "測定値の列（例: 1 手ごとの推論時間）",
+    "percent": "百分位。0 より大きく 100 以下"
+  },
+  "戻り値": { "value": "百分位の値。samples と同じ単位" },
+  "エラー": {
+    "std::invalid_argument": "測定値が空、percent が範囲外、または測定値に有限でない値がある"
+  },
+  "補足": ["統計の定義は測定の仕様（#469）の一部。実測の結果を報告する前の算出手段である"]
+}
+*/
+[[nodiscard]] double nearest_rank_percentile(std::vector<double> samples, double percent);
+
+/*
+{
   "責務": { "KirariPolicyNetwork": "疎な入力を受けて、各合法手の方策 logit を返す 1 隠れ層の軽量ネットワーク" },
   "処理": [
     "局面側の入力から隠れ層の前活性を 1 回だけ作る",
@@ -189,6 +210,16 @@ class KirariPolicyNetwork {
     }
     */
     [[nodiscard]] std::uint32_t history_length() const noexcept;
+
+    /*
+    {
+      "責務": { "parameter_count": "モデルの重みの総数を返す（モデルサイズの測定に使う）" },
+      "処理": ["隠れ層・着手側・バイアス・出力層の重みの個数を合計する"],
+      "戻り値": { "count": "保存テキストに書かれる重みの総数。8 バイトの double として約 count × 8 バイト" },
+      "補足": ["メモリの実測（常駐量）は含まない。測定は #469 で行う"]
+    }
+    */
+    [[nodiscard]] std::size_t parameter_count() const noexcept;
 
     /*
     {

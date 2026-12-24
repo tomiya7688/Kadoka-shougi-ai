@@ -563,6 +563,17 @@ std::uint32_t KirariPolicyNetwork::history_length() const noexcept {
 
 /*
 {
+  "責務": { "parameter_count": "モデルの重みの総数を返す（モデルサイズの測定に使う）" },
+  "処理": ["隠れ層・着手側・バイアス・出力層の重みの個数を合計する"],
+  "戻り値": { "count": "保存テキストに書かれる重みの総数" }
+}
+*/
+std::size_t KirariPolicyNetwork::parameter_count() const noexcept {
+    return w_input_.size() + w_move_.size() + bias_.size() + out_.size();
+}
+
+/*
+{
   "責務": { "train_step_cross_entropy": "教師の着手 1 手について、合法手上の softmax 交差エントロピーで重みを 1 回だけ更新する" },
   "処理": [
     "入力と引数を検証する",
@@ -942,6 +953,40 @@ SearchResult KirariPolicyEngine::decide(const Position& position, std::span<cons
                   " repetition_excluded=" + std::to_string(excluded_count) +
                   std::string(all_excluded ? " repetition=all_excluded" : "") + " intuition=" + intuition;
     return result;
+}
+
+/*
+{
+  "責務": { "nearest_rank_percentile": "測定値の列から最近値法で百分位を返す（推論時間の p50 と p95 の算出に使う）" },
+  "処理": [
+    "空の列、範囲外の百分位、有限でない測定値を拒否する",
+    "測定値を昇順に並べ、順位を ceil(percent / 100 × 件数) を 1 以上件数以下に丸めた値とする"
+  ],
+  "引数": {
+    "samples": "測定値の列",
+    "percent": "百分位。0 より大きく 100 以下"
+  },
+  "戻り値": { "value": "百分位の値" },
+  "エラー": { "std::invalid_argument": "測定値が空、percent が範囲外、または有限でない値がある" }
+}
+*/
+double nearest_rank_percentile(std::vector<double> samples, double percent) {
+    if (samples.empty()) {
+        throw std::invalid_argument("nearest_rank_percentile needs at least one sample");
+    }
+    if (!(percent > 0.0 && percent <= 100.0)) {
+        throw std::invalid_argument("percent must be in (0, 100]");
+    }
+    for (const double sample : samples) {
+        if (!std::isfinite(sample)) {
+            throw std::invalid_argument("samples must be finite");
+        }
+    }
+    std::sort(samples.begin(), samples.end());
+    // 先に掛けてから割り、浮動小数の丸めで順位が 1 つ増えないようにする
+    const double scaled = std::ceil(percent * static_cast<double>(samples.size()) / 100.0);
+    const auto rank = static_cast<std::size_t>(std::clamp(scaled, 1.0, static_cast<double>(samples.size())));
+    return samples[rank - 1U];
 }
 
 } // namespace kadoka::shogi::kirari
