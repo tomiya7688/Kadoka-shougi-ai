@@ -114,6 +114,20 @@ def load_territory_spec(path: Path) -> dict[str, object]:
     return data
 
 
+# 設定ファイル（JSON）から縄張りを取り込む入口。読込と変換をまとめて行う（#509）。
+# {
+#   "責務": {"territory_from_file": "縄張りの設定ファイルを読み、コアの OpeningTerritory にする入口"},
+#   "処理": ["load_territory_spec で検査済みの仕様を読む", "territory_from_spec で縄張りにする"],
+#   "引数": {"path": "縄張り仕様の JSON ファイルのパス"},
+#   "戻り値": {"territory": "コアの縄張り定義"},
+#   "エラー": {"ValueError": "JSON が不正、必須キーの不足、または USI や SFEN が不正な時", "OSError": "ファイルを読めない時"},
+#   "副作用": ["ファイルを読む（書き込まない）"],
+#   "補足": ["anchor への到達の走査は含まない。走査は verify_territory_anchors を caller が呼ぶ（合法手の適用が必要なため）"]
+# }
+def territory_from_file(path: Path) -> OpeningTerritory:
+    return territory_from_spec(load_territory_spec(path))
+
+
 # 盤面と履歴から、コアが使う観測を作る。
 # {
 #   "責務": {"observation_from_shogi": "SFEN と USI の履歴を、縄張り判定用の観測にする"},
