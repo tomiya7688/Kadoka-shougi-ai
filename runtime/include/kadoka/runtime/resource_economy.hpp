@@ -347,6 +347,26 @@ inline constexpr std::size_t kSkillCount = 6;
 
 /*
 {
+  "責務": "Pure/Reference（#317）の参照名を表す。MP 配分器と HP 発動の参照名",
+  "処理": "mp_scheduler は pure_mp_scheduler_v1、hp_trigger は pure_hp_trigger_v1。Issue #317 の名称に従う",
+  "補足": "参照名は実装の識別に使う文字列で、対局の強さを保証しない"
+}
+*/
+inline constexpr std::string_view kPureMpSchedulerName = "pure_mp_scheduler_v1";
+inline constexpr std::string_view kPureHpTriggerName = "pure_hp_trigger_v1";
+
+/*
+{
+  "責務": "Skill ごとの Pure/Reference 参照名を返す（#317 の名称）",
+  "処理": "DeepSearch は pure_skill_deep_search_v1、WideScan は pure_skill_wide_scan_v1、TacticalEmergency は pure_skill_tactical_emergency_v1、ReEvaluate は pure_skill_re_evaluate_v1、AllIn は pure_all_in_budget_v1 を返す。Normal は参照名を持たないので nullopt",
+  "引数": {"id": "Skill の識別子"},
+  "戻り値": "参照名。Normal の時は nullopt"
+}
+*/
+[[nodiscard]] std::optional<std::string_view> pure_reference_name(SkillId id) noexcept;
+
+/*
+{
   "責務": "Skill の実行に必要な資源の上限を表す",
   "フィールド": {
     "mp": "消費する MP。0 以上",
@@ -533,7 +553,8 @@ struct SkillGrant {
     "emergency_spend": "CRISIS 中の実使用 MP",
     "opportunity_spend": "OPPORTUNITY 中の実使用 MP",
     "reserve_violations": "目標予約を破って予約した回数",
-    "denied_requests": "拒否された要求の回数"
+    "denied_requests": "拒否された要求の回数",
+    "mana_empty_ply": "予約後の MP が 0 になった最初の手数（MANA_EMPTY の失敗 mode）。到達していなければ未設定"
   }
 }
 */
@@ -544,6 +565,7 @@ struct EconomyTelemetry {
     double opportunity_spend{0.0};
     int reserve_violations{0};
     int denied_requests{0};
+    std::optional<int> mana_empty_ply{};
 };
 
 /*

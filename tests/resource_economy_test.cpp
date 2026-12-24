@@ -311,5 +311,35 @@ int main() {
         assert(choose_skill_v0(no_guard, registry, config) == SkillId::Normal);
     }
 
+    {
+        // MANA_EMPTY は予約後の MP が 0 になった最初の手数で記録される（#394）
+        const SkillRegistry registry = SkillRegistry::make_v0();
+        const EconomyConfig config{};
+        MpReserve reserve;
+        reserve.mp = 200.0;
+        reserve.max_mp = 1000.0;
+        SkillResourceManager manager(registry, config, reserve);
+        const ClockState clock = sudden(10min);
+        manager.begin_turn();
+        assert(manager.request(SkillId::DeepSearch, clock, SituationFlag::Opportunity, 10).granted);
+        assert(!manager.telemetry().mana_empty_ply.has_value());
+        manager.begin_turn();
+        assert(manager.request(SkillId::AllIn, clock, SituationFlag::Opportunity, 12).granted);
+        assert(manager.telemetry().mana_empty_ply.has_value());
+        assert(*manager.telemetry().mana_empty_ply == 12);
+    }
+
+    {
+        // Pure/Reference の参照名は #317 の名称に従い、Normal は参照名を持たない（#394）
+        assert(!pure_reference_name(SkillId::Normal).has_value());
+        assert(*pure_reference_name(SkillId::DeepSearch) == "pure_skill_deep_search_v1");
+        assert(*pure_reference_name(SkillId::WideScan) == "pure_skill_wide_scan_v1");
+        assert(*pure_reference_name(SkillId::TacticalEmergency) == "pure_skill_tactical_emergency_v1");
+        assert(*pure_reference_name(SkillId::ReEvaluate) == "pure_skill_re_evaluate_v1");
+        assert(*pure_reference_name(SkillId::AllIn) == "pure_all_in_budget_v1");
+        assert(kPureMpSchedulerName == "pure_mp_scheduler_v1");
+        assert(kPureHpTriggerName == "pure_hp_trigger_v1");
+    }
+
     return 0;
 }

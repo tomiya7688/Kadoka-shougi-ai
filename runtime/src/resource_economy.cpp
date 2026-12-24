@@ -196,6 +196,24 @@ std::string_view to_string(SkillId id) noexcept {
     return "";
 }
 
+std::optional<std::string_view> pure_reference_name(SkillId id) noexcept {
+    switch (id) {
+    case SkillId::Normal:
+        return std::nullopt;
+    case SkillId::DeepSearch:
+        return "pure_skill_deep_search_v1";
+    case SkillId::WideScan:
+        return "pure_skill_wide_scan_v1";
+    case SkillId::TacticalEmergency:
+        return "pure_skill_tactical_emergency_v1";
+    case SkillId::ReEvaluate:
+        return "pure_skill_re_evaluate_v1";
+    case SkillId::AllIn:
+        return "pure_all_in_budget_v1";
+    }
+    return std::nullopt;
+}
+
 void SkillRegistry::add(SkillDefinition def) {
     if (def.cost.mp < 0.0) {
         throw std::invalid_argument("skill cost mp must not be negative");
@@ -316,6 +334,9 @@ SkillGrant SkillResourceManager::request(SkillId id, const ClockState& clock, Si
     }
     if (breaks_reserve) {
         ++telemetry_.reserve_violations;
+    }
+    if (!telemetry_.mana_empty_ply.has_value() && reserve_.mp <= 0.0) {
+        telemetry_.mana_empty_ply = ply;
     }
     ++chain_used_;
     grant.granted = true;
