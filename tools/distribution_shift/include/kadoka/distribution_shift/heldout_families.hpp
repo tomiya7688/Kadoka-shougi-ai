@@ -11,6 +11,7 @@
   ]
 } */
 
+#include <cstddef>
 #include <span>
 #include <string>
 #include <vector>
@@ -79,5 +80,31 @@ void validate_heldout_split(const HeldOutSplit& split);
 } */
 std::vector<std::string> find_heldout_leaks(std::span<const std::string> training_families,
                                             std::span<const std::string> heldout_families);
+
+/* {
+  "責務": "学習候補の各サンプルの系統を見て、held-out 系統に属さないサンプルの添字だけを残す。学習データから held-out を実際に外す処理の純粋部分（Issue #287）",
+  "処理": [
+    "各サンプルの系統の識別子が空なら例外にする（所属が確かめられないサンプルは学習に入れない）",
+    "系統が held-out 一覧に含まれるサンプルの添字を捨てる",
+    "残した添字を昇順で返す"
+  ],
+  "引数": {
+    "sample_families": "サンプルごとの系統の識別子（添字はサンプルの位置と対応する）",
+    "heldout_families": "held-out 系統の識別子"
+  },
+  "戻り値": {
+    "kept_indices": "学習に使ってよいサンプルの添字（昇順。held-out が無ければ全添字）"
+  },
+  "副作用": [],
+  "エラー": [
+    "空の系統の識別子があれば invalid_argument を送出する"
+  ],
+  "補足": [
+    "学習データ（ファイルや局面）への実際の適用は学習基盤の接続（後続。Issue #287）",
+    "held-out 一覧の妥当性は validate_heldout_split で別に検査する"
+  ]
+} */
+std::vector<std::size_t> select_training_indices(std::span<const std::string> sample_families,
+                                                 std::span<const std::string> heldout_families);
 
 } // namespace kadoka::distribution_shift

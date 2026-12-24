@@ -2,6 +2,7 @@
 #include "kadoka/distribution_shift/robust_loss.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <limits>
 #include <span>
@@ -19,6 +20,7 @@ using kadoka::distribution_shift::find_heldout_leaks;
 using kadoka::distribution_shift::HeldOutSplit;
 using kadoka::distribution_shift::LossTable;
 using kadoka::distribution_shift::select_robust;
+using kadoka::distribution_shift::select_training_indices;
 using kadoka::distribution_shift::validate_heldout_split;
 
 /* {
@@ -288,6 +290,35 @@ void test_heldout_split() {
             "no leak when training avoids held-out");
 }
 
+/* {
+  "責務": "held-out 系統のサンプルを学習候補から外す純粋関数の挙動を確かめる",
+  "処理": [
+    "held-out が無ければ全添字を返す",
+    "held-out 系統の添字を除き、残りを昇順で返す",
+    "空の系統の識別子は例外にする",
+    "全て held-out なら空を返す"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "空の系統の識別子で invalid_argument を送出することを確かめる"
+  ]
+} */
+void test_select_training_indices() {
+    const std::vector<std::string> samples = {"ai_c", "ai_a", "ai_d", "ai_b", "ai_c"};
+    const std::vector<std::string> heldout = {"ai_c", "ai_d"};
+    require(select_training_indices(samples, heldout) == std::vector<std::size_t>{1, 3},
+            "held-out samples are removed and the rest keep ascending order");
+    require(select_training_indices(samples, std::vector<std::string>{"ai_z"}) ==
+                std::vector<std::size_t>{0, 1, 2, 3, 4},
+            "no held-out family keeps every sample");
+    require(select_training_indices(std::vector<std::string>{"ai_c"}, heldout).empty(),
+            "all held-out samples leave no training index");
+    require(throws([&] { select_training_indices(std::vector<std::string>{"ai_a", ""}, heldout); }),
+            "empty family id is rejected");
+}
+
 } // namespace
 
 int main() {
@@ -303,6 +334,7 @@ int main() {
         test_invalid_inputs_are_rejected();
         test_table_rejects_bad_values_and_missing_cells();
         test_heldout_split();
+        test_select_training_indices();
     } catch (const std::exception& error) {
         std::cerr << "distribution_shift_test failed: " << error.what() << '\n';
         return 1;

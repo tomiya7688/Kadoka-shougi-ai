@@ -90,4 +90,38 @@ std::vector<std::string> find_heldout_leaks(std::span<const std::string> trainin
     return std::vector<std::string>(leaks.begin(), leaks.end());
 }
 
+/* {
+  "責務": "held-out 系統に属さないサンプルの添字を、昇順で集める",
+  "処理": [
+    "held-out 一覧を集合にする",
+    "各サンプルの系統が空なら例外にする",
+    "系統が集合に無い添字だけを順に追加する"
+  ],
+  "引数": {
+    "sample_families": "サンプルごとの系統の識別子",
+    "heldout_families": "held-out 系統の識別子"
+  },
+  "戻り値": {
+    "kept_indices": "学習に使ってよいサンプルの添字"
+  },
+  "副作用": [],
+  "エラー": [
+    "空の系統の識別子があれば invalid_argument を送出する"
+  ]
+} */
+std::vector<std::size_t> select_training_indices(std::span<const std::string> sample_families,
+                                                 std::span<const std::string> heldout_families) {
+    const std::set<std::string> heldout(heldout_families.begin(), heldout_families.end());
+    std::vector<std::size_t> kept;
+    kept.reserve(sample_families.size());
+    for (std::size_t index = 0; index < sample_families.size(); ++index) {
+        const std::string& family = sample_families[index];
+        if (family.empty())
+            throw std::invalid_argument("sample " + std::to_string(index) + " has an empty family id");
+        if (heldout.count(family) == 0)
+            kept.push_back(index);
+    }
+    return kept;
+}
+
 } // namespace kadoka::distribution_shift

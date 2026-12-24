@@ -1,7 +1,7 @@
 # 分布の変化に強い選択（Robust Distribution）（v1）
 
 - 目的: 学習時と違う分布（未知の相手・未知のデータ分布）でも損失が大きく崩れないように、分布の集合に対する最悪ケースの損失を小さくする候補手を選ぶ計算の純粋部分の仕様を定めます。Issue #287「Robust MDP / Distribution Shift: 未知相手・未知データ分布に強いPolicyを研究する」の部品です。
-- 状態: 一部実装（純粋部分のみ。分布の集合に対する期待損失、最悪と平均の集計、ロバスト目的の選択、held-out 系統の分割の検査と学習入力への混入検出をテスト付きで CMake に登録済み）。学習・Core・対局への接続は未実装（依存: 学習基盤 / 対局評価。Issue #287）。held-out AI families を実際の学習データから外す処理と、対局による out-of-distribution 評価も未実装（Issue #287）。
+- 状態: 一部実装（純粋部分のみ。分布の集合に対する期待損失、最悪と平均の集計、ロバスト目的の選択、held-out 系統の分割の検査、学習入力への混入検出、held-out 系統を除いた学習添字の選択をテスト付きで CMake に登録済み）。学習・Core・対局への接続は未実装（依存: 学習基盤 / 対局評価。Issue #287）。held-out AI families を実際の学習データへ適用する処理と、対局による out-of-distribution 評価も未実装（Issue #287）。
 - 最終確認日: 2026-12-24
 - 親ページ: [後悔を最小化する選択（Minimax Regret）（v1）](MINIMAX_REGRET_V1.md)（同じ「最悪を小さくする」発想だが、後悔（最善との差）を集約する別の目的）
 - 関連: [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](RISK_SEARCH_STRATEGY_V1.md)
@@ -32,7 +32,7 @@
 - 後続（未実装）:
   - 学習への接続（依存: 学習基盤）。損失を学習目的に入れる方法は Issue #287 の研究課題として残す。
   - Core・対局への接続（依存: 対局評価）。区分と損失を盤面や対局結果から作る方法は未定。
-  - held-out AI families の学習データからの実際の除外と、別 benchmark としての評価（Issue #287 の完了条件。除外の検査の純粋部分は実装済み）。
+  - held-out AI families の学習データからの実際の除外と、別 benchmark としての評価（Issue #287 の完了条件。除外の検査と添字の選択の純粋部分は実装済み。実データへの適用は学習基盤の接続で行う）。
 
 ## 構成
 
@@ -46,6 +46,7 @@
 | `select_robust`    | 同上                                                                           | 集計値が最小の候補手を選ぶ                  |
 | `HeldOutSplit`     | `tools/distribution_shift/include/kadoka/distribution_shift/heldout_families.hpp` | 学習に使う系統と held-out 系統の組           |
 | `validate_heldout_split` / `find_heldout_leaks` | 同上                                                    | 分割の妥当性の検査と、学習入力への held-out 混入の検出 |
+| `select_training_indices` | 同上                                                                  | held-out 系統に属さないサンプルの添字を昇順で返す（学習データから外す純粋部分） |
 
 ソースは `tools/distribution_shift/src/robust_loss.cpp` と `tools/distribution_shift/src/heldout_families.cpp` です。CMake の対象は `kadoka_shogi_distribution_shift`（核のライブラリ、依存は標準ライブラリのみ）と `kadoka_distribution_shift_test`（CTest 登録）です。
 
@@ -77,7 +78,8 @@
 
 - 分布の集合に対する最悪損失の計算、損失の集計（平均・最悪）、ロバスト目的の選択: 実装済み（テストあり）。
 - 分布の集合に対する held-out 系統の分割の検査と、学習入力への混入の検出: 実装済み（テストあり）。
-- 学習への接続、Core・対局への接続、held-out AI families の学習データからの実際の除外、out-of-distribution の benchmark: 未実装（依存: 学習基盤 / 対局評価。Issue #287）。
+- held-out 系統のサンプルを学習候補から外す純粋関数（添字の選択）: 実装済み（テストあり）。
+- 学習への接続、Core・対局への接続、held-out AI families の学習データへの適用、out-of-distribution の benchmark: 未実装（依存: 学習基盤 / 対局評価。Issue #287）。
 
 ## 未解決事項
 
