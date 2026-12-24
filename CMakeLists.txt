@@ -217,9 +217,10 @@ target_include_directories(kadoka_shogi_checkpoint_manager
 
 target_link_libraries(kadoka_shogi_checkpoint_manager PUBLIC kadoka_shogi_checkpoint_store)
 
-# { 責務: [kadoka_shogi_weight_averaging: EMAとSWAの平均重みと平均成果物の名前・役割を提供する（I/Oなし）], 依存: [kadoka_rule_check]
+# { 責務: [kadoka_shogi_weight_averaging: EMAとSWAの平均重み、平均成果物の名前・役割、比較指標の欠損と最良候補の判定を提供する（I/Oなし）], 依存: [kadoka_rule_check]
 # [kadoka_shogi_weight_averaging: C++20ライブラリtarget] }
-add_library(kadoka_shogi_weight_averaging tools/weight_averaging/src/weight_averaging.cpp)
+add_library(kadoka_shogi_weight_averaging tools/weight_averaging/src/weight_averaging.cpp
+                             tools/weight_averaging/src/averaging_comparison.cpp)
 
 add_dependencies(kadoka_shogi_weight_averaging kadoka_rule_check)
 
@@ -1086,6 +1087,11 @@ if(BUILD_TESTING)
   add_executable(weight_averaging_test tests/weight_averaging_test.cpp)
   target_link_libraries(weight_averaging_test PRIVATE kadoka_shogi_weight_averaging)
   add_test(NAME weight_averaging_test COMMAND weight_averaging_test)
+
+  # { 責務: [averaging_comparison_test: SWA・EMA・latest・bestの比較指標の欠損検査、向きに従う最良判定、同順位と入力検査をCTestに登録する], 依存: [kadoka_shogi_weight_averaging] }
+  add_executable(averaging_comparison_test tests/averaging_comparison_test.cpp)
+  target_link_libraries(averaging_comparison_test PRIVATE kadoka_shogi_weight_averaging)
+  add_test(NAME averaging_comparison_test COMMAND averaging_comparison_test)
 endif()
 
 # { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
