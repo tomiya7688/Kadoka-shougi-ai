@@ -140,6 +140,25 @@ class ShogiAdapterTest(unittest.TestCase):
             sa.territory_from_file(Path("/nonexistent/territory.json"))
 
     # {
+    #   "責務": {"test_load_verified_territory": "取り込みの入口が走査まで行い、到達しない設定を入口で拒否することを確かめる（#509）"},
+    #   "処理": ["到達する設定で縄張りと手数の列を得る", "到達しない設定を入口で ValueError にする"]
+    # }
+    def test_load_verified_territory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            good = Path(tmp) / "territory.json"
+            good.write_text(json.dumps(self._spec()), encoding="utf-8")
+            territory, plies = sa.load_verified_territory(good, START_SFEN, _fake_apply_move)
+            self.assertEqual(territory.territory_id, "t_shogi")
+            self.assertEqual(plies, (3,))
+
+            unreachable = self._spec()
+            unreachable["anchor_sfens"] = [START_SFEN.replace(" b - 1", " w - 9")]
+            bad = Path(tmp) / "unreachable.json"
+            bad.write_text(json.dumps(unreachable), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                sa.load_verified_territory(bad, START_SFEN, _fake_apply_move)
+
+    # {
     #   "責務": {"test_verify_route_reaches_anchor":"正規経路が anchor に到達する手数を返し、到達しない経路を拒否することを確かめる"},
     #   "処理": ["3 手目で anchor に到達する経路の手数を見る", "anchor を含まない経路を拒否する", "apply_move が拒否した着手を伝える"]
     # }

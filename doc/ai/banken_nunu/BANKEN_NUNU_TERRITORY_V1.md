@@ -177,7 +177,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 - 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡します。
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
-- anchor への経路が anchor へ到達するかは、`verify_territory_anchors` が開始局面から走査して検査します（合法手の適用は caller の `apply_move` が行います）。
+- anchor への経路が anchor へ到達するかは、`verify_territory_anchors` が開始局面から走査して検査します（合法手の適用は caller の `apply_move` が行います）。設定ファイルからの取り込みは、`load_verified_territory` を使うと、取り込みと走査を 1 回の呼び出しで行い、到達しない設定を拒否します（`territory_from_file` だけでは走査しません）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
 
 ## 未確定の点

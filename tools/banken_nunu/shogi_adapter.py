@@ -217,6 +217,30 @@ def verify_territory_anchors(
     return tuple(plies)
 
 
+# 設定ファイルから縄張りを取り込み、正規経路の anchor 到達を走査で検査してから返す入口（#509）。
+# {
+#   "責務": {"load_verified_territory": "設定ファイルの縄張りを取り込み、全ての正規経路が anchor に到達することを確かめてから返す"},
+#   "処理": ["territory_from_file で縄張りを作る", "verify_territory_anchors で正規経路の到達を走査する", "縄張りと到達した手数の列を返す"],
+#   "引数": {
+#     "path": "縄張り仕様の JSON ファイルのパス",
+#     "start_sfen": "開始局面の SFEN",
+#     "apply_move": "着手を適用する関数（verify_route_reaches_anchor と同じ）"
+#   },
+#   "戻り値": {"result": "(縄張り, 正規経路ごとに anchor へ到達した手数の列) の組"},
+#   "エラー": {"ValueError": "JSON が不正、必須キーの不足、USI や SFEN が不正、または anchor に到達しない正規経路がある時", "OSError": "ファイルを読めない時"},
+#   "副作用": ["ファイルを読む（書き込まない）"],
+#   "補足": ["取り込みと検査を分けて呼び忘れを防ぐための入口。territory_from_file だけでは走査を行わない"]
+# }
+def load_verified_territory(
+    path: Path,
+    start_sfen: str,
+    apply_move: Callable[[str, str], str],
+) -> tuple[OpeningTerritory, tuple[int, ...]]:
+    territory = territory_from_file(path)
+    plies = verify_territory_anchors(territory, start_sfen, apply_move)
+    return territory, plies
+
+
 # 外部の OpeningProvider（候補を返す関数）を、コアの着手源 I/F に包む。
 # {
 #   "責務": {"OpeningProviderSource": "OpeningProvider の候補を MoveSource の I/F で返す adapter"},
