@@ -1,5 +1,6 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/pure_best_first/core_engine.hpp"
 #include "kadoka/pure_bstar/core_engine.hpp"
 #include "kadoka/usi.hpp"
 
@@ -24,6 +25,7 @@ namespace {
 using kadoka::alpha_beta::AlphaBetaSearch;
 using kadoka::alpha_beta::MaterialEvaluator;
 using kadoka::alpha_beta::SearchOptions;
+using kadoka::pure_best_first::PureBestFirstSearchEngine;
 using kadoka::pure_bstar::PureBStarIntervalEngine;
 using kadoka::shogi::Color;
 using kadoka::shogi::Move;
@@ -50,11 +52,12 @@ constexpr std::uint32_t kUnseenSeed = 553; // #553 固定 seed
   "責務": { "Opponent": "B*型区間探索の相手の種類を表す" },
   "値": {
     "AlphaBeta": "固定評価（MaterialEvaluator）の深さ2の αβ 探索（既知の基準）",
-    "Unseen": "学習・調整の対象外の、固定 seed の乱数で合法手を選ぶ相手（未見相手）"
+    "Unseen": "学習・調整の対象外の、固定 seed の乱数で合法手を選ぶ相手（未見相手）",
+    "BestFirst": "同じ Core・同じ固定評価で Best-First 探索（#482）を指す相手。同一予算での既存手法との比較（#553）"
   }
 }
 */
-enum class Opponent { AlphaBeta, Unseen };
+enum class Opponent { AlphaBeta, Unseen, BestFirst };
 
 /*
 {
@@ -137,7 +140,11 @@ struct GameRecord {
 }
 */
 std::string setting_name(const MatchSetting& setting) {
-    const std::string opponent = setting.opponent == Opponent::AlphaBeta ? "alpha_beta" : "unseen";
+    std::string opponent = "unseen";
+    if (setting.opponent == Opponent::AlphaBeta)
+        opponent = "alpha_beta";
+    else if (setting.opponent == Opponent::BestFirst)
+        opponent = "best_first";
     return opponent + (setting.use_time ? "_equal_time" : "_equal_nodes");
 }
 
@@ -216,10 +223,11 @@ std::string decide_winner(const Position& position, bool no_legal_move) {
 
 /*
 {
-  "責務": { "choose_opponent_move": "相手の種類に応じて、相手番の手を1つ選ぶ" },
+  "責務": { "choose_opponent_move": "相手の種類に応じて、αβ・未見相手の相手番の手を1つ選ぶ" },
   "処理": [
     "AlphaBeta なら深さ2の αβ で選ぶ（時間上限か、ノード上限で予算を決める）",
-    "Unseen なら固定 seed の乱数で合法手から一様に選ぶ"
+    "Unseen なら固定 seed の乱数で合法手から一様に選ぶ",
+    "BestFirst は呼び出し側（play_game）で履歴つき探索として扱うので、ここへは来ない"
   ],
   "引数": {
     "opponent": "相手の種類",
@@ -235,6 +243,8 @@ std::string decide_winner(const Position& position, bool no_legal_move) {
 */
 Move choose_opponent_move(Opponent opponent, const Position& position, const std::vector<Move>& legal,
                           std::mt19937& rng, bool use_time, std::uint64_t& nodes) {
+    if (opponent == Opponent::BestFirst)
+        throw std::logic_error("best first opponent must be searched with its engine");
     if (opponent == Opponent::Unseen) {
         std::uniform_int_distribution<std::size_t> pick(0, legal.size() - 1);
         nodes = 0;
@@ -253,6 +263,7 @@ Move choose_opponent_move(Opponent opponent, const Position& position, const std
   "責務": { "play_game": "指定の初手から手数上限まで、B*型区間探索と相手を対局させ、全手を記録する" },
   "処理": [
     "先手が初手を指し、以後は手番側の探索器で手を選ぶ（B* は履歴つき探索で選ぶ）",
+    "相手が Best-First なら、同じ制限と履歴で Best-First 探索の手を使う",
     "選ばれた手が合法手の中にあるかを確かめ、B* の手は悪手かを判定して記録する",
     "合法手が無ければ、その手番側の負けとして終え、最大手数に達しても終える"
   ],
@@ -274,6 +285,7 @@ GameRecord play_game(const MatchSetting& setting, const int game_index, const Mo
     record.opening = kadoka::shogi::move_to_usi(opening);
     record.bstar_is_black = bstar_is_black;
     PureBStarIntervalEngine engine;
+    PureBestFirstSearchEngine best_first;
     std::mt19937 rng(kUnseenSeed + static_cast<std::uint32_t>(game_index));
     SearchLimits limits;
     if (setting.use_time)
@@ -300,6 +312,11 @@ GameRecord play_game(const MatchSetting& setting, const int game_index, const Mo
         } else if (bstar_turn) {
             const SearchRequest request{position, limits, SearchHistoryView{std::span<const Position>(history)}};
             const auto result = engine.search(request);
+            chosen = result.best_move;
+            nodes = result.nodes;
+        } else if (setting.opponent == Opponent::BestFirst) {
+            const SearchRequest request{position, limits, SearchHistoryView{std::span<const Position>(history)}};
+            const auto result = best_first.search(request);
             chosen = result.best_move;
             nodes = result.nodes;
         } else {
@@ -495,6 +512,8 @@ void test_match_settings() {
         {Opponent::AlphaBeta, false},
         {Opponent::Unseen, false},
         {Opponent::AlphaBeta, true},
+        {Opponent::BestFirst, false},
+        {Opponent::BestFirst, true},
     };
     std::vector<GameRecord> all_games;
     for (const auto& setting : settings) {
