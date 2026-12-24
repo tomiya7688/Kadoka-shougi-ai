@@ -1,3 +1,4 @@
+#include "kadoka/rinne_library/research_scheduler.hpp"
 #include "kadoka/rinne_library/rinne_library.hpp"
 
 #include <cmath>
@@ -295,6 +296,75 @@ void test_entry_text_round_trip() {
     require(restored.proven && nearly_equal(restored.quality_score, 0.6171875), "証明と品質が復元されない");
 }
 
+/* {"責務": "make_factors: 調査候補の要素を作る（式の各因子を指定し、見込み計算量は1とする）", "引数": {"key": "局面キー", "uncertainty": "不確かさ", "disagreement": "不一致"}, "戻り値": {"factors": "調査候補の要素"}, "副作用": "なし", "エラー": "なし"} */
+kadoka::rinne_library::ResearchFactors make_factors(const std::string& key, const double uncertainty,
+                                                    const double disagreement) {
+    kadoka::rinne_library::ResearchFactors factors;
+    factors.position_key = key;
+    factors.uncertainty = uncertainty;
+    factors.importance = 0.5;
+    factors.novelty = 0.5;
+    factors.expected_reuse = 0.5;
+    factors.disagreement = disagreement;
+    factors.expected_compute = 1.0;
+    return factors;
+}
+
+/* {"責務": "test_research_priority: ResearchPriority の式・見込み計算量による減衰・不正値の拒否を確かめる", "処理": ["1: 式の値を確かめる", "2: 見込み計算量が2倍なら半分になることを確かめる", "3: 範囲外や非有限の要素を拒否することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_research_priority() {
+    namespace rl = kadoka::rinne_library;
+    const auto factors = make_factors("P", 0.8, 0.5);
+    require(nearly_equal(rl::research_priority(factors), 0.8 * 0.5 * 0.5 * 0.5 * 0.5), "優先度の式が違う");
+
+    auto expensive = factors;
+    expensive.expected_compute = 2.0;
+    require(nearly_equal(rl::research_priority(expensive), rl::research_priority(factors) / 2.0),
+            "見込み計算量で割られていない");
+
+    auto out_of_range = factors;
+    out_of_range.uncertainty = 1.5;
+    expect_invalid([&] { rl::research_priority(out_of_range); }, "範囲外の不確かさが拒否されない");
+    auto not_finite = factors;
+    not_finite.novelty = std::numeric_limits<double>::quiet_NaN();
+    expect_invalid([&] { rl::research_priority(not_finite); }, "非有限の新しさが拒否されない");
+    auto zero_compute = factors;
+    zero_compute.expected_compute = 0.0;
+    expect_invalid([&] { rl::research_priority(zero_compute); }, "見込み計算量0が拒否されない");
+    auto bad_key = factors;
+    bad_key.position_key = "";
+    expect_invalid([&] { rl::research_priority(bad_key); }, "空の局面キーが拒否されない");
+}
+
+/* {"責務": "test_research_frontier: 調査順位が優先度の降順・同順位は局面キーの昇順で、件数上限が効くことを確かめる", "処理": ["1: 優先度の高い順に並ぶことを確かめる", "2: 同じ優先度では局面キーの昇順になることを確かめる", "3: 上限0で空、上限超過で全件を返すことを確かめる", "4: 不正な候補が1つでもあれば拒否することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_research_frontier() {
+    namespace rl = kadoka::rinne_library;
+    std::vector<rl::ResearchFactors> candidates = {
+        make_factors("B", 0.2, 0.5),
+        make_factors("A", 0.9, 0.9),
+        make_factors("C", 0.2, 0.5),
+    };
+    const auto frontier = rl::select_research_frontier(candidates, 3);
+    require(frontier.size() == 3, "件数が違う");
+    require(frontier[0].position_key == "A", "最も優先度の高い候補が先頭でない");
+    require(frontier[1].position_key == "B" && frontier[2].position_key == "C", "同じ優先度が局面キーの昇順にならない");
+
+    require(rl::select_research_frontier(candidates, 0).empty(), "上限0で空を返さない");
+    require(rl::select_research_frontier(candidates, 10).size() == 3, "上限超過で全件を返さない");
+
+    candidates.push_back(make_factors("D", 2.0, 0.5));
+    expect_invalid([&] { rl::select_research_frontier(candidates, 2); }, "不正な候補が拒否されない");
+}
+
+/* {"責務": "test_mode_gains: Raw・Library・Full から LibraryGain と SearchGain を求め、非有限を拒否することを確かめる", "処理": ["1: 2つの差を確かめる", "2: 非有限の Rating を拒否することを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と違えば runtime_error"} */
+void test_mode_gains() {
+    namespace rl = kadoka::rinne_library;
+    const auto gains = rl::compute_mode_gains({1000.0, 1100.0, 1350.0});
+    require(nearly_equal(gains.library_gain, 100.0), "LibraryGain が違う");
+    require(nearly_equal(gains.search_gain, 250.0), "SearchGain が違う");
+    expect_invalid([] { rl::compute_mode_gains({std::numeric_limits<double>::infinity(), 1.0, 1.0}); },
+                   "非有限の Rating が拒否されない");
+}
+
 } // namespace
 
 int main() {
@@ -309,6 +379,9 @@ int main() {
         {"duplicate_quality", test_duplicate_quality},
         {"snapshot_and_persistence", test_snapshot_and_persistence},
         {"entry_text_round_trip", test_entry_text_round_trip},
+        {"research_priority", test_research_priority},
+        {"research_frontier", test_research_frontier},
+        {"mode_gains", test_mode_gains},
     };
     try {
         for (const auto& [name, test] : tests) {

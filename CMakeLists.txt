@@ -640,8 +640,8 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
-# { 責務: [kadoka_shogi_rinne_library: 図書委員のリンネの永続Libraryの最小部品（版付きentry・品質審査・exact retrieval・revision履歴・snapshot identity・保存と読込）を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_shogi_rinne_library tools/rinne_library/src/rinne_library.cpp)
+# { 責務: [kadoka_shogi_rinne_library: 図書委員のリンネの永続Libraryの最小部品（版付きentry・品質審査・exact retrieval・revision履歴・snapshot identity・保存と読込）と Active Research Scheduler の純粋関数（ResearchPriority・調査順位・LibraryGain/SearchGain）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_rinne_library tools/rinne_library/src/rinne_library.cpp tools/rinne_library/src/research_scheduler.cpp)
 
 target_include_directories(kadoka_shogi_rinne_library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rinne_library/include)
 
