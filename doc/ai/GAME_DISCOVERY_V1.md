@@ -64,6 +64,7 @@ RuleQueryValue = StrategicValue / (InteractionCost + ComputeCost)
 
 - `score_action` は全入力の有限性と範囲を検査します。情報利得は 0 以上、危険度は 0 から 1 です。
 - `rule_query_value` は費用の和が 0 の時に `std::invalid_argument` を送出します。費用 0 の価値は無限大になるため、拒否します。
+- `select_rule_to_query` は、調べる候補の中から規則を調べる価値が最大のものの位置を返します。候補が空なら空を返し、同点なら先頭の候補を選びます。候補の列挙はゲーム側の Adapter が行います。
 - 王手周辺の未知の合法性のように、勝率へ効く規則を優先するために、戦略価値の大きさで比べます。
 
 ## Rule Plasticity（ルール変更への適応）
@@ -132,7 +133,7 @@ Rule Discovery dataset の1件を `DiscoveryRecord` で表します。observatio
 | ----------------------------- | ----------------------------------------------------------------- |
 | Rule Knowledge Level 仕様       | 実装済み（段階と隠す項目）                                                     |
 | Rule Belief 共通 contract       | 実装済み（Beta 事後分布、状態、反例の保存）。競合する複数の規則候補は未実装（依存: Rule Hypothesis の定義） |
-| Active Rule Discovery         | 実装済み（行動スコア、ルール価値、対局目的の β）。どの規則を先に調べるかの選択は未実装（依存: ゲームの状態と行動の列挙）    |
+| Active Rule Discovery         | 実装済み（行動スコア、ルール価値、対局目的の β、調べる候補の選択 `select_rule_to_query`）。候補の列挙は未実装（依存: ゲームの状態と行動の列挙）    |
 | Rule / Strategy 分離            | 未実装（依存: Core の探索・評価との接続）                                          |
 | Discovery dataset の1件         | 実装済み（レコードの型、検査、食い違い判定）。保存は未実装（依存: dataset_registry）                  |
 | online / offline / frozen 評価  | 実装済み（評価段階と更新の可否）。実際の運用は未実装（依存: リーグの対局実行）                          |

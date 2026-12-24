@@ -73,6 +73,23 @@ double rule_query_value(const RuleQueryInputs& inputs) {
     return inputs.strategic_value / cost;
 }
 
+std::optional<std::size_t> select_rule_to_query(const std::vector<RuleQueryInputs>& candidates) {
+    if (candidates.empty())
+        return std::nullopt;
+
+    // 全候補を先に検証してから比べる。同点は厳密な大小比較で先頭を残す。
+    std::size_t best = 0;
+    double best_value = rule_query_value(candidates[0]);
+    for (std::size_t i = 1; i < candidates.size(); ++i) {
+        const double value = rule_query_value(candidates[i]);
+        if (value > best_value) {
+            best = i;
+            best_value = value;
+        }
+    }
+    return best;
+}
+
 std::optional<std::size_t> interactions_to_recover(const std::vector<double>& accuracy_after_change, double threshold) {
     if (!std::isfinite(threshold) || threshold <= 0.0 || threshold > 1.0)
         throw std::invalid_argument("回復の閾値は0より大きく1以下である必要があります");

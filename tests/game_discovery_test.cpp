@@ -150,6 +150,15 @@ void test_active_discovery() {
     check(near(gd::rule_query_value({4.0, 1.0, 1.0}), 2.0), "規則の価値は戦略価値を費用で割る");
     expect_throw([] { (void)gd::rule_query_value({1.0, 0.0, 0.0}); }, "費用の和0は拒否する");
 
+    const std::vector<gd::RuleQueryInputs> candidates = {{1.0, 1.0, 1.0}, {4.0, 1.0, 1.0}, {3.0, 0.0, 0.5}};
+    const auto selected = gd::select_rule_to_query(candidates);
+    check(selected.has_value() && *selected == 2, "規則の価値が最大の候補を選ぶ");
+    const auto tied = gd::select_rule_to_query({{4.0, 1.0, 1.0}, {8.0, 2.0, 2.0}});
+    check(tied.has_value() && *tied == 0, "同点なら先頭の候補を選ぶ");
+    check(!gd::select_rule_to_query({}).has_value(), "候補が空なら空");
+    expect_throw([] { (void)gd::select_rule_to_query({{1.0, 1.0, 1.0}, {1.0, 0.0, 0.0}}); },
+                 "一つでも費用の和0の候補があれば拒否する");
+
     const std::vector<double> curve = {0.5, 0.8, 0.95, 0.99};
     const auto recovered = gd::interactions_to_recover(curve, 0.9);
     check(recovered.has_value() && *recovered == 3, "3回目の相互作用で回復する");

@@ -82,6 +82,19 @@ struct RuleQueryInputs {
 [[nodiscard]] double rule_query_value(const RuleQueryInputs& inputs);
 
 /* {
+  "責務": {"select_rule_to_query": "調べる候補の中から、規則を調べる価値が最大の候補の位置を選ぶ"},
+  "処理": [
+    "全候補の入力を rule_query_value で検証しながら価値を求める",
+    "価値が最大の位置を選ぶ。同点なら先頭に近い位置を選ぶ"
+  ],
+  "引数": {"candidates": "調べる候補ごとの戦略上の価値と費用"},
+  "戻り値": {"index": "選んだ候補の位置。候補が空なら空"},
+  "エラー": {"std::invalid_argument": "いずれかの候補の入力が不正（rule_query_value と同じ）"},
+  "補足": ["どの規則を先に調べるかの選択だけを担う。候補の列挙はゲーム側の Adapter の仕事（#328 の依存先）"]
+} */
+[[nodiscard]] std::optional<std::size_t> select_rule_to_query(const std::vector<RuleQueryInputs>& candidates);
+
+/* {
   "責務": {"kRecoveryThreshold": "ルール変更後に精度が回復したとみなす正解率の下限（0.9、#328）"}
 } */
 inline constexpr double kRecoveryThreshold = 0.9; // 回復の判定に使う正解率。#328
