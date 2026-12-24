@@ -2,7 +2,7 @@
 
 - 目的: 先手は勝ち、後手は千日手を主目的とする先後非対称の目的関数と、後手の千日手評価の純粋な部品を定める。
 - 状態: v1 実装済み（Issue #356 の純粋部分）。探索・学習・対局評価に依存する部分は未実装（下の「未実装」を参照）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連文書: [ISSUES_356-302（#356 の完了条件）](../ai_catalog/ISSUES_356-302.md)、[千日手判定の仕様](../specifications/REPETITION_ADJUDICATION.md)
 
 ## 要約
@@ -66,6 +66,8 @@
   - 連続王手の反則は、通常の引き分けでなく `IllegalPerpetualCheck` に分類される。
   - サイクルの分類が 5 種類の判定順に従う。
   - 不正な入力（範囲外、合計が 1 でない、負の補正項、非有限）は `std::invalid_argument` で拒否される。
+  - 履歴から出現回数・サイクルの長さ・連続王手の状態を数える（空の履歴、初期局面、2 手順後、3 手順後）。
+  - 局面の同一性は手数を無視し、手番を見る。
 
 ## 完了条件の状態（#356）
 
@@ -74,7 +76,7 @@
 | side-conditional objective router  | 実装済み（純粋部分）                           | `select_objective`                                                |
 | exact repetition rules integration | 既存の engine で実装済み                     | `adjudicate_repetition`。対局への接続は未実装（依存: 対局評価）                      |
 | perpetual-check handling           | 一部実装済み                               | 判定は `adjudicate_repetition`。分類は `classify_cycle`                  |
-| RepetitionState                    | 未実装（依存: 履歴からの出現回数と脱出辺の列挙、探索）         | —                                                                 |
+| RepetitionState                    | 一部実装（履歴から出現回数・手数・連続王手の状態）          | `RepetitionState`、`build_repetition_state`。脱出辺・次の出現距離・サイクル署名は未実装（依存: 探索）     |
 | RepetitionGraph                    | 未実装（依存: 探索の局面グラフ）                    | —                                                                 |
 | Draw Funnel                        | 値の計算のみ実装済み                           | `draw_funnel_value`。入力の推定は未実装（依存: 探索・学習）                          |
 | CycleQuality                       | 分類とスコアを実装済み                          | `classify_cycle`、`cycle_quality_score`。P(draw) の推定は未実装（依存: 学習・探索） |
@@ -91,13 +93,30 @@
 | #323 visualization                 | 未実装（依存: #323 の画面）                    | —                                                                 |
 | #16 stress-test integration        | 未実装（依存: #16）                         | —                                                                 |
 
+## RepetitionState
+
+`build_repetition_state` は履歴（初期局面から最新まで）から次を作ります。
+
+- `occurrence_count`: 最新と同一局面（盤面・持駒・手番、手数は無視）の出現回数。最新を含みます。
+- `cycle_length`: 直前の同一局面からの手数。同一局面が 1 回以下なら 0。
+- `side_to_move`: 最新局面の手番。
+- `perpetual_check_status`: `adjudicate_repetition` の判定。連続王手の反則を含みます。
+
+同一局面の判定は `same_repetition_identity`（`repetition.hpp`）を使い、`adjudicate_repetition` と共有します。
+
+仕様不足の項目（推測で作らない）は次のとおりです。
+
+- `distance_to_next_occurrence`: 将来の出現を見るため、探索の展開が必要です。
+- `cycle_signature`、`escape_edges`、`opponent_break_edges`: サイクルの署名と脱出辺の定義が #356 に無く、探索の局面グラフが必要です。
+
 ## 未実装（依存）
 
-- 探索に依存するもの（RepetitionState の脱出辺、RepetitionGraph、repetition-aware search、refusal model）は、探索の局面グラフと合法手生成の接続が必要です。
+- 探索に依存するもの（RepetitionState の脱出辺・次の出現距離、RepetitionGraph、repetition-aware search、refusal model）は、探索の局面グラフと合法手生成の接続が必要です。
 - 学習に依存するもの（Gote heads、P(draw) の推定、exploiter）は、学習基盤と対局評価が必要です。
 - 対局評価に依存するもの（time-control benchmark、Split metrics、Pure/Reference、#16 と #323 の接続）は、対局評価と画面の接続が必要です。
 
 ## 未解決事項
 
+- 脱出辺・サイクル署名の定義（#356 に仕様が無い）。
 - 重み 1.0 / 0.5、罰則 1.0、閾値 0.5 は #356 の未確定値です。実測後に設定化して決めます。
 - PRACTICAL の「明白な勝ちとみなす条件」は #356 で数値が未定のため、`keep_forced_win` の二値だけを置いています。

@@ -1,5 +1,7 @@
 #include "kadoka/sennichite_objective.hpp"
 
+#include "kadoka/repetition.hpp"
+
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -155,6 +157,34 @@ double draw_funnel_value(const DrawFunnelInputs& inputs) {
 
     return inputs.repetition_reachability + inputs.cycle_stability + inputs.opponent_return_pressure -
            inputs.escape_quality - inputs.tactical_risk;
+}
+
+RepetitionState build_repetition_state(std::span<const Position> history) {
+    RepetitionState state;
+    if (history.empty()) {
+        return state;
+    }
+
+    const std::size_t latest_index = history.size() - 1;
+    const Position& latest = history[latest_index];
+    state.side_to_move = latest.side_to_move();
+    state.perpetual_check_status = adjudicate_repetition(history).status;
+
+    // 直前の同一局面（最新より前で最も近いもの）を探し、出現回数を数える。
+    std::size_t occurrences = 1;
+    bool has_previous = false;
+    std::size_t previous_index = 0;
+    for (std::size_t index = 0; index < latest_index; ++index) {
+        if (same_repetition_identity(history[index], latest)) {
+            ++occurrences;
+            has_previous = true;
+            previous_index = index;
+        }
+    }
+
+    state.occurrence_count = occurrences;
+    state.cycle_length = has_previous ? latest_index - previous_index : 0;
+    return state;
 }
 
 } // namespace kadoka::shogi

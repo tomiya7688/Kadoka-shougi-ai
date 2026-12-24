@@ -1,9 +1,12 @@
 #undef NDEBUG
+#include "kadoka/repetition.hpp"
 #include "kadoka/sennichite_objective.hpp"
 
 #include <cassert>
 #include <cmath>
+#include <span>
 #include <stdexcept>
+#include <vector>
 
 using namespace kadoka::shogi;
 
@@ -11,6 +14,15 @@ namespace {
 
 bool near(double lhs, double rhs) {
     return std::fabs(lhs - rhs) < 1e-9;
+}
+
+// 履歴の末尾に、玉だけが 4 手で元の局面へ戻る静かな手順を 1 回追加する。
+void append_quiet_king_cycle(std::vector<Position>& history) {
+    const auto play = [&history](Move move) { history.push_back(history.back().after_move(move)); };
+    play(Move{Square{5, 9}, Square{4, 9}, PieceType::None, false});
+    play(Move{Square{5, 1}, Square{4, 1}, PieceType::None, false});
+    play(Move{Square{4, 9}, Square{5, 9}, PieceType::None, false});
+    play(Move{Square{4, 1}, Square{5, 1}, PieceType::None, false});
 }
 
 template <typename Fn> bool throws_invalid_argument(Fn fn) {
@@ -98,6 +110,43 @@ int main() {
         assert(
             throws_invalid_argument([] { return cycle_quality_score(CycleMetrics{0.5, std::nan(""), true, false}); }));
         assert(throws_invalid_argument([] { return draw_funnel_value(DrawFunnelInputs{0.1, 0.1, 0.1, 1.2, 0.1}); }));
+    }
+
+    // 履歴から最新局面の出現回数とサイクルの長さを数える。履歴が空なら既定値。
+    {
+        const RepetitionState empty = build_repetition_state(std::span<const Position>{});
+        assert(empty.occurrence_count == 0);
+        assert(empty.cycle_length == 0);
+        assert(empty.perpetual_check_status == RepetitionStatus::None);
+
+        std::vector<Position> history{Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1")};
+        const RepetitionState initial = build_repetition_state(history);
+        assert(initial.occurrence_count == 1);
+        assert(initial.cycle_length == 0);
+        assert(initial.side_to_move == Color::Black);
+
+        append_quiet_king_cycle(history);
+        append_quiet_king_cycle(history);
+        const RepetitionState two = build_repetition_state(history);
+        assert(two.occurrence_count == 3);
+        assert(two.cycle_length == 4);
+        assert(two.perpetual_check_status == RepetitionStatus::None);
+
+        append_quiet_king_cycle(history);
+        const RepetitionState three = build_repetition_state(history);
+        assert(three.occurrence_count == 4);
+        assert(three.cycle_length == 4);
+        assert(three.side_to_move == Color::Black);
+        assert(three.perpetual_check_status == RepetitionStatus::Draw);
+    }
+
+    // 局面の同一性は手数を無視し、手番と持駒を見る。
+    {
+        const Position a = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+        const Position same_ply = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 37");
+        const Position other_side = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 w - 1");
+        assert(same_repetition_identity(a, same_ply));
+        assert(!same_repetition_identity(a, other_side));
     }
 
     return 0;

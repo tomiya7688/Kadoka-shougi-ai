@@ -1,8 +1,12 @@
 #pragma once
 
+#include "kadoka/position.hpp"
+#include "kadoka/repetition.hpp"
 #include "kadoka/types.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace kadoka::shogi {
 
@@ -220,5 +224,44 @@ struct DrawFunnelInputs {
 }
 */
 [[nodiscard]] double draw_funnel_value(const DrawFunnelInputs& inputs);
+
+// 千日手の局面の状態。履歴から出現回数・サイクルの長さ・連続王手の状態を得る。
+/*
+{
+  "責務": { "RepetitionState": "最新局面の千日手に関する履歴上の状態を保持する" },
+  "フィールド": {
+    "occurrence_count": "最新局面と同一の局面の出現回数（最新を含む）。履歴が空なら 0",
+    "cycle_length": "直前の同一局面からの手数（手数単位）。同一局面が 1 回以下なら 0",
+    "side_to_move": "最新局面の手番",
+    "perpetual_check_status": "adjudicate_repetition の判定結果（連続王手の反則を含む）"
+  },
+  "補足": [
+    "探索に依存する項目（distance_to_next_occurrence、cycle_signature、escape_edges、opponent_break_edges）は未実装で、探索の実装後に追加する",
+    "千日手の判定の正本は adjudicate_repetition とする"
+  ]
+}
+*/
+struct RepetitionState {
+    std::size_t occurrence_count{0};
+    std::size_t cycle_length{0};
+    Color side_to_move{Color::Black};
+    RepetitionStatus perpetual_check_status{RepetitionStatus::None};
+};
+
+// 履歴の最新局面について RepetitionState を作る。履歴の順序は adjudicate_repetition と同じとする。
+/*
+{
+  "責務": { "build_repetition_state": "履歴から最新局面の千日手の状態を作る" },
+  "処理": [
+    "履歴が空なら既定値を返す",
+    "最新と同一局面の出現回数を数え、直前の出現との手数差を cycle_length とする",
+    "連続王手の状態は adjudicate_repetition から得る"
+  ],
+  "引数": { "history": "初期局面から順に並んだ局面の履歴。最後の要素が最新" },
+  "戻り値": { "state": "最新局面の千日手の状態" },
+  "補足": ["履歴の過去の局面だけを使う。将来の出現は見ない"]
+}
+*/
+[[nodiscard]] RepetitionState build_repetition_state(std::span<const Position> history);
 
 } // namespace kadoka::shogi
