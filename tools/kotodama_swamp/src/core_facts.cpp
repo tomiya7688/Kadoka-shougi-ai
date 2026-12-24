@@ -2,11 +2,13 @@
 
 #include "kadoka/attack.hpp"
 #include "kadoka/engine.hpp"
+#include "kadoka/kotodama_swamp/types.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
 
+#include <cstdint>
 #include <stdexcept>
 
 namespace kadoka::shogi::kotodama {
@@ -102,6 +104,74 @@ const char* piece_name(PieceType type) {
     return "none";
 }
 
+/*
+{
+  "責務": "core_type_env: Core 事実と既定規則の型宣言・型領域を作る",
+  "処理": "領域 move は渡された合法手のUSI、piece は駒種名、square は 1a..9i、count は 0..593(合法手数の理論上限)とする。Core 述語の全引数と既定規則の導出述語(hangs_piece / supports / opposes)に型を宣言する",
+  "引数": { "move_keys": "この局面の合法手のUSI文字列(空も可)" },
+  "戻り値": "検証済みの型環境",
+  "エラー": "型宣言の整合が崩れれば std::invalid_argument"
+}
+*/
+TypeEnv core_type_env(const std::vector<std::string>& move_keys) {
+    // 合法手数の理論上限。局面に依らない既知の値を領域の上限に使う。
+    constexpr int kMaxLegalMoves = 593;
+    std::vector<TypeDomain> domains;
+    TypeDomain moves{"move", {}};
+    moves.constants.insert(move_keys.begin(), move_keys.end());
+    domains.push_back(std::move(moves));
+
+    TypeDomain pieces{"piece", {}};
+    for (PieceType type : {PieceType::Pawn, PieceType::Lance, PieceType::Knight, PieceType::Silver, PieceType::Gold,
+                           PieceType::Bishop, PieceType::Rook, PieceType::King, PieceType::ProPawn, PieceType::ProLance,
+                           PieceType::ProKnight, PieceType::ProSilver, PieceType::Horse, PieceType::Dragon}) {
+        pieces.constants.insert(piece_name(type));
+    }
+    domains.push_back(std::move(pieces));
+
+    TypeDomain squares{"square", {}};
+    for (std::uint8_t file = 1; file <= 9; ++file) {
+        for (std::uint8_t rank = 1; rank <= 9; ++rank) {
+            squares.constants.insert(square_text(Square{file, rank}));
+        }
+    }
+    domains.push_back(std::move(squares));
+
+    TypeDomain counts{"count", {}};
+    for (int n = 0; n <= kMaxLegalMoves; ++n) {
+        counts.constants.insert(std::to_string(n));
+    }
+    domains.push_back(std::move(counts));
+
+    // 全 Core 述語は第1引数に手(move)を取り、その後ろに駒・升・個数を続ける。
+    const std::vector<PredicateSignature> signatures = {
+        {"legal_move", {"move"}},
+        {"piece_moved", {"move", "piece"}},
+        {"is_drop", {"move"}},
+        {"is_capture", {"move"}},
+        {"captured_piece", {"move", "piece"}},
+        {"is_promotion", {"move"}},
+        {"king_move", {"move"}},
+        {"gives_check", {"move"}},
+        {"mate_in_one", {"move"}},
+        {"opp_reply_count", {"move", "count"}},
+        {"dest_attacked", {"move"}},
+        {"dest_defended", {"move"}},
+        {"recapture_possible", {"move"}},
+        {"captured_ge_mover", {"move"}},
+        {"repeats_draw", {"move"}},
+        {"perpetual_check_loss", {"move"}},
+        {"repetition_win", {"move"}},
+        {"in_check_now", {"move"}},
+        {"dest_square", {"move", "square"}},
+        // 既定規則の導出述語。
+        {"hangs_piece", {"move"}},
+        {"supports", {"move"}},
+        {"opposes", {"move"}},
+    };
+    return make_type_env(signatures, domains);
+}
+
 ExtractionResult extract_core_facts(const Position& position, std::span<const Position> history,
                                     const ExtractionLimits& limits, const std::atomic<bool>* cancel) {
     if (history.empty() || !detail::same_position(history.back(), position)) {
@@ -119,10 +189,14 @@ ExtractionResult extract_core_facts(const Position& position, std::span<const Po
     for (const Move& move : result.moves) {
         result.usi.push_back(move_to_usi(move));
     }
+    // 手の列挙の後で型環境を作り、抽出する全事実を型宣言に照合する。
+    const TypeEnv types = core_type_env(result.usi);
     result.examined.assign(result.moves.size(), false);
     for (std::size_t index = 0; index < result.moves.size(); ++index) {
         const std::string& key = result.usi[index];
-        fact_add(result.base, Atom{"legal_move", {key}}, "core:generate_legal_moves", Truth::Exact);
+        const Atom legal{"legal_move", {key}};
+        check_atom_types(legal, types);
+        fact_add(result.base, legal, "core:generate_legal_moves", Truth::Exact);
         if (!result.stop.empty()) {
             result.base.unexamined_keys.insert(key);
             continue;
@@ -142,7 +216,9 @@ ExtractionResult extract_core_facts(const Position& position, std::span<const Po
         const Move& move = result.moves[index];
         const auto add = [&](const char* predicate, std::vector<std::string> args, const char* source) {
             args.insert(args.begin(), key);
-            fact_add(result.base, Atom{predicate, std::move(args)}, source, Truth::Exact);
+            const Atom atom{predicate, std::move(args)};
+            check_atom_types(atom, types);
+            fact_add(result.base, atom, source, Truth::Exact);
         };
         const Piece moved = move.is_drop() ? Piece{move.drop_piece, mover} : position.at(*move.from);
         add("piece_moved", {piece_name(moved.type)}, "core:position");

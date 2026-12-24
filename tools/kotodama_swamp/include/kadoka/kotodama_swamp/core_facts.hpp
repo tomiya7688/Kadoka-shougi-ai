@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kadoka/kotodama_swamp/logic.hpp"
+#include "kadoka/kotodama_swamp/types.hpp"
 #include "kadoka/position.hpp"
 
 #include <atomic>
@@ -53,6 +54,17 @@ struct ExtractionResult {
 }
 */
 [[nodiscard]] const std::vector<std::string>& core_predicate_names();
+
+/*
+{
+  "責務": "core_type_env: Core 事実と既定規則の型宣言・型領域を作る",
+  "処理": "領域 move は渡された合法手のUSI、piece は駒種名、square は 1a..9i、count は 0..593(合法手数の理論上限)とする。Core 述語の全引数と既定規則の導出述語(hangs_piece / supports / opposes)に型を宣言する",
+  "引数": { "move_keys": "この局面の合法手のUSI文字列(空も可)" },
+  "戻り値": "検証済みの型環境",
+  "エラー": "型宣言の整合が崩れれば std::invalid_argument"
+}
+*/
+[[nodiscard]] TypeEnv core_type_env(const std::vector<std::string>& move_keys);
 
 /*
 {

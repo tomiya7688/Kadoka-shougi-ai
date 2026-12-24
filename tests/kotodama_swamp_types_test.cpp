@@ -1,4 +1,6 @@
 #undef NDEBUG
+#include "kadoka/kotodama_swamp/core_facts.hpp"
+#include "kadoka/kotodama_swamp/decision.hpp"
 #include "kadoka/kotodama_swamp/types.hpp"
 
 #include <cassert>
@@ -100,6 +102,26 @@ void test_bundle_types() {
     expect_throws([&] { check_bundle_types(undeclared, env); });
 }
 
+/*
+{ "責務": "test_core_type_env: Core 事実と既定規則の型表が、型宣言どおりの事実と規則を受け入れ、外れたものを拒否するかを確かめる" }
+*/
+void test_core_type_env() {
+    const TypeEnv env = core_type_env({"7g7f"});
+    check_atom_types(Atom{"legal_move", {"7g7f"}}, env);
+    check_atom_types(Atom{"dest_square", {"7g7f", "7f"}}, env);
+    check_atom_types(Atom{"piece_moved", {"7g7f", "pawn"}}, env);
+    check_atom_types(Atom{"opp_reply_count", {"7g7f", "30"}}, env);
+    expect_throws([&] { check_atom_types(Atom{"legal_move", {"zz"}}, env); });               // 合法手に無い手
+    expect_throws([&] { check_atom_types(Atom{"dest_square", {"7g7f", "0z"}}, env); });      // 盤外の升
+    expect_throws([&] { check_atom_types(Atom{"piece_moved", {"7g7f", "none"}}, env); });    // 駒種の領域外
+    expect_throws([&] { check_atom_types(Atom{"opp_reply_count", {"7g7f", "594"}}, env); }); // 個数の上限超え
+    expect_throws([&] { check_atom_types(Atom{"is_capture", {}}, env); });                   // 手の引数の欠落
+
+    // 既定規則は、局面に依らない型表で型検査に通る。
+    check_bundle_types(default_bundle(), core_type_env({}));
+    check_bundle_types(default_bundle(), env);
+}
+
 } // namespace
 
 /*
@@ -109,6 +131,7 @@ int main() {
     test_env_construction();
     test_atom_types();
     test_bundle_types();
+    test_core_type_env();
     std::cout << "kotodama_swamp_types_test ok\n";
     return 0;
 }
