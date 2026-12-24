@@ -1,7 +1,7 @@
 # 一人ぼっちのキツネ コン v1
 
 - 状態: v1 仕様（Issue #504）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 
 ## 目的
 
@@ -28,6 +28,7 @@
 | Player 統合 | `fox_engine.hpp` | `FoxEngine` は Core の `Engine` を実装する |
 | 自己対局 | `fox_engine.hpp` | `run_self_play` が対局し、終局から学習する |
 | Registry・比較 | `fox_league.hpp` | `register_fox_participant` と `run_comparison` |
+| 学習 runner 受け口 | `training_runner.hpp` | `run_training_via_runner` が 1 コア指定で自己対局学習し checkpoint を返す |
 
 ## 学習単位
 
@@ -65,14 +66,18 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 
 `run_comparison` は、コンと任意の `Engine` を同じ開始局面・同じ上限で先後交互に対局させ、勝敗・不正出力・手数を返します。`StoreMetrics` は、局面数・経験の集約率（経験数/局面数）・既知局面への再利用率・概算バイト数を返し、記憶量のトレードオフの測定に使います。
 
+## 学習 runner の受け口
+
+`run_training_via_runner` は、学習を runner 経由で依頼する受け口です。`TrainingRunnerRequest::cores` は 1 だけを受け付け、2 以上は `std::invalid_argument` で拒否します（#504。並列化は未対応のため、学習は 1 コアに限ります）。受理した依頼は `run_self_play` で学習し、学習後の store を checkpoint テキストにして `TrainingRunnerResult` で返します。学習の長時間実行や、runner の起動・資源管理はこの受け口の外側です。
+
 ## 未実装と暫定値
 
 - 湯のみコウモリ本体が未実装のため、履歴あり/なしの ablation と実機比較は未達です（#57、#58）。比較口の `run_comparison` と、同じ条件で動く `Engine` I/F までを用意しています（#504）。
-- AI Package のサンドボックス経由の実行（manifest・外部プロセス）への対応は未達です。`Engine` I/F への統合までを行いました（#504）。
+- AI Package のサンドボックス経由の実行（manifest・外部プロセス）への対応は未達です。`Engine` I/F と、1 コア指定の学習 runner 受け口（`run_training_via_runner`）までを行いました（#504）。
 - 棋力の世代推移・汎化性能の長時間評価は未実施です（#504）。
 - 外部棋譜を取り込む入口（`ExperienceSource::External` で `PositionExperience` を作る変換）は、型だけを用意し、棋譜の読み込みは未実装です（#504）。
 - 割引率・探索率・重み・確信度の半飽和回数・打ち切り手数などの既定値は暫定 preset です（#504）。
 
 ## 確認
 
-`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、同条件の対局比較を確認します。
+`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）を確認します。

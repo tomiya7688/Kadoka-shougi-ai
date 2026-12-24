@@ -143,7 +143,8 @@ target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure
 
 # { 責務: [kadoka_shogi_mine_fox: 途中経路を持たない局面単位の Mine Learning 将棋AI「一人ぼっちのキツネ コン」の経験表・学習・探索方針・Engine を提供する（Issue #504）], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_mine_fox tools/mine_fox/src/experience_store.cpp tools/mine_fox/src/learner.cpp
-                                  tools/mine_fox/src/exploration_policy.cpp tools/mine_fox/src/fox_engine.cpp)
+                                  tools/mine_fox/src/exploration_policy.cpp tools/mine_fox/src/fox_engine.cpp
+                                  tools/mine_fox/src/training_runner.cpp)
 set_target_properties(kadoka_shogi_mine_fox PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_mine_fox kadoka_rule_check)

@@ -3,6 +3,7 @@
 #include "kadoka/mine_fox/fox_engine.hpp"
 #include "kadoka/mine_fox/fox_league.hpp"
 #include "kadoka/mine_fox/learner.hpp"
+#include "kadoka/mine_fox/training_runner.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/usi.hpp"
 
@@ -307,6 +308,39 @@ void test_registry_and_comparison() {
     check(report.fox_illegal == 0 && report.opponent_illegal == 0, "no illegal output");
 }
 
+/*
+{
+  "責務": { "test_training_runner": "1コア指定の runner 受け口が学習と checkpoint 出力を行い、他のコア数を拒否する" },
+  "処理": [
+    "cores が 2 の依頼を拒否することを確かめる",
+    "cores が 1 の依頼で自己対局し、checkpoint が復元できることを確かめる"
+  ],
+  "エラー": { "std::runtime_error": "検証が失敗した" }
+}
+*/
+void test_training_runner() {
+    TrainingRunnerRequest request;
+    request.self_play.games = 2;
+    request.self_play.max_plies = 30;
+    request.self_play.seed = 5;
+    auto store = std::make_shared<ExperienceStore>("runner-v1");
+    request.cores = 2;
+    bool rejected = false;
+    try {
+        run_training_via_runner(store, request, Position::startpos());
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected && store->generation() == 0, "multi-core request is rejected before learning (#504)");
+
+    request.cores = 1;
+    const TrainingRunnerResult result = run_training_via_runner(store, request, Position::startpos());
+    check(result.report.games == 2 && result.report.plies > 0, "runner played self-play games");
+    check(store->generation() == 1 && !result.checkpoint.empty(), "runner learned and emitted a checkpoint");
+    const ExperienceStore restored = deserialize_checkpoint(result.checkpoint);
+    check(restored.records().size() == store->records().size(), "runner checkpoint restores records");
+}
+
 } // namespace
 
 /*
@@ -323,6 +357,7 @@ int main() {
         test_engine_trace();
         test_self_play_and_checkpoint();
         test_registry_and_comparison();
+        test_training_runner();
     } catch (const std::exception& error) {
         std::fputs(error.what(), stderr);
         std::fputc('\n', stderr);
