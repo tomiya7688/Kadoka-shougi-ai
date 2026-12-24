@@ -306,4 +306,26 @@ double TargetAdjuster::offset() const noexcept {
     return offset_;
 }
 
+AdoptionDecision judge_adoption(const AdoptionEvidence& evidence, const std::uint32_t min_league_games) {
+    if (min_league_games == 0)
+        throw std::invalid_argument("min_league_games は1以上である必要があります");
+    require_finite(evidence.imitation_accuracy, "imitation_accuracy");
+    if (evidence.imitation_accuracy < 0.0 || evidence.imitation_accuracy > 1.0)
+        throw std::invalid_argument("imitation_accuracy は0以上1以下である必要があります");
+
+    // 対局数は桁あふれを避けるため64ビットで数える
+    const std::uint64_t games = static_cast<std::uint64_t>(evidence.wins) + evidence.draws + evidence.losses;
+    if (games == 0)
+        return AdoptionDecision{false, "リーグ対局が無いため採用しない", 0.0};
+
+    const double score_rate =
+        (static_cast<double>(evidence.wins) + 0.5 * static_cast<double>(evidence.draws)) / static_cast<double>(games);
+    if (games < min_league_games)
+        return AdoptionDecision{false, "リーグ対局数が下限に達しないため採用しない", score_rate};
+    if (score_rate <= 0.5)
+        return AdoptionDecision{false, "基準手法を上回らないため採用しない（模倣の一致率は採用の根拠にしない）",
+                                score_rate};
+    return AdoptionDecision{true, "基準手法を上回ったため採用する", score_rate};
+}
+
 } /* namespace kadoka::return_conditioning */

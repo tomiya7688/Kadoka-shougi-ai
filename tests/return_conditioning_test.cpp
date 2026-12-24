@@ -323,6 +323,69 @@ void test_target_adjuster() {
     require(rejected, "下限が上限より大きい設定は拒否するべき");
 }
 
+/*
+{
+  "責務": {
+    "test_adoption": "採用判定が模倣の一致率を根拠にせず、得点率と対局数の下限だけで決まることを検証する"
+  },
+  "処理": [
+    "模倣の一致率が高くても、得点率が0.5以下なら採用しないことを確かめる",
+    "得点率が0.5を超え対局数が下限以上なら採用することを確かめる",
+    "得点率がちょうど0.5なら採用しないことを確かめる",
+    "対局数が下限未満、または対局が無い場合は採用しないことを確かめる",
+    "不正な入力を拒否することを確かめる"
+  ]
+}
+*/
+void test_adoption() {
+    using kadoka::return_conditioning::AdoptionEvidence;
+    using kadoka::return_conditioning::judge_adoption;
+
+    const auto strong_imitation_only = judge_adoption(AdoptionEvidence{0.99, 2, 0, 8}, 5);
+    require(!strong_imitation_only.adopt, "模倣の一致率が高くても得点率が低ければ採用しないべき");
+    require(strong_imitation_only.score_rate == 0.2, "得点率は勝ち1、引き分け0.5、負け0で計算するべき");
+
+    const auto winning = judge_adoption(AdoptionEvidence{0.1, 6, 0, 4}, 10);
+    require(winning.adopt, "得点率0.6で対局数が下限以上なら採用するべき");
+
+    const auto with_draws = judge_adoption(AdoptionEvidence{0.0, 3, 2, 0}, 5);
+    require(with_draws.adopt, "引き分けを0.5点として得点率0.8で採用するべき");
+    require(with_draws.score_rate == 0.8, "引き分けの得点率が一致するべき");
+
+    const auto even = judge_adoption(AdoptionEvidence{0.0, 5, 0, 5}, 10);
+    require(!even.adopt, "得点率が0.5ちょうどなら採用しないべき");
+
+    const auto too_few = judge_adoption(AdoptionEvidence{0.0, 9, 0, 0}, 10);
+    require(!too_few.adopt, "対局数が下限未満なら採用しないべき");
+
+    const auto no_games = judge_adoption(AdoptionEvidence{0.0, 0, 0, 0}, 1);
+    require(!no_games.adopt && no_games.score_rate == 0.0, "対局が無ければ採用しないべき");
+
+    bool rejected = false;
+    try {
+        (void)judge_adoption(AdoptionEvidence{0.5, 1, 0, 0}, 0);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "下限 0 は拒否するべき");
+
+    rejected = false;
+    try {
+        (void)judge_adoption(AdoptionEvidence{1.5, 1, 0, 0}, 1);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "一致率が1を超える入力は拒否するべき");
+
+    rejected = false;
+    try {
+        (void)judge_adoption(AdoptionEvidence{std::numeric_limits<double>::quiet_NaN(), 1, 0, 0}, 1);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "一致率が NaN の入力は拒否するべき");
+}
+
 } /* namespace */
 
 int main() {
@@ -331,6 +394,7 @@ int main() {
         test_build_samples();
         test_table_conditioning();
         test_target_adjuster();
+        test_adoption();
     } catch (const std::exception& error) {
         std::cerr << "return_conditioning test failed: " << error.what() << '\n';
         return 1;

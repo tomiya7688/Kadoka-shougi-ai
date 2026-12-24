@@ -383,4 +383,73 @@ class TargetAdjuster {
     double offset_{0.0};
 };
 
+/*
+{
+  "責務": {
+    "AdoptionEvidence": "採用判定に使う根拠。模倣の一致率と、基準手法とのリーグ対局の成績を保持する"
+  },
+  "フィールド": {
+    "imitation_accuracy": "教師の手との一致率（0以上1以下）。採用の根拠にはしない",
+    "wins": "リーグ対局で勝った数",
+    "draws": "引き分けの数",
+    "losses": "負けた数"
+  },
+  "補足": [
+    "採用は強さ（得点率）だけで決める。模倣の一致率が高くても、強さが基準を上回らなければ採用しない（#246 の方針）"
+  ]
+}
+*/
+struct AdoptionEvidence {
+    double imitation_accuracy{0.0};
+    std::uint32_t wins{0};
+    std::uint32_t draws{0};
+    std::uint32_t losses{0};
+};
+
+/*
+{
+  "責務": {
+    "AdoptionDecision": "採用判定の結果。採否と理由と得点率を保持する"
+  },
+  "フィールド": {
+    "adopt": "採用するか",
+    "reason": "判定理由（日本語）",
+    "score_rate": "リーグ対局の得点率（勝ち1、引き分け0.5、負け0 の平均。対局が無い時は0）"
+  }
+}
+*/
+struct AdoptionDecision {
+    bool adopt{false};
+    std::string reason{};
+    double score_rate{0.0};
+};
+
+/*
+{
+  "責務": {
+    "judge_adoption": "模倣の一致率を採用の根拠にせず、基準手法とのリーグ対局の得点率が0.5を超え、対局数が下限以上の時だけ採用する"
+  },
+  "処理": [
+    "imitation_accuracy が 0 以上 1 以下の有限な値か検査する",
+    "対局数（勝ち+引き分け+負け）が 0 なら採用しない",
+    "対局数が min_league_games 未満なら採用しない",
+    "得点率 (wins + 0.5 * draws) / 対局数 を計算し、0.5 を超えた時だけ採用する"
+  ],
+  "引数": {
+    "evidence": "採用判定の根拠",
+    "min_league_games": "採用に必要な最小のリーグ対局数（1以上。値は呼び出し側が指定する）"
+  },
+  "戻り値": {
+    "decision": "採否・理由・得点率"
+  },
+  "エラー": {
+    "std::invalid_argument": "min_league_games が 0、または imitation_accuracy が範囲外の場合"
+  },
+  "補足": [
+    "基準手法は1つに限る。複数の基準（search と RL）の集約方法は仕様不足のため未実装（#246）"
+  ]
+}
+*/
+[[nodiscard]] AdoptionDecision judge_adoption(const AdoptionEvidence& evidence, std::uint32_t min_league_games);
+
 } /* namespace kadoka::return_conditioning */
