@@ -4,7 +4,7 @@
 - 状態: 一部実装（方策の核・固定規則・確信度の下限・結果による重みの調整・テストを CMake に登録済み）。探索への接続、学習データによる重み、戦術テストによる剪定の評価は未実装です（後述の「未実装」を参照）。
 - 最終確認日: 2026-12-23
 - 親ページ: [探索戦略の交換可能な境界（UCT・PUCT）（v1）](TREE_SEARCH_STRATEGY_V1.md)
-- 関連: [後悔を最小化する選択（Minimax Regret）（v1）](MINIMAX_REGRET_V1.md)（別の選択方式）、Issue #205（親）、#210・#213（関連）
+- 関連: [後悔を最小化する選択（Minimax Regret）（v1）](MINIMAX_REGRET_V1.md)（別の選択方式）、[探索の延長・削減 v1（固定規則）](../ai/tree/SEARCH_EXTENSION_V1.md)（学習前の固定 heuristic の比較対象）、Issue #205（親）、#210・#213（関連）
 
 > **この文書は日本語正本（canonical document）です。**
 
