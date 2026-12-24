@@ -1,7 +1,7 @@
 # Ghost Module v1
 
 - 目的: おばけのゆゆる君（#401）の Ghost Module の形状とコストを、学習なしで計算できる部品として定義します。
-- 状態: v1 部品（学習・Board-GhostNet 本体は未実装。effective rank を追加）
+- 状態: v1 部品（学習・Board-GhostNet 本体は未実装。effective rank と GhostBottleneck v0 のコスト計算を追加）
 - 最終確認日: 2026-12-24
 
 ## 要約
@@ -37,8 +37,17 @@ Board-GhostNet を組む開発者向けの仕様です。`ghost_module_spec_erro
 
 `effective_rank` は、サンプル方向に中心化した活性の特異値 `sigma_i` から `p_i = sigma_i / sum(sigma)` を作り、`exp(-sum(p_i log p_i))` を返します。値は 1（1 本に潰れている）からチャンネル数（全て独立）の間に入ります。特異値は Gram 行列の Jacobi 固有値分解で求めます。分散 0 の全チャンネルは 0 を返します。
 
+## GhostBottleneck v0
+
+- `GhostBottleneckSpec` は `in_channels`、`mid_channels`、`out_channels`、`ratio`、`cheap_kernel` を持ちます。`ratio` と `cheap_kernel` は expand と project で共通です（#401 の暫定値）。
+- 構造は `GhostModule(in -> mid)` の expand、`GhostModule(mid -> out)` の project、残差接続です。残差は `in_channels == out_channels` のときだけ付きます。
+- 盤面は 9x9 のまま、stride 1 です（no-downsample）。
+- `ghost_bottleneck_spec_error` が形状を検査し、`ghost_bottleneck_cost` が expand と project のコストの合計（重み数・積和数）を返します。
+- 仕様不足のため v0 に含めないもの（#401）: optional な spatial depthwise op のカーネルと位置、SE の縮約率。これらは仕様が決まってから追加します。
+
 ## 未実装（依存先あり）
 
-- BoardGhostNet、GhostBottleneck: 学習基盤（Trainer・Policy/WDL Value）に依存します（#401）。
+- BoardGhostNet: 学習基盤（Trainer・Policy/WDL Value）に依存します（#401）。
+- GhostBottleneck の学習済み動作、spatial depthwise と SE: 仕様不足（#401）のため未定義です。
 - Raw/Integrated/Full の評価、intrinsic-only の推論切替、Yuyuru Dashboard: 推論経路と UI に依存します（#401）。
 - GTX1080・CPU の benchmark、Lyrical・Propeller との matched comparison: 学習済みモデルに依存します（#401）。

@@ -142,5 +142,50 @@ int main() {
         assert(near(effective_rank({{1.0}, {2.0}}), 0.0));
     }
 
+    {
+        // 入出力が同じ幅なら残差接続あり。expand と project の合計をそのまま足す
+        const GhostBottleneckSpec spec{
+            .in_channels = 16, .mid_channels = 32, .out_channels = 16, .ratio = 2, .cheap_kernel = 3};
+        assert(!ghost_bottleneck_spec_error(spec).has_value());
+        const GhostBottleneckCost cost = ghost_bottleneck_cost(spec);
+        assert(cost.residual);
+        // expand: intrinsic 16, ghost 16、project: intrinsic 8, ghost 8
+        assert(cost.expand.intrinsic_channels == 16);
+        assert(cost.expand.ghost_channels == 16);
+        assert(cost.project.intrinsic_channels == 8);
+        assert(cost.project.ghost_channels == 8);
+        assert(cost.total_params == 16 * 16 + 16 * 9 + 32 * 8 + 8 * 9);
+        assert(cost.total_macs == cost.total_params * 81);
+    }
+
+    {
+        // 入出力の幅が違えば残差接続は無い
+        const GhostBottleneckSpec spec{
+            .in_channels = 16, .mid_channels = 24, .out_channels = 20, .ratio = 4, .cheap_kernel = 5};
+        const GhostBottleneckCost cost = ghost_bottleneck_cost(spec);
+        assert(!cost.residual);
+        assert(cost.expand.intrinsic_channels == 6);
+        assert(cost.project.intrinsic_channels == 5);
+        assert(cost.total_params == cost.expand.primary_params + cost.expand.cheap_params +
+                                        cost.project.primary_params + cost.project.cheap_params);
+    }
+
+    {
+        // 不正な形状（mid_channels が 0、ratio 5、cheap_kernel 7）は理由つきで弾く
+        const GhostBottleneckSpec zero_mid{.in_channels = 8, .mid_channels = 0, .out_channels = 8};
+        assert(ghost_bottleneck_spec_error(zero_mid).has_value());
+        const GhostBottleneckSpec bad_ratio{.in_channels = 8, .mid_channels = 8, .out_channels = 8, .ratio = 5};
+        assert(ghost_bottleneck_spec_error(bad_ratio).has_value());
+        const GhostBottleneckSpec bad_kernel{.in_channels = 8, .mid_channels = 8, .out_channels = 8, .cheap_kernel = 7};
+        assert(ghost_bottleneck_spec_error(bad_kernel).has_value());
+        bool thrown = false;
+        try {
+            (void)ghost_bottleneck_cost(bad_ratio);
+        } catch (const std::invalid_argument&) {
+            thrown = true;
+        }
+        assert(thrown);
+    }
+
     return 0;
 }

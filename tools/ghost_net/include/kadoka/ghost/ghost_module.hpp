@@ -135,4 +135,79 @@ struct GhostModuleCost {
 */
 [[nodiscard]] double effective_rank(const std::vector<std::vector<double>>& activations);
 
+/*
+{
+  "責務": { "GhostBottleneckSpec": "Ghost Bottleneck 1 段の形状を保持する。expand と project の 2 つの Ghost Module からなる（v0、#401）" },
+  "フィールド": {
+    "in_channels": "入力チャンネル数。1 以上",
+    "mid_channels": "expand の出力であり project の入力になるチャンネル数。1 以上",
+    "out_channels": "project の出力チャンネル数。1 以上。in_channels と等しいときだけ residual を持つ",
+    "ratio": "expand と project で共通の ghost ratio。1, 2, 3, 4 のいずれか（既定 2、#401 の暫定値）",
+    "cheap_kernel": "expand と project で共通の cheap op カーネル。3 か 5（既定 3、#401 の暫定値）"
+  },
+  "補足": [
+    "盤面は 9x9 のまま保持し、stride は持たない（stride 1 固定、no-downsample）",
+    "optional な spatial depthwise と SE は未定義（仕様不足、#401）のため v0 に含めない"
+  ]
+}
+*/
+struct GhostBottleneckSpec {
+    std::uint32_t in_channels{1};
+    std::uint32_t mid_channels{1};
+    std::uint32_t out_channels{1};
+    std::uint32_t ratio{2};
+    std::uint32_t cheap_kernel{3};
+};
+
+/*
+{
+  "責務": { "GhostBottleneckCost": "Ghost Bottleneck 1 段のパラメータ数と 9x9 盤面 1 局面あたりの積和数を保持する" },
+  "フィールド": {
+    "residual": "残差接続があるか。in_channels と out_channels が等しければ true",
+    "expand": "expand 側 Ghost Module（in_channels から mid_channels）のコスト",
+    "project": "project 側 Ghost Module（mid_channels から out_channels）のコスト",
+    "total_params": "expand と project の重み数の合計（primary と cheap の合計）",
+    "total_macs": "expand と project の 9x9 盤面 1 局面あたりの積和数の合計（primary と cheap の合計）"
+  },
+  "補足": ["残差加算はチャンネル単位の加算のみで、積和数には含めない"]
+}
+*/
+struct GhostBottleneckCost {
+    bool residual{false};
+    GhostModuleCost expand{};
+    GhostModuleCost project{};
+    std::uint64_t total_params{0};
+    std::uint64_t total_macs{0};
+};
+
+/*
+{
+  "責務": { "ghost_bottleneck_spec_error": "Ghost Bottleneck の形状が仕様内か検査し、違反の理由を返す" },
+  "処理": [
+    "mid_channels, out_channels が 1 以上かを確かめる",
+    "expand と project の形状（in_channels -> mid_channels、mid_channels -> out_channels）を ghost_module_spec_error で検査する"
+  ],
+  "引数": { "spec": "検査する Ghost Bottleneck の形状" },
+  "戻り値": { "error": "違反が無ければ空。違反があれば最初の理由を日本語で返す" },
+  "補足": ["例外を投げず、呼び出し側が判断できるよう理由を返す"]
+}
+*/
+[[nodiscard]] std::optional<std::string> ghost_bottleneck_spec_error(const GhostBottleneckSpec& spec);
+
+/*
+{
+  "責務": { "ghost_bottleneck_cost": "Ghost Bottleneck の expand と project のコストを合わせて計算する" },
+  "処理": [
+    "ghost_bottleneck_spec_error で形状を検査し、違反なら std::invalid_argument を投げる",
+    "ghost_module_cost を expand と project のそれぞれに適用する",
+    "in_channels と out_channels が等しければ residual を true にする",
+    "重み数と積和数を expand と project で足し合わせる"
+  ],
+  "引数": { "spec": "計算する Ghost Bottleneck の形状" },
+  "戻り値": { "cost": "residual の有無、2 つの Ghost Module のコスト、合計の重み数と積和数を入れた GhostBottleneckCost" },
+  "補足": ["検査は ghost_module_spec_error と同じ規則に従う。wall-clock は benchmark で測る（未実装、#401）"]
+}
+*/
+[[nodiscard]] GhostBottleneckCost ghost_bottleneck_cost(const GhostBottleneckSpec& spec);
+
 } // namespace kadoka::shogi::ghost

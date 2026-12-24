@@ -219,4 +219,41 @@ double effective_rank(const std::vector<std::vector<double>>& activations) {
     return std::exp(entropy);
 }
 
+std::optional<std::string> ghost_bottleneck_spec_error(const GhostBottleneckSpec& spec) {
+    if (spec.mid_channels == 0) {
+        return std::string("mid_channels は 1 以上にする");
+    }
+    if (spec.out_channels == 0) {
+        return std::string("out_channels は 1 以上にする");
+    }
+    // expand と project の形状は Ghost Module と同じ規則で検査する
+    const GhostModuleSpec expand{spec.in_channels, spec.mid_channels, spec.ratio, spec.cheap_kernel};
+    if (const auto error = ghost_module_spec_error(expand)) {
+        return std::string("expand: ") + *error;
+    }
+    const GhostModuleSpec project{spec.mid_channels, spec.out_channels, spec.ratio, spec.cheap_kernel};
+    if (const auto error = ghost_module_spec_error(project)) {
+        return std::string("project: ") + *error;
+    }
+    return std::nullopt;
+}
+
+GhostBottleneckCost ghost_bottleneck_cost(const GhostBottleneckSpec& spec) {
+    if (const auto error = ghost_bottleneck_spec_error(spec)) {
+        throw std::invalid_argument(*error);
+    }
+
+    GhostBottleneckCost cost;
+    cost.residual = spec.in_channels == spec.out_channels;
+    cost.expand =
+        ghost_module_cost(GhostModuleSpec{spec.in_channels, spec.mid_channels, spec.ratio, spec.cheap_kernel});
+    cost.project =
+        ghost_module_cost(GhostModuleSpec{spec.mid_channels, spec.out_channels, spec.ratio, spec.cheap_kernel});
+    cost.total_params =
+        cost.expand.primary_params + cost.expand.cheap_params + cost.project.primary_params + cost.project.cheap_params;
+    cost.total_macs =
+        cost.expand.primary_macs + cost.expand.cheap_macs + cost.project.primary_macs + cost.project.cheap_macs;
+    return cost;
+}
+
 } // namespace kadoka::shogi::ghost
