@@ -8,6 +8,7 @@
 #include "kadoka/move_selector/move_selector.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -114,5 +115,49 @@ class InMemoryOpeningProvider final : public OpeningProvider {
 std::optional<OpeningChoice> choose_with_opening(const OpeningProvider& provider, std::string_view position_key,
                                                  move_selector::MoveSelector& selector,
                                                  std::span<const move_selector::ScoredMove> engine_candidates);
+
+// {
+//   責務: [OpeningSettings: 候補生成への定跡接続を有効にするかと、再現用のseedの記録を保持する],
+//   処理: [1: 既定では無効にし、定跡の供給源を参照しない] [2: 有効時だけ定跡の候補を先に試す],
+//   フィールド: [enabled: 定跡接続の有効フラグ（既定 false）] [seed: 選択器を作ったときのseedの記録（再現用。この型は乱数を使わない）]
+// }
+struct OpeningSettings {
+    bool enabled = false;
+    std::uint64_t seed = 0;
+};
+
+// {
+//   責務: [OpeningDecisionRecord: 1手の決定を再現するための情報を記録する],
+//   フィールド: [enabled: 定跡接続が有効だったか] [provider_name: 供給源の表示名] [selector_name: 選択器の表示名] [seed: 設定上のseed] [choice: 選んだ手と出所（手が無ければnullopt）]
+// }
+struct OpeningDecisionRecord {
+    bool enabled = false;
+    std::string provider_name;
+    std::string selector_name;
+    std::uint64_t seed = 0;
+    std::optional<OpeningChoice> choice;
+};
+
+// {
+//   責務: [EngineCandidateGenerator: 探索側のスコア付き候補を局面から作る差し込み口],
+//   処理: [1: 局面の識別子を受け取る] [2: 探索側のスコア付き候補を返す],
+//   引数: [position_key: 局面の識別子],
+//   戻り値: [candidates: 探索側のスコア付き候補],
+//   補足: [賢者メリースライムの候補生成は未実装のため、呼び出し側が差し込む（接続先は #16）]
+// }
+using EngineCandidateGenerator = std::function<std::vector<move_selector::ScoredMove>(std::string_view position_key)>;
+
+// {
+//   責務: [decide_with_opening: 候補生成へ定跡を接続し、有効・無効の設定に従って1手を決めて記録する],
+//   処理: [1: 空の生成器・空の局面識別子（有効時）を拒否する] [2: 探索側の候補を生成器から得る] [3: 有効なら定跡を先に試し、無効なら探索側の候補だけで選ぶ] [4: 再現用の記録を組にして返す],
+//   引数: [settings: 定跡接続の設定] [provider: 定跡の供給源] [position_key: 局面の識別子] [selector: 着手の選択器] [generate_engine_candidates: 探索側の候補の生成器],
+//   戻り値: [record: 決定の記録。手が無ければ record.choice は nullopt],
+//   副作用: [selectorの乱数源の状態が進むことがある],
+//   エラー: [生成器が空、または有効時に局面の識別子が空ならinvalid_argument]
+// }
+[[nodiscard]] OpeningDecisionRecord decide_with_opening(const OpeningSettings& settings,
+                                                        const OpeningProvider& provider, std::string_view position_key,
+                                                        move_selector::MoveSelector& selector,
+                                                        const EngineCandidateGenerator& generate_engine_candidates);
 
 } // namespace kadoka::opening

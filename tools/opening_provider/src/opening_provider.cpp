@@ -75,4 +75,29 @@ std::optional<OpeningChoice> choose_with_opening(const OpeningProvider& provider
     return std::nullopt;
 }
 
+OpeningDecisionRecord decide_with_opening(const OpeningSettings& settings, const OpeningProvider& provider,
+                                          std::string_view position_key, move_selector::MoveSelector& selector,
+                                          const EngineCandidateGenerator& generate_engine_candidates) {
+    if (!generate_engine_candidates)
+        throw std::invalid_argument("engine candidate generator must not be empty");
+    if (settings.enabled && position_key.empty())
+        throw std::invalid_argument("opening position key must not be empty when the opening is enabled");
+
+    OpeningDecisionRecord record;
+    record.enabled = settings.enabled;
+    record.provider_name = provider.name();
+    record.selector_name = selector.name();
+    record.seed = settings.seed;
+
+    // 探索側の候補は、有効・無効のどちらでも生成器から得る。
+    const auto engine_candidates = generate_engine_candidates(position_key);
+    if (settings.enabled) {
+        record.choice = choose_with_opening(provider, position_key, selector, engine_candidates);
+    } else if (const auto move = selector.select(engine_candidates)) {
+        // 無効時は定跡の供給源を参照せず、探索側の候補だけで選ぶ。
+        record.choice = OpeningChoice{*move, OpeningSource::engine_fallback};
+    }
+    return record;
+}
+
 } // namespace kadoka::opening
