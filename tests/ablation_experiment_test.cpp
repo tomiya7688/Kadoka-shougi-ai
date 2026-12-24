@@ -6,6 +6,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -15,8 +16,16 @@ namespace {
 using kadoka::ablation_experiment::AblationCondition;
 using kadoka::ablation_experiment::ConditionRun;
 using kadoka::ablation_experiment::ElementEffect;
+using kadoka::ablation_experiment::FactorEffect;
+using kadoka::ablation_experiment::FactorialCondition;
+using kadoka::ablation_experiment::FactorialRun;
+using kadoka::ablation_experiment::FactorialSummary;
+using kadoka::ablation_experiment::InteractionEffect;
+using kadoka::ablation_experiment::kMaxFactorialFactors;
+using kadoka::ablation_experiment::make_factorial_conditions;
 using kadoka::ablation_experiment::make_single_removal_conditions;
 using kadoka::ablation_experiment::summarize_ablation;
+using kadoka::ablation_experiment::summarize_factorial;
 
 /* {
   "責務": "[require: Releaseでも回帰条件を評価し、失敗理由を報告する]",
@@ -214,6 +223,121 @@ void test_run_count() {
     require(total == 4, "外した条件の回数の合計が一致する必要があります");
 }
 
+/* {
+  "責務": "[test_factorial_conditions: 要因実験の全組み合わせが標準順に作られることを確かめる]",
+  "処理": "[1: 2要素から4条件ができ、番号順（ビット j が要素 j の有効）になることを確かめる] [2: 3要素から8条件ができ、有効な要素名が入力順に並ぶことを確かめる] [3: 不正な要素集合（1要素・空の名前・重複・上限超え）が拒否されることを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[検査に失敗すると runtime_error]"
+} */
+void test_factorial_conditions() {
+    const std::vector<std::string> two = {"alpha", "beta"};
+    const auto conditions = make_factorial_conditions(two);
+    require(conditions.size() == 4, "2要素から4条件になる必要があります");
+    require(conditions[0].levels == std::vector<bool>({false, false}) && conditions[0].enabled.empty(),
+            "番号0は全て無効である必要があります");
+    require(conditions[1].levels == std::vector<bool>({true, false}) &&
+                conditions[1].enabled == std::vector<std::string>({"alpha"}),
+            "番号1は alpha のみ有効である必要があります");
+    require(conditions[2].levels == std::vector<bool>({false, true}) &&
+                conditions[2].enabled == std::vector<std::string>({"beta"}),
+            "番号2は beta のみ有効である必要があります");
+    require(conditions[3].enabled == two, "番号3は全て有効である必要があります");
+
+    const std::vector<std::string> three = {"a", "b", "c"};
+    const auto eight = make_factorial_conditions(three);
+    require(eight.size() == 8, "3要素から8条件になる必要があります");
+    require(eight[5].enabled == std::vector<std::string>({"a", "c"}), "番号5は a と c が有効である必要があります");
+
+    expect_throw("1要素", [] { static_cast<void>(make_factorial_conditions(std::vector<std::string>{"a"})); });
+    expect_throw("空の名前", [] { static_cast<void>(make_factorial_conditions(std::vector<std::string>{"a", ""})); });
+    expect_throw("重複した名前",
+                 [] { static_cast<void>(make_factorial_conditions(std::vector<std::string>{"a", "a"})); });
+    std::vector<std::string> too_many;
+    for (std::size_t i = 0; i <= kMaxFactorialFactors; ++i)
+        too_many.push_back("f" + std::to_string(i));
+    expect_throw("上限超えの要素数", [&] { static_cast<void>(make_factorial_conditions(too_many)); });
+}
+
+/* {
+  "責務": "[test_factorial_interaction: 2要素の主効果と交互作用が既知の値どおりに求まることを確かめる]",
+  "処理": "[1: 組み合わせの平均（00=1, 10=3, 01=2, 11=8）から主効果 4 と 3 を確かめる] [2: 交互作用が 2 になることを確かめる] [3: 同じ組み合わせの複数回実施が平均されることを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[検査に失敗すると runtime_error]"
+} */
+void test_factorial_interaction() {
+    const std::vector<std::string> factors = {"alpha", "beta"};
+    auto add = [](std::vector<FactorialRun>& runs, const bool a, const bool b, const double score) {
+        runs.push_back(FactorialRun{std::vector<bool>{a, b}, score});
+    };
+    std::vector<FactorialRun> runs;
+    add(runs, false, false, 1.0);
+    add(runs, true, false, 3.0);
+    add(runs, false, true, 2.0);
+    add(runs, true, true, 7.0); // 11 は 7 と 9 の平均 8
+    add(runs, true, true, 9.0);
+
+    const FactorialSummary summary = summarize_factorial(factors, runs);
+    require(summary.main_effects.size() == 2, "主効果は要素ごとに1件である必要があります");
+    require(summary.main_effects[0].factor == "alpha" && near(summary.main_effects[0].effect, 4.0),
+            "alpha の主効果は 4 である必要があります");
+    require(summary.main_effects[1].factor == "beta" && near(summary.main_effects[1].effect, 3.0),
+            "beta の主効果は 3 である必要があります");
+    require(summary.interactions.size() == 1, "2要素の交互作用は1件である必要があります");
+    require(summary.interactions[0].first == "alpha" && summary.interactions[0].second == "beta" &&
+                near(summary.interactions[0].effect, 2.0),
+            "交互作用は 2 である必要があります");
+}
+
+/* {
+  "責務": "[test_factorial_additive: 加法モデルでは交互作用が 0 で、主効果が重みに一致することを確かめる]",
+  "処理": "[1: 3要素の全組み合わせで、性能を有効な要素の重みの和として実施結果を作る] [2: 主効果が重み（1, 2, 4）に一致することを確かめる] [3: 交互作用が全て 0 になることを確かめる] [4: 実施されていない組み合わせと不正な入力が拒否されることを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[検査に失敗すると runtime_error]"
+} */
+void test_factorial_additive() {
+    const std::vector<std::string> factors = {"a", "b", "c"};
+    const std::vector<double> weights = {1.0, 2.0, 4.0};
+    const auto conditions = make_factorial_conditions(factors);
+
+    std::vector<FactorialRun> runs;
+    for (const FactorialCondition& condition : conditions) {
+        double score = 0.0;
+        for (std::size_t j = 0; j < factors.size(); ++j) {
+            if (condition.levels[j])
+                score += weights[j];
+        }
+        runs.push_back(FactorialRun{condition.levels, score});
+    }
+
+    const FactorialSummary summary = summarize_factorial(factors, runs);
+    require(summary.main_effects.size() == 3, "主効果は3件である必要があります");
+    for (std::size_t j = 0; j < factors.size(); ++j) {
+        require(summary.main_effects[j].factor == factors[j] && near(summary.main_effects[j].effect, weights[j]),
+                "主効果が重みに一致する必要があります");
+    }
+    require(summary.interactions.size() == 3, "3要素の組は3件の交互作用になる必要があります");
+    for (const InteractionEffect& interaction : summary.interactions)
+        require(near(interaction.effect, 0.0), "加法モデルの交互作用は 0 である必要があります");
+
+    std::vector<FactorialRun> missing = runs;
+    missing.pop_back();
+    expect_throw("実施されていない組み合わせ", [&] { static_cast<void>(summarize_factorial(factors, missing)); });
+
+    std::vector<FactorialRun> wrong_size = runs;
+    wrong_size[0].levels.push_back(true);
+    expect_throw("有効フラグ数の不一致", [&] { static_cast<void>(summarize_factorial(factors, wrong_size)); });
+
+    std::vector<FactorialRun> non_finite = runs;
+    non_finite[0].score = std::numeric_limits<double>::infinity();
+    expect_throw("非有限の性能値", [&] { static_cast<void>(summarize_factorial(factors, non_finite)); });
+}
+
 } // namespace
 
 int main() {
@@ -222,6 +346,9 @@ int main() {
         test_drop_and_order();
         test_invalid_runs();
         test_run_count();
+        test_factorial_conditions();
+        test_factorial_interaction();
+        test_factorial_additive();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

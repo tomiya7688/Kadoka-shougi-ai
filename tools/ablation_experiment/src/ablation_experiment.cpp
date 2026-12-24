@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <map>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace kadoka::ablation_experiment {
 
@@ -180,6 +183,140 @@ std::vector<ElementEffect> summarize_ablation(std::span<const AblationCondition>
         return lhs.element < rhs.element;
     });
     return effects;
+}
+
+namespace {
+
+/* {
+  "責務": "[require_factors: 要因実験の要素集合が2以上・上限以下で、名前が空でなく一意か検査する]",
+  "処理": "[1: 要素数が 2 以上 kMaxFactorialFactors 以下か確かめる] [2: 各名前が空でないか確かめる] [3: 名前が重複しないか確かめる]",
+  "引数": "[factors: 検査する要因の名前の列]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[範囲外・空の名前・重複は std::invalid_argument]"
+} */
+void require_factors(std::span<const std::string> factors) {
+    if (factors.size() < 2 || factors.size() > kMaxFactorialFactors)
+        throw std::invalid_argument("要因実験の要素数は2以上かつ上限以下である必要があります");
+    std::set<std::string> seen;
+    for (const std::string& factor : factors) {
+        require_name(factor);
+        if (!seen.insert(factor).second)
+            throw std::invalid_argument("要素名が重複しています: " + factor);
+    }
+}
+
+/* {
+  "責務": "[cell_index: 有効フラグの列を、組み合わせの番号に変換する（ビット j が要素 j の有効）]",
+  "処理": "[1: 先頭から順に、有効な要素の桁のビットを立てる]",
+  "引数": "[levels: 要素ごとの有効フラグ（入力順）]",
+  "戻り値": "[index: 組み合わせの番号]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+std::size_t cell_index(const std::vector<bool>& levels) {
+    std::size_t index = 0;
+    for (std::size_t j = 0; j < levels.size(); ++j) {
+        if (levels[j])
+            index |= (std::size_t{1} << j);
+    }
+    return index;
+}
+
+/* {
+  "責務": "[sign: 組み合わせ番号の要素 j が有効なら +1、無効なら −1 を返す（対比の符号）]",
+  "処理": "[1: 番号のビット j を見て符号を決める]",
+  "引数": "[index: 組み合わせの番号] [j: 要素の番号]",
+  "戻り値": "[sign: +1 または −1]",
+  "副作用": "[なし]",
+  "エラー": "[なし]"
+} */
+double sign(const std::size_t index, const std::size_t j) {
+    return ((index >> j) & 1U) != 0 ? 1.0 : -1.0;
+}
+
+} // namespace
+
+/* {
+  "責務": "[make_factorial_conditions: 選んだ要素の集合から、全組み合わせ（2^k 条件）を標準順に作る]",
+  "処理": "[1: 要素数と名前を検査する] [2: 0 から 2^k−1 の番号ごとに、ビット j が 1 なら要素 j を有効にした条件を作る]",
+  "引数": "[factors: 要因実験に選んだ要素名の列]",
+  "戻り値": "[conditions: 番号順に並んだ全組み合わせの列]",
+  "副作用": "[なし]",
+  "エラー": "[要素数が範囲外・名前が空・名前が重複する場合は std::invalid_argument]"
+} */
+std::vector<FactorialCondition> make_factorial_conditions(std::span<const std::string> factors) {
+    require_factors(factors);
+
+    const std::size_t cells = std::size_t{1} << factors.size();
+    std::vector<FactorialCondition> conditions;
+    conditions.reserve(cells);
+    for (std::size_t index = 0; index < cells; ++index) {
+        FactorialCondition condition;
+        condition.levels.resize(factors.size());
+        for (std::size_t j = 0; j < factors.size(); ++j) {
+            const bool on = ((index >> j) & 1U) != 0;
+            condition.levels[j] = on;
+            if (on)
+                condition.enabled.push_back(factors[j]);
+        }
+        conditions.push_back(std::move(condition));
+    }
+    return conditions;
+}
+
+/* {
+  "責務": "[summarize_factorial: 要因実験の実施結果を組み合わせごとに平均し、主効果と2要素の交互作用を求める]",
+  "処理": "[1: 要素を検査する] [2: 実施結果を検査する（有効フラグ数が一致し、性能値が有限値）] [3: 組み合わせごとに平均を求め、欠測があれば拒否する] [4: 主効果を、符号付きの対比の和を 2^(k−1) で割って求める] [5: 2要素の交互作用を、同じ対比で積の符号を使って求める]",
+  "引数": "[factors: 要因実験に選んだ要素名の列] [runs: 実施結果の列（同じ組み合わせに複数回あってよい）]",
+  "戻り値": "[summary: 主効果と交互作用の集計結果]",
+  "副作用": "[なし]",
+  "エラー": "[要素が範囲外・重複・空、有効フラグ数の不一致、性能値が非有限、実施されていない組み合わせがある場合は std::invalid_argument]"
+} */
+FactorialSummary summarize_factorial(std::span<const std::string> factors, std::span<const FactorialRun> runs) {
+    require_factors(factors);
+    const std::size_t k = factors.size();
+    const std::size_t cells = std::size_t{1} << k;
+
+    // 実施結果の検査と、組み合わせごとの集計
+    std::vector<Sum> by_cell(cells);
+    for (const FactorialRun& run : runs) {
+        require_finite(run.score);
+        if (run.levels.size() != k)
+            throw std::invalid_argument("有効フラグの数が要素数と一致しません");
+        by_cell[cell_index(run.levels)].add(run.score);
+    }
+
+    // 欠測の防止: 全組み合わせに実施結果が1件以上必要
+    std::vector<double> means(cells, 0.0);
+    for (std::size_t index = 0; index < cells; ++index) {
+        if (by_cell[index].count == 0)
+            throw std::invalid_argument("実施されていない組み合わせがあります");
+        means[index] = by_cell[index].mean();
+    }
+
+    // 対比の正規化: 2^(k−1)（有効と無効の各半分の差）
+    const double scale = 1.0 / static_cast<double>(cells / 2);
+
+    FactorialSummary summary;
+    // 主効果 = 有効の組み合わせ群と無効の組み合わせ群の平均差
+    for (std::size_t j = 0; j < k; ++j) {
+        double contrast = 0.0;
+        for (std::size_t index = 0; index < cells; ++index)
+            contrast += sign(index, j) * means[index];
+        summary.main_effects.push_back(FactorEffect{factors[j], contrast * scale});
+    }
+
+    // 交互作用 = 符号の積の対比（片方の主効果の差の半分に相当）
+    for (std::size_t a = 0; a < k; ++a) {
+        for (std::size_t b = a + 1; b < k; ++b) {
+            double contrast = 0.0;
+            for (std::size_t index = 0; index < cells; ++index)
+                contrast += sign(index, a) * sign(index, b) * means[index];
+            summary.interactions.push_back(InteractionEffect{factors[a], factors[b], contrast * scale});
+        }
+    }
+    return summary;
 }
 
 } // namespace kadoka::ablation_experiment

@@ -55,7 +55,7 @@ struct ElementEffect {
   "戻り値": "[conditions: 基準条件を先頭に、外した要素ごとの条件を入力順に並べた列]",
   "副作用": "[なし]",
   "エラー": "[要素が空・名前が空・名前が重複する場合は std::invalid_argument]",
-  "補足": "[2要素以上の組み合わせ（factorial）は対象外。interaction の検出は後続作業（#281）]"
+  "補足": "[2要素以上の組み合わせ（factorial）は make_factorial_conditions / summarize_factorial で扱う（#281）]"
 } */
 [[nodiscard]] std::vector<AblationCondition> make_single_removal_conditions(std::span<const std::string> elements);
 
@@ -70,5 +70,91 @@ struct ElementEffect {
 } */
 [[nodiscard]] std::vector<ElementEffect> summarize_ablation(std::span<const AblationCondition> conditions,
                                                             std::span<const ConditionRun> runs);
+
+/* {
+  "責務": "[kMaxFactorialFactors: 要因実験（factorial）で扱う要素数の上限。組み合わせ数 2^k が爆発しないための暫定値（#281）]",
+  "補足": "[暫定値。上限の根拠は未確定のため、仕様が決まるまでこの値で固定する（#281）]"
+} */
+inline constexpr std::size_t kMaxFactorialFactors = 8; // 仮の上限: 2^8 = 256 条件（#281）
+
+/* {
+  "責務": "[FactorialCondition: 要因実験の1条件を表す。要素ごとに有効か無効かの組み合わせ]",
+  "フィールド": "[levels: 要素ごとの有効フラグ（factors の入力順。true は有効）] [enabled: この条件で有効な要素名（factors の入力順）]"
+} */
+struct FactorialCondition {
+    // 要素ごとの有効フラグ（factors の入力順。true は有効）
+    std::vector<bool> levels;
+    // この条件で有効な要素名（factors の入力順）
+    std::vector<std::string> enabled;
+};
+
+/* {
+  "責務": "[FactorialRun: 要因実験の1回分の実施結果を表す。どの組み合わせで得たかと、その性能値を持つ]",
+  "フィールド": "[levels: 要素ごとの有効フラグ（factors の入力順）] [score: 性能値（大きいほど良い。有限値）]"
+} */
+struct FactorialRun {
+    // 要素ごとの有効フラグ（factors の入力順）
+    std::vector<bool> levels;
+    // 性能値（大きいほど良い。有限値）
+    double score = 0.0;
+};
+
+/* {
+  "責務": "[FactorEffect: 1要素の主効果を表す。有効にした時と無効の時の平均性能の差]",
+  "フィールド": "[factor: 要素名] [effect: 主効果 = 有効の条件群の平均 − 無効の条件群の平均（正なら有効にすると性能が上がる）]"
+} */
+struct FactorEffect {
+    // 要素名
+    std::string factor;
+    // 主効果（正なら有効にすると性能が上がる）
+    double effect = 0.0;
+};
+
+/* {
+  "責務": "[InteractionEffect: 2要素の交互作用を表す。片方の主効果が、もう片方の有効・無効で変わる度合い]",
+  "フィールド": "[first: 1つ目の要素名] [second: 2つ目の要素名（factors で first より後）] [effect: 交互作用 = 片方の主効果（もう片方が有効）と（無効）の差の半分]"
+} */
+struct InteractionEffect {
+    // 1つ目の要素名
+    std::string first;
+    // 2つ目の要素名（factors の順で first より後）
+    std::string second;
+    // 交互作用（0 なら要素どうしは独立）
+    double effect = 0.0;
+};
+
+/* {
+  "責務": "[FactorialSummary: 要因実験の集計結果（主効果と2要素の交互作用）を表す]",
+  "フィールド": "[main_effects: 要素ごとの主効果（factors の順）] [interactions: 2要素の組ごとの交互作用（factors の順の組）]"
+} */
+struct FactorialSummary {
+    // 要素ごとの主効果（factors の順）
+    std::vector<FactorEffect> main_effects;
+    // 2要素の組ごとの交互作用（factors の順の組）
+    std::vector<InteractionEffect> interactions;
+};
+
+/* {
+  "責務": "[make_factorial_conditions: 選んだ要素の集合から、全組み合わせ（2^k 条件）を標準順に作る]",
+  "処理": "[1: 要素数が2以上 kMaxFactorialFactors 以下で、名前が空でなく一意か検査する] [2: 0 から 2^k−1 の番号ごとに、ビット j が 1 なら要素 j を有効にした条件を作る]",
+  "引数": "[factors: 要因実験に選んだ要素名の列]",
+  "戻り値": "[conditions: 番号順（ビット j が要素 j の有効）に並んだ全組み合わせの列]",
+  "副作用": "[なし]",
+  "エラー": "[要素数が範囲外・名前が空・名前が重複する場合は std::invalid_argument]",
+  "補足": "[要素の選び方は呼び出し側が決める。全組み合わせを作るため、要素数は kMaxFactorialFactors で制限する（#281）]"
+} */
+[[nodiscard]] std::vector<FactorialCondition> make_factorial_conditions(std::span<const std::string> factors);
+
+/* {
+  "責務": "[summarize_factorial: 要因実験の実施結果を組み合わせごとに平均し、主効果と2要素の交互作用を求める]",
+  "処理": "[1: 要素を検査する（数と名前）] [2: 実施結果を検査する（有効フラグの数が要素数と一致し、性能値が有限値）] [3: 組み合わせごとに平均を求め、実施されていない組み合わせがあれば拒否する] [4: 主効果を、有効と無効の組み合わせの平均差（2^(k−1) で正規化した対比）として求める] [5: 2要素の交互作用を、片方の主効果の差の半分として求める]",
+  "引数": "[factors: 要因実験に選んだ要素名の列] [runs: 実施結果の列（同じ組み合わせに複数回あってよい）]",
+  "戻り値": "[summary: 主効果と交互作用の集計結果]",
+  "副作用": "[なし]",
+  "エラー": "[要素が範囲外・重複・空、有効フラグの数が不一致、性能値が非有限、実施されていない組み合わせがある場合は std::invalid_argument]",
+  "補足": "[全組み合わせが同じ回数ずつ実施されている必要はない。組み合わせごとの平均を同じ重みで扱う。低下量ではなく有効化の効果として符号を定める（#281）]"
+} */
+[[nodiscard]] FactorialSummary summarize_factorial(std::span<const std::string> factors,
+                                                   std::span<const FactorialRun> runs);
 
 } // namespace kadoka::ablation_experiment
