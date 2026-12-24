@@ -344,6 +344,8 @@ std::string_view to_string(StopKind kind) noexcept {
         return "inference_count";
     case StopKind::Confidence:
         return "confidence";
+    case StopKind::Cancelled:
+        return "cancelled";
     }
     return "unknown";
 }
@@ -790,9 +792,9 @@ InferenceStopPolicy::InferenceStopPolicy(StopPolicyConfig config, MillisecondClo
 /*
 {
   "責務": "観測値から停止の判定を行う",
-  "処理": "有効な各条件を評価し、結果を統合して返す",
+  "処理": "有効な各条件を評価し、取消要求があれば最優先で停止し、無ければ結果を統合して返す",
   "引数": {
-    "observation": "推論の観測値"
+    "observation": "推論の観測値（取消要求を含む）"
   },
   "戻り値": "停止するか否かの判定",
   "副作用": "確信度の連続回数を更新する"
@@ -805,6 +807,10 @@ StopDecision InferenceStopPolicy::evaluate(const StopObservation& observation) {
         inference_ ? inference_->evaluate(observation.inference_count) : StopDecision::continue_decision();
     const StopDecision confidence_decision =
         confidence_ ? confidence_->evaluate(observation.confidence) : StopDecision::continue_decision();
+    // 取消要求は全種別より優先する。状態の更新はすでに済ませてあるため、取消でも連続回数は進む。
+    if (observation.cancelled) {
+        return StopDecision::stop_decision(StopKind::Cancelled, "外部から取消要求があった");
+    }
     return combine_stop_decisions(time_decision, inference_decision, confidence_decision);
 }
 

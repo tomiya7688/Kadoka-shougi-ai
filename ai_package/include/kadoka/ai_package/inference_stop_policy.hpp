@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -18,11 +19,13 @@ inline constexpr int kInferenceStopPolicyVersion = 1;
 /*
 {
   "責務": {
-    "StopKind": "停止理由の種別（停止しない・時間・推論回数・確信度）を表す"
+    "StopKind": "停止理由の種別（停止しない・時間・推論回数・確信度・取消）を表す"
   },
   "補足": [
     "to_stringの文字列は安定させる",
-    "Noneは続行を表す"
+    "Noneは続行を表す",
+    "Cancelledは外部の取消要求による停止で、他の全種別より優先する",
+    "コードの追加は末尾に限る"
   ]
 }
 */
@@ -31,6 +34,7 @@ enum class StopKind : std::uint8_t {
     Time,
     InferenceCount,
     Confidence,
+    Cancelled,
 };
 
 /*
@@ -253,13 +257,95 @@ struct StopPolicyConfig {
   },
   "フィールド": {
     "inference_count": "これまでの推論回数",
-    "confidence": "今回の確信度（得られなければnullopt）"
+    "confidence": "今回の確信度（得られなければnullopt）",
+    "cancelled": "外部から取消要求が立っているか（trueなら他の条件より優先して停止する）"
   }
 }
 */
 struct StopObservation {
     std::uint64_t inference_count{0};
     std::optional<double> confidence{};
+    bool cancelled{false};
+};
+
+/*
+{
+  "責務": {
+    "CancellationFlag": "別スレッドから立てられる取消要求の旗を表す"
+  },
+  "フィールド": {
+    "requested_": "取消要求が立っているか（初期値は偽）"
+  },
+  "補足": [
+    "旗は一度立つと戻らない。取消後に新しい探索を始めるには新しい旗を作る"
+  ]
+}
+*/
+class CancellationFlag {
+  public:
+    /*
+    {
+      "責務": "取消要求を立てる",
+      "処理": "旗を真にする",
+      "副作用": "requested_ が true になる"
+    }
+    */
+    void request() noexcept {
+        requested_.store(true, std::memory_order_relaxed);
+    }
+
+    /*
+    {
+      "責務": "取消要求が立っているかを返す",
+      "処理": "旗の現在値を読む",
+      "戻り値": "取消要求が立っていればtrue",
+      "副作用": "なし"
+    }
+    */
+    [[nodiscard]] bool requested() const noexcept {
+        return requested_.load(std::memory_order_relaxed);
+    }
+
+  private:
+    std::atomic<bool> requested_{false};
+};
+
+/*
+{
+  "責務": {
+    "StopPolicy": "推論や探索ループの停止判定の共通インターフェース"
+  },
+  "処理": [
+    "1: 観測値を受け取る",
+    "2: 停止するかどうかの判定を返す"
+  ],
+  "補足": [
+    "実装は判定のたびに内部状態を更新してよい"
+  ]
+}
+*/
+class StopPolicy {
+  public:
+    StopPolicy() = default;
+    StopPolicy(const StopPolicy&) = default;
+    StopPolicy& operator=(const StopPolicy&) = default;
+    StopPolicy(StopPolicy&&) = default;
+    StopPolicy& operator=(StopPolicy&&) = default;
+    virtual ~StopPolicy() = default;
+
+    /*
+    {
+      "責務": "観測値から停止の判定を行う",
+      "引数": {
+        "observation": "推論回数・確信度・取消要求"
+      },
+      "戻り値": {
+        "decision": "停止するか否かの判定"
+      },
+      "副作用": "実装ごとの内部状態を更新する"
+    }
+    */
+    [[nodiscard]] virtual StopDecision evaluate(const StopObservation& observation) = 0;
 };
 
 // 単調増加するミリ秒の時計。テストでは決定的な関数に差し替える。
@@ -516,7 +602,7 @@ class ConfidenceStopEvaluator {
   ]
 }
 */
-class InferenceStopPolicy {
+class InferenceStopPolicy final : public StopPolicy {
   public:
     /* {"責務": {"InferenceStopPolicy()": "設定を検査し、有効な停止条件の判定器を作る"}, "引数": {"config":
      "停止方針の設定", "clock": "時計（時間停止が有効なとき必要）"}, "エラー": {"（検査と同じ）":
@@ -543,7 +629,7 @@ class InferenceStopPolicy {
           }
         }
     */
-    [[nodiscard]] StopDecision evaluate(const StopObservation& observation);
+    [[nodiscard]] StopDecision evaluate(const StopObservation& observation) override;
 
     /* {"責務": {"confidence_streak": "確信度の連続回数を返す"}, "戻り値": {"streak":
      "連続回数（確信度停止が無効なら0）"}} */
