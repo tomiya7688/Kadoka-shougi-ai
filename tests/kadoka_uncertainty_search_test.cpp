@@ -144,6 +144,18 @@ int main() {
     check(allocate_racing_budget({10.0, 9.5}, {0.0, 0.0}, 100) == std::vector<std::uint64_t>({0, 0}),
           "zero radii get no budget");
 
+    // 打ち切り規則: 不確かな候補があり上限未満なら続行、無い・上限到達で停止（#284 仮の上限）
+    using kadoka::uncertainty_search::kDefaultMaxRacingRounds;
+    using kadoka::uncertainty_search::should_continue_racing;
+    check(should_continue_racing({true, false}, 0, kDefaultMaxRacingRounds), "continue below cap");
+    check(!should_continue_racing({false, false}, 0, kDefaultMaxRacingRounds), "stop when nothing ambiguous");
+    check(!should_continue_racing({true, false}, kDefaultMaxRacingRounds, kDefaultMaxRacingRounds), "stop at cap");
+    check(!should_continue_racing({true}, 5, 3), "stop above cap");
+
+    // 不正入力（上限 0、判定の空）は拒否する
+    expect_invalid([] { (void)should_continue_racing({true}, 0, 0); });
+    expect_invalid([] { (void)should_continue_racing({}, 0, 1); });
+
     // 不正入力（件数の不一致、空、非有限、負の半幅）は拒否する
     expect_invalid([] { (void)select_ambiguous_candidates({}, {}); });
     expect_invalid([] { (void)select_ambiguous_candidates({1.0, 2.0}, {1.0}); });

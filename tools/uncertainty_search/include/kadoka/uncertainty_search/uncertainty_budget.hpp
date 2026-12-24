@@ -104,4 +104,39 @@ void validate_allocation(const std::vector<double>& allocation, double total_uni
 [[nodiscard]] std::vector<std::uint64_t>
 allocate_racing_budget(const std::vector<double>& scores, const std::vector<double>& radii, std::uint64_t total_units);
 
+/*
+{
+  "責務": "racing の追加探索を続けるかを、不確かな候補の有無と打ち切り回数の上限から判定する（探索は行わない）",
+  "処理": [
+    "max_rounds が 1 以上で、ambiguous が 1 件以上であることを検証する",
+    "不確かな候補が 1 件も無ければ停止（false）を返す",
+    "完了した回数 rounds_done が max_rounds 未満なら続行（true）、以上なら停止（false）を返す"
+  ],
+  "引数": {
+    "ambiguous": "select_ambiguous_candidates の判定結果（true は不確かな候補）",
+    "rounds_done": "これまでに完了した racing の回数",
+    "max_rounds": "racing の打ち切り回数の上限（1 以上）"
+  },
+  "戻り値": "追加の探索を続けるなら true、停止するなら false",
+  "副作用": "なし",
+  "エラー": "max_rounds が 0、ambiguous が空の場合は std::invalid_argument",
+  "補足": [
+    "既定の上限は kDefaultMaxRacingRounds（仮の値、#284）",
+    "予算の繰越しと失敗候補の扱いは未定（#284 の探索側で決める）"
+  ]
+}
+*/
+[[nodiscard]] bool should_continue_racing(const std::vector<bool>& ambiguous, std::uint32_t rounds_done,
+                                          std::uint32_t max_rounds);
+
+/*
+{
+  "責務": "racing の打ち切り回数の既定値を保持する",
+  "補足": [
+    "仮の値（#284）。根拠と退けた案は doc/ai/UNCERTAINTY_SEARCH_BUDGET_V1.md の「打ち切り規則」を参照"
+  ]
+}
+*/
+inline constexpr std::uint32_t kDefaultMaxRacingRounds = 8; // 仮の値（#284）
+
 } // namespace kadoka::uncertainty_search

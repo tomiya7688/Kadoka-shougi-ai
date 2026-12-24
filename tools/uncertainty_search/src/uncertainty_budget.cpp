@@ -205,4 +205,34 @@ std::vector<std::uint64_t> allocate_racing_budget(const std::vector<double>& sco
     return units;
 }
 
+/*
+{
+  "責務": "racing の追加探索を続けるかを、不確かな候補の有無と打ち切り回数の上限から判定する（探索は行わない）",
+  "処理": [
+    "max_rounds が 1 以上であることを検証する",
+    "ambiguous が 1 件以上であることを検証する",
+    "不確かな候補が無ければ false を返す",
+    "rounds_done が max_rounds 未満なら true、以上なら false を返す"
+  ],
+  "引数": {
+    "ambiguous": "select_ambiguous_candidates の判定結果",
+    "rounds_done": "これまでに完了した racing の回数",
+    "max_rounds": "打ち切り回数の上限（1 以上）"
+  },
+  "戻り値": "追加の探索を続けるなら true、停止するなら false",
+  "副作用": "なし",
+  "エラー": "max_rounds が 0、ambiguous が空の場合は std::invalid_argument"
+}
+*/
+bool should_continue_racing(const std::vector<bool>& ambiguous, const std::uint32_t rounds_done,
+                            const std::uint32_t max_rounds) {
+    if (max_rounds == 0)
+        throw std::invalid_argument("max_rounds must be at least 1");
+    if (ambiguous.empty())
+        throw std::invalid_argument("ambiguous must not be empty");
+
+    const bool any_ambiguous = std::any_of(ambiguous.begin(), ambiguous.end(), [](const bool b) { return b; });
+    return any_ambiguous && rounds_done < max_rounds;
+}
+
 } // namespace kadoka::uncertainty_search
