@@ -170,6 +170,22 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
 
+## Package 登録の版の運用（#515）
+
+Package（機械 ID `kadoka.shogi.banken_nunu`）を `model-add` で登録するときの版の扱いを次のとおり決めます。判定は `tools/banken_nunu/model_version_policy.py` の `decide_model_add` が行います。
+
+| 登録済みの同じ ID・版 | 新しい内容 | 結果 | 理由 |
+| --- | --- | --- | --- |
+| なし | 任意 | `added`（新規登録） | 通常の登録 |
+| あり | 同じ（全フィールドが一致、キー順は問わない） | `exists`（登録しない・成功） | 再実行を安全にするため冪等にする |
+| あり | 違う（`artifact_sha256` など1つでも違う） | 失敗（上書きしない） | 同じ版で中身が変わると、版を key にした再現性と参照先が壊れるため |
+
+- 内容を変えたときは、呼び出し側が `model_version` を明示的に上げて登録します。登録側は版を自動採番しません。
+- 登録済みの版は、上書き・書換えをしません。不要になった版は `remove` で版ごと削除します。
+- 版の形式は `model_registry` v1 の識別子制約に合わせます（ASCII 英数字で始まり、英数字・dot・underscore・hyphen、1〜128 文字、連続 dot 不可）。
+- 退けた案: (a) 同じ版の内容違いを上書きする案は、版を見ても中身が分からなくなるため退けました。(b) 版を自動で上げる案は、呼び出し側が学習条件を書けなくなるため退けました。
+- 注意: C++ の `LocalModelRegistry::add` は重複を内容によらず拒否します。`exists` を返すには、bridge 側で `get` の結果を `decide_model_add` に渡す必要があります。bridge の接続は別の作業です（#202 分割 8 の記載は未確認）。
+
 ## 未確定の点
 
 - 昇格条件（SpecialistEloDelta など）は未定です。
