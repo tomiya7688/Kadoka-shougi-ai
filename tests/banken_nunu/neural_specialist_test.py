@@ -174,5 +174,142 @@ class NeuralSpecialistTest(unittest.TestCase):
             self.assertEqual(called, [])
 
 
+# {
+#   "責務": {"NeuralRunnerAndEvalTest": "1 コア指定の runner の受け口と、学習前後の評価の試験を行う"},
+#   "処理": ["runner の環境変数（1 スレッド）を確かめる", "runner 経由の学習の往復を確かめる", "runner の失敗を確かめる", "学習前後の一致率の比較を確かめる"],
+#   "補足": ["runner は sys.executable の小さな検査用スクリプトで代用する（GPU 学習の本体は使わない、#512）"]
+# }
+class NeuralRunnerAndEvalTest(unittest.TestCase):
+    # {
+    #   "責務": {"_write_runner": "入力を検査し、成果物に件数・実行先・スレッド数を書く検査用 runner を作る"},
+    #   "引数": {"path": "作成するスクリプトの場所"},
+    #   "副作用": ["path にスクリプトを書く"]
+    # }
+    @staticmethod
+    def _write_runner(path: Path) -> None:
+        path.write_text(
+            "\n".join(
+                [
+                    "import os, pathlib, sys",
+                    "args = sys.argv[1:]",
+                    "opts = dict(zip(args[0::2], args[1::2]))",
+                    "lines = pathlib.Path(opts['--samples']).read_text(encoding='utf-8').splitlines()",
+                    "threads = os.environ.get('OMP_NUM_THREADS', '')",
+                    "text = f\"{len(lines)}:{opts['--device']}:{threads}\"",
+                    "pathlib.Path(opts['--artifact']).write_text(text, encoding='utf-8')",
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+    # {
+    #   "責務": {"test_runner_environ_pins_one_thread": "runner の環境変数がスレッド数 1 と作業ディレクトリを指すことを確かめる"},
+    #   "処理": ["元の環境変数を空にして runner_environ を呼ぶ", "BLAS・OpenMP 系と メモリ上限・作業ディレクトリの値を確かめる"]
+    # }
+    def test_runner_environ_pins_one_thread(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            environ = ns.runner_environ(work, base_environ={})
+            self.assertEqual(environ["OMP_NUM_THREADS"], "1")
+            self.assertEqual(environ["OPENBLAS_NUM_THREADS"], "1")
+            self.assertEqual(environ["MKL_NUM_THREADS"], "1")
+            self.assertEqual(
+                environ["KADOKA_MEMORY_LIMIT_MB"], str(ns.RUNNER_MEMORY_MB)
+            )
+            self.assertEqual(environ["KADOKA_WORK_DIR"], str(work))
+            self.assertTrue(work.is_dir())
+
+    # {
+    #   "責務": {"test_runner_trainer_round_trip": "runner 経由の学習で入力・実行先・スレッド数が渡り、記録が残ることを確かめる"},
+    #   "処理": ["2 件の学習データで fit を呼ぶ", "記録の件数・実行先・sha256 を確かめる", "作業ディレクトリに入力と設定が書かれたことを確かめる"]
+    # }
+    def test_runner_trainer_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            runner = tmp_path / "runner.py"
+            self._write_runner(runner)
+            work = tmp_path / "work"
+            trainer = ns.make_runner_trainer([sys.executable, str(runner)], work)
+            model = ns.NeuralSpecialist(
+                lambda pos, moves: {}, ns.NeuralSpecialistConfig()
+            )
+            artifact = tmp_path / "out" / "weights.txt"
+            artifact.parent.mkdir()
+            samples = [ns.NnSample("p1", "m1", 1.0), ns.NnSample("p2", "m2", 0.5)]
+            record = model.fit(samples, trainer, artifact, gpu_available=True)
+            self.assertEqual(artifact.read_text(encoding="utf-8"), "2:cuda:1")
+            self.assertEqual(record.sample_count, 2)
+            self.assertEqual(record.device, "cuda")
+            self.assertEqual(
+                record.artifact_sha256,
+                hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            )
+            self.assertTrue((work / "samples.jsonl").is_file())
+            self.assertTrue((work / "config.json").is_file())
+
+    # {
+    #   "責務": {"test_runner_trainer_failures": "runner の失敗と空のコマンドを拒否することを確かめる"},
+    #   "処理": ["終了コード 3 の runner で RuntimeError になり成果物が無いことを確かめる", "空のコマンドで ValueError になることを確かめる"]
+    # }
+    def test_runner_trainer_failures(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            failing = [sys.executable, "-c", "import sys; sys.exit(3)"]
+            trainer = ns.make_runner_trainer(failing, tmp_path / "work")
+            model = ns.NeuralSpecialist(
+                lambda pos, moves: {}, ns.NeuralSpecialistConfig()
+            )
+            artifact = tmp_path / "weights.txt"
+            with self.assertRaises(RuntimeError):
+                model.fit(
+                    [ns.NnSample("p1", "m1", 1.0)],
+                    trainer,
+                    artifact,
+                    gpu_available=True,
+                )
+            self.assertFalse(artifact.exists())
+            with self.assertRaises(ValueError):
+                ns.make_runner_trainer([], tmp_path / "work")
+
+    # {
+    #   "責務": {"test_eval_case_validation": "評価局面の不正（合法手が空・正解が合法手に無い）を拒否することを確かめる"},
+    #   "処理": ["合法手が空の EvalCase と正解が無い EvalCase で ValueError になることを確かめる", "評価局面が空の比較で ValueError になることを確かめる"]
+    # }
+    def test_eval_case_validation(self) -> None:
+        with self.assertRaises(ValueError):
+            ns.EvalCase("p", (), "a")
+        with self.assertRaises(ValueError):
+            ns.EvalCase("p", ("a",), "b")
+        with self.assertRaises(ValueError):
+            ns.compare_before_after(lambda p, m: m[0], lambda p, m: m[0], [])
+
+    # {
+    #   "責務": {"test_before_after_report": "学習前後の一致率と差が手計算と一致することを確かめる"},
+    #   "処理": [
+    #     "学習前は先頭の合法手を選ぶ（2 件中 1 件一致の 0.5）",
+    #     "学習後は NeuralSpecialist の選択器で 2 件とも一致する（1.0）",
+    #     "差は 0.5、件数は 2 になることを確かめる",
+    #     "None を返す選択器は不一致として数えることを確かめる"
+    #   ]
+    # }
+    def test_before_after_report(self) -> None:
+        cases = [
+            ns.EvalCase("c1", ("a", "b"), "a"),
+            ns.EvalCase("c2", ("x", "y"), "y"),
+        ]
+        before = lambda pos, moves: moves[0]  # noqa: E731
+        model = ns.NeuralSpecialist(
+            lambda pos, moves: {"a": 1.0, "b": 0.0, "x": 0.0, "y": 1.0},
+            ns.NeuralSpecialistConfig(),
+        )
+        report = ns.compare_before_after(before, model.select_move, cases)
+        self.assertEqual(report.case_count, 2)
+        self.assertAlmostEqual(report.before_accuracy, 0.5)
+        self.assertAlmostEqual(report.after_accuracy, 1.0)
+        self.assertAlmostEqual(report.delta, 0.5)
+        none_accuracy = ns.evaluate_accuracy(lambda pos, moves: None, cases)
+        self.assertAlmostEqual(none_accuracy, 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

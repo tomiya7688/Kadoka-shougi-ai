@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """番犬ヌーヌーの NN 専門モデルの接続部品（標準ライブラリのみ、#512 / #202 の分割 5 の続き）。
 
+torch は import しません。runner 経由の学習は learning_core.budget の資源設定（1 コア指定）だけを使います。
+
 軽量モデル（specialist.py の FrequencySpecialist）と同じ I/F（fit / select_move / to_dict）で、
 NN の推論器と学習器を caller が注入して差し替えられるようにします。
 この部品は torch を import せず、GPU の確保や実際の学習も行いません。
@@ -14,9 +16,22 @@ import dataclasses
 import hashlib
 import json
 import math
+import os
+import subprocess
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+# 共通学習基盤の資源の上限（1 コア指定の環境変数の作成に使う）。
+_TOOLS_DIR = Path(__file__).resolve().parents[1]
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+from learning_core.budget import ResourceBudget, apply_budget  # noqa: E402
+
+# runner に渡すスレッド数（1 コア指定）と、メモリ上限の仮の値（#512）。
+RUNNER_THREADS = 1
+RUNNER_MEMORY_MB = 2048  # 仮の値: #512（#428 の実測後に定義）
 
 # 学習・推論の実行先。GPU を既定とし、CPU は GPU が無い時の明示的なフォールバックに限る。
 DEVICE_CUDA = "cuda"
@@ -258,3 +273,195 @@ class NeuralSpecialist:
         if self._record is None:
             return None
         return dataclasses.asdict(self._record)
+
+
+# 1 コア指定の runner に渡す環境変数を作り、学習の作業ディレクトリを用意する。
+# {
+#   "責務": {"runner_environ": "1 コア指定の環境変数を作り、学習の作業ディレクトリを用意する"},
+#   "処理": [
+#     "元の環境変数の複製を作る",
+#     "共通学習基盤の apply_budget で BLAS・OpenMP 系のスレッド数を RUNNER_THREADS に揃える",
+#     "作業ディレクトリを作る（apply_budget が行う）"
+#   ],
+#   "引数": {"work_dir": "学習の作業ディレクトリ", "base_environ": "元にする環境変数の辞書。None なら os.environ"},
+#   "戻り値": {"environ": "runner へ渡す環境変数の辞書"},
+#   "副作用": ["作業ディレクトリを作る"],
+#   "補足": ["RLIMIT_AS は掛けない（GPU の利用時に影響するため）。メモリ上限は環境変数で渡すだけ"]
+# }
+def runner_environ(
+    work_dir: Path, base_environ: Mapping[str, str] | None = None
+) -> dict:
+    environ = dict(os.environ if base_environ is None else base_environ)
+    budget = ResourceBudget(
+        threads=RUNNER_THREADS,
+        memory_limit_mb=RUNNER_MEMORY_MB,
+        work_dir=work_dir,
+    )
+    apply_budget(budget, environ=environ, enforce_memory=False)
+    return environ
+
+
+# 学習を外部の runner コマンドに任せる学習器を作る（1 コア指定・同期実行・同時実行 1）。
+# {
+#   "責務": {"make_runner_trainer": "学習データと設定を作業ディレクトリに書き、runner を 1 件ずつ同期実行する学習器を作る"},
+#   "処理": [
+#     "command が空なら失敗する",
+#     "学習データを samples.jsonl（1 行 1 件）に書く",
+#     "学習設定を config.json に書く",
+#     "command に --samples --config --artifact --device を付けて、1 コア指定の環境変数で実行して待つ",
+#     "終了コードが 0 以外なら失敗する"
+#   ],
+#   "引数": {"command": "runner の起動コマンド（先頭は実行ファイル）", "work_dir": "作業ディレクトリ"},
+#   "戻り値": {"trainer": "NeuralSpecialist.fit に渡す学習器"},
+#   "副作用": ["作業ディレクトリに入力ファイルを書く", "外部プロセスを 1 つ起動して終わるまで待つ"],
+#   "エラー": {"ValueError": "command が空の時", "RuntimeError": "runner が 0 以外で終了した時", "OSError": "作業ディレクトリに書けない時"},
+#   "補足": [
+#     "接続の仮定（#512）: runner は上の 4 つの引数を受け取り、--artifact に成果物を書いて終了コード 0 で終わる",
+#     "runner の本体（GPU 学習）は main に無いため、この関数は受け口にとどめる（実行は caller が行う）"
+#   ]
+# }
+def make_runner_trainer(
+    command: Sequence[str], work_dir: Path
+) -> Callable[[Sequence[NnSample], NeuralSpecialistConfig, Path, str], None]:
+    if not command:
+        raise ValueError("runner のコマンドが空です")
+
+    # {
+    #   "責務": {"trainer": "学習データ・設定・成果物の場所・実行先を runner へ渡して実行する"},
+    #   "引数": {"samples": "学習データの列", "config": "学習設定", "artifact_path": "成果物の書き出し先", "device": "実行先"},
+    #   "副作用": ["作業ディレクトリに入力を書く", "runner を起動して待つ"],
+    #   "エラー": {"RuntimeError": "runner が 0 以外で終了した時"}
+    # }
+    def trainer(
+        samples: Sequence[NnSample],
+        config: NeuralSpecialistConfig,
+        artifact_path: Path,
+        device: str,
+    ) -> None:
+        work_dir.mkdir(parents=True, exist_ok=True)
+        samples_path = work_dir / "samples.jsonl"
+        config_path = work_dir / "config.json"
+        with samples_path.open("w", encoding="utf-8") as handle:
+            for sample in samples:
+                row = {
+                    "position_id": sample.position_id,
+                    "move": sample.move,
+                    "weight": sample.weight,
+                }
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        config_text = json.dumps(
+            dataclasses.asdict(config), ensure_ascii=False, sort_keys=True
+        )
+        config_path.write_text(config_text, encoding="utf-8")
+        argv = [
+            *command,
+            "--samples",
+            str(samples_path),
+            "--config",
+            str(config_path),
+            "--artifact",
+            str(artifact_path),
+            "--device",
+            device,
+        ]
+        completed = subprocess.run(
+            argv, env=runner_environ(work_dir), cwd=work_dir, check=False
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(
+                f"runner が終了コード {completed.returncode} で終わりました"
+            )
+
+    return trainer
+
+
+# 学習前後の評価に使う局面 1 件。局面・合法手・正解の着手を保持する。
+# {
+#   "責務": {"EvalCase": "学習前後の比較に使う評価局面 1 件を保持する"},
+#   "フィールド": {
+#     "position_id": "局面の識別子",
+#     "legal_moves": "合法手の列（1 手以上）",
+#     "expected": "正解の着手（合法手に含まれる）"
+#   },
+#   "エラー": {"ValueError": "合法手が空、または正解が合法手に無い時"}
+# }
+@dataclass(frozen=True)
+class EvalCase:
+    position_id: str
+    legal_moves: tuple[str, ...]
+    expected: str
+
+    # {
+    #   "責務": {"__post_init__": "合法手が空でなく、正解を含むか検査する"},
+    #   "エラー": {"ValueError": "検査に違反した時"}
+    # }
+    def __post_init__(self) -> None:
+        if not self.legal_moves:
+            raise ValueError("合法手が空です")
+        if self.expected not in self.legal_moves:
+            raise ValueError("正解の着手が合法手に含まれていません")
+
+
+# 学習前後の一致率の比較結果。件数・前後の一致率・差（後 - 前）を保持する。
+# {
+#   "責務": {"BeforeAfterReport": "学習前後の一致率と差を保持する"},
+#   "フィールド": {
+#     "case_count": "評価局面の件数",
+#     "before_accuracy": "学習前の一致率（0 から 1）",
+#     "after_accuracy": "学習後の一致率（0 から 1）",
+#     "delta": "学習後から学習前を引いた差"
+#   }
+# }
+@dataclass(frozen=True)
+class BeforeAfterReport:
+    case_count: int
+    before_accuracy: float
+    after_accuracy: float
+    delta: float
+
+
+# 着手の選択器が正解と一致した割合を求める。選ばなかった（None）場合は不一致とする。
+# {
+#   "責務": {"evaluate_accuracy": "選択器の一致率を求める"},
+#   "処理": ["各評価局面で選択器を呼び、正解と一致した件数を数える", "件数で割る"],
+#   "引数": {"chooser": "局面と合法手から着手を返す関数（None は不一致）", "cases": "評価局面の列（1 件以上）"},
+#   "戻り値": {"accuracy": "一致率（0 から 1）"},
+#   "副作用": ["なし"],
+#   "エラー": {"ValueError": "評価局面が空の時"}
+# }
+def evaluate_accuracy(
+    chooser: Callable[[str, Sequence[str]], str | None],
+    cases: Sequence[EvalCase],
+) -> float:
+    if not cases:
+        raise ValueError("評価局面が空です")
+    hits = sum(
+        1
+        for case in cases
+        if chooser(case.position_id, case.legal_moves) == case.expected
+    )
+    return hits / len(cases)
+
+
+# 学習前後の選択器を同じ評価局面で比べ、一致率の差を求める。
+# {
+#   "責務": {"compare_before_after": "学習前と学習後の選択器の一致率を同じ局面で比べる"},
+#   "処理": ["学習前と学習後の一致率を evaluate_accuracy で求める", "差（後 - 前）を求める"],
+#   "引数": {"before": "学習前の選択器", "after": "学習後の選択器（NeuralSpecialist.select_move など）", "cases": "評価局面の列"},
+#   "戻り値": {"report": "比較結果"},
+#   "副作用": ["なし"],
+#   "エラー": {"ValueError": "評価局面が空の時"}
+# }
+def compare_before_after(
+    before: Callable[[str, Sequence[str]], str | None],
+    after: Callable[[str, Sequence[str]], str | None],
+    cases: Sequence[EvalCase],
+) -> BeforeAfterReport:
+    before_accuracy = evaluate_accuracy(before, cases)
+    after_accuracy = evaluate_accuracy(after, cases)
+    return BeforeAfterReport(
+        case_count=len(cases),
+        before_accuracy=before_accuracy,
+        after_accuracy=after_accuracy,
+        delta=after_accuracy - before_accuracy,
+    )
