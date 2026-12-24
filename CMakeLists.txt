@@ -769,6 +769,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_territory_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
 
+  # 着手順序の学習器（tools/move_ordering）の検査（#254）
+  add_test(NAME move_ordering_learning_test
+           COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/move_ordering/move_ordering_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)

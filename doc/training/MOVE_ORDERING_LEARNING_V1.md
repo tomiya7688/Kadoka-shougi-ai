@@ -64,6 +64,10 @@ python3 tools/move_ordering/move_ordering.py --trace <trace.jsonl> --target cuto
 - 出力の JSON には、学習器（`model`）、history 表、学習用と評価用のノード数、評価結果を入れます。
 - 終了コードは、成功が 0、入力の不備が 2 です。
 
+## 試験
+
+- `tests/move_ordering/move_ordering_test.py` を CTest の `move_ordering_learning_test` として登録しています（CMake の `add_test`、`python3 -I` で実行）。
+
 ## 未実装（依存）
 
 - 探索エンジンへの組込み: 探索の着手順序に学習器を差し込む処理は、探索側の契約を決めてから行います（依存: ALPHA_BETA_SEARCH_V1 の順序の差し替え口）。
