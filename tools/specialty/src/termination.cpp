@@ -292,4 +292,32 @@ GameLengthSummary summarize_game_lengths(const std::vector<std::uint32_t>& lengt
     return summary;
 }
 
+/* {
+  "責務": "make_remaining_plies_records: 終局した対局から、各局面の実際の残り手数の記録を作る（#405 の remaining plies telemetry）",
+  "処理": [
+    "1: 終了理由がルール上の終了でなければ例外にする（探索打切りでは実際の終局ではない）",
+    "2: ply_index を 0 から total_plies まで並べ、残り手数を total_plies - ply_index にする",
+    "3: 記録の一覧（total_plies + 1 件）を返す"
+  ],
+  "引数": ["total_plies: 対局の総手数", "reason: 対局の終了理由（ルール上の終了であること）"],
+  "戻り値": "各局面の残り手数の記録",
+  "副作用": "なし",
+  "エラー": "終了理由がルール上の終了でなければ std::invalid_argument"
+} */
+std::vector<RemainingPliesRecord> make_remaining_plies_records(std::uint32_t total_plies, TerminalReason reason) {
+    if (!is_rule_terminal(reason))
+        throw std::invalid_argument("remaining plies telemetry requires a rule terminal reason");
+
+    std::vector<RemainingPliesRecord> records;
+    records.reserve(static_cast<std::size_t>(total_plies) + 1);
+    for (std::uint32_t ply = 0; ply <= total_plies; ++ply) {
+        RemainingPliesRecord record;
+        record.ply_index = ply;
+        record.remaining_plies = total_plies - ply;
+        record.terminal_reason = reason;
+        records.push_back(record);
+    }
+    return records;
+}
+
 } /* namespace kadoka::specialty */

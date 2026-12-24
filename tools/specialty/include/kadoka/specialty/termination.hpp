@@ -298,4 +298,35 @@ struct GameLengthSummary {
 } */
 [[nodiscard]] GameLengthSummary summarize_game_lengths(const std::vector<std::uint32_t>& lengths);
 
+/* {
+  "責務": "RemainingPliesRecord: 対局の各局面について、実際の終局までの残り手数を表す（remaining plies telemetry）",
+  "フィールド": {
+    "ply_index": "対局開始からの手数（0 が開始局面、total_plies が終局局面）",
+    "remaining_plies": "実際の終局までの残り手数（total_plies - ply_index）",
+    "terminal_reason": "対局の終了理由（ルール上の終了）"
+  },
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+struct RemainingPliesRecord {
+    std::uint32_t ply_index{0};
+    std::uint32_t remaining_plies{0};
+    TerminalReason terminal_reason{TerminalReason::Ongoing};
+};
+
+/* {
+  "責務": "make_remaining_plies_records: 終局した対局から、各局面の実際の残り手数の記録を作る（#405 の remaining plies telemetry）",
+  "処理": [
+    "1: 終了理由がルール上の終了でなければ例外にする（探索打切りでは実際の終局ではない）",
+    "2: ply_index を 0 から total_plies まで並べ、残り手数を total_plies - ply_index にする",
+    "3: 記録の一覧（total_plies + 1 件）を返す"
+  ],
+  "引数": ["total_plies: 対局の総手数", "reason: 対局の終了理由（ルール上の終了であること）"],
+  "戻り値": "各局面の残り手数の記録",
+  "副作用": "なし",
+  "エラー": "終了理由がルール上の終了でなければ std::invalid_argument"
+} */
+[[nodiscard]] std::vector<RemainingPliesRecord> make_remaining_plies_records(std::uint32_t total_plies,
+                                                                             TerminalReason reason);
+
 } /* namespace kadoka::specialty */

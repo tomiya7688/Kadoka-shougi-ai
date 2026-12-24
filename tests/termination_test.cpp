@@ -17,11 +17,13 @@ using kadoka::shogi::RepetitionStatus;
 using kadoka::shogi::TerminalPositionStatus;
 using kadoka::specialty::classify_terminal_reason;
 using kadoka::specialty::GameLengthSummary;
+using kadoka::specialty::make_remaining_plies_records;
 using kadoka::specialty::is_rule_terminal;
 using kadoka::specialty::preset_weights;
 using kadoka::specialty::SearchTerminationEvidence;
 using kadoka::specialty::select_termination_candidate;
 using kadoka::specialty::summarize_game_lengths;
+using kadoka::specialty::RemainingPliesRecord;
 using kadoka::specialty::TerminalReason;
 using kadoka::specialty::TerminationAnalysis;
 using kadoka::specialty::TerminationAnalyzer;
@@ -246,6 +248,35 @@ void test_game_length_summary() {
     expect_throws([] { static_cast<void>(summarize_game_lengths({})); }, "empty game lengths must be rejected");
 }
 
+/* {
+  "責務": "test_remaining_plies_telemetry: 実際の残り手数の記録が手数と終了理由から正しく作られ、探索打切りを拒否することを検証する",
+  "処理": [
+    "1: 総手数 3 の終局で 4 件の記録（0..3）が作られ、残り手数が 3,2,1,0 になることを確かめる",
+    "2: 終了理由が各ルール上の終了（Checkmate・NoLegalMoves・Repetition）で記録が作られることを確かめる",
+    "3: 探索打切り（SearchCutoff）と Ongoing を拒否することを確かめる"
+  ],
+  "引数": [],
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と異なれば std::runtime_error"
+} */
+void test_remaining_plies_telemetry() {
+    const std::vector<RemainingPliesRecord> records = make_remaining_plies_records(3, TerminalReason::Checkmate);
+    require(records.size() == 4, "a game of 3 plies must give 4 records (ply 0..3)");
+    require(records[0].remaining_plies == 3 && records[1].remaining_plies == 2, "remaining plies must count down");
+    require(records[2].remaining_plies == 1 && records[3].remaining_plies == 0, "last record must have 0 remaining");
+    require(records[3].ply_index == 3 && records[3].terminal_reason == TerminalReason::Checkmate,
+            "last record must keep the terminal reason");
+    require(make_remaining_plies_records(0, TerminalReason::NoLegalMoves).size() == 1,
+            "a game of 0 plies must give one record");
+    require(make_remaining_plies_records(2, TerminalReason::Repetition).size() == 3,
+            "repetition is a rule terminal reason");
+    expect_throws([] { static_cast<void>(make_remaining_plies_records(3, TerminalReason::SearchCutoff)); },
+                  "search cutoff must not be recorded as an actual terminal");
+    expect_throws([] { static_cast<void>(make_remaining_plies_records(3, TerminalReason::Ongoing)); },
+                  "an ongoing game must not be recorded as finished");
+}
+
 } /* namespace */
 
 int main() {
@@ -257,6 +288,7 @@ int main() {
         test_sane_outcome_floor();
         test_pure_and_end_it_selection();
         test_game_length_summary();
+        test_remaining_plies_telemetry();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

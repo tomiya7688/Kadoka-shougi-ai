@@ -680,7 +680,7 @@ target_include_directories(kadoka_shogi_termination PUBLIC ${CMAKE_CURRENT_SOURC
 target_link_libraries(kadoka_shogi_termination PUBLIC kadoka_shogi_core)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_termination_test: 終了理由の分類・プリセットの重み・Endability と終局圧力の式・不正入力の拒否・SANE の Outcome Floor・PURE と END_IT の選択・手数の平均と中央値を検証する], 依存: [kadoka_shogi_termination] }
+  # { 責務: [kadoka_termination_test: 終了理由の分類・プリセットの重み・Endability と終局圧力の式・不正入力の拒否・SANE の Outcome Floor・PURE と END_IT の選択・手数の平均と中央値・実際の残り手数の記録を検証する], 依存: [kadoka_shogi_termination] }
   add_executable(kadoka_termination_test tests/termination_test.cpp)
   target_link_libraries(kadoka_termination_test PRIVATE kadoka_shogi_termination)
   add_test(NAME kadoka_termination_test COMMAND kadoka_termination_test)
