@@ -159,7 +159,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
-| 7   | Full Engine / fallback 統合                     | 着手選択の純粋部分は `move_choice.py`（`choose_move`・`MoveStats`、#514）。USI 入口は `usi_entry.py`（`BankenUsiSession`）と合法手の C++ core（`kadoka_banken_nunu_legal`）で作る（#514）。fallback 統合（`engine.py` の `BankenNunuEngine`）は未統合の別ブランチにあり、origin/main には無い（#514 の残件）。 |
+| 7   | Full Engine / fallback 統合                     | 着手選択は `move_choice.py`（`choose_move`・`MoveStats`）、対局の接続点は `full_chooser.py`（`FullEngineChooser`、局面の判定を受けて手を選び、選べない時は None）。USI 入口は `usi_entry.py`（`BankenUsiSession`）と C++ core（`kadoka_banken_nunu_legal`）で作る。縄張りの判定の供給元は未実装（#508、#202）。（#514） |
 | 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                            |
 | 9   | 専用 benchmark / Champion gate                  | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate）                                                                                                                                                                                 |
 
@@ -184,8 +184,12 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 規則: ROUTE は定跡候補、次に専門モデル、次に fallback の順です。IN / NEAR は専門モデル、合法手が無ければ fallback です。MEDIUM（比較あり）は両方の候補を `comparison` に記録し、`medium_prefers` の側を選びます。OUT は fallback で、fallback が無ければ失敗にします（既定の手で代用しません）。
 - 既定: `medium_prefers` は専門モデル（`DEFAULT_MEDIUM_PREFERS`）です。実測で決める値のため #514 と書きます。
 - 使用率: `MoveStats` が fallback の使用件数と使用率（小数 6 桁）を数えます。
-- 未実装（依存）: USI 対局へ出す入口（合法手の列挙を C++ core から得る経路、#217）。対局で MEDIUM の既定を実測する作業（#514）。
-- 別ブランチの `engine.py`（`BankenNunuEngine`、`anchor_selfplay` に依存）は、origin/main に無いため本節の実装とは別です。統合は後続で行います。
+- 対局の接続点: `tools/banken_nunu/full_chooser.py` の `FullEngineChooser` は、`decision_of`（局面 → 縄張りの判定）を受け、`choose_move` で手を選び、`MoveStats` に記録します。選べない時（OUT で fallback が無い、合法手が無い）は None を返し、USI 入口が投了します。想定外の例外は握りつぶしません。
+- 未実装（依存）:
+  - `decision_of` の供給元（anchor からの距離と学習データの visit 回数から `Observation` を作る経路）は未実装です（#508、#202）。
+  - 専門モデルの実体（分割 5 の `SpecialistModel` を `MoveSource` にする接続）と、fallback の具体の実装は未接続です。既定は無しで、無い時は OUT・比較のない局面で投了します（#202）。
+  - 対局で MEDIUM の既定を実測する作業（#514）。
+- 別ブランチ `claude/ai-issue-202-b3-1797923749` の `engine.py`（`BankenNunuEngine`、`choose_move` の別実装、`anchor_selfplay` に依存）は、本節の `choose_move` と二重になるため取り込んでいません。どちらを正とするかは #202 で決めます（#514）。
 
 ## 未確定の点
 

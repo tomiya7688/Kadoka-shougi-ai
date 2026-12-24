@@ -776,6 +776,9 @@ if(BUILD_TESTING)
   # 番犬ヌーヌーの着手選択（Full Engine の純粋部分、分割 7、#514）の検査
   add_test(NAME banken_nunu_move_choice_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/move_choice_test.py)
+  # 番犬ヌーヌーの USI 対局の着手選択（Full Engine と fallback の接続点、#514）の検査
+  add_test(NAME banken_nunu_full_chooser_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/full_chooser_test.py)
   # 番犬ヌーヌーの USI 入口と合法手の出所の検査（#514）
   add_test(NAME banken_nunu_usi_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_usi_test.py
