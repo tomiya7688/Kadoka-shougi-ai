@@ -6,6 +6,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <span>
 #include <stdexcept>
@@ -315,6 +317,84 @@ void test_cache_snapshot() {
 
 /*
 {
+  "責務": { "test_cache_snapshot_file": "snapshot の原子的なファイル保存と読込を確かめる（往復・一時ファイルの不残存・置換・失敗時の既存内容の維持）" },
+  "処理": [
+    "作業用ファイルを現在のディレクトリに作り、終わりに消す",
+    "保存して読み込み、文字列が一致することを確かめる",
+    "上書き後に新しい内容へ置き換わることと、一時ファイルが残らないことを確かめる",
+    "存在しない場所への保存・存在しないファイルの読込は runtime_error、版の古い内容は invalid_argument で拒否され、既存の内容が残ることを確かめる"
+  ]
+}
+*/
+void test_cache_snapshot_file() {
+    const Position start = Position::startpos();
+    const std::vector<Move> moves = generate_legal_moves(start);
+    const Position a = start.after_move(moves[0]);
+    const Position b = start.after_move(moves[1]);
+    const std::filesystem::path path = std::filesystem::current_path() / "underground_snapshot_file_test.snap";
+    const std::filesystem::path temp = std::filesystem::path(path).concat(".tmp");
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    std::filesystem::remove(temp, ignored);
+
+    SearchCache source(1ULL << 20);
+    source.begin_generation();
+    source.store(11, a, 10);
+    source.store(22, b, -20);
+    source.save_snapshot_file(path);
+    check(std::filesystem::exists(path), "snapshot file: file is written");
+    check(!std::filesystem::exists(temp), "snapshot file: temp file is not left");
+
+    SearchCache restored(1ULL << 20);
+    restored.load_snapshot_file(path);
+    check(restored.to_snapshot() == source.to_snapshot(), "snapshot file: roundtrip text is identical");
+    check(restored.find(22, b) == std::optional<std::int32_t>(-20), "snapshot file: restored value is found");
+
+    SearchCache overwritten(1ULL << 20);
+    overwritten.store(7, start, 1);
+    overwritten.save_snapshot_file(path);
+    SearchCache reloaded(1ULL << 20);
+    reloaded.load_snapshot_file(path);
+    check(reloaded.size() == 1 && reloaded.find(7, start).has_value(), "snapshot file: overwrite replaces the content");
+    check(!std::filesystem::exists(temp), "snapshot file: temp file is not left after overwrite");
+
+    bool missing_directory_rejected = false;
+    try {
+        source.save_snapshot_file(std::filesystem::current_path() / "no_such_dir_416" / "x.snap");
+    } catch (const std::runtime_error&) {
+        missing_directory_rejected = true;
+    }
+    check(missing_directory_rejected, "snapshot file: save into a missing directory is rejected");
+
+    bool missing_file_rejected = false;
+    try {
+        SearchCache none(1ULL << 20);
+        none.load_snapshot_file(std::filesystem::current_path() / "no_such_file_416.snap");
+    } catch (const std::runtime_error&) {
+        missing_file_rejected = true;
+    }
+    check(missing_file_rejected, "snapshot file: load of a missing file is rejected");
+
+    {
+        std::ofstream stale(path, std::ios::binary | std::ios::trunc);
+        stale << "underground_search_cache_snapshot v1\nruleset " << (kRulesetVersion + 1) << "\ngeneration 0\n";
+    }
+    bool stale_rejected = false;
+    try {
+        reloaded.load_snapshot_file(path);
+    } catch (const std::invalid_argument&) {
+        stale_rejected = true;
+    }
+    check(stale_rejected, "snapshot file: stale ruleset file is rejected");
+    check(reloaded.size() == 1 && reloaded.find(7, start).has_value(),
+          "snapshot file: rejected load keeps the old content");
+
+    std::filesystem::remove(path, ignored);
+    std::filesystem::remove(temp, ignored);
+}
+
+/*
+{
   "責務": { "test_engine": "Engine 派生の名前・履歴つき探索・中断・不正な履歴の拒否を確かめる" }
 }
 */
@@ -371,6 +451,7 @@ int main() {
     test_hash_collision();
     test_cache_eviction();
     test_cache_snapshot();
+    test_cache_snapshot_file();
     test_engine();
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";

@@ -10,12 +10,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -794,6 +797,75 @@ void SearchCache::load_snapshot(std::string_view text) {
     bytes_ = loaded_bytes;
     generation_ = generation;
     evict_to_budget();
+}
+
+/*
+{
+  "責務": { "save_snapshot_file": "snapshot を一時ファイルへ書き、成功した時だけ正式な名前へ置き換える（原子的な保存）" },
+  "処理": [
+    "to_snapshot の文字列を path に .tmp を付けた一時ファイルへ書く",
+    "書き込みと閉じるに成功したら、一時ファイルを path へ改名して置き換える",
+    "途中で失敗したら一時ファイルを消し、既存の path には触れない"
+  ],
+  "引数": { "path": "保存先のファイル" },
+  "副作用": { "path": "成功時は snapshot の内容に置き換わる。一時ファイルは成功・失敗のどちらでも残らない" },
+  "エラー": { "std::runtime_error": "一時ファイルの作成・書き込み・改名のいずれかに失敗した" }
+}
+*/
+void SearchCache::save_snapshot_file(const std::filesystem::path& path) const {
+    const std::string text = to_snapshot();
+    std::filesystem::path temp = path;
+    temp += ".tmp";
+    std::error_code ignored;
+
+    bool written = false;
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (out) {
+            out << text;
+            out.close();
+            written = !out.fail();
+        }
+    }
+    if (!written) {
+        std::filesystem::remove(temp, ignored);
+        throw std::runtime_error("snapshot temp file cannot be written");
+    }
+
+    std::error_code error;
+    std::filesystem::rename(temp, path, error);
+    if (error) {
+        std::filesystem::remove(temp, ignored);
+        throw std::runtime_error("snapshot file cannot be replaced");
+    }
+}
+
+/*
+{
+  "責務": { "load_snapshot_file": "save_snapshot_file が書いたファイルを読み、load_snapshot で内容を置き換える" },
+  "処理": [
+    "path のファイル全体を読む",
+    "読んだ文字列を load_snapshot へ渡す（版の拒否・行の検査は load_snapshot と同じ）"
+  ],
+  "引数": { "path": "読み込むファイル" },
+  "副作用": { "records_": "load_snapshot と同じく、成功時は読み込んだ記録で置き換える" },
+  "エラー": {
+    "std::runtime_error": "ファイルを開けない、または読み込みに失敗した",
+    "std::invalid_argument": "内容が load_snapshot の検査で不正。失敗時は内容を変えない"
+  }
+}
+*/
+void SearchCache::load_snapshot_file(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("snapshot file cannot be opened");
+    }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    if (in.bad()) {
+        throw std::runtime_error("snapshot file cannot be read");
+    }
+    load_snapshot(buffer.str());
 }
 
 /*
