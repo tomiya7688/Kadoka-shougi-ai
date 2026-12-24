@@ -100,8 +100,9 @@ enum class StopReason { Converged, PassLimit, Cancelled };
     "action_scores": "行動IDごとのスコア（センチポーン相当。大きいほど良い）。取消時は空",
     "value_cp": "手番側から見た現在局面の静的評価（センチポーン相当）",
     "passes_run": "実際に回した段数",
-    "converged": "評価値が前段と一致して収束したら true",
+    "converged": "評価値と最善行動の両方が前段と一致して収束したら true（#414 の StaticConvergence の v0 版。潜在表現の差分は未実装）",
     "pass_values": "段ごとの評価値の記録",
+    "pass_top_actions": "段ごとの最善行動（合法手の添字）の記録。合法手が無い段は nullopt",
     "stop_reason": "段を止めた理由（StopReason）",
     "version": "推論器の版の名前（kPresentReasonerVersion）"
   }
@@ -114,6 +115,7 @@ struct PresentDecision {
     unsigned passes_run = 0;
     bool converged = false;
     std::vector<int> pass_values{};
+    std::vector<std::optional<std::size_t>> pass_top_actions{};
     StopReason stop_reason = StopReason::PassLimit;
     const char* version = kPresentReasonerVersion;
 };

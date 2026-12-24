@@ -181,6 +181,10 @@ void test_pass_limits() {
     const PresentDecision four = PresentStaticReasoner(PresentReasonerConfig{4}).decide(input);
     require(four.passes_run == 2 && four.converged, "static passes should converge at the second pass");
     require(four.pass_values.size() == 2, "pass values should be recorded for each run pass");
+    // 収束は評価値と最善行動の両方で判定し、段ごとの最善行動を記録する（#414 の StaticConvergence の v0 版）。
+    require(four.pass_top_actions.size() == 2, "top actions should be recorded for each run pass");
+    require(four.pass_top_actions[0] == four.action_index && four.pass_top_actions[1] == four.action_index,
+            "the recorded top action of each pass should match the chosen action");
 }
 
 /*

@@ -144,6 +144,28 @@ bool same_move(const Move& lhs, const Move& rhs) {
     return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
 }
 
+/*
+{
+  "責務": { "best_action_index": "行動ごとのスコアから最善の行動の添字を選ぶ" },
+  "処理": [
+    "先頭から順に見て、より大きいスコアが現れた時だけ添字を更新する（同点は先頭）",
+    "スコアが無ければ nullopt を返す"
+  ],
+  "引数": { "scores": "行動IDごとのスコア" },
+  "戻り値": { "index": "最善の行動の添字。無ければ nullopt" },
+  "副作用": { "なし": "状態を持たない" }
+}
+*/
+std::optional<std::size_t> best_action_index(const std::vector<double>& scores) {
+    std::optional<std::size_t> best;
+    for (std::size_t i = 0; i < scores.size(); ++i) {
+        if (!best.has_value() || scores[i] > scores[*best]) {
+            best = i;
+        }
+    }
+    return best;
+}
+
 } // namespace
 
 /*
@@ -327,8 +349,8 @@ PresentStaticReasoner::PresentStaticReasoner(PresentReasonerConfig config) : con
   "処理": [
     "入力を検査する",
     "段ごとに取消の旗を見る。真なら行動を返さずに止める",
-    "段数だけ静的評価を回す。前段と一致した段で収束とし、そこで止める",
-    "各合法手の静的スコアを求め、最大のものを選ぶ（同点は先頭の行動）"
+    "段数だけ静的評価と合法手の静的スコアを回す。評価値と最善行動が前段と一致した段で収束とし、そこで止める（#414 の StaticConvergence の v0 版）",
+    "最後に段で得た合法手のスコアから最大のものを選ぶ（同点は先頭の行動）"
   ],
   "引数": {
     "input": "現在局面と合法手の入力",
@@ -349,33 +371,34 @@ PresentDecision PresentStaticReasoner::decide(const PresentOnlyInput& input, con
 
     PresentDecision decision;
     decision.pass_values.reserve(config_.passes);
+    decision.pass_top_actions.reserve(config_.passes);
     decision.stop_reason = StopReason::PassLimit;
+    std::vector<double> scores;
     for (unsigned pass = 1; pass <= config_.passes; ++pass) {
         if (cancel != nullptr && cancel->load()) {
             decision.stop_reason = StopReason::Cancelled;
             return decision;
         }
         const int value = static_material_value_cp(input.position);
+        scores.clear();
+        scores.reserve(input.legal_actions.size());
+        for (const Move& action : input.legal_actions) {
+            scores.push_back(action_score_cp(input.position, action));
+        }
+        const std::optional<std::size_t> top = best_action_index(scores);
         decision.pass_values.push_back(value);
+        decision.pass_top_actions.push_back(top);
         decision.value_cp = value;
         decision.passes_run = pass;
-        if (pass >= 2 && decision.pass_values[pass - 2] == value) {
+        if (pass >= 2 && decision.pass_values[pass - 2] == value && decision.pass_top_actions[pass - 2] == top) {
             decision.converged = true;
             decision.stop_reason = StopReason::Converged;
             break;
         }
     }
 
-    decision.action_scores.reserve(input.legal_actions.size());
-    for (const Move& action : input.legal_actions) {
-        decision.action_scores.push_back(action_score_cp(input.position, action));
-    }
-    for (std::size_t i = 0; i < decision.action_scores.size(); ++i) {
-        if (!decision.action_index.has_value() ||
-            decision.action_scores[i] > decision.action_scores[*decision.action_index]) {
-            decision.action_index = i;
-        }
-    }
+    decision.action_scores = std::move(scores);
+    decision.action_index = best_action_index(decision.action_scores);
     return decision;
 }
 
