@@ -73,11 +73,11 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 ## 未実装と暫定値
 
 - 湯のみコウモリ本体が未実装のため、履歴あり/なしの ablation と実機比較は未達です（#57、#58）。比較口の `run_comparison` と、同じ条件で動く `Engine` I/F までを用意しています（#504）。
-- AI Package のサンドボックス経由の実行（manifest・外部プロセス）への対応は未達です。`Engine` I/F と、1 コア指定の学習 runner 受け口（`run_training_via_runner`）までを行いました（#504）。
+- AI Package のサンドボックス経由の実行（manifest・外部プロセス）への対応は未達です。コンの manifest 形式と、サンドボックスで外部プロセスとして動かす仕様が設計書にないため、仕様不足として飛ばしました（#504）。`Engine` I/F は runtime の `NativeEngineBackend`（`AIBackend` への既存の変換口）で Player 側の `AIBackend` として呼べることまでを確かめ、1 コア指定の学習 runner 受け口（`run_training_via_runner`）を行いました（#504）。
 - 棋力の世代推移・汎化性能の長時間評価は未実施です（#504）。
 - 外部棋譜を取り込む入口（`ExperienceSource::External` で `PositionExperience` を作る変換）は、型だけを用意し、棋譜の読み込みは未実装です（#504）。
 - 割引率・探索率・重み・確信度の半飽和回数・打ち切り手数などの既定値は暫定 preset です（#504）。
 
 ## 確認
 
-`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）を確認します。
+`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）、`NativeEngineBackend` 経由で合法手を返すこと（Player 側の AIBackend 呼び出し）を確認します。

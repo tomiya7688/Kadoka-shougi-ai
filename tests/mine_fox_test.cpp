@@ -5,6 +5,7 @@
 #include "kadoka/mine_fox/learner.hpp"
 #include "kadoka/mine_fox/training_runner.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/runtime/ai_backend.hpp"
 #include "kadoka/usi.hpp"
 
 #include <cmath>
@@ -341,6 +342,31 @@ void test_training_runner() {
     check(restored.records().size() == store->records().size(), "runner checkpoint restores records");
 }
 
+/*
+{
+  "責務": { "test_player_api_backend": "コンを NativeEngineBackend 経由の AIBackend として呼び、合法手を返すことを確かめる" },
+  "処理": [
+    "コンを既存の NativeEngineBackend で包み、名前と種別を確かめる",
+    "開始局面で decide を呼び、返った手が Core の合法手に含まれることを確かめる"
+  ],
+  "エラー": { "std::runtime_error": "検証が失敗した" }
+}
+*/
+void test_player_api_backend() {
+    auto store = std::make_shared<ExperienceStore>("backend-v1");
+    FoxEngine engine(store, FoxEngineConfig{});
+    kadoka::shogi::runtime::NativeEngineBackend backend(engine);
+    check(backend.kind() == kadoka::shogi::runtime::AIBackendKind::Native, "backend kind is native");
+    check(backend.name() == std::string(kFoxRegistryId), "backend name is the registry id");
+    const Position position = Position::startpos();
+    const SearchResult result = backend.decide(position, SearchLimits{});
+    bool legal = false;
+    for (const Move& move : generate_legal_moves(position)) {
+        legal = legal || move_to_usi(move) == move_to_usi(result.best_move);
+    }
+    check(legal, "backend returns a legal move");
+}
+
 } // namespace
 
 /*
@@ -358,6 +384,7 @@ int main() {
         test_self_play_and_checkpoint();
         test_registry_and_comparison();
         test_training_runner();
+        test_player_api_backend();
     } catch (const std::exception& error) {
         std::fputs(error.what(), stderr);
         std::fputc('\n', stderr);
