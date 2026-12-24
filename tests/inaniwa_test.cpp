@@ -432,6 +432,93 @@ void test_repair_and_exploiter() {
     expect_invalid([&] { validate_exploiter_population(dup); }, "重複した識別子は失敗");
 }
 
+/*
+{
+  "責務": {
+    "test_pure_reference_and_add_exploiter": "Pure / Reference の1項ごとの値（既定値 1.0）と、exploiter の追加・検査を検査する"
+  },
+  "処理": [
+    "1: 5つの参照それぞれが対応する1項だけを返すことを、手計算の値と照合する",
+    "2: 重みの 0・負・無効な入力と、使わない項の重みの影響を確認する",
+    "3: exploiter の追加が元の一覧を変えず、重複・空・未知の攻め方を拒否することを確認する"
+  ],
+  "戻り値": [
+    ""
+  ]
+}
+*/
+void test_pure_reference_and_add_exploiter() {
+    PureReferenceInputs inputs{};
+    // 低い陣形の度合いだけ 0.25、他の特徴量は 0.75（適合度は (7 * 0.75 + 0.25) / 8 = 0.6875）
+    inputs.features = InaniwaFeatures{0.75, 0.25, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75};
+    inputs.waiting = WaitingMoves{1, 2, 3};
+    inputs.break_inputs = BreakInputs{3, 1, 2, 1, 0};
+    inputs.commitment = CommitmentFeatures{0.5, 0.25, 0.25, 0.0, 0.0};
+
+    const PureReferenceWeights defaults{};
+    check(near(defaults.inaniwa_historical, 1.0) && near(defaults.forced_commitment, 1.0), "既定の重みは 1.0");
+    check(near(pure_reference_value(PureReference::InaniwaHistoricalV1, inputs, defaults), 0.6875),
+          "InaniwaHistoricalV1 は適合度だけ");
+    check(near(pure_reference_value(PureReference::WaitingMoveEconomyV1, inputs, defaults), 6.0),
+          "WaitingMoveEconomyV1 は待機の余力だけ");
+    check(near(pure_reference_value(PureReference::BreakResponsibilityV1, inputs, defaults), 0.2),
+          "BreakResponsibilityV1 は打開責任だけ");
+    check(near(pure_reference_value(PureReference::LowStructureDefenseV1, inputs, defaults), 0.25),
+          "LowStructureDefenseV1 は低い陣形の度合いだけ");
+    check(near(pure_reference_value(PureReference::ForcedCommitmentV1, inputs, defaults), 1.0),
+          "ForcedCommitmentV1 は譲歩量だけ");
+
+    PureReferenceWeights doubled{};
+    doubled.forced_commitment = 2.0;
+    check(near(pure_reference_value(PureReference::ForcedCommitmentV1, inputs, doubled), 2.0),
+          "重みは対応する1項に掛かる");
+    check(near(pure_reference_value(PureReference::InaniwaHistoricalV1, inputs, doubled), 0.6875),
+          "他の参照の重みは影響しない");
+
+    PureReferenceWeights zero{};
+    zero.waiting_move_economy = 0.0;
+    check(near(pure_reference_value(PureReference::WaitingMoveEconomyV1, inputs, zero), 0.0), "重み 0 は値 0");
+
+    PureReferenceWeights negative{};
+    negative.low_structure_defense = -1.0;
+    expect_invalid(
+        [&] { static_cast<void>(pure_reference_value(PureReference::LowStructureDefenseV1, inputs, negative)); },
+        "負の重みは失敗");
+    check(near(pure_reference_value(PureReference::ForcedCommitmentV1, inputs, negative), 1.0),
+          "使わない参照の負の重みでは失敗しない");
+
+    PureReferenceInputs bad_structure = inputs;
+    bad_structure.features.low_rank_compactness = 1.5;
+    expect_invalid(
+        [&] { static_cast<void>(pure_reference_value(PureReference::LowStructureDefenseV1, bad_structure, defaults)); },
+        "範囲外の低い陣形の度合いは失敗");
+
+    const std::vector<ExploiterSpec> base{
+        ExploiterSpec{"e1", ExploiterAttack::CentralBuildup, Provenance::SourceConfirmed}};
+    const std::vector<ExploiterSpec> grown =
+        add_exploiter(base, ExploiterSpec{"e2", ExploiterAttack::PawnSacrifice, Provenance::AiGenerated});
+    check(grown.size() == 2 && grown[1].id == "e2", "追加した exploiter は末尾に入る");
+    check(base.size() == 1, "追加しても元の一覧は変わらない");
+    expect_invalid(
+        [&] {
+            static_cast<void>(
+                add_exploiter(base, ExploiterSpec{"e1", ExploiterAttack::SlowImprovement, Provenance::AiGenerated}));
+        },
+        "重複した識別子の追加は失敗");
+    expect_invalid(
+        [&] {
+            static_cast<void>(
+                add_exploiter(base, ExploiterSpec{"", ExploiterAttack::SlowImprovement, Provenance::AiGenerated}));
+        },
+        "空の識別子の追加は失敗");
+    expect_invalid(
+        [&] {
+            static_cast<void>(
+                add_exploiter(base, ExploiterSpec{"e3", static_cast<ExploiterAttack>(99), Provenance::AiGenerated}));
+        },
+        "未知の攻め方の追加は失敗");
+}
+
 } // namespace
 
 int main() {
@@ -446,6 +533,7 @@ int main() {
         test_time_control();
         test_provenance();
         test_repair_and_exploiter();
+        test_pure_reference_and_add_exploiter();
     } catch (const std::exception& error) {
         std::cerr << "inaniwa_test failed: " << error.what() << '\n';
         return 1;

@@ -716,4 +716,69 @@ void validate_exploiter_population(const std::span<const ExploiterSpec> populati
     }
 }
 
+/*
+{
+  "責務": { "add_exploiter": "exploiter を population の末尾に加えた新しい一覧を返す。既存の検査（空不可・重複不可）と攻め方の検査を通す" },
+  "処理": [
+    "1: 攻め方が既知の種類かを確認する",
+    "2: population の写しの末尾に spec を加える",
+    "3: 写しを validate_exploiter_population で検査する",
+    "4: 検査に通った一覧を返す。元の population は変えない"
+  ],
+  "引数": {
+    "population": "現在の exploiter の一覧",
+    "spec": "加える exploiter"
+  },
+  "戻り値": { "vector<ExploiterSpec>": "加えた後の一覧" },
+  "エラー": ["未知の攻め方、空の識別子、重複した識別子は invalid_argument（元の一覧は変わらない）"]
+}
+*/
+std::vector<ExploiterSpec> add_exploiter(const std::span<const ExploiterSpec> population, const ExploiterSpec& spec) {
+    static_cast<void>(exploiter_attack_name(spec.attack));
+    std::vector<ExploiterSpec> next(population.begin(), population.end());
+    next.push_back(spec);
+    validate_exploiter_population(next);
+    return next;
+}
+
+/*
+{
+  "責務": { "pure_reference_value": "Pure / Reference の参照実装の1項だけを評価し、重みを掛けて返す。他の項は評価しない（1項だけ有効）" },
+  "処理": [
+    "1: 参照に対応する1項の重みが 0 以上の有限値かを確認する",
+    "2: 対応する1項だけを計算する（適合度・待機の余力・打開責任・低い陣形の度合い・譲歩量のいずれか）",
+    "3: 重みを掛けた値を返す"
+  ],
+  "引数": {
+    "reference": "参照実装の名前",
+    "inputs": "各項の入力（使わない項の入力は無視する）",
+    "weights": "参照ごとの重み（既定値は 1.0。#347）"
+  },
+  "戻り値": { "double": "1項だけの重み付きの評価値" },
+  "エラー": ["未知の参照、負または非有限の重み、無効な入力は invalid_argument"]
+}
+*/
+double pure_reference_value(const PureReference reference, const PureReferenceInputs& inputs,
+                            const PureReferenceWeights& weights) {
+    switch (reference) {
+    case PureReference::InaniwaHistoricalV1:
+        require_nonnegative(weights.inaniwa_historical, "inaniwa_historical");
+        return weights.inaniwa_historical * inaniwa_affinity(inputs.features, inputs.preference);
+    case PureReference::WaitingMoveEconomyV1:
+        require_nonnegative(weights.waiting_move_economy, "waiting_move_economy");
+        return weights.waiting_move_economy * static_cast<double>(waiting_reserve(inputs.waiting));
+    case PureReference::BreakResponsibilityV1:
+        require_nonnegative(weights.break_responsibility, "break_responsibility");
+        return weights.break_responsibility * break_responsibility(inputs.break_inputs);
+    case PureReference::LowStructureDefenseV1:
+        require_nonnegative(weights.low_structure_defense, "low_structure_defense");
+        require_unit(inputs.features.low_rank_compactness, "low_rank_compactness");
+        return weights.low_structure_defense * inputs.features.low_rank_compactness;
+    case PureReference::ForcedCommitmentV1:
+        require_nonnegative(weights.forced_commitment, "forced_commitment");
+        return weights.forced_commitment * forced_commitment(inputs.commitment);
+    }
+    throw std::invalid_argument("未知の参照実装");
+}
+
 } // namespace kadoka::inaniwa

@@ -1,7 +1,7 @@
 # 今年は不作だなあ（稲庭戦法の Oddball 公式AI）v1
 
 - 目的: 稲庭戦法の制約（低い陣形・待機・打開責任の押し付け）を純粋な評価式として定め、依存しない部分を実装します。
-- 状態: v1 実装中（純粋評価層の第1・第2単位。Core 接続、探索、学習、対局評価への接続は後続単位）
+- 状態: v1 実装中（純粋評価層の第1〜第3単位。Core 接続、探索、学習、対局評価への接続は後続単位）
 - 最終確認日: 2026-12-24
 - 関連: [Issue #347](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/347)（親 #205）、[鳴（Promotion 特化 AI）v1](MEI_PROMOTION_V1.md)（同じ構成の純粋評価層の参照）
 
@@ -13,7 +13,7 @@
 
 ## 範囲と対象外
 
-- 対象: 完了条件のうち、依存せず作れる式（Inaniwa Territory、Waiting Move Economy、Break Responsibility、Forced Commitment、counterattack trigger、exit policy、repetition/draw policy、time-control matrix の集計、historical dataset の由来分離、Pure/Reference の名前）。
+- 対象: 完了条件のうち、依存せず作れる式（Inaniwa Territory、Waiting Move Economy、Break Responsibility、Forced Commitment、counterattack trigger、exit policy、repetition/draw policy、time-control matrix の集計、historical dataset の由来分離、Pure/Reference の名前と1項の値、exploiter の追加と検査）。
 - 対象外: 下の「未実装と依存」の表に理由つきで残します。
 
 ## 構成
@@ -42,6 +42,8 @@
 | 修復ループの失敗の分類 | 兆候（9項目）を失敗の種類へ1対1で対応づける。優先順位は付けず、兆候の無い種類は出さない | 既定値は全て偽（兆候なし）                        |
 | exploiter の攻め方 | 11種類の列挙（CENTRAL_BUILDUP から FORCED_STRUCTURAL_CONCESSION まで）と名前           | —                                    |
 | exploiter population の検査 | 識別子は空不可で、population 内で重複不可                                     | —                                    |
+| exploiter の追加 | 既存の検査（空不可・重複不可・攻め方の検査）を通した新しい一覧を返す。元の一覧は変えない | — |
+| Pure/Reference の1項の値 | 5つの参照は、対応する1項だけを重み付きで返す（他の項は評価しない） | 重みは全て 1.0（#347） |
 
 既定値は、既存の 0〜1 閾値（0.5）の桁に合わせ、Issue #347 の初期値として置きます。実測の後に設定から変えられます。
 
@@ -57,7 +59,24 @@ Issue 本文の `con` は意味が確定しないため、この版では区分�
 
 ## Pure / Reference
 
-参照実装の名前（`pure_inaniwa_historical_v1`、`pure_waiting_move_economy_v1`、`pure_break_responsibility_v1`、`pure_low_structure_defense_v1`、`pure_forced_commitment_v1`）を定めます。各参照の値（1項だけを有効にした評価）は、後続単位で対局評価と合わせて作ります。
+参照実装の名前（`pure_inaniwa_historical_v1`、`pure_waiting_move_economy_v1`、`pure_break_responsibility_v1`、`pure_low_structure_defense_v1`、`pure_forced_commitment_v1`）を定めます。`pure_reference_value` は、参照ごとに1項だけを評価し、重みを掛けた値を返します（他の項は評価しません）。
+
+| 参照 | 有効な1項 | 値 |
+| ---- | ---- | ---- |
+| pure_inaniwa_historical_v1 | 稲庭領域の適合度（InaniwaAffinity） | 0〜1 |
+| pure_waiting_move_economy_v1 | 待機手の余力（WaitingReserve） | 0 以上の整数（手数） |
+| pure_break_responsibility_v1 | 打開責任（BreakResponsibility） | -1〜1 |
+| pure_low_structure_defense_v1 | 低い陣形の度合い（`low_rank_compactness`） | 0〜1 |
+| pure_forced_commitment_v1 | 相手の強制的な譲歩量（ForcedCommitment） | 0 以上 |
+
+重みは `PureReferenceWeights` の参照ごとの項で、既定値は全て 1.0（#347）です。Issue 本文は参照の名前だけを定め、1項との対応は書いていません。上の対応は実装の判断であり、Issue 本文との照合が必要です（未確定）。対局評価で参照同士を比べる部分は後続単位です。
+
+## 既定値の理由と退けた案
+
+- 参照の重み（既定値 1.0）: 参照ごとの値の桁が揃わないため、重みは 1.0 を基準にします（#347 の初期値）。退けた案は、各項を 0〜1 に正規化してから重み付けする案です。WaitingReserve は手数（整数）で、ForcedCommitment は上限の無い和なので、正規化すると値の意味が変わります。そのため、この版は生の値を返し、比較の時に呼び出し側で正規化します。
+- pure_inaniwa_historical_v1 の1項: 適合度（8項の重み付き平均）を使います。退けた案は、8項のうち1つを選ぶ案です。歴史的な稲庭の同一性を1つの特徴量で代表させるのは根拠が弱いため、退けました。
+- pure_low_structure_defense_v1 の1項: `low_rank_compactness`（低く平らな陣形の度合い）を使います。退けた案は、`own_camp_hole_freedom`（自陣の穴の少なさ）と、8項の平均です。穴の少なさは修復ループの StructuralHole の兆候に近く、「低い陣形」の定義とずれます。8項の平均は InaniwaAffinity と同じになり、参照の独立性が無くなるため退けました。
+- exploiter の追加: 元の一覧を変えず、新しい一覧を返します。退けた案は、一覧を直接書き換える案です。不変条件（空不可・重複不可）を保つため、追加のたびに既存の検査をかけます。由来が出典の要件を満たすかは、`HistoricalEntry` 側で扱うため、ここでは検査しません（ExploiterSpec の補足どおり）。
 
 ## 未実装と依存
 
@@ -65,16 +84,16 @@ Issue 本文の `con` は意味が確定しないため、この版では区分�
 | -------------------------------------------- | ---------- | ---------------------- |
 | historical lineage research                  | 未実装        | 外部資料の収集と出典の確認          |
 | Modern Inaniwa optimizer                     | 未実装        | 探索・学習の後続単位             |
-| exploiter population の個体群（育成・攻め方の探索） | 未実装        | 対局評価・学習                |
+| exploiter population の個体群（育成・攻め方の探索。追加と検査は実装済み） | 一部実装 | 対局評価・学習 |
 | repair loop（失敗の分類は実装済み。分岐の修復は未実装） | 一部実装       | 対局評価・探索・学習              |
 | 盤面からの特徴量（Core adapter）                       | 未実装        | #217 Core の履歴・合法手・終局判定 |
 | Registry 登録と固定条件の対局                          | 未実装        | Core adapter、Registry  |
 | constrained / general benchmarks、General Gap | 未実装        | 対局評価（Rating の算出）       |
-| Pure/Reference の値                            | 未実装（名前のみ）  | 対局評価                   |
+| Pure/Reference の対局評価（参照同士の比較） | 未実装（1項の値は実装済み） | 対局評価 |
 | #323 visualization                           | 未実装        | #323 GUI               |
 | #16 stress-test integration                  | 未実装        | #16 の対局評価              |
 | 時間制御 `con`                                   | 未解決（意味未確定） | Issue 本文の確認            |
 
 ## 検証
 
-- `kadoka_inaniwa_test` で、適合度の境界、待機手の余力、循環の分類、打開責任の符号、ForcedCommitment、反撃の式、離脱の hard floor、引き分けの価値、時間制御別の集計、由来の分離、失敗の分類と exploiter の識別子、不正入力の拒否を確認します。
+- `kadoka_inaniwa_test` で、Pure/Reference の1項の値（既定値 1.0、重み 0・負・範囲外の拒否、他の項の重みの影響）、exploiter の追加（元の一覧が変わらないこと、重複・空・未知の攻め方の拒否）、適合度の境界、

@@ -504,6 +504,47 @@ struct ExploiterSpec {
     Provenance provenance = Provenance::AiGenerated;
 };
 
+/*
+{
+  "責務": { "PureReferenceInputs": "Pure / Reference の5つの参照が使う入力をまとめて表す。参照は1つの項だけを評価し、他の入力は無視する" },
+  "フィールド": {
+    "features": "稲庭領域の特徴量（適合度と低い陣形の度合いに使う）",
+    "preference": "稲庭領域の適合度の重みと閾値",
+    "waiting": "待機手の余力の入力",
+    "break_inputs": "打開責任の入力",
+    "commitment": "相手の強制的な譲歩量の入力"
+  }
+}
+*/
+struct PureReferenceInputs {
+    InaniwaFeatures features;
+    InaniwaPreference preference;
+    WaitingMoves waiting;
+    BreakInputs break_inputs;
+    CommitmentFeatures commitment;
+};
+
+/*
+{
+  "責務": { "PureReferenceWeights": "Pure / Reference の各参照の重みを保持する。各参照の重みは対応する1項に掛かる" },
+  "フィールド": {
+    "inaniwa_historical": "pure_inaniwa_historical_v1 の重み（稲庭領域の適合度）。既定値は 1.0（#347）",
+    "waiting_move_economy": "pure_waiting_move_economy_v1 の重み（待機手の余力）。既定値は 1.0（#347）",
+    "break_responsibility": "pure_break_responsibility_v1 の重み（打開責任）。既定値は 1.0（#347）",
+    "low_structure_defense": "pure_low_structure_defense_v1 の重み（低い陣形の度合い）。既定値は 1.0（#347）",
+    "forced_commitment": "pure_forced_commitment_v1 の重み（相手の強制的な譲歩量）。既定値は 1.0（#347）"
+  },
+  "補足": ["重みは 0 以上の有限値であること。既定値は #347 の初期値で、実測の後に見直す"]
+}
+*/
+struct PureReferenceWeights {
+    double inaniwa_historical = 1.0;    // #347 既定値（初期値。実測の後に見直す）
+    double waiting_move_economy = 1.0;  // #347 既定値（初期値。実測の後に見直す）
+    double break_responsibility = 1.0;  // #347 既定値（初期値。実測の後に見直す）
+    double low_structure_defense = 1.0; // #347 既定値（初期値。実測の後に見直す）
+    double forced_commitment = 1.0;     // #347 既定値（初期値。実測の後に見直す）
+};
+
 // 稲庭領域の作物状態の名前を返す
 [[nodiscard]] std::string_view crop_state_name(CropState state);
 
@@ -525,8 +566,16 @@ struct ExploiterSpec {
 // exploiter population の識別子が空でなく重複しないかを検査する。不正なら invalid_argument
 void validate_exploiter_population(std::span<const ExploiterSpec> population);
 
+// exploiter を population の末尾に加えた新しい一覧を返す。元の一覧は変えない。検査に通らなければ invalid_argument
+[[nodiscard]] std::vector<ExploiterSpec> add_exploiter(std::span<const ExploiterSpec> population,
+                                                       const ExploiterSpec& spec);
+
 // Pure / Reference の参照実装の名前を返す
 [[nodiscard]] std::string_view pure_reference_name(PureReference reference);
+
+// Pure / Reference の参照実装の1項だけの評価値（重み付き）を返す。他の項は評価しない
+[[nodiscard]] double pure_reference_value(PureReference reference, const PureReferenceInputs& inputs,
+                                          const PureReferenceWeights& weights);
 
 // 稲庭領域の適合度の重みと閾値が有効かを検査する
 void validate_preference(const InaniwaPreference& preference);
