@@ -218,4 +218,30 @@ std::vector<double> meta_train_reptile(const std::span<const std::vector<Episode
     return meta;
 }
 
+/* {
+  "責務": "[adaptation_gain: 少数 episode で適応した適応器が、零の適応器より未見の episode をどれだけ良く予測するかを求める]",
+  "処理": "[1: query が空でないことを確認する] [2: 零の適応器の平均損失を求める] [3: 適応器の平均損失を求める] [4: 差を返す]",
+  "引数": "[query: 評価用 episode 群（空でないこと）] [adapter: 適応後の適応器の重み]",
+  "戻り値": "[gain: 零の適応器の損失 - 適応器の損失]",
+  "エラー": "[query が空、または入力が不正なら invalid_argument]"
+} */
+double adaptation_gain(const std::span<const Episode> query, const std::span<const double> adapter) {
+    require(!query.empty(), "改善量の評価には1件以上の episode が必要です");
+    const std::vector<double> zero(adapter.size(), 0.0);
+    return mean_log_loss(query, zero) - mean_log_loss(query, adapter);
+}
+
+/* {
+  "責務": "[is_adaptation_improved: 改善量が利用者の定めた最低限の改善量以上かを判定する]",
+  "処理": "[1: 改善量と最低改善量が有限で、最低改善量が0以上か検査する] [2: 改善量が最低改善量以上かを返す]",
+  "引数": "[gain: 改善量] [min_gain: 最低改善量]",
+  "戻り値": "[improved: 改善と判定すれば true]",
+  "エラー": "[値が非有限、または min_gain が負なら invalid_argument]"
+} */
+bool is_adaptation_improved(const double gain, const double min_gain) {
+    require(std::isfinite(gain), "改善量は有限値である必要があります");
+    require(std::isfinite(min_gain) && min_gain >= 0.0, "最低改善量は0以上の有限値である必要があります");
+    return gain >= min_gain;
+}
+
 } /* namespace kadoka::adaptation */

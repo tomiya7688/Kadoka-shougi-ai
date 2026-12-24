@@ -64,4 +64,23 @@ std::vector<double> adapt(std::span<const double> initial, std::span<const Episo
 std::vector<double> meta_train_reptile(std::span<const std::vector<Episode>> tasks, std::span<const double> initial,
                                        std::size_t outer_steps, double meta_rate, const AdaptationConfig& inner);
 
+/* {
+  "責務": "[adaptation_gain: 少数 episode で適応した適応器が、零の適応器（基礎モデルのみ）より未見の episode をどれだけ良く予測するかを求める（未見の相手・規則 variant の評価に使う）]",
+  "処理": "[1: query と adapter の次元を検査する] [2: 零の適応器の平均損失を求める] [3: 適応器の平均損失を求める] [4: 零の損失から適応後の損失を引いて返す（正なら改善）]",
+  "引数": "[query: 適応に使っていない評価用 episode 群（空でないこと）] [adapter: 適応後の適応器の重み]",
+  "戻り値": "[gain: 平均損失の改善量（零の適応器の損失 - 適応器の損失）]",
+  "エラー": "[query が空、または入力が不正なら invalid_argument]",
+  "補足": "[本関数は評価の数値を返すだけで、対局の評価基盤や Game Adapter には依存しない]"
+} */
+double adaptation_gain(std::span<const Episode> query, std::span<const double> adapter);
+
+/* {
+  "責務": "[is_adaptation_improved: 改善量が利用者の定めた最低限の改善量以上かを判定する]",
+  "処理": "[1: 改善量と最低改善量が有限で、最低改善量が0以上か検査する] [2: 改善量が最低改善量以上かを返す]",
+  "引数": "[gain: adaptation_gain の戻り値] [min_gain: 改善と認める最低の改善量（0以上の有限値）]",
+  "戻り値": "[improved: 改善と判定すれば true]",
+  "エラー": "[値が非有限、または min_gain が負なら invalid_argument]"
+} */
+bool is_adaptation_improved(double gain, double min_gain);
+
 } /* namespace kadoka::adaptation */

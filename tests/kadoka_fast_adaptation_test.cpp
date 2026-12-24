@@ -203,6 +203,33 @@ void test_reptile() {
     expect_invalid([&] { (void)meta_train_reptile(tasks, zero, 1, 1.5, inner); }, "更新率1超は拒否されるはず");
 }
 
+/* {
+  "責務": "[test_gain_and_judgement: 改善量が零の適応器との差で求まり、最低改善量による判定と不正入力の拒否が正しいかを検証する]",
+  "処理": "[1: 零の適応器の改善量が0になることを確認する] [2: 学習後の適応器の改善量が正になることを確認する] [3: 判定の境界と不正入力の拒否を確認する]",
+  "引数": "[]",
+  "戻り値": "[]"
+} */
+void test_gain_and_judgement() {
+    const std::vector<Episode> query{make_episode({1.0}, 0.0, 0.85), make_episode({1.0}, 0.0, 0.85)};
+    const std::vector<double> zero{0.0};
+    require(near(kadoka::adaptation::adaptation_gain(query, zero), 0.0), "零の適応器の改善量は0のはず");
+    const std::vector<double> better{1.0};
+    require(kadoka::adaptation::adaptation_gain(query, better) > 0.0, "結果に合う適応器の改善量は正のはず");
+    const std::vector<double> worse{-1.0};
+    require(kadoka::adaptation::adaptation_gain(query, worse) < 0.0, "結果に合わない適応器の改善量は負のはず");
+
+    require(kadoka::adaptation::is_adaptation_improved(0.2, 0.1), "改善量が最低値以上なら改善のはず");
+    require(kadoka::adaptation::is_adaptation_improved(0.1, 0.1), "改善量が最低値と等しければ改善のはず");
+    require(!kadoka::adaptation::is_adaptation_improved(0.05, 0.1), "改善量が最低値未満なら改善でないはず");
+    require(!kadoka::adaptation::is_adaptation_improved(-0.3, 0.0), "悪化は改善でないはず");
+    expect_invalid([&] { (void)kadoka::adaptation::is_adaptation_improved(0.2, -0.1); },
+                   "最低改善量が負は拒否されるはず");
+    expect_invalid([&] { (void)kadoka::adaptation::is_adaptation_improved(std::nan(""), 0.0); },
+                   "改善量が非有限は拒否されるはず");
+    const std::vector<Episode> none;
+    expect_invalid([&] { (void)kadoka::adaptation::adaptation_gain(none, zero); }, "評価 episode が空は拒否されるはず");
+}
+
 } // namespace
 
 int main() {
@@ -212,6 +239,7 @@ int main() {
         test_adapt_reduces_loss();
         test_adapt_edge_cases();
         test_reptile();
+        test_gain_and_judgement();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_fast_adaptation_test failed: " << error.what() << '\n';
         return 1;
