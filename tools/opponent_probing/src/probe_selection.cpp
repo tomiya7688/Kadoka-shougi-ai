@@ -70,4 +70,40 @@ SelectionResult select_weighted(std::span<const ProbeCandidate> candidates, doub
     return best;
 }
 
+void validate_budget(const ProbeBudget& budget) {
+    // 強さの低下幅は [0,1] の有限値に限る（max_probes は任意の値を許す）
+    if (!is_unit_value(budget.max_strength_loss)) {
+        throw std::invalid_argument("max_strength_loss must be a finite value in [0, 1]");
+    }
+}
+
+SelectionResult select_within_budget(std::span<const ProbeCandidate> candidates, double weight,
+                                     const ProbeBudget& budget, std::size_t probes_used) {
+    validate_budget(budget);
+    validate_weight(weight);
+    validate_candidates(candidates);
+
+    // 最強の候補（強さが最大。同点なら添字の小さい候補）を求める
+    std::size_t strongest = 0;
+    for (std::size_t i = 1; i < candidates.size(); ++i) {
+        if (candidates[i].strength > candidates[strongest].strength) {
+            strongest = i;
+        }
+    }
+    const SelectionResult strongest_result{strongest, blended_score(candidates[strongest], weight)};
+
+    // 探りの回数の上限に達していれば、探らずに最強の候補を返す
+    if (probes_used >= budget.max_probes) {
+        return strongest_result;
+    }
+
+    const SelectionResult chosen = select_weighted(candidates, weight);
+    // 選んだ候補の強さが最良から許容幅を超えて下がるなら、最強の候補に戻す（境界は許す）
+    const double floor = candidates[strongest].strength - budget.max_strength_loss;
+    if (candidates[chosen.index].strength < floor) {
+        return strongest_result;
+    }
+    return chosen;
+}
+
 } // namespace kadoka::opponent_probing

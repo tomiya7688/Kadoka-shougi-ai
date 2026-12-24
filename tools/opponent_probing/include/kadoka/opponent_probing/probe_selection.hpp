@@ -121,4 +121,64 @@ void validate_candidates(std::span<const ProbeCandidate> candidates);
 */
 [[nodiscard]] SelectionResult select_weighted(std::span<const ProbeCandidate> candidates, double weight);
 
+/*
+{
+  "責務": { "ProbeBudget": "探りの回数の上限と、最良の強さからの許容する強さの低下幅を保持する（勝率を犠牲にした過剰な探りを防ぐ制約）" },
+  "フィールド": {
+    "max_probes": "探り手を選べる回数の上限。0 なら探らない。値は呼び出し側が決める（既定値は定めない。依存: 対局評価、#286）",
+    "max_strength_loss": "選ぶ候補の強さが最良の強さから下がってよい幅 [0,1]。値は呼び出し側が決める（既定値は定めない。依存: 対局評価、#286）"
+  },
+  "補足": [
+    "本構造体は値を持たない。値の妥当性は validate_budget で確かめる",
+    "探りの回数は呼び出し側が数えて probes_used として渡す（本モジュールは状態を持たない）"
+  ]
+}
+*/
+struct ProbeBudget {
+    std::size_t max_probes;
+    double max_strength_loss;
+};
+
+/*
+{
+  "責務": { "validate_budget": "探りの予算が妥当か（強さの低下幅が [0,1] の有限値か）を確かめる" },
+  "処理": ["max_strength_loss が有限値かつ [0,1] の範囲にあるかを肯定の形で確かめる", "max_probes は任意の値を許す（0 は探らない）"],
+  "引数": { "budget": "検査する探りの予算" },
+  "戻り値": {},
+  "副作用": { "状態": "なし" },
+  "エラー": { "std::invalid_argument": "max_strength_loss が [0,1] の有限値でない" }
+}
+*/
+void validate_budget(const ProbeBudget& budget);
+
+/*
+{
+  "責務": { "select_within_budget": "重み付き選択の結果を探りの予算で制限し、予算を超える探りの代わりに最も強い候補を返す" },
+  "処理": [
+    "重み・候補・予算を検査する",
+    "強さが最大の候補（同点なら添字の小さい候補）を最強の候補とする",
+    "探りの回数が上限に達していれば、最強の候補を返す",
+    "select_weighted の結果の強さが最良の強さから max_strength_loss を超えて下がるなら、最強の候補を返す",
+    "それ以外は select_weighted の結果を返す"
+  ],
+  "引数": {
+    "candidates": "選択の対象となる候補の列（空不可）",
+    "weight": "探り手の重み（[0,1]）",
+    "budget": "探りの予算（回数の上限と強さの低下幅の上限）",
+    "probes_used": "これまでに探りを行った回数"
+  },
+  "戻り値": { "result": "選ばれた候補の添字と混合スコア（最強の候補を返した時も同じ重みで求めた混合スコア）" },
+  "副作用": { "状態": "なし。入力は変更しない" },
+  "エラー": {
+    "std::invalid_argument": "重み・候補・予算のいずれかが範囲外"
+  },
+  "補足": [
+    "強さの低下幅が max_strength_loss と等しい候補は許す（境界を含む）",
+    "同じ入力なら必ず同じ結果を返す（乱数を使わない）"
+  ]
+}
+*/
+[[nodiscard]] SelectionResult select_within_budget(std::span<const ProbeCandidate> candidates, double weight,
+                                                   const ProbeBudget& budget, std::size_t probes_used);
+
 } // namespace kadoka::opponent_probing
