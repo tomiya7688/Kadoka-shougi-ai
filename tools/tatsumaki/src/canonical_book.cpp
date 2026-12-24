@@ -7,10 +7,12 @@
 #include <atomic>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace kadoka::shogi::tatsumaki {
@@ -204,6 +206,125 @@ SearchResult PureBookEngine::search(const Position& position, const SearchLimits
     std::atomic<bool> cancel{false};
     const std::vector<Position> history{position};
     return run_tatsumaki(position, history, limits, fallback_, cancel).result;
+}
+
+namespace {
+
+/*
+{
+  "責務": { "pure_variant_book_lines": "個体名に対応して定跡に使う手順を決める（領域なしの探索も定跡ありの版は同じ手順を使う）" },
+  "処理": [
+    "pure_kamaitachi_book_v1 と pure_opening_specialization_kamaitachi_v1 は lines をそのまま使う",
+    "pure_kamaitachi_territory_v1 は定跡なし（空）にする",
+    "上の 3 件以外は拒否する"
+  ],
+  "引数": { "variant": "Pure/Reference の個体名", "lines": "取り込み済みの定跡の手順" },
+  "戻り値": { "lines": "定跡に使う手順" },
+  "エラー": { "std::invalid_argument": "個体名が未知" }
+}
+*/
+std::vector<CanonicalLine> pure_variant_book_lines(std::string_view variant, const std::vector<CanonicalLine>& lines) {
+    if (variant == kPureKamaitachiBookV1 || variant == kPureOpeningSpecializationKamaitachiV1) {
+        return lines;
+    }
+    if (variant == kPureKamaitachiTerritoryV1) {
+        return {};
+    }
+    throw std::invalid_argument("unknown pure variant");
+}
+
+/*
+{
+  "責務": { "pure_variant_fallback": "個体名に対応する定跡が無い局面の探索設定を返す" },
+  "処理": ["pure_kamaitachi_book_v1 だけ territory_enabled=false、他は true にする（既定の探索設定）"],
+  "引数": { "variant": "Pure/Reference の個体名（pure_variant_book_lines で検証済み）" },
+  "戻り値": { "config": "fallback の探索設定" }
+}
+*/
+TatsumakiConfig pure_variant_fallback(std::string_view variant) {
+    TatsumakiConfig config;
+    config.territory_enabled = variant != kPureKamaitachiBookV1;
+    return config;
+}
+
+/*
+{
+  "責務": { "book_lines_text": "定跡の手順を config hash に入れる固定の文字列にする" },
+  "引数": { "lines": "定跡に使う手順" },
+  "戻り値": { "text": "名前・枝 ID・指し手を区切り文字で連結した文字列（空の定跡は空文字）" }
+}
+*/
+std::string book_lines_text(const std::vector<CanonicalLine>& lines) {
+    std::string text;
+    for (const CanonicalLine& line : lines) {
+        text += line.name + "|" + line.branch_id + "|";
+        for (const std::string& usi : line.usi) {
+            text += usi + " ";
+        }
+        text += ";";
+    }
+    return text;
+}
+
+} // namespace
+
+/*
+{
+  "責務": { "make_pure_variant_engine": "Pure/Reference の個体名に対応する定跡版 Engine を作る" },
+  "処理": [
+    "個体名に応じて定跡の手順を決め（pure_variant_book_lines）、InMemoryOpeningProvider を作る",
+    "個体名と定跡、fallback 設定（pure_variant_fallback）で PureBookEngine を作る"
+  ],
+  "引数": { "variant": "Pure/Reference の個体名", "lines": "取り込み済みの定跡の手順" },
+  "戻り値": { "engine": "PureBookEngine。name() は個体名と同じ" },
+  "エラー": { "std::invalid_argument": "個体名が未知" }
+}
+*/
+std::unique_ptr<PureBookEngine> make_pure_variant_engine(std::string_view variant,
+                                                         const std::vector<CanonicalLine>& lines) {
+    const std::vector<CanonicalLine> book_lines = pure_variant_book_lines(variant, lines);
+    auto book = std::make_shared<opening::InMemoryOpeningProvider>(build_canonical_book(book_lines));
+    return std::make_unique<PureBookEngine>(std::string(variant), book, pure_variant_fallback(variant));
+}
+
+/*
+{
+  "責務": { "make_pure_participant": "Pure/Reference の個体を Registry 用に作る（定跡の内容と fallback 設定を config hash に入れる）" },
+  "処理": [
+    "make_pure_variant_engine と同じ定跡の手順を使う（領域なし版は定跡ありの手順、領域つき定跡なし版は空）",
+    "family と model_id に個体名を入れる",
+    "定跡の手順と fallback 設定を search_config_hash に入れ、ID を設定する"
+  ],
+  "引数": { "variant": "Pure/Reference の個体名", "lines": "取り込み済みの定跡の手順" },
+  "戻り値": { "participant": "config hash と ID を設定した個体" },
+  "エラー": { "std::invalid_argument": "個体名が未知" }
+}
+*/
+best::Participant make_pure_participant(std::string_view variant, const std::vector<CanonicalLine>& lines) {
+    const std::vector<CanonicalLine> book_lines = pure_variant_book_lines(variant, lines);
+    const TatsumakiConfig fallback = pure_variant_fallback(variant);
+    best::Participant participant;
+    participant.kind = best::ParticipantKind::classical;
+    participant.family = std::string(variant);
+    participant.layer = best::LayerType::raw;
+    participant.model_id = std::string(variant);
+    participant.model_version = "v1";
+    participant.search_config_hash = best::compute_config_hash({
+        {"book", book_lines_text(book_lines)},
+        {"search_depth", std::to_string(fallback.search_depth)},
+        {"node_budget", std::to_string(fallback.node_budget)},
+        {"affinity_weight_cp", std::to_string(fallback.affinity_weight_cp)},
+        {"affinity_bonus_cap_cp", std::to_string(fallback.affinity_bonus_cap_cp)},
+        {"safety_floor_cp", std::to_string(fallback.safety_floor_cp)},
+        {"recovery_bonus_cp", std::to_string(fallback.recovery_bonus_cp)},
+        {"recovery_bonus_cap_cp", std::to_string(fallback.recovery_bonus_cap_cp)},
+        {"territory_enabled", fallback.territory_enabled ? "true" : "false"},
+        {"evaluator", "material"},
+    });
+    participant.orchestrator_config_hash = best::compute_config_hash({{"mode", "none"}});
+    participant.time_control_config_hash = best::compute_config_hash({{"limit", "node_or_time_limit"}});
+    participant.id = best::participant_id(participant);
+    return participant;
 }
 
 } // namespace kadoka::shogi::tatsumaki

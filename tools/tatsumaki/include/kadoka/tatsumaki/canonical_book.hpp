@@ -4,6 +4,7 @@
 // 定跡は候補手の供給源（OpeningProvider）として使い、無い局面は探索へ戻す（Book 依存にしない）。
 // 定跡データは本リポジトリに無いため、取り込み口と検証だけを作る（#337）。
 
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/opening/opening_provider.hpp"
 #include "kadoka/position.hpp"
@@ -146,5 +147,47 @@ class PureBookEngine final : public Engine {
     std::shared_ptr<const opening::OpeningProvider> book_;
     TatsumakiConfig fallback_;
 };
+
+// Pure/Reference の定跡版の Registry 上の個体名（Issue #337 の正式名）。
+// 定跡あり・領域なしの探索（pure_kamaitachi_book_v1）。
+inline constexpr std::string_view kPureKamaitachiBookV1 = "pure_kamaitachi_book_v1";
+// 定跡あり・領域つきの探索（pure_opening_specialization_kamaitachi_v1）。
+inline constexpr std::string_view kPureOpeningSpecializationKamaitachiV1 = "pure_opening_specialization_kamaitachi_v1";
+// 定跡なし・領域つきの探索（pure_kamaitachi_territory_v1）。
+inline constexpr std::string_view kPureKamaitachiTerritoryV1 = "pure_kamaitachi_territory_v1";
+
+/*
+{
+  "責務": { "make_pure_variant_engine": "Pure/Reference の個体名に対応する定跡版 Engine を作る" },
+  "処理": [
+    "pure_kamaitachi_book_v1 は lines の定跡と territory_enabled=false の fallback を使う",
+    "pure_opening_specialization_kamaitachi_v1 は lines の定跡と territory_enabled=true の fallback を使う",
+    "pure_kamaitachi_territory_v1 は定跡を空にし territory_enabled=true の fallback を使う（定跡なしの領域つき探索）",
+    "個体名が上の 3 件以外なら拒否する"
+  ],
+  "引数": { "variant": "Pure/Reference の個体名", "lines": "取り込み済みの定跡の手順" },
+  "戻り値": { "engine": "PureBookEngine。name() は個体名と同じ" },
+  "エラー": { "std::invalid_argument": "個体名が未知、または lines の定跡が不正" }
+}
+*/
+[[nodiscard]] std::unique_ptr<PureBookEngine> make_pure_variant_engine(std::string_view variant,
+                                                                       const std::vector<CanonicalLine>& lines);
+
+/*
+{
+  "責務": { "make_pure_participant": "Pure/Reference の個体を Registry 用に作る（定跡の内容と fallback 設定を config hash に入れる）" },
+  "処理": [
+    "make_pure_variant_engine と同じ定跡の内容（領域なし版でも定跡を使う版でも、定跡なし版は空）を使う",
+    "family と model_id に個体名を入れる",
+    "定跡の手順と fallback 設定を search_config_hash に入れ、ID を設定する"
+  ],
+  "引数": { "variant": "Pure/Reference の個体名", "lines": "取り込み済みの定跡の手順" },
+  "戻り値": { "participant": "config hash と ID を設定した個体" },
+  "エラー": { "std::invalid_argument": "個体名が未知" },
+  "補足": ["定跡の内容が変わると ID も変わる。定跡なし版の ID は定跡の内容に依らない"]
+}
+*/
+[[nodiscard]] best::Participant make_pure_participant(std::string_view variant,
+                                                      const std::vector<CanonicalLine>& lines);
 
 } // namespace kadoka::shogi::tatsumaki

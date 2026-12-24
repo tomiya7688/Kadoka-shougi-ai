@@ -13,6 +13,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace kadoka::shogi;
@@ -169,12 +170,46 @@ void test_mate_in_one_end_to_end() {
     assert(match.black_illegal_outputs == 0 && match.white_illegal_outputs == 0);
 }
 
+// {
+//   責務: [test_pure_variants: Pure/Reference の 3 個体を作り、Registry へ別々の ID で登録できることを確かめる],
+//   処理: [個体名と Engine の名前の一致、未知の個体名の拒否、定跡の内容による ID の違い、領域つき定跡なし版と TatsumakiEngine の一致]
+// }
+void test_pure_variants() {
+    const std::vector<CanonicalLine> lines = parse_canonical_lines(canonical_text());
+    const std::vector<std::string_view> names{kPureKamaitachiBookV1, kPureOpeningSpecializationKamaitachiV1,
+                                              kPureKamaitachiTerritoryV1};
+    kadoka::best::ParticipantRegistry registry;
+    for (const std::string_view name : names) {
+        const std::unique_ptr<PureBookEngine> engine = make_pure_variant_engine(name, lines);
+        assert(engine->name() == name);
+        registry.register_participant(make_pure_participant(name, lines));
+    }
+    assert(registry.participants().size() == 3);
+
+    expect_throws([&] { (void)make_pure_variant_engine("pure_unknown", lines); });
+    expect_throws([&] { (void)make_pure_participant("pure_unknown", lines); });
+
+    // 定跡の内容が変わると ID も変わる（定跡なし版は定跡の内容に依らない）
+    assert(make_pure_participant(kPureKamaitachiBookV1, lines).id !=
+           make_pure_participant(kPureKamaitachiBookV1, {}).id);
+    assert(make_pure_participant(kPureKamaitachiTerritoryV1, lines).id ==
+           make_pure_participant(kPureKamaitachiTerritoryV1, {}).id);
+    // 領域つき定跡なし版は、同じ設定の TatsumakiEngine と同じ手を指す
+    const std::unique_ptr<PureBookEngine> territory = make_pure_variant_engine(kPureKamaitachiTerritoryV1, lines);
+    TatsumakiEngine tatsumaki{TatsumakiConfig{}};
+    const SearchResult pure_move = territory->search(Position::startpos(), SearchLimits{});
+    const SearchResult tatsumaki_move = tatsumaki.search(Position::startpos(), SearchLimits{});
+    assert(pure_move.info != "book");
+    assert(move_to_usi(pure_move.best_move) == move_to_usi(tatsumaki_move.best_move));
+}
+
 } // namespace
 
 int main() {
     test_parse_canonical();
     test_canonical_book();
     test_pure_book_engine();
+    test_pure_variants();
     test_mate_in_one_end_to_end();
     return 0;
 }

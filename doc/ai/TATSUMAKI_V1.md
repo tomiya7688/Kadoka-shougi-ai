@@ -2,7 +2,7 @@
 
 - 目的: かまいたち戦法の領域へ寄せつつ、強さの下限を守る公式AIの v1 を定めます。
 - 状態: 実装途中（v1 の大部分を実装。定跡データ・対策棋譜の大規模収集・#323 の GUI は未実施）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -42,8 +42,9 @@
 - Pure/Reference の名前の対応は次のとおりです（#337）。
   - `pure_kamaitachi_book_v1`: 定跡 + 領域なしの探索（`PureBookEngine` の fallback を `territory_enabled=false`）
   - `pure_opening_specialization_kamaitachi_v1`: 定跡 + 領域つきの探索（fallback を `territory_enabled=true`）
-  - `pure_kamaitachi_territory_v1`: 定跡なしの領域つき探索（`TatsumakiEngine`）
-- 定跡データ（canonical / branch）は本リポジトリに無いため、現行の定跡は空です。したがって `pure_kamaitachi_book_v1` と `pure_opening_specialization_kamaitachi_v1` は、実データを取り込むまで fallback と同じ動きになります。Registry への登録は未実施です（#337）。
+  - `pure_kamaitachi_territory_v1`: 定跡なしの領域つき探索（定跡を空にした `PureBookEngine`。同じ設定の `TatsumakiEngine` と同じ手を指すことを試験で確かめる）
+- `make_pure_variant_engine` が個体名から Engine を作り、`make_pure_participant` が Registry 用の個体を作ります。個体の ID は定跡の内容と fallback 設定から決まります。
+- 定跡データ（canonical / branch）は本リポジトリに無いため、現行の定跡は空です。したがって `pure_kamaitachi_book_v1` と `pure_opening_specialization_kamaitachi_v1` は、実データを取り込むまで fallback と同じ動きになります。3 版を対局で計測する作業は未実施です（#337）。
 
 ## 対策の集団（exploiter.hpp）
 
@@ -76,7 +77,7 @@
 
 - `tatsumaki_test`・`tatsumaki_match_test`（判定・安全下限・リーグ往復）
 - `tatsumaki_learning_test`（崩れ・子孫・混合比・親和度の学習・対策の集団と対策棋譜）
-- `tatsumaki_book_test`（定跡の取り込み・Pure 定跡版・1 手詰めの end-to-end。詰み手は総当たりの合法手から求め、たつまきの手がそのいずれかであることと、headless 対局が詰みで終わることを確かめる）
+- `tatsumaki_book_test`（定跡の取り込み・Pure 定跡版・Pure/Reference の 3 個体の Registry 登録・1 手詰めの end-to-end。詰み手は総当たりの合法手から求め、たつまきの手がそのいずれかであることと、headless 対局が詰みで終わることを確かめる）
 
 ## 未実装（#337 の完了条件）
 
@@ -84,7 +85,7 @@
 - 逸脱・崩れ形の学習：学習データの生成と混合比は実装済み。学習器による方策の学習は未実装です。
 - 親和度の学習：出現率の差による anchor の学習のみ。実データでの再推定は未実施です。
 - 対策の集団：個体と棋譜の収集関数は実装済み。大規模な収集と対策の再学習は未実施です。
-- Pure/Reference 版：定跡の取り込み後に、3 版の登録と計測を行う必要があります。
+- Pure/Reference 版：3 版の Engine と Registry 用の個体は実装済みです。定跡データの取り込み後に、3 版を同条件で対局して計測する作業は未実施です。
 - #323 の GUI 連携：#323（League GUI / Ranking Dashboard）が未実装のため、依存先が無く未実施です。
 
 ## 暫定値
