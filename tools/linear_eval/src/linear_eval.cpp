@@ -227,4 +227,43 @@ double add_l2_regularization(const LinearEvaluator& evaluator, const double lamb
     return lambda * 0.5 * squared_norm;
 }
 
+std::vector<double> train_fixed_pairs(LinearEvaluator& evaluator, const std::vector<PairwiseTrainingPair>& pairs,
+                                      const FixedPairTrainingConfig& config) {
+    require_positive_tau(config.tau);
+    require_finite(config.learning_rate, "学習率は有限値である必要があります");
+    if (config.learning_rate <= 0.0) {
+        throw std::invalid_argument("学習率は正である必要があります");
+    }
+    if (!std::isfinite(config.lambda) || config.lambda < 0.0) {
+        throw std::invalid_argument("lambda は0以上の有限値である必要があります");
+    }
+    if (pairs.empty()) {
+        throw std::invalid_argument("学習する組が空です");
+    }
+
+    /* 目的値は平均損失 + lambda*R(w)。勾配も同じ目的値の微分にするため、データ項だけを組の数で割り、L2 項は割らずに加える。 */
+    const double inverse_count = 1.0 / static_cast<double>(pairs.size());
+    std::vector<double> objectives;
+    objectives.reserve(config.epochs);
+    for (std::size_t epoch = 0; epoch < config.epochs; ++epoch) {
+        std::vector<double> gradient(evaluator.feature_count(), 0.0);
+        double total_loss = 0.0;
+        for (const PairwiseTrainingPair& pair : pairs) {
+            total_loss += accumulate_pairwise_gradient(evaluator, pair.teacher, pair.alternative, config.tau, gradient);
+        }
+        for (double& value : gradient) {
+            value *= inverse_count;
+        }
+        const double penalty = add_l2_regularization(evaluator, config.lambda, gradient);
+        objectives.push_back(total_loss * inverse_count + penalty);
+
+        std::vector<double> delta(gradient.size(), 0.0);
+        for (std::size_t i = 0; i < gradient.size(); ++i) {
+            delta[i] = -config.learning_rate * gradient[i];
+        }
+        evaluator.add_to_weights(delta);
+    }
+    return objectives;
+}
+
 } /* namespace kadoka::linear_eval */

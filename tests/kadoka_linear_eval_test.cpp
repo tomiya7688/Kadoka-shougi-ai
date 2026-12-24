@@ -16,7 +16,10 @@ using kadoka::linear_eval::accumulate_pairwise_gradient;
 using kadoka::linear_eval::add_l2_regularization;
 using kadoka::linear_eval::IncrementalLinearScore;
 using kadoka::linear_eval::LinearEvaluator;
+using kadoka::linear_eval::FixedPairTrainingConfig;
+using kadoka::linear_eval::PairwiseTrainingPair;
 using kadoka::linear_eval::pairwise_softplus_loss;
+using kadoka::linear_eval::train_fixed_pairs;
 using kadoka::linear_eval::SparseFeatureEntry;
 using kadoka::linear_eval::SparseFeatures;
 
@@ -247,6 +250,75 @@ void test_l2() {
     expect_throw([&] { add_l2_regularization(evaluator, -0.1, gradient); }, "負の lambda を拒否しません");
 }
 
+/* {
+  "責務": ["test_same_features: 教師手と代替手の特徴が同じなら損失が log 2、勾配が0、重みが不変であることを検査する"],
+  "処理": ["1: 同じ疎特徴の組で勾配を求め、勾配が0であることを確認する 2: 同じ組で固定 PV 学習を行い、重みと目的値が変わらないことを確認する"],
+  "引数": ["なし"],
+  "戻り値": ["なし"],
+  "副作用": ["なし"],
+  "エラー": ["条件が崩れれば runtime_error"]
+} */
+void test_same_features() {
+    const LinearEvaluator evaluator(std::vector<double>{0.5, -0.25, 1.0});
+    const SparseFeatures same{{0, 1.0}, {2, 0.5}};
+    std::vector<double> gradient(3, 0.0);
+    const double loss = accumulate_pairwise_gradient(evaluator, same, same, 1.0, gradient);
+    require(near(loss, std::log(2.0), 1e-12), "同じ特徴の損失が log 2 になりません");
+    require(near(gradient[0], 0.0, 1e-12) && near(gradient[1], 0.0, 1e-12) && near(gradient[2], 0.0, 1e-12),
+            "同じ特徴の勾配が0になりません");
+
+    LinearEvaluator trained = evaluator;
+    const std::vector<PairwiseTrainingPair> pairs{{same, same}};
+    const std::vector<double> objectives = train_fixed_pairs(trained, pairs, FixedPairTrainingConfig{1.0, 0.1, 0.0, 3});
+    require(near(objectives.front(), std::log(2.0), 1e-12), "同じ特徴の目的値が log 2 になりません");
+    require(near(trained.weights()[0], 0.5, 1e-12) && near(trained.weights()[1], -0.25, 1e-12) &&
+                near(trained.weights()[2], 1.0, 1e-12),
+            "同じ特徴の学習で重みが変わりました");
+}
+
+/* {
+  "責務": ["test_fixed_pair_training: 教師優位の組で目的値が単調に減ること、役割を入れ替えると更新の符号が反転することを検査する"],
+  "処理": ["1: 教師の特徴が index 0、代替が index 1 の組で学習し、目的値が単調非増加で減ることを確認する 2: 役割を入れ替えた組で1エポック学習し、重みの更新が逆向きになることを確認する 3: 空の組と不正な学習率を拒否する"],
+  "引数": ["なし"],
+  "戻り値": ["なし"],
+  "副作用": ["なし"],
+  "エラー": ["条件が崩れれば runtime_error"]
+} */
+void test_fixed_pair_training() {
+    const SparseFeatures teacher{{0, 1.0}};
+    const SparseFeatures alternative{{1, 1.0}};
+    const std::vector<PairwiseTrainingPair> pairs{{teacher, alternative}};
+
+    LinearEvaluator forward(std::vector<double>(2, 0.0));
+    const std::vector<double> objectives = train_fixed_pairs(forward, pairs, FixedPairTrainingConfig{1.0, 0.1, 0.0, 30});
+    require(objectives.size() == 30, "エポック数と目的値の個数が一致しません");
+    for (std::size_t i = 1; i < objectives.size(); ++i) {
+        require(objectives[i] <= objectives[i - 1] + 1e-12, "目的値が単調に減りません");
+    }
+    require(objectives.back() < objectives.front(), "学習後も目的値が減りません");
+    require(forward.weights()[0] > 0.0 && forward.weights()[1] < 0.0, "教師手の特徴の重みが増えません");
+
+    const std::vector<PairwiseTrainingPair> swapped{{alternative, teacher}};
+    LinearEvaluator reversed(std::vector<double>(2, 0.0));
+    static_cast<void>(train_fixed_pairs(reversed, swapped, FixedPairTrainingConfig{1.0, 0.1, 0.0, 1}));
+    require(near(reversed.weights()[0], -0.05, 1e-12) && near(reversed.weights()[1], 0.05, 1e-12),
+            "役割の入れ替えで更新の符号が反転しません");
+
+    LinearEvaluator single(std::vector<double>(2, 0.0));
+    static_cast<void>(train_fixed_pairs(single, pairs, FixedPairTrainingConfig{1.0, 0.1, 0.0, 1}));
+    require(near(single.weights()[0], 0.05, 1e-12) && near(single.weights()[1], -0.05, 1e-12),
+            "1エポックの更新量が一致しません");
+
+    expect_throw([&] {
+        LinearEvaluator target(std::vector<double>(2, 0.0));
+        static_cast<void>(train_fixed_pairs(target, std::vector<PairwiseTrainingPair>{}, FixedPairTrainingConfig{}));
+    }, "空の組を拒否しません");
+    expect_throw([&] {
+        LinearEvaluator target(std::vector<double>(2, 0.0));
+        static_cast<void>(train_fixed_pairs(target, pairs, FixedPairTrainingConfig{1.0, 0.0, 0.0, 1}));
+    }, "学習率0を拒否しません");
+}
+
 } /* namespace */
 
 int main() {
@@ -256,6 +328,8 @@ int main() {
         test_loss_values();
         test_pairwise_gradient();
         test_l2();
+        test_same_features();
+        test_fixed_pair_training();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_linear_eval_test 失敗: " << error.what() << '\n';
         return 1;

@@ -209,4 +209,42 @@ double accumulate_pairwise_gradient(const LinearEvaluator& evaluator, const Spar
 } */
 double add_l2_regularization(const LinearEvaluator& evaluator, double lambda, std::vector<double>& gradient);
 
+/* {
+  "責務": ["PairwiseTrainingPair: 1組の教師手と代替手の PV 末端の疎特徴を保持する（PV は固定で、再探索は行わない）"],
+  "フィールド": ["teacher: 教師手の末端の疎特徴", "alternative: 代替手の末端の疎特徴"],
+  "副作用": ["なし"],
+  "エラー": ["なし"],
+  "補足": ["局面・探索・棋譜には依存しない。Issue #439 の TrainingSample は承認待ちのため含めない"]
+} */
+struct PairwiseTrainingPair {
+    SparseFeatures teacher;
+    SparseFeatures alternative;
+};
+
+/* {
+  "責務": ["FixedPairTrainingConfig: 固定 PV 上の学習で使う温度・学習率・L2 係数・エポック数を保持する"],
+  "フィールド": ["tau: 正の温度（既定値 1.0）", "learning_rate: 正の有限の学習率（既定値 0.1）", "lambda: 0以上の有限な L2 係数（既定値 0.0）", "epochs: 全件勾配降下を行う回数（既定値 10）"],
+  "副作用": ["なし"],
+  "エラー": ["不正な値は train_fixed_pairs が invalid_argument で拒否する"],
+  "補足": ["既定値は暫定の初期値。調整の根拠は Issue #439 の pilot 実験で定める（仮の値）"]
+} */
+struct FixedPairTrainingConfig {
+    double tau = 1.0;
+    double learning_rate = 0.1;
+    double lambda = 0.0;
+    std::size_t epochs = 10;
+};
+
+/* {
+  "責務": ["train_fixed_pairs: 固定した PV 末端の特徴差に対し、全件勾配降下で重みを更新し、各エポック前の目的値を返す"],
+  "処理": ["1: 設定と組の有効性を検査する 2: 各エポックで全組の勾配と L2 項を平均して求める 3: 目的値（平均損失+lambda*R(w)）を記録する 4: 重み -= learning_rate * 勾配 で更新する"],
+  "引数": ["evaluator: 更新する重み（変更される）", "pairs: 固定 PV 末端の組（空不可）", "config: 学習設定"],
+  "戻り値": ["各エポック開始時点の目的値の一覧（長さは epochs）"],
+  "副作用": ["evaluator の重みを変更する"],
+  "エラー": ["pairs が空、設定値が不正、または特徴が検査に反する場合は invalid_argument、添字範囲外は out_of_range"],
+  "補足": ["決定的な順序で処理するため同じ入力から同じ結果になる。PV の再探索と trust region 制限は呼び出し側または未決定の仕様のため含めない"]
+} */
+std::vector<double> train_fixed_pairs(LinearEvaluator& evaluator, const std::vector<PairwiseTrainingPair>& pairs,
+                                      const FixedPairTrainingConfig& config);
+
 } /* namespace kadoka::linear_eval */
