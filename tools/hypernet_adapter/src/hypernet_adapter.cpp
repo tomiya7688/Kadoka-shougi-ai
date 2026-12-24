@@ -265,4 +265,43 @@ ComparisonReport compare_memory_and_speed(const HypernetAdapter& adapter, const 
     return report;
 }
 
+namespace {
+
+/*
+{
+  "責務": { "games_of": "対局結果の件数から対局数を求める" },
+  "引数": { "tally": "対局結果の件数" },
+  "戻り値": { "games": "勝ち・引き分け・負けの合計" }
+}
+*/
+std::size_t games_of(const StrengthTally& tally) {
+    return tally.wins + tally.draws + tally.losses;
+}
+
+/*
+{
+  "責務": { "score_rate_of": "対局結果の件数から得点率を求める。対局数は1以上であること" },
+  "引数": { "tally": "対局結果の件数" },
+  "戻り値": { "rate": "(勝ち + 0.5 × 引き分け) ÷ 対局数" }
+}
+*/
+double score_rate_of(const StrengthTally& tally) {
+    const double games = static_cast<double>(games_of(tally));
+    return (static_cast<double>(tally.wins) + 0.5 * static_cast<double>(tally.draws)) / games;
+}
+} /* namespace */
+
+StrengthReport compare_strength(const StrengthTally& adapter, const StrengthTally& routing) {
+    if (games_of(adapter) == 0 || games_of(routing) == 0)
+        throw std::invalid_argument("both sides must have at least one game");
+
+    StrengthReport report;
+    report.adapter_games = games_of(adapter);
+    report.routing_games = games_of(routing);
+    report.adapter_score_rate = score_rate_of(adapter);
+    report.routing_score_rate = score_rate_of(routing);
+    report.score_rate_difference = report.adapter_score_rate - report.routing_score_rate;
+    return report;
+}
+
 } /* namespace kadoka::hypernet_adapter */

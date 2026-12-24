@@ -1,12 +1,12 @@
 # Hypernetwork / Adapter 生成 v1
 
-- 状態: 一部実装（生成・更新・比較の部品は実装済み。基盤モデルの学習と対局による強さの比較は未実装。依存は後述）
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（生成・更新・比較の部品と、得点率を比べる純粋関数は実装済み。基盤モデルの学習と、対局を行って強さを測る部分は未実装。依存は後述）
+- 最終確認日: 2026-12-24
 - 関連: Issue #273（親 #205、関連 #272）、[MODEL_REGISTRY_V1](../model_hub/MODEL_REGISTRY_V1.md)、[TRAINING_TEMPLATE_REGISTRY](../specifications/TRAINING_TEMPLATE_REGISTRY.md)、[LEAGUE_RATING_STORE_V1](LEAGUE_RATING_STORE_V1.md)
 
 ## 要約
 
-大量の完全な別モデルを保存せず、基盤モデルと小型の adapter で専門家の振る舞いを作る部品です。adapter は、局面段階・相手埋め込み・定跡系統・リスク選好・計算予算の条件から、線形の hypernetwork で生成します。結果（目標値）との誤差から、生成行列を正規化LMSで更新します。完全モデル routing との比較のため、メモリ量と1回のスコア計算時間を測る仕組みも持ちます。強さ（対局の勝率）の比較は、対局結果を集計する仕組みに依存するため未実装です。
+大量の完全な別モデルを保存せず、基盤モデルと小型の adapter で専門家の振る舞いを作る部品です。adapter は、局面段階・相手埋め込み・定跡系統・リスク選好・計算予算の条件から、線形の hypernetwork で生成します。結果（目標値）との誤差から、生成行列を正規化LMSで更新します。完全モデル routing との比較のため、メモリ量と1回のスコア計算時間を測る仕組みも持ちます。強さ（対局の勝率）は、対局結果の件数から得点率を比べる純粋関数までを実装しました。対局を実際に行うことと、結果を集計することは、対局結果を集計する仕組みに依存するため未実装です。
 
 ## 目的
 
@@ -19,7 +19,7 @@ Issue #273 の目的は、base model と小型の adapter または hypernetwork
 | opponent embedding、game phase、opening family、risk profile、compute budget を条件として与える | 実装済み                  | `HypernetAdapter::encode`、`ConditionVector`                                                   |
 | 条件ごとに異なる behavior が生成される                                           | 実装済み（テスト済み）           | `HypernetAdapter::generate`、`HypernetAdapter::update`、テスト `test_conditions_learn_distinct_behaviour` |
 | full model routing とのメモリ・速度を比較する                                      | 実装済み（強さを除く）           | `FullModelRouter`、`compare_memory_and_speed`                                                  |
-| full model routing とのメモリ・速度・強さを比較する（強さ）                             | 未実装（依存: 対局結果の集計、LEAGUE_RATING_STORE_V1） | —                                                                                            |
+| full model routing とのメモリ・速度・強さを比較する（強さ）                             | 一部実装（得点率の比較まで。対局の実行と集計は未実装。依存: 対局結果の集計、LEAGUE_RATING_STORE_V1） | `StrengthTally`、`compare_strength`                                                          |
 | 基盤モデルの学習（条件つきの教師データで adapter を育てる）                                  | 未実装（依存: 基盤モデルと学習基盤 #272 の成果、TRAINER_V1）  | —                                                                                            |
 | adapter の保存・読込と Model Registry への登録                                  | 未実装（依存: MODEL_REGISTRY_V1 の登録口）         | —                                                                                            |
 
@@ -75,10 +75,17 @@ Issue #273 の目的は、base model と小型の adapter または hypernetwork
 - メモリ量が要素数 × double のサイズと一致すること
 - routing が最も近いモデルを選び、距離が同じなら先のモデルを選ぶこと
 - 比較の報告が出ること
+- 得点率の計算、差の符号、対局数0の拒否（`test_strength_comparison`）
+
+## 強さの比較（得点率）
+
+`StrengthTally` は、1つの方式の勝ち・引き分け・負けの件数です。`compare_strength` は、adapter と routing の件数から得点率を求めます。得点率は（勝ち + 0.5 × 引き分け）÷ 対局数で、差は adapter から routing を引いた値です。対局数が0の方式があれば `std::invalid_argument` で拒否します。
+
+統計的な有意性（信頼区間、Elo 差）は扱いません。仕様不足: 有意水準と判定基準が Issue 本文にないため、本版では得点率の差だけを報告します。
 
 ## 未実装（依存先）
 
 - 基盤モデルの学習: 条件つきの教師データと、学習基盤（TRAINER_V1、#272 の成果）が必要です。
-- 強さの比較: 対局結果の集計（リーグの対局結果）と LEAGUE_RATING_STORE_V1 が必要です。
+- 強さの比較の実行: 対局結果の集計（リーグの対局結果）と LEAGUE_RATING_STORE_V1 が必要です。得点率の比較そのものは実装済みです。
 - 保存・読込と登録: MODEL_REGISTRY_V1 の登録口が必要です。
 - 失敗時の扱いは Issue 本文に記載がありません。本版では、不正入力を例外で拒否するだけにします。

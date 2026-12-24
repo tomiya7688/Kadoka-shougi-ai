@@ -15,6 +15,7 @@ using kadoka::hypernet_adapter::ComparisonReport;
 using kadoka::hypernet_adapter::ConditionVector;
 using kadoka::hypernet_adapter::FullModelRouter;
 using kadoka::hypernet_adapter::HypernetAdapter;
+using kadoka::hypernet_adapter::StrengthReport;
 
 /*
 {
@@ -318,6 +319,39 @@ void test_comparison_report() {
     require(rejected, "empty conditions must be rejected");
 }
 
+/*
+{
+  "責務": { "test_strength_comparison": "対局結果の件数から得点率と差が正しく求まり、対局数0を拒否することを確かめる" },
+  "処理": [
+    "勝ち3・引き分け1・負け0と勝ち1・引き分け0・負け3の得点率と差を確かめる",
+    "同じ件数の比較で差が0になることを確かめる",
+    "どちらかの対局数が0の時に例外になることを確かめる"
+  ],
+  "エラー": { "runtime_error": "期待と違う時" }
+}
+*/
+void test_strength_comparison() {
+    using kadoka::hypernet_adapter::compare_strength;
+    using kadoka::hypernet_adapter::StrengthTally;
+
+    const StrengthReport report = compare_strength(StrengthTally{3, 1, 0}, StrengthTally{1, 0, 3});
+    require(report.adapter_games == 4 && report.routing_games == 4, "game counts must be reported");
+    require(near(report.adapter_score_rate, 0.875, 1e-12), "adapter score rate must be (3 + 0.5) / 4");
+    require(near(report.routing_score_rate, 0.25, 1e-12), "routing score rate must be 1 / 4");
+    require(near(report.score_rate_difference, 0.625, 1e-12), "difference must be adapter minus routing");
+
+    const StrengthReport even = compare_strength(StrengthTally{2, 2, 2}, StrengthTally{2, 2, 2});
+    require(near(even.score_rate_difference, 0.0, 1e-12), "equal tallies must give zero difference");
+
+    bool rejected = false;
+    try {
+        (void)compare_strength(StrengthTally{}, StrengthTally{1, 0, 0});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "a side without games must be rejected");
+}
+
 } /* namespace */
 
 int main() {
@@ -330,6 +364,7 @@ int main() {
         test_memory_accounting();
         test_router_selects_nearest_model();
         test_comparison_report();
+        test_strength_comparison();
     } catch (const std::exception& error) {
         std::cerr << "hypernet_adapter_test failed: " << error.what() << '\n';
         return 1;

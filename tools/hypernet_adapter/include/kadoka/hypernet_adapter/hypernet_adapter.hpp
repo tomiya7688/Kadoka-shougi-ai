@@ -351,4 +351,76 @@ ComparisonReport compare_memory_and_speed(const HypernetAdapter& adapter, const 
                                           std::span<const double> base_weights, std::span<const double> move_features,
                                           std::span<const ConditionVector> conditions, std::size_t repeats);
 
+/*
+{
+  "責務": {
+    "StrengthTally": "1つの方式の対局結果の件数（勝ち・引き分け・負け）を保持する。対局の実行や集計は含まない"
+  },
+  "フィールド": {
+    "wins": "勝ち数",
+    "draws": "引き分け数",
+    "losses": "負け数"
+  },
+  "補足": [
+    "対局結果をどう集計するかは呼び出し側が決める（依存: 対局結果の集計と LEAGUE_RATING_STORE_V1。未実装）"
+  ]
+}
+*/
+struct StrengthTally {
+    std::size_t wins = 0;
+    std::size_t draws = 0;
+    std::size_t losses = 0;
+};
+
+/*
+{
+  "責務": {
+    "StrengthReport": "adapter と完全モデル routing の得点率と、その差を保持する。得点率は勝ち1、引き分け0.5、負け0の平均"
+  },
+  "フィールド": {
+    "adapter_games": "adapter の対局数（1以上）",
+    "routing_games": "routing の対局数（1以上）",
+    "adapter_score_rate": "adapter の得点率（0以上1以下）",
+    "routing_score_rate": "routing の得点率（0以上1以下）",
+    "score_rate_difference": "adapter の得点率から routing の得点率を引いた差（-1以上1以下）"
+  },
+  "補足": [
+    "統計的な有意性（信頼区間・Elo差）は本クラスでは扱わない。仕様不足: 有意水準と判定基準が Issue 本文にない",
+    "対局を実際に行う部分は未実装（依存: 対局結果の集計と LEAGUE_RATING_STORE_V1）"
+  ]
+}
+*/
+struct StrengthReport {
+    std::size_t adapter_games = 0;
+    std::size_t routing_games = 0;
+    double adapter_score_rate = 0.0;
+    double routing_score_rate = 0.0;
+    double score_rate_difference = 0.0;
+};
+
+/*
+{
+  "責務": {
+    "compare_strength": "adapter と routing の対局結果の件数から、得点率とその差を求める純粋関数"
+  },
+  "処理": [
+    "両方の対局数が1以上か確かめる",
+    "各方式の得点率を (勝ち + 0.5 × 引き分け) ÷ 対局数 で求める",
+    "adapter から routing を引いた差を求める"
+  ],
+  "引数": {
+    "adapter": "adapter の対局結果の件数",
+    "routing": "完全モデル routing の対局結果の件数"
+  },
+  "戻り値": {
+    "report": "対局数・得点率・得点率の差"
+  },
+  "エラー": {
+    "invalid_argument": "どちらかの対局数が0の時"
+  },
+  "副作用": "なし"
+}
+*/
+StrengthReport compare_strength(const StrengthTally& adapter, const StrengthTally& routing);
+
 } /* namespace kadoka::hypernet_adapter */
