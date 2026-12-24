@@ -246,6 +246,63 @@ void pure_reference_names_match_the_issue() {
     assert(kPurePerOpponentLatestName == "pure_per_opponent_latest_v1");
 }
 
+// 処理: GAME_COMMIT では、保留した観測が対局の確定まで DB に見えず、確定後に記録順で sequence_id が割り当たることを確かめる。
+void game_commit_is_invisible_until_commit() {
+    const Position start = Position::from_sfen(std::string(kStartSfen));
+    TrendMemory memory;
+    TrendGameCommitBuffer buffer;
+    buffer.stage("g1", start, usi_move(start, "7g7f"), "A");
+    buffer.stage("g1", start, usi_move(start, "2g2f"), "B");
+    assert(buffer.pending_count("g1") == 2);
+    assert(memory.observation_count() == 0);
+    assert(!memory.latest(start, TrendScope::Global, "").has_value());
+
+    const std::size_t committed = buffer.commit_game(memory, "g1");
+    assert(committed == 2);
+    assert(buffer.pending_count("g1") == 0);
+    assert(memory.max_sequence_id() == 2);
+    const std::optional<TrendObservation> latest = memory.latest(start, TrendScope::Global, "");
+    assert(latest.has_value() && same_move(latest->move, usi_move(start, "2g2f")));
+    assert(latest->sequence_id == 2 && latest->source_game_id == "g1");
+}
+
+// 処理: 対局の確定順が sequence_id の割当順になり、確定済みの対局を二度確定しても増えないことを確かめる。
+void game_commit_order_decides_recency() {
+    const Position start = Position::from_sfen(std::string(kStartSfen));
+    TrendMemory memory;
+    TrendGameCommitBuffer buffer;
+    buffer.stage("late-start", start, usi_move(start, "2g2f"), "B");
+    buffer.stage("early-start", start, usi_move(start, "7g7f"), "A");
+
+    // 処理: 先に確定した対局の手が古く、後に確定した対局の手が最新になる。
+    assert(buffer.commit_game(memory, "early-start") == 1);
+    assert(buffer.commit_game(memory, "late-start") == 1);
+    assert(buffer.commit_game(memory, "late-start") == 0);
+    assert(buffer.commit_game(memory, "unknown") == 0);
+    assert(memory.observation_count() == 2);
+    const std::optional<TrendObservation> latest = memory.latest(start, TrendScope::Global, "");
+    assert(latest.has_value() && latest->opponent_id == "B" && latest->sequence_id == 2);
+}
+
+// 処理: 局面の合法手に無い手は保留されず、既存の保留も変わらないことを確かめる。
+void game_commit_rejects_illegal_stage_without_changes() {
+    const Position start = Position::from_sfen(std::string(kStartSfen));
+    TrendGameCommitBuffer buffer;
+    buffer.stage("g1", start, usi_move(start, "7g7f"), "A");
+
+    Move illegal{};
+    illegal.from = Square{5, 5};
+    illegal.to = Square{5, 4};
+    bool rejected = false;
+    try {
+        buffer.stage("g1", start, illegal, "A");
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+    assert(buffer.pending_count("g1") == 1);
+}
+
 } // namespace
 
 int main() {
@@ -261,5 +318,8 @@ int main() {
     snapshot_hides_future_observations();
     side_to_move_flip_is_a_different_position();
     pure_reference_names_match_the_issue();
+    game_commit_is_invisible_until_commit();
+    game_commit_order_decides_recency();
+    game_commit_rejects_illegal_stage_without_changes();
     return 0;
 }

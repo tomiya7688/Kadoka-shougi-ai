@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -112,7 +113,7 @@ struct TrendSelection {
   },
   "補足": [
     "局面の合法性は Core の generate_legal_moves だけで判定し、AI 側で再実装しない",
-    "LIVE_TREND（観測を即時反映）だけを実装する。GAME_COMMIT は対局終了フックが未実装のため未対応（Issue #415）"
+    "LIVE_TREND（観測を即時反映）はこの DB が直接行う。GAME_COMMIT（対局終了時に反映）は TrendGameCommitBuffer が保留と確定を行う（Issue #415）"
   ]
 }
 */
@@ -275,6 +276,90 @@ struct TrendMachineConfig {
     TrendScope scope{TrendScope::Global};
     std::string opponent_id{};
     std::uint64_t seed{1};
+};
+
+/*
+{
+  "責務": { "PendingObservation": "GAME_COMMIT 用に、対局中に観測した相手の1手を保留する。確定までは DB に入らない" },
+  "フィールド": {
+    "position": "相手が指す前の局面の複製。確定時に observe へ渡す",
+    "move": "相手が指した合法手（保留時に合法性を照合済み）",
+    "opponent_id": "相手の識別子。由来であり検索の必須キーではない"
+  }
+}
+*/
+struct PendingObservation {
+    Position position;
+    Move move{};
+    std::string opponent_id{};
+};
+
+/*
+{
+  "責務": { "TrendGameCommitBuffer": "GAME_COMMIT の保留所。対局ごとに相手の着手を溜め、対局終了時にまとめて DB へ確定する" },
+  "処理": [
+    "stage で合法性を照合してから対局 ID ごとの保留列へ積む。不正な手は例外で拒否し、保留を変えない",
+    "commit_game で対局の保留列を記録順に TrendMemory::observe へ渡し、保留列を空にする",
+    "確定の順は commit_game の呼び出し順になり、sequence_id もその順で割り当たる（並列対局でも呼び出し順を再現すれば決定論）"
+  ],
+  "フィールド": {
+    "pending_": "対局 ID から保留中の観測列（記録順）への対応"
+  },
+  "補足": [
+    "保留中の観測は DB に無いため、同じ対局中の再出現には使われない（LIVE_TREND との違い）",
+    "対局を破棄する経路は未定義のため、確定されない保留は残る（対局ハーネスの仕様で決める）"
+  ]
+}
+*/
+class TrendGameCommitBuffer {
+  public:
+    /*
+    {
+      "責務": { "stage": "相手の着手を対局の保留列へ積む（DB へは入れない）" },
+      "処理": [
+        "局面の合法手に move と一致するものが無ければ std::invalid_argument を投げ、保留を変えない",
+        "一致した合法手と局面の複製を対局 ID の保留列の末尾へ積む"
+      ],
+      "引数": {
+        "game_id": "対局の識別子",
+        "position": "相手が指す前の局面",
+        "move": "相手が指した手",
+        "opponent_id": "相手の識別子"
+      },
+      "副作用": { "pending_": "対局 ID の保留列に1件追加される" },
+      "エラー": { "std::invalid_argument": "move が局面の合法手に無い" }
+    }
+    */
+    void stage(std::string_view game_id, const Position& position, const Move& move, std::string_view opponent_id);
+
+    /*
+    {
+      "責務": { "commit_game": "対局の保留を記録順に DB へ確定し、その対局の保留を空にする" },
+      "処理": [
+        "対局 ID の保留列を先頭から順に TrendMemory::observe へ渡す",
+        "確定後に対局 ID の保留列を削除する"
+      ],
+      "引数": {
+        "memory": "確定先の DB",
+        "game_id": "確定する対局の識別子"
+      },
+      "戻り値": { "committed": "確定した観測の件数。保留が無い対局なら 0" },
+      "副作用": { "memory": "観測が記録順に追記される", "pending_": "対局 ID の保留を削除する" }
+    }
+    */
+    std::size_t commit_game(TrendMemory& memory, std::string_view game_id);
+
+    /*
+    {
+      "責務": { "pending_count": "対局の保留中の観測件数を返す" },
+      "引数": { "game_id": "対局の識別子" },
+      "戻り値": { "count": "保留中の件数。保留が無ければ 0" }
+    }
+    */
+    [[nodiscard]] std::size_t pending_count(std::string_view game_id) const;
+
+  private:
+    std::map<std::string, std::vector<PendingObservation>, std::less<>> pending_{};
 };
 
 /*

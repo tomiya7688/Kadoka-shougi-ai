@@ -233,4 +233,41 @@ const TrendMemory& TrendMachineEngine::memory() const noexcept {
     return memory_;
 }
 
+void TrendGameCommitBuffer::stage(std::string_view game_id, const Position& position, const Move& move,
+                                  std::string_view opponent_id) {
+    const std::vector<Move> legal = generate_legal_moves(position);
+    const auto found =
+        std::find_if(legal.begin(), legal.end(), [&move](const Move& candidate) { return same_move(candidate, move); });
+    if (found == legal.end()) {
+        throw std::invalid_argument("保留する指し手が局面の合法手に無い");
+    }
+
+    auto& queue = pending_[std::string(game_id)];
+    queue.push_back(PendingObservation{position, *found, std::string(opponent_id)});
+}
+
+std::size_t TrendGameCommitBuffer::commit_game(TrendMemory& memory, std::string_view game_id) {
+    const auto found = pending_.find(game_id);
+    if (found == pending_.end()) {
+        return 0;
+    }
+
+    const std::string game(game_id);
+    const std::size_t committed = found->second.size();
+    for (const PendingObservation& pending : found->second) {
+        // 処理: 合法性は stage で照合済みのため、observe の拒否は起きない。
+        memory.observe(pending.position, pending.move, pending.opponent_id, game);
+    }
+    pending_.erase(game);
+    return committed;
+}
+
+std::size_t TrendGameCommitBuffer::pending_count(std::string_view game_id) const {
+    const auto found = pending_.find(game_id);
+    if (found == pending_.end()) {
+        return 0;
+    }
+    return found->second.size();
+}
+
 } // namespace kadoka::shogi::trend_machine
