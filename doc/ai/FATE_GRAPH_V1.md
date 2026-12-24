@@ -96,17 +96,17 @@ FateBreakScore(a) = Σ_P ( Criticality_before(P) − Criticality_after_a(P) )
 | Criticality                      | 実装済み（`criticality_value`）                                                                            |
 | DestroyCost                      | 入力として受け取る。Core からの算出は未実装（依存: Core の利き）                                                               |
 | FateBreakObjective               | 得点関数 `fate_break_score` と選択 `select_fate_break_move` まで実装。SpecialtyObjective への接続は未実装（依存: 対局評価・#378） |
-| top-N/K budget                   | `top_n` と `max_fate_nodes` を実装。`top_k` は未実装（依存: 探索）                                                  |
+| top-N/K budget                   | `FateBudget` と `validate_fate_budget` で `top_n`・`top_k`・`max_fate_nodes` の範囲（#387 の提案上限）を検査する。`top_k` で PV を取る処理は未実装（依存: 探索） |
 | TurnContext shared graph         | 未実装（依存: #378 の TurnContext）                                                                          |
 | deterministic fixtures           | 固定グラフの検査を実装。局面からの固定局面は未実装（依存: Core）                                                                  |
-| telemetry                        | 未実装（依存: 探索と Core）                                                                                    |
+| telemetry                        | 数値の要約（`FateTrace`、`summarize_fate_trace`）まで実装。探索時間と Core の値の記録は未実装（依存: 探索と Core）                    |
 | Pure/Reference                   | 未実装（依存: 対局評価）                                                                                        |
 | GUI design                       | 未実装（依存: #323）                                                                                        |
 | offline causal reanalysis recipe | 未実装（依存: 棋譜の再分析）                                                                                      |
 
 ## 検証
 
-- `fate_graph_test`（ctest の `fate_graph_test`）: 共有依存（同じ未来の1回計数、未来ノードの除外、未証明の辺の数）、臨界度の式と分母の下限、前提破壊の得点（負の得点を含む）、強さの下限の内外、同点、予算（top_n）、空候補、不正入力の拒否を検査する。
+- `fate_graph_test`（ctest の `fate_graph_test`）: 共有依存（同じ未来の1回計数、未来ノードの除外、未証明の辺の数）、臨界度の式と分母の下限、前提破壊の得点（負の得点を含む）、強さの下限の内外、同点、予算（top_n）、空候補、不正入力の拒否、予算の上限（`FateBudget`）、テレメトリの要約（強さ0の辺を未証明に数えないことを含む）を検査する。
 - 未実施: 対局での強さの比較、探索時間の計測、既存の対局評価への接続。
 
 ## 未解決の事項

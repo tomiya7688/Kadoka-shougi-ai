@@ -343,6 +343,68 @@ void test_names() {
     check(to_string(FateNodeType::KingEscapeRemoved) == "king_escape_removed", "前提ノードの名前");
 }
 
+// 予算の既定値は提案上限と同じで、範囲外の値を拒否する
+void test_fate_budget() {
+    validate_fate_budget(FateBudget{});
+    check(FateBudget{}.top_n == 8 && FateBudget{}.top_k == 4 && FateBudget{}.max_fate_nodes == 32,
+          "予算の既定値は #387 の提案値");
+
+    expect_invalid(
+        [] {
+            FateBudget budget;
+            budget.top_k = 5; // #387 提案上限 K <= 4 を超える
+            validate_fate_budget(budget);
+        },
+        "top_k の上限超過を拒否する");
+
+    expect_invalid(
+        [] {
+            FateBudget budget;
+            budget.max_fate_nodes = 0;
+            validate_fate_budget(budget);
+        },
+        "max_fate_nodes 0 を拒否する");
+
+    expect_invalid(
+        [] {
+            FateBudget budget;
+            budget.top_n = 9; // #387 提案上限 N <= 8 を超える
+            validate_fate_budget(budget);
+        },
+        "top_n の上限超過を拒否する");
+}
+
+// テレメトリの要約は数を写し、強さが0の辺を未証明の数に含めない
+void test_fate_trace() {
+    FateGraph graph = selection_fixture();
+    graph.edges.push_back(edge(2, 11, FateEdgeStatus::Unproven));
+    graph.edges.push_back(edge(1, 11, FateEdgeStatus::Unproven));
+    graph.edges.back().dependency_strength = 0.0; // 依存として数えない
+
+    const std::vector<CandidateMove> candidates = {
+        candidate(1, 0.5, {after_state(1, 0.5, 1.0, 1.0)}),
+        candidate(2, 0.4, {}),
+        candidate(3, 0.0, {}),
+    };
+    FateSelectionConfig config;
+    config.epsilon_cp = 0.05;
+    const FateSelection selection = select_fate_break_move(graph, candidates, config);
+    const FateTrace trace = summarize_fate_trace(graph, selection);
+
+    check(trace.node_count == 4 && trace.goal_count == 2, "ノードと未来の数");
+    check(trace.edge_count == 5, "辺の数は強さ0の辺を含む");
+    check(trace.unproven_edge_count == 1, "未証明の依存辺だけを数える");
+    check(trace.evaluated_count == 3, "予算内で評価した候補の数");
+    check(trace.within_floor_count == 1, "強さの下限を満たした候補の数（最良の手だけ）");
+    check(trace.stop_reason == FateStopReason::Selected, "停止理由は Selected");
+    check(trace.selected_move_index.has_value() && *trace.selected_move_index == selection.move_index.value(),
+          "選ばれた手を写す");
+
+    const FateTrace empty = summarize_fate_trace(FateGraph{}, FateSelection{});
+    check(empty.stop_reason == FateStopReason::NoCandidates && !empty.selected_move_index.has_value(),
+          "候補がない時は NoCandidates で手を持たない");
+}
+
 } // namespace
 
 int main() {
@@ -356,6 +418,8 @@ int main() {
         {"top_n_budget", test_top_n_budget},
         {"invalid_inputs_rejected", test_invalid_inputs_rejected},
         {"names", test_names},
+        {"fate_budget", test_fate_budget},
+        {"fate_trace", test_fate_trace},
     };
 
     for (const auto& [name, test] : tests) {

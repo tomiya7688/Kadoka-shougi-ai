@@ -330,4 +330,39 @@ FateSelection select_fate_break_move(const FateGraph& graph, const std::vector<C
     return result;
 }
 
+// 予算の値が1以上で、#387 の提案上限以下であることを確かめる
+void require_budget_range(std::size_t value, std::size_t upper, const char* name) {
+    if (value < 1 || value > upper) {
+        fail(std::string(name) + " は1以上" + std::to_string(upper) + "以下であること");
+    }
+}
+
+void validate_fate_budget(const FateBudget& budget) {
+    require_budget_range(budget.top_n, 8, "top_n");                    // #387 提案上限 N <= 8
+    require_budget_range(budget.top_k, 4, "top_k");                    // #387 提案上限 K <= 4
+    require_budget_range(budget.max_fate_nodes, 32, "max_fate_nodes"); // #387 提案上限 <= 32
+}
+
+FateTrace summarize_fate_trace(const FateGraph& graph, const FateSelection& selection) {
+    FateTrace trace;
+    trace.node_count = graph.nodes.size();
+    trace.edge_count = graph.edges.size();
+    trace.goal_count = graph.goals.size();
+    for (const FateEdge& edge : graph.edges) {
+        // 強さが0の辺は依存として数えないため、未証明の数にも含めない
+        if (edge.dependency_strength > 0.0 && edge.status == FateEdgeStatus::Unproven) {
+            ++trace.unproven_edge_count;
+        }
+    }
+    trace.evaluated_count = selection.evaluated.size();
+    for (const FateCandidateScore& score : selection.evaluated) {
+        if (score.within_floor) {
+            ++trace.within_floor_count;
+        }
+    }
+    trace.stop_reason = selection.stop_reason;
+    trace.selected_move_index = selection.move_index;
+    return trace;
+}
+
 } // namespace kadoka::fate

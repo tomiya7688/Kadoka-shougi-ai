@@ -270,6 +270,49 @@ struct FateSelection {
 
 /*
 {
+  "責務": { "FateBudget": "探索に依存しない予算（基礎評価の上位手数・相手の PV 本数・前提ノード数）を表す" },
+  "フィールド": {
+    "top_n": "基礎評価の上位何手を前提破壊の評価対象にするか（1以上8以下）",
+    "top_k": "相手の PV を何本まで前提抽出に使うか（1以上4以下）。探索の後続単位で使う値",
+    "max_fate_nodes": "グラフの前提ノードの上限（1以上32以下）"
+  },
+  "補足": ["上限は #387 の提案値（N <= 8、K <= 4、max_fate_nodes <= 32）。既定値も同じ値にする"]
+}
+*/
+struct FateBudget {
+    std::size_t top_n{8};           // #387 提案値 N <= 8
+    std::size_t top_k{4};           // #387 提案値 K <= 4
+    std::size_t max_fate_nodes{32}; // #387 提案値 max_fate_nodes <= 32
+};
+
+/*
+{
+  "責務": { "FateTrace": "1手の前提破壊の着手選択を、後から追える数値の要約として表す（テレメトリの純粋部分）" },
+  "フィールド": {
+    "node_count": "前提ノードの数",
+    "edge_count": "辺の数（dependency_strength が 0 の辺を含む）",
+    "goal_count": "相手の未来の数",
+    "unproven_edge_count": "依存として数える（dependency_strength が 0 より大きい）未証明の辺の数",
+    "evaluated_count": "予算内で前提破壊の得点を求めた候補の数",
+    "within_floor_count": "強さの下限を満たした候補の数",
+    "stop_reason": "着手選択の停止理由",
+    "selected_move_index": "選ばれた手の識別子。候補がない時は空"
+  }
+}
+*/
+struct FateTrace {
+    std::size_t node_count{0};
+    std::size_t edge_count{0};
+    std::size_t goal_count{0};
+    std::size_t unproven_edge_count{0};
+    std::size_t evaluated_count{0};
+    std::size_t within_floor_count{0};
+    FateStopReason stop_reason{FateStopReason::NoCandidates};
+    std::optional<std::uint32_t> selected_move_index;
+};
+
+/*
+{
   "責務": { "to_string(FutureEventType)": "未来事象の種類の名前を返す" },
   "引数": { "type": "未来事象の種類" },
   "戻り値": ["種類の英語の識別名"]
@@ -392,5 +435,40 @@ void validate_fate_graph(const FateGraph& graph, std::size_t max_fate_nodes);
 */
 [[nodiscard]] FateSelection select_fate_break_move(const FateGraph& graph, const std::vector<CandidateMove>& candidates,
                                                    const FateSelectionConfig& config);
+
+/*
+{
+  "責務": { "validate_fate_budget": "予算の値が1以上、かつ #387 の提案上限以下であることを検査する" },
+  "処理": [
+    "1: top_n が 1 以上 8 以下であることを確認する",
+    "2: top_k が 1 以上 4 以下であることを確認する",
+    "3: max_fate_nodes が 1 以上 32 以下であることを確認する"
+  ],
+  "引数": { "budget": "検査する予算" },
+  "戻り値": [],
+  "エラー": { "std::invalid_argument": "上の範囲のどれかに違反する" },
+  "副作用": "なし"
+}
+*/
+void validate_fate_budget(const FateBudget& budget);
+
+/*
+{
+  "責務": { "summarize_fate_trace": "グラフと着手選択の結果から、数値の要約（FateTrace）を作る" },
+  "処理": [
+    "1: 前提ノード・辺・未来の数を数える",
+    "2: dependency_strength が 0 より大きい未証明の辺を数える",
+    "3: 評価した候補と強さの下限を満たした候補の数、停止理由、選ばれた手を写す"
+  ],
+  "引数": {
+    "graph": "相手の未来と前提のグラフ",
+    "selection": "select_fate_break_move の結果"
+  },
+  "戻り値": { "要約": "数値の要約" },
+  "副作用": "なし",
+  "補足": ["グラフの検査は行わない。検査は select_fate_break_move が済ませている前提で使う"]
+}
+*/
+[[nodiscard]] FateTrace summarize_fate_trace(const FateGraph& graph, const FateSelection& selection);
 
 } // namespace kadoka::fate
