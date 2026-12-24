@@ -195,5 +195,62 @@ class KataiProfileTest(unittest.TestCase):
         self.assertIn("| safety:catastrophic_rate |", report)
 
 
+    # {
+    #   "責務": {"test_label_rates_count_flags": "局面ラベルから率を数えることを確かめる"},
+    #   "処理": ["4 局面のフラグを作る", "2 指標の率が 1/4 と 2/4 になることを確かめる"],
+    #   "補足": ["ラベルの定義は本テストの対象外（検査用の真偽値）"]
+    # }
+    def test_label_rates_count_flags(self) -> None:
+        records = [
+            {"over_defense_rate": True, "eval_collapse_rate": True},
+            {"over_defense_rate": False, "eval_collapse_rate": True},
+            {"over_defense_rate": False, "eval_collapse_rate": False},
+            {"over_defense_rate": False, "eval_collapse_rate": False},
+        ]
+        rates = kp.label_rates(records, ("over_defense_rate", "eval_collapse_rate"))
+        self.assertAlmostEqual(rates["over_defense_rate"], 1 / 4)
+        self.assertAlmostEqual(rates["eval_collapse_rate"], 2 / 4)
+
+    # {
+    #   "責務": {"test_label_rates_reject_bad_input": "欠損・非 bool・空・未知指標を拒否することを確かめる"},
+    #   "処理": ["空の記録を拒否する", "フラグの欠けた記録を拒否する", "bool でない値を拒否する", "未知の指標を拒否する"],
+    #   "補足": ["欠損を 0 と見なさないことを確かめる"]
+    # }
+    def test_label_rates_reject_bad_input(self) -> None:
+        with self.assertRaises(ValueError):
+            kp.label_rates([], ("over_defense_rate",))
+        with self.assertRaises(ValueError):
+            kp.label_rates([{}], ("over_defense_rate",))
+        with self.assertRaises(ValueError):
+            kp.label_rates([{"over_defense_rate": 1}], ("over_defense_rate",))
+        with self.assertRaises(ValueError):
+            kp.label_rates([{"elo": True}], ("elo",))
+
+    # {
+    #   "責務": {"test_label_metric_blocks_promotion_when_worse": "ラベル由来の安全指標が悪化した候補を昇格させないことを確かめる"},
+    #   "処理": ["安全規則に偽陰性率を加えた Profile を作る", "候補のラベル率を悪くする", "keep_champion になることを確かめる"],
+    #   "補足": ["Elo は十分に上がっている条件で、安全指標だけが判定を止めることを示す"]
+    # }
+    def test_label_metric_blocks_promotion_when_worse(self) -> None:
+        doc = self._profile()
+        doc["safety_rules"].append({"metric": "catastrophic_false_negative_rate", "max_worsening": 0.0})
+        profile = kp.load_profile(doc)
+        champion = self._metrics(elo=1500.0, win_rate=0.5)
+        champion.update(
+            kp.label_rates([{"catastrophic_false_negative_rate": False}] * 4, ("catastrophic_false_negative_rate",))
+        )
+        candidate = self._metrics(elo=1600.0, win_rate=0.7)
+        candidate.update(
+            kp.label_rates(
+                [{"catastrophic_false_negative_rate": True}, {"catastrophic_false_negative_rate": False}],
+                ("catastrophic_false_negative_rate",),
+            )
+        )
+        result = kp.judge_candidate(champion, candidate, profile)
+        self.assertEqual(result["decision"], "keep_champion")
+        failed = [c["name"] for c in result["checks"] if not c["passed"]]
+        self.assertIn("safety:catastrophic_false_negative_rate", failed)
+
+
 if __name__ == "__main__":
     unittest.main()

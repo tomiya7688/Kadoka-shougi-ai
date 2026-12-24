@@ -1,8 +1,8 @@
 # かたいやつ 防御性能 Profile・Champion 昇格判定（v1）
 
 - 目的: 公式AI「かたいやつ」が勝率だけを上げて通常AI化していないかを、防御指標と固定ベンチマーク局面で確かめる Profile・昇格判定・regression report を定めます。
-- 状態: 一部実装（Profile 検査・ベンチマーク局面集合の形式・指標算出（対局記録から計算できるもの）・昇格判定・regression report は実装済み。ラベルが要る指標、局面の実行、league 接続は未実装。依存は要約の表を参照）
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（Profile 検査・ベンチマーク局面集合の形式・指標算出（対局記録とラベルから計算できるもの）・昇格判定・regression report は実装済み。ラベルの定義、局面の実行、league 接続は未実装。依存は要約の表を参照）
+- 最終確認日: 2026-12-24
 - 親ページ: [かたいやつ用 Badness / Risk 評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
 - 関連: Issue #201（親 #15、採用条件の基準は #200）、[公式モデル昇格ゲート](../../specifications/CHAMPION_GATE.md)、[防御性能 Metrics](../../../tools/defense_metrics/defense_metrics.py)
 
@@ -51,9 +51,15 @@
 | `draw_rate` | 上限で判定 | 同上 | 実装済み |
 | `win_rate` | 参考のみ | 勝ち数 / 対局数 | 実装済み（昇格の根拠にしない） |
 | `elo` | 大きいほど良い | league の rating（入力で受け取る） | 未実装（依存: league 接続。[LEAGUE_RATING_STORE_V1](../LEAGUE_RATING_STORE_V1.md) の結果を入力に使う） |
-| `catastrophic_false_negative_rate` / `eval_collapse_rate` / `king_safety_collapse_rate` / `material_blunder_rate` / `forced_loss_entry_rate` / `over_defense_rate` | 上の向きに従う | 局面ごとのラベルが必要 | 未実装（依存: #15 BadMoveEvaluator の評価結果、#200 の Full Engine） |
+| `catastrophic_false_negative_rate` / `eval_collapse_rate` / `king_safety_collapse_rate` / `material_blunder_rate` / `forced_loss_entry_rate` / `over_defense_rate` | 上の向きに従う | 局面ごとの真偽値ラベルから `label_rates` で率を求める | 率の計算は実装済み。ラベルの定義（閾値など）は未決で仕様不足、ラベルの生成は未実装（依存: #15 BadMoveEvaluator の評価結果、#200 の Full Engine） |
 
 指標 dict に無い安全指標や上限指標は、判定時に `ValueError` で拒否します。欠けた値を 0 として扱うことはしません。
+
+## ラベル由来の指標
+
+`label_rates(records, metric_names)` は、局面ごとの真偽値ラベル（各指標について `bool` のフラグ）の list から率（真の件数 / 記録数）を求めます。欠けたフラグや `bool` 以外の値は拒否し、0 と見なしません。判定に使うには、求めた率を指標 dict に足してから `judge_candidate` に渡します。
+
+ラベルの定義（例: 評価値の急落の閾値、偽陰性の判定条件）は本文では決めません。仕様が決まるまで、これらの指標は呼び出し側が与えるラベルに依存します。
 
 ## 固定ベンチマーク局面集合
 
@@ -87,4 +93,4 @@
 
 ## 検証
 
-- `python3 -I tests/katai_profile_test.py` で、Profile の検査、局面集合の検査、勝率だけでは昇格しないこと、重大悪手が増えた候補を昇格させないこと、対局数不足、指標の欠落、対局記録からの指標計算、レポートを確かめます。
+- `python3 -I tests/katai_profile_test.py` で、Profile の検査、局面集合の検査、勝率だけでは昇格しないこと、重大悪手が増えた候補を昇格させないこと、対局数不足、指標の欠落、対局記録からの指標計算、ラベル由来の率の計算と判定、レポートを確かめます。

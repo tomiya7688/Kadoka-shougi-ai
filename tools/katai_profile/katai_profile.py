@@ -60,6 +60,15 @@ SAFETY_METRICS = (
 )
 # 上限を超えてはいけない指標（過剰防御・千日手）
 CEILING_METRICS = ("over_defense_rate", "draw_rate")
+# 局面ラベルから label_rates で求める指標（対局記録だけでは計算できない）
+LABEL_METRICS = (
+    "catastrophic_false_negative_rate",
+    "eval_collapse_rate",
+    "king_safety_collapse_rate",
+    "material_blunder_rate",
+    "forced_loss_entry_rate",
+    "over_defense_rate",
+)
 # 昇格の根拠にできる指標。勝率は単独では根拠にしない
 IMPROVEMENT_METRICS = ("elo", "survival_length")
 # 安全規則に必ず含める指標（重大悪手の増加と catastrophic の増加を昇格させない）
@@ -244,6 +253,41 @@ def katai_metrics(games: list[dict[str, Any]], major_cp: int, catastrophic_cp: i
     n_games = metrics["n_games"]
     metrics["win_rate"] = wins / n_games if n_games else 0.0
     return metrics
+
+
+# {
+#   "責務": "局面ごとのラベル（真偽値）から、ラベルを要する安全指標と過剰防御率を率として求める",
+#   "処理": ["各記録に指定した指標名のフラグが bool であることを確認する", "指標ごとに真の件数を数える",
+#           "件数を記録数で割った率を求める"],
+#   "引数": {
+#     "records": "局面ごとのラベル dict の list（各 dict は metric_names の各指標について真偽値を持つ）",
+#     "metric_names": "求める指標名の tuple（LABEL_METRICS の部分集合）"
+#   },
+#   "戻り値": "指標名から率（0 から 1）への dict",
+#   "エラー": "記録が空、指標名が未知、フラグが欠けるか bool でない場合 ValueError",
+#   "補足": ["ラベルの定義（collapse の閾値など）は呼び出し側が決める。本関数は数えるだけ",
+#           "欠けたフラグを 0 として扱わない（欠損は拒否する）",
+#           "評価器の出力（#15 BadMoveEvaluator）と局面の実行（#200）は対象外"]
+# }
+def label_rates(records: list[dict[str, Any]], metric_names: tuple[str, ...]) -> dict[str, float]:
+    if not records:
+        raise ValueError("ラベル付きの記録が空です（率は定義できません）")
+    unknown = [m for m in metric_names if m not in LABEL_METRICS]
+    if unknown or not metric_names:
+        raise ValueError(f"ラベルから求められない指標です、または指定がありません: {unknown or metric_names!r}")
+    counts = {name: 0 for name in metric_names}
+    for index, record in enumerate(records):
+        if not isinstance(record, dict):
+            raise ValueError(f"records[{index}] は dict である必要があります: {type(record).__name__}")
+        for name in metric_names:
+            if name not in record:
+                raise ValueError(f"records[{index}] に指標 {name!r} のフラグがありません")
+            flag = record[name]
+            if not isinstance(flag, bool):
+                raise ValueError(f"records[{index}].{name} は bool である必要があります: {flag!r}")
+            if flag:
+                counts[name] += 1
+    return {name: counts[name] / len(records) for name in metric_names}
 
 
 # {
