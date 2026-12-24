@@ -191,4 +191,42 @@ DeliberationResult deliberate(std::span<const TrajectorySample> samples, const R
     return result;
 }
 
+/* {
+  "責務": "独立サンプルの一覧を、呼び出し側が与えた SampleDrawer で生成する（#257）",
+  "処理": [
+    "sample_count と draw を検証する",
+    "index 0 から順に draw を1回ずつ呼ぶ",
+    "各サンプルの候補手と評価値を検証する"
+  ],
+  "引数": {
+    "sample_count": "生成するサンプル数（1以上）",
+    "draw": "サンプル1件を生成する関数（空不可）"
+  },
+  "戻り値": {
+    "samples": "生成順に並んだサンプルの一覧"
+  },
+  "副作用": [],
+  "エラー": [
+    "sample_count が 0、draw が空、候補手が空、評価値が有限でない場合は std::invalid_argument"
+  ],
+  "補足": "サンプル間で状態を共有しない。独立性の保証は draw の実装に委ねる"
+} */
+std::vector<TrajectorySample> draw_independent_samples(const std::size_t sample_count, const SampleDrawer& draw) {
+    if (sample_count == 0)
+        throw std::invalid_argument("sample_count must be at least 1");
+    if (!draw)
+        throw std::invalid_argument("draw is required");
+
+    std::vector<TrajectorySample> samples;
+    samples.reserve(sample_count);
+    for (std::size_t index = 0; index < sample_count; ++index) {
+        TrajectorySample sample = draw(index);
+        if (sample.move.empty())
+            throw std::invalid_argument("drawn sample move must not be empty");
+        require_finite(sample.value_cp, "drawn sample value_cp must be finite");
+        samples.push_back(std::move(sample));
+    }
+    return samples;
+}
+
 } /* namespace kadoka::deliberation */

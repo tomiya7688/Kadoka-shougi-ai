@@ -47,6 +47,19 @@ using ReEvaluator = std::function<double(const std::string& move)>;
 
 /* {
   "責務": {
+    "SampleDrawer": "独立サンプル1件を生成する関数の型。確率的 policy / model への接続は呼び出し側が行う（未実装、依存: stochastic policy または model の推論 API）"
+  },
+  "引数": {
+    "index": "生成するサンプルの番号（0以上、sample_count 未満）。呼び出しごとに独立な乱数源を使うのは呼び出し側の責任"
+  },
+  "戻り値": {
+    "sample": "候補手と評価値を持つサンプル（候補手は空文字不可、評価値は有限値）"
+  }
+} */
+using SampleDrawer = std::function<TrajectorySample(std::size_t index)>;
+
+/* {
+  "責務": {
     "DeliberationOptions": "候補手選択と根拠の抽出に使うv1の基準値を保持する"
   },
   "フィールド": {
@@ -143,5 +156,28 @@ struct DeliberationResult {
 } */
 DeliberationResult deliberate(std::span<const TrajectorySample> samples, const ReEvaluator& reevaluate,
                               const DeliberationOptions& options = {});
+
+/* {
+  "責務": "独立サンプルの一覧を、呼び出し側が与えた SampleDrawer で生成する（#257）。サンプル間の共有状態は持たない",
+  "処理": [
+    "sample_count が 1 以上で、draw が空でないことを検証する",
+    "index 0 から sample_count - 1 まで draw を1回ずつ呼ぶ",
+    "返されたサンプルの候補手が空文字でなく、評価値が有限値であることを検証する"
+  ],
+  "引数": {
+    "sample_count": "生成するサンプル数（1以上）",
+    "draw": "サンプル1件を生成する関数（空不可）"
+  },
+  "戻り値": {
+    "samples": "生成順に並んだサンプルの一覧（deliberate の入力にそのまま使える）"
+  },
+  "副作用": [],
+  "エラー": [
+    "sample_count が 0 または draw が空の場合は std::invalid_argument",
+    "生成されたサンプルの候補手が空、または評価値が有限でない場合は std::invalid_argument"
+  ],
+  "補足": "独立性（乱数源の分離）は保証しない。確率的 policy への接続は未実装（依存先）。同じ draw からは同じ結果を返す"
+} */
+std::vector<TrajectorySample> draw_independent_samples(std::size_t sample_count, const SampleDrawer& draw);
 
 } /* namespace kadoka::deliberation */

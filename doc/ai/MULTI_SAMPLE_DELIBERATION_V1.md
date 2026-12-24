@@ -1,6 +1,6 @@
 # Multi-sample Deliberation v1
 
-- 状態: v1 仕様（候補手の集計と選択まで実装。サンプル生成と探索・value モデルへの接続は未実装）
+- 状態: v1 仕様（候補手の集計と選択、および独立サンプルの生成駆動まで実装。確率的 policy・探索・value モデルへの接続は未実装）
 - 最終確認日: 2026-12-23
 - 関連: [#257](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/257)（親 #205）、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
 
@@ -15,7 +15,7 @@
 - rare alternative discovery: 得票率が低いが再評価値が選択手に近い手を返します。
 - Full Engine への search seeds: 再評価値の上位 `seed_limit` 件を返します。
 
-実装は `kadoka::deliberation::deliberate` です。コードは `tools/multi_sample_deliberation/`、テストは `kadoka_multi_sample_deliberation_test` です。
+実装は `kadoka::deliberation::deliberate` と、サンプル生成の駆動 `kadoka::deliberation::draw_independent_samples` です。コードは `tools/multi_sample_deliberation/`、テストは `kadoka_multi_sample_deliberation_test` です。
 
 ## 入力契約
 
@@ -43,6 +43,13 @@
 
 一致度と分散を等重みで平均します。これは CONFIDENCE_SCORER_V1 の「指標の単純平均」と同じ考え方です。spread_scale_cp の既定値は 100 cp です。これは CONFIDENCE_SCORER_V1 の候補差の基準（gap / (gap + 100)）に揃えた値です。
 
+## 独立サンプルの生成
+
+- `draw_independent_samples(sample_count, draw)` は index 0 から sample_count - 1 まで `draw(index)` を1回ずつ呼び、サンプルの一覧を返します。
+- sample_count は1以上、draw は空不可です。生成された候補手は空文字不可、評価値は有限値でなければ `std::invalid_argument` を送出します。
+- 独立性（乱数源の分離）は保証しません。draw の実装（確率的 policy からのサンプリング）は呼び出し側の責任です。
+- 確率的 policy / model の推論 API への接続は未実装です（依存先）。
+
 ## 稀な代替と search seeds
 
 - 稀な代替: 選択手以外で、得票率が rare_share_threshold 未満かつ再評価値が「選択手の再評価値 - rare_margin_cp」以上の候補手です。既定値は得票率 0.25 未満（サンプルの4分の1未満）と 50 cp です。
@@ -52,7 +59,7 @@
 
 ## 未実装（依存先）
 
-- 確率的 policy / model からの独立サンプル生成: 未実装（依存: stochastic policy または model の推論 API）。現在の入力は呼び出し側が作ったサンプルです。
+- 確率的 policy / model からの独立サンプル生成: 駆動部（`draw_independent_samples`）は実装済み。draw を policy / model に接続する部分は未実装（依存: stochastic policy または model の推論 API）。
 - value モデルまたは探索による `reevaluate` の接続: 未実装（依存: Full Engine の探索 API と value モデル）。現在は関数を注入する形です。
 - Full Engine の探索への search seeds の投入: 未実装（依存: Full Engine の探索 API）。
 - Confidence Router（#213）への uncertainty の接続: 未実装（依存: #213）。
@@ -60,5 +67,5 @@
 
 ## 完了確認
 
-- kadoka_multi_sample_deliberation_test は、多数決に頼らない選択、一致度と分散による confidence の値、稀な代替、search seeds の上限と順序、同点の決め方、不正入力と再評価欠損の拒否を検査します。
+- kadoka_multi_sample_deliberation_test は、多数決に頼らない選択、一致度と分散による confidence の値、稀な代替、search seeds の上限と順序、同点の決め方、不正入力と再評価欠損の拒否、独立サンプルの生成順と生成時の不正入力の拒否を検査します。
 - kadoka_shogi_multi_sample_deliberation は通常のC++ビルドへ含まれます。

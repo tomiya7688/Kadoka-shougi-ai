@@ -186,6 +186,48 @@ int main() {
         expect_invalid(one, table_reevaluator({{"A", 0.0}}), DeliberationOptions{.seed_limit = 0});
         expect_invalid(one, table_reevaluator({{"A", 0.0}}), DeliberationOptions{.spread_scale_cp = 0.0});
         expect_invalid(one, table_reevaluator({{"A", 0.0}}), DeliberationOptions{.rare_share_threshold = 1.5});
+        /* 独立サンプルの生成は index 順に draw を1回ずつ呼び、結果を deliberate へそのまま渡せる。 */
+        const Samples drawn = kadoka::deliberation::draw_independent_samples(3, [](const std::size_t index) {
+            return TrajectorySample{index == 1 ? "B" : "A", static_cast<double>(index)};
+        });
+        check(drawn.size() == 3, "draw_independent_samples returns sample_count samples");
+        check(drawn[0].move == "A" && drawn[1].move == "B" && drawn[2].move == "A", "samples keep index order");
+        check(near(drawn[2].value_cp, 2.0), "sample value is kept");
+        const DeliberationResult from_drawn = deliberate(drawn, table_reevaluator({{"A", 1.0}, {"B", 5.0}}));
+        check(from_drawn.selected_move == "B", "drawn samples feed deliberate");
+
+        /* 生成の不正（件数0、draw 空、候補手空、評価値の欠損）は拒否する。 */
+        const auto ok_draw = [](const std::size_t) { return TrajectorySample{"A", 0.0}; };
+        bool drawer_rejected = false;
+        try {
+            (void)kadoka::deliberation::draw_independent_samples(0, ok_draw);
+        } catch (const std::invalid_argument&) {
+            drawer_rejected = true;
+        }
+        check(drawer_rejected, "sample_count 0 is rejected");
+        drawer_rejected = false;
+        try {
+            (void)kadoka::deliberation::draw_independent_samples(1, kadoka::deliberation::SampleDrawer{});
+        } catch (const std::invalid_argument&) {
+            drawer_rejected = true;
+        }
+        check(drawer_rejected, "empty drawer is rejected");
+        drawer_rejected = false;
+        try {
+            (void)kadoka::deliberation::draw_independent_samples(
+                1, [](const std::size_t) { return TrajectorySample{"", 0.0}; });
+        } catch (const std::invalid_argument&) {
+            drawer_rejected = true;
+        }
+        check(drawer_rejected, "empty drawn move is rejected");
+        drawer_rejected = false;
+        try {
+            (void)kadoka::deliberation::draw_independent_samples(
+                1, [](const std::size_t) { return TrajectorySample{"A", std::numeric_limits<double>::quiet_NaN()}; });
+        } catch (const std::invalid_argument&) {
+            drawer_rejected = true;
+        }
+        check(drawer_rejected, "non-finite drawn value is rejected");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
