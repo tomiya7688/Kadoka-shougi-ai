@@ -51,9 +51,9 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 
 ## Descendant の保存項目と Anti-Subway の静的検出
 
-- Descendant（`DescendantRecord`）: 地下鉄由来の局面の保存項目です。迂回回数は `count_reroutes` で履歴から数えます。`subway_origin`、路線の地下の段（`underground_rank`）と行き先の筋（`destination_file`）の組を route_id とし、`surface_exit`、`reroute_count`（0 以上）、データ区分（`bucket_for_state` の結果）を持ちます。`make_descendant_record` が路線と進行段階から作り、不正な迂回回数や筋（1〜9 の外）は `std::invalid_argument` で拒否します。`format_descendant_record` は `subway_origin=true;route=9-7;surface_exit=false;reroute_count=0` の形の1行にします。
+- Descendant（`DescendantRecord`）: 地下鉄由来の局面の保存項目です。迂回回数は `count_reroutes` で履歴から数えます。`subway_origin`、路線の地下の段（`underground_rank`）と行き先の筋（`destination_file`）の組を route_id とし、`surface_exit`、`reroute_count`（0 以上）、データ区分（`bucket_for_state` の結果）を持ちます。`make_descendant_record` が路線と進行段階から作り、不正な迂回回数や筋（1〜9 の外）は `std::invalid_argument` で拒否します。`format_descendant_record` は `subway_origin=true;route=9-7;surface_exit=false;reroute_count=0` の形の1行にします。`save_descendant_records` は保存項目の並びを、全件の検査のあとで1件1行に書き出します（不正な件があれば何も書きません。区分は行に含めません）。
 - Anti-Subway（`AntiSubwayTactic`）: 相手の対策の7種（Issue #338 の 10 節）を値として持ちます。特徴量から静的に検出できるのは `BlockBottomRank`（地下に無く降下路が塞がれている）と `RestrictLateral`（地下にあり横の到達幅が1以下）の2つだけです。`detect_static_anti_subway` がこの2つを列挙し、区分は `AntiSubway` にします。
-- 未実装（依存: 対局評価・学習。#338）: 残りの5種（PunishTempo・KingSideFirst・IsolateRook・FakeWeakness・PreemptTransfer）は探索で見つけるため未実装です。対策を探す敵の集団、発見した対策の hard dataset への追加、descendant データの生成と保存も未実装です。`reroute_count` は `count_reroutes`（進行段階の履歴で Rerouting へ入った回数）で数えた値を呼び出し側が与えます（Engine はまだ履歴を集めません。#338）。
+- 未実装（依存: 対局評価・学習。#338）: 残りの5種（PunishTempo・KingSideFirst・IsolateRook・FakeWeakness・PreemptTransfer）は探索で見つけるため未実装です。対策を探す敵の集団、発見した対策の hard dataset への追加、descendant データの生成（対局からの収集）も未実装です。`reroute_count` は `count_reroutes`（進行段階の履歴で Rerouting へ入った回数）で数えた値を呼び出し側が与えます（Engine はまだ履歴を集めません。#338）。
 
 ## 版（Reference）
 
@@ -82,7 +82,7 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 | Rerouting | 部分 | 路線が無い時は地下鉄を捨てて材料評価で指す。残りの路線の中で最良を選ぶ。履歴から迂回回数を数える `count_reroutes` は実装済み。Engine が探索の履歴を集めて渡す部分は未実装（依存: Engine の履歴。#338） |
 | Safety Floor | 達成 | 安全床（`safety_margin_cp`）、合法 fallback、予算切れ時の合法手 |
 | Anti-Subway population | 部分 | 遮断の危険の指標（`blockage_risk`）、対策の値（`AntiSubwayTactic`）と静的検出（2種）まで。対策を探す敵の集団と、発見した対策の hard dataset 追加は未実装（依存: 対局評価・学習。#338） |
-| descendant dataset | 部分 | 区分の対応（`bucket_for_state`）と保存項目（`DescendantRecord`、1行の形式）まで。データの生成と保存は未実装（依存: 対局評価・学習。#338） |
+| descendant dataset | 部分 | 区分の対応（`bucket_for_state`）と保存項目（`DescendantRecord`、1行の形式）、1件1行の書き出し（`save_descendant_records`）まで。データの生成は未実装（依存: 対局評価・学習。#338） |
 | Pure/Reference | 部分 | 統合版と Route Planner 版を登録・対局。Book 版は未実装（定跡データ待ち。#338） |
 | #323 integration | 未達 | #323（GUI）が外部依存。GUI への表示は作っていない |
 | #337 とのspecialist benchmark | 未達 | #337（たつまき）の実装がこのブランチの main に無いため、比較対象を作れない |
@@ -90,7 +90,7 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 ## 検証
 
 - `ctest -R kadoka_subway_rook`: `kadoka_subway_rook_test` と `kadoka_subway_rook_match_test` が通ります。
-- 単体試験は、初期局面（降下路が塞がれた飛車）、地下の飛車（到達幅3、親和性200）、降下路の整理（駒数1）、横に進めない飛車（BlockedLine）、敵陣の飛車（SurfaceAttack）、飛車が無い（Outside）、行き先の弱点（相手玉の筋10、端の筋14）、合法 fallback（ノード上限1）、版ごとの登録 ID、Descendant の保存項目（形式と不正値の拒否）、Anti-Subway の静的検出（降下路の封鎖と横移動の制限）、迂回回数の数え方（`count_reroutes`）を確かめます。
+- 単体試験は、初期局面（降下路が塞がれた飛車）、地下の飛車（到達幅3、親和性200）、降下路の整理（駒数1）、横に進めない飛車（BlockedLine）、敵陣の飛車（SurfaceAttack）、飛車が無い（Outside）、行き先の弱点（相手玉の筋10、端の筋14）、合法 fallback（ノード上限1）、版ごとの登録 ID、Descendant の保存項目（形式と不正値の拒否）、保存項目の1件1行の書き出し（不正な件があれば何も書かないこと）、Anti-Subway の静的検出（降下路の封鎖と横移動の制限）、迂回回数の数え方（`count_reroutes`）を確かめます。
 - 対局試験は、統合版と Route Planner 版、統合版と同じ材料評価の αβ 基準の対局で、不正手が0、手数が正、固定計画の再現を確かめます。
 
 ## 未解決
@@ -98,4 +98,4 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 - 初期値（重み、加点の上限、安全床の幅、既定のノード上限 200000）はすべて #338 です。対局試験の結果で決めます。
 - #323（GUI の表示）と #337（たつまきとの比較）は外部依存のため未実装です。
 - Book 版は未実装です（依存: 地下鉄の定跡棋譜データ）。
-- Anti-Subway population の探索部分と descendant dataset の生成・保存は未実装です（依存: 対局評価・学習。#338）。
+- Anti-Subway population の探索部分と descendant dataset の生成は未実装です（依存: 対局評価・学習。#338）。

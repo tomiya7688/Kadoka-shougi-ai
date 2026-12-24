@@ -8,6 +8,7 @@
 #include "kadoka/subway/territory.hpp"
 
 #include <cassert>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -278,6 +279,43 @@ void test_descendant_record() {
 
 /*
 {
+  "責務": "保存項目の並びを1件1行で書き出し、不正な件があれば何も書かないことを確かめる",
+  "処理": ["各件が1行になり件数が返る", "不正な迂回回数は何も書かずに拒否する", "不正な筋は何も書かずに拒否する"]
+}
+*/
+void test_save_descendant_records() {
+    DescendantRecord first;
+    first.subway_origin = true;
+    first.underground_rank = 9;
+    first.destination_file = 7;
+    first.surface_exit = false;
+    first.reroute_count = 0;
+    DescendantRecord second = first;
+    second.reroute_count = 2;
+
+    std::ostringstream out;
+    assert(save_descendant_records(out, {first, second}) == 2);
+    const std::string expected = "subway_origin=true;route=9-7;surface_exit=false;reroute_count=0\n"
+                                 "subway_origin=true;route=9-7;surface_exit=false;reroute_count=2\n";
+    assert(out.str() == expected);
+
+    std::ostringstream empty;
+    assert(save_descendant_records(empty, {}) == 0 && empty.str().empty());
+
+    std::ostringstream rejected;
+    DescendantRecord negative = first;
+    negative.reroute_count = -1;
+    expect_throws([&] { static_cast<void>(save_descendant_records(rejected, {first, negative})); });
+    assert(rejected.str().empty());
+
+    DescendantRecord bad_file = first;
+    bad_file.destination_file = 0;
+    expect_throws([&] { static_cast<void>(save_descendant_records(rejected, {first, bad_file})); });
+    assert(rejected.str().empty());
+}
+
+/*
+{
   "責務": "進行段階の履歴から迂回の回数を数えることを確かめる",
   "処理": ["空の履歴は0", "Rerouting へ入るたびに1回", "Rerouting が続く間は1回", "迂回が無い履歴は0"]
 }
@@ -335,6 +373,7 @@ int main() {
     test_registry_ids();
     test_descendant_record();
     test_count_reroutes();
+    test_save_descendant_records();
     test_static_anti_subway();
     return 0;
 }

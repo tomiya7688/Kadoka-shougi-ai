@@ -4,13 +4,15 @@
 {
   "責務": "地下鉄由来の局面（Descendant）の保存項目を値として表し、1行の文字列にする（Issue #338 の 12. Descendant Specialization）",
   "依存": ["kadoka_shogi_subway_rook の route_planner（路線）", "territory（Railway State・データ区分）"],
-  "補足": "データの生成と保存は未実装（依存: 対局評価・学習。#338）"
+  "補足": "データの生成は未実装（依存: 対局評価・学習。#338）。1行ごとの書き出し（save_descendant_records）は実装済み"
 }
 */
 
 #include "kadoka/subway/route_planner.hpp"
 #include "kadoka/subway/territory.hpp"
 
+#include <cstddef>
+#include <ostream>
 #include <string>
 #include <vector>
 
@@ -73,6 +75,26 @@ struct DescendantRecord {
 }
 */
 [[nodiscard]] std::string format_descendant_record(const DescendantRecord& record);
+
+/*
+{
+  "責務": { "save_descendant_records": "保存項目の並びを、1件1行の形式で出力に書き出す（Issue #338 の 12. Descendant dataset の保存部分）" },
+  "処理": [
+    "全件を先に検査し、不正な件があれば何も書かずに std::invalid_argument を投げる（reroute_count が 0 未満、または筋・段が 1〜9 の外）",
+    "検査が通ったら件ごとに format_descendant_record の行と改行を書く",
+    "出力の書き込みに失敗したら std::runtime_error を投げる"
+  ],
+  "引数": {
+    "out": "書き出し先の出力ストリーム",
+    "records": "保存項目の並び"
+  },
+  "戻り値": { "written": "書き出した件数" },
+  "副作用": "out に文字列を書き込む",
+  "エラー": "不正な件は std::invalid_argument、書き込み失敗は std::runtime_error",
+  "補足": ["bucket は行に含めない（format_descendant_record と同じ）", "生成（対局からの収集）は未実装（#338）"]
+}
+*/
+std::size_t save_descendant_records(std::ostream& out, const std::vector<DescendantRecord>& records);
 
 /*
 {

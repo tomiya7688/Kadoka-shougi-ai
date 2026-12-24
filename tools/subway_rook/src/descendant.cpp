@@ -1,5 +1,7 @@
 #include "kadoka/subway/descendant.hpp"
 
+#include <cstddef>
+#include <ostream>
 #include <stdexcept>
 #include <string>
 
@@ -48,6 +50,28 @@ std::string format_descendant_record(const DescendantRecord& record) {
     return "subway_origin=" + bool_text(record.subway_origin) + ";route=" + std::to_string(record.underground_rank) +
            "-" + std::to_string(record.destination_file) + ";surface_exit=" + bool_text(record.surface_exit) +
            ";reroute_count=" + std::to_string(record.reroute_count);
+}
+
+std::size_t save_descendant_records(std::ostream& out, const std::vector<DescendantRecord>& records) {
+    /* 先に全件を検査し、不正な件があれば何も書かない */
+    for (const DescendantRecord& record : records) {
+        if (record.reroute_count < 0) {
+            throw std::invalid_argument("reroute_count は 0 以上でなければなりません");
+        }
+        if (record.destination_file < 1 || record.destination_file > 9 || record.underground_rank < 1 ||
+            record.underground_rank > 9) {
+            throw std::invalid_argument("destination_file と underground_rank は 1〜9 でなければなりません");
+        }
+    }
+
+    /* 件ごとに1行ずつ書き出す */
+    for (const DescendantRecord& record : records) {
+        out << format_descendant_record(record) << '\n';
+    }
+    if (!out) {
+        throw std::runtime_error("保存項目の書き込みに失敗しました");
+    }
+    return records.size();
 }
 
 int count_reroutes(const std::vector<RailwayState>& history) {
