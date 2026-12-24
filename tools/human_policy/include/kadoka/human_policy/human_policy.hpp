@@ -8,6 +8,7 @@
 #include "kadoka/dataset/dataset_splitter.hpp"
 #include "kadoka/move_selector/move_selector.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -132,6 +133,44 @@ struct PolicyMetrics {
   ]
 } */
 PolicyMetrics compute_policy_metrics(std::span<const PolicyObservation> observations);
+
+/* {
+  "責務": { "LevelCrossEvaluation": "モデルの棋力帯と held-out 局面の棋力帯の組ごとの一致指標と、同じ帯のモデルが他の帯より厳密に当てたかを保持する" },
+  "フィールド": {
+    "metrics": "[モデルの帯の添字][局面の帯の添字] の一致指標",
+    "diagonal_strictly_best": "[局面の帯の添字] ごとに、同じ帯のモデルの top1_accuracy が他の全帯より厳密に大きければ true"
+  },
+  "補足": [
+    "Issue #361 の「Lv1の手をLv1が最もよく予測できるか」を測るための型。Lv間の棋風・ミス差の確認にも使う",
+    "同点は『最もよい』と数えない。一致を甘く判定しないため"
+  ]
+} */
+struct LevelCrossEvaluation {
+    std::array<std::array<PolicyMetrics, kLevelCount>, kLevelCount> metrics{};
+    std::array<bool, kLevelCount> diagonal_strictly_best{};
+};
+
+/* {
+  "責務": { "compute_level_cross_evaluation": "同じ held-out 局面列に対し、各帯のモデルの一致指標を帯の組ごとに計算し、同じ帯のモデルが最もよく当てたかを判定する" },
+  "処理": [
+    "observations[model][data] の各列を compute_policy_metrics で評価する（空の列は例外）",
+    "同じ局面の帯（data）の列では、モデルごとの件数が一致することを検査する（条件の違う比較を防ぐ）",
+    "各 data について、model == data の top1_accuracy が他の全 model より厳密に大きいかを判定する"
+  ],
+  "引数": {
+    "observations": "[モデルの帯の添字][局面の帯の添字] の局面列。同じ局面の帯の列は、モデルごとに同じ人間の手の並びを想定する"
+  },
+  "戻り値": { "evaluation": "帯の組ごとの指標と、帯ごとの厳密な最良判定" },
+  "副作用": [ "なし" ],
+  "エラー": {
+    "std::invalid_argument": "局面列が空、局面が不正、または同じ局面の帯でモデル間の件数が一致しない場合"
+  },
+  "補足": [
+    "人間の手の並びを揃えることは呼び出し側の責務。この関数は件数の一致だけを検査する"
+  ]
+} */
+LevelCrossEvaluation compute_level_cross_evaluation(
+    const std::array<std::array<std::vector<PolicyObservation>, kLevelCount>, kLevelCount>& observations);
 
 /* {
   "責務": { "TemperatureSelector": "学習出力のlogitを温度で割った確率分布から、seedで決まる抽選で1手を選ぶ" },

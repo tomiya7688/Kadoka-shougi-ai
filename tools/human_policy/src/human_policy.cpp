@@ -158,6 +158,34 @@ PolicyMetrics compute_policy_metrics(std::span<const PolicyObservation> observat
     return metrics;
 }
 
+LevelCrossEvaluation compute_level_cross_evaluation(
+    const std::array<std::array<std::vector<PolicyObservation>, kLevelCount>, kLevelCount>& observations) {
+    LevelCrossEvaluation evaluation;
+    for (std::size_t model = 0; model < kLevelCount; ++model) {
+        for (std::size_t data = 0; data < kLevelCount; ++data)
+            evaluation.metrics[model][data] = compute_policy_metrics(observations[model][data]);
+    }
+
+    for (std::size_t data = 0; data < kLevelCount; ++data) {
+        // 同じ局面の帯では、モデルごとに件数が揃っていることを求める（条件の違う比較を防ぐ）。
+        const std::size_t expected_count = evaluation.metrics[0][data].count;
+        for (std::size_t model = 1; model < kLevelCount; ++model) {
+            if (evaluation.metrics[model][data].count != expected_count)
+                throw std::invalid_argument("models must be evaluated on the same number of held-out observations");
+        }
+
+        // 同じ帯のモデルが、他の全帯より厳密に大きい Top-1 を持つかを判定する（同点は不合格）。
+        bool strictly_best = true;
+        const double own_top1 = evaluation.metrics[data][data].top1_accuracy;
+        for (std::size_t model = 0; model < kLevelCount; ++model) {
+            if (model != data && own_top1 <= evaluation.metrics[model][data].top1_accuracy)
+                strictly_best = false;
+        }
+        evaluation.diagonal_strictly_best[data] = strictly_best;
+    }
+    return evaluation;
+}
+
 TemperatureSelector::TemperatureSelector(const double temperature, const std::uint64_t seed)
     : temperature_(temperature), rng_(seed) {
     if (!std::isfinite(temperature) || temperature <= 0.0)

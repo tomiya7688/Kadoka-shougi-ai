@@ -2,6 +2,7 @@
 #include "kadoka/human_policy/human_game.hpp"
 #include "kadoka/human_policy/human_policy.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -16,6 +17,9 @@ namespace {
 
 using kadoka::dataset::SplitName;
 using kadoka::human_policy::assign_mover_level;
+using kadoka::human_policy::assign_strength_level;
+using kadoka::human_policy::compute_level_cross_evaluation;
+using kadoka::human_policy::compute_policy_metrics;
 using kadoka::human_policy::decide_next_fetch;
 using kadoka::human_policy::FetchAction;
 using kadoka::human_policy::FetchPolicy;
@@ -23,8 +27,7 @@ using kadoka::human_policy::GameOrigin;
 using kadoka::human_policy::GameResult;
 using kadoka::human_policy::HumanGame;
 using kadoka::human_policy::is_human_vs_human;
-using kadoka::human_policy::assign_strength_level;
-using kadoka::human_policy::compute_policy_metrics;
+using kadoka::human_policy::kLevelCount;
 using kadoka::human_policy::PlayerSplitEntry;
 using kadoka::human_policy::PolicyObservation;
 using kadoka::human_policy::TemperatureSelector;
@@ -164,6 +167,53 @@ void test_policy_metrics() {
                                         "actual index out of range");
     expect_throw<std::invalid_argument>([] { compute_policy_metrics(std::vector<PolicyObservation>{{{}, 0}}); },
                                         "empty legal moves must throw");
+}
+
+// {
+//   責務: [test_level_cross_evaluation: 同じ帯のモデルが厳密に最もよく当たる判定と、同点・件数不一致・空の拒否を検証する],
+//   処理: [1: 対角が厳密に最良の場合を確かめる] [2: 同点の帯は最良と数えないことを確かめる] [3: 件数の違い・空の列を拒否する],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [検証に失敗した場合runtime_error]
+// }
+void test_level_cross_evaluation() {
+    // 帯 d の局面では、モデル m == d だけが人間の手（添字0）を1位に置く。
+    const auto make_grid = [](const std::size_t tie_model, const std::size_t tie_data) {
+        std::array<std::array<std::vector<PolicyObservation>, kLevelCount>, kLevelCount> grid{};
+        for (std::size_t model = 0; model < kLevelCount; ++model) {
+            for (std::size_t data = 0; data < kLevelCount; ++data) {
+                const bool human_first = model == data || (model == tie_model && data == tie_data);
+                const std::vector<double> probabilities =
+                    human_first ? std::vector<double>{0.9, 0.1} : std::vector<double>{0.1, 0.9};
+                grid[model][data] = {{probabilities, 0}, {probabilities, 0}};
+            }
+        }
+        return grid;
+    };
+
+    const auto strict = compute_level_cross_evaluation(make_grid(kLevelCount, kLevelCount));
+    for (std::size_t data = 0; data < kLevelCount; ++data) {
+        require(strict.diagonal_strictly_best[data], "own level is strictly best");
+        require(strict.metrics[data][data].top1_accuracy == 1.0, "own level top1 is 1.0");
+        require(strict.metrics[(data + 1) % kLevelCount][data].top1_accuracy == 0.0, "other level top1 is 0.0");
+    }
+
+    // 帯 2 の局面で、モデル 0 が自帯と同じ Top-1 になる場合は厳密な最良と数えない。
+    const auto tied = compute_level_cross_evaluation(make_grid(0, 2));
+    require(!tied.diagonal_strictly_best[2], "tie is not strictly best");
+    require(tied.diagonal_strictly_best[0] && tied.diagonal_strictly_best[1] && tied.diagonal_strictly_best[3],
+            "other bands are unaffected by the tie");
+
+    // 同じ局面の帯で件数が違うモデルは比較しない。空の列は compute_policy_metrics が拒否する。
+    auto mismatched = make_grid(kLevelCount, kLevelCount);
+    mismatched[1][0].pop_back();
+    expect_throw<std::invalid_argument>([&mismatched] { compute_level_cross_evaluation(mismatched); },
+                                        "counts must match within a data level");
+    auto empty_cell = make_grid(kLevelCount, kLevelCount);
+    empty_cell[3][3].clear();
+    expect_throw<std::invalid_argument>([&empty_cell] { compute_level_cross_evaluation(empty_cell); },
+                                        "empty observation list must throw");
 }
 
 // {
@@ -313,8 +363,9 @@ void test_gentle_fetch() {
     expect_throw<std::invalid_argument>([&policy] { decide_next_fetch(policy, 429, -1.0, 0, 0.0, false); },
                                         "negative Retry-After must be rejected");
     const FetchPolicy bad_jitter{1.0, 2.0, 60.0, 2.0, 3};
-    expect_throw<std::invalid_argument>([&bad_jitter] { decide_next_fetch(bad_jitter, 200, std::nullopt, 0, 0.0, false); },
-                                        "jitter_ratio above 1 must be rejected");
+    expect_throw<std::invalid_argument>(
+        [&bad_jitter] { decide_next_fetch(bad_jitter, 200, std::nullopt, 0, 0.0, false); },
+        "jitter_ratio above 1 must be rejected");
     const FetchPolicy bad_max{1.0, 2.0, 1.0, 0.0, 3};
     expect_throw<std::invalid_argument>([&bad_max] { decide_next_fetch(bad_max, 200, std::nullopt, 0, 0.0, false); },
                                         "backoff maximum below base must be rejected");
@@ -327,6 +378,7 @@ int main() {
         test_strength_level();
         test_mover_level();
         test_policy_metrics();
+        test_level_cross_evaluation();
         test_temperature_selector();
         test_player_isolation();
         test_human_game_filter();

@@ -49,6 +49,7 @@ CMake の登録は `kadoka_shogi_human_policy`（ライブラリ）と `kadoka_h
 - 人間の手の順位は、確率が人間の手以上の他の手の個数に1を足して決めます。同点は人間の手より上位として数えます。一致を甘く数えないためです。
 - `compute_policy_metrics` は Top-1 一致率、Top-3 と Top-5 の recall、負の対数確率の平均（交差エントロピー）を返します。確率0の人間の手は平滑化せず、平均を +inf にします。
 - Top-3 と Top-5 は Issue #361 の評価項目に合わせています。
+- `compute_level_cross_evaluation` は、モデルの棋力帯（行）と held-out 局面の棋力帯（列）の組ごとに上の指標を計算します。同じ局面の帯の列では、モデルごとの件数が揃っていることを検査します（条件の違う比較を防ぐため）。各局面の帯で、同じ帯のモデルの Top-1 一致率が他の全帯より厳密に大きいかを `diagonal_strictly_best` に記録します。同点は「最もよい」と数えません。Issue #361 の「Lv1 の手を Lv1 が最もよく予測できるか」の判定に使います。人間の手の並びを揃えることは呼び出し側の責務です。
 
 ## 温度付きの着手選択
 
@@ -89,12 +90,12 @@ CMake の登録は `kadoka_shogi_human_policy`（ライブラリ）と `kadoka_h
 | Lv別データセットの生成                          | 未実装       | 上の3項目                                                         |
 | Lv別 Human Policy の学習                  | 未実装       | 学習基盤とデータセット                                                   |
 | 合法手の列挙と人間の手の添字への対応付け                  | 未実装       | Core（合法手生成、#217）                                              |
-| held-out 評価の実行（帯別の Top-1 など）          | 指標の関数のみ実装 | 同一条件の held-out データ、対局評価への接続                                   |
+| held-out 評価の実行（帯別の Top-1 など）          | 指標と帯の組の判定関数のみ実装 | 同一条件の held-out データ、対局評価への接続                                   |
 | 自己評価との学習境界の実装                         | 由来による除外のみ実装 | 対局評価と学習サイクル                                                   |
 | #323 の表示（League GUI）                  | 未実装       | #323                                                          |
 | Pure / Reference への登録                 | 未実装       | Registry（participant registry）と着手選択の接続                        |
 
 ## 検証
 
-- `ctest -R kadoka_human_policy_test` で、境界の割り当て（境界値・欠損・不正な境界）、着手者の棋力の使い分け、順位・同点・確率0・不正入力、温度選択の seed 再現性と低温での argmax、プレイヤー単位の漏洩検出、human-vs-human の判定、待機判定（成功・バックオフ・Retry-After・上限・停止・不正入力）を確かめます。
+- `ctest -R kadoka_human_policy_test` で、境界の割り当て（境界値・欠損・不正な境界）、着手者の棋力の使い分け、順位・同点・確率0・不正入力、温度選択の seed 再現性と低温での argmax、プレイヤー単位の漏洩検出、human-vs-human の判定、待機判定（成功・バックオフ・Retry-After・上限・停止・不正入力）、帯の組ごとの厳密な最良判定（同点・件数不一致・空の列）を確かめます。
 - 完了時は `python3 tools/check_json_comments.py origin/main HEAD` と `python3 tools/check_shortcuts.py --base origin/main --head HEAD` を通します。
