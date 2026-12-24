@@ -157,4 +157,53 @@ struct FactorialSummary {
 [[nodiscard]] FactorialSummary summarize_factorial(std::span<const std::string> factors,
                                                    std::span<const FactorialRun> runs);
 
+/* {
+  "責務": "[LoopStage: 自動 ablation の loop の段階を表す。hypothesis/config から result registry までの順に並ぶ（#281）]",
+  "補足": "[段階の順序は Issue #281 の loop（hypothesis/config → train/build → fixed benchmark → league matches → compute/latency → confidence/calibration → result registry）に従う。失敗時の扱いは本文に記載がないため、この型では表さない（仕様不足。#281）]"
+} */
+enum class LoopStage {
+    // hypothesis（検証する命題）と設定の定義
+    HypothesisConfig,
+    // 学習と build
+    TrainBuild,
+    // 固定ベンチマーク
+    FixedBenchmark,
+    // league 対局
+    LeagueMatches,
+    // 計算量と遅延の計測
+    ComputeLatency,
+    // 信頼度と校正
+    ConfidenceCalibration,
+    // 結果の台帳への記録
+    ResultRegistry,
+};
+
+/* {
+  "責務": "[kLoopStageCount: loop の段階の総数（LoopStage の要素数）]",
+  "補足": "[LoopStage の段階数と一致させる（#281）]"
+} */
+inline constexpr std::size_t kLoopStageCount = 7;
+
+/* {
+  "責務": "[is_valid_loop_progress: 完了した段階の列が、loop の順序どおりの先頭部分か判定する]",
+  "処理": "[1: 列の長さが段階数以下か検査する] [2: 各要素が loop の順序の同じ位置の段階と一致するか検査する]",
+  "引数": "[completed: 完了した段階の列（実行した順）]",
+  "戻り値": "[valid: 順序どおりの先頭部分なら true。空の列も true]",
+  "副作用": "[なし]",
+  "エラー": "[なし（不正な列は false を返す）]",
+  "補足": "[段階を飛ばす・順序を入れ替える・同じ段階を重ねる列は false（#281）]"
+} */
+[[nodiscard]] bool is_valid_loop_progress(std::span<const LoopStage> completed);
+
+/* {
+  "責務": "[next_loop_stage: 完了した段階の列から、次に実行すべき段階を求める]",
+  "処理": "[1: 列が順序どおりの先頭部分か検査する] [2: 全段階が完了していれば nullopt を返す] [3: 未完了の先頭の段階を返す]",
+  "引数": "[completed: 完了した段階の列（実行した順）]",
+  "戻り値": "[next: 次に実行する段階。全段階が完了していれば nullopt]",
+  "副作用": "[なし]",
+  "エラー": "[列の順序が不正（段階の飛ばし・入れ替え・重複・超過）な場合は std::invalid_argument]",
+  "補足": "[実際の段階の実行（学習・対局など）と結果の記録は、この関数の範囲外（依存: 学習基盤 / 対局評価。#281）]"
+} */
+[[nodiscard]] std::optional<LoopStage> next_loop_stage(std::span<const LoopStage> completed);
+
 } // namespace kadoka::ablation_experiment

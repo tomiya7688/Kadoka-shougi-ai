@@ -21,9 +21,13 @@ using kadoka::ablation_experiment::FactorialCondition;
 using kadoka::ablation_experiment::FactorialRun;
 using kadoka::ablation_experiment::FactorialSummary;
 using kadoka::ablation_experiment::InteractionEffect;
+using kadoka::ablation_experiment::is_valid_loop_progress;
+using kadoka::ablation_experiment::kLoopStageCount;
 using kadoka::ablation_experiment::kMaxFactorialFactors;
+using kadoka::ablation_experiment::LoopStage;
 using kadoka::ablation_experiment::make_factorial_conditions;
 using kadoka::ablation_experiment::make_single_removal_conditions;
+using kadoka::ablation_experiment::next_loop_stage;
 using kadoka::ablation_experiment::summarize_ablation;
 using kadoka::ablation_experiment::summarize_factorial;
 
@@ -338,6 +342,52 @@ void test_factorial_additive() {
     expect_throw("非有限の性能値", [&] { static_cast<void>(summarize_factorial(factors, non_finite)); });
 }
 
+/* {
+  "責務": "[test_loop_stages: loop の段階の順序の判定と、次の段階の求め方を検証する]",
+  "処理": "[1: 空の列から先頭の段階が求まることを確かめる] [2: 途中まで・全段階完了の列を確かめる] [3: 飛ばし・入れ替え・重複・超過を拒否することを確かめる]",
+  "引数": "[なし]",
+  "戻り値": "[なし]",
+  "副作用": "[なし]",
+  "エラー": "[検証が失敗すると runtime_error]"
+} */
+void test_loop_stages() {
+    const std::vector<LoopStage> order = {
+        LoopStage::HypothesisConfig, LoopStage::TrainBuild,     LoopStage::FixedBenchmark,
+        LoopStage::LeagueMatches,    LoopStage::ComputeLatency, LoopStage::ConfidenceCalibration,
+        LoopStage::ResultRegistry,
+    };
+    require(kLoopStageCount == order.size(), "段階数が loop の段階の並びと一致しません");
+
+    // 空の列: 先頭の段階から始まる
+    const std::vector<LoopStage> none;
+    require(is_valid_loop_progress(none), "空の列が順序どおりと判定されません");
+    require(next_loop_stage(none) == LoopStage::HypothesisConfig, "空の列の次の段階が先頭ではありません");
+
+    // 途中まで: 次の段階を返す
+    const std::vector<LoopStage> prefix(order.begin(), order.begin() + 3);
+    require(is_valid_loop_progress(prefix), "順序どおりの途中までが不正と判定されました");
+    require(next_loop_stage(prefix) == LoopStage::LeagueMatches, "途中までの次の段階が一致しません");
+
+    // 全段階完了: 次は無い
+    require(is_valid_loop_progress(order), "全段階の列が順序どおりと判定されません");
+    require(!next_loop_stage(order).has_value(), "全段階完了なのに次の段階があります");
+
+    // 段階の飛ばし・入れ替え・重複・超過は不正
+    const std::vector<LoopStage> skipped = {LoopStage::HypothesisConfig, LoopStage::FixedBenchmark};
+    const std::vector<LoopStage> swapped = {LoopStage::TrainBuild, LoopStage::HypothesisConfig};
+    const std::vector<LoopStage> repeated = {LoopStage::HypothesisConfig, LoopStage::HypothesisConfig};
+    std::vector<LoopStage> too_long = order;
+    too_long.push_back(LoopStage::ResultRegistry);
+    require(!is_valid_loop_progress(skipped), "段階を飛ばした列が不正と判定されません");
+    require(!is_valid_loop_progress(swapped), "順序を入れ替えた列が不正と判定されません");
+    require(!is_valid_loop_progress(repeated), "同じ段階を重ねた列が不正と判定されません");
+    require(!is_valid_loop_progress(too_long), "段階数を超える列が不正と判定されません");
+    expect_throw("段階の飛ばし", [&] { static_cast<void>(next_loop_stage(skipped)); });
+    expect_throw("順序の入れ替え", [&] { static_cast<void>(next_loop_stage(swapped)); });
+    expect_throw("段階の重複", [&] { static_cast<void>(next_loop_stage(repeated)); });
+    expect_throw("段階数の超過", [&] { static_cast<void>(next_loop_stage(too_long)); });
+}
+
 } // namespace
 
 int main() {
@@ -349,6 +399,7 @@ int main() {
         test_factorial_conditions();
         test_factorial_interaction();
         test_factorial_additive();
+        test_loop_stages();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

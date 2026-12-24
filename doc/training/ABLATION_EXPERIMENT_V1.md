@@ -1,7 +1,7 @@
 # Ablation Experiment（要素を一つずつ外す実験）v1
 
 - 目的: 機能（要素）を一つずつ外すアブレーション実験の条件を自動で作り、外した時の性能の低下量を要素ごとに集計して記録する純粋な部品の仕様を定めます。
-- 状態: 単一除去の純粋部分と、2要素以上の要因実験（factorial）の主効果・交互作用の純粋部分を実装済み（テスト付き、CMake に登録済み）。単一追加（addition）は仕様不足のため未実装です（#281）。対局の実行・学習の実行・Core への接続は未実装です（依存: 対局評価 / 学習基盤。#281）。
+- 状態: 単一除去の純粋部分と、2要素以上の要因実験（factorial）の主効果・交互作用の純粋部分と、loop の段階の順序を判定する純粋部分を実装済み（テスト付き、CMake に登録済み）。単一追加（addition）は仕様不足のため未実装です（#281）。対局の実行・学習の実行・Core への接続は未実装です（依存: 対局評価 / 学習基盤。#281）。
 - 最終確認日: 2026-12-24
 - 関連: [評価の統合（Score Fusion）の共通I/Fと加重平均（v1）](SCORE_FUSION_V1.md)、Issue #281（親: #205、関連: #214）
 
@@ -15,6 +15,7 @@
 
 - 対象: 実験条件の定義（`make_single_removal_conditions`）、実施結果の比較と集計（`summarize_ablation`）、結果の記録（`ElementEffect`: 要素名・低下量・実施回数）。
 - 対象: 要因実験（factorial）の全組み合わせの定義（`make_factorial_conditions`）と、主効果・2要素の交互作用の集計（`summarize_factorial`）。
+- 対象: loop の段階（`LoopStage`）の順序の判定（`is_valid_loop_progress`）と、次に実行する段階の算出（`next_loop_stage`）。段階は hypothesis/config → train/build → fixed benchmark → league matches → compute/latency → confidence/calibration → result registry の順です。
 - 対象外（未実装。依存先の完成後に接続します）:
   - 対局による性能評価の実行（依存: 対局評価）。性能値は呼び出し側が `ConditionRun` として渡します。
   - 学習の再実行・ビルド（依存: 学習基盤）。
@@ -45,6 +46,9 @@ Issue #281 の loop は「hypothesis/config → train/build → fixed benchmark 
 | `FactorEffect` / `InteractionEffect` | 主効果（要素名・効果）と、2要素の交互作用（要素名の組・効果）です。                                          |
 | `make_factorial_conditions`      | 要素名の列から、全組み合わせ（2^k 条件）を番号順（ビット j が要素 j の有効）に返します。要素数は 2 以上 `kMaxFactorialFactors`（仮の上限 8。#281）以下です。 |
 | `summarize_factorial`            | 実施結果を組み合わせごとに平均し、主効果と2要素の交互作用を `FactorialSummary` で返します。                       |
+| `LoopStage` / `kLoopStageCount`  | loop の 7 段階（順序つき）と段階数です。                                                     |
+| `is_valid_loop_progress`         | 完了した段階の列が、loop の順序どおりの先頭部分なら true を返します。空の列も true です。                    |
+| `next_loop_stage`                | 次に実行する段階を返します。全段階が完了していれば `nullopt` です。順序が不正なら `invalid_argument` で拒否します。 |
 
 ## 規則
 
@@ -65,6 +69,9 @@ Issue #281 の loop は「hypothesis/config → train/build → fixed benchmark 
 - 要素数の上限は仮の値（`kMaxFactorialFactors = 8`、#281）です。組み合わせ数 2^k が爆発しないための暫定値で、根拠の確定は後続作業です。
 - 実施回数の既定値は、この版では決めません。呼び出し側が指定します。回数の確定は、対局評価の実装時に行います（#281）。
 - 処理は純粋な計算です。乱数や状態を使わないため、同じ入力なら同じ結果になります。
+- loop の段階は、この順序で 1 つずつ進みます。段階の飛ばし・入れ替え・同じ段階の重複・段階数の超過は順序の不正です。
+- 段階の失敗時の扱い（再試行・打ち切り・記録の方法）は Issue #281 に記載がないため、仕様不足として未定です。この版では段階の成否を表しません。
+- 結果台帳（result registry）の保存形式は仕様不足のため未定です。この版は段階の順序だけを扱い、台帳への記録は実装しません。
 
 ## 検査
 
@@ -79,6 +86,7 @@ Issue #281 の loop は「hypothesis/config → train/build → fixed benchmark 
 - 2要素の主効果と交互作用が既知の値（例: 主効果 4 と 3、交互作用 2）に一致すること。同じ組み合わせの複数回が平均されること。
 - 加法モデル（重みの和）では、主効果が重みに一致し、交互作用が 0 になること。
 - 1要素・空の名前・重複・上限超え、欠測の組み合わせ、有効フラグ数の不一致、非有限の性能値が拒否されること。
+- loop の段階: 空の列から先頭の段階が求まること、途中までの列から次の段階が求まること、全段階完了で次が無いこと。段階の飛ばし・入れ替え・重複・段階数の超過が不正と判定され、`next_loop_stage` が拒否すること。
 
 ## 関連
 

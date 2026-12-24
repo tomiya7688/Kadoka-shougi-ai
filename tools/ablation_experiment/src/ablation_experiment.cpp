@@ -1,9 +1,11 @@
 #include "kadoka/ablation_experiment/ablation_experiment.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <stdexcept>
@@ -317,6 +319,41 @@ FactorialSummary summarize_factorial(std::span<const std::string> factors, std::
         }
     }
     return summary;
+}
+
+namespace {
+
+/* {
+  "責務": "[kLoopOrder: loop の段階の順序（Issue #281 の loop の並び）]",
+  "補足": "[hypothesis/config から result registry まで。順序の変更は仕様変更として扱う（#281）]"
+} */
+constexpr std::array<LoopStage, kLoopStageCount> kLoopOrder = {
+    LoopStage::HypothesisConfig, LoopStage::TrainBuild,     LoopStage::FixedBenchmark,
+    LoopStage::LeagueMatches,    LoopStage::ComputeLatency, LoopStage::ConfidenceCalibration,
+    LoopStage::ResultRegistry,
+};
+
+} // namespace
+
+bool is_valid_loop_progress(std::span<const LoopStage> completed) {
+    // 1: 段階数を超える列は不正
+    if (completed.size() > kLoopStageCount)
+        return false;
+    // 2: 各位置の段階が loop の順序と一致するか
+    for (std::size_t i = 0; i < completed.size(); ++i) {
+        if (completed[i] != kLoopOrder[i])
+            return false;
+    }
+    return true;
+}
+
+std::optional<LoopStage> next_loop_stage(std::span<const LoopStage> completed) {
+    if (!is_valid_loop_progress(completed))
+        throw std::invalid_argument("loop の段階の順序が不正です");
+    // 全段階が完了している
+    if (completed.size() == kLoopStageCount)
+        return std::nullopt;
+    return kLoopOrder[completed.size()];
 }
 
 } // namespace kadoka::ablation_experiment
