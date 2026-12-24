@@ -277,4 +277,66 @@ struct AmberForestFit {
 */
 [[nodiscard]] WdlOutput apply_wdl_temperature(const WdlOutput& raw, double temperature);
 
+/*
+{
+  "責務": { "IsotonicFit": "等張回帰の結果を保持する。スコアの昇順の折れ線（階段関数）の節点を持つ（Issue #559）" },
+  "処理": [
+    "knot_score は同じ値を含まない昇順の列で、各区間の開始点を表す",
+    "knot_value は knot_score と同じ長さで、非減少である"
+  ],
+  "フィールド": {
+    "knot_score": "区間の開始スコア。空でなく、狭義の昇順",
+    "knot_value": "区間の値。knot_score と同じ長さで、非減少かつ有限"
+  }
+}
+*/
+struct IsotonicFit {
+    std::vector<double> knot_score;
+    std::vector<double> knot_value;
+};
+
+/*
+{
+  "責務": { "fit_isotonic": "スコアと目標値の組から、スコアの非減少な階段関数を最小二乗で当てはめる（Issue #559）" },
+  "処理": [
+    "スコアの同じ値の行は 1 つの点にまとめ、目標値の平均と件数を持つ",
+    "スコアの昇順に点を並べ、直前の区間の値が次の区間より大きければ 2 つを件数で重み付けして併合する（PAVA）",
+    "併合後の各区間の開始スコアと平均値を節点にする"
+  ],
+  "引数": {
+    "score": "予測スコアの列。有限値",
+    "target": "目標値の列。score と同じ長さで有限値"
+  },
+  "戻り値": { "fit": "当てはめた階段関数の節点" },
+  "副作用": { "なし": "引数は変更しない。同じ入力なら同じ結果になる" },
+  "エラー": {
+    "std::invalid_argument": "入力が空、長さの不一致、または有限でない値を含む"
+  },
+  "補足": [
+    "本関数は部品であり、WDL への適用方法（どの確率を校正し、どう正規化するか）は未決で、Issue #559 の欠落項目 3 に残す",
+    "等張回帰の保存形式は amber_forest v1 に含めない"
+  ]
+}
+*/
+[[nodiscard]] IsotonicFit fit_isotonic(const std::vector<double>& score, const std::vector<double>& target);
+
+/*
+{
+  "責務": { "apply_isotonic": "等張回帰の階段関数をスコアに適用する（Issue #559）" },
+  "処理": [
+    "スコアが最初の節点より小さいときは、最初の値を返す",
+    "それ以外は、開始スコアがスコア以下の最後の節点の値を返す",
+    "最後の節点より大きいときは、最後の値を返す"
+  ],
+  "引数": {
+    "fit": "fit_isotonic の結果",
+    "score": "適用するスコア。有限値"
+  },
+  "戻り値": { "value": "階段関数の値" },
+  "副作用": { "なし": "引数は変更しない" },
+  "エラー": { "std::invalid_argument": "fit が空で長さが一致しない、またはスコアが有限でない" }
+}
+*/
+[[nodiscard]] double apply_isotonic(const IsotonicFit& fit, double score);
+
 } // namespace kadoka::amber_forest

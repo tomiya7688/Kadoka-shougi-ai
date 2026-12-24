@@ -302,4 +302,99 @@ WdlOutput apply_wdl_temperature(const WdlOutput& raw, double temperature) {
     return WdlOutput{win / sum, draw / sum, loss / sum};
 }
 
+/*
+{
+  "責務": { "fit_isotonic": "スコアと目標値の組から、スコアの非減少な階段関数を最小二乗で当てはめる（Issue #559）" },
+  "処理": [
+    "入力を検査し、スコアの昇順に並べる（同じ値は 1 つにまとめて件数と和を持つ）",
+    "PAVA: 直前の区間の平均が次の区間の平均より大きければ、件数で重み付けして併合する",
+    "各区間の開始スコアと平均値を節点として返す"
+  ],
+  "引数": {
+    "score": "予測スコアの列",
+    "target": "目標値の列"
+  },
+  "戻り値": { "fit": "当てはめた階段関数の節点" },
+  "エラー": { "std::invalid_argument": "入力が空、長さの不一致、または有限でない値を含む" }
+}
+*/
+IsotonicFit fit_isotonic(const std::vector<double>& score, const std::vector<double>& target) {
+    require(!score.empty(), "等張回帰の入力が空です");
+    require(score.size() == target.size(), "等張回帰のスコアと目標の件数が一致しません");
+    for (std::size_t row = 0; row < score.size(); ++row) {
+        require(std::isfinite(score[row]) && std::isfinite(target[row]), "等張回帰の入力は有限値である必要があります");
+    }
+
+    std::vector<std::size_t> order(score.size());
+    for (std::size_t row = 0; row < order.size(); ++row) {
+        order[row] = row;
+    }
+    std::stable_sort(order.begin(), order.end(),
+                     [&score](std::size_t left, std::size_t right) { return score[left] < score[right]; });
+
+    // 同じスコアの行を 1 つの点にまとめる。block は (開始スコア, 目標の和, 件数)
+    struct Block {
+        double start;
+        double sum;
+        double count;
+    };
+    std::vector<Block> blocks;
+    for (std::size_t position = 0; position < order.size(); ++position) {
+        const std::size_t row = order[position];
+        // 直前の行と同じスコアなら、同じ点として件数と和に足す
+        if (position > 0 && score[order[position - 1]] == score[row]) {
+            blocks.back().sum += target[row];
+            blocks.back().count += 1.0;
+            continue;
+        }
+        blocks.push_back(Block{score[row], target[row], 1.0});
+        // 直前の区間の平均が大きければ併合する（PAVA）
+        while (blocks.size() >= 2) {
+            const Block& last = blocks[blocks.size() - 1];
+            const Block& previous = blocks[blocks.size() - 2];
+            if (previous.sum / previous.count <= last.sum / last.count) {
+                break;
+            }
+            Block merged{previous.start, previous.sum + last.sum, previous.count + last.count};
+            blocks.pop_back();
+            blocks.back() = merged;
+        }
+    }
+
+    IsotonicFit fit;
+    fit.knot_score.reserve(blocks.size());
+    fit.knot_value.reserve(blocks.size());
+    for (const Block& block : blocks) {
+        fit.knot_score.push_back(block.start);
+        fit.knot_value.push_back(block.sum / block.count);
+    }
+    return fit;
+}
+
+/*
+{
+  "責務": { "apply_isotonic": "等張回帰の階段関数をスコアに適用する（Issue #559）" },
+  "処理": [
+    "節点が空、長さの不一致、またはスコアが非有限なら例外にする",
+    "開始スコアがスコア以下の最後の節点を探し、その値を返す。最初の節点より小さければ最初の値"
+  ],
+  "引数": {
+    "fit": "fit_isotonic の結果",
+    "score": "適用するスコア"
+  },
+  "戻り値": { "value": "階段関数の値" },
+  "エラー": { "std::invalid_argument": "fit が不正、またはスコアが有限でない" }
+}
+*/
+double apply_isotonic(const IsotonicFit& fit, double score) {
+    require(!fit.knot_score.empty() && fit.knot_score.size() == fit.knot_value.size(), "等張回帰の節点が不正です");
+    require(std::isfinite(score), "等張回帰のスコアは有限値である必要があります");
+    const auto found = std::upper_bound(fit.knot_score.begin(), fit.knot_score.end(), score);
+    if (found == fit.knot_score.begin()) {
+        return fit.knot_value.front();
+    }
+    const auto index = static_cast<std::size_t>(found - fit.knot_score.begin()) - 1;
+    return fit.knot_value[index];
+}
+
 } // namespace kadoka::amber_forest

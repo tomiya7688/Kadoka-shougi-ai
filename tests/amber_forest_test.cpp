@@ -210,6 +210,45 @@ void test_wdl_temperature() {
     assert(fit_wdl_temperature(heldout, outcome) == temperature);
 }
 
+/*
+{
+  "責務": { "test_isotonic_regression": "等張回帰が非減少な階段関数になり、同じ値の行をまとめ、既知の解と一致することを確かめる（Issue #559）" },
+  "処理": [
+    "スコア 1, 2, 3, 4 の目標 1, 0, 0, 1 は、1/3 の区間と 1 の区間に併合されることを確かめる",
+    "同じスコアの行は平均にまとめられることを確かめる",
+    "不正な入力を拒否することを確かめる"
+  ]
+}
+*/
+void test_isotonic_regression() {
+    const IsotonicFit fit = fit_isotonic({1.0, 2.0, 3.0, 4.0}, {1.0, 0.0, 0.0, 1.0});
+    assert(fit.knot_score.size() == 2 && fit.knot_value.size() == 2);
+    assert(std::abs(fit.knot_value[0] - 1.0 / 3.0) < 1e-12 && std::abs(fit.knot_value[1] - 1.0) < 1e-12);
+    assert(std::abs(apply_isotonic(fit, 0.0) - 1.0 / 3.0) < 1e-12);
+    assert(std::abs(apply_isotonic(fit, 3.9) - 1.0 / 3.0) < 1e-12);
+    assert(std::abs(apply_isotonic(fit, 4.0) - 1.0) < 1e-12);
+    assert(std::abs(apply_isotonic(fit, 9.0) - 1.0) < 1e-12);
+
+    // 同じスコアの行は平均にまとめる
+    const IsotonicFit tied = fit_isotonic({1.0, 1.0, 2.0}, {0.0, 1.0, 1.0});
+    assert(tied.knot_score.size() == 2);
+    assert(std::abs(tied.knot_value[0] - 0.5) < 1e-12 && std::abs(tied.knot_value[1] - 1.0) < 1e-12);
+
+    // 任意の入力で値は非減少になる
+    const IsotonicFit noisy = fit_isotonic({0.1, 0.5, 0.2, 0.9, 0.7}, {1.0, 0.0, 1.0, 0.0, 1.0});
+    double previous = -1.0;
+    for (int step = 0; step <= 20; ++step) {
+        const double value = apply_isotonic(noisy, step / 20.0);
+        assert(value >= previous);
+        previous = value;
+    }
+
+    expect_invalid([&] { discard(fit_isotonic({}, {})); });
+    expect_invalid([&] { discard(fit_isotonic({1.0}, {1.0, 0.0})); });
+    expect_invalid([&] { discard(fit_isotonic({std::nan("")}, {1.0})); });
+    expect_invalid([&] { discard(apply_isotonic(IsotonicFit{}, 0.0)); });
+}
+
 } // namespace
 
 int main() {
@@ -219,5 +258,6 @@ int main() {
     test_training_is_deterministic();
     test_invalid_inputs_are_rejected();
     test_wdl_temperature();
+    test_isotonic_regression();
     return 0;
 }
