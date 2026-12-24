@@ -368,6 +368,11 @@ target_include_directories(kadoka_shogi_latent_jepa_provenance PUBLIC ${CMAKE_CU
 add_library(kadoka_shogi_latent_jepa_root_choice tools/latent_jepa/src/jepa_root_choice.cpp)
 target_include_directories(kadoka_shogi_latent_jepa_root_choice PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
 
+# { 責務: [kadoka_shogi_latent_jepa_features: Core の局面と合法手から、JEPA型予測器の観測と行動の特徴ベクトルを作る], 依存: [kadoka_shogi_core（局面・合法手生成）] }
+add_library(kadoka_shogi_latent_jepa_features tools/latent_jepa/src/jepa_features.cpp)
+target_link_libraries(kadoka_shogi_latent_jepa_features PUBLIC kadoka_shogi_core)
+target_include_directories(kadoka_shogi_latent_jepa_features PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/latent_jepa/include)
+
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
 target_link_libraries(kadoka_shogi PRIVATE kadoka_shogi_core)
@@ -491,6 +496,11 @@ if(BUILD_TESTING)
   add_executable(latent_jepa_root_choice_test tests/latent_jepa_root_choice_test.cpp)
   target_link_libraries(latent_jepa_root_choice_test PRIVATE kadoka_shogi_latent_jepa_root_choice)
   add_test(NAME latent_jepa_root_choice_test COMMAND latent_jepa_root_choice_test)
+
+  # { 責務: [latent_jepa_features_test: 観測と行動の特徴ベクトルの次元・位置・持ち駒・打ち駒・成り・不正な手の拒否を検証する], 依存: [kadoka_shogi_latent_jepa_features] }
+  add_executable(latent_jepa_features_test tests/latent_jepa_features_test.cpp)
+  target_link_libraries(latent_jepa_features_test PRIVATE kadoka_shogi_latent_jepa_features)
+  add_test(NAME latent_jepa_features_test COMMAND latent_jepa_features_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }

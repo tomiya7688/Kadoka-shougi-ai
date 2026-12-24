@@ -1,7 +1,7 @@
 # JEPA型潜在表現予測 v1（第2回リーグ候補 #551）
 
 - 目的: 局面と合法手から将来の潜在表現を予測する JEPA 型の学習コアを、盤面再構成に頼らず定めます。
-- 状態: 一部実装（線形版の学習コア・独立学習 recipe と provenance・根手の選択と停止判定とテスト）。残りは #551 の後続作業です。
+- 状態: 一部実装（線形版の学習コア・独立学習 recipe と provenance・根手の選択と停止判定・盤面と合法手からの特徴量・テスト）。残りは #551 の後続作業です。
 - 最終確認日: 2026-12-24
 - 関連: [まだない世界（#301）のカタログ](../ai_catalog/ISSUES_301-252.md)、[悪手評価I/F（かたいやつ）](katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)
 
@@ -49,6 +49,17 @@ v1 は依存のない線形・決定的な学習コアです。盤面からの�
 
 検査は `tests/latent_jepa_provenance_test.cpp`（CMake の `latent_jepa_provenance_test`）で行います。
 
+## 特徴量（盤面と合法手から）
+
+`kadoka_shogi_latent_jepa_features`（`tools/latent_jepa/include/kadoka/latent_jepa/jepa_features.hpp`）が、Core の局面と合法手から学習器の入力を作ります。学習器の `Transition` の `observation`・`action`・`next_observation` に対応します。
+
+- 観測 `observation_features`（`kObservationFeatureDim` = 2282 件）: 盤面 81 マスに、先後と駒種（14 種）の one-hot を並べた 2268 件（マス番号 `(rank − 1) × 9 + (file − 1)`、先後・駒種は `先後 × 14 + (駒種 − 1)`）と、持ち駒の枚数 14 件（先手の歩から飛、後手の歩から飛）。手番は含めません。
+- 行動 `action_features`（`kActionFeatureDim` = 170 件）: 移動元 81 件、移動先 81 件、打つ駒の種類 7 件、成りの有無 1 件。打ち駒では移動元の件が 0、通常の手では打つ駒の件が 0 です。
+- 手は `generate_legal_moves` に含まれるかを確かめ、含まれない手は `std::invalid_argument` で拒否します（合法性の正本は Core）。
+- 特徴量の並びは v1 の決めごとです。仕様に並びは無く、学習結果を比べる時は同じ並びを使います。値の正規化（持ち駒の枚数の上限など）は行いません。
+
+検査は `tests/latent_jepa_features_test.cpp`（CMake の `latent_jepa_features_test`）で行います。平手の盤上の駒数 40、持ち駒の位置、通常の手・打ち駒・成りの位置、不正な手の拒否を確かめます。
+
 ## 学習の式
 
 1. 不変性: `L_inv = mean_{b,d} (p - t)^2`。`t` は EMA 教師で、勾配を流しません。
@@ -82,7 +93,6 @@ v1 は依存のない線形・決定的な学習コアです。盤面からの�
 
 ## 未実装（#551 の後続）
 
-- 盤面と合法手から特徴量を作る変換（Core の局面・合法手に接続する adapter）。#551
 - 相手応手条件付き予測、複数未来の予測。#551（仕様不足。条件の表現と未来の数の仕様が Issue に無いため未着手）
 - Policy/WDL と探索への接続、先後交換対局、未見相手での測定。#551
 - 同予算での既存手法とのablation、速度・メモリ・停止遵守の測定。#551
