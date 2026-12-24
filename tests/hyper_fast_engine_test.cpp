@@ -2,10 +2,12 @@
 #include "kadoka/hyper_fast/hyper_fast.hpp"
 #include "kadoka/hyper_fast/hyper_fast_league.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/usi.hpp"
 
 #include <cassert>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -361,6 +363,137 @@ void test_dataset_registration() {
     fs::remove_all(directory);
 }
 
+/*
+{
+  "責務": { "play_usi": "局面に USI 文字列の手を合法手から探して指し、次の局面を返す" },
+  "処理": ["合法手の USI 文字列と一致する手を探し、無ければ例外にする", "after_move で次の局面を作る"],
+  "引数": { "position": "局面", "usi": "USI 形式の手" },
+  "戻り値": { "next": "次の局面" },
+  "エラー": { "std::runtime_error": "合法手に無い時" }
+}
+*/
+Position play_usi(const Position& position, const std::string& usi) {
+    for (const auto& legal : kadoka::shogi::generate_legal_moves(position)) {
+        if (kadoka::shogi::move_to_usi(legal) == usi)
+            return position.after_move(legal);
+    }
+    throw std::runtime_error("fixture move is not legal: " + usi);
+}
+
+/*
+{
+  "責務": { "cycle_history": "王手の循環手順を3周させた履歴（4回目の同一局面の直前まで）を作る" },
+  "処理": ["初期局面から、4手の循環手順を3周（12手）指して履歴へ積み、最後の1手の局面を除く"],
+  "引数": { "sfen": "初期局面", "cycle": "4手の循環手順（USI）" },
+  "戻り値": { "history": "初期局面から11手後までの局面列（12個）" }
+}
+*/
+std::vector<Position> cycle_history(const std::string& sfen, const std::vector<std::string>& cycle) {
+    std::vector<Position> history{Position::from_sfen(sfen)};
+    for (int round = 0; round < 3; ++round) {
+        for (const auto& usi : cycle)
+            history.push_back(play_usi(history.back(), usi));
+    }
+    // 最後の1手が4回目の同一局面を作るので、その直前（11手後）までを返す
+    history.pop_back();
+    return history;
+}
+
+/*
+{
+  "責務": { "test_perpetual_check_move_is_not_returned": "連続王手の反則側の根で、循環を完成させる手を Hyper Fast が返さないことを確かめる（先手・後手の両方）" },
+  "処理": [
+    "先手の飛車が後手玉へ王手し続ける循環で、先手の根が反則手 2e1e を返さないことを確かめる",
+    "後手の飛車が先手玉へ王手し続ける循環で、後手の根が反則手 8e9e を返さないことを確かめる",
+    "返した手が合法手であることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_perpetual_check_move_is_not_returned() {
+    struct Case {
+        std::string sfen;
+        std::vector<std::string> cycle;
+        std::string losing_move;
+    };
+    const std::vector<Case> cases{
+        {"8k/9/9/9/8R/9/9/9/K8 w - 1", {"1a2a", "1e2e", "2a1a", "2e1e"}, "2e1e"},
+        {"8k/9/9/9/r8/9/9/9/K8 b - 1", {"9i8i", "9e8e", "8i9i", "8e9e"}, "8e9e"},
+    };
+    for (const Case& test_case : cases) {
+        const std::vector<Position> history = cycle_history(test_case.sfen, test_case.cycle);
+        const Position& root = history.back();
+        HyperFastConfig config;
+        config.fixed_work_units = 200;
+        HyperFastEngine engine(config);
+        const SearchRequest request{root, SearchLimits{}, SearchHistoryView{std::span<const Position>(history)}};
+        const SearchResult result = engine.search(request);
+        const std::string usi = kadoka::shogi::move_to_usi(result.best_move);
+        assert(usi != test_case.losing_move);
+        bool legal = false;
+        for (const auto& move : kadoka::shogi::generate_legal_moves(root)) {
+            legal = legal || kadoka::shogi::move_to_usi(move) == usi;
+        }
+        assert(legal);
+    }
+}
+
+/*
+{
+  "責務": { "test_trajectory_jsonl_file": "candidate trajectory の JSON Lines 書き出しが 1 判断 1 行で追記され、失敗を例外にすることを確かめる" },
+  "処理": [
+    "記録した判断を 1 件書き、続けて追記して 2 行になることを確かめる",
+    "各行が JSON の 1 行（{ で始まり } で終わる）であることを確かめる",
+    "空の列は 0 行で、開けないパスは例外になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "カレントディレクトリに一時ファイルを作り、終了時に消す"
+}
+*/
+void test_trajectory_jsonl_file() {
+    namespace fs = std::filesystem;
+    const Position position =
+        Position::from_sfen("lns3gnl/rg1k1+B1b1/p3p3p/2pp3p1/1p1P1p3/P1P3P2/1Ps1PPNPP/4G1R1L/LNSK1GS2 b P 49");
+    HyperFastConfig config;
+    config.fixed_work_units = 200;
+    config.record_trajectory = true;
+    HyperFastEngine engine(config);
+    (void)engine.search(position, SearchLimits{});
+    const std::vector<DecisionTrajectory> log = engine.take_trajectory_log();
+    assert(log.size() == 1);
+
+    const fs::path path = fs::current_path() / "hyper_fast_trajectory_jsonl_test.jsonl";
+    fs::remove(path);
+    const std::size_t first = write_trajectory_jsonl(path.string(), log);
+    const std::size_t second = write_trajectory_jsonl(path.string(), log);
+    assert(first == 1 && second == 1);
+
+    std::ifstream input(path);
+    std::string line;
+    std::size_t lines = 0;
+    while (std::getline(input, line)) {
+        assert(!line.empty() && line.front() == '{' && line.back() == '}');
+        ++lines;
+    }
+    assert(lines == 2);
+    input.close();
+
+    const std::size_t none = write_trajectory_jsonl(path.string(), std::span<const DecisionTrajectory>{});
+    assert(none == 0);
+    fs::remove(path);
+
+    bool threw = false;
+    try {
+        (void)write_trajectory_jsonl((fs::current_path() / "no_such_dir_503" / "x.jsonl").string(), log);
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    assert(threw);
+}
+
 } // namespace
 
 /*
@@ -372,6 +505,8 @@ void test_dataset_registration() {
 int main() {
     test_search_request_adapter();
     test_trajectory_and_provenance();
+    test_perpetual_check_move_is_not_returned();
+    test_trajectory_jsonl_file();
     test_registry();
     test_official_league();
     test_data_generation_league();

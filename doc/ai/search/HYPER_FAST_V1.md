@@ -123,7 +123,7 @@ dataset registry への登録は、出自の record だけ行えます（`make_t
 - 学習を行わないため `training_config_hash` は空です。作成日時と利用条件は呼び出し側が渡します。
 - 全判断の engine・config hash・C コアの版が同じでなければ拒否します。
 
-trajectory 本体（JSON 行）のファイル書き出しは未達です（#503）。現状は JSON 文字列を返すところまでです。
+trajectory 本体は `write_trajectory_jsonl` で JSON Lines として追記できます。1 判断が 1 行で、既存ファイルの末尾へ追記します。書き込みや開く操作に失敗すると例外にします。
 
 ## Registry と League
 
@@ -188,7 +188,7 @@ hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` �
 | 検査                            | 内容                                                                                       |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
 | `hyper_fast_core_test`        | ABI、変換の往復、符号、Phase 0、anytime の単調性、取り・捨て駒、決定性、期限・中断（別スレッド含む）、確保 0、多数局面の合法性                |
-| `hyper_fast_engine_test`      | SearchRequest と履歴、trajectory と provenance、Registry、公式・data-generation League、ランダムに負けないこと |
+| `hyper_fast_engine_test`      | SearchRequest と履歴、trajectory と provenance、連続王手の反則手を返さないこと、trajectory の JSON Lines 書き出し、Registry、公式・data-generation League、ランダムに負けないこと |
 | `hyper_fast_bench_test`       | 局面生成の決定性、quality-latency の傾向、αβ との比較、offline 学習                                          |
 | `hyper_fast_no_alloc_test`    | C コアが確保関数を参照しないこと                                                                        |
 | `KADOKA_ENABLE_SANITIZERS=ON` | 上記 3 つの試験を ASan と UBSan で実行（指摘 0）                                                        |
@@ -212,10 +212,10 @@ hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` �
 | #206 の時間制限つき基準との比較                         | 部分  | 既存 αβ で代用。#206 本体との比較は未達（#503）                                                      |
 | offline で学習した tiny パラメータのプリセット             | 部分  | 9 個の重みのみ。keep/drop 閾値、予備方針、refinement 優先度、予算別の停止閾値の学習は未達（#503）                      |
 | candidate trajectory のスキーマ                 | 達成  | スキーマ版 1                                                                             |
-| dataset provenance                         | 達成  | 必須項目を持つ。出自の record を dataset registry へ登録できる。trajectory 本体の書き出しは未達（#503）          |
+| dataset provenance                         | 達成  | 必須項目を持つ。出自の record を dataset registry へ登録できる。trajectory 本体は JSON Lines で書き出せる          |
 | 公式 League 登録                               | 達成  | Registry 登録と対局ハーネス。名簿への追記は[第1次 League 名簿](../../development/FIRST_LEAGUE_ROSTER.md) |
 | data-generation League 登録                  | 部分  | ハーネスは達成。RandomAvoid・specialist・過去の checkpoint を含む実運用の相手の組は未達（#503）                  |
-| sanitizer と correctness の試験                | 部分  | 達成。連続王手の千日手を避ける経路の統合試験は未作成（#503）                                                    |
+| sanitizer と correctness の試験                | 部分  | 連続王手の千日手を避ける経路の統合試験は達成。ただし追加した試験は ASan と UBSan で再実行していません（#503）                |
 | C 性能報告                                     | 部分  | 本書。cache miss 感度と profile-guided 最適化は未達（#503）                                       |
 
 その他の未達です。

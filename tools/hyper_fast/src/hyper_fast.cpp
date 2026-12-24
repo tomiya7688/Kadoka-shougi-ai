@@ -303,7 +303,37 @@ std::string trajectory_to_json(const DecisionTrajectory& decision) {
 
 /*
 {
-  "責務": { "ContextDeleter::operator()": "アラインメント付きで確保したコンテキストを解放する" },
+  "責務": { "write_trajectory_jsonl": "candidate trajectory を 1 判断 1 行の JSON Lines として追記する" },
+  "処理": ["出力先を追記モードで開く", "判断ごとに trajectory_to_json の 1 行と改行を書く", "閉じる時に書き込みの失敗を確かめる"],
+  "引数": { "path": "出力先（既存なら末尾へ追記）", "decisions": "判断の記録の列" },
+  "戻り値": { "written": "書いた行数" },
+  "エラー": { "std::runtime_error": "出力先を開けない時、または書き込みに失敗した時" },
+  "副作用": "出力先ファイルへ追記する"
+}
+*/
+std::size_t write_trajectory_jsonl(const std::string& path, std::span<const DecisionTrajectory> decisions) {
+    std::FILE* file = std::fopen(path.c_str(), "ab");
+    if (file == nullptr) {
+        throw std::runtime_error("cannot open trajectory file: " + path);
+    }
+    std::size_t written = 0;
+    for (const DecisionTrajectory& decision : decisions) {
+        const std::string line = trajectory_to_json(decision) + "\n";
+        if (std::fwrite(line.data(), 1, line.size(), file) != line.size()) {
+            std::fclose(file);
+            throw std::runtime_error("cannot write trajectory file: " + path);
+        }
+        ++written;
+    }
+    if (std::fclose(file) != 0) {
+        throw std::runtime_error("cannot close trajectory file: " + path);
+    }
+    return written;
+}
+
+/*
+{
+  "責務": { "ContextDeleter::operator()":"アラインメント付きで確保したコンテキストを解放する" },
   "引数": { "context": "解放するコンテキスト（NULL 可）" }
 }
 */
@@ -479,11 +509,19 @@ HyperFastOutcome HyperFastRunner::run(const Position& position, std::span<const 
     // 順位の高い候補から、連続王手の千日手で負けにならない最初の手を選ぶ
     int chosen = outcome.snapshot.top_count > 0 ? outcome.snapshot.top[0].index : 0;
     const std::uint32_t ranks = std::min<std::uint32_t>(outcome.snapshot.top_count, 8);
-    for (std::uint32_t rank = 0; rank < ranks; ++rank) {
+    bool found = false;
+    for (std::uint32_t rank = 0; rank < ranks && !found; ++rank) {
         const int index = outcome.snapshot.top[rank].index;
         if (!loses_by_repetition(history, position, outcome.legal_moves[static_cast<std::size_t>(index)])) {
             chosen = index;
-            break;
+            found = true;
+        }
+    }
+    // 上位 8 手がすべて反則負けになる時は、残りの合法手から反則負けにならない手を探す（#503 の安全側の既定）
+    for (std::size_t index = 0; index < outcome.legal_moves.size() && !found; ++index) {
+        if (!loses_by_repetition(history, position, outcome.legal_moves[index])) {
+            chosen = static_cast<int>(index);
+            found = true;
         }
     }
     outcome.chosen_index = chosen;

@@ -216,6 +216,18 @@ struct HyperFastOutcome {
 
 /*
 {
+  "責務": { "write_trajectory_jsonl": "candidate trajectory を 1 判断 1 行の JSON Lines として追記する" },
+  "処理": ["出力先を追記モードで開く", "判断ごとに trajectory_to_json の 1 行と改行を書く", "閉じる時に書き込みの失敗を確かめる"],
+  "引数": { "path": "出力先（既存なら末尾へ追記）", "decisions": "判断の記録の列" },
+  "戻り値": { "written": "書いた行数" },
+  "エラー": { "std::runtime_error": "出力先を開けない時、または書き込みに失敗した時" },
+  "副作用": "出力先ファイルへ追記する"
+}
+*/
+std::size_t write_trajectory_jsonl(const std::string& path, std::span<const DecisionTrajectory> decisions);
+
+/*
+{
   "責務": { "HyperFastRunner": "C コアのコンテキストを 1 回だけ確保して使い回し、正本の局面・履歴から探索を実行する" },
   "処理": [
     "合法手は Core の generate_legal_moves だけを使い、独自の合法手生成をしない",
