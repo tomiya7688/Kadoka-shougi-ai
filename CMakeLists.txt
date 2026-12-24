@@ -191,6 +191,12 @@ add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
+# { 責務: [kadoka_shogi_data_generation_league: データ生成リーグの60参加者設定・重み・候補選択（R0〜R3）とRegistry登録を提供する（Issue #500）], 依存: [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_data_generation_league tools/data_generation_league/src/league_config.cpp)
+target_include_directories(kadoka_shogi_data_generation_league
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/data_generation_league/include)
+target_link_libraries(kadoka_shogi_data_generation_league PUBLIC kadoka_shogi_best_manifest)
+
 # { 責務: [kadoka_shogi_dataset_registry: 出自と用途を検証してDataset recordを保存する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_dataset_registry tools/dataset_registry/src/dataset_registry.cpp)
 add_dependencies(kadoka_shogi_dataset_registry kadoka_rule_check)
@@ -723,6 +729,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
+  # { 責務: [data_generation_league_test: データ生成リーグの60設定・登録・family重み・候補選択を検証する（Issue #500）], 依存: [kadoka_shogi_data_generation_league] }
+  add_executable(data_generation_league_test tests/data_generation_league_test.cpp)
+  target_link_libraries(data_generation_league_test PRIVATE kadoka_shogi_data_generation_league)
+  add_test(NAME data_generation_league_test COMMAND data_generation_league_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
