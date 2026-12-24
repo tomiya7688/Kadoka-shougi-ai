@@ -10,10 +10,16 @@
 
 namespace {
 
+using kadoka::regret_decomposition::canonical_factor_names;
 using kadoka::regret_decomposition::compute_shares;
 using kadoka::regret_decomposition::DecompositionConfig;
+using kadoka::regret_decomposition::EvidenceSource;
 using kadoka::regret_decomposition::FactorContribution;
 using kadoka::regret_decomposition::FactorShare;
+using kadoka::regret_decomposition::is_canonical_factor;
+using kadoka::regret_decomposition::merge_source_shares;
+using kadoka::regret_decomposition::MergePolicy;
+using kadoka::regret_decomposition::SourcedDecomposition;
 using kadoka::regret_decomposition::total_loss_of_move;
 using kadoka::regret_decomposition::validate_decomposition;
 
@@ -232,6 +238,111 @@ void test_total_loss_of_move() {
            "non-finite value must be rejected");
 }
 
+/* {
+  "責務": "標準の要因名の一覧と判定を確認する",
+  "処理": [
+    "6件の名前が一覧に含まれ、king_safety が空白なしで含まれることを確認する",
+    "一覧にない名前は標準ではないと判定されることを確認する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": [],
+  "エラー": []
+} */
+void test_canonical_factor_names() {
+    const std::vector<std::string> names = canonical_factor_names();
+    expect(names.size() == 6, "canonical list must have six names");
+    expect(is_canonical_factor("king_safety"), "king_safety must be canonical");
+    expect(!is_canonical_factor("king safety"), "name with space must not be canonical");
+    expect(!is_canonical_factor("unknown"), "unknown name must not be canonical");
+}
+
+/* {
+  "責務": "複数の情報源の割合が重みつきで平均され、合計が1になることを確認する",
+  "処理": [
+    "同じ重みの二情報源の平均を確かめる",
+    "重みの比が割合へ反映されることと、一方にしかない要因を0扱いにすることを確かめる",
+    "損失0の時は空を返すことを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": [],
+  "エラー": []
+} */
+void test_merge_weighted_average() {
+    const std::vector<SourcedDecomposition> equal = {
+        {EvidenceSource::search, 1.0, {{"tactical", 6.0}, {"risk", 4.0}}},
+        {EvidenceSource::counterfactual, 1.0, {{"tactical", 2.0}, {"risk", 8.0}}},
+    };
+    const std::vector<FactorShare> merged = merge_source_shares(10.0, equal, MergePolicy{});
+    expect(merged.size() == 2, "merged must keep both factors");
+    expect(merged[0].factor == "tactical" && near(merged[0].share, 0.4), "tactical must average to 0.4");
+    expect(merged[1].factor == "risk" && near(merged[1].share, 0.6), "risk must average to 0.6");
+
+    const std::vector<SourcedDecomposition> weighted = {
+        {EvidenceSource::search, 3.0, {{"material", 10.0}}},
+        {EvidenceSource::feature_intervention, 1.0, {{"shape", 10.0}}},
+    };
+    const std::vector<FactorShare> by_weight = merge_source_shares(10.0, weighted, MergePolicy{});
+    expect(near(by_weight[0].share, 0.75), "heavier source must dominate");
+    expect(near(by_weight[1].share, 0.25), "lighter source must give its share");
+    expect(near(by_weight[0].share + by_weight[1].share, 1.0), "merged shares must sum to one");
+
+    const std::vector<SourcedDecomposition> zero_loss = {
+        {EvidenceSource::search, 1.0, {{"material", 0.0}}},
+        {EvidenceSource::counterfactual, 1.0, {}},
+    };
+    expect(merge_source_shares(0.0, zero_loss, MergePolicy{}).empty(), "zero loss must give no merged shares");
+}
+
+/* {
+  "責務": "情報源の要求と検査に違反する入力が拒否されることを確認する",
+  "処理": [
+    "情報源が1つだけ、重みが0・負・非有限、寄与と損失の不一致、手製の教師の重みの超過を拒否する",
+    "手製の教師の重みが上限ちょうどなら受理する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": [],
+  "エラー": []
+} */
+void test_merge_rejects_invalid_sources() {
+    const std::vector<SourcedDecomposition> one = {{EvidenceSource::search, 1.0, {{"tactical", 10.0}}}};
+    expect(throws_invalid([&] { merge_source_shares(10.0, one, MergePolicy{}); }),
+           "a single source must be rejected by default");
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const double weight : {0.0, -1.0, nan}) {
+        const std::vector<SourcedDecomposition> bad = {
+            {EvidenceSource::search, weight, {{"tactical", 10.0}}},
+            {EvidenceSource::counterfactual, 1.0, {{"risk", 10.0}}},
+        };
+        expect(throws_invalid([&] { merge_source_shares(10.0, bad, MergePolicy{}); }),
+               "non-positive or non-finite weight must be rejected");
+    }
+
+    const std::vector<SourcedDecomposition> mismatch = {
+        {EvidenceSource::search, 1.0, {{"tactical", 5.0}}},
+        {EvidenceSource::counterfactual, 1.0, {{"risk", 10.0}}},
+    };
+    expect(throws_invalid([&] { merge_source_shares(10.0, mismatch, MergePolicy{}); }),
+           "source not matching the total loss must be rejected");
+
+    const std::vector<SourcedDecomposition> heavy_handcrafted = {
+        {EvidenceSource::search, 1.0, {{"tactical", 10.0}}},
+        {EvidenceSource::handcrafted_teacher, 3.0, {{"risk", 10.0}}},
+    };
+    expect(throws_invalid([&] { merge_source_shares(10.0, heavy_handcrafted, MergePolicy{}); }),
+           "handcrafted weight above the limit must be rejected");
+
+    const std::vector<SourcedDecomposition> at_limit = {
+        {EvidenceSource::search, 1.0, {{"tactical", 10.0}}},
+        {EvidenceSource::handcrafted_teacher, 1.0, {{"risk", 10.0}}},
+    };
+    expect(merge_source_shares(10.0, at_limit, MergePolicy{}).size() == 2,
+           "handcrafted weight at the limit must be accepted");
+}
+
 } // namespace
 
 int main() {
@@ -241,6 +352,9 @@ int main() {
     test_invalid_inputs_are_rejected();
     test_zero_total_gives_no_shares();
     test_total_loss_of_move();
+    test_canonical_factor_names();
+    test_merge_weighted_average();
+    test_merge_rejects_invalid_sources();
     std::cout << "regret_decomposition_test: ok\n";
     return 0;
 }

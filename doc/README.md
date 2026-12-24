@@ -166,6 +166,7 @@
 | [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                                             |
 | [Mistake Collector v1](training/MISTAKE_COLLECTOR_V1.md)                      | 安全判定と後続評価の不一致の収集と優先度                                              |
 | [Regret Decomposition v1](training/REGRET_DECOMPOSITION_V1.md)                | 悪手の損失（後悔）を要因の寄与に分解し、寄与の合計の検査と割合（非負・合計1）を計算（純粋部分。要因の判定・Core接続は未実装） |
+| [Regret Factor Merge v1](ai/REGRET_FACTOR_MERGE_V1.md)                       | 悪手の要因の標準名と、探索・反事実・介入・手製の教師の複数情報源の重みつき合成（純粋部分） |
 | [Auto Tuning Strategy v1](training/AUTO_TUNING_STRATEGY_V1.md)                | 候補生成（格子・乱数）と最良候補選択の交換可能な戦略                                        |
 | [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決                                               |
 | [派生Dataset変換器（Transformer）契約](specifications/DATASET_TRANSFORMER.md)          | 派生データセットを作る共通境界                                                   |

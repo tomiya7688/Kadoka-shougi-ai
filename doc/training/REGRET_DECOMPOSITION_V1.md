@@ -1,7 +1,7 @@
 # Regret Decomposition v1
 
-- 状態: v1 仕様（純粋部分のみ）
-- 最終確認日: 2026-12-23
+- 状態: v1 仕様（純粋部分のみ。情報源の合成は [REGRET_FACTOR_MERGE_V1](../ai/REGRET_FACTOR_MERGE_V1.md) で定義）
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -35,6 +35,7 @@ Issue #280 は、「なぜ悪手だったか」を要因ごとに分けて学ぶ
 - `total_loss_of_move(hindsight_best_value, played_value)`: `realized_regret` で損失を求めます。差が負なら `std::invalid_argument` にします。
 - `validate_decomposition(total_loss, contributions, config)`: 損失と許容誤差が 0 以上の有限値か、要因名が空でなく一意か、寄与が 0 以上の有限値か、寄与の合計と損失の差が許容誤差以下かを検査します。
 - `compute_shares(total_loss, contributions, config)`: 検査の後、寄与を寄与の合計で割り、入力と同じ順序で割合を返します。
+- `EvidenceSource`、`canonical_factor_names`、`is_canonical_factor`、`SourcedDecomposition`、`MergePolicy`、`merge_source_shares`: 複数の情報源の寄与を重みつきで合成する契約です。詳細は [REGRET_FACTOR_MERGE_V1](../ai/REGRET_FACTOR_MERGE_V1.md) を参照してください。
 
 ## 規則
 
@@ -51,8 +52,8 @@ Issue #280 は、「なぜ悪手だったか」を要因ごとに分けて学ぶ
 
 - 要因の判定（読み抜け・危険の見落とし・評価の誤りなどを、探索や反事実の評価から推定する処理）は、学習基盤の完成後に実装します（依存: 学習基盤）。
 - 局面の解析（局面から要因の寄与を計算する処理）と Core への接続は、Core の探索結果を使えるようになってから実装します（依存: Core）。
-- 要因名の一覧は、Integrated Model の仕様が固まってから定めます。現時点では呼び出し側の文字列です。
+- 要因名の標準の一覧（material・tactical・risk・mobility・king_safety・shape）は定めました。Integrated Model の仕様が固まった時に見直します。
 
 ## テスト
 
-`kadoka_regret_decomposition_test` は、割合が入力と同じ順序で非負かつ合計 1 になること、許容誤差内の差を受理し差が大きければ拒否すること、負・非有限・空の名前・重複する名前を拒否すること、寄与の合計が 0 の時に空の割合を返すこと、損失が後知恵の最善との差として求まり負の差を拒否することを確認します。
+`kadoka_regret_decomposition_test` は、標準の要因名、情報源の合成（重みつき平均、情報源の数と手製の教師の上限、損失との一致）を確かめるほか、割合が入力と同じ順序で非負かつ合計 1 になること、許容誤差内の差を受理し差が大きければ拒否すること、負・非有限・空の名前・重複する名前を拒否すること、寄与の合計が 0 の時に空の割合を返すこと、損失が後知恵の最善との差として求まり負の差を拒否することを確認します。
