@@ -2,7 +2,7 @@
 
 - 目的: カニカニ銀の局面で、汎用探索より専門の判断を使う公式AI「夕焼けガニ」の v1 の仕様と、Issue #341 の完了条件の達成状況を示します。
 - 状態: v1 実装（部分実装。未達の項目は本文の「未達と理由」に記載）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 
 > 要約: 夕焼けガニは、カニカニ銀の構造（二枚の銀、居玉、金、飛角の有無）から専門領域の所属度 `affinity` を [0,1] で求めます。所属度が低ければ汎用の αβ 探索へ fallback し、専門外でカニカニ銀の知識を使いません。所属度が十分あれば、各根手を固定深さの minimax で評価し、攻撃の効用（CrabAttackUtility）を加点した専門手を、評価損が許容値以下の時だけ選びます。合法手・終局・千日手は Core のみで扱い、時間切れやノード上限でも合法手を返します。Anti-Kani 集団、子孫データセット、#323 の画面、学習データ、League 実測は外部依存のため未実装です。
 
@@ -21,7 +21,9 @@
 | 特徴量・状態・攻撃モデル | `tools/kani_kani/src/crab_analysis.cpp`       | `extract_features`、`affinity_of`、`analyze_crab`、`promotion_gate_passes` |
 | Engine                   | `tools/kani_kani/src/yuuyake_kani_engine.cpp` | `YuuyakeKaniEngine`（専門 route・汎用 fallback・結果キャッシュ）           |
 | Registry 個体            | 同上                                          | `make_yuuyake_kani_participant`、`make_kani_general_reference_participant` |
+| 研究の構造               | `tools/kani_kani/src/specialist_structures.cpp` | `branch_priority`、`rank_branches`、`branch_coverage`、協調攻撃グラフ（`ClawGraph`）の検査と辺の数 |
 | 検査                     | `tests/kani_kani_test.cpp`                    | ctest 名 `kadoka_kani_kani_test`                                           |
+| 研究の構造の検査         | `tests/kani_kani_structures_test.cpp`         | ctest 名 `kadoka_kani_structures_test`                                     |
 
 ## 3. 専門領域の所属度（Crab Territory）
 
@@ -96,11 +98,11 @@ OUTSIDE（低信頼）→ BREAKTHROUGH（攻撃駒が相手陣段3以内）→ R
 | 完了条件                                          | 状態            | 内容・理由                                                                             |
 | ------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------- |
 | Crab Territory                                    | 達成（v1 の式） | 所属度と特徴量。埋め込み類似度と手順距離は未実装                                       |
-| Dual-Claw Attack Graph                            | 部分            | 支えの数と攻撃駒数の式。交換列・誘導・依存の枝は未実装                                 |
+| Dual-Claw Attack Graph                            | 部分            | 支えの数と攻撃駒数の式。協調攻撃グラフの型（頂点・辺・端点検査・支えの数）は実装。グラフの評価式（two-claw coordination 等）は仕様不足のため未実装 |
 | Multi-Front Attack                                | 部分            | 前線数、中央封鎖、SIDE_ATTACK の状態。交換列と遅延突破の探索は未実装                   |
 | King Exposure/Stall Model                         | 部分            | 静的な式。手数単位の停滞予測は未実装                                                   |
 | Anti-Kani population                              | 未達            | 対策集団の生成と hard dataset は学習基盤と棋譜データが必要（外部依存）                 |
-| branch saturation                                 | 部分            | 根手の完了数（coverage）を出す。未経験枝の優先と深い枝の探索は未実装                   |
+| branch saturation                                 | 部分            | 根手の完了数（coverage）、BranchPriority の式（`branch_priority`）と優先順（`rank_branches`）、網羅率（`branch_coverage`）を実装。各入力項への対応付けと深い枝の探索は未実装 |
 | specialist precompute/cache                       | 部分            | 局面の結果キャッシュ（時間制限が無い時のみ）。定石グラフと置換表は未実装               |
 | territory confidence/fallback                     | 達成            | 高・境界・低の経路と汎用 fallback                                                      |
 | descendant dataset                                | 部分            | DESCENDANT 状態と系譜フラグまで。データセット化は未実装                                |
@@ -125,5 +127,6 @@ OUTSIDE（低信頼）→ BREAKTHROUGH（攻撃駒が相手陣段3以内）→ R
 
 ## 11. 検証
 
+- `kadoka_kani_structures_test`（ctest）: BranchPriority の和、範囲外・非有限の拒否、同点の添字順、網羅率、協調攻撃グラフの端点検査・自己ループの拒否・支えと辺の数を検証します。
 - `kadoka_kani_kani_test`（ctest）: 所属度と状態、突破と停滞の優先順、系譜の DESCENDANT、低信頼の fallback、専門 route、許容値による選択、ノード上限での合法 fallback、キャッシュ、比較基準、昇格条件、Registry 登録、不正な設定の拒否を検証します。
 - 専門 route が汎用の最善手より強いことは、固定 compute と固定 time control の対局でのみ判定できます。v1 では対局の検証は行っていません（未達）。

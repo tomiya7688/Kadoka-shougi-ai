@@ -446,6 +446,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_kani_kani_test PRIVATE kadoka_shogi_kani_kani)
   add_test(NAME kadoka_kani_kani_test COMMAND kadoka_kani_kani_test)
 
+  # { 責務: [kadoka_kani_structures_test: 夕焼けガニの分岐の優先度・網羅率・二枚銀の協調攻撃グラフの端点検査と辺の数を検証する], 依存: [kadoka_shogi_kani_kani] }
+  add_executable(kadoka_kani_structures_test tests/kani_kani_structures_test.cpp)
+  target_link_libraries(kadoka_kani_structures_test PRIVATE kadoka_shogi_kani_kani)
+  add_test(NAME kadoka_kani_structures_test COMMAND kadoka_kani_structures_test)
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -486,6 +491,7 @@ target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_sear
 
 # { 責務: [kadoka_shogi_kani_kani: 夕焼けガニのカニカニ銀専門領域（所属度・状態・攻撃モデル）と専門選択のEngine・Registry個体を提供する（Issue #341）], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_kani_kani tools/kani_kani/src/crab_analysis.cpp
+                                   tools/kani_kani/src/specialist_structures.cpp
                                    tools/kani_kani/src/yuuyake_kani_engine.cpp)
 target_include_directories(kadoka_shogi_kani_kani
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kani_kani/include)
