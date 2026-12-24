@@ -11,6 +11,7 @@
 namespace {
 
 using kadoka::representation_transfer::abstract_distillation_loss;
+using kadoka::representation_transfer::compare_with_scratch_baseline;
 using kadoka::representation_transfer::AbstractHeadExtraction;
 using kadoka::representation_transfer::Concept;
 using kadoka::representation_transfer::concept_id;
@@ -244,6 +245,45 @@ void test_distillation_loss() {
     require(rejected, "infinite weight must be rejected");
 }
 
+/*
+{
+  "責務": { "test_scratch_baseline_comparison": "転移の損失を scratch baseline と比べ、負の転移の判定と不正値の拒否を検証する" },
+  "処理": ["比較の判定と許容差の効き方、0以上の有限値以外の拒否を確かめる"],
+  "引数": {},
+  "戻り値": [],
+  "副作用": {},
+  "エラー": {
+    "runtime_error": "期待する判定と異なる"
+  }
+}
+*/
+void test_scratch_baseline_comparison() {
+    const auto worse = compare_with_scratch_baseline(0.3, 0.2, 0.0);
+    require(worse.negative_transfer, "transfer worse than scratch must be negative transfer");
+    require(near(worse.transfer_loss, 0.3) && near(worse.scratch_loss, 0.2), "losses must be kept in the result");
+
+    require(!compare_with_scratch_baseline(0.2, 0.3, 0.0).negative_transfer, "transfer better than scratch must not be negative");
+    require(!compare_with_scratch_baseline(0.2, 0.2, 0.0).negative_transfer, "tie must not be negative transfer");
+    require(!compare_with_scratch_baseline(0.25, 0.2, 0.1).negative_transfer, "difference within margin must not be negative");
+    require(compare_with_scratch_baseline(0.35, 0.2, 0.1).negative_transfer, "difference beyond margin must be negative");
+
+    const std::vector<std::vector<double>> invalid = {
+        {-0.1, 0.2, 0.0}, {0.2, -0.1, 0.0}, {0.2, 0.2, -0.1},
+        {std::numeric_limits<double>::quiet_NaN(), 0.2, 0.0},
+        {0.2, std::numeric_limits<double>::infinity(), 0.0},
+        {0.2, 0.2, std::numeric_limits<double>::infinity()},
+    };
+    for (const auto& values : invalid) {
+        bool rejected = false;
+        try {
+            (void)compare_with_scratch_baseline(values[0], values[1], values[2]);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "negative, NaN or infinite input must be rejected");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -253,6 +293,7 @@ int main() {
         test_extract_rejects_incomplete_head();
         test_extract_rejects_invalid_abstract_values();
         test_distillation_loss();
+        test_scratch_baseline_comparison();
     } catch (const std::exception& error) {
         std::cerr << "cross_game_distillation_test failed: " << error.what() << '\n';
         return 1;

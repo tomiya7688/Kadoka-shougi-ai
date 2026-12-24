@@ -113,4 +113,48 @@ struct AbstractHeadExtraction {
 */
 [[nodiscard]] double abstract_distillation_loss(const ConceptWeights& student, const ConceptWeights& teacher);
 
+/*
+{
+  "責務": { "ScratchBaselineComparison": "別ゲーム教師からの転移（蒸留）の損失を、scratch baseline（教師なしの学習）の損失と並べて保持する" },
+  "フィールド": {
+    "transfer_loss": "転移（蒸留）を使った場合の損失。小さいほど良い",
+    "scratch_loss": "scratch baseline の損失。小さいほど良い",
+    "margin": "負の転移とみなすまでの許容差（0以上）。呼び出し側が明示する",
+    "negative_transfer": "転移が scratch baseline より許容差を超えて悪い（負の転移）ならtrue"
+  },
+  "補足": [
+    "scratch_loss を必ず持つため、比較せずに転移の結果だけを記録する型にはならない（#292 の完了条件）",
+    "許容差の既定値は仕様が無いため持たない（仕様不足。#292）"
+  ]
+}
+*/
+struct ScratchBaselineComparison {
+    double transfer_loss = 0.0;
+    double scratch_loss = 0.0;
+    double margin = 0.0;
+    bool negative_transfer = false;
+};
+
+/*
+{
+  "責務": { "compare_with_scratch_baseline": "転移の損失を scratch baseline の損失と比べ、負の転移かを判定する" },
+  "処理": [
+    "転移の損失・scratch の損失・許容差が0以上の有限値か確かめる",
+    "転移の損失が scratch の損失に許容差を足した値より大きければ負の転移とする"
+  ],
+  "引数": {
+    "transfer_loss": "転移（蒸留）を使った場合の損失",
+    "scratch_loss": "scratch baseline の損失",
+    "margin": "負の転移とみなす許容差。0で厳密比較になる"
+  },
+  "戻り値": { "comparison": "両方の損失・許容差・負の転移の判定" },
+  "副作用": {},
+  "エラー": {
+    "invalid_argument": "いずれかが負・NaN・無限大である"
+  },
+  "補足": ["損失は小さいほど良いため、転移の方が大きいことを負の転移とする（指標の向きは呼び出し側で揃える）"]
+}
+*/
+[[nodiscard]] ScratchBaselineComparison compare_with_scratch_baseline(double transfer_loss, double scratch_loss, double margin);
+
 } // namespace kadoka::representation_transfer

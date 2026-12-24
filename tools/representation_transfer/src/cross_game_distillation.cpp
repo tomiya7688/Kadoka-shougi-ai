@@ -150,4 +150,34 @@ double abstract_distillation_loss(const ConceptWeights& student, const ConceptWe
     return sum / static_cast<double>(kConceptCount);
 }
 
+/*
+{
+  "責務": { "compare_with_scratch_baseline": "転移の損失を scratch baseline の損失と比べ、負の転移かを判定する" },
+  "処理": [
+    "転移の損失・scratch の損失・許容差が0以上の有限値か確かめる",
+    "転移の損失が scratch の損失に許容差を足した値より大きければ負の転移とする"
+  ],
+  "引数": {
+    "transfer_loss": "転移（蒸留）を使った場合の損失",
+    "scratch_loss": "scratch baseline の損失",
+    "margin": "負の転移とみなす許容差。0で厳密比較になる"
+  },
+  "戻り値": { "comparison": "両方の損失・許容差・負の転移の判定" },
+  "副作用": {},
+  "エラー": {
+    "invalid_argument": "いずれかが負・NaN・無限大である"
+  }
+}
+*/
+ScratchBaselineComparison compare_with_scratch_baseline(const double transfer_loss, const double scratch_loss, const double margin) {
+    if (!is_valid_weight(transfer_loss) || !is_valid_weight(scratch_loss) || !is_valid_weight(margin))
+        throw std::invalid_argument("losses and margin must be finite and non-negative");
+    ScratchBaselineComparison comparison;
+    comparison.transfer_loss = transfer_loss;
+    comparison.scratch_loss = scratch_loss;
+    comparison.margin = margin;
+    comparison.negative_transfer = transfer_loss > scratch_loss + margin;
+    return comparison;
+}
+
 } // namespace kadoka::representation_transfer
