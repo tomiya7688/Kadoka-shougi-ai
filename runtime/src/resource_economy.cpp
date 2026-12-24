@@ -284,6 +284,7 @@ SkillGrant SkillResourceManager::request(SkillId id, const ClockState& clock, Si
     SkillGrant grant;
     grant.id = id;
     grant.situation = situation;
+    grant.ply = ply;
 
     const auto deny = [&](SkillGrant::Reason reason) {
         ++telemetry_.denied_requests;
@@ -356,6 +357,7 @@ void SkillResourceManager::finish(const SkillGrant& grant, std::chrono::millisec
 
     telemetry_.mp_spent_total += used;
     telemetry_.mp_spent_by_skill[static_cast<std::size_t>(grant.id)] += used;
+    telemetry_.mp_spent_by_phase[static_cast<std::size_t>(phase_of_ply(grant.ply))] += used;
     if (grant.situation == SituationFlag::Crisis) {
         telemetry_.emergency_spend += used;
     } else if (grant.situation == SituationFlag::Opportunity) {
@@ -422,6 +424,57 @@ SkillId choose_skill_v0(const PolicyInput& input, const SkillRegistry& registry,
         return SkillId::Normal;
     }
     return SkillId::Normal;
+}
+
+GamePhase phase_of_ply(int ply) noexcept {
+    // 仮の手数帯（Issue #394）。境界は 40 と 80
+    if (ply <= 40) {
+        return GamePhase::Opening;
+    }
+    if (ply <= 80) {
+        return GamePhase::Middlegame;
+    }
+    return GamePhase::Endgame;
+}
+
+bool is_wasted_mana(const MpReserve& reserve, const EconomyConfig& config) {
+    if (reserve.max_mp <= 0.0) {
+        throw std::invalid_argument("max_mp must be positive");
+    }
+    // 終局時の残 MP 割合の閾値は仮の値（Issue #394）
+    return reserve.mp / reserve.max_mp > config.wasted_mana_remaining_fraction;
+}
+
+bool activation_succeeded(int eval_before_cp, int eval_after_cp, const EconomyConfig& config) noexcept {
+    // 改善量の閾値は仮の値（Issue #394）
+    return eval_after_cp - eval_before_cp >= config.activation_gain_threshold_cp;
+}
+
+std::optional<double> skill_activation_success_rate(const std::vector<ActivationOutcome>& outcomes,
+                                                    const EconomyConfig& config) {
+    if (outcomes.empty()) {
+        return std::nullopt;
+    }
+    const auto successes = std::count_if(outcomes.begin(), outcomes.end(), [&config](const ActivationOutcome& o) {
+        return activation_succeeded(o.eval_before_cp, o.eval_after_cp, config);
+    });
+    return static_cast<double>(successes) / static_cast<double>(outcomes.size());
+}
+
+std::optional<double> value_gained_per_mp(const std::vector<ActivationOutcome>& outcomes) {
+    double total_mp = 0.0;
+    double total_gain = 0.0;
+    for (const ActivationOutcome& outcome : outcomes) {
+        if (outcome.mp_spent < 0.0) {
+            throw std::invalid_argument("mp_spent must not be negative");
+        }
+        total_mp += outcome.mp_spent;
+        total_gain += static_cast<double>(outcome.eval_after_cp - outcome.eval_before_cp);
+    }
+    if (total_mp <= 0.0) {
+        return std::nullopt;
+    }
+    return total_gain / total_mp;
 }
 
 } // namespace kadoka::shogi::runtime

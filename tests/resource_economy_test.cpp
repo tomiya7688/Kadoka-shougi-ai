@@ -341,5 +341,84 @@ int main() {
         assert(kPureHpTriggerName == "pure_hp_trigger_v1");
     }
 
+    {
+        // 手数帯は 1-40 序盤、41-80 中盤、81 以降終盤（仮の区分。Issue #394）
+        assert(phase_of_ply(1) == GamePhase::Opening);
+        assert(phase_of_ply(40) == GamePhase::Opening);
+        assert(phase_of_ply(41) == GamePhase::Middlegame);
+        assert(phase_of_ply(80) == GamePhase::Middlegame);
+        assert(phase_of_ply(81) == GamePhase::Endgame);
+        assert(phase_of_ply(0) == GamePhase::Opening);
+    }
+
+    {
+        // 発動の MP は手数帯ごとの telemetry に入る（Issue #394）
+        const SkillRegistry registry = SkillRegistry::make_v0();
+        const EconomyConfig config{};
+        MpReserve reserve;
+        reserve.mp = 1000.0;
+        reserve.max_mp = 1000.0;
+        SkillResourceManager manager(registry, config, reserve);
+        const ClockState clock = sudden(10min);
+        manager.begin_turn();
+        const SkillGrant early = manager.request(SkillId::DeepSearch, clock, SituationFlag::Opportunity, 10);
+        assert(early.granted);
+        assert(early.ply == 10);
+        manager.finish(early, std::chrono::milliseconds(static_cast<long long>(early.reserved_mp * config.ms_per_mp)));
+        const std::size_t opening = static_cast<std::size_t>(GamePhase::Opening);
+        const std::size_t endgame = static_cast<std::size_t>(GamePhase::Endgame);
+        assert(near(manager.telemetry().mp_spent_by_phase[opening], early.reserved_mp));
+        assert(near(manager.telemetry().mp_spent_by_phase[endgame], 0.0));
+        manager.begin_turn();
+        const SkillGrant late = manager.request(SkillId::DeepSearch, clock, SituationFlag::Opportunity, 90);
+        assert(late.granted);
+        manager.finish(late, std::chrono::milliseconds(static_cast<long long>(late.reserved_mp * config.ms_per_mp)));
+        assert(near(manager.telemetry().mp_spent_by_phase[endgame], late.reserved_mp));
+        double phase_sum = 0.0;
+        for (double value : manager.telemetry().mp_spent_by_phase) {
+            phase_sum += value;
+        }
+        assert(near(phase_sum, manager.telemetry().mp_spent_total));
+    }
+
+    {
+        // WASTED_MANA は終局時の残 MP 割合が 0.5 を超えた時だけ（仮の閾値。Issue #394）
+        const EconomyConfig config{};
+        MpReserve reserve;
+        reserve.max_mp = 1000.0;
+        reserve.mp = 500.0;
+        assert(!is_wasted_mana(reserve, config));
+        reserve.mp = 501.0;
+        assert(is_wasted_mana(reserve, config));
+        reserve.mp = 0.0;
+        assert(!is_wasted_mana(reserve, config));
+        reserve.max_mp = 0.0;
+        assert(throws_invalid_argument([&] { (void)is_wasted_mana(reserve, config); }));
+    }
+
+    {
+        // 発動の成功は評価値の改善量が閾値（仮の 30 cp。Issue #394）以上かで決まる
+        const EconomyConfig config{};
+        assert(activation_succeeded(0, 30, config));
+        assert(!activation_succeeded(0, 29, config));
+        assert(!activation_succeeded(100, 50, config));
+
+        const std::vector<ActivationOutcome> outcomes{
+            {0, 40, 10.0},  // 成功
+            {0, 10, 20.0},  // 失敗
+            {-50, 0, 10.0}, // 成功（+50）
+            {100, 90, 0.0}, // 失敗（悪化）
+        };
+        assert(near(*skill_activation_success_rate(outcomes, config), 0.5));
+        assert(!skill_activation_success_rate({}, config).has_value());
+
+        // value gained per MP は改善量の合計（悪化を含む）を消費 MP の合計で割る（Issue #394）
+        // 改善量の合計は 40 + 10 + 50 - 10 = 90、消費 MP の合計は 40
+        assert(near(*value_gained_per_mp(outcomes), 90.0 / 40.0));
+        assert(!value_gained_per_mp({}).has_value());
+        assert(!value_gained_per_mp({{0, 10, 0.0}}).has_value());
+        assert(throws_invalid_argument([&] { (void)value_gained_per_mp({{0, 10, -1.0}}); }));
+    }
+
     return 0;
 }

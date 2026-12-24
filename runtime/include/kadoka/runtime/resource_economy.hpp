@@ -29,7 +29,9 @@ namespace kadoka::shogi::runtime {
     "uncertainty_threshold": "この不確実性以上で CRISIS とする（0 から 1）。仮の初期値 0.5。#394",
     "close_candidate_gap_cp": "上位候補の評価差がこの値以下なら候補が拮抗とみなす。仮の初期値 30。#394",
     "max_skill_chain": "一手で発動できる Skill の上限数（Normal Attack は数えない）。仮の初期値 2。#394",
-    "all_in_turns_remaining": "残り手数がこの値以下の OPPORTUNITY で All In を許可する。仮の初期値 3。#394"
+    "all_in_turns_remaining": "残り手数がこの値以下の OPPORTUNITY で All In を許可する。仮の初期値 3。#394",
+    "wasted_mana_remaining_fraction": "終局時に残った MP の割合（MP_max に対する比）がこの値を超えたら WASTED_MANA とする。仮の初期値 0.5。#394",
+    "activation_gain_threshold_cp": "発動後の評価値の改善（センチポーン）がこの値以上なら発動が成功したとみなす。仮の初期値 30。#394"
   }
 }
 */
@@ -49,6 +51,8 @@ struct EconomyConfig {
     double close_candidate_gap_cp{30.0};
     int max_skill_chain{2};
     int all_in_turns_remaining{3};
+    double wasted_mana_remaining_fraction{0.5}; // 仮の初期値。#394
+    int activation_gain_threshold_cp{30};       // 仮の初期値。#394
 };
 
 /*
@@ -522,6 +526,7 @@ struct SkillRunLimit {
     "reason": "許可・拒否の理由",
     "reserved_mp": "予約した MP",
     "situation": "要求時の状況",
+    "ply": "要求時の手数（局面区分の決定に使う）",
     "limit": "許可された場合の実行上限"
   }
 }
@@ -541,8 +546,34 @@ struct SkillGrant {
     Reason reason{Reason::UnknownSkill};
     double reserved_mp{0.0};
     SituationFlag situation{SituationFlag::Normal};
+    int ply{0};
     SkillRunLimit limit{};
 };
+
+/*
+{
+  "責務": "対局の局面区分（手数帯）を表す（MP by phase の区分。Issue #394）",
+  "フィールド": {
+    "Opening": "序盤。手数 1 から 40",
+    "Middlegame": "中盤。手数 41 から 80",
+    "Endgame": "終盤。手数 81 以降"
+  },
+  "補足": "手数帯は仮の区分。局面の内容（駒数など）では区分しない。#394"
+}
+*/
+enum class GamePhase : std::uint8_t {
+    Opening,
+    Middlegame,
+    Endgame,
+};
+
+/*
+{
+  "責務": "局面区分の数を表す（EconomyTelemetry::mp_spent_by_phase の大きさ）",
+  "補足": "GamePhase の要素数と一致させる"
+}
+*/
+inline constexpr std::size_t kGamePhaseCount = 3;
 
 /*
 {
@@ -550,6 +581,7 @@ struct SkillGrant {
   "フィールド": {
     "mp_spent_total": "実際に使った MP の合計（返還後）",
     "mp_spent_by_skill": "Skill ごとの実使用 MP（SkillId の順）",
+    "mp_spent_by_phase": "局面区分ごとの実使用 MP（GamePhase の順）。発動時の手数で区分する",
     "emergency_spend": "CRISIS 中の実使用 MP",
     "opportunity_spend": "OPPORTUNITY 中の実使用 MP",
     "reserve_violations": "目標予約を破って予約した回数",
@@ -561,6 +593,7 @@ struct SkillGrant {
 struct EconomyTelemetry {
     double mp_spent_total{0.0};
     std::array<double, kSkillCount> mp_spent_by_skill{};
+    std::array<double, kGamePhaseCount> mp_spent_by_phase{};
     double emergency_spend{0.0};
     double opportunity_spend{0.0};
     int reserve_violations{0};
@@ -710,5 +743,90 @@ struct PolicyInput {
 */
 [[nodiscard]] SkillId choose_skill_v0(const PolicyInput& input, const SkillRegistry& registry,
                                       const EconomyConfig& config);
+
+/*
+{
+  "責務": "手数から局面区分（序盤・中盤・終盤）を求める（Issue #394 の仮の手数帯）",
+  "処理": "手数 40 以下（1 未満を含む）は Opening、41 から 80 は Middlegame、81 以上は Endgame とする",
+  "引数": {
+    "ply": "現在の手数（1 始まり）"
+  },
+  "戻り値": "局面区分",
+  "補足": "区分の境界 40 と 80 は仮の値。#394"
+}
+*/
+[[nodiscard]] GamePhase phase_of_ply(int ply) noexcept;
+
+/*
+{
+  "責務": "終局時の残 MP が無駄（WASTED_MANA）かを判定する（Issue #394）",
+  "処理": "残 MP / max_mp が config.wasted_mana_remaining_fraction を超えたら true。max_mp が 0 以下なら例外",
+  "引数": {
+    "reserve": "終局時の MP 予約プール",
+    "config": "資源経済の設定値"
+  },
+  "戻り値": "WASTED_MANA なら true",
+  "エラー": "max_mp が 0 以下の場合は std::invalid_argument"
+}
+*/
+[[nodiscard]] bool is_wasted_mana(const MpReserve& reserve, const EconomyConfig& config);
+
+/*
+{
+  "責務": "Skill 発動の 1 件分の結果を表す（発動前後の評価値と消費 MP）",
+  "フィールド": {
+    "eval_before_cp": "発動前の評価値（センチポーン。手番側から見た値）",
+    "eval_after_cp": "発動後の評価値（同じ視点）",
+    "mp_spent": "この発動で実際に使った MP（0 以上）"
+  }
+}
+*/
+struct ActivationOutcome {
+    int eval_before_cp{0};
+    int eval_after_cp{0};
+    double mp_spent{0.0};
+};
+
+/*
+{
+  "責務": "1 回の発動が成功したかを判定する（発動後に評価値が閾値以上改善したか）",
+  "処理": "eval_after_cp - eval_before_cp が config.activation_gain_threshold_cp 以上なら true",
+  "引数": {
+    "eval_before_cp": "発動前の評価値（センチポーン）",
+    "eval_after_cp": "発動後の評価値（同じ視点）",
+    "config": "資源経済の設定値"
+  },
+  "戻り値": "成功なら true",
+  "補足": "閾値は仮の値。#394"
+}
+*/
+[[nodiscard]] bool activation_succeeded(int eval_before_cp, int eval_after_cp, const EconomyConfig& config) noexcept;
+
+/*
+{
+  "責務": "Skill 発動の成功率を求める（Issue #394 の skill activation success）",
+  "処理": "発動ごとに activation_succeeded を判定し、成功数 / 件数を返す。件数が 0 なら値なし",
+  "引数": {
+    "outcomes": "発動結果の一覧",
+    "config": "資源経済の設定値"
+  },
+  "戻り値": "成功率（0 から 1）。件数が 0 なら値なし"
+}
+*/
+[[nodiscard]] std::optional<double> skill_activation_success_rate(const std::vector<ActivationOutcome>& outcomes,
+                                                                  const EconomyConfig& config);
+
+/*
+{
+  "責務": "消費 MP あたりの評価値改善を求める（Issue #394 の value gained per MP）",
+  "処理": "各発動の改善量（eval_after_cp - eval_before_cp）の合計を、消費 MP の合計で割る。悪化は負の寄与として合計に含める",
+  "引数": {
+    "outcomes": "発動結果の一覧"
+  },
+  "戻り値": "1 MP あたりの評価値改善（センチポーン）。消費 MP の合計が 0 なら値なし",
+  "エラー": "mp_spent が負の発動が含まれる場合は std::invalid_argument"
+}
+*/
+[[nodiscard]] std::optional<double> value_gained_per_mp(const std::vector<ActivationOutcome>& outcomes);
 
 } // namespace kadoka::shogi::runtime
