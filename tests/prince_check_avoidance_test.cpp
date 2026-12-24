@@ -100,6 +100,34 @@ void test_rook_checks_and_suppression() {
             "checkability at 1i must count the direct check and the promotion check");
 }
 
+/* { "確認": "黒が金を 5h から 6h へ動かすと 5 筋が開き、白の 5a の王手が戻るので王手経路の抑止数は負になる（#410 の route_suppression の負値）" } */
+void test_negative_suppression() {
+    const Position position = Position::from_sfen("k7r/9/9/9/9/9/9/4G4/4K4 b - 1");
+    const auto move = kadoka::shogi::move_from_usi(position, "5h6h");
+    require(move.has_value(), "5h6h must be legal for black");
+    if (!move.has_value())
+        return;
+    const CandidateCheckProfile profile = kadoka::prince_check::analyze_candidate(position, *move);
+    require(profile.route_count_before == 2, "gold on 5h must leave two checks (1i and 1i+) for white");
+    require(profile.route_count_after == 3, "after 5h6h the 5a check must return");
+    require(profile.route_suppression == -1, "route suppression of 5h6h must be -1");
+}
+
+/* { "確認": "黒玉 5i→4i は 4 筋の 4a からの王手を増やす。王手経路は 1i・1i+・4a の3本で、抑止数は 0 になる（H=3 の値は 0 から 1 の範囲）" } */
+void test_king_move_adds_route() {
+    const Position position = Position::from_sfen(kRookPosition);
+    const auto move = kadoka::shogi::move_from_usi(position, "5i4i");
+    require(move.has_value(), "5i4i must be legal for black");
+    if (!move.has_value())
+        return;
+    const CandidateCheckProfile profile = kadoka::prince_check::analyze_candidate(position, *move);
+    require(profile.route_count_after == 3, "after 5i4i the checks 1i, 1i+ and 4a must remain");
+    require(profile.route_suppression == 0, "route suppression of 5i4i must be 0");
+    require(near(profile.within1, 3.0 / 21.0), "P(Check<=1) after 5i4i must be 3/21");
+    require(profile.within3 >= profile.within1 - 1e-12 && profile.within3 <= 1.0,
+            "P(Check<=3) after 5i4i must lie between P(Check<=1) and 1");
+}
+
 /* { "確認": "白の打ちによる王手は全て Drop に分類され、手数は 16 本になる" } */
 void test_drop_checks() {
     const Position position = Position::from_sfen(kDropPosition);
@@ -206,6 +234,8 @@ void test_telemetry() {
 int main() {
     test_squares();
     test_rook_checks_and_suppression();
+    test_negative_suppression();
+    test_king_move_adds_route();
     test_drop_checks();
     test_no_check_possible();
     test_presets_and_aversion();
