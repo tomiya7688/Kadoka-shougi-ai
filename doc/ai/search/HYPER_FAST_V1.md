@@ -215,7 +215,7 @@ hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` �
 | dataset provenance                         | 達成  | 必須項目を持つ。出自の record を dataset registry へ登録できる。trajectory 本体は JSON Lines で書き出せる          |
 | 公式 League 登録                               | 達成  | Registry 登録と対局ハーネス。名簿への追記は[第1次 League 名簿](../../development/FIRST_LEAGUE_ROSTER.md) |
 | data-generation League 登録                  | 部分  | ハーネスは達成。RandomAvoid・specialist・過去の checkpoint を含む実運用の相手の組は未達（#503）                  |
-| sanitizer と correctness の試験                | 部分  | 連続王手の千日手を避ける経路の統合試験は達成。ただし追加した試験は ASan と UBSan で再実行していません（#503）                |
+| sanitizer と correctness の試験                | 達成  | 連続王手の千日手を避ける経路の統合試験のほか、`KADOKA_ENABLE_SANITIZERS=ON`（ASan と UBSan、recover 無効）で Hyper Fast の 3 試験が通過（`ctest -R hyper_fast`）|
 | C 性能報告                                     | 部分  | 本書。cache miss 感度と profile-guided 最適化は未達（#503）                                       |
 
 その他の未達です。
