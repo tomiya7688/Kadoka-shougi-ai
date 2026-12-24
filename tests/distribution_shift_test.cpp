@@ -1,5 +1,6 @@
 #include "kadoka/distribution_shift/heldout_families.hpp"
 #include "kadoka/distribution_shift/robust_loss.hpp"
+#include "kadoka/distribution_shift/tv_ball.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -22,6 +23,7 @@ using kadoka::distribution_shift::LossTable;
 using kadoka::distribution_shift::select_robust;
 using kadoka::distribution_shift::select_training_indices;
 using kadoka::distribution_shift::validate_heldout_split;
+using kadoka::distribution_shift::worst_case_tv_ball;
 
 /* {
   "責務": {
@@ -321,6 +323,74 @@ void test_select_training_indices() {
 
 } // namespace
 
+/* {
+  "責務": {
+    "test_tv_ball_worst_case": "全変動距離の球の内側の最悪の期待損失と、その分布を確かめる"
+  },
+  "処理": [
+    "半径0で基準分布の期待損失に一致することを確かめる",
+    "半径が十分大きいと損失の最大区分に全確率が移ることを確かめる",
+    "小さい半径では損失の小さい区分から移すことを確かめる",
+    "点分布の基準では半径によらず変わらないことを確かめる",
+    "半径の増加に対して最悪値が下がらないことを確かめる",
+    "不正な入力を拒否することを確かめる"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "期待と違えば runtime_error"
+  ]
+} */
+void test_tv_ball_worst_case() {
+    const std::vector<double> losses = {1.0, 5.0, 3.0};
+    const std::vector<double> base = {0.5, 0.25, 0.25};
+
+    const auto none = worst_case_tv_ball(losses, base, 0.0);
+    require(near(none.value, 2.5), "radius 0 gives the base expected loss");
+    require(none.distribution == base, "radius 0 keeps the base distribution");
+
+    const auto all = worst_case_tv_ball(losses, base, 1.0);
+    require(near(all.value, 5.0), "radius 1 moves all mass to the largest loss");
+    require(near(all.distribution[1], 1.0) && near(all.distribution[0], 0.0) &&
+                near(all.distribution[2], 0.0),
+            "radius 1 gives the point mass on the largest-loss outcome");
+
+    const auto small = worst_case_tv_ball(losses, base, 0.1);
+    require(near(small.value, 2.9), "radius 0.1 moves mass from the smallest loss outcome");
+    require(near(small.distribution[0], 0.4) && near(small.distribution[1], 0.35) &&
+                near(small.distribution[2], 0.25),
+            "radius 0.1 removes only from the lowest-loss outcome first");
+
+    const std::vector<double> point = {0.0, 1.0, 0.0};
+    require(near(worst_case_tv_ball(losses, point, 0.3).value, 5.0),
+            "point mass on the largest loss stays unchanged");
+
+    double previous = worst_case_tv_ball(losses, base, 0.0).value;
+    for (const double radius : {0.05, 0.2, 0.4, 0.6, 0.8, 1.0}) {
+        const double value = worst_case_tv_ball(losses, base, radius).value;
+        require(value + 1e-12 >= previous, "worst value does not decrease as radius grows");
+        previous = value;
+    }
+
+    const std::vector<double> tie = {4.0, 4.0};
+    require(near(worst_case_tv_ball(tie, std::vector<double>{0.5, 0.5}, 0.2).distribution[0], 0.7),
+            "tie moves mass to the smaller index among the largest losses");
+
+    require(throws([&] { worst_case_tv_ball(std::vector<double>{}, std::vector<double>{}, 0.1); }),
+            "empty outcome set is rejected");
+    require(throws([&] { worst_case_tv_ball(losses, std::vector<double>{0.5, 0.5}, 0.1); }),
+            "size mismatch is rejected");
+    require(throws([&] { worst_case_tv_ball(losses, std::vector<double>{0.5, 0.25, 0.2}, 0.1); }),
+            "base not summing to 1 is rejected");
+    require(throws([&] { worst_case_tv_ball(losses, std::vector<double>{1.5, -0.25, -0.25}, 0.1); }),
+            "negative base probability is rejected");
+    require(throws([&] { worst_case_tv_ball(losses, base, -0.1); }), "negative radius is rejected");
+    require(throws([&] { worst_case_tv_ball(losses, base, 1.5); }), "radius above 1 is rejected");
+    require(throws([&] { worst_case_tv_ball(std::vector<double>{1.0, std::numeric_limits<double>::infinity(), 0.0}, base, 0.1); }),
+            "non-finite loss is rejected");
+}
+
 int main() {
     try {
         test_expected_losses();
@@ -335,6 +405,7 @@ int main() {
         test_table_rejects_bad_values_and_missing_cells();
         test_heldout_split();
         test_select_training_indices();
+        test_tv_ball_worst_case();
     } catch (const std::exception& error) {
         std::cerr << "distribution_shift_test failed: " << error.what() << '\n';
         return 1;

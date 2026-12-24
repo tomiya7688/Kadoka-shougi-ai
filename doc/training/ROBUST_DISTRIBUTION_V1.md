@@ -1,7 +1,7 @@
 # 分布の変化に強い選択（Robust Distribution）（v1）
 
 - 目的: 学習時と違う分布（未知の相手・未知のデータ分布）でも損失が大きく崩れないように、分布の集合に対する最悪ケースの損失を小さくする候補手を選ぶ計算の純粋部分の仕様を定めます。Issue #287「Robust MDP / Distribution Shift: 未知相手・未知データ分布に強いPolicyを研究する」の部品です。
-- 状態: 一部実装（純粋部分のみ。分布の集合に対する期待損失、最悪と平均の集計、ロバスト目的の選択、held-out 系統の分割の検査、学習入力への混入検出、held-out 系統を除いた学習添字の選択をテスト付きで CMake に登録済み）。学習・Core・対局への接続は未実装（依存: 学習基盤 / 対局評価。Issue #287）。held-out AI families を実際の学習データへ適用する処理と、対局による out-of-distribution 評価も未実装（Issue #287）。
+- 状態: 一部実装（純粋部分のみ。分布の集合に対する期待損失、最悪と平均の集計、ロバスト目的の選択、held-out 系統の分割の検査、学習入力への混入検出、held-out 系統を除いた学習添字の選択、全変動距離の球の内側の最悪損失をテスト付きで CMake に登録済み）。学習・Core・対局への接続は未実装（依存: 学習基盤 / 対局評価。Issue #287）。held-out AI families を実際の学習データへ適用する処理と、対局による out-of-distribution 評価も未実装（Issue #287）。
 - 最終確認日: 2026-12-24
 - 親ページ: [後悔を最小化する選択（Minimax Regret）（v1）](MINIMAX_REGRET_V1.md)（同じ「最悪を小さくする」発想だが、後悔（最善との差）を集約する別の目的）
 - 関連: [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](RISK_SEARCH_STRATEGY_V1.md)
@@ -27,6 +27,7 @@
   - 損失の表（LossTable）: 候補手×区分の損失。未設定はゼロ補完せず、使う時に例外にする。
   - 分布（Distribution）: 識別子・重み・区分ごとの確率。
   - 期待損失（expected_losses）: 1つの分布について候補手ごとの期待損失を求める。
+  - 全変動距離の球の最悪損失（worst_case_tv_ball）: 基準分布から半径以内の分布のうち、期待損失が最大のものを閉じた形で求める（敵対的摂動の純粋部分。既定の半径は持たない。根拠は [ROBUST_TV_BALL_V1](../ai/ROBUST_TV_BALL_V1.md)）。
   - 集計（aggregate_losses）: 集合について最悪（kWorst）または重み付き平均（kMean）を求める。
   - ロバスト目的の選択（select_robust）: 集計値が最小の候補手を選ぶ。既定は kWorst。
 - 後続（未実装）:
@@ -46,9 +47,10 @@
 | `select_robust`    | 同上                                                                           | 集計値が最小の候補手を選ぶ                  |
 | `HeldOutSplit`     | `tools/distribution_shift/include/kadoka/distribution_shift/heldout_families.hpp` | 学習に使う系統と held-out 系統の組           |
 | `validate_heldout_split` / `find_heldout_leaks` | 同上                                                    | 分割の妥当性の検査と、学習入力への held-out 混入の検出 |
+| `worst_case_tv_ball` / `TvWorstCase` | `tools/distribution_shift/include/kadoka/distribution_shift/tv_ball.hpp` | 基準分布の全変動距離の球の内側で期待損失が最大の分布と値 |
 | `select_training_indices` | 同上                                                                  | held-out 系統に属さないサンプルの添字を昇順で返す（学習データから外す純粋部分） |
 
-ソースは `tools/distribution_shift/src/robust_loss.cpp` と `tools/distribution_shift/src/heldout_families.cpp` です。CMake の対象は `kadoka_shogi_distribution_shift`（核のライブラリ、依存は標準ライブラリのみ）と `kadoka_distribution_shift_test`（CTest 登録）です。
+ソースは `tools/distribution_shift/src/robust_loss.cpp`、`tools/distribution_shift/src/heldout_families.cpp`、`tools/distribution_shift/src/tv_ball.cpp` です。CMake の対象は `kadoka_shogi_distribution_shift`（核のライブラリ、依存は標準ライブラリのみ）と `kadoka_distribution_shift_test`（CTest 登録）です。
 
 ## 方式
 
@@ -78,10 +80,13 @@
 
 - 分布の集合に対する最悪損失の計算、損失の集計（平均・最悪）、ロバスト目的の選択: 実装済み（テストあり）。
 - 分布の集合に対する held-out 系統の分割の検査と、学習入力への混入の検出: 実装済み（テストあり）。
+- 全変動距離の球の内側の最悪損失（敵対的摂動の純粋部分）: 実装済み（テストあり）。半径の既定値は未決定（Issue #287）。
 - held-out 系統のサンプルを学習候補から外す純粋関数（添字の選択）: 実装済み（テストあり）。
 - 学習への接続、Core・対局への接続、held-out AI families の学習データへの適用、out-of-distribution の benchmark: 未実装（依存: 学習基盤 / 対局評価。Issue #287）。
 
 ## 未解決事項
+
+- 摂動の半径（全変動距離の上限）の値は、学習や対局の結果で決めます（Issue #287）。本部品は半径を必ず引数で受け取ります。
 
 - 区分の定義（どの単位を区分にするか。相手の系統か、局面の種類か）は、対局評価の設計で決めます（Issue #287）。
 - 分布の集合をどう作るか（既知の相手の混合、摂動による生成など）は、学習基盤の設計で決めます（Issue #287）。

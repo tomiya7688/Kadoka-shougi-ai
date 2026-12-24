@@ -1211,14 +1211,15 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
 endif()
 
-# { 責務: [kadoka_shogi_distribution_shift: 分布の集合に対する候補手ごとの期待損失を、最悪（最大）と重み付き平均で集計し、最悪損失が最小の候補手を選ぶ。held-out 系統の分割の検査と学習入力への混入検出、held-out を除いた学習添字の選択を含む（Issue #287）。学習・Core・対局への接続は未実装（依存: 学習基盤 / 対局評価）], 依存: [標準ライブラリのみ] }
+# { 責務: [kadoka_shogi_distribution_shift: 分布の集合に対する候補手ごとの期待損失を、最悪（最大）と重み付き平均で集計し、最悪損失が最小の候補手を選ぶ。held-out 系統の分割の検査と学習入力への混入検出、held-out を除いた学習添字の選択と、全変動距離の球の内側の最悪損失（敵対的摂動の純粋部分）を含む（Issue #287）。学習・Core・対局への接続は未実装（依存: 学習基盤 / 対局評価）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_distribution_shift tools/distribution_shift/src/robust_loss.cpp
-                             tools/distribution_shift/src/heldout_families.cpp)
+                             tools/distribution_shift/src/heldout_families.cpp
+                             tools/distribution_shift/src/tv_ball.cpp)
 
 target_include_directories(kadoka_shogi_distribution_shift PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/distribution_shift/include)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_distribution_shift_test: 期待損失・最悪と平均の集計・重み0の扱い・ロバスト選択・同点・不正入力・欠損セル・held-out 分割の検査と混入検出・学習添字の選択を検証する], 依存: [kadoka_shogi_distribution_shift] }
+  # { 責務: [kadoka_distribution_shift_test: 期待損失・最悪と平均の集計・重み0の扱い・ロバスト選択・同点・不正入力・欠損セル・held-out 分割の検査と混入検出・学習添字の選択・全変動距離の球の最悪損失を検証する], 依存: [kadoka_shogi_distribution_shift] }
   add_executable(kadoka_distribution_shift_test tests/distribution_shift_test.cpp)
   target_link_libraries(kadoka_distribution_shift_test PRIVATE kadoka_shogi_distribution_shift)
   add_test(NAME kadoka_distribution_shift_test COMMAND kadoka_distribution_shift_test)
