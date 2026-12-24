@@ -144,6 +144,25 @@ double predict_self_complexity(const SelfComplexityFeatures& features, const Tob
 
 /*
 {
+  "責務": { "future_compute_cost": "数手先の自分の手番の計算費用を割引して足し合わせ、Future Compute Cost を求める" },
+  "処理": [
+    "turn_costs[i] を k = i + 1 手先（自分の i 番目の将来の手番）の期待計算費用とみなす",
+    "Σ discount^k * turn_costs[i] を求める。discount は 0 以上 1 以下"
+  ],
+  "引数": {
+    "turn_costs": "自分の将来の手番ごとの期待計算費用（次の自分の手番が先頭）",
+    "discount": "1手先ごとの割引率（TobiuoConfig::future_discount）"
+  },
+  "戻り値": { "cost": "割引した将来の計算費用の和。費用が空なら 0" },
+  "副作用": {},
+  "エラー": { "std::invalid_argument": "discount が 0 から 1 の範囲外、または費用が負・非有限の時" },
+  "補足": ["v1 の検索は k=1 のみを使う。数手先の費用は、探索側が turn_costs を埋めたら使う（#327 後続）"]
+}
+*/
+double future_compute_cost(const std::vector<double>& turn_costs, double discount);
+
+/*
+{
   "責務": { "select_simplest_safe": "値が最良から許容幅以内の候補の中で、予測複雑さが最小のものの位置を返す" },
   "処理": [
     "最良値を求め、最良値 - 許容幅以上の候補を安全帯とする",

@@ -2,7 +2,7 @@
 
 - 目的: 自分の次回以降の意思決定コストを下げる根手選択の公式AI「新幹線トビウオ」の v1 の設計と、実装済みの範囲・未実装の範囲を定めます（Issue #327）。
 - 状態: 一部実装（v1。コア・Registry・リーグ登録・テスト付き。#323 GUI と学習済み予測器は未実装）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -55,7 +55,7 @@
 | 公式AI manifest「新幹線トビウオ」   | 達成   | `official_manifest()`（名前・ID・版・Issue）                                              |
 | SelfComplexity 定義              | 達成   | `SelfComplexityFeatures` と `predict_self_complexity`（版ごとの式）                         |
 | Decision Compression             | 達成   | 応手ごとの次の自分の手番の候補幅・候補差・合法手数を特徴量にする（v1 は次の手番のみ）          |
-| Future Compute Cost              | 一部   | 次の自分の手番（k=1）の候補幅と合法手数の割引和。k≥2 の数手先は未評価（#327 で後続）          |
+| Future Compute Cost              | 一部   | 次の自分の手番（k=1）の候補幅と合法手数の割引和。割引和の純粋関数 `future_compute_cost` を追加。探索側が k≥2 の費用を埋める統合は未実装（#327 で後続） |
 | Strength Constraint              | 達成   | `select_simplest_safe` が最良 - 許容幅の外の手を選ばない                                  |
 | Self Complexity Predictor        | 一部   | 学習前の固定重みの線形式のみ。教師データ（#498 #500）が無いため学習済み予測器は未作成          |
 | Fast Confidence                  | 達成   | `is_fast_confident`（差・警報・王手で判定）                                                |

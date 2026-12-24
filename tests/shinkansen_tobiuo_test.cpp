@@ -3,9 +3,11 @@
 #include "kadoka/tobiuo/shinkansen_tobiuo_league.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -210,6 +212,46 @@ void test_failure_names() {
 }
 
 // {
+//   責務: [test_future_compute_cost: Future Compute Cost の割引和と不正入力の拒否を検証する],
+//   処理: [1: 空の費用は 0 を返す] [2: k 手先の重み discount^k で足すことを確認する] [3: 割引率と費用の不正を例外で拒否することを確認する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証に失敗すれば std::runtime_error]
+// }
+void test_future_compute_cost() {
+    expect(kadoka::tobiuo::future_compute_cost({}, 0.5) == 0.0, "empty future cost must be zero");
+    // 1手先 0.5*8 + 2手先 0.25*4 + 3手先 0.125*2 = 4 + 1 + 0.25
+    expect(std::abs(kadoka::tobiuo::future_compute_cost({8.0, 4.0, 2.0}, 0.5) - 5.25) < 1e-12,
+           "discounted future cost must weight the k-th own turn by discount^k");
+    expect(std::abs(kadoka::tobiuo::future_compute_cost({3.0, 5.0}, 1.0) - 8.0) < 1e-12,
+           "discount 1 must sum the costs without decay");
+    expect(std::abs(kadoka::tobiuo::future_compute_cost({3.0, 5.0}, 0.0) - 0.0) < 1e-12,
+           "discount 0 must ignore all future turns");
+    bool rejected = false;
+    try {
+        (void)kadoka::tobiuo::future_compute_cost({1.0}, 1.5);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "discount above 1 must be rejected");
+    rejected = false;
+    try {
+        (void)kadoka::tobiuo::future_compute_cost({-1.0}, 0.5);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "negative turn cost must be rejected");
+    rejected = false;
+    try {
+        (void)kadoka::tobiuo::future_compute_cost({std::numeric_limits<double>::quiet_NaN()}, 0.5);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "NaN turn cost must be rejected");
+}
+
+// {
 //   責務: [test_engine_legal: 版ごとに、平手と後手番の局面で合法手を返し、局面を変えないことを検証する],
 //   処理: [1: 版ごとに固定の節点数で探索する] [2: 返した手が合法手であることを確認する] [3: 探索後も局面の SFEN が変わらないことを確認する] [4: 後手番でも合法手を返すことを確認する],
 //   引数: [なし],
@@ -390,6 +432,7 @@ int main() {
         test_fast_and_critical();
         test_bank_and_cache();
         test_failure_names();
+        test_future_compute_cost();
         test_engine_legal();
         test_time_limit();
         test_prepared_line();

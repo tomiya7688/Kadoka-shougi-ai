@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -375,6 +376,33 @@ double predict_self_complexity(const SelfComplexityFeatures& features, const Tob
         return features.expected_width + config.future_discount * features.expected_branch;
     }
     return features.expected_width;
+}
+
+// {
+//   責務: [future_compute_cost: 自分の将来の手番の計算費用を割引和で求める（Future Compute Cost）],
+//   処理: [
+//     "割引率と費用の不正（範囲外・負・非有限）を例外で拒否する",
+//     "k = 1 から順に discount^k を掛けて足す"
+//   ],
+//   引数: [turn_costs: 次の自分の手番から順の期待計算費用] [discount: 1手ごとの割引率],
+//   戻り値: [cost: 割引した費用の和。空なら 0],
+//   副作用: [なし],
+//   エラー: [std::invalid_argument: 割引率または費用が不正]
+// }
+double future_compute_cost(const std::vector<double>& turn_costs, double discount) {
+    if (!(discount >= 0.0 && discount <= 1.0)) {
+        throw std::invalid_argument("future discount must be in [0, 1]");
+    }
+    double total = 0.0;
+    double weight = 1.0;
+    for (const double cost : turn_costs) {
+        if (!std::isfinite(cost) || cost < 0.0) {
+            throw std::invalid_argument("future turn cost must be finite and non-negative");
+        }
+        weight *= discount; // k 手先の重み discount^k
+        total += weight * cost;
+    }
+    return total;
 }
 
 // {
