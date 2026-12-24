@@ -113,7 +113,7 @@ Score(a)         = base_weight * BaseCp(a) - lambda_check * CheckAversion(a)
 | immediate opponent-check enumeration                | 実装済み（直接・打ち・成り）          | `test_rook_checks_and_suppression`・`test_drop_checks`                                      |
 | CheckabilityMap と CheckRouteCount / suppression     | 実装済み（負の抑止数を含む）          | `test_rook_checks_and_suppression`・`test_negative_suppression`・`test_king_move_adds_route` |
 | shallow P(Check≤H)（H=1・H=3）                         | 実装済み（H=2 は拒否、H=4 以上は後続） | `test_rook_checks_and_suppression`・`test_no_check_possible`                                |
-| PRINCE_SANE / STRICT / NEVER_CHECK_ME / PURE のプリセット | 実装済み（係数は暫定値）            | `test_presets_and_aversion`・`test_selection`                                               |
+| PRINCE_SANE / STRICT / NEVER_CHECK_ME / PURE のプリセット | 実装済み（係数は暫定値）            | `test_presets_and_aversion`・`test_selection`・`test_tie_breaking`                          |
 | league benchmark と counterfactual reanalysis labels | 未実装（後続単位）               | なし                                                                                         |
 
 league benchmark と counterfactual reanalysis labels は、リーグの対局の実行と探索によるラベル生成を要します。この作業は、学習を行わない単位の範囲外のため後続とします。発見王手（攻撃線の解析）と CheckChainRisk も後続です。

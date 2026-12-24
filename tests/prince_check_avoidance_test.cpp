@@ -232,6 +232,21 @@ void test_selection() {
     require(rejected, "NaN check aversion must be rejected");
 }
 
+/* { "確認": "同点の決着: 字句上の並びに依らず、同点の候補は添字の小さい方を選ぶ（スコア方式と辞書式方式の両方）" } */
+void test_tie_breaking() {
+    /* 添字 3 を先頭に置き、並びではなく添字で決まることを確かめる */
+    const std::vector<PrinceCandidate> tied{
+        PrinceCandidate{3, 120, 0.2, 1, false},
+        PrinceCandidate{1, 120, 0.2, 1, false},
+        PrinceCandidate{2, 120, 0.2, 1, false},
+    };
+    const std::span<const PrinceCandidate> span(tied);
+    require(select_prince_index(span, preset_weights(PrinceProfile::Strict)) == std::optional<std::size_t>(1),
+            "score mode: a complete tie must choose the smallest index");
+    require(select_prince_index(span, preset_weights(PrinceProfile::NeverCheckMe)) == std::optional<std::size_t>(1),
+            "lexicographic mode: a complete tie must choose the smallest index");
+}
+
 /* { "確認": "telemetry は1行の JSON で、schema と分類を含む" } */
 void test_telemetry() {
     const Position position = Position::from_sfen(kDropPosition);
@@ -263,6 +278,7 @@ int main() {
     test_no_check_possible();
     test_presets_and_aversion();
     test_selection();
+    test_tie_breaking();
     test_telemetry();
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";
