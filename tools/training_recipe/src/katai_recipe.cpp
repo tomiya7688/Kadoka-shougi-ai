@@ -26,7 +26,8 @@ std::vector<DatasetRecipeWeight> default_katai_recipe() {
     const double default_weights[] = {2.0, 2.0, 1.0, 1.0}; // 仮の値: #70
     const auto& categories = katai_categories();
     for (std::size_t i = 0; i < categories.size(); ++i)
-        recipe.push_back(DatasetRecipeWeight{categories[i], "draft-1", default_weights[i]});
+        recipe.push_back(DatasetRecipeWeight{categories[i], "draft-1",
+                                             default_weights[i]}); // 仮の値: #70（revisionは登録後に差し替える）
     return recipe;
 }
 
@@ -48,6 +49,29 @@ void validate_katai_recipe(const std::vector<DatasetRecipeWeight>& recipe) {
     }
     if (!(total > 0.0))
         throw std::invalid_argument("katai weights must not be all zero");
+}
+
+/* {
+  "責務": "validate_katai_recipe_provenance: かたいやつ用recipeの各区分が登録済みの固定revisionを指すか照合する",
+  "処理": "区分ごとに dataset_id と dataset_revision の組を登録一覧から検索する。先に validate_katai_recipe で区分と重みを検証する",
+  "引数": {"recipe": "検証対象", "registered_datasets": "登録済みのdataset_idとrevisionの一覧"},
+  "戻り値": "void",
+  "エラー": "空のrevisionや未登録の組はinvalid_argument",
+  "補足": "revisionは来歴（provenance）の根拠。既定recipeのrevisionは仮の値（#70）"
+} */
+void validate_katai_recipe_provenance(const std::vector<DatasetRecipeWeight>& recipe,
+                                      std::span<const DatasetRegistryReference> registered_datasets) {
+    validate_katai_recipe(recipe);
+    for (const auto& item : recipe) {
+        const bool found =
+            !item.dataset_revision.empty() &&
+            std::any_of(registered_datasets.begin(), registered_datasets.end(), [&item](const auto& registered) {
+                return registered.dataset_id == item.dataset_id && registered.dataset_revision == item.dataset_revision;
+            });
+        if (!found)
+            throw std::invalid_argument("unregistered katai dataset revision: " + item.dataset_id + "@" +
+                                        item.dataset_revision);
+    }
 }
 
 // {

@@ -3,6 +3,7 @@
 #include "kadoka/training/training_recipe.hpp"
 
 #include <map>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,17 @@ namespace kadoka::shogi::training {
 //   エラー: [未知の区分名・重みが負または非有限・全て0ならinvalid_argument]
 // }
 void validate_katai_recipe(const std::vector<DatasetRecipeWeight>& recipe);
+
+/* {
+  "責務": "validate_katai_recipe_provenance: かたいやつ用recipeの各区分が登録済みの固定revisionを指すか照合する",
+  "処理": "区分ごとに dataset_id と dataset_revision の組を登録一覧から検索する。先に validate_katai_recipe で区分と重みを検証する",
+  "引数": {"recipe": "検証対象", "registered_datasets": "登録済みのdataset_idとrevisionの一覧"},
+  "戻り値": "void",
+  "エラー": "空のrevisionや未登録の組はinvalid_argument",
+  "補足": "revisionは来歴（provenance）の根拠。既定recipeのrevisionは仮の値（#70）"
+} */
+void validate_katai_recipe_provenance(const std::vector<DatasetRecipeWeight>& recipe,
+                                      std::span<const DatasetRegistryReference> registered_datasets);
 
 // {
 //   責務: [configure_katai_recipe: 既定recipeに区分ごとの重み上書きを適用した新recipeを返す]
