@@ -159,9 +159,17 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
-| 7   | Full Engine / fallback 統合                     | 着手選択の純粋部分は `move_choice.py`（`choose_move`・`MoveStats`、Issue #514）。USI 対局の入口は未実装（依存: 合法手生成の C++ core、#217）。`engine.py`（`BankenNunuEngine`）は未統合の別ブランチにあり、origin/main には無い（#514）。                                                               |
+| 7   | Full Engine / fallback 統合                     | 着手選択の純粋部分は `move_choice.py`（`choose_move`・`MoveStats`、#514）。USI 入口は `usi_entry.py`（`BankenUsiSession`）と合法手の C++ core（`kadoka_banken_nunu_legal`）で作る（#514）。fallback 統合（`engine.py` の `BankenNunuEngine`）は未統合の別ブランチにあり、origin/main には無い（#514 の残件）。 |
 | 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                            |
 | 9   | 専用 benchmark / Champion gate                  | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate）                                                                                                                                                                                 |
+
+## USI 入口と合法手の出所（#514）
+
+- 入口: `tools/banken_nunu/usi_entry.py` の `BankenUsiSession` が USI の `usi`・`isready`・`position`・`go`・`quit` に応答します。着手の選び方（専門モデルの候補）は `chooser`（局面 → USI の手、選べない時は None）として差し込みます。
+- 合法手の出所: `tools/banken_nunu/legal_moves.py` の `LegalMoveSource` が、C++ の実行ファイル `kadoka_banken_nunu_legal`（`tools/banken_nunu/legal/main.cpp`）を呼びます。C++ は USI の `position` の語（`startpos` か `sfen`、続く `moves`）から局面を作り、`generate_legal_moves` の合法手と SFEN を 1 行（SFEN TAB 手を空白区切り）で返します。不正な局面は終了コード 1 です。
+- 投了の規則: chooser が合法手でない手や None を返した時、合法手が無い時、合法手の問い合わせが失敗した時は `bestmove resign` を返します。不正な `position` は前の局面を保ち、標準エラーに報告します。
+- MEDIUM の候補比較の既定: 専門モデルの候補を使います（Issue #514 の本文の既定）。仮の値です（#514）。実測による決定は未実施です。専門モデルの chooser（分割 5）と fallback 統合（分割 7）が無いため、比較の対局を行えません。
+- 1 手ごとに実行ファイルを起動します。起動の時間の計測は未実施です（#514）。
 
 本 v1 の制約:
 
