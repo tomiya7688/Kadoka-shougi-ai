@@ -2,7 +2,7 @@
 
 - 目的: 合法手を物理世界の穴へ写し、物理simulationの結果から着手を選ぶ公式AI群が共有する、軽量な2D物理の土台と公開契約を定めます。
 - 状態: 一部実装済み（参照実装の純粋部分のみ。外部の物理ライブラリと Core・物理AI Family への接続は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 親ページ: 設計書の目次（[doc/README.md](../README.md)）
 - 関連: Issue #383（親 #205、関連 #324 #317 #323 #382）、[AI Runtime バックエンド境界](../ai-runtime-backend.md)、[Issue カタログ](../ai_catalog/ISSUES_428-357.md)
 
@@ -84,11 +84,22 @@ Issue #383 は数値の確定を求めていません。既存の類似実装が
   - max_steps で止まり、経過時間が時間刻みの積と一致すること。
   - 反発係数1・減衰0・引力0のとき、衝突と壁反射で運動エネルギーが保存され、物体が世界の外へ出ないこと。
 
-## 未実装（依存つき）
+## 依存の記録
 
-- Box2D の proof-of-concept（依存: 依存先の選定と version・license の記録）
+- 参照実装（`kadoka_shogi_physics_decision`）は外部の物理ライブラリに依存しません。version・license の記録対象はありません。
+- Box2D・Chipmunk2D・Jolt は未採用です。採用時は version（commit や tag）と license をここへ記録し、CMake の依存先も同じ変更で固定します。
+
+## 計測（benchmark）
+
+- `kadoka_physics_decision_bench`（CMake の実行ファイル。CTest の合否には使わない）が、Issue #383 の範囲（穴 8/16/32/64、物体 32/128/512、上限ステップ 30/60/120/300）で、同じ `PointMassBackend` を reset しながら run の時間を出力します。
+- 計測の結果、既定の物理量では多くの組で全物体が 50 ステップ前後で捕獲され、上限ステップを大きくしても実行ステップは増えません。上限ステップの桁は、#324 の実測で決め直す必要があります。
+- 出力の時間は実行環境に依存します。確定値は別途の計測で記録します。
+
+## 未実装（依存つき・仕様不足）
+
+- Box2D の proof-of-concept（依存: 依存先の選定。採用の判断と version・license の記録が必要）
 - Chipmunk2D のmicrobenchmark と、Box2D との同一条件比較（依存: 上記の依存先の選定）
-- world の reuse・reset のコスト計測（依存: 物理エンジンの接続）
+- Box2D・Chipmunk2D との比較を含む reset・reuse の確定値（依存: 上記の依存先の選定。参照実装の計測は上の `kadoka_physics_decision_bench` で行える）
 - PhysicsWorldEncoder（盤面から穴と物体への写像。依存: Core の合法手と局面の接続）
 - MoveDecoder と、選ばれた合法手への変換（依存: Core の接続）
 - #324 アリの巣 adapter（依存: #324 と上の PhysicsWorldEncoder）

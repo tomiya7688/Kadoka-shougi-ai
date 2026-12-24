@@ -1284,4 +1284,8 @@ if(BUILD_TESTING)
   add_executable(kadoka_physics_decision_test tests/kadoka_physics_decision_test.cpp)
   target_link_libraries(kadoka_physics_decision_test PRIVATE kadoka_shogi_physics_decision)
   add_test(NAME kadoka_physics_decision_test COMMAND kadoka_physics_decision_test)
+
+  # { 責務: [kadoka_physics_decision_bench: Issue #383 の benchmark 範囲で PointMassBackend の reset と run の時間を計測する（合否には使わない）], 依存: [kadoka_shogi_physics_decision] }
+  add_executable(kadoka_physics_decision_bench tests/kadoka_physics_decision_bench.cpp)
+  target_link_libraries(kadoka_physics_decision_bench PRIVATE kadoka_shogi_physics_decision)
 endif()
