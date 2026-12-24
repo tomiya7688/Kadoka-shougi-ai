@@ -2,7 +2,7 @@
 
 - 目的: つめるやつの必至・詰めろを、王手以外の脅威も含めて定義し、判定結果のラベルと、証明と推定の区別を定めます。
 - 状態: 定義・判定ラベル・証明と推定の区別・検証 fixture の網羅要件を実装済みです（Issue #192 の一部）。探索本体（有限深さの全幅参照探索）と、局面つき fixture の検証は未実装です（依存: #191 の詰み証明探索）。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連文書: [つめるやつ 欠落リスト](../development/gap_lists/tsumeru.md)、[ISSUES 202-74 の探索記録](../ai_catalog/ISSUES_202-74.md)、Issue [#190](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/190)（親）、[#192](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/192)（本件）
 
 ## 要約
@@ -91,6 +91,8 @@ fixture は、次の分類の局面をすべて含む必要があります。`re
 
 「証明と推定の分離」の検証は、テストの `test_proof_heuristic_separation` で行っています。
 
+fixture 群の検査は、`missing_fixture_labels`（網羅していない必須の分類を返す）と `all_fixtures_consistent`（全件の期待結果が証明と推定の区別に反しないかを返す）の純粋関数で行います。実局面の fixture は未作成です。必至・詰めろだが受かる・反撃で負ける・非王手の正解・unknown の局面は、正解を詰み証明（#191）と探索本体（#192 後続）で確かめてから登録します。局面の正解を推測で書かないため、現時点では実局面を登録しません（仕様不足ではなく依存待ち）。
+
 ## 採否の記録
 
 | 案 | 判断 | 理由 |
@@ -108,6 +110,6 @@ fixture は、次の分類の局面をすべて含む必要があります。`re
 
 ## 検証
 
-- `cmake --build <build> --target kadoka_tsumeru_threat_test` と `ctest -R kadoka_tsumeru_threat_test` で、名前・証明の要否・証明と推定の区別・fixture の網羅要件を検査します。
+- 再現手順: `cmake -S <リポジトリ> -B <build> -DBUILD_TESTING=ON`、`cmake --build <build> --target kadoka_tsumeru_threat_test`、`ctest -R kadoka_tsumeru_threat_test --output-on-failure` の順に実行します。名前・証明の要否・証明と推定の区別・fixture の網羅と整合を検査します。
 - `python3 tools/check_json_comments.py origin/main HEAD` で、変更した C++ のJSON風コメントを検査します。
 - `python3 tools/check_docs.py doc` と `python3 tools/check_links.py doc/ai/HISSHI_THREAT_DEFINITION_V0.md` で、文書の構成とリンクを検査します。

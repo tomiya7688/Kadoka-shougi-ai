@@ -132,6 +132,42 @@ void test_required_fixture_labels() {
     }
 }
 
+/*
+{
+  "責務": { "test_fixture_coverage": "fixture 群の網羅検査と、証明と推定の区別の検査が、不足や不整合を正しく見つけることを確かめる" },
+  "処理": [
+    "5分類すべての合成 fixture は網羅しており、不足は空であることを確かめる",
+    "反撃で負ける分類を欠くと、その分類が不足として返ることを確かめる",
+    "推定の根拠で必至を付けた fixture があると、全体が不整合になることを確かめる",
+    "証明の根拠のみの fixture 群は整合であることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": []
+}
+*/
+void test_fixture_coverage() {
+    /* 合成データで検査する。実局面の fixture は探索本体の実装後に追加する（依存: #191・#192 後続）。 */
+    const std::vector<ThreatFixture> all = {
+        {"synthetic_hisshi", "", ThreatKind::Hisshi, {ThreatLabel::HisshiProven, EvidenceKind::Proof}},
+        {"synthetic_escapes", "", ThreatKind::Tsumero, {ThreatLabel::TsumeroButEscapes, EvidenceKind::Proof}},
+        {"synthetic_counter", "", ThreatKind::Tsumero, {ThreatLabel::LosesToCounter, EvidenceKind::Proof}},
+        {"synthetic_non_check", "", ThreatKind::Hisshi, {ThreatLabel::NonCheckCorrect, EvidenceKind::Proof}},
+        {"synthetic_unknown", "", ThreatKind::Hisshi, {ThreatLabel::Unknown, EvidenceKind::None}},
+    };
+    check(missing_fixture_labels(all).empty(), "5分類を網羅した fixture で不足が出た");
+    check(all_fixtures_consistent(all), "証明の根拠のみの fixture が不整合になった");
+
+    std::vector<ThreatFixture> without_counter = all;
+    without_counter.erase(without_counter.begin() + 2);
+    const std::vector<ThreatLabel> missing = missing_fixture_labels(without_counter);
+    check(missing.size() == 1 && missing.front() == ThreatLabel::LosesToCounter,
+          "反撃で負ける分類の不足を検出できなかった");
+
+    std::vector<ThreatFixture> heuristic_hisshi = all;
+    heuristic_hisshi.front().expected = {ThreatLabel::HisshiProven, EvidenceKind::Heuristic};
+    check(!all_fixtures_consistent(heuristic_hisshi), "推定の根拠の必至 fixture を不整合として検出できなかった");
+}
+
 } /* namespace */
 
 /*
@@ -142,6 +178,7 @@ void test_required_fixture_labels() {
     "証明の要否の検査を行う",
     "証明と推定の区別の検査を行う",
     "fixture 網羅要件の検査を行う",
+    "fixture の網羅と整合の検査を行う",
     "失敗があれば終了コード1を返す"
   ],
   "引数": {},
@@ -154,6 +191,7 @@ int main() {
         test_proof_requirement();
         test_proof_heuristic_separation();
         test_required_fixture_labels();
+        test_fixture_coverage();
     } catch (const std::exception& error) {
         std::cerr << "tsumeru_threat_labels_test failed: " << error.what() << '\n';
         return 1;

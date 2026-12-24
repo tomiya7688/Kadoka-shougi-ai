@@ -184,4 +184,53 @@ bool is_consistent(const ThreatResult& result) noexcept;
 */
 std::vector<ThreatLabel> required_fixture_labels();
 
+/*
+{
+  "責務": { "ThreatFixture": "必至・詰めろの検証 fixture の1件（局面・対象・期待する判定結果）を表す" },
+  "フィールド": {
+    "name": "fixture の識別名",
+    "sfen": "局面（SFEN）。実局面の作成は探索本体と詰み証明（#191・#192 後続）に依存するため、現時点では実データを持たない",
+    "kind": "判定の対象（必至か詰めろか）",
+    "expected": "期待する判定結果（分類と根拠の種類）"
+  },
+  "補足": ["期待する根拠が Proof でない fixture は、証明済みの分類を持てない（is_consistent で検査する）。"]
+}
+*/
+struct ThreatFixture {
+    std::string_view name;
+    std::string_view sfen;
+    ThreatKind kind{ThreatKind::Hisshi};
+    ThreatResult expected{};
+};
+
+/*
+{
+  "責務": { "missing_fixture_labels": "fixture 群が網羅していない必須の判定結果の分類を返す" },
+  "処理": [
+    "required_fixture_labels の各分類について、いずれかの fixture の期待する分類に一致するかを確かめる",
+    "一致しない分類を、required_fixture_labels の順に集める"
+  ],
+  "引数": { "fixtures": "検査する fixture の一覧" },
+  "戻り値": { "missing": "不足している分類の一覧。網羅していれば空" },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+std::vector<ThreatLabel> missing_fixture_labels(const std::vector<ThreatFixture>& fixtures);
+
+/*
+{
+  "責務": { "all_fixtures_consistent": "全 fixture の期待する判定結果が、証明と推定の区別に反しないかを検査する" },
+  "処理": [
+    "各 fixture の expected を is_consistent で検査する",
+    "1件でも不整合があれば false を返す"
+  ],
+  "引数": { "fixtures": "検査する fixture の一覧" },
+  "戻り値": { "consistent": "全件が整合なら true" },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+bool all_fixtures_consistent(const std::vector<ThreatFixture>& fixtures) noexcept;
+
 } /* namespace kadoka::tsumeru */

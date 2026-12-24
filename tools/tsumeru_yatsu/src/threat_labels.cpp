@@ -154,4 +154,56 @@ std::vector<ThreatLabel> required_fixture_labels() {
     };
 }
 
+/*
+{
+  "責務": { "missing_fixture_labels": "fixture 群が網羅していない必須の判定結果の分類を返す" },
+  "処理": [
+    "required_fixture_labels の各分類について、いずれかの fixture の期待する分類に一致するかを確かめる",
+    "一致しない分類を、required_fixture_labels の順に集める"
+  ],
+  "引数": { "fixtures": "検査する fixture の一覧" },
+  "戻り値": { "missing": "不足している分類の一覧。網羅していれば空" },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+std::vector<ThreatLabel> missing_fixture_labels(const std::vector<ThreatFixture>& fixtures) {
+    std::vector<ThreatLabel> missing;
+    for (const ThreatLabel required : required_fixture_labels()) {
+        bool found = false;
+        for (const ThreatFixture& fixture : fixtures) {
+            if (fixture.expected.label == required) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            missing.push_back(required);
+        }
+    }
+    return missing;
+}
+
+/*
+{
+  "責務": { "all_fixtures_consistent": "全 fixture の期待する判定結果が、証明と推定の区別に反しないかを検査する" },
+  "処理": [
+    "各 fixture の expected を is_consistent で検査する",
+    "1件でも不整合があれば false を返す"
+  ],
+  "引数": { "fixtures": "検査する fixture の一覧" },
+  "戻り値": { "consistent": "全件が整合なら true" },
+  "副作用": {},
+  "エラー": {}
+}
+*/
+bool all_fixtures_consistent(const std::vector<ThreatFixture>& fixtures) noexcept {
+    for (const ThreatFixture& fixture : fixtures) {
+        if (!is_consistent(fixture.expected)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } /* namespace kadoka::tsumeru */
