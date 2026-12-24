@@ -1,5 +1,6 @@
 #include "kadoka/expert_connection/expert_connection.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -368,6 +369,35 @@ void test_fusion_invalid() {
                     "完了した証拠で根手が空でも拒否されなかった");
 }
 
+/* {
+  "責務": "test_to_search_limits: 割当を SearchLimits へ変換する時間・ノード上限と、負の時間の拒否を検証する",
+  "処理": ["1: 時間とノード上限が入ることを確かめる", "2: ノード上限が無い時は空のままであることを確かめる", "3: 負の時間が拒否されることを確かめる"],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "検証に失敗すると runtime_error"
+} */
+void test_to_search_limits() {
+    using kadoka::expert_connection::ExpertBudget;
+    using kadoka::expert_connection::to_search_limits;
+
+    const auto limits = to_search_limits(ExpertBudget{std::chrono::milliseconds(1000), 5000});
+    require(limits.time_limit.has_value() && limits.time_limit->count() == 1000, "時間が SearchLimits へ入らなかった");
+    require(limits.node_limit.has_value() && *limits.node_limit == 5000, "ノード上限が SearchLimits へ入らなかった");
+    require(!limits.depth_limit.has_value(), "depth_limit は空のままであるべき");
+
+    const auto unlimited = to_search_limits(ExpertBudget{std::chrono::milliseconds(200), std::nullopt});
+    require(!unlimited.node_limit.has_value(), "ノード無制限が空のまま変換されなかった");
+
+    bool rejected = false;
+    try {
+        (void)to_search_limits(ExpertBudget{std::chrono::milliseconds(-1), std::nullopt});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "負の時間が拒否されなかった");
+}
+
 } /* namespace */
 
 int main() {
@@ -383,6 +413,7 @@ int main() {
         test_fusion_order_independent();
         test_fusion_fallback_last();
         test_fusion_invalid();
+        test_to_search_limits();
     } catch (const std::exception& error) {
         std::cerr << "expert_connection_test: " << error.what() << '\n';
         return 1;

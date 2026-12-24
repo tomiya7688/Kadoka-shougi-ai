@@ -2,12 +2,15 @@
 
 /* {
   "責務": "Expert（専門AI）の根の証拠の記録、残り予算の割当、根の証拠の統合を、対局・Core・学習に依存しない純粋な関数として提供する",
-  "依存": ["標準ライブラリのみ"],
+  "依存": ["標準ライブラリと engine.hpp の SearchLimits（ヘッダのみ。リンクしない）"],
   "補足": [
     "YukiExpert（#305）と ExpertRunner（#443）への接続は、依存先の実装後に行う",
+    "取消し（cancel）は SearchLimits に項目が無いため、to_search_limits に含めない",
     "証明の検証（Core の合法手・終局判定）は本モジュールに含めない"
   ]
 } */
+
+#include "kadoka/engine.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -193,6 +196,24 @@ struct FusionResult {
   "エラー": "残量が負、expert 数が 0 の時は std::invalid_argument"
 } */
 BudgetPlan plan_budget(const BudgetInput& input);
+
+/* {
+  "責務": "to_search_limits: 1つの expert の割当を既存の SearchLimits へ変換する（時間とノード上限）",
+  "処理": [
+    "1: 割当時間が負なら例外にする",
+    "2: 割当時間を time_limit へ入れる",
+    "3: ノード上限を node_limit へ入れる（無制限なら空のまま）"
+  ],
+  "引数": { "budget": "expert 1つの割当" },
+  "戻り値": "SearchLimits。depth_limit は空のまま",
+  "副作用": "なし",
+  "エラー": "割当時間が負の時は std::invalid_argument",
+  "補足": [
+    "取消し（cancel）は SearchLimits に項目が無いため含めない。Engine の cancel 契約の確定後（依存: #443）に追加する",
+    "割当時間が 0 の時の扱い（即時停止か）は ExpertRunner 側で決める"
+  ]
+} */
+kadoka::shogi::SearchLimits to_search_limits(const ExpertBudget& budget);
 
 /* {
   "責務": "fuse_root_evidence: 複数の expert の根の証拠から、採用する1つを決める。決められない時は理由を返す",

@@ -197,4 +197,25 @@ FusionResult fuse_root_evidence(std::span<const RootEvidence> evidence) {
     return FusionResult{FusionStatus::Adopted, *best};
 }
 
+/* {
+  "責務": "to_search_limits: 1つの expert の割当を既存の SearchLimits へ変換する（時間とノード上限）",
+  "処理": [
+    "1: 割当時間が負なら例外にする",
+    "2: 割当時間を time_limit へ入れる",
+    "3: ノード上限を node_limit へ入れる（無制限なら空のまま）"
+  ],
+  "引数": { "budget": "expert 1つの割当" },
+  "戻り値": "SearchLimits。depth_limit は空のまま",
+  "副作用": "なし",
+  "エラー": "割当時間が負の時は std::invalid_argument"
+} */
+kadoka::shogi::SearchLimits to_search_limits(const ExpertBudget& budget) {
+    if (budget.time.count() < 0)
+        throw std::invalid_argument("割当時間は負にできません");
+    kadoka::shogi::SearchLimits limits;
+    limits.time_limit = budget.time;
+    limits.node_limit = budget.node_limit;
+    return limits;
+}
+
 } /* namespace kadoka::expert_connection */

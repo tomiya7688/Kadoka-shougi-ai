@@ -640,10 +640,11 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
-# { 責務: [kadoka_shogi_expert_connection: Expert の根の証拠の記録、残り予算の割当、根の証拠の統合を純粋な関数として提供する（#518。YukiExpert・ExpertRunner への接続は未実装、依存: #305 #443）], 依存: [標準ライブラリのみ] }
+# { 責務: [kadoka_shogi_expert_connection: Expert の根の証拠の記録、残り予算の割当、予算から SearchLimits への変換、根の証拠の統合を関数として提供する（#518。YukiExpert・ExpertRunner への接続は未実装、依存: #305 #443）], 依存: [標準ライブラリとヘッダの engine.hpp（リンクはしない）] }
 add_library(kadoka_shogi_expert_connection tools/expert_connection/src/expert_connection.cpp)
 
 target_include_directories(kadoka_shogi_expert_connection PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/expert_connection/include)
+target_include_directories(kadoka_shogi_expert_connection PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_expert_connection_test: 予算の割当と予約、途中結果・全失敗・異尺度・矛盾・不正入力の統合を検証する], 依存: [kadoka_shogi_expert_connection] }
