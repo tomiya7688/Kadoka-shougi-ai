@@ -82,6 +82,49 @@ bool is_own_guard(const shogi::Piece& piece, shogi::Color side) {
 }
 
 // {
+//   責務: [guard_step_attacks: 金または銀1枚の利き（1手で届く升）に目標の升が含まれるかを調べる],
+//   処理: [1: 先手は段の小さい方を前とし、後手は逆にする] [2: 金は前3・横2・後1、銀は前3・斜め後2の升を利きとする] [3: 目標との筋・段の差が利きに含まれるかを返す],
+//   引数: [piece: 駒（金・銀以外は false）] [from: 駒の升] [target: 目標の升] [side: 駒の側],
+//   戻り値: [attacks: 利きに含まれれば true],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+bool guard_step_attacks(const shogi::Piece& piece, shogi::Square from, shogi::Square target, shogi::Color side) {
+    const int forward = side == shogi::Color::Black ? -1 : 1;
+    const int df = static_cast<int>(target.file) - static_cast<int>(from.file);
+    const int dr = static_cast<int>(target.rank) - static_cast<int>(from.rank);
+    const bool near_file = df >= -1 && df <= 1;
+    if (piece.type == shogi::PieceType::Gold) {
+        return (dr == forward && near_file) || (dr == 0 && (df == -1 || df == 1)) || (dr == -forward && df == 0);
+    }
+    if (piece.type == shogi::PieceType::Silver) {
+        return (dr == forward && near_file) || (dr == -forward && (df == -1 || df == 1));
+    }
+    return false;
+}
+
+// {
+//   責務: [escape_covered_by_guard: 空き升を、玉を除く守る側の金銀の利きが守っているかを調べる],
+//   処理: [1: 盤上の守る側の金と銀を順に見る] [2: 玉の利きは数えない（玉の隣の升は玉自身が必ず利くため）] [3: 1枚でも利きが届けば true],
+//   引数: [position: 局面（変更しない）] [side: 守る側] [target: 空き升],
+//   戻り値: [covered: 守られていれば true],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+bool escape_covered_by_guard(const shogi::Position& position, shogi::Color side, shogi::Square target) {
+    for (int file = 1; file <= 9; ++file) {
+        for (int rank = 1; rank <= 9; ++rank) {
+            const shogi::Square square = make_square(file, rank);
+            const shogi::Piece& piece = position.at(square);
+            if (is_own_guard(piece, side) && guard_step_attacks(piece, square, target, side)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// {
 //   責務: [reachable_from_king: 指定の頂点を取り除いた後、玉から辿れる頂点を調べる],
 //   処理: [1: 玉（先頭）から幅優先で辺を辿る] [2: 取り除いた頂点は通らない],
 //   引数: [graph: 守備結合グラフ] [removed: 取り除く頂点の印（頂点数と同じ長さ）],
@@ -306,6 +349,25 @@ BondGraph build_bond_graph(const shogi::Position& position, shogi::Color side) {
             }
         }
         graph.critical_redundancy = static_cast<double>(redundant) / static_cast<double>(defenders);
+    }
+
+    // 脱出路の保護: 玉の隣の空き升のうち、守る側の利きが届くものを数える（盤外は除く）
+    for (int df = -1; df <= 1; ++df) {
+        for (int dr = -1; dr <= 1; ++dr) {
+            const int file = static_cast<int>(king->file) + df;
+            const int rank = static_cast<int>(king->rank) + dr;
+            if ((df == 0 && dr == 0) || file < 1 || file > 9 || rank < 1 || rank > 9) {
+                continue;
+            }
+            const shogi::Square square = make_square(file, rank);
+            if (!position.at(square).empty()) {
+                continue;
+            }
+            ++graph.escape_squares;
+            if (escape_covered_by_guard(position, side, square)) {
+                ++graph.protected_escape_squares;
+            }
+        }
     }
     return graph;
 }

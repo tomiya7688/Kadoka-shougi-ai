@@ -55,7 +55,7 @@ v1 では、ダイヤモンド美濃の一致度、守備結合グラフ、Carbo
 | --- | --- | --- |
 | Diamond Territory | 一部 | 基準4升の一致と部分形成は実装。変形形や別配置からの transposition は未実装 |
 | Carbon State | 一部 | 11状態を分類。Descendant は呼び出し側フラグのみ |
-| Defense Bond Graph | 一部 | 密度・最小カット・冗長性・過負荷・未支持・崩れの危険を実装。反撃や脱出の辺（recapture・escape・tactical）は未実装 |
+| Defense Bond Graph | 一部 | 密度・最小カット・冗長性・過負荷・未支持・崩れの危険を実装。脱出路の保護（escape: 玉の隣の空き升を守る側の利きが守る数）を実装。recapture・tactical の辺は定義が無く仕様不足のため未実装 |
 | Carbon Allocation | 一部 | AllocationValue の式と結合の判定は実装。各項の推定は簡易式（初期値 #339）。Engine からは未接続 |
 | partial/completion timing | 一部 | 結合の継続（上限・完成・危険）の判定は実装。学習による時期の最適化は未実装 |
 | Fracture Model | 一部 | 次の崩れ点、崩壊までの手数、必要資源、脱出路、反撃の窓を簡易式で予測。学習による予測は未実装 |

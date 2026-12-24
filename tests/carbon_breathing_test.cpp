@@ -81,6 +81,11 @@ void test_bond_graph_metrics() {
     expect(graph.unsupported_defenders == 0, "quiet diamond must have no unsupported guard");
     expect(!graph.king_attacked, "quiet diamond king must not be attacked");
 
+    // 玉5i・金5h: 玉の隣の空き升は4h・6h・4i・6iの4つ。金の利きは前（5g・4g・6g）・横（4h・6h）・後（5i）に届くので、4h・6hが守られる
+    const BondGraph gold_guard = build_bond_graph(Position::from_sfen("4k4/9/9/9/9/9/9/4G4/4K4 b - 1"), Color::Black);
+    expect(gold_guard.escape_squares == 4, "king on 5i with gold on 5h must have four empty escape squares");
+    expect(gold_guard.protected_escape_squares == 2, "gold on 5h must protect only 4h and 6h");
+
     const BondGraph none = build_bond_graph(Position::from_sfen("4k4/9/9/9/9/9/9/9/9 b - 1"), Color::Black);
     expect(!none.king_present && none.nodes.empty(), "no own king must give an empty graph");
     expect(

@@ -157,7 +157,9 @@ struct BondNode {
     "local_overload": "攻撃されていて支持が1以下の守備駒の数",
     "unsupported_defenders": "隣接する味方の頂点が無い守備駒の数",
     "attacked_defenders": "攻撃されている守備駒の数",
-    "fracture_risk": "(未支持 + 過負荷) / 守備駒の数（0〜1）"
+    "fracture_risk": "(未支持 + 過負荷) / 守備駒の数（0〜1）",
+    "escape_squares": "玉の隣（盤内）の空き升の数",
+    "protected_escape_squares": "escape_squares のうち、玉を除く守る側の金・銀の利きが届く升の数（脱出路の保護の辺）"
   },
   "補足": ["守備駒は玉から Chebyshev 距離2以内の金銀で、玉に近い順に kMaxDefenders 枚まで採用する"]
 }
@@ -175,6 +177,8 @@ struct BondGraph {
     int unsupported_defenders = 0;
     int attacked_defenders = 0;
     double fracture_risk = 0.0;
+    int escape_squares = 0;           // 玉の隣の空き升の数（脱出路の保護の辺の対象）
+    int protected_escape_squares = 0; // 玉を除く守る側の金銀の利きが届く脱出路の数
 };
 
 /* {
