@@ -18,8 +18,8 @@
 監査の結果、共有部品は次の3点が重要です。
 
 1. 既存の共有部品は十分に存在します（Evaluator、MoveSelector、ScoreFusion、RiskSearch、DatasetRegistry、CheckpointManager、RatingStore、PresetCatalog など）。新しい公式AI向けに再実装する必要はありません。
-1. Issue #382 が挙げた共有契約のうち、`CandidateSelector`、`SearchEvidence`、`LeagueDBSnapshot` 読み取り、永続 Context の寿命、`ValueDistribution` は**リポジトリに存在しません**（未実装）。
-1. Trainer は3系統（C++ `reference_trainer`、C++ `trainer_v1`、Python `learning_core/trainer.py`）あり、統合は未決定です。
+2. Issue #382 が挙げた共有契約のうち、`CandidateSelector`、`SearchEvidence`、`LeagueDBSnapshot` 読み取り、永続 Context の寿命、`ValueDistribution` は**リポジトリに存在しません**（未実装）。
+3. Trainer は3系統（C++ `reference_trainer`、C++ `trainer_v1`、Python `learning_core/trainer.py`）あり、統合は未決定です。
 
 本文書は監査と分類だけを定めます。既存の C++ / Python は変更しません。
 
@@ -147,10 +147,10 @@ Issue #382 の意図に従い、「機械学習か」ではなく次の問いで
 ## 未解決事項（主担当の判断）
 
 1. `PolicyValueModel`、`FeatureEncoder`、`ScalingHarness`、`SearchIntegration` の名前は、リポジトリに無い。Issue の名前と実体の対応を確定してください（仮の対応は上の表。#382）。
-1. Trainer の3系統の統合（`reference_trainer`、`trainer_v1`、`learning_core/trainer.py`）。統合の要否と正本を決めてください（#382）。
-1. `ThompsonSelector`、`PureTree`、`BadMoveEvaluator`、`OpeningProvider` の主分類。上では判断保留としました（#382）。
-1. `CandidateSelector` の I/F（候補の生成・評価 provider・RNG・上限を受ける形）を新設するか、`MoveSelector` を拡張するか（#382）。
-1. `SearchEvidence`、`LeagueDBSnapshot`、`ValueDistribution`、永続 Context は未実装です。後続 Issue で扱います（#382）。
+2. Trainer の3系統の統合（`reference_trainer`、`trainer_v1`、`learning_core/trainer.py`）。統合の要否と正本を決めてください（#382）。
+3. `ThompsonSelector`、`PureTree`、`BadMoveEvaluator`、`OpeningProvider` の主分類。上では判断保留としました（#382）。
+4. `CandidateSelector` の I/F（候補の生成・評価 provider・RNG・上限を受ける形）を新設するか、`MoveSelector` を拡張するか（#382）。
+5. `SearchEvidence`、`LeagueDBSnapshot`、`ValueDistribution`、永続 Context は未実装です。後続 Issue で扱います（#382）。
 
 ## 検証
 
