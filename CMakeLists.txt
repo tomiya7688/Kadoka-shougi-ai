@@ -649,6 +649,7 @@ add_library(
   tools/specialty/src/specialty_config.cpp
   tools/specialty/src/flow_objective.cpp
   tools/specialty/src/flow_state.cpp
+  tools/specialty/src/flow_meter.cpp
   tools/specialty/src/fear_transform.cpp
   tools/specialty/src/fear_components.cpp
   tools/specialty/src/fear_horizon.cpp
