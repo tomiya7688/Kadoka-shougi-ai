@@ -1077,11 +1077,12 @@ endif()
 # { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_checkpoint_store] }
 add_library(kadoka_shogi_reference_trainer tools/reference_trainer/src/reference_trainer.cpp
-                                           tools/reference_trainer/src/trainer_contract.cpp)
+                                           tools/reference_trainer/src/trainer_contract.cpp
+                                           tools/reference_trainer/src/trainer_manifest.cpp)
 add_dependencies(kadoka_shogi_reference_trainer kadoka_rule_check)
 target_include_directories(kadoka_shogi_reference_trainer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/reference_trainer/include)
-target_link_libraries(kadoka_shogi_reference_trainer PUBLIC kadoka_shogi_checkpoint_store)
+target_link_libraries(kadoka_shogi_reference_trainer PUBLIC kadoka_shogi_checkpoint_store kadoka_shogi_best_manifest)
 
 if(BUILD_TESTING)
   # { 責務: [reference_trainer_test: 学習の収束・決定性・checkpoint再開・不正入力の拒否をCTestに登録する] }
@@ -1093,6 +1094,11 @@ if(BUILD_TESTING)
   add_executable(trainer_contract_test tests/trainer_contract_test.cpp)
   target_link_libraries(trainer_contract_test PRIVATE kadoka_shogi_reference_trainer)
   add_test(NAME trainer_contract_test COMMAND trainer_contract_test)
+
+  # { 責務: [trainer_manifest_test: 学習器の共通設定を Raw / Integrated の Kadoka Best Manifest へ接続する写像と検査をCTestに登録する], 依存: [kadoka_shogi_reference_trainer] }
+  add_executable(trainer_manifest_test tests/trainer_manifest_test.cpp)
+  target_link_libraries(trainer_manifest_test PRIVATE kadoka_shogi_reference_trainer)
+  add_test(NAME trainer_manifest_test COMMAND trainer_manifest_test)
 endif()
 
 # { 責務: [kadoka_shogi_user_model_e2e: 指し手を採点する線形モデルと、作成・登録・読込のパイプラインを提供する], 依存: [kadoka_rule_check]

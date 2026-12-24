@@ -1,8 +1,8 @@
 # 学習ファミリの共通 Trainer 契約（v1）
 
 - 目的: TD・Policy・Value・Offline RL・Distillation など学習の系統を、同じ契約（観測された手と教師の分離、出所、共通設定、checkpoint、検証）で扱えるように定めます。
-- 状態: 一部実装（契約と軽量 reference 実装はテスト付き。Raw / Integrated への接続と、系統ごとの学習器は未実装）
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成はテスト付き。系統ごとの学習器と、model・checkpoint の命名規則は未実装）
+- 最終確認日: 2026-12-24
 - 親ページ: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 - 関連: [Trainer v1](TRAINER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)、[教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)、[Training Sample v1](TRAINING_SAMPLE_V1.md)、[Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md)
 - 関連Issue: [#211](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/211)（本設計の親）、[#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43)（共通I/Fと reference trainer）
@@ -24,8 +24,8 @@
 
 ## 範囲
 
-- 対象（本 v1）: 学習1件の契約、共通設定の検査と写像、checkpoint 照合値の作成、検証の平均二乗誤差。
-- 対象外（未実装）: 系統ごとの学習器、Raw / Integrated への接続、重み付き学習、検証の分割、dataset の登録。
+- 対象（本 v1）: 学習1件の契約、共通設定の検査と写像、checkpoint 照合値の作成、検証の平均二乗誤差、Raw / Integrated 向け Kadoka Best Manifest の作成。
+- 対象外（未実装）: 系統ごとの学習器、重み付き学習、検証の分割、dataset の登録、model・checkpoint の id と version の命名規則。
 
 ## Issue #211 の対象と現在の状態
 
@@ -48,6 +48,7 @@
 | observed action と teacher target の分離 | `TrainingRecord::observed_action` と `teacher_target`。学習には `teacher_target` だけを使う | `trainer_contract_test`（分離、空の observed action の拒否） |
 | source strength / confidence / relabel 履歴 | `source_strength`、`confidence`（0 以上 1 以下）、`relabel_history`（空要素の拒否） | `trainer_contract_test`（範囲外と空要素の拒否） |
 | checkpoint / resume | `to_checkpoint_compatibility`、`to_reference_config`。復元は `LinearSgdTrainer::restore_state` | `trainer_contract_test`（契約経由の復元が一致、別の設定の拒否） |
+| Raw / Integrated への接続 | `make_trainer_manifest`。共通設定を `to_manifest_config` で manifest の config へ写し、`validate_manifest` で検査する | `trainer_manifest_test`（Raw・Integrated の作成、hash の一致と種による変化、学習率の再読込、full と不正参照の拒否） |
 | validation | `validation_mse`（学習に使わない記録で評価する） | `trainer_contract_test`（手計算との一致、空の拒否） |
 | seed | `TrainerContractSpec::seed` を学習器の設定へそのまま写す | `reference_trainer_test`（同じ種で決定的） |
 | dataset provenance | `DatasetProvenance`（`dataset_version`、`source_id`）。空を拒否 | `trainer_contract_test` |
@@ -62,8 +63,9 @@
 | `validate_training_record`、`to_training_example` | 学習1件の検査と、学習器へ渡す形への変換 | 同上（実装: `tools/reference_trainer/src/trainer_contract.cpp`） |
 | `validate_contract_spec`、`to_reference_config`、`to_checkpoint_compatibility` | 共通設定の検査と写像 | 同上 |
 | `validation_mse` | 検証の平均二乗誤差 | 同上 |
+| `to_manifest_config`、`make_trainer_manifest` | 共通設定から manifest の config を作り、Raw / Integrated の manifest を検証付きで作る | `tools/reference_trainer/include/kadoka/training/trainer_manifest.hpp`（実装: `tools/reference_trainer/src/trainer_manifest.cpp`） |
 
-- CMake: `kadoka_shogi_reference_trainer` に `trainer_contract.cpp` を含めます。テストは `trainer_contract_test`（CTest 名も同じ）です。
+- CMake: `kadoka_shogi_reference_trainer` に `trainer_contract.cpp` と `trainer_manifest.cpp` を含め、`kadoka_shogi_best_manifest` へリンクします。テストは `trainer_contract_test`、`trainer_manifest_test`（CTest 名も同じ）です。
 
 ## 不正入力の扱い
 
@@ -81,7 +83,8 @@
 
 ## 未実装（依存先）
 
-- Raw / Integrated への接続: Trainer の出力を、Raw Model・Integrated Model の層へ結ぶ部分は未実装です（依存: [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の層の定義を使う接続の Issue）。
+- Raw / Integrated への接続（仕様不足）: manifest の作成は実装済みです。ただし model と checkpoint の id と version の付け方（命名規則）と、manifest の `package_version` の決め方は、設計書に定義がありません。この v1 では呼び出し側が値を渡し、契約は空でないことだけを検査します。命名規則は [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) 側で決めるまで保留します。
+- manifest の config の key（`trainer_family`、`feature_count`、`learning_rate`、`seed`、`trainer_config_hash`、`dataset_version`）は v1 の仮決めです（#211）。Issue 本文に指定がないため、変更するときは本書と tests/trainer_manifest_test.cpp を更新します。
 - 重み付き学習: `source_strength` と `confidence` を損失の重みに使う学習器は未実装です（依存: 系統ごとの学習器の Issue）。`LinearSgdTrainer` は重みを使いません。
 - 系統ごとの学習器: TD、Policy、Value、Offline RL、Distillation などの更新式は未実装です（依存: それぞれの学習の Issue）。
 - 検証の分割と dataset の登録: 学習と検証の分割は呼び出し側の責務です（依存: [Dataset Registry v1](DATASET_REGISTRY_V1.md) と [Dataset Splitter v1](DATASET_SPLITTER_V1.md) の接続）。
@@ -93,6 +96,8 @@
 | `tools/reference_trainer/include/kadoka/training/trainer_contract.hpp` | 契約の型と関数の宣言 |
 | `tools/reference_trainer/src/trainer_contract.cpp` | 検査、変換、検証の実装 |
 | `tests/trainer_contract_test.cpp` | 分離、出所、写像、checkpoint 復元、検証、系統名の検査 |
+| `tools/reference_trainer/include/kadoka/training/trainer_manifest.hpp`、`src/trainer_manifest.cpp` | Raw / Integrated 向け manifest の作成 |
+| `tests/trainer_manifest_test.cpp` | manifest の層、config、hash、学習率の再読込、不正入力の拒否 |
 
 ## 関連
 
