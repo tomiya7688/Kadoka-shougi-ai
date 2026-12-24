@@ -26,7 +26,7 @@ inline constexpr std::string_view kStrengthGuardName = "pure_static_position_gua
 {
   "責務": { "StaticMachineOptions": "スタティックマシンの設定（強さガードの有無と BoardDelta の評価器）をまとめる" },
   "フィールド": {
-    "strength_guard_epsilon": "空なら公式Pure。値があれば最良の材料差から epsilon 以内の手だけを候補にする（0以上の有限値）。既定値は持たない（仮の値は置かず、空を既定とする）",
+    "strength_guard_epsilon": "空なら公式Pure。値があれば最良の材料差から epsilon 以内の手だけを候補にする（0以上の有限値）。値は持たず、既定は空とする",
     "evaluator": "BoardDelta の評価器（#359 と同じ型。既定は全成分の重み1.0）"
   },
   "補足": ["強さガードの既定は空（公式Pure）。epsilon の値は実測後に定義する（実測の Issue: #360）"]
