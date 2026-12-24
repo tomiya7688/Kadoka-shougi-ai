@@ -16,16 +16,16 @@ namespace {
 using kadoka::proof_number::can_resume;
 using kadoka::proof_number::CertificateNode;
 using kadoka::proof_number::check_certificate;
+using kadoka::proof_number::kInfinity;
+using kadoka::proof_number::NodeKey;
 using kadoka::proof_number::Outcome;
 using kadoka::proof_number::ProofCache;
 using kadoka::proof_number::ProofNumbers;
 using kadoka::proof_number::ProofSearch;
 using kadoka::proof_number::ProofStatus;
 using kadoka::proof_number::ProofWorkRecord;
-using kadoka::proof_number::PropositionSpec;
 using kadoka::proof_number::proposition_key;
-using kadoka::proof_number::NodeKey;
-using kadoka::proof_number::kInfinity;
+using kadoka::proof_number::PropositionSpec;
 using kadoka::proof_number::Quantifier;
 using kadoka::proof_number::Side;
 
@@ -49,16 +49,24 @@ struct TreeGame {
     std::vector<Node> nodes;
 
     /* {"責務": "legal_moves: 局面の合法手（子の節点）を返す", "処理": ["1: 子の一覧を返す"], "引数": {"state": "局面"}, "戻り値": {"moves": "合法手"}, "副作用": "なし", "エラー": "なし"} */
-    std::vector<Move> legal_moves(const State& state) const { return nodes[static_cast<std::size_t>(state)].children; }
+    std::vector<Move> legal_moves(const State& state) const {
+        return nodes[static_cast<std::size_t>(state)].children;
+    }
 
     /* {"責務": "apply: 着手を適用する。着手は子の節点番号そのもの", "処理": ["1: 着手を新しい局面として返す"], "引数": {"state": "局面", "move": "着手"}, "戻り値": {"state": "次の局面"}, "副作用": "なし", "エラー": "なし"} */
-    State apply(const State& /*state*/, const Move& move) const { return move; }
+    State apply(const State& /*state*/, const Move& move) const {
+        return move;
+    }
 
     /* {"責務": "terminal: 葉の終局結果を返す", "処理": ["1: 節点の終局を返す"], "引数": {"state": "局面"}, "戻り値": {"outcome": "終局の結果。非終局なら空"}, "副作用": "なし", "エラー": "なし"} */
-    std::optional<Outcome> terminal(const State& state) const { return nodes[static_cast<std::size_t>(state)].outcome; }
+    std::optional<Outcome> terminal(const State& state) const {
+        return nodes[static_cast<std::size_t>(state)].outcome;
+    }
 
     /* {"責務": "root_to_move: 根側の手番かを深さの偶奇で判定する", "処理": ["1: 深さが偶数なら根側とする"], "引数": {"state": "局面"}, "戻り値": {"root": "根側の手番なら true"}, "副作用": "なし", "エラー": "なし"} */
-    bool root_to_move(const State& state) const { return nodes[static_cast<std::size_t>(state)].depth % 2 == 0; }
+    bool root_to_move(const State& state) const {
+        return nodes[static_cast<std::size_t>(state)].depth % 2 == 0;
+    }
 };
 
 /* {"責務": "add_node: 木に節点を追加し、その番号を返す", "処理": ["1: 深さと終局を持つ節点を末尾に追加する"], "引数": {"game": "木", "depth": "深さ", "outcome": "葉の終局結果。葉でなければ空"}, "戻り値": {"id": "追加した節点番号"}, "副作用": "木を変更する", "エラー": "なし"} */
@@ -150,7 +158,9 @@ struct RepetitionGame {
     }
 
     /* {"責務": "root_to_move: 履歴の長さの偶奇で根側の手番を判定する", "処理": ["1: 履歴が偶数なら根側とする"], "引数": {"state": "局面"}, "戻り値": {"root": "根側の手番なら true"}, "副作用": "なし", "エラー": "なし"} */
-    bool root_to_move(const State& state) const { return state.history.size() % 2 == 0; }
+    bool root_to_move(const State& state) const {
+        return state.history.size() % 2 == 0;
+    }
 };
 
 /* {"責務": "test_or_one_win: 根側の選択肢の1つが勝ちなら証明され、証跡は独立 checker で通ることを確認する", "処理": ["1: 勝ちの葉と負けの葉を持つ木を作る", "2: 探索して証明済みになることを確認する", "3: 証跡が検証を通ることを確認する"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と異なる場合 runtime_error"} */
@@ -359,6 +369,89 @@ void test_brute_force() {
     }
 }
 
+/* {"責務": "test_no_candidates: 根側の合法手が無い非終局の局面は強制勝利が成立しないため反証とし、証跡を作らないことを確認する", "処理": ["1: 子の無い根を作る", "2: 探索して反証済みになり、展開が0回であることを確認する", "3: 反証された根に証跡が無いことを確認する"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と異なる場合 runtime_error"} */
+void test_no_candidates() {
+    TreeGame game;
+    const int root = add_node(game, 0, std::nullopt);
+    ProofSearch<TreeGame> search(game, root, forced_win_spec(std::nullopt));
+    const auto result = search.run(10);
+    require(result.status == ProofStatus::Disproven, "根側の合法手が無い局面は強制勝利を反証すべきです");
+    require(result.expansions == 0, "候補が無い局面では展開を行わないべきです");
+    require(!search.build_certificate().has_value(), "反証された根に証跡があってはいけません");
+}
+
+/* {"責務": "test_cancel: 予算0や途中で止めた探索は未確定のままで、確定扱いにせず、新しい探索は一度の探索と同じになることを確認する", "処理": ["1: 1回も展開しない探索が未確定で、checker を通らないことを確認する", "2: 1回だけ展開した探索が未確定のままであることを確認する", "3: 途中で捨てた探索の影響を受けない新しい探索が一度の探索と同じになることを確認する"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と異なる場合 runtime_error"} */
+void test_cancel() {
+    TreeGame game;
+    const int root = add_node(game, 0, std::nullopt);
+    for (int i = 0; i < 2; ++i) {
+        const int opp = add_node(game, 1, std::nullopt);
+        link(game, root, opp);
+        for (int j = 0; j < 2; ++j) {
+            const int mine = add_node(game, 2, std::nullopt);
+            link(game, opp, mine);
+            link(game, mine, add_node(game, 3, i == 0 && j == 0 ? Outcome::RootLoss : Outcome::RootWin));
+        }
+    }
+    {
+        ProofSearch<TreeGame> idle(game, root, forced_win_spec(std::nullopt));
+        const auto none = idle.run(0);
+        require(none.status == ProofStatus::Unknown && none.expansions == 0,
+                "予算0の探索は何も展開せず未確定のままであるべきです");
+        require(!idle.confirm().ok, "未確定の探索は checker を通してはいけません");
+    }
+    {
+        ProofSearch<TreeGame> stopped(game, root, forced_win_spec(std::nullopt));
+        const auto one = stopped.run(1);
+        require(one.status == ProofStatus::Unknown, "1回の展開では根は確定しないべきです");
+    }
+    ProofSearch<TreeGame> fresh(game, root, forced_win_spec(std::nullopt));
+    const auto fresh_result = fresh.run(1000);
+    ProofSearch<TreeGame> once(game, root, forced_win_spec(std::nullopt));
+    const auto direct = once.run(1000);
+    require(fresh_result.numbers.pn == direct.numbers.pn && fresh_result.numbers.dn == direct.numbers.dn,
+            "途中で捨てた探索の後の新しい探索は一度の探索と同じであるべきです");
+    require(fresh.confirm().ok, "完了した新しい探索の証跡は checker を通るべきです");
+}
+
+/* {"責務": "test_tie: 同じ値の候補が並ぶ木でも、同じ手順の探索は同じ pn/dn を返し、勝ちを証明することを確認する", "処理": ["1: 同形の2つの相手応答を持つ木を作る", "2: 2つの探索を1回ずつ交互に進め、各段階の pn/dn が一致することを確認する", "3: 完了まで進めて勝ちが証明され、checker が通ることを確認する"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と異なる場合 runtime_error"} */
+void test_tie() {
+    TreeGame game;
+    const int root = add_node(game, 0, std::nullopt);
+    for (int i = 0; i < 2; ++i) {
+        const int opp = add_node(game, 1, std::nullopt);
+        link(game, root, opp);
+        const int mine = add_node(game, 2, std::nullopt);
+        link(game, opp, mine);
+        link(game, mine, add_node(game, 3, Outcome::RootWin));
+    }
+    ProofSearch<TreeGame> first(game, root, forced_win_spec(std::nullopt));
+    ProofSearch<TreeGame> second(game, root, forced_win_spec(std::nullopt));
+    for (int step = 0; step < 4; ++step) {
+        const auto a = first.run(1);
+        const auto b = second.run(1);
+        require(a.status == b.status && a.numbers.pn == b.numbers.pn && a.numbers.dn == b.numbers.dn,
+                "同点の候補選択は決定的であるべきです");
+    }
+    require(first.run(100).status == ProofStatus::Proven, "同形の木でも根側の勝ちは証明されるべきです");
+    require(first.confirm().ok, "同点の木の証跡は checker を通るべきです");
+}
+
+/* {"責務": "test_side_flip: 対象側が相手側の強制勝利は、このPN探索部品では受け付けないことを確認する", "処理": ["1: 対象側を相手側にした命題を作る", "2: 探索の生成が invalid_argument で拒否されることを確認する"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と異なる場合 runtime_error"} */
+void test_side_flip() {
+    TreeGame game;
+    const int root = add_node(game, 0, Outcome::RootWin);
+    PropositionSpec opponent = forced_win_spec(std::nullopt);
+    opponent.target_side = Side::Opponent;
+    bool rejected = false;
+    try {
+        ProofSearch<TreeGame> search(game, root, opponent);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "対象側が相手側の強制勝利は拒否されるべきです");
+}
+
 } // namespace
 
 /* {"責務": "main: 証明探索部品の試験を順に実行し、失敗を終了コードで返す", "処理": ["1: 各試験を実行する", "2: 失敗した場合は理由を表示して終了コード1を返す"], "引数": {}, "戻り値": {"exit_code": "成功なら0、失敗なら1"}, "副作用": "標準出力へ結果を書く", "エラー": "試験の失敗は例外として捕捉する"} */
@@ -375,6 +468,10 @@ int main() {
         test_resume_record();
         test_unsupported();
         test_brute_force();
+        test_no_candidates();
+        test_cancel();
+        test_tie();
+        test_side_flip();
     } catch (const std::exception& error) {
         std::cerr << "proof_search_test failed: " << error.what() << '\n';
         return 1;
