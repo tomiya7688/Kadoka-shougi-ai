@@ -1,6 +1,6 @@
 # Hypernetwork / Adapter 生成 v1
 
-- 状態: 一部実装（生成・更新・比較の部品と、得点率を比べる純粋関数は実装済み。基盤モデルの学習と、対局を行って強さを測る部分は未実装。依存は後述）
+- 状態: 一部実装（生成・更新・比較の部品、得点率を比べる純粋関数、テキストによる保存・読込は実装済み。基盤モデルの学習、対局を行って強さを測る部分、Model Registry への登録は未実装。依存は後述）
 - 最終確認日: 2026-12-24
 - 関連: Issue #273（親 #205、関連 #272）、[MODEL_REGISTRY_V1](../model_hub/MODEL_REGISTRY_V1.md)、[TRAINING_TEMPLATE_REGISTRY](../specifications/TRAINING_TEMPLATE_REGISTRY.md)、[LEAGUE_RATING_STORE_V1](LEAGUE_RATING_STORE_V1.md)
 
@@ -21,7 +21,8 @@ Issue #273 の目的は、base model と小型の adapter または hypernetwork
 | full model routing とのメモリ・速度を比較する                                      | 実装済み（強さを除く）           | `FullModelRouter`、`compare_memory_and_speed`                                                  |
 | full model routing とのメモリ・速度・強さを比較する（強さ）                             | 一部実装（得点率の比較まで。対局の実行と集計は未実装。依存: 対局結果の集計、LEAGUE_RATING_STORE_V1） | `StrengthTally`、`compare_strength`                                                          |
 | 基盤モデルの学習（条件つきの教師データで adapter を育てる）                                  | 未実装（依存: 基盤モデルと学習基盤 #272 の成果、TRAINER_V1）  | —                                                                                            |
-| adapter の保存・読込と Model Registry への登録                                  | 未実装（依存: MODEL_REGISTRY_V1 の登録口）         | —                                                                                            |
+| adapter の保存・読込                                                    | 実装済み（テキスト形式。16進表記で値が完全に一致）   | `serialize_adapter`、`deserialize_adapter`、`HypernetAdapter::load_parameters`                   |
+| adapter の Model Registry への登録                                     | 未実装（仕様不足: artifact_format・保存先・runtime_id が Issue 本文にない。登録口は MODEL_REGISTRY_V1 にある） | —                                                                                            |
 
 ## 条件と特徴量
 
@@ -76,6 +77,18 @@ Issue #273 の目的は、base model と小型の adapter または hypernetwork
 - routing が最も近いモデルを選び、距離が同じなら先のモデルを選ぶこと
 - 比較の報告が出ること
 - 得点率の計算、差の符号、対局数0の拒否（`test_strength_comparison`）
+- 保存と読込で次元・生成行列・スコアが一致し、再保存のテキストが同じになること。ヘッダー・次元・要素数・末尾データ・NaN・無限大・空白つきの値・行末のLF欠落・切れたテキストを拒否すること（`test_serialization_round_trip`）
+
+## 保存形式
+
+`serialize_adapter` は次の行を並べたテキストを出力します（LF区切り）。
+
+1. `kadoka.hypernet_adapter.v1`（ヘッダー）
+2. `opponent_dim=`、`opening_family_count=`、`target_dim=`（10進の次元）
+3. `parameter_count=`（target_dim × feature_dim）
+4. 生成行列の要素を、1行に1個ずつ `%a` の16進表記で書く
+
+`deserialize_adapter` は、ヘッダー・キーの順序・要素数・末尾の余分な行・値の有限性を確かめ、すべて通った時だけ adapter を返します。失敗時は `std::invalid_argument` で拒否します。保存先のファイル名は本版では決めません。
 
 ## 強さの比較（得点率）
 
@@ -89,3 +102,4 @@ Issue #273 の目的は、base model と小型の adapter または hypernetwork
 - 強さの比較の実行: 対局結果の集計（リーグの対局結果）と LEAGUE_RATING_STORE_V1 が必要です。得点率の比較そのものは実装済みです。
 - 保存・読込と登録: MODEL_REGISTRY_V1 の登録口が必要です。
 - 失敗時の扱いは Issue 本文に記載がありません。本版では、不正入力を例外で拒否するだけにします。
+- Model Registry への登録: 仕様不足のため未実装です。artifact_format の名前、保存先、必要な runtime_id と資源量が Issue 本文にありません。保存テキストは `serialize_adapter` で作れるので、登録時はそのハッシュを manifest に入れます。

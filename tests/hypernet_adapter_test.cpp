@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@ using kadoka::hypernet_adapter::AdapterConfig;
 using kadoka::hypernet_adapter::compare_memory_and_speed;
 using kadoka::hypernet_adapter::ComparisonReport;
 using kadoka::hypernet_adapter::ConditionVector;
+using kadoka::hypernet_adapter::deserialize_adapter;
 using kadoka::hypernet_adapter::FullModelRouter;
 using kadoka::hypernet_adapter::HypernetAdapter;
 using kadoka::hypernet_adapter::StrengthReport;
@@ -352,6 +354,102 @@ void test_strength_comparison() {
     require(rejected, "a side without games must be rejected");
 }
 
+/*
+{
+  "責務": { "expect_rejected": "deserialize_adapter が入力を拒否することを確かめる" },
+  "引数": { "text": "拒否されるべきテキスト", "message": "失敗時の理由" },
+  "エラー": { "runtime_error": "拒否されなかった時" }
+}
+*/
+void expect_rejected(const std::string& text, const std::string& message) {
+    bool rejected = false;
+    try {
+        (void)deserialize_adapter(text);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, message);
+}
+
+/*
+{
+  "責務": { "test_serialization_round_trip": "保存と読込で次元・生成行列・スコアが完全に一致し、不正な形式を拒否することを確かめる" },
+  "処理": [
+    "学習で0でない生成行列を作り、保存して読み直す",
+    "要素・スコア・再保存のテキストが一致することを確かめる",
+    "ヘッダー・要素数・値・末尾の不正を拒否することを確かめる"
+  ]
+}
+*/
+void test_serialization_round_trip() {
+    HypernetAdapter adapter(AdapterConfig{2, 3, 4});
+    const std::vector<double> base{0.1, -0.2, 0.3, 0.4};
+    const std::vector<double> move{1.0, 0.5, -0.25, 2.0};
+    const ConditionVector condition = make_condition({0.5, -1.0}, 0.25, 2, 0.75, 0.5);
+    for (int step = 0; step < 3; ++step)
+        (void)adapter.update(condition, base, move, 1.0 + step, 0.5);
+
+    const std::string text = kadoka::hypernet_adapter::serialize_adapter(adapter);
+    const HypernetAdapter restored = deserialize_adapter(text);
+
+    require(restored.config().opponent_dim == 2 && restored.config().opening_family_count == 3 &&
+                restored.config().target_dim == 4,
+            "restored dimensions must match");
+    require(restored.parameter_count() == adapter.parameter_count(), "restored parameter count must match");
+    for (std::size_t i = 0; i < adapter.parameter_count(); ++i)
+        require(restored.parameters()[i] == adapter.parameters()[i], "restored parameters must be bitwise equal");
+    require(restored.score(condition, base, move) == adapter.score(condition, base, move),
+            "restored score must be equal");
+    require(kadoka::hypernet_adapter::serialize_adapter(restored) == text,
+            "re-serializing must reproduce the same text");
+
+    /* 生成行列が0でない時、保存テキストが 16 進表記の値を含む */
+    require(text.find("0x") != std::string::npos, "values must be written in hexadecimal notation");
+
+    HypernetAdapter target(AdapterConfig{2, 3, 4});
+    const std::vector<double> wrong_size(adapter.parameter_count() - 1, 0.0);
+    bool rejected = false;
+    try {
+        target.load_parameters(wrong_size);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "load_parameters must reject a wrong size");
+    const HypernetAdapter fresh(AdapterConfig{2, 3, 4});
+    require(target.score(condition, base, move) == fresh.score(condition, base, move),
+            "a rejected load must leave the parameters unchanged");
+
+    std::vector<double> with_nan(adapter.parameter_count(), 0.0);
+    with_nan[1] = std::numeric_limits<double>::quiet_NaN();
+    rejected = false;
+    try {
+        target.load_parameters(with_nan);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "load_parameters must reject NaN");
+
+    /* 1行を書き換えた時の拒否 */
+    /* after_count は最初の要素行の先頭、first_line はその行の終端の次 */
+    const std::size_t after_count = text.find('\n', text.find("parameter_count=")) + 1;
+    const std::size_t first_line = text.find('\n', after_count) + 1;
+    expect_rejected("kadoka.hypernet_adapter.v0\n" + text.substr(text.find('\n') + 1),
+                    "unknown header must be rejected");
+    expect_rejected(text + "0x1p0\n", "trailing data must be rejected");
+    expect_rejected(text.substr(0, text.size() - 1), "a line without LF must be rejected");
+    expect_rejected(text.substr(0, text.rfind('\n', text.size() - 2)), "a truncated text must be rejected");
+    expect_rejected(std::string(text).replace(text.find("target_dim=4"), 12, "target_dim=5"),
+                    "a dimension mismatch must be rejected");
+    expect_rejected(std::string(text).replace(after_count, first_line - after_count, "nan\n"),
+                    "a NaN value must be rejected");
+    expect_rejected(std::string(text).replace(after_count, first_line - after_count, "inf\n"),
+                    "an infinite value must be rejected");
+    expect_rejected(std::string(text).replace(after_count, first_line - after_count, " 0x0p+0\n"),
+                    "a value with a leading space must be rejected");
+    expect_rejected(std::string(text).replace(text.find("opponent_dim=2"), 14, "opponent_dim=0"),
+                    "a zero dimension must be rejected");
+}
+
 } /* namespace */
 
 int main() {
@@ -365,6 +463,7 @@ int main() {
         test_router_selects_nearest_model();
         test_comparison_report();
         test_strength_comparison();
+        test_serialization_round_trip();
     } catch (const std::exception& error) {
         std::cerr << "hypernet_adapter_test failed: " << error.what() << '\n';
         return 1;

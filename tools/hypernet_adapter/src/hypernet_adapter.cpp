@@ -1,11 +1,17 @@
 #include "kadoka/hypernet_adapter/hypernet_adapter.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace kadoka::hypernet_adapter {
 namespace {
@@ -129,6 +135,139 @@ std::size_t HypernetAdapter::memory_bytes() const noexcept {
 
 std::span<const double> HypernetAdapter::parameters() const noexcept {
     return parameters_;
+}
+
+void HypernetAdapter::load_parameters(std::span<const double> parameters) {
+    /* 要素数と有限性を先に確かめ、失敗時は生成行列を変えない */
+    require_vector(parameters, parameters_.size(),
+                   "adapter parameters must match target_dim x feature_dim and be finite");
+    std::copy(parameters.begin(), parameters.end(), parameters_.begin());
+}
+
+namespace {
+
+/* 保存テキストのヘッダー行。形式を変える時は版を上げる */
+constexpr std::string_view kAdapterTextHeader = "kadoka.hypernet_adapter.v1";
+
+/*
+{
+  "責務": { "next_line": "テキストから次の行を取り出し、読み位置を次の行の先頭へ進める" },
+  "引数": { "text": "読むテキスト", "pos": "読み位置（呼び出し後は次の行の先頭）" },
+  "戻り値": { "line": "改行を除いた行" },
+  "エラー": { "invalid_argument": "行が LF で終わっていない時" }
+}
+*/
+std::string_view next_line(std::string_view text, std::size_t& pos) {
+    const std::size_t end = text.find('\n', pos);
+    if (end == std::string_view::npos)
+        throw std::invalid_argument("hypernet adapter text must end every line with LF");
+    const std::string_view line = text.substr(pos, end - pos);
+    pos = end + 1;
+    return line;
+}
+
+/*
+{
+  "責務": { "parse_size_field": "「キー=10進数」の行から値を読む" },
+  "引数": { "line": "読む行", "key": "期待するキー" },
+  "戻り値": { "value": "読んだ非負整数" },
+  "エラー": { "invalid_argument": "キーが違う、数字以外を含む、または桁あふれの時" }
+}
+*/
+std::size_t parse_size_field(std::string_view line, std::string_view key) {
+    const std::string prefix = std::string(key) + "=";
+    if (line.size() <= prefix.size() || line.substr(0, prefix.size()) != prefix)
+        throw std::invalid_argument("hypernet adapter text has an unexpected field");
+    std::size_t value = 0;
+    for (const char c : line.substr(prefix.size())) {
+        if (c < '0' || c > '9')
+            throw std::invalid_argument("hypernet adapter text has a non-decimal number");
+        const auto digit = static_cast<std::size_t>(c - '0');
+        if (value > (std::numeric_limits<std::size_t>::max() - digit) / 10)
+            throw std::invalid_argument("hypernet adapter text has an overflowing number");
+        value = value * 10 + digit;
+    }
+    return value;
+}
+
+/*
+{
+  "責務": { "parse_hex_double": "16進表記（%a）の浮動小数を、全文字を使って読む" },
+  "引数": { "token": "読む1行の文字列（先頭は - か 0 のみ）" },
+  "戻り値": { "value": "読んだ有限の値" },
+  "エラー": { "invalid_argument": "形式が不正、途中で切れている、または NaN や無限大の時" }
+}
+*/
+double parse_hex_double(std::string_view token) {
+    /* %a の出力は 0x か -0x で始まる。空白や inf・nan は受け付けない */
+    if (token.empty() || (token.front() != '-' && (token.front() < '0' || token.front() > '9')))
+        throw std::invalid_argument("hypernet adapter text has an invalid value");
+    const std::string buffer(token);
+    char* end = nullptr;
+    const double value = std::strtod(buffer.c_str(), &end);
+    if (end != buffer.c_str() + buffer.size())
+        throw std::invalid_argument("hypernet adapter text has an invalid value");
+    require_finite(value, "hypernet adapter text has a non-finite value");
+    return value;
+}
+
+} /* namespace */
+
+std::string serialize_adapter(const HypernetAdapter& adapter) {
+    const AdapterConfig& config = adapter.config();
+    std::string text;
+    text += kAdapterTextHeader;
+    text += '\n';
+    text += "opponent_dim=" + std::to_string(config.opponent_dim) + '\n';
+    text += "opening_family_count=" + std::to_string(config.opening_family_count) + '\n';
+    text += "target_dim=" + std::to_string(config.target_dim) + '\n';
+    text += "parameter_count=" + std::to_string(adapter.parameter_count()) + '\n';
+
+    /* 16進表記にすると、読込後も値が1ビットも変わらない */
+    char buffer[64];
+    for (const double value : adapter.parameters()) {
+        const int written = std::snprintf(buffer, sizeof buffer, "%a", value);
+        if (written < 0 || static_cast<std::size_t>(written) >= sizeof buffer)
+            throw std::runtime_error("failed to format a hypernet adapter parameter");
+        text.append(buffer, static_cast<std::size_t>(written));
+        text += '\n';
+    }
+    return text;
+}
+
+HypernetAdapter deserialize_adapter(std::string_view text) {
+    std::size_t pos = 0;
+    if (next_line(text, pos) != kAdapterTextHeader)
+        throw std::invalid_argument("unknown hypernet adapter text header");
+
+    AdapterConfig config;
+    config.opponent_dim = parse_size_field(next_line(text, pos), "opponent_dim");
+    config.opening_family_count = parse_size_field(next_line(text, pos), "opening_family_count");
+    config.target_dim = parse_size_field(next_line(text, pos), "target_dim");
+    const std::size_t count = parse_size_field(next_line(text, pos), "parameter_count");
+
+    /* 確保の前に次元と要素数を確かめる。巨大な次元で大量の領域を取らないため */
+    if (config.opponent_dim == 0 || config.opening_family_count == 0 || config.target_dim == 0)
+        throw std::invalid_argument("hypernet adapter dimensions must be at least 1");
+    const std::size_t feature_dim = config.opponent_dim + config.opening_family_count + 4;
+    if (config.target_dim > std::numeric_limits<std::size_t>::max() / feature_dim)
+        throw std::invalid_argument("hypernet adapter dimensions overflow");
+    if (count != config.target_dim * feature_dim)
+        throw std::invalid_argument("parameter_count does not match the dimensions");
+    /* 1行は少なくとも「0\n」の2文字なので、残りの文字数で要素数の上限を確かめる */
+    if (count > (text.size() - pos) / 2)
+        throw std::invalid_argument("hypernet adapter text is shorter than parameter_count");
+
+    std::vector<double> parameters;
+    parameters.reserve(count);
+    for (std::size_t i = 0; i < count; ++i)
+        parameters.push_back(parse_hex_double(next_line(text, pos)));
+    if (pos != text.size())
+        throw std::invalid_argument("hypernet adapter text has trailing data");
+
+    HypernetAdapter adapter(config);
+    adapter.load_parameters(parameters);
+    return adapter;
 }
 
 std::vector<double> HypernetAdapter::encode(const ConditionVector& condition) const {

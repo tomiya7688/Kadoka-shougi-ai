@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace kadoka::hypernet_adapter {
@@ -88,7 +90,7 @@ struct ConditionVector {
   },
   "補足": [
     "生成行列は線形なので、学習の結果を保存すると adapter のサイズは target_dim × feature_dim 個の実数で決まる",
-    "保存・読込と Model Registry への登録は未実装（依存: MODEL_REGISTRY_V1 の登録口）",
+    "テキストの保存・読込は serialize_adapter と deserialize_adapter で行う。Model Registry への登録は未実装（仕様不足: artifact_format と保存先が Issue 本文にない）",
     "目標値の出どころ（対局の結果、教師の評価など）は呼び出し側が決める。本クラスは受け取った値に合わせる"
   ]
 }
@@ -144,6 +146,21 @@ class HypernetAdapter {
     }
     */
     [[nodiscard]] std::span<const double> parameters() const noexcept;
+
+    /*
+    {
+      "責務": { "load_parameters": "保存済みの生成行列を読み込み、現在の生成行列を置き換える" },
+      "処理": [
+        "要素数が target_dim × feature_dim と一致するか確かめる",
+        "全要素が有限の数か確かめる",
+        "一致した時だけ生成行列を置き換える"
+      ],
+      "引数": { "parameters": "target_dim 行 × feature_dim 列の要素（行優先）" },
+      "副作用": { "parameters_": "成功した時だけ生成行列を置き換える" },
+      "エラー": { "invalid_argument": "要素数が違う、または NaN や無限大を含む時。生成行列は変わらない" }
+    }
+    */
+    void load_parameters(std::span<const double> parameters);
 
     /*
     {
@@ -218,6 +235,43 @@ class HypernetAdapter {
     std::size_t feature_dim_ = 0;
     std::vector<double> parameters_;
 };
+
+/*
+{
+  "責務": {
+    "serialize_adapter": "HypernetAdapter の次元と生成行列を、決定的なテキスト形式へ変換する。浮動小数は16進表記で書くため、読込後も値が完全に一致する"
+  },
+  "処理": [
+    "ヘッダー行 kadoka.hypernet_adapter.v1 を書く",
+    "次元（opponent_dim、opening_family_count、target_dim）と要素数を1行ずつ書く",
+    "生成行列の要素を1行に1個、16進表記の浮動小数で書く"
+  ],
+  "引数": { "adapter": "保存する adapter" },
+  "戻り値": { "text": "LF区切りのテキスト" },
+  "副作用": "なし",
+  "補足": ["保存先（ファイル名、Model Registry への登録）は本関数の責務外。仕様不足: 保存先と artifact_format の名前が Issue 本文にない"]
+}
+*/
+[[nodiscard]] std::string serialize_adapter(const HypernetAdapter& adapter);
+
+/*
+{
+  "責務": {
+    "deserialize_adapter": "serialize_adapter が作ったテキストから HypernetAdapter を復元する。形式が1字でも違えば拒否する"
+  },
+  "処理": [
+    "ヘッダー行と各キーの行の順序・綴りを確かめる",
+    "次元を読み、0 なら拒否する",
+    "要素数が target_dim × feature_dim と一致するか確かめる",
+    "要素を16進表記から読み、全部が有限の数で、余分な行がないことを確かめる",
+    "全部確かめられた時だけ adapter を作って生成行列を入れる"
+  ],
+  "引数": { "text": "serialize_adapter が出力したテキスト" },
+  "戻り値": { "adapter": "復元した adapter" },
+  "エラー": { "invalid_argument": "形式・次元・要素数・値のいずれかが不正な時" }
+}
+*/
+[[nodiscard]] HypernetAdapter deserialize_adapter(std::string_view text);
 
 /*
 {
