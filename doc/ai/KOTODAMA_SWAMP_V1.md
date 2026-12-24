@@ -96,7 +96,7 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 | grounded と辞書式優先の比較 | 部分 | 両者を組み合わせて実装済みですが、代替方式との比較実験は未実施（#445） |
 | DecisionTraceと独立replay checker | 達成 | `replay_checker.cpp`。改ざん・欠落・未確認の断定の検出を試験。推論の完全性確認だけは `infer` を共有 |
 | 反事実による説明の忠実性 | 達成 | `check_explanation_fidelity` と `counterfactual_without_rule` |
-| ILP・反例修正・規則版管理 | 達成 | `learning.cpp`。規則記録の永続化（ファイル保存）は未実装（#445） |
+| ILP・反例修正・規則版管理 | 達成 | `learning.cpp`。規則記録は `rule_records.cpp` で JSON 文書にして atomic に保存・復元します（`kotodama_swamp_records_test`）。保存先の運用（版ごとの配置）は未実装（#445） |
 | 毒の伝播（影響範囲の逆引き・SCC） | 部分 | 導出 DAG の最小不動点で循環に対応。否定を介した影響の逆引きは再推論に任せる（#445） |
 | 同予算比較・リーグ登録 | 部分 | 指標の集計と Registry 登録・対局の試験は実装済み。固定規則・ILP・例外推論・論証対立の実測比較は未実施（#445） |
 | Elo・勝率・独立holdoutでのChampion昇格 | 未実装 | 昇格条件の関数だけを実装。実測の対局と昇格は未実施（#445） |
@@ -107,6 +107,7 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 
 - `kotodama_swamp_types_test`（`tests/kotodama_swamp_types_test.cpp`）: 型環境の整合、基底の事実の型、規則束の型（変数の型の矛盾、領域外の定数、引数の数、例外内、未宣言の述語）。
 - `kotodama_swamp_test`（`tests/kotodama_swamp_test.cpp`）: DSL と検証、3値推論、詰み・駒取り・棄却、対立・未確認・全棄却、予算とfallback、千日手、replay の改ざん検出、反事実、学習、版管理、Engine と Registry、比較と昇格。先後反転・取消・空候補・同点・終局を含みます。
+- `kotodama_swamp_records_test`（`tests/kotodama_swamp_records_test.cpp`）: 規則記録の JSON 往復、atomic 保存、不正文書とファイル欠落の拒否。
 - `kotodama_swamp_match_test`（`tests/kotodama_swamp_match_test.cpp`）: Registry 登録、リーグ対局、不正手0、全着手の replay、固定条件の再現、αβ 基準との対局。
 
 ## 退けた案

@@ -445,7 +445,8 @@ add_library(
   tools/kotodama_swamp/src/learning.cpp
   tools/kotodama_swamp/src/evaluation.cpp
   tools/kotodama_swamp/src/engine.cpp
-  tools/kotodama_swamp/src/types.cpp)
+  tools/kotodama_swamp/src/types.cpp
+  tools/kotodama_swamp/src/rule_records.cpp)
 set_target_properties(kadoka_shogi_kotodama_swamp PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_kotodama_swamp kadoka_rule_check)
@@ -861,6 +862,16 @@ if(BUILD_TESTING)
     target_compile_options(kotodama_swamp_types_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(kotodama_swamp_types_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [kotodama_swamp_records_test: 言霊の毒の沼の規則記録の JSON 往復・atomic 保存・不正入力の拒否を検証する（Issue #445）], 依存: [kadoka_shogi_kotodama_swamp] }
+  add_executable(kotodama_swamp_records_test tests/kotodama_swamp_records_test.cpp)
+  target_link_libraries(kotodama_swamp_records_test PRIVATE kadoka_shogi_kotodama_swamp)
+  add_test(NAME kotodama_swamp_records_test COMMAND kotodama_swamp_records_test)
+  if(MSVC)
+    target_compile_options(kotodama_swamp_records_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(kotodama_swamp_records_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [kotodama_swamp_match_test: 言霊の毒の沼の Registry 登録、リーグ対局、固定条件の再現、全着手のtrace再生を検証する（Issue #445）], 依存: [kadoka_shogi_kotodama_swamp] [kadoka_shogi_pure_flat_monte_carlo_league] [kadoka_shogi_alpha_beta] }
