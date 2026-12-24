@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include "kadoka/movegen.hpp"
+#include "kadoka/tatsumaki/adoption_gate.hpp"
 #include "kadoka/tatsumaki/measurement.hpp"
 #include "kadoka/tatsumaki/tatsumaki_engine.hpp"
 #include "kadoka/tatsumaki/tatsumaki_league.hpp"
@@ -340,6 +341,58 @@ void test_sign_test_p_value() {
     assert(std::abs(sign_test_p_value(0, 5) - 1.0) < 1e-12);
 }
 
+// {
+//   責務: [test_adoption_gate: 採用ゲートが同予算・領域内・安全下限・決着局数・有意差の順に判定することを確かめる],
+//   処理: [1: 有意に勝ち越せば Adopt 2: 有意に負ければ Reject 3: 領域外・予算違い・安全違反は Reject 4: 決着が足りなければ Hold 5: 差が無ければ Hold 6: 区切りが範囲外なら例外]
+// }
+void test_adoption_gate() {
+    const GateThresholds thresholds{};
+    AdoptionEvidence ok{};
+    ok.specialist_node_budget = 2000;
+    ok.generic_node_budget = 2000;
+    ok.specialist_wins = 80;
+    ok.generic_wins = 20;
+    ok.draws = 5;
+    const GateDecision adopted = judge_specialist_adoption(ok, thresholds);
+    assert(adopted.verdict == GateVerdict::Adopt);
+    assert(adopted.decided_games == 100);
+    assert(adopted.specialist_p_value <= thresholds.alpha);
+
+    AdoptionEvidence worse = ok;
+    worse.specialist_wins = 20;
+    worse.generic_wins = 80;
+    assert(judge_specialist_adoption(worse, thresholds).verdict == GateVerdict::Reject);
+
+    AdoptionEvidence outside = ok;
+    outside.territory_positions_only = false;
+    assert(judge_specialist_adoption(outside, thresholds).verdict == GateVerdict::Reject);
+
+    AdoptionEvidence budget = ok;
+    budget.generic_node_budget = 4000;
+    assert(judge_specialist_adoption(budget, thresholds).verdict == GateVerdict::Reject);
+
+    AdoptionEvidence unsafe = ok;
+    unsafe.safety_violations = 1;
+    assert(judge_specialist_adoption(unsafe, thresholds).verdict == GateVerdict::Reject);
+
+    AdoptionEvidence few = ok;
+    few.specialist_wins = 8;
+    few.generic_wins = 2;
+    assert(judge_specialist_adoption(few, thresholds).verdict == GateVerdict::Hold);
+
+    AdoptionEvidence even = ok;
+    even.specialist_wins = 50;
+    even.generic_wins = 50;
+    assert(judge_specialist_adoption(even, thresholds).verdict == GateVerdict::Hold);
+
+    GateThresholds bad{};
+    bad.alpha = 0.0;
+    expect_throws([&] { (void)judge_specialist_adoption(ok, bad); });
+    bad = GateThresholds{};
+    bad.min_decided_games = 0;
+    expect_throws([&] { (void)judge_specialist_adoption(ok, bad); });
+}
+
 int main() {
     test_affinity_model();
     test_territory_states();
@@ -352,5 +405,6 @@ int main() {
     test_config_validation();
     test_registry_registration();
     test_sign_test_p_value();
+    test_adoption_gate();
     return 0;
 }
