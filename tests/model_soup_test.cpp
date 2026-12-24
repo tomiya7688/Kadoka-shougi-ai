@@ -205,6 +205,45 @@ void test_greedy_tie_not_added() {
 /*
 {
   "責務": {
+    "test_diversity_loss_judgment": "多様性の低下量の計算、許容値との比較、不正な値の拒否を確認する"
+  }
+}
+*/
+void test_diversity_loss_judgment() {
+    const training::DiversityLossVerdict kept = training::judge_diversity_loss(0.8, 0.7, 0.2);
+    check(std::abs(kept.drop - 0.1) < 1e-12, "drop must be before minus after");
+    check(kept.accepted, "a drop below the allowed value must be accepted");
+
+    const training::DiversityLossVerdict at_limit = training::judge_diversity_loss(0.75, 0.5, 0.25);
+    check(at_limit.accepted, "a drop equal to the allowed value must be accepted");
+
+    const training::DiversityLossVerdict lost = training::judge_diversity_loss(0.8, 0.5, 0.2);
+    check(!lost.accepted, "a drop above the allowed value must be rejected");
+
+    const training::DiversityLossVerdict gained = training::judge_diversity_loss(0.5, 0.7, 0.0);
+    check(gained.drop < 0.0 && gained.accepted, "an increase in diversity must be accepted");
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    bool rejected = false;
+    try {
+        training::judge_diversity_loss(nan, 0.5, 0.2);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "a non-finite entropy must be rejected with invalid_argument");
+
+    rejected = false;
+    try {
+        training::judge_diversity_loss(0.5, 0.5, 1.5);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "an allowed drop outside [0, 1] must be rejected with invalid_argument");
+}
+
+/*
+{
+  "責務": {
     "test_rejections": "不正な入力を invalid_argument で拒否することを確認する"
   }
 }
@@ -255,6 +294,7 @@ int main() {
         test_greedy_selection();
         test_greedy_tie_not_added();
         test_rejections();
+        test_diversity_loss_judgment();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());
         return 1;

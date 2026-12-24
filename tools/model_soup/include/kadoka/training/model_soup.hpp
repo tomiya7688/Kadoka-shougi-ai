@@ -118,6 +118,53 @@ SoupResult uniform_soup(std::span<const SoupCandidate> candidates);
 SoupResult greedy_soup(std::span<const SoupCandidate> candidates,
                        const std::function<double(std::span<const double>)>& evaluate);
 
+/*
+{
+  "責務": {
+    "DiversityLossVerdict": "統合前後の正規化エントロピーから求めた多様性の低下量と、その採否を保持する"
+  },
+  "フィールド": {
+    "drop": "統合前の正規化エントロピーから統合後を引いた値。負なら多様性は増えている",
+    "accepted": "drop が許容値以下なら真"
+  },
+  "補足": [
+    "正規化エントロピーは league_diversity_metrics の結果から取る。本構造体はその値の比較だけを行う"
+  ]
+}
+*/
+struct DiversityLossVerdict {
+    double drop = 0.0;
+    bool accepted = false;
+};
+
+/*
+{
+  "責務": {
+    "judge_diversity_loss": "統合前後の正規化エントロピーを比べ、多様性の低下が許容値以内かを判定する純粋関数"
+  },
+  "処理": [
+    "入力の2つの正規化エントロピーが0以上1以下の有限値か検査する",
+    "許容値が0以上1以下の有限値か検査する",
+    "統合前から統合後を引いた低下量を求める",
+    "低下量が許容値以下なら採用、超えたら不採用とする"
+  ],
+  "引数": {
+    "before_normalized_entropy": "統合前の集団の正規化エントロピー（0以上1以下）",
+    "after_normalized_entropy": "統合後の集団の正規化エントロピー（0以上1以下）",
+    "max_allowed_drop": "許容する低下量（0以上1以下）。既定値は定めず、呼び出し側が与える（仕様不足のため、値は #251 で別途決める）"
+  },
+  "戻り値": {
+    "verdict": "低下量と採否"
+  },
+  "エラー": {
+    "invalid_argument": "いずれかの値が有限でない、または0未満・1超の場合"
+  },
+  "副作用": "なし"
+}
+*/
+DiversityLossVerdict judge_diversity_loss(double before_normalized_entropy, double after_normalized_entropy,
+                                          double max_allowed_drop);
+
 } /* namespace kadoka::training */
 
 #endif /* KADOKA_TRAINING_MODEL_SOUP_HPP */

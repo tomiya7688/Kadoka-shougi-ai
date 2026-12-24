@@ -316,4 +316,20 @@ SoupResult greedy_soup(std::span<const SoupCandidate> candidates,
     return result;
 }
 
+DiversityLossVerdict judge_diversity_loss(double before_normalized_entropy, double after_normalized_entropy,
+                                          double max_allowed_drop) {
+    const auto in_unit_range = [](double value) { return std::isfinite(value) && value >= 0.0 && value <= 1.0; };
+    if (!in_unit_range(before_normalized_entropy) || !in_unit_range(after_normalized_entropy)) {
+        throw std::invalid_argument("normalized entropy must be finite and within [0, 1]");
+    }
+    if (!in_unit_range(max_allowed_drop)) {
+        throw std::invalid_argument("max_allowed_drop must be finite and within [0, 1]");
+    }
+
+    DiversityLossVerdict verdict;
+    verdict.drop = before_normalized_entropy - after_normalized_entropy;
+    verdict.accepted = verdict.drop <= max_allowed_drop;
+    return verdict;
+}
+
 } /* namespace kadoka::training */

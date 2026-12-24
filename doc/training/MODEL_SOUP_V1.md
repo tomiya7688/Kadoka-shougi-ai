@@ -1,7 +1,7 @@
 # Model Soup（重み平均）v1
 
 - 目的: 同じ初期モデルから学習した複数 checkpoint の重みを平均し、追加の推論コストなしで強さを確かめる
-- 状態: 一部実装（v1）。重みの平均・Hall of Fame の除外・greedy 採否を実装済み。評価器と checkpoint 読み込みは未実装（依存: 後述）
+- 状態: 一部実装（v1）。重みの平均・Hall of Fame の除外・greedy 採否・多様性低下量の判定を実装済み。calibration・league strength の評価と checkpoint 読み込みは未実装（依存または仕様不足: 後述）
 - 最終確認日: 2026-12-23
 - 関連文書: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)、[リーグ多様性メトリクス](../specifications/LEAGUE_DIVERSITY_METRICS.md)
 
@@ -42,6 +42,15 @@
 
 同点で加えない理由は、評価上の利益がない変更で個性を薄めないためです。
 
+## 多様性低下量の判定
+
+`judge_diversity_loss` は、統合前後の正規化エントロピーを比べ、多様性の低下が許容値以内かを判定する純粋関数です。正規化エントロピーは [リーグ多様性メトリクス](../specifications/LEAGUE_DIVERSITY_METRICS.md) の結果から取ります。
+
+- 低下量は「統合前の値 − 統合後の値」です。負なら多様性は増えています。
+- 低下量が許容値以下なら採用、超えたら不採用です。許容値ちょうどは採用します。
+- 許容値は引数で必ず与えます。既定値は定めていません。仕様不足のため、値は #251 で別途決めます。
+- 入力は 0 以上 1 以下の有限値だけを受け付けます。範囲外は `invalid_argument` で拒否します。
+
 ## Hall of Fame の扱い
 
 `hall_of_fame` が真の候補は、平均の対象から必ず外れます。結果の `preserved_hall_of_fame_ids` に ID 順で残すため、呼び出し側はその個体を統合前の重みのまま保存できます。Hall of Fame だけを与えた入力は、統合元がないため拒否します。
@@ -76,7 +85,7 @@
 
 - policy / value calibration の評価: 評価器（検証データ上の校正誤差）が必要です。評価関数は `greedy_soup` の引数として与えます。
 - league strength の評価: リーグ対局の結果を評価値へ変換する仕組みが必要です。
-- strategic diversity loss の確認: [リーグ多様性メトリクス](../specifications/LEAGUE_DIVERSITY_METRICS.md) の寄与率と、統合前後の対局内容の比較が必要です。対局内容の指標は本書の範囲外です。
+- strategic diversity loss の確認: 多様性低下量の判定（`judge_diversity_loss`）は実装済みです。統合前後の正規化エントロピーを呼び出し側が取得する接続と、対局内容の比較は未実装です。対局内容の指標は本書の範囲外です。
 - checkpoint の読み込みと保存、Hall of Fame 個体の永続保存: [Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md) の store と接続する必要があります。現在の実装は重みをメモリ上で受け取ります。
 
 ## 検証
@@ -86,7 +95,14 @@
 - 算術平均と、入力順序に依らない結果
 - Hall of Fame の平均からの除外と、結果への保存
 - greedy soup で評価が上がる候補だけを残すこと、同点の候補を加えないこと
+- 多様性低下量の判定（低下量の計算、許容値ちょうどの採用、許容値超えの不採用、範囲外の拒否）
 - 不正入力（空、ID 重複、設定の不一致、要素数の不一致、非有限値、Hall of Fame だけ、評価値の非有限）の拒否
+
+## 仕様不足で飛ばした項目
+
+- policy / value calibration の評価指標: 誤差の定義（ECE など）、ビン数、検証データの取り方が本文にありません。
+- league strength の評価指標: リーグ対局の結果を評価値へ変換する規則が本文にありません。
+- 多様性低下の許容値: 既定値が本文にありません。呼び出し側の引数として扱います。
 
 ## 非対象
 
