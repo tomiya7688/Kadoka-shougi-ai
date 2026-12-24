@@ -365,8 +365,29 @@ void test_zero_threshold_severity() {
     check(labels[0].confidence == 0.9, "confidence should carry over and not be used for severity");
 }
 
+/* {"責務": "test_confidence_does_not_change_severity: 信頼度だけが違う同一条件の入力で深刻度が同じになることを確認する（#52 の文書の要求）", "処理": ["1: 同じ評価・駒損・玉の安全度で信頼度だけ異なる2件を作る", "2: 両方を生成し深刻度が一致することを確認する", "3: 信頼度がそれぞれ入力の値のまま残ることを確認する"], "引数": {}, "戻り値": {}} */
+void test_confidence_does_not_change_severity() {
+    using namespace kadoka::shogi::training;
+    BadMoveThresholds thresholds;
+
+    auto low = make_input("game-25", 92);
+    low.eval_before_cp = 500.0;
+    low.eval_after_cp = 100.0; // 急落量400。閾値300の1.33倍
+    low.confidence = 0.1;
+
+    auto high = low;
+    high.ply = 93;
+    high.confidence = 0.95;
+
+    const auto labels = generate_bad_move_labels({low, high}, thresholds);
+    check(labels.size() == 2, "both inputs with the same condition should be candidates");
+    check(labels[0].severity == labels[1].severity, "confidence must not change severity");
+    check(labels[0].confidence == 0.1 && labels[1].confidence == 0.95, "confidence should carry over unchanged");
+}
+
 int main() {
     try {
+        test_confidence_does_not_change_severity();
         test_severity_is_not_saturated();
         test_severity_stays_below_one_for_huge_ratio();
         test_no_candidate_has_zero_severity();
