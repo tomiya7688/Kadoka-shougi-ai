@@ -1,7 +1,7 @@
 # 夜のおばけ なな v1
 
-- 状態: v1 実装（基本版）。リーグ登録と固有評価は未達
-- 最終確認日: 2026-12-20
+- 状態: v1 実装（基本版）。Registry 登録は実装済み。対局ハーネスと固有評価は未達
+- 最終確認日: 2026-12-24
 
 ## 要約
 
@@ -48,9 +48,18 @@
 - `prefer_win_opportunity` は既定で無効です。有効にすると、Core の終端判定で自分の勝ちになる合法手を昼夜の行動より先に選びます。
 - 基本版の昼夜行動と比較するための別設定です（#467）。
 
+## Registry 登録
+
+- `make_obake_nana_participant` は設定から `ParticipantRegistry` の個体を作ります。family は `obake-nana`、model_id は `obake_nana_v1`、種別は classical です。
+- 周期・初期位相・seed・勝利機会優先を `search_config_hash` に入れるため、設定が変わると個体 ID も変わります。
+- `register_obake_nana_participant` は個体を登録し、同じ ID の二重登録を拒否します。周期 0 は拒否します。
+- `obake_nana_league_metadata` は棋譜・リーグ記録の metadata 用に `period` と `initial_phase` を返します。
+- 試験: `tests/obake_nana_registration_test.cpp`（ターゲット `obake_nana_registration_test`）。
+
 ## 未達
 
-- リーグ登録（`ParticipantRegistry` と `ai_league` の対局ハーネス）: 未達（#467）。
+- `ai_league` の対局ハーネス: 未達（#467）。`runtime::run_headless_match` と `AIBackend` は `Engine::search(position, limits)` だけを呼び、対局履歴を渡さないため、履歴つき探索の本来の昼夜判定ができません。履歴を渡す経路の追加は runtime の共通変更になるため、別途判断が必要です。
+- リーグ棋譜の metadata への周期・位相の保存: 対局ハーネスの未達に従い未達（#467）。metadata の材料は `obake_nana_league_metadata` で用意済みです。
 - 評価指標（夜の前進率、昼の帰宅方向率、帰宅成功率、帰宅不能率、周期遵守、合法性、fallback率、勝率）: 未達（#428 の固有目的評価に従う）。
 - リーグ棋譜の metadata への周期・位相の保存: 未達（#467）。
 - 千日手の履歴つき判定は Core の判定を使う後続の段階で扱う（#217）。
@@ -60,4 +69,4 @@
 - ヘッダ: `tools/obake_nana/include/kadoka/obake_nana/obake_nana.hpp`
 - 実装: `tools/obake_nana/src/obake_nana.cpp`
 - 試験: `tests/obake_nana_test.cpp`（ターゲット `obake_nana_test`）
-- CMake ターゲット: `kadoka_shogi_obake_nana`
+- CMake ターゲット: `kadoka_shogi_obake_nana`、`kadoka_shogi_obake_nana_registration`
