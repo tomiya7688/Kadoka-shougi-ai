@@ -258,7 +258,7 @@ class SpecimenArchive {
 
     /*
     {
-      "責務": "digest_source: 標本箱の内容を、正規化した文字列にする（Registry の model_digest の入力）",
+      "責務": "digest_source: 標本箱の内容を、正規化した文字列にする（archive の digest の入力。Participant に model_digest は無く、search_config_hash に含める）",
       "処理": ["1: 区画ごとに、番号・方策・全体の記録・相手の記録を順に連結する", "2: 空の区画は空の項目にする"],
       "戻り値": { "text": "区画順に並べた正規化した文字列" },
       "副作用": "なし",

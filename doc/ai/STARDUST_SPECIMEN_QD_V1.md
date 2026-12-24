@@ -29,7 +29,7 @@
 - `StrategyParams.mobility_weight`: 葉で手番側の合法手数に掛ける重み。範囲は 0〜30、既定 0。
 - 評価: `MaterialEvaluator` の値 × `material_percent` / 100（整数の切り捨て）＋ `mobility_weight` × 手番側の合法手数。手番側の視点で返します。
 - 既定の方策は `material_percent = 100`、`mobility_weight = 0`（駒得だけの評価。標本が無い時に使う）。
-- 探索は固定深さ（既定 2、`depth_limit` があればそれ）のnegamaxで、αβ剪定は使いません（対照の単純さを保つため）。
+- 探索は固定深さ（既定 2。`depth_limit` が 1 以上ならその値、0 のときは既定値 `minimax_depth` に置き換える）のnegamaxで、αβ剪定は使いません（対照の単純さを保つため）。
 
 ## 記述子（決めた値と根拠）
 
