@@ -193,6 +193,79 @@ void test_validate_config() {
                    "zero source positions must be rejected");
 }
 
+/* {
+  "責務": "test_split_held_out: 未見評価用の分割が決定的で、重複せず全局面を覆い、不正な割合を拒否することを確認する",
+  "処理": "1: 同じ入力を2回分けて結果が同じか確認する 2: 両側の合計が元の件数と一致し、局面が重複しないことを確認する 3: 割合が範囲外なら拒否されることを確認する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "条件が偽なら runtime_error を送出する",
+  "補足": "割合0.2で多数の局面を分けると両側に局面が入ることも確認する。"
+} */
+void test_split_held_out() {
+    std::vector<FailureTally> tallies;
+    for (int i = 0; i < 200; ++i)
+        tallies.push_back(FailureTally{"pos" + std::to_string(i), 2, {1.0}});
+
+    const auto first = kadoka::failure_ai::split_held_out(tallies, 0.2);
+    const auto second = kadoka::failure_ai::split_held_out(tallies, 0.2);
+    require(first.train.size() == second.train.size() && first.held_out.size() == second.held_out.size(),
+            "split must be deterministic");
+    require(first.train.size() + first.held_out.size() == tallies.size(), "split must cover all positions");
+    require(!first.train.empty() && !first.held_out.empty(), "split of 200 positions must fill both sides");
+    for (const FailureTally& held : first.held_out) {
+        for (const FailureTally& train : first.train)
+            require(held.position_key != train.position_key, "split must not overlap");
+    }
+    require_throws([&] { kadoka::failure_ai::split_held_out(tallies, 0.0); }, "ratio 0 must be rejected");
+    require_throws([&] { kadoka::failure_ai::split_held_out(tallies, 1.0); }, "ratio 1 must be rejected");
+    require_throws([&] { kadoka::failure_ai::split_held_out(tallies, std::numeric_limits<double>::quiet_NaN()); },
+                   "NaN ratio must be rejected");
+    require_throws(
+        [] {
+            const std::vector<FailureTally> empty_key{FailureTally{"", 2, {1.0}}};
+            kadoka::failure_ai::split_held_out(empty_key, 0.2);
+        },
+        "empty position_key must be rejected");
+}
+
+/* {
+  "責務": "test_judge_promotion: 昇格判定が既定の条件でリーグ送りだけを返し、自動昇格を返さないことを確認する",
+  "処理": "1: 全条件を満たす時だけリーグ送りになることを確認する 2: 対局数・改善量・一般局面の低下のそれぞれが足りない時は残すことを確認する 3: 不正な負け率や引数を拒否することを確認する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "条件が偽なら runtime_error を送出する",
+  "補足": "判定の戻り値は kKeepOutOfLeague か kEligibleForLeagueChallenge のみである。"
+} */
+void test_judge_promotion() {
+    using kadoka::failure_ai::CandidateEvaluation;
+    using kadoka::failure_ai::judge_promotion;
+    using kadoka::failure_ai::PromotionDecision;
+
+    const CandidateEvaluation good{300, 0.50, 0.40, -0.01};
+    require(judge_promotion(good) == PromotionDecision::kEligibleForLeagueChallenge,
+            "a candidate meeting all defaults must be eligible for the league challenge");
+    require(judge_promotion(CandidateEvaluation{199, 0.50, 0.40, 0.0}) == PromotionDecision::kKeepOutOfLeague,
+            "too few held-out games must be kept out");
+    require(judge_promotion(CandidateEvaluation{300, 0.50, 0.48, 0.0}) == PromotionDecision::kKeepOutOfLeague,
+            "too small improvement must be kept out");
+    require(judge_promotion(CandidateEvaluation{300, 0.50, 0.40, -0.03}) == PromotionDecision::kKeepOutOfLeague,
+            "large baseline drop must be kept out");
+    require(judge_promotion(CandidateEvaluation{300, 0.50, 0.40, -0.02}) ==
+                PromotionDecision::kEligibleForLeagueChallenge,
+            "a drop equal to the tolerance must be allowed");
+    require_throws([] { judge_promotion(CandidateEvaluation{300, -0.1, 0.4, 0.0}); },
+                   "negative loss rate must be rejected");
+    require_throws([] { judge_promotion(CandidateEvaluation{300, 0.5, 1.1, 0.0}); },
+                   "loss rate above 1 must be rejected");
+    require_throws([] { judge_promotion(CandidateEvaluation{300, 0.5, 0.4, std::numeric_limits<double>::infinity()}); },
+                   "infinite baseline delta must be rejected");
+    require_throws([&] { judge_promotion(good, 0); }, "min_games 0 must be rejected");
+    require_throws([&] { judge_promotion(good, 200, 1.5); }, "min_improvement above 1 must be rejected");
+    require_throws([&] { judge_promotion(good, 200, 0.05, -0.1); }, "negative max_baseline_drop must be rejected");
+}
+
 } // namespace
 
 /* {
@@ -211,6 +284,8 @@ int main() {
         test_make_config_weights();
         test_make_config_rejects_invalid_input();
         test_validate_config();
+        test_split_held_out();
+        test_judge_promotion();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_failure_ai_test failed: " << error.what() << '\n';
         return 1;

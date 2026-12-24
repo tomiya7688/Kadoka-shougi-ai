@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <numeric>
 #include <stdexcept>
@@ -39,6 +40,52 @@ void require_nonnegative_features(const std::vector<double>& features) {
 void require_position_key(const std::string& position_key) {
     if (position_key.empty())
         throw std::invalid_argument("position_key must not be empty");
+}
+
+/* {
+  "責務": "fnv1a_hash: 局面の識別子を固定のFNV-1a 64bitハッシュに写し、分割の決定性を保つ",
+  "処理": "1: 固定の初期値から各バイトを排他的論理和と乗算で混ぜる",
+  "引数": "text: ハッシュする識別子",
+  "戻り値": "64bitのハッシュ値",
+  "副作用": "なし",
+  "エラー": "なし",
+  "補足": "処理系や実行順に依らず同じ値になるよう、標準ライブラリのハッシュは使わない。"
+} */
+std::uint64_t fnv1a_hash(const std::string& text) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const unsigned char byte : text) {
+        hash ^= static_cast<std::uint64_t>(byte);
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+/* {
+  "責務": "require_ratio_open: 割合が0より大きく1未満の有限値であることを確認する",
+  "処理": "1: 有限かつ開区間 (0, 1) かを検査する",
+  "引数": "ratio: 検査する割合",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "範囲外なら invalid_argument を送出する",
+  "補足": "なし"
+} */
+void require_ratio_open(const double ratio) {
+    if (!std::isfinite(ratio) || ratio <= 0.0 || ratio >= 1.0)
+        throw std::invalid_argument("held_out_ratio must be within (0, 1)");
+}
+
+/* {
+  "責務": "require_rate: 負け率が0以上1以下の有限値であることを確認する",
+  "処理": "1: 有限かつ [0, 1] かを検査する",
+  "引数": "rate: 検査する負け率",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "範囲外なら invalid_argument を送出する",
+  "補足": "なし"
+} */
+void require_rate(const double rate) {
+    if (!std::isfinite(rate) || rate < 0.0 || rate > 1.0)
+        throw std::invalid_argument("loss rates must be finite and within [0, 1]");
 }
 
 } // namespace
@@ -174,6 +221,69 @@ void validate_failure_ai_config(const FailureAiConfig& config) {
     }
     if (std::abs(sum - 1.0) > kWeightSumTolerance)
         throw std::invalid_argument("weights must sum to 1");
+}
+
+/* {
+  "責務": "split_held_out: 失敗局面を識別子のハッシュで訓練用と未見評価用に決定的に分ける",
+  "処理": "1: 割合が0より大きく1未満かを検査する 2: 各局面の識別子を固定のハッシュで1万分率のバケットに写す 3: バケットが割合未満なら未見評価用、それ以外は訓練用へ入れる",
+  "引数": "tallies: 失敗局面の一覧、held_out_ratio: 未見評価用に回す割合（0より大きく1未満）",
+  "戻り値": "訓練用と未見評価用に分けた結果",
+  "副作用": "なし",
+  "エラー": "割合が非有限・0以下・1以上の場合、または識別子が空の局面がある場合は invalid_argument を送出する",
+  "補足": "分割は識別子だけで決まるため、後から局面が増えても既存の局面の所属は変わらない。どちらかの側が空になっても拒否せず、空の評価用は昇格判定で拒否する。"
+} */
+FailureSplit split_held_out(std::span<const FailureTally> tallies, double held_out_ratio) {
+    require_ratio_open(held_out_ratio);
+
+    // 1万分率のバケットで判定し、割合を整数の境界に丸めて決定的にする。
+    constexpr std::uint64_t kBuckets = 10000;
+    const auto threshold = static_cast<std::uint64_t>(std::llround(held_out_ratio * static_cast<double>(kBuckets)));
+
+    FailureSplit split;
+    for (const FailureTally& tally : tallies) {
+        require_position_key(tally.position_key);
+        if (fnv1a_hash(tally.position_key) % kBuckets < threshold)
+            split.held_out.push_back(tally);
+        else
+            split.train.push_back(tally);
+    }
+    return split;
+}
+
+/* {
+  "責務": "judge_promotion: 評価した候補を、未見失敗の改善と一般局面の低下の既定の条件で判定する",
+  "処理": "1: 評価の値が有効かを検査する 2: 未見失敗の対局数が最小数以上かを確認する 3: 負け率が最小差以上改善したかを確認する 4: 一般局面の低下が許容量以内かを確認する 5: 全て満たす時だけリーグへ送る判定にする",
+  "引数": "evaluation: 候補の評価の値、min_games: 必要な最小対局数（1以上）、min_improvement: 必要な負け率の最小改善（0以上1以下）、max_baseline_drop: 許容する一般局面の最大低下量（0以上）",
+  "戻り値": "PromotionDecision の判定結果",
+  "副作用": "なし",
+  "エラー": "負け率が0未満・1超・非有限、一般局面の差が非有限、引数が範囲外の場合は invalid_argument を送出する",
+  "補足": "この関数は昇格を決めず、リーグへ送るかどうかだけを返す。判定の既定値は Issue #282 で未確定の仮の値。"
+} */
+PromotionDecision judge_promotion(const CandidateEvaluation& evaluation, std::size_t min_games, double min_improvement,
+                                  double max_baseline_drop) {
+    if (min_games == 0)
+        throw std::invalid_argument("min_games must be at least 1");
+    if (!std::isfinite(min_improvement) || min_improvement < 0.0 || min_improvement > 1.0)
+        throw std::invalid_argument("min_improvement must be finite and within [0, 1]");
+    if (!std::isfinite(max_baseline_drop) || max_baseline_drop < 0.0)
+        throw std::invalid_argument("max_baseline_drop must be finite and non-negative");
+    require_rate(evaluation.held_out_loss_rate_before);
+    require_rate(evaluation.held_out_loss_rate_after);
+    if (!std::isfinite(evaluation.baseline_score_delta))
+        throw std::invalid_argument("baseline_score_delta must be finite");
+
+    if (evaluation.held_out_games < min_games)
+        return PromotionDecision::kKeepOutOfLeague;
+
+    const double improvement = evaluation.held_out_loss_rate_before - evaluation.held_out_loss_rate_after;
+    if (improvement < min_improvement)
+        return PromotionDecision::kKeepOutOfLeague;
+
+    // 一般局面の得点の低下は、許容量以内でなければ拒否する。
+    if (evaluation.baseline_score_delta < -max_baseline_drop)
+        return PromotionDecision::kKeepOutOfLeague;
+
+    return PromotionDecision::kEligibleForLeagueChallenge;
 }
 
 } // namespace kadoka::failure_ai
