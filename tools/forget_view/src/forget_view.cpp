@@ -375,6 +375,21 @@ bool field_visible(const MaskedView& view, StateField field) {
     return true;
 }
 
+/*
+{
+  "責務": { "observe_value": "見える観測値を返し、隠した区分は欠損（std::nullopt）にする" },
+  "引数": { "view": "判定する view", "field": "観測する区分", "value": "有限の観測値" },
+  "戻り値": { "observation": "見えれば値、隠れていれば std::nullopt" },
+  "エラー": { "std::invalid_argument": "value が有限値でないとき" }
+}
+*/
+std::optional<double> observe_value(const MaskedView& view, StateField field, double value) {
+    require(std::isfinite(value), "観測値は有限値である必要があります");
+    if (!field_visible(view, field))
+        return std::nullopt;
+    return value;
+}
+
 bool within_budget(const MaskSet& mask_set, const ForgetConfig& config) {
     validate_config(config);
     if (mask_set.config_hash != hash_forget_config(config))

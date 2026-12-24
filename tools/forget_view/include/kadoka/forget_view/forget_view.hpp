@@ -458,6 +458,27 @@ enum class PureReference : std::uint8_t {
 
 /*
 {
+  "責務": { "observe_value": "観測値を view で見える場合だけ返し、隠した区分は欠損（空）として返す。欠損を 0 と混同しないための関数（Issue #392）" },
+  "処理": [
+    "value が有限値でなければ std::invalid_argument を投げる",
+    "field_visible が false なら空（欠損）を返す",
+    "見える場合は value をそのまま返す"
+  ],
+  "引数": {
+    "view": "判定に使う view",
+    "field": "観測する区分",
+    "value": "評価器が持つ観測値（有限値）"
+  },
+  "戻り値": { "observation": "見える場合は値、隠した場合は std::nullopt" },
+  "副作用": { "なし": "引数を変更しない" },
+  "エラー": { "std::invalid_argument": "value が有限値でないとき" },
+  "補足": ["欠損は 0 ではないため、呼び出し側は std::nullopt を未観測として扱う（#392 の欠損規則）"]
+}
+*/
+[[nodiscard]] std::optional<double> observe_value(const MaskedView& view, StateField field, double value);
+
+/*
+{
   "責務": { "within_budget": "MaskSet が ForgetBudget（v0 の予算）に収まるかを判定する" },
   "処理": [
     "validate_config で設定を検査する（違反は例外）",

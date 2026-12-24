@@ -13,7 +13,7 @@
 ## 対象範囲
 
 - 実装済み: `kadoka::forget_view` の純粋関数と値の型（`tools/forget_view`、テスト `forget_view_test`）。
-  - 追加分（#392）: 観測区分の可視性 `field_visible`、ForgetBudget の判定 `within_budget`、Pure / Reference の参照名 `PureReference`・`pure_reference_name`。
+  - 追加分（#392）: 観測区分の可視性 `field_visible`、欠損を含む観測値 `observe_value`、ForgetBudget の判定 `within_budget`、Pure / Reference の参照名 `PureReference`・`pure_reference_name`。
 - 設計のみ: GUI（Memory Fade Viewer）の表示仕様。実装は未着手。
 - 未実装: 評価器へ mask を適用する MaskedEvaluatorView、Engine 化、TurnContext 共有、telemetry、GUI、dataset・shortcut 診断モード。理由は「未実装の範囲」を参照してください。
 
@@ -70,6 +70,8 @@
 ## 可視性と ForgetBudget
 
 `field_visible(view, field)` は、評価器へ渡す観測で区分が見えるかを返します。rule-critical な区分は常に見えます。view の mask と区分が一致する場合だけ見えません。隠した区分は欠損であり、0 や空の値として扱いません。severity は可視性に使いません（部分的な隠し方は仕様不足のため未定義）。
+
+`observe_value(view, field, value)` は、評価器の観測値を見える場合だけ返します。隠した区分は 0 ではなく欠損（`std::nullopt`）を返し、値は有限値に限ります（#392 の欠損規則）。MaskedObservation の純粋な部分はこの関数で表します。評価器への適用は仕様不足のため未実装です。
 
 `within_budget(mask_set, config)` は MaskSet が v0 の予算に収まるかを返します。判定は次のとおりです。
 

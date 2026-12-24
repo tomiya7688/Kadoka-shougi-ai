@@ -355,6 +355,13 @@ void check_visibility_and_reference_names() {
     critical.mask = InformationMask{ForgetType::Region, StateField::CanonicalBoard, 0, 0.5, 1};
     check(field_visible(critical, StateField::CanonicalBoard), "rule-critical の mask は無効で見える");
 
+    const auto seen = observe_value(none, StateField::BoardRegion, 0.0);
+    check(seen.has_value() && *seen == 0.0, "見える区分は値をそのまま返す");
+    const auto hidden = observe_value(region, StateField::BoardRegion, 0.0);
+    check(!hidden.has_value(), "隠した区分は 0 ではなく欠損（nullopt）を返す");
+    expect_throw([&] { static_cast<void>(observe_value(region, StateField::HistoryContext, std::nan(""))); },
+                 "観測値 NaN は拒否");
+
     check(std::string(pure_reference_name(PureReference::RegionForgetting)) == "pure_region_forgetting_v1",
           "Region の参照名");
     check(std::string(pure_reference_name(PureReference::FeatureForgetting)) == "pure_feature_forgetting_v1",
