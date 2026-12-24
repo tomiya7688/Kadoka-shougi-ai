@@ -118,7 +118,7 @@ add_dependencies(kadoka_shogi_pure_tree kadoka_rule_check)
 target_include_directories(kadoka_shogi_pure_tree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tree/include)
 
 # { 責務: [kadoka_shogi_tree_training: 木への対局加算（出所別統計・二重加算防止・全体検証）を提供する], 依存: [kadoka_shogi_pure_tree] }
-add_library(kadoka_shogi_tree_training tools/tree_training/src/tree_training.cpp)
+add_library(kadoka_shogi_tree_training tools/tree_training/src/tree_training.cpp tools/tree_training/src/source_view.cpp)
 set_target_properties(kadoka_shogi_tree_training PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 target_include_directories(kadoka_shogi_tree_training PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tree_training/include)
 target_link_libraries(kadoka_shogi_tree_training PUBLIC kadoka_shogi_pure_tree)
@@ -1015,6 +1015,16 @@ if(BUILD_TESTING)
     target_compile_options(tree_training_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(tree_training_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [tree_source_view_test: 出所の重みによる重み付き統計の合算・木の不変・不正な重みの拒否を検証する], 依存: [kadoka_shogi_tree_training] }
+  add_executable(tree_source_view_test tests/tree_source_view_test.cpp)
+  target_link_libraries(tree_source_view_test PRIVATE kadoka_shogi_tree_training)
+  add_test(NAME tree_source_view_test COMMAND tree_source_view_test)
+  if(MSVC)
+    target_compile_options(tree_source_view_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(tree_source_view_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [kadoka_pure_best_first_search_test: 合成木でのminimax一致・符号・終局優先・予算・時間・取り消し・決定性を検証する], 依存: [標準ライブラリのみ] }

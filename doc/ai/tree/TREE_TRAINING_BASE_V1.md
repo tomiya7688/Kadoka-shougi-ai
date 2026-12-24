@@ -2,7 +2,7 @@
 
 - 目的: 探索結果の対局を Pure Tree に出所別に加算する更新器の仕様を定めます。
 - 状態: v1 仕様（更新器は実装済み。自己対局の生成・学習ループ・候補パッケージは未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-24
 - 関連 Issue: #197（願いの大樹）
 
 ## 要約
@@ -64,6 +64,10 @@ ledger = result.ledger;
 - 探索ログから Dataset Registry への登録（依存: #428 の学習契機と Dataset Registry の書込み口）
 - Candidate パッケージ生成、`metadata.json`・`tuning_state.json` 等の願いの大樹の配布物（依存: #14 の Training Recipe の確定、#428）
 - 出所の種類の確定（#197 は `imported_model` を含み、#14 の source_weights は含まないため、正本を決める必要があります）
+
+## 関連
+
+- 出所別統計の重み付き view: [TREE_SOURCE_STATS_V1.md](TREE_SOURCE_STATS_V1.md)
 
 ## 範囲外
 
