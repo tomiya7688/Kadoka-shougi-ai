@@ -35,7 +35,8 @@
 | Reward head | `reward` | outcome を線形に予測する |
 | Action proposal | `policy_probabilities` | 合法だった行動の対数尤度を最大化する softmax |
 | Ensemble | `WorldModelEnsemble` | member 間の平均と分散。分散の平均を uncertainty とする |
-| Imagination planner | `plan_with_imagination` | top-k 候補を想像し、割引和から不確実性罰則を引いて選ぶ |
+| Imagination planner | `plan_with_imagination` | top-k 候補を想像し、割引和から不確実性罰則を引いて選ぶ。採否は `prefer_plan_candidate` |
+
 | Reality check | `reality_check` | 1-step・k-step 誤差、合法・終局の正答率、top-k 再現率、不確実性と誤差の相関 |
 | Muscle memory | `MuscleMemory` | 量子化した latent と行動ごとの出現回数・平均誤差。閾値を満たす行動を即答に使う |
 | Decision mode | `choose_mode` | skill があり不確実性が閾値以下なら FastMuscle、それ以外は Planning |
@@ -76,7 +77,7 @@
 | latent dynamics | 部分実装 | 遷移は学習する。encoder は固定の乱数射影で、表現学習は未実装（依存: 学習データの量と対局評価の実測、#331） |
 | learned action proposal | 実装 | softmax の行動提案を学習する |
 | legality+terminal heads | 実装 | 線形 head を学習する |
-| imagination planner | 実装 | 信頼領域つきの短い想像 |
+| imagination planner | 実装 | 信頼領域つきの短い想像。候補の採否は `prefer_plan_candidate` で判定（同点は小さい index） |
 | reality checks | 実装 | 1-step・k-step・合法・終局・top-k・相関 |
 | prediction-error curriculum | 部分実装 | SamplingPriority の式と選択まで。対戦スケジューラへの組込みは未実装（依存: League の対局スケジューラ、#331） |
 | muscle memory | 実装 | 量子化鍵と採用条件 |
@@ -122,6 +123,12 @@ Issue #331 の Failure 一覧は `FailureMode` と `failure_mode_name` で値と
 - 自動導入スクリプトは不要です。理由は、PyTorch を使わず、CUDA Toolkit と CMake の標準機能だけで GPU 実装を持つためです。PyTorch を使う実装を足す場合は、手動導入手順を書かず自動導入スクリプトを用意します。
 - 未実装（依存: `LatentWorldModel` の `ComputeBackend` 経由化、GPU 実機の検証、#331）: `LatentWorldModel` の学習・推論本体はまだ `ComputeBackend` を経由せず CPU の直接計算です。CUDA 実装は GPU 実機で未検証で、転送を毎回行う単純な実装です。
 
+## 判断の記録（2026-12-24）
+
+- 同点規則: 評価値が同点の候補は行動 index が小さい方を採用する。決定的で seed に依存しないため、再現性を優先した。退けた案は、乱数で同点を割る案（seed の管理が増えるため退けた）と、index が大きい方を採る案（根拠がないため退けた）。
+- 取消（cancel）: `PlanOptions` に取消の入力を入れない。取消は対局の時間制御と一緒に決めるもので、Core や対局ループ（#16、#323）に依存するため今回は見送った。
+- 既定値: 同点規則に閾値はない。学習率 0.05 と閾値 0.5 は前節の提案値のままで、実測前の仮の値（#331）。
+
 ## 既知の制限
 
 - 観測は既に特徴量化されたベクトルを入力とします。盤面からの特徴量化は呼び出し側の責務です。
@@ -138,7 +145,8 @@ Issue #331 の Failure 一覧は `FailureMode` と `failure_mode_name` で値と
 - ensemble の不確実性が有限で、member 間で差が出ること
 - reality check の件数・範囲・k=0 の拒否
 - 信頼領域で想像 step 数が変わること、割引の範囲外を拒否すること
-- 候補が空なら found=false になり想像しないこと、終局の次状態で候補ごとに 1 step で止まること（同点の選択は未試験。取消と先後反転は Core の局面が必要なため未試験、依存: Core、#331）
+- 候補が空なら found=false になり想像しないこと、終局の次状態で候補ごとに 1 step で止まること（取消と先後反転は Core の局面が必要なため未試験、依存: Core、#331）
+- 計画の候補選択の同点規則（`prefer_plan_candidate`）: found=false は採用、評価値が大きい候補を採用、同点は小さい行動 index を採用
 - muscle memory の採用・不採用、Planning と FastMuscle の選択
 - SamplingPriority の式、同点の選択、不正値の拒否
 - variant shock の検知と予算倍率の復帰

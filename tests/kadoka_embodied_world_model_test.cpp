@@ -489,6 +489,32 @@ void test_planner_edge_cases() {
 /*
 {
   "責務": {
+    "test_planner_tie_break": "計画の候補選択の同点規則を検査する"
+  },
+  "処理": [
+    "found が false なら最初の候補を採用する",
+    "評価値が大きい候補を採用する",
+    "同点なら行動 index が小さい候補を採用する",
+    "同点で大きい index は採用しない"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "エラー": {},
+  "副作用": {}
+}
+*/
+void test_planner_tie_break() {
+    require(prefer_plan_candidate(0.0, 5, false, 0.0, 0), "the first candidate must be taken when nothing is found");
+    require(prefer_plan_candidate(1.5, 2, true, 1.0, 0), "a higher score must win regardless of index");
+    require(!prefer_plan_candidate(0.5, 1, true, 1.0, 0), "a lower score must not win");
+    require(prefer_plan_candidate(1.0, 1, true, 1.0, 3), "a tie must pick the smaller index");
+    require(!prefer_plan_candidate(1.0, 4, true, 1.0, 3), "a tie with a larger index must not win");
+    require(!prefer_plan_candidate(1.0, 3, true, 1.0, 3), "the same action must not replace itself");
+}
+
+/*
+{
+  "責務": {
     "test_muscle_memory": "頻出 transition の skill 化と採用条件を検査する"
   },
   "処理": [
@@ -816,6 +842,7 @@ int main() {
         {"reality_check", test_reality_check},
         {"planner_trust_region", test_planner_trust_region},
         {"planner_edge_cases", test_planner_edge_cases},
+        {"planner_tie_break", test_planner_tie_break},
         {"muscle_memory", test_muscle_memory},
         {"priority_curriculum", test_priority_curriculum},
         {"variant_shock", test_variant_shock},

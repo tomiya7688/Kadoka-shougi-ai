@@ -1488,6 +1488,39 @@ static void validate_plan_options(const PlanOptions& options) {
 /*
 {
   "責務": {
+    "prefer_plan_candidate": "計画の候補が現在の最良より優れるかを判定する"
+  },
+  "処理": [
+    "found が false なら候補を採用する",
+    "評価値が大きければ採用する",
+    "評価値が同点なら行動 index が小さい方を採用する"
+  ],
+  "引数": {
+    "score": "候補の保守的評価値",
+    "action": "候補の行動 index",
+    "found": "現在の最良が存在するか",
+    "best_score": "現在の最良の評価値",
+    "best_action": "現在の最良の行動 index"
+  },
+  "戻り値": {
+    "bool": "候補を最良として採用するなら true"
+  },
+  "エラー": {},
+  "副作用": {}
+}
+*/
+bool prefer_plan_candidate(const double score, const std::size_t action, const bool found, const double best_score,
+                           const std::size_t best_action) {
+    if (!found)
+        return true;
+    if (score != best_score)
+        return score > best_score;
+    return action < best_action;
+}
+
+/*
+{
+  "責務": {
     "plan_with_imagination": "上位 top-k の行動を潜在空間で想像し、保守的評価が最大の行動を選ぶ"
   },
   "処理": [
@@ -1580,7 +1613,7 @@ PlanResult plan_with_imagination(const WorldModelEnsemble& ensemble, const std::
         }
         total_steps += steps;
         const double score = value - options.uncertainty_penalty * uncertainty_sum;
-        if (!result.found || score > best_value || (score == best_value && a < result.action)) {
+        if (prefer_plan_candidate(score, a, result.found, best_value, result.action)) {
             best_value = score;
             result.action = a;
             result.found = true;

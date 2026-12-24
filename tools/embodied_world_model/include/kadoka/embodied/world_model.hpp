@@ -1057,6 +1057,32 @@ PlanResult plan_with_imagination(const WorldModelEnsemble& ensemble, const std::
 /*
 {
   "責務": {
+    "prefer_plan_candidate": "計画の候補が現在の最良より優れるかを判定する"
+  },
+  "処理": [
+    "found が false なら候補を採用する",
+    "評価値が大きければ採用する",
+    "評価値が同点なら行動 index が小さい方を採用する"
+  ],
+  "引数": {
+    "score": "候補の保守的評価値",
+    "action": "候補の行動 index",
+    "found": "現在の最良が存在するか",
+    "best_score": "現在の最良の評価値",
+    "best_action": "現在の最良の行動 index"
+  },
+  "戻り値": {
+    "bool": "候補を最良として採用するなら true"
+  },
+  "エラー": {},
+  "副作用": {}
+}
+*/
+bool prefer_plan_candidate(double score, std::size_t action, bool found, double best_score, std::size_t best_action);
+
+/*
+{
+  "責務": {
     "MuscleMemory": "頻出する局所 transition を skill として覚え、既知局面の高速行動に使う"
   },
   "処理": [
