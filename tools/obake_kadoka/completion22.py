@@ -5,6 +5,7 @@
 対局の実行や Kadoka Player は含まない。標準ライブラリと usi_match の Wilson 区間だけで動く。
 """
 
+import json
 import os
 import sys
 
@@ -22,6 +23,8 @@ BAND_UPPER = 0.65
 BAND_CENTER = 0.575
 # 基点どうしの最小の間隔。1 回の測定の局数と同じ 200 局（Issue #519。隣の基点と seed が重なるのを防ぐ）
 SEED_SPACING_GAMES = 200
+# 機動性の重みの既定値（Issue #216 の既定。範囲に候補が無い時の採用値。Issue #519）
+DEFAULT_MOBILITY_WEIGHT = 4
 
 
 # {
@@ -101,3 +104,52 @@ def find_seed_conflicts(seed_bases):
             if abs(seed_bases[first] - seed_bases[second]) < SEED_SPACING_GAMES:
                 conflicts.append((first, second))
     return conflicts
+
+
+# {
+#   "責務": {"load_weight_config": "機動性の重みの設定を読む。ファイルが無ければ既定値の設定を返す"},
+#   "処理": ["パスが存在しなければ既定の mobility_weight と空の history を返す", "存在すれば JSON を読む"],
+#   "引数": {"path": "設定ファイルのパス"},
+#   "戻り値": {"config": "mobility_weight と history を持つ辞書"}
+# }
+def load_weight_config(path):
+    if not os.path.exists(path):
+        return {"mobility_weight": DEFAULT_MOBILITY_WEIGHT, "history": []}
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+# {
+#   "責務": {"save_weight_config": "機動性の重みの設定を JSON として書き出す"},
+#   "処理": ["親ディレクトリが無ければ作る", "キーを並べて JSON で書く"],
+#   "引数": {"path": "書き出し先のパス", "config": "mobility_weight と history を持つ辞書"},
+#   "戻り値": {}
+# }
+def save_weight_config(path, config):
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(config, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.write("\n")
+
+
+# {
+#   "責務": {"update_weight_from_tuning": "調整の結果から機動性の重みを更新した新しい設定を返す（元の設定は変えない）"},
+#   "処理": ["history に既にある seed_base は拒否する（判定の seed の再利用を防ぐ）", "select_candidate で候補を選ぶ", "範囲に候補が無ければ既定値を採る", "選んだ値と根拠を history に追記する"],
+#   "引数": {"config": "現在の設定（mobility_weight と history）", "tuning": "候補の一覧（select_candidate と同じ形）", "seed_base": "この調整に使った seed_base", "label": "調整の名前"},
+#   "戻り値": {"config": "更新後の設定の辞書"}
+# }
+def update_weight_from_tuning(config, tuning, seed_base, label):
+    used = [entry["seed_base"] for entry in config.get("history", [])]
+    if seed_base in used:
+        raise ValueError("seed_base %d は既に使用済みです（Issue #519）" % seed_base)
+    chosen = select_candidate(tuning)
+    if chosen is None:
+        weight = DEFAULT_MOBILITY_WEIGHT
+        rate = None
+    else:
+        weight = chosen["mobility_weight"]
+        rate = chosen["rate"]
+    history = list(config.get("history", []))
+    history.append({"label": label, "seed_base": seed_base, "chosen": weight, "rate": rate})
+    return {"mobility_weight": weight, "history": history}

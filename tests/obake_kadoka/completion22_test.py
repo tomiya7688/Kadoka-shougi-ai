@@ -1,7 +1,9 @@
 """おばけ かどかの完了条件 22 再判定の純粋部分の単体テスト（Issue #519）。"""
 
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -143,6 +145,77 @@ class TestCompletion22(unittest.TestCase):
         self.assertEqual(completion22.find_seed_conflicts(recorded), [])
         overlapping = {"a": 500000, "b": 500150, "c": 600000}
         self.assertEqual(completion22.find_seed_conflicts(overlapping), [("a", "b")])
+
+
+# {
+#   "責務": {"TestWeightConfig": "機動性の重みの設定の読込・保存・更新を検査する"},
+#   "処理": ["既定値の読込、保存と読込の往復、調整結果からの更新、使用済み seed の拒否を確かめる"],
+#   "引数": {},
+#   "戻り値": {}
+# }
+class TestWeightConfig(unittest.TestCase):
+    # {
+    #   "責務": {"test_load_missing_returns_default": "設定ファイルが無ければ既定値を返すことを検査する"},
+    #   "処理": ["存在しないパスを読む", "既定の 4 と空の history を確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_load_missing_returns_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = completion22.load_weight_config(os.path.join(tmp, "none.json"))
+        self.assertEqual(config, {"mobility_weight": 4, "history": []})
+
+    # {
+    #   "責務": {"test_save_and_load_round_trip": "保存した設定を読み直せることを検査する"},
+    #   "処理": ["保存先の親ディレクトリを作る", "書いた値を読み直して一致を確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_save_and_load_round_trip(self):
+        config = {"mobility_weight": 1, "history": [{"label": "t", "seed_base": 400000, "chosen": 1, "rate": 47 / 92}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sub", "weight.json")
+            completion22.save_weight_config(path, config)
+            with open(path, encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle), config)
+            self.assertEqual(completion22.load_weight_config(path), config)
+
+    # {
+    #   "責務": {"test_update_from_tuning": "調整結果から重みを更新し履歴に残すことを検査する"},
+    #   "処理": ["記録の調整から 1 を選ぶ", "元の設定は変わらないことを確かめる", "history に 1 件追加されることを確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_update_from_tuning(self):
+        original = {"mobility_weight": 4, "history": []}
+        updated = completion22.update_weight_from_tuning(original, TUNING, 400000, "調整1")
+        self.assertEqual(updated["mobility_weight"], 1)
+        self.assertEqual(len(updated["history"]), 1)
+        self.assertEqual(updated["history"][0]["seed_base"], 400000)
+        self.assertEqual(original, {"mobility_weight": 4, "history": []})
+
+    # {
+    #   "責務": {"test_update_falls_back_to_default": "範囲内の候補が無ければ既定値 4 を採ることを検査する"},
+    #   "処理": ["全候補が範囲外の調整を渡す", "重みが 4、rate が None になることを確かめる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_update_falls_back_to_default(self):
+        outside = [{"mobility_weight": 0, "wins": 9, "losses": 1}]
+        updated = completion22.update_weight_from_tuning({"mobility_weight": 1, "history": []}, outside, 900000, "調整2")
+        self.assertEqual(updated["mobility_weight"], 4)
+        self.assertIsNone(updated["history"][0]["rate"])
+
+    # {
+    #   "責務": {"test_update_rejects_used_seed": "使用済みの seed_base を拒否することを検査する"},
+    #   "処理": ["1 回目の更新で 400000 を使う", "同じ 400000 の 2 回目は ValueError になる"],
+    #   "引数": {},
+    #   "戻り値": {}
+    # }
+    def test_update_rejects_used_seed(self):
+        first = completion22.update_weight_from_tuning({"mobility_weight": 4, "history": []}, TUNING, 400000, "調整1")
+        with self.assertRaises(ValueError):
+            completion22.update_weight_from_tuning(first, TUNING, 400000, "調整1の再実行")
 
 
 if __name__ == "__main__":
