@@ -4,6 +4,7 @@
 #include "kadoka/rin_graph/graph_builder.hpp"
 #include "kadoka/rin_graph/graph_diagnostics.hpp"
 #include "kadoka/rin_graph/graph_policy_value.hpp"
+#include "kadoka/rin_graph/relation_edges.hpp"
 #include "kadoka/rin_graph/relational_gnn.hpp"
 
 #include <array>
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <span>
 #include <stdexcept>
+#include <tuple>
 #include <vector>
 
 using namespace kadoka::shogi;
@@ -290,6 +292,176 @@ void test_diagnostics() {
     assert(relation_contribution(graph, config, EdgeType::Occupies) > 0.0);
 }
 
+/* {
+  "責務": { "count_type": "指定した種類の辺の数を数える（関係辺の試験用）" },
+  "引数": { "edges": "対象の辺の列", "type": "数える辺の種類" },
+  "戻り値": { "count": "該当する辺の数" }
+}
+*/
+std::size_t count_type(const std::vector<GraphEdge>& edges, EdgeType type) {
+    std::size_t count = 0;
+    for (const GraphEdge& edge : edges) {
+        if (edge.type == type)
+            ++count;
+    }
+    return count;
+}
+
+/* {
+  "責務": { "has_edge": "指定した種類・始点・終点の辺があるかを調べる" },
+  "引数": {
+    "edges": "対象の辺の列",
+    "type": "辺の種類",
+    "source": "始点の添字",
+    "target": "終点の添字"
+  },
+  "戻り値": { "found": "あればtrue" }
+}
+*/
+bool has_edge(const std::vector<GraphEdge>& edges, EdgeType type, std::size_t source, std::size_t target) {
+    for (const GraphEdge& edge : edges) {
+        if (edge.type == type && edge.source == source && edge.target == target)
+            return true;
+    }
+    return false;
+}
+
+/* {
+  "責務": { "piece_node": "升にいる駒のノード添字を求める（関係辺の試験用）" },
+  "引数": { "graph": "対象のグラフ", "square": "駒のいる升" },
+  "戻り値": { "index": "駒ノードの添字。無ければ assert で落ちる" }
+}
+*/
+std::size_t piece_node(const PositionGraph& graph, Square square) {
+    for (std::size_t i = kSquareNodeCount; i < graph.nodes.size(); ++i) {
+        const GraphNode& node = graph.nodes[i];
+        if (node.type == NodeType::Piece && node.square.has_value() && *node.square == square)
+            return i;
+    }
+    assert(false);
+    return 0;
+}
+
+/* {
+  "責務": { "test_relation_edges_rook_and_defense": "平手に近い固定局面で、飛車の利き・遠距離の滑り・守りの辺を確認する" },
+  "処理": [
+    "先手の飛車を中央に置き、玉の守り・敵玉への利き・盤端の遮蔽を含む局面を使う",
+    "辺の数を手計算の値と比べ、代表的な辺の有無を確かめる"
+  ],
+  "副作用": { "なし": "テスト内の局面だけを使う" }
+}
+*/
+void test_relation_edges_rook_and_defense() {
+    // 先手の飛車 5e、先手玉 5i、後手玉 9a（5筋からは外し、手番側が玉を取れない合法な局面にする）。
+    const Position position = Position::from_sfen("k8/9/9/9/4R4/9/9/9/4K4 b - 1");
+    const PositionGraph graph = build_position_graph(position);
+    const std::vector<GraphEdge> edges = build_relation_edges(position, graph);
+
+    // 飛車の利きは 15 升（5i の味方玉は ATTACKS に入らない）、先手玉は 5 升、後手玉は 3 升。
+    assert(count_type(edges, EdgeType::Attacks) == 23);
+    // 飛車の遠距離の滑りは 1e-3e, 7e-9e, 5c-5a, 5g・5h と、味方玉 5i への守り 1 本の 12 本。
+    assert(count_type(edges, EdgeType::SlidingRay) == 12);
+    assert(count_type(edges, EdgeType::Defends) == 1);
+    // 盤端で止まる射線は遮られたとは言えないので BLOCKS_RAY は作らない。
+    assert(count_type(edges, EdgeType::BlocksRay) == 0);
+
+    const std::size_t rook = piece_node(graph, Square{5, 5});
+    const std::size_t black_king = piece_node(graph, Square{5, 9});
+    assert(has_edge(edges, EdgeType::Attacks, rook, square_node_index(Square{5, 1})));
+    assert(!has_edge(edges, EdgeType::Attacks, rook, square_node_index(Square{5, 9})));
+    assert(has_edge(edges, EdgeType::Attacks, piece_node(graph, Square{9, 1}), square_node_index(Square{8, 2})));
+    assert(has_edge(edges, EdgeType::Defends, rook, black_king));
+    assert(has_edge(edges, EdgeType::SlidingRay, rook, square_node_index(Square{5, 9})));
+    assert(has_edge(edges, EdgeType::SlidingRay, rook, square_node_index(Square{1, 5})));
+    assert(!has_edge(edges, EdgeType::SlidingRay, rook, square_node_index(Square{4, 5})));
+}
+
+/* {
+  "責務": { "test_relation_edges_blocker_and_enemy_target": "遮蔽駒の辺と、敵駒への利きの辺を確認する" },
+  "処理": [
+    "先手の飛車 1i の上に後手の金 1g が、右に先手玉 5i があり、両方が射線を止める",
+    "敵駒への利きは ATTACKS に入り、遮蔽駒から飛車への BLOCKS_RAY が2本できることを確かめる"
+  ],
+  "副作用": { "なし": "テスト内の局面だけを使う" }
+}
+*/
+void test_relation_edges_blocker_and_enemy_target() {
+    // 先手の飛車 1i、後手の金 1g、先手玉 5i、後手玉 5a。
+    const Position position = Position::from_sfen("4k4/9/9/9/9/9/8g/9/4K3R b - 1");
+    const PositionGraph graph = build_position_graph(position);
+    const std::vector<GraphEdge> edges = build_relation_edges(position, graph);
+
+    // 利き: 飛車 5（1h・1g の敵金・2i〜4i）、先手玉 5、後手玉 5、後手金 4（1h・2h・2g・1f）。
+    assert(count_type(edges, EdgeType::Attacks) == 19);
+    // 飛車の遠距離の滑り: 1g、3i、4i と、味方玉 5i への守り。
+    assert(count_type(edges, EdgeType::SlidingRay) == 4);
+    assert(count_type(edges, EdgeType::Defends) == 1);
+    // 1g の金が上の射線を、5i の玉が右の射線を止める。
+    assert(count_type(edges, EdgeType::BlocksRay) == 2);
+
+    const std::size_t rook = piece_node(graph, Square{1, 9});
+    const std::size_t gold = piece_node(graph, Square{1, 7});
+    const std::size_t black_king = piece_node(graph, Square{5, 9});
+    assert(has_edge(edges, EdgeType::Attacks, rook, square_node_index(Square{1, 7})));
+    assert(has_edge(edges, EdgeType::Defends, rook, black_king));
+    assert(has_edge(edges, EdgeType::BlocksRay, gold, rook));
+    assert(has_edge(edges, EdgeType::BlocksRay, black_king, rook));
+    assert(!has_edge(edges, EdgeType::BlocksRay, rook, gold));
+}
+
+/* {
+  "責務": { "test_relation_edges_startpos": "平手の関係辺の数と、手番に依らない決定性を確認する" },
+  "処理": [
+    "平手の遠距離の滑りと、射線を止める駒の本数を確かめる",
+    "手番だけを変えた同じ盤面から同じ関係辺ができることを確かめる",
+    "辺が種類・始点・終点の順に並ぶことを確かめる"
+  ],
+  "副作用": { "なし": "テスト内の局面だけを使う" }
+}
+*/
+void test_relation_edges_startpos() {
+    const Position black_to_move = Position::startpos();
+    const PositionGraph graph = build_position_graph(black_to_move);
+    const std::vector<GraphEdge> edges = build_relation_edges(black_to_move, graph);
+
+    // 遠距離の滑りは両陣で7本ずつ。飛の横の空升4本（4h〜7h）と味方角8hへの守り、香の2段目（1g・9g）への守り2本。
+    assert(count_type(edges, EdgeType::SlidingRay) == 14);
+    // 射線を止める駒は両陣で5本ずつ（先手: 2h飛の上（2g）と右（8h角）、8h角の左上（7g）、1i・9i香の前（1g・9g））。
+    assert(count_type(edges, EdgeType::BlocksRay) == 10);
+
+    const Position white_to_move =
+        Position::from_sfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1");
+    const std::vector<GraphEdge> white_edges = build_relation_edges(white_to_move, build_position_graph(white_to_move));
+    assert(white_edges.size() == edges.size());
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+        assert(white_edges[i].type == edges[i].type);
+        assert(white_edges[i].source == edges[i].source);
+        assert(white_edges[i].target == edges[i].target);
+    }
+    for (std::size_t i = 1; i < edges.size(); ++i) {
+        const auto previous = std::tie(edges[i - 1].type, edges[i - 1].source, edges[i - 1].target);
+        const auto current = std::tie(edges[i].type, edges[i].source, edges[i].target);
+        assert(previous < current);
+    }
+}
+
+/* {
+  "責務": { "test_relation_edges_rejects_mismatched_graph": "局面と別の局面のグラフを渡すと拒否する" },
+  "処理": ["駒の無い升に駒がある局面を、平手のグラフと組み合わせて例外になることを確かめる"],
+  "副作用": { "なし": "テスト内の局面だけを使う" }
+}
+*/
+void test_relation_edges_rejects_mismatched_graph() {
+    const Position position = Position::from_sfen("4k4/9/9/9/4R4/9/9/9/4K4 b - 1");
+    bool rejected = false;
+    try {
+        (void)build_relation_edges(position, build_position_graph(Position::startpos()));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
 int main() {
     test_startpos_graph();
     test_graph_is_deterministic();
@@ -300,5 +472,9 @@ int main() {
     test_policy_value();
     test_drop_move_scoring();
     test_diagnostics();
+    test_relation_edges_rook_and_defense();
+    test_relation_edges_blocker_and_enemy_target();
+    test_relation_edges_startpos();
+    test_relation_edges_rejects_mismatched_graph();
     return 0;
 }

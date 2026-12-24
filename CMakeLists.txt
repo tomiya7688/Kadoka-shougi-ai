@@ -161,11 +161,12 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
-# { 責務: [kadoka_shogi_rin_graph: 熊のリンの関係グラフ構築・関係別メッセージ伝播・合法手と WDL の頭を提供する（Issue #403）], 依存: [kadoka_shogi_core] }
+# { 責務: [kadoka_shogi_rin_graph: 熊のリンの関係グラフ構築（関係辺を含む）・関係別メッセージ伝播・合法手と WDL の頭を提供する（Issue #403）], 依存: [kadoka_shogi_core] }
 add_library(
   kadoka_shogi_rin_graph
   tools/rin_graph/src/graph_builder.cpp tools/rin_graph/src/relational_gnn.cpp
-  tools/rin_graph/src/graph_policy_value.cpp tools/rin_graph/src/graph_diagnostics.cpp)
+  tools/rin_graph/src/graph_policy_value.cpp tools/rin_graph/src/graph_diagnostics.cpp
+  tools/rin_graph/src/relation_edges.cpp)
 
 add_dependencies(kadoka_shogi_rin_graph kadoka_rule_check)
 

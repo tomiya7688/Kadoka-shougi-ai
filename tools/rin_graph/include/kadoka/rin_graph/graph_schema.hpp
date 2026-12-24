@@ -36,18 +36,26 @@ enum class NodeType : std::uint8_t {
 
 /* {
   "責務": { "EdgeType": "ノード間の関係の種類を表す" },
-  "処理": ["v0 で導出できる関係だけを列挙する"],
-  "補足": ["ATTACKS / DEFENDS / SLIDING_RAY は Core に利き列挙APIが無いため未実装（#403）"]
+  "処理": ["Position から導出できる関係だけを列挙する"],
+  "補足": [
+    "Adjacent / Occupies / HandCanDrop は build_position_graph が作る",
+    "Attacks / Defends / SlidingRay / BlocksRay は build_relation_edges が作る（Issue #403）",
+    "Attacks / Defends / SlidingRay / BlocksRay の辺は既定の build_position_graph には含めない"
+  ]
 }
 */
 enum class EdgeType : std::uint8_t {
     Adjacent,
     Occupies,
     HandCanDrop,
+    Attacks,
+    Defends,
+    SlidingRay,
+    BlocksRay,
 };
 
 /* { "補足": "関係の種類の数。関係ごとの重み・集約の配列の大きさに使う。" } */
-inline constexpr std::size_t kEdgeTypeCount = 3;
+inline constexpr std::size_t kEdgeTypeCount = 7;
 
 /* {
   "責務": { "GraphNode": "1つのノードの種類と由来の局面情報を保持する" },

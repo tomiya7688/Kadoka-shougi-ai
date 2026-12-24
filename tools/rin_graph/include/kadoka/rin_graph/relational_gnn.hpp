@@ -32,7 +32,8 @@ struct RelationalGnnConfig {
     std::size_t layers{2};
     std::uint32_t seed{1};
     float init_scale{0.1F};
-    std::array<bool, kEdgeTypeCount> relation_enabled{true, true, true};
+    /* { "補足": "先頭3種（Adjacent / Occupies / HandCanDrop）だけ既定で有効にし、Issue #403 の新しい辺は既定で無効にする。" } */
+    std::array<bool, kEdgeTypeCount> relation_enabled{true, true, true, false, false, false, false};
 };
 
 /* {
