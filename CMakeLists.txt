@@ -476,8 +476,9 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
-# { 責務: [kadoka_shogi_formula_spec: 型付き探索式（AST）の検証・有限値評価・正規形ハッシュと、UCT/PUCT参照式・式による子選択を提供する], 依存: [kadoka_shogi_tree_strategy] }
-add_library(kadoka_shogi_formula_spec tools/formula_search/src/formula_spec.cpp)
+# { 責務: [kadoka_shogi_formula_spec: 型付き探索式（AST）の検証・有限値評価・正規形ハッシュ・UCT/PUCT参照式・式による子選択と、乱数生成・変異・系譜つきarchiveを提供する], 依存: [kadoka_shogi_tree_strategy] }
+add_library(kadoka_shogi_formula_spec tools/formula_search/src/formula_spec.cpp
+                                     tools/formula_search/src/formula_generator.cpp)
 target_include_directories(kadoka_shogi_formula_spec PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/formula_search/include)
 target_link_libraries(kadoka_shogi_formula_spec PUBLIC kadoka_shogi_tree_strategy)
 
@@ -486,6 +487,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_formula_spec_test tests/formula_spec_test.cpp)
   target_link_libraries(kadoka_formula_spec_test PRIVATE kadoka_shogi_formula_spec)
   add_test(NAME kadoka_formula_spec_test COMMAND kadoka_formula_spec_test)
+
+  # { 責務: [kadoka_formula_generator_test: 探索式の乱数生成・木の変異・系譜つきarchiveの正規形による重複除去・極端入力の安全性を検証する], 依存: [kadoka_shogi_formula_spec] }
+  add_executable(kadoka_formula_generator_test tests/formula_generator_test.cpp)
+  target_link_libraries(kadoka_formula_generator_test PRIVATE kadoka_shogi_formula_spec)
+  add_test(NAME kadoka_formula_generator_test COMMAND kadoka_formula_generator_test)
 endif()
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
