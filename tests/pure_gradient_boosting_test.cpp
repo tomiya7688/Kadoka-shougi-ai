@@ -41,6 +41,32 @@ template <typename Action> void expect_throws(Action&& action) {
 
 /*
 {
+  "責務": { "expect_invalid_argument": "関数が std::invalid_argument を投げることを確かめる（他の例外は不合格）" },
+  "引数": { "action": "試す処理" }
+}
+*/
+template <typename Action> void expect_invalid_argument(Action&& action) {
+    bool rejected = false;
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    } catch (...) {
+        rejected = false;
+    }
+    assert(rejected);
+}
+
+/*
+{
+  "責務": { "kMinImprovement": "学習側の検証 MSE 改善閾値と同じ値。最小点の判定規則を学習側と揃えるため" },
+  "補足": ["src/gradient_boosting.cpp の kMinImprovement（#478）と同じ値にすること（#559）"]
+}
+*/
+constexpr double kMinImprovement = 1e-12;
+
+/*
+{
   "責務": { "make_step_data": "合成 fixture を作る。x0 の段差と x1 の周期で目標値を決める" },
   "処理": ["100 行の格子を作り、y = 2・[x0 > 0.5] + x1 を入れる"],
   "戻り値": { "data": "特徴行列と目標値の組" }
@@ -158,9 +184,10 @@ void test_early_stopping_keeps_best_trees() {
     const GradientBoostingFit fit = fit_gradient_boosting(x, noisy, heldout_x, heldout_y, config);
     assert(fit.heldout_mse.size() == fit.rounds_trained + 1);
     assert(fit.trees_kept <= fit.rounds_trained);
+    /* 学習側の best 判定（kMinImprovement 付き）と同じ規則で最小点を求める */
     std::size_t argmin = 0;
     for (std::size_t k = 1; k < fit.heldout_mse.size(); ++k) {
-        if (fit.heldout_mse[k] < fit.heldout_mse[argmin]) {
+        if (fit.heldout_mse[k] < fit.heldout_mse[argmin] - kMinImprovement) {
             argmin = k;
         }
     }
@@ -200,7 +227,29 @@ void test_constant_target_stops_at_patience() {
 
 /*
 {
-  "責務": { "test_deterministic": "同じ入力と設定なら学習結果のテキストと予測が完全に一致することを確かめる" },
+  "責務": { "test_rejects_huge_counts": "件数の上限超えと整数の範囲外を std::invalid_argument で拒否することを確かめる" },
+  "処理": [
+    "木数・木の節数・特徴数に上限超えと範囲外の値を入れて復元する",
+    "どの場合も std::invalid_argument が投げられることを確かめる"
+  ]
+}
+*/
+void test_rejects_huge_counts() {
+    const std::string head = "kadoka_gradient_boosting v1\nfeatures 2\nlearning_rate 0x1p-1\nbase 0x0p+0\n";
+    expect_invalid_argument(
+        [&] { discard(GradientBoostingModel::deserialize(head + "trees 18446744073709551616\n")); });
+    expect_invalid_argument([&] { discard(GradientBoostingModel::deserialize(head + "trees 1000001\n")); });
+    expect_invalid_argument([&] { discard(GradientBoostingModel::deserialize(head + "trees 1\ntree 1000001\n")); });
+    expect_invalid_argument([&] {
+        discard(GradientBoostingModel::deserialize(
+            "kadoka_gradient_boosting v1\nfeatures 99999999999999999999999\nlearning_rate 0x1p-1\nbase 0x0p+0\ntrees "
+            "0\n"));
+    });
+}
+
+/*
+{
+  "責務": { "test_deterministic":"同じ入力と設定なら学習結果のテキストと予測が完全に一致することを確かめる" },
   "処理": [
     "同じ入力で 2 回学習する",
     "テキストと予測値をビット単位で比べる"
@@ -300,5 +349,6 @@ int main() {
     test_deterministic();
     test_serialize_round_trip();
     test_rejects_invalid_input();
+    test_rejects_huge_counts();
     return 0;
 }

@@ -30,6 +30,14 @@ constexpr double kMinImprovement = 1e-12;
 
 /*
 {
+  "責務": { "kMaxCount": "テキストから読む件数（特徴数・木数・節数）の上限。超える件数は拒否する（#559、暫定の上限）" },
+  "補足": ["巨大な件数による過大な確保と例外の混在を防ぐ。Issue #559 の暫定 preset"]
+}
+*/
+constexpr std::size_t kMaxCount = 1000000;
+
+/*
+{
   "責務": { "kFormatHeader": "serialize の先頭行。形式名と版を表す" }
 }
 */
@@ -110,14 +118,22 @@ double parse_double(const std::string& token) {
   "責務": { "parse_count": "文字列を非負の件数へ変換する" },
   "引数": { "token": "変換する文字列" },
   "戻り値": { "count": "変換した件数" },
-  "エラー": { "std::invalid_argument": "数字だけでない" }
+  "エラー": { "std::invalid_argument": "数字だけでない、または kMaxCount を超える" }
 }
 */
 std::size_t parse_count(const std::string& token) {
     if (token.empty() || token.find_first_not_of("0123456789") != std::string::npos) {
         throw std::invalid_argument("件数の形式が不正である: " + token);
     }
-    return static_cast<std::size_t>(std::stoull(token));
+    /* 桁ごとに読み、上限を超えた時点で拒否する。途中の値は kMaxCount の 10 倍以下に収まる */
+    std::size_t value = 0;
+    for (char digit : token) {
+        value = value * 10 + static_cast<std::size_t>(digit - '0');
+        if (value > kMaxCount) {
+            throw std::invalid_argument("件数が上限を超えている: " + token);
+        }
+    }
+    return value;
 }
 
 /*
