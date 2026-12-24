@@ -313,6 +313,33 @@ class FamiliaritySurveyTest(unittest.TestCase):
                 self.assertEqual(fs.main([str(bad_path)]), 1)
             self.assertIn("入力の誤り", err.getvalue())
 
+    # {
+    #   "責務": {"test_cli_runs_with_isolated_python": "python3 -I で直接起動した実測の CLI が合成データを読み、単調性を OK と返すことを確かめる"},
+    #   "処理": ["単調な 3 件の合成 JSON Lines を一時ファイルに書く", "sys.executable -I で familiarity_survey.py を起動する", "終了コード 0 と ordered の True を確かめる"],
+    #   "補足": ["-I では実行ファイルの場所が import に入らないため、この検査で部品の読み込みを確かめる（#513）"]
+    # }
+    def test_cli_runs_with_isolated_python(self) -> None:
+        import subprocess
+
+        samples = [
+            {"distance": 0, "coverage_visits": 20, "outcome": 0.5},
+            {"distance": 1, "coverage_visits": 10, "outcome": 0.1},
+            {"distance": 3, "coverage_visits": 10, "outcome": -0.4},
+        ]
+        script = REPO / "tools" / "banken_nunu" / "familiarity_survey.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "survey.jsonl"
+            path.write_text("".join(json.dumps(s) + "\n" for s in samples), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-I", str(script), str(path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = json.loads(result.stdout)
+        self.assertTrue(output["ordered"])
+
 
 if __name__ == "__main__":
     unittest.main()

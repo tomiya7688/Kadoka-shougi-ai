@@ -47,7 +47,7 @@ score      = 距離の分 × coverage の分（小数 6 桁）
 
 入力の JSON Lines は #512 の出力を想定します（#512 は main に無いため、接続は未実施です）。想定は次のとおりです。`distance` は anchor からの手数、`coverage_visits` は `specialist.coverage_from_samples` と同じ visit の数、`outcome` は専門を続けた時の勝率から fallback の勝率を引いた値（-1 から 1）です。接続の仮定が #512 の出力と違う時は、この部品を直す前に #512 側の定義に合わせます（#513）。
 
-1 コアの小さな実測（#513）は、#512 の出力が無いため行っていません。既定値（high 0.8、low 0.4、max_distance 4、min_coverage 10）は仮の値（#202・#513）のままです。
+小さな合成データ（600 件、距離 0 から 6、visit 0 から 20、乱数の seed 513、専門の優位は score に比例して雑音を足したもの）で、`familiarity_survey.py` の集計と単調性の確認を行いました（#513）。既定値（high 0.8、low 0.4）では HIGH 44 件（平均 0.381828）、MEDIUM 135 件（平均 0.150996）、LOW 421 件（平均 -0.1578）になり、ordered は True です。high 0.6・0.8 と low 0.2・0.4 の 4 通りでも ordered は True でした。ただし、この合成データは単調になるように作った入力なので、閾値の根拠にはなりません。実際の対局の観測は #512 の出力が無いため、まだ得られていません。よって閾値は決めず、既定値（high 0.8、low 0.4、max_distance 4、min_coverage 10）は仮の値（#202・#513）のままです。`familiarity_survey.py` は `python3 -I` で直接起動できるよう、同じ場所の部品を読む設定にしました（#513）。
 
 ## 状態遷移
 

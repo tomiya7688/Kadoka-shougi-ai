@@ -16,6 +16,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
+# python3 -I では実行ファイルの場所が import の検索に入らないため、同じ場所の部品を明示して読む（#513）
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from banken_nunu_territory import FamiliarityLevel, FamiliarityPolicy, familiarity_score, level_of
 
 
