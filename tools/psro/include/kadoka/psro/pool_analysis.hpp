@@ -376,4 +376,57 @@ std::vector<std::size_t> hall_of_fame(const WinRateMatrix& matrix, std::size_t s
 std::vector<SpecialistCandidate> specialist_candidates(const WinRateMatrix& matrix, const std::vector<double>& weights,
                                                        double margin);
 
+/* {
+  "責務": {
+    "MatchAssignment": "次に対局させる組と、その優先度を保持する"
+  },
+  "処理": [
+    "first と second は first < second の無順序の組を表す",
+    "priority は組の優先度（大きいほど先に対局させる）"
+  ],
+  "フィールド": {
+    "first": "1つ目の AI の番号（second より小さい）",
+    "second": "2つ目の AI の番号",
+    "priority": "優先度（0以上の有限値）"
+  },
+  "副作用": [],
+  "エラー": [],
+  "補足": "リーグの対局スケジューラへの接続は未実装（#220 の依存）。本構造体は割当の純粋な出力形式"
+} */
+struct MatchAssignment {
+    std::size_t first = 0;
+    std::size_t second = 0;
+    double priority = 0.0;
+};
+
+/* {
+  "責務": {
+    "assign_match_pairs": "混合戦略の重みと対局数から、次に対局させる組の優先順位を決める（exploitability と diversity の割当の純粋計算）"
+  },
+  "処理": [
+    "重みを normalize_weights で検証し、合計1に正規化する",
+    "tallies を組（無順序）ごとの対局数に写す。載っていない組は対局数0とする",
+    "全ての組 (i, j)（i < j）について 優先度 = w_i × w_j ÷ (対局数 + 1) を計算する",
+    "優先度の大きい順、同点は first の小さい順、second の小さい順に並べ、先頭 count 件を返す"
+  ],
+  "引数": {
+    "matrix": "総当たり勝率行列（AI の数を決める）",
+    "weights": "混合戦略の重み（AI ごと、Pool の数と同じ長さ）",
+    "tallies": "対局済みの組の集計（組ごとに最大1件。未対局の組は省略してよい）",
+    "count": "返す件数（1以上。組の総数を超える分は切り詰める）"
+  },
+  "戻り値": {
+    "assignments": "優先順位の高い順に並んだ組の一覧"
+  },
+  "副作用": [],
+  "エラー": [
+    "count が0なら std::invalid_argument",
+    "tallies の番号が範囲外、同一AI同士、同じ組の重複があれば std::invalid_argument",
+    "重みの検証は normalize_weights と同じ"
+  ],
+  "補足": "重みの積は、搾取されやすさへの寄与が大きい組を優先する近似。対局数の逆数は、データの少ない組（多様性の不足）を優先する。勝率そのものは使わない（未対局の組は勝率を持たないため）。対局数の +1 は未対局の組（0件）でも優先度を有限に保つための値。比較対象の代案は本文書の設計に記す"
+} */
+std::vector<MatchAssignment> assign_match_pairs(const WinRateMatrix& matrix, const std::vector<double>& weights,
+                                                const std::vector<PairTally>& tallies, std::size_t count);
+
 } /* namespace kadoka::psro */

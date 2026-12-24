@@ -10,6 +10,7 @@
 
 namespace {
 
+using kadoka::psro::assign_match_pairs;
 using kadoka::psro::build_win_rate_matrix;
 using kadoka::psro::exploitability;
 using kadoka::psro::hall_of_fame;
@@ -369,6 +370,50 @@ void test_build_matrix() {
     require(build_win_rate_matrix(3, complete).at(0, 2) == 1.0, "完全な集計は拒否されない");
 }
 
+/* {
+  "責務": {
+    "test_match_assignment": "対局割当の優先順位（重みの積÷（対局数+1））と入力の検証を確認する"
+  },
+  "処理": [
+    "重みが一様な3件で、対局数の少ない組が先に並ぶことを確認する",
+    "重みが0の AI を含む組の優先度が0になり、後ろに並ぶことを確認する",
+    "件数の切り詰めと、不正な件数・集計が拒否されることを確認する"
+  ],
+  "引数": [],
+  "戻り値": [],
+  "副作用": [],
+  "エラー": [
+    "期待と異なる場合は検証失敗を例外で報告する"
+  ]
+} */
+void test_match_assignment() {
+    const WinRateMatrix matrix = rock_paper_scissors();
+    // 組 (0,1) は4局済み。未対局の (0,2)(1,2) は同じ優先度で、番号順に並ぶ。
+    const std::vector<PairTally> played = {{0, 1, 2, 0, 2}};
+    const auto order = assign_match_pairs(matrix, {1.0, 1.0, 1.0}, played, 3);
+    require(order.size() == 3, "件数3の割当は3件返す");
+    require(order[0].first == 0 && order[0].second == 2, "未対局の組のうち番号の小さい組が先頭");
+    require(order[1].first == 1 && order[1].second == 2, "同点の次は番号順");
+    require(order[2].first == 0 && order[2].second == 1, "対局済みの組は最後");
+    require(near(order[2].priority, (1.0 / 9.0) / 5.0, 1e-12), "優先度は重みの積を対局数+1で割った値");
+
+    // 重み0の AI 0 を含む組は優先度0。非0の組 (1,2) が先頭になる。
+    const auto zero = assign_match_pairs(matrix, {0.0, 1.0, 1.0}, {}, 10);
+    require(zero.size() == 3, "組の総数を超える件数は切り詰め、3件返す");
+    require(zero[0].first == 1 && zero[0].second == 2, "重みの積が大きい組が先頭");
+    require(near(zero[1].priority, 0.0, 1e-12) && near(zero[2].priority, 0.0, 1e-12), "重み0の AI を含む組の優先度は0");
+
+    require(assign_match_pairs(matrix, {1.0, 1.0, 1.0}, {}, 2).size() == 2, "件数2で2件に切り詰める");
+    require(expect_invalid([&] { assign_match_pairs(matrix, {1.0, 1.0, 1.0}, {}, 0); }), "件数0は拒否");
+    require(expect_invalid([&] { assign_match_pairs(matrix, {1.0, 1.0, 1.0}, {{0, 3, 1, 0, 0}}, 1); }),
+            "範囲外の番号は拒否");
+    require(expect_invalid([&] { assign_match_pairs(matrix, {1.0, 1.0, 1.0}, {{1, 1, 1, 0, 0}}, 1); }),
+            "同一AI同士は拒否");
+    require(expect_invalid([&] { assign_match_pairs(matrix, {1.0, 1.0, 1.0}, {{0, 1, 1, 0, 0}, {1, 0, 1, 0, 0}}, 1); }),
+            "同じ組の重複は拒否");
+    require(expect_invalid([&] { assign_match_pairs(matrix, {1.0, 1.0}, {}, 1); }), "重みの長さ不一致は拒否");
+}
+
 } /* namespace */
 
 int main() {
@@ -381,6 +426,7 @@ int main() {
         test_hall_of_fame();
         test_specialists();
         test_build_matrix();
+        test_match_assignment();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

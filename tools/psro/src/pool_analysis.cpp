@@ -386,4 +386,65 @@ WinRateMatrix build_win_rate_matrix(const std::size_t size, const std::vector<Pa
     return WinRateMatrix(rates);
 }
 
+/* {
+  "責務": {
+    "assign_match_pairs": "混合戦略の重みと対局数から、次に対局させる組の優先順位を決める"
+  },
+  "処理": [
+    "重みを normalize_weights で検証して正規化する",
+    "集計を無順序の組に写し、範囲・同一AI・重複を検証する。載っていない組は対局数0とする",
+    "全ての組（i < j）の優先度を w_i × w_j ÷ (対局数 + 1) で計算する",
+    "優先度の降順、同点は first、second の昇順で並べ、先頭 count 件を返す"
+  ],
+  "引数": {
+    "matrix": "総当たり勝率行列",
+    "weights": "混合戦略の重み",
+    "tallies": "対局済みの組の集計",
+    "count": "返す件数（1以上）"
+  },
+  "戻り値": {
+    "assignments": "優先順位の高い順の組の一覧"
+  },
+  "副作用": [],
+  "エラー": [
+    "count が0、集計の番号が範囲外・同一AI同士・重複なら std::invalid_argument"
+  ],
+  "補足": "結果は決定的。勝率行列は AI の数の確認と重みの検証に使う"
+} */
+std::vector<MatchAssignment> assign_match_pairs(const WinRateMatrix& matrix, const std::vector<double>& weights,
+                                                const std::vector<PairTally>& tallies, std::size_t count) {
+    require(count > 0, "count は1以上でなければなりません");
+    const std::vector<double> mix = normalize_weights(matrix, weights);
+    const std::size_t n = matrix.size();
+    /* 組ごとの対局数（first < second の無順序の組）を保持する。 */
+    std::vector<std::size_t> games(n * n, 0);
+    std::vector<bool> seen(n * n, false);
+    for (const PairTally& tally : tallies) {
+        require(tally.first < n && tally.second < n, "集計の AI の番号が範囲外です");
+        require(tally.first != tally.second, "集計は同一 AI 同士を含めません");
+        const std::size_t lo = std::min(tally.first, tally.second);
+        const std::size_t hi = std::max(tally.first, tally.second);
+        require(!seen[lo * n + hi], "同じ組が2回以上集計されています");
+        seen[lo * n + hi] = true;
+        games[lo * n + hi] = tally.first_wins + tally.draws + tally.second_wins;
+    }
+    std::vector<MatchAssignment> pairs;
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = i + 1; j < n; ++j) {
+            const double priority = mix[i] * mix[j] / (static_cast<double>(games[i * n + j]) + 1.0);
+            pairs.push_back(MatchAssignment{i, j, priority});
+        }
+    }
+    std::stable_sort(pairs.begin(), pairs.end(), [](const MatchAssignment& lhs, const MatchAssignment& rhs) {
+        if (lhs.priority != rhs.priority)
+            return lhs.priority > rhs.priority;
+        if (lhs.first != rhs.first)
+            return lhs.first < rhs.first;
+        return lhs.second < rhs.second;
+    });
+    if (pairs.size() > count)
+        pairs.resize(count);
+    return pairs;
+}
+
 } /* namespace kadoka::psro */
