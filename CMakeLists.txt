@@ -1153,6 +1153,13 @@ if(BUILD_TESTING)
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
 endif()
 
+# { 責務: [ui_training_eval_test: 学習・評価画面（Issue #99）の配信・部品・関数を検査する] }
+if(BUILD_TESTING)
+  add_test(NAME ui_training_eval_test
+           COMMAND ${Python3_EXECUTABLE} -m unittest ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_training_eval_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
+
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }
 add_library(kadoka_shogi_match_result_store tools/match_result_store/src/match_result_store.cpp)
 
