@@ -4,12 +4,14 @@
 #include "kadoka/diffusearch/sequence.hpp"
 #include "kadoka/diffusearch/tokenizer.hpp"
 
+#include <array>
 #include <atomic>
 #include <cassert>
 #include <cmath>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace kadoka::shogi;
@@ -235,6 +237,27 @@ void test_absorbing_transition() {
     assert(absorbing_transition_probability(kMaskToken, kMaskToken, 0.4) == 1.0);
     assert(absorbing_transition_probability(kFromBase, kMaskToken, 0.4) == 0.4);
     expect_throws([] { (void)absorbing_transition_probability(kFromBase, kMaskToken, 1.5); });
+
+    // 2 回の遷移の積（Chapman-Kolmogorov の関係）が、合成後の破損確率 1 回分の遷移と一致することを確かめる（Issue #444 の遷移の規則）
+    const std::array<std::pair<double, double>, 3> pairs = {{{0.0, 0.25}, {0.3, 0.5}, {0.9, 1.0}}};
+    for (const auto& [first, second] : pairs) {
+        const double composed = composed_absorbing_beta(first, second);
+        assert(std::abs(composed - (1.0 - (1.0 - first) * (1.0 - second))) < 1e-12);
+        for (const Token from : {kPieceBase, kFromBase, kMaskToken, kTermToken}) {
+            for (std::size_t to = 0; to < kVocabSize; ++to) {
+                double two_step = 0.0;
+                for (std::size_t mid = 0; mid < kVocabSize; ++mid) {
+                    two_step +=
+                        absorbing_transition_probability(from, static_cast<Token>(mid), first) *
+                        absorbing_transition_probability(static_cast<Token>(mid), static_cast<Token>(to), second);
+                }
+                const double one_step = absorbing_transition_probability(from, static_cast<Token>(to), composed);
+                assert(std::abs(two_step - one_step) < 1e-12);
+            }
+        }
+    }
+    expect_throws([] { (void)composed_absorbing_beta(-0.1, 0.5); });
+    expect_throws([] { (void)composed_absorbing_beta(0.5, 1.5); });
 }
 
 // {

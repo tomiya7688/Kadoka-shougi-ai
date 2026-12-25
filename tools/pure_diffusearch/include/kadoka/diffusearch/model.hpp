@@ -81,6 +81,18 @@ struct DeviceSelection {
 
 /*
 {
+  "責務": { "composed_absorbing_beta": "吸収型遷移を 2 回続けた時の、1 回分の破損確率を返す（マルコフ連鎖の合成則）" },
+  "処理": ["非 MASK トークンが 2 回の遷移を経て MASK にならない確率は (1-first)(1-second) で、合成後の破損確率は 1 から引いた値になる"],
+  "引数": { "first": "1 回目の破損確率 [0,1]", "second": "2 回目の破損確率 [0,1]" },
+  "戻り値": { "beta": "合成後の破損確率 1-(1-first)(1-second)。[0,1] に収まる" },
+  "エラー": { "std::invalid_argument": "first または second が [0,1] の外" },
+  "補足": ["時刻 t1 から t2 までの遷移を 1 回の遷移で表す規則の試験に使う（Issue #444 の遷移の規則）。線形 schedule の値そのものは原実装と照合していない（#444）"]
+}
+*/
+[[nodiscard]] double composed_absorbing_beta(double first, double second);
+
+/*
+{
   "責務": { "DiffusionModelConfig": "拡散モデルの構成（未来系列の配置と幅）を保持する" },
   "フィールド": { "layout": "未来系列の配置", "hidden": "隠れ幅 d（4 以上）", "seed": "重み初期化の seed" },
   "補足": ["幅・horizon は同予算比較のために設定化している（既定値は暫定、#444）"]

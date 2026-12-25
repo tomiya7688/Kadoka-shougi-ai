@@ -166,6 +166,22 @@ double absorbing_transition_probability(Token from, Token to, double beta) {
 
 /*
 {
+  "責務": { "composed_absorbing_beta": "吸収型遷移を 2 回続けた時の、1 回分の破損確率を返す（マルコフ連鎖の合成則）" },
+  "処理": ["生存確率 (1-first)(1-second) を求め、1 から引いて合成後の破損確率にする"],
+  "引数": { "first": "1 回目の破損確率", "second": "2 回目の破損確率" },
+  "戻り値": { "beta": "合成後の破損確率" },
+  "エラー": { "std::invalid_argument": "first または second が [0,1] の外" }
+}
+*/
+double composed_absorbing_beta(double first, double second) {
+    if (first < 0.0 || first > 1.0 || second < 0.0 || second > 1.0) {
+        throw std::invalid_argument("diffusearch beta must be within [0,1]");
+    }
+    return 1.0 - (1.0 - first) * (1.0 - second);
+}
+
+/*
+{
   "責務": { "DiffusionModel::DiffusionModel": "構成から重みを初期化したモデルを作る" },
   "処理": ["各表のオフセットを決める", "埋め込み・出力は ±0.1、混合行列は ±0.1/sqrt(d) の一様乱数、バイアスは 0 で初期化する"],
   "引数": { "config": "構成" },
