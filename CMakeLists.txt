@@ -1180,6 +1180,31 @@ if(BUILD_TESTING)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
 endif()
 
+# { 責務: [kadoka_shogi_gaka: Gaka の描画契約（BoardArtRenderer）・第1版 ArtEvaluator・Free/Target 選択・ArtProgress・多手の ArtTrajectorySearch・reward-hacking telemetry・作品 artifact・ControlFieldArt・強さのガード preset・benchmark の入口・Registry 登録の Participant を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_best_manifest] }
+add_library(
+  kadoka_shogi_gaka
+  tools/gaka/src/board_art_renderer.cpp
+  tools/gaka/src/art_evaluator.cpp
+  tools/gaka/src/art_selector.cpp
+  tools/gaka/src/art_trajectory_search.cpp
+  tools/gaka/src/reward_hacking_telemetry.cpp
+  tools/gaka/src/artwork_artifact.cpp
+  tools/gaka/src/art_guard.cpp
+  tools/gaka/src/art_benchmark.cpp
+  tools/gaka/src/gaka_participant.cpp)
+
+add_dependencies(kadoka_shogi_gaka kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_gaka PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/gaka/include)
+
+target_link_libraries(kadoka_shogi_gaka PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_gaka_test: Gaka の描画の決定性・ArtScore の範囲と設定検査・Free/Target 選択・ArtProgress・軌跡探索・reward-hacking 検出・作品 artifact の JSON・ControlFieldArt・ガード・benchmark の入口・Registry 登録を検証する], 依存: [kadoka_shogi_gaka] }
+  add_executable(kadoka_gaka_test tests/gaka_test.cpp)
+  target_link_libraries(kadoka_gaka_test PRIVATE kadoka_shogi_gaka)
+  add_test(NAME kadoka_gaka_test COMMAND kadoka_gaka_test)
+endif()
 # { 責務: [kadoka_shogi_minimax_regret: 未来の場合ごとの後知恵最善との差（後悔）を行列にし、Minimax・期待・CVaR・頑健な後悔で候補手を選ぶ計算を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp)
 
