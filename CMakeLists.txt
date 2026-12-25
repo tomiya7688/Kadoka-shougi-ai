@@ -489,6 +489,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_strategy_pure_tree_binding_test COMMAND kadoka_tree_strategy_pure_tree_binding_test)
 endif()
 
+# { 責務: [kadoka_shogi_tuned_tree_export: 探索木を局面ごとの教師候補（JSON Lines、来歴付き）へ出力する], 依存: [kadoka_shogi_pure_tree] [kadoka_shogi_json] }
+add_library(kadoka_shogi_tuned_tree_export tools/tuned_tree/src/teacher_export.cpp)
+target_include_directories(kadoka_shogi_tuned_tree_export PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tuned_tree/include)
+target_link_libraries(kadoka_shogi_tuned_tree_export PUBLIC kadoka_shogi_pure_tree kadoka_shogi_json)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_tuned_tree_teacher_export_test: 教師候補の形式・深さ・事前確率の不明とnull・来歴・不正入力・書き込み失敗を検証する], 依存: [kadoka_shogi_tuned_tree_export] }
+  add_executable(kadoka_tuned_tree_teacher_export_test tests/tuned_tree_teacher_export_test.cpp)
+  target_link_libraries(kadoka_tuned_tree_teacher_export_test PRIVATE kadoka_shogi_tuned_tree_export)
+  add_test(NAME kadoka_tuned_tree_teacher_export_test COMMAND kadoka_tuned_tree_teacher_export_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
