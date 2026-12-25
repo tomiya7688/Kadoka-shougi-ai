@@ -13,7 +13,7 @@ Issue #474〜#489 の16件は、標準手法（Beam Search、EXP3 など）を�
 
 | Issue                                                             | 識別子                         | 名前（提案）                         | 承認   |
 | ----------------------------------------------------------------- | --------------------------- | ------------------------------ | ---- |
-| [#474](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/474) | `pure_beam_search`          | Tomiya beam search AI          | 未承認  |
+| [#474](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/474) | `pure_beam_search`          | Tomiya beam search AI          | 承認済み（2026-12-20） |
 | [#475](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/475) | `pure_flat_monte_carlo`     | Tomiya flat monte carlo AI     | 未承認  |
 | [#476](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/476) | `pure_decision_tree`        | Tomiya decision tree AI        | 未承認  |
 | [#477](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/477) | `pure_random_forest`        | Tomiya random forest AI        | 未承認  |
@@ -51,7 +51,23 @@ Issue #474〜#489 の16件は、標準手法（Beam Search、EXP3 など）を�
 
 ### 承認
 
-- 承認日: 未承認
+- 承認日: 承認済み（2026-12-20）
+
+### 確定事項と実装結果（#474）
+
+- 実装の配置: 純粋アルゴリズムは `tools/pure_beam_search/include/kadoka/beam/beam_search.hpp` と `tools/pure_beam_search/src/beam_search.cpp`（局面に依存しない。子の列挙と評価は `BeamGame` の派生で与える）。Core adapter と Registry 個体は `tools/pure_beam_search/include/kadoka/beam/pure_beam_engine.hpp` と `tools/pure_beam_search/src/pure_beam_engine.cpp`、対局ハーネスは `tools/pure_beam_search/match/main.cpp`、試験は `tests/pure_beam_search_test.cpp`・`tests/pure_beam_core_test.cpp`・`tests/pure_beam_match_test.cpp`。CMake の登録は `kadoka_shogi_pure_beam_search` とそれぞれの実行ファイル。
+- 探索の内容: 根手ごとに frontier を分け、各 ply で子を全て評価して手番側の値が上位 width の子だけを残す。残った非終局の子で max_depth 未満のものを次の ply の frontier にする。終局は Core の終端判定と千日手判定を先に使う。完了した部分木は葉から negamax で値を戻し、枝刈りされた子は値に使わない。
+- 既定の preset（#474）: width=16 は Issue 本文の実装仕様 v1 の値で、根手の部分木ごとに各 ply で残す子の数を数える（#474）。max_depth=4 も実装仕様 v1 の値（#474）。node 上限 20000 は暫定値で、理由は同じ評価回数で比べる試験の再現のため（#474）。#473 の共通予算が決まったら置き換える（#474）。値は `search_config_hash` に入る。
+- #498 の内部契約: 各根手の部分木に「未展開数」（枝刈りされた子の数）と「approx」（未展開数が1以上）を持つ。全幅（width が子の数以上）の時だけ、合成木の試験で参照 negamax と根手ごとに一致することを確かめる。評価回数は根手ごとに記録する（`BeamRootReport`）。
+- 中断: 各展開と各評価の前に、中断旗（`request_cancel`）と時間上限を確かめる。途中で止まった根手は比較に使わず、完了した根手の最良を返す。完了した根手が無ければ合法手の先頭を返す（合法fallback）。
+- Registry: ID `pure_beam_search`、種別 `classical`、層 `raw`。`make_pure_beam_participant` で作り、同じ個体の重複登録は拒否される。同等の既存個体は main に無いため統合していない。
+- 検証結果: `kadoka_pure_beam_search_test`（11件。同点の扱い・候補の並べ方・根手の同点を手計算の木で確かめる試験を #474 で追加）、`kadoka_pure_beam_core_test`（2件）、`kadoka_pure_beam_match_test`（1件）が合格。合成木で全幅一致・符号・終局優先・幅1の近似記録・評価回数上限・中断・決定性・不正入力を確かめ、Core 局面で合法性・上限・fallback・中断・履歴の不一致・詰み・Registry を確かめた。
+- 固定 seed の対局（`kadoka_pure_beam_match 10 1 5000 160`、同じ評価器の αβ 基準と同じノード上限、色を入れ替え）: Beam 0 勝、基準 3 勝、引き分け 7。Beam の勝率（引き分けを0.5勝）は 0.35。非合法出力 0。着手時間の95パーセンタイルは Beam 198.9 ms、基準 201.1 ms。悪手率は Beam 0.374、基準 0.126。1手のノード数は Beam 4986.7、基準 2805.7。Beam は上限の近くまで使い、悪手率が高いため、この設定では基準に劣る。
+- 同一手の千日手の単体試験（#474 追記）: `tests/pure_beam_search_test.cpp` の `test_same_move_repetition_draw` で、黒に飛車を持たせた局面で玉の往復を12局面の履歴にし、白の玉が5aへ戻る手（4回目の同一局面）が値0で選ばれることを確かめる。同じ局面を履歴なしで探すと値は負になり、引き分けの効果を対照で確かめる。Core adapter の千日手判定（`CoreBeamGame::probe`）を公開 Engine の `search_with_history` 経由で試す。
+- 同一時間予算の対照対局（#474 追記）: `kadoka_pure_beam_match 10 1 5000 160 200`（seed 1、10局、1手の時間上限 200 ms、両者とも同じ時間上限。ノード上限は時間上限が有効な時は使わない）。結果は Beam 0 勝、基準 5 勝、引き分け 5。Beam の勝率（引き分けを0.5勝）は 0.25。非合法出力 0。着手時間の95パーセンタイルは Beam 200.3 ms、基準 239.7 ms（基準は時間上限を超えることがある）。悪手率は Beam 0.419、基準 0.143。1手のノード数は Beam 10359、基準 4080。同じ時間でも Beam は基準に劣る。10局では統計的な差は判定できない。
+- リーグ登録（#474 追記）: `tools/pure_beam_search/include/kadoka/beam/beam_league.hpp` と `tools/pure_beam_search/src/beam_league.cpp` に、`tools/pure_thompson` の `thompson_league` と同じ形の `run_pure_beam_league`（Registry 登録、`create_schedule` の総当たり、`run_headless_match` で対局、ログ作成）を置いた。CMake の登録は `kadoka_shogi_pure_beam_league`。個体は `make_pure_beam_participant`（既定）と `make_pure_beam_participant(options)`（探索設定ごと）で作り、重複させない。リーグ対局の試験（`tests/pure_beam_league_test.cpp`）は、既定設定の2個体の総当たり、設定の違う2個体の総当たり（ID と hash が別）、3個体の総当たり（6局・各組2局・不正手0）を確かめる。
+- 連続王手の千日手（#474 追記）: `test_continuous_check_perpetual` で、黒が飛車の王手を4手1周で続けて4回目の出現になる局面を作り、Core の判定（王手側の負け）どおり黒がその王手を選ばず、根の値が正のままであることを確かめる。
+- 限界と未実施（#474）: 白黒の両方が王手を続ける場合は未試験。根手ごとの評価回数は結果の `roots` に残すが、対局ログには出していない。
 
 ## pure_flat_monte_carlo（#475）
 
@@ -569,12 +585,12 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 ### 欠落リスト（担当が実装前に書く）
 
 1. 評価器（対照群）の具体名が Issue に無い。決定: 同一 Core の終局判定と、seed 付き一様ランダム合法手による rollout を評価器とする（#488）。
-2. 予算の既定値（ノード数・時間・rollout 上限手数）が Issue に無い。Issue は「初期値は暫定 preset」とする。決定: 暫定 preset として定数で持ち、設定と一緒に記録する（#488）。
-3. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とし、打ち切りは引分（報酬 0.5）とする（#488）。
-4. 千日手の判定を rollout 内で行うかが Issue に無い。決定: 履歴つき探索（`search(const SearchRequest&)`、`history_aware() == true`）を実装し、rollout は実対局の履歴に rollout 中の局面を足して、`adjudicate_repetition` を各手の前に呼ぶ。引分は報酬 0.5、連続王手の千日手は反則側の負け（根視点で 0 または 1）。同一局面 4 回が前提のため、履歴が 13 局面未満のときは呼ばない（計算量の削減。判定結果は変わらない）。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#488）。
+1. 予算の既定値（ノード数・時間・rollout 上限手数）が Issue に無い。Issue は「初期値は暫定 preset」とする。決定: 暫定 preset として定数で持ち、設定と一緒に記録する（#488）。
+1. 1 試行の rollout の打ち切り手数が Issue に無い。決定: 暫定 preset とし、打ち切りは引分（報酬 0.5）とする（#488）。
+1. 千日手の判定を rollout 内で行うかが Issue に無い。決定: 履歴つき探索（`search(const SearchRequest&)`、`history_aware() == true`）を実装し、rollout は実対局の履歴に rollout 中の局面を足して、`adjudicate_repetition` を各手の前に呼ぶ。引分は報酬 0.5、連続王手の千日手は反則側の負け（根視点で 0 または 1）。同一局面 4 回が前提のため、履歴が 13 局面未満のときは呼ばない（計算量の削減。判定結果は変わらない）。履歴なしの `search(position, limits)` は局面だけを履歴とみなす（#488）。
    - `depth_limit` の扱い（確定）: 使わない。rollout の打ち切りは `max_rollout_plies`、探索の打ち切りは `node_limit` と `time_limit` だけで決まり、`depth_limit` を変えても結果は同じである（単体試験で確認）。退けた案: `depth_limit` を rollout の最大手数へ流用（rollout の深さは探索木の深さと意味が違い、他の AI と比較できなくなるため）（#488）。
-5. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
-6. 予算・評価 scale の暫定値: node 1000（`default_node_limit`）、rollout 上限 200 手、`score_scale_cp` 1000 はすべて暫定 preset（#488）。値は `search_config_hash` に入るため、変えると個体 ID が変わる。
+1. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
+1. 予算・評価 scale の暫定値: node 1000（`default_node_limit`）、rollout 上限 200 手、`score_scale_cp` 1000 はすべて暫定 preset（#488）。値は `search_config_hash` に入るため、変えると個体 ID が変わる。
 
 ### 統計（#488）
 

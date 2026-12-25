@@ -526,6 +526,31 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_pure_beam_search_test: Beam Searchの全幅一致・符号・終局優先・幅1の近似記録・評価回数上限・中断・決定性を合成木で検証する], 依存: [kadoka_shogi_pure_beam_search] }
+  add_executable(kadoka_pure_beam_search_test tests/pure_beam_search_test.cpp)
+  target_link_libraries(kadoka_pure_beam_search_test PRIVATE kadoka_shogi_pure_beam_search)
+  add_test(NAME kadoka_pure_beam_search_test COMMAND kadoka_pure_beam_search_test)
+
+  # { 責務: [kadoka_pure_beam_core_test: Core局面でのEngine adapter・合法fallback・中断・履歴の検査・詰み・Registry登録を検証する], 依存: [kadoka_shogi_pure_beam_search] }
+  add_executable(kadoka_pure_beam_core_test tests/pure_beam_core_test.cpp)
+  target_link_libraries(kadoka_pure_beam_core_test PRIVATE kadoka_shogi_pure_beam_search)
+  add_test(NAME kadoka_pure_beam_core_test COMMAND kadoka_pure_beam_core_test)
+
+  # { 責務: [kadoka_pure_beam_match_test: Beam Search同士の固定条件の対局で、非合法出力ゼロと棋譜の再現性を検証する], 依存: [kadoka_shogi_pure_beam_search] [kadoka_shogi_runtime] }
+  add_executable(kadoka_pure_beam_match_test tests/pure_beam_match_test.cpp)
+  target_link_libraries(kadoka_pure_beam_match_test PRIVATE kadoka_shogi_pure_beam_search kadoka_shogi_runtime)
+  add_test(NAME kadoka_pure_beam_match_test COMMAND kadoka_pure_beam_match_test)
+
+  # { 責務: [pure_beam_league_test: pure_beam_search のリーグ実行で総当たり・対局数・不正手0・Registry登録を検証する], 依存: [kadoka_shogi_pure_beam_league] }
+  add_executable(pure_beam_league_test tests/pure_beam_league_test.cpp)
+  target_link_libraries(pure_beam_league_test PRIVATE kadoka_shogi_pure_beam_league)
+  add_test(NAME pure_beam_league_test COMMAND pure_beam_league_test)
+  if(MSVC)
+    target_compile_options(pure_beam_league_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_beam_league_test PRIVATE -UNDEBUG)
+  endif()
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -596,6 +621,23 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_pure_beam_search: 名前なしBeam Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_beam_search tools/pure_beam_search/src/beam_search.cpp
+                                          tools/pure_beam_search/src/pure_beam_engine.cpp)
+target_include_directories(kadoka_shogi_pure_beam_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_beam_search/include)
+target_link_libraries(kadoka_shogi_pure_beam_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_pure_beam_match: 固定seedの対局でBeam SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_beam_search] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_beam_match tools/pure_beam_search/match/main.cpp)
+target_link_libraries(kadoka_pure_beam_match PRIVATE kadoka_shogi_pure_beam_search kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_pure_beam_league: pure_beam_search の Registry 登録と ai_league 対局ハーネスを提供する（Issue #474、thompson_league と同じ形）], 依存: [kadoka_shogi_pure_beam_search] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_beam_league tools/pure_beam_search/src/beam_league.cpp)
+set_target_properties(kadoka_shogi_pure_beam_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(kadoka_shogi_pure_beam_league PUBLIC kadoka_shogi_pure_beam_search kadoka_shogi_runtime
+                                                           kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
