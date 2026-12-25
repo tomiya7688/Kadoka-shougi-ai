@@ -2,7 +2,7 @@
 
 - 目的: Issue #371 の未来人（遠い未来で回収される伏線手を評価する公式AI）の評価層のうち、遅延寄与・反事実の因果・即効性の分離・安全下限・伏線スコアを、盤面に依存しない純粋な計算として定めます。
 - 状態: v1 実装中（評価式と選択の第1単位。完了条件の残りは後続単位）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 承認: 主担当（2026-12-23、差分と検査を確認）
 - 関連: [Issue #371](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/371)、[Blame Assignment v1](../training/BLAME_ASSIGNMENT_V1.md)
 
@@ -27,10 +27,10 @@
 ## 評価式
 
 1. 遅延の係数（`delay_preference`）: 遅延 `k = event.ply - ply` について、区間 `[min_delay, max_delay]` の内側で `(k - min_delay + 1) / (max_delay - min_delay + 1)` とします。区間の外は 0 です。通常の割引とは逆に、区間内で遅いほど大きくなります。上限を超えた遅延の価値を 0 にするのは、遅ければ無限に良いとしないためです。
-2. 遅延寄与: `DelayedContribution = sum(importance * CausalCredit * DelayPreference(k))`。標本数が `min_samples` 未満の比較は採用せず、件数を `rejected_observations` に数えます。
-3. 即効性の分離: `ImmediatePenalty = lambda * max(0, immediate_effect)`、`Foreshadowness = DelayedContribution - ImmediatePenalty`。正の即効果だけに罰則を掛けます。即座に損をした手は、安全下限と罰則で別に扱います。
-4. 安全下限からの罰則: `UnsoundnessPenalty = weight * max(0, BestEval - StrongEval(a))`。
-5. 伏線スコア: `ForeshadowScore = Foreshadowness - UnsoundnessPenalty`。
+1. 遅延寄与: `DelayedContribution = sum(importance * CausalCredit * DelayPreference(k))`。標本数が `min_samples` 未満の比較は採用せず、件数を `rejected_observations` に数えます。
+1. 即効性の分離: `ImmediatePenalty = lambda * max(0, immediate_effect)`、`Foreshadowness = DelayedContribution - ImmediatePenalty`。正の即効果だけに罰則を掛けます。即座に損をした手は、安全下限と罰則で別に扱います。
+1. 安全下限からの罰則: `UnsoundnessPenalty = weight * max(0, BestEval - StrongEval(a))`。
+1. 伏線スコア: `ForeshadowScore = Foreshadowness - UnsoundnessPenalty`。
 
 同じ最終価値なら、今すぐ +300 になる手より、今は +20 で 25 手後に重要性が出る手が高くなります。
 
@@ -69,12 +69,13 @@
 - `delay_preference(delay, config)`: 遅延の係数を返します。
 - `score_move(trace, strength_gap, config, unsoundness_weight)`: 1手の `ForeshadowBreakdown` を返します。内訳には、最早・最大の寄与の手数、遅延寄与、即効性の罰則、伏線スコア、反事実の最大因果、採用しなかった比較の件数を含みます。
 - `select_foreshadow_move(candidates, preset, config)`: 安全下限の内側で伏線スコアが最大の手を返します。
+- `build_foreshadow_graph(traces, config)`: 正の遅延寄与を持つ着手と将来事象の二部グラフ（`ForeshadowGraph`）を返します。事象は `(ply, kind)` で一つの節点にまとめ、同じ事象の重要度が食い違う入力は拒否します。
 
 不正な入力（事象が着手以前、重要度が 0 から 1 の外、非有限の値、空の着手識別子、空の候補、設定の値域外）は `std::invalid_argument` にします。
 
 ## テスト
 
-`kadoka_foreshadow_test` は次を確認します。遅延の係数が区間の内側で増え、区間の外で 0 になること。遅延寄与が重要度・因果・係数の積になること。即効性の罰則が遅延寄与と分かれて残ること。標本数不足の比較が除かれること。`sound` で下限外の高スコア手が除かれること。`pure` では下限がないこと。`near_equal` の幅。同点の選び方。不正な入力の拒否。
+`kadoka_foreshadow_test` は次を確認します。遅延の係数が区間の内側で増え、区間の外で 0 になること。遅延寄与が重要度・因果・係数の積になること。即効性の罰則が遅延寄与と分かれて残ること。標本数不足の比較が除かれること。`sound` で下限外の高スコア手が除かれること。`pure` では下限がないこと。`near_equal` の幅。同点の選び方。不正な入力の拒否。二部グラフが正の寄与だけを辺にし、同じ事象を一つの節点にまとめること、標本数不足と因果 0 の比較を辺にしないこと、重要度の食い違いを拒否すること。
 
 ## 完了条件の達成状況
 
@@ -83,10 +84,24 @@
 - [x] counterfactual credit（`CounterfactualObservation` の因果差と標本数の検査）
 - [x] immediate-obviousness separation（即効性の罰則を遅延寄与と分けて保持）
 - [x] ForeshadowScore と soundness floor（3 つのプリセット）
-- [ ] ForeshadowGraph と offline reanalysis pipeline（未実装。後続単位。理由: 盤面の再解析と事象の検出器が未接続）
+- [x] ForeshadowGraph（着手と事象の二部グラフ。正の遅延寄与だけを辺にする。着手同士の連鎖は未実装。理由: 入力に着手間の因果がない）
+- [ ] offline reanalysis pipeline（未実装。後続単位。依存: 盤面の再解析と事象の検出器）
 - [ ] Foreshadow Predictor と selective Foreshadow Search（未実装。後続単位。理由: 学習データの生成が前提）
 - [ ] robust opponent-response evaluation（未実装。後続単位。理由: 複数の相手応手の再評価が前提）
 - [ ] Pure/Reference の登録、#323 の可視化、benchmark（未実装。後続単位）
+
+## 仕様不足（#371）
+
+次は、他の Issue の未実装部分に依存するため、本単位では実装しません。推測の値は置きません。
+
+- 着手同士の連鎖（a_1 -> a_7 -> event）: 依存: 再解析パイプラインの着手間の因果情報
+- offline reanalysis pipeline: 依存: Core（#217）の盤面・合法手と、事象の検出器
+- Foreshadow Predictor: 依存: 再解析で作る学習データ
+- selective Foreshadow Search: 依存: Core（#217）の合法手と強い探索（#305）
+- robust opponent-response evaluation: 依存: 複数の相手応手の再評価
+- Pure/Reference の登録: 依存: AI レジストリ（#317）
+- #323 の可視化: 依存: 棋譜表示 GUI（#323）
+- benchmark: 依存: 上記の評価経路の完成
 
 ## 未対応
 

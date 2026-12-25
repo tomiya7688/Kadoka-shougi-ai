@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <map>
 #include <stdexcept>
+#include <utility>
 
 namespace kadoka::foreshadow {
 
@@ -250,6 +253,70 @@ ForeshadowSelection select_foreshadow_move(std::span<const CandidateEvaluation> 
     }
     selection.found = has_chosen;
     return selection;
+}
+
+/*
+{
+  "責務": { "build_foreshadow_graph": "着手の記録の列から、正の遅延寄与を持つ着手と事象の二部グラフを作る" },
+  "処理": [
+    "1: 設定を検査し、各着手の記録の値域を検査して move_ids に追加する",
+    "2: 標本数が min_samples 未満の比較を除き、寄与 = 重要度 * 因果 * 遅延の係数 を求める",
+    "3: 寄与が正の比較について、同じ (ply, kind) の事象を events に一度だけ登録し、着手から事象への辺を追加する",
+    "4: 同じ (ply, kind) の事象で重要度が食い違う時は例外にする"
+  ],
+  "引数": {
+    "traces": "着手の記録の列",
+    "config": "伏線評価の設定"
+  },
+  "戻り値": { "graph": "二部グラフ。寄与が正の比較がなければ辺は空" },
+  "副作用": "なし",
+  "エラー": "値域外や非有限の入力、設定の不正、同じ事象の重要度の食い違いがある時は std::invalid_argument",
+  "補足": [
+    "同じ入力には常に同じグラフを返す（乱数を使わない）",
+    "辺の寄与は select_foreshadow_move の内訳の遅延寄与と同じ式で求める"
+  ]
+}
+*/
+ForeshadowGraph build_foreshadow_graph(std::span<const MoveCreditTrace> traces, const ForeshadowConfig& config) {
+    validate_config(config);
+
+    ForeshadowGraph graph;
+    // (ply, kind) から events 上の添字への対応。同じ事象を一度だけ登録するために使う。
+    std::map<std::pair<std::size_t, std::uint8_t>, std::size_t> event_index;
+    for (const MoveCreditTrace& trace : traces) {
+        validate_trace(trace);
+        const std::size_t move_index = graph.move_ids.size();
+        graph.move_ids.push_back(trace.move_id);
+
+        for (const CounterfactualObservation& observation : trace.observations) {
+            if (observation.samples < config.min_samples) {
+                continue;
+            }
+            const double credit = observation.actual_value - observation.counterfactual_value;
+            const std::size_t delay = observation.event.ply - trace.ply;
+            const double contribution = observation.event.importance * credit * delay_preference(delay, config);
+            if (contribution <= 0.0) {
+                continue;
+            }
+
+            // 同じ事象は一つの節点にまとめる。重要度が食い違う場合は入力の矛盾として拒否する。
+            const auto key = std::make_pair(observation.event.ply, static_cast<std::uint8_t>(observation.event.kind));
+            std::size_t event_position = 0;
+            const auto found = event_index.find(key);
+            if (found == event_index.end()) {
+                event_position = graph.events.size();
+                graph.events.push_back(observation.event);
+                event_index.emplace(key, event_position);
+            } else {
+                event_position = found->second;
+                if (graph.events[event_position].importance != observation.event.importance) {
+                    throw std::invalid_argument("the same future event must have the same importance");
+                }
+            }
+            graph.edges.push_back(ForeshadowGraphEdge{move_index, event_position, contribution});
+        }
+    }
+    return graph;
 }
 
 } // namespace kadoka::foreshadow

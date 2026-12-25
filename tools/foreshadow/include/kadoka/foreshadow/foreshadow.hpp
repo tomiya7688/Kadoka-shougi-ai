@@ -265,4 +265,63 @@ ForeshadowBreakdown score_move(const MoveCreditTrace& trace, double strength_gap
 ForeshadowSelection select_foreshadow_move(std::span<const CandidateEvaluation> candidates, ForeshadowPreset preset,
                                            const ForeshadowConfig& config);
 
+/*
+{
+  "責務": { "ForeshadowGraphEdge": "着手から将来の事象へ向かう、正の遅延寄与を持つ辺を保持する" },
+  "フィールド": {
+    "move_index": "ForeshadowGraph::move_ids 上の着手の添字",
+    "event_index": "ForeshadowGraph::events 上の事象の添字",
+    "contribution": "辺の寄与（重要度 * 因果 * 遅延の係数）。正の値だけを辺にする"
+  }
+}
+*/
+struct ForeshadowGraphEdge {
+    std::size_t move_index = 0;
+    std::size_t event_index = 0;
+    double contribution = 0.0;
+};
+
+/*
+{
+  "責務": { "ForeshadowGraph": "着手と将来の事象を二部グラフとして保持し、遅延寄与の辺で結ぶ（対局後の説明に使う）" },
+  "フィールド": {
+    "move_ids": "着手の識別子の一覧（入力の順。同じ識別子が複数あっても位置で区別する）",
+    "events": "重複を除いた将来事象の一覧。(ply, kind) の組で同一視する",
+    "edges": "正の遅延寄与を持つ着手から事象への辺の一覧（入力の順）"
+  },
+  "補足": [
+    "着手同士の連鎖（a_1 -> a_7 -> ...）は、入力に着手間の因果がないため含めない。再解析パイプラインの後続単位で追加する"
+  ]
+}
+*/
+struct ForeshadowGraph {
+    std::vector<std::string> move_ids;
+    std::vector<FutureEvent> events;
+    std::vector<ForeshadowGraphEdge> edges;
+};
+
+/*
+{
+  "責務": { "build_foreshadow_graph": "着手の記録の列から、正の遅延寄与を持つ着手と事象の二部グラフを作る" },
+  "処理": [
+    "1: 設定を検査し、各着手の記録の値域を検査して move_ids に追加する",
+    "2: 標本数が min_samples 未満の比較を除き、寄与 = 重要度 * 因果 * 遅延の係数 を求める",
+    "3: 寄与が正の比較について、同じ (ply, kind) の事象を events に一度だけ登録し、着手から事象への辺を追加する",
+    "4: 同じ (ply, kind) の事象で重要度が食い違う時は例外にする"
+  ],
+  "引数": {
+    "traces": "着手の記録の列",
+    "config": "伏線評価の設定"
+  },
+  "戻り値": { "graph": "二部グラフ。寄与が正の比較がなければ辺は空" },
+  "副作用": "なし",
+  "エラー": "値域外や非有限の入力、設定の不正、同じ事象の重要度の食い違いがある時は std::invalid_argument",
+  "補足": [
+    "同じ入力には常に同じグラフを返す（乱数を使わない）",
+    "辺の寄与は select_foreshadow_move の内訳の遅延寄与と同じ式で求める"
+  ]
+}
+*/
+ForeshadowGraph build_foreshadow_graph(std::span<const MoveCreditTrace> traces, const ForeshadowConfig& config);
+
 } // namespace kadoka::foreshadow

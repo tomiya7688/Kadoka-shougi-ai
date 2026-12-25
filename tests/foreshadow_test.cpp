@@ -9,6 +9,7 @@
 
 namespace {
 
+using kadoka::foreshadow::build_foreshadow_graph;
 using kadoka::foreshadow::CandidateEvaluation;
 using kadoka::foreshadow::CounterfactualObservation;
 using kadoka::foreshadow::delay_preference;
@@ -228,6 +229,52 @@ void test_empty_candidates() {
     expect(rejected, "empty candidates must be rejected");
 }
 
+/*
+{
+  "責務": { "test_foreshadow_graph": "二部グラフが正の遅延寄与だけを辺にし、同じ事象を一度だけ節点にすることを確認する" },
+  "処理": [
+    "1: 寄与が正の二つの着手が、同じ事象の一つの節点へ辺で結ばれることを見る",
+    "2: 因果が0の比較と標本数不足の比較が辺にならないことを見る",
+    "3: 同じ事象で重要度が食い違う入力が拒否されることを見る",
+    "4: 空の入力が空のグラフになることを見る"
+  ]
+}
+*/
+void test_foreshadow_graph() {
+    // 着手 A(ply 10) と C(ply 14) は事象 ply 20 へ寄与し、B(ply 12) は因果 0 と標本不足で辺にならない。
+    std::vector<MoveCreditTrace> traces;
+    traces.push_back(make_trace("A", 10, 0.0, 20, 1.0, 3.0, 1.0, 2));
+    traces.push_back(make_trace("B", 12, 0.0, 20, 1.0, 1.0, 1.0, 2));
+    traces.push_back(make_trace("B2", 12, 0.0, 20, 1.0, 5.0, 0.0, 1));
+    traces.push_back(make_trace("C", 14, 0.0, 20, 1.0, 2.0, 0.0, 3));
+
+    const auto graph = build_foreshadow_graph(traces, ForeshadowConfig{});
+    expect(graph.move_ids.size() == 4, "every trace must become a move node");
+    expect(graph.events.size() == 1, "the same future event must be one node");
+    expect(graph.edges.size() == 2, "only positive delayed contributions with enough samples become edges");
+    expect(graph.edges[0].move_index == 0 && graph.edges[1].move_index == 3, "edges must keep the input order");
+    expect(graph.edges[0].event_index == 0 && graph.edges[1].event_index == 0, "both edges must reach the event node");
+    expect(near(graph.edges[0].contribution, 1.0 * 2.0 * delay_preference(10, ForeshadowConfig{})),
+           "edge contribution must match importance * credit * delay_preference");
+    expect(near(graph.edges[1].contribution, 1.0 * 2.0 * delay_preference(6, ForeshadowConfig{})),
+           "edge contribution must use the delay of its own move");
+
+    bool rejected = false;
+    std::vector<MoveCreditTrace> conflict;
+    conflict.push_back(make_trace("X", 10, 0.0, 20, 1.0, 2.0, 0.0, 2));
+    conflict.push_back(make_trace("Y", 11, 0.0, 20, 0.5, 2.0, 0.0, 2));
+    try {
+        (void)build_foreshadow_graph(conflict, ForeshadowConfig{});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "the same event with different importance must be rejected");
+
+    const auto empty = build_foreshadow_graph(std::vector<MoveCreditTrace>{}, ForeshadowConfig{});
+    expect(empty.move_ids.empty() && empty.events.empty() && empty.edges.empty(),
+           "empty input must give an empty graph");
+}
+
 } // namespace
 
 /*
@@ -243,6 +290,7 @@ int main() {
     test_soundness_floor_and_presets();
     test_negative_counterfactual_gap();
     test_empty_candidates();
+    test_foreshadow_graph();
     std::cout << "kadoka_foreshadow_test: ok\n";
     return 0;
 }
