@@ -79,6 +79,7 @@
 | [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
 | [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
 | [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約               |
+| [つめるやつ 独立プレイヤー統合 v1](ai/tsumeru_yatsu/INDEPENDENT_PLAYER_V1.md) | 詰み・寄せ専用評価を独立プレイヤーとして通常対局へ統合する設計と採否（#196。実装は #191〜#195 に依存） |
 
 ## AI リーグと評価
 
@@ -107,6 +108,7 @@
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
 | [シーソー v1](ai/SEESAW_V1.md)                                                | 盤面の左右対称性を追求する公式AI（Issue #369）                        |
 | [鳴（Promotion 特化 AI）v1](ai/MEI_PROMOTION_V1.md)                            | 成りと敵陣侵入の評価、成り/不成の決定、固定条件の着手決定                        |
+| [つめるやつ 独立AIパッケージ統合 v1](ai/tsumeru_yatsu/INTEGRATION_V1.md)                | 詰み・寄せ専用の攻撃AIの統合方針と、純粋部分（打切り・合法fallback・独立性検査・登録情報）   |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
