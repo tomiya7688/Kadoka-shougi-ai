@@ -99,6 +99,18 @@ v2 では、Sequential Halving の数値（初期候補数・completed Q の c_v
 - 実対局（`tools/ai_league` の対局日程と評価）から、1 世代の結果を gate へ渡す配線。v2 では結果を渡す口（GamePlayer）までを実装する。
 - 同一時間の強さ比較と、N = 200 の値の実測による見直し（#312）。
 
+## 仕様不足（#312）
+
+未完了の完了条件のうち、今の実装だけでは決められず、推測の値を置かないものを残します。各項目には、待っている依存先を書きます。
+
+- 公式AI manifest / Registry 登録: 依存: Registry 登録の形式（既存の Registry の I/F の確定）。
+- tactical safety / rescue: 依存: 安全策の選択規則と、policy 非依存の候補枠・uncertainty の閾値（仕様が未定。値は未決）。
+- vanilla PUCT baseline 比較、10〜256 simulation の benchmark、wall-clock strength curve、same-time League A/B、GTX1080 Standard benchmark: 依存: 対局測定の配線（`tools/ai_league` への接続）と、NN の接続。
+- adaptive batching、adaptive budget allocation: 依存: NN 推論（バッチ化）の接続。
+- low-budget search-aware training の素性抽出と NN への接続: 依存: NN の policy/value の接続。
+- 賢者メリースライム Expert I/F: 依存: #16 の Expert I/F の仕様。
+- 同一時間の強さ比較と、N = 200 の実測による見直し: 依存: 実対局の配線（上の対局測定）。
+
 ## 承認
 
 - 承認: 主担当 / 承認日: 2026-12-22
