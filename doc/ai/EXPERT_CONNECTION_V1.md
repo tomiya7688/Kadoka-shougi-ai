@@ -2,7 +2,7 @@
 
 - 目的: 賢者メリースライム（#443）が専門AIのユキムラ（#305）を Expert として呼ぶ時の、予算の割当と、根の証拠の統合の規則を定めます。
 - 状態: 一部実装（純粋部分と SearchLimits への変換のみ。取消しと対局への接続は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 
 > 要約: 残り時間とノードを expert へ均等に割り当て、最終確定の分を予約します（`plan_budget`）。割当は `SearchLimits` の時間とノード上限へ変換できます（`to_search_limits`）。各 expert の根の証拠（厳密・推定・境界、完了深さ、停止理由、fallback）を、尺度が同じ時だけ統合します（`fuse_root_evidence`）。異尺度、矛盾する厳密な証拠、全 expert 失敗は、統合せずに理由を返します。この純粋部分は `tools/expert_connection` に実装済みです。ユキムラの Expert 実体と、メリースライムの ExpertRunner への接続は依存先の実装待ちで、未実装です。
 
@@ -10,7 +10,7 @@
 
 ## 背景と現状
 
-Issue #518 は「ユキムラ側の Expert 境界（`YukiExpert`・`ExpertManifest`・`RootEvidence`）は実装済み」と書いていますが、2026-12-23 時点の origin/main では、これらの名前のコードは見つかりませんでした（`rg` で 0 件）。ユキムラの状態は [欠落リスト](../development/gap_lists/yuki.md) と [#305 の棚卸し](../ai_catalog/ISSUES_356-302.md) が正本で、「賢者メリースライムExpertとして利用可能」は未実装です。そのため、この文書は依存先が無くても作れる部分（予算の割当と、根の証拠の統合の純粋関数）だけを実装対象にしました。
+Issue #518 は「ユキムラ側の Expert 境界（`YukiExpert`・`ExpertManifest`・`RootEvidence`）は実装済み」と書いていますが、2026-12-23 時点の origin/main では、これらの名前のコードは見つかりませんでした（`rg` で 0 件）。2026-12-25 の再確認（#518 の続き作業、origin/main db50c94）でも、`YukiExpert`・`ExpertManifest`・`ExpertRunner`・`EvidenceFusion`・`PositionDiagnosis`・`BudgetPlanner` の実体は見つからず、`engine/include/kadoka/engine.hpp` の `SearchLimits` には取消しの項目が無いことを確認しました。そのため、依存先で不可能な項目は実装せず、下の「未実施」に理由を残します。ユキムラの状態は [欠落リスト](../development/gap_lists/yuki.md) と [#305 の棚卸し](../ai_catalog/ISSUES_356-302.md) が正本で、「賢者メリースライムExpertとして利用可能」は未実装です。そのため、この文書は依存先が無くても作れる部分（予算の割当と、根の証拠の統合の純粋関数）だけを実装対象にしました。
 
 上位の方針（ExpertRunner の位置づけ、証拠の種類、予算の扱い）は [賢者メリースライムの構成](../specifications/SAGE_COMPOSITION_V1.md) と [#443](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/443) の実装詳細 v3 に従います。この文書では、同じ内容を繰り返さず、接続の規則だけを書きます。
 
