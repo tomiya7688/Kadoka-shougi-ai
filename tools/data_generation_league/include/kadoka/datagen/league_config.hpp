@@ -143,6 +143,16 @@ struct LeagueParticipantConfig {
                                             bool calibrated, std::uint64_t seed);
 
 /* {
+  "責務": "selection_probabilities: select_move_index が各候補を選ぶ確率を、最終候補集合の上で返す",
+  "引数": "scores: 候補の正規化score（合法性の確定後の候補だけを渡す） / params: 段階と帯・温度 / calibrated: scoreが歩1相当に校正済みか",
+  "戻り値": "scores と同じ長さの確率列。総和は1。R0 は argmax（同点は最小添字）の1点に1を与える",
+  "処理": "select_move_index と同じ帯・softmax・一様の規則で重みを作り、総和で割る。帯の外の候補は0",
+  "補足": "選択確率は保存用の記録に使う（#500）。入力の検査は select_move_index と同じ条件で std::invalid_argument"
+} */
+[[nodiscard]] std::vector<double> selection_probabilities(const std::vector<double>& scores,
+                                                          const SelectorParams& params, bool calibrated);
+
+/* {
   "責務": "to_participant: 参加者設定を ParticipantRegistry に登録できる個体へ変換する",
   "引数": "config: 参加者設定",
   "戻り値": "kind=experimental、layer=raw、設定hash付きの個体（IDは計算済み）",

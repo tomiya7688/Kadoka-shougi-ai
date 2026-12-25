@@ -191,9 +191,10 @@ add_dependencies(kadoka_shogi_best_manifest kadoka_rule_check)
 target_link_libraries(kadoka_shogi_best_manifest PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_best_manifest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include)
 
-# { 責務: [kadoka_shogi_data_generation_league: データ生成リーグの60参加者設定・重み・候補選択（R0〜R3）、Registry登録、先後入替込みの生成ジョブ計画と完了台帳を提供する（Issue #500）], 依存: [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+# { 責務: [kadoka_shogi_data_generation_league: データ生成リーグの60参加者設定・重み・候補選択（R0〜R3）・選択確率、Registry登録、先後入替込みの生成ジョブ計画と完了台帳、生成局の記録検査と安全状態による候補の絞り込みを提供する（Issue #500）], 依存: [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
 add_library(kadoka_shogi_data_generation_league tools/data_generation_league/src/league_config.cpp
-                                              tools/data_generation_league/src/game_job_plan.cpp)
+                                              tools/data_generation_league/src/game_job_plan.cpp
+                                              tools/data_generation_league/src/game_record.cpp)
 target_include_directories(kadoka_shogi_data_generation_league
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/data_generation_league/include)
 target_link_libraries(kadoka_shogi_data_generation_league PUBLIC kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
@@ -738,6 +739,10 @@ if(BUILD_TESTING)
   add_executable(data_generation_job_plan_test tests/data_generation_job_plan_test.cpp)
   target_link_libraries(data_generation_job_plan_test PRIVATE kadoka_shogi_data_generation_league)
   add_test(NAME data_generation_job_plan_test COMMAND data_generation_job_plan_test)
+  # { 責務: [data_generation_record_test: 生成局の記録項目（出自・親・停止理由・品質の対）と安全状態による候補の絞り込み、選択確率を検証する（Issue #500）], 依存: [kadoka_shogi_data_generation_league] }
+  add_executable(data_generation_record_test tests/data_generation_record_test.cpp)
+  target_link_libraries(data_generation_record_test PRIVATE kadoka_shogi_data_generation_league)
+  add_test(NAME data_generation_record_test COMMAND data_generation_record_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
