@@ -26,7 +26,7 @@ namespace kadoka::expert_connection {
 /* {
   "責務": "時間予算の最終確定分の予約で使う下限（ミリ秒）",
   "値": 300, "状態": "仮の値（#518）",
-  "根拠": "tests/usi_match の timeout_margin_ms=300 と同じ桁（#518）"
+  "根拠": "本文に根拠は無い。tests/usi_match の timeout_margin_ms（既定 500、テストの設定 300）と同じ桁を目安にした（#518）"
 } */
 inline constexpr std::int64_t kFinalReserveMinMs = 300;
 
