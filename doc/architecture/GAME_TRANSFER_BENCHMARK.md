@@ -110,6 +110,14 @@
 - #77 の Review 記録テンプレートと記録先は未作成です。本モジュールは下書きの型だけを持ちます。
 - 実際の学習・大規模な実験の実行は、この文書の範囲外です。
 
+## 仕様不足（#214）
+
+次の項目は依存先が未実装のため、本モジュールでは実装していません。推測で値や形式を入れず、依存先の決定を待ちます。
+
+- #77 の Review 記録テンプレートと記録先（保存場所・項目の正式な形式）が未決定です。依存先: #77（open）。`make_review_draft` の `pending_fields` は、この決定後に項目名を合わせます。
+- #209（AI Technique Manifest v1）との接続が未決定です。本モジュールの `ExperimentManifest` の項目と #209 の項目の対応づけが未定義です。依存先: #209。
+- 手法カタログ #205 の子 Issue #208（Strategy / Trainer / Game Adapter 契約）が未実装のため、`TransferAdapter` の口は本文書の暫定形です。依存先: #208。
+
 ## テスト
 
 `tests/transfer_benchmark_test.cpp`（ターゲット `kadoka_transfer_benchmark_test`）が次を検証します。
