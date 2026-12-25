@@ -47,6 +47,7 @@ add_library(
   kadoka_shogi_core
   engine/src/attack.cpp
   engine/src/impasse.cpp
+  engine/src/learned_world_model_bridge.cpp
   engine/src/legal.cpp
   engine/src/movegen.cpp
   engine/src/position.cpp
@@ -57,6 +58,12 @@ add_library(
 add_dependencies(kadoka_shogi_core kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include)
+
+if(BUILD_TESTING)
+  add_executable(learned_world_model_bridge_test tests/learned_world_model_bridge_test.cpp)
+  target_link_libraries(learned_world_model_bridge_test PRIVATE kadoka_shogi_core)
+  add_test(NAME learned_world_model_bridge_test COMMAND learned_world_model_bridge_test)
+endif()
 
 add_library(
   kadoka_shogi_runtime
