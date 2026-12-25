@@ -92,6 +92,17 @@ flowchart LR
   - [ ] Tetris の rule または piece distribution variant への適用（未実装。依存: #208 Game Adapter、Tetris の Adapter）。
   - [ ] 将棋・チェス・オセロの unknown opponent への評価（未実装。依存: 対局の評価基盤と Game Adapter）。
 
+## 仕様不足（#272）
+
+- 未決の項目（推測で決めず、依存先の設計で決める）:
+  - 最低改善量 `min_gain` の既定値: 未見の相手・規則 variant で「改善」と認める量が決まっていません。既定値は置かず、呼び出し元が指定します（依存: 評価基盤の設計、#272）。
+  - 評価用 episode の作り方: 対局から support と query を分ける手順が未定です（依存: #208 Game Adapter、#272）。
+  - メタ初期値の `meta_rate` と `outer_steps` の既定値: 学習の規模を決める情報がないため未定です（依存: #211 共通 Trainer、#272）。
+  - メタ初期値の保存・読込: 形式と保存先が未定です（依存: #211 共通 Trainer、#209 manifest、#272）。
+  - 引き分けの扱い: 結果を 0.5 とする案は採用しましたが、Mahjong の順位点や Tetris の得点を結果にする場合の変換規則が未定です（依存: #208、Mahjong・Tetris の Adapter、#272）。
+  - 文脈エンコーダ・recurrent adaptation・hypernetwork: 系列入力の形式が未定です（依存: #208、#273、#272）。
+- 対応: 上記が決まるまで、対応する完了条件は未チェックのままにします。
+
 ## 関連資料
 
 - 実装: [`tools/fast_adaptation/include/kadoka/adaptation/fast_adaptation.hpp`](../../tools/fast_adaptation/include/kadoka/adaptation/fast_adaptation.hpp)、[`tools/fast_adaptation/src/fast_adaptation.cpp`](../../tools/fast_adaptation/src/fast_adaptation.cpp)
