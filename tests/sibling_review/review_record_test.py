@@ -76,6 +76,22 @@ class ReviewRecordDocTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertIn(f"`{field}`", text)
 
+    # {
+    #   "責務": {"test_template_has_every_field_and_is_rejected_until_filled": "雛形が必須項目をすべて持ち、未記入のため検査で不備になることを確認する"},
+    #   "処理": ["雛形の JSON を読む", "項目の集合が必須項目と一致するか見る", "license の項目が一致するか見る", "未記入の検査で不備が出るか見る"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {"AssertionError": "雛形の項目が一致しないとき、または合格してしまうとき"}
+    # }
+    def test_template_has_every_field_and_is_rejected_until_filled(self):
+        template_path = REPO_ROOT / "tools" / "sibling_review" / "review_record_template.json"
+        template = json.loads(template_path.read_text(encoding="utf-8"))
+        self.assertEqual(set(template), set(review_record_check.REQUIRED_FIELDS))
+        self.assertEqual(set(template["license"]), set(review_record_check.LICENSE_FIELDS))
+        errors = review_record_check.validate_record(template)
+        self.assertTrue(errors)
+        self.assertTrue(any("未記入" in message for message in errors), errors)
+
 
 class ReviewRecordValidateTest(unittest.TestCase):
     """validate_record の必須項目・値・採否とライセンスの整合を確認する。"""

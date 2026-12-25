@@ -78,6 +78,8 @@
 4. `target_game`、`decision`、`license.status` が許可された値であること。
 5. `decision` が `採用` のとき、`license.status` が `確認済み` であること。
 
+雛形は `tools/sibling_review/review_record_template.json` です。コピーして `[記入]` を埋めます。雛形のままでは検査で不備になります。
+
 使い方: `python3 tools/sibling_review/review_record_check.py <記録.json> [<記録.json> ...]`
 
 終了コード: 0 は全ファイルが合格、1 は不備のあるファイルがある、2 は読み込めないファイルがあることを示します。

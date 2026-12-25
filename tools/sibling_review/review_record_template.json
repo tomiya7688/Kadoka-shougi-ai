@@ -1,0 +1,18 @@
+{
+  "record_id": "[記入]",
+  "method_name": "[記入]",
+  "source": "[記入]",
+  "target_game": "[記入]",
+  "target_issue": "[記入]",
+  "applicability": "[記入]",
+  "expected_benefit": "[記入]",
+  "cost": "[記入]",
+  "game_specific_constraints": "[記入]",
+  "license": {
+    "scope": "[記入]",
+    "basis": "[記入]",
+    "status": "[記入]"
+  },
+  "decision": "[記入]",
+  "adopt_reject_reason": "[記入]"
+}
