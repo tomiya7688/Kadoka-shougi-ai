@@ -2,7 +2,7 @@
 
 - 目的: AI Package の権限要求（manifest）から隔離ポリシーを作り、OS別のサンドボックス実装を同じ境界で差し替えられるようにします。
 - 状態: 一部実装（共通インターフェースと null backend を実装済み。OS固有の backend は未実装）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 
 > **この文書は日本語正本（canonical document）です。** サンドボックス backend の仕様については、この日本語版を正として扱います。
 
@@ -132,6 +132,16 @@ Linux の seccomp、Windows の job object などは、次の条件を満たす�
 - `provides_isolation` は、OS レベルの隔離を実際に行う場合だけ真にする
 - 許可一覧（ホスト名、読み取りパス、プログラム名、環境変数名）の強制を、実装できた範囲で報告する
 - 起動の処理は `prepare` の後に行い、`refused` の場合は起動しない
+
+### OS 固有 backend が未実装の理由と依存先
+
+Issue #79 の完了条件のうち、共通インターフェース・null backend・能力の検査（テスト）はこの版で実装済みです。OS 固有の backend は、次の依存が揃うまで実装できないため、この版では含めません。
+
+- Linux の seccomp / namespace / cgroup の backend: 実機の Linux 環境で実際に隔離が効くことを確かめる必要があり、CI 上の検証環境が未整備のため。依存先は、Linux 実行環境の用意と、runner（#63）による起動経路の確定です。
+- Windows の job object の backend: Windows 実機での検証が必要なため。依存先は、Windows 実行環境の用意と、runner（#63）による起動経路の確定です。
+- 許可一覧（`allowlist_contents`）の強制: 実 backend が個別に実装する項目のため、共通の判定では強制を主張しません（能力報告に含めない）。依存先は各 OS backend の実装です。
+
+これらが揃うまで、`NullSandboxBackend` は既定で拒否し、隔離を主張しません（`provides_isolation=false`）。
 
 ## 検証
 

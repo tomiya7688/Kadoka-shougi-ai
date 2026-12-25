@@ -537,6 +537,17 @@ int main() {
         CHECK(!result.message.empty());
     }
 
+    // 34. 既定の許可は未隔離を認めず、能力報告は同じ内容同士で等しいと判定される
+    {
+        const FixedCapabilityBackend fixed({SandboxFeature::network});
+        CHECK(!fixed.allows_unenforced_policy());
+        const NullSandboxBackend null_backend{};
+        CHECK(!null_backend.allows_unenforced_policy());
+        CHECK(NullSandboxBackend{NullSandboxBackendOptions{true}}.allows_unenforced_policy());
+        CHECK(null_backend.capabilities() == NullSandboxBackend{}.capabilities());
+        CHECK(!(fixed.capabilities() == null_backend.capabilities()));
+    }
+
     std::printf("assertions: %d, failures: %d\n", g_assertions, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
