@@ -520,6 +520,44 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_fuzzy_logic: membership・min/max演算・Mamdani/Sugeno推論と特徴仕様（FeatureSpec）の正規化・先後視点変換・規則構造の検査を局面非依存の純粋関数として提供する（長老ピヨル #440 の核）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_fuzzy_logic
+            tools/fuzzy_logic/src/fuzzy_logic.cpp
+            tools/fuzzy_logic/src/feature_spec.cpp
+            tools/fuzzy_logic/src/firing_log.cpp
+            tools/fuzzy_logic/src/rule_audit.cpp
+            tools/fuzzy_logic/src/rule_structure.cpp)
+
+target_include_directories(kadoka_shogi_fuzzy_logic
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzzy_logic/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_fuzzy_logic_test: 三角・台形の境界、欠損と0の区別、Mamdani重心・分母0 fallback、Sugeno、規則検証を検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_logic_test tests/fuzzy_logic_test.cpp)
+  target_link_libraries(kadoka_fuzzy_logic_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_logic_test COMMAND kadoka_fuzzy_logic_test)
+
+  # { 責務: [kadoka_fuzzy_feature_spec_test: 特徴仕様の検証、正規化の端点と切り詰め、欠損と0の区別、先後反転を検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_feature_spec_test tests/fuzzy_feature_spec_test.cpp)
+  target_link_libraries(kadoka_fuzzy_feature_spec_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_feature_spec_test COMMAND kadoka_fuzzy_feature_spec_test)
+
+  # { 責務: [kadoka_fuzzy_firing_log_test: fallback名、発火規則の抽出、発火ログの決定的な整形と欠損・非発火の区別、ID のエスケープを検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_firing_log_test tests/fuzzy_firing_log_test.cpp)
+  target_link_libraries(kadoka_fuzzy_firing_log_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_firing_log_test COMMAND kadoka_fuzzy_firing_log_test)
+
+  # { 責務: [kadoka_fuzzy_rule_audit_test: 空の監査、未被覆・fallback の件数と割合、規則ごとの件数、低支持の閾値を検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_rule_audit_test tests/fuzzy_rule_audit_test.cpp)
+  target_link_libraries(kadoka_fuzzy_rule_audit_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_rule_audit_test COMMAND kadoka_fuzzy_rule_audit_test)
+
+  # { 責務: [kadoka_fuzzy_rule_structure_test: 空と1件の規則集合、前件の順序・重複・重みに依らない重複、同一前件の競合候補、NaN の後件、指摘の並び順を検証する], 依存: [kadoka_shogi_fuzzy_logic] }
+  add_executable(kadoka_fuzzy_rule_structure_test tests/fuzzy_rule_structure_test.cpp)
+  target_link_libraries(kadoka_fuzzy_rule_structure_test PRIVATE kadoka_shogi_fuzzy_logic)
+  add_test(NAME kadoka_fuzzy_rule_structure_test COMMAND kadoka_fuzzy_rule_structure_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
