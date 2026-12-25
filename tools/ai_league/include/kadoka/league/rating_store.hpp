@@ -2,6 +2,7 @@
 
 #include "kadoka/best/participant_registry.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -26,10 +27,30 @@ struct RatingSnapshot {
 };
 
 // {
+//   責務: [GameOutcome: 確定済みの1対局結果を対局IDと共に表す。未決着の対局は入力にしない]
+//   フィールド: [match_id: 対局ID（ASCIIの英数字と._:-、1〜128文字）] [black: 先手ID] [white: 後手ID] [result: 確定結果]
+//   補足: [同じmatch_idの再送は結果が同一なら冪等に無視し、結果が違えば競合として拒否する]
+// }
+struct GameOutcome {
+    std::string match_id;
+    best::ParticipantId black;
+    best::ParticipantId white;
+    GameResult result = GameResult::draw;
+};
+
+// {
+//   責務: [CommitStatus: 1件のcommitが新規に適用されたか、同一結果の再送として無視されたかを表す]
+// }
+enum class CommitStatus { applied, duplicate };
+
+// {
 //   責務: [RatingHistoryEntry: 1対局の入力結果と更新後ratingを記録する]
+//   フィールド: [match_id: 対局ID] [result_hash: 対局ID・先後手・結果から計算した確定結果hash]
 // }
 struct RatingHistoryEntry {
     std::uint64_t sequence = 0;
+    std::string match_id;
+    std::string result_hash;
     best::ParticipantId black;
     best::ParticipantId white;
     GameResult result = GameResult::draw;
@@ -40,7 +61,7 @@ struct RatingHistoryEntry {
 };
 
 // {
-//   責務: [RatingStore: ParticipantRegistryの個体ratingと対局ごとの更新履歴を保持する]
+//   責務: [RatingStore: ParticipantRegistryの個体ratingと対局IDごとの更新履歴を保持する]
 // }
 class RatingStore {
   public:
@@ -70,34 +91,57 @@ class RatingStore {
     [[nodiscard]] const std::map<std::string, RatingSnapshot>& participants() const noexcept;
 
     // {
-    //   責務: [history: 対局順に追加されたrating更新履歴を参照する]
+    //   責務: [history: 対局IDのcommit順に追加されたrating更新履歴を参照する]
     //   戻り値: [追記専用のrating履歴一覧]
     // }
     [[nodiscard]] const std::vector<RatingHistoryEntry>& history() const noexcept;
 
     // {
-    //   責務: [record_result: 1局の結果を反映して両者のGlicko rating/RDを更新する]
-    //   引数: [black: 先手参加者ID] [white: 後手参加者ID] [result: 対局結果]
+    //   責務: [record_result: 1局を対局IDで冪等にcommitし、新規なら両者のGlicko rating/RDを更新する]
+    //   引数: [outcome: 対局ID・先後手・確定結果]
+    //   戻り値: [applied: 新規に反映した / duplicate: 同一結果が既にcommit済みで無視した]
+    //   例外: [std::invalid_argument: 不正な入力、または同じ対局IDで結果が異なる競合]
+    //   副作用: [applied の時だけ履歴と対局IDの索引を追加する。例外時は状態を変えない]
     // }
-    void record_result(const best::ParticipantId& black, const best::ParticipantId& white, GameResult result);
+    CommitStatus record_result(const GameOutcome& outcome);
+
+    // {
+    //   責務: [record_results: 並列に完了した結果の集合を対局ID順に決定的な順序で一括commitする]
+    //   引数: [outcomes: 到着順が不定な確定結果の一覧]
+    //   戻り値: [新規に反映された対局数（重複は除く）]
+    //   例外: [std::invalid_argument: 1件でも不正または競合があれば全体を拒否する]
+    //   処理: [1: 対局IDで安定ソートする 2: 複製を作って順に適用する 3: 全件成功時だけ差し替える]
+    // }
+    std::size_t record_results(std::vector<GameOutcome> outcomes);
 
   private:
     std::map<std::string, RatingSnapshot> participants_;
     std::vector<RatingHistoryEntry> history_;
+    // 対局ID → 確定結果hash。同一対局IDの二重適用と競合を検出するための索引
+    std::map<std::string, std::string> committed_results_;
 };
+
+// {
+//   責務: [game_result_hash: 対局ID・先後手・結果から確定結果のSHA-256 hashを計算する]
+//   引数: [outcome: hashの対象となる確定結果]
+//   戻り値: [sha256:接頭辞付きの小文字hex 64桁]
+//   例外: [std::invalid_argument: 対局IDや参加者IDが不正な場合]
+// }
+[[nodiscard]] std::string game_result_hash(const GameOutcome& outcome);
 
 // {
 //   責務: [serialize_rating_store: snapshotと再生可能な対局履歴をversion付き形式へ変換する]
 //   引数: [store: 保存するRatingStore]
-//   戻り値: [UTF-8のkadoka.rating_store.v1文書]
+//   戻り値: [UTF-8のkadoka.rating_store.v2文書]
 // }
 [[nodiscard]] std::string serialize_rating_store(const RatingStore& store);
 
 // {
 //   責務: [deserialize_rating_store: participant一覧と結果履歴からratingを再計算して復元する]
-//   引数: [serialized: 読み込むrating文書]
+//   引数: [serialized: 読み込むrating文書（v2、またはv1からの移行読み込み）]
 //   戻り値: [復元したRatingStore]
-//   例外: [std::runtime_error: 保存形式または保存内容が不正]
+//   例外: [std::runtime_error: 保存形式または保存内容が不正（重複する対局IDを含む）]
+//   補足: [v1には対局IDが無いため、連番から決まる移行用IDを付けて読み込む（#546）]
 // }
 [[nodiscard]] RatingStore deserialize_rating_store(std::string_view serialized);
 
