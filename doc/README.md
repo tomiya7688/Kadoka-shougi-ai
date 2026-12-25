@@ -2,7 +2,7 @@
 
 - 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
 - 状態: 現行
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
 
 ## このページの使い方
@@ -55,8 +55,8 @@
 | [外部エンジン総当たり v1](specifications/EXTERNAL_ENGINE_ROUND_ROBIN_V1.md)            | 取得済みの外部 USI エンジン 4 種の同条件総当たりの強さ比較           |
 | [Player JSON と対局履歴 v1](specifications/PLAYER_JSON_AND_GAME_HISTORY.md)       | プレイヤー向けJSONと対局履歴の形式                         |
 | [対局履歴 Record v1](specifications/GAME_HISTORY_RECORD.md)                      | 対局履歴の記録形式                                   |
-| [TrainingRecord schema v1](specifications/TRAINING_RECORD.md)                | 学習・評価用レコード（BoardState/GameAux の参照）          |
-| [Wire Compatibility Fixtures](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                               |
+| [TrainingRecord スキーマ v1](specifications/TRAINING_RECORD.md)                | 学習・評価用レコード（BoardState/GameAux の参照）          |
+| [Wire 互換性の固定データ](specifications/WIRE_COMPATIBILITY_FIXTURES.md) | 互換性を確認する固定データ                               |
 
 ## AI パッケージとモデル管理
 
@@ -68,12 +68,12 @@
 | [AI Package サンドボックス実行 runner](specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)                                   | 子プロセスの起動・監視・終了報告                                |
 | [AI Package 推論停止方針](specifications/AI_PACKAGE_INFERENCE_STOP_POLICY.md)                                        | 推論ループを止める条件                                     |
 | [共通JSONコア](specifications/COMMON_JSON_DOCUMENT.md)                                                             | 各モジュールが共有するJSON構文解析の規則                          |
-| [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
-| [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
-| [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                        |
+| [PlayerObservation パーサー](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
+| [盤面認識アダプタ](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
+| [モデルレジストリ v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                        |
 | [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                        |
 | [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                             |
-| [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                  |
+| [Model Hub セキュリティプロファイル](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                  |
 | [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                    |
 | [Model Hub の信頼状態ストア](specifications/MODEL_HUB_TRUST_STORE.md)                                                  | パッケージ版ごとの信頼状態と監査情報                              |
 | [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
@@ -89,11 +89,11 @@
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
-| [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
+| [確信度・不確実性スコアラー v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)               | Kadoka Best の構成の記録形式                                 |
 | [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                     | 再評価の queue、予算付き実行、再開 cursor                          |
 | [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)              | 再評価する局面の優先順位付け                                       |
-| [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)            | 複数のAI backend による再評価と RelabelRecord                  |
+| [複数エンジンによる再評価 v1](ai/MULTI_ENGINE_RELABELING_V1.md)            | 複数のAI backend による再評価と RelabelRecord                  |
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                            | 探索の経路履歴の形式                                           |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                              | 探索木の保存と再読込の形式                                        |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                                | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
@@ -117,7 +117,7 @@
 
 | 文書                                                                            | 何が分かるか                                                            |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| [Training Parser v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                                                        |
+| [学習パーサー v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                                                        |
 | [公式学習レシピ v1](training/TRAINING_RECIPE_V1.md)                                  | 公式モデルの学習に使った入力と設定の記録形式                                            |
 | [持ち時間と探索時間の要件（v1）](development/TIME_CONTROL_V1.md)                            | 1手10秒・持ち時間5分の対局で遅いAIが合法手を返す要件                                     |
 | [対局結果ストア v1](specifications/MATCH_RESULT_STORE_V1.md)                         | 対局結果を1行1局で保存し、GameRecord へ参照をつなぐ                                  |
@@ -125,31 +125,31 @@
 | [教師データの出所と過学習の防止 v1](training/TRAINING_DATA_SOURCES_V1.md)                    | リーグ対局・生成対局・外部棋譜の扱いと、外部棋譜を正解にしない規則                                 |
 | [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                                       |
 | [かたいやつ用 Badness / Risk 評価I/F v1](ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)     | 合法手ごとの badness / risk / collapse と安全手選択（least-bad）の共通I/F          |
-| [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
+| [学習チェックポイント v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
 | [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback）                 |
 | [探索戦略の交換可能な境界（UCT・PUCT）（v1）](training/TREE_SEARCH_STRATEGY_V1.md)             | 探索木の子選択を差し替える UCT・PUCT の境界と訪問・価値の更新                               |
 | [定跡の候補供給（Opening Provider）と探索候補への戻し（v1）](training/OPENING_PROVIDER_V1.md)     | 定跡を候補手の供給源とし、無い局面は探索候補へ戻す接続                                       |
 | [評価の統合（Score Fusion）の共通I/Fと加重平均（v1）](training/SCORE_FUSION_V1.md)             | ML評価と手書き評価を候補手スコアへ統合する交換可能なFusion                                 |
 | [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](training/RISK_SEARCH_STRATEGY_V1.md)           | 応手評価の平均より厳しい側を重視する交換可能な危険度戦略                                      |
-| [Training Checkpoint Manager v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
-| [Dataset Registry v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
-| [League Dataset Export v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
-| [League Learning Adoption Gate v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                                       |
-| [Danger Flags Adapter v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                                  |
+| [チェックポイント管理 v1](training/CHECKPOINT_MANAGER_V1.md)           | latest・periodic・best の参照管理                                        |
+| [データセットレジストリ v1](training/DATASET_REGISTRY_V1.md)                        | データセットの登録と参照                                                      |
+| [リーグ学習データの書き出し v1](training/LEAGUE_DATASET_EXPORT_V1.md)              | games.jsonl から学習用対局データとマニフェストを書き出す                                |
+| [リーグ学習の採用判定 v1](training/LEAGUE_LEARNING_ADOPTION_V1.md)   | 学習前後の対局結果から更新を採用するか戻すかを判定する                                       |
+| [危険フラグアダプタ v1](training/DANGER_FLAGS_ADAPTER_V1.md)                | 局ごとの解析記録から危険手の判定ファイル（採用判定の入力）を作る                                  |
 | [解析記録の作成 v1](training/ANALYSIS_RECORD_V1.md)                                  | games.jsonl から危険手判定用の解析記録を、外部コマンドの数値で作る                           |
 | [USI 評価コマンド v1](training/USI_EVAL_COMMAND_V1.md)                              | USI エンジンで局面を評価し、手番側から見た cp を1つ返す（--eval-cmd 用）                    |
-| [Learning Cycle Record v1](training/LEARNING_CYCLE_RECORD_V1.md)              | 1回の学習サイクルの記録（データセット・チェックポイント・採用判定）を作る                             |
-| [League Learning Trigger v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)          | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）                              |
-| [Learning Profile v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）                     |
-| [Training Sample v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し                               |
-| [Trainer v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込                        |
-| [Recursive Training Data Import v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                                    |
-| [Dataset Splitter v1](training/DATASET_SPLITTER_V1.md)                        | ゲーム単位の学習・検証・テスト分割                                                 |
-| [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                                             |
-| [Mistake Collector v1](training/MISTAKE_COLLECTOR_V1.md)                      | 安全判定と後続評価の不一致の収集と優先度                                              |
-| [Auto Tuning Strategy v1](training/AUTO_TUNING_STRATEGY_V1.md)                | 候補生成（格子・乱数）と最良候補選択の交換可能な戦略                                        |
-| [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決                                               |
+| [学習サイクル記録 v1](training/LEARNING_CYCLE_RECORD_V1.md)              | 1回の学習サイクルの記録（データセット・チェックポイント・採用判定）を作る                             |
+| [リーグ学習の起動判定 v1](training/LEAGUE_LEARNING_TRIGGER_V1.md)          | 対局数の累計から学習サイクルを起動すべきかを判定する（学習は起動しない）                              |
+| [学習プロファイル v1](training/LEARNING_PROFILE_V1.md)                        | AI ごとの学習プロファイルの必須項目と検査（学習器が未選定の AI は学習対象にしない）                     |
+| [学習サンプル v1](training/TRAINING_SAMPLE_V1.md)                          | 経路履歴つき学習sampleの形式・検証・JSON Lines書き出し                               |
+| [学習器 v1](training/TRAINER_V1.md)                                          | path-aware sampleのkey別統計と checkpoint 保存・読込                        |
+| [学習データの再帰取り込み v1](training/RECURSIVE_TRAINING_IMPORT_V1.md) | 学習データの再帰的な取り込み                                                    |
+| [データセット分割 v1](training/DATASET_SPLITTER_V1.md)                        | ゲーム単位の学習・検証・テスト分割                                                 |
+| [責任配分 v1](training/BLAME_ASSIGNMENT_V1.md)                        | 大崩壊の直前n手への責任配分（距離で減衰）                                             |
+| [ミス収集 v1](training/MISTAKE_COLLECTOR_V1.md)                      | 安全判定と後続評価の不一致の収集と優先度                                              |
+| [自動調整戦略 v1](training/AUTO_TUNING_STRATEGY_V1.md)                | 候補生成（格子・乱数）と最良候補選択の交換可能な戦略                                        |
+| [データセットレシピ解決 v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決                                               |
 | [派生Dataset変換器（Transformer）契約](specifications/DATASET_TRANSFORMER.md)          | 派生データセットを作る共通境界                                                   |
 | [学習テンプレートRegistry](specifications/TRAINING_TEMPLATE_REGISTRY.md)              | 学習方式の宣言的なテンプレート登録                                                 |
 | [後悔を最小化する選択（Minimax Regret）（v1）](training/MINIMAX_REGRET_V1.md)               | 場合ごとの後知恵最善との差を行列にし、最大後悔を最小化する候補手を選ぶ（Core接続・学習の入口・登録まで実装。#323 は後続） |
