@@ -165,6 +165,7 @@ add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
   tools/training_recipe/src/training_template_validation.cpp tools/training_recipe/src/training_template_json.cpp
+  tools/training_recipe/src/training_template_search.cpp tools/training_recipe/src/training_league_evaluator.cpp
   tools/training_recipe/src/katai_recipe.cpp)
 
 add_dependencies(kadoka_shogi_training_recipe kadoka_rule_check)
@@ -174,6 +175,8 @@ target_include_directories(kadoka_shogi_training_recipe
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/training_recipe/include)
 # 必須の役割をDatasetRoleの名前で検査するため、dataset_registryの解析関数へリンクする
 target_link_libraries(kadoka_shogi_training_recipe PUBLIC kadoka_shogi_dataset_recipe_resolver)
+# リーグ評価の評価関数が対局カードを作るため、ai_leagueのscheduler（対局の組合せ）へリンクする（Issue #66）
+target_link_libraries(kadoka_shogi_training_recipe PUBLIC kadoka_shogi_league_scheduler)
 
 if(BUILD_TESTING)
   add_executable(training_recipe_test tests/training_recipe_test.cpp)
@@ -874,6 +877,14 @@ if(BUILD_TESTING)
   add_executable(training_template_registry_test tests/training_template_registry_test.cpp)
   target_link_libraries(training_template_registry_test PRIVATE kadoka_shogi_training_recipe)
   add_test(NAME training_template_registry_test COMMAND training_template_registry_test)
+
+  add_executable(training_template_search_test tests/training_template_search_test.cpp)
+  target_link_libraries(training_template_search_test PRIVATE kadoka_shogi_training_recipe)
+  add_test(NAME training_template_search_test COMMAND training_template_search_test)
+
+  add_executable(training_league_evaluator_test tests/training_league_evaluator_test.cpp)
+  target_link_libraries(training_league_evaluator_test PRIVATE kadoka_shogi_training_recipe)
+  add_test(NAME training_league_evaluator_test COMMAND training_league_evaluator_test)
 endif()
 
 add_library(kadoka_shogi_dataset_transformer STATIC tools/dataset_registry/src/dataset_transformer.cpp)
