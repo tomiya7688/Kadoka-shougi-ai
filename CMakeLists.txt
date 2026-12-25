@@ -335,6 +335,30 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_embodied_world_model: 潜在World Model・想像計画・muscle memory・curriculum を提供する], 依存: [] }
+add_library(kadoka_shogi_embodied_world_model tools/embodied_world_model/src/world_model.cpp
+                                             tools/embodied_world_model/src/compute_backend.cpp)
+
+# CUDA コンパイラがある環境だけ GPU 実装を有効にする。無ければ CPU のみで動く（#331）
+include(CheckLanguage)
+check_language(CUDA)
+if(CMAKE_CUDA_COMPILER)
+  enable_language(CUDA)
+  target_sources(kadoka_shogi_embodied_world_model PRIVATE tools/embodied_world_model/src/compute_backend_cuda.cu)
+  target_compile_definitions(kadoka_shogi_embodied_world_model PUBLIC KADOKA_WITH_CUDA=1)
+  find_package(CUDAToolkit)
+  if(CUDAToolkit_FOUND)
+    target_link_libraries(kadoka_shogi_embodied_world_model PUBLIC CUDA::cudart)
+  endif()
+endif()
+
+target_include_directories(kadoka_shogi_embodied_world_model
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/embodied_world_model/include)
+
+# { 責務: [kadoka_shogi_embodied_participant: 危ない筋肉の設定から Registry 用の競技個体を作る（#331 League integration の登録部分）], 依存: [kadoka_shogi_embodied_world_model, kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_embodied_participant tools/embodied_world_model/src/participant.cpp)
+target_link_libraries(kadoka_shogi_embodied_participant PUBLIC kadoka_shogi_embodied_world_model kadoka_shogi_best_manifest)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -398,6 +422,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_relabel_batch_test tests/kadoka_relabel_batch_test.cpp)
   target_link_libraries(kadoka_relabel_batch_test PRIVATE kadoka_shogi_relabeler)
   add_test(NAME kadoka_relabel_batch_test COMMAND kadoka_relabel_batch_test)
+
+  # { 責務: [kadoka_embodied_world_model_test: 潜在World Model・想像計画・muscle memory・curriculum を検証する], 依存: [kadoka_shogi_embodied_world_model] }
+  add_executable(kadoka_embodied_world_model_test tests/kadoka_embodied_world_model_test.cpp)
+  target_link_libraries(kadoka_embodied_world_model_test PRIVATE kadoka_shogi_embodied_world_model)
+  add_test(NAME kadoka_embodied_world_model_test COMMAND kadoka_embodied_world_model_test)
+
+  # { 責務: [kadoka_embodied_participant_test: 危ない筋肉の競技個体の id・検証・Registry 登録を検証する], 依存: [kadoka_shogi_embodied_participant] }
+  add_executable(kadoka_embodied_participant_test tests/kadoka_embodied_participant_test.cpp)
+  target_link_libraries(kadoka_embodied_participant_test PRIVATE kadoka_shogi_embodied_participant)
+  add_test(NAME kadoka_embodied_participant_test COMMAND kadoka_embodied_participant_test)
 
   # { 責務: [kadoka_priority_sampler_test: 抽選の再現性と境界を検証する], 依存: [kadoka_shogi_priority_sampler] }
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
