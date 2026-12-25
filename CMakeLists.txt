@@ -1230,6 +1230,19 @@ endif()
 
 # { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
 target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
+# { 責務: [kadoka_shogi_eggra_bank: エッグラ銀行（Issue #389）の債務モデル・DebtLedger（発行・返済配分・状態・集計）・与信判定（LoanApproval）・銀行スコア・債務イベントの記録（DebtTelemetry）の純粋部分を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_eggra_bank tools/eggra_bank/src/debt_model.cpp tools/eggra_bank/src/debt_ledger.cpp
+                                    tools/eggra_bank/src/loan_policy.cpp tools/eggra_bank/src/debt_telemetry.cpp)
+
+target_include_directories(kadoka_shogi_eggra_bank PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/eggra_bank/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_eggra_bank_test: 利率・必要返済額・状態遷移・返済配分の決定性・上限・与信の判定順・candidate preview の非変更・銀行スコアを検証する], 依存: [kadoka_shogi_eggra_bank] }
+  add_executable(kadoka_eggra_bank_test tests/eggra_bank_test.cpp)
+  target_link_libraries(kadoka_eggra_bank_test PRIVATE kadoka_shogi_eggra_bank)
+  add_test(NAME kadoka_eggra_bank_test COMMAND kadoka_eggra_bank_test)
+endif()
+
 # { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_mei_promotion tools/mei_promotion/src/mei_promotion.cpp)
 
