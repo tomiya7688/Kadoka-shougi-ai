@@ -142,6 +142,27 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_svm: 固定盤面特徴の線形・RBF SVR と線形判別（Pegasos）の学習と推論、後継評価の Engine、p95 とモデルのメモリ量の記録を提供する（Issue #479）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_pure_svm tools/pure_svm/src/svm_model.cpp
+                                    tools/pure_svm/src/svm_classifier.cpp
+                                    tools/pure_svm/src/svm_features.cpp
+                                    tools/pure_svm/src/svm_engine.cpp
+                                    tools/pure_svm/src/svm_metrics.cpp)
+set_target_properties(kadoka_shogi_pure_svm PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_svm kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_svm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_svm/include)
+
+target_link_libraries(kadoka_shogi_pure_svm PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_pure_svm_league: SVM 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #479）], 依存: [kadoka_shogi_pure_svm] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_svm_league tools/pure_svm/src/svm_league.cpp)
+set_target_properties(kadoka_shogi_pure_svm_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_svm_league PUBLIC kadoka_shogi_pure_svm kadoka_shogi_runtime
+                                                          kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_flat_monte_carlo: 合法手に rollout を均等配分し平均最大の手を選ぶ名前なしAIの Engine を提供する（Issue #475）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_pure_flat_monte_carlo tools/pure_flat_monte_carlo/src/flat_monte_carlo.cpp)
 set_target_properties(kadoka_shogi_pure_flat_monte_carlo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1022,6 +1043,36 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_svm_test: 標準化の train 限定 fit、定数列、線形・RBF の学習と推論上限、対局単位の分割、手番視点の特徴、後継評価の符号と中断を検証する], 依存: [kadoka_shogi_pure_svm] }
+  add_executable(pure_svm_test tests/pure_svm_test.cpp)
+  target_link_libraries(pure_svm_test PRIVATE kadoka_shogi_pure_svm)
+  add_test(NAME pure_svm_test COMMAND pure_svm_test)
+  if(MSVC)
+    target_compile_options(pure_svm_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_svm_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_svm_classifier_test: 線形判別（Pegasos）の分離データでの判別、seed による再現、定数列の重み 0、射影の半径、hinge 損失の低下、不正入力の拒否を検証する], 依存: [kadoka_shogi_pure_svm] }
+  add_executable(pure_svm_classifier_test tests/pure_svm_classifier_test.cpp)
+  target_link_libraries(pure_svm_classifier_test PRIVATE kadoka_shogi_pure_svm)
+  add_test(NAME pure_svm_classifier_test COMMAND pure_svm_classifier_test)
+  if(MSVC)
+    target_compile_options(pure_svm_classifier_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_svm_classifier_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_svm_match_test: SVM の Registry 登録、リーグ対局、固定の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_svm_league] [kadoka_shogi_alpha_beta] }
+  add_executable(pure_svm_match_test tests/pure_svm_match_test.cpp)
+  target_link_libraries(pure_svm_match_test PRIVATE kadoka_shogi_pure_svm_league kadoka_shogi_alpha_beta)
+  add_test(NAME pure_svm_match_test COMMAND pure_svm_match_test)
+  if(MSVC)
+    target_compile_options(pure_svm_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_svm_match_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
