@@ -466,11 +466,52 @@ void test_config_validation() {
     check(evaluate_threw, "evaluate_notes が不正な設定を拒否しません");
 }
 
+/*
+{
+  "責務": {
+    "test_side_mirror": "先後反転で音高だけが1オクターブ下がり、他の値が変わらないことを全組み合わせで検査する"
+  },
+  "処理": [
+    "1: 全駒種・全段・駒取り・王手・打ち・成りの組み合わせで、先手の手と後手の手（移動元・移動先・種類は同じ）を作る",
+    "2: 後手の音高が先手の音高より 12 低いことを確認する",
+    "3: 強さと長さが先後で同じであることを確認する"
+  ],
+  "引数": {},
+  "戻り値": ["なし"]
+}
+*/
+void test_side_mirror() {
+    const SonifierPreset preset = first_sonifier_preset();
+    const PieceKind pieces[] = {PieceKind::Pawn, PieceKind::Lance,  PieceKind::Knight, PieceKind::Silver,
+                                PieceKind::Gold, PieceKind::Bishop, PieceKind::Rook,   PieceKind::King};
+    for (const PieceKind piece : pieces) {
+        for (int rank = 1; rank <= 9; ++rank) {
+            for (const bool captures : {false, true}) {
+                for (const bool drop : {false, true}) {
+                    MoveEvent black = make_move(1, Side::Black, piece, Square{5, rank},
+                                                drop ? std::nullopt : std::optional<Square>(Square{5, 5}));
+                    black.captures = captures;
+                    black.captured = captures ? std::optional<PieceKind>(PieceKind::Gold) : std::nullopt;
+                    black.promotes = !drop && rank <= 3 && piece == PieceKind::Pawn;
+                    MoveEvent white = black;
+                    white.side = Side::White;
+                    const MusicNote black_note = sonify_move(black, preset);
+                    const MusicNote white_note = sonify_move(white, preset);
+                    check(black_note.pitch - white_note.pitch == 12, "先後反転で音高が1オクターブ下がっていません");
+                    check(black_note.velocity == white_note.velocity, "先後で強さが変わりました");
+                    check(black_note.duration_ticks == white_note.duration_ticks, "先後で長さが変わりました");
+                }
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main() {
     const std::vector<std::pair<const char*, void (*)()>> tests = {
         {"first_preset", test_first_preset},
+        {"side_mirror", test_side_mirror},
         {"validation", test_validation},
         {"sonify_determinism", test_sonify_determinism},
         {"rule_scores", test_rule_scores},
