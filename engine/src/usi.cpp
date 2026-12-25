@@ -101,4 +101,35 @@ std::optional<Move> move_from_usi(const Position& position, std::string_view tex
     return std::nullopt;
 }
 
+/*
+{
+  "責務": { "build_usi_history": "初期局面と USI の指し手列から、受理された局面の履歴を作る（#217）" },
+  "処理": [
+    "初期局面を先頭に入れる",
+    "各指し手を move_from_usi で合法手にして適用し、得た局面を末尾に追加する",
+    "途中で合法でない手があれば nullopt を返す"
+  ],
+  "引数": {
+    "base": "初期局面",
+    "moves": "USI の指し手文字列の列"
+  },
+  "戻り値": { "history": "初期局面から現局面までの列。不正な手があれば nullopt" }
+}
+*/
+std::optional<std::vector<Position>> build_usi_history(const Position& base, std::span<const std::string> moves) {
+    std::vector<Position> history;
+    history.reserve(moves.size() + 1);
+    history.push_back(base);
+
+    // 各手を現在の末尾の局面に適用する。失敗したら全体を捨てる。
+    for (const std::string& text : moves) {
+        const std::optional<Move> move = move_from_usi(history.back(), text);
+        if (!move) {
+            return std::nullopt;
+        }
+        history.push_back(history.back().after_move(*move));
+    }
+    return history;
+}
+
 } // namespace kadoka::shogi
