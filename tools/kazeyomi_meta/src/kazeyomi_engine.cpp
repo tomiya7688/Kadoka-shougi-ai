@@ -223,6 +223,67 @@ bool elapsed_over(const std::optional<std::chrono::steady_clock::time_point>& de
     return deadline && std::chrono::steady_clock::now() >= *deadline;
 }
 
+/*
+{
+  "責務": { "GradientSum": "観測の集合から求めた平均勾配と、使った観測数・評価数をまとめる" },
+  "フィールド": {
+    "mean": "使えた観測の負の対数尤度の勾配の平均（E_p[φ] - φ(観測の手)）",
+    "used": "合法手に観測の手が含まれ、勾配に入った観測の数",
+    "evaluations": "評価した局面と手の数の合計（使った観測だけ数える）"
+  }
+}
+*/
+struct GradientSum {
+    FeatureVector mean{};
+    std::size_t used{0};
+    std::uint64_t evaluations{0};
+};
+
+/*
+{
+  "責務": { "mean_nll_gradient": "観測の集合について、重み theta での負の対数尤度の平均勾配を求める" },
+  "処理": [
+    "各観測で合法手を列挙し、観測の手が無ければ飛ばす",
+    "E_p[φ] - φ(観測の手) を集めて、使えた観測の数で割る"
+  ],
+  "引数": {
+    "theta": "評価する重み",
+    "observations": "観測の列"
+  },
+  "戻り値": { "sum": "平均勾配と使えた観測数、評価数" },
+  "補足": ["使えた観測が 0 件なら mean は零ベクトル。呼び出し側で更新を省く（#558）"]
+}
+*/
+GradientSum mean_nll_gradient(const FeatureVector& theta, std::span<const Observation> observations) {
+    GradientSum sum;
+    FeatureVector total{};
+    for (const Observation& observation : observations) {
+        const std::vector<Move> moves = generate_legal_moves(observation.position);
+        const std::optional<std::size_t> index = index_of_move(moves, observation.move);
+        if (!index) {
+            continue;
+        }
+        const ScoredMoves scored = score_moves(observation.position, moves, theta);
+        sum.evaluations += moves.size();
+        FeatureVector expected{};
+        for (std::size_t i = 0; i < moves.size(); ++i) {
+            for (std::size_t k = 0; k < kFeatureCount; ++k) {
+                expected[k] += scored.probs[i] * scored.features[i][k];
+            }
+        }
+        for (std::size_t k = 0; k < kFeatureCount; ++k) {
+            total[k] += expected[k] - scored.features[*index][k];
+        }
+        ++sum.used;
+    }
+    if (sum.used > 0) {
+        for (std::size_t k = 0; k < kFeatureCount; ++k) {
+            sum.mean[k] = total[k] / static_cast<double>(sum.used);
+        }
+    }
+    return sum;
+}
+
 } // namespace
 
 /*
@@ -361,37 +422,144 @@ AdaptResult adapt_weights(std::span<const Observation> support, const KazeyomiCo
             result.timed_out = true;
             break;
         }
-        FeatureVector gradient{};
-        std::size_t used = 0;
-        for (const Observation& observation : support) {
-            const std::vector<Move> moves = generate_legal_moves(observation.position);
-            const std::optional<std::size_t> index = index_of_move(moves, observation.move);
-            if (!index) {
-                continue;
-            }
-            const ScoredMoves scored = score_moves(observation.position, moves, result.theta);
-            result.evaluations += moves.size();
-            // 負の対数尤度の勾配は E_p[φ] - φ(観測の手)
-            FeatureVector expected{};
-            for (std::size_t i = 0; i < moves.size(); ++i) {
-                for (std::size_t k = 0; k < kFeatureCount; ++k) {
-                    expected[k] += scored.probs[i] * scored.features[i][k];
-                }
-            }
-            for (std::size_t k = 0; k < kFeatureCount; ++k) {
-                gradient[k] += expected[k] - scored.features[*index][k];
-            }
-            ++used;
-        }
+        const GradientSum gradient = mean_nll_gradient(result.theta, support);
+        result.evaluations += gradient.evaluations;
         // 使える観測が無ければ、重みは変えずに終える
-        if (used == 0) {
+        if (gradient.used == 0) {
             break;
         }
         for (std::size_t k = 0; k < kFeatureCount; ++k) {
-            const double regularized =
-                gradient[k] / static_cast<double>(used) + config.l2_reg * (result.theta[k] - config.theta0[k]);
+            const double regularized = gradient.mean[k] + config.l2_reg * (result.theta[k] - config.theta0[k]);
             result.theta[k] -= config.inner_lr * regularized;
         }
+        ++result.steps;
+    }
+    return result;
+}
+
+/*
+{
+  "責務": { "split_support_query": "履歴から相手の手を新しい順に集め、新しい方を支持集合、続く古い方を問い合わせ集合に分ける" },
+  "処理": [
+    "collect_support で support_size + query_size 件まで集める",
+    "新しい support_size 件を支持集合、残りを問い合わせ集合にする"
+  ],
+  "引数": {
+    "history": "局面履歴。末尾は探索対象の局面",
+    "root": "探索を依頼された側の手番",
+    "support_size": "支持集合の件数の上限",
+    "query_size": "問い合わせ集合の件数の上限"
+  },
+  "戻り値": { "split": "支持集合と問い合わせ集合。どちらも重ならない" },
+  "補足": ["履歴の相手の手が足りなければ、問い合わせ集合が空になりうる"]
+}
+*/
+SupportQuerySplit split_support_query(std::span<const Position> history, Color root, std::size_t support_size,
+                                      std::size_t query_size) {
+    std::vector<Observation> all = collect_support(history, root, support_size + query_size);
+    SupportQuerySplit split;
+    const std::size_t support_count = std::min(support_size, all.size());
+    split.support.assign(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(support_count));
+    split.query.assign(all.begin() + static_cast<std::ptrdiff_t>(support_count), all.end());
+    return split;
+}
+
+/*
+{
+  "責務": { "outer_update": "各 task で支持集合に内側ループ適応し、問い合わせ集合の勾配の平均で theta0 を動かす（一次近似の外側ループ、#558）" },
+  "処理": [
+    "反復ごとに、各 task を現在の theta0 から adapt_weights で適応させる（task の時間上限を使う）",
+    "適応後の重みで問い合わせ集合の平均勾配を求め、使えた task で平均する",
+    "平均勾配に outer_lr を掛けて theta0 から引く",
+    "中断旗または全体の時間上限に当たった反復は、その反復の更新を捨てて止まる"
+  ],
+  "引数": {
+    "tasks": "外側ループに使う task の列",
+    "config": "内側ループの設定。theta0 を出発点にする",
+    "outer": "外側ループの反復回数と学習率",
+    "cancel": "中断旗",
+    "deadline": "全体の時間上限の時刻。空なら上限なし"
+  },
+  "戻り値": { "result": "更新後の theta0 と費用" },
+  "副作用": { "状態": "なし。引数の設定を変えず、結果として新しい theta0 を返す" },
+  "補足": [
+    "一次近似（FOMAML 型）。内側の適応を通した二次の項は使わない（#558）",
+    "task が空、または問い合わせ集合が空の反復は theta0 を変えない",
+    "乱数は使わない。時間上限に当たる場合は結果が時間に依存する"
+  ]
+}
+*/
+OuterResult outer_update(std::span<const KazeyomiTask> tasks, const KazeyomiConfig& config, const OuterConfig& outer,
+                         const std::atomic<bool>& cancel,
+                         std::optional<std::chrono::steady_clock::time_point> deadline) {
+    OuterResult result;
+    result.theta0 = config.theta0;
+    for (std::uint32_t step = 0; step < outer.outer_steps; ++step) {
+        // 反復の前に中断旗と全体の時間上限を確かめる
+        if (cancel.load(std::memory_order_relaxed)) {
+            result.cancelled = true;
+            break;
+        }
+        if (elapsed_over(deadline)) {
+            result.timed_out = true;
+            break;
+        }
+        KazeyomiConfig step_config = config;
+        step_config.theta0 = result.theta0;
+        FeatureVector meta_gradient{};
+        std::size_t used_tasks = 0;
+        std::uint64_t step_evaluations = 0;
+        bool interrupted = false;
+        for (const KazeyomiTask& task : tasks) {
+            if (cancel.load(std::memory_order_relaxed)) {
+                result.cancelled = true;
+                interrupted = true;
+                break;
+            }
+            if (elapsed_over(deadline)) {
+                result.timed_out = true;
+                interrupted = true;
+                break;
+            }
+            // task の時間上限は適応だけに使う。上限に当たった適応は、それまでの重みで問い合わせを採点する
+            const auto budget_deadline =
+                std::chrono::steady_clock::now() + std::chrono::milliseconds(task.time_budget_ms);
+            const auto task_deadline =
+                deadline ? std::optional<std::chrono::steady_clock::time_point>(std::min(*deadline, budget_deadline))
+                         : std::optional<std::chrono::steady_clock::time_point>(budget_deadline);
+            const AdaptResult adapted = adapt_weights(task.support, step_config, cancel, task_deadline);
+            step_evaluations += adapted.evaluations;
+            const GradientSum query = mean_nll_gradient(adapted.theta, task.query);
+            step_evaluations += query.evaluations;
+            if (query.used == 0) {
+                continue;
+            }
+            for (std::size_t k = 0; k < kFeatureCount; ++k) {
+                meta_gradient[k] += query.mean[k];
+            }
+            ++used_tasks;
+        }
+        // 最後の task の適応の後にも中断と時間上限を確かめ、止まった反復は更新を捨てる（theta0 は完了した反復だけで決まる）
+        if (!interrupted && cancel.load(std::memory_order_relaxed)) {
+            result.cancelled = true;
+            interrupted = true;
+        } else if (!interrupted && elapsed_over(deadline)) {
+            result.timed_out = true;
+            interrupted = true;
+        }
+        if (interrupted) {
+            break;
+        }
+        result.evaluations += step_evaluations;
+        if (used_tasks == 0) {
+            // 使える task が無い反復は theta0 を変えず、反復として数える
+            ++result.steps;
+            continue;
+        }
+        for (std::size_t k = 0; k < kFeatureCount; ++k) {
+            result.theta0[k] -= outer.outer_lr * meta_gradient[k] / static_cast<double>(used_tasks);
+        }
+        result.tasks_used += used_tasks;
         ++result.steps;
     }
     return result;

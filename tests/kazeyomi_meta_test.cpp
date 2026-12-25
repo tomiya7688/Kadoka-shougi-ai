@@ -218,5 +218,132 @@ int main() {
         assert(thrown);
     }
 
+    // 11. 履歴から支持集合と問い合わせ集合に分ける。観測が1件なら問い合わせは空（#558）
+    {
+        std::vector<Position> history;
+        const Color root = make_history(history);
+        const SupportQuerySplit split = split_support_query(history, root, 1, 1);
+        assert(split.support.size() == 1);
+        assert(split.query.empty());
+        const SupportQuerySplit none = split_support_query(history, root, 0, 1);
+        assert(none.support.empty());
+        assert(none.query.size() == 1);
+    }
+
+    // 12. task が空なら外側ループは theta0 を変えず、反復だけを数える（#558）
+    {
+        const KazeyomiConfig config;
+        const OuterConfig outer;
+        const std::atomic<bool> cancel{false};
+        const OuterResult result = outer_update(std::span<const KazeyomiTask>{}, config, outer, cancel, std::nullopt);
+        for (std::size_t k = 0; k < kFeatureCount; ++k) {
+            assert(near(result.theta0[k], config.theta0[k]));
+        }
+        assert(result.tasks_used == 0);
+        assert(result.steps == outer.outer_steps);
+        assert(!result.cancelled);
+        assert(!result.timed_out);
+    }
+
+    // 13. 外側ループ1反復で、適応後の重みの支持集合の NLL が下がる（一次近似の確認。同じ観測を支持と問い合わせに使う）（#558）
+    {
+        std::vector<Position> history;
+        const Color root = make_history(history);
+        const std::vector<Observation> observations = collect_support(history, root, 1);
+        assert(observations.size() == 1);
+        const KazeyomiTask task{"t", "opponent", "style", 60000, observations, observations};
+        const KazeyomiConfig config;
+        const OuterConfig outer{1, 0.1};
+        const std::atomic<bool> cancel{false};
+        const OuterResult result =
+            outer_update(std::span<const KazeyomiTask>(&task, 1), config, outer, cancel, std::nullopt);
+        assert(result.steps == 1);
+        assert(result.tasks_used == 1);
+        assert(result.evaluations > 0);
+        assert(!result.cancelled);
+        assert(!result.timed_out);
+        KazeyomiConfig updated = config;
+        updated.theta0 = result.theta0;
+        const AdaptResult before = adapt_weights(observations, config, cancel, std::nullopt);
+        const AdaptResult after = adapt_weights(observations, updated, cancel, std::nullopt);
+        assert(support_nll(after.theta, observations) < support_nll(before.theta, observations));
+    }
+
+    // 14. 同じ入力なら外側ループの結果は同じ（乱数を使わない）（#558）
+    {
+        std::vector<Position> history;
+        const Color root = make_history(history);
+        const std::vector<Observation> observations = collect_support(history, root, 1);
+        const KazeyomiTask task{"t", "opponent", "style", 60000, observations, observations};
+        const KazeyomiConfig config;
+        const OuterConfig outer{2, 0.1};
+        const std::atomic<bool> cancel{false};
+        const OuterResult first =
+            outer_update(std::span<const KazeyomiTask>(&task, 1), config, outer, cancel, std::nullopt);
+        const OuterResult second =
+            outer_update(std::span<const KazeyomiTask>(&task, 1), config, outer, cancel, std::nullopt);
+        for (std::size_t k = 0; k < kFeatureCount; ++k) {
+            assert(first.theta0[k] == second.theta0[k]);
+        }
+        assert(first.steps == 2);
+        assert(first.evaluations == second.evaluations);
+    }
+
+    // 15. 中断旗が立っていれば外側ループは更新せずに止まる（#558）
+    {
+        std::vector<Position> history;
+        const Color root = make_history(history);
+        const std::vector<Observation> observations = collect_support(history, root, 1);
+        const KazeyomiTask task{"t", "opponent", "style", 60000, observations, observations};
+        const KazeyomiConfig config;
+        const std::atomic<bool> cancel{true};
+        const OuterResult result =
+            outer_update(std::span<const KazeyomiTask>(&task, 1), config, OuterConfig{}, cancel, std::nullopt);
+        assert(result.cancelled);
+        assert(result.steps == 0);
+        assert(result.tasks_used == 0);
+        for (std::size_t k = 0; k < kFeatureCount; ++k) {
+            assert(near(result.theta0[k], config.theta0[k]));
+        }
+    }
+
+    // 16. 全体の時間上限に当たると、その反復の更新を捨てて止まる（#558）
+    {
+        std::vector<Position> history;
+        const Color root = make_history(history);
+        const std::vector<Observation> observations = collect_support(history, root, 1);
+        const KazeyomiTask task{"t", "opponent", "style", 60000, observations, observations};
+        const KazeyomiConfig config;
+        const std::atomic<bool> cancel{false};
+        const OuterResult result = outer_update(std::span<const KazeyomiTask>(&task, 1), config, OuterConfig{}, cancel,
+                                                std::chrono::steady_clock::now());
+        assert(result.timed_out);
+        assert(result.steps == 0);
+        assert(result.tasks_used == 0);
+        for (std::size_t k = 0; k < kFeatureCount; ++k) {
+            assert(near(result.theta0[k], config.theta0[k]));
+        }
+    }
+
+    // 17. task の時間上限が 0 なら適応は 0 ステップで、theta0 での問い合わせ勾配だけで更新する（#558）
+    {
+        std::vector<Position> history;
+        const Color root = make_history(history);
+        const std::vector<Observation> observations = collect_support(history, root, 1);
+        const KazeyomiTask task{"t", "opponent", "style", 0, observations, observations};
+        const KazeyomiConfig config;
+        const std::atomic<bool> cancel{false};
+        const OuterResult result =
+            outer_update(std::span<const KazeyomiTask>(&task, 1), config, OuterConfig{1, 0.1}, cancel, std::nullopt);
+        assert(!result.timed_out);
+        assert(!result.cancelled);
+        assert(result.tasks_used == 1);
+        bool changed = false;
+        for (std::size_t k = 0; k < kFeatureCount; ++k) {
+            changed = changed || !near(result.theta0[k], config.theta0[k]);
+        }
+        assert(changed);
+    }
+
     return 0;
 }

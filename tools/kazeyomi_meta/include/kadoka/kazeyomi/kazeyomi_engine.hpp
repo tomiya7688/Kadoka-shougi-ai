@@ -179,6 +179,129 @@ struct AdaptResult {
 
 /*
 {
+  "責務": { "SupportQuerySplit": "履歴から取り出した観測を、適応に使う支持集合と、評価に使う問い合わせ集合に分けて持つ" },
+  "フィールド": {
+    "support": "新しい順の観測。適応（内側ループ）に使う",
+    "query": "支持集合より古い観測。外側ループで適応後の良さを測るのに使う（支持集合と重ならない）"
+  }
+}
+*/
+struct SupportQuerySplit {
+    std::vector<Observation> support;
+    std::vector<Observation> query;
+};
+
+/*
+{
+  "責務": { "OuterConfig": "外側ループ（theta0 の学習）の反復回数と学習率を保持する" },
+  "フィールド": {
+    "outer_steps": "外側ループの反復回数。0 なら theta0 を変えない（#558）",
+    "outer_lr": "theta0 を動かす学習率（暫定 preset、#558）"
+  },
+  "補足": ["暫定 preset の値は本設定と一緒に記録する。確定は #558 の測定で行う"]
+}
+*/
+struct OuterConfig {
+    std::uint32_t outer_steps{1}; // 仮の値。#558 で測定して決める（根拠と測定方法は設計書の「仮の値」表）
+    double outer_lr{0.1}; // 仮の値。#558 で測定して決める（根拠と測定方法は設計書の「仮の値」表）
+};
+
+/*
+{
+  "責務": { "KazeyomiTask": "外側ループの1 task（相手・戦型・時間予算の組）と、その支持集合・問い合わせ集合を持つ" },
+  "フィールド": {
+    "id": "task の識別子。結果の区別に使う",
+    "opponent": "相手の識別子（記録用。学習の計算では使わない）",
+    "style": "戦型の識別子（記録用。学習の計算では使わない）",
+    "time_budget_ms": "この task の適応に使う時間上限（ミリ秒）。0 なら適応は即時に止まる",
+    "support": "適応に使う観測",
+    "query": "適応後の良さを測る観測"
+  },
+  "補足": ["task の作り方（League の対局記録からの分割）は未実装。依存は設計書の「未実装と未検証」を参照（#558）"]
+}
+*/
+struct KazeyomiTask {
+    std::string id;
+    std::string opponent;
+    std::string style;
+    std::uint32_t time_budget_ms;
+    std::vector<Observation> support;
+    std::vector<Observation> query;
+};
+
+/*
+{
+  "責務": { "OuterResult": "外側ループの結果と費用を返す" },
+  "フィールド": {
+    "theta0": "更新後のメタ初期化の重み",
+    "steps": "完了した外側の反復数（途中で止まった反復は含めない）",
+    "tasks_used": "更新に使えた task の延べ数",
+    "evaluations": "内側と外側で評価した局面と手の数の合計。外側の費用として使う",
+    "cancelled": "中断要求で止まったなら true",
+    "timed_out": "全体の時間上限で止まったなら true"
+  }
+}
+*/
+struct OuterResult {
+    FeatureVector theta0{};
+    std::uint32_t steps{0};
+    std::size_t tasks_used{0};
+    std::uint64_t evaluations{0};
+    bool cancelled{false};
+    bool timed_out{false};
+};
+
+/*
+{
+  "責務": { "split_support_query": "履歴から相手の手を新しい順に集め、新しい方を支持集合、続く古い方を問い合わせ集合に分ける" },
+  "処理": [
+    "collect_support で support_size + query_size 件まで集める",
+    "新しい support_size 件を支持集合、残りを問い合わせ集合にする"
+  ],
+  "引数": {
+    "history": "局面履歴。末尾は探索対象の局面",
+    "root": "探索を依頼された側の手番",
+    "support_size": "支持集合の件数の上限",
+    "query_size": "問い合わせ集合の件数の上限"
+  },
+  "戻り値": { "split": "支持集合と問い合わせ集合。どちらも重ならない" },
+  "補足": ["履歴の相手の手が足りなければ、問い合わせ集合が空になりうる"]
+}
+*/
+[[nodiscard]] SupportQuerySplit split_support_query(std::span<const Position> history, Color root,
+                                                    std::size_t support_size, std::size_t query_size);
+
+/*
+{
+  "責務": { "outer_update": "各 task で支持集合に内側ループ適応し、問い合わせ集合の勾配の平均で theta0 を動かす（一次近似の外側ループ、#558）" },
+  "処理": [
+    "反復ごとに、各 task を現在の theta0 から adapt_weights で適応させる（task の時間上限を使う）",
+    "適応後の重みで問い合わせ集合の平均勾配を求め、使えた task で平均する",
+    "平均勾配に outer_lr を掛けて theta0 から引く",
+    "中断旗または全体の時間上限に当たった反復は、その反復の更新を捨てて止まる"
+  ],
+  "引数": {
+    "tasks": "外側ループに使う task の列",
+    "config": "内側ループの設定。theta0 を出発点にする",
+    "outer": "外側ループの反復回数と学習率",
+    "cancel": "中断旗",
+    "deadline": "全体の時間上限の時刻。空なら上限なし"
+  },
+  "戻り値": { "result": "更新後の theta0 と費用" },
+  "副作用": { "状態": "なし。引数の設定を変えず、結果として新しい theta0 を返す" },
+  "補足": [
+    "一次近似（FOMAML 型）。内側の適応を通した二次の項は使わない（#558）",
+    "task が空、または問い合わせ集合が空の反復は theta0 を変えない",
+    "乱数は使わない。時間上限に当たる場合は結果が時間に依存する"
+  ]
+}
+*/
+[[nodiscard]] OuterResult outer_update(std::span<const KazeyomiTask> tasks, const KazeyomiConfig& config,
+                                       const OuterConfig& outer, const std::atomic<bool>& cancel,
+                                       std::optional<std::chrono::steady_clock::time_point> deadline);
+
+/*
+{
   "責務": { "KazeyomiMetaEngine": "相手の直近の着手から方策の重みを少数ステップで適応させ、適応後の方策で手を選ぶ Core 向けの Engine（風読みの渡り鳥、Issue #558）" },
   "処理": [
     "合法手を Core で列挙し、先頭を fallback として最初に確保する",
