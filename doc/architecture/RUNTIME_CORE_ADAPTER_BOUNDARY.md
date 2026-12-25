@@ -123,4 +123,4 @@ White Engine ──┘                              ↑           │
 - 確率的処理のseed所有者・伝達方法・記録先を説明できる。
 - 未実装transportや未検証の決定性を完了済みと記述していない。
 
-関連仕様: [Engine Runtime Contract](../specifications/ENGINE_RUNTIME.md)、[Sibling Project Alignment](SIBLING_PROJECT_ALIGNMENT.md)。
+関連仕様: [Engine Runtime Contract](../specifications/ENGINE_RUNTIME.ja.md)、[Sibling Project Alignment](SIBLING_PROJECT_ALIGNMENT.md)。

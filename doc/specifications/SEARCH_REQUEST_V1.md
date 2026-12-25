@@ -3,7 +3,7 @@
 - 目的: 対局の局面履歴を読み取り専用で `Engine` に渡す契約と、既存のレガシー `search` への互換アダプタを定めます。
 - 状態: 現行（第1段階）
 - 最終確認日: 2026-12-15
-- 関連: [Engine Runtime Contract](ENGINE_RUNTIME.md)、[千日手の裁定](REPETITION_ADJUDICATION.md)、[対局結果契約](GAME_OUTCOME.md)
+- 関連: [Engine Runtime Contract](ENGINE_RUNTIME.ja.md)、[千日手の裁定](REPETITION_ADJUDICATION.md)、[対局結果契約](GAME_OUTCOME.md)
 
 > **この文書は日本語正本（canonical document）です。** 探索要求の仕様については、この日本語版を正として扱います。
 
