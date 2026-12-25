@@ -167,3 +167,12 @@ JSON の対応範囲は、オブジェクト・配列・文字列・整数・真
 - 複数入力（例: 2つのDatasetの結合）は未対応です。現在のパイプラインは1つの入力を次の手順へ渡します。契約の入力用途は集合として宣言しています。
 - 派生Datasetの保存先は、`DatasetRegistry` への登録（`to_registry_metadata` の結果を `add` する）までです。プロヴェナンスJSONの保存場所と、学習パイプラインへの接続は別の作業で扱います。
 - CMake のターゲットは登録済みです。
+
+## Issue #49 の完了条件との対応
+
+- transformer（変換器の I/F、契約、パイプライン）: 実装済み（Issue #49）。
+- parent provenance（親IDと世代の登録簿への接続）: 実装済み（Issue #49、`to_registry_metadata`）。
+- reference implementation（参照変換器の重複除去とフィールドフィルタ）: 実装済み（Issue #49）。
+- tests: 単体テストに77チェックを置き、CTest に登録済み（Issue #49）。
+- 未実施: tactical・endgame・rare の実データからの派生生成と学習への投入。理由は、実行の担当である runner（`tools/heavy_job/run_heavy_slot.sh`）が main に未着のためです（Issue #49）。学習は runner が main に入るまで実行しません。
+- 未接続: Dataset Recipe Resolver（#48）との連携。理由は、#48 の作業枝（`claude/ai-issue-48-cont2-1798200000`）が取得できず、I/F を重複して作らないためです（Issue #49）。
