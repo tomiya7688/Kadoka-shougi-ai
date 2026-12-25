@@ -769,6 +769,18 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_territory_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
 
+  # Over-Defense / Passivity 回帰の純粋判定 v1（#299）
+  add_test(NAME passivity_regression_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/passivity_regression_test.py)
+
+  # Over-Defense / Passivity の安全性指標 v1（safe-regret・千日手依存）の純粋判定（#299）
+  add_test(NAME passivity_safety_metrics_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/passivity_safety_metrics_test.py)
+
+  # Over-Defense / Passivity の勝ち切り・後退・圧力放棄の指標 v1（既定値は仮の値・#299）の純粋判定（#299）
+  add_test(NAME passivity_conversion_metrics_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/passivity_conversion_metrics_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)
