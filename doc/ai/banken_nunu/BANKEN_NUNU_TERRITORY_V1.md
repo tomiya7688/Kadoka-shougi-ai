@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-25
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -140,7 +140,7 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 
 - 定跡の行は `局面の識別子 TAB SFEN TAB USI TAB 信頼度 TAB 重み` です。USI は SFEN の局面で合法手か確かめ、違えば失敗します。
 - 失敗は標準エラーと終了コード 1 です。項目数の誤り・範囲外の値・不明な用途は失敗にします。
-- 登録の対応は次のとおりです。Recipe の `source_type` は外部データを含めば `external`、無ければ `self_play`（リーグは自己生成として扱う）。`dataset_id` は設定 hash の先頭 16 桁（表示用の長さ。仮の値: #202）。生成元・対戦相手は空です。Package の `model_id` は機械 ID、`source_kind` は `user_trained`、`artifact_sha256` はパッケージ JSON のハッシュです。
+- 登録の対応は次のとおりです。Recipe の `source_type` は外部データを含めば `external`、無ければ `self_play`（リーグは自己生成として扱う）。`dataset_id` は設定 hash の先頭 16 桁（表示長は #511 で確定。理由は「決定事項と退けた案」）。生成元・対戦相手は空です。Package の `model_id` は機械 ID、`source_kind` は `user_trained`、`artifact_sha256` はパッケージ JSON のハッシュです。
 
 ## 状態名と用語の決定（#202 の矛盾）
 
@@ -172,9 +172,10 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 ## 分割 4 の残件（#511）
 
-- 承認: 未記入（主担当が記録する）
-- 責務: 共有 Dataset Pool（#197）を使う時も番犬の Recipe を独立させる手順を定め、外部データの承認を誰がどう記録するかを決めます。
-- 依存先: Recipe 本体（`territory_dataset.py` の `build_recipe`・登録の `registry_bridge`）は、この main には未取り込みです（#202 の分割 4 のブランチにのみ存在）。そのため、Recipe への接続は本体の取り込み後に行います（未実装）。承認の部品は本体に依存しません。
+- 承認の記録: 実装済みです（#511。下の「外部データの承認の記録」）。
+- 責務: 共有 Dataset Pool（#197）を使う時も番犬の Recipe を独立させる手順を定め、外部データの承認を誰がどう記録するかを決めます（#511。下の「共有 Dataset Pool を使う時の手順」と「決定事項と退けた案」で決定済み）。
+- 依存先: Recipe 本体（`territory_dataset.py` の `build_recipe`・登録の `registry_bridge`）は、この main には未取り込みです（#202 の分割 4 のブランチにのみ存在）。そのため、Recipe への接続は本体の取り込み後に行います（未実装。#202 の分割 4）。承認の部品は本体に依存しません（#511）。
+- Pool 側の承認検査: 共有 Dataset Pool（#197）の検査は #197 の実装に依存するため、この main では実装できません（未実装。#197）。
 
 ### 外部データの承認の記録（実装済み）
 
@@ -187,7 +188,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 ### 共有 Dataset Pool を使う時の手順（Recipe を独立させる）
 
 1. 番犬の Recipe は、縄張りの provenance だけから作ります。他の Recipe の record を混ぜません。
-2. 番犬の Dataset を `dataset-add` で登録します。dataset_id は番犬の生成設定 hash の先頭 16 桁です（仮の値: #202）。同じ内容は `exists`、同じ ID で内容が違えば失敗します。
+2. 番犬の Dataset を `dataset-add` で登録します。dataset_id は番犬の生成設定 hash の先頭 16 桁です（16 桁に確定。#511）。同じ内容は `exists`、同じ ID で内容が違えば失敗します。
 3. Pool（#197）は番犬の Dataset を参照するだけです。Pool 側へ入れる時は dataset_id と digest で指定し、番犬の Recipe の records は書き換えません。
 4. Pool から外部の出所を参照する時は、承認の記録（`<dataset_id>.approval.json`）が無ければ使いません。Pool 側の検査は #197 で実装します（未実装）。
 
@@ -197,7 +198,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 承認者の表記: 不透明な ID を採ります。退けた案は氏名やメールアドレスです（個人情報を記録しないため）。
 - 既定の承認: 手動の承認だけにします。退けた案は外部データを自動で承認することです。ライセンスが確認できない外部データを黙って使うことになるためです。
 - Pool との関係: 番犬の Recipe は独立させ、参照だけにします。退けた案は Pool の共有 Recipe へ番犬の record を混ぜることです。縄張りの検査と provenance が崩れるためです。
-- dataset_id の表示長: 16 桁のままにします。仮の値です（#202。実測後に定義します）。
+- dataset_id の表示長: 先頭 16 桁（64 bit）に確定します（#511）。理由は次の 3 つです。(a) 同じ Registry 内で 16 桁の衝突は実用上起きにくい。(b) 万一衝突しても `dataset-add` は同じ ID で内容が違えば失敗するため、既存の Dataset を黙って上書きしない（#511）。(c) 完全な生成設定 hash は provenance の `config_hash`（64 桁）に残るため、表示を短くしても識別は失われない（#511）。退けた案は全 64 桁（ID と表示が長すぎる）と 8 桁（衝突が増える）です。この決定は Recipe 本体（#202 の分割 4）を取り込んだ時に、同じ長さで実装します（#202）。
 
 ## 未確定の点
 
