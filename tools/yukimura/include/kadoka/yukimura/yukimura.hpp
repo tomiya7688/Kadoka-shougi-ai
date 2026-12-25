@@ -314,4 +314,39 @@ struct OfficialManifest {
 // }
 [[nodiscard]] OfficialManifest yukimura_manifest();
 
+// 採否判定の最低局数（Issue #305 の統計判定の規則の実装値。差 0.05 を見分けるには約 386 局）。
+inline constexpr int kMinAdoptionGames = 400;
+
+// {
+//   責務: [AdoptionVerdict: 前世代との対局結果による採否の判定結果を表す],
+//   値: [kInsufficientGames: 局数が最低局数に届かず、採否の根拠にしない] [kAdopt: 勝率の95%信頼区間の下限が0.5を超える]
+//   [kReject: 上限が0.5を下回る] [kUndecided: 区間が0.5をまたぎ、採否を決めない]
+// }
+enum class AdoptionVerdict { kInsufficientGames, kAdopt, kReject, kUndecided };
+
+// {
+//   責務: [AdoptionReport: 対局結果の集計と採否の判定結果（勝率・95%信頼区間・判定）を保持する],
+//   フィールド: [verdict: 判定] [games: 対局数（勝ち・負け・引き分けの合計）] [score_rate: 得点率（引き分けは0.5点）]
+//   [lower: 95%信頼区間の下限] [upper: 95%信頼区間の上限],
+//   補足: [区間は得点の標本分散による正規近似（1.96 × 標準誤差）。対局数が kMinAdoptionGames 未満なら判定は kInsufficientGames]
+// }
+struct AdoptionReport {
+    AdoptionVerdict verdict = AdoptionVerdict::kInsufficientGames;
+    int games = 0;
+    double score_rate = 0.0;
+    double lower = 0.0;
+    double upper = 0.0;
+};
+
+// {
+//   責務: [judge_adoption: 新しい版の対局結果（勝ち・負け・引き分け）から、95%信頼区間で採否を判定する],
+//   処理: [1: 0 以下でない件数を確かめる] [2: 得点率と標本分散から95%信頼区間を求める] [3: 対局数が kMinAdoptionGames 未満なら判定しない]
+//   [4: 下限が0.5を超えれば採用、上限が0.5を下回れば不採用、それ以外は保留],
+//   引数: [wins: 勝ち数（0以上）] [losses: 負け数（0以上）] [draws: 引き分け数（0以上）],
+//   戻り値: [report: 集計と判定],
+//   副作用: [なし],
+//   エラー: [いずれかが負なら std::invalid_argument]
+// }
+[[nodiscard]] AdoptionReport judge_adoption(int wins, int losses, int draws);
+
 } // namespace kadoka::yukimura

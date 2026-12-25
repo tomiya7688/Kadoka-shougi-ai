@@ -308,6 +308,45 @@ void test_simd_matches_scalar() {
     require(checked > 0, "no positions were compared");
 }
 
+// {
+//   責務: [test_adoption_judgement: 95%信頼区間と最低局数による採否判定を検証する],
+//   処理: [1: 最低局数未満は判定しないことを確かめる] [2: 全勝・大きく負け・拮抗の判定を確かめる] [3: 負の件数の拒否を確かめる],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と違えば runtime_error]
+// }
+void test_adoption_judgement() {
+    using kadoka::yukimura::AdoptionVerdict;
+    using kadoka::yukimura::judge_adoption;
+    using kadoka::yukimura::kMinAdoptionGames;
+
+    const auto insufficient = judge_adoption(kMinAdoptionGames - 1, 0, 0);
+    require(insufficient.verdict == AdoptionVerdict::kInsufficientGames, "局数不足が判定されること");
+    require(insufficient.games == kMinAdoptionGames - 1, "局数が集計されること");
+
+    require(judge_adoption(0, 0, 0).verdict == AdoptionVerdict::kInsufficientGames, "0局は判定しないこと");
+
+    const auto adopt = judge_adoption(kMinAdoptionGames, 0, 0);
+    require(adopt.verdict == AdoptionVerdict::kAdopt, "全勝は採用されること");
+    require(adopt.score_rate == 1.0 && adopt.lower == 1.0, "全勝の得点率と下限が1であること");
+
+    require(judge_adoption(150, 250, 0).verdict == AdoptionVerdict::kReject, "大きく負けた結果は不採用になること");
+    require(judge_adoption(200, 200, 0).verdict == AdoptionVerdict::kUndecided, "拮抗した結果は保留になること");
+
+    // 引き分けは 0.5 点として扱う。400局の全引き分けは得点率 0.5 で保留になる。
+    require(judge_adoption(0, 0, kMinAdoptionGames).verdict == AdoptionVerdict::kUndecided,
+            "全引き分けは保留になること");
+
+    bool rejected_negative = false;
+    try {
+        (void)judge_adoption(-1, 0, 0);
+    } catch (const std::invalid_argument&) {
+        rejected_negative = true;
+    }
+    require(rejected_negative, "負の件数を拒否すること");
+}
+
 } // namespace
 
 int main() {
@@ -322,6 +361,7 @@ int main() {
         test_training_rejects_invalid_options();
         test_manifest();
         test_simd_matches_scalar();
+        test_adoption_judgement();
     } catch (const std::exception& error) {
         std::cerr << "yukimura_test failed: " << error.what() << '\n';
         return 1;

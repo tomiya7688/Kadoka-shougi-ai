@@ -3,6 +3,7 @@
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <istream>
 #include <ostream>
@@ -683,6 +684,44 @@ TrainingReport train_network(Network& network, const std::vector<TrainingSample>
 OfficialManifest yukimura_manifest() {
     return OfficialManifest{kYukimuraId, "雪の村の死神ユキムラ", kNetworkVersion,
                             "疎特徴NNUE（整数）と反復深化αβ（応答時間の帯で深さを変える）", true};
+}
+
+AdoptionReport judge_adoption(const int wins, const int losses, const int draws) {
+    if (wins < 0 || losses < 0 || draws < 0)
+        throw std::invalid_argument("judge_adoption: 対局数は0以上である必要があります");
+
+    // 95% 信頼区間の z 値（両側 95% の正規分布の分位点）。
+    constexpr double kZ95 = 1.96;
+    // 採否の境界（同等の得点率）。
+    constexpr double kBoundary = 0.5;
+
+    AdoptionReport report{};
+    report.games = wins + losses + draws;
+    if (report.games == 0)
+        return report;
+
+    // 得点は勝ち 1、引き分け 0.5、負け 0。標本平均と標本の二乗平均から分散を求める。
+    const double n = static_cast<double>(report.games);
+    const double mean = (wins + 0.5 * draws) / n;
+    const double mean_square = (wins + 0.25 * draws) / n;
+    const double variance = std::max(0.0, mean_square - mean * mean);
+    const double half_width = kZ95 * std::sqrt(variance / n);
+
+    report.score_rate = mean;
+    report.lower = mean - half_width;
+    report.upper = mean + half_width;
+
+    // 局数が最低局数に届かない結果は、採否の根拠にしない。
+    if (report.games < kMinAdoptionGames)
+        return report;
+
+    if (report.lower > kBoundary)
+        report.verdict = AdoptionVerdict::kAdopt;
+    else if (report.upper < kBoundary)
+        report.verdict = AdoptionVerdict::kReject;
+    else
+        report.verdict = AdoptionVerdict::kUndecided;
+    return report;
 }
 
 } // namespace kadoka::yukimura
