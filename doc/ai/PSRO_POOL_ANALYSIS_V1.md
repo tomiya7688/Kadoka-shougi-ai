@@ -105,6 +105,14 @@
 - Hall of Fame と特化候補の Registry 登録: 未実装（依存: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md) への登録 I/F）
 - Shougi/Othello/Chess への適用と Mahjong の多人数拡張: 未実装（依存: 各ゲームの対局結果の集計と #205 の共通 I/F）
 
+## 仕様不足（#220）
+
+Issue #220 の完了条件のうち、本 v1 で未達の項目と理由です。純粋計算は実装済みのため、残りは接続と上流の仕様だけです。
+
+- 苦手な相手への応手生成: 仕様不足。対象の相手と対局データを学習器へ渡す入力の形が未定です。依存: [学習器の共通I/F](../training/REFERENCE_TRAINER_V1.md)
+- 重複整理・対局割当・Hall of Fame・特化候補の運用への接続: 純粋計算は実装済み。依存: [リーグ評価の Rating Store](LEAGUE_RATING_STORE_V1.md) からの `PairTally` の取り出し、[リーグ対局スケジューラ v1](LEAGUE_MATCH_SCHEDULER_V1.md) への接続、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md) への登録 I/F
+- Shougi/Othello/Chess への適用と Mahjong の多人数拡張: 仕様不足。対象ゲームごとの対局結果の集計方法と、Mahjong の多人数の勝率の定義が未定です。依存: 各ゲームの集計と #205 の共通 I/F
+
 ## テスト
 
 `tests/psro_pool_analysis_test.cpp`（実行ファイル `kadoka_psro_pool_test`）で次を検証します。
