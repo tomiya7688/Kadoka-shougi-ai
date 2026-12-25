@@ -8,6 +8,7 @@
 - 学習 dataset へ残す項目だけへの絞り込み（対局者識別子を残さない）
 - 学習と held-out の対局者重複の検出
 - 同一局面の候補手分布に対する Top-k 一致率と交差エントロピー
+- 系統別の境界（cuts_by_system）の検査、Lv 別の件数集計、Lv 別 dataset の JSONL 形式
 
 入力の対局記録の必須項目:
   source, game_id_hash, strength_system, player_strength_sente, player_strength_gote,
@@ -28,6 +29,7 @@ player_key_* は対局者の hash で、重複検査にだけ使い、学習 dat
 # }
 from __future__ import annotations
 
+import json
 import math
 from typing import Any, Iterable, Mapping
 
@@ -73,6 +75,8 @@ def validate_game(game: Mapping[str, Any]) -> None:
         raise ValueError(f"不正な result: {game['result']!r}")
     if not isinstance(game["moves"], list):
         raise ValueError("moves は list である必要があります")
+    if not all(isinstance(move, str) for move in game["moves"]):
+        raise ValueError("moves の要素は str である必要があります")
     if not isinstance(game["human_verified"], bool):
         raise ValueError("human_verified は bool である必要があります")
 
@@ -172,6 +176,101 @@ def split_by_level(
 # }
 def to_dataset_record(game: Mapping[str, Any]) -> dict[str, Any]:
     return {key: game[key] for key in DATASET_KEYS}
+
+
+# {
+#   "責務": {"validate_cuts_by_system": "系統ごとの境界 dict が、系統名・数値・狭義昇順の条件を満たすかを検査する"},
+#   "処理": ["dict が空でないか確かめる", "系統名が空でない str か確かめる", "境界が list で、各値が有限の数値（bool 以外）か確かめる", "境界が狭義昇順か確かめる"],
+#   "引数": {"cuts_by_system": "系統名 → 昇順の境界 list の dict"},
+#   "戻り値": "なし（不正なら例外）",
+#   "エラー": "型・値・順序が不正な時は ValueError",
+#   "補足": ["空の境界 list は Lv 1 だけになるため許可する（Lv 数の決定は #361 の境界決定）"]
+# }
+def validate_cuts_by_system(cuts_by_system: Mapping[str, list[float]]) -> None:
+    if not isinstance(cuts_by_system, Mapping) or not cuts_by_system:
+        raise ValueError("cuts_by_system は空でない dict である必要があります")
+    for system, cuts in cuts_by_system.items():
+        if not isinstance(system, str) or not system:
+            raise ValueError(f"系統名は空でない str である必要があります: {system!r}")
+        if not isinstance(cuts, list):
+            raise ValueError(f"境界は list である必要があります: {system!r}")
+        for cut in cuts:
+            if isinstance(cut, bool) or not isinstance(cut, (int, float)) or not math.isfinite(cut):
+                raise ValueError(f"境界は有限の数値である必要があります: {system!r} {cut!r}")
+        if any(later <= earlier for earlier, later in zip(cuts, cuts[1:])):
+            raise ValueError(f"境界は狭義の昇順である必要があります: {system!r}")
+
+
+# {
+#   "責務": {"summarize_level_datasets": "Lv 別の件数（系統別の内訳を含む）と除外件数を、出力用の dict にまとめる"},
+#   "処理": ["Lv の最大値を系統の境界数から求め、件数 0 の Lv も 1 から最大値まで含める", "系統ごとの Lv 別件数を数える", "総数と除外件数を足す"],
+#   "引数": {"by_level": "Lv 番号 → 対局 list の dict（split_by_level の結果）", "excluded": "除外理由別の件数 dict", "cuts_by_system": "系統名 → 境界 list の dict"},
+#   "戻り値": "{'levels': {Lv: 件数}, 'total': 採用総数, 'by_system_level': {系統: {Lv: 件数}}, 'excluded': 除外件数, 'cuts_by_system': 境界の写し}",
+#   "エラー": "境界の検査に失敗した時、Lv が 1 以上の整数でない時、Lv の上限を超える対局がある時は ValueError",
+#   "補足": ["件数 0 の Lv を含めて、空の帯を見落とさないようにする", "系統をまたいだ同じ Lv 番号は同じ dataset に入る（系統別の内訳で確かめる）"]
+# }
+def summarize_level_datasets(
+    by_level: Mapping[int, list[Mapping[str, Any]]],
+    excluded: Mapping[str, int],
+    cuts_by_system: Mapping[str, list[float]],
+) -> dict[str, Any]:
+    validate_cuts_by_system(cuts_by_system)
+    top_level = max(len(cuts) + 1 for cuts in cuts_by_system.values())
+    levels = {lv: 0 for lv in range(1, top_level + 1)}
+    by_system_level: dict[str, dict[int, int]] = {}
+    for lv, games in by_level.items():
+        if isinstance(lv, bool) or not isinstance(lv, int) or lv < 1:
+            raise ValueError(f"Lv は 1 以上の整数である必要があります: {lv!r}")
+        if lv > top_level:
+            raise ValueError(f"Lv が境界の数を超えています: {lv!r}")
+        levels[lv] = len(games)
+        for game in games:
+            system = game["strength_system"]
+            counts = by_system_level.setdefault(system, {})
+            counts[lv] = counts.get(lv, 0) + 1
+    return {
+        "levels": levels,
+        "total": sum(levels.values()),
+        "by_system_level": {
+            system: {lv: counts.get(lv, 0) for lv in range(1, top_level + 1)}
+            for system, counts in by_system_level.items()
+        },
+        "excluded": dict(excluded),
+        "cuts_by_system": {system: list(cuts) for system, cuts in cuts_by_system.items()},
+    }
+
+
+# {
+#   "責務": {"to_jsonl_line": "1件の学習 dataset 行を、キー順の固定した JSON 1行の文字列にする"},
+#   "処理": ["キーを並べ替えて JSON にする", "非 ASCII 文字はそのまま残す", "区切り文字を詰める"],
+#   "引数": {"record": "to_dataset_record の結果の dict"},
+#   "戻り値": "改行を含まない JSON 文字列",
+#   "エラー": "JSON にできない値が含まれる時は TypeError"
+# }
+def to_jsonl_line(record: Mapping[str, Any]) -> str:
+    return json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+# {
+#   "責務": {"build_level_datasets": "系統別の境界で Lv 別 dataset を作り、件数の要約と JSONL テキストを返す（全体の入口）"},
+#   "処理": ["境界を検査する", "split_by_level で Lv 別に分ける", "件数の要約を作る", "Lv ごとに学習 dataset 行を JSONL にする"],
+#   "引数": {"games": "対局記録の iterable", "cuts_by_system": "系統名 → 昇順の境界 list の dict"},
+#   "戻り値": "{'summary': summarize_level_datasets の結果, 'jsonl': {Lv: JSONL テキスト（各行末に改行、対局 0 件は空文字）}}",
+#   "エラー": "不正な対局記録や境界は ValueError",
+#   "補足": ["ファイルへの書き出しと取得は含まない（取得元は #361 の仕様不足を参照）"]
+# }
+def build_level_datasets(
+    games: Iterable[Mapping[str, Any]],
+    cuts_by_system: Mapping[str, list[float]],
+) -> dict[str, Any]:
+    validate_cuts_by_system(cuts_by_system)
+    by_level, excluded = split_by_level(games, cuts_by_system)
+    summary = summarize_level_datasets(by_level, excluded, cuts_by_system)
+    jsonl: dict[int, str] = {}
+    for lv in range(1, max(summary["levels"]) + 1):
+        lines = [to_jsonl_line(to_dataset_record(game)) for game in by_level.get(lv, [])]
+        jsonl[lv] = "".join(line + "\n" for line in lines)
+    return {"summary": summary, "jsonl": jsonl}
 
 
 # {

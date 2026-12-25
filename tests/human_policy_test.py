@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import sys
 import unittest
@@ -158,6 +159,81 @@ class HumanPolicyTest(unittest.TestCase):
             hp.policy_metrics([{"probs": {"a": 1.0}, "actual": "z"}])
         empty = hp.policy_metrics([], ks=(1,))
         self.assertEqual(empty, {"n": 0, "top_k": {1: None}, "cross_entropy": None})
+
+    # {
+    #   "責務": {"test_validate_cuts_rejects_bad_input": "系統別境界の型・値・順序の不正を ValueError にすることを確かめる"},
+    #   "処理": ["空の dict・非 dict・空の系統名・文字列の境界・bool・NaN・非昇順の各入力を検査する", "正しい境界は通ることを確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_validate_cuts_rejects_bad_input(self) -> None:
+        hp.validate_cuts_by_system(TEST_CUTS)
+        hp.validate_cuts_by_system({"s": []})
+        bad_inputs = [
+            {},
+            [1000.0],
+            {"": [1000.0]},
+            {"s": "1000"},
+            {"s": [True]},
+            {"s": [float("nan")]},
+            {"s": [1500.0, 1000.0]},
+        ]
+        for bad in bad_inputs:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                hp.validate_cuts_by_system(bad)
+
+    # {
+    #   "責務": {"test_summary_counts_levels_and_zero_fill": "Lv 別件数が0件の帯も含み、系統別の内訳と除外件数が正しいことを確かめる"},
+    #   "処理": ["Lv1・Lv2・Lv4 の対局と Lv が跨る対局を作る", "levels に Lv3 の 0 件が入ることを確かめる", "by_system_level と総数を確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_summary_counts_levels_and_zero_fill(self) -> None:
+        games = [
+            self._game(game_id_hash="a", player_strength_sente=900.0, player_strength_gote=950.0),
+            self._game(game_id_hash="b", player_strength_sente=1100.0, player_strength_gote=1100.0),
+            self._game(game_id_hash="c", player_strength_sente=2600.0, player_strength_gote=2700.0),
+            self._game(game_id_hash="d", player_strength_sente=900.0, player_strength_gote=1600.0),
+        ]
+        result = hp.build_level_datasets(games, TEST_CUTS)
+        summary = result["summary"]
+        self.assertEqual(summary["levels"], {1: 1, 2: 1, 3: 0, 4: 1})
+        self.assertEqual(summary["total"], 3)
+        self.assertEqual(summary["excluded"], {"not_human_vs_human": 0, "mixed_level": 1, "no_rating": 0})
+        self.assertEqual(summary["by_system_level"], {"test_system": {1: 1, 2: 1, 3: 0, 4: 1}})
+        self.assertEqual(summary["cuts_by_system"], TEST_CUTS)
+        self.assertEqual(sorted(result["jsonl"]), [1, 2, 3, 4])
+        self.assertEqual(result["jsonl"][3], "")
+
+    # {
+    #   "責務": {"test_jsonl_format_is_stable": "JSONL 行がキー順で固定され、対局者識別子を含まず、元の値に戻せることを確かめる"},
+    #   "処理": ["Lv2 の対局を1件 JSONL にする", "1行で改行を含まないことを確かめる", "player_key が無いことと、JSON に戻した値が dataset 項目と一致することを確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_jsonl_format_is_stable(self) -> None:
+        game = self._game(moves=["7g7f", "3c3d"])
+        text = hp.build_level_datasets([game], TEST_CUTS)["jsonl"][2]
+        lines = text.split("\n")
+        self.assertEqual(lines[1], "")
+        self.assertEqual(len(lines), 2)
+        self.assertNotIn("player_key", lines[0])
+        record = json.loads(lines[0])
+        self.assertEqual(record, hp.to_dataset_record(game))
+        self.assertEqual(lines[0], hp.to_jsonl_line(record))
+        self.assertEqual(list(record.keys()), sorted(hp.DATASET_KEYS))
+
+    # {
+    #   "責務": {"test_build_rejects_bad_input": "不正な境界・Lv・moves の要素を ValueError にすることを確かめる"},
+    #   "処理": ["非昇順の境界で build_level_datasets を呼ぶ", "moves に数値が入った対局を検査する", "Lv が境界の数を超える by_level を要約する"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_build_rejects_bad_input(self) -> None:
+        with self.assertRaises(ValueError):
+            hp.build_level_datasets([self._game()], {"test_system": [1500.0, 1000.0]})
+        with self.assertRaises(ValueError):
+            hp.validate_game(self._game(moves=["7g7f", 1]))
+        with self.assertRaises(ValueError):
+            hp.summarize_level_datasets({5: []}, {}, TEST_CUTS)
+        with self.assertRaises(ValueError):
+            hp.summarize_level_datasets({0: []}, {}, TEST_CUTS)
 
 
 if __name__ == "__main__":
