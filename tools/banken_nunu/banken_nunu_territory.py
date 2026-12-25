@@ -107,14 +107,14 @@ class OpeningTerritory:
 #     "min_coverage": "学習データの visit がこの回数以上で coverage の分を 1 にする"
 #   },
 #   "エラー": {"ValueError": "しきい値が 0 から 1 の範囲外、または low が high を超える時"},
-#   "補足": ["既定値の仮の値は #202 の実測後に定義する"]
+#   "補足": ["既定値は仮の値（#508）で、#202 の実測後に定義する"]
 # }
 @dataclass(frozen=True)
 class FamiliarityPolicy:
-    high_threshold: float = 0.8  # 仮の値: #202（実測後に定義）
-    low_threshold: float = 0.4  # 仮の値: #202（実測後に定義）
-    max_distance: int = 4  # 仮の値: #202（実測後に定義）
-    min_coverage: int = 10  # 仮の値: #202（実測後に定義）
+    high_threshold: float = 0.8  # 仮の値（#508）
+    low_threshold: float = 0.4  # 仮の値（#508）
+    max_distance: int = 4  # 仮の値（#508）
+    min_coverage: int = 10  # 仮の値（#508）
 
     # {
     #   "責務": {"__post_init__": "しきい値の範囲と大小関係を検査する"},
@@ -142,7 +142,7 @@ class FamiliarityPolicy:
 #     "anchor_distance": "最も近い anchor からの手数の距離",
 #     "coverage_visits": "学習データで同じ局面が visit された回数"
 #   },
-#   "補足": ["同型の判定は caller が行う。make_observation は判定関数を受け取って結果を作る（将棋の SFEN 判定は分割 2 の範囲のため、本 v1 では未接続: #508）", "familiarity の入力に特徴量距離・分岐の深さは加えない。値を作る側が未実装のため（依存先は設計書の #508 の節: #508）"]
+#   "補足": ["同型の判定は caller が行う。make_observation は判定関数を受け取って結果を作る（将棋の SFEN 判定は分割 2 の範囲のため、本 v1 では未実装（依存: #202 の分割 2）: #508）", "familiarity の入力に特徴量距離・分岐の深さは加えない。値を作る側が未実装（依存: #202 の分割 5 と分割 3）: #508"]
 # }
 @dataclass(frozen=True)
 class Observation:
