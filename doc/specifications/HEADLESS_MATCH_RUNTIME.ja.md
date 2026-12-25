@@ -168,3 +168,8 @@ result + reason + winner/loser when known
 ```
 
 これにより、ゲームごとの規則の実装を同一にしなくても、リーグ、データセット、Model Hub、benchmark のツールの互換性を保てます。
+
+## 仕様不足（#543）
+
+- 500手規則の規則設定（`MatchLimits::automatic_impasse_rule`）の正式な接続先は #548 の規則設定です。#548 が main に無い間は、既定値 `Jsa500Moves` を受け口として使い、#548 の採用時にこの設定へ接続します（仮定、#543）。
+- 管理上限 `max_plies` の値の根拠は、この文書では規定しません。ヘッダの既定値 512（`MatchLimits::max_plies`）は、呼び出し側が対局設定で変更できます（既定値の妥当性は #543 の範囲外）。
