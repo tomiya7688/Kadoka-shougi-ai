@@ -2,7 +2,7 @@
 
 - 目的: Shougi・Othello・Mahjong・Chess・Tetris で AI の思想を共有するため、ゲーム固有の盤面と規則（GameAdapter）と、AI の手法（Strategy・Trainer）を分ける共通契約を定めます。
 - 状態: v1 仕様（契約のヘッダーと検査は実装済み。manifest 接続、chance 拡張、Evaluator・Router・Orchestrator は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連文書: [Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)、[αβ探索 v1](tree/ALPHA_BETA_SEARCH_V1.md)、[Kadoka Best 構成 manifest v1](KADOKA_BEST_MANIFEST_V1.md)（Issue #205 の manifest 接続先）
 - 実装: `tools/game_ai_contract/include/kadoka/game_ai/game_ai_contract.hpp`（ヘッダーのみ）、検査: `tests/game_ai_contract_test.cpp`（CTest 名 `game_ai_contract_test`）
 - 対象外: 盤面型、合法手生成、個別ゲームの規則。これらは各ゲームの Adapter が持ち、この契約へ型を漏らしません。
@@ -58,7 +58,45 @@
 - manifest 接続の形式: 手法（Strategy・Trainer）を #205 の共通 manifest のどの項目に載せるか、項目名と schema が未定です（`KADOKA_BEST_MANIFEST_V1` は Raw・Integrated・Full の構成を扱います）。
 - chance と hidden-information の concept の形式: Mahjong の山、Tetris の出現順をどの型で表すかが未定です。
 - Tetris の継続的な意思決定の粒度: 1 手をピース配置とするか、回転や移動の単位とするかが未定です。
-- ComputeBudget の強制: `time_limit_ms` の計測の始点と、`node_limit` の数え方（探索ノード、評価回数のどちらか）が未定です。
+- 制限（ComputeBudget、DecisionLimits）の数え方と設定 hash への正規化は、下の「決定: DecisionLimits の規則」で決めました。
+
+### 決定: DecisionLimits の規則（#208）
+
+`DecisionLimits` は、AI 手法の共通契約（#205 の `AI_TECHNIQUE_CATALOG_V1` と `contract.hpp`。本書の更新時点では main に未取り込み）の、1 手の決定に与える制限です。`time_limit`、`node_limit`、`depth_limit` を持ち、未指定は上限なしです。#205・#209 の `TechniqueRegistration` への変換が待っていた、設定 hash の正規化規則を次のとおり決めます。本節は決定だけで、コードは未実装です。
+
+#### 決定（案 B）
+
+1. 3 つの hash は、キーと値がどちらも文字列の平らな map にし、[Kadoka Best 構成 manifest v1](KADOKA_BEST_MANIFEST_V1.md) の `config_hash` の規則で計算します。C++ の `compute_config_hash` が受け取る型と同じです。Python から作る場合も、値に数値、真偽値、入れ子を入れません。
+2. 制限のキーは `limits.time_limit_ms`、`limits.node_limit`、`limits.depth_limit` です。値は先頭に 0 を付けない 10 進の整数の文字列です（0 は `"0"`）。未指定の制限はキーを入れません。負の時間は拒否します。
+3. 各 hash の入力は次のとおりです。制限は、登録する個体の既定の制限を使います。
+
+| hash                       | 入力                                  |
+| -------------------------- | ----------------------------------- |
+| `search_config_hash`       | 制限のキーと、手法の設定。手法の設定のキーは `limits.` で始めません |
+| `time_control_config_hash` | 制限のキーだけ                             |
+| `orchestrator_config_hash` | orchestrator の設定。orchestrator がなければ空 map |
+
+4. 手法を構築する時に固定する設定（固定の seed を含む）は、手法の設定に含めます。`DecisionRequest` の `seed`、中断要求（`cancel_flag`）、局面、合法手、checkpoint は含めません。checkpoint は `model_id` と `model_version` で区別します。
+5. 時間は 1 手の決定の呼び出し（`decide`、`rank`）の開始から測ります。`node_limit` は評価ノード数を数えます（`contract.hpp` の定義）。`ComputeBudget` の `time_limit_ms` と `node_limit` は、同じ意味で対応します。
+
+例: 時間 1000 ミリ秒、ノード 10000、深さ未指定の場合、正規化した JSON は `{"limits.node_limit":"10000","limits.time_limit_ms":"1000"}` で、`time_control_config_hash` は `sha256:7957925584117861ed81213dfb5f37a2ec58d704be1fd1facfdfc9df3240ecf9` です。orchestrator がない場合の `orchestrator_config_hash` は `sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a`（空 config の値）です。
+
+#### 理由
+
+- 「`search_config_hash` は `DecisionRequest` の制限と手法の設定、`time_control_config_hash` は制限の既定値の設定」という、カタログ 4.6 の対応表をそのまま満たします。
+- `ParticipantRegistry` は 3 つの hash を必須とするため、orchestrator がない手法にも、定義済みの空 config の値を使えます。新しい特別な値を作りません。
+- 値を文字列にすると、C++ と Python の hash が一致します。
+
+#### 比較した案
+
+| 案                                              | 根拠                                       | 依存                      | 既存契約との整合                             | 判定 |
+| ---------------------------------------------- | ---------------------------------------- | ----------------------- | ------------------------------------ | -- |
+| A: 制限を分ける（時間は time_control、ノードと深さは search）       | 名前の意味で分けると重複がありません                       | 既存の hash 関数だけ           | 4.6 の「時間制御は `SearchLimits` の既定値の設定」と合いません | 退けた |
+| B: search は制限と手法の設定、time_control は制限（採用）         | 4.6 の対応表、`compute_config_hash` の型         | 既存の hash 関数だけ           | 合います。既存の型と Registry を変えません                 | 採用 |
+| C: 制限を入れ子の JSON として、数値のまま 1 つの hash にまとめる | Python の `config_hash` は入れ子を扱えます（#209 の枝） | C++ の正規化の拡張が必要です        | C++ の `map<string,string>` と 3 つの hash の構成に合いません | 退けた |
+
+- 未指定の制限に `"unlimited"` などの値を入れる案も退けました。未指定は上限なしという既存の定義を、キーの省略で表せるためです。
+- 制限を `search_config_hash` にも入れるため、時間制御だけを変えると 2 つの hash が変わります。個体 ID は 3 つの hash すべてから作るため、個体の区別には影響しません。
 
 ## 完了確認
 
