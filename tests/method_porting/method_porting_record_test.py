@@ -16,6 +16,9 @@ sys.path.insert(0, str(REPO / "tools" / "method_porting"))
 
 import check_method_porting as cmp  # noqa: E402
 
+# 試験で使う40桁のcommit SHA（Shougi PR #23 の merge commit。記入例と同じ値）。
+_SHA = "c098c909a09438b19055a66e26f13113561eef46"
+
 
 # {
 #   "責務": {"DocumentMatchesSchemaTest": "記録テンプレートと記入例が RECORD_FIELDS と一致することを検査する"},
@@ -155,7 +158,31 @@ class ValidationRuleTest(unittest.TestCase):
     def test_adoption_with_license_and_evidence_passes(self) -> None:
         """採用で利用条件と証跡があれば合格する。"""
         values = _valid_values("採用")
+        values["不変の参照"] = _SHA
         values["実装・検証証跡"] = "PR #1"
+        self.assertEqual(self._errors(values), [])
+
+    # {"責務": "採用で不変の参照が無いと MPR108 になることを検査する（Issue #60）", "戻り値": {"None": "検出されなければ失敗する"}}
+    def test_adoption_without_immutable_reference_is_reported(self) -> None:
+        """採用で不変の参照（SHA・release・論文版）が無いと MPR108 になる（Issue #60）。"""
+        values = _valid_values("採用")
+        values["不変の参照"] = "main ブランチの最新"
+        values["実装・検証証跡"] = "PR #1"
+        self.assertTrue(any("MPR108" in e for e in self._errors(values)))
+
+    # {"責務": "採用で release 表記の不変の参照は合格することを検査する（Issue #60）", "戻り値": {"None": "違反があれば失敗する"}}
+    def test_adoption_with_release_reference_passes(self) -> None:
+        """採用で release 表記の不変の参照は合格する（Issue #60）。"""
+        values = _valid_values("採用")
+        values["不変の参照"] = "release v1.2.0"
+        values["実装・検証証跡"] = "PR #1"
+        self.assertEqual(self._errors(values), [])
+
+    # {"責務": "保留で不変の参照が無くても合格することを検査する（Issue #60）", "戻り値": {"None": "違反があれば失敗する"}}
+    def test_hold_without_immutable_reference_passes(self) -> None:
+        """保留では不変の参照が無くても合格する（Issue #60）。"""
+        values = _valid_values("保留")
+        values["不変の参照"] = "未取得"
         self.assertEqual(self._errors(values), [])
 
     # {"責務": "テンプレートの項目の不一致が MPR001 になることを検査する", "戻り値": {"None": "検出されなければ失敗する"}}

@@ -9,6 +9,7 @@
   - 各項目が空でなく、角括弧のまま残ったテンプレートの値でないこと（MPR103, MPR104）
   - 判断状態が 採用・不採用・保留 のいずれかであること（MPR105）
   - 「採用」は利用条件が未確認でなく、実装・検証証跡があること（MPR106, MPR107）
+  - 「採用」は不変の参照に40桁のcommit SHA・release・論文版のいずれかがあること（MPR108）
 終了コード: 0 は全件合格、1 は検査失敗、2 は引数の誤り。
 """
 
@@ -53,6 +54,10 @@ NOT_APPLICABLE = "該当なし"
 _RECORD_HEADING = re.compile(r"^### ([a-z0-9][a-z0-9_-]*)(?: .+)?$")
 # 角括弧のまま残ったテンプレートの値。
 _PLACEHOLDER = re.compile(r"^\[.*\]$")
+# 不変の参照として認める40桁のcommit SHA（設計書の「不変の参照」の規則。Issue #60）。
+_COMMIT_SHA = re.compile(r"\b[0-9a-f]{40}\b")
+# 不変の参照として認める release・論文版の識別子（設計書の「不変の参照」の規則。Issue #60）。
+_RELEASE_REF = re.compile(r"\b(?:release|tag)\b|論文版|リリース", re.IGNORECASE)
 # 表の区切り行。
 _SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 
@@ -188,6 +193,9 @@ def validate_text(text: str, label: str) -> list[str]:
             evidence = values.get("実装・検証証跡", "")
             if evidence in ("", NOT_APPLICABLE):
                 errors.append(f"{prefix}: MPR107 採用には実装・検証証跡のリンクが必要です")
+            reference = values.get("不変の参照", "")
+            if not (_COMMIT_SHA.search(reference) or _RELEASE_REF.search(reference)):
+                errors.append(f"{prefix}: MPR108 採用には不変の参照（40桁のcommit SHA、release、論文版）が必要です")
     return errors
 
 
