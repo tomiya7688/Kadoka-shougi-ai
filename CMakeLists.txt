@@ -306,8 +306,10 @@ target_include_directories(kadoka_shogi_rating_store PUBLIC ${CMAKE_CURRENT_SOUR
 
 target_link_libraries(kadoka_shogi_rating_store PUBLIC kadoka_shogi_best_manifest)
 
-# { 責務: [kadoka_shogi_confidence_scorer: 探索根拠から信頼度を計算する], 依存: [kadoka_rule_check] }
-add_library(kadoka_shogi_confidence_scorer tools/confidence_scorer/src/confidence_scorer.cpp)
+# { 責務: [kadoka_shogi_confidence_scorer: 探索根拠から信頼度を計算し、実測結果への校正とconformal判定を行う], 依存: [kadoka_rule_check] }
+add_library(kadoka_shogi_confidence_scorer
+            tools/confidence_scorer/src/confidence_scorer.cpp
+            tools/confidence_scorer/src/confidence_calibration.cpp)
 
 add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 
@@ -743,6 +745,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_confidence_calibration_test: 校正誤差・対応表・分割conformal・ゲーム別の回答率を検証する], 依存: [kadoka_shogi_confidence_scorer] }
+  add_executable(kadoka_confidence_calibration_test tests/kadoka_confidence_calibration_test.cpp)
+  target_link_libraries(kadoka_confidence_calibration_test PRIVATE kadoka_shogi_confidence_scorer)
+  add_test(NAME kadoka_confidence_calibration_test COMMAND kadoka_confidence_calibration_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
