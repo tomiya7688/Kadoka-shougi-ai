@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -60,13 +61,29 @@ kadoka::datagen::GameRecord make_game(const std::string& job_key, kadoka::datage
     return record;
 }
 
+/* {
+  "責務": "expect_rejected: 不正な生成局の記録が summarize_league_quality で拒否されることを確かめる（テスト用）",
+  "引数": "record: 不正な記録 / message: 拒否されなかった時の失敗理由",
+  "戻り値": "なし。拒否されなければ例外で失敗させる",
+  "処理": "1件だけの入力で集計を呼び、std::invalid_argument が送出されることを確かめる"
+} */
+void expect_rejected(const kadoka::datagen::GameRecord& record, const char* message) {
+    bool rejected = false;
+    try {
+        static_cast<void>(kadoka::datagen::summarize_league_quality({record}));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, message);
+}
+
 } // namespace
 
 /* {
   "責務": "main: 生成局の品質レポートと cell エントロピーの試験を実行する（Issue #500）",
   "引数": "なし",
   "戻り値": "0（全試験が成功）。失敗時は例外で終了する",
-  "処理": "空入力、停止理由・結果の分類、重複、安全状態の数え、開始由来、不正記録の拒否、エントロピーの既知値を順に確かめる"
+  "処理": "空入力、停止理由・結果の分類、重複、安全状態の数え、開始由来、不正記録の拒否（欠損・開始由来と親ID・外部棋譜の利用範囲・停止理由と結果・手の形式と対の規則）、境界値の受理、部分集計の禁止、エントロピーの既知値を順に確かめる"
 } */
 int main() {
     using kadoka::datagen::GameRecord;
@@ -160,6 +177,116 @@ int main() {
            "four equally frequent cells must give 2 bits");
     expect(kadoka::datagen::cell_entropy_bits({"a", "a", "a", "b"}) < 1.0,
            "a skewed distribution must have lower entropy than the uniform one");
+
+    // 8. 欠損: 必須の識別子・設定hashが空の記録は拒否する（集計しない）
+    const auto base = [] { return make_game("job-base", Termination::normal_end, GameResult::black_win); };
+    GameRecord fixture = base();
+    fixture.game_id.clear();
+    expect_rejected(fixture, "an empty game_id must be rejected");
+    fixture = base();
+    fixture.job_key.clear();
+    expect_rejected(fixture, "an empty job_key must be rejected");
+    fixture = base();
+    fixture.black_id.clear();
+    expect_rejected(fixture, "an empty black_id must be rejected");
+    fixture = base();
+    fixture.white_id.clear();
+    expect_rejected(fixture, "an empty white_id must be rejected");
+    fixture = base();
+    fixture.participant_config_hash.clear();
+    expect_rejected(fixture, "an empty participant_config_hash must be rejected");
+
+    // 9. 開始由来と親ID: 初期局面は親を持たず、分岐は親を必ず持つ
+    fixture = base();
+    fixture.parent_game_id = "game-parent";
+    expect_rejected(fixture, "an initial position with a parent must be rejected");
+    fixture = base();
+    fixture.start_kind = StartKind::opening_prefix;
+    expect_rejected(fixture, "an opening prefix without a parent must be rejected");
+    fixture = base();
+    fixture.start_kind = StartKind::archive_branch;
+    expect_rejected(fixture, "an archive branch without a parent must be rejected");
+    fixture = base();
+    fixture.start_kind = StartKind::archive_branch;
+    fixture.parent_game_id = fixture.game_id;
+    expect_rejected(fixture, "a parent equal to the game itself must be rejected");
+
+    // 10. 外部棋譜の利用範囲: 外部棋譜は必須、それ以外の出所には付けない
+    fixture = base();
+    fixture.source = kadoka::datagen::SourceKind::external_kifu;
+    expect_rejected(fixture, "an external kifu without usage_scope must be rejected");
+    fixture = base();
+    fixture.usage_scope = "学習のみ";
+    expect_rejected(fixture, "usage_scope on a generation league game must be rejected");
+
+    // 11. 停止理由と結果: 正常終局は結果が必要で手が1手以上、異常は結果を持てない
+    fixture = base();
+    fixture.result = GameResult::unobserved;
+    expect_rejected(fixture, "a normal end without an observed result must be rejected");
+    fixture = base();
+    fixture.moves.clear();
+    expect_rejected(fixture, "a normal end without moves must be rejected");
+    fixture = make_game("job-abnormal", Termination::abnormal, GameResult::unobserved);
+    fixture.result = GameResult::white_win;
+    expect_rejected(fixture, "an abnormal stop with a result must be rejected");
+    // 境界: 予算打切りは手が無くても未観測として受け付け、未観測に数える
+    GameRecord cutoff_without_moves = make_game("job-cutoff", Termination::budget_cutoff, GameResult::unobserved);
+    cutoff_without_moves.moves.clear();
+    const LeagueQualityReport cutoff_report = kadoka::datagen::summarize_league_quality({cutoff_without_moves});
+    expect(cutoff_report.game_count == 1 && cutoff_report.budget_cutoff_count == 1 &&
+               cutoff_report.unobserved_count == 1 && cutoff_report.move_count == 0,
+           "a budget cutoff without moves must be accepted and counted as unobserved");
+
+    // 12. 手の形式: 手・候補数・検査数・確率・判定元と信頼度の対を確かめる
+    fixture = base();
+    fixture.moves[0].chosen_move.clear();
+    expect_rejected(fixture, "an empty chosen_move must be rejected");
+    fixture = base();
+    fixture.moves[0].candidate_count = 0;
+    expect_rejected(fixture, "a zero candidate_count must be rejected");
+    fixture = base();
+    fixture.moves[0].checked_candidate_count = fixture.moves[0].candidate_count + 1;
+    expect_rejected(fixture, "checked candidates above the candidate count must be rejected");
+    fixture = base();
+    fixture.moves[0].selection_probability = std::numeric_limits<double>::quiet_NaN();
+    expect_rejected(fixture, "a NaN selection_probability must be rejected");
+    fixture = base();
+    fixture.moves[0].selection_probability = 1.5;
+    expect_rejected(fixture, "a selection_probability above 1 must be rejected");
+    fixture = base();
+    fixture.moves[0].selection_probability = -0.1;
+    expect_rejected(fixture, "a negative selection_probability must be rejected");
+    fixture = base();
+    fixture.moves[0].quality_judge = "judge-a";
+    expect_rejected(fixture, "a quality judge without confidence must be rejected");
+    fixture = base();
+    fixture.moves[0].quality_confidence = 0.5;
+    expect_rejected(fixture, "a confidence without a quality judge must be rejected");
+    fixture = base();
+    fixture.moves[0].quality_judge = "judge-a";
+    fixture.moves[0].quality_confidence = 1.5;
+    expect_rejected(fixture, "a quality confidence above 1 must be rejected");
+
+    // 境界: 確率0と1、検査数＝候補数、信頼度0は受け付ける
+    GameRecord boundary = base();
+    boundary.moves[0].selection_probability = 0.0;
+    boundary.moves[0].checked_candidate_count = boundary.moves[0].candidate_count;
+    boundary.moves[0].quality_judge = "judge-a";
+    boundary.moves[0].quality_confidence = 0.0;
+    GameRecord boundary_one = base();
+    boundary_one.moves[0].selection_probability = 1.0;
+    const LeagueQualityReport boundary_report = kadoka::datagen::summarize_league_quality({boundary, boundary_one});
+    expect(boundary_report.game_count == 2 && boundary_report.move_count == 2,
+           "boundary probabilities and confidence 0 must be accepted and counted");
+
+    // 13. 拒否は部分集計をしない: 1件でも不正なら入力全体を拒否する（fixture は直前の不正記録）
+    bool batch_rejected = false;
+    try {
+        static_cast<void>(kadoka::datagen::summarize_league_quality({base(), fixture}));
+    } catch (const std::invalid_argument&) {
+        batch_rejected = true;
+    }
+    expect(batch_rejected, "one invalid record must reject the whole batch");
 
     return 0;
 }
