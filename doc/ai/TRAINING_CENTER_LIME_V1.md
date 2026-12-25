@@ -62,10 +62,10 @@ taxonomy は 12 種です（`FailureKind`）。ゲーム固有の種類は、同
 昇格には次の 5 項目すべての合格が必要です（`evaluate_generalization_gate`）。
 
 1. 学習用の敵対的局面（adversarial_train）
-1. 未見の変異局面（heldout_mutation）
-1. 未見の相手（unseen_opponent）
-1. 通常のリーグ（normal_league。基準 AI との対局で、下限を下回らないこと）
-1. 過去の失敗の回帰検査（regression_suite）
+2. 未見の変異局面（heldout_mutation）
+3. 未見の相手（unseen_opponent）
+4. 通常のリーグ（normal_league。基準 AI との対局で、下限を下回らないこと）
+5. 過去の失敗の回帰検査（regression_suite）
 
 各項目には最小対局数（100 局、#310 暫定）と勝率の下限があります。下限は 0.5（通常リーグは 0.5、回帰は 0.9。いずれも #310 暫定）です。
 
