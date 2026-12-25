@@ -3,6 +3,7 @@
 #include "kadoka/movegen.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <optional>
 #include <stdexcept>
@@ -44,15 +45,18 @@ struct TtEntry {
 // {
 //   責務: [Context: 1回の search の間だけ使う探索の状態（予算・統計・TT）を保持する],
 //   フィールド: [evaluator: 葉の評価関数（参照）] [node_limit: ノード数の上限] [deadline: 時間の期限（空なら時間制限なし）]
-//   [nodes: 探索したノード数] [tt_hits: TTの枝刈り回数] [exhausted: 予算切れになったか] [tt: 局面キーごとの TtEntry],
+//   [cancel: 外部からの取消フラグ（nullptr なら取消なし）] [nodes: 探索したノード数] [tt_hits: TTの枝刈り回数]
+//   [probes: 根の探索を呼んだ回数] [exhausted: 予算切れになったか] [tt: 局面キーごとの TtEntry],
 //   補足: [search ごとに作り、探索器の間で共有しない]
 // }
 struct Context {
     const alpha_beta::Evaluator& evaluator;
     std::int64_t node_limit = 0;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
+    const std::atomic<bool>* cancel = nullptr;
     std::uint64_t nodes = 0;
     std::uint64_t tt_hits = 0;
+    std::uint64_t probes = 0;
     bool exhausted = false;
     std::unordered_map<std::string, TtEntry> tt{};
 };
@@ -136,13 +140,17 @@ int from_tt(int stored, int ply) {
 //   責務: [enter_node: 1ノードに入れるか確かめ、入れるならノード数を数える],
 //   引数: [ctx: 探索の状態],
 //   戻り値: [入れればtrue。ノード上限または時間の期限に達していれば false（exhausted を立てる）],
-//   処理: [1: 既に予算切れなら false] [2: ノード上限に達していれば切れにする] [3: ノード数を1増やす]
-//   [4: 一定数ごとに期限を確認する],
+//   処理: [1: 既に予算切れなら false] [2: 取消フラグが立っていれば切れにする] [3: ノード上限に達していれば切れにする]
+//   [4: ノード数を1増やす] [5: 一定数ごとに期限を確認する],
 //   副作用: [ctx.nodes と ctx.exhausted を変える],
 //   エラー: [なし]
 // }
 bool enter_node(Context& ctx) {
     if (ctx.exhausted) {
+        return false;
+    }
+    if (ctx.cancel && ctx.cancel->load(std::memory_order_relaxed)) {
+        ctx.exhausted = true;
         return false;
     }
     if (static_cast<std::int64_t>(ctx.nodes) >= ctx.node_limit) {
@@ -236,7 +244,7 @@ int alphabeta(const shogi::Position& position, int depth, int alpha, int beta, i
 
 // {
 //   責務: [root_search: 根の局面を fail-soft のαβで評価し、評価値を最大にする根の合法手を求める],
-//   処理: [1: ノードに入る] [2: 合法手を hint 優先で並べる] [3: 各子を alphabeta で評価して最大を取る] [4: βに達したら打ち切る],
+//   処理: [1: 探索回数を1増やす] [2: ノードに入る] [3: 合法手を hint 優先で並べる] [4: 各子を alphabeta で評価して最大を取る] [5: βに達したら打ち切る],
 //   引数: [position: 根の局面（変更しない）] [depth: 残り深さ] [alpha: 下限] [beta: 上限] [hint: 先に試す手（空なら無し）] [ctx: 探索の状態],
 //   戻り値: [result: 評価値と最善手。予算切れの時は値を使わない],
 //   副作用: [ctx の統計・TTを変える],
@@ -245,6 +253,7 @@ int alphabeta(const shogi::Position& position, int depth, int alpha, int beta, i
 RootResult root_search(const shogi::Position& position, int depth, int alpha, int beta,
                        const std::optional<shogi::Move>& hint, Context& ctx) {
     RootResult result;
+    ++ctx.probes;
     if (!enter_node(ctx)) {
         return result;
     }
@@ -325,7 +334,7 @@ MtdfSearch::MtdfSearch(const alpha_beta::Evaluator& evaluator) : evaluator_(eval
 // {
 //   責務: [search: 局面の最善手と評価値を MTD(f) で求める],
 //   処理: [1: 設定を検証する] [2: 合法手が無ければ詰み相当を返す] [3: 深さ1から順に mtdf_pass で収束させる]
-//   [4: 予算切れの深さは捨てて前の深さの結果を使う] [5: 完了が無ければ先頭の合法手（1手先の静的評価つき）を返す],
+//   [4: 予算切れ（時間・ノード・取消）の深さは捨てて前の深さの結果を使う] [5: 完了が無ければ先頭の合法手（1手先の静的評価つき）を返す],
 //   引数: [position: 探索する局面（変更しない）] [options: 探索の設定],
 //   戻り値: [result: 最善手・評価値・完了した深さ・ノード数・TT命中数],
 //   副作用: [なし（局面は変更しない）。評価関数を呼ぶ],
@@ -349,7 +358,7 @@ MtdfResult MtdfSearch::search(const shogi::Position& position, const MtdfOptions
         return result;
     }
 
-    Context ctx{evaluator_, options.node_limit, std::nullopt, 0, 0, false, {}};
+    Context ctx{evaluator_, options.node_limit, std::nullopt, options.cancel, 0, 0, 0, false, {}};
     if (options.time_limit_ms) {
         ctx.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*options.time_limit_ms);
     }
@@ -370,6 +379,7 @@ MtdfResult MtdfSearch::search(const shogi::Position& position, const MtdfOptions
 
     result.nodes = ctx.nodes;
     result.tt_hits = ctx.tt_hits;
+    result.probes = ctx.probes;
     if (!result.best_move) {
         const shogi::Move& first = moves.front();
         result.best_move = first;

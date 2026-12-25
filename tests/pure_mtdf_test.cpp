@@ -2,6 +2,7 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/mtdf/mtdf_search.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -108,6 +109,8 @@ void test_matches_reference() {
             options.max_depth = depth;
             const auto result = search.search(position, options);
             expect(result.depth_reached == depth, "深さ上限まで完了しませんでした");
+            expect(result.probes >= static_cast<std::uint64_t>(2 * depth),
+                   "根の探索回数が各深さの最低回数（ゼロ幅と最終の窓）を下回りました");
             expect(result.best_move.has_value(), "最善手がありません");
             expect(contains_move(legal, *result.best_move), "最善手が合法手ではありません");
             expect(result.score == reference_negamax(position, depth, 0, evaluator),
@@ -187,6 +190,39 @@ void test_time_limit() {
 }
 
 // {
+//   責務: [test_cancel: 取消フラグが立っていれば探索を始めず合法fallbackを返し、立っていなければ結果が変わらないことを検証する],
+//   処理: [1: 取消フラグを true にして探索しノードが0で合法手を返すことを確かめる] [2: 偽のフラグで全幅negamaxと一致することを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [テスト失敗時は例外を送出する],
+//   エラー: [不一致は runtime_error]
+// }
+void test_cancel() {
+    const kadoka::alpha_beta::MaterialEvaluator evaluator;
+    const kadoka::mtdf::MtdfSearch search(evaluator);
+    const auto position = make_position(1);
+
+    std::atomic<bool> cancelled{true};
+    kadoka::mtdf::MtdfOptions options;
+    options.max_depth = 3;
+    options.cancel = &cancelled;
+    const auto stopped = search.search(position, options);
+    expect(stopped.depth_reached == 0, "取消済みの探索で深さが完了しました");
+    expect(stopped.nodes == 0, "取消済みの探索がノードを探索しました");
+    expect(stopped.best_move.has_value() &&
+               contains_move(kadoka::shogi::generate_legal_moves(position), *stopped.best_move),
+           "取消時の合法fallbackが合法手ではありません");
+
+    std::atomic<bool> running{false};
+    options.cancel = &running;
+    options.max_depth = 2;
+    const auto result = search.search(position, options);
+    expect(result.depth_reached == 2, "取消フラグが偽の時に深さ2まで完了しませんでした");
+    expect(result.score == reference_negamax(position, 2, 0, evaluator),
+           "取消フラグが偽の時に評価値が全幅negamaxと一致しません");
+}
+
+// {
 //   責務: [test_invalid_options: 0以下の上限が invalid_argument になることを検証する],
 //   処理: [1: max_depth・node_limit・time_limit_ms をそれぞれ0にして探索する] [2: 3つとも例外になることを確かめる],
 //   引数: [なし],
@@ -232,6 +268,7 @@ int main() {
         test_king_safety_evaluator();
         test_node_limit_fallback();
         test_time_limit();
+        test_cancel();
         test_invalid_options();
     } catch (const std::exception& error) {
         std::cerr << "pure_mtdf_test failed: " << error.what() << '\n';

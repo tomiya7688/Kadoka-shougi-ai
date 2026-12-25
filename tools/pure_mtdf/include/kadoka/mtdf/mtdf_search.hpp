@@ -9,29 +9,33 @@
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <optional>
 
 namespace kadoka::mtdf {
 
 // {
-//   責務: [MtdfOptions: 探索の深さ・ノード数・時間の上限を保持する],
+//   責務: [MtdfOptions: 探索の深さ・ノード数・時間の上限と外部からの取消フラグを保持する],
 //   フィールド: [max_depth: 反復深化の最大の深さ（1以上、既定3）（仮の値（#554））]
 //   [node_limit: 探索ノード数の上限（1以上、既定1000000。alpha_beta::SearchOptions と同じ既定値）（仮の値（#554））]
-//   [time_limit_ms: 探索の時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）],
-//   補足: [quiescence・履歴依存の終局（千日手など）は未実装（依存: #554）]
+//   [time_limit_ms: 探索の時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）]
+//   [cancel: 取消フラグ（参照。nullptr なら取消なし。true になると探索は次のノードで予算切れとして止まる。既定は nullptr）],
+//   補足: [quiescence・履歴依存の終局（千日手など）は未実装（依存: #554）] [cancel の共通Engineとの接続は未実装（依存: #554）]
 // }
 struct MtdfOptions {
     int max_depth = 3;
     std::int64_t node_limit = 1000000;
     std::optional<std::int64_t> time_limit_ms{};
+    const std::atomic<bool>* cancel = nullptr;
 };
 
 // {
-//   責務: [MtdfResult: 探索の結果（最善手・評価値・完了した深さ・ノード数・TT命中数）を保持する],
+//   責務: [MtdfResult: 探索の結果（最善手・評価値・完了した深さ・ノード数・TT命中数・根の探索回数）を保持する],
 //   フィールド: [best_move: 最善手（合法手が無い局面では空。予算切れで1深さも完了しない時は合法手の先頭）]
 //   [score: 最善手の評価値（手番側の視点）] [depth_reached: 完了した最大の深さ（完了が無ければ0）]
-//   [nodes: 探索したノード数の合計] [tt_hits: TTの枝刈りに使った回数],
+//   [nodes: 探索したノード数の合計] [tt_hits: TTの枝刈りに使った回数]
+//   [probes: 根の探索（ゼロ幅の探索と最終の窓の探索）を呼んだ回数。再探索回数の検証に使う],
 //   補足: [depth_reached が0で best_move がある時は、1手先の静的評価による合法fallbackである]
 // }
 struct MtdfResult {
@@ -40,6 +44,7 @@ struct MtdfResult {
     int depth_reached = 0;
     std::uint64_t nodes = 0;
     std::uint64_t tt_hits = 0;
+    std::uint64_t probes = 0;
 };
 
 // {
