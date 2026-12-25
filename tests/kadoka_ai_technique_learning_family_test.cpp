@@ -25,6 +25,7 @@ using kadoka::ai_technique::LearningRecord;
 using kadoka::ai_technique::MeanOutcomeTrainer;
 using kadoka::ai_technique::Split;
 using kadoka::ai_technique::teacher_weight;
+using kadoka::ai_technique::weighted_mean_outcome;
 using kadoka::ai_technique::TeacherAnnotation;
 using kadoka::ai_technique::TrainerLike;
 using kadoka::ai_technique::TrainingConfig;
@@ -183,6 +184,28 @@ void test_checkpoint_round_trip() {
                                    "untrained trainer must not write a checkpoint");
 }
 
+void test_weighted_mean_by_hand() {
+    // 重み 0.25（0.5 × 0.5）の教師値 1.0 と、重み 1.0 の教師値 0.0。重み付き平均は 0.25 / 1.25 = 0.2（非重み付きは 0.5）
+    std::vector<LearningRecord<Move>> records{make_record("w1", 1, 1.0, Split::train),
+                                              make_record("w2", 2, 0.0, Split::train)};
+    records[1].annotation.source_strength = 1.0;
+    records[1].annotation.confidence = 1.0;
+    expect(near(weighted_mean_outcome<Move>(std::span<const LearningRecord<Move>>(records)), 0.2),
+           "weighted mean must match the hand calculation");
+
+    // 重みが全て 0 の記録は平均を決められないため拒否する
+    std::vector<LearningRecord<Move>> zero{make_record("z1", 1, 0.3, Split::train)};
+    zero[0].annotation.source_strength = 0.0;
+    expect_throw<std::invalid_argument>(
+        [&] { weighted_mean_outcome<Move>(std::span<const LearningRecord<Move>>(zero)); },
+        "zero total weight must be rejected");
+
+    std::vector<LearningRecord<Move>> empty;
+    expect_throw<std::invalid_argument>(
+        [&] { weighted_mean_outcome<Move>(std::span<const LearningRecord<Move>>(empty)); },
+        "empty weighted mean input must be rejected");
+}
+
 void test_rejections() {
     // 学習の系統の設定、教師値の無い記録、heldout の混入は学習の前に拒否されること
     std::vector<LearningRecord<Move>> train{make_record("g1", 1, 0.2, Split::train)};
@@ -226,6 +249,7 @@ int main() {
         test_annotation_defaults_and_rejections();
         test_teacher_target_is_outcome_not_move();
         test_mean_and_validation_by_hand();
+        test_weighted_mean_by_hand();
         test_checkpoint_round_trip();
         test_rejections();
     } catch (const std::exception& error) {

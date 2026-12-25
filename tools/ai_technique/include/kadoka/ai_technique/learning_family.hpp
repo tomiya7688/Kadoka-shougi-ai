@@ -266,6 +266,44 @@ template <class Move> inline void validate_learning_records(std::span<const Lear
 
 /*
 {
+  "責務": { "weighted_mean_outcome": "教師の付加情報から求めた重みで教師値を平均する。重み付き学習の基礎式（#211 仮）" },
+  "処理": [
+    "records が空でないことを確かめる",
+    "records を validate_learning_records で検査する",
+    "各記録の重み teacher_weight(annotation) を求め、重みの総和と重み付きの和を積み上げる",
+    "重みの総和が正であることを確かめる",
+    "重み付きの和を重みの総和で割った値を返す"
+  ],
+  "引数": { "records": "学習記録の列" },
+  "戻り値": { "mean": "重み付きの教師値の平均 sum(w * outcome) / sum(w)" },
+  "エラー": { "std::invalid_argument": "空の列、教師値や付加情報の違反、重みの総和が 0 以下" },
+  "補足": [
+    "観測された手（move）は使わない",
+    "重みの形（source_strength と confidence の積）は #211 仮。損失の形を含めて重み付き学習の器の Issue で見直す",
+    "学習器（checkpoint を持つ Trainer）としての接続は未実装（依存: 系統ごとの学習器の Issue）"
+  ]
+}
+*/
+template <class Move> inline double weighted_mean_outcome(std::span<const LearningRecord<Move>> records) {
+    if (records.empty()) {
+        throw std::invalid_argument("weighted mean requires at least one record");
+    }
+    validate_learning_records(records);
+    double weight_sum = 0.0;
+    double weighted_sum = 0.0;
+    for (const auto& record : records) {
+        const double weight = teacher_weight(record.annotation);
+        weight_sum += weight;
+        weighted_sum += weight * *record.experience.outcome;
+    }
+    if (!(weight_sum > 0.0)) {
+        throw std::invalid_argument("total teacher weight must be positive");
+    }
+    return weighted_sum / weight_sum;
+}
+
+/*
+{
   "責務": { "MeanOutcomeTrainer": "教師値の平均を学ぶ軽量な reference Trainer。TrainerLike を満たす" },
   "処理": {
     "train": "train 用の経験の教師値（outcome）の平均を保存する。損失は学習データの平均二乗誤差",

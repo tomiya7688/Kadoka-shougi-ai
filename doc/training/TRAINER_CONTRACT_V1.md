@@ -1,7 +1,7 @@
 # 学習ファミリの共通 Trainer 契約（v1）
 
 - 目的: TD・Policy・Value・Offline RL・Distillation など学習の系統を、同じ契約（観測された手と教師の分離、出所、共通設定、checkpoint、検証）で扱えるように定めます。
-- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成、#205 の共通 Trainer I/F への接続はテスト付き。系統ごとの学習器と、model・checkpoint の命名規則は未実装）
+- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成、#205 の共通 Trainer I/F への接続、重みの式 `weighted_mean_outcome`（#211 仮）はテスト付き。系統ごとの学習器と重み付き学習の Trainer（checkpoint を持つもの）、model・checkpoint の命名規則は未実装）
 - 最終確認日: 2026-12-25
 - 親ページ: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 - 関連: [Trainer v1](TRAINER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)、[教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)、[Training Sample v1](TRAINING_SAMPLE_V1.md)、[Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md)
@@ -25,7 +25,7 @@
 ## 範囲
 
 - 対象（本 v1）: 学習1件の契約、共通設定の検査と写像、checkpoint 照合値の作成、検証の平均二乗誤差、Raw / Integrated 向け Kadoka Best Manifest の作成。
-- 対象外（未実装）: 系統ごとの学習器、重み付き学習、検証の分割、dataset の登録、model・checkpoint の id と version の命名規則。
+- 対象外（未実装）: 系統ごとの学習器、重み付き学習の Trainer（重みの式のみ実装）、検証の分割、dataset の登録、model・checkpoint の id と version の命名規則。
 
 ## Issue #211 の対象と現在の状態
 
@@ -34,7 +34,7 @@
 | TD / n-step / TD(lambda) | `LearningFamily::td`、`n_step_td`、`td_lambda` の識別子 | 識別子のみ。学習器は未実装（依存: 系統ごとの学習器の Issue） |
 | Policy / Value / Q | `LearningFamily::policy`、`value`、`q` | 識別子のみ。学習器は未実装（依存: 同上） |
 | Policy+Value | `LearningFamily::policy_value` | 識別子のみ。未実装（依存: 同上） |
-| Offline RL / advantage-weighted learning | `LearningFamily::offline_rl`。強さ・確からしさは `TrainingRecord` に保持 | 識別子と入力の形のみ。重み付けは未実装（依存: 重み付き学習の Trainer） |
+| Offline RL / advantage-weighted learning | `LearningFamily::offline_rl`。強さ・確からしさは `TrainingRecord` に保持 | 識別子と入力の形のみ。重みの式（`weighted_mean_outcome`）は実装済み。重み付き学習の Trainer は未実装（依存: 系統ごとの学習器の Issue） |
 | Self-play / league learning | `LearningFamily::self_play`。出所は `DatasetProvenance` | 識別子のみ。リーグとの接続は未実装（依存: リーグ学習の Issue） |
 | Distillation | `LearningFamily::distillation`。教師値は教師モデルの出力を入れる | 識別子のみ。未実装（依存: 蒸留の Issue） |
 | Multi-task / curriculum | `LearningFamily::multi_task` | 識別子のみ。未実装（依存: 同上） |
@@ -94,12 +94,13 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 | `LearningFamilyConfig`、`validate_learning_family_config` | 系統、#205 の `TrainingConfig`、dataset の版。空の版と比率の違反を拒否 |
 | `validate_learning_records` | 教師値の無い記録と付加情報の違反を拒否 |
 | `checked_learning_train`、`checked_learning_evaluate` | 検査後に #205 の `checked_train`、`checked_evaluate` へ渡す |
+| `weighted_mean_outcome` | 教師の重み（`teacher_weight` の積）で教師値を平均する式（#211 仮）。学習器ではなく式のみ。重みが総和 0 以下なら拒否する |
 | `MeanOutcomeTrainer` | `TrainerLike` を満たす軽量 reference。教師値の平均を学び、平均二乗誤差（`mse`）で検証する |
 
 - 観測された手と教師の分離: 学習と検証は `outcome`（教師値）だけを使います。`move` を変えても学習結果と checkpoint は変わりません（`kadoka_ai_technique_learning_family_test`）。
 - 付加情報（source_strength、confidence、relabel_history）は記録に残します。`MeanOutcomeTrainer` は重みを使わず、重み付き学習の器の Issue で使います（依存先）。
 - checkpoint は `kadoka-mean-outcome-v1` の見出し、平均、件数の 1 行 2 項目です。見出しが違えば `runtime_error`、未学習で書けば `logic_error` です。
-- 試験: `kadoka_ai_technique_learning_family_test`（系統名の往復、付加情報の既定と拒否、手計算の平均 0.4 と検証 mse 0.18、checkpoint の往復、拒否の各経路）。
+- 試験: `kadoka_ai_technique_learning_family_test`（系統名の往復、付加情報の既定と拒否、手計算の平均 0.4 と検証 mse 0.18、重み付き平均 0.2 と重み総和 0 の拒否、checkpoint の往復、拒否の各経路）。
 
 ### #211 の決定（継続の経緯、既定値、退けた案）
 
@@ -113,9 +114,18 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 
 - Raw / Integrated への接続（仕様不足）: manifest の作成は実装済みです。ただし model と checkpoint の id と version の付け方（命名規則）と、manifest の `package_version` の決め方は、設計書に定義がありません。この v1 では呼び出し側が値を渡し、契約は空でないことだけを検査します。命名規則の既定値は [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の「学習器由来の参照の既定値」に定めました（#211。理由と退けた案も同じ節にあります）。
 - manifest の config の key（`trainer_family`、`feature_count`、`learning_rate`、`seed`、`trainer_config_hash`、`dataset_version`）は v1 の仮決めです（#211）。Issue 本文に指定がないため、変更するときは本書と tests/trainer_manifest_test.cpp を更新します。
-- 重み付き学習: `source_strength` と `confidence` を損失の重みに使う学習器は未実装です（依存: 系統ごとの学習器の Issue）。`LinearSgdTrainer` は重みを使いません。
+- 重み付き学習: 重みの式 `weighted_mean_outcome` は実装済みです（試験: 手計算の 0.2）。ただし、これを損失の重みに使う checkpoint を持つ学習器は未実装です（依存: 系統ごとの学習器の Issue）。`LinearSgdTrainer` と `MeanOutcomeTrainer` は重みを使いません。
 - 系統ごとの学習器: TD、Policy、Value、Offline RL、Distillation などの更新式は未実装です（依存: それぞれの学習の Issue）。
 - 検証の分割と dataset の登録: 学習と検証の分割は呼び出し側の責務です（依存: [Dataset Registry v1](DATASET_REGISTRY_V1.md) と [Dataset Splitter v1](DATASET_SPLITTER_V1.md) の接続）。
+
+## 仕様不足（#211）
+
+Issue #211 の本文に次の値・規則が無いため、この v1 では定めていません。推測で数値を入れていません。
+
+- 系統ごとの損失と更新式（TD、n-step、TD(λ)、Policy、Value、Q、Offline RL、Distillation など）: 依存先は各学習の Issue。未決定です。
+- 重みの形: 現在は `source_strength` と `confidence` の積（#211 仮）。損失の重みとしての形は重み付き学習の Issue で決めます。
+- model と checkpoint の id・version の命名規則、manifest の `package_version` の決め方: 呼び出し側が値を渡します（#211 仮の既定は Kadoka Best Manifest v1 を参照）。
+- 学習率・学習の規模・検証の分割比: 未定です。実データでの学習は行っていません。
 
 ## 実装の配置
 
