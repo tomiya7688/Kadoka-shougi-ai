@@ -30,7 +30,7 @@
     "project": "Kadoka-shougi-ai",
     "reference": "doc/ai/tree/ALPHA_BETA_SEARCH_V1.md"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "experiment_evidence": [],
   "compatible_adapter_capabilities": ["legal_move_generation", "position_evaluation", "terminal_detection"],
   "cross_game_review": {"status": "not_reviewed", "reviewed_games": []}

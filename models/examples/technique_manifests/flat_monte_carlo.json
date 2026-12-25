@@ -31,7 +31,7 @@
     "project": "Kadoka-shougi-ai",
     "reference": "tools/pure_flat_monte_carlo"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "experiment_evidence": [],
   "compatible_adapter_capabilities": ["legal_move_generation", "terminal_detection", "random_playout"],
   "cross_game_review": {"status": "not_reviewed", "reviewed_games": []}

@@ -2,7 +2,7 @@
 
 - 目的: AI 手法をゲーム横断で検索・比較・移植するための manifest の形式と検査を定めます。
 - 状態: 一部実装済み（Issue #209）。schema、検査、例の manifest を実装済みです。AI Pool（Issue #4）の登録情報への変換は未実装（依存: #4）です。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 
 > 要約: `kadoka.technique_manifest.v1` は、手法（technique）の性質を記録する JSON です。手法の具体的な checkpoint は manifest に含めず、参照として別に扱います。ライセンス・出典、CPU/GPU と light/heavy の variant、対応する Game Adapter capabilities を宣言します。検査は `tools/technique_manifest/technique_manifest.py` が行います。
 
@@ -41,7 +41,7 @@
   "strengths": ["同じ局面と深さで再現できる"],
   "failure_modes": ["評価関数の質に依存する"],
   "source": {"project": "Kadoka-shougi-ai", "reference": "doc/ai/tree/ALPHA_BETA_SEARCH_V1.md"},
-  "license": "MIT",
+  "license": "Apache-2.0",
   "experiment_evidence": [],
   "compatible_adapter_capabilities": ["legal_move_generation", "position_evaluation"],
   "cross_game_review": {"status": "not_reviewed", "reviewed_games": []}
@@ -67,7 +67,7 @@
 | `io_contract`                     | 入出力の契約                         | `input` と `output` の文字列                                           |
 | `strengths` / `failure_modes`     | 強みと失敗しやすい場面                    | 文字列の配列（空可）                                                        |
 | `source`                          | 出典                             | `project` と `reference` の文字列                                      |
-| `license`                         | ライセンス                          | 空でない文字列                                                           |
+| `license`                         | ライセンス                          | 空でない文字列。OSS 部分は `Apache-2.0`（[LICENSING](../../LICENSING.md)） |
 | `experiment_evidence`             | 実験の根拠                          | `id` と `summary` を持つ配列（空可）                                        |
 | `compatible_adapter_capabilities` | 対応する Game Adapter の capability | 重複なしの文字列1件以上                                                      |
 | `cross_game_review`               | ゲーム横断の確認                       | `status`（`not_reviewed`、`in_review`、`reviewed`）と `reviewed_games` |
@@ -110,10 +110,37 @@ python3 tools/technique_manifest/technique_manifest.py path/to/manifest.json
 
 例は実装の対応を示すもので、ゲーム横断の確認は済んでいません（`not_reviewed`）。
 
+## 作業の経緯と判断
+
+### 作業の枝
+
+- 候補: Issue #209 の枝は `claude/ai-issue-209-cont-i209`、`claude/ai-issue-209-w209n-1798025435`、`claude/ai-issue-209-w24-1797998133`、`claude/ai-issue-209-w47-1798020392` の4件です。
+- 選択: `claude/ai-issue-209-cont-i209` を選びました。最新の commit（dd481fe）が `w209n` と同じで、継続用の枝名だからです。w24 と w47 は、より古い commit（1797998464、1798020593）の枝です。
+- 取り込み: origin/main（dba1fba）は、選んだ枝の祖先に含まれていました。そのため merge の commit は作りませんでした。
+- 注: `grep 209` で枝を絞ると他の Issue の枝（#204 の `w209n` など）も入るため、候補は Issue #209 の枝だけにしました。
+
+### 既定値（仮の値）
+
+- `format` の値 `kadoka.technique_manifest.v1` は v1 の名前です。#209
+- `role` の値 `evaluation`、`search`、`policy`、`training_method`、`hybrid` は v1 の初期の一覧です。#209
+- `training_cost` の段階 `none`、`low`、`medium`、`high` は計算量の目安です。実測の値（FLOPs など）は環境に依存するため、v1 では使いません。#209
+- `inference_cost` の段階 `low`、`medium`、`high` は、`training_cost` と同じ目安です。#209
+- `cross_game_review.status` の既定値は `not_reviewed` です。例の manifest も、ゲーム横断の確認は済んでいません。#209
+- `hardware.variants` の名前（例: `cpu_light`、`gpu_heavy`）と `size_class`（`light`、`heavy`）は、例を示すための名前です。#209
+- `license` の既定値の例は `Apache-2.0` です。LICENSING.md で、手法の部品は Apache-2.0 と定めているためです。#209
+
+### 退けた案
+
+- 未知の項目を許す案: 退けました。`checkpoint_id` などが手法の manifest に混ざるのを防ぐため、TM126 で拒否します。
+- 手法の manifest に checkpoint の ID や保存場所を持つ案: 退けました。checkpoint は Preset 側と checkpoint 側で扱います（[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)）。
+- 数値のコストを持つ案: 退けました。上の理由で、v1 では段階の目安にします。
+- 例の `license` を `MIT` と書く案: 退けました。前の版の例はこの値でしたが、LICENSING.md の OSS 部分（Apache-2.0）と一致しないため直しました。
+- AI Pool（#4）の登録情報への変換を今回実装する案: 退けました。#4 の登録項目が決まっていないため、依存先が未実装です。
+
 ## 未実装
 
 - AI Pool（Issue #4）の登録情報への変換は未実装（依存: #4）です。#4 の登録項目が決まった後に、manifest から登録情報を作る変換を追加します。
-- `role` の値は v1 の初期の一覧です。手法の追加に応じて見直します。
+- `role` の値は v1 の初期の一覧です。手法の追加に応じて見直します。#209
 
 ## 関連
 
