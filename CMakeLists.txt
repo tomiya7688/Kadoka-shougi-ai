@@ -728,6 +728,8 @@ if(BUILD_TESTING)
   add_executable(kadoka_ai_technique_contract_test tests/kadoka_ai_technique_contract_test.cpp)
   target_include_directories(kadoka_ai_technique_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
   add_test(NAME kadoka_ai_technique_contract_test COMMAND kadoka_ai_technique_contract_test)
+  # Manifest v1 の例を schema に照らして検査する（Issue #209）。
+  add_test(NAME kadoka_ai_technique_manifest_check COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/check_manifest.py)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)

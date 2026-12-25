@@ -324,11 +324,34 @@ StrategyEngine<State, Move>（新規。#208）
 | ---- | ---- | ---- |
 | `StrategyEngine`（`Engine` への接続、`SearchResult` への変換） | 既存 `Engine`、`Position` を使う Game Adapter（#208 の後続） | Shougi 固有の型に依存するため、ヘッダのみの範囲に入らない |
 | Game Adapter（`legal_moves`、`apply`、`outcome`、`features` など） | ゲームごとの盤面実装 | ゲーム固有のため、各ゲームの実装で作る |
-| Manifest v1 の項目と検証 | #209 | Manifest の JSON Schema は #209 で定める |
+| Manifest v1 の項目と検証（子 Issue の本体） | #209 | 4.10 の schema と例、検査は先行して実装済み。Kadoka Best の登録との結合は #209 で行う |
 | Learning の `checkpoint_id` と既存 `Trainer` との統合 | #211（既存 `tools/reference_trainer` との判断） | 学習基盤に依存する |
 | 学習による分類の判定、閾値の実測 | 学習基盤と対局評価 | 学習と対局の結果が必要。本 Issue では実測しない |
 | 不確実性の算出（`confidence` の値の決め方） | #212 | 確信度の定義は #212 で行う |
 | 軽量な代表手法を複数ゲームで動かす（本 Issue の完了条件） | #210（探索）、#211（学習）、Game Adapter | 試験では toy の局面（Nim、並べた値）で契約を動かした。実ゲームでの移植は各子 Issue で行う |
+
+### 4.10 Manifest v1 の定義（#209 の先行分）
+
+- schema: `doc/ai/schemas/ai_technique_manifest_v1.schema.json`（JSON Schema 2020-12）。必須項目は `technique_id`、`applicable_games`、`information_type`、`role`、`layer`、`training_required`、`inference_cost`、`training_cost`、`hardware`、`deterministic`、`supports_confidence`、`supports_checkpoint`、`input_adapters`、`output_contract`、`known_strengths`、`failure_modes`、`source`、`kind`、`cross_game_review_status` です。未知の項目は拒否します（`additionalProperties: false`）。
+- 例: `doc/ai/schemas/ai_technique_manifest_examples_v1.json`（3 件。`pure.uniform_random@1`、`search.alpha_beta@1`、`learning.td_lambda@1`）。
+- 検査: `python3 -I tools/ai_technique/check_manifest.py`（標準ライブラリのみ。終了コード 0 は合格、1 は違反、2 は読み込み失敗）。違反を入れた例で 1 を返すことを確かめています。
+- `kind` と `cross_game_review_status` の値は 4.6 と 4.7 に従います。`cross_game_review_status` の既定値は `未確認` です。
+- `applicable_games` は共通の名前（shougi、othello、mahjong、chess、tetris）だけを持ちます。ゲーム固有の盤面型は含みません。
+- Kadoka Best の ParticipantRegistry への登録（4.6）は、この schema を読むコードが必要です。その結合は #209 の残りで行います。
+
+### 4.11 仕様不足（#205）
+
+Issue #205 の完了条件のうち、次は子 Issue の実装が必要で、本 Issue では満たせません。
+
+| 完了条件 | 不足している仕様 | 必要な依存先 |
+| ---- | ---- | ---- |
+| 軽量な代表手法を複数ゲームで動かす（実ゲーム） | Shougi、Othello などの Game Adapter の関数（`legal_moves`、`apply`、`outcome`、`features`）の具体的な署名 | #208（Adapter 契約）と各ゲームの盤面実装 |
+| Strategy の既存 `Engine` への接続 | `SearchLimits` と `DecisionLimits` の変換規則。履歴つき探索の扱い | #208 の `StrategyEngine` |
+| `confidence` の値の決め方 | 確信度の算出式と、既存の `confidence_scorer` との対応 | #212 |
+| checkpoint の識別子 | 既存 `tools/reference_trainer` の `Trainer` を基底にするか | #211（カタログ 7 の 2） |
+| 分類の判定（学習の有無）の実測 | 学習と対局評価の結果 | #211、#214 |
+
+子 Issue（#208 から #214）の状態は、この Issue の完了条件に含めて確認します。PR のマージだけでは完成しません。
 
 ## 5. 仮の値（#205 で定めた値）
 
@@ -349,7 +372,7 @@ StrategyEngine<State, Move>（新規。#208）
 | 子 Issue | この文書で定めた範囲                             | 残り                                    |
 | ------- | -------------------------------------- | ------------------------------------- |
 | #208    | 4.1 から 4.5 の I/F。C++ の宣言と試験            | 宣言、`StrategyEngine`、Adapter の実装       |
-| #209    | 4.6 の項目と 2.2 の `learning` 判定           | JSON Schema と検証                       |
+| #209    | 4.6 の項目と 2.2 の `learning` 判定、4.10 の schema と検査 | Kadoka Best ParticipantRegistry への登録       |
 | #210    | 3.1 の分類と既存の場所                          | 未確認の手法の既存実装確認、未実装の手法（Beam、Expectimax） |
 | #211    | 3.2 の分類、4.4 の Trainer                  | 学習の実装、既存 Trainer との統合の判断              |
 | #212    | 3.3 の分類、`confidence` と `source_rating` | 不確実性の算出、Active Learning の実装           |
@@ -368,6 +391,7 @@ StrategyEngine<State, Move>（新規。#208）
 ## 8. 検証
 
 - 先行実装（4.8）の試験: `kadoka_ai_technique_contract_test` を CTest で実行します（Release、`-j1`、1コア指定でビルド）。
+- Manifest の検査（4.10）: `python3 -I tools/ai_technique/check_manifest.py`。
 - 文書の検査: `python3 tools/check_docs.py doc`、`python3 tools/check_links.py doc/README.md`。
 - 手抜きの検査: `python3 tools/check_shortcuts.py --base origin/main --head HEAD`。
 - 検査の結果は、この作業の完了報告に記録します。
