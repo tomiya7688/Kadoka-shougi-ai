@@ -628,6 +628,19 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_opening_provider_test COMMAND kadoka_opening_provider_test)
 endif()
 
+# { 責務: [kadoka_shogi_concept_ontology: 5ゲームで共有する抽象概念の辞書と、ゲーム固有の要素から概念への写像の検査を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_concept_ontology tools/concept_ontology/src/concept_ontology.cpp)
+
+target_include_directories(kadoka_shogi_concept_ontology
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/concept_ontology/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_concept_ontology_test: 概念IDの形式・初期概念12種・登録の重複と空の拒否・ゲーム写像の検査を検証する], 依存: [kadoka_shogi_concept_ontology] }
+  add_executable(kadoka_concept_ontology_test tests/concept_ontology_test.cpp)
+  target_link_libraries(kadoka_concept_ontology_test PRIVATE kadoka_shogi_concept_ontology)
+  add_test(NAME kadoka_concept_ontology_test COMMAND kadoka_concept_ontology_test)
+endif()
+
 # { 責務: [kadoka_shogi_score_fusion: ML評価と手書き評価を候補手スコアへ統合する交換可能なFusionを提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_score_fusion tools/score_fusion/src/score_fusion.cpp)
 
