@@ -37,15 +37,18 @@ KNOWN_DEVICES = (DEVICE_CUDA, DEVICE_CPU)
 #   },
 #   "エラー": {"ValueError": "範囲外の値・未知の実行先・同時実行数が 1 でない時"},
 #   "補足": [
-#     "既定値は仮の値（#512）。学習データの規模が決まった後に実測して定義する",
+#     "既定値は理由付きの初期値（#512）。learning_core の TrainConfig と同じ値を使い、実測で変える時は #512 の結果で更新する",
 #     "クラウドに共有キューは無いため、同時実行数は 1 に固定する"
 #   ]
 # }
 @dataclass(frozen=True)
 class NeuralSpecialistConfig:
-    learning_rate: float = 0.001  # 仮の値: #512（実測後に定義）
-    epochs: int = 1  # 仮の値: #512（実測後に定義）
-    batch_size: int = 256  # 仮の値: #512（実測後に定義）
+    # 理由: AdamW の学習率の標準的な初期値。tools/learning_core/trainer.py の TrainConfig と同じ（#512）
+    learning_rate: float = 0.001
+    # 理由: 1 巡だけの学習を既定にし、GPU 時間を無断で増やさない安全側の上限（#512）
+    epochs: int = 1
+    # 理由: tools/learning_core/trainer.py の TrainConfig と同じミニバッチの行数（#512）
+    batch_size: int = 256
     device: str = DEVICE_CUDA
     allow_cpu_fallback: bool = False
     max_concurrent_jobs: int = 1

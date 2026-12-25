@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-25
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -157,7 +157,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み |
 | 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続）                                      |
 | 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
-| 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
+| 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）。NN の接続部品は `neural_specialist.py`（`NeuralSpecialist`、推論器と学習器を注入）で実装済み。NN の学習・推論の実行は依存先の決定後（下の「NN 専門モデルの依存先（#512）」）|
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
 | 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                              |
 | 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                            |
@@ -166,9 +166,23 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 本 v1 の制約:
 
 - 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡します。
-- 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
+- 分割 5 の NN 学習・推論は未接続です（v1 は軽量モデル）。接続部品（`NeuralSpecialist`）は、同じ I/F（fit / select_move / to_dict）で差し替えられるように実装済みです（#512）。依存先は下の「NN 専門モデルの依存先（#512）」に書きます。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
+
+## NN 専門モデルの依存先（#512）
+
+NN 専門モデルは `NeuralSpecialist` へ推論器（`predictor(position_id, legal_moves) -> scores`）と学習器（`trainer(samples, config, artifact_path, device)`）を注入して動かします。学習データと学習環境が決まるまで、学習と推論は実行しません。未実装の依存先は次のとおりです。
+
+| 依存先 | 状態 | 理由と Issue |
+| --- | --- | --- |
+| 学習データの規模と学習環境の決定 | 未決定 | 件数・時間・GPU の使用量が決まらないと学習を起動できません（#512）。 |
+| 局面の特徴量化（SFEN から入力テンソル） | 未実装 | 将棋の adapter は後続 Issue です。banken_nunu のコアは局面を文字列として扱うため、特徴量化は将棋側の adapter が担います（#202）。 |
+| `NnSample` から `tools/learning_core` の学習形式（x・pi・v）への変換 | 未実装 | `learning_core` の shard は方策と価値の形式（x・pi・v）で、`NnSample`（局面・着手・重み）とは形式が違います。変換には上の特徴量化が要ります（#512、#428）。 |
+| GPU での実行の確認 | 未実行 | `tools/learning_core/device.py` の `resolve_device` は torch が必要です。GPU の確認は学習を起動する時に行います（#512）。 |
+| 学習率・反復数・バッチの実測 | 未実施 | `NeuralSpecialistConfig` の既定値は理由付きの初期値です（学習率とバッチは `learning_core` の `TrainConfig` と同じ値、反復数は 1 巡）。実測後に更新します（#512、#428）。 |
+
+依存先が揃うまでは、専門モデルとして既存の軽量モデル（`specialist.py`）を使います。NN が候補を出せない時は `NeuralSpecialist.select_move` が `None` を返し、caller が fallback を使います（#512）。
 
 ## 未確定の点
 
