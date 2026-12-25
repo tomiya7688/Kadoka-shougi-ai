@@ -105,6 +105,46 @@ void test_residual_decreases() {
 
 /*
 {
+  "責務": { "test_learning_rate_scales_prediction": "shrinkage η が加算予測 base + η Σ tree(x) と第 1 ラウンドの MSE 減少に正しく効くことを確かめる（Issue #478）" },
+  "処理": [
+    "手で作った 2 本の同一の株（根が x0 <= 0.5 で分岐、葉 1.0 と -2.0）で予測を計算し、式の値と比べる",
+    "同じ訓練データで η = 0.05 と 0.5 の 1 ラウンドを学習し、第 1 ラウンドの訓練 MSE が η に応じて下がることを確かめる",
+    "η = 0.5 の第 1 ラウンドの MSE は、保存した木と η から求めた値と一致することを確かめる"
+  ]
+}
+*/
+void test_learning_rate_scales_prediction() {
+    RegressionTree stump;
+    stump.nodes.push_back({false, 0, 0.5, 1, 2, 0.0});
+    stump.nodes.push_back({true, 0, 0.0, 0, 0, 1.0});
+    stump.nodes.push_back({true, 0, 0.0, 0, 0, -2.0});
+    const GradientBoostingModel hand(0.25, 0.1, 1, {stump, stump});
+    assert(std::fabs(hand.predict({0.2}) - (0.25 + 0.1 * (1.0 + 1.0))) < 1e-12);
+    assert(std::fabs(hand.predict({0.9}) - (0.25 + 0.1 * (-2.0 + -2.0))) < 1e-12);
+
+    const auto [x, y] = make_step_data();
+    GradientBoostingConfig small;
+    small.rounds = 1;
+    small.learning_rate = 0.05;
+    GradientBoostingConfig large = small;
+    large.learning_rate = 0.5;
+    const GradientBoostingFit fit_small = fit_gradient_boosting(x, y, {}, {}, small);
+    const GradientBoostingFit fit_large = fit_gradient_boosting(x, y, {}, {}, large);
+    assert(fit_small.train_mse.size() == 2 && fit_large.train_mse.size() == 2);
+    assert(fit_small.train_mse[1] < fit_small.train_mse[0]);
+    assert(fit_large.train_mse[1] < fit_small.train_mse[1]);
+
+    /* 保存した木と η から予測を作り直し、記録された第 1 ラウンドの MSE と比べる */
+    double sum = 0.0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double diff = fit_large.model.predict(x[i]) - y[i];
+        sum += diff * diff;
+    }
+    assert(std::fabs(sum / static_cast<double>(x.size()) - fit_large.train_mse[1]) < 1e-12);
+}
+
+/*
+{
   "責務": { "test_depth_limit_and_leaf_size": "深さ 0 は定数の木になり、深さ 1 は節 3 個以内になることを確かめる" },
   "処理": [
     "max_depth 0 で全木の節が 1 個であることを確かめる",
@@ -294,6 +334,7 @@ void test_rejects_invalid_input() {
 
 int main() {
     test_residual_decreases();
+    test_learning_rate_scales_prediction();
     test_depth_limit_and_leaf_size();
     test_early_stopping_keeps_best_trees();
     test_constant_target_stops_at_patience();
