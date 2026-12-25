@@ -176,8 +176,10 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 ### 実装状態（#478、純粋アルゴリズム部品）
 
 - 実装済み: 回帰木の逐次適合（訓練 y の平均を初期値、残差へ深さ制限の木を最小二乗で適合、加算予測 base + η Σ tree）、検証 MSE による早期停止と最良木数への切り詰め、学習順と η を含むテキスト保存と復元。部品は `tools/pure_gradient_boosting`、試験は `tests/pure_gradient_boosting_test.cpp`。
-- 決めた値（暫定 preset）: 木数 100、η 0.05、深さ 3、葉の最小サンプル数 1、patience 10（いずれも Issue 本文の v1 に合わせる。patience は本文に無いため既定値として置いた）。分岐と改善の閾値は絶対値 1e-12。乱数は使わないため seed は不要。
-- 未実装（依存先）: 合法後継を評価する Engine と Core 接続（#217 の SearchRequest、#473 の共通枠）、Registry 登録と `pure_gradient_boosting_league`（#473、リーグ登録）、固定 seed の対局試験と同予算 baseline 比較（#473）、特徴 schema と学習データ（#227）。
+- 決めた値: 木数 100、η 0.05、深さ 3 は Issue 本文の v1 に合わせた値。葉の最小サンプル数 1 と patience 10 は本文に根拠が無いため仮の値（#478）。分岐と改善の閾値 1e-12（絶対値）も仮の値（#478）。乱数は使わないため seed は不要。
+- 未実装（依存: #217）: 合法後継を評価する Engine と Core 接続（#217 の SearchRequest に合わせる adapter）。
+- 未実装（依存: #473）: Registry 登録、`pure_gradient_boosting_league`、リーグ登録、固定 seed の対局試験と同予算 baseline 比較。
+- 未実装（依存: #227）: 特徴 schema と学習データ。
 - 承認欄は主担当の決定待ち（未承認のまま）。
 
 ## pure_svm（#479）
