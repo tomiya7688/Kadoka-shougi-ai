@@ -95,6 +95,39 @@ int main() {
             std::vector<PureTreeEdge>{{"wrong-parent", "other", "child", "7g7f"}}
         );
     });
+    // 係数が無限大の場合も拒否する（#45 境界テスト）
+    expect_invalid([] {
+        (void)UctStrategy{std::numeric_limits<double>::infinity()};
+    });
+    // prior の合計が0の場合は正規化できないため拒否する（#45 境界テスト）
+    expect_invalid([&] {
+        PuctStrategy zero_prior{
+            1.0,
+            [](const PureTreeNode&, const PureTreeEdge&) { return 0.0; },
+        };
+        (void)zero_prior.score_edges(parent, visited_edges);
+    });
+    // 親の価値がNaNの場合は拒否する（#45 境界テスト）
+    expect_invalid([&] {
+        PureTreeNode nan_parent = parent;
+        nan_parent.mean_value = std::numeric_limits<double>::quiet_NaN();
+        (void)uct.score_edges(nan_parent, edges);
+    });
+    // 事前確率0の子には探索項が入らず、スコアは平均価値Qだけになる（#45 境界テスト）
+    PuctStrategy zero_child_prior{
+        1.0,
+        [](const PureTreeNode&, const PureTreeEdge& edge) {
+            return edge.id == "edge-a" ? 1.0 : 0.0;
+        },
+    };
+    const std::vector<TreeSearchScore> zero_child_scores =
+        zero_child_prior.score_edges(parent, visited_edges);
+    assert(zero_child_scores.size() == visited_edges.size());
+    for (const auto& score : zero_child_scores) {
+        if (score.edge_id == "edge-b") {
+            assert(std::abs(score.score - 0.2) < 1e-12);
+        }
+    }
 
     PureTree tree = PureTree::empty();
     tree.add_node(PureTreeNode{"root", "root-pos", "root-path", 3, 1, 1, 1, 0.25});
