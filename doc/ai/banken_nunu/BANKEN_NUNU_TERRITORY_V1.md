@@ -111,7 +111,7 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 - OpeningProvider（`tools/opening_provider`）は、現局面で定跡候補を返す汎用部品です。
 - 番犬ヌーヌーは、どの定跡領域を専門とするかを定義し、その領域から集めたデータで専門モデルを学習し、領域の内外を認識して着手を決めます。
 - OpeningProvider だけで番犬ヌーヌーを実現したことにはしません。OpeningProvider は、OpeningPolicy（ROUTE 用）の候補源として再利用できます。
-- OpeningProvider との接続（anchor と route の取り込み adapter）は、#202 の分割 2 で作ります。
+- OpeningProvider との接続（anchor と route の取り込み adapter）は、#202 の分割 2 です。`OpeningProviderSource`・anchor 到達の走査・設定ファイルからの取り込み入口は実装済み（#509）。Python 側の `OpeningBridge` は未実装（依存: 未特定、#509 で確認）です。
 
 ## 比較方法
 
@@ -172,7 +172,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 ## 仕様不足（#509）
 
-- Python 側の `OpeningBridge`（`registry_bridge.py`）は未実装です。依存: なし（Issue #509 の残件には含まれません。扱いは未決定です）。
+- 未実装（依存: 未特定、#509 で確認）: Python 側の `OpeningBridge`（`registry_bridge.py`）。#509 の本文の残件（anchor 到達の走査・設定ファイルからの取り込み入口）には含まれず、`registry_bridge.py` 自体がまだ無いため、接続の口は作っていません。
 
 ## 未確定の点
 
