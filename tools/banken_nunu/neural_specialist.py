@@ -6,6 +6,7 @@ NN の推論器と学習器を caller が注入して差し替えられるよう
 この部品は torch を import せず、GPU の確保や実際の学習も行いません。
 実際の NN・学習の実行は、学習データの規模と学習環境を決めた後の別作業です（#512）。
 合法手のマスクと、NN が候補を出せない時の fallback の合図（None）を決める純粋ロジックを含みます。
+学習データの行列化（x・pi・v）と、局面の特徴量・着手の番号・推論器・学習器の注入口も含みます（#512）。特徴量の実装は注入で受け取ります。
 """
 
 from __future__ import annotations
@@ -261,3 +262,183 @@ class NeuralSpecialist:
         if self._record is None:
             return None
         return dataclasses.asdict(self._record)
+
+
+# NN の入出力の形。入力の次元と方策の次元を保持する（#512）。
+# {
+#   "責務": {"NnFeatureSpec": "NN の入力次元と方策次元を保持し、変換の形を決める"},
+#   "フィールド": {
+#     "input_dim": "入力ベクトルの次元（1 以上。学習形式の x の列数）",
+#     "policy_dim": "方策の次元（1 以上。学習形式の pi の列数）"
+#   },
+#   "補足": ["既定値は置かない。モデルの入出力の形は caller が学習データと合わせて決める（#512、#428）"]
+# }
+@dataclass(frozen=True)
+class NnFeatureSpec:
+    input_dim: int
+    policy_dim: int
+
+    # {
+    #   "責務": {"__post_init__": "次元が 1 以上の整数か検査する"},
+    #   "エラー": {"ValueError": "次元が 1 未満、または整数でない時"}
+    # }
+    def __post_init__(self) -> None:
+        for name, value in (
+            ("input_dim", self.input_dim),
+            ("policy_dim", self.policy_dim),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} は 1 以上の整数が必要です")
+
+
+# 学習データを学習形式の行列（x・pi・v）へ変換する。特徴量化と着手の番号化と価値は caller が注入する（#512）。
+# {
+#   "責務": {"encode_samples": "NnSample の列を x（入力）・pi（方策の one-hot）・v（価値）の行列にする"},
+#   "処理": [
+#     "学習データが空なら失敗する",
+#     "各局面を encode で入力ベクトルにし、次元と有限性を検査する",
+#     "各着手を move_index で番号にし、方策の範囲を検査して one-hot の pi にする",
+#     "各件の価値を value_of で求め、有限性を検査する",
+#     "重みが 1 でない件は失敗する（learning_core の shard に重みの列が無いため。#428 で決める）"
+#   ],
+#   "引数": {
+#     "samples": "学習データの列",
+#     "spec": "NN の入出力の形",
+#     "encode": "局面の識別子から入力ベクトルを作る関数（SFEN 等の特徴量化は将棋側の adapter が担う）",
+#     "move_index": "着手から方策の番号（0 以上 policy_dim 未満）を返す関数",
+#     "value_of": "学習データ 1 件から価値の目標を返す関数"
+#   },
+#   "戻り値": {"arrays": "(x, pi, v) の組。x と pi は行の列、v は値の列（すべて Python の float）"},
+#   "副作用": ["なし"],
+#   "エラー": {"ValueError": "学習データが空・次元や番号が範囲外・値が有限でない・重みが 1 でない時"}
+# }
+def encode_samples(
+    samples: Sequence[NnSample],
+    spec: NnFeatureSpec,
+    encode: Callable[[str], Sequence[float]],
+    move_index: Callable[[str], int],
+    value_of: Callable[[NnSample], float],
+) -> tuple[list[list[float]], list[list[float]], list[float]]:
+    if not samples:
+        raise ValueError("学習データが空です")
+    xs: list[list[float]] = []
+    pis: list[list[float]] = []
+    vs: list[float] = []
+    for sample in samples:
+        if sample.weight != 1.0:
+            raise ValueError(
+                "重みが 1 でない学習データは未対応です（#428 で shard の重みを決める）"
+            )
+        features = [float(value) for value in encode(sample.position_id)]
+        if len(features) != spec.input_dim or not all(
+            math.isfinite(v) for v in features
+        ):
+            raise ValueError("入力ベクトルの次元または値が不正です")
+        index = move_index(sample.move)
+        if (
+            isinstance(index, bool)
+            or not isinstance(index, int)
+            or not (0 <= index < spec.policy_dim)
+        ):
+            raise ValueError("着手の番号が方策の範囲外です")
+        target = [0.0] * spec.policy_dim
+        target[index] = 1.0
+        value = float(value_of(sample))
+        if not math.isfinite(value):
+            raise ValueError("価値の目標が有限ではありません")
+        xs.append(features)
+        pis.append(target)
+        vs.append(value)
+    return xs, pis, vs
+
+
+# 局面の入力を NN に通し、合法手だけのスコアを作る推論器を作る（#512）。
+# {
+#   "責務": {"make_predictor": "NN の順伝播を注入し、局面と合法手から着手のスコアの対応を返す推論器を作る"},
+#   "処理": [
+#     "局面を encode で入力ベクトルにし、次元を検査する",
+#     "forward に 1 件の入力を渡し、出力の次元（policy_dim）を検査する",
+#     "合法手の番号を move_index で求め、範囲外なら失敗する",
+#     "合法手ごとに番号の出力をスコアとして返す"
+#   ],
+#   "引数": {
+#     "spec": "NN の入出力の形",
+#     "encode": "局面の識別子から入力ベクトルを作る関数",
+#     "move_index": "着手から方策の番号を返す関数",
+#     "forward": "入力の行の列を受け取り、各行の方策のロジットの列を返す関数（torch 等は caller が包む）"
+#   },
+#   "戻り値": {"predictor": "NeuralSpecialist に渡す推論器 (position_id, legal_moves) -> scores"},
+#   "副作用": ["推論器を呼ぶたびに forward を 1 回呼ぶ"],
+#   "エラー": {"ValueError": "次元や番号が範囲外の時", "RuntimeError": "forward の出力の次元が policy_dim と違う時"}
+# }
+def make_predictor(
+    spec: NnFeatureSpec,
+    encode: Callable[[str], Sequence[float]],
+    move_index: Callable[[str], int],
+    forward: Callable[[list[list[float]]], Sequence[Sequence[float]]],
+) -> Callable[[str, Sequence[str]], dict[str, float]]:
+    def predictor(position_id: str, legal_moves: Sequence[str]) -> dict[str, float]:
+        features = [float(value) for value in encode(position_id)]
+        if len(features) != spec.input_dim:
+            raise ValueError("入力ベクトルの次元が input_dim と違います")
+        rows = forward([features])
+        if len(rows) != 1 or len(rows[0]) != spec.policy_dim:
+            raise RuntimeError("forward の出力の次元が policy_dim と違います")
+        logits = rows[0]
+        scores: dict[str, float] = {}
+        for move in legal_moves:
+            index = move_index(move)
+            if (
+                isinstance(index, bool)
+                or not isinstance(index, int)
+                or not (0 <= index < spec.policy_dim)
+            ):
+                raise ValueError("着手の番号が方策の範囲外です")
+            scores[move] = float(logits[index])
+        return scores
+
+    return predictor
+
+
+# 学習データを学習形式の行列にし、学習器へ渡す学習器を作る。実際の学習と shard の書き出しは注入する（#512）。
+# {
+#   "責務": {"make_trainer": "学習データを行列にして shard を書き、学習器を呼ぶ学習器を作る"},
+#   "処理": [
+#     "encode_samples で (x, pi, v) を作る",
+#     "artifact_path と同じ場所の shard.npz へ write_shard で書く",
+#     "run_training を shard・設定・成果物の場所・実行先で呼ぶ"
+#   ],
+#   "引数": {
+#     "spec": "NN の入出力の形",
+#     "encode": "局面の識別子から入力ベクトルを作る関数",
+#     "move_index": "着手から方策の番号を返す関数",
+#     "value_of": "学習データ 1 件から価値の目標を返す関数",
+#     "write_shard": "(path, x, pi, v) を受け取り shard を書く関数（learning_core の write_shard を caller が渡す）",
+#     "run_training": "(shard_path, config, artifact_path, device) を受け取り成果物を書く関数"
+#   },
+#   "戻り値": {"trainer": "NeuralSpecialist.fit に渡す学習器"},
+#   "副作用": ["write_shard が shard を書き、run_training が学習と成果物の書き出しを行う"],
+#   "エラー": {"ValueError": "encode_samples の検査に違反した時"}
+# }
+def make_trainer(
+    spec: NnFeatureSpec,
+    encode: Callable[[str], Sequence[float]],
+    move_index: Callable[[str], int],
+    value_of: Callable[[NnSample], float],
+    write_shard: Callable[
+        [Path, list[list[float]], list[list[float]], list[float]], object
+    ],
+    run_training: Callable[[Path, NeuralSpecialistConfig, Path, str], None],
+) -> Callable[[Sequence[NnSample], NeuralSpecialistConfig, Path, str], None]:
+    def trainer(
+        samples: Sequence[NnSample],
+        config: NeuralSpecialistConfig,
+        artifact_path: Path,
+        device: str,
+    ) -> None:
+        xs, pis, vs = encode_samples(samples, spec, encode, move_index, value_of)
+        shard_path = Path(artifact_path).parent / "shard.npz"
+        write_shard(shard_path, xs, pis, vs)
+        run_training(shard_path, config, artifact_path, device)
+
+    return trainer

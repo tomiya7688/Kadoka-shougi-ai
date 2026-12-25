@@ -177,12 +177,12 @@ NN 専門モデルは `NeuralSpecialist` へ推論器（`predictor(position_id, 
 | 依存先 | 状態 | 理由と Issue |
 | --- | --- | --- |
 | 学習データの規模と学習環境の決定 | 未決定 | 件数・時間・GPU の使用量が決まらないと学習を起動できません（#512）。 |
-| 局面の特徴量化（SFEN から入力テンソル） | 未実装 | 将棋の adapter は後続 Issue です。banken_nunu のコアは局面を文字列として扱うため、特徴量化は将棋側の adapter が担います（#202）。 |
-| `NnSample` から `tools/learning_core` の学習形式（x・pi・v）への変換 | 未実装 | `learning_core` の shard は方策と価値の形式（x・pi・v）で、`NnSample`（局面・着手・重み）とは形式が違います。変換には上の特徴量化が要ります（#512、#428）。 |
+| 局面の特徴量化（SFEN から入力ベクトル） | 注入口は接続済み、特徴量の実装は未実装 | `make_predictor` と `make_trainer` は `encode(position_id) -> 入力ベクトル` を注入で受け取ります（#512）。実際の SFEN の特徴量は将棋側の adapter が担い、後続 Issue で作ります（#202）。 |
+| `NnSample` から `tools/learning_core` の学習形式（x・pi・v）への変換 | 変換は接続済み（`encode_samples`）、重みの扱いは未対応 | 着手は one-hot の pi、価値は `value_of` で注入します。重みが 1 でない件は失敗させます（shard に重みの列が無いため。#428 で決めます）。`write_shard` は numpy の配列を受け取るため、caller が `np.asarray` で包んで渡します（#512、#428）。 |
 | GPU での実行の確認 | 未実行 | `tools/learning_core/device.py` の `resolve_device` は torch が必要です。GPU の確認は学習を起動する時に行います（#512）。 |
 | 学習率・反復数・バッチの実測 | 未実施 | `NeuralSpecialistConfig` の既定値は理由付きの初期値です（学習率とバッチは `learning_core` の `TrainConfig` と同じ値、反復数は 1 巡）。実測後に更新します（#512、#428）。 |
 
-依存先が揃うまでは、専門モデルとして既存の軽量モデル（`specialist.py`）を使います。NN が候補を出せない時は `NeuralSpecialist.select_move` が `None` を返し、caller が fallback を使います（#512）。
+`NeuralSpecialist` へ渡す推論器は `make_predictor`、学習器は `make_trainer` で作ります。学習の実行（`learning_core` の `train` の呼び出し）は、学習データの規模と学習環境が決まるまで行いません（#512）。依存先が揃うまでは、専門モデルとして既存の軽量モデル（`specialist.py`）を使います。NN が候補を出せない時は `NeuralSpecialist.select_move` が `None` を返し、caller が fallback を使います（#512）。
 
 ## 未確定の点
 
