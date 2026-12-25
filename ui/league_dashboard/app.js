@@ -2,7 +2,7 @@
 "use strict";
 
 /* 画面の状態。bundle は読み込んだ LeagueBundle。 */
-const state = { bundle: null, tab: "builder", sortBy: "rating", desc: true, selectedId: null, aiId: null, matchId: null, hmMode: "participant", config: null, presets: {} };
+const state = { bundle: null, tab: "builder", sortBy: "rating", desc: true, method: "glicko1", selectedId: null, aiId: null, matchId: null, hmMode: "participant", config: null, presets: {} };
 /* タブの定義（id と表示名）。 */
 const TABS = [["builder", "League Builder"], ["ranking", "Ranking"], ["detail", "AI Detail"], ["versions", "Versions"], ["graph", "Rating Graph"], ["h2h", "Head-to-head"], ["matches", "Match Explorer"], ["live", "Live"], ["promotion", "Promotion"], ["hof", "Hall of Fame"], ["compare", "Comparison"]];
 
@@ -75,8 +75,9 @@ function renderTab(b) {
   const ai = state.aiId || b.participants[0].ai_id;
   if (state.tab === "builder") return renderBuilder(b);
   if (state.tab === "ranking") {
-    const rows = M.buildRanking(b, { sortBy: state.sortBy, desc: state.desc });
-    return "<h2>Ranking</h2>" + table([{ t: "Rank", sort: "rank" }, "AI", "Version", { t: "Rating", sort: "rating" }, "±RD", { t: "W", sort: "w" }, { t: "L", sort: "l" }, { t: "D", sort: "d" }, { t: "Win%", sort: "winPct" }, { t: "Games", sort: "games" }, "直近", "vs Prev", "平均手時間ms", "失敗率", "HW", "config", "更新", "注意"],
+    const rows = M.buildRanking(b, { sortBy: state.sortBy, desc: state.desc, method: state.method });
+    const methodSel = "<label>Rating 方式 <select id='rating-method'>" + M.RATING_METHODS.map((m) => "<option" + (m === state.method ? " selected" : "") + ">" + m + "</option>").join("") + "</select></label>";
+    return "<h2>Ranking</h2><div class='row'>" + methodSel + "</div>" + table([{ t: "Rank", sort: "rank" }, "AI", "Version", { t: "Rating", sort: "rating" }, "±RD", { t: "W", sort: "w" }, { t: "L", sort: "l" }, { t: "D", sort: "d" }, { t: "Win%", sort: "winPct" }, { t: "Games", sort: "games" }, "直近", "vs Prev", "平均手時間ms", "失敗率", "HW", "config", "更新", "注意"],
       rows.map((r) => [r.rank, '<a href="#" class="pl" data-id="' + esc(r.id) + '">' + esc(r.ai_id) + "</a>", esc(r.version), num(r.rating), num(r.rd), r.w, r.l, r.d, pct(r.winPct), r.games, esc(r.form), r.vsPrev ? r.vsPrev.w + "-" + r.vsPrev.l + "-" + r.vsPrev.d : "-", num(r.avgMoveMs), pct(r.failRate), esc(r.hardware), esc(r.config_hash), esc(r.last_updated), esc(r.warning)]));
   }
   if (state.tab === "detail") {
@@ -196,6 +197,8 @@ function wire(view) {
   on(".ml", (el) => { state.matchId = el.dataset.id; render(); });
   on("#hm-p", () => { state.hmMode = "participant"; render(); });
   on("#hm-a", () => { state.hmMode = "ai"; render(); });
+  const rm = view.querySelector("#rating-method");
+  if (rm) rm.addEventListener("change", () => { state.method = rm.value; render(); });
   const sel = view.querySelector("#ai-select");
   if (sel) sel.addEventListener("change", () => { state.aiId = sel.value; render(); });
   const val = (id) => view.querySelector("#" + id).value;
