@@ -2,7 +2,7 @@
 
 - 目的: 多数の AI・checkpoint を選んで League を組み、順位・勝率・相性・学習世代の強さを観測する画面の設計と契約を定めます。
 - 状態: 部分実装（v1。Issue #323 は未完了。League 本体との接続は #302 待ち）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: [GUI 技術の決定（ADR-0003）](../adr/0003-gui-technology.md)、[Rating Store](../ai/LEAGUE_RATING_STORE_V1.md)、[対局結果ストア](../specifications/MATCH_RESULT_STORE_V1.md)、Issue #323（親 #205）
 
 ## 要約
@@ -57,6 +57,17 @@ Rating の既定は Glicko-1 形式で、[Rating Store](../ai/LEAGUE_RATING_STOR
 - League の実行・pause/resume の実処理、worker 状態の供給（#302 の League 本体に依存。GUI は契約の JSON と制御要求だけを扱います）。
 - 「この対局群を dataset へ送る」導線（#323 で将来検討。来歴の項目の用意までです）。
 - UI Analyzer による画面の自動検査への登録（#103）。
+
+## 仕様不足（#323）
+
+次の項目は、仕様や根拠が repo に無いため推測で決めていません。現状の扱いを示し、確定は #323 で行います。
+
+- TrueSkill 風・Bayesian paired 方式: 入力・更新式・区間の定義が無いため、指定は拒否のままです。
+- Elo の K（現在 32）と Glicko-2 の τ（現在 0.5）: 一般的な既定値です。League の実データに基づく確定値は未定です。
+- 自動昇格の閾値: `auto_promote` の既定は無効です。各ゲートの数値（最低対局数・Rating 差など）の既定値は未定です。
+- Rating 方式の全画面統一: 順位表は方式を選べますが、AI 詳細・Rating グラフ・版表は既定の glicko1 のままです。方式を選べる範囲は未定です。
+- cost_normalized（費用・電力の正規化）: 費用と電力の測定元と単位が未定です。現在は正規化の計算を行わず、入力の値をそのまま比べます。
+- dataset への送信導線: 送信先・形式・承認の流れが未定です。来歴の項目だけを用意しています。
 
 ## 検査
 
