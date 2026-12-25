@@ -328,7 +328,7 @@ Parser Registry / Parser (#11)
       ↓
 ParsedRecord stream
       ↓
-Preprocess (`PREPROCESSING_PIPELINE_V1.md`) / Split
+Preprocess / Split
       ↓
 Trainer
 ```

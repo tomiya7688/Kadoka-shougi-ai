@@ -100,8 +100,7 @@ target_link_libraries(kadoka_shogi_ai_package PUBLIC kadoka_shogi_runtime kadoka
 
 add_library(
   kadoka_shogi_training_parser
-  tools/training_parser/src/core_history_parser.cpp tools/training_parser/src/dataset_splitter.cpp
-  tools/training_parser/src/parser.cpp tools/training_parser/src/preprocessing_pipeline.cpp
+  tools/training_parser/src/core_history_parser.cpp tools/training_parser/src/parser.cpp
   tools/training_parser/src/recursive_importer.cpp tools/training_parser/src/sfen_lines_parser.cpp)
 
 add_dependencies(kadoka_shogi_training_parser kadoka_rule_check)
@@ -1053,24 +1052,6 @@ if(BUILD_TESTING)
   target_link_libraries(recursive_training_importer_test PRIVATE kadoka_shogi_training_parser)
   add_test(NAME recursive_training_importer_test COMMAND recursive_training_importer_test)
 
-  add_executable(preprocessing_pipeline_test tests/preprocessing_pipeline_test.cpp)
-  target_link_libraries(preprocessing_pipeline_test PRIVATE kadoka_shogi_training_parser)
-  add_test(NAME preprocessing_pipeline_test COMMAND preprocessing_pipeline_test)
-  if(MSVC)
-    target_compile_options(preprocessing_pipeline_test PRIVATE /UNDEBUG)
-  else()
-    target_compile_options(preprocessing_pipeline_test PRIVATE -UNDEBUG)
-  endif()
-
-  add_executable(dataset_splitter_test tests/dataset_splitter_test.cpp)
-  target_link_libraries(dataset_splitter_test PRIVATE kadoka_shogi_training_parser)
-  add_test(NAME dataset_splitter_test COMMAND dataset_splitter_test)
-  if(MSVC)
-    target_compile_options(dataset_splitter_test PRIVATE /UNDEBUG)
-  else()
-    target_compile_options(dataset_splitter_test PRIVATE -UNDEBUG)
-  endif()
-
   # { 責務: [dataset_registry_test: 登録・再読込・参照整合性の回帰検証をCTestに登録する], 依存: [kadoka_shogi_dataset_registry] }
   add_executable(dataset_registry_test tests/dataset_registry_test.cpp)
   target_link_libraries(dataset_registry_test PRIVATE kadoka_shogi_dataset_registry)
@@ -1125,6 +1106,7 @@ if(BUILD_TESTING)
     target_compile_options(trainer_api_test PRIVATE -UNDEBUG)
   endif()
 endif()
+
 
 # { 責務: [kadoka_shogi_user_model_e2e: 指し手を採点する線形モデルと、作成・登録・読込のパイプラインを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_reference_trainer, kadoka_shogi_model_registry, kadoka_shogi_runtime, kadoka_shogi_dataset_transformer] }
