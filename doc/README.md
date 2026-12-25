@@ -141,6 +141,7 @@
 | [かたいやつ用 Dataset Recipe v1](training/KATAI_DATASET_RECIPE_V1.md)               | かたいやつ用の区分と既定重み                                                    |
 | [教師データの出所と過学習の防止 v1](training/TRAINING_DATA_SOURCES_V1.md)                    | リーグ対局・生成対局・外部棋譜の扱いと、外部棋譜を正解にしない規則                                 |
 | [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                                       |
+| [Blame Assignment v1](training/BLAME_ASSIGNMENT_V1.md)                                | 崩壊の直前の手へ、horizon 手以内で減衰させて責任を配る（既定値は仮の値: #53）                  |
 | [かたいやつ用 Badness / Risk 評価I/F v1](ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)     | 合法手ごとの badness / risk / collapse と安全手選択（least-bad）の共通I/F          |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
