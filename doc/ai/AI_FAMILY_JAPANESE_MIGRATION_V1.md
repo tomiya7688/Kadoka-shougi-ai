@@ -66,6 +66,33 @@
 | 学習との統合             | 学習の実行（#66 の学習基盤と実行器） | 学習の結果に依存するため。この Issue では学習を行いません                                                 |
 | confidence         | 未実装（設計書に明記）          | 確信度の部品が未実装のため。既存の仕様は [Confidence Scorer v1](CONFIDENCE_SCORER_V1.md)             |
 
+## 対象 AI の役割と既存文書の対応
+
+役割の欄は `README.md` の「初期のエンジン系統」と、対応する既存文書の記述です。学習方針は、学習の結果に依存するため、この文書では確定しません。
+
+| 対象（Issue #93）      | 役割（README の表示）          | 既存文書（候補）                                                                     | 学習方針                 |
+| ----------------- | --------------------- | ---------------------------------------------------------------------------- | -------------------- |
+| Evaluate          | 手で作った評価と探索            | [αβ探索 v1](tree/ALPHA_BETA_SEARCH_V1.md)（候補。役割の一致は要確認）                       | 仕様不足（#93）            |
+| Evaluate Learning | 評価と学習で得た部品の組み合わせ      | なし                                                                           | 仕様不足（#93）            |
+| Hyper Fast        | 応答時間を最優先にした候補更新型のエンジン | なし                                                                           | 仕様不足（#93）            |
+| Mine Learning     | 状態や履歴を変えた複数の学習実験      | [経路履歴 v1](mine_learning/PATH_HISTORY_V1.md)                                  | 仕様不足（#93）            |
+| Tree AI           | 学習とともに育てられる木構造の学習データ  | [Pure Tree v1 永続形式](tree/PURE_TREE_V1.md)                                      | 仕様不足（#93）            |
+| Kadoka Best AI    | 時間の予算の中で最も強い複数手法の組み合わせ | [Kadoka Best 構成 manifest v1](KADOKA_BEST_MANIFEST_V1.md)                       | 仕様不足（#93）            |
+| Super Star        | 実績のある手法を集めた大型のアンサンブル  | なし                                                                           | 仕様不足（#93）            |
+| かどか / まる         | UI とテストのための、わざと弱い性格つきエンジン | [gap list（おばけ Kadoka）](../development/gap_lists/obake-kadoka.md)、[gap list（おばけ まる）](../development/gap_lists/obake-maru.md) | 仕様不足（#93）            |
+| 湯のみコウモリ           | （README に表示なし）          | [gap list](../development/gap_lists/yunomi-bat.md)                             | 仕様不足（#93）            |
+| かたいやつ             | （README に表示なし）          | [悪手評価器 v1](katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)                              | 仕様不足（#93）            |
+| 賢者メリースライム         | 多様な手法を組み合わせる総合AI（方針）  | [賢者メリースライムの構成 v1](../specifications/SAGE_COMPOSITION_V1.md)                    | 仕様不足（#93）            |
+
+## 仕様不足（#93）
+
+次の項目は、依存先が未実装のため、この文書では数値や手順を書きません。仮の値は置きません。
+
+- 学習方針（各 AI の学習データ、学習の回数、評価の閾値）: 学習の実行の結果に依存します。依存先の Issue 番号は、学習の実行を担当する Issue が決まり次第、ここに追記します（#93）。
+- Evaluate Learning、Hyper Fast、Super Star の設計書: 既存文書がありません。新しい設計書は、AI 実装（#93 の非対象）の後に作ります（#93）。
+- 湯のみコウモリ、かたいやつの README 上の役割: README に表示がありません。表示名を決めるまで、役割は gap list の記述に従います（#93）。
+- 役割の一致の確認（Evaluate と αβ探索 v1）: 候補としての対応のみです。役割が一致するかは、Evaluate の設計書が決まった後に確認します（#93）。
+
 ## 検査
 
 - `python3 tools/check_docs.py doc` と `python3 tools/check_links.py doc/README.md` で、この文書と目次のリンクを確認します。
