@@ -1230,6 +1230,26 @@ endif()
 
 # { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
 target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
+# { 責務: [kadoka_shogi_prince_check_avoidance: 私だけの王子様（#410）の王手経路・CheckabilityMap・一様方策の P(Check≤H)・CheckAversion・プリセットの選択規則・telemetry を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_prince_check_avoidance
+  tools/prince_check_avoidance/src/check_routes.cpp
+  tools/prince_check_avoidance/src/check_horizon.cpp
+  tools/prince_check_avoidance/src/prince_objective.cpp
+  tools/prince_check_avoidance/src/prince_telemetry.cpp)
+
+add_dependencies(kadoka_shogi_prince_check_avoidance kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_prince_check_avoidance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/prince_check_avoidance/include)
+
+target_link_libraries(kadoka_shogi_prince_check_avoidance PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_prince_check_avoidance_test: 王手経路の分類・抑止数・一様方策の確率・CheckabilityMap・プリセットの選択規則・telemetry の1行 JSON を検証する], 依存: [kadoka_shogi_prince_check_avoidance] }
+  add_executable(kadoka_prince_check_avoidance_test tests/prince_check_avoidance_test.cpp)
+  target_link_libraries(kadoka_prince_check_avoidance_test PRIVATE kadoka_shogi_prince_check_avoidance)
+  add_test(NAME kadoka_prince_check_avoidance_test COMMAND kadoka_prince_check_avoidance_test)
+endif()
+
 # { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_mei_promotion tools/mei_promotion/src/mei_promotion.cpp)
 
