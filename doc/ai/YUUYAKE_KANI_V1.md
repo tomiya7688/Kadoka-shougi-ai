@@ -2,7 +2,7 @@
 
 - 目的: カニカニ銀の局面で、汎用探索より専門の判断を使う公式AI「夕焼けガニ」の v1 の仕様と、Issue #341 の完了条件の達成状況を示します。
 - 状態: v1 実装（部分実装。未達の項目は本文の「未達と理由」に記載）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 
 > 要約: 夕焼けガニは、カニカニ銀の構造（二枚の銀、居玉、金、飛角の有無）から専門領域の所属度 `affinity` を [0,1] で求めます。所属度が低ければ汎用の αβ 探索へ fallback し、専門外でカニカニ銀の知識を使いません。所属度が十分あれば、各根手を固定深さの minimax で評価し、攻撃の効用（CrabAttackUtility）を加点した専門手を、評価損が許容値以下の時だけ選びます。合法手・終局・千日手は Core のみで扱い、時間切れやノード上限でも合法手を返します。Anti-Kani 集団、子孫データセット、#323 の画面、学習データ、League 実測は外部依存のため未実装です。
 
@@ -99,15 +99,15 @@ OUTSIDE（低信頼）→ BREAKTHROUGH（攻撃駒が相手陣段3以内）→ R
 | Dual-Claw Attack Graph                            | 部分            | 支えの数と攻撃駒数の式。交換列・誘導・依存の枝は未実装                                 |
 | Multi-Front Attack                                | 部分            | 前線数、中央封鎖、SIDE_ATTACK の状態。交換列と遅延突破の探索は未実装                   |
 | King Exposure/Stall Model                         | 部分            | 静的な式。手数単位の停滞予測は未実装                                                   |
-| Anti-Kani population                              | 未達            | 対策集団の生成と hard dataset は学習基盤と棋譜データが必要（外部依存）                 |
+| Anti-Kani population                              | 仕様不足（#341） | 対策集団の生成と hard dataset は学習基盤と棋譜データが必要（外部依存）。対策の生成仕様が未定 |
 | branch saturation                                 | 部分            | 根手の完了数（coverage）を出す。未経験枝の優先と深い枝の探索は未実装                   |
 | specialist precompute/cache                       | 部分            | 局面の結果キャッシュ（時間制限が無い時のみ）。定石グラフと置換表は未実装               |
 | territory confidence/fallback                     | 達成            | 高・境界・低の経路と汎用 fallback                                                      |
 | descendant dataset                                | 部分            | DESCENDANT 状態と系譜フラグまで。データセット化は未実装                                |
 | Specialist Promotion Gate                         | 部分            | Elo Delta の式と昇格条件の判定関数。実測の対局は League（#323 の画面と実測基盤）が必要 |
-| Pure/Reference                                    | 部分            | `pure_kani_general_reference_v1` を登録。Issue に挙がる他の pure\_\* 系 ID は未実装    |
-| #323 specialist leaderboard                       | 未達            | #323（GUI）に依存するため未実装                                                        |
-| 既存の定石系公式AIへの Supremacy Requirement 反映 | 未達            | 対象の #337〜#340 の公式AI実装がリポジトリに無く、反映先が無い                         |
+| Pure/Reference                                    | 部分            | `pure_kani_general_reference_v1` を登録。`pure_kani_kani_book_v1`・`pure_dual_claw_attack_v1`・`pure_kani_kani_territory_v1`・`pure_opening_branch_saturation_v1` は、Issue に各 ID の挙動の定義が無いため仕様不足（#341） |
+| #323 specialist leaderboard                       | 仕様不足（#341） | #323（GUI）に依存するため未実装                                                        |
+| 既存の定石系公式AIへの Supremacy Requirement 反映 | 仕様不足（#341） | 対象の #337〜#340 の公式AI実装がリポジトリに無く、反映先が無い                         |
 
 ## 10. 仮の値
 
