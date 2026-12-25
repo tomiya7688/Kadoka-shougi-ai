@@ -122,6 +122,11 @@ void test_hard_negatives() {
     const auto ids = mine_hard_negatives(records, 0.9);
     require(ids == std::vector<std::string>({"hi", "mid", "low"}), "mining order");
     expect_invalid([&] { mine_hard_negatives(records, 1.5); }, "threshold out of range");
+
+    // 同点（優先度と深刻度が同じ）は失敗IDの順になり、空の入力は空の列を返す
+    const std::vector<FailureRecord> tied{make_failure("hj", "s", 0.2, 0.5), make_failure("ha", "s", 0.2, 0.5)};
+    require(mine_hard_negatives(tied, 0.9) == std::vector<std::string>({"ha", "hj"}), "tie broken by id");
+    require(mine_hard_negatives(std::span<const FailureRecord>{}, 0.9).empty(), "empty input");
 }
 
 // {
@@ -149,6 +154,9 @@ void test_variants_and_split() {
         validate_failure_record(child);
     }
     require(children[0].failure_id == "p-1-m1", "child id");
+
+    // 空候補は子を作らない（空の列を返す）
+    require(generate_adversarial_variants(parent, std::span<const MutationCandidate>{}).empty(), "empty candidates");
 }
 
 // {
