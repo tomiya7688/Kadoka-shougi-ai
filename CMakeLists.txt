@@ -445,6 +445,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_auto_tuning_test COMMAND kadoka_auto_tuning_test)
 endif()
 
+# { 責務: [kadoka_fast_adaptation: 凍結した基礎モデルに少数 episode で適応する小さな適応器と、Reptile 型のメタ初期値学習を提供する], 依存: [] }
+add_library(kadoka_fast_adaptation tools/fast_adaptation/src/fast_adaptation.cpp)
+
+target_include_directories(kadoka_fast_adaptation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fast_adaptation/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_fast_adaptation_test: 予測・損失・少数 episode の適応・Reptile の改善と不正入力の拒否を検証する], 依存: [kadoka_fast_adaptation] }
+  add_executable(kadoka_fast_adaptation_test tests/kadoka_fast_adaptation_test.cpp)
+  target_link_libraries(kadoka_fast_adaptation_test PRIVATE kadoka_fast_adaptation)
+  add_test(NAME kadoka_fast_adaptation_test COMMAND kadoka_fast_adaptation_test)
+endif()
+
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
 if(BUILD_TESTING)
