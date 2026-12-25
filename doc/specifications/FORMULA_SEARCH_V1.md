@@ -17,17 +17,17 @@
 
 ## 実装の現状
 
-| 領域 | 実装 | 試験 | 関数・型の場所 |
-| --- | --- | --- | --- |
-| 型付きAST・保護演算・有限値評価・正規形ハッシュ | 実装済み | `kadoka_formula_spec_test` | `formula_spec.hpp`・`formula_spec.cpp` |
-| UCT/PUCTの参照式（同値試験の対象） | 実装済み | `kadoka_formula_spec_test` | `make_uct_formula`・`make_puct_formula` |
-| 式による子選択（無効時のPUCTへの戻し） | 実装済み | `kadoka_formula_spec_test` | `FormulaStrategy` |
-| 乱数生成・木の変異・系譜つきarchive | 実装済み | `kadoka_formula_generator_test` | `formula_generator.hpp`・`.cpp` |
-| 初期集団（UCT・PUCT・定数変異・乱数式） | 実装済み（本作業で追加） | `kadoka_formula_generator_test` | `build_initial_population` |
-| paired集計・holdout分離 | 実装済み | `kadoka_formula_league_test` | `paired_league.hpp`・`.cpp` |
-| Championの昇格・rollback | 実装済み（閾値は仮、後述） | `kadoka_formula_league_test` | `champion_registry.hpp`・`.cpp` |
-| successive halvingの計画・選抜 | 実装済み | `kadoka_formula_screening_test` | `screening.hpp`・`.cpp` |
-| 対局実行・エンジン接続・ablation | 未実装 | なし | 下の「依存先」を参照 |
+| 領域                        | 実装            | 試験                              | 関数・型の場所                                |
+| ------------------------- | ------------- | ------------------------------- | -------------------------------------- |
+| 型付きAST・保護演算・有限値評価・正規形ハッシュ | 実装済み          | `kadoka_formula_spec_test`      | `formula_spec.hpp`・`formula_spec.cpp`  |
+| UCT/PUCTの参照式（同値試験の対象）     | 実装済み          | `kadoka_formula_spec_test`      | `make_uct_formula`・`make_puct_formula` |
+| 式による子選択（無効時のPUCTへの戻し）     | 実装済み          | `kadoka_formula_spec_test`      | `FormulaStrategy`                      |
+| 乱数生成・木の変異・系譜つきarchive     | 実装済み          | `kadoka_formula_generator_test` | `formula_generator.hpp`・`.cpp`         |
+| 初期集団（UCT・PUCT・定数変異・乱数式）   | 実装済み（本作業で追加）  | `kadoka_formula_generator_test` | `build_initial_population`             |
+| paired集計・holdout分離        | 実装済み          | `kadoka_formula_league_test`    | `paired_league.hpp`・`.cpp`             |
+| Championの昇格・rollback      | 実装済み（閾値は仮、後述） | `kadoka_formula_league_test`    | `champion_registry.hpp`・`.cpp`         |
+| successive halvingの計画・選抜  | 実装済み          | `kadoka_formula_screening_test` | `screening.hpp`・`.cpp`                 |
+| 対局実行・エンジン接続・ablation      | 未実装           | なし                              | 下の「依存先」を参照                             |
 
 CMakeの登録は `CMakeLists.txt` の `kadoka_shogi_formula_spec`・`kadoka_shogi_formula_league` に書いてあり、CTestで実行します。
 

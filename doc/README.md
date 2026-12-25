@@ -85,7 +85,7 @@
 | 文書                                                                        | 何が分かるか                                               |
 | ------------------------------------------------------------------------- | ---------------------------------------------------- |
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
-| [探索式（Formula Search）v1](specifications/FORMULA_SEARCH_V1.md)            | 子選択式を型付きASTで表し、生成・screening・昇格を決める部品（対局接続は未実装） |
+| [探索式（Formula Search）v1](specifications/FORMULA_SEARCH_V1.md)              | 子選択式を型付きASTで表し、生成・screening・昇格を決める部品（対局接続は未実装）       |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)                 | データセットプールの偏りを測る指標                                    |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
