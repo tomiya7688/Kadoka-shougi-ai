@@ -221,6 +221,7 @@
 | [第1次 Tomiya AI リーグ 参加者名簿](development/FIRST_LEAGUE_ROSTER.md)               | 名前付き103体と名前なし手法単体59体（未実装）の名簿       |
 | [Codex ワークフロー](development/CODEX_WORKFLOW.md)                               | Codex に実装を任せる場面とタスクの形              |
 | [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                          | PRバックログの判断と理由                      |
+| [滞留PRの依存順検査](development/PR_BACKLOG_ORDER.md)                               | 滞留PRの一覧と依存順を機械的に出す検査（通信なし）         |
 | [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md)           | 証明書関連の更新に対する確認結果                   |
 | [ユーザー指示の記録](development/USER_DIRECTIVES.md)                                 | 作業の進め方、モデル配分、リーグと強さの順序の指示          |
 | [コーディング規約（日本語）](development/coding-guidelines.ja.md)                        | 実装規約の正本                            |
@@ -242,6 +243,7 @@
 | [第1次 Tomiya AI リーグ 参加者名簿](development/FIRST_LEAGUE_ROSTER.md)               | 名前付き101体と名前なし手法単体59体（未実装）の名簿       |
 | [Codex ワークフロー](development/CODEX_WORKFLOW.md)                               | Codex に実装を任せる場面とタスクの形              |
 | [オープンPRの判断記録](development/PR_BACKLOG_DECISIONS.md)                          | PRバックログの判断と理由                      |
+| [滞留PRの依存順検査](development/PR_BACKLOG_ORDER.md)                               | 滞留PRの一覧と依存順を機械的に出す検査（通信なし）         |
 | [Python証明書インシデントの確認記録](development/PYTHON_CERT_INCIDENT_CHECK.md)           | 証明書関連の更新に対する確認結果                   |
 | [ユーザー指示の記録](development/USER_DIRECTIVES.md)                                 | 作業の進め方、モデル配分、リーグと強さの順序の指示          |
 | [コーディング規約（日本語）](development/coding-guidelines.ja.md)                        | 実装規約の正本                            |
