@@ -1,6 +1,8 @@
 #include "kadoka/mine_fox/fox_league.hpp"
 
+#include <map>
 #include <stdexcept>
+#include <vector>
 
 namespace kadoka::shogi::mine_fox {
 
@@ -33,6 +35,38 @@ const char* kind_name(ExplorationKind kind) {
 
 } // namespace
 
+namespace {
+
+/*
+{
+  "責務": { "fox_config_map": "コンの設定を、個体と manifest で共通の設定 map にする" },
+  "処理": [
+    "探索戦略・出自の重み・確信度・score 換算・入力種別を文字列にして map に入れる",
+    "個体の search_config_hash と manifest の config_hash の両方がこの map から計算される（#504）"
+  ],
+  "引数": { "config": "プレイ設定" },
+  "戻り値": { "config": "設定 map" },
+  "補足": ["入力は position_key_only に固定し、経路や手数を含めない（#504）"]
+}
+*/
+std::map<std::string, std::string> fox_config_map(const FoxEngineConfig& config) {
+    return {
+        {"seed", std::to_string(config.seed)},
+        {"exploration", kind_name(config.exploration.kind)},
+        {"epsilon", std::to_string(config.exploration.epsilon)},
+        {"ucb_c", std::to_string(config.exploration.ucb_c)},
+        {"bonus_c", std::to_string(config.exploration.bonus_c)},
+        {"temperature", std::to_string(config.exploration.temperature)},
+        {"weight_self_play", std::to_string(config.weights.self_play)},
+        {"weight_external", std::to_string(config.weights.external)},
+        {"confidence_k", std::to_string(config.confidence_k)},
+        {"score_scale_cp", std::to_string(config.score_scale_cp)},
+        {"input", "position_key_only"},
+    };
+}
+
+} // namespace
+
 /*
 {
   "責務": { "make_fox_participant": "設定とモデル版から競技個体を作る" },
@@ -47,19 +81,7 @@ best::Participant make_fox_participant(const FoxEngineConfig& config, const std:
     participant.layer = best::LayerType::raw;
     participant.model_id = std::string(kFoxRegistryId);
     participant.model_version = model_version;
-    participant.search_config_hash = best::compute_config_hash({
-        {"seed", std::to_string(config.seed)},
-        {"exploration", kind_name(config.exploration.kind)},
-        {"epsilon", std::to_string(config.exploration.epsilon)},
-        {"ucb_c", std::to_string(config.exploration.ucb_c)},
-        {"bonus_c", std::to_string(config.exploration.bonus_c)},
-        {"temperature", std::to_string(config.exploration.temperature)},
-        {"weight_self_play", std::to_string(config.weights.self_play)},
-        {"weight_external", std::to_string(config.weights.external)},
-        {"confidence_k", std::to_string(config.confidence_k)},
-        {"score_scale_cp", std::to_string(config.score_scale_cp)},
-        {"input", "position_key_only"},
-    });
+    participant.search_config_hash = best::compute_config_hash(fox_config_map(config));
     participant.orchestrator_config_hash = best::compute_config_hash({{"mode", "none"}});
     participant.time_control_config_hash = best::compute_config_hash({{"limit", "none"}});
     participant.id = best::participant_id(participant);
@@ -78,6 +100,37 @@ best::Participant register_fox_participant(best::ParticipantRegistry& registry, 
     best::Participant participant = make_fox_participant(config, model_version);
     registry.register_participant(participant);
     return participant;
+}
+
+/*
+{
+  "責務": { "make_fox_manifest": "コンの AI Package を kadoka.best_manifest.v1 の raw 層 manifest として作る" },
+  "処理": [
+    "形式を kadoka.best_manifest.v1、層を raw、package_version を v1 にする",
+    "model に lonely_fox_kon と model_version を入れる",
+    "config に fox_config_map を入れ、config_hash を計算する（個体の search_config_hash と同じ値になる）",
+    "validate_manifest で検査し、問題があれば拒否する"
+  ],
+  "引数": { "config": "プレイ設定", "model_version": "checkpoint のモデル版名（空なら拒否）" },
+  "戻り値": { "manifest": "検証済み manifest" },
+  "副作用": "なし",
+  "エラー": { "std::invalid_argument": "manifest の検査に失敗（model_version が空など）" },
+  "補足": ["サンドボックスでの外部プロセス実行は未実装（依存: manifest の実行仕様）。#504"]
+}
+*/
+best::KadokaBestManifest make_fox_manifest(const FoxEngineConfig& config, const std::string& model_version) {
+    best::KadokaBestManifest manifest;
+    manifest.format = "kadoka.best_manifest.v1";
+    manifest.layer = best::LayerType::raw;
+    manifest.package_version = "v1";
+    manifest.model = best::ArtifactReference{std::string(kFoxRegistryId), model_version};
+    manifest.config = fox_config_map(config);
+    best::refresh_config_hash(manifest);
+    const std::vector<std::string> errors = best::validate_manifest(manifest);
+    if (!errors.empty()) {
+        throw std::invalid_argument("fox manifest is invalid: " + errors.front());
+    }
+    return manifest;
 }
 
 /*

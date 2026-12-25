@@ -311,6 +311,33 @@ void test_registry_and_comparison() {
 
 /*
 {
+  "責務": { "test_fox_manifest": "AI Package の manifest が検証を通り、個体と同じ設定 hash で往復できることを確かめる" }
+}
+*/
+void test_fox_manifest() {
+    const kadoka::best::KadokaBestManifest manifest = make_fox_manifest(FoxEngineConfig{}, "v1");
+    check(kadoka::best::validate_manifest(manifest).empty(), "fox manifest validates");
+    check(manifest.model && manifest.model->id == kFoxRegistryId && manifest.model->version == "v1",
+          "manifest refers to the fox model");
+    const kadoka::best::Participant participant = make_fox_participant(FoxEngineConfig{}, "v1");
+    check(manifest.config_hash == participant.search_config_hash, "manifest hash matches the participant hash");
+    const std::string json = kadoka::best::serialize_manifest(manifest);
+    const kadoka::best::KadokaBestManifest restored = kadoka::best::deserialize_manifest(json);
+    check(kadoka::best::serialize_manifest(restored) == json, "manifest round-trips");
+    FoxEngineConfig other;
+    other.exploration.kind = ExplorationKind::Ucb;
+    check(make_fox_manifest(other, "v1").config_hash != manifest.config_hash, "config changes the manifest hash");
+    bool rejected = false;
+    try {
+        (void)make_fox_manifest(FoxEngineConfig{}, "");
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "empty model version is rejected");
+}
+
+/*
+{
   "責務": { "test_training_runner": "1コア指定の runner 受け口が学習と checkpoint 出力を行い、他のコア数を拒否する" },
   "処理": [
     "cores が 2 の依頼を拒否することを確かめる",
@@ -383,6 +410,7 @@ int main() {
         test_engine_trace();
         test_self_play_and_checkpoint();
         test_registry_and_comparison();
+        test_fox_manifest();
         test_training_runner();
         test_player_api_backend();
     } catch (const std::exception& error) {

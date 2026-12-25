@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kadoka/best/manifest.hpp"
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
 #include "kadoka/mine_fox/fox_engine.hpp"
@@ -36,6 +37,22 @@ namespace kadoka::shogi::mine_fox {
 */
 best::Participant register_fox_participant(best::ParticipantRegistry& registry, const FoxEngineConfig& config = {},
                                            const std::string& model_version = "v1");
+
+/*
+{
+  "責務": { "make_fox_manifest": "コンの AI Package を kadoka.best_manifest.v1 の raw 層 manifest として作る" },
+  "処理": [
+    "model に lonely_fox_kon と model_version を入れ、config に探索設定を入れて config_hash を計算する",
+    "validate_manifest で検査し、問題があれば拒否する"
+  ],
+  "引数": { "config": "プレイ設定", "model_version": "checkpoint のモデル版名（空なら拒否）" },
+  "戻り値": { "manifest": "検証済み manifest（config_hash は個体の search_config_hash と同じ）" },
+  "エラー": { "std::invalid_argument": "manifest の検査に失敗" },
+  "補足": ["サンドボックス実行（外部プロセス）は未実装。依存先は manifest の実行仕様（#504）"]
+}
+*/
+[[nodiscard]] best::KadokaBestManifest make_fox_manifest(const FoxEngineConfig& config = {},
+                                                         const std::string& model_version = "v1");
 
 /*
 {

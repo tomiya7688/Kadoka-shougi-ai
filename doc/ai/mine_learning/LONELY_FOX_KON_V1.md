@@ -1,7 +1,7 @@
 # 一人ぼっちのキツネ コン v1
 
 - 状態: v1 仕様（Issue #504）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 
 ## 目的
 
@@ -29,6 +29,7 @@
 | 自己対局 | `fox_engine.hpp` | `run_self_play` が対局し、終局から学習する |
 | Registry・比較 | `fox_league.hpp` | `register_fox_participant` と `run_comparison` |
 | 学習 runner 受け口 | `training_runner.hpp` | `run_training_via_runner` が 1 コア指定で自己対局学習し checkpoint を返す |
+| AI Package manifest | `fox_league.hpp` | `make_fox_manifest` が `kadoka.best_manifest.v1` の raw 層 manifest を作る。model は `lonely_fox_kon`、config_hash は個体の search_config_hash と同じ値（#504） |
 
 ## 学習単位
 
@@ -73,11 +74,12 @@ ExperienceStore は局面ごとに V(s) を、着手ごとに Q(s,a) を、出�
 ## 未実装と暫定値
 
 - 湯のみコウモリ本体が未実装のため、履歴あり/なしの ablation と実機比較は未達です（#57、#58）。比較口の `run_comparison` と、同じ条件で動く `Engine` I/F までを用意しています（#504）。
-- AI Package のサンドボックス経由の実行（manifest・外部プロセス）への対応は未達です。コンの manifest 形式と、サンドボックスで外部プロセスとして動かす仕様が設計書にないため、仕様不足として飛ばしました（#504）。`Engine` I/F は runtime の `NativeEngineBackend`（`AIBackend` への既存の変換口）で Player 側の `AIBackend` として呼べることまでを確かめ、1 コア指定の学習 runner 受け口（`run_training_via_runner`）を行いました（#504）。
+- AI Package の manifest は `make_fox_manifest` で作り、検証・JSON 化・復元まで対応しました（#504）。サンドボックス経由で外部プロセスとして実行する部分は未達です。その仕様（実行の入口と資源制限）が設計書にないため、仕様不足として飛ばしました（#504）。`Engine` I/F は runtime の `NativeEngineBackend`（`AIBackend` への既存の変換口）で Player 側の `AIBackend` として呼べることまでを確かめ、1 コア指定の学習 runner 受け口（`run_training_via_runner`）を行いました（#504）。
+- 公式AIとしての掲載（`OfficialAiCatalog` への登録と Technique の部品指定）は未達です。依存先は #205（兄弟ゲーム間の共有 AI 手法カタログ）です。現状は ParticipantRegistry へ種別 experimental・層 raw で登録しています（#504）。
 - 棋力の世代推移・汎化性能の長時間評価は未実施です（#504）。
 - 外部棋譜を取り込む入口（`ExperienceSource::External` で `PositionExperience` を作る変換）は、型だけを用意し、棋譜の読み込みは未実装です（#504）。
 - 割引率・探索率・重み・確信度の半飽和回数・打ち切り手数などの既定値は暫定 preset です（#504）。
 
 ## 確認
 
-`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）、`NativeEngineBackend` 経由で合法手を返すこと（Player 側の AIBackend 呼び出し）を確認します。
+`mine_fox_test` は、同一局面・異経路の統合、持ち駒・手番・成りの区別、出自の分離、3つの還元方式、各探索戦略、未知局面の探索、合法手のみの選択、固有 trace、checkpoint の往復と破損拒否、seed 固定の再現性、自己対局からの学習、Registry 登録と ID の変化、AI Package manifest の検証と往復、同条件の対局比較、1 コア指定の学習 runner 受け口（複数コア指定の拒否と checkpoint 出力）、`NativeEngineBackend` 経由で合法手を返すこと（Player 側の AIBackend 呼び出し）を確認します。
