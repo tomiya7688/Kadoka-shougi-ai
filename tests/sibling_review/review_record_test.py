@@ -1,6 +1,6 @@
 """review_record_check.py と横展開Review記録の設計書を検査する unittest。
 
-実行: python3 -m unittest tests/sibling_review/review_record_test.py -v
+実行: python3 -I -m unittest discover -s tests/sibling_review -p review_record_test.py -v
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "sibling_review"))
 import review_record_check  # noqa: E402
 
 DOC_PATH = REPO_ROOT / "doc" / "architecture" / "SIBLING_METHOD_REVIEW_V1.md"
+TEMPLATE_PATH = REPO_ROOT / "tools" / "sibling_review" / "review_record_template.json"
 
 
 # {
@@ -75,6 +76,36 @@ class ReviewRecordDocTest(unittest.TestCase):
         for field in review_record_check.REQUIRED_FIELDS + review_record_check.LICENSE_FIELDS:
             with self.subTest(field=field):
                 self.assertIn(f"`{field}`", text)
+
+    # {
+    #   "責務": {"test_template_has_every_field_and_is_unfilled": "雛形が全項目を持ち、未記入の欄が検査で不備になることを確認する"},
+    #   "処理": ["雛形を読む", "項目の集合が検査の必須項目と一致するか見る", "license の項目を見る", "validate_record が未記入と値の不備を返すか見る"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {"AssertionError": "項目が一致しない、または雛形が合格してしまうとき"}
+    # }
+    def test_template_has_every_field_and_is_unfilled(self):
+        template = json.loads(TEMPLATE_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(set(template), set(review_record_check.REQUIRED_FIELDS))
+        self.assertEqual(set(template["license"]), set(review_record_check.LICENSE_FIELDS))
+        errors = review_record_check.validate_record(template)
+        self.assertNotEqual(errors, [])
+        for field in review_record_check.REQUIRED_TEXT_FIELDS:
+            with self.subTest(field=field):
+                self.assertIn(f"{field} が未記入です", errors)
+        self.assertIn("decision は 採用, 不採用, 保留 のいずれかにしてください", errors)
+
+    # {
+    #   "責務": {"test_doc_links_template_and_example": "設計書が雛形の場所と記入例を示し、雛形のファイルが存在することを確認する"},
+    #   "処理": ["設計書の本文を読む", "雛形ファイルへのリンクがあるか見る", "雛形ファイルが存在するか見る"],
+    #   "引数": {},
+    #   "戻り値": {},
+    #   "エラー": {"AssertionError": "リンクがない、またはファイルが存在しないとき"}
+    # }
+    def test_doc_links_template_and_example(self):
+        text = DOC_PATH.read_text(encoding="utf-8")
+        self.assertIn("tools/sibling_review/review_record_template.json", text)
+        self.assertTrue(TEMPLATE_PATH.is_file())
 
 
 class ReviewRecordValidateTest(unittest.TestCase):
