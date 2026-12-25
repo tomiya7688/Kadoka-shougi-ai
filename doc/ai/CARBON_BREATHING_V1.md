@@ -2,7 +2,7 @@
 
 - 目的: ダイヤモンド美濃の守備資源配分を専門にする公式AI「炭素呼吸」（Issue #339）の守備構造モデルと Engine adapter の仕様と実装状況を示す
 - 状態: v1 実装（一部。完了条件の一部は未達）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -66,6 +66,23 @@ v1 では、ダイヤモンド美濃の一致度、守備結合グラフ、Carbo
 | Pure/Reference | 未達 | `pure_diamond_mino_book_v1` など4つの参照個体は未作成。個体は `carbon_breathing` の1つだけ登録 |
 | #323 integration | 未達 | #323（GUI）が外部依存のため未実装 |
 | #337/#338/かたいやつとのbenchmark | 未達 | 対局の基盤と相手の個体が必要。v1 では実施していない |
+
+## 仕様不足（#339）
+
+Issue 本文だけでは決まらず、推測で実装していない項目です。決まるまで、対応する完了条件は「一部」か「未達」のままにします。
+
+| 項目 | 不足している内容 | 現状の扱い |
+| --- | --- | --- |
+| Pure/Reference（4個体） | `pure_diamond_mino_book_v1`・`pure_defense_bond_graph_v1`・`pure_diamond_mino_territory_v1`・`pure_defensive_resource_allocation_v1` が、それぞれどの探索・評価で動くか（入力、評価式、設定、Registry の family・model） | 未作成。名前だけで振る舞いを決めていない |
+| Diamond Territory の一致 | 「変形形」「別配置からの transposition」を、どの升の一致で一致とみなすか | 基準4升の一致と部分形成のみ |
+| Defense Bond Graph の辺 | tactical reinforcement の辺の定義（どの利き・駒の組を辺とするか） | 未実装 |
+| 取り返しの判定 | ピンや取られた後の盤面を含めた厳密な判定の基準 | 味方の利きの有無による近似（#339） |
+| Descendant | 系譜（由来の局面・個体）の情報源と、フラグを立てる条件 | 呼び出し側のフラグのみ |
+| Anti-Diamond population | 攻撃者の集合の定義、硬い局面の抽出方法、hard dataset への追加の手順 | 未実装。v1 の範囲外 |
+| seed・version の扱い | 実装着手仕様 v2 の入力にある seed の使い道（探索は決定的で seed を使わない） | 入力に無いまま。seed の扱いを決める必要がある |
+| #323 integration | GUI が読む metadata（diamond_affinity など）の出力形式と取得方法 | 未実装 |
+| ベンチマーク | #337・#338・かたいやつとの対局条件、相手個体の指定方法、固定条件の定義 | 未実施 |
+| 係数の学習 | AllocationValue の係数（初期値 #339）を、対局結果からどう調整するか | 初期値のみ。学習は未実装 |
 
 ## 設計判断（退けた案）
 
