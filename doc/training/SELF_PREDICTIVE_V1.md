@@ -71,6 +71,19 @@ NN の学習、盤面からの表現抽出、Core への接続は、この版で
 - 合法手の二値交差エントロピーは、全行動が 0.5 のとき log 2、合法手の予測が正しいとき小さい値になること、非合法のみの既知値を確認します。マスク付きトークンは、既知の確率と正解で平均値を確認します。どちらも範囲外・重複・総和の不正を拒否します。
 - 未実施: NN での学習、表現の崩壊の実測、decay と下限の測定。
 
+## 仕様不足（#276）
+
+Issue #276 の本文は、目的と auxiliary targets の一覧（next latent state、legal-action structure、future outcome distribution、masked board/tile tokens、temporal consistency）だけを示します。次の項目は本文に無いため、推測で確定せず未定のまま扱います。
+
+- 各 auxiliary target の数式、重み、入力の形式は未定です。本版の損失は、一般的な形（二乗誤差、コサイン、交差エントロピー）を既定として置いた純粋部分です。
+- future outcome distribution の結果の分類（勝ち・負け・引き分けなどの区分数と定義）は未定です。`future_outcome_cross_entropy` は分布を受けますが、分類の意味は決めていません。
+- temporal consistency の距離は未定です。本版は負のコサイン類似度を採用しましたが、他の距離との比較は行っていません。
+- legal-action structure の合法手の符号化（行動の番号付けと語彙）は未定です。`legal_action_bce` は行動の添字だけを扱います。
+- masked board/tile tokens のマスク比率、マスクの選び方、語彙（盤面・駒・タイルの符号化）は未定です。
+- 目標 EMA の減衰率（既定 0.99）、崩壊の分散の下限（既定 1e-6）、補助損失の重みと集約（平均）は、NN での測定前の既定値です。確定の根拠はありません。
+- 表現の保存先、Training Checkpoint への接続、Raw Model の初期化への使い方は未定です。
+- 対局ログの読み取り形式（ラベルの無い対局ログの取り込み単位）は未定です。
+
 ## 未解決事項
 
 - 予測器と目標エンコーダの NN 実装、学習の反復、表現の保存先は未定です（#276）。
