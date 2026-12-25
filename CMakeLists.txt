@@ -826,6 +826,16 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
+# { 責務: [kadoka_shogi_forget_view: 意図的な忘却 view の決定的生成と、順位・合意・頑健性の指標を提供する（Issue #392）], 依存: [なし（局面・Core に依存しない純粋関数）] }
+add_library(kadoka_shogi_forget_view tools/forget_view/src/forget_view.cpp)
+target_include_directories(kadoka_shogi_forget_view PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/forget_view/include)
+
+if(BUILD_TESTING)
+  add_executable(forget_view_test tests/forget_view_test.cpp)
+  target_link_libraries(forget_view_test PRIVATE kadoka_shogi_forget_view)
+  add_test(NAME forget_view_test COMMAND forget_view_test)
+endif()
+
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
 target_link_libraries(kadoka_shogi_champion_gate PUBLIC kadoka_shogi_json)
 target_include_directories(kadoka_shogi_champion_gate PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kadoka_best/include
