@@ -241,6 +241,82 @@ void test_scale_presets_grow_monotonically() {
     }
 }
 
+/*
+{
+  "責務": {
+    "test_activation_values": "ReLU6 と h-swish の既知の値（境界と中間値）が手計算と一致することを確かめる"
+  },
+  "副作用": "検証結果を失敗数へ反映する"
+}
+*/
+void test_activation_values() {
+    REQUIRE(activate(-1.0f, BlockActivation::ReLU6) == 0.0f);
+    REQUIRE(activate(7.0f, BlockActivation::ReLU6) == 6.0f);
+    REQUIRE(activate(-4.0f, BlockActivation::HSwish) == 0.0f);
+    REQUIRE(activate(3.0f, BlockActivation::HSwish) == 3.0f);
+    REQUIRE(activate(-1.5f, BlockActivation::HSwish) == -0.375f);
+    REQUIRE(std::fabs(activate(1.0f, BlockActivation::HSwish) - 4.0f / 6.0f) < 1e-6f);
+}
+
+/*
+{
+  "責務": {
+    "test_se_adds_expected_parameters_and_runs": "SE を入れるとパラメータ数が式どおり増え、出力は有限で決定的であり、SE なしと出力が変わることを確かめる"
+  },
+  "副作用": "検証結果を失敗数へ反映する"
+}
+*/
+void test_se_adds_expected_parameters_and_runs() {
+    const BoardMobileNetConfig plain_config = preset_config(LyricalScale::S, 32);
+    BoardMobileNetConfig se_config = plain_config;
+    se_config.use_se = true;
+    const BoardMobileNet plain(plain_config, 5U);
+    const BoardMobileNet with_se(se_config, 5U);
+
+    const auto expanded = static_cast<std::size_t>(plain_config.width * plain_config.expansion);
+    const auto hidden = expanded / static_cast<std::size_t>(plain_config.se_reduction);
+    const std::size_t per_block = hidden * expanded + hidden + expanded * hidden + expanded;
+    REQUIRE(with_se.parameter_count() ==
+            plain.parameter_count() + static_cast<std::size_t>(plain_config.block_count) * per_block);
+
+    std::vector<float> planes(static_cast<std::size_t>(plain_config.input_channels) * kBoardArea, 0.0f);
+    for (std::size_t i = 0; i < planes.size(); i += 5) {
+        planes[i] = 1.0f;
+    }
+    const PolicyValueOutput first = with_se.forward(planes);
+    const PolicyValueOutput second = with_se.forward(planes);
+    REQUIRE(first.policy_logits.size() == static_cast<std::size_t>(plain_config.policy_channels) * kBoardArea);
+    REQUIRE(first.value >= -1.0f && first.value <= 1.0f);
+    REQUIRE(first.policy_logits == second.policy_logits);
+    REQUIRE(first.policy_logits != plain.forward(planes).policy_logits);
+}
+
+/*
+{
+  "責務": {
+    "test_hswish_changes_output_and_bad_se_is_rejected": "h-swish の選択で出力が変わり、SE の縮小率が 0 以下なら例外を投げることを確かめる"
+  },
+  "副作用": "検証結果を失敗数へ反映する"
+}
+*/
+void test_hswish_changes_output_and_bad_se_is_rejected() {
+    const BoardMobileNetConfig relu_config;
+    BoardMobileNetConfig hswish_config;
+    hswish_config.activation = BlockActivation::HSwish;
+    std::vector<float> planes(static_cast<std::size_t>(relu_config.input_channels) * kBoardArea, 0.0f);
+    for (std::size_t i = 0; i < planes.size(); i += 3) {
+        planes[i] = 1.0f;
+    }
+    const BoardMobileNet relu_model(relu_config, 9U);
+    const BoardMobileNet hswish_model(hswish_config, 9U);
+    REQUIRE(relu_model.forward(planes).policy_logits != hswish_model.forward(planes).policy_logits);
+
+    BoardMobileNetConfig bad;
+    bad.use_se = true;
+    bad.se_reduction = 0;
+    EXPECT_THROWS((void)BoardMobileNet(bad, 1U));
+}
+
 } // namespace
 
 int main() {
@@ -252,6 +328,9 @@ int main() {
     test_same_seed_is_deterministic();
     test_invalid_inputs_are_rejected();
     test_scale_presets_grow_monotonically();
+    test_activation_values();
+    test_se_adds_expected_parameters_and_runs();
+    test_hswish_changes_output_and_bad_se_is_rejected();
     if (g_failures != 0) {
         std::cerr << g_failures << " checks failed\n";
         return 1;
