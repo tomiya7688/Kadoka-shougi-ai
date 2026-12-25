@@ -114,7 +114,7 @@ selected = argmax_{a in C} ArtScore(Apply(s, a)), C = {a : shogi(a) >= max shogi
 
 ## 検証
 
-- `kadoka_gaka_test`（98 件の検査）: 描画の決定性と tone、preset の識別子（ControlFieldArt を含む）、空盤と設定の検査、Free の総当たり最大との一致、Target の類似度 1、ArtProgress の差、軌跡探索の 1 手読みと予算、reward-hacking の検出、作品 JSON の内容、ガード preset の候補と入力検査、benchmark の入口（Rating・OFF 比較・対照）、Registry 登録と ID の安定性。
+- `kadoka_gaka_test`（102 件の検査）: 描画の決定性と tone、preset の識別子（ControlFieldArt を含む）、空盤と設定の検査、Free の総当たり最大との一致、Target の類似度 1、ArtProgress の差、軌跡探索の 1 手読みと予算、reward-hacking の検出、作品 JSON の内容、ガード preset の候補と入力検査、benchmark の入口（Rating・OFF 比較・対照）、Registry 登録と ID の安定性。
 - 実行: `cmake --build <build> --target kadoka_gaka_test && <build>/kadoka_gaka_test`（終了コード 0 で成功）。
 
 ## 未実装の完了条件（Issue #370 の完了条件のうち、この版では実装しないもの）
