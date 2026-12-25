@@ -2,7 +2,7 @@
 
 - 目的: 学習・検証などの分割で使う Dataset 混合の宣言（recipe）を、dataset pool の catalog と照合し、具体的な digest・重み・件数を持つ決定的な解決済み計画に変換する仕組みを定めます。
 - 状態: 現行（v1）。実装とテスト（`dataset_recipe_resolver_test`）を備えます。
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 
 > **この文書は日本語正本（canonical document）です。** Dataset Recipe Resolver の仕様については、この日本語版を正として扱います。
 
@@ -27,6 +27,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 - 複数 seed の管理。重み付き選択は単一 seed の列を返す関数だけを範囲に含む（後述）
 - catalog の作成と digest の計算
 - CMake への組み込み（登録済み）
+- 学習への接続（Issue #48）: 解決済み計画を学習入力ストリームとして実行する部分は範囲外です。依存先は学習 runner（`tools/heavy_job/run_heavy_slot.sh`）で、この作業の時点では main に入っていないため学習は実行していません（runner 未着）。runner が main に入った後の別作業で接続します。
 
 ## 入力
 
