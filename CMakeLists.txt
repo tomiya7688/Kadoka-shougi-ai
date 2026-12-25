@@ -364,6 +364,10 @@ target_include_directories(kadoka_usi_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 
 target_link_libraries(kadoka_usi_engine PRIVATE kadoka_shogi_core kadoka_shogi_alpha_beta)
 
+# { 責務: [kadoka_banken_nunu_legal: USI の position の語から局面の SFEN と合法手を出す（番犬ヌーヌーの USI 入口の合法手の出所）], 依存: [kadoka_shogi_core] }
+add_executable(kadoka_banken_nunu_legal tools/banken_nunu/legal/main.cpp)
+target_link_libraries(kadoka_banken_nunu_legal PRIVATE kadoka_shogi_core)
+
 add_executable(kadoka_wire_compat tools/wire_compat/main.cpp)
 
 target_link_libraries(kadoka_wire_compat PRIVATE kadoka_shogi_ai_package)
@@ -768,6 +772,17 @@ if(BUILD_TESTING)
   # 番犬ヌーヌーの Opening Territory / TerritoryTracker の検査（#508）
   add_test(NAME banken_nunu_territory_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
+
+  # 番犬ヌーヌーの着手選択（Full Engine の純粋部分、分割 7、#514）の検査
+  add_test(NAME banken_nunu_move_choice_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/move_choice_test.py)
+  # 番犬ヌーヌーの USI 対局の着手選択（Full Engine と fallback の接続点、#514）の検査
+  add_test(NAME banken_nunu_full_chooser_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/full_chooser_test.py)
+  # 番犬ヌーヌーの USI 入口と合法手の出所の検査（#514）
+  add_test(NAME banken_nunu_usi_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_usi_test.py
+                   $<TARGET_FILE:kadoka_banken_nunu_legal>)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
