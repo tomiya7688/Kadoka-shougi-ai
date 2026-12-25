@@ -1,7 +1,10 @@
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -126,6 +129,36 @@ struct DormantConfig {
 
 /*
 {
+  "責務": { "TrainControl": "学習の時間制限と取り消しの指定を表す（#557 の時間・取消の共通要件。Engine 側の時間制御は別の残件）" },
+  "フィールド": {
+    "deadline": "この時刻以降は新しい例を始めない。未指定なら時間制限なし",
+    "cancel": "true になったら新しい例を始めない。null なら取り消しなし。値の所有は持たない"
+  },
+  "補足": ["既定値は時間制限・取り消しのどちらも無効で、学習は最後まで走る（#557）"]
+}
+*/
+struct TrainControl {
+    std::optional<std::chrono::steady_clock::time_point> deadline;
+    const std::atomic<bool>* cancel = nullptr;
+};
+
+/*
+{
+  "責務": { "TrainResult": "train_generation の結果（完了したか、何例ぶん更新したか）を表す（#557）" },
+  "フィールド": {
+    "examples_processed": "更新に使った例の数。epoch ごとの例を数え、再生標本は含めない",
+    "completed": "全 epoch を終えたら true。時間切れや取り消しで途中で止まったら false"
+  },
+  "補足": ["途中で止まった場合、標本庫へは何も入れない。同じ例で再度呼べば最初から学習し直す（#557）"]
+}
+*/
+struct TrainResult {
+    std::size_t examples_processed = 0;
+    bool completed = false;
+};
+
+/*
+{
   "責務": { "DormantLibrary": "世代ごとに重みの一部を所有させ、凍結した世代を再生と蒸留で守りながら新世代を学習する線形モデル" },
   "処理": [
     "begin_generation で未所有の重みを指定数だけ新世代へ割り当て、直前の重みを蒸留の教師として保存する",
@@ -195,19 +228,25 @@ class DormantLibrary {
 
     /*
     {
-      "責務": { "train_generation": "学習中の世代のデータを使って重みを更新する" },
+      "責務": { "train_generation": "学習中の世代のデータを使って重みを更新する。時間制限・取り消しに従って途中で止まれる（#557）" },
       "処理": [
         "各 epochs について、データを先頭から順に走査する",
+        "例を始める前に、取り消しフラグと時間制限を確かめ、満たされていれば途中で止めて completed=false を返す（#557）",
         "各例は新例の二乗誤差の勾配で更新し、続けて再生標本 replay_batch_size 件を巡回して取り出し、教師値への誤差と教師への蒸留項の勾配で更新する",
-        "各例は一度だけ標本庫へ入れる",
+        "全 epoch を終えたら、各例を一度だけ標本庫へ入れて completed=true を返す",
         "更新できるのは未所有の重みと学習中の世代が所有する重みだけ"
       ],
-      "引数": { "data": "学習中の世代の学習例。generation は学習中の世代と一致すること" },
-      "副作用": { "状態": "重み・標本庫・巡回位置を更新する" },
-      "エラー": { "std::invalid_argument": "学習中の世代が無い、例の世代や次元が不正、または値が有限でない場合" }
+      "引数": {
+        "data": "学習中の世代の学習例。generation は学習中の世代と一致すること",
+        "control": "時間制限と取り消しの指定。省略時は両方無効（#557）"
+      },
+      "戻り値": { "result": "更新した例の数と、完了したかどうか（#557）" },
+      "副作用": { "状態": "重み・標本庫・巡回位置を更新する。途中で止めた場合、止めるまでに更新した重みは残り、標本庫は変わらない（#557）" },
+      "エラー": { "std::invalid_argument": "学習中の世代が無い、例の世代や次元が不正、または値が有限でない場合" },
+      "補足": ["途中で止めた世代は学習中のまま残る。続けて学習するか end_generation で凍結する（#557）"]
     }
     */
-    void train_generation(const std::vector<Sample>& data);
+    TrainResult train_generation(const std::vector<Sample>& data, const TrainControl& control = {});
 
     /*
     {

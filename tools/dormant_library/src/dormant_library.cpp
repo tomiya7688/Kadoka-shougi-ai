@@ -1,5 +1,6 @@
 #include "kadoka/dormant/dormant_library.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -183,7 +184,7 @@ void DormantLibrary::begin_generation(std::uint32_t generation, std::size_t clai
     last_begun_ = generation;
 }
 
-void DormantLibrary::train_generation(const std::vector<Sample>& data) {
+TrainResult DormantLibrary::train_generation(const std::vector<Sample>& data, const TrainControl& control) {
     if (current_ == 0) {
         throw std::invalid_argument("学習中の世代が無いため、学習できない");
     }
@@ -215,8 +216,20 @@ void DormantLibrary::train_generation(const std::vector<Sample>& data) {
         }
     };
 
+    /* 取り消しフラグか時間制限が満たされたら true を返す。例の途中では判定しないため、重みは例ごとに整合する（#557）。 */
+    const auto stop_requested = [&control]() {
+        if (control.cancel != nullptr && control.cancel->load()) {
+            return true;
+        }
+        return control.deadline.has_value() && std::chrono::steady_clock::now() >= *control.deadline;
+    };
+
+    TrainResult result;
     for (std::size_t epoch = 0; epoch < config_.epochs; ++epoch) {
         for (const Sample& sample : data) {
+            if (stop_requested()) {
+                return result;
+            }
             /* 新例の二乗誤差の勾配で更新する。 */
             step(sample.features, predict(sample.features) - sample.target);
 
@@ -236,6 +249,7 @@ void DormantLibrary::train_generation(const std::vector<Sample>& data) {
                     position -= stored.size();
                 }
             }
+            ++result.examples_processed;
         }
     }
 
@@ -243,6 +257,8 @@ void DormantLibrary::train_generation(const std::vector<Sample>& data) {
     for (const Sample& sample : data) {
         reservoirs_.back().offer(sample);
     }
+    result.completed = true;
+    return result;
 }
 
 void DormantLibrary::end_generation() {

@@ -1,8 +1,8 @@
 # 冬眠する図書館 v1（Continual Learning 基幹）
 
 - 目的: Issue #557（冬眠する図書館：Continual Learning発展型AI）の基幹部として、世代ごとの重みの所有、凍結、再生標本庫、蒸留項の仕様と既定値を定めます。
-- 状態: 基幹 v1 実装（学習の核のみ。Engine 接続、League 登録、棋力評価は未実装。達成状況は後述）
-- 最終確認日: 2026-12-24
+- 状態: 基幹 v1 実装（学習の核と学習の停止（時間制限・取り消し）まで。Engine 接続、League 登録、棋力評価は未実装。達成状況は後述）
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -19,7 +19,7 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 ## 目的と非目標
 
 - 目的: 新世代の学習で、旧世代の holdout の誤差が増えにくい仕組みの核を、決定的に再現できる形で持つこと。
-- 非目標（v1）: 将棋の特徴量、Engine 接続、League 登録、時間制御、棋力比較。これらは [#557](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/557) の残件です。
+- 非目標（v1）: 将棋の特徴量、Engine 接続、League 登録、Engine 経由の時間制御、棋力比較。これらは [#557](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/557) の残件です。学習の核の時間制限と取り消しは v1 に含みます（#557）。
 - 非目標: 忘却を目的とする仕組み。[#392](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/392) の意図的忘却とは目的が逆です。
 
 ## 用語と前提
@@ -41,6 +41,13 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
    - 更新できるのは、未所有の重みと学習中の世代の重みだけです。
 3. 学習後、各例を世代の標本庫へ一度だけ入れます（Algorithm R による一様抽出）。
 4. `end_generation()` で世代を凍結します。以後その所有重みは、どの世代の学習でも変わりません。
+
+### 学習の停止（時間制限・取り消し、#557）
+
+- `train_generation(data, control)` の `control` は、期限（`deadline`）と取り消しフラグ（`cancel`）を持ちます。既定値は両方無効で、学習は最後まで走ります（#557）。
+- 停止の判定は各例の始まる前だけに行います。そのため、重みは例ごとに整合した状態で止まります（#557）。
+- 途中で止まった場合、`completed=false` を返します。標本庫へは何も入れず、世代は学習中のまま残ります。取り消しを解除して同じ例で再度呼べば、最初から学習し直して完了します（#557）。
+- 対局中の時間制御（Engine の思考時間）は、Engine 接続の残件です。この節は学習の核の停止だけを扱います（#557）。
 
 ## 既定値と根拠
 
@@ -68,6 +75,7 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 | 完了条件 | 状況 |
 | --- | --- |
 | 固有の学習核（replay、蒸留、parameter isolation） | 実装済み（`DormantLibrary`、`ReplayReservoir`） |
+| 時間・取消（学習の核） | 実装済み（`TrainControl`、単体試験 `test_time_and_cancel`）。途中停止時の重みと標本庫の整合を確かめる。Engine の思考時間との接続は未実装（#557） |
 | 固有手法除去ablation | 設定の作成のみ実装（`apply_ablation`。再生・蒸留を外した設定を作り、試験 `test_ablation_config`）。除去した学習の比較は未実施（#557）。parameter isolation の除去は、凍結の扱いの仕様が未定のため仕様不足（#557） |
 | 凍結世代の重みが、以後の学習で変わらないこと | 実装済み（単体試験 `test_isolation`） |
 | 蒸留の有無で旧世代の忘却量が変わること | 単体試験で確認（`test_distillation_reduces_forgetting`、単純な線形問題のみ） |
@@ -78,11 +86,23 @@ v1 の基幹は、線形モデルに次の3つを入れたものです。
 | `pure_continual_learning` との同予算比較、固有手法の除去 ablation の学習比較 | 未実装（#557） |
 | 未見相手の holdout 分割 | 純粋関数のみ実装（`split_unseen_opponents`、試験 `test_unseen_split`）。対局の相手の識別番号の出所は仕様不足（#557） |
 | 先後交換、速度・メモリ・棋力の測定 | 未実装（#557）。先後交換は将棋の特徴量の仕様が未定のため仕様不足（#557） |
-| 既存の名前付きAIとの重複の照合（本文・コード） | 未実施（#557）。v1 は `tools/dormant_library/` の新規追加で、既存の Engine 実装は変えていません |
+| 既存の名前付きAIとの重複の照合（本文・コード） | 照合済み（#557、下記「重複の照合」）。既存の Engine 実装は変えていません |
+
+## 重複の照合（#557）
+
+本文と既存の文書・コードを、継続学習・忘却・replay・蒸留・parameter isolation の語で照合しました（2026-12-25 時点）。
+
+- `pure_continual_learning`（#473 台帳、`doc/development/PURE_TECHNIQUE_AI_QUEUE.md` など）: 比較基準です。本個体とは別で、重複ではありません。
+- #392 の意図的忘却 AI（`doc/ai_catalog/ISSUES_428-357.md`）: 忘却を目的とする逆向きの個体です。本個体は忘却を減らす目的で、重複ではありません。
+- `tools/learning_core/`（light replay ratio）と `tools/training_recipe/`（replay の語）: 学習データの配合の仕組みで、名前付きAIではありません。世代の再生標本庫とは別の仕組みです。
+- 蒸留（distillation）の語は、`doc/ai_catalog/ISSUES_356-302.md` の教師蒸留の一般的な学習手法の列挙に現れるだけで、名前付きAIではありません。
+- parameter isolation を中核にする既存の名前付きAIは見つかりませんでした。
+
+照合の範囲は文書と `tools`・`engine` の検索までです。すべての名前付きAIの本文を読んだわけではないため、未検出の重複の可能性は残ります（#557）。
 
 ## 検証
 
-- 単体試験: `kadoka_dormant_library_test`。標本庫の容量・再現性、設定の範囲、学習の減少、凍結の不変性、蒸留による忘却の低減、未見相手の分割、不正入力を確かめます。
+- 単体試験: `kadoka_dormant_library_test`。標本庫の容量・再現性、設定の範囲、学習の減少、凍結の不変性、蒸留による忘却の低減、取り消しと期限による停止と再開、未見相手の分割、不正入力を確かめます。
 - 実行: `cmake --build <build-dir> --target kadoka_dormant_library_test -j2` のあと、`ctest -R kadoka_dormant_library_test` で確かめます。
 - 文書の検査: `python3 tools/check_docs.py doc` と `python3 tools/check_links.py doc/ai/DORMANT_LIBRARY_CL_V1.md`。
 

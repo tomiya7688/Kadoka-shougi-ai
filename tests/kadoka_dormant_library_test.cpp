@@ -1,5 +1,7 @@
 #include "kadoka/dormant/dormant_library.hpp"
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -306,6 +308,50 @@ void test_distillation_reduces_forgetting() {
 
 /*
 {
+  "責務": { "test_time_and_cancel": "取り消しと時間制限で学習が途中で止まり、状態が整合したまま再開できることを検証する（#557）" },
+  "処理": [
+    "取り消し済みの指定と、過去の期限の指定では、例を1つも更新せず completed=false を返す",
+    "止まった後も重み・標本庫が変わらず、学習中の世代のままで、別の学習の開始は拒否される",
+    "取り消しを解除して再度呼ぶと、全例 × epochs を更新して完了し、標本庫へ一度だけ入る"
+  ],
+  "引数": {},
+  "戻り値": {}
+}
+*/
+void test_time_and_cancel() {
+    DormantConfig config;
+    config.dimension = 2;
+    config.epochs = 3;
+    DormantLibrary library(config);
+    const std::vector<Sample> data = make_samples(10, 1, 1.0);
+    library.begin_generation(1, 0);
+    const std::vector<double> before = library.weights();
+
+    std::atomic<bool> cancel{true};
+    kadoka::dormant::TrainControl cancelled;
+    cancelled.cancel = &cancel;
+    const kadoka::dormant::TrainResult stopped = library.train_generation(data, cancelled);
+    check(!stopped.completed && stopped.examples_processed == 0, "取り消し済みなのに学習が進んだ");
+    check(library.weights() == before, "取り消しで重みが変わった");
+    check(library.replay_size() == 0, "取り消しで標本庫へ例が入った");
+    expect_invalid([&] { library.begin_generation(2, 0); }, "途中で止まった学習中の世代が残っていない");
+
+    kadoka::dormant::TrainControl expired;
+    expired.deadline = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+    const kadoka::dormant::TrainResult timed_out = library.train_generation(data, expired);
+    check(!timed_out.completed && timed_out.examples_processed == 0, "期限切れなのに学習が進んだ");
+    check(library.weights() == before, "期限切れで重みが変わった");
+
+    cancel.store(false);
+    const kadoka::dormant::TrainResult full = library.train_generation(data, cancelled);
+    check(full.completed && full.examples_processed == data.size() * config.epochs,
+          "取り消しを解除した再実行が全例を更新しない");
+    check(library.replay_size() == data.size(), "再実行後の標本庫の件数が一致しない");
+    library.end_generation();
+}
+
+/*
+{
   "責務": { "test_invalid_usage": "状態の順序違い・次元違い・不正な値を拒否する" },
   "処理": [
     "学習中でない世代への学習・凍結を拒否する",
@@ -416,6 +462,7 @@ int main() {
         test_ablation_config();
         test_isolation();
         test_distillation_reduces_forgetting();
+        test_time_and_cancel();
         test_invalid_usage();
         test_allocation_failure_keeps_state();
         test_unseen_split();
