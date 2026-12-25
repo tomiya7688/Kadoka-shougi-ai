@@ -314,6 +314,11 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
+# { 責務: [kadoka_shogi_ensemble_diversity_regularizer: アンサンブルの予測不一致率と多様性を入れた損失を計算する], 依存: [] }
+add_library(kadoka_shogi_ensemble_diversity_regularizer tools/ensemble_diversity/src/diversity_regularizer.cpp)
+target_include_directories(kadoka_shogi_ensemble_diversity_regularizer
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ensemble_diversity/include)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -744,6 +749,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
 
+  # { 責務: [ensemble_diversity_regularizer_test: 不一致率・多様性報酬・係数範囲の検査をCTestへ登録する], 依存: [kadoka_shogi_ensemble_diversity_regularizer] }
+  add_executable(ensemble_diversity_regularizer_test tests/ensemble_diversity_regularizer_test.cpp)
+  target_link_libraries(ensemble_diversity_regularizer_test PRIVATE kadoka_shogi_ensemble_diversity_regularizer)
+  add_test(NAME ensemble_diversity_regularizer_test COMMAND ensemble_diversity_regularizer_test)
+
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
   target_link_libraries(kadoka_relabeler_test PRIVATE kadoka_shogi_relabeler)
@@ -824,6 +834,15 @@ if(BUILD_TESTING)
   add_executable(league_diversity_metrics_test tests/league_diversity_metrics_test.cpp)
   target_link_libraries(league_diversity_metrics_test PRIVATE kadoka_shogi_league_diversity_metrics)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
+endif()
+
+add_library(kadoka_shogi_ensemble_diversity_metrics tools/dataset_registry/src/ensemble_diversity_metrics.cpp)
+target_include_directories(kadoka_shogi_ensemble_diversity_metrics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
+
+if(BUILD_TESTING)
+  add_executable(ensemble_diversity_metrics_test tests/ensemble_diversity_metrics_test.cpp)
+  target_link_libraries(ensemble_diversity_metrics_test PRIVATE kadoka_shogi_ensemble_diversity_metrics)
+  add_test(NAME ensemble_diversity_metrics_test COMMAND ensemble_diversity_metrics_test)
 endif()
 
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
