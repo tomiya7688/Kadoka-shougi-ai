@@ -1,8 +1,8 @@
-# Danger Flags Adapter v1
+# 危険フラグアダプタ（Danger Flags Adapter）v1
 
 - 目的: 局ごとの解析記録から危険手の判定ファイルを作るアダプタの仕様を定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-25
 - 関連: [League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md)、[悪手ラベル生成器 v1](BAD_MOVE_LABEL_GENERATOR_V1.md)
 
 ## 要約
