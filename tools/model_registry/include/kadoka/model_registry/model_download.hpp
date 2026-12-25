@@ -101,8 +101,8 @@ using ArtifactFetcher = std::function<FetchReport(std::string_view source_refere
     "RetryPolicy": "取得の再試行回数と試行間の待ち時間を表す"
   },
   "フィールド": {
-    "max_attempts": "最大試行回数。1以上10以下。既定値3は初回と再試行2回を意味する",
-    "backoff": "試行の間に待つ時間。既定値500ms。0なら待たない"
+    "max_attempts": "最大試行回数。1以上10以下。既定値3は初回と再試行2回を意味する。仮の値（#40）",
+    "backoff": "試行の間に待つ時間。既定値500ms。0なら待たない。仮の値（#40）"
   },
   "補足": [
     "再試行の対象は、通信の一時的失敗と、内容hashの不一致（取得途中の破損）",

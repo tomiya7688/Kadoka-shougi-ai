@@ -13,7 +13,7 @@ namespace {
 
 /* 一時ファイル名の接尾辞。確定名と同じディレクトリに置き、hard link を同一ファイルシステム内の原子的操作にする */
 constexpr const char* kTemporarySuffix = ".download.part";
-/* 断片読込みの単位。大きな配布物をメモリへ全部載せないための上限 */
+/* 断片読込みの単位。大きな配布物をメモリへ全部載せないための上限。仮の値（#40） */
 constexpr std::size_t kReadChunkBytes = 64 * 1024;
 /* 再試行回数の上限。無限の再試行を防ぐ */
 constexpr std::uint32_t kMaxAttemptsLimit = 10;
