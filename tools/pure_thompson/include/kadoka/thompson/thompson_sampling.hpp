@@ -216,7 +216,7 @@ class ThompsonSelector {
         "std::invalid_argument": "reward が [0,1] の外、または非有限のとき"
       },
       "補足": [
-        "既定の engine は分数更新（update）を使う。本関数は Issue #488 の厳密 Bernoulli 版で、engine からの選択は未接続（#488 の後続）",
+        "既定の engine は分数更新（update）を使う。本関数は Issue #488 の厳密 Bernoulli 版で、engine は ThompsonEngineConfig::bernoulli_update が true のときに使う",
         "reward が 0 なら必ず負け、1 なら必ず勝ちになる"
       ]
     }

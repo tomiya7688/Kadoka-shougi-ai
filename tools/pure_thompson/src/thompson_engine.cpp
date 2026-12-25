@@ -307,7 +307,12 @@ SearchResult ThompsonSamplingEngine::search_with_history(const Position& positio
             stop = "cancel";
             break;
         }
-        selector.update(arm, *reward);
+        // 設定が true のときは厳密 Bernoulli 版（勝敗を 1 回引いて更新）、false は分数更新
+        if (config_.bernoulli_update) {
+            selector.update_bernoulli(arm, *reward);
+        } else {
+            selector.update(arm, *reward);
+        }
         ++trials;
     }
 

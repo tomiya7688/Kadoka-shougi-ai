@@ -433,6 +433,34 @@ void test_league_harness() {
 
 } // namespace
 
+// {
+//   責務: [test_bernoulli_engine: bernoulli_update を true にした engine が合法手を返し、決定的で、設定ハッシュが分数更新と異なることを確かめる（#488）],
+//   処理: [1: Bernoulli 版で同じ予算の探索を 2 回行う 2: 合法性と同一結果を確かめる 3: 更新方式の違いで search_config_hash が変わることを確かめる]
+// }
+void test_bernoulli_engine() {
+    ThompsonEngineConfig config;
+    config.bernoulli_update = true;
+    config.max_rollout_plies = 40;
+    ThompsonSamplingEngine engine(config);
+
+    const Position start = Position::startpos();
+    const std::vector<Move> legal = generate_legal_moves(start);
+    SearchLimits limits;
+    limits.node_limit = 40;
+
+    const SearchResult first = engine.search(start, limits);
+    const SearchResult second = engine.search(start, limits);
+    assert(contains_move(legal, first.best_move));
+    assert(first.nodes == 40);
+    assert(same_move(first.best_move, second.best_move));
+    assert(first.info == second.info);
+
+    ThompsonEngineConfig fractional = config;
+    fractional.bernoulli_update = false;
+    assert(make_thompson_participant(config).search_config_hash !=
+           make_thompson_participant(fractional).search_config_hash);
+}
+
 int main() {
     test_beta_update();
     test_bernoulli_update();
@@ -450,5 +478,6 @@ int main() {
     test_rollout_repetition_history();
     test_registry_registration();
     test_league_harness();
+    test_bernoulli_engine();
     return 0;
 }
