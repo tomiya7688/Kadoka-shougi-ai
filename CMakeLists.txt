@@ -325,6 +325,12 @@ target_include_directories(kadoka_shogi_relabeler PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(kadoka_shogi_relabeler PUBLIC kadoka_shogi_runtime kadoka_shogi_best_manifest
                                                     kadoka_shogi_rating_store)
 
+# { 責務: [kadoka_shogi_uncertainty_search: 候補手の不確かさに比例して探索量を配分する純粋部分], 依存: [] }
+add_library(kadoka_shogi_uncertainty_search tools/uncertainty_search/src/uncertainty_budget.cpp)
+
+target_include_directories(kadoka_shogi_uncertainty_search
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/uncertainty_search/include)
+
 # { 責務: [kadoka_shogi_priority_sampler: 再評価候補を重み付きで選ぶ], 依存: [kadoka_shogi_confidence_scorer] [kadoka_shogi_relabeler] }
 add_library(kadoka_shogi_priority_sampler tools/priority_sampler/src/priority_sampler.cpp)
 
@@ -743,6 +749,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_uncertainty_search_test: 不確かさに比例する探索量の配分と検査を検証する], 依存: [kadoka_shogi_uncertainty_search] }
+  add_executable(kadoka_uncertainty_search_test tests/kadoka_uncertainty_search_test.cpp)
+  target_link_libraries(kadoka_uncertainty_search_test PRIVATE kadoka_shogi_uncertainty_search)
+  add_test(NAME kadoka_uncertainty_search_test COMMAND kadoka_uncertainty_search_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
