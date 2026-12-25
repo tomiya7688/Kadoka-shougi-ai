@@ -1,0 +1,18 @@
+{
+  "record_id": "[記入]",
+  "method_name": "[記入]",
+  "source": "[記入]",
+  "target_game": "[記入: Othello または Tetris]",
+  "target_issue": "[記入]",
+  "applicability": "[記入]",
+  "expected_benefit": "[記入。未測定なら「未測定」]",
+  "cost": "[記入]",
+  "game_specific_constraints": "[記入]",
+  "license": {
+    "scope": "[記入]",
+    "basis": "[記入]",
+    "status": "未確認"
+  },
+  "decision": "保留",
+  "adopt_reject_reason": "[記入]"
+}
