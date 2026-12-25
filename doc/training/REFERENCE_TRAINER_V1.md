@@ -70,8 +70,15 @@ CTest の `reference_trainer_test` で実行します。
 - 引数は `kadoka_training_smoke <fixture-dir> <work-dir>` です。終了コードは、成功0、失敗1、引数誤り2です。
 - CI（`ci.yml` と `windows-build.yml`）は、インストール済みの `share/kadoka/training_smoke` と `bin/kadoka_training_smoke` で実行します。ビルド成果物に対する検査の原則に従います。
 - Linux の CI は、失敗時に出力ディレクトリ（`build/training-smoke`）を artifact として保存します。
-- 未決の仮の値（Issue #100）: 学習率 0.05、seed 2026、epoch 数 3（下限 2、上限 1000）、設定の識別子 `training-smoke-v1`、dataset 版 `tiny-linear-v1`、推論一致の許容誤差 0 は、根拠が未決の仮の値です。`main.cpp` の該当行に同じ注記を置いています。本番の値は、学習率と epoch 数を自動で調整して決める方法を別の作業で決めてから置き換えます。
 - 通常の CTest にも `training_smoke_test` として登録しています（`tests/training_smoke_test.cmake`）。ビルドしたバイナリに同梱データを与えて実行し、終了コード0、完了表示、checkpoint の出力を検査します。制限時間は120秒です。`ctest --test-dir build -R training_smoke_test` で単独に実行できます。
+
+## 仕様不足（#100）
+
+完了条件（tiny training 完走、checkpoint 再読込、推論、失敗時の artifact と log）は、いずれも実装と検査があります。残りは仕様の未決だけです。
+
+- 未決の仮の値: 学習率 0.05、seed 2026、epoch 数 3（下限 2、上限 1000）、設定の識別子 `training-smoke-v1`、dataset 版 `tiny-linear-v1`、推論一致の許容誤差 0 は、根拠が未決の仮の値です（Issue #100）。`main.cpp` の該当行の直前に同じ注記を置いています。
+- 置き換えの条件: 本番の値は、学習率と epoch 数を自動で調整して決める方法を別の作業で決めてから置き換えます（Issue #100）。
+- 配布物の検査: CI は、インストール済みのバイナリで実行します。CTest の `training_smoke_test` は、ビルド済みのバイナリとソースツリーの固定データを使います（Issue #100）。
 
 ## 関連
 
