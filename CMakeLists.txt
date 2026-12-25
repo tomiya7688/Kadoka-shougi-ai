@@ -531,6 +531,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
   add_test(NAME kadoka_pure_simulated_annealing_test COMMAND kadoka_pure_simulated_annealing_test)
 
+  # { 責務: [kadoka_express_lemon_test: 特急レモン号の辞書式選択・終局・千日手・詰み探索・固定条件の対局・Registry・昇格判定・反事実ラベルを検証する], 依存: [kadoka_shogi_express_lemon] }
+  add_executable(kadoka_express_lemon_test tests/express_lemon_test.cpp)
+  target_link_libraries(kadoka_express_lemon_test PRIVATE kadoka_shogi_express_lemon)
+  add_test(NAME kadoka_express_lemon_test COMMAND kadoka_express_lemon_test)
+
   # { 責務: [kadoka_alpha_beta_search_test: 最善手・詰み・取る手・決定性・ノード上限・不正入力を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
@@ -608,6 +613,13 @@ target_link_libraries(kadoka_shogi_pure_simulated_annealing PUBLIC kadoka_shogi_
 add_executable(kadoka_pure_simulated_annealing_match tools/pure_simulated_annealing/match/main.cpp)
 target_link_libraries(kadoka_pure_simulated_annealing_match PRIVATE kadoka_shogi_pure_simulated_annealing
                                                                     kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_express_lemon: 特急レモン号のCore専用Engineと選択・終局・昇格判定の部品を提供する（Issue #343）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_express_lemon tools/express_lemon/src/express_lemon.cpp)
+target_include_directories(kadoka_shogi_express_lemon
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/express_lemon/include)
+target_link_libraries(kadoka_shogi_express_lemon PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                        kadoka_shogi_best_manifest)
 
 # { 責務: [kadoka_position_metrics: 局面1つの駒損・玉の安全度を整数で出す外部コマンド], 依存: [kadoka_shogi_alpha_beta] }
 add_executable(kadoka_position_metrics tools/position_metrics/position_metrics.cpp)
