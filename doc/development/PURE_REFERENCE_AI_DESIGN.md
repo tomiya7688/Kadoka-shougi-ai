@@ -259,7 +259,8 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 
 ### 実装の要約
 
-- 純粋アルゴリズム: `tools/pure_best_first_search/include/kadoka/pure_best_first/best_first_search.hpp`（ゲーム非依存。根の手ごとの木、優先キュー、min/max 伝播、version による stale 破棄）
+- 純粋アルゴリズム: `tools/pure_best_first_search/include/kadoka/pure_best_first/best_first_search.hpp`（ゲーム非依存。根の手ごとの木、open 集合、min/max 伝播、version による stale 破棄）
+- open 集合: `tools/pure_best_first_search/include/kadoka/pure_best_first/open_set.hpp`（取り出しは深さの浅い順、同じ深さは作成順。作成番号は集合が一意に付ける。#482 実装境界 v3）
 - Core adapter と Engine 派生: `tools/pure_best_first_search/include/kadoka/pure_best_first/core_engine.hpp` と `tools/pure_best_first_search/src/core_engine.cpp`（Core の合法手・after_move・終局・千日手・SearchRequest の履歴を使う。評価は固定の MaterialEvaluator）
 - テスト: `tests/pure_best_first_search_test.cpp`（合成木）、`tests/pure_best_first_core_test.cpp`（Core 局面と Registry）、`tests/pure_best_first_match_test.cpp`（固定条件の2局と αβ 基準との消費量比較）
 - 千日手判定: 経路末尾の局面の同一性 hash（盤面・持ち駒・手番）を履歴で前もって数え、4回未満の子では履歴全体の判定を省く差分判定（`incremental_repetition`、既定 true）。false で従来どおり子ごとに履歴全体で判定する
@@ -281,6 +282,10 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
 | 8   | priority queue の評価順序と同点順序の固定、展開済みと未展開の状態の区別                       | Issue #482「純粋手法の実装境界 v3」 | 実装済み（深さ・作成順で固定。展開済みは expanded、展開不可は closed で区別）                                                                                              |
 | 9   | 完了条件の自動テスト（合法性、終局、予算中断、決定性、手法固有 fixture）と対局ログ                     | Issue #482「共通実装契約」       | 実装済み。自動テストに加え、全局の全手（手数・指した側・USI・消費量・時間・悪手判定）と各局の結果をタブ区切りで保存し、読み戻して手数が一致することを試験する                                                             |
 | 10  | 同一時間・評価器・データ条件での baseline 比較と、勝率・悪手率・計算量・p95時間・再現性の記録             | Issue #482「検証」           | 実装済み。先手の初手×先後で局数を増やし、同一ノード数と同一時間の2種類で、同じ評価器の αβ 基準と勝率・悪手率・1手の消費量・p95 時間を比べる（結果は下記「比較の測定値」）                                                   |
+| 11  | open 集合の評価順序と同点順序、評価値の比較（同点は先の子）                            | Issue #482「純粋手法の実装境界 v3」 | 実装済み。`OpenSet`（open_set.hpp）に分離し、順序は深さ・作成順。値の比較は `is_preferred` に統一。試験は `test_open_set_order_and_stale_skip`、`test_equal_values_keep_first_child`（#482） |
+| 12  | 同一局面の扱い                                                           | Issue #482「実装仕様 v1」（未定義のため本書で決定） | 統合しない（置換表は使わない）。理由: 千日手・連続王手の終局判定が経路（履歴）に依存し、同じ局面でも経路ごとに結果が違うため。同じ局面へ違う手順で至った葉は別のノードになる。試験は `test_same_state_paths_are_not_merged`（#482） |
+| 13  | 静的評価の NaN                                                          | Issue #482「共通実装契約」       | NaN は例外（invalid_argument）で拒否する。比較の順序が定まらないため。試験は `test_nan_evaluation_is_rejected`（#482） |
+| 14  | 葉の優先度に使う評価不確実性                                                   | Issue #482「実装仕様 v1」        | 依存先が main に無い（不確実性を出す推定器は未実装）。代用として未展開の深さを使う（既存の規則を維持）。推定器を入れる時は Issue #482 で決める |
 | 11  | Registry の登録先と、リーグ登録の対象                                           | 既存コードの確認                 | 決定済み（下記「登録先」）。永続文書は、既存の方法（保存形式 kadoka.participant_registry.v1 の serialize_registry）で書き出し・復元を試験済み。リポジトリ内に、他の AI の参加者を並べた永続の Registry 文書は存在しない |
 
 ### 比較の測定値（10行目、5行目の性能）
