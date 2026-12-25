@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-18
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -118,9 +118,9 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 次の 4 つを比べ、「定跡ブックのおかげか、専門学習が効いたか」を分けます。
 
 1. 全局面を通常学習した同じ基礎 architecture
-1. OpeningProvider だけを追加したもの
-1. 番犬ヌーヌー
-1. 縄張りの異なる番犬ヌーヌー同士
+2. OpeningProvider だけを追加したもの
+3. 番犬ヌーヌー
+4. 縄張りの異なる番犬ヌーヌー同士
 
 評価指標は `EVALUATION_METRICS` に定義します（in / near / out の勝率、canonical 経路の完走率、逸脱への応答、fallback 使用率、coverage、branch diversity、未見の分岐・相手への性能、一般の勝率、推論時間とメモリ）。閾値は実測後に定義します。
 
@@ -142,16 +142,6 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 - 失敗は標準エラーと終了コード 1 です。項目数の誤り・範囲外の値・不明な用途は失敗にします。
 - 登録の対応は次のとおりです。Recipe の `source_type` は外部データを含めば `external`、無ければ `self_play`（リーグは自己生成として扱う）。`dataset_id` は設定 hash の先頭 16 桁（表示用の長さ。仮の値: #202）。生成元・対戦相手は空です。Package の `model_id` は機械 ID、`source_kind` は `user_trained`、`artifact_sha256` はパッケージ JSON のハッシュです。
 
-## #509 の接続の仮定
-
-- 現状: `kadoka_banken_nunu_bridge`（`tools/banken_nunu/bridge/`）と `registry_bridge.py` は main にも、この作業の基点（#508 の部品まで）にも無いため、C++ の `OpeningProvider` への接続は未実装です。Issue #509 の「接続済み」という記述は、この基点では成り立ちません。
-- 受け口: `OpeningProviderSource` は `provider(sfen) -> USI 候補の列` の関数を受け取ります。実体は後続で `kadoka_banken_nunu_bridge opening` を呼ぶ関数に差し替えます（仮の値ではなく、受け口の I/F です）。
-- 仮定 1: 局面の識別子（手数を除く 3 項目）で定跡を引き、SFEN は caller が `sfen_by_position` で渡します。
-- 仮定 2: 候補の USI は、caller の合法手の表記と文字列で一致します。合法手の判定は caller が `legal_moves` で渡します。
-- 仮定 3: 合法な候補が無い時は `None` を返し、caller が fallback へ回します。既定の着手で代用しません。
-- 未実装: bridge の呼び出し、定跡の行（`book.tsv`）の生成、将棋の合法手生成の接続（#509 の後続）。
-- 試験: `banken_nunu_shogi_adapter_test` は固定の表と候補の関数で `OpeningProviderSource` と anchor 到達の走査を確かめます。C++ の呼び出しは試験していません。
-
 ## 状態名と用語の決定（#202 の矛盾）
 
 Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryConfidence を使い、本文は ROUTE / IN / NEAR / OUT と familiarity を使います。精度が高くなる方を選びます。
@@ -164,7 +154,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 分割  | 内容                                            | 実装                                                                                                                                                                                                                                           |
 | --- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | OpeningTerritory / TerritoryTracker の I/F     | `banken_nunu_territory.py`                                                                                                                                                                                                                   |
-| 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換、`territory_from_file` による設定ファイルの取り込み入口、`verify_territory_anchors` による anchor 到達の走査、`OpeningProviderSource`）。C++ の `OpeningProvider` を呼ぶ bridge（`kadoka_banken_nunu_bridge opening`）は main に無く、受け口と試験までです（「#509 の接続の仮定」の節） |
+| 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み |
 | 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続）                                      |
 | 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
@@ -177,7 +167,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 - 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡します。
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
-- anchor への経路が anchor へ到達するかは、`verify_territory_anchors` が開始局面から走査して検査します（合法手の適用は caller の `apply_move` が行います）。設定ファイルからの取り込みは、`load_verified_territory` を使うと、取り込みと走査を 1 回の呼び出しで行い、到達しない設定を拒否します（`territory_from_file` だけでは走査しません）。
+- anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
 
 ## 未確定の点
