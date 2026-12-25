@@ -96,7 +96,7 @@ White Engine ──┘                              ↑           │
              retry / clock / match result ────┴───────────┘
 ```
 
-一手の合法性はTurnRunner/Core、手番交代・clock・安全停止・対局結果の集約はHeadless Match Runtimeが担当します。headless用の上限や安全停止を将棋規則の裁定として扱いません。詳細は[Headless Match Runtime仕様](../specifications/HEADLESS_MATCH_RUNTIME.md)を参照してください。
+一手の合法性はTurnRunner/Core、手番交代・clock・安全停止・対局結果の集約はHeadless Match Runtimeが担当します。headless用の上限や安全停止を将棋規則の裁定として扱いません。詳細は[Headless Match Runtime仕様（日本語正本）](../specifications/HEADLESS_MATCH_RUNTIME.ja.md)を参照してください。
 
 ## seedと決定性の境界
 

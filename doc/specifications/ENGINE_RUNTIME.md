@@ -99,7 +99,7 @@ engine が明示的に投了したことを表します。
 
 手番の交代と対局の安全方針は、この 1手API の上に構築される headless match runtime にあります。通常の不正な手は、retry 上限によって敗北に変換されません。盤面と手番は変わらず、明示的な不正結果を返します。
 
-詳細は `doc/specifications/HEADLESS_MATCH_RUNTIME.md` を参照してください。
+詳細は日本語の正本 `doc/specifications/HEADLESS_MATCH_RUNTIME.ja.md` を参照してください。
 
 分離は意図的に行っています。
 
