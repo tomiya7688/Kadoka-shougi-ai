@@ -571,16 +571,16 @@ ______________________________________________________________________
 
 ### #109 AI Tools: 学習データフォルダ再帰Importを実装する
 
-- 確認日: 2026-12-17
+- 確認日: 2026-12-23
 - 分類: 基盤・ツール（根拠: 「学習データフォルダ再帰Import」「配下」「import summary」）
 - 目的（本文より）: 「ユーザーが学習データの親フォルダを1つ選択するだけで、配下に分かれて保存された複数対局データをまとめてAI Toolsへimportできるようにする。」
 - 完了条件（状態つき）:
   - [x] recursive importer（実装場所: tools/training_parser/include/kadoka/training/recursive_importer.hpp:import_folder / テスト: tests/recursive_training_importer_test.cpp）
   - [x] Core schema autodetect（実装場所: tools/training_parser/src/recursive_importer.cpp の "kadoka.board_state" / "kadoka.game_aux" 判定 / テスト: tests/recursive_training_importer_test.cpp）
   - [x] multi-game import（実装場所: tools/training_parser/include/kadoka/training/recursive_importer.hpp:import_folder / テスト: tests/recursive_training_importer_test.cpp）
-  - [ ] partial failure handling（未確認のため未実装扱い / テスト: なし）
+  - [x] partial failure handling（実装場所: tools/training_parser/src/recursive_importer.cpp の診断追加 / テスト: tests/recursive_training_importer_test.cpp の malformed・broken_late）
   - [x] summary（実装場所: tools/training_parser/include/kadoka/training/recursive_importer.hpp:ImportSummary / テスト: tests/recursive_training_importer_test.cpp）
-  - [ ] provenance（source path 保持は未確認のため未実装扱い / テスト: なし）
+  - [x] provenance（実装場所: tools/training_parser/src/recursive_importer.cpp の root相対 source名 / テスト: tests/recursive_training_importer_test.cpp の source_name 検証）
   - [x] tests（実装場所: tests/recursive_training_importer_test.cpp）
 - 仕様（要約）:
   - 入力は親フォルダ。配下を再帰的に探索し、JSON / JSONL を発見する。
