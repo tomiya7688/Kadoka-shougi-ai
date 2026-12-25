@@ -405,6 +405,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
 endif()
 
+# { 責務: [kadoka_shogi_linear_eval: 線形評価の疎特徴内積・差分更新・pairwise softplus 損失と勾配・L2 項を提供する（Issue #439）], 依存: [] }
+add_library(kadoka_shogi_linear_eval tools/linear_eval/src/linear_eval.cpp)
+
+target_include_directories(kadoka_shogi_linear_eval PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/linear_eval/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_linear_eval_test: 疎特徴の内積、差分更新の一致、損失と勾配の有限差分一致、L2 項を検証する], 依存: [kadoka_shogi_linear_eval] }
+  add_executable(kadoka_linear_eval_test tests/kadoka_linear_eval_test.cpp)
+  target_link_libraries(kadoka_linear_eval_test PRIVATE kadoka_shogi_linear_eval)
+  add_test(NAME kadoka_linear_eval_test COMMAND kadoka_linear_eval_test)
+endif()
+
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
 add_library(kadoka_dataset_splitter tools/dataset_split/src/dataset_splitter.cpp)
 
