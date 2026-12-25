@@ -91,6 +91,17 @@
 - 局面の実行と合法性の検査: #200 の Full Engine と USI 接続が必要です。
 - 運用の閾値（上限・下限・改善量）: 実測後に決めます（#200 の採用条件）。
 
+## 仕様不足（#201）
+
+次の項目は Issue 本文と既存設計書だけでは決まらないため、推測で実装せず未決のままにします。
+
+1. ラベルの定義: `catastrophic_false_negative_rate` / `eval_collapse_rate` / `king_safety_collapse_rate` / `material_blunder_rate` / `forced_loss_entry_rate` / `over_defense_rate` の各ラベルを、評価値・閾値・判定条件のどれで立てるかが未定です。定義は #15 の BadMoveEvaluator の出力と、#200 の Full Engine の評価に依存します。
+2. 局面の実行: 固定ベンチマーク局面に対して、Champion と Candidate が指す手と評価値を取得する手順が未定です（#200 の USI 接続に依存）。
+3. Elo の入力元: `elo` を league の rating から取る際の期間・対局数の条件が未定です（[LEAGUE_RATING_STORE_V1](../LEAGUE_RATING_STORE_V1.md) の結果を入力に使う前提）。
+4. 運用の閾値: `min_games`・上限（`over_defense_rate` / `draw_rate`）・`min_gains` の具体値は、実測後に決めます（#200 の採用条件）。
+5. 勝機の判定元と分母: #498 の本文にある「勝機変換率」の判定元（どの局面を勝機とみなすか）と分母（対局単位か局面単位か）が未定です。
+6. 先後ペアと相手層別の CI: 信頼区間の算出方法と、先後・相手層の分け方が未定です。
+
 ## 検証
 
 - `python3 -I tests/katai_profile_test.py` で、Profile の検査、局面集合の検査、勝率だけでは昇格しないこと、重大悪手が増えた候補を昇格させないこと、対局数不足、指標の欠落、対局記録からの指標計算、ラベル由来の率の計算と判定、レポートを確かめます。
