@@ -49,4 +49,4 @@
 
 ## テスト
 
-`kadoka_mistake_collector_test` は、分類、信頼度の閾値、false negative の優先度、件数の内訳と整列、不正な閾値・信頼度・出所の拒否を確認します。
+`kadoka_mistake_collector_test` は、分類、信頼度の閾値、false negative の優先度、高優先度の下限ちょうどの境界（下限ちょうどは `high`、直下は `normal`）、件数の内訳と整列、不正な閾値・信頼度・出所の拒否を確認します。

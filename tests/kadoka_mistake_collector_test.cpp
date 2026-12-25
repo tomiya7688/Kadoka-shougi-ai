@@ -118,6 +118,28 @@ void test_false_negative_priority() {
 }
 
 // {
+//   責務: [test_high_priority_boundary: 高優先度の下限ちょうどを含み、直下を含まないことを検証する],
+//   処理: [1: 下限ちょうどと直下の false negative を置く] [2: 優先度の境界を確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_high_priority_boundary() {
+    const std::vector<JudgementCase> cases{
+        make_case("at-boundary", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.9),
+        make_case("just-below", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.8999),
+    };
+    const auto result = collect_mistakes(cases, MistakeThresholds{0.6, 0.9});
+    require(result.mistakes.size() == 2, "both boundary samples must be collected");
+    for (const auto& mistake : result.mistakes) {
+        const auto& id = mistake.provenance.sample_id;
+        if (id == "at-boundary")
+            require(mistake.priority == MistakePriority::high, "confidence equal to the high threshold must be high");
+        else
+            require(mistake.priority == MistakePriority::normal, "confidence just below the high threshold must be normal");
+    }
+}
+
+// {
 //   責務: [test_counts_and_order: 一致数と出所の整列を検証し、入力順に依存しないことを確認する],
 //   処理: [1: 同じ判定を逆順で与える] [2: 一致数と結果の並びを比べる],
 //   引数: [],
@@ -174,6 +196,7 @@ int main() {
         test_classification();
         test_confidence_threshold_skips_low_confidence();
         test_false_negative_priority();
+        test_high_priority_boundary();
         test_counts_and_order();
         test_invalid_inputs_are_rejected();
     } catch (const std::exception& error) {
