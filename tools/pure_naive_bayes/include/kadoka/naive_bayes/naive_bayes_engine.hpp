@@ -6,7 +6,7 @@
   "依存": ["kadoka_shogi_core", "kadoka_shogi_pure_naive_bayes"],
   "補足": [
     "離散化特徴の定義は仕様不足のため本ファイルでは決めず、呼び出し側が FeatureExtractor として注入する（Issue #481）",
-    "Registry 登録、リーグ、学習パイプライン、baseline 比較は未実装（Issue #481）"
+    "未実装（依存: #317, #517）: Registry 登録とリーグ登録。未実装（依存: #428, #547）: 学習パイプライン。未実装（依存: #473）: baseline 比較（Issue #481）"
   ]
 }
 */
@@ -38,13 +38,13 @@ using FeatureExtractor = std::function<std::vector<std::uint32_t>(const Position
 {
   "責務": { "NaiveBayesEngineConfig": "Naive Bayes 個体の予算の設定を保持する" },
   "フィールド": {
-    "score_scale_cp": "評価値 [-1,1] を cp へ写す倍率（暫定 preset、#481）"
+    "score_scale_cp": "評価値 [-1,1] を cp へ写す倍率。仮の値（#481）、本文に根拠が無い"
   },
   "補足": ["node_limit が無いときは合法手の数を上限にする。全手を評価するため決定的に終わる"]
 }
 */
 struct NaiveBayesEngineConfig {
-    std::int32_t score_scale_cp{1000}; // #481 暫定 preset
+    std::int32_t score_scale_cp{1000}; // 仮の値（#481）: 根拠が本文に無い
 };
 
 /*
