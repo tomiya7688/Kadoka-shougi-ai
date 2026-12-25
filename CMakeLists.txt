@@ -1272,3 +1272,31 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_static_machine: 着手前後の盤面特徴の変化量（StaticFootprint）を計算し、argminで最も静かな手を選ぶ（#360の最初の単位）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_static_machine tools/static_machine/src/static_machine.cpp)
+
+target_include_directories(kadoka_shogi_static_machine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/static_machine/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_static_machine_test: 変化量の算出・argmin・同点処理・空候補・重み・不正入力を検証する], 依存: [kadoka_shogi_static_machine] }
+  add_executable(kadoka_static_machine_test tests/static_machine_test.cpp)
+  target_link_libraries(kadoka_static_machine_test PRIVATE kadoka_shogi_static_machine)
+  add_test(NAME kadoka_static_machine_test COMMAND kadoka_static_machine_test)
+endif()
+
+# { 責務: [kadoka_shogi_static_machine_engine: 着手前後の盤面変化量（#359 の BoardDelta）を最小化する手をCoreの合法手から選ぶスタティックマシンの公式AIと、その強さガード変種を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_dynamic_machine] [kadoka_shogi_static_machine] }
+add_library(kadoka_shogi_static_machine_engine tools/static_machine/src/static_machine_engine.cpp)
+
+add_dependencies(kadoka_shogi_static_machine_engine kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_static_machine_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/static_machine/include)
+
+target_link_libraries(kadoka_shogi_static_machine_engine PUBLIC kadoka_shogi_core kadoka_shogi_dynamic_machine kadoka_shogi_static_machine)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_static_machine_engine_test: 公式Pureの argmin・Core の合法手との一致・探索結果・投了・強さガード・不正入力・識別名を検証する], 依存: [kadoka_shogi_static_machine_engine] }
+  add_executable(kadoka_static_machine_engine_test tests/static_machine_engine_test.cpp)
+  target_link_libraries(kadoka_static_machine_engine_test PRIVATE kadoka_shogi_static_machine_engine)
+  add_test(NAME kadoka_static_machine_engine_test COMMAND kadoka_static_machine_engine_test)
+endif()
