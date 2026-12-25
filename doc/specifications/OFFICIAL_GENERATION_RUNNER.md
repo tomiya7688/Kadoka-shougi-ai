@@ -68,6 +68,33 @@
 
 `selfplay` と `evaluate` が未接続のため、CLI の現状の実行結果は selfplay 段階の失敗です。失敗は状態ファイルに残り、接続後に同じ設定で再実行すると selfplay から再開します。
 
+### 未接続フックの接続規則（Issue #69）
+
+実対局の接続はまだ実装していません。以下は接続時に満たす規則です。本文に値が無いものは推測せず、「仮の値（#69）」と書きます。
+
+#### selfplay
+
+- 入力: `GenerationContext`（`generation`・`champion`）。
+- 出力: `dataset_ref`。JSON Lines のパスです。各行は `to_json_line` で書いた `kadoka.path_history.full` の training sample とします。
+- 検査: 検査を通らない sample は、`train` の取り込みで `std::invalid_argument` になり、`train` の失敗として記録されます。
+- 対局数・手数上限・探索条件: 仮の値（#69）。
+- 公式モデル ID から Engine を生成する対応付け: 未定義のため、接続時に既存の headless match の Engine 生成口と対応させて決めます（#69）。
+
+#### evaluate
+
+- 入力: `GenerationContext` と `candidate`（`ArtifactReference`）。
+- 出力: `EvaluationPair`。公式と候補の `EvaluationSummary` を、既存の `best::tally_match_results` で作ります。`games` は `wins + losses + draws` と一致させます。
+- 結果の向き: `MatchOutcome` の `model_played_black` と先手視点の `result` から、評価対象の視点へ直してから集計します。
+- 評価の対局数: 下限は昇格ゲートの閾値（`--min-games-champion`・`--min-games-candidate`）で決まります。評価の既定の対局数: 仮の値（#69）。
+- rating の計算と初期値: 仮の値（#69）。`tally_match_results` は呼び出し側から rating を受け取ります。
+- 失敗: 対局が1局も完了しない時は例外を送出し、`evaluate` の失敗として記録します。0局の集計は作りません。
+
+#### 接続の順序と検査
+
+1. `selfplay` を実対局へ接続し、`dataset_ref` を作ります。`train` は接続済みのものをそのまま使います。
+2. `evaluate` を接続し、`EvaluationPair` を作ります。
+3. 統合検査の selfplay の代替（`tests/official_generation_integration_test.cpp`）を、接続した実体へ差し替えても同じ検査（promote、完了後の再実行なし、失敗後の再開）が通ることを確かめます。
+
 ### CLI
 
 ```
