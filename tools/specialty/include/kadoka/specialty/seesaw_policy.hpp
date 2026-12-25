@@ -244,6 +244,37 @@ void validate_seesaw_config(const SeesawPolicyConfig& config);
 /*
 {
   "責務": {
+    "select_anti_symmetry_lookahead_move": "相手（手番側）として、シーソーの最善の回復手後の対称性が最も低くなる合法手を選ぶ（2手読みの anti-symmetry exploiter）"
+  },
+  "処理": [
+    "1: 合法手を列挙する",
+    "2: 各手の手後について、シーソー側の応手（合法手）ごとの手後の合成値の最大を求める。応手が無ければ手後の合成値を使う",
+    "3: その値が最小の手を選ぶ（同点は生成順で先のもの）"
+  ],
+  "引数": {
+    "position": "手番側の局面",
+    "weights": "成分の重み"
+  },
+  "戻り値": [
+    "崩す手。合法手が無ければ nullopt"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "重みが不正なら invalid_argument"
+  ],
+  "補足": [
+    "select_anti_symmetry_move（1手読み）との差は、シーソーが回復できる上限を相手が見込む点です。計算量は合法手数の二乗に比例します"
+  ]
+}
+*/
+[[nodiscard]] std::optional<shogi::Move> select_anti_symmetry_lookahead_move(const shogi::Position& position,
+                                                                             const SymmetryWeights& weights);
+
+/*
+{
+  "責務": {
     "SeesawReference": "Pure/Reference として登録する公式シーソーの1個体を表す"
   },
   "フィールド": {

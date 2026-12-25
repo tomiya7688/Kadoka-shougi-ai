@@ -2,7 +2,7 @@
 
 - 目的: Issue #369 のシーソー（盤面の左右対称性を追求する公式AI）の仕様と、完了条件ごとの達成状況を定めます。
 - 状態: v1 実装（一部未達あり。達成状況は後述）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -47,7 +47,9 @@
 
 ## 相手の崩し方（anti-symmetry exploiter）
 
-`select_anti_symmetry_move` は、相手の立場で手後の合成値を最も下げる合法手を選びます。`classify_exploit_tactic` は、その手を次の観測ラベルへ分類します（Check > Promotion > Capture > Drop > OneWing > Quiet の順）。
+`select_anti_symmetry_move` は、相手の立場で手後の合成値を最も下げる合法手を選びます（1手読み）。`select_anti_symmetry_lookahead_move` は、シーソーが次に取れる最善の応手後の合成値の最大を、相手が手ごとに見込み、その値を最も下げる合法手を選びます（2手読み）。シーソーが回復を狙う性質そのものを相手が利用できるかを測るための手です。2手読みは、既存の対局実験（`play_exploiter_match`・`run_seesaw_benchmark`）にはまだ接続していません（後述）。合法手が無ければ nullopt を返し、負の重みは `invalid_argument` で拒否します。
+
+`classify_exploit_tactic` は、その手を次の観測ラベルへ分類します（Check > Promotion > Capture > Drop > OneWing > Quiet の順）。
 
 | ラベル       | 意味                              |
 | --------- | ------------------------------- |
@@ -89,7 +91,7 @@
 | 6   | RepairGain                     | 達成        | `repair_gain`・残存非対称度。軌跡に記録                                                                             |
 | 7   | 1-ply selector                 | 達成        | `select_seesaw_move`（depth = 1）。同点の扱いを試験                                                               |
 | 8   | multi-ply symmetry search      | 達成（深さ2まで） | depth = 2、`Expected`・`WorstCase`、割引。3手以上は仕様外                                                           |
-| 9   | anti-symmetry exploiter        | 部分        | 合成値を最も下げる1手の選択と戦術ラベルの記録は達成。one-wing 攻撃・犠牲・強制王手列の探索は未実装（後述）                                             |
+| 9   | anti-symmetry exploiter        | 部分        | 合成値を最も下げる1手（1手読み）と、シーソーの最善回復を見込む2手読み（`select_anti_symmetry_lookahead_move`）、戦術ラベルの記録は達成。one-wing 攻撃・犠牲・強制王手列の探索は未実装（後述）                                             |
 | 10  | Pure/Reference registration    | 達成        | 6件の登録表と `ParticipantRegistry` への登録。重複拒否を試験                                                             |
 | 11  | #323 overlay                   | 部分        | overlay JSON（81マス・成分・RepairGain・選んだ手）は達成。描画は #323 の League GUI が未実装のため未達                               |
 | 12  | benchmark                      | 部分        | 対称性・RepairGain・残存非対称度・中央の手・回復手数・強制性・多様性は達成。Rating と anti-exploiter の他AIとの対局成績は、League 対局の実行基盤が必要なため未実装 |
@@ -97,7 +99,7 @@
 
 ### 部分・未達の理由
 
-- 9: 現在の exploiter は1手先の最小化です。犠牲や強制王手の列を読む探索は、探索器（#217 の Core 探索）の上に別途設計が必要です。戦術ラベルで観測できる範囲に留めています。
+- 9: exploiter は1手読みと2手読み（シーソーの最善回復を見込む）まで実装しています。2手読みは対局実験へ未接続のため、既存の `play_exploiter_match`・`run_seesaw_benchmark` の結果は1手読みのままです。接続するかどうかは、ベンチマークの比較条件を決めてから別途判断します（仕様不足: #369）。犠牲や強制王手の列を読む探索は、探索器（#217 の Core 探索）の上に別途設計が必要です（仕様不足: #217・#369）。戦術ラベルで観測できる範囲に留めています。
 - 11: overlay のデータ契約までを本 Issue の範囲とします。描画は #323 の仕様と GUI 実装に従います。
 - 12: Rating とシーソー対他AIの成績は、League の対局結果と Rating 保存（#323 系・`kadoka/league`）を前提にします。本 Issue の対局実験は、その入力を作るための軌跡を出します。
 

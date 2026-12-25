@@ -522,6 +522,75 @@ void test_anti_symmetry_and_objective() {
   ]
 }
 */
+/*
+{
+  "責務": {
+    "test_lookahead_exploiter": "2手読みの anti-symmetry exploiter が、シーソーの最善の回復を最小化する手を選ぶことを検査する"
+  },
+  "処理": [
+    "1: 平手で全合法手の回復上限と比べ、選んだ手が最小であることを確かめる",
+    "2: 詰みの局面で nullopt になることを確かめる",
+    "3: 負の重みが invalid_argument で拒否されることを確かめる"
+  ],
+  "引数": [
+    "なし"
+  ],
+  "戻り値": [
+    "なし（失敗時は require が例外を投げる）"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "検査が崩れた場合は std::runtime_error"
+  ]
+}
+*/
+void test_lookahead_exploiter() {
+    using kadoka::specialty::seesaw::measure_symmetry;
+    using kadoka::specialty::seesaw::select_anti_symmetry_lookahead_move;
+
+    // 手後にシーソーが取れる最善の応手後の合成値（応手がある局面で使う）
+    const auto recoverable = [](const Position& position, const Move& move, const SymmetryWeights& weights) {
+        const Position after = position.after_move(move);
+        const std::vector<Move> replies = kadoka::shogi::generate_legal_moves(after);
+        double best = measure_symmetry(after, weights).total;
+        bool first = true;
+        for (const Move& reply : replies) {
+            const double total = measure_symmetry(after.after_move(reply), weights).total;
+            best = first ? total : std::max(best, total);
+            first = false;
+        }
+        return best;
+    };
+
+    const Position start = Position::startpos();
+    const SymmetryWeights weights{};
+    const auto exploit = select_anti_symmetry_lookahead_move(start, weights);
+    require(exploit.has_value(), "lookahead exploiter must choose a move");
+    const double chosen_value = recoverable(start, *exploit, weights);
+    for (const Move& move : kadoka::shogi::generate_legal_moves(start)) {
+        require(chosen_value <= recoverable(start, move, weights) + 1e-12,
+                "lookahead exploiter must minimize the seesaw's best recovery");
+    }
+
+    // 空候補: 後手玉を先手の飛車と金で詰ませた局面（後手に合法手が無い）
+    const Position mated = Position::from_sfen("8k/7GR/9/9/9/9/9/9/K8 w - 1");
+    require(kadoka::shogi::generate_legal_moves(mated).empty(), "fixture must have no legal move");
+    require(!select_anti_symmetry_lookahead_move(mated, weights).has_value(), "no legal move must give nullopt");
+
+    // 重みの不正は拒否する
+    SymmetryWeights invalid{};
+    invalid.piece = -1.0;
+    bool rejected = false;
+    try {
+        (void)select_anti_symmetry_lookahead_move(start, invalid);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "negative weight must be rejected by lookahead exploiter");
+}
+
 void test_registry() {
     using kadoka::specialty::seesaw::find_seesaw_reference;
     using kadoka::specialty::seesaw::seesaw_references;
@@ -718,6 +787,8 @@ int main() {
         test_presets_and_depth();
         current = "anti";
         test_anti_symmetry_and_objective();
+        current = "lookahead";
+        test_lookahead_exploiter();
         current = "registry";
         test_registry();
         current = "match";

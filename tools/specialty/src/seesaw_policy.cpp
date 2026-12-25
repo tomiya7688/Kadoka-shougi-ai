@@ -386,6 +386,55 @@ std::optional<shogi::Move> select_anti_symmetry_move(const shogi::Position& posi
 /*
 {
   "責務": {
+    "select_anti_symmetry_lookahead_move": "相手（手番側）として、シーソーの最善の回復手後の対称性が最も低くなる合法手を選ぶ（2手読みの anti-symmetry exploiter）"
+  },
+  "処理": [
+    "1: 合法手を列挙する",
+    "2: 各手の手後について、シーソー側の応手ごとの手後の合成値の最大を求める。応手が無ければ手後の合成値を使う",
+    "3: その値が最小の手を選ぶ（同点は生成順で先のもの）"
+  ],
+  "引数": {
+    "position": "手番側の局面",
+    "weights": "成分の重み"
+  },
+  "戻り値": [
+    "崩す手。合法手が無ければ nullopt"
+  ],
+  "副作用": [
+    "なし"
+  ],
+  "エラー": [
+    "重みが不正なら invalid_argument"
+  ]
+}
+*/
+std::optional<shogi::Move> select_anti_symmetry_lookahead_move(const shogi::Position& position,
+                                                               const SymmetryWeights& weights) {
+    validate_symmetry_weights(weights);
+    std::optional<shogi::Move> chosen;
+    double lowest = std::numeric_limits<double>::infinity();
+    for (const shogi::Move& move : shogi::generate_legal_moves(position)) {
+        const shogi::Position after = position.after_move(move);
+        // シーソーが回復できる上限（応手後の合成値の最大）を、相手の見込みとして使う
+        double recoverable = measure_symmetry(after, weights).total;
+        const std::vector<shogi::Move> replies = shogi::generate_legal_moves(after);
+        if (!replies.empty()) {
+            recoverable = -std::numeric_limits<double>::infinity();
+            for (const shogi::Move& reply : replies) {
+                recoverable = std::max(recoverable, measure_symmetry(after.after_move(reply), weights).total);
+            }
+        }
+        if (!chosen.has_value() || recoverable < lowest) {
+            chosen = move;
+            lowest = recoverable;
+        }
+    }
+    return chosen;
+}
+
+/*
+{
+  "責務": {
     "seesaw_references": "Pure/Reference の登録表（候補 pure_*_v1 の6件）を返す"
   },
   "処理": [
