@@ -43,13 +43,32 @@ struct TraceTerm {
 /*
 {
   "責務": {
-    "ProgramTrace": "1局面の評価の内訳（総合値・直下の項・if の枝・特徴量）を保持する"
+    "SubtreeTerm": "評価式の任意の節点1つの内訳（位置・正準テキストと値）を保持する"
+  },
+  "フィールド": {
+    "path": "根からの位置。根は \"/\"、子は親の位置に添字を \"/\" で続ける（例: \"/0/1\"）",
+    "text": "節点を部分木として書いた正準テキスト",
+    "value": "その部分木の値"
+  }
+}
+*/
+struct SubtreeTerm {
+    std::string path{};
+    std::string text{};
+    std::int64_t value = 0;
+};
+
+/*
+{
+  "責務": {
+    "ProgramTrace": "1局面の評価の内訳（総合値・直下の項・if の枝・特徴量・全節点）を保持する"
   },
   "フィールド": {
     "total": "総合値（評価関数の戻り値の元）",
     "terms": "根の直下の項",
     "branch": "根が if のとき選ばれた枝（then か else。それ以外は空）",
-    "features": "特徴量ベクトル"
+    "features": "特徴量ベクトル",
+    "nodes": "木の全節点の内訳（根を含む先行順。根の要素の value は total と一致する）"
   }
 }
 */
@@ -58,6 +77,7 @@ struct ProgramTrace {
     std::vector<TraceTerm> terms{};
     std::string branch{};
     FeatureVector features{};
+    std::vector<SubtreeTerm> nodes{};
 };
 
 /*
@@ -167,13 +187,14 @@ class ProgramEvaluator final : public alpha_beta::Evaluator {
 /*
 {
   "責務": {
-    "trace_program": "局面の評価の内訳を作る（根の直下の項、if の枝、特徴量）"
+    "trace_program": "局面の評価の内訳を作る（根の直下の項、if の枝、特徴量、木の全節点）"
   },
   "処理": [
     "1: 特徴量を計算する",
     "2: 根の直下の項を評価する",
     "3: 根が if なら枝を決める",
-    "4: 総合値を評価して返す"
+    "4: 木の全節点を先行順に評価して nodes に入れる",
+    "5: 総合値を評価して返す"
   ],
   "引数": {
     "program": "検査済みの式",

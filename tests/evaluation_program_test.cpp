@@ -345,6 +345,27 @@ void test_evaluator_and_trace() {
     const auto branch_trace = trace_program(parse_program("(if (lt 1 2) 5 6)"), Position::startpos());
     require(branch_trace.branch == "then", "if の枝が違います");
 
+    // 木の全節点: 根・sub・own_pawn・opp_pawn・定数4 の5個で、根の値は total と一致する。
+    require(trace.nodes.size() == 5, "全節点の数が違います");
+    require(trace.nodes.front().path == "/" && trace.nodes.front().value == trace.total, "根の節点の内訳が違います");
+    const auto find_node = [&trace](const std::string& path) -> const SubtreeTerm* {
+        for (const auto& node : trace.nodes) {
+            if (node.path == path)
+                return &node;
+        }
+        return nullptr;
+    };
+    const SubtreeTerm* constant_node = find_node("/1");
+    require(constant_node != nullptr && constant_node->value == 4, "定数の節点の内訳が違います");
+    const SubtreeTerm* sub_node = find_node("/0");
+    const SubtreeTerm* own_node = find_node("/0/0");
+    const SubtreeTerm* opp_node = find_node("/0/1");
+    require(sub_node != nullptr && own_node != nullptr && opp_node != nullptr, "子の節点の位置が違います");
+    require(sub_node->value == own_node->value - opp_node->value, "部分木の値が子の値と合いません");
+    require(find_node("/0/2") == nullptr, "存在しない位置の節点があります");
+    // if の全節点: 根・lt・1・2・then の5・else の6 の6個。
+    require(branch_trace.nodes.size() == 6 && branch_trace.nodes.front().value == 5, "if の全節点の内訳が違います");
+
     const ProgramEvaluator material(parse_program("(sub $own_board_pieces $opp_board_pieces)"));
     kadoka::alpha_beta::SearchOptions options;
     options.max_depth = 1;

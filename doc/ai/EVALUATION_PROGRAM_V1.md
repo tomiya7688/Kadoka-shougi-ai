@@ -7,7 +7,7 @@
 
 不気味な種は、重みを学習する評価関数ではなく、局面から計算できる特徴量（Feature Library v2）を部品にし、型付きの式（Evaluation DSL v1）として書かれた評価プログラムを、変異・交叉・選択で改良する AI です。最終成果物は重み行列ではなく、正準テキストと hash と系譜を持つ式です。
 
-v1 では、特徴量表・安全な式の評価器（保護演算・飽和・有界ループ・予算）・正準形と hash・係数変異、構造変異、部分木交叉・遺伝的計画法の基準実装・固定の開始局面による対局適応度（先後入替え、手続き的な開始局面、別の種による検査）・殿堂・trace（根の直下の項と if の枝）・アーカイブ（保存と読込時の hash 検査）・公式 manifest の JSON・記号 Expert の応答形式を、`kadoka_shogi_evaluation_program` として実装しました。League 本体、AI Pool への登録、賢者メリースライムとの接続、公式設定の実行は未達です（#302・#317・#16 に依存。公式の実行は計算量が大きく、この作業では未実行）。
+v1 では、特徴量表・安全な式の評価器（保護演算・飽和・有界ループ・予算）・正準形と hash・係数変異、構造変異、部分木交叉・遺伝的計画法の基準実装・固定の開始局面による対局適応度（先後入替え、手続き的な開始局面、別の種による検査）・殿堂・trace（根の直下の項、if の枝、木の全節点）・アーカイブ（保存と読込時の hash 検査）・公式 manifest の JSON・記号 Expert の応答形式を、`kadoka_shogi_evaluation_program` として実装しました。League 本体、AI Pool への登録、賢者メリースライムとの接続、公式設定の実行は未達です（#302・#317・#16 に依存。公式の実行は計算量が大きく、この作業では未実行）。
 
 ## 目的と非目標
 
@@ -28,7 +28,7 @@ v1 では、特徴量表・安全な式の評価器（保護演算・飽和・�
 | 保存 | `tools/evaluation_program/src/archive.cpp` | 集団・殿堂・世代・系譜のテキスト保存と読込時の検査 |
 | manifest と Expert | `tools/evaluation_program/src/official_manifest.cpp` | 公式 manifest の JSON、記号 Expert の応答形式、USI 文字列 |
 | 公式実行 | `tools/evaluation_program/official_search_main.cpp`（`kadoka_fushigi_tane_search`） | 公式設定で進化し、アーカイブと manifest を出力する |
-| 検査 | `tests/evaluation_program_test.cpp`（`kadoka_evaluation_program_test`） | 検査 390 件 |
+| 検査 | `tests/evaluation_program_test.cpp`（`kadoka_evaluation_program_test`） | 検査 397 件 |
 
 中核ループ（Issue の図どおり）: Feature Library → DSL → 生成・変異・交叉 → 対局と探索による適応度 → 選択 → 次の式。
 
@@ -102,7 +102,7 @@ v1 では、特徴量表・安全な式の評価器（保護演算・飽和・�
 | search integration | 達成（`alpha_beta::Evaluator` として探索の葉に使う） |
 | match/League fitness | 一部達成（固定の開始局面と2種の相手による対局適応度。League 本体は未達 #302） |
 | population + Hall of Fame | 一部達成（同じ探索の中の殿堂。過去世代との League は未達 #302） |
-| traceable contribution output | 達成（根の直下の項、if の枝、特徴量。木の全節点の内訳は後続） |
+| traceable contribution output | 達成（根の直下の項、if の枝、特徴量、木の全節点の内訳。`ProgramTrace::nodes`） |
 | anti-overfit benchmark | 一部達成（未見の開始局面の検査、2種の相手。持ち時間の違う検査と戦型の多様な相手は未達 #302） |
 | generation/provenance管理 | 達成（世代、系譜、変異の種類、アーカイブ） |
 | AI Pool / League登録 | 未達（#302） |
@@ -110,6 +110,17 @@ v1 では、特徴量表・安全な式の評価器（保護演算・飽和・�
 | 賢者メリースライム Expert I/F | 一部達成（応答形式を実装。接続と確信度は未達 #16） |
 
 本文の後続項目（Issue の実装フェーズ 17〜20 相当）: 別の式の生成器、failure-driven rewrite（失敗局面の診断。#16 と #319 の後続）、cross-game adapter、継続的な進化は未達（#319 の後続。依存の番号は本文に無い）。
+
+## 仕様不足（#319）
+
+未達の項目と、その依存を示します。依存が番号で示されていない項目は、仕様が足りないため実装しません。
+
+- 依存: #302 — AI Pool / League 本体、公式 manifest の登録、持ち時間の違う検査、戦型の多様な相手、過去の殿堂との League 対局。
+- 依存: #317 — Pure/Reference の参照式の登録（参照式の作成は達成済み）。
+- 依存: #16 — 賢者メリースライムへの接続、確信度（安定性）の定義、failure-driven rewrite の診断（失敗局面の分類）。
+- 仕様不足: 公式設定の実行と実測（計算量が大きく、この作業では未実行。依存先の番号は無い。結果は仮の値の表へ追記する）。
+- 仕様不足: 定数最適化の格子探索・CMA-ES（係数の山登りは達成済み。手法の選択と評価の条件を決める必要がある）。
+- 仕様不足: 別の式の生成器、cross-game adapter、継続的な進化（本文に依存先の番号が無い）。
 
 ## 仮の値（#319）
 
@@ -130,7 +141,7 @@ v1 では、特徴量表・安全な式の評価器（保護演算・飽和・�
 ## 検証
 
 - `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`cmake --build <build> --target kadoka_evaluation_program_test kadoka_fushigi_tane_search` が警告なしで通る。
-- `ctest -R kadoka_evaluation_program_test`: 通過（検査 390 件）。
+- `ctest -R kadoka_evaluation_program_test`: 通過（検査 397 件）。
 - `python3 tools/check_json_comments.py --files <変更ファイル>`: 件数 150、無効 0。
 - `python3 tools/check_shortcuts.py`: 成功。
 - 公式実行（`kadoka_fushigi_tane_search`）は未実行。対局を多数回指すため計算量が大きい。実測は別の作業で行い、結果は本書の仮の値の表に追記する。
