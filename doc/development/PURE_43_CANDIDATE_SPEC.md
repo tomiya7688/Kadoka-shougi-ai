@@ -1,8 +1,8 @@
 # 名前なし43候補の実装着手仕様と共通契約
 
 - 目的: 名前なしPure AIの第6次・第7次の43候補について、実装の前に確認する共通契約と、候補ごとの着手仕様と対象 Issue を定めます。
-- 状態: 草案（未承認。欠落リストの承認は主担当が行います）
-- 最終確認日: 2026-12-20
+- 状態: 実装中（11件を実装。Registry 登録と学習型は未実装。欠落リストの承認は主担当が行います）
+- 最終確認日: 2026-12-25
 - 関連: [名前なし手法単体AIの構築キュー](PURE_TECHNIQUE_AI_QUEUE.md)、[名前なしReference AIの個別設計（#474〜#489）](PURE_REFERENCE_AI_DESIGN.md)、[AI構築キュー](AI_BUILD_QUEUE.md)、[競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V1.md)、[探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)
 
 > **この文書は日本語正本（canonical document）です。** 候補の対象範囲と共通契約は、この文書を正として扱います。
@@ -60,9 +60,9 @@ Registry の個体 ID は [競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V
 ### 実装の順序
 
 1. 単体 fixture（小木の正解など、手法の既知の結果）でテストします。
-2. Engine の adapter を作ります。
-3. ParticipantRegistry に登録し、ID が `pure_<手法>` と一致することを確かめます。
-4. 先後ペアで、同じ予算の対局を行います。
+1. Engine の adapter を作ります。
+1. ParticipantRegistry に登録し、ID が `pure_<手法>` と一致することを確かめます。
+1. 先後ペアで、同じ予算の対局を行います。
 
 ### 比較と完了条件
 
@@ -130,6 +130,23 @@ Registry の個体 ID は [競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V
 | 41  | `pure_rank_sampling`                 | #473（個別なし。#493）   | なし                                                                            | 順位 r の重み 1/r を正規化して選ぶ。同順位には同じ重みを与える。                                                          |
 | 42  | `pure_uncertainty_random`            | #473（個別なし。#493）   | なし                                                                            | ensemble の分散などの非負の不確実性で重み付けする。全部が 0 のときは一様にする。                                                |
 | 43  | `pure_random_branch_point`           | #473（個別なし。#493）   | なし                                                                            | 探索中の指定した ply や分岐で、seed 付きで抽出する。根の選択とは区別する。                                                    |
+
+## 実装状況（#493）
+
+Core の合法手生成と終端判定だけを使う候補を `tools/pure_candidates`（CMake: `kadoka_shogi_pure_candidates`、テスト: `kadoka_pure_candidates_test`）に実装しました。各 Engine の `name()` は識別子 `pure_<手法>` を返します。
+
+| 状態                | 識別子                                                                                                                                                                                                                                                                                        | 根拠・理由                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| 実装（Engine とテスト）   | `pure_minimax`、`pure_alpha_beta`、`pure_evaluation`、`pure_mcts_uct`                                                                                                                                                                                                                         | 固定深さの negamax と αβ（同じ手・評価値を確かめる）。UCT は random rollout。既定の深さ 2、反復 1000、c=1.4 は #493 の初期値（個別 Issue 未定）  |
+| 実装（Engine とテスト）   | `pure_uniform_random`、`pure_epsilon_greedy`、`pure_softmax_move_sampling`、`pure_topk_random`、`pure_rank_sampling`、`pure_median_rank_random`、`pure_median_score_random`                                                                                                                      | 乱数は SplitMix64 の固定実装（処理系に依らない）。既定の ε=0.1、温度 100 cp、K=3 は #493 の初期値（個別 Issue 未定）                       |
+| 依存（未実装）           | `pure_mcts_puct`、`pure_policy_value`                                                                                                                                                                                                                                                       | 固定の PV model（model_id と固定 checkpoint）が必要。#493 の未決定の model_id 方針の後に実装                                  |
+| 依存（未実装）           | `pure_policy`、`pure_value`、`pure_supervised_policy`、`pure_nnue`、`pure_dqn`、`pure_reinforce`、`pure_actor_critic`、`pure_ppo`、`pure_decision_transformer`、`pure_trajectory_transformer`、`pure_muzero`、`pure_alphazero`、`pure_expert_iteration`、`pure_continual_learning`、`pure_meta_learning` | 学習の実行を伴うため、この作業の対象外（学習は実行しない）。学習データ分割と固定 checkpoint の基盤が必要                                            |
+| 依存（未実装）           | `pure_uncertainty_random`                                                                                                                                                                                                                                                                  | ensemble の分散を作る定義（モデル群の構成）が #493 で未決定                                                                 |
+| 依存（未実装）           | `pure_information_gain_search`、`pure_quality_diversity`、`pure_novelty_search`、`pure_episodic_memory`、`pure_successor_features_gpi`                                                                                                                                                         | 発展型 Issue（#555、#556 など）との統合判定が #493 で未決定。統合後に実装                                                       |
+| 未着手（実装可能、今回は時間切れ） | `pure_proof_number_search`、`pure_random_branch_point`、`pure_cfr`、`pure_genetic_programming_evaluator`、`pure_td_lambda`、`pure_q_learning`、`pure_sarsa`                                                                                                                                      | 依存は無いが、この回では実装しなかった。次の作業で実装する                                                                         |
+| 既存（本作業の対象外）       | `pure_tree`、`pure_random_avoid`                                                                                                                                                                                                                                                            | `pure_tree` は既存の [Pure Tree v1](../ai/tree/PURE_TREE_V1.md) を使う。`pure_random_avoid` は #207 との同一性判定が必要 |
+
+Registry（`kind`、`layer`、`model_id`、`orchestrator_config_hash`）への登録と、リーグ（`ai_league`）の対局ハーネスは、この段階では未実装です。主担当が #493 の判断を出してから行います。
 
 ## 未完了（#493）
 
