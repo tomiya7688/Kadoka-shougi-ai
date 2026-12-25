@@ -263,7 +263,8 @@ void test_no_legal_moves() {
     "1: 評価済みの候補だけで進む反復でも time_up が止めることを確かめる",
     "2: 深さ制限の0は既定値、巨大値は上限に丸め、報告する深さを確かめる",
     "3: 期限切れの時間上限では評価せず合法fallbackを返すことを確かめる",
-    "4: 履歴つき要求で履歴の末尾が局面と合わない・空の時は例外にすることを確かめる"
+    "4: 履歴つき要求で履歴の末尾が局面と合わない・空の時は例外にすることを確かめる",
+    "5: ノード上限で評価の一部が終わった時は stop=node_limit と書き、fallback にしないことを確かめる（時間上限と区別する）"
   ]
 }
 */
@@ -298,6 +299,16 @@ void test_time_check_and_depth() {
     const SearchResult zero = engine.search(start, zero_depth);
     expect(zero.depth == 2, "depth_limit 0 must fall back to the configured depth");
     expect(is_legal_move(legal, zero.best_move), "depth_limit 0 must still return a legal move");
+    // 停止理由: 評価が一部終わった後にノード上限で止まったら node_limit と書く（時間上限と区別する）。
+    // 1根手の評価は約31ノードなので、上限100では数手だけ評価して止まる
+    SearchLimits small_nodes;
+    small_nodes.node_limit = 100;
+    const SearchResult partial = engine.search(start, small_nodes);
+    expect(partial.info.find("stop=node_limit") != std::string::npos,
+           "node budget stop must be reported as node_limit");
+    expect(partial.info.find("stop=fallback") == std::string::npos,
+           "a partly evaluated search must not report fallback");
+    expect(is_legal_move(legal, partial.best_move), "node budget stop must return a legal move");
 
     SearchLimits huge_depth;
     huge_depth.node_limit = 3000;

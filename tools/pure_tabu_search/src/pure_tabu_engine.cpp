@@ -27,13 +27,15 @@ constexpr unsigned kMaxTabuDepth = 8;
 
 // {
 //   責務: [SearchBudget: 1回の根手探索で使うノード数と時間の上限を保持する],
-//   フィールド: [node_limit: ノード数の上限] [nodes: 使ったノード数] [deadline: 時間上限の時刻（空なら時間制限なし）] [exhausted: 上限に達したか]
+//   フィールド: [node_limit: ノード数の上限] [nodes: 使ったノード数] [deadline: 時間上限の時刻（空なら時間制限なし）]
+//   [exhausted: 上限に達したか] [timed_out: 上限に達したのが時間上限か（falseならノード上限）]
 // }
 struct SearchBudget {
     std::uint64_t node_limit = 0;
     std::uint64_t nodes = 0;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
     bool exhausted = false;
+    bool timed_out = false;
 };
 
 // {
@@ -83,6 +85,7 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
     if (budget.deadline && budget.nodes % kClockCheckInterval == 0 &&
         std::chrono::steady_clock::now() >= *budget.deadline) {
         budget.exhausted = true;
+        budget.timed_out = true;
         return 0;
     }
 
@@ -117,19 +120,14 @@ int negamax(const shogi::Position& position, int depth, int ply, const alpha_bet
 
 // {
 //   責務: [make_info: 探索の結果を人間向けの1行の説明にする],
-//   引数: [options: 探索の設定] [result: Tabu Searchの結果] [stop_by_budget: 時間またはノード上限で止まったか]
+//   引数: [options: 探索の設定] [result: Tabu Searchの結果] [stop: 停止理由のラベル（iteration_limit・time_limit・node_limit）]
 //   [fallback: 合法fallbackを返したか] [depth: 実際に使った根手評価の深さ（#542）],
 //   戻り値: [info: 1行の説明],
-//   処理: [1: 設定・深さ・反復数・評価数・停止理由を連結する]
+//   処理: [1: 合法fallbackなら fallback と書く] [2: 設定・深さ・反復数・評価数・停止理由を連結する]
 // }
-std::string make_info(const PureTabuOptions& options, const TabuResult& result, bool stop_by_budget, bool fallback,
-                      int depth) {
-    std::string stop = "iteration_limit";
-    if (fallback) {
-        stop = "fallback";
-    } else if (stop_by_budget) {
-        stop = "budget_exhausted";
-    }
+std::string make_info(const PureTabuOptions& options, const TabuResult& result, const std::string& stop_label,
+                      bool fallback, int depth) {
+    const std::string stop = fallback ? std::string("fallback") : stop_label;
     return std::string("pure_tabu_search seed=") + std::to_string(options.seed) +
            " tenure=" + std::to_string(options.tenure) + " neighborhood=" + std::to_string(options.neighborhood_size) +
            " depth=" + std::to_string(depth) + " iterations=" + std::to_string(result.iterations) +
@@ -262,10 +260,17 @@ shogi::SearchResult PureTabuSearchEngine::search_with_history(const shogi::Posit
     config.tenure = options_.tenure;
     config.max_iterations = options_.max_iterations;
     config.aspiration_on_best_update = options_.aspiration_on_best_update;
-    // 評価済みの候補だけの反復でも時間上限を確かめる（#542）
+    // 評価済みの候補だけの反復でも時間上限を確かめる（#542）。時間で止めたかを time_stopped に残す
+    bool time_stopped = false;
     if (budget.deadline) {
         const auto deadline = *budget.deadline;
-        config.time_up = [deadline]() { return std::chrono::steady_clock::now() >= deadline; };
+        config.time_up = [deadline, &time_stopped]() {
+            if (std::chrono::steady_clock::now() >= deadline) {
+                time_stopped = true;
+                return true;
+            }
+            return false;
+        };
     }
 
     // 根手の評価。履歴に子を積んで千日手を判定し、子の手番側の値を符号反転して根手の手番側の値にする
@@ -284,15 +289,20 @@ shogi::SearchResult PureTabuSearchEngine::search_with_history(const shogi::Posit
     const TabuResult result = run_tabu_search(root_moves.size(), config, scorer);
     out.nodes = budget.nodes;
     out.depth = static_cast<unsigned>(depth);
+    // 停止理由: 反復上限・時間上限・ノード上限を区別する（時間上限は反復の先頭か評価中のどちらでも time_limit）
+    std::string stop_label = "iteration_limit";
+    if (result.stop == StopReason::BudgetExhausted) {
+        stop_label = (time_stopped || budget.timed_out) ? "time_limit" : "node_limit";
+    }
     if (result.best_index) {
         out.best_move = root_moves[*result.best_index];
         out.score_cp = result.best_score;
-        out.info = make_info(options_, result, result.stop == StopReason::BudgetExhausted, false, depth);
+        out.info = make_info(options_, result, stop_label, false, depth);
     } else {
         // 評価が1つも終わらなかった時は、合法手の先頭を返す（合法fallback）
         out.best_move = root_moves.front();
         out.score_cp = 0;
-        out.info = make_info(options_, result, result.stop == StopReason::BudgetExhausted, true, depth);
+        out.info = make_info(options_, result, stop_label, true, depth);
     }
     return out;
 }
