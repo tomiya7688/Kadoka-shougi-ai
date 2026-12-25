@@ -113,7 +113,7 @@ class GuardEndToEndTest(unittest.TestCase):
 
 
 class PromptHookTest(unittest.TestCase):
-    """目的: 単独の「次」だけに読み替え指示を添え、それ以外の入力には何も出さないことを確認する"""
+    """目的: 単独の「次」には読み替え指示を添え、すべての入力に並列作業の確認を添えることを確認する"""
 
     def test_next_word_adds_context(self):
         rc, out, _ = run_hook("prompt_cloud.py", {"prompt": "次"})
@@ -126,9 +126,11 @@ class PromptHookTest(unittest.TestCase):
         _, out, _ = run_hook("prompt_cloud.py", {"prompt": "  Next \n"})
         self.assertIn("additionalContext", out)
 
-    def test_other_prompt_adds_nothing(self):
+    def test_other_prompt_adds_only_parallel_reminder(self):
         _, out, _ = run_hook("prompt_cloud.py", {"prompt": "次の章を書いて"})
-        self.assertEqual(out, "")
+        context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("並列", context)
+        self.assertNotIn("[自動読み替え]", context)
 
 
 if __name__ == "__main__":
