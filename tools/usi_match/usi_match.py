@@ -742,12 +742,29 @@ def _use_utf8_output():
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 
+# {
+#   "責務": {"_load_openings": "--openings の JSON（ペアごとの開始局面の手列の列）を読む"},
+#   "処理": ["ファイルを UTF-8 の JSON として読む", "読めない・JSON として不正なら ConfigError にする", "形式と件数の検査は run_match の _validate_openings に任せる"],
+#   "引数": {"path": "開始局面の列の JSON のパス"},
+#   "戻り値": {"openings": "読んだ開始局面の列（JSON の値そのまま）"},
+#   "副作用": ["ファイルを読む"],
+#   "エラー": {"ConfigError": "ファイルが読めない・JSON として不正な時"}
+# }
+def _load_openings(path):
+    try:
+        with open(path, encoding="utf-8") as fp:
+            return json.load(fp)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ConfigError(f"--openings を読めません: {exc}") from exc
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="USI エンジン対局ランナー")
     parser.add_argument("--config", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--jobs", type=int, default=None)
     parser.add_argument("--require-pass", action="store_true")
+    parser.add_argument("--openings", default=None, help="ペアごとの開始局面の手列の JSON（省略時は乱数で作る）")
     args = parser.parse_args(argv)
     _use_utf8_output()
     try:
@@ -755,7 +772,8 @@ def main(argv=None):
         jobs = args.jobs if args.jobs is not None else cfg["match"]["jobs"]
         if jobs < 1:
             raise ConfigError("--jobs は 1 以上にしてください")
-        summary = run_match(cfg, args.out, jobs)
+        openings = None if args.openings is None else _load_openings(args.openings)
+        summary = run_match(cfg, args.out, jobs, openings=openings)
     except (ConfigError, EngineStartError) as exc:
         print(f"エラー: {exc}", file=sys.stderr)
         return 1

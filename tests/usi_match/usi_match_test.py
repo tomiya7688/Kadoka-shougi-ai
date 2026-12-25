@@ -469,6 +469,22 @@ class MatchTest(unittest.TestCase):
             self.assertEqual(usi_match.main(["--config", cfg_path, "--out", out, "--require-pass"]), 3)
             self.assertEqual(usi_match.main(["--config", os.path.join(d, "none.json"), "--out", out]), 1)
 
+    def test_main_openings_file_errors_exit_1(self):
+        # --openings の JSON が壊れている時と件数が合わない時は、対局を始めずに終了コード 1 にする
+        with tempfile.TemporaryDirectory() as d:
+            cfg_path = os.path.join(d, "c.json")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump(make_cfg(engine("a"), engine("b"), games=4), f)
+            out = os.path.join(d, "out")
+            broken = os.path.join(d, "broken.json")
+            with open(broken, "w", encoding="utf-8") as f:
+                f.write("[[\"7g7f\"]")
+            self.assertEqual(usi_match.main(["--config", cfg_path, "--out", out, "--openings", broken]), 1)
+            wrong_count = os.path.join(d, "count.json")
+            with open(wrong_count, "w", encoding="utf-8") as f:
+                json.dump([["7g7f"]], f)
+            self.assertEqual(usi_match.main(["--config", cfg_path, "--out", out, "--openings", wrong_count]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
