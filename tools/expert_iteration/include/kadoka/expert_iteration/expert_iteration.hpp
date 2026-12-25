@@ -390,7 +390,7 @@ struct PromotionDecision {
     "1: 旧世代に対する勝率が promote_win_rate 未満なら rollback する",
     "2: held-out 勝率が min_held_out_win_rate 未満なら rollback する",
     "3: 後退率が max_regression_rate を超えたら rollback する",
-    "4: 全て満たせば昇格する。新世代が旧世代より強いとは仮定しない"
+    "4: 全て満たせば昇格する。新世代が旧世代より強いことは前提にしない"
   ],
   "引数": { "summary": "評価結果", "thresholds": "閾値" },
   "戻り値": "昇格の可否と理由"
