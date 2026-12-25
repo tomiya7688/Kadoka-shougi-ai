@@ -2,10 +2,12 @@
 
 #include "kadoka/best/participant_registry.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace kadoka::league {
@@ -84,6 +86,65 @@ class RatingStore {
   private:
     std::map<std::string, RatingSnapshot> participants_;
     std::vector<RatingHistoryEntry> history_;
+};
+
+// {
+//   責務: [GameKey: 対局条件と上位対局IDから冪等commitの一意キーを表す]
+//   フィールド: [pool_key: 対局条件とRating poolの正規化名（形式は未決定、依存: #546）] [match_id: 上位Schedulerの対局ID]
+// }
+struct GameKey {
+    std::string pool_key;
+    std::string match_id;
+};
+
+// {
+//   責務: [CommitStatus: 冪等commitの判定結果を表す]
+// }
+enum class CommitStatus {
+    accepted, // 未登録の対局キーとして新規登録された（呼び出し側はrecord_resultを1回だけ行う）
+    duplicate, // 同じ対局キーと同じresult_hashが登録済みで、再送として無視された
+    conflict,  // 同じ対局キーで異なるresult_hashが登録済みで、拒否された
+};
+
+// {
+//   責務: [compute_result_hash: 対局キーと確定結果から正規化済みのSHA-256 hashを計算する]
+//   引数: [key: 対局キー] [black: 先手参加者ID] [white: 後手参加者ID] [result: 確定した対局結果]
+//   戻り値: [sha256:接頭辞付きの小文字16進数hash]
+//   例外: [std::invalid_argument: 対局キー・参加者ID・結果が不正]
+// }
+[[nodiscard]] std::string compute_result_hash(const GameKey& key, const best::ParticipantId& black,
+                                              const best::ParticipantId& white, GameResult result);
+
+// {
+//   責務: [RatingCommitLedger: 対局キーごとに確定結果のhashを記録し、再送と競合を判定する]
+//   処理: [1: 入力を検証する 2: 未登録なら登録する 3: 登録済みならhashを比較して重複か競合かを返す]
+//   フィールド: [committed_: 対局キーからresult_hashと最初のattempt_idを保持する]
+//   補足: [永続化・順序決定・Rating pool分離は未実装（依存: #546）。ledgerはRatingを変更しない。]
+// }
+class RatingCommitLedger {
+  public:
+    // {
+    //   責務: [commit: 対局結果を冪等に確定登録する]
+    //   引数: [key: 対局キー] [black: 先手参加者ID] [white: 後手参加者ID] [result: 確定した対局結果] [attempt_id: 再試行の識別子（同一性には含めない）]
+    //   戻り値: [accepted: 新規登録 / duplicate: 同一結果の再送 / conflict: 異なる結果の拒否（状態は変えない）]
+    //   例外: [std::invalid_argument: 入力が不正（状態は変えない）]
+    //   副作用: [acceptedの場合だけ対局キーを登録する]
+    // }
+    [[nodiscard]] CommitStatus commit(const GameKey& key, const best::ParticipantId& black,
+                                      const best::ParticipantId& white, GameResult result, std::string_view attempt_id);
+
+    // {
+    //   責務: [size: 登録済みの対局キー数を返す]
+    //   戻り値: [登録数]
+    // }
+    [[nodiscard]] std::size_t size() const noexcept;
+
+  private:
+    struct Committed {
+        std::string result_hash;
+        std::string attempt_id;
+    };
+    std::map<std::pair<std::string, std::string>, Committed> committed_;
 };
 
 // {

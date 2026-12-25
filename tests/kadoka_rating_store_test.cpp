@@ -172,4 +172,86 @@ int main() {
         }
         expect(rejected, "invalid line endings or empty records should be rejected");
     }
+
+    using kadoka::league::CommitStatus;
+    using kadoka::league::GameKey;
+    kadoka::league::RatingCommitLedger ledger;
+    const GameKey game{"pool.a", "match-00000001"};
+    const GameKey other_match{"pool.a", "match-00000002"};
+    const GameKey other_pool{"pool.b", "match-00000001"};
+    expect(ledger.commit(game, first, second, kadoka::league::GameResult::black_win, "attempt-1") ==
+               CommitStatus::accepted,
+           "a new game key should be accepted once");
+    expect(ledger.commit(game, first, second, kadoka::league::GameResult::black_win, "attempt-2") ==
+               CommitStatus::duplicate,
+           "a resend of the same result should be a duplicate");
+    expect(ledger.commit(game, first, second, kadoka::league::GameResult::draw, "attempt-3") == CommitStatus::conflict,
+           "a different result for the same game key should be rejected");
+    expect(ledger.commit(game, second, first, kadoka::league::GameResult::black_win, "attempt-4") ==
+               CommitStatus::conflict,
+           "swapping colors for the same game key should be rejected as a conflict");
+    expect(ledger.commit(other_match, first, second, kadoka::league::GameResult::black_win, "attempt-5") ==
+               CommitStatus::accepted,
+           "a different match id should be a different game");
+    expect(ledger.commit(other_pool, first, second, kadoka::league::GameResult::black_win, "attempt-6") ==
+               CommitStatus::accepted,
+           "a different pool key should be a different game");
+    expect(ledger.size() == 3, "rejected and duplicate commits should not add keys");
+
+    const std::string hash_black =
+        kadoka::league::compute_result_hash(game, first, second, kadoka::league::GameResult::black_win);
+    expect(hash_black ==
+               kadoka::league::compute_result_hash(game, first, second, kadoka::league::GameResult::black_win),
+           "result hash should be deterministic");
+    expect(hash_black != kadoka::league::compute_result_hash(game, first, second, kadoka::league::GameResult::draw),
+           "result hash should depend on the result");
+    expect(hash_black !=
+               kadoka::league::compute_result_hash(other_pool, first, second, kadoka::league::GameResult::black_win),
+           "result hash should depend on the pool key");
+    expect(hash_black.size() == 71 && hash_black.substr(0, 7) == "sha256:",
+           "result hash should use the sha256 identifier form");
+
+    bool empty_key_rejected = false;
+    try {
+        (void)ledger.commit({"", "match-00000009"}, first, second, kadoka::league::GameResult::draw, "attempt-7");
+    } catch (const std::invalid_argument&) {
+        empty_key_rejected = true;
+    }
+    expect(empty_key_rejected && ledger.size() == 3, "an empty pool key should be rejected without changes");
+
+    bool control_key_rejected = false;
+    try {
+        (void)ledger.commit({"pool.a", "match\t1"}, first, second, kadoka::league::GameResult::draw, "attempt-8");
+    } catch (const std::invalid_argument&) {
+        control_key_rejected = true;
+    }
+    expect(control_key_rejected && ledger.size() == 3, "control characters in the match id should be rejected");
+
+    bool bad_attempt_rejected = false;
+    try {
+        (void)ledger.commit({"pool.a", "match-00000009"}, first, second, kadoka::league::GameResult::draw, "");
+    } catch (const std::invalid_argument&) {
+        bad_attempt_rejected = true;
+    }
+    expect(bad_attempt_rejected && ledger.size() == 3, "an empty attempt id should be rejected");
+
+    bool self_commit_rejected = false;
+    try {
+        (void)ledger.commit({"pool.a", "match-00000009"}, first, first, kadoka::league::GameResult::draw, "attempt-9");
+    } catch (const std::invalid_argument&) {
+        self_commit_rejected = true;
+    }
+    expect(self_commit_rejected && ledger.size() == 3, "self-play commits should be rejected");
+
+    kadoka::league::RatingCommitLedger integration_ledger;
+    const GameKey resent_game{"pool.a", "match-00000100"};
+    kadoka::league::RatingStore committed_store(registry);
+    if (integration_ledger.commit(resent_game, first, second, kadoka::league::GameResult::black_win, "attempt-10") ==
+        CommitStatus::accepted)
+        committed_store.record_result(first, second, kadoka::league::GameResult::black_win);
+    if (integration_ledger.commit(resent_game, first, second, kadoka::league::GameResult::black_win, "attempt-11") ==
+        CommitStatus::accepted)
+        committed_store.record_result(first, second, kadoka::league::GameResult::black_win);
+    expect(committed_store.history().size() == 1 && committed_store.find(first)->games == 1,
+           "a resent game should update ratings only once when the caller follows the commit status");
 }

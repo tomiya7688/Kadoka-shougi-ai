@@ -41,7 +41,16 @@ v1は1局ずつ更新するGlicko-1形式を使います。初期値はRating 15
 
 ## 冪等commitの設計提案（#546）
 
-状態: 未実装（依存: 上位の確定対局ID仕様。Schedulerの `match_id` の有効範囲をまたぐ一意化の方式が未確定です）。現行APIは変更していません。
+状態: 一部実装（#546）。対局キー、`result_hash`、`RatingCommitLedger` の判定（accepted / duplicate / conflict）を実装しました。`RatingStore` のAPI・Rating計算・保存形式 `kadoka.rating_store.v1` は変更していません。残りは未実装です（依存: #546 の上位仕様。Schedulerの `match_id` の有効範囲をまたぐ一意化の方式が未確定です）。
+
+### 実装範囲（#546）
+
+- 実装済み: `GameKey`、`compute_result_hash()`（`compute_config_hash` の正規化mapで `black` / `match_id` / `pool_key` / `result` / `white` をSHA-256化）、`RatingCommitLedger::commit()`。
+- `commit()` は入力（空・制御文字を含む `pool_key` / `match_id` / `attempt_id`、不正なParticipantId、自己対局、不正結果）を `std::invalid_argument` で拒否し、状態を変えません。
+- 未登録の対局キーは `accepted` として登録します。登録済みで `result_hash` が同じなら `duplicate`、異なるなら `conflict` として状態を変えません。`attempt_id` は最初の登録を保持し、同一性には含めません。
+- 呼び出し側は `accepted` の時だけ `RatingStore::record_result()` を1回呼びます。ledgerとRatingStoreは原子的ではないため、`record_result()` が例外を送出した場合は呼び出し側が補償します。
+- 未実装（依存: #546）: `pool_key` の形式と正規化、Rating poolごとの分離（`(pool_key, ParticipantId)`）、正規の適用順と保留、未決着の除外一覧、ledgerの永続化と `kadoka.rating_store.v2` 形式、v1からv2への移行、クラッシュ再送と並列完了の順序テスト。
+- 現在のledgerはプロセス内のみ有効です。永続化していないため、再起動後の重複吸収はできません。
 
 ### 対局キー
 
@@ -80,14 +89,21 @@ v1は1局ずつ更新するGlicko-1形式を使います。初期値はRating 15
 - v2の保存形式は `kadoka.rating_store.v2` とし、対局キー、`attempt_id`、`result_hash`、除外一覧を持ちます。v1からv2へ移行した文書は、v1と同じ数値を再計算できる必要があります。
 - 保存形式の版は既存の読み込み処理と衝突しないように分けます。
 
-### テスト計画（未実装）
+### テスト計画
 
-以下は実装時のテスト項目です。現時点では未実装です。
+実装済み（`tests/kadoka_rating_store_test.cpp`）:
 
-- クラッシュ後の同一結果の再送（重複として扱い、Ratingが変わらないこと）
-- 同じ対局キーで異なる結果を送った場合の競合拒否
+- 同一結果の再送は `duplicate` となり、呼び出し側がRatingを二重更新しないこと
+- 同じ対局キーで異なる結果（色の入替えを含む）を送った場合の競合拒否と状態の不変
+- `match_id` と `pool_key` が異なる場合の分離
+- 空・制御文字を含むキー、空の `attempt_id`、自己対局の拒否と状態の不変
+- `result_hash` の決定性と、結果・`pool_key` への依存
+
+未実装（依存: #546）:
+
+- クラッシュ後の同一結果の再送（永続化したledgerでの吸収）
 - 結果の到着順を入れ替えた場合の最終Ratingの一致
 - 並列完了で `match_id` に欠番がある場合の保留と解放
 - 未決着の対局が加算されないこと
-- `pool_key` が異なる場合の分離
+- `pool_key` が異なる場合のRating pool分離
 - v1文書の読み込みとv2への移行後の数値一致

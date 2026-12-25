@@ -1,5 +1,7 @@
 #include "kadoka/league/rating_store.hpp"
 
+#include "kadoka/best/manifest.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -278,6 +280,80 @@ void RatingStore::record_result(const best::ParticipantId& black, const best::Pa
     white_entry->second.rating = white_rating;
     white_entry->second.uncertainty = white_uncertainty;
     ++white_entry->second.games;
+}
+
+namespace {
+
+// {
+//   責務: [is_key_token: 対局キーや試行IDが空でなく制御文字を含まないか検査する]
+//   引数: [value: 検査する文字列]
+//   戻り値: [空でなく、ASCII制御文字（0x00-0x1fと0x7f）を含まないならtrue]
+// }
+bool is_key_token(std::string_view value) {
+    if (value.empty())
+        return false;
+    for (const unsigned char character : value) {
+        if (character < 0x20 || character == 0x7f)
+            return false;
+    }
+    return true;
+}
+
+} // namespace
+
+// {
+//   責務: [compute_result_hash: 対局キーと確定結果から正規化済みのSHA-256 hashを計算する]
+//   引数: [key: 対局キー] [black: 先手参加者ID] [white: 後手参加者ID] [result: 確定した対局結果]
+//   戻り値: [sha256:接頭辞付きの小文字16進数hash]
+//   例外: [std::invalid_argument: 対局キー・参加者ID・結果が不正]
+//   処理: [1: 対局キーと参加者IDを検証する 2: 固定キーの正規化mapをcompute_config_hashへ渡す]
+// }
+std::string compute_result_hash(const GameKey& key, const best::ParticipantId& black, const best::ParticipantId& white,
+                                GameResult result) {
+    if (!is_key_token(key.pool_key) || !is_key_token(key.match_id))
+        throw std::invalid_argument("game key must be a non-empty token without control characters");
+    if (!is_participant_id(black.value) || !is_participant_id(white.value))
+        throw std::invalid_argument("result hash requires valid participant ids");
+    if (black.value == white.value)
+        throw std::invalid_argument("a participant cannot play against itself");
+    if (result_name(result) == "invalid")
+        throw std::invalid_argument("rating result is invalid");
+    return best::compute_config_hash({{"black", black.value},
+                                      {"match_id", key.match_id},
+                                      {"pool_key", key.pool_key},
+                                      {"result", std::string(result_name(result))},
+                                      {"white", white.value}});
+}
+
+// {
+//   責務: [commit: 対局結果を冪等に確定登録する]
+//   引数: [key: 対局キー] [black: 先手参加者ID] [white: 後手参加者ID] [result: 確定した対局結果] [attempt_id: 再試行の識別子]
+//   戻り値: [accepted: 新規登録 / duplicate: 同一結果の再送 / conflict: 異なる結果の拒否]
+//   例外: [std::invalid_argument: 入力が不正（状態は変えない）]
+//   処理: [1: attempt_idを検証する 2: result_hashを計算する 3: 未登録なら登録、登録済みならhashを比較する]
+//   副作用: [acceptedの場合だけcommitted_へ登録する]
+// }
+CommitStatus RatingCommitLedger::commit(const GameKey& key, const best::ParticipantId& black,
+                                        const best::ParticipantId& white, GameResult result,
+                                        std::string_view attempt_id) {
+    if (!is_key_token(attempt_id))
+        throw std::invalid_argument("attempt id must be a non-empty token without control characters");
+    std::string result_hash = compute_result_hash(key, black, white, result);
+    const auto map_key = std::make_pair(key.pool_key, key.match_id);
+    const auto existing = committed_.find(map_key);
+    if (existing == committed_.end()) {
+        committed_.emplace(map_key, Committed{std::move(result_hash), std::string(attempt_id)});
+        return CommitStatus::accepted;
+    }
+    return existing->second.result_hash == result_hash ? CommitStatus::duplicate : CommitStatus::conflict;
+}
+
+// {
+//   責務: [size: 登録済みの対局キー数を返す]
+//   戻り値: [登録数]
+// }
+std::size_t RatingCommitLedger::size() const noexcept {
+    return committed_.size();
 }
 
 // {
