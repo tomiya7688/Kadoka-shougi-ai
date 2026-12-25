@@ -241,6 +241,69 @@ void test_scale_presets_grow_monotonically() {
     }
 }
 
+/*
+{
+  "責務": {
+    "test_v3_ablation_options": "h-swish と SE の切り替えが出力と重みの数を変え、同じ設定なら決定的で、SE の縮小率は SE を使う時だけ検査することを確かめる"
+  },
+  "副作用": "検証結果を失敗数へ反映する"
+}
+*/
+void test_v3_ablation_options() {
+    const BoardMobileNetConfig base;
+    std::vector<float> planes(static_cast<std::size_t>(base.input_channels) * kBoardArea, 0.0f);
+    for (std::size_t i = 0; i < planes.size(); i += 5) {
+        planes[i] = 0.5f;
+    }
+
+    BoardMobileNetConfig hswish = base;
+    hswish.activation = ActivationKind::HSwish;
+    BoardMobileNetConfig se = base;
+    se.use_se = true;
+    BoardMobileNetConfig v3 = hswish;
+    v3.use_se = true;
+
+    const BoardMobileNet model_base(base, 9U);
+    const BoardMobileNet model_hswish(hswish, 9U);
+    const BoardMobileNet model_se(se, 9U);
+    const BoardMobileNet model_v3(v3, 9U);
+
+    // SE を入れると重みが増え、同じ seed でも出力が変わる
+    REQUIRE(model_se.parameter_count() > model_base.parameter_count());
+    REQUIRE(model_v3.parameter_count() == model_se.parameter_count());
+    REQUIRE(model_hswish.parameter_count() == model_base.parameter_count());
+
+    const PolicyValueOutput out_base = model_base.forward(planes);
+    const PolicyValueOutput out_hswish = model_hswish.forward(planes);
+    const PolicyValueOutput out_se = model_se.forward(planes);
+    const PolicyValueOutput out_v3 = model_v3.forward(planes);
+    REQUIRE(out_hswish.policy_logits != out_base.policy_logits);
+    REQUIRE(out_se.policy_logits != out_base.policy_logits);
+    REQUIRE(out_v3.policy_logits != out_se.policy_logits);
+
+    bool finite = true;
+    for (const PolicyValueOutput* out : {&out_hswish, &out_se, &out_v3}) {
+        finite = finite && std::isfinite(out->value) && out->value >= -1.0f && out->value <= 1.0f;
+        for (float v : out->policy_logits) {
+            finite = finite && std::isfinite(v);
+        }
+    }
+    REQUIRE(finite);
+
+    // 同じ設定と seed なら完全に一致する
+    const BoardMobileNet model_v3_again(v3, 9U);
+    REQUIRE(model_v3_again.forward(planes).policy_logits == out_v3.policy_logits);
+
+    // SE を使わない時は縮小率を検査しない。使う時は 0 以下を拒否する
+    BoardMobileNetConfig no_se_bad_reduction = base;
+    no_se_bad_reduction.se_reduction = 0;
+    const BoardMobileNet ok_without_se(no_se_bad_reduction, 1U);
+    REQUIRE(ok_without_se.parameter_count() == model_base.parameter_count());
+    BoardMobileNetConfig se_bad_reduction = se;
+    se_bad_reduction.se_reduction = 0;
+    EXPECT_THROWS((void)BoardMobileNet(se_bad_reduction, 1U));
+}
+
 } // namespace
 
 int main() {
@@ -252,6 +315,7 @@ int main() {
     test_same_seed_is_deterministic();
     test_invalid_inputs_are_rejected();
     test_scale_presets_grow_monotonically();
+    test_v3_ablation_options();
     if (g_failures != 0) {
         std::cerr << g_failures << " checks failed\n";
         return 1;

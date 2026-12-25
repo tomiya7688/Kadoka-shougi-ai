@@ -31,7 +31,7 @@
 
 ### 系統
 
-MobileNet V2 / V3 を主軸にします。v0 の block は、1x1 拡張、depthwise k×k、任意の SE、射影、逆残差です。V3 風の SE と h-swish は ablation として比較します（未実装）。
+MobileNet V2 / V3 を主軸にします。v0 の block は、1x1 拡張、depthwise k×k、任意の SE、射影、逆残差です。V3 風の SE と h-swish は ablation として切り替えられます。`BoardMobileNetConfig::use_se`（既定は false）と `activation`（既定は ReLU6、切替先は h-swish）で指定します。SE は各段の depthwise の後に入り、縮小率 4 は仮の値です（#400）。比較実験は未実施です。
 
 9x9 の盤面に画像用の downsampling は持ち込みません。
 
@@ -136,7 +136,7 @@ teacher は泉・ウィード・プロペラ・ensemble / reanalysis とし、st
 | ----------------------------- | ---- | ------------------------------------------------ |
 | Board-MobileNet               | 一部実装 | 単体の順伝播（stem・段・Policy・Value）を実装。Core adapter は未実装 |
 | V2 inverted residual baseline | 一部実装 | 1x1 拡張・3x3 depthwise・1x1 射影・残差を実装。比較実験は未実施       |
-| V3 SE / activation ablation   | 未実装  | SE と h-swish は未実装                                |
+| V3 SE / activation ablation   | 一部実装 | SE と h-swish を設定で切り替え可能（既定は V2）。比較実験は未実施 |
 | XS / S / M / L                | 一部実装 | 規模の preset と、パラメータ数の単調増加を試験。値は仮（#400）            |
 | Raw / Integrated / Full       | 未実装  | 探索との接続が必要                                        |
 | ExplorationGain metrics       | 未実装  | 探索の計測が必要                                         |
@@ -152,7 +152,7 @@ teacher は泉・ウィード・プロペラ・ensemble / reanalysis とし、st
 ## 試験と検証
 
 - 試験: `tests/lyrical_slime_board_mobilenet_test.cpp`（CTest 名 `lyrical_slime_board_mobilenet_test`）
-- 内容: depthwise の単一インパルス（手計算）、盤端のパディング、1x1 畳み込みの手計算値、大きさと kernel の検証、順伝播の形状と値域（tanh）、同じ seed の決定性と違う seed での差、不正な設定と入力の拒否、規模 preset の単調増加。
+- 内容: depthwise の単一インパルス（手計算）、盤端のパディング、1x1 畳み込みの手計算値、大きさと kernel の検証、順伝播の形状と値域（tanh）、同じ seed の決定性と違う seed での差、不正な設定と入力の拒否、規模 preset の単調増加、h-swish と SE の切り替え（出力の変化、重みの数、決定性、縮小率の検査）。
 - 未検証: 先後反転、取消、空候補、同点、終局の扱い（探索と Core adapter の段で試験します）。
 
 ## 次の段（未実装の範囲）

@@ -142,23 +142,6 @@ float relu6(float value) {
 /*
 {
   "責務": {
-    "apply_relu6": "配列の全要素に relu6 を掛ける"
-  },
-  "引数": {
-    "values": "書き換える配列"
-  },
-  "副作用": "values の各要素を書き換える"
-}
-*/
-void apply_relu6(std::vector<float>& values) {
-    for (float& value : values) {
-        value = relu6(value);
-    }
-}
-
-/*
-{
-  "責務": {
     "dense": "全結合層を計算する（y = Wx + b、W は [out][in] 順）"
   },
   "引数": {
@@ -183,6 +166,130 @@ std::vector<float> dense(const std::vector<float>& input, std::size_t out_size, 
             sum += layer_weight[o * input.size() + i] * input[i];
         }
         out[o] = sum;
+    }
+    return out;
+}
+
+/*
+{
+  "責務": {
+    "hard_sigmoid": "値を relu6(x + 3) / 6 で [0, 1] に写す（SE の励起に使う）"
+  },
+  "引数": {
+    "value": "入力値"
+  },
+  "戻り値": "[0, 1] の値"
+}
+*/
+float hard_sigmoid(float value) {
+    return relu6(value + 3.0f) / 6.0f;
+}
+
+/*
+{
+  "責務": {
+    "activate": "活性化関数を1要素に掛ける（ReLU6 または h-swish）"
+  },
+  "引数": {
+    "value": "入力値",
+    "kind": "活性化関数の種類"
+  },
+  "戻り値": "活性化後の値。h-swish は x * relu6(x + 3) / 6"
+}
+*/
+float activate(float value, ActivationKind kind) {
+    if (kind == ActivationKind::HSwish) {
+        return value * hard_sigmoid(value);
+    }
+    return relu6(value);
+}
+
+/*
+{
+  "責務": {
+    "apply_activation": "配列の全要素に活性化関数を掛ける"
+  },
+  "引数": {
+    "values": "書き換える配列",
+    "kind": "活性化関数の種類"
+  },
+  "副作用": "values の各要素を書き換える"
+}
+*/
+void apply_activation(std::vector<float>& values, ActivationKind kind) {
+    for (float& value : values) {
+        value = activate(value, kind);
+    }
+}
+
+/*
+{
+  "責務": {
+    "se_hidden_size": "SE の中間幅を、拡張後のチャンネル数と縮小率から求める（1 以上）"
+  },
+  "引数": {
+    "expanded": "拡張後のチャンネル数",
+    "reduction": "縮小率（1 以上）"
+  },
+  "戻り値": "SE の中間幅。expanded / reduction を 1 以上に切り上げた値",
+  "補足": [
+    "縮小率 4 は仮の値（Issue #400）"
+  ]
+}
+*/
+std::size_t se_hidden_size(std::size_t expanded, int reduction) {
+    return std::max<std::size_t>(1, expanded / static_cast<std::size_t>(reduction));
+}
+
+/*
+{
+  "責務": {
+    "squeeze_excite": "チャンネルごとの平均から重みを作り、各チャンネルに掛ける（Squeeze-and-Excitation）"
+  },
+  "引数": {
+    "input": "CHW 順の入力。大きさは channels × 81",
+    "channels": "チャンネル数",
+    "se_reduce": "縮小の全結合層の重み（形状 [hidden][channels]）",
+    "se_reduce_bias": "縮小の全結合層のバイアス（大きさは hidden）",
+    "se_expand": "拡張の全結合層の重み（形状 [channels][hidden]）",
+    "se_expand_bias": "拡張の全結合層のバイアス（大きさは channels）",
+    "hidden": "SE の中間幅"
+  },
+  "戻り値": "CHW 順の出力。大きさは入力と同じ",
+  "処理": [
+    "各チャンネルの平均を取る（squeeze）",
+    "全結合、ReLU、全結合、hard-sigmoid で各チャンネルの重みを作る（excitation）",
+    "各チャンネルの全マスにその重みを掛ける"
+  ],
+  "エラー": "大きさが合わなければ std::invalid_argument を投げる（dense が投げる）"
+}
+*/
+std::vector<float> squeeze_excite(const std::vector<float>& input, std::size_t channels,
+                                  const std::vector<float>& se_reduce, const std::vector<float>& se_reduce_bias,
+                                  const std::vector<float>& se_expand, const std::vector<float>& se_expand_bias,
+                                  std::size_t hidden) {
+    if (input.size() != channels * kBoardArea) {
+        throw std::invalid_argument("SE の入力の大きさが合いません");
+    }
+    std::vector<float> pooled(channels, 0.0f);
+    for (std::size_t c = 0; c < channels; ++c) {
+        float sum = 0.0f;
+        for (std::size_t i = 0; i < kBoardArea; ++i) {
+            sum += input[c * kBoardArea + i];
+        }
+        pooled[c] = sum / static_cast<float>(kBoardArea);
+    }
+    std::vector<float> hidden_values = dense(pooled, hidden, se_reduce, se_reduce_bias);
+    for (float& v : hidden_values) {
+        v = std::max(v, 0.0f);
+    }
+    std::vector<float> scale = dense(hidden_values, channels, se_expand, se_expand_bias);
+    std::vector<float> out(input.size(), 0.0f);
+    for (std::size_t c = 0; c < channels; ++c) {
+        const float weight = hard_sigmoid(scale[c]);
+        for (std::size_t i = 0; i < kBoardArea; ++i) {
+            out[c * kBoardArea + i] = input[c * kBoardArea + i] * weight;
+        }
     }
     return out;
 }
@@ -320,6 +427,9 @@ BoardMobileNet::BoardMobileNet(BoardMobileNetConfig config, std::uint64_t seed) 
     require_positive(config_.expansion, "expansion");
     require_positive(config_.policy_channels, "policy_channels");
     require_positive(config_.value_hidden, "value_hidden");
+    if (config_.use_se) {
+        require_positive(config_.se_reduction, "se_reduction");
+    }
 
     DeterministicRng rng(seed);
     const auto width = static_cast<std::size_t>(config_.width);
@@ -338,6 +448,13 @@ BoardMobileNet::BoardMobileNet(BoardMobileNetConfig config, std::uint64_t seed) 
         fill_uniform(block.expand.weight, block.expand.bias, expanded, config_.width, rng);
         block.depthwise.weight.assign(expanded * 9, 0.0f);
         fill_uniform(block.depthwise.weight, block.depthwise.bias, expanded, 9, rng);
+        if (config_.use_se) {
+            const std::size_t hidden = se_hidden_size(expanded, config_.se_reduction);
+            block.se_reduce.weight.assign(hidden * expanded, 0.0f);
+            fill_uniform(block.se_reduce.weight, block.se_reduce.bias, hidden, static_cast<int>(expanded), rng);
+            block.se_expand.weight.assign(expanded * hidden, 0.0f);
+            fill_uniform(block.se_expand.weight, block.se_expand.bias, expanded, static_cast<int>(hidden), rng);
+        }
         block.project.weight.assign(width * expanded, 0.0f);
         fill_uniform(block.project.weight, block.project.bias, width, static_cast<int>(expanded), rng);
         blocks_.push_back(std::move(block));
@@ -361,15 +478,20 @@ PolicyValueOutput BoardMobileNet::forward(const std::vector<float>& planes) cons
 
     // stem
     std::vector<float> x = conv_same(planes, config_.input_channels, width, 3, stem_.weight, stem_.bias);
-    apply_relu6(x);
+    apply_activation(x, config_.activation);
 
     // trunk（9x9 を保つ）
     for (const InvertedResidual& block : blocks_) {
         const int expanded = width * config_.expansion;
         std::vector<float> h = conv_same(x, width, expanded, 1, block.expand.weight, block.expand.bias);
-        apply_relu6(h);
+        apply_activation(h, config_.activation);
         h = depthwise_conv_same(h, expanded, 3, block.depthwise.weight, block.depthwise.bias);
-        apply_relu6(h);
+        apply_activation(h, config_.activation);
+        if (config_.use_se) {
+            const std::size_t hidden = se_hidden_size(static_cast<std::size_t>(expanded), config_.se_reduction);
+            h = squeeze_excite(h, static_cast<std::size_t>(expanded), block.se_reduce.weight, block.se_reduce.bias,
+                               block.se_expand.weight, block.se_expand.bias, hidden);
+        }
         std::vector<float> projected = conv_same(h, expanded, width, 1, block.project.weight, block.project.bias);
         // 入力と出力の形が同じなので残差加算する
         for (std::size_t i = 0; i < projected.size(); ++i) {
@@ -405,6 +527,8 @@ std::size_t BoardMobileNet::parameter_count() const {
     for (const InvertedResidual& block : blocks_) {
         total += block.expand.weight.size() + block.expand.bias.size();
         total += block.depthwise.weight.size() + block.depthwise.bias.size();
+        total += block.se_reduce.weight.size() + block.se_reduce.bias.size();
+        total += block.se_expand.weight.size() + block.se_expand.bias.size();
         total += block.project.weight.size() + block.project.bias.size();
     }
     total += policy_.weight.size() + policy_.bias.size();

@@ -32,6 +32,22 @@ enum class LyricalScale : std::uint8_t {
 /*
 {
   "責務": {
+    "ActivationKind": "trunk と stem で使う活性化関数の種類を表す（V2 は ReLU6、V3 風は h-swish）"
+  },
+  "補足": [
+    "既定値は ReLU6 で、V2 の inverted residual と同じ（Issue #400）",
+    "h-swish は x * relu6(x + 3) / 6 で、V3 の ablation に使う（Issue #400）"
+  ]
+}
+*/
+enum class ActivationKind : std::uint8_t {
+    Relu6,
+    HSwish,
+};
+
+/*
+{
+  "責務": {
     "BoardMobileNetConfig": "Board-MobileNet の入力・幅・段数・ヘッドの大きさを保持する"
   },
   "フィールド": {
@@ -40,21 +56,28 @@ enum class LyricalScale : std::uint8_t {
     "block_count": "inverted residual の段数",
     "expansion": "inverted residual の拡張倍率（depthwise の前に幅を増やす）",
     "policy_channels": "Policy Head の出力チャンネル数。logit 数は 81 × この値",
-    "value_hidden": "Value Head の中間層の幅"
+    "value_hidden": "Value Head の中間層の幅",
+    "activation": "stem と各段で使う活性化関数（ReLU6 か h-swish）",
+    "use_se": "各段の depthwise の後に Squeeze-and-Excitation を入れるかどうか",
+    "se_reduction": "SE の中間幅を拡張後のチャンネル数の何分の1にするか（use_se の時だけ使う）"
   },
   "補足": [
     "すべての既定値は仮の値で、実測後に定める（Issue #400）",
+    "既定値（ReLU6・SE なし）は V2 の baseline と同じ。V3 風は activation と use_se で切り替える（ablation）",
     "値の検証は BoardMobileNet の構築時に行い、0 以下は拒否する"
   ]
 }
 */
 struct BoardMobileNetConfig {
-    int input_channels = 32; // 仮の値 #400
-    int width = 32;          // 仮の値 #400
-    int block_count = 4;     // 仮の値 #400
-    int expansion = 4;       // 仮の値 #400
-    int policy_channels = 8; // 仮の値 #400
-    int value_hidden = 32;   // 仮の値 #400
+    int input_channels = 32;                           // 仮の値 #400
+    int width = 32;                                    // 仮の値 #400
+    int block_count = 4;                               // 仮の値 #400
+    int expansion = 4;                                 // 仮の値 #400
+    int policy_channels = 8;                           // 仮の値 #400
+    int value_hidden = 32;                             // 仮の値 #400
+    ActivationKind activation = ActivationKind::Relu6; // 既定は V2 の ReLU6（Issue #400）
+    bool use_se = false;                               // 既定は SE なし（V3 風の ablation は Issue #400）
+    int se_reduction = 4;                              // 仮の値 #400
 };
 
 /*
@@ -144,8 +167,8 @@ std::vector<float> depthwise_conv_same(const std::vector<float>& input, int chan
     "BoardMobileNet": "Board-MobileNet（inverted residual の trunk と共通の Policy/Value Head）を、決定的な初期値で構築し順伝播する"
   },
   "処理": [
-    "stem は 3x3 畳み込みと ReLU6",
-    "各段は 1x1 拡張、ReLU6、3x3 depthwise、ReLU6、1x1 射影（線形）、入力と同じ形なら残差加算",
+    "stem は 3x3 畳み込みと活性化（既定は ReLU6）",
+    "各段は 1x1 拡張、活性化、3x3 depthwise、活性化、use_se の時だけ SE、1x1 射影（線形）、入力と同じ形なら残差加算",
     "Policy Head は 1x1 畳み込みの線形出力を平坦化する",
     "Value Head は全マスの平均、全結合、ReLU、全結合、tanh"
   ],
@@ -213,10 +236,13 @@ class BoardMobileNet {
         std::vector<float> bias;
     };
 
-    // inverted residual の1段。拡張・depthwise・射影の3層からなる。
+    // inverted residual の1段。拡張・depthwise・（任意の SE）・射影からなる。
+    // SE を使わない時、se_reduce と se_expand は空のまま。
     struct InvertedResidual {
         Layer expand;
         Layer depthwise;
+        Layer se_reduce;
+        Layer se_expand;
         Layer project;
     };
 
