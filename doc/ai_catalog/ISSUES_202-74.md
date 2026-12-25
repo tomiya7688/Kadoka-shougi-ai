@@ -1036,7 +1036,7 @@ ______________________________________________________________________
 - 完了条件（状態つき）:
   - [x] adapter interface（実装場所: ai_package/include/kadoka/ai_package/board_recognition.hpp:ObservationSource / テスト: tests/board_recognition_adapter_test.cpp）
   - [x] recognition result type（実装場所: ai_package/include/kadoka/ai_package/board_recognition.hpp:BoardRecognitionResult / テスト: tests/board_recognition_adapter_test.cpp）
-  - [ ] API observationと同一internal boardへ接続可能（未確認のため未実装扱い / テスト: なし）
+  - [x] API observationと同一internal boardへ接続可能（実装場所: ai_package/include/kadoka/ai_package/board_recognition.hpp:observe_into / テスト: tests/board_recognition_adapter_test.cpp の API・画面認識の収束検証、tests/ai_package_json_observation_parser_test.cpp）
   - [x] failure handling（実装場所: ai_package/include/kadoka/ai_package/board_recognition.hpp:BoardRecognitionFailure / テスト: tests/board_recognition_adapter_test.cpp）
   - [x] doc/ai/integration（実装場所: doc/ai/integration/BOARD_RECOGNITION_ADAPTER.md）
 - 仕様（要約）:

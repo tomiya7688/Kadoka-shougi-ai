@@ -365,6 +365,23 @@ screen recognitionへ依存しない
 
 ゲームCoreにはcapture/OCR/CV依存を入れない。
 
+## 既定値と実装状況
+
+完了条件の実装状況（Issue #86）:
+
+- adapter interface: `ObservationSource` / `BoardRecognitionAdapter`（実装済み）
+- recognition result type: `BoardRecognitionResult`（実装済み）
+- API observationと同一internal boardへの接続: `observe_into` と `JsonPlayerObservationParser` が同じ `InternalBoardConverter` 境界へ合流する。テストは `tests/board_recognition_adapter_test.cpp` の収束検証で確認する（実装済み）
+- failure handling: `ObservationCaptureFailure` / `BoardRecognitionFailure` / `ObservationPipelineStatus`（実装済み）
+- 設計書: 本書（実装済み）
+
+受け入れ閾値 `RecognitionAcceptancePolicy` の既定値:
+
+- `minimum_overall_confidence = 0.0`: 既定では認識結果の総合confidenceを要求しない。理由は、認識手法を特定しない共通I/Fにしたため、閾値の意味は手法ごとに異なるからである。退けた案は、0.5等の固定値を共通の既定にすることである。固定値は手法間で統計的意味が一致しないため、既定にすると誤って採否が決まるおそれがある。（Issue #86）
+- component閾値（board / hands / side-to-move / clock）= `nullopt`: 既定では要求しない。理由は、認識Adapterが component confidence を提供しない場合があり、要求すると全結果が不採用になるからである。退けた案は、盤面のみ0.9等を既定で要求する案である。UIや無人エンジンの用途により必要性が異なるため、呼び出し側が設定する。（Issue #86）
+
+上の既定値は仮の値ではなく、理由を上に記した仕様上の選択である（Issue #86）。
+
 ## 非対象
 
 このIssueでは実装しない。
