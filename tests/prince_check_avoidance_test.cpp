@@ -297,9 +297,38 @@ void test_telemetry() {
     require(line.find("\"square\":\"1i\"") != std::string::npos, "telemetry must list checkable squares");
 }
 
+/* { "確認": "回避率・敗率・1局あたりの被弾数が別々に集計され、空の入力は例外になる（#410）" } */
+void test_outcome_summary() {
+    using kadoka::prince_check::PrinceGameRecord;
+    using kadoka::prince_check::PrinceGameResult;
+    using kadoka::prince_check::summarize_prince_games;
+
+    const std::vector<PrinceGameRecord> records{
+        {0, PrinceGameResult::Win},
+        {2, PrinceGameResult::Loss},
+        {0, PrinceGameResult::Loss},
+        {1, PrinceGameResult::Draw},
+    };
+    const auto summary = summarize_prince_games(records);
+    require(summary.games == 4, "summary must count 4 games");
+    require(summary.games_without_check == 2, "summary must count 2 games without check");
+    require(near(summary.check_avoidance_rate, 0.5), "avoidance rate must be 2/4");
+    require(near(summary.loss_rate, 0.5), "loss rate must be 2/4");
+    require(near(summary.checks_per_game, 0.75), "checks per game must be 3/4");
+
+    bool thrown = false;
+    try {
+        (void)summarize_prince_games(std::vector<PrinceGameRecord>{});
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, "empty game records must throw invalid_argument");
+}
+
 } // namespace
 
 int main() {
+    test_outcome_summary();
     test_squares();
     test_rook_checks_and_suppression();
     test_negative_suppression();

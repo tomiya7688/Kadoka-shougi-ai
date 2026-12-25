@@ -2,7 +2,7 @@
 
 - 目的: 王手をかけられる未来そのものを避けるため、候補手ごとの王手経路・抑止数・一様方策による P(Check≤H) と CheckAversion を算出し、プリセットに従って着手を選ぶ入口の設計を定めます。
 - 状態: v1 実装中（診断層と選択規則の第1単位。完了条件の残りは後続単位）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 - 関連: [Issue #410](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/410)（親 #205）、[Core 盤面と合法手](../../engine/include/kadoka/movegen.hpp)、[鳴 v1](MEI_PROMOTION_V1.md)、[リスク探索戦略](../training/RISK_SEARCH_STRATEGY_V1.md)
 
 ## 要約
@@ -115,9 +115,16 @@ Score(a)         = base_weight * BaseCp(a) - lambda_check * CheckAversion(a)
 | shallow P(Check≤H)（H=1・H=3）                         | 実装済み（H=2 は拒否、H=4 以上は後続） | `test_rook_checks_and_suppression`・`test_no_check_possible`                                |
 | PRINCE_SANE / STRICT / NEVER_CHECK_ME / PURE のプリセット | 実装済み（係数は暫定値）            | `test_presets_and_aversion`・`test_selection`・`test_tie_breaking`                          |
 | 終局（手番側に合法手なし）と先後反転の不変性（実装着手仕様 v2） | 実装済み（終局の経路 0、鏡像の本数・分類は同じ） | `test_terminal_side_has_no_moves`・`test_side_flip_symmetry` |
+| 回避率・敗率・1局あたりの被弾数の別々の集計（実装着手仕様 v2・v3） | 部分（集計関数のみ。対局の実行と league は後続） | `test_outcome_summary` |
 | league benchmark と counterfactual reanalysis labels | 未実装（後続単位）               | なし                                                                                         |
 
 league benchmark と counterfactual reanalysis labels は、リーグの対局の実行と探索によるラベル生成を要します。この作業は、学習を行わない単位の範囲外のため後続とします。発見王手（攻撃線の解析）と CheckChainRisk も後続です。
+
+## 回避率と敗率の別々の集計
+
+`summarize_prince_games` は、1局ごとの王手被弾数と結果から、王手回避率（王手を一度も受けなかった局の割合）・敗率・1局あたりの被弾数を別々の値として返します。3 つは合成しません（実装着手仕様 v2 の「回避率と勝敗を別測定」）。局数が 0 のときは仮の値を返さず `invalid_argument` を投げます。
+
+未対応（仕様不足の残り）: 相手が王手可能な手を実際に選ぶ確率と、王手可能性の区別（方策モデルが未定義）、強制性の確定（全応手検査の範囲が未定義）、取消（探索の予算を持つ入口が未実装。#217 の Core 履歴を使う探索の後続）。
 
 ## 検証
 

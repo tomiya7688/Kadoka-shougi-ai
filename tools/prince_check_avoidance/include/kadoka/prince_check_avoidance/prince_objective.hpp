@@ -53,4 +53,25 @@ struct PrinceCandidate {
 [[nodiscard]] std::optional<std::size_t> select_prince_index(std::span<const PrinceCandidate> candidates,
                                                              const PrinceWeights& weights);
 
+/* { "責務": { "PrinceGameResult": "1局の王子様側の結果を表す（勝敗は王子様側の視点）" } } */
+enum class PrinceGameResult { Win, Draw, Loss };
+
+/* { "責務": { "PrinceGameRecord": "1局分の王手被弾数と結果を表す。回避率と敗率の集計の入力（#410）" }, "フィールド": { "checks_received": "王子様側が受けた王手の回数", "result": "王子様側の結果" }, "補足": [ "回避率と敗率は別々に集計し、一つの値に合成しない" ] } */
+struct PrinceGameRecord {
+    std::size_t checks_received{0};
+    PrinceGameResult result{PrinceGameResult::Draw};
+};
+
+/* { "責務": { "PrinceGameSummary": "王子様の対局群の王手回避率・敗率・王手被弾数を別々に表す（#410）" }, "フィールド": { "games": "局数", "games_without_check": "王手を一度も受けなかった局数", "check_avoidance_rate": "王手を一度も受けなかった局の割合（0 から 1）", "loss_rate": "敗けた局の割合（0 から 1）", "checks_per_game": "1局あたりの王手被弾数の平均" }, "補足": [ "3 つの値は別々の指標であり、勝率を含む合成値は作らない", "league 実測の前の集計であり、対局の実行は行わない" ] } */
+struct PrinceGameSummary {
+    std::size_t games{0};
+    std::size_t games_without_check{0};
+    double check_avoidance_rate{0.0};
+    double loss_rate{0.0};
+    double checks_per_game{0.0};
+};
+
+/* { "責務": { "summarize_prince_games": "対局群から王手回避率・敗率・1局あたりの王手被弾数を別々に集計する" }, "処理": [ "局数が 0 なら invalid_argument を投げる（仮の値を作らない）", "王手を受けなかった局数・敗けた局数・王手被弾の総数を数える", "各指標を局数で割り、回避率・敗率・1局あたりの被弾数を別々の値として返す" ], "引数": { "records": "1局ごとの記録の列" }, "戻り値": { "summary": "別々に集計した指標" }, "副作用": {}, "エラー": { "invalid_argument": "records が空の場合" } } */
+[[nodiscard]] PrinceGameSummary summarize_prince_games(std::span<const PrinceGameRecord> records);
+
 } // namespace kadoka::prince_check

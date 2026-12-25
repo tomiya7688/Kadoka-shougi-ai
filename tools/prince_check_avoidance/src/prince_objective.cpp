@@ -134,4 +134,26 @@ std::optional<std::size_t> select_prince_index(const std::span<const PrinceCandi
     return chosen->index;
 }
 
+/* { "責務": { "summarize_prince_games": "対局群から王手回避率・敗率・1局あたりの王手被弾数を別々に集計する" }, "処理": [ "局数が 0 なら invalid_argument を投げる", "王手被弾が 0 の局・敗けた局・王手被弾の総数を数える", "各指標を局数で割って別々に返す" ], "引数": { "records": "1局ごとの記録の列" }, "戻り値": { "summary": "別々に集計した指標" }, "副作用": {}, "エラー": { "invalid_argument": "records が空の場合" } } */
+PrinceGameSummary summarize_prince_games(std::span<const PrinceGameRecord> records) {
+    if (records.empty())
+        throw std::invalid_argument("prince: no game records to summarize");
+    PrinceGameSummary summary;
+    summary.games = records.size();
+    std::size_t total_checks = 0;
+    std::size_t losses = 0;
+    for (const PrinceGameRecord& record : records) {
+        if (record.checks_received == 0)
+            ++summary.games_without_check;
+        if (record.result == PrinceGameResult::Loss)
+            ++losses;
+        total_checks += record.checks_received;
+    }
+    const auto games = static_cast<double>(summary.games);
+    summary.check_avoidance_rate = static_cast<double>(summary.games_without_check) / games;
+    summary.loss_rate = static_cast<double>(losses) / games;
+    summary.checks_per_game = static_cast<double>(total_checks) / games;
+    return summary;
+}
+
 } // namespace kadoka::prince_check
