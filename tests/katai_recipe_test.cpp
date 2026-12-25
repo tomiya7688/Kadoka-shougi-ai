@@ -60,9 +60,28 @@ int main() {
     // 不正入力
     assert_invalid([] { (void)configure_katai_recipe({{"blunder", -1.0}}); });
     assert_invalid([] { (void)configure_katai_recipe({{"unknown", 1.0}}); });
+    auto duplicated = defaults;
+    duplicated.push_back(DatasetRecipeWeight{"blunder", "draft-1", 1.0});
+    assert_invalid([&] { validate_katai_recipe(duplicated); });
     assert_invalid([] { (void)configure_katai_recipe({{"blunder", std::numeric_limits<double>::quiet_NaN()}}); });
     assert_invalid([] {
         (void)configure_katai_recipe({{"blunder", 0.0}, {"punished", 0.0}, {"king_safety", 0.0}, {"collapse", 0.0}});
     });
+
+    // 来歴: 登録済みの区分とrevisionの組だけを受理する
+    const std::vector<DatasetRegistryReference> registered{
+        {"blunder", "draft-1"}, {"punished", "draft-1"}, {"king_safety", "draft-1"}, {"collapse", "draft-1"}};
+    validate_katai_recipe_provenance(defaults, registered);
+    validate_katai_recipe_provenance(changed, registered);
+    assert_invalid([&] { validate_katai_recipe_provenance(defaults, {}); });
+    assert_invalid([&] {
+        validate_katai_recipe_provenance(defaults, std::vector<DatasetRegistryReference>{{"blunder", "draft-2"}});
+    });
+    auto empty_revision = defaults;
+    empty_revision[0].dataset_revision.clear();
+    assert_invalid([&] { validate_katai_recipe_provenance(empty_revision, registered); });
+    auto unknown_category = defaults;
+    unknown_category[0].dataset_id = "unknown";
+    assert_invalid([&] { validate_katai_recipe_provenance(unknown_category, registered); });
     return 0;
 }
