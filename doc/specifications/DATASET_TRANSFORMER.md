@@ -175,4 +175,15 @@ JSON の対応範囲は、オブジェクト・配列・文字列・整数・真
 - reference implementation（参照変換器の重複除去とフィールドフィルタ）: 実装済み（Issue #49）。
 - tests: 単体テストに77チェックを置き、CTest に登録済み（Issue #49）。
 - 未実施: tactical・endgame・rare の実データからの派生生成と学習への投入。理由は、実行の担当である runner（`tools/heavy_job/run_heavy_slot.sh`）が main に未着のためです（Issue #49）。学習は runner が main に入るまで実行しません。
-- 未接続: Dataset Recipe Resolver（#48）との連携。理由は、#48 の作業枝（`claude/ai-issue-48-cont2-1798200000`）が取得できず、I/F を重複して作らないためです（Issue #49）。
+- 未接続: Dataset Recipe Resolver（#48）との連携。#48 の解決器は作業枝（`claude/ai-issue-48-cont2-1798200000`）にあり、main には未着です。main に入るまで、この枝は #48 のヘッダを取り込まず、接続の規則だけを下記に定めます（Issue #49）。
+
+## Dataset Recipe Resolver（#48）との接続規則
+
+依存先（#48 の `DatasetRecipeSource`・解決器）は main に未着のため、この作業では接続のコードを作りません。#48 が main に入ったら、次の規則で接続します。
+
+- 派生Datasetの `dataset_id` を recipe の source の `dataset_id` に、`derived_digest` を `expected_digest` に写します。固定したい内容は、プロヴェナンスのダイジェストで決まります。
+- recipe の source の `role` は、派生の出力用途（`TransformOutput::role`）と一致させます。一致しない場合は #48 の解決器が用途の不一致として拒否します。
+- 親は `input_dataset_ids` と `input_digests` で示します。親を先に解決し、親の digest が catalog と一致することを確かめてから、派生を作ります。
+- 重み・件数範囲は recipe 側で決めます。変換器は重みも件数範囲も持ちません。
+- 解決の順序は次のとおりです。（1）親を catalog に登録する。（2）派生を作り、プロヴェナンスを保存する。（3）派生を catalog に登録する。（4）recipe を解決する。
+- 仮の値: なし。上の規則に数値は含みません。
