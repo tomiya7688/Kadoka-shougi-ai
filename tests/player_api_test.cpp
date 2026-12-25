@@ -365,5 +365,58 @@ int main() {
         });
     }
 
+    {
+        /* schema と version の検査は、observation と action_result でも行う（Issue #84）。 */
+        const std::string observation_json =
+            serialize_player_observation(make_player_observation(Position::startpos()));
+        std::string wrong_version = observation_json;
+        const std::string version_needle = R"("version":1)";
+        const std::size_t version_at = wrong_version.find(version_needle);
+        assert(version_at != std::string::npos);
+        wrong_version.replace(version_at, version_needle.size(), R"("version":2)");
+        assert_invalid([&] { (void)deserialize_player_observation(wrong_version); });
+
+        std::string wrong_schema = observation_json;
+        const std::string schema_needle = R"("schema":"kadoka.player_observation")";
+        const std::size_t schema_at = wrong_schema.find(schema_needle);
+        assert(schema_at != std::string::npos);
+        wrong_schema.replace(schema_at, schema_needle.size(), R"("schema":"kadoka.player_action")");
+        assert_invalid([&] { (void)deserialize_player_observation(wrong_schema); });
+
+        assert_invalid([] {
+            (void)deserialize_action_result(R"({
+                "schema":"kadoka.action_result",
+                "version":2,
+                "status":"accepted"
+            })");
+        });
+        assert_invalid([] {
+            (void)deserialize_action_result(R"({
+                "schema":"kadoka.player_action",
+                "version":1,
+                "status":"accepted"
+            })");
+        });
+    }
+
+    {
+        /* 観測の JSON は、必須の clock や board が欠けると拒否する。 */
+        assert_invalid([] {
+            (void)deserialize_player_observation(R"({
+                "schema":"kadoka.player_observation",
+                "version":1,
+                "side_to_move":"black"
+            })");
+        });
+        assert_invalid([] {
+            (void)deserialize_player_observation(R"({
+                "schema":"kadoka.player_observation",
+                "version":1,
+                "board":{"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"},
+                "side_to_move":"black"
+            })");
+        });
+    }
+
     return 0;
 }

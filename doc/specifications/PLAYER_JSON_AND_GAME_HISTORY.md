@@ -193,11 +193,12 @@ Issue #84 の「Game-facing Player API v1」のうち、Core・Runtime・対局�
 - 実装済み: native adapter（`make_player_observation()` と `apply_player_action()`）。不正な手は盤面と手番を変えません。
 - 実装済み: 渡さない情報の検査（`find_forbidden_player_api_fields()`）
 - 実装済み: 往復、未知フィールドの無視、SFEN と USI の往復、時間の値、不正な手、投了の検査（`tests/player_api_test.cpp`）
-- 未実装（依存: Runtime の対局ループ。`runtime/src/turn_runner.cpp`）: 対局中の各手番で observation を組み立てて Player へ渡す経路。持ち時間の値も対局ループの時計から供給します。
-- 未実装（依存: Human / Native / External / Script Player の Runtime 側の Player 抽象）: 各 Player 種別への接続。
-- 未実装（依存: GUI / CLI）: 違法手の表示と、人間が挙動を見るテスト。
-- 未実装（依存: AI Package の画面認識アダプタ）: 画面認識入力を observation へ変換する経路。
-- 未実装（依存: 対局評価）: 対局を通した Player API の評価。
+- 実装済み: observation と action_result の schema と version の検査、必須フィールドの欠落の検査（`tests/player_api_test.cpp`、Issue #84）
+- 未実装（Issue #84。依存: Runtime の対局ループ。`runtime/src/turn_runner.cpp`）: 対局中の各手番で observation を組み立てて Player へ渡す経路。持ち時間の値も対局ループの時計から供給します。
+- 未実装（Issue #84。依存: Human / Native / External / Script Player の Runtime 側の Player 抽象）: 各 Player 種別への接続。
+- 未実装（Issue #84。依存: GUI / CLI）: 違法手の表示と、人間が挙動を見るテスト。
+- 未実装（Issue #84。依存: AI Package の画面認識アダプタ）: 画面認識入力を observation へ変換する経路。
+- 未実装（Issue #84。依存: 対局評価）: 対局を通した Player API の評価。
 
 数値の既定値は、既存の Player API の実装に合わせています。新しい数値の決定はありません。
 
