@@ -135,6 +135,7 @@
 | 文書                                                                            | 何が分かるか                                                            |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | [Training Parser v1](training/TRAINING_PARSER_V1.md)                          | 学習入力の形式の解析                                                        |
+| [学習用前処理パイプライン v1](training/PREPROCESSING_PIPELINE_V1.md)                  | 解析済みレコードの除外・手番正規化・左右反転・重複除去と設定の往復                          |
 | [公式学習レシピ v1](training/TRAINING_RECIPE_V1.md)                                  | 公式モデルの学習に使った入力と設定の記録形式                                            |
 | [持ち時間と探索時間の要件（v1）](development/TIME_CONTROL_V1.md)                            | 1手10秒・持ち時間5分の対局で遅いAIが合法手を返す要件                                     |
 | [対局結果ストア v1](specifications/MATCH_RESULT_STORE_V1.md)                         | 対局結果を1行1局で保存し、GameRecord へ参照をつなぐ                                  |

@@ -90,6 +90,7 @@ models/       モデルの情報と参照先。大きな学習済みデータは
 - [Engine runtime（エンジンの実行環境）](doc/specifications/ENGINE_RUNTIME.md)
 - [Model Registry v1（日本語）](doc/model_hub/MODEL_REGISTRY_V1.md)
 - [Move generation specification（手の生成の仕様）](doc/specifications/MOVE_GENERATION.md)
+- [Training preprocessing pipeline（学習用前処理）](doc/training/PREPROCESSING_PIPELINE_V1.md)
 - [Dataset Registry v1（日本語）](doc/training/DATASET_REGISTRY_V1.md)
 - [C++安全性CI](doc/architecture/CPP_SAFETY_CI.md)
 - [1.0.0 リリース到達条件](doc/release/1.0.0.md)
