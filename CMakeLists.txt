@@ -314,6 +314,13 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
+# { 責務: [kadoka_shogi_uncertainty_abstention: 不確かさと閾値から指す・棄権・上位へ回すを決め、追加探索の段階と全候補 unsafe の fallback を決める純粋規則を提供する], 依存: [] }
+add_library(kadoka_shogi_uncertainty_abstention tools/uncertainty_abstention/src/abstention.cpp
+                                              tools/uncertainty_abstention/src/escalation.cpp)
+
+target_include_directories(kadoka_shogi_uncertainty_abstention
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/uncertainty_abstention/include)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -743,6 +750,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_uncertainty_abstention_test: 3択の境界・閾値と不確かさの検査を検証する], 依存: [kadoka_shogi_uncertainty_abstention] }
+  add_executable(kadoka_uncertainty_abstention_test tests/kadoka_uncertainty_abstention_test.cpp)
+  target_link_libraries(kadoka_uncertainty_abstention_test PRIVATE kadoka_shogi_uncertainty_abstention)
+  add_test(NAME kadoka_uncertainty_abstention_test COMMAND kadoka_uncertainty_abstention_test)
+
+  # { 責務: [kadoka_uncertainty_escalation_test: 追加探索の段階・予算の上限・全候補 unsafe の fallback を検証する], 依存: [kadoka_shogi_uncertainty_abstention] }
+  add_executable(kadoka_uncertainty_escalation_test tests/kadoka_uncertainty_escalation_test.cpp)
+  target_link_libraries(kadoka_uncertainty_escalation_test PRIVATE kadoka_shogi_uncertainty_abstention)
+  add_test(NAME kadoka_uncertainty_escalation_test COMMAND kadoka_uncertainty_escalation_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
