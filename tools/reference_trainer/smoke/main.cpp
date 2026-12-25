@@ -15,10 +15,14 @@
 namespace {
 
 // 既定の epoch 数。第3引数を省いた時に使う。
+// 仮の値（Issue #100）: 根拠と自動調整の方法は未決。
 constexpr int kEpochs = 3;
 // 第3引数で指定できる epoch 数の上限と下限。
+// 仮の値（Issue #100）: 上限と下限の根拠は未決。
 constexpr int kMinEpochs = 2;
 constexpr int kMaxEpochs = 1000;
+// 固定 seed。再現性のために使う。
+// 仮の値（Issue #100）: 値の根拠は未決。
 constexpr std::uint64_t kSeed = 2026;
 
 // {
@@ -132,8 +136,10 @@ void run_smoke(const std::filesystem::path& fixture_dir, const std::filesystem::
 
     kadoka::training::ReferenceTrainerConfig config;
     config.feature_count = 2;
+    // 仮の値（Issue #100）: 学習率の根拠と自動調整は未決。
     config.learning_rate = 0.05;
     config.seed = kSeed;
+    // 仮の文字列（Issue #100）: 設定と dataset の識別子は、本番の値を決めるまでの固定文字列。
     config.config_hash = "training-smoke-v1";
     config.dataset_version = "tiny-linear-v1";
 
@@ -162,6 +168,7 @@ void run_smoke(const std::filesystem::path& fixture_dir, const std::filesystem::
     require(restored.epoch() == epochs, "restored epoch is wrong");
     const double prediction = restored.predict({0.5, -0.5});
     require(std::isfinite(prediction), "inference returned a non-finite value");
+    // 仮の値（Issue #100）: 許容誤差は 0（完全一致）としている。許容誤差の根拠は未決。
     require(prediction == trainer.predict({0.5, -0.5}), "restored inference differs from the trained model");
 
     std::cout << "training smoke: epochs=" << epochs << " first_loss=" << first_loss << " last_loss=" << last_loss
