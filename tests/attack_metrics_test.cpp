@@ -8,6 +8,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -240,6 +241,66 @@ void test_invalid_inputs_are_rejected() {
     require(rejected, "successes above trials must be rejected");
 }
 
+/* {
+  "責務": "同一局面の攻撃側と基準側の対応づけと、2x2 表の件数を手計算の値で検証する",
+  "処理": ["4組の記録（両勝ち・攻撃側のみ勝ち・基準側のみ勝ち・両不勝）と unknown の1組を作り、件数と勝率を比べる", "件数の不一致と id の不一致が拒否されることを確かめる"],
+  "引数": {},
+  "戻り値": "なし（不一致なら runtime_error を送出する）",
+  "副作用": "なし",
+  "エラー": "期待値と違えば runtime_error",
+  "補足": ["unknown の組は 2x2 表に入らず unknown_pairs に数えることを確かめる"]
+} */
+void test_paired_comparison_counts_discordant_pairs() {
+    const std::vector<AttackRecord> attacker = {
+        make_record("p1", true, Outcome::Win, 9, false, std::nullopt, 10, 1.0),
+        make_record("p2", true, Outcome::Win, 11, false, std::nullopt, 10, 1.0),
+        make_record("p3", true, Outcome::Loss, 0, false, std::nullopt, 10, 1.0),
+        make_record("p4", false, Outcome::Draw, 0, false, std::nullopt, 10, 1.0),
+        make_record("p5", false, Outcome::Unknown, 0, false, std::nullopt, 10, 1.0),
+    };
+    const std::vector<AttackRecord> baseline = {
+        make_record("p1", true, Outcome::Win, 15, false, std::nullopt, 10, 1.0),
+        make_record("p2", true, Outcome::Loss, 0, false, std::nullopt, 10, 1.0),
+        make_record("p3", true, Outcome::Win, 20, false, std::nullopt, 10, 1.0),
+        make_record("p4", false, Outcome::Loss, 0, false, std::nullopt, 10, 1.0),
+        make_record("p5", false, Outcome::Win, 20, false, std::nullopt, 10, 1.0),
+    };
+
+    const auto result = kadoka::attack_metrics::compare_paired_outcomes(attacker, baseline);
+    require(result.n_pairs == 5, "n_pairs must be 5");
+    require(result.unknown_pairs == 1, "unknown pair must be counted separately");
+    require(result.both_win == 1, "both_win must be 1");
+    require(result.attacker_only_win == 1, "attacker_only_win must be 1");
+    require(result.baseline_only_win == 1, "baseline_only_win must be 1");
+    require(result.both_not_win == 1, "both_not_win must be 1");
+    // known の組は 4 件、攻撃側の勝ちは 2 件、基準側の勝ちは 2 件
+    require(result.attacker_win_rate.has_value() && near(*result.attacker_win_rate, 0.5), "attacker rate 0.5");
+    require(result.baseline_win_rate.has_value() && near(*result.baseline_win_rate, 0.5), "baseline rate 0.5");
+
+    bool size_rejected = false;
+    try {
+        (void)kadoka::attack_metrics::compare_paired_outcomes(std::span<const AttackRecord>(attacker).first(4),
+                                                              baseline);
+    } catch (const std::invalid_argument&) {
+        size_rejected = true;
+    }
+    require(size_rejected, "different sizes must be rejected");
+
+    std::vector<AttackRecord> reordered = baseline;
+    std::swap(reordered[0], reordered[1]);
+    bool id_rejected = false;
+    try {
+        (void)kadoka::attack_metrics::compare_paired_outcomes(attacker, reordered);
+    } catch (const std::invalid_argument&) {
+        id_rejected = true;
+    }
+    require(id_rejected, "mismatched ids must be rejected");
+
+    // 空の組の列は勝率を持たない
+    const auto empty = kadoka::attack_metrics::compare_paired_outcomes({}, {});
+    require(empty.n_pairs == 0 && !empty.attacker_win_rate.has_value(), "empty pairs have no rate");
+}
+
 } // namespace
 
 int main() {
@@ -249,6 +310,7 @@ int main() {
         test_wilson_interval_reference_values();
         test_no_known_win_gives_no_conversion_rate();
         test_invalid_inputs_are_rejected();
+        test_paired_comparison_counts_discordant_pairs();
     } catch (const std::exception& error) {
         std::cerr << "attack_metrics_test failed: " << error.what() << '\n';
         return 1;

@@ -184,4 +184,72 @@ std::optional<Interval> wilson_interval_95(const std::size_t successes, const st
     return interval;
 }
 
+/* {
+  "責務": "同じ固定 SFEN 集合での攻撃側と基準側の記録を、局面ごとに対応づけて比べる",
+  "処理": [
+    "両方の列の件数と id の並びが一致するかを確かめる",
+    "各組で、どちらかが unknown なら unknown_pairs に数える",
+    "残りの組で勝敗の一致・不一致を 2x2 表に数える",
+    "known の組での各側の勝率を求める"
+  ],
+  "引数": {
+    "attacker": "攻撃側の記録の列（固定 SFEN 集合の順）",
+    "baseline": "基準側の記録の列（attacker と同じ id の並び）"
+  },
+  "戻り値": "PairedComparison",
+  "副作用": "なし",
+  "エラー": "件数が違う、または同じ位置の id が違う場合は invalid_argument",
+  "補足": [
+    "基準探索の種類と予算は本関数の外で決める（Issue #195 の仕様不足。仮の値は未定）",
+    "p 値や合格閾値は定義しない（初回測定の後に決める）"
+  ]
+} */
+PairedComparison compare_paired_outcomes(const std::span<const AttackRecord> attacker,
+                                         const std::span<const AttackRecord> baseline) {
+    if (attacker.size() != baseline.size())
+        throw std::invalid_argument("attacker と baseline の件数は一致している必要があります");
+
+    PairedComparison result;
+    result.n_pairs = attacker.size();
+
+    // 勝率の分母に入る known の組の件数
+    std::size_t known_pairs = 0;
+    std::size_t attacker_wins = 0;
+    std::size_t baseline_wins = 0;
+
+    for (std::size_t i = 0; i < attacker.size(); ++i) {
+        const AttackRecord& a = attacker[i];
+        const AttackRecord& b = baseline[i];
+        if (a.id != b.id)
+            throw std::invalid_argument("位置 " + std::to_string(i) + " の id が attacker と baseline で一致しません");
+
+        // unknown を含む組は勝敗が確定しないので 2x2 表に入れない
+        if (a.outcome == Outcome::Unknown || b.outcome == Outcome::Unknown) {
+            ++result.unknown_pairs;
+            continue;
+        }
+
+        ++known_pairs;
+        const bool a_win = a.outcome == Outcome::Win;
+        const bool b_win = b.outcome == Outcome::Win;
+        if (a_win)
+            ++attacker_wins;
+        if (b_win)
+            ++baseline_wins;
+
+        if (a_win && b_win)
+            ++result.both_win;
+        else if (a_win)
+            ++result.attacker_only_win;
+        else if (b_win)
+            ++result.baseline_only_win;
+        else
+            ++result.both_not_win;
+    }
+
+    result.attacker_win_rate = ratio(attacker_wins, known_pairs);
+    result.baseline_win_rate = ratio(baseline_wins, known_pairs);
+    return result;
+}
+
 } // namespace kadoka::attack_metrics

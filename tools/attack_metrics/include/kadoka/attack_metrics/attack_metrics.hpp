@@ -143,4 +143,51 @@ struct AttackMetrics {
 } */
 [[nodiscard]] std::optional<Interval> wilson_interval_95(std::size_t successes, std::size_t trials);
 
+/* {
+  "責務": "攻撃側と基準側の結果を同一局面どうしで比べた集計を表す（基準探索の種類は問わない）",
+  "フィールド": {
+    "n_pairs": "比べた局面の組の件数",
+    "unknown_pairs": "どちらかの結果が unknown の組の件数（2x2 表には入れない）",
+    "both_win": "両方が勝った組の件数（known の組のみ）",
+    "attacker_only_win": "攻撃側だけが勝った組の件数（不一致の組）",
+    "baseline_only_win": "基準側だけが勝った組の件数（不一致の組）",
+    "both_not_win": "両方が勝てなかった組の件数（負けと引き分けを含む）",
+    "attacker_win_rate": "known の組での攻撃側の勝率（分母 0 なら nullopt）",
+    "baseline_win_rate": "known の組での基準側の勝率（分母 0 なら nullopt）"
+  }
+} */
+struct PairedComparison {
+    std::size_t n_pairs = 0;
+    std::size_t unknown_pairs = 0;
+    std::size_t both_win = 0;
+    std::size_t attacker_only_win = 0;
+    std::size_t baseline_only_win = 0;
+    std::size_t both_not_win = 0;
+    std::optional<double> attacker_win_rate;
+    std::optional<double> baseline_win_rate;
+};
+
+/* {
+  "責務": "同じ固定 SFEN 集合での攻撃側と基準側の記録を、局面ごとに対応づけて比べる",
+  "処理": [
+    "両方の列の件数と id の並びが一致するかを確かめる",
+    "各組で、どちらかが unknown なら unknown_pairs に数える",
+    "残りの組で勝敗の一致・不一致を 2x2 表に数える",
+    "known の組での各側の勝率を求める"
+  ],
+  "引数": {
+    "attacker": "攻撃側の記録の列（固定 SFEN 集合の順）",
+    "baseline": "基準側の記録の列（attacker と同じ id の並び）"
+  },
+  "戻り値": "PairedComparison",
+  "副作用": "なし",
+  "エラー": "件数が違う、または同じ位置の id が違う場合は invalid_argument",
+  "補足": [
+    "基準探索の種類と予算は本関数の外で決める（Issue #195 の仕様不足。仮の値は未定）",
+    "p 値や合格閾値は定義しない（初回測定の後に決める）"
+  ]
+} */
+[[nodiscard]] PairedComparison compare_paired_outcomes(std::span<const AttackRecord> attacker,
+                                                       std::span<const AttackRecord> baseline);
+
 } // namespace kadoka::attack_metrics
