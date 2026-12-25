@@ -1,7 +1,7 @@
 # 重みの平均（EMA・SWA）v1
 
 - 状態: 一部実装（v1）。平均の計算・成果物の区別・比較判定の純粋関数は実装済み。評価runner・保存形式・学習loop組込みは未実装
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: [Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)、[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)、[League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md)
 - 対応Issue: #252（親: #205）
 
@@ -67,6 +67,16 @@
 - 比較評価の実行。league rating などの値を実際に集めて SWA・EMA・latest・best を比べる処理です（依存: league rating の評価 runner と評価結果の記録）。判定の純粋関数は実装済みです。
 - policy entropy の向き。高いほど良いか低いほど良いかの仕様が無いため（仕様不足）、順位付けの対象外にしています。仕様が決まったら `ComparedMetric` に追加します。
 - 評価結果に基づく減衰率と採用の調整。評価結果を次の学習設定へ戻す経路が必要です（依存: 比較評価と評価結果の記録）。
+
+## 仕様不足（#252）
+
+実装者が推測で決めず、未決定のまま残している項目です。決まるまで該当の機能は実装しません。
+
+- policy entropy の向き（高いほど良いか低いほど良いか）が未定です。現状は欠損検査と記録だけに使い、順位付けの対象外にしています。
+- 比較に使う評価指標の採用閾値（どの差から採用するか）が未定です。
+- EMA の減衰率の既定値が未定です。league rating などの評価結果で決める方針のため、既定値は置いていません。
+- SWA の開始 step（どの step から平均に入れるか）と、平均に入れる間隔が未定です。
+- 平均成果物の保存先ディレクトリと、CheckpointManager の保存 API への組込み方法が未定です。
 
 ## 検証
 
