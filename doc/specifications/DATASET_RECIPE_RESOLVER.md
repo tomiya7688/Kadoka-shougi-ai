@@ -27,7 +27,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 - 複数 seed の管理。重み付き選択は単一 seed の列を返す関数だけを範囲に含む（後述）
 - catalog の作成と digest の計算
 - CMake への組み込み（登録済み）
-- 学習への接続（Issue #48）: 解決済み計画を学習入力ストリームとして実行する部分は範囲外です。依存先は学習 runner（`tools/heavy_job/run_heavy_slot.sh`）で、この作業の時点では main に入っていないため学習は実行していません（runner 未着）。runner が main に入った後の別作業で接続します。
+- 学習への接続: 未実装（依存: #14）。解決済み計画を学習入力ストリームとして実行する部分は範囲外です。依存先は学習 Training Recipe（#14）と学習 runner（`tools/heavy_job/run_heavy_slot.sh`）で、この作業の時点では main に入っていないため学習は実行していません。両方が main に入った後の別作業で接続します。
 
 ## 入力
 
