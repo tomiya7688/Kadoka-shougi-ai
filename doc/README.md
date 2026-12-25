@@ -48,8 +48,12 @@
 | [ヘッドレス対局 Runtime](specifications/HEADLESS_MATCH_RUNTIME.ja.md)               | GUIなしで2つのエンジンを対戦させる仕様                       |
 | [USI 対局ランナー](specifications/USI_MATCH_RUNNER.md)                             | 外部 USI エンジン同士の勝率と信頼区間を測る仕様                  |
 | [賢者メリースライムの合格条件](specifications/SAGE_STRENGTH_TARGET.md)                     | 水匠5 相手の 100 局で、勝率の下限が 0.80 以上を合格とする条件       |
+| [賢者メリースライムの根評価の統合](specifications/MERRY_SLIME_FUSION_V1.md)                  | 専門AIの根評価を検証・視点統一・区分で統合する純粋関数 v1             |
+| [賢者メリースライムの探索予算の配分](specifications/MERRY_SLIME_BUDGET_V1.md)                 | 残り時間・ノードを最終確定分を除いて専門AIへ重み比で配分する純粋関数 v1      |
+| [賢者メリースライムの局面診断・専門AI実行・着手確定](specifications/MERRY_SLIME_EXPERT_RUN_V1.md)    | 局面の観測値、専門AIの宣言順の実行と超過の記録、期限切れ時の着手の復帰 v1     |
 | [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)           | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |
 | [賢者メリースライムの構成と部品の評価](specifications/SAGE_COMPOSITION_V1.md)                  | 多様な手法の組み合わせと、役割ごとの評価方法                      |
+| [賢者メリースライムの再設計 Meta-AI v1](specifications/SAGE_META_AI_REDESIGN_V1.md)       | 全公式AIの成果を選択的に統合する Meta-AI の入力、選択、評価         |
 | [Kadoka USI エンジン](specifications/KADOKA_USI_ENGINE.md)                       | 合法手を USI で返す `kadoka_usi_engine` の入出力と未対応範囲 |
 | [エンジン取得インストーラ v1](specifications/ENGINE_INSTALLER_V1.md)                     | 評価関数を含むエンジンを利用者の環境へ取得・検証・配置する仕組み            |
 | [外部エンジン総当たり v1](specifications/EXTERNAL_ENGINE_ROUND_ROBIN_V1.md)            | 取得済みの外部 USI エンジン 4 種の同条件総当たりの強さ比較           |
@@ -60,25 +64,26 @@
 
 ## AI パッケージとモデル管理
 
-| 文書                                                                                                             | 何が分かるか                                          |
-| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [AI Package manifest の権限・資源](specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)                                | AI Package が要求する権限と計算資源の schema                 |
-| [AI Package 整合性検査](specifications/AI_PACKAGE_INTEGRITY_CHECKER.md)                                             | アーカイブとマニフェストの照合                                 |
-| [AI Package サンドボックス backend](specifications/AI_PACKAGE_SANDBOX_BACKEND.md)                                     | 隔離ポリシーと、OS別 backend の共通インターフェース                 |
-| [AI Package サンドボックス実行 runner](specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)                                   | 子プロセスの起動・監視・終了報告                                |
-| [AI Package 推論停止方針](specifications/AI_PACKAGE_INFERENCE_STOP_POLICY.md)                                        | 推論ループを止める条件                                     |
-| [共通JSONコア](specifications/COMMON_JSON_DOCUMENT.md)                                                             | 各モジュールが共有するJSON構文解析の規則                          |
-| [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
-| [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
-| [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                        |
-| [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                        |
-| [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                             |
-| [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                  |
-| [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                    |
-| [Model Hub の信頼状態ストア](specifications/MODEL_HUB_TRUST_STORE.md)                                                  | パッケージ版ごとの信頼状態と監査情報                              |
-| [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
-| [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
-| [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約               |
+| 文書                                                                                                             | 何が分かるか                                                                            |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [AI Package manifest の権限・資源](specifications/AI_PACKAGE_MANIFEST_PERMISSIONS.md)                                | AI Package が要求する権限と計算資源の schema                                                   |
+| [AI Package 整合性検査](specifications/AI_PACKAGE_INTEGRITY_CHECKER.md)                                             | アーカイブとマニフェストの照合                                                                   |
+| [AI Package サンドボックス backend](specifications/AI_PACKAGE_SANDBOX_BACKEND.md)                                     | 隔離ポリシーと、OS別 backend の共通インターフェース                                                   |
+| [AI Package サンドボックス実行 runner](specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)                                   | 子プロセスの起動・監視・終了報告                                                                  |
+| [AI Package 推論停止方針](specifications/AI_PACKAGE_INFERENCE_STOP_POLICY.md)                                        | 推論ループを止める条件                                                                       |
+| [共通JSONコア](specifications/COMMON_JSON_DOCUMENT.md)                                                             | 各モジュールが共有するJSON構文解析の規則                                                            |
+| [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                                                  |
+| [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                                                          |
+| [Model Registry v1](model_hub/MODEL_REGISTRY_V1.md)                                                            | モデルの登録API、manifest、互換性判定                                                          |
+| [ユーザーモデルの通し検査 v1](model_hub/USER_MODEL_E2E_V1.md)                                                              | 学習・登録・読込・対局・履歴を通しで確かめる検査                                                          |
+| [Model Hub のパッケージ詳細](specifications/MODEL_HUB_PACKAGE_DETAIL.md)                                               | インストール前に見せるパッケージの情報                                                               |
+| [Model Hub Security Profile](specifications/MODEL_HUB_SECURITY_PROFILE.md)                                     | 利用者が選ぶ権限プロファイル                                                                    |
+| [Model Hub の拒否理由と要求権限の表示 API](specifications/MODEL_HUB_SECURITY_VIEW.md)                                       | 拒否理由と要求権限の表示                                                                      |
+| [Model Hub の信頼状態ストア](specifications/MODEL_HUB_TRUST_STORE.md)                                                  | パッケージ版ごとの信頼状態と監査情報                                                                |
+| [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応                                   |
+| [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                                                        |
+| [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約                                                 |
+| [AI手法カタログと Strategy / Trainer 共通 I/F v1](ai/AI_TECHNIQUE_CATALOG_V1.md)                                        | AI手法の分類（Pure / Reference / Learning）と Strategy・Trainer・Game Adapter の共通 I/F（#205） |
 
 ## AI リーグと評価
 
@@ -97,8 +102,11 @@
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                            | 探索の経路履歴の形式                                           |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                              | 探索木の保存と再読込の形式                                        |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                                | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
+| [探索ファミリの共通設定と停止条件 v1](ai/tree/SEARCH_FAMILY_V1.md)                        | 4探索ファミリの共通の計算予算・停止条件・信頼度、Strategy への包みと仮の既定値（一部実装） |
+| [StrategyEngine・Game Adapter・Manifest の接続 v1](ai/STRATEGY_ENGINE_V1.md)                                | 将棋の Game Adapter・ユキムラの Strategy 包み・Manifest 変換・専門AI実行器への接続（一部実装、#210） |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
+| [雪の村の死神ユキムラ v1](ai/YUKIMURA_V1.md) | 疎特徴NNUE（整数・差分更新）と時間帯別αβの公式AI（Issue #305） |
 | [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張り（OpeningTerritory）と状態遷移（TerritoryTracker）の仕様      |
 | 文書                                                                        | 何が分かるか                                               |
 | ---------------------------------------------------------------------     | ---------------------------------------------------- |

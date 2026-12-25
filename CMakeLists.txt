@@ -476,6 +476,23 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_search_family: 探索ファミリ（αβ・MCTS・Expectimax・Beam）の共通設定と停止条件を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_search_family tools/search_family/src/search_family.cpp)
+
+target_include_directories(kadoka_shogi_search_family PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_family/include ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_search_family_test: 共通設定・停止条件・反復実行・不正入力を検証する], 依存: [kadoka_shogi_search_family] }
+  add_executable(kadoka_search_family_test tests/search_family_test.cpp)
+  target_link_libraries(kadoka_search_family_test PRIVATE kadoka_shogi_search_family)
+  add_test(NAME kadoka_search_family_test COMMAND kadoka_search_family_test)
+
+  # { 責務: [kadoka_search_family_strategy_test: 探索ファミリの Strategy 包み・既定値・停止条件・契約違反を検証する], 依存: [kadoka_shogi_search_family] }
+  add_executable(kadoka_search_family_strategy_test tests/search_family_strategy_test.cpp)
+  target_link_libraries(kadoka_search_family_strategy_test PRIVATE kadoka_shogi_search_family)
+  add_test(NAME kadoka_search_family_strategy_test COMMAND kadoka_search_family_strategy_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
@@ -483,6 +500,13 @@ add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
 target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/alpha_beta/include)
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_yukimura: 雪の村の死神ユキムラ（Issue #305）の疎特徴NNUE（差分更新・整数推論）、時間帯別αβ選択、第0世代の学習、公式 manifest を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_yukimura tools/yukimura/src/yukimura.cpp tools/yukimura/src/expert.cpp)
+
+target_include_directories(kadoka_shogi_yukimura PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yukimura/include)
+
+target_link_libraries(kadoka_shogi_yukimura PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta)
 
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
@@ -535,6 +559,16 @@ if(BUILD_TESTING)
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
+
+  # { 責務: [kadoka_yukimura_test: ユキムラの差分更新と全再計算の一致、保存形式、応答時間の帯、合法手、学習の損失低下、manifest を検証する], 依存: [kadoka_shogi_yukimura] }
+  add_executable(kadoka_yukimura_test tests/yukimura_test.cpp)
+  target_link_libraries(kadoka_yukimura_test PRIVATE kadoka_shogi_yukimura)
+  add_test(NAME kadoka_yukimura_test COMMAND kadoka_yukimura_test)
+
+  # { 責務: [kadoka_yukimura_expert_test: YukiExpert が choose_move を包むこと、予算と帯の不一致の拒否、ExpertManifest の複写を検証する], 依存: [kadoka_shogi_yukimura] }
+  add_executable(kadoka_yukimura_expert_test tests/yukimura_expert_test.cpp)
+  target_link_libraries(kadoka_yukimura_expert_test PRIVATE kadoka_shogi_yukimura)
+  add_test(NAME kadoka_yukimura_expert_test COMMAND kadoka_yukimura_expert_test)
 
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
@@ -640,6 +674,53 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの専門AI根評価（RootEvidence/ExpertSpec）と、候補手ごとの証拠を選択・統合する純粋関数、探索予算の専門AIへの配分関数、局面診断（PositionDiagnosis）、専門AIの実行器（ExpertRunner）、着手確定（MoveSelector）を提供する（Issue #443）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_merry_slime
+  tools/merry_slime/src/evidence_fusion.cpp
+  tools/merry_slime/src/budget_plan.cpp
+  tools/merry_slime/src/position_diagnosis.cpp
+  tools/merry_slime/src/expert_runner.cpp
+  tools/merry_slime/src/move_selector.cpp
+)
+
+target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/merry_slime/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_merry_slime_fusion_test: 検証済み証明の優先・矛盾証明・境界の非点推定・視点の反転・タイムアウトと異尺度の除外・全失敗のfallback・決定性・不正入力を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_fusion_test tests/merry_slime_fusion_test.cpp)
+  target_link_libraries(kadoka_merry_slime_fusion_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_fusion_test COMMAND kadoka_merry_slime_fusion_test)
+
+  # { 責務: [kadoka_merry_slime_budget_test: 残り予算の予約・重みに比例した配分・ノードの切り捨て・使用量の差し引きと予約超過の拒否・不正入力（取消不可・識別子重複を含む）の拒否を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_budget_test tests/merry_slime_budget_test.cpp)
+  target_link_libraries(kadoka_merry_slime_budget_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_budget_test COMMAND kadoka_merry_slime_budget_test)
+
+  # { 責務: [kadoka_merry_slime_runner_test: 専門AIの実行器の宣言順・時間とノードの超過・例外・未登録・出力の不整合・不正な登録と、着手確定の期限切れ時の復帰を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_runner_test tests/merry_slime_runner_test.cpp)
+  target_link_libraries(kadoka_merry_slime_runner_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_runner_test COMMAND kadoka_merry_slime_runner_test)
+
+  # { 責務: [kadoka_merry_slime_diagnosis_test: 局面診断の合法手数・利用可能時間・点推定の上位差（相手視点の反転と手ごとの最深値）・証明の有無・異尺度と非有限値の除外・不正入力の拒否を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_diagnosis_test tests/merry_slime_diagnosis_test.cpp)
+  target_link_libraries(kadoka_merry_slime_diagnosis_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_diagnosis_test COMMAND kadoka_merry_slime_diagnosis_test)
+endif()
+
+# { 責務: [kadoka_shogi_strategy_engine: StrategyEngine（Game Adapter・Strategy・Manifest の登録と契約検査）と、将棋の Game Adapter・ユキムラ（#305）・メリースライムの専門AI実行器（#443）への接続を提供する（Issue #210）], 依存: [kadoka_shogi_core] [kadoka_shogi_yukimura] [kadoka_shogi_merry_slime] [kadoka_shogi_search_family（テストのみ）] }
+add_library(kadoka_shogi_strategy_engine tools/strategy_engine/src/shogi_connection.cpp)
+
+target_include_directories(kadoka_shogi_strategy_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/strategy_engine/include ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+
+target_link_libraries(kadoka_shogi_strategy_engine PUBLIC kadoka_shogi_core kadoka_shogi_yukimura kadoka_shogi_merry_slime)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_strategy_engine_test: 登録・識別・契約違反の拒否、将棋の合法手と ExpertManifest の変換、ユキムラの時間制限つき決定、専門AI実行器の型への接続を検証する], 依存: [kadoka_shogi_strategy_engine] [kadoka_shogi_search_family] }
+  add_executable(kadoka_strategy_engine_test tests/strategy_engine_test.cpp)
+  target_link_libraries(kadoka_strategy_engine_test PRIVATE kadoka_shogi_strategy_engine kadoka_shogi_search_family)
+  add_test(NAME kadoka_strategy_engine_test COMMAND kadoka_strategy_engine_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
@@ -723,6 +804,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_participant_registry_test tests/kadoka_participant_registry_test.cpp)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
+
+  # { 責務: [kadoka_ai_technique_contract_test: Strategy / Trainer 共通契約と検査関数をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
+  add_executable(kadoka_ai_technique_contract_test tests/kadoka_ai_technique_contract_test.cpp)
+  target_include_directories(kadoka_ai_technique_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  add_test(NAME kadoka_ai_technique_contract_test COMMAND kadoka_ai_technique_contract_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
