@@ -85,7 +85,7 @@ class _ResBlock(nn.Module):
             nn.BatchNorm2d(width),
         )
 
-    # {"責務": {"forward": "入力に残差を足して ReLU を通す"}, "処理": ["body を通す", "足して ReLU"], "引数": {"x": "(N, W, H, W)"}, "戻り値": {"y": "同じ形"}}
+    # {"責務": {"forward": "入力に残差を足して ReLU を通す"}, "処理": ["body を通す", "足して ReLU"], "引数": {"x": "(N, C, H, W)"}, "戻り値": {"y": "同じ形"}}
     def forward(self, x: Any) -> Any:
         return torch.relu(x + self.body(x))
 
@@ -221,7 +221,7 @@ class _MBConvBlock(nn.Module):
         layers += [nn.Conv2d(mid, width, 1, bias=False), _group_norm(width)]
         self.body = nn.Sequential(*layers)
 
-    # {"責務": {"forward": "入力に本体の出力を足す"}, "処理": ["body を通す", "入力を足す"], "引数": {"x": "(N, W, H, W)"}, "戻り値": {"y": "同じ形"}}
+    # {"責務": {"forward": "入力に本体の出力を足す"}, "処理": ["body を通す", "入力を足す"], "引数": {"x": "(N, C, H, W)"}, "戻り値": {"y": "同じ形"}}
     def forward(self, x: Any) -> Any:
         return x + self.body(x)
 
