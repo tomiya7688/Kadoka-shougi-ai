@@ -101,6 +101,18 @@ void run_e2e(const fs::path& fixture_dir, const fs::path& work_dir) {
     const std::string action_json = shogi::runtime::serialize_player_action(action);
     static_cast<void>(shogi::runtime::deserialize_player_action(action_json));
 
+    // 3c. 不正な手は illegal として返り、局面は変わらず、同じ局面から次の手番を続けられることを確かめる。
+    const shogi::runtime::PlayerAction illegal_action =
+        shogi::runtime::PlayerAction::move_action(shogi::runtime::move_from_usi("5e5d"));
+    const shogi::runtime::NativeActionApplication rejected =
+        shogi::runtime::apply_player_action(shogi::Position::startpos(), illegal_action);
+    require(rejected.result.status == shogi::runtime::ActionResultStatus::Illegal &&
+                !rejected.next_position.has_value(),
+            "an illegal action must be reported as illegal without a new position");
+    const shogi::runtime::TurnResult continued = shogi::runtime::run_engine_turn(*engine, shogi::Position::startpos());
+    require(continued.status == shogi::runtime::TurnStatus::MoveApplied,
+            "the created model must still apply a move after an illegal action");
+
     // 4. 対局の開始局面と終局局面を履歴として書き出し、読み直して照合する。
     const std::string game_id = shogi::runtime::generate_ulid();
     const shogi::runtime::BoardStateRecord first =
