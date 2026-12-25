@@ -1169,10 +1169,11 @@ if(BUILD_TESTING)
   add_test(NAME match_result_store_test COMMAND match_result_store_test)
 endif()
 
-# { 責務: [kadoka_shogi_bad_move_label: 評価急落・駒損・玉の安全度低下から悪手の教師候補を生成する], 依存: [なし（独立）] }
+# { 責務: [kadoka_shogi_bad_move_label: 評価急落・駒損・玉の安全度低下から悪手の教師候補を生成する。閾値のJSON設定を読み込む], 依存: [kadoka_shogi_json] }
 add_library(kadoka_shogi_bad_move_label tools/bad_move_label/src/bad_move_label.cpp)
 
 target_include_directories(kadoka_shogi_bad_move_label PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/bad_move_label/include)
+target_link_libraries(kadoka_shogi_bad_move_label PUBLIC kadoka_shogi_json)
 
 if(BUILD_TESTING)
   add_executable(bad_move_label_test tests/bad_move_label_test.cpp)

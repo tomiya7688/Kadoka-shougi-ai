@@ -1,14 +1,27 @@
 #include "kadoka/training/bad_move_label.hpp"
 
+#include "kadoka/json/json_document.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace kadoka::shogi::training {
 
 namespace {
+
+// 設定ファイルのキー名（JSON のオブジェクトのキーと一致させる）。
+constexpr const char* kEvalDropKey = "eval_drop_threshold_cp";
+constexpr const char* kMaterialLossKey = "material_loss_threshold";
+constexpr const char* kKingSafetyDropKey = "king_safety_drop_threshold_cp";
+// 設定JSONの入力上限（バイト）。閾値は3つの数値だけなので、十分に小さい値とする。
+constexpr std::size_t kMaxConfigBytes = 4096;
 
 // {
 //   責務: [is_non_negative_finite: 閾値として使える値かを判定する],
@@ -41,6 +54,22 @@ double threshold_ratio(const double magnitude, const double threshold) {
     if (threshold > 0.0)
         return positive / threshold;
     return positive > 0.0 ? 1.0 : 0.0;
+}
+
+// {
+//   責務: [parse_number_literal: JSON の数値の字句を double に変換する],
+//   処理: [1: std::strtod で字句を変換する（桁あふれは無限大、桁落ちは小さい値になる） 2: 字句全体が使われたか確認する 3: 変換した値を返す（無限大の検査は validate_thresholds で行う）],
+//   引数: [literal: JSON の数値の字句（JSON の文法は解析器で検査済み）],
+//   戻り値: [double: 変換した値],
+//   エラー: [std::invalid_argument: 字句を数値として変換できない場合]
+//   補足: [小数点は JSON の仕様どおり「.」とみなす。ロケールは変更しない前提]
+// }
+double parse_number_literal(const std::string& literal) {
+    char* end = nullptr;
+    const double value = std::strtod(literal.c_str(), &end);
+    if (end == literal.c_str() || *end != '\0')
+        throw std::invalid_argument("threshold value must be a valid JSON number");
+    return value;
 }
 
 // {
@@ -78,11 +107,73 @@ BadMoveThresholds validate_thresholds(const BadMoveThresholds& thresholds) {
 }
 
 // {
+//   責務: [load_bad_move_thresholds_from_json: JSON文字列の設定から悪手判定の閾値を読み込み、検査する],
+//   処理: [1: JSONとして解析する（既定の上限を超える入力は拒否する） 2: トップレベルがオブジェクトであることを確認する 3: 3つの閾値のキーだけを含み、重複・欠落がないことを確認する 4: 各値が数値であることを確認し、数値として変換する 5: validate_thresholds で負・非有限を拒否する],
+//   引数: [text: 設定のJSON文字列。形式は {"eval_drop_threshold_cp": 数値, "material_loss_threshold": 数値, "king_safety_drop_threshold_cp": 数値} で、3つのキーをすべて必須とする],
+//   戻り値: [BadMoveThresholds: 検査を通った閾値],
+//   エラー: [std::invalid_argument: JSONの構文違反、キーの欠落・余分なキー、数値でない値、または閾値が負・非有限の場合],
+//   補足: [既定値（仮の値: #52）は読み込みに使わない。欠落したキーを既定値で補うと、仮の値が黙って適用されるため]
+// }
+BadMoveThresholds load_bad_move_thresholds_from_json(const std::string_view text) {
+    ::kadoka::shogi::json::ParseOptions options;
+    options.max_input_bytes = kMaxConfigBytes;
+
+    ::kadoka::shogi::json::Node root;
+    try {
+        root = ::kadoka::shogi::json::parse(text, options);
+    } catch (const ::kadoka::shogi::json::ParseError& error) {
+        throw std::invalid_argument(std::string("threshold config is not valid JSON: ") + error.what());
+    }
+    if (root.kind != ::kadoka::shogi::json::Kind::Object)
+        throw std::invalid_argument("threshold config must be a JSON object");
+
+    // 余分なキーは拒否する（綴り違いの閾値が黙って無視されるのを防ぐ）。重複キーは解析器が拒否する。
+    for (const std::string& key : root.keys) {
+        if (key != kEvalDropKey && key != kMaterialLossKey && key != kKingSafetyDropKey)
+            throw std::invalid_argument("unknown key in threshold config: " + key);
+    }
+
+    // 3つのキーはすべて必須とし、欠落を既定値で補わない。
+    const auto read_number = [&root](const char* key) {
+        const ::kadoka::shogi::json::Node* node = root.find(key);
+        if (node == nullptr)
+            throw std::invalid_argument(std::string("missing key in threshold config: ") + key);
+        if (node->kind != ::kadoka::shogi::json::Kind::Number)
+            throw std::invalid_argument(std::string("threshold must be a JSON number: ") + key);
+        return parse_number_literal(node->text);
+    };
+
+    BadMoveThresholds thresholds;
+    thresholds.eval_drop_threshold_cp = read_number(kEvalDropKey);
+    thresholds.material_loss_threshold = read_number(kMaterialLossKey);
+    thresholds.king_safety_drop_threshold_cp = read_number(kKingSafetyDropKey);
+    return validate_thresholds(thresholds);
+}
+
+// {
+//   責務: [load_bad_move_thresholds_from_file: 設定ファイルを読み、悪手判定の閾値を読み込む],
+//   処理: [1: ファイルをバイナリとして開く 2: 全文を読む 3: load_bad_move_thresholds_from_json で解析・検査する],
+//   引数: [path: 設定ファイル（JSON）のパス],
+//   戻り値: [BadMoveThresholds: 検査を通った閾値],
+//   エラー: [std::runtime_error: ファイルを開けない・読めない場合] [std::invalid_argument: 内容が load_bad_move_thresholds_from_json の条件に違反する場合]
+// }
+BadMoveThresholds load_bad_move_thresholds_from_file(const std::string& path) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream)
+        throw std::runtime_error("cannot open threshold config: " + path);
+    std::ostringstream buffer;
+    buffer << stream.rdbuf();
+    if (stream.bad())
+        throw std::runtime_error("cannot read threshold config: " + path);
+    return load_bad_move_thresholds_from_json(buffer.str());
+}
+
+// {
 //   責務: [generate_bad_move_labels: 悪手候補の入力から教師候補を生成する],
 //   処理: [1: 閾値を検査する 2: 全入力の評価値・駒損・玉の安全度低下の有限性と信頼度を検査する 3: 急落量・駒損・玉の安全度低下の各条件を判定する 4: いずれかを満たす入力だけをラベル化し、比率 r（各条件の閾値割りの最大、打ち切りなし）から深刻度 r / (1 + r) を付けて入力順を保つ],
 //   引数: [inputs: 悪手候補の入力一覧] [thresholds: 悪手判定の閾値],
 //   戻り値: [std::vector<BadMoveLabel>: 候補になった局面のラベル一覧（入力順）],
-//   エラー: [std::invalid_argument: 閾値が負または非有限、評価値・駒損・玉の安全度低下が非有限、評価の急落量（着手前−着手後）が非有限、または信頼度が不正の場合]
+//   エラー: [std::invalid_argument: 閾値が負または非有限、評価値・駒損・玉の安全度低下が非有限、評価の急落量（着手前−着手後）が非有限、信頼度が不正、または判定元の識別子・版が空の場合]
 // }
 std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCandidateInput>& inputs,
                                                    const BadMoveThresholds& thresholds) {
@@ -98,6 +189,9 @@ std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCand
             throw std::invalid_argument("king_safety_drop_cp must be finite");
         if (!is_valid_confidence(input.confidence))
             throw std::invalid_argument("confidence must be finite and within [0, 1]");
+        // 判定元は出力の必須項目のため、空の判定元は全入力で拒否する（#52）。
+        if (input.judge_id.empty() || input.judge_version.empty())
+            throw std::invalid_argument("judge_id and judge_version must not be empty");
     }
 
     std::vector<BadMoveLabel> labels;
@@ -134,6 +228,8 @@ std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCand
         label.severity = severity;
         label.confidence = input.confidence;
         label.provenance = input.provenance;
+        label.judge_id = input.judge_id;
+        label.judge_version = input.judge_version;
         labels.push_back(std::move(label));
     }
     return labels;
