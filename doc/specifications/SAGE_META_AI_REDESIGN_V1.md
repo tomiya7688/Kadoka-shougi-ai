@@ -189,7 +189,7 @@ flowchart LR
 
 すべて [#443](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/443) の子作業で扱います。
 
-- 全公式AIの registry（採用、保留、棄却と理由）の作成。#205 と #302 を入力にします。 #443
+- 全公式AIの registry（採用、保留、棄却と理由）の作成。#205 と #302 を入力にします。 #443。登録簿の型と検査は [公式AI成果の登録簿 v1](MERRY_SLIME_CONTRIBUTION_REGISTRY_V1.md) に実装済みです。実データと取り出し口は未作成です。 #443
 - 原論文の厳密な照合と、全公式AI個別の実装監査。 #443
 - ExpertSpec、RootEvidence、予算、cancel、telemetry の型を、既存の Engine と SearchResult に照合して確定します。 #443
 - 対局数、時間配分、信頼区間の閾値の確定（実測後に見直します）。 #443

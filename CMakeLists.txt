@@ -640,13 +640,14 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
-# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの専門AI根評価（RootEvidence/ExpertSpec）と、候補手ごとの証拠を選択・統合する純粋関数、探索予算の専門AIへの配分関数、局面診断（PositionDiagnosis）、専門AIの実行器（ExpertRunner）、着手確定（MoveSelector）を提供する（Issue #443）], 依存: [標準ライブラリのみ] }
+# { 責務: [kadoka_shogi_merry_slime: 賢者メリースライムの専門AI根評価（RootEvidence/ExpertSpec）と、候補手ごとの証拠を選択・統合する純粋関数、探索予算の専門AIへの配分関数、局面診断（PositionDiagnosis）、専門AIの実行器（ExpertRunner）、着手確定（MoveSelector）、公式AI成果の登録簿（採用・保留・棄却の記録と検査）を提供する（Issue #443）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_merry_slime
   tools/merry_slime/src/evidence_fusion.cpp
   tools/merry_slime/src/budget_plan.cpp
   tools/merry_slime/src/position_diagnosis.cpp
   tools/merry_slime/src/expert_runner.cpp
   tools/merry_slime/src/move_selector.cpp
+  tools/merry_slime/src/contribution_registry.cpp
 )
 
 target_include_directories(kadoka_shogi_merry_slime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/merry_slime/include)
@@ -671,6 +672,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_merry_slime_diagnosis_test tests/merry_slime_diagnosis_test.cpp)
   target_link_libraries(kadoka_merry_slime_diagnosis_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_diagnosis_test COMMAND kadoka_merry_slime_diagnosis_test)
+
+  # { 責務: [kadoka_merry_slime_registry_test: 公式AI成果の登録簿の採否件数・採用の入力順・未接続の成果の採用拒否・保留と棄却の許可・識別子の空と重複・理由や版・ライセンスの欠落の拒否を検証する], 依存: [kadoka_shogi_merry_slime] }
+  add_executable(kadoka_merry_slime_registry_test tests/merry_slime_registry_test.cpp)
+  target_link_libraries(kadoka_merry_slime_registry_test PRIVATE kadoka_shogi_merry_slime)
+  add_test(NAME kadoka_merry_slime_registry_test COMMAND kadoka_merry_slime_registry_test)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }

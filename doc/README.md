@@ -51,6 +51,7 @@
 | [賢者メリースライムの根評価の統合](specifications/MERRY_SLIME_FUSION_V1.md)                  | 専門AIの根評価を検証・視点統一・区分で統合する純粋関数 v1             |
 | [賢者メリースライムの探索予算の配分](specifications/MERRY_SLIME_BUDGET_V1.md)                 | 残り時間・ノードを最終確定分を除いて専門AIへ重み比で配分する純粋関数 v1      |
 | [賢者メリースライムの局面診断・専門AI実行・着手確定](specifications/MERRY_SLIME_EXPERT_RUN_V1.md)    | 局面の観測値、専門AIの宣言順の実行と超過の記録、期限切れ時の着手の復帰 v1     |
+| [賢者メリースライムの公式AI成果の登録簿](specifications/MERRY_SLIME_CONTRIBUTION_REGISTRY_V1.md) | 公式AIの成果の採用・保留・棄却を理由付きで記録し、採用の条件を検査する v1 |
 | [ユーザー登録 AI とユーザーのリーグ](specifications/USER_REGISTERED_LEAGUE_V1.md)           | ユーザーが AI を登録し、リーグを作って対局と Rating を見る流れ       |
 | [賢者メリースライムの構成と部品の評価](specifications/SAGE_COMPOSITION_V1.md)                  | 多様な手法の組み合わせと、役割ごとの評価方法                      |
 | [賢者メリースライムの再設計 Meta-AI v1](specifications/SAGE_META_AI_REDESIGN_V1.md)       | 全公式AIの成果を選択的に統合する Meta-AI の入力、選択、評価         |
