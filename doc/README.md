@@ -67,6 +67,7 @@
 | [AI Package サンドボックス backend](specifications/AI_PACKAGE_SANDBOX_BACKEND.md)                                     | 隔離ポリシーと、OS別 backend の共通インターフェース                 |
 | [AI Package サンドボックス実行 runner](specifications/AI_PACKAGE_SANDBOXED_RUNNER.md)                                   | 子プロセスの起動・監視・終了報告                                |
 | [AI Package 推論停止方針](specifications/AI_PACKAGE_INFERENCE_STOP_POLICY.md)                                        | 推論ループを止める条件                                     |
+| [学習型の計算量方策](specifications/LEARNED_COMPUTE_POLICY.md)                                                      | 1手の計算量を止める・深読み・枝展開のどれにするかを学習する方策 |
 | [共通JSONコア](specifications/COMMON_JSON_DOCUMENT.md)                                                             | 各モジュールが共有するJSON構文解析の規則                          |
 | [PlayerObservation Parser](ai/integration/PLAYER_OBSERVATION_PARSER.md)                                        | 公開された対局観測を AI Package の状態へ解析する仕様                |
 | [Board Recognition Adapter](ai/integration/BOARD_RECOGNITION_ADAPTER.md)                                       | 画像認識など別の観測入力を内部状態へ変換する境界                        |
