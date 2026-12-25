@@ -1,5 +1,7 @@
 #include "kadoka/decision_tree/decision_tree.hpp"
 
+#include "kadoka/decision_tree/split_rules.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -21,7 +23,7 @@ constexpr const char* kFormatName = "decision_tree v1";
 // 分岐の利得がこの値以下なら分岐しない（浮動小数点の誤差で分岐しないため）
 constexpr double kMinGain = 1e-12;
 
-// 木の深さの上限（配列の大きさが爆発しないための安全上限）
+// 木の深さの上限（#476。配列で持つノード数が際限なく膨らまないための安全上限として 30 を置く）
 constexpr int kMaxDepthLimit = 30;
 
 /*
@@ -164,17 +166,15 @@ std::size_t DecisionTree::build(const Dataset& data, std::vector<std::size_t>& r
     threshold_.push_back(0.0);
     left_.push_back(-1);
     right_.push_back(-1);
-    value_.push_back(total_sum / static_cast<double>(count));
+    value_.push_back(split_rules::leaf_mean(total_sum, count));
     missing_left_.push_back(0);
 
-    const auto min_leaf = static_cast<std::size_t>(params.min_samples_leaf);
-    if (depth >= params.max_depth || count < 2 * min_leaf) {
+    if (split_rules::must_stop(depth, count, params.max_depth, params.min_samples_leaf)) {
         return index;
     }
 
     Split best;
-    const double total_square = total_sum * total_sum / static_cast<double>(count);
-    std::vector<std::pair<double, std::size_t>> known; // (特徴値, 行) の有限値の並び
+    std::vector<split_rules::KnownRow> known; // 欠損でない行の (値, 目標値, 行番号)
     for (std::size_t feature = 0; feature < feature_count_; ++feature) {
         known.clear();
         double missing_sum = 0.0;
@@ -185,48 +185,23 @@ std::size_t DecisionTree::build(const Dataset& data, std::vector<std::size_t>& r
                 missing_sum += data.targets[row];
                 ++missing_count;
             } else {
-                known.emplace_back(value, row);
+                known.push_back(split_rules::KnownRow{value, data.targets[row], row});
             }
         }
-        std::sort(known.begin(), known.end());
-        double known_sum = 0.0;
-        for (const auto& entry : known) {
-            known_sum += data.targets[entry.second];
-        }
+        std::sort(known.begin(), known.end(), [](const split_rules::KnownRow& a, const split_rules::KnownRow& b) {
+            return a.value != b.value ? a.value < b.value : a.row < b.row;
+        });
 
-        double left_sum = 0.0;
-        std::size_t left_known = 0;
-        for (std::size_t i = 0; i + 1 < known.size(); ++i) {
-            left_sum += data.targets[known[i].second];
-            ++left_known;
-            const double low = known[i].first;
-            const double high = known[i + 1].first;
-            if (!(low < high)) {
-                continue;
-            }
-            const std::size_t right_known = known.size() - left_known;
-            const double right_known_sum = known_sum - left_sum;
-            // 欠損は既知の件数が多い側へ送る（同数なら左）
-            const bool missing_left = left_known >= right_known;
-            const std::size_t left_count = left_known + (missing_left ? missing_count : 0);
-            const std::size_t right_count = right_known + (missing_left ? 0 : missing_count);
-            if (left_count < min_leaf || right_count < min_leaf) {
-                continue;
-            }
-            const double left_total = left_sum + (missing_left ? missing_sum : 0.0);
-            const double right_total = right_known_sum + (missing_left ? 0.0 : missing_sum);
-            const double gain = left_total * left_total / static_cast<double>(left_count) +
-                                right_total * right_total / static_cast<double>(right_count) - total_square;
-            if (gain > best.gain && gain > kMinGain) {
-                double threshold = low + (high - low) / 2.0;
-                if (!(threshold >= low && threshold < high)) {
-                    threshold = low;
-                }
+        const std::vector<split_rules::Candidate> candidates = split_rules::enumerate_candidates(
+            known, missing_sum, missing_count, total_sum, count, params.min_samples_leaf);
+        for (const split_rules::Candidate& candidate : candidates) {
+            // 利得が同じなら先に列挙した候補（特徴番号と閾値が小さい方）を残す
+            if (candidate.gain > best.gain && candidate.gain > kMinGain) {
                 best.found = true;
                 best.feature = static_cast<int>(feature);
-                best.threshold = threshold;
-                best.missing_left = missing_left;
-                best.gain = gain;
+                best.threshold = candidate.threshold;
+                best.missing_left = candidate.missing_left;
+                best.gain = candidate.gain;
             }
         }
     }

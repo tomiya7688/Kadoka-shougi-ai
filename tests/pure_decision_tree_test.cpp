@@ -5,6 +5,7 @@
 #include "kadoka/decision_tree/external_records.hpp"
 #include "kadoka/decision_tree/features.hpp"
 #include "kadoka/decision_tree/pure_decision_tree_engine.hpp"
+#include "kadoka/decision_tree/split_rules.hpp"
 #include "kadoka/decision_tree/training.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/repetition.hpp"
@@ -15,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -625,6 +627,59 @@ void test_external_import() {
 
 } // namespace
 
+// {
+//   責務: [test_split_rules: 不純度の減少・閾値の中点・欠損の向き・停止条件・葉の平均・候補の列挙を個別に確かめる],
+//   処理: [1: 平方和の基準と利得を確かめる] [2: 閾値の中点とオーバーフロー時の戻りを確かめる] [3: 欠損の向きと停止条件を確かめる] [4: 候補の列挙と定数特徴の除外を確かめる]
+// }
+void test_split_rules() {
+    using namespace kadoka::shogi::decision_tree::split_rules;
+    expect(node_sum_of_squares(2.0, 4) == 1.0, "node base must be sum squared over count");
+    expect(node_sum_of_squares(0.0, 0) == 0.0, "empty node base must be zero");
+    expect(split_gain(-2.0, 2, 2.0, 2, 0.0, 4) == 4.0, "perfect split must give the full squared-sum gain");
+    expect(split_gain(0.0, 2, 0.0, 2, 0.0, 4) == 0.0, "split with equal means must give zero gain");
+    expect_throws([] { static_cast<void>(split_gain(0.0, 0, 1.0, 1, 1.0, 1)); }, "empty side must be rejected");
+    expect(candidate_threshold(1.0, 2.0) == 1.5, "threshold must be the midpoint");
+    const double largest = std::numeric_limits<double>::max();
+    expect(candidate_threshold(-largest, largest) == -largest, "overflowing midpoint must fall back to low");
+    expect(missing_goes_left(3, 2), "missing values must go to the larger side");
+    expect(!missing_goes_left(2, 3), "missing values must go to the larger side on the right");
+    expect(missing_goes_left(2, 2), "a tie must send missing values left");
+    expect(must_stop(8, 100, 8, 1), "reaching max depth must stop splitting");
+    expect(must_stop(0, 63, 8, 32), "fewer than two minimum leaves must stop splitting");
+    expect(!must_stop(0, 64, 8, 32), "two minimum leaves must allow splitting");
+    expect(leaf_mean(1.0, 4) == 0.25, "leaf value must be the mean target");
+    const std::vector<KnownRow> known{{1.0, 0.5, 0}, {1.0, -0.5, 1}, {2.0, 0.5, 2}, {3.0, 1.0, 3}};
+    const auto two = enumerate_candidates(known, 0.0, 0, 1.5, 4, 1);
+    expect(two.size() == 2, "two distinct boundaries must give two candidates");
+    expect(two[0].threshold == 1.5 && two[0].left_count == 2 && two[0].right_count == 2,
+           "first candidate must split the equal values as a block");
+    expect(two[1].threshold == 2.5 && two[1].left_count == 3 && two[1].right_count == 1,
+           "second candidate must be the next boundary");
+    const auto strict = enumerate_candidates(known, 0.0, 0, 1.5, 4, 2);
+    expect(strict.size() == 1 && strict[0].threshold == 1.5, "minimum leaf must drop the small side");
+    const std::vector<KnownRow> constant{{5.0, 0.1, 0}, {5.0, 0.2, 1}, {5.0, 0.3, 2}};
+    expect(enumerate_candidates(constant, 0.0, 0, 0.6, 3, 1).empty(), "constant feature must give no candidate");
+    const std::vector<KnownRow> sided{{0.0, 1.0, 0}, {0.0, 1.0, 1}, {0.0, 1.0, 2}, {1.0, -1.0, 3}};
+    const auto missing = enumerate_candidates(sided, 2.0, 2, 4.0, 6, 1);
+    expect(missing.size() == 1 && missing[0].missing_left, "missing values must follow the larger known side");
+    expect(missing[0].left_count == 5 && missing[0].right_count == 1, "missing counts must follow the chosen side");
+    expect_throws([&] { static_cast<void>(enumerate_candidates(known, 0.0, 0, 1.5, 4, 0)); },
+                  "minimum leaf below one must be rejected");
+}
+
+// {
+//   責務: [test_depth_limit: 深さ 0 は葉 1 つ、上限 30 は受け付け、31 は拒否することを確かめる],
+//   処理: [1: 深さ 0 で葉 1 つになるか確かめる] [2: 深さ 30 を受け付けるか確かめる] [3: 深さ 31 を拒否するか確かめる]
+// }
+void test_depth_limit() {
+    const Dataset data = make_split_dataset();
+    const auto rows = all_rows(data.targets.size());
+    expect(DecisionTree::fit(data, rows, TreeParams{0, 1}).node_count() == 1, "depth zero must give one leaf");
+    expect(DecisionTree::fit(data, rows, TreeParams{30, 1}).feature_count() == 2, "depth 30 must be accepted");
+    expect_throws([&] { static_cast<void>(DecisionTree::fit(data, rows, TreeParams{31, 1})); },
+                  "depth 31 must be rejected");
+}
+
 int main() {
     // {
     //   責務: [main: 決定木の純粋アルゴリズム・特徴・学習・Engine・Registry の契約を順に検証する],
@@ -651,6 +706,8 @@ int main() {
         {"repetition_path", test_repetition_path},
         {"league_harness", test_league_harness},
         {"external_import", test_external_import},
+        {"split_rules", test_split_rules},
+        {"depth_limit", test_depth_limit},
     };
     int passed = 0;
     for (const auto& [name, test] : tests) {

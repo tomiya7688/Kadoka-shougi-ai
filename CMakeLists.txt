@@ -601,7 +601,8 @@ target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_sear
 add_library(
   kadoka_shogi_pure_decision_tree
   tools/pure_decision_tree/src/decision_tree.cpp tools/pure_decision_tree/src/features.cpp
-  tools/pure_decision_tree/src/training.cpp tools/pure_decision_tree/src/pure_decision_tree_engine.cpp)
+  tools/pure_decision_tree/src/training.cpp tools/pure_decision_tree/src/pure_decision_tree_engine.cpp
+  tools/pure_decision_tree/src/split_rules.cpp)
 set_target_properties(kadoka_shogi_pure_decision_tree PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_dependencies(kadoka_shogi_pure_decision_tree kadoka_rule_check)
 target_include_directories(kadoka_shogi_pure_decision_tree
