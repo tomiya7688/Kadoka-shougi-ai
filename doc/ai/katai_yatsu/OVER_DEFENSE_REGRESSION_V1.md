@@ -110,6 +110,19 @@
 - 長期戦の扱い: 互角で危険を抑えて維持する手は、有利さを大きく捨てていないので後退に数えません。勝ち切りの母数は優勢局面だけで、互角や劣勢の長期化は母数に入りません（`test_long_game_is_not_penalized`）。
 - 完了条件の状況（Issue #299）: winning conversion・unnecessary retreat・pressure abandonment の純粋判定と試験は達成（既定値は仮）。safe opportunity rejection は unnecessary retreat で代えたため未実装。盤面からの局面分類、benchmark fixtures、Champion Gate への統合は依存先待ちです。
 
+## 仕様不足（#299）
+
+Issue #299 の本文だけでは決まらず、推測で決めなかった項目です。いずれも実装は保留し、依存先または Issue 側の決定を待ちます。
+
+- 守り・攻め・その他の役割の判定基準（何をもって「守りの手」「攻めの手」とするか）。Core 側の仕様が必要です。
+- 過剰防御・消極化の閾値の実測値。Issue は「実測後に定義する」としており、値の根拠がありません。
+- safe opportunity rejection の扱い。Issue は「safe opportunity rejection または unnecessary retreat」とするため unnecessary retreat で代えました。material / activity の捨てをどう数えるかは未定です。
+- 優勢・圧力・勝ち切りの手の分類基準（盤面からの判定）。#217 の特徴量と Core の仕様が必要です。
+- benchmark fixtures（局面セット）の形式・件数・作成の責務。対局評価の仕様が必要です。
+- Champion Gate への統合方法（catastrophic safety gate と既存の `max_regression` との関係、判定の順序）。Champion Gate 側の仕様が必要です。
+- #379 / #380 との整合の具体的な確認方法（辞書順の目的のどの段が本指標に対応するか）。
+- utility と risk の単位・スケール（勝率と負け確率を想定していますが、Issue には定義がありません）。
+
 ## 未実装（依存先つき）
 
 - 守り・攻めの役割を決める判定基準（依存: Core）。
