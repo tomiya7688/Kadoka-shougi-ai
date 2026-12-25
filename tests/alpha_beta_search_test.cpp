@@ -1,5 +1,6 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/usi.hpp"
 
 #include <chrono>
 #include <iostream>
@@ -349,10 +350,159 @@ void test_root_extension() {
     require(!threw, "root extension search must not throw");
 }
 
+// {
+//   責務: [TargetEvaluator: 指定した局面に指定の値を、それ以外に別の値を返し、指定局面を評価した回数を数える試験用の評価関数],
+//   フィールド: [target: 対象の局面] [at_target: 対象の局面の値] [otherwise: それ以外の値] [target_calls: 対象の局面を評価した回数]
+// }
+class TargetEvaluator final : public kadoka::alpha_beta::Evaluator {
+  public:
+    // {
+    //   責務: [TargetEvaluator: 対象の局面と返す値を設定する],
+    //   引数: [target_position: 対象の局面] [target_value: 対象の値] [other_value: それ以外の値],
+    //   戻り値: [evaluator: 作った評価関数]
+    // }
+    TargetEvaluator(const Position& target_position, const int target_value, const int other_value)
+        : target(target_position), at_target(target_value), otherwise(other_value) {}
+
+    // {
+    //   責務: [evaluate: 対象の局面かどうかで値を返す],
+    //   引数: [position: 評価する局面],
+    //   戻り値: [score: 手番側の視点の値],
+    //   副作用: [対象の局面なら target_calls を1増やす]
+    // }
+    [[nodiscard]] int evaluate(const Position& position) const override {
+        if (kadoka::shogi::detail::same_position(position, target)) {
+            ++target_calls;
+            return at_target;
+        }
+        return otherwise;
+    }
+
+    Position target;
+    int at_target;
+    int otherwise;
+    mutable int target_calls = 0;
+};
+
+// {
+//   責務: [cycle_history: 4手の循環を繰り返し、指定した手数の局面履歴を作る],
+//   引数: [sfen: 開始局面] [cycle: 1周分のUSI指し手] [plies: 指す手数],
+//   戻り値: [history: 開始局面を含む plies + 1 個の局面列]
+// }
+std::vector<Position> cycle_history(const std::string& sfen, const std::vector<std::string>& cycle,
+                                    const std::size_t plies) {
+    std::vector<std::string> moves;
+    for (std::size_t ply = 0; ply < plies; ++ply)
+        moves.push_back(cycle[ply % cycle.size()]);
+    return kadoka::shogi::replay_usi_history(Position::from_sfen(sfen), moves);
+}
+
+// {
+//   責務: [search_with: 指定の履歴と深さで末尾の局面を探索する],
+//   引数: [evaluator: 評価関数] [history: 局面履歴] [depth: 深さ] [pass_history: 履歴を渡すか],
+//   戻り値: [result: 探索結果]
+// }
+SearchResult search_with(const kadoka::alpha_beta::Evaluator& evaluator, const std::vector<Position>& history,
+                         const int depth, const bool pass_history) {
+    SearchOptions options;
+    options.max_depth = depth;
+    if (pass_history)
+        options.history = kadoka::shogi::SearchHistoryView{history};
+    return AlphaBetaSearch(evaluator).search(history.back(), options);
+}
+
+// {
+//   責務: [test_fourth_occurrence_is_draw: 4回目の同一局面を千日手（0点）と認識し、履歴の有無で結果が変わることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   エラー: [期待と異なればruntime_error]
+// }
+void test_fourth_occurrence_is_draw() {
+    const auto history = cycle_history("8k/9/9/9/9/9/9/9/K8 b - 1", {"9i8i", "1a2a", "8i9i", "2a1a"}, 11);
+    const Position& root = history.back();
+    const auto repeating = kadoka::shogi::move_from_usi(root, "2a1a");
+    require(repeating.has_value(), "repeating move must be legal");
+
+    // 子の手番側に +500 を返すので、根（後手）はどの手も -500。千日手の 0 点が最善になる。
+    const TargetEvaluator evaluator(Position::startpos(), 500, 500);
+    const SearchResult with = search_with(evaluator, history, 1, true);
+    require(with.score == 0, "fourth occurrence must be scored as a draw");
+    require(with.best_move && same_move(*with.best_move, *repeating), "draw move must be chosen");
+    const SearchResult without = search_with(evaluator, history, 1, false);
+    require(without.score == -500, "without history the repetition is not seen");
+}
+
+// {
+//   責務: [test_perpetual_check_loses: 連続王手の反則側が負け、相手側が勝ちになることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   エラー: [期待と異なればruntime_error]
+// }
+void test_perpetual_check_loses() {
+    const std::string sfen = "9/4k4/9/9/4R4/9/9/9/K8 w - 1";
+    const std::vector<std::string> cycle{"5b4b", "5e4e", "4b5b", "4e5e"};
+
+    // 先手の王手（4e5e）が4回目を作る。評価はその局面を強く好むが、反則負けなので指さない。
+    const auto checking = cycle_history(sfen, cycle, 11);
+    const auto losing = kadoka::shogi::move_from_usi(checking.back(), "4e5e");
+    require(losing.has_value(), "checking move must be legal");
+    const TargetEvaluator attractive(Position::from_sfen(sfen), -5000, 0);
+    const SearchResult tempted = search_with(attractive, checking, 1, false);
+    require(tempted.best_move && same_move(*tempted.best_move, *losing), "without history the move is chosen");
+    const SearchResult avoided = search_with(attractive, checking, 1, true);
+    require(avoided.best_move && !same_move(*avoided.best_move, *losing), "perpetual check must be avoided");
+
+    // 王手されている後手が4回目を作る側では、反則は先手なので後手の勝ちになる。
+    const auto defending = cycle_history(sfen, cycle, 12);
+    const SearchResult win = search_with(attractive, defending, 1, true);
+    require(win.score == kMateScore - 1, "defender must win by the opponent's perpetual check");
+}
+
+// {
+//   責務: [test_prefix_and_path_make_fourth: 履歴3回と探索2手先の局面を合わせて初めて4回目になることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   エラー: [期待と異なればruntime_error]
+// }
+void test_prefix_and_path_make_fourth() {
+    const std::string sfen = "8k/9/9/9/9/9/9/9/K8 b - 1";
+    const auto history = cycle_history(sfen, {"9i8i", "1a2a", "8i9i", "2a1a"}, 10);
+    const TargetEvaluator evaluator(Position::from_sfen(sfen), 0, 0);
+    (void)search_with(evaluator, history, 2, false);
+    require(evaluator.target_calls > 0, "without history the repeated position is a normal leaf");
+    evaluator.target_calls = 0;
+    (void)search_with(evaluator, history, 2, true);
+    require(evaluator.target_calls == 0, "the fourth occurrence in the path must be terminal");
+}
+
+// {
+//   責務: [test_history_mismatch_throws: 末尾が探索局面と一致しない履歴を拒否することを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   エラー: [拒否されなければruntime_error]
+// }
+void test_history_mismatch_throws() {
+    const MaterialEvaluator evaluator;
+    const auto history = cycle_history("8k/9/9/9/9/9/9/9/K8 b - 1", {"9i8i"}, 1);
+    SearchOptions options;
+    options.history = kadoka::shogi::SearchHistoryView{history};
+    bool rejected = false;
+    try {
+        (void)AlphaBetaSearch(evaluator).search(history.front(), options);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "history not ending at the position must be rejected");
+}
+
 } // namespace
 
 int main() {
     try {
+        test_fourth_occurrence_is_draw();
+        test_perpetual_check_loses();
+        test_prefix_and_path_make_fourth();
+        test_history_mismatch_throws();
         test_root_extension();
         test_startpos_returns_legal_move();
         test_mate_has_no_best_move();

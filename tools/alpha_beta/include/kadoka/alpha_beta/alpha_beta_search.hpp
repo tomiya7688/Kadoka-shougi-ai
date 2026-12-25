@@ -5,6 +5,7 @@
 //   依存: [kadoka_shogi_core（合法手の生成と局面遷移）]
 // }
 
+#include "kadoka/engine.hpp"
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
@@ -79,6 +80,8 @@ class KingSafetyEvaluator final : public Evaluator {
 //   [time_limit_ms: 探索の時間の上限（ミリ秒、1以上。空なら時間制限なし。既定は空）]
 //   [root_extension: 根の各合法手に与える追加の延長手数を返す関数。空なら延長0（従来動作）。負値は0として扱う。
 //   延長量は呼び出し側が計算し、探索は評価関数や specialty に依存しない。例外を投げないこと],
+//   [history: 対局の局面履歴の読み取り専用ビュー（#217）。空なら千日手を見ない（従来動作）。指定する時は末尾が探索する局面と一致すること。
+//   寿命は search の呼び出しの間、呼び出し側が保証する],
 //   補足: [時刻は一定のノード数ごとに確認するので、上限を少し超えることがある。延長しても ply・ノード上限・時間上限の扱いは変わらない]
 // }
 struct SearchOptions {
@@ -86,6 +89,7 @@ struct SearchOptions {
     std::int64_t node_limit = 1000000;
     std::optional<std::int64_t> time_limit_ms{};
     std::function<int(const shogi::Move&)> root_extension{};
+    shogi::SearchHistoryView history{};
 };
 
 // {
@@ -119,11 +123,12 @@ class AlphaBetaSearch {
     // {
     //   責務: [search: 局面の最善手と評価値を求める],
     //   処理: [1: max_depthとnode_limitが1以上か確かめる] [2: 合法手を生成する] [3: 深さを1つずつ増やして探索する]
-    //   [4: ノード上限または時間上限に達した深さの結果は捨てる],
+    //   [4: ノード上限または時間上限に達した深さの結果は捨てる]
+    //   [5: history があれば、探索中の子局面の path と合わせて Core の裁定を使い、千日手は0点、連続王手の反則側は詰みと同じ負けにする（#217）],
     //   引数: [position: 探索する局面（変更しない）] [options: 探索の設定],
     //   戻り値: [result: 最善手・評価値・完了した深さ・ノード数],
     //   副作用: [なし（局面は変更しない）],
-    //   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下ならinvalid_argument]
+    //   エラー: [max_depth・node_limit・time_limit_ms（指定時）が0以下、または history の末尾が position と一致しないならinvalid_argument]
     // }
     [[nodiscard]] SearchResult search(const shogi::Position& position, const SearchOptions& options) const;
 

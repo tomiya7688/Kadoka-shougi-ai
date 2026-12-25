@@ -278,6 +278,17 @@ def run_batch_checks(engine: Path) -> None:
     assert code == 0, code
     assert lines[-1] == "bestmove resign", lines
 
+    # moves の列は局面履歴として探索へ渡る（#217）。持ち駒で劣る先手は、4回目の同一局面（千日手）を作る手を選ぶ。
+    start = "8k/9/9/9/9/9/9/9/1K7 b r 1"
+    cycle = " ".join(["8i9i 1a2a 9i8i 2a1a"] * 3)
+    shallow = "setoption name Depth value 1"
+    code, lines, _ = run_once(engine, [shallow, f"position sfen {start} moves {cycle}", "go", "quit"])
+    assert code == 0, code
+    assert lines[-1] == "bestmove 8i9i", lines
+    code, lines, _ = run_once(engine, [shallow, f"position sfen {start}", "go", "quit"])
+    assert code == 0, code
+    assert lines[-1] != "bestmove 8i9i", lines
+
     # コマンドライン引数を渡しても起動して正常終了する（引数は無視される）。
     completed = subprocess.run(
         [str(engine), "12345"],

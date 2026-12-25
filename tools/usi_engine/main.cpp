@@ -6,6 +6,7 @@
 #include "kadoka/usi.hpp"
 
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <iostream>
@@ -29,9 +30,9 @@ constexpr std::int64_t kDefaultNodeLimit = 1000000;
 
 /*
 {
-  "責務": { "EngineState": "対局中の局面と、探索の深さの設定を保持する" },
+  "責務": { "EngineState": "対局の局面履歴と、探索の深さの設定を保持する" },
   "フィールド": {
-    "position": "現在の局面。既定は平手の開始局面",
+    "history": "開始局面から現在の局面までの局面列（末尾が現在の局面、空にならない）。既定は平手の開始局面だけ",
     "max_depth": "探索の最大の深さ（1以上）。既定は 3。setoption name Depth で変わる",
     "evaluator": "葉の評価に使う評価関数。既定は material=1,king_safety=1。setoption name EvalTerms で変わる"
   },
@@ -39,7 +40,7 @@ constexpr std::int64_t kDefaultNodeLimit = 1000000;
 }
 */
 struct EngineState {
-    kadoka::shogi::Position position = kadoka::shogi::Position::startpos();
+    std::vector<kadoka::shogi::Position> history{kadoka::shogi::Position::startpos()};
     int max_depth = kDefaultDepth;
     std::shared_ptr<const kadoka::alpha_beta::Evaluator> evaluator{
         kadoka::alpha_beta::make_evaluator_from_spec(kadoka::alpha_beta::kDefaultEvalSpec)};
@@ -78,18 +79,18 @@ std::optional<std::int64_t> parse_positive_integer(const std::string& text) {
 
 /*
 {
-  "責務": { "apply_position": "position コマンドの局面と指し手列から、新しい局面を作る" },
+  "責務": { "apply_position": "position コマンドの局面と指し手列から、新しい局面履歴を作る" },
   "処理": [
     "startpos か sfen の初期局面を作る",
-    "moves の各手を move_from_usi で合法手に変換して適用する",
-    "途中で不正な手があれば失敗を返し、呼び出し側の局面は変えない"
+    "moves の各手を replay_usi_history で順に適用し、局面履歴を作る（#217）",
+    "途中で不正な手があれば失敗を返し、呼び出し側の履歴は変えない"
   ],
   "引数": {
-    "state": "局面の作成結果を書き込む対象",
+    "state": "局面履歴の作成結果を書き込む対象",
     "tokens": "position コマンドの語の列（先頭は position）"
   },
-  "戻り値": { "ok": "局面を作れたら true。失敗時は false" },
-  "副作用": { "state": "成功時だけ局面を置き換える" },
+  "戻り値": { "ok": "履歴を作れたら true。失敗時は false" },
+  "副作用": { "state": "成功時だけ履歴を置き換える" },
   "エラー": {
     "不正な形式": "startpos・sfen の指定が無い、または sfen が読めない",
     "不正な手": "moves の中に合法手でない手がある"
@@ -129,24 +130,22 @@ bool apply_position(EngineState& state, const std::vector<std::string>& tokens) 
         return false;
     }
 
-    // moves の列を順に適用する。途中で失敗したら局面は更新しない。
-    Position current = base;
+    // moves の列を順に適用する。途中で失敗したら履歴は更新しない。
+    std::vector<std::string> moves;
     if (index < tokens.size()) {
         if (tokens[index] != "moves") {
             std::cerr << "position の形式が不正です\n";
             return false;
         }
-        for (std::size_t i = index + 1; i < tokens.size(); ++i) {
-            const auto move = kadoka::shogi::move_from_usi(current, tokens[i]);
-            if (!move) {
-                std::cerr << "合法でない手です: " << tokens[i] << '\n';
-                return false;
-            }
-            current = current.after_move(*move);
-        }
+        moves.assign(tokens.begin() + static_cast<std::ptrdiff_t>(index) + 1, tokens.end());
     }
 
-    state.position = current;
+    try {
+        state.history = kadoka::shogi::replay_usi_history(base, moves);
+    } catch (const std::invalid_argument& error) {
+        std::cerr << error.what() << '\n';
+        return false;
+    }
     return true;
 }
 
@@ -216,12 +215,12 @@ std::int64_t read_node_limit(const std::vector<std::string>& tokens) {
   "責務": { "choose_bestmove": "αβ探索で現在の局面の最善手を求め、USI の文字列にする" },
   "処理": [
     "state の評価関数（既定は駒の価値と玉安全点）で AlphaBetaSearch を作る",
-    "設定の深さと与えたノード数・時間の上限で探索する",
+    "設定の深さと与えたノード数・時間の上限で、局面履歴を渡して探索する（千日手は Core の裁定。#217）",
     "最善手が無ければ resign を返す",
     "最善手を USI の文字列にする"
   ],
   "引数": {
-    "state": "局面と探索の深さ（変更しない）",
+    "state": "局面履歴と探索の深さ（変更しない）",
     "node_limit": "探索ノード数の上限（1以上）",
     "time_limit_ms": "1 手の思考時間（ミリ秒）。空なら時間制限なし"
   },
@@ -237,8 +236,9 @@ std::string choose_bestmove(const EngineState& state, std::int64_t node_limit,
     options.max_depth = state.max_depth;
     options.node_limit = node_limit;
     options.time_limit_ms = time_limit_ms;
+    options.history = kadoka::shogi::SearchHistoryView{state.history};
 
-    const kadoka::alpha_beta::SearchResult result = search.search(state.position, options);
+    const kadoka::alpha_beta::SearchResult result = search.search(state.history.back(), options);
     if (!result.best_move) {
         return "resign";
     }
@@ -291,9 +291,9 @@ int main() {
             // 内部の例外で終了せず、手を返せないときは resign を返す。
             std::string best = "resign";
             try {
-                best =
-                    choose_bestmove(state, read_node_limit(tokens),
-                                    kadoka::usi_engine::compute_time_limit_ms(tokens, state.position.side_to_move()));
+                best = choose_bestmove(
+                    state, read_node_limit(tokens),
+                    kadoka::usi_engine::compute_time_limit_ms(tokens, state.history.back().side_to_move()));
             } catch (const std::exception& error) {
                 std::cerr << "着手の生成に失敗しました: " << error.what() << '\n';
             }

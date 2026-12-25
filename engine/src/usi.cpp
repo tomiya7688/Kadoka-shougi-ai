@@ -103,9 +103,7 @@ std::optional<Move> move_from_usi(const Position& position, std::string_view tex
 }
 
 // 開始局面と指し手列から、各手の後の局面を時系列に並べた履歴を作る。
-std::vector<Position> replay_usi_history(
-    const Position& initial,
-    std::span<const std::string> moves) {
+std::vector<Position> replay_usi_history(const Position& initial, std::span<const std::string> moves) {
     std::vector<Position> history;
     history.reserve(moves.size() + 1);
     history.push_back(initial);
@@ -114,7 +112,7 @@ std::vector<Position> replay_usi_history(
     for (const std::string& text : moves) {
         const std::optional<Move> move = move_from_usi(history.back(), text);
         if (!move) {
-            throw std::invalid_argument("USI move is not legal in the replayed position: " + text);
+            throw std::invalid_argument("合法でない手です: " + text);
         }
         history.push_back(history.back().after_move(*move));
     }

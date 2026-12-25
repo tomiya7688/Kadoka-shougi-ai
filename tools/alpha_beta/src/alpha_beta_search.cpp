@@ -1,6 +1,7 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 
 #include "kadoka/movegen.hpp"
+#include "kadoka/repetition.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -119,6 +121,8 @@ void order_moves(const Position& position, std::vector<Move>& moves, const std::
 //   責務: [SearchState: 1回の探索で共有するノード数と打ち切りの状態を保持する],
 //   フィールド: [evaluator: 葉の評価関数] [nodes: 訪問したノード数の合計] [node_limit: ノード数の上限]
 //   [aborted: 上限に達して結果を捨てる状態になったか] [deadline: 時間上限の期限（空なら時間制限なし）]
+//   [prefix: 探索開始前の対局履歴（末尾は根の局面。借用。空なら千日手を見ない）]
+//   [path: 根の子から現在のノードまでの局面列。使い回すスタックで、履歴全体はコピーしない]
 // }
 struct SearchState {
     const Evaluator& evaluator;
@@ -126,6 +130,8 @@ struct SearchState {
     std::uint64_t node_limit = 0;
     bool aborted = false;
     std::optional<std::chrono::steady_clock::time_point> deadline{};
+    std::span<const Position> prefix{};
+    std::vector<Position> path{};
 };
 
 // 時刻を確認するノード数の間隔（2の冪）。確認の頻度を抑える。
@@ -156,8 +162,56 @@ bool enter_node(SearchState& state) {
 }
 
 // {
+//   責務: [repetition_score: 現在のノードが千日手なら、手番側の視点の終局値を返す（#217）],
+//   処理: [1: path が空なら判定しない] [2: prefix と path を Core の adjudicate_repetition_prefix_path で裁定する]
+//   [3: 通常の千日手は0点、連続王手は反則側を詰みと同じ負け、相手側を勝ちにする],
+//   引数: [state: 探索の状態（path の末尾が現在のノード）] [side: 現在のノードの手番] [ply: 根からの手数],
+//   戻り値: [score: 終局値。千日手でなければ空],
+//   副作用: [なし],
+//   エラー: [なし]
+// }
+std::optional<int> repetition_score(const SearchState& state, const Color side, const int ply) {
+    if (state.path.empty())
+        return std::nullopt;
+
+    const auto repetition = shogi::adjudicate_repetition_prefix_path(state.prefix, state.path);
+    switch (repetition.status) {
+    case shogi::RepetitionStatus::None:
+        return std::nullopt;
+    case shogi::RepetitionStatus::Draw:
+        return 0;
+    case shogi::RepetitionStatus::BlackLosesPerpetualCheck:
+        return side == Color::Black ? -kMateScore + ply : kMateScore - ply;
+    case shogi::RepetitionStatus::WhiteLosesPerpetualCheck:
+        return side == Color::White ? -kMateScore + ply : kMateScore - ply;
+    }
+    return std::nullopt;
+}
+
+int negamax(const Position& position, int depth, int alpha, int beta, int ply, SearchState& state);
+
+// {
+//   責務: [search_child: 子局面を path に積んで探索し、戻る時に取り除く（#217）],
+//   処理: [1: 履歴がある時だけ子局面を path に積む] [2: negamax を呼ぶ] [3: 積んだ局面を取り除く],
+//   引数: [child: 子局面] [depth: 残りの深さ] [alpha: 下限] [beta: 上限] [ply: 根からの手数] [state: 探索の状態],
+//   戻り値: [score: 子の手番側の視点の評価値],
+//   副作用: [探索状態のノード数や打ち切りの状態が変わる。path は呼び出しの前後で同じ],
+//   エラー: [なし]
+// }
+int search_child(const Position& child, const int depth, const int alpha, const int beta, const int ply,
+                 SearchState& state) {
+    const bool tracked = !state.prefix.empty();
+    if (tracked)
+        state.path.push_back(child);
+    const int score = negamax(child, depth, alpha, beta, ply, state);
+    if (tracked)
+        state.path.pop_back();
+    return score;
+}
+
+// {
 //   責務: [negamax: fail-hardのネガマックスαβ探索で、手番側の視点の評価値を返す],
-//   処理: [1: ノードを数える] [2: 合法手を1回だけ生成する] [3: 合法手が無ければ詰み点を返す]
+//   処理: [1: ノードを数える。千日手ならその終局値を返す] [2: 合法手を1回だけ生成する] [3: 合法手が無ければ詰み点を返す]
 //   [4: 深さ0なら評価関数の値を返す] [5: 手を並べて子を探索し、βを超えたら打ち切る],
 //   引数: [position: 局面] [depth: 残りの深さ] [alpha: 下限] [beta: 上限] [ply: 根からの手数] [state: 探索の状態],
 //   戻り値: [score: 評価値（窓の外なら窓の端）],
@@ -168,6 +222,8 @@ int negamax(const Position& position, const int depth, const int alpha, const in
             SearchState& state) {
     if (!enter_node(state))
         return alpha;
+    if (const auto repeated = repetition_score(state, position.side_to_move(), ply))
+        return *repeated;
 
     auto moves = shogi::generate_legal_moves(position);
     if (moves.empty())
@@ -179,7 +235,7 @@ int negamax(const Position& position, const int depth, const int alpha, const in
     int best = alpha;
     for (const auto& move : moves) {
         const Position child = position.after_move(move);
-        const int score = -negamax(child, depth - 1, -beta, -best, ply + 1, state);
+        const int score = -search_child(child, depth - 1, -beta, -best, ply + 1, state);
         if (state.aborted)
             return alpha;
         if (score > best) {
@@ -219,7 +275,7 @@ std::optional<IterationResult> search_depth(const Position& position, const std:
         const Position child = position.after_move(move);
         // 延長は0以上に丸める（空の関数は延長0）。
         const int extension = root_extension ? std::max(0, root_extension(move)) : 0;
-        const int score = -negamax(child, depth - 1 + extension, -kInfinity, -alpha, 1, state);
+        const int score = -search_child(child, depth - 1 + extension, -kInfinity, -alpha, 1, state);
         if (state.aborted)
             return std::nullopt;
         if (!result || score > result->score)
@@ -325,10 +381,14 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
         throw std::invalid_argument("node_limit must be 1 or more");
     if (options.time_limit_ms && *options.time_limit_ms <= 0)
         throw std::invalid_argument("time_limit_ms must be 1 or more");
+    const auto history = options.history.positions;
+    if (!history.empty() && !shogi::detail::same_position(history.back(), position))
+        throw std::invalid_argument("history must end at the searched position");
 
     SearchState state{evaluator_, 0, static_cast<std::uint64_t>(options.node_limit), false};
     if (options.time_limit_ms)
         state.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(*options.time_limit_ms);
+    state.prefix = history;
     SearchResult result;
 
     // 根も1ノードとして数える。上限が1以上なので必ず入れる。

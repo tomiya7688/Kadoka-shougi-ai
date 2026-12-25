@@ -1,7 +1,7 @@
 # 履歴つき探索の共有契約 v1（#217）
 
 - 目的: 対局の局面履歴を Runtime から Engine へ読み取り専用で渡す共有 I/F を確定し、千日手・連続王手の裁定を Core に一本化する前提を定めます。
-- 状態: 設計案（第1段階の I/F と第4段階の前段の千日手の純粋関数は実装済み、後続の接続は未実装）
+- 状態: 一部実装済み（I/F、Runtime からの受け渡し、USI の履歴、αβ探索 v1 の千日手は実装済み。TT と #16 の接続は未実装）
 - 最終確認日: 2026-12-25
 - 承認: 未承認（主担当の判断待ち）
 - 関連: [探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)、[千日手の裁定](../specifications/REPETITION_ADJUDICATION.md)、[Engine Runtime Contract](../specifications/ENGINE_RUNTIME.md)、[AI 実装の接続レビュー](../development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md)
@@ -12,7 +12,7 @@
 
 既存の `Engine::search(const Position&, const SearchLimits&)` は、探索開始前の対局履歴を受け取れません。そのため、探索木の中で千日手や連続王手を正しく裁定できません。この文書は、履歴を借用の読み取り専用ビュー `SearchHistoryView` として渡し、それを `SearchRequest` にまとめる共有 I/F を定めます。既存の `search(position, limits)` は壊しません。既定の `search(request)` は互換アダプタとして動き、履歴を検証してからレガシー `search` へ委譲します。
 
-後続（Runtime からの供給、USI の moves 列からの履歴構築、探索の prefix と local path、千日手の探索統合、TT の扱い）は、この文書の契約に従って段階的に接続します。本文書は I/F と不変条件を確定します。探索アルゴリズムの変更は含みません。
+後続（Runtime からの供給、USI の moves 列からの履歴構築、探索の prefix と local path、千日手の探索統合、TT の扱い）は、この文書の契約に従って段階的に接続します。本文書は I/F と不変条件を確定します。αβ探索 v1 への千日手の組み込みも定めます。
 
 ## 用語
 
@@ -72,7 +72,7 @@ class Engine {
 - 探索木の prefix（探索開始前の履歴）と local path（探索中の子局面）は、連結せずに裁定します。純粋関数 `adjudicate_repetition_prefix_path(prefix, local_path)` が、論理的に `prefix + local_path` を同じ規則で裁定します（#217）。戻り値の添字は連結後の位置です。
 - 裁定の中身は `adjudicate_repetition` と共通の処理（テンプレートの `adjudicate_latest`）にまとめました。履歴の表し方（単一の span か、prefix と local path の二つの span か）だけが違います。
 - 各 AI は独自の千日手判定を作りません。裁定の正本は Core です。
-- 探索の中で千日手を扱う時の好み（引き分けを避けるか等）は、各 AI の探索の設計で定めます。裁定そのものは変えません。
+- 探索の中で千日手を扱う時の好み（引き分けを避けるか等）は、各 AI の探索の設計で定めます。裁定そのものは変えません。αβ探索 v1 は 0 点とします。
 
 ## 探索木内の扱い（方針）
 
@@ -90,7 +90,7 @@ class Engine {
 
 - Runtime は、対局の進行に合わせて accepted legal move 後の局面列を保持し、探索要求ごとに `SearchHistoryView` を作って渡します。
 - USI の `position ... moves ...` は履歴を復元できます。USI の adapter は、現在局面だけに潰さず、canonical history を構築して `SearchRequest` へ渡します。
-- 供給の経路（Runtime の型名と配置）は、後続の段階で確定します。本文書では契約だけを定めます。
+- 対局では `run_headless_match` が局面列を保持し、`run_engine_turn(engine, request)` で渡します。
 
 ## API の利用例
 
@@ -105,13 +105,13 @@ SearchResult result = engine.search(request);
 
 ## 段階
 
-| 段階  | 内容                                                                      | 状態                                                                |
-| --- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)） |
+| 段階  | 内容                                                                      | 状態                                                                                                     |
+| --- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)）                                      |
 | 2   | Runtime から Engine への canonical history の受け渡し                            | 実装済み（`AIBackend::decide(request)`、`run_ai_turn`・`run_engine_turn` の履歴つき経路、`run_headless_match` が履歴を渡す） |
-| 3   | USI の moves 列から履歴を構築する adapter                                          | 履歴の構築 `replay_usi_history` は実装済み。`tools/usi_engine` の探索への接続は未実装（下の「仕様不足（#217）」） |
-| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 千日手の純粋関数 `adjudicate_repetition_prefix_path` は実装済み（#217）。探索への組み込みは未実装（依存先: #16 AlphaBeta v2、#205 StrategyEngine） |
-| 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                         |
+| 3   | USI の moves 列から履歴を構築する adapter                                          | 実装済み（`tools/usi_engine` が `replay_usi_history` の履歴を αβ探索へ渡す）                                           |
+| 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | αβ探索 v1（`SearchOptions::history`）に実装済み。#16 の AlphaBeta v2 への接続は未実装（依存先: #16）                           |
+| 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                                                              |
 
 ## 検証（第1段階）
 
@@ -138,17 +138,12 @@ SearchResult result = engine.search(request);
 - 採った案: prefix と local path を span の組として受け取り、添字の対応で読みます。ノードごとに履歴を複製しないため、探索木の各ノードでの計算量の増加は、比較の回数だけです。
 - 退けた案1: 毎回 `prefix + local_path` を `std::vector` にコピーしてから裁定する案。ノードごとに履歴全体をコピーするため、非目標に反します。
 - 退けた案2: 探索の中で千日手の結果を TT に盤面だけで保存する案。履歴に依存する結果を盤面だけで正本化するため、契約に反します。
-- 仮の値（#217）: 能力のメタデータ名 `history_aware_search` と、prefix と local path の参照実装の型（stack と cache の形）は、#217 の後続段階で確定します。
+- 仮の値（#217）: 能力のメタデータ名 `history_aware_search` は、#217 の後続段階で確定します。
 
-## 残りの検証（後続段階）
+## 検証（第3段階の接続と第4段階）
 
-- 4回目の同一局面を探索内で千日手として認識すること（依存先: #16、#205）。
-- 連続王手の反復で既存の Core 裁定と同じ敗者になること（探索内での統合。依存先: #16、#205）。
-- prefix と探索 path を合わせて初めて4回目になるケースの探索結果（裁定関数の検証は済み。探索への組み込みは未実装）。
-- 履歴の末尾と current position の不一致を、探索の入口で拒否すること（第1段階で対応済み）。
-- 履歴の有無で結果が変わる固定局面（fixture）。
-
-これらは #217 の後続段階で扱います。
+- αβ探索は `tests/alpha_beta_search_test.cpp`（CTest 名 `kadoka_alpha_beta_search_test`）で確かめます。4回目の同一局面が 0 点になること、履歴の有無で最善手が変わること、連続王手の反則側が負けること、履歴と探索 path を合わせて初めて4回目になること、末尾の不一致の拒否です。
+- USI は `tests/usi_engine_protocol_test.py` で、`moves` の履歴により千日手の手が選ばれることを確かめます。
 
 ## 非目標
 
@@ -159,13 +154,17 @@ SearchResult result = engine.search(request);
 
 ## 仕様不足（#217）
 
-- 第4段階（探索への千日手統合）: 依存先の #16（AlphaBeta v2）と #205（StrategyEngine）の探索器に、履歴を受け取る口と探索の path（stack）の仕様がありません。必要な仕様は、探索器が `SearchHistoryView` の prefix と探索中の子局面の path を持ち、各ノードで `adjudicate_repetition_prefix_path` を呼べる形です。これが決まるまで、探索内の千日手の認識は未実装です。
-- 第3段階（USI の探索への接続）: `tools/usi_engine` の探索（`AlphaBetaSearch::search(position, options)`）は履歴を受け取りません。`replay_usi_history` で作った履歴を渡すには、探索器の入口に履歴を通す仕様（#16 の探索 I/F）が必要です。
-- 第5段階（TT）: 履歴つき結果の TT 格納規則（履歴に依存する終局値を盤面だけの key で保存しない方法）の仕様が無いため、未実装です。
-- 能力のメタデータ名（`history_aware_search`）と Runtime の履歴の保持型（`std::vector<Position>` を `Runtime` のどの層が持つか）は、未決事項のとおり確定していません。
+実装した範囲は、I/F と互換アダプタ、Runtime の対局から Engine への受け渡し、USI の `moves` からの履歴、prefix と path の裁定、αβ探索 v1 の千日手です。αβ探索 v1 は千日手を 0 点とします。path はノードの局面を積んで戻す一つのスタックで、履歴全体はコピーしません。
+
+残りは次のとおりです。
+
+- #16（AlphaBeta v2）: v2 の探索器が本契約の `SearchHistoryView` を使う接続は、#16 の範囲です。
+- StrategyEngine（#205）: 履歴を探索へ渡す口の仕様が無いため、未接続です（#217）。
+- 外部プロセスの AI: `PersistentProcessAIBackend` の通信仕様は履歴を運びません。既定の `decide(request)` が履歴を捨てます。通信仕様への追加は未実装です（#217）。
+- 第5段階（TT）: αβ探索 v1 は TT を持ちません。TT を足す時は、本書の「置換表（TT）との関係」に従います（#217）。
+- 能力のメタデータ名（`history_aware_search`）は未確定です（#217）。
 
 ## 未決事項
 
 - メタデータの名前（`history_aware_search` 等）: 仮の名前です（#217）。
-- Runtime の型名と配置: 未確定です（#217）。対局の進行を持つ層の確定が前提のため、未実装です（#217）。
-- prefix と local path の参照実装の型（stack と cache の形）: 未確定です（#217）。
+- incremental な反復キー・件数キャッシュへの置き換え: 計測の後に決めます（#217）。参照実装の型は、根から現在のノードまでの局面のスタック（`std::vector<Position>`）です。
