@@ -62,7 +62,7 @@
 
 ## テスト
 
-`tests/policy_distill/policy_distill_test.py`（`python3 -m unittest tests/policy_distill/policy_distill_test.py`）は次を検査します。
+`tests/policy_distill/policy_distill_test.py`（`python3 tests/policy_distill/policy_distill_test.py`）は次を検査します。
 
 - 重みが強さ×確信度の比になり、合計 0 のときは失敗する。
 - 意見が割れた教師の混合が one-hot にならず、重みの加重平均になる。
