@@ -2,7 +2,7 @@
 
 - 目的: Kadoka で扱う一般的な AI 手法の一覧を、Preset の登録状態と未実装の依存先つきで示します。
 - 状態: 一部実装済み（Issue #302）。登録済みは 2 件（alpha-beta、mcts-puct）、未実装は 8 件です。
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: [Preset と公式 AI の契約](PRESET_CONTRACT_V1.md)、機械可読な一覧 [preset_technique_catalog_v1.json](preset_technique_catalog_v1.json)
 
 > 要約: 一般的な手法（Technique）は、誰でも Preset として選び、組み合わせ、学習し、保存できます。この文書は、手法ごとに Preset の登録状態を示します。登録済みの手法は CLI と GUI から使えます。未実装の手法は、依存先（Core、学習、対局評価）が揃った後に、手法ごとの Issue で登録します。名前付きの公式 AI は、この一覧には含めません。

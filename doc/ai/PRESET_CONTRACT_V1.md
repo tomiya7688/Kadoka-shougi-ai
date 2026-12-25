@@ -2,7 +2,7 @@
 
 - 目的: 一般的な AI 手法を Preset として誰でも選び、組み合わせ、学習し、保存できる契約を定めます。
 - 状態: 一部実装済み（Issue #302）。manifest、checkpoint、Preset カタログ、公式 AI の分離、参考 Preset、custom AI の AI Pool 登録、CLI、config ファイル読込、GUI の Preset 選択画面、GUI の選択結果から custom AI を作る処理、Preset から学習テンプレートを Trainer v1 の入口で実行する経路（CLI の train）を実装済みです。全手法の Preset 登録は未達です（手法ごとの Issue で追加します）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 
 > 要約: AI 手法は、特定の名前付き公式 AI に閉じ込めず、Technique（一般的な手法）と Preset（設定を含む名前付きの部品）として提供します。名前付きの公式 AI（賢者メリースライム、願いの大樹など）は、Preset を組み合わせた個体として扱い、Preset の実装には依存させません。学習が必要な Preset は未学習の状態から学習でき、checkpoint の保存、読み込み、リセットができます。
 
@@ -127,7 +127,7 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 
 ## 未実装（#302）
 
-- 学習テンプレートの登録（training_template_registry）は未実装です（#66）。現状は Preset から Trainer v1 を直接呼びます。
+- 学習テンプレートの登録器（training_template_registry）は main の `tools/training_recipe` にありますが、#66 は open のままで、Preset からの接続はありません（2026-12-25 確認）。現状は Preset から Trainer v1 を直接呼びます。
 - 手法固有の学習器との接続は未実装です。`mcts-puct` を `train` で実行しても、保存されるのは Trainer v1 の統計であり、MCTS の学習ではありません（#210）。
 - 手法ごとの Preset 登録は、内蔵カタログに alpha-beta と mcts-puct の 2 件だけです。次の手法は、対応する Issue で追加します（#302）。
   - MuZero / World Model: #221
@@ -141,8 +141,11 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 
 ## 仕様不足（#302）
 
-- 全手法の Preset 登録の完了条件が未定です。Issue 本文は「全手法を選べる」としますが、未実装 8 手法（muzero-world-model、cfr-deep-cfr、td-policy-value、nnue、transformer、distillation、quality-diversity、confidence-routing）の登録は、それぞれの依存 Issue（#221、#229、#230、#241、#244、#245、#211 など）の完了が前提です。依存先の設計が決まるまで、仮の登録は作りません（手抜き禁止の規則に従う）。
-- 学習テンプレートの登録（training_template_registry）の設計は #66 で決まっていません。Preset から学習を回す経路の最終形は未決です。
+- 全手法の Preset 登録の完了条件が未定です。Issue 本文は「全手法を選べる」としますが、未実装 8 手法（muzero-world-model、cfr-deep-cfr、td-policy-value、nnue、transformer、distillation、quality-diversity、confidence-routing）の登録は、依存 Issue の完了が前提です（2026-12-25 確認）。
+  - 依存 Issue の状態: #221、#229、#230、#241、#244、#245、#211、#66 は、いずれも open です。main に手法固有の実装は見当たりません。
+  - quality-diversity と confidence-routing が依存する「対局評価」には、対応する Issue 番号がまだ記入されていません。
+  - 依存先の設計が決まり main に実装が入るまで、仮の登録は作りません（手抜き禁止の規則に従う）。
+- 学習テンプレートの登録（training_template_registry）の Preset への接続は、#66 で決まっていません。Preset から学習を回す経路の最終形は未決です。
 - 文書と CMake の統合に伴い、枝の Preset 実装（preset_cli の select、GUI の選択画面）は main 側の版を採用しました。枝の版との差分の理由は、main 側の方が heavy_config の空白処理と学習テンプレートの経路を含むためです。
 
 ## 公式 AI との関係
