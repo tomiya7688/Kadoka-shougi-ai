@@ -529,7 +529,7 @@ target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kado
 
 # { 責務: [kadoka_shogi_obake_maru: おばけ まる（#203）の不完全な局所推論エンジンを提供する。自前の移動知識で候補を作り、局所採点と有限予算の果物の思考を行う], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_obake_maru engines/obake_maru/src/obake_maru.cpp engines/obake_maru/src/maru_record.cpp
-                                   engines/obake_maru/src/maru_tuning.cpp)
+                                    engines/obake_maru/src/maru_tuning.cpp)
 
 target_include_directories(kadoka_shogi_obake_maru PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engines/obake_maru/include)
 
