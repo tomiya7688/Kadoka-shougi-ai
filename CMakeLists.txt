@@ -837,11 +837,13 @@ if(BUILD_TESTING)
   add_test(NAME champion_gate_test COMMAND champion_gate_test)
 endif()
 
-# { 責務: [kadoka_shogi_official_runner: 公式モデル1世代のRunnerと、trainer_v1を使う学習フック（Issue #69）を提供する], 依存: [kadoka_shogi_champion_gate] [kadoka_shogi_json] [kadoka_shogi_trainer_v1] }
+# { 責務: [kadoka_shogi_official_runner: 公式モデル1世代のRunnerと、trainer_v1を使う学習フック・対局記録からのsample作成（Issue #69）を提供する], 依存: [kadoka_shogi_champion_gate] [kadoka_shogi_json] [kadoka_shogi_trainer_v1] [kadoka_shogi_training_sample] [kadoka_shogi_core] [kadoka_shogi_runtime] }
 add_library(kadoka_shogi_official_runner STATIC tools/official_runner/src/generation_runner.cpp
-                                                tools/official_runner/src/hooks.cpp)
+                                                tools/official_runner/src/hooks.cpp
+                                                tools/official_runner/src/selfplay_records.cpp)
 target_link_libraries(kadoka_shogi_official_runner PUBLIC kadoka_shogi_champion_gate kadoka_shogi_json
-                                                          kadoka_shogi_trainer_v1)
+                                                          kadoka_shogi_trainer_v1 kadoka_shogi_training_sample
+                                                          kadoka_shogi_core kadoka_shogi_runtime)
 target_include_directories(kadoka_shogi_official_runner
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/official_runner/include)
 
@@ -858,6 +860,16 @@ if(BUILD_TESTING)
   add_executable(official_hooks_test tests/official_hooks_test.cpp)
   target_link_libraries(official_hooks_test PRIVATE kadoka_shogi_official_runner)
   add_test(NAME official_hooks_test COMMAND official_hooks_test)
+
+  # { 責務: [official_generation_integration_test: selfplay の代替から promote までを実 trainer_v1 の学習フックで通し、失敗後の再開を検証する（Issue #69）], 依存: [kadoka_shogi_official_runner] }
+  add_executable(official_generation_integration_test tests/official_generation_integration_test.cpp)
+  target_link_libraries(official_generation_integration_test PRIVATE kadoka_shogi_official_runner)
+  add_test(NAME official_generation_integration_test COMMAND official_generation_integration_test)
+
+  # { 責務: [official_selfplay_records_test: 探索の記録つきEngineと、対局記録から1手1 sample を作る処理をCTestで検証する（Issue #69）], 依存: [kadoka_shogi_official_runner] }
+  add_executable(official_selfplay_records_test tests/official_selfplay_records_test.cpp)
+  target_link_libraries(official_selfplay_records_test PRIVATE kadoka_shogi_official_runner)
+  add_test(NAME official_selfplay_records_test COMMAND official_selfplay_records_test)
 endif()
 
 add_library(kadoka_shogi_dataset_recipe_resolver STATIC tools/dataset_registry/src/dataset_recipe_resolver.cpp)

@@ -4,7 +4,7 @@
 
 - 目的: selfplay → train → candidate → evaluate → gate → promote の順に公式モデル1世代分の自動更新を実行し、途中で失敗しても失敗した段階から再開できるようにします。
 - 状態: 実装済み。学習（train）は既存の trainer_v1 に接続し、CLI `kadoka_official_generation` で1世代を実行できます。実対局の selfplay と evaluate は未接続です（Issue #69）。[未完了](#%E6%9C%AA%E5%AE%8C%E4%BA%86)を参照
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 - 親ページ: [設計書の目次](../README.md)
 - 関連: Issue #69（本件）、[公式モデル昇格ゲート](CHAMPION_GATE.md)（Issue #50）、[Training Recipe](../training/TRAINING_RECIPE_V1.md)（Issue #14）
 
@@ -40,7 +40,7 @@
 
 - ヘッダー: `tools/official_runner/include/kadoka/official/generation_runner.hpp`、`tools/official_runner/include/kadoka/official/hooks.hpp`
 - 実装: `tools/official_runner/src/generation_runner.cpp`、`tools/official_runner/src/hooks.cpp`、CLI は `tools/official_runner/main.cpp`
-- テスト: `tests/official_generation_runner_test.cpp`（CTest 名 `official_generation_runner_test`）、`tests/official_hooks_test.cpp`（CTest 名 `official_hooks_test`）
+- テスト: `tests/official_generation_runner_test.cpp`（CTest 名 `official_generation_runner_test`）、`tests/official_hooks_test.cpp`（CTest 名 `official_hooks_test`）、`tests/official_generation_integration_test.cpp`（CTest 名 `official_generation_integration_test`）
 
 ### 段階
 
@@ -91,9 +91,9 @@ kadoka_official_generation --state PATH --decision PATH --checkpoint-dir DIR \
 
 ### 状態と保存
 
-状態は `kadoka.official_generation_state` の version 1 の JSON です。
+状態は `kadoka.official_generation_state` の version 2 の JSON（版 2 で `previous_champion` を追加した） です。
 
-- 主な項目: `generation`・`status`（`running`・`failed`・`completed`）・`next_stage`・`outcome`・`champion`・各段階の出力・`failure_count`・`error_stage`・`error_message`。
+- 主な項目: `generation`・`status`（`running`・`failed`・`completed`）・`next_stage`・`outcome`・`champion`・`previous_champion`・各段階の出力・`failure_count`・`error_stage`・`error_message`。
 - 保存のたびに、一時ファイル（`<state_path>.tmp`）へ書いてから置き換えます。途中で止まっても、読めない文書は残りません。
 - 決定の文書は `decision_path` に保存します。形式は [公式モデル昇格ゲート](CHAMPION_GATE.md) の決定文書そのままです。
 
@@ -128,7 +128,7 @@ flowchart TD
 - 呼び出し先: `best::evaluate_champion_gate`、`best::serialize_champion_gate_decision`。
 - 注入: `RunnerHooks` の3つの関数。例外を送出すると、その段階の失敗になります。
 - 永続化: `state_path`（状態）と `decision_path`（決定）。保存先は呼び出し側が決めます。
-- 互換性: 状態の版は1です。項目を変える時は版を上げ、未知の版は読み込みません。
+- 互換性: 状態の版は2です。項目を変える時は版を上げ、未知の版は読み込みません。
 - 例外: `OneGenerationRunner` の生成時に `state_path`・`decision_path` が空、世代が0、フックが未設定なら `std::invalid_argument` です。
 
 ## 失敗時・運用
@@ -148,7 +148,39 @@ flowchart TD
 - 設定と状態の不備: 空の保存先、フック未設定、壊れた状態ファイル、別の世代の状態を拒否すること。
 - train フック: 正常系（checkpoint を保存し、復元して件数を確かめる）、空の参照・0件・不正行の拒否。
 - 未接続フック: selfplay・evaluate は呼ばれると例外になること、Runner が selfplay 段階で failed を記録し train を呼ばないこと。
+- 統合: `tests/official_generation_integration_test.cpp`。selfplay の代替（検査を通る JSON Lines を書く）と、実 trainer_v1 の train フック、既存のゲートを接続し、1世代を promote まで通す。完了後の再実行でフックが呼ばれないこと、0件データの train 失敗後に selfplay を再実行せず train から再開できることを確かめる。実対局は使わない。
 - テスト: `ctest -R "official"`。
+
+## 既定値と退けた案
+
+- 既定値: 再開は保存済みの段階（`next_stage`）から行い、完了済みの段階の出力（`dataset_ref` など）は再利用する。評価をやり直す時だけ状態ファイルを削除する。
+- 退けた案: 失敗のたびに最初からやり直す案は、selfplay の対局を無駄に繰り返すため退けた。状態ファイルが壊れた時に黙って作り直す案は、前の結果が消えるため退けた。
+- 既定値: 統合検査の selfplay は、実対局の代わりに検査を通る sample を書く代替とする（実対局の接続は未完了のため）。
+
+## 接続の決定（Issue #69）
+
+- 決定 1（sample）: 対局記録から `kadoka.training_sample`（format_id `kadoka.path_history.full`）の sample を作る。1手に1 sample。`candidates`（候補手と評価値）は探索の根の候補一覧を使う（上位 `kDefaultRootCandidateCount` = 8 件。出力の上限を残すため）。実装: `build_game_samples`（`selfplay_records.hpp`）。
+- 決定 2（Engine 解決）: `ArtifactReference`（id・version）から対局用 Engine を解決する口を1つ作る。CLI 引数は追加しない。既存の `tools/user_model_e2e` の `load_registered_engine` を一般化して使う（trainer_v1 の統計から指し手を選ぶアダプタを1つ作る。公式候補はモデルレジストリに `kind=official_candidate` で登録する）。
+- 決定 3（selfplay の相手）: 現在の champion と直前の champion（状態の `previous_champion`）。先後を入れ替えて対局し、データは job の出力ディレクトリに書く。
+- 決定 4（既定値）: `max_plies = 512`（既存の上限、`MatchLimits` の既定値。Issue #69）。対局数 `100`（Issue #69 の暫定値。先後を交互にする）。
+
+### 実装済み（Issue #69 の決定に基づく）
+
+- 根の候補一覧（決定 1）: `Engine::search_root_candidates` を追加し、`RootSearchResult`（従来の `SearchResult` と候補一覧）を返す。既定は最善手1件のみ（既存エンジンは変えずに動く）。`LinearModelEngine` は採点順の上位 N 件を返す。`search` の結果は変えない。
+- 記録つき Engine: `RecordingEngine` が包んだ Engine の探索を1回だけ呼び、候補と最善手を記録する。対局後に `build_game_samples` が手順ごとに sample を作る。
+- 直前の champion（決定 3の一部）: 状態に `previous_champion` を保存し、昇格のたびに champion から移す。状態の版は 2 に上げた（項目を変えたため。版 1 の状態は読み込まない）。
+
+### 未解決（実装の前に決定が必要）
+
+以下は決定 2・3 の前提が現在のコードに無いため、推測で実装していない。
+
+- 指し手の履歴（決定 2）: 公式の学習（trainer_v1）の統計の key は `history_aware`（初期局面からの着手列を使う）。しかし実対局の runtime は `Engine::search(position, limits)` を呼ぶだけで、着手列を渡さない（`NativeEngineBackend::decide`）。そのため統計から指し手を選ぶアダプタは、履歴を得る方法を決めるまで作れない。候補は (a) runtime の対局で履歴を渡す口を足す、(b) 統計の key を局面だけにする（学習の定義を変える）のどちらかを決める必要がある。
+- 候補の登録（決定 2）: 公式候補の版（`checkpoint_id`）はファイルパスで、モデルレジストリの版の検査（英数字と `._-` のみ、128字以内）に合わない。版を内容の SHA-256 にする案を検討中だが、`checkpoint_id` の意味が変わるため決定が必要。
+- 直前の champion が無い時（初回の世代）の selfplay の相手: 未決。champion 同士の対局にする案があるが決定が必要。
+
+### 残り（未実装）
+
+- trainer_v1 統計からの Engine、evaluate の対局接続、selfplay の対局データ書き出し（job の出力先の決定を含む）、CLI の接続。
 
 ## 未完了
 
