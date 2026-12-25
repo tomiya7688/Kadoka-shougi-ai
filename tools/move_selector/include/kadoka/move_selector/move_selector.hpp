@@ -149,31 +149,53 @@ class FallbackSelector final : public MoveSelector {
 };
 
 // {
+//   責務: [NearBestWeighting: 近似候補を散らすときの選び方（重み）を表す],
+//   処理: [uniform: 近似候補から一様に選ぶ] [linear_gap: 最高点との差が小さい候補ほど重くする（閾値0のときは一様）]
+// }
+enum class NearBestWeighting {
+    uniform,
+    linear_gap,
+};
+
+// {
+//   責務: [kNearBestDefaultThreshold: 近似候補とみなす既定の差。仮の値（#55）で、閾値は実測後に定義する],
+//   補足: [スコアと同じ単位。実測前の値]
+// }
+inline constexpr double kNearBestDefaultThreshold = 0.05; // 仮の値 #55
+
+// {
+//   責務: [kNearBestDefaultRate: 散らす既定の確率。0は zero mode（常に最高点）で、既定では散らさない],
+//   補足: [確率は0以上1以下]
+// }
+inline constexpr double kNearBestDefaultRate = 0.0;
+
+// {
 //   責務: [NearBestRandomizer: 最高点に近い候補（閾値内）の中だけで、確率的に手を散らす],
 //   処理: [1: 最高点から閾値内の候補を近似候補とする] [2: 近似候補が1手だけなら最高点を返す（明確差では不発）]
-//         [3: 乱数で確率 rate を判定し、外れたら最高点を返す（rate=0は常に最高点）] [4: 近似候補から一様に1手選ぶ],
-//   フィールド: [threshold_: 近似とみなす最高点からの差（0以上の有限値）] [rate_: 散らす確率（0以上1以下）] [rng_: seedで初期化した乱数源]
+//         [3: 乱数で確率 rate を判定し、外れたら最高点を返す（rate=0は常に最高点）] [4: 重み（uniform または linear_gap）に従って近似候補から1手選ぶ],
+//   フィールド: [threshold_: 近似とみなす最高点からの差（0以上の有限値）] [rate_: 散らす確率（0以上1以下）] [weighting_: 散らすときの重み] [rng_: seedで初期化した乱数源]
 // }
 class NearBestRandomizer final : public MoveSelector {
   public:
     // {
-    //   責務: [NearBestRandomizer: 閾値・確率・seedを指定して作る],
-    //   処理: [1: 閾値と確率を検証する] [2: seedで乱数源を初期化する],
-    //   引数: [threshold: 近似とみなす差（0以上の有限値）] [rate: 散らす確率（0以上1以下の有限値。0は常に最高点）] [seed: 乱数のseed],
+    //   責務: [NearBestRandomizer: 閾値・確率・seed・重みを指定して作る],
+    //   処理: [1: 閾値と確率を検証する] [2: seedで乱数源を初期化する] [3: 重みの方式を記録する],
+    //   引数: [threshold: 近似とみなす差（0以上の有限値）] [rate: 散らす確率（0以上1以下の有限値。0は常に最高点）] [seed: 乱数のseed] [weighting: 散らすときの重み（既定はuniform）],
     //   戻り値: [randomizer: 作った選択器],
     //   エラー: [閾値・確率が範囲外または非有限ならinvalid_argument]
     // }
-    NearBestRandomizer(double threshold, double rate, std::uint64_t seed);
+    NearBestRandomizer(double threshold, double rate, std::uint64_t seed,
+                       NearBestWeighting weighting = NearBestWeighting::uniform);
 
     // {
     //   責務: [name: 方式の表示名を返す],
-    //   戻り値: [name: "near_best_randomizer"]
+    //   戻り値: [name: uniform のとき "near_best_randomizer"、linear_gap のとき "near_best_randomizer_linear_gap"]
     // }
     [[nodiscard]] std::string name() const override;
 
     // {
     //   責務: [select: 近似候補の中で確率的に1手を選ぶ],
-    //   処理: [1: 有限のスコアの最高点を求める] [2: 閾値内の候補を元の順に集める] [3: 近似候補が1手なら返す] [4: 確率で最高点か散らすかを決め、散らすなら一様に選ぶ],
+    //   処理: [1: 有限のスコアの最高点を求める] [2: 閾値内の候補を元の順に集める] [3: 近似候補が1手なら返す] [4: 確率で最高点か散らすかを決め、散らすなら重みに従って選ぶ],
     //   引数: [candidates: スコア付きの候補手],
     //   戻り値: [move: 選んだ手。有効な候補が無ければ nullopt],
     //   副作用: [乱数源の状態が進む]
@@ -183,6 +205,7 @@ class NearBestRandomizer final : public MoveSelector {
   private:
     double threshold_;
     double rate_;
+    NearBestWeighting weighting_;
     std::mt19937_64 rng_;
 };
 
