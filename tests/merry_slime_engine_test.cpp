@@ -2,9 +2,11 @@
 #include "kadoka/movegen.hpp"
 #include "kadoka/repetition.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -628,6 +630,195 @@ void test_all_failed_info() {
     require(engine.telemetry().stop_reason == "complete", "provider failures must not stop the search");
 }
 
+// {
+//   責務: [swap_letter_case: 英字の大文字と小文字を入れ替える（英字以外は変えない）],
+//   引数: [c: 対象の文字],
+//   戻り値: [swapped: 入れ替え後の文字]
+// }
+char swap_letter_case(char c) {
+    if (c >= 'a' && c <= 'z')
+        return static_cast<char>(c - 'a' + 'A');
+    if (c >= 'A' && c <= 'Z')
+        return static_cast<char>(c - 'A' + 'a');
+    return c;
+}
+
+// {
+//   責務: [color_flip_sfen: SFENの局面を先後反転（盤を180度回転し駒の色・持駒の色・手番を入れ替える）したSFENを返す],
+//   引数: [sfen: 反転前のSFEN（盤・手番・持駒・手数の4項目）],
+//   戻り値: [flipped: 反転後のSFEN。二度適用すると元に戻る],
+//   エラー: [項目が4つ未満、盤が9段でない、手番がb/wでない場合はinvalid_argument]
+// }
+std::string color_flip_sfen(const std::string& sfen) {
+    std::vector<std::string> fields;
+    std::string field;
+    for (const char c : sfen + " ") {
+        if (c == ' ') {
+            if (!field.empty())
+                fields.push_back(field);
+            field.clear();
+        } else {
+            field += c;
+        }
+    }
+    if (fields.size() < 4)
+        throw std::invalid_argument("SFEN must have four fields");
+
+    std::vector<std::string> rows;
+    std::string row;
+    for (const char c : fields[0] + "/") {
+        if (c == '/') {
+            rows.push_back(row);
+            row.clear();
+        } else {
+            row += c;
+        }
+    }
+    if (rows.size() != 9)
+        throw std::invalid_argument("SFEN board must have nine ranks");
+
+    // 盤: 段の順を逆にし、各段の駒の並びも逆にして色を入れ替える（+ は駒の直前に付く）。
+    std::string board;
+    for (std::size_t k = 0; k < 9; ++k) {
+        if (k > 0)
+            board += '/';
+        const std::string& source = rows[8 - k];
+        std::vector<std::string> tokens;
+        for (std::size_t i = 0; i < source.size(); ++i) {
+            std::string token(1, source[i]);
+            if (source[i] == '+' && i + 1 < source.size())
+                token += source[++i];
+            tokens.push_back(token);
+        }
+        for (auto it = tokens.rbegin(); it != tokens.rend(); ++it)
+            for (char& c : *it)
+                c = swap_letter_case(c);
+        for (const auto& token : tokens)
+            board += token;
+    }
+
+    std::string side;
+    if (fields[1] == "b")
+        side = "w";
+    else if (fields[1] == "w")
+        side = "b";
+    else
+        throw std::invalid_argument("SFEN side must be b or w");
+
+    // 持駒: 駒の英字だけを入れ替える（枚数の数字と "-" は変えない）。
+    std::string hands = fields[2];
+    for (char& c : hands)
+        c = swap_letter_case(c);
+
+    return board + " " + side + " " + hands + " " + fields[3];
+}
+
+// {
+//   責務: [rotate_square: マスを盤の中心に対して180度回転させる],
+//   引数: [square: 対象のマス],
+//   戻り値: [rotated: 回転後のマス（筋は10-f、段は10-r）]
+// }
+shogi::Square rotate_square(shogi::Square square) {
+    return shogi::Square{static_cast<std::uint8_t>(10 - square.file), static_cast<std::uint8_t>(10 - square.rank)};
+}
+
+// {
+//   責務: [rotate_move: 指し手の始点と終点を180度回転させ、先後反転した局面での同じ手を作る],
+//   引数: [move: 対象の指し手],
+//   戻り値: [rotated: 回転後の指し手（駒種・成りは保つ）]
+// }
+shogi::Move rotate_move(const shogi::Move& move) {
+    shogi::Move rotated = move;
+    if (move.from)
+        rotated.from = rotate_square(*move.from);
+    rotated.to = rotate_square(move.to);
+    return rotated;
+}
+
+// {
+//   責務: [relative_square: 手番側から見たマスを返す（先手は同じマス、後手は180度回転したマス）],
+//   引数: [position: 手番を持つ局面] [square: 盤上のマス],
+//   戻り値: [relative: 手番側視点のマス]
+// }
+shogi::Square relative_square(const shogi::Position& position, shogi::Square square) {
+    return position.side_to_move() == shogi::Color::Black ? square : rotate_square(square);
+}
+
+// {
+//   責務: [RelativeTargetScorer: 手番側視点の目標マスへ向かう手に1、それ以外に0を与える部品。先後反転の対称性試験に使う],
+//   フィールド: [target_: 手番側視点の目標マス]
+// }
+class RelativeTargetScorer final : public merry_slime::RootScorer {
+  public:
+    // {
+    //   責務: [RelativeTargetScorer: 目標マスを受けて作る],
+    //   引数: [target: 手番側視点の目標マス]
+    // }
+    explicit RelativeTargetScorer(shogi::Square target) : target_(target) {}
+
+    // {
+    //   責務: [name: 部品名を返す],
+    //   戻り値: [name: 部品名]
+    // }
+    [[nodiscard]] std::string name() const override {
+        return "relative_target";
+    }
+
+    // {
+    //   責務: [score: 候補手の終点が手番側視点の目標マスなら1、それ以外は0の入力を作る],
+    //   引数: [position: 根の局面] [move: 候補手] [depth: 未使用] [node_limit: 未使用],
+    //   戻り値: [input: scale=1・weight=1の入力]
+    // }
+    [[nodiscard]] score_fusion::FusionInput score(const shogi::Position& position, const shogi::Move& move, int,
+                                                  std::int64_t) const override {
+        score_fusion::FusionInput input;
+        input.value = relative_square(position, move.to) == target_ ? 1.0 : 0.0;
+        return input;
+    }
+
+  private:
+    shogi::Square target_;
+};
+
+// {
+//   責務: [test_color_flip_symmetry: 先後反転した局面で、手番側視点で同じ評価を受ける手を選ぶと、回転した手が選ばれることを確かめる],
+//   処理: [1: SFENの反転を二度適用すると元に戻ることを確かめる] [2: 局面の一意な目標マスを決める] [3: 元の局面で選んだ手を回転した手が反転局面で選ばれることを確かめる]
+// }
+void test_color_flip_symmetry() {
+    const std::vector<std::string> sfens{"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+                                         "4k4/9/9/9/9/9/9/9/4K4 b 2P 1"};
+    for (const auto& sfen : sfens) {
+        require(color_flip_sfen(color_flip_sfen(sfen)) == sfen, "flipping twice must restore the SFEN");
+        const auto black_pos = shogi::Position::from_sfen(sfen);
+        const auto white_pos = shogi::Position::from_sfen(color_flip_sfen(sfen));
+        const auto moves = shogi::generate_legal_moves(black_pos);
+        require(moves.size() == shogi::generate_legal_moves(white_pos).size(),
+                "the flipped position must have the same number of legal moves");
+
+        // 目標マスは、先手の合法手のうち終点が1手だけに定まるものを選ぶ（同点で選び方が変わらないため）。
+        std::optional<shogi::Move> chosen;
+        for (const auto& move : moves) {
+            const auto same_to = std::count_if(moves.begin(), moves.end(),
+                                               [&](const shogi::Move& other) { return other.to == move.to; });
+            if (same_to == 1) {
+                chosen = move;
+                break;
+            }
+        }
+        require(chosen.has_value(), "the test position must have a unique destination");
+        const auto target = chosen->to;
+
+        std::vector<std::shared_ptr<const merry_slime::RootScorer>> scorers{
+            std::make_shared<RelativeTargetScorer>(target)};
+        MerrySlimeEngine black_engine({}, scorers);
+        MerrySlimeEngine white_engine({}, scorers);
+        require(same_move(black_engine.search(black_pos, {}).best_move, *chosen),
+                "the black engine should pick the move to the target");
+        require(same_move(white_engine.search(white_pos, {}).best_move, rotate_move(*chosen)),
+                "the flipped engine should pick the rotated move to the same relative target");
+    }
+}
+
 } // namespace
 
 // {
@@ -653,6 +844,7 @@ int main() {
         test_terminal();
         test_tie_order();
         test_all_failed_info();
+        test_color_flip_symmetry();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

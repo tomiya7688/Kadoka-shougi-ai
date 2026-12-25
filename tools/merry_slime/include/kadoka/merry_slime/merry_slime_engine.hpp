@@ -35,9 +35,12 @@ enum class DeterminismLevel : std::uint8_t { Logical, Strict };
 //   [inference_limit: 候補の評価試行数の上限（1以上。無効はnullopt）] [confidence_stop: 確信度停止の設定（無効はnullopt）。確信度は既定scorerの版で計算し、設定hashに含める]
 // }
 struct MerrySlimeConfig {
+    // 未決（#16）: 仮の値。根拠と退けた案は doc/ai/tree/MERRY_SLIME_ENGINE_V1.md の「仕様不足（#16）」節。自動調整は後続段階
     int depth = 2;
+    // 未決（#16）: 仮の値。根拠と退けた案は設計書の「仕様不足（#16）」節
     std::int64_t node_limit_per_candidate = 20000;
     double randomizer = 0.0;
+    // 未決（#16）: 仮の値。統合スコア差の単位と同等判定の根拠は設計書の「仕様不足（#16）」節
     double near_best_threshold = 0.3;
     std::uint64_t seed = 1;
     DeterminismLevel determinism = DeterminismLevel::Logical;
