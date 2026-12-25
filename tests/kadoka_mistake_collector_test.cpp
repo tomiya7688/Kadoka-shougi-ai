@@ -167,6 +167,93 @@ void test_invalid_inputs_are_rejected() {
     expect_invalid([&] { collect_mistakes(duplicate, MistakeThresholds{}); }, "duplicate provenance");
 }
 
+// {
+//   責務: [test_threshold_boundaries: 両閾値のちょうどの値を境界として扱うことを検証する],
+//   処理: [1: min_confidenceとhigh_priority_confidenceのちょうどの値を置く] [2: 境界の直下のFNを通常優先度にする] [3: 収集件数と優先度を確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_threshold_boundaries() {
+    const std::vector<JudgementCase> cases{
+        make_case("fn-at-high", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.9),
+        make_case("fn-below-high", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.89),
+        make_case("fp-at-high", SafetyVerdict::unsafe, SafetyVerdict::safe, 0.9),
+    };
+    const auto result = collect_mistakes(cases, MistakeThresholds{0.6, 0.9});
+    require(result.mistakes.size() == 3, "confidence at or above min_confidence must be collected");
+    require(result.skipped_low_confidence == 0, "no sample is below min_confidence");
+    for (const auto& mistake : result.mistakes) {
+        const auto& id = mistake.provenance.sample_id;
+        if (id == "fn-at-high")
+            require(mistake.priority == MistakePriority::high,
+                    "false negative at high_priority_confidence must be high");
+        else
+            require(mistake.priority == MistakePriority::normal, id + " must be normal priority");
+    }
+}
+
+// {
+//   責務: [test_observed_confidence_range: 信頼度と閾値の範囲外・非有限値を拒否することを検証する],
+//   処理: [1: 信頼度が範囲外の値を拒否する] [2: 閾値が非有限・範囲外の値を拒否する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_observed_confidence_range() {
+    const auto inf = std::numeric_limits<double>::infinity();
+    for (const double value : {-0.1, 1.5, inf}) {
+        const std::vector<JudgementCase> cases{make_case("r", SafetyVerdict::safe, SafetyVerdict::unsafe, value)};
+        expect_invalid([&] { collect_mistakes(cases, MistakeThresholds{}); },
+                       "confidence outside [0, 1] must be rejected");
+    }
+
+    const std::vector<JudgementCase> cases{make_case("t", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.8)};
+    expect_invalid([&] { collect_mistakes(cases, MistakeThresholds{std::numeric_limits<double>::quiet_NaN(), 0.9}); },
+                   "NaN min_confidence must be rejected");
+    expect_invalid([&] { collect_mistakes(cases, MistakeThresholds{0.6, inf}); },
+                   "infinite high_priority_confidence must be rejected");
+    expect_invalid([&] { collect_mistakes(cases, MistakeThresholds{0.6, 1.1}); },
+                   "high_priority_confidence above 1 must be rejected");
+}
+
+// {
+//   責務: [test_provenance_fields_are_required: 出所の3つの識別子がどれも空では拒否されることを検証する],
+//   処理: [1: dataset_idを空にして拒否を確認する] [2: dataset_revisionを空にして拒否を確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_provenance_fields_are_required() {
+    auto empty_dataset = make_case("p", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.8);
+    empty_dataset.provenance.dataset_id = "";
+    const std::vector<JudgementCase> dataset_cases{empty_dataset};
+    expect_invalid([&] { collect_mistakes(dataset_cases, MistakeThresholds{}); }, "empty dataset_id must be rejected");
+
+    auto empty_revision = make_case("q", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.8);
+    empty_revision.provenance.dataset_revision = "";
+    const std::vector<JudgementCase> revision_cases{empty_revision};
+    expect_invalid([&] { collect_mistakes(revision_cases, MistakeThresholds{}); },
+                   "empty dataset_revision must be rejected");
+}
+
+// {
+//   責務: [test_same_sample_id_in_other_dataset_is_not_duplicate: 出所の組が異なれば同じsample_idでも重複にしないことを検証する],
+//   処理: [1: 同じsample_idで版とデータセットを変えた2件を置く] [2: 両方が収集され出所の順に並ぶことを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_same_sample_id_in_other_dataset_is_not_duplicate() {
+    auto other_revision = make_case("s", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.8);
+    other_revision.provenance.dataset_revision = "rev-2";
+    auto other_dataset = make_case("s", SafetyVerdict::unsafe, SafetyVerdict::safe, 0.8);
+    other_dataset.provenance.dataset_id = "dataset-0";
+    const std::vector<JudgementCase> cases{make_case("s", SafetyVerdict::safe, SafetyVerdict::unsafe, 0.8),
+                                           other_revision, other_dataset};
+    const auto result = collect_mistakes(cases, MistakeThresholds{});
+    require(result.mistakes.size() == 3, "samples with different provenance must all be collected");
+    require(result.mistakes[0].provenance.dataset_id == "dataset-0", "sort must start from dataset_id");
+    require(result.mistakes[1].provenance.dataset_revision == "rev-1", "sort must order by dataset_revision next");
+    require(result.mistakes[2].provenance.dataset_revision == "rev-2", "sort must order by dataset_revision last");
+}
+
 } // namespace
 
 int main() {
@@ -176,6 +263,10 @@ int main() {
         test_false_negative_priority();
         test_counts_and_order();
         test_invalid_inputs_are_rejected();
+        test_threshold_boundaries();
+        test_observed_confidence_range();
+        test_provenance_fields_are_required();
+        test_same_sample_id_in_other_dataset_is_not_duplicate();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_mistake_collector_test: " << error.what() << '\n';
         return 1;
