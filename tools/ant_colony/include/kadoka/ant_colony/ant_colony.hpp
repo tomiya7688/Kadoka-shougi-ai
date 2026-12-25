@@ -190,6 +190,56 @@ struct AntColonyOutcome {
 
 /*
 {
+  "責務": { "SeedRobustness": "同じ局面と設定を複数の seed で実行したときの選択の一致度と、勝ち餌の件数の散らばりを保持する" },
+  "フィールド": {
+    "seed_count": "実行した seed の数",
+    "majority_food_id": "最も多くの seed で選ばれた餌の番号。同数なら food_id が小さい方",
+    "majority_count": "majority_food_id を選んだ seed の数",
+    "agreement": "majority_count を seed_count で割った値 [0,1]",
+    "winning_count_mean": "各 seed で選ばれた餌のアリ数の平均",
+    "winning_count_variance": "各 seed で選ばれた餌のアリ数の母分散"
+  },
+  "補足": ["seed を変えたときに選択が偶然に揃っていないかを測る。閾値は未定（#324 の未解決事項）"]
+}
+*/
+struct SeedRobustness {
+    std::size_t seed_count{0};
+    std::size_t majority_food_id{0};
+    std::size_t majority_count{0};
+    double agreement{0.0};
+    double winning_count_mean{0.0};
+    double winning_count_variance{0.0};
+};
+
+/*
+{
+  "責務": { "measure_seed_robustness": "同じ局面と設定で seed だけを変えて探索し、選択の一致度と件数の散らばりを求める" },
+  "処理": [
+    "seeds の各 seed で config.seed を差し替えて run_ant_colony を 1 回ずつ実行する",
+    "各 seed の選択は select_food で決め、選ばれた餌のアリ数を記録する",
+    "最も多く選ばれた餌を majority_food_id とし、同数なら food_id の小さい方を採る",
+    "件数の平均と母分散を求める"
+  ],
+  "引数": {
+    "position": "探索対象の局面",
+    "limits": "探索の上限（run_ant_colony と同じ）",
+    "config": "予算・個体数・遺伝子の設定。config.seed は使わず seeds で置き換える",
+    "seeds": "実行する乱数の種の並び",
+    "cancel": "中断旗。立っている間の各実行は途中で止まる"
+  },
+  "戻り値": { "robustness": "一致度と件数の散らばり" },
+  "副作用": { "なし": "局面と config は変更しない" },
+  "エラー": { "std::invalid_argument": "seeds が空、または config の値が範囲外" },
+  "補足": ["合法手が 1 つ・終端などで餌の件数が無い場合は、選択の food_id は 0、件数は 0 として扱う"]
+}
+*/
+[[nodiscard]] SeedRobustness measure_seed_robustness(const Position& position, const SearchLimits& limits,
+                                                     const AntColonyConfig& config,
+                                                     const std::vector<std::uint64_t>& seeds,
+                                                     const std::atomic<bool>& cancel);
+
+/*
+{
   "責務": { "AntColonyEngine": "物理世界のアリの集団が餌に集まった数で合法手を選ぶ名前なしの Engine" },
   "処理": [
     "合法手は Core の列挙だけを使い、独自の合法手生成をしない",

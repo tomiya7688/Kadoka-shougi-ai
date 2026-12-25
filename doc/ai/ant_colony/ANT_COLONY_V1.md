@@ -2,7 +2,7 @@
 
 - 目的: 合法手を物理世界の餌へ写し、アリの集団が最も多く集まった餌の手を指す公式AI「アリの巣」の v1 仕様を定めます。
 - 状態: v1 実装仕様（Issue #324）
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -93,12 +93,21 @@ Issue #324 の意図は次のとおりです。
 | lineage provenance        | 一部（親の hash のみ）        | `ColonySnapshot::parent_hashes`       |
 | League fitness            | 未実装                   | 未解決事項                                 |
 | Hall of Fame              | 未実装                   | 未解決事項                                 |
-| seed robustness benchmark | 未実装                   | 未解決事項                                 |
+| seed robustness benchmark | 一部（測定関数。ベンチ・閾値は未定） | `measure_seed_robustness`             |
 | encoding permutation test | 未実装                   | 未解決事項                                 |
 | performance benchmark     | 未実装                   | 未解決事項                                 |
 | AI Pool registration      | 未実装                   | 未解決事項                                 |
 | #323 integration          | 未実装                   | 未解決事項                                 |
 | Pure/Reference variants   | 未実装                   | 未解決事項                                 |
+
+## 仕様不足（#324）
+
+- 依存: League fitness・Hall of Fame・AI Pool 登録・#323 接続は、対局ハーネスと Registry（#317、#323 の未実装部分）が無いと書けないため未着手です。
+- 依存: Pure/Reference variant は #317 の Pure 基準の定義が無いと決められません。
+- 仕様不足: seed robustness の合格閾値（一致度の下限）と、件数の散らばりの上限が未定義です。`measure_seed_robustness` は値を返すだけで、判定はしません。
+- 仕様不足: encoding permutation test の「同じ候補集合の位置の並べ替え」を作る方法（位置を入れ替える API）が未定義です。v1 の `layout_foods` は移動先だけから位置を決めるため、並べ替えの入口が必要です。
+- 仕様不足: performance benchmark の計測対象（tick 数、個体数、時間の上限）と合格条件が未定義です。
+- 仕様不足: Hall of Fame の保持数、重複判定（genome_hash か系統か）、適応度の同点規則が未定義です。
 
 ## 未解決事項
 
@@ -120,6 +129,7 @@ Issue #324 の意図は次のとおりです。
   - Engine の名前、中断の要求と取消。
   - 範囲外の設定の拒否。
   - 世代交代の決定性、親の記録、範囲、strength の拒否。
+  - seed を変えたときの選択の一致度（件数の整合、同じ seed の全一致、空の seed の拒否）。
 
 ## 承認
 

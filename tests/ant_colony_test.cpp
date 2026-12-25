@@ -273,6 +273,35 @@ void test_reproduction_is_explicit_and_bounded() {
     assert(rejected);
 }
 
+// {
+//   責務: [test_seed_robustness_counts: seed を変えた一致度の集計が件数と整合し、空の seed を拒否することを検査する],
+//   処理: [3 つの seed で小さい tick の探索を行い、一致数と平均・分散の関係、空の入力の拒否を確かめる]
+// }
+void test_seed_robustness_counts() {
+    AntColonyConfig config{};
+    config.ticks = 60;
+    const std::atomic<bool> cancel{false};
+    const SeedRobustness robustness =
+        measure_seed_robustness(Position::startpos(), SearchLimits{}, config, {1, 2, 3}, cancel);
+    assert(robustness.seed_count == 3);
+    assert(robustness.majority_count >= 1 && robustness.majority_count <= 3);
+    assert(robustness.agreement >= 1.0 / 3.0 - 1e-12 && robustness.agreement <= 1.0);
+    assert(robustness.winning_count_variance >= 0.0);
+    assert(robustness.winning_count_mean >= 0.0);
+    // 同じ seed を並べれば、全 seed が同じ選択になる
+    const SeedRobustness same = measure_seed_robustness(Position::startpos(), SearchLimits{}, config, {7, 7}, cancel);
+    assert(same.majority_count == 2);
+    assert(std::fabs(same.agreement - 1.0) < 1e-12);
+    assert(std::fabs(same.winning_count_variance) < 1e-12);
+    bool rejected = false;
+    try {
+        (void)measure_seed_robustness(Position::startpos(), SearchLimits{}, config, {}, cancel);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
 } // namespace
 
 int main() {
@@ -285,5 +314,6 @@ int main() {
     test_engine_wraps_run();
     test_invalid_config_rejected();
     test_reproduction_is_explicit_and_bounded();
+    test_seed_robustness_counts();
     return 0;
 }

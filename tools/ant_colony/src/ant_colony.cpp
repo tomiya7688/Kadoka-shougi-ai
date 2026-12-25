@@ -623,6 +623,85 @@ AntColonyOutcome run_ant_colony(const Position& position, const SearchLimits& li
 
 /*
 {
+  "責務": { "measure_seed_robustness": "同じ局面と設定で seed だけを変えて探索し、選択の一致度と件数の散らばりを求める" },
+  "処理": [
+    "seeds の各 seed で config.seed を差し替えて run_ant_colony を 1 回ずつ実行する",
+    "各 seed の選択は select_food で決め、選ばれた餌のアリ数を記録する",
+    "最も多く選ばれた餌を majority_food_id とし、同数なら food_id の小さい方を採る",
+    "件数の平均と母分散を求める"
+  ],
+  "引数": {
+    "position": "探索対象の局面",
+    "limits": "探索の上限（run_ant_colony と同じ）",
+    "config": "予算・個体数・遺伝子の設定。config.seed は使わず seeds で置き換える",
+    "seeds": "実行する乱数の種の並び",
+    "cancel": "中断旗。立っている間の各実行は途中で止まる"
+  },
+  "戻り値": { "robustness": "一致度と件数の散らばり" },
+  "副作用": { "なし": "局面と config は変更しない" },
+  "エラー": { "std::invalid_argument": "seeds が空、または config の値が範囲外" },
+  "補足": ["合法手が 1 つ・終端などで餌の件数が無い場合は、選択の food_id は 0、件数は 0 として扱う"]
+}
+*/
+SeedRobustness measure_seed_robustness(const Position& position, const SearchLimits& limits,
+                                       const AntColonyConfig& config, const std::vector<std::uint64_t>& seeds,
+                                       const std::atomic<bool>& cancel) {
+    if (seeds.empty()) {
+        throw std::invalid_argument("ant colony seed robustness needs at least one seed");
+    }
+    validate_config(config);
+
+    // 各 seed の選択と勝ち餌の件数を集める
+    std::vector<std::size_t> chosen;
+    std::vector<double> winning_counts;
+    chosen.reserve(seeds.size());
+    winning_counts.reserve(seeds.size());
+    for (const std::uint64_t seed : seeds) {
+        AntColonyConfig per_seed = config;
+        per_seed.seed = seed;
+        const AntColonyOutcome outcome = run_ant_colony(position, limits, per_seed, cancel);
+        const std::size_t food_id = select_food(outcome.food_counts);
+        const double count =
+            food_id < outcome.food_counts.size() ? static_cast<double>(outcome.food_counts[food_id]) : 0.0;
+        chosen.push_back(food_id);
+        winning_counts.push_back(count);
+    }
+
+    // 最も多く選ばれた餌を求める（同数は food_id の小さい方）
+    std::vector<std::size_t> tally;
+    for (const std::size_t food_id : chosen) {
+        if (tally.size() <= food_id) {
+            tally.resize(food_id + 1, 0);
+        }
+        ++tally[food_id];
+    }
+    SeedRobustness robustness;
+    robustness.seed_count = seeds.size();
+    for (std::size_t food_id = 0; food_id < tally.size(); ++food_id) {
+        if (tally[food_id] > robustness.majority_count) {
+            robustness.majority_count = tally[food_id];
+            robustness.majority_food_id = food_id;
+        }
+    }
+    robustness.agreement = static_cast<double>(robustness.majority_count) / static_cast<double>(seeds.size());
+
+    // 勝ち餌の件数の平均と母分散
+    double sum = 0.0;
+    for (const double count : winning_counts) {
+        sum += count;
+    }
+    const double mean = sum / static_cast<double>(winning_counts.size());
+    double squared = 0.0;
+    for (const double count : winning_counts) {
+        squared += (count - mean) * (count - mean);
+    }
+    robustness.winning_count_mean = mean;
+    robustness.winning_count_variance = squared / static_cast<double>(winning_counts.size());
+    return robustness;
+}
+
+/*
+{
   "責務": { "AntColonyEngine": "設定を受けて Engine を作る" },
   "引数": { "config": "個体の設定" },
   "エラー": { "std::invalid_argument": "config の値が範囲外" }
