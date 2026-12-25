@@ -55,6 +55,14 @@ Model Hub は、利用者がインストール前に AI Package の要求権限�
   - Windows の process launcher は未実装で、起動は失敗として報告されます（[サンドボックス実行 runner](AI_PACKAGE_SANDBOXED_RUNNER.md)）。
   - 配布（download）、署名検証、Security 実装そのものは、本書の範囲外です。
 
+## 仕様不足（#94）
+
+次の項目は、依存先が未実装のため、本書では仕様を確定していません。推測で数値や方式を入れていません。
+
+- OS 固有の隔離 backend（seccomp、job object、namespace、cgroup など）の具体的な方式と強制できる項目の範囲。依存先の実装 Issue 番号が、関連する親ページに記載されていません。Issue 番号が確定するまで、本書は責務の境界だけを定めます。
+- Windows の process launcher。未実装のため、起動は失敗として報告されます。親ページでは起動の責務を #63 の範囲としていますが、Windows 版の実装計画は記載されていません。
+- 配布（download）、署名検証、Security 実装そのもの。本書の対象外です（#94 の非対象）。
+
 ## 関連
 
 - [設計書の目次](../README.md)

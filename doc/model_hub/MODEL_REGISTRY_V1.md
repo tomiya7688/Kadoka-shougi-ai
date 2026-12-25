@@ -2,7 +2,9 @@
 
 - 目的: Issue #10 のローカル登録APIの manifest、保存、互換性判定の契約を定めます。
 - 状態: 現行の契約です。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
+
+> **この文書は日本語正本（canonical document）です。** Model Registry v1 の契約については、この日本語版を正として扱います。
 
 Issue #10 のローカル登録APIは `kadoka/model_registry/model_registry.hpp` にあります。
 bundled、downloaded、user_trained、externalのmanifestを同じ形式で保存します。

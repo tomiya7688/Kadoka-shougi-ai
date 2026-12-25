@@ -4,7 +4,9 @@
 
 - 目的: selfplay → train → candidate → evaluate → gate → promote の順に公式モデル1世代分の自動更新を実行し、途中で失敗しても失敗した段階から再開できるようにします。
 - 状態: 実装済み。学習（train）は既存の trainer_v1 に接続し、CLI `kadoka_official_generation` で1世代を実行できます。実対局の selfplay と evaluate は未接続です（Issue #69）。[未完了](#%E6%9C%AA%E5%AE%8C%E4%BA%86)を参照
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
+
+> **この文書は日本語正本（canonical document）です。** 公式モデル生成 Runner の仕様については、この日本語版を正として扱います。
 - 親ページ: [設計書の目次](../README.md)
 - 関連: Issue #69（本件）、[公式モデル昇格ゲート](CHAMPION_GATE.md)（Issue #50）、[Training Recipe](../training/TRAINING_RECIPE_V1.md)（Issue #14）
 
