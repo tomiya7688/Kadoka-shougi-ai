@@ -4,6 +4,7 @@
 #include "kadoka/mtdf/mtdf_search.hpp"
 #include "kadoka/mtdf/pure_mtdf_engine.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -369,6 +370,44 @@ void test_out_of_range_depth_uses_default() {
            "an out-of-range depth must search with the default max_depth");
 }
 
+// {
+//   責務: [test_time_limit_returns_completed_result: 期限の内外で、完了した結果と合法手を返すことを検証する],
+//   処理: [1: 期限が十分長い時は、時間制限なしと同じ結果になることを確かめる] [2: 期限が1msの時は、合法手を返し、完了していなければ完了した深さだけを報告することを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [違反の時は std::runtime_error]
+// }
+void test_time_limit_returns_completed_result() {
+    const Position position = Position::startpos();
+    const MaterialEvaluator evaluator;
+    const MtdfSearch search(evaluator);
+    MtdfOptions unlimited;
+    unlimited.max_depth = 3;
+    const MtdfResult expected = search.search(position, unlimited);
+
+    MtdfOptions long_limit = unlimited;
+    long_limit.time_limit = std::chrono::milliseconds(60000);
+    const MtdfResult completed = search.search(position, long_limit);
+    expect(!completed.stopped, "a long time limit must not stop the search");
+    expect(completed.depth_reached == expected.depth_reached && completed.score == expected.score &&
+               expected.best_move.has_value() && completed.best_move.has_value() &&
+               same_move(*completed.best_move, *expected.best_move),
+           "a long time limit must return the same result as no limit");
+
+    MtdfOptions short_limit = unlimited;
+    short_limit.time_limit = std::chrono::milliseconds(1);
+    const MtdfResult cut = search.search(position, short_limit);
+    expect(cut.best_move.has_value() && is_legal(position, *cut.best_move),
+           "a time-limited search must return a legal move");
+    if (cut.stopped) {
+        expect(cut.depth_reached < 3, "a stopped search must not report the full depth");
+    } else {
+        expect(cut.depth_reached == expected.depth_reached && cut.score == expected.score,
+               "a search that completed within the time limit must return the full result");
+    }
+}
+
 } // namespace
 
 // {
@@ -390,6 +429,7 @@ int main() {
         test_invalid_options_are_rejected();
         test_engine_adapter();
         test_out_of_range_depth_uses_default();
+        test_time_limit_returns_completed_result();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
