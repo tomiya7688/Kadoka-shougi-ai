@@ -101,6 +101,7 @@
 | [探索ファミリの共通設定と停止条件 v1](ai/tree/SEARCH_FAMILY_V1.md)                        | 4探索ファミリの共通の計算予算・停止条件・信頼度、Strategy への包みと仮の既定値（一部実装） |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
+| [雪の村の死神ユキムラ v1](ai/YUKIMURA_V1.md) | 疎特徴NNUE（整数・差分更新）と時間帯別αβの公式AI（Issue #305） |
 | [番犬ヌーヌー Opening Territory v1](ai/banken_nunu/BANKEN_NUNU_TERRITORY_V1.md) | 縄張り（OpeningTerritory）と状態遷移（TerritoryTracker）の仕様      |
 | 文書                                                                        | 何が分かるか                                               |
 | ---------------------------------------------------------------------     | ---------------------------------------------------- |
