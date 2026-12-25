@@ -640,6 +640,31 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_yukina_fusion: 案山子のユキナの升整列ゲート融合・FusionGain・BranchDisagreement記録を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_yukina_fusion tools/yukina_fusion/src/yukina_fusion.cpp)
+
+target_include_directories(kadoka_shogi_yukina_fusion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yukina_fusion/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_yukina_fusion_test: 升ゲートの飽和・平均・不正入力・FusionGain・不一致記録の扱いを検証する], 依存: [kadoka_shogi_yukina_fusion] }
+  add_executable(kadoka_yukina_fusion_test tests/yukina_fusion_test.cpp)
+  target_link_libraries(kadoka_yukina_fusion_test PRIVATE kadoka_shogi_yukina_fusion)
+  add_test(NAME kadoka_yukina_fusion_test COMMAND kadoka_yukina_fusion_test)
+endif()
+
+# { 責務: [kadoka_shogi_yukina_relation_graph: 案山子のユキナの盤面の関係グラフ（升・駒・持駒のノードと、配置・利き・守り・飛び筋・持駒の辺）をCore局面から純粋に構築する（Issue #404）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_yukina_relation_graph tools/yukina_fusion/src/relation_graph.cpp)
+
+target_include_directories(kadoka_shogi_yukina_relation_graph PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yukina_fusion/include)
+target_link_libraries(kadoka_shogi_yukina_relation_graph PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_yukina_relation_graph_test: 関係グラフの節点数・辺の種類・飛び筋の停止・手番ごとの向き・持駒の辺・Core の is_square_attacked との一致を検証する（Issue #404）], 依存: [kadoka_shogi_yukina_relation_graph] [kadoka_shogi_core] }
+  add_executable(kadoka_yukina_relation_graph_test tests/yukina_relation_graph_test.cpp)
+  target_link_libraries(kadoka_yukina_relation_graph_test PRIVATE kadoka_shogi_yukina_relation_graph kadoka_shogi_core)
+  add_test(NAME kadoka_yukina_relation_graph_test COMMAND kadoka_yukina_relation_graph_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
