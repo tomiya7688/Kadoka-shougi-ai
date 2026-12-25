@@ -182,3 +182,11 @@ Issue 本文で確認した名前付きAIです（242件の open Issue を判定
 
 - [名前なし手法単体AIの構築キュー](PURE_TECHNIQUE_AI_QUEUE.md)
 - [名前なしReference AIの個別設計](PURE_REFERENCE_AI_DESIGN.md)
+
+## Registry 登録を持つ実装済みの個体
+
+名簿の件数には含めず、実装と Registry 登録が済んだ個体を別に記録します。
+
+| 個体                       | 参照Issue                                                           | 設計書                                            |
+| ------------------------ | ----------------------------------------------------------------- | ---------------------------------------------- |
+| `hyper_fast`（Hyper Fast） | [#503](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/503) | [Hyper Fast v1](../ai/search/HYPER_FAST_V1.md) |

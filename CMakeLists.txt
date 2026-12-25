@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(kadoka_shougi_ai LANGUAGES CXX)
+project(kadoka_shougi_ai LANGUAGES C CXX)
 
 # { 責務: [BUILD_TESTING: テスト専用の実行ファイルを作るか選ぶ。既定はON。OFFでもリリース検査用の実行ファイルは作る], 補足: [include(CTest)を使わないため、標準のoptionをここで宣言する] }
 option(BUILD_TESTING "テスト専用の実行ファイルを作る" ON)
@@ -8,6 +8,9 @@ option(BUILD_TESTING "テスト専用の実行ファイルを作る" ON)
 add_library(kadoka_shogi_json INTERFACE)
 target_include_directories(kadoka_shogi_json INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common/json/include)
 
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -160,6 +163,33 @@ set_target_properties(kadoka_shogi_pure_flat_monte_carlo_league PROPERTIES WINDO
 target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
+# { 責務: [kadoka_shogi_hyper_fast_core: Hyper Fast の C 高速コア。確保をしない固定 ABI で、候補更新型の探索と軽量評価を提供する（Issue #503）], 依存: [なし（C標準ライブラリのみ。正本の Core には依存しない）] }
+add_library(kadoka_shogi_hyper_fast_core STATIC tools/hyper_fast/src/hyper_fast_core.c)
+target_include_directories(kadoka_shogi_hyper_fast_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hyper_fast/include)
+if(NOT MSVC)
+  target_compile_options(kadoka_shogi_hyper_fast_core PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# { 責務: [kadoka_shogi_hyper_fast: SearchRequest と履歴を C コアへ渡す Engine、candidate trajectory、dataset provenance、定跡 hint を提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast_core] [kadoka_shogi_core] [kadoka_shogi_best_manifest] [kadoka_shogi_opening_provider] }
+add_library(kadoka_shogi_hyper_fast tools/hyper_fast/src/hyper_fast.cpp)
+set_target_properties(kadoka_shogi_hyper_fast PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+add_dependencies(kadoka_shogi_hyper_fast kadoka_rule_check)
+target_include_directories(kadoka_shogi_hyper_fast PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hyper_fast/include)
+target_link_libraries(kadoka_shogi_hyper_fast PUBLIC kadoka_shogi_hyper_fast_core kadoka_shogi_core
+                                                     kadoka_shogi_best_manifest kadoka_shogi_opening_provider)
+
+# { 責務: [kadoka_shogi_hyper_fast_league: Hyper Fast の Registry 登録、公式 League と data-generation League の対局ハーネスを提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast] [kadoka_shogi_runtime] [kadoka_shogi_league_scheduler] [kadoka_shogi_dataset_registry] }
+add_library(kadoka_shogi_hyper_fast_league tools/hyper_fast/src/hyper_fast_league.cpp)
+set_target_properties(kadoka_shogi_hyper_fast_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(kadoka_shogi_hyper_fast_league PUBLIC kadoka_shogi_hyper_fast kadoka_shogi_runtime
+                                                            kadoka_shogi_best_manifest kadoka_shogi_league_scheduler
+                                                            kadoka_shogi_dataset_registry)
+
+# { 責務: [kadoka_shogi_hyper_fast_bench: quality-latency benchmark、teacher 比較、offline の tiny 重み学習を提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast] [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_hyper_fast_bench tools/hyper_fast/src/hyper_fast_bench.cpp)
+set_target_properties(kadoka_shogi_hyper_fast_bench PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(kadoka_shogi_hyper_fast_bench PUBLIC kadoka_shogi_hyper_fast kadoka_shogi_alpha_beta)
 
 add_library(
   kadoka_shogi_training_recipe
@@ -1043,6 +1073,45 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
   endif()
+
+  # { 責務: [hyper_fast_core_test: C ABI・cheap scan・候補更新・任意中断・deadline・cancel・符号・確保なしを検証する（Issue #503）], 依存: [kadoka_shogi_hyper_fast] }
+  add_executable(hyper_fast_core_test tests/hyper_fast_core_test.cpp)
+  target_link_libraries(hyper_fast_core_test PRIVATE kadoka_shogi_hyper_fast)
+  add_test(NAME hyper_fast_core_test COMMAND hyper_fast_core_test)
+  if(MSVC)
+    target_compile_options(hyper_fast_core_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(hyper_fast_core_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [hyper_fast_engine_test: Engine・履歴・決定性・candidate trajectory・provenance・League 登録を検証する（Issue #503）], 依存: [kadoka_shogi_hyper_fast_league] }
+  add_executable(hyper_fast_engine_test tests/hyper_fast_engine_test.cpp)
+  target_link_libraries(hyper_fast_engine_test PRIVATE kadoka_shogi_hyper_fast_league)
+  add_test(NAME hyper_fast_engine_test COMMAND hyper_fast_engine_test)
+  if(MSVC)
+    target_compile_options(hyper_fast_engine_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(hyper_fast_engine_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [hyper_fast_bench_test: quality-latency 曲線・baseline 比較・offline 学習・data-generation League を検証する（Issue #503）], 依存: [kadoka_shogi_hyper_fast_bench kadoka_shogi_hyper_fast_league] }
+  add_executable(hyper_fast_bench_test tests/hyper_fast_bench_test.cpp)
+  target_link_libraries(hyper_fast_bench_test PRIVATE kadoka_shogi_hyper_fast_bench kadoka_shogi_hyper_fast_league)
+  add_test(NAME hyper_fast_bench_test COMMAND hyper_fast_bench_test)
+  if(MSVC)
+    target_compile_options(hyper_fast_bench_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(hyper_fast_bench_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [hyper_fast_no_alloc_test: C コアの静的ライブラリが malloc/free 系の関数を参照しないことを検査する（hot loop の確保 0、Issue #503）] }
+  add_test(NAME hyper_fast_no_alloc_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/hyper_fast/script/check_no_alloc.py
+                   $<TARGET_FILE:kadoka_shogi_hyper_fast_core>)
+
+  # { 責務: [hyper_fast_bench: 性能報告と quality-latency curve を出力する実行ファイル（Issue #503）], 依存: [kadoka_shogi_hyper_fast_bench] }
+  add_executable(hyper_fast_bench tools/hyper_fast/src/hyper_fast_bench_main.cpp)
+  target_link_libraries(hyper_fast_bench PRIVATE kadoka_shogi_hyper_fast_bench)
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
   target_link_libraries(training_parser_test PRIVATE kadoka_shogi_training_parser)
