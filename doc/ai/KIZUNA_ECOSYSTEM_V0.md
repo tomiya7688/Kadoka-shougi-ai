@@ -126,6 +126,18 @@ EcoVote(m) = sum_i score_i(m) * confidence_i * normalized_energy_i * diversity_i
 - 指標: 1種だけの集団では richness 1、dominance 1、Shannon 0。等分の集団では Shannon が ln(種数)。
 - 希少種の保護: 個体数が rare_species_floor 以下の種は、死で減らない。
 
+## 仕様不足（#391）
+
+Issue #391 の完了条件のうち、Core や他 Issue の仕様を待つ項目です。推測の値は置かず、ここに依存先を残します。
+
+- Dataset recipe（保存項目の形式）: Issue が挙げる保存項目（initial ecosystem、手番ごとの集団の要約、Genome と種、提案、fitness、birth/death、突然変異の系譜、選ばれた手、結果）はあるが、スキーマ・version・保存先が未定義。依存: 学習データの由来と保存形式を定める仕様（`doc/training/TRAINING_RECIPE_V1.md` 系）。
+- Pure/Reference の残り5件（#317）: `pure_birth_death_population_v1`、`pure_mutation_population_v1`、`pure_niche_selection_v1`、`pure_density_competition_v1`、`pure_symbiosis_credit_v1` の各設定（どの機構を止めるか）が未定義。v0 で定義したのは `pure_ecovote_v1` のみ。依存: #317 の Pure/Reference 仕様。
+- Pure/Reference の Registry 登録: 依存: Core の Registry（#217 系）。
+- Core 接続 adapter（局面から候補と特徴量を作る）: 依存: #217（Core の履歴・合法手・終局判定）。
+- GUI Ecosystem Viewer: 依存: #323 の表示仕様（個体の表示、時系列、事象の表示の形式）。
+- 永続進化（PersistentPopulation）の checkpoint と hash の形式: 未定義。依存: checkpoint 仕様。
+- 採用条件の閾値（固有目的の改善、生態系 OFF との比較、ablation）: 実測が必要。依存: Core の対局（league）結果。閾値は実測後に定義する。
+
 ## 未解決事項（後続単位）
 
 - Core 接続（#391 の後続。`#217` の Core 履歴・合法手・終局判定から候補と特徴量を作る adapter）: 未実装。
