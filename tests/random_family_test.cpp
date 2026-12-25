@@ -402,6 +402,20 @@ void test_invalid_inputs() {
     require(throws(base_config(Family::Uniform), -1), "negative ply must be rejected");
 }
 
+/* {"責務": "test_terminal_position: 合法手が無い局面（詰み）では、主要な方式が手を選ばず空の記録を返すことを検証する（#352 の終局の試験）", "処理": ["1: 手番側に合法手が無いことを確かめる", "2: 代表的な方式で選択し、手・候補・確率分布・選択の添字が空であることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "期待と異なれば runtime_error"} */
+void test_terminal_position() {
+    const Position mated = Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1");
+    require(kadoka::shogi::generate_legal_moves(mated).empty(), "fixture position must have no legal moves");
+    for (const Family family : {Family::Uniform, Family::RandomAvoid, Family::Softmax, Family::EpsilonGreedy,
+                                Family::RankRandom, Family::BranchRandom}) {
+        const SelectionResult result = RandomFamilySelector(base_config(family)).select(mated, 1);
+        require(!result.move.has_value(), "a terminal position must give no move");
+        require(result.trace.candidates.empty(), "a terminal position must record no candidates");
+        require(result.trace.probabilities.empty(), "a terminal position must record no distribution");
+        require(!result.trace.selected_index.has_value(), "a terminal position must record no selected index");
+    }
+}
+
 } /* namespace */
 
 /* {"責務": "main: Random Family の全検証を実行し、失敗があれば終了コードを1にする", "処理": ["1: 各検証を順に実行する", "2: 失敗を標準エラーに出す"], "引数": {}, "戻り値": {"exit_code": "0なら全て通過"}, "副作用": "標準出力・標準エラーへ結果を書く", "エラー": "検証が失敗すると1"} */
@@ -420,6 +434,7 @@ int main() {
         test_dataset_value_parts();
         test_branch_plies_detection();
         test_invalid_inputs();
+        test_terminal_position();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';
         return 1;

@@ -132,6 +132,17 @@ Issue #352 の完了条件21件のうち、次は未達です。
 
 初期値（悪手の閾値・人格の重み・整数化の倍率 100）は、Issue #352 の番号つきで実装に書いています。実測後に決めます。
 
+## 仕様不足（#352）
+
+実装着手仕様 v2 に対して、次の項目は仕様が足りないため推測で決めていません。決めるまで実装と試験はしません。
+
+- 取消（停止要求）: 試験項目に「取消」がありますが、停止要求の受け方と、取消時に手を返すか記録を残すかが未定です。現在の選択器には取消の仕組みがありません（探索量の上限 `node_limit` だけです）。
+- 先後反転: 試験項目に「先後反転」がありますが、どの量が反転すると期待するか（評価の符号、候補の順序、確率分布）が未定です。既存の符号規則（手番側の視点）は `not_minus` と同じですが、反転時の期待値は定めていません。
+- 千日手・入玉宣言・持将棋の扱い: 合法手が無い局面（詰み）の試験は追加しました。千日手と入玉宣言は選択器の対象外で、扱いが未定です。
+- 同点の規則: Softmax（T=0）と Top-K は同点を生成順（添字の小さい順）で扱います。同点を均等に扱う規則は仕様に無いため、この規則は仮です。
+- DatasetValue の正規化・重み、R6 の disagreement、R10 の希少度: 「正規化と重み」の節の仮の定義を使います。実測の根拠が無いため変えていません。
+- 局面数・対局の数・定跡の形式: 実棋譜のベンチマークと定跡の読み込みの範囲が未定です（「未達と後回し」を参照）。
+
 ## Registry 登録
 
 `make_random_family_participant` と `register_random_family_participant`（`tools/random_family/include/kadoka/random_family/random_family_registry.hpp`）が、R0〜R12 の各方式を [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md) の個体にします。
@@ -143,7 +154,7 @@ Issue #352 の完了条件21件のうち、次は未達です。
 
 ## 検証
 
-- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・DatasetValue の部品（一意な局面・辺）・指標・不正入力を検証します。
+- 単体テスト: `kadoka_random_family_test`（`tests/random_family_test.cpp`）が、一様・seed 再現・Softmax・Top-K・Rank・Epsilon・RandomAvoid・段階・探索量・重み・人格・序盤・分岐・記録・予算・DatasetValue の部品（一意な局面・辺）・指標・不正入力・詰みの局面（合法手なし）の空の記録を検証します。
 - Registry 登録: `kadoka_random_family_registry_test`（`tests/random_family_registry_test.cpp`）が、13方式のIDの一意性と再現性、対局ごとの識別子が ID に入らないこと、二重登録と範囲外の拒否、保存形式の往復を検証します。
 - 実行: `cmake -S . -B <build> -DBUILD_TESTING=ON` の後、`ctest -R random_family`。
 
