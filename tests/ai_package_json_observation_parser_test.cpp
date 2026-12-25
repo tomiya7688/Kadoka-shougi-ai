@@ -174,9 +174,7 @@ int main() {
         // 不正・不完全な JSON は必ず PlayerObservationParseError になる。
         assert_parse_error([&] { (void)parser.parse("{"); });
         assert_parse_error([&] { (void)parser.parse(""); });
-        assert_parse_error([&] {
-            (void)parser.parse(R"({"schema":"kadoka.player_observation","version":"1"})");
-        });
+        assert_parse_error([&] { (void)parser.parse(R"({"schema":"kadoka.player_observation","version":"1"})"); });
         assert_parse_error([&] {
             (void)parser.parse(R"({
                 "schema":"kadoka.player_observation",
@@ -198,6 +196,51 @@ int main() {
                 }
             })");
         });
+    }
+
+    {
+        // version / schema の検証は runtime codec (#84) に委譲される。どの違反も PlayerObservationParseError になる (#88)
+        const std::string base = serialize_player_observation(make_player_observation(Position::startpos()));
+        const auto replace_once = [](std::string text, const std::string& from, const std::string& to) {
+            const std::size_t pos = text.find(from);
+            assert(pos != std::string::npos);
+            text.replace(pos, from.size(), to);
+            return text;
+        };
+
+        assert_parse_error([&] { (void)parser.parse(replace_once(base, "\"version\":1", "\"version\":0")); });
+        assert_parse_error([&] { (void)parser.parse(replace_once(base, "\"version\":1", "\"version\":-1")); });
+        assert_parse_error([&] { (void)parser.parse(replace_once(base, "\"version\":1", "\"version\":1.0")); });
+        assert_parse_error([&] { (void)parser.parse(replace_once(base, "\"version\":1", "\"version\":true")); });
+        assert_parse_error([&] { (void)parser.parse(replace_once(base, "\"version\":1,", "")); });
+        assert_parse_error(
+            [&] { (void)parser.parse(replace_once(base, "kadoka.player_observation", "kadoka.player_action")); });
+        assert_parse_error([&] { (void)parser.parse(replace_once(base, "kadoka.player_observation", "other")); });
+    }
+
+    {
+        // 不正な JSON 断片・不正な値は必ず PlayerObservationParseError になり、converter は呼ばれない (#88)
+        const std::string base = serialize_player_observation(make_player_observation(Position::startpos()));
+        const auto replace_once = [](std::string text, const std::string& from, const std::string& to) {
+            const std::size_t pos = text.find(from);
+            assert(pos != std::string::npos);
+            text.replace(pos, from.size(), to);
+            return text;
+        };
+
+        assert_parse_error([&] { (void)parser.parse("[]"); });
+        assert_parse_error([&] { (void)parser.parse("null"); });
+        assert_parse_error([&] { (void)parser.parse(base + "x"); });
+        assert_parse_error([&] { (void)parser.parse(base.substr(0, base.size() / 2)); });
+        assert_parse_error(
+            [&] { (void)parser.parse(replace_once(base, "\"side_to_move\":\"black\"", "\"side_to_move\":\"red\"")); });
+        assert_parse_error([&] {
+            (void)parser.parse(replace_once(base, "\"per_move_limit_ms\":null", "\"per_move_limit_ms\":\"5\""));
+        });
+
+        CapturingConverter converter;
+        assert_parse_error([&] { parser.parse_into("{", converter); });
+        assert(!converter.assigned);
     }
 
     {
