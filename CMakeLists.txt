@@ -826,7 +826,6 @@ if(BUILD_TESTING)
   add_test(NAME league_diversity_metrics_test COMMAND league_diversity_metrics_test)
 endif()
 
-<<<<<<< ours
 add_library(kadoka_shogi_convergence_metrics tools/convergence_metrics/src/convergence_metrics.cpp)
 target_include_directories(kadoka_shogi_convergence_metrics
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/convergence_metrics/include)
@@ -835,7 +834,8 @@ if(BUILD_TESTING)
   add_executable(convergence_metrics_test tests/convergence_metrics_test.cpp)
   target_link_libraries(convergence_metrics_test PRIVATE kadoka_shogi_convergence_metrics)
   add_test(NAME convergence_metrics_test COMMAND convergence_metrics_test)
-=======
+endif()
+
 add_library(kadoka_shogi_pairwise_behavior_metrics tools/dataset_registry/src/pairwise_behavior_metrics.cpp)
 target_include_directories(
   kadoka_shogi_pairwise_behavior_metrics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include
@@ -845,7 +845,6 @@ if(BUILD_TESTING)
   add_executable(pairwise_behavior_metrics_test tests/pairwise_behavior_metrics_test.cpp)
   target_link_libraries(pairwise_behavior_metrics_test PRIVATE kadoka_shogi_pairwise_behavior_metrics)
   add_test(NAME pairwise_behavior_metrics_test COMMAND pairwise_behavior_metrics_test)
->>>>>>> theirs
 endif()
 
 add_library(kadoka_shogi_champion_gate STATIC tools/kadoka_best/src/champion_gate.cpp)
