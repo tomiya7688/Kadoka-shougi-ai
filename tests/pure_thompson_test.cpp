@@ -92,6 +92,55 @@ void test_rejects_invalid_input() {
 }
 
 // {
+//   責務: [test_bernoulli_update: 厳密 Bernoulli 版の勝敗更新、決定性、拒否時の状態を確かめる（#488）],
+//   処理: [1: 報酬 0 と 1 は必ず負け・勝ち 2: 報酬 0.3 を 20000 回引いて勝率を見る 3: 同じ seed の勝敗列を比べる 4: 不正な報酬で乱数列と状態が変わらないことを見る]
+// }
+void test_bernoulli_update() {
+    // 報酬 0 は必ず負け、報酬 1 は必ず勝ちになり、α+β は 1 ずつ増える
+    ThompsonSelector sure(2, 21);
+    for (int round = 0; round < 50; ++round) {
+        assert(!sure.update_bernoulli(0, 0.0));
+        assert(sure.update_bernoulli(1, 1.0));
+    }
+    assert(std::abs(sure.posterior(0).alpha - 1.0) < 1e-12);
+    assert(std::abs(sure.posterior(0).beta - 51.0) < 1e-12);
+    assert(std::abs(sure.posterior(1).alpha - 51.0) < 1e-12);
+    assert(std::abs(sure.posterior(1).beta - 1.0) < 1e-12);
+    assert(sure.posterior(1).trials == 50);
+
+    // 勝率 0.3 の勝敗を多く引くと、勝ちの割合が 0.3 に近づく
+    ThompsonSelector mixed(1, 22);
+    const int count = 20000;
+    for (int round = 0; round < count; ++round) {
+        mixed.update_bernoulli(0, 0.3);
+    }
+    const double wins = mixed.posterior(0).alpha - 1.0;
+    assert(std::abs(wins / count - 0.3) < 0.01);
+    assert(mixed.posterior(0).trials == static_cast<std::uint64_t>(count));
+
+    // 同じ seed なら勝敗列も同じになる
+    auto outcomes = [](std::uint64_t seed) {
+        ThompsonSelector selector(1, seed);
+        std::vector<bool> result;
+        for (int round = 0; round < 64; ++round) {
+            result.push_back(selector.update_bernoulli(0, 0.5));
+        }
+        return result;
+    };
+    assert(outcomes(31) == outcomes(31));
+    assert(outcomes(31) != outcomes(32));
+
+    // 不正な入力は乱数列を進めず、事後分布も変えない
+    ThompsonSelector guarded(1, 41);
+    ThompsonSelector reference(1, 41);
+    expect_throws([&] { guarded.update_bernoulli(1, 0.5); });
+    expect_throws([&] { guarded.update_bernoulli(0, std::nan("")); });
+    expect_throws([&] { guarded.update_bernoulli(0, 1.2); });
+    assert(guarded.posterior(0).trials == 0);
+    assert(guarded.rng().next_u64() == reference.rng().next_u64());
+}
+
+// {
 //   責務: [test_unvisited_arms_are_not_final: 未試行の候補は最終手に選ばれないことを確かめる],
 //   処理: [1: 試行が無いとき空 2: 1 つだけ試行したらその候補を返す]
 // }
@@ -386,6 +435,7 @@ void test_league_harness() {
 
 int main() {
     test_beta_update();
+    test_bernoulli_update();
     test_rejects_invalid_input();
     test_unvisited_arms_are_not_final();
     test_synthetic_fixture_finds_best_arm();

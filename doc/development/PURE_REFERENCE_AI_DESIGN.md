@@ -575,6 +575,7 @@ Issue #482 の本文（設計・検証・実装仕様 v1・共通実装契約・
    - `depth_limit` の扱い（確定）: 使わない。rollout の打ち切りは `max_rollout_plies`、探索の打ち切りは `node_limit` と `time_limit` だけで決まり、`depth_limit` を変えても結果は同じである（単体試験で確認）。退けた案: `depth_limit` を rollout の最大手数へ流用（rollout の深さは探索木の深さと意味が違い、他の AI と比較できなくなるため）（#488）。
 5. 固定 seed 対局と同予算 baseline 比較。決定: リポジトリ外の実験ドライバ（commit しない）で、同一 Core・同一評価器（seed 付き一様ランダム rollout、最大 200 手、引分 0.5）の baseline を用意した。baseline は同じ時間内に根手へ順番に rollout を割り当てる flat Monte Carlo とした。結果は下の「統計（#488）」に書く。
 6. 予算・評価 scale の暫定値: node 1000（`default_node_limit`）、rollout 上限 200 手、`score_scale_cp` 1000 はすべて暫定 preset（#488）。値は `search_config_hash` に入るため、変えると個体 ID が変わる。
+7. 厳密 Bernoulli 版（Issue 本文 実装仕様 v1）。決定: `ThompsonSelector::update_bernoulli` を追加し、報酬 r を勝ちの確率として勝敗を 1 回引き、α += 勝ち、β += 1 - 勝ち とする。既定の engine は分数更新のまま（近似として明記）。engine からの Bernoulli 版の選択は未接続のため、#488 の後続で設定項目として追加し、追加時に `search_config_hash` を更新する。
 
 ### 統計（#488）
 
