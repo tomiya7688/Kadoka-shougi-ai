@@ -3,7 +3,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
@@ -293,6 +296,15 @@ void test_input_validation() {
     empty_candidate.thresholds.min_games_candidate = 0;
     check(!kadoka::best::evaluate_champion_gate(empty_candidate).decision,
           "対局0の候補は下限0の入力でも昇格判定に進まない");
+
+    /* { "既定の閾値": "検証を通り、標準的な候補を昇格判定へ進める。公式 Runner の既定設定が常に拒否されないことを確認する" } */
+    GateInput with_defaults = make_base_input();
+    with_defaults.thresholds = kadoka::best::GateThresholds{};
+    check(kadoka::best::validate_gate_input(with_defaults).empty(), "既定の閾値は検証を通る");
+    const auto default_evaluation = kadoka::best::evaluate_champion_gate(with_defaults);
+    check(default_evaluation.decision &&
+              default_evaluation.decision->decision == kadoka::best::GateDecisionKind::promote,
+          "既定の閾値で標準的な候補は昇格する");
 
     // 検証に失敗した入力では決定を返さない
     auto evaluation = kadoka::best::evaluate_champion_gate(nan_input);
@@ -680,6 +692,76 @@ void test_history_and_names() {
           "方針と判定項目の文字列名は仕様どおり");
 }
 
+/*
+{
+  "責務": {
+    "test_history_file_persistence": "決定履歴のファイル保存と読み込みを、置き換え・欠損・改ざん・失敗時の不変を含めて検証する（Issue #50）"
+  },
+  "処理": [
+    "1: 保存したファイルを読み込み、文書内容が一致することを確かめる",
+    "2: 既存ファイルを新しい履歴で置き換え、一時ファイルが残らないことを確かめる",
+    "3: 欠損・改ざん・保存先フォルダの欠如を例外で拒否し、既存ファイルを変えないことを確かめる"
+  ]
+}
+*/
+void test_history_file_persistence() {
+    namespace fs = std::filesystem;
+    const fs::path directory = fs::temp_directory_path() / "kadoka_champion_gate_history_test";
+    std::error_code ignored;
+    fs::remove_all(directory, ignored);
+    fs::create_directories(directory);
+    const fs::path file = directory / "history.json";
+    const fs::path temporary = directory / "history.json.tmp";
+
+    ChampionGateHistory history;
+    history.append(decide(make_base_input()));
+    kadoka::best::save_champion_gate_history(history, file);
+    check(fs::exists(file) && !fs::exists(temporary), "保存後は保存先だけがあり一時ファイルは残らない");
+
+    const auto loaded = kadoka::best::load_champion_gate_history(file);
+    check(kadoka::best::serialize_champion_gate_history(loaded) ==
+              kadoka::best::serialize_champion_gate_history(history),
+          "保存したファイルを読み込むと文書内容が一致する");
+
+    ChampionGateHistory longer = history;
+    auto weak = make_base_input();
+    weak.candidate.rating = 1400.0;
+    longer.append(decide(weak));
+    kadoka::best::save_champion_gate_history(longer, file);
+    check(kadoka::best::load_champion_gate_history(file).entries().size() == 2,
+          "既存ファイルを新しい履歴で置き換える");
+    check(!fs::exists(temporary), "置き換え後も一時ファイルは残らない");
+
+    const std::string good_text = kadoka::best::serialize_champion_gate_history(longer);
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << good_text.substr(0, good_text.size() / 2);
+    }
+    expect_throw<std::runtime_error>([&] { return kadoka::best::load_champion_gate_history(file); },
+                                     "途中で切れたファイルは runtime_error で拒否する");
+
+    std::string tampered = good_text;
+    tampered.replace(tampered.find("\"decision\":\"promote\""), 20, "\"decision\":\"keep_champion\"");
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << tampered;
+    }
+    expect_throw<std::runtime_error>([&] { return kadoka::best::load_champion_gate_history(file); },
+                                     "改ざんされたファイルは runtime_error で拒否する");
+
+    const fs::path missing = directory / "missing.json";
+    expect_throw<std::runtime_error>([&] { return kadoka::best::load_champion_gate_history(missing); },
+                                     "存在しないファイルは runtime_error で拒否する");
+
+    const fs::path absent_folder = directory / "no_such_folder" / "history.json";
+    expect_throw<std::runtime_error>([&] { kadoka::best::save_champion_gate_history(history, absent_folder); },
+                                     "保存先フォルダが無い時は runtime_error を送出する");
+    check(!fs::exists(absent_folder) && !fs::exists(absent_folder.string() + ".tmp"),
+          "保存に失敗した時は保存先も一時ファイルも作らない");
+
+    fs::remove_all(directory, ignored);
+}
+
 } // namespace
 
 /*
@@ -705,6 +787,7 @@ int main() {
     test_history_and_names();
     test_boundary_conditions();
     test_history_append_validation();
+    test_history_file_persistence();
 
     if (g_failures != 0) {
         std::cerr << "champion_gate_test: " << g_failures << " 件失敗 / " << g_checks << " チェック\n";
