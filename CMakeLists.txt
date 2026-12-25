@@ -62,6 +62,7 @@ add_library(
   kadoka_shogi_runtime
   runtime/src/ai_backend.cpp
   runtime/src/game_history.cpp
+  runtime/src/illegal_move_view.cpp
   runtime/src/headless_match.cpp
   runtime/src/match_clock.cpp
   runtime/src/time_control_mode.cpp
@@ -796,6 +797,10 @@ if(BUILD_TESTING)
   add_executable(player_api_test tests/player_api_test.cpp)
   target_link_libraries(player_api_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME player_api_test COMMAND player_api_test)
+
+  add_executable(illegal_move_view_test tests/illegal_move_view_test.cpp)
+  target_link_libraries(illegal_move_view_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME illegal_move_view_test COMMAND illegal_move_view_test)
 
   add_executable(ai_package_json_observation_parser_test tests/ai_package_json_observation_parser_test.cpp)
   target_link_libraries(ai_package_json_observation_parser_test PRIVATE kadoka_shogi_ai_package)
