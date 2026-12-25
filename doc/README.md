@@ -2,7 +2,7 @@
 
 - 目的: 設計書・仕様書・開発文書の入口として、読みたい内容から該当文書へ辿れるようにします。
 - 状態: 現行
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-22
 - 関連: [文書言語方針](architecture/DOCUMENTATION_POLICY.md)、[ARCHITECTURE](architecture/ARCHITECTURE.md)、[設計書ルール](../.claude/cloud-rules/DESIGN_DOCS_RULES.md)
 
 ## このページの使い方
