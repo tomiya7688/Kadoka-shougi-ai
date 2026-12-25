@@ -220,13 +220,14 @@ struct InferenceCountStopConfig {
     "consecutive_checks": "閾値以上が連続する必要回数（1以上）"
   },
   "補足": [
-    "確信度が渡されない判定は連続を途切れさせる"
+    "確信度が渡されない判定は連続を途切れさせる",
+    "既定値の1.0と1は仮の値で、閾値の実測（学習と対局評価）後に定義する。#56"
   ]
 }
 */
 struct ConfidenceStopConfig {
-    double threshold{1.0};
-    std::uint32_t consecutive_checks{1};
+    double threshold{1.0};         // 仮の値。閾値の実測後に定義する #56
+    std::uint32_t consecutive_checks{1}; // 仮の値。閾値の実測後に定義する #56
 };
 
 /*
