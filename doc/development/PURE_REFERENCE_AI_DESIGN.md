@@ -192,6 +192,21 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 
 - なし（主担当の決定: 名前なし純粋手法AIは、その手法だけを純粋に使う。手法以外の着手・学習設計や比較・完了条件を Issue に追記する必要はない。比較は #473 の共通枠に従う）
 
+### 実装の要約（作業枝 claude/ai-issue-477-w33000-1798242898）
+
+- 純粋アルゴリズム（実装済み）: 対局単位 bootstrap、各 split で floor(sqrt(特徴数)) 個の特徴部分抽出、分散減少の CART による回帰木の森、木配列の連結保存、平均と母分散の予測、版付きテキストの保存と検証付きの復元。
+- 試験（実装済み）: `tools/pure_random_forest/`、`tests/pure_random_forest_test.cpp`（CMake target `pure_random_forest_test`）。
+- 未実装（依存: #217）: Core の SearchRequest への adapter と合法手の選択。合法手生成は独自に持たない。
+- 未実装（依存: #217, #473）: Registry ID `pure_random_forest` の登録、リーグ登録、固定 seed の対局試験、同予算 baseline との比較統計（勝率、悪手率、p95 着手時間、メモリ、予測誤差）。
+- 未実施: 上記の対局試験と統計は未実施です。
+
+### 仮の値
+
+| 値 | 既定値 | 理由 | 確定に必要な測定 | Issue |
+| --- | --- | --- | --- | --- |
+| `min_samples_split` | 2 | 本文に根拠がない。標準的な CART の既定値 | heldout の予測誤差による比較 | #477 |
+| `seed` | 1 | 本文に根拠がない。固定 seed の代表値 | 固定 seed の再現試験（同じ seed で同じ森） | #477 |
+
 ### 承認
 
 - 承認日: 未承認

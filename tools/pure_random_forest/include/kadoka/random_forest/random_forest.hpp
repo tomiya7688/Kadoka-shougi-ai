@@ -26,11 +26,11 @@ inline constexpr std::uint32_t kRandomForestSchemaVersion = 1;
   "フィールド": {
     "trees": "木の本数。0 は不正",
     "max_depth": "木の最大深さ。0 なら根だけの木（平均値の葉）になる",
-    "min_samples_split": "この件数未満のノードは分割しない。2 以上であること",
-    "seed": "乱数の種。同じ種・同じデータなら同じ森になる"
+    "min_samples_split": "この件数未満のノードは分割しない。2 以上であること。既定値 2 は仮の値（#477）",
+    "seed": "乱数の種。同じ種・同じデータなら同じ森になる。既定値 1 は仮の値（#477）"
   },
   "補足": [
-    "既定値は Issue #477 の v1 仕様（trees=64, max_depth=8）",
+    "既定値のうち trees=64, max_depth=8 は Issue #477 の v1 仕様による",
     "各 split で特徴の floor(sqrt(特徴数)) 個（1 以上）を無作為に選ぶ"
   ]
 }
@@ -38,8 +38,8 @@ inline constexpr std::uint32_t kRandomForestSchemaVersion = 1;
 struct RandomForestParams {
     std::size_t trees{64};
     std::size_t max_depth{8};
-    std::size_t min_samples_split{2};
-    std::uint64_t seed{1};
+    std::size_t min_samples_split{2}; // 仮の値（#477）: 本文に根拠なし。標準的な CART の既定値を置いた
+    std::uint64_t seed{1}; // 仮の値（#477）: 本文に根拠なし。固定 seed の代表値として置いた
 };
 
 /*
