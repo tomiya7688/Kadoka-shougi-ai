@@ -106,6 +106,63 @@ function check(name, fn) {
   }
 }
 
+/*
+{
+  "責務": { "playPseudoSequence": "初形から擬似手を固定の種で適用し、適用できた手の取り消し記録を返す" },
+  "処理": ["種を固定した乱数で盤上の味方の駒の移動か持駒の打ちを作る", "適用できた手だけを記録し、毎手増分と全計算を比べる", "規則違反の擬似手は盤面を変えずに捨てる"],
+  "引数": {
+    "evaluator": "初形を持つ評価器（ShogiUchiEvaluator）",
+    "seed": "乱数の種（整数）",
+    "steps": "適用する手数"
+  },
+  "戻り値": { "records": "適用した手の取り消し記録の配列" },
+  "副作用": { "evaluator": "盤面・持駒・評価値を手数分だけ変える" },
+  "補足": ["合法性は見ない。増分と全計算の一致だけを確かめる"]
+}
+*/
+function playPseudoSequence(evaluator, seed, steps) {
+  const rng = makeRng(seed);
+  const records = [];
+  let side = BLACK;
+  // 適用できた擬似手が steps 手になるまで試す
+  for (let attempt = 0; records.length < steps && attempt < steps * 50; attempt++) {
+    const step = records.length;
+    // 盤上の味方の駒をひとつ選び、非玉の移動先へ動かす（擬似手。合法性は見ない）
+    // 持駒があり空き升を選べたら、確率1/4で打つ
+    let move = null;
+    if (rng() < 0.25 && evaluator.hands[side * 7] > 0) {
+      const to = Math.floor(rng() * 81);
+      if (evaluator.pieceAt[to] === 0) {
+        move = dropMove(side, 1, to);
+      }
+    }
+    if (move === null) {
+      const from = Math.floor(rng() * 81);
+      const piece = evaluator.pieceAt[from];
+      if (piece === 0 || (piece > 0 ? BLACK : WHITE) !== side || Math.abs(piece) === 8) {
+        continue;
+      }
+      const to = Math.floor(rng() * 81);
+      const promote = rng() < 0.3;
+      move = boardMove(from, to, promote);
+    }
+    let record;
+    try {
+      record = evaluator.applyMove(move);
+    } catch (e) {
+      // 擬似手が規則違反になった時は、盤面を変えずに次へ進む
+      continue;
+    }
+    records.push(record);
+    assert.equal(evaluator.evaluate(), evaluator.fullRecompute(), "step " + step);
+    assert.ok(Number.isInteger(evaluator.evaluate()), "評価値は整数");
+    assert.ok(Math.abs(evaluator.evaluate()) < 2 ** 31, "Int32 の範囲内");
+    side = side === BLACK ? WHITE : BLACK;
+  }
+  assert.equal(records.length, steps, "擬似手が指定の手数だけ適用された");
+  return records;
+}
+
 check("平手の初形は0点で、先後の点対称を満たす", () => {
   const board = startPosition();
   const evaluator = new ShogiUchiEvaluator(board.pieceAt, board.hands);
@@ -190,6 +247,10 @@ check("不正な手は例外になり、盤面と持駒を変えない", () => {
     ["空でない升へ打つ", dropMove(BLACK, 1, sq(0, 3))],
     ["持駒が無い", dropMove(BLACK, 1, sq(5, 5))],
     ["打てない駒種", dropMove(BLACK, 8, sq(5, 5))],
+    ["移動元が盤外", boardMove(-1, sq(5, 5))],
+    ["移動先が盤外", boardMove(sq(0, 3), 81)],
+    ["陣営が不正な打ち", dropMove(2, 1, sq(5, 5))],
+    ["打つ升が盤外", dropMove(BLACK, 1, 81)],
   ];
   for (const [label, move] of cases) {
     assert.throws(() => evaluator.applyMove(move), Error, label);
@@ -205,51 +266,34 @@ check("擬似手列 2000 手で、増分の評価値が全計算に一致し、�
   const initial = evaluator.evaluate();
   const initialPieces = Int8Array.from(evaluator.pieceAt);
   const initialHands = Uint8Array.from(evaluator.hands);
-  const rng = makeRng(412);
-  const records = [];
-  let side = BLACK;
   // 適用できた擬似手が RANDOM_STEPS 手になるまで試す（乱数の種は固定）
-  for (let attempt = 0; records.length < RANDOM_STEPS && attempt < RANDOM_STEPS * 50; attempt++) {
-    const step = records.length;
-    // 盤上の味方の駒をひとつ選び、非玉の移動先へ動かす（擬似手。合法性は見ない）
-    // 持駒があり空き升を選べたら、確率1/4で打つ
-    let move = null;
-    if (rng() < 0.25 && evaluator.hands[side * 7] > 0) {
-      const to = Math.floor(rng() * 81);
-      if (evaluator.pieceAt[to] === 0) {
-        move = dropMove(side, 1, to);
-      }
-    }
-    if (move === null) {
-      const from = Math.floor(rng() * 81);
-      const piece = evaluator.pieceAt[from];
-      if (piece === 0 || (piece > 0 ? BLACK : WHITE) !== side || Math.abs(piece) === 8) {
-        continue;
-      }
-      const to = Math.floor(rng() * 81);
-      const promote = rng() < 0.3;
-      move = boardMove(from, to, promote);
-    }
-    let record;
-    try {
-      record = evaluator.applyMove(move);
-    } catch (e) {
-      // 擬似手が規則違反になった時は、盤面を変えずに次へ進む
-      continue;
-    }
-    records.push(record);
-    assert.equal(evaluator.evaluate(), evaluator.fullRecompute(), "step " + step);
-    assert.ok(Number.isInteger(evaluator.evaluate()), "評価値は整数");
-    assert.ok(Math.abs(evaluator.evaluate()) < 2 ** 31, "Int32 の範囲内");
-    side = side === BLACK ? WHITE : BLACK;
-  }
-  assert.equal(records.length, RANDOM_STEPS, "擬似手が指定の手数だけ適用された");
+  const records = playPseudoSequence(evaluator, 412, RANDOM_STEPS);
   while (records.length > 0) {
     evaluator.undoMove(records.pop());
   }
   assert.equal(evaluator.evaluate(), initial);
   assert.deepEqual(Int8Array.from(evaluator.pieceAt), initialPieces);
   assert.deepEqual(Uint8Array.from(evaluator.hands), initialHands);
+});
+
+check("先後反転（盤を180度回し陣営を入れ替える）で評価値の符号が反転する", () => {
+  const board = startPosition();
+  const evaluator = new ShogiUchiEvaluator(board.pieceAt, board.hands);
+  // 擬似手列の途中の局面で検査する（持駒と成駒を含む）
+  playPseudoSequence(evaluator, 7, 300);
+  const mirroredPieces = new Int8Array(81);
+  for (let i = 0; i < 81; i++) {
+    mirroredPieces[80 - i] = -evaluator.pieceAt[i];
+  }
+  const mirroredHands = new Uint8Array(14);
+  for (let side = BLACK; side <= WHITE; side++) {
+    for (let base = 0; base < 7; base++) {
+      mirroredHands[(1 - side) * 7 + base] = evaluator.hands[side * 7 + base];
+    }
+  }
+  const mirrored = new ShogiUchiEvaluator(mirroredPieces, mirroredHands);
+  assert.equal(mirrored.evaluate(), -evaluator.evaluate());
+  assert.equal(fullEvaluate(mirroredPieces, mirroredHands), -fullEvaluate(evaluator.pieceAt, evaluator.hands));
 });
 
 check("重みの表は Int16 に収まり、盤上と持駒の最大和は Int32 に収まる", () => {
@@ -300,6 +344,29 @@ check("持駒の上限と玉の二重を拒否する", () => {
   assert.throws(() => new ShogiUchiEvaluator(new Int8Array(80), new Uint8Array(14)), Error, "長さ違い");
   // 先手玉が既にある陣営へ、もう1枚の玉を置く
   assert.throws(() => evaluator.setSquare(sq(5, 5), 8), Error, "玉の二重");
+  // 構築の時点で、同じ陣営の玉が2枚ある局面を拒否する
+  const twoBlackKings = new Int8Array(81);
+  twoBlackKings[sq(4, 8)] = 8;
+  twoBlackKings[sq(0, 8)] = 8;
+  assert.throws(() => new ShogiUchiEvaluator(twoBlackKings, new Uint8Array(14)), Error, "構築時の玉の二重");
+});
+
+check("取った駒の持駒が上限のとき、盤面と持駒を変えずに拒否する", () => {
+  const board = emptyBoard();
+  board.pieceAt[sq(4, 8)] = 8;
+  board.pieceAt[sq(4, 0)] = -8;
+  board.pieceAt[sq(0, 3)] = 1; // 先手の歩
+  board.pieceAt[sq(0, 2)] = -1; // 後手の歩（取られる）
+  board.hands[BLACK * 7] = 18; // 先手の歩は上限の18枚
+  const evaluator = new ShogiUchiEvaluator(board.pieceAt, board.hands);
+  const snapshot = Int8Array.from(evaluator.pieceAt);
+  const handSnapshot = Uint8Array.from(evaluator.hands);
+  const score = evaluator.evaluate();
+  assert.throws(() => evaluator.applyMove(boardMove(sq(0, 3), sq(0, 2))), Error, "持駒の上限超え");
+  assert.deepEqual(Int8Array.from(evaluator.pieceAt), snapshot);
+  assert.deepEqual(Uint8Array.from(evaluator.hands), handSnapshot);
+  assert.equal(evaluator.evaluate(), score);
+  assert.equal(evaluator.evaluate(), evaluator.fullRecompute());
 });
 
 if (failures > 0) {

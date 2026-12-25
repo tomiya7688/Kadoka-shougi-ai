@@ -117,6 +117,36 @@ function signed(side, kind) {
 
 /*
 {
+  "責務": { "assertSquare": "升番号が盤内（0〜80 の整数）であることを確かめる" },
+  "処理": ["整数かつ 0〜80 の範囲か調べる", "外れていれば例外にする"],
+  "引数": { "sq": "升番号" },
+  "戻り値": [],
+  "エラー": { "不正な手": "升番号が盤外、または整数でない" }
+}
+*/
+function assertSquare(sq) {
+  if (!Number.isInteger(sq) || sq < 0 || sq >= SQUARE_COUNT) {
+    throw new Error("不正な手: 升番号が盤外です");
+  }
+}
+
+/*
+{
+  "責務": { "assertSide": "陣営が BLACK か WHITE であることを確かめる" },
+  "処理": ["0 か 1 の整数か調べる", "外れていれば例外にする"],
+  "引数": { "side": "陣営の値" },
+  "戻り値": [],
+  "エラー": { "不正な手": "陣営が 0・1 以外" }
+}
+*/
+function assertSide(side) {
+  if (side !== BLACK && side !== WHITE) {
+    throw new Error("不正な手: 陣営の値が不正です");
+  }
+}
+
+/*
+{
   "責務": { "boardTerm": "1升の駒の material と PST の寄与（先手から見た値）を返す" },
   "処理": ["駒種と持ち主を取り出す", "後手の駒は 80 − sq で PST を引く", "価値と PST の和に符号を掛ける"],
   "引数": { "sq": "升番号（0〜80）", "code": "駒コード（0 以外）" },
@@ -292,7 +322,8 @@ export class ShogiUchiEvaluator {
     "戻り値": { "evaluator": "生成した評価器" },
     "エラー": {
       "長さ違い": "pieceAt が 81、hands が 14 でない",
-      "範囲外": "駒コードや持駒の枚数が範囲外"
+      "範囲外": "駒コードや持駒の枚数が範囲外",
+      "玉の二重": "同じ陣営の玉が2枚以上ある"
     }
   }
   */
@@ -302,10 +333,18 @@ export class ShogiUchiEvaluator {
     }
     this.pieceAt = Int8Array.from(pieceAt);
     this.hands = Uint8Array.from(hands);
+    // 陣営ごとの玉の数（先手、後手の順）
+    const kingCount = [0, 0];
     for (let sq = 0; sq < SQUARE_COUNT; sq++) {
       const code = this.pieceAt[sq];
       if (code < -14 || code > 14) {
         throw new Error("駒コードが範囲外です");
+      }
+      if (code === 8 || code === -8) {
+        kingCount[sideOf(code)] += 1;
+        if (kingCount[sideOf(code)] > 1) {
+          throw new Error("玉は各陣営に1枚だけです");
+        }
       }
     }
     for (let i = 0; i < this.hands.length; i++) {
@@ -389,12 +428,15 @@ export class ShogiUchiEvaluator {
     "戻り値": { "record": "取り消しの記録 {kind:'board', from, to, piece, captured, side}" },
     "副作用": { "盤面と持駒": "移動と取り駒で変える" },
     "エラー": {
-      "不正な手": "移動元が空、味方の駒の上へ動く、玉を取る、成れない駒を成る"
-    }
+      "不正な手": "升が盤外、移動元が空、味方の駒の上へ動く、玉を取る、成れない駒を成る、取った駒の持駒が上限を超える"
+    },
+    "補足": ["拒否する手は、盤面と持駒を1つも変えない（すべての検査を変更の前に行う）"]
   }
   */
   applyBoardMove(move) {
     const { from, to } = move;
+    assertSquare(from);
+    assertSquare(to);
     const piece = this.pieceAt[from];
     if (piece === 0) {
       throw new Error("不正な手: 移動元に駒がありません");
@@ -418,6 +460,13 @@ export class ShogiUchiEvaluator {
       }
       newKind = promoted;
     }
+    // 取った駒を持駒に足す前に上限を確かめる（変更の後で失敗すると盤面が壊れるため）
+    if (captured !== 0) {
+      const handIdx = side * HAND_KIND_COUNT + KIND_TO_BASE[Math.abs(captured)] - 1;
+      if (this.hands[handIdx] >= HAND_MAX) {
+        throw new Error("不正な手: 持駒の枚数が上限を超えます");
+      }
+    }
     // 移動元を空にしてから移動先へ置く。取った駒は setSquare が盤上の和から引く
     this.setSquare(from, 0);
     this.setSquare(to, signed(side, newKind));
@@ -435,13 +484,15 @@ export class ShogiUchiEvaluator {
     "戻り値": { "record": "取り消しの記録 {kind:'drop', side, base, to}" },
     "副作用": { "盤面と持駒": "打った分だけ変える" },
     "エラー": {
-      "不正な手": "基本駒種が範囲外、空でない升、持駒が無い"
+      "不正な手": "陣営が不正、升が盤外、基本駒種が範囲外、空でない升、持駒が無い"
     }
   }
   */
   applyDrop(move) {
     const { side, base, to } = move;
-    if (base < 1 || base > HAND_KIND_COUNT) {
+    assertSide(side);
+    assertSquare(to);
+    if (!Number.isInteger(base) || base < 1 || base > HAND_KIND_COUNT) {
       throw new Error("不正な手: 打てない駒種です");
     }
     if (this.pieceAt[to] !== 0) {
