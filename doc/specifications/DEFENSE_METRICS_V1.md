@@ -1,7 +1,7 @@
 # 防御性能 Metrics v1
 
 - 目的: 勝率以外に、大きな悪手の割合・破滅的な悪手を含む対局の割合・負けた対局の生存手数・引き分け率で防御性能を測る指標と、その集計レポートを定めます。
-- 状態: 実装済み（v1）。4 指標と補助指標 2 つの計算・集計レポート・テストは完成しています。対局データの生成と、未学習評価との比較による改善判定は未実装です（後述の「未実装（依存）」）。
+- 状態: 実装済み（v1）。4 指標と補助指標 2 つの計算・集計レポート・テストは完成しています。対局データの生成と、未学習評価との比較による改善判定は未実装です（後述の「仕様不足（#72）」）。
 - 最終確認日: 2026-12-25
 - 関連: [defense_metrics.py](../../tools/defense_metrics/defense_metrics.py)、[defense_metrics_test.py](../../tests/defense_metrics_test.py)、[リーグ多様性メトリクス](LEAGUE_DIVERSITY_METRICS.md)、[ISSUES_73-6 の #72 項](../ai_catalog/ISSUES_73-6.md)
 
@@ -88,7 +88,7 @@ Issue #72 の目的は「勝率以外の防御性能を評価できる metrics �
 | aggregate report | 完了       | `aggregate_report`                            |
 | tests            | 完了（8 件）  | `tests/defense_metrics_test.py`               |
 
-## 未実装（依存）
+## 仕様不足（#72）
 
 - 対局記録の生成（対局ごとの `result`・`plies`、手ごとの `eval_drops` の出力）: 未実装（依存: 対局データを出力する仕組みと、評価値の記録。解析記録は [ANALYSIS_RECORD_V1](../training/ANALYSIS_RECORD_V1.md) を参照）。
 - 同一条件の未学習評価との比較による改善判定（採用条件）: 未実装（依存: 対局データと、実測に基づく閾値の確定）。

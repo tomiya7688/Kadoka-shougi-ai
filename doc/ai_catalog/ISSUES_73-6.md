@@ -46,7 +46,7 @@
 - 完了条件:
   - [x] 3+ metrics（実装場所: tools/defense_metrics/defense_metrics.py / テスト: tests/defense_metrics_test.py）
   - [x] aggregate report（実装場所: tools/defense_metrics/defense_metrics.py の aggregate_report / テスト: tests/defense_metrics_test.py）
-  - [x] tests（実装場所: tests/defense_metrics_test.py / テスト: 7 件）
+  - [x] tests（実装場所: tests/defense_metrics_test.py / テスト: 8 件）
 - 仕様（要約）:
   - 実装範囲は「major blunder rate、catastrophic rate、survival length、draw rateのうち最低3つ」。
 - テスト観点:
