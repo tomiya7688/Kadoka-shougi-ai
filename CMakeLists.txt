@@ -484,6 +484,11 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_search_decision: 候補手ごとに延長・通常・削減・剪定を選ぶ学習可能な線形方策を提供する（Issue #255）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_search_decision tools/search_decision/src/search_decision_policy.cpp)
+
+target_include_directories(kadoka_shogi_search_decision PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_decision/include)
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
@@ -535,6 +540,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_alpha_beta_search_test tests/alpha_beta_search_test.cpp)
   target_link_libraries(kadoka_alpha_beta_search_test PRIVATE kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_alpha_beta_search_test COMMAND kadoka_alpha_beta_search_test)
+
+  # { 責務: [kadoka_search_decision_policy_test: 特徴・固定規則（王手・捕獲・成り・打ち・剪定の無効）・確信度の下限・結果による重みの調整・剪定の上限・不正入力を検証する], 依存: [kadoka_shogi_search_decision] }
+  add_executable(kadoka_search_decision_policy_test tests/search_decision_policy_test.cpp)
+  target_link_libraries(kadoka_search_decision_policy_test PRIVATE kadoka_shogi_search_decision)
+  add_test(NAME kadoka_search_decision_policy_test COMMAND kadoka_search_decision_policy_test)
 
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
@@ -702,6 +712,18 @@ if(BUILD_TESTING)
   add_executable(kadoka_fear_lab_test tests/fear_lab_test.cpp)
   target_link_libraries(kadoka_fear_lab_test PRIVATE kadoka_shogi_fear_lab)
   add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
+endif()
+
+# { 責務: [kadoka_shogi_search_extension: 枝ごとの延長・削減の規則と深さ配分・合計の検査を提供する（Issue #255）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_search_extension tools/search_extension/src/search_extension_policy.cpp)
+
+target_include_directories(kadoka_shogi_search_extension PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_extension/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_search_extension_policy_test: 延長・削減の閾値・深さ配分・合計上限・不正入力を検証する], 依存: [kadoka_shogi_search_extension] }
+  add_executable(kadoka_search_extension_policy_test tests/search_extension_policy_test.cpp)
+  target_link_libraries(kadoka_search_extension_policy_test PRIVATE kadoka_shogi_search_extension)
+  add_test(NAME kadoka_search_extension_policy_test COMMAND kadoka_search_extension_policy_test)
 endif()
 
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
