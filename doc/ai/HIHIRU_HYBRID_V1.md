@@ -37,16 +37,16 @@
  -> value = P(勝) − P(負)
 ```
 
-| 要素 | 内容 | 既定 | 根拠（Issue #402） |
-|---|---|---|---|
-| `cnn_blocks` | 残差ブロック数 | 6 | Hihiru-M 初期候補。sweep は 3/6/10（Issue 本文） |
-| `cnn_channels` | CNN のチャンネル数 | 128 | Hihiru-M 初期候補の CNN channels 128 |
-| `dim` | トークン幅 D | 192 | Hihiru-M 初期候補 D=192。CNN 出力は 1x1 畳み込みで D に合わせる |
-| `attn_layers` | Attention 層数 | 2 | Hihiru-M 初期候補。sweep は 1/2/4 |
-| `heads` | ヘッド数 | 6 | Hihiru-M 初期候補。192 は 6 で割り切れる（D が heads の約数である必要） |
-| `fusion` | 融合 | sequential | 本命 A。B residual は比較用に実装済み。C interleaved は未実装 |
-| `context` | 文脈トークン | none | 比較 A（broadcast 相当は未実装）と比較 B（global_token）の入口 |
-| `pos` | 位置符号 | learned | learned（学習埋め込み）、file_rank（筋と段の和）、none（対照） |
+| 要素             | 内容           | 既定         | 根拠（Issue #402）                                   |
+| -------------- | ------------ | ---------- | ------------------------------------------------ |
+| `cnn_blocks`   | 残差ブロック数      | 6          | Hihiru-M 初期候補。sweep は 3/6/10（Issue 本文）           |
+| `cnn_channels` | CNN のチャンネル数  | 128        | Hihiru-M 初期候補の CNN channels 128                  |
+| `dim`          | トークン幅 D      | 192        | Hihiru-M 初期候補 D=192。CNN 出力は 1x1 畳み込みで D に合わせる    |
+| `attn_layers`  | Attention 層数 | 2          | Hihiru-M 初期候補。sweep は 1/2/4                      |
+| `heads`        | ヘッド数         | 6          | Hihiru-M 初期候補。192 は 6 で割り切れる（D が heads の約数である必要） |
+| `fusion`       | 融合           | sequential | 本命 A。B residual は比較用に実装済み。C interleaved は未実装     |
+| `context`      | 文脈トークン       | none       | 比較 A（broadcast 相当は未実装）と比較 B（global_token）の入口     |
+| `pos`          | 位置符号         | learned    | learned（学習埋め込み）、file_rank（筋と段の和）、none（対照）        |
 
 既定値は初期値であり、実測で調整します。既定の FFN 比は 4 倍、ドロップアウトは 0 です。Issue #402 に値の指定がないため、初期値として固定し、学習実行（#428）の後に見直します（仕様不足 5）。
 
@@ -54,11 +54,11 @@
 
 同じ `HybridSpec` の `mode` を変えて、同じ入力・出力契約で比べます。
 
-| mode | CNN | 升埋め込み | Attention | 用途 |
-|---|---|---|---|---|
-| `hybrid` | 使う | 使わない | 使う | 融合（本命） |
-| `cnn_only` | 使う | 使わない | 使わない | 局所のみの対照。文脈トークンは作らない |
-| `attention_only` | 使わない | 使う（升ごとの線形） | 使う | 全升 Attention のみの対照 |
+| mode             | CNN  | 升埋め込み      | Attention | 用途                  |
+| ---------------- | ---- | ---------- | --------- | ------------------- |
+| `hybrid`         | 使う   | 使わない       | 使う        | 融合（本命）              |
+| `cnn_only`       | 使う   | 使わない       | 使わない      | 局所のみの対照。文脈トークンは作らない |
+| `attention_only` | 使わない | 使う（升ごとの線形） | 使う        | 全升 Attention のみの対照  |
 
 `cnn_only` は升間の結合を持たないため、受容野（stem と残差ブロックで半径 3）の外の升の入力が、他の升のトークンへ届きません。この性質は試験 `test_local_only_cannot_reach_far_square` で確かめます。
 
@@ -92,32 +92,32 @@ HybridGain = Rating(Hybrid) − max(Rating(CNNOnly), Rating(AttentionOnly))
 
 ## 依存先（main に無いもの）
 
-| 依存先 | 影響する完了条件 | 状態 |
-|---|---|---|
-| 共有 feature schema（#397-#401） | 持駒の入力、入力形式の統一 | 未着 |
-| 共有 action encoding と WDL 教師（#397-#401） | `policy_dim` の決定、学習の目標 | 未着 |
-| 学習実行（#428 runner） | CNN-only / Attention-only / Hybrid の学習比較、Elo 測定 | runner 未着 |
-| 共有 Rating と対局（#397-#401 の共通条件） | HybridGain の実測、Raw / Integrated / Full | 未着 |
-| 探索との統合（PUCT の batch 推論） | batch1 / batched 性能、Full の eval/s | 未着 |
-| GTX1080 の計測環境 | GTX1080 benchmark | 未着 |
-| Hihiru Dashboard（#323） | 可視化、attention diagnostic の表示 | 未着 |
+| 依存先                                    | 影響する完了条件                                        | 状態        |
+| -------------------------------------- | ----------------------------------------------- | --------- |
+| 共有 feature schema（#397-#401）           | 持駒の入力、入力形式の統一                                   | 未着        |
+| 共有 action encoding と WDL 教師（#397-#401） | `policy_dim` の決定、学習の目標                          | 未着        |
+| 学習実行（#428 runner）                      | CNN-only / Attention-only / Hybrid の学習比較、Elo 測定 | runner 未着 |
+| 共有 Rating と対局（#397-#401 の共通条件）         | HybridGain の実測、Raw / Integrated / Full          | 未着        |
+| 探索との統合（PUCT の batch 推論）                | batch1 / batched 性能、Full の eval/s               | 未着        |
+| GTX1080 の計測環境                          | GTX1080 benchmark                               | 未着        |
+| Hihiru Dashboard（#323）                 | 可視化、attention diagnostic の表示                    | 未着        |
 
 学習・対局は実行していません（runner 未着のため）。
 
 ## 完了条件の状態
 
-| 完了条件（Issue #402） | 状態 | 試験 |
-|---|---|---|
-| LocalBoardCNN | 実装済み | `test_shapes_for_all_combinations`、`test_local_only_cannot_reach_far_square` |
-| 9x9 から 81 への tokenizer | 実装済み（`BoardTokenizer` の位置符号は別。トークン化は `forward_tokens`） | `test_token_count_and_global_token` |
-| context token experiment | 入口のみ（`global_token`）。値の実験は仕様不足 1 のため未実施 | `test_token_count_and_global_token` |
-| full self-attention | 実装済み | `test_local_only_cannot_reach_far_square` |
-| positional encoding comparison | 3 種類を実装（learned / file_rank / none）。相対位置は未実装 | `test_shapes_for_all_combinations` |
-| Policy / WDL heads | 実装済み | `test_shapes_for_all_combinations` |
-| CNN-only / Attention-only ablation | 実装済み（mode） | `test_mode_selects_layers` |
-| HybridGain と long-range challenge suite | HybridGain の式と判定は実装済み。suite は未実装（盤面データと Rating が依存先） | `HybridGainTest` |
-| batch1 / batched benchmark と GTX1080 | 未実装（依存先） | なし |
-| Pure / Reference と Hihiru Dashboard | 未実装（依存先 #323） | なし |
+| 完了条件（Issue #402）                        | 状態                                                     | 試験                                                                           |
+| --------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| LocalBoardCNN                           | 実装済み                                                   | `test_shapes_for_all_combinations`、`test_local_only_cannot_reach_far_square` |
+| 9x9 から 81 への tokenizer                  | 実装済み（`BoardTokenizer` の位置符号は別。トークン化は `forward_tokens`） | `test_token_count_and_global_token`                                          |
+| context token experiment                | 入口のみ（`global_token`）。値の実験は仕様不足 1 のため未実施                | `test_token_count_and_global_token`                                          |
+| full self-attention                     | 実装済み                                                   | `test_local_only_cannot_reach_far_square`                                    |
+| positional encoding comparison          | 3 種類を実装（learned / file_rank / none）。相対位置は未実装           | `test_shapes_for_all_combinations`                                           |
+| Policy / WDL heads                      | 実装済み                                                   | `test_shapes_for_all_combinations`                                           |
+| CNN-only / Attention-only ablation      | 実装済み（mode）                                             | `test_mode_selects_layers`                                                   |
+| HybridGain と long-range challenge suite | HybridGain の式と判定は実装済み。suite は未実装（盤面データと Rating が依存先）   | `HybridGainTest`                                                             |
+| batch1 / batched benchmark と GTX1080    | 未実装（依存先）                                               | なし                                                                           |
+| Pure / Reference と Hihiru Dashboard     | 未実装（依存先 #323）                                          | なし                                                                           |
 
 ## 検証
 
