@@ -92,6 +92,17 @@ flowchart LR
   - [ ] Tetris の rule または piece distribution variant への適用（未実装。依存: #208 Game Adapter、Tetris の Adapter）。
   - [ ] 将棋・チェス・オセロの unknown opponent への評価（未実装。依存: 対局の評価基盤と Game Adapter）。
 
+## 仕様不足（#272）
+
+Issue 本文に記載がなく、本設計では決めていない項目です。推測の値は置いていません。
+
+- 失敗時の扱い: 本文に記載なし。現状は不正入力を `std::invalid_argument` で拒否するのみです。運用上の失敗（改善しない場合の扱い）の方針は未定です。
+- 「性能が改善する」の基準値: 本文に記載なし。現状は評価用 episode の平均対数損失の改善量と、呼び出し元が与える最低改善量（`min_gain`）で判定します。`min_gain` の既定値は未定です。依存: なし（利用者の決定待ち）。
+- 対局からの episode 作成（未見 opponent・variant の評価データ）: 依存: #208 Game Adapter。
+- Mahjong の opponent adaptation: 依存: #208 Game Adapter、Mahjong の対局 Adapter。
+- Tetris の rule または piece distribution variant: 依存: #208 Game Adapter、Tetris の Adapter。
+- 将棋・チェス・オセロの unknown opponent・style への評価: 依存: 対局の評価基盤と Game Adapter。
+
 ## 関連資料
 
 - 実装: [`tools/fast_adaptation/include/kadoka/adaptation/fast_adaptation.hpp`](../../tools/fast_adaptation/include/kadoka/adaptation/fast_adaptation.hpp)、[`tools/fast_adaptation/src/fast_adaptation.cpp`](../../tools/fast_adaptation/src/fast_adaptation.cpp)
