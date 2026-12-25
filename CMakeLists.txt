@@ -520,6 +520,11 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_jepa_latent_objectives: JEPA型潜在表現AIのEMA更新・予測損失・表現崩壊の統計（分散の下限と共分散）を提供する（Issue #551）], 依存: [] }
+add_library(kadoka_shogi_jepa_latent_objectives tools/jepa_latent/src/latent_objectives.cpp)
+
+target_include_directories(kadoka_shogi_jepa_latent_objectives PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/jepa_latent/include)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
@@ -540,6 +545,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
   target_link_libraries(kadoka_not_minus_selector_test PRIVATE kadoka_shogi_not_minus)
   add_test(NAME kadoka_not_minus_selector_test COMMAND kadoka_not_minus_selector_test)
+
+  # { 責務: [kadoka_jepa_latent_objectives_test: EMA更新・予測損失・表現崩壊の統計（既知値、境界、不正入力）を検証する（Issue #551）], 依存: [kadoka_shogi_jepa_latent_objectives] }
+  add_executable(kadoka_jepa_latent_objectives_test tests/jepa_latent_objectives_test.cpp)
+  target_link_libraries(kadoka_jepa_latent_objectives_test PRIVATE kadoka_shogi_jepa_latent_objectives)
+  add_test(NAME kadoka_jepa_latent_objectives_test COMMAND kadoka_jepa_latent_objectives_test)
 
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
