@@ -6,6 +6,7 @@
 
 #include "kadoka/search_family/search_family.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <functional>
@@ -22,6 +23,7 @@ using kadoka::search_family::FamilyConfig;
 using kadoka::search_family::Progress;
 using kadoka::search_family::run_until_stop;
 using kadoka::search_family::SearchFamily;
+using kadoka::search_family::stop_reason_name;
 using kadoka::search_family::StopReason;
 using kadoka::search_family::validate_config;
 using kadoka::search_family::visit_share_confidence;
@@ -154,6 +156,57 @@ void test_decide_stop_priority() {
     FamilyConfig no_optional;
     no_optional.max_nodes = 100;
     require(decide_stop(no_optional, depth) == StopReason::Continue, "unset depth and confidence must not stop");
+}
+
+/* {
+  "責務": {"test_time_limit": "経過時間の上限で止まること、時間が他の条件より後に判定されること、不正な時間を拒否することを確かめる"},
+  "処理": ["1: 時間の上限に達すれば TimeLimitReached を返す", "2: 時間の上限未満なら Continue を返す", "3: ノード数の予算が先なら予算を返す", "4: 0ms・負の時間・負の経過を拒否する", "5: 時間の上限が無ければ時間では止めない", "6: 時間が減る step を拒否する"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": {"runtime_error": "不一致", "invalid_argument": "期待どおり拒否されない"}
+}
+*/
+void test_time_limit() {
+    FamilyConfig config;
+    config.max_nodes = 100;
+    config.max_time = std::chrono::milliseconds(50);
+
+    Progress progress;
+    progress.nodes_used = 10;
+    progress.elapsed = std::chrono::milliseconds(49);
+    require(decide_stop(config, progress) == StopReason::Continue, "elapsed below max_time must continue");
+
+    progress.elapsed = std::chrono::milliseconds(50);
+    require(decide_stop(config, progress) == StopReason::TimeLimitReached, "elapsed at max_time must stop");
+    require(stop_reason_name(StopReason::TimeLimitReached) == "time_limit_reached", "time limit name must match");
+
+    Progress budget = progress;
+    budget.nodes_used = 100;
+    require(decide_stop(config, budget) == StopReason::NodeBudgetExhausted, "budget must take priority over time");
+
+    FamilyConfig no_time = config;
+    no_time.max_time.reset();
+    require(decide_stop(no_time, progress) == StopReason::Continue, "unset max_time must not stop by time");
+
+    FamilyConfig zero_time = config;
+    zero_time.max_time = std::chrono::milliseconds(0);
+    expect_invalid([&] { validate_config(zero_time); }, "max_time of 0 ms must be rejected");
+
+    Progress negative = progress;
+    negative.elapsed = std::chrono::milliseconds(-1);
+    expect_invalid([&] { (void)decide_stop(config, negative); }, "negative elapsed must be rejected");
+
+    expect_invalid(
+        [&] {
+            (void)run_until_stop(config, [](std::uint64_t iteration) {
+                Progress next;
+                next.nodes_used = (iteration + 1) * 10;
+                next.elapsed = std::chrono::milliseconds(iteration == 0 ? 20 : 10);
+                return next;
+            });
+        },
+        "decreasing elapsed must be rejected");
 }
 
 /* {
@@ -299,6 +352,7 @@ int main() {
         test_run_until_stop_confidence();
         test_run_until_stop_depth();
         test_run_until_stop_rejects_bad_steps();
+        test_time_limit();
     } catch (const std::exception& error) {
         std::cerr << "search_family_test failed: " << error.what() << '\n';
         return 1;

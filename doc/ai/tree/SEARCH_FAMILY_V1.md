@@ -1,7 +1,7 @@
 # 探索ファミリの共通設定と停止条件（v1）
 
 - 目的: αβ・MCTS・Expectimax・Beam の4つの探索ファミリに共通の設定（計算予算・停止条件・信頼度）と、停止判定の規則を定めます。
-- 状態: 一部実装（共通設定・停止条件・Strategy への包みと既定値はテスト付き、CMake に登録済み。代表ゲームの baseline と既存探索への接続は未実装）
+- 状態: 一部実装（共通設定・停止条件（時間の上限を含む）・Strategy への包みと既定値はテスト付き、CMake に登録済み。代表ゲームの baseline と既存探索への接続は未実装）
 - 最終確認日: 2026-12-25
 - 親ページ: [αβ探索 v1](ALPHA_BETA_SEARCH_V1.md)
 - 関連: [AI手法カタログと Strategy / Trainer 共通 I/F v1](../AI_TECHNIQUE_CATALOG_V1.md)（#205）
@@ -79,6 +79,9 @@
 - 信頼度は 0 以上 1 以下の有限値です。MCTS では `visit_share_confidence(最善の子の訪問数, 子の訪問数の合計)` を使います。αβ・Expectimax・Beam の信頼度は、各探索が定義する値を渡します。定義は未実装です（依存: #208 の evaluator / confidence 契約）。
 - `run_until_stop` は、判定、step の実行、経過の検査を繰り返します。step の累計ノード数は必ず増える必要があります。増えない step は無限ループになるため拒否します。
 - 予算は反復の前に判定するため、最後の反復で上限を超えることがあります。
+- 時間の上限（`max_time`、ミリ秒、1ms 以上）は、停止条件の中で最後に判定します。経過時間（`Progress::elapsed`、0 以上）は呼び出し側が計測して渡します。判定関数の中では時計を読みません。経過時間は減らないことが必要で、減る step は `invalid_argument` です（#210）。
+- 時間の判定を最後にするのは、ノード数・深さ・信頼度だけで決まる停止が、時計の値に依らず同じ結果になるためです。時間の上限を先に判定する案は、同じ設定でも実行速度で止まる理由が変わるため退けました。
+- `FamilyStrategy::decide` の `time_limit` は、まだ時計を読む経路を持たないため `invalid_argument` のままです（後続で接続します）。
 
 ## 規則
 
@@ -93,7 +96,7 @@
 - 既存 `AlphaBetaSearch` と `UctStrategy` の探索ループを `run_until_stop` に接続すること（依存: #208）。
 - Expectimax の chance node と Beam の幅制御（依存: #208、Game Adapter 契約）。
 - ファミリごとの既定値（上の表）の置き換え（依存: 上記 baseline）。
-- `time_limit` による停止（依存: 時計の判定の設計）。
+- `FamilyStrategy::decide` の `time_limit` による停止（時計を読む反復ループの接続。純粋な判定 `decide_stop` は実装済み）。
 - 信頼度の定義の統一（αβ・Expectimax・Beam の信頼度は反復関数が返す値のみ。定義は #208 の confidence 契約）。
 - StrategyEngine への接続（依存: #205 の StrategyEngine、#208 の Game Adapter）。
 
@@ -105,7 +108,7 @@
 - αβ・MCTS の既存探索ループの `run_until_stop` への接続: #208 の evaluator / confidence 契約が必要です。必要な仕様は、各反復が使ったノード数を返す規則と、MCTS の訪問数の取り方です。
 - Expectimax の chance node と Beam の幅制御: #208 の chance event 契約と Game Adapter 契約が必要です。必要な仕様は、確率的な分岐の表現と、各深さで残す候補数の決め方です。
 - 既定値の置き換え（上の表の仮の値）: 上の baseline が必要です。現状の値はすべて #210 の仮の値です。
-- `time_limit` による停止: 時計で判定する規則（経過時間の計測単位と、予算との優先順位）が必要です。
+- `FamilyStrategy::decide` の `time_limit` による停止: 判定の規則（単位はミリ秒、予算より後に判定）は決めて実装済みです。残りは、反復ループの中で経過時間を計測して `Progress::elapsed` に入れる接続です（依存: 時計を読む反復ループの設計。#208 の Strategy 契約で扱います）。
 - 信頼度の統一定義: #208 の confidence 契約が必要です。
 
 ## 検査
@@ -115,6 +118,7 @@
 - 4つのファミリの識別名と、未知の値の拒否。
 - 設定の不正値（予算0、深さ0、NaN や 1 超の信頼度、未知のファミリ）が拒否されること。
 - 予算・深さ・信頼度の判定と、予算の優先。
+- 時間の上限の判定、時間が最後に判定されること、0ms・負の経過・減る経過時間の拒否。
 - 訪問割合の信頼度の計算と不正入力の拒否。
 
 `kadoka_search_family_strategy_test`（CTest 登録）で次を確かめます。

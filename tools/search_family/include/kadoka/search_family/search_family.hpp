@@ -6,6 +6,7 @@
 }
 */
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -28,7 +29,7 @@ enum class SearchFamily {
 
 /* {
   "責務": {"StopReason": "探索を止めた理由を表す列挙体"},
-  "補足": ["Continue は停止しないことを表す"]
+  "補足": ["Continue は停止しないことを表す", "TimeLimitReached は経過時間の上限（max_time）に達したことを表す（#210）"]
 }
 */
 enum class StopReason {
@@ -36,6 +37,7 @@ enum class StopReason {
     NodeBudgetExhausted,
     DepthLimitReached,
     ConfidenceReached,
+    TimeLimitReached,
 };
 
 /* {
@@ -44,7 +46,8 @@ enum class StopReason {
     "family": "探索ファミリの種類",
     "max_nodes": "計算予算としてのノード数の上限。1以上が必要",
     "max_depth": "探索深さの上限。nullopt なら深さで止めない。指定時は1以上",
-    "min_confidence": "この信頼度以上で止める。nullopt なら信頼度で止めない。指定時は0以上1以下の有限値"
+    "min_confidence": "この信頼度以上で止める。nullopt なら信頼度で止めない。指定時は0以上1以下の有限値",
+    "max_time": "経過時間の上限（ミリ秒）。nullopt なら時間で止めない。指定時は1ms以上。時計の読み取りは呼び出し側が行い、Progress::elapsed で渡す（#210）"
   },
   "補足": ["max_nodes に既定値は置かない。呼び出し側が必ず指定する（既定値は代表ゲームの baseline 後に決める）"]
 }
@@ -54,6 +57,7 @@ struct FamilyConfig {
     std::uint64_t max_nodes = 0;
     std::optional<std::uint32_t> max_depth;
     std::optional<double> min_confidence;
+    std::optional<std::chrono::milliseconds> max_time;
 };
 
 /* {
@@ -61,7 +65,8 @@ struct FamilyConfig {
   "フィールド": {
     "nodes_used": "これまでに使ったノード数の累計",
     "depth_reached": "これまでに到達した最大の深さ",
-    "confidence": "現在の最善手の信頼度。0以上1以下の有限値"
+    "confidence": "現在の最善手の信頼度。0以上1以下の有限値",
+    "elapsed": "探索の開始からの経過時間（ミリ秒）。0以上。呼び出し側が計測して渡す。既定値は0（#210）"
   }
 }
 */
@@ -69,6 +74,7 @@ struct Progress {
     std::uint64_t nodes_used = 0;
     std::uint32_t depth_reached = 0;
     double confidence = 0.0;
+    std::chrono::milliseconds elapsed{0};
 };
 
 /* {
@@ -109,7 +115,7 @@ using StepFunction = std::function<Progress(std::uint64_t iteration)>;
   "責務": {"stop_reason_name": "停止理由の識別名を返す"},
   "処理": ["1: 列挙値を名前に対応させる", "2: 未知の値は拒否する"],
   "引数": {"reason": "停止理由"},
-  "戻り値": {"name": "continue・node_budget_exhausted・depth_limit_reached・confidence_reached のいずれか"},
+  "戻り値": {"name": "continue・node_budget_exhausted・depth_limit_reached・confidence_reached・time_limit_reached のいずれか"},
   "副作用": "なし",
   "エラー": {"invalid_argument": "未知の列挙値"}
 }
@@ -118,7 +124,7 @@ using StepFunction = std::function<Progress(std::uint64_t iteration)>;
 
 /* {
   "責務": {"validate_config": "探索の設定が契約を満たすか検査する"},
-  "処理": ["1: 探索ファミリが既知か確かめる", "2: max_nodes が1以上か確かめる", "3: max_depth が指定されていれば1以上か確かめる", "4: min_confidence が指定されていれば0以上1以下の有限値か確かめる"],
+  "処理": ["1: 探索ファミリが既知か確かめる", "2: max_nodes が1以上か確かめる", "3: max_depth が指定されていれば1以上か確かめる", "4: min_confidence が指定されていれば0以上1以下の有限値か確かめる", "5: max_time が指定されていれば1ms以上か確かめる"],
   "引数": {"config": "検査する設定"},
   "戻り値": {},
   "副作用": "なし",
@@ -128,23 +134,24 @@ using StepFunction = std::function<Progress(std::uint64_t iteration)>;
 void validate_config(const FamilyConfig& config);
 
 /* {
-  "責務": {"validate_progress": "途中経過の信頼度が0以上1以下の有限値か検査する"},
-  "処理": ["1: 信頼度が有限か確かめる", "2: 信頼度が0以上1以下か確かめる"],
+  "責務": {"validate_progress": "途中経過の信頼度が0以上1以下の有限値で、経過時間が0以上か検査する"},
+  "処理": ["1: 信頼度が有限か確かめる", "2: 信頼度が0以上1以下か確かめる", "3: 経過時間が0以上か確かめる"],
   "引数": {"progress": "検査する経過"},
   "戻り値": {},
   "副作用": "なし",
-  "エラー": {"invalid_argument": "信頼度が有限でないか、0未満か1を超える"}
+  "エラー": {"invalid_argument": "信頼度が有限でないか、0未満か1を超える、または経過時間が負"}
 }
 */
 void validate_progress(const Progress& progress);
 
 /* {
   "責務": {"decide_stop": "現在の経過で探索を止めるべきか判定する"},
-  "処理": ["1: 設定と経過を検査する", "2: ノード数が予算に達していれば NodeBudgetExhausted を返す", "3: 深さが上限に達していれば DepthLimitReached を返す", "4: 信頼度が閾値以上なら ConfidenceReached を返す", "5: いずれも満たさなければ Continue を返す"],
+  "処理": ["1: 設定と経過を検査する", "2: ノード数が予算に達していれば NodeBudgetExhausted を返す", "3: 深さが上限に達していれば DepthLimitReached を返す", "4: 信頼度が閾値以上なら ConfidenceReached を返す", "5: max_time が指定され経過時間がそれ以上なら TimeLimitReached を返す", "6: いずれも満たさなければ Continue を返す"],
   "引数": {"config": "探索の設定", "progress": "現在の経過"},
   "戻り値": {"reason": "停止理由。止めない場合は Continue"},
   "副作用": "なし",
-  "エラー": {"invalid_argument": "設定または経過が契約を満たさない"}
+  "エラー": {"invalid_argument": "設定または経過が契約を満たさない"},
+  "補足": ["時間は最後に判定する。ノード数・深さ・信頼度だけで決まる停止は、経過時間に依らず同じ結果になる（#210）"]
 }
 */
 [[nodiscard]] StopReason decide_stop(const FamilyConfig& config, const Progress& progress);
@@ -162,11 +169,11 @@ void validate_progress(const Progress& progress);
 
 /* {
   "責務": {"run_until_stop": "探索ファミリに共通の停止条件で、step を繰り返し実行して止める"},
-  "処理": ["1: 設定を検査する", "2: 停止条件を判定し、止めるなら結果を返す", "3: step を1回実行して経過を検査する", "4: ノード数が増えていなければ拒否する（止まらない探索を防ぐ）", "5: 経過を更新して2へ戻る"],
+  "処理": ["1: 設定を検査する", "2: 停止条件を判定し、止めるなら結果を返す", "3: step を1回実行して経過を検査する", "4: ノード数が増えていなければ拒否する（止まらない探索を防ぐ）", "5: 経過時間が減っていれば拒否する", "6: 経過を更新して2へ戻る"],
   "引数": {"config": "探索の設定", "step": "1反復分の探索を行う関数"},
   "戻り値": {"result": "停止理由・反復回数・停止時の経過"},
   "副作用": "step を呼び出した回数だけ探索が進む",
-  "エラー": {"invalid_argument": "設定が不正、step が空、経過が不正、またはノード数が増えない"},
+  "エラー": {"invalid_argument": "設定が不正、step が空、経過が不正、ノード数が増えない、または経過時間が減る"},
   "補足": ["予算は反復の前に判定するため、最後の反復で上限を超えることがある"]
 }
 */

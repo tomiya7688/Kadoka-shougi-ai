@@ -8,6 +8,7 @@
 
 #include "kadoka/ai_technique/contract.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -58,6 +59,8 @@ std::string stop_reason_name(const StopReason reason) {
         return "depth_limit_reached";
     case StopReason::ConfidenceReached:
         return "confidence_reached";
+    case StopReason::TimeLimitReached:
+        return "time_limit_reached";
     }
     throw std::invalid_argument("unknown stop reason");
 }
@@ -71,10 +74,15 @@ void validate_config(const FamilyConfig& config) {
         throw std::invalid_argument("max_depth must be at least 1 when set");
     if (config.min_confidence.has_value())
         require_unit_interval(*config.min_confidence, "min_confidence");
+    /* 時間の上限は1ms以上だけを受け付ける（0msでは最初の判定で必ず止まり、探索にならない） */
+    if (config.max_time.has_value() && *config.max_time < std::chrono::milliseconds(1))
+        throw std::invalid_argument("max_time must be at least 1 ms when set");
 }
 
 void validate_progress(const Progress& progress) {
     require_unit_interval(progress.confidence, "confidence");
+    if (progress.elapsed < std::chrono::milliseconds(0))
+        throw std::invalid_argument("elapsed must not be negative");
 }
 
 StopReason decide_stop(const FamilyConfig& config, const Progress& progress) {
@@ -87,6 +95,9 @@ StopReason decide_stop(const FamilyConfig& config, const Progress& progress) {
         return StopReason::DepthLimitReached;
     if (config.min_confidence.has_value() && progress.confidence >= *config.min_confidence)
         return StopReason::ConfidenceReached;
+    /* 時間は最後に見る。時計の値に依らず、他の条件で決まる停止結果を変えないため */
+    if (config.max_time.has_value() && progress.elapsed >= *config.max_time)
+        return StopReason::TimeLimitReached;
     return StopReason::Continue;
 }
 
@@ -117,6 +128,8 @@ StopResult run_until_stop(const FamilyConfig& config, const StepFunction& step) 
             throw std::invalid_argument("step must increase nodes_used");
         if (next.depth_reached < progress.depth_reached)
             throw std::invalid_argument("depth_reached must not decrease");
+        if (next.elapsed < progress.elapsed)
+            throw std::invalid_argument("elapsed must not decrease");
         progress = next;
         ++iteration;
     }
