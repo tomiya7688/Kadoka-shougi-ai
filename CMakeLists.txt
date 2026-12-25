@@ -125,6 +125,11 @@ target_include_directories(kadoka_shogi_pure_best_first
 
 target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
                                                           kadoka_shogi_best_manifest)
+# { 責務: [kadoka_shogi_ghost_net: Ghost Module の形状・コスト計算と GhostUtility・相関指標を提供する（Issue #401）], 依存: [なし] }
+add_library(kadoka_shogi_ghost_net tools/ghost_net/src/ghost_module.cpp)
+
+target_include_directories(kadoka_shogi_ghost_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ghost_net/include)
+
 add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
                                        tools/pure_thompson/src/thompson_engine.cpp)
 set_target_properties(kadoka_shogi_pure_thompson PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1023,6 +1028,10 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
   endif()
+
+  add_executable(ghost_net_test tests/ghost_net_test.cpp)
+  target_link_libraries(ghost_net_test PRIVATE kadoka_shogi_ghost_net)
+  add_test(NAME ghost_net_test COMMAND ghost_net_test)
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)
