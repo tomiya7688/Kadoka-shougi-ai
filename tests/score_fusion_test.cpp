@@ -129,6 +129,74 @@ void test_invalid_inputs_rejected() {
     require(rejects({nan, 1.0, 1.0, 1.0}), "NaN value must be rejected");
 }
 
+/*
+{
+  "責務": { "test_fuse_recorded_counts": "統合結果と、使用・欠損の記録が一致することを確かめる" },
+  "処理": ["欠損1成分と信頼度付きの2成分を統合する", "スコアと記録の数と有効重みの合計を確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": { "runtime_error": "不一致のとき" }
+}
+*/
+void test_fuse_recorded_counts() {
+    WeightedFusion fusion;
+    // 欠損（重み5は除外）、0.5 を有効重み1、1.0 を有効重み2*0.5=1。 (1*0.5 + 1*1.0) / 2 = 0.75
+    const std::vector<FusionInput> inputs{{std::nullopt, 1.0, 5.0, 1.0}, {0.5, 1.0, 1.0, 1.0}, {1.0, 1.0, 2.0, 0.5}};
+    const auto record = kadoka::score_fusion::fuse_recorded(fusion, inputs);
+    require(record.score.has_value() && near(*record.score, 0.75), "recorded score must match the fused score");
+    require(record.used_count == 2, "used count must be 2");
+    require(record.missing_count == 1, "missing count must be 1");
+    require(near(record.effective_weight_sum, 2.0), "effective weight sum must be 2.0");
+}
+
+/*
+{
+  "責務": { "test_fuse_candidates_per_candidate": "候補手ごとに差し込んだ評価関数の結果が統合されることを確かめる" },
+  "処理": ["値を尺度で割る評価関数と、常に欠損の評価関数を差し込む", "候補手ごとに統合結果と欠損数を確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": { "runtime_error": "不一致のとき" }
+}
+*/
+void test_fuse_candidates_per_candidate() {
+    WeightedFusion fusion;
+    const std::vector<int> candidates{10, 30};
+    const std::vector<kadoka::score_fusion::ComponentScorer<int>> scorers{
+        [](const int& candidate) { return FusionInput{static_cast<double>(candidate), 10.0, 1.0, 1.0}; },
+        [](const int&) { return FusionInput{std::nullopt, 1.0, 1.0, 1.0}; },
+    };
+    const auto records = kadoka::score_fusion::fuse_candidates<int>(fusion, candidates, scorers);
+    require(records.size() == 2, "one record per candidate");
+    require(records[0].score.has_value() && near(*records[0].score, 1.0), "candidate 10 normalizes to 1.0");
+    require(records[1].score.has_value() && near(*records[1].score, 3.0), "candidate 30 normalizes to 3.0");
+    require(records[0].missing_count == 1 && records[1].missing_count == 1, "missing scorer must be counted");
+}
+
+/*
+{
+  "責務": { "test_empty_scorer_rejected": "空の評価関数が差し込まれたとき拒否することを確かめる" },
+  "処理": ["空の ComponentScorer を含めて呼ぶ", "invalid_argument になるか確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": { "runtime_error": "例外が出ない場合" }
+}
+*/
+void test_empty_scorer_rejected() {
+    WeightedFusion fusion;
+    const std::vector<int> candidates{1};
+    const std::vector<kadoka::score_fusion::ComponentScorer<int>> scorers{kadoka::score_fusion::ComponentScorer<int>{}};
+    bool rejected = false;
+    try {
+        (void)kadoka::score_fusion::fuse_candidates<int>(fusion, candidates, scorers);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "empty component scorer must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -138,6 +206,9 @@ int main() {
         test_missing_component_renormalized();
         test_no_usable_component_is_nullopt();
         test_invalid_inputs_rejected();
+        test_fuse_recorded_counts();
+        test_fuse_candidates_per_candidate();
+        test_empty_scorer_rejected();
     } catch (const std::exception& error) {
         std::cerr << "score_fusion_test failed: " << error.what() << '\n';
         return 1;
