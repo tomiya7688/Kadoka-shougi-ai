@@ -526,6 +526,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_pure_mtdf_test: MTD(f) 探索が全幅negamaxと同じ値になること・合法手・予算と時間の上限・不正な設定の拒否を検証する], 依存: [kadoka_shogi_pure_mtdf] }
+  add_executable(kadoka_pure_mtdf_test tests/pure_mtdf_test.cpp)
+  target_link_libraries(kadoka_pure_mtdf_test PRIVATE kadoka_shogi_pure_mtdf)
+  add_test(NAME kadoka_pure_mtdf_test COMMAND kadoka_pure_mtdf_test)
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -592,6 +597,12 @@ add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search
 target_include_directories(kadoka_shogi_pure_tabu_search
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_tabu_search/include)
 target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_pure_mtdf: MTD(f) の反復深化探索（前回値の初期推定・ゼロ幅αβ・TT付き）を提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_core] }
+add_library(kadoka_shogi_pure_mtdf tools/pure_mtdf/src/mtdf_search.cpp)
+target_include_directories(kadoka_shogi_pure_mtdf
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_mtdf/include)
+target_link_libraries(kadoka_shogi_pure_mtdf PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
