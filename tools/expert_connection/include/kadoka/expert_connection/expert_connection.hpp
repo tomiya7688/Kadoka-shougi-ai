@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -230,5 +231,59 @@ kadoka::shogi::SearchLimits to_search_limits(const ExpertBudget& budget);
   "エラー": "expert_id が空、評価値が有限でない、または完了・中断の証拠に根手が無い時は std::invalid_argument"
 } */
 FusionResult fuse_root_evidence(std::span<const RootEvidence> evidence);
+
+/* {
+  "責務": "ExpertCall: 1つの expert を、割り当てられた SearchLimits で呼び、根の証拠を返す関数の型（ExpertRunner の差し替え点。#305 の YukiExpert と #443 の ExpertRunner は、この型の関数として接続する）",
+  "引数": { "limits": "この expert に割り当てた時間とノード上限" },
+  "戻り値": "根の証拠。例外を送出した時は Failed の証拠として扱う",
+  "副作用": "expert の実行（呼び出し側の実装による）",
+  "補足": ["依存先の実装前は、テストの fake を使う（#518）"]
+} */
+using ExpertCall = std::function<RootEvidence(const kadoka::shogi::SearchLimits& limits)>;
+
+/* {
+  "責務": "ExpertEntry: 呼び出す expert の識別子と呼び出し関数の組を保持する",
+  "フィールド": {
+    "expert_id": "expert の識別子（空は不可）。返された証拠の expert_id はこの値に揃える",
+    "call": "expert を呼ぶ関数（ExpertCall）"
+  }
+} */
+struct ExpertEntry {
+    std::string expert_id;
+    ExpertCall call;
+};
+
+/* {
+  "責務": "ExpertRunOutcome: 予算付きの expert 実行の結果（割当、各 expert の証拠、統合結果）を保持する",
+  "フィールド": {
+    "plan": "予算の割当と最終確定の予約",
+    "evidence": "expert ごとの根の証拠（入力の順序と同じ）",
+    "fusion": "根の証拠の統合結果"
+  }
+} */
+struct ExpertRunOutcome {
+    BudgetPlan plan;
+    std::vector<RootEvidence> evidence;
+    FusionResult fusion;
+};
+
+/* {
+  "責務": "run_budgeted_experts: 残量を expert へ均等に割り当て、各 expert を SearchLimits 付きで呼び、根の証拠を統合する（接続の I/F）",
+  "処理": [
+    "1: expert_id が空の entry を拒否する",
+    "2: input の expert_count を experts の数に揃えて plan_budget で割り当てる",
+    "3: 各 expert を to_search_limits の結果で呼ぶ。例外を送出した expert は Failed の証拠にする",
+    "4: 返された証拠の expert_id を entry の expert_id に揃える",
+    "5: fuse_root_evidence で統合する"
+  ],
+  "引数": {
+    "experts": "呼び出す expert の一覧（空は不可）",
+    "input": "残量とノード上限。expert_count は experts の数で置き換える"
+  },
+  "戻り値": "予算の割当、証拠、統合結果",
+  "副作用": "各 expert の呼び出し（ExpertCall の中身による）",
+  "エラー": "experts が空、expert_id が空、残量が負の時は std::invalid_argument。統合の入力が不正な時も std::invalid_argument（呼び出し側の実装の不備）"
+} */
+ExpertRunOutcome run_budgeted_experts(std::span<const ExpertEntry> experts, const BudgetInput& input);
 
 } /* namespace kadoka::expert_connection */

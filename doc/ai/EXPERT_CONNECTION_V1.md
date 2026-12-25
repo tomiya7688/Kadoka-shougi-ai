@@ -1,10 +1,10 @@
 # Expert 接続 v1（ユキムラ → 賢者メリースライム）
 
 - 目的: 賢者メリースライム（#443）が専門AIのユキムラ（#305）を Expert として呼ぶ時の、予算の割当と、根の証拠の統合の規則を定めます。
-- 状態: 一部実装（純粋部分と SearchLimits への変換のみ。取消しと対局への接続は未実装）
+- 状態: 一部実装（純粋部分、SearchLimits への変換、呼び出しの I/F `run_budgeted_experts`。YukiExpert・ExpertRunner の実体への接続、取消し、対局への接続は未実装）
 - 最終確認日: 2026-12-25
 
-> 要約: 残り時間とノードを expert へ均等に割り当て、最終確定の分を予約します（`plan_budget`）。割当は `SearchLimits` の時間とノード上限へ変換できます（`to_search_limits`）。各 expert の根の証拠（厳密・推定・境界、完了深さ、停止理由、fallback）を、尺度が同じ時だけ統合します（`fuse_root_evidence`）。異尺度、矛盾する厳密な証拠、全 expert 失敗は、統合せずに理由を返します。この純粋部分は `tools/expert_connection` に実装済みです。ユキムラの Expert 実体と、メリースライムの ExpertRunner への接続は依存先の実装待ちで、未実装です。
+> 要約: 残り時間とノードを expert へ均等に割り当て、最終確定の分を予約します（`plan_budget`）。割当は `SearchLimits` の時間とノード上限へ変換できます（`to_search_limits`）。各 expert の根の証拠（厳密・推定・境界、完了深さ、停止理由、fallback）を、尺度が同じ時だけ統合します（`fuse_root_evidence`）。異尺度、矛盾する厳密な証拠、全 expert 失敗は、統合せずに理由を返します。この純粋部分は `tools/expert_connection` に実装済みです。呼び出しの I/F（`run_budgeted_experts`）は、呼び出し関数を差し込む形で実装済みです（#518）。ユキムラの Expert 実体と、メリースライムの ExpertRunner への接続は依存先の実装待ちで、未実装です。
 
 この文書の日本語版が正本です。
 
@@ -18,7 +18,7 @@ Issue #518 は「ユキムラ側の Expert 境界（`YukiExpert`・`ExpertManife
 
 1. `PositionDiagnosis` が残り時間と局面の難しさを見る（#443。未実装）
 2. `plan_budget` が残量を expert へ割り当て、最終確定分を予約する（実装済み）
-3. `ExpertRunner` が各 expert を呼ぶ（未実装。依存: #443 の ExpertRunner、#305 の YukiExpert）
+3. `ExpertRunner` が各 expert を呼ぶ（I/F の `run_budgeted_experts` は実装済み。Expert 実体の差し込みは未実装。依存: #443 の ExpertRunner、#305 の YukiExpert）
 4. `fuse_root_evidence` が根の証拠を統合する（実装済み）
 5. `MoveSelector` が最終手を決める（未実装。依存: #443）
 
@@ -36,6 +36,21 @@ Issue #518 の「BudgetPlanner が時間・ノード・取消を SearchLimits �
 | 取消し         | 取消しの伝達は未実装（依存: #443 の ExpertRunner と Engine の cancel 契約） | —                                                                    |
 
 実装: `tools/expert_connection/include/kadoka/expert_connection/expert_connection.hpp` の `plan_budget`。`to_search_limits` は、1つの expert の割当を `SearchLimits`（`engine/include/kadoka/engine.hpp`）の時間とノード上限へ変換します（実装済み）。取消しは `SearchLimits` に項目が無いため含めず、Engine の cancel 契約の確定後に追加します（未実装。依存: #443）。
+
+## 接続の I/F（run_budgeted_experts）
+
+依存先（#305 の YukiExpert、#443 の ExpertRunner）が無くても試験できるように、呼び出しの骨組みを関数として実装しました（#518）。
+
+| 項目 | 規則 |
+| ---- | ---- |
+| 差し込み点 | `ExpertCall` は `SearchLimits` を受け取り `RootEvidence` を返す関数です。`ExpertEntry` が expert_id と呼び出し関数の組を持ちます |
+| 予算 | `plan_budget` の割当を expert ごとに `to_search_limits` で変換して渡します。`expert_count` は expert の数で置き換えます |
+| 例外 | 呼び出し中に例外が出た expert は `Failed` の証拠にし、他の expert の結果は使えるようにします |
+| expert_id | 返された証拠の expert_id は entry の値に揃えます（登録名を正とする） |
+| 統合 | `fuse_root_evidence` で統合し、結果（`FusionResult`）と証拠の一覧を `ExpertRunOutcome` で返します |
+| 入力の拒否 | expert が空、expert_id が空、残量が負は `std::invalid_argument` です |
+
+実装: `run_budgeted_experts`（`tools/expert_connection/src/expert_connection.cpp`）。YukiExpert を `ExpertCall` として包む処理は、#305 の実体の実装後に追加します（未実装）。
 
 ## 根の証拠の統合（fuse_root_evidence）
 
@@ -58,13 +73,14 @@ Lower と Upper は点の値ではないため、点の推定より後に置き�
 `tests/expert_connection_test.cpp`（`kadoka_expert_connection_test`）で次を検証します。
 
 - 予算: 均等割当、最終確定の予約、下限の適用、残量不足、ノード上限の端数、不正入力、SearchLimits への変換（時間・ノード上限・無制限・負の時間の拒否）
+- 接続の I/F: 残量の割当が SearchLimits に渡ること、例外の expert が Failed になり残りが採用されること、返された expert_id の上書き、全 expert 失敗、空の入力・expert_id 空・負の残量の拒否
 - 統合: 空の入力、全 expert 失敗、期限切れと取消しの途中結果、厳密な証拠の優先、境界の順位、異尺度（失敗した異尺度は除外）、矛盾する厳密な証拠、入力順に依らない決定、fallback の順位、不正入力
 
 ## 未実施（依存先を含む）
 
 | Issue #518 の項目                                                                 | 状態                                             | 依存                                                                        |
 | ------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------- |
-| ExpertRunner から YukiExpert を呼ぶ接続（ライブラリのリンクまたは `kadoka_yuki_cli search` の JSON） | 未実装                                            | #305（YukiExpert の実体と境界）、#443（ExpertRunner）                                |
+| ExpertRunner から YukiExpert を呼ぶ接続（ライブラリのリンクまたは `kadoka_yuki_cli search` の JSON） | I/F（`run_budgeted_experts`）は実装済み。YukiExpert の差し込みは未実装                                            | #305（YukiExpert の実体と境界）、#443（ExpertRunner）                                |
 | BudgetPlanner から SearchLimits への変換、取消しの伝達                                      | 変換（時間・ノード上限）は実装済み（`to_search_limits`）。取消しは未実装 | #443、Engine の cancel 契約                                                   |
 | RootEvidence を EvidenceFusion が尺度ごとに扱う                                         | 純粋部分を実装（統合の規則）。対局中の証拠の記録は未実装                   | #443、#305                                                                 |
 | 取消し・期限切れ・全 expert 失敗・異尺度の fixture                                              | 純粋関数の fixture は実装済み。Expert の実体を使う fixture は未実装 | #305、#443 の v3                                                            |

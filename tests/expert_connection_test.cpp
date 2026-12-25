@@ -15,10 +15,13 @@ namespace {
 using kadoka::expert_connection::Bound;
 using kadoka::expert_connection::BudgetInput;
 using kadoka::expert_connection::BudgetPlan;
+using kadoka::expert_connection::ExpertEntry;
+using kadoka::expert_connection::ExpertRunOutcome;
 using kadoka::expert_connection::fuse_root_evidence;
 using kadoka::expert_connection::FusionStatus;
 using kadoka::expert_connection::plan_budget;
 using kadoka::expert_connection::RootEvidence;
+using kadoka::expert_connection::run_budgeted_experts;
 using kadoka::expert_connection::ScoreScale;
 using kadoka::expert_connection::StopReason;
 
@@ -398,6 +401,94 @@ void test_to_search_limits() {
     require(rejected, "負の時間が拒否されなかった");
 }
 
+/* {
+  "責務": "test_run_budget_and_fusion: 接続の I/F が残量を均等に割り当て、例外の expert を失敗として除き、残りを統合することを検証する",
+  "処理": [
+    "1: 残量 10000 ms、expert 2 個で、各 expert に 4500 ms の SearchLimits が渡ることを確認する",
+    "2: 例外を送出する expert は Failed の証拠になり、もう一方の Exact の証拠が採用されることを確認する",
+    "3: 返された証拠の expert_id は entry の expert_id に揃うことを確認する"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば runtime_error"
+} */
+void test_run_budget_and_fusion() {
+    std::vector<std::chrono::milliseconds> seen;
+    std::vector<ExpertEntry> experts;
+    experts.push_back(ExpertEntry{"yuki", [&seen](const kadoka::shogi::SearchLimits& limits) {
+                                      seen.push_back(*limits.time_limit);
+                                      RootEvidence evidence =
+                                          make_evidence("ignored", "7g7f", Bound::Exact, 5, StopReason::Completed);
+                                      return evidence;
+                                  }});
+    experts.push_back(ExpertEntry{"broken", [&seen](const kadoka::shogi::SearchLimits& limits) -> RootEvidence {
+                                      seen.push_back(*limits.time_limit);
+                                      throw std::runtime_error("expert の内部失敗");
+                                  }});
+    const ExpertRunOutcome outcome =
+        run_budgeted_experts(experts, BudgetInput{std::chrono::milliseconds(10000), std::nullopt, 1});
+    require(seen.size() == 2, "expert が 2 回呼ばれなかった");
+    require(seen[0] == std::chrono::milliseconds(4500) && seen[1] == std::chrono::milliseconds(4500),
+            "割当時間が SearchLimits に渡らなかった");
+    require(outcome.evidence.size() == 2, "証拠の数が expert の数と一致しなかった");
+    require(outcome.evidence[0].expert_id == "yuki", "返された expert_id が entry の値に揃わなかった");
+    require(outcome.evidence[1].stop == StopReason::Failed, "例外の expert が Failed にならなかった");
+    require(outcome.fusion.status == FusionStatus::Adopted, "使える証拠が採用されなかった");
+    require(outcome.fusion.chosen.has_value() && outcome.fusion.chosen->expert_id == "yuki", "採用された証拠が違う");
+}
+
+/* {
+  "責務": "test_run_all_failed_and_invalid: 全 expert 失敗と不正な入力を検証する",
+  "処理": [
+    "1: 全 expert が例外の時は AllFailed になることを確認する",
+    "2: expert が空の時は invalid_argument になることを確認する",
+    "3: expert_id が空の時と残量が負の時は invalid_argument になることを確認する"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と違えば runtime_error"
+} */
+void test_run_all_failed_and_invalid() {
+    std::vector<ExpertEntry> failing;
+    failing.push_back(ExpertEntry{
+        "yuki", [](const kadoka::shogi::SearchLimits&) -> RootEvidence { throw std::runtime_error("失敗"); }});
+    const ExpertRunOutcome outcome =
+        run_budgeted_experts(failing, BudgetInput{std::chrono::milliseconds(1000), std::nullopt, 1});
+    require(outcome.fusion.status == FusionStatus::AllFailed, "全 expert 失敗が AllFailed にならなかった");
+    require(!outcome.fusion.chosen.has_value(), "全 expert 失敗で証拠が採用された");
+
+    bool rejected_empty = false;
+    try {
+        (void)run_budgeted_experts(std::vector<ExpertEntry>{},
+                                   BudgetInput{std::chrono::milliseconds(1000), std::nullopt, 1});
+    } catch (const std::invalid_argument&) {
+        rejected_empty = true;
+    }
+    require(rejected_empty, "expert が空の入力が拒否されなかった");
+
+    bool rejected_id = false;
+    try {
+        std::vector<ExpertEntry> unnamed;
+        unnamed.push_back(ExpertEntry{"", [](const kadoka::shogi::SearchLimits&) {
+                                          return make_evidence("x", "7g7f", Bound::Exact, 1, StopReason::Completed);
+                                      }});
+        (void)run_budgeted_experts(unnamed, BudgetInput{std::chrono::milliseconds(1000), std::nullopt, 1});
+    } catch (const std::invalid_argument&) {
+        rejected_id = true;
+    }
+    require(rejected_id, "expert_id が空の入力が拒否されなかった");
+
+    bool rejected_negative = false;
+    try {
+        (void)run_budgeted_experts(failing, BudgetInput{std::chrono::milliseconds(-1), std::nullopt, 1});
+    } catch (const std::invalid_argument&) {
+        rejected_negative = true;
+    }
+    require(rejected_negative, "負の残量が拒否されなかった");
+}
+
 } /* namespace */
 
 int main() {
@@ -414,6 +505,8 @@ int main() {
         test_fusion_fallback_last();
         test_fusion_invalid();
         test_to_search_limits();
+        test_run_budget_and_fusion();
+        test_run_all_failed_and_invalid();
     } catch (const std::exception& error) {
         std::cerr << "expert_connection_test: " << error.what() << '\n';
         return 1;

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <stdexcept>
+#include <utility>
 
 namespace kadoka::expert_connection {
 
@@ -216,6 +218,74 @@ kadoka::shogi::SearchLimits to_search_limits(const ExpertBudget& budget) {
     limits.time_limit = budget.time;
     limits.node_limit = budget.node_limit;
     return limits;
+}
+
+namespace {
+
+/* {
+  "責務": "make_failed_evidence: 呼び出しで例外が出た expert の、失敗としての根の証拠を作る",
+  "処理": ["1: expert_id を入れ、停止理由を Failed にし、根手と評価値は空・0 にする"],
+  "引数": { "expert_id": "失敗した expert の識別子" },
+  "戻り値": "失敗の根の証拠（統合では使われない）",
+  "副作用": "なし",
+  "エラー": "なし"
+} */
+RootEvidence make_failed_evidence(const std::string& expert_id) {
+    RootEvidence evidence;
+    evidence.expert_id = expert_id;
+    evidence.stop = StopReason::Failed;
+    evidence.bound = Bound::Estimate;
+    evidence.scale = ScoreScale::Centipawn;
+    evidence.score = 0.0;
+    return evidence;
+}
+
+} /* namespace */
+
+/* {
+  "責務": "run_budgeted_experts: 残量を expert へ均等に割り当て、各 expert を SearchLimits 付きで呼び、根の証拠を統合する（接続の I/F）",
+  "処理": [
+    "1: expert_id が空の entry を拒否する",
+    "2: input の expert_count を experts の数に揃えて plan_budget で割り当てる",
+    "3: 各 expert を to_search_limits の結果で呼ぶ。例外を送出した expert は Failed の証拠にする",
+    "4: 返された証拠の expert_id を entry の expert_id に揃える",
+    "5: fuse_root_evidence で統合する"
+  ],
+  "引数": {
+    "experts": "呼び出す expert の一覧（空は不可）",
+    "input": "残量とノード上限。expert_count は experts の数で置き換える"
+  },
+  "戻り値": "予算の割当、証拠、統合結果",
+  "副作用": "各 expert の呼び出し（ExpertCall の中身による）",
+  "エラー": "experts が空、expert_id が空、残量が負の時は std::invalid_argument。統合の入力が不正な時も std::invalid_argument（呼び出し側の実装の不備）"
+} */
+ExpertRunOutcome run_budgeted_experts(std::span<const ExpertEntry> experts, const BudgetInput& input) {
+    for (const auto& entry : experts) {
+        if (entry.expert_id.empty())
+            throw std::invalid_argument("expert_id は空にできません");
+    }
+
+    BudgetInput budget_input = input;
+    budget_input.expert_count = experts.size();
+    ExpertRunOutcome outcome;
+    outcome.plan = plan_budget(budget_input);
+
+    outcome.evidence.reserve(experts.size());
+    for (std::size_t i = 0; i < experts.size(); ++i) {
+        const auto& entry = experts[i];
+        RootEvidence evidence;
+        try {
+            evidence = entry.call(to_search_limits(outcome.plan.experts[i]));
+        } catch (const std::exception&) {
+            // 例外は expert の失敗として扱い、他の expert の結果は使えるようにする（#518）
+            evidence = make_failed_evidence(entry.expert_id);
+        }
+        evidence.expert_id = entry.expert_id;
+        outcome.evidence.push_back(std::move(evidence));
+    }
+
+    outcome.fusion = fuse_root_evidence(outcome.evidence);
+    return outcome;
 }
 
 } /* namespace kadoka::expert_connection */
