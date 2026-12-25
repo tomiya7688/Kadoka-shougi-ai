@@ -184,6 +184,24 @@ if(BUILD_TESTING)
   add_test(NAME katai_recipe_test COMMAND katai_recipe_test)
 endif()
 
+# { 責務: [kadoka_shogi_family_learner: 系統別の学習器の本体と学習テンプレートへの登録を提供する（Issue #211）], 依存: [kadoka_shogi_training_recipe] [tools/ai_technique のヘッダ] }
+add_library(kadoka_shogi_family_learner tools/family_learner/src/family_learner.cpp)
+target_include_directories(kadoka_shogi_family_learner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/family_learner/include
+                                                              ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+target_link_libraries(kadoka_shogi_family_learner PUBLIC kadoka_shogi_training_recipe)
+
+add_executable(kadoka_family_learner tools/family_learner/src/main.cpp)
+target_link_libraries(kadoka_family_learner PRIVATE kadoka_shogi_family_learner)
+
+if(BUILD_TESTING)
+  add_executable(family_learner_test tests/family_learner_test.cpp)
+  target_link_libraries(family_learner_test PRIVATE kadoka_shogi_family_learner)
+  add_test(NAME family_learner_test COMMAND family_learner_test)
+  # { 責務: [ui_learner_test: 学習器の画面の配信と、一覧・学習の起動をCTestに登録する], 依存: [python3] [kadoka_family_learner] }
+  add_test(NAME ui_learner_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_learner_test.py
+                                        $<TARGET_FILE:kadoka_family_learner>)
+endif()
+
 # { 責務: [kadoka_shogi_best_manifest: 3層構成manifestと競技個体Registryを提供する], 依存: [kadoka_rule_check] }
 add_library(kadoka_shogi_best_manifest tools/kadoka_best/src/manifest.cpp
                                        tools/kadoka_best/src/participant_registry.cpp)
@@ -726,22 +744,27 @@ if(BUILD_TESTING)
 
   # { 責務: [kadoka_ai_technique_contract_test: Strategy / Trainer 共通契約と検査関数をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
   add_executable(kadoka_ai_technique_contract_test tests/kadoka_ai_technique_contract_test.cpp)
-  target_include_directories(kadoka_ai_technique_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  target_include_directories(kadoka_ai_technique_contract_test
+                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
   add_test(NAME kadoka_ai_technique_contract_test COMMAND kadoka_ai_technique_contract_test)
 
   # { 責務: [kadoka_ai_technique_learning_family_test: 学習ファミリの系統名・教師の付加情報・教師値の平均 Trainer・checkpoint・拒否をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
   add_executable(kadoka_ai_technique_learning_family_test tests/kadoka_ai_technique_learning_family_test.cpp)
-  target_include_directories(kadoka_ai_technique_learning_family_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  target_include_directories(kadoka_ai_technique_learning_family_test
+                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
   add_test(NAME kadoka_ai_technique_learning_family_test COMMAND kadoka_ai_technique_learning_family_test)
 
   # { 責務: [kadoka_ai_technique_learning_updates_test: TD(0)、n-step、softmax、方策勾配の更新式と拒否をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
   add_executable(kadoka_ai_technique_learning_updates_test tests/kadoka_ai_technique_learning_updates_test.cpp)
-  target_include_directories(kadoka_ai_technique_learning_updates_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  target_include_directories(kadoka_ai_technique_learning_updates_test
+                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
   add_test(NAME kadoka_ai_technique_learning_updates_test COMMAND kadoka_ai_technique_learning_updates_test)
 
   # { 責務: [kadoka_ai_technique_layer_update_contract_test: Raw / Integrated の更新契約の手計算・式の一致・拒否をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
-  add_executable(kadoka_ai_technique_layer_update_contract_test tests/kadoka_ai_technique_layer_update_contract_test.cpp)
-  target_include_directories(kadoka_ai_technique_layer_update_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  add_executable(kadoka_ai_technique_layer_update_contract_test
+                 tests/kadoka_ai_technique_layer_update_contract_test.cpp)
+  target_include_directories(kadoka_ai_technique_layer_update_contract_test
+                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
   add_test(NAME kadoka_ai_technique_layer_update_contract_test COMMAND kadoka_ai_technique_layer_update_contract_test)
 
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
@@ -1096,9 +1119,10 @@ endif()
 
 # { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_checkpoint_store] }
-add_library(kadoka_shogi_reference_trainer tools/reference_trainer/src/reference_trainer.cpp
-                                           tools/reference_trainer/src/trainer_contract.cpp
-                                           tools/reference_trainer/src/trainer_manifest.cpp)
+add_library(
+  kadoka_shogi_reference_trainer
+  tools/reference_trainer/src/reference_trainer.cpp tools/reference_trainer/src/trainer_contract.cpp
+  tools/reference_trainer/src/trainer_manifest.cpp)
 add_dependencies(kadoka_shogi_reference_trainer kadoka_rule_check)
 target_include_directories(kadoka_shogi_reference_trainer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/reference_trainer/include)

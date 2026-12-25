@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>学習器を選んで作る</title>
+    <link rel="stylesheet" href="../alpha_beta_preset/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <h1>学習器を選んで作る</h1>
+        <p class="lead">学習器を選び、名前を付けて学習します。データを指定しない場合は、動作確認用の合成データを使います。</p>
+      </header>
+
+      <section class="card" aria-labelledby="learner-title">
+        <h2 id="learner-title">学習器</h2>
+        <select id="learner-select" class="output" aria-label="学習器"></select>
+        <div id="param-rows"></div>
+      </section>
+
+      <section class="card" aria-labelledby="model-title">
+        <h2 id="model-title">モデル</h2>
+        <p><label>名前 <input type="text" id="name-input" class="output" value="my-learner" /></label></p>
+        <p><label>乱数の種 <input type="number" id="seed-input" class="output" min="0" step="1" /></label></p>
+        <p><label><input type="checkbox" id="resume-input" /> 同じ名前のモデルの続きから学習する</label></p>
+      </section>
+
+      <section class="card" aria-labelledby="data-title">
+        <h2 id="data-title">学習データ（任意）</h2>
+        <p class="muted">タブ区切り9列: 系列、局面、指し手、報酬、教師値、出所の強さ、確からしさ、合法手、教師の論理値。</p>
+        <p><input type="file" id="data-input" aria-label="学習データのファイル" /></p>
+        <p><label>データの版 <input type="text" id="version-input" class="output" /></label></p>
+      </section>
+
+      <section class="card" aria-labelledby="run-title">
+        <h2 id="run-title">実行</h2>
+        <button type="button" id="train-button" class="button button-accent">学習する</button>
+        <p class="status" id="result-box" role="status"></p>
+        <p class="error" id="error-box" role="alert"></p>
+      </section>
+    </main>
+    <script src="app.js" defer></script>
+  </body>
+</html>
