@@ -108,11 +108,11 @@ struct ParsedRecord {
 保持しないもの:
 
 - policy target（方策の教師）
-- value / Q
+- 価値（value）/ Q値
 - 学習重み（training weight）
 - 分割（split）
-- normalized feature tensor
-- model-specific encoding
+- 正規化済みの特徴テンソル（normalized feature tensor）
+- モデル固有の符号化（model-specific encoding）
 - 探索ログ（search log）
 
 これらは後段の Dataset / Preprocess / Training 層で生成します。
