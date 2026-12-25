@@ -79,6 +79,7 @@
 | [AIモデルメタデータ（要約）](specifications/AI_MODEL_METADATA.md)                                                          | 共通メタデータ `kadoka.ai_metadata.v1` の要約と姉妹プロジェクトの対応 |
 | [AIモデルメタデータ（正本）](specifications/AI%E3%83%A2%E3%83%87%E3%83%AB%E3%83%A1%E3%82%BF%E3%83%87%E3%83%BC%E3%82%BF.md) | 共通メタデータの正本                                      |
 | [Preset と公式 AI の契約（設計案）](ai/PRESET_CONTRACT_V1.md)                                                             | 一般的な手法を Preset として組み合わせ、学習、保存する契約               |
+| [数学者エレメンダール（PN-MCTS）v1](ai/PROOF_NUMBER_MCTS_V1.md) | 証明数と統計探索を分けた部品の仕様と未達（Issue #436） |
 
 ## AI リーグと評価
 
