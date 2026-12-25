@@ -101,3 +101,44 @@ def find_seed_conflicts(seed_bases):
             if abs(seed_bases[first] - seed_bases[second]) < SEED_SPACING_GAMES:
                 conflicts.append((first, second))
     return conflicts
+
+
+# 測定に使用済み、または予定の seed_base の記録（Issue #519。重なりの検査に使う）
+# 0 と 100000 は既定の測定、400000 は調整、500000 は判定（mobility_weight=1 の 1 回だけ）で使用済み
+USED_SEED_BASES = {
+    "既定の測定 seed 0": 0,
+    "既定の測定 held-out 100000": 100000,
+    "調整 mobility_weight 400000": 400000,
+    "判定 mobility_weight 500000": 500000,
+}
+# 残りの sweep の対象（Issue #519 の完了条件の一覧。値の範囲はまだ決めていない。対局基盤の実測後に決める）
+SWEEP_PARAMS = (
+    "noise_amplitude",
+    "capture_weight",
+    "occlusion_miss",
+    "distraction",
+    "candidate_limit",
+    "exploration_budget",
+)
+# sweep の調整の基点の開始値（Issue #519。USED_SEED_BASES と重ならない帯を使う）
+SWEEP_TUNING_START = 900000
+# sweep の判定の基点の開始値（Issue #519。調整の帯と重ならない帯を使う）
+SWEEP_HELD_OUT_START = 1100000
+# パラメータどうしの基点の間隔（Issue #519。1 パラメータの局数 200 より十分大きく取る）
+SWEEP_SEED_STEP = 1000
+
+
+# {
+#   "責務": {"plan_sweep_seeds": "残りの sweep の調整と判定の seed_base を、パラメータごとに分けて割り当てる"},
+#   "処理": ["パラメータの並びの順に k を振る", "調整は SWEEP_TUNING_START + k * SWEEP_SEED_STEP、判定は SWEEP_HELD_OUT_START + k * SWEEP_SEED_STEP とする", "パラメータ名ごとに両方を辞書へ入れる"],
+#   "引数": {"params": "パラメータ名の並び（既定は SWEEP_PARAMS）"},
+#   "戻り値": {"plan": "パラメータ名から {tuning, held_out} の基点を持つ辞書"}
+# }
+def plan_sweep_seeds(params=SWEEP_PARAMS):
+    plan = {}
+    for k, name in enumerate(params):
+        plan[name] = {
+            "tuning": SWEEP_TUNING_START + k * SWEEP_SEED_STEP,
+            "held_out": SWEEP_HELD_OUT_START + k * SWEEP_SEED_STEP,
+        }
+    return plan
