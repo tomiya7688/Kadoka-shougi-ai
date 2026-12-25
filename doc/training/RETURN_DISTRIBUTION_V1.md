@@ -49,3 +49,13 @@
 - Orchestrator と Opponent Exploit Router での利用（依存: #213、#243）。`select_by_preference` を呼ぶ接続は未実装です。
 - ゲーム別の結果定義（Mahjong の放銃と順位、Tetris の score と survival、Shougi・Chess・Othello の draw と win と loss の calibration）は未実装です。
 - 分布の保存と再開（依存: [学習 Checkpoint](TRAINING_CHECKPOINT_V1.md) への接続）は未実装です。
+
+## 仕様不足（#260）
+
+Issue #260 の本文には完了条件が無く、次の点は本文から決められませんでした。v1 では推測で決めず、次の項目を未決のままにしています。
+
+- 完了条件の数と内容: 本文は目的と応用だけです。`doc/ai_catalog` の [x] は、v1 の範囲（分布の表現と選択）だけを数えています。
+- 危険度の好みの形: 分散の重みだけか、CVaR の alpha など複数の好みを組み合わせるかは未定です。v1 は分散の重みだけです。
+- ゲーム別の結果の値と単位: Mahjong の放銃・順位、Tetris の score と survival、Shougi・Chess・Othello の draw・win・loss を、どの数値で表すか未定です。
+- 予測モデルの形と接続 I/F: 分布を予測する学習モデルの種類と、Trainer・Orchestrator への接続の形は未定です（依存: #211、#213、#243）。
+- 疑似回数の既定値: 本文に無いため、利用側が必ず指定する形にしています。
