@@ -130,6 +130,19 @@ LongGameValue = escape_weight * escape
 | #343 symmetric benchmark | 未実装 | 依存: #343（特急レモン号）の実装 |
 | #16 escape Expert integration | 未実装 | 依存: #16 の League Memory Expert |
 
+## 仕様不足（#344）
+
+Issue #344 の本文に定義が無く、推測で決めていない項目です。決めるまで実装しません。
+
+| 項目 | 不足の内容 | 影響する完了条件 |
+| --- | --- | --- |
+| 戦術安全（tactical safety） | 指標の定義（何を読み、どの閾値で除外するか）が本文に無い。 | Advantage Preservation の戦術安全部分 |
+| LongGameValue の追加項 | `SurvivalLength`、`OpeningBookDecay`、`PrecomputeDecay`、`OpponentUncertaintyGrowth`、`NoveltyAccumulation`、`SpecialistDilution`、`OwnRiskAccumulation`、`RepetitionRisk`、`ClockRisk` の算出式と重みが無い。現在は escape・既知度減衰・長さ bonus・引き分けの罰のみ。 | LongGameValue |
+| Pwin の確率化 | 本文は Pwin を最大化すると書くが、確率の推定方法が無い。評価値の窓で代用している（#344 の決定）。 | Lexicographic objective の確率版 |
+| 相手の領域親和性・既知度の供給元 | `OpponentDomainAffinity` と `Familiarity` の値を何から得るかが #16 と #323 の仕様待ち。 | Domain Escape、Familiarity Decay、Knowledge Exhaustion |
+| 相手の学習型の適応モデル | `LongGameBenefit(opponent, position)` の学習手法とデータ仕様が無い。 | opponent adaptation model |
+| 反事実ラベルのデータ項目 | 本文の「Dataset」の項目（Pwin/Pdraw/Ploss、advantage trajectory 等）の算出元が無い。 | counterfactual relabel、データ生成 |
+
 ## 試験
 
 `kadoka_snail_test` で次を検証します。駒の構成の変化の判定と進展への扱い、報酬の順序と飽和、窓の辞書式、玉の安全度の監視、同点（score_cp、位置）、Safe Delay、Progress、評価値の床、千日手と引き分けの除外、空候補と全除外、variant、反事実、知識モデル、matched WinRate の判定、専門AI との局の集計（離脱率・有利の減少・距離との相関、不正入力）、合法性と予算切れ、取り消し、先後反転での評価の対称性、決定性と Registry。
