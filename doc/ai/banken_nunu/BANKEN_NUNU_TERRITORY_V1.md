@@ -155,7 +155,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | --- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | OpeningTerritory / TerritoryTracker の I/F     | `banken_nunu_territory.py`                                                                                                                                                                                                                   |
 | 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み |
-| 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは `match.fluctuation` として runner に接続済み、#510。値は仮の値で #202）                                      |
+| 3   | anchor-start / deviation self-play 生成計画       | 生成計画 `anchor_selfplay.py`（`openings_for_runner`）は main に未取り込みです（依存先: 分割 3 の commit `16d7080`、枝 `origin/claude/ai-issue-202-b3-1797923749`、#202）。runner 側は `tools/usi_match/usi_match.py` の `run_match(cfg, out_dir, jobs, openings=...)` と `run_pair(..., fixed_opening=...)` で、外部の開始局面の列を受け取れます（#510）。学習時の分岐の揺らぎは `match.fluctuation` として runner に接続済みです（#510。値は仮の値で #202）。 |
 | 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
@@ -165,7 +165,9 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 本 v1 の制約:
 
-- 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、対局 runner の `match.fluctuation` として接続しました（`tools/usi_match/branch_fluctuation.py`、#510）。値は仮の値（#202）で、呼び出し側が指定します。`derive_branch_seed`（縄張り・anchor を使う seed の導出）は未実装で、anchor 側の生成計画が入った後に作ります（#202）。
+- 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、対局 runner の `match.fluctuation` として接続しました（`tools/usi_match/branch_fluctuation.py`、#510）。値は仮の値（#202）で、呼び出し側が指定します。既定値は持たせません（未定の値を既定にすると実測前に固定されるため。#202）。
+- 分割 3 の開始局面の列は、runner が `openings`（ペアごとの手列）を受け取る入口まで作りました（#510）。ただし生成計画 `anchor_selfplay.py`（`openings_for_runner`、`derive_branch_seed`、`split_generation_counts`）は main に無く、依存先の commit `16d7080`（枝 `origin/claude/ai-issue-202-b3-1797923749`、#202）の取り込み後に接続します。取り込み前は runner を単独で使い、`openings` を指定しません（従来の乱数開始局面）。
+- 通しで生成する割合（anchor 起点 70% / 初期局面から 30%）は、#202 の仮の値で、生成計画の取り込み後に実運用で確認します（#510・#202）。学習の実行は未実施です。
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。

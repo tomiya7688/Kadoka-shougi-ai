@@ -632,15 +632,16 @@ def _make_opening(engines, sides, match, rng):
 
 # {
 #   "責務": {"run_pair": "同じ開始局面を先後入れ替えて 2 局指す"},
-#   "処理": ["seed と番号から乱数を作る", "1 局目（a 先手）で開始局面を作る", "2 局目（a 後手）で同じ開始局面を使う", "各局の結果を書き込み関数へ渡す"],
-#   "引数": {"cfg": "設定", "pair_idx": "開始局面の番号", "out_dir": "出力先", "emit": "結果を保存する関数", "abort": "中断イベント"},
+#   "処理": ["seed と番号から乱数を作る", "fixed_opening があればそれを 1 局目の開始局面にし、無ければ 1 局目（a 先手）で開始局面を作る", "2 局目（a 後手）で同じ開始局面を使う", "各局の結果を書き込み関数へ渡す"],
+#   "引数": {"cfg": "設定", "pair_idx": "開始局面の番号", "out_dir": "出力先", "emit": "結果を保存する関数", "abort": "中断イベント", "fixed_opening": "外部から与える開始局面の手列か None（None なら乱数で作る）"},
 #   "戻り値": {"records": "2 局分の結果"}
 # }
-def run_pair(cfg, pair_idx, out_dir, emit, abort):
+def run_pair(cfg, pair_idx, out_dir, emit, abort, fixed_opening=None):
     seed = cfg["match"]["seed"]
     rng = random.Random(f"{seed}:{pair_idx}")
     records = []
-    opening = None
+    # 外部の開始局面（openings）が与えられた時は、その手列を 2 局とも使う（乱数で作らない）
+    opening = None if fixed_opening is None else list(fixed_opening)
     for k, a_is_black in enumerate((True, False)):
         rec, opening = play_game(cfg, pair_idx * 2 + k, pair_idx, a_is_black, opening, rng, out_dir, abort)
         emit(rec)
@@ -649,14 +650,34 @@ def run_pair(cfg, pair_idx, out_dir, emit, abort):
 
 
 # {
+#   "責務": {"_validate_openings": "外部から与えた開始局面の列の件数と形式を検査する（開始局面の生成計画は呼び出し側の責務）"},
+#   "処理": ["列であることと件数（ペア数と一致）を確かめる", "各開始局面が文字列の列（USI の手）であることを確かめる"],
+#   "引数": {"openings": "ペアごとの開始局面の手列の列", "pairs": "ペア数（match.games / 2）"},
+#   "戻り値": {"None": "検査に通れば何も返さない"},
+#   "エラー": {"ConfigError": "件数が一致しない、または手列の形式が不正"}
+# }
+def _validate_openings(openings, pairs):
+    if not isinstance(openings, list):
+        raise ConfigError("openings は開始局面の手列のリストにしてください")
+    if len(openings) != pairs:
+        raise ConfigError(f"openings の件数（{len(openings)}）は match.games / 2（{pairs}）と一致させてください")
+    for i, moves in enumerate(openings):
+        if not isinstance(moves, list) or not all(isinstance(m, str) for m in moves):
+            raise ConfigError(f"openings[{i}] は USI の手（文字列）のリストにしてください")
+
+
+# {
 #   "責務": {"run_match": "設定どおりに全対局を並列実行して集計を書き出す"},
-#   "処理": ["出力先を作る", "ペアを jobs 並列で実行する", "games.jsonl に追記する", "summary.json を書く"],
-#   "引数": {"cfg": "検証済み設定", "out_dir": "出力先", "jobs": "並列数"},
+#   "処理": ["openings があれば件数（ペア数）と手列の形式を検証する", "出力先を作る", "ペアを jobs 並列で実行する（openings の i 番目を i 番目のペアの開始局面にする）", "games.jsonl に追記する", "summary.json を書く"],
+#   "引数": {"cfg": "検証済み設定", "out_dir": "出力先", "jobs": "並列数", "openings": "ペアごとの開始局面の手列の列か None（None なら従来どおり乱数で作る。件数は match.games / 2 と一致する必要がある）"},
 #   "戻り値": {"summary": "集計辞書"},
-#   "エラー": {"EngineStartError": "いずれかの対局でエンジン起動などに失敗", "その他の例外": "想定外の失敗も中断して最初の例外をそのまま再送出する"},
+#   "エラー": {"ConfigError": "openings の件数や形式が不正", "EngineStartError": "いずれかの対局でエンジン起動などに失敗", "その他の例外": "想定外の失敗も中断して最初の例外をそのまま再送出する"},
 #   "副作用": {"out_dir": "games.jsonl・summary.json・エンジンの標準エラーを作る"}
 # }
-def run_match(cfg, out_dir, jobs):
+def run_match(cfg, out_dir, jobs, openings=None):
+    pairs = cfg["match"]["games"] // 2
+    if openings is not None:
+        _validate_openings(openings, pairs)
     os.makedirs(out_dir, exist_ok=True)
     games_path = os.path.join(out_dir, "games.jsonl")
     lock = threading.Lock()
@@ -671,10 +692,13 @@ def run_match(cfg, out_dir, jobs):
                 fp.flush()
                 results.append(rec)
 
-        pairs = cfg["match"]["games"] // 2
         error = None
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-            futures = [pool.submit(run_pair, cfg, i, out_dir, emit, abort) for i in range(pairs)]
+            # openings が無い時は従来どおり各ペアが乱数で開始局面を作る（fixed_opening=None）
+            futures = [
+                pool.submit(run_pair, cfg, i, out_dir, emit, abort, None if openings is None else openings[i])
+                for i in range(pairs)
+            ]
             for fut in futures:
                 try:
                     fut.result()
