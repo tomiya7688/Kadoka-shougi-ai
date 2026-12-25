@@ -67,6 +67,7 @@ add_library(
   runtime/src/time_control_mode.cpp
   runtime/src/player_api.cpp
   runtime/src/process_ai_backend.cpp
+  runtime/src/training_record.cpp
   runtime/src/turn_runner.cpp)
 
 add_dependencies(kadoka_shogi_runtime kadoka_rule_check)
@@ -238,6 +239,32 @@ target_include_directories(kadoka_shogi_preset_checkpoint
 target_link_libraries(kadoka_shogi_preset_checkpoint PUBLIC kadoka_shogi_checkpoint_manager kadoka_shogi_ai_package
                                                             kadoka_shogi_json)
 
+# { 責務: [kadoka_shogi_preset_catalog: Technique Presetと公式AIをID分離で登録し、参考Preset書き出しとcustom AIのAI Pool登録を提供する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_ai_package kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_preset_catalog tools/preset_catalog/src/preset_catalog.cpp)
+
+add_dependencies(kadoka_shogi_preset_catalog kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_preset_catalog PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/preset_catalog/include)
+
+target_link_libraries(kadoka_shogi_preset_catalog PUBLIC kadoka_shogi_ai_package kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_preset_training: Presetの学習テンプレートをTrainer v1の入口で実行し、Preset checkpointとして保存する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_preset_checkpoint kadoka_shogi_trainer_v1 kadoka_shogi_ai_package kadoka_shogi_preset_catalog] }
+add_library(kadoka_shogi_preset_training tools/preset_training/src/preset_training.cpp)
+
+add_dependencies(kadoka_shogi_preset_training kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_preset_training
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/preset_training/include)
+
+target_link_libraries(kadoka_shogi_preset_training PUBLIC kadoka_shogi_preset_checkpoint kadoka_shogi_trainer_v1
+                                                          kadoka_shogi_ai_package kadoka_shogi_preset_catalog)
+
+# { 責務: [preset_cli: PresetをCLIから一覧・表示・組合せ・学習するコマンド], 依存: [kadoka_shogi_preset_catalog kadoka_shogi_preset_training] }
+add_executable(preset_cli tools/preset_catalog/cli/preset_cli.cpp)
+target_link_libraries(preset_cli PRIVATE kadoka_shogi_preset_catalog kadoka_shogi_preset_training)
+
 # { 責務: [kadoka_shogi_training_sample: 経路履歴つき学習sampleの形式・検証・JSON Lines書き出しを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_ai_package kadoka_shogi_json] }
 add_library(kadoka_shogi_training_sample tools/training_sample/src/training_sample.cpp)
@@ -305,7 +332,8 @@ add_dependencies(kadoka_shogi_relabeler kadoka_rule_check)
 
 target_include_directories(kadoka_shogi_relabeler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/relabeler/include)
 
-target_link_libraries(kadoka_shogi_relabeler PUBLIC kadoka_shogi_runtime kadoka_shogi_best_manifest)
+target_link_libraries(kadoka_shogi_relabeler PUBLIC kadoka_shogi_runtime kadoka_shogi_best_manifest
+                                                    kadoka_shogi_rating_store)
 
 # { 責務: [kadoka_shogi_priority_sampler: 再評価候補を重み付きで選ぶ], 依存: [kadoka_shogi_confidence_scorer] [kadoka_shogi_relabeler] }
 add_library(kadoka_shogi_priority_sampler tools/priority_sampler/src/priority_sampler.cpp)
@@ -325,6 +353,16 @@ add_dependencies(kadoka_shogi_move_selector kadoka_rule_check)
 target_include_directories(kadoka_shogi_move_selector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/move_selector/include)
 
 target_link_libraries(kadoka_shogi_move_selector PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_bad_move_evaluator: 合法手ごとの badness / risk / collapse を返す交換可能な悪手評価I/Fと安全手選択helperを提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_bad_move_evaluator tools/bad_move_evaluator/src/bad_move_evaluator.cpp)
+
+add_dependencies(kadoka_shogi_bad_move_evaluator kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_bad_move_evaluator
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/bad_move_evaluator/include)
+
+target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
 add_executable(kadoka_shogi protocol/cli/main.cpp)
 
@@ -355,6 +393,18 @@ install(DIRECTORY tests/fixtures/wire_v1/ DESTINATION share/kadoka/wire_v1)
 enable_testing()
 
 if(BUILD_TESTING)
+  # { 責務: [training_smoke_test: 学習煙試験を通常CTestで完走させ、終了コード・完了表示・checkpoint出力を検査する（Issue #100）], 依存: [kadoka_training_smoke] [tests/training_smoke_test.cmake] }
+  add_test(
+    NAME training_smoke_test
+    COMMAND
+      ${CMAKE_COMMAND} -DSMOKE_EXE=$<TARGET_FILE:kadoka_training_smoke>
+      -DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/training_smoke
+      -DWORK_DIR=${CMAKE_BINARY_DIR}/training-smoke-ctest -P
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/training_smoke_test.cmake)
+  set_tests_properties(training_smoke_test PROPERTIES TIMEOUT 120)
+endif()
+
+if(BUILD_TESTING)
   add_executable(kadoka_relabel_batch_test tests/kadoka_relabel_batch_test.cpp)
   target_link_libraries(kadoka_relabel_batch_test PRIVATE kadoka_shogi_relabeler)
   add_test(NAME kadoka_relabel_batch_test COMMAND kadoka_relabel_batch_test)
@@ -377,16 +427,17 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
-# { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）], 依存: [] }
-add_library(kadoka_blame tools/blame/src/blame_assignment.cpp)
+# { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
+add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
 target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/blame/include)
+target_link_libraries(kadoka_blame PUBLIC kadoka_shogi_bad_move_label)
 
 # { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
 add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否を検証する], 依存: [kadoka_blame] }
+  # { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否に加え、悪手ラベルから崩壊イベントへの変換（手数と深刻度の写し、変換後の範囲外深刻度の拒否）を検証する], 依存: [kadoka_blame] }
   add_executable(kadoka_blame_test tests/kadoka_blame_test.cpp)
   target_link_libraries(kadoka_blame_test PRIVATE kadoka_blame)
   add_test(NAME kadoka_blame_test COMMAND kadoka_blame_test)
@@ -416,6 +467,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_move_selector_test tests/move_selector_test.cpp)
   target_link_libraries(kadoka_move_selector_test PRIVATE kadoka_shogi_move_selector)
   add_test(NAME kadoka_move_selector_test COMMAND kadoka_move_selector_test)
+
+  # { 責務: [bad_move_evaluator_test: 悪手評価の検証・安全手選択・least-bad fallback・参照評価器の決定性を検証する], 依存: [kadoka_shogi_bad_move_evaluator] }
+  add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
+  target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
+  add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
@@ -437,6 +493,35 @@ add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
 target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/alpha_beta/include)
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
+
+set_target_properties(kadoka_shogi_pure_cma_es PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_cma_es PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+
+# { 責務: [kadoka_shogi_pure_cma_es_engine: CMA-ESの特徴重みで評価し αβ 探索で指す Engine を提供する（Issue #486）], 依存: [kadoka_shogi_alpha_beta] }
+add_library(kadoka_shogi_pure_cma_es_engine tools/pure_cma_es/src/cma_engine.cpp)
+
+set_target_properties(kadoka_shogi_pure_cma_es_engine PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_cma_es_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+
+target_link_libraries(kadoka_shogi_pure_cma_es_engine PUBLIC kadoka_shogi_alpha_beta)
+
+# { 責務: [kadoka_shogi_pure_cma_es_training: 対局スコアの学習・heldout昇格・baseline比較・リーグ登録と対局ログを提供する（Issue #486）], 依存: [kadoka_shogi_pure_cma_es] [kadoka_shogi_pure_cma_es_engine] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_cma_es_training tools/pure_cma_es/src/cma_training.cpp)
+
+set_target_properties(kadoka_shogi_pure_cma_es_training PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_cma_es_training
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_cma_es/include)
+
+target_link_libraries(
+  kadoka_shogi_pure_cma_es_training
+  PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
+         kadoka_shogi_league_scheduler)
 
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
@@ -477,6 +562,39 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_usi_go_time_test PRIVATE kadoka_shogi_core)
   add_test(NAME kadoka_usi_go_time_test COMMAND kadoka_usi_go_time_test)
 endif()
+
+# { 責務: [kadoka_shogi_population: 酒酔いアメーバ（#325）の個体数評価・捕獲分析・Population探索・telemetry・失敗分類を提供する], 依存: [kadoka_shogi_alpha_beta] }
+add_library(
+  kadoka_shogi_population
+  tools/population/src/population.cpp
+  tools/population/src/capture_analysis.cpp
+  tools/population/src/population_search.cpp
+  tools/population/src/telemetry.cpp
+  tools/population/src/pvs_search.cpp
+  tools/population/src/capture_chain.cpp
+  tools/population/src/learned_evaluator.cpp
+  tools/population/src/engine.cpp
+  tools/population/src/analysis_records.cpp
+  tools/population/src/registration.cpp)
+
+target_include_directories(kadoka_shogi_population PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/population/include)
+
+target_link_libraries(kadoka_shogi_population PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_sakeyoi_ameba_test: 個体数の二重計上なし・捕獲分析・Population探索の詰み優先・telemetry・失敗分類・設定identityを検証する], 依存: [kadoka_shogi_population] }
+  add_executable(kadoka_sakeyoi_ameba_test tests/sakeyoi_ameba_test.cpp)
+  target_link_libraries(kadoka_sakeyoi_ameba_test PRIVATE kadoka_shogi_population)
+  add_test(NAME kadoka_sakeyoi_ameba_test COMMAND kadoka_sakeyoi_ameba_test)
+endif()
+
+# { 責務: [kadoka_population_dataset: 酒酔いアメーバの個体数予測の学習データ（JSON Lines）を局単位の乱数で作る外部コマンド], 依存: [kadoka_shogi_population] }
+add_executable(kadoka_population_dataset tools/population/app/dataset_main.cpp)
+target_link_libraries(kadoka_population_dataset PRIVATE kadoka_shogi_population)
+
+# { 責務: [kadoka_population_match: 酒酔いアメーバの変種を駒価値の基準と対局させ、League 指標を出す外部コマンド], 依存: [kadoka_shogi_population] }
+add_executable(kadoka_population_match tools/population/app/match_main.cpp)
+target_link_libraries(kadoka_population_match PRIVATE kadoka_shogi_population)
 
 # { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp
@@ -564,6 +682,38 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_specialty_test COMMAND kadoka_specialty_test)
 endif()
 
+# { 責務: [kadoka_shogi_seesaw: シーソーの左右対称性（LR MirrorTransform・成分別の対称度・RepairGain）・着手選択・exploiter・対局実験・overlay JSON を提供する], 依存: [kadoka_shogi_specialty] }
+add_library(
+  kadoka_shogi_seesaw
+  tools/specialty/src/seesaw_symmetry.cpp tools/specialty/src/seesaw_policy.cpp
+  tools/specialty/src/seesaw_objective.cpp tools/specialty/src/seesaw_experiment.cpp
+  tools/specialty/src/seesaw_registry.cpp)
+
+target_include_directories(kadoka_shogi_seesaw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/specialty/include)
+
+target_link_libraries(kadoka_shogi_seesaw PUBLIC kadoka_shogi_specialty kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_seesaw_test: シーソーの左右鏡映・成分対称度・RepairGain・着手選択・exploiter・対局実験・overlay JSON を検証する], 依存: [kadoka_shogi_seesaw] }
+  add_executable(kadoka_seesaw_test tests/seesaw_test.cpp)
+  target_link_libraries(kadoka_seesaw_test PRIVATE kadoka_shogi_seesaw)
+  add_test(NAME kadoka_seesaw_test COMMAND kadoka_seesaw_test)
+endif()
+# { 責務: [kadoka_shogi_fear_lab: 恐れ（逃げ恥 #376）の Courage ablation・Pure / Reference 参照実装・Fear ベンチマークを提供する], 依存: [kadoka_shogi_specialty] [kadoka_shogi_risk_search] }
+add_library(kadoka_shogi_fear_lab tools/fear_lab/src/courage_ablation.cpp tools/fear_lab/src/pure_reference.cpp
+                                  tools/fear_lab/src/fear_benchmark.cpp)
+
+target_include_directories(kadoka_shogi_fear_lab PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fear_lab/include)
+
+target_link_libraries(kadoka_shogi_fear_lab PUBLIC kadoka_shogi_specialty kadoka_shogi_risk_search)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_fear_lab_test: Courage ablation の選択・Pure / Reference 参照実装の値と一致・manifest・ベンチマークの集計を検証する], 依存: [kadoka_shogi_fear_lab] }
+  add_executable(kadoka_fear_lab_test tests/fear_lab_test.cpp)
+  target_link_libraries(kadoka_fear_lab_test PRIVATE kadoka_shogi_fear_lab)
+  add_test(NAME kadoka_fear_lab_test COMMAND kadoka_fear_lab_test)
+endif()
+
 # { 責務: [kadoka_shogi_risk_search: 応手評価の平均より厳しい側を重視する危険度つき探索戦略（最悪・CVaR）を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.cpp)
 
@@ -624,6 +774,10 @@ if(BUILD_TESTING)
   add_test(NAME usi_engine_protocol_test
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_engine_protocol_test.py
                    $<TARGET_FILE:kadoka_usi_engine>)
+
+  # 番犬ヌーヌーの Opening Territory / TerritoryTracker の検査（#508）
+  add_test(NAME banken_nunu_territory_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/banken_nunu_territory_test.py)
 
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
@@ -693,6 +847,29 @@ if(BUILD_TESTING)
   add_test(NAME champion_gate_test COMMAND champion_gate_test)
 endif()
 
+# { 責務: [kadoka_shogi_official_runner: 公式モデル1世代のRunnerと、trainer_v1を使う学習フック（Issue #69）を提供する], 依存: [kadoka_shogi_champion_gate] [kadoka_shogi_json] [kadoka_shogi_trainer_v1] }
+add_library(kadoka_shogi_official_runner STATIC tools/official_runner/src/generation_runner.cpp
+                                                tools/official_runner/src/hooks.cpp)
+target_link_libraries(kadoka_shogi_official_runner PUBLIC kadoka_shogi_champion_gate kadoka_shogi_json
+                                                          kadoka_shogi_trainer_v1)
+target_include_directories(kadoka_shogi_official_runner
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/official_runner/include)
+
+# { 責務: [kadoka_official_generation: 公式モデル1世代を1回実行するCLI（selfplay・evaluate は Issue #69 で未接続）], 依存: [kadoka_shogi_official_runner] }
+add_executable(kadoka_official_generation tools/official_runner/main.cpp)
+target_link_libraries(kadoka_official_generation PRIVATE kadoka_shogi_official_runner)
+
+if(BUILD_TESTING)
+  add_executable(official_generation_runner_test tests/official_generation_runner_test.cpp)
+  target_link_libraries(official_generation_runner_test PRIVATE kadoka_shogi_official_runner)
+  add_test(NAME official_generation_runner_test COMMAND official_generation_runner_test)
+
+  # { 責務: [official_hooks_test: trainer_v1 の学習フックと未接続フックの失敗扱いをCTestで検証する], 依存: [kadoka_shogi_official_runner] }
+  add_executable(official_hooks_test tests/official_hooks_test.cpp)
+  target_link_libraries(official_hooks_test PRIVATE kadoka_shogi_official_runner)
+  add_test(NAME official_hooks_test COMMAND official_hooks_test)
+endif()
+
 add_library(kadoka_shogi_dataset_recipe_resolver STATIC tools/dataset_registry/src/dataset_recipe_resolver.cpp)
 target_include_directories(kadoka_shogi_dataset_recipe_resolver
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/dataset_registry/include)
@@ -755,10 +932,34 @@ if(BUILD_TESTING)
   target_link_libraries(preset_checkpoint_test PRIVATE kadoka_shogi_preset_checkpoint)
   add_test(NAME preset_checkpoint_test COMMAND preset_checkpoint_test)
 
+  # { 責務: [preset_catalog_test: Preset登録・公式AI分離・参考Preset・custom AI登録をCTestに登録する], 依存: [kadoka_shogi_preset_catalog kadoka_shogi_preset_checkpoint] }
+  add_executable(preset_catalog_test tests/preset_catalog_test.cpp)
+  target_link_libraries(preset_catalog_test PRIVATE kadoka_shogi_preset_catalog kadoka_shogi_preset_checkpoint)
+  add_test(NAME preset_catalog_test COMMAND preset_catalog_test)
+  add_test(NAME preset_cli_list_test COMMAND preset_cli list)
+  add_test(NAME preset_cli_compose_test COMMAND preset_cli compose my-mix alpha-beta mcts-puct)
+  # { 責務: [preset_cli_select_test: GUI の選択結果 JSON から custom AI を CLI で作れることをCTestに登録する], 依存: [preset_cli] }
+  add_test(NAME preset_cli_select_test COMMAND preset_cli select
+                                               ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/preset_selection_sample.json)
+  # { 責務: [preset_cli_config_test: config ファイルの Preset を CLI が読めることをCTestに登録する], 依存: [preset_cli] }
+  add_test(NAME preset_cli_config_test
+           COMMAND preset_cli --config ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/preset_config_sample.json show
+                   sample-tech)
+  # { 責務: [ui_preset_select_test: Preset選択画面の配信と契約JSON生成をCTestに登録する], 依存: [python3 node] }
+  add_test(
+    NAME ui_preset_select_test
+    COMMAND ${Python3_EXECUTABLE} -m unittest ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_preset_select_test.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
   # { 責務: [training_sample_test: 学習sampleのround-trip・不正入力拒否・経路識別・exporterをCTestに登録する], 依存: [kadoka_shogi_training_sample] }
   add_executable(training_sample_test tests/training_sample_test.cpp)
   target_link_libraries(training_sample_test PRIVATE kadoka_shogi_training_sample)
   add_test(NAME training_sample_test COMMAND training_sample_test)
+
+  # { 責務: [preset_training_test: Presetの学習テンプレート実行（trainable限定・続きからの学習・不正入力での不変）をCTestに登録する], 依存: [kadoka_shogi_preset_training] }
+  add_executable(preset_training_test tests/preset_training_test.cpp)
+  target_link_libraries(preset_training_test PRIVATE kadoka_shogi_preset_training)
+  add_test(NAME preset_training_test COMMAND preset_training_test)
 
   # { 責務: [trainer_v1_test: Trainer v1 のpath-aware key・統計・不正入力拒否・JSON Lines集計・checkpoint保存読込をCTestに登録する], 依存: [kadoka_shogi_trainer_v1] }
   add_executable(trainer_v1_test tests/trainer_v1_test.cpp)
@@ -782,6 +983,15 @@ if(BUILD_TESTING)
   target_link_libraries(game_history_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME game_history_test COMMAND game_history_test)
 
+  add_executable(training_record_test tests/training_record_test.cpp)
+  target_link_libraries(training_record_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME training_record_test COMMAND training_record_test)
+  # { 責務: [pure_cma_es_test: CMA-ESの標本・更新・決定性・チェックポイント・AIの合法性・上限・中断・学習・昇格・比較・リーグを検証する（Issue #486）], 依存: [kadoka_shogi_pure_cma_es] [kadoka_shogi_pure_cma_es_engine] [kadoka_shogi_pure_cma_es_training] }
+  add_executable(pure_cma_es_test tests/pure_cma_es_test.cpp)
+  target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
+                                                 kadoka_shogi_pure_cma_es_training)
+  add_test(NAME pure_cma_es_test COMMAND pure_cma_es_test)
+
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
   add_test(NAME pure_tree_test COMMAND pure_tree_test)
@@ -789,6 +999,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_tree_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_tree_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_tree_source_stats_test: 出所別統計の分離・集計・保存と従来形式の読込を検証する], 依存: [kadoka_shogi_pure_tree] }
+  add_executable(pure_tree_source_stats_test tests/pure_tree_source_stats_test.cpp)
+  target_link_libraries(pure_tree_source_stats_test PRIVATE kadoka_shogi_pure_tree)
+  add_test(NAME pure_tree_source_stats_test COMMAND pure_tree_source_stats_test)
+  if(MSVC)
+    target_compile_options(pure_tree_source_stats_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_tree_source_stats_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [kadoka_pure_best_first_search_test: 合成木でのminimax一致・符号・終局優先・予算・時間・取り消し・決定性を検証する], 依存: [標準ライブラリのみ] }
@@ -862,6 +1082,11 @@ if(BUILD_TESTING)
   add_executable(checkpoint_store_test tests/checkpoint_store_test.cpp)
   target_link_libraries(checkpoint_store_test PRIVATE kadoka_shogi_checkpoint_store)
   add_test(NAME checkpoint_store_test COMMAND checkpoint_store_test)
+
+  # { 責務: [checkpoint_resume_continuity_test: 保存後の再開がRNGとoptimizer状態を含めて中断なしの学習と一致することを検証する] 依存: [kadoka_shogi_checkpoint_store] }
+  add_executable(checkpoint_resume_continuity_test tests/checkpoint_resume_continuity_test.cpp)
+  target_link_libraries(checkpoint_resume_continuity_test PRIVATE kadoka_shogi_checkpoint_store)
+  add_test(NAME checkpoint_resume_continuity_test COMMAND checkpoint_resume_continuity_test)
 endif()
 
 # { 責務: [kadoka_shogi_reference_trainer: Trainer共通I/Fと線形モデルのreference trainerを提供する], 依存: [kadoka_rule_check]
@@ -968,6 +1193,82 @@ if(BUILD_TESTING)
   add_executable(bad_move_label_test tests/bad_move_label_test.cpp)
   target_link_libraries(bad_move_label_test PRIVATE kadoka_shogi_bad_move_label)
   add_test(NAME bad_move_label_test COMMAND bad_move_label_test)
+endif()
+
+# { 責務: [kadoka_shogi_minimax_regret: 未来の場合ごとの後知恵最善との差（後悔）を行列にし、Minimax・期待・CVaR・頑健な後悔で候補手を選ぶ計算を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_minimax_regret tools/minimax_regret/src/minimax_regret.cpp)
+
+target_include_directories(kadoka_shogi_minimax_regret PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/minimax_regret/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_minimax_regret_test: 後悔行列・後知恵最善・Minimax選択・欠損・同点・もっともらしさ・CVaR・頑健後悔・anytime区間・実現後悔と較正を検証する], 依存: [kadoka_shogi_minimax_regret] }
+  add_executable(kadoka_minimax_regret_test tests/minimax_regret_test.cpp)
+  target_link_libraries(kadoka_minimax_regret_test PRIVATE kadoka_shogi_minimax_regret)
+  add_test(NAME kadoka_minimax_regret_test COMMAND kadoka_minimax_regret_test)
+endif()
+
+# { 責務: [kadoka_shogi_minimax_regret_ext: 場合の生成・Core（#217）から作る評価行列・学習器・Pure登録・局面単位のベンチマーク入口を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_minimax_regret] }
+add_library(
+  kadoka_shogi_minimax_regret_ext
+  tools/minimax_regret/src/scenario_generator.cpp tools/minimax_regret/src/core_adapter.cpp
+  tools/minimax_regret/src/regret_predictor.cpp tools/minimax_regret/src/pure_registry.cpp
+  tools/minimax_regret/src/benchmark.cpp)
+
+target_include_directories(kadoka_shogi_minimax_regret_ext
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/minimax_regret/include)
+
+target_link_libraries(kadoka_shogi_minimax_regret_ext PUBLIC kadoka_shogi_minimax_regret kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_minimax_regret_ext_test: 場合の直積、Core 接続の行列（合法手・取消・詰み・先後）、最悪応手、学習器、Pure登録、ベンチマークを検証する], 依存: [kadoka_shogi_minimax_regret_ext] }
+  add_executable(kadoka_minimax_regret_ext_test tests/minimax_regret_ext_test.cpp)
+  target_link_libraries(kadoka_minimax_regret_ext_test PRIVATE kadoka_shogi_minimax_regret_ext)
+  add_test(NAME kadoka_minimax_regret_ext_test COMMAND kadoka_minimax_regret_ext_test)
+endif()
+
+# { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
+add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
+                             tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)
+
+add_dependencies(kadoka_shogi_rom kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_rom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/rom/include)
+
+target_link_libraries(kadoka_shogi_rom PUBLIC kadoka_shogi_core kadoka_shogi_specialty)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_rom_test: ロム v0 の接触・一方的利益・離脱・評価・選択規則・RomEngine の振る舞いを検証する], 依存: [kadoka_shogi_rom] }
+  add_executable(kadoka_rom_test tests/rom_test.cpp)
+  target_link_libraries(kadoka_rom_test PRIVATE kadoka_shogi_rom)
+  add_test(NAME kadoka_rom_test COMMAND kadoka_rom_test)
+endif()
+
+# { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
+target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
+# { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_mei_promotion tools/mei_promotion/src/mei_promotion.cpp)
+
+target_include_directories(kadoka_shogi_mei_promotion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mei_promotion/include)
+
+if(BUILD_TESTING)
+  # { 責務: [mei_promotion_test: 成り評価の式・成り/不成の許容差・強制成りの扱い・identity metrics・Pure参照・タグ・検証を検査する], 依存: [kadoka_shogi_mei_promotion] }
+  add_executable(mei_promotion_test tests/mei_promotion_test.cpp)
+  target_link_libraries(mei_promotion_test PRIVATE kadoka_shogi_mei_promotion)
+  add_test(NAME mei_promotion_test COMMAND mei_promotion_test)
+endif()
+
+# { 責務: [kadoka_shogi_mei_core: 鳴の評価入力を Core の盤面・合法手から作り（成り候補・PromotionDelta・侵入路・圧力・効用の各項）、固定条件の着手決定と Registry 登録を提供する], 依存: [kadoka_shogi_core, kadoka_shogi_mei_promotion, kadoka_shogi_best_manifest, kadoka_shogi_dataset_transformer] }
+add_library(kadoka_shogi_mei_core tools/mei_promotion/src/core_adapter.cpp tools/mei_promotion/src/mei_decision.cpp)
+
+target_include_directories(kadoka_shogi_mei_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mei_promotion/include)
+target_link_libraries(kadoka_shogi_mei_core PUBLIC kadoka_shogi_core kadoka_shogi_mei_promotion
+                                                   kadoka_shogi_best_manifest kadoka_shogi_dataset_transformer)
+
+if(BUILD_TESTING)
+  # { 責務: [mei_core_test: Core 盤面からの成り候補・PromotionDelta・侵入路・圧力・効用の各項、固定条件の着手決定と Registry 登録を検証する], 依存: [kadoka_shogi_mei_core] }
+  add_executable(mei_core_test tests/mei_core_test.cpp)
+  target_link_libraries(mei_core_test PRIVATE kadoka_shogi_mei_core)
+  add_test(NAME mei_core_test COMMAND mei_core_test)
 endif()
 
 # { 責務: [kadoka_shogi_dynamic_machine: 着手前後の盤面変化量（BoardDelta）と、その最大化を選ぶ公式AIを提供する], 依存: [kadoka_shogi_core] [kadoka_rule_check] }
