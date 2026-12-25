@@ -1,5 +1,6 @@
 #include "kadoka/alpha_beta/alpha_beta_search.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/population/pvs_search.hpp"
 #include "kadoka/pure_best_first/core_engine.hpp"
 #include "kadoka/pure_bstar/core_engine.hpp"
 #include "kadoka/usi.hpp"
@@ -46,6 +47,8 @@ constexpr int kBlunderThreshold = 300; // #553 暫定の悪手閾値
 constexpr int kMaterialWinMargin = 100; // #553 暫定の勝敗閾値
 // 未見相手（乱数の合法手を指す相手）の固定 seed。局ごとに seed を足す（#553）
 constexpr std::uint32_t kUnseenSeed = 553; // #553 固定 seed
+// PVS（#325 段5）の深さ上限。予算（ノード数または時間）で止まるように大きく取る。暫定の preset（#553）
+constexpr int kPvsMaxDepth = 64; // #553 PVS の深さ上限（予算が深さを決める）
 
 /*
 {
@@ -53,11 +56,12 @@ constexpr std::uint32_t kUnseenSeed = 553; // #553 固定 seed
   "値": {
     "AlphaBeta": "固定評価（MaterialEvaluator）の深さ2の αβ 探索（既知の基準）",
     "Unseen": "学習・調整の対象外の、固定 seed の乱数で合法手を選ぶ相手（未見相手）",
-    "BestFirst": "同じ Core・同じ固定評価で Best-First 探索（#482）を指す相手。同一予算での既存手法との比較（#553）"
+    "BestFirst": "同じ Core・同じ固定評価で Best-First 探索（#482）を指す相手。同一予算での既存手法との比較（#553）",
+    "Pvs": "同じ固定評価で PVS 探索（tools/population の pvs_search、#325）を指す相手。履歴は渡さない（#553）"
   }
 }
 */
-enum class Opponent { AlphaBeta, Unseen, BestFirst };
+enum class Opponent { AlphaBeta, Unseen, BestFirst, Pvs };
 
 /*
 {
@@ -145,6 +149,8 @@ std::string setting_name(const MatchSetting& setting) {
         opponent = "alpha_beta";
     else if (setting.opponent == Opponent::BestFirst)
         opponent = "best_first";
+    else if (setting.opponent == Opponent::Pvs)
+        opponent = "pvs";
     return opponent + (setting.use_time ? "_equal_time" : "_equal_nodes");
 }
 
@@ -227,7 +233,7 @@ std::string decide_winner(const Position& position, bool no_legal_move) {
   "処理": [
     "AlphaBeta なら深さ2の αβ で選ぶ（時間上限か、ノード上限で予算を決める）",
     "Unseen なら固定 seed の乱数で合法手から一様に選ぶ",
-    "BestFirst は呼び出し側（play_game）で履歴つき探索として扱うので、ここへは来ない"
+    "BestFirst と Pvs は呼び出し側（play_game）で探索器として扱うので、ここへは来ない"
   ],
   "引数": {
     "opponent": "相手の種類",
@@ -243,8 +249,8 @@ std::string decide_winner(const Position& position, bool no_legal_move) {
 */
 Move choose_opponent_move(Opponent opponent, const Position& position, const std::vector<Move>& legal,
                           std::mt19937& rng, bool use_time, std::uint64_t& nodes) {
-    if (opponent == Opponent::BestFirst)
-        throw std::logic_error("best first opponent must be searched with its engine");
+    if (opponent == Opponent::BestFirst || opponent == Opponent::Pvs)
+        throw std::logic_error("best first and pvs opponents must be searched with their engines");
     if (opponent == Opponent::Unseen) {
         std::uniform_int_distribution<std::size_t> pick(0, legal.size() - 1);
         nodes = 0;
@@ -256,6 +262,32 @@ Move choose_opponent_move(Opponent opponent, const Position& position, const std
     if (!result.best_move.has_value())
         return legal.front();
     return *result.best_move;
+}
+
+/*
+{
+  "責務": { "pvs_budgeted": "同じ固定評価の PVS 探索で、ノード上限または時間上限の下の最善手を求める（#553）" },
+  "処理": [
+    "MaterialEvaluator を葉の評価に使い、深さ上限 kPvsMaxDepth の反復深化 PVS を予算内で行う",
+    "予算に達した深さの結果は PVS 側で捨てられ、完了した深さの最善手が返る"
+  ],
+  "引数": {
+    "position": "局面",
+    "node_limit": "ノード上限（時間で比較する時は使わない）",
+    "time_limit_ms": "時間上限（ミリ秒）。無ければ空"
+  },
+  "戻り値": { "result": "PVS の探索結果（最善手・ノード数を含む）" },
+  "副作用": "なし"
+}
+*/
+kadoka::alpha_beta::SearchResult pvs_budgeted(const Position& position, std::uint64_t node_limit,
+                                              std::optional<std::int64_t> time_limit_ms) {
+    const MaterialEvaluator evaluator;
+    SearchOptions options;
+    options.max_depth = kPvsMaxDepth;
+    options.node_limit = static_cast<std::int64_t>(node_limit);
+    options.time_limit_ms = time_limit_ms;
+    return kadoka::population::pvs_search(evaluator, position, options);
 }
 
 /*
@@ -317,6 +349,11 @@ GameRecord play_game(const MatchSetting& setting, const int game_index, const Mo
         } else if (setting.opponent == Opponent::BestFirst) {
             const SearchRequest request{position, limits, SearchHistoryView{std::span<const Position>(history)}};
             const auto result = best_first.search(request);
+            chosen = result.best_move;
+            nodes = result.nodes;
+        } else if (setting.opponent == Opponent::Pvs) {
+            const auto result = setting.use_time ? pvs_budgeted(position, 100000000, kTimeBudgetMs)
+                                                 : pvs_budgeted(position, kNodeBudget, std::nullopt);
             chosen = result.best_move;
             nodes = result.nodes;
         } else {
@@ -509,11 +546,9 @@ void test_match_settings() {
         openings.push_back(all_openings[i]);
 
     const std::vector<MatchSetting> settings{
-        {Opponent::AlphaBeta, false},
-        {Opponent::Unseen, false},
-        {Opponent::AlphaBeta, true},
-        {Opponent::BestFirst, false},
-        {Opponent::BestFirst, true},
+        {Opponent::AlphaBeta, false}, {Opponent::Unseen, false},   {Opponent::AlphaBeta, true},
+        {Opponent::BestFirst, false}, {Opponent::BestFirst, true}, {Opponent::Pvs, false},
+        {Opponent::Pvs, true},
     };
     std::vector<GameRecord> all_games;
     for (const auto& setting : settings) {

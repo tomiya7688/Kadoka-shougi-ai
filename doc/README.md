@@ -214,6 +214,7 @@
 | [実装からPRマージまで](development/PR_WORKFLOW.md)                                   | 実装からPRマージまでの手順と完了条件                |
 | [作業単位の一括実行（設計から評価まで）](development/DELIVERY_WORKFLOW.md)                     | 「次」で設計・実装・評価を一括で行う手順と評価ゲート         |
 | [AI 構築キューと並列担当の手順](development/AI_BUILD_QUEUE.md)                           | キューの AI を担当ごとに並列で作る手順と完了の定義        |
+| [名前なしB*型区間探索AIの設計（#553）](development/PURE_BSTAR_INTERVAL_AI.md) | 区間探索の名前なしAIの完了条件と測定、未実装の依存先 |
 | [欠落リストの一覧（先頭10体）](development/GAP_LISTS.md)                                 | AI 構築キューの先頭10体の欠落リスト（未承認）          |
 | [全公式AIの実装接続仕様と設計欠落レビュー](development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md) | 全公式AIの接続の共通仕様と設計欠落一覧（未承認）          |
 | [手法単体AI（Tomiya pure）の構築キュー](development/PURE_TECHNIQUE_AI_QUEUE.md)         | 名前なしの手法単体AI 59件の一覧と判断保留 8件         |

@@ -1017,11 +1017,12 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_bstar_interval_search_test tests/pure_bstar_interval_search_test.cpp)
   target_link_libraries(kadoka_pure_bstar_interval_search_test PRIVATE kadoka_shogi_pure_bstar_interval)
   add_test(NAME kadoka_pure_bstar_interval_search_test COMMAND kadoka_pure_bstar_interval_search_test)
-  # { 責務: [kadoka_pure_bstar_interval_search_match_test: 未見相手・αβ基準・Best-First（#482）との先後交換対局で不正手0・全局の終了・固定ノード数の再現を確かめ、集計を出す], 依存: [kadoka_shogi_pure_bstar_interval] [kadoka_shogi_pure_best_first] [kadoka_shogi_alpha_beta] }
+  # { 責務: [kadoka_pure_bstar_interval_search_match_test: 未見相手・αβ基準・Best-First（#482）・PVS（#325）との先後交換対局で不正手0・全局の終了・固定ノード数の再現を確かめ、集計を出す], 依存: [kadoka_shogi_pure_bstar_interval] [kadoka_shogi_pure_best_first] [kadoka_shogi_alpha_beta] [kadoka_shogi_population] }
   add_executable(kadoka_pure_bstar_interval_search_match_test tests/pure_bstar_interval_search_match_test.cpp)
   target_link_libraries(kadoka_pure_bstar_interval_search_match_test PRIVATE kadoka_shogi_pure_bstar_interval
                                                                            kadoka_shogi_pure_best_first
-                                                                           kadoka_shogi_alpha_beta)
+                                                                           kadoka_shogi_alpha_beta
+                                                                           kadoka_shogi_population)
   add_test(NAME kadoka_pure_bstar_interval_search_match_test COMMAND kadoka_pure_bstar_interval_search_match_test)
 
   # { 責務: [kadoka_pure_best_first_core_test: Core局面での合法性・履歴・Registry登録・制限変換を検証する], 依存: [kadoka_shogi_pure_best_first] }
