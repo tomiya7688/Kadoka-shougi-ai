@@ -92,6 +92,15 @@ ctest --test-dir build -R game_ui --output-on-failure
 | UI tests             | 上の検査（C++・Python・Node）を追加した。クリックや Tab の操作を自動で行う検査は未了（[#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)） |
 | UI Analyzer 対象化      | 対局画面は UI Analyzer の対象画面（v1 の 1 番目）。Analyzer 自体が未実装のため、判定は未了（[#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)） |
 
+## 仕様不足（#97）
+
+未完了の完了条件は、依存先の作業が終わるまで、この枝だけでは満たせません。
+
+- 人間が1局完了可能（ブラウザでの手動の1局）: 依存: [#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105)（手動の確認手順）。
+- 主要状態が視認可能（見た目の確認）: 依存: [#105](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/105)（手動の確認手順）。
+- UI tests（クリック・Tab の自動検査）: 依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)（UI Analyzer の操作検査の枠組み）。
+- UI Analyzer 対象化: 依存: [#103](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/103)（UI Analyzer 本体が未実装）。
+
 ## 対象外（v1）
 
 - AI の対局・AI の手の選択（AI 作成 UI は [#98](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/98)）。
