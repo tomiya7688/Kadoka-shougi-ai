@@ -423,8 +423,8 @@ add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/co
 target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/blame/include)
 target_link_libraries(kadoka_blame PUBLIC kadoka_shogi_bad_move_label)
 
-# { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
-add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
+# { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する。進化探索（1/5成功則）と適応度の合成を含む], 依存: [] }
+add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp tools/auto_tuning/src/evolution_search.cpp)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_blame_test: 責任の合計・範囲・未配分・合算・不正入力の拒否に加え、悪手ラベルから崩壊イベントへの変換（手数と深刻度の写し、変換後の範囲外深刻度の拒否）を検証する], 依存: [kadoka_blame] }
@@ -443,6 +443,10 @@ if(BUILD_TESTING)
   add_executable(kadoka_auto_tuning_test tests/kadoka_auto_tuning_test.cpp)
   target_link_libraries(kadoka_auto_tuning_test PRIVATE kadoka_auto_tuning)
   add_test(NAME kadoka_auto_tuning_test COMMAND kadoka_auto_tuning_test)
+  # { 責務: [kadoka_evolution_search_test: 指標の合成と重み、進化探索の設定の検証、ask/tell の呼び出し順と結果の対応、乱数の再現性と範囲、最良の単調増加、1/5成功則による突然変異幅の調整を検証する], 依存: [kadoka_auto_tuning] }
+  add_executable(kadoka_evolution_search_test tests/kadoka_evolution_search_test.cpp)
+  target_link_libraries(kadoka_evolution_search_test PRIVATE kadoka_auto_tuning)
+  add_test(NAME kadoka_evolution_search_test COMMAND kadoka_evolution_search_test)
 endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
