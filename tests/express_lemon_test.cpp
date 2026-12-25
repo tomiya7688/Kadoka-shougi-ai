@@ -218,6 +218,9 @@ void test_engine_contract() {
     const SearchResult first = engine.search(start, limits);
     expect(is_legal(legal, first.best_move), "start move must be legal");
     expect(first.info.find("version=v1") != std::string::npos, "info must carry the version");
+    expect(first.info.find("compute_nodes=") != std::string::npos &&
+               first.info.find("compute_nodes=0 ") == std::string::npos,
+           "info must carry the nonzero compute cost of the chosen move");
 
     const SearchResult again = engine.search(start, limits);
     expect(same_move(first.best_move, again.best_move) && first.info == again.info,

@@ -309,7 +309,10 @@ CandidateTrace evaluate_candidate(const shogi::Position& root, const shogi::Move
         return trace;
     }
 
+    // 計算量（#343）: この根手のために使ったノード数を minimax の増分で数える
+    const std::uint64_t minimax_before = minimax.nodes;
     const int value = -negamax(child, options.minimax_depth - 1, 1, evaluator, minimax);
+    trace.compute_nodes = minimax.nodes - minimax_before;
     if (minimax.exhausted) {
         return trace;
     }
@@ -326,6 +329,7 @@ CandidateTrace evaluate_candidate(const shogi::Position& root, const shogi::Move
     if (options.mate_attacker_moves > 1 && !trace.proven_win) {
         Budget mate{options.mate_node_limit, 0, minimax.deadline, false};
         const std::optional<int> after = defender_replies_mate(child, options.mate_attacker_moves - 1, mate);
+        trace.compute_nodes += mate.nodes;
         if (!mate.exhausted && after) {
             trace.proven_win = true;
             trace.mate_plies = static_cast<std::uint32_t>(1 + *after);
@@ -412,7 +416,7 @@ shogi::SearchResult run_search(const ExpressOptions& options, const shogi::Posit
          << " proven_win=" << (picked.proven_win ? 1 : 0) << " mate_plies=" << picked.mate_plies
          << " forcingness=" << picked.forcingness << " opponent_replies=" << picked.opponent_replies
          << " terminal=" << terminal_name(picked.terminal) << " nodes=" << out.nodes
-         << " stop=" << (cut ? "budget_exhausted" : "complete");
+         << " compute_nodes=" << picked.compute_nodes << " stop=" << (cut ? "budget_exhausted" : "complete");
     out.info = text.str();
     return out;
 }

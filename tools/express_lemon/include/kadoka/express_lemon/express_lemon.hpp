@@ -166,6 +166,7 @@ enum class TerminalKind : std::uint8_t {
     "survival_horizon": "相手が粘れる量の近似（合法応手数の対数）",
     "opponent_replies": "根手の後の相手の合法手数",
     "route_variance": "探索値と静的評価の差（ポーン単位）。経路の不安定さの近似",
+    "compute_nodes": "根手1つの評価に使ったノード数（minimax と詰み探索の合計。計算量の近似、#343）",
     "material_cp": "探索値（手番側の視点の評価値）"
   }
 }
@@ -182,6 +183,7 @@ struct CandidateTrace {
     double survival_horizon = 0.0;
     std::uint32_t opponent_replies = 0;
     double route_variance = 0.0;
+    std::uint64_t compute_nodes = 0;
     int material_cp = 0;
 };
 
