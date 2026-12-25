@@ -104,6 +104,7 @@
 | ---------------------------------------------------------------------     | ---------------------------------------------------- |
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)                 | データセットプールの偏りを測る指標                                    |
+| [防御性能メトリクス v1](specifications/DEFENSE_METRICS_V1.md)                      | 勝率以外の防御性能（大きな悪手率・生存手数など）を測る指標                        |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
 | [シーソー v1](ai/SEESAW_V1.md)                                                | 盤面の左右対称性を追求する公式AI（Issue #369）                        |
 | [鳴（Promotion 特化 AI）v1](ai/MEI_PROMOTION_V1.md)                            | 成りと敵陣侵入の評価、成り/不成の決定、固定条件の着手決定                        |
