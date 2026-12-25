@@ -399,6 +399,80 @@ double apply_isotonic(const IsotonicFit& fit, double score) {
 
 /*
 {
+  "責務": { "fit_wdl_isotonic": "検証データの WDL 予測から、勝ち・引き分け・負けそれぞれの等張回帰を当てはめる（Issue #559）" },
+  "処理": [
+    "入力を検査する（空、件数の不一致、結果の範囲）",
+    "結果の種類ごとに、その確率を予測スコア、結果の有無（1 か 0）を目標として fit_isotonic に渡す"
+  ],
+  "引数": {
+    "heldout": "検証の局面の WDL 予測",
+    "outcome": "検証の結果"
+  },
+  "戻り値": { "fit": "勝ち・引き分け・負けの等張回帰" },
+  "エラー": { "std::invalid_argument": "入力が不正、または等張回帰の検査に失敗" }
+}
+*/
+WdlIsotonicFit fit_wdl_isotonic(const std::vector<WdlOutput>& heldout, const std::vector<int>& outcome) {
+    require(!heldout.empty(), "等張回帰の検証データが空です");
+    require(heldout.size() == outcome.size(), "等張回帰の予測と結果の件数が一致しません");
+    for (const int value : outcome) {
+        require(value >= 0 && value < static_cast<int>(kOutcomeCount),
+                "等張回帰の結果は 0 から 2 の値である必要があります");
+    }
+
+    // 結果の種類ごとに、その確率を予測スコア、結果の有無を目標にする（one-vs-rest）
+    const auto fit_class = [&heldout, &outcome](int target_outcome) {
+        std::vector<double> score;
+        std::vector<double> target;
+        score.reserve(heldout.size());
+        target.reserve(heldout.size());
+        for (std::size_t row = 0; row < heldout.size(); ++row) {
+            score.push_back(probability_of(heldout[row], target_outcome));
+            target.push_back(outcome[row] == target_outcome ? 1.0 : 0.0);
+        }
+        return fit_isotonic(score, target);
+    };
+
+    WdlIsotonicFit fit;
+    fit.win = fit_class(0);
+    fit.draw = fit_class(1);
+    fit.loss = fit_class(2);
+    return fit;
+}
+
+/*
+{
+  "責務": { "apply_wdl_isotonic": "WDL の確率に 3 本の等張回帰を適用し、和が 1 の確率に戻す（Issue #559）" },
+  "処理": [
+    "入力の有限性と非負性を検査する",
+    "各確率に対応する等張回帰を適用し、負になれば 0 に切り上げる",
+    "和で割る。和が 0 のときは 1/3 ずつの一様分布にする"
+  ],
+  "引数": {
+    "fit": "fit_wdl_isotonic の結果",
+    "raw": "校正前の WDL 確率"
+  },
+  "戻り値": { "output": "校正後の WDL 確率" },
+  "エラー": { "std::invalid_argument": "raw が有限でない、または負の値を含む" }
+}
+*/
+WdlOutput apply_wdl_isotonic(const WdlIsotonicFit& fit, const WdlOutput& raw) {
+    for (const double value : {raw.win, raw.draw, raw.loss}) {
+        require(std::isfinite(value) && value >= 0.0, "WDL の確率は 0 以上の有限値である必要があります");
+    }
+    const double win = std::max(0.0, apply_isotonic(fit.win, raw.win));
+    const double draw = std::max(0.0, apply_isotonic(fit.draw, raw.draw));
+    const double loss = std::max(0.0, apply_isotonic(fit.loss, raw.loss));
+    const double sum = win + draw + loss;
+    if (!(sum > 0.0)) {
+        // 全部が 0 になる校正は一様分布に戻す
+        return WdlOutput{};
+    }
+    return WdlOutput{win / sum, draw / sum, loss / sum};
+}
+
+/*
+{
   "責務": { "select_legal_move": "合法な候補のうち順位スコアが最大の添字を返す（Issue #559）" },
   "処理": [
     "入力の長さ・空・有限性を検査し、合法な候補が無ければ例外にする",

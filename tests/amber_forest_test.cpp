@@ -251,6 +251,70 @@ void test_isotonic_regression() {
 
 /*
 {
+  "責務": { "test_wdl_isotonic": "WDL の one-vs-rest 等張回帰が既知の解と一致し、出力の和が 1 になり、不正入力を拒否することを検証する（Issue #559）" },
+  "処理": [
+    "勝ちと負けを確率で分ける検証データから、既知の階段関数（0.2 で 0、0.6 で 1）を得ることを確かめる",
+    "任意の校正の出力が和 1 で 0 以上になることを格子点で確かめる",
+    "例外の各場合を確かめる"
+  ]
+}
+*/
+void test_wdl_isotonic() {
+    // 勝ちは 0.6、負けは 0.6 と見える 4 件ずつの検証データ
+    const WdlOutput win_like{0.6, 0.2, 0.2};
+    const WdlOutput loss_like{0.2, 0.2, 0.6};
+    const std::vector<WdlOutput> heldout = {win_like,  win_like,  win_like,  win_like,
+                                            loss_like, loss_like, loss_like, loss_like};
+    const std::vector<int> outcome = {0, 0, 0, 0, 2, 2, 2, 2};
+    const WdlIsotonicFit fit = fit_wdl_isotonic(heldout, outcome);
+
+    // 既知の解: 勝ちは 0.6 で 1、引き分けは常に 0、負けは 0.6 で 1 になる
+    const WdlOutput calibrated = apply_wdl_isotonic(fit, win_like);
+    assert(std::abs(calibrated.win - 1.0) < 1e-12);
+    assert(std::abs(calibrated.draw) < 1e-12);
+    assert(std::abs(calibrated.loss) < 1e-12);
+
+    // 任意の入力で和は 1、各確率は 0 以上 1 以下になる
+    const WdlIsotonicFit noisy = fit_wdl_isotonic(
+        [] {
+            std::vector<WdlOutput> rows;
+            for (int i = 0; i < 30; ++i) {
+                const double a = (i % 7) / 7.0;
+                rows.push_back(WdlOutput{a, (1.0 - a) / 2.0, (1.0 - a) / 2.0});
+            }
+            return rows;
+        }(),
+        [] {
+            std::vector<int> labels;
+            for (int i = 0; i < 30; ++i) {
+                labels.push_back(i % 3);
+            }
+            return labels;
+        }());
+    for (int step = 0; step <= 10; ++step) {
+        for (int other = 0; other <= 10; ++other) {
+            const double a = step / 10.0;
+            const double b = other / 10.0;
+            const WdlOutput raw{a, b, 0.0};
+            const WdlOutput out = apply_wdl_isotonic(noisy, raw);
+            assert(out.win >= 0.0 && out.draw >= 0.0 && out.loss >= 0.0);
+            assert(std::abs(out.win + out.draw + out.loss - 1.0) < 1e-12);
+        }
+    }
+
+    // 全部が 0 になる校正は一様分布に戻す（0.4, 0.4, 0.2 は既知の解で 0 になる）
+    const WdlOutput uniform = apply_wdl_isotonic(fit, WdlOutput{0.4, 0.4, 0.2});
+    assert(std::abs(uniform.win - 1.0 / 3.0) < 1e-12 && std::abs(uniform.draw - 1.0 / 3.0) < 1e-12);
+
+    expect_invalid([&] { discard(fit_wdl_isotonic({}, {})); });
+    expect_invalid([&] { discard(fit_wdl_isotonic(heldout, {0, 0, 0})); });
+    expect_invalid([&] { discard(fit_wdl_isotonic(heldout, {0, 0, 0, 0, 3, 2, 2, 2})); });
+    expect_invalid([&] { discard(apply_wdl_isotonic(fit, WdlOutput{-0.1, 0.5, 0.6})); });
+    expect_invalid([&] { discard(apply_wdl_isotonic(fit, WdlOutput{std::nan(""), 0.5, 0.5})); });
+}
+
+/*
+{
   "責務": { "test_select_legal_move": "合法フラグで不合法な最大を飛ばし、同点は添字の小さい合法手を選ぶことを検証する（Issue #559）" },
   "処理": ["合法な候補の最大、同点、不合法な最大の回避、例外の各場合を確かめる"]
 }
@@ -280,6 +344,7 @@ int main() {
     test_invalid_inputs_are_rejected();
     test_wdl_temperature();
     test_isotonic_regression();
+    test_wdl_isotonic();
     test_select_legal_move();
     return 0;
 }

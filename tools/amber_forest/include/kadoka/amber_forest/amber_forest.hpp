@@ -313,7 +313,7 @@ struct IsotonicFit {
     "std::invalid_argument": "入力が空、長さの不一致、または有限でない値を含む"
   },
   "補足": [
-    "本関数は部品であり、WDL への適用方法（どの確率を校正し、どう正規化するか）は未決で、Issue #559 の欠落項目 3 に残す",
+    "本関数は 1 変数の部品である。WDL への適用は fit_wdl_isotonic（結果の種類ごとの one-vs-rest）が行う（Issue #559）",
     "等張回帰の保存形式は amber_forest v1 に含めない"
   ]
 }
@@ -338,6 +338,70 @@ struct IsotonicFit {
 }
 */
 [[nodiscard]] double apply_isotonic(const IsotonicFit& fit, double score);
+
+/*
+{
+  "責務": { "WdlIsotonicFit": "勝ち・引き分け・負けのそれぞれの等張回帰を保持する（Issue #559）" },
+  "処理": [
+    "各フィールドは、その結果の確率を結果の有無（1 か 0）へ当てはめた階段関数である（one-vs-rest）"
+  ],
+  "フィールド": {
+    "win": "勝ちの確率から勝ちの有無への等張回帰",
+    "draw": "引き分けの確率から引き分けの有無への等張回帰",
+    "loss": "負けの確率から負けの有無への等張回帰"
+  },
+  "補足": ["保存形式（amber_forest v1）には含めない。呼び出し側が保存する（Issue #559 の欠落項目 3 の v1 の決め）"]
+}
+*/
+struct WdlIsotonicFit {
+    IsotonicFit win;
+    IsotonicFit draw;
+    IsotonicFit loss;
+};
+
+/*
+{
+  "責務": { "fit_wdl_isotonic": "検証データの WDL 予測から、勝ち・引き分け・負けそれぞれの等張回帰を当てはめる（Issue #559）" },
+  "処理": [
+    "結果の 3 種類ごとに、その結果の確率を予測スコア、結果がその種類と一致するかを 1 か 0 の目標として fit_isotonic に渡す（one-vs-rest）",
+    "3 種類の当てはめを独立に行う。同じ入力なら同じ結果になる"
+  ],
+  "引数": {
+    "heldout": "検証の局面の WDL 予測。predict_wdl の出力",
+    "outcome": "検証の結果。heldout と同じ行数で、0 から 2 の値"
+  },
+  "戻り値": { "fit": "勝ち・引き分け・負けの等張回帰" },
+  "副作用": { "なし": "引数は変更しない" },
+  "エラー": {
+    "std::invalid_argument": "検証データが空、行数の不一致、結果が 0 から 2 の外、または等張回帰の検査に失敗"
+  },
+  "補足": [
+    "one-vs-rest を選んだ理由: 等張回帰は 1 変数の単調な当てはめであり、3 値の同時分布を扱えない。各確率を自分の結果の有無へ合わせ、後で正規化する方が #478 の回帰部品と同じ 1 変数の仕組みで済むため",
+    "退けた案: 勝ちから負けを引いた差へ 1 本の等張回帰を当てる案は、引き分けの確率を校正できないため採らない"
+  ]
+}
+*/
+[[nodiscard]] WdlIsotonicFit fit_wdl_isotonic(const std::vector<WdlOutput>& heldout, const std::vector<int>& outcome);
+
+/*
+{
+  "責務": { "apply_wdl_isotonic": "WDL の確率に 3 本の等張回帰を適用し、負を 0 に切り上げてから和が 1 の確率に戻す（Issue #559）" },
+  "処理": [
+    "各確率に対応する等張回帰を適用する",
+    "結果が負なら 0 に切り上げる",
+    "和で割る。和が 0 のときは 1/3 ずつの一様分布にする"
+  ],
+  "引数": {
+    "fit": "fit_wdl_isotonic の結果",
+    "raw": "校正前の WDL 確率。有限かつ 0 以上"
+  },
+  "戻り値": { "output": "校正後の WDL 確率。和は 1" },
+  "副作用": { "なし": "引数は変更しない" },
+  "エラー": { "std::invalid_argument": "raw が有限でない、または負の値を含む" },
+  "補足": ["温度校正（apply_wdl_temperature）とは別の手段である。併用する場合の順序は呼び出し側が決め、検証データで確かめる（Issue #559 の未決）"]
+}
+*/
+[[nodiscard]] WdlOutput apply_wdl_isotonic(const WdlIsotonicFit& fit, const WdlOutput& raw);
 
 /*
 {
