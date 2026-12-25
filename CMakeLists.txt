@@ -314,6 +314,12 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
+# { 責務: [kadoka_shogi_punishability: 手の評価と相手の最善応手の評価の差から罰せる度合いを正規化し、教師に変換する（#298）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_punishability tools/punishability/src/punishability.cpp)
+
+target_include_directories(kadoka_shogi_punishability
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/punishability/include)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -743,6 +749,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [kadoka_punishability_test: 罰せる度合いの正規化・閾値による教師変換・入力境界を検証する], 依存: [kadoka_shogi_punishability] }
+  add_executable(kadoka_punishability_test tests/kadoka_punishability_test.cpp)
+  target_link_libraries(kadoka_punishability_test PRIVATE kadoka_shogi_punishability)
+  add_test(NAME kadoka_punishability_test COMMAND kadoka_punishability_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
