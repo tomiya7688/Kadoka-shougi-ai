@@ -164,5 +164,30 @@ int main() {
         }
     }
 
+    {
+        // JSONL から復元したレコードでも game_id と ply で BoardState を join できる（行境界の確認）
+        GameHistoryRecorder recorder(Position::startpos(), sample_clock(), game_id);
+        const ActionResult result =
+            recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7f")), sample_clock());
+        assert(result.status == ActionResultStatus::Accepted);
+
+        TrainingRecord record = full_record(game_id);
+        record.ply = 1;
+        const std::string jsonl = serialize_training_record_jsonl(std::vector<TrainingRecord>{record});
+        const std::vector<TrainingRecord> decoded = deserialize_training_record_jsonl(jsonl);
+        assert(decoded.size() == 1);
+        assert(join_board_state(decoded[0], recorder.board_states()).has_value());
+    }
+
+    {
+        // JSONL の1行が壊れている場合は、その行の検証で拒否する（schema 名の不一致）
+        const std::string good = serialize_training_record(full_record(game_id));
+        std::string bad = good;
+        const std::string from = "\"kadoka.training_record\"";
+        bad.replace(bad.find(from), from.size(), "\"kadoka.other\"");
+        const std::string jsonl = good + "\n" + bad + "\n";
+        assert_invalid([&] { (void)deserialize_training_record_jsonl(jsonl); });
+    }
+
     return 0;
 }
