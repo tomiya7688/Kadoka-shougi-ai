@@ -1230,6 +1230,23 @@ endif()
 
 # { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
 target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
+# { 責務: [kadoka_shogi_mamba: 翡翠山の秘水（Mamba/SSM 型 AI）の選択的 SSM 1段更新・固定サイズ状態・着手と局面の入力トークン・履歴の再生・Policy/WDL のモデルと MambaEngine を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_mamba tools/mamba/src/ssm_cell.cpp tools/mamba/src/move_token.cpp
+                               tools/mamba/src/mamba_model.cpp tools/mamba/src/mamba_engine.cpp)
+
+add_dependencies(kadoka_shogi_mamba kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_mamba PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mamba/include)
+
+target_link_libraries(kadoka_shogi_mamba PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_mamba_test: 翡翠山の秘水の SSM の因果性・clone と復元・長期依存・決定性・同一局面異履歴・履歴の検査・トークンと MambaEngine の振る舞いを検証する], 依存: [kadoka_shogi_mamba] }
+  add_executable(kadoka_mamba_test tests/mamba_test.cpp)
+  target_link_libraries(kadoka_mamba_test PRIVATE kadoka_shogi_mamba)
+  add_test(NAME kadoka_mamba_test COMMAND kadoka_mamba_test)
+endif()
+
 # { 責務: [kadoka_shogi_mei_promotion: 鳴の成り特化評価（PromotionUtility・PromotionDelta・成り機会・生存・連鎖・成りの波・成り/不成の選択・プリセット・タグ・Pure参照）を、特徴量を入力とする純粋関数として提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_mei_promotion tools/mei_promotion/src/mei_promotion.cpp)
 
