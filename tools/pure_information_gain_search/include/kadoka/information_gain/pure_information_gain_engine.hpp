@@ -33,9 +33,10 @@ inline constexpr const char* kPureInformationGainSearchId = "pure_information_ga
     "budget": "根手評価の計算費用の合計上限。根手1回の費用は 1 とする（深さ固定の評価で費用が近いと仮定する。#555）",
     "prior_variance": "未訪問の根手に入れる事前分散。既定 1.0 は暫定値（#555 で確定する）",
     "minimax_depth": "根手の評価に使う固定深さ。既定 2 は Tabu Search（#485）の対照と揃えるため（#555）",
-    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限。既定 20000 は Tabu Search（#485）と揃えた暫定値（#555）"
+    "default_node_limit": "search の node_limit が無い時の探索ノード数の上限。既定 20000 は Tabu Search（#485）と揃えた暫定値（#555）",
+    "uniform_selection": "true なら情報獲得の項を外し、訪問数の少ない根手から評価する除去 ablation。既定 false（本来の手法）。#555 の固有手法除去の比較用であり、同予算比較そのものは #473 の枠で行う"
   },
-  "補足": ["既定値は暫定の設定。変えた時は search_config_hash も変わり、個体 ID が変わる"]
+  "補足": ["既定値は暫定の設定（#555）。変えた時は search_config_hash も変わり、個体 ID が変わる（#555）"]
 } */
 struct PureInformationGainOptions {
     std::size_t max_expansions = 64;
@@ -43,6 +44,7 @@ struct PureInformationGainOptions {
     double prior_variance = 1.0;
     int minimax_depth = 2;
     std::int64_t default_node_limit = 20000;
+    bool uniform_selection = false;
 };
 
 /* {

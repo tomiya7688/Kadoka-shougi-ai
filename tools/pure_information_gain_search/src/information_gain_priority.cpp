@@ -73,7 +73,7 @@ void validate_config(const SearchConfig& config) {
     }
 }
 
-}
+} // namespace
 
 double normal_cdf(double z) {
     return 0.5 * std::erfc(-z / std::sqrt(2.0));
@@ -134,6 +134,19 @@ std::optional<std::size_t> select_next_candidate(const std::vector<CandidateStat
     return selected;
 }
 
+std::optional<std::size_t> select_uniform_candidate(const std::vector<CandidateStats>& candidates) {
+    if (candidates.empty()) {
+        return std::nullopt;
+    }
+    std::size_t selected = 0;
+    for (std::size_t i = 1; i < candidates.size(); ++i) {
+        if (candidates[i].visits < candidates[selected].visits) {
+            selected = i;
+        }
+    }
+    return selected;
+}
+
 SearchResult run_search(std::vector<CandidateStats> candidates, const SearchConfig& config,
                         const SampleFunction& sample) {
     validate_config(config);
@@ -152,7 +165,9 @@ SearchResult run_search(std::vector<CandidateStats> candidates, const SearchConf
             result.stop = StopReason::ExpansionLimit;
             break;
         }
-        const std::size_t next = *select_next_candidate(candidates);
+        // 除去 ablation（#555）の時は情報獲得の項を使わず、訪問数の少ない候補から選ぶ
+        const std::size_t next = config.selection == SelectionRule::Uniform ? *select_uniform_candidate(candidates)
+                                                                            : *select_next_candidate(candidates);
         const double cost = candidates[next].cost;
         if (result.spent_cost + cost > config.budget) {
             result.stop = StopReason::BudgetExhausted;
@@ -185,4 +200,4 @@ SearchResult run_search(std::vector<CandidateStats> candidates, const SearchConf
     return result;
 }
 
-}
+} // namespace kadoka::information_gain

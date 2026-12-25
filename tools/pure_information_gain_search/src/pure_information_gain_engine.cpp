@@ -138,7 +138,8 @@ std::string make_info(const PureInformationGainOptions& options, std::size_t exp
                       const std::string& stop) {
     return std::string("pure_information_gain_search max_expansions=") + std::to_string(options.max_expansions) +
            " budget=" + std::to_string(options.budget) + " expansions=" + std::to_string(expansions) +
-           " spent_cost=" + std::to_string(spent_cost) + " stop=" + stop;
+           " spent_cost=" + std::to_string(spent_cost) +
+           " selection=" + (options.uniform_selection ? "uniform" : "information_gain") + " stop=" + stop;
 }
 
 } // namespace
@@ -232,6 +233,8 @@ shogi::SearchResult PureInformationGainSearchEngine::search(const shogi::Positio
     config.budget = options_.budget;
     config.max_expansions = options_.max_expansions;
     config.prior_variance = options_.prior_variance;
+    // 除去 ablation（#555）の切替。既定は情報獲得の項を使う本来の手法
+    config.selection = options_.uniform_selection ? SelectionRule::Uniform : SelectionRule::InformationGain;
 
     // 根手の評価。子の手番側の値を符号反転して根手の手番側の値にする。上限・取消に達したら nullopt
     const SampleFunction sample = [&](std::size_t index) -> std::optional<double> {
@@ -320,6 +323,7 @@ kadoka::best::Participant make_pure_information_gain_participant() {
         {"prior_variance", std::to_string(defaults.prior_variance)},
         {"minimax_depth", std::to_string(defaults.minimax_depth)},
         {"default_node_limit", std::to_string(defaults.default_node_limit)},
+        {"uniform_selection", defaults.uniform_selection ? "true" : "false"},
     });
     participant.orchestrator_config_hash = kadoka::best::compute_config_hash({{"mode", "none"}});
     participant.time_control_config_hash = kadoka::best::compute_config_hash({{"limit", "node_limit_only"}});

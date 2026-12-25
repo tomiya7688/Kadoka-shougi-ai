@@ -228,6 +228,44 @@ void test_run_search_finds_best_and_is_deterministic() {
     expect(first.expansions == 60, "費用1の評価を予算の回数だけ行うこと");
 }
 
+} // namespace
+
+/* {
+  "責務": { "test_uniform_selection_spreads_visits": "除去 ablation の一様選択が訪問数を均等に配り、既定の選び方は従来どおり最良の候補に集中することを検証する（#555）" },
+  "引数": { "なし": "" },
+  "戻り値": { "なし": "失敗時は std::runtime_error を送出する" }
+} */
+void test_uniform_selection_spreads_visits() {
+    using kadoka::information_gain::run_search;
+    using kadoka::information_gain::select_uniform_candidate;
+    using kadoka::information_gain::SelectionRule;
+
+    expect(!select_uniform_candidate({}).has_value(), "候補が空なら一様選択は nullopt を返すこと");
+    std::vector<CandidateStats> probe(3);
+    probe[0].visits = 2;
+    probe[1].visits = 1;
+    probe[2].visits = 1;
+    expect(select_uniform_candidate(probe) == std::optional<std::size_t>(1),
+           "訪問数が最少の候補を選び、同点は番号が小さい方とすること");
+
+    const auto sample = [](std::size_t index) -> std::optional<double> { return index == 0 ? 100.0 : 0.0; };
+    SearchConfig uniform;
+    uniform.budget = 100.0;
+    uniform.max_expansions = 9;
+    uniform.selection = SelectionRule::Uniform;
+    const auto spread = run_search(std::vector<CandidateStats>(3), uniform, sample);
+    expect(spread.expansions == 9, "一様選択も評価回数の上限まで評価すること");
+    std::vector<std::size_t> visits(3, 0);
+    for (const std::size_t index : spread.trace) {
+        visits[index] += 1;
+    }
+    expect(visits[0] == 3 && visits[1] == 3 && visits[2] == 3, "一様選択は各候補を同じ回数だけ評価すること");
+
+    SearchConfig informed = uniform;
+    informed.selection = SelectionRule::InformationGain;
+    const auto focused = run_search(std::vector<CandidateStats>(3), informed, sample);
+    expect(focused.best_index == std::optional<std::size_t>(0), "情報獲得の選び方は最良の候補を選ぶこと");
+    expect(focused.trace != spread.trace, "既定の選び方と一様選択は評価の順序が異なること");
 }
 
 int main() {
@@ -239,6 +277,7 @@ int main() {
         test_select_next_candidate();
         test_run_search_stop_reasons();
         test_run_search_finds_best_and_is_deterministic();
+        test_uniform_selection_spreads_visits();
     } catch (const std::exception& error) {
         std::cerr << "pure_information_gain_search_test failed: " << error.what() << '\n';
         return 1;

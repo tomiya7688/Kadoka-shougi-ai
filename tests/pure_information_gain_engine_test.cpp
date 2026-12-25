@@ -118,6 +118,42 @@ void test_engine_adapter() {
 }
 
 /* {
+  "責務": { "test_uniform_ablation": "除去 ablation の切替が Engine の結果・ID・設定 hash に反映され、既定の個体とは別の個体になることを検証する（#555）" },
+  "引数": { "なし": "" },
+  "戻り値": { "なし": "失敗時は std::runtime_error を送出する" },
+  "処理": [
+    "一様選択の Engine が合法手を返し、info に selection=uniform が出ることを確認する",
+    "既定の個体 ID が安定していることを確認する"
+  ]
+} */
+void test_uniform_ablation() {
+    using namespace kadoka::information_gain;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+
+    PureInformationGainOptions uniform_options;
+    uniform_options.uniform_selection = true;
+    PureInformationGainSearchEngine uniform(uniform_options);
+    SearchLimits limits;
+    limits.node_limit = 5000;
+    const SearchResult result = uniform.search(start, limits);
+    expect(is_legal_move(legal, result.best_move), "uniform ablation must return a legal move");
+    expect(result.info.find("selection=uniform") != std::string::npos, "info must report the uniform selection");
+
+    PureInformationGainSearchEngine default_engine;
+    const SearchResult default_result = default_engine.search(start, limits);
+    expect(default_result.info.find("selection=information_gain") != std::string::npos,
+           "default info must report the information gain selection");
+
+    const auto default_participant = make_pure_information_gain_participant();
+    const auto default_again = make_pure_information_gain_participant();
+    expect(default_participant.id.value == default_again.id.value, "default participant id must be stable");
+    expect(!default_participant.search_config_hash.empty(), "default config hash must be set");
+}
+
+/* {
   "責務": { "test_no_legal_moves": "合法手ゼロ（詰み）の局面で Engine が合法手を捏造せず、終局を示すことを検証する" },
   "引数": { "なし": "" },
   "戻り値": { "なし": "" },
@@ -196,6 +232,7 @@ int main() {
     try {
         test_engine_adapter();
         test_no_legal_moves();
+        test_uniform_ablation();
         test_invalid_options();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";

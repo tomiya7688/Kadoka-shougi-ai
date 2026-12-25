@@ -32,11 +32,25 @@ struct CandidateStats {
 };
 
 /* {
-  "責務": { "SearchConfig": "探索ループの予算・評価回数の上限・事前分散を保持する" },
+  "責務": { "SelectionRule": "探索ループが次に評価する候補の選び方を表す。InformationGain が本来の手法、Uniform は固有手法を除いた比較用（ablation）の選び方である" },
+  "値": {
+    "InformationGain": "select_next_candidate の優先度（逆転確率 × 期待改善 ÷ 費用）で選ぶ（#555）",
+    "Uniform": "訪問数が最も少ない候補を選ぶ（同点は番号が小さい方）。情報獲得の項を外した一様な配分（#555 の固有手法除去 ablation）"
+  },
+  "補足": ["切替の比較そのもの（同予算比較・先後交換・League 対局）は #473 の共通比較枠に依存し、本ファイルでは実行しない"]
+} */
+enum class SelectionRule : std::uint8_t {
+    InformationGain,
+    Uniform,
+};
+
+/* {
+  "責務": { "SearchConfig": "探索ループの予算・評価回数の上限・事前分散・選び方を保持する" },
   "フィールド": {
     "budget": "使ってよい計算費用の合計。0なら評価しない。0以上の有限値",
     "max_expansions": "評価回数の上限。0なら評価しない",
-    "prior_variance": "未訪問候補に入れる事前分散。0より大きい有限値"
+    "prior_variance": "未訪問候補に入れる事前分散。0より大きい有限値",
+    "selection": "次に評価する候補の選び方。既定は InformationGain（#555）。Uniform は除去 ablation 用（#555）"
   },
   "補足": ["既定値は暫定の値で、確定値ではない（#555 で確定する。実装時点の既定値）"]
 } */
@@ -44,6 +58,7 @@ struct SearchConfig {
     double budget = 0.0;
     std::size_t max_expansions = 64;
     double prior_variance = 1.0;
+    SelectionRule selection = SelectionRule::InformationGain;
 };
 
 /* {
@@ -155,6 +170,17 @@ double priority_index(const CandidateStats& candidate, const CandidateStats& ref
 std::optional<std::size_t> select_next_candidate(const std::vector<CandidateStats>& candidates);
 
 /* {
+  "責務": { "select_uniform_candidate": "除去 ablation 用に、訪問数が最も少ない候補を次の評価先として選ぶ（情報獲得の項を使わない）" },
+  "引数": { "candidates": "根候補の統計の一覧" },
+  "戻り値": { "index": "訪問数が最小の候補番号（同点は番号が小さい方）。候補が空なら std::nullopt" },
+  "処理": ["訪問数が最小の候補を、番号の小さい順に先頭から比べて選ぶ"],
+  "副作用": ["なし"],
+  "例外": ["なし（候補の値は検査しない。検査は run_search が行う）"],
+  "補足": ["#555 の固有手法（逆転確率・期待改善・費用）を外した比較用。固有手法の効果を測る時の基準として使う"]
+} */
+std::optional<std::size_t> select_uniform_candidate(const std::vector<CandidateStats>& candidates);
+
+/* {
   "責務": { "run_search": "予算と評価回数の上限の内で、優先度の高い候補から評価を繰り返し、平均が最大の候補を返す" },
   "引数": {
     "candidates": "根候補の統計の初期値。未訪問の候補は事前の平均と分散を持つ",
@@ -176,4 +202,4 @@ std::optional<std::size_t> select_next_candidate(const std::vector<CandidateStat
 SearchResult run_search(std::vector<CandidateStats> candidates, const SearchConfig& config,
                         const SampleFunction& sample);
 
-}
+} // namespace kadoka::information_gain
