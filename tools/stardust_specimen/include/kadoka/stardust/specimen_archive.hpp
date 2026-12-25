@@ -189,7 +189,7 @@ struct Specimen {
   "フィールド": { "cells_": "36区画の標本（空の区画は std::nullopt）" },
   "補足": [
     "区画の置き換えは、候補の品質が現在の標本より厳密に高い時だけ行う（同点は残す）",
-    "保存形式（JSON）は未実装（#556）"
+    "保存形式（JSON）は specimen_archive_json.hpp の archive_to_json / archive_from_json で扱う（#556）"
   ]
 }
 */

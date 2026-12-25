@@ -2,6 +2,7 @@
 #include "kadoka/best/participant_registry.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/stardust/specimen_archive.hpp"
+#include "kadoka/stardust/specimen_archive_json.hpp"
 #include "kadoka/stardust/stardust_engine.hpp"
 
 #include <algorithm>
@@ -375,6 +376,73 @@ void test_options_and_registry() {
     expect(changed.id.value != participant.id.value, "changing the archive must change the participant id");
 }
 
+/*
+{
+  "責務": "test_archive_json_round_trip: 標本箱の JSON 保存と復元が digest を保ち、不正な入力を拒否することを検証する",
+  "処理": [
+    "1: 対局記録のある標本を2区画に入れ、JSON に保存して復元する",
+    "2: 復元後の digest_source と保存文字列が保存前と一致することを確かめる",
+    "3: 形式の誤り（版、区画数、範囲外の値、未知のキー、空の id）が拒否されることを確かめる"
+  ],
+  "引数": "なし",
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": { "std::runtime_error": "検証が失敗した時" }
+}
+*/
+void test_archive_json_round_trip() {
+    SpecimenArchive archive;
+    Specimen elite = make_specimen("elite \"A\"", 120, 10);
+    elite.total = Record{3, 1, 2};
+    elite.by_opponent["opp\\1"] = Record{2, 0, 1};
+    expect(archive.offer(elite, describe(StrategyParams{120, 10}, 1)), "elite must be stored before saving");
+    expect(archive.offer(make_specimen("base", 100, 0), describe(StrategyParams{100, 0}, 0)),
+           "base must be stored before saving");
+
+    const std::string text = archive_to_json(archive);
+    expect(text == archive_to_json(archive_from_json(text)), "a restored archive must save to the same text");
+    const SpecimenArchive restored = archive_from_json(text);
+    expect(restored.digest_source() == archive.digest_source(), "a restored archive must keep the digest source");
+    expect(restored.filled_count() == 2, "a restored archive must keep the filled cells");
+    const auto cell = restored.cell(describe(StrategyParams{120, 10}, 1));
+    expect(cell.has_value() && cell->id == "elite \"A\"" && cell->total.wins == 3 &&
+               cell->by_opponent.at("opp\\1").losses == 1,
+           "a restored specimen must keep its id, record and opponent records");
+
+    expect(throws([] { (void)archive_from_json("{"); }), "broken JSON must be rejected");
+    expect(throws([] { (void)archive_from_json("{\"format\":\"other\",\"version\":1,\"cells\":[]}"); }),
+           "a wrong format name must be rejected");
+    expect(throws([&text] {
+               std::string wrong = text;
+               wrong.replace(wrong.find("\"version\":1"), std::string("\"version\":1").size(), "\"version\":2");
+               (void)archive_from_json(wrong);
+           }),
+           "an unsupported version must be rejected");
+    expect(throws([&text] {
+               std::string wrong = text;
+               wrong.replace(wrong.find("\"material_percent\":120"), std::string("\"material_percent\":120").size(),
+                             "\"material_percent\":151");
+               (void)archive_from_json(wrong);
+           }),
+           "an out-of-range material_percent must be rejected");
+    expect(throws([&text] {
+               std::string wrong = text;
+               wrong.insert(wrong.find("\"wins\":3") + std::string("\"wins\":3").size(), ",\"x\":0");
+               (void)archive_from_json(wrong);
+           }),
+           "an unknown key must be rejected");
+    expect(throws([&text] {
+               std::string wrong = text;
+               wrong.replace(wrong.find("\"wins\":3"), std::string("\"wins\":3").size(), "\"wins\":3.5");
+               (void)archive_from_json(wrong);
+           }),
+           "a fractional count must be rejected");
+    expect(throws([] {
+               (void)archive_from_json("{\"format\":\"stardust_specimen_archive\",\"version\":1,\"cells\":[null]}");
+           }),
+           "a cells array with the wrong length must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -386,6 +454,7 @@ int main() {
         test_engine_adapter();
         test_invalid_limits_and_time_budget();
         test_options_and_registry();
+        test_archive_json_round_trip();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
