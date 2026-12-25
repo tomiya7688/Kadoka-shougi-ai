@@ -485,7 +485,7 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_yukimura: 雪の村の死神ユキムラ（Issue #305）の疎特徴NNUE（差分更新・整数推論）、時間帯別αβ選択、第0世代の学習、公式 manifest を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] }
-add_library(kadoka_shogi_yukimura tools/yukimura/src/yukimura.cpp)
+add_library(kadoka_shogi_yukimura tools/yukimura/src/yukimura.cpp tools/yukimura/src/expert.cpp)
 
 target_include_directories(kadoka_shogi_yukimura PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/yukimura/include)
 
@@ -547,6 +547,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_yukimura_test tests/yukimura_test.cpp)
   target_link_libraries(kadoka_yukimura_test PRIVATE kadoka_shogi_yukimura)
   add_test(NAME kadoka_yukimura_test COMMAND kadoka_yukimura_test)
+
+  # { 責務: [kadoka_yukimura_expert_test: YukiExpert が choose_move を包むこと、予算と帯の不一致の拒否、ExpertManifest の複写を検証する], 依存: [kadoka_shogi_yukimura] }
+  add_executable(kadoka_yukimura_expert_test tests/yukimura_expert_test.cpp)
+  target_link_libraries(kadoka_yukimura_expert_test PRIVATE kadoka_shogi_yukimura)
+  add_test(NAME kadoka_yukimura_expert_test COMMAND kadoka_yukimura_expert_test)
 
   # { 責務: [kadoka_not_minus_selector_test: ランダム順・0境界の即時採用・全負時の fallback・再現性・不正入力を検証する], 依存: [kadoka_shogi_not_minus] }
   add_executable(kadoka_not_minus_selector_test tests/not_minus_selector_test.cpp)
