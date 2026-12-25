@@ -292,6 +292,17 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - ROUTE 用の OpeningPolicy への接続: 分割 7 で `choose_move` の `opening` 引数（MoveSource）として受けます。`OpeningProvider` を MoveSource へ変換する `OpeningPolicySource` は分割 2 の追補で実装済みです。
 - 登録（`dataset-add`・`model-add`）: 分割 4・8 の仕事で、ここでは扱わない。
 
+## 仕様不足（#202）
+
+Issue #202 の完了条件のうち、依存先が未実装のものは実装していません。次の項目は、Issue 本文だけでは仕様を確定できないため、推測で数値を入れていません。
+
+- 履歴付きの局面・合法手・終局判定（実装着手仕様 v2）: 依存先の #217 が open で未実装です。このため、履歴を使う route の展開と、履歴を使う familiarity の入力（特徴量距離・分岐の深さ）は未実装です（#217、#202）。
+- anchor と route から SFEN・USI の行を作る処理: 合法手の生成が必要で、C++ 側に置く予定ですが未実装です（#202 分割 2）。
+- 縄張りの境界の評価（anchor から距離を離した局面集合で専門モデルの優位が消える点を測る Territory frontier benchmark）: 局面集合と閾値が Issue 本文に無く、未実装です（#202）。
+- 公式リーグへの接続（世代ごとの territory provenance、Rating の内訳表示）: #323 と #428 が open で、未実装です（#323、#428）。
+- 後続実装 Issue への分割: 分割候補 9 項目に Issue 番号が無く、子 Issue は未作成です（#202）。
+- 昇格条件（SpecialistEloDelta など）と評価指標の採用閾値: Issue 本文は「実測後に定義する」と書き、確定仕様ではないと明記しています（#202、#428）。
+
 ## 未確定の点
 
 - 昇格条件（SpecialistEloDelta など）は未定です。
