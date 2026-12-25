@@ -158,4 +158,18 @@ GpiLeagueRun run_gpi_league(const std::vector<GpiLeagueEntrant>& entrants, const
     return run;
 }
 
+GpiProvenance make_gpi_provenance(const SuccessorFeatureGpiConfig& config, std::string_view recipe_config_hash) {
+    GpiProvenance provenance;
+    // 個体の search_config_hash を再計算せず、登録時と同じ値を使う。
+    provenance.gpi_config_hash = make_gpi_participant(config).search_config_hash;
+    if (recipe_config_hash.empty()) {
+        // 学習 recipe が無い間は暫定 preset（#552）として扱う。
+        provenance.source = "preset";
+    } else {
+        provenance.source = "trained";
+        provenance.recipe_config_hash = std::string(recipe_config_hash);
+    }
+    return provenance;
+}
+
 } // namespace kadoka::shogi::successor

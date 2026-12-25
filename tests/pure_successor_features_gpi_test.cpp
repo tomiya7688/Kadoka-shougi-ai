@@ -319,5 +319,26 @@ int main() {
         assert(threw);
     }
 
+    /*
+    {
+      "責務": "由来: 学習 recipe が無ければ preset、あれば trained。gpi_config_hash は個体の search_config_hash と一致し、w が変われば変わる（#552 の学習 provenance の接続点）"
+    }
+    */
+    {
+        const GpiProvenance preset = make_gpi_provenance();
+        assert(preset.source == "preset");
+        assert(preset.recipe_config_hash.empty());
+        assert(preset.gpi_config_hash == make_gpi_participant().search_config_hash);
+
+        const GpiProvenance trained = make_gpi_provenance({}, "recipe-hash-test");
+        assert(trained.source == "trained");
+        assert(trained.recipe_config_hash == "recipe-hash-test");
+        assert(trained.gpi_config_hash == preset.gpi_config_hash);
+
+        SuccessorFeatureGpiConfig reweighted;
+        reweighted.reward_weights = {1.0, 0.0, 0.0};
+        assert(make_gpi_provenance(reweighted).gpi_config_hash != preset.gpi_config_hash);
+    }
+
     return 0;
 }

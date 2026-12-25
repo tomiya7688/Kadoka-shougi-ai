@@ -117,4 +117,39 @@ struct GpiLeagueRun {
                                           const league::SchedulerOptions& options, const runtime::MatchLimits& limits,
                                           const Position& opening);
 
+/*
+{
+  "責務": { "GpiProvenance": "GPI 個体の由来を保持する。設定の hash と、学習 recipe の hash の接続点" },
+  "フィールド": {
+    "source": "由来の種別。学習 recipe が無ければ preset（暫定 preset、#552）、あれば trained",
+    "gpi_config_hash": "個体の search_config_hash（policy の M_i と w の hash）",
+    "recipe_config_hash": "学習 recipe の config_hash。preset では空"
+  },
+  "補足": ["学習の目的関数・データ・recipe の形式は #552 の本文に無いため、ここでは hash の接続だけを定める"]
+}
+*/
+struct GpiProvenance {
+    std::string source;
+    std::string gpi_config_hash;
+    std::string recipe_config_hash;
+};
+
+/*
+{
+  "責務": { "make_gpi_provenance": "設定と学習 recipe の hash から、個体の由来を作る" },
+  "処理": [
+    "gpi_config_hash に、make_gpi_participant の search_config_hash を入れる",
+    "recipe_config_hash が空なら source を preset にし、空でなければ trained にして入れる"
+  ],
+  "引数": {
+    "config": "policy の集合と報酬の重み",
+    "recipe_config_hash": "学習 recipe の config_hash。省略時は暫定 preset（#552）"
+  },
+  "戻り値": { "provenance": "個体の由来" },
+  "補足": ["同じ設定なら gpi_config_hash は同じ。w または M_i が変われば変わる"]
+}
+*/
+[[nodiscard]] GpiProvenance make_gpi_provenance(const SuccessorFeatureGpiConfig& config = {},
+                                                std::string_view recipe_config_hash = {});
+
 } // namespace kadoka::shogi::successor

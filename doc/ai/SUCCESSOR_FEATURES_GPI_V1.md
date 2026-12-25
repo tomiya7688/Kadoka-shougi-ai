@@ -45,7 +45,14 @@ v1 の特徴量は、駒得・相手の王手・相手の合法手数の 3 次�
 | 同予算の WDL 基準 | 仕様不足 | 「同予算」の定義（node・時間・手数のどれを揃えるか）と比較する相手が #552 の本文に無い |
 | 合法 fallback | 達成 | 評価 0 件でも先頭の合法手を返す。node_limit = 0 の試験あり |
 | 期限内の完了結果・固定 seed | 達成 | 乱数を使わず、同じ入力で同じ結果。seed は持たない |
-| 学習 recipe と provenance | 仕様不足 | w と M_i の学習は未実装。学習の目的関数・データ・recipe の形式が #552 の本文に無い |
+| 学習 recipe と provenance | 一部 | w と M_i の学習は未実装で、学習の目的関数・データ・recipe の形式が #552 の本文に無い（仕様不足）。由来の接続点 `make_gpi_provenance` は実装済みで、学習 recipe の hash が無い間は `preset` と記録する（試験済み） |
+
+## 学習 provenance の接続規則（#552）
+
+- 由来は `make_gpi_provenance(config, recipe_config_hash)` で作ります。`gpi_config_hash` は個体の `search_config_hash` と同じ値です。
+- 学習 recipe の `config_hash`（`OfficialTrainingRecipe`、`tools/training_recipe`）を `recipe_config_hash` に渡します。空なら `source` は `preset`、空でなければ `trained` です。
+- 学習の目的関数・データ・recipe の中身（どの dataset を使うか、どの重みを学習するか）は #552 の本文に無いため決めていません。決まった時に、学習側がこの接続点へ hash を渡します。
+- 学習で得た w と M_i は、`SuccessorFeatureGpiConfig` に入れて個体を作り直します。値が変われば `search_config_hash` と個体 ID が変わります。
 
 ## 暫定値（#552）
 
