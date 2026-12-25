@@ -135,5 +135,95 @@ class YukiPoolTest(unittest.TestCase):
         self.assertEqual(code, yuki_pool.EXIT_INVALID)
 
 
+    # {
+    #   "責務": {"test_verify_accepts_matching_record": "重みと一致する登録記録が検査に合格し、model_version を再現できることを確かめる（#517）"},
+    #   "処理": ["合成の重みで記録を作る", "verify_pool_record の結果が空であることを確かめる"]
+    # }
+    def test_verify_accepts_matching_record(self) -> None:
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        self.assertEqual(yuki_pool.verify_pool_record(record, self.weight), [])
+
+    # {
+    #   "責務": {"test_verify_rejects_changed_weight": "重みを変えると登録記録の検査が不一致になることを確かめる（#517）"},
+    #   "処理": ["記録を作ってから重みの内容を書き換える", "不一致の説明が 1 件以上あることを確かめる"]
+    # }
+    def test_verify_rejects_changed_weight(self) -> None:
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        self.weight.write_bytes(b"abd")
+        problems = yuki_pool.verify_pool_record(record, self.weight)
+        self.assertTrue(any("sha256" in problem for problem in problems))
+
+    # {
+    #   "責務": {"test_verify_rejects_wrong_model_version": "model_version が weight_sha256 から再現できない記録を拒否することを確かめる（#517）"},
+    #   "処理": ["記録の model_version を別の値に変える", "model_version の不一致が報告されることを確かめる"]
+    # }
+    def test_verify_rejects_wrong_model_version(self) -> None:
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        record["model_version"] = "sha256-" + "0" * 64
+        problems = yuki_pool.verify_pool_record(record, self.weight)
+        self.assertEqual(
+            problems, ["model_version が weight_sha256 から再現できません"]
+        )
+
+    # {
+    #   "責務": {"test_verify_reports_missing_and_invalid_fields": "欠けたフィールドと不正な hash が報告されることを確かめる（#517）"},
+    #   "処理": ["欠けた記録を検査して欠落を確かめる", "不正な設定 hash の記録を検査して形式不正を確かめる"]
+    # }
+    def test_verify_reports_missing_and_invalid_fields(self) -> None:
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        broken = dict(record)
+        del broken["model_version"]
+        self.assertEqual(
+            yuki_pool.verify_pool_record(broken, self.weight),
+            ["model_version がありません"],
+        )
+        record["search_config_hash"] = "sha256:XYZ"
+        problems = yuki_pool.verify_pool_record(record, self.weight)
+        self.assertEqual(problems, ["search_config_hash の形式が不正です"])
+
+    # {
+    #   "責務": {"test_cli_verify_exit_codes": "--verify の終了コードが一致で 0、不一致と壊れた JSON で 1 になることを確かめる（#517）"},
+    #   "処理": ["一致する記録で 0 を確かめる", "重みを変えて 1 を確かめる", "壊れた JSON で 1 を確かめる"]
+    # }
+    def test_cli_verify_exit_codes(self) -> None:
+        record = yuki_pool.build_pool_record(
+            self.weight, CONFIG_HASH, CONFIG_HASH, CONFIG_HASH
+        )
+        record_path = Path(self._tmp.name) / "record.json"
+        record_path.write_text(json.dumps(record), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(
+                yuki_pool.main([str(self.weight), "--verify", str(record_path)]),
+                yuki_pool.EXIT_OK,
+            )
+            self.weight.write_bytes(b"abd")
+            self.assertEqual(
+                yuki_pool.main([str(self.weight), "--verify", str(record_path)]),
+                yuki_pool.EXIT_INVALID,
+            )
+            record_path.write_text("{not json", encoding="utf-8")
+            self.assertEqual(
+                yuki_pool.main([str(self.weight), "--verify", str(record_path)]),
+                yuki_pool.EXIT_INVALID,
+            )
+
+    # {
+    #   "責務": {"test_cli_requires_config_hashes_when_recording": "記録作成で設定 hash を省くと失敗終了することを確かめる（#517）"},
+    #   "処理": ["設定 hash を省いて CLI を実行し、終了コードが 1 であることを確かめる"]
+    # }
+    def test_cli_requires_config_hashes_when_recording(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()):
+            code = yuki_pool.main([str(self.weight)])
+        self.assertEqual(code, yuki_pool.EXIT_INVALID)
+
+
 if __name__ == "__main__":
     unittest.main()

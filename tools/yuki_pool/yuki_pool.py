@@ -89,6 +89,72 @@ def build_pool_record(
 
 
 # {
+#   "責務": {"verify_pool_record": "登録記録が重みファイルと一致し、model_version を再現できるかを検査する（#517）"},
+#   "処理": ["必須の 4 フィールドの有無を確かめる", "各 hash の形式を検査する", "重みファイルの sha256 を求めて weight_sha256 と比べる", "model_version を再計算して比べる"],
+#   "引数": {
+#     "record": "登録記録の辞書（build_pool_record の出力と同じ形式）",
+#     "weight_path": "検査対象の重みファイルのパス"
+#   },
+#   "戻り値": {"problems": "不一致の説明の一覧。空なら検査に合格"},
+#   "エラー": {"OSError": "重みファイルを読めないとき"},
+#   "補足": ["実重みが main に無いため、実エントリの検査は重みを作った後に行う（Issue #517）"]
+# }
+def verify_pool_record(record: dict, weight_path: Path) -> list[str]:
+    problems: list[str] = []
+    required = (
+        "weight_sha256",
+        "search_config_hash",
+        "orchestrator_config_hash",
+        "time_control_config_hash",
+        "model_version",
+    )
+    for name in required:
+        if name not in record:
+            problems.append(f"{name} がありません")
+    if problems:
+        return problems
+    for name in ("search_config_hash", "orchestrator_config_hash", "time_control_config_hash"):
+        if not is_valid_hash(record[name]):
+            problems.append(f"{name} の形式が不正です")
+    if not is_valid_hash(record["weight_sha256"]):
+        problems.append("weight_sha256 の形式が不正です")
+        return problems
+    actual = sha256_of_file(weight_path)
+    if actual != record["weight_sha256"]:
+        problems.append(f"重みの sha256 が一致しません: 記録={record['weight_sha256']} 実際={actual}")
+    if record["model_version"] != model_version_of(record["weight_sha256"]):
+        problems.append("model_version が weight_sha256 から再現できません")
+    return problems
+
+
+# {
+#   "責務": {"run_verify": "登録記録 JSON を読み、重みファイルと照合して結果を標準エラーへ書く（#517）"},
+#   "処理": ["記録 JSON を読む", "verify_pool_record で検査する", "不一致があれば各行を標準エラーへ書く"],
+#   "引数": {"record_path": "登録記録 JSON のパス", "weight_path": "重みファイルのパス"},
+#   "戻り値": {"exit_code": "一致なら 0、不一致または読込失敗なら 1"},
+#   "エラー": {"OSError": "記録 JSON または重みを読めないとき（終了コード 1 に変換する）"},
+#   "補足": ["JSON の構文が不正な場合も終了コード 1 にする（json.JSONDecodeError は ValueError の子）"]
+# }
+def run_verify(record_path: Path, weight_path: Path) -> int:
+    try:
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as error:
+        print(f"yuki_pool: {error}", file=sys.stderr)
+        return EXIT_INVALID
+    if not isinstance(record, dict):
+        print("yuki_pool: 登録記録は JSON オブジェクトである必要があります", file=sys.stderr)
+        return EXIT_INVALID
+    try:
+        problems = verify_pool_record(record, weight_path)
+    except OSError as error:
+        print(f"yuki_pool: {error}", file=sys.stderr)
+        return EXIT_INVALID
+    for problem in problems:
+        print(f"yuki_pool: {problem}", file=sys.stderr)
+    return EXIT_INVALID if problems else EXIT_OK
+
+
+# {
 #   "責務": {"main": "コマンドライン引数から登録記録を作り、JSON として標準出力へ書く"},
 #   "処理": ["引数を読む", "build_pool_record で記録を作る", "JSON を標準出力へ書く"],
 #   "引数": {"argv": "コマンドライン引数（省略時は sys.argv）"},
@@ -98,10 +164,30 @@ def build_pool_record(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ユキムラの登録記録を作る")
     parser.add_argument("weight", type=Path, help="重みファイルのパス")
-    parser.add_argument("--search-config-hash", required=True)
-    parser.add_argument("--orchestrator-config-hash", required=True)
-    parser.add_argument("--time-control-config-hash", required=True)
+    parser.add_argument("--search-config-hash")
+    parser.add_argument("--orchestrator-config-hash")
+    parser.add_argument("--time-control-config-hash")
+    parser.add_argument(
+        "--verify",
+        type=Path,
+        metavar="RECORD_JSON",
+        help="登録記録 JSON を重みファイルと照合する（一致で 0、不一致で 1）",
+    )
     args = parser.parse_args(argv)
+    if args.verify is not None:
+        return run_verify(args.verify, args.weight)
+    missing = [
+        flag
+        for flag, value in (
+            ("--search-config-hash", args.search_config_hash),
+            ("--orchestrator-config-hash", args.orchestrator_config_hash),
+            ("--time-control-config-hash", args.time_control_config_hash),
+        )
+        if value is None
+    ]
+    if missing:
+        print(f"yuki_pool: {', '.join(missing)} が必要です", file=sys.stderr)
+        return EXIT_INVALID
     try:
         record = build_pool_record(
             args.weight,
