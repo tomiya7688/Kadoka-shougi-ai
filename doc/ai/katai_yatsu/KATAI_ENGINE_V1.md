@@ -76,6 +76,35 @@
 
 `tests/katai_risk_test.cpp`（CTest 名 `katai_risk_test`）で、Risk の変換（最悪・CVaR・端の値・誤差の吸収）、応手が無い場合の `nullopt`、不正な範囲と値の拒否を検証します。
 
+## Issue #200 の完了条件の照合（残り）
+
+- 目的: #200 の完了条件のうち、どこまで済んでいて何が残るかを示します。
+- 状態: 1局の核・安全手選択・least-bad・Risk 変換は実装とテストが揃っています。残りは下表の通りです。
+
+| 完了条件 | 状態 | 根拠・残りの理由 |
+| --- | --- | --- |
+| 1局通して対局可能 | 済（純粋ロジック） | `play_katai_game`、`katai_game_test` で終局まで検証。USI からの対局は未統合 |
+| #15 evaluator接続 | 済 | `BadMoveEvaluator` I/F（main 済）を `choose_katai_move` が使う。参照評価器を接続 |
+| least-bad fallback | 済 | 全候補危険時は least-bad を選び `KataiChoice::least_bad` を立てる。`katai_engine_test` で検証 |
+| RiskSearchStrategy接続 | 部分 | `risk_from_replies` の変換は済。対局の手選択へ供給する評価器は未接続（仕様不足 #200 参照） |
+| Score Fusion接続 | 未 | Katai 専用 Fusion は #199 に依存し、#199 が未実装（仕様不足 #200 参照） |
+| USI統合 | 未 | time-control・cancellation・対局の Risk 接続の仕様が未定（仕様不足 #200 参照） |
+| AI Package化 | 未 | manifest の項目と保存先が未定（仕様不足 #200 参照） |
+| league participant化 | 未 | AI Package（manifest）に依存（仕様不足 #200 参照） |
+| deterministic smoke test | 部分 | 固定 seed の終局、seed による tie-break 変化、全危険時の least-bad を検証。強制勝ち・唯一応手・異常・中断の fixture は未作成 |
+| doc | 済 | 本書（KATAI_ENGINE_V1.md）と目次の登録 |
+
+## 仕様不足（#200）
+
+次の項目は、依存先が未実装か仕様が未定のため実装していません。推測で数値や形式を入れていません。
+
+- **Risk の範囲と評価器の接続（#200、実測後に定める）**: `best_utility` と `worst_utility` の具体値、および応手ごとの効用を出す評価器が未定です。対局の手選択へ Risk を載せるには、この2点が必要です。
+- **Katai 専用 Score Fusion（#199）**: #199 が未実装です。汎用の SCORE_FUSION_V1 を使うか、Katai 専用にするかは #199 の仕様で決めます。
+- **USI 統合（#200、#498）**: time-control と cancellation の扱い、対局中の中断時の戻り値が未定です。#498 の設計レビューの後に定めます。
+- **AI Package / manifest（#200）**: manifest に保存する項目（evaluator・risk・fusion 設定、seed、version）の一覧と保存先が未定です。
+- **league participant 登録（#200、#498）**: AI Package に依存するため、manifest の仕様が決まった後に行います。
+- **deterministic smoke fixture（#200）**: 強制勝ち・唯一応手・異常・中断の局面は、実測で確かめた SFEN が必要です。未確認の SFEN を書かないため、作成は後続とします。
+
 ## 関連
 
 - [かたいやつ用 Badness / Risk 評価I/F v1](BAD_MOVE_EVALUATOR_V1.md)
