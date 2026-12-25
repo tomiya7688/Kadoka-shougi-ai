@@ -709,11 +709,20 @@ add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.
 
 target_include_directories(kadoka_shogi_risk_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/risk_search/include)
 
+# { 責務: [kadoka_shogi_return_distribution: 結果分布の期待値・分散・下側期待値、危険度の好みによる候補選択、対局結果からの分布更新を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_return_distribution tools/return_distribution/src/return_distribution.cpp)
+target_include_directories(kadoka_shogi_return_distribution PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/return_distribution/include)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
   add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
   target_link_libraries(kadoka_risk_search_strategy_test PRIVATE kadoka_shogi_risk_search)
   add_test(NAME kadoka_risk_search_strategy_test COMMAND kadoka_risk_search_strategy_test)
+
+  # { 責務: [kadoka_return_distribution_test: 分布の期待値・分散・CVaR、好みによる選択、対局結果からの分布更新と不正入力を検証する], 依存: [kadoka_shogi_return_distribution] }
+  add_executable(kadoka_return_distribution_test tests/return_distribution_test.cpp)
+  target_link_libraries(kadoka_return_distribution_test PRIVATE kadoka_shogi_return_distribution)
+  add_test(NAME kadoka_return_distribution_test COMMAND kadoka_return_distribution_test)
 
   # { 責務: [kadoka_best_manifest_test: 3層構成とmanifest変換をCTestで検証する], 依存: [kadoka_shogi_best_manifest] }
   add_executable(kadoka_best_manifest_test tests/kadoka_best_manifest_test.cpp)
