@@ -149,6 +149,20 @@ struct CounterfactualReport {
 
 /*
 {
+  "責務": { "counterfactual_hand_suite": "ほぼ同一の局面対（手番側の歩を持ち駒へ1枚足す）で合法性が反転する手に対する予測を検査する" },
+  "処理": [
+    "各基準局面の持ち駒に手番側の歩を1枚足した編集後の局面を作る",
+    "両局面の Core の合法手の差（反転した手）を求め、両局面の予測が両方とも正しいかを数える"
+  ],
+  "引数": { "net": "評価するネットワーク", "bases": "基準局面の列" },
+  "戻り値": { "report": "反転の集計" }
+}
+*/
+[[nodiscard]] CounterfactualReport counterfactual_hand_suite(const LegalityNetwork& net,
+                                                             const std::vector<Position>& bases);
+
+/*
+{
   "責務": { "RareRuleCoverage": "まれな規則に当たる局面が集合に何件あるかを数える" },
   "フィールド": {
     "counts": "規則名（promotion_legal、drop_pawn_legal、nifu_blocked、dead_piece_blocked など）ごとの局面数",

@@ -164,6 +164,62 @@ Position with_added_pawn(const Position& position, std::uint8_t file, std::uint8
     return Position::from_sfen(out.str());
 }
 
+/*
+{
+  "責務": { "with_added_hand_pawn": "局面の持ち駒に、手番側の歩を1枚足した局面を作る（持ち駒の有無の反事実）" },
+  "処理": [
+    "SFEN の持ち駒の列を（枚数、駒文字）の並びへ展開し、手番側の歩の枚数を1つ増やす。無ければ1枚で足す",
+    "盤面・手番・手数は変えず、持ち駒の列を組み直して SFEN から読み直す"
+  ],
+  "引数": { "position": "基準の局面" },
+  "戻り値": { "edited": "持ち駒に歩を足した編集後の局面" },
+  "エラー": { "std::invalid_argument": "SFEN が読めない" }
+}
+*/
+Position with_added_hand_pawn(const Position& position) {
+    std::istringstream in(position.to_sfen());
+    std::string board;
+    std::string side;
+    std::string hands;
+    std::string ply;
+    in >> board >> side >> hands >> ply;
+
+    const char piece = position.side_to_move() == Color::Black ? 'P' : 'p';
+    // 持ち駒の列を、枚数と駒文字の組へ展開する。"-" は持ち駒が無いことを表す。
+    std::vector<std::pair<int, char>> entries;
+    if (hands != "-") {
+        int count = 0;
+        for (const char c : hands) {
+            if (c >= '0' && c <= '9') {
+                count = count * 10 + (c - '0');
+                continue;
+            }
+            entries.emplace_back(count == 0 ? 1 : count, c);
+            count = 0;
+        }
+    }
+    bool found = false;
+    for (auto& entry : entries) {
+        if (entry.second == piece) {
+            ++entry.first;
+            found = true;
+        }
+    }
+    if (!found) {
+        entries.emplace_back(1, piece);
+    }
+
+    std::ostringstream rebuilt;
+    for (const auto& entry : entries) {
+        if (entry.first > 1) {
+            rebuilt << entry.first;
+        }
+        rebuilt << entry.second;
+    }
+    const std::string text = rebuilt.str();
+    return Position::from_sfen(board + ' ' + side + ' ' + (text.empty() ? std::string("-") : text) + ' ' + ply);
+}
+
 } // namespace
 
 /*
@@ -386,7 +442,52 @@ CounterfactualReport counterfactual_suite(const LegalityNetwork& net, const std:
 
 /*
 {
-  "責務": { "rare_rule_coverage": "局面集合に、成り・歩打ち・二歩・行き所のない駒の打ち候補が現れるかを数える" },
+  "責務": { "counterfactual_hand_suite": "ほぼ同一の局面対（手番側の歩を持ち駒へ1枚足す）で合法性が反転する手に対する予測を検査する" },
+  "処理": [
+    "各基準局面の持ち駒に手番側の歩を1枚足した編集後の局面を作る（盤面は変えないので不正局面にならない）",
+    "両局面の環境の合法手の差（反転した手）を求め、両局面の予測が両方とも正しいかを数える"
+  ],
+  "引数": { "net": "評価するネットワーク", "bases": "基準局面の列" },
+  "戻り値": { "report": "反転の集計" }
+}
+*/
+CounterfactualReport counterfactual_hand_suite(const LegalityNetwork& net, const std::vector<Position>& bases) {
+    CounterfactualReport report;
+    const std::size_t hidden = net.parameters().hidden;
+    std::vector<float> pre(hidden);
+    const auto predicted_legal = [&](const Position& position, ActionId id) {
+        const std::vector<float> base = net.base_hidden(board_features(position));
+        net.action_preactivation(base, id, pre.data());
+        return sigmoid(net.legal_logit(pre.data())) > 0.5;
+    };
+    for (const Position& base : bases) {
+        const Position edited = with_added_hand_pawn(base);
+        ++report.pairs;
+        const std::vector<ActionId> before = legal_action_ids(base);
+        const std::vector<ActionId> after = legal_action_ids(edited);
+        std::vector<ActionId> flipped;
+        std::set_symmetric_difference(before.begin(), before.end(), after.begin(), after.end(),
+                                      std::back_inserter(flipped));
+        for (ActionId id : flipped) {
+            ++report.flipped_actions;
+            const bool legal_before = std::binary_search(before.begin(), before.end(), id);
+            const bool legal_after = std::binary_search(after.begin(), after.end(), id);
+            const bool correct_before = predicted_legal(base, id) == legal_before;
+            const bool correct_after = predicted_legal(edited, id) == legal_after;
+            if (correct_before && correct_after) {
+                ++report.correct;
+            }
+        }
+    }
+    report.accuracy = report.flipped_actions == 0
+                          ? 0.0
+                          : static_cast<double>(report.correct) / static_cast<double>(report.flipped_actions);
+    return report;
+}
+
+/*
+{
+  "責務": { "rare_rule_coverage":"局面集合に、成り・歩打ち・二歩・行き所のない駒の打ち候補が現れるかを数える" },
   "処理": [
     "環境の合法手から、成りと歩打ちの合法手が現れる局面を数える",
     "手番側の持ち駒から、二歩候補と行き所のない駒の打ち候補を空升について数える"

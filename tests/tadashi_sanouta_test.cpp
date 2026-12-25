@@ -224,6 +224,11 @@ void test_counterfactual_and_coverage() {
     expect(counterfactual.flipped_actions > 0, "adding a pawn flips some legal moves");
     expect(counterfactual.accuracy >= 0.0 && counterfactual.accuracy <= 1.0, "counterfactual accuracy is a rate");
 
+    const CounterfactualReport hand = counterfactual_hand_suite(network, bases);
+    expect(hand.pairs == bases.size(), "every base gets a hand-pawn edit");
+    expect(hand.flipped_actions > 0, "adding a pawn to hand flips some drop moves");
+    expect(hand.accuracy >= 0.0 && hand.accuracy <= 1.0, "hand-pawn counterfactual accuracy is a rate");
+
     const RareRuleCoverage coverage = rare_rule_coverage(generate_positions(CurriculumStage::PawnRestriction, 60, 8));
     expect(coverage.total == 4, "four rare rules are counted");
     expect(coverage.covered >= 1, "pawn-heavy positions cover at least one rare rule");
