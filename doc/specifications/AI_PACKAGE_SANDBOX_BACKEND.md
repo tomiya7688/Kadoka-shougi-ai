@@ -2,13 +2,13 @@
 
 - 目的: AI Package の権限要求（manifest）から隔離ポリシーを作り、OS別のサンドボックス実装を同じ境界で差し替えられるようにします。
 - 状態: 一部実装（共通インターフェースと null backend を実装済み。OS固有の backend は未実装）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 > **この文書は日本語正本（canonical document）です。** サンドボックス backend の仕様については、この日本語版を正として扱います。
 
 ## 要約
 
-AI Package は、manifest で要求した権限（network、filesystem、child process、native library、environment、GPU）と計算資源（CPU、RAM、VRAM、runtime）を、実行前に隔離ポリシー（`SandboxPolicy`）へ変換します。OS別の backend は `SandboxBackend` を実装し、自分が強制できる項目を能力報告（`SandboxCapabilityReport`）で示します。`prepare` は、ポリシーが要求する拒否・上限を backend が強制できるかを判定し、強制できない項目があれば拒否します。拒否の項目を強制しない `NullSandboxBackend` は、明示の許可（フラグ）が無い限り、隔離が必要な要求で起動を拒否します。
+AI Package は、manifest で要求した権限（network、filesystem、child_process、native_library、environment、GPU）と計算資源（CPU、RAM、VRAM、runtime）を、実行前に隔離ポリシー（`SandboxPolicy`）へ変換します。OS別の backend は `SandboxBackend` を実装し、自分が強制できる項目を能力報告（`SandboxCapabilityReport`）で示します。`prepare` は、ポリシーが要求する拒否・上限を backend が強制できるかを判定し、強制できない項目があれば拒否します。拒否の項目を強制しない `NullSandboxBackend` は、明示の許可（フラグ）が無い限り、隔離が必要な要求で起動を拒否します。
 
 この版では共通インターフェース、ポリシー変換、null backend までを実装します。Linux の seccomp、Windows の job object などの実 backend は実装しません。これらは将来、同じ `SandboxBackend` の派生クラスとして追加します。
 
