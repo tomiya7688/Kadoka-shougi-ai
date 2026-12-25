@@ -4,7 +4,7 @@
 
 - 目的: selfplay → train → candidate → evaluate → gate → promote の順に公式モデル1世代分の自動更新を実行し、途中で失敗しても失敗した段階から再開できるようにします。
 - 状態: 実装済み。学習（train）は既存の trainer_v1 に接続し、CLI `kadoka_official_generation` で1世代を実行できます。実対局の selfplay と evaluate は未接続です（Issue #69）。[未完了](#%E6%9C%AA%E5%AE%8C%E4%BA%86)を参照
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 - 親ページ: [設計書の目次](../README.md)
 - 関連: Issue #69（本件）、[公式モデル昇格ゲート](CHAMPION_GATE.md)（Issue #50）、[Training Recipe](../training/TRAINING_RECIPE_V1.md)（Issue #14）
 
@@ -40,7 +40,7 @@
 
 - ヘッダー: `tools/official_runner/include/kadoka/official/generation_runner.hpp`、`tools/official_runner/include/kadoka/official/hooks.hpp`
 - 実装: `tools/official_runner/src/generation_runner.cpp`、`tools/official_runner/src/hooks.cpp`、CLI は `tools/official_runner/main.cpp`
-- テスト: `tests/official_generation_runner_test.cpp`（CTest 名 `official_generation_runner_test`）、`tests/official_hooks_test.cpp`（CTest 名 `official_hooks_test`）
+- テスト: `tests/official_generation_runner_test.cpp`（CTest 名 `official_generation_runner_test`）、`tests/official_hooks_test.cpp`（CTest 名 `official_hooks_test`）、`tests/official_generation_integration_test.cpp`（CTest 名 `official_generation_integration_test`）
 
 ### 段階
 
@@ -148,7 +148,14 @@ flowchart TD
 - 設定と状態の不備: 空の保存先、フック未設定、壊れた状態ファイル、別の世代の状態を拒否すること。
 - train フック: 正常系（checkpoint を保存し、復元して件数を確かめる）、空の参照・0件・不正行の拒否。
 - 未接続フック: selfplay・evaluate は呼ばれると例外になること、Runner が selfplay 段階で failed を記録し train を呼ばないこと。
+- 統合: `tests/official_generation_integration_test.cpp`。selfplay の代替（検査を通る JSON Lines を書く）と、実 trainer_v1 の train フック、既存のゲートを接続し、1世代を promote まで通す。完了後の再実行でフックが呼ばれないこと、0件データの train 失敗後に selfplay を再実行せず train から再開できることを確かめる。実対局は使わない。
 - テスト: `ctest -R "official"`。
+
+## 既定値と退けた案
+
+- 既定値: 再開は保存済みの段階（`next_stage`）から行い、完了済みの段階の出力（`dataset_ref` など）は再利用する。評価をやり直す時だけ状態ファイルを削除する。
+- 退けた案: 失敗のたびに最初からやり直す案は、selfplay の対局を無駄に繰り返すため退けた。状態ファイルが壊れた時に黙って作り直す案は、前の結果が消えるため退けた。
+- 既定値: 統合検査の selfplay は、実対局の代わりに検査を通る sample を書く代替とする（実対局の接続は未完了のため）。
 
 ## 未完了
 

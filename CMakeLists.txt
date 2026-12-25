@@ -858,6 +858,11 @@ if(BUILD_TESTING)
   add_executable(official_hooks_test tests/official_hooks_test.cpp)
   target_link_libraries(official_hooks_test PRIVATE kadoka_shogi_official_runner)
   add_test(NAME official_hooks_test COMMAND official_hooks_test)
+
+  # { 責務: [official_generation_integration_test: selfplay の代替から promote までを実 trainer_v1 の学習フックで通し、失敗後の再開を検証する（Issue #69）], 依存: [kadoka_shogi_official_runner] }
+  add_executable(official_generation_integration_test tests/official_generation_integration_test.cpp)
+  target_link_libraries(official_generation_integration_test PRIVATE kadoka_shogi_official_runner)
+  add_test(NAME official_generation_integration_test COMMAND official_generation_integration_test)
 endif()
 
 add_library(kadoka_shogi_dataset_recipe_resolver STATIC tools/dataset_registry/src/dataset_recipe_resolver.cpp)
