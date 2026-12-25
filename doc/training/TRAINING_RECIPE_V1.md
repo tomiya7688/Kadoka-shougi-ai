@@ -89,14 +89,14 @@ v1 の書き込み側は、コンパクトな UTF-8 の JSON を出力します�
 
 `effective_config` 自体も、コンパクトな JSON、キーのソート、上記の文字列エスケープを使う必要があります。数値トークンの表記は、正確な設定のバイト列の一部として保持されます。直列化は、メモリ上の正規化されていない設定文字列を拒否します。`config_hash` は、これらの正規化された UTF-8 バイト列に対する SHA-256 です。
 
-再現用の `config_hash` は `compute_config_hash` で計算できます。この関数は `effective_config` を先に正規化してから SHA-256 を求めるため、空白やキーの順序だけが違う同じ設定は同じ値になります。検証は表記だけを確認し、保存された値と設定の一致は確認しません。既定値と退けた案は [公式学習レシピの再現用hashの既定値](../ai/TRAINING_RECIPE_REPRODUCTION_HASH_V1.md) に記録します。
+再現用の `config_hash` は `compute_config_hash` で計算できます。この関数は `effective_config` を先に正規化してから SHA-256 を求めるため、空白やキーの順序だけが違う同じ設定は同じ値になります。検証は表記だけを確認し、保存された値と設定の一致は確認しません。一致の確認は、呼び出し側が `verify_config_hash` を呼んで行います。既定値と退けた案は [公式学習レシピの再現用hashの既定値](../ai/TRAINING_RECIPE_REPRODUCTION_HASH_V1.md) に記録します。
 
 マニフェストには、source weights とデータセットごとの倍率を設定どおりに保存します。学習のコードがそれらをどう適用するかを決めます。直列化の処理では、正規化などによる変更は行いません。
 
 ## 完了条件の対応状況と依存（#14）
 
 - 完了済み（ソース）: recipe schema、validation、serialization、config_hash の計算、単体試験（`training_recipe_test`）、本ページ。対応するソースは `tools/training_recipe/` と `tests/training_recipe_test.cpp` です（#14）。
-- autotune_config_id と evaluation_result_id の存在照合は未実装です。依存先は自動調整の設定レジストリと評価結果の保存（[自動調整の戦略](AUTO_TUNING_STRATEGY_V1.md)、[昇格判定](../specifications/CHAMPION_GATE.md)）で、そのレジストリ API が無いため、現時点では空でない文字列の検査に留めます（#14）。
-- champion_generation の世代間の単調増加の照合は未実装です。依存先は公式モデルの世代を保存する記録です。その記録が無いため、このページでは値の範囲だけを検証します（#14）。
-- 学習の実行で生成された config_hash と、この関数で計算した値の照合は未実装です。依存先は学習の実行処理です。学習の実行には runner（tools/heavy_job/run_heavy_slot.sh）が main に必要ですが、この時点では main に入っていません（runner 未着）。そのため学習は実行していません（#14）。
+- autotune_config_id と evaluation_result_id の存在照合は、接続の口 `validate_training_recipe_references` として実装済みです。既知の ID 集合は呼び出し側が渡します。依存先は自動調整の設定レジストリと評価結果の保存（[自動調整の戦略](AUTO_TUNING_STRATEGY_V1.md)、[昇格判定](../specifications/CHAMPION_GATE.md)）で、そのレジストリ API は未実装のため、実際の集合の供給は未接続です（#14）。
+- champion_generation の単調増加の照合は、接続の口 `validate_generation_successor` として実装済みです。「単調増加」は厳密な増加（直前の世代より大きいこと）と解釈し、同じ世代の再保存は拒否します。直前の世代の供給元は、公式モデルの世代を保存する記録です。その記録は未実装のため、供給は未接続です（#14）。
+- 保存された config_hash と effective_config_json の再計算値の照合は、`verify_config_hash` として実装済みです。学習の実行で生成された config_hash との照合は未実装です。依存先は学習の実行処理です。学習の実行には runner（tools/heavy_job/run_heavy_slot.sh）が main に必要ですが、この時点では main に入っていません（runner 未着）。そのため学習は実行していません（#14）。
 - 既定値の根拠と退けた案は [公式学習レシピの再現用hashの既定値](../ai/TRAINING_RECIPE_REPRODUCTION_HASH_V1.md) に記録します（#14）。

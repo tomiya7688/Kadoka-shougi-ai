@@ -265,5 +265,44 @@ int main() {
         assert_invalid([] { static_cast<void>(compute_config_hash("\"text\"")); });
     }
 
+    // Optional autotune and evaluation references pass when absent or known, and fail when unknown.
+    {
+        const std::vector<std::string> autotune_ids{"autotune-7"};
+        const std::vector<std::string> evaluation_ids{"evaluation-9"};
+        const auto recipe = sample_recipe();
+        validate_training_recipe_references(recipe, autotune_ids, evaluation_ids);
+
+        auto absent = sample_recipe();
+        absent.autotune_config_id.reset();
+        absent.evaluation_result_id.reset();
+        validate_training_recipe_references(absent, {}, {});
+
+        auto unknown_autotune = sample_recipe();
+        unknown_autotune.autotune_config_id = "autotune-8";
+        assert_invalid([&] { validate_training_recipe_references(unknown_autotune, autotune_ids, evaluation_ids); });
+
+        auto unknown_evaluation = sample_recipe();
+        unknown_evaluation.evaluation_result_id = "evaluation-10";
+        assert_invalid([&] { validate_training_recipe_references(unknown_evaluation, autotune_ids, evaluation_ids); });
+    }
+
+    // Generation must strictly increase: equal or smaller successors are rejected.
+    {
+        validate_generation_successor(3, 4);
+        validate_generation_successor(0, 1);
+        assert_invalid([] { validate_generation_successor(3, 3); });
+        assert_invalid([] { validate_generation_successor(4, 3); });
+    }
+
+    // The stored config_hash must equal the recomputed hash of effective_config_json.
+    {
+        const auto recipe = sample_recipe();
+        verify_config_hash(recipe);
+
+        auto mismatched = sample_recipe();
+        mismatched.effective_config_json = "{\"batch_size\":64}";
+        assert_invalid([&] { verify_config_hash(mismatched); });
+    }
+
     return 0;
 }
