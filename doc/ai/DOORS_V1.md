@@ -85,10 +85,10 @@ Doors は、人が意味を与えた評価（駒価値・王の安全・利き�
 本文に書かれていない点は、Issue の意図に沿う最も妥当な案を選びました。
 
 1. 入力は盤面の one-hot と持ち駒の枚数だけにします（Issue の「低水準・lossless 寄り」に沿う。履歴 token は後続）。
-1. 網は全結合だけにします（ResNet・Transformer 等は完了条件の「multiple architecture benchmark」で後続）。
-1. 探索は 1 手先読みだけにします（「fixed-budget search mode」の最小形。PUCT や Gumbel は後続）。
-1. 予算 32 と幅 32 は暫定値です（#320）。
-1. 学習は、この版では実装しません（#320）。学習の入口は重みファイルです。
+2. 網は全結合だけにします（ResNet・Transformer 等は完了条件の「multiple architecture benchmark」で後続）。
+3. 探索は 1 手先読みだけにします（「fixed-budget search mode」の最小形。PUCT や Gumbel は後続）。
+4. 予算 32 と幅 32 は暫定値です（#320）。
+5. 学習は、この版では実装しません（#320）。学習の入口は重みファイルです。
 
 承認: 主担当 / 承認日: 2026-12-22
 
