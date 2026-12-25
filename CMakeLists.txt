@@ -417,6 +417,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_dataset_splitter_test COMMAND kadoka_dataset_splitter_test)
 endif()
 
+# { 責務: [kadoka_masked_modeling: 系列の一部を再現可能に隠し、隠した位置の予測誤差を求める純粋部分（NN学習・収集・Core接続は未実装）], 依存: [] }
+add_library(kadoka_masked_modeling tools/masked_pretrain/src/masked_modeling.cpp)
+
+target_include_directories(kadoka_masked_modeling PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/masked_pretrain/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_masked_modeling_test: マスク位置の再現性・記録・損失の境界・不正入力の拒否を検証する], 依存: [kadoka_masked_modeling] }
+  add_executable(kadoka_masked_modeling_test tests/kadoka_masked_modeling_test.cpp)
+  target_link_libraries(kadoka_masked_modeling_test PRIVATE kadoka_masked_modeling)
+  add_test(NAME kadoka_masked_modeling_test COMMAND kadoka_masked_modeling_test)
+endif()
+
 # { 責務: [kadoka_blame: 崩壊の直前の手へ、n手先までの範囲で責任を配る（重みは遡るごとに減衰）。悪手ラベルから崩壊イベントへの変換を含む], 依存: [kadoka_shogi_bad_move_label] }
 add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/collapse_from_bad_move.cpp)
 
