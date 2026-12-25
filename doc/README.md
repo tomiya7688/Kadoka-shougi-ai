@@ -206,6 +206,7 @@
 | [Dataset Recipe Resolver v1](specifications/DATASET_RECIPE_RESOLVER.md)       | 学習・検証で使うデータセット混合の解決                                               |
 | [派生Dataset変換器（Transformer）契約](specifications/DATASET_TRANSFORMER.md)          | 派生データセットを作る共通境界                                                   |
 | [学習テンプレートRegistry](specifications/TRAINING_TEMPLATE_REGISTRY.md)              | 学習方式の宣言的なテンプレート登録                                                 |
+| [Public Belief 探索の基盤（v1）](training/BELIEF_STATE_SEARCH_V1.md)                       | 公開情報と秘匿状態の信念分布を値として表す基盤（Core・学習は未実装）                  |
 
 ## 開発・リリース
 
