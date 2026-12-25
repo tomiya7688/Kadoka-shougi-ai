@@ -208,6 +208,36 @@ flowchart LR
 6. 学習 router、費用制約、portfolio の ablation を行います。 #443
 7. Champion bundle を作り、最強の単一 expert と比較し、リーグに登録します。 #443
 
+## 9. 仕様不足（#443）
+
+Issue #443 の実装順のチェック項目ごとに、現時点の状態と未完了の理由を示します。仕様が決まっていない値は推測せず、ここに書きます。
+
+| 実装順の項目 | 状態 | 理由と根拠 |
+| --- | --- | --- |
+| 既存基盤と現コードの差分監査 | 未完了（部分） | 監査の対象（#16・#217 の差分）を読む作業が未実施です。本作業の範囲外として残します。 |
+| AB baseline と #55・#56・#73・#74 の契約 | 未完了（依存待ち） | 依存先の契約（#55・#56・#73・#74）が main に無く、型を確定できません。 |
+| ExpertSpec・RootEvidence・予算・cancel・telemetry | 部分 | 型、実行器、予算配分、統合、着手確定は実装済みです（[専門AIの実行](MERRY_SLIME_EXPERT_RUN_V1.md)、[根評価の統合](MERRY_SLIME_FUSION_V1.md)、[探索予算](MERRY_SLIME_BUDGET_V1.md)）。cancel の実行、共通時計、telemetry は未実装です（[#498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)）。 |
+| 独立 MCTS・solver、固定 router、校正・反論 | 未完了（依存待ち） | 依存先の #305（NNUE/AB）、#436（証明探索）、#435（router）が main に無く、型の照合ができません。 |
+| 公式AI成果 registry とデータ recipe、教師蒸留 | 部分 | 登録簿の型と検査は実装済みです（[登録簿](MERRY_SLIME_CONTRIBUTION_REGISTRY_V1.md)）。#205・#302 の実データの読み取り、取り出し口（adapter）、recipe、蒸留は未実施です。 |
+| 学習 router・費用制約・portfolio ablation | 未完了（依存待ち） | 学習基盤と教師データが未整備です。 |
+| Champion bundle・最強単一 expert との比較・リーグ登録 | 未完了（依存待ち） | 上流の部品と対局条件（時間、台数、信頼区間）が決まっていません。 |
+
+### 9.1 未決の値と仕様
+
+次の値と仕様は、推測せずに未決のまま残します。コードには Issue 番号つきの未決コメントを置きます。
+
+- 予算規則の閾値（追加の専門AIを呼ぶ条件）と、対局数、時間配分、信頼区間の閾値。実測の後に決めます。 #443
+- router の特徴量の重み、教師データの作り方、反実仮想評価の方法。 #443
+- zero mode と randomizer の同等品質の判定方法。randomizer=0 の fixture は、randomizer の仕様が決まるまで作れません。 #443
+- 取消契約の実行方式と共通時計の仕様。 #498
+- telemetry の項目（p95 latency、費用、router regret）の保存形式。 #443
+- WDL の校正方法と、反論 expert が返す PV の形式。 #443
+- #205・#302 の全件の読み取り結果と、採用・保留・棄却の判定基準。 #443
+
+### 9.2 試験の対応
+
+#498 の fixture（expert timeout、異尺度、矛盾証明、全 expert 失敗、同一 bundle の再現）は、既存の試験で扱っています。randomizer=0 は、9.1 の仕様が決まるまで未対応です。
+
 ## 関連
 
 - [賢者メリースライムの構成と部品の評価](SAGE_COMPOSITION_V1.md)
