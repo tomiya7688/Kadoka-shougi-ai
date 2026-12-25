@@ -290,12 +290,17 @@ StrategyEngine<State, Move>（新規。#208）
 
 - Pure と Reference は checkpoint を持たないため、`model_id` と `model_version` は手法の識別子で埋めます。
 - `kind` は `classical`、`external`、`experimental` のいずれかです。Learning の個体は `experimental` を既定とします。
+- 実装（#205 の完了条件 5）: `tools/kadoka_best/include/kadoka/best/technique_registration.hpp`。`TechniqueRegistration`（`technique_id`、`TechniqueClass`、`layer`、checkpoint 参照、3つの設定 hash）を `to_participant` で `Participant` に変換し、`register_technique` で `ParticipantRegistry` へ登録します。Pure・Reference は `kind=classical` で、`model_id`・`model_version` に手法の識別子（`family.technique`、版）を入れます。Learning は `kind=experimental` で、checkpoint の識別子を入れます。checkpoint の有無が分類と合わない時は `std::invalid_argument` で拒否します。試験: `kadoka_technique_registration_test`（CTest 登録済み）。
+- 未実装: Manifest の JSON（4.10）から `TechniqueRegistration` を作る変換、設定 hash の計算（探索の制限と手法の設定の正規化）。どちらも #209 の残りと #208 の `DecisionLimits` の決定に依存します（4.11）。
 
 ### 4.7 横展開 Review（#77）との接続
 
 - 各手法の Manifest に `cross_game_review_status`（未確認、採用、不採用、保留）を持たせます（#209）。
 - 移植の結果は、#214 の experiment 形式で記録します。成功と失敗の両方を残します。
 - 移植先でのリーグ評価を通すまで、`採用` にしません。
+- 記録の項目（#77 の記録テンプレートと対応させる項目）: 対象の手法の `technique_id`、移植元と移植先のゲーム、移植先での baseline と技法を加えた版の比較結果（rating は同じゲーム内でだけ比べる）、使った seed と config の hash、判定（未確認、採用、不採用、保留）、判定した人（主担当）と日付。
+- 状態の遷移: `未確認` → `保留`（A/B の途中）または `不採用`（失敗の記録も残す）。`採用` は移植先のリーグ評価が通った後だけ。`不採用` の手法も削除せず、結果を残します。
+- 状態: 上の項目と遷移は設計のみです。#77 の記録テンプレートへ書き込む処理と、移植先のリーグ評価の実行は未実装です（4.11）。
 
 ### 4.8 先行実装の内容と既存設計からの変更（#205）
 
@@ -350,6 +355,8 @@ Issue #205 の完了条件のうち、次は子 Issue の実装が必要で、�
 | `confidence` の値の決め方 | 確信度の算出式と、既存の `confidence_scorer` との対応 | #212 |
 | checkpoint の識別子 | 既存 `tools/reference_trainer` の `Trainer` を基底にするか | #211（カタログ 7 の 2） |
 | 分類の判定（学習の有無）の実測 | 学習と対局評価の結果 | #211、#214 |
+| Manifest の JSON から `TechniqueRegistration` を作る変換と、設定 hash の計算 | Manifest の読み込み部（#209 の残り）、`DecisionLimits` の正規化規則（#208） | #209、#208 |
+| #77 の記録テンプレートへの書き込み（4.7） | #77 の記録テンプレートの確定と、#214 の experiment 記録形式 | #77、#214 |
 
 子 Issue（#208 から #214）の状態は、この Issue の完了条件に含めて確認します。PR のマージだけでは完成しません。
 
