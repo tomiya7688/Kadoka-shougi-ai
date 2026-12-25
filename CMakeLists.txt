@@ -513,6 +513,11 @@ target_link_libraries(
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_ga: Who is your father？（Issue #393）の純粋な遺伝的アルゴリズムを提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_ga tools/pure_ga/src/ga.cpp)
+set_target_properties(kadoka_shogi_pure_ga PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(kadoka_shogi_pure_ga PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_ga/include)
+
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
 
@@ -981,6 +986,11 @@ if(BUILD_TESTING)
   target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
                                                  kadoka_shogi_pure_cma_es_training)
   add_test(NAME pure_cma_es_test COMMAND pure_cma_es_test)
+
+  # { 責務: [pure_ga_test: 純粋GA（GenomeV1・Decoder・淘汰/交叉/突然変異/elitism・系譜・近親度・多様性・チェックポイント）を検証する（Issue #393）], 依存: [kadoka_shogi_pure_ga] }
+  add_executable(pure_ga_test tests/pure_ga_test.cpp)
+  target_link_libraries(pure_ga_test PRIVATE kadoka_shogi_pure_ga)
+  add_test(NAME pure_ga_test COMMAND pure_ga_test)
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
