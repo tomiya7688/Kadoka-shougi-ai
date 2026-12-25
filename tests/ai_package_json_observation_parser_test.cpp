@@ -12,8 +12,21 @@ using namespace kadoka::shogi::ai_package;
 
 namespace {
 
+/*
+{
+  "責務": { "CapturingConverter": "assign_observed_state で受け取った状態を保持し、converter が呼ばれたかを試験で確認する" },
+  "フィールド": { "assigned": "assign_observed_state が呼ばれたか", "captured": "受け取った正規化済みの状態" }
+}
+*/
 class CapturingConverter final : public InternalBoardConverter {
   public:
+    /*
+    {
+      "責務": { "assign_observed_state": "受け取った状態を captured に保存し、assigned を true にする" },
+      "引数": { "state": "正規化済みの観測状態" },
+      "副作用": { "assigned": "true になる", "captured": "state で上書きされる" }
+    }
+    */
     void assign_observed_state(const ObservedGameState& state) override {
         assigned = true;
         captured = state;
@@ -23,13 +36,32 @@ class CapturingConverter final : public InternalBoardConverter {
     ObservedGameState captured{};
 };
 
+/*
+{
+  "責務": { "ThrowingConverter": "変換の失敗を模擬し、parse_into が PlayerObservationParseError に統一することを試験する" }
+}
+*/
 class ThrowingConverter final : public InternalBoardConverter {
   public:
+    /*
+    {
+      "責務": { "assign_observed_state": "常に std::runtime_error を投げる" },
+      "引数": { "state": "未使用" },
+      "エラー": { "std::runtime_error": "変換失敗を模擬するため常に送出する" }
+    }
+    */
     void assign_observed_state(const ObservedGameState&) override {
         throw std::runtime_error("conversion exploded");
     }
 };
 
+/*
+{
+  "責務": { "assert_parse_error": "関数を実行し、PlayerObservationParseError が送出されることを assert で確認する" },
+  "引数": { "function": "PlayerObservationParseError を送出するはずの呼び出し" },
+  "エラー": { "assert 失敗": "送出されなかった場合は試験を失敗させる" }
+}
+*/
 template <class Function> void assert_parse_error(Function&& function) {
     bool failed = false;
     try {
@@ -42,6 +74,13 @@ template <class Function> void assert_parse_error(Function&& function) {
 
 } // namespace
 
+/*
+{
+  "責務": { "main": "PlayerObservation parser の正常系・version 検証・内部変換・異常系を assert で試験する" },
+  "戻り値": { "exit_code": "全ての assert が成立すれば 0" },
+  "エラー": { "assert 失敗": "いずれかの試験が失敗した場合は異常終了する" }
+}
+*/
 int main() {
     const JsonPlayerObservationParser parser;
 
