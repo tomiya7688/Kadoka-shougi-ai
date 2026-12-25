@@ -97,6 +97,12 @@ def _is_text_list(value: object) -> bool:
 def validate(data: object) -> list[str]:
     errors: list[str] = []
 
+    # {
+    #   "責務": {"add": "違反を1件、errors に『コード 項目: 説明』の形で追加する"},
+    #   "処理": ["書式を組み立てて errors の末尾へ追加する"],
+    #   "引数": {"code": "TMxxx の検査コード", "field": "違反した項目名", "message": "説明"},
+    #   "戻り値": "なし（errors を書き換える）"
+    # }
     def add(code: str, field: str, message: str) -> None:
         errors.append(f"{code} {field}: {message}")
 
