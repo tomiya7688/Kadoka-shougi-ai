@@ -709,7 +709,17 @@ add_library(kadoka_shogi_risk_search tools/risk_search/src/risk_search_strategy.
 
 target_include_directories(kadoka_shogi_risk_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/risk_search/include)
 
+# { 責務: [kadoka_shogi_attack_metrics: 攻撃性能の対局記録から詰み到達・勝ち切り・寄せ手数・探索コストを集計する純粋関数を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_attack_metrics tools/attack_metrics/src/attack_metrics.cpp)
+
+target_include_directories(kadoka_shogi_attack_metrics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/attack_metrics/include)
+
 if(BUILD_TESTING)
+  # { 責務: [kadoka_attack_metrics_test: 手計算の期待値・Wilson区間の参照値・不正入力の拒否をCTestで検証する], 依存: [kadoka_shogi_attack_metrics] }
+  add_executable(kadoka_attack_metrics_test tests/attack_metrics_test.cpp)
+  target_link_libraries(kadoka_attack_metrics_test PRIVATE kadoka_shogi_attack_metrics)
+  add_test(NAME kadoka_attack_metrics_test COMMAND kadoka_attack_metrics_test)
+
   # { 責務: [kadoka_risk_search_strategy_test: 最悪ケース・CVaR・候補選択・不正入力を検証する], 依存: [kadoka_shogi_risk_search] }
   add_executable(kadoka_risk_search_strategy_test tests/risk_search_strategy_test.cpp)
   target_link_libraries(kadoka_risk_search_strategy_test PRIVATE kadoka_shogi_risk_search)
