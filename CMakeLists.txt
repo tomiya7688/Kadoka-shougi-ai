@@ -1098,6 +1098,32 @@ target_include_directories(kadoka_shogi_user_model_e2e PUBLIC ${CMAKE_CURRENT_SO
 target_link_libraries(kadoka_shogi_user_model_e2e PUBLIC kadoka_shogi_reference_trainer kadoka_shogi_model_registry
                                                          kadoka_shogi_runtime kadoka_shogi_dataset_transformer)
 
+# { 責務: [kadoka_shogi_ai_creation: AI作成UI（Issue #98）の走査・プリセット・学習・Registry登録を提供する], 依存: [kadoka_rule_check]
+# [kadoka_shogi_training_parser, kadoka_shogi_user_model_e2e, kadoka_shogi_model_registry] }
+add_library(kadoka_shogi_ai_creation tools/ai_creation/src/ai_creation.cpp)
+add_dependencies(kadoka_shogi_ai_creation kadoka_rule_check)
+target_include_directories(kadoka_shogi_ai_creation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_creation/include)
+target_link_libraries(kadoka_shogi_ai_creation PUBLIC kadoka_shogi_training_parser kadoka_shogi_user_model_e2e
+                                                      kadoka_shogi_model_registry)
+
+# { 責務: [kadoka_ai_create: AI作成UIの配信サーバーが呼ぶコマンド（info・scan・create）], 依存: [kadoka_shogi_ai_creation] }
+add_executable(kadoka_ai_create tools/ai_creation/main.cpp)
+add_dependencies(kadoka_ai_create kadoka_rule_check)
+target_link_libraries(kadoka_ai_create PRIVATE kadoka_shogi_ai_creation)
+install(TARGETS kadoka_ai_create RUNTIME DESTINATION bin)
+
+if(BUILD_TESTING)
+  # { 責務: [ai_creation_test: フォルダ走査・プリセット・失敗理由・学習・Registry登録・登録モデルの読込をCTestに登録する] }
+  add_executable(ai_creation_test tests/ai_creation_test.cpp)
+  target_link_libraries(ai_creation_test PRIVATE kadoka_shogi_ai_creation)
+  add_test(NAME ai_creation_test COMMAND ai_creation_test)
+  # { 責務: [ui_ai_create_test: AI作成画面・配信API・UI Analyzer対象の検査をCTestに登録する] }
+  add_test(NAME ui_ai_create_test
+           COMMAND ${CMAKE_COMMAND} -E env KADOKA_AI_CREATE_CLI=$<TARGET_FILE:kadoka_ai_create> ${Python3_EXECUTABLE} -m
+                   unittest ui_ai_create_test
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+endif()
+
 # { 責務: [kadoka_user_model_e2e: ユーザーモデルの作成・登録・読込・対局・履歴出力を、ビルド成果物で通しで確かめる], 依存: [kadoka_rule_check]
 # [kadoka_shogi_user_model_e2e] }
 add_executable(kadoka_user_model_e2e tools/user_model_e2e/main.cpp)
