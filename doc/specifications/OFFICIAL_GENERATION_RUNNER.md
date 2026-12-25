@@ -157,6 +157,21 @@ flowchart TD
 - 退けた案: 失敗のたびに最初からやり直す案は、selfplay の対局を無駄に繰り返すため退けた。状態ファイルが壊れた時に黙って作り直す案は、前の結果が消えるため退けた。
 - 既定値: 統合検査の selfplay は、実対局の代わりに検査を通る sample を書く代替とする（実対局の接続は未完了のため）。
 
+## 接続の決定（Issue #69）
+
+- 決定 1（sample）: 対局記録から `kadoka.training_sample`（format_id `kadoka.path_history.full`）の sample を作る。`candidates`（候補手と評価値）は探索が出した根の候補の一覧を使う。
+- 決定 2（Engine 解決）: `ArtifactReference`（id・version）から対局用 Engine を解決する口を1つ作る。CLI 引数は追加しない。既存の `tools/user_model_e2e` の `load_registered_engine` を一般化して使う。
+- 決定 3（selfplay の相手）: 現在の champion と直前の champion。先後を入れ替えて対局し、データは job の出力ディレクトリに書く。
+- 決定 4（既定値）: `max_plies = 512`（既存の上限、`MatchLimits` の既定値。Issue #69）。対局数 `100`（Issue #69 の暫定値。確定は仕様の決定後）。
+
+### 未解決（実装の前に決定が必要）
+
+以下は決定 1〜4 の前提が現在のコードに無いため、推測で実装せず止めている。
+
+- 根の候補の一覧（決定 1）: `Engine::search` の戻り値 `SearchResult` は `best_move`・`score_cp` だけで、根の候補の一覧を返す口が無い。候補の取り方（Engine API の拡張、または別の評価器）を決める必要がある。
+- Engine 解決（決定 2）: `load_registered_engine` は `reference_trainer` の線形 checkpoint（`LinearModelEngine`）だけを扱う。公式の train フックが作る checkpoint は `trainer_v1`（キーごとの統計）で、これを指し手に変える Engine が無い。さらに公式の候補は model registry に登録されていないため、`ArtifactReference` での登録検索が通らない。
+- 直前の champion（決定 3）: `GenerationContext` は現在の champion だけを持ち、直前の champion は状態に保存されない。保存する場合は状態の項目と版（version 1）の扱いを決める必要がある。
+
 ## 未完了
 
 - 実対局の selfplay・evaluate との接続（Issue #69）: 対局データの書き出しと、モデルIDから Engine を生成する既存の口が無いため、本体は未実装です。接続までは CLI は selfplay 段階で失敗します。
