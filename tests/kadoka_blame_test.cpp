@@ -269,6 +269,8 @@ void test_generated_label_is_not_saturated_in_blame() {
     input.eval_before_cp = 1000.0;
     input.eval_after_cp = 100.0; // 急落 900 = 閾値300の3倍。比率 r = 3 なので深刻度 0.75
     input.confidence = 0.4;
+    input.judge_id = "test-judge";
+    input.judge_version = "1";
 
     const auto labels = generate_bad_move_labels({input}, BadMoveThresholds{});
     expect(labels.size() == 1, "generated candidate should produce one label");
@@ -298,6 +300,8 @@ void test_no_candidate_label_gives_no_blame() {
     quiet.ply = 6;
     quiet.eval_before_cp = 100.0;
     quiet.eval_after_cp = 90.0;
+    quiet.judge_id = "test-judge";
+    quiet.judge_version = "1";
     expect(generate_bad_move_labels({quiet}, BadMoveThresholds{}).empty(), "quiet input should not be a candidate");
 
     const BadMoveLabel none;

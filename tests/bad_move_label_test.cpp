@@ -37,6 +37,8 @@ kadoka::shogi::training::BadMoveCandidateInput make_input(std::string game_id, c
         .king_safety_drop_cp = 0.0,
         .confidence = 0.5,
         .provenance = "test",
+        .judge_id = "test-judge",
+        .judge_version = "1",
     };
 }
 
@@ -139,6 +141,36 @@ void test_multiple_reasons_and_order() {
     check(labels[0].confidence == 0.75 && labels[0].provenance == "source-a",
           "confidence and provenance should carry over");
     check(labels[1].confidence == 0.0 && labels[1].provenance == "source-c", "boundary confidence 0 should carry over");
+}
+
+// {
+//   責務: [test_judge_fields_carry_over: 判定元の識別子とバージョンが出力に引き継がれ、空の判定元が拒否されることを確認する],
+//   処理: [1: 判定元を指定した候補を生成し、出力に同じ値が入ることを確認する 2: 判定元の識別子・バージョンをそれぞれ空にした入力が invalid_argument になることを確認する],
+//   引数: [なし],
+//   戻り値: []
+// }
+void test_judge_fields_carry_over() {
+    using namespace kadoka::shogi::training;
+    auto input = make_input("game-judge", 70);
+    input.eval_before_cp = 1000.0;
+    input.eval_after_cp = 0.0;
+    input.judge_id = "judge-x";
+    input.judge_version = "v2";
+
+    const auto labels = generate_bad_move_labels({input}, BadMoveThresholds{});
+    check(labels.size() == 1, "judge test input should be a candidate");
+    check(labels[0].judge_id == "judge-x" && labels[0].judge_version == "v2",
+          "judge_id and judge_version should carry over");
+
+    auto no_id = make_input("game-judge", 71);
+    no_id.judge_id.clear();
+    check(throws_invalid_argument([&] { generate_bad_move_labels({no_id}, BadMoveThresholds{}); }),
+          "empty judge_id should be rejected even when not a candidate");
+
+    auto no_version = make_input("game-judge", 72);
+    no_version.judge_version.clear();
+    check(throws_invalid_argument([&] { generate_bad_move_labels({no_version}, BadMoveThresholds{}); }),
+          "empty judge_version should be rejected");
 }
 
 // {
@@ -510,6 +542,7 @@ int main() {
         test_material_loss_candidate();
         test_king_safety_candidate();
         test_multiple_reasons_and_order();
+        test_judge_fields_carry_over();
         test_non_candidate();
         test_threshold_changes_candidacy();
         test_invalid_thresholds();
