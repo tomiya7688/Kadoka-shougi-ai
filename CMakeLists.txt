@@ -1089,6 +1089,17 @@ if(BUILD_TESTING)
   add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
 endif()
 
+# { 責務: [kadoka_nfsp: NFSP の応答方策・平均戦略・reservoir・anticipatory mixing を、ゲーム非依存で提供する] }
+add_library(kadoka_nfsp tools/nfsp/src/nfsp.cpp)
+target_include_directories(kadoka_nfsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/nfsp/include)
+
+if(BUILD_TESTING)
+  # { 責務: [nfsp_test: NFSP の設定検証・reservoir・平均戦略・Q学習・混合頻度をCTestに登録する] }
+  add_executable(nfsp_test tests/nfsp_test.cpp)
+  target_link_libraries(nfsp_test PRIVATE kadoka_nfsp)
+  add_test(NAME nfsp_test COMMAND nfsp_test)
+endif()
+
 # { 責務: [kadoka_shogi_user_model_e2e: 指し手を採点する線形モデルと、作成・登録・読込のパイプラインを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_reference_trainer, kadoka_shogi_model_registry, kadoka_shogi_runtime, kadoka_shogi_dataset_transformer] }
 add_library(kadoka_shogi_user_model_e2e tools/user_model_e2e/src/linear_model_engine.cpp
