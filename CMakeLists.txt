@@ -165,6 +165,7 @@ add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
   tools/training_recipe/src/training_template_validation.cpp tools/training_recipe/src/training_template_json.cpp
+  tools/training_recipe/src/training_template_search.cpp
   tools/training_recipe/src/katai_recipe.cpp)
 
 add_dependencies(kadoka_shogi_training_recipe kadoka_rule_check)
@@ -874,6 +875,10 @@ if(BUILD_TESTING)
   add_executable(training_template_registry_test tests/training_template_registry_test.cpp)
   target_link_libraries(training_template_registry_test PRIVATE kadoka_shogi_training_recipe)
   add_test(NAME training_template_registry_test COMMAND training_template_registry_test)
+
+  add_executable(training_template_search_test tests/training_template_search_test.cpp)
+  target_link_libraries(training_template_search_test PRIVATE kadoka_shogi_training_recipe)
+  add_test(NAME training_template_search_test COMMAND training_template_search_test)
 endif()
 
 add_library(kadoka_shogi_dataset_transformer STATIC tools/dataset_registry/src/dataset_transformer.cpp)
