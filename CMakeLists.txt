@@ -110,6 +110,16 @@ target_include_directories(kadoka_shogi_training_parser
 
 target_link_libraries(kadoka_shogi_training_parser PUBLIC kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_pure_ssstar: SSS*の純粋アルゴリズムと将棋の固定深さ木への接続（Engine・Registry個体）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_pure_ssstar tools/pure_ssstar/src/ssstar_core.cpp tools/pure_ssstar/src/pure_ssstar_engine.cpp)
+set_target_properties(kadoka_shogi_pure_ssstar PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_ssstar kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_ssstar PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_ssstar/include)
+target_link_libraries(kadoka_shogi_pure_ssstar PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                      kadoka_shogi_best_manifest)
+
 add_library(kadoka_shogi_pure_tree tools/pure_tree/src/pure_tree.cpp)
 set_target_properties(kadoka_shogi_pure_tree PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
@@ -990,6 +1000,23 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_tree_test PRIVATE -UNDEBUG)
   endif()
+
+  # { 責務: [pure_ssstar_test: SSS*の根値の参照minimax一致・予算中断・決定性・将棋の固定深さ木・Engine・Registry個体を検証する], 依存: [kadoka_shogi_pure_ssstar] [kadoka_shogi_league_scheduler] }
+  add_executable(pure_ssstar_test tests/pure_ssstar_test.cpp)
+  target_link_libraries(pure_ssstar_test PRIVATE kadoka_shogi_pure_ssstar kadoka_shogi_league_scheduler)
+  add_test(NAME pure_ssstar_test COMMAND pure_ssstar_test)
+  if(MSVC)
+    target_compile_options(pure_ssstar_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_ssstar_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_ssstar_match_test: SSS*とαβの同一時間比較の対局（合法性・ログの保存と読み直し・集計）を行う。引数なしは短い試験、--games等で本番の比較を行う], 依存: [kadoka_shogi_pure_ssstar] }
+  add_executable(pure_ssstar_match_test tests/pure_ssstar_match_test.cpp)
+  target_link_libraries(pure_ssstar_match_test PRIVATE kadoka_shogi_pure_ssstar)
+  add_test(NAME pure_ssstar_match_test COMMAND pure_ssstar_match_test --games 2 --max-plies 24 --budget-ms 5 --out-dir ${CMAKE_BINARY_DIR}/pure_ssstar_match_logs)
+  # { 責務: [pure_ssstar_long_game_test: SSS*の長い対局（手数上限まで）で不正手0と終了理由の記録を確かめる], 依存: [pure_ssstar_match_test] }
+  add_test(NAME pure_ssstar_long_game_test COMMAND pure_ssstar_match_test --games 1 --max-plies 200 --budget-ms 2 --out-dir ${CMAKE_BINARY_DIR}/pure_ssstar_long_game_logs)
 
   # { 責務: [pure_tree_source_stats_test: 出所別統計の分離・集計・保存と従来形式の読込を検証する], 依存: [kadoka_shogi_pure_tree] }
   add_executable(pure_tree_source_stats_test tests/pure_tree_source_stats_test.cpp)
