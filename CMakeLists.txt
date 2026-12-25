@@ -777,6 +777,10 @@ if(BUILD_TESTING)
   add_test(NAME banken_nunu_benchmark_plan_test
            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/benchmark_plan_test.py)
 
+  # 番犬ヌーヌーの benchmark の局面集合（領域ごとの開始局面の選び方・指紋。対局は行わない）の検査（#516）
+  add_test(NAME banken_nunu_benchmark_positions_test
+           COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/banken_nunu/benchmark_positions_test.py)
+
   add_executable(legal_move_test tests/legal_move_test.cpp)
   target_link_libraries(legal_move_test PRIVATE kadoka_shogi_core)
   add_test(NAME legal_move_test COMMAND legal_move_test)

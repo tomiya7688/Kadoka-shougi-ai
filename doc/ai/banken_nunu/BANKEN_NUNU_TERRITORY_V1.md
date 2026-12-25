@@ -183,6 +183,8 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 接続の仮定（#516）: 区分の行は、専門モデルを USI エンジンとして `tools/usi_match` で baseline と対局させた後の走らせ方で作ります。前提は #202 の分割 7（専門モデルの USI 化、main に未実装）と、#512 の NN 学習の成果物（main に無い）です。依存先が無い間は、区分の行を手で作る入力で試験します。
 - 実行計画（#516）: `tools/banken_nunu/benchmark_plan.py` は、番犬側（a）と各 baseline（b）の 1 組ごとに `tools/usi_match` の設定 JSON（`<baseline>.config.json`）を作り、`usi_match` の検証を通します。既定では設定の書き出しだけを行います。`--run` を付けた時だけ、`normal_learning`、`opening_provider_only` の順に 1 組ずつ `python3 -I tools/usi_match/usi_match.py` を実行し、失敗したら残りを止めます。結果は `<出力先>/<baseline>/games.jsonl` に出ます。
 - 実行計画の既定値（対局数 100、seed 1、nodes 20000、並列 1）は仮の値（#516）です。番犬側のエンジンの command は caller が指定します（専門モデルの USI 化は #202 の分割 7 で、main に未実装のため）。
+- 局面集合（#516）: `tools/banken_nunu/benchmark_positions.py` は、benchmark の開始局面を領域（CORE・FRINGE・OUTSIDE）ごとに同じ件数（既定 8 件、仮の値）で、seed（既定 1、仮の値）で決まる順に選びます。候補の番号は一意で、領域の件数が足りない時は補わず ValueError にします（仕様不足。#516）。同じ集合を 2 組の baseline の両方に使い、比較の条件を揃えます。縄張りの段階は `zone_for_state` で領域にし、ROUTE の局面は集合に入れません（#516）。集合の指紋（SHA-256）は結果の記録に付けて、同じ集合かどうかを確かめるために使います。
+- 局面集合の接続（#516 の残件）: `tools/usi_match` は開始局面を MultiPV から乱数で作るため、この集合を開始局面として渡す入口は未実装です。実対局の runner の着手（#202 の分割 7）と合わせて決めます。学習の成果物（#512）は main に無いため、局面集合の実データも未作成です。
 - 未実装（#516 の残件）: 対局ごとの fallback の数と区分（arm・bucket）を集める処理。番犬側の USI エンジンが fallback を報告する仕様（info の形式など）が未定のため、仕様不足として飛ばしています。games.jsonl から benchmark の入力（区分の行）を作るまでが残ります。実対局の結果（領域別の勝率・fallback の使用率）の記録も未実施です。CORE_MARGIN_ELO と閾値の実測後の定義も残ります。
 
 ## 未確定の点
