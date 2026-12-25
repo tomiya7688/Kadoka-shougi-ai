@@ -92,7 +92,7 @@ Preset の checkpoint は、既存の Training Checkpoint v1 と Checkpoint Mana
 - `can_start_training` は `learning` が `trainable` の時だけ真です。未学習の状態では `PresetCheckpointStore::load()` が空を返し、そこから学習を始めて save できます。
 - `export_official_reference` は公式 AI を `kind: official_reference` の Preset（ID は `ref_` + 公式 AI ID、版は `ref-1`）として書き出します。公式 AI の版は config の `source_version` に記録するだけで、参考 Preset の版や checkpoint とは別です。checkpoint は `users/` 配下に置かれます。
 - `make_custom_participant` は Preset の組み合わせから、AI Pool（`ParticipantRegistry`）へ登録できる個体（kind は experimental、family は `custom`）を作ります。選んだ config（軽量か重いか）が個体 ID に反映されます。`official-` で始まる名前は拒否します。
-- CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...`、`preset_cli select <file>`（GUI の選択結果から custom AI を作り、個体 ID を表示）、`preset_cli train <id> <samples.jsonl> <root> <dataset-version> [--key-mode history_aware|position_only]`（学習テンプレートを1回実行し、checkpoint のパスを表示）です。内蔵カタログは契約の確認用の 2 件（alpha-beta、mcts-puct）だけで、各手法の登録は手法ごとの Issue で追加します（#302）。
+- CLI は `preset_cli list`、`preset_cli show <id> [--heavy]`、`preset_cli compose <name> <id>...`、`preset_cli select <file>`（GUI の選択結果から custom AI を作り、個体 ID を表示）、`preset_cli train <id> <samples.jsonl> <root> <dataset-version> [--key-mode history_aware|position_only]`（学習テンプレートを1回実行し、checkpoint のパスを表示）です。内蔵カタログは契約の確認用の 3 件（alpha-beta、mcts-puct、muzero）だけで、各手法の登録は手法ごとの Issue で追加します（#302）。
 
 ## config ファイルと GUI（実装済み）
 
