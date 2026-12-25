@@ -82,7 +82,7 @@
 
 ## 7. 未実装（依存先つき）
 
-- 機動性の重みを評価へ入れること: 依存は Kadoka Player です。main には `tools/obake_kadoka/` の評価が無く、Kadoka Player は別ブランチにあります（#216）。
-- 調整と判定の対局の実行: 依存は Kadoka エンジンの headless 接続と、まる 3c8ee5c との対局基盤（#203、#216）です。Core（合法手の判定）にも依存します。
-- 残りの sweep（noise_amplitude、capture_weight、occlusion_miss、distraction、candidate_limit、exploration_budget）: 依存は対局の実行と同じです。各候補値は、着手の前にこの文書へ書きます。
+- 機動性の重みを評価へ入れること: 未実装（依存: #216）。main には `tools/obake_kadoka/` の評価が無く、Kadoka Player は別ブランチにあります。
+- 調整と判定の対局の実行: 未実装（依存: #203、#216）。Kadoka エンジンの headless 接続と、まる 3c8ee5c との対局基盤に依存します。Core（合法手の判定）にも依存します。
+- 残りの sweep（noise_amplitude、capture_weight、occlusion_miss、distraction、candidate_limit、exploration_budget）: 未実装（依存: #203、#216）。対局の実行と同じ依存です。各候補値は、着手の前にこの文書へ書きます。
 - 21（Random）の再測定: 既定を変えた時だけ必要です。既定は 4 のままなので、現時点では不要です。
