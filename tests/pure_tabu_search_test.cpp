@@ -3,6 +3,7 @@
 #include "kadoka/tabu/tabu_search.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -253,12 +254,70 @@ void test_no_legal_moves() {
     }
 }
 
+/* {
+  "責務": "test_time_limit_hard_stop: 時間上限（hard deadline）で探索が直ちに止まり、合法手を返すことを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 時間上限0msと大きなノード上限を与えて探索する",
+    "2: 合法手を返し、停止理由が予算切れか合法fallbackであることを確認する",
+    "3: 時計の確認間隔（256ノード）の内側でノード数が止まることを確認する"
+  ]
+}
+*/
+void test_time_limit_hard_stop() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const auto legal = generate_legal_moves(start);
+
+    PureTabuSearchEngine engine;
+    SearchLimits limits;
+    limits.node_limit = 1000000;
+    limits.time_limit = std::chrono::milliseconds(0);
+    const SearchResult result = engine.search(start, limits);
+    expect(is_legal_move(legal, result.best_move), "time-limited move must be legal");
+    expect(result.info.find("stop=budget_exhausted") != std::string::npos ||
+               result.info.find("stop=fallback") != std::string::npos,
+           "time limit 0 must stop by budget or use the fallback");
+    // 時計は256ノードごとに確認する（src/pure_tabu_engine.cpp の kClockCheckInterval）。上限0msなので最初の確認で止まる
+    expect(result.nodes <= 256, "time limit 0 must stop at the first clock check");
+}
+
+/* {
+  "責務": "test_score_sign_perspective: 評価値が手番側の視点で符号を反転することを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 先手が持ち駒の飛を持つ局面を、先手番と後手番で探索する",
+    "2: 先手番では評価値が正、後手番では評価値が負になることを確認する"
+  ]
+}
+*/
+void test_score_sign_perspective() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    // 先手だけが飛を持つ局面。手番側の評価は先手番で正、後手番で負になる（#485）
+    const Position black_to_move = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b R 1");
+    const Position white_to_move = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 w R 1");
+
+    PureTabuSearchEngine engine;
+    SearchLimits limits;
+    limits.node_limit = 20000;
+    const SearchResult black = engine.search(black_to_move, limits);
+    const SearchResult white = engine.search(white_to_move, limits);
+    expect(black.score_cp > 0, "side to move with the extra rook must get a positive score");
+    expect(white.score_cp < 0, "side to move without the extra rook must get a negative score");
+}
+
 } // namespace
 
 // {
 //   責務: [main: Tabu Searchの純粋アルゴリズムとCore adapterの契約を検証する],
 //   戻り値: [全検証成功時0、失敗時1],
-//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する],
+//   処理: [1: 純粋アルゴリズムを検証する] [2: tenure と aspiration の効果を検証する] [3: Engine adapter を検証する] [4: 合法手ゼロと時間上限の停止を検証する] [5: 評価値の視点と符号を検証する],
 //   引数: [なし]
 // }
 int main() {
@@ -267,6 +326,8 @@ int main() {
         test_tenure_and_aspiration();
         test_engine_adapter();
         test_no_legal_moves();
+        test_time_limit_hard_stop();
+        test_score_sign_perspective();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
