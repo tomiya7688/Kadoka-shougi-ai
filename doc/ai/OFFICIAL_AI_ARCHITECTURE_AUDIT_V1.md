@@ -144,6 +144,35 @@ Issue #382 の意図に従い、「機械学習か」ではなく次の問いで
 | 永続 Context（Turn / Episode / Persistent） | `EpisodeState` のみ。永続プロファイルは未実装                                               | 一部（Persistent は未実装）                 |
 | `ValueDistribution`                     | なし                                                                           | 未実装                                 |
 
+## #378 の対象・非対象
+
+主 identity の分類（A）に基づき、次のとおり切り分けます。
+
+対象（#378 の SpecialtyObjective で採点する）:
+
+- 酒酔いアメーバ（#325）、鳴（Promotion 特化）、シーソー、ロム（メタルスライム）、ダイナミックマシン（#359/#360）。候補手の特殊な採点が identity です。
+
+非対象（#378 へ移植しない。理由を併記）:
+
+- Selector 系（ノットマイナス #358、猫の手 #353、Median-Band #354、hejkrfikf #322、Random 系 #207/#352）: 選択規則そのものが identity のため、CandidateSelector 側で扱います。
+- かたいやつ（#15 系）: 悪手評価と学習が identity のため、BadMoveEvaluator を source of truth とします。#378 からは adapter で参照するだけです。
+- 探索系（つめるやつ #190-196、pure\_\* 系）: 探索アルゴリズムが identity のため、Search 側で扱います。
+- 学習系（願いの大樹 #197、ユナ #316 など）、E 系（賢者メリースライム #16、DB 系 #345/#346/#351、Preset 系）: 学習ループまたは上位 system が identity のため、対象外です。
+- PlayerObservation 経路（まる #203、かどか #216）: 合法手列挙を前提にできないため、対象外です。
+
+## 仕様不足（#382）
+
+完了条件のうち、次の項目は依存先が未実装のため、本作業では実装していません。インターフェース（型・関数の宣言）は、主担当の判断が出るまで作りません。
+
+- AI catalog への primary architecture class の付与: 依存: カタログの書式に class 欄を設けるかの判断（未解決事項の追加が必要）。本文書の分類表が付与の根拠です。
+- CandidateSelector 共通 I/F: 依存: 未解決事項 4（新設するか、MoveSelector を拡張するか）。
+- Turn / Episode / Persistent lifecycle: 依存: 永続 Context の保存先の決定（#307 の OpponentModelStore、#310 の FailureStore など）。EpisodeState 以外の寿命は未実装です。
+- SearchEvidence: 依存: `alpha_beta::SearchResult` を共通型へ統合する方針の決定（未解決事項 5）。
+- LeagueDBSnapshot 共通 reader: 依存: #345/#346/#351 の LeagueDBSnapshot の形式（未実装）。
+- BoardDelta 共通 calculator: 依存: 他 AI（#359/#360 以外）からの共有利用の確認（未確認）。
+- 代表 AI の各 class からの1体実装: 依存: 上記の共有契約の決定。
+- 同一 rule / runtime / search 基盤の再利用と、AI 固有ロジックが Core へ入らないこと: 依存: 上記の契約と、境界を検査するテストの方式（未決定）。
+
 ## 未解決事項（主担当の判断）
 
 1. `PolicyValueModel`、`FeatureEncoder`、`ScalingHarness`、`SearchIntegration` の名前は、リポジトリに無い。Issue の名前と実体の対応を確定してください（仮の対応は上の表。#382）。
