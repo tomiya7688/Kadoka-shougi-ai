@@ -447,6 +447,17 @@ endif()
 
 target_include_directories(kadoka_mistake_collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/mistake_collector/include)
 
+# { 責務: [kadoka_failure_ai: 現行Bestの失敗局面の集計（上限・最小回数）と、失敗局面の特徴から非負で合計1の対抗AI設定の重みを作る純粋部分、未見失敗の決定的な分割、昇格判定（リーグ送りのみ）を提供する], 依存: [] }
+add_library(kadoka_failure_ai tools/failure_ai/src/failure_ai.cpp)
+target_include_directories(kadoka_failure_ai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/failure_ai/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_failure_ai_test: 失敗局面の集計・重みの非負と合計1・未見失敗の分割・昇格判定・不正入力の拒否を検証する], 依存: [kadoka_failure_ai] }
+  add_executable(kadoka_failure_ai_test tests/kadoka_failure_ai_test.cpp)
+  target_link_libraries(kadoka_failure_ai_test PRIVATE kadoka_failure_ai)
+  add_test(NAME kadoka_failure_ai_test COMMAND kadoka_failure_ai_test)
+endif()
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_mistake_collector_test: 分類・信頼度閾値・優先度・整列・不正入力を検証する], 依存: [kadoka_mistake_collector] }
   add_executable(kadoka_mistake_collector_test tests/kadoka_mistake_collector_test.cpp)
