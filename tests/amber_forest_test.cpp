@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -334,6 +335,129 @@ void test_select_legal_move() {
     expect_invalid([&] { discard(select_legal_move({1.0, 2.0}, {false, false})); });
 }
 
+/*
+{
+  "責務": { "one_split_tree": "特徴 0 の閾値 0.5 で 2 つの葉に分かれる、テスト用の木を返す（Issue #559）" },
+  "引数": { "left": "閾値以下の葉の値", "right": "閾値より大きい葉の値" },
+  "戻り値": { "tree": "根・葉 2 つの木" }
+}
+*/
+kadoka::gradient_boosting::RegressionTree one_split_tree(double left, double right) {
+    kadoka::gradient_boosting::RegressionTree tree;
+    kadoka::gradient_boosting::RegressionTree::Node root;
+    root.leaf = false;
+    root.feature = 0;
+    root.threshold = 0.5;
+    root.left = 1;
+    root.right = 2;
+    kadoka::gradient_boosting::RegressionTree::Node left_leaf;
+    left_leaf.value = left;
+    kadoka::gradient_boosting::RegressionTree::Node right_leaf;
+    right_leaf.value = right;
+    tree.nodes = {root, left_leaf, right_leaf};
+    return tree;
+}
+
+/*
+{
+  "責務": { "test_quantize_amber_forest": "葉の値が 2^-bits の格子に丸まり、丸め誤差が木ごとの上限以下で、構造が変わらず、範囲外を拒否することを検証する（Issue #559）" },
+  "処理": [
+    "16 ビットの格子に丸めた葉が格子の整数倍であることと、閾値・基準値・η が変わらないことを確かめる",
+    "全木の予測の差が 木数 × η × 0.5 × 2^-16 以下であることを、複数の入力で確かめる",
+    "ビット数の範囲外、有限でない葉、格子の範囲超えを拒否する"
+  ]
+}
+*/
+void test_quantize_amber_forest() {
+    const double eta = 0.05;
+    const int bits = 16;
+    const double step = std::ldexp(1.0, -bits);
+    std::vector<kadoka::gradient_boosting::RegressionTree> trees = {
+        one_split_tree(0.123456789, -0.987654321),
+        one_split_tree(-0.300000007, 0.777777777),
+        one_split_tree(1.0e-7, 2.5),
+    };
+    const kadoka::gradient_boosting::GradientBoostingModel rank(0.3, eta, 1, trees);
+    const kadoka::gradient_boosting::GradientBoostingModel win(0.2, eta, 1, trees);
+    const kadoka::gradient_boosting::GradientBoostingModel draw(0.2, eta, 1, trees);
+    const kadoka::gradient_boosting::GradientBoostingModel loss(0.2, eta, 1, trees);
+    const AmberForestModel model(win, draw, loss, rank);
+
+    const AmberForestModel quantized = quantize_amber_forest(model, bits);
+
+    // 葉は格子の整数倍になり、構造（閾値・基準値・η・木数）は変わらない
+    const auto& q_rank = quantized.rank();
+    assert(q_rank.base() == 0.3);
+    assert(q_rank.learning_rate() == eta);
+    assert(q_rank.trees().size() == trees.size());
+    for (std::size_t t = 0; t < trees.size(); ++t) {
+        assert(q_rank.trees()[t].nodes[0].threshold == 0.5);
+        for (const std::size_t leaf : {std::size_t{1}, std::size_t{2}}) {
+            const double value = q_rank.trees()[t].nodes[leaf].value;
+            assert(value * std::ldexp(1.0, bits) == std::round(value * std::ldexp(1.0, bits)));
+            assert(std::fabs(value - trees[t].nodes[leaf].value) <= 0.5 * step);
+        }
+    }
+
+    // 予測の差は木数 × η × 0.5 × 2^-bits 以下
+    const double bound = static_cast<double>(trees.size()) * eta * 0.5 * step;
+    for (const double x : {-1.0, 0.0, 0.25, 0.5, 0.75, 3.0}) {
+        const double before = rank.predict({x});
+        const double after = q_rank.predict({x});
+        assert(std::fabs(before - after) <= bound + 1e-15);
+    }
+
+    // 量子化したモデルも保存と復元が一致する
+    const std::string text = quantized.serialize();
+    const AmberForestModel restored = AmberForestModel::deserialize(text);
+    assert(restored.serialize() == text);
+
+    expect_invalid([&] { discard(quantize_amber_forest(model, 0)); });
+    expect_invalid([&] { discard(quantize_amber_forest(model, 31)); });
+    // 葉が格子の範囲（2^52 / 2^16）を超える場合は拒否する
+    const kadoka::gradient_boosting::GradientBoostingModel huge(0.0, eta, 1, {one_split_tree(1.0e12, 0.0)});
+    expect_invalid([&] { discard(quantize_amber_forest(AmberForestModel(huge, huge, huge, huge), bits)); });
+    const kadoka::gradient_boosting::GradientBoostingModel nan_leaf(0.0, eta, 1, {one_split_tree(std::nan(""), 0.0)});
+    expect_invalid(
+        [&] { discard(quantize_amber_forest(AmberForestModel(nan_leaf, nan_leaf, nan_leaf, nan_leaf), bits)); });
+}
+
+/*
+{
+  "責務": { "test_split_heldout_by_group": "同じグループは同じ側に入り、割り当てが決定的で、割合が概ね守られ、不正入力を拒否することを検証する（Issue #559）" },
+  "処理": [
+    "同じグループ番号の行が同じ割り当てになることを確かめる",
+    "同じ入力を 2 回渡して同じ結果になることを確かめる",
+    "1000 グループで割合 20 %の検証が 150 以上 250 以下に入ることを確かめる（期待値 200、約 4 標準偏差の範囲）",
+    "空の入力と割合の範囲外を拒否する"
+  ]
+}
+*/
+void test_split_heldout_by_group() {
+    std::vector<std::uint64_t> groups;
+    for (std::uint64_t g = 0; g < 1000; ++g) {
+        groups.push_back(g);
+        groups.push_back(g); // 同じグループの行を 2 つ並べ、同じ側に入ることを確かめる
+    }
+    const std::vector<bool> first = split_heldout_by_group(groups, 20);
+    const std::vector<bool> second = split_heldout_by_group(groups, 20);
+    assert(first == second);
+    for (std::size_t i = 0; i < groups.size(); i += 2) {
+        assert(first[i] == first[i + 1]);
+    }
+    std::size_t heldout_rows = 0;
+    for (const bool value : first) {
+        heldout_rows += value ? 1U : 0U;
+    }
+    // 検証は 2 行ずつ入るため、行数は 2 の倍数で、グループ数 150 から 250 に相当する
+    assert(heldout_rows % 2 == 0);
+    assert(heldout_rows >= 300 && heldout_rows <= 500);
+
+    expect_invalid([&] { discard(split_heldout_by_group({}, 20)); });
+    expect_invalid([&] { discard(split_heldout_by_group({1, 2}, 0)); });
+    expect_invalid([&] { discard(split_heldout_by_group({1, 2}, 100)); });
+}
+
 } // namespace
 
 int main() {
@@ -346,5 +470,7 @@ int main() {
     test_isotonic_regression();
     test_wdl_isotonic();
     test_select_legal_move();
+    test_quantize_amber_forest();
+    test_split_heldout_by_group();
     return 0;
 }

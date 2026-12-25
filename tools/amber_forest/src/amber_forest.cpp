@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -505,6 +506,78 @@ std::size_t select_legal_move(const std::vector<double>& score, const std::vecto
     }
     require(found, "合法な候補がありません");
     return best;
+}
+
+namespace {
+
+/*
+{
+  "責務": { "quantize_model": "GradientBoosting モデルの葉の値を 2^-fraction_bits の格子に丸める（Issue #559）" },
+  "処理": [
+    "木を複製し、葉の値だけを 2^fraction_bits 倍して最も近い整数に丸め、戻す",
+    "丸めの結果が格子の範囲を超える場合は拒否する"
+  ],
+  "引数": {
+    "model": "量子化するモデル",
+    "fraction_bits": "小数部のビット数。1 以上 30 以下"
+  },
+  "戻り値": { "model": "葉を量子化したモデル" },
+  "エラー": { "std::invalid_argument": "fraction_bits が範囲外、葉が有限でない、または |値| × 2^fraction_bits が 2^52 を超える" }
+}
+*/
+gb::GradientBoostingModel quantize_model(const gb::GradientBoostingModel& model, int fraction_bits) {
+    require(fraction_bits >= 1 && fraction_bits <= 30, "量子化のビット数は 1 以上 30 以下である必要があります");
+    // 2 の冪の倍率は浮動小数の乗除で誤差を生まないため、格子の値は厳密に表せる
+    const double scale = std::ldexp(1.0, fraction_bits);
+    const double limit = std::ldexp(1.0, 52);
+    std::vector<gb::RegressionTree> trees = model.trees();
+    for (gb::RegressionTree& tree : trees) {
+        for (gb::RegressionTree::Node& node : tree.nodes) {
+            if (!node.leaf) {
+                continue;
+            }
+            require(std::isfinite(node.value), "葉の値は有限である必要があります");
+            const double scaled = node.value * scale;
+            require(std::fabs(scaled) <= limit, "葉の値が量子化の格子の範囲を超えています");
+            node.value = std::round(scaled) / scale;
+        }
+    }
+    return gb::GradientBoostingModel(model.base(), model.learning_rate(), model.feature_count(), std::move(trees));
+}
+
+/*
+{
+  "責務": { "splitmix64": "64 ビットの整数を混合し、グループ番号から一様に見える値を作る（Issue #559）" },
+  "引数": { "value": "混合する整数" },
+  "戻り値": { "mixed": "混合後の 64 ビット整数" },
+  "副作用": { "なし": "状態を持たない純粋な関数" }
+}
+*/
+std::uint64_t splitmix64(std::uint64_t value) {
+    std::uint64_t z = value + 0x9E3779B97F4A7C15ULL;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+
+} // namespace
+
+AmberForestModel quantize_amber_forest(const AmberForestModel& model, int fraction_bits) {
+    return AmberForestModel(
+        quantize_model(model.wdl_win(), fraction_bits), quantize_model(model.wdl_draw(), fraction_bits),
+        quantize_model(model.wdl_loss(), fraction_bits), quantize_model(model.rank(), fraction_bits));
+}
+
+std::vector<bool> split_heldout_by_group(const std::vector<std::uint64_t>& group_ids, int heldout_percent) {
+    require(!group_ids.empty(), "グループ番号が空です");
+    require(heldout_percent >= 1 && heldout_percent <= 99, "検証の割合は 1 以上 99 以下の百分率である必要があります");
+    std::vector<bool> heldout;
+    heldout.reserve(group_ids.size());
+    for (const std::uint64_t group : group_ids) {
+        const auto bucket = static_cast<int>(splitmix64(group) % 100U);
+        heldout.push_back(bucket < heldout_percent);
+    }
+    return heldout;
 }
 
 } // namespace kadoka::amber_forest

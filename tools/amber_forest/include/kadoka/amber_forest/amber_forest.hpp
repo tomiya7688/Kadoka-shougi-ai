@@ -3,6 +3,7 @@
 #include "kadoka/gradient_boosting/gradient_boosting.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -426,5 +427,54 @@ struct WdlIsotonicFit {
 }
 */
 [[nodiscard]] std::size_t select_legal_move(const std::vector<double>& score, const std::vector<bool>& legal);
+
+/*
+{
+  "責務": { "quantize_amber_forest": "4 本のモデルの葉の値を 2^-fraction_bits の格子に丸めた新しいモデルを返す（Issue #559 の量子化の一部）" },
+  "処理": [
+    "各モデルの木について、葉の値を 2^fraction_bits 倍して最も近い整数に丸め、2^-fraction_bits で割り戻す",
+    "分岐の閾値・特徴番号・節の配線・基準値・η は変えない",
+    "丸めの誤差は、1 本の木あたり η の半分 × 2^-fraction_bits 以下になる（テストで検証）"
+  ],
+  "引数": {
+    "model": "量子化する学習済みモデル",
+    "fraction_bits": "小数部のビット数。1 以上 30 以下。Issue #559 の量子化の既定の精度として、呼び出し側が決めて渡す"
+  },
+  "戻り値": { "model": "葉の値を格子に丸めたモデル。保存形式は amber_forest v1 のまま" },
+  "副作用": { "なし": "引数は変更しない。同じ入力なら同じ結果になる" },
+  "エラー": {
+    "std::invalid_argument": "fraction_bits が範囲外、または葉の値が格子の範囲（|値| × 2^fraction_bits が 2^52 以下）を超える、または有限でない"
+  },
+  "補足": [
+    "量子化しても浮動小数の格納は変わらない。整数格納とメモリ削減は未実装（Issue #559 の欠落項目 2）",
+    "分岐の閾値の量子化は、特徴比較の境界を変えるため本関数では行わない（Issue #559 の欠落項目 2）"
+  ]
+}
+*/
+[[nodiscard]] AmberForestModel quantize_amber_forest(const AmberForestModel& model, int fraction_bits);
+
+/*
+{
+  "責務": { "split_heldout_by_group": "グループ（対局など）の番号から、各行を訓練か検証かに割り当てる。同じグループの行は必ず同じ側に入る（Issue #559 の独立データ recipe）" },
+  "処理": [
+    "各グループ番号を SplitMix64 の混合で 0 以上 100 未満の値にする。乱数の状態は持たない",
+    "値が heldout_percent 未満のグループを検証（true）、それ以外を訓練（false）にする",
+    "割り当ては行の並びに依らず、グループ番号だけで決まる"
+  ],
+  "引数": {
+    "group_ids": "行ごとのグループ番号。同じ対局の行には同じ番号を付ける",
+    "heldout_percent": "検証に回す割合（百分率）。1 以上 99 以下"
+  },
+  "戻り値": { "heldout": "行ごとの割り当て。true は検証、false は訓練" },
+  "副作用": { "なし": "引数は変更しない。同じ入力なら同じ結果になる" },
+  "エラー": { "std::invalid_argument": "group_ids が空、または heldout_percent が 1 から 99 の外" },
+  "補足": [
+    "割合は近似である。グループ数が少ないと実際の割合は指定からずれる",
+    "外部棋譜は本関数の対象外で、補助データとして扱う（Issue #559 の共通要件）"
+  ]
+}
+*/
+[[nodiscard]] std::vector<bool> split_heldout_by_group(const std::vector<std::uint64_t>& group_ids,
+                                                       int heldout_percent);
 
 } // namespace kadoka::amber_forest
