@@ -29,6 +29,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Upgrade pip and certifi (Issue #151)
+        run: |
+          python -m pip install --upgrade -r tools/requirements-cert.txt
+          python tools/check_python_cert.py
+
       - name: Install C++, CMake, and Markdown quality tools
         run: |
           python -m pip install --no-deps -r tools/requirements-format.txt
