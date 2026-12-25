@@ -656,7 +656,9 @@ add_library(
   tools/specialty/src/fear_state.cpp
   tools/specialty/src/panic_controller.cpp
   tools/specialty/src/scariest_response.cpp
-  tools/specialty/src/telemetry.cpp)
+  tools/specialty/src/telemetry.cpp
+  tools/specialty/src/decision_key.cpp
+  tools/specialty/src/objective_runner.cpp)
 
 add_dependencies(kadoka_shogi_specialty kadoka_rule_check)
 
