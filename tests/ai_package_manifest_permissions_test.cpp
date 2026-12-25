@@ -221,6 +221,35 @@ int main() {
                                         "Name!\",\"reason\":\"推論のため\"}]}";
         assert(has_code(collect_issues([&] { return deserialize_manifest_permissions(bad_runtime); }),
                         ManifestIssueCode::invalid_resource_value));
+
+        /*
+        {
+          "検査": {
+            "上限ちょうど": "有効で、直列化と復元で同じ値に戻る",
+            "上限超え": "invalid_resource_value で拒否する"
+          }
+        }
+        */
+        ManifestPermissions at_limits;
+        at_limits.resources = {
+            {ResourceKind::cpu_cores, 4096, "", "並列探索のため"},
+            {ResourceKind::ram_mb, 16777216, "", "置換表のため"},
+            {ResourceKind::vram_mb, 16777216, "", "評価ネットワークのため"},
+        };
+        assert(validate_manifest_permissions(at_limits).empty());
+        assert(deserialize_manifest_permissions(serialize_manifest_permissions(at_limits)) == at_limits);
+
+        ManifestPermissions over_cpu;
+        over_cpu.resources = {{ResourceKind::cpu_cores, 4097, "", "並列探索のため"}};
+        assert(has_code(validate_manifest_permissions(over_cpu), ManifestIssueCode::invalid_resource_value));
+
+        ManifestPermissions over_ram;
+        over_ram.resources = {{ResourceKind::ram_mb, 16777217, "", "置換表のため"}};
+        assert(has_code(validate_manifest_permissions(over_ram), ManifestIssueCode::invalid_resource_value));
+
+        ManifestPermissions over_vram;
+        over_vram.resources = {{ResourceKind::vram_mb, 16777217, "", "評価ネットワークのため"}};
+        assert(has_code(validate_manifest_permissions(over_vram), ManifestIssueCode::invalid_resource_value));
     }
 
     // 8. 未対応の版は unsupported_version、schema違いは unsupported_schema として拒否する。
