@@ -72,7 +72,7 @@
 - `DEFAULT_DISTILL_TEMPERATURE = 1.0  # Issue #270`
 - `DEFAULT_ADAPTER_RANK = 8  # Issue #270`
 
-## 仕様不足（飛ばした項目）
+## 仕様不足（#270）
 
 - Hall of Fame rehearsal: 殿堂の難所局面の保存形式と選び方が未定のため、実装しません。殿堂の局面の保存と再評価が入った後に、`balanced_replay_shares` の塊として足します。
 - 重要度（Fisher 情報量など）の推定方法は未定のため、含めません。

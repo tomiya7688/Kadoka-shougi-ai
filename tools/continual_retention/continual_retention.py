@@ -575,7 +575,7 @@ def normalize_importance(importance: Sequence[float]) -> List[float]:
 #   "エラー": "次元・rank が整数でない、または範囲外の時は ValueError",
 #   "補足": [
 #     "アダプタの学習や保存形式は未実装（依存: パラメータ構造 TRAINER_V1）",
-#     "rank の既定 8 は仮。退けた案: 4（表現力が不足しやすい）、16（容量の削減効果が薄い）"
+#     "rank の既定 8 は仮（#270）。退けた案: 4（表現力が不足しやすい）、16（容量の削減効果が薄い）"
 #   ]
 # }
 def adapter_size(in_dim: int, out_dim: int, rank: int = DEFAULT_ADAPTER_RANK) -> Dict[str, Any]:
