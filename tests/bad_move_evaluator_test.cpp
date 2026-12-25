@@ -262,6 +262,46 @@ void test_validate_detects_contract_violations() {
 }
 
 // {
+//   責務: [test_validate_rejects_invalid_risk_collapse: risk と collapse の NaN・無限大・負値・1超を検出することを確かめる],
+//   処理: [1: 有効な risk と collapse の評価が通ることを確かめる] [2: 不正な risk と collapse を1つずつ入れて拒否されるか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [拒否されなければruntime_error]
+// }
+void test_validate_rejects_invalid_risk_collapse() {
+    const Move a = make_move(7, 7, 7, 6);
+    const Move b = make_move(2, 7, 2, 6);
+    const std::vector<Move> legal{a, b};
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    BadMoveScore valid = make_score(a, 0.1, 1.0);
+    valid.risk = 0.0;
+    valid.collapse = 1.0;
+    validate_evaluation(legal, BadMoveEvaluation{{valid, make_score(b, 0.2, 1.0)}});
+
+    const std::vector<double> bad_values{nan, inf, -0.1, 1.1};
+    for (const double value : bad_values) {
+        for (const bool use_risk : {true, false}) {
+            BadMoveScore broken = make_score(a, 0.1, 1.0);
+            if (use_risk)
+                broken.risk = value;
+            else
+                broken.collapse = value;
+
+            bool rejected = false;
+            try {
+                validate_evaluation(legal, BadMoveEvaluation{{broken, make_score(b, 0.2, 1.0)}});
+            } catch (const std::invalid_argument&) {
+                rejected = true;
+            }
+            require(rejected, use_risk ? "invalid risk must be rejected" : "invalid collapse must be rejected");
+        }
+    }
+}
+
+// {
 //   責務: [test_rule_based_hanging_pawn: 着手後に取られる駒がある手のbadnessが駒損に比例することを確かめる],
 //   処理: [1: 白飛車が5筋の黒歩を狙う局面を作る] [2: 歩を動かさない王の手は駒損分の badness になり、歩を前に進める手は0になるか確かめる]
 //         [3: 局面が変わらないか確かめる] [4: risk と collapse が未計算（nullopt）か確かめる],
@@ -493,6 +533,7 @@ int main() {
         test_empty_returns_nullopt();
         test_invalid_values_rejected();
         test_validate_detects_contract_violations();
+        test_validate_rejects_invalid_risk_collapse();
         test_rule_based_hanging_pawn();
         test_rule_based_deterministic_and_empty();
         test_rule_based_rejects_bad_scale();
