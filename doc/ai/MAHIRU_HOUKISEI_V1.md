@@ -1,7 +1,7 @@
 # 真昼のほうき星（Distributional Value + Risk-aware）v1
 
 - 状態: v1 仕様（一部実装）
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-25
 - 関連: [Issue カタログ（#308）](../ai_catalog/ISSUES_356-302.md)、[鳴（Promotion 特化 AI）v1](MEI_PROMOTION_V1.md)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
 
 ## 要約
@@ -104,7 +104,36 @@ alpha の既定値は 0.2（仮の値 #308）です。alpha = 1 のとき CVaR �
 - 探索との統合（MultiPV の分布、distribution-aware root reranking）と、同一 compute の scalar baseline A/B
 - held-out 相手の benchmark、latency・memory・強さの Pareto 評価
 - checkpoint と版の管理、賢者メリースライムの Risk-aware Expert I/F
-- 汎用 Distributional/Risk Preset との分離
+
+## 完了条件の状態（#308）
+
+| 完了条件 | 状態 | 理由・根拠 |
+| --- | --- | --- |
+| 公式AI manifest | 未完了 | 依存: AI Pool / Registry（`kadoka_shogi_best_manifest`） |
+| Distributional Value model | 未完了 | 依存: 学習モデルと教師データ（#498・#500） |
+| 複数distribution representationのbenchmark | 未完了 | categorical のみ実装。quantile・expectile の追加は表現の承認後（#308） |
+| calibrated win/return distribution | 未完了 | 校正指標は実装済み。校正済みの出力は学習モデルが必要（#498・#500） |
+| adaptive risk decision | 完了 | 区分方針と、リーグ結果による方針の自動更新（`tune_policy_from_league`） |
+| 優勢/互角/劣勢でのrisk policy検証 | 完了 | `mahiru_houkisei_test` の方針検査 |
+| search integration | 未完了 | 依存: 探索 Core（MultiPV の分布と root reranking） |
+| same-compute scalar baseline A/B | 未完了 | 依存: search integration、リーグ対局 |
+| AI Pool / League登録 | 未完了 | 依存: AI Pool / Registry（`kadoka_shogi_best_manifest`） |
+| held-out opponent benchmark | 未完了 | 依存: AI Pool / League |
+| latency/memory/strength Pareto評価 | 未完了 | 依存: search integration、League 対局 |
+| checkpoint/versioning | 未完了 | 方針の版（`version`）は実装済み。モデルの checkpoint は学習モデルが必要（#498・#500） |
+| 賢者メリースライムRisk-aware Expert I/F | 未完了 | 依存: #16（Meta-AI）、Core 盤面からの分布入力 |
+| 汎用Distributional/Risk Presetとの分離 | 完了 | `tools/mahiru_houkisei` は標準ライブラリのみに依存し、Preset 登録（`preset_catalog`）を参照しない |
+
+## 仕様不足（#308）
+
+次の項目は、依存する Issue または未確定の仕様があるため、この段階では実装しません。推測の値は置きません。
+
+- 依存: #217（履歴付きの局面・合法手・終局判定）。Core 盤面からの分布入力（Core adapter）が必要です。
+- 依存: #498・#500（学習・推論の固有契約）。Distributional Value model、校正済みの分布、モデルの checkpoint が必要です。
+- 依存: #16（賢者メリースライムの Expert I/F）、#302（汎用 Preset 側の契約）。
+- 依存: `kadoka_shogi_best_manifest`（AI Pool / Registry）。公式AI manifest と League 登録が必要です。
+- 依存: 探索 Core の MultiPV 分布（search integration）。same-compute の比較、held-out 対局、Pareto 評価はこれに依存します。
+- 未確定: quantile・expectile の表現の内部型と、benchmark の指標の閾値（承認後に決める）。現在の既定値（既定 -0.5、0.5、alpha 0.2 など）も同様です（#308）。
 
 ## 完了確認
 
