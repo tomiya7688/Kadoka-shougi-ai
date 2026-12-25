@@ -96,3 +96,15 @@ tree
 - 自己対局の実行と Dataset Registry への search log 出力: 対局生成の入口（#428 の学習ループ）に依存します。
 - 自動調整（`tools/auto_tuning`）への接続: 重み更新関数（`update_source_weights`）と回ごとの繰り返し（`run_weight_tuning`）は本版にあります。`tools/auto_tuning` の探索空間へ学習率と重みの範囲を載せ、評価ゲートで選ぶ接続は未実装です。
 - Candidate の生成と評価ゲート、願いの大樹の package、Model Hub 登録: 上記の接続と評価セットに依存します。
+
+## 仕様不足（#197）
+
+次の項目は、Issue 本文と設計書に数値や判定規則がないため実装しません。推測で数値を入れません。
+
+- 昇格の最低基準（Elo/Glicko 差の下限、信頼区間の幅、unknown-position 部分集合の基準）: 本文は「閾値は実測後に定義」とし、数値がありません（#197, #428）。Candidate の promote/reject は、この基準が決まるまで実装しません。
+- 同条件比較（UCT 基準と Tuned 戦略）の予算（訪問数・時間・ノード数）、対局数、seed の既定値: 本文に値がありません（#197）。
+- 評価ゲート（`tools/kadoka_best/champion_gate.hpp`）への接続仕様と、評価用 Dataset を training role から分離する規則の入出力: 未定義です（#197）。
+- 出所の名称と Recipe 側 source_weights との対応（imported_model が Recipe に無いこと、human と human_kifu の名称不一致）: #14 の決定待ちです（#197, #14）。
+- 異なる Recipe で同じ木を source 別統計つきで評価する手順: 上記の出所対応が決まるまで決められません（#197, #14）。
+- 学習ループの契機（終局ごと・N 局ごと）と、自己対局の入口: #428 に依存します（#197, #428）。
+- 千日手判定を含む節の作成と合法手展開: #217 に依存します（#197, #217）。
