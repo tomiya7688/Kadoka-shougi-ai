@@ -55,6 +55,8 @@
 - World Model + Planning の先読みの予算の既定値と、深さの上限（[World Model + Planning 純粋部分 v1](WORLD_MODEL_PLANNING_PURE_V1.md) の仕様不足を参照）。
 - 学習設定の unroll 長の上限と、損失の重み付き合計（[学習設定の純粋部分 v1](LEARNING_SETTING_PURE_V1.md) の仕様不足を参照）。
 - 候補数の上限。Core への接続の時に決めます（依存: Core）。
+- Core への接続（局面・合法手・終局判定の履歴付き利用）は #217 の履歴付き SearchRequest と千日手・連続王手の統合（open）に依存するため未実装です。履歴の読み取り専用ビュー（`SearchHistoryView`）は engine に既にあります。
+- 実装接続仕様と構成の設計は #498、データ生成専用の参加者は #500 に依存するため、representation・dynamics・prediction の学習器の接続は未実装です。
 
 ## 退けた案
 
