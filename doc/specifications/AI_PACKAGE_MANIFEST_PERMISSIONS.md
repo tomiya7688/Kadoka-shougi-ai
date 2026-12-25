@@ -144,4 +144,4 @@ JSON の読み書きは、この実装の中に閉じています。既存の JS
 - 依存: 資源の実測による照合（学習基盤と対局評価）。この schema の範囲外で、未実装です。
 - 依存: Security Checker が manifest を読んで判定する仕様（#24）。この schema は読み取り側の判定を定めません。
 - 範囲外: model manifest（モデル・チェックポイント等）の schema は #10 で扱います。この文書では定めません。
-- 完了条件の確認: schema、validation、round-trip tests は本文書と実装・テストで満たしています。
+- 完了条件の確認: schema、validation、round-trip tests は、本文書、実装（manifest_permissions.cpp）、テスト（ai_package_manifest_permissions_test.cpp）で対応しています。テストは g++ -std=c++20 で単体ビルドし、終了コード 0 で通過することを確認しました。
