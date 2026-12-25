@@ -122,11 +122,13 @@ White Engine ──┘                              ↑           │
 - global mutable stateにseedを置く案: 並列実行や別backendで値が混ざるため退けた。（#59）
 - Creator/Training/AnalysisからRuntime/Coreへの逆依存を許す案: 学習ツールがmatch-time層の内部に入り込むため退けた。（#59）
 
-未実装（依存先、#59）:
+## 仕様不足（#59）
+
+次の項目は、依存先が未実装のため本書では実装・数値化しません。依存先が揃った時点で、対応する設計書と試験を同じ作業で追加します。
 
 - 共通seed転送と、backendをまたぐ同一seedの再現テスト: 依存先は各backendのseed受け渡し実装と、学習・対局評価の基盤。（#59）
-- Dynamic library / networkのtransport: 依存先は具体的transport実装。（#59）
-- 学習によるクラスタリングや閾値の実測: 依存先は学習基盤と対局評価。本書では扱わない。（#59）
+- Dynamic library / networkのtransport: 依存先は具体的transport実装。現行のAIBackendKind列挙値は予約のみ。（#59）
+- 学習によるクラスタリングや閾値の実測: 依存先は学習基盤と対局評価。本書では扱わず、具体的な数値も定めない。（#59）
 
 ## 禁止する依存・迂回例
 
