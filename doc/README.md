@@ -105,6 +105,7 @@
 | [公式モデル昇格ゲート](specifications/CHAMPION_GATE.md)                             | 候補モデルを公式モデルと比べて昇格・据え置きを決める規則                         |
 | [リーグ多様性メトリクス](specifications/LEAGUE_DIVERSITY_METRICS.md)                 | データセットプールの偏りを測る指標                                    |
 | [競技個体 Registry v1](ai/PARTICIPANT_REGISTRY_V1.md)                         | リーグに参加する個体の登録                                        |
+| [PSRO / Population exploitability 解析層（v1）](ai/PSRO_POOL_ANALYSIS_V1.md)              | 共通 AI Pool の勝率行列からメタ戦略・搾取されやすさ・苦手な相手・重複・Hall of Fame・特化候補を計算する（対局割当と応手学習は未実装） |
 | [シーソー v1](ai/SEESAW_V1.md)                                                | 盤面の左右対称性を追求する公式AI（Issue #369）                        |
 | [鳴（Promotion 特化 AI）v1](ai/MEI_PROMOTION_V1.md)                            | 成りと敵陣侵入の評価、成り/不成の決定、固定条件の着手決定                        |
 | [AIリーグ対局 Scheduler v1](ai/LEAGUE_MATCH_SCHEDULER_V1.md)                   | リーグの対局の組み方と実行順                                       |
