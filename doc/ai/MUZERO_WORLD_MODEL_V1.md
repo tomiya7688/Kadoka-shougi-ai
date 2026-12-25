@@ -1,7 +1,7 @@
 # MuZero / EfficientZero 系 Learned World Model（Issue #221）
 
 - 目的: MuZero 系の learned latent dynamics を、representation / dynamics / prediction に分けて学習し、Full Engine 探索と接続して既知ルール search と比較する方式を定めます。
-- 状態: 未実装（設計の仕様不足で停止中）。完了条件 3 件はすべて未完了です。Preset 登録だけは別の枝にあり、本文書の対象外です。
+- 状態: 一部実装（Raw Model の境界と合成・検証のみ、#221）。学習、Full Engine 接続、既知ルール search との比較は未実装です。Preset 登録だけは別の枝にあり、本文書の対象外です。
 - 最終確認日: 2026-12-25
 - 関連文書: [Preset と公式 AI の契約（設計案）](PRESET_CONTRACT_V1.md)、[ISSUES_251-203 の #221 項目](../ai_catalog/ISSUES_251-203.md)
 
@@ -13,7 +13,7 @@
 
 | 完了条件 | 状態 | 根拠 |
 | --- | --- | --- |
-| Raw Model として representation / dynamics / prediction を分離する | 未完了 | 3 部分の入出力の型と学習の単位が本文に無いため（仕様不足 1、2） |
+| Raw Model として representation / dynamics / prediction を分離する | 一部完了 | 3 部分の共通境界（インターフェース）と合成・次元検証を `tools/learned_world_model` に実装。入出力の型（潜在状態は double の列として仮置き）と学習の単位は本文に無いため未決（仕様不足 1、2） |
 | Full Engine 探索と接続する | 未完了 | 接続先の Strategy 契約が未確定のため（仕様不足 3。#210 の探索 family 契約に依存） |
 | 既知ルール search と計算効率・強さを比較する | 未完了 | 比較には学習済みモデルと対局基盤が必要。長時間の対局は本作業の範囲外のため（仕様不足 4、5） |
 
@@ -23,9 +23,15 @@
 - Tetris: learned dynamics と long-horizon planning の実験価値が高いです。
 - Mahjong: stochastic / hidden information に対応する追加設計が必要です。
 
+## 実装範囲（#221）
+
+- 場所: `tools/learned_world_model/include/kadoka/learned_world_model/raw_model.hpp` と `src/raw_model.cpp`。試験は `tests/learned_world_model_test.cpp`（CMake の `kadoka_learned_world_model_test`）。
+- 内容: `RepresentationModel`（観測 → 潜在状態）、`DynamicsModel`（潜在状態と行動 → 次の潜在状態と reward）、`PredictionModel`（潜在状態 → policy の logit と value）の共通インターフェースと、`RawModel` による合成です。`RawModel` は初期推論（representation → prediction）と再帰推論（dynamics → prediction）を提供し、観測・潜在状態・行動の範囲、戻り値の長さと有限性を検証します。
+- 学習、損失、探索（latent MCTS）、Full Engine 接続、比較は含みません。次元は `RawModelShape` の引数として与えるため、既定値は置いていません。
+
 ## 仕様不足（#221）
 
-実装に進むには、次の仕様が必要です。推測で型や値を置くと、後で作り直しになるため、今回は作りません。
+次の仕様は未決です。型と値は仮に置くか、引数として外から与えるだけにし、決定が出た時に作り直します。
 
 1. 3 部分の入出力の型: representation（局面の観測から潜在状態へ）、dynamics（潜在状態と行動から次の潜在状態と reward へ）、prediction（潜在状態から policy と value へ）の入出力、潜在状態の次元、観測の符号化形式を決める必要があります。既存の局面符号化（`position_encoding` capability）との対応も決めます。
 2. 学習の単位: unroll の長さ、各損失（reward、policy、value、再構成の有無）の重み、target の作り方（探索の訪問分布か、結果か）、replay buffer の単位を決める必要があります。EfficientZero 系の自己教師あり損失を含めるかも決めます。
@@ -54,5 +60,5 @@
 
 ## 検証
 
-- 本文書の検査: `python3 tools/check_docs.py doc`、`python3 tools/check_links.py doc/ai/MUZERO_WORLD_MODEL_V1.md`。
-- 実装を伴わないため、ゲームのテスト（CTest）は対象外です。
+- 本文書の検査: `python3 tools/check_docs.py doc`、`python3 tools/check_links.py doc/README.md`。
+- 実装の試験: `kadoka_learned_world_model_test`（境界と合成の検証のみ。学習や対局の試験は含みません）。
