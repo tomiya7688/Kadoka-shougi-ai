@@ -91,6 +91,7 @@
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)               | Kadoka Best の構成の記録形式                                 |
+| [AI Pool 登録情報 v1](ai/AI_POOL_REGISTRATION_V1.md)                          | 技術 manifest から AI Pool へ登録する項目と変換          |
 | [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                     | 再評価の queue、予算付き実行、再開 cursor                          |
 | [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)              | 再評価する局面の優先順位付け                                       |
 | [Multi-engine Relabeling v1](ai/MULTI_ENGINE_RELABELING_V1.md)            | 複数のAI backend による再評価と RelabelRecord                  |
@@ -111,6 +112,7 @@
 | [AIリーグ Rating Store v1](ai/LEAGUE_RATING_STORE_V1.md)                     | Rating と不確実性の更新方式                                    |
 | [Confidence / Uncertainty Scorer v1](ai/CONFIDENCE_SCORER_V1.md)          | 確信度と不確実性の算出                                          |
 | [Kadoka Best 構成 manifest v1](ai/KADOKA_BEST_MANIFEST_V1.md)               | Kadoka Best の構成の記録形式                                 |
+| [AI Pool 登録情報 v1](ai/AI_POOL_REGISTRATION_V1.md)                          | 技術 manifest から AI Pool へ登録する項目と変換          |
 | [メタルスライムのロム v0](ai/ROM_DISENGAGEMENT_V0.md)                               | 接触回避・一方的利益の特徴量と選択規則（#395 の一部）                        |
 | [再評価バッチ実行 v1](ai/RELABEL_BATCH_V1.md)                                     | 再評価の queue、予算付き実行、再開 cursor                          |
 | [再評価 Priority Sampler v1](ai/RELABEL_PRIORITY_SAMPLER_V1.md)              | 再評価する局面の優先順位付け                                       |
