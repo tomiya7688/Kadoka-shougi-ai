@@ -20,7 +20,7 @@ namespace kadoka::dataset {
   },
   "フィールド": {
     "min_record_count": "採用に必要な最小件数",
-    "max_record_count": "採用を許す最大件数。0は上限なしを表す"
+    "max_record_count": "採用を許す最大件数。0は上限なしを表す（仮の値（#48））"
   }
 }
 */
@@ -331,7 +331,7 @@ inline constexpr std::uint32_t kResolvedPlanSchemaVersion = 1;
   "処理": [
     "計画を検証する",
     "キー順を固定してJSONを組み立てる",
-    "実数は17桁で書き、読み戻しで同じ値になるようにする"
+    "実数は17桁で書き、読み戻しで同じ値になるようにする（仮の値（#48））"
   ],
   "引数": {
     "plan": "直列化する解決済み計画"
@@ -379,9 +379,9 @@ inline constexpr std::uint32_t kResolvedPlanSchemaVersion = 1;
   },
   "処理": [
     "計画をvalidate_planで検証し、entriesが空なら拒否する",
-    "splitmix64の状態をseedで初期化する",
+    "splitmix64の状態をseedで初期化する（仮の値（#48）: 乱数方式は本文に無い）",
     "各回に[0,1)の一様乱数を作り、正規化重みの累積和と比べて先頭の該当エントリを選ぶ",
-    "丸め誤差で累積和が1に届かない場合は末尾のエントリを選ぶ"
+    "丸め誤差で累積和が1に届かない場合は末尾のエントリを選ぶ（仮の値（#48））"
   ],
   "引数": {
     "plan": "解決済みの学習入力計画",
@@ -410,7 +410,7 @@ inline constexpr std::uint32_t kResolvedPlanSchemaVersion = 1;
   },
   "処理": [
     "各sourceを固定キー順のJSON断片にし、断片の文字列順に並べる（同じ内容の重複宣言も順序が決まる）",
-    "重みは17桁有効数字で書き、読み戻しで同じ値になる形にする",
+    "重みは17桁有効数字で書き、読み戻しで同じ値になる形にする（仮の値（#48））",
     "schema名・schema_version・split_policy・並べたsourcesを固定順に連結する"
   ],
   "引数": {

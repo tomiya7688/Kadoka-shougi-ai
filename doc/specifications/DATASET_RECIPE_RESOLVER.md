@@ -42,7 +42,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 | `split_policy.require_pinned_digest` | true の場合、全 source に固定 digest が必要  |
 | `sources`                            | 混合に使う source の一覧。並び順は結果に影響しない     |
 
-各 source（`DatasetRecipeSource`）は、`dataset_id`、`expected_digest`（空文字は固定しないことを表す）、`role`、`weight`、`filter` を持ちます。`filter` は `min_record_count` と `max_record_count` で、`max_record_count` が 0 の場合は上限がありません。
+各 source（`DatasetRecipeSource`）は、`dataset_id`、`expected_digest`（空文字は固定しないことを表す）、`role`、`weight`、`filter` を持ちます。`filter` は `min_record_count` と `max_record_count` で、`max_record_count` が 0 の場合は上限がありません（仮の値（#48）: issue 本文に件数範囲の値が無いための既定）。
 
 ### catalog
 
@@ -90,7 +90,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 {"schema":"kadoka.dataset_resolved_plan","version":1,"total_record_count":400,"total_weight":4,"entries":[{"dataset_id":"a","digest":"digest-a","role":"training","record_count":100,"weight":1,"normalized_weight":0.25},{"dataset_id":"b","digest":"digest-b","role":"training","record_count":300,"weight":3,"normalized_weight":0.75}]}
 ```
 
-実数は 17 桁の有効数字で書くため、読み戻しで同じ値になります。
+実数は 17 桁の有効数字で書くため、読み戻しで同じ値になります（仮の値（#48））。
 
 読み込み（`deserialize_dataset_resolved_plan`）は次を拒否します。
 
@@ -113,8 +113,8 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 
 `select_weighted_dataset_stream` は、解決済み計画の正規化重みに従って Dataset の添字の列を作ります。
 
-- 乱数は splitmix64 を自前で実装し、標準ライブラリの乱数分布は使いません（実装依存を避けるため）。
-- 各回に \[0,1) の一様乱数を作り、正規化重みの累積和で区間を決めます。丸め誤差で届かない場合は末尾を選びます。
+- 乱数は splitmix64 を自前で実装し、標準ライブラリの乱数分布は使いません（実装依存を避けるため）。乱数方式は issue 本文に無いため仮の値です（#48）。
+- 各回に \[0,1) の一様乱数を作り、正規化重みの累積和で区間を決めます。丸め誤差で届かない場合は末尾を選びます（仮の値（#48））。
 - 同じ計画と同じ seed からは同じ列になります。recipe の宣言順は計画の並び（dataset_id 順）に吸収されます。
 - 不正な計画（空の entries や改ざんされた正規化重み）は `std::invalid_argument` を送出します。
 
@@ -122,7 +122,7 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 
 ## recipe hash（Issue #48）
 
-`canonical_dataset_recipe_json` は recipe を正準形の JSON にします。各 source を固定キー順の断片にして断片の文字列順に並べるため、宣言順を変えても同じ文字列になります。重みは 17 桁の有効数字で書きます。`dataset_recipe_hash` は正準形の UTF-8 バイト列を既存の `sha256_hex`（`dataset_transformer.hpp`）で要約し、小文字 16 進 64 桁を返します。recipe の妥当性は検査しません。catalog には依存しません。
+`canonical_dataset_recipe_json` は recipe を正準形の JSON にします。各 source を固定キー順の断片にして断片の文字列順に並べるため、宣言順を変えても同じ文字列になります。重みは 17 桁の有効数字で書きます（仮の値（#48））。`dataset_recipe_hash` は正準形の UTF-8 バイト列を既存の `sha256_hex`（`dataset_transformer.hpp`）で要約し、小文字 16 進 64 桁を返します。recipe の妥当性は検査しません。catalog には依存しません。
 
 固定値は次の入力で確かめます（別実装の Python `hashlib` で求めた値）。
 
@@ -142,6 +142,17 @@ Dataset Recipe Resolver は、recipe の各 source（dataset_id、固定した�
 - 直列化の固定形式、読み戻し、文字列のエスケープ往復
 - 未対応の版・schema、形式違反、整合性違反の拒否
 - recipe hash: 宣言順に依存しない正準形、固定の SHA-256、重み・固定 digest・件数範囲・用途・分割方針の変更による値の変化
+
+## 仮の値（#48）
+
+issue 本文に値が無いため、次の値は仮に決めたものです。確定には学習側の仕様と同一条件の測定が必要で、確定まで Issue #48 に残します。
+
+| 値 | 仮に決めた内容（#48） | 理由 | 確定に必要なこと | Issue |
+| --- | --- | --- | --- | --- |
+| `max_record_count` の 0 | 上限なしとして扱う | 件数範囲の既定値が本文に無い | 学習側の件数範囲の仕様を確定する | #48 |
+| 実数の書式 | 17 桁の有効数字 | 読み戻しで同じ値を得るため（本文に指定なし） | 別実装での読み戻し一致を確認する | #48 |
+| 乱数方式 | 自前の splitmix64 | 標準ライブラリの分布に頼らないため（本文に指定なし） | 学習側の乱数仕様と一致させる | #48 |
+| 丸め時の退避先 | 正の重みの末尾のエントリ | 累積和が 1 に届かない場合の扱いが本文に無い | 同一条件で選択列の偏りを測定する | #48 |
 
 ## 関連
 

@@ -141,7 +141,7 @@ std::string json_quote(std::string_view text) {
     "format_double": "実数を読み戻しで同じ値になる十進表記にする"
   },
   "処理": [
-    "17桁の有効数字で書式化する"
+    "17桁の有効数字で書式化する（仮の値（#48））"
   ]
 }
 */
