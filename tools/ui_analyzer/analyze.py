@@ -103,13 +103,17 @@ def run_probe(spec, out_dir, options):
 
 # {
 #   "責務": { "main": "検査を行い、result.json を書き、終了コードを返す" },
-#   "処理": ["引数と既定値を読む", "画面定義を検査する", "検査用サーバーを起動する", "probe を動かす", "判定して result.json を書く", "サーバーを止める"],
+#   "処理": ["標準出力と標準エラーを UTF-8 にする（Windows の cp1252 でも日本語を出せるように）", "引数と既定値を読む", "画面定義を検査する", "検査用サーバーを起動する", "probe を動かす", "判定して result.json を書く", "サーバーを止める"],
 #   "引数": { "argv": "コマンドライン引数の一覧（省略時は sys.argv）" },
 #   "戻り値": { "code": "終了コード（0 合格、1 必須の検査に失敗、2 実行できない）" },
 #   "副作用": ["ブラウザと一時的なローカルサーバーを使う", "出力ディレクトリに result.json とスクリーンショットを書く"],
 #   "エラー": { "実行エラー": "画面定義の誤り・Node や Chromium が無い時は標準エラーに書き、2 を返す" }
 # }
 def main(argv=None):
+    # Windows の既定の標準出力（cp1252 など）では日本語の表示で例外になるため、UTF-8 に切り替える。
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="UI Analyzer: 画面を検査して result.json を書く")
     parser.add_argument("--ui-root", default=str(DEFAULT_UI_ROOT), help="配信する画面ディレクトリ")
     parser.add_argument("--screens", default=str(DEFAULT_SCREENS), help="画面定義の JSON")
