@@ -39,6 +39,25 @@ enum class TreeSource : std::uint8_t {
 /*
 {
   責務: [
+    TreeOutcome: 1回の訪問の結果（勝ち・引き分け・負け）を表す
+  ]
+  処理: [
+    1: 訪問を記録するときに増やす結果の回数を指定する
+  ]
+  補足: [
+    結果の視点は記録対象（ノードまたは辺）に合わせて呼び出し側が決める。永続化しない
+  ]
+}
+*/
+enum class TreeOutcome : std::uint8_t {
+    win,
+    draw,
+    loss,
+};
+
+/*
+{
+  責務: [
     kTreeSourceCount: 出所の総数を保持する。SourceStatsTableの要素数と一致する
   ]
   補足: [
@@ -289,6 +308,56 @@ class PureTree {
 }
 */
     void add_edge(PureTreeEdge edge);
+    /*
+{
+  責務: [
+    PureTree::record_node_visit: 指定ノードに1回の訪問結果と価値を記録する
+  ]
+  処理: [
+    1: IDが一致するノードを探す
+    2: 訪問回数と結果に対応する回数を1増やし、平均評価値を更新する
+  ]
+  引数: [
+    node_id: 記録するノードの識別子 outcome: 今回の結果 value: 今回の価値（[-1, 1]の有限値）
+  ]
+  戻り値: [
+  ]
+  副作用: [
+    対象の全体統計が変わる。出所別統計は変えない。例外の場合は何も変えない
+  ]
+  エラー: [
+    1: 識別子が存在しなければ std::out_of_range
+    2: 価値または結果が不正なら std::invalid_argument
+    3: 訪問回数が uint64 の上限なら std::overflow_error
+  ]
+}
+*/
+    void record_node_visit(std::string_view node_id, TreeOutcome outcome, double value);
+    /*
+{
+  責務: [
+    PureTree::record_edge_visit: 指定辺に1回の訪問結果と価値を記録する
+  ]
+  処理: [
+    1: IDが一致する辺を探す
+    2: 訪問回数と結果に対応する回数を1増やし、平均評価値を更新する
+  ]
+  引数: [
+    edge_id: 記録する辺の識別子 outcome: 今回の結果 value: 今回の価値（[-1, 1]の有限値）
+  ]
+  戻り値: [
+  ]
+  副作用: [
+    対象の全体統計が変わる。出所別統計は変えない。例外の場合は何も変えない
+  ]
+  エラー: [
+    1: 識別子が存在しなければ std::out_of_range
+    2: 価値または結果が不正なら std::invalid_argument
+    3: 訪問回数が uint64 の上限なら std::overflow_error
+  ]
+}
+*/
+    void record_edge_visit(std::string_view edge_id, TreeOutcome outcome, double value);
 
     /*
 {

@@ -168,6 +168,49 @@ void test_search_loop_concentrates_visits() {
             "the best child must receive the most visits");
 }
 
+// {
+//   責務: [test_non_finite_exploration_rejected: 非有限の探索係数を拒否することを確かめる],
+//   処理: [1: NaNと無限大を両戦略の係数に渡し、拒否を確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [拒否されなければruntime_error]
+// }
+void test_non_finite_exploration_rejected() {
+    for (const double value : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        bool uct_thrown = false;
+        try {
+            UctStrategy invalid(value);
+        } catch (const std::invalid_argument&) {
+            uct_thrown = true;
+        }
+        require(uct_thrown, "non-finite UCT exploration must be rejected");
+
+        bool puct_thrown = false;
+        try {
+            PuctStrategy invalid(value);
+        } catch (const std::invalid_argument&) {
+            puct_thrown = true;
+        }
+        require(puct_thrown, "non-finite PUCT exploration must be rejected");
+    }
+}
+
+// {
+//   責務: [test_puct_zero_prior_scores_mean_only: 事前確率0の子は平均価値だけで比べることを確かめる],
+//   処理: [1: 全ての子の事前確率を0にする] [2: 訪問が多くても平均の高い子が選ばれるか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_puct_zero_prior_scores_mean_only() {
+    PuctStrategy puct(10.0);
+    const std::vector<ChildStats> children{{1, 0.1, 0.0}, {100, 20.0, 0.0}};
+    const auto index = puct.select_child(children);
+    require(index.has_value() && *index == 1, "zero prior must leave only the mean value");
+}
+
 } // namespace
 
 int main() {
@@ -179,6 +222,8 @@ int main() {
         test_puct_uses_prior();
         test_empty_and_bad_inputs();
         test_search_loop_concentrates_visits();
+        test_non_finite_exploration_rejected();
+        test_puct_zero_prior_scores_mean_only();
     } catch (const std::exception& error) {
         std::cerr << "tree_search_strategy_test failed: " << error.what() << '\n';
         return 1;

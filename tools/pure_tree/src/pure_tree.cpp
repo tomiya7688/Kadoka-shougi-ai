@@ -473,6 +473,61 @@ std::uint64_t add_checked_count(std::uint64_t total, std::uint64_t value) {
 /*
 {
   責務: [
+    record_visit: ノードまたは辺の全体統計に1回の訪問結果と価値を反映する
+  ]
+  処理: [
+    1: 価値・訪問回数の上限・結果の値を検証する
+    2: 平均評価値を今回の価値を含めて計算し、丸め誤差を範囲内へ収める
+    3: 訪問回数と結果の回数を1増やし、平均評価値を置き換える
+  ]
+  引数: [
+    stats: 更新するノードまたは辺 outcome: 今回の結果 value: 今回の価値
+  ]
+  戻り値: [
+  ]
+  副作用: [
+    stats の全体統計が変わる。出所別統計は変えない
+  ]
+  エラー: [
+    1: 価値または結果が不正なら std::invalid_argument
+    2: 訪問回数が uint64 の上限なら std::overflow_error
+  ]
+}
+*/
+template <typename Stats> void record_visit(Stats& stats, TreeOutcome outcome, double value) {
+    if (!std::isfinite(value) || value < -1.0 || value > 1.0) {
+        throw std::invalid_argument("visit value must be finite and in [-1, 1]");
+    }
+    if (stats.visits == std::numeric_limits<std::uint64_t>::max()) {
+        throw std::overflow_error("visit count overflow");
+    }
+    // 結果の回数は訪問回数以下なので、訪問回数の検査だけで溢れない。
+    std::uint64_t* outcome_count = nullptr;
+    switch (outcome) {
+    case TreeOutcome::win:
+        outcome_count = &stats.wins;
+        break;
+    case TreeOutcome::draw:
+        outcome_count = &stats.draws;
+        break;
+    case TreeOutcome::loss:
+        outcome_count = &stats.losses;
+        break;
+    }
+    if (outcome_count == nullptr) {
+        throw std::invalid_argument("unknown tree outcome");
+    }
+    const long double total =
+        static_cast<long double>(stats.mean_value) * static_cast<long double>(stats.visits) + value;
+    const double mean = static_cast<double>(total / static_cast<long double>(stats.visits + 1));
+    ++stats.visits;
+    ++*outcome_count;
+    stats.mean_value = std::clamp(mean, -1.0, 1.0);
+}
+
+/*
+{
+  責務: [
     write_source_records: 訪問回数のある出所の統計を1出所1行で書き出す
   ]
   処理: [
@@ -752,6 +807,64 @@ void PureTree::add_edge(PureTreeEdge edge) {
         edge_ids_.erase(edge_id);
         throw;
     }
+}
+
+/*
+{
+  責務: [
+    PureTree::record_node_visit: 指定ノードに1回の訪問結果と価値を記録する
+  ]
+  処理: [
+    1: IDが一致するノードを探す
+    2: record_visit で全体統計を更新する
+  ]
+  引数: [
+    node_id: 記録するノードの識別子 outcome: 今回の結果 value: 今回の価値
+  ]
+  戻り値: [
+  ]
+  エラー: [
+    1: 識別子が存在しなければ std::out_of_range
+    2: record_visit の検証に失敗すれば同じ例外
+  ]
+}
+*/
+void PureTree::record_node_visit(std::string_view node_id, TreeOutcome outcome, double value) {
+    const auto found =
+        std::find_if(nodes_.begin(), nodes_.end(), [node_id](const auto& node) { return node.id == node_id; });
+    if (found == nodes_.end()) {
+        throw std::out_of_range("unknown node id");
+    }
+    record_visit(*found, outcome, value);
+}
+
+/*
+{
+  責務: [
+    PureTree::record_edge_visit: 指定辺に1回の訪問結果と価値を記録する
+  ]
+  処理: [
+    1: IDが一致する辺を探す
+    2: record_visit で全体統計を更新する
+  ]
+  引数: [
+    edge_id: 記録する辺の識別子 outcome: 今回の結果 value: 今回の価値
+  ]
+  戻り値: [
+  ]
+  エラー: [
+    1: 識別子が存在しなければ std::out_of_range
+    2: record_visit の検証に失敗すれば同じ例外
+  ]
+}
+*/
+void PureTree::record_edge_visit(std::string_view edge_id, TreeOutcome outcome, double value) {
+    const auto found =
+        std::find_if(edges_.begin(), edges_.end(), [edge_id](const auto& edge) { return edge.id == edge_id; });
+    if (found == edges_.end()) {
+        throw std::out_of_range("unknown edge id");
+    }
+    record_visit(*found, outcome, value);
 }
 
 /*
