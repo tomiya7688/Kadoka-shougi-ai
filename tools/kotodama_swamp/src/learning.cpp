@@ -1,10 +1,13 @@
 #include "kadoka/kotodama_swamp/learning.hpp"
 
 #include "kadoka/kotodama_swamp/core_facts.hpp"
+#include "kadoka/json/json_document.hpp"
 #include "kadoka/position.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <stdexcept>
+#include <string>
 
 namespace kadoka::shogi::kotodama {
 
@@ -499,6 +502,162 @@ PropagationReport propagate_retraction(const DecisionTrace& trace, const std::st
         }
     }
     return report;
+}
+
+namespace {
+
+/*
+{ "責務": "record_quote: 文字列をJSON文字列にする(制御文字と引用符・バックスラッシュをエスケープ)", "引数": { "text": "文字列" }, "戻り値": "引用符つきのJSON文字列" }
+*/
+std::string record_quote(const std::string& text) {
+    std::string out = "\"";
+    for (const char ch : text) {
+        switch (ch) {
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        default:
+            if (static_cast<unsigned char>(ch) < 0x20) {
+                char buffer[8];
+                std::snprintf(buffer, sizeof(buffer), "\\u%04x", static_cast<unsigned>(ch));
+                out += buffer;
+            } else {
+                out.push_back(ch);
+            }
+        }
+    }
+    return out + "\"";
+}
+
+/*
+{ "責務": "record_member: JSONオブジェクトの必須キーを得る", "引数": { "node": "オブジェクト", "key": "キー" }, "戻り値": "値", "エラー": "無ければ std::invalid_argument" }
+*/
+const json::Node& record_member(const json::Node& node, const char* key) {
+    const json::Node* found = node.find(key);
+    if (found == nullptr) {
+        throw std::invalid_argument(std::string("rule record json lacks key: ") + key);
+    }
+    return *found;
+}
+
+/*
+{ "責務": "record_text: JSONオブジェクトの必須の文字列キーを得る", "引数": { "node": "オブジェクト", "key": "キー" }, "戻り値": "復号済みの文字列", "エラー": "キーが無い、または文字列でない場合は std::invalid_argument" }
+*/
+std::string record_text(const json::Node& node, const char* key) {
+    const json::Node& value = record_member(node, key);
+    if (value.kind != json::Kind::String) {
+        throw std::invalid_argument(std::string("rule record json: string expected for key: ") + key);
+    }
+    return value.text;
+}
+
+/*
+{ "責務": "record_number: JSONオブジェクトの必須の整数キーを得る", "引数": { "node": "オブジェクト", "key": "キー" }, "戻り値": "整数の字句", "エラー": "キーが無い、または数値でない場合は std::invalid_argument" }
+*/
+const std::string& record_number(const json::Node& node, const char* key) {
+    const json::Node& value = record_member(node, key);
+    if (value.kind != json::Kind::Number) {
+        throw std::invalid_argument(std::string("rule record json: number expected for key: ") + key);
+    }
+    return value.text;
+}
+
+/*
+{ "責務": "record_strings: JSON配列を文字列の列にする(要素が文字列でなければ拒否)", "引数": { "node": "配列" }, "戻り値": "文字列の列", "エラー": "要素が文字列でない場合は std::invalid_argument" }
+*/
+std::vector<std::string> record_strings(const json::Node& node) {
+    if (node.kind != json::Kind::Array) {
+        throw std::invalid_argument("rule record json: array expected");
+    }
+    std::vector<std::string> out;
+    for (const json::Node& item : node.values) {
+        if (item.kind != json::Kind::String) {
+            throw std::invalid_argument("rule record json: string expected in array");
+        }
+        out.push_back(item.text);
+    }
+    return out;
+}
+
+} // namespace
+
+std::string rule_record_to_json(const RuleRecord& record) {
+    std::string out = "{\"rule\":" + record_quote(rule_to_text(record.rule));
+    out += ",\"meaning\":" + record_quote(record.meaning);
+    out += ",\"scope\":" + record_quote(record.scope);
+    out += ",\"origin\":" + record_quote(record.origin);
+    out += ",\"parents\":[";
+    for (std::size_t i = 0; i < record.parents.size(); ++i) {
+        out += (i == 0 ? "" : ",") + record_quote(record.parents[i]);
+    }
+    out += "],\"support_examples\":[";
+    for (std::size_t i = 0; i < record.support_examples.size(); ++i) {
+        out += (i == 0 ? "" : ",") + record_quote(record.support_examples[i]);
+    }
+    out += "],\"counterexamples\":[";
+    for (std::size_t i = 0; i < record.counterexamples.size(); ++i) {
+        out += (i == 0 ? "" : ",") + record_quote(record.counterexamples[i]);
+    }
+    out += "],\"empirical_precision_percent\":" + std::to_string(record.empirical_precision_percent);
+    out += ",\"logical_status\":" + record_quote(record.logical_status);
+    out += std::string(",\"adopted\":") + (record.adopted ? "true" : "false");
+    out += ",\"decision_reason\":" + record_quote(record.decision_reason);
+    out += ",\"version\":" + std::to_string(record.version) + "}";
+    return out;
+}
+
+RuleRecord rule_record_from_json(const std::string& text) {
+    json::Node root;
+    try {
+        root = json::parse(text);
+    } catch (const std::exception& error) {
+        throw std::invalid_argument(std::string("rule record json is invalid: ") + error.what());
+    }
+    if (root.kind != json::Kind::Object) {
+        throw std::invalid_argument("rule record json: object expected");
+    }
+
+    const json::Node& rule_node = record_member(root, "rule");
+    if (rule_node.kind != json::Kind::String) {
+        throw std::invalid_argument("rule record json: rule must be a string");
+    }
+    // 規則DSLの1行を読み直す。1行でなければ拒否する。
+    const RuleBundle bundle = parse_rules(rule_node.text, "record");
+    if (bundle.rules.size() != 1) {
+        throw std::invalid_argument("rule record json: rule must be exactly one rule line");
+    }
+
+    RuleRecord record;
+    record.rule = bundle.rules.front();
+    record.meaning = record_text(root, "meaning");
+    record.scope = record_text(root, "scope");
+    record.origin = record_text(root, "origin");
+    record.parents = record_strings(record_member(root, "parents"));
+    record.support_examples = record_strings(record_member(root, "support_examples"));
+    record.counterexamples = record_strings(record_member(root, "counterexamples"));
+    record.empirical_precision_percent =
+        std::stoi(record_number(root, "empirical_precision_percent"));
+    record.logical_status = record_text(root, "logical_status");
+    const json::Node& adopted = record_member(root, "adopted");
+    if (adopted.kind != json::Kind::Boolean) {
+        throw std::invalid_argument("rule record json: adopted must be a boolean");
+    }
+    record.adopted = adopted.boolean;
+    record.decision_reason = record_member(root, "decision_reason").text;
+    record.version = static_cast<std::uint32_t>(std::stoul(record_number(root, "version")));
+    return record;
 }
 
 } // namespace kadoka::shogi::kotodama

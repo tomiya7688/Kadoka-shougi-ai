@@ -692,6 +692,76 @@ void test_typed_signatures() {
     expect_throws([] { check_bundle_types(default_bundle(), TypeEnv{}); });
 }
 
+/*
+{
+  "責務": "test_rule_record_json: 規則記録のJSON往復(特殊文字・空の列・採否・版)、不正なJSONと規則DSLの拒否を検証する",
+  "処理": "記録を作り、JSONにして戻し、再度JSONにして同一であることを確かめる。欠落キー・不正な規則行は例外になることを確かめる",
+  "戻り値": "なし(失敗は assert で止まる)"
+}
+*/
+void test_rule_record_json() {
+    RuleRecord record;
+    record.rule = default_bundle().rules.front();
+    record.meaning = "駒取り \"試験\"\n改行\tタブ\\";
+    record.scope = "";
+    record.origin = "ilp";
+    record.parents = {"R001", "R002"};
+    record.support_examples = {"e1"};
+    record.counterexamples = {};
+    record.empirical_precision_percent = 83;
+    record.adopted = true;
+    record.decision_reason = "適合率が基準以上";
+    record.version = 3;
+
+    const std::string text = rule_record_to_json(record);
+    const RuleRecord back = rule_record_from_json(text);
+    assert(rule_to_text(back.rule) == rule_to_text(record.rule));
+    assert(back.rule.state == record.rule.state && back.rule.version == record.rule.version);
+    assert(back.meaning == record.meaning);
+    assert(back.scope.empty());
+    assert(back.origin == "ilp");
+    assert((back.parents == std::vector<std::string>{"R001", "R002"}));
+    assert((back.support_examples == std::vector<std::string>{"e1"}));
+    assert(back.counterexamples.empty());
+    assert(back.empirical_precision_percent == 83);
+    assert(back.logical_status == "unproven");
+    assert(back.adopted);
+    assert(back.decision_reason == record.decision_reason);
+    assert(back.version == 3);
+    assert(rule_record_to_json(back) == text);
+
+    // 不正な入力は std::invalid_argument になる。
+    bool rejected = false;
+    try {
+        static_cast<void>(rule_record_from_json("{\"rule\":1}"));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    // 規則DSLの行が壊れている場合も拒否する。
+    std::string broken = text;
+    broken.replace(broken.find("rule "), 5, "rulx ");
+    rejected = false;
+    try {
+        static_cast<void>(rule_record_from_json(broken));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    // 数値の欄に文字列を入れた場合も拒否する。
+    std::string wrong_type = text;
+    wrong_type.replace(wrong_type.find("\"version\":3"), 11, "\"version\":\"3\"");
+    rejected = false;
+    try {
+        static_cast<void>(rule_record_from_json(wrong_type));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
 } // namespace
 
 int main() {
@@ -706,6 +776,7 @@ int main() {
     test_counterfactual_fidelity();
     test_learning();
     test_rule_store();
+    test_rule_record_json();
     test_engine_and_registry();
     test_evaluation_and_promotion();
     std::cout << "kotodama_swamp_test ok\n";

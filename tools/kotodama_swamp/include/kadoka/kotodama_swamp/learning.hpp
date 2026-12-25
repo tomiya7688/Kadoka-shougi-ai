@@ -82,6 +82,26 @@ struct RuleRecord {
 
 /*
 {
+  "責務": "rule_record_to_json: 規則記録をJSON文字列にする(規則は規則DSLの1行で保存し、状態と版もその行に含まれる)",
+  "引数": { "record": "規則記録" },
+  "戻り値": "rule_record_from_json で同じ内容に戻せるJSON文字列",
+  "補足": "出力は1行のJSON。文字列は JSON の規則に従ってエスケープする"
+}
+*/
+[[nodiscard]] std::string rule_record_to_json(const RuleRecord& record);
+
+/*
+{
+  "責務": "rule_record_from_json: JSON文字列から規則記録を復元する",
+  "引数": { "text": "rule_record_to_json の出力" },
+  "戻り値": "復元した規則記録",
+  "エラー": "JSON が不正、必須キーが無い、規則DSLが不正な場合は std::invalid_argument"
+}
+*/
+[[nodiscard]] RuleRecord rule_record_from_json(const std::string& text);
+
+/*
+{
   "責務": "LearnConfig: 規則学習の設定(いずれも設定で変えられる初期値)",
   "フィールド": { "max_body": "本体の長さ上限", "max_rules": "生成する規則数の上限", "min_support": "最小の支持例数", "min_strong_support": "最小の強い出典の支持例数", "precision_percent": "採用に必要な適合率", "base_priority": "学習規則の優先度", "id_prefix": "規則IDの接頭辞" }
 }

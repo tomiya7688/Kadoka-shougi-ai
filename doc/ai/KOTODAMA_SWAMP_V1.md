@@ -75,6 +75,7 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 - `learn_rules` は、貪欲な特殊化、反例にだけ成り立つ条件の例外追加、適合率を保てる条件の一般化で規則を帰納します。`compose` / `specialize` / `add_exception` / `generalize` / `change_priority` は個別にも使えます。
 - 学習例の出典は `teacher` / `outcome` / `counter_attack` / `independent_search` を区別します。`teacher` は絶対正解にせず、強い出典の支持例が基準未満の規則は採用しません。
 - `RuleRecord` は規則 AST・意味・適用範囲・由来・親・支持例・反例・経験的な適合率・論理的妥当性（学習規則は `unproven`）・採否と理由・版を持ちます。経験的有効性と論理的妥当性は別の項目です。
+- `rule_record_to_json` は規則を規則 DSL の1行（状態と版を含む）として、他の項目を JSON の値として書きます。`rule_record_from_json` は規則行が1つでない・型が違う・キーが無い入力を `std::invalid_argument` で拒否します。ファイルへの保存は行いません（#445）。
 - 反例は `classify_counterexample` で規則の適用条件と照合し、適用されない敗局は反証にしません。敗局は経験的な反例、独立探索などは論理的な反例です。修復候補は `propose_repairs` が作り、`repair_size` で最小性を棋力と独立に測ります。
 - `split_by_game` は対局系列単位で学習用と保留用に分けます。
 - `RuleStore` は検証後に版を atomic に公開し、旧版を残します。対局中の Engine は取得した束を固定します。旧版の trace は規則全文を持つため、公開後も再現できます。
@@ -95,7 +96,7 @@ rule R055_hangs prio=55 truth=heuristic : opposes(M) :- hangs_piece(M) unless is
 | grounded と辞書式優先の比較 | 部分 | 両者を組み合わせて実装済みですが、代替方式との比較実験は未実施（#445） |
 | DecisionTraceと独立replay checker | 達成 | `replay_checker.cpp`。改ざん・欠落・未確認の断定の検出を試験。推論の完全性確認だけは `infer` を共有 |
 | 反事実による説明の忠実性 | 達成 | `check_explanation_fidelity` と `counterfactual_without_rule` |
-| ILP・反例修正・規則版管理 | 達成 | `learning.cpp`。規則記録の永続化（ファイル保存）は未実装（#445） |
+| ILP・反例修正・規則版管理 | 達成 | `learning.cpp`。規則記録は `rule_record_to_json` / `rule_record_from_json` で JSON 文字列に往復できます（試験 `test_rule_record_json`）。ファイルへの保存と `RuleStore` への格納は未実装（#445） |
 | 毒の伝播（影響範囲の逆引き・SCC） | 部分 | 導出 DAG の最小不動点で循環に対応。否定を介した影響の逆引きは再推論に任せる（#445） |
 | 同予算比較・リーグ登録 | 部分 | 指標の集計と Registry 登録・対局の試験は実装済み。固定規則・ILP・例外推論・論証対立の実測比較は未実施（#445） |
 | Elo・勝率・独立holdoutでのChampion昇格 | 未実装 | 昇格条件の関数だけを実装。実測の対局と昇格は未実施（#445） |
