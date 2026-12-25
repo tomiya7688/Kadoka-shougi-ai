@@ -1,7 +1,7 @@
 # 防御性能 Metrics v1
 
 - 目的: 勝率以外に、大きな悪手の割合・破滅的な悪手を含む対局の割合・負けた対局の生存手数・引き分け率で防御性能を測る指標と、その集計レポートを定めます。
-- 状態: 実装済み（v1）。4 指標と補助指標 2 つの計算・集計レポート・テストは完成しています。対局データの生成と、未学習評価との比較による改善判定は未実装です（後述の「未実装（依存）」）。
+- 状態: 実装済み（v1）。4 指標と補助指標 2 つの計算・集計レポート・指標の差分を求める口・テストは完成しています。対局データの生成と、差分から改善を判定する規則は未実装です（後述の「未実装（依存）」）。
 - 最終確認日: 2026-12-25
 - 関連: [defense_metrics.py](../../tools/defense_metrics/defense_metrics.py)、[defense_metrics_test.py](../../tests/defense_metrics_test.py)、[リーグ多様性メトリクス](LEAGUE_DIVERSITY_METRICS.md)、[ISSUES_73-6 の #72 項](../ai_catalog/ISSUES_73-6.md)
 
@@ -9,7 +9,7 @@
 
 ## 要約
 
-`tools/defense_metrics/defense_metrics.py` は、対局記録の list から 4 つの防御性能指標（`major_blunder_rate`・`catastrophic_rate`・`survival_length`・`draw_rate`）と、補助指標の `loss_rate`（敗率）・`safe_win_rate`（安全な勝ち切り率）、`n_games` を計算します。`aggregate_report` は同じ結果を Markdown の表にします。標準ライブラリだけを使い、対局の実行や評価値の計算には依存しません。
+`tools/defense_metrics/defense_metrics.py` は、対局記録の list から 4 つの防御性能指標（`major_blunder_rate`・`catastrophic_rate`・`survival_length`・`draw_rate`）と、補助指標の `loss_rate`（敗率）・`safe_win_rate`（安全な勝ち切り率）、`n_games` を計算します。`aggregate_report` は同じ結果を Markdown の表にします。`compare_defense_metrics` は、基準と比べる対象の 2 つの結果から指標ごとの差分（比べる対象 − 基準）を返します。改善の判定はしません。標準ライブラリだけを使い、対局の実行や評価値の計算には依存しません。
 
 指標は勝率と別の観点です。勝率が同じでも、大きく評価を落とす手が多い AI は防御性能が低いと読めます。ただし、本書の閾値は実測前の既定値であり、採用や昇格の判定には使いません。
 
@@ -68,7 +68,7 @@ Issue #72 の目的は「勝率以外の防御性能を評価できる metrics �
 
 ## 検証
 
-`tests/defense_metrics_test.py`（標準ライブラリの unittest、8 件）で次を確かめます。
+`tests/defense_metrics_test.py`（標準ライブラリの unittest、9 件）で次を確かめます。
 
 - 空入力では全指標が既定値になること。
 - 対局 3 件の手計算の期待値（major 2/9、catastrophic 1/3、survival 40.0、draw 1/3）と一致すること。
@@ -77,6 +77,14 @@ Issue #72 の目的は「勝率以外の防御性能を評価できる metrics �
 - 負の悪化量が 0 に丸められること、手が 0 件の対局を扱えること。
 - 不正な入力と負・非整数のしきい値で `ValueError` になること。0 のしきい値は許可されること。
 - 集計レポートに 4 指標と補助指標の名前が含まれること。
+- 比較の差分が手計算と一致し、片方が None の指標が None になること。不正な入力で `ValueError` になること。
+
+### 比較の口（compare_defense_metrics）
+
+- 入力: 基準の `defense_metrics` の戻り値（`baseline`）と、比べる対象の戻り値（`candidate`）。
+- 出力: `COMPARED_KEYS`（`major_blunder_rate`・`catastrophic_rate`・`survival_length`・`draw_rate`・`loss_rate`・`safe_win_rate`）ごとの差分（`candidate − baseline`、float）。
+- どちらかが None の指標は差分も None です。`n_games` は比べません。
+- 符号の意味（敗率は下がるほど良い等）と、改善の判定は呼び出し側または後続の設計で決めます。この関数は判定をしません。
 
 実行は `python3 -I tests/defense_metrics_test.py` です。CMake の ctest `defense_metrics_test` にも登録しています。
 
@@ -91,6 +99,6 @@ Issue #72 の目的は「勝率以外の防御性能を評価できる metrics �
 ## 未実装（依存）
 
 - 対局記録の生成（対局ごとの `result`・`plies`、手ごとの `eval_drops` の出力）: 未実装（依存: 対局データを出力する仕組みと、評価値の記録。解析記録は [ANALYSIS_RECORD_V1](../training/ANALYSIS_RECORD_V1.md) を参照）。
-- 同一条件の未学習評価との比較による改善判定（採用条件）: 未実装（依存: 対局データと、実測に基づく閾値の確定）。
+- 同一条件の未学習評価との比較による改善判定（採用条件）: 差分を求める口（`compare_defense_metrics`）は実装済みです。判定規則（どの指標をどの向きに、どの幅で比べて「改善」とするか）は未実装です（依存: 対局データと、実測に基づく閾値の確定。閾値は仮の値を置かず、実測後に定義します。#72）。
 - 安全な勝ち切り率の実データでの値: 関数は実装済み（`safe_win_rate`）。実際の対局記録での値の算出は未実装（依存: 対局データ）。
 - `catastrophic_cp` の実測に基づく確定: 未実装（依存: 対局データ）。

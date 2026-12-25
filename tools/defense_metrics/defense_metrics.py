@@ -195,3 +195,42 @@ def aggregate_report(
         "",
     ]
     return "\n".join(lines)
+
+
+# 差分を求める指標（n_games は対局数なので含めない）
+COMPARED_KEYS = ("major_blunder_rate", "catastrophic_rate", "survival_length", "draw_rate", "loss_rate", "safe_win_rate")
+
+
+# {
+#   "責務": "2 つの防御性能の指標 dict から、指標ごとの差分（candidate − baseline）を求める。改善の判定はしない",
+#   "処理": ["両方が dict で必要なキーを持つことを確認する", "各値が None または数値であることを確認する",
+#           "両方とも値がある指標だけ差を求め、どちらかが None の指標は None にする"],
+#   "引数": {
+#     "baseline": "未学習評価など比較の基準とする defense_metrics の戻り値",
+#     "candidate": "比べる対象の defense_metrics の戻り値"
+#   },
+#   "戻り値": "COMPARED_KEYS の各指標について差分（float）または None を入れた dict",
+#   "エラー": "dict でない、キーが足りない、値が None か数値でない場合 ValueError",
+#   "補足": ["改善の判定（閾値・採用条件）は含まない。閾値は実測後に定義（#72）", "差分の符号の意味（敗率は下がるほど良い等）は呼び出し側が決める"]
+# }
+def compare_defense_metrics(baseline: dict[str, Any], candidate: dict[str, Any]) -> dict[str, float | None]:
+    # 両方が dict で、比べる指標が揃っていることを確認する
+    for name, metrics in (("baseline", baseline), ("candidate", candidate)):
+        if not isinstance(metrics, dict):
+            raise ValueError(f"{name} は dict である必要があります: {type(metrics).__name__}")
+        missing = [key for key in COMPARED_KEYS if key not in metrics]
+        if missing:
+            raise ValueError(f"{name} に指標がありません: {missing}")
+        # 値は None か数値（bool は除く）であることを確認する
+        for key in COMPARED_KEYS:
+            value = metrics[key]
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
+                raise ValueError(f"{name}.{key} は数値か None である必要があります: {value!r}")
+
+    # 両方に値がある指標だけ差を求める。どちらかが None なら差は None
+    diffs: dict[str, float | None] = {}
+    for key in COMPARED_KEYS:
+        base_value = baseline[key]
+        cand_value = candidate[key]
+        diffs[key] = None if base_value is None or cand_value is None else float(cand_value) - float(base_value)
+    return diffs

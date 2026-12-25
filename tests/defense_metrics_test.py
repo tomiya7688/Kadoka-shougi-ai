@@ -160,6 +160,36 @@ class DefenseMetricsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             dm.aggregate_report([{"result": "x", "plies": 1, "eval_drops": []}])
 
+    # {
+    #   "責務": {"test_compare_defense_metrics": "比較の差分が手計算と一致し、None と不正入力を扱えることを確かめる"},
+    #   "処理": ["既知の 2 つの指標の差を確認する", "片方が None の指標は None になることを確認する",
+    #           "キーの欠落・非数値・dict でない入力で ValueError になることを確認する"],
+    #   "戻り値": "なし（unittest の検査）",
+    #   "補足": ["判定の閾値は含めない（仮の値、実測後に定義。#72）"]
+    # }
+    def test_compare_defense_metrics(self) -> None:
+        base = dm.defense_metrics(self._known_games())
+        cand = dm.defense_metrics(self._known_games(), major_cp=1000)
+        diffs = dm.compare_defense_metrics(base, cand)
+        self.assertEqual(set(diffs), set(dm.COMPARED_KEYS))
+        self.assertAlmostEqual(diffs["major_blunder_rate"], 1 / 9 - 2 / 9)
+        self.assertAlmostEqual(diffs["catastrophic_rate"], 0.0)
+        self.assertEqual(diffs["survival_length"], 0.0)
+        # 勝ちが無い側は safe_win_rate が None になり、差も None になる
+        no_win = dm.defense_metrics([{"result": "loss", "plies": 5, "eval_drops": []}])
+        self.assertIsNone(dm.compare_defense_metrics(base, no_win)["safe_win_rate"])
+        # 負けが無い基準では survival_length が None になり、差も None になる
+        no_loss = dm.defense_metrics([{"result": "win", "plies": 5, "eval_drops": []}])
+        self.assertIsNone(dm.compare_defense_metrics(no_loss, base)["survival_length"])
+        # 不正な入力は ValueError
+        with self.assertRaises(ValueError):
+            dm.compare_defense_metrics(base, "not-a-dict")
+        with self.assertRaises(ValueError):
+            dm.compare_defense_metrics(base, {"major_blunder_rate": 0.0})
+        bad = dict(base, draw_rate=True)
+        with self.assertRaises(ValueError):
+            dm.compare_defense_metrics(base, bad)
+
 
 if __name__ == "__main__":
     unittest.main()
