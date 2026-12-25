@@ -2,7 +2,7 @@
 
 - 目的: Issue #382 に基づき、既存の公式AI実装と共有部品の責務を読み取りで監査し、Objective / Stateful / Search / Learning / System の5分類へ割り当てます。
 - 状態: 監査文書（提案）。承認: 未承認（主担当の判断待ち）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: [αβ探索 v1](tree/ALPHA_BETA_SEARCH_V1.md)、[ダイナミックマシン v1](tree/DYNAMIC_MACHINE_V1.md)、[ノットマイナス v1](tree/NOT_MINUS_V1.md)、[酒酔いアメーバ v1](SAKEYOI_AMEBA_V1.md)、[鳴 v1](MEI_PROMOTION_V1.md)、[シーソー v1](SEESAW_V1.md)、[ロム v0](ROM_DISENGAGEMENT_V0.md)、[かたいやつ用 BadMoveEvaluator](katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)、[Preset と公式 AI の契約](PRESET_CONTRACT_V1.md)、[AIリーグRating Store v1](LEAGUE_RATING_STORE_V1.md)
 
 ## 要約
@@ -127,6 +127,35 @@ Issue #382 の意図に従い、「機械学習か」ではなく次の問いで
 | 純粋な探索系（pure\_\* 系）   | `tools/pure_*`                       | C               | なし              | 探索アルゴリズムの個体                        |
 | 純粋 CMA-ES            | `tools/pure_cma_es`                  | D（最適化）と C（指す部分） | あり（重みの最適化）      | 対局評価で重みを求める                        |
 | 悪手評価系（かたいやつ、#15 系）   | `tools/bad_move_*`、`tools/blame`     | D（判断保留）         | あり（学習データの生成と学習） | Issue は C/D。source of truth はかたいやつ |
+
+## #378 SpecialtyObjective の対象と非対象
+
+全AIを SpecialtyObjective へ統一しません（#382）。主分類ごとに次のとおり扱います。
+
+| 主分類         | #378 への載せ方                                   | 理由                                            |
+| ----------- | -------------------------------------------- | --------------------------------------------- |
+| A Objective | 対象。`SpecialtyObjective::evaluate` で候補1手を採点する | 候補手の採点の特殊な仕様が identity                        |
+| B Stateful  | 部分。Objective と `EpisodeState` を組にする          | 一局内の状態は `EpisodeState` が持つ。対局をまたぐ永続プロファイルは対象外 |
+| C Search    | 非対象。Engine / SearchStrategy 側に置く             | 探索アルゴリズムそのものが identity                        |
+| D Learning  | 非対象。Trainer / Recipe / Dataset 側に置く          | 学習ループが identity                               |
+| E System    | 非対象。独立した Engine / Orchestrator に置く           | 複数部品の統合が identity                             |
+
+- Selector 系（Random 系、猫の手、Median-Band、hejkrfikf、ノットマイナス）は `CandidateSelector` の側に置き、Objective 化しません。
+- 分布値（`ValueDistribution`）は scalar の `ObjectiveResult` に圧縮しません。RiskPolicy の後で scalar にします（未実装。#382）。
+- 永続情報（`PersistentProfile`、トラップネズミの OpponentProfile、ピピの Memory）は `EpisodeState` に入れません（未実装。#382）。
+
+## 寿命の区分（Turn / Episode / Persistent）
+
+Issue #382 の3寿命を次のように区別します。寿命の長い情報を短い寿命の型へ入れません。
+
+| 寿命         | 単位  | 型と現状                                                                                             | 置く情報の例                  |
+| ---------- | --- | ------------------------------------------------------------------------------------------------ | ----------------------- |
+| Turn       | 1手  | `CandidateContext`（`tools/specialty`、候補1手の文脈）、`TurnContext`（`tools/rom`、ロムの1手の文脈）。共通の Turn 型は未実装 | 候補手、候補の後の局面、1手の一時的な計算結果 |
+| Episode    | 1局  | `EpisodeState`（`tools/specialty`、仮想のみ）。採用された着手の後にだけ遷移する                                          | 一局内の状態（流れ、対称性の履歴など）     |
+| Persistent | 複数局 | 未実装（`PersistentProfile` / Memory の共通型なし。#382）                                                    | 対局相手ごとの傾向、長期の記憶         |
+
+- Persistent の情報は、Episode の開始時に読み取り専用の snapshot として渡します（書き込みは対局の終了時に別の経路で行う）。この規則は設計案で、実装と試験は未実装です（#382）。
+- confidence が 0 のとき、Persistent の影響を受けない base engine と同じ結果になることを試験で確かめます（未実装。#382）。
 
 ## 共有契約の現状（Issue #382 の要求との対応）
 
