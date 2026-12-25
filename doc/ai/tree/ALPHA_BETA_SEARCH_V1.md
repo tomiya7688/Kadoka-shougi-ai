@@ -72,6 +72,9 @@
 | `score`         | `int`                 | 最善手の評価値（手番側の視点） |
 | `depth_reached` | `int`                 | 完了した最大の深さ       |
 | `nodes`         | `std::uint64_t`       | 探索したノード数        |
+| `iterations`    | `std::vector<RootIteration>` | 根の観測（収集を有効にした時だけ。深さの昇順） |
+
+`SearchOptions::collect_root_telemetry` を真にすると、根の全ての手を窓なしで探索し、完了した深さごとに `RootIteration`（深さ・最善手・最善手の評価値・次点の評価値・PV）を `iterations` に残します。次点の評価値は窓なしの探索でだけ正確になります。既定は偽で、その時の探索（ノード数を含む）は従来と同じです。PV は現在は最善手1手だけです（全体の PV の収集は未実装。Issue #206 の実装順 2 の残件）。
 
 ## 評価項目（選択式）
 

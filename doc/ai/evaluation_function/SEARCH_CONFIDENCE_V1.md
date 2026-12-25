@@ -1,8 +1,8 @@
 # Search Confidence v1
 
 - 目的: 評価関数型AIが、反復深化の各 iteration の結果から「選んだ手が深さを跨いで安定したか」を 0 から 1 の信頼度として測る仕様を定めます。
-- 状態: v1 仕様（部分実装）。信頼度の計算は実装済み。探索器からの観測の取得は未実装（依存: 根の候補の評価値と iteration ごとの telemetry。Issue #206 の実装順 2）。
-- 最終確認日: 2026-12-23
+- 状態: v1 仕様（部分実装）。信頼度の計算は実装済み。探索器からの観測は `SearchOptions::collect_root_telemetry` で取得できる（次点は窓なし探索で正確。PV は最善手1手のみ。全体の PV は未実装。Issue #206 の実装順 2）。信頼度の探索への自動結線は未実装。
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -73,6 +73,7 @@ Search Confidence v1 は、反復深化の観測列（深さ・根の最善手�
 
 ## 未実装
 
-- `AlphaBetaSearch` の反復ごとの telemetry（根の候補の評価値と PV を `IterationObservation` へ渡す）。依存: 根の候補の評価値の追加（Issue #206 の実装順 2）。
+- 全体の PV の収集（現在は最善手1手のみ）。依存: 探索器の PV 追跡（Issue #206 の実装順 2）。
+- `SearchResult::iterations` から `IterationObservation` への変換と、探索の反復への結線。依存: 信頼度を使う時間管理（下記）。
 - 信頼度を使う Adaptive Time Manager（soft / hard deadline）。依存: この信頼度と、時計を持つ Runtime 側の接続。
 - 置換表・静止探索を入れた後の観測の再計測。依存: Issue #206 の実装順 5 と 7。

@@ -349,10 +349,49 @@ void test_root_extension() {
     require(!threw, "root extension search must not throw");
 }
 
+// {
+//   責務: [test_root_telemetry: 根の観測は既定で空で、収集を有効にすると深さごとに正しく残ることを確かめる],
+//   処理: [1: 既定の設定では観測が空で、収集を有効にしても最善手と評価値が変わらないことを確かめる]
+//   [2: 深さごとに1件ずつ、深さの昇順に並ぶことを確かめる] [3: 最後の観測が結果と一致し、次点が最善手以下であることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待条件が偽ならruntime_error]
+// }
+void test_root_telemetry() {
+    const MaterialEvaluator evaluator;
+    const AlphaBetaSearch search(evaluator);
+    const Position position = Position::startpos();
+
+    SearchOptions plain;
+    plain.max_depth = 2;
+    const SearchResult off = search.search(position, plain);
+    require(off.iterations.empty(), "telemetry must be empty by default");
+
+    SearchOptions telemetry = plain;
+    telemetry.collect_root_telemetry = true;
+    const SearchResult on = search.search(position, telemetry);
+    require(on.iterations.size() == 2, "one observation per completed depth is required");
+    require(on.iterations[0].depth == 1 && on.iterations[1].depth == 2, "observations must be in depth order");
+    require(on.best_move.has_value() && off.best_move.has_value() && same_move(*on.best_move, *off.best_move),
+            "collecting telemetry must not change the chosen move");
+    require(on.score == off.score, "collecting telemetry must not change the score");
+
+    const auto& last = on.iterations.back();
+    require(on.best_move && same_move(last.best_move, *on.best_move),
+            "the last observation must have the result's best move");
+    require(last.best_score == on.score, "the last observation must have the result's score");
+    require(last.second_score.has_value() && *last.second_score <= last.best_score,
+            "the second score must exist and must not exceed the best score");
+    require(last.pv.size() == 1 && same_move(last.pv.front(), last.best_move),
+            "the current PV must contain only the best move");
+}
+
 } // namespace
 
 int main() {
     try {
+        test_root_telemetry();
         test_root_extension();
         test_startpos_returns_legal_move();
         test_mate_has_no_best_move();

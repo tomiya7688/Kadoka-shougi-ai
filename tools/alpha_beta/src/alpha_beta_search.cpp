@@ -191,25 +191,33 @@ int negamax(const Position& position, const int depth, const int alpha, const in
     return best;
 }
 
-// 1つの深さの根の探索結果（最善手と評価値）
+// {
+//   責務: [IterationResult: 1つの深さの根の探索結果（最善手・評価値・次点の評価値）を保持する],
+//   フィールド: [best_move: 根の最善手] [score: 最善手の評価値（手番側の視点）] [second_score: 次点の評価値（候補が1つなら空）],
+//   補足: [second_score は窓なしで探索した時だけ正確になる]
+// }
 struct IterationResult {
     Move best_move;
     int score = 0;
+    std::optional<int> second_score{};
 };
 
 // {
 //   責務: [search_depth: 根の全ての手を指定の深さまで探索し、最善手を求める],
 //   処理: [1: 前の深さの最善手を先頭にして手を並べる] [2: 各手を探索し、最大の評価値の手を残す（同点は先の手）]
-//   [3: 途中で打ち切りになったら結果を捨てる] [4: root_extension が空でなければ、子の深さを depth - 1 + 延長にする（延長は0以上に丸める）],
+//   [3: 途中で打ち切りになったら結果を捨てる] [4: root_extension が空でなければ、子の深さを depth - 1 + 延長にする（延長は0以上に丸める）]
+//   [5: full_window が真なら窓を広げたまま全ての手を探索し、次点の評価値を求める],
 //   引数: [position: 根の局面] [root_moves: 根の合法手（空でない）] [depth: 探索する深さ]
-//   [pv: 前の深さの最善手（無ければ空）] [state: 探索の状態] [root_extension: 根の手ごとの追加の延長手数を返す関数（空なら延長0）],
+//   [pv: 前の深さの最善手（無ければ空）] [state: 探索の状態] [root_extension: 根の手ごとの追加の延長手数を返す関数（空なら延長0）]
+//   [full_window: 真なら根で窓を狭めず、全ての手の評価値を正確に求める],
 //   戻り値: [result: 完了した深さの結果。打ち切りになった時は空],
 //   副作用: [探索状態のノード数や打ち切りの状態が変わる],
 //   エラー: [なし。延長が負値なら0として扱う。延長関数が投げた例外はそのまま伝わる]
 // }
 std::optional<IterationResult> search_depth(const Position& position, const std::vector<Move>& root_moves,
                                             const int depth, const std::optional<Move>& pv, SearchState& state,
-                                            const std::function<int(const Move&)>& root_extension) {
+                                            const std::function<int(const Move&)>& root_extension,
+                                            const bool full_window) {
     auto moves = root_moves;
     order_moves(position, moves, pv);
 
@@ -219,11 +227,20 @@ std::optional<IterationResult> search_depth(const Position& position, const std:
         const Position child = position.after_move(move);
         // 延長は0以上に丸める（空の関数は延長0）。
         const int extension = root_extension ? std::max(0, root_extension(move)) : 0;
-        const int score = -negamax(child, depth - 1 + extension, -kInfinity, -alpha, 1, state);
+        const int window_alpha = full_window ? -kInfinity : alpha;
+        const int score = -negamax(child, depth - 1 + extension, -kInfinity, -window_alpha, 1, state);
         if (state.aborted)
             return std::nullopt;
-        if (!result || score > result->score)
-            result = IterationResult{move, score};
+        if (!result) {
+            result = IterationResult{move, score, std::nullopt};
+        } else if (score > result->score) {
+            // 旧い最善手は次点になる（窓なし探索なので評価値は正確）。
+            result->second_score = result->score;
+            result->best_move = move;
+            result->score = score;
+        } else if (!result->second_score || score > *result->second_score) {
+            result->second_score = score;
+        }
         alpha = result->score;
     }
     return result;
@@ -343,13 +360,17 @@ SearchResult AlphaBetaSearch::search(const Position& position, const SearchOptio
 
     std::optional<Move> pv;
     for (int depth = 1; depth <= options.max_depth; ++depth) {
-        const auto iteration = search_depth(position, root_moves, depth, pv, state, options.root_extension);
+        const auto iteration = search_depth(position, root_moves, depth, pv, state, options.root_extension,
+                                            options.collect_root_telemetry);
         if (!iteration)
             break;
         pv = iteration->best_move;
         result.best_move = iteration->best_move;
         result.score = iteration->score;
         result.depth_reached = depth;
+        if (options.collect_root_telemetry)
+            result.iterations.push_back(RootIteration{
+                depth, iteration->best_move, iteration->score, iteration->second_score, {iteration->best_move}});
     }
 
     // 深さ1が完了しなかった時は、合法手の先頭を返す。
