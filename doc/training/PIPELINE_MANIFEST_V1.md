@@ -51,6 +51,16 @@ Parser、Preprocess、Split、Trainer、Selector の5段階を、部品・設定
 
 同じ manifest と同じ実装からは、同じ `run_digest` が得られます。テストは、保存した manifest を読み直して実行しても同じ記録になることを確かめます。
 
+## 段階の接続規則
+
+具体的な段階を後から接続するときは、次の規則に従います。
+
+1. 段階名は `kStepOrder` の5つ（`parser`、`preprocess`、`split`、`trainer`、`selector`）だけを使い、`run_pipeline` へ渡す実装の対応表のキーにします。過不足があれば `run_pipeline` が拒否します。
+2. 段階は `StepInput` を受け取ります。`seed` は manifest の値をそのまま使い、段階内で別の乱数初期値を作りません。先行段階の出力は `upstream` から参照します。
+3. 段階の出力は空にできません。構造を持つ出力は、段階の実装が文字列へ直列化します。
+4. 段階の設定を変えたら `make_pipeline_step` で `config_hash` を作り直します。hash を更新しないまま設定を変えると、`validate_manifest` が拒否します。
+5. データセットは `DatasetRef` の参照（パスや識別子）で指定し、段階の実装が参照先を開きます。v1 の全体digestには参照先の内容の hash を含めません。内容の digest は未実装です（#67 の残件）。
+
 ## 既定値と退けた案
 
 - 段階の順序は固定にしました。任意の順序や段階の追加・省略は、設計の変更として扱います。
@@ -67,8 +77,8 @@ Parser、Preprocess、Split、Trainer、Selector の5段階を、部品・設定
 
 ## 未実装（依存先）
 
-- 各段階の具体的な実装（Parser、Preprocess、Split、Trainer、Selector）: 学習基盤と対局評価に依存するため、`run_pipeline` へ関数として差し込む形で後から実装します。
-- 学習によるクラスタリングや閾値の実測: 学習基盤と対局評価に依存するため未実装です。
+- 各段階の具体的な実装（Parser、Preprocess、Split、Trainer、Selector）: 学習基盤と対局評価に依存するため、`run_pipeline` へ関数として差し込む形で後から実装します。依存元は #11 #41 #42 #43 #44 です（#67）。
+- 学習によるクラスタリングや閾値の実測: 学習基盤と対局評価に依存するため未実装です（#67）。
 - CLI からの実行: 段階の実装が揃った後に追加します。
 
 ## 関連文書
