@@ -19,6 +19,23 @@ v1 は、Dataset のメタデータを ID で登録し、単一親の系譜と�
 
 v2 は、内容を manifest と shard の SHA-256 で固定し、ゲーム単位・シリーズ単位の ID で漏洩を検査します。親は複数の DAG として持ちます。登録は staging での完成、fsync、commit marker の順に行い、書き込み者はロックで排他します。v1 の記録は読めるように残し、新規登録だけを v2 形式で書きます。
 
+## 実装状況と依存
+
+本枝（`claude/ai-issue-547-w33000-1798241936`）の時点では、下の全項目が未実装です。実装コードは本枝にはなく、他の作業枝に一部の純粋部品と試験の commit があります（統合は未解決事項 6）。値は本ページの提案です。根拠のない値は「仮の値（#547）」と書きます。
+
+| 項目 | 状態 | 依存 |
+| --- | --- | --- |
+| 1. Content manifest（内容の固定） | 未実装（依存: 正規化形式の確定。未解決事項 1 の移行方針） | 既存の shard を読む移行（未解決事項 1） |
+| 2. ID の層（`series_id`・`game_id`） | 未実装（依存: 未解決事項 2 の `series_id` 規則） | [LEAGUE_DATASET_EXPORT_V1](LEAGUE_DATASET_EXPORT_V1.md) の対局 ID との照合 |
+| 3. 複数親の DAG | 未実装（依存: なし） | v1 の親 ID 検査の拡張 |
+| 4. 漏洩の検査 | 未実装（依存: 項目 2、未解決事項 2、3） | 全 Dataset の読み込みと索引の要否 |
+| 5. Source 別の上限 | 未実装（依存: 上限の初期値（仮の値（#547））と設定ファイル形式） | 未解決事項 4 |
+| 6. Transactional publish | 未実装（依存: 項目 1 の manifest 形式） | fsync の実測（未解決事項 3 の規模） |
+| 7. 複数書き込み者の排他と回復 | 未実装（依存: ロックの待ち時間の上限（仮の値（#547））） | 未解決事項 5 |
+| 8. 互換移行 | 未実装（依存: 項目 1 と項目 6） | 未解決事項 1 |
+
+依存先の Issue は、#511（Territory の provenance）、#194（専用教師データ）、#198（悪手教師データ）です。いずれも open で、本 v2 の実装を必要とするかは未確認です（未解決事項 6）。
+
 ## 監査結果（v1 の現状）
 
 監査対象は `doc/training/DATASET_REGISTRY_V1.md`、`tools/dataset_registry/include/kadoka/dataset/dataset_registry.hpp`、`tools/dataset_registry/src/dataset_registry.cpp`、`tests/dataset_registry_test.cpp` です。ビルドと再現実験は行っていません。以下は静的な読み取りの結果です。
