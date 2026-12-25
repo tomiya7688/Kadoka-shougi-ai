@@ -2,7 +2,7 @@
 
 - 目的: 共通 AI Pool を学習対象として扱うための解析の規則を定める。
 - 状態: v1 仕様（解析層と対局割当の純粋計算を実装。リーグ対局スケジューラへの接続と応手学習は未実装）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 - 関連: [Issue #220](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/220)（親 #205、関連 #4 #5 #214）、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[リーグ対局スケジューラ v1](LEAGUE_MATCH_SCHEDULER_V1.md)、[後悔を最小化する選択（Minimax Regret）](../training/MINIMAX_REGRET_V1.md)
 
 ## 要約
@@ -104,6 +104,18 @@
 - 勝率行列の Rating Store への接続（リーグの対局結果から `PairTally` を取り出す）: 未実装（依存: [リーグ評価の Rating Store](LEAGUE_RATING_STORE_V1.md) の結果の取り出し）。対局集計から `WinRateMatrix` を作る純粋関数 `build_win_rate_matrix` は実装済み
 - Hall of Fame と特化候補の Registry 登録: 未実装（依存: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md) への登録 I/F）
 - Shougi/Othello/Chess への適用と Mahjong の多人数拡張: 未実装（依存: 各ゲームの対局結果の集計と #205 の共通 I/F）
+
+## 仕様不足（#220）
+
+次の点は仕様が決まっていません。推測で値を置かず、未決定のまま残しています。決めるまで対応する処理は実装しません。
+
+- 応手の生成: 苦手な相手の何件を応手の学習対象にするか、学習器へ渡す情報、生成した AI を Pool に入れる条件（勝率の閾値・対局数）が未定です。
+- 重複整理の閾値: `redundancy_representatives` の閾値の既定値が未定です。呼び出し側が指定する前提です。
+- Hall of Fame の件数: `hall_of_fame` の `count` の決め方と、Pool への追加条件（既存の HoF との入れ替え）が未定です。
+- 特化候補の `margin`: 既定値が未定です。全体の平均勝率 0.5 未満という条件も、特化の定義として妥当かを評価していません。
+- 割当の重み: 重みの積と対局数の逆数を単純に掛ける式で、exploitability と diversity を同じ重みで扱っています。両者の重み付けは未定です。
+- 結果の更新: 解析の実行頻度、結果を Registry に登録するタイミングと状態（候補・確定など）が未定です。
+- 対象ゲーム: Shougi・Othello・Chess のどれを最初に対象とするか、Mahjong の多人数の扱いが未定です。
 
 ## テスト
 
