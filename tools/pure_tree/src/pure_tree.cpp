@@ -25,17 +25,17 @@ constexpr std::string_view kHeader = "KADOKA_PURE_TREE";
 
 /*
 {
-  "責務": {
-    "validate_identity": "必須識別子が空でないことを確認する"
-  },
-  "処理": [
-    "1: 識別子が空でないことを確認する"
-  ],
-  "引数": {
-    "value": "検証する文字列",
-    "field": "項目名"
-  },
-  "戻り値": {}
+  責務: [
+    validate_identity: 必須識別子が空でないことを確認する
+  ]
+  処理: [
+    1: 識別子が空でないことを確認する
+  ]
+  引数: [
+    value: 検証する文字列 field: 項目名
+  ]
+  戻り値: [
+  ]
 }
 */
 void validate_identity(std::string_view value, std::string_view field) {
@@ -46,21 +46,18 @@ void validate_identity(std::string_view value, std::string_view field) {
 
 /*
 {
-  "責務": {
-    "validate_stats": "探索統計の整合性と平均値の範囲を検証する"
-  },
-  "処理": [
-    "1: 結果数と訪問数の整合を確認する",
-    "2: 平均値が有限かつ範囲内であることを確認する"
-  ],
-  "引数": {
-    "visits": "訪問回数",
-    "wins": "勝数",
-    "losses": "敗数",
-    "draws": "引分数",
-    "mean_value": "平均評価値"
-  },
-  "戻り値": {}
+  責務: [
+    validate_stats: 探索統計の整合性と平均値の範囲を検証する
+  ]
+  処理: [
+    1: 結果数と訪問数の整合を確認する
+    2: 平均値が有限かつ範囲内であることを確認する
+  ]
+  引数: [
+    visits: 訪問回数 wins: 勝数 losses: 敗数 draws: 引分数 mean_value: 平均評価値
+  ]
+  戻り値: [
+  ]
 }
 */
 void validate_stats(std::uint64_t visits, std::uint64_t wins, std::uint64_t losses, std::uint64_t draws,
@@ -75,17 +72,17 @@ void validate_stats(std::uint64_t visits, std::uint64_t wins, std::uint64_t loss
 
 /*
 {
-  "責務": {
-    "escape_field": "制御文字を保存可能なエスケープ表現に変換する"
-  },
-  "処理": [
-    "1: バックスラッシュと制御文字をエスケープする"
-  ],
-  "引数": {
-    "value": "変換する文字列"
-  },
-  "戻り値": [
-    "1: エスケープ済み文字列"
+  責務: [
+    escape_field: 制御文字を保存可能なエスケープ表現に変換する
+  ]
+  処理: [
+    1: バックスラッシュと制御文字をエスケープする
+  ]
+  引数: [
+    value: 変換する文字列
+  ]
+  戻り値: [
+    1: エスケープ済み文字列
   ]
 }
 */
@@ -159,17 +156,17 @@ std::string escape_field(std::string_view value) {
 
 /*
 {
-  "責務": {
-    "hex_value": "16進数一桁を数値へ変換する"
-  },
-  "処理": [
-    "1: 16進数一桁を数値へ変換する"
-  ],
-  "引数": {
-    "ch": "変換する文字"
-  },
-  "戻り値": [
-    "1: 数値。対象外なら負数"
+  責務: [
+    hex_value: 16進数一桁を数値へ変換する
+  ]
+  処理: [
+    1: 16進数一桁を数値へ変換する
+  ]
+  引数: [
+    ch: 変換する文字
+  ]
+  戻り値: [
+    1: 数値。対象外なら負数
   ]
 }
 */
@@ -185,18 +182,18 @@ int hex_value(char ch) {
 
 /*
 {
-  "責務": {
-    "unescape_field": "エスケープ表現から元の文字列を復元する"
-  },
-  "処理": [
-    "1: エスケープ表現を復元する",
-    "2: 不正なエスケープを拒否する"
-  ],
-  "引数": {
-    "value": "復元する文字列"
-  },
-  "戻り値": [
-    "1: 復元した文字列"
+  責務: [
+    unescape_field: エスケープ表現から元の文字列を復元する
+  ]
+  処理: [
+    1: エスケープ表現を復元する
+    2: 不正なエスケープを拒否する
+  ]
+  引数: [
+    value: 復元する文字列
+  ]
+  戻り値: [
+    1: 復元した文字列
   ]
 }
 */
@@ -246,17 +243,17 @@ std::string unescape_field(std::string_view value) {
 
 /*
 {
-  "責務": {
-    "split_fields": "タブ区切り行をフィールドへ分割する"
-  },
-  "処理": [
-    "1: タブ位置で分割してフィールドビューを返す"
-  ],
-  "引数": {
-    "line": "分割する行"
-  },
-  "戻り値": [
-    "1: フィールド一覧"
+  責務: [
+    split_fields: タブ区切り行をフィールドへ分割する
+  ]
+  処理: [
+    1: タブ位置で分割してフィールドビューを返す
+  ]
+  引数: [
+    line: 分割する行
+  ]
+  戻り値: [
+    1: フィールド一覧
   ]
 }
 */
@@ -277,19 +274,18 @@ std::vector<std::string_view> split_fields(std::string_view line) {
 template <typename Integer>
 /*
 {
-  "責務": {
-    "parse_integer": "整数フィールド全体を解析する"
-  },
-  "処理": [
-    "1: 整数全体を解析する",
-    "2: 形式不正と余分な末尾文字を拒否する"
-  ],
-  "引数": {
-    "value": "解析する文字列",
-    "field": "項目名"
-  },
-  "戻り値": [
-    "1: 解析した整数"
+  責務: [
+    parse_integer: 整数フィールド全体を解析する
+  ]
+  処理: [
+    1: 整数全体を解析する
+    2: 形式不正と余分な末尾文字を拒否する
+  ]
+  引数: [
+    value: 解析する文字列 field: 項目名
+  ]
+  戻り値: [
+    1: 解析した整数
   ]
 }
 */
@@ -304,18 +300,18 @@ Integer parse_integer(std::string_view value, std::string_view field) {
 
 /*
 {
-  "責務": {
-    "parse_double": "平均評価値を解析する"
-  },
-  "処理": [
-    "1: 小数全体を解析する",
-    "2: 形式不正と余分な末尾文字を拒否する"
-  ],
-  "引数": {
-    "value": "解析する文字列"
-  },
-  "戻り値": [
-    "1: 解析した値"
+  責務: [
+    parse_double: 平均評価値を解析する
+  ]
+  処理: [
+    1: 小数全体を解析する
+    2: 形式不正と余分な末尾文字を拒否する
+  ]
+  引数: [
+    value: 解析する文字列
+  ]
+  戻り値: [
+    1: 解析した値
   ]
 }
 */
@@ -331,17 +327,17 @@ double parse_double(std::string_view value) {
 
 /*
 {
-  "責務": {
-    "format_double": "平均評価値を往復可能な精度で整形する"
-  },
-  "処理": [
-    "1: ロケール非依存で往復可能な精度に整形する"
-  ],
-  "引数": {
-    "value": "整形する値"
-  },
-  "戻り値": [
-    "1: 数値文字列"
+  責務: [
+    format_double: 平均評価値を往復可能な精度で整形する
+  ]
+  処理: [
+    1: ロケール非依存で往復可能な精度に整形する
+  ]
+  引数: [
+    value: 整形する値
+  ]
+  戻り値: [
+    1: 数値文字列
   ]
 }
 */
@@ -357,18 +353,17 @@ std::string format_double(double value) {
 
 /*
 {
-  "責務": {
-    "identity_key": "2つの文字列を衝突しない複合キーへ符号化する"
-  },
-  "処理": [
-    "1: 各要素の長さと内容を順に連結して境界を保持する"
-  ],
-  "引数": {
-    "position": "局面または親識別子",
-    "path": "経路または着手"
-  },
-  "戻り値": [
-    "1: 長さ接頭辞付きキー"
+  責務: [
+    identity_key: 2つの文字列を衝突しない複合キーへ符号化する
+  ]
+  処理: [
+    1: 各要素の長さと内容を順に連結して境界を保持する
+  ]
+  引数: [
+    position: 局面または親識別子 path: 経路または着手
+  ]
+  戻り値: [
+    1: 長さ接頭辞付きキー
   ]
 }
 */
@@ -386,18 +381,18 @@ std::string identity_key(std::string_view position, std::string_view path) {
 
 /*
 {
-  "責務": {
-    "is_valid_usi_move": "USIの通常着手・成り・駒打ち表記を検証する"
-  },
-  "処理": [
-    "1: 駒打ちは駒種と升目の形式を確認する",
-    "2: 通常着手は移動元・移動先と任意の成り記号を確認する"
-  ],
-  "引数": {
-    "move": "検証する着手文字列"
-  },
-  "戻り値": [
-    "1: USI構文なら真"
+  責務: [
+    is_valid_usi_move: USIの通常着手・成り・駒打ち表記を検証する
+  ]
+  処理: [
+    1: 駒打ちは駒種と升目の形式を確認する
+    2: 通常着手は移動元・移動先と任意の成り記号を確認する
+  ]
+  引数: [
+    move: 検証する着手文字列
+  ]
+  戻り値: [
+    1: USI構文なら真
   ]
 }
 */
@@ -420,19 +415,20 @@ bool is_valid_usi_move(std::string_view move) {
 
 /*
 {
-  "責務": {
-    "validate_source_stats": "出所別統計の表の整合性を検証する"
-  },
-  "処理": [
-    "1: 各出所について勝数と敗数の合計が訪問回数を超えないことを確認する",
-    "2: 評価値の合計が有限で、訪問回数の範囲内であることを確認する"
-  ],
-  "引数": {
-    "table": "検証する出所別統計の表"
-  },
-  "戻り値": {},
-  "エラー": [
-    "1: 整合しない統計があれば std::invalid_argument を送出する"
+  責務: [
+    validate_source_stats: 出所別統計の表の整合性を検証する
+  ]
+  処理: [
+    1: 各出所について勝数と敗数の合計が訪問回数を超えないことを確認する
+    2: 評価値の合計が有限で、訪問回数の範囲内であることを確認する
+  ]
+  引数: [
+    table: 検証する出所別統計の表
+  ]
+  戻り値: [
+  ]
+  エラー: [
+    1: 整合しない統計があれば std::invalid_argument を送出する
   ]
 }
 */
@@ -449,22 +445,21 @@ void validate_source_stats(const SourceStatsTable& table) {
 
 /*
 {
-  "責務": {
-    "add_checked_count": "件数の加算を溢れ検査付きで行う"
-  },
-  "処理": [
-    "1: 加算後の値が uint64 の上限を超えるか確認する",
-    "2: 溢れなければ加算結果を返す"
-  ],
-  "引数": {
-    "total": "現在の合計",
-    "value": "加える件数"
-  },
-  "戻り値": [
-    "1: 加算後の件数"
-  ],
-  "エラー": [
-    "1: 溢れる場合は std::overflow_error を送出する"
+  責務: [
+    add_checked_count: 件数の加算を溢れ検査付きで行う
+  ]
+  処理: [
+    1: 加算後の値が uint64 の上限を超えるか確認する
+    2: 溢れなければ加算結果を返す
+  ]
+  引数: [
+    total: 現在の合計 value: 加える件数
+  ]
+  戻り値: [
+    1: 加算後の件数
+  ]
+  エラー: [
+    1: 溢れる場合は std::overflow_error を送出する
   ]
 }
 */
@@ -477,20 +472,18 @@ std::uint64_t add_checked_count(std::uint64_t total, std::uint64_t value) {
 
 /*
 {
-  "責務": {
-    "write_source_records": "訪問回数のある出所の統計を1出所1行で書き出す"
-  },
-  "処理": [
-    "1: 訪問回数が0の出所は既定値と同じなので省略する",
-    "2: 出所名と統計を指定のレコード種別で1行ずつ出力する"
-  ],
-  "引数": {
-    "output": "書き込み先",
-    "record": "レコード種別",
-    "owner_id": "所有ノードまたは辺の識別子",
-    "table": "出所別統計の表"
-  },
-  "戻り値": {}
+  責務: [
+    write_source_records: 訪問回数のある出所の統計を1出所1行で書き出す
+  ]
+  処理: [
+    1: 訪問回数が0の出所は既定値と同じなので省略する
+    2: 出所名と統計を指定のレコード種別で1行ずつ出力する
+  ]
+  引数: [
+    output: 書き込み先 record: レコード種別 owner_id: 所有ノードまたは辺の識別子 table: 出所別統計の表
+  ]
+  戻り値: [
+  ]
 }
 */
 void write_source_records(std::ostringstream& output, std::string_view record, std::string_view owner_id,
@@ -510,20 +503,20 @@ void write_source_records(std::ostringstream& output, std::string_view record, s
 
 /*
 {
-  "責務": {
-    "tree_source_name": "出所を永続化用の名前へ変換する"
-  },
-  "処理": [
-    "1: 出所に対応する名前を返す"
-  ],
-  "引数": {
-    "source": "変換する出所"
-  },
-  "戻り値": [
-    "1: 永続化用の名前"
-  ],
-  "エラー": [
-    "1: 未知の出所なら std::invalid_argument を送出する"
+  責務: [
+    tree_source_name: 出所を永続化用の名前へ変換する
+  ]
+  処理: [
+    1: 出所に対応する名前を返す
+  ]
+  引数: [
+    source: 変換する出所
+  ]
+  戻り値: [
+    1: 永続化用の名前
+  ]
+  エラー: [
+    1: 未知の出所なら std::invalid_argument を送出する
   ]
 }
 */
@@ -545,20 +538,20 @@ std::string_view tree_source_name(TreeSource source) {
 
 /*
 {
-  "責務": {
-    "parse_tree_source": "永続化用の名前を出所へ変換する"
-  },
-  "処理": [
-    "1: 全出所の名前と順に比較する"
-  ],
-  "引数": {
-    "name": "出所の名前"
-  },
-  "戻り値": [
-    "1: 対応する出所"
-  ],
-  "エラー": [
-    "1: 未知の名前なら std::invalid_argument を送出する"
+  責務: [
+    parse_tree_source: 永続化用の名前を出所へ変換する
+  ]
+  処理: [
+    1: 全出所の名前と順に比較する
+  ]
+  引数: [
+    name: 出所の名前
+  ]
+  戻り値: [
+    1: 対応する出所
+  ]
+  エラー: [
+    1: 未知の名前なら std::invalid_argument を送出する
   ]
 }
 */
@@ -574,20 +567,20 @@ TreeSource parse_tree_source(std::string_view name) {
 
 /*
 {
-  "責務": {
-    "aggregate_source_stats": "出所別の統計を全出所の合計へまとめる"
-  },
-  "処理": [
-    "1: 各出所の訪問回数・勝数・敗数・評価値の合計を求める"
-  ],
-  "引数": {
-    "table": "出所別の統計の表"
-  },
-  "戻り値": [
-    "1: 全出所の合計"
-  ],
-  "エラー": [
-    "1: 件数の合計が uint64 の上限を超える場合は std::overflow_error を送出する"
+  責務: [
+    aggregate_source_stats: 出所別の統計を全出所の合計へまとめる
+  ]
+  処理: [
+    1: 各出所の訪問回数・勝数・敗数・評価値の合計を求める
+  ]
+  引数: [
+    table: 出所別の統計の表
+  ]
+  戻り値: [
+    1: 全出所の合計
+  ]
+  エラー: [
+    1: 件数の合計が uint64 の上限を超える場合は std::overflow_error を送出する
   ]
 }
 */
@@ -604,15 +597,16 @@ SourceStats aggregate_source_stats(const SourceStatsTable& table) {
 
 /*
 {
-  "責務": {
-    "PureTree::empty": "空のPure Treeを生成する"
-  },
-  "処理": [
-    "1: 空の内部状態を作って返す"
-  ],
-  "引数": {},
-  "戻り値": [
-    "1: 空の木"
+  責務: [
+    PureTree::empty: 空のPure Treeを生成する
+  ]
+  処理: [
+    1: 空の内部状態を作って返す
+  ]
+  引数: [
+  ]
+  戻り値: [
+    1: 空の木
   ]
 }
 */
@@ -622,18 +616,19 @@ PureTree PureTree::empty() {
 
 /*
 {
-  "責務": {
-    "PureTree::add_node": "検証済みノードを木へ追加する"
-  },
-  "処理": [
-    "1: 識別子と統計を検証する",
-    "2: 重複を拒否する",
-    "3: 検証済みノードを一覧に追加する"
-  ],
-  "引数": {
-    "node": "追加するノード"
-  },
-  "戻り値": {}
+  責務: [
+    PureTree::add_node: 検証済みノードを木へ追加する
+  ]
+  処理: [
+    1: 識別子と統計を検証する
+    2: 重複を拒否する
+    3: 検証済みノードを一覧に追加する
+  ]
+  引数: [
+    node: 追加するノード
+  ]
+  戻り値: [
+  ]
 }
 */
 void PureTree::add_node(PureTreeNode node) {
@@ -674,17 +669,18 @@ void PureTree::add_node(PureTreeNode node) {
 
 /*
 {
-  "責務": {
-    "PureTree::set_root": "既存ノードを木のルートに設定する"
-  },
-  "処理": [
-    "1: 指定IDのノードを検索する",
-    "2: 存在するIDをルートに保存する"
-  ],
-  "引数": {
-    "node_id": "ルート識別子"
-  },
-  "戻り値": {}
+  責務: [
+    PureTree::set_root: 既存ノードを木のルートに設定する
+  ]
+  処理: [
+    1: 指定IDのノードを検索する
+    2: 存在するIDをルートに保存する
+  ]
+  引数: [
+    node_id: ルート識別子
+  ]
+  戻り値: [
+  ]
 }
 */
 void PureTree::set_root(std::string_view node_id) {
@@ -698,18 +694,19 @@ void PureTree::set_root(std::string_view node_id) {
 
 /*
 {
-  "責務": {
-    "PureTree::add_edge": "検証済み辺を木へ追加する"
-  },
-  "処理": [
-    "1: 両端・識別子・統計を検証する",
-    "2: 重複する辺と着手を拒否する",
-    "3: 検証済み辺を一覧に追加する"
-  ],
-  "引数": {
-    "edge": "追加する辺"
-  },
-  "戻り値": {}
+  責務: [
+    PureTree::add_edge: 検証済み辺を木へ追加する
+  ]
+  処理: [
+    1: 両端・識別子・統計を検証する
+    2: 重複する辺と着手を拒否する
+    3: 検証済み辺を一覧に追加する
+  ]
+  引数: [
+    edge: 追加する辺
+  ]
+  戻り値: [
+  ]
 }
 */
 void PureTree::add_edge(PureTreeEdge edge) {
@@ -759,18 +756,19 @@ void PureTree::add_edge(PureTreeEdge edge) {
 
 /*
 {
-  "責務": {
-    "validate_pure_tree": "ノード・辺・統計・到達可能性を検証する"
-  },
-  "処理": [
-    "1: ルートと空木の規則を確認する",
-    "2: 識別子・統計・参照・親子関係を検証する",
-    "3: 全ノードの到達性と非循環性を確認する"
-  ],
-  "引数": {
-    "tree": "検証する木"
-  },
-  "戻り値": {}
+  責務: [
+    validate_pure_tree: ノード・辺・統計・到達可能性を検証する
+  ]
+  処理: [
+    1: ルートと空木の規則を確認する
+    2: 識別子・統計・参照・親子関係を検証する
+    3: 全ノードの到達性と非循環性を確認する
+  ]
+  引数: [
+    tree: 検証する木
+  ]
+  戻り値: [
+  ]
 }
 */
 void validate_pure_tree(const PureTree& tree) {
@@ -872,18 +870,18 @@ void validate_pure_tree(const PureTree& tree) {
 
 /*
 {
-  "責務": {
-    "serialize_pure_tree": "木をバージョン付きテキストへ変換する"
-  },
-  "処理": [
-    "1: 木を検証する",
-    "2: バージョン・ルート・ノード・辺を行形式に出力する"
-  ],
-  "引数": {
-    "tree": "直列化する木"
-  },
-  "戻り値": [
-    "1: 直列化テキスト"
+  責務: [
+    serialize_pure_tree: 木をバージョン付きテキストへ変換する
+  ]
+  処理: [
+    1: 木を検証する
+    2: バージョン・ルート・ノード・辺を行形式に出力する
+  ]
+  引数: [
+    tree: 直列化する木
+  ]
+  戻り値: [
+    1: 直列化テキスト
   ]
 }
 */
@@ -909,7 +907,7 @@ std::string serialize_pure_tree(const PureTree& tree) {
                << edge.wins << '\t' << edge.losses << '\t' << edge.draws << '\t' << format_double(edge.mean_value)
                << '\n';
     }
-    /* 出所別の統計は、対応するノードと辺の後に別レコードとして出力する */
+    // 出所別の統計は、対応するノードと辺の後に別レコードとして出力する
     for (const PureTreeNode& node : tree.nodes()) {
         write_source_records(output, "NODE_SOURCE", node.id, node.source_stats);
     }
@@ -921,19 +919,19 @@ std::string serialize_pure_tree(const PureTree& tree) {
 
 /*
 {
-  "責務": {
-    "deserialize_pure_tree": "テキストを解析し木を復元する"
-  },
-  "処理": [
-    "1: ヘッダーとルートを解析する",
-    "2: レコードの各フィールドを復元する",
-    "3: 復元した木を検証する"
-  ],
-  "引数": {
-    "data": "入力テキスト"
-  },
-  "戻り値": [
-    "1: 復元した木"
+  責務: [
+    deserialize_pure_tree: テキストを解析し木を復元する
+  ]
+  処理: [
+    1: ヘッダーとルートを解析する
+    2: レコードの各フィールドを復元する
+    3: 復元した木を検証する
+  ]
+  引数: [
+    data: 入力テキスト
+  ]
+  戻り値: [
+    1: 復元した木
   ]
 }
 */
@@ -1055,7 +1053,7 @@ PureTree deserialize_pure_tree(std::string_view data) {
     if (!saw_header || !saw_root) {
         throw std::invalid_argument("Pure Tree data is missing header or root record");
     }
-    /* 出所別の統計は、対象のノードと辺を確定させてから割り当てる */
+    // 出所別の統計は、対象のノードと辺を確定させてから割り当てる
     std::unordered_map<std::string, std::size_t> node_index;
     for (std::size_t index = 0; index < pending_nodes.size(); ++index) {
         node_index.emplace(pending_nodes[index].node.id, index);
@@ -1067,7 +1065,7 @@ PureTree deserialize_pure_tree(std::string_view data) {
     std::unordered_set<std::string> source_keys;
     for (const PendingSource& pending : pending_sources) {
         try {
-            /* 保存は訪問回数0の出所を省略するため、0の出所行は保存形式に存在しない */
+            // 保存は訪問回数0の出所を省略するため、0の出所行は保存形式に存在しない
             if (pending.stats.visits == 0) {
                 throw std::invalid_argument("source stats with zero visits must be omitted");
             }
@@ -1120,18 +1118,18 @@ PureTree deserialize_pure_tree(std::string_view data) {
 
 /*
 {
-  "責務": {
-    "write_pure_tree": "テキストを出力ストリームへ書き出す"
-  },
-  "処理": [
-    "1: 木をテキストへ直列化する",
-    "2: テキストを出力ストリームに書く"
-  ],
-  "引数": {
-    "output": "書き込み先",
-    "tree": "出力する木"
-  },
-  "戻り値": {}
+  責務: [
+    write_pure_tree: テキストを出力ストリームへ書き出す
+  ]
+  処理: [
+    1: 木をテキストへ直列化する
+    2: テキストを出力ストリームに書く
+  ]
+  引数: [
+    output: 書き込み先 tree: 出力する木
+  ]
+  戻り値: [
+  ]
 }
 */
 void write_pure_tree(std::ostream& output, const PureTree& tree) {
@@ -1143,18 +1141,18 @@ void write_pure_tree(std::ostream& output, const PureTree& tree) {
 
 /*
 {
-  "責務": {
-    "read_pure_tree": "入力ストリームから木を復元する"
-  },
-  "処理": [
-    "1: ストリーム全体を読み込む",
-    "2: 読み込んだ内容から木を復元する"
-  ],
-  "引数": {
-    "input": "読み込み元"
-  },
-  "戻り値": [
-    "1: 復元した木"
+  責務: [
+    read_pure_tree: 入力ストリームから木を復元する
+  ]
+  処理: [
+    1: ストリーム全体を読み込む
+    2: 読み込んだ内容から木を復元する
+  ]
+  引数: [
+    input: 読み込み元
+  ]
+  戻り値: [
+    1: 復元した木
   ]
 }
 */
@@ -1167,19 +1165,19 @@ PureTree read_pure_tree(std::istream& input) {
 
 /*
 {
-  "責務": {
-    "save_pure_tree": "木をファイルへ保存する"
-  },
-  "処理": [
-    "1: 出力ファイルを切り詰めモードで開く",
-    "2: 木を直列化して保存する",
-    "3: flushとcloseの結果を検査する"
-  ],
-  "引数": {
-    "path": "保存先",
-    "tree": "保存する木"
-  },
-  "戻り値": {}
+  責務: [
+    save_pure_tree: 木をファイルへ保存する
+  ]
+  処理: [
+    1: 出力ファイルを切り詰めモードで開く
+    2: 木を直列化して保存する
+    3: flushとcloseの結果を検査する
+  ]
+  引数: [
+    path: 保存先 tree: 保存する木
+  ]
+  戻り値: [
+  ]
 }
 */
 void save_pure_tree(const std::filesystem::path& path, const PureTree& tree) {
@@ -1202,18 +1200,18 @@ void save_pure_tree(const std::filesystem::path& path, const PureTree& tree) {
 
 /*
 {
-  "責務": {
-    "load_pure_tree": "ファイルから木を復元する"
-  },
-  "処理": [
-    "1: 入力ファイルを開く",
-    "2: 内容を読み木を復元する"
-  ],
-  "引数": {
-    "path": "読み込み元"
-  },
-  "戻り値": [
-    "1: 復元した木"
+  責務: [
+    load_pure_tree: ファイルから木を復元する
+  ]
+  処理: [
+    1: 入力ファイルを開く
+    2: 内容を読み木を復元する
+  ]
+  引数: [
+    path: 読み込み元
+  ]
+  戻り値: [
+    1: 復元した木
   ]
 }
 */
