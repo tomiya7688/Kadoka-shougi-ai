@@ -1,8 +1,8 @@
-# Trainer v1
+# 学習器（Trainer）v1
 
 - 目的: path-aware の学習sample（[Training Sample v1](TRAINING_SAMPLE_V1.md)）を読み、keyごとの最小の統計へ集計し、checkpoint へ保存・復元する手順を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 - 関連: [Training Sample v1](TRAINING_SAMPLE_V1.md)、[経路履歴 v1](../ai/mine_learning/PATH_HISTORY_V1.md)、[学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)、[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)
 
 ## 要約

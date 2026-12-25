@@ -1,8 +1,8 @@
-# League Learning Trigger v1
+# リーグ学習の契機（League Learning Trigger）v1
 
 - 目的: 対局数の累計から、学習サイクルを「今起動すべきか」を決める判定の仕様を定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-25
 - 関連: [League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md)、[League Dataset Export v1](LEAGUE_DATASET_EXPORT_V1.md)
 
 ## 要約

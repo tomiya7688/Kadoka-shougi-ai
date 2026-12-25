@@ -1,8 +1,8 @@
-# Learning Profile v1
+# 学習プロファイル（Learning Profile）v1
 
 - 目的: 学習のある AI ごとに、学習プロファイルの必須項目を設計書に書かせ、書かれていない AI を学習対象にしないための形式と検査を定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-25
 - 関連: [League Learning Adoption Gate v1](LEAGUE_LEARNING_ADOPTION_V1.md)、[League Learning Trigger v1](LEAGUE_LEARNING_TRIGGER_V1.md)、[League Dataset Export v1](LEAGUE_DATASET_EXPORT_V1.md)
 
 ## 要約

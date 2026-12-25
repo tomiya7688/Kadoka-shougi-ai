@@ -1,8 +1,8 @@
-# League Learning Adoption Gate v1
+# リーグ学習の採用ゲート（League Learning Adoption Gate）v1
 
 - 目的: 学習前後の AI を同じ条件で対局させた結果から、更新を「採用」か「戻す」かを判定する CLI の仕様を定義します。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-17
+- 最終確認日: 2026-12-25
 - 関連: [League Dataset Export v1](LEAGUE_DATASET_EXPORT_V1.md)、[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)
 
 ## 要約

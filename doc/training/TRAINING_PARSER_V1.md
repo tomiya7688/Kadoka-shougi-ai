@@ -1,7 +1,7 @@
-# Training Parser v1
+# 学習データParser（Training Parser）v1
 
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 - 行数の理由: 1つのパーサーの入力形式と検証項目を1文書にまとめているため。分割は別作業とします。
 
 ## 目的
@@ -47,7 +47,7 @@ Authoritative Core
 
 Runtime / Core から Training Parser への逆依存は作りません。
 
-## Parser interface
+## Parserインターフェース
 
 ```cpp
 class Parser {
@@ -99,25 +99,25 @@ struct ParsedRecord {
 
 保持するもの:
 
-- canonical position
-- side-to-move
-- visible clock
+- canonical 局面
+- 手番（side-to-move）
+- 表示用の持ち時計（visible clock）
 - 同一 ply の action / terminal event
-- source provenance
+- 出所（source provenance）
 
 保持しないもの:
 
-- policy target
+- policy target（方策の教師）
 - value / Q
-- training weight
-- split
+- 学習重み（training weight）
+- 分割（split）
 - normalized feature tensor
 - model-specific encoding
-- search log
+- 探索ログ（search log）
 
 これらは後段の Dataset / Preprocess / Training 層で生成します。
 
-## Provenance
+## 出所（Provenance）
 
 ```cpp
 struct SourceLocation {
@@ -154,7 +154,7 @@ struct ParsedEvent {
 
 GameAux の意味を学習ツールの都合で変換せず、そのまま保持します。違法手も event として残します。
 
-## Error contract
+## エラー契約
 
 ```cpp
 enum class ParseErrorCode {
@@ -196,7 +196,7 @@ Parser は vector を返すことを必須にしません。大量データで�
 
 テストや小規模利用向けに `CollectingParsedRecordSink` も提供します。
 
-## Parser Registry
+## Parserレジストリ
 
 ```cpp
 ParserRegistry registry =
@@ -210,7 +210,7 @@ reference registry には次を登録します。
 
 ID の重複は拒否します。registry により format の実装を差し替え可能にし、他ソフト由来の棋譜や CSV などを後から追加できるようにします。
 
-## Core History Parser
+## Core履歴Parser
 
 Parser ID:
 
@@ -225,7 +225,7 @@ kadoka.core_history.v1
 
 source の順序や filename には依存せず、先頭 data record の `schema` で役割を識別します。
 
-### streaming join
+### ストリーミング結合
 
 全 record を一括で load せず、両 stream を 1 record ずつ先読みします。
 
@@ -252,7 +252,7 @@ GameAux ply 1 #3  ┘
 
 違法手が同一 ply に複数存在しても、正常に join します。
 
-## SFEN-lines reference parser
+## SFEN行の参照Parser
 
 Parser ID:
 
@@ -283,14 +283,14 @@ lnsgkgsnl/1r5b1/... w - 2
 
 このIssueでは実装しません。
 
-- recursive folder scan（#109）
-- schema autodetect registry orchestration（#109）
-- preprocessing
-- train / validation split
-- training target の生成
-- trainer
+- 再帰的なフォルダ走査（#109）
+- schema自動判定のレジストリ調停（#109）
+- 前処理（preprocessing）
+- train / validation の分割
+- 学習対象（training target）の生成
+- 学習器（trainer）
 - GUI
-- model selector
+- モデル選択器（model selector）
 
 ## 次の接続
 
