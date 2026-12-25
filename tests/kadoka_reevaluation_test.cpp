@@ -5,6 +5,7 @@
 #include <cmath>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -299,6 +300,85 @@ void test_probability_adapter() {
     expect_invalid([&] { (void)adapter.adapt(inputs); }, "NaN probability must be rejected");
 }
 
+/* {
+  "責務": "各値の許容範囲の境界で、許容内は通り許容外は拒否されることを確かめる",
+  "処理": [
+    "1: 根拠の0と1、和の許容誤差1e-12の内外、不一致の1を確かめる",
+    "2: 依頼の優先度0と1が通り、優先度の計算が0と1を返すことを確かめる",
+    "3: 得点の無限大、確率の0と1、和の許容誤差1e-9の内外を確かめる"
+  ],
+  "引数": {},
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "期待と異なればstd::runtime_error"
+} */
+void test_boundary_values() {
+    ReevaluationEvidence edge;
+    edge.confidence = 0.0;
+    edge.uncertainty = 1.0;
+    edge.engine_disagreement = 1.0;
+    edge.evidence_count = 1;
+    kadoka::reevaluation::validate_evidence(edge);
+
+    edge.confidence = 1.0;
+    edge.uncertainty = 0.0;
+    kadoka::reevaluation::validate_evidence(edge);
+
+    edge.confidence = 0.6;
+    edge.uncertainty = 0.4 + 5e-13;
+    kadoka::reevaluation::validate_evidence(edge);
+
+    edge.uncertainty = 0.4 + 1e-11;
+    expect_invalid([&] { kadoka::reevaluation::validate_evidence(edge); },
+                   "sum beyond the 1e-12 tolerance must be rejected");
+
+    edge.uncertainty = 0.4;
+    edge.engine_disagreement = 1.0000001;
+    expect_invalid([&] { kadoka::reevaluation::validate_evidence(edge); },
+                   "disagreement just above 1 must be rejected");
+
+    auto zero_priority = valid_request();
+    zero_priority.priority = 0.0;
+    kadoka::reevaluation::validate_request(zero_priority);
+
+    auto one_priority = valid_request();
+    one_priority.priority = 1.0;
+    kadoka::reevaluation::validate_request(one_priority);
+
+    ReevaluationEvidence full;
+    full.confidence = 0.0;
+    full.uncertainty = 1.0;
+    full.engine_disagreement = 1.0;
+    full.evidence_count = 1;
+    const WeightedReevaluationPriority equal;
+    require(std::abs(equal.priority(full) - 1.0) < 1e-12, "maximum evidence must give priority 1");
+
+    ReevaluationEvidence none = full;
+    none.uncertainty = 0.0;
+    none.confidence = 1.0;
+    none.engine_disagreement = 0.0;
+    require(std::abs(equal.priority(none)) < 1e-12, "minimum evidence must give priority 0");
+
+    kadoka::reevaluation::ScoreMarginConfidenceAdapter margin_adapter;
+    kadoka::reevaluation::ScoreMarginConfidenceInputs infinite_score;
+    infinite_score.best_score = std::numeric_limits<double>::infinity();
+    infinite_score.runner_up_score = 0.0;
+    expect_invalid([&] { (void)margin_adapter.adapt(infinite_score); }, "infinite score must be rejected");
+
+    kadoka::reevaluation::ProbabilityConfidenceAdapter probability_adapter;
+    kadoka::reevaluation::ProbabilityConfidenceInputs probabilities;
+    probabilities.outcome_probabilities = {0.0, 1.0};
+    require(std::abs(probability_adapter.adapt(probabilities).confidence - 1.0) < 1e-12,
+            "a zero probability next to 1 must give confidence 1");
+
+    probabilities.outcome_probabilities = {0.5, 0.5 + 5e-10};
+    require(probability_adapter.adapt(probabilities).evidence_count == 1, "sum within 1e-9 must be accepted");
+
+    probabilities.outcome_probabilities = {0.5, 0.5 + 1e-8};
+    expect_invalid([&] { (void)probability_adapter.adapt(probabilities); },
+                   "sum beyond the 1e-9 tolerance must be rejected");
+}
+
 } /* namespace */
 
 int main() {
@@ -308,6 +388,7 @@ int main() {
         test_shogi_adapter();
         test_score_margin_adapter();
         test_probability_adapter();
+        test_boundary_values();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_reevaluation_test failed: " << error.what() << '\n';
         return 1;

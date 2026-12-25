@@ -126,3 +126,21 @@ Priority Sampler v1 は、低信頼・中信頼・高信頼監査の帯と抽選
 - 将棋adapterが、正規化値（RD 350 → 0.5、depth 8 → 0.5、disagreement 0.25 → 0.75）を平均し、補数と根拠数3を返すこと、出典ratingだけの入力を拒否すること
 - 得点差adapterが、差0で0、差と尺度が等しいときに0.5、絶対値の差を使い、不正な尺度・得点・不一致を拒否すること
 - 確率分布adapterが、一点集中で1、一様分布で0、0の確率を正しく扱い、要素不足・範囲外・和が1でない分布を拒否すること
+- 境界値として、根拠の0と1、和の許容誤差1e-12の内外（1e-11は拒否）、不一致1.0の許容と1.0000001の拒否、優先度0と1の許容、優先度の計算が0と1を返すこと、得点の無限大の拒否、確率の0と1、和の許容誤差1e-9の内外（1e-8は拒否）を確認すること
+
+## 完了条件との対応（#212）
+
+Issue #212 の完了条件（共通の依頼・結果の案、priority計算I/F、ゲーム別confidence adapter の定義）に対する状態は次の通りです。
+
+| 完了条件 | 状態 | 根拠 |
+| --- | --- | --- |
+| 共通 ReevaluationRequest / Result の案 | 済 | `reevaluation.hpp` の型と検証（上記「共通の型」） |
+| priority 計算I/F | 済 | `ReevaluationPriority` と `WeightedReevaluationPriority`（上記「優先度の計算I/F」） |
+| ゲーム別 confidence adapter（将棋） | 済 | `ShogiConfidenceAdapter` |
+| ゲーム別 confidence adapter（Tetris・Mahjong の数値入力） | 済 | `ScoreMarginConfidenceAdapter`、`ProbabilityConfidenceAdapter` |
+| 盤面・隠れ情報からの入力抽出 | 仕様不足（#217） | 各ゲームの特徴量と入力定義が未定義 |
+| Priority Sampler との結線 | 仕様不足（#212） | 抽選に使う重みの調整方法が未定義（#208 の仕様待ち） |
+| RelabelRecord との相互変換 | 仕様不足（#212） | 両型の利用箇所の整理が未了（#16 などの仕様待ち） |
+| 評価結果の蓄積・重みの経験的調整 | 仕様不足（#212） | 結果の保存先の設計が未定義 |
+
+Tetris の得点差の尺度（margin_scale = 1.0）は仮の値で、#212 に紐づけます。得点単位が決まった時点で設定し直します。
