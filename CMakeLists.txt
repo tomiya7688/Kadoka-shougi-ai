@@ -335,6 +335,19 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_multi_agent_credit: 4人対局の最終結果を各人の寄与と局所判断への配分へ分ける純粋な規則を提供する], 依存: [] }
+add_library(kadoka_shogi_multi_agent_credit tools/multi_agent_credit/src/multi_agent_credit.cpp)
+
+target_include_directories(kadoka_shogi_multi_agent_credit
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/multi_agent_credit/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_multi_agent_credit_test: 順位・点数の寄与、重みの正規化、配分の和の検査をCTestに登録する], 依存: [kadoka_shogi_multi_agent_credit] }
+  add_executable(kadoka_multi_agent_credit_test tests/kadoka_multi_agent_credit_test.cpp)
+  target_link_libraries(kadoka_multi_agent_credit_test PRIVATE kadoka_shogi_multi_agent_credit)
+  add_test(NAME kadoka_multi_agent_credit_test COMMAND kadoka_multi_agent_credit_test)
+endif()
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
