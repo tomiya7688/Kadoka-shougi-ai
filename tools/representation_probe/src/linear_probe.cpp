@@ -3,6 +3,7 @@
 #include "kadoka/minimax_regret/linear_solver.hpp"
 
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace kadoka::representation_probe {
@@ -116,7 +117,8 @@ ProbeResult evaluate_linear_probe(const std::span<const ProbeSample> samples) {
     }
 
     // 正解の分散が0（全件同じ正解）の場合は、決定係数を定義できないため一致の有無で決める。
-    const double tolerance = 1e-12 * (1.0 + label_square_sum);
+    // 丸め誤差の目安は「機械イプシロン × 件数 × (1 + 正解の二乗和)」とし、解法の特異判定と同じ考え方に揃える（#289）。
+    const double tolerance = std::numeric_limits<double>::epsilon() * count * (1.0 + label_square_sum);
     if (total_sum > tolerance)
         result.r_squared = 1.0 - residual_sum / total_sum;
     else
