@@ -107,6 +107,26 @@ class ModelTests(unittest.TestCase):
         self.assertLess(counts[0], counts[1])
         self.assertLess(counts[1], counts[2])
 
+    # {"責務": {"test_mac_count_hand_value": "積和数が手計算の値と一致し、モードが元に戻ることを検査する"}, "処理": ["幅 2・深さ 1 のモデルの積和数を数え、各層の手計算の和と比べる", "学習モードの呼び出し後も train モードであることを確かめる"], "引数": {}, "戻り値": []}
+    def test_mac_count_hand_value(self) -> None:
+        net = cm.build_model(width=2, depth=1)
+        net.train()
+        # 手計算: 入力畳み込み 162×43×9、ブロック 2 本 × 162×2×9、方策の 1x1 648×2、方策の全結合 13689×648、
+        # 価値の 1x1 324×2、価値の全結合 64×324、最後の全結合 3×64
+        expected = 162 * 43 * 9 + 2 * (162 * 2 * 9) + 648 * 2 + 13689 * 648 + 324 * 2 + 64 * 324 + 3 * 64
+        self.assertEqual(cm.mac_count(net), expected)
+        self.assertEqual(expected, 8961870)
+        self.assertTrue(net.training)
+
+    # {"責務": {"test_mac_count_grows": "Crystal-S/M/L の積和数が S < M < L になることを検査する"}, "処理": ["3 階級の積和数を数えて比べる"], "引数": {}, "戻り値": []}
+    def test_mac_count_grows(self) -> None:
+        macs = []
+        for name in ("crystal_s_v1", "crystal_m_v1", "crystal_l_v1"):
+            size = cm.CRYSTAL_SIZES[name]
+            macs.append(cm.mac_count(cm.build_model(size["width"], size["depth"])))
+        self.assertLess(macs[0], macs[1])
+        self.assertLess(macs[1], macs[2])
+
     # {"責務": {"test_forward_shapes": "出力の形を検査する"}, "処理": ["小さなモデルに 2 局面を入れる"], "引数": {}, "戻り値": []}
     def test_forward_shapes(self) -> None:
         net = cm.build_model(**TINY)

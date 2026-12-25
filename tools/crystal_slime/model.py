@@ -106,3 +106,51 @@ def build_model(width: int, depth: int) -> CrystalNet:
 # }
 def param_count(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+# {
+#   "責務": {"mac_count": "1 局面の順伝播で畳み込みと全結合の積和数（MAC）を数える"},
+#   "処理": [
+#     "畳み込みと全結合の層に計数用のフックを付ける",
+#     "ダミー入力 1 件で順伝播し、各層の出力要素数と 1 要素あたりの積和数を掛けて足す",
+#     "フックを外し、学習・評価のモードを元に戻す"
+#   ],
+#   "引数": {"model": "対象のモデル（CrystalNet）"},
+#   "戻り値": {"macs": "1 局面あたりの積和数（整数）"},
+#   "副作用": ["一時的に評価モードにする（終了時に元へ戻す）"],
+#   "補足": [
+#     "活性化・BN・Flatten は数えない",
+#     "FLOPs への換算（1 積和を 2 演算とする）はしない",
+#     "遅延と VRAM は計測しない（GPU の実測は #397 の後続単位）"
+#   ]
+# }
+def mac_count(model: CrystalNet) -> int:
+    total = [0]
+    handles = []
+    device = next(model.parameters()).device
+    was_training = model.training
+
+    # {"責務": {"_conv_hook": "畳み込みの積和数を足す"}, "処理": ["出力要素数 × 入力チャンネル/グループ × カーネル面積を足す"], "引数": {"module": "畳み込み層", "inputs": "入力", "output": "出力 (1, C, H, W)"}, "戻り値": []}
+    def _conv_hook(module: nn.Conv2d, inputs: Tuple[torch.Tensor, ...], output: torch.Tensor) -> None:
+        kernel_area = module.kernel_size[0] * module.kernel_size[1]
+        total[0] += output[0].numel() * (module.in_channels // module.groups) * kernel_area
+
+    # {"責務": {"_linear_hook": "全結合の積和数を足す"}, "処理": ["出力要素数 × 入力特徴数を足す"], "引数": {"module": "全結合層", "inputs": "入力", "output": "出力 (1, out)"}, "戻り値": []}
+    def _linear_hook(module: nn.Linear, inputs: Tuple[torch.Tensor, ...], output: torch.Tensor) -> None:
+        total[0] += output[0].numel() * module.in_features
+
+    try:
+        for layer in model.modules():
+            if isinstance(layer, nn.Conv2d):
+                handles.append(layer.register_forward_hook(_conv_hook))
+            elif isinstance(layer, nn.Linear):
+                handles.append(layer.register_forward_hook(_linear_hook))
+        model.eval()
+        dummy = torch.zeros(1, IN_CHANNELS, BOARD_SIZE, BOARD_SIZE, device=device)
+        with torch.no_grad():
+            model(dummy)
+    finally:
+        for handle in handles:
+            handle.remove()
+        model.train(was_training)
+    return int(total[0])
