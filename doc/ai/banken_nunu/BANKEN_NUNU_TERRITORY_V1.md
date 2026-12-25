@@ -159,7 +159,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
-| 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                              |
+| 7   | Full Engine / fallback 統合                     | 未実装（依存: #514 の着手選択と USI 入口、分割 5 の専門モデル chooser、#508 の縄張り判定の供給元、合法手生成の C++ core）。`engine.py`（`BankenNunuEngine`）は main に無く、fallback 使用率の記録も未実装                                                                                                                                                                                              |
 | 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                            |
 | 9   | 専用 benchmark / Champion gate                  | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate）                                                                                                                                                                                 |
 
@@ -168,6 +168,8 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡します。
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
+- 分割 7 の Full Engine（`engine.py`、`BankenNunuEngine`）と USI 対局の入口は main に未実装です（依存: #514、合法手生成の C++ core、分割 5 の専門モデル chooser、#508 の縄張り判定の供給元）。合法手を C++ core から得る経路も main に無いため、対局には出せません。
+- MEDIUM の候補比較の既定（専門モデルの候補）は仮の値（#514）です。実測による決定は未実施です（専門モデルの chooser と分割 7 が無く、比較の対局を行えないため）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
 
 ## 未確定の点
