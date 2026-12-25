@@ -266,8 +266,9 @@ std::string stage_name(const CreationStage stage) {
 // }
 std::vector<CreationPreset> recommended_presets() {
     return {
-        {"light", "軽量", "短時間で試せます。小さなデータや動作確認に向きます。", false, 10, 0.05, 4},
-        {"standard", "標準", "迷ったらこれです。学習時間と精度のバランスを取ります。", true, 40, 0.05, 16},
+        {"light", "軽量", "短時間で試せます。小さなデータや動作確認に向きます。", false, 10, 0.05, 4}, // 仮の値（#98）
+        {"standard", "標準", "迷ったらこれです。学習時間と精度のバランスを取ります。", true, 40, 0.05,
+         16}, // 仮の値（#98）
     };
 }
 

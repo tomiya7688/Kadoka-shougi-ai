@@ -36,8 +36,8 @@
 
 | ID         | 表示名 | epoch | 局面ごとの負例の上限 | 位置づけ |
 | ---------- | --- | ----- | ---------- | ---- |
-| `light`    | 軽量  | 10    | 4          | 動作確認 |
-| `standard` | 標準  | 40    | 16         | 推奨   |
+| `light`    | 軽量  | 10    | 4          | 動作確認。epoch・負例の上限・学習率 0.05 は仮の値（#98） |
+| `standard` | 標準  | 40    | 16         | 推奨。epoch・負例の上限・学習率 0.05 は仮の値（#98） |
 
 - 学習方式のテンプレートは `linear_move_scorer_v1`（基本）だけが実行できます。`supervised_policy` と `policy_value_baseline` は一覧に出しますが選べず、理由として「学習基盤（Issue #302）の完了後に使えます」と表示します。
 - 保存したcheckpointと登録するmanifestは、`kadoka_shogi_user_model_e2e` の `load_registered_engine` で読める形式（`kadoka.checkpoint.v1`、`linear_move_scorer`）です。モデルIDの既定は `kadoka.user.model`、版は未使用の最小の `1.0.N` です。
