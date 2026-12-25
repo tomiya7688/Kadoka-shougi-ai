@@ -1223,6 +1223,20 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_psro_pool_test COMMAND kadoka_psro_pool_test)
 endif()
 
+# { 責務: [kadoka_shogi_psro_league_bridge: RatingStore の確定結果履歴から PSRO 解析層の組ごとの集計（PairTally）を作る接続の口を提供する（#220）], 依存: [kadoka_shogi_rating_store] [kadoka_shogi_psro_pool] }
+add_library(kadoka_shogi_psro_league_bridge tools/ai_league/src/psro_bridge.cpp)
+
+target_include_directories(kadoka_shogi_psro_league_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_league/include)
+
+target_link_libraries(kadoka_shogi_psro_league_bridge PUBLIC kadoka_shogi_rating_store kadoka_shogi_psro_pool)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_psro_league_bridge_test: 結果履歴から組ごとの集計への変換と不正入力の拒否を検証する], 依存: [kadoka_shogi_psro_league_bridge] }
+  add_executable(kadoka_psro_league_bridge_test tests/psro_league_bridge_test.cpp)
+  target_link_libraries(kadoka_psro_league_bridge_test PRIVATE kadoka_shogi_psro_league_bridge)
+  add_test(NAME kadoka_psro_league_bridge_test COMMAND kadoka_psro_league_bridge_test)
+endif()
+
 # { 責務: [kadoka_shogi_rom: メタルスライムのロム v0（接触・離脱・逃走路・追撃費用・一方的利益・殴り合い危険・行き止まり危険の特徴量、RomObjective、Progress Floor の選択規則、RomEngine）を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_specialty] }
 add_library(kadoka_shogi_rom tools/rom/src/rom_features.cpp tools/rom/src/rom_objective.cpp
                              tools/rom/src/rom_selector.cpp tools/rom/src/rom_engine.cpp)

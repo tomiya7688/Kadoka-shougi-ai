@@ -1,8 +1,8 @@
 # PSRO / Population exploitability 解析層 v1
 
 - 目的: 共通 AI Pool を学習対象として扱うための解析の規則を定める。
-- 状態: v1 仕様（解析層と対局割当の純粋計算を実装。リーグ対局スケジューラへの接続と応手学習は未実装）
-- 最終確認日: 2026-12-24
+- 状態: v1 仕様（解析層、対局割当の純粋計算、Rating Store 履歴からの集計の接続口を実装。リーグ対局スケジューラへの接続、Registry 登録、応手学習は未実装）
+- 最終確認日: 2026-12-25
 - 関連: [Issue #220](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/220)（親 #205、関連 #4 #5 #214）、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)、[リーグ対局スケジューラ v1](LEAGUE_MATCH_SCHEDULER_V1.md)、[後悔を最小化する選択（Minimax Regret）](../training/MINIMAX_REGRET_V1.md)
 
 ## 要約
@@ -40,6 +40,17 @@
 - 同じ組が2回以上現れること。
 - 集計されていない組があること。未対局の組の扱いは仕様未定のため、拒否します（仕様不足）。
 - 対局数が0の組があること。最小対局数の閾値も仕様未定のため持ちません（仕様不足）。
+
+### Rating Store の履歴から集計を作る（`tallies_from_history`）
+
+`RatingStore::history()` の確定結果（先手・後手の ParticipantId と `GameResult`）を、Pool の添字の組ごとの `PairTally` に変換します。実装は `tools/ai_league/`（ライブラリ `kadoka_shogi_psro_league_bridge`、ヘッダ `kadoka/league/psro_bridge.hpp`）にあり、PSRO 解析層（`kadoka::psro`）の側は変更しません。
+
+- 添字は引数 `pool` の並びで決まります。添字の小さい側を `first` とし、先手・後手の結果を `first` 視点の勝ち・引き分け・負けへ振り分けます。
+- 対局のあった組だけを返し、`first`、`second` の昇順に並べます。未対局の組は含めません。
+- 次は `std::invalid_argument` で拒否します。`pool` に同じ ParticipantId が2回以上ある場合。履歴の参加者が `pool` に無い場合。先手と後手が同一参加者の場合。
+- 入力の履歴は変更しません。
+
+未対局の組が残るときは `build_win_rate_matrix` が拒否するため、呼び出し側は Pool の全組に対局があることを確認してから行列を作ります。
 
 ### メタ戦略（`solve_meta_strategy`）
 
@@ -97,13 +108,15 @@
 | メタ戦略の反復回数 | 持たない（呼び出し側が指定） | 収束速度は Pool の大きさと戦略の偏りに依存するため |
 | 割当の対局数の補正 | `対局数 + 1` | 未対局の組（対局数0）でも優先度を有限にするため。値 1 は仮の値ではなく、0除算を避ける定数 |
 
-## 未実装（依存先）
+## 未実装（依存先）と接続規則
 
-- 応手の生成（苦手な相手に対する新しい AI の学習）: 未実装（依存: 学習器の共通 I/F と対局実行の接続。[学習器の共通I/F](../training/REFERENCE_TRAINER_V1.md)）
-- 対局割当の接続（`assign_match_pairs` の結果をリーグの対局の選択に渡す）: 純粋計算は実装済み。接続は未実装（依存: [リーグ対局スケジューラ v1](LEAGUE_MATCH_SCHEDULER_V1.md)）
-- 勝率行列の Rating Store への接続（リーグの対局結果から `PairTally` を取り出す）: 未実装（依存: [リーグ評価の Rating Store](LEAGUE_RATING_STORE_V1.md) の結果の取り出し）。対局集計から `WinRateMatrix` を作る純粋関数 `build_win_rate_matrix` は実装済み
-- Hall of Fame と特化候補の Registry 登録: 未実装（依存: [競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md) への登録 I/F）
-- Shougi/Othello/Chess への適用と Mahjong の多人数拡張: 未実装（依存: 各ゲームの対局結果の集計と #205 の共通 I/F）
+依存先の実装状況は、リンク先の文書で確認しました。Registry、Scheduler、Rating Store、学習器は実装済みです。ただし、次の接続は未実装です。
+
+- 応手の生成（苦手な相手に対する新しい AI の学習）: 未実装。接続規則は、`response_targets` の上位 `count` 件を学習対象の入力にすることです。学習器は [学習器の共通I/F](../training/REFERENCE_TRAINER_V1.md) の `Trainer` を使います。学習データの作り方と、応手の相手の指定は本文に無いため、仕様未定です（#220）。
+- 対局割当の接続（`assign_match_pairs` の結果をリーグの対局の選択に渡す）: 純粋計算は実装済み。接続規則は、割当の組を Pool の添字から ParticipantId へ戻し、[リーグ対局Scheduler v1](LEAGUE_MATCH_SCHEDULER_V1.md) の `create_schedule` へ渡すことです。現在の `create_schedule` は総当たりと乱数だけを受け付け、任意の組を指定する口がありません。組の指定口の追加が必要で、仕様未定です（#220）。
+- 勝率行列の Rating Store への接続: 集計の接続口 `tallies_from_history` は実装済みです。接続規則は、`RatingStore::history()` の確定結果を入力にし、Pool の全組に対局があることを確認してから `build_win_rate_matrix` へ渡すことです。リーグ運用からこの変換を呼ぶ処理は未接続です。
+- Hall of Fame と特化候補の Registry 登録: 未実装。接続規則は、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md) の `Participant` に、kind・family・layer・モデル参照・各 config hash を入れて登録することです。PSRO 側から登録値を決める規則は本文に無く、仕様未定です（#220）。
+- Shougi/Othello/Chess への適用と Mahjong の多人数拡張: 未実装（依存: 各ゲームの対局結果の集計と #205 の共通 I/F）。
 
 ## テスト
 
@@ -118,3 +131,11 @@
 - Hall of Fame の選び方と、負かせる相手がいない場合に空を返すこと。
 - 苦手な相手に強く全体では弱い AI だけが特化候補になり、`margin` が大きすぎれば候補が無いこと。
 - 対局割当: 未対局の組が先に並ぶこと、重みが0の AI を含む組が後ろになること、件数の切り詰めと不正な入力の拒否。
+
+`tests/psro_league_bridge_test.cpp`（実行ファイル `kadoka_psro_league_bridge_test`）で次を検証します。
+
+- 履歴の先後の振り分け（添字の小さい側が `first`）、組の並び、引き分けの扱い。
+- 集計から作った勝率行列の値。
+- Pool の並びを変えても同じ勝敗になること。
+- 空の履歴が空の集計になること。
+- pool の重複、履歴の未登録参加者、同一参加者同士の対局の拒否。
