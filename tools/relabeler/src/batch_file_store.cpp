@@ -14,7 +14,9 @@
 namespace kadoka::relabel {
 namespace {
 
+// 仮の値（#38）: 1recordの上限16MiBは本文に根拠がない。runner の資源見積もり確定時に見直す。
 constexpr std::uintmax_t max_record_bytes = std::uintmax_t{16} * 1024U * 1024U;
+// 仮の値（#38）: 1recordあたりの評価個体数上限1024は本文に根拠がない。個体数の実測後に見直す。
 constexpr std::size_t max_evaluations = 1024;
 
 // {

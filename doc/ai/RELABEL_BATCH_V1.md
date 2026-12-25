@@ -14,6 +14,7 @@ Issue #38 のqueue、予算付き実行、部分結果の保存、再開cursor�
 Priority Samplerの結果順に `RelabelSource` を詰めることもできます。
 同じdataset ID・dataset revision・sample IDの重複は拒否します。
 全sampleの識別子・SFENと評価個体情報を、最初のbackend呼び出し前に検証します。
+評価個体は2個以上必要で、個体ID・model version・config hashは空でなく、個体IDは一意でなければなりません。
 
 初回cursorは `{queue.revision, 0}`。次回は保存済みcursorを渡します。
 revision不一致と範囲外indexは拒否します。呼び出し元はsampleの内容・順序、
@@ -55,8 +56,8 @@ sinkが例外を投げた場合はそのまま伝播します。保存の成否�
 `0000000000000000.batch` から始まる連続した確定ファイルを読んでcursorを復元します。
 各ファイルは形式version、queue revision、次cursor、元source、探索制限、全AI評価結果を含みます。
 新規保存は探索制限を含む `KRB2` 形式です。旧 `KRB1` は読み取れますが、探索制限は保存されていないため未指定として復元します。
-16MiBを超えるrecord、欠番、不正形式、revision不一致は復元時に拒否します。
-評価個体数の保存・読み取り上限は1024です。超過したrecordは確定前に例外で拒否し、cursorを進めません。
+16MiBを超えるrecord（仮の値（#38））、欠番、不正形式、revision不一致は復元時に拒否します。
+評価個体数の保存・読み取り上限は1024です（仮の値（#38））。超過したrecordは確定前に例外で拒否し、cursorを進めません。
 
 初回は `store.cursor()` をrequestへ渡し、sinkから `store.save(record, next)` を呼びます。
 再起動後は同じディレクトリ・revisionでstoreを開き、復元したcursorから再開します。
@@ -81,7 +82,7 @@ OS・ストレージの電源断耐久性を保証するfsyncは実装してい�
 
 ## 依存で未対応の部分
 
-- プロセス単位のCPU時間制限と強制終了は、runner `tools/heavy_job/run_heavy_slot.sh` に依存します（#38）。2026-12-25 時点の main には runner がないため、このリポジトリ内では実装しません（#38）。
+- 未実装（依存: runner `tools/heavy_job/run_heavy_slot.sh`、Issue番号は未確認）: プロセス単位のCPU時間制限と強制終了は、runner に依存します（#38）。2026-12-25 時点の main には runner がないため、このリポジトリ内では実装しません（#38）。
 - 学習の実行は runner の main 取り込み後に行います（#38）。runner 未着の間は学習を起動しません（#38）。
 - 再評価の一時停止・再開は、本文書の cursor 契約で扱えます。ジョブ全体の予算の減算は呼び出し元（runner 側）の責務です（#38）。
 
