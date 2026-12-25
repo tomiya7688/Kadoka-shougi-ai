@@ -68,6 +68,7 @@ ledger = result.ledger;
 ## 関連
 
 - 出所別統計の重み付き view: [TREE_SOURCE_STATS_V1.md](TREE_SOURCE_STATS_V1.md)
+- 複合パッケージの全体像と未決事項: [願いの大樹 v1](NEGAI_NO_TAIJU_V1.md)
 
 ## 範囲外
 

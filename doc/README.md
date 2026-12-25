@@ -97,7 +97,8 @@
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                            | 探索の経路履歴の形式                                           |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                              | 探索木の保存と再読込の形式                                        |
 | [TreeTrainingBaseModel 更新器 v1](ai/tree/TREE_TRAINING_BASE_V1.md)          | 対局結果を出所別統計へ重複なく加算する更新器（#197）                    |
-| [出所別統計の重み付き view v1](ai/tree/TREE_SOURCE_STATS_V1.md)  | 出所の重みで木の統計を合算した見え方を作る純粋関数（#197）
+| [出所別統計の重み付き view v1](ai/tree/TREE_SOURCE_STATS_V1.md)  | 出所の重みで木の統計を合算した見え方を作る純粋関数（#197） |
+| [願いの大樹 v1](ai/tree/NEGAI_NO_TAIJU_V1.md) | TunedTreeModel の複合パッケージの設計・実装状況と仕様不足（#197） |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                                | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
@@ -120,7 +121,8 @@
 | [経路履歴 v1](ai/mine_learning/PATH_HISTORY_V1.md)                            | 探索の経路履歴の形式                                           |
 | [Pure Tree v1 永続形式](ai/tree/PURE_TREE_V1.md)                              | 探索木の保存と再読込の形式                                        |
 | [TreeTrainingBaseModel 更新器 v1](ai/tree/TREE_TRAINING_BASE_V1.md)          | 対局結果を出所別統計へ重複なく加算する更新器（#197）                    |
-| [出所別統計の重み付き view v1](ai/tree/TREE_SOURCE_STATS_V1.md)  | 出所の重みで木の統計を合算した見え方を作る純粋関数（#197）
+| [出所別統計の重み付き view v1](ai/tree/TREE_SOURCE_STATS_V1.md)  | 出所の重みで木の統計を合算した見え方を作る純粋関数（#197） |
+| [願いの大樹 v1](ai/tree/NEGAI_NO_TAIJU_V1.md) | TunedTreeModel の複合パッケージの設計・実装状況と仕様不足（#197） |
 | [αβ探索 v1](ai/tree/ALPHA_BETA_SEARCH_V1.md)                                | 交換可能な評価関数を使う、反復深化つきαβ探索                              |
 | [逃げ恥 Courage ablation・Pure/Reference・ベンチマーク v1](ai/FEAR_LAB_V1.md)        | 恐れの強さ別の着手差・参照実装・評価指標の集計                              |
 | [公式モデル 1世代の自動更新 Runner](specifications/OFFICIAL_GENERATION_RUNNER.md)     | selfplay・train・evaluate・promote を1世代分つなぎ、失敗後に再開する仕組み |
