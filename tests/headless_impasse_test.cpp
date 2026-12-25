@@ -73,5 +73,24 @@ int main() {
         assert(result.final_position.ply() == 501);
     }
 
+    // 手数上限を無制限にしても、500手規則（既定で有効）は独立に働く
+    {
+        const Position initial = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 500");
+        FixedMoveEngine black{Move{Square{5, 9}, Square{4, 9}, PieceType::None, false}};
+        FixedMoveEngine white{Move{Square{5, 1}, Square{4, 1}, PieceType::None, false}};
+
+        MatchLimits limits;
+        limits.max_plies = std::nullopt;
+        limits.automatic_impasse_rule = AutomaticImpasseRule::Jsa500Moves;
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.result == GameResult::ReplayRequired);
+        assert(result.outcome.reason == GameEndReason::Impasse);
+        assert(result.accepted_moves.size() == 1);
+        assert(black.calls() == 1);
+        assert(white.calls() == 0);
+        assert(result.final_position.ply() == 501);
+    }
+
     return 0;
 }

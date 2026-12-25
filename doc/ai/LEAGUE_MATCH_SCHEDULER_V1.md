@@ -1,7 +1,7 @@
 # AIリーグ対局Scheduler v1
 
 - 状態: v1 仕様
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 ## 目的
 
@@ -25,6 +25,10 @@
 各出力には連番 `match_id`（`match-`接頭辞と、1始まりで8桁以上にゼロ埋めした番号。例: `match-00000001`）、先手・後手のParticipantId、両参加者のtime-control config hash、対局固有seedを含めます。`match_id` は1回のschedule内で一意で、別のschedule呼び出しでは再利用されます。同じRegistry、mode、seedから、C++20標準で定義された `mt19937_64` を使ってmatch順・ID・対局seedを再現します。整数seedからのエンジン初期化も標準で定義された方式を使います。
 
 randomモードは残数を `n` とするFisher-Yates手順を降順で適用します。各indexは `threshold = (0 - n) % n` を使った棄却法でengine出力から一様に選び、棄却されなかった出力を `value % n` に変換します。シャッフル後は同じengineから出力順に1値ずつ取り出し、各matchのseedへ割り当てます。round_robinはシャッフルを省くため、異なるmode間で対局seedの一致は保証しません。
+
+## 対局規則の設定（未実装、依存: #548）
+
+Scheduler の出力は対局規則（手数上限、不正着手の再試行上限、500手規則、対局時間）を持ちません。対局規則は `MatchLimits` として個別runnerが渡しています。共通の `LeagueConfig` から `MatchConfig`、runner、CLI/設定ファイル、GUIへ伝搬する仕組みは未実装です（依存: #548 の LeagueConfig 設計、#543、#544）。対局規則の版・hash・実効値を対局ログ、棋譜、データセット、rating pool へ保存する仕組みも未実装です（依存: #545〜#547）。
 
 ## C++ API
 
