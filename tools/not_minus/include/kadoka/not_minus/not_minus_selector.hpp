@@ -130,6 +130,28 @@ void shuffled_order(std::vector<Move>& moves, std::uint64_t seed);
 /* {"責務": "search_savings: 評価を省略できた割合を返す（SearchSavings）", "処理": ["1: 合法手が0なら0を返す", "2: 1から評価した候補数÷合法手数を引く（0未満は0）"], "引数": {"evaluated": "実際に評価した候補数", "legal": "合法手の数"}, "戻り値": {"savings": "省略した割合（0以上1以下）"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] double search_savings(std::size_t evaluated, std::size_t legal);
 
+/* {"責務": "BoundVerdict: 評価値の区間が0の境界に対して言える判定を表す（閾値証明の判定結果）", "値": {"Accept": "区間の下限が0以上なので、どの確定値でも0以上（採用できる）", "Reject": "区間の上限が0未満なので、どの確定値でも負（棄却できる）", "Undecided": "区間が0をまたぐので判定できない（より深く読む必要がある）"}} */
+enum class BoundVerdict {
+    Accept,
+    Reject,
+    Undecided,
+};
+
+/* {"責務": "ScoreBound: 候補の評価値が入る閉区間（根の視点の下限と上限）を表す", "フィールド": {"lower": "評価値の下限", "upper": "評価値の上限（lower以上であること）"}, "補足": "確定した評価は lower == upper の区間。未確定の候補は区間で表す（確定値として扱わない）"} */
+struct ScoreBound {
+    int lower = 0;
+    int upper = 0;
+};
+
+/* {"責務": "exact_bound: 確定した評価値を、下限と上限が同じ値の区間として表す", "処理": ["1: 評価値を下限と上限の両方に入れる"], "引数": {"score": "確定した評価値（根の視点）"}, "戻り値": {"bound": "同じ値の区間"}, "副作用": "なし", "エラー": "なし"} */
+[[nodiscard]] ScoreBound exact_bound(int score);
+
+/* {"責務": "classify_bound: 区間が0の境界に対してどの判定になるかを返す（閾値証明の判定。探索はしない）", "処理": ["1: lowerがupperより大きければ不正として例外にする", "2: 下限が0以上ならAccept", "3: 上限が0未満ならReject", "4: どちらでもなければUndecided"], "引数": {"bound": "評価値の区間（lower <= upper）"}, "戻り値": {"verdict": "判定"}, "副作用": "なし", "エラー": "lowerがupperより大きい場合 std::invalid_argument"} */
+[[nodiscard]] BoundVerdict classify_bound(const ScoreBound& bound);
+
+/* {"責務": "accept_with_margin: 評価値から余裕を引いた値が0以上かで採用するかを判定する（安全版の判定。余裕0は公式の score >= 0 と同じ）", "処理": ["1: 余裕が0未満なら不正として例外にする", "2: 評価値から余裕を64bitで引き、0以上なら採用する"], "引数": {"score": "評価値（根の視点）", "margin": "0からの余裕（0以上。公式の既定は0）"}, "戻り値": {"accepted": "採用するならtrue"}, "副作用": "なし", "エラー": "marginが負なら std::invalid_argument"} */
+[[nodiscard]] bool accept_with_margin(int score, int margin);
+
 /* {"責務": "stop_reason_name: 停止理由の表示名（ログと記録用）を返す", "処理": ["1: 列挙値を対応する英小文字の名前へ変換する"], "引数": {"reason": "停止理由"}, "戻り値": {"name": "英小文字の名前"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] std::string stop_reason_name(StopReason reason);
 
