@@ -125,6 +125,20 @@ reason = PlyLimit
 
 これは runtime の安全装置であり、対局規則上の引き分けではありません。
 
+`max_plies` and `max_engine_attempts_per_turn` are `std::optional`: `std::nullopt` means unlimited, and `0` keeps its existing meaning (stop immediately). Unlimited plies do not disable the 500-move rule (`automatic_impasse_rule`), which is set independently.
+
+## Cancellation (Cancelled)
+
+`MatchLimits::cancel_requested` is an optional administrative stop request, checked after each engine output and before it is accepted or retried. When it returns true, the result is `Unresolved` with `reason = Cancelled`. It is not a draw or a loss. Official terminal results (checkmate, resignation, time forfeit, repetition, impasse, and so on) are decided before the request is checked. Illegal outputs saturate their counter and do not overflow.
+
+## Administrative time limit (#548)
+
+`MatchLimits::admin_time_limit` (`std::optional<std::chrono::milliseconds>`) is a wall-clock budget for the whole match. It is independent of the official clock. The default is unlimited (`std::nullopt`). `0` stops immediately and is not the same as unlimited. It is checked before each turn starts (the engine is not called when it has expired) and after each engine output, where official terminal results are decided first. A hung `Engine::search` cannot be interrupted here; that belongs to #544. It reports `Unresolved` with `reason = Cancelled`.
+
+## Effective limits record（実効上限の記録）
+
+`describe_match_limits()` は、対局に使った実効上限を `{"schema":"match_limits.v1",...}` の正規化文字列にします。無制限は文字列 `"unlimited"`、`0` は数値 `0` として書きます。500 手規則と合意持将棋の方針は固定の英字名で書きます。管理上の実行時間（`admin_time_limit_ms`、無制限は `"unlimited"`）は含みます。停止要求と探索・時計の設定は含めません。`match_limits_hash()` は、その文字列の FNV-1a 64bit を `fnv1a64:` と 16 桁の 16 進数で返します。識別のための値であり、改ざん検出ではありません。対局ログ、棋譜、データセット、rating pool には、この文字列と hash の両方を保存します。既定値（3 回・512 手・500 手規則有効）は従来の値のまま、明示して記録します。
+
 ## MatchResult fields（MatchResult のフィールド）
 
 `MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。

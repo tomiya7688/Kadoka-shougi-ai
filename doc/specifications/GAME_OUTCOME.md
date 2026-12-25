@@ -71,6 +71,7 @@ struct GameOutcome {
 - `NoLegalMoves`
 - `EngineAttemptLimit`
 - `PlyLimit`
+- `Cancelled`
 
 `Impasse` は、入玉宣言、相互合意による点数による裁定、500 手による自動の持将棋の規則をカバーするようになりました。持将棋の詳細な事実は、必要に応じてデータセットや大会の診断のために別途保持すべきです。
 
@@ -94,6 +95,7 @@ struct GameOutcome {
 | 公式の対局時計の超過                   | 相手の勝ち  | `TimeForfeit`             | あり      |
 | エンジンが再試行ポリシーを使い切った           | 未解決    | `EngineAttemptLimit`      | なし      |
 | 安全のための手数ガードに到達した             | 未解決    | `PlyLimit`                | なし      |
+| 管理上の停止要求で止まった                 | 未解決    | `Cancelled`               | なし      |
 | 詰みの事実がないまま合法手がない             | 未解決    | `NoLegalMoves`            | なし      |
 
 ## コアとランタイムの責務

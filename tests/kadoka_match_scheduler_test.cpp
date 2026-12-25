@@ -61,7 +61,8 @@ kadoka::best::ParticipantRegistry make_registry(const std::vector<std::string>& 
 bool same_match(const kadoka::league::MatchConfig& left, const kadoka::league::MatchConfig& right) {
     return left.match_id == right.match_id && left.black == right.black && left.white == right.white &&
            left.black_time_control_config_hash == right.black_time_control_config_hash &&
-           left.white_time_control_config_hash == right.white_time_control_config_hash && left.seed == right.seed;
+           left.white_time_control_config_hash == right.white_time_control_config_hash && left.seed == right.seed &&
+           left.limit_policy_text == right.limit_policy_text && left.limit_policy_hash == right.limit_policy_hash;
 }
 
 // {
@@ -227,4 +228,68 @@ int main() {
         kadoka::league::create_schedule(make_registry(many_families), {ScheduleMode::round_robin, round_robin_seed});
     std::locale::global(original_locale);
     expect(locale_schedule[999].match_id == "match-00001000", "match IDs should ignore global digit grouping");
+
+    // 管理上の上限（#548）: 既定は無制限、0 と 1 は有限値として区別し、記録は全対局で一致する
+    using kadoka::league::MatchLimitPolicy;
+    const auto official_matches = kadoka::league::create_schedule(registry, {ScheduleMode::round_robin, 1});
+    const std::string official_text =
+        kadoka::league::describe_match_limit_policy(kadoka::league::official_match_limit_policy());
+    const std::string official_hash =
+        kadoka::league::match_limit_policy_hash(kadoka::league::official_match_limit_policy());
+    expect(official_text.find("\"max_plies\":\"unlimited\"") != std::string::npos,
+           "official policy should leave the ply limit unlimited (#548)");
+    expect(official_text.find("\"max_engine_attempts_per_turn\":\"unlimited\"") != std::string::npos,
+           "official policy should leave the retry limit unlimited (#548)");
+    expect(official_text.find("\"admin_time_limit_ms\":\"unlimited\"") != std::string::npos,
+           "official policy should leave the admin time limit unlimited (#548)");
+    expect(official_text.find("\"jsa500_moves_rule\":\"enabled\"") != std::string::npos,
+           "official policy should keep the JSA 500-move rule enabled independently (#548)");
+    expect(official_hash.rfind("fnv1a64:", 0) == 0 && official_hash.size() == 8 + 16,
+           "policy hash should use the fnv1a64 prefix and 16 hex digits (#548)");
+    for (const auto& match : official_matches) {
+        expect(match.limit_policy_text == official_text && match.limit_policy_hash == official_hash,
+               "every match should record the league policy text and hash (#548)");
+    }
+
+    const auto benchmark = kadoka::league::benchmark_match_limit_policy();
+    const std::string benchmark_text = kadoka::league::describe_match_limit_policy(benchmark);
+    expect(benchmark_text.find("\"max_plies\":\"512\"") != std::string::npos &&
+               benchmark_text.find("\"max_engine_attempts_per_turn\":\"3\"") != std::string::npos,
+           "benchmark policy should record the explicit legacy finite limits (#548)");
+    expect(kadoka::league::match_limit_policy_hash(benchmark) != official_hash,
+           "finite and unlimited policies should have different hashes (#548)");
+    const auto benchmark_matches = kadoka::league::create_schedule(registry, {ScheduleMode::round_robin, 1, benchmark});
+    expect(benchmark_matches.front().limit_policy_text == benchmark_text,
+           "scheduler should carry the explicit benchmark policy into each match (#548)");
+
+    MatchLimitPolicy zero_plies;
+    zero_plies.max_plies = 0;
+    expect(kadoka::league::describe_match_limit_policy(zero_plies).find("\"max_plies\":\"0\"") != std::string::npos,
+           "zero ply limit should stay a finite 0 and not become unlimited (#548)");
+    expect(kadoka::league::match_limit_policy_hash(zero_plies) !=
+               kadoka::league::match_limit_policy_hash(MatchLimitPolicy{}),
+           "zero and unlimited ply limits should have different hashes (#548)");
+
+    MatchLimitPolicy one_attempt;
+    one_attempt.max_engine_attempts_per_turn = 1;
+    expect(kadoka::league::describe_match_limit_policy(one_attempt).find("\"max_engine_attempts_per_turn\":\"1\"") !=
+               std::string::npos,
+           "retry limit 1 should be recorded as a finite value (#548)");
+
+    MatchLimitPolicy max_plies;
+    max_plies.max_plies = 4294967295U;
+    expect(kadoka::league::describe_match_limit_policy(max_plies).find("\"max_plies\":\"4294967295\"") !=
+               std::string::npos,
+           "the largest finite ply limit should be recorded without overflow (#548)");
+
+    MatchLimitPolicy rule_off;
+    rule_off.jsa500_moves_rule = false;
+    expect(kadoka::league::describe_match_limit_policy(rule_off).find("\"jsa500_moves_rule\":\"disabled\"") !=
+               std::string::npos,
+           "the JSA 500-move rule should be recorded as disabled when turned off (#548)");
+    expect(kadoka::league::match_limit_policy_hash(rule_off) != official_hash,
+           "turning off the 500-move rule should change the policy hash (#548)");
+    expect(kadoka::league::match_limit_policy_hash(kadoka::league::benchmark_match_limit_policy()) ==
+               kadoka::league::match_limit_policy_hash(benchmark),
+           "the same effective policy should always produce the same hash (#548)");
 }

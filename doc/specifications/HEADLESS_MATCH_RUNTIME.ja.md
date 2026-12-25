@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-24
 - 関連: [英語版（補助翻訳）](HEADLESS_MATCH_RUNTIME.md)、[1手API（ENGINE_RUNTIME）](ENGINE_RUNTIME.ja.md)、[対局結果契約](GAME_OUTCOME.md)、[対局時計と時間切れ負け](MATCH_CLOCK.md)
 
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
@@ -51,6 +51,9 @@ run_engine_turn validation
 `EngineAction::Resign` は、即座に投了による敗北として対局を終わらせます。通常の不正な指し手の試行は、対局の規則上の上限なしに再試行可能なままです。
 
 headless のテスト/benchmark が、繰り返される不正な出力に対する安全停止を明示的に設定している場合、その停止に達すると、未解決のツール/runtime の結果を返します。これは将棋の敗北ではなく、通常の対局規則の一部でもありません。
+
+再試行上限 `max_engine_attempts_per_turn` は `std::optional` で表します。`std::nullopt` は無制限、`0` は従来どおり直ちに停止（`EngineAttemptLimit`）を意味し、`0` を無制限と解釈しません。既定値の `3` は従来の安全上限で、既定の挙動を変えません。無制限の再試行は、停止要求（後述の `cancel_requested`）または外部の監視と組で使います。
+
 
 ## 対局時計と時間切れ
 
@@ -126,6 +129,40 @@ reason = PlyLimit
 
 これは runtime の安全装置であり、対局規則上の引き分けではありません。
 
+`max_plies` も `std::optional` で表します。`std::nullopt` は無制限、`0` は対局を開始せず `PlyLimit` で止まることを意味します。無制限の手数は JSA の 500 手による自動持将棋規則（`automatic_impasse_rule`）の無効化を意味しません。500 手規則の有効・無効は、手数上限とは独立に設定します。千日手の判定も、手数上限の有無に関係なく従来どおり行います。
+
+## 停止要求（Cancelled）
+
+`MatchLimits::cancel_requested` は、管理上の停止要求を返す任意の関数です。空の関数は、停止要求がないことを意味します。
+
+- 各 Engine の出力を確定した後、その出力を受理または再試行する前に呼び出されます。
+- 真を返すと、次のように終わります。
+
+```text
+result = Unresolved
+reason = Cancelled
+stopped_side = 停止時の手番
+```
+
+- 停止要求は、真の引き分けや敗北ではありません。勝敗の集計では未解決として扱います。
+- 正式な終局（詰み、投了、時間切れ、千日手、入玉宣言、合意持将棋など）は、停止要求より先に判定します。詰みの局面では、停止要求が真でも `Checkmate` を返します。
+- 停止要求で破棄された出力は、時計を消費済みのまま `accepted_moves` に入りません。
+- 不正な出力の数は上限で飽和させ、無制限の再試行でも桁あふれしません。
+
+## 管理上の実行時間（#548）
+
+`MatchLimits::admin_time_limit`（`std::optional<std::chrono::milliseconds>`）は、対局全体の管理上の壁時計の上限です。公式時計（`black_time_control` と `white_time_control`）とは独立で、既定値は無制限（`std::nullopt`）です。`0` は直ちに停止する意味で、無制限と同じ意味にはしません。
+
+- 各手番の探索を始める前に確かめます。超過していれば探索を呼ばずに、`Unresolved` の `Cancelled` で止まります。
+- 各 Engine の出力を確定した後にも確かめます。正式な終局は、停止より先に判定します。
+- 探索の途中で Engine が応答しない場合は止められません。これは独立した監視・キャンセル・隔離（#544）の担当です。
+
+## 実効上限の記録
+
+`describe_match_limits()` は、対局に使った実効上限を `{"schema":"match_limits.v1",...}` の正規化文字列にします。無制限は文字列 `"unlimited"`、`0` は数値の `0` として書きます。500 手規則と合意持将棋の点数方針は、固定の英字名で書きます。管理上の実行時間（`admin_time_limit_ms`、無制限は `"unlimited"`）は含みます。停止要求と探索・時計の設定は含めません。
+
+`match_limits_hash()` は、その文字列の FNV-1a 64bit を `fnv1a64:` と 16 桁の 16 進数で返します。これは設定を識別するための値であり、改ざんを検出するものではありません。対局ログ、棋譜、データセット、rating pool には、正規化文字列と hash の両方を保存します。既定値（3 回・512 手・500 手規則有効）は従来のままで、明示して記録します。
+
 ## MatchResult のフィールド
 
 `MatchResult` は、`outcome`、`final_position`、`accepted_moves`、手番ごとの不正出力の回数、そして未解決の runtime 停止のための任意の `stopped_side` を含みます。
@@ -139,6 +176,10 @@ reason = PlyLimit
 ## データセットとリーグでの利用
 
 リーグ、benchmark、データセットの書き出しは、`outcome.result` と `outcome.reason` の両方を、関連する場合は明示的に選択されたトーナメント/互換の方針とともに保存しなければなりません。
+
+公式リーグの手数上限と再試行上限は原則無制限です。データ生成リーグと benchmark は、有限値または無制限を明示して選びます。上限は `MatchLimits` として各 runner から渡し、個別の AI が上書きしてはいけません（#548）。
+
+接続の仮定（#548）: 共通の `LeagueConfig`（#543〜#547 の依存先）は main にまだありません。接続時は、その設定から `MatchLimits` を作り、`MatchConfig` へ写す段階で `describe_match_limits()` と `match_limits_hash()` を保存します。現時点で受け口は `MatchLimits` と記録関数までです。
 
 これにより、詰み、千日手の再試行、持将棋の再試行、runtime の失敗、時間切れ、投了、トーナメント固有の最大手数の規則を区別できる状態を保ちます。
 

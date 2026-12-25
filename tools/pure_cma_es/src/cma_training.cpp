@@ -327,6 +327,8 @@ const char* reason_name(shogi::runtime::GameEndReason reason) {
         return "engine_attempt_limit";
     case shogi::runtime::GameEndReason::PlyLimit:
         return "ply_limit";
+    case shogi::runtime::GameEndReason::Cancelled:
+        return "cancelled";
     }
     return "unknown";
 }

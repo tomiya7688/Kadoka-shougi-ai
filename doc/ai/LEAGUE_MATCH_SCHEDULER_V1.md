@@ -26,6 +26,21 @@
 
 randomモードは残数を `n` とするFisher-Yates手順を降順で適用します。各indexは `threshold = (0 - n) % n` を使った棄却法でengine出力から一様に選び、棄却されなかった出力を `value % n` に変換します。シャッフル後は同じengineから出力順に1値ずつ取り出し、各matchのseedへ割り当てます。round_robinはシャッフルを省くため、異なるmode間で対局seedの一致は保証しません。
 
+## 対局上限の扱い（#548）
+
+`SchedulerOptions::limits`（`MatchLimitPolicy`）がリーグ共通の管理上の上限を持ちます。項目は手数上限（`max_plies`）、1手番の探索回数上限（`max_engine_attempts_per_turn`）、管理上の実行時間（`admin_time_limit_ms`）、JSA500手規則の有効・無効（`jsa500_moves_rule`）です。
+
+- 既定は `official_match_limit_policy()` で、手数・再試行・実行時間は無制限（空の `std::optional`）、500手規則は有効です。無制限は0と同じ意味にしません。
+- データ生成とbenchmarkは、`benchmark_match_limit_policy()`（手数512、1手番3回）などの有限値を明示して選びます。既存の安全設定と互換を保ちます。
+- 0は有限値として扱います（手数0は対局を開始せず、再試行0は直ちに停止します）。
+- 管理上の実行時間は公式時計（持ち時間）と独立です。既定は無制限です（#548）。
+- 無制限の手数は500手規則の無効化を意味しません。500手規則は `jsa500_moves_rule` で別に決めます。
+- 個別の参加者（AI）は上限を上書きできません。上限は `create_schedule` の入力から全 `MatchConfig` に同じ値として入ります。
+
+`MatchConfig` の `limit_policy_text`（`describe_match_limit_policy()` の正規化文字列、schema `league_match_limit_policy.v1`）と `limit_policy_hash`（`match_limit_policy_hash()`、`fnv1a64:` 接頭辞付き）に、実効値を記録します。
+
+未接続の範囲（#548）: この scheduler の方針は、runtime の `MatchLimits` へ変換する処理をまだ持ちません。`run_headless_match` を呼ぶ各 runner（pure_thompson、pure_flat_monte_carlo、pure_cma_es）と CLI・設定ファイル・GUI への伝搬、各対局ログ・棋譜・データセット・rating pool への保存は、共通の `LeagueConfig` と #543・#544（正式終局の優先、探索中の中断の独立監視）の完了後に行います。runner の学習実行も、runner（tools/heavy_job/run_heavy_slot.sh）が main に入るまでは行いません。
+
 ## C++ API
 
 `tools/ai_league/include/kadoka/league/match_scheduler.hpp` が `ScheduleMode`、`SchedulerOptions`、`MatchConfig` と `create_schedule()` を提供します。入力Registryを変更せず、出力は値型のvectorとして返します。
