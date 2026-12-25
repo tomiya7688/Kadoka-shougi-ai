@@ -47,6 +47,19 @@ using RootScorer = std::function<std::optional<int>(std::size_t candidate_index)
 
 /*
 {
+  "責務": { "StopCheck": "反復の先頭で外部の停止条件（時間上限など）を確かめる関数" },
+  "戻り値": { "stop": "true なら探索を BudgetExhausted で止める" },
+  "副作用": ["呼び出し側の状態を読むだけにする（評価器を呼ばない）"],
+  "補足": [
+    "評価済みの候補だけの反復では評価関数が呼ばれないため、時間上限はこの関数で確かめる（#542）",
+    "空の関数なら停止条件は無い"
+  ]
+}
+*/
+using StopCheck = std::function<bool()>;
+
+/*
+{
   "責務": { "StopReason": "探索が止まった理由を表す" },
   "値": {
     "IterationLimit": "反復上限に達した",
@@ -95,12 +108,14 @@ struct TabuResult {
     "近傍の中で最も評価値が高い候補を選び、tabu列の末尾に加える（tenureを超えた古い項目は捨てる）",
     "全候補がtabuなら最も古いtabuを解除して近傍を作り直す",
     "新しい評価が最良値を更新したらaspiration_on_best_updateの時にtabuを全て解除する",
-    "反復上限に達するまで繰り返す"
+    "反復上限に達するまで繰り返す",
+    "各反復の先頭で should_stop を確かめ、真なら BudgetExhausted で止める（評価済みのみの反復も含む）"
   ],
   "引数": {
     "candidate_count": "候補の数",
     "config": "探索の設定",
-    "scorer": "候補の評価関数"
+    "scorer": "候補の評価関数",
+    "should_stop": "反復の先頭で呼ぶ停止条件。空なら停止条件は無い（既定）"
   },
   "戻り値": { "result": "最良候補・評価・反復の記録・停止理由" },
   "副作用": ["評価関数を候補ごとに高々1回呼ぶ（予算切れの1回を除く）"],
@@ -109,11 +124,12 @@ struct TabuResult {
   },
   "補足": [
     "候補が0なら NoCandidates を返す",
-    "best_index は評価値の最大。同点は seed の並べ順で先の候補を選ぶ"
+    "best_index は評価値の最大。同点は seed の並べ順で先の候補を選ぶ",
+    "反復の数は max_iterations で有限に抑えられる"
   ]
 }
 */
 [[nodiscard]] TabuResult run_tabu_search(std::size_t candidate_count, const TabuConfig& config,
-                                         const RootScorer& scorer);
+                                         const RootScorer& scorer, const StopCheck& should_stop = {});
 
 } // namespace kadoka::tabu

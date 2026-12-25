@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -253,6 +254,150 @@ void test_no_legal_moves() {
     }
 }
 
+/* {
+  "責務": "test_depth_limit: depth_limit の 0・上限超え・通常値を安全に直し、実深度を info に報告することを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 深さの制限が無ければ既定の深さになるのを確認する",
+    "2: 0 は既定の深さに戻し、理由 depth_limit_invalid を書くのを確認する",
+    "3: 上限超えは kMaxSearchDepth に丸め、理由 depth_limit_clamped を書くのを確認する",
+    "4: 通常値はそのまま使い、理由を書かないのを確認する"
+  ]
+}
+*/
+void test_depth_limit() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    PureTabuSearchEngine engine;
+
+    SearchLimits none;
+    none.node_limit = 5000;
+    const SearchResult def = engine.search(start, none);
+    expect(def.depth == 2 && def.info.find("depth=2") != std::string::npos,
+           "no depth_limit must use the default depth");
+
+    SearchLimits zero = none;
+    zero.depth_limit = 0;
+    const SearchResult zero_result = engine.search(start, zero);
+    expect(zero_result.depth == 2, "depth_limit 0 must fall back to the default depth");
+    expect(zero_result.info.find("depth_note=depth_limit_invalid") != std::string::npos,
+           "depth_limit 0 must be reported as invalid");
+
+    SearchLimits huge = none;
+    huge.depth_limit = 4000000000U;
+    const SearchResult huge_result = engine.search(start, huge);
+    expect(huge_result.depth == kMaxSearchDepth, "huge depth_limit must be clamped to kMaxSearchDepth");
+    expect(huge_result.info.find("depth_note=depth_limit_clamped") != std::string::npos,
+           "clamped depth must be reported");
+
+    SearchLimits one = none;
+    one.depth_limit = 1;
+    const SearchResult one_result = engine.search(start, one);
+    expect(one_result.depth == 1 && one_result.info.find("depth_note") == std::string::npos,
+           "depth_limit 1 must be used as is without a note");
+
+    bool rejected = false;
+    try {
+        PureTabuOptions options;
+        options.minimax_depth = static_cast<int>(kMaxSearchDepth) + 1;
+        PureTabuSearchEngine too_deep(options);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "minimax_depth above kMaxSearchDepth must be rejected");
+}
+
+/* {
+  "責務": "test_time_stop_check: 評価済みの候補だけの反復でも、反復の先頭で停止条件を確かめて止まることを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: 停止条件が5回目の呼び出しで真になるよう作る",
+    "2: 近傍を1つにして、評価済みだけの反復が続く状況を作る",
+    "3: 停止理由が BudgetExhausted で、反復が止まった時点で止まることを確認する"
+  ]
+}
+*/
+void test_time_stop_check() {
+    using namespace kadoka::tabu;
+
+    TabuConfig config;
+    config.neighborhood_size = 1;
+    config.tenure = 0;
+    config.max_iterations = 50;
+    config.aspiration_on_best_update = false;
+
+    std::size_t calls = 0;
+    std::size_t scorer_calls = 0;
+    const RootScorer scorer = [&scorer_calls](std::size_t index) -> std::optional<int> {
+        ++scorer_calls;
+        return static_cast<int>(index);
+    };
+    const StopCheck stop = [&calls]() -> bool {
+        ++calls;
+        return calls >= 5;
+    };
+    const TabuResult result = run_tabu_search(2, config, scorer, stop);
+    expect(result.stop == StopReason::BudgetExhausted, "stop check must end the search as BudgetExhausted");
+    expect(result.iterations == 4, "search must stop at the iteration where the stop check fires");
+    expect(scorer_calls == 2, "each candidate must be scored once and cached iterations must not call the scorer");
+
+    const TabuResult unlimited = run_tabu_search(2, config, scorer);
+    expect(unlimited.stop == StopReason::IterationLimit && unlimited.iterations == 50,
+           "without a stop check the search must run to the iteration limit");
+}
+
+/* {
+  "責務": "test_history_request: 履歴つきの探索要求が履歴なしと同じ結果を返し、不正な履歴を拒否することを検証する",
+  "引数": "なし",
+  "戻り値": "なし",
+  "処理": [
+    "1: history_aware が真であることを確認する",
+    "2: 初期局面だけの履歴では、履歴なしの探索と同じ結果になることを確認する",
+    "3: 空の履歴と末尾が一致しない履歴が invalid_argument になることを確認する"
+  ]
+}
+*/
+void test_history_request() {
+    using namespace kadoka::tabu;
+    using namespace kadoka::shogi;
+
+    const Position start = Position::startpos();
+    const Position other = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+    PureTabuSearchEngine engine;
+    expect(engine.history_aware(), "pure_tabu_search must report history_aware");
+
+    SearchLimits limits;
+    limits.node_limit = 5000;
+    const SearchResult legacy = engine.search(start, limits);
+    const SearchRequest request{start, limits, SearchHistoryView{std::span<const Position>(&start, 1)}};
+    const SearchResult with_history = engine.search(request);
+    expect(same_move(legacy.best_move, with_history.best_move) && legacy.nodes == with_history.nodes &&
+               legacy.score_cp == with_history.score_cp && legacy.info == with_history.info,
+           "a one-position history must give the same result as the legacy search");
+
+    bool empty_rejected = false;
+    try {
+        const SearchRequest empty_request{start, limits, SearchHistoryView{}};
+        static_cast<void>(engine.search(empty_request));
+    } catch (const std::invalid_argument&) {
+        empty_rejected = true;
+    }
+    expect(empty_rejected, "empty history must be rejected");
+
+    bool mismatch_rejected = false;
+    try {
+        const SearchRequest mismatch{start, limits, SearchHistoryView{std::span<const Position>(&other, 1)}};
+        static_cast<void>(engine.search(mismatch));
+    } catch (const std::invalid_argument&) {
+        mismatch_rejected = true;
+    }
+    expect(mismatch_rejected, "history ending at another position must be rejected");
+}
+
 } // namespace
 
 // {
@@ -267,6 +412,9 @@ int main() {
         test_tenure_and_aspiration();
         test_engine_adapter();
         test_no_legal_moves();
+        test_depth_limit();
+        test_time_stop_check();
+        test_history_request();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

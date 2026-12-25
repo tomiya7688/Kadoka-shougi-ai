@@ -42,14 +42,15 @@ bool is_tabu(const std::deque<std::size_t>& tabu, std::size_t index) {
 
 // {
 //   責務: [run_tabu_search: 候補番号の範囲をtabu付きの近傍探索で歩き、評価値が最も高い候補を返す],
-//   処理: [1: 近傍の大きさを検査する] [2: seedで並べ順を決める] [3: 反復ごとに近傍を作り未評価を評価する]
+//   処理: [1: 近傍の大きさを検査する] [2: seedで並べ順を決める] [3: 反復ごとに停止条件を確かめ、近傍を作り未評価を評価する]
 //   [4: 近傍の最良を選んでtabuに加える] [5: 最良が更新されたらtabuを解除する（設定時）],
-//   引数: [candidate_count: 候補の数] [config: 探索の設定] [scorer: 候補の評価関数],
+//   引数: [candidate_count: 候補の数] [config: 探索の設定] [scorer: 候補の評価関数] [should_stop: 反復の先頭の停止条件（空なら無し）],
 //   戻り値: [result: 最良候補・評価・反復の記録・停止理由],
 //   副作用: [評価関数を呼ぶ],
 //   エラー: [neighborhood_size が0ならinvalid_argument]
 // }
-TabuResult run_tabu_search(std::size_t candidate_count, const TabuConfig& config, const RootScorer& scorer) {
+TabuResult run_tabu_search(std::size_t candidate_count, const TabuConfig& config, const RootScorer& scorer,
+                           const StopCheck& should_stop) {
     if (config.neighborhood_size == 0) {
         throw std::invalid_argument("neighborhood_size must be at least 1");
     }
@@ -70,6 +71,11 @@ TabuResult run_tabu_search(std::size_t candidate_count, const TabuConfig& config
     std::deque<std::size_t> tabu;
 
     for (std::size_t iteration = 0; iteration < config.max_iterations; ++iteration) {
+        // 評価済みの候補だけの反復は評価関数を呼ばないので、ここで外部の停止条件（時間上限）を確かめる
+        if (should_stop && should_stop()) {
+            result.stop = StopReason::BudgetExhausted;
+            return result;
+        }
         // tabuでない候補を並べ順で集める。全候補がtabuなら最も古いtabuを解除する
         std::vector<std::size_t> free;
         while (true) {

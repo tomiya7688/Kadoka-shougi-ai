@@ -11,12 +11,16 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 
 namespace kadoka::tabu {
 
 // 登録ID（Registry ID）の識別子
 inline constexpr const char* kPureTabuSearchId = "pure_tabu_search";
+
+// 探索の深さの上限（#542 の仮の値）。depth_limit がこれを超えたら上限に丸める
+inline constexpr unsigned kMaxSearchDepth = 16; // 仮の値（#542）
 
 /*
 {
@@ -49,13 +53,15 @@ struct PureTabuOptions {
   "処理": [
     "合法手を生成し、無ければ投了相当の結果を返す",
     "各根手を固定深さのminimaxで評価する（ノード上限と時間上限を超えたら評価を捨てて止める）",
-    "評価を run_tabu_search に渡して最良の根手を得る",
+    "履歴つきの探索では、各局面で千日手・連続王手を Core の adjudicate_repetition で判定する",
+    "評価を run_tabu_search に渡して最良の根手を得る（時間上限は反復の先頭でも確かめる）",
     "評価が1つも終わらなければ最初の合法手を返す（合法fallback）"
   ],
   "フィールド": { "options_": "探索の設定（構築時に固定）" },
   "補足": [
     "評価器は alpha_beta::MaterialEvaluator に固定する（対照群と同じ評価器）",
-    "相手の協力を前提にしない。手番側の視点のスコアを返す"
+    "相手の協力を前提にしない。手番側の視点のスコアを返す",
+    "深さは depth_limit の値を検査し、0 は既定の深さ、上限超えは kMaxSearchDepth に丸める。info に実深度と丸めの理由を書く（#542）"
   ]
 }
 */
@@ -91,7 +97,37 @@ class PureTabuSearchEngine final : public shogi::Engine {
     [[nodiscard]] shogi::SearchResult search(const shogi::Position& position,
                                              const shogi::SearchLimits& limits) override;
 
+    // {
+    //   責務: [history_aware: 履歴つき探索を実装しているかを返す],
+    //   戻り値: [aware: 常に true],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] bool history_aware() const override;
+
+    // {
+    //   責務: [search: 履歴つきの探索要求を処理し、履歴の千日手・連続王手を評価に使う],
+    //   処理: [1: 履歴が空、または末尾が探索対象と一致しなければ拒否する] [2: search_with_history に委譲する],
+    //   引数: [request: 局面・制限・履歴をまとめた要求],
+    //   戻り値: [result: 探索結果（合法手・評価値・ノード数・深さ・説明）],
+    //   副作用: [なし（履歴と局面は変更しない）],
+    //   エラー: [std::invalid_argument: 履歴が空、または履歴の末尾が request.position と一致しない]
+    // }
+    [[nodiscard]] shogi::SearchResult search(const shogi::SearchRequest& request) override;
+
   private:
+    // {
+    //   責務: [search_with_history: 履歴を根からの経路として根手をTabu Searchで選ぶ本体],
+    //   処理: [1: 合法手を生成する] [2: 深さ・予算・停止条件を決める] [3: 根手ごとに履歴つきminimaxで評価する] [4: 最良の根手を返す],
+    //   引数: [position: 探索する局面] [limits: 探索の制限] [history: 初期局面から position までの局面列（末尾は position）],
+    //   戻り値: [result: 探索結果],
+    //   副作用: [なし],
+    //   エラー: [なし]
+    // }
+    [[nodiscard]] shogi::SearchResult search_with_history(const shogi::Position& position,
+                                                          const shogi::SearchLimits& limits,
+                                                          std::span<const shogi::Position> history);
+
     PureTabuOptions options_;
 };
 
