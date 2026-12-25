@@ -101,7 +101,7 @@ Preset manifest（[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)）と同じ項目�
 - Technique Manifest の Preset カタログ登録（依存: #302 の手法ごとの Preset 登録。`tools/preset_catalog` へ登録する作業は、ここでは行っていません）。
 - 系列長を伸ばした計測（T=1024 以上など）の既定の条件（未決定。CLI の `--seq-len` で指定すれば実行できます）。
 
-## 仕様不足（推測で作らず飛ばした項目）
+## 仕様不足（#248）
 
 - Issue #248 の本文には完了条件の箇条書きがなく、「精度・latency・VRAM・学習安定性を Mahjong / Tetris で計測する」と「Technique Manifest で backend を差し替え可能にする」だけが書かれています。後者は実装済みです。前者の数値の合格基準（例: 精度の下限、latency や VRAM の上限）は仕様がないため作っていません。
 - Mahjong / Tetris の本計測の評価条件（系列長の既定値、学習量、保留データの作り方）は未決定です。
