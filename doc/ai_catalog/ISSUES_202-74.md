@@ -724,8 +724,8 @@ ______________________________________________________________________
 - 目的（本文より）: 「学習コードが「import/buildは通るが実際には1stepも学習できない」状態を防ぐため、CI Runner上で完走する小規模Training Smoke Testを毎回実行する。」
 - 完了条件（状態つき）:
   - [x] CI上でtiny training完走（実装場所: .github/workflows/ci.yml の "Installed training smoke" / テスト: tools/reference_trainer/smoke/main.cpp）
-  - [ ] checkpoint再読込（未確認のため未実装扱い / テスト: なし。保存は tools/trainer_v1/src/trainer_v1.cpp:save_trainer_checkpoint）
-  - [ ] inference成功（未確認のため未実装扱い / テスト: なし）
+  - [x] checkpoint再読込（実装場所: tools/reference_trainer/smoke/main.cpp の run_smoke（save_checkpoint → load_checkpoint → restore_state） / テスト: tests/training_smoke_test.cmake で出力 checkpoint の存在を検査）
+  - [x] inference成功（実装場所: tools/reference_trainer/smoke/main.cpp の run_smoke（復元した学習器の predict が有限値で、学習器の結果と一致することを検査） / テスト: tests/training_smoke_test.cmake で完了表示を検査）
   - [x] failure時artifact/log取得（実装場所: .github/workflows/ci.yml の "Upload training smoke output on failure" / テスト: なし）
 - 仕様（要約）:
   - tiny fixture dataset、CPU 前提の小モデル、数 step のみ train、loss / metric が finite であること、checkpoint の save / load、inference を 1 回以上、deterministic seed。
