@@ -136,7 +136,8 @@ target_include_directories(kadoka_shogi_pure_thompson PUBLIC ${CMAKE_CURRENT_SOU
 target_link_libraries(kadoka_shogi_pure_thompson PUBLIC kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_pure_successor_features_gpi: 成功特徴量と GPI で候補手を選ぶ Core 向け Engine を提供する（Issue #552）], 依存: [kadoka_shogi_core] }
-add_library(kadoka_shogi_pure_successor_features_gpi tools/pure_successor_features_gpi/src/sf_gpi_engine.cpp)
+add_library(kadoka_shogi_pure_successor_features_gpi tools/pure_successor_features_gpi/src/sf_gpi_engine.cpp
+                                                       tools/pure_successor_features_gpi/src/sf_gpi_learning.cpp)
 set_target_properties(kadoka_shogi_pure_successor_features_gpi PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 add_dependencies(kadoka_shogi_pure_successor_features_gpi kadoka_rule_check)
@@ -1052,6 +1053,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_successor_features_gpi_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_successor_features_gpi_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [successor_features_learning_test: TD(0)・重み推定・recipe の JSON 形式を小さな線形問題で検証する（Issue #552）], 依存: [kadoka_shogi_pure_successor_features_gpi] }
+  add_executable(successor_features_learning_test tests/successor_features_learning_test.cpp)
+  target_link_libraries(successor_features_learning_test PRIVATE kadoka_shogi_pure_successor_features_gpi)
+  add_test(NAME successor_features_learning_test COMMAND successor_features_learning_test)
+  if(MSVC)
+    target_compile_options(successor_features_learning_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(successor_features_learning_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)

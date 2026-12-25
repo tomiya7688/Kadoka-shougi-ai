@@ -1,7 +1,7 @@
 # Successor Features / GPI v1
 
 - 目的: Issue #552 の第2回リーグ候補（成功特徴量と Generalized Policy Improvement で候補手を選ぶ Core 向け Engine）の仕様と、完了条件ごとの達成状況を定めます。
-- 状態: v1 実装（未達あり。達成状況は後述）。Issue #552 の 4 つの仕様の穴（未見相手・同予算・メモリ上限・学習）は「仕様の決定」で決めた（実行は未実施）
+- 状態: v1 実装（未達あり。達成状況は後述）。学習の純粋関数と recipe 形式は実装済み（学習の実行は未実施）。Issue #552 の 4 つの仕様の穴（未見相手・同予算・メモリ上限・学習）は「仕様の決定」で決めた（実行は未実施）
 - 最終確認日: 2026-12-25
 
 ## 要約
@@ -45,7 +45,7 @@ v1 の特徴量は、駒得・相手の王手・相手の合法手数の 3 次�
 | 同予算の WDL 基準 | 仕様決定・未実施 | 「同予算」と比較相手は「仕様の決定 2」で決めた（#552） |
 | 合法 fallback | 達成 | 評価 0 件でも先頭の合法手を返す。node_limit = 0 の試験あり |
 | 期限内の完了結果・固定 seed | 達成 | 乱数を使わず、同じ入力で同じ結果。seed は持たない |
-| 学習 recipe と provenance | 仕様決定・未実装 | w と M_i の学習は未実装。目的関数・データ・recipe の形式は「仕様の決定 4」で決めた（#552） |
+| 学習 recipe と provenance | 部分実装 | TD(0)・重み推定・recipe の JSON 形式と検査は実装済み（#552）。自己対局の学習ループと recipe_sha256 の計算は未実装（「学習の実装」を参照） |
 
 ## 仕様の決定（Issue #552）
 
@@ -78,6 +78,19 @@ v1 の特徴量は、駒得・相手の王手・相手の合法手数の 3 次�
 - 理由: 勝敗を目的にすれば、補助報酬を代理目的として最大化する問題（駒得を稼いで負ける）を防げます（#552）。
 - 退けた案: 補助報酬の最大化（代理目的化するため。#552）。外部棋譜の教師あり学習（絶対正解として扱うことになるため。#552）。minimax の探索結果を教師にする（相手方策への依存を検証できなくなるため。#552）。
 
+## 学習の実装（Issue #552）
+
+- 実装: `tools/pure_successor_features_gpi/include/kadoka/successor/sf_gpi_learning.hpp`（`sf_gpi_learning.cpp`）。試験は `successor_features_learning_test`（CTest 登録）です。
+- TD(0): `td0_update` は δ = φ + γ M φ' − M φ を作り、M ← M + α δ φᵀ を適用します（γ = 0.9、α = 0.01 の既定値。#552）。
+- 重み推定: `estimate_reward_weights` は J(w) = Σ (z − w·ψ̄)² + λ‖w‖²（λ = 0.1。#552）の正規方程式を解きます。標本は自己対局 1 局の ψ̄ と勝敗 z です。
+- recipe: `recipe_to_json` は仕様の決定 4 のキー（`schema_version`、`objective`、`data`、`hyperparameters`、`provenance`）を固定の順で書きます。`validate_recipe` は値の範囲と固定値を検査します（#552）。
+- 試験: 定数の φ で M φ が φ/(1−γ) に収束すること、直交する標本で w = z/(1+λ) になること、範囲外の値を拒否すること、recipe の JSON とキー順を検査します。学習は実行していません（#552）。
+- 依存（未実装。#552）:
+  - 自己対局の学習ループ: Core の履歴と終局判定を使う自己対局ドライバが必要です。
+  - 学習の実行: `tools/heavy_job/run_heavy_slot.sh` が main に入るまで実行しません。実行は 1 件ずつ、1 コア固定（`taskset -c 0 nice -n 19`）で行います。
+  - recipe_sha256: 本文の SHA-256 は `kadoka::dataset::sha256_hex`（dataset_registry）に依存します。本モジュールは計算せず、呼び出し側が与えます。
+  - provenance の commit: 実行時に Core と Engine の commit を与えます。
+
 ## 暫定値（#552）
 
 - 駒の価値表、φ2 の正規化（100 で割る）、既定の 2 つの policy と重み `{1.0, 0.5, -0.5}` は暫定です。学習や対局で決め直します。
@@ -87,6 +100,7 @@ v1 の特徴量は、駒得・相手の王手・相手の合法手数の 3 次�
 
 - `pure_successor_features_gpi_test`（CTest 登録）で、特徴量・GPI・アブレーション・固定局面・予算と中断を検査します。
 - 対局ハーネス: `pure_successor_features_gpi_test` に、Registry 登録と先後交換を含む 2 局の headless 対局の試験を含みます。
+- 学習の試験: `successor_features_learning_test`（CTest 登録）。
 - 検査は `python3 tools/check_json_comments.py origin/main HEAD`、`python3 tools/check_shortcuts.py --base origin/main --head HEAD`、`python3 tools/check_docs.py doc`、`python3 tools/check_links.py doc/README.md` で行います。
 
 ## 関連
