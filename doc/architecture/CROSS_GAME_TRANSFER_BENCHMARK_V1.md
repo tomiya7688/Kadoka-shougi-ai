@@ -2,7 +2,7 @@
 
 - 目的: 「他ゲームで効いた思想」が移植先でも有効かを、baseline と technique 追加版の差分でゲームごとに定量評価するための、共通の実験 manifest・結果 schema・#77 review 記録の流れを定めます。
 - 状態: 一部実装（manifest・結果・review 記録の検査はテスト付き。実験の実行と手法の対応付けは未実装。依存: #205 の手法 manifest と各ゲームの Game Adapter）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -102,7 +102,18 @@ TD/Value、Uncertainty routing、Opponent modeling は、対局の経験や結�
 - `python3 tools/transfer_benchmark/transfer_benchmark.py validate-result <result.json> [--manifest <manifest.json>]`: 結果を検査し、manifest があれば照合します。
 - `python3 tools/transfer_benchmark/transfer_benchmark.py validate-review <review.json> [--manifest ...] [--result ...]`: review 記録を検査し、紐付け先を照合します。
 - `python3 tools/transfer_benchmark/transfer_benchmark.py hash <json>`: 正規化ハッシュを表示します。
-- テスト: `python3 -m unittest tests/transfer_benchmark/transfer_benchmark_test.py`
+- テスト: `python3 -I -m unittest discover -s tests/transfer_benchmark -p 'transfer_benchmark_test.py' -t tests/transfer_benchmark`（ファイルパスを直接渡す起動は、モジュール名として解釈されないため使えません）
+
+## 仕様不足（#214）
+
+Issue #214 と #77 の要約には、次の点の具体的な仕様がありません。以下は、この設計で暫定的に決めたものです。確定には #77 の正式仕様か、関係する Issue の確認が必要です。
+
+- #77 の review 記録の各項目（applicability、expected benefit、cost、game-specific constraints、license、decision、reason）の形式（自由記述か、区分か、必須かどうか）は #77 の仕様要約にありません。現在の検査は、項目の存在、文字列が空でないこと、採否の区分、紐付け先との一致を確かめます。項目の中身の形式は確かめません。
+- 評価 seed の下限 5、計算量の単位（`nodes`・`playouts`・`milliseconds`）、採否の区分（`adopt`・`reject`・`hold`）は、Issue に値がないため、この設計で決めた暫定値です。
+- 手法 ID（`technique_id`）と #205 の手法カタログの対応付け、`technique_version` の形式は #205 の仕様が必要です。
+- `porting_record` の識別子の形式が [手法移植の出典・ライセンス記録](METHOD_PORTING_PROVENANCE.md) の識別子と一致するかは未確認です。
+- 結果の集計は、完了した seed の差分の平均だけです。ばらつき、信頼区間、検定の扱いは未定です。
+- 計算量を揃える比較について、ゲームごとの探索単位（ノード数と playout 数など）の換算は未定です。
 
 ## 未実装（依存先）
 
