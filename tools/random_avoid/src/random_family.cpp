@@ -129,7 +129,7 @@ RandomDecision make_decision(const RandomSeedKey& key, const std::uint64_t game_
 /*
 {
   "責務": "validate_family_config: Random Family の設定が範囲内か検査する",
-  "処理": ["temperature が有限かつ 0 より大きいか確かめる", "epsilon が [0, 1] の有限値か確かめる", "lambda が有限かつ 0 以上か確かめる"],
+  "処理": ["temperature が有限かつ 0 より大きいか確かめる", "epsilon が [0, 1] の有限値か確かめる", "lambda が有限かつ 0 以上か確かめる", "top_k が 1 以上か確かめる"],
   "引数": {
     "config": "検査する設定"
   },
@@ -147,6 +147,8 @@ void validate_family_config(const RandomFamilyConfig& config) {
         throw std::invalid_argument("RandomFamilyConfig: epsilon must be finite in [0, 1]");
     if (!std::isfinite(config.lambda) || config.lambda < 0.0)
         throw std::invalid_argument("RandomFamilyConfig: lambda must be finite and non-negative");
+    if (config.top_k == 0)
+        throw std::invalid_argument("RandomFamilyConfig: top_k must be at least 1");
 }
 
 /*
@@ -174,6 +176,8 @@ std::string_view family_name(const RandomFamilyKind kind) noexcept {
         return "pure_epsilon_greedy_v1";
     case RandomFamilyKind::rank:
         return "pure_rank_sampling_v1";
+    case RandomFamilyKind::top_k:
+        return "pure_topk_random_v1";
     }
     return "pure_uniform_random_v1";
 }
@@ -472,6 +476,44 @@ void add_decision(RandomnessBudget& budget, std::span<const double> probabilitie
     budget.cumulative_entropy += entropy;
     budget.cumulative_kl_from_greedy += kl;
     budget.cumulative_regret += loss;
+}
+
+/*
+{
+  "責務": "choose_top_k: 評価上位 K 手だけから一様に1手を選ぶ（R3 Top-K Random）",
+  "処理": ["K と件数の小さい方を対象の件数とする", "対象の先頭から等確率の累積分布で1手を決める"],
+  "引数": {
+    "key": "参加者ごとに固定の seed の元",
+    "game_id": "対局の識別子",
+    "ply": "手数",
+    "ranked_moves": "評価の良い順に並んだ合法手の列",
+    "k": "上位から残す手の数（1 以上）"
+  },
+  "戻り値": {
+    "decision": "抽選の結果と由来（candidates は上位 K 手）"
+  },
+  "副作用": "なし",
+  "エラー": {
+    "std::invalid_argument": "k が 0 の場合"
+  }
+}
+*/
+RandomDecision choose_top_k(const RandomSeedKey& key, const std::uint64_t game_id, const std::uint64_t ply,
+                            std::span<const Move> ranked_moves, const std::size_t k) {
+    if (k == 0)
+        throw std::invalid_argument("choose_top_k: k must be at least 1");
+
+    const std::size_t pool_size = std::min(k, ranked_moves.size());
+    RandomDecision decision = make_decision(key, game_id, ply, "rank_order", ranked_moves.first(pool_size));
+    if (pool_size == 0)
+        return decision;
+
+    const std::vector<double> probabilities(pool_size, 1.0 / static_cast<double>(pool_size));
+    std::mt19937_64 rng(decision.seed);
+    const std::size_t index = index_by_cdf(probabilities, draw_unit(rng));
+    decision.selected = ranked_moves[index];
+    decision.probability = probabilities[index];
+    return decision;
 }
 
 } /* namespace kadoka::random_avoid */

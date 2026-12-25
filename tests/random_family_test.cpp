@@ -19,6 +19,7 @@ using kadoka::random_avoid::add_decision;
 using kadoka::random_avoid::choose_epsilon_greedy;
 using kadoka::random_avoid::choose_rank;
 using kadoka::random_avoid::choose_softmax;
+using kadoka::random_avoid::choose_top_k;
 using kadoka::random_avoid::family_name;
 using kadoka::random_avoid::kl_from_greedy;
 using kadoka::random_avoid::RandomDecision;
@@ -379,6 +380,62 @@ void test_rank_sampling() {
 
 /*
 {
+  "責務": "test_top_k_sampling: Top-K の対象範囲・等確率・再現性・不正な K の拒否を検証する",
+  "処理": ["K が件数以上なら全候補を対象にすることを確かめる", "K 手の外からは選ばれないことを確かめる", "同じ seed で再現することを確かめる", "K が 0 の設定を拒否する"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": {
+    "runtime_error": "検証に失敗した場合"
+  }
+}
+*/
+void test_top_k_sampling() {
+    require(family_name(RandomFamilyKind::top_k) == "pure_topk_random_v1", "top_k family name");
+    const std::vector<Move> ranked = four_moves();
+
+    const RandomDecision all = choose_top_k(RandomSeedKey{3, 3, 3}, 0, 0, ranked, 10);
+    require(all.candidates.size() == ranked.size(), "k above the count must keep every move");
+    require(all.selected.has_value() && std::abs(all.probability - 0.25) < 1e-12,
+            "top_k over all moves must be uniform over the count");
+
+    for (std::uint64_t ply = 0; ply < 200; ++ply) {
+        const RandomDecision decision = choose_top_k(RandomSeedKey{3, 3, 3}, 0, ply, ranked, 2);
+        require(decision.candidates.size() == 2, "top_k must keep exactly K candidates");
+        require(decision.selected.has_value(), "top_k must select when moves exist");
+        const std::size_t index = index_of(ranked, *decision.selected);
+        require(index < 2, "top_k must select only from the first K moves");
+        require(std::abs(decision.probability - 0.5) < 1e-12, "top_k must be uniform over K");
+    }
+
+    const RandomDecision first = choose_top_k(RandomSeedKey{3, 3, 3}, 5, 7, ranked, 3);
+    const RandomDecision again = choose_top_k(RandomSeedKey{3, 3, 3}, 5, 7, ranked, 3);
+    require(same_move(*first.selected, *again.selected), "top_k must reproduce with the same seed");
+
+    const RandomDecision empty = choose_top_k(RandomSeedKey{}, 0, 0, std::span<const Move>{}, 3);
+    require(!empty.selected.has_value(), "top_k without moves must not select");
+
+    bool rejected = false;
+    try {
+        static_cast<void>(choose_top_k(RandomSeedKey{}, 0, 0, ranked, 0));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "k of 0 must be rejected");
+
+    RandomFamilyConfig config{};
+    config.top_k = 0;
+    rejected = false;
+    try {
+        validate_family_config(config);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "top_k config of 0 must be rejected");
+}
+
+/*
+{
   "責務": "test_randomness_budget: エントロピー・KL・後悔量と累積の件数を検証する",
   "処理": ["一様分布のエントロピーが log(n) であることを確かめる", "greedy からの KL が -log p(最善) であることを確かめる", "後悔量と累積の件数を確かめる", "確率が不正な分布を拒否する"],
   "引数": {},
@@ -430,6 +487,7 @@ int main() {
         test_epsilon_greedy_extremes();
         test_epsilon_greedy_probability();
         test_rank_sampling();
+        test_top_k_sampling();
         test_randomness_budget();
     } catch (const std::exception& error) {
         std::cerr << "random_family_test failed: " << error.what() << '\n';
