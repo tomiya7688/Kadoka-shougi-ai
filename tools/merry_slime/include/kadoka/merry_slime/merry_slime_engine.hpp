@@ -30,13 +30,13 @@ enum class DeterminismLevel : std::uint8_t { Logical, Strict };
 //   [seed: randomizerの乱数seed（対局/Participant設定から注入）] [determinism: 決定論レベル] [calibration_version: 統合方式の版（設定hashに含める）]
 // }
 struct MerrySlimeConfig {
-    int depth = 2;
-    std::int64_t node_limit_per_candidate = 20000;
+    int depth = 2; // 仮の値（#16）: 根拠の測定が無い初期深さ。固定ベンチで確定する
+    std::int64_t node_limit_per_candidate = 20000; // 仮の値（#16）: 候補ごとのノード上限。測定無しの初期値
     double randomizer = 0.0;
-    double near_best_threshold = 0.3;
-    std::uint64_t seed = 1;
+    double near_best_threshold = 0.3; // 仮の値（#16）: 同等とみなす統合差（歩1枚≈1.0）。リーグ対局で確定する
+    std::uint64_t seed = 1; // 仮の値（#16）: 既定seed。対局/Participant設定から注入して上書きする
     DeterminismLevel determinism = DeterminismLevel::Logical;
-    std::string calibration_version = "v1";
+    std::string calibration_version = "v1"; // 仮の値（#16）: 統合方式の版。calibration実体（#204）の確定まで暫定
 };
 
 // {

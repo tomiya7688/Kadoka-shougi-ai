@@ -1,8 +1,8 @@
 # 賢者メリースライム Engine 骨格 v1
 
 - 目的: 評価・事前確率などの部品を交換可能に統合する最小Engine骨格と、randomizer=0の決定論経路の仕様を定めます。
-- 状態: v1 骨格（Issue #16）。完了条件の一部が達成、残りは後続段階です（後述）。
-- 最終確認日: 2026-12-20
+- 状態: v1 骨格（Issue #16）。完了条件の骨格・統合・決定論・試験・設計書は達成し、依存先の実体は未実装です（後述）。
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -42,6 +42,29 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 `tests/merry_slime_engine_test.cpp`: 部品差し替え、統合、randomizer=0 の再現性、固定 seed の再現性と同等集合内選択、明確差での不発、cancel・時間上限・Strict、不正設定。
 
-## 未達（後続）
+## 仮の値
 
-TT・静止探索・confidence/con adapter・MLモデル接続・定跡実体・Dataset Registry 連携・ベンチ昇格ゲートは #16 の後続段階です。
+| 値 | 既定値 | 理由 | 確定に必要な測定 | 管理 |
+| --- | --- | --- | --- | --- |
+| `depth` | 2 | 根拠の測定が無い初期深さです（仮の値（#16））。 | 固定ベンチの深さ別 Elo・時間 | #16 |
+| `node_limit_per_candidate` | 20000 | 候補ごとのノード上限の初期値です（仮の値（#16））。 | NPS と時間予算の実測 | #16 |
+| `near_best_threshold` | 0.3 | 同等とみなす統合差の初期値です（仮の値（#16））。 | リーグ対局での同等判定と勝率 | #16 |
+| `seed` | 1 | 既定 seed です（仮の値（#16））。対局/Participant 設定から注入して上書きします。 | なし（設定値） | #16 |
+| `calibration_version` | "v1" | 統合方式の版の暫定名です（仮の値（#16））。 | calibration 実体の確定 | #204 |
+
+## 未実装（依存）
+
+完了条件のうち、engine skeleton・component aggregation・deterministic mode・tests・doc/ai は v1 で満たしています。次の項目は依存先が main に無いため未実装です。口（インターフェース）だけを用意しています。
+
+| 項目 | 状態 | 依存 | 接続する口 |
+| --- | --- | --- | --- |
+| ML/NNUE value（ValueEvaluator） | 未実装（依存: #204） | 評価関数の実体とモデル形式（NNUE 系の方式選定は #244） | `RootScorer` |
+| 定跡・policy の PriorProvider 実体 | 未実装（依存: #202, #233） | 定跡の領域仕様と policy の供給元。`prior` の値の意味（評価への加点か候補制御か）は未決定のため、実装せず #16 で決めます | `PriorProvider` |
+| Expert・Novelty・Scout の実体 | 未実装（依存: #518, #250, #352） | 専門AI側の接続仕様 | `RootScorer` / `PriorProvider` |
+| TT・position hash | 未実装（依存: #217） | 履歴付き局面の共通基盤。Core 側の position key は main に無い | 探索 v2 の SearchContext（未定） |
+| 静止探索・PVS・aspiration | 未実装（依存: #204, #206） | AlphaBeta v2 の停止・探索基盤 | `AlphaBetaScorer` の内部 |
+| confidence adapter（decision_confidence） | 未実装（依存: #206, #261） | root 候補の安定性の観測と校正 | `MerrySlimeTelemetry` の拡張（未定） |
+| Dataset Registry 連携 | 未実装（依存: #547） | 学習データの provenance と role 分離 | `MerrySlimeTelemetry` と `config_hash` |
+| ベンチ昇格ゲート | 未実装（依存: #50） | Champion/Candidate 評価ゲート | `config_hash` による比較 |
+
+依存先の番号は Issue のタイトルから対応づけた候補です。依存先の Issue を実装する時に、この表を更新します。
