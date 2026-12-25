@@ -57,6 +57,19 @@ Hyper Fast は、極端に短い時間でも合法で致命的でない手を返
 1. `node_limit` は work unit の上限として扱います。`fixed_work_units` を指定すると時計を使わない決定的な動作になります。
 1. 期限と中断は、scan では 8 単位ごと、refine では 1 単位ごと、静的探索では 16 節点ごとに確認します。
 
+## 停止時の手の選び方（Issue #503）
+
+どの停止理由（`converged`・`work_limit`・`probe_limit`・`deadline`・`cancel`）でも、返す手は同じ規則で決まります。
+
+1. 返す手は順位表の先頭（rank 0）です。`hf_snapshot.best` と `hf_candidate_by_rank(0)` の手は一致します（#503）。
+2. 順位は FastScore の降順です。同点は合法手の添字が小さい方を先にします。決定的な再現のためです（#503）。
+3. 順位表に入るのは採点済みの候補だけです。添字が `scanned` 以上の候補は、まだ採点していないので返す手になりません（#503）。
+4. 途中で止まった候補更新は捨てます。返す手は、完了した更新を反映した後の順位表で決まります（#503）。
+5. 採点済みの候補が 1 つも無い時の手は、合法手の先頭（fallback）です（#503）。
+6. 合法手の集合は正本の `generate_legal_moves` が決めます。C コアは、その集合の中からしか手を選びません（#503）。
+
+この規則は学習した値を使いません。停止閾値の学習（予算別の停止閾値、keep/drop 閾値）は未達で、依存先は学習の実行です（#503）。試験は `hyper_fast_core_test` の `test_stop_time_selection` です（#503）。
+
 ## C ABI
 
 公開ヘッダーは `tools/hyper_fast/include/kadoka/hyper_fast/hyper_fast_core.h` です。ABI の版は `HF_ABI_VERSION`（1）、コアの版は `HF_CORE_VERSION` です。
@@ -197,7 +210,7 @@ hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` �
 
 | 検査                            | 内容                                                                                       |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
-| `hyper_fast_core_test`        | ABI、変換の往復、符号、Phase 0、anytime の単調性、取り・捨て駒、決定性、期限・中断（別スレッド含む）、確保 0、多数局面の合法性                |
+| `hyper_fast_core_test`        | ABI、変換の往復、符号、Phase 0、anytime の単調性、停止時の手の選び方（#503）、取り・捨て駒、決定性、期限・中断（別スレッド含む）、確保 0、多数局面の合法性                |
 | `hyper_fast_engine_test`      | SearchRequest と履歴、trajectory と provenance、連続王手の反則手を返さないこと、trajectory の JSON Lines 書き出し、Registry、公式・data-generation League、ランダムに負けないこと |
 | `hyper_fast_bench_test`       | 局面生成の決定性、quality-latency の傾向、αβ との比較、offline 学習                                          |
 | `hyper_fast_no_alloc_test`    | C コアが確保関数を参照しないこと                                                                        |

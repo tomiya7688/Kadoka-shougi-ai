@@ -240,6 +240,60 @@ void test_anytime_invariant() {
 
 /*
 {
+  "責務": { "test_stop_time_selection": "任意の work 上限で止めた時の手の選び方（順位表の先頭、同点は合法手の添字が小さい方、採点済みの候補だけ）が規則どおりか確かめる（Issue #503）" },
+  "処理": ["局面ごとに work 上限を段階的に増やして hf_run で止める", "best は合法手で、順位表の先頭（rank 0）と一致する", "採点済みの候補（添字 < scanned）は先頭より点が低いか、同点で添字が大きい", "converged で止まった時点で終える"],
+  "副作用": { "runner": "hf_run で探索を進める" }
+}
+*/
+void test_stop_time_selection() {
+    const char* const sfens[] = {
+        "lns3gnl/rg1k1+B1b1/p3p3p/2pp3p1/1p1P1p3/P1P3P2/1Ps1PPNPP/4G1R1L/LNSK1GS2 b P 49",
+        "4k4/9/9/4g4/4p4/9/9/9/4R1K2 b - 1",
+    };
+    const std::uint64_t limits_table[] = {1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 400};
+    for (const char* sfen : sfens) {
+        HyperFastRunner runner;
+        const Position position = Position::from_sfen(sfen);
+        const std::vector<Move> legal = generate_legal_moves(position);
+        std::vector<hf_move> moves;
+        for (const Move& m : legal) {
+            moves.push_back(to_core_move(m));
+        }
+        const hf_position converted = to_core_position(position);
+        assert(hf_begin(runner.core(), &converted, moves.data(), static_cast<std::uint32_t>(moves.size())) == 0);
+        for (const std::uint64_t units : limits_table) {
+            hf_limits limits{};
+            limits.max_work_units = units;
+            hf_snapshot snapshot{};
+            const std::uint32_t reason = hf_run(runner.core(), &limits, &snapshot);
+            assert(reason == HF_STOP_WORK_LIMIT || reason == HF_STOP_CONVERGED);
+            assert(contains(legal, from_core_move(snapshot.best)));
+            if (snapshot.top_count == 0) {
+                continue;
+            }
+            hf_entry top{};
+            assert(hf_candidate_by_rank(runner.core(), 0, &top) == 0);
+            assert(move_to_usi(from_core_move(top.move)) == move_to_usi(from_core_move(snapshot.best)));
+            assert(top.score == snapshot.score);
+            for (std::uint32_t index = 0; index < snapshot.scanned; ++index) {
+                hf_entry entry{};
+                std::int32_t initial_rank = 0;
+                std::int32_t final_rank = 0;
+                assert(hf_candidate_by_index(runner.core(), index, &entry, &initial_rank, &final_rank) == 0);
+                assert(entry.score <= top.score);
+                if (entry.score == top.score) {
+                    assert(index >= top.index);
+                }
+            }
+            if (reason == HF_STOP_CONVERGED) {
+                break;
+            }
+        }
+    }
+}
+
+/*
+{
   "責務": { "test_tactics": "取れる駒を取り、守られた歩に飛車を捨てないことを確かめる" },
   "処理": ["無防備な金を取る", "守られた歩を飛車で取る手は選ばない"]
 }
@@ -444,6 +498,7 @@ int main() {
     test_eval_sign();
     test_phase0_fallback();
     test_anytime_invariant();
+    test_stop_time_selection();
     test_tactics();
     test_determinism_and_work_limit();
     test_deadline_and_cancel();
