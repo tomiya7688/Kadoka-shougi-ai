@@ -335,6 +335,12 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_shogi_action_proposal: 事前確率の高い候補集合を選び、提案外を確率的に監査する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_action_proposal tools/action_proposal/src/action_proposal.cpp)
+
+target_include_directories(kadoka_shogi_action_proposal
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/action_proposal/include)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -403,6 +409,13 @@ if(BUILD_TESTING)
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
   target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+endif()
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_action_proposal_test: 候補集合の順序・拡張・監査・入力検証を検証する], 依存: [kadoka_shogi_action_proposal] }
+  add_executable(kadoka_action_proposal_test tests/kadoka_action_proposal_test.cpp)
+  target_link_libraries(kadoka_action_proposal_test PRIVATE kadoka_shogi_action_proposal)
+  add_test(NAME kadoka_action_proposal_test COMMAND kadoka_action_proposal_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
