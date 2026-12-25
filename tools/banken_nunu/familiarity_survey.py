@@ -116,6 +116,107 @@ def survey_familiarity(samples: Sequence[SurveySample], policy: FamiliarityPolic
     return SurveyReport(levels=summaries, comparable=comparable, ordered=ordered)
 
 
+# 閾値の候補 1 組が採用できなかった理由。
+# {
+#   "責務": {"CandidateRejection": "閾値の候補のうち、採用できなかった組と理由を表す"},
+#   "フィールド": {
+#     "high": "候補の high_threshold",
+#     "low": "候補の low_threshold",
+#     "reason": "採用できなかった理由（文字列）"
+#   },
+#   "補足": ["理由は人が読む文言で、判定の分岐には使わない"]
+# }
+@dataclass(frozen=True)
+class CandidateRejection:
+    high: float
+    low: float
+    reason: str
+
+
+# 閾値の決定結果。採用した組（無ければ None）と、採用できなかった候補を持つ。
+# {
+#   "責務": {"ThresholdChoice": "閾値の候補から採用した組と、その分離の大きさを表す"},
+#   "フィールド": {
+#     "policy": "採用した FamiliarityPolicy（適格な候補が無ければ None。既定値は変えない）",
+#     "separation": "採用した組の HIGH の平均 - LOW の平均（採用が無ければ None）",
+#     "rejected": "採用できなかった候補と理由の列"
+#   },
+#   "補足": ["適格な候補が無い時は、仮の値を実測の代わりに使わず None のまま返す（#202・#513）"]
+# }
+@dataclass(frozen=True)
+class ThresholdChoice:
+    policy: FamiliarityPolicy | None
+    separation: float | None
+    rejected: tuple[CandidateRejection, ...]
+
+
+# 閾値の候補から、実測で適格かつ段階差が最大の組を選ぶ（決定の規則は #513）。
+# {
+#   "責務": {"choose_thresholds": "実測の観測から、閾値の候補の中で規則に従う組を 1 つ選ぶ"},
+#   "処理": [
+#     "low が high 以下の組だけを候補にする（違反は理由を付けて rejected に入れる）",
+#     "各組で survey_familiarity を行う",
+#     "適格は comparable かつ ordered かつ 3 段階すべての件数が min_level_count 以上の組",
+#     "適格の中で HIGH の平均 - LOW の平均（separation）が最大の組を選ぶ",
+#     "同点は high が大きい組、次に low が大きい組を選ぶ（より厳しい HIGH を優先する安全側の規則）"
+#   ],
+#   "引数": {
+#     "samples": "実測の観測の列",
+#     "high_candidates": "候補の high_threshold の列",
+#     "low_candidates": "候補の low_threshold の列",
+#     "base": "距離・visit の基準に使う FamiliarityPolicy（閾値は候補で置き換える）",
+#     "min_level_count": "段階ごとに必要な最小の件数（1 以上）"
+#   },
+#   "戻り値": {"choice": "採用した組と、採用できなかった候補"},
+#   "エラー": {"ValueError": "min_level_count が 1 未満の時"},
+#   "補足": [
+#     "min_level_count の既定値 30 は、段階の平均の揺れを抑える下限の目安（#513。実測の分散を見て見直す）",
+#     "分離の最大化は端の閾値を選びやすいため、件数の下限で小さい段階の平均を除く（#513）",
+#     "候補の組は呼び出し側が与える（この部品は候補の範囲を決めない。範囲の決め方は実測の設計で #513）"
+#   ]
+# }
+def choose_thresholds(
+    samples: Sequence[SurveySample],
+    high_candidates: Sequence[float],
+    low_candidates: Sequence[float],
+    base: FamiliarityPolicy,
+    min_level_count: int,
+) -> ThresholdChoice:
+    if min_level_count < 1:
+        raise ValueError("min_level_count は 1 以上が必要です")
+    rejected: list[CandidateRejection] = []
+    best: tuple[tuple[float, float, float], FamiliarityPolicy, float] | None = None
+    for high in high_candidates:
+        for low in low_candidates:
+            # 閾値の組は FamiliarityPolicy の検査（範囲・low が high 以下）に従う
+            try:
+                policy = FamiliarityPolicy(high, low, base.max_distance, base.min_coverage)
+            except ValueError as error:
+                rejected.append(CandidateRejection(high, low, str(error)))
+                continue
+            report = survey_familiarity(samples, policy)
+            if not report.comparable:
+                rejected.append(CandidateRejection(high, low, "3 段階に観測が揃わない"))
+                continue
+            if not report.ordered:
+                rejected.append(CandidateRejection(high, low, "HIGH ≥ MEDIUM ≥ LOW の平均が保たれない"))
+                continue
+            counts = {summary.level: summary.count for summary in report.levels}
+            short = [level.value for level, count in counts.items() if count < min_level_count]
+            if short:
+                rejected.append(CandidateRejection(high, low, f"件数が {min_level_count} 件未満の段階がある: {', '.join(short)}"))
+                continue
+            means = {summary.level: summary.mean_outcome for summary in report.levels}
+            separation = round(means[FamiliarityLevel.HIGH] - means[FamiliarityLevel.LOW], 6)
+            # 比べる鍵は（分離、high、low）の順に大きい組を選ぶ
+            key = (separation, high, low)
+            if best is None or key > best[0]:
+                best = (key, policy, separation)
+    if best is None:
+        return ThresholdChoice(policy=None, separation=None, rejected=tuple(rejected))
+    return ThresholdChoice(policy=best[1], separation=best[2], rejected=tuple(rejected))
+
+
 # JSON Lines の 1 行を観測に変換する。
 # {
 #   "責務": {"parse_sample_line": "JSON Lines の 1 行を SurveySample にする"},
@@ -149,7 +250,7 @@ def parse_sample_line(line: str) -> SurveySample:
 #   "引数": {"argv": "コマンドライン引数（省略時は sys.argv）"},
 #   "戻り値": {"exit_code": "成功は 0、入力の誤りは 1"},
 #   "エラー": {"ValueError": "入力の 1 行が不正な時は標準エラーに出して 1 を返す"},
-#   "補足": ["閾値の既定値は FamiliarityPolicy の既定値を使い、--high などで上書きできる"]
+#   "補足": ["閾値の既定値は FamiliarityPolicy の既定値を使い、--high などで上書きできる", "--high-candidates と --low-candidates を両方指定すると choose_thresholds で閾値を決め、decision を出す（#513）"]
 # }
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="familiarity の段階境界を実測データから集計する（#513）")
@@ -158,9 +259,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--low", type=float, default=FamiliarityPolicy().low_threshold)
     parser.add_argument("--max-distance", type=int, default=FamiliarityPolicy().max_distance)
     parser.add_argument("--min-coverage", type=int, default=FamiliarityPolicy().min_coverage)
+    parser.add_argument("--high-candidates", help="閾値の候補 high のカンマ区切り（指定時は choose_thresholds で決定する）")
+    parser.add_argument("--low-candidates", help="閾値の候補 low のカンマ区切り（指定時は choose_thresholds で決定する）")
+    parser.add_argument("--min-level-count", type=int, default=30, help="段階ごとの最小件数（決定時のみ使う。#513）")
     args = parser.parse_args(argv)
+    deciding = args.high_candidates is not None or args.low_candidates is not None
     try:
         policy = FamiliarityPolicy(args.high, args.low, args.max_distance, args.min_coverage)
+        if deciding and (args.high_candidates is None or args.low_candidates is None):
+            raise ValueError("--high-candidates と --low-candidates は両方を指定します")
+        high_candidates = _parse_candidates(args.high_candidates) if deciding else []
+        low_candidates = _parse_candidates(args.low_candidates) if deciding else []
         with args.input.open(encoding="utf-8") as handle:
             samples = [parse_sample_line(line) for line in handle if line.strip()]
     except (OSError, ValueError) as error:
@@ -178,8 +287,49 @@ def main(argv: Sequence[str] | None = None) -> int:
         "comparable": report.comparable,
         "ordered": report.ordered,
     }
+    if deciding:
+        try:
+            choice = choose_thresholds(samples, high_candidates, low_candidates, policy, args.min_level_count)
+        except ValueError as error:
+            print(f"入力の誤り: {error}", file=sys.stderr)
+            return 1
+        output["decision"] = {
+            "rule": DECISION_RULE,
+            "min_level_count": args.min_level_count,
+            "adopted": None
+            if choice.policy is None
+            else {"high": choice.policy.high_threshold, "low": choice.policy.low_threshold, "separation": choice.separation},
+            "rejected": [{"high": r.high, "low": r.low, "reason": r.reason} for r in choice.rejected],
+        }
     print(json.dumps(output, ensure_ascii=False, indent=2))
     return 0
+
+
+# 決定の規則の文言（結果の JSON に入れ、後で読む人が規則を追えるようにする。#513）
+DECISION_RULE = (
+    "適格（3 段階すべて件数 ≥ min_level_count、かつ ordered）の中で HIGH の平均 - LOW の平均が最大の組。"
+    "同点は high が大きい組、次に low が大きい組。適格が無ければ採用なし（既定値は変えない）"
+)
+
+
+# カンマ区切りの数値の列を読む。
+# {
+#   "責務": {"_parse_candidates": "カンマ区切りの閾値候補を float の列にする"},
+#   "引数": {"text": "例 \"0.6,0.8\""},
+#   "戻り値": {"values": "数値の列"},
+#   "エラー": {"ValueError": "空の項目や数値でない項目がある時"}
+# }
+def _parse_candidates(text: str) -> list[float]:
+    values: list[float] = []
+    for item in text.split(","):
+        try:
+            value = float(item)
+        except ValueError as error:
+            raise ValueError(f"閾値の候補が数値ではありません: {item!r}") from error
+        if not math.isfinite(value):
+            raise ValueError(f"閾値の候補は有限な値が必要です: {item!r}")
+        values.append(value)
+    return values
 
 
 if __name__ == "__main__":

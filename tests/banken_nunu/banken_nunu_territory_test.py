@@ -340,6 +340,75 @@ class FamiliaritySurveyTest(unittest.TestCase):
         output = json.loads(result.stdout)
         self.assertTrue(output["ordered"])
 
+    # {
+    #   "責務": {"test_choose_thresholds_picks_max_separation": "適格な候補の中で HIGH - LOW の分離が最大の組を選び、同点は high が大きい組を選ぶことを確かめる"},
+    #   "処理": ["段階の件数の下限を 1 にする（この検査では件数より規則を見る）", "high の候補 0.8 と 0.9、low の候補 0.4 で比べる", "分離は両方 0.9 なので high が大きい 0.9 を選ぶ"],
+    #   "補足": ["手計算: HIGH の平均 0.6、MEDIUM の平均 0.2、LOW の平均 -0.3 で分離は 0.9（#513）"]
+    # }
+    def test_choose_thresholds_picks_max_separation(self) -> None:
+        choice = fs.choose_thresholds(
+            FamiliaritySurveyTest._samples(-0.3), [0.8, 0.9], [0.4], bt.FamiliarityPolicy(), 1
+        )
+        self.assertIsNotNone(choice.policy)
+        self.assertEqual(choice.policy.high_threshold, 0.9)
+        self.assertEqual(choice.policy.low_threshold, 0.4)
+        self.assertAlmostEqual(choice.separation, 0.9)
+        self.assertEqual(choice.rejected, ())
+
+    # {
+    #   "責務": {"test_choose_thresholds_rejects_small_levels_and_bad_pairs": "件数の下限・低い段階・low が high を超える組を採用せず、理由を残すことを確かめる"},
+    #   "処理": ["件数の下限 2 では LOW が 1 件なので採用なし", "low が high を超える組は理由付きで rejected に入る", "採用なしは policy None・separation None"]
+    # }
+    def test_choose_thresholds_rejects_small_levels_and_bad_pairs(self) -> None:
+        choice = fs.choose_thresholds(
+            FamiliaritySurveyTest._samples(-0.3), [0.8], [0.4, 0.9], bt.FamiliarityPolicy(), 2
+        )
+        self.assertIsNone(choice.policy)
+        self.assertIsNone(choice.separation)
+        reasons = {(r.high, r.low): r.reason for r in choice.rejected}
+        self.assertIn((0.8, 0.9), reasons)  # low が high を超える組は FamiliarityPolicy の検査で退ける
+        self.assertIn((0.8, 0.4), reasons)  # 件数の下限 2 に届かない段階がある
+        with self.assertRaises(ValueError):
+            fs.choose_thresholds([], [0.8], [0.4], bt.FamiliarityPolicy(), 0)
+
+    # {
+    #   "責務": {"test_choose_thresholds_rejects_non_monotone": "境界の単調性が崩れる組は適格にせず、全て不適格なら採用なしになることを確かめる"},
+    #   "処理": ["LOW の専門の優位を 0.9 にして単調性を崩す", "候補の組は不適格の理由 ordered 違反になり、採用なし"]
+    # }
+    def test_choose_thresholds_rejects_non_monotone(self) -> None:
+        choice = fs.choose_thresholds(
+            FamiliaritySurveyTest._samples(0.9), [0.8], [0.4], bt.FamiliarityPolicy(), 1
+        )
+        self.assertIsNone(choice.policy)
+        self.assertEqual(len(choice.rejected), 1)
+        self.assertIn("平均が保たれない", choice.rejected[0].reason)
+
+    # {
+    #   "責務": {"test_cli_decision_output": "CLI が候補を指定した時に decision を出し、片方だけの指定と不正な候補を 1 で返すことを確かめる"},
+    #   "処理": ["正しい候補の指定で decision の採用と規則の文言を見る", "high だけの指定で終了コード 1", "数値でない候補で終了コード 1"]
+    # }
+    def test_cli_decision_output(self) -> None:
+        good = [
+            '{"distance": 0, "coverage_visits": 20, "outcome": 0.5}',
+            '{"distance": 1, "coverage_visits": 10, "outcome": 0.2}',
+            '{"distance": 3, "coverage_visits": 10, "outcome": -0.3}',
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "good.jsonl"
+            path.write_text("\n".join(good) + "\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = fs.main([str(path), "--high-candidates", "0.8,0.9", "--low-candidates", "0.4", "--min-level-count", "1"])
+            self.assertEqual(code, 0)
+            decision = json.loads(out.getvalue())["decision"]
+            self.assertEqual(decision["adopted"]["high"], 0.9)
+            self.assertIn("HIGH の平均 - LOW の平均", decision["rule"])
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(fs.main([str(path), "--high-candidates", "0.8"]), 1)
+                self.assertEqual(fs.main([str(path), "--high-candidates", "x", "--low-candidates", "0.4"]), 1)
+            self.assertIn("入力の誤り", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
