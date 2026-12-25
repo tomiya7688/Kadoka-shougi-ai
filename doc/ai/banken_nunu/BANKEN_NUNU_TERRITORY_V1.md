@@ -82,8 +82,8 @@ fallback は固定の AI に依存させず、`MoveSource`（`select_move(positi
 ## anchor-start 学習
 
 - anchor の局面のスナップショットから self-play を大量に生成します（第一級の方式）。
-- 実対局には経路の走査があるため、一定割合は初期局面から通しで生成します。配分は `split_generation_counts` で決めます（anchor 起点の既定は 70%、仮の値（#202））。
-- 分岐は学習時だけ探索に揺らぎを入れます（root randomization、top-k、opponent diversity、seed、branch depth）。評価時は決定的な profile を使います。
+- 実対局には経路の走査があるため、一定割合は初期局面から通しで生成します。配分は `split_generation_counts` で決めます（anchor 起点の既定は 70%、仮の値（#202）。初期局面から通しで生成する既定は 30%、仮の値（#510））。実運用での割合の確認は未実施です（依存: #510 の実測）。
+- 分岐は学習時だけ探索に揺らぎを入れます（root randomization、top-k、opponent diversity、seed、branch depth）。評価時は決定的な profile を使います。学習時の揺らぎ（top-k・root randomization・branch depth の既定値は仮の値（#510））は、対局 runner へ未接続です（未実装（依存: #510 の runner 対応））。
 - 分岐の seed は `derive_branch_seed`（基準 seed・縄張り・anchor・分岐番号の sha256）で決めます。
 
 ## 逸脱の mining と bucket
@@ -155,7 +155,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | --- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | OpeningTerritory / TerritoryTracker の I/F     | `banken_nunu_territory.py`                                                                                                                                                                                                                   |
 | 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み |
-| 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。接続済み（学習時の分岐の揺らぎは runner に無く未接続）                                      |
+| 3   | anchor-start / deviation self-play 生成計画       | `anchor_selfplay.py`（ジョブの計画と seed・設定 hash。`openings_for_runner` で開始局面の列にする）→ `tools/usi_match/usi_match.py` の `run_match(openings=...)` と `run_pair(fixed_opening=...)`。本 checkout（db50c94）では `anchor_selfplay.py` が無く、`run_match` に `openings` 引数も無いため接続は未確認（依存: #510 の接続確認）。学習時の分岐の揺らぎは未実装（依存: #510）|
 | 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                   |
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
@@ -165,10 +165,10 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 本 v1 の制約:
 
-- 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未接続です。runner へは開始局面（anchor への経路）だけを渡します。
+- 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、既存の対局 runner に無いため未実装です（依存: #510）。runner へは開始局面（anchor への経路）だけを渡します。本 checkout では `anchor_selfplay.py` と runner の `openings` 引数が確認できず、開始局面の接続も未確認です（依存: #510）。
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
-- 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
+- 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。学習時の top-k・root randomization・branch depth の既定値と、初期局面から通しで生成する割合（既定 30%）は仮の値（#510）です。
 
 ## 未確定の点
 
