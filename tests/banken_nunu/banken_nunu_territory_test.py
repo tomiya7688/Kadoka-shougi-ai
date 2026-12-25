@@ -193,6 +193,66 @@ class BankenNunuTerritoryTest(unittest.TestCase):
             tracker.observe(self._obs("Q2", ("a", "b")))
         self.assertEqual(len(tracker.history), 2)
 
+    # {
+    #   "責務": {"test_deviation_rejoining_anchor_with_high_is_in": "逸脱後も信頼度が高く、同型の anchor へ合流したら IN（TRANSPOSITION）になり、比較は不要なことを確かめる"},
+    #   "処理": ["逸脱の経路で、同型の anchor P3 を equivalent として渡す", "IN と TRANSPOSITION になることを見る", "信頼度 HIGH と比較フラグ無しを見る"],
+    #   "補足": ["同型の判定そのものは分割 2 の範囲のため、ここでは結果の受け取りだけを検査する（#202 の再合流の試験）"]
+    # }
+    def test_deviation_rejoining_anchor_with_high_is_in(self) -> None:
+        decision = bt.classify(
+            self._territory(),
+            self._obs("Q5", ("z", "y"), distance=0, visits=10, equivalent=frozenset({"P3"})),
+            bt.FamiliarityPolicy(),
+        )
+        self.assertIs(decision.state, bt.TerritoryState.IN_TERRITORY)
+        self.assertIs(decision.match_kind, bt.MatchKind.TRANSPOSITION)
+        self.assertIs(decision.familiarity_level, bt.FamiliarityLevel.HIGH)
+        self.assertFalse(decision.fallback_comparison)
+
+    # {
+    #   "責務": {"test_deviation_rejoining_anchor_with_medium_requests_comparison": "逸脱後で信頼度が中程度なら、anchor へ合流していても NEAR として比較を要求することを確かめる（#202 の再合流の試験）"},
+    #   "処理": ["距離 1・visit 5 で MEDIUM にする", "同型の anchor P3 を渡す", "NEAR・NEAR の一致・比較フラグを見る"]
+    # }
+    def test_deviation_rejoining_anchor_with_medium_requests_comparison(self) -> None:
+        policy = bt.FamiliarityPolicy(high_threshold=0.8, low_threshold=0.3)
+        decision = bt.classify(
+            self._territory(),
+            self._obs("Q5", ("z",), distance=1, visits=5, equivalent=frozenset({"P3"})),
+            policy,
+        )
+        self.assertIs(decision.familiarity_level, bt.FamiliarityLevel.MEDIUM)
+        self.assertIs(decision.state, bt.TerritoryState.NEAR_TERRITORY)
+        self.assertIs(decision.match_kind, bt.MatchKind.NEAR)
+        self.assertTrue(decision.fallback_comparison)
+
+    # {
+    #   "責務": {"test_deviation_rejoining_anchor_with_low_is_out": "逸脱後に anchor へ合流しても、信頼度が低ければ OUT になることを確かめる（#202 の再合流の試験）"},
+    #   "処理": ["距離が上限を超える観測で同型の anchor P3 を渡す", "OUT と一致なしになることを見る"],
+    #   "補足": ["classify の補足どおり、anchor に届いていても信頼度が低ければ OUT にする"]
+    # }
+    def test_deviation_rejoining_anchor_with_low_is_out(self) -> None:
+        decision = bt.classify(
+            self._territory(),
+            self._obs("Q5", ("z",), distance=9, visits=50, equivalent=frozenset({"P3"})),
+            bt.FamiliarityPolicy(),
+        )
+        self.assertIs(decision.state, bt.TerritoryState.OUT_OF_TERRITORY)
+        self.assertIs(decision.match_kind, bt.MatchKind.NONE)
+
+    # {
+    #   "責務": {"test_unknown_position_without_visits_is_out": "未知の anchor で学習データの visit が無い局面は OUT になることを確かめる（未知 anchor の fixture）"},
+    #   "処理": ["anchor に無い局面 U1 を、正規経路に無い経路と visit 0 で渡す", "信頼度 0 で LOW になり OUT になることを見る"]
+    # }
+    def test_unknown_position_without_visits_is_out(self) -> None:
+        decision = bt.classify(
+            self._territory(),
+            self._obs("U1", ("q", "r"), distance=0, visits=0),
+            bt.FamiliarityPolicy(),
+        )
+        self.assertIs(decision.state, bt.TerritoryState.OUT_OF_TERRITORY)
+        self.assertIs(decision.familiarity_level, bt.FamiliarityLevel.LOW)
+        self.assertIs(decision.match_kind, bt.MatchKind.NONE)
+
 
 if __name__ == "__main__":
     unittest.main()

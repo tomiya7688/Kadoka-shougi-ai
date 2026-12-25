@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-25
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -154,14 +154,16 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 分割  | 内容                                            | 実装                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | OpeningTerritory / TerritoryTracker の I/F     | `banken_nunu_territory.py`                                                                                                                                                                                                                                                                                                                                                                                        |
-| 2   | anchor / route の取り込みと OpeningProvider adapter | `shogi_adapter.py`（SFEN・USI の変換と `OpeningProviderSource`）。C++ の `OpeningProvider` の呼び出しは `registry_bridge.py` の `OpeningBridge` → `kadoka_banken_nunu_bridge opening`（`bridge.cpp` の `build_opening_provider`・`answer_opening_queries`）。接続済み                                                                                                                                                                      |
+| 2   | anchor / route の取り込みと OpeningProvider adapter | 未統合。`shogi_adapter.py` と `OpeningBridge`（C++ の `kadoka_banken_nunu_bridge opening`）は本ブランチに含まれません（#509 で統合） |
 | 3   | anchor-start / deviation self-play 生成計画       | 実装済み: 生成計画 `tools/banken_nunu/anchor_selfplay.py`（件数の配分・seed・`GenerationJob`・`openings_for_runner`・`tune_anchor_ratio`、試験: `tests/banken_nunu/anchor_selfplay_test.py`）。生成計画の JSON から `python3 tools/banken_nunu/anchor_selfplay.py --plan P --out O` で開始局面の列を作り、`tools/usi_match/usi_match.py --openings O` へ渡す（#202・#510）。揺らぎは `FluctuationProfile`（`branch_fluctuation.py`）を共有します。学習の実行と 30% の実運用確認は未実施（#202）。 |
-| 4   | Territory Dataset Recipe / provenance         | `territory_recipe.py`（採用判定・同一棋譜の上限・逸脱 bucket・マニフェスト）→ `registry_bridge.py` の `register_recipe` → `kadoka_banken_nunu_bridge dataset-add` → C++ `DatasetRegistry::add`。接続済み                                                                                                                                                                                                                                        |
-| 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                                                                                                                                                                                             |
-| 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                                                                                                                                                                                                    |
-| 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                                                                                                                                                                                                   |
-| 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                                                                                                                                                                                                 |
-| 9   | 専用 benchmark / Champion gate                  | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate）                                                                                                                                                                                                                                                                                                                                                      |
+| 4   | Territory Dataset Recipe / provenance         | 未統合。Recipe・provenance・採用判定は本ブランチに含まれません（#511 で統合） |
+| 5   | SpecialistModel の学習                           | 未統合。`specialist.py` は本ブランチに含まれません（#512 で統合） |
+| 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）。信頼度の入力と閾値の決定は #513 |
+| 7   | Full Engine / fallback 統合                     | 未統合。`engine.py` は本ブランチに含まれません（#514 で統合） |
+| 8   | BankenNunu Package                            | 未統合。`package.py` と登録の bridge は本ブランチに含まれません（#515 で統合） |
+| 9   | 専用 benchmark / Champion gate                  | 未統合。`benchmark.py` は本ブランチに含まれません（#516 で統合） |
+
+分割 1〜9 は Issue #508〜#516 として起票済みです。本ブランチ（#202 分割 3 の続き）に含まれる実装は、分割 1・3 と main の試験の追加だけです。分割 2・4〜9 の実装は他の #202 系ブランチにあり、本ブランチには未統合です。統合は各分割の Issue で行います。
 
 本 v1 の制約:
 
@@ -181,6 +183,23 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 揺らぎ: 学習時は `FluctuationProfile`（root_randomization・top_k・branch_depth。`branch_fluctuation.py` と共有し、二重定義しない）を使う。値は呼び出し側が指定する（既定値は持たない。#202）。評価時は `evaluation_profile()` で揺らぎ無しの profile を使う。
 - 開始局面: `openings_for_runner(jobs, anchor_routes)` は件ごとに、anchor 起点なら anchor の経路（startpos からの USI の手の列）、通しなら空の手列を返す。runner の `run_match(openings=...)` の形に合う。
 - 未実装（#202）: opponent_diversity（runner の揺らぎの項目に無い）、runner が件ごとの seed を使うこと（runner は `match.seed` を使う）、リーグ結果の集計から `tune_anchor_ratio` を呼ぶ処理（分割 9 以降）。
+
+## 仕様不足（#202）
+
+実装に必要だが仕様が決まっていない値と点です。推測で決めず、仮の値は Issue 番号つきで扱います。
+
+- 信頼度のしきい値（high 0.8、low 0.4、max_distance 4、min_coverage 10）: 仮の値です。実測の後に決めます（#513）。
+- 信頼度の入力（特徴量距離・分岐の深さ）: 未実装です。追加の要否は #513 で決めます。
+- 通しとanchor起点の割合（70% / 30%）: 仮の値です。実運用で確かめます（#510、#202）。
+- MEDIUM の比較の選び方（既定は専門側の候補）: 分割 7 で決めます（#514）。
+- 取消・空候補・同点・終局・先後反転の扱い: 分割 7 で決めます（#514）。
+- 逸脱 bucket（canonical / counter / weird）の定義: 暫定です（#511）。
+- dataset_id の表示長（16 桁）: 仮の値です（#511）。
+- 分岐の揺らぎの値（top-k・root randomization・branch depth）: 呼び出し側が指定し、既定値は持ちません（#510）。
+- runner の件ごとの seed と opponent_diversity: runner が未対応のため未実装です（#510）。
+- 専門モデルの architecture（NN など）: 未決です。v1 は軽量モデルです（#512）。
+- 昇格条件（SpecialistEloDelta など）: 未定です（#516）。
+- SFEN・USI の変換の詳細（将棋 adapter）: 分割 2 で決めます（#509）。
 
 ## 未確定の点
 
