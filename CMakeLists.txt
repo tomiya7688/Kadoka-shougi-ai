@@ -526,6 +526,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
   add_test(NAME kadoka_pure_tabu_search_test COMMAND kadoka_pure_tabu_search_test)
 
+  # { 責務: [kadoka_carbon_breathing_test: ダイヤモンド美濃の一致度・守備結合グラフ・Carbon State・資源配分・崩れ予測・再結晶化・Engine adapter・Registry登録を検証する（Issue #339）], 依存: [kadoka_shogi_carbon_breathing] }
+  add_executable(kadoka_carbon_breathing_test tests/carbon_breathing_test.cpp)
+  target_link_libraries(kadoka_carbon_breathing_test PRIVATE kadoka_shogi_carbon_breathing)
+  add_test(NAME kadoka_carbon_breathing_test COMMAND kadoka_carbon_breathing_test)
+
   # { 責務: [kadoka_pure_simulated_annealing_test: Simulated Annealingの停止・近傍・温度0・冷却・校正・予算・最良の独立性・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_simulated_annealing] }
   add_executable(kadoka_pure_simulated_annealing_test tests/pure_simulated_annealing_test.cpp)
   target_link_libraries(kadoka_pure_simulated_annealing_test PRIVATE kadoka_shogi_pure_simulated_annealing)
@@ -596,6 +601,13 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 # { 責務: [kadoka_pure_tabu_match: 固定seedの対局でTabu SearchとαβのReferenceを同予算で比べる], 依存: [kadoka_shogi_pure_tabu_search] [kadoka_shogi_runtime] }
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_carbon_breathing: 炭素呼吸（Issue #339）の守備構造モデルと Core adapter・Registry 個体を提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] [kadoka_shogi_core] }
+add_library(kadoka_shogi_carbon_breathing tools/carbon_breathing/src/carbon_model.cpp
+                                          tools/carbon_breathing/src/carbon_engine.cpp)
+target_include_directories(kadoka_shogi_carbon_breathing
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/carbon_breathing/include)
+target_link_libraries(kadoka_shogi_carbon_breathing PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_best_manifest kadoka_shogi_core)
 
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
