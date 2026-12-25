@@ -316,7 +316,7 @@ target_include_directories(kadoka_shogi_confidence_scorer
 
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
-                                   tools/relabeler/src/relabeler.cpp)
+                                   tools/relabeler/src/relabeler.cpp tools/relabeler/src/teacher_aggregation.cpp)
 
 add_dependencies(kadoka_shogi_relabeler kadoka_rule_check)
 
@@ -748,6 +748,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
   target_link_libraries(kadoka_relabeler_test PRIVATE kadoka_shogi_relabeler)
   add_test(NAME kadoka_relabeler_test COMMAND kadoka_relabeler_test)
+
+  # { 責務: [kadoka_teacher_aggregation_test: 教師候補の尺度別順位・regret・欠損と失敗・合意度を検証する], 依存: [kadoka_shogi_relabeler] }
+  add_executable(kadoka_teacher_aggregation_test tests/kadoka_teacher_aggregation_test.cpp)
+  target_link_libraries(kadoka_teacher_aggregation_test PRIVATE kadoka_shogi_relabeler)
+  add_test(NAME kadoka_teacher_aggregation_test COMMAND kadoka_teacher_aggregation_test)
 
   add_executable(core_smoke_test tests/core_smoke_test.cpp)
   target_link_libraries(core_smoke_test PRIVATE kadoka_shogi_core)

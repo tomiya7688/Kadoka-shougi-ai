@@ -2,7 +2,7 @@
 
 - 目的: 既存のDatasetサンプルの局面を複数のAI backendで評価し、元レコードを保持したままRelabelRecordとして返す機能を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 ## 目的と利用
 
@@ -46,3 +46,30 @@ RelabelRecordは以下をまとめて返します。
 ## 単一sampleの完了確認
 
 kadoka_relabeler_testは異なる2個のAI出力、元ラベルとprovenanceの保持、途中AI失敗後の継続、重複個体と不足・未設定入力の拒否を検査します。
+
+## 教師候補手の異尺度集約（#563）
+
+- 対象（実装済み）: 教師ごとの候補手を尺度（cp・mate・WDL）別に順位付けし、尺度内のregretと教師間の合意度を集約する `aggregate_teacher_candidates` と、既存 `RelabelEvaluation` を cp の教師判定へ変換する `make_judgement_from_relabel` を `tools/relabeler` に置きます。
+- 状態: cp・mate・WDLの順位とregret、欠損と失敗の区別、合意度、既存relabelingとの比較を、`kadoka_teacher_aggregation_test` で検査します。
+
+### 集約の規則
+
+- 尺度を混ぜません。cp・mate・WDLの値は、同じ教師の中でだけ比べ、平均も尺度ごとに分けます。
+- 順位（教師内）: cpは評価値の大きい順、mateは勝つ詰みが短い順、負ける詰みが長い順、WDLは勝ち確率から負け確率を引いた値の大きい順です。同点は同順位にし、次の順位は飛ばします（競争順位）。
+- regret: 教師内の最善キーと候補のキーの差です。mateはキーの差（順位換算）なので、単位は尺度ごとに報告します。
+- 状態: `completed`（評価済み）、`missing`（教師の候補集合に無い、または欠損）、`failed`（評価の失敗、または教師全体の失敗）を分けて数えます。regretの平均と最大は評価済みだけで求めます。
+- 合意度: 両方が評価済みのtop候補を持つ組だけを比べ、top候補集合が交わる組を一致とします。失敗または欠損の組は分母から外し、`excluded_pairs` に数えます。
+- 入力順: 教師をIDの順に並べてから集約するため、教師の入力順を入れ替えても結果は変わりません。
+- 契約違反（教師IDや候補手の重複、完了なのに評価値なし、尺度と値の型の不一致、失敗教師の完了候補、WDLの和が1でない、mateの手数が0）は `std::invalid_argument` で拒否します。
+
+### 既存relabelingとの比較
+
+- 既存の `evaluate_relabel_sample` は集約を持たず、各AIの結果を並べるだけです。本機能は重複しないため、既存APIは変更しません。
+- 既存の再評価結果（cp、各AIのbest_move1手）から作った教師判定で、2つのAIが異なる手を返す場合に、既存の disagreement（手が異なる）と合意度0が一致することを、テストの7番で確かめます。失敗したAIは分母から外れます。
+- 固定seedの比較は行いません（集約は乱数を使わず決定的です）。性能の実測は未実施です。
+
+### 未実装
+
+- 未実装（依存: 未特定）: 詰み（mate）とWDLの評価値を `SearchResult` から取り出す経路。現在の `SearchResult` は `score_cp` だけを持ちます。open な Issue の題名検索（WDL・詰み・mate・尺度・MultiPV）では該当が見つからず、依存先の番号を特定できていません。
+- 未実装（依存: 未特定）: 1教師の複数候補（MultiPV相当）の取得。現在の `make_judgement_from_relabel` は各AIの best_move 1手だけを候補にします。
+- 仮の値（#563）: 詰みのキー基準値 `kMateKeyBase` と詰み手数の上限 `kMaxMatePlies` は、Issue 本文に根拠が無い仮の値です。
