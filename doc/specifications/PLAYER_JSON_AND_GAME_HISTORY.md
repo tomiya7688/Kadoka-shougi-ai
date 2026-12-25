@@ -202,6 +202,18 @@ Issue #84 の「Game-facing Player API v1」のうち、Core・Runtime・対局�
 
 数値の既定値は、既存の Player API の実装に合わせています。新しい数値の決定はありません。
 
+### 仕様不足（#84）
+
+Issue #84 の本文には、次の未実装部分の依存先の Issue 番号と、依存先の仕様が書かれていません。このため、これらは実装せず、推測で数値や接続方法を決めていません。
+
+- 対局ループから observation を渡す経路の、持ち時間の供給方法と呼び出し順（`runtime/src/turn_runner.cpp` の既存の時計をどう渡すかが未定義）。
+- Human / Native / External / Script Player の共通インターフェース（Runtime 側の Player 抽象は未定義）。
+- 違法手の表示と、人間が挙動を見るテストの GUI / CLI の仕様。
+- 画面認識入力から observation へ変換するアダプタの仕様。
+- 対局を通した Player API の評価の基準。
+
+依存先の Issue が決まったら、この節を更新し、該当する完了条件を満たしてください。
+
 ## 通常CIでの回帰検証
 
 Player API と対局履歴の入出力は、次の経路で通常CIに入っています（Issue #102）。
