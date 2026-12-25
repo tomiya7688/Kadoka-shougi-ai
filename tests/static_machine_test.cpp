@@ -185,6 +185,56 @@ void test_invalid_inputs_throw() {
                   "negative weight must be rejected");
 }
 
+// {
+//   責務: [test_cumulative_footprint: 着手ごとのStaticFootprintの合計と不正値の拒否を検証する],
+//   処理: [1: 空列と複数の値の合計を比べる] [2: 負・非有限の値が拒否されることを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と異なる場合はruntime_error]
+// }
+void test_cumulative_footprint() {
+    require(near(kadoka::static_machine::cumulative_footprint(std::vector<double>{}), 0.0),
+            "empty footprint list must sum to zero");
+    const std::vector<double> footprints{0.5, 1.25, 0.0, 2.0};
+    require(near(kadoka::static_machine::cumulative_footprint(footprints), 3.75),
+            "cumulative footprint must be the sum of step footprints");
+
+    const std::vector<double> negative{0.5, -0.1};
+    expect_throws([&] { (void)kadoka::static_machine::cumulative_footprint(negative); },
+                  "negative footprint must be rejected");
+    const std::vector<double> infinite{std::numeric_limits<double>::infinity()};
+    expect_throws([&] { (void)kadoka::static_machine::cumulative_footprint(infinite); },
+                  "infinite footprint must be rejected");
+}
+
+// {
+//   責務: [test_forced_change: 候補の最小StaticFootprintをForcedChangeとして返すことを検証する],
+//   処理: [1: 候補が空ならnulloptになることを確かめる] [2: 最小のStaticFootprintと選択結果が一致することを確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [期待と異なる場合はruntime_error]
+// }
+void test_forced_change() {
+    const BoardFeatures before{1.0, 1.0, 1.0, 1.0};
+    const std::vector<StaticCandidate> empty;
+    require(!kadoka::static_machine::forced_change(before, empty).has_value(),
+            "forced change of empty candidates must be nullopt");
+
+    const std::vector<StaticCandidate> candidates{
+        {"b", BoardFeatures{3.0, 1.0, 1.0, 1.0}}, // 変化量2.0
+        {"a", BoardFeatures{1.5, 1.0, 1.0, 1.0}}, // 変化量0.5
+        {"c", BoardFeatures{1.0, 1.0, 0.0, 1.0}}, // 変化量1.0
+    };
+    const auto forced = kadoka::static_machine::forced_change(before, candidates);
+    require(forced.has_value() && near(*forced, 0.5), "forced change must be the minimum footprint");
+
+    const auto selection = kadoka::static_machine::select_static_move(before, candidates);
+    require(selection.has_value() && near(selection->footprint, *forced),
+            "forced change must match the argmin selection footprint");
+}
+
 } // namespace
 
 int main() {
@@ -195,10 +245,12 @@ int main() {
         test_empty_candidates_returns_nullopt();
         test_weights_change_selection();
         test_invalid_inputs_throw();
+        test_cumulative_footprint();
+        test_forced_change();
     } catch (const std::exception& error) {
         std::cerr << "static_machine_test failed: " << error.what() << '\n';
         return 1;
     }
-    std::cout << "static_machine_test passed: 6 cases\n";
+    std::cout << "static_machine_test passed: 8 cases\n";
     return 0;
 }

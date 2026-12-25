@@ -102,4 +102,26 @@ struct StaticSelection {
                                                                 std::span<const StaticCandidate> candidates,
                                                                 const StaticWeights& weights = StaticWeights{});
 
+// {
+//   責務: [cumulative_footprint: 一連の着手のStaticFootprintを合計し、対局全体のCumulativeFootprintを求める],
+//   処理: [1: 各StaticFootprintが0以上の有限値か検査する] [2: 先頭から順に合計する],
+//   引数: [footprints: 着手ごとのStaticFootprintの列（指した順）],
+//   戻り値: [double: 列の合計。列が空なら0.0],
+//   副作用: [なし],
+//   エラー: [負または非有限の値があればinvalid_argument]
+// }
+[[nodiscard]] double cumulative_footprint(std::span<const double> footprints);
+
+// {
+//   責務: [forced_change: 合法手のうち最も小さいStaticFootprintを求め、静かにできない局面かを測る],
+//   処理: [1: select_static_move と同じ検査を行う] [2: argminで選ばれた手のStaticFootprintを返す],
+//   引数: [before: 着手前の特徴量] [candidates: 合法手の候補列] [weights: 各成分の重み],
+//   戻り値: [std::optional<double>: 候補の中の最小StaticFootprint。候補が空ならnullopt],
+//   副作用: [なし],
+//   エラー: [重み・特徴量が不正ならinvalid_argument]
+// }
+[[nodiscard]] std::optional<double> forced_change(const BoardFeatures& before,
+                                                  std::span<const StaticCandidate> candidates,
+                                                  const StaticWeights& weights = StaticWeights{});
+
 } // namespace kadoka::static_machine

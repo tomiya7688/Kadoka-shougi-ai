@@ -1,11 +1,12 @@
 # スタティックマシン v1（最初の単位）
 
 - 目的: 着手前後の盤面変化量を最小化する手を選ぶ最初の単位を定義する。
-- 状態: 実装中（最初の単位のみ。残りは後続単位）
-- 最終確認日: 2026-12-18
+- 状態: 実装中（最初の単位と累積・強制変化まで。残りは後続単位）
+- 最終確認日: 2026-12-25
 - 関連: [Issue #360 スタティックマシン](../ai_catalog/ISSUES_428-357.md)、[Confidence / Uncertainty Scorer v1](CONFIDENCE_SCORER_V1.md)
-- 範囲: 合法手の候補から、着手前後の盤面特徴の変化量（StaticFootprint）が最小の手を argmin で選ぶ部分。
-- 対象外: 1手先以外の評価（Horizon・Opponent-induced delta）、StillnessBasin、ForcedChange、Pure/Reference、#323の表示、強さ制約つき variant。
+- 範囲: 合法手の候補から、着手前後の盤面特徴の変化量（StaticFootprint）が最小の手を argmin で選ぶ部分。加えて、着手列の累積（CumulativeFootprint）と強制変化（ForcedChange）。
+- 追加: CumulativeFootprint（着手列の合計）と ForcedChange（候補の最小 StaticFootprint）。
+- 対象外: 1手先以外の評価（Horizon・Opponent-induced delta）、StillnessBasin、Pure/Reference、#323の表示、強さ制約つき variant。
 
 ## 要約
 
@@ -37,6 +38,11 @@ select_static_move(before, candidates, weights)
 
 各成分は `|after - before|` とする。方向を問わず大きく変わることを嫌うためである。
 
+## 累積と強制変化
+
+- `cumulative_footprint(footprints)`: 指した順の StaticFootprint を先頭から合計する。空列は `0.0`。負・非有限の値は `invalid_argument`。理由: 対局全体の静かさを1つの数で比べるため。
+- `forced_change(before, candidates, weights)`: 候補の最小 StaticFootprint を返す。候補が空なら `nullopt`。理由: 静かな手が無い局面（王手応手など）を測るため。argmin の選択結果と同じ値になる。
+
 ## 既定値（固定の初期値）
 
 - 重み: 全成分 `1.0`。理由: 同じ尺度に正規化された特徴量を前提にし、どの成分も優先しない初期値とするため。実測後に見直す。
@@ -53,14 +59,16 @@ select_static_move(before, candidates, weights)
 - 候補が空のとき選択が作られないこと。
 - 重みを変えると選択が変わること。
 - 不正入力が拒否されること。
+- CumulativeFootprint が空列で 0、複数値の合計になること。不正値が拒否されること。
+- ForcedChange が候補の最小 StaticFootprint と一致し、候補が空なら nullopt になること。
 
 ## 後続単位（未完了）
 
 Issue #360 の完了条件のうち、次は本単位の対象外で、後続単位として残します。
 
-- [ ] #359 BoardDelta contract の共有（#359 確定後に暫定型を置き換える）
-- [ ] CumulativeFootprint
-- [ ] ForcedChange
+- [ ] #359 BoardDelta contract の共有（仕様不足: #359 の実装が main に無いため。確定後に暫定型を置き換える）
+- [x] CumulativeFootprint（本単位で実装）
+- [x] ForcedChange（本単位で実装）
 - [ ] StillnessBasin
 - [ ] opponent-induced delta
 - [ ] reversibility telemetry

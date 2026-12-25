@@ -94,4 +94,22 @@ std::optional<StaticSelection> select_static_move(const BoardFeatures& before,
     return best;
 }
 
+double cumulative_footprint(std::span<const double> footprints) {
+    double total = 0.0;
+    for (const double footprint : footprints) {
+        require_non_negative_finite(footprint, "footprint must be finite and non-negative");
+        total += footprint;
+    }
+    return total;
+}
+
+std::optional<double> forced_change(const BoardFeatures& before, std::span<const StaticCandidate> candidates,
+                                    const StaticWeights& weights) {
+    // argminで選ばれた手のStaticFootprintは、候補の中の最小値と一致する。
+    const auto selection = select_static_move(before, candidates, weights);
+    if (!selection.has_value())
+        return std::nullopt;
+    return selection->footprint;
+}
+
 } // namespace kadoka::static_machine
