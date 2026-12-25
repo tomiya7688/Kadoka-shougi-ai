@@ -62,7 +62,7 @@ struct CellRecord {
     std::string provenance{};
 };
 
-/* {"責務": "ArchiveOptions: archive の容量と鍵のハッシュ関数を保持する", "フィールド": {"capacity_per_cell": "1 cell に保持する代表の上限（1 以上、既定 4）", "max_cells": "source ごとの cell の上限（1 以上、既定 1024）。上限に達したら新規 cell を退避せず拒否する", "hash_fn": "粗い鍵のハッシュ関数。未指定なら内部の FNV-1a。衝突の試験に差し替える"}} */
+/* {"責務": "ArchiveOptions: archive の容量と鍵のハッシュ関数を保持する", "フィールド": {"capacity_per_cell": "1 cell に保持する代表の上限（1 以上、既定 4）。理由: 費用・成果・新規性が互いに支配されない代表を数件残し、相手依存の経路を1件に潰さないため（#441 の複数代表の Pareto 保持）", "max_cells": "source ごとの cell の上限（1 以上、既定 1024）。理由: 無制限の成長を防ぐガード。実際の容量予算は容量管理の検証（#441、永続化形式は #498）で決めるまで、この既定値を根拠に性能を主張しない", "hash_fn": "粗い鍵のハッシュ関数。未指定なら内部の FNV-1a。衝突の試験に差し替える（#441）"}} */
 struct ArchiveOptions {
     std::size_t capacity_per_cell = 4;
     std::size_t max_cells = 1024;

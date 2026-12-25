@@ -341,6 +341,14 @@ add_library(kadoka_shogi_memo_archive tools/memo_notebook/src/memo_archive.cpp)
 target_include_directories(kadoka_shogi_memo_archive
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/memo_notebook/include)
 
+# { 責務: [kadoka_shogi_memo_history_key: 誰かのメモ帳の完全な履歴鍵を既存の経路履歴（PathHistory）から作る], 依存: [kadoka_shogi_memo_archive, kadoka_shogi_ai_package] }
+add_library(kadoka_shogi_memo_history_key tools/memo_notebook/src/memo_history_key.cpp)
+
+target_include_directories(kadoka_shogi_memo_history_key
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/memo_notebook/include)
+
+target_link_libraries(kadoka_shogi_memo_history_key PUBLIC kadoka_shogi_memo_archive kadoka_shogi_ai_package)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -414,6 +422,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_memo_archive_test tests/memo_archive_test.cpp)
   target_link_libraries(kadoka_memo_archive_test PRIVATE kadoka_shogi_memo_archive)
   add_test(NAME kadoka_memo_archive_test COMMAND kadoka_memo_archive_test)
+
+  # { 責務: [kadoka_memo_history_key_test: 経路が違えば別の履歴鍵になること、同じ経路なら同じ鍵になること、archive の再訪照合に使えることを検証する], 依存: [kadoka_shogi_memo_history_key] }
+  add_executable(kadoka_memo_history_key_test tests/memo_history_key_test.cpp)
+  target_link_libraries(kadoka_memo_history_key_test PRIVATE kadoka_shogi_memo_history_key)
+  add_test(NAME kadoka_memo_history_key_test COMMAND kadoka_memo_history_key_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }

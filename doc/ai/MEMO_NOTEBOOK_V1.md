@@ -3,7 +3,7 @@
 - 目的: Go-Explore の考え方（到達済みの局面を記録し、再訪して、そこから未踏の戦略を探索する）を使う公式AI「誰かのメモ帳」の内部契約と、実装前に確定すべき項目を定めます。
 - 状態: 承認済み（実装可）。ただし Go-Explore の公開実装は非商用ライセンスのため、コードは取り込まず手法の考え方のみを使う（Issue #441）。
 - 承認日: 2026-12-20（主担当が記録）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -67,6 +67,8 @@
 ### ExactHistoryKey（完全な局面と履歴の鍵）
 
 - 採用: 既存の `FullMovePathHistory` の `identity()`（[経路履歴 v1](mine_learning/PATH_HISTORY_V1.md)）を使います。局面と全着手列を含むので、同じ局面でも経路が違えば別の鍵になります。
+- 実装: `exactHistoryKeyOf(初期局面, 経路履歴)`（`tools/memo_notebook/include/kadoka/memo/memo_history_key.hpp`）。`identity()` は現在局面と着手列だけを符号化し、初期局面を含まないため、初期局面を `init:<長さ>:<SFEN>|` の形で前置します（#441）。初期局面が空なら不正として拒否します（#441）。
+- 注意: 経路履歴の `identity()` に初期局面が入らない点は、経路履歴の形式（`ai_package`）の仕様です。この文書では変更せず、前置で補います。形式の見直しは主担当が判断します（#441）。
 - 採用: 直近N手だけを残す `LastNMovePathHistory` は、既定では使いません。ablation（比較実験）だけに使います（#441）。
 - 退けた案: 盤面（SFEN）だけの鍵。千日手と履歴依存の判定を区別できないためです。
 - 退けた案: 新しい独自の履歴形式。既存の経路履歴と役割が重なるため、二重管理になります。
@@ -103,8 +105,10 @@
 - 公開実装のコードを読んだ後の扱い（ライセンスの非商用条件との整合）は未確認です（#441）。
 - 特徴列の細部（駒配置の粗い分類、進行度の段階の数）は未確定です（#441）。
 - `SearchHistoryView` の最終的な型名と、履歴が使えない AI の扱いは未確認です（#217）。
+- 経路履歴の `identity()` は初期局面を含みません（`ai_package` の形式の仕様）。本実装は鍵の側で前置して補いますが、形式そのものを直すかは未決定です（#441）。
 - 目的別の指標（勝率、探索の安定性、致命的な負けの少なさなど）は、誰かのメモ帳の指標として未確定です（#428）。
 - `CellRecord` の契約のうち、`source` と `provenance` の保存形式は未確定です（#498）。
+- `CoarseCellKey` の特徴列の具体的な定義（駒配置の分類、玉位置の区域、進行度の段階の数）は仕様不足のため未実装です。呼び出し側が与えます（#441）。
 
 ## 評価の方針
 
@@ -119,15 +123,15 @@
 - リンク検査: `python3 tools/check_links.py doc/README.md`
 - 整形: `python3 -m mdformat --number --end-of-line keep --extensions gfm --extensions frontmatter doc/ai/MEMO_NOTEBOOK_V1.md`
 
-実装のテスト（coarse 鍵の衝突、相手の応手による再訪の失敗、archive の上限、同じ seed の再現、外部seed の分離）は、`tests/memo_archive_test.cpp`（ctest の `kadoka_memo_archive_test`）で行っています（#498）。
+実装のテスト（coarse 鍵の衝突、相手の応手による再訪の失敗、archive の上限、同じ seed の再現、外部seed の分離）は、`tests/memo_archive_test.cpp`（ctest の `kadoka_memo_archive_test`）で行っています（#498）。履歴鍵の試験（同じ経路は同じ鍵、経路や初期局面が違えば別の鍵、再訪の照合）は `tests/memo_history_key_test.cpp`（ctest の `kadoka_memo_history_key_test`）で行っています（#441）。
 
 ## 実装状況
 
-- 実装済み（依存の無い部品）: `tools/memo_notebook/`。`CoarseCellKey`（版と特徴列、衝突は特徴列の完全一致で判定）、`ExactHistoryKey`、`CellRecord`、`Archive`（由来ごとの分割、cell 数と代表数の上限、Pareto 基準の代表保持、再訪の試行と成否の記録、訪問回数の記録、seed 付きの重み抽選）。加えて、選択・復元・探索・更新の1回の循環 `runRevisitCycle`（復元と探索は関数として注入し、実戦では呼ばない）。
-- 特徴列の具体的な定義、履歴鍵の実値（`FullMovePathHistory::identity()` の接続）は未定のため、呼び出し側が与えます（#441、#217）。
+- 実装済み（依存の無い部品）: `tools/memo_notebook/`。履歴鍵の接続 `exactHistoryKeyOf`（`kadoka_shogi_memo_history_key`。経路履歴 `ai_package` に依存し、archive 本体は依存させない。#441）。`CoarseCellKey`（版と特徴列、衝突は特徴列の完全一致で判定）、`ExactHistoryKey`、`CellRecord`、`Archive`（由来ごとの分割、cell 数と代表数の上限、Pareto 基準の代表保持、再訪の試行と成否の記録、訪問回数の記録、seed 付きの重み抽選）。加えて、選択・復元・探索・更新の1回の循環 `runRevisitCycle`（復元と探索は関数として注入し、実戦では呼ばない）。
+- 特徴列の具体的な定義は未定のため、呼び出し側が与えます（#441）。履歴鍵は `exactHistoryKeyOf` で `FullMovePathHistory` から作れます（#441）。
 - 未達（仕様不足または依存先が未完了のため未実装）:
   - 原論文・Nature 版の本文の確認、研究登録（外部の確認作業のため、コードの範囲外。#441）。
-  - snapshot / replay 復元のテスト（Core の合法手判定と履歴が必要。#217）。
+  - snapshot / replay 復元のテスト（Core の合法手判定と、探索側の履歴の契約が必要。#217）。
   - 実際の探索（Engine・SearchRequest への接続と予算・seed の契約が必要。#217、#498）と、同予算 ablation。循環の骨組みは `runRevisitCycle` として実装済みで、復元（replay）と探索は呼び出し側が関数で与えます（#441）。
   - 対戦相手分岐を含む robustification と方策学習（目的別指標が未確定。#428、#498）。
   - checkpoint と容量管理の永続化（保存形式が未確定。#498）。
