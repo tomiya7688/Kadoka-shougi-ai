@@ -9,7 +9,7 @@
 namespace kadoka::shogi::exp3 {
 
 // 探索混合 γ の暫定 preset。Issue #489 の実装仕様 v1 に従う。
-inline constexpr double kDefaultGamma = 0.1;
+inline constexpr double kDefaultGamma = 0.1; // 仮の値（#489）
 
 /*
 {

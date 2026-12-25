@@ -25,11 +25,11 @@ namespace kadoka::shogi::exp3 {
 }
 */
 struct Exp3EngineConfig {
-    std::uint64_t seed{1};
-    std::uint64_t default_node_limit{1000};
-    std::uint32_t max_rollout_plies{200};
-    std::int32_t score_scale_cp{1000};
-    double gamma{kDefaultGamma};
+    std::uint64_t seed{1}; // 仮の値（#489）
+    std::uint64_t default_node_limit{1000}; // 仮の値（#489）
+    std::uint32_t max_rollout_plies{200}; // 仮の値（#489）
+    std::int32_t score_scale_cp{1000}; // 仮の値（#489）
+    double gamma{kDefaultGamma}; // 仮の値（#489）
 };
 
 /*
