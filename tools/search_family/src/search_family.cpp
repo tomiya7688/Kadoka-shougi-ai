@@ -124,9 +124,9 @@ StopResult run_until_stop(const FamilyConfig& config, const StepFunction& step) 
 
 /* {
   "責務": {"default_family_config": "探索ファミリの仮の共通設定を返す（#210。代表ゲームの baseline 後に置き換える）"},
-  "処理": ["1: 探索ファミリごとに仮の計算予算・深さ・信頼度の閾値を選ぶ", "2: 選んだ設定が validate_config を満たすことを確かめる"],
+  "処理": ["1: 探索ファミリごとに仮の計算予算・深さ・信頼度の閾値を選ぶ（#210）", "2: 選んだ設定が validate_config を満たすことを確かめる"],
   "引数": {"family": "探索ファミリ"},
-  "戻り値": {"config": "その探索ファミリの仮の設定"},
+  "戻り値": {"config": "その探索ファミリの仮の設定（#210）"},
   "副作用": "なし",
   "エラー": {"invalid_argument": "未知の探索ファミリ"},
   "補足": ["各数値は #210 の仮の値。退けた案と理由は設計書 SEARCH_FAMILY_V1 の既定値の節に書く"]
