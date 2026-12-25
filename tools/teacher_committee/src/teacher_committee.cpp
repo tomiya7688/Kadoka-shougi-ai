@@ -116,4 +116,18 @@ TeacherCommitteeResult aggregate_teacher_values(std::span<const TeacherEvaluatio
     return result;
 }
 
+CommitteeRoute route_committee_result(const TeacherCommitteeResult& result, double max_agreement_disagreement) {
+    // 閾値が負や非有限だと、合意と不一致の境界が定義できない。
+    if (!std::isfinite(max_agreement_disagreement) || max_agreement_disagreement < 0.0)
+        throw std::invalid_argument("agreement threshold must be finite and non-negative");
+    // 教師目標が無ければ、学習にも探索にも振り分けない。
+    if (!result.target.has_value())
+        return CommitteeRoute::NoTarget;
+    // aggregate_teacher_values が返す結果では target と disagreement は常に対になる。欠けていれば不整合。
+    if (!result.disagreement.has_value())
+        throw std::invalid_argument("disagreement must be present when target is present");
+    return *result.disagreement <= max_agreement_disagreement ? CommitteeRoute::HighConfidence
+                                                              : CommitteeRoute::HardPosition;
+}
+
 } // namespace kadoka::teacher_committee

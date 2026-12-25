@@ -189,6 +189,79 @@ void expect_invalid(const std::string& label, const std::function<void()>& call)
 }
 
 /* {
+  "責務": "run_aggregate: 教師一覧で合議を呼び、戻り値を捨てる（例外の検査専用）",
+  "処理": [
+    "1: 教師一覧で aggregate_teacher_values を呼ぶ",
+    "2: 戻り値を明示的に捨てる"
+  ],
+  "引数": {
+    "teachers": "検査する教師一覧"
+  },
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "aggregate_teacher_values が送出した例外をそのまま伝える"
+} */
+void run_aggregate(const std::vector<TeacherEvaluation>& teachers) {
+    static_cast<void>(aggregate_teacher_values(teachers));
+}
+
+/* {
+  "責務": "test_route_by_disagreement: 不一致度と閾値の比較で高信頼 target と hard position に振り分けることを確かめる",
+  "処理": [
+    "1: 全員一致は閾値0でも高信頼になることを確かめる",
+    "2: 不一致度ちょうどの閾値は合意、わずかに小さい閾値は不一致になることを確かめる",
+    "3: 教師目標が無い場合は閾値によらず NoTarget になることを確かめる"
+  ],
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "不一致ならruntime_error"
+} */
+void test_route_by_disagreement() {
+    using kadoka::teacher_committee::CommitteeRoute;
+    using kadoka::teacher_committee::route_committee_result;
+
+    // 値 10 と 30 を重み1で合議すると、目標 20、分散 100。
+    const auto spread = aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", 10.0, 1.0}, {"b", 30.0, 1.0}});
+    require(route_committee_result(spread, 100.0) == CommitteeRoute::HighConfidence,
+            "disagreement equal to the threshold must count as agreement");
+    require(route_committee_result(spread, 99.9) == CommitteeRoute::HardPosition,
+            "disagreement above the threshold must be a hard position");
+
+    const auto equal = aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", 5.0, 1.0}, {"b", 5.0, 4.0}});
+    require(route_committee_result(equal, 0.0) == CommitteeRoute::HighConfidence,
+            "full agreement must be high confidence even with threshold 0");
+
+    const auto none = aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", std::nullopt, 1.0}});
+    require(route_committee_result(none, 1e9) == CommitteeRoute::NoTarget, "result without target must not be routed");
+}
+
+/* {
+  "責務": "test_route_rejects_bad_input: 閾値と結果の不整合を invalid_argument で拒否することを確かめる",
+  "処理": [
+    "1: 閾値が負・非有限の場合を確かめる",
+    "2: 教師目標があるのに不一致度が無い結果を確かめる"
+  ],
+  "戻り値": "なし",
+  "副作用": "なし",
+  "エラー": "拒否されなければruntime_error"
+} */
+void test_route_rejects_bad_input() {
+    using kadoka::teacher_committee::route_committee_result;
+    using kadoka::teacher_committee::TeacherCommitteeResult;
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    const TeacherCommitteeResult consistent{10.0, 1.0, 1, 1, 0};
+    expect_invalid("negative threshold", [=] { static_cast<void>(route_committee_result(consistent, -1.0)); });
+    expect_invalid("NaN threshold", [=] { static_cast<void>(route_committee_result(consistent, nan)); });
+    expect_invalid("infinite threshold", [=] { static_cast<void>(route_committee_result(consistent, inf)); });
+
+    const TeacherCommitteeResult missing_disagreement{10.0, std::nullopt, 1, 1, 0};
+    expect_invalid("target without disagreement",
+                   [=] { static_cast<void>(route_committee_result(missing_disagreement, 1.0)); });
+}
+
+/* {
   "責務": "test_invalid_inputs_rejected: 不正な教師一覧と重みを invalid_argument で拒否することを確かめる",
   "処理": [
     "1: 空・重複ID・空ID・重みの負・非有限・合計0・値の非有限を順に与える",
@@ -201,25 +274,20 @@ void expect_invalid(const std::string& label, const std::function<void()>& call)
 void test_invalid_inputs_rejected() {
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const double inf = std::numeric_limits<double>::infinity();
-    expect_invalid("empty teacher list", [=] { aggregate_teacher_values(std::vector<TeacherEvaluation>{}); });
+    expect_invalid("empty teacher list", [=] { run_aggregate(std::vector<TeacherEvaluation>{}); });
     expect_invalid("all weights zero",
-                   [=] { aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", 1.0, 0.0}, {"b", 2.0, 0.0}}); });
-    expect_invalid("negative weight", [=] {
-        aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", 1.0, -0.5}, {"b", 2.0, 2.0}});
-    });
-    expect_invalid("NaN weight", [=] { aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", 1.0, nan}}); });
-    expect_invalid("infinite weight",
-                   [=] { aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", 1.0, inf}}); });
-    expect_invalid("infinite weight sum", [=] {
-        aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", 1.0, 1e308}, {"b", 2.0, 1e308}});
-    });
-    expect_invalid("NaN value", [=] { aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", nan, 1.0}}); });
-    expect_invalid("infinite value",
-                   [=] { aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", inf, 1.0}}); });
-    expect_invalid("empty participant",
-                   [=] { aggregate_teacher_values(std::vector<TeacherEvaluation>{{"", 1.0, 1.0}}); });
+                   [=] { run_aggregate(std::vector<TeacherEvaluation>{{"a", 1.0, 0.0}, {"b", 2.0, 0.0}}); });
+    expect_invalid("negative weight",
+                   [=] { run_aggregate(std::vector<TeacherEvaluation>{{"a", 1.0, -0.5}, {"b", 2.0, 2.0}}); });
+    expect_invalid("NaN weight", [=] { run_aggregate(std::vector<TeacherEvaluation>{{"a", 1.0, nan}}); });
+    expect_invalid("infinite weight", [=] { run_aggregate(std::vector<TeacherEvaluation>{{"a", 1.0, inf}}); });
+    expect_invalid("infinite weight sum",
+                   [=] { run_aggregate(std::vector<TeacherEvaluation>{{"a", 1.0, 1e308}, {"b", 2.0, 1e308}}); });
+    expect_invalid("NaN value", [=] { run_aggregate(std::vector<TeacherEvaluation>{{"a", nan, 1.0}}); });
+    expect_invalid("infinite value", [=] { run_aggregate(std::vector<TeacherEvaluation>{{"a", inf, 1.0}}); });
+    expect_invalid("empty participant", [=] { run_aggregate(std::vector<TeacherEvaluation>{{"", 1.0, 1.0}}); });
     expect_invalid("duplicate participant",
-                   [=] { aggregate_teacher_values(std::vector<TeacherEvaluation>{{"a", 1.0, 1.0}, {"a", 2.0, 1.0}}); });
+                   [=] { run_aggregate(std::vector<TeacherEvaluation>{{"a", 1.0, 1.0}, {"a", 2.0, 1.0}}); });
 }
 
 } // namespace
@@ -233,6 +301,8 @@ int main() {
         test_zero_weight_teacher_does_not_count();
         test_no_positive_weight_value_gives_no_target();
         test_invalid_inputs_rejected();
+        test_route_by_disagreement();
+        test_route_rejects_bad_input();
     } catch (const std::exception& error) {
         std::cerr << "teacher_committee_test failed: " << error.what() << '\n';
         return 1;
