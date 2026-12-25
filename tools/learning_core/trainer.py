@@ -253,6 +253,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--width", type=int, default=64)
     p.add_argument("--depth", type=int, default=4)
     p.add_argument("--heads", type=int, default=4)
+    p.add_argument("--expansion", type=int, default=4, help="MBConv の拡張率（2 / 4 / 6 で比較、Issue #399）")
+    p.add_argument("--kernel", type=int, default=3, help="MBConv の奇数カーネル（3 / 5 / 7 で比較、Issue #399）")
+    p.add_argument("--se-ratio", type=float, default=0.25, help="SE の縮小率。0 で SE なし（Issue #399）")
+    p.add_argument("--block", choices=["mbconv", "fused_mbconv"], default="mbconv", help="MBConv の種類（Issue #399）")
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--batch-size", type=int, default=256)
     p.add_argument("--chunk-rows", type=int, default=4096)
@@ -281,7 +285,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             args.light_epochs, args.official_epochs, args.light_replay_ratio,
         )
         spec = ModelSpec(
-            args.kind, tuple(args.in_shape), args.policy_dim, args.width, args.depth, args.heads
+            args.kind, tuple(args.in_shape), args.policy_dim, args.width, args.depth, args.heads,
+            expansion=args.expansion, kernel=args.kernel, se_ratio=args.se_ratio, block=args.block,
         )
         config = TrainConfig(
             spec=spec, seed=args.seed, lr=args.lr, batch_size=args.batch_size,
