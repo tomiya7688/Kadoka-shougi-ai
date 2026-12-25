@@ -38,11 +38,43 @@
           ]
         }
       ]
+    },
+    {
+      "id": "preset_select",
+      "path": "/preset_select/index.html",
+      "tab_max": 80,
+      "testids_visible": ["name-input", "json-output", "copy-button", "use-alpha-beta"],
+      "testids_present": ["error-box", "copy-status"],
+      "labelled": ["name-input", "json-output", "copy-button", "use-alpha-beta", "use-mcts-puct"],
+      "controls": ["name-input", "copy-button", "use-alpha-beta", "use-mcts-puct"],
+      "error_region": "error-box",
+      "must_reach": ["name-input", "use-alpha-beta", "use-mcts-puct", "copy-button"],
+      "operations": [
+        {
+          "id": "preset_selection_json",
+          "kind": "operation",
+          "steps": [
+            { "action": "click", "testid": "use-alpha-beta" },
+            { "action": "expect_value", "testid": "json-output", "equals": "{\"schema\":\"kadoka.preset_selection\",\"schema_version\":1,\"name\":\"my-mix\",\"parts\":[{\"preset_id\":\"alpha-beta\",\"config\":\"lightweight\"}]}" }
+          ]
+        },
+        {
+          "id": "invalid_name_recovers",
+          "kind": "failure",
+          "steps": [
+            { "action": "click", "testid": "use-alpha-beta" },
+            { "action": "fill", "testid": "name-input", "value": "official-x" },
+            { "action": "expect_text", "testid": "error-box", "non_empty": true },
+            { "action": "fill", "testid": "name-input", "value": "my-mix" },
+            { "action": "expect_value", "testid": "json-output", "equals": "{\"schema\":\"kadoka.preset_selection\",\"schema_version\":1,\"name\":\"my-mix\",\"parts\":[{\"preset_id\":\"alpha-beta\",\"config\":\"lightweight\"}]}" }
+          ]
+        }
+      ]
     }
   ],
   "planned_screens": [
     { "name": "対局画面", "status": "未実装（画面の実装が無いため検査対象外）", "issue": "#103" },
-    { "name": "AI作成画面", "status": "未実装（画面の実装が無いため検査対象外）", "issue": "#103" },
+    { "name": "AI作成画面", "status": "一部（Preset 選択画面は検査対象。AI 作成の他の画面は未実装のため検査対象外）", "issue": "#103" },
     { "name": "学習・仮対戦画面", "status": "未実装（画面の実装が無いため検査対象外）", "issue": "#103" },
     { "name": "Model Hub 主要画面", "status": "未実装（画面の実装が無いため検査対象外）", "issue": "#103" }
   ]

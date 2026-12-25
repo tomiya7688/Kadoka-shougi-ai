@@ -16,7 +16,7 @@
 
       <section class="card" aria-labelledby="name-title">
         <h2 id="name-title">custom AI の名前</h2>
-        <input type="text" id="name-input" class="output" value="my-mix" aria-label="custom AI の名前" />
+        <input type="text" id="name-input" data-testid="name-input" class="output" value="my-mix" aria-label="custom AI の名前" />
         <p class="muted">英小文字・数字・ハイフン・アンダースコアのみ。official- で始まる名前は使えません。</p>
       </section>
 
@@ -38,11 +38,11 @@
       <section class="card" aria-labelledby="output-title">
         <h2 id="output-title">契約 JSON</h2>
         <div class="output-row">
-          <input type="text" id="json-output" class="output" readonly aria-label="選択結果の JSON" />
-          <button type="button" id="copy-button" class="button button-accent">コピー</button>
+          <input type="text" id="json-output" data-testid="json-output" class="output" readonly aria-label="選択結果の JSON" />
+          <button type="button" id="copy-button" data-testid="copy-button" class="button button-accent">コピー</button>
         </div>
-        <p class="status" id="copy-status" role="status"></p>
-        <p class="error" id="error-box" role="alert"></p>
+        <p class="status" id="copy-status" data-testid="copy-status" role="status"></p>
+        <p class="error" id="error-box" data-testid="error-box" role="alert"></p>
       </section>
     </main>
     <script src="app.js" defer></script>

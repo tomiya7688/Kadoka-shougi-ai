@@ -119,7 +119,7 @@ function render(root) {
 /*
 {
   "責務": { "buildRows": "Preset ごとの行を表へ作る" },
-  "処理": ["行ごとに使うチェックと設定の選択を作る"],
+  "処理": ["行ごとに使うチェックと設定の選択を作る", "検査用の data-testid と読み上げ名（aria-label）を付ける"],
   "引数": { "root": "画面の document" },
   "戻り値": {},
   "副作用": ["表の本体を書き換える"],
@@ -135,6 +135,8 @@ function buildRows(root) {
     const use = root.createElement("input");
     use.type = "checkbox";
     use.id = "use-" + preset.id;
+    use.setAttribute("data-testid", "use-" + preset.id);
+    use.setAttribute("aria-label", preset.label + " を使う");
     useCell.appendChild(use);
     cells.push(useCell);
     const nameCell = root.createElement("td");
@@ -143,6 +145,8 @@ function buildRows(root) {
     const cfgCell = root.createElement("td");
     const select = root.createElement("select");
     select.id = "config-" + preset.id;
+    select.setAttribute("data-testid", "config-" + preset.id);
+    select.setAttribute("aria-label", preset.label + " の設定");
     for (const value of preset.hasHeavy ? ["lightweight", "heavy"] : ["lightweight"]) {
       const option = root.createElement("option");
       option.value = value;

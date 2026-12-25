@@ -1,8 +1,8 @@
 # UI Analyzer v1（画面の評価機）
 
 - 目的: 画面が仕様どおりに動き、最低限の品質（表示・操作・エラー・配色・基本的な読み上げ）を満たすかを、通常 CI で機械的に判定します。
-- 状態: 実装済み（v1）。検査対象は αβ 探索プリセット画面の 1 画面だけです。対局・AI 作成・学習と評価・Model Hub の各画面は未実装のため、検査対象外です（Issue #103）。
-- 最終確認日: 2026-12-20
+- 状態: 実装済み（v1）。検査対象は αβ 探索プリセット画面と Preset 選択画面（AI 作成 UI の一部）の 2 画面です。対局・AI 作成の他の画面・学習と評価・Model Hub の各画面は未実装のため、検査対象外です（Issue #103）。
+- 最終確認日: 2026-12-25
 - 関連: [GUI 技術の決定（ADR-0003）](../adr/0003-gui-technology.md)、[保存方式（ADR-0002）](../adr/0002-storage-format.md)、Issue #103
 
 ## 要約
@@ -19,6 +19,7 @@ UI Analyzer は、標準ライブラリのローカルサーバーで画面を�
 | `tools/ui_analyzer/screens.json`                           | 画面定義（対象画面、必須の部品、操作の手順、代表の画面サイズ、未実装の画面の一覧）               |
 | `tools/ui_server/serve.py`                                 | 既存の静的サーバーを再利用する（127.0.0.1 だけで待ち受け）                      |
 | `ui/alpha_beta_preset/index.html`                          | 検査用の `data-testid` を主要な部品に付けた（見た目と動作は変えていない）            |
+| `ui/preset_select/index.html`、`app.js`                     | Preset 選択画面（AI 作成 UI の一部）。検査用の `data-testid` と読み上げ名（aria-label）を付けた（動作は変えていない） |
 | `tests/ui_analyzer/fixtures/broken/`、`broken_screens.json` | 意図的に不具合を入れた画面。検査が必ず不合格にすることを確かめる                        |
 | `tests/ui_analyzer_rules_test.py`                          | 判定ロジックの単体テスト（ctest の `ui_analyzer_rules_test`）          |
 | `tests/ui_analyzer_e2e_test.py`                            | 実画面の通し検査と、不良フィクスチャの検査（ctest の `ui_analyzer_e2e_test`）   |
@@ -83,7 +84,7 @@ python3 -m unittest tests/ui_analyzer_rules_test.py tests/ui_analyzer_e2e_test.p
 
 ## 未実装と未完了（Issue #103）
 
-- 対局画面、AI 作成画面、学習・仮対戦画面、Model Hub 主要画面は、このリポジトリに画面が無いため検査できません。実装されたら、`screens.json` に画面を追加します（#103）。
+- 対局画面、AI 作成の他の画面（Preset 選択以外）、学習・仮対戦画面、Model Hub 主要画面は、このリポジトリに画面が無いため検査できません（未実装（依存: 各画面の Issue、#103））。実装されたら、`screens.json` に画面を追加します（#103）。
 - 配布物の検査: `ui/` は CMake の install に含まれていません。現状は `ui/` の原本を配って検査しています。ビルドや配布の工程に画面を含めた後に、配布候補の成果物で検査するよう切り替えます（#103）。
 - 操作の到達の順序と、フォーカス枠の見え方は判定していません（#103）。
 - 大きい文字・UI 部品の配色は判定していません（#103）。
