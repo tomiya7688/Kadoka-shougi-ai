@@ -5,6 +5,7 @@
 #include "kadoka/position.hpp"
 #include "kadoka/types.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -24,6 +25,8 @@ constexpr const char* kCrabSfen = "4k4/9/9/9/9/3S1S3/9/7R1/3GKG3 b - 1";
 constexpr const char* kKingOnlySfen = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
 // 先手の銀を4b（相手陣）へ進めた局面（突破の判定用）
 constexpr const char* kBreakthroughSfen = "4k4/5S3/9/9/9/3S1S3/9/7R1/3GKG3 b - 1";
+// kCrabSfen を180度回し、駒の色を入れ替えた局面（後手番。先後反転の対称性の検証用）
+constexpr const char* kCrabMirrorSfen = "3gkg3/1r7/9/3s1s3/9/9/9/9/4K4 w - 1";
 
 // {
 //   責務: [expect: 失敗した契約検証を理由と共にテスト失敗へ変換する],
@@ -179,6 +182,24 @@ void test_tolerance_and_choice() {
 }
 
 // {
+//   責務: [test_mirror_symmetry: 盤を180度回し駒の色を入れ替えた局面で、所属度と状態が先手視点の値と同じになることを検証する（先後反転）],
+//   処理: [1: 先手局面を先手視点で分析する] [2: 反転局面を後手視点で分析する] [3: 所属度と状態が一致することを確かめる],
+//   引数: [なし],
+//   戻り値: [なし],
+//   副作用: [なし],
+//   エラー: [検証が外れると std::runtime_error]
+// }
+void test_mirror_symmetry() {
+    const kk::TerritoryThresholds thresholds{};
+    const auto crab = shogi::Position::from_sfen(kCrabSfen);
+    const auto mirror = shogi::Position::from_sfen(kCrabMirrorSfen);
+    const kk::CrabAnalysis black = kk::analyze_crab(crab, shogi::Color::Black, false, thresholds);
+    const kk::CrabAnalysis white = kk::analyze_crab(mirror, shogi::Color::White, false, thresholds);
+    expect(std::fabs(black.affinity - white.affinity) < 1e-9, "mirrored position must have the same affinity");
+    expect(black.state == white.state, "mirrored position must have the same crab state");
+}
+
+// {
 //   責務: [test_node_limit_fallback: ノード上限が小さく1手も評価が終わらない時は合法手の先頭を返すことを検証する],
 //   処理: [1: node_limit を1にして探索する] [2: 合法fallbackの説明と合法手を確かめる],
 //   引数: [なし],
@@ -318,6 +339,7 @@ int main() {
         test_engine_routes();
         test_tolerance_and_choice();
         test_node_limit_fallback();
+        test_mirror_symmetry();
         test_cache_and_determinism();
         test_reference_and_gate();
         test_registry_and_validation();
