@@ -1119,6 +1119,10 @@ if(BUILD_TESTING)
   target_link_libraries(headless_match_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME headless_match_test COMMAND headless_match_test)
 
+  add_executable(search_history_runtime_test tests/search_history_runtime_test.cpp)
+  target_link_libraries(search_history_runtime_test PRIVATE kadoka_shogi_runtime)
+  add_test(NAME search_history_runtime_test COMMAND search_history_runtime_test)
+
   add_executable(match_clock_test tests/match_clock_test.cpp)
   target_link_libraries(match_clock_test PRIVATE kadoka_shogi_runtime)
   add_test(NAME match_clock_test COMMAND match_clock_test)

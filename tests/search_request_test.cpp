@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include "kadoka/engine.hpp"
+#include "kadoka/usi.hpp"
 
 #include <array>
 #include <cassert>
@@ -8,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 using namespace kadoka::shogi;
 
@@ -176,6 +178,24 @@ int main() {
         const SearchRequest tail_request{after_reply, SearchLimits{}, SearchHistoryView{tail_only}};
         (void)engine.search(tail_request);
         assert(legacy.calls == 2);
+    }
+
+    // g. USI の moves 列から作る履歴は、初期局面で始まり現在局面で終わり、順序を保つ
+    {
+        const std::array<std::string, 2> moves{"7g7f", "3c3d"};
+        const std::vector<Position> history = replay_usi_history(start, moves);
+        assert(history.size() == 3);
+        assert(history.front().to_sfen() == start.to_sfen());
+        assert(history[1].to_sfen() == after.to_sfen());
+        assert(history.back().side_to_move() == Color::Black);
+
+        // 途中の手が合法でなければ std::invalid_argument（不完全な履歴は返さない）
+        const std::array<std::string, 2> illegal{"7g7f", "7g7f"};
+        assert_invalid_argument([&] { (void)replay_usi_history(start, illegal); });
+
+        // 指し手が空なら、初期局面だけの履歴になる
+        const std::vector<Position> only_start = replay_usi_history(start, std::span<const std::string>{});
+        assert(only_start.size() == 1);
     }
 
     return 0;

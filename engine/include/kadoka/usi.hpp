@@ -4,8 +4,10 @@
 #include "kadoka/types.hpp"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kadoka::shogi {
 
@@ -32,5 +34,29 @@ namespace kadoka::shogi {
 }
 */
 [[nodiscard]] std::optional<Move> move_from_usi(const Position& position, std::string_view text);
+
+/*
+{
+  "責務": { "replay_usi_history": "開始局面と USI の指し手列から、対局の canonical history（局面列）を作る" },
+  "処理": [
+    "開始局面を先頭に入れる",
+    "各指し手を move_from_usi で合法手に変換し、適用した局面を末尾に追加する",
+    "途中で合法でない手があれば例外を投げる"
+  ],
+  "引数": {
+    "initial": "開始局面（startpos または sfen で指定された局面）",
+    "moves": "USI の指し手文字列の列（position コマンドの moves の後ろ）"
+  },
+  "戻り値": { "history": "開始局面から現在局面までの時系列の局面列。末尾は最後の指し手の後の局面" },
+  "エラー": { "std::invalid_argument": "合法手でない指し手がある" },
+  "補足": [
+    "返す履歴は SearchHistoryView に渡せる（末尾が現在局面と一致する #217 の不変条件を満たす）",
+    "各局面は手数を含めて保持する。千日手の同一性の判定は Core の adjudicate_repetition が手数を無視して行う"
+  ]
+}
+*/
+[[nodiscard]] std::vector<Position> replay_usi_history(
+    const Position& initial,
+    std::span<const std::string> moves);
 
 } // namespace kadoka::shogi
