@@ -597,6 +597,28 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_shinkansen_tobiuo: 新幹線トビウオの Engine・ComputeBank・先読みキャッシュ・Registry 個体を提供する（Issue #327）], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_shinkansen_tobiuo tools/shinkansen_tobiuo/src/shinkansen_tobiuo.cpp)
+set_target_properties(kadoka_shogi_shinkansen_tobiuo PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(kadoka_shogi_shinkansen_tobiuo
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/shinkansen_tobiuo/include)
+target_link_libraries(kadoka_shogi_shinkansen_tobiuo PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                             kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_shinkansen_tobiuo_league: 新幹線トビウオの Registry 登録と ai_league 対局ハーネスを提供する（Issue #327）], 依存: [kadoka_shogi_shinkansen_tobiuo] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_shinkansen_tobiuo_league tools/shinkansen_tobiuo/src/shinkansen_tobiuo_league.cpp)
+set_target_properties(kadoka_shogi_shinkansen_tobiuo_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(
+  kadoka_shogi_shinkansen_tobiuo_league PUBLIC kadoka_shogi_shinkansen_tobiuo kadoka_shogi_runtime
+                                               kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_shinkansen_tobiuo_test: 新幹線トビウオの選択規則・ComputeBank・先読みキャッシュ・臨界判定・Registry・リーグ登録を検証する], 依存: [kadoka_shogi_shinkansen_tobiuo_league] }
+  add_executable(kadoka_shinkansen_tobiuo_test tests/shinkansen_tobiuo_test.cpp)
+  target_link_libraries(kadoka_shinkansen_tobiuo_test PRIVATE kadoka_shogi_shinkansen_tobiuo_league)
+  add_test(NAME kadoka_shinkansen_tobiuo_test COMMAND kadoka_shinkansen_tobiuo_test)
+endif()
+
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
                                                   tools/pure_simulated_annealing/src/pure_annealing_engine.cpp)
