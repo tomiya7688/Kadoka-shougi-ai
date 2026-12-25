@@ -194,6 +194,34 @@ class MatchTest(unittest.TestCase):
                                     cfg["match"], random.Random(1))
         self.assertEqual(stub.calls, usi_match.OPENING_RETRY_MAX)
 
+    def test_given_openings_are_used_per_pair(self):
+        # 外部の開始局面（openings）は、ペアごとに 2 局とも同じ手列として使われる（乱数で作らない）
+        cfg = usi_match.validate_config(make_cfg(engine("a"), engine("b"), games=4))
+        openings = [["7g7f", "3c3d"], ["2g2f", "8c8d"]]
+        with tempfile.TemporaryDirectory() as d:
+            usi_match.run_match(cfg, d, 1, openings=openings)
+            with open(os.path.join(d, "games.jsonl"), encoding="utf-8") as f:
+                games = sorted((json.loads(x) for x in f), key=lambda g: g["game"])
+        self.assertEqual([g["opening_moves"] for g in games], [openings[0], openings[0], openings[1], openings[1]])
+        for g in games:
+            self.assertEqual(g["moves"][:2], g["opening_moves"])
+
+    def test_given_openings_validation(self):
+        # 件数の不一致と手列の形式の誤りは、対局を始める前に ConfigError にする
+        cfg = usi_match.validate_config(make_cfg(engine("a"), engine("b"), games=4))
+        bad_inputs = [
+            [["7g7f", "3c3d"]],
+            [["7g7f", "3c3d"], ["2g2f", "8c8d"], ["1g1f", "9c9d"]],
+            "7g7f",
+            [["7g7f", 1], ["2g2f", "8c8d"]],
+            [["7g7f"], "2g2f"],
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            for bad in bad_inputs:
+                with self.subTest(openings=bad), self.assertRaises(usi_match.ConfigError):
+                    usi_match.run_match(cfg, d, 1, openings=bad)
+            self.assertFalse(os.path.exists(os.path.join(d, "games.jsonl")))
+
     def test_wilson_known_values(self):
         lo, hi = usi_match.wilson_interval(50, 100)
         self.assertAlmostEqual(lo, 0.4038, places=3)
