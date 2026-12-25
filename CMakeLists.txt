@@ -1089,6 +1089,20 @@ if(BUILD_TESTING)
   add_test(NAME reference_trainer_test COMMAND reference_trainer_test)
 endif()
 
+# { 責務: [kadoka_shogi_batch_gbt: 全件をまとめて当てはめる勾配ブースティング木の非incremental学習器を提供する], 依存: [kadoka_shogi_reference_trainer]
+# [TrainingExample（reference_trainer.hpp）を共有する] }
+add_library(kadoka_shogi_batch_gbt tools/batch_gbt/src/batch_gbt.cpp)
+target_include_directories(kadoka_shogi_batch_gbt
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/batch_gbt/include)
+target_link_libraries(kadoka_shogi_batch_gbt PUBLIC kadoka_shogi_reference_trainer)
+
+if(BUILD_TESTING)
+  # { 責務: [batch_gbt_test: 木の当てはめ・決定性・再fit・早期停止・不正入力の拒否をCTestに登録する] }
+  add_executable(batch_gbt_test tests/batch_gbt_test.cpp)
+  target_link_libraries(batch_gbt_test PRIVATE kadoka_shogi_batch_gbt)
+  add_test(NAME batch_gbt_test COMMAND batch_gbt_test)
+endif()
+
 # { 責務: [kadoka_shogi_user_model_e2e: 指し手を採点する線形モデルと、作成・登録・読込のパイプラインを提供する], 依存: [kadoka_rule_check]
 # [kadoka_shogi_reference_trainer, kadoka_shogi_model_registry, kadoka_shogi_runtime, kadoka_shogi_dataset_transformer] }
 add_library(kadoka_shogi_user_model_e2e tools/user_model_e2e/src/linear_model_engine.cpp
