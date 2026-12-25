@@ -1,7 +1,7 @@
 # 学習ファミリの共通 Trainer 契約（v1）
 
 - 目的: TD・Policy・Value・Offline RL・Distillation など学習の系統を、同じ契約（観測された手と教師の分離、出所、共通設定、checkpoint、検証）で扱えるように定めます。
-- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成、#205 の共通 Trainer I/F への接続はテスト付き。系統ごとの学習器と、model・checkpoint の命名規則は未実装）
+- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成、#205 の共通 Trainer I/F への接続、系統別の更新式（合成データで試験）はテスト付き。実データの学習本体、model・checkpoint の命名規則は未実装）
 - 最終確認日: 2026-12-25
 - 親ページ: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 - 関連: [Trainer v1](TRAINER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)、[教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)、[Training Sample v1](TRAINING_SAMPLE_V1.md)、[Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md)
@@ -31,14 +31,14 @@
 
 | 対象（Issue 本文） | 本 v1 での扱い | 状態 |
 | --- | --- | --- |
-| TD / n-step / TD(lambda) | `LearningFamily::td`、`n_step_td`、`td_lambda` の識別子 | 識別子のみ。学習器は未実装（依存: 系統ごとの学習器の Issue） |
-| Policy / Value / Q | `LearningFamily::policy`、`value`、`q` | 識別子のみ。学習器は未実装（依存: 同上） |
-| Policy+Value | `LearningFamily::policy_value` | 識別子のみ。未実装（依存: 同上） |
-| Offline RL / advantage-weighted learning | `LearningFamily::offline_rl`。強さ・確からしさは `TrainingRecord` に保持 | 識別子と入力の形のみ。重み付けは未実装（依存: 重み付き学習の Trainer） |
-| Self-play / league learning | `LearningFamily::self_play`。出所は `DatasetProvenance` | 識別子のみ。リーグとの接続は未実装（依存: リーグ学習の Issue） |
-| Distillation | `LearningFamily::distillation`。教師値は教師モデルの出力を入れる | 識別子のみ。未実装（依存: 蒸留の Issue） |
-| Multi-task / curriculum | `LearningFamily::multi_task` | 識別子のみ。未実装（依存: 同上） |
-| Ensemble | `LearningFamily::ensemble` | 識別子のみ。未実装（依存: アンサンブルの Issue） |
+| TD / n-step / TD(lambda) | `LearningFamily::td`、`n_step_td`、`td_lambda` の識別子。更新式は `learning_updates.hpp` | 更新式は実装済み（合成データで試験）。実データの学習本体は学習基盤（#428）待ち |
+| Policy / Value / Q | `LearningFamily::policy`、`value`、`q`。方策は `reinforce_logit_update`、Value は `td0_update`、Q は `q_learning_target` と `td0_update` | 更新式は実装済み（合成データで試験）。実データの学習本体は #428 待ち |
+| Policy+Value | `LearningFamily::policy_value` | 方策の更新式と Value の更新式を組み合わせる（新しい式は無し）。組み合わせの器は学習基盤待ち |
+| Offline RL / advantage-weighted learning | `LearningFamily::offline_rl`。`advantage_weight`（exp(advantage / beta) の上限付き）と `weighted_td0_update` | 重み式は実装済み（合成データで試験）。データセットからの学習本体は #428 待ち |
+| Self-play / league learning | `LearningFamily::self_play`。`self_play_outcome_targets`（手番側の視点の結果） | 教師値の作成は実装済み。リーグとの接続は未実装（依存: リーグ学習の Issue） |
+| Distillation | `LearningFamily::distillation`。`distillation_gradient`（温度付きの交差エントロピーの勾配） | 勾配は実装済み。教師モデルの読込は未実装（依存: 蒸留の Issue） |
+| Multi-task / curriculum | `LearningFamily::multi_task`。`multi_task_loss`（課題ごとの重み付き和） | 損失の和は実装済み。カリキュラムの進行は未実装（依存: カリキュラムの Issue） |
+| Ensemble | `LearningFamily::ensemble`。`ensemble_predict`（平均）と `ensemble_member_update`（ブートストラップの採用付き） | 更新式は実装済み。メンバーの管理と保存は未実装（依存: アンサンブルの Issue） |
 | 軽量 reference implementation | `LinearSgdTrainer`（[学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)） | 実装済み（テスト: `reference_trainer_test`） |
 
 ## 共通要件の対応
@@ -109,12 +109,35 @@ Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/c
 - 系統の数: Issue の一覧を 12 系統に畳みました（curriculum を multi_task に含める）。系統ごとの識別子を増やす場合は `learning_family_name` と `kLearningFamilies` を同時に変えます。
 - 学習率や学習の規模の値は、この v1 では定めていません（学習は実行していません）。
 
+## 系統別の更新式（#211）
+
+依存しない純粋な更新式を `tools/ai_technique/include/kadoka/ai_technique/learning_updates.hpp` に置きます。学習の本体（実データの読込と長時間の学習）は学習基盤（#428）待ちのため作りません。割引率・学習率・温度・beta などは呼び出し側が指定し、この層は既定値を持ちません。
+
+| 関数 | 式 | 検査 |
+| --- | --- | --- |
+| `td0_target`、`td0_update` | target = reward + discount × next_value、value' = value + step_size × (target − value) | 割引率は [0, 1]、学習率は (0, 1] |
+| `weighted_td0_update` | 学習率 × 重み（[0, 1]。source_strength × confidence を想定）で `td0_update` と同じ式。重み 0 は変更なし | 重みは [0, 1] |
+| `n_step_return` | G = Σ discount^k × reward_k + discount^n × bootstrap_value | 報酬の列は空でない |
+| `td_lambda_targets` | G[t] = r[t] + γ((1 − λ) V[t+1] + λ G[t+1])、G[n] = V[n] から後ろ向き | values は rewards より 1 つ多い、λ は [0, 1] |
+| `q_learning_target` | target = reward + γ max(Q(next)) | 行動価値の列は空でない |
+| `softmax`、`reinforce_logit_update` | logits'[i] = logits[i] + lr × advantage × (1[i = a] − p[i]) | 添字は範囲内、学習率は正 |
+| `advantage_weight` | w = min(exp(advantage / β), max_weight) | β と上限は正 |
+| `self_play_outcome_targets` | 手ごとに符号が交互に変わる結果（先手視点の結果 × ±1） | 結果は [-1, 1] |
+| `distillation_gradient` | g[i] = (softmax(s / T)[i] − softmax(t / T)[i]) / T | 温度は正、長さは同じ |
+| `multi_task_loss` | Σ weights[k] × losses[k] | 重みは 0 以上 |
+| `ensemble_predict`、`ensemble_member_update` | 平均、採用（included）されたメンバーだけ TD(0) 式で更新 | 予測は空でない |
+
+- 試験: `kadoka_ai_technique_learning_updates_test`。手計算との一致、合成データ（一定の教師値への収束、2 腕バンディットで報酬の腕の確率が 0.9 超）、拒否の各経路。
+- 試験で使う学習率 0.1・0.5、有利さ 2.0、重み 0.5 などは手計算用の値です（#211 仮）。実験の規模の値は実験計画で定めます。
+- 重み付き学習: `source_strength × confidence` を `weighted_td0_update` と `reinforce_logit_update` の advantage へ掛けて使います。損失の全体式（系統ごとの組み合わせ）は学習基盤の実験で確定します。
+- 未実装（依存先）: TD(lambda) の適格度トレースによる逐次更新、Self-play のリーグ登録、Distillation の教師モデルの読込、Multi-task のカリキュラムの進行、Ensemble のメンバー管理と保存、Offline RL のデータセットからの学習本体（いずれも #428 と各 Issue）。
+
 ## 未実装（依存先）
 
 - Raw / Integrated への接続（仕様不足）: manifest の作成は実装済みです。ただし model と checkpoint の id と version の付け方（命名規則）と、manifest の `package_version` の決め方は、設計書に定義がありません。この v1 では呼び出し側が値を渡し、契約は空でないことだけを検査します。命名規則の既定値は [Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md) の「学習器由来の参照の既定値」に定めました（#211。理由と退けた案も同じ節にあります）。
 - manifest の config の key（`trainer_family`、`feature_count`、`learning_rate`、`seed`、`trainer_config_hash`、`dataset_version`）は v1 の仮決めです（#211）。Issue 本文に指定がないため、変更するときは本書と tests/trainer_manifest_test.cpp を更新します。
-- 重み付き学習: `source_strength` と `confidence` を損失の重みに使う学習器は未実装です（依存: 系統ごとの学習器の Issue）。`LinearSgdTrainer` は重みを使いません。
-- 系統ごとの学習器: TD、Policy、Value、Offline RL、Distillation などの更新式は未実装です（依存: それぞれの学習の Issue）。
+- 重み付き学習: 更新式（`weighted_td0_update`、advantage への掛け算）は実装済みです。`LinearSgdTrainer` と `MeanOutcomeTrainer` は重みを使いません（既存の Trainer は変えていません）。
+- 系統ごとの学習器: 更新式は `learning_updates.hpp` に実装済みです。実データでの学習本体、リーグ、教師モデルの読込、カリキュラム、アンサンブルの管理は未実装です（依存: #428 と各 Issue）。
 - 検証の分割と dataset の登録: 学習と検証の分割は呼び出し側の責務です（依存: [Dataset Registry v1](DATASET_REGISTRY_V1.md) と [Dataset Splitter v1](DATASET_SPLITTER_V1.md) の接続）。
 
 ## 仕様不足（#211）
@@ -127,8 +150,8 @@ Issue #211 の本文には次の値・規則の指定がありません。この
 | manifest の `package_version` の決め方 | 呼び出し側が値を渡し、空でないことだけを検査（#211） | 版の付け方の規則 |
 | manifest の config の key（`trainer_family` など 6 項目） | v1 の仮決め（#211）。変更時は本書と `tests/trainer_manifest_test.cpp` を同時に更新 | 正式な key 名の一覧 |
 | `source_strength` と `confidence` の既定値 0.5 | 仮（#211）。1.0 と 0.0 は退けた（理由は「#211 の決定」節） | 出所ごとの強さの基準 |
-| 重み付き学習の損失式 | 未定義。`LinearSgdTrainer` と `MeanOutcomeTrainer` は重みを使わない（#211） | 重みの使い方（系統ごとの学習器の Issue） |
-| 系統ごとの更新式（TD、Policy、Value、Offline RL など） | 未定義。識別子のみ（#211） | 各学習の Issue |
+| 重み付き学習の損失式 | 更新式は実装（`weighted_td0_update`）。全体の損失式は未確定（#211） | 系統ごとの組み合わせの実験（#428） |
+| 系統ごとの更新式 | 純粋な式は実装済み（合成データで試験）。学習の本体は未実装（#211） | 学習基盤（#428） |
 | 学習率・学習の規模の値 | 未定義。学習は実行していない（#211） | 実験計画 |
 | 学習と検証の分割 | 呼び出し側の責務（#211） | Dataset Splitter の接続 |
 
@@ -141,6 +164,8 @@ Issue #211 の本文には次の値・規則の指定がありません。この
 | `tests/trainer_contract_test.cpp` | 分離、出所、写像、checkpoint 復元、検証、系統名の検査 |
 | `tools/reference_trainer/include/kadoka/training/trainer_manifest.hpp`、`src/trainer_manifest.cpp` | Raw / Integrated 向け manifest の作成 |
 | `tests/trainer_manifest_test.cpp` | manifest の層、config、hash、学習率の再読込、不正入力の拒否 |
+| `tools/ai_technique/include/kadoka/ai_technique/learning_updates.hpp` | 系統別の純粋な更新式（TD、n-step、TD(lambda)、方策、Q、advantage 重み、自己対局、蒸留、多課題、アンサンブル） |
+| `tests/kadoka_ai_technique_learning_updates_test.cpp` | 上記の手計算、合成データ、拒否 |
 
 ## 関連
 
