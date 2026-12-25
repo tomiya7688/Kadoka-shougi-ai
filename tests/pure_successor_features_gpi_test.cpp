@@ -1,12 +1,16 @@
 #undef NDEBUG
 #include "kadoka/movegen.hpp"
 #include "kadoka/successor/sf_gpi_engine.hpp"
+#include "kadoka/successor/sf_gpi_league.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cstdint>
 #include <span>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 using namespace kadoka::shogi;
 using namespace kadoka::shogi::successor;
@@ -70,6 +74,16 @@ Position capture_fixture() {
     return Position::from_sfen("4k4/9/9/9/4r4/9/4R4/9/4K4 b - 1");
 }
 
+/*
+{
+  "責務": { "check_fixture": "白番の白玉 5a が黒飛 5i の利きで王手されている固定局面を作る（#552 の王手特徴の試験用）" },
+  "戻り値": { "position": "白番。白玉は王手されている" }
+}
+*/
+Position check_fixture() {
+    return Position::from_sfen("4k4/9/9/9/9/9/9/9/4R3K w - 1");
+}
+
 } // namespace
 
 /*
@@ -80,7 +94,10 @@ Position capture_fixture() {
     "GPI は policy の max を取り、policy が空なら 0 を返す",
     "駒得が明らかな局面では、取る手を選ぶ",
     "同じ入力と同じ予算なら同じ結果になる",
-    "node_limit・time_limit・中断は途中で止め、評価済みの合法手を返す"
+    "node_limit・time_limit・中断は途中で止め、評価済みの合法手を返す",
+    "王手特徴は相手玉が王手されているときだけ 1 にする（#552）",
+    "アブレーションは policy を外すと値が変わり、GPI は各 policy の max に一致する（#552）",
+    "node_limit = 0 は評価せず fallback の先頭手を返す"
   ],
   "戻り値": { "status": "全ての検査が通れば 0" }
 }
@@ -216,6 +233,90 @@ int main() {
         const SearchResult direct = engine.search(position, SearchLimits{});
         assert(same_move(via_request.best_move, direct.best_move));
         assert(via_request.nodes == direct.nodes);
+    }
+
+    /*
+    {
+      "責務": "王手特徴: 相手玉が王手されていれば φ1 は 1、されていなければ 0"
+    }
+    */
+    {
+        const FeatureVector checked = feature_vector(check_fixture(), Color::Black);
+        assert(checked[1] == 1.0);
+        const FeatureVector quiet = feature_vector(Position::startpos(), Color::Black);
+        assert(quiet[1] == 0.0);
+    }
+
+    /*
+    {
+      "責務": "アブレーション: 2 つ目の policy を外すと値が変わり、GPI は各 policy の値の max に一致する（#552 の比較の最小単位）"
+    }
+    */
+    {
+        const PolicyMatrix identity{{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}};
+        const PolicyMatrix boosted{{{2.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}};
+        const FeatureVector phi{3.0, 1.0, 0.5};
+        const FeatureVector weights{1.0, 0.5, -0.5};
+        SuccessorFeatureGpiConfig both{{identity, boosted}, weights};
+        SuccessorFeatureGpiConfig only_identity{{identity}, weights};
+        SuccessorFeatureGpiConfig only_boosted{{boosted}, weights};
+        assert(gpi_value(only_identity, phi) == 3.25);
+        assert(gpi_value(only_boosted, phi) == 5.75);
+        assert(gpi_value(both, phi) == 5.75);
+        assert(gpi_value(both, phi) == std::max(gpi_value(only_identity, phi), gpi_value(only_boosted, phi)));
+    }
+
+    /*
+    {
+      "責務": "fallback: node_limit = 0 は評価せず、先頭の合法手を返す（時間・node 切れの最小ケース）"
+    }
+    */
+    {
+        const Position position = capture_fixture();
+        SuccessorFeatureGpiEngine engine;
+        SearchLimits limits;
+        limits.node_limit = 0;
+        const SearchResult result = engine.search(position, limits);
+        assert(result.nodes == 0);
+        assert(same_move(result.best_move, generate_legal_moves(position).front()));
+        assert(result.info == "pure_successor_features_gpi stop=node_limit evaluated=0");
+    }
+
+    /*
+    {
+      "責務": "リーグ: 2 個体を Registry に登録し、先後交換を含む総当たりを headless 対局させ、不正手 0 と先後交換を確かめる（#552 の先後交換対局の最小単位）"
+    }
+    */
+    {
+        SuccessorFeatureGpiConfig second_config;
+        second_config.reward_weights = {1.0, 0.0, 0.0};
+        SuccessorFeatureGpiEngine first;
+        SuccessorFeatureGpiEngine second(second_config);
+        const std::vector<GpiLeagueEntrant> entrants{
+            {make_gpi_participant(), &first},
+            {make_gpi_participant(second_config), &second},
+        };
+        assert(entrants.front().participant.id.value != entrants.back().participant.id.value);
+        kadoka::shogi::runtime::MatchLimits limits;
+        limits.black_search.node_limit = 6;
+        limits.white_search.node_limit = 6;
+        limits.max_plies = 12;
+        const GpiLeagueRun run =
+            run_gpi_league(entrants, kadoka::league::SchedulerOptions{}, limits, Position::startpos());
+        assert(run.games.size() == 2);
+        assert(run.registry_text.find("pure_successor_features_gpi") != std::string::npos);
+        assert(run.games.front().black_id != run.games.back().black_id);
+        for (const GpiLeagueGameLog& game : run.games) {
+            assert(game.black_illegal == 0 && game.white_illegal == 0);
+            assert(game.plies > 0);
+        }
+        bool threw = false;
+        try {
+            (void)run_gpi_league({entrants.front()}, {}, limits, Position::startpos());
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        assert(threw);
     }
 
     return 0;
