@@ -4,6 +4,7 @@
 #include "kadoka/underground_search/underground_search.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -183,6 +184,27 @@ void test_cancel() {
     check(outcome.stop == "cancel", "cancel: stop reason");
     check(outcome.expanded == 0, "cancel: no expansion");
     check(is_legal_move(start, outcome.result.best_move), "cancel: best move is legal");
+}
+
+/*
+{
+  "責務": { "test_time_limit": "時間上限が 0 なら展開せずに time_limit で止まり、合法手を返すことを確かめる（実時間に依存しない境界値の試験）" }
+}
+*/
+void test_time_limit() {
+    const Position start = Position::startpos();
+    const std::vector<Position> history{start};
+    UndergroundConfig config;
+    SearchCache cache(config.cache_budget_bytes);
+    const std::atomic<bool> cancel{false};
+    SearchLimits limits;
+    limits.time_limit = std::chrono::milliseconds(0);
+
+    const UndergroundOutcome outcome = run_underground_search(start, history, limits, config, cache, cancel);
+    check(outcome.stop == "time_limit", "time limit: stop reason");
+    check(outcome.expanded == 0, "time limit: zero budget expands nothing");
+    check(outcome.completed_depth == 0, "time limit: no completed layer");
+    check(is_legal_move(start, outcome.result.best_move), "time limit: best move is legal");
 }
 
 /*
@@ -447,6 +469,7 @@ int main() {
     test_full_layer();
     test_memory_limit();
     test_cancel();
+    test_time_limit();
     test_cache_equivalence();
     test_hash_collision();
     test_cache_eviction();
