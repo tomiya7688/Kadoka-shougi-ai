@@ -423,6 +423,20 @@ add_library(kadoka_blame tools/blame/src/blame_assignment.cpp tools/blame/src/co
 target_include_directories(kadoka_blame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/blame/include)
 target_link_libraries(kadoka_blame PUBLIC kadoka_shogi_bad_move_label)
 
+# { 責務: [kadoka_shogi_regret_decomposition: 悪手の損失（後悔）を要因の寄与に分解し、寄与の合計の検査と割合の計算を提供する（純粋部分。要因の判定・Core接続は未実装）], 依存: [kadoka_shogi_minimax_regret] }
+add_library(kadoka_shogi_regret_decomposition tools/regret_decomposition/src/regret_decomposition.cpp)
+
+target_include_directories(kadoka_shogi_regret_decomposition
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/regret_decomposition/include)
+target_link_libraries(kadoka_shogi_regret_decomposition PUBLIC kadoka_shogi_minimax_regret)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_regret_decomposition_test: 寄与の割合が非負かつ合計1になること、合計と損失の一致の許容誤差、重複・負・非有限の拒否、損失の算出を検証する], 依存: [kadoka_shogi_regret_decomposition] }
+  add_executable(kadoka_regret_decomposition_test tests/regret_decomposition_test.cpp)
+  target_link_libraries(kadoka_regret_decomposition_test PRIVATE kadoka_shogi_regret_decomposition)
+  add_test(NAME kadoka_regret_decomposition_test COMMAND kadoka_regret_decomposition_test)
+endif()
+
 # { 責務: [kadoka_auto_tuning: ハイパーパラメータ候補の生成と最良候補の選択を、交換可能な戦略として提供する], 依存: [] }
 add_library(kadoka_auto_tuning tools/auto_tuning/src/auto_tuning.cpp)
 
