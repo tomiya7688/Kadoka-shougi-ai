@@ -19,6 +19,78 @@ void expect(bool condition, const char* message) {
 }
 
 // {
+//   責務: [FixedGame: 回帰テスト用に固定順で与える確定対局1件を表す]
+//   フィールド: [black: 先手のID一覧内の添字] [white: 後手のID一覧内の添字] [result: 確定した対局結果]
+// }
+struct FixedGame {
+    std::size_t black;
+    std::size_t white;
+    kadoka::league::GameResult result;
+};
+
+// {
+//   責務: [make_game_log: 参加者3名の固定対局列を作り、順序依存の更新を含める]
+//   戻り値: [再生に使う7局の固定対局列]
+// }
+std::vector<FixedGame> make_game_log() {
+    using kadoka::league::GameResult;
+    return {{0, 1, GameResult::black_win}, {1, 2, GameResult::draw}, {2, 0, GameResult::white_win},
+            {0, 2, GameResult::black_win}, {1, 0, GameResult::draw}, {2, 1, GameResult::black_win},
+            {0, 1, GameResult::white_win}};
+}
+
+// {
+//   責務: [replay_games: 固定対局列の指定範囲を順にRatingStoreへ反映する]
+//   引数: [store: 更新するRatingStore] [ids: 参加者ID一覧] [games: 固定対局列] [begin: 開始位置] [end: 終了位置の直前]
+// }
+void replay_games(kadoka::league::RatingStore& store, const std::vector<kadoka::best::ParticipantId>& ids,
+                  const std::vector<FixedGame>& games, std::size_t begin, std::size_t end) {
+    for (std::size_t index = begin; index < end; ++index)
+        store.record_result(ids[games[index].black], ids[games[index].white], games[index].result);
+}
+
+// {
+//   責務: [replace_field: 保存文書の1行にあるtab区切りfieldを1つ差し替える]
+//   引数: [line: 改行を含む保存行] [index: 差し替えるfield位置] [value: 新しいfield値]
+//   戻り値: [差し替え後の行。末尾の改行は保持する]
+// }
+std::string replace_field(const std::string& line, std::size_t index, const std::string& value) {
+    std::vector<std::string> fields;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t tab = line.find('\t', start);
+        if (tab == std::string::npos) {
+            fields.push_back(line.substr(start));
+            break;
+        }
+        fields.push_back(line.substr(start, tab - start));
+        start = tab + 1;
+    }
+    fields.at(index) = value;
+    std::string output;
+    for (std::size_t position = 0; position < fields.size(); ++position) {
+        if (position != 0)
+            output.push_back('\t');
+        output += fields[position];
+    }
+    return output;
+}
+
+// {
+//   責務: [expect_rejected: 保存文書がruntime_errorで明示的に拒否されることを検証する]
+//   引数: [serialized: 検証する保存文書] [message: 失敗理由]
+// }
+void expect_rejected(const std::string& serialized, const char* message) {
+    bool rejected = false;
+    try {
+        (void)kadoka::league::deserialize_rating_store(serialized);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    expect(rejected, message);
+}
+
+// {
 //   責務: [make_registry: 3参加者を持つRatingテスト用Registryを作る]
 //   戻り値: [有効な参加者3名のRegistry]
 // }
@@ -172,4 +244,55 @@ int main() {
         }
         expect(rejected, "invalid line endings or empty records should be rejected");
     }
+
+    // 固定対局列の正常完走と、途中保存からの再開が同じ最終状態・履歴になることを検証する。
+    const std::vector<kadoka::best::ParticipantId> ids{first, second, third};
+    const auto game_log = make_game_log();
+    kadoka::league::RatingStore uninterrupted(ids);
+    replay_games(uninterrupted, ids, game_log, 0, game_log.size());
+    const std::string complete = kadoka::league::serialize_rating_store(uninterrupted);
+
+    kadoka::league::RatingStore interrupted(ids);
+    replay_games(interrupted, ids, game_log, 0, 3);
+    const std::string checkpoint = kadoka::league::serialize_rating_store(interrupted);
+    auto resumed = kadoka::league::deserialize_rating_store(checkpoint);
+    replay_games(resumed, ids, game_log, 3, game_log.size());
+    expect(kadoka::league::serialize_rating_store(resumed) == complete,
+           "resumed replay should match the uninterrupted log");
+    expect(resumed.history().size() == game_log.size(), "resumed history should contain every game");
+    for (const auto& id : ids) {
+        const auto* expected = uninterrupted.find(id);
+        const auto* actual = resumed.find(id);
+        expect(actual->rating == expected->rating && actual->uncertainty == expected->uncertainty &&
+                   actual->games == expected->games,
+               "resumed ratings and game counts should match the uninterrupted log");
+    }
+    const auto rebuilt = kadoka::league::deserialize_rating_store(complete);
+    expect(kadoka::league::serialize_rating_store(rebuilt) == complete && rebuilt.history().size() == game_log.size(),
+           "complete stored log should rebuild the same history");
+
+    // 行境界での末尾切断は欠けた局までの状態へ復旧し、途中切断・重複・順序入替・矛盾値は明示的に拒否する。
+    const std::size_t last_game = complete.rfind("G\t");
+    expect(last_game != std::string::npos, "complete log should contain game records");
+    kadoka::league::RatingStore prefix(ids);
+    replay_games(prefix, ids, game_log, 0, game_log.size() - 1);
+    const auto recovered = kadoka::league::deserialize_rating_store(complete.substr(0, last_game));
+    expect(kadoka::league::serialize_rating_store(recovered) == kadoka::league::serialize_rating_store(prefix),
+           "line-boundary truncation should recover the prefix state");
+
+    expect_rejected(complete.substr(0, complete.size() - 5), "mid-record truncation should be rejected");
+    expect_rejected(complete + complete.substr(last_game), "duplicated game record should be rejected");
+
+    const std::size_t previous_game = complete.rfind("G\t", last_game - 1);
+    const std::string previous_line = complete.substr(previous_game, last_game - previous_game);
+    const std::string last_line = complete.substr(last_game);
+    expect_rejected(complete.substr(0, previous_game) + last_line + previous_line,
+                    "reordered game records should be rejected");
+
+    const std::string prefix_text = complete.substr(0, last_game);
+    expect_rejected(prefix_text + replace_field(last_line, 5, "1500"), "tampered stored rating should be rejected");
+    expect_rejected(prefix_text + replace_field(last_line, 2, ids[2].value),
+                    "conflicting black participant should be rejected");
+    expect_rejected(prefix_text + replace_field(last_line, 3, ids[game_log.back().black].value),
+                    "self-play stored game should be rejected");
 }
