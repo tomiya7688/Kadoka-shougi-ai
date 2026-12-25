@@ -24,13 +24,13 @@ namespace kadoka::shogi::training {
 class LinearSgdAdapter final : public Trainer {
   public:
     // {
-    //   責務: [kDefaultLearningRate: 既定の学習率（仮の値）],
+    //   責務: [kDefaultLearningRate: 既定の学習率（仮の値・#43）],
     //   補足: [#43 仮の値。学習率の調整は後続で行う]
     // }
     static constexpr double kDefaultLearningRate = 0.01; // #43 仮の値
 
     // {
-    //   責務: [kDefaultTolerance: 正解とみなす予測誤差の既定の上限（仮の値）],
+    //   責務: [kDefaultTolerance: 正解とみなす予測誤差の既定の上限（仮の値・#43）],
     //   補足: [#43 仮の値。評価指標の決定後に見直す]
     // }
     static constexpr double kDefaultTolerance = 0.5; // #43 仮の値
