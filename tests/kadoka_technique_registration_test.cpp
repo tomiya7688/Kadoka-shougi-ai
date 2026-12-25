@@ -103,23 +103,24 @@ int main() {
 
     auto no_checkpoint = learning_registration();
     no_checkpoint.checkpoint_id.clear();
-    expect(throws_invalid([&] { kadoka::best::to_participant(no_checkpoint); }),
+    expect(throws_invalid([&] { static_cast<void>(kadoka::best::to_participant(no_checkpoint)); }),
            "learning で checkpoint が無い場合は拒否する", failures);
 
     auto pure_with_checkpoint = pure_registration();
     pure_with_checkpoint.checkpoint_id = "unexpected";
     pure_with_checkpoint.checkpoint_version = "1";
-    expect(throws_invalid([&] { kadoka::best::to_participant(pure_with_checkpoint); }),
+    expect(throws_invalid([&] { static_cast<void>(kadoka::best::to_participant(pure_with_checkpoint)); }),
            "pure に checkpoint がある場合は拒否する", failures);
 
     auto bad_id = pure_registration();
     bad_id.technique_id = "pure_uniform_random@1";
-    expect(throws_invalid([&] { kadoka::best::to_participant(bad_id); }), "形式の違う technique_id は拒否する",
-           failures);
+    expect(throws_invalid([&] { static_cast<void>(kadoka::best::to_participant(bad_id)); }),
+           "形式の違う technique_id は拒否する", failures);
 
     auto bad_hash = pure_registration();
     bad_hash.search_config_hash = "sha256:XYZ";
-    expect(throws_invalid([&] { kadoka::best::to_participant(bad_hash); }), "形式の違う設定 hash は拒否する", failures);
+    expect(throws_invalid([&] { static_cast<void>(kadoka::best::to_participant(bad_hash)); }),
+           "形式の違う設定 hash は拒否する", failures);
 
     kadoka::best::ParticipantRegistry registry;
     kadoka::best::register_technique(registry, pure_registration());
