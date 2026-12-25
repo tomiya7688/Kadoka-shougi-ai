@@ -125,6 +125,12 @@ target_include_directories(kadoka_shogi_pure_best_first
 
 target_link_libraries(kadoka_shogi_pure_best_first PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
                                                           kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_pure_bstar_interval: 候補ごとの楽観・悲観の区間から厳密な境界だけで最良候補の分離を判定する、ヘッダのみの区間選択を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_pure_bstar_interval INTERFACE)
+
+target_include_directories(kadoka_shogi_pure_bstar_interval
+                           INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_bstar_interval/include)
 add_library(kadoka_shogi_pure_thompson tools/pure_thompson/src/thompson_sampling.cpp
                                        tools/pure_thompson/src/thompson_engine.cpp)
 set_target_properties(kadoka_shogi_pure_thompson PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1015,6 +1021,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_pure_best_first_match_test tests/pure_best_first_match_test.cpp)
   target_link_libraries(kadoka_pure_best_first_match_test PRIVATE kadoka_shogi_pure_best_first kadoka_shogi_alpha_beta)
   add_test(NAME kadoka_pure_best_first_match_test COMMAND kadoka_pure_best_first_match_test)
+
+  # { 責務: [pure_bstar_interval_test: 区間の検査・重なり・厳密な境界の分離・経験的な区間で証明しないことを検証する], 依存: [kadoka_shogi_pure_bstar_interval] }
+  add_executable(pure_bstar_interval_test tests/pure_bstar_interval_test.cpp)
+  target_link_libraries(pure_bstar_interval_test PRIVATE kadoka_shogi_pure_bstar_interval)
+  add_test(NAME pure_bstar_interval_test COMMAND pure_bstar_interval_test)
   add_executable(pure_thompson_test tests/pure_thompson_test.cpp)
   target_link_libraries(pure_thompson_test PRIVATE kadoka_shogi_pure_thompson kadoka_shogi_pure_thompson_league)
   add_test(NAME pure_thompson_test COMMAND pure_thompson_test)
