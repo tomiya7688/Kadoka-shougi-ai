@@ -532,8 +532,40 @@ void test_repetition_keeps_legal_candidates() {
 
 } // namespace
 
+/*
+{
+  "責務": { "test_game_reset": "同じ Engine で次の対局の履歴を渡したとき、前の対局の昼夜と駒追跡が持ち越されないことを確かめる" },
+  "処理": [
+    "period 1 の Engine で 2 手進んだ局面（昼）を探索する",
+    "続けて startpos だけの新しい対局を探索し、夜・0 手目・ID 20 からの追跡になることを確かめる"
+  ]
+}
+*/
+void test_game_reset() {
+    const Position start = Position::startpos();
+    const Position after_silver = start.after_move(move_from(sq(7, 9), sq(6, 8)));
+    const Position after_reply = after_silver.after_move(move_from(sq(3, 3), sq(3, 4)));
+    const std::vector<Position> long_history{start, after_silver, after_reply};
+    ObakeNanaConfig config;
+    config.period = 1;
+    ObakeNanaEngine engine(config);
+    const SearchRequest first{after_reply, SearchLimits{}, SearchHistoryView{std::span<const Position>(long_history)}};
+    (void)engine.search(first);
+    expect(engine.last_decision().record.phase == Phase::Day, "first game is day at own turn 1");
+
+    const std::vector<Position> new_history{start};
+    const SearchRequest second{start, SearchLimits{}, SearchHistoryView{std::span<const Position>(new_history)}};
+    (void)engine.search(second);
+    const ObakeNanaDecision& decision = engine.last_decision();
+    expect(decision.record.phase == Phase::Night, "new game starts at night");
+    expect(decision.record.own_turn == 0, "new game starts at own turn 0");
+    const EpisodeState state = build_episode_state(new_history, config);
+    expect(state.next_id == 20, "new game ids restart after the 19 initial pieces");
+}
+
 int main() {
     test_repetition_keeps_legal_candidates();
+    test_game_reset();
     test_phase_cycle();
     test_start_state();
     test_night_excursion();
