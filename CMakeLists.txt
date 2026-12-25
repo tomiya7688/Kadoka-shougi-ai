@@ -1272,3 +1272,27 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_physics_decision: 外部物理ライブラリに依存しない軽量な2D物理世界と PhysicsDecisionBackend の参照実装を提供する（Issue #383）], 依存: [] }
+add_library(kadoka_shogi_physics_decision
+                tools/physics_decision/src/physics_decision.cpp
+                tools/physics_decision/src/physics_decision_metrics.cpp)
+
+target_include_directories(kadoka_shogi_physics_decision
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/physics_decision/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_physics_decision_test: 世界の検証・予算の検証・再現性・reset の再利用・捕獲と早期終了・壁と衝突のエネルギー保存を検証する], 依存: [kadoka_shogi_physics_decision] }
+  add_executable(kadoka_physics_decision_test tests/kadoka_physics_decision_test.cpp)
+  target_link_libraries(kadoka_physics_decision_test PRIVATE kadoka_shogi_physics_decision)
+  add_test(NAME kadoka_physics_decision_test COMMAND kadoka_physics_decision_test)
+
+  # { 責務: [kadoka_physics_decision_metrics_test: 着手の選択規則・seed の割れ・直接評価との一致率と寄与の計算を検証する（Issue #383）], 依存: [kadoka_shogi_physics_decision] }
+  add_executable(kadoka_physics_decision_metrics_test tests/kadoka_physics_decision_metrics_test.cpp)
+  target_link_libraries(kadoka_physics_decision_metrics_test PRIVATE kadoka_shogi_physics_decision)
+  add_test(NAME kadoka_physics_decision_metrics_test COMMAND kadoka_physics_decision_metrics_test)
+
+  # { 責務: [kadoka_physics_decision_bench: Issue #383 の benchmark 範囲で PointMassBackend の reset と run の時間を計測する（合否には使わない）], 依存: [kadoka_shogi_physics_decision] }
+  add_executable(kadoka_physics_decision_bench tests/kadoka_physics_decision_bench.cpp)
+  target_link_libraries(kadoka_physics_decision_bench PRIVATE kadoka_shogi_physics_decision)
+endif()
