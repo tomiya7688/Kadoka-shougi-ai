@@ -3,6 +3,7 @@
 #include "kadoka/tabu/tabu_search.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -204,6 +205,17 @@ void test_engine_adapter() {
     const SearchResult fallback = engine.search(start, tiny);
     expect(is_legal_move(legal, fallback.best_move), "fallback move must be legal");
     expect(fallback.info.find("stop=fallback") != std::string::npos, "tiny budget must use the fallback");
+
+    // 時間上限が過ぎていれば、確認間隔（256ノード）で止まり、合法手を返す（#485 の時間上限）
+    SearchLimits expired;
+    expired.node_limit = 100000;
+    expired.time_limit = std::chrono::milliseconds(0);
+    const SearchResult timed = engine.search(start, expired);
+    expect(is_legal_move(legal, timed.best_move), "timed-out search must return a legal move");
+    expect(timed.nodes <= 256, "an expired time limit must stop at the first clock check (256 nodes)");
+    expect(timed.info.find("stop=budget_exhausted") != std::string::npos ||
+               timed.info.find("stop=fallback") != std::string::npos,
+           "an expired time limit must stop by budget");
 
     const auto participant = make_pure_tabu_participant();
     expect(kadoka::best::validate_participant(participant).empty(), "participant must pass validation");
