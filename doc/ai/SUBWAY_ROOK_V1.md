@@ -11,17 +11,17 @@
 
 ## 実装ファイル
 
-| 役割 | ファイル |
-| --- | --- |
-| 特徴量・状態・区分・行き先の弱点（Territory） | `tools/subway_rook/include/kadoka/subway/territory.hpp`、`tools/subway_rook/src/territory.cpp` |
+| 役割                            | ファイル                                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 特徴量・状態・区分・行き先の弱点（Territory）   | `tools/subway_rook/include/kadoka/subway/territory.hpp`、`tools/subway_rook/src/territory.cpp`         |
 | Track Graph・Route Planner（路線） | `tools/subway_rook/include/kadoka/subway/route_planner.hpp`、`tools/subway_rook/src/route_planner.cpp` |
-| Engine・安全床・Registry 個体 | `tools/subway_rook/include/kadoka/subway/subway_engine.hpp`、`tools/subway_rook/src/subway_engine.cpp` |
-| リーグ対局ハーネス | `tools/subway_rook/include/kadoka/subway/subway_league.hpp`、`tools/subway_rook/src/subway_league.cpp` |
-| Descendant の保存項目 | `tools/subway_rook/include/kadoka/subway/descendant.hpp`、`tools/subway_rook/src/descendant.cpp` |
-| Anti-Subway の対策の値と静的検出 | `tools/subway_rook/include/kadoka/subway/anti_subway.hpp`、`tools/subway_rook/src/anti_subway.cpp` |
-| Rerouting の判断（続ける・転線・捨てる） | `tools/subway_rook/include/kadoka/subway/reroute.hpp`、`tools/subway_rook/src/reroute.cpp` |
-| 単体試験 | `tests/subway_rook_test.cpp`（ctest 名 `kadoka_subway_rook_test`） |
-| 対局試験 | `tests/subway_rook_match_test.cpp`（ctest 名 `kadoka_subway_rook_match_test`） |
+| Engine・安全床・Registry 個体        | `tools/subway_rook/include/kadoka/subway/subway_engine.hpp`、`tools/subway_rook/src/subway_engine.cpp` |
+| リーグ対局ハーネス                     | `tools/subway_rook/include/kadoka/subway/subway_league.hpp`、`tools/subway_rook/src/subway_league.cpp` |
+| Descendant の保存項目              | `tools/subway_rook/include/kadoka/subway/descendant.hpp`、`tools/subway_rook/src/descendant.cpp`       |
+| Anti-Subway の対策の値と静的検出        | `tools/subway_rook/include/kadoka/subway/anti_subway.hpp`、`tools/subway_rook/src/anti_subway.cpp`     |
+| Rerouting の判断（続ける・転線・捨てる）     | `tools/subway_rook/include/kadoka/subway/reroute.hpp`、`tools/subway_rook/src/reroute.cpp`             |
+| 単体試験                          | `tests/subway_rook_test.cpp`（ctest 名 `kadoka_subway_rook_test`）                                       |
+| 対局試験                          | `tests/subway_rook_match_test.cpp`（ctest 名 `kadoka_subway_rook_match_test`）                           |
 
 CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）と `kadoka_shogi_subway_rook_league`（Registry と対局）の2ライブラリです。
 
@@ -69,11 +69,11 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 
 ## 版（Reference）
 
-| 登録 ID | 版 | 状態 |
-| --- | --- | --- |
-| `pure_subway_territory_v1` | 統合版（路線の加点 + Territory の親和性） | 実装済み |
-| `pure_subway_route_planner_v1` | Route Planner だけの版（親和性を使わない） | 実装済み |
-| `pure_subway_rook_book_v1` | Book だけの版 | 未実装（定跡の地下鉄棋譜データが無いため。#338） |
+| 登録 ID                          | 版                            | 状態                         |
+| ------------------------------ | ---------------------------- | -------------------------- |
+| `pure_subway_territory_v1`     | 統合版（路線の加点 + Territory の親和性）  | 実装済み                       |
+| `pure_subway_route_planner_v1` | Route Planner だけの版（親和性を使わない） | 実装済み                       |
+| `pure_subway_rook_book_v1`     | Book だけの版                    | 未実装（定跡の地下鉄棋譜データが無いため。#338） |
 
 ## 退けた案
 
@@ -85,20 +85,20 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 
 ## 完了条件の達成状況（Issue #338）
 
-| 完了条件 | 状況 | 根拠・理由 |
-| --- | --- | --- |
-| Subway Territory schema | 達成 | `TerritoryFeatures`、`extract_territory` |
-| Railway State | 達成（文脈つき） | `RailwayState`、`classify_railway_state`。Transfer・TerminalApproach・Rerouting は探索の文脈を要する |
-| Route Planner | 達成 | `plan_routes` |
-| track graph | 達成 | `TrackGraph`、`build_track_graph` |
-| Destination Weakness Model | 達成（初期の重み） | `destination_weakness`。重みは #338 |
-| Rerouting | 部分 | 次の1手の判断（続ける・転線・捨てる）を `choose_reroute` で実装済み。履歴から迂回回数を数える `count_reroutes` も実装済み。Engine が探索の履歴を集めて Engine の選択に入れる部分は未実装（依存: Engine の履歴。#338） |
-| Safety Floor | 達成 | 安全床（`safety_margin_cp`）、合法 fallback、予算切れ時の合法手 |
-| Anti-Subway population | 部分 | 遮断の危険の指標（`blockage_risk`）、対策の値（`AntiSubwayTactic`）と静的検出（2種）まで。対策を探す敵の集団と、発見した対策の hard dataset 追加は未実装（依存: 対局評価・学習。#338） |
-| descendant dataset | 部分 | 区分の対応（`bucket_for_state`）と保存項目（`DescendantRecord`、1行の形式）、1件1行の書き出し（`save_descendant_records`）まで。データの生成は未実装（依存: 対局評価・学習。#338） |
-| Pure/Reference | 部分 | 統合版と Route Planner 版を登録・対局。Book 版は未実装（定跡データ待ち。#338） |
-| #323 integration | 未達 | #323（GUI）が外部依存。GUI への表示は作っていない |
-| #337 とのspecialist benchmark | 未達 | #337（たつまき）の実装がこのブランチの main に無いため、比較対象を作れない |
+| 完了条件                        | 状況        | 根拠・理由                                                                                                                                       |
+| --------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Subway Territory schema     | 達成        | `TerritoryFeatures`、`extract_territory`                                                                                                     |
+| Railway State               | 達成（文脈つき）  | `RailwayState`、`classify_railway_state`。Transfer・TerminalApproach・Rerouting は探索の文脈を要する                                                      |
+| Route Planner               | 達成        | `plan_routes`                                                                                                                               |
+| track graph                 | 達成        | `TrackGraph`、`build_track_graph`                                                                                                            |
+| Destination Weakness Model  | 達成（初期の重み） | `destination_weakness`。重みは #338                                                                                                             |
+| Rerouting                   | 部分        | 次の1手の判断（続ける・転線・捨てる）を `choose_reroute` で実装済み。履歴から迂回回数を数える `count_reroutes` も実装済み。Engine が探索の履歴を集めて Engine の選択に入れる部分は未実装（依存: Engine の履歴。#338） |
+| Safety Floor                | 達成        | 安全床（`safety_margin_cp`）、合法 fallback、予算切れ時の合法手                                                                                               |
+| Anti-Subway population      | 部分        | 遮断の危険の指標（`blockage_risk`）、対策の値（`AntiSubwayTactic`）と静的検出（2種）まで。対策を探す敵の集団と、発見した対策の hard dataset 追加は未実装（依存: 対局評価・学習。#338）                      |
+| descendant dataset          | 部分        | 区分の対応（`bucket_for_state`）と保存項目（`DescendantRecord`、1行の形式）、1件1行の書き出し（`save_descendant_records`）まで。データの生成は未実装（依存: 対局評価・学習。#338）                |
+| Pure/Reference              | 部分        | 統合版と Route Planner 版を登録・対局。Book 版は未実装（定跡データ待ち。#338）                                                                                         |
+| #323 integration            | 未達        | #323（GUI）が外部依存。GUI への表示は作っていない                                                                                                              |
+| #337 とのspecialist benchmark | 未達        | #337（たつまき）の実装がこのブランチの main に無いため、比較対象を作れない                                                                                                  |
 
 ## 検証
 
@@ -112,3 +112,17 @@ CMake は `kadoka_shogi_subway_rook`（純粋な特徴量・路線・Engine）�
 - #323（GUI の表示）と #337（たつまきとの比較）は外部依存のため未実装です。
 - Book 版は未実装です（依存: 地下鉄の定跡棋譜データ）。
 - Anti-Subway population の探索部分と descendant dataset の生成は未実装です（依存: 対局評価・学習。#338）。
+
+## 仕様不足（#338）
+
+次の項目は、Issue #338 の本文だけでは仕様が決まらないため、推測で実装していません。決まるまで v1 の対象外とします。
+
+- Engine の探索履歴から Rerouting を判定する方法: 履歴の保存単位（局面ごと・経路ごと）と、`choose_reroute` の結果を根手の加点へどう入れるかが未定です。現状は `count_reroutes` を呼び出し側が与えるだけです。
+- 反対向きへの転線と、攻撃を遅らせる判断: Issue の 9 節（BLOCKED_LINE → reverse direction? / delay surface attack?）は「？」付きで、採否の基準がありません。
+- Anti-Subway の残り5種（PunishTempo・KingSideFirst・IsolateRook・FakeWeakness・PreemptTransfer）の検出方法: 探索でどの手を対策とみなすかの閾値が未定です。
+- Anti-Subway population（対策を探す敵の集団）と hard dataset への追加の方法: 対局評価と学習の仕様（#338 の 10 節、16 節の Phase 3）が無いため、着手できません。
+- descendant dataset の生成: 対局からどの局面を集めるか、保存先と件数の上限が未定です。
+- Book 版（`pure_subway_rook_book_v1`）: 地下鉄飛車の定跡棋譜データの取得元と形式が未定です。
+- #323 の GUI 連携: #323 の表示仕様が本 Issue から確定できません。
+- #337 との specialist benchmark: #337 の実装が main に無いため、比較対象を作れません。
+- 初期値（重み・加点の上限・安全床の幅・ノード上限）: #338 の「初期値は設定化」に従い、対局試験の結果で決める必要があります。実測前の値は仮の値です。
