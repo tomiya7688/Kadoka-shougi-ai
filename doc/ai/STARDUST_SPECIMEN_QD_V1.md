@@ -1,8 +1,8 @@
 # 星屑の標本箱 v1（Quality Diversity 発展型AI）
 
 - 目的: Issue #556 の星屑の標本箱（MAP-Elites 型の方策アーカイブを主資産にする発展型AI）の設計と、実装の範囲・未実装の範囲を定めます。
-- 状態: v1 基幹実装（アーカイブ・記述子・選択・Core adapter・Registry 登録・単体試験）。性能比較と学習の接続は未実装です（後述の未実装一覧）。
-- 最終確認日: 2026-12-24
+- 状態: v1 基幹実装（アーカイブ・記述子・選択・Core adapter・Registry 登録・JSON 保存・単体試験）。性能比較と学習の接続は未実装です（後述の未実装一覧）。
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -70,17 +70,35 @@
 - 標本箱の内容（区画ごとの方策・対局数・得点）を正規化し、`compute_config_hash` で archive の digest にします。この digest は `search_config_hash` に含めます（Participant に model_digest の項目は無いため）。標本箱が変わると個体のIDも変わります。
 - `search_config_hash` は、探索設定（`minimax_depth`・`default_node_limit`）と archive の digest から作ります。
 
+## 保存形式（JSON）
+
+- 実装: `tools/stardust_specimen/include/kadoka/stardust/specimen_archive_json.hpp`（`archive_to_json` と `archive_from_json`）。
+- 最上位: `format`（`"stardust_specimen_archive"`）、`version`（`1`）、`cells`（区画番号の順の36要素）。
+- 空の区画は `null`。標本は `id`・`params`（`material_percent`・`mobility_weight`）・`total`（`wins`・`draws`・`losses`）・`by_opponent`（識別子の順の配列。各要素は `key`・`record`）を持ちます。
+- 同じ標本箱からは同じ文字列を作ります（区画の順と `by_opponent` の順を固定するため）。
+- 復元時は、構文の誤り・重複キー・形式の誤り・値の範囲外を `std::invalid_argument` で拒否します。復元した標本箱の `digest_source` は保存前と一致します。
+
 ## 未実装（Issue 番号つき）
 
 - 駒交換の記述子の軸（捕獲数の計測が必要）: #556
-- 取消（探索の外から止める仕組み。v1 は時間上限のみ）: #556
+- 取消（探索の外から止める仕組み。v1 は時間上限のみ。Core の `Engine` に取消の口が無いため、Core 側の設計が要る）: #556
 - 独立データ recipe（学習データの作成手順を本体から切り離す）: #556
 - 対局ツールと、対局結果から `record_result` へつなぐ仕組み（固定 seed の対局。比較の結果を書く）: #556
-- 方策アーカイブの保存形式（JSON）と、外部棋譜を補助に使う仕組み: #556
+- 外部棋譜を補助に使う仕組み: #556
 - 純粋版 `pure_quality_diversity`（#473）との同予算比較、固有手法を外したablation、先後交換、未見相手の試験: #556
 - 強さの測定（速度・メモリ・棋力）と、正式参加の承認: #556（別承認）
 
+## 仕様不足（#556）
+
+Issue #556 の完了条件のうち、次は他の Issue の未実装部分を待つため、この v1 では決めません。推測の値は置きません。
+
+- 時間・取消: 取消の口は Core の `Engine` に無い。取消を入れるには Core 側の設計（停止要求の渡し方）が要る。依存: Core の取消の設計（別 Issue 未起票）。v1 は時間上限のみ。
+- 独立データ recipe・学習の接続: 依存: 学習データの作成手順（別 Issue 未起票）。
+- 純粋版との同予算比較、固有手法除去 ablation、先後交換、未見相手、速度・メモリ・棋力の測定: 依存: #473 の `pure_quality_diversity` と、対局ツール（未実装一覧の対局ツール）。
+- 外部棋譜の補助利用: 依存: 外部棋譜の取り込み方法（仕様が無い）。
+- 既存名前付きAIとの重複照合: 本文・コード照合を、対局ツールの結果と合わせて行う。依存: 対局ツール。
+
 ## 検証
 
-- 単体試験 `kadoka_stardust_specimen_test`: 難度区分の境界、記述子の区分、標本の置き換えと同点の扱い、品質の更新、相手別の選択、区画が空の時の fallback、合法手ゼロ、予算切れ、決定性、Registry 登録を確かめます。
+- 単体試験 `kadoka_stardust_specimen_test`: 難度区分の境界、記述子の区分、標本の置き換えと同点の扱い、品質の更新、相手別の選択、区画が空の時の fallback、合法手ゼロ、予算切れ、決定性、Registry 登録を確かめます。JSON の保存と復元（同じ内容の同じ文字列、不正な形式の拒否）も確かめます。
 - 実装の完了条件（Issue #556 の本文）のうち、対局の比較と学習の接続は上の未実装一覧に残します。
