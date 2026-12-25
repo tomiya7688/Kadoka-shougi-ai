@@ -161,6 +161,22 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_obake_nana: 夜のおばけ なな の昼夜状態機械・駒追跡・合法候補順位と Engine を提供する（Issue #467）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_obake_nana tools/obake_nana/src/obake_nana.cpp)
+set_target_properties(kadoka_shogi_obake_nana PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_obake_nana kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_obake_nana PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/obake_nana/include)
+
+target_link_libraries(kadoka_shogi_obake_nana PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_obake_nana_registration: 夜のおばけ なな の Registry 登録（個体の作成・周期と位相の metadata）を提供する（Issue #467）], 依存: [kadoka_shogi_obake_nana] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_obake_nana_registration tools/obake_nana/src/obake_nana_registration.cpp)
+set_target_properties(kadoka_shogi_obake_nana_registration PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_obake_nana_registration PUBLIC kadoka_shogi_obake_nana kadoka_shogi_best_manifest)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1022,6 +1038,26 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [obake_nana_test: 昼夜の周期・駒追跡・住処への帰宅・戻れない駒・先後反転・捕獲・打ち・成り・再現性を検証する（Issue #467）], 依存: [kadoka_shogi_obake_nana] }
+  add_executable(obake_nana_test tests/obake_nana_test.cpp)
+  target_link_libraries(obake_nana_test PRIVATE kadoka_shogi_obake_nana)
+  add_test(NAME obake_nana_test COMMAND obake_nana_test)
+  if(MSVC)
+    target_compile_options(obake_nana_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(obake_nana_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [obake_nana_registration_test: 夜のおばけ なな の Registry 登録・ID の周期と位相への追従・二重登録と周期 0 の拒否・棋譜 metadata を検証する（Issue #467）], 依存: [kadoka_shogi_obake_nana_registration] }
+  add_executable(obake_nana_registration_test tests/obake_nana_registration_test.cpp)
+  target_link_libraries(obake_nana_registration_test PRIVATE kadoka_shogi_obake_nana_registration)
+  add_test(NAME obake_nana_registration_test COMMAND obake_nana_registration_test)
+  if(MSVC)
+    target_compile_options(obake_nana_registration_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(obake_nana_registration_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
