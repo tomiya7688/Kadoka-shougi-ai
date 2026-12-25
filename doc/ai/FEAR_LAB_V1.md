@@ -96,8 +96,8 @@ manifest は、技法の識別子・機械名・実装の版（1）・補助部�
 ## 検証
 
 - `cmake --build <build> --target kadoka_fear_lab_test` が警告なしで通ること。
-- `ctest -R kadoka_fear_lab_test` が通ること（テスト関数は 8 件）。
-- 主な検証: 4設定の選択（手計算の期待値）、同一 base で paranoia 0 が FEAR_OFF と一致すること、入力の不備（空の候補・範囲外・NaN・負の強さ）の拒否、参照実装の手計算値と統合版との一致（乱数 100 件）、manifest の機械名、集計の手計算、曲線と JSON。
+- `ctest -R kadoka_fear_lab_test` が通ること（テスト関数は 9 件）。
+- 主な検証: 4設定の選択（手計算の期待値）、同点は先に出た候補を選ぶこと、同一 base で paranoia 0 が FEAR_OFF と一致すること、入力の不備（空の候補・範囲外・NaN・負の強さ）の拒否、参照実装の手計算値と統合版との一致（乱数 100 件）、manifest の機械名、集計の手計算、曲線と JSON。
 
 ## Issue #376 の完了条件との対応
 
@@ -129,3 +129,14 @@ manifest は、技法の識別子・機械名・実装の版（1）・補助部�
 - 対局を回す本番ベンチマーク（Rating・vs かたいやつ・同一 compute の対照 participant）: 対局基盤（#317 の登録契約）を使う後続単位。本作業は局面集合の集計まで。
 - 探索器への接続（FearOrdering・Fear selective deepening）: Core の探索器（#217）に依存する未実装。
 - 上の既定値は、対局の実測の後に見直します。
+
+## 仕様不足（#376）
+
+Issue #376 の本文で確定していない点と、依存先が未実装のため試験できない点を、推測で決めずに書きます。
+
+- 取消・終局・先後反転の試験（#376 の実装着手仕様 v2）: 合法手・履歴・終局判定を持つ Core（依存先: #217）が main にないため未試験です。本作業の集計と選択は局面の入力だけで動き、Core の値には依存しません。
+- Fear Meter の表示（#376 の #323 項目）: 依存先は #323 の GUI です。表示の項目（候補手ごとの BoardValue・ObjectiveRisk・PerceivedFear・EscapeValue）は Issue に書かれていますが、画面の仕様は #323 側で決まるため未実装です。
+- 対局による Rating・vs かたいやつ・同一 compute の対照（#376 の benchmark 項目）: 依存先は対局基盤（#217 の Core と #317 の登録契約）です。同一 compute の定義は Issue に無いため、後続で決めます。
+- FearOrdering と Fear selective deepening の探索への接続（#376 の Fear Search 項目）: 依存先は探索器（#217）です。怖い枝をどれだけ延長するかの値は Issue に無く、未決です。
+- Training（学習データの抽出）と Telemetry 拡張（#376 の Training・Telemetry 項目）: 依存先は対局の記録と学習基盤です。抽出する項目の順位と閾値は Issue に無く、未決です。
+- 既定値（kCourageFearWeight 0.5、kExtremeParanoiaValue 3.0、catastrophe_loss -0.8、win_threshold 0.5 など）: Issue の採用条件に「閾値は実測後に定義する」とあるため、本作業では初期値として置きました。実測後に見直します。
