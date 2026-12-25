@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -184,10 +184,13 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 規則: ROUTE は定跡候補、次に専門モデル、次に fallback の順です。IN / NEAR は専門モデル、合法手が無ければ fallback です。MEDIUM（比較あり）は両方の候補を `comparison` に記録し、`medium_prefers` の側を選びます。OUT は fallback で、fallback が無ければ失敗にします（既定の手で代用しません）。
 - 既定: `medium_prefers` は専門モデル（`DEFAULT_MEDIUM_PREFERS`）です。実測で決める値のため #514 と書きます。
 - 使用率: `MoveStats` が fallback の使用件数と使用率（小数 6 桁）を数えます。
+- fallback の理由の区分（#514、`FALLBACK_REASONS`）: `specialist_no_move`（専門モデルが合法手を返せず fallback へ移った。ROUTE で定跡候補も無い場合を含む）、`out_of_territory`（OUT）、`medium_fallback_preferred`（MEDIUM で優先側が fallback）、`medium_specialist_no_move`（MEDIUM で優先側の専門モデルが手を返さず fallback）。`MoveChoice.fallback_reason` に入り、fallback を使った時だけ付きます（`fallback_used` と食い違えば失敗）。`MoveStats.reasons` が理由別の件数を数えます。区分の境界は実測の材料であり、閾値ではありません。
 - 対局の接続点: `tools/banken_nunu/full_chooser.py` の `FullEngineChooser` は、`decision_of`（局面 → 縄張りの判定）を受け、`choose_move` で手を選び、`MoveStats` に記録します。選べない時（OUT で fallback が無い、合法手が無い）は None を返し、USI 入口が投了します。想定外の例外は握りつぶしません。
 - 未実装（依存）:
   - `decision_of` の供給元（anchor からの距離と学習データの visit 回数から `Observation` を作る経路）は未実装です（#508、#202）。
   - 専門モデルの実体（分割 5 の `SpecialistModel` を `MoveSource` にする接続）と、fallback の具体の実装は未接続です。既定は無しで、無い時は OUT・比較のない局面で投了します（#202）。
+  - 依存先（#514 の本文どおり、main に無いもの）: 分割 5 の NN 学習の置き換え（#202）、分割 6 の familiarity の入力追加（特徴量距離など、#202）、学習基盤（#66。学習の runner が未着のため、学習は実行しない）。これらが届くまで、専門モデルの手は既存の軽量モデルか未接続のままです。
+  - 依存しない部分（本節の区分・規則・集計・USI 入口・試験）は実装済みです。USI の実行ファイル `kadoka_banken_nunu_legal` は CMake の `ctest` で実物を試験します。
   - 対局で MEDIUM の既定を実測する作業（#514）。
 - 別ブランチ `claude/ai-issue-202-b3-1797923749` の `engine.py`（`BankenNunuEngine`、`choose_move` の別実装、`anchor_selfplay` に依存）は、本節の `choose_move` と二重になるため取り込んでいません。どちらを正とするかは #202 で決めます（#514）。
 

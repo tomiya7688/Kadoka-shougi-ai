@@ -185,6 +185,55 @@ class MoveChoiceTest(unittest.TestCase):
         self.assertEqual((stats.total, stats.fallback_count, stats.comparison_count), (3, 1, 1))
         self.assertEqual(stats.fallback_rate(), 0.333333)
 
+    # OUT で fallback を使った時の理由は OUT_OF_TERRITORY（#514）
+    def test_reason_out_of_territory(self) -> None:
+        choice = mc.choose_move(self._out(), "P", self.LEGAL, specialist=FixedSource("b"), fallback=FixedSource("q"))
+        self.assertEqual(choice.fallback_reason, mc.REASON_OUT_OF_TERRITORY)
+
+    # IN で専門モデルが手を返せず fallback へ移った時の理由は SPECIALIST_NO_MOVE（#514）
+    def test_reason_specialist_no_move(self) -> None:
+        choice = mc.choose_move(self._in(), "P3", self.LEGAL, specialist=FixedSource(None), fallback=FixedSource("q"))
+        self.assertEqual((choice.source, choice.fallback_reason), (mc.SOURCE_FALLBACK, mc.REASON_SPECIALIST_NO_MOVE))
+
+    # MEDIUM で優先側（fallback）の手を選んだ時の理由（#514）
+    def test_reason_medium_fallback_preferred(self) -> None:
+        choice = mc.choose_move(
+            self._medium(), "P", self.LEGAL, specialist=FixedSource("b"), fallback=FixedSource("x"), medium_prefers="fallback"
+        )
+        self.assertEqual(choice.fallback_reason, mc.REASON_MEDIUM_FALLBACK_PREFERRED)
+
+    # MEDIUM で優先側（専門モデル）が手を返さず fallback を選んだ時の理由（#514）
+    def test_reason_medium_specialist_no_move(self) -> None:
+        choice = mc.choose_move(self._medium(), "P", self.LEGAL, specialist=FixedSource(None), fallback=FixedSource("x"))
+        self.assertEqual(choice.fallback_reason, mc.REASON_MEDIUM_SPECIALIST_NO_MOVE)
+
+    # 専門モデルの手を選んだ時は理由が無い（fallback を使っていない）
+    def test_no_reason_when_specialist_used(self) -> None:
+        choice = mc.choose_move(self._in(), "P3", self.LEGAL, specialist=FixedSource("b"), fallback=FixedSource("q"))
+        self.assertIsNone(choice.fallback_reason)
+        self.assertFalse(choice.fallback_used)
+
+    # fallback_used と fallback_reason が食い違う、または未知の理由の時は作れない（#514）
+    def test_inconsistent_reason_raises(self) -> None:
+        decision = self._in()
+        with self.assertRaises(ValueError):
+            mc.MoveChoice("q", mc.SOURCE_FALLBACK, decision, True, None, None)
+        with self.assertRaises(ValueError):
+            mc.MoveChoice("b", mc.SOURCE_SPECIALIST, decision, False, None, mc.REASON_OUT_OF_TERRITORY)
+        with self.assertRaises(ValueError):
+            mc.MoveChoice("q", mc.SOURCE_FALLBACK, decision, True, None, "unknown")
+
+    # 理由別の件数は fallback の時だけ増える（#514）
+    def test_stats_reason_counts(self) -> None:
+        stats = mc.MoveStats()
+        spec = FixedSource("b")
+        stats.record(mc.choose_move(self._in(), "P3", self.LEGAL, specialist=spec))
+        stats.record(mc.choose_move(self._out(), "P", self.LEGAL, specialist=spec, fallback=FixedSource("q")))
+        stats.record(mc.choose_move(self._out(), "P", self.LEGAL, specialist=spec, fallback=FixedSource("q")))
+        stats.record(mc.choose_move(self._medium(), "P", self.LEGAL, specialist=FixedSource(None), fallback=FixedSource("x")))
+        self.assertEqual(stats.reasons, {mc.REASON_OUT_OF_TERRITORY: 2, mc.REASON_MEDIUM_SPECIALIST_NO_MOVE: 1})
+        self.assertEqual(sum(stats.reasons.values()), stats.fallback_count)
+
 
 if __name__ == "__main__":
     unittest.main()
