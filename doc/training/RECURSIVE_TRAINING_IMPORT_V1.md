@@ -60,6 +60,8 @@ game-001/events.jsonl game_id=A
 
 これは1 pairになる。同じdirectoryでもgame_idが違えばpairにしない。
 
+pair内のBoardStateとGameAuxのply単位の結合（game_id + ply）は、Issue #11 の CoreHistoryParser が担当する（[TRAINING_PARSER_V1](TRAINING_PARSER_V1.md) の結合規則を参照）。本Importerは結合を再実装しない。
+
 ## missing pair
 
 BoardStateだけ、またはGameAuxだけ存在する場合は MissingPair warningとしてimportしない。他の正常gameは継続する。
