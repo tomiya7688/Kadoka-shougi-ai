@@ -134,20 +134,26 @@ enum class SsstarStatus : std::uint8_t {
 
 /*
 {
-  "責務": { "SsstarResult": "SSS*の結果（終了理由・根の値・最善の子・消費量）を保持する" },
+  "責務": { "SsstarResult": "SSS*の結果（終了理由・根の値・上界・最善の子・消費量）を保持する" },
   "フィールド": {
     "status": "終了理由",
     "value": "根視点の確定値。Completed の時だけ有効",
+    "upper_bound": "停止時点の根視点の上界（根の真の値はこれ以下）。Completed の時は value と同じ。停止時は、停止の直前に取り出した項目の見込み値（OPEN に残る項目はこれ以下）",
     "best_child": "根の最善の子。根が最大化節で Completed の時だけ値がある",
     "expansions": "ノード展開の回数",
     "arena_nodes": "作った節の数",
     "max_open_size": "OPEN（優先キュー）の最大の大きさ"
-  }
+  },
+  "補足": [
+    "停止時の上界は、展開を重ねるほど増えない（SSS*は見込み値の大きい項目から取り出すため）",
+    "下界は古典SSS*の規則に含まれないため記録しない（純粋手法に余分な方式を混ぜない、#483 の v3 契約）"
+  ]
 }
 */
 struct SsstarResult {
     SsstarStatus status = SsstarStatus::Completed;
     std::int32_t value = 0;
+    std::optional<std::int32_t> upper_bound{};
     std::optional<NodeId> best_child{};
     std::uint64_t expansions = 0;
     std::size_t arena_nodes = 0;

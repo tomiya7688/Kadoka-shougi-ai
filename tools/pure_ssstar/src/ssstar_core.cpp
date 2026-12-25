@@ -138,21 +138,21 @@ class SsstarRunner {
             }
             if (entry.solved) {
                 if (arena_[entry.record].parent == kNone) {
-                    return finish(SsstarStatus::Completed, entry.merit);
+                    return finish(SsstarStatus::Completed, entry.merit, entry.merit);
                 }
                 propagate_solved(entry.record, entry.merit);
                 continue;
             }
             if (options_.node_limit <= expansions_) {
-                return finish(SsstarStatus::NodeLimit, 0);
+                return finish(SsstarStatus::NodeLimit, 0, entry.merit);
             }
             if (deadline_passed()) {
-                return finish(SsstarStatus::DeadlineReached, 0);
+                return finish(SsstarStatus::DeadlineReached, 0, entry.merit);
             }
             ++expansions_;
             expand_live(entry.record, entry.merit);
             if (stopped_ != SsstarStatus::Completed) {
-                return finish(stopped_, 0);
+                return finish(stopped_, 0, stop_merit_);
             }
         }
     }
@@ -189,17 +189,26 @@ class SsstarRunner {
 
     /*
     {
-      "責務": { "finish": "終了理由と値から結果を組み立てる" },
-      "引数": { "status": "終了理由", "value": "根の値（Completed の時だけ使う）" },
-      "戻り値": { "result": "消費量と最善の子を含む結果" },
+      "責務": { "finish": "終了理由と値・上界から結果を組み立てる" },
+      "引数": {
+        "status": "終了理由",
+        "value": "根の値（Completed の時だけ使う）",
+        "bound": "停止時点の根視点の上界（完了時は根の値と同じ）"
+      },
+      "戻り値": { "result": "上界・消費量と最善の子を含む結果" },
+      "処理": [
+        "上界を結果に入れる（#483: 停止時も上界を記録する）",
+        "完了した時だけ根の最善の子を入れる"
+      ],
       "副作用": ["なし"],
       "エラー": ["なし"]
     }
     */
-    [[nodiscard]] SsstarResult finish(SsstarStatus status, std::int32_t value) const {
+    [[nodiscard]] SsstarResult finish(SsstarStatus status, std::int32_t value, std::int32_t bound) const {
         SsstarResult result;
         result.status = status;
         result.value = value;
+        result.upper_bound = bound;
         result.expansions = expansions_;
         result.arena_nodes = arena_.size();
         result.max_open_size = max_open_;
@@ -239,10 +248,12 @@ class SsstarRunner {
         }
         if (arena_.size() + kids.size() > options_.max_arena_nodes) {
             stopped_ = SsstarStatus::MemoryLimit;
+            stop_merit_ = merit;
             return;
         }
         if (deadline_passed()) {
             stopped_ = SsstarStatus::DeadlineReached;
+            stop_merit_ = merit;
             return;
         }
         const bool child_is_max = !arena_[record].is_max;
@@ -308,6 +319,8 @@ class SsstarRunner {
     std::size_t max_open_ = 0;
     std::optional<NodeId> root_best_{};
     SsstarStatus stopped_ = SsstarStatus::Completed;
+    // 停止時に取り出していた項目の見込み値（停止時の根の上界）。#483
+    std::int32_t stop_merit_ = 0;
 };
 
 /*

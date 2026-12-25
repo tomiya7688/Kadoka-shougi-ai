@@ -314,6 +314,61 @@ void test_budgets_stop_without_value() {
 
 /*
 {
+  "責務": { "test_upper_bound_trace": "予算で止めた時の根の上界が、全列挙 minimax 以上で、予算を増やすほど増えないことを確かめる（#483）" },
+  "処理": [
+    "seed 1〜60 の木で、全列挙 minimax と完了時の消費量を求める",
+    "ノード上限を1から完了時の展開数まで増やし、上界を並べる",
+    "保持ノード上限を1から完了時の節数まで増やし、上界を並べる",
+    "上界は常に minimax 以上で、ノード上限を増やすと上界が増えないことを確かめる",
+    "完了した時は上界と根値が minimax と一致することを確かめる"
+  ],
+  "副作用": ["なし"],
+  "エラー": ["不一致なら std::runtime_error"]
+}
+*/
+void test_upper_bound_trace() {
+    for (std::uint32_t seed = 1; seed <= 60; ++seed) {
+        RandomTree oracle_tree(seed);
+        const std::int32_t expected = minimax_value(oracle_tree, oracle_tree.root());
+
+        RandomTree full_tree(seed);
+        const SsstarResult full = kadoka::pure_ssstar::run_ssstar(full_tree, SsstarOptions{});
+        require(full.status == SsstarStatus::Completed, "random tree must complete for the trace");
+        require(full.upper_bound == expected,
+                "completed upper bound must equal the root value (seed " + std::to_string(seed) + ")");
+
+        std::optional<std::int32_t> previous{};
+        for (std::uint64_t limit = 1; limit <= full.expansions; ++limit) {
+            RandomTree tree(seed);
+            SsstarOptions options;
+            options.node_limit = limit;
+            const SsstarResult partial = kadoka::pure_ssstar::run_ssstar(tree, options);
+            require(partial.upper_bound.has_value(), "every result must record an upper bound");
+            require(*partial.upper_bound >= expected,
+                    "upper bound must not be below the root value (seed " + std::to_string(seed) + ")");
+            if (previous.has_value()) {
+                require(*partial.upper_bound <= *previous,
+                        "upper bound must not grow with more expansions (seed " + std::to_string(seed) + ")");
+            }
+            if (partial.status == SsstarStatus::Completed) {
+                require(partial.value == expected, "completed run must reach the root value");
+            }
+            previous = partial.upper_bound;
+        }
+
+        for (std::size_t arena = 1; arena <= full.arena_nodes; ++arena) {
+            RandomTree tree(seed);
+            SsstarOptions options;
+            options.max_arena_nodes = arena;
+            const SsstarResult limited = kadoka::pure_ssstar::run_ssstar(tree, options);
+            require(limited.upper_bound.has_value() && *limited.upper_bound >= expected,
+                    "arena-limited upper bound must not be below the root value (seed " + std::to_string(seed) + ")");
+        }
+    }
+}
+
+/*
+{
   "責務": { "check_shogi_tree": "将棋の固定深さ木で、SSS*の根値と全列挙 minimax が一致することを確かめる" },
   "引数": {
     "history": "初期局面から根までの履歴",
@@ -1044,6 +1099,7 @@ int main() {
     try {
         test_random_trees_match_minimax();
         test_budgets_stop_without_value();
+        test_upper_bound_trace();
         test_shogi_tree_matches_minimax();
         test_shogi_tree_matches_alpha_beta();
         test_engine_finds_mate_in_one();
