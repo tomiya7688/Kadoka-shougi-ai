@@ -75,6 +75,24 @@ void validate_training_recipe(const OfficialTrainingRecipe& recipe,
                               std::span<const DatasetRegistryReference> registered_datasets);
 
 // {
+//   責務: [RecipeReferenceView: 自動調整設定と評価結果の登録済みIDを呼び出し側から受け取る口を表す]
+//   処理: [登録一覧を借用し、所有はしない。供給元のレジストリAPIは未実装（依存: #51, #201）]
+//   フィールド: [autotune_config_ids: 登録済み自動調整設定ID / evaluation_result_ids: 登録済み評価結果ID]
+// }
+struct RecipeReferenceView {
+    std::span<const std::string> autotune_config_ids{};
+    std::span<const std::string> evaluation_result_ids{};
+};
+
+// {
+//   責務: [validate_training_recipe_references: 任意の参照IDが登録済みかを照合する]
+//   処理: [recipe検証後、autotune_config_idとevaluation_result_idが指定されていれば view の一覧に含まれるか確認する]
+//   引数: [recipe: 検証対象 / view: 登録済み自動調整設定IDと評価結果IDの一覧]
+//   戻り値: [void。未登録の参照がある場合はinvalid_argumentを送出する]
+// }
+void validate_training_recipe_references(const OfficialTrainingRecipe& recipe, const RecipeReferenceView& view);
+
+// {
 //   責務: [serialize_training_recipe: recipeを決定的なJSONに変換する]
 //   処理: [recipe検証、dataset順序の正規化、JSON生成]
 //   引数: [recipe: serialize対象]

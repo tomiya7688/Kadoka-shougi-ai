@@ -524,6 +524,30 @@ void validate_training_recipe(const OfficialTrainingRecipe& recipe,
 }
 
 // {
+//   責務: [validate_training_recipe_references: 任意の自動調整・評価参照が登録済みかを照合する]
+//   処理: [Recipeを検証し、指定された参照IDを view の一覧から線形に検索する]
+//   引数: [recipe: 検証対象 / view: 登録済み自動調整設定IDと評価結果ID]
+//   戻り値: [なし。未登録の参照はinvalid_argument]
+// }
+void validate_training_recipe_references(const OfficialTrainingRecipe& recipe, const RecipeReferenceView& view) {
+    validate_training_recipe(recipe);
+    if (recipe.autotune_config_id) {
+        const bool found = std::any_of(view.autotune_config_ids.begin(), view.autotune_config_ids.end(),
+                                       [&recipe](const std::string& id) { return id == *recipe.autotune_config_id; });
+        if (!found) {
+            throw std::invalid_argument("unknown autotune_config_id: " + *recipe.autotune_config_id);
+        }
+    }
+    if (recipe.evaluation_result_id) {
+        const bool found = std::any_of(view.evaluation_result_ids.begin(), view.evaluation_result_ids.end(),
+                                       [&recipe](const std::string& id) { return id == *recipe.evaluation_result_id; });
+        if (!found) {
+            throw std::invalid_argument("unknown evaluation_result_id: " + *recipe.evaluation_result_id);
+        }
+    }
+}
+
+// {
 //   責務: [serialize_training_recipe: 公式Training Recipeをcanonical JSONへ変換する]
 //   処理: [値を検証し、固定property順とdataset ID順でJSONを生成する]
 //   引数: [recipe: シリアライズ対象]

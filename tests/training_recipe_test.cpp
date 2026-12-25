@@ -126,6 +126,27 @@ int main() {
         });
     }
 
+    // Reference hooks accept registered autotune and evaluation IDs and reject unknown ones.
+    {
+        const std::array<std::string, 1> autotune_ids{{"autotune-7"}};
+        const std::array<std::string, 1> evaluation_ids{{"evaluation-9"}};
+        const RecipeReferenceView registered{autotune_ids, evaluation_ids};
+        auto recipe = sample_recipe();
+        validate_training_recipe_references(recipe, registered);
+
+        recipe.autotune_config_id = "autotune-missing";
+        assert_invalid([&] { validate_training_recipe_references(recipe, registered); });
+
+        recipe = sample_recipe();
+        recipe.evaluation_result_id = "evaluation-missing";
+        assert_invalid([&] { validate_training_recipe_references(recipe, registered); });
+
+        // Null references need no registration.
+        recipe.autotune_config_id.reset();
+        recipe.evaluation_result_id.reset();
+        validate_training_recipe_references(recipe, RecipeReferenceView{});
+    }
+
     // Dataset weights must be finite and strictly positive.
     {
         auto recipe = sample_recipe();
