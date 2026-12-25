@@ -222,6 +222,67 @@ void test_order_of_candidates_does_not_matter() {
 }
 
 // {
+//   責務: [test_mean_update_is_weighted_recombination: 1世代後の平均が上位 mu 個の対数重み付き平均と一致することを確かめる（Issue #486）],
+//   処理: [1: 2次元（lambda=6, mu=3）で候補を標本抽出する] [2: 評価値を順位がずれるように与える] [3: 重み log(mu+0.5)-log(i) を正規化して期待平均を作る] [4: tell 後の平均と期待平均を比べる],
+//   エラー: [条件を外すとruntime_error]
+// }
+void test_mean_update_is_weighted_recombination() {
+    CmaEsConfig config;
+    config.initial_mean = {0.5, -0.5};
+    config.sigma = 0.2;
+    config.seed = 7;
+    CmaEsOptimizer optimizer(config);
+    require(optimizer.lambda() == 6 && optimizer.mu() == 3, "this test assumes lambda=6 and mu=3 for d=2");
+    const auto candidates = optimizer.ask();
+    // 評価値の順位は 1 > 5 > 2 > 4 > 0 > 3 の順（インデックスと一致しない並び）
+    const std::vector<double> fitness = {1.0, 5.0, 3.0, 0.0, 2.0, 4.0};
+    const std::vector<std::size_t> top = {1, 5, 2};
+    std::vector<double> weights;
+    double weight_sum = 0.0;
+    for (std::size_t i = 0; i < top.size(); ++i) {
+        weights.push_back(std::log(3.5) - std::log(static_cast<double>(i) + 1.0));
+        weight_sum += weights.back();
+    }
+    std::vector<double> expected(2, 0.0);
+    for (std::size_t i = 0; i < top.size(); ++i) {
+        for (std::size_t j = 0; j < 2; ++j) {
+            expected[j] += (weights[i] / weight_sum) * candidates[top[i]][j];
+        }
+    }
+    optimizer.tell(candidates, fitness);
+    require(optimizer.generation() == 1, "one tell must count one generation");
+    for (std::size_t j = 0; j < 2; ++j) {
+        require(std::fabs(optimizer.mean()[j] - expected[j]) < 1e-9,
+                "mean must be the log-weighted recombination of the top mu candidates");
+    }
+}
+
+// {
+//   責務: [test_tie_break_uses_candidate_index: 評価値が全て同点のとき番号の小さい候補を上位として扱うことを確かめる（Issue #486）],
+//   処理: [1: 全候補の評価値を0にして tell する] [2: 平均が候補0・1・2の重み付き平均と一致することを確かめる],
+//   エラー: [条件を外すとruntime_error]
+// }
+void test_tie_break_uses_candidate_index() {
+    CmaEsConfig config;
+    config.initial_mean = {0.0, 0.0};
+    config.sigma = 0.2;
+    config.seed = 11;
+    CmaEsOptimizer optimizer(config);
+    const auto candidates = optimizer.ask();
+    const std::vector<double> fitness(candidates.size(), 0.0);
+    optimizer.tell(candidates, fitness);
+    const double weight_sum = std::log(3.5) + (std::log(3.5) - std::log(2.0)) + (std::log(3.5) - std::log(3.0));
+    for (std::size_t j = 0; j < 2; ++j) {
+        double expected = 0.0;
+        for (std::size_t i = 0; i < 3; ++i) {
+            expected += ((std::log(3.5) - std::log(static_cast<double>(i) + 1.0)) / weight_sum) * candidates[i][j];
+        }
+        require(std::fabs(optimizer.mean()[j] - expected) < 1e-9,
+                "equal fitness must favour the smaller candidate index");
+    }
+}
+
+// {
 //   責務: [test_checkpoint_round_trip: チェックポイントから復元した最適化器が、保存時と同じ続きを出すことを確かめる],
 //   処理: [1: 5世代回して保存し復元する] [2: 両方から同じ候補列を得ることを確かめる] [3: 同じ評価で更新した後の状態も一致することを確かめる],
 //   エラー: [条件を外すとruntime_error]
@@ -807,6 +868,8 @@ int main() {
         {"covariance_stays_symmetric", test_covariance_stays_symmetric},
         {"deterministic_same_seed", test_deterministic_same_seed},
         {"order_of_candidates_does_not_matter", test_order_of_candidates_does_not_matter},
+        {"mean_update_is_weighted_recombination", test_mean_update_is_weighted_recombination},
+        {"tie_break_uses_candidate_index", test_tie_break_uses_candidate_index},
         {"checkpoint_round_trip", test_checkpoint_round_trip},
         {"checkpoint_rejects_bad_text", test_checkpoint_rejects_bad_text},
         {"rejects_invalid_input", test_rejects_invalid_input},
