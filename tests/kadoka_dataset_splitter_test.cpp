@@ -7,6 +7,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@ using kadoka::dataset::SplitRecord;
 using kadoka::dataset::SplitResult;
 using kadoka::dataset::to_manifest_json;
 using kadoka::dataset::validate_split_result;
+using kadoka::dataset::write_manifest;
 
 // {
 //   責務: [require: Releaseでも回帰条件を評価し、失敗理由を報告する],
@@ -308,6 +310,26 @@ void test_manifest_contains_settings() {
     require(json.find("\"games\":{") != std::string::npos, "manifest must contain game lists");
 }
 
+// {
+//   責務: [test_write_manifest_matches_json: マニフェストの出力が1行のJSONと改行1つになり、同じ入力で同じ内容になることを検証する（#42）],
+//   処理: [1: 分割結果を出力ストリームへ書く] [2: 出力がto_manifest_jsonと改行1つの組み合わせであることを確認する]
+//        [3: 同じ分割結果を2回書いて内容が一致することを確認する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_write_manifest_matches_json() {
+    const auto records = make_records(10, 1);
+    const auto result = split_by_game(records, 42, SplitRatios{0.8, 0.1, 0.1});
+
+    std::ostringstream first;
+    write_manifest(first, result);
+    require(first.str() == to_manifest_json(result) + "\n", "write_manifest must write the manifest JSON followed by one newline");
+
+    std::ostringstream second;
+    write_manifest(second, result);
+    require(first.str() == second.str(), "write_manifest must produce the same output for the same result");
+}
+
 } // namespace
 
 int main() {
@@ -323,6 +345,7 @@ int main() {
         test_coverage_detects_missing_records();
         test_manifest_escapes_strings();
         test_manifest_contains_settings();
+        test_write_manifest_matches_json();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_dataset_splitter_test: " << error.what() << '\n';
         return 1;

@@ -289,4 +289,20 @@ std::string to_manifest_json(const SplitResult& result) {
     return json;
 }
 
+// {
+//   責務: [write_manifest: 分割結果のマニフェストを出力ストリームへ1行のJSONとして書く（#42）],
+//   処理: [1: to_manifest_jsonで文字列を作る] [2: 末尾に改行を付けて出力へ書く],
+//   引数: [out: 書き込み先のストリーム] [result: 分割結果],
+//   戻り値: [],
+//   副作用: [outへの書き込み],
+//   エラー: [書き込みに失敗してもストリームの状態でのみ報告し、例外は送出しない],
+//   補足: [ファイルへの保存はストリームを渡す呼び出し側が行う]
+// }
+void write_manifest(std::ostream& out, const SplitResult& result) {
+    // 1: 整形済みのJSON文字列を作る
+    const std::string json = to_manifest_json(result);
+    // 2: 1行にして書く（改行はJSON文字列の外側にだけ付ける）
+    out << json << '\n';
+}
+
 } // namespace kadoka::dataset
