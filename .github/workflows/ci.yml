@@ -49,7 +49,9 @@ jobs:
         run: python tools/check_markdown_format.py
 
       - name: Validate family model metadata
-        run: python tools/family_metadata/script/validate_metadata.py --game shogi models/examples/family_metadata.json
+        run: |
+          python tools/family_metadata/script/validate_metadata.py --game shogi models/examples/family_metadata.json
+          python -I tests/family_metadata_test.py
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_CXX_CLANG_TIDY=clang-tidy
