@@ -122,6 +122,21 @@ int main() {
                "confirmed setting of Hiiragi must be rendered in the settings section");
         expect(rendered_official.find("- **夜のおばけ なな**") != std::string::npos,
                "confirmed setting of Nana must be rendered in the settings section");
+        // ユーザー確定の8体それぞれの設定文が、設定の節に1回ずつ出ること（#471 の受入条件）
+        const char* const confirmed_settings[] = {
+            "おばけの中でもかなりアホ。",
+            "おばけの中では意外と賢い。",
+            "木に穴を開けて住んでいる。",
+            "川辺に住む。おバカだけど勘が鋭い。",
+            "廃小屋の屋根裏に住み着いている。",
+            "洞窟に住む。夜になると外に出て",
+            "岩。命名者はかどかくん。",
+            "箱。命名者はかどかくん。",
+        };
+        for (const char* setting : confirmed_settings) {
+            expect(count_occurrences(rendered_official, setting) == 1,
+                   "each confirmed setting must be rendered exactly once in the settings section");
+        }
         expect(!kadoka::best::is_introduction_complete(official.front()),
                "settings alone must not make an introduction complete");
     } catch (const std::exception& error) {
