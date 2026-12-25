@@ -314,6 +314,12 @@ add_dependencies(kadoka_shogi_confidence_scorer kadoka_rule_check)
 target_include_directories(kadoka_shogi_confidence_scorer
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/confidence_scorer/include)
 
+# { 責務: [kadoka_shogi_game_ai_contract: ゲーム非依存の GameAdapter・Strategy・Trainer 契約を提供する（ヘッダーのみ）], 依存: [] }
+add_library(kadoka_shogi_game_ai_contract INTERFACE)
+target_include_directories(kadoka_shogi_game_ai_contract
+                           INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tools/game_ai_contract/include)
+target_compile_features(kadoka_shogi_game_ai_contract INTERFACE cxx_std_20)
+
 # { 責務: [kadoka_shogi_relabeler: 同一局面の複数AI評価を記録する], 依存: [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_relabeler tools/relabeler/src/batch.cpp tools/relabeler/src/batch_file_store.cpp
                                    tools/relabeler/src/relabeler.cpp)
@@ -743,6 +749,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_confidence_scorer_test tests/kadoka_confidence_scorer_test.cpp)
   target_link_libraries(kadoka_confidence_scorer_test PRIVATE kadoka_shogi_confidence_scorer)
   add_test(NAME kadoka_confidence_scorer_test COMMAND kadoka_confidence_scorer_test)
+
+  # { 責務: [game_ai_contract_test: 共通契約の型検査、Strategy の差し替え、順位表と Trainer の検証をする], 依存: [kadoka_shogi_game_ai_contract] }
+  add_executable(game_ai_contract_test tests/game_ai_contract_test.cpp)
+  target_link_libraries(game_ai_contract_test PRIVATE kadoka_shogi_game_ai_contract)
+  add_test(NAME game_ai_contract_test COMMAND game_ai_contract_test)
 
   # { 責務: [kadoka_relabeler_test: 複数AI評価と失敗処理を検証する], 依存: [kadoka_shogi_relabeler] }
   add_executable(kadoka_relabeler_test tests/kadoka_relabeler_test.cpp)
