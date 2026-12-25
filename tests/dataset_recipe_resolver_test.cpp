@@ -450,6 +450,33 @@ int main() {
         }
     }
 
+    // recipe hash: 宣言順に依存せず、内容が変わると値が変わる。固定値は別実装（Python hashlib）で求めた値
+    {
+        const std::string golden_canonical =
+            "{\"schema\":\"kadoka.dataset_recipe\",\"schema_version\":1,\"split_policy\":{\"role\":\"training\","
+            "\"require_pinned_digest\":false},\"sources\":[{\"dataset_id\":\"a\",\"expected_digest\":\"\","
+            "\"role\":\"training\",\"weight\":1,\"filter\":{\"min_record_count\":0,\"max_record_count\":0}},"
+            "{\"dataset_id\":\"b\",\"expected_digest\":\"digest-b\",\"role\":\"training\",\"weight\":3,"
+            "\"filter\":{\"min_record_count\":0,\"max_record_count\":0}}]}";
+        const auto forward = recipe_of({source("a", 1.0), source("b", 3.0, DatasetRole::training, "digest-b")});
+        const auto backward = recipe_of({source("b", 3.0, DatasetRole::training, "digest-b"), source("a", 1.0)});
+        CHECK(canonical_dataset_recipe_json(forward) == golden_canonical);
+        CHECK(canonical_dataset_recipe_json(backward) == golden_canonical);
+        CHECK(dataset_recipe_hash(forward) == "899f284aab06adcf9318518200b44bf02dd40ba4210e65ebc364f1e69f994b50");
+        CHECK(dataset_recipe_hash(backward) == dataset_recipe_hash(forward));
+
+        // 重み・固定digest・件数範囲・用途・分割方針の変更は値を変える
+        CHECK(dataset_recipe_hash(recipe_of({source("a", 1.0), source("b", 3.5, DatasetRole::training, "digest-b")})) !=
+              dataset_recipe_hash(forward));
+        CHECK(dataset_recipe_hash(recipe_of({source("a", 1.0), source("b", 3.0, DatasetRole::training, "other")})) !=
+              dataset_recipe_hash(forward));
+        auto filtered = forward;
+        filtered.sources[0].filter.max_record_count = 500;
+        CHECK(dataset_recipe_hash(filtered) != dataset_recipe_hash(forward));
+        CHECK(dataset_recipe_hash(recipe_of({source("a", 1.0), source("b", 3.0, DatasetRole::training, "digest-b")},
+                                            {DatasetRole::validation, false})) != dataset_recipe_hash(forward));
+    }
+
     std::cout << "dataset_recipe_resolver_test: " << g_checks << " checks, " << g_failures << " failures\n";
     if (g_failures == 0) {
         std::cout << "PASS\n";
