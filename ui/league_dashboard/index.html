@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>League Dashboard</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <h1>League Dashboard</h1>
+        <p class="lead">順位・勝率・相性・学習世代を観測します。データは LeagueBundle（JSON）または headless の JSONL を読み込みます。</p>
+        <div class="row">
+          <button type="button" id="load-sample" class="button">サンプルを読み込む</button>
+          <label class="button">LeagueBundle JSON <input type="file" id="file-bundle" accept=".json" hidden /></label>
+          <label class="button">対局 JSONL（headless） <input type="file" id="file-jsonl" accept=".jsonl" hidden /></label>
+          <span id="status" class="muted" role="status"></span>
+        </div>
+      </header>
+      <nav class="tabs" id="tabs" aria-label="画面の切り替え"></nav>
+      <section id="view" class="card" aria-live="polite"></section>
+    </main>
+    <script src="model.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
