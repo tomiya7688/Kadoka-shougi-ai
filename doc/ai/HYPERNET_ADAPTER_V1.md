@@ -1,7 +1,7 @@
 # Hypernetwork / Adapter 生成 v1
 
 - 状態: 一部実装（生成・更新・比較の部品、得点率を比べる純粋関数、テキストによる保存・読込は実装済み。基盤モデルの学習、対局を行って強さを測る部分、Model Registry への登録は未実装。依存は後述）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 - 関連: Issue #273（親 #205、関連 #272）、[MODEL_REGISTRY_V1](../model_hub/MODEL_REGISTRY_V1.md)、[TRAINING_TEMPLATE_REGISTRY](../specifications/TRAINING_TEMPLATE_REGISTRY.md)、[LEAGUE_RATING_STORE_V1](LEAGUE_RATING_STORE_V1.md)
 
 ## 要約
@@ -103,3 +103,12 @@ Issue #273 の目的は、base model と小型の adapter または hypernetwork
 - 保存・読込と登録: MODEL_REGISTRY_V1 の登録口が必要です。
 - 失敗時の扱いは Issue 本文に記載がありません。本版では、不正入力を例外で拒否するだけにします。
 - Model Registry への登録: 仕様不足のため未実装です。artifact_format の名前、保存先、必要な runtime_id と資源量が Issue 本文にありません。保存テキストは `serialize_adapter` で作れるので、登録時はそのハッシュを manifest に入れます。
+
+## 仕様不足（#273）
+
+Issue 本文に次の値がないため、本版では決めていません。推測の値は置いていません。
+
+- 依存: 基盤モデルの学習に必要な教師データの形式と、学習基盤（TRAINER_V1、#272 の成果）。
+- 依存: 強さの比較の実行に必要な対局結果の集計（リーグの対局結果）と LEAGUE_RATING_STORE_V1。
+- 依存: Model Registry への登録に必要な artifact_format の名前、保存先、runtime_id と資源量（MODEL_REGISTRY_V1 の登録口）。
+- 仕様不足: 統計的な有意水準と判定基準（信頼区間、Elo 差）。
