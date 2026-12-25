@@ -284,6 +284,43 @@ void check_format() {
   }
 }
 */
+/*
+{
+  "責務": {
+    "check_pearson_correlation": "ピアソン相関の値・符号・入力拒否（長さ・2未満・非有限値・分散0）を確かめる"
+  },
+  "副作用": {
+    "g_checks": "検証件数を増やす"
+  },
+  "エラー": {
+    "runtime_error": "期待と違う結果になったとき"
+  }
+}
+*/
+void check_pearson_correlation() {
+    const std::vector<double> x{1.0, 2.0, 3.0, 4.0};
+    const std::vector<double> same{10.0, 20.0, 30.0, 40.0};
+    const std::vector<double> reversed{4.0, 3.0, 2.0, 1.0};
+    const std::vector<double> mixed{1.0, 3.0, 2.0, 4.0};
+
+    // 線形に一致・逆転するとき、相関は +1 と -1 になる。
+    check(near(convergence::pearson_correlation(x, same), 1.0), "pearson: perfect positive");
+    check(near(convergence::pearson_correlation(x, reversed), -1.0), "pearson: perfect negative");
+    // 共分散 4、各列の平方和 5 なので 4 / 5 = 0.8 になる。
+    check(near(convergence::pearson_correlation(x, mixed), 0.8), "pearson: known value");
+    // 引数を入れ替えても相関は同じ。
+    check(near(convergence::pearson_correlation(mixed, x), 0.8), "pearson: symmetric");
+
+    const std::vector<double> short_list{1.0};
+    const std::vector<double> with_nan{1.0, std::nan(""), 3.0};
+    const std::vector<double> three{1.0, 2.0, 3.0};
+    const std::vector<double> flat{5.0, 5.0, 5.0};
+    expect_invalid([&] { (void)convergence::pearson_correlation(x, three); }, "pearson: length mismatch");
+    expect_invalid([&] { (void)convergence::pearson_correlation(short_list, short_list); }, "pearson: fewer than two");
+    expect_invalid([&] { (void)convergence::pearson_correlation(with_nan, three); }, "pearson: non-finite");
+    expect_invalid([&] { (void)convergence::pearson_correlation(flat, three); }, "pearson: zero variance");
+}
+
 int main() {
     try {
         check_identical_policies();
@@ -291,6 +328,7 @@ int main() {
         check_pairwise_order();
         check_validation();
         check_format();
+        check_pearson_correlation();
         if (g_checks < 15)
             throw std::runtime_error("expected at least 15 checks");
     } catch (const std::exception& error) {

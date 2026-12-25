@@ -1,8 +1,11 @@
 #include "kadoka/convergence/convergence_metrics.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <set>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -187,6 +190,47 @@ std::string format_convergence_report(const ConvergenceReport& report) {
     }
     out += "]}";
     return out;
+}
+
+double pearson_correlation(std::span<const double> first, std::span<const double> second) {
+    // 長さ・件数・有限性を先に確かめ、不正な値で計算を始めないようにする。
+    if (first.size() != second.size())
+        throw std::invalid_argument("pearson_correlation: 2つの列の長さが違います");
+    if (first.size() < 2)
+        throw std::invalid_argument("pearson_correlation: 相関には2つ以上の要素が必要です");
+    for (std::size_t index = 0; index < first.size(); ++index) {
+        if (!std::isfinite(first[index]) || !std::isfinite(second[index]))
+            throw std::invalid_argument("pearson_correlation: 非有限値を含みます");
+    }
+
+    const auto count = static_cast<double>(first.size());
+    double mean_first = 0.0;
+    double mean_second = 0.0;
+    for (std::size_t index = 0; index < first.size(); ++index) {
+        mean_first += first[index];
+        mean_second += second[index];
+    }
+    mean_first /= count;
+    mean_second /= count;
+
+    // 偏差の積和と、各列の平方和を同じ走査で求める。
+    double covariance = 0.0;
+    double variance_first = 0.0;
+    double variance_second = 0.0;
+    for (std::size_t index = 0; index < first.size(); ++index) {
+        const double dx = first[index] - mean_first;
+        const double dy = second[index] - mean_second;
+        covariance += dx * dy;
+        variance_first += dx * dx;
+        variance_second += dy * dy;
+    }
+    // 仮の値（#68）: 分散が0の列は相関が定義できないため拒否する。
+    if (variance_first <= 0.0 || variance_second <= 0.0)
+        throw std::invalid_argument("pearson_correlation: 分散が0の列では相関を定義できません");
+
+    const double correlation = covariance / std::sqrt(variance_first * variance_second);
+    // 浮動小数点の誤差で [-1,1] をわずかに超えることがあるため収める。
+    return std::clamp(correlation, -1.0, 1.0);
 }
 
 } // namespace kadoka::convergence

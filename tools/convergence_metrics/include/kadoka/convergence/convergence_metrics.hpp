@@ -108,6 +108,32 @@ struct ConvergenceReport {
 */
 [[nodiscard]] std::string format_convergence_report(const ConvergenceReport& report);
 
+/*
+{
+  "責務": {
+    "pearson_correlation": "同じ長さの2つの数値列のピアソン相関係数を純粋関数として計算する（eval correlationの接続の口）"
+  },
+  "処理": [
+    "2つの列の長さが同じで2以上であり、全要素が有限値であることを確かめる",
+    "両列の分散がともに0より大きいことを確かめる（仮の値（#68）: 分散0は相関が定義できないため拒否する）",
+    "共分散を両列の標準偏差の積で割り、浮動小数点の誤差を [-1,1] に収める"
+  ],
+  "引数": {
+    "first": "1つ目の数値列",
+    "second": "2つ目の数値列。first と同じ長さ"
+  },
+  "戻り値": "相関係数 [-1,1]",
+  "エラー": {
+    "invalid_argument": "長さが違う、2未満、非有限値を含む、または分散が0のとき"
+  },
+  "副作用": "なし",
+  "補足": [
+    "評価値データをどの候補手どうしで対応づけるかは本関数の外で決める（仮の値（#68）: 本版では規則を定めない）"
+  ]
+}
+*/
+[[nodiscard]] double pearson_correlation(std::span<const double> first, std::span<const double> second);
+
 } // namespace kadoka::convergence
 
 #endif // KADOKA_CONVERGENCE_CONVERGENCE_METRICS_HPP
