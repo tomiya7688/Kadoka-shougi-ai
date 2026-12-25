@@ -1,7 +1,7 @@
 # 探索ファミリの共通設定と停止条件（v1）
 
 - 目的: αβ・MCTS・Expectimax・Beam の4つの探索ファミリに共通の設定（計算予算・停止条件・信頼度）と、停止判定の規則を定めます。
-- 状態: 一部実装（共通設定・停止条件・Strategy への包みと既定値はテスト付き、CMake に登録済み。代表ゲームの baseline と既存探索への接続は未実装）
+- 状態: 一部実装（共通設定・停止条件・Beam の幅制御・Strategy への包みと既定値はテスト付き、CMake に登録済み。代表ゲームの baseline と既存探索への接続は未実装）
 - 最終確認日: 2026-12-25
 - 親ページ: [αβ探索 v1](ALPHA_BETA_SEARCH_V1.md)
 - 関連: [AI手法カタログと Strategy / Trainer 共通 I/F v1](../AI_TECHNIQUE_CATALOG_V1.md)（#205）
@@ -24,7 +24,7 @@
 | `alpha_beta` | Minimax・NegaMax・Alpha-Beta（反復深化、置換表、手順順序） | `tools/alpha_beta` の `AlphaBetaSearch`                         | 設定契約の型は実装済み。既存探索への接続は未実装（依存: #208）                |
 | `mcts`       | MCTS・UCT・PUCT                             | `tools/tree_strategy` の `UctStrategy` / `PuctStrategy`（子選択）  | 信頼度の計算（`visit_share_confidence`）は実装済み。木の展開への接続は未実装（依存: #208） |
 | `expectimax` | Expectimax・chance node                    | なし                                                            | 未実装（依存: #208 の chance event 契約、Game Adapter）          |
-| `beam`       | Beam Search・best-first（幅の制御）               | `tools/pure_best_first_search` は幅の制御を持たない                      | 未実装（依存: #208 の共通 Strategy 契約）                     |
+| `beam`       | Beam Search・best-first（幅の制御）               | `tools/pure_best_first_search` は幅の制御を持たない                      | 幅の制御の純粋関数 `beam_top_indices` は実装済み。探索への接続は未実装（依存: #208 の共通 Strategy 契約） |
 
 ## 設定の契約
 
@@ -80,6 +80,16 @@
 - `run_until_stop` は、判定、step の実行、経過の検査を繰り返します。step の累計ノード数は必ず増える必要があります。増えない step は無限ループになるため拒否します。
 - 予算は反復の前に判定するため、最後の反復で上限を超えることがあります。
 
+## Beam の幅制御
+
+`beam_top_indices(scores, width)` は、候補の評価 `scores` から、評価の高い順に幅の数だけ候補の位置を返す純粋関数です。Beam Search や best-first で、次の層に残す候補を決めるために使います。
+
+- 並び順は評価の降順です。同点は位置の小さい順にします（乱数を使わないため、同じ入力には同じ結果を返します）。
+- 候補数が幅より少なければ、全候補の位置を返します。候補が空なら空を返します。
+- 幅は `FamilyConfig` に入れません。Beam の幅は探索ごとに決めるため、呼び出し側が引数で渡します。幅の既定値は置きません（仮の値（#210）は baseline の後に決めます）。
+- 評価が NaN や無限大、幅が0のときは `invalid_argument` にします。
+- 探索の反復関数への接続（次の層の生成）は #208 の後続です。
+
 ## 規則
 
 - 同じ設定と同じ経過なら、同じ停止理由と反復回数になります。乱数は使いません。
@@ -91,7 +101,7 @@
 
 - 代表ゲーム（将棋、Othello、Tetris など）の baseline を取ること（依存: #208 の共通 Strategy 契約、対局ランナー）。
 - 既存 `AlphaBetaSearch` と `UctStrategy` の探索ループを `run_until_stop` に接続すること（依存: #208）。
-- Expectimax の chance node と Beam の幅制御（依存: #208、Game Adapter 契約）。
+- Expectimax の chance node と、Beam の幅制御の探索への接続（依存: #208、Game Adapter 契約。幅の純粋関数は実装済み）。
 - ファミリごとの既定値（上の表）の置き換え（依存: 上記 baseline）。
 - `time_limit` による停止（依存: 時計の判定の設計）。
 - 信頼度の定義の統一（αβ・Expectimax・Beam の信頼度は反復関数が返す値のみ。定義は #208 の confidence 契約）。
@@ -105,6 +115,7 @@
 - 設定の不正値（予算0、深さ0、NaN や 1 超の信頼度、未知のファミリ）が拒否されること。
 - 予算・深さ・信頼度の判定と、予算の優先。
 - 訪問割合の信頼度の計算と不正入力の拒否。
+- Beam の幅制御が評価の高い順・同点は位置の小さい順に並ぶこと、幅が候補より多い時と候補が空の時、幅0・NaN・無限大の拒否。
 
 `kadoka_search_family_strategy_test`（CTest 登録）で次を確かめます。
 

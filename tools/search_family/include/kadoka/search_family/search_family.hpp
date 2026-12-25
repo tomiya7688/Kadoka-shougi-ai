@@ -6,11 +6,13 @@
 }
 */
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kadoka::search_family {
 
@@ -159,6 +161,18 @@ void validate_progress(const Progress& progress);
 }
 */
 [[nodiscard]] double visit_share_confidence(std::uint64_t best_visits, std::uint64_t total_visits);
+
+/* {
+  "責務": {"beam_top_indices": "Beam の幅制御として、評価の高い順に幅の数だけ候補の位置を返す"},
+  "処理": ["1: 幅が1以上か確かめる", "2: 全評価が有限か確かめる", "3: 評価の降順に並べ、同点は位置の小さい順にする", "4: 先頭から min(幅, 候補数) 個の位置を返す"],
+  "引数": {"scores": "候補ごとの評価。有限値", "width": "残す幅。1以上（既定値は置かない。仮の値（#210）は呼び出し側が決める）"},
+  "戻り値": {"indices": "残す候補の位置。評価の高い順、同点は位置の小さい順"},
+  "副作用": "なし",
+  "エラー": {"invalid_argument": "幅が0、または評価が有限でない"},
+  "補足": ["乱数を使わないため、同じ入力には同じ結果を返す", "候補数が幅より少なければ全候補の位置を返す（空の候補なら空）"]
+}
+*/
+[[nodiscard]] std::vector<std::size_t> beam_top_indices(const std::vector<double>& scores, std::size_t width);
 
 /* {
   "責務": {"run_until_stop": "探索ファミリに共通の停止条件で、step を繰り返し実行して止める"},

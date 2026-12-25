@@ -8,10 +8,14 @@
 
 #include "kadoka/ai_technique/contract.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kadoka::search_family {
 
@@ -96,6 +100,28 @@ double visit_share_confidence(const std::uint64_t best_visits, const std::uint64
     if (best_visits > total_visits)
         throw std::invalid_argument("best_visits must not exceed total_visits");
     return static_cast<double>(best_visits) / static_cast<double>(total_visits);
+}
+
+std::vector<std::size_t> beam_top_indices(const std::vector<double>& scores, const std::size_t width) {
+    if (width == 0)
+        throw std::invalid_argument("beam width must be at least 1");
+    for (const double score : scores) {
+        /* NaN は比較の並びを壊すため、並べる前に拒否する */
+        if (!std::isfinite(score))
+            throw std::invalid_argument("beam scores must be finite");
+    }
+    std::vector<std::size_t> order(scores.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    const std::size_t keep = std::min(width, scores.size());
+    /* 評価の降順に並べ、同点は位置の小さい順にして結果を決まったものにする */
+    std::partial_sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(keep), order.end(),
+                      [&scores](const std::size_t a, const std::size_t b) {
+                          if (scores[a] != scores[b])
+                              return scores[a] > scores[b];
+                          return a < b;
+                      });
+    order.resize(keep);
+    return order;
 }
 
 StopResult run_until_stop(const FamilyConfig& config, const StepFunction& step) {

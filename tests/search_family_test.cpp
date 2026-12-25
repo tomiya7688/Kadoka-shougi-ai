@@ -10,12 +10,15 @@
 #include <exception>
 #include <functional>
 #include <iostream>
+#include <cstddef>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
+using kadoka::search_family::beam_top_indices;
 using kadoka::search_family::decide_stop;
 using kadoka::search_family::family_name;
 using kadoka::search_family::FamilyConfig;
@@ -287,6 +290,31 @@ void test_run_until_stop_rejects_bad_steps() {
     expect_invalid([&] { (void)run_until_stop(config, nullptr); }, "empty step must be rejected");
 }
 
+/* {
+  "責務": {"test_beam_top_indices": "Beam の幅制御が評価の高い順・同点は位置順・不正入力の拒否を満たすか確かめる"},
+  "処理": ["1: 幅より候補が多い時に上位だけ残ることを確かめる", "2: 同点が位置の小さい順になることを確かめる", "3: 幅が候補より多い時と候補が空の時を確かめる", "4: 幅0・NaN・無限大を拒否することを確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": {"runtime_error": "不一致"}
+}
+*/
+void test_beam_top_indices() {
+    const std::vector<std::size_t> top2 = beam_top_indices({1.0, 3.0, 2.0, 3.0}, 2);
+    require(top2 == std::vector<std::size_t>({1, 3}), "beam must keep the highest scores, ties by lower index first");
+
+    const std::vector<std::size_t> all = beam_top_indices({1.0, 3.0, 2.0, 3.0}, 10);
+    require(all == std::vector<std::size_t>({1, 3, 2, 0}), "width above candidate count must keep all candidates in order");
+
+    require(beam_top_indices({}, 3).empty(), "empty candidates must give an empty beam");
+
+    expect_invalid([] { (void)beam_top_indices({1.0}, 0); }, "beam width 0 must be rejected");
+    expect_invalid([] { (void)beam_top_indices({1.0, std::numeric_limits<double>::quiet_NaN()}, 1); },
+                   "NaN score must be rejected");
+    expect_invalid([] { (void)beam_top_indices({std::numeric_limits<double>::infinity()}, 1); },
+                   "infinite score must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -299,6 +327,7 @@ int main() {
         test_run_until_stop_confidence();
         test_run_until_stop_depth();
         test_run_until_stop_rejects_bad_steps();
+        test_beam_top_indices();
     } catch (const std::exception& error) {
         std::cerr << "search_family_test failed: " << error.what() << '\n';
         return 1;
