@@ -54,6 +54,18 @@ struct TrendObservation {
 
 /*
 {
+  "責務": { "選択理由の定数": "TrendSelection::reason と統計関数で同じ文字列を使うための定数（Issue #415）" },
+  "補足": [
+    "kTrendHitReason は完全一致の最新手を指した場合、kRandomUnobservedReason は未観測の局面、kRandomIllegalLatestReason は最新手が現局面で不合法な場合"
+  ]
+}
+*/
+inline constexpr std::string_view kTrendHitReason = "trend_hit";
+inline constexpr std::string_view kRandomUnobservedReason = "random_unobserved";
+inline constexpr std::string_view kRandomIllegalLatestReason = "random_illegal_latest";
+
+/*
+{
   "責務": { "TrendSelection": "1回の着手選択の結果と、その根拠（診断用）を保持する" },
   "フィールド": {
     "move": "選んだ合法手。Core の合法手生成の要素と一致する",
@@ -163,6 +175,24 @@ class TrendMemory {
 
     /*
     {
+      "責務": { "history": "局面が完全一致する全観測（全相手横断）を、sequence_id 昇順で返す（TrendHistory の同一局面履歴。Issue #415）" },
+      "処理": [
+        "局面から PositionKey を作り、同じ局面に対応するログの位置を索引から引く",
+        "位置の順に観測を複製して返す。ログは sequence_id 昇順のため、戻り値も昇順になる"
+      ],
+      "引数": { "position": "現在の局面" },
+      "戻り値": { "observations": "同一局面の観測列。未観測なら空" },
+      "副作用": { "なし": "DB は変更しない" },
+      "補足": [
+        "相手別の履歴は、戻り値を opponent_id で絞って得る（PerOpponent の専用索引は持たない）",
+        "局面の完全一致だけを見る。類似局面の検索はしない（Issue #415 の Exact match only）"
+      ]
+    }
+    */
+    [[nodiscard]] std::vector<TrendObservation> history(const Position& position) const;
+
+    /*
+    {
       "責務": { "observation_count": "ログに保持している観測の件数を返す" },
       "戻り値": { "count": "観測件数" }
     }
@@ -226,9 +256,17 @@ class TrendMemory {
   private:
     /*
     {
-      "責務": { "index_observation": "1件の観測を Global と PerOpponent の索引へ反映する" },
-      "引数": { "observation": "索引へ入れる観測。sequence_id は既存より大きいこと" },
-      "副作用": { "global_latest_・opponent_latest_": "同じ局面の既存より新しい観測で置き換える" }
+      "責務": { "index_observation": "log_ の末尾に追加済みの1件を、Global・PerOpponent・同一局面履歴の索引へ反映する" },
+      "処理": [
+        "PositionKey で Global の最新と履歴の位置を更新する",
+        "（PositionKey, opponent_id）で PerOpponent の最新を更新する"
+      ],
+      "引数": { "observation": "log_ の末尾に既に追加した観測。sequence_id は既存より大きいこと" },
+      "副作用": {
+        "global_latest_・opponent_latest_": "同じ局面の既存より新しい観測で置き換える",
+        "history_index_": "log_ の末尾の位置（size - 1）を局面の履歴に追加する"
+      },
+      "補足": ["log_ に追加する前に呼ぶと、履歴の位置がずれるため呼んではならない"]
     }
     */
     void index_observation(const TrendObservation& observation);
@@ -236,6 +274,7 @@ class TrendMemory {
     std::vector<TrendObservation> log_{};
     std::map<std::string, TrendObservation> global_latest_{};
     std::map<std::pair<std::string, std::string>, TrendObservation> opponent_latest_{};
+    std::map<std::string, std::vector<std::size_t>> history_index_{};
     std::uint64_t next_sequence_{1};
 };
 
@@ -262,6 +301,79 @@ class TrendMemory {
 */
 [[nodiscard]] TrendSelection select_trend_move(const Position& position, const TrendMemory& memory, TrendScope scope,
                                                std::string_view opponent_id, std::uint64_t seed);
+
+/*
+{
+  "責務": { "TrendPositionStatistics": "同一局面の観測履歴から求める研究指標（診断用）を保持する" },
+  "フィールド": {
+    "observation_count": "履歴の観測件数（Issue #415 の ObservationCount の局所値）",
+    "change_count": "隣り合う観測で最新手が変わった回数（TrendChangeCount）。初回の観測は変化に数えない",
+    "unique_move_count": "履歴に現れた異なる手の数（UniqueTrendMoves）",
+    "current_run_length": "末尾から連続して最新と同じ手が続く観測件数（TrendLifetime の暫定値。Issue #415 に式の定義なし）",
+    "volatility": "遷移（観測件数 - 1）のうち最新手が変わった割合（TrendVolatility の暫定値。Issue #415 に式の定義なし）。0 件・1 件は 0"
+  },
+  "補足": ["暫定値の式は Issue #415 の仕様不足のため、設計書の未解決事項に記録する"]
+}
+*/
+struct TrendPositionStatistics {
+    std::size_t observation_count{0};
+    std::size_t change_count{0};
+    std::size_t unique_move_count{0};
+    std::size_t current_run_length{0};
+    double volatility{0.0};
+};
+
+/*
+{
+  "責務": { "position_trend_statistics": "同一局面の観測履歴から研究指標を求める純粋関数（Issue #415 の TrendChangeCount・UniqueTrendMoves・TrendLifetime・TrendVolatility）" },
+  "処理": [
+    "先頭から順に、隣り合う観測の手が違う回数を変化回数として数える",
+    "異なる手の数を same_move で数える",
+    "末尾から、末尾の手と同じ手が続く件数を数える",
+    "変化回数を（観測件数 - 1）で割って volatility を求める。観測が 1 件以下なら 0"
+  ],
+  "引数": { "history": "同一局面の観測列。sequence_id 昇順であること（TrendMemory::history の戻り値）" },
+  "戻り値": { "statistics": "求めた指標。空の履歴なら全て 0" },
+  "副作用": { "なし": "引数は変更しない" },
+  "エラー": { "std::invalid_argument": "sequence_id が昇順でない、または重複している" }
+}
+*/
+[[nodiscard]] TrendPositionStatistics position_trend_statistics(const std::vector<TrendObservation>& history);
+
+/*
+{
+  "責務": { "TrendSelectionStatistics": "一連の着手選択の結果から、命中率と fallback 率を保持する（Issue #415 の ExactTrendHitRate・RandomFallbackRate）" },
+  "フィールド": {
+    "selection_count": "集計した選択の件数",
+    "trend_hit_count": "trend_hit の件数",
+    "random_fallback_count": "random_unobserved と random_illegal_latest の件数",
+    "exact_hit_rate": "trend_hit の割合。件数 0 のときは 0",
+    "random_fallback_rate": "fallback の割合。件数 0 のときは 0"
+  }
+}
+*/
+struct TrendSelectionStatistics {
+    std::size_t selection_count{0};
+    std::size_t trend_hit_count{0};
+    std::size_t random_fallback_count{0};
+    double exact_hit_rate{0.0};
+    double random_fallback_rate{0.0};
+};
+
+/*
+{
+  "責務": { "summarize_selections": "選択理由の列から命中率と fallback 率を求める純粋関数" },
+  "処理": [
+    "reason が kTrendHitReason なら命中、kRandomUnobservedReason か kRandomIllegalLatestReason なら fallback として数える",
+    "割合は件数で割る。件数 0 のときは 0 を返し、0 除算を避ける"
+  ],
+  "引数": { "selections": "select_trend_move の結果の列" },
+  "戻り値": { "statistics": "件数と割合" },
+  "副作用": { "なし": "引数は変更しない" },
+  "エラー": { "std::invalid_argument": "未知の選択理由が含まれる" }
+}
+*/
+[[nodiscard]] TrendSelectionStatistics summarize_selections(const std::vector<TrendSelection>& selections);
 
 /*
 {

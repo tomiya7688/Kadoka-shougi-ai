@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace kadoka::shogi;
@@ -332,6 +333,115 @@ void registry_participant_is_valid_and_reproducible() {
 
 } // namespace
 
+// 処理: 同一局面の履歴は全相手横断で sequence_id 昇順に並び、別局面の観測が混ざらないことを確かめる。
+void history_lists_same_position_in_sequence_order() {
+    const Position start = Position::from_sfen(std::string(kStartSfen));
+    const Position after = start.after_move(usi_move(start, "7g7f"));
+    TrendMemory memory;
+    memory.observe(start, usi_move(start, "7g7f"), "A", "g1");
+    memory.observe(after, usi_move(after, "3c3d"), "B", "g2");
+    memory.observe(start, usi_move(start, "2g2f"), "B", "g3");
+
+    const std::vector<TrendObservation> seen = memory.history(start);
+    assert(seen.size() == 2);
+    assert(seen[0].sequence_id == 1 && seen[1].sequence_id == 3);
+    assert(move_to_usi(seen[0].move) == "7g7f");
+    assert(move_to_usi(seen[1].move) == "2g2f");
+    assert(seen[1].opponent_id == "B");
+
+    const std::vector<TrendObservation> after_seen = memory.history(after);
+    assert(after_seen.size() == 1 && after_seen[0].sequence_id == 2);
+    assert(memory.history(after.after_move(usi_move(after, "3c3d"))).empty());
+}
+
+// 処理: snapshot_upto と replay（逆順の列でも可）で、同一局面の履歴が過去時点の観測だけに揃うことを確かめる。
+void history_follows_snapshot_and_replay() {
+    const Position start = Position::from_sfen(std::string(kStartSfen));
+    const Position after = start.after_move(usi_move(start, "7g7f"));
+    TrendMemory live;
+    live.observe(start, usi_move(start, "7g7f"), "A", "g1");
+    live.observe(start, usi_move(start, "2g2f"), "B", "g2");
+    live.observe(after, usi_move(after, "3c3d"), "B", "g3");
+
+    const TrendMemory past = live.snapshot_upto(2);
+    assert(past.history(start).size() == 2);
+    assert(past.history(after).empty());
+
+    const std::vector<TrendObservation> reversed(live.log().rbegin(), live.log().rend());
+    const TrendMemory rebuilt = TrendMemory::replay(reversed);
+    const std::vector<TrendObservation> rebuilt_seen = rebuilt.history(start);
+    assert(rebuilt_seen.size() == 2);
+    assert(rebuilt_seen[0].sequence_id == 1 && rebuilt_seen[1].sequence_id == 2);
+    assert(rebuilt.history(after).size() == 1);
+}
+
+// 処理: 同一局面の観測列から、変化回数・異なる手・末尾の連続件数・volatility が定義どおり求まることを確かめる。
+void position_statistics_follow_the_definitions() {
+    const Position start = Position::from_sfen(std::string(kStartSfen));
+    TrendMemory memory;
+    const std::vector<std::string> moves = {"7g7f", "7g7f", "2g2f", "7g7f", "7g7f"};
+    for (const std::string& text : moves) {
+        memory.observe(start, usi_move(start, text), "A", "g");
+    }
+
+    const TrendPositionStatistics stats = position_trend_statistics(memory.history(start));
+    assert(stats.observation_count == 5);
+    assert(stats.change_count == 2);
+    assert(stats.unique_move_count == 2);
+    assert(stats.current_run_length == 2);
+    assert(stats.volatility == 0.5);
+
+    const TrendPositionStatistics empty = position_trend_statistics({});
+    assert(empty.observation_count == 0 && empty.change_count == 0 && empty.unique_move_count == 0);
+    assert(empty.current_run_length == 0 && empty.volatility == 0.0);
+
+    std::vector<TrendObservation> unsorted = memory.history(start);
+    std::swap(unsorted[0], unsorted[1]);
+    bool rejected = false;
+    try {
+        static_cast<void>(position_trend_statistics(unsorted));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
+// 処理: 選択理由の列から命中率と fallback 率が件数どおりに求まり、未知の理由は拒否されることを確かめる。
+void selection_rates_count_hits_and_fallbacks() {
+    const Position start = Position::from_sfen(std::string(kStartSfen));
+    const Position after = start.after_move(usi_move(start, "7g7f"));
+    TrendMemory memory;
+    memory.observe(start, usi_move(start, "7g7f"), "A", "g1");
+
+    std::vector<TrendSelection> selections;
+    selections.push_back(select_trend_move(start, memory, TrendScope::Global, "", 1));
+    selections.push_back(select_trend_move(start, memory, TrendScope::Global, "", 2));
+    selections.push_back(select_trend_move(after, memory, TrendScope::Global, "", 3));
+    TrendSelection illegal_latest{};
+    illegal_latest.reason = std::string(kRandomIllegalLatestReason);
+    selections.push_back(illegal_latest);
+
+    const TrendSelectionStatistics stats = summarize_selections(selections);
+    assert(stats.selection_count == 4);
+    assert(stats.trend_hit_count == 2);
+    assert(stats.random_fallback_count == 2);
+    assert(stats.exact_hit_rate == 0.5);
+    assert(stats.random_fallback_rate == 0.5);
+
+    const TrendSelectionStatistics empty = summarize_selections({});
+    assert(empty.selection_count == 0 && empty.exact_hit_rate == 0.0 && empty.random_fallback_rate == 0.0);
+
+    TrendSelection unknown{};
+    unknown.reason = "unknown_reason";
+    bool rejected = false;
+    try {
+        static_cast<void>(summarize_selections({unknown}));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
 int main() {
     latest_observation_is_imitated_not_frequency();
     cold_start_is_random_legal_and_reproducible();
@@ -349,5 +459,9 @@ int main() {
     game_commit_order_decides_recency();
     game_commit_rejects_illegal_stage_without_changes();
     registry_participant_is_valid_and_reproducible();
+    history_lists_same_position_in_sequence_order();
+    history_follows_snapshot_and_replay();
+    position_statistics_follow_the_definitions();
+    selection_rates_count_hits_and_fallbacks();
     return 0;
 }

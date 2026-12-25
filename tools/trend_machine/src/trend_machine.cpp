@@ -113,6 +113,20 @@ std::optional<TrendObservation> TrendMemory::latest(const Position& position, Tr
     return found->second;
 }
 
+// 処理: 局面の完全一致履歴を、索引の位置からログを引いて sequence_id 昇順で複製する（Issue #415 の TrendHistory）。
+std::vector<TrendObservation> TrendMemory::history(const Position& position) const {
+    std::vector<TrendObservation> observations;
+    const auto found = history_index_.find(canonical_position_key(position));
+    if (found == history_index_.end()) {
+        return observations;
+    }
+    observations.reserve(found->second.size());
+    for (const std::size_t index : found->second) {
+        observations.push_back(log_[index]);
+    }
+    return observations;
+}
+
 std::size_t TrendMemory::observation_count() const noexcept {
     return log_.size();
 }
@@ -143,8 +157,8 @@ TrendMemory TrendMemory::replay(std::vector<TrendObservation> observations) {
         if (index > 0 && observations[index - 1].sequence_id == sequence) {
             throw std::invalid_argument("sequence_id が重複している");
         }
-        memory.index_observation(observations[index]);
         memory.log_.push_back(observations[index]);
+        memory.index_observation(memory.log_.back());
     }
     if (!observations.empty()) {
         memory.next_sequence_ = observations.back().sequence_id + 1;
@@ -177,6 +191,8 @@ TrendMemory TrendMemory::snapshot_upto(std::uint64_t max_sequence_id) const {
 void TrendMemory::index_observation(const TrendObservation& observation) {
     global_latest_[observation.position_key] = observation;
     opponent_latest_[std::make_pair(observation.position_key, observation.opponent_id)] = observation;
+    // 処理: 直前に log_ へ追加された観測の位置（末尾）を、局面の履歴索引へ入れる。
+    history_index_[observation.position_key].push_back(log_.size() - 1);
 }
 
 TrendSelection select_trend_move(const Position& position, const TrendMemory& memory, TrendScope scope,
@@ -195,17 +211,78 @@ TrendSelection select_trend_move(const Position& position, const TrendMemory& me
         });
         if (found != legal.end()) {
             selection.move = *found;
-            selection.reason = "trend_hit";
+            selection.reason = std::string(kTrendHitReason);
             return selection;
         }
-        selection.reason = "random_illegal_latest";
+        selection.reason = std::string(kRandomIllegalLatestReason);
     } else {
-        selection.reason = "random_unobserved";
+        selection.reason = std::string(kRandomUnobservedReason);
     }
 
     std::mt19937_64 engine(seed);
     selection.move = legal[random_index(engine, legal.size())];
     return selection;
+}
+
+// 処理: 同一局面の履歴から研究指標を求める（変化回数・異なる手の数・末尾の連続件数・volatility）。
+TrendPositionStatistics position_trend_statistics(const std::vector<TrendObservation>& history) {
+    TrendPositionStatistics statistics{};
+    statistics.observation_count = history.size();
+    if (history.empty()) {
+        return statistics;
+    }
+
+    std::vector<Move> distinct;
+    for (std::size_t index = 0; index < history.size(); ++index) {
+        // 処理: sequence_id が昇順・重複なしであることを確かめる。最新性の正本が崩れると指標も無意味になるため。
+        if (index > 0 && history[index - 1].sequence_id >= history[index].sequence_id) {
+            throw std::invalid_argument("履歴の sequence_id は昇順で重複してはならない");
+        }
+        const Move& move = history[index].move;
+        if (index > 0 && !same_move(history[index - 1].move, move)) {
+            ++statistics.change_count;
+        }
+        const bool seen = std::any_of(distinct.begin(), distinct.end(),
+                                      [&move](const Move& candidate) { return same_move(candidate, move); });
+        if (!seen) {
+            distinct.push_back(move);
+        }
+    }
+    statistics.unique_move_count = distinct.size();
+
+    // 処理: 末尾の手と同じ手が続く件数を、先頭側へ向かって数える（TrendLifetime の暫定値。#415）。
+    std::size_t run = 1;
+    for (std::size_t index = history.size() - 1; index > 0 && same_move(history[index - 1].move, history.back().move);
+         --index) {
+        ++run;
+    }
+    statistics.current_run_length = run;
+
+    if (history.size() >= 2) {
+        statistics.volatility = static_cast<double>(statistics.change_count) / static_cast<double>(history.size() - 1);
+    }
+    return statistics;
+}
+
+// 処理: 選択理由の列を数え、命中率と fallback 率を件数で割って求める。未知の理由は拒否する。
+TrendSelectionStatistics summarize_selections(const std::vector<TrendSelection>& selections) {
+    TrendSelectionStatistics statistics{};
+    statistics.selection_count = selections.size();
+    for (const TrendSelection& selection : selections) {
+        if (selection.reason == kTrendHitReason) {
+            ++statistics.trend_hit_count;
+        } else if (selection.reason == kRandomUnobservedReason || selection.reason == kRandomIllegalLatestReason) {
+            ++statistics.random_fallback_count;
+        } else {
+            throw std::invalid_argument("未知の選択理由は集計できない");
+        }
+    }
+    if (statistics.selection_count > 0) {
+        const double total = static_cast<double>(statistics.selection_count);
+        statistics.exact_hit_rate = static_cast<double>(statistics.trend_hit_count) / total;
+        statistics.random_fallback_rate = static_cast<double>(statistics.random_fallback_count) / total;
+    }
+    return statistics;
 }
 
 TrendMachineEngine::TrendMachineEngine(TrendMemory memory, TrendMachineConfig config)
