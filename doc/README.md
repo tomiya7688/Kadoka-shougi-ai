@@ -123,6 +123,7 @@
 | [ノットマイナス v1](ai/tree/NOT_MINUS_V1.md)                                     | seed付き候補順で、評価値0以上の最初の手を即採用する選択器                      |
 | [ダイナミックマシン v1](ai/tree/DYNAMIC_MACHINE_V1.md)                             | 着手前後の盤面変化量（BoardDelta）を最大化する1手選択の仕様と実装状況             |
 | [酒酔いアメーバ v1](ai/SAKEYOI_AMEBA_V1.md)                                      | 駒の個体数を主目的にする公式AIの評価・分析・失敗分類（部分実装）                    |
+| [言霊の毒の沼 v1](ai/KOTODAMA_SWAMP_V1.md)                              | 型付き論理と論証比較で着手を決め、全決定を trace と独立 replay で検査する公式AI |
 
 ## 画面（UI）
 

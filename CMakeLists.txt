@@ -520,6 +520,24 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_kotodama_swamp: 型付き論理・論証比較・trace・独立replay checker・規則学習で着手を決める言霊の毒の沼を提供する（Issue #445）], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_best_manifest] }
+add_library(
+  kadoka_shogi_kotodama_swamp
+  tools/kotodama_swamp/src/logic.cpp
+  tools/kotodama_swamp/src/core_facts.cpp
+  tools/kotodama_swamp/src/decision.cpp
+  tools/kotodama_swamp/src/replay_checker.cpp
+  tools/kotodama_swamp/src/learning.cpp
+  tools/kotodama_swamp/src/evaluation.cpp
+  tools/kotodama_swamp/src/engine.cpp)
+set_target_properties(kadoka_shogi_kotodama_swamp PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_kotodama_swamp kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_kotodama_swamp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/kotodama_swamp/include)
+
+target_link_libraries(kadoka_shogi_kotodama_swamp PUBLIC kadoka_shogi_core kadoka_shogi_json kadoka_shogi_best_manifest)
+
 if(BUILD_TESTING)
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
@@ -1042,6 +1060,27 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [kotodama_swamp_test: 言霊の毒の沼の論理・論証・trace・replay・学習・版管理・昇格条件を検証する（Issue #445）], 依存: [kadoka_shogi_kotodama_swamp] }
+  add_executable(kotodama_swamp_test tests/kotodama_swamp_test.cpp)
+  target_link_libraries(kotodama_swamp_test PRIVATE kadoka_shogi_kotodama_swamp)
+  add_test(NAME kotodama_swamp_test COMMAND kotodama_swamp_test)
+  if(MSVC)
+    target_compile_options(kotodama_swamp_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(kotodama_swamp_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [kotodama_swamp_match_test: 言霊の毒の沼の Registry 登録、リーグ対局、固定条件の再現、全着手のtrace再生を検証する（Issue #445）], 依存: [kadoka_shogi_kotodama_swamp] [kadoka_shogi_pure_flat_monte_carlo_league] [kadoka_shogi_alpha_beta] }
+  add_executable(kotodama_swamp_match_test tests/kotodama_swamp_match_test.cpp)
+  target_link_libraries(kotodama_swamp_match_test PRIVATE kadoka_shogi_kotodama_swamp
+                                                          kadoka_shogi_pure_flat_monte_carlo_league kadoka_shogi_alpha_beta)
+  add_test(NAME kotodama_swamp_match_test COMMAND kotodama_swamp_match_test)
+  if(MSVC)
+    target_compile_options(kotodama_swamp_match_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(kotodama_swamp_match_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
