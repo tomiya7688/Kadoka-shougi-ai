@@ -1,8 +1,10 @@
 #include "kadoka/pure_best_first/best_first_search.hpp"
+#include "kadoka/pure_best_first/open_set.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <limits>
@@ -16,6 +18,7 @@ namespace {
 using kadoka::pure_best_first::BestFirstSearch;
 using kadoka::pure_best_first::Callbacks;
 using kadoka::pure_best_first::kTerminalScore;
+using kadoka::pure_best_first::OpenSet;
 using kadoka::pure_best_first::Options;
 using kadoka::pure_best_first::SearchOutcome;
 using kadoka::pure_best_first::StopReason;
@@ -399,6 +402,122 @@ void test_invalid_options() {
     require(callback_rejected, "missing callbacks must be rejected");
 }
 
+/*
+{
+  "責務": { "test_open_set_order_and_stale_skip": "open 集合が浅い深さ・作成順で取り出し、古い版を捨てることを確かめる" },
+  "処理": [
+    "深さ2・深さ1・深さ1の順に入れ、深さ1の先の作成順、次に深さ2の順で取り出すことを確かめる",
+    "版が古い要素と展開済みの要素は取り出されないことを確かめる",
+    "全て取り出した後は空になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_open_set_order_and_stale_skip() {
+    OpenSet set;
+    set.push(2, 10, 0);
+    set.push(1, 11, 0);
+    set.push(1, 12, 5);
+    set.push(1, 13, 0);
+    require(set.size() == 4, "open set must hold every pushed entry before popping");
+    const auto current = [](const kadoka::pure_best_first::OpenEntry& entry) {
+        return entry.node != 12 && entry.version == 0;
+    };
+    const auto first = set.pop_valid(current);
+    require(first.has_value() && *first == 11, "shallower entry with the earliest sequence must come first");
+    const auto second = set.pop_valid(current);
+    require(second.has_value() && *second == 13,
+            "stale version entry must be skipped and the next shallow entry taken");
+    const auto third = set.pop_valid(current);
+    require(third.has_value() && *third == 10, "deeper valid entry must come after shallow ones");
+    require(!set.pop_valid(current).has_value(), "no valid entry must remain");
+    require(set.empty(), "open set must be empty after all entries are removed");
+}
+
+/*
+{
+  "責務": { "test_same_state_paths_are_not_merged": "同じ局面へ違う手順で至った葉は統合されず、それぞれの経路で終局を判定することを確かめる" },
+  "処理": [
+    "根の手0・1は局面1・2になり、どちらの手も局面3へ至る",
+    "局面3は経路の1つ前が1の時だけ手番側の勝ちの終局とする（経路依存の終局）",
+    "全展開で根の値が経路1の勝ちになり、局面3のノードが経路ごとに2つ作られることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_same_state_paths_are_not_merged() {
+    Callbacks<int, int> callbacks;
+    callbacks.legal_moves = [](const int& state) { return state == 0 ? std::vector<int>{0, 1} : std::vector<int>{0}; };
+    callbacks.apply = [](const int& state, const int& move) { return state == 0 ? move + 1 : 3; };
+    callbacks.terminal = [](const std::vector<int>& path) -> std::optional<TerminalResult> {
+        const std::size_t size = path.size();
+        if (size >= 3 && path.back() == 3 && path[size - 2] == 1)
+            return TerminalResult::Win;
+        return std::nullopt;
+    };
+    callbacks.evaluate = [](const int&) { return 0.0; };
+    Options options;
+    options.max_depth = 2;
+    options.expansion_budget = 100;
+    const auto outcome = BestFirstSearch<int, int>::search(0, callbacks, options);
+    require(outcome.best_move.has_value() && *outcome.best_move == 0, "path-dependent win must select root move 0");
+    require(outcome.value == kTerminalScore - 2, "path-dependent win must score kTerminalScore minus depth 2");
+    require(outcome.expansions == 2, "both root children must be expanded once");
+    require(outcome.nodes_created == 4, "state 3 reached by two paths must create two separate nodes");
+    require(outcome.stop == StopReason::Exhausted, "fully expanded tree must stop as exhausted");
+}
+
+/*
+{
+  "責務": { "test_equal_values_keep_first_child": "根視点の値が同点の手では先の手を選ぶことを確かめる" },
+  "処理": ["全局面の評価を同じ値にし、深さ1で探索して最善手が先頭の手になることを確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_equal_values_keep_first_child() {
+    Callbacks<int, int> callbacks;
+    callbacks.legal_moves = [](const int&) { return std::vector<int>{0, 1, 2}; };
+    callbacks.apply = [](const int& state, const int& move) { return state * 10 + move + 1; };
+    callbacks.terminal = [](const std::vector<int>&) -> std::optional<TerminalResult> { return std::nullopt; };
+    callbacks.evaluate = [](const int&) { return 7.0; };
+    Options options;
+    options.max_depth = 1;
+    const auto outcome = BestFirstSearch<int, int>::search(0, callbacks, options);
+    require(outcome.best_move.has_value() && *outcome.best_move == 0, "equal values must keep the first root move");
+    require(outcome.value == -7.0,
+            "equal static values must give the same root value after the perspective change at depth 1");
+}
+
+/*
+{
+  "責務": { "test_nan_evaluation_is_rejected": "静的評価が NaN の時は例外で拒否することを確かめる" },
+  "処理": ["評価関数が NaN を返す局面を含む探索で、invalid_argument が出ることを確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし"
+}
+*/
+void test_nan_evaluation_is_rejected() {
+    Callbacks<int, int> callbacks;
+    callbacks.legal_moves = [](const int&) { return std::vector<int>{0}; };
+    callbacks.apply = [](const int& state, const int& move) { return state * 10 + move + 1; };
+    callbacks.terminal = [](const std::vector<int>&) -> std::optional<TerminalResult> { return std::nullopt; };
+    callbacks.evaluate = [](const int&) { return std::numeric_limits<double>::quiet_NaN(); };
+    bool rejected = false;
+    try {
+        (void)BestFirstSearch<int, int>::search(0, callbacks, Options{});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "NaN evaluation must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -412,6 +531,10 @@ int main() {
         test_deadline_and_cancel();
         test_no_root_move_and_depth_one_exhaust();
         test_invalid_options();
+        test_open_set_order_and_stale_skip();
+        test_same_state_paths_are_not_merged();
+        test_equal_values_keep_first_child();
+        test_nan_evaluation_is_rejected();
     } catch (const std::exception& error) {
         std::cerr << "pure best first search test failed: " << error.what() << '\n';
         return 1;

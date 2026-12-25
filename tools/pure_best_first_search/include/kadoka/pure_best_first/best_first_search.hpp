@@ -5,15 +5,17 @@
 //   依存: [標準ライブラリのみ（局面型・合法手・終局・評価はCallbacksで受け取る）]
 // }
 
+#include "kadoka/pure_best_first/open_set.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
 #include <optional>
-#include <queue>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -216,49 +218,17 @@ template <typename State, typename Move> class BestFirstSearch {
 
     /*
     {
-      "責務": { "Entry": "優先キューの1要素（葉の候補と、作成時の版）を保持する" },
-      "フィールド": {
-        "depth": "葉の深さ（浅いほど先に取る）",
-        "seq": "作成順の番号（同じ深さの同点順）",
-        "node": "葉の添字",
-        "version": "作成時の葉の版"
-      }
-    }
-    */
-    struct Entry {
-        int depth = 0;
-        std::uint64_t seq = 0;
-        std::size_t node = kNoNode;
-        std::uint64_t version = 0;
-    };
-
-    /*
-    {
-      "責務": { "EntryLater": "優先キューで浅い深さ・若い番号を先頭にする比較を与える" },
-      "処理": ["深さが違えば浅い方を先にする", "深さが同じなら作成順が早い方を先にする"]
-    }
-    */
-    struct EntryLater {
-        bool operator()(const Entry& lhs, const Entry& rhs) const {
-            if (lhs.depth != rhs.depth)
-                return lhs.depth > rhs.depth;
-            return lhs.seq > rhs.seq;
-        }
-    };
-
-    /*
-    {
-      "責務": { "Tree": "根の1手に対応する探索木の優先キューと状態を保持する" },
+      "責務": { "Tree": "根の1手に対応する探索木の open 集合と状態を保持する" },
       "フィールド": {
         "root_child": "根の子ノードの添字",
-        "queue": "展開候補の葉の優先キュー",
+        "queue": "展開候補の葉の open 集合（評価順序は OpenSet に従う）",
         "exhausted": "展開できる葉が無くなったか"
       }
     }
     */
     struct Tree {
         std::size_t root_child = kNoNode;
-        std::priority_queue<Entry, std::vector<Entry>, EntryLater> queue{};
+        OpenSet queue{};
         bool exhausted = false;
     };
 
@@ -272,7 +242,6 @@ template <typename State, typename Move> class BestFirstSearch {
         "nodes": "全ノード",
         "trees": "根の手ごとの木",
         "root_moves": "根の合法手（trees と同じ添字）",
-        "seq": "次に付与する作成順の番号",
         "expansions": "展開回数",
         "deadline": "時間上限の期限（空なら無し）"
       },
@@ -438,10 +407,30 @@ template <typename State, typename Move> class BestFirstSearch {
                 node.value = to_root_view(depth, terminal_mover_value(depth, *node.terminal));
             } else {
                 node.closed = depth >= options_.max_depth;
-                node.value = to_root_view(depth, callbacks_.evaluate(state));
+                const double mover_value = callbacks_.evaluate(state);
+                if (std::isnan(mover_value))
+                    throw std::invalid_argument("pure best first evaluate must not return NaN");
+                node.value = to_root_view(depth, mover_value);
             }
             nodes_.push_back(std::move(node));
             return nodes_.size() - 1;
+        }
+
+        /*
+        {
+          "責務": { "is_preferred": "候補の根視点の値が、現在の値より手番側にとって良いかを判定する" },
+          "処理": ["根側が手番なら候補が大きい時、相手側なら候補が小さい時に true とする", "同点は false にして先の子を残す"],
+          "引数": {
+            "candidate": "候補の根視点の値",
+            "current": "現在の根視点の値",
+            "maximize": "根側が手番（最大を取る）なら true"
+          },
+          "戻り値": { "preferred": "候補を採るなら true" },
+          "副作用": "なし"
+        }
+        */
+        [[nodiscard]] static bool is_preferred(const double candidate, const double current, const bool maximize) {
+            return maximize ? candidate > current : candidate < current;
         }
 
         /*
@@ -496,8 +485,8 @@ template <typename State, typename Move> class BestFirstSearch {
 
         /*
         {
-          "責務": { "push_entry": "展開可能な葉を、その木の優先キューに入れる" },
-          "処理": ["作成順の番号と現在の版を付けて、木の優先キューへ入れる"],
+          "責務": { "push_entry": "展開可能な葉を、その木の open 集合に入れる" },
+          "処理": ["深さと現在の版を付けて、木の open 集合へ入れる（作成順の番号は集合が付ける）"],
           "引数": {
             "tree_index": "木の添字",
             "node": "葉の添字"
@@ -507,12 +496,7 @@ template <typename State, typename Move> class BestFirstSearch {
         }
         */
         void push_entry(std::size_t tree_index, std::size_t node) {
-            Entry entry;
-            entry.depth = nodes_[node].depth;
-            entry.seq = seq_++;
-            entry.node = node;
-            entry.version = nodes_[node].version;
-            trees_[tree_index].queue.push(entry);
+            trees_[tree_index].queue.push(nodes_[node].depth, node, nodes_[node].version);
         }
 
         /*
@@ -523,7 +507,7 @@ template <typename State, typename Move> class BestFirstSearch {
           "戻り値": { "valid": "有効なら true（古い版や展開済みは false）" }
         }
         */
-        [[nodiscard]] bool is_valid_entry(const Entry& entry) const {
+        [[nodiscard]] bool is_valid_entry(const OpenEntry& entry) const {
             const Node& node = nodes_[entry.node];
             return !node.expanded && !node.closed && node.version == entry.version;
         }
@@ -542,7 +526,8 @@ template <typename State, typename Move> class BestFirstSearch {
             for (std::size_t i = 0; i < trees_.size(); ++i) {
                 if (trees_[i].exhausted)
                     continue;
-                if (best == kNoNode || nodes_[trees_[i].root_child].value > nodes_[trees_[best].root_child].value)
+                if (best == kNoNode ||
+                    is_preferred(nodes_[trees_[i].root_child].value, nodes_[trees_[best].root_child].value, true))
                     best = i;
             }
             return best;
@@ -568,9 +553,7 @@ template <typename State, typename Move> class BestFirstSearch {
                 const auto& children = nodes_[current].children;
                 std::size_t chosen = children.front();
                 for (std::size_t child : children) {
-                    const double child_value = nodes_[child].value;
-                    const double chosen_value = nodes_[chosen].value;
-                    if (maximize ? child_value > chosen_value : child_value < chosen_value)
+                    if (is_preferred(nodes_[child].value, nodes_[chosen].value, maximize))
                         chosen = child;
                 }
                 current = chosen;
@@ -578,13 +561,8 @@ template <typename State, typename Move> class BestFirstSearch {
             if (!nodes_[current].closed)
                 return current;
 
-            while (!tree.queue.empty()) {
-                const Entry entry = tree.queue.top();
-                tree.queue.pop();
-                if (is_valid_entry(entry))
-                    return entry.node;
-            }
-            return kNoNode;
+            const auto valid = tree.queue.pop_valid([this](const OpenEntry& entry) { return is_valid_entry(entry); });
+            return valid.value_or(kNoNode);
         }
 
         /*
@@ -650,7 +628,7 @@ template <typename State, typename Move> class BestFirstSearch {
             double value = nodes_[children.front()].value;
             for (std::size_t child : children) {
                 const double candidate = nodes_[child].value;
-                if (maximize ? candidate > value : candidate < value)
+                if (is_preferred(candidate, value, maximize))
                     value = candidate;
             }
             return value;
@@ -662,7 +640,6 @@ template <typename State, typename Move> class BestFirstSearch {
         std::vector<Node> nodes_{};
         std::vector<Tree> trees_{};
         std::vector<Move> root_moves_{};
-        std::uint64_t seq_ = 0;
         std::uint64_t expansions_ = 0;
         std::optional<std::chrono::steady_clock::time_point> deadline_{};
     };
