@@ -1,6 +1,6 @@
 /*
 {
-  "責務": "CFR・CFR+・DCFR の収束、regret と平均戦略の保存、保存形式の往復、不正な木の拒否を検証する（Issue #229）",
+  "責務": "CFR・CFR+・DCFR の収束、regret と平均戦略の保存、保存形式の往復、不正な木の拒否、2つの標本の方式を検証する（Issue #229）",
   "依存": ["kadoka_shogi_cfr"]
 }
 */
@@ -535,6 +535,131 @@ void sampling_is_reproducible() {
     require(untouched == reference, "反復数が 0 のとき乱数の状態が進みました");
 }
 
+/*
+{
+  "責務": "結果サンプリングの試験で使う探索の割合。Lanctot らの MCCFR の実験と OpenSpiel の実装が使う 0.6 をそのまま使う"
+}
+*/
+constexpr double kOutcomeEpsilon = 0.6;
+
+/*
+{
+  "責務": { "outcome_matching_pennies_is_mixed": "結果サンプリングの MCCFR が、マッチング・ペニーの混合均衡（各 1/2、期待効用 0）へ近づくことを確かめる" },
+  "処理": [
+    "機会の節の有無と3種類の variant で、外部サンプリングの試験と同じシード・反復数・許容差を使う",
+    "両者の平均戦略が 1/2 の近く、先手の期待効用が 0 の近くであることを確かめる",
+    "Plus では累積 regret が 0 以上であることを確かめる"
+  ],
+  "エラー": { "std::runtime_error": "収束しない、または regret が負のとき" }
+}
+*/
+void outcome_matching_pennies_is_mixed() {
+    const std::vector<std::vector<double>> first = {{1.0, -1.0}, {-1.0, 1.0}};
+    const std::vector<std::vector<double>> second = {{-1.0, 1.0}, {1.0, -1.0}};
+    const std::vector<CfrVariant> variants = {CfrVariant::Vanilla, CfrVariant::Plus, CfrVariant::Discounted};
+    for (const bool with_chance : {false, true}) {
+        for (const CfrVariant variant : variants) {
+            CfrConfig config;
+            config.variant = variant;
+            CfrSolver solver(build_simultaneous(first, second, with_chance), config);
+            std::mt19937_64 rng(20261225);
+            solver.run_outcome_sampling(20000, kOutcomeEpsilon, rng);
+            require(solver.iterations() == 20000, "反復数が 20000 ではありません");
+
+            for (const char* name : {"p0", "p1"}) {
+                const std::vector<double> strategy = solver.average_strategy(name);
+                require(std::fabs(strategy[0] - 0.5) < 0.03 && std::fabs(strategy[1] - 0.5) < 0.03,
+                        "結果サンプリングの平均戦略が 1/2 の近くにありません");
+                if (variant == CfrVariant::Plus) {
+                    for (const double regret : solver.regret_sums(name)) {
+                        require(regret >= 0.0, "結果サンプリングの CFR+ の累積 regret が負です");
+                    }
+                }
+            }
+            require(std::fabs(solver.average_expected_utility()[0]) < 0.03,
+                    "結果サンプリングの先手の期待効用が 0 の近くにありません");
+        }
+    }
+}
+
+/*
+{
+  "責務": { "outcome_dominant_strategy_is_learned": "結果サンプリングの MCCFR が、2人とも支配行動（囚人のジレンマ型）を選ぶことを確かめる" },
+  "処理": ["外部サンプリングの試験と同じ利得・シード・反復数で、両者の行動1の確率が 0.95 より大きいことを確かめる"],
+  "エラー": { "std::runtime_error": "支配行動が学習されないとき" }
+}
+*/
+void outcome_dominant_strategy_is_learned() {
+    const std::vector<std::vector<double>> first = {{3.0, 0.0}, {5.0, 1.0}};
+    const std::vector<std::vector<double>> second = {{3.0, 5.0}, {0.0, 1.0}};
+    CfrSolver solver(build_simultaneous(first, second, false));
+    std::mt19937_64 rng(7);
+    solver.run_outcome_sampling(5000, kOutcomeEpsilon, rng);
+    require(solver.average_strategy("p0")[1] > 0.95, "結果サンプリングで先手が支配行動を学習できていません");
+    require(solver.average_strategy("p1")[1] > 0.95, "結果サンプリングで後手が支配行動を学習できていません");
+}
+
+/*
+{
+  "責務": { "outcome_sampling_is_reproducible_and_checked": "結果サンプリングが同じシードで一致し、範囲外の epsilon を状態を変えずに拒否することを確かめる" },
+  "処理": [
+    "同じ木の2つのソルバーに同じシードで200反復を行い、保存形式の一致を確かめる",
+    "epsilon が 0・1 超・NaN のとき invalid_argument になり、保存形式と乱数の状態が変わらないことを確かめる"
+  ],
+  "エラー": { "std::runtime_error": "一致しない、または拒否しないとき" }
+}
+*/
+void outcome_sampling_is_reproducible_and_checked() {
+    const std::vector<std::vector<double>> first = {{1.0, -1.0}, {-1.0, 1.0}};
+    const std::vector<std::vector<double>> second = {{-1.0, 1.0}, {1.0, -1.0}};
+    CfrSolver left(build_simultaneous(first, second, true));
+    CfrSolver right(build_simultaneous(first, second, true));
+    std::mt19937_64 left_rng(99);
+    std::mt19937_64 right_rng(99);
+    left.run_outcome_sampling(200, kOutcomeEpsilon, left_rng);
+    right.run_outcome_sampling(200, kOutcomeEpsilon, right_rng);
+    require(left.serialize() == right.serialize(), "同じシードの結果サンプリングが一致しません");
+
+    const std::string saved = left.serialize();
+    const std::mt19937_64 before = left_rng;
+    for (const double epsilon : {0.0, 1.5, std::nan("")}) {
+        expect_invalid([&left, &left_rng, epsilon]() { left.run_outcome_sampling(1, epsilon, left_rng); },
+                       "範囲外の epsilon を拒否しませんでした");
+    }
+    require(left.serialize() == saved && left_rng == before, "拒否した呼び出しで状態が変わりました");
+}
+
+/*
+{
+  "責務": { "sampled_three_players_learn_single_decision": "3人の木（決定は先手の1回だけ）で、2つの標本の方式が先手の良い行動を学ぶことを確かめる" },
+  "処理": [
+    "先手の行動0だけが先手に効用1を与える3人の木で、5000反復を行う",
+    "期待効用の長さが3で、先手の行動0の確率が 0.95 より大きいことを確かめる"
+  ],
+  "エラー": { "std::runtime_error": "長さや戦略が規則に合わないとき" },
+  "補足": ["複数の手番がある3人以上の一般和は、目標の均衡概念が未定のため確かめない（#229）"]
+}
+*/
+void sampled_three_players_learn_single_decision() {
+    GameTree tree;
+    tree.player_count = 3;
+    push_decision(tree, 0, "three");
+    const std::size_t first = add_terminal(tree, {1.0, -1.0, 0.0});
+    const std::size_t second = add_terminal(tree, {0.0, 0.0, 0.0});
+    tree.nodes[0].children = {first, second};
+
+    CfrSolver external(tree);
+    CfrSolver outcome(tree);
+    std::mt19937_64 external_rng(7);
+    std::mt19937_64 outcome_rng(7);
+    external.run_external_sampling(5000, external_rng);
+    outcome.run_outcome_sampling(5000, kOutcomeEpsilon, outcome_rng);
+    for (const CfrSolver* solver : {&external, &outcome}) {
+        require(solver->average_expected_utility().size() == 3, "3人の期待効用の長さが 3 ではありません");
+        require(solver->average_strategy("three")[0] > 0.95, "3人の木で先手の良い行動を学習できていません");
+    }
+}
+
 } /* namespace */
 
 int main() {
@@ -548,6 +673,10 @@ int main() {
         sampled_matching_pennies_is_mixed();
         sampled_dominant_strategy_is_learned();
         sampling_is_reproducible();
+        outcome_matching_pennies_is_mixed();
+        outcome_dominant_strategy_is_learned();
+        outcome_sampling_is_reproducible_and_checked();
+        sampled_three_players_learn_single_decision();
     } catch (const std::exception& error) {
         std::cerr << "cfr_solver_test: 失敗: " << error.what() << "\n";
         return 1;

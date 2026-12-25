@@ -1,6 +1,6 @@
 /*
 {
-  "責務": "CFR・CFR+・DCFR と外部サンプリングの MCCFR の反復、平均戦略の計算、保存形式の読み書きを実装する（Issue #229）",
+  "責務": "CFR・CFR+・DCFR と外部サンプリング・結果サンプリングの MCCFR の反復、平均戦略の計算、保存形式の読み書きを実装する（Issue #229）",
   "依存": ["標準ライブラリのみ"]
 }
 */
@@ -304,6 +304,22 @@ void CfrSolver::run_external_sampling(const std::size_t iterations, std::mt19937
     }
 }
 
+void CfrSolver::run_outcome_sampling(const std::size_t iterations, const double epsilon, std::mt19937_64& rng) {
+    /* NaN も拒否できる形で書く。 */
+    require(epsilon > 0.0 && epsilon <= 1.0, "epsilon は 0 より大きく 1 以下にしてください");
+    for (std::size_t step = 0; step < iterations; ++step) {
+        ++iteration_;
+        begin_iteration();
+
+        /* 各プレイヤーについて、経路を1本たどって寄与を集める。到達確率と標本の確率は 1 から始める。 */
+        for (std::size_t traverser = 0; traverser < tree_.player_count; ++traverser) {
+            outcome_walk(0, traverser, epsilon, 1.0, 1.0, 1.0, rng);
+        }
+
+        apply_pending(static_cast<double>(iteration_));
+    }
+}
+
 void CfrSolver::begin_iteration() {
     for (std::size_t set = 0; set < info_sets_.size(); ++set) {
         sigma_[set] = normalize_positive(info_sets_[set].regret);
@@ -372,6 +388,51 @@ double CfrSolver::sample_walk(const std::size_t node_index, const std::size_t tr
     /* 戦略の寄与は自分の到達確率 π_i と、この節に至る標本の確率 q で割った π_i σ(a) / q で集める（不偏）。 */
     for (std::size_t action = 0; action < actions; ++action) {
         pending_regret_[set][action] += action_values[action] - value;
+        pending_strategy_[set][action] += reach * sigma[action] / sampling;
+    }
+    return value;
+}
+
+double CfrSolver::outcome_walk(const std::size_t node_index, const std::size_t traverser, const double epsilon,
+                               const double reach, const double own_sampling, const double sampling,
+                               std::mt19937_64& rng) {
+    const GameNode& node = tree_.nodes[node_index];
+
+    if (node.kind == GameNodeKind::Terminal) {
+        return node.utilities[traverser];
+    }
+
+    if (node.kind == GameNodeKind::Chance) {
+        const std::size_t choice = sample_index(node.probabilities, rng);
+        return outcome_walk(node.children[choice], traverser, epsilon, reach, own_sampling,
+                            sampling * node.probabilities[choice], rng);
+    }
+
+    const std::size_t set = node_info_set_[node_index];
+    const std::vector<double>& sigma = sigma_[set];
+
+    if (node.player != traverser) {
+        const std::size_t choice = sample_index(sigma, rng);
+        return outcome_walk(node.children[choice], traverser, epsilon, reach, own_sampling, sampling * sigma[choice],
+                            rng);
+    }
+
+    /* 自分の手番は、どの行動も正の確率で試せるように一様分布を混ぜて1つ選ぶ。 */
+    const std::size_t actions = node.children.size();
+    std::vector<double> mixed(actions, 0.0);
+    for (std::size_t action = 0; action < actions; ++action) {
+        mixed[action] = epsilon / static_cast<double>(actions) + (1.0 - epsilon) * sigma[action];
+    }
+    const std::size_t choice = sample_index(mixed, rng);
+    const double child = outcome_walk(node.children[choice], traverser, epsilon, reach * sigma[choice],
+                                      own_sampling * mixed[choice], sampling * mixed[choice], rng);
+
+    /* 選んだ行動の値だけを選んだ確率で割り戻し、他は0とする。これで行動ごとの値の期待値が一致する。 */
+    const double sampled_value = child / mixed[choice];
+    const double value = sigma[choice] * sampled_value;
+    for (std::size_t action = 0; action < actions; ++action) {
+        const double action_value = action == choice ? sampled_value : 0.0;
+        pending_regret_[set][action] += (action_value - value) / own_sampling;
         pending_strategy_[set][action] += reach * sigma[action] / sampling;
     }
     return value;

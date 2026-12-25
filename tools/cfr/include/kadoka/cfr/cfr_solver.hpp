@@ -8,7 +8,7 @@
     "ゲーム木は呼び出し側が GameTree として与える。盤面・合法手の生成は含まない",
     "平均戦略が Nash 均衡へ近づく保証は2人ゼロ和に限る。多人数・一般和の麻雀では、各プレイヤーの regret を独立に更新するだけで、均衡への収束は保証しない",
     "run は乱数を使わない。同じ木・同じ設定・同じ反復回数なら結果は bit 単位で一致する",
-    "run_external_sampling は呼び出し側の std::mt19937_64 を使う。乱数の状態は保存形式に含めない（呼び出し側が所有する）"
+    "run_external_sampling と run_outcome_sampling は呼び出し側の std::mt19937_64 を使う。乱数の状態は保存形式に含めない（呼び出し側が所有する）"
   ]
 }
 */
@@ -191,6 +191,30 @@ class CfrSolver {
 
     /*
     {
+      "責務": { "run_outcome_sampling": "結果サンプリングの MCCFR で反復を指定回数だけ進める（全ての節で行動を1つ選び、終端までの1本の経路だけをたどる）" },
+      "処理": [
+        "反復ごとに t を1増やし、現在の戦略を regret から作る（run と同じ）",
+        "プレイヤーごとに終端までの経路を1本たどる。自分の手番は ε の一様分布と現在の戦略の混合で、相手と機会の節は元の確率で選ぶ",
+        "自分の手番では、選んだ確率で補正した瞬間 regret と、到達確率を標本の確率で割った戦略の寄与を集める",
+        "反復の終わりに run と同じ式で累積 regret と戦略の和を更新する"
+      ],
+      "引数": {
+        "iterations": "進める反復の回数",
+        "epsilon": "自分の手番で一様分布を混ぜる割合。0 より大きく 1 以下。呼び出し側が決め、既定値は持たない",
+        "rng": "標本の選択に使う乱数生成器。呼び出し側が所有し、シードも呼び出し側が決める。状態は進む"
+      },
+      "副作用": { "状態": "iteration_・info_sets_ の regret と戦略の和が更新される。rng の状態が進む" },
+      "エラー": { "std::invalid_argument": "epsilon が範囲外（状態と rng は変えない）" },
+      "補足": [
+        "epsilon を0にすると、現在の戦略の確率が0の行動を一度も試せないため拒否する",
+        "3人以上の一般和での収束は保証しない（CFR と同じ）"
+      ]
+    }
+    */
+    void run_outcome_sampling(std::size_t iterations, double epsilon, std::mt19937_64& rng);
+
+    /*
+    {
       "責務": { "iterations": "完了した反復数を返す" },
       "戻り値": { "count": "完了した反復数 t" }
     }
@@ -352,6 +376,31 @@ class CfrSolver {
     */
     double sample_walk(std::size_t node_index, std::size_t traverser, double reach, double sampling,
                        std::mt19937_64& rng);
+
+    /*
+    {
+      "責務": { "outcome_walk": "結果サンプリングの経路を1本たどり、traverser から見た値の推定値を返し、traverser の寄与を集める" },
+      "処理": [
+        "終端は traverser の効用を返す",
+        "機会の節と相手の手番は元の確率で子を1つ選び、選んだ確率を sampling に掛けて、子の値をそのまま返す",
+        "traverser の手番は混合分布で行動を1つ選ぶ。選んだ行動の値は子の値を選んだ確率で割り、他の行動の値は0とする",
+        "瞬間 regret は自分の標本の確率 own_sampling で割り、戦略の寄与は reach を sampling で割って集める"
+      ],
+      "引数": {
+        "node_index": "たどる節の番号",
+        "traverser": "今回 regret を更新するプレイヤー",
+        "epsilon": "自分の手番で一様分布を混ぜる割合",
+        "reach": "traverser 自身の到達確率（現在の戦略の確率の積）",
+        "own_sampling": "traverser の手番で選んだ確率の積",
+        "sampling": "この節に至る標本の確率 q（機会・相手・自分の全ての選択の積）",
+        "rng": "標本の選択に使う乱数生成器"
+      },
+      "戻り値": { "value": "traverser から見た、この節以下の現在の戦略の期待効用の推定値" },
+      "副作用": { "状態": "pending_regret_・pending_strategy_ に加算する。木の状態は変えない" }
+    }
+    */
+    double outcome_walk(std::size_t node_index, std::size_t traverser, double epsilon, double reach,
+                        double own_sampling, double sampling, std::mt19937_64& rng);
 
     /*
     {
