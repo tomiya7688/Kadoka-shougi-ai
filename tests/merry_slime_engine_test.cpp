@@ -1,5 +1,6 @@
 #include "kadoka/merry_slime/merry_slime_engine.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/runtime/headless_match.hpp"
 #include "kadoka/repetition.hpp"
 
 #include <algorithm>
@@ -583,6 +584,29 @@ void test_history_contract() {
 }
 
 // {
+//   責務: [test_runtime_match: 賢者メリースライム同士を既存のRuntime対局経路（run_headless_match）で対局させ、Engine境界だけで合法手を指せることを確かめる],
+//   処理: [1: 既定設定の2つのEngineを作る] [2: 4手上限でヘッドレス対局を行う] [3: 不正な出力が無く、全手が受理され、停止理由が無いことを確かめる],
+//   補足: [対局の合法性検査は Runtime 側の正本に任せ、ここではEngineの出力が不正扱いにならないことだけを見る]
+// }
+void test_runtime_match() {
+    MerrySlimeConfig config;
+    auto black = make_engine(config, "black_scorer", [](std::size_t index) { return static_cast<double>(index % 3); });
+    auto white = make_engine(config, "white_scorer", [](std::size_t index) { return static_cast<double>(index % 2); });
+
+    shogi::runtime::MatchLimits limits;
+    limits.max_engine_attempts_per_turn = 1;
+    limits.max_plies = 4;
+    const shogi::runtime::MatchResult result =
+        shogi::runtime::run_headless_match(*black, *white, shogi::Position::startpos(), limits);
+
+    require(!result.stopped_side.has_value(), "the match must not stop on either side");
+    require(result.black_illegal_outputs == 0 && result.white_illegal_outputs == 0,
+            "the merry slime engine must not output illegal moves through the runtime path");
+    require(result.accepted_moves.size() == 4, "all four plies must be accepted by the runtime");
+    require(result.outcome.reason == shogi::runtime::GameEndReason::PlyLimit, "the match must end by the ply limit");
+}
+
+// {
 //   責務: [test_terminal: 合法手が無い終局局面では探索せず投了を返し、候補を作らないことを確かめる],
 //   処理: [1: 後手玉が1aで詰んでいる局面を作り合法手が無いことを確かめる] [2: 探索結果が投了で停止理由がno_legal_movesになることを確かめる]
 // }
@@ -842,6 +866,7 @@ int main() {
         test_history_perpetual_win();
         test_history_contract();
         test_terminal();
+        test_runtime_match();
         test_tie_order();
         test_all_failed_info();
         test_color_flip_symmetry();

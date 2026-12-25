@@ -531,9 +531,9 @@ target_link_libraries(
                                   kadoka_shogi_core kadoka_shogi_ai_package kadoka_shogi_confidence_scorer)
 
 if(BUILD_TESTING)
-  # { 責務: [kadoka_merry_slime_engine_test: 部品差替え・randomizer=0再現性・固定seed再現性・明確差での不発・cancel・Strictを検証する], 依存: [kadoka_shogi_merry_slime] }
+  # { 責務: [kadoka_merry_slime_engine_test: 部品差替え・randomizer=0再現性・固定seed再現性・明確差での不発・cancel・Strict・Runtime対局経路を検証する], 依存: [kadoka_shogi_merry_slime] [kadoka_shogi_runtime] }
   add_executable(kadoka_merry_slime_engine_test tests/merry_slime_engine_test.cpp)
-  target_link_libraries(kadoka_merry_slime_engine_test PRIVATE kadoka_shogi_merry_slime)
+  target_link_libraries(kadoka_merry_slime_engine_test PRIVATE kadoka_shogi_merry_slime kadoka_shogi_runtime)
   add_test(NAME kadoka_merry_slime_engine_test COMMAND kadoka_merry_slime_engine_test)
 
   # { 責務: [kadoka_merry_slime_nnue_prior_test: NNUE風value PriorProviderの重み読込・往復・決定論性を検証する（Issue #16）], 依存: [kadoka_shogi_merry_slime] }

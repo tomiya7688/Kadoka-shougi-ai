@@ -82,6 +82,8 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 `tests/merry_slime_engine_test.cpp`: 部品差し替え、統合、randomizer=0 の再現性、固定 seed の再現性と同等集合内選択、明確差での不発、cancel・時間上限・Strict、不正設定。履歴つき探索として、同一局面の4回目が引き分けになり部品の高評価より劣ること、連続王手をしている側の4回目が負けになること、相手の連続王手の4回目が勝ちになること、履歴の不正（空・末尾不一致）の拒否、短い履歴が履歴なしと同じ結果になることを確かめます。
 
+既存の Runtime 対局経路（`runtime::run_headless_match`）で、賢者メリースライム同士が4手を不正出力なく指せることを `test_runtime_match` で確かめます。対局の合法性検査は Runtime 側の正本に任せ、Engine 境界だけを使います（Issue #16 の追加完了条件「MerrySlimeEngine が既存 Engine/Runtime 境界だけで対局可能」）。
+
 加えて次を確かめます（Issue #16 の完了条件「tests」の補強）。
 
 - 終局（合法手が無い局面）: 探索せず投了を返し、停止理由 `no_legal_moves`、候補 0 件になること（`test_terminal`）。
@@ -162,6 +164,9 @@ Issue #16 の残件のうち、仕様や依存先が決まっていない項目�
 2. **候補単位の `Evidence{value,bound,proof,cost,version}`**: 依存先の #443（ExpertEvidence）が main に無いため、現行の `FusionInput` を暫定の契約とします。#443 の仕様が決まった後に置き換えます（#16）。
 3. **探索木内の千日手（alpha-beta の子ノード）**: 履歴の参照先となる #217 の `adjudicate_search_path` が main に無いため、現行は根の候補だけを裁定します。子ノードの扱いは未決です（#16）。
 4. **StrategyEngine・Game Adapter・Manifest との統合**: 依存先の #208 が未実装のため、未決です（#16）。
+5. **探索heuristicのfeature flagによるablation**: 対象となる TT・move ordering・枝刈りは、依存先の alpha-beta v2（停止・TT・静止探索の接続）が main に無いため未実装です。現行の MerrySlimeEngine には探索木の heuristic が無く、flag を置く対象がありません。依存先が入った後に、flag を `MerrySlimeConfig` と `config_hash()` へ加える案を検討します（#16）。
+6. **Dataset Registry への生成元・対戦相手・設定hashの記録、train/validation/benchmark/league_eval の混入防止試験**: 依存先の Dataset Registry 連携（#16 後続段階）が未実装のため、未決です（#16）。
+7. **固定局面 benchmark とリーグ A/B 昇格ゲート**: 依存先（対局基盤のリーグ運用と benchmark 本体）が未実装のため、未決です（#16）。
 
 ### 既定値の根拠と退けた案（仮の値、#16）
 
