@@ -44,7 +44,7 @@
 
 ## 未実装（依存先）
 
-- manifest 接続: 手法の manifest を #205 の共通 manifest に載せる部分。#205 の manifest schema が未実装のため未実装（依存: #205）。
+- manifest 接続: 手法（Strategy・Trainer）を #205 の共通 manifest（`KADOKA_BEST_MANIFEST_V1`。`compute_config_hash` は main に実装済み）の構成要素へ載せる部分。載せる項目名と ComponentRole の対応が未定のため未実装（依存: #205 の対応規則。仕様不足（#208）を参照）。
 - Mahjong の手牌と山、Tetris の出現順を、chance と hidden-information の契約で表す Adapter（依存: 各ゲームの Adapter）。型の検査は検証用の小さなゲームで行っています。
 - Searcher の型: v1 では Strategy の rank と budget で代替します（依存: #210 の探索ファミリ）。
 - 軽量 Strategy の差し替えは、Nim の Adapter 上で Random と Greedy の 2 種類を使って検査しています。Shougi、Othello、Mahjong、Chess、Tetris の Adapter での動作は未実装（依存: 各ゲームの Adapter）。
