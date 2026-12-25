@@ -33,19 +33,19 @@ def main() -> int:
             parts = line.rstrip("\n").split("\t")
             if len(parts) >= 3 and parts[2] == "running":
                 running += 1
-    if running < TARGET and not os.path.exists(os.path.join(folder, "exhausted")):
-        print(f"実行中の担当が {running} 件（目安 {TARGET}）。同じ手番で補充するか、候補が尽きたら {folder}/exhausted に理由を書いてから終えること。", file=sys.stderr)
+    exhausted = os.path.exists(os.path.join(folder, "exhausted"))
+    if running < TARGET and not exhausted:
+        print(
+            f"実行中の担当が {running} 件（目安 {TARGET}）。同じ手番で補充するか、"
+            f"候補が尽きたら {folder}/exhausted に理由を書いてから終えること。",
+            file=sys.stderr,
+        )
         return 2
-    pr = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "..", "parallel_slots", "pr_check.py")], env=dict(os.environ, KADOKA_SLOT_LEDGER=ledger))
-    return pr.returncode
-    if os.path.exists(os.path.join(folder, "exhausted")):
-        return 0
-    print(
-        f"実行中の担当が {running} 件（目安 {TARGET}）。同じ手番で補充するか、"
-        f"候補が尽きたら {folder}/exhausted に理由を書いてから終えること。",
-        file=sys.stderr,
+    pr = subprocess.run(
+        [sys.executable, os.path.join(os.path.dirname(__file__), "..", "parallel_slots", "pr_check.py")],
+        env=dict(os.environ, KADOKA_SLOT_LEDGER=ledger),
     )
-    return 2
+    return pr.returncode
 
 
 if __name__ == "__main__":
