@@ -216,6 +216,29 @@ void test_cancel_and_strict() {
 }
 
 // {
+//   責務: [test_strict_reproducible: Strictモードで時間上限を付けても、繰り返し探索の結果と停止理由が変わらないことを確かめる],
+//   処理: [1: Strictの設定でEngineを作る] [2: 時間上限0msで3回探索する] [3: 手と停止理由が全回で同じかを確かめる],
+//   副作用: [なし（telemetryを読むだけ）]
+// }
+void test_strict_reproducible() {
+    const auto pos = shogi::Position::startpos();
+    MerrySlimeConfig strict;
+    strict.determinism = DeterminismLevel::Strict;
+    strict.randomizer = 0.5;
+    strict.near_best_threshold = 1000.0;
+    strict.seed = 7;
+    auto engine = make_engine(strict, "c", [](std::size_t i) { return static_cast<double>(i % 5); });
+    shogi::SearchLimits zero;
+    zero.time_limit = std::chrono::milliseconds{0};
+    const auto first = engine->search(pos, zero);
+    for (int run = 1; run < 3; ++run) {
+        const auto again = engine->search(pos, zero);
+        require(same_move(first.best_move, again.best_move), "strict mode with a time limit must reproduce the move");
+        require(engine->telemetry().stop_reason == "complete", "strict mode must not stop on the time limit");
+    }
+}
+
+// {
 //   責務: [test_invalid: 不正設定とSearchLimitsの予算反映を確かめる]
 // }
 void test_invalid() {
@@ -255,6 +278,7 @@ int main() {
         test_fixed_seed();
         test_clear_gap();
         test_cancel_and_strict();
+        test_strict_reproducible();
         test_invalid();
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
