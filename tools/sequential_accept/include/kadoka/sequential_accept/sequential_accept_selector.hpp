@@ -120,7 +120,7 @@ void canonical_order(std::vector<Move>& moves);
 /* {"責務": "kPureName: 純粋版（Pure/Reference）の名前。正準順・固定の下限・学習なしの方式を指す", "補足": "学習を含む公式版とは別の名前で扱う（#322 の公式版は未実装）"} */
 inline constexpr char kPureName[] = "pure_sequential_accept_reject_v1";
 
-/* {"責務": "pure_options: 純粋版の設定（既定値）を返す", "処理": ["1: 既定の SequentialAcceptOptions を返す（正準順、下限0、周回と質問と予算は仮値）"], "引数": {}, "戻り値": {"options": "純粋版の既定設定"}, "副作用": "なし", "エラー": "なし"} */
+/* {"責務": "pure_options: 純粋版の設定（既定値）を返す", "処理": ["1: 既定の SequentialAcceptOptions を返す（正準順、下限0、周回と質問と予算は仮値（#322 で確定）)"], "引数": {}, "戻り値": {"options": "純粋版の既定設定"}, "副作用": "なし", "エラー": "なし"} */
 [[nodiscard]] SequentialAcceptOptions pure_options();
 
 } // namespace kadoka::sequential_accept

@@ -240,7 +240,7 @@ std::string trace_to_json(const SequentialAcceptResult& result) {
     return out;
 }
 
-/* {"責務": "pure_options: 純粋版の設定（既定値）を返す", "処理": ["1: 既定の SequentialAcceptOptions を返す（正準順、下限0、周回と質問と予算は仮値）"], "引数": {}, "戻り値": {"options": "純粋版の既定設定"}, "副作用": "なし", "エラー": "なし"} */
+/* {"責務": "pure_options: 純粋版の設定（既定値）を返す", "処理": ["1: 既定の SequentialAcceptOptions を返す（正準順、下限0、周回と質問と予算は仮値（#322 で確定）)"], "引数": {}, "戻り値": {"options": "純粋版の既定設定"}, "副作用": "なし", "エラー": "なし"} */
 SequentialAcceptOptions pure_options() {
     return SequentialAcceptOptions{};
 }

@@ -524,7 +524,8 @@ target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kado
 add_library(kadoka_shogi_sequential_accept tools/sequential_accept/src/sequential_accept_selector.cpp
                                            tools/sequential_accept/src/sequential_accept_learning.cpp)
 
-target_include_directories(kadoka_shogi_sequential_accept PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sequential_accept/include)
+target_include_directories(kadoka_shogi_sequential_accept
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/sequential_accept/include)
 
 target_link_libraries(kadoka_shogi_sequential_accept PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
