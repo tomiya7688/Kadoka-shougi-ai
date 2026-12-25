@@ -677,6 +677,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_merry_slime_registry_test tests/merry_slime_registry_test.cpp)
   target_link_libraries(kadoka_merry_slime_registry_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_registry_test COMMAND kadoka_merry_slime_registry_test)
+
+  # { 責務: [kadoka_merry_slime_ab_contract_test: 賢者メリースライムの AB baseline が使う αβ 探索の入出力契約（合法手の最善手・合法手が無い局面・上限到達時の合法手の先頭・0以下の上限の拒否）を検証する], 依存: [kadoka_shogi_alpha_beta] }
+  add_executable(kadoka_merry_slime_ab_contract_test tests/merry_slime_ab_contract_test.cpp)
+  target_link_libraries(kadoka_merry_slime_ab_contract_test PRIVATE kadoka_shogi_alpha_beta)
+  add_test(NAME kadoka_merry_slime_ab_contract_test COMMAND kadoka_merry_slime_ab_contract_test)
 endif()
 
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
