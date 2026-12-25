@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 
 > 補助翻訳: この英語版は補助翻訳です。正本は [日本語版（HEADLESS_MATCH_RUNTIME.ja.md）](HEADLESS_MATCH_RUNTIME.ja.md) で、内容が異なる場合は日本語版が優先します。
 
@@ -124,6 +124,8 @@ reason = PlyLimit
 ```
 
 これは runtime の安全装置であり、対局規則上の引き分けではありません。
+
+`max_plies` and `max_engine_attempts_per_turn` are `std::optional<std::uint32_t>`. `std::nullopt` means unlimited (explicit). A numeric value, including 0, keeps its existing meaning; 0 is not read as unlimited. The 500-move rule is independent of these limits. The defaults stay 512 and 3. Making the official league default unlimited depends on the common league configuration (not implemented; depends on #548, #543, #544). Unlimited retries have no cancellation or watchdog yet (depends on #544). The Japanese document is the canonical version.
 
 ## MatchResult fields（MatchResult のフィールド）
 

@@ -23,12 +23,28 @@ struct MatchLimits {
     // still contain an advisory per-search time budget independently.
     std::optional<PlayerTimeControl> black_time_control{};
     std::optional<PlayerTimeControl> white_time_control{};
-    // Total Engine::search calls allowed for one side on one ply. A value of 1
-    // means an illegal output is not retried. A value of 0 stops immediately.
-    std::uint32_t max_engine_attempts_per_turn{3};
-    // Safety guard for malformed engines/games that do not reach another
-    // adjudicated result. Repetition is checked before this guard is hit.
-    std::uint32_t max_plies{512};
+    /*
+    {
+      "責務": { "max_engine_attempts_per_turn": "1手番あたりの Engine::search 総数の上限" },
+      "値": {
+        "数値": "その回数まで試す。1 は不正手を再試行しない。0 は即座に EngineAttemptLimit",
+        "nullopt": "無制限（明示）。無限再試行の監視は未実装（依存: #544）"
+      },
+      "補足": ["既定値3は安全側の既定。0を無制限と解釈しない"]
+    }
+    */
+    std::optional<std::uint32_t> max_engine_attempts_per_turn{3};
+    /*
+    {
+      "責務": { "max_plies": "管理上の手数上限（安全弁）" },
+      "値": {
+        "数値": "合法手がその数に達したら PlyLimit の Unresolved で止める。0 は即座に止める",
+        "nullopt": "無制限（明示）。500手規則（automatic_impasse_rule）の有効・無効とは独立"
+      },
+      "補足": ["千日手・連続王手の判定は上限より先に行われる", "既定値512は既存の安全側の既定"]
+    }
+    */
+    std::optional<std::uint32_t> max_plies{512};
     // Default project rules follow current JSA official rules. Tournament or
     // engine-specific environments may disable this and apply their own
     // maximum-move / impasse policy above the runtime.

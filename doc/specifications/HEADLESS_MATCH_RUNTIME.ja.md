@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 - 関連: [英語版（補助翻訳）](HEADLESS_MATCH_RUNTIME.md)、[1手API（ENGINE_RUNTIME）](ENGINE_RUNTIME.ja.md)、[対局結果契約](GAME_OUTCOME.md)、[対局時計と時間切れ負け](MATCH_CLOCK.md)
 
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
@@ -125,6 +125,19 @@ reason = PlyLimit
 ```
 
 これは runtime の安全装置であり、対局規則上の引き分けではありません。
+
+`max_plies` と `max_engine_attempts_per_turn` は `std::optional<std::uint32_t>` です。
+
+| 値 | 意味 |
+| --- | --- |
+| 数値（0 を含む） | その回数で止めます。0 は既存どおり即座に止めます（0 を無制限と解釈しません）。 |
+| `std::nullopt` | 無制限を明示します。500手規則（`automatic_impasse_rule`）の有効・無効とは独立です。 |
+
+既定値は `max_plies = 512`、`max_engine_attempts_per_turn = 3` のままです。公式リーグの既定を無制限にする変更は、リーグ設定（共通 LeagueConfig）の実装に依存するため未実装です（依存: #548 の league 設定、#543、#544）。
+
+不正な手は合法履歴に入らず、公式時計は消費されます。不正手の計数は上限で止まり、無制限でも溢れません。手数上限による停止は `Unresolved` の `PlyLimit` で、正式な終局（詰み、投了、千日手、500手規則など）は上限より先に判定されます。
+
+未実装（依存: #544）: 無制限の再試行に対する独立した監視・キャンセル・隔離。未実装（依存: #545〜#547、リーグ設定）: 設定の版・hash・実効値の対局ログ・棋譜・データセット・rating pool への保存と、GUI への伝搬。
 
 ## MatchResult のフィールド
 

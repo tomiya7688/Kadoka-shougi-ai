@@ -6,6 +6,8 @@
 #include "kadoka/terminal.hpp"
 
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace kadoka::shogi::runtime {
@@ -21,6 +23,62 @@ const SearchLimits& search_limits_for(Color side, const MatchLimits& limits) {
 
 std::uint32_t& illegal_counter_for(Color side, MatchResult& result) {
     return side == Color::Black ? result.black_illegal_outputs : result.white_illegal_outputs;
+}
+
+/*
+{
+  "責務": { "ply_budget_remains": "管理上の手数上限にまだ余裕があるかを返す" },
+  "処理": ["上限が無い（nullopt）なら常に余裕ありとする", "上限があれば確定済みの合法手数と比べる"],
+  "引数": {
+    "limits": "対局の上限設定",
+    "accepted_plies": "これまでに受理された合法手の数"
+  },
+  "戻り値": { "remains": "次の手を受理してよいなら true" },
+  "補足": ["nullopt は無制限を明示する。0 は既存どおり即座に false になる", "500手規則の判定とは独立"]
+}
+*/
+bool ply_budget_remains(const MatchLimits& limits, std::size_t accepted_plies) {
+    // 無制限なら上限チェックを行わない
+    if (!limits.max_plies.has_value()) {
+        return true;
+    }
+    return static_cast<std::uint64_t>(accepted_plies) < static_cast<std::uint64_t>(*limits.max_plies);
+}
+
+/*
+{
+  "責務": { "attempt_budget_remains": "1手番内の Engine::search 回数にまだ余裕があるかを返す" },
+  "処理": ["上限が無い（nullopt）なら常に余裕ありとする", "上限があれば現在の試行番号と比べる"],
+  "引数": {
+    "limits": "対局の上限設定",
+    "attempt": "これから行う試行の番号（0始まり、64bit で数える）"
+  },
+  "戻り値": { "remains": "この試行を行ってよいなら true" },
+  "補足": ["試行番号は64bitなので無制限でも溢れない", "無限再試行の監視・キャンセルは未実装（依存: #544）"]
+}
+*/
+bool attempt_budget_remains(const MatchLimits& limits, std::uint64_t attempt) {
+    // 無制限なら試行回数の上限を見ない
+    if (!limits.max_engine_attempts_per_turn.has_value()) {
+        return true;
+    }
+    return attempt < static_cast<std::uint64_t>(*limits.max_engine_attempts_per_turn);
+}
+
+/*
+{
+  "責務": { "increment_saturating": "不正手の計数を上限値で止めて溢れを防ぐ" },
+  "処理": ["最大値に達していなければ1増やす", "最大値なら何もしない"],
+  "引数": { "counter": "増やす計数（参照）" },
+  "副作用": { "counter": "最大値未満の場合だけ1増える" },
+  "補足": ["無制限の再試行でも計数が折り返さないようにする"]
+}
+*/
+void increment_saturating(std::uint32_t& counter) {
+    // 上限に達した計数は増やさない
+    if (counter < std::numeric_limits<std::uint32_t>::max()) {
+        ++counter;
+    }
 }
 
 std::optional<Color> repetition_loser(RepetitionStatus status) {
@@ -64,21 +122,24 @@ MatchResult run_headless_match(
     result.clock = clock.snapshot();
 
     std::vector<Position> history;
-    history.reserve(static_cast<std::size_t>(limits.max_plies) + 1);
+    // 上限が明示されている時だけ事前に確保する（無制限では確保量を決めない）
+    if (limits.max_plies.has_value()) {
+        history.reserve(static_cast<std::size_t>(*limits.max_plies) + 1);
+    }
     history.push_back(initial_position);
 
     if (apply_automatic_impasse_if_ready(history, limits, result)) {
         return result;
     }
 
-    while (result.accepted_moves.size() < static_cast<std::size_t>(limits.max_plies)) {
+    while (ply_budget_remains(limits, result.accepted_moves.size())) {
         const Color side = result.final_position.side_to_move();
         Engine& engine = engine_for(side, black_engine, white_engine);
         const SearchLimits& configured_search_limits = search_limits_for(side, limits);
         clock.begin_turn(side);
 
         bool move_applied = false;
-        for (std::uint32_t attempt = 0; attempt < limits.max_engine_attempts_per_turn; ++attempt) {
+        for (std::uint64_t attempt = 0; attempt_budget_remains(limits, attempt); ++attempt) {
             const SearchLimits search_limits =
                 clock.effective_search_limits(side, configured_search_limits);
             const TurnResult turn = run_engine_turn(
@@ -151,7 +212,7 @@ MatchResult run_headless_match(
             }
 
             if (turn.status == TurnStatus::IllegalMove) {
-                ++illegal_counter_for(side, result);
+                increment_saturating(illegal_counter_for(side, result));
                 continue;
             }
 
@@ -186,6 +247,7 @@ MatchResult run_headless_match(
         }
     }
 
+    // 管理上の手数上限は未決着（Unresolved）として真の引分・敗北と区別する
     result.outcome = make_unresolved_outcome(GameEndReason::PlyLimit);
     result.stopped_side.reset();
     return result;
