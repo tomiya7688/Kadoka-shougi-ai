@@ -1,11 +1,11 @@
 # 学習ファミリの共通 Trainer 契約（v1）
 
 - 目的: TD・Policy・Value・Offline RL・Distillation など学習の系統を、同じ契約（観測された手と教師の分離、出所、共通設定、checkpoint、検証）で扱えるように定めます。
-- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成はテスト付き。系統ごとの学習器と、model・checkpoint の命名規則は未実装）
-- 最終確認日: 2026-12-24
+- 状態: 一部実装（契約、軽量 reference 実装、Raw / Integrated 向け manifest の作成、#205 の共通 Trainer I/F への接続はテスト付き。系統ごとの学習器と、model・checkpoint の命名規則は未実装）
+- 最終確認日: 2026-12-25
 - 親ページ: [学習器の共通I/Fと reference trainer（v1）](REFERENCE_TRAINER_V1.md)
 - 関連: [Trainer v1](TRAINER_V1.md)、[Training Checkpoint v1](TRAINING_CHECKPOINT_V1.md)、[教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)、[Training Sample v1](TRAINING_SAMPLE_V1.md)、[Kadoka Best Manifest v1](../ai/KADOKA_BEST_MANIFEST_V1.md)
-- 関連Issue: [#211](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/211)（本設計の親）、[#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43)（共通I/Fと reference trainer）
+- 関連Issue: [#211](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/211)（本設計の親）、[#205](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/205)（共通 Trainer I/F の親。本設計はその `TrainerLike` に載せる）、[#43](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/43)（共通I/Fと reference trainer）
 
 > **この文書は日本語正本（canonical document）です。**
 
@@ -80,6 +80,34 @@
 | `feature_count` が 0、`learning_rate` が正の有限値でない | `invalid_argument` |
 | 検証の記録が空 | `invalid_argument` |
 | checkpoint の識別子が一致しない | `runtime_error`（`LinearSgdTrainer::restore_state` の仕様） |
+
+## #205 の共通 Trainer I/F への接続（#211 の継続）
+
+Issue #205 の `TrainerLike`（`tools/ai_technique/include/kadoka/ai_technique/contract.hpp`）に学習ファミリを載せます。宣言は `tools/ai_technique/include/kadoka/ai_technique/learning_family.hpp` にあります。
+
+| 型・関数 | 役割 |
+| --- | --- |
+| `LearningFamily`、`learning_family_name`、`learning_family_from_name`、`kLearningFamilies` | 学習の系統（12 種）と名前の相互変換。Issue の一覧の curriculum は multi_task に含める |
+| `TeacherAnnotation` | 教師値の出所の強さ、確からしさ、付け替え履歴、出所の識別子 |
+| `validate_teacher_annotation`、`teacher_weight` | 付加情報の検査と、重みの積（source_strength × confidence。重み付き学習の器が使う） |
+| `LearningRecord<Move>` | #205 の `Experience` と付加情報の組。観測された手は `experience.move`、教師値は `experience.outcome` |
+| `LearningFamilyConfig`、`validate_learning_family_config` | 系統、#205 の `TrainingConfig`、dataset の版。空の版と比率の違反を拒否 |
+| `validate_learning_records` | 教師値の無い記録と付加情報の違反を拒否 |
+| `checked_learning_train`、`checked_learning_evaluate` | 検査後に #205 の `checked_train`、`checked_evaluate` へ渡す |
+| `MeanOutcomeTrainer` | `TrainerLike` を満たす軽量 reference。教師値の平均を学び、平均二乗誤差（`mse`）で検証する |
+
+- 観測された手と教師の分離: 学習と検証は `outcome`（教師値）だけを使います。`move` を変えても学習結果と checkpoint は変わりません（`kadoka_ai_technique_learning_family_test`）。
+- 付加情報（source_strength、confidence、relabel_history）は記録に残します。`MeanOutcomeTrainer` は重みを使わず、重み付き学習の器の Issue で使います（依存先）。
+- checkpoint は `kadoka-mean-outcome-v1` の見出し、平均、件数の 1 行 2 項目です。見出しが違えば `runtime_error`、未学習で書けば `logic_error` です。
+- 試験: `kadoka_ai_technique_learning_family_test`（系統名の往復、付加情報の既定と拒否、手計算の平均 0.4 と検証 mse 0.18、checkpoint の往復、拒否の各経路）。
+
+### #211 の決定（継続の経緯、既定値、退けた案）
+
+- 枝の選択: `origin/claude/ai-issue-211-*` のうち、main より先行し最も新しいのは `claude/ai-issue-211-cont-1798030000`（2026-12-24 最終更新。3 コミット先行）でした。他の `w126`・`w210n`・`w70` は 2026-12-23 の作業で、先行 1 から 2 コミットでした。最新の枝を選び、その上で main を取り込みました（既に最新）。
+- 依存の取り込み: #205 の共通 Trainer I/F は `origin/claude/ai-issue-205-cont-1798200000` にあり、main の上の 2 コミットでした。依存先を先に使うため、この枝へ取り込みました（衝突なし）。
+- 既定値（すべて #211 仮）: `source_strength` と `confidence` の既定は 0.5。1.0 は出所の未検証な教師を全面的に信じるため退けました。0.0 は重みが 0 になり学習に一切使われないため退けました。`source_id` は既定で空にし、付け忘れを検査で拒否します。
+- 系統の数: Issue の一覧を 12 系統に畳みました（curriculum を multi_task に含める）。系統ごとの識別子を増やす場合は `learning_family_name` と `kLearningFamilies` を同時に変えます。
+- 学習率や学習の規模の値は、この v1 では定めていません（学習は実行していません）。
 
 ## 未実装（依存先）
 
