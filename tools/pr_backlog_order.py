@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-# 滞留とみなす経過日数。既存に基準がないため、2週間（14日）を Issue #149 で決定。
+# 滞留とみなす経過日数。既存に基準がないため、2週間（14日）を Issue #149 で決定。仮の値（#149）
 STALE_DAYS = 14
 # 既定の共有先ブランチ名。このブランチを基底とするPRは、積み上げ元を持たない。
 DEFAULT_BRANCH = "main"
