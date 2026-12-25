@@ -76,3 +76,11 @@ CMakeのターゲットは `kadoka_shogi_archive_relabel_bridge`、試験は CTe
 - 再評価バッチへの投入: 変換した一覧を再評価バッチの queue へ入れ、結果を保存する統合が必要です（依存: [再評価バッチ実行 v1](RELABEL_BATCH_V1.md)）。
 - 経験・結果からの調整: rolloutの結果（再評価でのdisagreementの変化など）を優先度へ戻す仕組みが必要です（依存: 再評価結果の保存、Active Re-evaluation）。現在は、rollout回数による新規性の低下だけを行います。
 - 不一致・弱点の値の算出: engine disagreementと損失の深刻度は呼び出し側が与えます。算出方法は別の設計が必要です（依存: [Confidence Scorer](CONFIDENCE_SCORER_V1.md) の入力、対局結果の集計）。
+
+## 仕様不足（#228）
+
+Issue #228 の本文には完了条件のチェックボックスがありません。そのため、残りの要求は `doc/ai_catalog/ISSUES_251-203.md` の「本文の要求」を基にしています。
+
+- branch rolloutの実行（#228）: 合法手生成API（`engine/include/kadoka/movegen.hpp` の `generate_legal_moves`）と、対局の前向き進行の入口（`runtime/src/turn_runner.cpp`）は、現在の作業場にあります。一方で、rolloutの深さ `depth` と `branch_count` の意味、rolloutの結果を記録する形式、保存する局面の更新方法が未定です。仕様が定まるまで実装しません。
+- Active Re-evaluationへの接続（#228）: 再評価の評価関数 `evaluate_relabel_sample`（`tools/relabeler/include/kadoka/relabel/relabeler.hpp`）は現在の作業場にあります。[RELABEL_BATCH_V1](RELABEL_BATCH_V1.md) は `RelabelBatchQueue` の元sampleの順序と revision を定めています。一方で、archive から得た一覧（着手ラベルと評価ラベルが空）を queue へ入れる時の revision の決め方と、起点の選び直しを行う単位が #228 に書かれていません。仕様が定まるまで実装しません。
+- 数値: rolloutの既定の深さ・分岐数、再評価の件数上限は、仕様がないため決めていません。推測による値は入れていません。
