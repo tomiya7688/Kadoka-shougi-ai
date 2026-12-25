@@ -335,6 +335,20 @@ target_include_directories(kadoka_shogi_priority_sampler
 
 target_link_libraries(kadoka_shogi_priority_sampler PUBLIC kadoka_shogi_confidence_scorer kadoka_shogi_relabeler)
 
+# { 責務: [kadoka_reevaluation: ゲーム非依存の再評価依頼・結果・優先度の型と境界を提供する], 依存: [kadoka_rule_check] }
+add_library(kadoka_reevaluation tools/reevaluation/src/reevaluation.cpp tools/reevaluation/src/generic_confidence_adapter.cpp tools/reevaluation/src/weight_tuning.cpp tools/reevaluation/src/league_observation.cpp)
+
+add_dependencies(kadoka_reevaluation kadoka_rule_check)
+
+target_include_directories(kadoka_reevaluation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/reevaluation/include)
+
+# { 責務: [kadoka_shogi_reevaluation_adapter: 将棋の信頼度入力を共通の再評価根拠へ変換する], 依存: [kadoka_reevaluation] [kadoka_shogi_confidence_scorer] }
+add_library(kadoka_shogi_reevaluation_adapter tools/reevaluation/src/shogi_confidence_adapter.cpp)
+
+add_dependencies(kadoka_shogi_reevaluation_adapter kadoka_rule_check)
+
+target_link_libraries(kadoka_shogi_reevaluation_adapter PUBLIC kadoka_reevaluation kadoka_shogi_confidence_scorer)
+
 # { 責務: [kadoka_shogi_move_selector: 学習出力のスコアから着手を選ぶ差し替え可能なSelectorを提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_move_selector tools/move_selector/src/move_selector.cpp)
 
@@ -403,6 +417,21 @@ if(BUILD_TESTING)
   add_executable(kadoka_priority_sampler_test tests/kadoka_priority_sampler_test.cpp)
   target_link_libraries(kadoka_priority_sampler_test PRIVATE kadoka_shogi_priority_sampler)
   add_test(NAME kadoka_priority_sampler_test COMMAND kadoka_priority_sampler_test)
+
+  # { 責務: [kadoka_reevaluation_test: 再評価依頼の検証・優先度・将棋adapterの変換を検証する], 依存: [kadoka_reevaluation] [kadoka_shogi_reevaluation_adapter] }
+  add_executable(kadoka_reevaluation_test tests/kadoka_reevaluation_test.cpp)
+  target_link_libraries(kadoka_reevaluation_test PRIVATE kadoka_reevaluation kadoka_shogi_reevaluation_adapter)
+  add_test(NAME kadoka_reevaluation_test COMMAND kadoka_reevaluation_test)
+
+  # { 責務: [kadoka_reevaluation_weight_tuning_test: リーグ結果からの優先度の重み調整を検証する], 依存: [kadoka_reevaluation] }
+  add_executable(kadoka_reevaluation_weight_tuning_test tests/kadoka_reevaluation_weight_tuning_test.cpp)
+  target_link_libraries(kadoka_reevaluation_weight_tuning_test PRIVATE kadoka_reevaluation)
+  add_test(NAME kadoka_reevaluation_weight_tuning_test COMMAND kadoka_reevaluation_weight_tuning_test)
+
+  # { 責務: [kadoka_reevaluation_league_observation_test: リーグ対局TSVから根拠ごとの観測を組み立てる処理を検証する], 依存: [kadoka_reevaluation] }
+  add_executable(kadoka_reevaluation_league_observation_test tests/kadoka_reevaluation_league_observation_test.cpp)
+  target_link_libraries(kadoka_reevaluation_league_observation_test PRIVATE kadoka_reevaluation)
+  add_test(NAME kadoka_reevaluation_league_observation_test COMMAND kadoka_reevaluation_league_observation_test)
 endif()
 
 # { 責務: [kadoka_dataset_splitter: ゲーム単位で学習・検証・テストへ再現可能に分割する], 依存: [] }
