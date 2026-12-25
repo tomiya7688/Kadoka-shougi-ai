@@ -1,9 +1,12 @@
 #undef NDEBUG
+#include "kadoka/movegen.hpp"
 #include "kadoka/runtime/player_api.hpp"
 
 #include <cassert>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 using namespace kadoka::shogi;
 using namespace kadoka::shogi::runtime;
@@ -209,6 +212,208 @@ int main() {
                     "white":{"main_ms":0,"byoyomi_ms":0,"increment_ms":0},
                     "per_move_limit_ms":null
                 }
+            })");
+        });
+    }
+
+    {
+        /* 正規の wire 出力には、禁止フィールドが一つも含まれない。 */
+        const std::string observation = serialize_player_observation(make_player_observation(Position::startpos()));
+        assert(find_forbidden_player_api_fields(observation).empty());
+        assert(
+            find_forbidden_player_api_fields(serialize_player_action(PlayerAction::move_action(move_from_usi("7g7f"))))
+                .empty());
+        assert(find_forbidden_player_api_fields(serialize_player_action(PlayerAction::resign_action())).empty());
+        assert(find_forbidden_player_api_fields(
+                   serialize_action_result(ActionResult{ActionResultStatus::Illegal, std::string("illegal_move")}))
+                   .empty());
+
+        /* 禁止フィールドは、ルートや入れ子の位置に関係なく場所つきで見つかる。 */
+        const std::vector<std::string> leaked = find_forbidden_player_api_fields(R"({
+            "schema":"kadoka.player_observation",
+            "version":1,
+            "legal_moves":["7g7f"],
+            "board":{"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","check":false},
+            "clock":{"black":{"main_ms":1,"candidate_moves":[{"move":"2g2f","game_id":"x"}]}}
+        })");
+        const std::vector<std::string> expected{
+            "$.board.check",
+            "$.clock.black.candidate_moves",
+            "$.clock.black.candidate_moves[0].game_id",
+            "$.legal_moves",
+        };
+        assert(leaked == expected);
+
+        /* 未知の一般的なフィールドは禁止にしない。値の中の文字列も対象にしない。 */
+        assert(find_forbidden_player_api_fields(R"({"reason":"check","extra":{"note":"legal_moves"}})").empty());
+
+        /* 構文が不正な入力は、禁止フィールドの有無を判定できないので拒否する。 */
+        assert_invalid([] { (void)find_forbidden_player_api_fields("{"); });
+        /* 初期局面の全合法手について、USI 往復・受理・盤面と手番の更新を確かめる。 */
+        const Position start = Position::startpos();
+        const std::string before = start.to_sfen();
+        const std::vector<Move> moves = generate_legal_moves(start);
+        assert(moves.size() == 30);
+        for (const Move& move : moves) {
+            const Move decoded = move_from_usi(move_to_usi(move));
+            assert(same_move(decoded, move));
+
+            const NativeActionApplication applied = apply_player_action(start, PlayerAction::move_action(decoded));
+            assert(applied.result.status == ActionResultStatus::Accepted);
+            assert(applied.next_position.has_value());
+            assert(applied.next_position->side_to_move() == Color::White);
+        }
+        assert(start.to_sfen() == before);
+    }
+
+    {
+        /* 持ち駒がない歩打ちは illegal になり、盤面と手番は変わらない。 */
+        const Position start = Position::startpos();
+        const std::string before = start.to_sfen();
+        const NativeActionApplication drop =
+            apply_player_action(start, PlayerAction::move_action(move_from_usi("P*5e")));
+        assert(drop.result.status == ActionResultStatus::Illegal);
+        assert(drop.result.reason == "illegal_move");
+        assert(!drop.next_position.has_value());
+        assert(!drop.resigned);
+        assert(start.to_sfen() == before);
+    }
+
+    {
+        /* 指した後の観測は手番が白になり、SFEN と side_to_move の往復が一致する。 */
+        const Position after = Position::startpos().after_move(move_from_usi("7g7f"));
+        const PlayerObservation observation = make_player_observation(after);
+        assert(observation.side_to_move == Color::White);
+        const PlayerObservation decoded = deserialize_player_observation(serialize_player_observation(observation));
+        assert(decoded.sfen == after.to_sfen());
+        assert(decoded.side_to_move == Color::White);
+    }
+
+    {
+        /* 同じキーが重複した JSON は、観測・行動の両方で拒否される。 */
+        assert_invalid([] {
+            (void)deserialize_player_action(R"({
+                "schema":"kadoka.player_action",
+                "version":1,
+                "type":"resign",
+                "type":"move",
+                "move":"7g7f"
+            })");
+        });
+        assert_invalid([] {
+            (void)deserialize_action_result(R"({
+                "schema":"kadoka.action_result",
+                "version":1,
+                "status":"accepted",
+                "status":"illegal",
+                "reason":"illegal_move"
+            })");
+        });
+    }
+
+    {
+        /* accepted は reason が null でもよく、未知の任意フィールドは無視される。 */
+        const ActionResult accepted = deserialize_action_result(R"({
+            "schema":"kadoka.action_result",
+            "version":1,
+            "status":"accepted",
+            "reason":null,
+            "future":[1,{"hint":true}]
+        })");
+        assert(accepted.status == ActionResultStatus::Accepted);
+        assert(!accepted.reason.has_value());
+
+        /* illegal の理由が空文字列なら、符号化も復号も拒否する。 */
+        assert_invalid([] { (void)serialize_action_result(ActionResult{ActionResultStatus::Illegal, std::string()}); });
+        assert_invalid([] {
+            (void)deserialize_action_result(R"({
+                "schema":"kadoka.action_result",
+                "version":1,
+                "status":"illegal",
+                "reason":""
+            })");
+        });
+    }
+
+    {
+        /* 持ち時間は整数か null だけを受け付け、小数や文字列は拒否する。 */
+        assert_invalid([] {
+            (void)deserialize_player_observation(R"({
+                "schema":"kadoka.player_observation",
+                "version":1,
+                "board":{"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"},
+                "side_to_move":"black",
+                "clock":{
+                    "black":{"main_ms":1.5,"byoyomi_ms":0,"increment_ms":0},
+                    "white":{"main_ms":0,"byoyomi_ms":0,"increment_ms":0},
+                    "per_move_limit_ms":null
+                }
+            })");
+        });
+        assert_invalid([] {
+            (void)deserialize_player_observation(R"({
+                "schema":"kadoka.player_observation",
+                "version":1,
+                "board":{"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"},
+                "side_to_move":"black",
+                "clock":{
+                    "black":{"main_ms":"60000","byoyomi_ms":0,"increment_ms":0},
+                    "white":{"main_ms":0,"byoyomi_ms":0,"increment_ms":0},
+                    "per_move_limit_ms":null
+                }
+            })");
+        });
+    }
+
+    {
+        /* schema と version の検査は、observation と action_result でも行う（Issue #84）。 */
+        const std::string observation_json =
+            serialize_player_observation(make_player_observation(Position::startpos()));
+        std::string wrong_version = observation_json;
+        const std::string version_needle = R"("version":1)";
+        const std::size_t version_at = wrong_version.find(version_needle);
+        assert(version_at != std::string::npos);
+        wrong_version.replace(version_at, version_needle.size(), R"("version":2)");
+        assert_invalid([&] { (void)deserialize_player_observation(wrong_version); });
+
+        std::string wrong_schema = observation_json;
+        const std::string schema_needle = R"("schema":"kadoka.player_observation")";
+        const std::size_t schema_at = wrong_schema.find(schema_needle);
+        assert(schema_at != std::string::npos);
+        wrong_schema.replace(schema_at, schema_needle.size(), R"("schema":"kadoka.player_action")");
+        assert_invalid([&] { (void)deserialize_player_observation(wrong_schema); });
+
+        assert_invalid([] {
+            (void)deserialize_action_result(R"({
+                "schema":"kadoka.action_result",
+                "version":2,
+                "status":"accepted"
+            })");
+        });
+        assert_invalid([] {
+            (void)deserialize_action_result(R"({
+                "schema":"kadoka.player_action",
+                "version":1,
+                "status":"accepted"
+            })");
+        });
+    }
+
+    {
+        /* 観測の JSON は、必須の clock や board が欠けると拒否する。 */
+        assert_invalid([] {
+            (void)deserialize_player_observation(R"({
+                "schema":"kadoka.player_observation",
+                "version":1,
+                "side_to_move":"black"
+            })");
+        });
+        assert_invalid([] {
+            (void)deserialize_player_observation(R"({
+                "schema":"kadoka.player_observation",
+                "version":1,
+                "board":{"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"},
+                "side_to_move":"black"
             })");
         });
     }
