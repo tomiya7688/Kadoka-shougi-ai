@@ -139,6 +139,18 @@ p(r) = (count(r) + k × prior(r)) / (n + k)
 - 対局A/B測定の実行（依存: 対局評価基盤）。本追補は測定結果を受け取って統計量を出すだけです。
 - 汎用 Opponent Modeling preset との分離（依存: #302）。
 
+## 仕様不足（#307）
+
+Issue 本文の完了条件のうち、次の項目は仕様が足りないため推測で実装せず、未着手として残します。
+
+1. `OpponentWeakness` の `context_embedding`: 型・次元・生成方法（局面の特徴量か、学習で得る埋め込みか）が未定です。依存: 学習基盤。
+2. General Opponent Model の出力（mistake severity、response entropy、weakness likelihood）: 定義と学習信号が未定です。最善手ラベルを使わないという原則（本文の「学習データ」）と両立する損失の設計が必要です。
+3. 思考時間の特徴量: 時計ノイズの扱い、正規化、timing feature の有無を manifest / config hash へ記録する形式が未定です。時間情報なしでも動く経路は本文のとおり必須です。
+4. adaptive risk の切替条件: 優勢・劣勢の判定基準、相手時間切迫・自分時間切迫の閾値が未定です。
+5. 相手IDとモデル版の識別子: 指紋の入力に含める項目（学習データの版、相手の分類の定義）が未定です。
+6. 公式AI manifest、AI Pool / League 登録、賢者メリースライム Expert I/F: #16 と League の仕様が必要です。
+7. 初期値と内部型: Issue 本文（実装詳細 v3）が「提案、実装前に承認・既存コード照合」と定めています。承認が無いため、本文書の数値は暫定の既定値です（#307）。
+
 ## 関連する未決事項
 
 - 数値（prior_strength、min_confidence、max_robust_drop_cp、model_risk_penalty、min_coverage）の確定は、同一条件の対局測定が必要です（#307）。
