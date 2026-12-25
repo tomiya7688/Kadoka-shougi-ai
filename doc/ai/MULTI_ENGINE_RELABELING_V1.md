@@ -58,7 +58,7 @@ kadoka_relabeler_testは異なる2個のAI出力、元ラベルとprovenanceの�
 
 ## 未対応の項目と依存先
 
-- policy/value/Q の記録: 未対応、#8。現行の `shogi::SearchResult`（engine/include/kadoka/engine.hpp）は best_move・score_cp・nodes・depth・info・action のみを持ち、policy/value/Q を返さない。記録するには engine 側の SearchResult 拡張が必要で、依存先は engine の SearchResult 拡張（Issue番号は未確定のため #8 で追跡する）。
+- policy/value/Q の記録: 未実装（依存: #8。engine の SearchResult 拡張は未起票のため #8 で追跡する）。現行の `shogi::SearchResult`（engine/include/kadoka/engine.hpp）は best_move・score_cp・nodes・depth・info・action のみを持ち、policy/value/Q を返さない。記録にはエンジン側の拡張が必要なため、RelabelEvaluation には口を追加せず、拡張後に追加する。
 - 学習を伴う再評価の実測: 未実行、#8。runner（tools/heavy_job/run_heavy_slot.sh）は main に未着のため、学習・重い推論は runner が main に入った後に 1 件ずつ・1 コア固定（taskset -c 0 nice -n 19）で実行する。runner 未着。
 
 ## 既定値と退けた案
