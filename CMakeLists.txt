@@ -1068,9 +1068,9 @@ if(BUILD_TESTING)
   target_link_libraries(checkpoint_store_test PRIVATE kadoka_shogi_checkpoint_store)
   add_test(NAME checkpoint_store_test COMMAND checkpoint_store_test)
 
-  # { 責務: [checkpoint_resume_continuity_test: 保存後の再開がRNGとoptimizer状態を含めて中断なしの学習と一致することを検証する] 依存: [kadoka_shogi_checkpoint_store] }
+  # { 責務: [checkpoint_resume_continuity_test: 保存後の再開がRNGとoptimizer状態を含めて中断なしの学習と一致することを検証する、latest pointerからの再開も検証する（Issue #9）] 依存: [kadoka_shogi_checkpoint_store kadoka_shogi_checkpoint_manager] }
   add_executable(checkpoint_resume_continuity_test tests/checkpoint_resume_continuity_test.cpp)
-  target_link_libraries(checkpoint_resume_continuity_test PRIVATE kadoka_shogi_checkpoint_store)
+  target_link_libraries(checkpoint_resume_continuity_test PRIVATE kadoka_shogi_checkpoint_store kadoka_shogi_checkpoint_manager)
   add_test(NAME checkpoint_resume_continuity_test COMMAND checkpoint_resume_continuity_test)
 endif()
 

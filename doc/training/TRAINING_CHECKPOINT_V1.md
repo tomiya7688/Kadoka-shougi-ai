@@ -1,7 +1,8 @@
 # Training Checkpoint v1
 
-- 状態: 現行（v1）
-- 最終確認日: 2026-12-05
+- 目的: 学習の再開に必要な状態の保存・検証・再読込の仕様を定める。
+- 状態: 現行（v1）。再開連続性テストと破損検出テストを含む。
+- 最終確認日: 2026-12-24
 
 ## 目的
 
@@ -35,4 +36,12 @@ Checksumは破損検出用であり、改ざん防止署名ではありません
 
 `checkpoint_store_test` は全stateのround-trip、既存targetを壊さないこと、config/dataset不一致、checksum破損、不正な必須fieldの拒否を確認します。
 
+`checkpoint_store_test` 内の再開連続性は、同じ決定的な学習処理を連続6 stepで実行した基準と、3 stepで保存・再読込してから3 step進めた結果を比較して確認します。比較対象は重み、optimizer状態、scheduler状態、乱数生成器の次の出力、dataset cursor、stepです。乱数生成器の状態は標準出力表現で保存し、再開後の次の乱数が基準と一致することを確認します。
+
 `checkpoint_resume_continuity_test` は、4 step後にcheckpointを保存してload後に6 step進めた結果が、中断なしの10 stepと重み・optimizer状態・乱数状態・dataset cursorまで一致することを確認します。乱数状態を復元しない場合は一致しないことも確認し、RNG継続の検査が有効であることを保証します。
+
+`checkpoint_resume_continuity_test` は `CheckpointManager` の `save_latest` で保存した checkpoint を、新しい manager から `latest_path()` で読み直して6 step進めても、中断なしの10 stepと一致することも確認します（Issue #9 の latest pointer と resume state 復元）。
+
+未対応（Issue #9 の非対象）: GUI pause button、best model選定、定期scheduler。`latest` pointer、periodic、best、retention は `CheckpointManager`（[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)）が担当します。
+
+未完了（Issue #9、依存先あり）: 実trainerでの長時間学習の停止・再開は、学習用runner（`tools/heavy_job/run_heavy_slot.sh`）がmainに入るまで実行しません。runner未着のため、実学習での再開実測は本Issueの範囲で行っていません（依存先: runner の main 反映）。
