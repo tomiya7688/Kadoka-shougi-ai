@@ -736,6 +736,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_participant_registry_test PRIVATE kadoka_shogi_best_manifest)
   add_test(NAME kadoka_participant_registry_test COMMAND kadoka_participant_registry_test)
 
+  # { 責務: [kadoka_ai_technique_contract_test: Strategy / Trainer 共通契約と検査関数をCTestで検証する], 依存: [ヘッダのみ（tools/ai_technique/include）] }
+  add_executable(kadoka_ai_technique_contract_test tests/kadoka_ai_technique_contract_test.cpp)
+  target_include_directories(kadoka_ai_technique_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
+  add_test(NAME kadoka_ai_technique_contract_test COMMAND kadoka_ai_technique_contract_test)
+
   # { 責務: [kadoka_match_scheduler_test: 組合せ生成と再現性をCTestで検証する], 依存: [kadoka_shogi_league_scheduler] }
   add_executable(kadoka_match_scheduler_test tests/kadoka_match_scheduler_test.cpp)
   target_link_libraries(kadoka_match_scheduler_test PRIVATE kadoka_shogi_league_scheduler)
