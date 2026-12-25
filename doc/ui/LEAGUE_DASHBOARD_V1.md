@@ -68,6 +68,9 @@ Rating の既定は Glicko-1 形式で、[Rating Store](../ai/LEAGUE_RATING_STOR
 - Rating 方式の全画面統一: 順位表は方式を選べますが、AI 詳細・Rating グラフ・版表は既定の glicko1 のままです。方式を選べる範囲は未定です。
 - cost_normalized（費用・電力の正規化）: 費用と電力の測定元と単位が未定です。現在は正規化の計算を行わず、入力の値をそのまま比べます。
 - dataset への送信導線: 送信先・形式・承認の流れが未定です。来歴の項目だけを用意しています。
+- 実対局による版の直接対戦（v12 対 v18 など）: GUI は latest と previous の参加者選択と公平性の検査までを作ります。実対局の実行は League 本体（#302）が必要で、この画面だけでは対局を行えません。依存先は #302 です。
+- 実行中の standings 更新（live）: GUI は LeagueBundle の live 状態（`liveStatus`）を表示します。実行中に値を更新し続ける経路（購読の方式・更新間隔）は未定で、#302 の League 実行側に依存します。
+- pause/resume の実処理: GUI は制御要求 `kadoka.league_control.v1` を作るだけです。Engine が要求を受けて対局を止める・再開する処理は未実装で、#302 の League 実行側に依存します。
 
 ## 検査
 
