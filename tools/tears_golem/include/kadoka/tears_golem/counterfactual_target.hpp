@@ -1,7 +1,7 @@
 #pragma once
 
 // {
-//   責務: [未選択候補の反実仮想評価からなる学習データの schema・後悔目標の生成・Active Regret Reanalysis の優先度付き選択を提供する],
+//   責務: [未選択候補の反事実評価からなる学習データの schema・後悔目標の生成・Active Regret Reanalysis の優先度付き選択を提供する],
 //   依存: [標準ライブラリのみ（行動は USI 文字列として扱い、将棋の型に依存しない）]
 // }
 
@@ -57,7 +57,7 @@ struct CandidateEvaluation {
 };
 
 // {
-//   責務: [CounterfactualSample: 1局面ぶんの反実仮想学習データ。情報集合・到達確率は不完全情報ゲームだけ値を入れる],
+//   責務: [CounterfactualSample: 1局面ぶんの反事実学習データ。情報集合・到達確率は不完全情報ゲームだけ値を入れる],
 //   フィールド: [game: ゲーム名] [state_ref: 局面の参照] [information_set_ref: 情報集合の参照（完全情報では nullopt）] [reach_probability: 到達確率（完全情報では nullopt）]
 //              [legal_candidates: 合法手の列（重複なし）] [actual_action: 実際に選んだ手] [model_version: 評価に使ったモデルの版] [evaluations: 候補ごとの評価]
 // }
@@ -99,7 +99,7 @@ void validate_counterfactual_sample(const CounterfactualSample& sample);
 // {
 //   責務: [make_regret_targets: 実際の手より高い評価の未選択候補について後悔の目標を作る。評価の無い候補は作らない],
 //   処理: [1: 学習データを検査する] [2: 実際の手の評価値が無ければ空を返す（代用値を作らない）] [3: 値が有る他の候補ごとに max(0, 候補値 - 実際の値) と信頼度の小さい方を求める] [4: 候補の順序どおりに並べる],
-//   引数: [sample: 反実仮想学習データ],
+//   引数: [sample: 反事実学習データ],
 //   戻り値: [targets: 未選択候補の後悔の目標の列],
 //   副作用: [なし],
 //   エラー: [契約違反は std::invalid_argument]

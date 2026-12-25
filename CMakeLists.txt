@@ -354,11 +354,9 @@ target_include_directories(kadoka_shogi_bad_move_evaluator
 
 target_link_libraries(kadoka_shogi_bad_move_evaluator PUBLIC kadoka_shogi_core)
 
-# { 責務: [kadoka_tears_golem: 涙のハートゴーレムの後悔最小化（regret matching・CFR/CFR+/DCFR）、Kuhn ポーカーの CFR 参照実装、反実仮想学習データの schema と再解析の優先度を提供する], 依存: [標準ライブラリのみ] }
-add_library(kadoka_tears_golem
-            tools/tears_golem/src/regret_core.cpp
-            tools/tears_golem/src/kuhn_cfr.cpp
-            tools/tears_golem/src/counterfactual_target.cpp)
+# { 責務: [kadoka_tears_golem: 涙のハートゴーレムの後悔最小化（regret matching・CFR/CFR+/DCFR）、Kuhn ポーカーの CFR 参照実装、反事実学習データの schema と再解析の優先度を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_tears_golem tools/tears_golem/src/regret_core.cpp tools/tears_golem/src/kuhn_cfr.cpp
+                               tools/tears_golem/src/counterfactual_target.cpp)
 
 target_include_directories(kadoka_tears_golem PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tears_golem/include)
 
@@ -473,7 +471,7 @@ if(BUILD_TESTING)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
 
-  # { 責務: [tears_golem_test: regret matching・CFR/CFR+/DCFR の収束・exploitability・再開の一致・artifact の往復と拒否・調整シート・反実仮想目標・再解析の優先度を検証する], 依存: [kadoka_tears_golem] }
+  # { 責務: [tears_golem_test: regret matching・CFR/CFR+/DCFR の収束・exploitability・再開の一致・artifact の往復と拒否・調整シート・反事実目標・再解析の優先度を検証する], 依存: [kadoka_tears_golem] }
   add_executable(tears_golem_test tests/tears_golem_test.cpp)
   target_link_libraries(tears_golem_test PRIVATE kadoka_tears_golem)
   add_test(NAME tears_golem_test COMMAND tears_golem_test)
