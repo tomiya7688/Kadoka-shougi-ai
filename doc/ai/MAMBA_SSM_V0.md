@@ -1,9 +1,9 @@
 # 翡翠山の秘水（Mamba/SSM 型 AI）v0 設計
 
 - 目的: 着手列と局面差分を固定サイズの再帰状態へ逐次圧縮し、その状態から Policy と WDL を推定する選択的状態空間モデル（SSM）AI の v0 の仕様と、Issue #550 の受入条件ごとの達成状況を定めます。
-- 状態: v0 基盤実装（Issue #550 の一部）。固定サイズ状態・因果的な1段更新・状態の clone と復元・履歴の再生・履歴つき探索の入口を実装済みです。学習（自己対局、探索改善教師、重みの学習）、比較実験（GRU・Transformer・履歴なし）、リーグ登録、速度とメモリの実測は後続単位です。
+- 状態: v0 基盤実装（Issue #550 の一部）。固定サイズ状態・因果的な1段更新・状態の clone と復元・履歴の再生・履歴つき探索の入口・共通 Registry への登録・探索改善教師の分布を作る純粋関数を実装済みです。学習（自己対局、探索改善教師による重みの学習）、比較実験（GRU・Transformer・履歴なし）、リーグ登録と参加承認、先後交換対局、未見相手、速度とメモリの実測は後続単位です。
 - 承認: 主担当 / 承認日: 2026-12-22
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-25
 - 関連文書: Issue #550、[ロム v0](ROM_DISENGAGEMENT_V0.md)、[Preset と公式 AI の契約](PRESET_CONTRACT_V1.md)
 
 ## 要約
@@ -12,13 +12,15 @@
 
 ## 範囲
 
-- 対象: `tools/mamba`（ライブラリ `kadoka_shogi_mamba`、試験 `kadoka_mamba_test`）、`tests/mamba_test.cpp`。
+- 対象: `tools/mamba`（ライブラリ `kadoka_shogi_mamba`・`kadoka_shogi_mamba_registry`、試験 `kadoka_mamba_test`）、`tests/mamba_test.cpp`。
 - 実装済み（v0 基盤）:
   - 選択的 SSM の1段更新（入力に依存する Δ・B・C）と、固定サイズの状態（`SsmState`）。
   - 1手ごとの入力トークン（着手の特徴と局面の要約）。
   - 履歴の再生（連続する局面の対から着手を復元し、因果的に状態を進める）。
   - 候補手の Policy ロジットと WDL の推定。
   - 履歴なしの探索（現局面のみ）と履歴つきの探索（`search(const SearchRequest&)`）を持つ `MambaEngine`。
+  - 共通 `ParticipantRegistry` へ登録する実験 AI 個体（`make_mamba_participant`）。種別は `experimental`、層は `raw`、model_version は `v0`（仮の値 #550）。
+  - 探索の評価値から温度付き softmax で教師の Policy 分布を作る純粋関数（`make_policy_target`）。温度は呼び出し側が必ず与え、既定値は置きません（仮の値 #550）。
 - 後続単位（未実装）: 下の「未解決事項」を参照。
 
 ## 構成
@@ -40,6 +42,8 @@ flowchart LR
 - `move_token`（`encode_move_token`・`encode_board_token`）: 着手と局面を固定次元の実数列にする。
 - `mamba_model`（`MambaModel`）: 履歴の再生、Policy ロジット、WDL を担う。
 - `mamba_engine`（`MambaEngine`）: `Engine` を実装する。合法手が無ければ投了を返す。
+- `participant`（`make_mamba_participant`）: 設定から `kadoka::best::Participant` を作る。ID は個体の内容から計算し、設定 hash は `compute_config_hash` で作る。依存は `kadoka_shogi_best_manifest` で、`kadoka_shogi_mamba_registry` に分けて置く。
+- `distill_target`（`make_policy_target`）: 探索評価値 `scores_cp` を温度 `temperature_cp` で割り、最大値を引いてから指数を取り、総和で割る。入力が空・非有限、または温度が非有限・非正なら `std::invalid_argument` を投げる。
 
 ## 状態更新
 
@@ -95,12 +99,20 @@ flowchart LR
 - 履歴が一致しない時に拒否すること。
 - 移動元が空の升を指す手と、NaN・無限大の入力・復元値・WDL を拒否すること。
 - 履歴つき探索が合法手を返すこと。
+- Registry 用の個体: 同じ設定で同じ ID、シードが違えば別の ID、検証が空、種別が experimental・層が raw、登録の重複を拒否、次元 0 の設定を拒否すること。
+- 教師分布: 総和が 1、評価の高い手ほど確率が大きい、評価が同じなら一様、大きな評価差でもオーバーフローしないこと、空・非有限の評価値と非正・非有限の温度を拒否すること。
+
+## 接続の規則（後続単位との境界）
+
+- 探索改善教師: 探索の候補手ごとの評価値（手番側から見たセンチポーン）を `make_policy_target` に渡し、得た分布を教師の Policy とします。温度は後続単位が決める値で、本設計では仮の値です（#550）。教師の分布は探索の評価から作り、外部棋譜の着手を絶対の正解にしません（#550）。
+- Registry: `make_mamba_participant` の結果を `ParticipantRegistry::register_participant` に登録します。登録は個体の記録であり、第2回リーグへの参加承認ではありません。
 
 ## 未解決事項（Issue #550 の残り）
 
-- 学習: 自己対局、探索改善教師（探索結果を教師にする蒸留）、重みの学習レシピと provenance。重みは v0 では固定シードの仮の値です（#550）。
-- 比較: 履歴なし、GRU、Transformer を同じ計算予算で比べる ablation（#550）。
-- 受入条件: 先後交換対局、未見相手での測定、棋力・速度・メモリ・時間制限の遵守の実測（#550）。
-- 登録: 共通の Engine・League・Registry への登録と設定 hash（#550）。第2回リーグの参加承認は別途です。
+- 学習: 自己対局の生成、探索改善教師の対局データ作成、重みの学習レシピと provenance。重みは v0 では固定シードの仮の値です（#550）。学習は長時間の計算を要するため後続単位です。
+- 比較: 履歴なし、GRU、Transformer を同じ計算予算で比べる ablation（#550）。GRU・Transformer の実装（#315・#17 と同じ予算の定義）に依存します。
+- 受入条件: 先後交換対局、未見相手での測定、棋力・速度・メモリ・時間制限の遵守の実測（#550）。対局の実行と測定は後続単位です。
+- 登録: League への登録と第2回リーグの参加承認は別途です。Registry への登録は実装済みです（#550）。
+- 時間と node の制限: `MambaEngine` は1回の順伝播で終わるため、制限を使いません。制限の遵守の測定は後続単位です（#550）。
 - 原論文と実装の出典は未確認です。本設計は外部の実装を取り込んでいません（#550）。
 - 入力特徴と評価値の換算（cp の係数 600）は仮の値です（#550）。

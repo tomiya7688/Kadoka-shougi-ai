@@ -1,7 +1,10 @@
+#include "kadoka/best/participant_registry.hpp"
 #include "kadoka/engine.hpp"
+#include "kadoka/mamba/distill_target.hpp"
 #include "kadoka/mamba/mamba_engine.hpp"
 #include "kadoka/mamba/mamba_model.hpp"
 #include "kadoka/mamba/move_token.hpp"
+#include "kadoka/mamba/participant.hpp"
 #include "kadoka/mamba/ssm_cell.hpp"
 #include "kadoka/movegen.hpp"
 #include "kadoka/position.hpp"
@@ -505,6 +508,111 @@ void test_engine() {
     expect(history_free.nodes == start_legal.size(), "history-free search evaluates every legal move");
 }
 
+/*
+{
+  "責務": { "test_registry_participant": "Registry 登録用の個体の種別・層・ID の決定性・検証・重複拒否と、不正な設定の拒否を検証する" },
+  "処理": [
+    "同じ設定から同じ ID の個体ができ、シードが違えば ID が変わること",
+    "個体の検証が空であり、種別が experimental、層が raw であること",
+    "Registry へ登録でき、同じ個体の重複登録が拒否されること",
+    "次元が 0 の設定を拒否すること"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": { "runtime_error": "いずれかの検査が偽の時" }
+}
+*/
+void test_registry_participant() {
+    const auto first = kadoka::mamba::make_mamba_participant(MambaConfig{});
+    const auto second = kadoka::mamba::make_mamba_participant(MambaConfig{});
+    expect(first.id == second.id, "same config must give the same participant id");
+
+    MambaConfig other_seed{};
+    other_seed.seed = 551;
+    expect(kadoka::mamba::make_mamba_participant(other_seed).id != first.id,
+           "a different seed must give a different participant id");
+
+    expect(kadoka::best::validate_participant(first).empty(), "mamba participant must pass validation");
+    expect(first.kind == kadoka::best::ParticipantKind::experimental, "mamba participant must be experimental");
+    expect(first.layer == kadoka::best::LayerType::raw, "mamba participant must be the raw layer");
+    expect(first.family == "mamba_ssm", "mamba participant family must be mamba_ssm");
+
+    kadoka::best::ParticipantRegistry registry;
+    registry.register_participant(first);
+    expect(registry.find(first.id) != nullptr, "registered participant must be found");
+
+    bool duplicate_rejected = false;
+    try {
+        registry.register_participant(first);
+    } catch (const std::invalid_argument&) {
+        duplicate_rejected = true;
+    }
+    expect(duplicate_rejected, "duplicate participant must be rejected");
+
+    bool invalid_rejected = false;
+    try {
+        (void)kadoka::mamba::make_mamba_participant(MambaConfig{0, 8, 550, 600.0});
+    } catch (const std::invalid_argument&) {
+        invalid_rejected = true;
+    }
+    expect(invalid_rejected, "a zero-channel config must be rejected");
+}
+
+/*
+{
+  "責務": { "test_distill_target": "探索評価値から作る教師分布の総和・順序・一様性・数値の安定性と、不正な入力の拒否を検証する" },
+  "処理": [
+    "確率の総和が 1 で、評価の高い手ほど確率が大きいこと",
+    "評価が全て同じなら一様になること",
+    "大きな評価差でもオーバーフローせず、最大の手に集中すること",
+    "空・非有限の評価値と、非正・非有限の温度を拒否すること"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": {},
+  "エラー": { "runtime_error": "いずれかの検査が偽の時" }
+}
+*/
+void test_distill_target() {
+    const std::vector<double> scores{0.0, 100.0, -100.0};
+    const auto target = kadoka::mamba::make_policy_target(scores, 100.0);
+    double total = 0.0;
+    for (const double p : target) {
+        total += p;
+    }
+    expect(std::abs(total - 1.0) < 1e-12, "policy target must sum to one");
+    expect(target[1] > target[0] && target[0] > target[2], "higher score must get higher probability");
+
+    const auto uniform = kadoka::mamba::make_policy_target(std::vector<double>{5.0, 5.0, 5.0}, 50.0);
+    for (const double p : uniform) {
+        expect(std::abs(p - 1.0 / 3.0) < 1e-12, "equal scores must give a uniform target");
+    }
+
+    const std::vector<double> extreme{1e300, 0.0};
+    const auto sharp = kadoka::mamba::make_policy_target(extreme, 1.0);
+    expect(std::isfinite(sharp[0]) && std::isfinite(sharp[1]), "extreme scores must not overflow");
+    expect(sharp[0] > 0.999999 && sharp[1] < 1e-12, "extreme scores must focus on the best move");
+
+    const auto reject = [](std::span<const double> s, double t) {
+        try {
+            (void)kadoka::mamba::make_policy_target(s, t);
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    const std::vector<double> empty;
+    const std::vector<double> with_nan{0.0, std::numeric_limits<double>::quiet_NaN()};
+    const std::vector<double> with_inf{0.0, std::numeric_limits<double>::infinity()};
+    expect(reject(empty, 1.0), "empty scores must be rejected");
+    expect(reject(with_nan, 1.0), "NaN scores must be rejected");
+    expect(reject(with_inf, 1.0), "infinite scores must be rejected");
+    expect(reject(scores, 0.0), "zero temperature must be rejected");
+    expect(reject(scores, -1.0), "negative temperature must be rejected");
+    expect(reject(scores, std::numeric_limits<double>::quiet_NaN()), "NaN temperature must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -522,6 +630,8 @@ int main() {
         test_non_finite_inputs();
         test_empty_move_source();
         test_engine();
+        test_registry_participant();
+        test_distill_target();
     } catch (const std::exception& error) {
         std::cerr << "kadoka_mamba_test failed: " << error.what() << '\n';
         return 1;

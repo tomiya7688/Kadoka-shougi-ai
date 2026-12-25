@@ -1230,9 +1230,10 @@ endif()
 
 # { 責務: [kadoka_shogi_rom の追加ソース（ROM の判断記録の JSON Lines 保存と、Pressure 対 Disengagement の比較入口）を登録する] }
 target_sources(kadoka_shogi_rom PRIVATE tools/rom/src/rom_telemetry.cpp tools/rom/src/rom_benchmark.cpp)
-# { 責務: [kadoka_shogi_mamba: 翡翠山の秘水（Mamba/SSM 型 AI）の選択的 SSM 1段更新・固定サイズ状態・着手と局面の入力トークン・履歴の再生・Policy/WDL のモデルと MambaEngine を提供する], 依存: [kadoka_shogi_core] }
+# { 責務: [kadoka_shogi_mamba: 翡翠山の秘水（Mamba/SSM 型 AI）の選択的 SSM 1段更新・固定サイズ状態・着手と局面の入力トークン・履歴の再生・Policy/WDL のモデルと MambaEngine、探索評価値から教師分布を作る純粋関数を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_mamba tools/mamba/src/ssm_cell.cpp tools/mamba/src/move_token.cpp
-                               tools/mamba/src/mamba_model.cpp tools/mamba/src/mamba_engine.cpp)
+                               tools/mamba/src/mamba_model.cpp tools/mamba/src/mamba_engine.cpp
+                               tools/mamba/src/distill_target.cpp)
 
 add_dependencies(kadoka_shogi_mamba kadoka_rule_check)
 
@@ -1240,10 +1241,14 @@ target_include_directories(kadoka_shogi_mamba PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 
 target_link_libraries(kadoka_shogi_mamba PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_mamba_registry: 翡翠山の秘水の設定から、共通 ParticipantRegistry へ登録する実験 AI 個体を作る], 依存: [kadoka_shogi_mamba] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_mamba_registry tools/mamba/src/participant.cpp)
+target_link_libraries(kadoka_shogi_mamba_registry PUBLIC kadoka_shogi_mamba kadoka_shogi_best_manifest)
+
 if(BUILD_TESTING)
-  # { 責務: [kadoka_mamba_test: 翡翠山の秘水の SSM の因果性・clone と復元・長期依存・決定性・同一局面異履歴・履歴の検査・トークンと MambaEngine の振る舞いを検証する], 依存: [kadoka_shogi_mamba] }
+  # { 責務: [kadoka_mamba_test: 翡翠山の秘水の SSM の因果性・clone と復元・長期依存・決定性・同一局面異履歴・履歴の検査・トークンと MambaEngine・Registry 登録・教師分布の振る舞いを検証する], 依存: [kadoka_shogi_mamba] [kadoka_shogi_mamba_registry] }
   add_executable(kadoka_mamba_test tests/mamba_test.cpp)
-  target_link_libraries(kadoka_mamba_test PRIVATE kadoka_shogi_mamba)
+  target_link_libraries(kadoka_mamba_test PRIVATE kadoka_shogi_mamba kadoka_shogi_mamba_registry)
   add_test(NAME kadoka_mamba_test COMMAND kadoka_mamba_test)
 endif()
 
