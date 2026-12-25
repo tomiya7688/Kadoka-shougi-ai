@@ -33,6 +33,42 @@ std::optional<Color> repetition_loser(RepetitionStatus status) {
     return std::nullopt;
 }
 
+/*
+{
+  "責務": { "apply_terminal_position_if_ready": "局面の詰みと合法手なしを Core の裁定で判定し、終局が確定した時だけ結果を書き込む" },
+  "処理": [
+    "adjudicate_terminal_position で手番側の局面を判定する",
+    "詰みなら手番側の負けとして Checkmate を書き込む",
+    "合法手なしで詰みでなければ NoLegalMoves を未解決として書き込み、停止側に手番側を入れる"
+  ],
+  "引数": {
+    "position": "終局を判定する正準の局面",
+    "result": "終局時に outcome と stopped_side を書き込む先"
+  },
+  "戻り値": { "bool": "終局を確定した場合 true、継続する場合 false" },
+  "副作用": { "result": "終局が確定した時だけ outcome と stopped_side を変更する" },
+  "補足": [
+    "初期局面と、受理された各手の直後の局面の両方で呼ぶ",
+    "最終許容手数で詰ませた場合も、ply 上限より先に Checkmate として裁定する"
+  ]
+}
+*/
+bool apply_terminal_position_if_ready(const Position& position, MatchResult& result) {
+    // 詰みや合法手なしは、手数や試行回数より先に局面の事実として裁定する
+    const TerminalPositionResult terminal = adjudicate_terminal_position(position);
+    if (terminal.status == TerminalPositionStatus::Checkmate) {
+        result.outcome = make_win_outcome(*terminal.winner, GameEndReason::Checkmate);
+        result.stopped_side.reset();
+        return true;
+    }
+    if (terminal.status == TerminalPositionStatus::NoLegalMoves) {
+        result.outcome = make_unresolved_outcome(GameEndReason::NoLegalMoves);
+        result.stopped_side = position.side_to_move();
+        return true;
+    }
+    return false;
+}
+
 bool apply_automatic_impasse_if_ready(
     const std::vector<Position>& history,
     const MatchLimits& limits,
@@ -52,6 +88,31 @@ bool apply_automatic_impasse_if_ready(
 
 } // namespace
 
+/*
+{
+  "責務": { "run_headless_match": "2つの Engine を正準の局面履歴の上で対局させ、終局結果を MatchResult に集約する" },
+  "処理": [
+    "初期局面の詰みと合法手なしを裁定する",
+    "初期局面の500手規則を裁定する",
+    "max_plies 未満の間、手番ごとに Engine の決定を検証して指し手を受理する",
+    "受理した手の直後に詰みと合法手なしを裁定する",
+    "千日手、連続王手の千日手、500手規則の順に裁定する",
+    "終局が確定しなければ max_plies で PlyLimit として止める"
+  ],
+  "引数": {
+    "black_engine": "先手の Engine",
+    "white_engine": "後手の Engine",
+    "initial_position": "対局開始局面",
+    "limits": "試行回数、手数上限、時計、規則の設定"
+  },
+  "戻り値": { "result": "終局結果、最終局面、受理手、不正出力の回数、時計の状態を含む MatchResult" },
+  "補足": [
+    "裁定の優先順は 詰み、千日手、連続王手の千日手、500手規則、PlyLimit の順",
+    "PlyLimit は未決着の時だけ使い、最終手で確定した終局は PlyLimit にしない",
+    "max_plies=0 や max_engine_attempts_per_turn=0 でも、初期局面の終局は先に裁定する"
+  ]
+}
+*/
 MatchResult run_headless_match(
     Engine& black_engine,
     Engine& white_engine,
@@ -66,6 +127,11 @@ MatchResult run_headless_match(
     std::vector<Position> history;
     history.reserve(static_cast<std::size_t>(limits.max_plies) + 1);
     history.push_back(initial_position);
+
+    // 初期局面の終局は、手数上限や試行回数より先に裁定する
+    if (apply_terminal_position_if_ready(initial_position, result)) {
+        return result;
+    }
 
     if (apply_automatic_impasse_if_ready(history, limits, result)) {
         return result;
@@ -165,6 +231,11 @@ MatchResult run_headless_match(
         if (!move_applied) {
             result.outcome = make_unresolved_outcome(GameEndReason::EngineAttemptLimit);
             result.stopped_side = side;
+            return result;
+        }
+
+        // 受理手の直後の詰みを、千日手や手数上限より先に裁定する（最終許容手の詰みを含む）
+        if (apply_terminal_position_if_ready(result.final_position, result)) {
             return result;
         }
 

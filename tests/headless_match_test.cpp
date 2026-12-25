@@ -214,5 +214,55 @@ int main() {
         assert(result.accepted_moves.size() == 12);
     }
 
+    {
+        // 最終許容手（max_plies 手目）での詰みは、PlyLimit ではなく Checkmate として裁定する
+        const Position final_ply_mate = Position::from_sfen("4k4/8R/4G4/9/9/9/9/9/K2L1L3 b - 1");
+        SequenceEngine black({
+            Move{Square{1, 2}, Square{5, 2}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 1;
+
+        const MatchResult result = run_headless_match(black, white, final_ply_mate, limits);
+
+        assert(result.outcome.result == GameResult::BlackWin);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(result.outcome.winner == Color::Black);
+        assert(result.outcome.loser == Color::White);
+        assert(!result.stopped_side.has_value());
+        assert(result.accepted_moves.size() == 1);
+        assert(black.calls() == 1);
+        assert(white.calls() == 0);
+    }
+
+    {
+        // 初期局面の詰みは、max_plies=0 と試行回数0 でも手数上限や試行上限より先に裁定する
+        const Position mated = Position::from_sfen("4k4/9/9/9/9/9/9/3grg3/4K4 b - 1");
+        SequenceEngine black({
+            Move{Square{5, 9}, Square{4, 9}, PieceType::None, false},
+        });
+        SequenceEngine white({
+            Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+        });
+
+        MatchLimits limits;
+        limits.max_plies = 0;
+        limits.max_engine_attempts_per_turn = 0;
+
+        const MatchResult result = run_headless_match(black, white, mated, limits);
+
+        assert(result.outcome.result == GameResult::WhiteWin);
+        assert(result.outcome.reason == GameEndReason::Checkmate);
+        assert(result.outcome.winner == Color::White);
+        assert(!result.stopped_side.has_value());
+        assert(result.accepted_moves.empty());
+        assert(black.calls() == 0);
+        assert(white.calls() == 0);
+    }
+
     return 0;
 }

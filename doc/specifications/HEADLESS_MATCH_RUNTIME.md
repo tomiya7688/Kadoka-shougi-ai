@@ -114,6 +114,10 @@ winner/loser = present
 
 通常の公開 Player API は、盤面の観察 → player の action → 検証/結果のままであり、これらの手続きを要求しません。JSA の 500手による自動持将棋規則も同様に、選択可能な Runtime の規則プロファイルであり、PlayerObservation に注入される情報ではありません。
 
+## Adjudication priority（終局裁定の優先順）
+
+Terminal adjudication runs on the initial position and on the position right after each accepted move. The priority is: (1) checkmate and no-legal-moves, before the ply limit, including a checkmate on the final allowed ply; (2) repetition; (3) perpetual-check violation; (4) the automatic 500-move impasse; (5) `PlyLimit` only when nothing above applies. This is the Japanese main text's rule. When several conditions hold on the same move, the earlier item wins.
+
 ## Ply safety guard（手数の安全ガード）
 
 公式の結果に達する前に `max_plies` に到達した場合は、次のようになります。

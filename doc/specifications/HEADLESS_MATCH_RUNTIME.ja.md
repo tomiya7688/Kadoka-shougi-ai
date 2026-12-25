@@ -2,7 +2,7 @@
 
 - 目的: GUIなしで2つの Engine 実装を対戦させる headless match runner の仕様を定めます。
 - 状態: 現行仕様です。
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 - 関連: [英語版（補助翻訳）](HEADLESS_MATCH_RUNTIME.md)、[1手API（ENGINE_RUNTIME）](ENGINE_RUNTIME.ja.md)、[対局結果契約](GAME_OUTCOME.md)、[対局時計と時間切れ負け](MATCH_CLOCK.md)
 
 > 要約: この文書は、GUI なしで 2つの `Engine` 実装を対戦させる headless match runner の仕様を定めます。すべての AI の決定は `run_engine_turn()` を通り、単一局面の終局事実、履歴に依存する千日手の事実、持将棋の事実は Core から得ます。不正な出力の retry、対局時計、時間切れ、安全停止の扱いを規定し、結果は `MatchResult::outcome` に集約します。
@@ -105,7 +105,7 @@ reason = PerpetualCheckViolation
 winner/loser = present
 ```
 
-受理された指し手の後は、自動的な持将棋より前に千日手を判定します。そのため、連続王手による千日手の敗北が、後続の結果規則によって隠されることはありません。
+受理された指し手の後は、詰みの裁定の後、自動的な持将棋より前に千日手を判定します。そのため、連続王手による千日手の敗北が、後続の結果規則によって隠されることはありません。
 
 ## 実世界の裁定手続き
 
@@ -114,6 +114,20 @@ winner/loser = present
 `EngineAction::DeclareEnteringKing` は、Core の宣言の裁定を呼び出します。`EngineAction::OfferMutualImpasse` は、明示的な相手の承諾/拒否の handshake を引き起こしてもかまいません。承諾された場合にのみ、選択された 24/27 点方式の Core 方針を適用します。既存の engine は、既定で拒否してもかまいません。
 
 通常の公開 Player API は、盤面の観察 → player の action → 検証/結果のままであり、これらの手続きを要求しません。JSA の 500手による自動持将棋規則も同様に、選択可能な Runtime の規則プロファイルであり、PlayerObservation に注入される情報ではありません。
+
+## 終局裁定の優先順
+
+終局の裁定は、初期局面と、受理された各手の直後の局面で行います。優先順は次のとおりです。
+
+1. 詰み（Checkmate）と合法手なし（NoLegalMoves）。初期局面でも、受理された手の直後でも、手数上限より先に裁定します。最終許容手での詰みも Checkmate です。
+2. 千日手（Repetition）。
+3. 連続王手の千日手（PerpetualCheckViolation）。
+4. 500手規則による持将棋（Impasse）。
+5. 上記のどれにも当たらず `max_plies` に到達した場合は PlyLimit。
+
+`max_plies = 0` や `max_engine_attempts_per_turn = 0` でも、初期局面の詰みは先に Checkmate として裁定します。`PlyLimit` は未決着の時だけ使い、最終手で確定した終局には使いません。
+
+同じ手で複数の条件が成立する場合も、上の順に従います。たとえば詰みを伴う手は、千日手や連続王手の判定より先に詰みとして裁定します。
 
 ## 手数の安全ガード
 
