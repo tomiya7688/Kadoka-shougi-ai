@@ -22,9 +22,9 @@ namespace kadoka::score_fusion {
 // }
 struct FusionInput {
     std::optional<double> value;
-    double scale = 1.0;
-    double weight = 1.0;
-    double confidence = 1.0;
+    double scale = 1.0;      // 仮の値（#73）: 尺度の既定値。決め方は未定のため、呼び出し側が指定する
+    double weight = 1.0;     // 仮の値（#73）: 重みの既定値。固定値か学習・実測かは未定
+    double confidence = 1.0; // 仮の値（#73）: 信頼度の既定値。出どころは未定
 };
 
 // {
