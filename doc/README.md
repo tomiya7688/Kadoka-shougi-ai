@@ -142,6 +142,8 @@
 | [教師データの出所と過学習の防止 v1](training/TRAINING_DATA_SOURCES_V1.md)                    | リーグ対局・生成対局・外部棋譜の扱いと、外部棋譜を正解にしない規則                                 |
 | [悪手ラベル生成器 v1](training/BAD_MOVE_LABEL_GENERATOR_V1.md)                        | 評価急落・駒損・玉の安全度低下から悪手の教師候補を作る                                       |
 | [かたいやつ用 Badness / Risk 評価I/F v1](ai/katai_yatsu/BAD_MOVE_EVALUATOR_V1.md)     | 合法手ごとの badness / risk / collapse と安全手選択（least-bad）の共通I/F          |
+| [かたいやつ Full Engine 統合 v1](ai/katai_yatsu/FULL_ENGINE_V1.md)                 | 安全手選択の統合点・設定検査・Full 層 manifest（risk・fusion・USI は未実装の依存を明記） |
+| [かたいやつ Engine（1局対局の核）v1](ai/katai_yatsu/KATAI_ENGINE_V1.md)                   | 合法手の選択から終局までの1局対局と、閾値のリーグ連動の更新                                    |
 | [Training Checkpoint v1](training/TRAINING_CHECKPOINT_V1.md)                  | 学習を再開するためのチェックポイントの形式                                             |
 | [学習器の共通I/Fと reference trainer（v1）](training/REFERENCE_TRAINER_V1.md)          | 学習器の共通インターフェースと線形モデルの基準学習器                                        |
 | [着手選択器（Move Selector）の共通I/Fと2方式（v1）](training/MOVE_SELECTOR_V1.md)            | 学習出力から着手を選ぶ差し替え可能なSelector（argmax・top-k・fallback）                 |
