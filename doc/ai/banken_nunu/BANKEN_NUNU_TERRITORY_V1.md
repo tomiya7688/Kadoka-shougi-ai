@@ -2,7 +2,7 @@
 
 - 目的: 番犬ヌーヌーの縄張り（Opening Territory）の意味・状態遷移・境界・学習データの出所・比較方法を、実装前に確定します。
 - 状態: v1 仕様（一部は仮の値で、実測後に定義します）
-- 最終確認日: 2026-12-18
+- 最終確認日: 2026-12-25
 - 関連: [番犬ヌーヌー（Issue #202）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/202)、[OpeningProvider（#74）](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/74)、[設計書の目次](../../README.md)
 
 ## 要約
@@ -151,6 +151,8 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 
 ## 後続 Issue への分割（#202）と実装状況
 
+- 注意: この枝（claude/ai-issue-202-w177-1798178549）に実体があるのは、分割 1（`banken_nunu_territory.py`）と分割 3（`anchor_selfplay.py`）と、その試験です。下の表の分割 2・4〜9 と「C++ への接続」の記述は、枝 `origin/claude/ai-issue-202-b3-1797923749` の実装の記録で、この枝には未取り込みです（統合は主担当が判断します。#202）。
+
 | 分割  | 内容                                            | 実装                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | OpeningTerritory / TerritoryTracker の I/F     | `banken_nunu_territory.py`                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -181,6 +183,20 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 揺らぎ: 学習時は `FluctuationProfile`（root_randomization・top_k・branch_depth。`branch_fluctuation.py` と共有し、二重定義しない）を使う。値は呼び出し側が指定する（既定値は持たない。#202）。評価時は `evaluation_profile()` で揺らぎ無しの profile を使う。
 - 開始局面: `openings_for_runner(jobs, anchor_routes)` は件ごとに、anchor 起点なら anchor の経路（startpos からの USI の手の列）、通しなら空の手列を返す。runner の `run_match(openings=...)` の形に合う。
 - 未実装（#202）: opponent_diversity（runner の揺らぎの項目に無い）、runner が件ごとの seed を使うこと（runner は `match.seed` を使う）、リーグ結果の集計から `tune_anchor_ratio` を呼ぶ処理（分割 9 以降）。
+
+## 仕様不足（#202）
+
+次の項目は、仕様が決まっていないため推測で実装していません。実測や利用者の判断を待ちます。
+
+- 咎め（counter / weird）の判定基準: 評価値の閾値、何手以内に不利になれば「咎められた」とみなすかが未定です。
+- opponent_diversity: 対戦相手の集合・重み・使う時期が未定です。runner の揺らぎの項目にも無いため、未実装です。
+- 件ごとの seed: `derive_branch_seed` の結果を runner に渡す方法が未定です。runner は `match.seed` と対局番号から乱数を作るため、件ごとの seed は実行に反映されません。
+- anchor への経路の到達性: 生成計画は検査しません。caller（経路を与える側）が保証する前提です。
+- anchor 起点と通しの割合（70% / 30%）: 根拠と、30% での実運用の確認が未定です。学習の実行は未実施です。
+- `tune_anchor_ratio` の入力: リーグ結果から anchor 起点と通しの勝率を集計する方法と、呼び出し元が未定です。現状は関数と試験のみです。
+- familiarity の入力: 特徴量距離を加える基準（どの特徴量・どの閾値）が未定です。
+- 比較の baseline（全局面の通常学習、OpeningProvider のみ）: 学習件数・時間・評価条件を揃える方法が未定です。
+- 閾値全般（信頼度、距離、visit、同一棋譜の上限など）: 既定値は仮の値で、実測後に定義します。
 
 ## 未確定の点
 
