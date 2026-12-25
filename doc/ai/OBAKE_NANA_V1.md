@@ -1,7 +1,7 @@
 # 夜のおばけ なな v1
 
 - 状態: v1 実装（基本版）。Registry 登録は実装済み。対局ハーネスと固有評価は未達
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 
 ## 要約
 
@@ -54,14 +54,15 @@
 - 周期・初期位相・seed・勝利機会優先を `search_config_hash` に入れるため、設定が変わると個体 ID も変わります。
 - `register_obake_nana_participant` は個体を登録し、同じ ID の二重登録を拒否します。周期 0 は拒否します。
 - `obake_nana_league_metadata` は棋譜・リーグ記録の metadata 用に `period` と `initial_phase` を返します。
-- 試験: `tests/obake_nana_registration_test.cpp`（ターゲット `obake_nana_registration_test`）。
+- 試験: `tests/obake_nana_registration_test.cpp`（ターゲット `obake_nana_registration_test`）。2026-12-25 に Release で単体ビルドし、両試験の終了コードが 0 であることを確認しました（#467）。
 
 ## 未達
+
+依存先（main に無いもの）: 対局ハーネスは runtime 側の履歴渡し経路（#217）に依存し、評価指標は #428 に依存します。これらは本版では実装しません（#467）。
 
 - `ai_league` の対局ハーネス: 未達（#467）。`runtime::run_headless_match` と `AIBackend` は `Engine::search(position, limits)` だけを呼び、対局履歴を渡さないため、履歴つき探索の本来の昼夜判定ができません。履歴を渡す経路の追加は runtime の共通変更になるため、別途判断が必要です。
 - リーグ棋譜の metadata への周期・位相の保存: 対局ハーネスの未達に従い未達（#467）。metadata の材料は `obake_nana_league_metadata` で用意済みです。
 - 評価指標（夜の前進率、昼の帰宅方向率、帰宅成功率、帰宅不能率、周期遵守、合法性、fallback率、勝率）: 未達（#428 の固有目的評価に従う）。
-- リーグ棋譜の metadata への周期・位相の保存: 未達（#467）。
 - 千日手の履歴つき判定（Core の `adjudicate_repetition`）は、試験で成立を確かめるだけです。探索は千日手を避けず、合法手を候補から外しません（#217）。千日手での期待手（避ける・選ぶ）は仕様不足のため未定です。
 
 ## 実装
