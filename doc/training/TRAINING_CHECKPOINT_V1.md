@@ -2,7 +2,7 @@
 
 - 目的: 学習の再開に必要な状態の保存・検証・再読込の仕様を定める。
 - 状態: 現行（v1）。再開連続性テストと破損検出テストを含む。
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 
 ## 目的
 
@@ -26,6 +26,8 @@ Checksumは破損検出用であり、改ざん防止署名ではありません
 
 形式はlittle-endianの固定versionです。magic `KDKCKPT1`、u32 format version、u64 epoch、u64 step、u32長付きconfig hash、u32長付きdataset version、u64長付きbyte列5個（weights、optimizer、scheduler、RNG、dataset cursor）、u32 metrics個数、metrics map、u64 FNV-1a checksumの順です。各metricはu32長付き名前とIEEE 754 binary64値の組で、名前順に保存します。名前は非空、値は有限数のみです。checksumは末尾8 byteを除く全byteを対象にします。
 
+Issue #9 の「checkpoint manifest」は、この形式の先頭部分（format version、epoch、step、config hash、dataset version、metrics）が担います。別ファイルの manifest は作りません。判断理由は、1 checkpointを1 fileで完結させ、保存と検証を1か所に集めるためです。manifestを分けると、片方だけ残る不整合を検査する必要が増えます。
+
 ## 境界
 
 - モデルtensorの解釈、optimizer更新、schedulerの再構築はtrainer側の責務です。
@@ -45,3 +47,10 @@ Checksumは破損検出用であり、改ざん防止署名ではありません
 未対応（Issue #9 の非対象）: GUI pause button、best model選定、定期scheduler。`latest` pointer、periodic、best、retention は `CheckpointManager`（[Training Checkpoint Manager v1](CHECKPOINT_MANAGER_V1.md)）が担当します。
 
 未完了（Issue #9、依存先あり）: 実trainerでの長時間学習の停止・再開は、学習用runner（`tools/heavy_job/run_heavy_slot.sh`）がmainに入るまで実行しません。runner未着のため、実学習での再開実測は本Issueの範囲で行っていません（依存先: runner の main 反映）。
+
+runnerの接続規則（runner実装前に決めた口。runner側はこの規則に合わせます）:
+
+1. 保存は `CheckpointManager::save_latest(state)` を使い、停止時と定期保存の両方で呼びます。`state` の config hash と dataset version は必ず設定値から作り、空文字列にしません。
+2. 再開は `CheckpointManager` を同じ directory で作り直し、`latest_path()` が空ならcheckpointなしの新規学習にします。値があれば `load_checkpoint(path, {config hash, dataset version})` で読み、不一致はエラーで止めます。黙って別設定へ再開しません。
+3. 再開後は `epoch`・`step`・`dataset_cursor`・`rng_state` を trainer 側へ戻し、以降の処理を中断なしの学習と同じ順序で進めます。
+4. 実学習の再開実測（長時間・実データ）は runner の main 反映後に、同じ規則で別Issueとして行います。仮の値は本文に書かず、実測値は実行結果から記録します。
