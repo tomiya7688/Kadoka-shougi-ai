@@ -33,23 +33,35 @@ CMake の登録は `kadoka_shogi_deep_cfr`（ライブラリ）と `kadoka_deep_
 
 ## 未実装（依存先つき）
 
-- 反復学習の全体（traversal、advantage の収集、strategy network の学習の回し方）: 未実装（依存: CFR family の #229 と、Mahjong の Game Adapter。情報集合、chance、合法手、reach probability を Adapter から受けるため）。
-- Mahjong の巨大な情報集合への直接適用の検証: 未実装（依存: Mahjong の Game Adapter と、その小規模ルール）。
+- 反復学習の全体（traversal、advantage の収集、strategy network の学習の回し方）: 未実装（依存: CFR family の #229 と、Game Adapter 契約の #208。情報集合、chance、合法手、reach probability を Adapter から受けるため）。Adapter の型と traversal 方式が決まるまで、純粋ロジックも書きません（下記の仕様不足を参照）。
+- Mahjong の巨大な情報集合への直接適用の検証: 未実装（依存: Mahjong の Game Adapter（#208 の契約が必要）と、その小規模ルール。現状のリポジトリに Mahjong のルール実装はありません）。
 - explicit abstraction baseline との比較: 未実装（依存: 上記の Adapter と、比較対象の abstraction）。
 - opponent-model 統合（別 variant）: 未実装（依存: opponent model の Issue。本 Issue の範囲では評価しない）。
-- Preset 登録（`deep-cfr` の Preset と Trainer 接続）: 未実装（依存: #302 の Preset 登録と #211 の学習 family 共通 Trainer）。
+- Preset 登録（`deep-cfr` の Preset と Trainer 接続）: 未登録（依存: #302 の Preset 登録と #211 の学習 family 共通 Trainer）。登録の契約（案）は下記に文書化しました。登録の実装はしません。
+
+## Preset 登録の契約（案・未登録）
+
+Preset の登録は #302 の内蔵カタログに従います。この節は、登録のときに必要な項目を書き出すためのもので、登録そのものではありません。
+
+- 名前（Preset の id）: `deep-cfr`（案。英小文字とハイフンのみ。#302 の manifest の規則に従う）。
+- kind: `technique`。learning: `trainable`（未学習の状態から学習し、checkpoint を保存する）。
+- compatible_games: Game Adapter を持つゲームのみ（Mahjong は #208 の契約と小規模ルールが揃うまで対象外）。
+- 入力（config）: reservoir の容量、学習率、反復回数、エポック数、seed。いずれも既定値は未定です（#230 の仕様不足を参照）。
+- 出力（checkpoint）: advantage network と strategy network の重み。保存の形式と版は未定です（#302 の checkpoint の規則に従う想定）。
+- 学習器: Trainer v1 は経路つき sample の集計だけを行うため、Deep CFR の学習は Trainer v1 では実行できません。手法固有の学習器の接続は #211 の共通 Trainer を待ちます。
+- 登録の順序: #229（CFR family の Adapter 利用）と #208（Game Adapter 契約）→ #211（共通 Trainer）→ #302 の内蔵カタログへの追加。
 
 ## 仕様不足（#230）
 
 次の項目は、既存の文書・Issue から決められないため、推測で実装していません。決めるまで反復学習の実装は始めません。
 
-- Game Adapter の型: 情報集合のキー、合法手の列挙、chance 分岐、reach probability、終端報酬の表し方が未定義です。
-- traversal の方式: external sampling か outcome sampling か、または全幅の traversal かが未定義です。
+- Game Adapter の型（#208）: 情報集合のキー、合法手の列挙、chance 分岐、reach probability、終端報酬の表し方が未定義です。#208 は未実装で、リポジトリに Adapter の契約がありません。
+- traversal の方式（#229 と合わせて決める）: external sampling か outcome sampling か、または全幅の traversal かが未定義です。
 - advantage の教師: counterfactual value の定義と、反復ごとの重み（線形 CFR の t）の扱いが未定義です。
 - strategy network の教師: どの反復の平均方策を集めるか、教師の正規化の方法が未定義です。
 - 既定値: reservoir の容量、学習率、エポック数、反復回数の既定値が未定義です（根拠の無い値は置きません）。
 - explicit abstraction baseline: どの abstraction を比較対象にするかが未定義です。
-- Preset 登録: `deep-cfr` の名前と契約（#302、#211）の詳細が未定義です。
+- Preset 登録: `deep-cfr` の名前と契約（#302、#211）の詳細が未定義です。上記の契約（案）は、#302 と #211 の決定を待つ案です。
 
 ## 試験の方針
 
