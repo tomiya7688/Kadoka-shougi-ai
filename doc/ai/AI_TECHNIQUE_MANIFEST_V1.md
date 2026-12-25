@@ -1,7 +1,7 @@
 # AI Technique Manifest v1
 
 - 目的: AI 手法をゲーム横断で検索・比較・移植するための manifest の形式と検査を定めます。
-- 状態: 一部実装済み（Issue #209）。schema、検査、例の manifest を実装済みです。AI Pool（Issue #4）の登録情報への変換は未実装（依存: #4）です。
+- 状態: 一部実装済み（Issue #209）。schema、検査、例の manifest、設定 hash の純粋ロジック（`config_hash`）を実装済みです。AI Pool の登録情報（TechniqueRegistration）への変換は未実装（依存: #208 の DecisionLimits 規則、AI Pool の登録項目）です。
 - 最終確認日: 2026-12-25
 
 > 要約: `kadoka.technique_manifest.v1` は、手法（technique）の性質を記録する JSON です。手法の具体的な checkpoint は manifest に含めず、参照として別に扱います。ライセンス・出典、CPU/GPU と light/heavy の variant、対応する Game Adapter capabilities を宣言します。検査は `tools/technique_manifest/technique_manifest.py` が行います。
@@ -138,16 +138,24 @@ python3 -I tests/technique_manifest_test.py
 - 手法の manifest に checkpoint の ID や保存場所を持つ案: 退けました。checkpoint は Preset 側と checkpoint 側で扱います（[PRESET_CONTRACT_V1](PRESET_CONTRACT_V1.md)）。
 - 数値のコストを持つ案: 退けました。上の理由で、v1 では段階の目安にします。
 - 例の `license` を `MIT` と書く案: 退けました。前の版の例はこの値でしたが、LICENSING.md の OSS 部分（Apache-2.0）と一致しないため直しました。
-- AI Pool（#4）の登録情報への変換を今回実装する案: 退けました。#4 の登録項目が決まっていないため、依存先が未実装です。
+- AI Pool（#4）の登録情報への変換を今回実装する案: 退けました。AI Pool の登録項目と #208 の DecisionLimits 規則が決まっていないため、依存先が未実装です。
+
+## 設定 hash
+
+- `tools/technique_manifest/technique_manifest.py` の `config_hash(config)` は、設定の dict を KADOKA Best の `config_hash` と同じ規則で hash にします（[KADOKA_BEST_MANIFEST_V1](KADOKA_BEST_MANIFEST_V1.md)）。キーを UTF-8 byte 列の順に並べ、空白なしの JSON を SHA-256 にし、`sha256:` と小文字16進数64桁で表します。#209
+- 非 ASCII の文字は `\u` で書き換えず、UTF-8 のまま hash に入れます。この点は KADOKA Best の文書に書かれていないため、#209 の既定値です。
+- 手法の設定の中身（どの項目を hash に入れるか）は、#208 の DecisionLimits 規則で決めます。`config_hash` は汎用の dict だけを扱い、中身には依存しません。
 
 ## 未実装
 
-- AI Pool（Issue #4）の登録情報への変換は未実装（依存: #4）です。#4 の登録項目が決まった後に、manifest から登録情報を作る変換を追加します。
+- AI Pool の登録情報（TechniqueRegistration）への変換は未実装です。変換には #208 の DecisionLimits 規則（リポジトリに未定義）と、AI Pool の登録項目が必要です。両方が決まった後に、manifest から登録情報を作る変換を追加します。
 - `role` の値は v1 の初期の一覧です。手法の追加に応じて見直します。#209
 
 ## 仕様不足（#209）
 
-- AI Pool（#4）の登録項目が未定です。そのため、manifest から登録情報へ変換する規則と変換器は作っていません。#4 の登録項目が決まるまで、この変換は保留です。
+- AI Pool の登録項目（TechniqueRegistration）が未定です。そのため、manifest から登録情報へ変換する規則と変換器は作っていません。依存先は次のとおりです。
+  - #208 の DecisionLimits 規則: 現在の main と本枝のどこにも定義がありません（#208 は open）。設定 hash に入れる項目もこれに依ります。
+  - AI Pool の登録項目: 設計書の旧版は #4 を AI Pool と書いていましたが、#4 は「Kadoka Best: 構成 manifest v1」で closed です。AI Pool の Issue 番号は未確認のため、番号を確定するまでこの変換は保留です。
 - 手法の `training_cost` と `inference_cost` の段階（low、medium、high）の境界値が未定です。v1 では段階の目安だけを使い、数値の基準（FLOPs や実行時間）は定めていません。境界値は、実測の計測方法が決まった後に #209 で定めます。
 - 機械可読な schema の正本が未定です。v1 では検査器を正本とし、JSON Schema は写しとして扱います（テストで一致を確かめます）。JSON Schema の検証器による自動検証は、依存の追加を伴うため未導入です。
 - 例の manifest が使う `variants` の名前（`cpu_light`、`gpu_heavy` など）の命名規則が未定です。v1 では例の名前をそのまま使います。

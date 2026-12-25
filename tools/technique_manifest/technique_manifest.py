@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
 
 FORMAT = "kadoka.technique_manifest.v1"
+CONFIG_HASH_PREFIX = "sha256:"
 VALID_GAMES = frozenset({"othello", "shogi", "tetris"})
 INFORMATION_TYPES = frozenset({"perfect", "imperfect", "stochastic"})
 ROLES = frozenset({"evaluation", "search", "policy", "training_method", "hybrid"})
@@ -335,6 +337,31 @@ def validate_file(path: Path) -> list[str]:
     except (OSError, json.JSONDecodeError) as exc:
         return [f"{path}: TM000 {exc}"]
     return [f"{path}: {error}" for error in validate(data)]
+
+
+# {
+#   "責務": {"config_hash": "config を正規化 JSON の SHA-256 にする（KADOKA Best の config_hash と同じ規則の純粋関数）"},
+#   "処理": [
+#     "config が dict であることを確かめ、NaN・Infinity を含まないことを確かめる",
+#     "キーを UTF-8 byte 列の辞書順（Python の文字列順と一致）に並べ、空白なしの JSON を作る",
+#     "その JSON を UTF-8 として SHA-256 を計算し、sha256: 接頭辞と小文字16進数64桁で返す"
+#   ],
+#   "引数": {"config": "キーが文字列の dict（JSON で表せる値だけ）"},
+#   "戻り値": "sha256:<64桁の小文字16進数> の文字列",
+#   "補足": ["非 ASCII は \\u エスケープせず UTF-8 のまま書く（#209 の既定値）", "空 config {} の値は sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"]
+# }
+def config_hash(config: dict) -> str:
+    if not isinstance(config, dict):
+        raise TypeError("config は dict である必要があります")
+    canonical = json.dumps(
+        config,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return CONFIG_HASH_PREFIX + digest
 
 
 # {

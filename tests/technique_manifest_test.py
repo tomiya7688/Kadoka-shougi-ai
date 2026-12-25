@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import sys
 import tempfile
@@ -323,6 +324,65 @@ class TechniqueManifestSchemaTest(unittest.TestCase):
         self.assertEqual(set(props["stochasticity"]["enum"]), set(tm.STOCHASTICITY))
         review = props["cross_game_review"]["properties"]
         self.assertEqual(set(review["status"]["enum"]), set(tm.REVIEW_STATUSES))
+
+
+# {
+#   "責務": {"ConfigHashTest": "設定 hash（KADOKA Best と同じ正規化規則）の純粋ロジックを確かめる"},
+#   "処理": ["既知の値、キー順に依らないこと、UTF-8 byte 順の並び、不正な入力の拒否を確かめる"],
+#   "補足": ["設定の中身（DecisionLimits など）は #208 の規則に依るため、ここでは汎用の dict だけを扱う"]
+# }
+class ConfigHashTest(unittest.TestCase):
+    # {
+    #   "責務": {"test_empty_config_known_value": "空 config の hash が既知の値と一致することを確かめる"},
+    #   "処理": ["config {} の hash を KADOKA Best の文書の値と比べる"],
+    #   "戻り値": "なし（失敗は assert で報告する）"
+    # }
+    def test_empty_config_known_value(self) -> None:
+        self.assertEqual(
+            tm.config_hash({}),
+            "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        )
+
+    # {
+    #   "責務": {"test_key_order_does_not_change_hash": "キーの挿入順に依らず同じ hash になることを確かめる"},
+    #   "処理": ["同じ内容を異なる順で作った dict の hash を比べる（入れ子も含む）"],
+    #   "戻り値": "なし（失敗は assert で報告する）"
+    # }
+    def test_key_order_does_not_change_hash(self) -> None:
+        first = {"b": 1, "a": {"y": [1, 2], "x": True}}
+        second = {"a": {"x": True, "y": [1, 2]}, "b": 1}
+        self.assertEqual(tm.config_hash(first), tm.config_hash(second))
+
+    # {
+    #   "責務": {"test_keys_sorted_by_utf8_bytes": "非 ASCII のキーが UTF-8 byte 列の順に並ぶことを確かめる"},
+    #   "処理": ["'あ'（UTF-8 は E3 で始まる）と 'z'（7A）の順で、期待する正規化 JSON の hash と比べる"],
+    #   "戻り値": "なし（失敗は assert で報告する）"
+    # }
+    def test_keys_sorted_by_utf8_bytes(self) -> None:
+        expected_text = '{"z":1,"あ":2}'
+        expected = "sha256:" + hashlib.sha256(expected_text.encode("utf-8")).hexdigest()
+        self.assertEqual(tm.config_hash({"あ": 2, "z": 1}), expected)
+
+    # {
+    #   "責務": {"test_format_and_value_change": "形式（接頭辞と64桁の小文字16進数）を満たし、値が変わると hash も変わることを確かめる"},
+    #   "処理": ["正規表現で形式を確かめ、1つの値を変えた config と hash が異なることを確かめる"],
+    #   "戻り値": "なし（失敗は assert で報告する）"
+    # }
+    def test_format_and_value_change(self) -> None:
+        value = tm.config_hash({"depth": 4})
+        self.assertRegex(value, r"^sha256:[0-9a-f]{64}$")
+        self.assertNotEqual(value, tm.config_hash({"depth": 5}))
+
+    # {
+    #   "責務": {"test_rejects_invalid_input": "dict 以外と NaN を含む config を拒否することを確かめる"},
+    #   "処理": ["list を TypeError、NaN を ValueError で拒否することを確かめる"],
+    #   "戻り値": "なし（失敗は assert で報告する）"
+    # }
+    def test_rejects_invalid_input(self) -> None:
+        with self.assertRaises(TypeError):
+            tm.config_hash([1, 2])  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            tm.config_hash({"rate": float("nan")})
 
 
 if __name__ == "__main__":
