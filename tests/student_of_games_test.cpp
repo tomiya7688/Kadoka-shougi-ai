@@ -16,6 +16,7 @@ using kadoka::student_of_games::action_values;
 using kadoka::student_of_games::ActionValueSource;
 using kadoka::student_of_games::Belief;
 using kadoka::student_of_games::choose_action;
+using kadoka::student_of_games::regret_matching_strategy;
 using kadoka::student_of_games::select_best_action;
 
 /*
@@ -255,6 +256,30 @@ void test_choose_action_wires_source_and_belief() {
     require(!choose_action(none, Belief::uniform(2)).has_value(), "no action must give nullopt");
 }
 
+/*
+{
+  "責務": { "test_regret_matching_follows_positive_regret": "正の後悔に比例する方策と、正の後悔が無い場合の一様な方策を確かめる" },
+  "処理": ["後悔 2,-1,6 から確率 0.25,0,0.75 を得るか確かめる", "正の後悔が無い場合に一様になるか確かめる", "空と非有限・合計のオーバーフローを拒むか確かめる"],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": { "runtime_error": "不一致の場合" }
+}
+*/
+void test_regret_matching_follows_positive_regret() {
+    const auto mixed = regret_matching_strategy(std::vector<double>{2.0, -1.0, 6.0});
+    require(mixed.size() == 3 && near(mixed[0], 0.25) && near(mixed[1], 0.0) && near(mixed[2], 0.75),
+            "strategy must be proportional to positive regret");
+    const auto uniform = regret_matching_strategy(std::vector<double>{-1.0, 0.0});
+    require(uniform.size() == 2 && near(uniform[0], 0.5) && near(uniform[1], 0.5),
+            "no positive regret must give the uniform strategy");
+    require(regret_matching_strategy(std::vector<double>{}).empty(), "no action must give an empty strategy");
+    require(expect_invalid([] { static_cast<void>(regret_matching_strategy(std::vector<double>{1.0, std::nan("")})); }),
+            "nan regret must be rejected");
+    require(expect_invalid([] { static_cast<void>(regret_matching_strategy(std::vector<double>{1e308, 1e308})); }),
+            "overflowing positive regret sum must be rejected");
+}
+
 } // namespace
 
 /*
@@ -276,6 +301,7 @@ int main() {
         test_information_changes_the_choice();
         test_best_action_ties_and_empty();
         test_choose_action_wires_source_and_belief();
+        test_regret_matching_follows_positive_regret();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

@@ -1,8 +1,8 @@
 # Student of Games 型の信念・行動選択の純粋部品（v1）
 
 - 目的: 完全情報と不完全情報を同じ式で扱うため、隠れた状態の信念（確率分布）、観測による Bayes 更新、信念による行動ごとの期待値、最良行動の選択を純粋な部品として定めます。学習・Core局面への接続は後続とします。
-- 状態: 一部実装（純粋部品と `ActionValueSource` の口のみ。テスト付き、CMake に登録済み）。学習の実行、Core局面への接続、compute budget をそろえた比較、Full Engine のMeta-selector登録は未実装です（前提待ち。後述）。
-- 最終確認日: 2026-12-23
+- 状態: 一部実装（純粋部品、regret matching の1手分、`ActionValueSource` の口のみ。テスト付き、CMake に登録済み）。学習の実行、Core局面への接続、compute budget をそろえた比較、Full Engine のMeta-selector登録は未実装です（前提待ち。後述）。
+- 最終確認日: 2026-12-25
 - 親ページ: [危険度を重視する探索戦略（最悪ケース・CVaR）（v1）](RISK_SEARCH_STRATEGY_V1.md)（応手評価の集約の方式として並ぶ別の部品）
 
 > **この文書は日本語正本（canonical document）です。**
@@ -13,8 +13,8 @@ Student of Games は、探索（guided search）と自己対局による学習�
 
 ## 範囲
 
-- 対象: 信念の正規化、Bayes 更新、期待値、行動ごとの期待値、最良行動の選択、信念と供給元を結ぶ `choose_action`、`ActionValueSource` の口。
-- 対象外: 探索木の生成、self-play による学習、価値・方策の学習器、Core局面の公開状態と観測の表現、compute budget の比較、Meta-selector への登録。
+- 対象: 信念の正規化、Bayes 更新、期待値、行動ごとの期待値、最良行動の選択、信念と供給元を結ぶ `choose_action`、`ActionValueSource` の口、累積後悔から方策を求める `regret_matching_strategy`（1手分）。
+- 対象外: 探索木の生成、self-play による学習、価値・方策の学習器、後悔の反復更新と均衡計算、Core局面の公開状態と観測の表現、compute budget の比較、Meta-selector への登録。
 
 ## インターフェース
 
@@ -24,6 +24,7 @@ Student of Games は、探索（guided search）と自己対局による学習�
 | `action_values(信念, 行動ごとの表)` | 行動ごとに、隠れた状態別の値の期待値を求めます。 |
 | `select_best_action(値)` | 最大の添字を返します。同点は先の添字です。空なら `nullopt` です。 |
 | `ActionValueSource` | `evaluate(信念)` で行動ごと・隠れた状態ごとの評価の表を返す抽象クラスです。Core局面・学習器・self-play に接続する実装は後続で作ります。 |
+| `regret_matching_strategy(後悔)` | 行動ごとの累積後悔を、正の後悔に比例する方策（確率）に変えます。正の後悔が無ければ一様です。 |
 | `choose_action(供給元, 信念)` | 供給元の表の形を検証し、期待値にまとめて最良行動を選びます。 |
 
 ## 規則
@@ -42,6 +43,7 @@ Student of Games は、探索（guided search）と自己対局による学習�
 - 点質量の信念が完全情報の値（生の値の最大）と一致すること。
 - 同じ表でも信念が変わると最良行動が変わること（情報が判断を変える）。
 - 同点は先の添字、空は `nullopt`、非有限は拒むこと。
+- regret matching: 正の後悔に比例し、正の後悔が無ければ一様になること。空・非有限・正の後悔の合計のオーバーフローを拒むこと。
 - 供給元の表と信念から最良行動が選ばれ、表の形の誤りを拒むこと。
 
 ## 前提待ち（後続で作る部分）
@@ -50,4 +52,14 @@ Student of Games は、探索（guided search）と自己対局による学習�
 - 学習: 行動評価を与える価値・方策の学習器と、自己対局（self-play）の学習ループが必要です。学習の実行は本版の対象外です。
 - compute budget をそろえた比較: 探索回数と学習量を揃えて比べる実験の仕組みが必要です。
 - Full Engine の Meta-selector 候補としての登録: Strategy 契約の上での接続が必要です。
-- ゲーム理論の部分（regret matching などの均衡計算）は本版では未実装です。
+- ゲーム理論の部分のうち、後悔の反復更新と均衡計算（CFR などの繰り返し）は本版では未実装です。依存: 行動の列挙と効用（Core局面）、および反復回数と探索量の設定（compute budget の比較）。
+
+## 仕様不足（#219）
+
+Issue #219 の完了条件（本文の要求）と本版の状態は次のとおりです。
+
+- perfect-information 側で AlphaZero 系との差分を見る: 未完了。依存: Core局面の表現、学習器（価値・方策）、AlphaZero 系の比較対象の定義。
+- imperfect-information 側で belief/public state を含む派生を作る: 一部完了（信念と Bayes 更新）。残りは依存: 不完全情報の公開状態（観測）と隠れた状態の表現（Core局面）。
+- compute budget を揃えた比較: 未完了。依存: 探索回数・学習量を揃える実験の仕組み、比較の指標。本文に予算の値が無いため、値は未決定です。
+- Full Engine の Meta-selector 候補として利用: 未完了。依存: Strategy 契約（#208）の上での接続と、Meta-selector の登録口。
+- 仕様の不足: 入出力の境界、失敗時の扱い、設定値（学習率・反復回数・予算）は本文に無いため、本版では定めません。推測の値は置きません。

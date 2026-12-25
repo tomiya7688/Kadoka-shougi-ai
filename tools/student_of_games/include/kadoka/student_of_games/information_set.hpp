@@ -162,6 +162,19 @@ std::optional<std::size_t> select_best_action(std::span<const double> values);
 
 /*
 {
+  "責務": { "regret_matching_strategy": "行動ごとの累積後悔から次の方策（行動確率）を求める。正の後悔に比例し、正の後悔が無ければ一様にする（regret matching の1手分の写像）" },
+  "処理": ["後悔が全て有限かを検証する", "正の後悔だけを取り出して合計する", "合計で割って確率にする", "合計が0なら行動数で一様に割る"],
+  "引数": { "regrets": "行動ごとの累積後悔（有限）" },
+  "戻り値": { "strategy": "行動ごとの確率（合計1）。行動が無ければ空" },
+  "副作用": {},
+  "補足": ["乱数を使わない純粋な計算である。反復による後悔の更新と均衡計算は含まない（後続）"],
+  "エラー": { "invalid_argument": "非有限の後悔がある場合、または正の後悔の合計が有限でない（オーバーフロー）場合" }
+}
+*/
+std::vector<double> regret_matching_strategy(std::span<const double> regrets);
+
+/*
+{
   "責務": { "choose_action": "ActionValueSource に信念を渡し、信念のもとで最も良い行動の添字を返す" },
   "処理": ["source.evaluate で表を得る", "表の形を検証する", "action_values で期待値にまとめる", "select_best_action で選ぶ"],
   "引数": { "source": "行動評価の供給元", "belief": "現在の信念" },

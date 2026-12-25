@@ -141,6 +141,33 @@ std::optional<std::size_t> select_best_action(std::span<const double> values) {
     return best;
 }
 
+std::vector<double> regret_matching_strategy(std::span<const double> regrets) {
+    require_finite(regrets);
+    std::vector<double> strategy(regrets.size(), 0.0);
+    if (regrets.empty())
+        return strategy;
+    // 正の後悔だけを取り出し、その合計を求める
+    double positive_sum = 0.0;
+    for (std::size_t i = 0; i < regrets.size(); ++i) {
+        if (regrets[i] > 0.0) {
+            strategy[i] = regrets[i];
+            positive_sum += regrets[i];
+        }
+    }
+    if (!std::isfinite(positive_sum))
+        throw std::invalid_argument("positive regret sum must be finite");
+    if (positive_sum > 0.0) {
+        for (double& probability : strategy)
+            probability /= positive_sum;
+    } else {
+        // 正の後悔が無い場合は一様な方策にする
+        const double uniform = 1.0 / static_cast<double>(regrets.size());
+        for (double& probability : strategy)
+            probability = uniform;
+    }
+    return strategy;
+}
+
 std::optional<std::size_t> choose_action(const ActionValueSource& source, const Belief& belief) {
     const auto rows = source.evaluate(belief);
     // 表を読み取り専用の span の列にして、行ごとの列数を検証する
