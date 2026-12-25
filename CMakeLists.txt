@@ -462,6 +462,16 @@ if(BUILD_TESTING)
   add_executable(bad_move_evaluator_test tests/bad_move_evaluator_test.cpp)
   target_link_libraries(bad_move_evaluator_test PRIVATE kadoka_shogi_bad_move_evaluator)
   add_test(NAME bad_move_evaluator_test COMMAND bad_move_evaluator_test)
+
+  # { 責務: [fumkorogashi_scoring_test: 入玉評価・能動価値・回廊スコア・王手の税・同一性制約の選択と不正入力の拒否を検証する（Issue #342）], 依存: [kadoka_shogi_fumkorogashi] }
+  add_executable(fumkorogashi_scoring_test tests/fumkorogashi_scoring_test.cpp)
+  target_link_libraries(fumkorogashi_scoring_test PRIVATE kadoka_shogi_fumkorogashi)
+  add_test(NAME fumkorogashi_scoring_test COMMAND fumkorogashi_scoring_test)
+
+  # { 責務: [fumkorogashi_labels_test: フンコロガシの棒玉の状態とデータ区分の固定名、範囲外の拒否を検証する（Issue #342）], 依存: [kadoka_shogi_fumkorogashi] }
+  add_executable(fumkorogashi_labels_test tests/fumkorogashi_labels_test.cpp)
+  target_link_libraries(fumkorogashi_labels_test PRIVATE kadoka_shogi_fumkorogashi)
+  add_test(NAME fumkorogashi_labels_test COMMAND fumkorogashi_labels_test)
 endif()
 
 # { 責務: [kadoka_shogi_tree_strategy: 探索木の子統計から子を選ぶ交換可能な探索戦略（UCT・PUCT）を提供する], 依存: [標準ライブラリのみ] }
@@ -512,6 +522,13 @@ target_link_libraries(
   kadoka_shogi_pure_cma_es_training
   PUBLIC kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine kadoka_shogi_runtime kadoka_shogi_best_manifest
          kadoka_shogi_league_scheduler)
+
+# { 責務: [kadoka_shogi_fumkorogashi: フンコロガシの入玉評価・王手の税・同一性制約の選択と、棒玉の状態・データ区分の固定名を提供する純粋関数（Issue #342）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_fumkorogashi tools/fumkorogashi/src/kyumu_scoring.cpp tools/fumkorogashi/src/state_labels.cpp)
+
+set_target_properties(kadoka_shogi_fumkorogashi PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_fumkorogashi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/fumkorogashi/include)
 
 # { 責務: [kadoka_shogi_not_minus: seed付きランダム順に候補を評価し、評価値0以上の最初の手を即採用するノットマイナスAIを提供する], 依存: [kadoka_shogi_alpha_beta] }
 add_library(kadoka_shogi_not_minus tools/not_minus/src/not_minus_selector.cpp)
