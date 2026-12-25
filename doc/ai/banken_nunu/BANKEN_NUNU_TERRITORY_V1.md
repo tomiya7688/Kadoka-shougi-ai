@@ -160,7 +160,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 | 5   | SpecialistModel の学習                           | `specialist.py`（v1 は局面ごとの着手の出現回数による軽量モデル。NN は後続で差し替え）                                                                                                                                                                                        |
 | 6   | familiarity / OOD 境界                          | `banken_nunu_territory.py`（決定的な scorer と段階）、`specialist.coverage_from_samples`                                                                                                                                                               |
 | 7   | Full Engine / fallback 統合                     | `engine.py`（`BankenNunuEngine`。fallback 使用率を記録）                                                                                                                                                                                              |
-| 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存）→ `registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add`。接続済み                                                            |
+| 8   | BankenNunu Package                            | `package.py`（機械 ID `kadoka.shogi.banken_nunu`、検査、JSON 保存。#515 で I/F を取り込み、試験 `package_test.py`）。`registry_bridge.py` の `register_package` → `kadoka_banken_nunu_bridge model-add` → C++ `LocalModelRegistry::add` の接続は、main に無いため未接続（依存先: 下の「Package の依存先」）                                                            |
 | 9   | 専用 benchmark / Champion gate                  | `benchmark.py`（領域別勝率・完走率・collapse・SpecialistEloDelta の gate）                                                                                                                                                                                 |
 
 本 v1 の制約:
@@ -169,6 +169,32 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
 - 閾値・件数・割合（信頼度、距離、visit、anchor 起点の割合、同一棋譜の上限、CORE の margin、学習時の top-k など）は、すべて仮の値（#202）です。
+
+## Package 登録の版の運用（#515）
+
+Package（機械 ID `kadoka.shogi.banken_nunu`）を `model-add` で登録するときの版の扱いを次のとおり決めます。判定は `tools/banken_nunu/model_version_policy.py` の `decide_model_add` が行います。
+
+| 登録済みの同じ ID・版 | 新しい内容 | 結果 | 理由 |
+| --- | --- | --- | --- |
+| なし | 任意 | `added`（新規登録） | 通常の登録 |
+| あり | 同じ（全フィールドが一致、キー順は問わない） | `exists`（登録しない・成功） | 再実行を安全にするため冪等にする |
+| あり | 違う（`artifact_sha256` など1つでも違う） | 失敗（上書きしない） | 同じ版で中身が変わると、版を key にした再現性と参照先が壊れるため |
+
+- 内容を変えたときは、呼び出し側が `model_version` を明示的に上げて登録します。登録側は版を自動採番しません。
+- 登録済みの版は、上書き・書換えをしません。不要になった版は `remove` で版ごと削除します。
+- 版の形式は `model_registry` v1 の識別子制約に合わせます（ASCII 英数字で始まり、英数字・dot・underscore・hyphen、1〜128 文字、連続 dot 不可）。
+- 退けた案: (a) 同じ版の内容違いを上書きする案は、版を見ても中身が分からなくなるため退けました。(b) 版を自動で上げる案は、呼び出し側が学習条件を書けなくなるため退けました。
+- 注意: C++ の `LocalModelRegistry::add` は重複を内容によらず拒否します。`exists` を返すには、bridge 側で `get` の結果を `decide_model_add` に渡す必要があります。この突き合わせは bridge の接続と合わせて行う別の作業です（#515 の残件。依存先は下記）。
+- 試験: `tests/banken_nunu/package_test.py` は、Package の機械 ID・必須節・決定的な保存と、`artifact_sha256`（パッケージ JSON の SHA-256）による版の判定（同じ版で内容が違えば `conflict`、版を上げれば `added`）を確かめます。
+
+## Package の依存先（#515）
+
+| 項目 | 状態 | 依存先・理由 |
+| --- | --- | --- |
+| `package.py`（I/F・検査・保存） | 本ブランチに追加済み（#515。main への統合は未了） | 標準ライブラリのみで、他の節に依存しません |
+| `registry_bridge.py`（`register_package`）・`kadoka_banken_nunu_bridge model-add` | main に無い（未接続） | `origin/claude/ai-nunu-continue2` 枝と `origin/claude/ai-issue-202-b3-1797923749` 枝に実体があります。main への統合が必要です（#202） |
+| bridge での `get` と `decide_model_add` の突き合わせ | 未接続（#515 の残件） | 上の bridge の統合が前提です |
+| 学習済みの実パッケージを作って登録する | 未実装（依存: #202 分割 5・分割 9。学習は実行しません。runner 未着） | 分割 5（SpecialistModel の学習、#202）と分割 9（benchmark・Champion gate、#202）に依存します |
 
 ## 未確定の点
 
