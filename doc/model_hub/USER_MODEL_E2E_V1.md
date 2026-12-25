@@ -6,7 +6,7 @@
 
 > 要約: この文書は、学習データから線形モデルを作り、Model Registry へ登録し、登録から読み直して参照対局相手と短く対局し、対局履歴を書き出すまでを、ビルド成果物（install 後の実行ファイルと同梱データ）で通して確かめる仕様です。モデルの作成は reference trainer、登録と互換判定は Model Registry v1、対局は headless match runtime を使います。
 
-関連: [Model Registry v1](MODEL_REGISTRY_V1.md)、[学習器の共通I/Fと reference trainer（v1）](../training/REFERENCE_TRAINER_V1.md)、[Headless Match Runtime](../specifications/HEADLESS_MATCH_RUNTIME.md)
+関連: [Model Registry v1](MODEL_REGISTRY_V1.md)、[学習器の共通I/Fと reference trainer（v1）](../training/REFERENCE_TRAINER_V1.md)、[Headless Match Runtime](../specifications/HEADLESS_MATCH_RUNTIME.ja.md)
 
 ## 範囲
 
