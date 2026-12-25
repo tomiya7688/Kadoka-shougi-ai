@@ -551,6 +551,11 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_deep_cfr_test PRIVATE kadoka_shogi_deep_cfr)
   add_test(NAME kadoka_deep_cfr_test COMMAND kadoka_deep_cfr_test)
 
+  # { 責務: [kadoka_deep_cfr_traversal_test: external sampling の traversal（試験用の最小ゲーム上の価値・後悔・chance・不正入力・支配的な手・均衡への収束・seed の再現）を検証する], 依存: [kadoka_shogi_deep_cfr] }
+  add_executable(kadoka_deep_cfr_traversal_test tests/deep_cfr_traversal_test.cpp)
+  target_link_libraries(kadoka_deep_cfr_traversal_test PRIVATE kadoka_shogi_deep_cfr)
+  add_test(NAME kadoka_deep_cfr_traversal_test COMMAND kadoka_deep_cfr_traversal_test)
+
   # { 責務: [kadoka_evaluation_terms_test: 評価項目・重み付き和・specの解析を検証する], 依存: [kadoka_shogi_alpha_beta] }
   add_executable(kadoka_evaluation_terms_test tests/evaluation_terms_test.cpp)
   target_link_libraries(kadoka_evaluation_terms_test PRIVATE kadoka_shogi_alpha_beta)

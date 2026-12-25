@@ -33,7 +33,7 @@ CMake の登録は `kadoka_shogi_deep_cfr`（ライブラリ）と `kadoka_deep_
 
 ## 未実装（依存先つき）
 
-- 反復学習の全体（traversal、advantage の収集、strategy network の学習の回し方）: 未実装（依存: CFR family の #229 と、Game Adapter 契約の #208。情報集合、chance、合法手、reach probability を Adapter から受けるため）。Adapter の型と traversal 方式が決まるまで、純粋ロジックも書きません（下記の仕様不足を参照）。
+- 反復学習の全体（traversal、advantage の収集、strategy network の学習の回し方）: 一部実装（#230）。Game Adapter に依存しない external sampling の traversal は `tools/deep_cfr/include/kadoka/deep_cfr/external_sampling.hpp` に実装し、試験用の最小ゲームで検証しました（`tests/deep_cfr_traversal_test.cpp`）。未実装: 実際の Game Adapter への接続、advantage network の更新、strategy network の学習の回し方（依存: CFR family の #229 と、Game Adapter 契約の #208）。
 - Mahjong の巨大な情報集合への直接適用の検証: 未実装（依存: Mahjong の Game Adapter（#208 の契約が必要）と、その小規模ルール。現状のリポジトリに Mahjong のルール実装はありません）。
 - explicit abstraction baseline との比較: 未実装（依存: 上記の Adapter と、比較対象の abstraction）。
 - opponent-model 統合（別 variant）: 未実装（依存: opponent model の Issue。本 Issue の範囲では評価しない）。
@@ -53,12 +53,12 @@ Preset の登録は #302 の内蔵カタログに従います。この節は、�
 
 ## 仕様不足（#230）
 
-次の項目は、既存の文書・Issue から決められないため、推測で実装していません。決めるまで反復学習の実装は始めません。
+次の項目は、既存の文書・Issue から決められないため、推測で実装していません。Adapter に接続する実装は決めるまで始めません。試験用の枠（#230）は、下記の決定に依存しない部分だけを実装しています。
 
-- Game Adapter の型（#208）: 情報集合のキー、合法手の列挙、chance 分岐、reach probability、終端報酬の表し方が未定義です。#208 は未実装で、リポジトリに Adapter の契約がありません。
-- traversal の方式（#229 と合わせて決める）: external sampling か outcome sampling か、または全幅の traversal かが未定義です。
-- advantage の教師: counterfactual value の定義と、反復ごとの重み（線形 CFR の t）の扱いが未定義です。
-- strategy network の教師: どの反復の平均方策を集めるか、教師の正規化の方法が未定義です。
+- Game Adapter の型（#208）: 情報集合のキー、合法手の列挙、chance 分岐、reach probability、終端報酬の表し方が未定義です。#208 は未実装で、リポジトリに Adapter の契約がありません。試験用の枠は、この契約を仮定せず、呼び出し側が Game の型（State・Key と関数）を与える形にしています。
+- traversal の方式（#229 と合わせて決める）: 試験用の枠では external sampling を実装しました（traverser の手は全展開、相手と chance は抽出）。Mahjong に採用するかと、outcome sampling や全幅との比較は未決定です。外部サンプリングでは reach probability を教師の重みに使わないため、この方式を選ぶと reach probability は traversal の必須入力になりません（Adapter 契約の決定で再確認します）。
+- advantage の教師: 試験用の枠は、手ごとの後悔を「手の価値 − 方策の期待値」とし、反復番号 t を各教師に保存します。線形 CFR の重みを t とするかは未決定です（試験では t で重みづけしています）。
+- strategy network の教師: 試験用の枠は、相手の手番で使った方策を t と共に保存します（平均方策は t で重みづけ）。Deep CFR の本体で何件を保持し、どう正規化するかは未決定です。
 - 既定値: reservoir の容量、学習率、エポック数、反復回数の既定値が未定義です（根拠の無い値は置きません）。
 - explicit abstraction baseline: どの abstraction を比較対象にするかが未定義です。
 - Preset 登録: `deep-cfr` の名前と契約（#302、#211）の詳細が未定義です。上記の契約（案）は、#302 と #211 の決定を待つ案です。
