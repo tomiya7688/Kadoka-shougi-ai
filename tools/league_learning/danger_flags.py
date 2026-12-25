@@ -20,6 +20,8 @@ EXIT_OK = 0
 EXIT_INPUT_ERROR = 2
 # 解析記録の数値項目。
 NUMERIC_FIELDS = ("eval_before_cp", "eval_after_cp", "material_loss", "king_safety_drop_cp")
+# 危険の条件名。悪手ラベル生成器（C++）の reasons と同じ名前・同じ順序で使う。
+KNOWN_REASONS = ("eval_drop", "material_loss", "king_safety_drop")
 # 閾値の引数名（dest 名と同じ）。判定関数の thresholds の鍵にもなる。
 THRESHOLD_NAMES = (
     "eval_drop_threshold_cp",
@@ -73,20 +75,78 @@ def to_exact_number(value: object, where: str) -> Fraction:
 
 
 # {
-#   "責務": {"is_dangerous": "1手の解析記録が、3条件のどれかを満たすか判定する"},
-#   "処理": ["評価の急落量（eval_before_cp - eval_after_cp）が閾値以上か調べる", "駒損が閾値以上か調べる", "玉の安全度の低下量が閾値以上か調べる", "どれか1つでも満たせば危険とする"],
+#   "責務": {"danger_reasons": "1手の解析記録が満たす危険の条件を、悪手ラベル生成器と同じ名前の一覧で返す"},
+#   "処理": ["評価の急落量（eval_before_cp - eval_after_cp）が閾値以上なら eval_drop を入れる", "駒損が閾値以上なら material_loss を入れる", "玉の安全度の低下量が閾値以上なら king_safety_drop を入れる", "固定の順（KNOWN_REASONS の順）で返す"],
 #   "引数": {"record": "eval_before_cp・eval_after_cp・material_loss・king_safety_drop_cp を持つ辞書（数は Fraction か整数）", "thresholds": "eval_drop_threshold_cp・material_loss_threshold・king_safety_drop_threshold_cp を持つ辞書（0 以上の数）"},
+#   "戻り値": {"reasons": "満たした条件名のリスト（0件なら非危険）"},
+#   "エラー": {},
+#   "補足": "閾値ちょうどは満たす、閾値未満は満たさない（>= で比べる）。悪手ラベル生成器（C++）の reasons と同じ比較・同じ名前を使う。"
+# }
+def danger_reasons(record: dict, thresholds: dict) -> list[str]:
+    reasons = []
+    if record["eval_before_cp"] - record["eval_after_cp"] >= thresholds["eval_drop_threshold_cp"]:
+        reasons.append("eval_drop")
+    if record["material_loss"] >= thresholds["material_loss_threshold"]:
+        reasons.append("material_loss")
+    if record["king_safety_drop_cp"] >= thresholds["king_safety_drop_threshold_cp"]:
+        reasons.append("king_safety_drop")
+    return reasons
+
+
+# {
+#   "責務": {"is_dangerous": "1手の解析記録が、3条件のどれかを満たすか判定する"},
+#   "処理": ["danger_reasons の結果が空でないかを返す"],
+#   "引数": {"record": "danger_reasons と同じ辞書", "thresholds": "danger_reasons と同じ閾値の辞書"},
 #   "戻り値": {"dangerous": "危険手なら True"},
 #   "エラー": {},
 #   "補足": "閾値ちょうどは危険、閾値未満は非危険とする（>= で比べる）。"
 # }
 def is_dangerous(record: dict, thresholds: dict) -> bool:
-    eval_drop = record["eval_before_cp"] - record["eval_after_cp"]
-    return bool(
-        eval_drop >= thresholds["eval_drop_threshold_cp"]
-        or record["material_loss"] >= thresholds["material_loss_threshold"]
-        or record["king_safety_drop_cp"] >= thresholds["king_safety_drop_threshold_cp"]
-    )
+    return bool(danger_reasons(record, thresholds))
+
+
+# {
+#   "責務": {"cross_check_labels": "解析記録から決まる危険の条件と、悪手ラベル生成器の候補を局面ごとに照合し、食い違いを返す"},
+#   "処理": ["ラベル行の game・ply・reasons の形を検査する（reasons は既知の名前だけ・空でなく・重複なし）", "同じ局面のラベルが2つ以上あれば拒否する", "解析記録の全局面について danger_reasons を求め、ラベルの条件の集合（順序を除く）と比べる", "解析記録に無い局面のラベルも食い違いとして集める", "局番号・手数の昇順に並べる"],
+#   "引数": {"records_by_game": "load_analysis の戻り値", "label_rows": "悪手ラベルの行の list（各行は game・ply・reasons を持つ辞書）", "thresholds": "閾値の辞書（Fraction）"},
+#   "戻り値": {"mismatches": "食い違いの辞書の list（game・ply・expected・actual。expected と actual は名前のソート済み list。ラベルが無い局面の actual は空）"},
+#   "エラー": {"DangerFlagError": "ラベル行の形が不正、または同じ局面のラベルが重複するとき"},
+#   "補足": "ラベルの閾値は生成器の設定と同じ値を使うこと。数値の比較は Fraction で行う。"
+# }
+def cross_check_labels(records_by_game: dict, label_rows: list, thresholds: dict) -> list[dict]:
+    labels: dict[tuple[int, int], list[str]] = {}
+    for index, row in enumerate(label_rows, start=1):
+        where = f"悪手ラベルの {index} 行目"
+        if not isinstance(row, dict):
+            raise DangerFlagError(f"{where} がオブジェクトではありません")
+        game = row.get("game")
+        ply = row.get("ply")
+        reasons = row.get("reasons")
+        if isinstance(game, bool) or not isinstance(game, int):
+            raise DangerFlagError(f"{where} の game が整数ではありません")
+        if isinstance(ply, bool) or not isinstance(ply, int) or ply < 1:
+            raise DangerFlagError(f"{where} の ply が 1 以上の整数ではありません")
+        if not isinstance(reasons, list) or not reasons:
+            raise DangerFlagError(f"{where} の reasons が空でない一覧ではありません")
+        for reason in reasons:
+            if not isinstance(reason, str) or reason not in KNOWN_REASONS:
+                raise DangerFlagError(f"{where} の reasons に未知の条件があります: {reason!r}")
+        if len(set(reasons)) != len(reasons):
+            raise DangerFlagError(f"{where} の reasons に重複があります")
+        if (game, ply) in labels:
+            raise DangerFlagError(f"悪手ラベルの局 {game} の手数 {ply} が重複しています")
+        labels[(game, ply)] = sorted(reasons)
+    mismatches = []
+    for game in sorted(records_by_game):
+        for ply in sorted(records_by_game[game]):
+            expected = sorted(danger_reasons(records_by_game[game][ply], thresholds))
+            actual = labels.pop((game, ply), [])
+            if expected != actual:
+                mismatches.append({"game": game, "ply": ply, "expected": expected, "actual": actual})
+    # 解析記録に無い局面のラベルは、照合できないので食い違いにする。
+    for (game, ply), actual in labels.items():
+        mismatches.append({"game": game, "ply": ply, "expected": [], "actual": actual})
+    return sorted(mismatches, key=lambda item: (item["game"], item["ply"]))
 
 
 # {

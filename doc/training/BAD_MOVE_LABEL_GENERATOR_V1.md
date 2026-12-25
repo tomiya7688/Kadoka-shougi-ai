@@ -94,6 +94,8 @@
 - 依存先（未着）: 実測に使う学習基盤（runner）が main に入っていません（runner 未着: #52）。runner が入るまで、閾値の実測値と採用条件（同一条件の未学習評価での改善）は確認できません。
 - 必要な仕様: 実測時に、評価・駒損・玉の安全度の分布と、判定元ごとの一致率を出力する仕様が要ります。この仕様は runner 側の Issue で定めます。
 - 非依存の部分（生成器・設定の読込・試験）は完了しています。
+- 実装済み（依存なし）: DANGER_FLAGS（`tools/league_learning/danger_flags.py`）の判定と、悪手ラベル生成器の候補条件の照合。`danger_reasons` が生成器と同じ名前（`eval_drop` / `material_loss` / `king_safety_drop`）と同じ `>=` 比較で条件を返し、`cross_check_labels` が解析記録の全局面について、ラベル行（game・ply・reasons）との食い違いを返します。照合の閾値は本ページの既定値（仮の値: #52）をそのまま使い、実測値は作っていません。試験は `tests/league_learning/danger_flags_test.py`（DangerReasonsTest・CrossCheckLabelsTest）。
+- 残り（依存: #229 などの閾値実測）: 実測した閾値で既定値（300・1・200）を置き換えること。生成器（C++）のラベルを行の形（JSON）へ書き出す経路はまだありません。この書き出しと、照合を実データへ通す手順は実測の作業で決めます（仮の値: #52）。
 
 ## 非対象
 

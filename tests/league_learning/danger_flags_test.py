@@ -251,5 +251,112 @@ class CliTest(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
 
+# 悪手ラベル生成器の設計書（doc/training/BAD_MOVE_LABEL_GENERATOR_V1.md）の既定値。仮の値（#52）のため、実測後に差し替える。
+DOC_THRESHOLDS = {
+    "eval_drop_threshold_cp": Fraction(300),
+    "material_loss_threshold": Fraction(1),
+    "king_safety_drop_threshold_cp": Fraction(200),
+}
+
+
+class DangerReasonsTest(unittest.TestCase):
+    def test_each_condition_gives_its_reason_name(self) -> None:
+        self.assertEqual(danger_flags.danger_reasons(rec(before=300, after=0), DOC_THRESHOLDS), ["eval_drop"])
+        self.assertEqual(danger_flags.danger_reasons(rec(loss=1), DOC_THRESHOLDS), ["material_loss"])
+        self.assertEqual(danger_flags.danger_reasons(rec(king=200), DOC_THRESHOLDS), ["king_safety_drop"])
+
+    def test_all_conditions_are_listed_in_fixed_order(self) -> None:
+        reasons = danger_flags.danger_reasons(rec(before=300, after=0, loss=1, king=200), DOC_THRESHOLDS)
+        self.assertEqual(reasons, list(danger_flags.KNOWN_REASONS))
+
+    def test_below_all_thresholds_gives_no_reason(self) -> None:
+        self.assertEqual(danger_flags.danger_reasons(rec(before=299, after=0, loss=0, king=199), DOC_THRESHOLDS), [])
+
+    def test_is_dangerous_matches_reasons(self) -> None:
+        for record in (rec(before=300, after=0), rec(loss=1), rec(king=199), rec(before=0, after=300)):
+            self.assertEqual(
+                danger_flags.is_dangerous(record, DOC_THRESHOLDS),
+                bool(danger_flags.danger_reasons(record, DOC_THRESHOLDS)),
+            )
+
+
+class CrossCheckLabelsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        # game 0 の ply 1 は急落、ply 2 は非危険、game 1 の ply 1 は駒損と玉の低下の両方。
+        self.records = {
+            0: {1: rec(before=300, after=0), 2: rec()},
+            1: {1: rec(loss=1, king=200)},
+        }
+
+    def test_matching_labels_give_no_mismatch(self) -> None:
+        labels = [
+            {"game": 0, "ply": 1, "reasons": ["eval_drop"]},
+            {"game": 1, "ply": 1, "reasons": ["king_safety_drop", "material_loss"]},
+        ]
+        self.assertEqual(danger_flags.cross_check_labels(self.records, labels, DOC_THRESHOLDS), [])
+
+    def test_missing_label_is_reported_with_empty_actual(self) -> None:
+        labels = [{"game": 1, "ply": 1, "reasons": ["material_loss", "king_safety_drop"]}]
+        self.assertEqual(
+            danger_flags.cross_check_labels(self.records, labels, DOC_THRESHOLDS),
+            [{"game": 0, "ply": 1, "expected": ["eval_drop"], "actual": []}],
+        )
+
+    def test_label_on_non_candidate_is_reported_with_empty_expected(self) -> None:
+        labels = [
+            {"game": 0, "ply": 1, "reasons": ["eval_drop"]},
+            {"game": 0, "ply": 2, "reasons": ["material_loss"]},
+            {"game": 1, "ply": 1, "reasons": ["material_loss", "king_safety_drop"]},
+        ]
+        self.assertEqual(
+            danger_flags.cross_check_labels(self.records, labels, DOC_THRESHOLDS),
+            [{"game": 0, "ply": 2, "expected": [], "actual": ["material_loss"]}],
+        )
+
+    def test_different_reason_set_is_reported(self) -> None:
+        labels = [
+            {"game": 0, "ply": 1, "reasons": ["eval_drop", "material_loss"]},
+            {"game": 1, "ply": 1, "reasons": ["material_loss", "king_safety_drop"]},
+        ]
+        self.assertEqual(
+            danger_flags.cross_check_labels(self.records, labels, DOC_THRESHOLDS),
+            [{"game": 0, "ply": 1, "expected": ["eval_drop"], "actual": ["eval_drop", "material_loss"]}],
+        )
+
+    def test_label_for_unknown_position_is_reported(self) -> None:
+        labels = [
+            {"game": 0, "ply": 1, "reasons": ["eval_drop"]},
+            {"game": 1, "ply": 1, "reasons": ["material_loss", "king_safety_drop"]},
+            {"game": 2, "ply": 5, "reasons": ["eval_drop"]},
+        ]
+        self.assertEqual(
+            danger_flags.cross_check_labels(self.records, labels, DOC_THRESHOLDS),
+            [{"game": 2, "ply": 5, "expected": [], "actual": ["eval_drop"]}],
+        )
+
+    def test_invalid_label_rows_are_rejected(self) -> None:
+        bad_rows = [
+            "not a dict",
+            {"game": True, "ply": 1, "reasons": ["eval_drop"]},
+            {"game": 0, "ply": 0, "reasons": ["eval_drop"]},
+            {"game": 0, "ply": 1, "reasons": []},
+            {"game": 0, "ply": 1, "reasons": ["eval_drop", "eval_drop"]},
+            {"game": 0, "ply": 1, "reasons": ["unknown_reason"]},
+            {"game": 0, "ply": 1},
+        ]
+        for row in bad_rows:
+            with self.subTest(row=row):
+                with self.assertRaises(danger_flags.DangerFlagError):
+                    danger_flags.cross_check_labels(self.records, [row], DOC_THRESHOLDS)
+
+    def test_duplicate_label_is_rejected(self) -> None:
+        labels = [
+            {"game": 0, "ply": 1, "reasons": ["eval_drop"]},
+            {"game": 0, "ply": 1, "reasons": ["eval_drop"]},
+        ]
+        with self.assertRaises(danger_flags.DangerFlagError):
+            danger_flags.cross_check_labels(self.records, labels, DOC_THRESHOLDS)
+
+
 if __name__ == "__main__":
     unittest.main()
