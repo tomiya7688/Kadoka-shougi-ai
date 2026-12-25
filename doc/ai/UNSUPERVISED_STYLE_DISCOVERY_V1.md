@@ -102,6 +102,19 @@ Jensen-Shannon を選んだ理由は、0 を含む分布でも値が有限で、
 - 対局中の行動の収集と、Core への接続は含まない。依存: Core（未実装）
 - 関連: 品質多様性の記述子（#473、#556）とは別の実装。統合の判定は別 Issue で行う
 
+## 仕様不足（#275）
+
+Issue #275 の本文には目的と関連（Parent #205、Quality-Diversity / Latent Plan）だけがあり、次の項目は仕様が無いため推測で決めていません。決まるまで、下限の値と上の規則は仮の値として扱います。
+
+- 行動ラベルの語彙: どの行動（手の種類、局面の区分など）を数えるかが未定です。`vocabulary` の作り方は未定です。
+- 学習の目的: trajectory diversity を最大化する学習（latent skill の表現、更新の方法、停止の条件）が未定です。
+- 固有の対戦（`unique_matchup_rate`）の計算: 既存の AI Pool との対戦の偏りをどう数えるか（対局数、対戦相手の集合、差の測り方）が未定です。
+- 強さ（`strength_rate`）の対局条件: 相手、対局数、先後の扱いが未定です。
+- 下限の値（`STYLE_STRENGTH_MIN`、`STYLE_UNIQUE_MATCHUP_MIN`、`STYLE_DATA_DIVERSITY_MIN`）: 根拠となる対局評価の結果が無いため、仮の値です。
+- 保存の形式と場所: 発見したスタイル（代表の分布）をどこに、どの形式で保存するかが未定です。
+- AI Pool の specialist への接続: 保存したスタイルを specialist の候補としてどう登録し、どの経路で使うかが未定です。
+- 既存の品質多様性（#473、#556）との関係: 統合するかは別 Issue で判断します（本書の「未実装」と同じ扱い）。
+
 ## 関連
 
 - 実装: `tools/unsupervised_style/unsupervised_style.py`（`judge_style_keep` を含む）
