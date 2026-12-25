@@ -391,4 +391,161 @@ void CfrSolver::check_info_set(int info_set) const {
         throw std::out_of_range("情報集合の番号が範囲外です");
 }
 
+
+std::size_t sample_index(const std::vector<double>& probabilities, const double u) {
+    if (probabilities.empty())
+        throw std::invalid_argument("サンプリングの確率は1つ以上必要です");
+    if (!(u >= 0.0 && u < 1.0))
+        throw std::invalid_argument("サンプリングの乱数は0以上1未満である必要があります");
+    for (const double probability : probabilities) {
+        check_finite(probability, "サンプリングの確率");
+        if (probability < 0.0)
+            throw std::invalid_argument("サンプリングの確率は0以上である必要があります");
+    }
+    double cumulative = 0.0;
+    std::size_t last_positive = probabilities.size();
+    for (std::size_t a = 0; a < probabilities.size(); ++a) {
+        if (probabilities[a] > 0.0)
+            last_positive = a;
+        cumulative += probabilities[a];
+        // 確率が0の添字では累積が変わらないため、u を超えるのは確率が正の添字だけになる。
+        if (u < cumulative)
+            return a;
+    }
+    // 丸め誤差で累積が u に届かなければ、確率が正の最後の添字を選ぶ。
+    if (last_positive == probabilities.size())
+        throw std::invalid_argument("確率が全て0のため行動を選べません");
+    return last_positive;
+}
+
+ExternalSamplingSolver::ExternalSamplingSolver(const GameTree& tree, const std::uint64_t seed)
+    : tree_(tree), rng_(seed) {
+    tree_.validate();
+    if (tree_.num_players() < 2)
+        throw std::invalid_argument("外部サンプリングは2人以上のゲームを対象とします");
+    const auto sets = static_cast<std::size_t>(tree_.num_info_sets());
+    regret_.resize(sets);
+    strategy_sum_.resize(sets);
+    pending_.resize(sets);
+    for (std::size_t s = 0; s < sets; ++s) {
+        const auto actions = static_cast<std::size_t>(tree_.num_actions(static_cast<int>(s)));
+        regret_[s].assign(actions, 0.0);
+        strategy_sum_[s].assign(actions, 0.0);
+        pending_[s].assign(actions, 0.0);
+    }
+}
+
+void ExternalSamplingSolver::run(const int iterations) {
+    if (iterations < 0)
+        throw std::invalid_argument("反復回数は0以上である必要があります");
+    const int player_count = tree_.num_players();
+    for (int k = 0; k < iterations; ++k) {
+        for (int player = 0; player < player_count; ++player) {
+            for (auto& values : pending_)
+                std::fill(values.begin(), values.end(), 0.0);
+            sampled_walk(tree_.root(), player, 1.0);
+            apply_pending(player);
+        }
+        ++iterations_;
+    }
+}
+
+int ExternalSamplingSolver::iterations() const {
+    return iterations_;
+}
+
+std::vector<double> ExternalSamplingSolver::current_strategy(const int info_set) const {
+    check_info_set(info_set);
+    return regret_matching(regret_[static_cast<std::size_t>(info_set)]);
+}
+
+std::vector<double> ExternalSamplingSolver::average_strategy(const int info_set) const {
+    check_info_set(info_set);
+    return normalize(strategy_sum_[static_cast<std::size_t>(info_set)]);
+}
+
+const std::vector<double>& ExternalSamplingSolver::regret(const int info_set) const {
+    check_info_set(info_set);
+    return regret_[static_cast<std::size_t>(info_set)];
+}
+
+const std::vector<double>& ExternalSamplingSolver::strategy_sum(const int info_set) const {
+    check_info_set(info_set);
+    return strategy_sum_[static_cast<std::size_t>(info_set)];
+}
+
+double ExternalSamplingSolver::average_value(const int player) const {
+    if (player < 0 || player >= tree_.num_players())
+        throw std::out_of_range("プレイヤー番号が範囲外です");
+    return average_walk(tree_.root(), player);
+}
+
+double ExternalSamplingSolver::sampled_walk(const int node_id, const int player, const double own_reach) {
+    const GameNode& node = tree_.node(node_id);
+    if (node.kind == NodeKind::Terminal)
+        return node.utility[static_cast<std::size_t>(player)];
+    if (node.kind == NodeKind::Chance) {
+        // 偶然は確率に従って1つ選ぶ。到達確率はサンプリングが表すため、重みは掛けない。
+        const std::size_t chosen = sample_index(node.probabilities, uniform());
+        return sampled_walk(node.children[chosen], player, own_reach);
+    }
+    const auto info = static_cast<std::size_t>(node.info_set);
+    const std::vector<double> sigma = regret_matching(regret_[info]);
+    const std::size_t actions = node.children.size();
+    if (node.player == player) {
+        // 自分の手番は全行動をたどり、regret の増分と平均戦略の和（自分の到達確率で重み付け）を集める。
+        std::vector<double> action_value(actions, 0.0);
+        double node_value = 0.0;
+        for (std::size_t a = 0; a < actions; ++a) {
+            action_value[a] = sampled_walk(node.children[a], player, own_reach * sigma[a]);
+            node_value += sigma[a] * action_value[a];
+        }
+        for (std::size_t a = 0; a < actions; ++a) {
+            pending_[info][a] += action_value[a] - node_value;
+            strategy_sum_[info][a] += own_reach * sigma[a];
+        }
+        return node_value;
+    }
+    // 対戦相手の手番は、現在の戦略に従って行動を1つ選ぶ。
+    const std::size_t chosen = sample_index(sigma, uniform());
+    return sampled_walk(node.children[chosen], player, own_reach);
+}
+
+double ExternalSamplingSolver::average_walk(const int node_id, const int player) const {
+    const GameNode& node = tree_.node(node_id);
+    if (node.kind == NodeKind::Terminal)
+        return node.utility[static_cast<std::size_t>(player)];
+    if (node.kind == NodeKind::Chance) {
+        double value = 0.0;
+        for (std::size_t k = 0; k < node.children.size(); ++k)
+            value += node.probabilities[k] * average_walk(node.children[k], player);
+        return value;
+    }
+    const std::vector<double> strategy = average_strategy(node.info_set);
+    double value = 0.0;
+    for (std::size_t a = 0; a < node.children.size(); ++a)
+        value += strategy[a] * average_walk(node.children[a], player);
+    return value;
+}
+
+void ExternalSamplingSolver::apply_pending(const int player) {
+    for (std::size_t s = 0; s < regret_.size(); ++s) {
+        if (tree_.owner(static_cast<int>(s)) != player)
+            continue;
+        for (std::size_t a = 0; a < regret_[s].size(); ++a)
+            regret_[s][a] += pending_[s][a];
+    }
+}
+
+double ExternalSamplingSolver::uniform() {
+    // 64 ビットの整数の上位 53 ビットを使い、0以上1未満の一様な値にする（処理系に依らず同じ値になる）。
+    const std::uint64_t bits = rng_() >> 11;
+    return static_cast<double>(bits) * (1.0 / 9007199254740992.0);
+}
+
+void ExternalSamplingSolver::check_info_set(const int info_set) const {
+    if (info_set < 0 || info_set >= static_cast<int>(regret_.size()))
+        throw std::out_of_range("情報集合の番号が範囲外です");
+}
+
 } // namespace kadoka::cfr

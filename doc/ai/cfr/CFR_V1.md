@@ -1,14 +1,16 @@
 # CFR / CFR+ / Discounted CFR v1
 
-- 目的: 不完全情報ゲームで、情報集合ごとの regret（後悔）と平均戦略を保存しながら regret 最小化を反復する tabular CFR の family（CFR、CFR+、Discounted CFR）を定めます。
-- 状態: v1 実装（Issue #229）。小規模な展開型ゲーム木で動きます。Mahjong への接続、MCCFR（サンプリング）、共通 Strategy 契約への接続は未実装です（後述の状態表）。
-- 最終確認日: 2026-12-23
+- 目的: 不完全情報ゲームで、情報集合ごとの regret（後悔）と平均戦略を保存しながら regret 最小化を反復する CFR の family（CFR、CFR+、Discounted CFR の tabular 版と、外部サンプリングの MCCFR）を定めます。
+- 状態: v1 実装（Issue #229）。小規模な展開型ゲーム木で動きます。Mahjong への接続と共通 Strategy 契約（#208）への接続は未実装です（後述の接続規則と状態表）。
+- 最終確認日: 2026-12-25
 
 ## 要約
 
 CFR（Counterfactual Regret Minimization）は、不完全情報ゲームで、プレイヤーが各情報集合で行動の後悔を最小化するように戦略を更新する方法です。平均戦略は、反復ごとの戦略を到達確率で重み付けして平均したものです。2人零和ゲームでは平均戦略が均衡に近づきます。CFR+ は累積 regret を0で下から抑え、平均戦略に反復番号の重みをつけます。Discounted CFR（DCFR）は、反復が進むほど古い regret と平均戦略を割り引きます。
 
 本 v1 は、この3変種を `kadoka::cfr::CfrSolver` として提供します。入力は、展開型ゲーム木（`GameTree`）と設定（`CfrOptions`）です。出力は、情報集合ごとの regret、平均戦略の重み付き和、平均戦略の期待利得です。
+
+サンプリング版として、外部サンプリングの MCCFR を `kadoka::cfr::ExternalSamplingSolver` として提供します。木の全節を毎回たどらず、偶然と対戦相手の手番を1つずつ選んでたどるため、木が大きい時に1反復の計算量を抑えられます。
 
 麻雀（Mahjong）は多人数・一般和のゲームです。2人零和の理論（均衡への収束、exploitability による評価）をそのまま当てはめません。本 v1 は、各プレイヤーの regret 最小化と平均戦略の保存だけを行います。均衡からの距離は計算しません。
 
@@ -20,6 +22,7 @@ CFR（Counterfactual Regret Minimization）は、不完全情報ゲームで、�
 2. `CfrSolver solver(tree, CfrOptions{variant, DcfrParams{}})` で解法を作ります。作成時に木を検査し、コピーを保持します。
 3. `run(n)` で n 回反復します。呼び出しを分けても、反復数の合計が同じなら結果は完全に一致します。
 4. 結果を読みます。`average_strategy(s)`（平均戦略）、`current_strategy(s)`（現在の戦略）、`regret(s)`（累積 regret）、`strategy_sum(s)`（平均戦略の重み付き和）、`average_value(p)`（平均戦略の組でのプレイヤー p の期待利得）。
+5. サンプリング版は `ExternalSamplingSolver solver(tree, seed)` で作ります。シードは必須で、既定値はありません。同じシードと同じ反復数なら結果は一致します。
 
 ## 境界
 
@@ -28,7 +31,7 @@ CFR（Counterfactual Regret Minimization）は、不完全情報ゲームで、�
 | `GameTree`     | 展開型ゲーム木の構造、利得、確率、情報集合          | `tools/cfr`（構造の検査つき） |
 | `CfrSolver`    | regret 最小化の反復、平均戦略の保存          | 本書の仕様                |
 | ゲームのルール        | 手札の配り、合法手、利得の計算                | 含まない（利用側が木を作る）       |
-| 共通 Strategy 契約 | select / rank / evaluate の I/F | 未接続（#208 が main に無い） |
+| 共通 Strategy 契約 | select / rank / evaluate の I/F | 未接続（#208 が main に無い）。行動選択の純粋関数 `sample_index` だけを用意 |
 
 ## 仕様
 
@@ -54,6 +57,26 @@ CFR（Counterfactual Regret Minimization）は、不完全情報ゲームで、�
 | `CfrPlus` | 加えた後に 0 以上に抑える                                                 | 反復番号 `t` で重みづけ（線形平均）              | CFR+                                              |
 | `Dcfr`    | 反復ごとに正は `t^alpha/(t^alpha+1)`、負は `t^beta/(t^beta+1)` を掛けてから加える | 反復ごとに `(t/(t+1))^gamma` を掛けてから加える | 既定値は alpha=1.5、beta=0.5、gamma=2（Brown & Sandholm） |
 
+### 外部サンプリング MCCFR（ExternalSamplingSolver）
+
+1回の反復では、各プレイヤー `i` について木を1回たどります。
+
+- 偶然の節は、確率に従って子を1つ選びます。
+- 手番が `i` の節では、全行動をたどります。行動ごとの値 `v(a)` と節の値 `sum_a sigma(a) v(a)` から、regret の増分 `v(a) - v` を加えます。増分に対戦相手と偶然の到達確率は掛けません（サンプリングが確率を表すため）。平均戦略には、自分の到達確率 `pi_i` で重み付けした `sigma(a)` を加えます。
+- 手番が他のプレイヤーの節では、現在の戦略 `sigma` に従って行動を1つ選んでたどります。
+
+増分は、たどりの後にまとめて適用します。反復ごとの regret の適用は CFR と同じ順（交互更新）です。
+
+乱数は 64 ビットの Mersenne Twister（`std::mt19937_64`）で、一様乱数は上位 53 ビットを 2 の 53 乗で割って作ります。標準ライブラリの分布関数は使わないため、同じシードなら処理系に依らず同じ乱数列になります。乱数の状態は解法が保持するので、反復を分けて実行しても一括実行と一致します。
+
+変種は持ちません（CFR+ の下限と DCFR の割引は本クラスでは扱いません）。2人以上のゲームだけを対象とし、1人のゲームは拒否します。
+
+平均戦略の重みは、サンプリングの確率と組み合わせた近似です。その収束の理論的な保証は本書の範囲外です。Kuhn poker で理論値に近づくことを、テストで確かめます（許容誤差と反復数はテストの中で定め、仮の値（#229）と同じ行に書いています）。
+
+### 行動選択の純粋関数（sample_index）
+
+確率の列と一様乱数 `u`（0以上1未満）から、累積確率が `u` を初めて超える添字を返します。確率0の添字は選ばれません。丸め誤差で超えなければ、確率が正の最後の添字を返します。この関数は、後述の接続規則で Strategy の行動選択に使う接続の口です。
+
 ### 木の検査
 
 - 根が設定され、他の節の子ではないこと。
@@ -72,14 +95,28 @@ CFR（Counterfactual Regret Minimization）は、不完全情報ゲームで、�
 | CFR+、DCFR を実装候補として検討する          | 実装済み（検討の結果、両方を変種として持つ）                            | `kuhn_converges`、`regret_and_average_are_stored`            |
 | regret と average strategy を保存する | 実装済み（情報集合ごとに保持し、読み出せる）                            | `regret_and_average_are_stored`、`resume_matches_single_run` |
 | 多人数・一般和の前提を取り違えない               | 実装済み（均衡の保証と exploitability を主張しない。3人ゲームで挙動だけ確かめる） | `three_player_dominant_action`                              |
+| sampling/MCCFR（実装候補） | 実装済み（外部サンプリング。Kuhn poker で理論値に近づく） | `external_sampling_converges`、`external_sampling_is_reproducible_and_resumable` |
+| 行動選択の接続の口 | 実装済み（純粋関数。Strategy 契約への接続は未実装） | `sample_index_selects_by_cumulative` |
+
+## 接続規則（未実装・前提不足）
+
+Mahjong への接続と #208 の共通契約は、main に依存先が無いため未実装です。ここでは、依存先が入った時の接続規則だけを定めます。
+
+- 木の作り方: 利用側が、小規模な抽象ゲームを `GameTree` として作ります。手札の隠れた情報は、自分の手牌と公開された行動の履歴で情報集合を表します。配牌とツモは偶然の節にします。プレイヤー数は席の数にします。
+- 利得: 利得の定義（順位点、点数、勝率など）は利用側が決めます。本文に値が無いため、本 v1 は値を決めません（仮の値（#229）は置きません）。
+- 完全記憶（perfect recall）: 利用側が情報集合を正しく作る前提です。本 v1 は検査しません。
+- 行動選択: #208 の Strategy の select は、`average_strategy` の結果と一様乱数を `sample_index` に渡して行います。乱数は利用側が与えます。
+- 多人数・一般和: Mahjong の木は多人数・一般和です。2人零和の均衡や exploitability を、接続後の評価に使わないことを規則とします。
 
 ## 未実装と前提不足
 
-- MCCFR（サンプリング版）は未実装です。Issue の実装候補の1つですが、完了条件に含まれていないため、v1 では見送ります。
+- MCCFR の outcome sampling（1経路だけを重み付きで更新する版）は未実装です。v1 は external sampling だけを実装します。
+- CFR+ と DCFR の割引を、サンプリング版に入れる作業は未実装です。
 - Mahjong の木（手札の隠れた情報、ツモ、多人数の手番）は未実装です。main に麻雀のゲーム実装が無いため、Mahjong への接続は前提不足です。小規模抽象ゲームの木は利用側が作ります。
-- 共通 Strategy 契約（#208）は main に無いため、`CfrSolver` は共通 I/F に接続していません。
+- 共通 Strategy 契約（#208）は main に無いため、`CfrSolver` と `ExternalSamplingSolver` は共通 I/F に接続していません。
 - 均衡からの距離（exploitability）は計算しません。収束の確認は、既知の均衡値（Kuhn poker の -1/18）との比較で行います。
 
 ## テストと検査
 
 - `kadoka_cfr_test`（`tests/cfr_test.cpp`）が次を確かめます。Kuhn poker で3変種が理論値に収束すること。平均戦略が確率分布であること。CFR+ の regret が0以上であること。分割した反復が一括実行と一致すること。3人ゲームで支配的な行動が現れること。不正な木と引数が拒否されること。
+- 追加で、`sample_index` が累積確率で添字を選び、不正な入力を拒否すること。外部サンプリング MCCFR が Kuhn poker の理論値に近づくこと（シード 1、20000 反復、許容誤差 0.02。仮の値（#229））。同じシードで分割した反復が一括実行と一致すること。1人のゲームと不正な引数が拒否されること。

@@ -13,8 +13,10 @@ namespace {
 using kadoka::cfr::CfrOptions;
 using kadoka::cfr::CfrSolver;
 using kadoka::cfr::DcfrParams;
+using kadoka::cfr::ExternalSamplingSolver;
 using kadoka::cfr::GameTree;
 using kadoka::cfr::Variant;
+using kadoka::cfr::sample_index;
 
 /* {"責務": "require: Releaseでも回帰条件を評価し、失敗理由を報告する", "処理": ["1: 条件が偽なら例外を送出する"], "引数": {"condition": "期待条件", "message": "失敗理由"}, "戻り値": {}, "副作用": "なし", "エラー": "期待条件が偽ならruntime_error"} */
 void require(const bool condition, const std::string& message) {
@@ -286,6 +288,108 @@ void test_invalid_inputs_are_rejected() {
     expect_throw<std::out_of_range>([&solver] { solver.average_value(2); }, "範囲外のプレイヤーを拒否しません");
 }
 
+/* {
+  "責務": "sample_index が累積確率で添字を選び、不正な入力を拒否することを確かめる",
+  "処理": [
+    "1: 確率 (0.2, 0.3, 0.5) で u=0.1, 0.25, 0.6 を与え、添字 0, 1, 2 が選ばれることを確かめる",
+    "2: 確率0の添字は選ばれないことを確かめる",
+    "3: 空の列、負の確率、範囲外の u、全て0の確率を拒否することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": "違反があれば runtime_error"
+} */
+void test_sample_index_selects_by_cumulative() {
+    const std::vector<double> probabilities{0.2, 0.3, 0.5};
+    require(sample_index(probabilities, 0.1) == 0, "u=0.1 は添字0を選ぶべきです");
+    require(sample_index(probabilities, 0.25) == 1, "u=0.25 は添字1を選ぶべきです");
+    require(sample_index(probabilities, 0.6) == 2, "u=0.6 は添字2を選ぶべきです");
+    require(sample_index({0.0, 1.0, 0.0}, 0.0) == 1, "確率0の添字が選ばれました");
+    expect_throw<std::invalid_argument>([] { sample_index({}, 0.5); }, "空の確率列を拒否しません");
+    expect_throw<std::invalid_argument>([] { sample_index({-0.5, 1.5}, 0.5); }, "負の確率を拒否しません");
+    expect_throw<std::invalid_argument>([] { sample_index({0.5, 0.5}, 1.0); }, "u=1 を拒否しません");
+    expect_throw<std::invalid_argument>([] { sample_index({0.0, 0.0}, 0.5); }, "全て0の確率を拒否しません");
+}
+
+/* {
+  "責務": "外部サンプリング MCCFR が Kuhn poker の P1 の理論値（-1/18）に、十分な反復の後に近づくことを確かめる",
+  "処理": [
+    "1: シード 1 で 20000 回反復する（仮の値（#229））",
+    "2: 両プレイヤーの平均戦略の期待利得が理論値から 0.02 以内かを検査する（仮の値（#229））"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": "収束しなければ runtime_error"
+} */
+void test_external_sampling_converges() {
+    const GameTree tree = build_kuhn();
+    ExternalSamplingSolver solver(tree, 1);
+    solver.run(20000); // 仮の値（#229）
+    require(solver.iterations() == 20000, "反復数が一致しません");
+    const double expected = -1.0 / 18.0;
+    require(std::fabs(solver.average_value(0) - expected) < 0.02, "P1 の平均戦略の期待利得が理論値に近づいていません"); // 仮の値（#229）
+    require(std::fabs(solver.average_value(1) + expected) < 0.02, "P2 の平均戦略の期待利得が零和の理論値に近づいていません"); // 仮の値（#229）
+    for (int s = 0; s < tree.num_info_sets(); ++s) {
+        double total = 0.0;
+        for (const double value : solver.average_strategy(s))
+            total += value;
+        require(std::fabs(total - 1.0) < 1e-12, "平均戦略の和が1になりません");
+    }
+}
+
+/* {
+  "責務": "同じシードでは結果が一致し、反復を分けて実行しても一括実行と一致する（乱数の状態を保存した再開）ことを確かめる",
+  "処理": [
+    "1: シード 7 で 300 回と 200 回に分けた解と、500 回の一括の解の平均戦略を比べる",
+    "2: 同じシードの別の解と、regret と平均戦略の和が完全に一致するかを検査する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": "不一致があれば runtime_error"
+} */
+void test_external_sampling_is_reproducible_and_resumable() {
+    const GameTree tree = build_kuhn();
+    ExternalSamplingSolver split(tree, 7);
+    split.run(300);
+    split.run(200);
+    ExternalSamplingSolver whole(tree, 7);
+    whole.run(500);
+    require(split.iterations() == 500 && whole.iterations() == 500, "反復数が一致しません");
+    for (int s = 0; s < tree.num_info_sets(); ++s) {
+        require(split.average_strategy(s) == whole.average_strategy(s), "分割実行と一括実行で平均戦略が一致しません");
+        require(split.regret(s) == whole.regret(s), "分割実行と一括実行で regret が一致しません");
+        require(split.strategy_sum(s) == whole.strategy_sum(s), "分割実行と一括実行で平均戦略の和が一致しません");
+    }
+}
+
+/* {
+  "責務": "外部サンプリング MCCFR が不正な木と引数を拒否することを確かめる",
+  "処理": [
+    "1: 1人のゲーム木と負の反復回数を拒否する",
+    "2: 範囲外の情報集合を拒否する"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": "なし",
+  "エラー": "拒否されない時 runtime_error"
+} */
+void test_external_sampling_rejects_invalid_inputs() {
+    expect_throw<std::invalid_argument>(
+        [] {
+            GameTree tree(1);
+            tree.set_root(tree.add_terminal({1.0}));
+            ExternalSamplingSolver solver(tree, 1);
+        },
+        "1人のゲーム木を拒否しません");
+    const GameTree tree = build_kuhn();
+    ExternalSamplingSolver solver(tree, 1);
+    expect_throw<std::invalid_argument>([&solver] { solver.run(-1); }, "負の反復回数を拒否しません");
+    expect_throw<std::out_of_range>([&solver] { solver.average_strategy(99); }, "範囲外の情報集合を拒否しません");
+}
+
 } // namespace
 
 int main() {
@@ -295,6 +399,10 @@ int main() {
         {"resume_matches_single_run", test_resume_matches_single_run},
         {"three_player_dominant_action", test_three_player_dominant_action},
         {"invalid_inputs_are_rejected", test_invalid_inputs_are_rejected},
+        {"sample_index_selects_by_cumulative", test_sample_index_selects_by_cumulative},
+        {"external_sampling_converges", test_external_sampling_converges},
+        {"external_sampling_is_reproducible_and_resumable", test_external_sampling_is_reproducible_and_resumable},
+        {"external_sampling_rejects_invalid_inputs", test_external_sampling_rejects_invalid_inputs},
     };
     int failures = 0;
     for (const auto& [name, test] : tests) {
