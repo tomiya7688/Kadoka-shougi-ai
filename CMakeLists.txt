@@ -476,6 +476,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_tree_search_strategy_test COMMAND kadoka_tree_search_strategy_test)
 endif()
 
+# { 責務: [kadoka_shogi_student_of_games: レグレット・マッチング、ベイズ更新の信念、対局結果による選択、同一予算の検査を提供する（Student of Games 型の独立部品）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_student_of_games tools/student_of_games/src/sog_components.cpp)
+
+target_include_directories(kadoka_shogi_student_of_games PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/student_of_games/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_student_of_games_test: レグレット・マッチング、信念更新、結果による選択、同一予算の検査と不正入力を検証する], 依存: [kadoka_shogi_student_of_games] }
+  add_executable(kadoka_student_of_games_test tests/student_of_games_test.cpp)
+  target_link_libraries(kadoka_student_of_games_test PRIVATE kadoka_shogi_student_of_games)
+  add_test(NAME kadoka_student_of_games_test COMMAND kadoka_student_of_games_test)
+endif()
+
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_alpha_beta tools/alpha_beta/src/alpha_beta_search.cpp
                                     tools/alpha_beta/src/evaluation_terms.cpp)
