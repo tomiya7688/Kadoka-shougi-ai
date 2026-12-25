@@ -263,16 +263,23 @@ shogi::SearchResult PureBestFirstSearchEngine::search(const shogi::SearchRequest
     const auto callbacks = make_core_callbacks(history, config_.incremental_repetition, stats);
     const auto outcome = BestFirstSearch<CoreState, CoreMove>::search(request.position, callbacks, options);
 
+    // depth は完全探索深度（全ての深さ以下が解決済みの最大）。設定上限や展開の最深は info に別に書く
     shogi::SearchResult result;
     result.best_move = outcome.best_move.value_or(CoreMove{});
     result.score_cp = to_score_cp(outcome.value);
     result.nodes = outcome.expansions;
-    result.depth = static_cast<unsigned>(options.max_depth);
+    result.depth = static_cast<unsigned>(std::max(outcome.complete_depth, 0));
     result.info = "pure_best_first_search max_depth=" + std::to_string(options.max_depth) +
+                  " complete_depth=" + std::to_string(outcome.complete_depth) +
+                  " max_created_depth=" + std::to_string(outcome.max_created_depth) +
+                  " max_expanded_depth=" + std::to_string(outcome.max_expanded_depth) +
                   " expansion_budget=" + std::to_string(options.expansion_budget) +
                   " expansions=" + std::to_string(outcome.expansions) +
                   " nodes_created=" + std::to_string(outcome.nodes_created) +
+                  " evaluations=" + std::to_string(outcome.evaluations) +
+                  " terminal_nodes=" + std::to_string(outcome.terminal_nodes) +
                   " stop=" + stop_reason_name(outcome.stop) +
+                  " incremental_repetition=" + (config_.incremental_repetition ? "true" : "false") +
                   " repetition_full_checks=" + std::to_string(stats->full_checks) +
                   " repetition_skipped=" + std::to_string(stats->skipped) + " seed=none(no randomness)";
     return result;
@@ -295,6 +302,7 @@ best::Participant make_registry_participant(const PureBestFirstConfig& config) {
         {"max_depth", std::to_string(config.max_depth)},
         {"expansion_budget", std::to_string(config.expansion_budget)},
         {"seed", "none"},
+        {"incremental_repetition", config.incremental_repetition ? "true" : "false"},
     });
     participant.orchestrator_config_hash = best::compute_config_hash(std::map<std::string, std::string>{
         {"orchestrator", "none"},
