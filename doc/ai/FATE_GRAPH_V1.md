@@ -118,6 +118,21 @@ FateBreakScore(a) = Σ_P ( Criticality_before(P) − Criticality_after_a(P) )
 - 前提の因果性（必要性）は、この層では推定の入力として扱う。反事実による確認は後続単位で実装する。
 - AND/OR の組の意味（`FateJoin`）は実装済み（決定の理由と退けた案は補足の節）。代替経路の再探索は v3 の要件で、探索を必要とするため後続単位にする。
 
+## 仕様不足（#387）
+
+Issue #387 の本文に定義がなく、この作業では推測で決めず未決のままにした項目です。決めるまで、対応する実装は後続単位にします。
+
+- 前提の抽出（PrerequisiteExtractor）: 「探索の PV から何を前提とみなすか」の手順が無い。どの PV（上位 K 本のうち何手目まで）を使い、どの時点の局面で必要性を見るかが未定。依存: 探索（#387 の v0 手順 1 と 4）。
+- 必要度・危険・確からしさ（necessity・damage・confidence）の算出式: 式の入力（反事実の結果、評価差、棋譜の頻度のどれか）が書かれていない。依存: 反事実の確認と対局評価。
+- 共有依存（shared_dependency）と FateNode の値の対応: `FateNode` の `shared_dependency` 欄と、計算で得る `SharedDependency(P)` の関係（欄に保存するか、都度計算するか）が未定。
+- 前提の種類の定義: v0 の7種（駒の存在・不在、開いた筋、物的資源、成りの到達、玉の逃げ道の除去）について、Square・PieceType をどう埋めるかの規則が無い。現在の抽出対象はマス支配の1種だけ。
+- 未来事象の閾値: 「大きな駒得」の銀相当以上（価値 5）、突破の自陣3段、要所の5五周辺3×3 は担当の既定値。Issue に値が無い（上の「既定の判定」を参照）。
+- 候補手の種類（捨て駒・玉の移動・合駒による遮断など）ごとの得点の扱い: Issue は候補の例を挙げるだけで、遮断や玉の移動が FateBreakScore にどう入るかが未定。
+- epsilon の値: Criticality の分母の epsilon と、強さの下限の `epsilon_cp` は値が書かれていない（既定値は設計の表を参照）。
+- 強さの下限を外すモード（PURE_FATE_BREAK）: 外す条件・対象の局面・評価の使い方が未定。依存: 対局評価。
+- キャッシュのキー（PositionKey・SearchConfigHash・EventDetectorVersion・PrerequisiteExtractorVersion）: 各版の値の決め方と、探索設定のハッシュの定義が無い。依存: 探索。
+- TurnContext 共有グラフ・対局評価・GUI・棋譜からのオフライン因果再分析: 依存先（#378・#323・棋譜の再分析）が未実装。
+
 ## 補足（Core 接続層と DestroyCost・AND/OR の決定）
 
 Core の合法手と利きを使う部分は `tools/fate_graph/include/kadoka/fate/fate_core_adapter.hpp` の接続層に置きます。標準ライブラリだけの純粋層（`kadoka_shogi_fate_graph`）には Core を依存させません。
