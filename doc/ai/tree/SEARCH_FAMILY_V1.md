@@ -97,6 +97,17 @@
 - 信頼度の定義の統一（αβ・Expectimax・Beam の信頼度は反復関数が返す値のみ。定義は #208 の confidence 契約）。
 - StrategyEngine への接続（依存: #205 の StrategyEngine、#208 の Game Adapter）。
 
+## 仕様不足（#210）
+
+完了条件（共通設定・停止条件・confidence・compute budget 対応の定義と、代表ゲームでの baseline）のうち、次は依存先の仕様が無いため未完了です。
+
+- 代表ゲームの baseline: 対局ランナーと Game Adapter の共通契約（#208）が必要です。必要な仕様は、局面の合法手列挙、終局判定、対局の勝敗と手数の記録、同じ予算での複数ファミリの対戦方法です。
+- αβ・MCTS の既存探索ループの `run_until_stop` への接続: #208 の evaluator / confidence 契約が必要です。必要な仕様は、各反復が使ったノード数を返す規則と、MCTS の訪問数の取り方です。
+- Expectimax の chance node と Beam の幅制御: #208 の chance event 契約と Game Adapter 契約が必要です。必要な仕様は、確率的な分岐の表現と、各深さで残す候補数の決め方です。
+- 既定値の置き換え（上の表の仮の値）: 上の baseline が必要です。現状の値はすべて #210 の仮の値です。
+- `time_limit` による停止: 時計で判定する規則（経過時間の計測単位と、予算との優先順位）が必要です。
+- 信頼度の統一定義: #208 の confidence 契約が必要です。
+
 ## 検査
 
 `kadoka_search_family_test`（CTest 登録）で次を確かめます。
