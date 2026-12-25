@@ -161,6 +161,13 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_doors: Doors へようこその低水準入力・全結合 Policy / Value 網・直接方策と固定予算探索の Engine を提供する（Issue #320）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_doors tools/doors/src/doors_network.cpp tools/doors/src/doors_engine.cpp)
+set_target_properties(kadoka_shogi_doors PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+add_dependencies(kadoka_shogi_doors kadoka_rule_check)
+target_include_directories(kadoka_shogi_doors PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/doors/include)
+target_link_libraries(kadoka_shogi_doors PUBLIC kadoka_shogi_core)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1042,6 +1049,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [doors_test: Doors の入力表現・網の形状・seed 再現・重みファイルの往復・直接方策と固定予算探索を検証する（Issue #320）], 依存: [kadoka_shogi_doors] }
+  add_executable(doors_test tests/doors_test.cpp)
+  target_link_libraries(doors_test PRIVATE kadoka_shogi_doors)
+  add_test(NAME doors_test COMMAND doors_test)
+  if(MSVC)
+    target_compile_options(doors_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(doors_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
