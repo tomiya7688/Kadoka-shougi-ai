@@ -592,6 +592,55 @@ void test_benchmark() {
 
 } // namespace
 
+/*
+{
+  "責務": { "test_side_mirror": "先後と盤面を反転した局面で、RomEngine が元の手を反転した同じ手を選ぶことを確かめる" },
+  "処理": [
+    "無償捕獲の局面を 180 度回転して先後を入れ替えた局面を用意する",
+    "元の局面と反転した局面で RomEngine の指し手を求める",
+    "元の局面は 2i2e、反転した局面は 8a8e（元の手の反転）になることを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "g_checks": "件数を書き換える" },
+  "エラー": { "runtime_error": "不一致のとき" }
+}
+*/
+void test_side_mirror() {
+    const char* const kMirrorSfen = "1r2k4/9/9/9/1B7/9/9/9/4K4 w - 1";
+    RomEngine engine(std::make_unique<StubEngine>(), RomConfig{});
+    const auto original = engine.search(Position::from_sfen(kFreeCaptureSfen), kadoka::shogi::SearchLimits{});
+    const auto mirrored = engine.search(Position::from_sfen(kMirrorSfen), kadoka::shogi::SearchLimits{});
+    require(kadoka::shogi::move_to_usi(original.best_move) == "2i2e", "original position must pick 2i2e");
+    require(kadoka::shogi::move_to_usi(mirrored.best_move) == "8a8e",
+            "the mirrored position must pick the mirrored move 8a8e");
+}
+
+/*
+{
+  "責務": { "test_terminal": "合法手が無い（詰み）局面では RomEngine が基準 Engine の結果をそのまま返すことを確かめる" },
+  "処理": [
+    "後手の玉が 1a で詰んでいる局面の合法手が空であることを確かめる",
+    "基準 Engine の結果と RomEngine の結果の評価値と探索ノード数が一致することを確かめる"
+  ],
+  "引数": {},
+  "戻り値": {},
+  "副作用": { "g_checks": "件数を書き換える" },
+  "エラー": { "runtime_error": "不一致のとき、または例外が出たとき" }
+}
+*/
+void test_terminal() {
+    const char* const kMateSfen = "8k/8G/9/9/9/9/9/9/K7R w - 1";
+    const Position position = Position::from_sfen(kMateSfen);
+    require(kadoka::shogi::generate_legal_moves(position).empty(), "the fixture must have no legal moves");
+    StubEngine base;
+    const auto expected = base.search(position, kadoka::shogi::SearchLimits{});
+    RomEngine engine(std::make_unique<StubEngine>(), RomConfig{});
+    const auto result = engine.search(position, kadoka::shogi::SearchLimits{});
+    require(result.score_cp == expected.score_cp && result.nodes == expected.nodes,
+            "a terminal position must return the base engine result");
+}
+
 int main() {
     try {
         test_contact();
@@ -610,6 +659,8 @@ int main() {
         test_all_candidates();
         test_telemetry();
         test_benchmark();
+        test_side_mirror();
+        test_terminal();
     } catch (const std::exception& error) {
         std::cerr << "rom test failed: " << error.what() << '\n';
         return 1;
