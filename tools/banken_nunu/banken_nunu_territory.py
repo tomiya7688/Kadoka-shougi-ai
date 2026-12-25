@@ -161,8 +161,10 @@ class Observation:
 #     "match_kind": "一致の種類",
 #     "familiarity_level": "信頼度の段階",
 #     "fallback_comparison": "専門モデルと fallback の候補を比べるか",
-#     "reason": "判定の理由（日本語の短い説明）"
-#   }
+#     "reason": "判定の理由（日本語の短い説明）",
+#     "on_route": "正規経路の上での判定なら True、定跡から逸脱した後の判定なら False"
+#   },
+#   "補足": ["on_route は既定値を持たず、作るすべての箇所で明示する"]
 # }
 @dataclass(frozen=True)
 class TerritoryDecision:
@@ -171,6 +173,7 @@ class TerritoryDecision:
     familiarity_level: FamiliarityLevel
     fallback_comparison: bool
     reason: str
+    on_route: bool
 
 
 # 局面の信頼度 score を決定的に計算する。
@@ -232,16 +235,17 @@ def is_route_prefix(territory: OpeningTerritory, route: Sequence[str]) -> bool:
 # 1 手後の観測から縄張りの状態を決める（記憶を持たない判定）。
 # {
 #   "責務": {"classify": "観測から ROUTE / IN / NEAR / OUT のいずれかを決める"},
-#   "処理": ["経路が正規の接頭辞で、手数が上限以内かを見る", "anchor への一致の種類を求める", "familiarity を求めて段階を決める", "段階と一致から状態を選ぶ"],
+#   "処理": ["経路が正規の接頭辞で、手数が上限以内かを見る", "anchor への一致の種類を求める", "familiarity を求めて段階を決める", "正規経路上なら ROUTE か IN を、逸脱後なら段階と一致から状態を選ぶ"],
 #   "引数": {
 #     "territory": "縄張りの定義",
 #     "obs": "1 手後の観測",
 #     "policy": "信頼度のしきい値"
 #   },
-#   "戻り値": {"decision": "状態・一致の種類・信頼度の段階・比較の要否・理由"},
+#   "戻り値": {"decision": "状態・一致の種類・信頼度の段階・比較の要否・理由・正規経路上かどうか"},
 #   "補足": [
 #     "定跡から外れた後は、盤面の類似だけで定跡へ戻す判定をしない",
-#     "anchor に到達していても、信頼度が低ければ OUT にする"
+#     "anchor に到達していても、信頼度が低ければ OUT にする",
+#     "正規経路上の判定（on_route=True）と逸脱後の判定（on_route=False）を区別し、逸脱の判定は tracker が使う"
 #   ]
 # }
 def classify(territory: OpeningTerritory, obs: Observation, policy: FamiliarityPolicy) -> TerritoryDecision:
@@ -260,20 +264,20 @@ def classify(territory: OpeningTerritory, obs: Observation, policy: FamiliarityP
 
     # 正規経路の上で anchor に届いていない
     if on_route and anchor_kind is MatchKind.NONE:
-        return TerritoryDecision(TerritoryState.ROUTE, MatchKind.EXACT_ROUTE, level, False, "canonical route 上で anchor に未到達")
+        return TerritoryDecision(TerritoryState.ROUTE, MatchKind.EXACT_ROUTE, level, False, "canonical route 上で anchor に未到達", True)
     # 正規経路の上で anchor に届いた
     if on_route:
-        return TerritoryDecision(TerritoryState.IN_TERRITORY, anchor_kind, level, False, "canonical route 上で anchor に到達")
+        return TerritoryDecision(TerritoryState.IN_TERRITORY, anchor_kind, level, False, "canonical route 上で anchor に到達", True)
     # 定跡から外れた後の判定（段階で決める）
     if level is FamiliarityLevel.HIGH:
         # anchor に合流していれば IN、そうでなければ NEAR として専門モデルを続ける
         if anchor_kind is not MatchKind.NONE:
-            return TerritoryDecision(TerritoryState.IN_TERRITORY, anchor_kind, level, False, "逸脱後も anchor に合流し信頼度が高い")
-        return TerritoryDecision(TerritoryState.NEAR_TERRITORY, MatchKind.NEAR, level, False, "逸脱後も信頼度が高い")
+            return TerritoryDecision(TerritoryState.IN_TERRITORY, anchor_kind, level, False, "逸脱後も anchor に合流し信頼度が高い", False)
+        return TerritoryDecision(TerritoryState.NEAR_TERRITORY, MatchKind.NEAR, level, False, "逸脱後も信頼度が高い", False)
     if level is FamiliarityLevel.MEDIUM:
         # 専門モデルと fallback の候補を比べる
-        return TerritoryDecision(TerritoryState.NEAR_TERRITORY, MatchKind.NEAR, level, True, "逸脱後で信頼度が中程度のため候補を比較")
-    return TerritoryDecision(TerritoryState.OUT_OF_TERRITORY, MatchKind.NONE, level, False, "信頼度が低く縄張りの外")
+        return TerritoryDecision(TerritoryState.NEAR_TERRITORY, MatchKind.NEAR, level, True, "逸脱後で信頼度が中程度のため候補を比較", False)
+    return TerritoryDecision(TerritoryState.OUT_OF_TERRITORY, MatchKind.NONE, level, False, "信頼度が低く縄張りの外", False)
 
 
 # 対局中の縄張り状態を履歴付きで追う。ROUTE に一度戻ることを禁止する。
@@ -299,16 +303,17 @@ class TerritoryTracker:
 
     # {
     #   "責務": {"observe": "1 手後の観測を判定し、履歴に追加する"},
-    #   "処理": ["classify で判定する", "ROUTE へ戻っていないか確かめる", "履歴に追加する"],
+    #   "処理": ["classify で判定する", "過去に正規経路から逸脱した判定があるかを確かめる", "逸脱後に ROUTE が出ていないか確かめる", "履歴に追加する"],
     #   "引数": {"obs": "1 手後の観測"},
     #   "戻り値": {"decision": "今回の判定結果"},
-    #   "エラー": {"RuntimeError": "逸脱後に ROUTE が出た時"}
+    #   "エラー": {"RuntimeError": "逸脱後に ROUTE が出た時"},
+    #   "補足": ["正規経路上で anchor に到達した後の ROUTE は逸脱ではないため拒否しない"]
     # }
     def observe(self, obs: Observation) -> TerritoryDecision:
         decision = classify(self.territory, obs, self.policy)
-        # 過去に ROUTE 以外へ出ていた後で ROUTE に戻るのは禁止
-        left_route = any(item.state is not TerritoryState.ROUTE for item in self.history)
-        if left_route and decision.state is TerritoryState.ROUTE:
+        # 過去に正規経路から外れた判定があった後で ROUTE に戻るのは禁止
+        deviated = any(not item.on_route for item in self.history)
+        if deviated and decision.state is TerritoryState.ROUTE:
             raise RuntimeError("逸脱の後に ROUTE へ戻る判定は禁止です")
         self.history.append(decision)
         return decision

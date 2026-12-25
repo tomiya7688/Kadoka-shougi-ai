@@ -166,6 +166,33 @@ class BankenNunuTerritoryTest(unittest.TestCase):
             tracker.observe(self._obs("P1", ("a",)))
         self.assertEqual(len(tracker.history), 2)
 
+    # {
+    #   "責務": {"test_route_after_anchor_on_route_is_allowed": "正規経路で anchor に到達した後、経路の先の局面で ROUTE が出ても例外にならないことを確かめる"},
+    #   "処理": ["正規経路 a-b-c の anchor P3 で IN にする", "同じ正規経路上の別の枝 a-b-d の未到達局面を渡す", "ROUTE になり、例外にならないことを見る"],
+    #   "補足": ["逸脱していないので、IN の後に ROUTE が出ても不変条件の違反ではない"]
+    # }
+    def test_route_after_anchor_on_route_is_allowed(self) -> None:
+        tracker = bt.TerritoryTracker(self._territory())
+        first = tracker.observe(self._obs("P3", ("a", "b", "c")))
+        self.assertIs(first.state, bt.TerritoryState.IN_TERRITORY)
+        second = tracker.observe(self._obs("Q2", ("a", "b", "d")))
+        self.assertIs(second.state, bt.TerritoryState.ROUTE)
+        self.assertEqual(len(tracker.history), 2)
+
+    # {
+    #   "責務": {"test_route_after_deviation_raises": "逸脱の判定（OUT）の後に ROUTE が出たら RuntimeError になることを確かめる"},
+    #   "処理": ["正規経路の観測の後に逸脱の観測（OUT）を渡す", "正規経路の局面（ROUTE 相当）を渡す", "RuntimeError になることを見る"],
+    #   "エラー": {"RuntimeError": "逸脱後に ROUTE が出たとき"}
+    # }
+    def test_route_after_deviation_raises(self) -> None:
+        tracker = bt.TerritoryTracker(self._territory())
+        tracker.observe(self._obs("P1", ("a",)))
+        deviated = tracker.observe(self._obs("Q1", ("a", "z"), distance=9, visits=50))
+        self.assertIs(deviated.state, bt.TerritoryState.OUT_OF_TERRITORY)
+        with self.assertRaises(RuntimeError):
+            tracker.observe(self._obs("Q2", ("a", "b")))
+        self.assertEqual(len(tracker.history), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
