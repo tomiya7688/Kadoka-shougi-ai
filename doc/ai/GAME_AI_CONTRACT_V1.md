@@ -50,6 +50,16 @@
 - 軽量 Strategy の差し替えは、Nim の Adapter 上で Random と Greedy の 2 種類を使って検査しています。Shougi、Othello、Mahjong、Chess、Tetris の Adapter での動作は未実装（依存: 各ゲームの Adapter）。
 - checkpoint の永続化、中断後の再開の保存形式: 契約は `resume` の関数形だけを定めます。保存形式は checkpoint 管理の設計で定めます（既存の checkpoint 管理の文書を参照）。
 
+## 仕様不足（#208）
+
+以下は Issue #208 の本文だけでは決まらず、推測で定めていない項目です。次の設計で決めます。
+
+- Evaluator、Searcher、Router、Orchestrator の型: Issue の設計対象に含まれますが、役割と入出力の形が未定です。v1 では Strategy の rank で代替しています。
+- manifest 接続の形式: 手法（Strategy・Trainer）を #205 の共通 manifest のどの項目に載せるか、項目名と schema が未定です（`KADOKA_BEST_MANIFEST_V1` は Raw・Integrated・Full の構成を扱います）。
+- chance と hidden-information の concept の形式: Mahjong の山、Tetris の出現順をどの型で表すかが未定です。
+- Tetris の継続的な意思決定の粒度: 1 手をピース配置とするか、回転や移動の単位とするかが未定です。
+- ComputeBudget の強制: `time_limit_ms` の計測の始点と、`node_limit` の数え方（探索ノード、評価回数のどちらか）が未定です。
+
 ## 完了確認
 
 - `game_ai_contract_test` は、Nim の Adapter が GameAdapter を満たすこと、Random と Greedy の Strategy が Strategy を満たすこと、ToyTrainer が Trainer を満たすことを static_assert で確かめます。
