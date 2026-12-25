@@ -374,6 +374,60 @@ void test_seed_is_deterministic() {
 }
 
 // {
+//   責務: [test_tie_order_is_scored_and_seed_dependent: 全候補を拒否させて提出順を取り、評価の高い順に並ぶこと、同点の順が seed で変わることを検証する],
+//   引数: [なし],
+//   戻り値: [なし],
+//   処理: [1: 平手で全候補を拒否する Core を使い、seed 0 から 7 までの提出順を取る] [2: 各 trace の評価が高い順に非増加であることを確かめる] [3: 同点の候補があることを確かめる] [4: seed で提出順が2通り以上に分かれることを確かめる]
+// }
+void test_tie_order_is_scored_and_seed_dependent() {
+    const Position position = Position::startpos();
+    // 全候補を拒否させ、提出の順だけを trace で観測する（既定の Core 判定は使わない）
+    const CoreSubmitFn reject_all = [](const Position&, const Move&) { return false; };
+    std::vector<std::vector<Move>> orders;
+    for (std::uint64_t seed = 0; seed < 8; ++seed) {
+        HiiragiOptions options;
+        options.max_submissions = 1000;
+        options.seed = seed;
+        ObakeHiiragiEngine engine(options);
+        const auto result = engine.choose(position, kadoka::shogi::SearchLimits{}, reject_all);
+        expect(result.reason == HiiraginStopReason::CandidatesExhausted,
+               "rejecting every candidate must end with CandidatesExhausted");
+        expect(!result.trace.empty(), "start position must have belief candidates");
+
+        std::vector<Move> order;
+        bool has_tie = false;
+        for (std::size_t i = 0; i < result.trace.size(); ++i) {
+            if (i > 0) {
+                expect(result.trace[i - 1].score >= result.trace[i].score,
+                       "trace must be ordered from the highest impression score to the lowest");
+                has_tie = has_tie || result.trace[i - 1].score == result.trace[i].score;
+            }
+            order.push_back(result.trace[i].move);
+        }
+        if (seed == 0) {
+            expect(has_tie, "start position must contain tied candidates to test the seed order");
+        }
+        orders.push_back(order);
+    }
+
+    // 同点の順は seed で変わる。どの seed の組でも提出順が同じとは限らない
+    bool seed_changes_order = false;
+    for (std::size_t k = 1; k < orders.size(); ++k) {
+        if (orders[k].size() != orders[0].size()) {
+            seed_changes_order = true;
+            break;
+        }
+        for (std::size_t i = 0; i < orders[0].size(); ++i) {
+            if (!same_move(orders[0][i], orders[k][i])) {
+                seed_changes_order = true;
+                break;
+            }
+        }
+    }
+    expect(seed_changes_order, "different seeds must change the submission order among tied candidates");
+}
+
+// {
 //   責務: [test_mirror_symmetry: 先後と盤面を反転した局面で、最良候補の印象の評価値が同じことを検証する],
 //   引数: [なし],
 //   戻り値: [なし],
@@ -454,6 +508,7 @@ int main() {
         test_checkmate_position_resigns();
         test_budget_and_cancel();
         test_seed_is_deterministic();
+        test_tie_order_is_scored_and_seed_dependent();
         test_mirror_symmetry();
         test_history_request();
         test_participant_registration();
