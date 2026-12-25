@@ -2,12 +2,14 @@
 #include "kadoka/hyper_fast/hyper_fast.hpp"
 #include "kadoka/hyper_fast/hyper_fast_league.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/opening/opening_provider.hpp"
 #include "kadoka/usi.hpp"
 
 #include <cassert>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -498,6 +500,52 @@ void test_trajectory_jsonl_file() {
 
 /*
 {
+  "責務": { "test_opening_hint": "定跡の hint が、合法手のうち信頼度×重みが最大の候補に限られ、定跡が無い個体・局面では使われないことを確かめる（Issue #503）" },
+  "処理": ["定跡の候補を 2 つ登録し、高い方の手が選ばれることを確かめる", "定跡のある局面では hint を使ったと記録されることを確かめる", "定跡を指定しない個体と別の局面の定跡では hint を使わないことを確かめる"]
+}
+*/
+void test_opening_hint() {
+    const Position position =
+        Position::from_sfen("lns3gnl/rg1k1+B1b1/p3p3p/2pp3p1/1p1P1p3/P1P3P2/1Ps1PPNPP/4G1R1L/LNSK1GS2 b P 49");
+    const std::vector<Move> legal = generate_legal_moves(position);
+    assert(legal.size() >= 2);
+
+    kadoka::opening::InMemoryOpeningProvider provider;
+    provider.add(position.to_sfen(), {kadoka::opening::OpeningCandidate{legal[0], 0.2, 1.0},
+                                      kadoka::opening::OpeningCandidate{legal[1], 0.9, 2.0}});
+    const std::optional<Move> hint = select_opening_hint(provider, position, legal);
+    assert(hint.has_value());
+    assert(move_to_usi(*hint) == move_to_usi(legal[1]));
+
+    HyperFastConfig config;
+    config.fixed_work_units = 200;
+    config.opening_provider = &provider;
+    HyperFastEngine engine(config);
+    const SearchResult result = engine.search(position, SearchLimits{});
+    assert(engine.last_outcome().opening_hint_used);
+    bool result_is_legal = false;
+    for (const Move& move : legal) {
+        result_is_legal = result_is_legal || move_to_usi(move) == move_to_usi(result.best_move);
+    }
+    assert(result_is_legal);
+
+    HyperFastEngine no_opening(HyperFastConfig{.fixed_work_units = 200});
+    (void)no_opening.search(position, SearchLimits{});
+    assert(!no_opening.last_outcome().opening_hint_used);
+
+    kadoka::opening::InMemoryOpeningProvider other;
+    other.add("lns3gnl/rg1k1+B1b1/p3p3p/2pp3p1/1p1P1p3/P1P3P2/1Ps1PPNPP/4G1R1L/LNSK1GS2 w P 49",
+              {kadoka::opening::OpeningCandidate{legal[0], 1.0, 1.0}});
+    HyperFastConfig other_config;
+    other_config.fixed_work_units = 200;
+    other_config.opening_provider = &other;
+    HyperFastEngine other_engine(other_config);
+    (void)other_engine.search(position, SearchLimits{});
+    assert(!other_engine.last_outcome().opening_hint_used);
+}
+
+/*
+{
   "責務": { "main": "Hyper Fast の Engine・Registry・League・dataset 登録の試験を順に実行する" },
   "戻り値": { "exit_code": "失敗すれば assert で異常終了、成功なら 0" }
 }
@@ -511,5 +559,6 @@ int main() {
     test_official_league();
     test_data_generation_league();
     test_dataset_registration();
+    test_opening_hint();
     return 0;
 }

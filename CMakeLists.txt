@@ -171,13 +171,13 @@ if(NOT MSVC)
   target_compile_options(kadoka_shogi_hyper_fast_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# { 責務: [kadoka_shogi_hyper_fast: SearchRequest と履歴を C コアへ渡す Engine、candidate trajectory、dataset provenance を提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast_core] [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+# { 責務: [kadoka_shogi_hyper_fast: SearchRequest と履歴を C コアへ渡す Engine、candidate trajectory、dataset provenance、定跡 hint を提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast_core] [kadoka_shogi_core] [kadoka_shogi_best_manifest] [kadoka_shogi_opening_provider] }
 add_library(kadoka_shogi_hyper_fast tools/hyper_fast/src/hyper_fast.cpp)
 set_target_properties(kadoka_shogi_hyper_fast PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_dependencies(kadoka_shogi_hyper_fast kadoka_rule_check)
 target_include_directories(kadoka_shogi_hyper_fast PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hyper_fast/include)
 target_link_libraries(kadoka_shogi_hyper_fast PUBLIC kadoka_shogi_hyper_fast_core kadoka_shogi_core
-                                                     kadoka_shogi_best_manifest)
+                                                     kadoka_shogi_best_manifest kadoka_shogi_opening_provider)
 
 # { 責務: [kadoka_shogi_hyper_fast_league: Hyper Fast の Registry 登録、公式 League と data-generation League の対局ハーネスを提供する（Issue #503）], 依存: [kadoka_shogi_hyper_fast] [kadoka_shogi_runtime] [kadoka_shogi_league_scheduler] [kadoka_shogi_dataset_registry] }
 add_library(kadoka_shogi_hyper_fast_league tools/hyper_fast/src/hyper_fast_league.cpp)

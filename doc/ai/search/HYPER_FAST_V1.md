@@ -2,7 +2,7 @@
 
 - 目的: どの瞬間に止められても、その時点でできるだけまともな手を返す「候補更新型」の公式AI Hyper Fast の仕様、C 高速コアの境界、計測結果、完了条件の達成状況を定めます。
 - 状態: v1 実装（Issue #503）。完了条件は一部が達成、一部が部分、残りが未達です（後述の状態表）。
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 - 関連: [探索要求 Search Request v1](../../specifications/SEARCH_REQUEST_V1.md)、[持ち時間と探索時間の要件](../../development/TIME_CONTROL_V1.md)、[αβ探索 v1](../tree/ALPHA_BETA_SEARCH_V1.md)、[競技個体 Registry v1](../PARTICIPANT_REGISTRY_V1.md)
 
 ## 要約
@@ -70,10 +70,20 @@ Hyper Fast は、極端に短い時間でも合法で致命的でない手を返
 | `hf_snapshot_get`                           | Best・TopK・Score・Confidence・telemetry   |
 | `hf_candidate_by_rank` / `_by_index`        | 候補の順位順・添字順の取得（初期順位と最終順位を含む）            |
 | `hf_trajectory_count` / `hf_trajectory_get` | candidate trajectory のイベント取得           |
+| `hf_set_hint` / `hf_clear_hint`             | 定跡の hint を指定・取り消す（hf_begin は hint を保つため局面ごとに設定し直す。#503） |
 | `hf_static_eval`                            | 手番側視点の FastScore                       |
 | `hf_now_ns`                                 | 単調時計。期限の基準                             |
 
 位置は 81 バイトの盤面（下位 4 bit が `PieceType`、`HF_COLOR_WHITE_BIT` が後手）、持ち駒 7 種 × 2、手番です。升の添字は `(段 - 1) × 9 + (筋 - 1)` で、Core の `Board` と同じ並びです。
+
+## 定跡 hint（Issue #503）
+
+`HyperFastConfig.opening_provider` に `kadoka::opening::OpeningProvider` を渡すと、探索は局面の SFEN を識別子に定跡の候補を取り、合法手のうち「信頼度 × 重み」が最大の手を C コアの hint として渡します（`select_opening_hint`）。同点は先に並んだ候補です。
+
+- hint は cheap scan の加点だけに使います。最終的に返す手は探索が決め、定跡の手を直接返すことはしません。
+- 合法手に含まれない候補は捨てます。定跡が無い局面では hint を使いません（`HyperFastOutcome.opening_hint_used` が false）。
+- 既定は `nullptr`（無効）です。定跡を使う個体だけ `config_hash` に `opening_provider` の名前を入れ、使わない個体の hash は変えません。
+- 供給源の所有は呼び出し側です。Hyper Fast は供給源を保存も更新もしません。
 
 ## 軽量評価（FastScore）
 
@@ -218,9 +228,32 @@ hot loop の確保 0 は、`hyper_fast_core_test`（`hf_begin` から `hf_run` �
 | sanitizer と correctness の試験                | 達成  | 連続王手の千日手を避ける経路の統合試験のほか、`KADOKA_ENABLE_SANITIZERS=ON`（ASan と UBSan、recover 無効）で Hyper Fast の 3 試験が通過（`ctest -R hyper_fast`）|
 | C 性能報告                                     | 部分  | 本書。cache miss 感度と profile-guided 最適化は未達（#503）                                       |
 
-その他の未達です。
+既定値と未達項目の扱いは次のとおりです（#503）。
 
-- opening hint: C ABI の `hf_set_hint` はあるが、opening provider との接続は未達（#503）。
-- 時間を使い切る深い読み: 候補更新が尽きたあとに、全幅の探索で時間を使う段階は未実装（#503）。
-- 暫定値: `default_time_ms = 50`、K・枠数・`prune_margin`・`q_node_budget` などの既定値は手書きの暫定値です（#503）。
-- Teacher: 学習の teacher は αβ の relabel のみです。self-play、公式 AI 群、外部棋譜を provenance 分離して使う仕組みは未達です（#503）。
+### 既定値の理由
+
+値は手書きの初期値です。学習や計測で選んでいないため、下表の理由は設計上の選択です。調整は学習の実行（未達項目を参照）で行います。
+
+| 既定値                              | 理由                                                                 | Issue |
+| -------------------------------- | ------------------------------------------------------------------ | ----- |
+| `default_time_ms = 50`           | 時間も節点も指定されない時の上限。時間制限の無い探索で無限に続けないため。50 ms は予算クラスの一つ（#503） | #503 |
+| `hard_deadline_ms = 10000`       | 持ち時間要件の 1 手 10 秒。どの設定でもこれを超えない（#503）                              | #503 |
+| `k_base=12`、`k_min=4`、`k_max=24` | 初期の active 候補数。cheap scan の順位表の大きさに合わせ、K の下限と上限で探索量を一定の範囲に保つため（#503） | #503 |
+| `reserve_slots=2`、`diversity_slots=2`、`tactical_slots=3` | 静かな好手と駒種の多様性、取り・王手の候補を落とさないための枠。合計が K の下限を超えない小さい値にするため（#503） | #503 |
+| `prune_margin=400`               | 最善との差がこの値（cp）を超えた候補を active から外す。大きな駒損に相当する差を基準にするため（#503） | #503 |
+| `revive_margin=150`              | 外した候補を戻す差の閾値。`prune_margin` より小さくして、順位が戻りやすい側に寄せるため（#503） | #503 |
+| `max_qdepth=3`、`q_node_budget=96` | 取り合いの静的探索の深さと節点数の上限。1 更新の平均 2.5 µs（計測）に収めるため（#503） | #503 |
+| `full_stages=2`                  | 最終段階で相手の全応手を読む段階の数。全応手の探索は高コストのため、最後の 2 段階に限るため（#503） | #503 |
+
+### 未達項目と依存先
+
+| 項目 | 状態 | 理由・依存先 | Issue |
+| --- | --- | --- | --- |
+| #206 の評価関数との比較 | 未達 | 評価関数型（#206）の評価器を単独で呼べる実装が、現在の CMake の対象とコードに無い（README の記述のみ）。依存先は #206 の評価器。比較には既存の αβ で代用している | #503 |
+| 学習済みプリセットの checkpoint store への登録 | 未達 | `preset_checkpoint` は学習パイプラインの学習済み checkpoint を前提とし、未学習の保存を拒否する。現在の 9 個の重みは `hyper_fast_bench tune` の結果で、学習パイプラインを通していない。学習の実行は本作業では行わない（#503） | #503 |
+| keep/drop 閾値、予備の方針、refinement 優先度、予算別の停止閾値の学習 | 未達 | 学習の実行が必要。本作業では学習を実行しない（#503） | #503 |
+| data-generation League の実運用の相手の組 | 未達 | 相手（RandomAvoid、specialist、過去の checkpoint）の選定は ai_league の運用に依存する。本作業では対局を実行しない（#503） | #503 |
+| teacher の provenance 分離（self-play、公式 AI 群、外部棋譜） | 未達 | 自己生成データと外部棋譜を生成する仕組みが未実装。依存先は data-generation League の実運用（#503） | #503 |
+| cache miss 感度と profile-guided 最適化 | 未達 | 未計測。計測はプロファイラでの確認が前提で、本作業では実施しない（#503） | #503 |
+| SIMD の採用 | 未採用 | 計測で効果を確認していないため採用しない（#503） | #503 |
+| 候補更新が尽きたあとの深い読み | 未達 | 時間を使い切る全幅探索の段階は未実装。完了条件には含まれない（#503） | #503 |

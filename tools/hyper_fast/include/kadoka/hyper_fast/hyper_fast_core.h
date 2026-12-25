@@ -324,6 +324,15 @@ void hf_set_hint(hf_context* ctx, hf_move hint);
 
 /*
 {
+  "責務": { "hf_clear_hint": "opening hint を取り消す（次の探索から加点しない。Issue #503）" },
+  "引数": { "ctx": "コンテキスト" },
+  "副作用": { "has_hint": "0 になる（hf_begin は hint を保つため、局面ごとに呼ぶ）" }
+}
+*/
+void hf_clear_hint(hf_context* ctx);
+
+/*
+{
   "責務": { "hf_run": "停止条件まで cheap scan と progressive refinement を進める。繰り返し呼べば続きから再開する" },
   "引数": { "ctx": "hf_begin 済みコンテキスト", "limits": "停止条件", "out": "終了時の snapshot（NULL 可）" },
   "戻り値": { "reason": "停止理由（hf_stop_reason）" },

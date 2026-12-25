@@ -2,6 +2,7 @@
 
 #include "kadoka/best/manifest.hpp"
 #include "kadoka/movegen.hpp"
+#include "kadoka/opening/opening_provider.hpp"
 #include "kadoka/repetition.hpp"
 #include "kadoka/terminal.hpp"
 #include "kadoka/usi.hpp"
@@ -194,6 +195,19 @@ hf_move to_core_move(const Move& move) {
 
 /*
 {
+  "責務": { "same_core_move": "2 つの正本の手が C コアの着手として同じかを判定する" },
+  "引数": { "a": "比較する手", "b": "比較する手" },
+  "戻り値": { "same": "同じなら true" }
+}
+*/
+bool same_core_move(const Move& a, const Move& b) {
+    const hf_move x = to_core_move(a);
+    const hf_move y = to_core_move(b);
+    return x.from == y.from && x.to == y.to && x.drop_piece == y.drop_piece && x.promote == y.promote;
+}
+
+/*
+{
   "責務": { "from_core_move": "C コアの着手を正本の Move へ戻す" },
   "引数": { "move": "コアの着手" },
   "戻り値": { "converted": "正本の着手" }
@@ -251,14 +265,19 @@ DatasetProvenance make_provenance(const HyperFastConfig& config) {
     DatasetProvenance provenance;
     provenance.engine = std::string(kHyperFastRegistryId) + "/" + hf_core_version();
     provenance.checkpoint = config.preset_id == 0 ? "preset_default_v1" : "preset_learned_tiny_v1";
-    provenance.config_hash = best::compute_config_hash({
+    std::map<std::string, std::string> settings{
         {"preset_id", std::to_string(config.preset_id)},
         {"fixed_work_units", std::to_string(config.fixed_work_units)},
         {"default_time_ms", std::to_string(config.default_time_ms)},
         {"hard_deadline_ms", std::to_string(config.hard_deadline_ms)},
         {"scan_only", config.scan_only ? "1" : "0"},
         {"core", hf_core_version()},
-    });
+    };
+    // 定跡を使う個体だけ供給源の名前を hash に入れる（使わない個体の hash は変えない。Issue #503）
+    if (config.opening_provider) {
+        settings.emplace("opening_provider", config.opening_provider->name());
+    }
+    provenance.config_hash = best::compute_config_hash(settings);
     provenance.c_core_version = hf_core_version();
     provenance.budget_class = config.budget_class;
     provenance.hardware_profile = config.hardware_profile;
@@ -427,6 +446,34 @@ hf_snapshot HyperFastRunner::run_prepared(const Position& position, const std::v
 
 /*
 {
+  "責務": { "select_opening_hint": "定跡の候補から、合法手のうち信頼度×重みが最大の手を選ぶ（Issue #503）" },
+  "処理": ["局面の SFEN を識別子に定跡の候補を取る", "合法手に含まれない候補は捨てる", "同点は先に並んだ候補を選ぶ（決定的）"],
+  "引数": { "provider": "定跡の供給源", "position": "局面", "legal": "正本の合法手" },
+  "戻り値": { "hint": "選んだ手。使える候補が無ければ nullopt" },
+  "副作用": { "なし": "探索は変更しない。hint は加点だけに使われる" }
+}
+*/
+std::optional<Move> select_opening_hint(const kadoka::opening::OpeningProvider& provider, const Position& position,
+                                        const std::vector<Move>& legal) {
+    std::optional<Move> best;
+    double best_score = -1.0;
+    for (const kadoka::opening::OpeningCandidate& candidate : provider.candidates(position.to_sfen())) {
+        const bool is_legal = std::any_of(legal.begin(), legal.end(),
+                                          [&](const Move& move) { return same_core_move(move, candidate.move); });
+        if (!is_legal) {
+            continue;
+        }
+        const double score = candidate.confidence * candidate.weight;
+        if (!best || score > best_score) {
+            best = candidate.move;
+            best_score = score;
+        }
+    }
+    return best;
+}
+
+/*
+{
   "責務": { "run": "履歴つきの探索を 1 回実行し、期限までに必ず合法な best_so_far を返す" },
   "処理": ["履歴を検証し、終端なら着手なしで返す", "合法手を取って変換し、fallback を確保する", "期限と work 上限を決めて C コアを動かす", "千日手の反則負けになる手を避けて最終手を決める"],
   "引数": { "position": "局面", "history": "履歴", "limits": "上限", "cancel": "中断旗" },
@@ -503,6 +550,15 @@ HyperFastOutcome HyperFastRunner::run(const Position& position, std::span<const 
         outcome.result.info = name + " stop=core_limit";
         outcome.total_ns = hf_now_ns() - started;
         return outcome;
+    }
+    // 定跡の hint は局面ごとに設定し直す（hf_begin は hint を保つため、取り消してから渡す）
+    hf_clear_hint(context_.get());
+    if (config_.opening_provider) {
+        if (const std::optional<Move> hint =
+                select_opening_hint(*config_.opening_provider, position, outcome.legal_moves)) {
+            hf_set_hint(context_.get(), to_core_move(*hint));
+            outcome.opening_hint_used = true;
+        }
     }
     (void)hf_run(context_.get(), &core_limits, &outcome.snapshot);
 

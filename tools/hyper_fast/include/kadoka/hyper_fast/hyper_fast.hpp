@@ -2,6 +2,7 @@
 
 #include "kadoka/engine.hpp"
 #include "kadoka/hyper_fast/hyper_fast_core.h"
+#include "kadoka/opening/opening_provider.hpp"
 
 #include <atomic>
 #include <cstddef>
@@ -33,6 +34,7 @@ inline constexpr std::int64_t kHardDeadlineMs = 10000;
     "hard_deadline_ms": "どの設定でも超えない 1 手の上限（既定 10000）",
     "scan_only": "true なら cheap scan が終わった時点で止める（emergency 予算）",
     "record_trajectory": "true なら candidate trajectory を記録する（dataset/debug preset のみ）",
+    "opening_provider": "定跡の供給源（任意、既定 nullptr で無効。Issue #503）。SFEN を識別子に、合法手のうち信頼度×重みが最大の手を hint として渡す。着手は探索が決める。所有はしない",
     "budget_class": "provenance に書く予算の名前",
     "hardware_profile": "wall-clock 比較時に記録するハードウェアの名前"
   },
@@ -46,6 +48,8 @@ struct HyperFastConfig {
     std::int64_t hard_deadline_ms{kHardDeadlineMs};
     bool scan_only{false};
     bool record_trajectory{false};
+    // 定跡の供給源（任意、nullptr で無効）。所有は呼び出し側が持つ（Issue #503）
+    const kadoka::opening::OpeningProvider* opening_provider{nullptr};
     std::string budget_class{"default"};
     std::string hardware_profile{};
 };
@@ -144,7 +148,8 @@ struct DecisionTrajectory {
     "convert_ns": "正本局面から working state への変換時間",
     "legal_ns": "正本の合法手生成の時間",
     "total_ns": "search 全体の時間",
-    "trajectory": "dataset/debug preset のみ。candidate trajectory"
+    "trajectory": "dataset/debug preset のみ。candidate trajectory",
+    "opening_hint_used": "定跡の hint を C コアへ渡したなら true（Issue #503）"
   }
 }
 */
@@ -158,6 +163,8 @@ struct HyperFastOutcome {
     std::uint64_t legal_ns{0};
     std::uint64_t total_ns{0};
     std::optional<DecisionTrajectory> trajectory{};
+    // 定跡の hint を C コアへ渡したか（Issue #503）
+    bool opening_hint_used{false};
 };
 
 /*
@@ -168,6 +175,18 @@ struct HyperFastOutcome {
 }
 */
 [[nodiscard]] hf_position to_core_position(const Position& position);
+
+/*
+{
+  "責務": { "select_opening_hint": "定跡の候補から、合法手のうち信頼度×重みが最大の手を選ぶ（Issue #503）" },
+  "処理": ["局面の SFEN を識別子に定跡の候補を取る", "合法手に含まれない候補は捨てる", "同点は先に並んだ候補を選ぶ（決定的）"],
+  "引数": { "provider": "定跡の供給源", "position": "局面", "legal": "正本の合法手" },
+  "戻り値": { "hint": "選んだ手。使える候補が無ければ nullopt" },
+  "副作用": { "なし": "探索は変更しない。hint は加点だけに使われる" }
+}
+*/
+[[nodiscard]] std::optional<Move> select_opening_hint(const kadoka::opening::OpeningProvider& provider,
+                                                      const Position& position, const std::vector<Move>& legal);
 
 /*
 {

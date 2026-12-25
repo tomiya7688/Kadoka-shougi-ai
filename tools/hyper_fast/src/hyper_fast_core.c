@@ -301,6 +301,17 @@ void hf_set_hint(hf_context* ctx, hf_move hint) {
 
 /*
 {
+  "責務": { "hf_clear_hint": "opening hint を取り消す（次の探索から加点しない。Issue #503）" },
+  "引数": { "ctx": "コンテキスト" },
+  "副作用": { "has_hint": "0 になる" }
+}
+*/
+void hf_clear_hint(hf_context* ctx) {
+    ctx->has_hint = 0;
+}
+
+/*
+{
   "責務": { "piece_sign": "駒コードの符号（先手 +1、後手 -1）を返す" },
   "引数": { "p": "駒コード" },
   "戻り値": { "sign": "+1 または -1" }
