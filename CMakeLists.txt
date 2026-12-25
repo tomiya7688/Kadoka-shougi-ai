@@ -135,6 +135,26 @@ target_include_directories(kadoka_shogi_pure_thompson PUBLIC ${CMAKE_CURRENT_SOU
 
 target_link_libraries(kadoka_shogi_pure_thompson PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_pure_successor_features_gpi: 成功特徴量と GPI で候補手を選ぶ Core 向け Engine を提供する（Issue #552）], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_pure_successor_features_gpi tools/pure_successor_features_gpi/src/sf_gpi_engine.cpp
+                                                       tools/pure_successor_features_gpi/src/sf_gpi_learning.cpp)
+set_target_properties(kadoka_shogi_pure_successor_features_gpi PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+add_dependencies(kadoka_shogi_pure_successor_features_gpi kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_pure_successor_features_gpi
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_successor_features_gpi/include)
+
+target_link_libraries(kadoka_shogi_pure_successor_features_gpi PUBLIC kadoka_shogi_core)
+
+# { 責務: [kadoka_shogi_pure_successor_features_gpi_league: 成功特徴量 GPI 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #552）], 依存: [kadoka_shogi_pure_successor_features_gpi] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_successor_features_gpi_league tools/pure_successor_features_gpi/src/sf_gpi_league.cpp)
+set_target_properties(kadoka_shogi_pure_successor_features_gpi_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_link_libraries(kadoka_shogi_pure_successor_features_gpi_league PUBLIC kadoka_shogi_pure_successor_features_gpi
+                                                                             kadoka_shogi_runtime kadoka_shogi_best_manifest
+                                                                             kadoka_shogi_league_scheduler)
+
 # { 責務: [kadoka_shogi_pure_thompson_league: Thompson Sampling 個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #488）], 依存: [kadoka_shogi_pure_thompson] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
 add_library(kadoka_shogi_pure_thompson_league tools/pure_thompson/src/thompson_league.cpp)
 set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -1022,6 +1042,27 @@ if(BUILD_TESTING)
     target_compile_options(pure_thompson_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_successor_features_gpi_test: 特徴量・GPI の値・固定局面の選択・予算と中断の挙動を検証する（Issue #552）], 依存: [kadoka_shogi_pure_successor_features_gpi] }
+  add_executable(pure_successor_features_gpi_test tests/pure_successor_features_gpi_test.cpp)
+  target_link_libraries(pure_successor_features_gpi_test PRIVATE kadoka_shogi_pure_successor_features_gpi
+                                                    kadoka_shogi_pure_successor_features_gpi_league)
+  add_test(NAME pure_successor_features_gpi_test COMMAND pure_successor_features_gpi_test)
+  if(MSVC)
+    target_compile_options(pure_successor_features_gpi_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_successor_features_gpi_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [successor_features_learning_test: TD(0)・重み推定・recipe の JSON 形式を小さな線形問題で検証する（Issue #552）], 依存: [kadoka_shogi_pure_successor_features_gpi] }
+  add_executable(successor_features_learning_test tests/successor_features_learning_test.cpp)
+  target_link_libraries(successor_features_learning_test PRIVATE kadoka_shogi_pure_successor_features_gpi)
+  add_test(NAME successor_features_learning_test COMMAND successor_features_learning_test)
+  if(MSVC)
+    target_compile_options(successor_features_learning_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(successor_features_learning_test PRIVATE -UNDEBUG)
   endif()
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
