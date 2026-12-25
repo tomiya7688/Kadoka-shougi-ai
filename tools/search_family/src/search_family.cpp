@@ -6,9 +6,12 @@
 
 #include "kadoka/search_family/search_family.hpp"
 
+#include "kadoka/ai_technique/contract.hpp"
+
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace kadoka::search_family {
 
@@ -117,6 +120,59 @@ StopResult run_until_stop(const FamilyConfig& config, const StepFunction& step) 
         progress = next;
         ++iteration;
     }
+}
+
+/* {
+  "責務": {"default_family_config": "探索ファミリの仮の共通設定を返す（#210。代表ゲームの baseline 後に置き換える）"},
+  "処理": ["1: 探索ファミリごとに仮の計算予算・深さ・信頼度の閾値を選ぶ", "2: 選んだ設定が validate_config を満たすことを確かめる"],
+  "引数": {"family": "探索ファミリ"},
+  "戻り値": {"config": "その探索ファミリの仮の設定"},
+  "副作用": "なし",
+  "エラー": {"invalid_argument": "未知の探索ファミリ"},
+  "補足": ["各数値は #210 の仮の値。退けた案と理由は設計書 SEARCH_FAMILY_V1 の既定値の節に書く"]
+}
+*/
+FamilyConfig default_family_config(const SearchFamily family) {
+    FamilyConfig config;
+    config.family = family;
+    switch (family) {
+    case SearchFamily::AlphaBeta:
+        config.max_nodes = 2'000'000; // #210 仮
+        config.max_depth = 6;         // #210 仮
+        break;
+    case SearchFamily::Mcts:
+        config.max_nodes = 20'000;   // #210 仮
+        config.min_confidence = 0.9; // #210 仮（最善の子の訪問割合）
+        break;
+    case SearchFamily::Expectimax:
+        config.max_nodes = 500'000; // #210 仮
+        config.max_depth = 4;       // #210 仮
+        break;
+    case SearchFamily::Beam:
+        config.max_nodes = 100'000; // #210 仮
+        config.max_depth = 8;       // #210 仮
+        break;
+    default:
+        throw std::invalid_argument("unknown search family");
+    }
+    validate_config(config);
+    return config;
+}
+
+/* {
+  "責務": {"family_technique_id": "探索ファミリを ai_technique の 'family.technique@version' 形式の識別子にする"},
+  "処理": ["1: family を 'search'、technique を family_name の値として組み立てる", "2: 識別子が is_valid_technique_id を満たすか確かめる"],
+  "引数": {"family": "探索ファミリ", "version": "手法の版（英数字・'.'・'_'・'-' のみ）"},
+  "戻り値": {"id": "例: search.alpha_beta@1"},
+  "副作用": "なし",
+  "エラー": {"invalid_argument": "未知の探索ファミリ、または版の形式が不正"}
+}
+*/
+std::string family_technique_id(const SearchFamily family, const std::string_view version) {
+    std::string id = "search." + family_name(family) + "@" + std::string(version);
+    if (!ai_technique::is_valid_technique_id(id))
+        throw std::invalid_argument("invalid technique version: " + std::string(version));
+    return id;
 }
 
 } // namespace kadoka::search_family

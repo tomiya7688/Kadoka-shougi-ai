@@ -479,13 +479,18 @@ endif()
 # { 責務: [kadoka_shogi_search_family: 探索ファミリ（αβ・MCTS・Expectimax・Beam）の共通設定と停止条件を提供する], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_search_family tools/search_family/src/search_family.cpp)
 
-target_include_directories(kadoka_shogi_search_family PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_family/include)
+target_include_directories(kadoka_shogi_search_family PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/search_family/include ${CMAKE_CURRENT_SOURCE_DIR}/tools/ai_technique/include)
 
 if(BUILD_TESTING)
   # { 責務: [kadoka_search_family_test: 共通設定・停止条件・反復実行・不正入力を検証する], 依存: [kadoka_shogi_search_family] }
   add_executable(kadoka_search_family_test tests/search_family_test.cpp)
   target_link_libraries(kadoka_search_family_test PRIVATE kadoka_shogi_search_family)
   add_test(NAME kadoka_search_family_test COMMAND kadoka_search_family_test)
+
+  # { 責務: [kadoka_search_family_strategy_test: 探索ファミリの Strategy 包み・既定値・停止条件・契約違反を検証する], 依存: [kadoka_shogi_search_family] }
+  add_executable(kadoka_search_family_strategy_test tests/search_family_strategy_test.cpp)
+  target_link_libraries(kadoka_search_family_strategy_test PRIVATE kadoka_shogi_search_family)
+  add_test(NAME kadoka_search_family_strategy_test COMMAND kadoka_search_family_strategy_test)
 endif()
 
 # { 責務: [kadoka_shogi_alpha_beta: 合法手の生成を使う反復深化のαβ探索と差し替え可能な評価関数の境界を提供する], 依存: [kadoka_shogi_core] }

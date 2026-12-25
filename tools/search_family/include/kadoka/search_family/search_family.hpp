@@ -10,6 +10,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace kadoka::search_family {
 
@@ -170,5 +171,28 @@ void validate_progress(const Progress& progress);
 }
 */
 [[nodiscard]] StopResult run_until_stop(const FamilyConfig& config, const StepFunction& step);
+
+/* {
+  "責務": {"default_family_config": "探索ファミリの仮の共通設定を返す（#210。代表ゲームの baseline 後に置き換える）"},
+  "処理": ["1: 探索ファミリごとに仮の計算予算・深さ・信頼度の閾値を選ぶ", "2: 選んだ設定が validate_config を満たすことを確かめる"],
+  "引数": {"family": "探索ファミリ"},
+  "戻り値": {"config": "その探索ファミリの仮の設定"},
+  "副作用": "なし",
+  "エラー": {"invalid_argument": "未知の探索ファミリ"},
+  "補足": ["各数値は #210 の仮の値。退けた案と理由は設計書 SEARCH_FAMILY_V1 の既定値の節に書く"]
+}
+*/
+[[nodiscard]] FamilyConfig default_family_config(SearchFamily family);
+
+/* {
+  "責務": {"family_technique_id": "探索ファミリを ai_technique の 'family.technique@version' 形式の識別子にする"},
+  "処理": ["1: family を 'search'、technique を family_name の値として組み立てる", "2: 識別子が is_valid_technique_id を満たすか確かめる"],
+  "引数": {"family": "探索ファミリ", "version": "手法の版（英数字・'.'・'_'・'-' のみ）"},
+  "戻り値": {"id": "例: search.alpha_beta@1"},
+  "副作用": "なし",
+  "エラー": {"invalid_argument": "未知の探索ファミリ、または版の形式が不正"}
+}
+*/
+[[nodiscard]] std::string family_technique_id(SearchFamily family, std::string_view version);
 
 } // namespace kadoka::search_family
