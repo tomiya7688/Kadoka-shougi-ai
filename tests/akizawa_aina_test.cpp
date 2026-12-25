@@ -183,6 +183,35 @@ void test_registry() {
     expect(duplicate_rejected, "registry must reject a duplicate participant");
 }
 
+// {
+//   責務: [test_side_flip: 箱の位置は点対称なので、180度回転して先後を入れ替えた局面で箱の状態と評価が変わらないことを検証する],
+//   処理: [1: 先手の箱入りの局面を作る] [2: 180度回転して先後を入れ替えた後手の局面を作る] [3: 両方で状態が Boxed になることを確認する] [4: 箱の評価が一致することを確認する] [5: 後手番の探索が合法手を返すことを確認する],
+//   引数: [なし],
+//   戻り値: [なし]
+// }
+void test_side_flip() {
+    using namespace kadoka::akizawa;
+    using namespace kadoka::shogi;
+
+    const Position black = Position::from_sfen("4k4/9/9/9/9/9/9/3K5/3GG4 b - 1");
+    const Position white = Position::from_sfen("4gg3/5k3/9/9/9/9/9/9/4K4 w - 1");
+
+    const BoxFeatures black_features = extract_box_features(black, generate_legal_moves(black));
+    const BoxFeatures white_features = extract_box_features(white, generate_legal_moves(white));
+    expect(black_features.state == BoxState::Boxed, "black boxed position must be Boxed");
+    expect(white_features.state == BoxState::Boxed, "rotated white position must also be Boxed");
+    expect(black_features.defenders == white_features.defenders, "defender count must not depend on the side");
+    expect(box_utility(black_features) == box_utility(white_features),
+           "box utility must not depend on the side (the box zone is point-symmetric)");
+
+    AkizawaAinaEngine engine;
+    SearchLimits limits;
+    limits.node_limit = 2000; // 仮の値 #340（テスト用の小さな予算）
+    const SearchResult result = engine.search(white, limits);
+    expect(!generate_legal_moves(white).empty(), "rotated white position must have legal moves");
+    expect(is_legal_move(generate_legal_moves(white), result.best_move), "search for white must return a legal move");
+}
+
 } // namespace
 
 int main() {
@@ -191,6 +220,7 @@ int main() {
         test_search_contract();
         test_mate_and_options();
         test_registry();
+        test_side_flip();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
