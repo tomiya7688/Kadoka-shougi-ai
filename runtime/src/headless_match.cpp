@@ -81,11 +81,13 @@ MatchResult run_headless_match(
         for (std::uint32_t attempt = 0; attempt < limits.max_engine_attempts_per_turn; ++attempt) {
             const SearchLimits search_limits =
                 clock.effective_search_limits(side, configured_search_limits);
-            const TurnResult turn = run_engine_turn(
-                engine,
+            // Runtime の canonical history を読み取り専用で渡す（末尾は現在局面と一致する）
+            const SearchRequest request{
                 result.final_position,
-                search_limits
-            );
+                search_limits,
+                SearchHistoryView{history},
+            };
+            const TurnResult turn = run_engine_turn(engine, request);
 
             const ClockChargeResult clock_charge =
                 clock.charge(side, turn.decision_time);
