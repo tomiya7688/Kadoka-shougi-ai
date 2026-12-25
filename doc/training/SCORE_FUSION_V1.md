@@ -15,7 +15,7 @@
 
 - 対象: `ScoreFusion` の共通I/F、`FusionInput`、正規化、重み、信頼度（confidence hook）、欠損の扱い、`WeightedFusion`、統合の記録（`FusionRecord`、`fuse_recorded`）、評価関数の差し込み口（`ComponentScorer`、`fuse_candidates`）。
 - 対象外: 成分ごとの学習、重みの自動調整、非線形な統合。後続の作業で扱います。
-- 未接続: 賢者メリースライムの評価器（ML・手書き評価関数）の実体と、探索への接続は [#16](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/16) で扱います。この版は差し込み口までです。
+- 未実装（依存: [#16](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/16)）: 賢者メリースライムの評価器（ML・手書き評価関数）の実体と、探索への接続は #16 で扱います。この版は差し込み口までです。
 
 ## インターフェース
 
