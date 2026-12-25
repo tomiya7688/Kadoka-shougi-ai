@@ -672,6 +672,20 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_specialty_test COMMAND kadoka_specialty_test)
 endif()
 
+# { 責務: [kadoka_shogi_termination: ブザービーターの終局性評価（終了理由の分類・Endability・終局圧力・SANE/BALANCED/END_IT/PURE のプリセットと Outcome Floor・対局手数の平均と中央値）を提供する], 依存: [kadoka_shogi_core] }
+add_library(kadoka_shogi_termination tools/specialty/src/termination.cpp)
+
+target_include_directories(kadoka_shogi_termination PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/specialty/include)
+
+target_link_libraries(kadoka_shogi_termination PUBLIC kadoka_shogi_core)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_termination_test: 終了理由の分類・プリセットの重み・Endability と終局圧力の式・不正入力の拒否・SANE の Outcome Floor・PURE と END_IT の選択・手数の平均と中央値・実際の残り手数の記録・終局が早まったかの判定を検証する], 依存: [kadoka_shogi_termination] }
+  add_executable(kadoka_termination_test tests/termination_test.cpp)
+  target_link_libraries(kadoka_termination_test PRIVATE kadoka_shogi_termination)
+  add_test(NAME kadoka_termination_test COMMAND kadoka_termination_test)
+endif()
+
 # { 責務: [kadoka_shogi_seesaw: シーソーの左右対称性（LR MirrorTransform・成分別の対称度・RepairGain）・着手選択・exploiter・対局実験・overlay JSON を提供する], 依存: [kadoka_shogi_specialty] }
 add_library(
   kadoka_shogi_seesaw
