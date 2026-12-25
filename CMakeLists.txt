@@ -640,6 +640,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_hypernet_adapter: 条件（相手・局面・定跡系統・リスク・計算予算）から小型adapterを線形hypernetworkで生成し、結果から正規化LMSで更新する。完全モデル routing との比較を含む], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_hypernet_adapter tools/hypernet_adapter/src/hypernet_adapter.cpp)
+
+target_include_directories(kadoka_shogi_hypernet_adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/hypernet_adapter/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_hypernet_adapter_test: 特徴量の並び・初期値0・不正入力の拒否・誤差の縮み・条件ごとの収束・メモリ量・routing の選択を検証する], 依存: [kadoka_shogi_hypernet_adapter] }
+  add_executable(kadoka_hypernet_adapter_test tests/hypernet_adapter_test.cpp)
+  target_link_libraries(kadoka_hypernet_adapter_test PRIVATE kadoka_shogi_hypernet_adapter)
+  add_test(NAME kadoka_hypernet_adapter_test COMMAND kadoka_hypernet_adapter_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
