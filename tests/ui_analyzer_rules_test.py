@@ -286,5 +286,35 @@ class ScreensDocTest(unittest.TestCase):
         self.assertTrue(any("hover" in e for e in errors))
 
 
+class TabOrderAndFocusRingTest(unittest.TestCase):
+    # 接続前の口（#103）の純粋関数の検査。CI からはまだ呼ばないため、関数の振る舞いだけを確かめる。
+
+    def test_tab_order_in_expected_sequence_passes(self):
+        actual = ["a", "x", "b", "c"]
+        self.assertEqual(rules.check_tab_order(["a", "b", "c"], actual), [])
+
+    def test_tab_order_reversed_fails(self):
+        problems = rules.check_tab_order(["a", "b"], ["b", "a"])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("b", problems[0])
+
+    def test_tab_order_unreached_fails(self):
+        problems = rules.check_tab_order(["a", "z"], ["a"])
+        self.assertTrue(any("z" in p and "到達" in p for p in problems))
+
+    def test_focus_ring_contrast_threshold(self):
+        # 白背景に白い枠は不合格、黒い枠は合格
+        white_ring = {"name": "reset-button", "fg": "rgb(255, 255, 255)", "bgs": ["rgb(255, 255, 255)"]}
+        black_ring = {"name": "reset-button", "fg": "rgb(0, 0, 0)", "bgs": ["rgb(255, 255, 255)"]}
+        self.assertEqual(len(rules.check_focus_ring([white_ring])), 1)
+        self.assertEqual(rules.check_focus_ring([black_ring]), [])
+
+    def test_focus_ring_min_ratio_is_parameter(self):
+        # 下限を変えると判定も変わる（仮の値 #103 を呼び出し側で置き換えられることを確かめる）
+        sample = {"name": "x", "fg": "rgb(118, 118, 118)", "bgs": ["rgb(255, 255, 255)"]}
+        self.assertTrue(rules.check_focus_ring([sample], min_ratio=10.0))
+        self.assertEqual(rules.check_focus_ring([sample], min_ratio=1.0), [])
+
+
 if __name__ == "__main__":
     unittest.main()

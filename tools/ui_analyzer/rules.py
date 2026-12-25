@@ -157,6 +157,56 @@ def boxes_overlap(a, b):
     return width > 1 and height > 1
 
 
+# フォーカス枠の色の下限（WCAG 2.1 の非テキストのコントラストを参考にした値）。仮の値（#103）。
+FOCUS_RING_MIN = 3.0
+
+
+# {
+#   "責務": { "check_tab_order": "Tab の到達順が、期待する順序（部品の並び）どおりかを検査する" },
+#   "処理": ["期待する部品の並びが、到達の並びの中に同じ順で現れるかを見る", "順序が崩れた部品を失敗として集める"],
+#   "引数": { "expected": "期待する順の testid の一覧", "actual": "Tab で到達した順の testid の一覧" },
+#   "戻り値": { "problems": "失敗の説明の一覧。空なら合格" },
+#   "副作用": [],
+#   "エラー": {}
+# }
+def check_tab_order(expected, actual):
+    # 接続前の口: 画面定義に順序の指定が無いため、CI からはまだ呼ばない（#103）
+    problems = []
+    position = 0
+    for testid in expected:
+        if testid not in actual:
+            problems.append("{} に Tab で到達できません".format(testid))
+            continue
+        # 直前に見つけた位置より後ろにある時だけ、期待の順序どおりとみなす
+        try:
+            index = actual.index(testid, position)
+        except ValueError:
+            problems.append("{} の Tab の順序が期待と違います".format(testid))
+            continue
+        position = index + 1
+    return problems
+
+
+# {
+#   "責務": { "check_focus_ring": "フォーカス枠の色と背景のコントラスト比が下限以上かを検査する" },
+#   "処理": ["各サンプルのコントラスト比を求める", "下限未満のものを失敗として集める"],
+#   "引数": { "samples": "{name, fg, bgs} の一覧", "min_ratio": "下限のコントラスト比（既定は FOCUS_RING_MIN）" },
+#   "戻り値": { "problems": "失敗の説明の一覧。空なら合格" },
+#   "副作用": [],
+#   "エラー": { "ValueError": "色の形式が不正な時" }
+# }
+def check_focus_ring(samples, min_ratio=FOCUS_RING_MIN):
+    # 接続前の口: probe.js はまだフォーカス枠の色を集めないため、CI からはまだ呼ばない（#103）
+    problems = []
+    for sample in samples:
+        ratio = text_contrast(sample["fg"], sample["bgs"])
+        if ratio < min_ratio:
+            problems.append(
+                "「{}」のフォーカス枠の比は {:.2f}（下限 {}）".format(sample["name"], ratio, min_ratio)
+            )
+    return problems
+
+
 # {
 #   "責務": { "validate_screens_doc": "画面定義の必須キーと操作の形を検査する" },
 #   "処理": ["画面ごとに必須キーの有無を見る", "操作の動作名が既知かを見る", "問題を文字列の一覧にする"],
