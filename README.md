@@ -94,6 +94,7 @@ models/       モデルの情報と参照先。大きな学習済みデータは
 - [C++安全性CI](doc/architecture/CPP_SAFETY_CI.md)
 - [1.0.0 リリース到達条件](doc/release/1.0.0.md)
 - [図の領域（Diagram area）](doc/diagrams/README.md)
+- [Trainer API v1](doc/training/TRAINER_API_V1.md)
 
 ## 初期のエンジン系統
 
