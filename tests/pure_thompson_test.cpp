@@ -572,6 +572,55 @@ void test_repetition_counts_as_true_draw() {
 }
 
 // {
+//   責務: [test_perpetual_check_counts_as_loss: 連続王手の反則になる千日手は、反則した根の手番にとって負け、相手にとって勝ちとして数え、引分や打ち切りに入れないことを確かめる（#541）],
+//   処理: [1: 黒の連続王手の 4 手周期を 3 回往復させた履歴を作る 2: 周期の 1 手目（王手）を根から指すと 4 回目の出現になることを確かめる 3: その候補の結果が負けだけで、真の引分・打ち切りに入らないことを確かめる]
+// }
+void test_perpetual_check_counts_as_loss() {
+    std::vector<Position> history{Position::from_sfen("4k4/5R3/9/9/9/9/9/9/K8 b - 1")};
+    const Move cycle[4] = {Move{Square{4, 2}, Square{5, 2}, PieceType::None, false},
+                           Move{Square{5, 1}, Square{4, 1}, PieceType::None, false},
+                           Move{Square{5, 2}, Square{4, 2}, PieceType::None, false},
+                           Move{Square{4, 1}, Square{5, 1}, PieceType::None, false}};
+    for (int round = 0; round < 3; ++round) {
+        for (const Move& move : cycle) {
+            history.push_back(history.back().after_move(move));
+        }
+    }
+    assert(history.size() == 13);
+    assert(adjudicate_repetition(history).status == RepetitionStatus::BlackLosesPerpetualCheck);
+
+    // 周期の 1 手目は合法手であり、指すと同じ局面の 4 回目の出現になる
+    const Move repeating_move = cycle[0];
+    assert(contains_move(generate_legal_moves(history.back()), repeating_move));
+    Position after_repeat = history.back().after_move(repeating_move);
+    std::vector<Position> extended = history;
+    extended.push_back(after_repeat);
+    assert(adjudicate_repetition(extended).status == RepetitionStatus::BlackLosesPerpetualCheck);
+
+    ThompsonEngineConfig config;
+    config.max_rollout_plies = 50;
+    ThompsonSamplingEngine engine(config);
+    SearchLimits limits;
+    limits.node_limit = 400;
+    const ThompsonSearchReport report = engine.search_report(
+        SearchRequest{history.back(), limits, SearchHistoryView{std::span<const Position>(history)}});
+    assert(report.result.nodes == 400);
+    bool found = false;
+    for (const ArmReport& arm : report.arms) {
+        if (!same_move(arm.move, repeating_move)) {
+            continue;
+        }
+        found = true;
+        // 根の手番（黒）が連続王手の反則を負う。黒の結果は負けだけになる
+        assert(arm.tally.selected > 0);
+        assert(arm.tally.losses == arm.tally.selected);
+        assert(arm.tally.wins == 0 && arm.tally.true_draws == 0);
+        assert(arm.tally.truncated == 0 && arm.tally.undetermined == 0);
+    }
+    assert(found);
+}
+
+// {
 //   責務: [test_cancel_leaves_no_record: 中断された探索は件数も事後分布も残さないことを確かめる（#541）],
 //   処理: [1: 中断旗を立てて探索する 2: 件数が 0、事後分布が初期値のままであることを確かめる 3: 旗を下ろす]
 // }
@@ -645,6 +694,7 @@ int main() {
     test_selection_counts();
     test_truncation_policies();
     test_repetition_counts_as_true_draw();
+    test_perpetual_check_counts_as_loss();
     test_cancel_leaves_no_record();
     test_report_is_reproducible();
     test_registry_registration();
