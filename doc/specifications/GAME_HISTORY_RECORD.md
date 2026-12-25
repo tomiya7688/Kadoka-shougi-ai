@@ -1,7 +1,7 @@
 # 対局履歴 Record v1
 
 - 状態: 現行仕様（Record v1）です。
-- 最終確認日: 2026-12-05
+- 最終確認日: 2026-12-25
 
 ## 目的
 
@@ -241,3 +241,17 @@ TrainingRecord / League / Dataset / Analyzer
 ```
 
 `game_id` は履歴・学習・評価用であり、通常のPlayerObservationには送らない。
+
+## Issue #85 完了条件の対応
+
+| 完了条件 | 状態 | 根拠・依存先 |
+| --- | --- | --- |
+| BoardState JSONL schema v1 | 実装済み | `serialize_board_state_record` ほか（Issue #85） |
+| GameAux JSONL schema v1 | 実装済み | `serialize_game_aux_record` ほか（Issue #85） |
+| ULID game_id | 実装済み | `generate_ulid` / `make_ulid` / `is_valid_ulid`（Issue #85） |
+| join contract | 実装・試験済み | `tests/game_history_test.cpp` で `game_id + ply` の join と `event_index` 単調増加を確認（Issue #85） |
+| writer/reader | 実装済み（文字列・stream API） | JSONL の読み書き。reader は1record単位の検証のみで、ファイル横断の `event_index` 単調性は検証しない（Issue #85） |
+| tests | 実装済み | `tests/game_history_test.cpp`（Issue #85） |
+| doc/specifications | 実装済み | 本文書（Issue #85） |
+
+未対応: 終局時にJSONLをファイルへ保存する処理。Issue #85 本文に保存先ディレクトリとファイル命名の指定が無く、既定値を仮に決めると保存形式が固定されるため、保存先仕様の確定を依存先とする（Issue #85）。
