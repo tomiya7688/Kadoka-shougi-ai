@@ -1272,3 +1272,17 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_weed_convnext: ウィードスライム v0（BoardConvNeXt の構成検査・9x9 の縮小なし trunk・Policy/Value head・合法手の softmax・頭部の教師あり学習・パラメータ数と積和数）を提供する], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_weed_convnext tools/weed_convnext/src/board_convnext.cpp
+                                       tools/weed_convnext/src/head_trainer.cpp)
+
+target_include_directories(kadoka_shogi_weed_convnext
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/weed_convnext/include)
+
+if(BUILD_TESTING)
+  # { 責務: [weed_convnext_test: ウィードスライム v0 の構成検査・規模・パラメータ数・残差・depthwise の padding・推論・合法手の softmax・頭部の学習を検証する], 依存: [kadoka_shogi_weed_convnext] }
+  add_executable(weed_convnext_test tests/weed_convnext_test.cpp)
+  target_link_libraries(weed_convnext_test PRIVATE kadoka_shogi_weed_convnext)
+  add_test(NAME weed_convnext_test COMMAND weed_convnext_test)
+endif()
