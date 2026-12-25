@@ -66,6 +66,27 @@ struct RelabelBatchResult {
     std::optional<RelabelRecord> pending_record;
 };
 
+// {
+//   責務: [RelabelJobBudget: job全体の時間とnodeの上限を表す。未指定は無制限],
+//   フィールド: [max_time: job全体の経過時間上限] [max_nodes: job全体の総探索node上限]
+// }
+struct RelabelJobBudget {
+    std::optional<std::chrono::milliseconds> max_time;
+    std::optional<std::uint64_t> max_nodes;
+};
+
+// {
+//   責務: [remaining_relabel_job_budget: job全体の予算から消費済み量を差し引いた残予算を求める純粋関数],
+//   処理: [1: 消費量が負の時間なら拒否する] [2: 上限ごとに消費量を差し引き、0未満は0に飽和させる]
+//     [3: 未指定の上限は無制限のまま返す],
+//   引数: [total: job全体の予算] [consumed: 過去の実行で消費した量（未指定は0扱い）],
+//   戻り値: [remaining: 次のRelabelBatchRequestへ渡す残予算],
+//   エラー: [consumed.max_timeが負の時はstd::invalid_argument。その他の入力では例外を投げない],
+//   補足: [runnerはこの結果を次回のmax_time・max_nodesへ渡す。プロセス強制終了は含まない（#38）]
+// }
+[[nodiscard]] RelabelJobBudget remaining_relabel_job_budget(const RelabelJobBudget& total,
+                                                            const RelabelJobBudget& consumed);
+
 // recordと次cursorを一体として永続化してからtrueを返す。falseなら保存は未確定。
 using RelabelBatchSink = std::function<bool(const RelabelRecord&, const RelabelBatchCursor&)>;
 

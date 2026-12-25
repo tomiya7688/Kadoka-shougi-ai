@@ -25,6 +25,7 @@ revision自体の内容hash計算は保存層の責務です。実行中のqueue
 - `max_samples` は今回保存するsample数。既定値0では評価しません。
 - `max_time` と `max_nodes` は未指定なら無制限、0なら評価しません。
 - 再開のたびに予算を新しく割り当てます。過去の消費量を含むjob全体の予算は呼び出し元が減算してください。
+  減算には `remaining_relabel_job_budget(total, consumed)` を使います。未指定の上限は無制限のまま、残量は0に飽和し、負の消費時間は拒否します（#38）。
 - 残時間と残nodeを評価個体数で割り、各AIへの上限にします。個別 `search_limits` の方が小さければそちらを使います。
 - 各AIに1msまたは1nodeすら割り当てられなければ次sampleを開始しません。
 - 時間計測は入力検証と保存処理を含みます。入力検証そのものは途中で打ち切りません。
@@ -75,7 +76,7 @@ OS・ストレージの電源断耐久性を保証するfsyncは実装してい�
 | 完了条件（#38）       | 実装（#38）                                              | 試験（#38）                                    |
 | ---------------- | ---------------------------------------------------- | ------------------------------------------ |
 | batch queue      | `RelabelBatchQueue` と `evaluate_relabel_batch`（#38）     | `test_queue_validation` と `test_resume_and_budgets`（#38） |
-| budget stop      | `max_samples`・`max_time`・`max_nodes` による停止理由（#38） | `test_resume_and_budgets`（#38）             |
+| budget stop      | `max_samples`・`max_time`・`max_nodes` による停止理由と、job全体の残量計算 `remaining_relabel_job_budget`（#38） | `test_resume_and_budgets` と `test_job_budget_remaining`（#38） |
 | partial result persistence | `RelabelBatchSink` と `RelabelBatchFileStore`（#38） | `test_failure_and_corruption`（#38）        |
 | tests            | `tests/kadoka_relabel_batch_test.cpp`（#38）            | `kadoka_relabel_batch_test` を CTest に登録（#38） |
 
@@ -84,6 +85,13 @@ OS・ストレージの電源断耐久性を保証するfsyncは実装してい�
 - プロセス単位のCPU時間制限と強制終了は、runner `tools/heavy_job/run_heavy_slot.sh` に依存します（#38）。2026-12-25 時点の main には runner がないため、このリポジトリ内では実装しません（#38）。
 - 学習の実行は runner の main 取り込み後に行います（#38）。runner 未着の間は学習を起動しません（#38）。
 - 再評価の一時停止・再開は、本文書の cursor 契約で扱えます。ジョブ全体の予算の減算は呼び出し元（runner 側）の責務です（#38）。
+- runner 未着のため、runner 側の接続は次の規則で行います（#38）。
+  1. runner は job 全体の `RelabelJobBudget` と、過去実行の消費量（時間・node の合計）を保持します（#38）。
+  2. 再開のたびに `remaining_relabel_job_budget` で残量を求め、`max_time` と `max_nodes` へ渡します（#38）。
+  3. 残量の `max_time` が0なら `time_budget`、`max_nodes` が0なら `node_budget` で停止します。runner は残量0で新しい実行を起動しません（#38）。
+  4. 実行後の消費量は `RelabelBatchResult` の `reported_nodes` と、実時間の計測値で加算します（#38）。
+  5. プロセス単位のCPU時間制限と強制終了は runner 側で行います。この関数はプロセスを止めません（#38）。
+- 接続の口は `kadoka/relabel/batch.hpp` の `RelabelJobBudget` と `remaining_relabel_job_budget` です。試験は `test_job_budget_remaining` が検査します（#38）。
 
 ## 停止理由
 

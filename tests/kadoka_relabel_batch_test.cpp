@@ -3,9 +3,11 @@
 #include "kadoka/runtime/player_api.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -396,6 +398,56 @@ void test_queue_validation() {
 
 } // namespace
 
+namespace {
+
+// {
+//   責務: [test_job_budget_remaining: job全体予算の残量計算を検査する],
+//   処理: [1: 未指定の上限は無制限のままにする] [2: 消費量を差し引き0未満に飽和させる] [3: 負の消費時間を拒否する],
+//   引数: [],
+//   戻り値: []
+// }
+void test_job_budget_remaining() {
+    using kadoka::relabel::RelabelJobBudget;
+    using kadoka::relabel::remaining_relabel_job_budget;
+
+    // 未指定の上限は無制限のまま残り、消費量は影響しない。
+    const auto unlimited = remaining_relabel_job_budget(RelabelJobBudget{}, RelabelJobBudget{
+        std::chrono::milliseconds{500}, std::uint64_t{100}});
+    check(!unlimited.max_time && !unlimited.max_nodes, "unset job budget must remain unlimited");
+
+    // 消費量は上限ごとに差し引かれる。
+    const auto partial = remaining_relabel_job_budget(
+        RelabelJobBudget{std::chrono::milliseconds{1000}, std::uint64_t{50}},
+        RelabelJobBudget{std::chrono::milliseconds{300}, std::uint64_t{20}});
+    check(partial.max_time && partial.max_time->count() == 700, "remaining time must subtract consumed time");
+    check(partial.max_nodes && *partial.max_nodes == 30, "remaining nodes must subtract consumed nodes");
+
+    // 消費量が上限を超えても残量は0に飽和し、負の値にならない。
+    const auto saturated = remaining_relabel_job_budget(
+        RelabelJobBudget{std::chrono::milliseconds{100}, std::uint64_t{10}},
+        RelabelJobBudget{std::chrono::milliseconds{250}, std::uint64_t{40}});
+    check(saturated.max_time && saturated.max_time->count() == 0, "overspent time must saturate at zero");
+    check(saturated.max_nodes && *saturated.max_nodes == 0, "overspent nodes must saturate at zero");
+
+    // 消費量が未指定なら0扱いで、上限全体が残る。
+    const auto nothing_used = remaining_relabel_job_budget(
+        RelabelJobBudget{std::chrono::milliseconds{42}, std::uint64_t{7}}, RelabelJobBudget{});
+    check(nothing_used.max_time && nothing_used.max_time->count() == 42, "unset consumed time must count as zero");
+    check(nothing_used.max_nodes && *nothing_used.max_nodes == 7, "unset consumed nodes must count as zero");
+
+    // 負の消費時間は不正入力として拒否する。
+    bool rejected = false;
+    try {
+        (void)remaining_relabel_job_budget(RelabelJobBudget{std::chrono::milliseconds{10}, std::nullopt},
+                                           RelabelJobBudget{std::chrono::milliseconds{-1}, std::nullopt});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "negative consumed time must be rejected");
+}
+
+} // namespace
+
 // {
 //   責務: [main: バッチ予算・再開・部分保存の公開契約を検査する],
 //   処理: [1: 正常な保存と再開を確認する] [2: 予算と保存障害を確認する],
@@ -407,6 +459,7 @@ int main() {
         test_resume_and_budgets();
         test_failure_and_corruption();
         test_queue_validation();
+        test_job_budget_remaining();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

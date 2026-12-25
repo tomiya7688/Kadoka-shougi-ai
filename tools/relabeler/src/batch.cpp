@@ -114,4 +114,28 @@ RelabelBatchResult evaluate_relabel_batch(const RelabelBatchQueue& queue, std::s
     return result;
 }
 
+// {
+//   責務: [remaining_relabel_job_budget: job全体の上限から消費量を差し引く],
+//   処理: [1: 消費時間の負値を拒否する] [2: 時間を上限ごとに飽和減算する] [3: nodeを上限ごとに飽和減算する],
+//   引数: [total: job全体の予算] [consumed: 消費済み量],
+//   戻り値: [remaining: 残予算]
+// }
+RelabelJobBudget remaining_relabel_job_budget(const RelabelJobBudget& total, const RelabelJobBudget& consumed) {
+    if (consumed.max_time && consumed.max_time->count() < 0)
+        throw std::invalid_argument("consumed job time must not be negative");
+    RelabelJobBudget remaining;
+    if (total.max_time) {
+        // 消費量が上限を超えた場合は0に飽和させ、負の残時間を作らない。
+        const auto used = consumed.max_time ? *consumed.max_time : std::chrono::milliseconds{0};
+        const auto left = *total.max_time - std::min(*total.max_time, used);
+        remaining.max_time = left;
+    }
+    if (total.max_nodes) {
+        // 消費nodeが上限を超えた場合も0に飽和させる。
+        const auto used = consumed.max_nodes ? *consumed.max_nodes : std::uint64_t{0};
+        remaining.max_nodes = *total.max_nodes - std::min(*total.max_nodes, used);
+    }
+    return remaining;
+}
+
 } // namespace kadoka::relabel
