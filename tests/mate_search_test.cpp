@@ -152,6 +152,10 @@ int main() {
         const MateSearchResult shortest = search_shortest_checkmate_by_checks(root, 5, 1000000);
         assert(shortest.status == MateSearchStatus::ProvenMate);
         assert(shortest.proven_plies == 5);
+
+        /* 経過時間は記録される（結論の判定には使わない。時間の大小は比較しない） */
+        assert(five.elapsed_ns > 0);
+        assert(shortest.elapsed_ns > 0);
     }
 
     /* 5. 独立な全探索との一致: 詰みの有無は、深さごとに素朴な全探索と一致する */

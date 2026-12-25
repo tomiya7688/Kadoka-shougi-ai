@@ -6,6 +6,7 @@
 #include "kadoka/repetition.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <stdexcept>
 #include <utility>
@@ -209,6 +210,7 @@ bool verify_node(const Position& position, const MateProofNode& node, std::uint3
 
 MateSearchResult search_checkmate_by_checks(const Position& root, const MateSearchOptions& options) {
     validate_options(options);
+    const auto started = std::chrono::steady_clock::now();
 
     Searcher searcher{};
     searcher.node_limit = options.node_limit;
@@ -230,6 +232,8 @@ MateSearchResult search_checkmate_by_checks(const Position& root, const MateSear
     } else {
         result.status = MateSearchStatus::DisprovenInChecks;
     }
+    result.elapsed_ns = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count());
     return result;
 }
 
@@ -239,6 +243,7 @@ MateSearchResult search_shortest_checkmate_by_checks(const Position& root, std::
     limit_check.max_plies = max_plies_limit;
     limit_check.node_limit = node_limit;
     validate_options(limit_check);
+    const auto started = std::chrono::steady_clock::now();
 
     std::uint64_t total_nodes = 0;
     MateSearchResult last;
@@ -261,6 +266,8 @@ MateSearchResult search_shortest_checkmate_by_checks(const Position& root, std::
         }
     }
     last.nodes = total_nodes;
+    last.elapsed_ns = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count());
     return last;
 }
 

@@ -32,7 +32,7 @@ struct MateProofNode {
     std::vector<MateProofNode> children{};       /* 応手ごとの子節 */
 };
 
-/* {"責務": "探索1回の結果を表す", "フィールド": {"status": "結論", "proven_plies": "証明された詰みの手数（ProvenMate の時だけ正の値）", "nodes": "攻め側の節を展開した数（ノード数の比較に使う）", "depth_cut": "深さ制限により先を読まなかった分岐があったか", "history_cut": "千日手や連続王手の調停により結論を出せない手が出たか", "budget_exhausted": "node_limit に達したか", "proof": "詰み証明の木（ProvenMate の時だけ値を持つ）"}} */
+/* {"責務": "探索1回の結果を表す", "フィールド": {"status": "結論", "proven_plies": "証明された詰みの手数（ProvenMate の時だけ正の値）", "nodes": "攻め側の節を展開した数（ノード数の比較に使う）", "depth_cut": "深さ制限により先を読まなかった分岐があったか", "history_cut": "千日手や連続王手の調停により結論を出せない手が出たか", "budget_exhausted": "node_limit に達したか", "proof": "詰み証明の木（ProvenMate の時だけ値を持つ）", "elapsed_ns": "経過時間（ナノ秒、steady_clock）。比較の記録に使い、結論の判定には使わない"}} */
 struct MateSearchResult {
     MateSearchStatus status{MateSearchStatus::Unknown}; /* 結論 */
     std::uint32_t proven_plies{0};                      /* 証明された手数 */
@@ -41,6 +41,7 @@ struct MateSearchResult {
     bool history_cut{false};                            /* 履歴依存の調停による打ち切りの有無 */
     bool budget_exhausted{false};                       /* 予算切れの有無 */
     std::optional<MateProofNode> proof{};               /* 詰み証明の木 */
+    std::uint64_t elapsed_ns{0};                        /* 経過時間（ナノ秒、比較の記録用） */
 };
 
 /* {"責務": "局面から王手だけを指して詰ませる手順を、深さ max_plies と節の上限 node_limit の範囲で探索する。結果は決定的（合法手の生成順に探索する）", "処理": ["1: 設定を検証する", "2: 攻め側（局面の手番）の王手を合法手から列挙し、順に試す", "3: 王手の後、受け側の全合法応手を生成する。0個なら詰み", "4: 応手が1つ以上あれば、残り手数が3以上の時だけ、全応手について再帰的に詰みを証明する", "5: 千日手や連続王手の調停で結論が出る局面は打ち切り、history_cut を立てる", "6: 結論を、証明・無制限の不詰・深さ制限内の不詰・未確定に分ける"], "引数": {"root": "攻め側の手番の局面（変更しない）", "options": "最大手数と節の上限"}, "戻り値": {"result": "結論と証明木（詰みの時）と計数"}, "副作用": "なし（局面は変更しない）", "エラー": "options が不正なら invalid_argument"} */
