@@ -74,6 +74,18 @@ Issue #393 の完了条件のうち、次は未実装です。
 - 不正な設定と、未評価の世代進めの拒否。
 - 多様性指標の有限性と非負性。
 
+## 仕様不足（#393）
+
+本モジュールだけでは決められず、推測の値を置かずに残す項目です。
+
+- 対局による適応度（fixed-compute の評価、相手 suite、先後・seed の釣り合い、適応度の集約）: 依存: #206（探索器）、#217（Core の対局基盤）。集約の重みと相手の強さの補正が未定です。
+- 相手 suite の sampling、固定 validation suite、未見相手での昇格判定: 依存: 上記の対局による適応度。昇格の判定基準は実測後に定義します（#393 の採用条件）。
+- HallOfFathers: 依存: 昇格判定（Champion の確定）。「最大の有益な突然変異」の判定基準が未定です。
+- Pure/Reference の登録（`pure_ga_*` の reference preset）: 依存: #317（reference の登録口）。
+- GUI の Family Tree: 依存: #323。
+- 近親の回避（inbreeding penalty または pairing avoidance）の閾値と penalty 値、近親度の正式な定義: 依存: 実測（#393 の採用条件）。
+- 遺伝的崩壊（GeneticCollapse）の検出閾値と、世代ごとの多様性の保存: 依存: 実測値の定義（#393 の採用条件）。
+
 ## 関連
 
 - [AI構築キュー](../development/AI_BUILD_QUEUE.md)
