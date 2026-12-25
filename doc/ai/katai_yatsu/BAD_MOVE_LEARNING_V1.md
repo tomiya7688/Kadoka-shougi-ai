@@ -77,6 +77,15 @@ held-out の性能と unseen-position の性能は、分割ごとに同じ関数
 - 教師生成パイプライン（Multi-engine Relabeling → Blame Assignment）を教師レコードへ変換する接続（依存: relabeler、blame の出力形式の確定）。
 - 学習済み評価器を実戦で使う経路と、Full Engine への組み込み（依存: #15 の経路、Score Fusion）。
 
+## 仕様不足（#198）
+
+次の項目は Issue 本文だけでは決まらないため、推測で実装せず未確定として残します。
+
+- 教師生成パイプライン（Multi-engine Relabeling と Blame Assignment の出力）を教師レコードへ変換する形式。relabeler と blame の出力形式が確定するまで、変換は未実装です（依存: relabeler、blame の出力形式）。
+- risk / collapse の観測マスク（どの後続評価を「観測済み」とみなすか）と、そのための horizon の既定値。現行の教師レコードは horizon と observed_mask を受け取るだけで、生成規則は定めていません。
+- 採用条件の数値（catastrophic false-negative rate の上限、held-out と unseen-position の許容差）。Issue の方針どおり実測後に定義します。
+- 教師生成の実装は別の枝（`claude/ai-issue-198-w47-*`）にあり、今回の枝には取り込んでいません。両者の統合は主担当が判断します。
+
 ## テスト
 
 `tests/bad_move_learning_test.cpp`（CTest 名 `bad_move_learning_test`）で次を検証します。
