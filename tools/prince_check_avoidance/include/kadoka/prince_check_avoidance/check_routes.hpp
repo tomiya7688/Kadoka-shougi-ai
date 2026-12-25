@@ -58,4 +58,14 @@ struct CheckabilityMap {
 /* { "責務": { "build_checkability_map": "王手経路の着地点ごとの数を CheckabilityMap にまとめる" }, "処理": [ "各経路の着地点の index の数を1増やす" ], "引数": { "routes": "王手経路の一覧" }, "戻り値": { "map": "着地点ごとの王手手の数" }, "副作用": {}, "エラー": {} } */
 [[nodiscard]] CheckabilityMap build_checkability_map(std::span<const CheckRoute> routes);
 
+/* { "責務": { "EvasionMove": "王手されている側の合法手のうち、王手を解消する1手を表す" }, "フィールド": { "move": "王手を解消する合法手", "usi": "指し手の USI 表記", "king_move": "移動元が玉の位置なら true（玉の移動による解消）" }, "補足": [ "合駒と駒取りの区別は相手の攻撃線の解析が必要なため未実装（#410 の残り）", "king_move は玉の移動かどうかだけを表し、合駒・駒取りとは区別しない" ] } */
+struct EvasionMove {
+    shogi::Move move{};
+    std::string usi{};
+    bool king_move{false};
+};
+
+/* { "責務": { "list_evasions": "手番側が王手されているとき、王手を解消する合法手を列挙する（王手されていなければ空）" }, "処理": [ "is_in_check で手番側が王手されているかを判定し、されていなければ空を返す", "generate_legal_moves の合法手（自玉を王手に晒さない手）をすべて解消手とする", "移動元が玉の位置と一致するかで king_move を決める" ], "引数": { "position": "手番側が王手されているかもしれない局面" }, "戻り値": { "evasions": "王手を解消する合法手の一覧" }, "副作用": {}, "エラー": {} } */
+[[nodiscard]] std::vector<EvasionMove> list_evasions(const shogi::Position& position);
+
 } // namespace kadoka::prince_check

@@ -299,6 +299,28 @@ void test_telemetry() {
 
 } // namespace
 
+/* { "確認": "王手されている側の解消手（玉の移動と合駒）・王手されていない局面の空の一覧・玉の移動の判定を検査する" } */
+void test_evasions() {
+    /* { "確認": "黒玉 5i が白飛車 5a に王手される。玉の移動は 4i・6i・4h の3手（5h は飛車の筋、6h は金が塞ぐ）。黒金 6h は 5g・5h への合駒で解消でき、合計5手" } */
+    const Position checked = Position::from_sfen("k3r4/9/9/9/9/9/9/3G5/4K4 b - 1");
+    const auto evasions = kadoka::prince_check::list_evasions(checked);
+    require(evasions.size() == 5, "black must have five evasions (three king moves and two blocks)");
+    std::size_t king_moves = 0;
+    bool has_block = false;
+    for (const auto& evasion : evasions) {
+        if (evasion.king_move)
+            ++king_moves;
+        if (evasion.usi == "6h5h" || evasion.usi == "6h5g")
+            has_block = true;
+    }
+    require(king_moves == 3, "three evasions must be king moves");
+    require(has_block, "6h5g and 6h5h must be listed as block evasions");
+
+    /* { "確認": "王手されていない局面（黒飛車のない白玉の局面、黒が手番）は解消手が空" } */
+    require(kadoka::prince_check::list_evasions(Position::from_sfen("k7r/9/9/9/9/9/9/3G5/4K4 b - 1")).empty(),
+            "a side that is not in check must have no evasions");
+}
+
 int main() {
     test_squares();
     test_rook_checks_and_suppression();
@@ -313,6 +335,7 @@ int main() {
     test_terminal_side_has_no_moves();
     test_side_flip_symmetry();
     test_telemetry();
+    test_evasions();
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";
         return 1;

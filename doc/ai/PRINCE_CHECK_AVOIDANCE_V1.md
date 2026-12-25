@@ -2,7 +2,7 @@
 
 - 目的: 王手をかけられる未来そのものを避けるため、候補手ごとの王手経路・抑止数・一様方策による P(Check≤H) と CheckAversion を算出し、プリセットに従って着手を選ぶ入口の設計を定めます。
 - 状態: v1 実装中（診断層と選択規則の第1単位。完了条件の残りは後続単位）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 - 関連: [Issue #410](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/410)（親 #205）、[Core 盤面と合法手](../../engine/include/kadoka/movegen.hpp)、[鳴 v1](MEI_PROMOTION_V1.md)、[リスク探索戦略](../training/RISK_SEARCH_STRATEGY_V1.md)
 
 ## 要約
@@ -52,6 +52,14 @@ CMake は `CMakeLists.txt` に `kadoka_shogi_prince_check_avoidance` と `kadoka
 詰み王手は、王手の手だけで合法手を1回列挙して判定します。
 
 発見王手は、攻撃線の解析が必要なため未実装です（`check_routes.hpp` の補足に残します）。Core の `is_square_attacked` は駒種ごとの攻撃を分けて返さないため、駒単位の攻撃の問い合わせが Core に入るまで判定できません（Issue #410 の残り）。
+
+## 王手の解消手（list_evasions）#410
+
+王手されている側（手番側）の解消手を、Core の合法手生成（`generate_legal_moves`）だけで列挙します。自玉を王手に晒す手は合法手に含まれないため、王手中の合法手はすべて解消手です。王手されていない局面では空の一覧を返します。
+
+- 玉の移動（`king_move`）は、移動元が玉の位置と一致するかで決めます。
+- 合駒と駒取りの区別は、相手の攻撃線の解析（駒単位の攻撃の問い合わせ）を要するため未実装です（#410 の残り）。そのため、`king_move` 以外の解消手は分類しません。
+- 検証: `test_evasions`（黒玉 5i が白飛車 5a に王手される局面で、玉の移動 3 手・合駒 2 手の計 5 手、王手されていない局面で空）。
 
 ## CheckabilityMap と抑止数
 
@@ -114,6 +122,7 @@ Score(a)         = base_weight * BaseCp(a) - lambda_check * CheckAversion(a)
 | CheckabilityMap と CheckRouteCount / suppression     | 実装済み（負の抑止数を含む）          | `test_rook_checks_and_suppression`・`test_negative_suppression`・`test_king_move_adds_route` |
 | shallow P(Check≤H)（H=1・H=3）                         | 実装済み（H=2 は拒否、H=4 以上は後続） | `test_rook_checks_and_suppression`・`test_no_check_possible`                                |
 | PRINCE_SANE / STRICT / NEVER_CHECK_ME / PURE のプリセット | 実装済み（係数は暫定値）            | `test_presets_and_aversion`・`test_selection`・`test_tie_breaking`                          |
+| 王手の解消手の列挙（玉の移動の判定を含む） | 実装済み（合駒・駒取りの区別は後続 #410） | `test_evasions` |
 | 終局（手番側に合法手なし）と先後反転の不変性（実装着手仕様 v2） | 実装済み（終局の経路 0、鏡像の本数・分類は同じ） | `test_terminal_side_has_no_moves`・`test_side_flip_symmetry` |
 | league benchmark と counterfactual reanalysis labels | 未実装（後続単位）               | なし                                                                                         |
 

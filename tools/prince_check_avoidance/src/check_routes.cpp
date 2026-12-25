@@ -114,4 +114,22 @@ CheckabilityMap build_checkability_map(const std::span<const CheckRoute> routes)
     return map;
 }
 
+/* { "責務": { "list_evasions": "手番側が王手されているとき、王手を解消する合法手を列挙する（王手されていなければ空）" }, "処理": [ "is_in_check で手番側が王手されているかを判定し、されていなければ空を返す", "generate_legal_moves の合法手（自玉を王手に晒さない手）をすべて解消手とする", "移動元が玉の位置と一致するかで king_move を決める" ], "引数": { "position": "手番側が王手されているかもしれない局面" }, "戻り値": { "evasions": "王手を解消する合法手の一覧" }, "副作用": {}, "エラー": {} } */
+std::vector<EvasionMove> list_evasions(const shogi::Position& position) {
+    std::vector<EvasionMove> evasions;
+    const shogi::Color side = position.side_to_move();
+    // 手番側が王手されていなければ、解消すべき王手がないので空を返す
+    if (!shogi::is_in_check(position, side))
+        return evasions;
+    const std::optional<shogi::Square> king = find_king_square(position, side);
+    for (const shogi::Move& move : shogi::generate_legal_moves(position)) {
+        EvasionMove evasion;
+        evasion.move = move;
+        evasion.usi = shogi::move_to_usi(move);
+        evasion.king_move = king.has_value() && move.from.has_value() && *move.from == *king;
+        evasions.push_back(evasion);
+    }
+    return evasions;
+}
+
 } // namespace kadoka::prince_check
