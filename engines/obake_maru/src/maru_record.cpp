@@ -204,4 +204,17 @@ std::vector<MaruRejectedAction> load_rejected_actions_jsonl(const std::string& p
     return records;
 }
 
+/* {"責務": "character_event_from_outcome の実装: 勝ち・負けを表示用の出来事にする", "処理": ["1: 勝者がまるなら Win", "2: 敗者がまるなら Loss", "3: それ以外は空"], "引数": {"outcome": "対局の結果", "maru_color": "まるの色"}, "戻り値": {"event": "勝ち・負けの時だけ値を持つ"}, "副作用": "なし", "エラー": "なし"} */
+std::optional<CharacterEvent> character_event_from_outcome(const shogi::runtime::GameOutcome& outcome,
+                                                           Color maru_color) {
+    // 勝者と敗者は別々に確かめる。どちらも未設定（未終局など）なら出来事は無い。
+    if (outcome.winner && *outcome.winner == maru_color) {
+        return CharacterEvent::Win;
+    }
+    if (outcome.loser && *outcome.loser == maru_color) {
+        return CharacterEvent::Loss;
+    }
+    return std::nullopt;
+}
+
 } // namespace kadoka::obake_maru

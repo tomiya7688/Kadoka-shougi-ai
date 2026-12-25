@@ -546,7 +546,7 @@ if(BUILD_TESTING)
   target_link_libraries(kadoka_obake_maru_runtime_test PRIVATE kadoka_shogi_obake_maru)
   add_test(NAME kadoka_obake_maru_runtime_test COMMAND kadoka_obake_maru_runtime_test)
 
-  # { 責務: [kadoka_obake_maru_tuning_test: まるの目的値・集計・リーグ反復による係数の自動調整・headless 対局の集計を検証する], 依存: [kadoka_shogi_obake_maru] }
+  # { 責務: [kadoka_obake_maru_tuning_test: まるの集計（未終局の除外）・係数を変えない手動評価・headless 対局の集計を検証する], 依存: [kadoka_shogi_obake_maru] }
   add_executable(kadoka_obake_maru_tuning_test tests/obake_maru_tuning_test.cpp)
   target_link_libraries(kadoka_obake_maru_tuning_test PRIVATE kadoka_shogi_obake_maru)
   add_test(NAME kadoka_obake_maru_tuning_test COMMAND kadoka_obake_maru_tuning_test)

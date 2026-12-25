@@ -1,4 +1,5 @@
 #include "kadoka/movegen.hpp"
+#include "kadoka/obake_maru/maru_record.hpp"
 #include "kadoka/obake_maru/obake_maru.hpp"
 
 #include <algorithm>
@@ -233,6 +234,35 @@ void test_presentation_is_separate() {
     require(!reason_line(FeatureKind::CaptureBonus, false).has_value(), "disabled reason line must be silent");
 }
 
+/* {"責務": "test_fruit_presentation_and_outcome_hook: 果物の思考の名前と発話、勝敗から出来事への変換を確かめる", "処理": ["1: 果物の名前が固定の reason code になることを確かめる", "2: 果物の発話が指定の文言になり、無効時は空になることを確かめる", "3: 勝者・敗者がまるなら Win・Loss、引き分け・未終局なら空になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "不一致なら runtime_error"} */
+void test_fruit_presentation_and_outcome_hook() {
+    using namespace kadoka::obake_maru;
+    using kadoka::shogi::runtime::GameEndReason;
+    using kadoka::shogi::runtime::GameOutcome;
+    using kadoka::shogi::runtime::GameResult;
+
+    require(thought_name(ThoughtKind::Apple) == std::string_view("fruit.apple"), "apple name");
+    require(thought_name(ThoughtKind::Pear) == std::string_view("fruit.pear"), "pear name");
+    require(thought_name(ThoughtKind::Compare) == std::string_view("fruit.compare"), "compare name");
+
+    require(thought_line(ThoughtKind::Apple, true) == std::string_view("りんごなのだ！"), "apple line");
+    require(thought_line(ThoughtKind::Pear, true) == std::string_view("なしもあるのだ！"), "pear line");
+    require(thought_line(ThoughtKind::Compare, true) == std::string_view("どっちがおいしいのだ……？"),
+            "compare line");
+    require(!thought_line(ThoughtKind::Apple, false).has_value(), "disabled fruit line must be silent");
+
+    // まるは先手。先手が勝つ対局は Win、後手が勝つ対局は Loss になる。
+    GameOutcome maru_wins{GameResult::BlackWin, GameEndReason::Resignation, Color::Black, Color::White};
+    GameOutcome maru_loses{GameResult::WhiteWin, GameEndReason::Resignation, Color::White, Color::Black};
+    GameOutcome draw{GameResult::Draw, GameEndReason::Impasse, std::nullopt, std::nullopt};
+    GameOutcome unresolved{GameResult::Unresolved, GameEndReason::EngineAttemptLimit, std::nullopt, std::nullopt};
+
+    require(character_event_from_outcome(maru_wins, Color::Black) == CharacterEvent::Win, "win event");
+    require(character_event_from_outcome(maru_loses, Color::Black) == CharacterEvent::Loss, "loss event");
+    require(!character_event_from_outcome(draw, Color::Black).has_value(), "draw has no event");
+    require(!character_event_from_outcome(unresolved, Color::Black).has_value(), "unresolved has no event");
+}
+
 /* {"責務": "test_invalid_config_is_rejected: 範囲外の設定を拒否することを確かめる", "処理": ["1: 負の予算、範囲外の確率、負の揺らぎで例外になることを確かめる"], "引数": {}, "戻り値": {}, "副作用": "なし", "エラー": "例外が出なければ runtime_error"} */
 void test_invalid_config_is_rejected() {
     MaruConfig negative_budget;
@@ -283,6 +313,7 @@ int main() {
         test_node_limit_caps_budget();
         test_own_piece_taken_event();
         test_presentation_is_separate();
+        test_fruit_presentation_and_outcome_hook();
         test_invalid_config_is_rejected();
         test_time_limit_stops_scoring();
     } catch (const std::exception& error) {

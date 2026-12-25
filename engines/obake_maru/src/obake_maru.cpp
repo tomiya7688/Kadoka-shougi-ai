@@ -662,4 +662,33 @@ std::string config_hash(const MaruConfig& config) {
     return std::string(buffer);
 }
 
+/* {"責務": "thought_name の実装: 果物の思考の安定した名前を返す", "処理": ["1: 思考の種類ごとの固定名を返す"], "引数": {"kind": "思考の種類"}, "戻り値": {"name": "安定した名前"}, "副作用": "なし", "エラー": "なし"} */
+std::string_view thought_name(ThoughtKind kind) {
+    switch (kind) {
+    case ThoughtKind::Apple:
+        return "fruit.apple";
+    case ThoughtKind::Pear:
+        return "fruit.pear";
+    case ThoughtKind::Compare:
+        return "fruit.compare";
+    }
+    return "fruit.unknown";
+}
+
+/* {"責務": "thought_line の実装: 果物の思考の発話文を返す", "処理": ["1: 発話が無効なら空", "2: 思考ごとの文言を返す"], "引数": {"kind": "思考の種類", "presentation_enabled": "発話を出すか"}, "戻り値": {"line": "発話文"}, "副作用": "なし", "エラー": "なし"} */
+std::optional<std::string_view> thought_line(ThoughtKind kind, bool presentation_enabled) {
+    if (!presentation_enabled) {
+        return std::nullopt;
+    }
+    switch (kind) {
+    case ThoughtKind::Apple:
+        return std::string_view("りんごなのだ！");
+    case ThoughtKind::Pear:
+        return std::string_view("なしもあるのだ！");
+    case ThoughtKind::Compare:
+        return std::string_view("どっちがおいしいのだ……？");
+    }
+    return std::nullopt;
+}
+
 } // namespace kadoka::obake_maru

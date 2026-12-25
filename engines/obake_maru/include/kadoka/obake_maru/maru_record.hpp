@@ -3,6 +3,7 @@
 /* {"責務": "maru_record: まる由来の対局データを provenance 付きで TrainingRecord と拒否行動の sidecar に変換する", "依存": ["kadoka_shogi_runtime（TrainingRecord schema v1）", "obake_maru.hpp（設定・版・設定ハッシュ）"], "補足": "拒否された行動は canonical な行動列へ入れず、別の記録（MaruRejectedAction）として持つ"} */
 
 #include "kadoka/obake_maru/obake_maru.hpp"
+#include "kadoka/runtime/game_outcome.hpp"
 #include "kadoka/runtime/player_api.hpp"
 #include "kadoka/runtime/training_record.hpp"
 
@@ -49,5 +50,9 @@ void append_rejected_actions_jsonl(const std::string& path, std::span<const Maru
 
 /* {"責務": "load_rejected_actions_jsonl: JSONL ファイルから拒否 sidecar の列を読む", "処理": ["1: ファイルが無ければ空の列を返す", "2: 空行を飛ばし、各行を deserialize_rejected_action で復元する", "3: 行の順序を保つ"], "引数": {"path": "読む JSONL ファイル"}, "戻り値": {"rejected": "復元した拒否記録の列"}, "副作用": "なし", "エラー": "読めない時は std::runtime_error、行の不正は deserialize_rejected_action と同じ"} */
 std::vector<MaruRejectedAction> load_rejected_actions_jsonl(const std::string& path);
+
+/* {"責務": "character_event_from_outcome: 対局の結果から、まるの表示用の勝ち・負けの出来事を作る。presentation 側の hook であり、decision には使わない", "処理": ["1: 勝者がまるなら Win を返す", "2: 敗者がまるなら Loss を返す", "3: どちらでもなければ（引き分け・未終局・投了前など）空を返す"], "引数": {"outcome": "対局の結果", "maru_color": "まるの手番の色"}, "戻り値": {"event": "勝ち・負けの時だけ値を持つ"}, "副作用": "なし", "エラー": "なし", "補足": "駒損失（OwnPieceTaken）は own_piece_taken_event で判定する。未終局（Unresolved）は勝者も敗者も無いので空になる"} */
+std::optional<CharacterEvent> character_event_from_outcome(const shogi::runtime::GameOutcome& outcome,
+                                                           Color maru_color);
 
 } // namespace kadoka::obake_maru

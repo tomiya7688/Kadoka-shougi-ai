@@ -185,4 +185,10 @@ std::optional<std::string_view> reason_line(std::optional<FeatureKind> reason, b
 /* {"責務": "feature_name: 特徴の安定した名前（reason code）を返す", "処理": ["1: 特徴ごとの固定名を返す"], "引数": {"kind": "特徴の種類"}, "戻り値": {"name": "安定した名前"}, "副作用": "なし", "エラー": "なし"} */
 std::string_view feature_name(FeatureKind kind);
 
+/* {"責務": "thought_name: 果物の思考の安定した名前（Thought Trace の reason code）を返す", "処理": ["1: 思考ごとの固定名（fruit.apple・fruit.pear・fruit.compare）を返す"], "引数": {"kind": "思考の種類"}, "戻り値": {"name": "安定した名前"}, "副作用": "なし", "エラー": "なし", "補足": "将棋の特徴とは別カテゴリの reason code"} */
+std::string_view thought_name(ThoughtKind kind);
+
+/* {"責務": "thought_line: 果物の思考に対応する発話文を返す。presentation 側だけで使い、文言変更が予算消費と着手を変えない", "処理": ["1: 発話が無効なら空を返す", "2: 思考ごとの文言を返す"], "引数": {"kind": "思考の種類", "presentation_enabled": "発話を出すか"}, "戻り値": {"line": "発話文。無効なら空"}, "副作用": "なし", "エラー": "なし"} */
+std::optional<std::string_view> thought_line(ThoughtKind kind, bool presentation_enabled);
+
 } // namespace kadoka::obake_maru
