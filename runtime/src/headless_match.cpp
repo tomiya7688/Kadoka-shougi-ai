@@ -5,6 +5,7 @@
 #include "kadoka/runtime/impasse_outcome.hpp"
 #include "kadoka/terminal.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -70,16 +71,49 @@ bool ply_limit_reached(std::size_t accepted_plies, const MatchLimits& limits) {
 }
 
 /* {
-  "責務": {"cancellation_requested": "管理上の停止要求が出ているかを問い合わせる"},
-  "処理": ["1: 停止要求関数が空なら要求なしとする", "2: 関数があれば呼び出して結果を返す"],
-  "引数": {"limits": "対局の上限（cancel_requested を含む）"},
-  "戻り値": {"requested": "停止要求があれば true"},
-  "副作用": ["cancel_requested を1回呼び出す"],
+  "責務": {"admin_time_limit_expired": "管理上の実行時間（壁時計）が上限に達したかを判定する（#548）"},
+  "処理": [
+    "1: admin_time_limit が空なら期限なしとして false を返す",
+    "2: 開始からの経過時間が上限以上なら true を返す"
+  ],
+  "引数": {
+    "limits": "対局の上限（admin_time_limit を含む）",
+    "started": "対局開始時刻（steady_clock）"
+  },
+  "戻り値": {"expired": "上限に達していれば true"},
+  "副作用": [],
   "エラー": {},
-  "補足": ["公式の終局を判定した後に呼ぶ。正式終局はキャンセルより優先する"]
+  "補足": ["0 は開始直後に期限切れになる。cancel_requested は呼ばない", "公式時計とは独立"]
 } */
-bool cancellation_requested(const MatchLimits& limits) {
-    return limits.cancel_requested && limits.cancel_requested();
+bool admin_time_limit_expired(const MatchLimits& limits, std::chrono::steady_clock::time_point started) {
+    if (!limits.admin_time_limit.has_value()) {
+        return false;
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    return elapsed >= *limits.admin_time_limit;
+}
+
+/* {
+  "責務": {"cancellation_requested": "管理上の停止要求（停止関数または実行時間の超過）が出ているかを問い合わせる"},
+  "処理": [
+    "1: 停止要求関数があれば呼び出し、true なら停止とする",
+    "2: 管理上の実行時間が設定されていて、開始からの経過がそれ以上なら停止とする（#548）",
+    "3: どちらでもなければ要求なしとする"
+  ],
+  "引数": {
+    "limits": "対局の上限（cancel_requested と admin_time_limit を含む）",
+    "started": "対局開始時刻（steady_clock）"
+  },
+  "戻り値": {"requested": "停止要求があれば true"},
+  "副作用": ["cancel_requested を1回呼び出す（設定がある時）"],
+  "エラー": {},
+  "補足": ["公式の終局を判定した後に呼ぶ。正式終局はキャンセルより優先する", "実行時間は壁時計で、公式時計とは独立"]
+} */
+bool cancellation_requested(const MatchLimits& limits, std::chrono::steady_clock::time_point started) {
+    if (limits.cancel_requested && limits.cancel_requested()) {
+        return true;
+    }
+    return admin_time_limit_expired(limits, started);
 }
 
 /* {
@@ -132,6 +166,8 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
                                const MatchLimits& limits) {
     MatchResult result;
     result.final_position = initial_position;
+    // 管理上の実行時間の起点（#548）。公式時計とは別に壁時計で数える。
+    const auto started = std::chrono::steady_clock::now();
 
     MatchClock clock{limits.black_time_control, limits.white_time_control};
     result.clock = clock.snapshot();
@@ -145,6 +181,11 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
 
     while (!ply_limit_reached(result.accepted_moves.size(), limits)) {
         const Color side = result.final_position.side_to_move();
+        // 実行時間の超過は、この手番の探索を始める前に確かめる（#548）。
+        if (admin_time_limit_expired(limits, started)) {
+            mark_cancelled(side, result);
+            return result;
+        }
         Engine& engine = engine_for(side, black_engine, white_engine);
         const SearchLimits& configured_search_limits = search_limits_for(side, limits);
         clock.begin_turn(side);
@@ -204,7 +245,7 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
                 }
 
                 // 受理されなかった申し出は、再試行の前に停止要求を確かめる。
-                if (cancellation_requested(limits)) {
+                if (cancellation_requested(limits, started)) {
                     mark_cancelled(side, result);
                     return result;
                 }
@@ -214,7 +255,7 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
             if (turn.status == TurnStatus::IllegalMove) {
                 // 不正着手は履歴に入れず、時計だけ消費した上で再試行する。
                 increment_saturating(illegal_counter_for(side, result));
-                if (cancellation_requested(limits)) {
+                if (cancellation_requested(limits, started)) {
                     mark_cancelled(side, result);
                     return result;
                 }
@@ -222,7 +263,7 @@ MatchResult run_headless_match(Engine& black_engine, Engine& white_engine, const
             }
 
             // 正式終局の判定の後で、確定前の合法手だけを停止要求で破棄する。
-            if (cancellation_requested(limits)) {
+            if (cancellation_requested(limits, started)) {
                 mark_cancelled(side, result);
                 return result;
             }
@@ -282,6 +323,22 @@ std::string limit_text(const std::optional<std::uint32_t>& value) {
 }
 
 /* {
+  "責務": {"admin_time_limit_text": "管理上の実行時間を、無制限は unlimited、有限はミリ秒の十進数にする（#548）"},
+  "処理": ["1: 値が無ければ \"unlimited\" を返す", "2: 値があればミリ秒の十進数を返す"],
+  "引数": {"value": "記録する実行時間（std::nullopt は無制限）"},
+  "戻り値": {"text": "JSON 風の値として使う文字列（引用符を含む）"},
+  "副作用": [],
+  "エラー": {},
+  "補足": ["0 は無制限ではなく 0 と書く"]
+} */
+std::string admin_time_limit_text(const std::optional<std::chrono::milliseconds>& value) {
+    if (!value.has_value()) {
+        return "\"unlimited\"";
+    }
+    return std::to_string(value->count());
+}
+
+/* {
   "責務": {"rule_name": "500手規則の種類を固定の英字名にする"},
   "処理": ["1: 無効なら disabled を返す", "2: JSA 500手規則なら jsa_500_moves を返す"],
   "引数": {"rule": "500手規則の種類"},
@@ -327,6 +384,7 @@ std::string describe_match_limits(const MatchLimits& limits) {
     std::string text = "{\"schema\":\"match_limits.v1\"";
     text += ",\"max_engine_attempts_per_turn\":" + limit_text(limits.max_engine_attempts_per_turn);
     text += ",\"max_plies\":" + limit_text(limits.max_plies);
+    text += ",\"admin_time_limit_ms\":" + admin_time_limit_text(limits.admin_time_limit);
     text += ",\"automatic_impasse_rule\":\"" + rule_name(limits.automatic_impasse_rule) + "\"";
     text += ",\"mutual_impasse_policy\":\"" + policy_name(limits.mutual_impasse_policy) + "\"}";
     return text;

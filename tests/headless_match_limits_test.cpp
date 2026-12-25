@@ -2,10 +2,12 @@
 #include "kadoka/runtime/headless_match.hpp"
 
 #include <cassert>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -88,6 +90,42 @@ class CyclingEngine final : public Engine {
 
   private:
     std::vector<Move> moves_{};
+    unsigned calls_{0};
+};
+
+/* {
+  "責務": {"SleepingEngine": "探索に指定時間を使ってから合法手を返すテスト用の Engine（実行時間の上限テスト用）"},
+  "フィールド": {
+    "delay_": "1回の search で待つ時間",
+    "calls_": "search が呼ばれた回数"
+  },
+  "補足": ["管理上の実行時間（壁時計）の超過を、手番の後で確かめる経路の検証に使う"]
+} */
+class SleepingEngine final : public Engine {
+  public:
+    explicit SleepingEngine(std::chrono::milliseconds delay) : delay_(delay) {}
+
+    [[nodiscard]] std::string name() const override {
+        return "sleeping-limits-test-engine";
+    }
+
+    [[nodiscard]] SearchResult search(const Position&, const SearchLimits&) override {
+        ++calls_;
+        std::this_thread::sleep_for(delay_);
+
+        SearchResult result;
+        // 先手の歩を 7七 から 7六 へ進める合法手。
+        result.best_move = Move{Square{7, 7}, Square{7, 6}, PieceType::None, false};
+        result.info = "headless-match-limits-test";
+        return result;
+    }
+
+    [[nodiscard]] unsigned calls() const noexcept {
+        return calls_;
+    }
+
+  private:
+    std::chrono::milliseconds delay_{};
     unsigned calls_{0};
 };
 
@@ -356,7 +394,8 @@ int main() {
         MatchLimits defaults;
         const std::string default_text = describe_match_limits(defaults);
         assert(default_text == "{\"schema\":\"match_limits.v1\",\"max_engine_attempts_per_turn\":3,"
-                               "\"max_plies\":512,\"automatic_impasse_rule\":\"jsa_500_moves\","
+                               "\"max_plies\":512,\"admin_time_limit_ms\":\"unlimited\","
+                               "\"automatic_impasse_rule\":\"jsa_500_moves\","
                                "\"mutual_impasse_policy\":\"jsa_24_point\"}");
 
         MatchLimits zero;
@@ -395,6 +434,85 @@ int main() {
         MatchLimits rule_off = defaults;
         rule_off.automatic_impasse_rule = AutomaticImpasseRule::Disabled;
         assert(match_limits_hash(rule_off) != hash);
+    }
+
+    {
+        // 管理上の実行時間 0 は、手番を始める前に Cancelled で止まる（探索は呼ばれない）。
+        const Position initial = Position::startpos();
+        ScriptedEngine black({legal_black_pawn()});
+        ScriptedEngine white({legal_white_pawn()});
+
+        MatchLimits limits;
+        limits.admin_time_limit = std::chrono::milliseconds{0};
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.result == GameResult::Unresolved);
+        assert(result.outcome.reason == GameEndReason::Cancelled);
+        assert(!result.outcome.winner.has_value());
+        assert(!result.outcome.loser.has_value());
+        assert(result.stopped_side == Color::Black);
+        assert(result.accepted_moves.empty());
+        assert(black.calls() == 0);
+        assert(white.calls() == 0);
+        assert(describe_match_limits(limits).find("\"admin_time_limit_ms\":0,") != std::string::npos);
+    }
+
+    {
+        // 管理上の実行時間の超過は、手番の後で確かめる。超過した手番の合法手は確定しない。
+        // 探索が50ms、上限が20msなので、1回目の探索の後で必ず Cancelled になる。
+        const Position initial = Position::startpos();
+        SleepingEngine black(std::chrono::milliseconds{50});
+        ScriptedEngine white({legal_white_pawn()});
+
+        MatchLimits limits;
+        limits.admin_time_limit = std::chrono::milliseconds{20};
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.result == GameResult::Unresolved);
+        assert(result.outcome.reason == GameEndReason::Cancelled);
+        assert(result.stopped_side == Color::Black);
+        assert(result.accepted_moves.empty());
+        assert(black.calls() == 1);
+        assert(white.calls() == 0);
+    }
+
+    {
+        // 管理上の実行時間を十分に長くすると、既存の手数上限で止まる（時間上限は手数を変えない）。
+        const Position initial = Position::startpos();
+        ScriptedEngine black({legal_black_pawn()});
+        ScriptedEngine white({legal_white_pawn()});
+
+        MatchLimits limits;
+        limits.max_plies = 2;
+        limits.admin_time_limit = std::chrono::hours{1};
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.reason == GameEndReason::PlyLimit);
+        assert(result.accepted_moves.size() == 2);
+        assert(!result.stopped_side.has_value());
+    }
+
+    {
+        // 停止要求（cancel_requested）と実行時間の両方が無い時は、cancel_requested の呼び出し回数を変えない。
+        const Position initial = Position::startpos();
+        ScriptedEngine black({legal_black_pawn()});
+        ScriptedEngine white({legal_white_pawn()});
+
+        unsigned cancel_calls = 0;
+        MatchLimits limits;
+        limits.max_plies = 2;
+        limits.cancel_requested = [&cancel_calls] {
+            ++cancel_calls;
+            return false;
+        };
+
+        const MatchResult result = run_headless_match(black, white, initial, limits);
+
+        assert(result.outcome.reason == GameEndReason::PlyLimit);
+        assert(cancel_calls == 2);
     }
 
     return 0;

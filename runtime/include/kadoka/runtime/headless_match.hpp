@@ -5,6 +5,7 @@
 #include "kadoka/runtime/match_clock.hpp"
 #include "kadoka/runtime/turn_runner.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -25,10 +26,12 @@ enum class AutomaticImpasseRule : std::uint8_t {
     "max_plies": "管理上の手数上限。std::nullopt は無制限、0 は対局を開始せず PlyLimit",
     "automatic_impasse_rule": "JSA 500手規則の有効・無効。手数上限の有無とは独立",
     "mutual_impasse_policy": "合意持将棋が受理された時に使う点数方針",
-    "cancel_requested": "管理上の停止要求。true を返すと Unresolved（Cancelled）で止まる。空なら要求なし"
+    "cancel_requested": "管理上の停止要求。true を返すと Unresolved（Cancelled）で止まる。空なら要求なし",
+    "admin_time_limit": "管理上の実行時間（壁時計）。空は無制限、0 は手番を始めず Cancelled。公式時計とは独立（#548）"
   },
   "補足": [
     "既定値の 3 回と 512 手は従来の安全上限で、既定の挙動を変えない",
+    "管理上の実行時間は手番の前後でだけ確かめる。Engine::search の中断は独立した監視（#544）の担当",
     "無制限は 0 と同じ意味にしない。無制限の手数は JSA 500手規則の無効化を意味しない",
     "正式終局（詰み・投了・時間切れ・千日手など）は、キャンセル要求より先に判定する"
   ]
@@ -46,6 +49,9 @@ struct MatchLimits {
     // Safety guard for malformed engines/games that do not reach another
     // adjudicated result. Repetition is checked before this guard is hit.
     std::optional<std::uint32_t> max_plies{512};
+    // Administrative wall-clock budget for the whole match (#548). Independent of
+    // the official clock. std::nullopt is unlimited; 0 stops before the first turn.
+    std::optional<std::chrono::milliseconds> admin_time_limit{};
     // Default project rules follow current JSA official rules. Tournament or
     // engine-specific environments may disable this and apply their own
     // maximum-move / impasse policy above the runtime.
@@ -75,7 +81,7 @@ struct MatchResult {
 /* {
   "責務": {"describe_match_limits": "対局の実効上限を、ログや棋譜に保存できる正規化文字列にする"},
   "処理": [
-    "1: 手数上限と再試行上限は、無制限を文字列 unlimited、有限を整数で書く",
+    "1: 手数上限・再試行上限・管理上の実行時間は、無制限を文字列 unlimited、有限を整数で書く（実行時間はミリ秒）",
     "2: 500手規則と合意持将棋の点数方針を、固定の英字名で書く",
     "3: 停止要求（cancel_requested）と探索・時計の設定は含めない"
   ],
