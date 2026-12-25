@@ -1,7 +1,7 @@
 # AI Technique Manifest v1
 
 - 目的: AI 手法をゲーム横断で検索・比較・移植するための manifest の形式と検査を定めます。
-- 状態: 一部実装済み（Issue #209）。schema、検査、例の manifest、設定 hash の純粋ロジック（`config_hash`）を実装済みです。AI Pool の登録情報（TechniqueRegistration）への変換は未実装（依存: #208 の DecisionLimits 規則、AI Pool の登録項目）です。
+- 状態: 一部実装済み（Issue #209）。schema、検査、例の manifest、設定 hash の純粋ロジック（`config_hash`）を実装済みです。AI Pool の登録情報（TechniqueRegistration）への変換は、#205 の形式の manifest について実装済みです。本書の形式（`kadoka.technique_manifest.v1`）からの変換は未実装です（仕様不足の節を参照）。
 - 最終確認日: 2026-12-25
 
 > 要約: `kadoka.technique_manifest.v1` は、手法（technique）の性質を記録する JSON です。手法の具体的な checkpoint は manifest に含めず、参照として別に扱います。ライセンス・出典、CPU/GPU と light/heavy の variant、対応する Game Adapter capabilities を宣言します。検査は `tools/technique_manifest/technique_manifest.py` が行います。
@@ -144,11 +144,29 @@ python3 -I tests/technique_manifest_test.py
 
 - `tools/technique_manifest/technique_manifest.py` の `config_hash(config)` は、設定の dict を KADOKA Best の `config_hash` と同じ規則で hash にします（[KADOKA_BEST_MANIFEST_V1](KADOKA_BEST_MANIFEST_V1.md)）。キーを UTF-8 byte 列の順に並べ、空白なしの JSON を SHA-256 にし、`sha256:` と小文字16進数64桁で表します。#209
 - 非 ASCII の文字は `\u` で書き換えず、UTF-8 のまま hash に入れます。この点は KADOKA Best の文書に書かれていないため、#209 の既定値です。
-- 手法の設定の中身（どの項目を hash に入れるか）は、#208 の DecisionLimits 規則で決めます。`config_hash` は汎用の dict だけを扱い、中身には依存しません。
+- 手法の設定の中身（どの項目を hash に入れるか）は、#208 の「決定: DecisionLimits の規則」に従います（下の「登録情報への変換」を参照）。`config_hash` は汎用の dict だけを扱い、中身には依存しません。
+
+## 登録情報への変換
+
+`tools/ai_technique/manifest_registration.py` の `to_registration` は、#205 の形式の manifest（`doc/ai/schemas/ai_technique_manifest_v1.schema.json`、[カタログ](AI_TECHNIQUE_CATALOG_V1.md) の 4.10）と、登録する個体の設定から、C++ の `TechniqueRegistration` のフィールドと同じ名前の dict を作ります。#209
+
+hash の規則は #208 の設計書（`doc/ai/GAME_AI_CONTRACT_V1.md`）の「決定: DecisionLimits の規則」です。この節は枝 `claude/ai-issue-208-w500-1798183998`（commit 9cd4fb1）で決定しました。
+
+| 項目                          | 入力                                      |
+| --------------------------- | --------------------------------------- |
+| `search_config_hash`        | 制限のキーと、手法の設定（`technique_config`）          |
+| `time_control_config_hash`  | 制限のキーだけ                                 |
+| `orchestrator_config_hash`  | orchestrator の設定。なければ空 map               |
+| 制限のキー                       | `limits.time_limit_ms`、`limits.node_limit`、`limits.depth_limit`。未指定は入れません |
+| `technique_class`           | 呼び出し側が指定します。学習の個体は `learning`、それ以外は `pure` か `reference` |
+| `checkpoint_id`、`checkpoint_version` | 学習の個体だけが持ちます                             |
+
+- 設定の値は文字列だけです。制限は 0 以上の整数だけを受け付けます。
+- 試験は `tests/ai_technique_manifest_registration_test.py` です。`kadoka_technique_registration_test` は、C++ の `compute_config_hash` が決定の例と同じ値になることを確かめます。
 
 ## 未実装
 
-- AI Pool の登録情報（TechniqueRegistration）への変換は未実装です。変換には #208 の DecisionLimits 規則（リポジトリに未定義）と、AI Pool の登録項目が必要です。両方が決まった後に、manifest から登録情報を作る変換を追加します。
+- 本書の形式（`kadoka.technique_manifest.v1`）から AI Pool の登録情報（TechniqueRegistration）への変換は未実装です。理由は下の「仕様不足（#209）」に書きます。
 - `role` の値は v1 の初期の一覧です。手法の追加に応じて見直します。#209
 
 ## 仕様不足（#209）
@@ -162,9 +180,13 @@ python3 -I tests/technique_manifest_test.py
 
 ### 残り（未完了）
 
-- AI Pool の登録情報（TechniqueRegistration）への変換は未完了です。依存先は次のとおりです。
-  - #208 の DecisionLimits 規則: 現在の main と本枝のどこにも定義がありません（#208 は open）。設定 hash に入れる項目もこれに依ります。
-  - AI Pool の登録項目: 設計書の旧版は #4 を AI Pool と書いていましたが、#4 は「Kadoka Best: 構成 manifest v1」で closed です。AI Pool の Issue 番号は未確認のため、番号を確定するまでこの変換は保留です。
+- 登録情報（TechniqueRegistration）への変換は部分完了です。#205 の形式の manifest からの変換は上の「登録情報への変換」のとおり実装しました。次は残ります。
+  - 本書の形式からの変換: #205 の登録は `family.technique@version` の識別子、学習の個体の区別（`kind`）、checkpoint 対応の項目を使います。本書の形式は `technique_id` に family がなく、`kind` もありません。family を `role` などから推測して埋めることはしません。
+  - 2つの manifest の形式の統一: #205 の形式（`doc/ai/schemas/`）と本書の形式（`models/schemas/`）は項目が一致しません。どちらを正とするかは未決です。
+  - Pure と Reference の区別（カタログの 4.11）: 未決のため、変換は導きません。呼び出し側が `technique_class` を指定します。
+  - `layer` が `any` の manifest は登録できません。共通 Pool の層は raw・integrated・full だけです。
+  - Reference の checkpoint: C++ の `to_participant` は pure・reference の checkpoint を拒否します。変換も同じ規則にしています。学習済みの固定モデルを持つ Reference の扱いは未決です（カタログの 4.11）。
+  - #208 の決定の節は、本枝の `GAME_AI_CONTRACT_V1.md` にはまだ取り込んでいません。
 - schema では、`cross_game_review.reviewed_games` が `applicable_games` の範囲にあることを写せません（兄弟の項目を参照できないため）。この規則は検査器（TM124）だけが確かめます。
 - JSON Schema の検証器による自動検証は、依存の追加を伴うため未導入です。schema と検査器の判定が一致することは、一時的な照合（jsonschema で例と違反の例を比べた試験）で確かめました。その照合はリポジトリには含めていません。
 - 手法の `training_cost` と `inference_cost` の段階（low、medium、high）の境界値が未定です。v1 では段階の目安だけを使い、数値の基準（FLOPs や実行時間）は定めていません。境界値は、実測の計測方法が決まった後に #209 で定めます。

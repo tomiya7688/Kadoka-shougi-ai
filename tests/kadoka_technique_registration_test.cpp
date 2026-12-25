@@ -83,7 +83,7 @@ template <class Action> bool throws_invalid(Action action) {
 //   責務: [main: 手法の共通Pool登録 I/F を検証する]
 //   引数: なし
 //   戻り値: [全件合格なら0、失敗があれば1]
-//   処理: [1: Pure・Learning の変換を確かめる / 2: 不正な組み合わせの拒否を確かめる / 3: Registry への登録を確かめる]
+//   処理: [1: Pure・Learning の変換を確かめる / 2: 不正な組み合わせの拒否を確かめる / 3: Registry への登録を確かめる / 4: 制限の設定 hash が Python の変換と同じ値になることを確かめる]
 // }
 int main() {
     int failures = 0;
@@ -127,6 +127,14 @@ int main() {
     expect(registry.participants().size() == 2, "Registry に2件登録される", failures);
     expect(registry.find(pure.id) != nullptr, "登録した Pure を ID で探せる", failures);
     expect(registry.find(learning.id) != nullptr, "登録した Learning を ID で探せる", failures);
+
+    // #208 の決定の例。Python の manifest_registration の試験と同じ値を使う。
+    expect(kadoka::best::compute_config_hash({{"limits.node_limit", "10000"}, {"limits.time_limit_ms", "1000"}}) ==
+               "sha256:7957925584117861ed81213dfb5f37a2ec58d704be1fd1facfdfc9df3240ecf9",
+           "制限の設定 hash は決定の例と一致する", failures);
+    expect(kadoka::best::compute_config_hash({}) ==
+               "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+           "orchestrator がない時の設定 hash は空 map の値になる", failures);
 
     if (failures != 0) {
         std::cerr << failures << " 件の検査が失敗しました\n";

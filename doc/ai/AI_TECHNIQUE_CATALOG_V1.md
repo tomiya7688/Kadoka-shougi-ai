@@ -292,7 +292,7 @@ StrategyEngine<State, Move>（新規。#208）
 - `kind` は `classical`、`external`、`experimental` のいずれかです。Learning の個体は `experimental` を既定とします。
 - 実装（#205 の完了条件 5）: `tools/kadoka_best/include/kadoka/best/technique_registration.hpp`。`TechniqueRegistration`（`technique_id`、`TechniqueClass`、`layer`、checkpoint 参照、3つの設定 hash）を `to_participant` で `Participant` に変換し、`register_technique` で `ParticipantRegistry` へ登録します。Pure・Reference は `kind=classical` で、`model_id`・`model_version` に手法の識別子（`family.technique`、版）を入れます。Learning は `kind=experimental` で、checkpoint の識別子を入れます。checkpoint の有無が分類と合わない時は `std::invalid_argument` で拒否します。試験: `kadoka_technique_registration_test`（CTest 登録済み）。
 - Manifest の JSON（4.10）から登録の基本項目を作る入口は 4.12 に従い、`tools/ai_technique/manifest_registration.py` で実装しています（#205）。
-- 未実装: 設定 hash の計算（探索の制限と手法の設定の正規化）。#208 の `DecisionLimits` の決定と、#209 の config_hash の取り込みに依存します（4.11）。
+- 設定 hash の計算（探索の制限と手法の設定の正規化）は、#208 の `DecisionLimits` の決定と #209 の `config_hash` を使い、4.12 の `to_registration` で実装しています（#209）。
 
 ### 4.7 横展開 Review（#77）との接続
 
@@ -356,9 +356,8 @@ Issue #205 の完了条件のうち、次は子 Issue の実装が必要で、�
 | `confidence` の値の決め方 | 確信度の算出式と、既存の `confidence_scorer` との対応 | #212 |
 | checkpoint の識別子 | 既存 `tools/reference_trainer` の `Trainer` を基底にするか | #211（カタログ 7 の 2） |
 | 分類の判定（学習の有無）の実測 | 学習と対局評価の結果 | #211、#214 |
-| Manifest の JSON から `TechniqueRegistration` を作る変換のうち、設定 hash の計算 | `DecisionLimits` の正規化規則（search・orchestrator・time_control の各 hash の入力）。決まるまで仮の hash は作らない（#205） | #208 |
 | Pure と Reference の区別（Manifest から `TechniqueClass` を作る） | Manifest に Pure・Reference を区別する項目がない。`kind` は classical・external・experimental だけで、2.2 の学習判定（対局結果で更新されるか）を表せない。4.12 では `is_learning` だけを返す | #209（Manifest の項目）、#211 |
-| 設定 hash の入力（#209 の config_hash） | 配布済みの config_hash は枝 `claude/ai-issue-209-w500-1798184050`（97e6559）にあり、main には未取り込み。Manifest 側の schema も枝の版と項目が一致しない（`training_required` など）。どちらを正とするかを決めていない | #209 |
+| Manifest の2つの形式 | 本カタログの schema（4.10）と [AI Technique Manifest v1](AI_TECHNIQUE_MANIFEST_V1.md) の schema は項目が一致しない。どちらを正とするかを決めていない。変換は 4.10 の形式だけに対応する | #209 |
 | Reference の checkpoint | C++ の `to_participant` は pure・reference に checkpoint を許さないが、2.2 は学習済みの固定モデルを Reference に含める。規則の食い違い | #211、#208 |
 | Manifest の `layer: any` | 共通 Pool の `LayerType` は raw・integrated・full だけ。4.12 では拒否する | #208、#209 |
 | #77 の記録テンプレートへの書き込み（4.7） | #77 の記録テンプレートの確定と、#214 の experiment 記録形式 | #77、#214 |
@@ -372,8 +371,8 @@ Issue #205 の完了条件のうち、次は子 Issue の実装が必要で、�
   2. `layer` が `any` の Manifest は拒否する（共通 Pool の層は raw・integrated・full）。
   3. `kind` が `experimental` のものを学習の個体とし、`supports_checkpoint` が `true` であることを確かめる。
   4. `to_registration_base` は `technique_id`、`layer`、`is_learning`、`supports_checkpoint` を返す。
-- 戻り値の `is_learning` と `TechniqueRegistration` の対応: `true` は `TechniqueClass::learning`、`false` は `pure` または `reference`。どちらにするかは Manifest に項目がないため決められず、4.11 の表に従って #209 と #211 で決めます。
-- 設定 hash（`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash`）は、この入口では作りません。#208 の `DecisionLimits` の規則が決まってから、4.6 の規則で呼び出し側が作ります。
+- 戻り値の `is_learning` と `TechniqueRegistration` の対応: `true` は `TechniqueClass::learning`、`false` は `pure` または `reference`。どちらにするかは Manifest に項目がないため導かず、`to_registration` の呼び出し側が `technique_class` で指定します。区別の規則は 4.11 の表に従って #209 と #211 で決めます。
+- `to_registration` は、設定 hash（`search_config_hash`、`orchestrator_config_hash`、`time_control_config_hash`）を含む `TechniqueRegistration` の全項目を作ります。hash の規則は #208 の「決定: DecisionLimits の規則」です（[AI Technique Manifest v1](AI_TECHNIQUE_MANIFEST_V1.md) の「登録情報への変換」、#209）。
 - 試験: `tests/ai_technique_manifest_registration_test.py`（CTest の `kadoka_ai_technique_manifest_registration_test` に登録）。例の 3 件が通ること、`any`・checkpoint の欠落・未知の項目・形式違反を拒否することを確かめます。
 
 ## 5. 仮の値（#205 で定めた値）
