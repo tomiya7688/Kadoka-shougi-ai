@@ -420,6 +420,46 @@ void test_denoise_behaviour() {
 }
 
 // {
+//   責務: [test_tie_breaking: 確率が同点の合法手が並ぶとき、現在手は同点の先頭の添字を選び、同じ入力では同じ手を返すことを確かめる],
+//   処理: [1: 全パラメータを 0 にして一様な分布を作る 2: 最大値が複数あることを確かめる 3: 1 順伝播の結果は同点の先頭を選ぶ 4: 3 順伝播でも同じ入力なら同じ手を返す],
+//   補足: [同点の扱いは argmax_first（同点は先頭）に従う。学習済みでない模型の一様分布に依存するため、重みの値を変えると試験の前提を見直す]
+// }
+void test_tie_breaking() {
+    DiffusionModel model = small_model(SequenceVariant::StateAction, 2);
+    for (float& value : model.parameters()) {
+        value = 0.0F;
+    }
+    const std::atomic<bool> never{false};
+    const Position root = Position::startpos();
+    const Position single[1] = {root};
+    InferenceConfig config;
+    config.passes = 1;
+    const DenoiseOutcome outcome = run_denoise(model, root, single, SearchLimits{}, config, never);
+    assert(outcome.stop == "completed" && outcome.root_probs.size() >= 2);
+    std::size_t first_max = 0;
+    for (std::size_t index = 1; index < outcome.root_probs.size(); ++index) {
+        if (outcome.root_probs[index] > outcome.root_probs[first_max]) {
+            first_max = index;
+        }
+    }
+    std::size_t tied = 0;
+    for (const double value : outcome.root_probs) {
+        if (value == outcome.root_probs[first_max]) {
+            ++tied;
+        }
+    }
+    assert(tied >= 2);
+    assert(outcome.best_index == first_max);
+    assert(contains(generate_legal_moves(root), outcome.legal_moves[outcome.best_index]));
+
+    InferenceConfig repeated = config;
+    repeated.passes = 3;
+    const DenoiseOutcome first = run_denoise(model, root, single, SearchLimits{}, repeated, never);
+    const DenoiseOutcome second = run_denoise(model, root, single, SearchLimits{}, repeated, never);
+    assert(first.stop == "completed" && first.best_index == second.best_index);
+}
+
+// {
 //   責務: [test_side_reversal: 盤面が同じで手番だけ反転した局面でも、現在手は手番側の合法手から選ばれ、両者の合法手が混ざらないことを確かめる]
 // }
 void test_side_reversal() {
@@ -485,6 +525,7 @@ int main() {
     test_device_selection();
     test_training(records);
     test_denoise_behaviour();
+    test_tie_breaking();
     test_side_reversal();
     test_evaluation_and_variants(records);
     return 0;
