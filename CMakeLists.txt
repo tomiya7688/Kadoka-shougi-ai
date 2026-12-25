@@ -640,6 +640,18 @@ if(BUILD_TESTING)
   add_test(NAME kadoka_score_fusion_test COMMAND kadoka_score_fusion_test)
 endif()
 
+# { 責務: [kadoka_shogi_teacher_consensus: 複数教師の候補手評価を尺度を混ぜず教師内順位・尺度別regret・合意度へ変換する（Issue #563）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_teacher_consensus tools/teacher_consensus/src/teacher_consensus.cpp)
+
+target_include_directories(kadoka_shogi_teacher_consensus PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/teacher_consensus/include)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_teacher_consensus_test: 同点・詰み尺度・欠損と失敗・合意の同数・教師順序入替・不正入力を検証する], 依存: [kadoka_shogi_teacher_consensus] }
+  add_executable(kadoka_teacher_consensus_test tests/teacher_consensus_test.cpp)
+  target_link_libraries(kadoka_teacher_consensus_test PRIVATE kadoka_shogi_teacher_consensus)
+  add_test(NAME kadoka_teacher_consensus_test COMMAND kadoka_teacher_consensus_test)
+endif()
+
 # { 責務: [kadoka_shogi_specialty: Specialty AIの共通骨組み（候補文脈・Objective I/F・EpisodeState・設定とhash・telemetry・Score Fusion adapter・Risk SearchからFearへの変換）と参照実装シーソーを提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_json] [kadoka_shogi_score_fusion] [kadoka_shogi_risk_search] }
 add_library(
   kadoka_shogi_specialty
