@@ -1,7 +1,7 @@
 # AI Package サンドボックス実行 runner（process core）
 
 - 目的: AI Package を manifest の権限から作った隔離方針で判定してから、ゲーム本体とは別プロセスとして起動・監視し、終了・timeout・キャンセル・クラッシュを構造化された報告として返します。
-- 状態: 一部実装（process core、偽の launcher によるテスト、POSIX 用の実プロセス launcher（`PosixProcessLauncher`）を実装済み。OS 固有の隔離 backend は未実装。Windows の launcher は未実装で、起動を失敗として報告します）
+- 状態: 一部実装（process core、偽の launcher によるテスト、POSIX 用の実プロセス launcher（`PosixProcessLauncher`）を実装済み。OS 固有の隔離 backend は未実装（依存: #79）。Windows の launcher は未実装（依存: #63）で、起動を失敗として報告します）
 - 最終確認日: 2026-12-05
 
 > **この文書は日本語正本（canonical document）です。** runner の仕様については、この日本語版を正として扱います。

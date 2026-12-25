@@ -51,8 +51,8 @@ Model Hub は、利用者がインストール前に AI Package の要求権限�
 
 - Model Hub と AI Package の対象文書は、いずれも日本語が正本です。英語版は作成していないため、英語の補助翻訳は存在しません。
 - 次の部分は本書の対象外、または未実装です。
-  - OS 固有の隔離 backend（Linux の seccomp、Windows の job object など）は未実装です。依存先は、各親ページの「状態」と「非対象」の節です。
-  - Windows の process launcher は未実装で、起動は失敗として報告されます（[サンドボックス実行 runner](AI_PACKAGE_SANDBOXED_RUNNER.md)）。
+  - OS 固有の隔離 backend（Linux の seccomp、Windows の job object など）は未実装（依存: #79）です。依存先は、各親ページの「状態」と「非対象」の節です。
+  - Windows の process launcher は未実装（依存: #63）で、起動は失敗として報告されます（[サンドボックス実行 runner](AI_PACKAGE_SANDBOXED_RUNNER.md)）。
   - 配布（download）、署名検証、Security 実装そのものは、本書の範囲外です。
 
 ## 関連
