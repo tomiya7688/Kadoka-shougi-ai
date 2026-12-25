@@ -30,6 +30,7 @@ CIはsource treeのfixtureパスをverifierへ直接渡さない。
 `tests/fixtures/wire_v1/` を正本とする。
 
 - `player_observation.json`
+- `player_observation_full_clock.json`（加算時間・秒読み・1手上限の非0値）
 - `player_observation_unknown_optional.json`
 - `player_observation_unsupported_version.json`
 - `player_action_move.json`
@@ -68,7 +69,7 @@ kadoka_wire_compat <fixture-directory>
 - canonical encode/decode round-trip
 - SFEN
 - side-to-move
-- visible clock
+- visible clock（加算時間・秒読み・1手上限の非0値を含む往復）
 - unknown optional field tolerance
 - unsupported version rejection
 - AI Package reference parserとの一致
