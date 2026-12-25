@@ -246,6 +246,8 @@ void expand_entry(TranspositionTable& table, std::uint32_t index, Color root, co
     }
 }
 
+} // namespace
+
 /*
 {
   "責務": { "interleave_by_root": "層の展開候補を、先頭の根手ごとに round-robin で並べる（根手ごとの展開配分）" },
@@ -284,6 +286,35 @@ std::vector<std::uint32_t> interleave_by_root(const TranspositionTable& table, c
     }
     return order;
 }
+
+/*
+{
+  "責務": { "merge_root_support": "既存の根手の参照へ、新しく到達した根手を重複なしで併合する（TT の再利用の純粋関数）" },
+  "処理": [
+    "既存の参照を、並びを保ったまま先頭から写す",
+    "新しい根手の参照を順に見て、既存にも先に追加した分にも無いものだけを末尾へ足す"
+  ],
+  "引数": {
+    "existing": "既存の根手の参照（重複なしであること）",
+    "incoming": "今回到達した根手の参照（重複を含んでよい）"
+  },
+  "戻り値": { "merged": "併合後の根手の参照。existing の並びを保ち、追加分は incoming の出現順" },
+  "副作用": "なし",
+  "補足": ["TranspositionTable::add_root と同じ重複の規則。同じ順に add_root を呼んだ時の roots と一致する"]
+}
+*/
+std::vector<std::uint32_t> merge_root_support(const std::vector<std::uint32_t>& existing,
+                                              const std::vector<std::uint32_t>& incoming) {
+    std::vector<std::uint32_t> merged = existing;
+    for (std::uint32_t root : incoming) {
+        if (std::find(merged.begin(), merged.end(), root) == merged.end()) {
+            merged.push_back(root);
+        }
+    }
+    return merged;
+}
+
+namespace {
 
 /*
 {

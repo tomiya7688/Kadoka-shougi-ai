@@ -439,6 +439,61 @@ void test_engine() {
     check(config_rejected, "engine: max_depth 0 is rejected");
 }
 
+/*
+{
+  "責務": { "test_interleave_order": "層の展開順が根手ごとの round-robin になり、同じ根手の中では入力の順を保つことを確かめる（#416 の幅優先の順序規則）" }
+}
+*/
+void test_interleave_order() {
+    const Position start = Position::startpos();
+    const std::vector<Move> moves = generate_legal_moves(start);
+    TranspositionTable table;
+    std::vector<std::uint32_t> indices;
+    for (std::size_t i = 0; i < 5; ++i) {
+        const Position child = start.after_move(moves[i]);
+        indices.push_back(table.find_or_insert(position_key(child), child, 1).index);
+    }
+    // 根手 0 に a・b・d、根手 1 に c、根手 2 に e を付ける。
+    table.add_root(indices[0], 0);
+    table.add_root(indices[1], 0);
+    table.add_root(indices[2], 1);
+    table.add_root(indices[3], 0);
+    table.add_root(indices[4], 2);
+    const std::vector<std::uint32_t> layer = {indices[0], indices[1], indices[2], indices[3], indices[4]};
+    const std::vector<std::uint32_t> expected = {indices[0], indices[2], indices[4], indices[1], indices[3]};
+    check(interleave_by_root(table, layer, 3) == expected, "interleave: round-robin over roots in input order");
+    check(interleave_by_root(table, {}, 3).empty(), "interleave: empty layer gives empty order");
+    const std::vector<std::uint32_t> single = {indices[0], indices[1], indices[3]};
+    check(interleave_by_root(table, single, 1) == single, "interleave: one root keeps input order");
+}
+
+/*
+{
+  "責務": { "test_root_support_merge": "根手の参照の併合が重複を除き、並びを保ち、TT の add_root と同じ結果になることを確かめる（#416 の Hash 再利用）" }
+}
+*/
+void test_root_support_merge() {
+    const std::vector<std::uint32_t> merged = merge_root_support({1, 2}, {2, 3, 3, 4});
+    check(merged == std::vector<std::uint32_t>({1, 2, 3, 4}), "merge: duplicates removed and order kept");
+    check(merge_root_support({}, {}).empty(), "merge: both empty gives empty");
+    check(merge_root_support({5}, {}) == std::vector<std::uint32_t>({5}), "merge: empty incoming keeps existing");
+
+    // 同じ局面への別経路の到達は、記録を増やさず根手の参照だけを併合する。
+    const Position start = Position::startpos();
+    const Position child = start.after_move(generate_legal_moves(start).front());
+    TranspositionTable table;
+    const std::uint32_t index = table.find_or_insert(position_key(child), child, 1).index;
+    table.add_root(index, 1);
+    table.add_root(index, 2);
+    const std::vector<std::uint32_t> expected = merge_root_support({1, 2}, {2, 3, 3, 4});
+    table.add_root(index, 2);
+    table.add_root(index, 3);
+    table.add_root(index, 3);
+    table.add_root(index, 4);
+    check(table.entry(index).roots == expected, "reuse: add_root matches merge_root_support");
+    check(table.size() == 1, "reuse: same position keeps one record");
+}
+
 } // namespace
 
 int main() {
@@ -453,6 +508,8 @@ int main() {
     test_cache_snapshot();
     test_cache_snapshot_file();
     test_engine();
+    test_interleave_order();
+    test_root_support_merge();
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";
         return 1;
