@@ -1,0 +1,284 @@
+"""AI Technique Manifest v1 の検査（標準ライブラリの unittest のみを使う）。
+
+実行: python3 -m unittest tests/technique_manifest_test.py -v
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools" / "technique_manifest"))
+
+import technique_manifest as tm  # noqa: E402
+
+
+# {
+#   "責務": {"TechniqueManifestTest": "AI Technique Manifest v1 の schema と検査規則を確かめる"},
+#   "処理": ["例の manifest が有効であることを確かめる", "不正な例が指定の検査コードで拒否されることを確かめる"],
+#   "補足": ["有効な基準の manifest は shogi の alpha-beta 探索とし、各テストで1か所だけ壊す"]
+# }
+class TechniqueManifestTest(unittest.TestCase):
+    # {
+    #   "責務": {"_valid": "有効な基準の manifest を作る"},
+    #   "処理": ["example の alpha_beta_search.json と同じ内容を返す"],
+    #   "戻り値": "有効な manifest の dict"
+    # }
+    @staticmethod
+    def _valid() -> dict:
+        return {
+            "format": "kadoka.technique_manifest.v1",
+            "technique_id": "alpha_beta_search",
+            "version": "1.0.0",
+            "applicable_games": ["shogi"],
+            "information_type": "perfect",
+            "role": "search",
+            "layer": "any",
+            "training_required": False,
+            "inference_cost": "medium",
+            "training_cost": "none",
+            "hardware": {
+                "cpu_supported": True,
+                "gpu_supported": False,
+                "gpu_required": False,
+                "variants": [{"name": "cpu_light", "device": "cpu", "size_class": "light"}],
+            },
+            "stochasticity": "deterministic",
+            "confidence_support": False,
+            "checkpoint_support": {"supported": False, "format": None},
+            "io_contract": {"input": "合法手と評価", "output": "最善手"},
+            "strengths": ["再現できる"],
+            "failure_modes": [],
+            "source": {"project": "Kadoka-shougi-ai", "reference": "doc/ai/tree/ALPHA_BETA_SEARCH_V1.md"},
+            "license": "MIT",
+            "experiment_evidence": [],
+            "compatible_adapter_capabilities": ["legal_move_generation"],
+            "cross_game_review": {"status": "not_reviewed", "reviewed_games": []},
+        }
+
+    # {
+    #   "責務": {"_codes": "検査結果の違反から検査コードだけを取り出す"},
+    #   "引数": {"errors": "validate の戻り値"},
+    #   "戻り値": "検査コードの集合"
+    # }
+    @staticmethod
+    def _codes(errors: list[str]) -> set[str]:
+        return {error.split(" ", 1)[0] for error in errors}
+
+    # {
+    #   "責務": {"test_examples_are_valid": "同梱の例の manifest がすべて有効であることを確かめる"},
+    #   "処理": ["models/examples/technique_manifests の JSON を validate_file で検査する", "3件あることを確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_examples_are_valid(self) -> None:
+        paths = sorted(tm.EXAMPLE_DIR.glob("*.json"))
+        self.assertEqual(len(paths), 3)
+        for path in paths:
+            with self.subTest(path=path.name):
+                self.assertEqual(tm.validate_file(path), [])
+
+    # {
+    #   "責務": {"test_valid_base_has_no_errors": "基準の manifest が違反なしになることを確かめる"},
+    #   "処理": ["validate の戻り値が空であることを確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_valid_base_has_no_errors(self) -> None:
+        self.assertEqual(tm.validate(self._valid()), [])
+
+    # {
+    #   "責務": {"test_root_must_be_object": "ルートがオブジェクトでないと拒否することを確かめる"},
+    #   "処理": ["配列を渡して TM001 になることを確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_root_must_be_object(self) -> None:
+        self.assertEqual(self._codes(tm.validate([])), {"TM001"})
+
+    # {
+    #   "責務": {"test_identity_fields": "format、technique_id、version の不正を拒否することを確かめる"},
+    #   "処理": ["format の誤り（TM101）、大文字始まりの id（TM102）、semver でない版（TM103）を1件ずつ確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_identity_fields(self) -> None:
+        data = self._valid()
+        data["format"] = "kadoka.best_manifest.v1"
+        self.assertEqual(self._codes(tm.validate(data)), {"TM101"})
+
+        data = self._valid()
+        data["technique_id"] = "AlphaBeta"
+        self.assertEqual(self._codes(tm.validate(data)), {"TM102"})
+
+        data = self._valid()
+        data["version"] = "1.0"
+        self.assertEqual(self._codes(tm.validate(data)), {"TM103"})
+
+    # {
+    #   "責務": {"test_games_and_enums": "game 名と列挙値の不正を拒否することを確かめる"},
+    #   "処理": ["未知の game（TM104）、重複する game（TM104）、列挙外の layer（TM107）を確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_games_and_enums(self) -> None:
+        data = self._valid()
+        data["applicable_games"] = ["chess"]
+        self.assertEqual(self._codes(tm.validate(data)), {"TM104"})
+
+        data = self._valid()
+        data["applicable_games"] = ["shogi", "shogi"]
+        self.assertEqual(self._codes(tm.validate(data)), {"TM104"})
+
+        data = self._valid()
+        data["layer"] = "mini"
+        self.assertEqual(self._codes(tm.validate(data)), {"TM107"})
+
+    # {
+    #   "責務": {"test_training_cost_consistency": "学習の要否と training_cost の矛盾を拒否することを確かめる"},
+    #   "処理": ["学習不要なのに high（TM111）、学習必要なのに none（TM111）を確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_training_cost_consistency(self) -> None:
+        data = self._valid()
+        data["training_cost"] = "high"
+        self.assertEqual(self._codes(tm.validate(data)), {"TM111"})
+
+        data = self._valid()
+        data["training_required"] = True
+        self.assertEqual(self._codes(tm.validate(data)), {"TM111"})
+
+    # {
+    #   "責務": {"test_hardware_variants": "CPU/GPU の対応と variant の整合を確かめる"},
+    #   "処理": ["GPU variant を GPU 非対応の手法に付けると TM114", "CPU も GPU も対応しないと TM113", "gpu_required なのに gpu_supported が偽だと TM113"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_hardware_variants(self) -> None:
+        data = self._valid()
+        data["hardware"]["variants"].append({"name": "gpu_heavy", "device": "gpu", "size_class": "heavy"})
+        self.assertEqual(self._codes(tm.validate(data)), {"TM114"})
+
+        data = self._valid()
+        data["hardware"]["cpu_supported"] = False
+        self.assertEqual(self._codes(tm.validate(data)), {"TM113", "TM114"})
+
+        data = self._valid()
+        data["hardware"]["gpu_required"] = True
+        self.assertEqual(self._codes(tm.validate(data)), {"TM113"})
+
+    # {
+    #   "責務": {"test_checkpoint_is_separate": "手法の manifest に具体的な checkpoint を入れられないことを確かめる"},
+    #   "処理": ["checkpoint_id の項目は未知の項目（TM126）として拒否する", "supported が true なのに format が null なら TM117"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_checkpoint_is_separate(self) -> None:
+        data = self._valid()
+        data["checkpoint_id"] = "kadoka.shogi.example.weights"
+        self.assertEqual(self._codes(tm.validate(data)), {"TM126"})
+
+        data = self._valid()
+        data["checkpoint_support"] = {"supported": True, "format": None}
+        self.assertEqual(self._codes(tm.validate(data)), {"TM117"})
+
+    # {
+    #   "責務": {"test_missing_and_unknown_fields": "欠落項目と未知の項目を検出することを確かめる"},
+    #   "処理": ["license を削除すると TM127（空の license と同じく TM121 も出る）", "未知の項目 extra を足すと TM126"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_missing_and_unknown_fields(self) -> None:
+        data = self._valid()
+        del data["license"]
+        self.assertEqual(self._codes(tm.validate(data)), {"TM121", "TM127"})
+
+        data = self._valid()
+        data["extra"] = 1
+        self.assertEqual(self._codes(tm.validate(data)), {"TM126"})
+
+    # {
+    #   "責務": {"test_source_and_capabilities": "出典、ライセンス、capability の欠落を拒否することを確かめる"},
+    #   "処理": ["出典の reference が空だと TM120", "license が空だと TM121", "capability が空配列だと TM123"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_source_and_capabilities(self) -> None:
+        data = self._valid()
+        data["source"]["reference"] = " "
+        self.assertEqual(self._codes(tm.validate(data)), {"TM120"})
+
+        data = self._valid()
+        data["license"] = ""
+        self.assertEqual(self._codes(tm.validate(data)), {"TM121"})
+
+        data = self._valid()
+        data["compatible_adapter_capabilities"] = []
+        self.assertEqual(self._codes(tm.validate(data)), {"TM123"})
+
+    # {
+    #   "責務": {"test_cross_game_review": "ゲーム横断の確認状態の整合を確かめる"},
+    #   "処理": ["reviewed なのに確認済み game が無いと TM124", "not_reviewed なのに確認済み game があると TM124", "確認済み game が applicable_games の外だと TM124"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_cross_game_review(self) -> None:
+        data = self._valid()
+        data["cross_game_review"] = {"status": "reviewed", "reviewed_games": []}
+        self.assertEqual(self._codes(tm.validate(data)), {"TM124"})
+
+        data = self._valid()
+        data["cross_game_review"] = {"status": "not_reviewed", "reviewed_games": ["shogi"]}
+        self.assertEqual(self._codes(tm.validate(data)), {"TM124"})
+
+        data = self._valid()
+        data["cross_game_review"] = {"status": "reviewed", "reviewed_games": ["tetris"]}
+        self.assertEqual(self._codes(tm.validate(data)), {"TM124"})
+
+    # {
+    #   "責務": {"test_unhashable_values_do_not_crash": "配列や辞書の値でも例外にならず違反として返ることを確かめる"},
+    #   "処理": ["training_cost と device に配列を入れ、TM110 と TM114 の違反になることを確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_unhashable_values_do_not_crash(self) -> None:
+        data = self._valid()
+        data["training_cost"] = ["none"]
+        self.assertIn("TM110", self._codes(tm.validate(data)))
+
+        data = self._valid()
+        data["hardware"]["variants"][0]["device"] = ["cpu"]
+        self.assertEqual(self._codes(tm.validate(data)), {"TM114"})
+
+    # {
+    #   "責務": {"test_invalid_json_file": "JSON として読めないファイルを TM000 で返すことを確かめる"},
+    #   "処理": ["一時ファイルに不正な JSON を書き、validate_file の戻り値を確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_invalid_json_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "broken.json"
+            path.write_text("{", encoding="utf-8")
+            errors = tm.validate_file(path)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("TM000", errors[0])
+
+    # {
+    #   "責務": {"test_valid_file_roundtrip": "書き出した有効な manifest が validate_file で有効になることを確かめる"},
+    #   "処理": ["基準の manifest を JSON に書き出し、validate_file の戻り値が空であることを確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_valid_file_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "valid.json"
+            path.write_text(json.dumps(self._valid(), ensure_ascii=False), encoding="utf-8")
+            self.assertEqual(tm.validate_file(path), [])
+
+    # {
+    #   "責務": {"test_base_not_mutated": "テストが基準の manifest を変えていないことを確かめる"},
+    #   "処理": ["copy.deepcopy で変更した結果が基準と独立であることを確かめる"],
+    #   "戻り値": "なし（unittest の検査）"
+    # }
+    def test_base_not_mutated(self) -> None:
+        base = self._valid()
+        changed = copy.deepcopy(base)
+        changed["license"] = ""
+        self.assertEqual(tm.validate(base), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

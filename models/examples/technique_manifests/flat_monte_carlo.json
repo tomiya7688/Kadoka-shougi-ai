@@ -1,0 +1,38 @@
+{
+  "format": "kadoka.technique_manifest.v1",
+  "technique_id": "flat_monte_carlo",
+  "version": "1.0.0",
+  "applicable_games": ["othello", "shogi", "tetris"],
+  "information_type": "stochastic",
+  "role": "search",
+  "layer": "any",
+  "training_required": false,
+  "inference_cost": "high",
+  "training_cost": "none",
+  "hardware": {
+    "cpu_supported": true,
+    "gpu_supported": true,
+    "gpu_required": false,
+    "variants": [
+      {"name": "cpu_light", "device": "cpu", "size_class": "light"},
+      {"name": "gpu_heavy", "device": "gpu", "size_class": "heavy"}
+    ]
+  },
+  "stochasticity": "stochastic",
+  "confidence_support": true,
+  "checkpoint_support": {"supported": false, "format": null},
+  "io_contract": {
+    "input": "game adapter の合法手とプレイアウト",
+    "output": "手ごとの勝率と訪問回数"
+  },
+  "strengths": ["評価関数がなくても手を比較できる", "試行回数を増やすほど推定が安定する"],
+  "failure_modes": ["ランダムなプレイアウトの質が低いと強さが出にくい", "試行回数が少ないと結果の分散が大きい"],
+  "source": {
+    "project": "Kadoka-shougi-ai",
+    "reference": "tools/pure_flat_monte_carlo"
+  },
+  "license": "Apache-2.0",
+  "experiment_evidence": [],
+  "compatible_adapter_capabilities": ["legal_move_generation", "terminal_detection", "random_playout"],
+  "cross_game_review": {"status": "not_reviewed", "reviewed_games": []}
+}

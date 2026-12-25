@@ -1,0 +1,37 @@
+{
+  "format": "kadoka.technique_manifest.v1",
+  "technique_id": "pure_cma_es",
+  "version": "1.0.0",
+  "applicable_games": ["shogi"],
+  "information_type": "perfect",
+  "role": "training_method",
+  "layer": "raw",
+  "training_required": true,
+  "inference_cost": "low",
+  "training_cost": "high",
+  "hardware": {
+    "cpu_supported": true,
+    "gpu_supported": false,
+    "gpu_required": false,
+    "variants": [
+      {"name": "cpu_light", "device": "cpu", "size_class": "light"}
+    ]
+  },
+  "stochasticity": "seeded",
+  "confidence_support": false,
+  "checkpoint_support": {"supported": true, "format": "kadoka.weights"},
+  "io_contract": {
+    "input": "学習済みの評価パラメータと game adapter の局面",
+    "output": "評価値と手の順位"
+  },
+  "strengths": ["勾配を使わず、評価関数のパラメータを探索できる"],
+  "failure_modes": ["パラメータ数が多いと収束に多くの対局が必要になる"],
+  "source": {
+    "project": "Kadoka-shougi-ai",
+    "reference": "tools/pure_cma_es"
+  },
+  "license": "Apache-2.0",
+  "experiment_evidence": [],
+  "compatible_adapter_capabilities": ["legal_move_generation", "position_evaluation"],
+  "cross_game_review": {"status": "not_reviewed", "reviewed_games": []}
+}
