@@ -597,6 +597,42 @@ target_link_libraries(kadoka_shogi_pure_tabu_search PUBLIC kadoka_shogi_alpha_be
 add_executable(kadoka_pure_tabu_match tools/pure_tabu_search/match/main.cpp)
 target_link_libraries(kadoka_pure_tabu_match PRIVATE kadoka_shogi_pure_tabu_search kadoka_shogi_runtime)
 
+# { 責務: [kadoka_shogi_pure_decision_tree: 固定の回帰木で後継を評価する名前なし決定木個体と、特徴・学習・Registry 登録を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
+add_library(
+  kadoka_shogi_pure_decision_tree
+  tools/pure_decision_tree/src/decision_tree.cpp tools/pure_decision_tree/src/features.cpp
+  tools/pure_decision_tree/src/training.cpp tools/pure_decision_tree/src/pure_decision_tree_engine.cpp
+  tools/pure_decision_tree/src/split_rules.cpp)
+set_target_properties(kadoka_shogi_pure_decision_tree PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+add_dependencies(kadoka_shogi_pure_decision_tree kadoka_rule_check)
+target_include_directories(kadoka_shogi_pure_decision_tree
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_decision_tree/include)
+target_link_libraries(kadoka_shogi_pure_decision_tree PUBLIC kadoka_shogi_core kadoka_shogi_alpha_beta
+                                                             kadoka_shogi_best_manifest)
+
+# { 責務: [kadoka_shogi_pure_decision_tree_league: 決定木個体の Registry 登録と ai_league 対局ハーネスを提供する（Issue #476）], 依存: [kadoka_shogi_pure_decision_tree] [kadoka_shogi_runtime] [kadoka_shogi_best_manifest] [kadoka_shogi_league_scheduler] }
+add_library(kadoka_shogi_pure_decision_tree_league tools/pure_decision_tree/src/decision_tree_league.cpp)
+set_target_properties(kadoka_shogi_pure_decision_tree_league PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(
+  kadoka_shogi_pure_decision_tree_league PUBLIC kadoka_shogi_pure_decision_tree kadoka_shogi_runtime
+                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
+
+# { 責務: [kadoka_pure_decision_tree_match: 自己生成で学習した決定木を固定 seed の対局で αβ 対照と同予算で比べる], 依存: [kadoka_shogi_pure_decision_tree] [kadoka_shogi_pure_decision_tree_league] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_decision_tree_match tools/pure_decision_tree/match/main.cpp)
+target_link_libraries(kadoka_pure_decision_tree_match PRIVATE kadoka_shogi_pure_decision_tree
+                                                     kadoka_shogi_pure_decision_tree_league kadoka_shogi_runtime)
+
+# { 責務: [kadoka_shogi_pure_decision_tree_import: 外部棋譜（Core の盤面 JSONL と補助 JSONL）を決定木の学習行へ変換する（Issue #476）], 依存: [kadoka_shogi_pure_decision_tree] [kadoka_shogi_training_parser] }
+add_library(kadoka_shogi_pure_decision_tree_import tools/pure_decision_tree/src/external_records.cpp)
+set_target_properties(kadoka_shogi_pure_decision_tree_import PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_link_libraries(kadoka_shogi_pure_decision_tree_import PUBLIC kadoka_shogi_pure_decision_tree
+                                                                   kadoka_shogi_training_parser)
+
+# { 責務: [kadoka_pure_decision_tree_league: 自己生成と外部棋譜で決定木を学習し、ai_league の総当たりで同予算の αβ 対照と対局させる（Issue #476）], 依存: [kadoka_shogi_pure_decision_tree_import] [kadoka_shogi_pure_decision_tree_league] [kadoka_shogi_runtime] }
+add_executable(kadoka_pure_decision_tree_league tools/pure_decision_tree/league/main.cpp)
+target_link_libraries(kadoka_pure_decision_tree_league PRIVATE kadoka_shogi_pure_decision_tree_import
+                                                               kadoka_shogi_pure_decision_tree_league kadoka_shogi_runtime)
+
 # { 責務: [kadoka_shogi_pure_simulated_annealing: 根手を状態とするSimulated Annealingの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_simulated_annealing tools/pure_simulated_annealing/src/simulated_annealing.cpp
                                                   tools/pure_simulated_annealing/src/pure_annealing_engine.cpp)
@@ -1023,6 +1059,12 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_thompson_test PRIVATE -UNDEBUG)
   endif()
+
+  add_executable(pure_decision_tree_test tests/pure_decision_tree_test.cpp)
+  target_link_libraries(pure_decision_tree_test PRIVATE kadoka_shogi_pure_decision_tree
+                                                        kadoka_shogi_pure_decision_tree_league
+                                                        kadoka_shogi_pure_decision_tree_import)
+  add_test(NAME pure_decision_tree_test COMMAND pure_decision_tree_test)
 
   add_executable(pure_flat_monte_carlo_test tests/pure_flat_monte_carlo_test.cpp)
   target_link_libraries(pure_flat_monte_carlo_test PRIVATE kadoka_shogi_pure_flat_monte_carlo)
