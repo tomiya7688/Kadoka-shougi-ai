@@ -1,7 +1,7 @@
 # 川のおばけ きらりちゃん 軽量 Policy v1
 
 - 状態: 実装段階1（未学習の重みで推論のみ。学習・評価は未達 #469）
-- 最終確認日: 2026-12-20
+- 最終確認日: 2026-12-25
 - 関連: [Issue #469](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/469)、[Issue #498](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/498)（内部状態と固有 fixture）、[Issue #217](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/217)（履歴つき SearchRequest）、[競技個体 Registry v1](PARTICIPANT_REGISTRY_V1.md)
 
 ## 要約
@@ -62,7 +62,9 @@ info に書く直感ラベルは次の順に決める（仮の閾値 #469）。
 | 対象 | 場所 |
 | --- | --- |
 | ライブラリ | kadoka_shogi_kirari_policy（tools/kirari_policy） |
+| 戦局の流れ特徴量（利きの増減） | flow_features（tools/kirari_policy/src/flow_features.cpp、ヘッダは include の kirari_policy/flow_features.hpp） |
 | 単体・固定条件の検査 | kadoka_kirari_policy_test（tests/kirari_policy_test.cpp） |
+| 戦局の流れ特徴量の検査 | kadoka_kirari_flow_test（tests/kirari_flow_test.cpp） |
 | 個体 ID | 名前 kirari_policy、family と model_id も kirari_policy、model_version v1 |
 
 個体 ID の hash には入力の設定（seed、H、隠れ層幅、init_scale、選択方式、top_k、温度、直感閾値）を入れる。学習済み重みは未達のため hash には入れない。
@@ -80,7 +82,7 @@ Issue #469 の本文に書かれた設計項目を、すべて列挙する。未
 | 初期局面の履歴欠損を明示マスク | 達成 | 存在・欠損の成分（テストで確認） |
 | 対局をまたいで履歴を混ぜない | 達成（設計上） | Engine は履歴を保持しない。対局ごとの履歴は呼び出し側が渡す。対局ランナーとの結合検査は #469 |
 | 駒の移動・捕獲・成り・打ちから流れを学習する入力 | 達成（入力側） | 移動元・移動先・捕獲・成り・打ち。学習は #469 |
-| 利きの変化を入力 | 未達 | #498（利き計算の追加が必要） |
+| 利きの変化を入力 | 一部達成 | 利きの増減の特徴量と計算は達成（戦局の流れ特徴量、テストで確認）。方策の入力への接続は未達（#498。入力幅を変えるため #469 の学習と合わせて扱う） |
 | 未来情報を入力しない | 達成 | 窓の外・未来の局面を変えても入力が変わらないことをテストで確認 |
 | 履歴長やモデル幅を実測で調整 | 未達 | #469（H の設定は 0 から 64 まで可能。実測は未実施） |
 | 基本は最高確率の合法手 | 達成 | Argmax。logit 最大は softmax の確率最大と同じ |
@@ -114,6 +116,21 @@ Issue #469 の本文に書かれた設計項目を、すべて列挙する。未
 | 内部型は既存型と照合して確定 | 達成 | Position、Move、Square、SearchResult と照合 |
 | 千日手になる手の除外 | 一部達成 | adjudicate_repetition で判定が None 以外の手を除外する。全手が除外される時は全手から選ぶ（仮の既定 #469）。窓より前の反復は見ない（#469） |
 
+## 戦局の流れ特徴量（利きの増減）
+
+Issue #469 の「駒の移動・捕獲・成り・打ち・利きの変化などから流れを学習する」のうち、利きの変化を計算する部分です。方策の入力には、まだ接続していません。
+
+- 計算: 履歴の隣り合う 2 局面について、両色の 81 升の利きの有無（Core の is_square_attacked）を比べ、新たに付いた升数と消えた升数を数える（#498）。
+- 手番基準: 現局面（履歴の末尾）の手番を「自分」、反対色を「相手」とする。先後反転した同形の局面では同じ値になる（#498）。
+- 窓: 直近 H 組だけを使う。H の上限は kMaxHistoryLength（#469）。窓より前の局面と未来の局面は読まない。
+- 欠損: 履歴が足りない組は present = 0 とし、増減を 0 にする。空の履歴と H の上限超えは std::invalid_argument（#469）。
+- 値への変換: 1 組あたり 5 成分（自分の増加・自分の減少・相手の増加・相手の減少を 81 で割った値と、存在の 0 か 1）。H 組で幅 H × 5 になる。81 は升数の上限で、線形の正規化（#469 で実測後に見直す）。
+- 不変条件: 増加数 − 減少数は、その色の利きの升数の差に一致する。
+
+依存（main に無いもの、または未達のもの）:
+- 方策の入力への接続（入力幅の変更、重みの学習）は未達です。現在の入力幅 2282 + H × 168 は変えていません。接続は #498 の入力契約の確定と #469 の学習で行います。
+- 利きの増減だけを数えます。駒種ごとの利きや、玉の安全の評価は含めません（#498 で検討）。
+
 ## 検証
 
 kadoka_kirari_policy_test は次を検査します。
@@ -134,17 +151,26 @@ kadoka_kirari_policy_test は次を検査します。
 - 個体は Registry に登録でき、設定が違えば ID が変わり、同じ ID の再登録は拒否する。
 - 固定条件の対局を 1 局行い、両者の不正出力が 0 である。
 
+kadoka_kirari_flow_test は次を検査します。
+
+- 空の履歴と H の上限超えを拒否する。履歴が 1 局面だけなら全組が欠損で、値は 0 になる。
+- 同じ局面が続けば利きは変わらず、組は存在する。
+- 7g7f の後、相手（先手）の利きが 7e に新たに付く。
+- 増加数 − 減少数が、手番側と相手側の利きの升数の差に一致する（合法手 8 手の局面列）。
+- 窓の外の局面を除いても同じ組の値になる。履歴不足の組は欠損になる。
+- 値は組ごとに 5 成分で、欠損の組は存在成分だけが 0 になる。同じ入力なら同じ結果になる。
+
 実行例:
 
 ```text
 cmake -S . -B <build dir>
-cmake --build <build dir> --target kadoka_kirari_policy_test
-ctest --test-dir <build dir> -R kadoka_kirari_policy_test --output-on-failure
+cmake --build <build dir> --target kadoka_kirari_policy_test kadoka_kirari_flow_test
+ctest --test-dir <build dir> -R 'kadoka_kirari_(policy|flow)_test' --output-on-failure
 ```
 
 ## 未解決事項
 
 - 学習（教師 CE、自己対局による改善）、学習済み重みの保存と読込、モデル版の管理は #469 で扱う。
-- 利き変化の入力は #498 で扱う。
+- 利きの増減を方策の入力へ接続する作業（入力幅の変更を含む）は #498 で扱う。特徴量の計算は実装済み。
 - 千日手になる手の除外は実装済み。全手が除外される時の扱い（仮は全手から選ぶ）と、窓より前の反復の扱いは #469 で決める。
 - 既定値（H = 8、隠れ層 16、init_scale 0.1、top_k 3、温度 1.0、直感閾値 0.5）は実測前の仮の値であり、#469 で調整する。
