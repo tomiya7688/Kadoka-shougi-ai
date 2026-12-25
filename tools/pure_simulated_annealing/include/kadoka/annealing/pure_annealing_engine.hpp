@@ -38,7 +38,7 @@ struct PureAnnealingOptions {
     std::uint64_t seed = 0;
     std::optional<double> initial_temperature{};
     double cooling_rate = 0.95;
-    std::size_t max_iterations = 64;
+    std::size_t max_iterations = 64; // 暫定値 #484
     std::size_t calibration_samples = 8; // 暫定値 #484
     int minimax_depth = 2;
     std::int64_t default_node_limit = 20000; // 暫定値 #484
