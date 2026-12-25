@@ -1274,7 +1274,7 @@ if(BUILD_TESTING)
 endif()
 
 # { 責務: [kadoka_shogi_proof_number: 証明数・反証数の共通型とOR/AND節点の飽和付き更新則を提供する（Issue #436 の最小部品）], 依存: [] }
-add_library(kadoka_shogi_proof_number tools/proof_number/src/proof_number.cpp tools/proof_number/src/proposition.cpp tools/proof_number/src/proof_selection.cpp)
+add_library(kadoka_shogi_proof_number tools/proof_number/src/proof_number.cpp tools/proof_number/src/proposition.cpp tools/proof_number/src/proof_selection.cpp tools/proof_number/src/mcts_stats.cpp)
 
 target_include_directories(kadoka_shogi_proof_number PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/proof_number/include)
 
@@ -1293,4 +1293,9 @@ if(BUILD_TESTING)
   add_executable(kadoka_proof_selection_test tests/proof_selection_test.cpp)
   target_link_libraries(kadoka_proof_selection_test PRIVATE kadoka_shogi_proof_number)
   add_test(NAME kadoka_proof_selection_test COMMAND kadoka_proof_selection_test)
+
+  # { 責務: [kadoka_proof_stats_test: MCTS統計の平均（未訪問は空）・視点反転・経路backup・不正入力時の非変更を検証する], 依存: [kadoka_shogi_proof_number] }
+  add_executable(kadoka_proof_stats_test tests/proof_stats_test.cpp)
+  target_link_libraries(kadoka_proof_stats_test PRIVATE kadoka_shogi_proof_number)
+  add_test(NAME kadoka_proof_stats_test COMMAND kadoka_proof_stats_test)
 endif()
