@@ -41,14 +41,15 @@ test("未知のモデルは拒否される", () => {
 });
 
 test("イベントで状態が idle から running、completed へ進む", () => {
-  let job = app.initialJobState();
+  // 画面は開始時に出力設定の写しを入れてから、バックエンドのイベントを受ける（Issue #99）
+  let job = Object.assign(app.initialJobState(), { outputs: { board_state: true, game_aux: true } });
   job = app.reduceJobEvent(job, { event: "started", total: 4, output_dir: "runs/x/" });
   assert.strictEqual(job.state, "running");
   job = app.reduceJobEvent(job, { event: "progress", done: 2, wins_a: 1, wins_b: 1, draws: 0, aborted: 0, errors: 0 });
   assert.strictEqual(app.progressPercent(job), 50);
   job = app.reduceJobEvent(job, { event: "finished", output_dir: "runs/x/", files: ["runs/x/board_state.jsonl"] });
   assert.strictEqual(job.state, "completed");
-  assert.strictEqual(app.canProceedToDataset(job, cfg()), true);
+  assert.strictEqual(app.canProceedToDataset(job), true);
   assert.ok(app.buildDatasetLink(job).includes(encodeURIComponent("runs/x/")));
 });
 
@@ -56,10 +57,10 @@ test("エラーと中断では Dataset へ進めない", () => {
   let job = app.reduceJobEvent(app.initialJobState(), { event: "error", message: "失敗" });
   assert.strictEqual(job.state, "failed");
   assert.strictEqual(job.message, "失敗");
-  assert.strictEqual(app.canProceedToDataset(job, cfg()), false);
+  assert.strictEqual(app.canProceedToDataset(job), false);
   job = app.reduceJobEvent(app.initialJobState(), { event: "stopped", files: [] });
   assert.strictEqual(job.state, "stopped");
-  assert.strictEqual(app.canProceedToDataset(job, cfg()), false);
+  assert.strictEqual(app.canProceedToDataset(job), false);
 });
 
 test("疑似バックエンドは seed で決定的に全局を終え、出力先を返す", () => {
@@ -87,12 +88,31 @@ test("疑似バックエンドは停止すると stopped で止まる", () => {
   assert.strictEqual(events.filter((e) => e.event === "progress").length, 1);
 });
 
-test("出力をすべてOFFにした設定ではファイルが空になる", () => {
+test("仮対戦で出力を両方OFFにすると検査で止まる（評価対戦は許す）", () => {
+  const off = { emitBoardState: false, emitGameAux: false };
+  assert.strictEqual(app.validateConfig(cfg(off)).valid, false);
+  assert.strictEqual(app.buildJobRequest(cfg(off)), null);
+  assert.strictEqual(app.validateConfig(cfg(Object.assign({ mode: "evaluation" }, off))).valid, true);
+});
+
+test("評価対戦で出力をすべてOFFにすると、ファイルが空で完了する", () => {
   const events = [];
   const queue = [];
-  app.createDemoBackend(app.buildJobRequest(cfg({ games: "1", emitBoardState: false, emitGameAux: false })), (e) => events.push(e), (fn) => queue.push(fn));
+  const request = app.buildJobRequest(cfg({ mode: "evaluation", games: "1", emitBoardState: false, emitGameAux: false }));
+  app.createDemoBackend(request, (e) => events.push(e), (fn) => queue.push(fn));
   while (queue.length) queue.shift()();
   assert.deepStrictEqual(events[events.length - 1].files, []);
+  assert.strictEqual(app.canProceedToDataset(Object.assign(app.initialJobState(), { outputs: request.outputs, state: "completed" })), false);
+});
+
+test("started は開始時の出力設定を保ち、その値で Dataset への導線を決める", () => {
+  // 開始時は BoardState のみ ON。ジョブ状態が持つ写しで判断するため、後から画面の設定を変えても影響しない（Issue #99）
+  const request = app.buildJobRequest(cfg({ games: "1", emitBoardState: true, emitGameAux: false }));
+  let job = Object.assign(app.initialJobState(), { outputs: { board_state: request.outputs.board_state, game_aux: request.outputs.game_aux } });
+  job = app.reduceJobEvent(job, { event: "started", total: 1, output_dir: "runs/y/" });
+  assert.deepStrictEqual(job.outputs, { board_state: true, game_aux: false });
+  job = app.reduceJobEvent(job, { event: "finished", output_dir: "runs/y/", files: ["runs/y/board_state.jsonl"] });
+  assert.strictEqual(app.canProceedToDataset(job), true);
 });
 
 let failed = 0;

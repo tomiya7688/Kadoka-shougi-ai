@@ -90,6 +90,10 @@ function validateConfig(config, models) {
   if (config.mode !== "provisional" && config.mode !== "evaluation") {
     errors.push("対戦の種類を選んでください。");
   }
+  // 仮対戦は学習用データを作る対戦なので、出力を両方OFFにすると目的を果たせない（Issue #99）。評価対戦は出力なしを許す。
+  if (config.mode === "provisional" && !config.emitBoardState && !config.emitGameAux) {
+    errors.push("仮対戦では BoardState か GameAux の少なくとも一方を出力してください。");
+  }
   return {
     valid: errors.length === 0,
     errors: errors,
@@ -128,7 +132,7 @@ function buildJobRequest(config, models) {
   "責務": { "initialJobState": "仮対戦ジョブの初期状態を作る" },
   "処理": ["待機中の空の集計を返す"],
   "引数": {},
-  "戻り値": { "state": "state・total・done・wins・aborted・errors・outputDir・files・message" },
+  "戻り値": { "state": "state・total・done・wins・aborted・errors・outputDir・files・message・outputs（開始時の出力設定の写し）" },
   "副作用": [],
   "エラー": {}
 }
@@ -138,13 +142,14 @@ function initialJobState() {
     state: "idle", total: 0, done: 0,
     wins: { a: 0, b: 0, draw: 0 }, aborted: 0, errors: 0,
     outputDir: "", files: [], message: "",
+    outputs: { board_state: false, game_aux: false },
   };
 }
 
 /*
 {
   "責務": { "reduceJobEvent": "バックエンドのイベントを受けて、ジョブ状態を進める" },
-  "処理": ["start・progress・finished・stopped・error を状態へ反映する", "未知のイベントは無視する"],
+  "処理": ["start・progress・finished・stopped・error を状態へ反映する", "started では開始時の outputs を引き継ぐ", "未知のイベントは無視する"],
   "引数": { "prev": "直前の状態", "event": "バックエンドが返した1行のJSON（オブジェクト）" },
   "戻り値": { "state": "新しい状態（prev は変更しない）" },
   "副作用": [],
@@ -156,7 +161,9 @@ function reduceJobEvent(prev, event) {
   if (!event || typeof event.event !== "string") return next;
   switch (event.event) {
     case "started":
-      return Object.assign(initialJobState(), { state: "running", total: Number(event.total) || 0, outputDir: String(event.output_dir || "") });
+      return Object.assign(initialJobState(), {
+        state: "running", total: Number(event.total) || 0, outputDir: String(event.output_dir || ""), outputs: prev.outputs,
+      });
     case "progress":
       next.done = Number(event.done) || 0;
       next.wins = { a: Number(event.wins_a) || 0, b: Number(event.wins_b) || 0, draw: Number(event.draws) || 0 };
@@ -215,15 +222,15 @@ function summarizeJob(job) {
 /*
 {
   "責務": { "canProceedToDataset": "Dataset・学習工程へ進める状態かを返す" },
-  "処理": ["完了で、学習用出力が1つ以上あるか見る"],
-  "引数": { "job": "ジョブ状態", "config": "画面の入力値" },
+  "処理": ["完了で、学習用出力が1つ以上あるか見る（開始時の outputs を使い、画面の現在値は見ない）"],
+  "引数": { "job": "ジョブ状態" },
   "戻り値": { "ok": "進めるなら true" },
   "副作用": [],
   "エラー": {}
 }
 */
-function canProceedToDataset(job, config) {
-  return job.state === "completed" && job.files.length > 0 && Boolean(config.emitBoardState || config.emitGameAux);
+function canProceedToDataset(job) {
+  return job.state === "completed" && job.files.length > 0 && Boolean(job.outputs.board_state || job.outputs.game_aux);
 }
 
 /*
@@ -309,13 +316,13 @@ function readConfigFromDom(root) {
 {
   "責務": { "renderJob": "ジョブ状態を画面へ反映する" },
   "処理": ["状態名・進捗バー・概要・出力先・ボタンの有効無効・導線を書き換える"],
-  "引数": { "root": "画面の document", "job": "ジョブ状態", "config": "画面の入力値" },
+  "引数": { "root": "画面の document", "job": "ジョブ状態" },
   "戻り値": {},
   "副作用": ["DOM を書き換える"],
   "エラー": { "failed": "エラー欄に理由を出す" }
 }
 */
-function renderJob(root, job, config) {
+function renderJob(root, job) {
   const running = job.state === "running";
   root.getElementById("job-state").textContent = STATE_LABELS[job.state];
   const bar = root.getElementById("progress-bar");
@@ -328,7 +335,7 @@ function renderJob(root, job, config) {
   root.getElementById("start-button").disabled = running;
   root.getElementById("stop-button").disabled = !running;
   const link = root.getElementById("dataset-link");
-  const ok = canProceedToDataset(job, config);
+  const ok = canProceedToDataset(job);
   link.setAttribute("aria-disabled", ok ? "false" : "true");
   if (ok) link.setAttribute("href", buildDatasetLink(job)); else link.removeAttribute("href");
 }
@@ -356,7 +363,7 @@ function init(root) {
   }
   let job = initialJobState();
   let handle = null;
-  const update = () => renderJob(root, job, readConfigFromDom(root));
+  const update = () => renderJob(root, job);
   root.getElementById("start-button").addEventListener("click", () => {
     const request = buildJobRequest(readConfigFromDom(root), DEFAULT_MODELS);
     if (!request) {
@@ -364,6 +371,7 @@ function init(root) {
       return;
     }
     root.getElementById("config-error").textContent = "";
+    job = Object.assign(initialJobState(), { outputs: { board_state: request.outputs.board_state, game_aux: request.outputs.game_aux } });
     handle = createDemoBackend(request, (ev) => { job = reduceJobEvent(job, ev); update(); });
   });
   root.getElementById("stop-button").addEventListener("click", () => { if (handle) handle.stop(); });
