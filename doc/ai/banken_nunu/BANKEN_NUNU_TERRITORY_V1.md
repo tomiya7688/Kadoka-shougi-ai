@@ -177,7 +177,7 @@ NN 専門モデルは `NeuralSpecialist` へ推論器（`predictor(position_id, 
 | 依存先 | 状態 | 理由と Issue |
 | --- | --- | --- |
 | 学習データの規模と学習環境の決定 | 未決定 | 件数・時間・GPU の使用量が決まらないと学習を起動できません（#512）。 |
-| 局面の特徴量化（SFEN から入力ベクトル） | 注入口は接続済み、特徴量の実装は未実装 | `make_predictor` と `make_trainer` は `encode(position_id) -> 入力ベクトル` を注入で受け取ります（#512）。実際の SFEN の特徴量は将棋側の adapter が担い、後続 Issue で作ります（#202）。 |
+| 局面の特徴量化（SFEN から入力ベクトル） | 実装済み（`sfen_to_feature`、標準ライブラリのみ）。学習の実行は未実施 | 入力は、盤上の one-hot（先手・後手の各駒種 14 種 × 81 マス = 2268 列）と、持ち駒の枚数（先手・後手の各駒種 7 種 = 14 列。玉は持ち駒にならないため含めない）の連結です。次元は定数 `SFEN_FEATURE_DIM`（2282）で、`NnFeatureSpec` の `input_dim` へ caller が明示して渡します（既定値は置きません）。`make_predictor` と `make_trainer` の `encode` にこの関数を渡します（#512、#202）。手番と手数は入力に含めません。 |
 | `NnSample` から `tools/learning_core` の学習形式（x・pi・v）への変換 | 変換は接続済み（`encode_samples`）、重みの扱いは未対応 | 着手は one-hot の pi、価値は `value_of` で注入します。重みが 1 でない件は失敗させます（shard に重みの列が無いため。#428 で決めます）。`write_shard` は numpy の配列を受け取るため、caller が `np.asarray` で包んで渡します（#512、#428）。 |
 | GPU での実行の確認 | 未実行 | `tools/learning_core/device.py` の `resolve_device` は torch が必要です。GPU の確認は学習を起動する時に行います（#512）。 |
 | 学習率・反復数・バッチの実測 | 未実施 | `NeuralSpecialistConfig` の既定値は理由付きの初期値です（学習率とバッチは `learning_core` の `TrainConfig` と同じ値、反復数は 1 巡）。実測後に更新します（#512、#428）。 |

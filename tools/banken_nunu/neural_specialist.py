@@ -7,6 +7,7 @@ NN の推論器と学習器を caller が注入して差し替えられるよう
 実際の NN・学習の実行は、学習データの規模と学習環境を決めた後の別作業です（#512）。
 合法手のマスクと、NN が候補を出せない時の fallback の合図（None）を決める純粋ロジックを含みます。
 学習データの行列化（x・pi・v）と、局面の特徴量・着手の番号・推論器・学習器の注入口も含みます（#512）。特徴量の実装は注入で受け取ります。
+将棋の SFEN から入力ベクトルを作る関数（sfen_to_feature）も標準ライブラリだけで持ちます（#512 / #202）。
 """
 
 from __future__ import annotations
@@ -442,3 +443,118 @@ def make_trainer(
         run_training(shard_path, config, artifact_path, device)
 
     return trainer
+
+
+# SFEN の盤上の駒種の並び。先手は大文字、後手は小文字、成駒は + を付けた 14 種（#202・#512）。
+# {
+#   "責務": {"SFEN_BOARD_KINDS": "盤上の駒種 14 種の並び（先手・後手で共通の順）"},
+#   "補足": ["玉を含む 8 種と、成駒 6 種（と・成香・成桂・成銀・馬・龍）"]
+# }
+SFEN_BOARD_KINDS: tuple[str, ...] = (
+    "P", "L", "N", "S", "G", "B", "R", "K",
+    "+P", "+L", "+N", "+S", "+B", "+R",
+)
+# 持ち駒の駒種の並び（成駒は持ち駒にならず、玉も持ち駒にならない）（#512）。
+SFEN_HAND_KINDS: tuple[str, ...] = ("P", "L", "N", "S", "G", "B", "R")
+# 持ち駒の各駒種の上限（その駒種の総数）。SFEN の枚数の検査に使う（#512）。
+SFEN_HAND_MAX: dict[str, int] = {"P": 18, "L": 4, "N": 4, "S": 4, "G": 4, "B": 2, "R": 2}
+# 盤のマス数（9×9）。one-hot の列の単位（#512）。
+SFEN_SQUARES = 81
+# 盤上の one-hot の列数（先手 14 種 + 後手 14 種 = 28 チャンネル × 81 マス）（#512）。
+SFEN_BOARD_DIM = 2 * len(SFEN_BOARD_KINDS) * SFEN_SQUARES
+# 持ち駒の枚数の列数（先手 7 種 + 後手 7 種 = 14）（#512）。
+SFEN_HAND_DIM = 2 * len(SFEN_HAND_KINDS)
+# SFEN 特徴量の次元数の定数（盤上の one-hot 2268 + 持ち駒の枚数 14 = 2282）。既定値ではなく、NnFeatureSpec の input_dim に明示して渡す（#512）。
+SFEN_FEATURE_DIM = SFEN_BOARD_DIM + SFEN_HAND_DIM
+
+
+# 盤上の駒（+ を含む 1〜2 文字）からチャンネル番号を返す。先手は 0〜13、後手は 14〜27（#512）。
+# {
+#   "責務": {"_board_channel": "盤上の駒の文字から one-hot のチャンネル番号を求める"},
+#   "処理": [
+#     "大文字なら先手、小文字なら後手の領域を選ぶ",
+#     "成駒の + を除いた駒種を 14 種の並びから探す",
+#     "既知の駒種でなければ失敗する"
+#   ],
+#   "引数": {"piece": "SFEN の盤上の駒（例: P、+p、+R）"},
+#   "戻り値": {"channel": "0 以上 28 未満のチャンネル番号"},
+#   "副作用": ["なし"],
+#   "エラー": {"ValueError": "既知の駒種でない時"}
+# }
+def _board_channel(piece: str) -> int:
+    key = piece.upper()
+    if key not in SFEN_BOARD_KINDS:
+        raise ValueError(f"盤上の駒の文字が不正です: {piece}")
+    color_offset = 0 if piece.lstrip("+").isupper() else len(SFEN_BOARD_KINDS)
+    return color_offset + SFEN_BOARD_KINDS.index(key)
+
+
+# SFEN の局面を入力ベクトル（盤上の one-hot と持ち駒の枚数の連結）にする（#512 / #202）。
+# {
+#   "責務": {"sfen_to_feature": "SFEN の盤面と持ち駒を、次元 SFEN_FEATURE_DIM の入力ベクトルにする"},
+#   "処理": [
+#     "SFEN を 4 つの欄に分け、盤面の段が 9 つあることを検査する",
+#     "各段を左（9 筋）から右（1 筋）へ読み、駒のマスの one-hot を 1.0 にする（マス番号は 段 × 9 + 筋の並び）",
+#     "持ち駒を読み、先手は大文字・後手は小文字の駒種ごとに枚数を書く（枚数は上限以下を検査する）",
+#     "盤上の one-hot（先頭 2268 列）の後に持ち駒の枚数（14 列）を連結する"
+#   ],
+#   "引数": {"sfen": "SFEN の文字列（盤面・手番・持ち駒・手数の 4 欄）"},
+#   "戻り値": {"feature": "長さ SFEN_FEATURE_DIM の float の列"},
+#   "副作用": ["なし"],
+#   "補足": ["手番と手数は入力に含めない（方策の着手は局面の入力とは別に扱う）"],
+#   "エラー": {"ValueError": "欄の数・段の数・マス数・駒の文字・持ち駒の書式や上限が不正な時"}
+# }
+def sfen_to_feature(sfen: str) -> list[float]:
+    fields = sfen.split()
+    if len(fields) != 4:
+        raise ValueError("SFEN は 4 つの欄（盤面・手番・持ち駒・手数）が必要です")
+    board_field, _turn, hand_field, _ply = fields
+    rows = board_field.split("/")
+    if len(rows) != 9:
+        raise ValueError("SFEN の盤面は 9 段が必要です")
+    features = [0.0] * SFEN_FEATURE_DIM
+    for row_index, row in enumerate(rows):
+        file_slot = 0
+        position = 0
+        while position < len(row):
+            char = row[position]
+            if char in "123456789":
+                file_slot += int(char)
+                position += 1
+                continue
+            if char == "+":
+                piece = row[position:position + 2]
+                position += 2
+            else:
+                piece = char
+                position += 1
+            if file_slot >= 9:
+                raise ValueError("SFEN の段のマス数が 9 を超えています")
+            square = row_index * 9 + file_slot
+            features[_board_channel(piece) * SFEN_SQUARES + square] = 1.0
+            file_slot += 1
+        if file_slot != 9:
+            raise ValueError("SFEN の段のマス数が 9 ではありません")
+    if hand_field != "-":
+        seen: set[tuple[int, str]] = set()
+        count_text = ""
+        for char in hand_field:
+            if char.isdigit():
+                count_text += char
+                continue
+            key = char.upper()
+            if key not in SFEN_HAND_KINDS:
+                raise ValueError(f"持ち駒の駒種が不正です: {char}")
+            color = 0 if char.isupper() else 1
+            if (color, key) in seen:
+                raise ValueError("持ち駒に同じ駒種が重複しています")
+            seen.add((color, key))
+            count = int(count_text) if count_text else 1
+            count_text = ""
+            if not (1 <= count <= SFEN_HAND_MAX[key]):
+                raise ValueError("持ち駒の枚数が上限の範囲外です")
+            kind_index = SFEN_HAND_KINDS.index(key)
+            features[SFEN_BOARD_DIM + color * len(SFEN_HAND_KINDS) + kind_index] = float(count)
+        if count_text:
+            raise ValueError("持ち駒の枚数の後に駒種がありません")
+    return features

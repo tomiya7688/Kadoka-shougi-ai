@@ -342,5 +342,78 @@ class NnFeatureConnectionTest(unittest.TestCase):
             )
 
 
+# {
+#   "責務": {"SfenFeatureTest": "SFEN から入力ベクトルを作る関数の次元・one-hot・持ち駒の枚数を確かめる"},
+#   "処理": ["初期局面の次元と one-hot の個数を確かめる", "特定のマスと成駒の列を確かめる", "持ち駒の枚数の列を確かめる", "不正な SFEN を拒否することを確かめる"],
+#   "補足": ["期待値は手計算で書く（マス番号は 段 × 9 + 筋の並び、チャンネルは先手 0〜13・後手 14〜27）"]
+# }
+class SfenFeatureTest(unittest.TestCase):
+    # 初期局面（手番 b・持ち駒なし・1 手目）
+    INITIAL = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
+
+    # {
+    #   "責務": {"test_dimension_is_explicit_constant": "次元の定数が 2282（盤 2268 + 持ち駒 14）で、NnFeatureSpec に渡せることを確かめる"},
+    #   "処理": ["定数の内訳を確かめる", "初期局面の長さが定数と一致することを確かめる", "NnFeatureSpec の input_dim に渡せることを確かめる"]
+    # }
+    def test_dimension_is_explicit_constant(self) -> None:
+        self.assertEqual(ns.SFEN_BOARD_DIM, 2 * 14 * 81)
+        self.assertEqual(ns.SFEN_HAND_DIM, 2 * 7)
+        self.assertEqual(ns.SFEN_FEATURE_DIM, 2282)
+        feature = ns.sfen_to_feature(self.INITIAL)
+        self.assertEqual(len(feature), 2282)
+        spec = ns.NnFeatureSpec(input_dim=ns.SFEN_FEATURE_DIM, policy_dim=3)
+        self.assertEqual(spec.input_dim, 2282)
+
+    # {
+    #   "責務": {"test_initial_position_one_hot": "初期局面の盤上の one-hot が 40 個で、持ち駒の列が 0 であることを確かめる"},
+    #   "処理": ["1.0 の個数が 40 か確かめる", "先手の歩と玉、後手の玉の位置を確かめる", "持ち駒の列が全て 0 か確かめる"]
+    # }
+    def test_initial_position_one_hot(self) -> None:
+        feature = ns.sfen_to_feature(self.INITIAL)
+        self.assertEqual(sum(1 for v in feature if v == 1.0), 40)
+        self.assertTrue(all(v in (0.0, 1.0) for v in feature[: ns.SFEN_BOARD_DIM]))
+        self.assertEqual(sum(feature[ns.SFEN_BOARD_DIM :]), 0.0)
+        # 先手の歩: 7 段目（行 6）の 1 筋（列 0）→ マス 54、チャンネル 0（P）
+        self.assertEqual(feature[0 * 81 + 54], 1.0)
+        # 先手の玉: 9 段目（行 8）の 5 筋（列 4）→ マス 76、チャンネル 7（K）
+        self.assertEqual(feature[7 * 81 + 76], 1.0)
+        # 後手の玉: 1 段目（行 0）の 5 筋（列 4）→ マス 4、チャンネル 14 + 7 = 21
+        self.assertEqual(feature[21 * 81 + 4], 1.0)
+
+    # {
+    #   "責務": {"test_promoted_piece_and_hand_counts": "成駒の列と持ち駒の枚数の列の位置を確かめる"},
+    #   "処理": ["後手の成りの龍（+r）が 1 段目の 9 筋（左端）のマス 0 に立つことを確かめる", "持ち駒 2P（先手）と 3p（後手）の列と合計を確かめる"]
+    # }
+    def test_promoted_piece_and_hand_counts(self) -> None:
+        # 後手の龍: 1 段目（行 0）の左端（列 0）→ マス 0、後手の成駒 13 番目（チャンネル 14 + 13 = 27）
+        feature = ns.sfen_to_feature("+r3k4/9/9/9/9/9/9/9/4K4 b 2P3p 1")
+        self.assertEqual(feature[27 * 81 + 0], 1.0)
+        # 持ち駒: 先手の歩は 2（列 2268）、後手の歩は 3（列 2268 + 7）
+        self.assertEqual(feature[ns.SFEN_BOARD_DIM + 0], 2.0)
+        self.assertEqual(feature[ns.SFEN_BOARD_DIM + 7], 3.0)
+        self.assertEqual(sum(feature[ns.SFEN_BOARD_DIM :]), 5.0)
+
+    # {
+    #   "責務": {"test_invalid_sfen_is_rejected": "欄・段・マス・駒・持ち駒の不正を拒否することを確かめる"},
+    #   "処理": ["欄の数が 4 でない時を拒否する", "段が 9 でない時を拒否する", "段のマス数が 9 でない時を拒否する", "未知の駒と持ち駒の上限超過を拒否する", "持ち駒の重複と成駒の持ち駒を拒否する"],
+    #   "エラー": {"ValueError": "各不正な入力で発生することを期待する"}
+    # }
+    def test_invalid_sfen_is_rejected(self) -> None:
+        empty = "9/9/9/9/9/9/9/9/9"
+        cases = [
+            f"{empty} b -",
+            "9/9/9/9/9/9/9/9 b - 1",
+            "8/9/9/9/9/9/9/9/9 b - 1",
+            "9/9/9/9/9/9/9/9/x8 b - 1",
+            f"{empty} b 19P - 1",
+            f"{empty} b 2P2P - 1",
+            f"{empty} b +P - 1",
+            f"{empty} b 2 - 1",
+        ]
+        for sfen in cases:
+            with self.subTest(sfen=sfen), self.assertRaises(ValueError):
+                ns.sfen_to_feature(sfen)
+
+
 if __name__ == "__main__":
     unittest.main()
