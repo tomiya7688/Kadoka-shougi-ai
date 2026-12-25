@@ -2,6 +2,7 @@
 
 #include "kadoka/movegen.hpp"
 
+#include <utility>
 #include <vector>
 
 namespace kadoka::shogi {
@@ -99,6 +100,24 @@ std::optional<Move> move_from_usi(const Position& position, std::string_view tex
         }
     }
     return std::nullopt;
+}
+
+// 開始局面と USI 指し手列から、受理された局面の時系列を作る。
+std::optional<std::vector<Position>> usi_history_from_moves(const Position& start,
+                                                            const std::vector<std::string>& moves) {
+    // 履歴は開始局面から始め、解釈できた指し手ごとに次の局面を末尾へ足す。
+    std::vector<Position> history;
+    history.reserve(moves.size() + 1);
+    history.push_back(start);
+    for (const std::string& text : moves) {
+        const std::optional<Move> move = move_from_usi(history.back(), text);
+        if (!move) {
+            return std::nullopt;
+        }
+        Position next = history.back().after_move(*move);
+        history.push_back(std::move(next));
+    }
+    return history;
 }
 
 } // namespace kadoka::shogi

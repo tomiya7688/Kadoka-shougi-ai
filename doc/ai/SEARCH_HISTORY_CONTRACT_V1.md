@@ -1,7 +1,7 @@
 # 履歴つき探索の共有契約 v1（#217）
 
 - 目的: 対局の局面履歴を Runtime から Engine へ読み取り専用で渡す共有 I/F を確定し、千日手・連続王手の裁定を Core に一本化する前提を定めます。
-- 状態: 設計案（第1段階の I/F と第4段階の前段の千日手の純粋関数は実装済み、後続の接続は未実装）
+- 状態: 設計案（第1段階の I/F、第3段階の前段の局面列の構築、第4段階の前段の千日手の純粋関数は実装済み、後続の接続は未実装）
 - 最終確認日: 2026-12-25
 - 承認: 未承認（主担当の判断待ち）
 - 関連: [探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)、[千日手の裁定](../specifications/REPETITION_ADJUDICATION.md)、[Engine Runtime Contract](../specifications/ENGINE_RUNTIME.md)、[AI 実装の接続レビュー](../development/AI_IMPLEMENTATION_CONNECTION_REVIEW.md)
@@ -109,7 +109,7 @@ SearchResult result = engine.search(request);
 | --- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | 1   | `SearchHistoryView`、`SearchRequest`、`history_aware()`、既定の互換アダプタ、末尾の一致検査 | 実装済み（[SEARCH_REQUEST_V1](../specifications/SEARCH_REQUEST_V1.md)） |
 | 2   | Runtime から Engine への canonical history の受け渡し                            | 未実装（#217）                                                         |
-| 3   | USI の moves 列から履歴を構築する adapter                                          | 未実装（#217）                                                         |
+| 3   | USI の moves 列から履歴を構築する adapter                                          | 局面列を作る関数 `usi_history_from_moves` は実装済み（#217）。USI エンジンの `position` コマンドへの接続は未実装（#217） |
 | 4   | 探索の prefix と local path の参照実装、千日手・連続王手の探索統合                             | 千日手の純粋関数 `adjudicate_repetition_prefix_path` は実装済み（#217）。探索への組み込みは未実装（依存先: #16 AlphaBeta v2、#205 StrategyEngine） |
 | 5   | history-aware な TT の扱い、incremental 化の計測                                 | 未実装（#217）                                                         |
 
@@ -118,6 +118,12 @@ SearchResult result = engine.search(request);
 - テストは `tests/search_request_test.cpp`（CTest 名 `search_request_test`）です。
 - 末尾が一致する履歴、手数だけが違う同一局面、3局面以上の履歴、末尾が一致しない要求（局面・手番・持ち駒の違い、逆順）、空の履歴、`history_aware()` の既定値、既存の override だけの派生クラスの動作を確かめます。
 - `SearchHistoryView::positions` が `span<const Position>` であることと、`SearchRequest` が代入できないことを、コンパイル時に確かめます。
+
+## 検証（第3段階の前段）
+
+- テストは `tests/search_request_test.cpp` の段階 g に追加しました（CTest 名 `search_request_test`）。
+- 開始局面から2手の指し手列で作った履歴が、要素数3で、先頭が開始局面、末尾が全指し手の後の局面と一致することを確かめます。
+- 指し手が無い場合は開始局面だけの履歴になること、解釈できない指し手が一つでもあれば `nullopt` になることを確かめます。
 
 ## 検証（第4段階の前段）
 

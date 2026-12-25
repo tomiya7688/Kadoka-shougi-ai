@@ -1,13 +1,17 @@
 #undef NDEBUG
 #include "kadoka/engine.hpp"
+#include "kadoka/movegen.hpp"
+#include "kadoka/usi.hpp"
 
 #include <array>
 #include <cassert>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 using namespace kadoka::shogi;
 
@@ -176,6 +180,33 @@ int main() {
         const SearchRequest tail_request{after_reply, SearchLimits{}, SearchHistoryView{tail_only}};
         (void)engine.search(tail_request);
         assert(legacy.calls == 2);
+    }
+
+    // g. USI の指し手列から作った履歴（第3段階）は開始局面から始まり、末尾が全指し手の後の局面と一致する（#217）
+    {
+        const Position start = Position::startpos();
+        const std::vector<Move> first_moves = generate_legal_moves(start);
+        assert(!first_moves.empty());
+        const Position p1 = start.after_move(first_moves.front());
+        const std::vector<Move> second_moves = generate_legal_moves(p1);
+        assert(!second_moves.empty());
+        const Position p2 = p1.after_move(second_moves.front());
+        const std::vector<std::string> moves{move_to_usi(first_moves.front()), move_to_usi(second_moves.front())};
+
+        const std::optional<std::vector<Position>> history = usi_history_from_moves(start, moves);
+        assert(history.has_value());
+        assert(history->size() == 3);
+        assert((*history)[0].to_sfen() == start.to_sfen());
+        assert((*history)[1].to_sfen() == p1.to_sfen());
+        assert(history->back().to_sfen() == p2.to_sfen());
+
+        // 指し手が無ければ、開始局面だけの履歴になる
+        const std::optional<std::vector<Position>> only_start = usi_history_from_moves(start, {});
+        assert(only_start.has_value() && only_start->size() == 1);
+
+        // 解釈できない指し手が一つでもあれば拒否する
+        const std::vector<std::string> invalid{moves.front(), "zz"};
+        assert(!usi_history_from_moves(start, invalid).has_value());
     }
 
     return 0;
