@@ -52,3 +52,14 @@
 ## 検証
 
 - `kadoka_tsumeru_yatsu_policy_test`（CTest 登録）: 打切りの順序、不正な上限、fallback の順序と空の場合、守備専用依存の検出、登録情報の整合を確かめます。
+
+再現手順（作業場のルートで実行。試験は 1 件ずつ実行します）:
+
+```sh
+cmake -S . -B build -DBUILD_TESTING=ON
+cmake --build build --target kadoka_tsumeru_yatsu_policy_test -j1
+ctest --test-dir build -R kadoka_tsumeru_yatsu_policy_test -j1 --output-on-failure
+```
+
+- 確認済み（#196 の作業時）: 上の手順で、ビルドと CTest の終了コードは 0 でした。
+- 固定 seed の対局と USI の再現手順は、#191〜#195 の完了後に追記します（[仕様不足（#196）](INDEPENDENT_PLAYER_V1.md) を参照）。
