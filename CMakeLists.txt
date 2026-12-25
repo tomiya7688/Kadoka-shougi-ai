@@ -142,8 +142,9 @@ set_target_properties(kadoka_shogi_pure_thompson_league PROPERTIES WINDOWS_EXPOR
 target_link_libraries(kadoka_shogi_pure_thompson_league PUBLIC kadoka_shogi_pure_thompson kadoka_shogi_runtime
                                                                kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
-# { 責務: [kadoka_shogi_pure_svm: 固定盤面特徴の線形・RBF SVR の学習と推論、後継評価の Engine、p95 とモデルのメモリ量の記録を提供する（Issue #479）], 依存: [kadoka_shogi_core] }
+# { 責務: [kadoka_shogi_pure_svm: 固定盤面特徴の線形・RBF SVR と線形判別（Pegasos）の学習と推論、後継評価の Engine、p95 とモデルのメモリ量の記録を提供する（Issue #479）], 依存: [kadoka_shogi_core] }
 add_library(kadoka_shogi_pure_svm tools/pure_svm/src/svm_model.cpp
+                                    tools/pure_svm/src/svm_classifier.cpp
                                     tools/pure_svm/src/svm_features.cpp
                                     tools/pure_svm/src/svm_engine.cpp
                                     tools/pure_svm/src/svm_metrics.cpp)
@@ -1052,6 +1053,16 @@ if(BUILD_TESTING)
     target_compile_options(pure_svm_test PRIVATE /UNDEBUG)
   else()
     target_compile_options(pure_svm_test PRIVATE -UNDEBUG)
+  endif()
+
+  # { 責務: [pure_svm_classifier_test: 線形判別（Pegasos）の分離データでの判別、seed による再現、定数列の重み 0、射影の半径、hinge 損失の低下、不正入力の拒否を検証する], 依存: [kadoka_shogi_pure_svm] }
+  add_executable(pure_svm_classifier_test tests/pure_svm_classifier_test.cpp)
+  target_link_libraries(pure_svm_classifier_test PRIVATE kadoka_shogi_pure_svm)
+  add_test(NAME pure_svm_classifier_test COMMAND pure_svm_classifier_test)
+  if(MSVC)
+    target_compile_options(pure_svm_classifier_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(pure_svm_classifier_test PRIVATE -UNDEBUG)
   endif()
 
   # { 責務: [pure_svm_match_test: SVM の Registry 登録、リーグ対局、固定の再現、αβ 基準との対局を検証する], 依存: [kadoka_shogi_pure_svm_league] [kadoka_shogi_alpha_beta] }
