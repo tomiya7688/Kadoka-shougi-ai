@@ -18,6 +18,7 @@ from learning_core.hybrid_models import (  # noqa: E402
     average_attention_distance,
     build_hybrid,
     count_parameters,
+    head_diversity,
     hybrid_gain,
     is_hybrid_success,
 )
@@ -83,6 +84,8 @@ class HybridModelStructureTest(unittest.TestCase):
     # {"責務": {"test_local_only_cannot_reach_far_square": "CNN のみは受容野の外の升の入力が別の升のトークンに届かず、Attention 融合は届くことを確かめる"}, "処理": ["評価モードで遠い升（8,8）の入力に対する近い升（0,0）のトークンの勾配を求める", "cnn_only の勾配が 0、hybrid の勾配が 0 でないことを比べる"], "引数": {}, "戻り値": []}
     def test_local_only_cannot_reach_far_square(self):
         # cnn_blocks=1 の受容野は半径 3 なので、距離 8 の升には届かない
+        # 入力を固定 seed で作る（未固定だと ReLU で勾配が消える入力が偶に出て、試験が不安定になるため）
+        torch.manual_seed(0)
         x = torch.randn(1, IN_SHAPE[0] * 81, requires_grad=True)
         far_index = [c * 81 + 80 for c in range(IN_SHAPE[0])]
 
@@ -155,12 +158,26 @@ class AttentionDiagnosticTest(unittest.TestCase):
         distance = average_attention_distance(weights)
         self.assertAlmostEqual(float(distance[0, 0]), 8.0, places=5)
 
-    # {"責務": {"test_rejects_wrong_shape": "末尾が 81x81 でない注意重みを拒否することを確かめる"}, "処理": ["8x8 の重みを渡して ValueError を確かめる"], "引数": {}, "戻り値": []}
+    # {"責務": {"test_head_diversity_extremes": "全ヘッドが同じ注意なら 0、互いに素な注意なら 1 になることを確かめる。ヘッドが 1 つなら 0"}, "処理": ["同じ一様な重みを 3 ヘッド並べて 0 を見る", "升 0 だけを見るヘッドと升 80 だけを見るヘッドで 1 を見る", "ヘッド 1 つで 0 を見る"], "引数": {}, "戻り値": []}
+    def test_head_diversity_extremes(self):
+        n = 81
+        same = torch.full((1, 3, n, n), 1.0 / n)
+        self.assertTrue(torch.allclose(head_diversity(same), torch.zeros(1), atol=1e-6))
+        disjoint = torch.zeros(1, 2, n, n)
+        disjoint[0, 0, :, 0] = 1.0
+        disjoint[0, 1, :, 80] = 1.0
+        self.assertAlmostEqual(float(head_diversity(disjoint)[0]), 1.0, places=5)
+        single = torch.full((2, 1, n, n), 1.0 / n)
+        self.assertTrue(torch.allclose(head_diversity(single), torch.zeros(2)))
+
+    # {"責務": {"test_rejects_wrong_shape": "末尾が 81x81 でない注意重みを拒否することを確かめる"}, "処理": ["8x8 の重みを渡して ValueError を確かめる", "ヘッド次元がない重みも拒否する"], "引数": {}, "戻り値": []}
     def test_rejects_wrong_shape(self):
         with self.assertRaises(ValueError):
             attention_entropy(torch.zeros(1, 8, 8))
         with self.assertRaises(ValueError):
             average_attention_distance(torch.zeros(1, 8, 8))
+        with self.assertRaises(ValueError):
+            head_diversity(torch.zeros(1, 81, 81))
 
 
 if __name__ == "__main__":

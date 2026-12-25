@@ -285,3 +285,27 @@ def average_attention_distance(weights: Any) -> Any:
     diff = (coords[:, None, :] - coords[None, :, :]).abs()
     chebyshev = diff.max(dim=-1).values
     return (weights * chebyshev).sum(dim=-1)
+
+
+# {
+#   "責務": {"head_diversity": "ヘッド間の注意分布の違いを求める（診断用。ヘッドが同じことをしていないかを見る）"},
+#   "処理": ["ヘッドの組ごとに、問い合わせ升の注意分布の全変動距離（0.5 Σ |p - q|）を求める", "升の平均と、ヘッドの組の平均を取る", "ヘッドが 1 つだけなら 0 とする"],
+#   "引数": {"weights": "(N, H, 81, 81) の注意重み。最後の次元の和が 1"},
+#   "戻り値": {"diversity": "(N,)。0 から 1 の範囲。0 は全ヘッドが同じ注意、1 は全組が互いに素"},
+#   "エラー": {"ValueError": "次元が 4 でない、または末尾の形が (81, 81) でない場合"},
+#   "補足": ["ヘッド数 H の組合せは H(H-1)/2 個。H が大きいと計算量が増えるため、長い学習の診断では N を絞る"]
+# }
+def head_diversity(weights: Any) -> Any:
+    if weights.dim() != 4 or tuple(weights.shape[-2:]) != (BOARD_SIDE * BOARD_SIDE, BOARD_SIDE * BOARD_SIDE):
+        raise ValueError(f"注意重みは (N, H, 81, 81) である必要があります: {tuple(weights.shape)}")
+    heads = weights.shape[1]
+    if heads < 2:
+        return weights.new_zeros(weights.shape[0])
+    total = weights.new_zeros(weights.shape[0])
+    pairs = 0
+    # ヘッドの組ごとに、升の平均の全変動距離を足す（組の数で割って平均する）
+    for i in range(heads):
+        for j in range(i + 1, heads):
+            total = total + 0.5 * (weights[:, i] - weights[:, j]).abs().sum(dim=-1).mean(dim=-1)
+            pairs += 1
+    return total / pairs
