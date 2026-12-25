@@ -114,7 +114,7 @@ selected = argmax_{a in C} ArtScore(Apply(s, a)), C = {a : shogi(a) >= max shogi
 
 ## 検証
 
-- `kadoka_gaka_test`（98 件の検査）: 描画の決定性と tone、preset の識別子（ControlFieldArt を含む）、空盤と設定の検査、Free の総当たり最大との一致、Target の類似度 1、ArtProgress の差、軌跡探索の 1 手読みと予算、reward-hacking の検出、作品 JSON の内容、ガード preset の候補と入力検査、benchmark の入口（Rating・OFF 比較・対照）、Registry 登録と ID の安定性。
+- `kadoka_gaka_test`（102 件の検査）: 描画の決定性と tone、preset の識別子（ControlFieldArt を含む）、空盤と設定の検査、Free の総当たり最大との一致、Target の類似度 1、ArtProgress の差、軌跡探索の 1 手読みと予算、reward-hacking の検出、作品 JSON の内容、ガード preset の候補と入力検査、benchmark の入口（Rating・OFF 比較・対照）、Registry 登録と ID の安定性。
 - 実行: `cmake --build <build> --target kadoka_gaka_test && <build>/kadoka_gaka_test`（終了コード 0 で成功）。
 
 ## 未実装の完了条件（Issue #370 の完了条件のうち、この版では実装しないもの）
@@ -127,6 +127,18 @@ selected = argmax_{a in C} ArtScore(Apply(s, a)), C = {a : shogi(a) >= max shogi
 - GAKA_SURVIVAL（強さのガードの生存型）: Issue 本文に仕様が無いため後続単位です（Issue #370）。
 - 評価器のアンサンブル、held-out 評価器、目標画像の rotation、人間の pairwise 好みモデル: 後続単位です。
 - Core の境界アダプタ（#217）経由の接続: 上の「Core との接続」を参照してください（後続単位）。
+
+## 仕様不足（#370）
+
+- 完了条件の状態: 10 件（BoardArtRenderer 契約・abstract renderer・第1版 ArtEvaluator・Free/Target 選択・ArtworkIntent・ArtProgress・多手の ArtTrajectorySearch・reward-hacking telemetry・作品 artifact・Registry 登録）は実装済みです。残りは次のとおりです。
+- Pure/Reference の 5 件（`pure_board_art_renderer_v1` ほか）: 依存: 仕様不足。各名前の参照実装が既存関数の別名か独立実装かを、#370 と #317 の本文で確定していません。
+- AI Creation components（部品化の公開境界）: 依存: 仕様不足。どの型を外部に公開するかが #370 の本文で確定していません。
+- #323 の gallery・visualization・画像 export: 依存: #323 の表示仕様。
+- benchmark の special match（シーソー・ダイナミック・スタティック・Gaka 同士）: 依存: #369・#359・#360 の未実装部分。
+- benchmark の held-out ArtScore・人間の好み・trajectory diversity・ArtScore × 強さの Pareto: 依存: 仕様不足。held-out の分割、好みの収集方法、多様性の指標、強さの指標が #370 の本文で確定していません。
+- GAKA_SURVIVAL: 依存: 仕様不足。生存の定義とガードの閾値が Issue 本文に無いため、推測で値を置きません。
+- 学習モデルの評価器（LearnedBoardEmbedding・image model based）: 依存: 仕様不足。学習データ・目的関数・評価方法が Issue 本文に無いため、推測で値を置きません。
+- Core の境界アダプタ（#217）: 依存: #217 の仕様。作業場の文書で #217 の仕様を確認できていません。
 
 ## 設計上の判断
 
