@@ -31,6 +31,14 @@ public:
     [[nodiscard]] const Piece& at(Square square) const;
     [[nodiscard]] std::uint8_t hand_count(Color color, PieceType type) const;
     [[nodiscard]] Position after_move(const Move& move) const;
+    // {
+    //   責務: [color_flipped: 先後を入れ替えた局面を作る（盤を180度回転し、駒の色・持ち駒・手番を入れ替える）],
+    //   処理: [各マスの添字 i を 80 - i へ移す] [駒の色を反転する] [持ち駒の黒と白を入れ替える] [手番を反転する] [手数は保つ],
+    //   引数: [なし],
+    //   戻り値: [反転した局面（元の局面は変えない）],
+    //   補足: [2回反転すると元の局面に戻る] [合法性は変わらない（盤の対称な写しのため）]
+    // }
+    [[nodiscard]] Position color_flipped() const;
     [[nodiscard]] std::string to_sfen() const;
 
 private:

@@ -144,7 +144,8 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 完了条件のうち、依存の無い部分（統合 I/F・決定論モード・障害隔離・試験・設計書）を実装・確認しました。以下は依存先があるため未実装です。
 
-- 先後反転の対称性試験（Issue #16 の「先後反転」）: 盤の色反転を作る共通ヘルパーが main に無いため未実装です。依存先は Core の反転ユーティリティです（#16）。
+- 先後反転の Core ヘルパー: `Position::color_flipped()`（盤を180度回転し、駒の色・持ち駒・手番を入れ替えます）を実装し、`tests/position_color_flip_test.cpp` で確かめました（回転の位置、持ち駒と手番、2回反転の戻り）。
+- 先後反転の対称性試験（メリースライムの探索結果が反転した局面で写ること）は未実装です。対称な評価部品（駒割・玉の安全度など）を決めてから行います（#16）。
 - 候補単位の `Evidence{value,bound,proof,cost,version}` 契約: #443 の ExpertEvidence が main に無いため、現状は `FusionInput`（value・scale・weight・confidence）だけで統合します。依存先は #443 です（#16）。
 - StrategyEngine・Game Adapter・Manifest との統合（依存先）
 - 学習との統合、ML 学習（#66 の学習基盤と実行器が前提。Issue の非対象でもあります）

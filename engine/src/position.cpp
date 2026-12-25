@@ -253,6 +253,25 @@ Position Position::after_move(const Move& move) const {
     return next;
 }
 
+// {
+//   責務: [Position::color_flipped: 先後を入れ替えた局面を作る],
+//   処理: [盤の添字 i を 80 - i へ移し駒の色を反転する] [持ち駒の黒白を入れ替える] [手番と手数を設定する],
+//   戻り値: [反転した局面]
+// }
+Position Position::color_flipped() const {
+    Position flipped;
+    for (std::size_t index = 0; index < board_.size(); ++index) {
+        Piece piece = board_[board_.size() - 1U - index];
+        if (!piece.empty()) piece.color = opposite(piece.color);
+        flipped.board_[index] = piece;
+    }
+    flipped.hands_.black = hands_.white;
+    flipped.hands_.white = hands_.black;
+    flipped.side_to_move_ = opposite(side_to_move_);
+    flipped.ply_ = ply_;
+    return flipped;
+}
+
 std::string Position::to_sfen() const {
     std::string out;
     for (std::uint8_t rank = 1; rank <= 9; ++rank) {

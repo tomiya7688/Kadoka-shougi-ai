@@ -551,6 +551,11 @@ if(BUILD_TESTING)
   add_executable(kadoka_merry_slime_root_searcher_test tests/merry_slime_root_searcher_test.cpp)
   target_link_libraries(kadoka_merry_slime_root_searcher_test PRIVATE kadoka_shogi_merry_slime)
   add_test(NAME kadoka_merry_slime_root_searcher_test COMMAND kadoka_merry_slime_root_searcher_test)
+
+  # { 責務: [kadoka_position_color_flip_test: Position::color_flipped が盤の回転・色の入替・持ち駒・手番・2回反転の戻りを満たすことを検証する（Issue #16）], 依存: [kadoka_shogi_core] }
+  add_executable(kadoka_position_color_flip_test tests/position_color_flip_test.cpp)
+  target_link_libraries(kadoka_position_color_flip_test PRIVATE kadoka_shogi_core)
+  add_test(NAME kadoka_position_color_flip_test COMMAND kadoka_position_color_flip_test)
 endif()
 
 if(BUILD_TESTING)
