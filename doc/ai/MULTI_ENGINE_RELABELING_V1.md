@@ -2,7 +2,7 @@
 
 - 目的: 既存のDatasetサンプルの局面を複数のAI backendで評価し、元レコードを保持したままRelabelRecordとして返す機能を定めます。
 - 状態: 実装済み（テスト付き、CMake に登録済み）
-- 最終確認日: 2026-12-24
+- 最終確認日: 2026-12-25
 
 ## 目的と利用
 
@@ -52,7 +52,14 @@ kadoka_relabeler_testは異なる2個のAI出力、元ラベルとprovenanceの�
 - relabel API: `evaluate_relabel_sample`（tools/relabeler/include/kadoka/relabel/relabeler.hpp）
 - 2つ以上のAIで再評価: evaluatorが2個以上の場合だけ受け付け、1個でも失敗しても残りの結果を保持する
 - provenance保存: 評価前のsource、各個体のmodel version・config hash・rating（任意）、要求SearchLimitsを `RelabelRecord` に残す
-- tests: kadoka_relabeler_test（上記の検査項目）
+- tests: kadoka_relabeler_test（上記の検査項目。全個体失敗時も元サンプルと失敗理由が残ることを検査する、#8）
+- provenanceの「after」: 追記後の状態は `RelabelRecord::evaluations` の個体ごとの行で表す。元サンプルのフィールドは上書きしない、#8
+- GameRecord/Datasetへのappend: 呼び出し側が返された `RelabelRecord` を保存先へ追記する。追記先の保存形式は RELABEL_BATCH_V1 の契約に従う、#8
+
+## 未対応の項目と依存先
+
+- policy/value/Q の記録: 未対応、#8。現行の `shogi::SearchResult`（engine/include/kadoka/engine.hpp）は best_move・score_cp・nodes・depth・info・action のみを持ち、policy/value/Q を返さない。記録するには engine 側の SearchResult 拡張が必要で、依存先は engine の SearchResult 拡張（Issue番号は未確定のため #8 で追跡する）。
+- 学習を伴う再評価の実測: 未実行、#8。runner（tools/heavy_job/run_heavy_slot.sh）は main に未着のため、学習・重い推論は runner が main に入った後に 1 件ずつ・1 コア固定（taskset -c 0 nice -n 19）で実行する。runner 未着。
 
 ## 既定値と退けた案
 

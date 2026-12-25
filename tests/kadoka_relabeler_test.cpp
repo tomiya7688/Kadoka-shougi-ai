@@ -189,6 +189,22 @@ int main() {
                   "no-legal-move positions should not be marked as evaluated");
         }
 
+        // 全個体が失敗しても例外にせず、元サンプルと各失敗理由を残したrecordを返す（#8）。
+        const std::vector<relabel::RelabelEvaluator> all_failing{
+            {make_participant_id('6'), "model-v6", "config-f", &failing_backend},
+            {make_participant_id('7'), "model-v7", "config-g", &failing_backend},
+        };
+        const auto all_failed = relabel::evaluate_relabel_sample(source, all_failing);
+        check(all_failed.evaluations.size() == 2 && all_failed.source.observed_move_usi == source.observed_move_usi &&
+                  all_failed.source.observed_score_cp == source.observed_score_cp &&
+                  all_failed.source.sample_id == source.sample_id,
+              "all-failed relabel should still return the untouched source with provenance");
+        for (const auto& item : all_failed.evaluations) {
+            check(item.status == relabel::RelabelEvaluationStatus::failed && !item.search_result &&
+                      item.error == "evaluation transport failed",
+                  "every failed evaluator should keep its failure reason");
+        }
+
         const std::vector<relabel::RelabelEvaluator> one_evaluator{evaluators[0]};
         const std::vector<relabel::RelabelEvaluator> duplicate_evaluators{evaluators[0], evaluators[0]};
         expect_invalid(source, one_evaluator);
