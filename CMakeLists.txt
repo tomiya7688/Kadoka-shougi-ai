@@ -1153,6 +1153,12 @@ if(BUILD_TESTING)
                                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/usi_match/usi_match_test.py)
 endif()
 
+# { 責務: [release_e2e_runner_contract_test: リリース前E2E実行器の使い方・配置欠落・報告の形式を、配布成果物なしで確かめる（#104）], 依存: [bash] }
+if(BUILD_TESTING AND NOT WIN32)
+  add_test(NAME release_e2e_runner_contract_test
+           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_e2e/run_release_e2e_contract_test.sh)
+endif()
+
 # { 責務: [kadoka_shogi_match_result_store: 対局結果を1行1対局のJSON Linesとして保存・読込する], 依存: [kadoka_shogi_json] [kadoka_shogi_runtime] [kadoka_rule_check] }
 add_library(kadoka_shogi_match_result_store tools/match_result_store/src/match_result_store.cpp)
 
