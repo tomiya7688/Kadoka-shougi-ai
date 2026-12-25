@@ -45,7 +45,7 @@ struct CandidateEvaluation {
     "falsified_penalty": "反証済み前提1つあたりの減点の重み",
     "unresolved_risk": "未解決リスクの減点の重み"
   },
-  "補足": ["既定値は初期値。実測後に調整する"]
+  "補足": ["既定値は初期値。実測後に調整する（#418）"]
 }
 */
 struct DecisionWeights {
