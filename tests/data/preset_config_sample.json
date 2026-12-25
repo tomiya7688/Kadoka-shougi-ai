@@ -1,0 +1,20 @@
+{
+  "schema": "kadoka.preset_config",
+  "schema_version": 1,
+  "presets": [
+    {
+      "manifest": {
+        "schema": "kadoka.preset_manifest",
+        "schema_version": 1,
+        "id": "sample-tech",
+        "version": "1",
+        "kind": "technique",
+        "compatible_games": ["shogi"],
+        "required_capabilities": ["legal_moves"],
+        "learning": "none",
+        "config": { "depth": 2 }
+      },
+      "heavy_config": { "depth": 6 }
+    }
+  ]
+}
