@@ -484,6 +484,13 @@ target_include_directories(kadoka_shogi_alpha_beta PUBLIC ${CMAKE_CURRENT_SOURCE
 
 target_link_libraries(kadoka_shogi_alpha_beta PUBLIC kadoka_shogi_core)
 
+# { 責務: [kadoka_shogi_cfr: 不完全情報ゲーム木上の CFR・CFR+・DCFR と regret・平均戦略の保存を提供する（Issue #229）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_shogi_cfr tools/cfr/src/cfr_solver.cpp)
+
+set_target_properties(kadoka_shogi_cfr PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_cfr PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/cfr/include)
+
 # { 責務: [kadoka_shogi_pure_cma_es: 標準CMA-ES（共分散適応進化戦略）の最適化器を提供する（Issue #486）], 依存: [標準ライブラリのみ] }
 add_library(kadoka_shogi_pure_cma_es tools/pure_cma_es/src/cma_es.cpp)
 
@@ -981,6 +988,11 @@ if(BUILD_TESTING)
   target_link_libraries(pure_cma_es_test PRIVATE kadoka_shogi_pure_cma_es kadoka_shogi_pure_cma_es_engine
                                                  kadoka_shogi_pure_cma_es_training)
   add_test(NAME pure_cma_es_test COMMAND pure_cma_es_test)
+
+  # { 責務: [cfr_solver_test: CFR・CFR+・DCFR の収束、regret と平均戦略の保存、保存形式の往復、不正な木の拒否を検証する（Issue #229）], 依存: [kadoka_shogi_cfr] }
+  add_executable(cfr_solver_test tests/cfr_solver_test.cpp)
+  target_link_libraries(cfr_solver_test PRIVATE kadoka_shogi_cfr)
+  add_test(NAME cfr_solver_test COMMAND cfr_solver_test)
 
   add_executable(pure_tree_test tests/pure_tree_test.cpp)
   target_link_libraries(pure_tree_test PRIVATE kadoka_shogi_pure_tree)
