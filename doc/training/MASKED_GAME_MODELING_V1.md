@@ -1,7 +1,7 @@
 # Masked Game Modeling v1
 
 - 状態: v1 仕様（純粋部分のみ実装。NN の学習・棋譜と牌履歴の収集・Core への接続は未実装）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 - 関連: [Issue #277](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/277)、親 [Issue #205](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/205)、系列モデル [Issue #245](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/245)、[教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md)、[Dataset Splitter v1](DATASET_SPLITTER_V1.md)
 
 ## 要約
@@ -71,6 +71,19 @@ NN の学習、棋譜や牌履歴の収集、Core への接続は、この版で
 - 盤面・牌・着手の系列への符号化と Core への接続（依存: Core）。
 - 確率分布を使う損失、例えば交差エントロピー（依存: 学習基盤）。
 - 既定値の確定。`mask_probability` と `mask_token` は、上の既定値の表のとおり、依存先の実装時に見直します（依存: 学習基盤、Core）。
+
+## 仕様不足（#277）
+
+Issue #277 の完了条件のうち、次の項目は仕様が足りないため、この版では推測で決めていません。学習基盤と Core の仕様が決まった時に、この節を更新します。
+
+- 評価指標。「sample efficiency」と「downstream policy/value strength」を何で測るかが未定です。対局の勝率、棋力の評価値、学習曲線のどれを主指標にするかを決める必要があります（依存: 学習基盤、#277）。
+- 比較の条件。scratch と pretrained の比較で、学習データ量、学習 step 数、seed の数、統計の検定方法を揃える規則が未定です（依存: 学習基盤、#277）。
+- 事前学習の損失。隠した位置の確率分布を使う交差エントロピーの仕様が未定です。この版の `masked_match_loss` は 0-1 損失だけです（依存: 学習基盤、#277）。
+- 事前学習の移植先。どの Transformer 系モデルの重みを引き継ぐか、どの層までを移すかが未定です（依存: 系列モデル #245、#277）。
+- 外部棋譜と弱い AI 棋譜の扱い。ラベル品質の差を測る方法と、混ぜる比率の上限が未定です。出所の記録は [教師データの出所と過学習の防止 v1](TRAINING_DATA_SOURCES_V1.md) に従いますが、事前学習への適用規則はこの版にありません（依存: 学習基盤、#277）。
+- 麻雀の観測可否。どの位置を「観測できる」と判定するかの規則が未定です。`make_observed_masked_sequence` は、呼び出し側が渡す一覧をそのまま使います（依存: Core、#277）。
+- 既定値。`mask_probability` の 0.15 と `mask_token` の `UINT32_MAX` は、依存先の実装時に見直す仮の既定値です（依存: 学習基盤、Core、#277）。
+- 符号化。盤面、牌、着手を `Token` の整数へ写す規則が未定です（依存: Core、#277）。
 
 ## テスト
 
