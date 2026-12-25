@@ -161,6 +161,12 @@ target_link_libraries(
   kadoka_shogi_pure_flat_monte_carlo_league PUBLIC kadoka_shogi_pure_flat_monte_carlo kadoka_shogi_runtime
                                                    kadoka_shogi_best_manifest kadoka_shogi_league_scheduler)
 
+# { 責務: [kadoka_shogi_pure_knn: 標準化・L2 距離・距離重み付き平均による名前なしk近傍予測の純粋部品を提供する（Issue #480）], 依存: [] }
+add_library(kadoka_shogi_pure_knn tools/pure_knn/src/knn_predictor.cpp)
+set_target_properties(kadoka_shogi_pure_knn PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+target_include_directories(kadoka_shogi_pure_knn PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/pure_knn/include)
+
 add_library(
   kadoka_shogi_training_recipe
   tools/training_recipe/src/training_recipe.cpp tools/training_recipe/src/training_template_registry.cpp
@@ -1043,6 +1049,11 @@ if(BUILD_TESTING)
   else()
     target_compile_options(pure_flat_monte_carlo_match_test PRIVATE -UNDEBUG)
   endif()
+
+  # { 責務: [pure_knn_test: k近傍予測の既定値・完全一致・距離同点・符号反転・対局除外・不正入力の拒否を検証する], 依存: [kadoka_shogi_pure_knn] }
+  add_executable(pure_knn_test tests/pure_knn_test.cpp)
+  target_link_libraries(pure_knn_test PRIVATE kadoka_shogi_pure_knn)
+  add_test(NAME pure_knn_test COMMAND pure_knn_test)
 
   add_executable(training_parser_test tests/training_parser_test.cpp)
   target_link_libraries(training_parser_test PRIVATE kadoka_shogi_training_parser)

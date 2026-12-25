@@ -215,6 +215,14 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 
 - なし（主担当の決定: 名前なし純粋手法AIは、その手法だけを純粋に使う。手法以外の着手・学習設計や比較・完了条件を Issue に追記する必要はない。比較は #473 の共通枠に従う）
 
+### 実装状況（#480）
+
+- 完了: 標準化・L2 距離・距離重み付き k 近傍の予測（`kadoka/pure_knn/knn_predictor.hpp`）。完全一致群の平均、距離同点の索引順、対局 ID による除外、手番視点の符号反転、評価回数上限と停止要求による打ち切り・先頭合法手の fallback（`kadoka/pure_knn/move_selection.hpp`）。試験は `pure_knn_test`（ctest）。
+- 途中打ち切り（評価回数上限・停止要求）の時は、最後に評価完了した合法手を返す（#480 の完了条件に従う）。1 手も評価できない時は先頭の合法手を fallback とする。
+- 仕様不足で未実装（#480）: 固定特徴の抽出 schema、訓練データの出所と train/heldout 分割、静的評価の値、終局・千日手の Core 連携、Registry ID と league 登録、同系統 baseline との比較、ANN。
+- 依存先の確認（#480, origin/main 時点）: Core の `SearchRequest` 型は main にあり、`pure_best_first_search` などが使っている。pure_knn 用の Core adapter は main に無いため未実装（#480）。`pure_knn` の Registry ID は main に無い（#480）。固定特徴の schema は main に無い（#480）。
+- 依存しない部分（標準化・L2 距離・距離重み付き平均・完全一致群・同点の索引順・対局 ID 除外・打ち切り時の fallback）は、Core に依存せず `pure_knn_test` で検証済み（#480）。
+
 ### 承認
 
 - 承認日: 未承認
