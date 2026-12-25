@@ -211,6 +211,24 @@ bootstrap標本と特徴部分抽出で回帰木を学習し、平均valueで合
 
 同一特徴・データ・時間予算の標準評価器および同系統baselineと比較し、勝率、悪手率、p95着手時間、メモリ、手法固有の探索数または予測誤差を記録。固定seed再現、合法手違反ゼロ、Registry ID pure_knn、リーグ登録・対局試験を完了条件とする。既存の同等個体が判明した場合は統合し重複登録しない。
 
+### 確定した型名・登録先（実装結果、#480）
+
+- 純粋部品（名前空間 `kadoka::pure_knn`）: `tools/pure_knn/include/kadoka/pure_knn/knn_predictor.hpp` と `tools/pure_knn/src/knn_predictor.cpp`。`KnnPredictor` が標準化（平均・標準偏差は訓練データから求め、標準偏差 0 の特徴は 1）、L2 距離、完全一致群の平均、距離重み付き k 近傍平均（重み 1/(d+epsilon)、既定 k=16、epsilon=1e-6）を行う。
+- Core adapter（名前空間 `kadoka::shogi::pure_knn`）: `tools/pure_knn/include/kadoka/pure_knn/knn_engine.hpp` と `tools/pure_knn/src/knn_engine.cpp`。`KnnEngine`（`kadoka::shogi::Engine` を継承し、`name()` は `pure_knn`）。合法手は `generate_legal_moves`、遷移は `after_move`、終局と千日手は `adjudicate_terminal_position` と `adjudicate_repetition` を使い、独自の合法手生成を作らない。
+- 後継の評価: 終局と千日手（13 局面以上の履歴）は Core の判定を優先する。それ以外は、索引があれば `feature(後継)` を `KnnPredictor::predict` へ渡す。予測値は後継の手番視点とみなし、根の手番と違えば符号を反転して根視点へ写す。索引が無い、または予測が得られなければ静的評価（`MaterialEvaluator`、換算除数 `score_scale_cp`）へ fallback する。
+- 探索: 合法手を順に評価する。各評価の前に中断旗・時間上限・node 上限を確かめる。開始時点の静的最善手を fallback として確保する。評価済みの手は予測値、未評価の手は静的評価で比べ、同点は合法手の先頭。探索は乱数を使わないため、seed は持たない（同じ局面・索引・予算で同じ手を返す）。
+- 停止理由（`info`）: `complete`、`cancel`、`time_limit`、`node_limit`、`terminal`、`no_legal_moves`。
+- 既定値（#480）: `k=16` と `epsilon=1e-6` は Issue 本文の値。`score_scale_cp=1000` は仮の値（#480）で、本文に根拠が無いため比較の結果を見てから見直す。
+- CMake: ライブラリ `kadoka_shogi_pure_knn`（純粋部品と Core adapter、依存 `kadoka_shogi_core` と `kadoka_shogi_alpha_beta`）。テスト `pure_knn_test` は、純粋部品の単体試験と、Core adapter の試験（合法手・完了・中断・node 上限・符号反転・不正入力の拒否）を含む。
+
+### 未実装（依存: #268、#473）
+
+- 訓練局面の索引の作成（特徴 schema の確定、訓練データの生成、対局単位の train/heldout 分割、checkpoint 固定）は未実装（依存: #268）。本体は `KnnFeatureFunction` と `std::shared_ptr<const KnnPredictor>` の注入の口だけを持ち、索引が無い間は静的評価で動く。
+- 固定 seed の再現は、探索に乱数を使わないため決定性として試験する。対局単位の再現（対局ログ）は未実装（依存: #473）。
+- ANN（近似最近傍）は後段（#480 の実装仕様 v1 に従い、初期は brute force のみ）。
+- Registry 登録（`make_knn_participant` 相当、`family` と `model_id` の `pure_knn`）、`ai_league` の本番個体一覧への登録、対局ハーネス、固定予算の baseline 比較（勝率、悪手率、p95 着手時間、メモリ、探索数または予測誤差）は未実装（依存: #473）。
+- リーグ登録・対局試験（完了条件）は、上記の Registry と #473 の共通枠の後に行う（未実施）。
+
 ### 欠落リスト（担当が実装前に書く）
 
 - なし（主担当の決定: 名前なし純粋手法AIは、その手法だけを純粋に使う。手法以外の着手・学習設計や比較・完了条件を Issue に追記する必要はない。比較は #473 の共通枠に従う）

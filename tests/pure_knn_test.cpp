@@ -1,12 +1,19 @@
 #undef NDEBUG
+#include "kadoka/movegen.hpp"
+#include "kadoka/pure_knn/knn_engine.hpp"
 #include "kadoka/pure_knn/knn_predictor.hpp"
+#include "kadoka/terminal.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 using namespace kadoka::pure_knn;
@@ -331,6 +338,149 @@ void test_invalid_inputs_are_rejected() {
     assert(thrown);
 }
 
+/*
+{
+  "責務": { "same_move": "2 つの指し手が同じ手かを判定する" },
+  "引数": { "lhs": "比較する一方", "rhs": "比較するもう一方" },
+  "戻り値": { "same": "始点・終点・打ち駒・成りが一致すれば true" }
+}
+*/
+bool same_move(const kadoka::shogi::Move& lhs, const kadoka::shogi::Move& rhs) {
+    return lhs.from == rhs.from && lhs.to == rhs.to && lhs.drop_piece == rhs.drop_piece && lhs.promote == rhs.promote;
+}
+
+/*
+{
+  "責務": { "is_legal": "指し手が合法手の列に含まれるかを判定する" },
+  "引数": { "moves": "合法手の列", "move": "調べる手" },
+  "戻り値": { "legal": "含まれれば true" }
+}
+*/
+bool is_legal(const std::vector<kadoka::shogi::Move>& moves, const kadoka::shogi::Move& move) {
+    return std::any_of(moves.begin(), moves.end(),
+                       [&](const kadoka::shogi::Move& candidate) { return same_move(candidate, move); });
+}
+
+/*
+{
+  "責務": { "constant_feature": "局面によらず 1 次元の固定特徴を返す関数を作る（Core adapter の試験用）" },
+  "戻り値": { "feature": "常に {0.0} を返す特徴関数" }
+}
+*/
+kadoka::shogi::pure_knn::KnnFeatureFunction constant_feature() {
+    return [](const kadoka::shogi::Position&) { return std::vector<double>{0.0}; };
+}
+
+/*
+{
+  "責務": { "test_engine_legal_and_complete": "索引なしの Engine が合法手を返し、全後継を評価して complete で止まることを確かめる" },
+  "処理": [ "startpos で search し、best_move が合法手であり、nodes が合法手数と一致し、info に stop=complete を含むことを確かめる" ]
+}
+*/
+void test_engine_legal_and_complete() {
+    const kadoka::shogi::Position start = kadoka::shogi::Position::startpos();
+    const std::vector<kadoka::shogi::Move> moves = kadoka::shogi::generate_legal_moves(start);
+    kadoka::shogi::pure_knn::KnnEngine engine(nullptr, nullptr);
+    assert(engine.name() == "pure_knn");
+    assert(engine.history_aware());
+    const kadoka::shogi::SearchResult result = engine.search(start, kadoka::shogi::SearchLimits{});
+    assert(is_legal(moves, result.best_move));
+    assert(result.nodes == moves.size());
+    assert(result.info.find("stop=complete") != std::string::npos);
+    assert(result.info.find("index=none") != std::string::npos);
+}
+
+/*
+{
+  "責務": { "test_engine_cancel_and_node_limit": "中断旗は評価を行わず fallback を返し、node 上限は評価数を上限で止めることを確かめる" },
+  "処理": [ "中断旗を立てた探索は nodes=0 で合法手を返す", "node_limit=3 の探索は nodes=3 で stop=node_limit になる" ]
+}
+*/
+void test_engine_cancel_and_node_limit() {
+    const kadoka::shogi::Position start = kadoka::shogi::Position::startpos();
+    const std::vector<kadoka::shogi::Move> moves = kadoka::shogi::generate_legal_moves(start);
+    kadoka::shogi::pure_knn::KnnEngine engine(nullptr, nullptr);
+    engine.request_cancel();
+    assert(engine.cancel_requested());
+    const kadoka::shogi::SearchResult cancelled = engine.search(start, kadoka::shogi::SearchLimits{});
+    assert(cancelled.nodes == 0);
+    assert(is_legal(moves, cancelled.best_move));
+    assert(cancelled.info.find("stop=cancel") != std::string::npos);
+    engine.clear_cancel();
+    assert(!engine.cancel_requested());
+
+    kadoka::shogi::SearchLimits limits;
+    limits.node_limit = 3;
+    const kadoka::shogi::SearchResult limited = engine.search(start, limits);
+    assert(limited.nodes == 3);
+    assert(is_legal(moves, limited.best_move));
+    assert(limited.info.find("stop=node_limit") != std::string::npos);
+}
+
+/*
+{
+  "責務": { "test_engine_index_sign_flip": "索引の予測値（後継の手番視点）が根視点へ符号反転されることを確かめる" },
+  "処理": [
+    "startpos（先手番）の後継は後手番なので、索引の予測 +0.5 は根視点 -0.5、score_cp は -500 になる",
+    "索引の報酬を -0.5 にすると根視点 +0.5、score_cp は +500 になる"
+  ]
+}
+*/
+void test_engine_index_sign_flip() {
+    const kadoka::shogi::Position start = kadoka::shogi::Position::startpos();
+    for (const double target : {0.5, -0.5}) {
+        std::vector<KnnSample> samples{make_sample(0.0, target, 1)};
+        auto index = std::make_shared<const KnnPredictor>(std::move(samples), KnnConfig{});
+        kadoka::shogi::pure_knn::KnnEngine engine(index, constant_feature());
+        const kadoka::shogi::SearchResult result = engine.search(start, kadoka::shogi::SearchLimits{});
+        const std::int32_t expected = target > 0.0 ? -500 : 500;
+        assert(result.score_cp == expected);
+        assert(result.info.find("index=1") != std::string::npos);
+    }
+}
+
+/*
+{
+  "責務": { "test_engine_invalid_inputs": "Core adapter の不正入力（索引と特徴の組、換算除数、履歴の不一致）を拒否することを確かめる" }
+}
+*/
+void test_engine_invalid_inputs() {
+    const kadoka::shogi::Position start = kadoka::shogi::Position::startpos();
+    bool thrown = false;
+    try {
+        auto index =
+            std::make_shared<const KnnPredictor>(std::vector<KnnSample>{make_sample(0.0, 0.0, 1)}, KnnConfig{});
+        kadoka::shogi::pure_knn::KnnEngine bad(index, nullptr);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+
+    thrown = false;
+    try {
+        kadoka::shogi::pure_knn::KnnEngineConfig config;
+        config.score_scale_cp = 0;
+        kadoka::shogi::pure_knn::KnnEngine bad(nullptr, nullptr, config);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+
+    thrown = false;
+    try {
+        kadoka::shogi::pure_knn::KnnEngine engine(nullptr, nullptr);
+        const kadoka::shogi::Position other = kadoka::shogi::Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+        const kadoka::shogi::Position history[1] = {start};
+        kadoka::shogi::SearchRequest request{
+            other, kadoka::shogi::SearchLimits{},
+            kadoka::shogi::SearchHistoryView{std::span<const kadoka::shogi::Position>(history, 1)}};
+        (void)engine.search(request);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+}
+
 } /* namespace */
 
 int main() {
@@ -345,5 +495,9 @@ int main() {
     test_constant_feature_is_safe();
     test_deterministic();
     test_invalid_inputs_are_rejected();
+    test_engine_legal_and_complete();
+    test_engine_cancel_and_node_limit();
+    test_engine_index_sign_flip();
+    test_engine_invalid_inputs();
     return 0;
 }
