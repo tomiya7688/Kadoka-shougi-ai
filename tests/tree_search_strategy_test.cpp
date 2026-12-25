@@ -168,6 +168,66 @@ void test_search_loop_concentrates_visits() {
             "the best child must receive the most visits");
 }
 
+// {
+//   責務: [expect_invalid: 関数が invalid_argument を送出することを確かめる],
+//   処理: [1: 関数を呼ぶ] [2: invalid_argument が出なければ失敗とする],
+//   引数: [action: 呼び出す処理] [message: 失敗理由],
+//   戻り値: [],
+//   副作用: [actionの副作用に従う],
+//   エラー: [invalid_argument が出ない、または別の例外なら失敗]
+// }
+template <typename Action> void expect_invalid(Action action, const std::string& message) {
+    bool thrown = false;
+    try {
+        action();
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    require(thrown, message);
+}
+
+// {
+//   責務: [test_non_finite_inputs_rejected: 非有限の係数・事前確率・価値を拒否することを確かめる],
+//   処理: [1: NaNと無限大の係数を両戦略で拒否するか確かめる] [2: NaNと無限大の事前確率を拒否するか確かめる] [3: 無限大の価値を拒否し訪問数を変えないか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_non_finite_inputs_rejected() {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    expect_invalid([&] { UctStrategy s(nan); }, "UCT NaN exploration must be rejected");
+    expect_invalid([&] { UctStrategy s(inf); }, "UCT infinite exploration must be rejected");
+    expect_invalid([&] { PuctStrategy s(nan); }, "PUCT NaN exploration must be rejected");
+    expect_invalid([&] { PuctStrategy s(inf); }, "PUCT infinite exploration must be rejected");
+
+    const PuctStrategy puct(1.0);
+    const std::vector<ChildStats> nan_prior{{1, 0.0, nan}};
+    const std::vector<ChildStats> inf_prior{{1, 0.0, inf}};
+    expect_invalid([&] { (void)puct.select_child(nan_prior); }, "NaN prior must be rejected");
+    expect_invalid([&] { (void)puct.select_child(inf_prior); }, "infinite prior must be rejected");
+
+    ChildStats child;
+    expect_invalid([&] { backup(child, inf); }, "infinite backup value must be rejected");
+    require(child.visits == 0, "rejected infinite backup must not change visits");
+}
+
+// {
+//   責務: [test_puct_zero_prior_has_no_bonus: 事前確率0の子に探索項が入らないことを確かめる],
+//   処理: [1: 未訪問で事前確率0の子と、平均価値0.5の訪問済みの子を並べる] [2: 探索項が無いので訪問済みの子が選ばれるか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_puct_zero_prior_has_no_bonus() {
+    const PuctStrategy puct(1.0);
+    const std::vector<ChildStats> children{{0, 0.0, 0.0}, {1, 0.5, 0.0}};
+    const auto index = puct.select_child(children);
+    require(index.has_value() && *index == 1, "PUCT zero prior must give no exploration bonus");
+}
+
 } // namespace
 
 int main() {
@@ -179,6 +239,8 @@ int main() {
         test_puct_uses_prior();
         test_empty_and_bad_inputs();
         test_search_loop_concentrates_visits();
+        test_non_finite_inputs_rejected();
+        test_puct_zero_prior_has_no_bonus();
     } catch (const std::exception& error) {
         std::cerr << "tree_search_strategy_test failed: " << error.what() << '\n';
         return 1;
