@@ -1,0 +1,16 @@
+:root { --fg: #1b1f24; --muted: #57606a; --bg: #f6f8fa; --card: #fff; --line: #d0d7de; --accent: #0b5cad; --warn: #8a4600; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, "Noto Sans JP", sans-serif; color: var(--fg); background: var(--bg); }
+.page { max-width: 1100px; margin: 0 auto; padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-top: 12px; overflow-x: auto; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.muted { color: var(--muted); }
+.warn { color: var(--warn); }
+.button, .tab { border: 1px solid var(--line); background: var(--card); padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--fg); font: inherit; }
+.tab[aria-selected="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: right; }
+th:first-child, td:first-child, td.left, th.left { text-align: left; }
+th[data-sort] { cursor: pointer; }
+pre { background: var(--bg); padding: 8px; overflow-x: auto; }
