@@ -138,5 +138,5 @@ Security Profile は、AI Package の 6 種の権限（network / filesystem / ch
 ## 未対応
 
 - ファイルからの読み込み・書き込み、保存先の決定。理由: コアはファイルに触れない方針です（決定事項を参照）。依存先: 保存先を決める呼び出し側（[#24](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/24)、[#64](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/64) の関連 Issue）。
-- 資源上限（resource limits）の利用者設定。理由: 上限の項目（CPU・メモリ・GPU など）と単位を決める設計が未決定です。`ai_package` の `ResourceLimits` は既にありますが、実行時に強制する部分は runner に依存します。依存先: [#63](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/63)（Sandboxed AI Runner）。資源上限の専用 Issue は未確認です。#80 の完了条件には含まれないため、本実装では扱いません（[#80](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/80)）。
+- 資源上限（resource limits）の利用者設定。未実装（依存: [#63](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/63)）。理由: 上限の項目（CPU・メモリ・GPU など）と単位を決める設計が未決定です。`ai_package` の `ResourceLimits` は既にありますが、実行時に強制する部分は runner に依存します。依存先: [#63](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/63)（Sandboxed AI Runner）。資源上限の専用 Issue は未確認です。#80 の完了条件には含まれないため、本実装では扱いません（[#80](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/80)）。
 - 旧版からの移行。version 1 が最初の版のため、移行対象がありません（[#80](https://github.com/tomiya7688/Kadoka-shougi-ai/issues/80)）。版 2 を作るときに移行を定義します。
