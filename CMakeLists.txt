@@ -521,6 +521,16 @@ target_include_directories(kadoka_shogi_not_minus PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(kadoka_shogi_not_minus PUBLIC kadoka_shogi_alpha_beta kadoka_shogi_core)
 
 if(BUILD_TESTING)
+  # { 責務: [kadoka_tetris_imagination_test: Tetrisの置き方・落下・行消去・特徴量・7-bagの決定性・終局・real rolloutの費用を検証する], 依存: [kadoka_tetris_imagination] }
+  add_executable(kadoka_tetris_imagination_test tests/tetris_imagination_test.cpp)
+  target_link_libraries(kadoka_tetris_imagination_test PRIVATE kadoka_tetris_imagination)
+  add_test(NAME kadoka_tetris_imagination_test COMMAND kadoka_tetris_imagination_test)
+
+  # { 責務: [world_model_imagination_test: 手計算の割引収益・λ-return、不正な世界モデル出力の拒否、想像ロールアウトを検証する], 依存: [kadoka_world_model_imagination] }
+  add_executable(world_model_imagination_test tests/world_model_imagination_test.cpp)
+  target_link_libraries(world_model_imagination_test PRIVATE kadoka_world_model_imagination)
+  add_test(NAME world_model_imagination_test COMMAND world_model_imagination_test)
+
   # { 責務: [kadoka_pure_tabu_search_test: Tabu Searchの停止・決定性・循環回避・tenure/aspiration・合法fallback・登録を検証する], 依存: [kadoka_shogi_pure_tabu_search] }
   add_executable(kadoka_pure_tabu_search_test tests/pure_tabu_search_test.cpp)
   target_link_libraries(kadoka_pure_tabu_search_test PRIVATE kadoka_shogi_pure_tabu_search)
@@ -585,6 +595,19 @@ target_link_libraries(kadoka_population_dataset PRIVATE kadoka_shogi_population)
 # { 責務: [kadoka_population_match: 酒酔いアメーバの変種を駒価値の基準と対局させ、League 指標を出す外部コマンド], 依存: [kadoka_shogi_population] }
 add_executable(kadoka_population_match tools/population/app/match_main.cpp)
 target_link_libraries(kadoka_population_match PRIVATE kadoka_shogi_population)
+
+# { 責務: [kadoka_tetris_imagination: Tetrisの盤面・7-bag・特徴量・real rolloutの費用計測を提供する。標準ライブラリのみに依存する], 依存: [] }
+add_library(kadoka_tetris_imagination tools/tetris_imagination/src/tetris_state.cpp
+                                     tools/tetris_imagination/src/tetris_rollout.cpp
+                                     tools/tetris_imagination/src/tetris_dynamics.cpp)
+target_include_directories(kadoka_tetris_imagination
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/tetris_imagination/include)
+
+# { 責務: [kadoka_world_model_imagination: 世界モデルの想像ロールアウト・割引収益・λ-return・出力検証を提供する（Issue #226）], 依存: [標準ライブラリのみ] }
+add_library(kadoka_world_model_imagination tools/world_model/src/imagination.cpp)
+target_include_directories(kadoka_world_model_imagination PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/world_model/include)
+# { 責務: [kadoka_tetris_imagination の動力学アダプタが world_model の ModelTransition を使うため、その include を公開する], 依存: [kadoka_world_model_imagination] }
+target_link_libraries(kadoka_tetris_imagination PUBLIC kadoka_world_model_imagination)
 
 # { 責務: [kadoka_shogi_pure_tabu_search: 根手を状態とするTabu Searchの純粋アルゴリズムとCore adapterを提供する], 依存: [kadoka_shogi_alpha_beta] [kadoka_shogi_best_manifest] }
 add_library(kadoka_shogi_pure_tabu_search tools/pure_tabu_search/src/tabu_search.cpp
