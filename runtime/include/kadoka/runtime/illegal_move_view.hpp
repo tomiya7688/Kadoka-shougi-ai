@@ -59,4 +59,50 @@ struct IllegalMoveNotice {
 */
 [[nodiscard]] IllegalMoveNotice make_illegal_move_notice(const ActionResult& result, const Position& before);
 
+/*
+{
+  "責務": { "ActionStepOutcome": "1回の指し手の適用結果を、次の局面・進行・違法手の表示状態として1つにまとめる" },
+  "フィールド": {
+    "position": "適用後の局面。合法手なら次の局面、違法手と投了なら入力と同一（盤面・手番を変えない）",
+    "advanced": "合法手で局面が進んだかどうか。違法手と投了では false",
+    "resigned": "投了を受理したかどうか。終局結果の生成は呼び出し側に任せる",
+    "notice": "違法手の表示状態。合法手と投了では visible が false で、その時の notice.position は入力の局面"
+  },
+  "補足": [
+    "違法手の後も同じ手番のまま、outcome.position を前提に次の指し手を受け付ける（再操作）",
+    "GUI・CLI・API は同じ ActionResult の意味から、この構造を使う"
+  ]
+}
+*/
+struct ActionStepOutcome {
+    Position position;
+    bool advanced{false};
+    bool resigned{false};
+    IllegalMoveNotice notice{};
+};
+
+/*
+{
+  "責務": { "apply_action_with_illegal_feedback": "1手を適用し、違法手なら盤面と手番を変えずに表示状態を返す" },
+  "処理": [
+    "apply_player_action で指し手を判定する",
+    "違法手なら before を変えずに保持し、make_illegal_move_notice で表示状態を作る",
+    "投了なら局面を変えずに resigned を true にする",
+    "合法手なら next_position を新しい局面にし、advanced を true にする"
+  ],
+  "引数": {
+    "before": "指し手を受けた時点の局面。変更されない",
+    "action": "プレイヤーの指し手または投了"
+  },
+  "戻り値": { "outcome": "次の局面・進行・違法手の表示状態をまとめた結果" },
+  "副作用": { "なし": "引数の局面と行動を変更しない" },
+  "エラー": {
+    "std::invalid_argument": "move 行動に move が無い、または Illegal なのに reason が無い（apply_player_action から伝播）",
+    "std::logic_error": "合法手なのに next_position が無い（内部の不変条件の破れ）"
+  },
+  "補足": ["違法手を棋譜の合法着手として扱わず、自動敗北や終局結果も作らない（#87）"]
+}
+*/
+[[nodiscard]] ActionStepOutcome apply_action_with_illegal_feedback(const Position& before, const PlayerAction& action);
+
 } // namespace kadoka::shogi::runtime

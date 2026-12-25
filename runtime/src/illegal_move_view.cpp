@@ -70,4 +70,52 @@ IllegalMoveNotice make_illegal_move_notice(const ActionResult& result, const Pos
     return notice;
 }
 
+/*
+{
+  "責務": { "apply_action_with_illegal_feedback": "1手を適用し、違法手なら盤面と手番を変えずに表示状態を返す" },
+  "処理": [
+    "apply_player_action で指し手を判定する",
+    "違法手なら before をそのまま結果に入れ、表示状態を作る",
+    "投了なら局面を変えず resigned を立てる",
+    "合法手なら next_position を結果の局面にして advanced を立てる"
+  ],
+  "引数": {
+    "before": "指し手を受けた時点の局面",
+    "action": "プレイヤーの指し手または投了"
+  },
+  "戻り値": { "outcome": "次の局面・進行・違法手の表示状態" },
+  "副作用": { "なし": "引数を変更しない" },
+  "エラー": {
+    "std::logic_error": "合法手なのに next_position が無い"
+  },
+  "補足": ["違法手でも局面は before と同一のままで、終局や自動敗北は生成しない（#87）"]
+}
+*/
+ActionStepOutcome apply_action_with_illegal_feedback(const Position& before, const PlayerAction& action) {
+    const NativeActionApplication application = apply_player_action(before, action);
+    ActionStepOutcome outcome{before, false, false, {}};
+
+    /* 違法手は盤面と手番を変えず、再操作用の表示状態だけを返す */
+    if (application.result.status == ActionResultStatus::Illegal) {
+        outcome.notice = make_illegal_move_notice(application.result, before);
+        return outcome;
+    }
+
+    /* 投了は局面を変えず、終局結果の生成は呼び出し側に任せる */
+    if (application.resigned) {
+        outcome.resigned = true;
+        outcome.notice = make_illegal_move_notice(application.result, before);
+        return outcome;
+    }
+
+    /* 合法手は新しい局面へ進め、表示は出さない */
+    if (!application.next_position.has_value()) {
+        throw std::logic_error("accepted move must have next position");
+    }
+    outcome.position = *application.next_position;
+    outcome.advanced = true;
+    outcome.notice = make_illegal_move_notice(application.result, before);
+    return outcome;
+}
+
 } // namespace kadoka::shogi::runtime
