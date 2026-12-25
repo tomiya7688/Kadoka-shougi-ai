@@ -69,14 +69,15 @@ struct ContentManifest {
 //   責務: [PublishDecision: 公開要求の結果を表す],
 //   値: [published: 新規に公開] [already_published: 同じ ID と同じ内容が既にあり何もしない]
 //     [rejected_id_conflict: 同じ ID で内容が違う] [rejected_duplicate_content: 同じ内容が別 ID で既にある]
-//     [rejected_leakage: 学習と評価の漏洩になる]
+//     [rejected_leakage: 学習と評価の漏洩になる] [rejected_quota: 候補の source 種類が呼び出し側の件数上限を超える]
 // }
 enum class PublishDecision : std::uint8_t {
     published,
     already_published,
     rejected_id_conflict,
     rejected_duplicate_content,
-    rejected_leakage
+    rejected_leakage,
+    rejected_quota
 };
 
 // {
@@ -100,6 +101,21 @@ struct PublishResult {
 // }
 [[nodiscard]] PublishResult decide_publish(std::span<const LineageNode> published, const LineageNode& candidate,
                                            const ContentManifest& candidate_content);
+
+// {
+//   責務: [decide_publish_with_quota: decide_publish に source 別件数上限の検査を加える接続の口],
+//   処理: [1: decide_publish と同じ順に判定する] [2: 漏洩の検査の後で、候補と公開済みを合わせて source 別件数を検査する]
+//        [3: 候補の source_type が上限を超えていれば rejected_quota にする],
+//   引数: [published: 公開済みの Dataset] [candidate: 公開しようとする Dataset] [candidate_content: candidate の内容]
+//        [source_limits: source_type から件数上限への対応。空なら件数の検査をしない（既定値は持たない）],
+//   戻り値: [result: 判定と理由（rejected_quota の detail は source_type）],
+//   エラー: [decide_publish と同じ],
+//   副作用: [なし]
+// }
+[[nodiscard]] PublishResult decide_publish_with_quota(std::span<const LineageNode> published,
+                                                      const LineageNode& candidate,
+                                                      const ContentManifest& candidate_content,
+                                                      const std::map<std::string, std::uint64_t>& source_limits);
 
 // {
 //   責務: [serialize_record: Dataset の1レコードを改行区切りの保存形式にする],

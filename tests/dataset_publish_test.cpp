@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -383,6 +384,30 @@ void test_evaluation_never_mixes_into_training() {
             "2件目の公開後も対局の重複を拒否できません");
 }
 
+// {
+//   責務: [test_source_quota_gate: decide_publish_with_quota が source別件数上限を候補の種類にだけ適用することを確かめる],
+//   処理: [1: 上限なしは従来の判定と同じく公開する] [2: 合計が上限を超える候補を rejected_quota で拒否する] [3: 上限内は公開する] [4: 候補と別の種類の上限は候補に影響しない],
+//   引数: [],
+//   戻り値: [],
+//   副作用: [失敗時は例外を送出する]
+// }
+void test_source_quota_gate() {
+    std::vector<LineageNode> published;
+    const auto first = make_candidate("self-a", {}, DatasetRole::training, "qa", {"Q1"}, 5);
+    published.push_back(first.node);
+    const auto second = make_candidate("self-b", {}, DatasetRole::training, "qb", {"Q2"}, 4);
+    const auto decide_with = [&](const std::map<std::string, std::uint64_t>& limits) {
+        return kadoka::dataset::decide_publish_with_quota(published, second.node, second.content, limits);
+    };
+    require(decide_with({}).decision == PublishDecision::published, "上限なしで公開できません");
+    const auto over = decide_with({{"self_play", 8}});
+    require(over.decision == PublishDecision::rejected_quota && over.detail == "self_play",
+            "上限超過を rejected_quota で拒否できません");
+    require(decide_with({{"self_play", 9}}).decision == PublishDecision::published, "上限内の候補を拒否しました");
+    require(decide_with({{"other_source", 0}}).decision == PublishDecision::published,
+            "候補と別の種類の上限が候補に影響しました");
+}
+
 } // namespace
 
 int main() {
@@ -397,6 +422,7 @@ int main() {
         test_broken_protocol_is_detected();
         test_rename_never_overwrites();
         test_evaluation_never_mixes_into_training();
+        test_source_quota_gate();
     } catch (const std::exception& error) {
         std::cerr << "dataset_publish_test failed: " << error.what() << '\n';
         return 1;

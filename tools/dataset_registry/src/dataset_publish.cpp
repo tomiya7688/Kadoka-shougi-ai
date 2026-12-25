@@ -170,6 +170,13 @@ std::string compute_content_id(const ContentManifest& manifest) {
 
 PublishResult decide_publish(std::span<const LineageNode> published, const LineageNode& candidate,
                              const ContentManifest& candidate_content) {
+    // 件数上限を指定しない既存の判定と同じ結果にする。
+    return decide_publish_with_quota(published, candidate, candidate_content, {});
+}
+
+PublishResult decide_publish_with_quota(std::span<const LineageNode> published, const LineageNode& candidate,
+                                        const ContentManifest& candidate_content,
+                                        const std::map<std::string, std::uint64_t>& source_limits) {
     // 形式だけを先に検査する。親は後で公開済みの集合に照らして確かめる。
     LineageNode probe = candidate;
     probe.parent_ids.clear();
@@ -215,6 +222,14 @@ PublishResult decide_publish(std::span<const LineageNode> published, const Linea
         if (finding.dataset_a == candidate.dataset_id || finding.dataset_b == candidate.dataset_id) {
             const std::string other = finding.dataset_a == candidate.dataset_id ? finding.dataset_b : finding.dataset_a;
             return {PublishDecision::rejected_leakage, finding.kind + ":" + other};
+        }
+    }
+    // 候補の source 種類が件数上限を超えるなら拒否する（上限が空なら検査しない）。
+    if (!source_limits.empty()) {
+        for (const auto& violation : check_source_quota(combined, source_limits)) {
+            if (violation.source_type == candidate.source_type) {
+                return {PublishDecision::rejected_quota, violation.source_type};
+            }
         }
     }
     return {PublishDecision::published, ""};
