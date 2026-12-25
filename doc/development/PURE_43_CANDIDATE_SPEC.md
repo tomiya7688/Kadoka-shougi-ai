@@ -3,7 +3,7 @@
 - 目的: 名前なしPure AIの第6次・第7次の43候補について、実装の前に確認する共通契約と、候補ごとの着手仕様と対象 Issue を定めます。
 - 状態: 草案（未承認。欠落リストの承認は主担当が行います）
 - 最終確認日: 2026-12-20
-- 関連: [名前なし手法単体AIの構築キュー](PURE_TECHNIQUE_AI_QUEUE.md)、[名前なしReference AIの個別設計（#474〜#489）](PURE_REFERENCE_AI_DESIGN.md)、[AI構築キュー](AI_BUILD_QUEUE.md)、[競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V1.md)、[探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)
+- 関連: [名前なし43候補の個別設計](PURE_43_INDIVIDUAL_DESIGN.md)、[名前なし手法単体AIの構築キュー](PURE_TECHNIQUE_AI_QUEUE.md)、[名前なしReference AIの個別設計（#474〜#489）](PURE_REFERENCE_AI_DESIGN.md)、[AI構築キュー](AI_BUILD_QUEUE.md)、[競技個体Registry v1](../ai/PARTICIPANT_REGISTRY_V1.md)、[探索要求 Search Request v1](../specifications/SEARCH_REQUEST_V1.md)
 
 > **この文書は日本語正本（canonical document）です。** 候補の対象範囲と共通契約は、この文書を正として扱います。
 
