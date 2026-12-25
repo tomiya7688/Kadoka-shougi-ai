@@ -2,7 +2,7 @@
 
 - 目的: プレイヤー向け Player API（JSON）と対局履歴（BoardState / GameAux の JSON Lines）の仕様を定めます。
 - 状態: 現行（v1）
-- 最終確認日: 2026-12-23
+- 最終確認日: 2026-12-25
 
 このドキュメントは、プレイヤー向けの公開 Player API（JSON）と、対局終了時に出力する対局履歴（BoardState / GameAux の JSON Lines）の仕様を定義します。
 Player API は、通常のプレイヤーが見たり知ったりできる情報だけを扱います。合法手一覧などの AI 内部の情報は含みません。
@@ -184,10 +184,31 @@ v1 のデコーダは、次のように動作します。
 
 入玉宣言、相互合意による持将棋、リーグのメタデータ、探索の制限、合法手一覧、その他の内部・大会用の手続きは、Player API v1 には含まれません。Runtime は、これらの手続きを別の内部経路または互換経路を通じてサポートしてもかまいません。ただし、通常のプレイヤー向けの契約は拡張しません。
 
+## 対局ループとの接続規則（Issue #84）
+
+対局ループ（`turn_runner`）と Player の接続は、次の順で行います。これは接続の規則であり、対局ループ本体はまだ呼び出していません。
+
+1. 対局ループは、現在の `Position` と対局時計のスナップショットから `make_player_clock()` で `PlayerClock` を作ります。
+2. `make_player_observation()` で observation を作り、`serialize_player_observation()` で JSON にして Player へ渡します。
+3. Player は `PlayerAction` の JSON を返します。対局ループは `deserialize_player_action()` で読みます。
+4. `apply_player_action()` の結果で分岐します。
+   - `accepted` かつ `resigned=false`: `next_position` を新しい正規の局面にし、手番を進めます。
+   - `illegal`: 盤面と手番を変えず、同じ Player に再操作を求めます。終局にしません。
+   - `accepted` かつ `resigned=true`: 投了として対局を終えます。終局の扱いは対局ループ側で決めます。
+5. 時計の写し方は次のとおりです。
+   - `main_ms`: 対局時計の残り時間（ミリ秒）。残りが無い側は `null`。負の値は拒否します。
+   - `byoyomi_ms`: 秒読みの残りではなく、時間制御の設定値を渡します（仮の値（#84））。
+   - `increment_ms`: 時間制御に対応する設定が無いため `null` とします（仮の値（#84））。
+   - `per_move_limit_ms`: 時間制御に対応する設定が無いため `null` とします（仮の値（#84））。
+   - 時間切れは、対局ループが `ClockChargeResult::time_forfeit` で判定してから、observation を渡す前に扱います。
+
+Player 種別（Human / Native / External / Script）の抽象は、まだ作っていません。Player はこの JSON 往復の上に載せます。
+
 ## Issue #84 の完了状況
 
 Issue #84 の「Game-facing Player API v1」のうち、Core・Runtime・対局評価に依存しない部分を実装済みです。
 
+- 実装済み: 対局時計から `PlayerClock` を作る接続の口（`make_player_clock()`、負の残り時間と負の秒読みは拒否）。試験は `tests/player_api_test.cpp`
 - 実装済み: schema v1 の型（`PlayerObservation` / `PlayerAction` / `ActionResult`）
 - 実装済み: JSON の直列化と逆直列化、schema と version の検査
 - 実装済み: native adapter（`make_player_observation()` と `apply_player_action()`）。不正な手は盤面と手番を変えません。

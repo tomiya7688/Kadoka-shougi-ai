@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -335,6 +336,32 @@ PlayerObservation make_player_observation(const Position& position, PlayerClock 
         position.side_to_move(),
         std::move(clock),
     };
+}
+
+PlayerClock make_player_clock(const MatchClockSnapshot& snapshot, const PlayerTimeControl& time_control) {
+    // 秒読みの設定値は負にできない。負の値は PlayerClock の検査で拒否されるため、ここで先に拒否する
+    if (time_control.byoyomi.count() < 0) {
+        throw std::invalid_argument("byoyomi must be nonnegative");
+    }
+
+    // 残り時間は負を拒否する。null（未設定）はそのまま null として渡す
+    const auto remaining_ms = [](const std::optional<std::chrono::milliseconds>& value) -> std::optional<std::int64_t> {
+        if (!value.has_value()) {
+            return std::nullopt;
+        }
+        if (value->count() < 0) {
+            throw std::invalid_argument("remaining time must be nonnegative");
+        }
+        return static_cast<std::int64_t>(value->count());
+    };
+
+    const auto byoyomi_ms = static_cast<std::int64_t>(time_control.byoyomi.count());
+    PlayerClock clock{};
+    clock.black.main_ms = remaining_ms(snapshot.black_main_remaining);
+    clock.black.byoyomi_ms = byoyomi_ms;
+    clock.white.main_ms = remaining_ms(snapshot.white_main_remaining);
+    clock.white.byoyomi_ms = byoyomi_ms;
+    return clock;
 }
 
 NativeActionApplication apply_player_action(const Position& position, const PlayerAction& action) {

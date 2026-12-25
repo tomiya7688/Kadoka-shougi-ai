@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kadoka/position.hpp"
+#include "kadoka/runtime/match_clock.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -73,6 +74,22 @@ struct NativeActionApplication {
 }
 */
 [[nodiscard]] PlayerObservation make_player_observation(const Position& position, PlayerClock clock = {});
+
+/*
+{
+  "責務": "対局時計の残り時間と持ち時間設定から、プレイヤーに見える PlayerClock を作る（対局ループとの接続の口）",
+  "引数": {
+    "snapshot": "対局時計の残り時間。main の残りが無い側は null として扱う",
+    "time_control": "持ち時間と秒読みの設定"
+  },
+  "戻り値": {
+    "clock": "main_ms に残り時間、byoyomi_ms に秒読み設定を入れた PlayerClock。increment_ms と per_move_limit_ms は null"
+  },
+  "エラー": "残り時間が負の場合は std::invalid_argument を投げる。時間切れは呼び出し側が判定してから渡す",
+  "補足": "increment_ms と per_move_limit_ms は時間制御に対応する設定が無いため null とする（仮の値（#84））。秒読みは残りではなく設定値を渡す（仮の値（#84））"
+}
+*/
+[[nodiscard]] PlayerClock make_player_clock(const MatchClockSnapshot& snapshot, const PlayerTimeControl& time_control);
 
 /*
 {

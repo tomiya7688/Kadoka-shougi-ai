@@ -3,6 +3,7 @@
 #include "kadoka/runtime/player_api.hpp"
 
 #include <cassert>
+#include <chrono>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -416,6 +417,41 @@ int main() {
                 "side_to_move":"black"
             })");
         });
+    }
+
+    {
+        // 対局時計の残り時間と秒読み設定が、見える持ち時間へ正しく写ること
+        MatchClockSnapshot snapshot{};
+        snapshot.black_main_remaining = std::chrono::milliseconds(12345);
+        snapshot.white_main_remaining = std::nullopt;
+        PlayerTimeControl time_control{};
+        time_control.main_time = std::chrono::milliseconds(60000);
+        time_control.byoyomi = std::chrono::milliseconds(10000);
+
+        const PlayerClock clock = make_player_clock(snapshot, time_control);
+        assert(clock.black.main_ms.has_value() && *clock.black.main_ms == 12345);
+        assert(clock.black.byoyomi_ms.has_value() && *clock.black.byoyomi_ms == 10000);
+        assert(!clock.black.increment_ms.has_value());
+        assert(!clock.white.main_ms.has_value());
+        assert(clock.white.byoyomi_ms.has_value() && *clock.white.byoyomi_ms == 10000);
+        assert(!clock.per_move_limit_ms.has_value());
+
+        // 写した結果は observation の JSON として直列化でき、往復で同じ値に戻ること
+        const std::string json = serialize_player_observation(make_player_observation(Position::startpos(), clock));
+        const PlayerObservation decoded = deserialize_player_observation(json);
+        assert(decoded.clock.black.main_ms.has_value() && *decoded.clock.black.main_ms == 12345);
+        assert(!decoded.clock.white.main_ms.has_value());
+    }
+
+    {
+        // 負の残り時間と負の秒読みは、黙って切り上げずに拒否すること
+        MatchClockSnapshot negative_snapshot{};
+        negative_snapshot.black_main_remaining = std::chrono::milliseconds(-1);
+        assert_invalid([&] { (void)make_player_clock(negative_snapshot, PlayerTimeControl{}); });
+
+        PlayerTimeControl negative_byoyomi{};
+        negative_byoyomi.byoyomi = std::chrono::milliseconds(-1);
+        assert_invalid([&] { (void)make_player_clock(MatchClockSnapshot{}, negative_byoyomi); });
     }
 
     return 0;
