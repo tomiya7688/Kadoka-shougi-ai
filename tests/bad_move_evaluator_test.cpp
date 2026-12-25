@@ -481,6 +481,24 @@ void test_rule_based_terminal_position() {
     require(!select_safe_move(evaluation, SafetySelectionConfig{}).has_value(), "terminal position must give nullopt");
 }
 
+// {
+//   責務: [test_rule_based_position_unchanged: 参照評価器が入力局面を変更しないことを確かめる],
+//   処理: [1: 初期局面のSFENを評価前に控える] [2: 評価後のSFENが同じか確かめる],
+//   引数: [なし],
+//   戻り値: [],
+//   副作用: [なし],
+//   エラー: [不一致ならruntime_error]
+// }
+void test_rule_based_position_unchanged() {
+    Position position = Position::startpos();
+    const std::string before = position.to_sfen();
+    const std::vector<Move> legal = kadoka::shogi::generate_legal_moves(position);
+
+    RuleBasedBadMoveEvaluator evaluator;
+    static_cast<void>(evaluator.evaluate(position, legal));
+    require(position.to_sfen() == before, "rule based evaluator must not change the input position");
+}
+
 } // namespace
 
 int main() {
@@ -499,6 +517,7 @@ int main() {
         test_rule_based_color_flip_symmetry();
         test_rule_based_sacrifice_fixture();
         test_rule_based_terminal_position();
+        test_rule_based_position_unchanged();
     } catch (const std::exception& error) {
         std::cerr << "bad_move_evaluator_test failed: " << error.what() << '\n';
         return 1;
