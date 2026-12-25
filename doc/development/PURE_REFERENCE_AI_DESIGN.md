@@ -593,3 +593,10 @@ Pure / Reference AI の共通 manifest、安定した個体 ID、Dataset 出自�
 - #302 の Preset / Template との接続は、Preset 契約が設計案のみで実装が無いため未実装です（後続: #302）。
 - #205 配下で main に実装が無い Technique（Decision / Trajectory Transformer、Meta-learning など）の個体は未登録です（後続: #205）。
 - 本番 `ai_league` のスケジューラへの常設投入と、実対局成績を dashboard へ流す配線は未実装です（後続: #317、#473）。
+
+### 仕様不足（#317）
+
+- 依存: #302 の Preset / Template 契約が未実装のため、Preset との接続（完了条件「#302 Preset/Template との接続」）は未完了です。
+- 依存: #205 配下の未実装 Technique（Decision / Trajectory Transformer、Meta-learning など）は Technique 本体が main に無いため、個体登録は未完了です。
+- 依存: #473 の本番 `ai_league` 常設投入と実対局成績の dashboard 配線が未実装のため、「initial Pure AI batch の League 投入」「Pure vs official AI 比較 dashboard」「regression monitoring の運用」は未完了です。
+- 承認待ち: main にある pure_cma_es（#486）は承認欄が「未承認」のため、初期バッチへ追加していません。承認の判断が必要です。
