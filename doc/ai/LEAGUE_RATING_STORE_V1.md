@@ -1,8 +1,8 @@
 # AIリーグRating Store v1
 
 - 目的: `RatingStore` が参加者の初期Ratingを登録し、確定済みの1局結果からRatingと不確実性を更新する方式を定めます。
-- 状態: 実装済み（v1の更新方式に、対局IDによる冪等commitと決定的順序を追加。テスト付き、CMake に登録済み。#546）
-- 最終確認日: 2026-12-22
+- 状態: 一部実装済み（v1の更新方式に、対局IDによる冪等commitと決定的順序を追加。テスト付き、CMake に登録済み。#546）。attempt ID と Pool の条件識別は依存先待ちです（後述の「仕様不足（#546）」）
+- 最終確認日: 2026-12-25
 
 ## 目的
 
@@ -82,3 +82,15 @@ v2で `record_result(black, white, result)` を廃止し、`record_result(const 
 ### 未対応（後続）
 
 RatingのPool（条件の識別）は未対応です。同じ参加者でも、対局条件（時間、設定）が違う結果を別のPoolへ分けることは、この版の対象外です。上位層の対局条件との対応付けは別の作業で定めます。
+
+## 仕様不足（#546）
+
+### 上位層の既存保証の調査（静的監査）
+
+リポジトリ内で `RatingStore`、`record_result`、`record_results` を呼ぶ上位層はありません（`GameOutcome` は `runtime` 側の別型で、RatingStore の型とは別です）。そのため、重複防止を担う既存の保証はまだ存在しません。対局結果Storeや Scheduler が結果を渡す経路を作る時に、本節の冪等commitへ接続してください。再現実験は行っていません。ビルドと試験は `kadoka_rating_store_test` の target だけを対象に、1並列で実行しました。
+
+### 未対応の項目
+
+- attempt ID: 同じ対局の再試行（attempt）を区別する識別子は、リポジトリの設計書に定義がありません。依存: 上位層（Scheduler・対局結果Store）の attempt ID の契約。現時点では `match_id` だけで同一性を判定し、attempt ID は受け付けません。
+- Rating Pool の条件識別: 対局時間や設定ごとにPoolを分ける識別子は未定義です。依存: 上位層の対局条件（時間・設定）と Pool の契約。現時点ではPoolを区別せず、全結果を1つのratingに反映します。
+- 未決着の除外: `GameOutcome` は確定結果だけを受け取る型で、ReplayRequired や Unresolved は型として入りません。変換の手前で除外する処理は上位層の責務です。依存: 対局結果Storeから `GameOutcome` へ変換する経路。
