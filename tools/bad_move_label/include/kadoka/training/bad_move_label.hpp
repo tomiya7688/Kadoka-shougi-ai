@@ -11,7 +11,7 @@ namespace kadoka::shogi::training {
 //   責務: [BadMoveCandidateInput: 1局面と次の手の結果から悪手候補を判定するための入力を表す],
 //   フィールド: [game_id: 対局の識別子] [ply: 手数] [eval_before_cp: 着手前の評価値（手番側の向きでcp）]
 //   [eval_after_cp: 着手後の評価値（同じ向き）] [material_loss: 駒損量] [king_safety_drop_cp: 玉の安全度の低下量（cp）]
-//   [confidence: 信頼度（0以上1以下）] [provenance: 由来の記録]
+//   [confidence: 信頼度（0以上1以下）] [provenance: 由来の記録] [judge_id: 判定元の識別子（空不可）] [judge_version: 判定元の版（空不可）]
 // }
 struct BadMoveCandidateInput {
     std::string game_id;
@@ -22,13 +22,15 @@ struct BadMoveCandidateInput {
     double king_safety_drop_cp = 0.0;
     double confidence = 0.0;
     std::string provenance;
+    std::string judge_id;      // 判定元の識別子。空は拒否する（#52 の出力要件）
+    std::string judge_version; // 判定元の版。空は拒否する（#52 の出力要件）
 };
 
 // {
 //   責務: [BadMoveThresholds: 悪手候補とみなす各条件の閾値を表す],
 //   フィールド: [eval_drop_threshold_cp: 評価の急落の閾値（cp）] [material_loss_threshold: 駒損の閾値]
 //   [king_safety_drop_threshold_cp: 玉の安全度低下の閾値（cp）]
-//   補足: [既定値は設計上の仮の値で、実測で調整する（#52）。深刻度の比率の割り算にも同じ値を使う]
+//   補足: [既定値は設計上の仮の値で、実測で調整する（#52）。初期値の理由は設計書の閾値の節に書く（実測データが無いための初期値、#52）。深刻度の比率の割り算にも同じ値を使う]
 // }
 struct BadMoveThresholds {
     double eval_drop_threshold_cp = 300.0;        // 仮の値: #52
@@ -41,6 +43,7 @@ struct BadMoveThresholds {
 //   フィールド: [game_id: 対局の識別子] [ply: 手数] [reasons: 候補になった条件の集合（"eval_drop" / "material_loss" / "king_safety_drop"）]
 //   [severity: 深刻度（有限、0以上1未満）。比率 r（各条件の大きさを閾値で割った値の最大）から r / (1 + r) で求める。候補の境界 r = 1 で 0.5]
 //   [confidence: 入力の信頼度をそのまま引き継いだ値（深刻度には使わない）] [provenance: 入力の由来をそのまま引き継いだ値]
+//   [judge_id: 判定元の識別子] [judge_version: 判定元の版]
 //   補足: [閾値が0の条件は、大きさが正なら比率1、0なら比率0とする]
 // }
 struct BadMoveLabel {
@@ -50,6 +53,8 @@ struct BadMoveLabel {
     double severity = 0.0;
     double confidence = 0.0;
     std::string provenance;
+    std::string judge_id;
+    std::string judge_version;
 };
 
 // {

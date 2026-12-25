@@ -20,8 +20,9 @@
 
 ## 入力と出力
 
-- 入力: `BadMoveCandidateInput`（game_id、ply、eval_before_cp、eval_after_cp、material_loss、king_safety_drop_cp、confidence、provenance）
-- 出力: `BadMoveLabel`（入力の識別子、どの条件で候補になったかの理由の集合、深刻度、信頼度、由来）
+- 入力: `BadMoveCandidateInput`（game_id、ply、eval_before_cp、eval_after_cp、material_loss、king_safety_drop_cp、confidence、provenance、judge_id、judge_version）
+- 出力: `BadMoveLabel`（入力の識別子、どの条件で候補になったかの理由の集合、深刻度、信頼度、由来、判定元の識別子と版）
+- 判定元（judge_id と judge_version）は出力の必須項目です（利用者ごとの採用方針の節を参照）。空の判定元は invalid_argument で拒否します（#52）。
 - 深刻度（`severity`）は、0以上1未満の有限な値です。候補になった局面ごとに、まず比率 `r` を求めます。
   - `r` は、次の3つの比率の最大です（打ち切りはしません）。
     - 評価の急落量（`eval_before_cp - eval_after_cp`、0未満は0）÷ `eval_drop_threshold_cp`
@@ -41,6 +42,8 @@
 | eval_drop_threshold_cp        | 評価の急落の閾値   | 300（仮の値: #52） |
 | material_loss_threshold       | 駒損の閾値      | 1（仮の値: #52）   |
 | king_safety_drop_threshold_cp | 玉の安全度低下の閾値 | 200（仮の値: #52） |
+
+既定値の理由（#52）: 実測データがまだ無いため、初期値として置きます。駒損は1枚を単位にし、評価の急落は 300cp、玉の安全度低下は 200cp を、評価の大きな変化の目安として選びました。これは根拠のある測定値ではありません。実測は学習基盤（runner）が main に入ってから行います（runner 未着: #52）。
 
 ### 設定ファイル
 
@@ -97,6 +100,7 @@
 - 信頼度だけが違う同一条件の入力で深刻度が一致すること（`test_confidence_does_not_change_severity`）。
 - 条件を満たさない局面は候補にならないこと。
 - 不正な閾値（負、非有限）は拒否されること。
+- 判定元（judge_id と judge_version）が出力に引き継がれること。空の判定元は拒否されること（#52）。
 - 深刻度が有限かつ0以上1未満であること。閾値ちょうどの候補は深刻度0.5になり、閾値の数倍でも1未満で大きくなり続けること（飽和しないこと）。
 - 閾値が0の時の深刻度（急落量0は0、正は比率1で0.5）。信頼度は深刻度に影響しないこと。
 - 候補にならない局面はラベルを作らず、既定のラベルの深刻度は0であること。

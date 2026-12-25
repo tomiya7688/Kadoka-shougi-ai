@@ -37,6 +37,8 @@ kadoka::shogi::training::BadMoveCandidateInput make_input(std::string game_id, c
         .king_safety_drop_cp = 0.0,
         .confidence = 0.5,
         .provenance = "test",
+        .judge_id = "judge-test",
+        .judge_version = "1",
     };
 }
 
@@ -495,8 +497,48 @@ void test_load_thresholds_from_missing_file() {
     check(threw_runtime_error, "missing config file should raise runtime_error");
 }
 
+// {
+//   責務: [test_judge_is_carried_over: 判定元の識別子と版が出力に引き継がれることを確認する],
+//   処理: [1: 判定元を指定した候補入力を生成する 2: 出力の judge_id と judge_version が入力と一致することを確認する],
+//   引数: [なし],
+//   戻り値: []
+// }
+void test_judge_is_carried_over() {
+    using namespace kadoka::shogi::training;
+    auto input = make_input("game-judge", 20);
+    input.material_loss = 2.0;
+    input.judge_id = "judge-x";
+    input.judge_version = "2.3";
+
+    const auto labels = generate_bad_move_labels({input}, BadMoveThresholds{});
+    check(labels.size() == 1, "judge test input should produce one label");
+    check(labels[0].judge_id == "judge-x", "judge_id should be carried over");
+    check(labels[0].judge_version == "2.3", "judge_version should be carried over");
+}
+
+// {
+//   責務: [test_empty_judge_is_rejected: 判定元の識別子や版が空の入力を拒否することを確認する],
+//   処理: [1: judge_id が空の入力と judge_version が空の入力をそれぞれ生成する 2: どちらも invalid_argument になることを確認する 3: 候補にならない入力でも拒否されることを確認する],
+//   引数: [なし],
+//   戻り値: []
+// }
+void test_empty_judge_is_rejected() {
+    using namespace kadoka::shogi::training;
+    auto empty_id = make_input("game-e1", 21);
+    empty_id.judge_id.clear();
+    check(throws_invalid_argument([&] { generate_bad_move_labels({empty_id}, BadMoveThresholds{}); }),
+          "empty judge_id should be rejected");
+
+    auto empty_version = make_input("game-e2", 22);
+    empty_version.judge_version.clear();
+    check(throws_invalid_argument([&] { generate_bad_move_labels({empty_version}, BadMoveThresholds{}); }),
+          "empty judge_version should be rejected");
+}
+
 int main() {
     try {
+        test_judge_is_carried_over();
+        test_empty_judge_is_rejected();
         test_load_thresholds_from_json();
         test_load_thresholds_rejects_invalid_config();
         test_loaded_thresholds_change_candidacy();

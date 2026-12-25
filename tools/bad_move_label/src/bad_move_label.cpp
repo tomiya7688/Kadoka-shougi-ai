@@ -173,7 +173,7 @@ BadMoveThresholds load_bad_move_thresholds_from_file(const std::string& path) {
 //   処理: [1: 閾値を検査する 2: 全入力の評価値・駒損・玉の安全度低下の有限性と信頼度を検査する 3: 急落量・駒損・玉の安全度低下の各条件を判定する 4: いずれかを満たす入力だけをラベル化し、比率 r（各条件の閾値割りの最大、打ち切りなし）から深刻度 r / (1 + r) を付けて入力順を保つ],
 //   引数: [inputs: 悪手候補の入力一覧] [thresholds: 悪手判定の閾値],
 //   戻り値: [std::vector<BadMoveLabel>: 候補になった局面のラベル一覧（入力順）],
-//   エラー: [std::invalid_argument: 閾値が負または非有限、評価値・駒損・玉の安全度低下が非有限、評価の急落量（着手前−着手後）が非有限、または信頼度が不正の場合]
+//   エラー: [std::invalid_argument: 閾値が負または非有限、評価値・駒損・玉の安全度低下が非有限、評価の急落量（着手前−着手後）が非有限、信頼度が不正、または判定元の識別子・版が空の場合]
 // }
 std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCandidateInput>& inputs,
                                                    const BadMoveThresholds& thresholds) {
@@ -189,6 +189,9 @@ std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCand
             throw std::invalid_argument("king_safety_drop_cp must be finite");
         if (!is_valid_confidence(input.confidence))
             throw std::invalid_argument("confidence must be finite and within [0, 1]");
+        // 判定元は出力の必須項目のため、空の判定元は全入力で拒否する（#52）。
+        if (input.judge_id.empty() || input.judge_version.empty())
+            throw std::invalid_argument("judge_id and judge_version must not be empty");
     }
 
     std::vector<BadMoveLabel> labels;
@@ -225,6 +228,8 @@ std::vector<BadMoveLabel> generate_bad_move_labels(const std::vector<BadMoveCand
         label.severity = severity;
         label.confidence = input.confidence;
         label.provenance = input.provenance;
+        label.judge_id = input.judge_id;
+        label.judge_version = input.judge_version;
         labels.push_back(std::move(label));
     }
     return labels;
