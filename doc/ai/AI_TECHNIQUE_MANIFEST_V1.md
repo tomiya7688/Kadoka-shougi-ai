@@ -142,6 +142,12 @@ python3 tools/technique_manifest/technique_manifest.py path/to/manifest.json
 - AI Pool（Issue #4）の登録情報への変換は未実装（依存: #4）です。#4 の登録項目が決まった後に、manifest から登録情報を作る変換を追加します。
 - `role` の値は v1 の初期の一覧です。手法の追加に応じて見直します。#209
 
+## 仕様不足（#209）
+
+- 不足: Issue #209 の「#4 AI Pool 登録情報へ変換可能」の登録項目が定まっていません。
+- 理由: Issue #4 の本文は Kadoka Best の Raw / Integrated / Full 層の構成 manifest であり、AI Pool の登録項目（登録キー、必須項目、版の扱い）を定めていません。
+- 対応: 変換は実装していません。登録項目が定まった後に、technique manifest から登録情報へ変換する関数と試験を追加します。数値や項目名は推測で書いていません。
+
 ## 関連
 
 - [Preset と公式 AI の契約](PRESET_CONTRACT_V1.md)
