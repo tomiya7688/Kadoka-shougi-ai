@@ -153,11 +153,21 @@ python3 -I tests/technique_manifest_test.py
 
 ## 仕様不足（#209）
 
-- AI Pool の登録項目（TechniqueRegistration）が未定です。そのため、manifest から登録情報へ変換する規則と変換器は作っていません。依存先は次のとおりです。
+### 実装範囲（#209 の完了条件）
+
+- schema: `models/schemas/technique_manifest_v1.schema.json` を作りました。値の列挙と型は、上の形式の表だけから写しました。項目どうしの規則（学習の要否と `training_cost`、`hardware` の CPU/GPU 対応と variant の device、`checkpoint_support` の format、`cross_game_review` の status と reviewed_games の件数）は、allOf・anyOf の if/then で写しました（検査コード TM111、TM113、TM114、TM117、TM124 に当たります）。
+- validation: `tools/technique_manifest/technique_manifest.py` の検査器（TM000〜TM127）が正本です。
+- example: `models/examples/technique_manifests/` の3件（alpha_beta_search、pure_cma_es、flat_monte_carlo）です。
+- 試験: `tests/technique_manifest_test.py`（23件）が、例の有効性、検査コードごとの拒否、schema と検査器の列挙値の一致、schema の条件規則の存在、設定 hash を確かめます。
+
+### 残り（未完了）
+
+- AI Pool の登録情報（TechniqueRegistration）への変換は未完了です。依存先は次のとおりです。
   - #208 の DecisionLimits 規則: 現在の main と本枝のどこにも定義がありません（#208 は open）。設定 hash に入れる項目もこれに依ります。
   - AI Pool の登録項目: 設計書の旧版は #4 を AI Pool と書いていましたが、#4 は「Kadoka Best: 構成 manifest v1」で closed です。AI Pool の Issue 番号は未確認のため、番号を確定するまでこの変換は保留です。
+- schema では、`cross_game_review.reviewed_games` が `applicable_games` の範囲にあることを写せません（兄弟の項目を参照できないため）。この規則は検査器（TM124）だけが確かめます。
+- JSON Schema の検証器による自動検証は、依存の追加を伴うため未導入です。schema と検査器の判定が一致することは、一時的な照合（jsonschema で例と違反の例を比べた試験）で確かめました。その照合はリポジトリには含めていません。
 - 手法の `training_cost` と `inference_cost` の段階（low、medium、high）の境界値が未定です。v1 では段階の目安だけを使い、数値の基準（FLOPs や実行時間）は定めていません。境界値は、実測の計測方法が決まった後に #209 で定めます。
-- 機械可読な schema の正本が未定です。v1 では検査器を正本とし、JSON Schema は写しとして扱います（テストで一致を確かめます）。JSON Schema の検証器による自動検証は、依存の追加を伴うため未導入です。
 - 例の manifest が使う `variants` の名前（`cpu_light`、`gpu_heavy` など）の命名規則が未定です。v1 では例の名前をそのまま使います。
 
 ## 関連

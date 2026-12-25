@@ -325,6 +325,23 @@ class TechniqueManifestSchemaTest(unittest.TestCase):
         review = props["cross_game_review"]["properties"]
         self.assertEqual(set(review["status"]["enum"]), set(tm.REVIEW_STATUSES))
 
+    # {
+    #   "責務": {"test_cross_field_rules_are_written": "項目どうしの規則（TM111、TM113、TM114、TM117、TM124 に当たる条件）が schema に if/then として写されていることを確かめる"},
+    #   "処理": ["トップ、hardware、checkpoint_support、cross_game_review の allOf / anyOf が存在し、if を含むことを確かめる"],
+    #   "戻り値": "なし（unittest の検査）",
+    #   "補足": ["条件の評価そのものは JSON Schema の検証器が要るため、ここでは写しの有無だけを確かめる（検証器は依存を増やさないため未導入）"]
+    # }
+    def test_cross_field_rules_are_written(self) -> None:
+        schema = self._schema()
+        props = schema["properties"]
+        self.assertTrue(all("if" in rule for rule in schema["allOf"]))
+        self.assertEqual(len(schema["allOf"]), 2)
+        hardware = props["hardware"]
+        self.assertIn("anyOf", hardware)
+        self.assertEqual(len(hardware["allOf"]), 3)
+        self.assertEqual(len(props["checkpoint_support"]["allOf"]), 2)
+        self.assertEqual(len(props["cross_game_review"]["allOf"]), 2)
+
 
 # {
 #   "責務": {"ConfigHashTest": "設定 hash（KADOKA Best と同じ正規化規則）の純粋ロジックを確かめる"},

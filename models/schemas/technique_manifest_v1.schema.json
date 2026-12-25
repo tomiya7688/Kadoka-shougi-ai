@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "kadoka.technique_manifest.v1",
   "title": "AI Technique Manifest v1",
-  "description": "手法（technique）の性質を記録する manifest の形式。検査の正本は tools/technique_manifest/technique_manifest.py で、この schema は同じ規則の機械可読な写しです（Issue #209）。",
+  "description": "手法（technique）の性質を記録する manifest の形式。検査の正本は tools/technique_manifest/technique_manifest.py で、この schema は同じ規則の機械可読な写しです（Issue #209）。項目どうしの規則は allOf の if/then で写します。ゲーム名の横断（reviewed_games が applicable_games の範囲か）は兄弟の項目を参照できないため、schema では写せず検査器だけが確かめます。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -29,6 +29,16 @@
     "compatible_adapter_capabilities",
     "cross_game_review"
   ],
+  "allOf": [
+    {
+      "if": {"properties": {"training_required": {"const": false}}},
+      "then": {"properties": {"training_cost": {"const": "none"}}}
+    },
+    {
+      "if": {"properties": {"training_required": {"const": true}}},
+      "then": {"properties": {"training_cost": {"enum": ["low", "medium", "high"]}}}
+    }
+  ],
   "properties": {
     "format": {"const": "kadoka.technique_manifest.v1"},
     "technique_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
@@ -49,6 +59,24 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["cpu_supported", "gpu_supported", "gpu_required", "variants"],
+      "anyOf": [
+        {"properties": {"cpu_supported": {"const": true}}},
+        {"properties": {"gpu_supported": {"const": true}}}
+      ],
+      "allOf": [
+        {
+          "if": {"properties": {"gpu_required": {"const": true}}},
+          "then": {"properties": {"gpu_supported": {"const": true}}}
+        },
+        {
+          "if": {"properties": {"cpu_supported": {"const": false}}},
+          "then": {"properties": {"variants": {"items": {"properties": {"device": {"const": "gpu"}}}}}}
+        },
+        {
+          "if": {"properties": {"gpu_supported": {"const": false}}},
+          "then": {"properties": {"variants": {"items": {"properties": {"device": {"const": "cpu"}}}}}}
+        }
+      ],
       "properties": {
         "cpu_supported": {"type": "boolean"},
         "gpu_supported": {"type": "boolean"},
@@ -75,6 +103,16 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["supported", "format"],
+      "allOf": [
+        {
+          "if": {"properties": {"supported": {"const": true}}},
+          "then": {"properties": {"format": {"type": "string", "minLength": 1}}}
+        },
+        {
+          "if": {"properties": {"supported": {"const": false}}},
+          "then": {"properties": {"format": {"type": "null"}}}
+        }
+      ],
       "properties": {
         "supported": {"type": "boolean"},
         "format": {"type": ["string", "null"]}
@@ -123,6 +161,16 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["status", "reviewed_games"],
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"const": "reviewed"}}},
+          "then": {"properties": {"reviewed_games": {"minItems": 1}}}
+        },
+        {
+          "if": {"properties": {"status": {"enum": ["not_reviewed", "in_review"]}}},
+          "then": {"properties": {"reviewed_games": {"maxItems": 0}}}
+        }
+      ],
       "properties": {
         "status": {"enum": ["not_reviewed", "in_review", "reviewed"]},
         "reviewed_games": {
