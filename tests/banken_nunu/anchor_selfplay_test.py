@@ -157,6 +157,32 @@ class PlanCliTest(unittest.TestCase):
                 json.dump(bad, fp)
             self.assertEqual(asp.main(["--plan", plan_path, "--out", out_path]), 1)
 
+    def test_cli_output_is_accepted_by_runner_openings_loader(self) -> None:
+        # 生成計画の CLI の出力は、対局 runner の --openings の読み込みと件数の検査を通る（件数はペア数 = match.games / 2）
+        import usi_match
+
+        plan = {
+            "territory_id": "t",
+            "anchor_ids": ["a1", "a2"],
+            "total_games": 4,
+            "anchor_ratio": 0.5,
+            "base_seed": 3,
+            "fluctuation": {"root_randomization": 0.5, "top_k": 2, "branch_depth": 3},
+            "anchor_routes": {"a1": ["7g7f", "3c3d"], "a2": ["2g2f"]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            plan_path = os.path.join(tmp, "plan.json")
+            out_path = os.path.join(tmp, "openings.json")
+            with open(plan_path, "w", encoding="utf-8") as fp:
+                json.dump(plan, fp)
+            self.assertEqual(asp.main(["--plan", plan_path, "--out", out_path]), 0)
+            openings = usi_match._load_openings(out_path)
+        # match.games = 8 のとき、ペア数は 4 で、CLI の出力の件数と一致する
+        usi_match._validate_openings(openings, 4)
+        self.assertEqual(len(openings), 4)
+        with self.assertRaises(usi_match.ConfigError):
+            usi_match._validate_openings(openings, 8)
+
     def test_load_plan_requires_all_keys(self) -> None:
         with self.assertRaises(ValueError):
             asp.load_plan({"territory_id": "t"})

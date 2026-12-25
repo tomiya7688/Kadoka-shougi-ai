@@ -166,7 +166,7 @@ Issue のコメント（2026-12-16）は CORE / FRINGE / OUTSIDE と TerritoryCo
 本 v1 の制約:
 
 - 分割 3 の学習時の分岐の揺らぎ（top-k・root randomization・branch depth）は、対局 runner の `match.fluctuation` として接続しました（`tools/usi_match/branch_fluctuation.py`、#510）。値は仮の値（#202）で、呼び出し側が指定します。既定値は持たせません（未定の値を既定にすると実測前に固定されるため。#202）。
-- 分割 3 の開始局面の列は、生成計画 `anchor_selfplay.py` の `openings_for_runner` で作り、runner の `--openings` へ渡します（#202・#510）。経路（anchor への手の列）は caller が与え、到達性は検査しません（#202）。通しの件は空の手列です。
+- 分割 3 の開始局面の列は、生成計画 `anchor_selfplay.py` の `openings_for_runner` で作り、runner の `--openings` へ渡します（#202・#510）。生成計画の `total_games` はペア数（match.games / 2）と一致させ、CLI の出力は runner の読み込みと件数の検査を通すことを試験で確かめています（`tests/banken_nunu/anchor_selfplay_test.py`）。経路（anchor への手の列）は caller が与え、到達性は検査しません（#202）。通しの件は空の手列です。
 - 通しで生成する割合（anchor 起点 70% / 初期局面から 30%）は、#202 の仮の値で、生成計画の取り込み後に実運用で確認します（#510・#202）。学習の実行は未実施です。
 - 分割 5 の NN 学習は未接続です（v1 は軽量モデル）。
 - anchor への経路が実際に anchor へ到達するかは、局面の走査をしないため検査していません。caller が保証します（#202）。
