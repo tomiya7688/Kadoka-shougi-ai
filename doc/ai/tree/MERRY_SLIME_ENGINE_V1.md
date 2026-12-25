@@ -216,3 +216,13 @@ Expert・Novelty・Scout 等の専門AIは main に実体がありません。`R
 
 - `MerrySlimeEngine` は、まだ `RootSearcher` を呼びません。組み込みでは、推論回数と確信度の停止（候補ごとに Engine 側で判定）、千日手で規則値が決まる手を部品に渡さない処理、中断時の fallback（現在は途中まで評価した候補を使います）の扱いを決める必要があります。
 - 反復深化の MultiPV や木探索のように、`RootSearcher` を直接実装する探索器はありません。
+
+#### 2026-12-25 の確認で見つかった未決事項（#16）
+
+- #217 の契約の参照先: Issue #16 本文が挙げる `doc/ai/SEARCH_HISTORY_CONTRACT_V1.md` は origin/main に存在しません。履歴つき要求の正本は `doc/specifications/SEARCH_REQUEST_V1.md` と `engine/include/kadoka/engine.hpp` の `SearchRequest` です。本 Engine の `search(const SearchRequest&)` は、その既定の検証規則（履歴が空、または末尾が探索対象と不一致なら `std::invalid_argument`）に従います。
+- `RootSearcher` の組込みで決めること: `ScorerRootSearcher` は中断時に空の候補を返しますが、`MerrySlimeEngine` は現在、途中まで評価した候補で選びます。挙動を保つには、(a) `RootSearcher` の中断契約を変えて途中候補を返す、または (b) 候補単位の停止判定を Engine に残し、部品を1手ずつ呼ぶ（現状維持）のどちらかを決める必要があります。根拠の無い既定値で決めないため、本枝では組み込みを行いません。
+- 探索木内部の千日手: `AlphaBetaScorer` は履歴を受けないため、子ノードの千日手を扱うには `RootScorer` の契約（履歴の引数）を変える必要があります。これも未決です（#16）。
+
+## 決定（#16）
+
+- 中断時の挙動は (b) を採る。候補単位の停止判定は Engine に残し、部品は 1 手ずつ呼ぶ。理由: RootSearcher の既存契約を変えずに済み、既存の試験を壊さないため。退けた案は (a)（RootSearcher が途中候補を返す契約への変更）で、既存契約の変更を伴うため。
