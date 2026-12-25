@@ -1272,3 +1272,21 @@ if(BUILD_TESTING)
   target_link_libraries(dynamic_machine_test PRIVATE kadoka_shogi_dynamic_machine)
   add_test(NAME dynamic_machine_test COMMAND dynamic_machine_test)
 endif()
+
+# { 責務: [kadoka_shogi_obake_hiiragi: 本人の誤った移動規則で候補を作り、Coreへの提出で受理された手を指すおばけのヒイラギのEngineと参加者情報を提供する], 依存: [kadoka_shogi_core] [kadoka_shogi_best_manifest] }
+add_library(kadoka_shogi_obake_hiiragi tools/obake_hiiragi/src/belief_rules.cpp
+                                       tools/obake_hiiragi/src/hiiragi_engine.cpp)
+
+add_dependencies(kadoka_shogi_obake_hiiragi kadoka_rule_check)
+
+target_include_directories(kadoka_shogi_obake_hiiragi
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools/obake_hiiragi/include)
+
+target_link_libraries(kadoka_shogi_obake_hiiragi PUBLIC kadoka_shogi_core kadoka_shogi_best_manifest)
+
+if(BUILD_TESTING)
+  # { 責務: [kadoka_obake_hiiragi_test: 本人の規則による候補・桂馬除外・拒否時の有限再試行・候補枯渇・予算と取消・同点・先後反転・Registry登録を検証する], 依存: [kadoka_shogi_obake_hiiragi] }
+  add_executable(kadoka_obake_hiiragi_test tests/obake_hiiragi_test.cpp)
+  target_link_libraries(kadoka_obake_hiiragi_test PRIVATE kadoka_shogi_obake_hiiragi)
+  add_test(NAME kadoka_obake_hiiragi_test COMMAND kadoka_obake_hiiragi_test)
+endif()
