@@ -141,6 +141,14 @@ g++ -std=c++20 -Wall -Wextra -Werror -Iai_package/include \
 - `run` は1回だけ呼べます。再実行は状態機械の観点で不正な遷移になるため、`std::logic_error` にしました。
 - 要約 JSON は本文を含めません。AI の出力をログへ流さないためです。
 
+## 仕様不足（#63）
+
+Issue #63 の完了条件（isolated process runner、crash isolation、timeout、tests）は、既存の実装と試験で満たしています。次の項目は本 Issue では確定できない部分で、推測の値は置かずに残します。
+
+- OS 固有の隔離（seccomp、job object、namespace、cgroup）による実強制と、資源上限（メモリ、CPU、ファイル数など）の実強制。依存: #79（OS 隔離 backend）。
+- 許可一覧（ホスト名、読み取りパス）の中身の強制と、権限 backend hook の実判定。依存: #79（OS 隔離 backend）。現状は `SandboxBackend::prepare` の拒否経路だけを確かめています。
+- Windows 向けの実プロセス launcher。方式（job object を使うか、起動の手順をどうするか）が未確定です。依存: なし（仕様未確定）。現状は起動失敗として報告します。
+
 ## 関連文書
 
 - [AI Package サンドボックス backend 共通インターフェース](AI_PACKAGE_SANDBOX_BACKEND.md)
