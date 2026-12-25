@@ -212,6 +212,17 @@ write_game_aux_jsonl(output, records);
 read_game_aux_jsonl(input);
 ```
 
+終局時の出力口（純粋関数。ファイルへは書かない）:
+
+```cpp
+GameHistoryJsonlPair export_game_history_jsonl(const GameHistoryRecorder& recorder);
+// GameHistoryJsonlPair { std::string board_state_jsonl; std::string game_aux_jsonl; }
+```
+
+- `recorder.terminal_recorded()` が false の場合は `std::logic_error` を投げる。
+- 戻り値の2本は同じ記録器から作るため、`game_id + ply` の join 規則を満たす。
+- 保存先ディレクトリ・ファイル名は本仕様では決めない（下記の未対応を参照）。
+
 ## 互換性
 
 v1 readerは:
@@ -251,7 +262,8 @@ TrainingRecord / League / Dataset / Analyzer
 | ULID game_id | 実装済み | `generate_ulid` / `make_ulid` / `is_valid_ulid`（Issue #85） |
 | join contract | 実装・試験済み | `tests/game_history_test.cpp` で `game_id + ply` の join と `event_index` 単調増加を確認（Issue #85） |
 | writer/reader | 実装済み（文字列・stream API） | JSONL の読み書き。reader は1record単位の検証のみで、ファイル横断の `event_index` 単調性は検証しない（Issue #85） |
+| 終局時の出力口 | 実装済み（純粋関数） | `export_game_history_jsonl`。終局未記録は拒否。ファイルへは書かない（Issue #85） |
 | tests | 実装済み | `tests/game_history_test.cpp`（Issue #85） |
 | doc/specifications | 実装済み | 本文書（Issue #85） |
 
-未対応: 終局時にJSONLをファイルへ保存する処理。Issue #85 本文に保存先ディレクトリとファイル命名の指定が無く、既定値を仮に決めると保存形式が固定されるため、保存先仕様の確定を依存先とする（Issue #85）。
+未対応: 終局時にJSONLをファイルへ保存する処理。Issue #85 本文に保存先ディレクトリとファイル命名の指定が無い（仮の値（#85）も設定しない）。既定値を決めると保存形式が固定されるため、保存先仕様の確定を依存先とする。接続規則: 保存処理は `export_game_history_jsonl` の戻り値を受け、2本を別ファイルとして書く。ファイル名の決定は保存先仕様に従い、両ファイルの `game_id + ply` を変えない（Issue #85）。

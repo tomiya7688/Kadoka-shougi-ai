@@ -131,6 +131,9 @@ public:
         const noexcept {
         return events_;
     }
+    [[nodiscard]] bool terminal_recorded() const noexcept {
+        return terminal_recorded_;
+    }
 
     // Applies the normal public Player API action through the authoritative
     // native bridge and records the resulting action event. Accepted moves
@@ -153,5 +156,44 @@ private:
     std::vector<BoardStateRecord> board_states_{};
     std::vector<GameAuxRecord> events_{};
 };
+
+/*
+{
+  "責務": { "GameHistoryJsonlPair": "BoardState JSONL と GameAux JSONL の本文を1組で保持する" },
+  "フィールド": {
+    "board_state_jsonl": "BoardState JSONL の本文（1行1record、UTF-8）",
+    "game_aux_jsonl": "GameAux JSONL の本文（1行1record、UTF-8）"
+  },
+  "補足": [
+    "ファイル名・保存先は含まない。保存先の仕様は未決（Issue #85 本文に指定が無い）",
+    "両本文の game_id と ply は同じ記録器から生成されるため、join 規則を満たす"
+  ]
+}
+*/
+struct GameHistoryJsonlPair {
+    std::string board_state_jsonl{};
+    std::string game_aux_jsonl{};
+};
+
+/*
+{
+  "責務": { "export_game_history_jsonl": "終局済みの記録器から BoardState JSONL と GameAux JSONL を文字列として取り出す。ファイルへは書かない" },
+  "処理": [
+    "記録器が終局を記録済みか確認する",
+    "BoardState 系列を JSONL 文字列へ直列化する",
+    "GameAux 系列を JSONL 文字列へ直列化する",
+    "2本の文字列を1組で返す"
+  ],
+  "引数": { "recorder": "終局を記録済みの GameHistoryRecorder（読み取りのみ）" },
+  "戻り値": { "GameHistoryJsonlPair": "2本の JSONL 本文" },
+  "エラー": { "std::logic_error": "終局が未記録の場合" },
+  "副作用": { "なし": "記録器・ファイルシステムを変更しない" },
+  "補足": [
+    "保存先・ファイル命名は未決。仮の値（#85）として本関数は保存先を決めない",
+    "保存処理は本関数の戻り値を受けて行う。接続規則は GAME_HISTORY_RECORD.md に書く"
+  ]
+}
+*/
+[[nodiscard]] GameHistoryJsonlPair export_game_history_jsonl(const GameHistoryRecorder& recorder);
 
 } // namespace kadoka::shogi::runtime

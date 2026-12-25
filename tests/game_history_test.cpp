@@ -382,5 +382,38 @@ int main() {
         assert(aux_roundtrip[4].terminal->winner == Color::White);
     }
 
+    {
+        // 終局前は export を拒否し、終局後は2本の JSONL が往復できて game_id + ply で join できることを確認する。
+        assert_logic_error([&] {
+            GameHistoryRecorder not_finished{Position::startpos(), sample_clock(), zero_ulid};
+            (void)export_game_history_jsonl(not_finished);
+        });
+
+        GameHistoryRecorder recorder{Position::startpos(), sample_clock(), zero_ulid};
+        (void)recorder.apply_and_record(Color::Black, PlayerAction::move_action(move_from_usi("7g7f")), sample_clock());
+        recorder.record_terminal(make_win_outcome(Color::Black, GameEndReason::Resignation));
+
+        const GameHistoryJsonlPair pair = export_game_history_jsonl(recorder);
+        const auto board = deserialize_board_state_jsonl(pair.board_state_jsonl);
+        const auto aux = deserialize_game_aux_jsonl(pair.game_aux_jsonl);
+        assert(board.size() == 2);
+        assert(aux.size() == 2);
+
+        for (const auto& record : board) {
+            assert(record.game_id == zero_ulid);
+        }
+        for (const auto& record : aux) {
+            assert(record.game_id == zero_ulid);
+            // 各 GameAux event は、同じ game_id と ply を持つ BoardState が存在する
+            bool joined = false;
+            for (const auto& state : board) {
+                joined = joined || (state.game_id == record.game_id && state.ply == record.ply);
+            }
+            assert(joined);
+        }
+        assert(aux[1].event_type == GameAuxEventType::Terminal);
+        assert(aux[1].ply == 1);
+    }
+
     return 0;
 }

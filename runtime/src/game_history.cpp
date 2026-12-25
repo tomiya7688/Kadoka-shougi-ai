@@ -758,4 +758,32 @@ void GameHistoryRecorder::record_terminal(const GameOutcome& outcome) {
     terminal_pending_ = false;
 }
 
+/*
+{
+  "責務": { "export_game_history_jsonl": "終局済みの記録器から2本の JSONL 文字列を作る純粋な直列化の口" },
+  "処理": [
+    "終局が記録済みか確認し、未記録なら例外",
+    "BoardState 系列と GameAux 系列をそれぞれ JSONL へ直列化",
+    "結果を GameHistoryJsonlPair にまとめて返す"
+  ],
+  "引数": { "recorder": "読み取り専用の記録器" },
+  "戻り値": { "GameHistoryJsonlPair": "2本の JSONL 本文" },
+  "エラー": { "std::logic_error": "終局が未記録" },
+  "副作用": { "なし": "状態を変更しない" }
+}
+*/
+GameHistoryJsonlPair export_game_history_jsonl(const GameHistoryRecorder& recorder) {
+    // 終局前の系列は、対局が未完了で保存対象ではないため拒否する
+    if (!recorder.terminal_recorded()) {
+        throw std::logic_error("terminal must be recorded before exporting game history");
+    }
+
+    GameHistoryJsonlPair pair{};
+    // BoardState 系列（盤面の正本）
+    pair.board_state_jsonl = serialize_board_state_jsonl(recorder.board_states());
+    // GameAux 系列（操作・拒否・終局の補助情報）
+    pair.game_aux_jsonl = serialize_game_aux_jsonl(recorder.events());
+    return pair;
+}
+
 } // namespace kadoka::shogi::runtime
